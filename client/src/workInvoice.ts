@@ -12,7 +12,7 @@ import { newItemForm, withCategory, type ItemForm, type KeyContext } from './cos
 import { REPAIR_WORK_KINDS, workKindLabel } from './workForm'
 import { isFullDay } from '../../shared/equipment.ts'
 import { periodLabel, periodsBetween } from '../../shared/period.ts'
-import type { Meter, PeriodRules, Unit, WorkEntry, WorkKind } from '../../shared/types.ts'
+import type { Damage, Meter, PeriodRules, Unit, WorkEntry, WorkKind } from '../../shared/types.ts'
 
 export type WorkInvoiceStart = {
   workId: string
@@ -24,6 +24,8 @@ export type WorkInvoiceStart = {
   description: string | null
   damageId: string | null
   damageTitle: string | null
+  // Die Arbeit gehört zu einer Meldung (#893), nicht zu einem Schaden
+  damageRequest?: true
   // Durch die Gemeinschaft der Eigentümer veranlasst: bezahlt hat sie, nicht der Vermieter (Durchsicht S3)
   byCommunity: boolean
   // Erstattung der Versicherung statt Rechnung
@@ -32,12 +34,16 @@ export type WorkInvoiceStart = {
   periodNote?: string | null
 }
 
-export function workInvoiceStart(work: WorkEntry, damage: { title: string } | null, refund: boolean): WorkInvoiceStart {
+export function workInvoiceStart(work: WorkEntry, damage: { title: string; kind?: Damage['kind'] } | null, refund: boolean): WorkInvoiceStart {
   return {
     workId: work.id, propertyId: work.propertyId, kind: work.kind, doneOn: work.doneOn, unitId: work.unitId, contractor: work.contractor,
     description: work.description, damageId: work.damageId, damageTitle: damage?.title ?? null, byCommunity: work.byCommunity, refund,
+    ...(damage?.kind === 'request' ? { damageRequest: true as const } : {}),
   }
 }
+// Knopf nach dem Speichern der Rechnung: zurück dorthin, woher sie kam.
+export const backToWorkLabel = (start: Pick<WorkInvoiceStart, 'damageId' | 'damageRequest'>): string =>
+  start.damageId ? (start.damageRequest ? 'Zurück zur Meldung' : 'Zurück zum Schaden') : 'Zurück zur Arbeit'
 
 const NOT_ALLOCABLE = 'Nicht umlagefähig'
 // Eine Arbeit der Gemeinschaft ist keine eigene Rechnung des Vermieters; vorbelegt wird dann nichts (Durchsicht S3).

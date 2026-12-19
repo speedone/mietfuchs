@@ -32,8 +32,10 @@ const arg = (name, fallback) => {
 }
 const flag = (name) => process.argv.includes(`--${name}`)
 const SIZE = arg('size', 'm')
-const OUT_ROOT = arg('out', null)
-if (!OUT_ROOT) throw new Error('Bitte mit --out <Ordner> aufrufen.')
+// Absolut, denn der Server läuft in einem anderen Ordner: Ein relativer NKA_DATA_DIR zeigte dort auf einen leeren.
+const OUT_ARG = arg('out', null)
+if (!OUT_ARG) throw new Error('Bitte mit --out <Ordner> aufrufen.')
+const OUT_ROOT = path.resolve(OUT_ARG)
 const OUT = path.join(OUT_ROOT, SIZE)
 const RUNS = Number(arg('runs', '7'))
 fs.mkdirSync(OUT, { recursive: true })
@@ -91,7 +93,8 @@ function copyStock(stockDir) {
 }
 
 // ---------- Bestand ----------
-let stockDir = arg('stock', null)
+const STOCK_ARG = arg('stock', null)
+let stockDir = STOCK_ARG === null ? null : path.resolve(STOCK_ARG)
 if (!stockDir) {
   stockDir = path.join(OUT_ROOT, `stock-${SIZE}`)
   if (!fs.existsSync(path.join(stockDir, 'perf-stock.json'))) {
@@ -222,6 +225,46 @@ async function timed(base, urlPath, init) {
     const writeCpuMs = round((cpuMsOf(server.pid) - writeCpu) / (2 * RUNS))
     for (const [name, xs] of Object.entries(writes)) result.writes.push({ name, medianMs: round(median(xs)), p95Ms: round(p95(xs)), cpuMs: writeCpuMs })
     result.server.rssAfterRoutes = memoryOf(server.pid)
+
+    // Erste Anfrage nach einem Schreiben (#651): Warm kommt der gemerkte Bestand zurück; nach jedem Speichern muss der
+    // Server neu lesen und rechnen, und das erlebt, wer nach dem Speichern die nächste Seite öffnet. Je Schreibart (eine
+    // Ablesung, eine Kostenposition) und Route: schreiben, dann die Route einmal abrufen; Median, p95 und Rechenzeit.
+    result.afterWrite = []
+    const base = server.base
+    const AFTER_WRITE = ['Abrechnung offen', 'Verbrauch', 'Mietkonto', 'Steuer', 'Steuer alle Objekte', 'Kostenliste', 'Wohnungen', 'Mietverhältnisse', 'Zahlungen']
+    let afterWriteRound = 0
+    /** @type {[string, () => Promise<unknown>][]} */
+    const afterWriteKinds = [
+      ['nach Ablesung', () => {
+        afterWriteRound++
+        const day = new Date(Date.UTC(Y + 1, 1, 1) + afterWriteRound * 86400000).toISOString().slice(0, 10)
+        return timed(base, `/api/readings?property=${P}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ meterId: meter.id, date: day, value: 2000000 + afterWriteRound }) })
+      }],
+      ['nach Position', () => {
+        afterWriteRound++
+        return timed(base, `/api/costItems/${items[afterWriteRound % items.length].id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ vendor: `Nach dem Schreiben ${afterWriteRound}` }) })
+      }],
+    ]
+    for (const name of AFTER_WRITE) {
+      const route = ROUTES.find(([n]) => n === name)
+      if (!route) continue
+      for (const [kind, write] of afterWriteKinds) {
+        const xs = []
+        const writeMs = []
+        let cpu = 0
+        for (let i = 0; i < RUNS; i++) {
+          const written = /** @type {{ ms: number, status: number }} */ (await write())
+          if (written.status >= 400) throw new Error(`Schreiben ${kind} vor ${name}: HTTP ${written.status}`)
+          writeMs.push(written.ms)
+          const before = cpuMsOf(server.pid)
+          xs.push((await timed(base, route[1], route[2])).ms)
+          cpu += cpuMsOf(server.pid) - before
+        }
+        const row = { name, kind, medianMs: round(median(xs)), p95Ms: round(p95(xs)), cpuMs: round(cpu / RUNS), writeMs: round(median(writeMs)) }
+        result.afterWrite.push(row)
+        log(`  ${`${name} ${kind}`.padEnd(40)} ${String(row.medianMs).padStart(7)} / p95 ${String(row.p95Ms).padStart(7)} ms  CPU ${row.cpuMs} ms  (Schreiben ${row.writeMs} ms)`)
+      }
+    }
 
     // Backup und Wiederherstellen
     const backup = await timed(server.base, '/api/backup')
@@ -636,6 +679,10 @@ md.push(`Datenbank ${result.disk.databaseMb} MB, Belege ${result.disk.uploadsMb}
 md.push('| Route | kalt ms | Median ms | p95 ms | CPU ms je Aufruf | kB |', '|---|---:|---:|---:|---:|---:|')
 for (const r of result.routes) md.push(`| ${r.name} | ${r.coldMs} | ${r.medianMs} | ${r.p95Ms} | ${r.cpuMs} | ${r.kb} |`)
 for (const w of result.writes) md.push(`| ${w.name} | | ${w.medianMs} | ${w.p95Ms} | ${w.cpuMs ?? ''} | |`)
+if (result.afterWrite?.length) {
+  md.push('', 'Erste Anfrage nach einem Schreiben:', '', '| Route | Schreiben davor | Median ms | p95 ms | CPU ms je Aufruf | Schreiben ms |', '|---|---|---:|---:|---:|---:|')
+  for (const r of result.afterWrite) md.push(`| ${r.name} | ${r.kind} | ${r.medianMs} | ${r.p95Ms} | ${r.cpuMs} | ${r.writeMs} |`)
+}
 md.push('', `Backup ${result.backup.backupMb} MB in ${result.backup.backupMs} ms; Wiederherstellen HTTP ${result.backup.restoreStatus} in ${result.backup.restoreMs} ms.`, '')
 if (result.browser.length) {
   md.push('| Ansicht | Seite | Inhalt ms | bedienbar ms | DOM | API kB | lange Aufgaben | davon ms | längste ms | Höhe px | JS-Heap MB | Last |', '|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|')

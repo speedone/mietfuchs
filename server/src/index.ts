@@ -35,17 +35,17 @@ import { ClosedAtUnreadable } from './absorbedPrepayments.ts'
 import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor, TenancyStartMissing, type Snapshot } from './snapshot.ts'
 import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
-import { calendarYearPeriod, isCalendarRules, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
+import { calendarYearPeriod, isCalendarRules, nextPeriod, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
 import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer, type PrepaymentAnswer } from './closeQuestion.ts'
 import { euro } from '../../shared/operatingPower.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
-import { rentComparablesOf } from './rentComparables.ts'
-import { announcedPrepayment, buildBasis, decided as decidedRentIncrease, decisionProblem, sentOf as sentRentIncrease, DECISION_TITLES as RENT_INCREASE_DECISION_TITLES, undoOf as undoRentIncrease, draftOf as draftOfRentIncrease, draftProblem, increaseToken as rentIncreaseToken, isDecision as isRentIncreaseDecision, isOpen as isOpenRentIncrease, planToken, RentIncreaseError, sendProblem, sendRequest, stepOf as rentIncreaseStepOf, stepWritten as rentStepWritten, viewOf as rentIncreaseViewOf, withoutStep, withStep, writesStep } from './rentIncreaseSave.ts'
+import { comparableUses, rentComparablesOf } from './rentComparables.ts'
+import { buildBasis, prepaymentAnnouncements, decided as decidedRentIncrease, decisionProblem, sentOf as sentRentIncrease, DECISION_TITLES as RENT_INCREASE_DECISION_TITLES, undoOf as undoRentIncrease, draftOf as draftOfRentIncrease, draftProblem, increaseToken as rentIncreaseToken, isDecision as isRentIncreaseDecision, isOpen as isOpenRentIncrease, planToken, RentIncreaseError, sendProblem, sendRequest, stepOf as rentIncreaseStepOf, stepWritten as rentStepWritten, viewOf as rentIncreaseViewOf, withoutStep, withStep, writesStep } from './rentIncreaseSave.ts'
 import { deleteRentIncrease, insertRentIncrease, readRentIncrease, readRentIncreases, readRentIncreasesOf, replaceRentIncrease } from './db/rentIncreases.ts'
 import { rentIncreaseBasisProblem, rentIncreaseLetterOf, rentSenderWarning } from '../../shared/rentIncreaseLetter.ts'
 import { effectiveLandlord } from '../../shared/landlord.ts'
-import { frozenStepLetters, planPrepaymentSteps, stepMonthProblem, stepToken, stepWrites, type AnnouncedBefore, type StepInput } from './prepaymentSteps.ts'
+import { frozenStepLetters, frozenWithoutHeating, planPrepaymentSteps, stepMonthProblem, stepToken, stepWrites, type AnnouncedBefore, type StepInput } from './prepaymentSteps.ts'
 import { blockingErrors } from '../../shared/notices.ts'
 import { sentAtProblem, sentAtProblemText } from '../../shared/sentAt.ts'
 import { hasOwnRhythm, heatingChoices, plantRules, separateHeatingPlant, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
@@ -960,7 +960,9 @@ async function requireInProperty(db: Database, req: Request, coll: CollectionNam
   if (actual === null || actual === wanted) return
   const properties = await listProperties(db)
   const nameOf = (propertyId: string) => properties.find((p) => p.id === propertyId)?.name || 'Ohne Namen'
-  const subject = isCollection(coll) ? ELSEWHERE[coll] : OWNED_ELSEWHERE[coll]
+  // Eine Meldung (#893) ist ein Schaden mit Art „request“ und heißt so.
+  const request = coll === 'damages' && (await db.get<[string | null]>(sql`SELECT kind FROM damages WHERE id = ${id}`))?.[0] === 'request'
+  const subject = request ? 'Diese Meldung' : isCollection(coll) ? ELSEWHERE[coll] : OWNED_ELSEWHERE[coll]
   throw new RouteProblem(409, `${subject} gehört zu „${nameOf(actual)}“, gewählt ist „${nameOf(wanted)}“. Geändert wurde nichts. ` +
     `Wechseln Sie zu „${nameOf(actual)}“ oder laden Sie die Seite neu.`)
 }
@@ -2775,6 +2777,12 @@ async function heatingTargetOf(db: Database, req: Request): Promise<{ plant: Hea
   return { plant, period }
 }
 
+// #1050: das Ende der Heizperiode nach `target.period`, nach dem Rhythmus der Anlage.
+async function nextPeriodToOf(db: Executor, target: { plant: HeatingPlant, period: BillingPeriod }): Promise<string> {
+  const objectRules = rulesOf((await listProperties(db)).find((p) => p.id === target.plant.propertyId))
+  return nextPeriod(plantRules(target.plant, objectRules), target.period).to
+}
+
 function computeHeating(stock: Stock, plant: HeatingPlant, period: BillingPeriod, invoice?: Pick<SettlementOptions, 'invoiceReceiptsUntil' | 'onInvoiceCharge'>): ComputedSettlement {
   const snapshot = heatingSnapshotFor(stock, plant.propertyId, plant.id, period)
   if (!snapshot) throw new RouteProblem(404, PLANT_GONE_TEXT)
@@ -2822,6 +2830,8 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
     // Prüfungen und eigene Termine (#801, PR 4): Ausstattung, Einstellungen und Termine frisch, sie stehen nicht im Bestand.
     duties: await dutiesOfProperty(db, stock, propertyId, units, meters),
     reminders: await listReminders(db, propertyId),
+    // Meldungen (#893, E9): frisch, sie stehen nicht im Bestand.
+    damages: await listDamages(db, propertyId),
     // Archiviert (#802, Entwurf 15): Erinnerungen nach dem Übergang entfallen
     archivedOn: property?.archivedOn ?? null,
     // Grund nur für die Kaution nach einem Mietende am Übergang (#802, `depositMayPassToAcquirer`)
@@ -2926,6 +2936,7 @@ app.get('/api/heating-settlement/:plant/:period', async (req, res) => {
   const frame = {
     period: settlementPeriod(target.period),
     deadline: settlementDeadline(target.period),
+    nextPeriodTo: await readData((db) => nextPeriodToOf(db, target)),
     scope: { kind: 'heating' as const, plantId: target.plant.id, plantName: target.plant.name },
   }
   if (closed) {
@@ -2945,7 +2956,7 @@ app.get('/api/heating-settlement/:plant/:period', async (req, res) => {
   const letters = await readData((db) => openLetters(db, computed, { propertyId: target.plant.propertyId, plantId: target.plant.id, period: target.period.key }, undefined, takenConflicts))
   const archive = await readData((db) => archivedInvoices(db, target.plant.propertyId, target.period.key, target.plant.id))
   const invoicePending = pendingInvoices(stock, target.plant.propertyId, target.period, computed.statements, archive, today(), { closed: false, heating: true })
-  res.json({ ...computed, closed: null, letters, takenConflicts, invoicePending })
+  res.json({ ...computed, nextPeriodTo: frame.nextPeriodTo, closed: null, letters, takenConflicts, invoicePending })
 })
 
 // Einträge „von Mietfuchs“ zu einem Abschluss (#802, Entwurf 14.2): je Mieter der Abrechnung einer, datiert auf den Versand,
@@ -2989,7 +3000,9 @@ app.post('/api/heating-settlement/:plant/:period/close', async (req, res) => {
         // Heizvorauszahlung), ausgestellt im selben Vorgang wie der Abschluss.
         const closedId = newId()
         const closedAt = new Date().toISOString()
-        const outcome = await issueForSettlement(tx, { stock: await readStock(tx), propertyId: target.plant.propertyId, period: target.period, statements: computed.statements, at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, written, plantId: target.plant.id, invoiceCharges })
+        // #1049: BT-20 folgt dem Text der Nachzahlung, wie das Anschreiben gleich einfriert (`{Zahlungstag}`).
+        const pending = await openLetters(tx, computed, { propertyId: target.plant.propertyId, plantId: target.plant.id, period: target.period.key })
+        const outcome = await issueForSettlement(tx, { stock: await readStock(tx), propertyId: target.plant.propertyId, period: target.period, statements: computed.statements, at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, written, plantId: target.plant.id, invoiceCharges, openLetters: pending })
         invoiceRun.outcome = outcome
         const settlement = { ...computed, statements: outcome.statements }
         await closeHeatingSettlement(tx, {
@@ -3091,7 +3104,8 @@ app.get('/api/settlement/:period', async (req, res) => {
   })
   // Zeitraum und Frist (#208) stehen in jeder Antwort, auch bei einer vorher abgeschlossenen
   // Abrechnung, die sie noch nicht kennt: Die Oberfläche rechnet die Frist nicht mehr selbst.
-  const frame = { period: settlementPeriod(period), deadline: settlementDeadline(period) }
+  // #1050: dazu das Ende des folgenden Zeitraums, für den Hinweis zum Monat der neuen Vorauszahlung.
+  const frame = { period: settlementPeriod(period), deadline: settlementDeadline(period), nextPeriodTo: nextPeriod(rulesOf(stock.properties.find((p) => p.id === property)), period).to }
   // Vor dieser Version eingefrorene Snapshots kennen selfUsedShareCents noch nicht - mit 0
   // vorbelegen, damit die Antwort immer der Form in types.ts entspricht. Genau deshalb ist das
   // Feld in StoredSettlement (store.ts) optional.
@@ -3130,7 +3144,7 @@ app.get('/api/settlement/:period', async (req, res) => {
       return cents > 0 ? [[st.tenancyId, cents]] : []
     }))
   })
-  res.json({ ...computed, closed: null, letters, takenConflicts, invoicePending, offsetOpen })
+  res.json({ ...computed, nextPeriodTo: frame.nextPeriodTo, closed: null, letters, takenConflicts, invoicePending, offsetOpen })
 })
 
 // Export der Abrechnung als Daten (#415, Teil 3): JSON (Cent) oder CSV der Zeilen je Mieter, mit den Zahlen, die
@@ -3668,11 +3682,26 @@ function stepMonthsOf(req: Request, periodTo: string): Record<string, string> {
   return out
 }
 
+// Ob im Monat eine Heizanlage des Objekts getrennt abrechnet; mit Mietverhältnis nur die Anlagen, die seine Wohnung
+// versorgen (zwei Anlagen, von denen eine getrennt abrechnet). Für die Übernahme in die Staffel und das Schreiben zur
+// Mieterhöhung (Durchsicht 3 zu #1041).
+async function heatingSeparateAtOf(db: Executor, property: string): Promise<NonNullable<StepInput['heatingSeparateAt']>> {
+  const rules = rulesOf((await listProperties(db)).find((p) => p.id === property))
+  const plants = (await readHeatingPlants(db)).filter((p) => p.propertyId === property)
+  const units = await readUnits(db)
+  const tenancies = await readTenancies(db)
+  return (month, tenancyId) => {
+    const unit = tenancyId === undefined ? undefined : units.find((u) => u.id === tenancies.find((t) => t.id === tenancyId)?.unitId)
+    return plants.filter((p) => unit === undefined || servesUnit(p, unit)).some((p) => separateOwner(p, rules, month) !== null)
+  }
+}
+
 // `doc`: der Schlüssel der Anpassungen je Mieter dieser Abrechnung (#762, Punkt 3).
 async function stepInputOf(db: Database, req: Request): Promise<StepInput & { doc: string }> {
   const plantId: unknown = req.params.plant
   let closed: { closedAt: string, sentAt: string | null, settlement: unknown } | null
   let periodTo: string
+  let nextPeriodTo: string
   let scope: StepInput['scope']
   let heatingSeparateAt: StepInput['heatingSeparateAt']
   let doc: string
@@ -3682,6 +3711,7 @@ async function stepInputOf(db: Database, req: Request): Promise<StepInput & { do
     closed = (await findClosedHeatingSettlement(db, target.plant.id, target.period.key)) ?? null
     history = await heatingSettlementHistory(db, target.plant.id, target.period.key)
     periodTo = target.period.to
+    nextPeriodTo = await nextPeriodToOf(db, target)
     scope = 'heating'
     doc = letterDoc(target.period.key, { plantId: target.plant.id })
   } else {
@@ -3693,15 +3723,8 @@ async function stepInputOf(db: Database, req: Request): Promise<StepInput & { do
     scope = 'all'
     doc = letterDoc(period.key, { propertyId: property })
     // Integrationsdurchsicht 0.13.0 (#435): ob die Heizung im Monat der neuen Stufe noch getrennt abgerechnet wird.
-    const rules = rulesOf((await listProperties(db)).find((p) => p.id === property))
-    const plants = (await readHeatingPlants(db)).filter((p) => p.propertyId === property)
-    // Je Mietverhältnis nur die Anlagen, die seine Wohnung versorgen (zwei Anlagen, von denen eine getrennt abrechnet).
-    const units = await readUnits(db)
-    const tenancies = await readTenancies(db)
-    heatingSeparateAt = (month, tenancyId) => {
-      const unit = tenancyId === undefined ? undefined : units.find((u) => u.id === tenancies.find((t) => t.id === tenancyId)?.unitId)
-      return plants.filter((p) => unit === undefined || servesUnit(p, unit)).some((p) => separateOwner(p, rules, month) !== null)
-    }
+    nextPeriodTo = nextPeriod(rulesOf((await listProperties(db)).find((p) => p.id === property)), period).to
+    heatingSeparateAt = await heatingSeparateAtOf(db, property)
   }
   if (!closed) throw new RouteProblem(409, 'Die Abrechnung ist nicht abgeschlossen. Übernommen wird die Anpassung, die das abgeschlossene Anschreiben ankündigt.')
   // #762, M3: was frühere, versendete Abschlüsse dieses Zeitraums angekündigt haben (Historie, gelesen über `openFrozen` in
@@ -3725,6 +3748,7 @@ async function stepInputOf(db: Database, req: Request): Promise<StepInput & { do
     separate: scope === 'all' && (without === true || (Array.isArray(separateHeating) && separateHeating.length > 0)),
     heatingSeparateAt,
     periodTo,
+    nextPeriodTo,
     closedAt: closed.closedAt,
     sentAt: closed.sentAt,
     today: today(),
@@ -3856,10 +3880,27 @@ app.get('/api/tenancies/:id/rent-increase/comparables', async (req, res) => {
     const units: readonly Unit[] = stock.units
     const tenancies: readonly Tenancy[] = stock.tenancies
     const properties: readonly Property[] = stock.properties
-    return rentComparablesOf({ today: today(), tenancyId: String(req.params.id), units, tenancies, properties })
+    // #1041: die Ausstattung als Vorschlag und, an welchen Wohnungen selbst ein Verlangen offen ist
+    const equipment = (await Promise.all(properties.map((p) => listEquipment(db, p.id)))).flat()
+    const open = (await readRentIncreasesOf(db, tenancies.map((t) => t.id))).filter(isOpenRentIncrease)
+    return rentComparablesOf({ today: today(), tenancyId: String(req.params.id), units, tenancies, properties, equipment, openIncreaseTenancyIds: new Set(open.map((x) => x.tenancyId)) })
   })
   if (!offer) return res.status(404).json({ error: NO_TENANCY })
   res.json(offer)
+})
+// #1041: In welchen offenen Verlangen anderer Mietverhältnisse dient die Wohnung als Vergleichswohnung (rentComparables.ts,
+// `comparableUses`)? Das Fenster „Mieterhöhung“ nennt es als Hinweis. Nur lesend, über alle Objekte.
+app.get('/api/tenancies/:id/rent-increase/comparable-uses', async (req, res) => {
+  const uses = await readData(async (db) => {
+    const stock = await readStock(db)
+    const tenancies: readonly Tenancy[] = stock.tenancies
+    const tenancyId = String(req.params.id)
+    if (!tenancies.some((t) => t.id === tenancyId)) return null
+    const increases = await readRentIncreasesOf(db, tenancies.filter((t) => t.id !== tenancyId).map((t) => t.id))
+    return comparableUses({ tenancyId, units: stock.units, properties: stock.properties, tenancies, increases })
+  })
+  if (!uses) return res.status(404).json({ error: NO_TENANCY })
+  res.json(uses)
 })
 
 // Mieterhöhung (#191, PR 3): Entwurf, Versand, Antwort, Löschen; Regeln in rentIncreaseSave.ts, Zeilen in
@@ -3909,9 +3950,28 @@ app.post('/api/tenancies/:id/rent-increases', async (req: Request, res: Response
     const texts = mergeRentLetterTexts(await readInstallationRentLetterTexts(db, plan.kind), ctx.property ? await readPropertyRentLetterTexts(db, ctx.property.id, plan.kind) : null, letter.letter.texts)
     // Praxistest 0.22, Durchsicht S2: eine angekündigte, noch nicht übernommene Anpassung der Vorauszahlung aus dem
     // Anschreiben der jüngsten versendeten Abrechnung des Objekts; das Schreiben nennt sie statt „bleiben unverändert“.
-    const sentLetters = (await readClosedSettlements(db)).filter((c) => c.propertyId === ctx.property?.id).map((c) => ({ sentAt: c.sentAt, letters: frozenStepLetters(c.settlement) }))
-    const announced = announcedPrepayment(sentLetters, ctx.tenancy, plan.effectiveFrom ?? day.slice(0, 7))
-    const basis = buildBasis({ today: day, request, plan, letter: letter.letter, ...ctx, settings, texts, announced })
+    // Durchsicht 3 zu #1041: mit Ende des Zeitraums und den Anlagen der Wohnung, damit „ohne Heizung“ nur gilt, wo ihre
+    // eigene Anlage getrennt abrechnet; dazu die Ankündigung der getrennten Heizkostenabrechnung (Weg d).
+    // Durchsicht 5 und 6 zu #1041: alle versandten Abrechnungen des Objekts und die Heizkostenabrechnungen der Anlagen der
+    // Wohnung, nur für den Satz zu den Ankündigungen (`prepaymentAnnouncements`); die Beträge kommen aus den Staffeln.
+    const property = ctx.property
+    const separateAt = property ? await heatingSeparateAtOf(db, property.id) : undefined
+    const rules = rulesOf(property ?? undefined)
+    const operating = (await readClosedSettlements(db)).filter((c) => c.propertyId === property?.id).flatMap((c) => {
+      const span = periodOfKey(rules, c.period)
+      return span ? [{ scope: 'all' as const, sentAt: c.sentAt, closedAt: c.closedAt, periodTo: span.to, letters: frozenStepLetters(c.settlement), withoutHeating: frozenWithoutHeating(c.settlement) }] : []
+    })
+    const plants = (await readHeatingPlants(db)).filter((p) => p.propertyId === ctx.unit.propertyId && servesUnit(p, ctx.unit))
+    const heating = (await readClosedHeatingSettlements(db)).flatMap((c) => {
+      const plantOf = plants.find((p) => p.id === c.plantId)
+      const span = plantOf ? periodOfKey(plantRules(plantOf, rules), c.period) : null
+      return span ? [{ scope: 'heating' as const, sentAt: c.sentAt, closedAt: c.closedAt, periodTo: span.to, letters: frozenStepLetters(c.settlement) }] : []
+    })
+    const { announced, announcedHeating } = prepaymentAnnouncements({
+      operating, heating, tenancy: ctx.tenancy, month: plan.effectiveFrom ?? day.slice(0, 7), today: day,
+      ...(separateAt ? { separateAt } : {}),
+    })
+    const basis = buildBasis({ today: day, request, plan, letter: letter.letter, ...ctx, settings, texts, announced, announcedHeating })
     const draft = draftOfRentIncrease({ id: newId(), tenancyId: ctx.tenancy.id, today: day, basis })
     await db.transaction(async (tx) => insertRentIncrease(tx, draft))
     return { created: rentIncreaseViewOf(draft, ctx.tenancy) }
@@ -4214,7 +4274,9 @@ app.post('/api/settlement/:period/close', async (req, res) => {
         // Rechnung auf (6.3 Nr. 2). Die Nummer steht dann im eingefrorenen Stand und im Anschreiben.
         const closedId = newId()
         const closedAt = new Date().toISOString()
-        const invoiceOutcome = await issueForSettlement(tx, { stock: await readStock(tx), propertyId: property, period, statements: computed.statements, at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, written, invoiceCharges })
+        // #1049: BT-20 folgt dem Text der Nachzahlung, wie das Anschreiben gleich einfriert (`{Zahlungstag}`).
+        const pending = await openLetters(tx, computed, { propertyId: property, period: period.key }, undefined, undefined, sentAt ?? undefined)
+        const invoiceOutcome = await issueForSettlement(tx, { stock: await readStock(tx), propertyId: property, period, statements: computed.statements, at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, written, invoiceCharges, openLetters: pending })
         invoiceRun.outcome = invoiceOutcome
         const settlement = { ...computed, statements: invoiceOutcome.statements }
         const frozenStand = stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: property, period: period.key }, undefined, undefined, sentAt ?? undefined) }, APP_VERSION)

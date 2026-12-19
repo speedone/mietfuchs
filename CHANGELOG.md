@@ -13,13 +13,59 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   die Ampel gelb und nennt den Leistungsbeginn; liegen Beginn und Rechnungsdatum in verschiedenen Zeiträumen, ist sie
   immer gelb. Bestehende Auswertungen buchen wie bisher; wer will, wertet den Beleg
   erneut aus ([#1028](https://github.com/speedone/mietfuchs/issues/1028)).
+- Leistung: Nach dem Speichern liest der Server nur die Daten neu, die sich geändert haben (eine neue Ablesung etwa nur
+  die Ablesungen), nicht mehr den ganzen Bestand samt aller abgeschlossenen Abrechnungen. Die erste Seite nach dem
+  Speichern kommt dadurch bei großen Beständen deutlich schneller ([#651](https://github.com/speedone/mietfuchs/issues/651)).
+- Kosten: Der Reiter „Vergleich zum Vorjahr“ heißt „Überblick & Vorjahr“, denn er zeigt auch den Stand der Abrechnung
+  und das Ergebnis je Mieter. „Kosten je Wohnung“ ist ein eigener Reiter mit dem Kalenderjahr in der Kontextzeile;
+  der Knopf „Kosten je Wohnung“ unter Wartung, Reiter „Erledigt & Schäden“, führt dorthin
+  ([#1010](https://github.com/speedone/mietfuchs/issues/1010)).
 ### Hinzugefügt
 
+- Meldungen: Anliegen der Mieter, etwa ein verstopfter Abfluss oder ein Nachschlüssel, legen Sie auf der Seite
+  „Ausstattung & Wartung“ mit „+ Meldung anlegen“ an. Offene Meldungen stehen im Reiter „Anstehend“ in einer eigenen
+  Karte, die älteste zuerst, und im Cockpit unter „Demnächst fällig“. Erledigt wird eine Meldung mit einer Arbeit und
+  „Meldung damit erledigt“ (Tag der Arbeit) oder bei Kleinigkeiten direkt mit „Heute erledigt“; ein abgelehnter Wunsch bekommt
+  den Stand „abgelehnt oder zurückgezogen“. In den Unterlagen steht die Meldung unter „Meldungen“ bei Wohnung und Mieter.
+  Wird für eine Meldung ein Gerät ersetzt, führt „Gerät erneuern“ im Fenster der Arbeit zum neuen Gerät. Wer keine
+  Meldungen erfasst, sieht alles wie bisher ([#893](https://github.com/speedone/mietfuchs/issues/893)).
+- Mieterhöhung mit Vergleichswohnungen: Je Wohnung lässt sich freiwillig die Ausstattung eintragen, aus Ihrem Bestand
+  vorgeschlagen aus „Ausstattung & Wartung“; das Schreiben nennt sie in einem Absatz nach der Tabelle. Pflicht ist sie
+  nicht (BGH VIII ZR 72/02, VIII ZR 236/18). Auf Wunsch schlüsselt das Schreiben den Monatsbetrag ohne und mit Erhöhung
+  auf (Kaltmiete, Stellplatz, Vorauszahlungen, abzüglich einer Vergütung als Hauswart), mit dem Satz, dass es
+  Vorauszahlungen und Vertrag nicht ändert. Die Vorauszahlungen darin sind die Ihrer Staffeln im Monat der Erhöhung; eine
+  angekündigte Anpassung, die noch nicht in der Staffel steht, nennt ein Satz über der Tabelle. Ändert eine Staffel
+  sich vor der Erhöhung, nennt das Schreiben den Monat, für den der Betrag gilt, statt „bleibt unverändert“. Das Fenster sagt, wenn die Wohnung in einem offenen Verlangen als
+  Vergleichswohnung dient, und dass ein angelegter Entwurf spätere Änderungen nicht übernimmt. Angelegte Schreiben
+  drucken unverändert ([#1041](https://github.com/speedone/mietfuchs/issues/1041)).
+- Heizung: Ein Hinweis fragt, ob der Gaszähler in m³ zählt, wenn er in kWh angelegt ist, seine Stände über eine
+  Gasrechnung aber nur etwa ein Zehntel ihrer kWh ergeben (und umgekehrt). Der Hinweis führt zum Zähler und ändert
+  keinen Betrag. Ein neuer Gaszähler der Heizanlage bekommt die Einheit m³ vorbelegt
+  ([#1022](https://github.com/speedone/mietfuchs/issues/1022)).
 - Anschreiben: Termine in der Vorlage, für alle Objekte oder je Objekt. Wie viele Tage nach dem Brief ein Guthaben
   erstattet und eine Nachzahlung per Lastschrift eingezogen wird (mindestens 14 Tage) und ab welchem Monat nach dem
   Brief die neue Vorauszahlung gilt; die Wahl beim Mieter geht vor. Neue Platzhalter `{Zahlungstag}` und
   `{Erstattungstag}` setzen statt der Frist in Tagen ein Datum ein. Ohne Angabe bleibt alles wie bisher
   ([#1038](https://github.com/speedone/mietfuchs/issues/1038)).
+- Anschreiben: Liegt der Monat der neuen Vorauszahlung so weit hinter dem Ende des folgenden Abrechnungszeitraums, dass
+  die nächste Abrechnung vorher eine eigene Anpassung ab einem früheren Monat ankündigen kann, weisen das Fenster
+  „Anschreiben“ und „In die Staffel übernehmen“ darauf hin ([#1050](https://github.com/speedone/mietfuchs/issues/1050)).
+- Rechnung zur Abrechnung: Nennt der Text der Nachzahlung im Anschreiben `{Zahlungstag}`, nennt auch die Rechnung bzw.
+  E-Rechnung dieses Zahlungsziel (zahlbar bis zu dem Tag, den das Anschreiben nennt, so viele Tage nach seinem Datum)
+  statt „innerhalb von 30 Tagen nach Zugang“. Ohne den Platzhalter bleibt die Rechnung wortgleich
+  ([#1049](https://github.com/speedone/mietfuchs/issues/1049)).
+- Stammdaten: Wohnungen und Mietverhältnisse lassen sich über die Spaltenköpfe sortieren (aufsteigend, absteigend,
+  zurück zur gewohnten Reihenfolge), leere Werte stehen immer unten. Die Wohnungen zeigen dazu Mieter, Kaltmiete heute,
+  Kaltmiete je m² und den Stand. Ab zehn Einträgen kommen eine Suche (auch ohne Umlaute, auch nach Beträgen) und Filter
+  nach Stand, Größe und Art dazu; ab zwei Objekten zeigt „Alle Objekte“ die Wohnungen aller Objekte in einer Tabelle,
+  „Bearbeiten“ wechselt dann zum Objekt der Wohnung. So lassen sich etwa Wohnungen einer Größe nach Kaltmiete je m²
+  vergleichen. Sortierung und Filter merkt sich der Browser je Seite
+  ([#1051](https://github.com/speedone/mietfuchs/issues/1051)).
+- Kosten, Zahlungseingänge und Zähler: ebenso über die Spaltenköpfe sortierbar, ab zehn Einträgen mit Suche und Filtern
+  (Kosten: umlagefähig oder nicht, mit oder ohne Beleg; Zahlungen: Art; Zähler: Sparte). Die Kosten stehen ohne
+  Sortierung weiter je Beleg zusammen; eingegrenzt nennt die Liste zusätzlich die Summe der gezeigten Positionen, die
+  Summe aller bleibt darunter. Der Verbrauch der Zähler sortiert innerhalb der Sparte. Eine Zahlung mit ungespeicherter
+  Änderung bleibt bei jeder Suche zu sehen ([#1051](https://github.com/speedone/mietfuchs/issues/1051)).
 - Mieternummer auf Brief, Aufstellung und in den Exporten
   ([#1011](https://github.com/speedone/mietfuchs/issues/1011)): Im Fenster „Drucken“ setzt „Mieternummer“ die Nummer des
   Mietverhältnisses in den Informationsblock des Anschreibens und in den Kopf der Aufstellung (Vorgabe: aus). Neuer
@@ -1605,7 +1651,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Auszug“, der nach der Bankverbindung fragt, statt die Verrechnung mit der nächsten Mietzahlung anzukündigen; er gilt,
   wenn das Mietverhältnis im abgerechneten Zeitraum oder vor dem Brief endet (nicht bei einem Umzug im selben Haus), und
   lässt sich wie jeder Baustein ändern; ein eigener Text zum Guthaben beim Mietverhältnis gilt weiter, einen eigenen in
-  Vorlage oder Objekt nennen das Fenster „Anschreiben“ und „Zu prüfen“ ([#691](https://github.com/speedone/mietfuchs/issues/691)).
+  Vorlage oder Objekt nennen das Fenster „Anschreiben bearbeiten“ und „Zu prüfen“ ([#691](https://github.com/speedone/mietfuchs/issues/691)).
 - Einstellungen in zwei Fenstern: Speicherte ein zweites Fenster mit altem Stand die Karte „Vermieter & Zahlung“, die
   Druckeinstellungen oder die KI-Belegauswertung, überschrieb es still, was im ersten inzwischen geändert war, etwa die
   IBAN im Brief. Jetzt lehnt Mietfuchs das Speichern ab, nennt, was inzwischen geändert wurde, mit dem Wert von jetzt,

@@ -155,6 +155,8 @@ function wordingOf(item: UpcomingDeadline): Wording | null {
       }
     // Kein Termin, nur die Bitte um das Datum der letzten Prüfung (Durchsicht S1); die Route schickt sie nicht einmal.
     case 'dutiesMissingDate':
+    // Offene Meldungen haben keinen Termin (#893, E9); die Route schickt sie nicht.
+    case 'requestsOpen':
       return null
   }
 }

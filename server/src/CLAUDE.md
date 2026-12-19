@@ -1009,7 +1009,7 @@ Schlüssel** `PeriodKey` (`'JJJJ-MM'`, Monat des Beginns, Markentyp), kein Jahr:
   shared/period.ts, die eine Stelle für „wohin gehört diese Leistung“). Ohne Leistungszeitraum, mit Rechnungsdatum im Jahr
   der Auswertung (`invoiceDayOfAssessment`, #985): den gewählten Zeitraum, wenn das Datum darin liegt, sonst den Zeitraum
   mit dem Datum (`periodContaining`), wie beim Kalenderobjekt das Jahr des Belegs vor dem gewählten gilt. **Liest die
-  Auswertung nur einen Leistungsbeginn** (`assessments.service_start`, Schritt 0152, #1028, `serviceOfExtraction` in
+  Auswertung nur einen Leistungsbeginn** (`assessments.service_start`, Schritt 0154, #1028, `serviceOfExtraction` in
   assessment.ts), tritt er an die Stelle des Rechnungsdatums (`dayOfAssessment`): Wie weit die Leistung reicht, ist
   unbekannt, sicher ist nur ihr Beginn, und er sagt über den Zeitraum der Leistung mehr als das Rechnungsdatum; der gelbe
   Satz nennt dann den Leistungsbeginn. Liegt das Rechnungsdatum in einem anderen Zeitraum als der Beginn
@@ -1392,7 +1392,7 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
   Klein und Leerraum, das Modell kennt keine Person) im selben Objekt, das am Tag des Briefs läuft. **Eigener Text zu
   `credit`** (Durchsicht): Hat das Mietverhältnis selbst einen und keinen zu `creditMovedOut`, gilt er auch nach dem
   Auszug (`movedOutTexts`, dieselbe Regel in `lettersOf` und im Fenster des Mieters, das sie so anzeigt; ohne Datenanweisung). Hat nur Vorlage oder Objekt einen und keine Ebene einen zu
-  `creditMovedOut` (`creditTextUnused`), steht die Vorgabe; das Fenster „Anschreiben“ sagt es am Baustein
+  `creditMovedOut` (`creditTextUnused`), steht die Vorgabe; das Fenster „Anschreiben bearbeiten“ sagt es am Baustein
   (`creditMovedOutHint` in client/src/letterForm.ts) und „Zu prüfen“ je ausgezogenem Mieter mit Guthaben
   (`page.credit-moved-out`, Stufe `hint`, nur offen).
 - **Nachzahlung bei Lastschrift** (#945, Baustein `backPaymentDebit`, Schritt 0141): Trägt das Mietverhältnis
@@ -1502,8 +1502,34 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
   `StepLetter.adjustFromMonths` aus `frozenStepLetters`) prüfen gegen ihn, Wortlaut `adjustRuleText`. Das Fenster nennt
   bei „Ab Monat“ die Herkunft der Vorgabe (`adjustFromSource`), beim nächsten Monat den Hinweis auf die Rückwirkung,
   Tage ohne passenden Platzhalter im Text (`datesWithoutPlaceholder`) und eine Zahlungsfrist unter 14 Tagen mit
-  `{Zahlungstag}` (`shortPayDayHint`); die Vorschau rechnet die Tage ab heute (`printFieldValues`). Nicht umgesetzt: BT-20
-  der E-Rechnung mit dem Datum, ein Hinweis bei einem Monat nach dem nächsten Zeitraum. Tests letter-dates.test.ts,
+  `{Zahlungstag}` (`shortPayDayHint`); die Vorschau rechnet die Tage ab heute (`printFieldValues`). **BT-20 mit dem Zahlungstag** (#1049): Nennt der Text der
+  Nachzahlung bei Überweisung `{Zahlungstag}` (`payDayDaysOf` in shared/letter.ts), trägt das Modell der Rechnung
+  `payDayDays` (die Zahlungsfrist des Anschreibens), und BT-20 lautet `payDayTerms`: „Zahlbar bis zu dem Tag, den das
+  Anschreiben der Abrechnung nennt: N Tage nach dem Datum des Anschreibens.“ Kein Datum und kein BT-9: Das Datum des
+  Briefs steht beim Ausstellen nicht fest (wie bei der Lastschrift; auch ein beim Abschluss genanntes Versanddatum lässt
+  sich nachtragen oder ändern, und „Rechnung ausstellen“ kennt es oft nicht), deshalb auf allen Wegen derselbe Wortlaut.
+  EN 16931 verlangt bei einem Zahlbetrag nur BT-9 oder BT-20 (BR-CO-25, Wortlaut im EDIFACT-Schematron der CEN-Artefakte;
+  für CII und UBL dort mit Commit „removed BR-CO-25 from CII and UBL to close #477“ vom 04.04.2026 entfernt, Release
+  validation-1.3.16, gelesen am 19.12.2026 auf github.com/ConnectingEurope/eInvoicing-EN16931); `en16931Violations` prüft
+  weiter. Eine Zeile in BT-20, die mit „#“ beginnt, läse XRechnung als Skonto (BR-DE-18, xrechnung-schematron). Quelle
+  beim Abschluss: die Anschreiben, wie sie gleich einfrieren (`IssueScope.openLetters`, `openLetters` vor
+  `issueForSettlement` in beiden Abschlussrouten, ein zweites Lesen, weil das eingefrorene Anschreiben die Nummern der
+  Rechnungen braucht); bei „Rechnung ausstellen“ die eingefrorenen (`letters`). Lastschrift, `paymentPerLetter` und
+  Guthaben gehen vor. Ein später geänderter Text berichtigt keine Rechnung (wie `paymentPerLetter`, nicht in
+  `paymentChanges`): Zahlungsbedingungen sind keine Pflichtangabe nach § 14 Abs. 4 UStG. Ohne Platzhalter fehlt der
+  Merker, die XML bleibt byte-gleich. Tests `#1049` in invoice.test.ts, api-rechnung.test.ts, api-rechnung-heizung.test.ts.
+  **Monat nach dem folgenden Zeitraum** (#1050): Liegt der Monat der neuen Vorauszahlung
+  mehr als zwei Monate hinter dem Ende des folgenden Zeitraums (`nextPeriod` in shared/period.ts, Rhythmus des Objekts
+  bzw. der Anlage; beide GET-Routen der Abrechnung nennen `nextPeriodTo`, offen und abgeschlossen, nie eingefroren), sagt
+  es `afterNextPeriodHint` (shared/letter.ts) im Fenster des Mieters (nur, wenn der Brief etwas ankündigt) und als Satz im
+  Plan des Übernehmens (`StepInput.nextPeriodTo`). Die Schwelle: Die nächste Abrechnung geht frühestens am Tag nach dem
+  Ende hinaus und kündigt frühestens den nächsten Monat an; ein Monat bis dahin kann nicht überholt werden. Nur ein
+  Hinweis, keine Sperre: § 560 Abs. 4 BGB nennt keinen spätesten Monat, die Erklärung „nach einer Abrechnung“ bleibt
+  wirksam; maßgeblich sind die zu erwartenden Kosten des laufenden Jahres, Ausgangspunkt die jeweils letzte Abrechnung
+  (BGH, Urteil vom 28.09.2011, VIII ZR 294/10, Rn. 12, 15, gelesen auf lexetius.com). Was gilt, wenn zwei Erklärungen
+  sich überholen, sagen Gesetz und BGH nicht; der Hinweis nennt nur, was in der Staffel stünde. Eine Sperre träfe auch
+  gewollte Fälle (später Brief, kurzer Zeitraum). Tests `#1050` in period.test.ts, prepayment-steps.test.ts,
+  api-staffel-anpassung.test.ts, api-rechnung-heizung.test.ts, client LetterDrawer.test.tsx. Tests letter-dates.test.ts,
   prepayment-steps.test.ts, api-anschreiben.test.ts (`#1038`), client letterDatesForm.test.ts, prepaymentSteps.test.ts,
   LetterDrawer.test.tsx, LetterTemplateCard.test.tsx.
 - **Je Mieter gespeichert, nicht nur für den Druck**: Druckte der Vermieter einen angepassten Text und schlösse
@@ -1915,6 +1941,18 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
   Filter `damage=`). Löschen eines Schadens leert die Verweise von Arbeiten und Dokumenten; eine Wohnung mit Schäden
   lässt sich nicht verschieben, gelöscht fallen sie mit (`unitDependents.damages`); ein Objekt mit Schäden lässt sich
   nicht löschen. Abrechnung, Mietkonto und die Zahlen der Steuer lesen nichts davon. Tests: api-schaeden.test.ts.
+- **Meldungen** (#893, Entwurf docs/superpowers/specs/2026-12-19-meldungen-design.md): ein Schaden mit `kind:
+  'request'` (fehlt `kind` im Rumpf, bleibt die gespeicherte Art; neu ohne ist es ein Schaden). Eine Meldung hat
+  Ursache `unknown` und keine Versicherung (400 sonst, auch beim Wechsel der Art), Sätze nennen „Meldung“, ebenso der
+  Bezug der Dokumente („Meldung …“, folgt einem Wechsel der Art) und der Titel im Verlauf (`renamedSubject` in
+  journal.ts). Stand `declined` („abgelehnt oder zurückgezogen“) gilt wie `done` als abgeschlossen (`isDamageClosed`),
+  ohne Tag, und nur bei der Meldung (400 bei neuem Schaden, beim Wechsel zum Schaden und beim Setzen an einem Schaden;
+  ein Schaden aus älteren Daten behält ihn, die Oberfläche zeigt ihn dann als gesperrte Wahl). **Erledigt über die Arbeit**: `damageDone: true` an `POST/PUT /api/works` (nur `true`/`false`, sonst 400)
+  setzt den verknüpften Eintrag auf `done` mit dem Tag der Arbeit, solange er offen oder beauftragt ist; ein Tag vor
+  „bemerkt am“ ist 400, und zwar vor jedem Schreiben (`requireDamageDone`, writeData rollt nicht zurück). Ein späterer
+  Wechsel des Tags der Arbeit zieht nicht nach, Löschen der Arbeit öffnet nicht wieder. In „Demnächst fällig“ eine
+  Sammelzeile `requestsOpen` (Zahl, Tag der ältesten, `date` heute), nicht in der Kalenderdatei. Tests:
+  api-meldungen.test.ts.
 
 ## Dokumente (#802, #192)
 
@@ -1974,7 +2012,8 @@ components/TenancyFileDrawer.tsx (Akte).
     stellt alles her. `GET /api/tenancies/:id/dependents` und `unitDependents` nennen `documentsKeptAnyway`.
   - **Baum** (shared/archiveTree.ts, `buildArchiveTree`): abgeleitet, nie gespeichert (5.1, 5.1a, 5.2, 14.6, 15).
     Schaden und Arbeit stehen auch ohne Datei im Baum (#892); ein Schaden mit `tenancyId` steht zusätzlich als Verweis
-    unter „Schäden“ im Ordner des Mietverhältnisses (Kennungen `ref:<Mietverhältnis>:<Kennung>`, `refOf` aufs Original,
+    unter „Schäden“ (eine Meldung, #893: unter „Meldungen“, am Gerät mit „Meldung:“ davor; die Gruppe erscheint nur mit
+    Inhalt, Kennungen `requests:<Platz>` und `requests:tenancy:<Mietverhältnis>`) im Ordner des Mietverhältnisses (Kennungen `ref:<Mietverhältnis>:<Kennung>`, `refOf` aufs Original,
     kein Platz in `slots`); `planArchiveZip` nimmt einen Verweis nur, wenn sein Original nicht im selben Zweig steht.
     `GET /api/archive` liefert seine Angaben über alle Objekte in einem Abruf (`archiveInputOf`, dieselben wie das ZIP);
     die Seite „Unterlagen“ baut daraus den Baum. `POST /api/documents` nimmt `folderId` (Ordner bestimmt Objekt und
@@ -2139,6 +2178,42 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   und Einheiten ohne Fläche, vermietet ohne Personen (wie `isGarageLike`). Gewerbe und preisgebundenen Wohnraum kennt das
   Modell nicht; das sagt der Hinweis im Fenster. Inklusivmiete (`costModel` oder `heatingModel`), fehlende Wohnfläche oder
   fehlende Kaltmiete stehen mit Grund unter `skipped`.
+  #1041: Jede Wohnung trägt `equipment` (Vorschlag aus „Ausstattung & Wartung“, `comparableEquipmentText`: nur Geräte der
+  Wohnung, heute eingebaut, nur wohnwertbildende Arten aus `COMPARABLE_EQUIPMENT_KINDS`, ohne vom Mieter auf eigene Kosten
+  Eingebautes, höchstens 300 Zeichen)
+  und `increaseOpen` (für die Wohnung selbst ist ein Verlangen offen). `GET /api/tenancies/:id/rent-increase/comparable-uses`
+  (`comparableUses`, nur lesend) nennt die offenen Verlangen anderer Mietverhältnisse, deren `basis.letter.comparables` die
+  Wohnung über `unitId` nennen (von Hand eingegebene erkennt Mietfuchs nicht). Rechtslage im Register
+  `bgb.rent-comparables-equipment`: Ausstattung keine Pflichtangabe. `buildBasis` friert `prepayments.caretakerCents` ein
+  (Vergütung als Hauswart im Monat des Wirksamwerdens, nur über 0) für die Aufschlüsselung (`letter.breakdown`); verrechnet
+  wird dort höchstens der Monatsbetrag wie in `caretakerFeeInMonth`. Mit Pauschale friert es `prepayments.flatRateCovers`
+  ein (`operating`, `heating`, `both`): Nur Grundlagen damit nennen bei gemischtem Modell jede Rate mit Namen, ältere
+  drucken wortgleich wie vorher. Eine angekündigte Vorauszahlung trägt `coversHeating` (Durchsicht 2 zu #1041; aus
+  `frozenWithoutHeating` des Abschlusses, dieselbe Regel wie `separate` in `stepInputOf`); nur mit Merkmal ändert sich der Satz.
+  „Ohne Heizung“ gilt nur, wenn eine Anlage der Wohnung getrennt abrechnet (`otherPlantOnly` in prepaymentSteps.ts, eine
+  Regel mit der Übernahme; `heatingSeparateAtOf` in index.ts). Die Ankündigung der getrennten Heizkostenabrechnung der
+  Anlagen der Wohnung friert als `prepayments.announcedHeating` ein (`announcedHeatingPrepayment`, gemessen an der
+  Heizstaffel), nur wenn eine Anlage der Wohnung im angekündigten Monat getrennt abrechnet. **Für den Heizteil gilt die
+  jüngste Erklärung** (Durchsicht 5, `prepaymentAnnouncements`): die jüngste Heizkostenabrechnung (erst gewählt, dann
+  geprüft; eine ältere rückt nie nach) oder die jüngste Betriebskostenabrechnung, wenn ihre Ankündigung die Heizung
+  einschließt (`coveringSentAt`), nach `sentAt`. Ohne Monat (vor #317) ist ein Schreiben keine Ankündigung. Gilt die
+  Ankündigung der Betriebskostenabrechnung übernimmt nur eine Stufe von `prepayments`, nie eine der Heizstaffel
+  (Durchsicht 7: dorthin schreibt die Übernahme). Deckt der angekündigte Teil auch Wasser/Abwasser, trägt sie `coversWater` (#712).
+  **Die Beträge der Aufschlüsselung sind die der Staffeln** im Monat des Wirksamwerdens (`operatingCents`, `heatingCents`,
+  `flatRateCents` …, Durchsicht 6), in beiden Spalten dieselben; das Soll, das das Mietkonto führt. Die Ankündigungen
+  ändern die Tabelle nie (das Nachspielen der Übernahme aus Durchsicht 5 überschrieb von Hand geänderte Staffeln und ist
+  entfallen). **Übernommen** heißt, weil eine Übernahme kein Merkmal hinterlässt: eine Stufe höchstens zwei Monate vor
+  oder nach dem angekündigten Monat, gleich welcher Betrag, in der Staffel, in die die Übernahme schreibt, und nicht die
+  erste Stufe des Mietverhältnisses (Monat des Beginns; `announcedPrepayment`, Durchsicht 7); dann nennt das Schreiben
+  keinen Betrag der Ankündigung. **Bekannte Grenzen**: Eine Übernahme, deren Monat mehr als zwei Monate verschoben wurde,
+  gilt als nicht übernommen (der Satz nennt dann die Ankündigung neben der Tabelle); eine Stufe aus anderem Grund im
+  Fenster gilt als Übernahme (der Satz schweigt zur Ankündigung). Führt eine Staffel zwischen dem Monat des Anlegens und
+  dem Wirksamwerden eine Stufe, trägt die Grundlage `stepsUntilEffective`, und die Sätze sagen statt „bleibt unverändert“
+  „ab {Monat} ändert dieses Schreiben nicht“ (Durchsicht 7, K3; ältere Grundlagen wortgleich). Sonst nennt der Satz über der Tabelle die Ankündigung, wenn sie bis zum Wirksamwerden gilt
+  („… ist in dieser Übersicht noch nicht berücksichtigt“, `notInBreakdown` in client/src/rentIncreaseLetter.ts). Jeder
+  Betrag eines Satzes „bleibt unverändert“ bzw. „ändert dieses Schreiben nicht“ steht so in der Tabelle. Invariante über
+  von Hand bearbeitete Zufallsbestände mit eigenem Orakel: client/src/rentIncreaseLetter.schedule.test.ts; über die Route
+  api-mieterhoehung-schreiben.test.ts („Ankündigung nur aus versandter Abrechnung“).
   Sortiert: dasselbe Objekt zuerst, dann nach Abstand der Fläche, dann `compareName`. Ob eine Wohnung vergleichbar ist
   (§ 558 Abs. 2 BGB), entscheidet der Vermieter; der Server prüft es nicht. Tests: rent-comparables.test.ts,
   api-mieterhoehung.test.ts.

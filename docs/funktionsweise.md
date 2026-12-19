@@ -76,6 +76,14 @@ Kurzfassung steht im [README](../README.md#funktionen).
    wählst du je Wohnung unter „Aus Ihrem Bestand“ eine deiner übrigen vermieteten Wohnungen, auch
    aus anderen Objekten: Mietfuchs übernimmt Anschrift, Geschoss, Fläche und die Kaltmiete je m² des
    laufenden Monats. Jede Angabe lässt sich ändern, und ob die Wohnung vergleichbar ist, entscheidest du.
+   Die Ausstattung je Vergleichswohnung ist freiwillig (das Gesetz verlangt nur, dass der Mieter die
+   Wohnung auffinden kann, BGH VIII ZR 72/02); aus deinem Bestand schlägt Mietfuchs sie aus „Ausstattung &
+   Wartung“ vor, im Schreiben steht sie in einem Absatz nach der Tabelle. Dient eine Wohnung in einem
+   offenen Verlangen als Vergleich und soll sie selbst erhöht werden, sagt es das Fenster. Auf Wunsch
+   schlüsselt das Schreiben den Monatsbetrag ohne und mit Erhöhung auf (Kaltmiete, Stellplatz,
+   Vorauszahlungen, abzüglich einer mit der Miete verrechneten Vergütung als Hauswart), mit dem Satz, dass
+   es Vorauszahlungen und Vertrag nicht ändert. Ein angelegter Entwurf übernimmt spätere Änderungen an
+   Merkmalen und Ausstattung nicht; lösche ihn und lege ihn neu an.
    Weicht die Wohnung von den Wohnungen ab, aus denen die Vergleichsmiete stammt, trägst du im
    Fenster je Merkmal einen Zu- oder Abschlag ein, in Prozent des Ausgangswerts (je Merkmal auf den
    Cent zugunsten des Mieters gerundet) oder in Euro je m² (§ 558 Abs. 2 Satz 1 BGB). Ein Merkmal,
@@ -92,7 +100,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Kaution, offene Posten, laufende Mietverhältnisse ohne Ende). Danach fehlt das Objekt in den Auswahllisten (außer mit
    „Archivierte anzeigen“), Erinnerungen nach dem Übergang entfallen, und keine Zahl ändert sich; „Wiederherstellen“
    holt es zurück.
-2. **Kosten** (Reiter Positionen und Vergleich zum Vorjahr): Rechnungen pro Abrechnungsjahr erfassen, manuell oder per
+2. **Kosten** (Reiter Positionen, Überblick & Vorjahr und Kosten je Wohnung): Rechnungen pro Abrechnungsjahr erfassen, manuell oder per
    KI-Belegauswertung. Eine Rechnung kann in mehrere Positionen mit unterschiedlichen
    Umlageschlüsseln zerlegt werden (z. B. Wasserrechnung: Grundgebühr + Verbrauch).
    Optional pro Position: **Lohnanteil nach §35a EStG** (wird dem Mieter bescheinigt). Eine
@@ -147,8 +155,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Der Eingang nimmt jede Datei: Was Mietfuchs am Namen oder Ordnerpfad als Vertrag, Protokoll, Schreiben oder Nachweis
    erkennt, geht an keine KI und steht unter „Dokumente bestätigen“, bis du es mit „Passt“ in die Unterlagen legst;
    „Ordner einlesen …“ nimmt einen ganzen Ordner samt Unterordnern. Die Seite **Unterlagen** zeigt links einen Baum je
-   Objekt (Haus allgemein, Wohnungen, Mietverhältnisse, Ausstattung, Schäden, Arbeiten und eigene Ordner), rechts den
-   Inhalt; ein Schaden, der ein Mietverhältnis betrifft, steht zusätzlich im Ordner des Mieters. Mietverträge, Protokolle, Schreiben, Fotos und Notizen legst du dort oder in der Akte eines Mietverhältnisses
+   Objekt (Haus allgemein, Wohnungen, Mietverhältnisse, Ausstattung, Schäden, Meldungen, Arbeiten und eigene Ordner), rechts den
+   Inhalt; ein Schaden oder eine Meldung, die ein Mietverhältnis betrifft, steht zusätzlich im Ordner des Mieters. Mietverträge, Protokolle, Schreiben, Fotos und Notizen legst du dort oder in der Akte eines Mietverhältnisses
    ab (Stammdaten, „Mehr“ → „Akte (Dokumente)“). Jedes Dokument und jeder Beleg bekommt eine feste Belegnummer;
    Verträge, Versicherung oder Kaufvertrag „Gilt dauerhaft“ stehen in jedem Jahr, in dem sie gelten. Die Ansichten „Nach
    Jahr“ und „Nach Art“ gelten über alle Objekte, und jeder Ordner und jede Ansicht geht „Als ZIP“ mit
@@ -230,7 +238,16 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Zahlungsfrist) und `{Erstattungstag}` (Guthaben) steht statt der Frist in Tagen ein Datum im Brief; nennt der Text der
    Nachzahlung `{Zahlungstag}`, sagt auch der Ergebniskasten „bis zum …“. Fällig werden Nachzahlung und Guthaben mit dem
    Zugang (BGH VIII ZR 261/07); ein Datum im Brief ist ein Zahlungsziel und setzt ohne Mahnung nicht in Verzug (BGH
-   III ZR 91/07). Ohne Angabe bleibt alles wie bisher.
+   III ZR 91/07). Ohne Angabe bleibt alles wie bisher. Stellt Mietfuchs eine Rechnung mit Umsatzsteuer aus, nennt sie bei
+   `{Zahlungstag}` dasselbe Zahlungsziel: zahlbar bis zu dem Tag, den das Anschreiben nennt, so viele Tage nach seinem
+   Datum ([#1049](https://github.com/speedone/mietfuchs/issues/1049)). Ein Datum steht in der Rechnung nicht, weil das
+   Datum des Briefs beim Ausstellen noch nicht feststeht. Liegt der Monat der neuen Vorauszahlung hinter dem Ende des
+   folgenden Abrechnungszeitraums (ab dem dritten Monat danach), weisen das Fenster „Anschreiben bearbeiten“ und „In die Staffel
+   übernehmen“ darauf hin ([#1050](https://github.com/speedone/mietfuchs/issues/1050)): Die nächste Abrechnung kann
+   dann schon eine eigene Anpassung ab einem früheren Monat ankündigen, und ab dem späteren Monat stünde wieder der
+   ältere Betrag in der Staffel. Gesperrt wird der Monat nicht, denn § 560 Abs. 4 BGB nennt keinen spätesten Monat;
+   maßgeblich sind die zu erwartenden Kosten, Ausgangspunkt die jeweils letzte Abrechnung (BGH VIII ZR 294/10, Rn. 12
+   und 15).
    Schuldet ein Mieter mit Guthaben noch Grundmiete fälliger Monate, kannst du das Guthaben **aufrechnen**, statt es
    auszuzahlen ([#1013](https://github.com/speedone/mietfuchs/issues/1013)): in seiner Vorschau unter „Anschreiben
    bearbeiten“ mit „Guthaben mit offener Grundmiete aufrechnen“, nie vorgewählt und erst nach der Bestätigung, dass er
@@ -244,7 +261,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Endet das Mietverhältnis vor dem Monat, ab dem die neue Vorauszahlung gelten soll, kündigt das Anschreiben keine
    Anpassung an, auch keinen eigenen Betrag; als bisherige Vorauszahlung nennt es die Rate im Monat vor der neuen.
    Hast du beim Mieter selbst einen eigenen Text zum Guthaben, gilt er auch nach dem Auszug; einen eigenen Text in der
-   Vorlage oder am Objekt nennen das Fenster „Anschreiben“ und die Hinweise der Seite, denn er gilt dort nicht. Dazu eine
+   Vorlage oder am Objekt nennen das Fenster „Anschreiben bearbeiten“ und die Hinweise der Seite, denn er gilt dort nicht. Dazu eine
    Erinnerung an die 12-Monats-Abrechnungsfrist (§556 BGB). Über „Drucken / PDF“ speichern.
    **Im Programmfenster** gibt es im Fenster „Drucken“ dazu „Alle als PDF speichern …“: Du wählst einmal einen Ordner,
    und Mietfuchs speichert ohne Druckdialog je Mieter eine Datei, etwa `2025_Nebenkosten_WE01_Anna Müller.pdf`, mit
@@ -276,7 +293,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    ein Datum nach heute oder vor dem Ende des Abrechnungszeitraums nimmt Mietfuchs nicht an.
    Die Rückfrage beim Abschließen nennt Zahl und Titel der Warnungen, die noch unter „Zu prüfen“ stehen; Fehler, die
    eine Zahl falsch machen, fragen wie bisher eigens nach. Nach dem Abschluss gibt es zwei Stände: den eingefrorenen
-   (was die Mieter bekommen haben) und die heutige Rechnung. Kosten (beide Reiter), Steuer, Zähler, Mietkonto, Cockpit
+   (was die Mieter bekommen haben) und die heutige Rechnung. Kosten (Positionen, Überblick & Vorjahr), Steuer, Zähler, Mietkonto, Cockpit
    und das Buchen aus dem Beleg sagen deshalb, welchen Stand sie zeigen (abgeschlossen am …, versendet am …), um wie viel
    die heutige Rechnung je Mieter abweicht, und führen mit einem Knopf zur Seite Abrechnung. „Wieder öffnen …“ sagt
    vorher, was es bedeutet: Bei einer versendeten Abrechnung ist eine neue Fassung eine berichtigte Abrechnung, und soll
@@ -436,7 +453,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Einstellungen (Reiter „Zugang & Geräte“) schaltest du ein Abo ein (was darin steht und wer es abrufen kann, steht in der
    [Datenschutzerklärung](datenschutz.md)). Im Reiter „Erledigt & Schäden“ hältst du Arbeiten mit Tag, Ausführendem und
    Dokumenten fest, die Rechnung als verknüpfte Kostenposition („Kostenposition anlegen“), dazu Schäden mit Ursache,
-   Versicherung und Stand. Die Karte „Kosten je Wohnung“ im Reiter „Vergleich zum Vorjahr“ der Seite Kosten zeigt, was je Wohnung im Jahr
+   Versicherung und Stand. Anliegen der Mieter, etwa ein verstopfter Abfluss, legst du mit „+ Meldung anlegen“ an: Offene
+   Meldungen stehen im Reiter „Anstehend“ und im Cockpit, die älteste zuerst, bis du sie mit einer Arbeit („Meldung damit
+   erledigt“) oder direkt mit „Heute erledigt“ abschließt; ein abgelehnter Wunsch bekommt den Stand „abgelehnt oder
+   zurückgezogen“. Der Reiter „Kosten je Wohnung“ der Seite Kosten zeigt, was je Wohnung im Jahr
    bezahlt wurde, getrennt nach Betriebskosten und Erhaltung. Positionen wie die Wartung der Rauchwarnmelder lassen
    sich nach der Anzahl der Geräte umlegen (siehe [Umlageschlüssel](#umlageschlüssel)).
 
@@ -582,9 +602,9 @@ Kesseltausch.
 | --- | --- |
 | [![Unterlagen: nach Kostenart](screenshots/belegordner.png)](screenshots/belegordner.png) | [![Auswertung prüfen](screenshots/auswertung-pruefen.png)](screenshots/auswertung-pruefen.png) |
 
-| Kosten | Kosten: Vergleich zum Vorjahr |
+| Kosten | Kosten: Überblick & Vorjahr |
 | --- | --- |
-| [![Kosten](screenshots/kosten.png)](screenshots/kosten.png) | [![Vergleich zum Vorjahr](screenshots/kostenvergleich.png)](screenshots/kostenvergleich.png) |
+| [![Kosten](screenshots/kosten.png)](screenshots/kosten.png) | [![Überblick & Vorjahr](screenshots/kostenvergleich.png)](screenshots/kostenvergleich.png) |
 
 | Steuer-Übersicht (Anlage V) mit Eigennutzung | Zähler |
 | --- | --- |

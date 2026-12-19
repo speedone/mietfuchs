@@ -5,7 +5,8 @@
 // Die Lücken von vor dem Wächter stehen in `BACKLOG`; die Liste darf nur kürzer werden. Wer eine neue Spalte anlegt,
 // gibt ihr eine Beschriftung (#96 PR 2 und #262 PR 1 erweitern den Wächter um ihre Spalten).
 import { describe, expect, test } from 'vitest'
-import { fieldLabel, formatValue, tableLabel } from './journalView'
+import { changeTitle, fieldLabel, fieldLines, formatValue, tableLabel } from './journalView'
+import type { JournalChange } from './journalView'
 import { fmtEuro } from './api'
 
 // Gelesen mit node:fs wie in uiRules.test.ts.
@@ -258,4 +259,15 @@ test('Verlauf: Kleinreparatur, gezahlter Betrag und Jahresgrenze in Prozent (#98
   expect(formatValue('paid_cents', 5000, 'cost_item_small_repair')).toBe(fmtEuro(5000))
   expect(fieldLabel('year_percent_tenths')).toBe('Jahresgrenze in Prozent der Jahresmiete')
   expect(formatValue('year_percent_tenths', 65, 'tenancy_small_repair')).toBe('6,5 %')
+})
+
+// #893: Art und Stand einer Meldung lesbar, die Überschrift nennt die Meldung.
+test('Meldung im Verlauf: Art „Meldung“ bzw. „Schaden“, Stand „abgelehnt oder zurückgezogen“, Überschrift', () => {
+  expect(fieldLabel('kind', 'damages')).toBe('Art')
+  expect(formatValue('kind', 'request', 'damages')).toBe('Meldung')
+  expect(formatValue('kind', null, 'damages')).toBe('Schaden')
+  expect(formatValue('status', 'declined', 'damages')).toBe('abgelehnt oder zurückgezogen')
+  const change = { table: 'damages', op: 'insert', rowId: 'm1', changed: ['title', 'kind'], before: null, after: { title: 'Abfluss', kind: 'request' } } as unknown as JournalChange
+  expect(changeTitle(change)).toBe('Meldung angelegt')
+  expect(fieldLines(change).map((l) => [l.label, l.after])).toEqual([['Titel', 'Abfluss'], ['Art', 'Meldung']])
 })

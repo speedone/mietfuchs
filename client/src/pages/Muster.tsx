@@ -9,6 +9,9 @@ import GuideThread from '../components/GuideThread'
 import AccessHint from '../components/AccessHint'
 import { LoginForm } from '../components/LoginDialog'
 import Table from '../components/Table'
+import TableTools, { SortHeader } from '../components/TableTools'
+import { useTableView } from '../useTableView'
+import type { TableSpec } from '../tableView'
 import Chart from '../components/Chart'
 import Drawer from '../components/Drawer'
 import DraftActions from '../components/DraftActions'
@@ -133,8 +136,9 @@ const DUTY_SAMPLE: DutyListItem[] = [
 ]
 // Schäden und eine Arbeit für den Reiter „Erledigt & Schäden“ (#801, PR 7; Entwurf 2026-12-05 9.5)
 const DAMAGE_SAMPLE: Damage[] = [
-  { id: 's1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: null, noticedOn: '2026-11-02', reportedBy: 'Mieterin EG', title: 'Balkontür beschädigt', description: null, cause: 'tenant', insurance: 'claimed', status: 'commissioned', doneOn: null },
-  { id: 's2', propertyId: 'p1', unitId: null, equipmentId: null, tenancyId: null, noticedOn: '2026-08-14', reportedBy: null, title: 'Sturmschaden am Dach', description: null, cause: 'chance', insurance: 'paid', status: 'done', doneOn: '2026-09-01' },
+  { id: 's1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: null, noticedOn: '2026-11-02', reportedBy: 'Mieterin EG', title: 'Balkontür beschädigt', description: null, cause: 'tenant', insurance: 'claimed', status: 'commissioned', doneOn: null, kind: null },
+  { id: 's2', propertyId: 'p1', unitId: null, equipmentId: null, tenancyId: null, noticedOn: '2026-08-14', reportedBy: null, title: 'Sturmschaden am Dach', description: null, cause: 'chance', insurance: 'paid', status: 'done', doneOn: '2026-09-01', kind: null },
+  { id: 's3', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: null, noticedOn: '2026-11-20', reportedBy: 'Mieterin EG', title: 'Abfluss im Bad verstopft', description: null, cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: 'request' },
 ]
 const WORK_SAMPLE: WorkEntry[] = [
   { id: 'w1', propertyId: 'p1', unitId: 'u1', equipmentId: null, dutyKey: null, kind: 'repair', doneOn: '2026-11-20', contractor: 'Glaserei Klar', byCommunity: false, description: 'Glas der Balkontür getauscht', note: null, damageId: 's1', costItemIds: ['c1'], dutyEquipmentIds: [] },
@@ -253,8 +257,8 @@ export default function Muster() {
         works={WORK_SAMPLE} costItems={[{ id: 'c1', amountCents: 42000, vendor: 'Glaserei Klar' }]}
         onNewWork={() => toast('Arbeit anlegen geöffnet.')} onNewDamage={() => toast('Schaden anlegen geöffnet.')}
         onEditWork={() => toast('Arbeit geöffnet.')} onWorkDocument={() => toast('Dokument anlegen geöffnet.')}
-        onEditDamage={() => toast('Schaden geöffnet.')} onDamageWork={() => toast('Arbeit anlegen geöffnet.')}
-        onDamageDocument={() => toast('Dokument anlegen geöffnet.')} onCosts={() => toast('Vergleich zum Vorjahr geöffnet.')} />
+        onEditDamage={() => toast('Schaden geöffnet.')} onDamageWork={() => toast('Arbeit anlegen geöffnet.')} onDamageDone={() => toast('Meldung erledigt.')}
+        onDamageDocument={() => toast('Dokument anlegen geöffnet.')} onCosts={() => toast('Kosten je Wohnung geöffnet.')} />
 
       <Card title="Seitenfenster" aside={<button className="btn secondary" onClick={() => { setDrawerForm({ name: '' }); setOpen(true) }}>+ Muster anlegen</button>}>
         <p className="muted">„+ … anlegen“ öffnet ein Seitenfenster; Esc mit Eingabe fragt nach.</p>
@@ -384,6 +388,9 @@ export default function Muster() {
         </Table>
       </Card>
 
+      {/* #1051: Tabelle mit Sortierung über die Köpfe, ab zehn Zeilen Suche und Chips */}
+      <SortableSample />
+
       {/* Grafik-Baustein (E29): Balken gruppiert und gestapelt, Linie; darunter immer die Tabelle derselben Zahlen */}
       <Card title="Grafik">
         <Chart kind="stacked" title="Kosten je Wohnung 2026" categoryHeader="Wohnung" categories={['Ganzes Haus', 'EG links', 'OG rechts']}
@@ -479,4 +486,49 @@ const SAMPLE_RENT_INCREASE: RentIncreasePlan = {
   steps: [{ label: 'Bisherige Miete', value: '500,00 € (ab Januar 2020)' }, { label: 'Vergleichsmiete × Fläche', value: '9,05 € je m² × 61,5 m² = 556,57 €' }],
   warnings: ['Die eingegebene Fläche von 61,5 m² weicht von der Wohnfläche der Wohnung (60 m²) ab.'],
   reasons: ['Geht das Verlangen am 20.11.2026 zu, kann der Mieter bis zum 31.01.2027 zustimmen und schuldet die erhöhte Miete ab Februar 2027.'],
+}
+
+// Muster der sortierbaren Tabelle (#1051) mit festen Werten; ab zehn Zeilen stehen Suche und Chips darüber.
+type SampleRow = { id: string; name: string; area: number; rent: number | null }
+const SAMPLE_ROWS: SampleRow[] = Array.from({ length: 12 }, (_, i) => ({ id: `w${i + 1}`, name: `Wohnung ${i + 1}`, area: 38 + i * 6, rent: i % 5 === 4 ? null : 42000 + i * 3100 }))
+const SAMPLE_SPEC: TableSpec<SampleRow> = {
+  key: (r) => r.id,
+  text: (r) => r.name,
+  columns: [
+    { id: 'name', label: 'Wohnung', value: (r) => r.name },
+    { id: 'area', label: 'Wohnfläche', value: (r) => r.area },
+    { id: 'rent', label: 'Kaltmiete', value: (r) => r.rent },
+  ],
+  filters: [
+    { id: 'rented', label: 'Vermietet', group: 'Stand', test: (r) => r.rent !== null },
+    { id: 'free', label: 'Frei', group: 'Stand', test: (r) => r.rent === null },
+  ],
+}
+function SortableSample() {
+  const view = useTableView({ id: 'muster', rows: SAMPLE_ROWS, spec: SAMPLE_SPEC })
+  return (
+    <Card title="Tabelle mit Sortierung und Suche">
+      <TableTools view={view} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} searchIn="Wohnung" />
+      <div hidden={view.noMatch}>
+        <Table className="stacked">
+          <thead>
+            <tr>
+              <SortHeader view={view} column="name">Wohnung</SortHeader>
+              <SortHeader view={view} column="area" className="num">Wohnfläche</SortHeader>
+              <SortHeader view={view} column="rent" className="num">Kaltmiete</SortHeader>
+            </tr>
+          </thead>
+          <tbody>
+            {view.rows.map((r) => (
+              <tr key={r.id} {...view.rowProps(r.id)}>
+                <td data-label="Wohnung">{r.name}</td>
+                <td className="num" data-label="Wohnfläche">{r.area} m²</td>
+                <td className="num" data-label="Kaltmiete">{r.rent !== null ? `${(r.rent / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 })} €` : ''}</td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      </div>
+    </Card>
+  )
 }

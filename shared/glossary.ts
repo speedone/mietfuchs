@@ -728,14 +728,14 @@ export const GLOSSARY = {
     ],
   },
   // #801, PR 5 (Entwurf 2026-12-04-wartung-design.md, 6): Arbeiten (seit Entwurf 2026-12-05 9.5 im Reiter „Erledigt & Schäden“)
-  // und „Kosten je Wohnung“ (seither eine Karte im Kostenvergleich).
+  // und „Kosten je Wohnung“ (seither eine Karte im Kostenvergleich, seit #1010 ein Reiter der Kosten).
   work: {
     topic: 'operation',
     title: 'Erledigte Arbeit',
     short: 'Eine Prüfung, Wartung, Reparatur oder Erneuerung, die erledigt ist: Tag, Ort, Ausführender und die Rechnung als verknüpfte Kostenposition. Der Betrag steht nur an der Kostenposition, so zählt er einmal.',
     points: [
       'Erledigt eine Prüfung oder Wartung eine Prüfpflicht, gilt ihr Tag als letzte Prüfung.',
-      'Verknüpfte Kosten stehen im „Vergleich zum Vorjahr“ unter „Kosten je Wohnung“ als Kosten aus Arbeiten.',
+      'Verknüpfte Kosten stehen auf der Seite Kosten im Reiter „Kosten je Wohnung“ als Kosten aus Arbeiten.',
     ],
     example: 'Wartung der Gastherme in Wohnung EG am 04.03.2026, die Rechnung über 189,00 € als Kostenposition verknüpft. Die Wartung gilt als erledigt, und die 189,00 € stehen unter „Kosten je Wohnung“ bei EG.',
     needed: 'Wenn Sie festhalten wollen, was wann an Haus und Geräten gemacht wurde. Für die Abrechnung brauchen Sie es nicht.',
@@ -749,7 +749,7 @@ export const GLOSSARY = {
     title: 'Schaden',
     short: 'Ein Schaden an Haus, Wohnung oder Gerät: wann bemerkt, wer ihn gemeldet hat, Ursache und Stand bis erledigt. Kosten stehen nicht am Schaden, sondern an den Arbeiten, die ihn beseitigen, und deren Kostenpositionen.',
     points: [
-      'Fotos und Meldungen hängen Sie mit „Dokument anlegen“ an.',
+      'Fotos und Schreiben hängen Sie mit „Dokument anlegen“ an.',
       'Verursacht ihn der Mieter, führt „Zur Kaution“ in die Kaution.',
       'Eine Erstattung der Versicherung erfassen Sie als Gutschrift.',
     ],
@@ -758,6 +758,28 @@ export const GLOSSARY = {
     more: [
       { heading: 'Steuer nach dem Kauf', text: `Haben Sie das Gebäude in den letzten ${ACQ_YEARS} Jahren gekauft, zählt die Beseitigung eines Substanzschadens nicht zu den anschaffungsnahen Herstellungskosten, wenn Sie nachweisen, dass er ${SUBSTANCE_DAMAGE_CONDITION} (BMF-Schreiben vom 26.01.2026, Rn. 61). ${TENANT_USE_NOT_CULPABLE} Mietfuchs nennt den Betrag dieser Schäden in der Steuerübersicht, zieht ihn aber nicht ab; ob ein Schaden des Mieters dazu zählt, ist Auslegung.` },
       { heading: 'Versicherung', text: 'Eine Erstattung mindert die Summe zur Grenze (Rn. 67) und die Werbungskosten, wenn Sie sie als Gutschrift auf der Seite Kosten erfassen und mit der Arbeit zum Schaden verknüpfen.' },
+    ],
+  },
+  // #893 (Entwurf 2026-12-19-meldungen-design.md): Anliegen des Mieters, erledigt durch eine Arbeit. Keine Pflicht
+  // unterstellen (Durchsicht S6): Ein Wunsch ist kein Mangel.
+  tenantRequest: {
+    topic: 'operation',
+    title: 'Meldung',
+    short: 'Ein Anliegen des Mieters, etwa ein verstopfter Abfluss: wann gemeldet, von wem und ob erledigt. Offen steht sie im Reiter „Anstehend“ und im Cockpit.',
+    points: [
+      'Anlegen mit „+ Meldung anlegen“ auf der Seite „Ausstattung & Wartung“.',
+      'Erledigt mit einer Arbeit und „Meldung damit erledigt“, Kleinigkeiten mit „Heute erledigt“.',
+      'Abgelehnt oder zurückgezogen: Stand „abgelehnt oder zurückgezogen“.',
+      'Spielen Ursache oder Versicherung eine Rolle, führen Sie sie als Schaden.',
+    ],
+    example: 'Am 02.11.2026 meldet die Mieterin, dass der Abfluss im Bad verstopft ist. Der Installateur kommt am 05.11.2026; seine Arbeit tragen Sie mit „Meldung damit erledigt“ ein. Ergebnis: Die Meldung steht auf erledigt am 05.11.2026, offen war sie 3 Tage.',
+    norm: '§§ 535 Abs. 1 Satz 2, 536, 536a, 536c BGB',
+    needed: 'Wenn Sie den Überblick behalten wollen, welche Anliegen Ihrer Mieter noch offen sind. Für die Abrechnung brauchen Sie es nicht.',
+    more: [
+      { heading: 'Warum es zählt', text: 'Ist die Meldung ein Mangel der Wohnung, ist die Miete gemindert, solange er besteht (§ 536 BGB). Kommen Sie mit der Beseitigung in Verzug, darf der Mieter ihn selbst beheben lassen und die Kosten verlangen (§ 536a Abs. 2 BGB). Der Tag der Meldung und der Tag der Erledigung halten fest, wie lange das war.' },
+      { heading: 'Wunsch oder Mangel', text: 'Nicht jede Meldung ist ein Mangel: Ein Nachschlüssel oder ein neues Bad ist ein Wunsch, den Sie nicht erfüllen müssen. Lehnen Sie ab, setzen Sie den Stand auf „abgelehnt oder zurückgezogen“; die Meldung zählt dann nicht mehr als offen.' },
+      { heading: 'Meldung oder Schaden', text: 'Beide stehen in der Liste „Erledigt & Schäden“. Ein Schaden hat zusätzlich Ursache und Versicherung, etwa wenn Sie vom Mieter Ersatz verlangen. Unter „Art“ im Fenster lässt sich eine Meldung zum Schaden machen und umgekehrt, solange die Ursache „unbekannt“ und die Versicherung leer ist.' },
+      { heading: 'Ein Gerät tauschen', text: 'Wird für eine Meldung ein Gerät ersetzt, tragen Sie die Arbeit „Erneuerung“ am Gerät ein; „Gerät erneuern“ im Fenster der Arbeit führt in das Fenster, in dem Sie das neue Gerät anlegen.' },
     ],
   },
   // #801, PR 8 (Entwurf 2026-12-04-wartung-design.md, 9.3, 9.4): Kalenderdatei und Abo-Adresse.
@@ -956,6 +978,8 @@ export const GLOSSARY = {
       `Der Mieter muss die Angaben nachprüfen können: beim Mietspiegel Name, Stand und Feld, bei Vergleichswohnungen Anschrift, Geschoss und Lage, Fläche und Miete je m².`,
       `Ein Gutachten liegt dem Schreiben bei, ein allgemein zugänglicher Mietspiegel muss es nicht.`,
       `Zur Begründung kann nach § 558a Abs. 2 Nr. 4 BGB Bezug genommen werden: „entsprechende Entgelte für einzelne vergleichbare Wohnungen; hierbei genügt die Benennung von drei Wohnungen“; Wohnungen aus Ihrem eigenen Bestand schließt der Wortlaut nicht aus. Maßstab ist Wohnraum vergleichbarer Art, Größe, Ausstattung, Beschaffenheit und Lage einschließlich der energetischen Ausstattung und Beschaffenheit in der Gemeinde oder einer vergleichbaren Gemeinde; ausgenommen ist Wohnraum, bei dem die Miethöhe durch Gesetz oder im Zusammenhang mit einer Förderzusage festgelegt worden ist (§ 558 Abs. 2 BGB). Mietfuchs bietet Ihre übrigen vermieteten Wohnungen mit der Kaltmiete des laufenden Monats zur Auswahl an; Gewerbe und preisgebundenen Wohnraum erkennt es nicht. Ob eine Wohnung vergleichbar ist, entscheiden Sie. Nennen Sie im Schreiben keine Namen von Mietern.`,
+      { heading: 'Ausstattung der Vergleichswohnungen', text: `Die Ausstattung muss das Schreiben nicht nennen: Es genügt, die Wohnungen so zu bezeichnen, dass der Mieter sie ohne nennenswerte Schwierigkeiten auffinden kann (BGH, Urteil vom 18.12.2002, VIII ZR 72/02); ob sie vergleichbar sind, prüft er selbst nach (BGH, Urteil vom 18.12.2019, VIII ZR 236/18). Freiwillig eingetragen steht sie in einem Absatz nach der Tabelle. Aus Ihrem Bestand schlägt Mietfuchs sie aus „Ausstattung & Wartung“ vor, nur Ausstattung, die den Wohnwert bildet (Küche, Bad, Böden, Fenster, Türen, Heizung, Warmwasser), ohne Prüftechnik und ohne, was der Mieter auf eigene Kosten eingebaut hat.` },
+      { heading: 'Eigene Wohnung als Vergleich', text: `Dient eine Ihrer Wohnungen in einem offenen Verlangen als Vergleichswohnung, sagt es das Fenster, wenn Sie diese Wohnung selbst erhöhen wollen. Verboten ist das nicht. Ist das andere Schreiben noch ein Entwurf, legen Sie es neu an, sobald die erhöhte Miete gilt, damit es sie nennt. Für ein versandtes Verlangen ist die Miete beim Zugang maßgeblich; eine spätere Erhöhung ändert daran nichts. Ändern Sie Anschrift oder Lage, verbindet das Fenster die Angabe nicht mehr mit Ihrer Wohnung aus dem Bestand.` },
     ],
     example: `Drei Vergleichswohnungen mit 10,20, 10,10 und 10,50 € je m²: Verlangen Sie für Ihre Wohnung höchstens 10,10 € je m², liegt die Miete bei keiner der drei darunter.`,
     exampleMore: [
@@ -1709,6 +1733,7 @@ export const GLOSSARY = {
     short: `Die Einheit, in der ein Zähler seinen Stand zeigt: bei Wärme kWh, MWh oder GJ, bei Wasser m³ oder Liter, bei Strom kWh oder MWh. Stehen Zähler, die gemeinsam verteilt werden, in verschiedenen dieser Einheiten, rechnet Mietfuchs sie ineinander um.`,
     more: [
       `Eine Einheit, die Mietfuchs für die Sparte nicht kennt (etwa m³ an einem Wärmezähler), rechnet es nicht um: Es rechnet, als zeigten alle Zähler dieselbe Einheit, und warnt.`,
+      `Beim Gaszähler der Heizanlage steht m³ vor. Der Versorger rechnet m³ mit Zustandszahl und Brennwert in kWh um, rund 10 kWh je m³. Ergibt der Gaszähler über eine Rechnung etwa ein Zehntel ihrer kWh, steht aber in kWh, fragt ein Hinweis, ob er in m³ zählt.`,
     ],
     example: 'Drei Wärmezähler zeigen kWh, einer MWh: 12.000 kWh, 15.000 kWh, 9.000 kWh und 16 MWh. Mietfuchs rechnet mit 16.000 kWh und verteilt nach 52.000 kWh. Ohne Umrechnung trüge der vierte Mieter fast nichts.',
     needed: 'Wenn Sie nach Verbrauch abrechnen. Wählen Sie auf der Seite Zähler die Einheit, die auf dem Zähler steht. Gaszähler zeigen m³, die Gasrechnung nennt kWh; das sind verschiedene Größen, die Mietfuchs nicht ineinander umrechnet. Den Gaszähler legen Sie deshalb in der Sparte „Sonstiges“ an.',
@@ -2260,9 +2285,11 @@ export const GLOSSARY = {
       { heading: 'Was ein Datum im Brief bewirkt', text: 'Nachzahlung und Guthaben werden mit dem Zugang einer formell ordnungsgemäßen Abrechnung fällig. Ein Tag im Brief ist deshalb ein Zahlungsziel zugunsten des Mieters, beim Guthaben die Ankündigung, wann Sie erstatten. Ein Datum, das Sie allein im Brief bestimmen, setzt einen Wohnungsmieter nicht ohne Mahnung in Verzug; es wirkt also wie die Frist in Tagen. Ein gewerblicher Mieter kommt nach § 286 Abs. 3 BGB ohnehin spätestens 30 Tage nach Fälligkeit und Zugang der Abrechnung in Verzug, auch ohne Mahnung. Den Zugang kennen Sie beim Schreiben nicht, deshalb rechnet Mietfuchs ab dem Datum des Briefs: So liegt jeder Tag nach dem Brief.' },
       { heading: 'Wie lang die Fristen sein sollten', text: 'Mietfuchs rechnet ab dem Datum des Briefs, der Mieter erhält ihn aber erst einige Tage später. Bemessen Sie die Zahlungsfrist großzügig, wenn der Text {Zahlungstag} nennt, etwa 30 Tage, und verschicken Sie den Brief an seinem Datum; bei einer kurzen Frist kann der Tag kurz nach dem Zugang oder sogar davor liegen, das Fenster sagt es dann. Die Erstattung eines Guthabens dürfen Sie kurz bemessen: Je früher Sie erstatten, desto besser für den Mieter.' },
       { heading: 'Nächster Monat', text: 'Gilt die neue Vorauszahlung schon ab dem nächsten Monat, muss der Brief dem Mieter vor der nächsten fälligen Miete zugehen. Sonst wirkt die Anpassung zurück, und das ist nicht wirksam. Wählen Sie im Zweifel den übernächsten Monat, die Vorgabe von Mietfuchs.' },
+      { heading: 'Monat nach dem folgenden Zeitraum', text: 'Liegt der Monat der neuen Vorauszahlung hinter dem Ende des folgenden Abrechnungszeitraums, etwa Dezember 2027 im Brief zu 2025, kann die Abrechnung zu 2026 schon vorher eine eigene Anpassung ab einem früheren Monat ankündigen. Übernehmen Sie beide, stünde ab dem späteren Monat wieder der ältere Betrag in der Staffel. Das Gesetz nennt keinen spätesten Monat, Mietfuchs weist deshalb nur darauf hin, im Fenster „Anschreiben bearbeiten“ und beim Übernehmen in die Staffel, und zwar ab dem dritten Monat nach dem Ende des folgenden Zeitraums: Früher kann die nächste Abrechnung keinen früheren Monat ankündigen.' },
+      { heading: 'Rechnung mit Umsatzsteuer', text: 'Stellt Mietfuchs zur Abrechnung eine Rechnung oder E-Rechnung aus und nennt der Text der Nachzahlung {Zahlungstag}, nennt auch die Rechnung dieses Zahlungsziel: zahlbar bis zu dem Tag, den das Anschreiben nennt, so viele Tage nach seinem Datum. Ein Datum steht in der Rechnung nicht, denn sie entsteht beim Abschluss, der Brief kann ein späteres Datum tragen.' },
       { heading: 'Ebenen', text: 'Die Angabe für alle Objekte gilt, solange ein Objekt nichts anderes festlegt. Den Monat der neuen Vorauszahlung können Sie beim einzelnen Mieter im Fenster „Anschreiben bearbeiten“ wählen; diese Wahl geht vor. Mit dem Abschluss frieren die Tage mit dem Anschreiben ein.' },
     ],
-    norm: '§ 271 Abs. 1 und 2 BGB; § 286 Abs. 1, 2 Nr. 1 und Abs. 3 BGB; § 560 Abs. 4 BGB; BGH, Urteil vom 28.05.2008, VIII ZR 261/07; BGH, Urteil vom 25.10.2007, III ZR 91/07; SEPA Core Direct Debit Scheme Rulebook (EPC016-06), PT-04.02',
+    norm: '§ 271 Abs. 1 und 2 BGB; § 286 Abs. 1, 2 Nr. 1 und Abs. 3 BGB; § 560 Abs. 4 BGB; BGH, Urteil vom 28.05.2008, VIII ZR 261/07; BGH, Urteil vom 25.10.2007, III ZR 91/07; SEPA Core Direct Debit Scheme Rulebook (EPC016-06), PT-04.02; EN 16931 (BT-20 Zahlungsbedingungen)',
     needed: 'Nein. Ohne Angabe bleibt alles wie bisher: Erstattung und Einzug nach der Zahlungsfrist, die neue Vorauszahlung ab dem übernächsten Monat nach dem Brief. Sie stellen die Termine in der Vorlage des Anschreibens ein, für alle Objekte oder ein Objekt, unter „Termine im Anschreiben“. Nennen Sie im Text ein Datum, schreiben Sie {Zahlungstag} oder {Erstattungstag} statt der Frist in Tagen. Legen Sie Tage fest, die kein Text nennt, sagt das Fenster es.',
   },
   // #964: Anschrift des Eingangs an der Einheit (shared/landlord.ts, `unitAddress`)

@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { sql } from 'drizzle-orm'
-import type { CostItem, HeatingPlant, PrepaymentInvoicedStep, Property, SeparatePreview, Settlement, StatementLetter, Tenancy, TenancyVatStep, Unit } from '../../shared/types.ts'
+import type { CostItem, HeatingPlant, PrepaymentInvoicedStep, PrepaymentStepPlan, Property, SeparatePreview, Settlement, StatementLetter, Tenancy, TenancyVatStep, Unit } from '../../shared/types.ts'
 import { type Server, inDatabase, jsonOf, removeDataDir, startServerIn } from '../testing/api.ts'
 import { documents, issuedInvoices } from '../src/db/schema.ts'
 import { documentPath } from '../src/documents.ts'
@@ -169,5 +169,44 @@ test('#945: Rechnung H nach dem Abschluss: Zahlungsweg aus dem eingefrorenen Ans
     assert.equal(issued.status, 201, await issued.clone().text())
     const h = (await archive(c.s)).find((r) => r.kind === 'H') ?? assert.fail('H fehlt')
     assert.equal('debit' in (JSON.parse(h.model) as InvoiceModel), false, 'Rechnung H wie der Brief mit Überweisung')
+  })
+})
+
+// #1050: Die getrennte Heizkostenabrechnung nennt das Ende der folgenden Heizperiode (Rhythmus der Anlage, Mai bis April)
+// für den Hinweis zum Monat der neuen Vorauszahlung, offen und abgeschlossen.
+test('#1050: Heizkostenabrechnung nennt das Ende der folgenden Heizperiode', async () => {
+  await withCase(yesBoth, async (c) => {
+    assert.equal((await c.s.api<Closed>(`/api/heating-settlement/${c.plant.id}/2024-05`)).nextPeriodTo, '2026-04-30')
+    await closeHeating(c)
+    assert.equal((await c.s.api<Closed>(`/api/heating-settlement/${c.plant.id}/2024-05`)).nextPeriodTo, '2026-04-30')
+  })
+})
+
+// Durchsicht #1050, Befund 5: Der Plan des Übernehmens der Heizkostenabrechnung kennt das Ende der folgenden Heizperiode.
+test('#1050 Durchsicht: Plan der Heizkostenabrechnung weist auf einen Monat nach der folgenden Heizperiode hin', async () => {
+  await withCase(yesBoth, async (c) => {
+    assert.equal((await send(c.s, 'PUT', `/api/heating-settlement/${c.plant.id}/2024-05/letters/${c.shop.id}`, { adjustment: { mode: 'suggestion', from: '2026-12' } })).status, 200)
+    await closeHeating(c)
+    const plan = await jsonOf<PrepaymentStepPlan>(await send(c.s, 'POST', `/api/heating-settlement/${c.plant.id}/2024-05/prepayment-steps/plan`, { months: {} }))
+    const it = plan.items.find((x) => x.tenancyId === c.shop.id) ?? assert.fail('Laden fehlt')
+    assert.ok(it.notes.some((n) => /Dezember 2026 liegt nach dem Ende des folgenden Abrechnungszeitraums am 30\.04\.2026/.test(n.replace(/ /g, ' '))), JSON.stringify(it.notes))
+  })
+})
+
+// #1049: Auch die getrennte Heizkostenabrechnung nennt in BT-20 den Tag des Anschreibens, wenn dessen Text der
+// Nachzahlung `{Zahlungstag}` verwendet.
+test('#1049: Rechnung H beim Abschluss: Anschreiben mit {Zahlungstag}, BT-20 mit dem Tag des Anschreibens', async () => {
+  await withCase(yesBoth, async (c) => {
+    const text = 'Es ergibt sich eine Nachzahlung von {Betrag}. Bitte überweisen Sie den Betrag bis zum {Zahlungstag} {Konto}.'
+    assert.equal((await send(c.s, 'PUT', '/api/letter-texts', { texts: { backPayment: text } })).status, 200)
+    // Höhere Gaskosten: Der Laden zahlt nach
+    assert.equal((await send(c.s, 'PUT', `/api/costItems/${c.gas.id}`, { ...c.gas, amountCents: 1190000, inputVatCents: 190000 })).status, 200)
+    await closeHeating(c)
+    const st = (await c.s.api<Closed>(`/api/heating-settlement/${c.plant.id}/2024-05`)).statements.find((x) => x.tenancyId === c.shop.id) ?? assert.fail('Laden fehlt')
+    assert.ok(st.balanceCents < 0, 'Nachzahlung')
+    const h = (await archive(c.s)).find((r) => r.kind === 'H') ?? assert.fail('H fehlt')
+    const model = JSON.parse(h.model) as InvoiceModel
+    assert.equal(model.payDayDays, 30)
+    assert.equal(toCii(model).paymentTerms, 'Zahlbar bis zu dem Tag, den das Anschreiben der Abrechnung nennt: 30 Tage nach dem Datum des Anschreibens.')
   })
 })

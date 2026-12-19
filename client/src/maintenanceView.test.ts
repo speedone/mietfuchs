@@ -21,7 +21,7 @@ test('drei Reiter in fester Reihenfolge mit ihren Namen', () => {
   expect(MAINTENANCE_TABS.map((t) => MAINTENANCE_TAB_LABELS[t])).toEqual(['Anstehend', 'Geräte', 'Erledigt & Schäden'])
 })
 
-test('alte Reiter leiten weiter, „Kosten je Wohnung“ in den Kostenvergleich', () => {
+test('alte Reiter leiten weiter, „Kosten je Wohnung“ in deren Reiter der Kosten', () => {
   expect(maintenanceTabFor('pruefungen')).toEqual({ tab: 'anstehend' })
   expect(maintenanceTabFor('ausstattung')).toEqual({ tab: 'geraete' })
   expect(maintenanceTabFor('arbeiten')).toEqual({ tab: 'erledigt' })
@@ -56,7 +56,7 @@ const work = (patch: Partial<WorkEntry> & Pick<WorkEntry, 'id' | 'doneOn'>): Wor
 })
 const damage = (patch: Partial<Damage> & Pick<Damage, 'id' | 'noticedOn'>): Damage => ({
   propertyId: 'p1', unitId: null, equipmentId: null, tenancyId: null, reportedBy: null, title: 'Wasserschaden', description: null,
-  cause: 'unknown', insurance: null, status: 'open', doneOn: null, ...patch,
+  cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: null, ...patch,
 })
 
 test('Erledigt & Schäden: eine Liste nach Datum, Filter „nur Schäden“ und „nur offen“', () => {

@@ -2,7 +2,7 @@ import SmallRepairField from '../components/SmallRepairField'
 import { savedNotes } from '../smallRepairForm'
 import { GEWERBE_ONLY_CATEGORY, GEWERBE_ONLY_HINT } from '../../../shared/categories.ts'
 import InfoTip from '../components/InfoTip'
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { CostItem, CostKey, Equipment, ExternalMeasure, HeatingPlant, Meter, MeterType, Settlement, Settings, SplitPreviewPart, Tenancy, Unit, UploadEntry } from '../types'
 import { ClosedStandNote } from '../components/ClosedStandNote'
 import HeatingPeriodSelect from '../components/HeatingPeriodSelect'
@@ -124,6 +124,9 @@ import PageHeader from '../components/PageHeader'
 import Term from '../components/Term'
 import { useToast, useConfirm } from '../components/feedback'
 import Table from '../components/Table'
+import TableTools, { SortHeader } from '../components/TableTools'
+import { useTableView } from '../useTableView'
+import { costTableSpec, shownSum } from '../costTable'
 import { candidateText } from '../triage'
 import { RECEIPT_ACCEPT } from '../belegeView'
 import { focusOpener, useFocusTarget, useNewTarget, type FocusProps } from '../focus'
@@ -134,7 +137,7 @@ import { renderThumbnail } from '../pdfPreview'
 import { receiptText } from '../pdfIntake'
 import { invoiceDateFromText } from '../invoiceDateText'
 import { adoptPrevious, receiptItemForm, vendorPrevious, type ReceiptStart } from '../receiptForm'
-import { invoiceLinkBody, workInvoiceForm, workInvoiceIntro, type WorkInvoiceStart } from '../workInvoice'
+import { backToWorkLabel, invoiceLinkBody, workInvoiceForm, workInvoiceIntro, type WorkInvoiceStart } from '../workInvoice'
 import type { WorkEntry } from '../../../shared/types.ts'
 import { receiptName } from '../receipts'
 import { compareName } from '../../../shared/compareName.ts'
@@ -464,8 +467,13 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   // „Hier beheben →“ aus der Abrechnung (#142): die betroffene Position zum Bearbeiten öffnen.
   // Vorher der Fokus auf das ✎ der Position bzw. „+ Kostenposition anlegen“, damit er beim Schließen dorthin
   // zurückkehrt (Durchsicht zu #554).
+  const [costJump, setCostJump] = useState<{ id: string } | null>(null)
   useFocusTarget(focus, 'costItem', items, (i) => i.id, (i) => {
-    focusOpener([...document.querySelectorAll<HTMLElement>('tr[data-item]')].find((r) => r.dataset.item === i.id)?.querySelector<HTMLElement>('[aria-label^="Kostenposition bearbeiten"]'))
+    // #1051: Suche und Filter zurück, die Position bleibt zu sehen (`costView` steht unten)
+    costView.reveal()
+    costView.pin(i.id)
+    // Den Fokus setzt `FocusCostRow`, wenn die Zeile wieder zu sehen ist (Integrationsdurchsicht S1)
+    setCostJump({ id: i.id })
     setError('')
     setForm(itemToForm(i))
   }, onFocusDone)
@@ -625,6 +633,14 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
     for (const g of withInvoice) if (!g.label) g.label = g.items.map((i) => i.category).find(Boolean) || 'Beleg'
     return [...withInvoice, ...withoutInvoice]
   }, [yearItems])
+  // #1051: Sortierung, Suche und Chips. Ursprüngliche Reihenfolge ist die der Gruppen; sortiert oder eingegrenzt steht die
+  // Liste flach (ohne Kopf- und Zwischensummenzeilen), der Beleg dann in der Zeile.
+  const listedItems = useMemo(() => grouped.flatMap((g) => g.items), [grouped])
+  const costSpec = useMemo(() => costTableSpec(units), [units])
+  const costView = useTableView({ id: 'kosten', rows: listedItems, spec: costSpec })
+  const flat = costView.state.sort !== null || costView.result.narrowed
+  // Was zu sehen ist, eben gespeicherte eingeschlossen, wie „n von m“ darüber (Integrationsdurchsicht S2)
+  const shown = shownSum(listedItems, costView.result.shown, inRunningPeriod)
 
   // Die Vorlagen gehören zum gewählten Jahr und Objekt; wechselt eines davon, schließt die Liste.
   useEffect(() => { setCarry(null) }, [key, propertyId])
@@ -681,8 +697,9 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
       const built = carryOverBody(row, units, period, tenancies)
       if ('error' in built) continue
       try {
-        await api(withProperty('/api/costItems', propertyId), { method: 'POST', body: JSON.stringify(built.body) })
+        const saved = await api<unknown>(withProperty('/api/costItems', propertyId), { method: 'POST', body: JSON.stringify(built.body) })
         done.add(row.source.id)
+        keepCreated(idOf(saved))
       } catch (e) {
         setError(`„${row.description}“ wurde nicht übernommen: ${errorText(e)}`)
         break
@@ -691,6 +708,14 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
     removeCarried(done)
     await load()
     if (done.size > 0) toast(`${done.size} ${done.size === 1 ? 'Position' : 'Positionen'} aus ${at.previousLabel} für ${label} angelegt.`)
+  }
+  // #1051, Integrationsdurchsicht S3: Neu Angelegtes bleibt zu sehen, auch wenn Suche oder Filter es ausblendeten; sonst
+  // sähe es aus, als fehle es, und lüde zur zweiten Eingabe ein. Ohne Kennung in der Antwort gehen Suche und Filter zurück.
+  function keepCreated(id: string | null) {
+    if (id !== null) { costView.pin(id); return }
+    if (!costView.result.narrowed) return
+    costView.reveal()
+    toast('Suche und Filter sind zurückgesetzt, damit Sie die neue Position sehen.')
   }
   // Angelegte Zeilen verschwinden aus der Liste, gleich auf welchem Weg (Knopf oder Formular).
   function removeCarried(ids: Set<string>) {
@@ -910,6 +935,8 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
           return
         }
         const desc = form.description.trim()
+        if (partIds.length > 0) for (const id of partIds) costView.pin(id)
+        else if (!editing) keepCreated(null)
         const noted = await afterSaved(form, editing, null, partIds)
         setForm(null)
         await load()
@@ -951,7 +978,8 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
     }
     const desc = form.description.trim()
     if (!editing && formCarryId) removeCarried(new Set([formCarryId]))
-    const createdId = typeof created.item === 'object' && created.item !== null && 'id' in created.item && typeof created.item.id === 'string' ? created.item.id : null
+    const createdId = idOf(created.item)
+    if (!editing) keepCreated(createdId)
     const noted = await afterSaved(form, editing, createdId)
     setForm(null)
     await load()
@@ -1084,6 +1112,65 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   const vatRowsMissing = nachtragenAll.some((r) => r.saved.inputVatCents === null)
   const inputVatShown = !!form && !!vatTenancyIn && showsInputVat(vatTenancyIn, { serviceFrom: form.serviceFrom, serviceTo: form.serviceTo, ...(form.inputVatHad ? { inputVatCents: 0 } : {}) }, period)
 
+  // Eine Zeile der Kostenpositionen; `flat`: sortiert oder eingegrenzt, der Beleg steht dann in der Zeile (#1051)
+  const itemRow = (i: CostItem, flat: boolean) => (
+                <tr key={i.id} data-item={i.id} tabIndex={-1} {...costView.rowProps(i.id)}>
+                  <td data-label="Kostenart">
+                    {i.category}
+                    {isNotAllocable(i.category) && <span className="badge gray badge-next">Vermieter</span>}
+                  </td>
+                  <td data-label="Beschreibung">
+                    {i.description}
+                    {!i.invoiceFile && i.vendor && <div className="muted">{i.vendor}</div>}
+                    {flat && i.invoiceFile && <div className="muted">{i.vendor ? `${i.vendor} · ` : ''}<a href={receiptHref(i.invoiceFile)} target="_blank" rel="noreferrer">📎 Beleg</a></div>}
+                    {/* #455: ein Teil einer aufgeteilten Rechnung, die Summe über alle Zeiträume */}
+                    {partLabels.get(i.id) && <div className="muted">{partLabels.get(i.id)}</div>}
+                    {inRunningPeriod(i) && <div className="muted">{RUNNING_PERIOD_NOTE}</div>}
+                    {/* #703: die Notiz des Vermieters, aufklappbar zu lesen, ohne das Formular zu öffnen */}
+                    {i.note && <CostNote text={i.note} />}
+                  </td>
+                  <td data-label="Umlageschlüssel">
+                    {/* Nicht umlagefähig (#142): kein Schlüssel, die Position trägt der Vermieter. */}
+                    {keyListText(i, units)}
+                    {showsKeyFields(i.category) && <>
+                    {/* Eine Einschränkung auf Teilnehmer (#105) soll man in der Liste sehen, nicht erst im Formular. */}
+                    {i.participantUnitIds && (
+                      <div className="muted">nur {i.participantUnitIds.map((id) => units.find((u) => u.id === id)?.name ?? '?').join(', ') || 'keine Wohnung'}</div>
+                    )}
+                    {notAgreedText(i.notAgreedTenancyIds, tenancies) && <div className="muted">{notAgreedText(i.notAgreedTenancyIds, tenancies)}</div>}
+                    {i.key === 'direct' && <div className="muted">{units.find((u) => u.id === i.directUnitId)?.name}</div>}
+                    {i.key === 'meter' && <div className="muted">{i.meterType ? costMeterTypeText(i.meterType, unitMeterTypes) : 'kein Zählertyp'}</div>}
+                    {i.key === 'custom' && (
+                      <div className="muted">
+                        {Object.entries(i.customShares ?? {})
+                          .map(([unitId, pct]) => `${units.find((u) => u.id === unitId)?.name ?? '?'}: ${pct.toLocaleString('de-DE', { maximumFractionDigits: 2 })} %`)
+                          .join(' · ') || 'keine Anteile'}
+                      </div>
+                    )}
+                    </>}
+                  </td>
+                  <td className="num" data-label="Betrag">
+                    {fmtEuro(i.amountCents)}
+                    {!!i.labor35aCents && <div className="muted">davon <Term id="labor35a">§35a-Lohn</Term>: {fmtEuro(i.labor35aCents)}</div>}
+                    {/* #889: die enthaltene Steuer wie der Lohnanteil; „keine“ (0) und ohne Angabe zeigen nichts. */}
+                    {!!i.inputVatCents && <div className="muted">darin <Term id="inputVat">Umsatzsteuer</Term>: {fmtEuro(i.inputVatCents)}</div>}
+                    {/* #255 PR 3: das Zahlungsdatum für die Steuer, wenn eines eingetragen ist. */}
+                    {i.paidOn && <div className="muted">bezahlt am {fmtDate(i.paidOn)}</div>}
+                  </td>
+                  <td className="actions no-print">
+                    <button className="btn small secondary" aria-label={`Kostenposition bearbeiten: ${i.description}`}
+                      onClick={() => {
+                        costView.pin(i.id)
+                        setError('')
+                        setForm(itemToForm(i))
+                      }}
+                    >
+                      ✎ Bearbeiten
+                    </button>
+                  </td>
+                </tr>
+  )
+
   return (
     <>
       {/* Ein Ort je Aktion (#991): Anlegen, aus dem Vorjahr übernehmen und Belege ablegen stehen oben rechts, der
@@ -1109,7 +1196,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
         <div ref={bookedRef} className={`${bookedNote.cancelled ? 'card' : 'ok'} no-print flex flex-wrap items-center gap-2`} role="status" tabIndex={-1}>
           <span>{bookedNote.cancelled ? '' : '✓ '}{bookedNote.text}</span>
           {bookedNote.work && onBackToWork
-            ? <button type="button" className="btn small secondary" onClick={() => bookedNote.work && onBackToWork(bookedNote.work)}>{bookedNote.work.damageId ? 'Zurück zum Schaden' : 'Zurück zur Arbeit'}</button>
+            ? <button type="button" className="btn small secondary" onClick={() => bookedNote.work && onBackToWork(bookedNote.work)}>{backToWorkLabel(bookedNote.work)}</button>
             : onOpenInbox && <button type="button" className="btn small secondary" onClick={onOpenInbox}>Zum Eingang</button>}
         </div>
       )}
@@ -1260,18 +1347,23 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
         {vatRows && <UstNachtragen rows={vatRows} propertyId={propertyId ?? null} periodTo={period.to} onClose={() => setVatRows(null)} onSaved={async () => { await load() }} />}
         {yearItems.length === 0 && <div className="empty">Noch keine Kosten für {label} erfasst. Legen Sie oben rechts mit „+ Kostenposition anlegen“ eine an, oder legen Sie mit „Dateien ablegen …“ Ihre Rechnungen in den Eingang.</div>}
         {yearItems.length > 0 && (
+          <>
+          <TableTools view={costView} noun={{ one: 'Position', many: 'Positionen', none: 'Keine Position' }} searchIn="Kostenart, Beschreibung, Rechnungssteller, Betrag" />
+          {/* Durchsicht Schritt 2, K3: Ohne Treffer ist die Tabelle samt Fuß weg; die Summe aller bleibt zu lesen */}
+          {costView.noMatch && <p className="muted">{`Summe aller Positionen${yearItems.some(inRunningPeriod) ? ' (ohne laufende Heizperiode)' : ''}: ${fmtEuro(totalCents)}`}</p>}
+          <div hidden={costView.noMatch}>
           <Table className="stacked">
             <thead>
               <tr>
-                <th>Kostenart</th>
-                <th>Beschreibung</th>
-                <th>Umlageschlüssel</th>
-                <th className="num">Betrag</th>
+                <SortHeader view={costView} column="category">Kostenart</SortHeader>
+                <SortHeader view={costView} column="description">Beschreibung</SortHeader>
+                <SortHeader view={costView} column="key">Umlageschlüssel</SortHeader>
+                <SortHeader view={costView} column="amount" className="num">Betrag</SortHeader>
                 <th className="no-print"><span className="sr-only">Aktionen</span></th>
               </tr>
             </thead>
             <tbody>
-              {grouped.map((g) => (
+              {flat ? costView.rows.map((i) => itemRow(i, true)) : grouped.map((g) => (
               <Fragment key={g.key}>
               {g.invoiceFile && (
                 <tr className="group-head">
@@ -1281,61 +1373,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
                   </td>
                 </tr>
               )}
-              {g.items.map((i) => (
-                <tr key={i.id} data-item={i.id} tabIndex={-1}>
-                  <td data-label="Kostenart">
-                    {i.category}
-                    {isNotAllocable(i.category) && <span className="badge gray badge-next">Vermieter</span>}
-                  </td>
-                  <td data-label="Beschreibung">
-                    {i.description}
-                    {!i.invoiceFile && i.vendor && <div className="muted">{i.vendor}</div>}
-                    {/* #455: ein Teil einer aufgeteilten Rechnung, die Summe über alle Zeiträume */}
-                    {partLabels.get(i.id) && <div className="muted">{partLabels.get(i.id)}</div>}
-                    {inRunningPeriod(i) && <div className="muted">{RUNNING_PERIOD_NOTE}</div>}
-                    {/* #703: die Notiz des Vermieters, aufklappbar zu lesen, ohne das Formular zu öffnen */}
-                    {i.note && <CostNote text={i.note} />}
-                  </td>
-                  <td data-label="Umlageschlüssel">
-                    {/* Nicht umlagefähig (#142): kein Schlüssel, die Position trägt der Vermieter. */}
-                    {keyListText(i, units)}
-                    {showsKeyFields(i.category) && <>
-                    {/* Eine Einschränkung auf Teilnehmer (#105) soll man in der Liste sehen, nicht erst im Formular. */}
-                    {i.participantUnitIds && (
-                      <div className="muted">nur {i.participantUnitIds.map((id) => units.find((u) => u.id === id)?.name ?? '?').join(', ') || 'keine Wohnung'}</div>
-                    )}
-                    {notAgreedText(i.notAgreedTenancyIds, tenancies) && <div className="muted">{notAgreedText(i.notAgreedTenancyIds, tenancies)}</div>}
-                    {i.key === 'direct' && <div className="muted">{units.find((u) => u.id === i.directUnitId)?.name}</div>}
-                    {i.key === 'meter' && <div className="muted">{i.meterType ? costMeterTypeText(i.meterType, unitMeterTypes) : 'kein Zählertyp'}</div>}
-                    {i.key === 'custom' && (
-                      <div className="muted">
-                        {Object.entries(i.customShares ?? {})
-                          .map(([unitId, pct]) => `${units.find((u) => u.id === unitId)?.name ?? '?'}: ${pct.toLocaleString('de-DE', { maximumFractionDigits: 2 })} %`)
-                          .join(' · ') || 'keine Anteile'}
-                      </div>
-                    )}
-                    </>}
-                  </td>
-                  <td className="num" data-label="Betrag">
-                    {fmtEuro(i.amountCents)}
-                    {!!i.labor35aCents && <div className="muted">davon <Term id="labor35a">§35a-Lohn</Term>: {fmtEuro(i.labor35aCents)}</div>}
-                    {/* #889: die enthaltene Steuer wie der Lohnanteil; „keine“ (0) und ohne Angabe zeigen nichts. */}
-                    {!!i.inputVatCents && <div className="muted">darin <Term id="inputVat">Umsatzsteuer</Term>: {fmtEuro(i.inputVatCents)}</div>}
-                    {/* #255 PR 3: das Zahlungsdatum für die Steuer, wenn eines eingetragen ist. */}
-                    {i.paidOn && <div className="muted">bezahlt am {fmtDate(i.paidOn)}</div>}
-                  </td>
-                  <td className="actions no-print">
-                    <button className="btn small secondary" aria-label={`Kostenposition bearbeiten: ${i.description}`}
-                      onClick={() => {
-                        setError('')
-                        setForm(itemToForm(i))
-                      }}
-                    >
-                      ✎ Bearbeiten
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {g.items.map((i) => itemRow(i, false))}
               {g.invoiceFile && g.items.length > 1 && (
                 <tr className="subtotal">
                   <td colSpan={3}>Summe Beleg - {g.label}</td>
@@ -1347,6 +1385,13 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
               ))}
             </tbody>
             <tfoot>
+              {costView.result.narrowed && (
+                <tr>
+                  <td colSpan={3}>{`Summe der gezeigten (${shown.count}${shown.running ? ', ohne laufende Heizperiode' : ''})`}</td>
+                  <td className="num">{fmtEuro(shown.cents)}</td>
+                  <td className="no-print"></td>
+                </tr>
+              )}
               <tr>
                 <td colSpan={3}>{yearItems.some(inRunningPeriod) ? 'Summe (ohne laufende Heizperiode)' : 'Summe'}</td>
                 <td className="num">{fmtEuro(totalCents)}</td>
@@ -1354,6 +1399,8 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
               </tr>
             </tfoot>
           </Table>
+          </div>
+          </>
         )}
 
       </Card>
@@ -1363,6 +1410,8 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
       {tenancies.some((t) => t.heatingModel === 'selfSupply') && (
         <Co2RefundsCard propertyId={property?.id ?? null} period={{ key: view.key, label: view.label }} tenancies={tenancies} units={units} />
       )}
+
+      <FocusCostRow jump={costJump} />
 
       {form && (
         <Drawer
@@ -1870,6 +1919,20 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
 }
 
 // Die Notiz an der Kostenposition (#703) in Liste und Übernahme: eingeklappt, Zeilenumbrüche wie eingetippt.
+// Das ✎ der angesprungenen Position fokussieren, sobald ihre Zeile zu sehen ist (Integrationsdurchsicht S1). Steht im
+// Baum vor dem Seitenfenster: Dessen `useLayoutEffect` merkt sich das fokussierte Element als Auslöser, Effekte laufen in
+// Baumreihenfolge (wie `FocusTenancyRow` in Stammdaten.tsx).
+function FocusCostRow({ jump }: { jump: { id: string } | null }) {
+  useLayoutEffect(() => {
+    if (jump === null) return
+    const row = [...document.querySelectorAll<HTMLElement>('tr[data-item]')].find((r) => r.dataset.item === jump.id)
+    row?.querySelector<HTMLElement>('[aria-label^="Kostenposition bearbeiten"]')?.focus({ preventScroll: true })
+  }, [jump])
+  return null
+}
+
+const idOf = (saved: unknown): string | null => (typeof saved === 'object' && saved !== null && 'id' in saved && typeof saved.id === 'string' ? saved.id : null)
+
 function CostNote({ text }: { text: string }) {
   return (
     <details className="mt-1">

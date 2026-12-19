@@ -10,13 +10,12 @@ import Card from '../components/Card'
 import EmptyState from '../components/EmptyState'
 import Table from '../components/Table'
 import type { CostItem, Damage, Equipment, Unit, WorkEntry } from '../../../shared/types.ts'
-import { damageRows } from '../damageForm'
+import { damageMenu, damageRows, type DamageAction } from '../damageForm'
 import { historyRows } from '../maintenanceView'
+import { isRequest } from '../../../shared/damages.ts'
 import { workRows } from '../workForm'
 
-type DamageAction = 'work' | 'document'
-
-export default function WartungErledigt({ works, damages, units, equipment, costItems, onNewWork, onNewDamage, onEditWork, onWorkDocument, onEditDamage, onDamageWork, onDamageDocument, onCosts }: {
+export default function WartungErledigt({ works, damages, units, equipment, costItems, onNewWork, onNewDamage, onEditWork, onWorkDocument, onEditDamage, onDamageWork, onDamageDone, onDamageDocument, onCosts }: {
   works: readonly WorkEntry[]
   damages: readonly Damage[]
   units: readonly Pick<Unit, 'id' | 'name'>[]
@@ -29,8 +28,9 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
   onWorkDocument: (work: WorkEntry) => void
   onEditDamage: (damage: Damage) => void
   onDamageWork: (damage: Damage) => void
+  onDamageDone: (damage: Damage) => void
   onDamageDocument: (damage: Damage) => void
-  // „Kosten je Wohnung“ steht im Vergleich zum Vorjahr der Kosten; ohne Navigation (Seitentests) fehlt der Knopf.
+  // „Kosten je Wohnung“ ist ein Reiter der Kosten (#1010); ohne Navigation (Seitentests) fehlt der Knopf.
   onCosts?: () => void
 }) {
   const [onlyDamages, setOnlyDamages] = useState(false)
@@ -38,9 +38,9 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
   if (works.length === 0 && damages.length === 0) {
     return (
       <EmptyState>
-        Noch keine erledigten Arbeiten und keine Schäden. Tragen Sie Prüfungen, Wartungen und Reparaturen oben rechts mit
-        „+ Arbeit anlegen“ ein, Schäden mit „+ Schaden anlegen“; mit der
-        Rechnung als Kostenposition verknüpft, erscheinen sie in „Kosten je Wohnung“ auf der Seite Kosten im Reiter „Vergleich zum Vorjahr“.
+        Noch keine erledigten Arbeiten, keine Schäden und keine Meldungen. Tragen Sie Prüfungen, Wartungen und Reparaturen oben
+        rechts mit „+ Arbeit anlegen“ ein, Schäden mit „+ Schaden anlegen“ und Anliegen der Mieter mit „+ Meldung anlegen“; mit der
+        Rechnung als Kostenposition verknüpft, erscheinen sie auf der Seite Kosten im Reiter „Kosten je Wohnung“.
       </EmptyState>
     )
   }
@@ -49,10 +49,10 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
     <Card title="Erledigt & Schäden" aside={onCosts && <button type="button" className="btn small secondary" onClick={onCosts}>Kosten je Wohnung</button>}>
       <div className="flex flex-wrap gap-4">
         <label className="checkline">
-          <input type="checkbox" checked={onlyDamages} onChange={(e) => setOnlyDamages(e.target.checked)} />{' '}Nur Schäden
+          <input type="checkbox" checked={onlyDamages} onChange={(e) => setOnlyDamages(e.target.checked)} />{' '}Nur Schäden und Meldungen
         </label>
         <label className="checkline">
-          <input type="checkbox" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} />{' '}Nur offene Schäden
+          <input type="checkbox" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} />{' '}Nur offene
         </label>
       </div>
       {rows.length === 0
@@ -89,11 +89,11 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
                 return (
                   <tr key={`d:${r.damage.id}`} data-damage={r.damage.id}>
                     <td data-label="Am">{r.date}</td>
-                    <td data-label="Art">Schaden</td>
+                    <td data-label="Art">{r.kindLabel}</td>
                     <td data-label="Was">
                       {r.damage.title}
                       {r.damage.reportedBy && <p className="muted m-0">{`gemeldet von ${r.damage.reportedBy}`}</p>}
-                      <p className="muted m-0">{`Ursache: ${r.cause}`}</p>
+                      {!isRequest(r.damage) && <p className="muted m-0">{`Ursache: ${r.cause}`}</p>}
                     </td>
                     <td data-label="Wo">{r.where}</td>
                     <td data-label="Stand">{r.status}</td>
@@ -103,9 +103,8 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
                         ✎ Bearbeiten<span className="sr-only">{`: ${r.damage.title}`}</span>
                       </button>
                       {' '}
-                      <ActionMenu context={r.damage.title}
-                        items={[{ id: 'work' as const, label: 'Arbeit anlegen', reason: null }, { id: 'document' as const, label: 'Dokument anlegen', reason: null }]}
-                        onSelect={(id: DamageAction) => (id === 'work' ? onDamageWork(r.damage) : onDamageDocument(r.damage))} />
+                      <ActionMenu context={r.damage.title} items={damageMenu(r.damage)}
+                        onSelect={(id: DamageAction) => (id === 'work' ? onDamageWork(r.damage) : id === 'done' ? onDamageDone(r.damage) : onDamageDocument(r.damage))} />
                     </td>
                   </tr>
                 )

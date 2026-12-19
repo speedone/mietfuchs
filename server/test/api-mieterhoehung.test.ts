@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { Property, RentComparableOffer, RentEntry, RentIncreasePlan, Tenancy, Unit } from '../../shared/types.ts'
+import type { Property, RentComparableOffer, RentComparableUse, RentEntry, RentIncreasePlan, Tenancy, Unit } from '../../shared/types.ts'
 import { errorFrom, restore, startServer, startServerIn, type Server } from '../testing/api.ts'
 import { journalOf, revert } from '../testing/revert.ts'
 import { tenancyStamp } from '../../shared/tenancyStamp.ts'
@@ -44,6 +44,47 @@ test('Mieterhöhung, Daten: über die Routen anlegen, lesen, Teilrumpf lässt st
     const plain = await post<Tenancy>(s, '/api/tenancies', { ...BASE, unitId: u.id, tenantName: 'Ohne', persons: 1, start: '2023-01-01', end: '2023-12-31', baseRents: [{ from: '2023-01', monthlyCents: 50000 }] })
     assert.equal('rentKind' in plain, false)
     assert.deepEqual(plain.baseRents, [{ from: '2023-01', monthlyCents: 50000 }])
+  } finally {
+    s.stop()
+  }
+})
+
+// #1041: Die Ausstattung der Vergleichswohnung kommt als Vorschlag aus „Ausstattung & Wartung“; dient eine Wohnung in einem
+// offenen Verlangen als Vergleichswohnung, nennt `comparable-uses` es für ihr eigenes Mietverhältnis, und das Angebot
+// trägt an einer Wohnung mit eigenem offenen Verlangen `increaseOpen`. Alles nur lesend.
+test('#1041 Vergleichswohnungen: Ausstattung als Vorschlag, Verwendung in offenen Verlangen, offenes Verlangen der Wohnung', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  const s = await startServerIn(dataDir, { NKA_TEST_TODAY: '2026-11-20' })
+  try {
+    const a = await post<Property>(s, '/api/properties', { name: 'Haus A', kind: 'mfh', address: 'Gartenweg 1\n12345 Musterstadt', rentCapReduced: false, state: 'BY' })
+    const own = await post<Unit>(s, `/api/units?property=${a.id}`, { name: 'EG links', areaM2: 60, participates: true, floor: 'EG' })
+    const near = await post<Unit>(s, `/api/units?property=${a.id}`, { name: 'OG rechts', areaM2: 64, participates: true, floor: '1. OG' })
+    await post(s, `/api/equipment?property=${a.id}`, { unitId: near.id, kind: 'kitchen', label: 'Einbauküche', quantity: 1 })
+    await post(s, `/api/equipment?property=${a.id}`, { unitId: near.id, kind: 'smokeAlarm', quantity: 2 })
+    const rented = (unitId: string, cents: number, tenantName: string) =>
+      post<Tenancy>(s, `/api/tenancies?property=${a.id}`, { ...BASE, unitId, tenantName, persons: 1, start: '2020-01-01', rentKind: 'free', rentIncreaseExcluded: false, baseRents: [{ from: '2020-01', monthlyCents: cents }] })
+    const t = await rented(own.id, 50000, 'Becker')
+    const n = await rented(near.id, 60000, 'Nachbar')
+    const offer = await s.api<RentComparableOffer>(`/api/tenancies/${t.id}/rent-increase/comparables?property=${a.id}`)
+    assert.deepEqual(offer.candidates.map((c) => [c.unitId, c.equipment, c.increaseOpen]), [[near.id, 'Einbauküche', false]])
+    // Ein Entwurf für die Nachbarwohnung nennt die Wohnung von Becker als Vergleichswohnung aus dem Bestand.
+    const request = { kind: 'comparison', allStepsEntered: true, residential: true, noThirdPartyFunds: true, comparisonCentsPerM2: 1000 }
+    const plan = await post<{ token: string }>(s, `/api/tenancies/${n.id}/rent-increase/plan`, request)
+    const cmp = (address: string) => ({ address, location: 'EG', areaM2: 60, centsPerM2: 1100 })
+    const letter = {
+      justification: 'comparables', comparables: [{ ...cmp('Gartenweg 1, 12345 Musterstadt'), unitId: own.id, equipment: 'Balkon' }, cmp('Ahornweg 3'), cmp('Ahornweg 5')],
+      qualifiedSurvey: 'no', recipientName: 'Nachbar', allLandlordsNamed: true, allTenantsNamed: true, extraParagraph: '',
+    }
+    const created = await fetch(`${s.base}/api/tenancies/${n.id}/rent-increases?property=${a.id}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ request, letter, token: plan.token }) })
+    assert.equal(created.status, 201, await created.clone().text())
+    const journalBefore = (await journalOf(s)).length
+    const uses = await s.api<RentComparableUse[]>(`/api/tenancies/${t.id}/rent-increase/comparable-uses?property=${a.id}`)
+    assert.deepEqual(uses.map((x) => [x.tenancyId, x.tenantName, x.label, x.status]), [[n.id, 'Nachbar', 'Haus A, OG rechts', 'draft']])
+    assert.deepEqual(await s.api<RentComparableUse[]>(`/api/tenancies/${n.id}/rent-increase/comparable-uses?property=${a.id}`), [])
+    const after = await s.api<RentComparableOffer>(`/api/tenancies/${t.id}/rent-increase/comparables?property=${a.id}`)
+    assert.equal(after.candidates[0]?.increaseOpen, true)
+    assert.equal((await journalOf(s)).length, journalBefore, 'nichts geschrieben')
+    assert.equal((await fetch(`${s.base}/api/tenancies/gibtsnicht/rent-increase/comparable-uses`)).status, 404)
   } finally {
     s.stop()
   }

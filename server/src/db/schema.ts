@@ -3510,7 +3510,7 @@ export const workEquipment = sqliteTable(
 
 export const DAMAGE_CAUSE_VALUES = exactly<DamageCause>()(['wear', 'tenant', 'thirdParty', 'chance', 'unknown'] as const)
 export const DAMAGE_INSURANCE_VALUES = exactly<DamageInsurance>()(['none', 'claimed', 'paid', 'refused'] as const)
-export const DAMAGE_STATUS_VALUES = exactly<DamageStatus>()(['open', 'commissioned', 'done'] as const)
+export const DAMAGE_STATUS_VALUES = exactly<DamageStatus>()(['open', 'commissioned', 'done', 'declined'] as const)
 
 // Ein Schaden (Entwurf 8.1) am Haus, an einer Wohnung oder an einem Gerät. **Kein Betrag** (E4, E30): Kosten sind die
 // Positionen der Arbeiten mit `works.damage_id`. Das Objekt sperrt (`propertyContents`), die Wohnung kaskadiert wie
@@ -3532,6 +3532,9 @@ export const damages = sqliteTable(
     insurance: text('insurance', { enum: DAMAGE_INSURANCE_VALUES }),
     status: text('status', { enum: DAMAGE_STATUS_VALUES }).notNull(),
     doneOn: text('done_on'),
+    // #893 (Schritt 0152): `request` ist eine Meldung, NULL ein Schaden. Die Bedingung `damages_kind_known` kam mit dem
+    // Neubau in 0153 (zusammen mit dem Stand `declined`), getrennt wie 0085/0086.
+    kind: text('kind', { enum: ['request'] }),
   },
   (t) => [
     index('damages_property_idx').on(t.propertyId),
@@ -3541,6 +3544,7 @@ export const damages = sqliteTable(
     oneOf('damages_cause_known', 'cause', DAMAGE_CAUSE_VALUES),
     oneOf('damages_insurance_known', 'insurance', DAMAGE_INSURANCE_VALUES),
     oneOf('damages_status_known', 'status', DAMAGE_STATUS_VALUES),
+    check('damages_kind_known', sql.raw(`"kind" IS NULL OR "kind" = 'request'`)),
     check('damages_noticed_on_valid', sql.raw(`"noticed_on" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'`)),
     isoDate('damages_done_on_valid', 'done_on'),
     check('damages_done_valid', sql.raw(`"done_on" IS NULL OR "status" = 'done'`)),

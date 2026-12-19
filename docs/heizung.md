@@ -357,6 +357,16 @@ Gradtage des Orts in `degree_day_values`. CO₂-Merkmale an der Anlage (`non_res
   Position einer Lieferung mit eingefrorenem Teil ≠ 0. **Eine Lieferung mit verknüpfter Position** wird nicht entfernt
   (409, Fremdschlüssel RESTRICT; ohne Lieferung verteilte Mietfuchs die Positionen ohne Abgrenzung). Der Satz steht einmal
   in shared/fuelDelivery.ts (`deliveryLinkedText`); die Karte „Lieferungen“ sagt ihn, ohne erst zu fragen (#757).
+- **Einheit des Gaszählers** (#1022, `meter.gas-unit-m3`/`meter.gas-unit-kwh`, hint, Bezug der Zähler): Je Rechnung
+  mit kWh (`energyKwh`, sonst `quantity` in kWh; keine Schätzung), die den Abrechnungszeitraum berührt, die Menge am
+  einzigen Versorgungszähler (Sparte „Sonstiges“) einer Gasanlage über den Rechnungszeitraum (`consumptionInPeriod`, nur wenn die Ablesungen ihn ganz
+  abdecken). Steht der Zähler in kWh oder ohne Einheit und liegen die kWh der Rechnung beim 7- bis 13-Fachen, zählt er
+  vermutlich in m³; steht er in m³ und liegt das Verhältnis bei 0,7 bis 1,4, stehen die Stände vermutlich in kWh.
+  Grundlage: kWh = m³ × Zustandszahl × Abrechnungsbrennwert (DVGW G 685, wiedergegeben vom Netzbetreiber, Quellen in
+  [server/src/gasMeterUnit.ts](../server/src/gasMeterUnit.ts)), Zustandszahl rund 0,86 bis 0,97 je nach Höhe,
+  Brennwert rund 8,4 bis 13,1 kWh/m³. Ändert keinen Betrag: Die Abgrenzung nach Zählerstand rechnet mit Verhältnissen
+  und ist von der Einheit unabhängig. Im Formular steht bei einem neuen Zähler „Sonstiges“ als Versorgungszähler einer
+  Gasanlage m³ vor (`withHeatingRole`/`withHeatingPlant` in client/src/meterForm.ts).
 - **Lieferung ohne Position** (#722, `fuel.delivery-unlinked`, warning, Ziel Heizkosten): Zeigt keine Position auf eine
   Lieferung, die die Heizperiode berührt (auch keine aus einem anderen Zeitraum), kennt Mietfuchs ihren Betrag nicht. Die
   Positionen werden trotzdem verteilt, ganz in ihrem Zeitraum; der Hinweis nennt die Lieferungen und die Positionen, die
@@ -906,7 +916,7 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
   (`stockCarrySelfCents` nennt den Abstand). **Peildatum** wie gepeilt; `fuel.stock-date-differs`
   nennt Abweichungen.
 - **Kacheln** (#760, [shared/settlementTotals.ts](../shared/settlementTotals.ts)): „Gesamtkosten“ auf den Seiten
-  Abrechnung, Vergleich zum Vorjahr (Seite Kosten) und Cockpit sind die Kosten des Zeitraums wie im Brief, also `totalCostsCents` (Summe der
+  Abrechnung, Überblick & Vorjahr (Seite Kosten) und Cockpit sind die Kosten des Zeitraums wie im Brief, also `totalCostsCents` (Summe der
   Rechnungen) ohne die Gegenbuchungen beim Vermieter; der Vermieteranteil sind seine Teile ohne sie, „auf Mieter
   umgelegt“ bleibt. Als Übertrag gelten `fuelCarry` und `stockRemaining` immer, `fuelClosedPeriod` und
   `fuelEstimateDiff` nur negativ (Ausgleich gegen ein abgeschlossenes Jahr, der den Vermieter entlastet; positiv trägt er
@@ -915,8 +925,8 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
   und der Vermieteranteil den Unterschied (mit Vorratsabnahme negativ). Unter der Kachel steht dann „Rechnungen …, dazu …
   aus dem Vorrat“, „…, davon … in den Vorrat“, „…, davon … für andere Zeiträume“ oder beides mit „und“, je nach Quelle,
   das Wort mit dem Begriff des Lexikons verlinkt (`carryNote`/`carryParts`, CarryNote.tsx; dieselben Stücke im
-  Vergleich zum Vorjahr (Seite Kosten) und in der Kontrolle); die Kontrolle nennt denselben Vermieteranteil und die Gegenbuchungen als
-  eigene Zeile, „Frühere Abschlüsse“ dieselben Gesamtkosten. Die Kostenarten des Vergleich zum Vorjahr (Seite Kosten)s und die Steuer zählen
+  Überblick & Vorjahr (Seite Kosten) und in der Kontrolle); die Kontrolle nennt denselben Vermieteranteil und die Gegenbuchungen als
+  eigene Zeile, „Frühere Abschlüsse“ dieselben Gesamtkosten. Die Kostenarten im Reiter „Überblick & Vorjahr“ der Seite Kosten und die Steuer zählen
   weiter die Rechnungen, der Verlauf heißt mit Vorratsbrennstoff „Rechnungen im Verlauf“. Keine Zahl der Abrechnung
   ändert sich. Tests: vorrat-folgejahr.test.ts (Zunahme und Abnahme, Steuer), Kacheln in fuel-stock-invariant.test.ts
   und fuel-invariant.test.ts (mit Abgrenzung), api-heizung.test.ts (berichtigte Rechnung).

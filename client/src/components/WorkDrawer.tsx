@@ -15,8 +15,9 @@ import { COMMUNITY_INVOICE_NOTE } from '../workInvoice'
 import { useSaving } from '../useSaving'
 import {
   WORK_KIND_OPTIONS, WORK_STALE_FIELDS, workBody, workCostChoices, workCostEmptyText, workDeleteQuestion, workDutyOptions, workDutyTargets, workFormOf, workKindLabel, renewalHint, withDuty,
-  withKind, withPlace, workPlaceOptions, type WorkField, type WorkPreset,
+  withKind, withPlace, workPlaceOptions, renewableEquipment, type WorkField, type WorkPreset,
 } from '../workForm'
+import { isDamageClosed } from '../../../shared/damages.ts'
 import { isWorkKind } from '../../../shared/works.ts'
 import AttachedDocuments from './AttachedDocuments'
 import Drawer from './Drawer'
@@ -26,7 +27,7 @@ import Field, { FieldMessage } from './Field'
 
 export const WORK_MONEY_HINT = 'Den Betrag erfassen Sie als Kostenposition auf der Seite Kosten oder über den Beleg im Eingang; hier verknüpfen Sie ihn nur. So zählt er einmal, in Abrechnung, Steuer und „Kosten je Wohnung“.'
 
-export default function WorkDrawer({ propertyId, work, preset, units, equipment, costItems, damages = [], today, onSaved, onClose, onStale, onInvoice }: {
+export default function WorkDrawer({ propertyId, work, preset, units, equipment, costItems, damages = [], today, onSaved, onClose, onStale, onInvoice, onRenew }: {
   propertyId: string | null
   work: WorkEntry | null
   // Vorbelegung aus der Zeile, an der „Arbeit anlegen“ gewählt wurde
@@ -43,6 +44,8 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
   // „Kostenposition anlegen“ (Praxisrunde B): ins bestehende Formular der Seite Kosten; die Seite verknüpft danach.
   // `refund` für die Erstattung der Versicherung. Ohne fehlen die Knöpfe.
   onInvoice?: (work: WorkEntry, refund: boolean) => void
+  // „Gerät erneuern“ (#893, E6): nach dem Speichern ins Fenster „Erneuern“ des Geräts; ohne fehlt der Knopf.
+  onRenew?: (equipment: Equipment) => void
 }) {
   const [form, setForm] = useState(() => workFormOf(work, today, preset, equipment))
   const seen = useSeenRecord(work?.id, work ? [work] : [], {
@@ -64,11 +67,12 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
   const changed = creating || !sameDraft(form, workFormOf(seen.current ?? work, today, {}, equipment))
   const damage = damages.find((d) => d.id === form.damageId) ?? null
   const refundOpen = damage?.insurance === 'paid'
+  const renewable = renewableEquipment(form, equipment, today)
   const path = work ? `/api/works/${encodeURIComponent(work.id)}` : '/api/works'
 
   // Speichert und gibt die gespeicherte Arbeit zurück; `null` bei einer Meldung.
   async function store(): Promise<WorkEntry | null> {
-    const result = workBody(form, today)
+    const result = workBody(form, today, damages)
     if ('problems' in result) {
       errors.report(result.problems)
       return null
@@ -93,6 +97,13 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
     if (!onInvoice) return
     const saved = changed ? await store() : seen.current ?? work
     if (saved) onInvoice(saved, refund)
+  }
+
+  // Erst speichern (bei Änderungen), dann das Fenster „Erneuern“ des Geräts.
+  async function renew(eq: Equipment) {
+    if (!onRenew) return
+    const saved = changed ? await store() : seen.current ?? work
+    if (saved) onRenew(eq)
   }
 
   async function remove() {
@@ -139,7 +150,16 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
             {places.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </Field>
-        {renewalHint(form) && <p className="muted m-0">{renewalHint(form)}</p>}
+        {renewalHint(form) && (
+          <div className="flex flex-wrap gap-2 items-baseline">
+            <p className="muted m-0">{renewalHint(form)}</p>
+            {onRenew && renewable && (
+              <button type="button" className="btn small secondary" disabled={saving.busy} onClick={() => void saving.run(() => renew(renewable))}>
+                {changed ? 'Speichern und Gerät erneuern' : 'Gerät erneuern'}
+              </button>
+            )}
+          </div>
+        )}
         {duties && (
           <Field label="Erledigt die Prüfung" hint="Dann gilt dieser Tag als letzte Prüfung, und der nächste Termin rückt weiter.">
             <select value={form.dutyKey} onChange={(e) => {
@@ -166,14 +186,20 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
           </fieldset>
         )}
         {damageChoices && (
-          <Field label="Zum Schaden" hint="Die Kosten dieser Arbeit zählen dann beim Schaden mit.">
+          <Field label="Zur Meldung oder zum Schaden" hint="Die Kosten dieser Arbeit zählen dann dort mit.">
             <select value={form.damageId} onChange={(e) => {
               const v = damageChoices.find((o) => o.value === e.target.value)?.value
-              if (v !== undefined) setForm({ ...form, damageId: v })
+              if (v !== undefined) setForm({ ...form, damageId: v, damageDone: v === '' ? false : form.damageDone })
             }}>
               {damageChoices.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           </Field>
+        )}
+        {damage && !isDamageClosed(damage.status) && (
+          <label className="checkline">
+            <input type="checkbox" checked={form.damageDone} onChange={(e) => setForm({ ...form, damageDone: e.target.checked })} />
+            {' '}{damage.kind === 'request' ? 'Meldung damit erledigt' : 'Schaden damit erledigt'}
+          </label>
         )}
         <Field label="Ausgeführt von" {...errors.field('contractor')} hint="Leer heißt: der Rechnungssteller der verknüpften Kosten.">
           <input value={form.contractor} onChange={(e) => setForm({ ...form, contractor: e.target.value })} />

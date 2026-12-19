@@ -84,6 +84,8 @@ export function unitProfile(unitId: string, input: UnitProfileInput): UnitProfil
   const here = (x: { unitId: string | null; equipmentId: string | null; dutyEquipmentIds?: readonly string[] }) =>
     x.unitId === unitId || (x.equipmentId !== null && ownEquipment.has(x.equipmentId)) || (x.dutyEquipmentIds ?? []).some((e) => ownEquipment.has(e))
   const listedDamages = new Set(input.damages.filter(here).map((d) => d.id))
+  // Meldungen (#893) heißen im Steckbrief so.
+  const requests = new Set(input.damages.filter((d) => d.kind === 'request').map((d) => d.id))
   const amount = new Map(input.costItems.map((c) => [c.id, c.amountCents]))
   const sum = (ids: Iterable<string>): number | null => {
     const known = [...new Set(ids)].filter((id) => amount.has(id))
@@ -97,10 +99,11 @@ export function unitProfile(unitId: string, input: UnitProfileInput): UnitProfil
       const shared = w.dutyEquipmentIds.length > 0 && w.dutyEquipmentIds.some((e) => !ownEquipment.has(e))
       if (shared) return { label: `${base} (für ${w.dutyEquipmentIds.length} Geräte)`, date: w.doneOn, cents: null, rank: 1 }
       const inDamage = w.damageId !== null && listedDamages.has(w.damageId)
-      return { label: inDamage ? `${base} (im Schaden enthalten)` : base, date: w.doneOn, cents: sum(w.costItemIds), rank: 1 }
+      const request = inDamage && requests.has(w.damageId ?? '')
+      return { label: inDamage ? `${base} (${request ? 'in der Meldung' : 'im Schaden'} enthalten)` : base, date: w.doneOn, cents: sum(w.costItemIds), rank: 1 }
     }),
     ...input.damages.filter(here).map((d) => ({
-      label: `Schaden: ${d.title}`, date: d.noticedOn,
+      label: `${d.kind === 'request' ? 'Meldung' : 'Schaden'}: ${d.title}`, date: d.noticedOn,
       cents: sum(input.works.filter((w) => w.damageId === d.id).flatMap((w) => w.costItemIds)), rank: 0,
     })),
   ]

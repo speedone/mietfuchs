@@ -521,7 +521,7 @@ const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> 
   equipment_duty_settings: { duty_key: Object.fromEntries(Object.entries(DUTY_SPECS).map(([k, v]) => [k, v.title])) },
   works: { kind: asLabels(WORK_KIND_LABELS), duty_key: Object.fromEntries(Object.entries(DUTY_SPECS).map(([k, v]) => [k, v.title])) },
   // #801, PR 7: wie im Fenster „Schaden“.
-  damages: { cause: asLabels(DAMAGE_CAUSE_LABELS), insurance: asLabels(DAMAGE_INSURANCE_LABELS), status: asLabels(DAMAGE_STATUS_LABELS) },
+  damages: { cause: asLabels(DAMAGE_CAUSE_LABELS), insurance: asLabels(DAMAGE_INSURANCE_LABELS), status: asLabels(DAMAGE_STATUS_LABELS), kind: { request: 'Meldung' } },
   payments: { kind: asLabels(PAYMENT_KIND_LABELS), designated_component: { baseRent: 'Grundmiete' } },
   deposit_entries: { kind: asLabels(DEPOSIT_KIND_LABELS) },
   installment_plans: { subject: { settlement: 'Nachzahlung aus einer Abrechnung', arrears: 'Mietrückstand' } },
@@ -578,7 +578,7 @@ const TABLE_FIELD_LABELS: Record<string, Record<string, string>> = {
   // #982: an der Kleinreparatur ist der Tag der Zahlung der des Mieters.
   cost_item_small_repair: { paid_on: 'Vom Mieter bezahlt am', paid_cents: 'Vom Mieter bezahlter Betrag' },
   cost_item_commercial_share: { mode: 'Vorwegabzug als' },
-  damages: { title: 'Titel', status: 'Stand', cause: 'Ursache', equipment_id: 'Gerät', tenancy_id: 'Mietverhältnis' },
+  damages: { title: 'Titel', status: 'Stand', cause: 'Ursache', equipment_id: 'Gerät', tenancy_id: 'Mietverhältnis', kind: 'Art' },
 }
 export const fieldLabel = (column: string, table?: string): string => (table ? TABLE_FIELD_LABELS[table]?.[column] : undefined) ?? FIELD_LABELS[column] ?? column
 
@@ -609,6 +609,8 @@ function notesText(raw: string): string {
 
 // `table` und `refs` sind optional, damit sich ein einzelner Wert auch ohne Zusammenhang lesen lässt.
 export function formatValue(column: string, value: unknown, table?: string, refs?: Record<string, string>): string {
+  // Meldungen (#893): ohne Art ist der Eintrag ein Schaden.
+  if ((value === null || value === undefined) && column === 'kind' && table === 'damages') return 'Schaden'
   if (value === null || value === undefined || value === '') return 'leer'
   if (isOmitted(value)) return 'eingefrorener Stand (nicht im Verlauf)'
   if (isBlob(value)) return 'Binärdaten'
@@ -664,7 +666,8 @@ const NAME_COLUMNS = ['name', 'tenant_name', 'description', 'label', 'original_n
 export function changeTitle(change: JournalChange): string {
   const image = change.after ?? change.before ?? {}
   const column = NAME_COLUMNS.find((c) => typeof image[c] === 'string' && String(image[c]).trim() !== '')
-  const base = `${tableLabel(change.table)} ${opLabel(change.op)}`
+  const table = change.table === 'damages' && image.kind === 'request' ? 'Meldung' : tableLabel(change.table)
+  const base = `${table} ${opLabel(change.op)}`
   return column ? `${base}: ${String(image[column])}` : base
 }
 

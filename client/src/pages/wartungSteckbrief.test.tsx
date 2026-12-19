@@ -26,7 +26,7 @@ const works: WorkEntry[] = [{
 }]
 const damages: Damage[] = [{
   id: 'd1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: null, noticedOn: '2026-10-02', reportedBy: null,
-  title: 'Wasserfleck an der Decke', description: null, cause: 'unknown', insurance: null, status: 'open', doneOn: null,
+  title: 'Wasserfleck an der Decke', description: null, cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: null,
 }]
 const costItems: Pick<CostItem, 'id' | 'propertyId' | 'amountCents' | 'vendor'>[] = [{ id: 'c1', propertyId: 'p1', amountCents: 18000, vendor: 'Fliesen Ost' }]
 

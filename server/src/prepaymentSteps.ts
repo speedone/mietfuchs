@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto'
 import type { PrepaymentEntry, PrepaymentStepItem, PrepaymentStepPlan, PrepaymentStepSchedule, MonthVat, Tenancy } from '../../shared/types.ts'
 import { rateAtMonth } from '../../shared/monthRate.ts'
 import { addMonths, monthName } from '../../shared/monthlyInfo.ts'
-import { adjustFromFor, endsBefore, isMonthKey } from '../../shared/letter.ts'
+import { adjustFromFor, afterNextPeriodHint, endsBefore, isMonthKey } from '../../shared/letter.ts'
 import { adjustRuleText, ADJUST_FROM_MONTHS_MAX, DEFAULT_ADJUST_FROM_MONTHS } from '../../shared/letterDates.ts'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
 import { chargedBasis, exemptOnlyByStatus } from '../../shared/vat.ts'
@@ -29,6 +29,8 @@ export type StepInput = {
   // Betriebskostenabrechnung, deren Vorschlag ohne Heizung gilt (die Heizung wird getrennt abgerechnet).
   separate: boolean
   periodTo: string
+  // #1050: das Ende des folgenden Zeitraums; liegt der Monat dahinter, ein Hinweis (`afterNextPeriodHint`). Ohne Angabe keiner.
+  nextPeriodTo?: string
   closedAt: string
   sentAt: string | null
   today: string
@@ -90,6 +92,15 @@ function monthNotes(from: string, announced: string | null, sentAt: string | nul
   return out
 }
 
+// Integrationsdurchsicht Geld zu #704, M1: Der Vorschlag einer Gesamtabrechnung gilt nur deshalb als „ohne Heizung“,
+// weil eine andere Anlage des Objekts getrennt abrechnet; die Anlage dieses Mietverhältnisses rechnet am Ende des Zeitraums,
+// im Monat danach und im Monat der Stufe nicht getrennt ab. Der Betrag enthält dann seine Heizung. Eine Regel für die
+// Übernahme in die Staffel und das Schreiben zur Mieterhöhung (`announcedPrepayment`, Durchsicht 3 zu #1041).
+export function otherPlantOnly(separateAt: NonNullable<StepInput['heatingSeparateAt']>, periodTo: string, from: string, tenancyId: string): boolean {
+  const around = [periodTo.slice(0, 7), addMonths(periodTo.slice(0, 7), 1)]
+  return around.some((m) => separateAt(m)) && !around.some((m) => separateAt(m, tenancyId)) && !separateAt(from, tenancyId)
+}
+
 export function planPrepaymentSteps(i: StepInput): Omit<PrepaymentStepPlan, 'token'> {
   const schedule: PrepaymentStepSchedule = i.scope === 'heating' ? 'heatingPrepayments' : 'prepayments'
   const separateAt: NonNullable<StepInput['heatingSeparateAt']> = i.heatingSeparateAt ?? (() => i.separate)
@@ -106,6 +117,7 @@ export function planPrepaymentSteps(i: StepInput): Omit<PrepaymentStepPlan, 'tok
       earlier: list.filter((e) => e.from > i.periodTo.slice(0, 7) && e.from < from).map((e) => ({ ...e })),
       notes: [
         ...monthNotes(from, l.from, i.sentAt, i.today, (i.announced?.[l.tenancyId] ?? []).find((a) => a.from === from && a.cents === l.cents && a.heatingCents === (l.heatingCents ?? null) && a.sentAt.slice(0, 7) < from), l.adjustFromMonths),
+        ...[afterNextPeriodHint(from, i.nextPeriodTo)].filter((n): n is string => n !== null),
         // K1: Die Heizung wird getrennt abgerechnet, ab dem Monat steht aber keine Heizstaffel; der Betrag gilt dann nur den übrigen.
         ...(schedule === 'prepayments' && i.separate && separateAt(from) && t && rateAtMonth(t.heatingPrepayments ?? [], from) === 0
           ? [`Die Heizkosten werden getrennt abgerechnet, ab ${monthName(from)} steht aber keine Heizvorauszahlung in der Staffel; der angekündigte Betrag gilt nur den übrigen Nebenkosten. Prüfen Sie die Heizvorauszahlung in den Stammdaten.`]
@@ -175,9 +187,7 @@ export function planPrepaymentSteps(i: StepInput): Omit<PrepaymentStepPlan, 'tok
     // dieser Wohnung aber nicht. Endete Weg d der eigenen Anlage erst danach, galt der Vorschlag wirklich ohne ihre Heizung;
     // das bleibt wie bisher (#435).
     const ownHeating = rateAtMonth(t.heatingPrepayments ?? [], from)
-    const around = [i.periodTo.slice(0, 7), addMonths(i.periodTo.slice(0, 7), 1)]
-    const otherPlantOnly = around.some((m) => separateAt(m)) && !around.some((m) => separateAt(m, t.id)) && !separateAt(from, t.id)
-    if (schedule === 'prepayments' && i.separate && ownHeating > 0 && otherPlantOnly) {
+    if (schedule === 'prepayments' && i.separate && ownHeating > 0 && otherPlantOnly(separateAt, i.periodTo, from, t.id)) {
       return blocked(`Das Schreiben nennt einen Betrag für die übrigen Nebenkosten, weil eine andere Heizanlage des Objekts getrennt abrechnet. Die Heizkosten dieser Wohnung werden aber nicht getrennt abgerechnet und stecken in dem Betrag, und das Mietverhältnis führt daneben eine Heizvorauszahlung von ${euro(ownHeating)}. Übernommen, zahlte der Mieter die Heizung doppelt. Tragen Sie die neuen Stufen bitte in den Stammdaten ein.`)
     }
     const taken = currentCents === l.cents
@@ -220,6 +230,15 @@ export function stepWrites(
 // Was das eingefrorene Anschreiben ankündigt, je Mieter: Betrag und Monat (vor #317 ohne Monat). Eine vor #415
 // abgeschlossene Abrechnung hat kein Anschreiben und damit nichts zu übernehmen.
 // Gelesen über `openFrozen` (frozenStand.ts, #759); stand bis #759 in index.ts.
+// Durchsicht 2 zu #1041: ob der Vorschlag eines Abschlusses ohne Heizung war, dieselbe Regel wie `separate` in
+// `stepInputOf` (index.ts): `suggestionWithoutHeating` oder eine getrennte Heizung.
+export function frozenWithoutHeating(raw: unknown): boolean {
+  const stand = openFrozen(raw) ?? {}
+  const without: unknown = Reflect.get(stand, 'suggestionWithoutHeating')
+  const separate: unknown = Reflect.get(stand, 'separateHeating')
+  return without === true || (Array.isArray(separate) && separate.length > 0)
+}
+
 export function frozenStepLetters(raw: unknown): StepLetter[] {
   const stand = openFrozen(raw) ?? {}
   const letters: unknown = Reflect.get(stand, 'letters')

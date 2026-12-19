@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "f65ae86e-7e43-4440-ba11-54ef298b95e5",
+  "id": "d21e9224-012d-41cd-b79f-f76927cdfdcb",
   "prevId": "ae365bbb-e335-44aa-af14-2965a9d42594",
   "tables": {
     "ai_slots": {
@@ -315,13 +315,6 @@
         },
         "service_to": {
           "name": "service_to",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "service_start": {
-          "name": "service_start",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -4063,6 +4056,13 @@
         },
         "done_on": {
           "name": "done_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

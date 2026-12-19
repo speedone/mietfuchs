@@ -15,7 +15,7 @@ export type NewForm = 'unit' | 'tenancy' | 'costItem'
 // Die Karten, zu denen gesprungen wird, je Seite: Stammdaten (`units`, `tenancies`), Abrechnung (`checks` = „Zu
 // prüfen“, `sentAt` = Kopfzeile mit „Als versendet markieren“ bzw. „versendet am“), Einstellungen (`landlord`, `ai`, `about`).
 export type SectionId = 'units' | 'tenancies' | 'checks' | 'hints' | 'sentAt' | 'prepaymentSteps' | 'landlord' | 'vat' | 'ai' | 'about' | 'access' | 'backup'
-  // „Kosten je Wohnung“ im Vergleich zum Vorjahr der Kosten (#801, Entwurf 2026-12-05 9.1), aus dem Reiter „Erledigt & Schäden“
+  // „Kosten je Wohnung“, ein Reiter der Kosten (#801, Entwurf 2026-12-05 9.1; #1010), aus dem Reiter „Erledigt & Schäden“
   | 'costsByUnit'
   // „Nachzahlungen und Guthaben aus Abrechnungen“ im Mietkonto, aus Cockpit und Abrechnung (Bedienwege #991)
   | 'settlementClaims'
@@ -43,6 +43,8 @@ export type JumpTarget =
   // `group`: zur Gruppe „Datum der letzten Prüfung fehlt“ (Sammelzeile des Cockpits, Durchsicht S1).
   | { kind: 'duties'; group?: 'missingDate' }
   | { kind: 'dutyDone'; ids: string[] }
+  // Die offenen Meldungen im Reiter „Anstehend“ (#893, Sammelzeile des Cockpits)
+  | { kind: 'requests' }
   // „Aus {Vorjahr} übernehmen …“ der Seite Kosten mit dem Fokus auf dem Betrag einer Kostenart, die nur im Vorjahr steht
   // (#1004, aus dem Vergleich zum Vorjahr und der Zeile „Plausibilität zum Vorjahr“ des Cockpits)
   | { kind: 'carryOver'; category: string }
