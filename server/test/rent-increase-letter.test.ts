@@ -194,3 +194,41 @@ test('#1041 angekündigte Heizvorauszahlung aus der Heizkostenabrechnung', async
   // In die Heizstaffel übernommen vor dem Wirksamwerden: nichts zu nennen.
   assert.equal(announcedHeatingPrepayment(sent, { ...t, heatingPrepayments: [...t.heatingPrepayments, { from: '2027-01', monthlyCents: 7500 }] }, '2027-02'), null)
 })
+
+// Durchsicht 4 zu #1041, M1: Bei Weg d (Vorschlag ohne Heizung, die eigene Anlage rechnet getrennt ab) übernimmt eine Stufe
+// der Heizstaffel die Ankündigung der Betriebskostenabrechnung nicht; die gehört zur Heizkostenabrechnung.
+test('#1041 angekündigte Vorauszahlung: Weg d, eine Heizstufe ist keine Übernahme', async () => {
+  const { announcedPrepayment } = await import('../src/rentIncreaseSave.ts')
+  const letter: StepLetter = { tenancyId: 't1', tenantName: 'Schulz', unitName: 'EG', cents: 17000, from: '2027-01' }
+  const sent = [{ sentAt: '2026-12-01', letters: [letter], withoutHeating: true, periodTo: '2025-12-31', heatingSeparateAt: () => true }]
+  const withHeatingStep = (from: string) => ({ id: 't1', prepayments: [{ from: '2020-01', monthlyCents: 15000 }], heatingPrepayments: [{ from: '2020-01', monthlyCents: 6000 }, { from, monthlyCents: 7500 }] })
+  assert.deepEqual(announcedPrepayment(sent, withHeatingStep('2027-01'), '2027-02'), { cents: 17000, from: '2027-01', coversHeating: false })
+  assert.deepEqual(announcedPrepayment(sent, withHeatingStep('2027-03'), '2027-02'), { cents: 17000, from: '2027-01', coversHeating: false })
+  // Gilt der Betrag der ganzen Vorauszahlung, zählt die Heizstufe weiter als Übernahme.
+  const whole = [{ ...sent[0], withoutHeating: false }]
+  assert.equal(announcedPrepayment(whole, withHeatingStep('2027-01'), '2027-02'), null)
+})
+
+// Durchsicht 4 zu #1041, S1: Die Ankündigung einer Heizkostenabrechnung zählt nur, wenn die Anlage im angekündigten Monat
+// für dieses Mietverhältnis getrennt abrechnet, und nie neben einer Ankündigung der ganzen Vorauszahlung samt Heizung.
+test('#1041 angekündigte Heizvorauszahlung: nur bei getrennter Abrechnung', async () => {
+  const { announcedHeatingPrepayment } = await import('../src/rentIncreaseSave.ts')
+  const t = { id: 't1', prepayments: [{ from: '2020-01', monthlyCents: 15000 }], heatingPrepayments: [{ from: '2020-01', monthlyCents: 6000 }] }
+  const letter: StepLetter = { tenancyId: 't1', tenantName: 'Schulz', unitName: 'EG', cents: 7500, from: '2025-01' }
+  const sent = [{ sentAt: '2024-12-01', letters: [letter] }]
+  const endedBefore = (month: string): boolean => month < '2025-01'
+  assert.equal(announcedHeatingPrepayment(sent, t, '2027-02', { separateAt: endedBefore }), null)
+  assert.deepEqual(announcedHeatingPrepayment(sent, t, '2027-02', { separateAt: () => true }), { cents: 7500, from: '2025-01' })
+  const whole = { cents: 23000, from: '2027-01', coversHeating: true }
+  assert.equal(announcedHeatingPrepayment(sent, t, '2027-02', { separateAt: () => true, announced: whole }), null)
+  assert.deepEqual(announcedHeatingPrepayment(sent, t, '2027-02', { separateAt: () => true, announced: { ...whole, cents: 17000, coversHeating: false } }), { cents: 7500, from: '2025-01' })
+})
+
+// Durchsicht 4 zu #1041, K1: Deckt der Teil für die Heizung auch Wasser/Abwasser, steht das in der Grundlage.
+test('#1041 angekündigte Vorauszahlung: Teil auch für Wasser', async () => {
+  const { announcedPrepayment } = await import('../src/rentIncreaseSave.ts')
+  const t = { id: 't1', prepayments: [{ from: '2020-01', monthlyCents: 15000 }], heatingPrepayments: [{ from: '2020-01', monthlyCents: 6000 }] }
+  const letter: StepLetter = { tenancyId: 't1', tenantName: 'Schulz', unitName: 'EG', cents: 23000, from: '2027-01', heatingCents: 6000, coversWater: true }
+  const sent = [{ sentAt: '2026-12-01', letters: [letter], withoutHeating: false }]
+  assert.deepEqual(announcedPrepayment(sent, t, '2027-02'), { cents: 23000, from: '2027-01', heatingCents: 6000, coversWater: true, coversHeating: true })
+})

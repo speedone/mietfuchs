@@ -378,12 +378,41 @@ test('#1041 Aufschlüsselung: Weg d mit Ankündigung der Heizkostenabrechnung', 
     { label: 'Summe im Monat', before: '745,00 €', after: '825,00 €', total: true },
   ])
   const sentence = v.paragraphs.find((x) => x.startsWith('Die monatlichen Vorauszahlungen')) ?? ''
-  expect(sentence).toBe('Die monatlichen Vorauszahlungen ändert dieses Schreiben nicht. Ihre Anpassung der Vorauszahlung auf die übrigen Betriebskosten auf 170,00 € ab Januar 2027 habe ich Ihnen mit der Betriebskostenabrechnung mitgeteilt. Ihre Anpassung der Vorauszahlung auf die Heiz- und Warmwasserkosten auf 75,00 € ab Januar 2027 habe ich Ihnen mit der Heizkostenabrechnung mitgeteilt.')
+  expect(sentence).toBe('Die monatlichen Vorauszahlungen ändert dieses Schreiben nicht. Ihre neue Vorauszahlung auf die übrigen Betriebskosten von 170,00 € ab Januar 2027 habe ich Ihnen mit der Betriebskostenabrechnung mitgeteilt. Ihre neue Vorauszahlung auf die Heiz- und Warmwasserkosten von 75,00 € ab Januar 2027 habe ich Ihnen mit der Heizkostenabrechnung mitgeteilt.')
   // Nur die Heizkostenabrechnung kündigt an.
   const only = plain(rentIncreaseLetterView({ ...BASIS, letter: { ...BASIS.letter, breakdown: true }, prepayments: { operatingCents: 15000, heatingCents: 6000, flatRateCents: 0, announcedHeating: { cents: 7500, from: '2027-01' } } }))
   expect(only.breakdown?.rows.at(-1)).toEqual({ label: 'Summe im Monat', before: '725,00 €', after: '805,00 €', total: true })
-  expect(only.paragraphs.find((x) => x.startsWith('Die monatlichen Vorauszahlungen'))).toBe('Die monatlichen Vorauszahlungen ändert dieses Schreiben nicht. Die Vorauszahlung auf die Betriebskosten von 150,00 € bleibt unverändert. Ihre Anpassung der Vorauszahlung auf die Heiz- und Warmwasserkosten auf 75,00 € ab Januar 2027 habe ich Ihnen mit der Heizkostenabrechnung mitgeteilt.')
+  expect(only.paragraphs.find((x) => x.startsWith('Die monatlichen Vorauszahlungen'))).toBe('Die monatlichen Vorauszahlungen ändert dieses Schreiben nicht. Die Vorauszahlung auf die Betriebskosten von 150,00 € bleibt unverändert. Ihre neue Vorauszahlung auf die Heiz- und Warmwasserkosten von 75,00 € ab Januar 2027 habe ich Ihnen mit der Heizkostenabrechnung mitgeteilt.')
   // Weg d ohne Ankündigung der Heizung: Die Heizvorauszahlung bleibt.
   const cold = plain(rentIncreaseLetterView({ ...BASIS, prepayments: { ...pre, announcedHeating: undefined } }))
-  expect(cold.paragraphs.find((x) => x.startsWith('Die monatlichen Vorauszahlungen'))).toMatch(/übrigen Betriebskosten auf 170,00 € ab Januar 2027 habe ich Ihnen mit der Betriebskostenabrechnung mitgeteilt\. Die Vorauszahlung auf die Heiz- und Warmwasserkosten von 60,00 € bleibt unverändert\.$/)
+  expect(cold.paragraphs.find((x) => x.startsWith('Die monatlichen Vorauszahlungen'))).toMatch(/übrigen Betriebskosten von 170,00 € ab Januar 2027 habe ich Ihnen mit der Betriebskostenabrechnung mitgeteilt\. Die Vorauszahlung auf die Heiz- und Warmwasserkosten von 60,00 € bleibt unverändert\.$/)
+})
+
+// Durchsicht 4 zu #1041, S1: Kündigt die Betriebskostenabrechnung die ganze Vorauszahlung samt Heizung an, gilt eine
+// Ankündigung der Heizkostenabrechnung daneben nicht; Satz und Summe folgen dem Betrag, den die Übernahme in die Staffel
+// ergibt (monthSoll danach: 230,00 € statt 60,00 € + 150,00 €).
+test('#1041 Ankündigung samt Heizung schlägt die der Heizkostenabrechnung', () => {
+  const pre = { operatingCents: 15000, heatingCents: 6000, flatRateCents: 0, announced: { cents: 23000, from: '2027-01', coversHeating: true }, announcedHeating: { cents: 7500, from: '2025-01' } }
+  const v = plain(rentIncreaseLetterView({ ...BASIS, letter: { ...BASIS.letter, breakdown: true }, prepayments: pre }))
+  const sentence = v.paragraphs.find((x) => x.startsWith('Die monatlichen Vorauszahlungen')) ?? ''
+  expect(sentence).not.toMatch(/Heizkostenabrechnung/)
+  // Übernommen: 170,00 € auf die übrigen Betriebskosten, die Heizstaffel bleibt (Ankündigung der ganzen Vorauszahlung).
+  const soll = monthSoll({ start: '2020-01-01', end: null, baseRents: [{ from: '2020-01', monthlyCents: 50000 }], prepayments: [{ from: '2020-01', monthlyCents: 15000 }, { from: '2027-01', monthlyCents: 17000 }], heatingPrepayments: [{ from: '2020-01', monthlyCents: 6000 }] }, '2027-02')
+  expect(v.breakdown?.rows.at(-1)?.before).toBe(fmtEuro(soll.baseRent + soll.prepayment + soll.heatingPrepayment).replace(/\u00a0/g, ' '))
+  expect(v.breakdown?.rows.map((r) => r.label)).not.toContain('Vorauszahlung auf die Heiz- und Warmwasserkosten')
+})
+
+// Durchsicht 4 zu #1041, K2: Übernimmt die Heizstaffel die Ankündigung erst nach dem Wirksamwerden, nennt der Satz auch
+// die Heizvorauszahlung von jetzt.
+test('#1041 neutrale Heizankündigung ohne Ankündigung der Betriebskosten', () => {
+  const v = plain(rentIncreaseLetterView({ ...BASIS, prepayments: { operatingCents: 15000, heatingCents: 6000, flatRateCents: 0, announcedHeating: { neutral: true } } }))
+  expect(v.paragraphs.find((x) => x.startsWith('Die monatlichen Vorauszahlungen'))).toBe('Die monatlichen Vorauszahlungen ändert dieses Schreiben nicht. Die Vorauszahlung auf die Betriebskosten von 150,00 € bleibt unverändert. Die Vorauszahlung auf die Heiz- und Warmwasserkosten von 60,00 € bleibt unverändert.')
+})
+
+// Durchsicht 4 zu #1041, K1: Gilt der Teil auch Wasser/Abwasser (#712), heißen Satz und Zeile so.
+test('#1041 angekündigter Teil auch für Wasser', () => {
+  const pre = { operatingCents: 15000, heatingCents: 6000, flatRateCents: 0, announced: { cents: 23000, from: '2027-01', heatingCents: 6500, coversWater: true as const, coversHeating: true } }
+  const v = plain(rentIncreaseLetterView({ ...BASIS, letter: { ...BASIS.letter, breakdown: true }, prepayments: pre }))
+  expect(v.paragraphs.find((x) => x.startsWith('Die monatlichen Vorauszahlungen'))).toMatch(/, davon 65,00 € auf Heizung, Warmwasser und Wasser\/Abwasser, habe ich/)
+  expect(v.breakdown?.rows.map((r) => r.label)).toContain('Vorauszahlung für Heizung, Warmwasser und Wasser/Abwasser')
 })

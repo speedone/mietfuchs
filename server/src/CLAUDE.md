@@ -2114,7 +2114,10 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   „Ohne Heizung“ gilt nur, wenn eine Anlage der Wohnung getrennt abrechnet (`otherPlantOnly` in prepaymentSteps.ts, eine
   Regel mit der Übernahme; `heatingSeparateAtOf` in index.ts). Die Ankündigung der getrennten Heizkostenabrechnung der
   Anlagen der Wohnung friert als `prepayments.announcedHeating` ein (`announcedHeatingPrepayment`, gemessen an der
-  Heizstaffel).
+  Heizstaffel), nur wenn eine Anlage der Wohnung im angekündigten Monat getrennt abrechnet und nie neben einer Ankündigung
+  der ganzen Vorauszahlung samt Heizung (Durchsicht 4). Gilt die Ankündigung der Betriebskostenabrechnung nur der übrigen
+  Vorauszahlung (Weg d), übernimmt sie nur eine Stufe von `prepayments`, keine der Heizstaffel. Deckt der angekündigte
+  Teil auch Wasser/Abwasser, trägt sie `coversWater` (#712).
   Sortiert: dasselbe Objekt zuerst, dann nach Abstand der Fläche, dann `compareName`. Ob eine Wohnung vergleichbar ist
   (§ 558 Abs. 2 BGB), entscheidet der Vermieter; der Server prüft es nicht. Tests: rent-comparables.test.ts,
   api-mieterhoehung.test.ts.

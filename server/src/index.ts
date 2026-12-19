@@ -3650,7 +3650,6 @@ function stepMonthsOf(req: Request, periodTo: string): Record<string, string> {
   return out
 }
 
-// `doc`: der Schlüssel der Anpassungen je Mieter dieser Abrechnung (#762, Punkt 3).
 // Ob im Monat eine Heizanlage des Objekts getrennt abrechnet; mit Mietverhältnis nur die Anlagen, die seine Wohnung
 // versorgen (zwei Anlagen, von denen eine getrennt abrechnet). Für die Übernahme in die Staffel und das Schreiben zur
 // Mieterhöhung (Durchsicht 3 zu #1041).
@@ -3665,6 +3664,7 @@ async function heatingSeparateAtOf(db: Executor, property: string): Promise<NonN
   }
 }
 
+// `doc`: der Schlüssel der Anpassungen je Mieter dieser Abrechnung (#762, Punkt 3).
 async function stepInputOf(db: Database, req: Request): Promise<StepInput & { doc: string }> {
   const plantId: unknown = req.params.plant
   let closed: { closedAt: string, sentAt: string | null, settlement: unknown } | null
@@ -3927,7 +3927,7 @@ app.post('/api/tenancies/:id/rent-increases', async (req: Request, res: Response
     const announced = announcedPrepayment(sentLetters, ctx.tenancy, effective)
     const serving = new Set((await readHeatingPlants(db)).filter((p) => p.propertyId === ctx.unit.propertyId && servesUnit(p, ctx.unit)).map((p) => p.id))
     const heatingSent = (await readClosedHeatingSettlements(db)).filter((c) => serving.has(c.plantId)).map((c) => ({ sentAt: c.sentAt, letters: frozenStepLetters(c.settlement) }))
-    const announcedHeating = announcedHeatingPrepayment(heatingSent, ctx.tenancy, effective)
+    const announcedHeating = announcedHeatingPrepayment(heatingSent, ctx.tenancy, effective, { ...(separateAt ? { separateAt } : {}), announced })
     const basis = buildBasis({ today: day, request, plan, letter: letter.letter, ...ctx, settings, texts, announced, announcedHeating })
     const draft = draftOfRentIncrease({ id: newId(), tenancyId: ctx.tenancy.id, today: day, basis })
     await db.transaction(async (tx) => insertRentIncrease(tx, draft))

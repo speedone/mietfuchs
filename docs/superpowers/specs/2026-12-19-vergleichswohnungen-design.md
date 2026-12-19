@@ -65,8 +65,15 @@ Volltextfassung war nicht auffindbar).
    Wohnung versorgt, getrennt abrechnet (`otherPlantOnly`, dieselbe Regel wie die Übernahme in die Staffel). Was die
    getrennte Heizkostenabrechnung für die Heizstaffel ankündigt, friert `buildBasis` als `prepayments.announcedHeating`
    ein (dieselbe Regel für vor bzw. nach dem Wirksamwerden, gemessen an der Heizstaffel); die Aufschlüsselung nimmt den
-   neuen Betrag, der Satz nennt ihn („… mit der Heizkostenabrechnung mitgeteilt“) und bei Weg d die Anpassung „der
-   Vorauszahlung auf die übrigen Betriebskosten“. Ältere Grundlagen drucken wortgleich.
+   neuen Betrag, der Satz nennt ihn („Ihre neue Vorauszahlung auf die Heiz- und Warmwasserkosten von … mit der
+   Heizkostenabrechnung mitgeteilt“) und bei Weg d „Ihre neue Vorauszahlung auf die übrigen Betriebskosten von …“.
+   Ältere Grundlagen drucken wortgleich.
+   **Durchsicht 4**: Bei Weg d übernimmt nur eine Stufe der übrigen Vorauszahlung die Ankündigung der
+   Betriebskostenabrechnung, eine Stufe der Heizstaffel gehört zur Heizkostenabrechnung. Die Ankündigung der
+   Heizkostenabrechnung gilt nur, wenn eine Anlage der Wohnung im angekündigten Monat getrennt abrechnet, und nie neben
+   einer Ankündigung der ganzen Vorauszahlung samt Heizung (Server und Schreiben). Ist sie neutral und kündigt die
+   Betriebskostenabrechnung nichts an, nennt der Satz auch die Heizvorauszahlung. Deckt der angekündigte Teil Wasser/Abwasser
+   (`coversWater`, #712), heißen Satz und Zeile „Heizung, Warmwasser und Wasser/Abwasser“.
 5. **Vergütung als Hauswart**: Es gibt einen Betrag (`Tenancy.caretakerFees`, #830, mit der Miete verrechnet). `buildBasis`
    friert ihn im Monat des Wirksamwerdens als `prepayments.caretakerCents` ein (nur über 0); die Aufschlüsselung zeigt
    „Abzüglich Ihrer Vergütung als Hauswart“ und „Zu zahlen im Monat“. Verrechnet wird höchstens der Monatsbetrag, wie im

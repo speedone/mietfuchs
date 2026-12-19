@@ -445,7 +445,8 @@ export type RentLetterTemplates = {
 // Durchsicht 2 zu #1041, M1: `coversHeating` sagt, ob der angekündigte Betrag die Heizvorauszahlung enthält (abgeleitet
 // wie bei der Übernahme in die Staffel: Vorschlag ohne Heizung oder getrennte Heizung heißt nein). Nur neue Grundlagen
 // tragen es; ohne bleibt der Satz von vorher (Nachdruck wortgleich).
-export type AnnouncedPrepayment = { cents: number; from: string; heatingCents?: number; coversHeating?: boolean } | { neutral: true }
+// Durchsicht 4 zu #1041, K1: `coversWater` nur neben `heatingCents`: Der Teil gilt auch Wasser/Abwasser (#712).
+export type AnnouncedPrepayment = { cents: number; from: string; heatingCents?: number; coversWater?: true; coversHeating?: boolean } | { neutral: true }
 export type FlatRateCovers = 'operating' | 'heating' | 'both'
 export type RentIncreaseBasis = {
   version: 1

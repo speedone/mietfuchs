@@ -103,20 +103,36 @@ export function announcedPrepayment(
   if (last === undefined || last.from === null) return null
   const announcedFrom = last.from
   const near = (from: string): boolean => from >= addMonths(announcedFrom, -2) && from <= addMonths(announcedFrom, 2)
-  const step = [...t.prepayments, ...(t.heatingPrepayments ?? [])].map((p) => p.from).filter(near).sort()[0]
-  if (step !== undefined) return step <= month ? null : { neutral: true }
   const ownIncluded = latest?.periodTo !== undefined && latest.heatingSeparateAt !== undefined
     && otherPlantOnly(latest.heatingSeparateAt, latest.periodTo, announcedFrom, t.id)
+  // Durchsicht 4 zu #1041, M1: Gilt der Vorschlag nur der übrigen Vorauszahlung (Weg d), übernimmt ihn nur eine Stufe der
+  // übrigen Vorauszahlung; eine Stufe der Heizstaffel gehört zur Heizkostenabrechnung.
+  const withoutOwnHeating = latest?.withoutHeating === true && !ownIncluded && last.heatingCents == null
+  const steps = withoutOwnHeating ? t.prepayments : [...t.prepayments, ...(t.heatingPrepayments ?? [])]
+  const step = steps.map((p) => p.from).filter(near).sort()[0]
+  if (step !== undefined) return step <= month ? null : { neutral: true }
   const covers = latest?.withoutHeating === undefined ? {} : { coversHeating: last.heatingCents != null || !latest.withoutHeating || ownIncluded }
-  return { cents: last.cents, from: announcedFrom, ...(last.heatingCents != null ? { heatingCents: last.heatingCents } : {}), ...covers }
+  // Durchsicht 4 zu #1041, K1: deckt der Teil auch Wasser/Abwasser, wie im Anschreiben (#712)
+  const water = last.heatingCents != null && last.coversWater === true ? { coversWater: true as const } : {}
+  return { cents: last.cents, from: announcedFrom, ...(last.heatingCents != null ? { heatingCents: last.heatingCents } : {}), ...water, ...covers }
 }
 
 // Durchsicht 3 zu #1041, S: Was die getrennte Heizkostenabrechnung (Weg d) für die Heizvorauszahlung ankündigt. Dieselbe
 // Regel wie `announcedPrepayment`, nur gemessen an der Heizstaffel: Eine Stufe der übrigen Vorauszahlung übernimmt sie nicht.
+// Durchsicht 4 zu #1041, S1: Sie zählt nur, wenn eine Anlage der Wohnung im angekündigten Monat getrennt abrechnet
+// (`separateAt` wie `heatingSeparateAtOf`; eine Abrechnung von vor dem Ende von Weg d gilt nicht mehr), und nie neben einer
+// Ankündigung der Betriebskostenabrechnung, deren Betrag die Heizung enthält (`announced`).
 export function announcedHeatingPrepayment(
   settlements: readonly SentStepLetters[], t: Pick<Tenancy, 'id' | 'prepayments' | 'heatingPrepayments'>, month: string,
+  o: { separateAt?: (month: string, tenancyId?: string) => boolean; announced?: AnnouncedPrepayment | null } = {},
 ): AnnouncedPrepayment | null {
-  const plain = settlements.map((c) => ({ sentAt: c.sentAt, letters: c.letters }))
+  const a = o.announced
+  if (a && !('neutral' in a) && (a.coversHeating === true || a.heatingCents !== undefined)) return null
+  const separate = o.separateAt
+  const plain = settlements.map((c) => ({
+    sentAt: c.sentAt,
+    letters: separate === undefined ? c.letters : c.letters.filter((l) => l.tenancyId !== t.id || (l.from !== null && separate(l.from, t.id))),
+  }))
   return announcedPrepayment(plain, { id: t.id, prepayments: t.heatingPrepayments ?? [], heatingPrepayments: [] }, month)
 }
 
