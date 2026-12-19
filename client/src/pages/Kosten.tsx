@@ -124,6 +124,9 @@ import PageHeader from '../components/PageHeader'
 import Term from '../components/Term'
 import { useToast, useConfirm } from '../components/feedback'
 import Table from '../components/Table'
+import TableTools, { SortHeader } from '../components/TableTools'
+import { useTableView } from '../useTableView'
+import { costTableSpec, shownSum } from '../costTable'
 import { candidateText } from '../triage'
 import { RECEIPT_ACCEPT } from '../belegeView'
 import { focusOpener, useFocusTarget, useNewTarget, type FocusProps } from '../focus'
@@ -465,6 +468,9 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   // Vorher der Fokus auf das ✎ der Position bzw. „+ Kostenposition anlegen“, damit er beim Schließen dorthin
   // zurückkehrt (Durchsicht zu #554).
   useFocusTarget(focus, 'costItem', items, (i) => i.id, (i) => {
+    // #1051: Suche und Filter zurück, die Position bleibt zu sehen (`costView` steht unten)
+    costView.reveal()
+    costView.pin(i.id)
     focusOpener([...document.querySelectorAll<HTMLElement>('tr[data-item]')].find((r) => r.dataset.item === i.id)?.querySelector<HTMLElement>('[aria-label^="Kostenposition bearbeiten"]'))
     setError('')
     setForm(itemToForm(i))
@@ -625,6 +631,13 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
     for (const g of withInvoice) if (!g.label) g.label = g.items.map((i) => i.category).find(Boolean) || 'Beleg'
     return [...withInvoice, ...withoutInvoice]
   }, [yearItems])
+  // #1051: Sortierung, Suche und Chips. Ursprüngliche Reihenfolge ist die der Gruppen; sortiert oder eingegrenzt steht die
+  // Liste flach (ohne Kopf- und Zwischensummenzeilen), der Beleg dann in der Zeile.
+  const listedItems = useMemo(() => grouped.flatMap((g) => g.items), [grouped])
+  const costSpec = useMemo(() => costTableSpec(units), [units])
+  const costView = useTableView({ id: 'kosten', rows: listedItems, spec: costSpec })
+  const flat = costView.state.sort !== null || costView.result.narrowed
+  const shown = shownSum(listedItems, costView.result.shown, inRunningPeriod)
 
   // Die Vorlagen gehören zum gewählten Jahr und Objekt; wechselt eines davon, schließt die Liste.
   useEffect(() => { setCarry(null) }, [key, propertyId])
@@ -1084,6 +1097,65 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   const vatRowsMissing = nachtragenAll.some((r) => r.saved.inputVatCents === null)
   const inputVatShown = !!form && !!vatTenancyIn && showsInputVat(vatTenancyIn, { serviceFrom: form.serviceFrom, serviceTo: form.serviceTo, ...(form.inputVatHad ? { inputVatCents: 0 } : {}) }, period)
 
+  // Eine Zeile der Kostenpositionen; `flat`: sortiert oder eingegrenzt, der Beleg steht dann in der Zeile (#1051)
+  const itemRow = (i: CostItem, flat: boolean) => (
+                <tr key={i.id} data-item={i.id} tabIndex={-1} {...costView.rowProps(i.id)}>
+                  <td data-label="Kostenart">
+                    {i.category}
+                    {isNotAllocable(i.category) && <span className="badge gray badge-next">Vermieter</span>}
+                  </td>
+                  <td data-label="Beschreibung">
+                    {i.description}
+                    {!i.invoiceFile && i.vendor && <div className="muted">{i.vendor}</div>}
+                    {flat && i.invoiceFile && <div className="muted">{i.vendor ? `${i.vendor} · ` : ''}<a href={receiptHref(i.invoiceFile)} target="_blank" rel="noreferrer">📎 Beleg</a></div>}
+                    {/* #455: ein Teil einer aufgeteilten Rechnung, die Summe über alle Zeiträume */}
+                    {partLabels.get(i.id) && <div className="muted">{partLabels.get(i.id)}</div>}
+                    {inRunningPeriod(i) && <div className="muted">{RUNNING_PERIOD_NOTE}</div>}
+                    {/* #703: die Notiz des Vermieters, aufklappbar zu lesen, ohne das Formular zu öffnen */}
+                    {i.note && <CostNote text={i.note} />}
+                  </td>
+                  <td data-label="Umlageschlüssel">
+                    {/* Nicht umlagefähig (#142): kein Schlüssel, die Position trägt der Vermieter. */}
+                    {keyListText(i, units)}
+                    {showsKeyFields(i.category) && <>
+                    {/* Eine Einschränkung auf Teilnehmer (#105) soll man in der Liste sehen, nicht erst im Formular. */}
+                    {i.participantUnitIds && (
+                      <div className="muted">nur {i.participantUnitIds.map((id) => units.find((u) => u.id === id)?.name ?? '?').join(', ') || 'keine Wohnung'}</div>
+                    )}
+                    {notAgreedText(i.notAgreedTenancyIds, tenancies) && <div className="muted">{notAgreedText(i.notAgreedTenancyIds, tenancies)}</div>}
+                    {i.key === 'direct' && <div className="muted">{units.find((u) => u.id === i.directUnitId)?.name}</div>}
+                    {i.key === 'meter' && <div className="muted">{i.meterType ? costMeterTypeText(i.meterType, unitMeterTypes) : 'kein Zählertyp'}</div>}
+                    {i.key === 'custom' && (
+                      <div className="muted">
+                        {Object.entries(i.customShares ?? {})
+                          .map(([unitId, pct]) => `${units.find((u) => u.id === unitId)?.name ?? '?'}: ${pct.toLocaleString('de-DE', { maximumFractionDigits: 2 })} %`)
+                          .join(' · ') || 'keine Anteile'}
+                      </div>
+                    )}
+                    </>}
+                  </td>
+                  <td className="num" data-label="Betrag">
+                    {fmtEuro(i.amountCents)}
+                    {!!i.labor35aCents && <div className="muted">davon <Term id="labor35a">§35a-Lohn</Term>: {fmtEuro(i.labor35aCents)}</div>}
+                    {/* #889: die enthaltene Steuer wie der Lohnanteil; „keine“ (0) und ohne Angabe zeigen nichts. */}
+                    {!!i.inputVatCents && <div className="muted">darin <Term id="inputVat">Umsatzsteuer</Term>: {fmtEuro(i.inputVatCents)}</div>}
+                    {/* #255 PR 3: das Zahlungsdatum für die Steuer, wenn eines eingetragen ist. */}
+                    {i.paidOn && <div className="muted">bezahlt am {fmtDate(i.paidOn)}</div>}
+                  </td>
+                  <td className="actions no-print">
+                    <button className="btn small secondary" aria-label={`Kostenposition bearbeiten: ${i.description}`}
+                      onClick={() => {
+                        costView.pin(i.id)
+                        setError('')
+                        setForm(itemToForm(i))
+                      }}
+                    >
+                      ✎ Bearbeiten
+                    </button>
+                  </td>
+                </tr>
+  )
+
   return (
     <>
       {/* Ein Ort je Aktion (#991): Anlegen, aus dem Vorjahr übernehmen und Belege ablegen stehen oben rechts, der
@@ -1260,18 +1332,21 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
         {vatRows && <UstNachtragen rows={vatRows} propertyId={propertyId ?? null} periodTo={period.to} onClose={() => setVatRows(null)} onSaved={async () => { await load() }} />}
         {yearItems.length === 0 && <div className="empty">Noch keine Kosten für {label} erfasst. Legen Sie oben rechts mit „+ Kostenposition anlegen“ eine an, oder legen Sie mit „Dateien ablegen …“ Ihre Rechnungen in den Eingang.</div>}
         {yearItems.length > 0 && (
+          <>
+          <TableTools view={costView} noun={{ one: 'Position', many: 'Positionen', none: 'Keine Position' }} placeholder="Kostenart, Beschreibung, Rechnungssteller, Betrag" />
+          <div hidden={costView.noMatch}>
           <Table className="stacked">
             <thead>
               <tr>
-                <th>Kostenart</th>
-                <th>Beschreibung</th>
-                <th>Umlageschlüssel</th>
-                <th className="num">Betrag</th>
+                <SortHeader view={costView} column="category">Kostenart</SortHeader>
+                <SortHeader view={costView} column="description">Beschreibung</SortHeader>
+                <SortHeader view={costView} column="key">Umlageschlüssel</SortHeader>
+                <SortHeader view={costView} column="amount" className="num">Betrag</SortHeader>
                 <th className="no-print"><span className="sr-only">Aktionen</span></th>
               </tr>
             </thead>
             <tbody>
-              {grouped.map((g) => (
+              {flat ? costView.rows.map((i) => itemRow(i, true)) : grouped.map((g) => (
               <Fragment key={g.key}>
               {g.invoiceFile && (
                 <tr className="group-head">
@@ -1281,61 +1356,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
                   </td>
                 </tr>
               )}
-              {g.items.map((i) => (
-                <tr key={i.id} data-item={i.id} tabIndex={-1}>
-                  <td data-label="Kostenart">
-                    {i.category}
-                    {isNotAllocable(i.category) && <span className="badge gray badge-next">Vermieter</span>}
-                  </td>
-                  <td data-label="Beschreibung">
-                    {i.description}
-                    {!i.invoiceFile && i.vendor && <div className="muted">{i.vendor}</div>}
-                    {/* #455: ein Teil einer aufgeteilten Rechnung, die Summe über alle Zeiträume */}
-                    {partLabels.get(i.id) && <div className="muted">{partLabels.get(i.id)}</div>}
-                    {inRunningPeriod(i) && <div className="muted">{RUNNING_PERIOD_NOTE}</div>}
-                    {/* #703: die Notiz des Vermieters, aufklappbar zu lesen, ohne das Formular zu öffnen */}
-                    {i.note && <CostNote text={i.note} />}
-                  </td>
-                  <td data-label="Umlageschlüssel">
-                    {/* Nicht umlagefähig (#142): kein Schlüssel, die Position trägt der Vermieter. */}
-                    {keyListText(i, units)}
-                    {showsKeyFields(i.category) && <>
-                    {/* Eine Einschränkung auf Teilnehmer (#105) soll man in der Liste sehen, nicht erst im Formular. */}
-                    {i.participantUnitIds && (
-                      <div className="muted">nur {i.participantUnitIds.map((id) => units.find((u) => u.id === id)?.name ?? '?').join(', ') || 'keine Wohnung'}</div>
-                    )}
-                    {notAgreedText(i.notAgreedTenancyIds, tenancies) && <div className="muted">{notAgreedText(i.notAgreedTenancyIds, tenancies)}</div>}
-                    {i.key === 'direct' && <div className="muted">{units.find((u) => u.id === i.directUnitId)?.name}</div>}
-                    {i.key === 'meter' && <div className="muted">{i.meterType ? costMeterTypeText(i.meterType, unitMeterTypes) : 'kein Zählertyp'}</div>}
-                    {i.key === 'custom' && (
-                      <div className="muted">
-                        {Object.entries(i.customShares ?? {})
-                          .map(([unitId, pct]) => `${units.find((u) => u.id === unitId)?.name ?? '?'}: ${pct.toLocaleString('de-DE', { maximumFractionDigits: 2 })} %`)
-                          .join(' · ') || 'keine Anteile'}
-                      </div>
-                    )}
-                    </>}
-                  </td>
-                  <td className="num" data-label="Betrag">
-                    {fmtEuro(i.amountCents)}
-                    {!!i.labor35aCents && <div className="muted">davon <Term id="labor35a">§35a-Lohn</Term>: {fmtEuro(i.labor35aCents)}</div>}
-                    {/* #889: die enthaltene Steuer wie der Lohnanteil; „keine“ (0) und ohne Angabe zeigen nichts. */}
-                    {!!i.inputVatCents && <div className="muted">darin <Term id="inputVat">Umsatzsteuer</Term>: {fmtEuro(i.inputVatCents)}</div>}
-                    {/* #255 PR 3: das Zahlungsdatum für die Steuer, wenn eines eingetragen ist. */}
-                    {i.paidOn && <div className="muted">bezahlt am {fmtDate(i.paidOn)}</div>}
-                  </td>
-                  <td className="actions no-print">
-                    <button className="btn small secondary" aria-label={`Kostenposition bearbeiten: ${i.description}`}
-                      onClick={() => {
-                        setError('')
-                        setForm(itemToForm(i))
-                      }}
-                    >
-                      ✎ Bearbeiten
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {g.items.map((i) => itemRow(i, false))}
               {g.invoiceFile && g.items.length > 1 && (
                 <tr className="subtotal">
                   <td colSpan={3}>Summe Beleg - {g.label}</td>
@@ -1347,6 +1368,13 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
               ))}
             </tbody>
             <tfoot>
+              {costView.result.narrowed && (
+                <tr>
+                  <td colSpan={3}>{`Summe der gezeigten (${shown.count}${shown.running ? ', ohne laufende Heizperiode' : ''})`}</td>
+                  <td className="num">{fmtEuro(shown.cents)}</td>
+                  <td className="no-print"></td>
+                </tr>
+              )}
               <tr>
                 <td colSpan={3}>{yearItems.some(inRunningPeriod) ? 'Summe (ohne laufende Heizperiode)' : 'Summe'}</td>
                 <td className="num">{fmtEuro(totalCents)}</td>
@@ -1354,6 +1382,8 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
               </tr>
             </tfoot>
           </Table>
+          </div>
+          </>
         )}
 
       </Card>
