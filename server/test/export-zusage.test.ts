@@ -218,6 +218,17 @@ test('#1011: Mieternummer im Export nur, wo es eine gibt, die des Anschreibens v
   assert.equal(firstLine(settlementExportCsv(two, new Map())), firstLine(settlementExportCsv(settlement)))
 })
 
+// Durchsicht #1011: Nach dem Abschluss zählt nur die Nummer des eingefrorenen Anschreibens, wie im Nachdruck. Ein Stand
+// ohne Nummer darin (vor #1011 oder ohne Nummer abgeschlossen) nennt keine, auch wenn heute eine eingetragen ist.
+test('#1011: abgeschlossen nur die eingefrorene Mieternummer, nie die von heute', () => {
+  const closed: ExportableSettlement = { ...settlement, closed: { closedAt: '2026-02-01T10:00:00.000Z', sentAt: null } as ExportableSettlement['closed'] }
+  const today = new Map([['t1', 'heute']])
+  assert.equal('tenantNumber' in (settlementExportJson(closed, { id: 'p', name: 'H' }, today).statements[0] ?? assert.fail('keine Abrechnung')), false)
+  assert.equal(firstLine(settlementExportCsv(closed, today)), firstLine(settlementExportCsv(settlement)))
+  const frozenLetter = { values: { Mieternummer: 'A-1' } } as unknown as NonNullable<ExportableSettlement['letters']>[string]
+  assert.equal(settlementExportJson({ ...closed, letters: { t1: frozenLetter } }, { id: 'p', name: 'H' }, today).statements[0]?.tenantNumber, 'A-1')
+})
+
 test('CSV-Export der Abrechnung: die Werte der Spalte „Zeile“ für Positionen, Summen und Ergebnis', () => {
   const kinds = (s: ExportableSettlement): string[] => settlementExportCsv(s).split('\r\n').slice(1).filter(Boolean).map((l) => l.split(';')[4] ?? '')
   assert.deepEqual(kinds(settlement), ['Position', 'Summe Ihrer Kosten', 'Geleistete Vorauszahlungen', 'Guthaben'], CHANGED)

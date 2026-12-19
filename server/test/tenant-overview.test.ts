@@ -294,7 +294,8 @@ test('#947, S-b: `adjustment.withheld` gehört zum Auszug des eingefrorenen Stan
 })
 
 // #1011: Mit einer Mieternummer kommt eine Spalte „Mieternummer“ ganz ans Ende (hinter die der Umsatzsteuer), sonst bleibt
-// die Datei wortgleich. Die Nummer ist die des Mietverhältnisses von heute.
+// die Datei wortgleich. Offen gilt die Nummer des Mietverhältnisses von heute, abgeschlossen nur die des eingefrorenen
+// Anschreibens (Durchsicht: wie der Export der Abrechnung, damit beide Dateien übereinstimmen).
 test('#1011: Datei mit Mieternummer als letzter Spalte, nur wenn ein Mietverhältnis eine hat', () => {
   const plain = overviewCsv(sample())
   assert.equal(overviewCsv(sample(), new Map()), plain)
@@ -302,8 +303,25 @@ test('#1011: Datei mit Mieternummer als letzter Spalte, nur wenn ein Mietverhäl
   const lines = overviewCsv(sample(), new Map([['t1', '4711']])).slice(1).split('\r\n')
   assert.equal(lines[0], [...OVERVIEW_CSV_HEADER, 'Mieternummer'].join(';'))
   assert.ok(lines[1]?.startsWith(`${plain.slice(1).split('\r\n')[1]};`))
-  assert.ok(lines[1]?.endsWith(';4711') && lines[2]?.endsWith(';4711'))
+  // Zeile 1 ist abgeschlossen (versendet), ihr Anschreiben trägt keine Nummer: leer; Zeile 2 (Heizung, Entwurf) die von heute
+  assert.ok(lines[1]?.endsWith(';') && !lines[1]?.endsWith('4711'), lines[1])
+  assert.ok(lines[2]?.endsWith(';4711'))
   assert.ok(lines[3]?.endsWith(';') && lines[4]?.endsWith(';'))
   const problem = overviewOf('all', 2025, [overviewPart({ id: 'p2', name: 'Haus Zwei' }, period, DRAFT, [], { problems: ['kaputt'] })])
   assert.equal(overviewCsv(problem, new Map([['t1', '4711']])), overviewCsv(problem))
+})
+
+// Durchsicht #1011: Abgeschlossen zählt nur die eingefrorene Nummer, auch wenn heute eine andere eingetragen ist.
+test('#1011: abgeschlossene Zeile mit der Mieternummer des eingefrorenen Anschreibens', () => {
+  const sent: OverviewState = { kind: 'sent', closedAt: '2026-02-01T10:00:00.000Z', sentAt: '2026-02-15' }
+  const frozen = { ...letter({ mode: 'none', newCents: null }), values: { Mieternummer: 'A-1' } }
+  const row = settledRow(statement(-100), frozen, ctx({ state: sent }))
+  assert.equal(row.tenantNumber, 'A-1')
+  assert.equal('tenantNumber' in settledRow(statement(-100), frozen, ctx()), false, 'offen trägt die Zeile keine Nummer')
+  const csv = overviewCsv(overviewOf('property', 2025, [overviewPart({ id: 'p1', name: 'Haus Eins' }, period, sent, [row])]), new Map([['t1', 'heute']]))
+  assert.ok(csv.slice(1).split('\r\n')[1]?.endsWith(';A-1'))
+  // Der Leser des eingefrorenen Stands nimmt sie mit
+  const read = frozenOverviewOf(stand({ letters: { t1: frozen } }))
+  if ('problem' in read) return assert.fail(read.problem)
+  assert.equal(read.letters.t1?.values?.Mieternummer, 'A-1')
 })

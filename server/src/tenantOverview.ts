@@ -30,7 +30,8 @@ export type OverviewCharge = Pick<StatementCharge, 'costsCents' | 'netCents' | '
 }
 export type StatementFields = Pick<Statement, 'tenancyId' | 'tenantName' | 'unitName' | 'periodStart' | 'periodEnd' | 'totalShareCents' | 'prepaymentCents' | 'balanceCents'>
   & { charge?: OverviewCharge; invoice?: Pick<StatementInvoice, 'number' | 'eInvoiceFile'> }
-export type LetterFields = Pick<StatementLetter, 'adjustment' | 'texts'> & Partial<Pick<StatementLetter, 'ended'>>
+// `values` nur mit `Mieternummer` (#1011), für die abgeschlossene Zeile.
+export type LetterFields = Pick<StatementLetter, 'adjustment' | 'texts'> & Partial<Pick<StatementLetter, 'ended'>> & { values?: { Mieternummer?: string } | undefined }
 export type NotSettledFields = Pick<NotSettled, 'tenancyId' | 'tenantName' | 'unitName' | 'costModel' | 'heatingModel' | 'usageConflict'>
 
 // Was jede Zeile einer Abrechnung gemeinsam hat.
@@ -86,6 +87,8 @@ export function settledRow(st: StatementFields, letter: LetterFields | undefined
     periodLabel: ctx.periodLabel, periodFrom: st.periodStart, periodTo: st.periodEnd, state: ctx.state, caveat: openCaveat(ctx, st),
     costsCents: st.charge?.costsCents ?? st.totalShareCents, prepaymentCents: st.prepaymentCents, balanceCents: st.balanceCents, prepaymentScope: ctx.scope,
     ...(st.charge ? { vat: vatOfRow(st.charge, st.prepaymentCents, st.invoice) } : {}),
+    // #1011, Durchsicht: abgeschlossen die Nummer des eingefrorenen Anschreibens (`overviewCsv`), offen keine
+    ...((n) => (ctx.state.kind !== 'draft' && n !== '' ? { tenantNumber: n } : {}))((letter?.values?.Mieternummer ?? '').trim()),
   }
   const none = { beforeMonthlyCents: null, beforeMissing: false, newMonthlyCents: null, changeMonthlyCents: null, fromMonth: null, heatingBeforeCents: null, heatingNewCents: null, heatingLabel: null }
   if (!letter) return { ...base, adjustment: 'noLetter', ended: false, ...none }
@@ -230,8 +233,9 @@ function letterOf(v: unknown): LetterFields | null {
   const mode = a.mode === 'custom' || a.mode === 'suggestion' || a.mode === 'none' ? a.mode : null
   if (mode === null) return null
   const texts = Object.fromEntries(LETTER_BLOCK_IDS.map((b) => [b, b === 'adjustSuggestion' || b === 'adjustCustom' ? (text(written[b]) ? String(written[b]) : '') : ''])) as Record<LetterBlock, string>
+  const number = isRecord(v.values) && typeof v.values.Mieternummer === 'string' ? v.values.Mieternummer : null
   return {
-    texts, ...(v.ended === true ? { ended: true as const } : {}),
+    texts, ...(v.ended === true ? { ended: true as const } : {}), ...(number !== null ? { values: { Mieternummer: number } } : {}),
     adjustment: {
       mode, newCents, from: text(a.from) ? a.from : null,
       ...(num(a.heatingCents) ? { heatingCents: a.heatingCents } : {}), ...(a.coversWater === true ? { coversWater: true } : {}),
@@ -365,15 +369,17 @@ function partLines(part: OverviewPart): string[] {
   return [...rows, ...problems]
 }
 
-// Mieternummer (#1011): die des Mietverhältnisses von heute (`tenantNumbers`, von der Route aus dem Bestand) als letzte
-// Spalte, hinter denen der Umsatzsteuer, nur wenn ein Mietverhältnis der Übersicht eine hat; sonst bleibt die Datei
-// wortgleich (Kompatibilitätszusage, docs/daten-backup.md). Zeilen zu einem Objekt ohne Mietverhältnis bleiben dort leer.
+// Mieternummer (#1011) als letzte Spalte, hinter denen der Umsatzsteuer, nur wenn ein Mietverhältnis der Übersicht eine
+// hat; sonst bleibt die Datei wortgleich (Kompatibilitätszusage, docs/daten-backup.md). Offen die des Mietverhältnisses von
+// heute (`tenantNumbers`, von der Route aus dem Bestand), abgeschlossen nur die des eingefrorenen Anschreibens
+// (`OverviewSettledRow.tenantNumber`), wie im Export der Abrechnung. Zeilen zu einem Objekt ohne Mietverhältnis bleiben leer.
 export function overviewCsv(overview: SettlementOverview, tenantNumbers?: ReadonlyMap<string, string>): string {
-  const numberOf = (id: string): string => (tenantNumbers?.get(id) ?? '').trim()
-  const withNumbers = overview.parts.some((p) => p.rows.some((r) => numberOf(r.tenancyId) !== ''))
+  const numberOf = (r: OverviewRow | undefined): string =>
+    r === undefined ? '' : r.settled && r.state.kind !== 'draft' ? (r.tenantNumber ?? '') : (tenantNumbers?.get(r.tenancyId) ?? '').trim()
+  const withNumbers = overview.parts.some((p) => p.rows.some((r) => numberOf(r) !== ''))
   const lines = overview.parts.flatMap((part) => {
     const lines = partLines(part)
-    return withNumbers ? lines.map((l, i) => `${l};${i < part.rows.length ? textField(numberOf(part.rows[i]?.tenancyId ?? '')) : ''}`) : lines
+    return withNumbers ? lines.map((l, i) => `${l};${i < part.rows.length ? textField(numberOf(part.rows[i])) : ''}`) : lines
   })
   return `﻿${[[...OVERVIEW_CSV_HEADER, ...(withNumbers ? ['Mieternummer'] : [])].join(';'), ...lines].join('\r\n')}\r\n`
 }

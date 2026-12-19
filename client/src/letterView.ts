@@ -190,12 +190,13 @@ export function contactRows(contact: string | null | undefined): LabeledRow[] {
   return rows
 }
 
-// #1011: Welche Mieternummer der Druck nennt, wenn der Schalter „Mieternummer“ an ist: die des Anschreibens (abgeschlossen
-// eingefroren, wie zugestellt), sonst die beim Mietverhältnis. Ein Anschreiben ohne Nummer in den Werten trägt keine oder
-// stammt von vor #1011; dann gilt die von heute. Ohne Schalter oder ohne Nummer `null`.
-export function tenantNumberShown(letter: Pick<StatementLetter, 'values'> | null | undefined, tenancy: { tenantNumber?: string } | null | undefined, on: boolean): string | null {
+// #1011: Welche Mieternummer der Druck nennt, wenn der Schalter „Mieternummer“ an ist. Offen die des Anschreibens, ohne
+// Nummer darin die beim Mietverhältnis. Abgeschlossen (`closed`) nur die eingefrorene, wie zugestellt: Ein Stand von vor
+// #1011 oder ohne Nummer druckt kein Feld, damit ein Nachdruck wortgleich bleibt (Durchsicht). Ohne Schalter oder ohne
+// Nummer `null`.
+export function tenantNumberShown(letter: Pick<StatementLetter, 'values'> | null | undefined, tenancy: { tenantNumber?: string } | null | undefined, on: boolean, closed: boolean): string | null {
   if (!on) return null
-  const n = (letter?.values.Mieternummer ?? tenancy?.tenantNumber ?? '').trim()
+  const n = (letter?.values.Mieternummer ?? (closed ? '' : tenancy?.tenantNumber) ?? '').trim()
   return n === '' ? null : n
 }
 

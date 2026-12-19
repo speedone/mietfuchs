@@ -118,11 +118,12 @@ const exportRow = (r: SettlementRow): ExportRow => ({
   inputVatCents: r.inputVatCents ?? null,
 })
 
-// Mieternummer (#1011): Ein Anschreiben trägt sie als Wert `Mieternummer` (bei einer abgeschlossenen Abrechnung
-// eingefroren), sonst gilt die des Mietverhältnisses von heute (`current`, von der Route aus dem Bestand). Leer heißt keine.
+// Mieternummer (#1011): Ein Anschreiben trägt sie als Wert `Mieternummer`. Offen gilt ohne sie die des Mietverhältnisses
+// von heute (`current`, von der Route aus dem Bestand); abgeschlossen nur die eingefrorene, wie im Nachdruck (Durchsicht:
+// ein Stand ohne Nummer nennt keine). Leer heißt keine.
 export type TenantNumbers = ReadonlyMap<string, string>
 const tenantNumberOf = (s: ExportableSettlement, tenancyId: string, current: TenantNumbers | undefined): string =>
-  (s.letters?.[tenancyId]?.values?.Mieternummer ?? current?.get(tenancyId) ?? '').trim()
+  (s.letters?.[tenancyId]?.values?.Mieternummer ?? (s.closed ? '' : current?.get(tenancyId)) ?? '').trim()
 
 const errorsOf = (s: ExportableSettlement): Notice[] => (s.closed ? [] : blockingErrors(s.notices ?? []))
 

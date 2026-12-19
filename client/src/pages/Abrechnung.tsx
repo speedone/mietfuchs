@@ -876,7 +876,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                 // Ohne eingefrorene Anschrift (Abschluss aus der ersten Fassung von #415) wie damals mit der Wohnung als Zeile.
                 recipient: letter.recipient ?? (data.closed ? formerRecipientLines(st.tenantName, st.unitName, tenancy, property) : recipientLines(st.tenantName, tenancy, premisesOf(entranceOf(units.find((u) => u.id === tenancy?.unitId), units), property))),
                 // Informationsblock nach DIN 5008 (Druck, #415): Ansprechpartner, Kontakt, Ort und Datum.
-                info: infoRows(letter.sender ?? { name: landlord?.landlordName ?? '', returnLine: '' }, fmtDate(letterDate), tenantNumberShown(letter, tenancy, printTenantNumber)),
+                info: infoRows(letter.sender ?? { name: landlord?.landlordName ?? '', returnLine: '' }, fmtDate(letterDate), tenantNumberShown(letter, tenancy, printTenantNumber, !!data?.closed)),
                 foldMarks: printFoldMarks,
                 draftMark: draftMark ? DRAFT_MARK : null,
                 // Teil 2b: Logo oben rechts; mit Briefpapier entfällt der Absender von Mietfuchs (Letter.tsx).
@@ -1494,7 +1494,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                     <div className="muted">{legacyHeadLine(st, personsText(st, tenancy))}</div>
                   ) : (
                     <dl className="statement-facts">
-                      {statementHeadRows(st, letter, { period: data?.period ?? { from: st.periodStart, to: st.periodEnd }, persons: personsText(st, tenancy), tenantNumber: tenantNumberShown(letter, tenancy, printTenantNumber) }).map((r) => (
+                      {statementHeadRows(st, letter, { period: data?.period ?? { from: st.periodStart, to: st.periodEnd }, persons: personsText(st, tenancy), tenantNumber: tenantNumberShown(letter, tenancy, printTenantNumber, !!data?.closed) }).map((r) => (
                         <Fragment key={r.label}>
                           <dt>{r.label}</dt>
                           <dd>{r.value}</dd>

@@ -1310,9 +1310,10 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   **Auf Brief, Aufstellung und in Exporten** (#1011): Platzhalter `{Mieternummer}` (shared/letter.ts, leer ohne, in
   `storedValues` nur mit Wert, `withLaterFields` für ältere Stände) friert mit dem Anschreiben ein. Der Schalter
   `settings.printTenantNumber` (Fenster „Drucken“, Vorgabe aus) setzt sie in den Informationsblock und den Kopf der
-  Aufstellung (`tenantNumberShown` in client/src/letterView.ts: eingefroren vor der von heute). JSON-Export `tenantNumber`
-  und letzte Spalte `Mieternummer` der CSV (settlementExport.ts, dieselbe Reihenfolge) und der Übersicht „Ergebnis je
-  Mieter“ (tenantOverview.ts, Nummer von heute) nur, wenn ein Mieter eine Nummer hat; sonst wortgleich (export-zusage,
+  Aufstellung (`tenantNumberShown` in client/src/letterView.ts: offen die des Anschreibens vor der von heute, abgeschlossen
+  nur die eingefrorene, sonst kein Feld, damit ein Nachdruck wortgleich bleibt). JSON-Export `tenantNumber` und letzte
+  Spalte `Mieternummer` der CSV (settlementExport.ts, dieselbe Regel) und der Übersicht „Ergebnis je Mieter“
+  (tenantOverview.ts: offen die von heute, abgeschlossen `OverviewSettledRow.tenantNumber` aus dem Stand) nur, wenn ein Mieter eine Nummer hat; sonst wortgleich (export-zusage,
   vat-neutral). Abgleich mit dem Kontoauszug über die Nummer im Verwendungszweck gibt es nicht: Zugeordnet wird über
   IBAN und Zahler (`tenancy_payers`); die Nummer im Verwendungszweck hilft dem Vermieter beim Lesen.
 - `/api/restore` setzt **keinen vorhandenen Stand voraus** (auf einem frischen Rechner wird am

@@ -320,11 +320,17 @@ test('#945: Lastschrift: Einzugstag im Anschreiben und im Ergebniskasten', () =>
 // #1011: Mit dem Schalter „Mieternummer“ steht die Nummer im Informationsblock des Briefs und im Kopf der Aufstellung,
 // aus dem Anschreiben (abgeschlossen eingefroren), sonst vom Mietverhältnis; ohne Schalter oder ohne Nummer nichts.
 test('#1011: Mieternummer im Informationsblock und im Kopf der Aufstellung, nur mit Schalter', () => {
-  expect(tenantNumberShown(letter({ values: { ...values, Mieternummer: 'M-4711' } }), { tenantNumber: 'M-9999' }, true)).toBe('M-4711')
-  expect(tenantNumberShown(letter(), { tenantNumber: 'M-9999' }, true)).toBe('M-9999')
-  expect(tenantNumberShown(letter({ values: { ...values, Mieternummer: 'M-4711' } }), { tenantNumber: 'M-9999' }, false)).toBe(null)
-  expect(tenantNumberShown(null, {}, true)).toBe(null)
-  expect(tenantNumberShown(null, { tenantNumber: '  ' }, true)).toBe(null)
+  // Offen: das Anschreiben rechnet heute, ohne Nummer darin gilt die beim Mietverhältnis.
+  expect(tenantNumberShown(letter({ values: { ...values, Mieternummer: 'M-4711' } }), { tenantNumber: 'M-9999' }, true, false)).toBe('M-4711')
+  expect(tenantNumberShown(letter(), { tenantNumber: 'M-9999' }, true, false)).toBe('M-9999')
+  expect(tenantNumberShown(letter({ values: { ...values, Mieternummer: 'M-4711' } }), { tenantNumber: 'M-9999' }, false, false)).toBe(null)
+  expect(tenantNumberShown(null, {}, true, false)).toBe(null)
+  expect(tenantNumberShown(null, { tenantNumber: '  ' }, true, false)).toBe(null)
+  // Abgeschlossen (Durchsicht): nur die eingefrorene Nummer, damit der Nachdruck wortgleich bleibt. Fehlt sie im Stand
+  // (vor #1011 oder ohne Nummer abgeschlossen), bleibt das Feld leer, auch wenn heute eine eingetragen ist.
+  expect(tenantNumberShown(letter({ values: { ...values, Mieternummer: 'M-4711' } }), { tenantNumber: 'M-9999' }, true, true)).toBe('M-4711')
+  expect(tenantNumberShown(letter(), { tenantNumber: 'M-9999' }, true, true)).toBe(null)
+  expect(tenantNumberShown(null, { tenantNumber: 'M-9999' }, true, true)).toBe(null)
 
   const info = infoRows(letter().sender, '24.10.2026', 'M-4711')
   expect(info.map((r) => r.label)).toContain('Mieternummer')
