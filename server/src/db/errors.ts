@@ -312,7 +312,13 @@ const OWN_CHECK_MESSAGES: Readonly<Record<string, string>> = {
   tenancies_deposit_hold_positive: 'Der Einbehalt ist ein Betrag größer als 0.',
   deposit_entries_amount_positive: 'Betrag der Kautionsbuchung ist ein Betrag größer als 0.',
   deposit_entries_purpose_valid: 'Womit verrechnet wurde, gehört zu einer Verrechnung und nur zu ihr. Bitte geben Sie an, womit Sie verrechnen.',
-  deposit_entries_payment_valid: 'Eine Zahlung gehört nur zu einer Verrechnung mit Miete oder Abrechnung. Das ist ein Fehler in Mietfuchs und keiner in Ihren Daten. Bitte melden Sie ihn.',
+  deposit_entries_payment_valid: 'Eine Zahlung gehört nur zu einer Verrechnung. Das ist ein Fehler in Mietfuchs und keiner in Ihren Daten. Bitte melden Sie ihn.',
+  // #900: gespeicherte Forderungen; die Route prüft vorher (db/tenantClaims.ts), die Bedingungen sind das Netz.
+  tenant_claims_kind_known: 'Diese Art der Forderung kennt Mietfuchs nicht. Bitte wählen Sie Schaden, Schlüssel, Mietrückstand oder Sonstiges.',
+  tenant_claims_amount_positive: 'Der Betrag einer Forderung ist größer als 0. Bitte tragen Sie ihn ein, etwa 250,00.',
+  tenant_claims_reason_complete: 'Zu einer Forderung gehört ein Grund. Bitte tragen Sie ihn ein, etwa „Brandfleck im Parkett“.',
+  tenant_claims_taxable_known: 'Ob Zahlungen auf die Forderung als Einnahme zählen, ist ja oder nein. Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.',
+  tenant_claims_date_valid: 'Der Tag der Forderung ist kein Datum in der Form JJJJ-MM-TT. Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.',
   deposit_entries_date_valid: 'Der Tag der Kautionsbuchung ist kein Datum in der Form JJJJ-MM-TT. Bitte wählen Sie ihn im Kalender.',
   // Kontoauszug (#188); bank/importPlan.ts und db/bank.ts prüfen vorher, jede dieser Meldungen ist ein Fehler im Programm.
   bank_accounts_rental_valid: 'Ein Konto nur für die Vermietung braucht Ihre Bestätigung. Bitte stellen Sie es im Mietkonto im Reiter „Kontoauszug“ um.',

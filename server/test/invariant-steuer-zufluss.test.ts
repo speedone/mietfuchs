@@ -63,7 +63,33 @@ function withSmallRepairs(source: TaxSource, seed: number): TaxSource {
     if (kind >= 0.3) claimPayments.push({ id: `kr-${c.id}`, tenancyId, date: `${year + (rnd() < 0.3 ? 1 : 0)}-04-0${1 + Math.floor(rnd() * 9)}`, amountCents: 1 + Math.floor(rnd() * 15000), designatedClaim: `kleinreparatur:${c.id}` })
     return { ...c, smallRepair: { tenancyId, repairedOn } }
   })
-  return { ...source, costItems, claimPayments }
+  // #900: gespeicherte Forderungen, teils nicht steuerbar, und Zahlungen darauf, auch auf eine, die es nicht gibt (zählt
+  // als steuerbar), und Rückzahlungen (negativ).
+  const tenantClaims: { id: string; taxable: boolean }[] = []
+  for (const [i, t] of source.tenancies.entries()) {
+    if (rnd() < 0.5) continue
+    const id = `f-${i}`
+    tenantClaims.push({ id, taxable: rnd() < 0.6 })
+    const year = TAX_STOCK_YEARS[Math.floor(rnd() * TAX_STOCK_YEARS.length)] ?? 2025
+    for (let n = 0; n < 1 + Math.floor(rnd() * 3); n++) {
+      const target = rnd() < 0.1 ? 'f-fehlt' : id
+      const amountCents = (rnd() < 0.15 ? -1 : 1) * (1 + Math.floor(rnd() * 20000))
+      claimPayments.push({ id: `fz-${i}-${n}`, tenancyId: t.id, date: `${year + (rnd() < 0.3 ? 1 : 0)}-0${1 + Math.floor(rnd() * 9)}-15`, amountCents, designatedClaim: `forderung:${target}` })
+    }
+  }
+  return { ...source, costItems, claimPayments, tenantClaims }
+}
+
+// #900: Was die Steuer als Erstattung aus gespeicherten Forderungen zählt (steuerbar oder fehlend) und was sie nur nennt.
+function claimOracle(source: TaxSource, pid: string, year: number): { taxed: number; notTaxed: number } {
+  const units = new Set(source.units.filter((u) => u.propertyId === pid).map((u) => u.id))
+  const known = new Set(source.tenancies.filter((t) => units.has(t.unitId)).map((t) => t.id))
+  const notTaxable = new Set((source.tenantClaims ?? []).filter((c) => !c.taxable).map((c) => `forderung:${c.id}`))
+  const own = (source.claimPayments ?? []).filter((p) => p.date.startsWith(`${year}-`) && known.has(p.tenancyId) && p.designatedClaim?.startsWith('forderung:') === true)
+  return {
+    taxed: sum(own.filter((p) => !notTaxable.has(p.designatedClaim ?? '')), (p) => p.amountCents),
+    notTaxed: sum(own.filter((p) => notTaxable.has(p.designatedClaim ?? '')), (p) => p.amountCents),
+  }
 }
 
 // Was die Steuer als Erstattung für Kleinreparaturen zählen muss, unabhängig von shared/smallRepair.ts gerechnet.
@@ -205,7 +231,7 @@ test('Invariante: Zeilen = Orakel, Summe = paidCents, Teilsummen stimmen, Mietko
   const fails: string[] = []
   let compared = 0
   let goldenChecked = 0
-  const seen = { smallRepair: 0, formerYears: 0, negativeFormer: 0, unallocated: 0, forward: 0, fromPrevious: 0, forwardOldLease: 0, lateDecember: 0, relatives: 0, relativeWithoutResident: 0, flatRate: 0, inclusive: 0, warmInclusive: 0, possibleDeposits: 0, closed: 0, parking: 0, caretakerAbove: 0, taxOnlyOffset: 0 }
+  const seen = { smallRepair: 0, claims: 0, formerYears: 0, negativeFormer: 0, unallocated: 0, forward: 0, fromPrevious: 0, forwardOldLease: 0, lateDecember: 0, relatives: 0, relativeWithoutResident: 0, flatRate: 0, inclusive: 0, warmInclusive: 0, possibleDeposits: 0, closed: 0, parking: 0, caretakerAbove: 0, taxOnlyOffset: 0 }
   for (const seed of SEEDS) {
     const { source, objects } = stockOf(seed)
     const closed = withClosed(source, objects, seed)
@@ -261,16 +287,22 @@ test('Invariante: Zeilen = Orakel, Summe = paidCents, Teilsummen stimmen, Mietko
           const small = x.smallRepairCents ?? 0
           if (small !== smallRepairOracle(s, pid, year)) fail(`smallRepairCents ${small} ≠ Orakel ${smallRepairOracle(s, pid, year)}`)
           if (small !== 0) seen.smallRepair++
-          if (x.totalCents !== r.income.paidCents - x.turnOfYear.forwardCents + x.turnOfYear.fromPreviousCents + small) fail('totalCents ≠ paidCents − forward + fromPrevious + smallRepairCents')
+          const claims = claimOracle(s, pid, year)
+          const claimCents = x.claimCents ?? 0
+          if (claimCents !== claims.taxed) fail(`claimCents ${claimCents} ≠ Orakel ${claims.taxed}`)
+          if ((x.claimsNotTaxedCents ?? 0) !== claims.notTaxed) fail(`claimsNotTaxedCents ${x.claimsNotTaxedCents ?? 0} ≠ Orakel ${claims.notTaxed}`)
+          if (claimCents !== 0) seen.claims++
+          if (x.totalCents !== r.income.paidCents - x.turnOfYear.forwardCents + x.turnOfYear.fromPreviousCents + small + claimCents) fail('totalCents ≠ paidCents − forward + fromPrevious + smallRepairCents + claimCents')
           const z = incomeLines(r) ?? assert.fail('keine Zeilen')
-          if (z.homes + z.relatives + z.allocations + z.relativesAllocations + z.settlement + z.relativesSettlement + z.formerYears + (z.smallRepair ?? 0) !== x.totalCents) fail('Σ Zeilen (incomeLines) ≠ totalCents')
+          if (z.homes + z.relatives + z.allocations + z.relativesAllocations + z.settlement + z.relativesSettlement + z.formerYears + (z.smallRepair ?? 0) + (z.claims ?? 0) !== x.totalCents) fail('Σ Zeilen (incomeLines) ≠ totalCents')
+          if ((z.claims ?? 0) !== claimCents) fail('incomeLines.claims ≠ claimCents')
           if ((z.smallRepair ?? 0) !== small) fail('incomeLines.smallRepair ≠ smallRepairCents')
           if (z.totalCents !== x.totalCents) fail('incomeLines.totalCents ≠ totalCents')
           if (z.homes !== x.rentCents - x.relatives.rentCents || z.flatRate !== x.flatRateCents - x.relatives.flatRateCents) fail('incomeLines ≠ Felder ohne Angehörige')
           // Einnahmen.csv: Summe der Einnahmen = Zeile 32, Summe „gezahlt“ = Zufluss nach Datum.
           const total = incomeCsv(r).replace(/^\uFEFF/, '').trim().split('\r\n').at(-1)?.split(';') ?? []
           const cents = (v: string | undefined) => Math.round(Number((v ?? '').replace(',', '.')) * 100)
-          if (cents(total[12]) !== x.totalCents || cents(total[15]) !== r.income.paidCents + small) fail(`Einnahmen.csv: Summe ${total[12]} / gezahlt ${total[15]}`)
+          if (cents(total[12]) !== x.totalCents || cents(total[15]) !== r.income.paidCents + small + claimCents) fail(`Einnahmen.csv: Summe ${total[12]} / gezahlt ${total[15]}`)
           if (sum(x.byTenancy, (b) => b.flatRateCents) !== x.flatRateCents) fail('Σ byTenancy.flatRateCents ≠ flatRateCents')
           if (sum(x.byTenancy, (b) => b.fromPreviousCents) !== x.turnOfYear.fromPreviousCents) fail('Σ byTenancy.fromPreviousCents ≠ fromPreviousCents')
           if (r.surplusReceivedCents !== x.totalCents - r.expenses.deductibleCents) fail('surplusReceivedCents ≠ totalCents − abziehbare Werbungskosten')

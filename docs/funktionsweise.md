@@ -125,7 +125,12 @@ Kurzfassung steht im [README](../README.md#funktionen).
    umlagefähig“) ordnest du sie unter „Kleinreparatur des Mieters“ dem Mieter zu, mit dem Tag der Reparatur. Sein Anteil steht
    als Forderung im Mietkonto unter „Sonstige Forderungen“ ([#1035](https://github.com/speedone/mietfuchs/issues/1035)); was
    er zahlt, erfasst du dort als Zahlung der Art „Forderung“ oder ordnest die Überweisung im Kontoauszug so zu. Diese
-   Zahlung zählt nicht als Miete und nicht als Vorauszahlung. Mietfuchs zeigt, was der Mieter davon trägt: nichts, wenn die Rechnung über der
+   Zahlung zählt nicht als Miete und nicht als Vorauszahlung. Andere Forderungen (Schaden, verlorener Schlüssel,
+   Sonstiges) legst du dort mit „+ Forderung anlegen“ an ([#900](https://github.com/speedone/mietfuchs/issues/900)); beim
+   Verrechnen der Kaution wählst du sie bei „Für Forderung (optional)“. Führst du die Miete woanders, trägst du einen
+   Rückstand als „Mietrückstand aus einem anderen Programm“ ein; er zählt nur, solange das Objekt hier keine Mieten führt.
+   In der Steuer zählt eine Zahlung auf eine Forderung als Erstattung, außer du markierst die Forderung als nicht steuerbar
+   (Ersatz eines Wertverlusts, den du nicht beseitigst). Mietfuchs zeigt, was der Mieter davon trägt: nichts, wenn die Rechnung über der
    Grenze je Reparatur liegt, und nach Erreichen der Jahresgrenze nur den Rest bis dorthin; die Jahresgrenze zählt nach
    Kalenderjahren. Liegen die Grenzen über dem, was Gerichte gehalten haben, warnt es mit Fundstelle; ob die Reparatur
    einen Gegenstand des häufigen Zugriffs betrifft, prüft es nicht. Am Mietverhältnis steht je Jahr, was angerechnet,

@@ -1158,16 +1158,17 @@ export const GLOSSARY = {
   tenantClaim: {
     topic: 'tenants',
     title: 'Sonstige Forderung',
-    short: 'Was der Mieter außer Miete und Betriebskostenabrechnung schuldet, etwa seinen Anteil an einer Kleinreparatur. Das Mietkonto führt sie unter „Sonstige Forderungen“, getrennt von der Miete.',
+    short: 'Was der Mieter außer Miete und Abrechnung schuldet, etwa für eine Kleinreparatur, einen Schaden oder einen Schlüssel. Das Mietkonto führt sie unter „Sonstige Forderungen“.',
     points: [
+      'Schaden, Schlüssel oder Sonstiges legen Sie mit „+ Forderung anlegen“ an, mit Betrag und Grund.',
       'Zahlungen darauf erfassen Sie als Art „Forderung“ und wählen die Forderung.',
-      'Eine solche Zahlung ist keine Miete und keine Vorauszahlung; sie gleicht keinen Monat aus.',
-      'Offen bleibt die Forderung, bis Zahlungen sie ausgleichen.',
+      'Behalten Sie die Kaution dafür ein, wählen Sie beim Verrechnen „Für Forderung (optional)“.',
     ],
     example: 'Der Mieter trägt vom Wasserhahn 80 €. Er überweist 80 € und nennt den Hahn im Verwendungszweck; im Kontoauszug ordnen Sie den Umsatz der Art „Forderung“ und dem Wasserhahn zu. Die Forderung steht dann auf „beglichen“, die Miete des Monats bleibt unberührt.',
-    needed: 'Wenn Sie einem Mieter eine Kleinreparatur in Rechnung stellen. Die Forderung entsteht von selbst, sobald Sie die Reparatur auf der Seite Kosten dem Mieter zuordnen.',
+    needed: 'Wenn Sie einem Mieter eine Kleinreparatur, einen Schaden oder einen verlorenen Schlüssel in Rechnung stellen. Die Forderung zur Kleinreparatur entsteht von selbst, sobald Sie die Reparatur auf der Seite Kosten dem Mieter zuordnen. Führen Sie die Miete in einem anderen Programm, tragen Sie einen Rückstand als „Mietrückstand aus einem anderen Programm“ ein; sobald Sie hier Mieten erfassen, kommt er aus dem Mietkonto, und die Forderung zählt nicht mehr.',
     more: [
-      { heading: 'Steuer', text: 'Die Erstattung einer Kleinreparatur ist eine Einnahme im Jahr, in dem das Geld eingeht (§ 8 Abs. 1 Satz 2, § 11 Abs. 1 EStG); die Steuerübersicht zählt sie mit. Gibt es die Reparatur nicht mehr, bleibt die Zahlung gebucht und zählt weiter; die Karte im Mietkonto nennt sie.' },
+      { heading: 'Steuer', text: 'Die Erstattung einer Kleinreparatur ist eine Einnahme im Jahr, in dem das Geld eingeht (§ 8 Abs. 1 Satz 2, § 11 Abs. 1 EStG); die Steuerübersicht zählt sie mit. Gibt es die Reparatur nicht mehr, bleibt die Zahlung gebucht und zählt weiter; die Karte im Mietkonto nennt sie. Ersetzt der Mieter einen Schaden oder ein Schloss, das Sie reparieren lassen und als Werbungskosten absetzen, ist seine Zahlung ebenso eine Einnahme; ersetzt er einen Wertverlust, den Sie nicht beseitigen, in der Regel nicht. Das wählen Sie an der Forderung mit „Zahlungen darauf zählen in der Steuer als Einnahme“. Eine Verrechnung mit der Kaution zählt wie eine Zahlung (BFH, Urteil vom 11.07.2000, IX R 48/96).' },
+      { heading: 'Verjährung', text: 'Ersatzansprüche wegen Veränderung oder Verschlechterung der Mietsache verjähren in sechs Monaten, gerechnet ab Rückgabe der Wohnung (§ 548 Abs. 1 BGB). Mietfuchs erinnert daran nicht; machen Sie solche Forderungen bald nach dem Auszug geltend.' },
     ],
   },
   settlementClaim: {

@@ -428,6 +428,7 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'tenancy_small_repair',
       'tenancy_vat',
       'tenancy_vat_confirmations',
+      'tenant_claims',
       'unit_kind_changes',
       'unit_local_rents',
       'unit_no_connection',

@@ -5,7 +5,8 @@ import { fmtEuro, parseEuro } from './api'
 import type { Checked, Problem } from './formProblems'
 import { DEPOSIT_STATUS_LABELS, type DepositEntry, type DepositEntryKind, type DepositPurpose, type Tenancy } from './types'
 
-export type DepositFormState = { date: string; kind: DepositEntryKind; purpose: DepositPurpose | ''; amount: string; note: string }
+// `claim` (#900): bei Schaden und Sonstigem wahlweise die Forderung (`designatedClaim`), leer heißt keine.
+export type DepositFormState = { date: string; kind: DepositEntryKind; purpose: DepositPurpose | ''; amount: string; note: string; claim: string }
 export type DepositField = 'date' | 'amount' | 'purpose'
 
 export const DEPOSIT_KIND_LABELS: Record<DepositEntryKind, string> = {
@@ -32,18 +33,21 @@ export const DEPOSIT_PURPOSE_OPTIONS: readonly { value: DepositPurpose; label: s
 // Der Satz unter dem Zweck: was die Verrechnung anlegt, und was sie für die Steuer heißt. Ein Einbehalt für Schaden oder
 // Sonstiges ist nach BFH, Urteil vom 11.07.2000, IX R 48/96, eine Einnahme aus Vermietung; Mietfuchs zählt ihn nicht
 // selbst (Entscheidung des Betreibers vom 13.11.2026, Rechtsprüfung vor dem Release), sagt es aber.
-export function depositPurposeHint(purpose: DepositPurpose | ''): string | null {
+export function depositPurposeHint(purpose: DepositPurpose | '', claim = ''): string | null {
+  // #900: Mit gewählter Forderung legt die Verrechnung eine Zahlung der Art „Forderung“ an; die Steuer zählt sie wie eine
+  // Zahlung darauf (BFH IX R 48/96, wie oben).
+  if ((purpose === 'damage' || purpose === 'other') && claim !== '') return 'Mietfuchs legt dazu im Mietkonto eine Zahlung der Art „Forderung“ auf die gewählte Forderung an; sie mindert, was offen ist. Zählt die Forderung in der Steuer als Einnahme, zählt auch diese Verrechnung im Jahr der Buchung.'
   switch (purpose) {
     // Ohne Bestimmung verteilt rentAllocation.ts nach § 366 Abs. 2 BGB, zuerst Vorauszahlungen (Abschlussdurchsicht G1).
     case 'rent': return 'Mietfuchs legt dazu im Mietkonto eine Mietzahlung an diesem Tag an; sie wird wie jede Mietzahlung auf die offenen Monate verteilt. Den Monat können Sie im Mietkonto bestimmen.'
     case 'settlement': return 'Mietfuchs legt dazu im Mietkonto eine Zahlung aus der Abrechnung an diesem Tag an.'
     case 'damage':
-    case 'other': return 'Nach dem Bundesfinanzhof ist eine einbehaltene Kaution eine Einnahme aus Vermietung (Urteil vom 11.07.2000, IX R 48/96). Die Steuerübersicht zählt sie nicht mit; tragen Sie sie selbst ein. Was Sie davon reparieren lassen, sind Werbungskosten.'
+    case 'other': return 'Nach dem Bundesfinanzhof ist eine einbehaltene Kaution, die Kosten ersetzt, die Sie als Werbungskosten absetzen, eine Einnahme aus Vermietung (Urteil vom 11.07.2000, IX R 48/96). Ohne gewählte Forderung zählt die Steuerübersicht sie nicht mit; tragen Sie sie selbst ein. Was Sie davon reparieren lassen, sind Werbungskosten.'
     case '': return null
   }
 }
 
-export const emptyDepositForm = (today: string): DepositFormState => ({ date: today, kind: 'received', purpose: '', amount: '', note: '' })
+export const emptyDepositForm = (today: string): DepositFormState => ({ date: today, kind: 'received', purpose: '', amount: '', note: '', claim: '' })
 
 // Der Wechsel der Art: Eine Verrechnung bekommt sofort den ersten Zweck, damit das Auswahlfeld zeigt, was gesendet
 // wird; jede andere Art hat keinen.
@@ -59,6 +63,7 @@ export const depositFormOf = (entry: DepositEntry): DepositFormState => ({
   purpose: entry.purpose ?? '',
   amount: (entry.amountCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 }),
   note: entry.note ?? '',
+  claim: entry.designatedClaim ?? '',
 })
 
 // Wie viel einer Verrechnung mit Miete über das hinausgeht, was laut Mietkonto heute offen ist (`openCents`). Beim
@@ -74,7 +79,7 @@ export function rentBeyondOpen(
   return body.amountCents > open ? { openCents: open, beyondCents: body.amountCents - open } : null
 }
 
-export type DepositEntryBody = { tenancyId: string; date: string; kind: DepositEntryKind; amountCents: number; purpose: DepositPurpose | null; note: string }
+export type DepositEntryBody = { tenancyId: string; date: string; kind: DepositEntryKind; amountCents: number; purpose: DepositPurpose | null; note: string; designatedClaim: string | null }
 
 export function depositEntryBody(form: DepositFormState, tenancyId: string): Checked<DepositEntryBody, DepositField> {
   const problems: Problem<DepositField>[] = []
@@ -84,7 +89,8 @@ export function depositEntryBody(form: DepositFormState, tenancyId: string): Che
   else if (cents === null || cents <= 0) problems.push({ field: 'amount', short: 'Betrag größer als 0', text: 'Kautionsbuchung: Der Betrag ist größer als 0. Die Richtung ergibt die Art, etwa „Rückzahlung an den Mieter“.' })
   if (form.kind === 'applied' && form.purpose === '') problems.push({ field: 'purpose', short: 'Bitte wählen', text: 'Kautionsbuchung: Geben Sie an, womit Sie verrechnen.' })
   if (problems.length > 0 || cents === null) return { problems }
-  return { body: { tenancyId, date: form.date, kind: form.kind, amountCents: cents, purpose: form.kind === 'applied' && form.purpose !== '' ? form.purpose : null, note: form.note.trim() } }
+  const withClaim = form.kind === 'applied' && (form.purpose === 'damage' || form.purpose === 'other') && form.claim !== ''
+  return { body: { tenancyId, date: form.date, kind: form.kind, amountCents: cents, purpose: form.kind === 'applied' && form.purpose !== '' ? form.purpose : null, note: form.note.trim(), designatedClaim: withClaim ? form.claim : null } }
 }
 
 // Der Betrag, wie er auf den Stand wirkt: Verrechnung und Rückzahlung mindern.

@@ -354,6 +354,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0155_forderung_zahlung': '8fa37f07491000f9db368346189b97208237fe1a720f90635826d8a72066429c',
   '0156_forderung_zahlung_bedingungen': 'f92337a5754841849a70aa30fa18400ba1005805ece55bb6ddf6c33d8966fd2d',
   '0157_kleinreparatur_zahlung_verschoben': '078f475a12e77eb979f02db9007b6709c4455fa99554ed975ea70a9e6f1fef6f',
+  '0158_sonstige_forderungen': '19b692025d61ac3c45d501b8a2f5529948f318f3167bc0fbb5588ac7c49d5b64',
+  '0159_kaution_forderung': '11b0c07e74c1737541d1464a2bdc75f95357bad43169c06aaf3c36b8c727acc4',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

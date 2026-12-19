@@ -28,7 +28,7 @@ export const OLD_LEASE_UNTIL = germanDate(bgbRentDueAtStart.versions.find((v) =>
 
 export type IncomeRowKey =
   | 'homes' | 'inclusive' | 'unallocated' | 'parking' | 'relatives' | 'allocations' | 'flatRate'
-  | 'settlement' | 'relativesAllocations' | 'relativesSettlement' | 'formerYears' | 'formerYearsAllocations' | 'vat' | 'smallRepair'
+  | 'settlement' | 'relativesAllocations' | 'relativesSettlement' | 'formerYears' | 'formerYearsAllocations' | 'vat' | 'smallRepair' | 'claims'
 
 export type IncomeRow = {
   key: IncomeRowKey
@@ -107,6 +107,8 @@ export function incomeTable(report: TaxReport, basis: 'ist' | 'soll' = 'ist'): I
     // #982: Erstattungen der Mieter für Kleinreparaturen (§ 8 Abs. 1 Satz 2 EStG). Eine Zeile des Vordrucks nennt Mietfuchs
     // nicht: Die Anleitung zur Anlage V nennt die Erstattung nicht ausdrücklich (naheliegend sind die sonstigen Einnahmen).
     make('smallRepair', 'Erstattungen der Mieter für Kleinreparaturen (sonstige Einnahmen)', L ? L.smallRepair ?? 0 : null, null, false),
+    // #900: Zahlungen auf Forderungen aus Schaden, Schlüssel und Sonstigem, die als Einnahme zählen (sonstige Einnahmen).
+    make('claims', 'Erstattungen und Schadensersatz von Mietern (sonstige Einnahmen)', L ? L.claims ?? 0 : null, null, false),
   )
   // Zeilen mit 0 € (oder ohne Wert) in beiden Spalten entfallen, außer 15/18 und 20; mit Angehörigen bleiben 19 und 22.
   // Zeile 21 steht, sobald es eine Nachzahlung oder Erstattung gibt, auch wenn sie sich zu 0 aufheben (K5).
@@ -217,4 +219,11 @@ export function incomeMore(year: number): string[] {
     'Einnahmen zählen im Kalenderjahr, in dem sie zugeflossen sind (§ 11 Abs. 1 Satz 1 EStG); eine Miete für ein früheres Jahr steht deshalb bei den Mieten für frühere Jahre.',
     `Zahlt ein Mieter Vorauszahlungen eines schon abgerechneten Zeitraums nach, gehört der Betrag wirtschaftlich zur Abrechnung (${settlement ? `Zeile ${settlement.line}` : 'Nachzahlungen und Erstattungen'}). Mietfuchs führt ihn nach der gesetzlichen Reihenfolge als Umlage bzw. Miete für frühere Jahre; die Summe ändert das nicht. Besprechen Sie größere Beträge mit Ihrem Steuerberater.`,
   ]
+}
+
+// #900: Zahlungen auf Forderungen, die der Vermieter als nicht steuerbar markiert hat (Ersatz eines Wertverlusts, der nicht
+// beseitigt wird). Die Steuer zählt sie nicht; der Satz nennt den Betrag, damit er bewusst entschieden bleibt.
+export function claimsNotTaxedText(cents: number | undefined): string | null {
+  if (!cents) return null
+  return `Auf Forderungen gezahlt, als nicht steuerbar markiert: ${fmtEuro(cents)}. Ersatz für einen Wertverlust, den Sie nicht beseitigen lassen, ist in der Regel keine Einnahme. Ersetzt die Zahlung Kosten, die Sie absetzen (Reparatur, neues Schloss), markieren Sie die Forderung als steuerbar.`
 }

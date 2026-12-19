@@ -12,7 +12,7 @@
 // Vorschau im Formular die Kennung einer neuen Position noch nicht kennt und sonst anders sortierte als der Server. Strittige Werte (Höhe der Grenzen) entscheidet Mietfuchs nicht,
 // es warnt mit Fundstelle (`smallRepairClauseNotes`).
 import { compareText } from './apportion.ts'
-import { claimTargetOf } from './claims.ts'
+import { claimIncome, claimTargetOf } from './claims.ts'
 import { monthSoll, rateInMonth, type SollTenancy } from './monthRate.ts'
 import type { CostItem, Payment, SmallRepairAssignment, SmallRepairClause, Tenancy } from './types.ts'
 import { practiceSmallRepairPerRepair, practiceSmallRepairYearPercent } from './law/practice.ts'
@@ -225,13 +225,7 @@ export function smallRepairIncome(
   claimPayments: readonly Pick<Payment, 'tenancyId' | 'date' | 'amountCents' | 'designatedClaim'>[],
   year: number,
 ): number {
-  const known = new Set(tenancies.map((t) => t.id))
-  let cents = 0
-  for (const p of claimPayments) {
-    if (!known.has(p.tenancyId) || Number(p.date.slice(0, 4)) !== year) continue
-    if (p.designatedClaim && claimTargetOf(p.designatedClaim)?.kind === 'smallRepair') cents += p.amountCents
-  }
-  return cents
+  return claimIncome(new Set(tenancies.map((t) => t.id)), claimPayments, [], year).smallRepairCents
 }
 
 // ---------- Verdacht auf Doppelzählung (Durchsicht M2) ----------

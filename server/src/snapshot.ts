@@ -17,7 +17,7 @@
 // geschnitten und nicht neu erfunden: Was dort dazukommt, kommt hier nur an, wenn es jemand
 // bewusst aufnimmt.
 
-import type { BillingPeriod, Co2Refund, Co2Statement, CostItem, DegreeDayValue, Equipment, FrozenFuelCarry, FuelDelivery, HeatingEnergy, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InterimGap, LawOverride, Meter, MonthlyInfoRow, OperatingPowerCredit, OperatingPowerDeduction, Payment, PeriodKey, PeriodRules, Property, Reading, StockValue, Tenancy, Unit, LandlordVatStep, MonthVat, InstallmentPlan } from '../../shared/types.ts'
+import type { StoredTenantClaim, BillingPeriod, Co2Refund, Co2Statement, CostItem, DegreeDayValue, Equipment, FrozenFuelCarry, FuelDelivery, HeatingEnergy, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InterimGap, LawOverride, Meter, MonthlyInfoRow, OperatingPowerCredit, OperatingPowerDeduction, Payment, PeriodKey, PeriodRules, Property, Reading, StockValue, Tenancy, Unit, LandlordVatStep, MonthVat, InstallmentPlan } from '../../shared/types.ts'
 import { landlordStatusAt, vatTreatmentAt } from '../../shared/vat.ts'
 import { kindAt } from '../../shared/unitKind.ts'
 import { monthsBetween } from '../../shared/monthlyInfo.ts'
@@ -761,8 +761,10 @@ export type SnapshotSource = {
   // Die abgeschlossenen Heizkostenabrechnungen nach Weg d (Heizung PR 5); fehlt die Angabe, gibt es keine.
   closedHeatingSettlements?: SnapshotClosedHeatingArchive[]
   // #1035, #900: Zahlungen auf sonstige Forderungen (Art `tenantClaim`), getrennt von `payments`, damit keine Tilgung, kein
-  // Mietkonto und keine Abrechnung sie sieht. Nur die Einnahmen der Steuer lesen sie (`claimIncome` in calc.ts).
+  // Mietkonto und keine Abrechnung sie sieht. Nur die Einnahmen der Steuer lesen sie (`claimIncome` in shared/claims.ts).
   claimPayments?: readonly Pick<Payment, 'id' | 'tenancyId' | 'date' | 'amountCents' | 'designatedClaim'>[]
+  // #900: die gespeicherten Forderungen, für die Steuer nur, ob eine als Einnahme zählt.
+  tenantClaims?: readonly Pick<StoredTenantClaim, 'id' | 'taxable'>[]
 }
 
 // Ein Bestand, dessen Wurzeln ihr Objekt tragen (#92). db/read.ts `Stock` erfüllt ihn.
@@ -1231,6 +1233,7 @@ export function snapshotFor(
     closedHeatingSettlements?: SnapshotClosedHeatingArchive[]
     // #1035, #900: Zahlungen auf sonstige Forderungen; nur `taxReportFor` liest sie, in den Schnappschuss kommen sie nicht.
     claimPayments?: SnapshotSource['claimPayments']
+    tenantClaims?: SnapshotSource['tenantClaims']
     // Antworten zu fehlenden Zwischenablesungen (Heizung PR 10).
     interimGaps?: InterimGap[]
     // Werte der Ablesedienste (Heizung PR 12).

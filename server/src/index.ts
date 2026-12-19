@@ -152,6 +152,7 @@ import { EquipmentError, insertEquipment, insertSmokeAlarms, listEquipment, NO_E
 import { createFolder, documentsOnRemovalOf, FolderError, keepDocumentsOfTenancy, keepDocumentsOfUnit, NO_FOLDER, placeDocument, readFolders, removeFolder, tenancyDocumentCounts, updateFolder, uploadFolderOf } from './db/folders.ts'
 import { allDocuments, attachGeneratedFile, DocumentError, fileGenerated, type DocumentFile, insertDocument, listDocuments, NO_DOCUMENT, prepareDocument, readDocument, removeDocument, updateDocument } from './db/documents.ts'
 import { contentDisposition, DOCUMENT_MAX_BYTES, DOCUMENT_SCRIPT_REFUSAL, documentFileName, documentFilesOnDisk, documentPath, documentResponseType, documentsDir, isDocumentFileName, refusesDocumentType } from './documents.ts'
+import { mergeTenantClaim, NO_TENANT_CLAIM, readStoredTenantClaims, removeTenantClaim, TenantClaimError, writeTenantClaim } from './db/tenantClaims.ts'
 import { InstallmentError, mergeInstallmentPlan, NO_INSTALLMENT_PLAN, readInstallmentPlans, removeInstallmentPlan, writeInstallmentPlan } from './db/installments.ts'
 import { planViews, withInstallments } from './installments.ts'
 import { createDepositEntry, DepositError, depositStatements, listDepositEntries, type OpenClaimInfo, moveToDeposit, removeDepositEntry, updateDepositEntry, withoutBoundDeposits } from './db/deposits.ts'
@@ -2074,7 +2075,8 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
   const otherClaims = new Map<string, { designation: string; label: string; openCents: number }[]>()
   for (const property of stock.properties) {
     for (const c of tenantClaimsView(stock, property.id).claims) {
-      if (c.openCents > 0) otherClaims.set(c.tenancyId, [...(otherClaims.get(c.tenancyId) ?? []), { designation: c.designation, label: c.label, openCents: c.openCents }])
+      // Auf einen Mietrückstand aus einem anderen Programm wird hier nichts gezahlt (#900).
+      if (c.openCents > 0 && c.kind !== 'arrears') otherClaims.set(c.tenancyId, [...(otherClaims.get(c.tenancyId) ?? []), { designation: c.designation, label: c.label, openCents: c.openCents }])
     }
   }
   return {
@@ -2102,6 +2104,7 @@ app.get('/api/bank/tenant-claims', async (_req, res) => {
   res.json(await readData(async (db) => {
     const stock = await readStock(db)
     return onStock(stock, 'tenantClaims:alle', () => stock.properties.flatMap((p) => tenantClaimsView(stock, p.id).claims
+      .filter((c) => c.kind !== 'arrears')
       .map((c) => ({ tenancyId: c.tenancyId, designation: c.designation, label: c.label, openCents: c.openCents }))))
   }))
 })
@@ -4884,8 +4887,6 @@ app.get('/api/costs-by-unit', async (req, res) => {
   res.json(result)
 })
 
-// Kleinreparaturen (#982): je Mietverhältnis des Objekts mit Klausel oder zugeordneter Reparatur im Kalenderjahr, was
-// angerechnet ist und was bis zur Jahresgrenze bleibt (shared/smallRepair.ts), mit den Warnungen zur Klausel.
 // Sonstige Forderungen gegen den Mieter (#1035, #900): je Forderung Betrag, Zahlungen und offener Rest, dazu Zahlungen,
 // deren Forderung es nicht mehr gibt (server/src/tenantClaims.ts). Für die Karte im Mietkonto, die Auswahl „Für
 // Forderung“ und den Kontoauszug. Je Bestand und Objekt gemerkt.
@@ -4896,6 +4897,39 @@ app.get('/api/tenant-claims', async (req, res) => {
     return onStock(stock, `tenantClaims:${propertyId}`, () => tenantClaimsView(stock, propertyId))
   }))
 })
+// Gespeicherte Forderungen (#900): Schaden, Schlüssel, Mietrückstand aus einem anderen Programm, Sonstiges. Prüfungen in
+// db/tenantClaims.ts; das Mietverhältnis liegt im Objekt der Anfrage.
+app.post('/api/tenant-claims', async (req, res) => {
+  res.status(201).json(await writeData(async (db) => {
+    const body = bodyObject(req)
+    await requireReferenceInProperty(db, req, 'tenancies', body.tenancyId)
+    const claim = await mergeTenantClaim(db, null, newId(), body)
+    await writeTenantClaim(db, claim, true)
+    return claim
+  }))
+})
+app.put('/api/tenant-claims/:id', async (req, res) => {
+  res.json(await writeData(async (db) => {
+    const current = (await readStoredTenantClaims(db)).find((c) => c.id === req.params.id)
+    if (!current) throw new TenantClaimError(404, NO_TENANT_CLAIM)
+    await requireReferenceInProperty(db, req, 'tenancies', current.tenancyId)
+    const claim = await mergeTenantClaim(db, current, current.id, bodyObject(req))
+    await writeTenantClaim(db, claim, false)
+    return claim
+  }))
+})
+app.delete('/api/tenant-claims/:id', async (req, res) => {
+  const removed = await writeData(async (db) => {
+    const current = (await readStoredTenantClaims(db)).find((c) => c.id === req.params.id)
+    if (!current) return false
+    await requireReferenceInProperty(db, req, 'tenancies', current.tenancyId)
+    return removeTenantClaim(db, current.id)
+  })
+  if (!removed) return res.status(404).json({ error: NO_TENANT_CLAIM })
+  res.json({ ok: true })
+})
+// Kleinreparaturen (#982): je Mietverhältnis des Objekts mit Klausel oder zugeordneter Reparatur im Kalenderjahr, was
+// angerechnet ist und was bis zur Jahresgrenze bleibt (shared/smallRepair.ts), mit den Warnungen zur Klausel.
 app.get('/api/small-repairs', async (req, res) => {
   const raw = req.query.year
   const year = typeof raw === 'string' && /^\d{4}$/.test(raw) ? Number(raw) : NaN
@@ -8087,7 +8121,7 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   if (err instanceof CostBulkError) return res.status(err.status).json({ error: err.message })
   if (err instanceof EquipmentError || err instanceof DutySettingError || err instanceof ReminderError || err instanceof WorkError || err instanceof DamageError) return res.status(err.status).json({ error: err.message })
   // Ablehnungen, deren Meldung schon für den Nutzer geschrieben ist (#92).
-  if (err instanceof RouteProblem || err instanceof CrossPropertyError || err instanceof PeriodError || err instanceof PeriodConflict || err instanceof TenantChangeError || err instanceof BookingRefusal || err instanceof HeatingError || err instanceof DepositError || err instanceof InstallmentError || err instanceof BankError || err instanceof DepositHoldError || err instanceof LetterInputError || err instanceof LetterDesignError || err instanceof StaleTenancyError || err instanceof LawOverrideError || err instanceof IbanRefusal || err instanceof PaymentError || err instanceof ContractError || err instanceof MeterRestError || err instanceof LocalRentError || err instanceof RentDataError || err instanceof RentIncreaseError || err instanceof TenancyStartMissing || err instanceof ClosedAtUnreadable || err instanceof NewerFrozenFormat) {
+  if (err instanceof RouteProblem || err instanceof CrossPropertyError || err instanceof PeriodError || err instanceof PeriodConflict || err instanceof TenantChangeError || err instanceof BookingRefusal || err instanceof HeatingError || err instanceof DepositError || err instanceof InstallmentError || err instanceof TenantClaimError || err instanceof BankError || err instanceof DepositHoldError || err instanceof LetterInputError || err instanceof LetterDesignError || err instanceof StaleTenancyError || err instanceof LawOverrideError || err instanceof IbanRefusal || err instanceof PaymentError || err instanceof ContractError || err instanceof MeterRestError || err instanceof LocalRentError || err instanceof RentDataError || err instanceof RentIncreaseError || err instanceof TenancyStartMissing || err instanceof ClosedAtUnreadable || err instanceof NewerFrozenFormat) {
     return res.status(err.status).json({ error: err.message })
   }
   // **Fehler der Datenbank bekommen ihre eigene Meldung** (db/errors.ts). Ohne diese Zeile käme

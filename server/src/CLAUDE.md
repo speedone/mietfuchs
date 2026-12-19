@@ -2947,6 +2947,21 @@ Mieteinnahmen der Steuer sehen sie deshalb nicht; `readPayments` im Repository l
 - **Steuer**: `received.smallRepairCents` zählt die Zahlungen auf `kleinreparatur:` eines Mietverhältnisses des Objekts im
   Jahr ihres Datums, auch wenn die Position fehlt (`smallRepairIncome`).
 - **Aufbewahrung**: Zahlungen auf Forderungen verlängern die Frist, offene Forderungen halten den Ordner.
+- **Gespeicherte Forderung** (#900, Tabelle `tenant_claims`, `Stock.tenantClaims`, Prüfungen in
+  [db/tenantClaims.ts](db/tenantClaims.ts)): Art `damage` | `key` | `arrears` | `other`, Tag, Betrag (> 0), Grund
+  (Pflicht), wahlweise ein Schaden desselben Objekts, `taxable` (Vorgabe ja), Notiz; Bestimmung `forderung:<id>`. Routen
+  `POST /api/tenant-claims`, `PUT`/`DELETE /api/tenant-claims/:id` (Mietverhältnis bleibt; Löschen mit Zahlungen 409).
+- **Mietrückstand aus einem anderen Programm** (`arrears`): nur, solange das Objekt kein Mietkonto führt (keine positive
+  Mietzahlung, `keepsRentLedger`), sonst 409; fängt das Mietkonto später an, trägt die Forderung `superseded`, ihr offener
+  Betrag ist 0, sie zählt nirgends. Keine Zahlung darauf (400), kein Ziel im Kontoauszug, keine Auswahl im Zahlungsfenster.
+- **Kaution**: eine Verrechnung mit Zweck „Schaden“ oder „Sonstiges“ und `designatedClaim` legt eine gebundene Zahlung der
+  Art `tenantClaim` an (db/deposits.ts, wie Miete und Abrechnung); `readDepositEntries` liest die Bestimmung von dort.
+- **Steuer** (`claimIncome` in shared/claims.ts): `forderung:` steuerbar oder fehlend in `received.claimCents` (Zeile 32,
+  in `totalCents`), nicht steuerbar in `claimsNotTaxedCents` (nur Hinweis). Grund: Ersatz von Werbungskosten ist Einnahme
+  im Jahr des Zuflusses (§ 8 Abs. 1, § 11 Abs. 1 EStG), auch über die Kaution (BFH IX R 48/96); echter Schadensersatz für
+  einen Wertverlust, der nicht beseitigt wird, ist keine Einnahme, das entscheidet der Vermieter an der Forderung. Nie in
+  der Umsatzsteuer (echter Schadensersatz ist kein Entgelt).
+- **Objekt**: `guardUnit`, `guardTenancyMove` und `crossPropertyViolations` kennen `damage_id` wie die Kleinreparatur.
 
 ### Mieter mit Hauswarttätigkeiten (#830)
 

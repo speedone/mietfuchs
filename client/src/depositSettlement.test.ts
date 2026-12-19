@@ -132,6 +132,22 @@ test('Hinweis der Steuer: einbehalten für Schaden oder Sonstiges im Jahr, nicht
   expect(depositAppliedText(entries, 2026)?.replace(/\u00a0/g, ' ')).toBe('Aus Kautionen einbehalten: 350,00 €. Nach dem Bundesfinanzhof ist das eine Einnahme aus Vermietung (Urteil vom 11.07.2000, IX R 48/96); Mietfuchs zählt sie hier nicht mit. Tragen Sie sie selbst ein; was Sie davon reparieren lassen, sind Werbungskosten.')
   expect(depositAppliedText(entries.slice(2, 3), 2026)).toBeNull()
   expect(depositAppliedText(entries, 2024)).toBeNull()
+  // #900: mit einer Forderung verrechnet zählt die Steuer sie schon über die Zahlung.
+  expect(depositAppliedText([{ ...entries[0] ?? expect.unreachable(), designatedClaim: 'forderung:f1' }], 2026)).toBeNull()
+})
+
+test('Aufstellung zum Auszug: offene Forderungen und der Rest über der Kaution (#900)', () => {
+  const claims = [
+    { label: 'Schaden: Tür vom 10.01.2026', openCents: 200000 },
+    { label: 'Schlüssel: Haustür vom 10.01.2026', openCents: 60000 },
+    { label: 'Mietrückstand aus einem anderen Programm: Stand vom 31.12.2025', openCents: 0, superseded: true as const },
+    { label: 'Sonstiges: beglichen vom 01.01.2026', openCents: 0 },
+  ]
+  const s = depositSettlement(TENANCY, ENTRIES, INFO, TODAY, claims) ?? expect.unreachable()
+  expect(s.claims.map((l) => l.replace(/\u00a0/g, ' '))).toEqual(['Schaden: Tür vom 10.01.2026: offen 2.000,00 €', 'Schlüssel: Haustür vom 10.01.2026: offen 600,00 €'])
+  expect(s.beyondDeposit?.replace(/\u00a0/g, ' ')).toBe('Die offenen Forderungen (2.600,00 €) übersteigen, was von der Kaution bleibt (2.412,34 €). Verrechnen Sie, dann bleiben 187,66 € als Forderung gegen den Mieter offen.')
+  expect(s.payoutCents, 'die Auszahlung bleibt, wie der Vermieter einbehält').toBe(241234)
+  expect((depositSettlement(TENANCY, ENTRIES, INFO, TODAY, claims.slice(1)) ?? expect.unreachable()).beyondDeposit).toBeNull()
 })
 
 // Nachzügler: Die getrennte Heizkostenabrechnung einer Anlage (Weg d) steht als eigene Zeile unter der Orientierung.

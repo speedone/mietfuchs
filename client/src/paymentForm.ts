@@ -20,7 +20,7 @@ export type PaymentForm = { tenancyId: string; date: string; amount: string; not
 export const PAYMENT_KIND_OPTIONS: readonly { value: PaymentKind; label: string }[] = [
   { value: 'rent', label: 'Miete' },
   { value: 'settlement', label: 'Nachzahlung oder Guthaben aus der Abrechnung' },
-  { value: 'tenantClaim', label: 'Forderung (Kleinreparatur)' },
+  { value: 'tenantClaim', label: 'Forderung (Kleinreparatur, Schaden …)' },
 ]
 
 // In der Zeile der Tabelle nur Miete und Abrechnung (Durchsicht des Entwurfs S9): Eine Zahlung auf eine Forderung braucht
@@ -318,11 +318,12 @@ export function withPaymentTenancy<F extends { tenancyId: string; designatedClai
   return tenancyId === form.tenancyId ? form : { ...form, tenancyId, ...(form.designatedClaim !== undefined ? { designatedClaim: '' } : {}) }
 }
 export function claimDesignationOptions(
-  claims: readonly Pick<TenantClaimView, 'tenancyId' | 'designation' | 'label' | 'openCents'>[],
+  claims: readonly (Pick<TenantClaimView, 'tenancyId' | 'designation' | 'label' | 'openCents'> & Partial<Pick<TenantClaimView, 'kind'>>)[],
   tenancyId: string,
   selected: string,
 ): { value: string; label: string }[] {
-  const own = claims.filter((c) => c.tenancyId === tenancyId && (c.openCents > 0 || c.designation === selected))
+  // Auf einen Mietrückstand aus einem anderen Programm wird hier nichts gezahlt (#900; der Server lehnt ab).
+  const own = claims.filter((c) => c.tenancyId === tenancyId && (c.designation === selected || (c.openCents > 0 && c.kind !== 'arrears')))
     .map((c) => ({ value: c.designation, label: `${c.label} (${c.openCents > 0 ? `offen ${fmtEuro(c.openCents)}` : c.openCents < 0 ? `zu viel gezahlt ${fmtEuro(-c.openCents)}` : 'beglichen'})` }))
   const missing = selected !== '' && !own.some((o) => o.value === selected) ? [{ value: selected, label: 'eine Forderung, die es so nicht mehr gibt' }] : []
   return [{ value: '', label: NO_CLAIM_CHOSEN }, ...own, ...missing]

@@ -30,10 +30,11 @@ Mietfuchs berät nicht. Es führt, was der Vermieter fordert, rechnet offen und 
    Kleinreparatur ist immer Einnahme (wie seit #982). Mietfuchs prüft nicht, ob die Reparatur tatsächlich abgesetzt ist;
    das Lexikon sagt die Regel. Eine Zahlung auf eine Forderung, die es nicht mehr gibt, zählt als Einnahme (Geld vom
    Mieter ist im Zweifel Einnahme; der Satz an der Zahlung bittet, sie zuzuordnen).
-3. **Verrechnung mit der Kaution** bleibt in der Steuer, wie sie ist (Hinweis mit Betrag, nicht in der Summe, IX R
-   48/96 genannt). Sie mindert jetzt aber den offenen Betrag einer Forderung, wenn die Buchung auf sie verweist. Dass sie
-   für eine steuerbare Forderung in die Summe gehört, ist nach IX R 48/96 naheliegend; das nachzuziehen ist offen
-   (Abschnitt 6), damit dieser Schritt keine bisher veröffentlichte Zahl der Steuer verschiebt.
+3. **Verrechnung mit der Kaution.** Ohne gewählte Forderung bleibt sie in der Steuer, wie sie ist (Hinweis mit Betrag,
+   nicht in der Summe, IX R 48/96 genannt). Mit gewählter Forderung legt sie eine gebundene Zahlung der Art „Forderung“
+   an (wie die Verrechnung mit Miete eine Mietzahlung): Sie mindert den offenen Betrag und zählt in der Steuer wie eine
+   Zahlung darauf (Durchsicht S5, IX R 48/96). Weil nur neue Buchungen eine Forderung tragen, verschiebt das keine bisher
+   veröffentlichte Zahl.
 
 ## 2. Modell
 
@@ -87,13 +88,19 @@ Tabelle `tenant_claims` (Schritt 0158, im Bestand mit eigenem Leser in `STOCK_RE
   (keine positive Mietzahlung eines seiner Mietverhältnisse), sonst 409 mit Satz „Der Rückstand kommt aus dem
   Mietkonto“. Fängt das Mietkonto später an, bleibt die Forderung stehen, trägt `superseded` und zählt in keiner Summe.
   Auf sie wird nichts gezahlt (400): getilgt wird im anderen Programm, hier ändert der Vermieter Betrag und Stand.
+  Eine Zahlung aus einer Verrechnung der Kaution beginnt kein Mietkonto (Durchsicht #900 M1, `depositPaymentIds` im
+  Bestand); das Kautionsfenster sagt beim Verrechnen mit „Mietrückstand“, dass die Forderung nachzuziehen ist. Ein
+  Mietrückstand trägt keinen Schaden, und eine Meldung ist kein Schaden (Durchsicht S2, S5).
 - Betrag frei. Mit Schaden nennt das Fenster die Kosten seiner Arbeiten als Anhalt und dass ein Abzug „neu für alt“
   nicht gerechnet wird.
 - Löschen mit Zahlungen oder Kautionsbuchungen darauf: 409 mit Satz.
 - Schäden aus einem anderen Objekt: die Wächter beim Verschieben von Wohnung und Mietverhältnis und beim
   Wiederherstellen (`crossPropertyViolations`) kennen `damage_id` wie die Kleinreparatur (Durchsicht S4).
-- **Kaution**: `deposit_entries.designated_claim` (Text, Schritt 0158), nur an `applied` mit Zweck „Schaden“ oder
-  „Sonstiges“, gleiche Form wie an der Zahlung, gleiches Mietverhältnis. Mindert den offenen Betrag der Forderung.
+- **Kaution** (Schritt 0159): Eine Verrechnung mit Zweck „Schaden“ oder „Sonstiges“ nimmt wahlweise eine Forderung
+  (`designatedClaim` im Rumpf). Dann legt sie wie bei Miete und Abrechnung eine gebundene Zahlung an, hier der Art
+  `tenantClaim` mit dieser Bestimmung; geprüft auf demselben Weg wie jede Zahlung (gleiches Mietverhältnis). Keine neue
+  Spalte: Die Bestimmung steht an der Zahlung, 0159 lockert nur `deposit_entries_payment_valid` auf „Zahlung nur bei
+  `applied`“. Mindert den offenen Betrag der Forderung.
 
 ### 2.4 Stand (rein, `server/src/tenantClaims.ts`, die eine Stelle)
 
@@ -112,7 +119,7 @@ nach der Form der Bestimmung (Durchsicht M3):
   `claimsNotTaxedCents` (Hinweis mit Betrag), wenn sie als nicht steuerbar markiert ist. `claimCents` in Zeile 32,
   eigene Zeile ohne Nummer („Erstattungen und Schadensersatz von Mietern“), wie die Kleinreparatur.
 - Eine negative Zahlung (Rückzahlung einer Überzahlung) mindert ihren Topf.
-- Eine Verrechnung der Kaution mit einer steuerbaren Forderung (`applied` mit `designated_claim`) zählt im Jahr der
+- Eine Verrechnung der Kaution mit einer steuerbaren Forderung (gebundene Zahlung der Art `tenantClaim`) zählt im Jahr der
   Buchung in `claimCents` (Durchsicht S5, BFH IX R 48/96); nur neue Buchungen tragen die Bestimmung, also verschiebt sich
   keine veröffentlichte Zahl. Eine Verrechnung ohne Bestimmung bleibt der bisherige Hinweis.
 - Umsatzsteuer: Zahlungen auf Forderungen gehen nie in `receivedVat`/`vatNotYet`. Echter Schadensersatz ist kein
@@ -136,7 +143,7 @@ nach der Form der Bestimmung (Durchsicht M3):
 
 - Mietkonto: Karte „Sonstige Forderungen“ (Kleinreparaturen, Schäden, Schlüssel, Sonstiges) mit offen und bezahlt je
   Forderung, „Zahlung erfassen“ (Art „Forderung“, Betrag = offen), „+ Forderung anlegen“, Bearbeiten im Seitenfenster.
-  Zahlungsfenster: Art „Forderung (Kleinreparatur)“ mit Pflichtauswahl „Für Forderung“. Wer keine Forderung
+  Zahlungsfenster: Art „Forderung (Kleinreparatur, Schaden …)“ mit Pflichtauswahl „Für Forderung“. Wer keine Forderung
   hat, sieht die Karte nicht. Die Karte steht auch ohne geführtes Mietkonto (keine Mietzahlung) da; der Rückstand fehlt
   dann, was die Karte sagt (Durchsicht S7). Die Auswahl der Art in der Zeile der Tabelle bietet „Forderung“ nicht an
   (ohne Forderung nicht speicherbar), außer die Zahlung steht schon darauf.

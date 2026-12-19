@@ -32,6 +32,7 @@
 // der seine Erwartung aus den Spalten des Schemas ableitet: Eine Liste von Hand vergisst der
 // nächste, der eine Spalte hinzufügt.
 
+import { storedClaimProblemIn } from './tenantClaims.ts'
 import { countDocumentsAttachedElsewhere, countDocumentsOf, countDocumentsOfUnit, documentViolations, moveDocumentsWithUnit } from './documents.ts'
 import { serialViolations } from './serials.ts'
 import { folderViolations, foldersOfProperty, moveFoldersWithUnit, unitDocumentsKeptAnyway } from './folders.ts'
@@ -92,7 +93,7 @@ import {
 import {
   aiSlots, assessmentLines, assessments, baseRents, co2Refunds, co2Statements, depositEntries, co2TenantReliefs, heatingPeriods, closedHeatingSettlementHistory, closedHeatingSettlements, closedSettlementHistory, closedSettlements, COST_KEYS, COST_MODELS, HEATING_MODELS, RENT_CHANGE_REASONS, RENT_DUE_RULES, RENT_KINDS, SELF_SUPPLY_KINDS, costItemAmounts, costItemContract, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, costSources, DEPOSIT_FORMS, DEPOSIT_STATUS, PAYMENT_KINDS, EXTERNAL_MEASURES,
   HCA_SCALES, HEATING_PARTS, OPERATING_POWER, HEATING_ROLES, HEATING_TARGETS, INTERIM_GAP_STATUS, interimReadingGaps, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingSelfSpans, heatingPrepaymentOverrides, heatingPrepayments, heatingSeparateSpans, heatingServiceValues, heatingEstimates,
-  flatRates, tenancyDirectCharges, tenancyParking, parkingRents, PARKING_MODES, tenancyCaretakerTasks, tenancyCaretakerFees, costItemCaretaker, costItemSmallRepair, tenancySmallRepair, costItemCommercialShare, costItemDevice, costItemKeyAgreed, METER_TYPES, UNIT_USAGES, meters, payments, periodChanges, personHistory, prepaymentOverrides, prepaymentPaidChoices, prepayments, properties, PROPERTY_KINDS,
+  flatRates, tenancyDirectCharges, tenancyParking, parkingRents, PARKING_MODES, tenancyCaretakerTasks, tenancyCaretakerFees, costItemCaretaker, costItemSmallRepair, tenancySmallRepair, tenantClaims, costItemCommercialShare, costItemDevice, costItemKeyAgreed, METER_TYPES, UNIT_USAGES, meters, payments, periodChanges, personHistory, prepaymentOverrides, prepaymentPaidChoices, prepayments, properties, PROPERTY_KINDS,
   readings, rentIncreases, settings, tenancies, issuedInvoices, unitLocalRents, unitNoConnection, unitKindChanges, unitUsageChanges, units, fuelCarryFrozen, fuelDeliveries, uploads, damages, documentFolders, operatingPowerEstimates,
 } from './schema.ts'
 import { linkedPaymentRefusal } from './bankGuard.ts'
@@ -1208,10 +1209,8 @@ export async function claimDesignationProblem(db: Executor, tenancyId: string, d
   return storedClaimProblem(db, tenancyId, target.claimId)
 }
 
-// Eine gespeicherte Forderung (#900) des Mietverhältnisses.
-async function storedClaimProblem(_db: Executor, _tenancyId: string, _claimId: string): Promise<string | null> {
-  return 'Diese Forderung gibt es nicht (mehr). Wählen Sie bei „Für Forderung“ eine andere.'
-}
+// Eine gespeicherte Forderung (#900) des Mietverhältnisses (db/tenantClaims.ts).
+const storedClaimProblem = storedClaimProblemIn
 
 // Ob es die bestimmte Abrechnung für dieses Mietverhältnis gibt (abgeschlossen, mit Ergebnis), als Satz oder null. Auch die
 // Vorschau im Kontoauszug fragt so (#791), damit eine Bestimmung nicht erst beim Buchen scheitert.
@@ -1249,7 +1248,7 @@ export class BoundPaymentError extends PaymentError {
 
 // Die gebundene Zahlung einer Verrechnung nachziehen (#228), innerhalb der Transaktion der Kautionsbuchung: dieselbe
 // Verschmelzung und dieselben Prüfungen wie PUT /api/payments, nur ohne die Sperre für gebundene Zahlungen.
-export async function replaceBoundPaymentIn(tx: Executor, id: string, patch: Partial<Pick<Payment, 'date' | 'amountCents' | 'kind' | 'designatedMonth'>>): Promise<void> {
+export async function replaceBoundPaymentIn(tx: Executor, id: string, patch: Partial<Pick<Payment, 'date' | 'amountCents' | 'kind' | 'designatedMonth' | 'designatedClaim'>>): Promise<void> {
   const current = (await readPayments(tx)).find((p) => p.id === id)
   if (!current) throw new Error(`Die Zahlung ${id} der Verrechnung fehlt.`)
   const next = mergePayment(current, patch)
@@ -2958,6 +2957,10 @@ async function guardUnit(db: Executor, before: Unit | null, after: Unit): Promis
     .innerJoin(tenancies, eq(costItemSmallRepair.tenancyId, tenancies.id))
     .where(eq(tenancies.unitId, after.id))
   if ((kleinreparaturen[0]?.n ?? 0) > 0) haengt.push('Kleinreparaturen ihrer Mietverhältnisse')
+  // #900 (Durchsicht S4): Forderungen ihrer Mietverhältnisse, die auf einen Schaden des bisherigen Objekts verweisen.
+  const forderungen = await db.select({ n: count() }).from(tenantClaims).innerJoin(tenancies, eq(tenantClaims.tenancyId, tenancies.id))
+    .where(and(eq(tenancies.unitId, after.id), isNotNull(tenantClaims.damageId)))
+  if ((forderungen[0]?.n ?? 0) > 0) haengt.push('Forderungen ihrer Mietverhältnisse mit einem Schaden')
   // Schätzungen nach § 9a und Werte eines Ablesedienstes gehören zur Heizanlage des bisherigen Objekts
   // (Durchsicht von #242, G-I3); ohne Zähler griff keine der Prüfungen darüber, und das eigene Backup wurde
   // danach beim Wiederherstellen abgelehnt.
@@ -3122,6 +3125,11 @@ async function guardTenancyMove(db: Executor, before: Tenancy | null, after: Ten
   if ((kleinreparaturen[0]?.n ?? 0) > 0) {
     throw new CrossPropertyError(`Das Mietverhältnis „${after.tenantName}“ kann nicht in eine Wohnung eines anderen Objekts wechseln, weil ihm Kleinreparaturen des bisherigen Objekts zugeordnet sind. Bitte lösen Sie die Zuordnung zuerst an den Kostenpositionen.`)
   }
+  // #900 (Durchsicht S4): Eine Forderung mit Schaden verweist auf einen Schaden des bisherigen Objekts.
+  const forderungen = await db.select({ n: count() }).from(tenantClaims).where(and(eq(tenantClaims.tenancyId, after.id), isNotNull(tenantClaims.damageId)))
+  if ((forderungen[0]?.n ?? 0) > 0) {
+    throw new CrossPropertyError(`Das Mietverhältnis „${after.tenantName}“ kann nicht in eine Wohnung eines anderen Objekts wechseln, weil eine seiner Forderungen auf einen Schaden des bisherigen Objekts verweist. Bitte nehmen Sie den Schaden zuerst an der Forderung im Mietkonto heraus.`)
+  }
   if (schaeden.length > 0) {
     // Nur Meldungen (#893): Der Satz nennt die Meldung.
     const onlyRequests = schaeden.every((d) => d.kind === 'request')
@@ -3274,6 +3282,15 @@ export async function crossPropertyViolations(db: Executor): Promise<string[]> {
     .innerJoin(units, eq(tenancies.unitId, units.id))
     .where(ne(costItems.propertyId, units.propertyId))
   for (const c of kleinreparatur) befunde.push(`Die Kostenposition „${c.description}“ ist als Kleinreparatur einem Mietverhältnis eines anderen Objekts zugeordnet.`)
+  // #900 (Durchsicht S4): Eine Forderung verweist nur auf einen Schaden im Objekt ihres Mietverhältnisses.
+  const forderung = await db
+    .select({ reason: tenantClaims.reason })
+    .from(tenantClaims)
+    .innerJoin(damages, eq(tenantClaims.damageId, damages.id))
+    .innerJoin(tenancies, eq(tenantClaims.tenancyId, tenancies.id))
+    .innerJoin(units, eq(tenancies.unitId, units.id))
+    .where(ne(damages.propertyId, units.propertyId))
+  for (const c of forderung) befunde.push(`Die Forderung „${c.reason}“ verweist auf einen Schaden eines anderen Objekts.`)
   const eigen = await db
     .select({ description: costItems.description })
     .from(costItemSelfAmounts)

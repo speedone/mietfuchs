@@ -19,9 +19,10 @@
 
 import { isSpreadYears } from '../../../shared/spread.ts'
 import { asc, eq, ne, sql } from 'drizzle-orm'
-import type { LandlordVatStep, PrepaymentInvoicedStep, TenancyVatStep, VatByRate, VatConfirmation, AiConsent, AiSettings, AiSlot, Co2Refund, Co2Statement, CostItem, DegreeDayValue, DepositEntry, FrozenFuelCarry, FuelDelivery, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InstallmentPlan, InterimGap, LawOverride, Meter, MeterRest, MeterRestTarget, MonthlyInfoRow, ParkingMode, Payment, PeriodKey, Property, Reading, RentEntry, Settings, Tenancy, Unit } from '../../../shared/types.ts'
+import type { LandlordVatStep, PrepaymentInvoicedStep, TenancyVatStep, VatByRate, VatConfirmation, AiConsent, AiSettings, AiSlot, Co2Refund, Co2Statement, CostItem, DegreeDayValue, DepositEntry, FrozenFuelCarry, FuelDelivery, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InstallmentPlan, InterimGap, StoredTenantClaim, LawOverride, Meter, MeterRest, MeterRestTarget, MonthlyInfoRow, ParkingMode, Payment, PeriodKey, Property, Reading, RentEntry, Settings, Tenancy, Unit } from '../../../shared/types.ts'
 import { readLawOverrides } from './lawOverrides.ts'
 import { readInstallmentPlans } from './installments.ts'
+import { readStoredTenantClaims } from './tenantClaims.ts'
 import { readIssuedInvoices, type IssuedInvoiceRow } from './issuedInvoices.ts'
 import { asBrowserId } from '../browser.ts'
 import { periodKey } from '../../../shared/period.ts'
@@ -104,6 +105,12 @@ export type Stock = Omit<SnapshotSource, 'claimPayments'> & {
   equipment?: (SnapshotEquipment & { propertyId: string })[]
   // #988: Ratenvereinbarungen (db/installments.ts); die über einen Mietrückstand stunden im Schnappschuss.
   installmentPlans?: InstallmentPlan[]
+  // #900: gespeicherte Forderungen gegen den Mieter (db/tenantClaims.ts); eigener Leser, damit Steuer und Mietkonto einer
+  // Änderung folgen (Durchsicht M2).
+  tenantClaims?: StoredTenantClaim[]
+  // #900 (Durchsicht M1): die Zahlungen, die eine Verrechnung der Kaution angelegt hat. Sie beginnen kein Mietkonto; sonst
+  // höbe die Verrechnung mit „Mietrückstand“ einen Rückstand aus einem anderen Programm stillschweigend auf.
+  depositPaymentIds?: string[]
   settings: MigratedSettings
 }
 
@@ -707,8 +714,16 @@ export async function readReadings(db: Executor): Promise<Reading[]> {
 
 // Die Kautionsbuchungen (#228) in Einfügereihenfolge: Am selben Tag entscheidet sie, was zuerst geschah
 // (depositProblem in shared/deposit.ts).
+export async function readDepositPaymentIds(db: Executor): Promise<string[]> {
+  return (await db.select({ id: depositEntries.paymentId }).from(depositEntries)).flatMap((r) => (r.id ? [r.id] : []))
+}
+
 export async function readDepositEntries(db: Executor): Promise<DepositEntry[]> {
   const rows = await db.select().from(depositEntries).orderBy(INSERTION_ORDER)
+  // #900: die Forderung einer Verrechnung steht an ihrer gebundenen Zahlung.
+  const claimOf = rows.some((d) => d.paymentId !== null && (d.purpose === 'damage' || d.purpose === 'other'))
+    ? new Map((await db.select({ id: payments.id, designatedClaim: payments.designatedClaim }).from(payments).where(eq(payments.kind, 'tenantClaim'))).map((p) => [p.id, p.designatedClaim]))
+    : new Map<string, string | null>()
   return rows.map((d) => ({
     id: d.id,
     tenancyId: d.tenancyId,
@@ -717,6 +732,7 @@ export async function readDepositEntries(db: Executor): Promise<DepositEntry[]> 
     amountCents: d.amountCents,
     ...(d.purpose !== null ? { purpose: d.purpose } : {}),
     ...(d.paymentId !== null ? { paymentId: d.paymentId } : {}),
+    ...(d.paymentId !== null && claimOf.get(d.paymentId) ? { designatedClaim: claimOf.get(d.paymentId) ?? '' } : {}),
     ...(d.note !== null ? { note: d.note } : {}),
   }))
 }
@@ -920,6 +936,8 @@ const STOCK_READERS = {
   issuedInvoices: readIssuedInvoices,
   equipment: readEquipmentForStock,
   installmentPlans: readInstallmentPlans,
+  tenantClaims: readStoredTenantClaims,
+  depositPaymentIds: readDepositPaymentIds,
   settings: readSettings,
 } satisfies { [K in keyof Stock]-?: (db: Executor) => Promise<NonNullable<Stock[K]>> }
 const STOCK_PARTS: readonly (readonly [string, (db: Executor) => Promise<unknown>])[] = Object.entries(STOCK_READERS)

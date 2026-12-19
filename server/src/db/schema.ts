@@ -47,6 +47,7 @@ import type {
   DepositPurpose,
   DepositStatus,
   PaymentKind,
+  StoredClaimKind,
   DevicesInstalledAfter,
   DevicesRemote,
   DhwMethod,
@@ -2119,8 +2120,8 @@ export const depositEntries = sqliteTable('deposit_entries', {
   amountCents: integer('amount_cents').notNull(),
   // Womit verrechnet wurde, genau bei `applied`.
   purpose: text('purpose', { enum: DEPOSIT_PURPOSES }),
-  // Die Zahlung, die eine Verrechnung mit Miete oder Abrechnung erzeugt hat (Teil 2). Fällt die Zahlung weg, fällt
-  // die Buchung mit ihr: Sonst wäre die Kaution verrechnet, ohne dass das Mietkonto den Betrag bekommen hätte.
+  // Die Zahlung, die eine Verrechnung mit Miete oder Abrechnung erzeugt hat (Teil 2), oder mit einer Forderung (#900,
+  // Art `tenantClaim`). Fällt die Zahlung weg, fällt die Buchung mit ihr: Sonst wäre die Kaution verrechnet, ohne dass das Mietkonto den Betrag bekommen hätte.
   paymentId: text('payment_id').references(() => payments.id, { onDelete: 'cascade' }),
   note: text('note'),
 }, (t) => [
@@ -2132,8 +2133,36 @@ export const depositEntries = sqliteTable('deposit_entries', {
   oneOf('deposit_entries_kind_known', 'kind', DEPOSIT_ENTRY_KINDS),
   oneOf('deposit_entries_purpose_known', 'purpose', DEPOSIT_PURPOSES),
   check('deposit_entries_purpose_valid', sql.raw(`("kind" = 'applied') = ("purpose" IS NOT NULL)`)),
-  check('deposit_entries_payment_valid', sql.raw(`"payment_id" IS NULL OR "purpose" IN ('rent', 'settlement')`)),
+  // #900 (Schritt 0159): auch eine Verrechnung mit Schaden oder Sonstigem trägt eine Zahlung, wenn sie einer Forderung gilt.
+  check('deposit_entries_payment_valid', sql.raw(`"payment_id" IS NULL OR "kind" = 'applied'`)),
   isoDate('deposit_entries_date_valid', 'date'),
+])
+
+// ---------- Sonstige Forderungen gegen den Mieter (#900, Schritt 0158) ----------
+// Schaden, verlorener Schlüssel, Mietrückstand aus einem anderen Programm, Sonstiges (`StoredTenantClaim`). Zahlungen
+// darauf sind Zahlungen der Art `tenantClaim` mit `designated_claim = 'forderung:<id>'` (kein Fremdschlüssel: eine
+// gelöschte Forderung lässt die Zahlung stehen, die dann als „gibt es nicht mehr“ dasteht; gelöscht wird nur ohne
+// Zahlungen, db/tenantClaims.ts). Der Schaden ist wahlweise und gehört zum selben Objekt (geprüft vor dem Schreiben und in
+// `crossPropertyViolations`); fällt er weg, bleibt die Forderung ohne ihn.
+export const STORED_CLAIM_KINDS = exactly<StoredClaimKind>()(['damage', 'key', 'arrears', 'other'] as const)
+export const tenantClaims = sqliteTable('tenant_claims', {
+  id: text('id').primaryKey().notNull(),
+  tenancyId: text('tenancy_id').notNull().references(() => tenancies.id, { onDelete: 'cascade' }),
+  kind: text('kind', { enum: STORED_CLAIM_KINDS }).notNull(),
+  date: text('date').notNull(),
+  amountCents: integer('amount_cents').notNull(),
+  reason: text('reason').notNull(),
+  damageId: text('damage_id').references((): AnySQLiteColumn => damages.id, { onDelete: 'set null' }),
+  taxable: integer('taxable', { mode: 'boolean' }).notNull().default(true),
+  note: text('note'),
+}, (t) => [
+  index('tenant_claims_tenancy_idx').on(t.tenancyId),
+  index('tenant_claims_damage_idx').on(t.damageId),
+  oneOf('tenant_claims_kind_known', 'kind', STORED_CLAIM_KINDS),
+  check('tenant_claims_amount_positive', sql.raw('"amount_cents" > 0')),
+  check('tenant_claims_reason_complete', sql.raw(`length(trim("reason")) > 0`)),
+  check('tenant_claims_taxable_known', sql.raw(`"taxable" IN (0, 1)`)),
+  isoDate('tenant_claims_date_valid', 'date'),
 ])
 
 // ---------- Ratenvereinbarung (#988) ----------

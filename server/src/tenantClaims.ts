@@ -9,15 +9,28 @@
 // (Position gelöscht, Zuordnung entfernt), steht unter `stale` und bleibt gebucht.
 import { compareText } from '../../shared/apportion.ts'
 import { compareName } from '../../shared/compareName.ts'
-import { claimTargetOf, smallRepairDesignation } from '../../shared/claims.ts'
+import { claimTargetOf, smallRepairDesignation, storedClaimDesignation } from '../../shared/claims.ts'
 import { smallRepairCommercialOn, smallRepairPaid, smallRepairYear, yearOfRepair, type SmallRepairPaid, type SmallRepairYear } from '../../shared/smallRepair.ts'
-import type { CostItem, Payment, Tenancy, TenantClaims, TenantClaimView, Unit } from '../../shared/types.ts'
+import type { CostItem, Payment, StoredClaimKind, StoredTenantClaim, Tenancy, TenantClaims, TenantClaimView, Unit } from '../../shared/types.ts'
 
 export type ClaimStock = {
   units: readonly Unit[]
   tenancies: readonly Tenancy[]
   costItems: readonly CostItem[]
   claimPayments: readonly Payment[]
+  // #900: gespeicherte Forderungen, und die übrigen Zahlungen, um zu wissen, ob das Objekt ein Mietkonto führt.
+  tenantClaims?: readonly StoredTenantClaim[]
+  payments?: readonly Pick<Payment, 'id' | 'tenancyId' | 'kind' | 'amountCents'>[]
+  depositPaymentIds?: readonly string[]
+}
+
+// Die Art einer gespeicherten Forderung als Wort vor ihrem Grund.
+export const STORED_CLAIM_LABELS: Record<StoredClaimKind, string> = { damage: 'Schaden', key: 'Schlüssel', arrears: 'Mietrückstand aus einem anderen Programm', other: 'Sonstiges' }
+
+// Führt das Objekt ein Mietkonto (eine Mietzahlung über 0 eines seiner Mietverhältnisse)? Wie `keepsRentLedger` in
+// db/tenantClaims.ts, hier aus dem Bestand. Eine Zahlung aus einer Verrechnung der Kaution zählt nicht (Durchsicht M1).
+export function keepsLedgerIn(payments: readonly Pick<Payment, 'id' | 'tenancyId' | 'kind' | 'amountCents'>[], tenancyIds: ReadonlySet<string>, fromDeposit: ReadonlySet<string> = new Set()): boolean {
+  return payments.some((p) => p.kind === 'rent' && p.amountCents > 0 && tenancyIds.has(p.tenancyId) && !fromDeposit.has(p.id))
 }
 
 const germanDay = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
@@ -58,6 +71,26 @@ export function tenantClaimsView(stock: ClaimStock, propertyId: string): TenantC
         })
       }
     }
+  }
+  // #900: die gespeicherten Forderungen. Ein Mietrückstand aus einem anderen Programm zählt nicht mehr, sobald das Objekt ein
+  // Mietkonto führt (`superseded`, offen 0); dann kommt der Rückstand von dort.
+  const ledger = keepsLedgerIn(stock.payments ?? [], own, new Set(stock.depositPaymentIds ?? []))
+  const tenancyOf = new Map(tenancies.map((t) => [t.id, t]))
+  for (const c of stock.tenantClaims ?? []) {
+    const t = tenancyOf.get(c.tenancyId)
+    if (!t) continue
+    const designation = storedClaimDesignation(c.id)
+    const mine = payments.filter((p) => p.tenancyId === t.id && p.designatedClaim === designation)
+    const paidCents = mine.reduce((sum, p) => sum + p.amountCents, 0)
+    const superseded = c.kind === 'arrears' && ledger
+    claims.push({
+      designation, tenancyId: t.id, tenantName: t.tenantName, unitName: unitName.get(t.unitId) ?? '',
+      kind: c.kind, label: `${STORED_CLAIM_LABELS[c.kind]}: ${c.reason} vom ${germanDay(c.date)}`,
+      date: c.date, amountCents: c.amountCents, paidCents, openCents: superseded ? 0 : c.amountCents - paidCents,
+      payments: mine.map((p) => ({ paymentId: p.id, date: p.date, cents: p.amountCents })),
+      claimId: c.id, reason: c.reason, ...(c.damageId !== undefined ? { damageId: c.damageId } : {}), taxable: c.taxable,
+      ...(c.note !== undefined ? { note: c.note } : {}), ...(superseded ? { superseded: true as const } : {}),
+    })
   }
   const known = new Set(claims.map((c) => `${c.tenancyId}|${c.designation}`))
   const stale = payments

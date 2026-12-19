@@ -1,7 +1,7 @@
 // Karte „Sonstige Forderungen“ im Mietkonto (#1035, #900): Auswahl je Jahr, Stand und das vorbelegte Formular.
 import { describe, expect, it } from 'vitest'
 import { claimDesignationOptions, paymentBody, paymentChangeBody, PAYMENT_KIND_OPTIONS, rowKindOptions, savedText } from './paymentForm'
-import { claimLabelOf, claimPaymentFormOf, claimRowView, otherClaimsForYear, tenantClaimsOf } from './tenantClaimsView'
+import { arrearsOffsetHint, claimLabelOf, claimPaymentFormOf, claimRowView, depositClaimOptions, otherClaimsForYear, tenantClaimsOf } from './tenantClaimsView'
 import type { TenantClaimView } from './types'
 
 const plain = (s: string): string => s.replace(/\u00a0/g, ' ')
@@ -64,5 +64,29 @@ describe('Formular „Zahlung anlegen“ mit Art „Forderung“ (#1035)', () =>
   it('in der Zeile der Tabelle keine Forderung ohne Auswahl (Durchsicht des Entwurfs S9)', () => {
     expect(rowKindOptions('rent').map((o) => o.value)).toEqual(['rent', 'settlement'])
     expect(rowKindOptions('tenantClaim').map((o) => o.value)).toEqual(PAYMENT_KIND_OPTIONS.map((o) => o.value))
+  })
+})
+
+describe('Gespeicherte Forderungen (#900)', () => {
+  const arrears = claim({ designation: 'forderung:f1', kind: 'arrears', label: 'Mietrückstand aus einem anderen Programm: Stand vom 30.04.2026', costItemId: undefined, claimId: 'f1' })
+  it('auf einen Mietrückstand aus einem anderen Programm wird hier nichts gezahlt', () => {
+    expect(claimPaymentFormOf(arrears, '2026-05-01')).toBeNull()
+    expect(claimDesignationOptions([arrears], 't1', '').map((o) => o.value)).toEqual([''])
+    expect(depositClaimOptions([arrears], 't1', '').map((o) => o.value)).toEqual([''])
+  })
+  it('ein abgelöster Mietrückstand heißt „abgelöst“, nicht „beglichen“ (Durchsicht S1)', () => {
+    expect(claimRowView({ ...arrears, openCents: 0, superseded: true }).badge).toEqual({ text: 'abgelöst', tone: 'neutral' })
+  })
+  it('der Hinweis beim Verrechnen mit Mietrückstand steht nur bei offenem, nicht abgelöstem Rückstand (Durchsicht M1)', () => {
+    expect(arrearsOffsetHint([arrears], 't1')).toMatch(/mindert ihn nicht/)
+    expect(arrearsOffsetHint([{ ...arrears, superseded: true }], 't1')).toBeNull()
+    expect(arrearsOffsetHint([arrears], 't2')).toBeNull()
+  })
+  it('eine gespeicherte Wahl bleibt sichtbar, auch beglichen oder verschwunden', () => {
+    const damage = claim({ designation: 'forderung:f2', kind: 'damage', openCents: 0, label: 'Schaden: Fleck vom 10.05.2026' })
+    expect(depositClaimOptions([damage], 't1', 'forderung:f2').map((o) => o.label)).toEqual(['keine Forderung', 'Schaden: Fleck vom 10.05.2026'])
+    expect(depositClaimOptions([], 't1', 'forderung:weg').map((o) => o.label)).toEqual(['keine Forderung', 'eine Forderung, die es so nicht mehr gibt'])
+    expect(depositClaimOptions([claim({ designation: 'forderung:f3', kind: 'key', openCents: 9000, label: 'Schlüssel: Haustür vom 01.06.2026' })], 't1', '').map((o) => plain(o.label)))
+      .toEqual(['keine Forderung', 'Schlüssel: Haustür vom 01.06.2026 (offen 90,00 €)'])
   })
 })

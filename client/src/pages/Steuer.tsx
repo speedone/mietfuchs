@@ -35,7 +35,7 @@ import { OPERATING_POWER_KEPT, OPERATING_POWER_REPORTED } from '../../../shared/
 import { anlageVLines } from '../anlageV'
 import type { NoticeTab } from '../notices'
 import { DEFERRED_COLUMN_NOTE, deferredCellText, deferredParts, deferredSumText, isSpreadItem, showsDeferred, spreadBlock, spreadCarriedText, spreadConditionsText, spreadIgnoredText, spreadItemText, spreadNothingDeductibleText, SPREAD_BLOCK_READING, SPREAD_CARRIED_MORE, spreadRestBeforeStartText, spreadRestText, SPREAD_REST_MORE, spreadUsageChangedText } from '../taxSpread'
-import { formerYearsText, incomeMore, incomeTable, lateDecemberText, OLD_LEASE_MORE, oldLeaseForwardText, possibleDepositText, TURN_OF_YEAR_MORE, turnOfYearLines, unallocatedText, unitRows } from '../taxIncome'
+import { claimsNotTaxedText, formerYearsText, incomeMore, incomeTable, lateDecemberText, OLD_LEASE_MORE, oldLeaseForwardText, possibleDepositText, TURN_OF_YEAR_MORE, turnOfYearLines, unallocatedText, unitRows } from '../taxIncome'
 import { softBreak } from '../softBreak'
 import { DEPOSIT_WAY } from '../../../shared/tenancyMenu.ts'
 
@@ -307,6 +307,10 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
               />
             )}
             {depositApplied && <NoticeBox level="hint" title="Einbehaltene Kaution" action={depositApplied} />}
+            {(() => {
+              const notTaxed = claimsNotTaxedText(data.income.received?.claimsNotTaxedCents)
+              return notTaxed && <NoticeBox level="hint" title="Nicht steuerbare Forderungen" action={notTaxed} />
+            })()}
             {hints.includes('formerYears') && (
               <NoticeBox
                 level="hint"

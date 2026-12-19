@@ -15,7 +15,7 @@ describe('Rumpf einer Buchung', () => {
   const form = { ...emptyDepositForm('2025-03-01'), amount: '2.400,00' }
 
   test('ein Eingang in deutscher und technischer Schreibweise', () => {
-    expect(depositEntryBody(form, 't')).toEqual({ body: { tenancyId: 't', date: '2025-03-01', kind: 'received', amountCents: 240000, purpose: null, note: '' } })
+    expect(depositEntryBody(form, 't')).toEqual({ body: { tenancyId: 't', date: '2025-03-01', kind: 'received', amountCents: 240000, purpose: null, note: '', designatedClaim: null } })
     expect(depositEntryBody({ ...form, amount: '2400.5' }, 't')).toMatchObject({ body: { amountCents: 240050 } })
   })
 
@@ -49,7 +49,7 @@ describe('Rumpf einer Buchung', () => {
   test('der Satz unter dem Zweck sagt, was eine Verrechnung mit Miete oder Abrechnung anlegt', () => {
     expect(depositPurposeHint('rent')).toBe('Mietfuchs legt dazu im Mietkonto eine Mietzahlung an diesem Tag an; sie wird wie jede Mietzahlung auf die offenen Monate verteilt. Den Monat können Sie im Mietkonto bestimmen.')
     expect(depositPurposeHint('settlement')).toBe('Mietfuchs legt dazu im Mietkonto eine Zahlung aus der Abrechnung an diesem Tag an.')
-    expect(depositPurposeHint('damage')).toBe('Nach dem Bundesfinanzhof ist eine einbehaltene Kaution eine Einnahme aus Vermietung (Urteil vom 11.07.2000, IX R 48/96). Die Steuerübersicht zählt sie nicht mit; tragen Sie sie selbst ein. Was Sie davon reparieren lassen, sind Werbungskosten.')
+    expect(depositPurposeHint('damage')).toBe('Nach dem Bundesfinanzhof ist eine einbehaltene Kaution, die Kosten ersetzt, die Sie als Werbungskosten absetzen, eine Einnahme aus Vermietung (Urteil vom 11.07.2000, IX R 48/96). Ohne gewählte Forderung zählt die Steuerübersicht sie nicht mit; tragen Sie sie selbst ein. Was Sie davon reparieren lassen, sind Werbungskosten.')
     expect(depositPurposeHint('')).toBeNull()
   })
 })
@@ -108,4 +108,18 @@ test('Praxistest 3: der Kopf nennt Verrechnetes und Ausgezahltes, damit er aufge
 test('Praxistest 4: mehr eingegangen als vereinbart wird genannt', () => {
   expect(text(depositState({ depositCents: 168000 }, [entry('received', 180000)]), { depositCents: 168000 })).toContain('Eingegangen ist mehr als vereinbart')
   expect(text(depositState({ depositCents: 168000 }, [entry('received', 168000)]), { depositCents: 168000 })).not.toContain('mehr als vereinbart')
+})
+
+describe('Verrechnung mit einer Forderung (#900)', () => {
+  const form = { ...emptyDepositForm('2026-05-01'), kind: 'applied' as const, amount: '400,00', claim: 'forderung:f1' }
+  test('nur bei Schaden oder Sonstigem geht die Forderung mit', () => {
+    expect(depositEntryBody({ ...form, purpose: 'damage' }, 't')).toMatchObject({ body: { purpose: 'damage', designatedClaim: 'forderung:f1' } })
+    expect(depositEntryBody({ ...form, purpose: 'other' }, 't')).toMatchObject({ body: { designatedClaim: 'forderung:f1' } })
+    expect(depositEntryBody({ ...form, purpose: 'rent' }, 't')).toMatchObject({ body: { designatedClaim: null } })
+    expect(depositEntryBody({ ...form, purpose: 'damage', claim: '' }, 't')).toMatchObject({ body: { designatedClaim: null } })
+  })
+  test('der Satz unter dem Zweck sagt, dass die Verrechnung dann als Zahlung zählt', () => {
+    expect(depositPurposeHint('damage', 'forderung:f1')).toMatch(/Zahlung der Art „Forderung“/)
+    expect(depositPurposeHint('damage')).toMatch(/Ohne gewählte Forderung zählt die Steuerübersicht sie nicht mit/)
+  })
 })

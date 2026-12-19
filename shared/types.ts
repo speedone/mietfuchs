@@ -663,8 +663,12 @@ export type DepositEntry = {
   kind: DepositEntryKind
   amountCents: number
   purpose?: DepositPurpose
-  // Die Zahlung, die eine Verrechnung mit Miete oder Abrechnung erzeugt hat (Teil 2 von #228).
+  // Die Zahlung, die eine Verrechnung mit Miete oder Abrechnung erzeugt hat (Teil 2 von #228), oder bei Schaden und
+  // Sonstigem mit gewählter Forderung (#900) eine Zahlung der Art „Forderung“.
   paymentId?: string
+  // #900: die Forderung, mit der verrechnet wurde (`Payment.designatedClaim` der gebundenen Zahlung). Nur bei Schaden
+  // und Sonstigem, wahlweise.
+  designatedClaim?: string
   note?: string
 }
 
@@ -896,8 +900,25 @@ export type SettlementClaims = { claims: SettlementClaim[]; unassigned: Unassign
 
 // ---------- Sonstige Forderungen gegen den Mieter (#1035, #900) ----------
 
-// Woher eine Forderung stammt: die einem Mieter zugeordnete Kleinreparatur (abgeleitet, der gerechnete Anteil).
-export type TenantClaimKind = 'smallRepair'
+// Woher eine Forderung stammt: die einem Mieter zugeordnete Kleinreparatur (abgeleitet, der gerechnete Anteil) oder eine
+// gespeicherte Forderung (#900): Schaden, verlorener Schlüssel, Mietrückstand aus einem anderen Programm, Sonstiges.
+export type StoredClaimKind = 'damage' | 'key' | 'arrears' | 'other'
+export type TenantClaimKind = 'smallRepair' | StoredClaimKind
+// Eine gespeicherte Forderung (Tabelle `tenant_claims`, #900). Der Betrag ist frei (ein Abzug „neu für alt“ wird nicht
+// gerechnet). `taxable`: ob Zahlungen darauf Einnahmen aus Vermietung sind (Ersatz von Kosten, die als Werbungskosten
+// abgezogen werden, Vorgabe) oder nicht (reiner Schadensersatz für einen Wertverlust, der nicht beseitigt wird; Entwurf,
+// Abschnitt 1); beim Mietrückstand ohne Bedeutung, auf ihn wird nichts gezahlt. `damageId`: wahlweise ein Schaden desselben Objekts (Seite „Ausstattung & Wartung“).
+export type StoredTenantClaim = {
+  id: string
+  tenancyId: string
+  kind: StoredClaimKind
+  date: string
+  amountCents: number
+  reason: string
+  damageId?: string
+  taxable: boolean
+  note?: string
+}
 // Je Forderung, gerechnet in server/src/tenantClaims.ts (der einen Stelle, GET /api/tenant-claims): Betrag, die Zahlungen
 // der Art „Forderung“ mit dieser Bestimmung und der offene Rest (Betrag minus Zahlungen; unter 0 heißt zu viel gezahlt).
 // `designation` ist der Wert für `Payment.designatedClaim`. Bei der Kleinreparatur ist der Betrag der Anteil des Mieters
@@ -917,6 +938,15 @@ export type TenantClaimView = {
   payments: { paymentId: string; date: string; cents: number }[]
   // Nur bei der Kleinreparatur: die Kostenposition.
   costItemId?: string
+  // Nur bei einer gespeicherten Forderung (#900): ihre Kennung, Grund, Schaden, Steuer, Notiz.
+  claimId?: string
+  reason?: string
+  damageId?: string
+  taxable?: boolean
+  note?: string
+  // Mietrückstand aus einem anderen Programm, seit das Objekt ein Mietkonto führt: Der Rückstand kommt aus dem Mietkonto,
+  // diese Forderung zählt in keiner Summe mehr (offen 0) und steht nur noch zum Löschen da.
+  superseded?: true
 }
 // Zahlungen der Art „Forderung“, deren Ziel es nicht (mehr) gibt (Position gelöscht, Zuordnung entfernt). Sie bleiben
 // gebucht; die Seite bittet, sie einer Forderung zuzuordnen.
@@ -2793,11 +2823,18 @@ export type TaxReceived = {
   // Die Umsatzsteuer im Soll des Jahres (#884), getrennt nach Miete ohne Umlagen und Umlagen, die Angehörigen eigens
   // (wie `relatives`); sie steckt im Soll von `income`. Nur mit Steuerstaffel.
   vatSoll?: TaxVatSoll
-  // Erstattungen der Mieter für Kleinreparaturen (#982), zugeflossen im Jahr (Tag und Betrag der Zahlung an der
-  // Zuordnung): sonstige Einnahme nach § 8 Abs. 1 Satz 2 EStG, in `totalCents` enthalten. Nur ≠ 0.
+  // Erstattungen der Mieter für Kleinreparaturen (#982), zugeflossen im Jahr (Zahlungen der Art „Forderung“ auf die
+  // Reparatur, #1035): sonstige Einnahme nach § 8 Abs. 1 Satz 2 EStG, in `totalCents` enthalten. Nur ≠ 0.
   smallRepairCents?: number
+  // Zahlungen auf gespeicherte Forderungen (#900), die als Einnahme zählen (steuerbar markiert, oder die Forderung gibt
+  // es nicht mehr), auch aus der Kaution verrechnet; in `totalCents` enthalten. Nur ≠ 0.
+  claimCents?: number
+  // Zahlungen auf Forderungen, die als nicht steuerbar markiert sind (Ersatz eines Substanzschadens); nicht in
+  // `totalCents`, nur für den Hinweis. Nur ≠ 0.
+  claimsNotTaxedCents?: number
   // Zeile 32: die Summe der Zeilen, `paidCents` − `turnOfYear.forwardCents` + `turnOfYear.fromPreviousCents` +
-  // `smallRepairCents` (Durchsicht von #312 PR 3, S1: eine Quelle für die maßgebliche Summe; Kleinreparaturen #982).
+  // `smallRepairCents` + `claimCents` (Durchsicht von #312 PR 3, S1: eine Quelle für die maßgebliche Summe;
+  // Kleinreparaturen #982, Forderungen #900).
   totalCents: number
   // Mietzahlungen an ein Mietverhältnis, das der Schnappschuss nicht führt (in `rentCents` und `unallocatedCents`
   // enthalten, aber in keiner Zeile von `byTenancy`); nach `snapshotFor` immer 0.

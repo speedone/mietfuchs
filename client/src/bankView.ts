@@ -23,7 +23,7 @@ export type BankRow = { tx: BankTransactionView; parts: RowPart[]; selected: boo
 export const BANK_TARGET_OPTIONS: readonly { value: RowTarget; label: string }[] = [
   { value: 'rent', label: 'Miete' },
   { value: 'settlement', label: 'Nachzahlung oder Guthaben' },
-  { value: 'claim', label: 'Forderung (Kleinreparatur)' },
+  { value: 'claim', label: 'Forderung (Kleinreparatur, Schaden …)' },
   { value: 'depositReceived', label: 'Kaution erhalten' },
   { value: 'depositRefunded', label: 'Kaution zurückgezahlt' },
   { value: 'existingPayment', label: 'mit erfasster Zahlung verknüpfen' },

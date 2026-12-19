@@ -1,0 +1,77 @@
+// Formular „Forderung anlegen“ im Mietkonto (#900): Schaden, verlorener Schlüssel, Mietrückstand aus einem anderen
+// Programm, Sonstiges. Entscheidungen ohne DOM (tenantClaimForm.test.ts); die Seite rendert nur. Die Prüfungen des Servers
+// stehen in server/src/db/tenantClaims.ts.
+import { fmtEuro, parseEuro } from './api'
+import type { Checked, Problem } from './formProblems'
+import type { StoredClaimKind, TenantClaimView } from './types'
+
+export type TenantClaimForm = {
+  tenancyId: string
+  kind: StoredClaimKind | ''
+  date: string
+  amount: string
+  reason: string
+  damageId: string
+  taxable: boolean
+  note: string
+}
+export type TenantClaimField = 'tenancyId' | 'kind' | 'date' | 'amount' | 'reason' | 'note'
+export type TenantClaimBody = { tenancyId: string; kind: StoredClaimKind; date: string; amountCents: number; reason: string; damageId: string | null; taxable: boolean; note: string | null }
+
+export const STORED_CLAIM_KIND_LABELS: Record<StoredClaimKind, string> = {
+  damage: 'Schaden',
+  key: 'Schlüssel',
+  other: 'Sonstiges',
+  arrears: 'Mietrückstand aus einem anderen Programm',
+}
+
+// Die Arten zur Auswahl. Den Mietrückstand aus einem anderen Programm gibt es nur, solange das Objekt kein Mietkonto führt
+// (sonst kommt der Rückstand von dort, der Server lehnt ab); eine gespeicherte bleibt wählbar, damit das Sichtbare dem
+// Gespeicherten entspricht.
+export function claimKindOptions(keepsLedger: boolean, selected: TenantClaimForm['kind']): { value: TenantClaimForm['kind']; label: string }[] {
+  const kinds: StoredClaimKind[] = ['damage', 'key', 'other', ...(!keepsLedger || selected === 'arrears' ? (['arrears'] as const) : [])]
+  return [{ value: '', label: 'Bitte wählen' }, ...kinds.map((k) => ({ value: k, label: STORED_CLAIM_KIND_LABELS[k] }))]
+}
+
+export function emptyClaimForm(tenancyId: string, today: string): TenantClaimForm {
+  return { tenancyId, kind: '', date: today, amount: '', reason: '', damageId: '', taxable: true, note: '' }
+}
+
+export function claimFormOf(c: Pick<TenantClaimView, 'tenancyId' | 'kind' | 'date' | 'amountCents' | 'reason' | 'damageId' | 'taxable' | 'note'>): TenantClaimForm {
+  return {
+    tenancyId: c.tenancyId, kind: c.kind === 'smallRepair' ? '' : c.kind, date: c.date,
+    amount: fmtEuro(c.amountCents).replace(/\s?€$/, ''), reason: c.reason ?? '', damageId: c.damageId ?? '', taxable: c.taxable ?? true, note: c.note ?? '',
+  }
+}
+
+export function claimBody(form: TenantClaimForm): Checked<TenantClaimBody, TenantClaimField> {
+  const problems: Problem<TenantClaimField>[] = []
+  if (form.tenancyId === '') problems.push({ field: 'tenancyId', text: 'Forderung: Wählen Sie das Mietverhältnis.', short: 'Mietverhältnis fehlt' })
+  if (form.kind === '') problems.push({ field: 'kind', text: 'Forderung: Wählen Sie die Art der Forderung.', short: 'Art fehlt' })
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(form.date)) problems.push({ field: 'date', text: 'Forderung: Geben Sie den Tag der Forderung ein.', short: 'Datum fehlt' })
+  const cents = parseEuro(form.amount)
+  if (cents === null || cents <= 0) problems.push({ field: 'amount', text: 'Forderung: Geben Sie einen Betrag größer als 0 ein, etwa 250,00.', short: 'Betrag fehlt' })
+  if (form.reason.trim() === '') problems.push({ field: 'reason', text: 'Forderung: Nennen Sie den Grund, etwa „Brandfleck im Parkett, Wohnzimmer“.', short: 'Grund fehlt' })
+  if (problems.length > 0 || form.kind === '' || cents === null) return { problems }
+  return {
+    body: {
+      tenancyId: form.tenancyId, kind: form.kind, date: form.date, amountCents: cents, reason: form.reason.trim(),
+      damageId: form.damageId === '' || form.kind === 'arrears' ? null : form.damageId, taxable: form.kind === 'arrears' ? true : form.taxable, note: form.note.trim() === '' ? null : form.note.trim(),
+    },
+  }
+}
+
+// Hinweise im Fenster, je nach Art.
+export const CLAIM_AMOUNT_HINT = 'Den Betrag setzen Sie selbst, etwa nach Rechnung oder Kostenvoranschlag. Einen Abzug „neu für alt“ für ältere Sachen rechnet Mietfuchs nicht.'
+export const CLAIM_TAX_HINT = 'Ersetzt der Mieter Kosten, die Sie als Werbungskosten absetzen (Reparatur, neues Schloss), ist seine Zahlung eine Einnahme. Ersetzt er einen Wertverlust, den Sie nicht beseitigen lassen, ist sie es in der Regel nicht; im Zweifel fragen Sie Ihre Steuerberatung.'
+export const ARREARS_HINT = 'Nur, wenn Sie die Miete nicht in Mietfuchs führen: Tragen Sie den Rückstand mit dem Stand des Tages ein und ändern Sie ihn, wenn sich etwas tut. Zahlungen darauf erfassen Sie in dem anderen Programm. Sobald Sie hier Mieten erfassen, kommt der Rückstand aus dem Mietkonto, und diese Forderung zählt nicht mehr.'
+export const SUPERSEDED_TEXT = 'Zählt nicht mehr: Seit Sie hier Mieten erfassen, kommt der Rückstand aus dem Mietkonto. Löschen Sie diese Forderung, wenn Sie sie nicht mehr brauchen.'
+
+export function claimFormHints(form: Pick<TenantClaimForm, 'kind'>): string[] {
+  if (form.kind === 'arrears') return [ARREARS_HINT]
+  if (form.kind === '') return []
+  return [CLAIM_AMOUNT_HINT]
+}
+
+export const claimSavedText = (body: Pick<TenantClaimBody, 'kind' | 'amountCents'>, isNew: boolean): string =>
+  `Forderung (${STORED_CLAIM_KIND_LABELS[body.kind]}) über ${fmtEuro(body.amountCents)} ${isNew ? 'angelegt' : 'gespeichert'}.`

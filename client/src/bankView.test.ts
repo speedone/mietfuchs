@@ -120,7 +120,7 @@ describe('Entscheidungen', () => {
 describe('Auswahllisten', () => {
   test('Beschriftungen', () => {
     expect(Object.fromEntries(BANK_TARGET_OPTIONS.map((o) => [o.value, o.label]))).toEqual({
-      rent: 'Miete', settlement: 'Nachzahlung oder Guthaben', claim: 'Forderung (Kleinreparatur)', depositReceived: 'Kaution erhalten', depositRefunded: 'Kaution zurückgezahlt',
+      rent: 'Miete', settlement: 'Nachzahlung oder Guthaben', claim: 'Forderung (Kleinreparatur, Schaden …)', depositReceived: 'Kaution erhalten', depositRefunded: 'Kaution zurückgezahlt',
       existingPayment: 'mit erfasster Zahlung verknüpfen', existingDeposit: 'mit erfasster Kautionsbuchung verknüpfen',
     })
     expect(SET_ASIDE_OPTIONS.map((o) => o.label)).toEqual(['Umbuchung zwischen eigenen Konten', 'gehört nicht zur Vermietung', 'Sonstiges'])
@@ -333,7 +333,7 @@ describe('Forderung als Ziel im Kontoauszug (#1035)', () => {
     expect(rowProblem(row)).toBe('Bitte wählen Sie bei „Für Forderung“, auf welche Forderung der Mieter gezahlt hat.')
     expect(targetOptionsFor(tx('x', 8000)).map((o) => o.value)).toContain('claim')
     expect(targetOptionsFor(tx('y', -8000)).map((o) => o.value)).not.toContain('claim')
-    expect(BANK_TARGET_OPTIONS.find((o) => o.value === 'claim')?.label).toBe('Forderung (Kleinreparatur)')
+    expect(BANK_TARGET_OPTIONS.find((o) => o.value === 'claim')?.label).toBe('Forderung (Kleinreparatur, Schaden …)')
   })
 })
 
