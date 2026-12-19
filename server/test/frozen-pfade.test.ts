@@ -43,6 +43,8 @@ const NOT_YET_WRITTEN: Record<string, string> = {
   'letters.*.adjustment.withheld.suggestedCents': 'der Beispielbestand hat keine Vorgaben der Anpassung (api-anschreiben.test.ts, „#947, S-b“)',
   'letters.*.adjustment.withheld.beforeCents': 'der Beispielbestand hat keine Vorgaben der Anpassung (api-anschreiben.test.ts, „#947, S-b“)',
   'letters.*.adjustment.withheld.minCents': 'der Beispielbestand hat keine Vorgaben der Anpassung (api-anschreiben.test.ts, „#947, S-b“)',
+  // #1011: Die Mieternummer trägt das Anschreiben nur, wenn das Mietverhältnis eine hat (`values` selbst steht immer da).
+  'letters.*.values.Mieternummer': 'der Beispielbestand hat keine Mieternummer (api-abrechnung-export.test.ts, api-anschreiben.test.ts, „#1011“)',
   'statements[].invoice': 'der Beispielbestand hat keinen Mieter mit Umsatzsteuer (api-rechnung.test.ts)',
   'statements[].invoice.number': 'der Beispielbestand hat keinen Mieter mit Umsatzsteuer (api-rechnung.test.ts)',
   'statements[].invoice.eInvoiceFile': 'der Beispielbestand hat keinen Mieter mit Umsatzsteuer (api-rechnung.test.ts)',
