@@ -77,12 +77,23 @@ test('Wächter: in „zu tun“ nur, was sich an den Vermieter richtet oder an e
   // Gliederung „Bitte prüfen Sie sie. Eine Gutschrift … wird empfohlen. Öffnen Sie …“).
   assert.deepEqual(noticePartsProblems(`Befund. ${TODO}Bitte prüfen Sie sie. Eine Gutschrift ist jederzeit zulässig und wird empfohlen. Öffnen Sie die Abrechnung.`), [])
   assert.deepEqual(noticePartsProblems(`Befund. ${TODO}Prüfen Sie es. Betrifft es anderes Wasser, ist nichts zu tun.`), [])
+  // #1014, Seite Abrechnung: Ein Weg für den Fall, dass der Vermieter etwas will („Soll …: … anpassen“), ist ein Schritt,
+  // auch ohne „Sie“; ein Bedingungssatz, der nur sagt, was gilt, nicht.
+  assert.deepEqual(noticePartsProblems(`Befund. ${TODO}Soll Ihr Wortlaut auch hier stehen: Text für „Guthaben nach dem Auszug“ anpassen.`), [])
+  assert.match(noticePartsProblems(`Befund. ${TODO}Soll es so bleiben, bucht Mietfuchs nichts.`).join('\n'), /in „zu tun“/)
 })
 
 test('Wächter: ein Befund, der auf die Begründung davor zurückverweist', () => {
   assert.match(noticePartsProblems(`Befund. ${REASON}So steht es in § 2 BetrKV (BGH VIII ZR 1/20). ${FINDING}Deshalb rechnet Mietfuchs ohne sie.`).join('\n'), /Rückverweis/)
   // Auf den Befund davor darf er verweisen.
   assert.deepEqual(noticePartsProblems(`Befund. Deshalb rechnet Mietfuchs ohne sie. ${REASON}So steht es in § 2 BetrKV (BGH VIII ZR 1/20).`), [])
+})
+
+// Durchsicht #1014 (zweiter Schritt): Ein Schritt darf mit einem Hinweis auf Ihre Angaben enden (Anrede mit „Ihr“ mitten
+// im Satz); so bleibt der Satz zur Steuerberatung hinter dem Schritt, statt als Befund vor ihn zu rücken.
+test('Wächter: Anrede mit „Ihr“ in „zu tun“', () => {
+  assert.deepEqual(noticePartsProblems(`Befund zugestimmt hat. ${TODO}Dafür muss der Mieter zustimmen. Mietfuchs rechnet mit Ihren Angaben und ersetzt keine Steuerberatung.`), [])
+  assert.match(noticePartsProblems(`Befund. ${TODO}Tragen Sie es ein. Mietfuchs rechnet mit den Angaben.`).join('\n'), /in „zu tun“/)
 })
 
 test('Wächter: ein Fundstellensatz im Befund, auf den der nächste Satz zurückverweist, bleibt erlaubt', () => {

@@ -8,6 +8,7 @@ import { payDateOf } from '../../shared/letterDates.ts'
 import { undistributedItems, type Undistributed } from './undistributed'
 import { fmtDate, fmtEuro } from './api'
 import { countOf } from '../../shared/wording.ts'
+import { NO_MARKS, type TextMarks } from '../../shared/noticeText.ts'
 import { localToday } from './periodForm'
 
 // Eine Antwort von /api/letter-texts, wie sie sein soll; ein älterer Server oder eine Testattrappe liefert
@@ -300,15 +301,17 @@ export function senderMissing(p: { sender: string, signature: string | null, pap
   if (p.paper) return false
   return p.sender.trim() === '' && (p.signature ?? '').trim() === ''
 }
-export const SENDER_MISSING_TEXT =
-  'Im Anschreiben steht kein Name des Vermieters: Gedruckt werden weder Absender noch Unterschrift. ' +
-  'Eine Anpassung der Vorauszahlungen nach § 560 Abs. 4 BGB braucht Textform, und dafür muss die Person des Erklärenden genannt sein (§ 126b BGB). ' +
-  'Tragen Sie Ihren Namen in den Einstellungen unter „Name des Vermieters“ ein oder, nur für dieses Objekt, in den Stammdaten beim Objekt.'
 // Abgeschlossen ist der Absender eingefroren (Durchsicht): Ein Name in den Einstellungen ändert das Anschreiben nicht mehr.
-export const SENDER_MISSING_CLOSED_TEXT =
-  'Im abgeschlossenen Anschreiben steht kein Name des Vermieters: Gedruckt werden weder Absender noch Unterschrift. ' +
-  'Eine Anpassung der Vorauszahlungen nach § 560 Abs. 4 BGB braucht Textform, und dafür muss die Person des Erklärenden genannt sein (§ 126b BGB). ' +
-  'Absender und Unterschrift sind mit der Abrechnung eingefroren: Bitte wieder öffnen, Ihren Namen eintragen und erneut abschließen.'
+// `m`: Marken der Gliederung für den Hinweis der Seite Abrechnung (#1014, pageNotices.ts); die Texte selbst ohne.
+export const senderMissingText = (closed: boolean, m: TextMarks = NO_MARKS): string => closed
+  ? 'Im abgeschlossenen Anschreiben steht kein Name des Vermieters: Gedruckt werden weder Absender noch Unterschrift. ' +
+    'Eine Anpassung der Vorauszahlungen nach § 560 Abs. 4 BGB braucht Textform, und dafür muss die Person des Erklärenden genannt sein (§ 126b BGB). ' +
+    `${m.todo}Absender und Unterschrift sind mit der Abrechnung eingefroren: Bitte wieder öffnen, Ihren Namen eintragen und erneut abschließen.`
+  : 'Im Anschreiben steht kein Name des Vermieters: Gedruckt werden weder Absender noch Unterschrift. ' +
+    'Eine Anpassung der Vorauszahlungen nach § 560 Abs. 4 BGB braucht Textform, und dafür muss die Person des Erklärenden genannt sein (§ 126b BGB). ' +
+    `${m.todo}Tragen Sie Ihren Namen in den Einstellungen unter „Name des Vermieters“ ein oder, nur für dieses Objekt, in den Stammdaten beim Objekt.`
+export const SENDER_MISSING_TEXT = senderMissingText(false)
+export const SENDER_MISSING_CLOSED_TEXT = senderMissingText(true)
 
 // Systemprüfung: Ohne IBAN (Einstellungen bzw. Objekt) bittet der Satz zur Nachzahlung um Überweisung, ohne ein Konto zu
 // nennen ({Konto} wird leer). Geprüft wird, was im Anschreiben steht, abgeschlossen also das eingefrorene: die eingesetzte
@@ -325,11 +328,12 @@ export function ibanMissing(p: { balanceCents: number, iban: string | null | und
   return !IBAN_IN_TEXT.test(text) && text.split(/(?<=[.!?])\s+/).some(asksForTransfer)
 }
 export const IBAN_MISSING_TITLE = 'Bankverbindung fehlt'
-export const IBAN_MISSING_TEXT =
-  'Das Anschreiben bittet um Überweisung der Nachzahlung, nennt aber kein Konto: Es ist keine IBAN eingetragen. ' +
-  'Tragen Sie die IBAN in den Einstellungen ein oder, nur für dieses Objekt, in den Stammdaten beim Objekt. ' +
-  'Zahlt der Mieter bar oder per Lastschrift, ändern Sie stattdessen den Satz zur Nachzahlung über „Anschreiben bearbeiten“.'
-// Abgeschlossen ist der Satz eingefroren: Eine IBAN in den Einstellungen ändert das Anschreiben nicht mehr.
-export const IBAN_MISSING_CLOSED_TEXT =
-  'Das abgeschlossene Anschreiben bittet um Überweisung der Nachzahlung, nennt aber kein Konto. ' +
-  'Der Satz ist mit der Abrechnung eingefroren: Bitte wieder öffnen, die IBAN eintragen und erneut abschließen, oder nennen Sie dem Mieter das Konto auf anderem Weg.'
+// Abgeschlossen ist der Satz eingefroren: Eine IBAN in den Einstellungen ändert das Anschreiben nicht mehr. `m` wie oben.
+export const ibanMissingText = (closed: boolean, m: TextMarks = NO_MARKS): string => closed
+  ? 'Das abgeschlossene Anschreiben bittet um Überweisung der Nachzahlung, nennt aber kein Konto. ' +
+    `${m.todo}Der Satz ist mit der Abrechnung eingefroren: Bitte wieder öffnen, die IBAN eintragen und erneut abschließen, oder nennen Sie dem Mieter das Konto auf anderem Weg.`
+  : 'Das Anschreiben bittet um Überweisung der Nachzahlung, nennt aber kein Konto: Es ist keine IBAN eingetragen. ' +
+    `${m.todo}Tragen Sie die IBAN in den Einstellungen ein oder, nur für dieses Objekt, in den Stammdaten beim Objekt. ` +
+    'Zahlt der Mieter bar oder per Lastschrift, ändern Sie stattdessen den Satz zur Nachzahlung über „Anschreiben bearbeiten“.'
+export const IBAN_MISSING_TEXT = ibanMissingText(false)
+export const IBAN_MISSING_CLOSED_TEXT = ibanMissingText(true)

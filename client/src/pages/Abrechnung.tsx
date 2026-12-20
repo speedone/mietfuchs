@@ -24,7 +24,7 @@ import { PRINT_KEYS, PRINT_STALE_FIELDS, seenPart, settingsStaleText, staleCurre
 import { useSaving } from '../useSaving'
 import DraftActions from '../components/DraftActions'
 import { FieldMessage } from '../components/Field'
-import { effectiveLandlord, footerLine, formerRecipientLines, letterhead, addressCheck, addressFieldWarning, addressNotice, recipientLines, returnLine } from '../landlord'
+import { effectiveLandlord, footerLine, formerRecipientLines, letterhead, addressCheck, recipientLines, returnLine } from '../landlord'
 import { entranceOf, premisesOf } from '../../../shared/landlord.ts'
 import { localToday } from '../periodForm'
 import { landlordReasonText } from '../landlordReasons'
@@ -34,13 +34,14 @@ import { deadlineView, historyView, type HistoryEntry } from '../settlementHisto
 import { sentAtChangeQuestion, sentAtRefusal } from '../sentAtStep'
 import { costBasisText, personsText } from '../statementView'
 import { legalBasisLines, noticesOf, noticeTarget, type NoticeTab } from '../notices'
-import { CalcNotice, CalcNoticeGroup, NoticeBox, NoticeGroup } from '../components/Notice'
+import { CalcNotice, CalcNoticeGroup, NoticeBox, NoticeGroup, OpenNotice } from '../components/Notice'
 import { groupNotices, noticePeople } from '../noticeGroups'
 import PrintDrawer, { type PrintScope } from '../components/PrintDrawer'
 import { ADJUSTMENT_NOTE, withheldLetterNote, alreadyAppliesNote, announcedAdjustment, checkList, endsBeforeNote, checkZones, hintSummary, neighbors, prepaymentBasisNote, tenantResult, tenantRows, carryParts } from '../settlementOverview'
 import { settlementTotals } from '../../../shared/settlementTotals.ts'
 import CarryNote, { NoteText } from '../components/CarryNote'
 import { undistributedDeadlineNotice, undistributedOf } from '../undistributed'
+import { addressFieldNotice, addressPageNotice, backPaymentDebitNotice, creditMovedOutNotice, ibanNotice, letterLongNotice, logoSpaceNotice, paperBrowserNotice, returnLineNotice, senderNotice, takenConflictPageNotice } from '../pageNotices'
 import PageHeader from '../components/PageHeader'
 import EmptyState from '../components/EmptyState'
 import { emptySettlement, startStep } from '../emptyStock'
@@ -68,7 +69,7 @@ import { closeErrorsQuestion, closeMessage, closeWarnings, creditArrearsQuestion
 import { co2Block } from '../co2View'
 import { categoryLabelOf } from '../../../shared/includesWater.ts'
 import { calendarPeriod } from '../../../shared/period.ts'
-import { BACK_PAYMENT_DEBIT_PAGE_TEXT, CREDIT_MOVED_OUT_PAGE_TEXT, offsetOffer, offsetYearEndHint } from '../letterForm'
+import { offsetOffer, offsetYearEndHint } from '../letterForm'
 import { adjustFromFor, backPaymentTextUnused, creditTextUnused, debitDateOf, letterPrintDays, mergeLetterTexts, printFieldValues, printsLetter, renderLetterText, invoiceColumns, invoiceFooter, invoiceMark, invoiceNotes, invoiceSummary, INVOICE_COLUMN_LABELS, letterVatFieldsFor } from '../../../shared/letter.ts'
 import Card from '../components/Card'
 import TenantOverviewEntry, { TenantOverviewLauncher } from '../components/TenantOverviewEntry'
@@ -76,7 +77,7 @@ import MoreRow from '../components/MoreRow'
 import ControlView from '../components/ControlView'
 import Letter, { PrintPages, StatementHead } from '../components/Letter'
 import LetterDesignDrawer, { designSummary, sendLetterDesign } from '../components/LetterDesignDrawer'
-import { PAPER_PAGE_CSS, asLetterDesigns, canPagePaper, designKey, logoPrintNote, paperVars, printDesign, printedDesign, type LoadedDesign } from '../letterDesignView'
+import { PAPER_PAGE_CSS, asLetterDesigns, canPagePaper, designKey, paperVars, printDesign, printedDesign, type LoadedDesign } from '../letterDesignView'
 import { designImage } from '../letterPaper'
 import type { LetterDesigns } from '../../../shared/types.ts'
 import { LegacyHead, legacyHeadLine, legacyReceiptsText, LegacyResult } from '../components/LegacyStatement'
@@ -89,8 +90,8 @@ import { DEFAULT_ADJUST_RULES, effectiveAdjustRules, steppedSuggestion, withheld
 import { effectiveLetterDates } from '../../../shared/letterDates.ts'
 import { adjustFromSource } from '../letterDatesForm'
 import PrepaymentStepsCard from '../components/PrepaymentStepsCard'
-import { announcedBefore, sentMonthLines, takenConflictNotice } from '../prepaymentSteps'
-import { asTemplates, balanceLabel, correctionLine, footnoteText, letterDateOf, infoRows, labor35aTable, labor35aNotApplicable, letterOf, letterParagraphs, RETURN_LINE_MAX, resultRows, statementParagraphs, returnLineTooLong, IBAN_MISSING_CLOSED_TEXT, IBAN_MISSING_TEXT, IBAN_MISSING_TITLE, ibanMissing, SENDER_MISSING_CLOSED_TEXT, SENDER_MISSING_TEXT, senderMissing, statementHeadRows, printsAsInvoice, payOnOf, tenantNumberShown } from '../letterView'
+import { announcedBefore, sentMonthLines } from '../prepaymentSteps'
+import { asTemplates, balanceLabel, correctionLine, footnoteText, letterDateOf, infoRows, labor35aTable, labor35aNotApplicable, letterOf, letterParagraphs, resultRows, statementParagraphs, returnLineTooLong, ibanMissing, senderMissing, statementHeadRows, printsAsInvoice, payOnOf, tenantNumberShown } from '../letterView'
 
 type Props = {
   settings: Settings | null
@@ -112,9 +113,6 @@ export const LETTER_CHOICE_NOTE = 'Anschreiben: gilt nur für diesen Druck. Die 
 
 // Warnungen der Seite vor dem Druck (#415), am Brief des Mieters und in „Zu prüfen“ mit demselben Wortlaut.
 // Druck in Safari (#286): WebKit nimmt die Ränder der ersten Seite für alle Seiten (letterDesignView.ts, `canPagePaper`).
-const PAPER_BROWSER_TEXT = 'Dieser Browser (etwa Safari) kann die Ränder nicht je Druckseite unterscheiden; mit Briefpapier stünde der Text der Folgeseiten im Kopf oder Fuß des Papiers. Gedruckt wird deshalb wie ohne Briefpapier: mit Seitenrand und Absender oben, die Fußzeile mit Kontakt und Bank nur, wenn sie eingeschaltet ist. Mit Briefpapier drucken Sie in einem aktuellen Chrome, Edge oder Firefox.'
-const LETTER_LONG_TEXT = 'Das Anschreiben ist voraussichtlich länger als eine Seite und druckt auf der nächsten weiter. Soll es auf eine Seite passen, kürzen Sie die Texte über „Anschreiben bearbeiten“.'
-const returnLineText = (line: string) => `Die Rücksendeangabe über der Anschrift hat ${line.trim().length} Zeichen; im Fensterfeld passen rund ${RETURN_LINE_MAX} in zwei kleine Zeilen, der Rest würde abgeschnitten. Kürzen Sie den Namen oder die Anschrift des Vermieters (Einstellungen bzw. beim Objekt).`
 // Eine Liste für „keine gebuchten Belege“, damit die Memos daran nicht bei jedem Rendern neu rechnen (#470).
 const NO_BOOKED_FILES: BookedFiles = new Map()
 
@@ -379,7 +377,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
           <li key={i}>
             {/* Mehrere Fehler können zum selben Ziel führen; der Titel unterscheidet die Knöpfe (#319, K1). */}
             <strong id={`close-error-${i}`}>{n.title || n.text}</strong>
-            {n.title && <div>{n.text}</div>}
+            {/* #1014: gegliedert und ganz offen (in der Rückfrage wird nichts eingeklappt) */}
+            {n.title && <OpenNotice notice={n} />}
             {target && onNavigate && (
               <div><button type="button" className="btn secondary notice-action" aria-describedby={`close-error-${i}`} onClick={() => onFix(target)}>{target.label}</button></div>
             )}
@@ -913,34 +912,30 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   function pageChecks(v: ReturnType<typeof viewOf>): Notice[] {
     const out: Notice[] = []
     const who = `${v.st.tenantName}, ${v.st.unitName}`
-    if (v.addressState) {
-      const a = addressNotice(v.addressState, v.st.tenantName, v.st.unitName)
-      out.push({ code: 'page.address', level: 'warning', title: a.title, text: a.text, ...(v.addressState === 'former' ? { subject: { kind: 'tenancy', id: v.st.tenancyId } } : {}) })
-    }
-    if (v.showLetter && exceedsOnePage(v.paragraphs.map((p) => p.text), v.paymentQr ? PAYMENT_QR_LINES : 0)) {
-      out.push({ code: 'page.letter-long', level: 'warning', title: `Anschreiben länger als eine Seite (${who})`, text: LETTER_LONG_TEXT })
-    }
-    if (v.head && returnLineTooLong(v.head.returnLine)) out.push({ code: 'page.return-line', level: 'warning', title: 'Rücksendeangabe zu lang', text: returnLineText(v.head.returnLine) })
-    const field = v.head ? addressFieldWarning(v.head.recipient) : null
-    if (field) out.push({ code: 'page.address-field', level: 'warning', title: `Anschrift zu lang für das Fensterfeld (${who})`, text: field })
+    // #1014: gegliedert wie die Hinweise der Berechnung (pageNotices.ts)
+    if (v.addressState) out.push(addressPageNotice(v.addressState, v.st.tenantName, v.st.unitName, v.st.tenancyId))
+    if (v.showLetter && exceedsOnePage(v.paragraphs.map((p) => p.text), v.paymentQr ? PAYMENT_QR_LINES : 0)) out.push(letterLongNotice(who))
+    if (v.head && returnLineTooLong(v.head.returnLine)) out.push(returnLineNotice(v.head.returnLine))
+    const field = v.head ? addressFieldNotice(who, v.head.recipient) : null
+    if (field) out.push(field)
     // Absender fehlt (Praxistest) bis zum Versand. Abgeschlossen ist der Absender eingefroren, dann hilft nur Wiederöffnen
     // (Durchsicht). Je Abrechnung einmal (uniqueChecks), denn der Absender ist bei allen Mietern derselbe. Solange das
     // Briefpapier noch lädt, gilt es als da (Durchsicht: sonst blinkte der Hinweis kurz auf).
     const signature = v.showLetter ? v.paragraphs.find((p) => p.block === 'signature')?.text ?? '' : ''
     const paper = !!v.head?.paper || (!design.ready && !!planned.paper)
     if (!data?.closed?.sentAt && v.head && senderMissing({ sender: v.head.sender, signature, paper })) {
-      out.push({ code: 'page.sender', level: 'warning', title: 'Absender fehlt', text: data?.closed ? SENDER_MISSING_CLOSED_TEXT : SENDER_MISSING_TEXT })
+      out.push(senderNotice(!!data?.closed))
     }
     // Systemprüfung: Der Satz zur Nachzahlung bittet um Überweisung, aber das Anschreiben trägt keine IBAN (abgeschlossen die
     // eingefrorene). Nur bei den Mietern mit Nachzahlung, bis zum Versand, nicht mit Briefpapier; ein Hinweis, keine Sperre
     // (letterView.ts).
     const backPayment = (v.showLetter ? v.paragraphs : v.underTable).find((p) => p.block === 'backPayment')?.text
     if (!data?.closed?.sentAt && v.letter && ibanMissing({ balanceCents: v.st.balanceCents, iban: v.letter.values?.IBAN, sentence: backPayment, paper })) {
-      out.push({ code: 'page.iban', level: 'warning', title: IBAN_MISSING_TITLE, text: data?.closed ? IBAN_MISSING_CLOSED_TEXT : IBAN_MISSING_TEXT })
+      out.push(ibanNotice(!!data?.closed))
     }
     // #762, Durchsicht M1: Der Brief kündigt etwas anderes an als die schon übernommene Stufe; er nennt dann einen neuen Monat.
     const conflict = data?.closed ? undefined : data?.takenConflicts?.find((c) => c.tenancyId === v.st.tenancyId)
-    if (conflict) out.push({ code: 'page.taken-step', level: 'warning', ...takenConflictNotice(conflict), subject: { kind: 'tenancy', id: v.st.tenancyId } })
+    if (conflict) out.push(takenConflictPageNotice(conflict))
     // Rechtliche Ergänzung (#762): Beim vorläufigen Stand die Abrechnungsfrist, für alle betroffenen Mieter derselbe Text
     // (die ganze Abrechnung, `uniqueChecks` nennt ihn einmal).
     const deadlineNotice = v.undistributed && data ? undistributedDeadlineNotice(undistributedOf(data) ?? v.undistributed) : null
@@ -949,12 +944,12 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     // solange die Abrechnung offen ist (danach ist der Text eingefroren).
     if (!data?.closed && v.letter?.ended && v.st.balanceCents > 0
       && creditTextUnused({ installation: templates?.installation, property: templates?.property, own: tenancyLetters[v.st.tenancyId]?.texts })) {
-      out.push({ code: 'page.credit-moved-out', level: 'hint', title: `Eigener Text zum Guthaben gilt nicht nach dem Auszug (${who})`, text: CREDIT_MOVED_OUT_PAGE_TEXT })
+      out.push(creditMovedOutNotice(who))
     }
     // #945, Durchsicht: Ebenso ein eigener Text zur Nachzahlung bei Lastschrift (auch der des Mieters, er wird nicht übertragen).
     if (!data?.closed && v.letter?.debit && v.st.balanceCents < 0
       && backPaymentTextUnused({ installation: templates?.installation, property: templates?.property, own: tenancyLetters[v.st.tenancyId]?.texts })) {
-      out.push({ code: 'page.back-payment-debit', level: 'hint', title: `Eigener Text zur Nachzahlung gilt nicht bei Lastschrift (${who})`, text: BACK_PAYMENT_DEBIT_PAGE_TEXT })
+      out.push(backPaymentDebitNotice(who))
     }
     return out
   }
@@ -1014,10 +1009,10 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     ? 'Belegkopien werden noch vorbereitet …'
     : !design.ready ? 'Logo und Briefpapier werden noch vorbereitet …' : null
   const printWarnings = uniqueChecks(printViews.flatMap(pageChecks))
-  if (planned.paperSkipped) printWarnings.push({ code: 'page.paper-browser', level: 'info', title: 'Briefpapier druckt dieser Browser nicht', text: PAPER_BROWSER_TEXT })
+  if (planned.paperSkipped) printWarnings.push(paperBrowserNotice())
   // #691: Logo auf Briefpapier ohne oder mit wenig Platz; wer die Einstellung schon hat, erfährt es hier.
-  const logoNote = logoPrintNote(planned.logoSpace)
-  if (logoNote) printWarnings.push({ code: 'page.logo-space', level: 'info', ...logoNote })
+  const logoNote = logoSpaceNotice(planned.logoSpace)
+  if (logoNote) printWarnings.push(logoNote)
 
   const stateActions = data && (
             <div ref={sentAtCard} {...jumpAt('sentAt', 'flex flex-wrap items-end justify-end gap-2')}>
@@ -1143,7 +1138,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
       {/* Teil 2b: Mit Briefpapier ohne Seitenrand, das Papier der Folgeseiten einmal für alle Druckseiten. */}
       {design.paper && <style>{PAPER_PAGE_CSS}</style>}
       {/* Auch für Strg+P und das Menü des Browsers, nicht nur im Fenster „Drucken“ (Durchsicht K2 zu PR #443). */}
-      {planned.paperSkipped && <NoticeBox level="info" className="no-print" title="Briefpapier druckt dieser Browser nicht" action={PAPER_BROWSER_TEXT} />}
+      {planned.paperSkipped && <CalcNotice className="no-print" notice={paperBrowserNotice()} />}
       {missingDesign.length > 0 && (
         <NoticeBox
           level="warning"
@@ -1446,14 +1441,14 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
             const vatInvoice = printsAsInvoice(st, undistributed, legacy)
             const vatColumns = vatInvoice && invoiceColumns(st)
             const span = vatColumns ? 5 : 3
+            const fieldNotice = head ? addressFieldNotice(null, head.recipient) : null
             return (
             <div key={st.tenancyId} className={`card statement ${printId === st.tenancyId || pdfTarget === st.tenancyId ? 'print-target' : ''}${design.paper ? ' paper-print' : ''}${hidden ? ' statement-hidden' : ''}`} style={design.margins ? paperVars(design.margins) : undefined}>
+              {/* #1014: dieselben gegliederten Hinweise wie in „Zu prüfen“ (pageNotices.ts) */}
               {addressState && (
-                <NoticeBox
-                  level="warning"
+                <CalcNotice
                   className="no-print"
-                  title={addressNotice(addressState, st.tenantName, st.unitName).title}
-                  action={addressNotice(addressState, st.tenantName, st.unitName).text}
+                  notice={addressPageNotice(addressState, st.tenantName, st.unitName, st.tenancyId)}
                   fix={onNavigate && addressState === 'former' ? { label: 'Hier beheben → Stammdaten', onClick: () => onNavigate('stammdaten', { kind: 'tenancy', id: st.tenancyId }) } : null}
                 />
               )}
@@ -1463,7 +1458,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                 <>
                   <Letter {...head} paragraphs={paragraphs} footer={footerText} paymentQr={paymentQr} />
                   {exceedsOnePage(paragraphs.map((p) => p.text), paymentQr ? PAYMENT_QR_LINES : 0) && (
-                    <NoticeBox level="warning" className="no-print" title="Anschreiben länger als eine Seite" action={LETTER_LONG_TEXT} />
+                    <CalcNotice className="no-print" notice={letterLongNotice(null)} />
                   )}
                 </>
               ) : head ? (
@@ -1472,15 +1467,13 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                 <LegacyHead sender={letterhead(landlord?.landlordName, property)} date={letterDate} recipient={formerRecipientLines(st.tenantName, st.unitName, tenancy, property)} />
               )}
               {head && returnLineTooLong(head.returnLine) && (
-                <NoticeBox level="warning" className="no-print" title="Rücksendeangabe zu lang" action={returnLineText(head.returnLine)} />
+                <CalcNotice className="no-print" notice={returnLineNotice(head.returnLine)} />
               )}
               {/* Durchsicht: auch in der Vorschau des Mieters, wo „Zu prüfen“ nicht steht. */}
               {pageChecks(v).filter((n) => n.code === 'page.sender' || n.code === 'page.iban').map((n) => (
-                <NoticeBox key={n.code} level="warning" className="no-print" title={n.title} action={n.text} fix={fixOf(n)} />
+                <CalcNotice key={n.code} className="no-print" notice={n} fix={fixOf(n)} />
               ))}
-              {head && addressFieldWarning(head.recipient) && (
-                <NoticeBox level="warning" className="no-print" title="Anschrift zu lang für das Fensterfeld" action={addressFieldWarning(head.recipient) ?? ''} />
-              )}
+              {fieldNotice && <CalcNotice className="no-print" notice={fieldNotice} />}
               <PrintPages footnote={footnote} paper={!!design.paper} follow={design.follow}>
               {/* Nur im Druck, solange Fehler offen sind; deckt auch Strg+P ab (Durchsicht S2 zu #341). Ohne Anschreiben
                   steht der Vermerk schon im Kopf. */}

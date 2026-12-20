@@ -93,6 +93,20 @@ export function CalcNotice({ notice, fix, className }: { notice: Notice, fix?: F
   )
 }
 
+// Ein Hinweis ganz offen, wo nichts eingeklappt wird (Rückfrage beim Abschließen, Rechnung noch nicht ausgestellt). Seit
+// #1014 gegliedert: Befund, „zu tun“ und Begründung je ein Absatz in dieser Folge, wie `CalcNotice` sie zeigt; ohne Teile
+// der Text wie bisher.
+export function OpenNotice({ notice }: { notice: Pick<Notice, 'text' | 'finding' | 'todo' | 'reason'> }) {
+  if (!notice.finding) return <div>{notice.text}</div>
+  return (
+    <>
+      <div data-part="finding">{notice.finding}</div>
+      {notice.todo && <div data-part="todo">{notice.todo}</div>}
+      {notice.reason && <div data-part="reason">{notice.reason}</div>}
+    </>
+  )
+}
+
 // Mehrere Hinweise einer Stufe zusammengefasst in einer aufklappbaren Zeile („3 Hinweise (…)“), darin die Hinweise.
 export function NoticeGroup({ level, summary, children }: { level: NoticeLevel, summary: ReactNode, children: ReactNode }) {
   return (
