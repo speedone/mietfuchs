@@ -54,6 +54,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#1010](https://github.com/speedone/mietfuchs/issues/1010)).
 ### Hinzugefügt
 
+- Kontoauszug: Fragt die Vorschau beim Einlesen auf einem Konto für Mieteingänge nach einem Eingang von unbekannter
+  IBAN und nennt dessen Verwendungszweck die Mieternummer genau eines Mietverhältnisses (über alle Objekte), ist die
+  Antwort mit diesem Mietverhältnis vorbelegt und die Nummer als Grund genannt; Sie bestätigen mit „Einlesen“. Nummern
+  aus ein oder zwei Zeichen, ohne Ziffer oder wie eine Jahreszahl zählen nur direkt hinter „Mieternummer“ oder
+  „Mieter-Nr.“; in einer IBAN, einem Datum oder einem Betrag zählt keine. Steht dieselbe Nummer an mehreren laufenden
+  Mietverhältnissen, schlägt die Nummer nichts vor ([#1085](https://github.com/speedone/mietfuchs/issues/1085)).
 - Mieterhöhung für mehrere Wohnungen: In „Mieterhöhungen im Überblick“ wählen Sie Mietverhältnisse aus und bilden mit
   „Gruppe bilden“ eine Gruppe. Die drei Vergleichswohnungen und die Bestätigungen tragen Sie einmal ein, je Wohnung nur
   ihre Merkmale, ihre Ausstattung und den Empfänger. Vor dem Anlegen steht je Wohnung der mögliche Mehrbetrag, „Nicht möglich“ mit Grund

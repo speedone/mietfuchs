@@ -1670,8 +1670,9 @@ async function bankPlanOf(db: Database, req: Request): Promise<BankPlan> {
 }
 const bankPreview = ({ plan, token }: BankPlan) =>
   ({ questions: plan.questions, findings: plan.findings, summary: plan.summary, sentence: plan.sentence, ready: plan.ready, token })
-// Zu jeder Rückfrage nach einem Eingang ein Vorschlag, wenn Name und Betrag zu genau einem Mietverhältnis passen
-// (bank/importSuggest.ts). Nur in der Antwort der Vorschau; Plan und Prüfmarke bleiben, wie sie sind.
+// Zu jeder Rückfrage nach einem Eingang ein Vorschlag, wenn die Mieternummer im Zweck (#1085, über alle Objekte) oder
+// Name und Betrag zu genau einem Mietverhältnis passen (bank/importSuggest.ts). Nur in der Antwort der Vorschau; Plan
+// und Prüfmarke bleiben, wie sie sind.
 async function withSuggestions(db: Database, preview: ReturnType<typeof bankPreview>): Promise<ReturnType<typeof bankPreview>> {
   const entries = preview.questions.filter((q) => q.type === 'entry')
   if (entries.length === 0) return preview
@@ -1681,7 +1682,7 @@ async function withSuggestions(db: Database, preview: ReturnType<typeof bankPrev
   }))
   const [soll, rows] = await Promise.all([
     bankLedgerOf(db, years, { sollOnly: true }).then((l) => l.monthlySollCents),
-    db.select({ id: tenanciesTable.id, tenantName: tenanciesTable.tenantName, start: tenanciesTable.start, end: tenanciesTable.end }).from(tenanciesTable),
+    db.select({ id: tenanciesTable.id, tenantName: tenanciesTable.tenantName, start: tenanciesTable.start, end: tenanciesTable.end, tenantNumber: tenanciesTable.tenantNumber }).from(tenanciesTable),
   ])
   return {
     ...preview,

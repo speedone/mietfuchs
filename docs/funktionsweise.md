@@ -465,8 +465,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
 9. **Kontoauszug** (im Mietkonto der Reiter „Kontoauszug“): Den Auszug deiner Bank als Datei einlesen (camt.052, camt.053, camt.054 oder MT940,
    auch mehrere in einem ZIP). Eine Vorschau zeigt, was gespeichert wird, und fragt nach, wo Mietfuchs es
    nicht weiß: ein Konto, das noch nie eingelesen wurde, und ein Eingang von einer unbekannten IBAN
-   (Mieteingang, Kaution oder privat). Passen Name und Betrag zu genau einem Mietverhältnis, ist die
-   Antwort vorbelegt; bestätigt wird sie erst mit „Einlesen“. „Alle übrigen als privat“ beantwortet den Rest in
+   (Mieteingang, Kaution oder privat). Nennt der Verwendungszweck die Mieternummer genau eines Mietverhältnisses
+   oder passen Name und Betrag zu genau einem, ist die Antwort vorbelegt; bestätigt wird sie erst mit „Einlesen“. „Alle übrigen als privat“ beantwortet den Rest in
    einem Klick, und ein reines Vermieterkonto legst du gleich mit „Ja, ein Konto nur für die Vermietung“ an; dann
    gibt es keine Rückfragen zu Eingängen, und „Alle Ausgänge ohne Vorschlag beiseitelegen“ räumt nach dem Buchen die
    übrigen Ausgänge weg. Mit „Dieses Konto als Zahler merken“ fragt

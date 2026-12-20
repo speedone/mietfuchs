@@ -294,6 +294,26 @@ test('Kontoauszug: die Rückfrage schlägt das Mietverhältnis vor, wenn Name un
   assert.equal((await plan(s)).token, p.token)
 }))
 
+// #1085: Mieternummer im Verwendungszweck. Der Zahler heißt anders als der Mieter; die Nummer steht beim Mietverhältnis
+// eines anderen Objekts als dem gewählten, gesucht wird über alle.
+test('Kontoauszug: nennt der Verwendungszweck die Mieternummer genau eines Mietverhältnisses, schlägt die Rückfrage es vor', () => withServer(async (s) => {
+  const other = await s.api<{ id: string }>('/api/properties', { method: 'POST', body: JSON.stringify({ name: 'Zweites Haus' }) })
+  const unit = await s.api<Unit>(`/api/units?property=${other.id}`, { method: 'POST', body: JSON.stringify({ name: 'OG', areaM2: 60, participates: true, propertyId: other.id }) })
+  const t = await s.api<Tenancy>(`/api/tenancies?property=${other.id}`, {
+    method: 'POST',
+    body: JSON.stringify({ unitId: unit.id, tenantName: 'Max Muster', tenantNumber: 'W-4711', persons: 1, start: '2025-01-01', end: null,
+      prepayments: [{ from: '2025-01', monthlyCents: 15000 }], prepaymentOverrides: {}, baseRents: [{ from: '2025-01', monthlyCents: 70000 }] }),
+  })
+  const file = Buffer.from(JUNE.toString('utf8').replace('Miete Juni Whg EG', 'Miete Juni Mieternummer W-4711'))
+  const res = await planRaw(s, file)
+  assert.equal(res.status, 200, await res.clone().text())
+  const p = await res.json() as Preview
+  const entries = p.questions.filter((q): q is EntryQuestion => (q as EntryQuestion).type === 'entry')
+  assert.equal(entries.length, 2)
+  const withNumber = entries.filter((q) => q.suggestion !== undefined)
+  assert.deepEqual(withNumber.map((q) => q.suggestion), [{ tenancyId: t.id, reason: 'Mieternummer W-4711 im Verwendungszweck passt zu Max Muster.' }])
+}))
+
 test('Kontoauszug: ein gemerkter Zahler lässt sich ansehen und entfernen; danach fragt das Einlesen wieder', () => withServer(async (s) => {
   const t = await tenancyWithoutIban(s)
   const first = await plan(s)

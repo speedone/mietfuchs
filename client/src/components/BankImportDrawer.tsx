@@ -70,9 +70,9 @@ export default function BankImportDrawer({ file, tenancies, onClose, onDone }: {
     }
     setAnswers((a) => ({ ...a, [key]: { ...a[key], ...patch } }))
   }
-  // Neue Fragen kommen dazu. Trägt eine neue Frage einen Vorschlag des Servers (Name und Betrag passen zu genau einem
-  // Mietverhältnis), steht er als Antwort darin, solange noch keine gegeben ist; „Einlesen“ bestätigt ihn, der Grund
-  // steht am Feld.
+  // Neue Fragen kommen dazu. Trägt eine neue Frage einen Vorschlag des Servers (Mieternummer im Zweck oder Name und
+  // Betrag passen zu genau einem Mietverhältnis), steht er als Antwort darin, solange noch keine gegeben ist;
+  // „Einlesen“ bestätigt ihn, der Grund steht am Feld.
   const merge = (p: BankImportPreview) => {
     setQuestions((qs) => [...qs, ...p.questions.filter((q) => !qs.some((x) => questionKey(x) === questionKey(q)))])
     const suggested = p.questions.flatMap((q) => (q.type === 'entry' && q.suggestion ? [{ key: questionKey(q), q, s: q.suggestion }] : []))

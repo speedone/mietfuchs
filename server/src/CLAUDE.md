@@ -2347,6 +2347,20 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   Anrede, Umlaute umschrieben, in beliebiger Reihenfolge) und Betrag (Monats-Soll des Buchungsmonats, des Vor- oder
   Folgemonats) zu genau einem Mietverhältnis, trägt die Frage `suggestion`; der Client belegt die Antwort damit vor.
   Nur der Name ist kein Beleg. Der Vorschlag kommt erst in der Route dazu (`withSuggestions`), Plan und Marke bleiben.
+  **Mieternummer im Zweck** (#1085, Rangfolge im Kopf von importSuggest.ts): Nennt der Zweck die `tenantNumber` genau
+  eines Mietverhältnisses (über alle Objekte, im selben Zeitfenster wie der Name), ist das der Vorschlag, auch ohne Name
+  und Betrag; Grund „Mieternummer … im Verwendungszweck passt zu …“. Rang: IBAN (dann gibt es keine Rückfrage) vor
+  Nummer vor Name und Betrag. Nur auf dem Mischkonto, denn nur dort fragt die Vorschau. Dieselbe Nummer an mehreren
+  im Zeitfenster (Vergleich wie der Hinweis am Feld, ohne Groß/Klein; ein längst beendetes zählt nicht, beim
+  Mieterwechsel darf sie mitgehen) oder das genannte außerhalb: die Nummer sagt nichts, Name und Betrag gelten weiter.
+  Verschiedene Nummern im Zweck oder Nummer und Name samt Betrag auf verschiedene: kein Vorschlag. **Ganzes Wort**
+  (`purposeNamesNumber`, Fälle in bank-import-suggest.test.ts): IBANs im Zweck (auch in Vierergruppen, klein
+  geschrieben oder direkt hinter „IBAN“; erst ab 15 Zeichen) ausgeblendet; davor und dahinter kein Buchstabe,
+  keine Ziffer und kein verbindendes Zeichen (`. , / : - +`) vor einer Ziffer (Datum, Uhrzeit, Betrag, „12/2026“), nicht
+  neben EUR/Euro/€; eine Fundstelle in einer längeren Nummer zählt nicht. Nummern aus ein oder zwei Zeichen, ohne Ziffer
+  oder jahresartig (1900 bis 2099) nur direkt hinter dem Wort („Mieternummer“, „Mieter-Nr.“, „MNr.“, „Kd.-Nr.“). Hausnummer, Vorwahl
+  oder Postleitzahl gleich einer Nummer ab drei Ziffern träfe; der Vermieter bestätigt. Offene Umsätze (match.ts),
+  also auch das reine Vermieterkonto, lesen die Nummer nicht.
   **Gemerkte Zahler** (`tenancy_payers`): `GET /api/bank/payers`, `DELETE /api/bank/payers/:id` (Verlauf „Gemerkten
   Zahler entfernt“); entfernt fragt das nächste Einlesen wieder, Gespeichertes bleibt. Karte „Gemerkte Zahler“ auf der
   Reiter „Kontoauszug“ des Mietkontos.
