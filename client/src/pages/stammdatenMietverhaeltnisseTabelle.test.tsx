@@ -76,6 +76,8 @@ test('ab zehn: die Suche findet auch frühere, klappt sie einmal auf und nennt d
   await waitFor(() => expect(details.open).toBe(true))
   expect(details.querySelector('summary')?.textContent).toBe('Frühere Mietverhältnisse (1 von 2)')
   expect(screen.getByText('Kein laufendes Mietverhältnis passt zur Suche.')).toBeTruthy()
+  // Nach „von“ im Dativ (#1051 Schritt 3)
+  await waitFor(() => expect(screen.getByText('1 von 11 Mietverhältnissen')).toBeTruthy())
   // Von Hand zugeklappt bleibt zu, bis sich die Suche ändert
   fireEvent.click(details.querySelector('summary') as HTMLElement)
   details.open = false

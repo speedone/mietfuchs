@@ -187,6 +187,11 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Bausteine in [InboxBulk.tsx](src/components/InboxBulk.tsx), Test pages/eingangAuswahl.test.tsx): je Karte unter „Ohne
   Position“ ein Kontrollkästchen (`ReceiptItem.selection`, nicht an der Karte einer Auswertung), darüber „Alle auswählen (N)“
   mit Teilzustand (`indeterminate`; nimmt auch, was hinter „Ältere anzeigen“ steht), die Zahl als `status` für Vorleser.
+  **Suche, Sortierung, Chips „Dateiart“** über den Baustein der Tabellen (#1051 Schritt 3, [inboxTable.ts](src/inboxTable.ts),
+  `TableTools` mit `sortAlways`, denn Karten haben keine Köpfe; `mietfuchs.tabelle.eingang`): „Alle auswählen“ und die Auswahl gelten nur gezeigten
+  Belegen (wie Kosten), „Ältere anzeigen“ blättert in ihnen, ein Beleg mit ungespeichertem Objekt oder Jahr bleibt zu sehen (`keep`), Sprünge
+  (`focusFile`, „Beleg zeigen“ an einem aus der Liste genommenen Eintrag über `showFile`) nehmen Suche und Filter zurück und blättern bis zur Karte;
+  sortiert heißt der Knopf „Weitere anzeigen“.
   Die Leiste (`group` „Aktionen für die ausgewählten Belege“) steht nur bei Auswahl; was nicht mehr unter „Ohne Position“
   steht, fällt aus ihr (`keepPresent`), nach jeder Aktion ist sie leer und der Fokus auf dem Stand der Auswertung, nach
   „Ist keine Rechnung“ auf „Dokumente bestätigen“, sonst auf „Alle auswählen“ (fehlt es, auf der ersten Überschrift einer
@@ -264,7 +269,12 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   und `files`: Rumpf aus `documentPlaceBody`, ein eigener Ordner mit `folderId`; ohne gewählten Ordner mit `places` aus
   `documentPlaces` und dem Pflichtfeld „Ablage in“, #1004), die Liste `stacked` mit Nummer, Schloss
   statt „Löschen“ und „Verschieben nach …“ (409 `subjectChange` fragt, dann `?confirm=1`). Ansicht, Auswahl, Aufgeklapptes,
-  Suche und Sortierung je Sitzung (`mietfuchs.unterlagen`). Der Baum setzt `aria-level`, `aria-posinset` und
+  Suche je Sitzung (`mietfuchs.unterlagen`). **Listen über den Baustein der Tabellen** (#1051 Schritt 3, `archiveTableSpec`/`folderTableSpec`/`folderRows`
+  in unterlagenView.ts): Ordner, „Nach Jahr“ (beide Tabellen unter einer Werkzeugzeile), „Nach Art“ und die Treffer (Tabelle `HitTable`, Platz als Knopf
+  in den Ordner) sortieren über `SortHeader`, Chips „Art“ ab zehn Einträgen, gemerkt je Liste (`mietfuchs.tabelle.unterlagen.ordner|jahr|art|treffer`).
+  **Keine zweite Suche**: `TableTools` mit `search={false}` und `sortFew` (am Handy „Sortieren nach“ auch unter zehn Einträgen, das frühere Feld „Sortieren“ galt jeder Größe), gesucht wird nur oben links über alle Ordner (`searchArchive`, Schreibweise
+  `searchWords`/`foldSearch` wie die Tabellen). Ein Sprung auf ein Dokument (#1060) fokussiert die Zeile in `FolderPanel`; blendet ein Chip sie
+  aus, erst `reveal` und `pin`. Der Baum setzt `aria-level`, `aria-posinset` und
   `aria-setsize` (aus `treeRows`); unterhalb von `md` springt die Seite nach der Wahl zum Inhalt, dessen Titel den Fokus
   bekommt. „Verschieben nach …“ eines Belegs nimmt das Objekt seiner Kostenposition (auch unter „Archivierte Objekte“). Die Sichten „Nach Jahr“ und „Nach Art“ stehen quer über alle
   Objekte, das Jahr trennt Dauerunterlagen, die im Jahr gelten (`validIn`). Beim Löschen von Mietverhältnis und Wohnung
@@ -560,10 +570,14 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
 - **Jeder Hinweis über den Baustein `Notice`** ([Notice.tsx](src/components/Notice.tsx)): Stufe als
   Zeichen und Wort, Titel, Text, „Hier beheben →“; unter „Mehr dazu“ (eingeklappt, im Druck offen)
   **nur Begründungen aus Fundstellen** (Ausnahme: der Satz des Servers zu einem gespeicherten, nicht ausgewerteten
-  Beleg, [KeptReceipt.tsx](src/components/KeptReceipt.tsx), #487; der Grund steht offen davor). Der Text des Servers wird nur in Sätze zerlegt
-  ([noticeText.ts](src/noticeText.ts)), **sichtbar bleibt grundsätzlich alles**. Eingeklappt wird nur
+  Beleg, [KeptReceipt.tsx](src/components/KeptReceipt.tsx), #487; der Grund steht offen davor). **Hinweise der Berechnung
+  kommen gegliedert** (#1014): `finding` (Befund), `todo` (zu tun) und `reason` (Begründung mit Fundstellen) neben dem
+  ungekürzten `text`; gezeigt werden Befund und „zu tun“, eingeklappt nur `reason` ([noticeParts.ts](src/noticeParts.ts)).
+  Ohne `finding` (eingefrorene Abrechnungen vor #1014, Hinweise anderer Quellen) wird der Text wie bisher in Sätze zerlegt
+  ([shared/noticeText.ts](../shared/noticeText.ts)), **sichtbar bleibt grundsätzlich alles**. Eingeklappt wird dann nur
   ein Satz, der nach Abzug seiner Fundstellen weder Prozent, Betrag, Datum, Kürzung, Aufforderung
-  noch Folge trägt (`isCitationSentence`); ein `error` steht ganz offen. Geprüft gegen echte Texte
+  noch Folge trägt (`isCitationSentence`); ein `error` steht ganz offen. Die Gliederung entsteht am Server aus Marken
+  im Text (server/src/CLAUDE.md, „Hinweise und Rechtsregister“). Geprüft gegen echte Texte
   je Code (`src/testing/noticeSamples.json`, neu erzeugen, wenn calc.ts Texte ändert). Kein Feld
   `action` am Server. Seitentexte nehmen `NoticeBox` oder `TextNotice`; Stufenklasse und -wort nur
   im Baustein (S26). Auch Ladefehler und Befunde einer Vorschau stehen als `NoticeBox level="error"`;
@@ -577,7 +591,7 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   Popover nur über `usePopover`, S12), „Zu prüfen“ (`checkList`: Fehler, Warnungen und Hinweise mit Betrag, Kürzung oder
   Aufforderung offen als `CalcNotice`, eingeklappt nur „Mehr dazu“, „Hier beheben →“ ohne Aufklappen; kein Einzelbetrag im
   Kopf, denn der erste Betrag eines Texts ist oft nur der Anteil des ersten Mieters. Nur stille Hinweise (`isQuietHint`,
-  erkannt mit `PROTECTED` und `isAction` aus noticeText.ts) stehen zusammen in `NoticeGroup`. Dazu die Prüfungen der Seite
+  erkannt am fehlenden `todo` und an `PROTECTED` aus shared/noticeText.ts, ohne Gliederung wie bisher mit `isAction`) stehen zusammen in `NoticeGroup`. Dazu die Prüfungen der Seite
   selbst, Anschrift, Länge und fehlender Absender (`senderMissing`: bis zum Versand, nicht mit Briefpapier oder eigener
   Unterschrift; offen „Hier beheben →“ in die Einstellungen, abgeschlossen „wieder öffnen“, auch in der Vorschau) und
   fehlende Bankverbindung (`ibanMissing` in letterView.ts, `page.iban`: nur bei einem Mieter mit Nachzahlung, dessen Satz

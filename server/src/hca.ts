@@ -18,6 +18,7 @@
 // Skalen und Faktoren nach [M] Haufe HeizKV § 5.3 und Berliner Mieterverein (übernommen);
 // ⟨Norm offen: VDI 2077; DIN EN 834⟩ (Entwurf 15.3). Ob ein Faktor stimmt, prüft Mietfuchs nicht
 // (Entwurf 16). Diese Datei steht in `ENGINE_FILES` des Wächters (law-literals.test.ts).
+import { TODO } from './noticeParts.ts'
 import type { CaptureMethod, HcaDeviceLine, HcaScale, HeatingEstimate, HeatingServiceValue, MeterType } from '../../shared/types.ts'
 import { dayBefore, germanDate, type Period } from '../../shared/law/register.ts'
 import { andList } from '../../shared/wording.ts'
@@ -280,7 +281,7 @@ export function mixedCaptureText(capture: CaptureMethod, m: MixedCapture, nameOf
   if (capture === 'serviceValues') {
     return `Der Ablesedienst nennt die Heizung bei ${andList(m.hcaUnits.map(nameOf))} in Einheiten (Heizkostenverteiler), bei ${andList(m.heatMeterUnits.map(nameOf))} in kWh (Wärmezähler). ` +
       'Wird der Verbrauch nicht mit gleichen Geräten erfasst, ist nach § 5 Abs. 7 HeizkostenV zuerst der Anteil jeder Gruppe am Gesamtverbrauch vorab zu erfassen (Vorerfassung). Das rechnet Mietfuchs noch nicht. ' +
-      'Dafür braucht es je Gruppe von Wohnungen mit gleichen Geräten einen eigenen Wärmezähler. Lassen Sie diese Heizkosten vom Messdienst abrechnen und übernehmen Sie dessen Beträge als Einzelbeträge.'
+      `Dafür braucht es je Gruppe von Wohnungen mit gleichen Geräten einen eigenen Wärmezähler. ${TODO}Lassen Sie diese Heizkosten vom Messdienst abrechnen und übernehmen Sie dessen Beträge als Einzelbeträge.`
   }
   const parts = [
     ...(m.heatMeterUnits.length > 0 ? [`Wärmezähler bei ${andList(m.heatMeterUnits.map(nameOf))}`] : []),
@@ -292,7 +293,7 @@ export function mixedCaptureText(capture: CaptureMethod, m: MixedCapture, nameOf
   const switchedText = switched.length === 0 ? '' :
     `Bei ${andList(switched.map(nameOf))} wechselt das Gerät innerhalb der Heizperiode: Wärmezähler und Heizkostenverteiler haben Ablesungen nur für einen Teil davon. ` +
     'Mietfuchs lässt den Verbrauch des einen Geräts deshalb nicht weg. Liegt der Wechsel am Tag vor dem Beginn der Heizperiode (bei einer Heizperiode im Kalenderjahr am 31.12.), braucht es nur den Stand des neuen Geräts an diesem Tag. ' +
-    'Sonst ist der Verbrauch der Zeit mit dem anderen Gerät in der Einheit der eingestellten Erfassung zu ermitteln, und wenn das nicht ordnungsgemäß geht, nach § 9a HeizkostenV zu schätzen: ' +
+    `${TODO}Sonst ist der Verbrauch der Zeit mit dem anderen Gerät in der Einheit der eingestellten Erfassung zu ermitteln, und wenn das nicht ordnungsgemäß geht, nach § 9a HeizkostenV zu schätzen: ` +
     `Tragen Sie dann auf der Seite Heizkosten unter „Schätzung (§ 9a)“ den Verbrauch der ganzen Heizperiode für ${switched.length === 1 ? 'diese Wohnung' : 'jede dieser Wohnungen'} in ${capture === 'hca' ? 'Einheiten' : 'kWh'} ein. `
   // #218: Die Vorerfassung nach Nutzergruppen kommt mit einer eigenen Erweiterung.
   // Hängt das andere Gerät nur an Wohnungen mit Wechsel, ist die Vorerfassung nicht der Weg.
@@ -302,7 +303,7 @@ export function mixedCaptureText(capture: CaptureMethod, m: MixedCapture, nameOf
       ? 'Wird der Verbrauch nicht mit gleichen Geräten erfasst, ist nach § 5 Abs. 7 HeizkostenV zuerst der Anteil jeder Gruppe am Gesamtverbrauch vorab zu erfassen (Vorerfassung). Das rechnet Mietfuchs noch nicht. ' +
         'Dafür braucht es je Gruppe von Wohnungen mit gleichen Geräten einen eigenen Wärmezähler. '
       : '') +
-    'Lassen Sie diese Heizkosten von einem Messdienst abrechnen und übernehmen Sie dessen Beträge als Einzelbeträge. ' +
+    `${TODO}Lassen Sie diese Heizkosten von einem Messdienst abrechnen und übernehmen Sie dessen Beträge als Einzelbeträge. ` +
     'Ein ausgebautes Gerät zählt nicht mehr mit, sobald seine letzte Ablesung am Tag vor der Heizperiode oder früher liegt; löschen Sie es nicht, seine Ablesungen gehören zu früheren Abrechnungen.'
 }
 
@@ -310,11 +311,11 @@ export function missingRatingsText(list: readonly MissingRating[], nameOf: (unit
   const items = list.map((x) => `„${x.name || 'ohne Namen'}“ (${nameOf(x.unitId)}): ${x.missing === 'scale' ? 'die Skala' : 'der Bewertungsfaktor'}`)
   return `Bei ${list.length === 1 ? 'diesem Heizkostenverteiler' : 'diesen Heizkostenverteilern'} fehlt ${andList(items)}. ` +
     'Bei der Einheitsskala wird der Ablesewert mit dem Bewertungsfaktor des Heizkörpers malgenommen; die Abrechnung nennt den Faktor, damit der Mieter sie nachprüfen kann, so machen es die Messdienste. Bei der Produktskala ist er eingerechnet. ' +
-    'Skala und Faktor stehen in der Geräteliste des Messdienstes oder in den Unterlagen des Herstellers; tragen Sie sie auf der Seite Zähler ein. Ein Gerät mit anderem Faktor, etwa nach einem Tausch, legen Sie als neuen Zähler an.'
+    `${TODO}Skala und Faktor stehen in der Geräteliste des Messdienstes oder in den Unterlagen des Herstellers; tragen Sie sie auf der Seite Zähler ein. Ein Gerät mit anderem Faktor, etwa nach einem Tausch, legen Sie als neuen Zähler an.`
 }
 
 export function deviceCutoffText(where: string, c: DeviceCutoff, h: Period, nameOf: (unitId: string) => string): string {
   return `${where}: Der Heizkostenverteiler „${c.name || 'ohne Namen'}“ (${nameOf(c.unitId)}) hat am ${germanDate(c.date)} auf null zurückgesetzt; die Heizperiode beginnt aber am ${germanDate(h.from)}. ` +
     'Mietfuchs rechnet mit den abgelesenen Werten, wie sie sind, und schätzt nichts dazwischen; für den Verbrauch der Heizperiode braucht es deshalb Werte zu ihrem Beginn und Ende. ' +
-    'Setzt ein Gerät am Tag vor dem Beginn der Heizperiode zurück (bei einer Heizperiode im Kalenderjahr am 31.12.), passt sein Stichtag. Lassen Sie den Stichtag der Geräte so stellen, oder tragen Sie zu Beginn und Ende die Werte laut Gerätespeicher ein.'
+    `Setzt ein Gerät am Tag vor dem Beginn der Heizperiode zurück (bei einer Heizperiode im Kalenderjahr am 31.12.), passt sein Stichtag. ${TODO}Lassen Sie den Stichtag der Geräte so stellen, oder tragen Sie zu Beginn und Ende die Werte laut Gerätespeicher ein.`
 }

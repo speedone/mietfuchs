@@ -286,6 +286,10 @@ const VERSION_KEYS = new Set(['version', 'mietfuchsFormat'])
 // `paymentIds` (#1004): die Zahlungen eines bezahlten Monats im Mietkonto, Kennungen ohne Geld. `creditOffset` (#1013): Block
 // der Aufrechnung im Anschreiben, nur Text; gewählt ist sie in keinem Golden-Bestand.
 const LATER_KEYS = new Set(['backPaymentDebit', 'paymentIds', 'creditOffset'])
+// `finding`, `todo`, `reason` (#1014): die Teile eines Hinweises (Objekt mit `code` und `level`), dieselben Sätze wie sein
+// Text, und der wird weiter verglichen. Nur an Hinweisen übergangen; `reason` heißt auch anderswo ein Feld.
+const NOTICE_PART_KEYS = new Set(['finding', 'todo', 'reason'])
+const isNotice = (x: object): boolean => 'code' in x && 'level' in x
 
 // Die Übersichts-CSV hat seit S1-6c neun Spalten mehr am Ende (Kopf mit Namen, ohne Umsatzsteuer leer). Nur sie dürfen
 // abweichen: Ausdrücklich geprüft, dass der Kopf genau diese Namen trägt und jede übrige Zeile dort leer ist; sonst bleibt die
@@ -313,7 +317,7 @@ function strip(x: unknown, fixture: unknown, key = ''): unknown {
   const f = fixture !== null && typeof fixture === 'object' && !Array.isArray(fixture) ? fixture as Record<string, unknown> : {}
   const out: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(x)) {
-    if (VAT_KEYS.has(k) || (LATER_KEYS.has(k) && !(k in f))) continue
+    if (VAT_KEYS.has(k) || (LATER_KEYS.has(k) && !(k in f)) || (NOTICE_PART_KEYS.has(k) && isNotice(x) && !(k in f))) continue
     // Der Rechtsstand (`legalBasis.asOf` = LAW_AS_OF) folgt jedem neuen Wert im Register (#982: 18.12.2026), nicht der
     // Umsatzsteuer; er nimmt wie die Fassung den Wert der Fixture an, bis sie auf `main` neu erzeugt ist.
     const asOfOfLaw = key === 'legalBasis' && k === 'asOf'

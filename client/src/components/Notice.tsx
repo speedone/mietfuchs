@@ -5,13 +5,15 @@
 // als Wort; das Wort liest ein Vorleser mit („Warnung: …“).
 //
 // `NoticeBox` setzt die Teile zusammen, `CalcNotice` macht das aus einem Hinweis der Berechnung
-// (`Notice` aus shared/types.ts): dessen Text wird nur in Sätze zerlegt (noticeText.ts), der Wortlaut
+// (`Notice` aus shared/types.ts): Seit #1014 liefert die Berechnung Befund, „zu tun“ und Begründung selbst
+// (noticeParts.ts); ein Hinweis ohne Teile wird wie bisher nur in Sätze zerlegt (shared/noticeText.ts), der Wortlaut
 // bleibt. „Mehr dazu“ ist eingeklappt, wird aber immer mitgedruckt, denn was am Bildschirm aufklappbar
 // ist, muss auf dem Papier vollständig stehen.
 import { Fragment, useId, useState, type ReactNode } from 'react'
 import type { Notice, NoticeLevel } from '../types'
 import { NOTICE_LEVEL_LABELS, noticeClass } from '../notices'
-import { splitNoticeText } from '../noticeText'
+import { splitNoticeText } from '../../../shared/noticeText.ts'
+import { commonView, noticeView } from '../noticeParts'
 import { memberLine, type NoticeItem } from '../noticeGroups'
 import Term from './Term'
 import DisclosureButton from './DisclosureButton'
@@ -76,11 +78,14 @@ export function TextNotice({ level, title, text, className }: { level: NoticeLev
 
 // Ein Hinweis der Berechnung. Ohne Titel (abgeschlossen vor #112) trägt die Stufe allein den Kopf. Die
 // Begriffe stehen offen darunter.
+// Seit #1014 gegliedert: offen Befund und „zu tun“ (je ein Absatz), unter „Mehr dazu“ die Begründung (noticeParts.ts).
 export function CalcNotice({ notice, fix, className }: { notice: Notice, fix?: Fix | null, className?: string }) {
-  const { visible, more } = splitNoticeText(notice.text, notice.level)
+  const { finding, todo, open, more } = noticeView(notice)
   const terms = notice.terms ?? []
   return (
-    <NoticeBox level={notice.level} title={notice.title || undefined} action={visible} more={more || null} fix={fix} className={className}>
+    <NoticeBox level={notice.level} title={notice.title || undefined} action={finding} more={more || null} fix={fix} className={className}>
+      {todo && <div data-part="todo">{todo}</div>}
+      {open && <div>{open}</div>}
       {terms.length > 0 && (
         <div className="notice-terms">Begriffe: {terms.map((t, k) => <Fragment key={t}>{k > 0 && ', '}<Term id={t} /></Fragment>)}</div>
       )}
@@ -103,7 +108,7 @@ export function NoticeGroup({ level, summary, children }: { level: NoticeLevel, 
 // steht auch hier ganz offen.
 export function CalcNoticeGroup({ item, fixOf }: { item: Extract<NoticeItem, { kind: 'group' }>, fixOf: (n: Notice) => Fix | null }) {
   const { notice, common, members } = item
-  const { visible, more } = splitNoticeText(common, notice.level)
+  const { visible, more } = commonView(common, notice)
   const terms = notice.terms ?? []
   const titleId = useId()
   return (

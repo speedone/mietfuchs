@@ -145,7 +145,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    die Zeile gelb und nennt den Zeitraum des Datums. Zum Zuordnen stehen die Positionen des Zeitraums, in dem die
    Rechnung liegt oder in den sie bucht. Darunter steht, was zu prüfen ist, und unter „Ohne Position“ jeder gespeicherte Beleg,
    den du einer Position zuordnest oder per KI auswerten lässt. Mehrere Belege dieser Liste wählst du auf einmal
-   aus („Alle auswählen“ nimmt alle): „Per KI auswerten“ wertet sie nacheinander aus, mit Fortschritt und „Auswertung
+   aus („Alle auswählen“ nimmt alle gezeigten; ab zehn Belegen lässt sich die Liste durchsuchen, sortieren und nach
+   Dateiart filtern): „Per KI auswerten“ wertet sie nacheinander aus, mit Fortschritt und „Auswertung
    abbrechen“; scheitert ein Beleg an sich, laufen die übrigen weiter, scheitert es an der KI selbst, hält der Rest an und
    bleibt unter „Ohne Position“. „Ist keine Rechnung“ legt sie als Dokumente zur Bestätigung vor, „Löschen …“ fragt
    zurück und lässt sich im Verlauf in einem Schritt rückgängig machen; Belege an einer Position bleiben außen vor. Die Seite „Unterlagen“ zeigt in der Ansicht
@@ -165,7 +166,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Inhalt; ein Schaden oder eine Meldung, die ein Mietverhältnis betrifft, steht zusätzlich im Ordner des Mieters. Mietverträge, Protokolle, Schreiben, Fotos und Notizen legst du dort oder in der Akte eines Mietverhältnisses
    ab (Stammdaten, „Mehr“ → „Akte (Dokumente)“). Jedes Dokument und jeder Beleg bekommt eine feste Belegnummer;
    Verträge, Versicherung oder Kaufvertrag „Gilt dauerhaft“ stehen in jedem Jahr, in dem sie gelten. Die Ansichten „Nach
-   Jahr“ und „Nach Art“ gelten über alle Objekte, und jeder Ordner und jede Ansicht geht „Als ZIP“ mit
+   Jahr“ und „Nach Art“ gelten über alle Objekte; ihre Listen sortierst du über die Spaltenköpfe, ab zehn Einträgen
+   filterst du nach Art, und die Suche oben links gilt allen Ordnern. Jeder Ordner und jede Ansicht geht „Als ZIP“ mit
    Inhaltsverzeichnis an den Steuerberater; „Belege für die Steuer“ nimmt auf Wunsch die Verträge mit. Abgeschlossene
    Abrechnungen und versendete Mieterhöhungen stehen als Eintrag „von Mietfuchs“ beim Mietverhältnis. Die Sicht „Kann
    weg“ nennt Ordner früherer Mieter, deren Fristen abgelaufen sind; gelöscht wird nur auf deinen Wunsch, und Gelöschtes

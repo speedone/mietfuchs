@@ -22,6 +22,7 @@ import { andList, countOf } from '../../shared/wording.ts'
 import { isCalendarRules, periodLabel, periodsBetween, startYearOf } from '../../shared/period.ts'
 import { attachPeriods, inboxPeriodKey } from './inboxPeriod'
 import { baseDescription, isInvoicePart } from '../../shared/splitPart.ts'
+import { foldSearch, searchWords } from '../../shared/search.ts'
 
 // Ein Beleg, wie GET /api/uploads ihn liefert. Die Angaben der Belegbuchung (#170) fehlen bei
 // einem älteren Server und in Tests, die sie nicht brauchen.
@@ -123,10 +124,10 @@ const categoryRank = (category: string): number => {
 // vierstellige Zahl ohne Komma ist eher ein Jahr; sie wird trotzdem auch als Betrag versucht.
 const amountOf = (query: string): number | null => (/\d/.test(query) && /^[\d.,\s€-]+$/.test(query) ? parseEuro(query.trim()) : null)
 
+// Der Text in der Schreibweise der Tabellen (#1051 Schritt 3, `foldSearch`): jedes Wort der Suche muss vorkommen.
 const textOf = (card: ReceiptCard): string =>
-  [card.upload.originalName, card.upload.file, card.vendor ?? '', ...card.items.flatMap((c) => [c.vendor ?? '', c.description, c.category])]
-    .join(' ')
-    .toLowerCase()
+  foldSearch([card.upload.originalName, card.upload.file, card.vendor ?? '', ...card.items.flatMap((c) => [c.vendor ?? '', c.description, c.category])].join(' '))
+const hasWords = (text: string, query: string): boolean => searchWords(query).every((w) => text.includes(w))
 
 export function matchesQuery(card: ReceiptCard, query: string): boolean {
   const q = query.trim().toLowerCase()
@@ -134,7 +135,7 @@ export function matchesQuery(card: ReceiptCard, query: string): boolean {
   if (/^\d{4}$/.test(q) && card.years.includes(Number(q))) return true
   const cents = amountOf(q)
   if (cents !== null && (card.amountCents === cents || card.items.some((c) => c.amountCents === cents))) return true
-  return textOf(card).includes(q)
+  return hasWords(textOf(card), q)
 }
 
 // Dieselbe Suche für eine Position ohne Beleg.
@@ -144,7 +145,7 @@ export function itemMatchesQuery(c: CostItem, query: string): boolean {
   if (/^\d{4}$/.test(q) && startYearOf(c.period) === Number(q)) return true
   const cents = amountOf(q)
   if (cents !== null && c.amountCents === cents) return true
-  return [c.vendor ?? '', c.description, c.category].join(' ').toLowerCase().includes(q)
+  return hasWords(foldSearch([c.vendor ?? '', c.description, c.category].join(' ')), q)
 }
 
 export function buildFolder(uploads: ReceiptUpload[], items: CostItem[], filter: FolderFilter, query: string): Folder {

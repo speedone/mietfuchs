@@ -19,6 +19,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Leistung: Nach dem Speichern liest der Server nur die Daten neu, die sich geändert haben (eine neue Ablesung etwa nur
   die Ablesungen), nicht mehr den ganzen Bestand samt aller abgeschlossenen Abrechnungen. Die erste Seite nach dem
   Speichern kommt dadurch bei großen Beständen deutlich schneller ([#651](https://github.com/speedone/mietfuchs/issues/651)).
+- Hinweise der Berechnung: Befund, „zu tun“ und Begründung legt Mietfuchs jetzt beim Erzeugen des Hinweises fest,
+  statt sie in der Ansicht aus dem Text zu erraten. Offen stehen Befund und der Schritt für Sie, eingeklappt unter
+  „Mehr dazu“ nur die Begründung mit ihren Fundstellen. Der Wortlaut und die Abrechnung der Mieter bleiben unverändert;
+  schon abgeschlossene Abrechnungen zeigen ihre Hinweise wie bisher
+  ([#1014](https://github.com/speedone/mietfuchs/issues/1014)).
 - Leistung: Abrechnung, Verbrauch und Steuer eines Objekts bleiben nach dem Speichern an einem anderen Objekt gemerkt
   und werden nicht neu gerechnet; die Seite „Abrechnung“ rechnet die offene Grundmiete für die Aufrechnung einmal statt
   je Mieter. Bei einem großen Bestand öffnet die Abrechnung damit in rund einer Zwanzigstelsekunde statt einer Sekunde,
@@ -92,6 +97,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Sortierung weiter je Beleg zusammen; eingegrenzt nennt die Liste zusätzlich die Summe der gezeigten Positionen, die
   Summe aller bleibt darunter. Der Verbrauch der Zähler sortiert innerhalb der Sparte. Eine Zahlung mit ungespeicherter
   Änderung bleibt bei jeder Suche zu sehen ([#1051](https://github.com/speedone/mietfuchs/issues/1051)).
+- Unterlagen und Eingang: Die Listen der Unterlagen (Inhalt eines Ordners, „Nach Jahr“, „Nach Art“ und die Treffer der
+  Suche, jetzt als Tabelle) sortieren über die Spaltenköpfe statt über das Feld „Sortieren“ und filtern ab zehn
+  Einträgen nach Art; gesucht wird weiter oben links über alle Ordner. Im Eingang lassen sich die Belege unter „Ohne
+  Position“ ab zehn Stück durchsuchen, sortieren („Sortieren nach“) und nach Dateiart filtern; „Alle auswählen“ und die
+  Aktionen gelten dann den gezeigten Belegen. Die Suchen von Unterlagen und „Nach Kostenart“ finden wie die Tabellen auch
+  „mueller“ für „Müller“, „strasse“ für „Straße“ und Wörter in beliebiger Reihenfolge. Sortierung und Filter merkt sich
+  der Browser je Liste ([#1051](https://github.com/speedone/mietfuchs/issues/1051)).
 - Mieternummer auf Brief, Aufstellung und in den Exporten
   ([#1011](https://github.com/speedone/mietfuchs/issues/1011)): Im Fenster „Drucken“ setzt „Mieternummer“ die Nummer des
   Mietverhältnisses in den Informationsblock des Anschreibens und in den Kopf der Aufstellung (Vorgabe: aus). Neuer
