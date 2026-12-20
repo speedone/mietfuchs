@@ -4,11 +4,12 @@
 // angerechnet ist und was bleibt; die Steuer zählt die Erstattung als Einnahme.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { CostItem, PeriodChangePreview, Property, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
+import type { CostItem, Payment, PeriodChangePreview, Property, TaxReport, Tenancy, TenantClaims, Unit } from '../../shared/types.ts'
 import type { SmallRepairOverviewRow } from '../../shared/smallRepair.ts'
 import { SMALL_REPAIR_MAX_CENTS, SMALL_REPAIR_MAX_PERCENT_TENTHS } from '../../shared/smallRepair.ts'
 import { SMALL_REPAIR_MAX_CENTS as DB_MAX_CENTS, SMALL_REPAIR_MAX_PERCENT_TENTHS as DB_MAX_PERCENT } from '../src/db/schema.ts'
 import { jsonOf, startServer } from '../testing/api.ts'
+import { costItemMark } from '../../shared/costBulk.ts'
 import { dumpStock, newest, revert } from '../testing/revert.ts'
 
 test('Kleinreparatur: Grenzen der Eingabe sind in shared und in den CHECKs dieselben', () => {
@@ -50,9 +51,11 @@ test('Kleinreparatur: Klausel und Zuordnung gespeichert, geprüft und je Jahr au
       assert.match((await jsonOf<{ error: string }>(res)).error, text)
     }
 
-    // Teilzahlung (Durchsicht M1): gespeichert wird der gezahlte Betrag, die Steuer nimmt genau ihn.
-    const item = await post<CostItem>('/api/costItems', { ...itemBody, smallRepair: { tenancyId: a.id, repairedOn: '2026-03-01', paidOn: '2026-03-20', paidCents: 5000 } })
-    assert.deepEqual(item.smallRepair, { tenancyId: a.id, repairedOn: '2026-03-01', paidOn: '2026-03-20', paidCents: 5000 })
+    // Teilzahlung (Durchsicht M1): gespeichert wird der gezahlte Betrag, die Steuer nimmt genau ihn. Seit #1035 im
+    // Mietkonto als Zahlung der Art „Forderung“ für die Reparatur.
+    const item = await post<CostItem>('/api/costItems', { ...itemBody, smallRepair: { tenancyId: a.id, repairedOn: '2026-03-01' } })
+    assert.deepEqual(item.smallRepair, { tenancyId: a.id, repairedOn: '2026-03-01' })
+    const repaid = await post<{ id: string }>('/api/payments', { tenancyId: a.id, date: '2026-03-20', amountCents: 5000, kind: 'tenantClaim', designatedClaim: `kleinreparatur:${item.id}` })
     const kept = await put<CostItem>(`/api/costItems/${item.id}`, { description: 'Wasserhahn Bad' })
     assert.deepEqual(kept.smallRepair, item.smallRepair, 'ein Teilrumpf lässt die Zuordnung stehen')
     for (const [route, method, body, text] of [
@@ -60,7 +63,7 @@ test('Kleinreparatur: Klausel und Zuordnung gespeichert, geprüft und je Jahr au
       ['/api/costItems', 'POST', { ...itemBody, smallRepair: { tenancyId: a.id, repairedOn: '2024-12-01' } }, /außerhalb des Mietverhältnisses/],
       ['/api/costItems', 'POST', { ...itemBody, smallRepair: { tenancyId: a.id, repairedOn: '01.03.2026' } }, /Tag der Reparatur/],
       ['/api/costItems', 'POST', { ...itemBody, smallRepair: { tenancyId: 'gibt-es-nicht', repairedOn: '2026-03-01' } }, /gibt es nicht/],
-      ['/api/costItems', 'POST', { ...itemBody, smallRepair: { tenancyId: a.id, repairedOn: '2026-03-01', paidOn: '2026-03-20' } }, /gezahlten Betrag/],
+      ['/api/costItems', 'POST', { ...itemBody, smallRepair: { tenancyId: a.id, repairedOn: '2026-03-01', paidOn: '2026-03-20', paidCents: 5000 } }, /im Mietkonto als Zahlung der Art „Forderung“/],
     ] as const) {
       const res = await raw(method, route, body)
       assert.equal(res.status, 400, JSON.stringify(body))
@@ -97,12 +100,26 @@ test('Kleinreparatur: Klausel und Zuordnung gespeichert, geprüft und je Jahr au
     const tax = await s.api<TaxReport>('/api/taxreport/2026')
     assert.equal(tax.income.received?.smallRepairCents, 5000, 'der gezahlte Betrag als Einnahme im Jahr der Zahlung')
 
+    // #1035: die Forderung im Mietkonto, mit Zahlung und offenem Rest; die Liste der Zahlungen zeigt die Zahlung.
+    const claims = await s.api<TenantClaims>('/api/tenant-claims')
+    assert.deepEqual(claims.claims.map((c) => [c.designation, c.kind, c.amountCents, c.paidCents, c.openCents, c.tenantName, c.unitName]), [[`kleinreparatur:${item.id}`, 'smallRepair', 6000, 5000, 1000, 'Becker, Anna', 'EG']])
+    assert.match(claims.claims[0]?.label ?? '', /^Kleinreparatur: Wasserhahn Bad vom 01\.03\.2026$/)
+    assert.deepEqual(claims.stale, [])
+    const listed = await s.api<Payment[]>('/api/payments')
+    assert.deepEqual(listed.filter((p) => p.kind === 'tenantClaim').map((p) => p.id), [repaid.id])
+    // Die Zahlung ist keine Miete: Das Mietkonto des Jahres zählt sie nicht.
+    const ledger = await s.api<{ rows: { tenancyId: string; months: { paidCents: number }[] }[] }>('/api/rentledger/2026')
+    const paidInLedger = (ledger.rows.find((r) => r.tenancyId === a.id)?.months ?? []).reduce((sum, m) => sum + m.paidCents, 0)
+    assert.equal(paidInLedger, 50000 + 5000, 'Märzmiete und die als Miete erfasste Doppelung, nicht die Erstattung')
+
     // Eine Wohnung, deren Mietverhältnis eine Kleinreparatur trägt, wechselt das Objekt nicht (crossPropertyViolations).
     const other = await post<Property>('/api/properties', { name: 'Gartenweg 3' })
     const moved = await raw('PUT', `/api/units/${eg.id}?property=${eg.propertyId}`, { propertyId: other.id })
     assert.equal(moved.status, 400)
     assert.match((await jsonOf<{ error: string }>(moved)).error, /Kleinreparaturen/)
 
+    // Erst die Zahlung entfernen (#1035), dann die Zuordnung.
+    assert.equal((await fetch(`${s.base}/api/payments/${repaid.id}?property=${eg.propertyId}`, { method: 'DELETE' })).status, 200)
     const cleared = await put<CostItem>(`/api/costItems/${item.id}?property=${eg.propertyId}`, { smallRepair: null })
     assert.equal(cleared.smallRepair, undefined, 'null entfernt die Zuordnung')
     const t3 = await put<Tenancy>(`/api/tenancies/${a.id}?property=${eg.propertyId}`, { smallRepair: null })
@@ -151,15 +168,29 @@ test('Kleinreparatur (Gegenprüfung): Kostenart wechseln nur ohne bezahlte Zuord
       baseRents: [{ from: '2025-01', monthlyCents: 50000 }], smallRepair: { perRepairCents: 10000, yearCents: 30000 },
     })
     const body = { year: 2026, category: 'Nicht umlagefähig', description: 'Hahn', amountCents: 8000, key: 'direct', directUnitId: eg.id, paidOn: '2026-03-10' }
-    const paid = await post<CostItem>('/api/costItems', { ...body, smallRepair: { tenancyId: t.id, repairedOn: '2026-03-01', paidOn: '2026-03-20', paidCents: 8000 } })
-    for (const change of [{ category: 'Gartenpflege', key: 'area' }, { category: 'Gartenpflege', key: 'area', smallRepair: null }]) {
+    const paid = await post<CostItem>('/api/costItems', { ...body, smallRepair: { tenancyId: t.id, repairedOn: '2026-03-01' } })
+    await s.api('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: t.id, date: '2026-03-20', amountCents: 8000, kind: 'tenantClaim', designatedClaim: `kleinreparatur:${paid.id}` }) })
+    const other = await s.api<Tenancy>('/api/tenancies', { method: 'POST', body: JSON.stringify({
+      unitId: eg.id, tenantName: 'Weber', persons: 1, start: '2025-01-01', end: null, prepayments: [], prepaymentOverrides: {},
+      baseRents: [{ from: '2025-01', monthlyCents: 50000 }], smallRepair: { perRepairCents: 10000, yearCents: 30000 },
+    }) })
+    // #1035 (Durchsicht des Entwurfs S1): auch Zuordnung entfernen oder einem anderen Mieter geben, solange gezahlt ist.
+    for (const change of [{ category: 'Gartenpflege', key: 'area' }, { category: 'Gartenpflege', key: 'area', smallRepair: null }, { smallRepair: null }, { smallRepair: { tenancyId: other.id, repairedOn: '2026-03-01' } }]) {
       const refused = await raw('PUT', `/api/costItems/${paid.id}?property=${eg.propertyId}`, change)
-      assert.equal(refused.status, 409)
-      assert.match((await jsonOf<{ error: string }>(refused)).error, /bezahlt.*Zahlung.*Kleinreparatur/s)
+      assert.equal(refused.status, 409, JSON.stringify(change))
+      assert.match((await jsonOf<{ error: string }>(refused)).error, /gezahlt.*Mietkonto.*Forderung/s)
     }
+    const deleted = await fetch(`${s.base}/api/costItems/${paid.id}?property=${eg.propertyId}`, { method: 'DELETE' })
+    assert.equal(deleted.status, 409, 'Löschen ebenso')
+    // Durchsicht M2: auch das gemeinsame Löschen mehrerer Positionen (#1012).
+    const bulk = await raw('POST', `/api/cost-items/delete?property=${eg.propertyId}`, { items: [{ id: paid.id, mark: costItemMark(paid) }] })
+    assert.equal(bulk.status, 409, 'gemeinsames Löschen ebenso')
+    assert.match((await jsonOf<{ error: string }>(bulk)).error, /gezahlt.*Mietkonto.*Forderung/s)
     const kept = (await s.api<CostItem[]>('/api/costItems')).find((c) => c.id === paid.id) ?? assert.fail('Position fehlt')
     assert.equal(kept.category, 'Nicht umlagefähig')
-    assert.equal(kept.smallRepair?.paidCents, 8000)
+    assert.deepEqual(kept.smallRepair, { tenancyId: t.id, repairedOn: '2026-03-01' })
+    // Tag der Reparatur ändern bleibt erlaubt.
+    assert.equal((await raw('PUT', `/api/costItems/${paid.id}?property=${eg.propertyId}`, { smallRepair: { tenancyId: t.id, repairedOn: '2026-03-02' } })).status, 200)
 
     const open = await post<CostItem>('/api/costItems', { ...body, description: 'Spülkasten', smallRepair: { tenancyId: t.id, repairedOn: '2026-04-01' } })
     const moved = await raw('PUT', `/api/costItems/${open.id}?property=${eg.propertyId}`, { category: 'Gartenpflege', key: 'area' })
@@ -189,7 +220,8 @@ test('Kleinreparatur (Integrationsdurchsicht S1): Zeitraumwechsel verschiebt gan
       baseRents: [{ from: '2025-01', monthlyCents: 50000 }], smallRepair: { perRepairCents: 10000, yearCents: 30000 },
     })
     const body = { year: 2025, category: 'Nicht umlagefähig', amountCents: 8000, key: 'direct', directUnitId: eg.id }
-    const hahn = await post<CostItem>('/api/costItems', { ...body, description: 'Wasserhahn', paidOn: '2025-01-20', smallRepair: { tenancyId: t.id, repairedOn: '2025-01-15', paidOn: '2025-04-01', paidCents: 8000 } })
+    const hahn = await post<CostItem>('/api/costItems', { ...body, description: 'Wasserhahn', paidOn: '2025-01-20', smallRepair: { tenancyId: t.id, repairedOn: '2025-01-15' } })
+    await post('/api/payments', { tenancyId: t.id, date: '2025-04-01', amountCents: 8000, kind: 'tenantClaim', designatedClaim: `kleinreparatur:${hahn.id}` })
     const tuer = await post<CostItem>('/api/costItems', { ...body, description: 'Türgriff', amountCents: 6000, invoiceDate: '2025-06-12', smallRepair: { tenancyId: t.id, repairedOn: '2025-06-10' } })
     const before = await dumpStock(s.dataDir)
 
@@ -216,7 +248,7 @@ test('Kleinreparatur (Integrationsdurchsicht S1): Zeitraumwechsel verschiebt gan
     const stayed = (await s.api<CostItem[]>(`/api/costItems?property=${eg.propertyId}&period=2025-01`)).find((c) => c.id === hahn.id) ?? assert.fail('Wasserhahn fehlt')
     assert.equal(stayed.period, '2025-01')
     assert.equal(stayed.amountCents, 8000)
-    assert.deepEqual(stayed.smallRepair, { tenancyId: t.id, repairedOn: '2025-01-15', paidOn: '2025-04-01', paidCents: 8000 })
+    assert.deepEqual(stayed.smallRepair, { tenancyId: t.id, repairedOn: '2025-01-15' })
 
     await revert(s, (await newest(s)).id)
     assert.deepEqual(await dumpStock(s.dataDir), before, 'Rücksprung stellt den Stand vor dem Wechsel her')

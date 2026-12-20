@@ -18,10 +18,11 @@
 // die Abfrage bedient, kann es anders kommen.
 
 import { isSpreadYears } from '../../../shared/spread.ts'
-import { asc, eq, sql } from 'drizzle-orm'
-import type { LandlordVatStep, PrepaymentInvoicedStep, TenancyVatStep, VatByRate, VatConfirmation, AiConsent, AiSettings, AiSlot, Co2Refund, Co2Statement, CostItem, DegreeDayValue, DepositEntry, FrozenFuelCarry, FuelDelivery, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InstallmentPlan, InterimGap, LawOverride, Meter, MeterRest, MeterRestTarget, MonthlyInfoRow, ParkingMode, Payment, PeriodKey, Property, Reading, RentEntry, Settings, Tenancy, Unit } from '../../../shared/types.ts'
+import { asc, eq, ne, sql } from 'drizzle-orm'
+import type { LandlordVatStep, PrepaymentInvoicedStep, TenancyVatStep, VatByRate, VatConfirmation, AiConsent, AiSettings, AiSlot, Co2Refund, Co2Statement, CostItem, DegreeDayValue, DepositEntry, FrozenFuelCarry, FuelDelivery, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InstallmentPlan, InterimGap, StoredTenantClaim, LawOverride, Meter, MeterRest, MeterRestTarget, MonthlyInfoRow, ParkingMode, Payment, PeriodKey, Property, Reading, RentEntry, Settings, Tenancy, Unit } from '../../../shared/types.ts'
 import { readLawOverrides } from './lawOverrides.ts'
 import { readInstallmentPlans } from './installments.ts'
+import { readStoredTenantClaims } from './tenantClaims.ts'
 import { readIssuedInvoices, type IssuedInvoiceRow } from './issuedInvoices.ts'
 import { asBrowserId } from '../browser.ts'
 import { periodKey } from '../../../shared/period.ts'
@@ -62,7 +63,7 @@ export type StoredClosedSettlement = {
 
 // Der Bestand, wie er in der Datenbank liegt. Er erfüllt `SnapshotSource` (snapshot.ts), lässt
 // sich also unmittelbar zu einem Schnappschuss eines Jahres machen.
-export type Stock = SnapshotSource & {
+export type Stock = Omit<SnapshotSource, 'claimPayments'> & {
   properties: Property[]
   units: Unit[]
   tenancies: Tenancy[]
@@ -89,7 +90,9 @@ export type Stock = SnapshotSource & {
   fuelCarryFrozen: FrozenFuelCarry[]
   degreeDayValues: (DegreeDayValue & { propertyId: string })[]
   readings: Reading[]
+  // Miete und Abrechnung (`kind` `rent`, `settlement`); die Zahlungen auf sonstige Forderungen stehen in `claimPayments`.
   payments: Payment[]
+  claimPayments: Payment[]
   closedSettlements: StoredClosedSettlement[]
   closedHeatingSettlements: StoredClosedHeatingSettlement[]
   // Das Archiv der ausgestellten Rechnungen (#316, N4): Die offenen Posten nennen die geltende Rechnung daraus, nicht die
@@ -102,6 +105,12 @@ export type Stock = SnapshotSource & {
   equipment?: (SnapshotEquipment & { propertyId: string })[]
   // #988: Ratenvereinbarungen (db/installments.ts); die über einen Mietrückstand stunden im Schnappschuss.
   installmentPlans?: InstallmentPlan[]
+  // #900: gespeicherte Forderungen gegen den Mieter (db/tenantClaims.ts); eigener Leser, damit Steuer und Mietkonto einer
+  // Änderung folgen (Durchsicht M2).
+  tenantClaims?: StoredTenantClaim[]
+  // #900 (Durchsicht M1): die Zahlungen, die eine Verrechnung der Kaution angelegt hat. Sie beginnen kein Mietkonto; sonst
+  // höbe die Verrechnung mit „Mietrückstand“ einen Rückstand aus einem anderen Programm stillschweigend auf.
+  depositPaymentIds?: string[]
   settings: MigratedSettings
 }
 
@@ -409,7 +418,7 @@ export async function readCostItems(db: Executor): Promise<CostItem[]> {
   const byCaretaker = new Set((await db.select().from(costItemCaretaker)).map((r) => r.costItemId))
   // #982: dem Mieter als Kleinreparatur zugeordnet, eine Zeile je Position
   const smallRepairOf = new Map((await db.select().from(costItemSmallRepair)).map((r) => [r.costItemId, {
-    tenancyId: r.tenancyId, repairedOn: r.repairedOn, ...(r.paidOn === null || r.paidCents === null ? {} : { paidOn: r.paidOn, paidCents: r.paidCents }),
+    tenancyId: r.tenancyId, repairedOn: r.repairedOn,
   }]))
   // #801: Art der Geräte und vereinbarte Mietverhältnisse des Schlüssels nach Geräten. Eine unbekannte Art (spätere
   // Fassung) fehlt, dann verteilt die Position nicht (`devices.none`).
@@ -705,8 +714,16 @@ export async function readReadings(db: Executor): Promise<Reading[]> {
 
 // Die Kautionsbuchungen (#228) in Einfügereihenfolge: Am selben Tag entscheidet sie, was zuerst geschah
 // (depositProblem in shared/deposit.ts).
+export async function readDepositPaymentIds(db: Executor): Promise<string[]> {
+  return (await db.select({ id: depositEntries.paymentId }).from(depositEntries)).flatMap((r) => (r.id ? [r.id] : []))
+}
+
 export async function readDepositEntries(db: Executor): Promise<DepositEntry[]> {
   const rows = await db.select().from(depositEntries).orderBy(INSERTION_ORDER)
+  // #900: die Forderung einer Verrechnung steht an ihrer gebundenen Zahlung.
+  const claimOf = rows.some((d) => d.paymentId !== null && (d.purpose === 'damage' || d.purpose === 'other'))
+    ? new Map((await db.select({ id: payments.id, designatedClaim: payments.designatedClaim }).from(payments).where(eq(payments.kind, 'tenantClaim'))).map((p) => [p.id, p.designatedClaim]))
+    : new Map<string, string | null>()
   return rows.map((d) => ({
     id: d.id,
     tenancyId: d.tenancyId,
@@ -715,12 +732,27 @@ export async function readDepositEntries(db: Executor): Promise<DepositEntry[]> 
     amountCents: d.amountCents,
     ...(d.purpose !== null ? { purpose: d.purpose } : {}),
     ...(d.paymentId !== null ? { paymentId: d.paymentId } : {}),
+    ...(d.paymentId !== null && claimOf.get(d.paymentId) ? { designatedClaim: claimOf.get(d.paymentId) ?? '' } : {}),
     ...(d.note !== null ? { note: d.note } : {}),
   }))
 }
 
+// Alle Zahlungen, jeder Art (Repository, Liste im Mietkonto).
 export async function readPayments(db: Executor): Promise<Payment[]> {
-  const rows = await db.select().from(payments).orderBy(INSERTION_ORDER)
+  return paymentsOf(await db.select().from(payments).orderBy(INSERTION_ORDER))
+}
+
+// Der Bestand trennt die Zahlungen (#1035, #900): `payments` sind Miete und Abrechnung, die Tilgung, Mietkonto,
+// Abrechnung, Kontoauszug und Steuer lesen; die Zahlungen auf sonstige Forderungen stehen in `claimPayments` und erreichen
+// keine dieser Rechnungen (Entwurf 2.1). Die Reihenfolge ist in beiden die der Einfügung.
+async function readStockPayments(db: Executor): Promise<Payment[]> {
+  return paymentsOf(await db.select().from(payments).where(ne(payments.kind, 'tenantClaim')).orderBy(INSERTION_ORDER))
+}
+async function readClaimPayments(db: Executor): Promise<Payment[]> {
+  return paymentsOf(await db.select().from(payments).where(eq(payments.kind, 'tenantClaim')).orderBy(INSERTION_ORDER))
+}
+
+function paymentsOf(rows: (typeof payments.$inferSelect)[]): Payment[] {
   return rows.map((p) => ({
     id: p.id,
     tenancyId: p.tenancyId,
@@ -734,6 +766,8 @@ export async function readPayments(db: Executor): Promise<Payment[]> {
     ...(p.designatedSettlement !== null ? { designatedSettlement: p.designatedSettlement } : {}),
     // Der bestimmte Bestandteil einer Aufrechnung im Anschreiben (#1013), nur wenn gesetzt.
     ...(p.designatedComponent === 'baseRent' ? { designatedComponent: 'baseRent' as const } : {}),
+    // Die bestimmte Forderung (#1035, #900), nur wenn gesetzt.
+    ...(p.designatedClaim !== null ? { designatedClaim: p.designatedClaim } : {}),
   }))
 }
 
@@ -895,12 +929,15 @@ const STOCK_READERS = {
   fuelCarryFrozen: readFuelCarryFrozen,
   degreeDayValues: readDegreeDayValues,
   readings: readReadings,
-  payments: readPayments,
+  payments: readStockPayments,
+  claimPayments: readClaimPayments,
   closedSettlements: readClosedSettlements,
   closedHeatingSettlements: readClosedHeatingSettlements,
   issuedInvoices: readIssuedInvoices,
   equipment: readEquipmentForStock,
   installmentPlans: readInstallmentPlans,
+  tenantClaims: readStoredTenantClaims,
+  depositPaymentIds: readDepositPaymentIds,
   settings: readSettings,
 } satisfies { [K in keyof Stock]-?: (db: Executor) => Promise<NonNullable<Stock[K]>> }
 const STOCK_PARTS: readonly (readonly [string, (db: Executor) => Promise<unknown>])[] = Object.entries(STOCK_READERS)

@@ -98,8 +98,13 @@ const addSums = (a: TaxOverviewSums, b: TaxOverviewSums): TaxOverviewSums => {
   const lines = { ...a.incomeLines }
   // `vat` (#884) nur, wo ein Objekt Umsatzsteuer vereinnahmt hat.
   for (const k of new Set([...Object.keys(lines), ...Object.keys(b.incomeLines)]) as Set<keyof typeof lines>) lines[k] = (lines[k] ?? 0) + (b.incomeLines[k] ?? 0)
-  const out = { ...a, incomeLines: lines }
-  for (const k of Object.keys(out) as (keyof TaxOverviewSums)[]) if (k !== 'incomeLines') out[k] = a[k] + b[k]
+  const out: TaxOverviewSums = { ...a, incomeLines: lines }
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof TaxOverviewSums>) {
+    if (k === 'incomeLines') continue
+    const sum = (a[k] ?? 0) + (b[k] ?? 0)
+    // `claimsNotTaxedCents` (#900) steht nur, wo es einen Betrag gibt.
+    if (k === 'claimsNotTaxedCents') { if (sum !== 0) out[k] = sum; else delete out[k] } else out[k] = sum
+  }
   return out
 }
 

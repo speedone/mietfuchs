@@ -66,6 +66,9 @@ export type MatchContext = {
   // #769, Stufe 3: die gespeicherten Umsätze mit ihren Zuordnungen (`rent`: eine Zahlung der Art Miete), gelesen aus den
   // Verknüpfungen (db/bank.ts). Fehlt die Angabe, merkt sich der Vorschlag nichts.
   bookedHistory?: readonly BookedTransaction[]
+  // #1035, #900: offene sonstige Forderungen des Mietverhältnisses (server/src/tenantClaims.ts), für den gelben Vorschlag
+  // am Betrag. Fehlt die Angabe, gibt es ihn nicht.
+  openTenantClaims?: (tenancyId: string) => readonly { designation: string; label: string; openCents: number }[]
 }
 
 export type BookedTransaction = {
@@ -526,7 +529,9 @@ function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, t
     .filter((c) => c.distance <= NEARBY_PAYMENT_DAYS)
     .sort((a, b) => a.distance - b.distance)[0]
   if (nearby) {
-    return yellow({ type: 'newPayment', kind: 'rent' }, `Am ${germanDate(nearby.p.date)} ist schon eine Zahlung über denselben Betrag erfasst. Bitte prüfen Sie, ob es dieselbe ist.`)
+    // #1035 (Durchsicht des Entwurfs S3): Ist die erfasste eine Zahlung auf eine Forderung, schlägt der Umsatz dieselbe Art vor.
+    const target: LinkTarget = nearby.p.kind === 'tenantClaim' && nearby.p.designatedClaim ? { type: 'newPayment', kind: 'tenantClaim', designatedClaim: nearby.p.designatedClaim } : { type: 'newPayment', kind: 'rent' }
+    return yellow(target, `Am ${germanDate(nearby.p.date)} ist schon eine Zahlung über denselben Betrag erfasst. Bitte prüfen Sie, ob es dieselbe ist.`)
   }
   // Eine Rate der Kaution (Praxistest vor 0.18.0): Eine Geldkaution darf in drei Raten kommen (§ 551 Abs. 2 BGB). Nur in
   // den ersten Monaten, nur solange die vereinbarte nicht ganz eingegangen ist (laut Buchungen; ohne Buchung nicht, wenn die
@@ -570,6 +575,13 @@ function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, t
   if (named !== null && named >= t.start.slice(0, 7) && (t.end === null || named <= t.end.slice(0, 7)) && ctx.monthlySollCents(t.id, named) === tx.amountCents
     && ctx.monthChangesNothing?.(t.id, tx, named) !== true) {
     return yellow({ type: 'newPayment', kind: 'rent', designatedMonth: named }, `Der Verwendungszweck nennt ${purposeMonthLabel(named)}. Bitte prüfen Sie den Monat.`)
+  }
+  // #1035, #900: genau der offene Betrag genau einer sonstigen Forderung (Kleinreparatur), aber nicht das Soll
+  // oder ein Teil davon: gelb, denn der Betrag allein ist ein schwacher Beleg.
+  const claimHits = (ctx.openTenantClaims?.(t.id) ?? []).filter((c) => c.openCents === tx.amountCents)
+  const [claimHit] = claimHits
+  if (claimHits.length === 1 && claimHit !== undefined && soll !== tx.amountCents && !sollParts(ctx, t.id, tx.bookingDate.slice(0, 7)).some((x) => x.cents === tx.amountCents)) {
+    return yellow({ type: 'newPayment', kind: 'tenantClaim', designatedClaim: claimHit.designation }, `Betrag wie die offene Forderung „${claimHit.label}“. Bitte prüfen Sie.`)
   }
   if (soll === null) return yellow({ type: 'newPayment', kind: 'rent' }, 'Für diesen Monat kennt das Mietkonto kein Soll')
   if (soll === tx.amountCents) return { tenancyId: t.id, target: { type: 'newPayment', kind: 'rent' }, light: 'green', reason: 'IBAN bekannt, Betrag wie Monatsmiete' }

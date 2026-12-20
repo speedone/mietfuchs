@@ -25,7 +25,8 @@ beforeEach(() => {
   reply = { status: 200, body: { ok: true } }
   designReply = {}
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    // Nur lesend und kein Teil dessen, was die Tests als gesendet prüfen.
+    // Nur lesend und kein Teil dessen, was die Tests als gesendet prüfen (Briefpapier; Forderungen für „Für Forderung“, #900).
+    if (String(url).startsWith('/api/tenant-claims')) return new Response(JSON.stringify({ claims: [], stale: [] }), { status: 200, headers: { 'content-type': 'application/json' } })
     if (String(url).startsWith('/api/letter-design')) return new Response(JSON.stringify(designReply), { status: 200, headers: { 'content-type': 'application/json' } })
     sent.push({ url, method: init?.method ?? 'GET', body: JSON.parse(String(init?.body ?? '{}')) })
     return new Response(JSON.stringify(reply.body), { status: reply.status, headers: { 'content-type': 'application/json' } })

@@ -11,7 +11,7 @@ import type { BankAccountInfo, BankLinkPreview, BankPayerView, BankTransactionVi
 import BankAccountsCard from '../components/BankAccountsCard'
 import BankImportDrawer, { type TenancyOption } from '../components/BankImportDrawer'
 import BankPayersCard from '../components/BankPayersCard'
-import BankOpenTable from '../components/BankOpenTable'
+import BankOpenTable, { type BankClaimOption } from '../components/BankOpenTable'
 import Card from '../components/Card'
 import DisclosureButton from '../components/DisclosureButton'
 import EmptyState from '../components/EmptyState'
@@ -40,6 +40,8 @@ export default function Kontoauszug() {
   const [accounts, setAccounts] = useState<BankAccountInfo[] | null>(null)
   const [tenancies, setTenancies] = useState<TenancyOption[]>([])
   const [payers, setPayers] = useState<BankPayerView[]>([])
+  // #1035, #900: die sonstigen Forderungen für „Für Forderung“; ein Fehler lässt die Auswahl leer.
+  const [claims, setClaims] = useState<BankClaimOption[]>([])
   const [rows, setRows] = useState<BankRow[]>([])
   const [done, setDone] = useState<BankTransactionView[] | null>(null)
   const [showDone, setShowDone] = useState(false)
@@ -52,16 +54,18 @@ export default function Kontoauszug() {
   // `fetchAll` wirft bei einem Fehler (useLoad, #758); `load` nach einer Aktion zeigt ihn als Satz.
   const fetchAll = useCallback(async (signal: AbortSignal) => {
     {
-      const [acc, open, ten, pay] = await Promise.all([
+      const [acc, open, ten, pay, cl] = await Promise.all([
         api<BankAccountInfo[]>('/api/bank/accounts', { signal }),
         api<BankTransactionView[]>('/api/bank/transactions?state=open', { signal }),
         api<TenancyOption[]>('/api/bank/tenancies', { signal }),
         api<BankPayerView[]>('/api/bank/payers', { signal }),
+        api<BankClaimOption[]>('/api/bank/tenant-claims', { signal }).then((c) => (Array.isArray(c) ? c : []), () => []),
       ])
       if (signal.aborted) return
       setAccounts(acc)
       setTenancies(ten)
       setPayers(pay)
+      setClaims(cl)
       setRows((before) => open.map((tx) => {
         const kept = before.find((r) => r.tx.id === tx.id)
         return kept && kept.tx.openCents === tx.openCents ? { ...kept, tx } : initialRow(tx)
@@ -195,7 +199,7 @@ export default function Kontoauszug() {
           {bookError && <NoticeBox level="error" action={bookError} />}
           {rows.length === 0
             ? <p>Alle eingelesenen Umsätze sind zugeordnet oder beiseitegelegt.</p>
-            : <BankOpenTable rows={rows} tenancies={tenancies} problems={problems} busy={busy}
+            : <BankOpenTable rows={rows} tenancies={tenancies} claims={claims} problems={problems} busy={busy}
                 onChange={(id, row) => {
                   setRows((rs) => rs.map((r) => (r.tx.id === id ? row : r)))
                   setProblems(({ [id]: _old, ...rest }) => rest)

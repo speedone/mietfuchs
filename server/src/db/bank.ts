@@ -169,7 +169,7 @@ export type BankTransactionView = BankTransaction & SharedTransactionView
 // Umsätze mit offenem Rest, Verknüpfungen und Vorschlag, dazu der Zusammenhang, gegen den geplant wird. Das Monats-Soll,
 // das Mietkonto und die offenen Beträge der Abrechnungen (#308) kommen von außen (index.ts), hier wird nichts davon neu
 // gerechnet.
-export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'monthlySollCents' | 'monthlyParkingCents' | 'openSettlements' | 'rentAccount' | 'monthChangesNothing'>): Promise<{ ctx: MatchContext; views: BankTransactionView[] }> {
+export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'monthlySollCents' | 'monthlyParkingCents' | 'openSettlements' | 'rentAccount' | 'monthChangesNothing' | 'openTenantClaims'>): Promise<{ ctx: MatchContext; views: BankTransactionView[] }> {
   const stock = await readBankStock(db)
   const [tenancyRows, paymentList, deposits, offsets] = await Promise.all([
     db.select({ id: tenancies.id, iban: tenancies.iban, start: tenancies.start, end: tenancies.end, depositCents: tenancies.depositCents, depositStatus: tenancies.depositStatus, depositForm: tenancies.depositForm }).from(tenancies).orderBy(INSERTION_ORDER),
@@ -211,6 +211,10 @@ export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'mo
   const takenSettlements = new Set<string>()
   const allOpen = ctx.openSettlements
   const openSettlements = allOpen ? (tenancyId: string) => allOpen(tenancyId).filter((o) => !takenSettlements.has(o.key)) : undefined
+  // #1035 (Durchsicht S1): ebenso eine sonstige Forderung, je Mietverhältnis und Bestimmung.
+  const takenClaims = new Set<string>()
+  const allClaims = ctx.openTenantClaims
+  const openTenantClaims = allClaims ? (tenancyId: string) => allClaims(tenancyId).filter((c) => !takenClaims.has(`${tenancyId}|${c.designation}`)) : undefined
   // #693 (Durchsicht): `monthChangesNothing` rechnet gegen die gebuchten Zahlungen. Andere offene Umsätze desselben
   // Mietverhältnisses am selben oder einem früheren Tag können im selben Lauf gebucht werden. Ist ihr eigener Vorschlag
   // eine Mietzahlung ohne Monat und ohne Aufteilung, gehen sie als solche mit in die Rechnung (ein Kontoauszug über ein
@@ -257,13 +261,16 @@ export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'mo
       const open = openCents(tx, links.map((l) => l.cents))
       const monthChangesNothing = monthChangesNothingFor(tx.id)
       const { suggestion, settlementKey, noSuggestion } = open !== 0
-        ? suggestWithSettlement({ ...tx, amountCents: open }, { ...ctx, linkedPaymentIds: reserved, ...(openSettlements ? { openSettlements } : {}), ...(monthChangesNothing ? { monthChangesNothing } : {}) })
+        ? suggestWithSettlement({ ...tx, amountCents: open }, { ...ctx, linkedPaymentIds: reserved, ...(openSettlements ? { openSettlements } : {}), ...(openTenantClaims ? { openTenantClaims } : {}), ...(monthChangesNothing ? { monthChangesNothing } : {}) })
         : { suggestion: null, settlementKey: null, noSuggestion: null }
       if (suggestion?.target.type === 'existingPayment') reserved.add(suggestion.target.paymentId)
       for (const p of suggestion?.parts ?? []) if (p.target.type === 'existingPayment') reserved.add(p.target.paymentId)
       decided.set(tx.id, suggestion)
       if (noSuggestion !== null) whyNone.set(tx.id, noSuggestion)
       if (settlementKey !== null) takenSettlements.add(settlementKey)
+      for (const sg of [suggestion, ...(suggestion?.parts ?? [])]) {
+        if (sg?.target.type === 'newPayment' && sg.target.kind === 'tenantClaim' && sg.target.designatedClaim && suggestion) takenClaims.add(`${'tenancyId' in sg && sg.tenancyId ? sg.tenancyId : suggestion.tenancyId}|${sg.target.designatedClaim}`)
+      }
       return { ...tx, openCents: open, links, suggestion, ...(suggestion === null && noSuggestion !== null ? { noSuggestion } : {}) }
     })
   return { ctx, views }

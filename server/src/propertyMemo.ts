@@ -8,8 +8,9 @@
 //
 // **Warum das Ergebnis gleich bleibt**: `snapshotFor` liest die sieben Sammlungen nur über `narrowToProperty`, und das
 // Eingrenzen eines schon eingegrenzten Bestands ändert nichts. Was außerhalb des Schnappschusses liest, steht hier
-// ausdrücklich: `taxReportFor` kennt für die Kleinreparaturen jedes Mietverhältnis des Bestands (`smallRepairIncome`),
-// der Ausschnitt führt deshalb die Mietverhältnisse mit, die eine Position des Objekts nennt. **Wer eine weitere
+// ausdrücklich: `taxReportFor` liest die Zahlungen auf Forderungen (`claimIncome`, #1035, #900) nur der eigenen
+// Mietverhältnisse, dazu die Forderungen, auf die sie zielen, und ob sie aus der Kaution stammen; der Ausschnitt grenzt
+// diese drei ebenso ein, damit eine Zahlung in Haus A das Gemerkte von Haus B stehen lässt. **Wer eine weitere
 // Berechnung hierher holt, prüft das für sie** und nimmt sie in stock-memo-objekt.test.ts auf, das jedes Gemerkte über
 // zufällige Schreibvorgänge mit dem frisch Gerechneten vergleicht.
 //
@@ -19,6 +20,7 @@
 
 import type { BillingPeriod, TaxReport } from '../../shared/types.ts'
 import { computeSettlement, consumptionOverview, taxReportFor, type ComputedSettlement } from './calc.ts'
+import { claimTargetOf } from '../../shared/claims.ts'
 import { narrowToProperty, snapshotFor } from './snapshot.ts'
 import { onStock } from './stockMemo.ts'
 import { openBaseRentReader } from './letterOffset.ts'
@@ -62,20 +64,30 @@ export const keptSliceIds = (): string[] => [...lastSlice.keys()]
 
 function buildSlice<S extends SliceSource>(stock: S, propertyId: string): S {
   const narrowed = narrowToProperty(stock, propertyId)
-  // Mietverhältnisse anderer Objekte, die eine Kleinreparatur einer Position des Objekts nennt (`smallRepairIncome`).
-  const own = new Set(narrowed.tenancies.map((t) => t.id))
-  const named = new Set<string>()
-  for (const c of narrowed.costItems) {
-    const id = c.smallRepair?.tenancyId
-    if (id !== undefined && !own.has(id)) named.add(id)
-  }
-  const tenancies = named.size === 0 ? narrowed.tenancies : stock.tenancies.filter((t) => own.has(t.id) || named.has(t.id))
   // Eingefroren wie der Bestand: Der Ausschnitt lebt über Schreibvorgänge hinweg.
   return Object.freeze({
     ...stock,
-    units: Object.freeze(narrowed.units), tenancies: Object.freeze(tenancies), costItems: Object.freeze(narrowed.costItems), meters: Object.freeze(narrowed.meters),
+    units: Object.freeze(narrowed.units), tenancies: Object.freeze(narrowed.tenancies), costItems: Object.freeze(narrowed.costItems), meters: Object.freeze(narrowed.meters),
     readings: Object.freeze(narrowed.readings), payments: Object.freeze(narrowed.payments), closedSettlements: Object.freeze(narrowed.closedSettlements),
+    ...claimsOf(stock, new Set(narrowed.tenancies.map((t) => t.id))),
   })
+}
+
+// Was `claimIncome` liest, auf die eigenen Mietverhältnisse eingegrenzt: ihre Zahlungen auf Forderungen, die Forderungen,
+// auf die diese zielen, und welche von ihnen aus der Kaution stammen. Nur Felder, die der Bestand trägt.
+function claimsOf(stock: SliceSource, own: ReadonlySet<string>): Pick<SliceSource, 'claimPayments' | 'tenantClaims' | 'depositPaymentIds'> {
+  if (stock.claimPayments === undefined) return {}
+  const claimPayments = stock.claimPayments.filter((p) => own.has(p.tenancyId))
+  const ids = new Set(claimPayments.map((p) => p.id))
+  const targeted = new Set(claimPayments.flatMap((p) => {
+    const target = p.designatedClaim ? claimTargetOf(p.designatedClaim) : null
+    return target?.kind === 'stored' ? [target.claimId] : []
+  }))
+  return {
+    claimPayments: Object.freeze(claimPayments),
+    ...(stock.tenantClaims === undefined ? {} : { tenantClaims: Object.freeze(stock.tenantClaims.filter((c) => targeted.has(c.id))) }),
+    ...(stock.depositPaymentIds === undefined ? {} : { depositPaymentIds: Object.freeze(stock.depositPaymentIds.filter((id) => ids.has(id))) }),
+  }
 }
 
 // Gleich nach Inhalt (siehe oben). Eingefrorene Teile, die übernommen wurden, sind derselbe Gegenstand und kosten nichts.
