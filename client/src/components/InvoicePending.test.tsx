@@ -75,3 +75,18 @@ test('fehlende Angabe mit Knopf zum Feld, je Hinweis', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Steuernummer eintragen → Einstellungen' }))
   expect(clicked).toEqual(['vat'])
 })
+
+// #1014: Die Hinweise zur Umsatzsteuer kommen gegliedert; Befund und „zu tun“ stehen je für sich, ganz offen. Ohne Teile
+// (ein älterer Server) der Text wie bisher.
+test('gegliedert: Befund und „zu tun“ je für sich, nichts eingeklappt', () => {
+  const finding = 'Laden GmbH: Rechnung noch nicht ausgestellt: Diese Angabe kann Mietfuchs noch nicht erfassen.'
+  const todo = 'Bitte stellen Sie die Rechnung selbst aus oder fragen Sie Ihren Steuerberater.'
+  const parked: PendingInvoice[] = [{
+    tenancyId: 't-laden', tenantName: 'Laden GmbH',
+    notices: [{ code: 'vat.invoice-parking', level: 'warning', title: 'Rechnung noch nicht ausgestellt', text: `${finding} ${todo}`, finding, todo, subject: { kind: 'tenancy', id: 't-laden' } }],
+  }]
+  render(<InvoicePending pending={parked} onIssue={async () => {}} />)
+  expect(screen.getByText(finding)).toBeTruthy()
+  expect(screen.getByText(todo).getAttribute('data-part')).toBe('todo')
+  expect(screen.queryByRole('button', { name: 'Mehr dazu' })).toBeNull()
+})

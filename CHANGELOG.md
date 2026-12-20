@@ -25,8 +25,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Hinweise der Berechnung: Befund, „zu tun“ und Begründung legt Mietfuchs jetzt beim Erzeugen des Hinweises fest,
   statt sie in der Ansicht aus dem Text zu erraten. Offen stehen Befund und der Schritt für Sie, eingeklappt unter
   „Mehr dazu“ nur die Begründung mit ihren Fundstellen. Der Wortlaut und die Abrechnung der Mieter bleiben unverändert;
-  schon abgeschlossene Abrechnungen zeigen ihre Hinweise wie bisher
-  ([#1014](https://github.com/speedone/mietfuchs/issues/1014)).
+  schon abgeschlossene Abrechnungen zeigen ihre Hinweise wie bisher. Ebenso gegliedert sind die Hinweise zur
+  Umsatzsteuer, die Hinweise der Seite Abrechnung (Anschrift, Absender, Bankverbindung, Druck) und die Fehler in der
+  Rückfrage beim Abschließen ([#1014](https://github.com/speedone/mietfuchs/issues/1014)).
 - Leistung: Abrechnung, Verbrauch und Steuer eines Objekts bleiben nach dem Speichern an einem anderen Objekt gemerkt
   und werden nicht neu gerechnet; die Seite „Abrechnung“ rechnet die offene Grundmiete für die Aufrechnung einmal statt
   je Mieter. Bei einem großen Bestand öffnet die Abrechnung damit in rund einer Zwanzigstelsekunde statt einer Sekunde,

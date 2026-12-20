@@ -5,6 +5,7 @@ import type { PrepaymentStepItem, PrepaymentStepPlan, Statement, StatementLetter
 import { fmtEuro } from './api'
 import { monthLabel } from './monthText'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
+import { NO_MARKS, type TextMarks } from '../../shared/noticeText.ts'
 
 export const scheduleLabel = (it: Pick<PrepaymentStepItem, 'schedule'>): string =>
   it.schedule === 'heatingPrepayments' ? 'Heizvorauszahlung' : 'Vorauszahlung'
@@ -106,7 +107,8 @@ export function sentMonthLines(letters: Readonly<Record<string, StatementLetter>
 // #762, Durchsicht M1: Das Anschreiben kündigt heute etwas anderes an als die schon übernommene Stufe dieser Abrechnung (oder sie
 // steht nicht mehr in der Staffel). Dann nennt der Brief nicht den Monat der Übernahme, sondern einen neuen; ein Satz für
 // „Zu prüfen“ mit beiden Beträgen und dem Weg.
-export function takenConflictNotice(c: TakenConflict): { title: string; text: string } {
+// `m`: Marken der Gliederung für den Hinweis der Seite Abrechnung (#1014, pageNotices.ts).
+export function takenConflictNotice(c: TakenConflict, m: TextMarks = NO_MARKS): { title: string; text: string } {
   const taken = `${fmtEuro(c.takenCents)} ab ${monthLabel(c.takenFrom)}`
   const head = c.stageGone
     ? `Für ${c.tenantName} wurde die angekündigte Vorauszahlung (${taken}) in die Staffel übernommen, steht dort aber nicht mehr so.`
@@ -115,7 +117,7 @@ export function takenConflictNotice(c: TakenConflict): { title: string; text: st
     title: `Vorauszahlung weicht von der übernommenen ab (${c.tenantName}, ${c.unitName})`,
     text: `${head} ${c.newFrom === c.takenFrom
       ? `Der Brief kündigt deshalb ${fmtEuro(c.newCents)} ab ${monthLabel(c.newFrom)} an; in der Staffel stehen ab diesem Monat ${fmtEuro(c.takenCents)}.`
-      : `Der Brief kündigt deshalb ${fmtEuro(c.newCents)} ab ${monthLabel(c.newFrom)} an, nicht rückwirkend ab ${monthLabel(c.takenFrom)}.`} Passen Sie die Stufe in den Stammdaten beim Mietverhältnis an, oder wählen Sie über „Anschreiben bearbeiten“ Betrag und Monat.`,
+      : `Der Brief kündigt deshalb ${fmtEuro(c.newCents)} ab ${monthLabel(c.newFrom)} an, nicht rückwirkend ab ${monthLabel(c.takenFrom)}.`} ${m.todo}Passen Sie die Stufe in den Stammdaten beim Mietverhältnis an, oder wählen Sie über „Anschreiben bearbeiten“ Betrag und Monat.`,
   }
 }
 

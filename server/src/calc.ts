@@ -151,7 +151,7 @@ import { calibrationOverdue, readingsUsedFor } from './calibration.ts'
 import { estimatedReadingsUsed, estimatedSuffix } from './readingEstimate.ts'
 import { combineRows } from './combineRows.ts'
 import { adoptRows, createVatLedger, deriveVat, expectVat, itemVat, linkVat, makeRow, markVatGap, makeSyntheticItem, type BuiltItem, type BuiltRow, type RowVat, type VatGap, type VatLedger, type VatSource, type VatTrace, adoptLedger, traceOf } from './rowVat.ts'
-import { FINDING, markedParts, NOTICE_MARKS, noticePartsProblems, REASON, stripMarks, TODO } from './noticeParts.ts'
+import { checkedParts, FINDING, NOTICE_MARKS, NOTICE_PARTS_STRICT, REASON, stripMarks, TODO } from './noticeParts.ts'
 import type { FrozenItemSelfUse, Snapshot, SnapshotCostItem, SnapshotHeatingPart, SnapshotHeatingPlant, SnapshotMeter, SnapshotPayment, SnapshotReading, SnapshotTenancy, SnapshotUnit } from './snapshot.ts'
 
 // Sparten mit Bezugszähler und verteiltem Rest (#98); dieselbe Liste prüft der Server beim Speichern (db/meterRest.ts).
@@ -733,22 +733,14 @@ export type NoticeCode = keyof typeof noticeKinds
 export const NOTICE_KINDS: Readonly<Record<string, NoticeKind | undefined>> = noticeKinds
 
 // #1014: Der Text trägt Marken an den Satzanfängen, ab denen „zu tun“ (`TODO`) oder die Begründung (`REASON`) beginnt;
-// `FINDING` kehrt zum Befund zurück (server/src/noticeParts.ts). `text` ist der Text ohne Marken, wortgleich wie vor #1014;
+// `FINDING` kehrt zum Befund zurück (shared/noticeParts.ts). `text` ist der Text ohne Marken, wortgleich wie vor #1014;
 // `finding`, `todo` und `reason` sind dieselben Sätze, aufgeteilt. Unter `node --test` wirft ein Hinweis, dessen
 // Gliederung nicht stimmt (`noticePartsProblems`), damit jeder Test des Servers jeden seiner Hinweise prüft; im Betrieb nie.
 // Ein Text mit Marken wird nie mit `notice.text` verglichen, ohne die Marken abzuziehen (`stripMarks`).
-export const NOTICE_PARTS_STRICT = process.env.NODE_TEST_CONTEXT !== undefined
+export { NOTICE_PARTS_STRICT }
 function makeNotice(code: NoticeCode, marked: string, subject: NoticeSubject | undefined): Notice {
   const kind: NoticeKind = noticeKinds[code]
-  if (NOTICE_PARTS_STRICT) {
-    const problems = noticePartsProblems(marked)
-    if (problems.length > 0) {
-      const message = `Hinweis ${code} ist nicht richtig gegliedert (#1014): ${problems.join('; ')}`
-      console.error(message)
-      throw new Error(message)
-    }
-  }
-  const { text, finding, todo, reason } = markedParts(marked)
+  const { text, finding, todo, reason } = checkedParts(code, marked)
   return {
     code, level: kind.level, title: kind.title, text, finding, ...(todo ? { todo } : {}), ...(reason ? { reason } : {}),
     ...(subject ? { subject } : {}), ...(kind.rule ? { rule: kind.rule } : {}), terms: kind.terms,

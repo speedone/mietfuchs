@@ -4,7 +4,7 @@
 // der Option ohne Zustimmung und beim Wegfall hilft der Knopf nicht (erst Zustimmung bzw. neu abschließen): dann ohne ihn.
 import { useState } from 'react'
 import type { Notice, PendingInvoice } from '../types'
-import { NoticeBox } from './Notice'
+import { NoticeBox, OpenNotice } from './Notice'
 import { saveDownload } from '../download'
 import { storeInvoicePdf, type StoreResult } from '../invoiceIssue'
 
@@ -30,7 +30,7 @@ export default function InvoicePending({ pending, onIssue, open = false, fixesOf
           const fixes = fixesOf?.(n) ?? []
           return (
             <li key={key}>
-              {n.text}
+              <OpenNotice notice={n} />
               {fixes.length > 0 && (
                 <div className="row">
                   {fixes.map((f) => <button key={f.label} type="button" className="btn ghost small" onClick={f.onClick}>{f.label}</button>)}
