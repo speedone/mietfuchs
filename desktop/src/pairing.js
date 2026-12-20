@@ -556,6 +556,27 @@ export function pinDecision(hostname, certSha256, remote) {
   return certSha256 === remote.certSha256 ? 'accept' : 'reject'
 }
 
+// Fehler von Chromium, bei denen diesem Rechner kurz die Mittel für eine Verbindung fehlten: ERR_INSUFFICIENT_RESOURCES
+// (-12) und ERR_NO_BUFFER_SPACE (-176, unter Windows WSAENOBUFS, etwa wenn die freien Ports knapp sind). Der Server
+// wurde dabei nie gefragt, über ihn sagt der Fehler nichts (net_error_list.h).
+const LOCAL_SHORTAGE = new Set([-12, -176])
+
+/**
+ * Was ein gescheitertes Laden der gekoppelten Seite (`did-fail-load`) bedeutet: der Grund der Rückfrage, oder `retry`,
+ * wenn nur dem Rechner kurz Mittel fehlten und noch nicht neu geladen wurde. „Nicht erreichbar“ wäre dann ein falscher
+ * Rat, und ein geändertes Zertifikat bliebe unbemerkt, bis der Nutzer „Erneut versuchen“ wählt.
+ * @param {number} errorCode
+ * @param {{ trust?: Trust, certRejected: boolean, retried: boolean }} state
+ * @returns {'retry' | 'untrusted' | 'cert' | 'unreachable'}
+ */
+export function loadFailure(errorCode, { trust, certRejected, retried }) {
+  // In `system` heißen -200 bis -299 bei Chromium: Das Zertifikat gilt nicht (ERR_CERT_*)
+  if (trust === 'system' && errorCode <= -200 && errorCode >= -299) return 'untrusted'
+  if (certRejected) return 'cert'
+  if (!retried && LOCAL_SHORTAGE.has(errorCode)) return 'retry'
+  return 'unreachable'
+}
+
 /** @param {string} version */
 const majorMinor = (version) => {
   const match = typeof version === 'string' ? version.trim().match(/^v?(\d+)\.(\d+)\.\d+/) : null

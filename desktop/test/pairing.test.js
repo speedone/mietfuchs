@@ -8,7 +8,7 @@ import https from 'node:https'
 import tls from 'node:tls'
 import os from 'node:os'
 import path from 'node:path'
-import { certSha256FromPem, deviceNameOf, issuedBy, jsonOr, normalizeAddress, pair, pinDecision, rejectedKeyReason, remoteFetch, systemTrust, versionHint } from '../src/pairing.js'
+import { certSha256FromPem, deviceNameOf, issuedBy, jsonOr, loadFailure, normalizeAddress, pair, pinDecision, rejectedKeyReason, remoteFetch, systemTrust, versionHint } from '../src/pairing.js'
 import { freePort } from '../src/server.js'
 
 // Die Helfer der Servertests. Über eine errechnete Adresse geladen: Der Server ist TypeScript mit eigener Typprüfung,
@@ -325,6 +325,25 @@ test('Koppeln: eine Antwort mit unbrauchbarem Gerät wird nicht gemerkt, das Ger
   } finally {
     fake2.close()
   }
+})
+
+test('Laden gescheitert: Grund der Rückfrage, einmal still neu bei knappen Mitteln des Rechners', () => {
+  const pinned = { trust: /** @type {const} */ ('pinned'), certRejected: false, retried: false }
+  // Das gemerkte Zertifikat abgelehnt (-2 aus setCertificateVerifyProc)
+  assert.equal(loadFailure(-2, { ...pinned, certRejected: true }), 'cert')
+  // In `system` lehnt Chromium das Zertifikat ab (ERR_CERT_*)
+  assert.equal(loadFailure(-202, { ...pinned, trust: 'system' }), 'untrusted')
+  assert.equal(loadFailure(-202, pinned), 'unreachable')
+  // Keine Verbindung
+  assert.equal(loadFailure(-102, pinned), 'unreachable')
+  assert.equal(loadFailure(-118, pinned), 'unreachable')
+  // ERR_NO_BUFFER_SPACE (WSAENOBUFS) und ERR_INSUFFICIENT_RESOURCES: Dem Rechner fehlten kurz Mittel für die
+  // Verbindung, der Server war nie gefragt (Windows ARM64, Lauf 50643252010). Einmal neu, erst danach die Rückfrage.
+  assert.equal(loadFailure(-176, pinned), 'retry')
+  assert.equal(loadFailure(-12, pinned), 'retry')
+  assert.equal(loadFailure(-176, { ...pinned, retried: true }), 'unreachable')
+  // Ein schon abgelehntes Zertifikat bleibt der Grund
+  assert.equal(loadFailure(-176, { ...pinned, certRejected: true }), 'cert')
 })
 
 test('JSON: lesbar oder null', () => {
