@@ -179,7 +179,7 @@ test('#1044 Fenster eines Mietverhältnisses: die eigene Wohnung als Vergleichsw
 // #1052 mit #1044: Die Ausstattung je Wohnung wählt die Gruppe wie das Fenster; der Entwurf eines Mitglieds ist derselbe
 // wie der des Fensters für dieselben Eingaben (Grundlage gleich, ohne Kennung und Tag), auch mit Ausstattung. Dieselben
 // Regeln: kein Zuschlag für den Einbau des Mieters, kein Betrag für ein Gerät; ohne Wahl bleibt das Schreiben wie bisher.
-test('#1044 Gruppe mit Ausstattung je Wohnung: Entwurf gleich dem des Fensters, dieselben Regeln', async () => {
+test('#1044 #1075 Gruppe mit Ausstattung und verlangter Miete je Wohnung: Entwurf gleich dem des Fensters, dieselben Regeln', async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
   const s = await startServerIn(dataDir, { NKA_TEST_TODAY: '2026-11-20' })
   const raw = (url: string, body: unknown, method = 'POST') => fetch(`${s.base}${url}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
@@ -224,7 +224,17 @@ test('#1044 Gruppe mit Ausstattung je Wohnung: Entwurf gleich dem des Fensters, 
     // Ein Abschlag für den Einbau des Mieters geht (vom Mieter geschaffen, außer Betracht)
     assert.equal((await s.api<RentIncreaseView[]>(`/api/tenancies/${t1.id}/rent-increases`)).length, 0)
 
-    const res = await create([m1, m2])
+    // #1075: eine verlangte Miete über dem Höchstbetrag lehnt das Anlegen ab wie das Fenster (Höchstbetrag hier die
+    // Kappungsgrenze, 480,00 € + 20 % = 576,00 €); nichts angelegt
+    const above = await create([{ ...m1, requestedCents: 57601 }, m2])
+    assert.equal(above.status, 400)
+    assert.match(((await above.json()) as { error: string }).error, /^Anna Roth: Aus dieser Rechnung lässt sich kein Schreiben machen\. Die gewünschte Miete von 576,01 € liegt über dem Höchstbetrag\. Verlangen können Sie höchstens 576,00 €\./)
+    const notAbove = await create([{ ...m1, requestedCents: 48000 }, m2])
+    assert.equal(notAbove.status, 400)
+    assert.match(((await notAbove.json()) as { error: string }).error, /^Anna Roth: Aus dieser Rechnung lässt sich kein Schreiben machen\. Die gewünschte Miete von 480,00 € liegt nicht über der bisherigen Miete/)
+    assert.equal((await s.api<RentIncreaseView[]>(`/api/tenancies/${t2.id}/rent-increases`)).length, 0)
+
+    const res = await create([{ ...m1, requestedCents: 55000 }, m2])
     assert.equal(res.status, 201, await res.clone().text())
     const { created } = (await res.json()) as { created: RentIncreaseView[] }
     const group1 = created.find((d) => d.tenancyId === t1.id) ?? assert.fail('Entwurf für Anna Roth fehlt')
@@ -232,10 +242,15 @@ test('#1044 Gruppe mit Ausstattung je Wohnung: Entwurf gleich dem des Fensters, 
     // Jede Wohnung hat ihre eigene Ausstattung
     assert.deepEqual(group1.basis.letter.equipment?.map((e) => e.label), ['Einbauküche', 'Markise', 'Rauchwarnmelder'])
     assert.deepEqual(group2.basis.letter.equipment?.map((e) => e.label), ['Einbauküche'])
+    // #1075: die verlangte Miete je Mitglied, ohne Angabe der Höchstbetrag wie bisher
+    assert.equal(group1.toCents, 55000)
+    assert.equal(group1.basis.request.requestedCents, 55000)
+    assert.equal(group2.toCents, 57600)
+    assert.equal('requestedCents' in group2.basis.request, false)
 
     // Das Fenster mit denselben Eingaben: derselbe Entwurf
     await raw(`/api/rent-increases/${group1.id}`, { token: group1.token }, 'DELETE')
-    const request = { kind: 'comparison', receivedOn: group1.basis.plan.receivedOn, ...CONFIRMED, rentCap: 'no', comparisonCentsPerM2: 1100, features: kitchenFeature }
+    const request = { kind: 'comparison', receivedOn: group1.basis.plan.receivedOn, ...CONFIRMED, rentCap: 'no', comparisonCentsPerM2: 1100, features: kitchenFeature, requestedCents: 55000 }
     const single = await s.api<RentIncreasePlan & { token: string }>(`/api/tenancies/${t1.id}/rent-increase/plan?property=${a.id}`, { method: 'POST', body: JSON.stringify(request) })
     const singleLetter = { justification: 'comparables', comparables, qualifiedSurvey: 'no', recipientName: 'Anna Roth', severalLandlords: false, allLandlordsNamed: true, allTenantsNamed: true, extraParagraph: '' }
     const window = await raw(`/api/tenancies/${t1.id}/rent-increases?property=${a.id}`, { request, letter: singleLetter, equipmentIds: [kitchen.id, awning.id, alarms.id], token: single.token })

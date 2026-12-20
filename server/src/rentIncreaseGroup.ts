@@ -12,7 +12,8 @@ import { rentEquipmentIdsOf } from '../../shared/rentEquipment.ts'
 export const GROUP_MAX_MEMBERS = 200
 
 // Der Rumpf eines Mitglieds: die gemeinsamen Angaben, die Kappungsgrenzen-Verordnung seines Objekts und seine Merkmale.
-// Fläche, Betriebskostenanteil und verlangte Miete fehlen: Die Rechnung nimmt die Wohnfläche, und was fehlt, sagt sie.
+// Fläche und Betriebskostenanteil fehlen: Die Rechnung nimmt die Wohnfläche, und was fehlt, sagt sie. Ohne verlangte
+// Miete verlangt das Schreiben den Höchstbetrag (#1075).
 export function groupMemberRequest(shared: RentIncreaseGroupShared, member: RentIncreaseGroupMember, propertyId: string | null): RentIncreaseRequest {
   const rentCap = propertyId !== null ? shared.rentCaps[propertyId] : undefined
   return {
@@ -26,6 +27,8 @@ export function groupMemberRequest(shared: RentIncreaseGroupShared, member: Rent
     ...(member.rentAtCapDateCents !== null ? { rentAtCapDateCents: member.rentAtCapDateCents } : {}),
     ...(member.rentAtCapDateOn !== null ? { rentAtCapDateOn: member.rentAtCapDateOn } : {}),
     ...(member.operatingCostsCents !== null ? { operatingCostsCents: member.operatingCostsCents } : {}),
+    // #1075: weniger als der Höchstbetrag; darüber oder nicht über der bisherigen Miete sperrt die Rechnung wie im Fenster
+    ...(member.requestedCents !== null ? { requestedCents: member.requestedCents } : {}),
     ...(member.features.length > 0 ? { features: member.features } : {}),
   }
 }
@@ -151,7 +154,7 @@ export function rentIncreaseGroupBodyOf(body: Record<string, unknown>): RentIncr
     if (m.token !== undefined && m.token !== null && typeof m.token !== 'string') return { error: 'Die Marke eines Mitglieds ist ungültig.' }
     if (m.include !== undefined && typeof m.include !== 'boolean') return { error: 'Ob ein Mitglied ein Schreiben bekommt, ist ja oder nein.' }
     if (m.recipientName !== undefined && m.recipientName !== null && typeof m.recipientName !== 'string') return { error: 'Der Empfänger eines Schreibens ist ein Text.' }
-    const f = rentIncreaseRequestOf({ kind: 'comparison', features: m.features ?? null, rentAtCapDateCents: m.rentAtCapDateCents ?? null, rentAtCapDateOn: m.rentAtCapDateOn ?? null, operatingCostsCents: m.operatingCostsCents ?? null })
+    const f = rentIncreaseRequestOf({ kind: 'comparison', features: m.features ?? null, rentAtCapDateCents: m.rentAtCapDateCents ?? null, rentAtCapDateOn: m.rentAtCapDateOn ?? null, operatingCostsCents: m.operatingCostsCents ?? null, requestedCents: m.requestedCents ?? null })
     if ('error' in f) return f
     // #1052: die Ausstattung je Wohnung, geprüft wie im Fenster (rentEquipmentIdsOf)
     const equipmentIds = rentEquipmentIdsOf(m.equipmentIds)
@@ -161,7 +164,7 @@ export function rentIncreaseGroupBodyOf(body: Record<string, unknown>): RentIncr
       tenancyId: m.tenancyId, features: f.features ?? [], include: m.include !== false,
       recipientName: recipient === '' ? null : recipient,
       rentAtCapDateCents: f.rentAtCapDateCents ?? null, rentAtCapDateOn: f.rentAtCapDateOn ?? null, operatingCostsCents: f.operatingCostsCents ?? null,
-      equipmentIds, token: typeof m.token === 'string' ? m.token : null,
+      requestedCents: f.requestedCents ?? null, equipmentIds, token: typeof m.token === 'string' ? m.token : null,
     })
   }
   return {

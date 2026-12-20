@@ -3,7 +3,7 @@
 // einmal, das Ergebnis je Wohnung vor dem Anlegen, Anlegen in einem Schritt und der Rückweg in die Übersicht.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import type { Equipment, RentComparableOffer, RentIncreaseGroupPlan, RentIncreaseOverview, RentIncreaseOverviewRow, RentIncreasePlanView, Tenancy, Unit } from '../types'
+import type { Equipment, RentComparableOffer, RentIncreaseBasis, RentIncreaseGroupPlan, RentIncreaseOverview, RentIncreaseOverviewRow, RentIncreasePlanView, RentIncreaseView, Tenancy, Unit } from '../types'
 import { fmtEuro } from '../api'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
@@ -38,18 +38,42 @@ const EQUIPMENT: Equipment[] = [
   { id: 'e-kueche', propertyId: 'objekt-1', kind: 'kitchen', label: 'Einbauküche', quantity: 1, unitId: 'u2' } as Equipment,
   { id: 'e-melder', propertyId: 'objekt-1', kind: 'smokeAlarm', label: 'Rauchwarnmelder', quantity: 1, unitId: 'u1' } as Equipment,
 ]
+// #1075: ein vollständiges Schreiben je Mietverhältnis, wie es der Server nach dem Anlegen liefert (zum Drucken)
+const basisOf = (name: string, over: Partial<RentIncreaseBasis['plan']> = {}): RentIncreaseBasis => ({
+  version: 1, letterDate: '2026-11-20', request: { kind: 'comparison' },
+  plan: { ...planOf({ consent: { consentEnd: '2027-01-31', consentEndOnWorkday: '2027-02-01', suitFrom: '2027-02-02', suitEnd: '2027-04-30' }, comparison: { centsPerM2: 1000, areaM2: 60, rentCents: 55000, operatingCostsCents: null, limitCents: 55000 } as unknown as RentIncreasePlanView['comparison'], ...over }) },
+  letter: { justification: 'comparables', survey: null, expert: null, database: null, comparables: [1, 2, 3].map((i) => ({ address: `Weg ${i}`, location: 'EG', areaM2: 60, centsPerM2: 950 })), qualifiedSurvey: 'no', qualified: null, recipientName: name, severalLandlords: false, allLandlordsNamed: true, allTenantsNamed: true, extraParagraph: '' },
+  rentCap: { answer: 'yes', answeredOn: '2026-11-20' },
+  sender: { name: 'Vera Vermieter', address: '', contact: '', returnLine: 'Vera Vermieter', footer: '' },
+  recipient: [name], salutation: `Guten Tag ${name},`,
+  premises: { propertyName: 'A', address: '', unitName: 'W', areaM2: 60 }, inclusive: false,
+  prepayments: { operatingCents: 0, heatingCents: 0, flatRateCents: 0 }, sentPlan: null,
+}) as RentIncreaseBasis
+const viewOf = (tenancyId: string, name: string, over: Partial<RentIncreaseBasis['plan']> = {}): RentIncreaseView => ({
+  id: `r-${tenancyId}`, tenancyId, kind: 'comparison', createdOn: '2026-11-20', receivedOn: null, effectiveFrom: '2027-02', fromCents: 50000, toCents: 55000,
+  basis: basisOf(name, over), status: 'draft', agreedCents: null, decidedOn: null, token: `tok-${tenancyId}`,
+})
+// Je Mietverhältnis, was GET …/rent-increases liefert; ohne Eintrag das angelegte Schreiben
+let stored: Record<string, RentIncreaseView[]> = {}
 let rows: RentIncreaseOverviewRow[] = []
 let posted: { path: string; body: unknown }[] = []
+let urls: string[] = []
+// Durchsicht S1: die Antwort auf /api/letter-design erst, wenn der Test sie freigibt (`null`: sofort)
+let designGate: Promise<void> | null = null
 let createStatus = 201
 let planFails = 0
 beforeEach(() => {
   posted = []
+  urls = []
+  designGate = null
+  stored = {}
   createStatus = 201
   planFails = 0
   rows = [row(TENANCIES[0]!, 0), row(TENANCIES[1]!, 1), row(TENANCIES[2]!, 2), { ...row(tenancy('t4', 'u4', 'Dora Index'), 3), rentKind: 'index', status: 'index' }]
   localStorage.clear()
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const path = url.split('?')[0] ?? url
+    urls.push(url)
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
     if (path === '/api/rent-increase-overview') return json({ today: '2026-11-20', comparisonCentsPerM2: null, rows, notResidential: 0 } satisfies RentIncreaseOverview)
     if (path === '/api/rent-increase-group/comparables') {
@@ -61,7 +85,7 @@ beforeEach(() => {
       if (planFails > 0) { planFails--; return json({ error: 'Der Server ist gerade beschäftigt.' }, 500) }
       return json({
         problem: null, senders: { 'objekt-1': null },
-        members: body.members.map((m) => ({ tenancyId: m.tenancyId, plan: m.tenancyId === 't2' ? planOf({ newCents: 60000, maxCents: 60000, comparison: { areaM2: 60, baseCentsPerM2: 950, features: [], operatingCostsCents: null } as unknown as RentIncreasePlanView['comparison'] }) : m.tenancyId === 't3' ? planOf({ state: 'blocked', refusals: ['Die Vergleichsmiete liegt nicht über der bisherigen Miete.'], maxCents: 50000, newCents: null }) : planOf({}), open: false })),
+        members: body.members.map((m) => ({ tenancyId: m.tenancyId, plan: (m as { requestedCents?: number | null }).requestedCents === 70000 ? planOf({ state: 'blocked', newCents: null, refusals: ['Die gewünschte Miete von 700,00 € liegt über dem Höchstbetrag. Verlangen können Sie höchstens 550,00 €.'] }) : m.tenancyId === 't2' ? planOf({ newCents: 60000, maxCents: 60000, comparison: { areaM2: 60, baseCentsPerM2: 950, features: [], operatingCostsCents: null } as unknown as RentIncreasePlanView['comparison'] }) : m.tenancyId === 't3' ? planOf({ state: 'blocked', refusals: ['Die Vergleichsmiete liegt nicht über der bisherigen Miete.'], maxCents: 50000, newCents: null }) : planOf({}), open: false })),
       } satisfies RentIncreaseGroupPlan)
     }
     if (path === '/api/rent-increase-group') {
@@ -69,11 +93,18 @@ beforeEach(() => {
       posted.push({ path, body })
       if (createStatus !== 201) return json({ error: 'Die Rechnung hat sich geändert. Geändert hat sich die Rechnung für Ben Kurz.' }, createStatus)
       return json({
-        created: body.members.filter((m) => m.include).map((m) => ({
-          id: `r-${m.tenancyId}`, tenancyId: m.tenancyId, status: 'draft',
-          basis: { plan: { receivedOn: '2026-11-20', effectiveFrom: '2027-02' }, letter: { recipientName: TENANCIES.find((t) => t.id === m.tenancyId)?.tenantName ?? '' } },
-        })),
+        created: body.members.filter((m) => m.include).map((m) => viewOf(m.tenancyId, TENANCIES.find((t) => t.id === m.tenancyId)?.tenantName ?? '')),
       }, 201)
+    }
+    const increases = /^\/api\/tenancies\/([^/]+)\/rent-increases$/.exec(path)
+    if (increases && (init?.method ?? 'GET') === 'GET') {
+      const id = increases[1] ?? ''
+      posted.push({ path, body: null })
+      return json(stored[id] ?? [viewOf(id, TENANCIES.find((t) => t.id === id)?.tenantName ?? '')])
+    }
+    if (path === '/api/letter-design') {
+      if (designGate) await designGate
+      return json({ installation: { logo: null, paper: null, paperNext: 'same', paperNextFile: null, margins: { top: 45, right: 20, bottom: 30, left: 25 } }, property: null })
     }
     if (path === '/api/equipment') return json(EQUIPMENT)
     if (path === '/api/properties') return json([PROPERTY])
@@ -83,6 +114,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  document.body.classList.remove('print-rent-increase')
 })
 
 const renderPage = () => render(
@@ -213,4 +245,105 @@ test('#1044 Durchsicht S6: Eine fehlgeschlagene Rechnung verschwindet mit der n�
   expect(await within(drawer).findByText(/Der Server ist gerade beschäftigt/, undefined, SLOW)).toBeTruthy()
   fireEvent.change(within(drawer).getByLabelText(/^Vergleichsmiete je m² €/), { target: { value: '9,40' } })
   await vi.waitFor(() => expect(within(drawer).queryByText(/Der Server ist gerade beschäftigt/)).toBeNull(), SLOW)
+})
+
+// ---------- #1075 ----------
+
+async function created() {
+  const drawer = await openGroup()
+  fill(drawer)
+  const create = await within(drawer).findByRole('button', { name: '2 Schreiben als Entwurf anlegen' }, SLOW)
+  await vi.waitFor(() => expect((create as HTMLButtonElement).disabled).toBe(false), SLOW)
+  fireEvent.click(create)
+  await within(drawer).findByText('2 Schreiben als Entwurf angelegt', undefined, SLOW)
+  return drawer
+}
+
+test('#1075 Verlangte Miete je Zeile: Hinweis mit dem Höchstbetrag, geht in Rechnung und Anlegen, leer der Höchstbetrag', async () => {
+  const drawer = await openGroup()
+  const result = within(drawer).getByRole('table', { name: 'Ergebnis je Wohnung' })
+  const line = (name: string) => within(result).getByText(`A, ${name}`).closest('tr') ?? result
+  const field = await within(line('W1')).findByLabelText(/^Verlangte Miete €/, undefined, SLOW)
+  expect(line('W1').textContent).toContain(`Leer heißt der Höchstbetrag von ${fmtEuro(55000)}.`)
+  // „Nicht möglich“ ohne Eingabe: kein Feld
+  expect(within(line('W3')).queryByLabelText(/^Verlangte Miete €/)).toBeNull()
+  fireEvent.change(field, { target: { value: '520' } })
+  await vi.waitFor(() => {
+    const last = posted.filter((p) => p.path === '/api/rent-increase-group/plan').at(-1)?.body as { members: { tenancyId: string; requestedCents: number | null }[] } | undefined
+    expect(last?.members.map((m) => m.requestedCents)).toEqual([52000, null, null])
+  }, SLOW)
+  // Eine unlesbare Eingabe steht als Meldung an ihrem Feld; die Rechnung wartet
+  fireEvent.change(field, { target: { value: 'weniger' } })
+  expect(await within(drawer).findByText(/Die Rechnung wartet auf Ihre Eingaben: Anna Alt, Verlangte Miete: Geben Sie einen Betrag in Euro ein/, undefined, SLOW)).toBeTruthy()
+  fireEvent.change(field, { target: { value: '520' } })
+  fill(drawer)
+  const create = await within(drawer).findByRole('button', { name: '2 Schreiben als Entwurf anlegen' }, SLOW)
+  await vi.waitFor(() => expect((create as HTMLButtonElement).disabled).toBe(false), SLOW)
+  fireEvent.click(create)
+  await within(drawer).findByText('2 Schreiben als Entwurf angelegt', undefined, SLOW)
+  const body = posted.filter((p) => p.path === '/api/rent-increase-group')[0]?.body as { members: { requestedCents: number | null }[] }
+  expect(body.members.map((m) => m.requestedCents)).toEqual([52000, null, null])
+})
+
+test('#1075 Alle Schreiben auf einmal drucken: ein Druck, je Schreiben ab neuer Seite, mit dem Stand von jetzt', async () => {
+  window.print = vi.fn()
+  const drawer = await created()
+  const print = within(drawer).getByRole('button', { name: 'Alle 2 Schreiben drucken' })
+  expect(within(drawer).getByText(/Ein Dokument, jedes Schreiben ab einer neuen Seite/)).toBeTruthy()
+  await vi.waitFor(() => expect((print as HTMLButtonElement).disabled).toBe(false), SLOW)
+  fireEvent.click(print)
+  await vi.waitFor(() => expect(window.print).toHaveBeenCalledTimes(1), SLOW)
+  // Neu geladen je Mietverhältnis
+  expect(posted.filter((p) => /\/api\/tenancies\/t[12]\/rent-increases$/.test(p.path)).map((p) => p.path).sort()).toEqual(['/api/tenancies/t1/rent-increases', '/api/tenancies/t2/rent-increases'])
+  // Mit dem Objekt der Zeile, wie jeder Aufruf an einem Mietverhältnis (Wächter objektBeimAendern.test.tsx)
+  expect(urls.filter((u) => u.includes('/rent-increases?')).sort()).toEqual(['/api/tenancies/t1/rent-increases?property=objekt-1', '/api/tenancies/t2/rent-increases?property=objekt-1'])
+  const sheet = document.body.querySelector('.rent-increase-print')
+  const items = sheet ? [...sheet.querySelectorAll(':scope > .rent-increase-print-item')] : []
+  expect(items.map((i) => i.querySelector('section.letter')?.getAttribute('aria-label'))).toEqual(['Schreiben an Anna Alt', 'Schreiben an Ben Kurz'])
+  expect(document.body.classList.contains('print-rent-increase')).toBe(true)
+  expect(document.title).toBe('Mieterhöhungen A')
+})
+
+test('#1075 Drucken: ein inzwischen gelöschter Entwurf fehlt und wird genannt; vor einem zu frühen fragt das Fenster', async () => {
+  window.print = vi.fn()
+  stored = { t2: [], t1: [viewOf('t1', 'Anna Alt', { state: 'notYet', earliestReceivedOn: '2027-01-04' })] }
+  const drawer = await created()
+  const print = within(drawer).getByRole('button', { name: 'Alle 2 Schreiben drucken' })
+  await vi.waitFor(() => expect((print as HTMLButtonElement).disabled).toBe(false), SLOW)
+  fireEvent.click(print)
+  const question = await screen.findByRole('alertdialog', { name: 'Schreiben drucken?' }, SLOW)
+  expect(question.textContent).toContain('Anna Alt: Nicht vor dem 04.01.2027 zugehen lassen.')
+  expect(await screen.findByText(/Das Schreiben an Ben Kurz gibt es nicht mehr/, undefined, SLOW)).toBeTruthy()
+  fireEvent.click(within(question).getByRole('button', { name: 'Drucken' }))
+  await vi.waitFor(() => expect(window.print).toHaveBeenCalledTimes(1), SLOW)
+  const sheet = document.body.querySelector('.rent-increase-print')
+  expect(sheet?.querySelectorAll('.rent-increase-print-item')).toHaveLength(1)
+})
+
+// Durchsicht S1: Bis Logo und Briefpapier jedes Objekts geladen sind, ist der Druck gesperrt und nennt den Grund; vorher
+// galt die leere Gestaltung vor der Antwort als geladen, und gedruckt wurde ohne Briefpapier.
+test('#1075 Durchsicht S1: Drucken erst, wenn die Gestaltung geladen ist', async () => {
+  window.print = vi.fn()
+  let release = () => {}
+  designGate = new Promise<void>((r) => { release = r })
+  const drawer = await created()
+  const print = within(drawer).getByRole('button', { name: 'Alle 2 Schreiben drucken' }) as HTMLButtonElement
+  await new Promise((r) => setTimeout(r, 300))
+  expect(print.disabled).toBe(true)
+  expect(document.getElementById(print.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Logo und Briefpapier werden geladen …')
+  release()
+  await vi.waitFor(() => expect(print.disabled).toBe(false), SLOW)
+})
+
+// Durchsicht S2: Eine zu hohe verlangte Miete nimmt die Zeile nicht still heraus; das Anlegen nennt den Grund.
+test('#1075 Durchsicht S2: eine verlangte Miete über dem Höchstbetrag hält das Anlegen auf', async () => {
+  const drawer = await openGroup()
+  const result = within(drawer).getByRole('table', { name: 'Ergebnis je Wohnung' })
+  const line = (name: string) => within(result).getByText(`A, ${name}`).closest('tr') ?? result
+  const field = await within(line('W1')).findByLabelText(/^Verlangte Miete €/, undefined, SLOW)
+  fill(drawer)
+  fireEvent.change(field, { target: { value: '700' } })
+  const create = await within(drawer).findByRole('button', { name: /Schreiben als Entwurf anlegen$/ }, SLOW)
+  await vi.waitFor(() => expect(document.getElementById(create.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/^Anna Alt, Verlangte Miete: Die gewünschte Miete von 700,00 € liegt über dem Höchstbetrag/), SLOW)
+  expect((create as HTMLButtonElement).disabled).toBe(true)
 })

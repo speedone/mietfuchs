@@ -61,6 +61,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Verlangen mit eigener Rechnung, wie aus dem Fenster „Mieterhöhung“; eine Wohnung der Gruppe dient nicht als
   Vergleichswohnung. Eine Staffelmiete kommt in die Gruppe, sobald ihre letzte Stufe vorbei ist
   ([#1044](https://github.com/speedone/mietfuchs/issues/1044)).
+- Mieterhöhung für mehrere Wohnungen: Nach dem Anlegen drucken Sie alle Schreiben der Gruppe auf einmal, als ein
+  Dokument mit jedem Schreiben ab einer neuen Seite, oder speichern es im Druckdialog als PDF. Je Wohnung lässt sich in
+  ihrer Zeile eine Miete unter dem Höchstbetrag verlangen („Verlangte Miete“), geprüft wie im Fenster „Mieterhöhung“;
+  leer bleibt es beim Höchstbetrag ([#1075](https://github.com/speedone/mietfuchs/issues/1075)).
 - Mieterhöhung: „Mieterhöhungen im Überblick“ im Reiter „Mietverhältnisse“ der Stammdaten zeigt je laufendem
   Mietverhältnis Kaltmiete und je m², seit wann die Fristen laufen, den frühesten Zugang und das Wirksamwerden, die
   Kappungsgrenze mit dem Spielraum und den möglichen Mehrbetrag, für ein Objekt oder alle. Gerechnet wird wie im Fenster

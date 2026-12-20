@@ -3,7 +3,7 @@
 // Seiten; wie die Abrechnung druckt es „Seite x von y“ im Seitenrand (`pageNumbers` in printJob.ts), mit Briefpapier nicht.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, render, waitFor } from '@testing-library/react'
-import { RentIncreaseLetterSheet, RentIncreasePrint } from './RentIncreaseLetter'
+import { RentIncreaseGroupPrint, RentIncreaseLetterSheet, RentIncreasePrint } from './RentIncreaseLetter'
 import type { RentIncrease, RentIncreaseBasis, RentIncreasePlan } from '../types'
 
 const PLAN: RentIncreasePlan = {
@@ -96,4 +96,41 @@ test('#1041 Aufschlüsselung: der Satz zum getrennt gezahlten Rest steht unter d
   const table = container.querySelector('table[aria-label="Aufschlüsselung im Monat"]')
   const after = table?.closest('.table-scroll')?.nextElementSibling
   expect(after?.textContent?.replace(/\u00a0/g, ' ')).toBe('Den Rest Ihrer Vergütung als Hauswart, ohne die Erhöhung 50,00 € im Monat, erhalten Sie getrennt.')
+})
+
+// #1075: alle Schreiben einer Gruppe in einem Druck, je Schreiben eine eigene Hülle (neue Seite), jedes mit der Gestaltung
+// seines Objekts; ohne Seitenzahl, denn der Zähler liefe über alle Schreiben.
+test('#1075 Druck aller Schreiben einer Gruppe: ein Dokument, je Schreiben ab neuer Seite, ohne Seitenzahl', async () => {
+  const second: RentIncrease = { ...INCREASE, id: 'r2', tenancyId: 't2', basis: { ...BASIS, letter: { ...BASIS.letter, recipientName: 'Max Muster' }, recipient: ['Max Muster'] } }
+  const plain = { logo: null, paper: null, follow: null, margins: null, ready: true, failed: [] }
+  const onDone = vi.fn()
+  const { unmount } = render(<RentIncreaseGroupPrint increases={[INCREASE, second]} designs={{ p1: { ...plain, logo: 'data:image/png;base64,LOGO' }, p2: plain }}
+    propertyOf={(x) => (x.tenancyId === 't1' ? 'p1' : 'p2')} paper={false} title="Mieterhöhungen Haus A, Haus B" onDone={onDone} />)
+  await waitFor(() => expect(document.body.classList.contains('print-rent-increase')).toBe(true))
+  const sheet = document.body.querySelector('.rent-increase-print')
+  if (!sheet) throw new Error('kein Blatt')
+  const items = [...sheet.querySelectorAll(':scope > .rent-increase-print-item')]
+  expect(items).toHaveLength(2)
+  expect(items.map((i) => i.querySelector('section.letter')?.getAttribute('aria-label'))).toEqual(['Schreiben an Erika Mustermann', 'Schreiben an Max Muster'])
+  // Je Schreiben die Zustimmungserklärung
+  expect(items.map((i) => i.querySelectorAll('.rent-increase-consent').length)).toEqual([1, 1])
+  // Das Logo seines Objekts
+  expect(items[0]?.querySelector('img.letter-logo')?.getAttribute('src')).toBe('data:image/png;base64,LOGO')
+  expect(items[1]?.querySelector('img.letter-logo')).toBeNull()
+  expect(document.head.querySelector('style[data-page-numbers]')).toBeNull()
+  expect(document.title).toBe('Mieterhöhungen Haus A, Haus B')
+  await waitFor(() => expect(window.print).toHaveBeenCalledTimes(1))
+  unmount()
+  expect(document.body.classList.contains('print-rent-increase')).toBe(false)
+})
+
+test('#1075 Druck aller Schreiben mit gemeinsamem Briefpapier: Seite ohne Rand, Ränder des Papiers, je Schreiben die Hüllen', async () => {
+  const design = { logo: null, paper: 'data:image/png;base64,AAAA', follow: 'data:image/png;base64,BBBB', margins: { top: 42, right: 20, bottom: 38, left: 25 }, ready: true, failed: [] }
+  const second: RentIncrease = { ...INCREASE, id: 'r2' }
+  render(<RentIncreaseGroupPrint increases={[INCREASE, second]} designs={{ p1: design }} propertyOf={() => 'p1'} paper title="Mieterhöhungen Haus A" onDone={() => {}} />)
+  const sheet = document.body.querySelector('.rent-increase-print.paper-print')
+  if (!sheet) throw new Error('kein Blatt mit Briefpapier')
+  expect((sheet as HTMLElement).style.getPropertyValue('--paper-top')).toBe('42mm')
+  expect(sheet.querySelector('style')?.textContent).toContain('@page { margin: 0; }')
+  expect([...sheet.querySelectorAll('.rent-increase-print-item')].map((i) => i.querySelectorAll('.print-pages-frame').length)).toEqual([2, 2])
 })

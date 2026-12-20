@@ -682,7 +682,19 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   offen“ gesperrt). Je Zeile die Warnungen des Fensters (`groupMemberWarnings`, `rentLetterWarnings`). Angelegt wird erst
   mit der Rechnung zu den jetzigen Eingaben (`answered`); der gesperrte Knopf nennt seinen Grund. Was nicht angehakt ist,
   hält mit seinen Eingaben nichts auf. Unter „Merkmale“ je Zeile die Ausstattung der Wohnung (#1052,
-  `RentEquipmentSection` wie im Fenster, `equipmentIds` je Mitglied, Voreinstellung keine).
+  `RentEquipmentSection` wie im Fenster, `equipmentIds` je Mitglied, Voreinstellung keine). **#1075**: je Zeile „Verlangte
+  Miete €“ (Text `requested`, gelesen von `rentIncreaseRequest` wie im Fenster, Hinweis mit `maxCents` der Rechnung;
+  sichtbar ab bekanntem Höchstbetrag oder mit Eingabe; eine Eingabe hakt auch „Unter …“ vor; sperrt die Rechnung die
+  eingetragene Miete, hält `requestedProblems` das Anlegen mit ihrem Satz auf, statt die Zeile still herauszunehmen).
+  Meldungen einer Zeile nennen den Mieter. Nach dem Anlegen „Alle N Schreiben drucken“ (`CreatedList` im selben Drawer): lädt je Mietverhältnis
+  `GET …/rent-increases` neu (`groupPrintable`, ein gelöschter Entwurf fehlt und wird genannt), fragt vor zu frühen
+  Entwürfen (`groupPrintQuestion`, `notYetNote`) und druckt `RentIncreaseGroupPrint` (RentIncreaseLetter.tsx): ein
+  Blatt, je Schreiben `rent-increase-print-item` ab neuer Seite (letter.css), Dateiname `groupPrintTitle`, ohne
+  Seitenzahl (der Zähler liefe über alle). Logo und Briefpapier je Objekt lädt `LetterDesignLoader` beim Öffnen der
+  Liste (gedruckt wird erst, wenn jedes `ready` ist; `useLetterDesign` gilt erst nach der Antwort zu `/api/letter-design`
+  als bereit, vorher druckten alle Briefe sonst ohne Briefpapier); Briefpapier nur, wenn alle Objekte dasselbe haben (`groupPrintDesigns`, sonst `MIXED_PAPER_NOTE`, das Logo
+  bleibt), dazu `PAPER_BROWSER_NOTE` und `logoPrintNote` wie im Fenster. Ein Dokument ist auch das PDF aus dem
+  Druckdialog; die Ausfuhr je Datei des Programmfensters (`pdfExport.ts`) gibt es hier nicht.
 - **Müllmeldung** (#964, [WasteReportDrawer.tsx](src/components/WasteReportDrawer.tsx), Texte in
   [wasteReportView.ts](src/wasteReportView.ts)): „Müllmeldung …“ in `OccupancyEntry` neben der Belegung, oben rechts im Reiter „Wohnungen“. Das Fenster
   lädt `GET /api/waste-report` (Jahr als `YearField`, Vorjahr vorbelegt; „Gezählt am“ aus `wasteDayOptions`, 1 bis 31;

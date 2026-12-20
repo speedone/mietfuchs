@@ -314,6 +314,9 @@
   body.print-rent-increase > #root { display: none !important; }
   body.print-rent-increase .rent-increase-print { display: block; }
   .rent-increase-consent { break-before: page; page-break-before: always; }
+  /* #1075: alle Schreiben einer Gruppe in einem Druck, jedes ab einer neuen Seite (ohne Briefpapier endet jeder Brief
+     ohnehin mit einem Umbruch, mit Briefpapier nicht, `letter-paged`) */
+  .rent-increase-print-item + .rent-increase-print-item { break-before: page; page-break-before: always; }
   /* Mit Briefpapier (Seite ohne Rand), für das Schreiben der Mieterhöhung und den Brief zur Kaution (`letter-paged`):
      Schreiben und Zustimmungserklärung stehen je in der Hülle `.print-pages` im Rahmen
      `.print-pages-frame`, der die Ränder oben und unten auf jeder Druckseite wiederholt; vorher lief der Text über den

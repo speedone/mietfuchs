@@ -79,3 +79,11 @@ test('die ausgeblendeten Mieterabrechnungen der Seite Abrechnung stehen nur am B
   const sources = ['./index.css', './letter.css', './fields.css', './reading-sheet.css', './tenant-overview.css', './measure.css', './tw.css'].map((f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n')
   expect(hiddenProblems(sources)).toEqual([])
 })
+
+// #1075: Druckt die Gruppe alle Schreiben auf einmal, beginnt jedes auf einer neuen Seite, auch mit Briefpapier (dort
+// endet der Brief ohne eigenen Umbruch, `letter-paged`).
+test('#1075 im Druck aller Schreiben einer Gruppe beginnt jedes auf einer neuen Seite', () => {
+  const letterCss = fs.readFileSync(new URL('./letter.css', import.meta.url), 'utf8')
+  const print = [...letterCss.matchAll(/@media print \{([\s\S]*?)\n\}/g)].map((m) => m[1] ?? '').join('\n')
+  expect(print).toMatch(/\.rent-increase-print-item \+ \.rent-increase-print-item \{[^}]*break-before: page/)
+})

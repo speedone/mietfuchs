@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Property, RentComparable, RentIncreaseGroupMember, RentIncreaseGroupShared, Tenancy, Unit } from '../../shared/types.ts'
 import { planRentIncrease } from '../src/rentIncrease.ts'
+import { AMOUNT_MAX_CENTS } from '../../shared/epcQr.ts'
 import { rentComparablesOf } from '../src/rentComparables.ts'
 import { frozenGroupRequest, groupComparableProblem, groupMemberLetter, groupTakenUnitIds, includedUnits, groupMemberRequest, groupShapeProblem, planGroupMember, rentIncreaseGroupBodyOf } from '../src/rentIncreaseGroup.ts'
 
@@ -17,7 +18,7 @@ const tenancyOf = (id: string, unitId: string, over: Partial<Tenancy> = {}): Ten
   costModel: 'settlement', heatingModel: 'settlement', ...over,
 }) as Tenancy
 const SHARED: RentIncreaseGroupShared = { receivedOn: null, allStepsEntered: true, residential: true, noThirdPartyFunds: true, rentCaps: { p1: 'no' }, comparisonCentsPerM2: 1000 }
-const memberOf = (tenancyId: string, over: Partial<RentIncreaseGroupMember> = {}): RentIncreaseGroupMember => ({ tenancyId, features: [], include: true, recipientName: null, rentAtCapDateCents: null, rentAtCapDateOn: null, operatingCostsCents: null, equipmentIds: [], ...over })
+const memberOf = (tenancyId: string, over: Partial<RentIncreaseGroupMember> = {}): RentIncreaseGroupMember => ({ tenancyId, features: [], include: true, recipientName: null, rentAtCapDateCents: null, rentAtCapDateOn: null, operatingCostsCents: null, requestedCents: null, equipmentIds: [], ...over })
 const comparable = (unitId?: string): RentComparable => ({ address: 'Weg 1', location: 'EG links', areaM2: 60, centsPerM2: 1000, ...(unitId ? { unitId } : {}) })
 
 test('#1044 Rumpf je Mitglied: wie das Fenster, gemeinsame Angaben, Kappungsgrenze des Objekts, eigene Merkmale', () => {
@@ -136,4 +137,39 @@ test('#1044 Sperre nur für die Mitglieder mit Schreiben (Gegenprüfung S4)', ()
   const members = [{ unit: units[0] as Unit, include: true }, { unit: units[1] as Unit, include: false }]
   assert.deepEqual([...includedUnits(members)].map((u) => u.id), ['u1'])
   assert.equal(groupComparableProblem([comparable('u2'), comparable('u3'), comparable()], includedUnits(members), units, [property]), null)
+})
+
+// #1075: Je Mitglied eine verlangte Miete unter dem Höchstbetrag, geprüft wie im Fenster (`planComparison`); ohne Angabe
+// der Höchstbetrag wie bisher.
+test('#1075 Verlangte Miete je Mitglied: im Rumpf, gerechnet und gesperrt wie im Fenster', () => {
+  const ctx = { tenancy: tenancyOf('t1', 'u1'), unit: unitOf('u1'), property }
+  // Höchstbetrag 60 m² × 10,00 € = 600,00 €, bisher 500,00 €
+  const max = planGroupMember(TODAY, ctx, SHARED, memberOf('t1'))
+  assert.equal(max.newCents, 60000)
+  assert.equal('requestedCents' in groupMemberRequest(SHARED, memberOf('t1'), 'p1'), false, 'ohne Angabe kein Feld, wie bisher')
+  const member = memberOf('t1', { requestedCents: 55000 })
+  assert.equal(groupMemberRequest(SHARED, member, 'p1').requestedCents, 55000)
+  const lower = planGroupMember(TODAY, ctx, SHARED, member)
+  assert.equal(lower.newCents, 55000)
+  assert.equal(lower.maxCents, 60000)
+  // Gleich dem Fenster mit dem eingefrorenen Rumpf
+  assert.deepEqual(planRentIncrease({ today: TODAY, ...ctx, request: frozenGroupRequest(groupMemberRequest(SHARED, member, 'p1'), lower) }), lower)
+  // Über dem Höchstbetrag und nicht über der bisherigen Miete: gesperrt mit dem Satz des Fensters
+  const above = planGroupMember(TODAY, ctx, SHARED, memberOf('t1', { requestedCents: 60001 }))
+  const window = planRentIncrease({ today: TODAY, ...ctx, request: { ...groupMemberRequest(SHARED, memberOf('t1'), 'p1'), requestedCents: 60001 } })
+  assert.equal(above.state, 'blocked')
+  assert.deepEqual(above.refusals, window.refusals)
+  assert.match(above.refusals[0] ?? '', /liegt über dem Höchstbetrag/)
+  const notAbove = planGroupMember(TODAY, ctx, SHARED, memberOf('t1', { requestedCents: 50000 }))
+  assert.equal(notAbove.state, 'blocked')
+  assert.match(notAbove.refusals[0] ?? '', /liegt nicht über der bisherigen Miete/)
+})
+
+test('#1075 Rumpf der Anfrage: verlangte Miete je Mitglied geprüft wie im Fenster', () => {
+  const ok = rentIncreaseGroupBodyOf({ shared: SHARED, members: [{ tenancyId: 'a', requestedCents: 55000 }, { tenancyId: 'b' }] })
+  assert.ok(!('error' in ok))
+  assert.deepEqual(ok.members.map((m) => m.requestedCents), [55000, null])
+  for (const bad of [1.5, -1, '550', AMOUNT_MAX_CENTS + 1]) {
+    assert.ok('error' in rentIncreaseGroupBodyOf({ shared: SHARED, members: [{ tenancyId: 'a', requestedCents: bad }] }), String(bad))
+  }
 })
