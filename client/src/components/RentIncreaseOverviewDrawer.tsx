@@ -4,8 +4,9 @@
 // (dieselbe Rechnung wie das Fenster „Mieterhöhung“), Texte und Filter aus rentIncreaseOverview.ts. Einstieg: Seitenkopf
 // des Reiters „Mietverhältnisse“ der Stammdaten; „Mieterhöhung“ je Zeile führt in das Fenster des Mietverhältnisses.
 //
-// #1044 (Gruppen mit gemeinsamen Vergleichswohnungen) setzt hier an: Die Zeilen tragen einen festen Schlüssel
-// (`tenancyId`), eine Auswahlspalte wie in Kosten (#1012) kommt vor „Wohnung“, „Gruppe bilden“ über die Tabelle.
+// #1044: Kästchen in der ersten Zelle wie in Kosten (#1012), ab zwei wählbaren Zeilen; „Gruppe bilden“ über der Tabelle
+// öffnet das Fenster „Mieterhöhung für mehrere Wohnungen“ (gemeinsame Vergleichswohnungen). Wählbar nach `groupSelectable`,
+// sonst steht der Grund am gesperrten Kästchen.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, fmtArea, fmtDate, fmtEuro } from '../api'
 import { useProperty, withProperty } from '../property'
@@ -14,9 +15,11 @@ import type { RentIncreaseOverview, RentIncreaseOverviewRow } from '../types'
 import { monthLabel } from '../monthText'
 import { perM2Text, INCLUSIVE_NOTE } from '../unitTable'
 import {
-  capNote, comparisonCents, increaseText, MINIMUM_STORAGE_KEY, minimumCents, minimumProblem, overviewSpec, overviewViewRows, readMinimum, type OverviewViewRow,
+  capNote, comparisonCents, groupSelectable, groupSelectionProblem, increaseText, MINIMUM_STORAGE_KEY, minimumCents, minimumProblem, overviewSpec, overviewViewRows, readMinimum, type OverviewViewRow,
 } from '../rentIncreaseOverview'
 import { useTableView } from '../useTableView'
+import { keepPresent, selectionState, toggleAll, toggleFile } from '../inboxSelection'
+import { SelectAllRow } from './InboxBulk'
 import { useLoad } from '../useLoad'
 import Drawer from './Drawer'
 import Field from './Field'
@@ -44,13 +47,15 @@ function useSettled<T>(value: T, ms = 400): T {
 // Nur Ansicht: nichts zu verwerfen, der Stand des Fensters ändert sich nicht (wie `initialScope` der Belegung)
 const VIEW_ONLY = 'mieterhoehungen'
 
-export default function RentIncreaseOverviewDrawer({ comparisonText, onComparisonText, onOpen, onClose }: {
+export default function RentIncreaseOverviewDrawer({ comparisonText, onComparisonText, onOpen, onGroup, onClose }: {
   // Die Vergleichsmiete der Übersicht hält die Seite, damit sie nach dem Fenster „Mieterhöhung“ wieder dasteht; gemerkt
   // wird sie nicht (ein alter Wert führte in die Irre).
   comparisonText: string
   onComparisonText: (text: string) => void
   // „Mieterhöhung“ einer Zeile: die Seite schließt die Übersicht und öffnet das Fenster (ein anderes Objekt: wechselt es)
   onOpen: (row: RentIncreaseOverviewRow) => void
+  // „Gruppe bilden“ (#1044): die gewählten Zeilen und der Mindestbetrag; die Seite schließt die Übersicht
+  onGroup: (rows: RentIncreaseOverviewRow[], minimum: number | null) => void
   onClose: () => void
 }) {
   const { properties, property } = useProperty()
@@ -81,6 +86,14 @@ export default function RentIncreaseOverviewDrawer({ comparisonText, onCompariso
   const view = useTableView({ id: 'mieterhoehungen', rows, spec, scopes: several ? SCOPES : [], defaultScope: 'property' })
   useEffect(() => { setScopeState(view.state.scope ?? 'property') }, [view.state.scope])
 
+  // #1044: Auswahl für eine Gruppe, gehalten über den Schlüssel; was aus der Ansicht fällt (Filter, Umfang), ist nicht gewählt
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const selectable = useMemo(() => view.rows.filter((r) => groupSelectable(r) === null).map((r) => r.key), [view.rows])
+  const selecting = selectable.length >= 2
+  const chosen = keepPresent(selected, selecting ? selectable : [])
+  const chosenRows = view.rows.filter((r) => chosen.has(r.key))
+  const groupProblem = chosen.size > 0 ? groupSelectionProblem(chosenRows) : null
+
   const scopeField = several ? (
     <Field label="Objekte">
       <select value={view.state.scope ?? 'property'} onChange={(e) => view.setScope(e.target.value === 'all' ? 'all' : 'property')}>
@@ -93,10 +106,18 @@ export default function RentIncreaseOverviewDrawer({ comparisonText, onCompariso
   const row = (r: OverviewViewRow) => {
     const amount = increaseText(r, withComparison)
     const elsewhere = r.propertyId !== property?.id
+    const reason = selecting ? groupSelectable(r) : null
+    // Das Kästchen in der ersten Zelle, damit es am Handy im Titel der Karte steht (wie Kosten)
+    const select = selecting && (
+      <label className="row-select no-print" title={reason ?? undefined}>
+        <input type="checkbox" checked={chosen.has(r.key)} disabled={reason !== null} onChange={() => setSelected(toggleFile(chosen, r.key))}
+          aria-label={reason ? `${r.tenantName}, ${r.unitName}: nicht für eine Gruppe. ${reason}` : `${r.tenantName}, ${r.unitName} für eine Gruppe auswählen`} />
+      </label>
+    )
     return (
       <tr key={r.key} {...view.rowProps(r.key)}>
-        {all && <td data-label="Objekt">{r.propertyName}</td>}
-        <td data-label="Wohnung">{r.unitName}</td>
+        {all && <td data-label="Objekt">{select}{r.propertyName}</td>}
+        <td data-label="Wohnung">{!all && select}{r.unitName}</td>
         <td className="num" data-label="Fläche">{r.areaM2 > 0 ? fmtArea(r.areaM2) : ''}</td>
         <td data-label="Mieter">{r.tenantName}</td>
         <td className="num" data-label="Kaltmiete">
@@ -170,6 +191,18 @@ export default function RentIncreaseOverviewDrawer({ comparisonText, onCompariso
         {!empty && (
           <>
             <TableTools view={view} noun={{ one: 'Mietverhältnis', many: 'Mietverhältnisse', none: 'Kein Mietverhältnis' }} searchIn="Mieter, Wohnung, Objekt" />
+            {selecting && (
+              <div className="row center no-print" data-group-select>
+                <SelectAllRow count={selectable.length} state={selectionState(chosen, selectable)} selected={chosen.size} note=""
+                  countText={(n) => (n === 1 ? 'Ein Mietverhältnis ausgewählt' : `${n} Mietverhältnisse ausgewählt`)}
+                  onToggle={() => setSelected(toggleAll(chosen, selectable))} />
+                <button type="button" className="btn secondary" disabled={chosen.size < 2 || groupProblem !== null}
+                  onClick={() => onGroup(data?.rows.filter((x) => chosen.has(x.tenancyId)) ?? [], minimum)}>
+                  Gruppe bilden
+                </button>
+                <span className="muted fine whitespace-normal">{groupProblem ?? 'Gemeinsame Vergleichswohnungen für mehrere Wohnungen, je Mietverhältnis ein eigenes Schreiben.'}</span>
+              </div>
+            )}
             <div hidden={view.noMatch}>
               <Table className="stacked" aria-label="Mieterhöhungen je Mietverhältnis">
                 <thead>

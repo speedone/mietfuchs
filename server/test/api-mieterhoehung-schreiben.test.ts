@@ -106,7 +106,8 @@ test('#1041 Schreiben: Aufschlüsselung, Vergütung als Hauswart und Ausstattung
   try {
     const [first, ...rest] = LETTER.comparables
     if (!first) return assert.fail('keine Vergleichswohnung')
-    const letter: RentIncreaseLetterInput = { ...LETTER, breakdown: true, comparables: [{ ...first, equipment: 'Balkon', unitId: c.u.id }, ...rest] }
+    // Eine andere Wohnung des Bestands (#1044: die eigene lehnt der Server ab)
+    const letter: RentIncreaseLetterInput = { ...LETTER, breakdown: true, comparables: [{ ...first, equipment: 'Balkon', unitId: 'andere-wohnung' }, ...rest] }
     const res = await c.create(COMPARISON, letter)
     assert.equal(res.status, 201, await res.clone().text())
     const b = (await jsonOf<RentIncreaseView>(res)).basis

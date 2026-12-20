@@ -612,6 +612,39 @@ export type RentIncreasePlan = {
 // Die Antwort von `POST /api/tenancies/:id/rent-increase/plan` (PR 3): der Plan mit der Marke, die das Anlegen eines
 // Entwurfs mitschickt; sie ändert sich mit dem Plan und mit jedem Verlangen des Mietverhältnisses.
 export type RentIncreasePlanView = RentIncreasePlan & { token: string }
+// Mieterhöhung für eine Gruppe von Wohnungen (#1044, server/src/rentIncreaseGroup.ts): die gemeinsamen Angaben aller
+// Schreiben (Zugang, Bestätigungen, Kappungsgrenzen-Verordnung je Objekt, die Vergleichsmiete aus den drei
+// Vergleichswohnungen) und je Mitglied nur die Merkmale mit Zu- oder Abschlag. Die Gruppe steht nirgends gespeichert; jedes
+// Schreiben wird ein eigenes Verlangen mit eigener Grundlage.
+export type RentIncreaseGroupShared = {
+  receivedOn: string | null // leer: je Mietverhältnis der früheste Zugang
+  allStepsEntered: boolean
+  residential: boolean
+  noThirdPartyFunds: boolean
+  rentCaps: Record<string, RentCapAnswer> // je Objekt (Kennung); fehlt eines, gilt die Angabe am Objekt
+  comparisonCentsPerM2: number | null
+}
+// Je Mitglied: Merkmale (#831), ob es ein Schreiben bekommt (`include`; nur diese zählen für die Sperre der
+// Vergleichswohnungen), der Empfänger (vorbelegt mit `tenantName`) und, wo die Rechnung sie vermisst, Miete am Stichtag
+// und enthaltene Betriebskosten wie im Fenster.
+export type RentIncreaseGroupMember = {
+  tenancyId: string
+  features: RentFeature[]
+  include: boolean
+  recipientName: string | null // null: `tenantName`
+  rentAtCapDateCents: number | null
+  rentAtCapDateOn: string | null
+  operatingCostsCents: number | null
+}
+// Was am Ort oder am Absender hängt, gilt je Objekt der Gruppe (Gegenprüfung M1, M2): qualifizierter Mietspiegel
+// (§ 558a Abs. 3 BGB) und die Angaben zu den Vermietern.
+export type RentIncreaseGroupPropertyLetter = Pick<RentIncreaseLetterInput, 'qualifiedSurvey' | 'qualified' | 'severalLandlords' | 'allLandlordsNamed'>
+// Antwort von POST /api/rent-increase-group/plan: `problem` sperrt die ganze Gruppe (eine Wohnung der Gruppe als
+// Vergleichswohnung, eine ungleiche Gruppe), sonst je Mitglied der Plan mit Marke.
+// `senders`: je Objekt der Gruppe der Satz, wenn Name des Vermieters und Briefpapier fehlen (`rentSenderWarning`; die
+// Bestätigung zum Briefkopf ist dann nicht verlangt), sonst `null`.
+// `open`: Für das Mitglied ist schon ein Verlangen offen (das Anlegen lehnte es ab).
+export type RentIncreaseGroupPlan = { problem: string | null; members: { tenancyId: string; plan: RentIncreasePlanView; open: boolean }[]; senders: Record<string, string | null> }
 // Übersicht der Mieterhöhungen (#1067, Entwurf docs/superpowers/specs/2026-12-20-mieterhoehung-uebersicht-design.md,
 // `GET /api/rent-increase-overview`, server/src/rentIncreaseOverview.ts): je laufendem Mietverhältnis über Wohnraum der
 // Plan zum frühesten Zugang (`planEarliestRentIncrease`, dieselbe Rechnung wie das Fenster „Mieterhöhung“), mit den

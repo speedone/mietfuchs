@@ -85,16 +85,21 @@ let equipmentTurn = 0
 let reminderTurn = 0
 let workTurn = 0
 let damageTurn = 0
-// Ein Entwurf einer Mieterhöhung am ersten laufenden Mietverhältnis (Schritte oben), oder `null`. Ohne `ctx.rng` (siehe oben).
-async function rentIncreaseDraft(ctx: Ctx): Promise<(Row & { token: string; createdOn: string }) | null> {
-  const t = ctx.tenancies.find((x) => x.end == null && typeof x.start === 'string')
-  if (!t || typeof t.start !== 'string') return null
+// Räumt offene Verlangen eines Mietverhältnisses weg (Entwurf löschen, versandtes ablehnen) und setzt freie Miete mit
+// einer Staffel ab Mietbeginn, damit eine Mieterhöhung angelegt werden kann.
+async function rentIncreaseReady(ctx: Ctx, t: Row & { start: string }): Promise<void> {
   const listed = await get<(Row & { token: string; status: string; kind: string })[]>(ctx.s, `/api/tenancies/${t.id}/rent-increases`, [])
   for (const x of listed) {
     if (x.status === 'draft') await send(ctx.s, 'DELETE', `/api/rent-increases/${x.id}`, { token: x.token })
     else if (x.status === 'sent' && x.kind === 'comparison') await send(ctx.s, 'POST', `/api/rent-increases/${x.id}/status`, { status: 'refused', decidedOn: String(x.receivedOn), token: x.token })
   }
   await send(ctx.s, 'PUT', `/api/tenancies/${t.id}`, { rentKind: 'free', rentIncreaseExcluded: false, baseRents: [{ from: t.start.slice(0, 7), monthlyCents: 50000 }] })
+}
+// Ein Entwurf einer Mieterhöhung am ersten laufenden Mietverhältnis (Schritte oben), oder `null`. Ohne `ctx.rng` (siehe oben).
+async function rentIncreaseDraft(ctx: Ctx): Promise<(Row & { token: string; createdOn: string }) | null> {
+  const t = ctx.tenancies.find((x) => x.end == null && typeof x.start === 'string')
+  if (!t || typeof t.start !== 'string') return null
+  await rentIncreaseReady(ctx, { ...t, start: t.start })
   const request = { kind: 'comparison', allStepsEntered: true, residential: true, noThirdPartyFunds: true, comparisonCentsPerM2: 2000, rentCap: 'yes' }
   const plan = await json<{ token: string }>(await send(ctx.s, 'POST', `/api/tenancies/${t.id}/rent-increase/plan`, request))
   if (!plan) return null
@@ -720,6 +725,33 @@ export const STEPS: readonly Step[] = [
     run: async (ctx) => {
       const draft = await rentIncreaseDraft(ctx)
       if (draft) await send(ctx.s, 'DELETE', `/api/rent-increases/${draft.id}`, { token: draft.token })
+    },
+  },
+  // #1044: Mieterhöhung für mehrere Wohnungen, alle Entwürfe in einem Schritt. Zwei laufende Mietverhältnisse in Wohnungen
+  // (keine Zimmer), vorbereitet wie oben; angehakt, was die Rechnung zulässt. Danach wieder gelöscht, damit die übrigen
+  // Schritte der Mieterhöhung frei anlegen können.
+  {
+    name: 'Mieterhöhung für mehrere Wohnungen: Entwürfe in einem Schritt', routes: ['POST /api/rent-increase-group', 'DELETE /api/rent-increases/:id'],
+    run: async (ctx) => {
+      const flats = new Set(ctx.units.filter((u) => !u.parentUnitId).map((u) => u.id))
+      const picked = ctx.tenancies.filter((x) => x.end == null && typeof x.start === 'string' && flats.has(String(x.unitId))).slice(0, 2)
+      if (picked.length < 2) return
+      for (const t of picked) await rentIncreaseReady(ctx, { ...t, start: String(t.start) })
+      const shared = { receivedOn: null, allStepsEntered: true, residential: true, noThirdPartyFunds: true, rentCaps: { [P]: 'yes' }, comparisonCentsPerM2: 2000 }
+      const members = picked.map((t) => ({ tenancyId: t.id, features: [], include: true, recipientName: String(t.tenantName) }))
+      const letter = { comparables: [1, 2, 3].map((i) => ({ address: `Vergleichsweg ${i}`, location: 'EG', areaM2: 60, centsPerM2: 2000 })), allTenantsNamed: true, extraParagraph: '' }
+      const plan = await json<{ members: { tenancyId: string; plan: { state: string; token: string } }[] }>(await send(ctx.s, 'POST', '/api/rent-increase-group/plan', { shared, members, letter }))
+      if (!plan) return
+      const chosen = members.map((m) => {
+        const p = plan.members.find((x) => x.tenancyId === m.tenancyId)?.plan
+        return { ...m, include: p?.state === 'possible' || p?.state === 'notYet', token: p?.token ?? null }
+      })
+      if (!chosen.some((m) => m.include)) return
+      const letterByProperty = { [P]: { qualifiedSurvey: 'no', qualified: null, severalLandlords: false, allLandlordsNamed: true } }
+      const created = await send(ctx.s, 'POST', '/api/rent-increase-group', { shared, members: chosen, letter, letterByProperty })
+      if (!created.ok) throw new Error(`Mieterhöhung für mehrere Wohnungen: nicht angelegt (HTTP ${created.status}): ${await created.text()}`)
+      const out = await json<{ created: (Row & { token: string })[] }>(created)
+      for (const d of out?.created ?? []) await send(ctx.s, 'DELETE', `/api/rent-increases/${d.id}`, { token: d.token })
     },
   },
   {

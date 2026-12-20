@@ -1,0 +1,198 @@
+// @vitest-environment jsdom
+// Mieterhöhung für mehrere Wohnungen (#1044): Auswahl in der Übersicht, „Gruppe bilden“, drei Vergleichswohnungen
+// einmal, das Ergebnis je Wohnung vor dem Anlegen, Anlegen in einem Schritt und der Rückweg in die Übersicht.
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import type { RentComparableOffer, RentIncreaseGroupPlan, RentIncreaseOverview, RentIncreaseOverviewRow, RentIncreasePlanView, Tenancy, Unit } from '../types'
+import { fmtEuro } from '../api'
+import { PeriodProvider } from '../period'
+import { PropertyProvider } from '../property'
+import { UIProvider } from '../components/feedback'
+import Stammdaten from './Stammdaten'
+
+vi.setConfig({ testTimeout: 30000 })
+const SLOW = { timeout: 8000 }
+
+const UNITS: Unit[] = ['u1', 'u2', 'u3'].map((id, i) => ({ id, propertyId: 'objekt-1', name: `W${i + 1}`, areaM2: 60, participates: true }))
+const tenancy = (id: string, unitId: string, tenantName: string): Tenancy => ({
+  id, unitId, tenantName, persons: 1, personHistory: [{ from: '2020-01-01', persons: 1 }], start: '2020-01-01', end: null,
+  prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2020-01', monthlyCents: 50000 }], rentKind: 'free', rentIncreaseExcluded: false,
+})
+const TENANCIES = [tenancy('t1', 'u1', 'Anna Alt'), tenancy('t2', 'u2', 'Ben Kurz'), tenancy('t3', 'u3', 'Cem Ay')]
+const row = (t: Tenancy, i: number, over: Partial<RentIncreaseOverviewRow> = {}): RentIncreaseOverviewRow => ({
+  tenancyId: t.id, propertyId: 'objekt-1', propertyName: 'A', unitId: t.unitId, unitName: `W${i + 1}`, areaM2: 60, unitKind: null, room: false,
+  tenantName: t.tenantName, rentKind: 'free', inclusive: false, rentTodayCents: 50000, currentCents: 50000, currentSince: '2020-01-01',
+  receivedOn: '2026-11-20', earliestReceivedOn: '2021-01-02', effectiveFrom: '2027-02', cap: null, comparisonLimitCents: null, maxCents: null,
+  increaseCents: 7500, rentCapUnknown: false, staggeredLastFrom: null, status: 'now', needs: [], reason: null, openIncrease: null, comparableIn: 0, ...over,
+})
+const planOf = (over: Partial<RentIncreasePlanView>): RentIncreasePlanView => ({
+  kind: 'comparison', state: 'possible', reasons: [], warnings: [], needs: [], currentCents: 50000, currentSince: '2020-01-01',
+  receivedOn: '2026-11-20', today: '2026-11-20', capBaseDay: null, earliestReceivedOn: '2026-11-20', effectiveFrom: '2027-02', earliestEffectiveFrom: '2027-02',
+  consent: null, cap: null, comparison: null, index: null, maxCents: 55000, newCents: 55000, steps: [], staggered: null, legalValues: [], refusals: [], token: 'm',
+  ...over,
+} as RentIncreasePlanView)
+
+const PROPERTY = { id: 'objekt-1', name: 'A', kind: 'mfh', address: '', landlordName: 'Vera Vermieter', iban: null, paymentDeadlineDays: null, rentCapReduced: true }
+let rows: RentIncreaseOverviewRow[] = []
+let posted: { path: string; body: unknown }[] = []
+let createStatus = 201
+let planFails = 0
+beforeEach(() => {
+  posted = []
+  createStatus = 201
+  planFails = 0
+  rows = [row(TENANCIES[0]!, 0), row(TENANCIES[1]!, 1), row(TENANCIES[2]!, 2), { ...row(tenancy('t4', 'u4', 'Dora Index'), 3), rentKind: 'index', status: 'index' }]
+  localStorage.clear()
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const path = url.split('?')[0] ?? url
+    const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+    if (path === '/api/rent-increase-overview') return json({ today: '2026-11-20', comparisonCentsPerM2: null, rows, notResidential: 0 } satisfies RentIncreaseOverview)
+    if (path === '/api/rent-increase-group/comparables') {
+      return json({ candidates: [], skipped: [{ unitId: 'u1', label: 'A, W1', reason: 'Gehört zu dieser Gruppe: Ihre Miete steigt in derselben Runde.' }] } satisfies RentComparableOffer)
+    }
+    if (path === '/api/rent-increase-group/plan') {
+      const body = JSON.parse(String(init?.body)) as { members: { tenancyId: string }[] }
+      posted.push({ path, body })
+      if (planFails > 0) { planFails--; return json({ error: 'Der Server ist gerade beschäftigt.' }, 500) }
+      return json({
+        problem: null, senders: { 'objekt-1': null },
+        members: body.members.map((m) => ({ tenancyId: m.tenancyId, plan: m.tenancyId === 't2' ? planOf({ newCents: 60000, maxCents: 60000, comparison: { areaM2: 60, baseCentsPerM2: 950, features: [], operatingCostsCents: null } as unknown as RentIncreasePlanView['comparison'] }) : m.tenancyId === 't3' ? planOf({ state: 'blocked', refusals: ['Die Vergleichsmiete liegt nicht über der bisherigen Miete.'], maxCents: 50000, newCents: null }) : planOf({}), open: false })),
+      } satisfies RentIncreaseGroupPlan)
+    }
+    if (path === '/api/rent-increase-group') {
+      const body = JSON.parse(String(init?.body)) as { members: { tenancyId: string; include: boolean }[] }
+      posted.push({ path, body })
+      if (createStatus !== 201) return json({ error: 'Die Rechnung hat sich geändert. Geändert hat sich die Rechnung für Ben Kurz.' }, createStatus)
+      return json({
+        created: body.members.filter((m) => m.include).map((m) => ({
+          id: `r-${m.tenancyId}`, tenancyId: m.tenancyId, status: 'draft',
+          basis: { plan: { receivedOn: '2026-11-20', effectiveFrom: '2027-02' }, letter: { recipientName: TENANCIES.find((t) => t.id === m.tenancyId)?.tenantName ?? '' } },
+        })),
+      }, 201)
+    }
+    if (path === '/api/properties') return json([PROPERTY])
+    return json([])
+  })
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+const renderPage = () => render(
+  <PeriodProvider><PropertyProvider><UIProvider>
+    <Stammdaten units={UNITS} tenancies={TENANCIES} settings={null} reload={async () => {}} onFocusDone={() => {}} />
+  </UIProvider></PropertyProvider></PeriodProvider>,
+)
+
+async function openGroup() {
+  renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: 'Mieterhöhungen im Überblick' }, SLOW))
+  const overview = await screen.findByRole('dialog', { name: /Mieterhöhungen im Überblick/ }, SLOW)
+  await within(overview).findByText('Anna Alt', undefined, SLOW)
+  // Die Indexmiete ist gesperrt, mit Grund
+  const index = within(overview).getByRole('checkbox', { name: /Dora Index, W4: nicht für eine Gruppe\. Indexmiete/ }) as HTMLInputElement
+  expect(index.disabled).toBe(true)
+  const build = within(overview).getByRole('button', { name: 'Gruppe bilden' }) as HTMLButtonElement
+  expect(build.disabled).toBe(true)
+  fireEvent.click(within(overview).getByRole('checkbox', { name: 'Anna Alt, W1 für eine Gruppe auswählen' }))
+  expect(within(overview).getByText('Wählen Sie mindestens zwei Mietverhältnisse.')).toBeTruthy()
+  fireEvent.click(within(overview).getByRole('checkbox', { name: /^Alle auswählen \(3\)/ }))
+  fireEvent.click(within(overview).getByRole('button', { name: 'Gruppe bilden' }))
+  return screen.findByRole('dialog', { name: /Mieterhöhung für mehrere Wohnungen/ }, SLOW)
+}
+
+function fill(drawer: HTMLElement) {
+  for (const name of [/alle Änderungen der Kaltmiete in der Staffel/, /Alle sind Wohnraum/, /keine der Wohnungen gab es Fördermittel/, /In der Spalte „An“ stehen/, /Im Briefkopf sind alle Vermieter/]) {
+    fireEvent.click(within(drawer).getByRole('checkbox', { name }))
+  }
+  const sets = within(drawer).getAllByRole('group', { name: /^Vergleichswohnung \d/ })
+  sets.forEach((set, i) => {
+    fireEvent.change(within(set).getByLabelText(/^Anschrift/), { target: { value: `Weg ${i + 1}` } })
+    fireEvent.change(within(set).getByLabelText(/^Geschoss, Lage/), { target: { value: 'EG' } })
+    fireEvent.change(within(set).getByLabelText(/^Fläche m²/), { target: { value: '60' } })
+    fireEvent.change(within(set).getByLabelText(/^Miete je m² €/), { target: { value: '9,50' } })
+  })
+  fireEvent.change(within(drawer).getByLabelText(/^Gibt es für die Gemeinde einen qualifizierten Mietspiegel/), { target: { value: 'no' } })
+}
+
+test('#1044 Gruppe: Auswahl in der Übersicht, Ergebnis je Wohnung, alle in einem Schritt angelegt, „Öffnen“ und zurück', async () => {
+  const drawer = await openGroup()
+  // Die Sperre ist zu sehen: die eigenen Wohnungen stehen nicht zur Auswahl
+  expect(await within(drawer).findByText(/Gehört zu dieser Gruppe/, undefined, SLOW)).toBeTruthy()
+  const result = within(drawer).getByRole('table', { name: 'Ergebnis je Wohnung' })
+  const line = (name: string) => within(result).getByText(`A, ${name}`).closest('tr') ?? result
+  await vi.waitFor(() => expect(line('W1').textContent).toContain(`+ ${fmtEuro(5000)} auf ${fmtEuro(55000)}`), SLOW)
+  // Durchsicht S4: Der gesperrte Knopf nennt seinen Grund
+  const early = within(drawer).getByRole('button', { name: /Schreiben als Entwurf anlegen$/ })
+  expect((early as HTMLButtonElement).disabled).toBe(true)
+  expect(document.getElementById(early.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/\S/)
+  expect(line('W3').textContent).toContain('Nicht möglich')
+  expect(line('W3').textContent).toContain('Die Vergleichsmiete liegt nicht über der bisherigen Miete.')
+  expect((within(line('W3')).getByRole('checkbox') as HTMLInputElement).disabled).toBe(true)
+  // Merkmale nur je Wohnung
+  fireEvent.click(within(line('W2')).getByRole('button', { name: 'Merkmale' }))
+  fireEvent.click(within(line('W2')).getByRole('button', { name: '+ weiteres Merkmal' }))
+  fireEvent.change(within(line('W2')).getByLabelText(/^Merkmal 1$/), { target: { value: 'Balkon' } })
+  fireEvent.change(within(line('W2')).getByLabelText(/^Wert/), { target: { value: '3' } })
+  fill(drawer)
+  // Durchsicht S1: die Warnung des Fensters an der Zeile (über der niedrigsten Vergleichswohnung)
+  await vi.waitFor(() => expect(line('W2').textContent).toContain('Die verlangte Miete liegt über der niedrigsten Miete der Vergleichswohnungen'), SLOW)
+  // Durchsicht S2: Nach einer Änderung ist bis zur neuen Rechnung nichts anzulegen
+  const ready = await within(drawer).findByRole('button', { name: '2 Schreiben als Entwurf anlegen' }, SLOW)
+  await vi.waitFor(() => expect((ready as HTMLButtonElement).disabled).toBe(false), SLOW)
+  fireEvent.change(within(drawer).getByLabelText(/^Vergleichsmiete je m² €/), { target: { value: '9,40' } })
+  expect((within(drawer).getByRole('button', { name: /Schreiben als Entwurf anlegen$/ }) as HTMLButtonElement).disabled).toBe(true)
+  expect(within(drawer).getByText('Wird neu gerechnet …')).toBeTruthy()
+  // Ein Empfänger je Schreiben
+  fireEvent.change(within(line('W2')).getByLabelText('Empfänger für W2'), { target: { value: 'Ben und Bea Kurz' } })
+
+  const create = await within(drawer).findByRole('button', { name: '2 Schreiben als Entwurf anlegen' }, SLOW)
+  await vi.waitFor(() => expect((create as HTMLButtonElement).disabled).toBe(false), SLOW)
+  fireEvent.click(create)
+  await within(drawer).findByText('2 Schreiben als Entwurf angelegt', undefined, SLOW)
+  const done = drawer
+  const sent = posted.filter((p) => p.path === '/api/rent-increase-group')
+  expect(sent).toHaveLength(1)
+  const body = sent[0]?.body as { members: { tenancyId: string; include: boolean; recipientName: string; features: unknown[]; token: string | null }[]; letter: { comparables: unknown[] } }
+  expect(body.members.map((m) => [m.tenancyId, m.include])).toEqual([['t1', true], ['t2', true], ['t3', false]])
+  expect(body.members[1]?.recipientName).toBe('Ben und Bea Kurz')
+  expect(body.members[1]?.features).toHaveLength(1)
+  expect(body.members[0]?.token).toBe('m')
+  expect(body.letter.comparables).toHaveLength(3)
+
+  // „Öffnen“ führt in das Fenster des Mietverhältnisses, sein Schließen zurück in die Übersicht
+  fireEvent.click(within(done).getByRole('button', { name: 'Schreiben für Ben Kurz öffnen' }))
+  const single = await screen.findByRole('dialog', { name: /^Mieterhöhung/ }, SLOW)
+  expect(single.textContent).toContain('Ben Kurz')
+  fireEvent.click(within(single).getAllByRole('button', { name: 'Schließen' })[0] ?? single)
+  await screen.findByRole('dialog', { name: /Mieterhöhungen im Überblick/ }, SLOW)
+})
+
+test('#1044 Gruppe: Lehnt der Server ab, ist nichts angelegt, die Meldung steht da und das Fenster bleibt', async () => {
+  createStatus = 409
+  const drawer = await openGroup()
+  fill(drawer)
+  const create = await within(drawer).findByRole('button', { name: '2 Schreiben als Entwurf anlegen' }, SLOW)
+  await vi.waitFor(() => expect((create as HTMLButtonElement).disabled).toBe(false), SLOW)
+  const plans = posted.filter((p) => p.path === '/api/rent-increase-group/plan').length
+  fireEvent.click(create)
+  expect(await within(drawer).findByText(/Geändert hat sich die Rechnung für Ben Kurz/, undefined, SLOW)).toBeTruthy()
+  expect(within(drawer).queryByText(/Schreiben als Entwurf angelegt$/)).toBeNull()
+  // Neu gerechnet
+  await vi.waitFor(() => expect(posted.filter((p) => p.path === '/api/rent-increase-group/plan').length).toBeGreaterThan(plans), SLOW)
+})
+
+test('#1044 Gruppe: Schließen ohne Anlegen führt zurück in die Übersicht', async () => {
+  const drawer = await openGroup()
+  fireEvent.click(within(drawer).getAllByRole('button', { name: /^(Abbrechen|Schließen)$/ })[0] ?? drawer)
+  await screen.findByRole('dialog', { name: /Mieterhöhungen im Überblick/ }, SLOW)
+})
+
+test('#1044 Durchsicht S6: Eine fehlgeschlagene Rechnung verschwindet mit der nächsten gelungenen', async () => {
+  planFails = 1
+  const drawer = await openGroup()
+  expect(await within(drawer).findByText(/Der Server ist gerade beschäftigt/, undefined, SLOW)).toBeTruthy()
+  fireEvent.change(within(drawer).getByLabelText(/^Vergleichsmiete je m² €/), { target: { value: '9,40' } })
+  await vi.waitFor(() => expect(within(drawer).queryByText(/Der Server ist gerade beschäftigt/)).toBeNull(), SLOW)
+})
