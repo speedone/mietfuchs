@@ -673,8 +673,9 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
 - **Mieterhöhung für mehrere Wohnungen** (#1044, [RentIncreaseGroupDrawer.tsx](src/components/RentIncreaseGroupDrawer.tsx),
   Zustand und Rümpfe in [rentIncreaseGroupForm.ts](src/rentIncreaseGroupForm.ts)): Kästchen in der ersten Zelle der
   Übersicht ab zwei wählbaren Zeilen (`groupSelectable` nennt den Grund am gesperrten), `SelectAllRow` und „Gruppe bilden
-  (N)“ (`groupSelectionProblem`). Stammdaten hält die Gruppe (`group`), Schließen führt zurück in die Übersicht, „Öffnen“
-  nach dem Anlegen über `openFromOverview` in das Fenster „Mieterhöhung“. Gelesen wird mit `rentIncreaseRequest` und
+  (N)“ (`groupSelectionProblem`); der Grund eines gesperrten Kästchens steht auch sichtbar in der Spalte „Stand“.
+  Stammdaten hält die Gruppe (`group` samt `created`), Schließen führt zurück in die Übersicht, „Öffnen“ nach dem Anlegen in
+  das Fenster „Mieterhöhung“ und dessen Schließen zurück zur Liste (`away`; ein anderes Objekt über `openFromOverview`). Gelesen wird mit `rentIncreaseRequest` und
   `rentLetterInput` wie im Fenster; Meldungen je Mitglied `members.N.…`, je Objekt `properties.ID.…`. Gerechnet wird nach
   einer Pause auf dem Server (`groupPlanBody`, ohne das Schreiben); „Ergebnis je Wohnung“ aus `groupResults` mit dem
   Mindestbetrag der Übersicht (darunter vorgegeben aus, einschaltbar; „Nicht möglich“, „Angaben fehlen“ und „Verlangen

@@ -167,6 +167,7 @@ Die Befunde gelten alle; sie gehen den Abschnitten oben vor.
   Fensters je Zeile (S1); angelegt wird erst mit der Rechnung zu den jetzigen Eingaben (S2); `open` je Mitglied in der
   Rechnung sperrt die Zeile „Verlangen offen“ (S3); der gesperrte Knopf nennt seinen Grund (S4); eine fehlgeschlagene
   Rechnung verschwindet mit der nächsten gelungenen (S6); „Angaben fehlen“ nennt den Grund der Rechnung (S7); was nicht
-  angehakt ist, hält mit seinen Eingaben nichts auf (S8); Wortlaut wie im Fenster (S9). Bleibt: Der Grund am gesperrten
-  Kästchen der Übersicht steht sichtbar in der Spalte „Stand“, am Kästchen nur für Vorleser und als Titel (S5); nach
-  „Öffnen“ ist die Liste der angelegten Schreiben weg, die Übersicht zeigt sie als „Verlangen offen“ (S10).
+  angehakt ist, hält mit seinen Eingaben nichts auf (S8); Wortlaut wie im Fenster (S9); der Grund eines gesperrten
+  Kästchens der Übersicht steht sichtbar in der Zeile („Nicht für eine Gruppe: …“, S5); nach „Öffnen“ führt das Schließen
+  des Fensters „Mieterhöhung“ zurück zur Liste der angelegten Schreiben, bis sie geschlossen wird (S10; ein Schreiben in
+  einem anderen Objekt wechselt das Objekt und führt zurück in die Übersicht).

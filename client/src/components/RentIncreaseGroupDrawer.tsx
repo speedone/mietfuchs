@@ -38,11 +38,15 @@ function useSettled<T>(value: T, ms = 400): T {
   return shown
 }
 
-export default function RentIncreaseGroupDrawer({ rows, minimum, onOpen, onClose }: {
+export default function RentIncreaseGroupDrawer({ rows, minimum, created: createdBefore = null, onCreated, onOpen, onClose }: {
   // Die gewählten Zeilen der Übersicht (wählbar nach `groupSelectable`)
   rows: readonly RentIncreaseOverviewRow[]
   // Der Mindestbetrag der Übersicht in Cent, `null` ohne
   minimum: number | null
+  // Die schon angelegten Schreiben (Durchsicht S10): Nach „Öffnen“ und Schließen des Fensters „Mieterhöhung“ steht die
+  // Liste wieder da; die Seite hält sie, denn dieses Fenster ist inzwischen zu.
+  created?: RentIncreaseView[] | null
+  onCreated?: (created: RentIncreaseView[]) => void
   // „Öffnen“ nach dem Anlegen: das Fenster „Mieterhöhung“ des Mietverhältnisses
   onOpen: (row: RentIncreaseOverviewRow) => void
   onClose: () => void
@@ -54,7 +58,7 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, onOpen, onClose
   const { set: setError, clear: clearErrors } = errors
   const [start] = useState(() => groupStart(rows, properties))
   const [value, setValue] = useState<GroupValue>(start)
-  const [created, setCreated] = useState<RentIncreaseView[] | null>(null)
+  const [created, setCreated] = useState<RentIncreaseView[] | null>(createdBefore)
   const [busy, setBusy] = useState(false)
   const reasonId = useId()
   const [open, setOpen] = useState<string | null>(null) // die Zeile mit aufgeklappten Merkmalen
@@ -135,6 +139,7 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, onOpen, onClose
         body: JSON.stringify({ ...checked.body, members: checked.body.members.map((m) => ({ ...m, token: tokens.get(m.tenancyId) ?? null })) }),
       })
       setCreated(out.created)
+      onCreated?.(out.created)
       toast(out.created.length === 1 ? 'Ein Schreiben als Entwurf angelegt.' : `${out.created.length} Schreiben als Entwurf angelegt.`)
     } catch (e) {
       planFailed.current = false

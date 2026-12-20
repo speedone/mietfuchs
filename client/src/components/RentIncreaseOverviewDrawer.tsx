@@ -148,6 +148,8 @@ export default function RentIncreaseOverviewDrawer({ comparisonText, onCompariso
         <td data-label="Stand" className="whitespace-normal">
           {r.statusLabel}
           {r.statusNotes.map((n) => <div key={n} className="muted cell-sub">{n}</div>)}
+          {/* #1044 Durchsicht S5: warum die Zeile nicht in eine Gruppe kann, sichtbar und nicht nur am Kästchen */}
+          {reason && <div className="muted cell-sub no-print">{`Nicht für eine Gruppe: ${reason}`}</div>}
         </td>
         <td className="actions no-print">
           <button type="button" className="btn small secondary" onClick={() => onOpen(r)}

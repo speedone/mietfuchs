@@ -93,6 +93,8 @@ async function openGroup() {
   // Die Indexmiete ist gesperrt, mit Grund
   const index = within(overview).getByRole('checkbox', { name: /Dora Index, W4: nicht für eine Gruppe\. Indexmiete/ }) as HTMLInputElement
   expect(index.disabled).toBe(true)
+  // Durchsicht S5: der Grund steht sichtbar in der Zeile, nicht nur als Titel
+  expect(index.closest('tr')?.textContent).toContain('Nicht für eine Gruppe: Indexmiete: Sie passen sie einzeln im Fenster „Mieterhöhung“ an.')
   const build = within(overview).getByRole('button', { name: 'Gruppe bilden' }) as HTMLButtonElement
   expect(build.disabled).toBe(true)
   fireEvent.click(within(overview).getByRole('checkbox', { name: 'Anna Alt, W1 für eine Gruppe auswählen' }))
@@ -161,11 +163,16 @@ test('#1044 Gruppe: Auswahl in der Übersicht, Ergebnis je Wohnung, alle in eine
   expect(body.members[0]?.token).toBe('m')
   expect(body.letter.comparables).toHaveLength(3)
 
-  // „Öffnen“ führt in das Fenster des Mietverhältnisses, sein Schließen zurück in die Übersicht
+  // „Öffnen“ führt in das Fenster des Mietverhältnisses; sein Schließen zurück zur Liste der angelegten Schreiben
+  // (Durchsicht S10), damit eines nach dem anderen gedruckt werden kann. Erst deren Schließen führt in die Übersicht.
   fireEvent.click(within(done).getByRole('button', { name: 'Schreiben für Ben Kurz öffnen' }))
-  const single = await screen.findByRole('dialog', { name: /^Mieterhöhung/ }, SLOW)
+  const single = await screen.findByRole('dialog', { name: /^Mieterhöhung$|^Mieterhöhung[^ ]/ }, SLOW)
   expect(single.textContent).toContain('Ben Kurz')
   fireEvent.click(within(single).getAllByRole('button', { name: 'Schließen' })[0] ?? single)
+  const list = await screen.findByRole('dialog', { name: /Mieterhöhung für mehrere Wohnungen/ }, SLOW)
+  await within(list).findByText('2 Schreiben als Entwurf angelegt', undefined, SLOW)
+  expect(within(list).getByRole('button', { name: 'Schreiben für Anna Alt öffnen' })).toBeTruthy()
+  fireEvent.click(within(list).getAllByRole('button', { name: 'Schließen' })[0] ?? list)
   await screen.findByRole('dialog', { name: /Mieterhöhungen im Überblick/ }, SLOW)
 })
 
