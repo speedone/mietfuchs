@@ -115,6 +115,13 @@ describe('Ordner: Suche', () => {
   it('eine leere Suche lässt alles durch', () => {
     expect(matchesQuery(card, '   ')).toBe(true)
   })
+
+  // #1051 Schritt 3: dieselbe Schreibweise wie die Tabellen; jedes Wort muss vorkommen, nicht die ganze Zeichenfolge
+  it('faltet wie die Tabellen: Wörter einzeln, Umlaute und ß', () => {
+    expect(matchesQuery(card, 'musterhausen grundsteuer')).toBe(true)
+    const mueller = receiptCards([upload('2_m.pdf')], [item('m', { invoiceFile: '2_m.pdf', vendor: 'Müller Straßenreinigung', amountCents: 100 })])[0]
+    expect(mueller && matchesQuery(mueller, 'mueller strasse')).toBe(true)
+  })
 })
 
 describe('Ordner: Doppelte', () => {

@@ -70,6 +70,8 @@ test('ab zehn: Suche blendet einen Zähler samt aufgeklappten Ablesungen aus; Ch
   fireEvent.change(screen.getByRole('searchbox', { name: 'Suchen' }), { target: { value: 'st-99' } })
   await waitFor(() => expect(firstCells()).toEqual(['Strom Haus']))
   expect(panel.closest('tr')?.hidden).toBe(true)
+  // Nach „von“ im Dativ (#1051, Durchsicht Schritt 3)
+  await waitFor(() => expect(screen.getByText('1 von 11 Zählern')).toBeTruthy())
   fireEvent.change(screen.getByRole('searchbox', { name: 'Suchen' }), { target: { value: '' } })
   fireEvent.click(screen.getByRole('button', { name: /^Strom \(Allgemein\)/ }))
   await waitFor(() => expect(firstCells()).toEqual(['Strom Haus']))

@@ -53,6 +53,9 @@ import { labelOfKey, localToday } from '../periodForm'
 import { TabActions, useTabSlot } from '../components/TabActions'
 import IntakeDocuments, { type IntakeDocRow } from '../components/IntakeDocuments'
 import { BatchNotice, BulkBar, SelectAllRow } from '../components/InboxBulk'
+import TableTools from '../components/TableTools'
+import { useTableView } from '../useTableView'
+import { INBOX_SEARCH_IN, inboxTableSpec } from '../inboxTable'
 import {
   batchDone, batchStatus, bulkPlan, deleteQuestion, deleteResultText, keepPresent, selectionState, skipText, toggleAll, toggleFile, unsavedText,
   type BatchStatus, type DeleteResult,
@@ -177,7 +180,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
   const asDocument = (u: UploadInfo) => {
     setDocRows((rows) => (rows.some((r) => r.file === u.file) ? rows : [...rows, docRowOf(u.file, { name: u.originalName || u.file, type: u.mimeType })]))
   }
-  const docFiles = new Set(docRows.map((r) => r.file))
+  const docFiles = useMemo(() => new Set(docRows.map((r) => r.file)), [docRows])
   // Ein gespeicherter, nicht ausgewerteter Beleg, der gelöscht oder zugeordnet ist: sein Eintrag ist erledigt (Durchsicht S3)
   // Gelöscht, zugeordnet oder in ein anderes Objekt verschoben: Was die Schlange zu diesem Beleg zeigt, ist erledigt
   // (Durchsicht S3, Nachdurchsicht S-A); sonst stünde es als „übernommen“ oder mit „Erneut versuchen“ da.
@@ -529,7 +532,15 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
   const shownAssessments = useMemo(() => new Set(assessments.filter((v) => v.open).map((v) => v.id)), [assessments])
   const { cards: freeAll, kept } = useMemo(() => withoutPosition(inbox.here, all, shownAssessments), [inbox.here, all, shownAssessments])
   // Was gerade als Dokument zur Bestätigung steht, steht nicht zugleich unter „Ohne Position“
-  const freeCards = freeAll.filter((c) => !docFiles.has(c.upload.file))
+  const freeCards = useMemo(() => freeAll.filter((c) => !docFiles.has(c.upload.file)), [freeAll, docFiles])
+  // Belege, deren Objekt oder Jahr an der Karte ungespeichert ist (`InboxPlacement.onDirty`): Auswerten übergeht sie, und
+  // sie bleiben zu sehen, auch wenn Suche oder Filter sie ausblendeten (`keep`, wie ein Entwurf bei den Zahlungen).
+  const [unsavedFiles, setUnsavedFiles] = useState<ReadonlySet<string>>(new Set())
+  // #1051 Schritt 3: Suche, Sortierung und Chips nach Dateiart über den Baustein der Tabellen, ab zehn Belegen, gemerkt
+  // wie die übrigen Listen. Gezeigt, gezählt und ausgewählt wird, was passt; „Ältere anzeigen“ blättert darin.
+  const inboxView = useTableView({ id: 'eingang', rows: freeCards, spec: inboxTableSpec, keep: unsavedFiles })
+  const { rows: inboxRows, isShown: inboxIsShown } = inboxView
+  const visibleCards = useMemo(() => inboxRows.filter((c) => inboxIsShown(c.upload.file)), [inboxRows, inboxIsShown])
   const elsewhere = useMemo(() => elsewhereGroups(allCards, filter, shownAssessments, rulesFor), [allCards, filter, shownAssessments, rulesFor])
   // Die Zahl in der Seitenleiste folgt dieser Seite, solange sie offen ist (Durchsicht Schritt 5, S1): dieselbe Rechnung
   // (`inboxOpen`) aus dem, was hier steht; ohne frische Daten keine.
@@ -542,7 +553,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
   // Die neuesten 20, darunter „Ältere anzeigen (N)“; ein anderes Objekt oder Jahr beginnt wieder bei 20.
   const inboxScope = `${filter.propertyId}|${filter.year}|${filter.period?.key ?? ''}`
   const [inboxCount, setInboxCount] = useState({ scope: inboxScope, count: INBOX_STEP })
-  const inboxShown = inboxPage(freeCards, inboxCount.scope === inboxScope ? inboxCount.count : INBOX_STEP)
+  const inboxShown = inboxPage(visibleCards, inboxCount.scope === inboxScope ? inboxCount.count : INBOX_STEP)
   // Nach „Ältere anzeigen“ der Fokus auf die erste neu gezeigte Karte (Durchsicht von PR #449, K3)
   const inboxList = useRef<HTMLUListElement>(null)
   const inboxFocus = useFocusFirstNew(inboxList, ':scope > li', '.receipt-title a')
@@ -652,7 +663,13 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
   useEffect(() => {
     if (!focusFile || !stock.loadedOnce || focusedFile.current === focusFile) return
     const card = [...document.querySelectorAll<HTMLElement>('[data-view="eingang"] [data-file]')].find((el) => el.dataset.file === focusFile)
-    const at = freeCards.findIndex((c) => c.upload.file === focusFile)
+    // Blenden Suche oder Filter ihn aus, nehmen sie sich zurück und halten ihn fest (#1051, wie die Sprünge der Tabellen)
+    if (!card && !inboxIsShown(focusFile) && freeCards.some((c) => c.upload.file === focusFile)) {
+      inboxView.reveal()
+      inboxView.pin(focusFile)
+      return
+    }
+    const at = visibleCards.findIndex((c) => c.upload.file === focusFile)
     if (!card && at >= inboxShown.shown.length) {
       setInboxCount({ scope: inboxScope, count: at + 1 })
       return
@@ -666,17 +683,35 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
     onFocusDone?.()
   })
 
+  // „Beleg zeigen“ an einem aus der Liste genommenen Eintrag: wie ein Sprung, also erst Suche und Filter zurück und bis zur
+  // Karte blättern (Durchsicht S2 zu #1051: unter einer gemerkten Sortierung kann sie hinter „Ältere anzeigen“ stehen).
+  const [showFile, setShowFile] = useState<string | null>(null)
+  useEffect(() => {
+    if (!showFile) return
+    const card = [...document.querySelectorAll<HTMLElement>('[data-view="eingang"] li.receipt-card')].find((el) => el.dataset.file === showFile)
+    if (!card) {
+      if (!freeCards.some((c) => c.upload.file === showFile)) { setShowFile(null); return }
+      if (!inboxIsShown(showFile)) { inboxView.reveal(); inboxView.pin(showFile); return }
+      const at = visibleCards.findIndex((c) => c.upload.file === showFile)
+      if (at >= inboxShown.shown.length) setInboxCount({ scope: inboxScope, count: at + 1 })
+      return
+    }
+    setShowFile(null)
+    card.scrollIntoView?.({ block: 'center' })
+    card.querySelector<HTMLElement>('a')?.focus()
+    setHighlighted(`f:${showFile}`)
+  })
+
   const deleteFile = useDeleteReceipt(async (file) => { forgetKept(file); await reloadAll() }, setError)
 
   // ---------- Mehrere Belege auf einmal (#974) ----------
   // Ausgewählt werden Belege unter „Ohne Position“; was dort nicht mehr steht (gelöscht, zugeordnet, wird ausgewertet,
   // anderes Objekt oder Jahr), fällt aus der Auswahl. „Alle auswählen“ nimmt alle, auch die hinter „Ältere anzeigen“.
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
-  const freeFileList = useMemo(() => freeCards.map((c) => c.upload.file), [freeCards])
+  // Auswählbar ist nur, was zu sehen ist (#1051, wie auf der Seite Kosten); was Suche oder Filter ausblenden, fällt heraus.
+  const freeFileList = useMemo(() => visibleCards.map((c) => c.upload.file), [visibleCards])
   const chosen = keepPresent(selected, freeFileList)
   useEffect(() => { if (chosen !== selected) setSelected(chosen) }, [chosen, selected])
-  // Belege, deren Objekt oder Jahr an der Karte ungespeichert ist (`InboxPlacement.onDirty`): Auswerten übergeht sie
-  const [unsavedFiles, setUnsavedFiles] = useState<ReadonlySet<string>>(new Set())
   const markUnsaved = (file: string, dirty: boolean) => setUnsavedFiles((set) => {
     if (set.has(file) === dirty) return set
     const next = new Set(set)
@@ -1165,17 +1200,17 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
           {takenOff.map((x) => {
             const file = x.failure?.file ?? x.file
             return <TakenOff key={x.id} fileName={x.fileName} onShow={file && freeFiles.has(file) ? () => {
-              const card = [...document.querySelectorAll<HTMLElement>('[data-view="eingang"] li.receipt-card')].find((el) => el.dataset.file === file)
-              card?.scrollIntoView?.({ block: 'center' })
-              card?.querySelector<HTMLElement>('a')?.focus()
-              setHighlighted(`f:${file}`)
+              setShowFile(file)
             } : undefined} />
           })}
           {freeCards.length > 0 && (
             <p className="muted">Gespeicherte Belege, die an keiner Kostenposition hängen. Erfassen Sie jeden von Hand, ordnen Sie ihn einer Position zu oder lassen Sie ihn per KI auswerten. Mehrere auf einmal: Wählen Sie sie aus, die Aktionen stehen dann in einer Leiste.</p>
           )}
           {freeCards.length > 0 && (
-            <SelectAllRow count={freeCards.length} state={selectionState(chosen, freeFileList)} selected={chosen.size} note={bulkNote}
+            <TableTools view={inboxView} noun={{ one: 'Beleg', many: 'Belege', of: 'Belegen', none: 'Kein Beleg' }} searchIn={INBOX_SEARCH_IN} sortAlways />
+          )}
+          {visibleCards.length > 0 && (
+            <SelectAllRow count={visibleCards.length} state={selectionState(chosen, freeFileList)} selected={chosen.size} note={bulkNote}
               onToggle={() => choose(toggleAll(chosen, freeFileList))} />
           )}
           {chosen.size > 0 && (
@@ -1187,7 +1222,8 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
             <div className="row">
               <button type="button" className="btn secondary"
                 onClick={() => { inboxFocus.expect(inboxShown.shown.length); setInboxCount({ scope: inboxScope, count: inboxShown.shown.length + INBOX_STEP }) }}>
-                Ältere anzeigen ({inboxShown.hidden})
+                {/* Sortiert, holt der Knopf die nächsten, nicht die älteren (Durchsicht Schritt 3 zu #1051) */}
+                {inboxView.state.sort === null ? 'Ältere anzeigen' : 'Weitere anzeigen'} ({inboxShown.hidden})
               </button>
             </div>
           )}

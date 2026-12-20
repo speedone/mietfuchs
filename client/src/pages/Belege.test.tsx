@@ -212,7 +212,11 @@ test('Eingang: Belege ohne Position eines anderen Objekts nennt eine Zeile mit d
 test('die Suche nach einem Betrag findet die Position ohne Beleg', async () => {
   renderPage()
   await screen.findByText('Wasser/Abwasser')
-  fireEvent.change(screen.getByLabelText('Suche'), { target: { value: '260,00' } })
+  // Wie die Tabellen (#1051): „Suchen“, ohne Platzhalter, worin gesucht wird als „Sucht in: …“
+  const field = screen.getByRole('searchbox', { name: 'Suchen' })
+  expect(field.getAttribute('placeholder')).toBeNull()
+  expect((field.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ')).toMatch(/^Sucht in: /)
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Suchen' }), { target: { value: '260,00' } })
   await waitFor(() => expect(screen.queryByText('Grundsteuer')).toBeNull())
   expect(document.querySelector('[data-view="ordner"]')?.textContent?.replace(/\s/g, ' ')).toMatch(/Abwasser \(Lindenstraße\) · 260,00 € ohne Beleg/)
 })
@@ -897,7 +901,7 @@ test('„alle Jahre“: je Jahr ein Abschnitt mit Anzahl, aufgeklappt nur das ge
   expect(within(sections[1] as HTMLElement).getByText('Gartenpflege')).toBeTruthy()
   expect(within(sections[0] as HTMLElement).queryByText('Gartenpflege')).toBeNull()
   // Eine Suche klappt die Jahre mit Treffern auf
-  fireEvent.change(screen.getByRole('searchbox', { name: 'Suche' }), { target: { value: 'Garten' } })
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Suchen' }), { target: { value: 'Garten' } })
   await waitFor(() => expect([...container.querySelectorAll<HTMLDetailsElement>('details[data-year-section]')].map((d) => d.open)).toEqual([true]))
 })
 
@@ -983,7 +987,7 @@ test('Ordner: die Suche findet über alle Objekte und Jahre und nennt Objekt und
   // Ohne Suche: nur das gewählte Jahr und Objekt
   expect(document.querySelector('[data-view="ordner"] li[data-file="7_alt.pdf"]')).toBeNull()
   expect(document.querySelector('[data-view="ordner"] li[data-file="3_ahorn.pdf"]')).toBeNull()
-  fireEvent.change(screen.getByLabelText('Suche'), { target: { value: 'stadt' } })
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Suchen' }), { target: { value: 'stadt' } })
   // Ein Jahr zwei Jahre zurück, mit Abschnitt je Jahr
   const old = await waitFor(() => {
     const card = document.querySelector('[data-view="ordner"] li[data-file="7_alt.pdf"]')
