@@ -1,0 +1,265 @@
+// Sonstige Forderungen über die Routen (#900): Schaden, Schlüssel, Sonstiges und der Mietrückstand aus einem anderen
+// Programm. Gespeichert unter `/api/tenant-claims`, angezeigt im selben Überblick wie die Kleinreparatur (#1035), bezahlt
+// mit Zahlungen der Art „Forderung“ oder durch Verrechnen mit der Kaution; die Steuer zählt die Zahlungen nach `taxable`.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import type { Damage, DepositEntry, Payment, Property, StoredTenantClaim, TaxOverview, TaxReport, Tenancy, TenantClaims, TenantClaimView, Unit } from '../../shared/types.ts'
+import { jsonOf, startServer } from '../testing/api.ts'
+
+type Server = Awaited<ReturnType<typeof startServer>>
+const post = <T>(s: Server, route: string, body: unknown) => s.api<T>(route, { method: 'POST', body: JSON.stringify(body) })
+const put = <T>(s: Server, route: string, body: unknown) => s.api<T>(route, { method: 'PUT', body: JSON.stringify(body) })
+const raw = (s: Server, method: string, route: string, body?: unknown) =>
+  fetch(`${s.base}${route}`, { method, headers: { 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+const errorText = async (res: Response): Promise<string> => (await jsonOf<{ error?: string }>(res)).error ?? ''
+
+async function tenancyIn(s: Server, start = '2025-01-01'): Promise<{ unit: Unit; tenancy: Tenancy }> {
+  const unit = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 50, participates: true })
+  const tenancy = await post<Tenancy>(s, '/api/tenancies', {
+    unitId: unit.id, tenantName: 'Becker', persons: 1, start, end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2025-01', monthlyCents: 50000 }],
+  })
+  return { unit, tenancy }
+}
+const viewOf = async (s: Server, claimId: string): Promise<TenantClaimView> =>
+  (await s.api<TenantClaims>('/api/tenant-claims')).claims.find((c) => c.claimId === claimId) ?? assert.fail(`Forderung ${claimId} fehlt im Überblick`)
+
+test('Forderung: anlegen, prüfen, ändern, löschen; Zahlung darauf mindert den offenen Betrag', async () => {
+  const s = await startServer()
+  try {
+    const { unit, tenancy } = await tenancyIn(s)
+    const damage = await post<Damage>(s, '/api/damages', { unitId: unit.id, tenancyId: tenancy.id, title: 'Brandfleck', noticedOn: '2026-05-02' })
+    for (const [body, text] of [
+      [{ tenancyId: tenancy.id, kind: 'damage', date: '2026-05-10', amountCents: 0, reason: 'x' }, /Betrag/],
+      [{ tenancyId: tenancy.id, kind: 'erfunden', date: '2026-05-10', amountCents: 100, reason: 'x' }, /Art/],
+      [{ tenancyId: tenancy.id, kind: 'damage', date: '2026-05-10', amountCents: 100, reason: '  ' }, /Grund/],
+      [{ tenancyId: tenancy.id, kind: 'damage', date: '10.05.2026', amountCents: 100, reason: 'x' }, /Tag|Datum/],
+      [{ tenancyId: tenancy.id, kind: 'damage', date: '2026-05-10', amountCents: 100, reason: 'x', damageId: 'gibt-es-nicht' }, /Schaden/],
+    ] as const) {
+      const res = await raw(s, 'POST', '/api/tenant-claims', body)
+      assert.equal(res.status, 400, JSON.stringify(body))
+      assert.match(await errorText(res), text)
+    }
+
+    const claim = await post<StoredTenantClaim>(s, '/api/tenant-claims', { tenancyId: tenancy.id, kind: 'damage', date: '2026-05-10', amountCents: 25000, reason: 'Brandfleck im Parkett', damageId: damage.id })
+    assert.equal(claim.taxable, true, 'ohne Angabe zählt die Zahlung als Einnahme')
+    const view = await viewOf(s, claim.id)
+    assert.equal(view.designation, `forderung:${claim.id}`)
+    assert.equal(view.openCents, 25000)
+    assert.match(view.label, /^Schaden: Brandfleck im Parkett vom 10\.05\.2026$/)
+
+    const paid = await post<Payment>(s, '/api/payments', { tenancyId: tenancy.id, date: '2026-06-01', amountCents: 10000, kind: 'tenantClaim', designatedClaim: view.designation })
+    assert.equal((await viewOf(s, claim.id)).openCents, 15000, 'Teilzahlung mindert, was offen ist')
+    const ledger = await s.api<{ rows: { tenancyId: string; paidCents: number }[] }>('/api/rentledger/2026')
+    assert.equal(ledger.rows.find((r) => r.tenancyId === tenancy.id)?.paidCents ?? 0, 0, 'eine Zahlung auf eine Forderung ist keine Miete')
+
+    const changed = await put<StoredTenantClaim>(s, `/api/tenant-claims/${claim.id}`, { amountCents: 20000 })
+    assert.equal(changed.amountCents, 20000)
+    assert.equal(changed.reason, 'Brandfleck im Parkett', 'ein Teilrumpf lässt den Rest stehen')
+    assert.equal((await viewOf(s, claim.id)).openCents, 10000)
+    const moved = await raw(s, 'PUT', `/api/tenant-claims/${claim.id}`, { tenancyId: 'anderes' })
+    assert.equal(moved.status, 400, 'das Mietverhältnis einer Forderung bleibt')
+
+    const blocked = await raw(s, 'DELETE', `/api/tenant-claims/${claim.id}`)
+    assert.equal(blocked.status, 409, 'mit Zahlungen nicht zu löschen')
+    await raw(s, 'DELETE', `/api/payments/${paid.id}`)
+    assert.equal((await raw(s, 'DELETE', `/api/tenant-claims/${claim.id}`)).status, 200)
+    assert.equal((await raw(s, 'DELETE', `/api/tenant-claims/${claim.id}`)).status, 404)
+    assert.equal((await raw(s, 'PUT', `/api/tenant-claims/${claim.id}`, { amountCents: 1 })).status, 404)
+  } finally {
+    await s.stop()
+  }
+})
+
+test('Forderung: Mietrückstand aus einem anderen Programm nur ohne Mietkonto, ohne Zahlungen, und abgelöst, sobald Mieten erfasst werden', async () => {
+  const s = await startServer()
+  try {
+    const { tenancy } = await tenancyIn(s)
+    const arrears = await post<StoredTenantClaim>(s, '/api/tenant-claims', { tenancyId: tenancy.id, kind: 'arrears', date: '2026-04-30', amountCents: 100000, reason: 'Stand laut Tabelle' })
+    const view = await viewOf(s, arrears.id)
+    assert.equal(view.openCents, 100000)
+    assert.equal(view.superseded, undefined)
+    const pay = await raw(s, 'POST', '/api/payments', { tenancyId: tenancy.id, date: '2026-05-01', amountCents: 100, kind: 'tenantClaim', designatedClaim: view.designation })
+    assert.equal(pay.status, 400, 'auf einen Mietrückstand aus einem anderen Programm wird hier nicht gezahlt')
+    const bank = await s.api<TenantClaimView[] | { claims: TenantClaimView[] }>('/api/bank/tenant-claims')
+    const bankClaims = Array.isArray(bank) ? bank : bank.claims
+    assert.ok(!bankClaims.some((c) => c.designation === view.designation), 'kein Ziel im Kontoauszug')
+
+    // Sobald das Objekt ein Mietkonto führt, kommt der Rückstand von dort: die Forderung zählt nicht mehr.
+    await post<Payment>(s, '/api/payments', { tenancyId: tenancy.id, date: '2026-05-03', amountCents: 50000, kind: 'rent' })
+    const after = await viewOf(s, arrears.id)
+    assert.equal(after.superseded, true)
+    assert.equal(after.openCents, 0, 'nicht doppelt zum Mietkonto')
+    const again = await raw(s, 'POST', '/api/tenant-claims', { tenancyId: tenancy.id, kind: 'arrears', date: '2026-05-31', amountCents: 5000, reason: 'neu' })
+    assert.equal(again.status, 409)
+    assert.match(await errorText(again), /Mietkonto/)
+    const other = await post<StoredTenantClaim>(s, '/api/tenant-claims', { tenancyId: tenancy.id, kind: 'key', date: '2026-05-31', amountCents: 9000, reason: 'Haustürschlüssel verloren' })
+    assert.equal((await raw(s, 'PUT', `/api/tenant-claims/${other.id}`, { kind: 'arrears' })).status, 409, 'auch nicht durch Ändern der Art')
+  } finally {
+    await s.stop()
+  }
+})
+
+test('Forderung: Verrechnung mit der Kaution tilgt sie und zählt in der Steuer immer; nicht steuerbar nur eine Zahlung des Mieters', async () => {
+  const s = await startServer()
+  try {
+    const { tenancy } = await tenancyIn(s, '2024-01-01')
+    await put<Tenancy>(s, `/api/tenancies/${tenancy.id}`, { end: '2026-03-31', depositCents: 150000 })
+    await post<DepositEntry>(s, '/api/deposit-entries', { tenancyId: tenancy.id, date: '2024-01-02', kind: 'received', amountCents: 150000 })
+    const repair = await post<StoredTenantClaim>(s, '/api/tenant-claims', { tenancyId: tenancy.id, kind: 'damage', date: '2026-04-10', amountCents: 40000, reason: 'Tür ersetzt' })
+    const loss = await post<StoredTenantClaim>(s, '/api/tenant-claims', { tenancyId: tenancy.id, kind: 'other', date: '2026-04-10', amountCents: 7000, reason: 'Wertminderung Arbeitsplatte', taxable: false })
+
+    const wrong = await raw(s, 'POST', '/api/deposit-entries', { tenancyId: tenancy.id, date: '2026-05-01', kind: 'applied', purpose: 'rent', amountCents: 100, designatedClaim: `forderung:${repair.id}` })
+    assert.equal(wrong.status, 400, 'eine Forderung nur bei Schaden oder Sonstigem')
+    const applied = await post<DepositEntry>(s, '/api/deposit-entries', { tenancyId: tenancy.id, date: '2026-05-01', kind: 'applied', purpose: 'damage', amountCents: 40000, designatedClaim: `forderung:${repair.id}` })
+    assert.equal(applied.designatedClaim, `forderung:${repair.id}`)
+    assert.ok(applied.paymentId, 'die Verrechnung legt eine gebundene Zahlung an')
+    assert.equal((await viewOf(s, repair.id)).openCents, 0, 'beglichen')
+    await post<DepositEntry>(s, '/api/deposit-entries', { tenancyId: tenancy.id, date: '2026-05-01', kind: 'applied', purpose: 'other', amountCents: 5000, designatedClaim: `forderung:${loss.id}` })
+    await post<Payment>(s, '/api/payments', { tenancyId: tenancy.id, date: '2026-05-20', amountCents: 2000, kind: 'tenantClaim', designatedClaim: `forderung:${loss.id}` })
+    assert.equal((await viewOf(s, loss.id)).openCents, 0)
+    // Eine Verrechnung ohne Forderung bleibt, wie sie war: keine Zahlung.
+    const plain = await post<DepositEntry>(s, '/api/deposit-entries', { tenancyId: tenancy.id, date: '2026-05-01', kind: 'applied', purpose: 'damage', amountCents: 1000 })
+    assert.equal(plain.paymentId, undefined)
+
+    const tax = await s.api<TaxReport>('/api/taxreport/2026')
+    // Die einbehaltene Kaution ist Einnahme, ohne Bedingung (BFH IX R 48/96, Leitsatz 2), auch bei nicht steuerbar markierter
+    // Forderung; nur die Zahlung des Mieters auf sie steht als Hinweis.
+    assert.equal(tax.income.received?.claimCents, 45000, 'jede Verrechnung der Kaution zählt (BFH IX R 48/96)')
+    assert.equal(tax.income.received?.claimsNotTaxedCents, 2000, 'Ersatz eines Wertverlusts, bar gezahlt, nur als Hinweis')
+    // K6: der Hinweis auch in der Übersicht über alle Objekte.
+    const overview = await s.api<TaxOverview>('/api/tax/overview?year=2026')
+    assert.equal(overview.totals.claimsNotTaxedCents, 2000)
+
+    // Ändern der Verrechnung zieht die Zahlung mit; ohne Forderung entfällt sie.
+    const less = await put<DepositEntry>(s, `/api/deposit-entries/${applied.id}`, { amountCents: 30000 })
+    assert.equal(less.designatedClaim, `forderung:${repair.id}`)
+    assert.equal((await viewOf(s, repair.id)).openCents, 10000)
+    assert.equal((await raw(s, 'DELETE', `/api/tenant-claims/${repair.id}`)).status, 409, 'mit Verrechnung nicht zu löschen')
+  } finally {
+    await s.stop()
+  }
+})
+
+test('Forderung: der Schaden gehört zum Objekt; ein Mietverhältnis mit verknüpfter Forderung zieht nicht in ein anderes Objekt', async () => {
+  const s = await startServer()
+  try {
+    const { unit, tenancy } = await tenancyIn(s)
+    const a = (await s.api<Property[]>('/api/properties'))[0] ?? assert.fail('kein Objekt')
+    const b = await post<Property>(s, '/api/properties', { name: 'Gartenweg 3', kind: 'mfh' })
+    const inA = (route: string) => `${route}?property=${a.id}`
+    const inB = (route: string) => `${route}?property=${b.id}`
+    const fremd = await post<Damage>(s, inB('/api/damages'), { title: 'Riss', noticedOn: '2026-05-01' })
+    const res = await raw(s, 'POST', inA('/api/tenant-claims'), { tenancyId: tenancy.id, kind: 'damage', date: '2026-05-10', amountCents: 100, reason: 'x', damageId: fremd.id })
+    assert.equal(res.status, 400, 'ein Schaden aus einem anderen Objekt')
+    assert.match(await errorText(res), /Schaden/)
+    const eigener = await post<Damage>(s, inA('/api/damages'), { unitId: unit.id, title: 'Brandfleck', noticedOn: '2026-05-02' })
+    await post<StoredTenantClaim>(s, inA('/api/tenant-claims'), { tenancyId: tenancy.id, kind: 'damage', date: '2026-05-10', amountCents: 100, reason: 'x', damageId: eigener.id })
+    // Wohnung verschieben (#180): Die Forderung verweist auf einen Schaden des bisherigen Objekts und hält sie dort fest.
+    const move = await raw(s, 'PUT', inA(`/api/units/${unit.id}`), { propertyId: b.id })
+    assert.equal(move.status, 400, 'abgelehnt wie die übrigen Verweise ins bisherige Objekt')
+    assert.match(await errorText(move), /Forderungen ihrer Mietverhältnisse mit einem Schaden/)
+    assert.equal((await s.api<Unit[]>(inA('/api/units'))).find((u) => u.id === unit.id)?.propertyId, a.id, 'die Wohnung bleibt')
+  } finally {
+    await s.stop()
+  }
+})
+
+test('Forderung (Durchsicht M1): eine Verrechnung der Kaution mit Mietrückstand hebt den Rückstand aus einem anderen Programm nicht auf', async () => {
+  const s = await startServer()
+  try {
+    const { tenancy } = await tenancyIn(s, '2024-01-01')
+    await put<Tenancy>(s, `/api/tenancies/${tenancy.id}`, { end: '2026-03-31', depositCents: 80000 })
+    await post<DepositEntry>(s, '/api/deposit-entries', { tenancyId: tenancy.id, date: '2024-01-02', kind: 'received', amountCents: 80000 })
+    const arrears = await post<StoredTenantClaim>(s, '/api/tenant-claims', { tenancyId: tenancy.id, kind: 'arrears', date: '2026-03-31', amountCents: 120000, reason: 'Stand laut Tabelle' })
+    await post<DepositEntry>(s, '/api/deposit-entries', { tenancyId: tenancy.id, date: '2026-04-15', kind: 'applied', purpose: 'rent', amountCents: 80000 })
+    const view = await viewOf(s, arrears.id)
+    assert.equal(view.superseded, undefined, 'eine Verrechnung beginnt kein Mietkonto')
+    assert.equal(view.openCents, 120000)
+    // Ein weiterer Rückstand lässt sich weiter eintragen; erst eine echte Mietzahlung beginnt das Mietkonto.
+    assert.equal((await raw(s, 'PUT', `/api/tenant-claims/${arrears.id}`, { amountCents: 40000 })).status, 200)
+    assert.equal((await raw(s, 'POST', '/api/tenant-claims', { tenancyId: tenancy.id, kind: 'arrears', date: '2026-04-30', amountCents: 100, reason: 'Nachtrag' })).status, 201)
+  } finally {
+    await s.stop()
+  }
+})
+
+test('Forderung (Durchsicht S2, S5): kein Schaden am Mietrückstand, keine Meldung als Schaden', async () => {
+  const s = await startServer()
+  try {
+    const { unit, tenancy } = await tenancyIn(s)
+    const damage = await post<Damage>(s, '/api/damages', { unitId: unit.id, title: 'Brandfleck', noticedOn: '2026-05-02' })
+    const request = await post<Damage>(s, '/api/damages', { kind: 'request', unitId: unit.id, title: 'Nachschlüssel', noticedOn: '2026-05-03' })
+    const viaRequest = await raw(s, 'POST', '/api/tenant-claims', { tenancyId: tenancy.id, kind: 'key', date: '2026-05-10', amountCents: 100, reason: 'x', damageId: request.id })
+    assert.equal(viaRequest.status, 400)
+    assert.match(await errorText(viaRequest), /Meldung/)
+    const arrears = await post<StoredTenantClaim>(s, '/api/tenant-claims', { tenancyId: tenancy.id, kind: 'arrears', date: '2026-05-10', amountCents: 100, reason: 'x', damageId: damage.id })
+    assert.equal(arrears.damageId, undefined, 'beim Rückstand fällt der Schaden weg')
+    const claim = await post<StoredTenantClaim>(s, '/api/tenant-claims', { tenancyId: tenancy.id, kind: 'damage', date: '2026-05-10', amountCents: 100, reason: 'x', damageId: damage.id })
+    assert.equal((await put<StoredTenantClaim>(s, `/api/tenant-claims/${claim.id}`, { kind: 'arrears' })).damageId, undefined, 'auch beim Wechsel der Art')
+  } finally {
+    await s.stop()
+  }
+})
+
+test('Forderung (Durchsicht S4): Verrechnung der Kaution wechselt den Zweck, verliert und gewinnt die Forderung; fremde und Rückstand abgelehnt', async () => {
+  const s = await startServer()
+  try {
+    const { unit, tenancy } = await tenancyIn(s, '2024-01-01')
+    await put<Tenancy>(s, `/api/tenancies/${tenancy.id}`, { end: '2026-03-31', depositCents: 150000 })
+    await post<DepositEntry>(s, '/api/deposit-entries', { tenancyId: tenancy.id, date: '2024-01-02', kind: 'received', amountCents: 150000 })
+    const claim = await post<StoredTenantClaim>(s, '/api/tenant-claims', { tenancyId: tenancy.id, kind: 'damage', date: '2026-04-10', amountCents: 40000, reason: 'Tür' })
+    const designation = `forderung:${claim.id}`
+    const entry = await post<DepositEntry>(s, '/api/deposit-entries', { tenancyId: tenancy.id, date: '2026-05-01', kind: 'applied', purpose: 'damage', amountCents: 40000, designatedClaim: designation })
+    const toRent = await put<DepositEntry>(s, `/api/deposit-entries/${entry.id}`, { purpose: 'rent', designatedClaim: null })
+    assert.equal(toRent.designatedClaim, undefined)
+    assert.equal((await viewOf(s, claim.id)).openCents, 40000, 'als Miete verrechnet mindert sie die Forderung nicht mehr')
+    const back = await put<DepositEntry>(s, `/api/deposit-entries/${entry.id}`, { purpose: 'other', designatedClaim: designation })
+    assert.equal(back.designatedClaim, designation)
+    assert.equal((await viewOf(s, claim.id)).openCents, 0)
+    const without = await put<DepositEntry>(s, `/api/deposit-entries/${entry.id}`, { designatedClaim: null })
+    assert.equal(without.paymentId, undefined, 'ohne Forderung keine Zahlung')
+    assert.equal((await viewOf(s, claim.id)).openCents, 40000)
+
+    const other = await post<Tenancy>(s, '/api/tenancies', { unitId: unit.id, tenantName: 'Kunz', persons: 1, start: '2026-04-01', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [] })
+    const foreign = await post<StoredTenantClaim>(s, '/api/tenant-claims', { tenancyId: other.id, kind: 'key', date: '2026-04-10', amountCents: 5000, reason: 'Schlüssel' })
+    assert.equal((await raw(s, 'POST', '/api/deposit-entries', { tenancyId: tenancy.id, date: '2026-05-02', kind: 'applied', purpose: 'damage', amountCents: 100, designatedClaim: `forderung:${foreign.id}` })).status, 400)
+    const arrears = await post<StoredTenantClaim>(s, '/api/tenant-claims', { tenancyId: tenancy.id, kind: 'arrears', date: '2026-03-31', amountCents: 5000, reason: 'Stand' })
+    assert.equal((await raw(s, 'POST', '/api/deposit-entries', { tenancyId: tenancy.id, date: '2026-05-02', kind: 'applied', purpose: 'other', amountCents: 100, designatedClaim: `forderung:${arrears.id}` })).status, 400)
+  } finally {
+    await s.stop()
+  }
+})
+
+test('Kleinreparatur aus der Kaution bezahlt (#900, K7): die Sperre nennt die Kaution, nicht das Mietkonto', async () => {
+  const s = await startServer()
+  try {
+    const { unit, tenancy } = await tenancyIn(s, '2024-01-01')
+    await put<Tenancy>(s, `/api/tenancies/${tenancy.id}`, { end: '2026-03-31', depositCents: 50000, smallRepair: { perRepairCents: 10000, yearPercentTenths: 80 } })
+    await post<DepositEntry>(s, '/api/deposit-entries', { tenancyId: tenancy.id, date: '2024-01-02', kind: 'received', amountCents: 50000 })
+    const item = await post<{ id: string }>(s, '/api/costItems', { year: 2026, category: 'Nicht umlagefähig', description: 'Hahn', amountCents: 8000, key: 'direct', directUnitId: unit.id, smallRepair: { tenancyId: tenancy.id, repairedOn: '2026-03-01' } })
+    await post<DepositEntry>(s, '/api/deposit-entries', { tenancyId: tenancy.id, date: '2026-04-15', kind: 'applied', purpose: 'other', amountCents: 8000, designatedClaim: `kleinreparatur:${item.id}` })
+    const del = await raw(s, 'DELETE', `/api/costItems/${item.id}`)
+    assert.equal(del.status, 409)
+    assert.match(await errorText(del), /Kaution führen/)
+    const change = await raw(s, 'PUT', `/api/costItems/${item.id}`, { category: 'Hausmeister' })
+    assert.equal(change.status, 409)
+    assert.match(await errorText(change), /Kaution führen/)
+  } finally {
+    await s.stop()
+  }
+})
+
+test('Zahlungsliste (#1035, K2): Zahlungen auf Forderungen stehen in der Reihenfolge der Erfassung zwischen den anderen', async () => {
+  const s = await startServer()
+  try {
+    const { tenancy } = await tenancyIn(s, '2026-01-01')
+    const claim = await post<StoredTenantClaim>(s, '/api/tenant-claims', { tenancyId: tenancy.id, kind: 'key', date: '2026-02-01', amountCents: 5000, reason: 'Schlüssel verloren' })
+    const first = await post<Payment>(s, '/api/payments', { tenancyId: tenancy.id, date: '2026-02-03', amountCents: 50000, kind: 'rent', designatedMonth: '2026-02' })
+    const onClaim = await post<Payment>(s, '/api/payments', { tenancyId: tenancy.id, date: '2026-02-10', amountCents: 5000, kind: 'tenantClaim', designatedClaim: `forderung:${claim.id}` })
+    const last = await post<Payment>(s, '/api/payments', { tenancyId: tenancy.id, date: '2026-03-03', amountCents: 50000, kind: 'rent', designatedMonth: '2026-03' })
+    const list = await s.api<Payment[]>('/api/payments')
+    assert.deepEqual(list.map((p) => p.id), [first.id, onClaim.id, last.id])
+  } finally {
+    await s.stop()
+  }
+})

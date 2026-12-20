@@ -378,6 +378,9 @@ const NOT_IN_DB_JSON = new Set(['period', 'propertyId', 'mea', 'externalMeasure'
   // Was eine Miete tilgt (#1013, nur aus der Aufrechnung im Anschreiben) kennt die db.json nicht; jede Zahlung bekommt NULL,
   // ihre Rundreise durch die Verschmelzung prüft api-aufrechnung.test.ts (das Backup ist ein Schnappschuss der Datenbank).
   'designatedComponent',
+  // Die bestimmte Forderung einer Zahlung (#1035) kennt die db.json nicht; jede Zahlung bekommt NULL, die Rundreise prüfen
+  // db-repository.test.ts und api-kleinreparatur.test.ts.
+  'designatedClaim',
   // Die Angaben zur Umsatzsteuer (#316) kennt die db.json nicht; die Rundreise prüfen db-repository.test.ts und
   // vat-model.test.ts.
   'code', 'inputVatCents', 'inputVatByRate', 'invoiceDate',

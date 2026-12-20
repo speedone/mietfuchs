@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Tenancy } from './types'
 import {
   smallRepairBasisOptions, SMALL_REPAIR_INCLUSIVE_HINT, smallRepairFormContext, smallRepairFormNotes, smallRepairOverview,
-  smallRepairDoubleNote, smallRepairPaidNote, withPaidDefault, SMALL_REPAIR_PAID_HINT,
+  smallRepairDoubleNote, smallRepairPaidNote, SMALL_REPAIR_PAID_HINT,
   EMPTY_SMALL_REPAIR_ASSIGN, EMPTY_SMALL_REPAIR_CLAUSE, showsSmallRepair, smallRepairAssignBody, smallRepairClauseBody, smallRepairClauseFormOf,
   smallRepairClauseText, smallRepairPreview, smallRepairPreviewText, smallRepairTenancyOptions, savedNotes,
 } from './smallRepairForm'
@@ -46,12 +46,10 @@ describe('Zuordnung an der Kostenposition', () => {
   })
   it('Rumpf: ohne Mieter oder andere Kostenart null, sonst mit Tag', () => {
     expect(smallRepairAssignBody('Nicht umlagefähig', EMPTY_SMALL_REPAIR_ASSIGN)).toEqual({ assignment: null })
-    expect(smallRepairAssignBody('Gartenpflege', { tenancyId: 'a', repairedOn: '2026-03-01', paidOn: '', paid: '' })).toEqual({ assignment: null })
-    expect(smallRepairAssignBody('Nicht umlagefähig', { tenancyId: 'a', repairedOn: '', paidOn: '', paid: '' })).toHaveProperty('problem')
-    expect(smallRepairAssignBody('Nicht umlagefähig', { tenancyId: 'a', repairedOn: '2026-03-01', paidOn: '2026-03-20', paid: '45,50' }))
-      .toEqual({ assignment: { tenancyId: 'a', repairedOn: '2026-03-01', paidOn: '2026-03-20', paidCents: 4550 } })
-    expect(smallRepairAssignBody('Nicht umlagefähig', { tenancyId: 'a', repairedOn: '2026-03-01', paidOn: '2026-03-20', paid: '' })).toHaveProperty('problem')
-    expect(smallRepairAssignBody('Nicht umlagefähig', { tenancyId: 'a', repairedOn: '2026-03-01', paidOn: '2026-03-20', paid: 'viel' })).toHaveProperty('problem')
+    expect(smallRepairAssignBody('Gartenpflege', { tenancyId: 'a', repairedOn: '2026-03-01' })).toEqual({ assignment: null })
+    expect(smallRepairAssignBody('Nicht umlagefähig', { tenancyId: 'a', repairedOn: '' })).toHaveProperty('problem')
+    // #1035: ohne Zahlung, die steht im Mietkonto.
+    expect(smallRepairAssignBody('Nicht umlagefähig', { tenancyId: 'a', repairedOn: '2026-03-01' })).toEqual({ assignment: { tenancyId: 'a', repairedOn: '2026-03-01' } })
   })
   it('Vorschau: Rest bis zur Jahresgrenze und Begründung über der Grenze je Reparatur', () => {
     const t = tenancy('a', true)
@@ -60,34 +58,25 @@ describe('Zuordnung an der Kostenposition', () => {
       tenantName: 'Mieter a', unitName: 'EG', clause: t.smallRepair ?? null, notes: [], doubleCount: [], commercial: false,
       lines: [{ costItemId: 'x', description: 'Hahn', repairedOn: '2026-02-01', amountCents: 9000, tenantCents: 9000, reason: 'full' as const, paidOn: null, paidCents: null, paidDiffers: false }],
     }
-    const p = smallRepairPreview({ tenancyId: 'a', repairedOn: '2026-05-01', paidOn: '', paid: '' }, null, 8000, 'Spülkasten', t, row)
+    const p = smallRepairPreview({ tenancyId: 'a', repairedOn: '2026-05-01' }, null, 8000, 'Spülkasten', t, row)
     expect(p?.line.tenantCents).toBe(6000)
     expect(plain(smallRepairPreviewText(p ?? (() => { throw new Error('keine Vorschau') })(), 2026))).toBe(
       'Anteil des Mieters: 60,00 €. Der Mieter trägt nur den Rest bis zur Jahresgrenze; den Rest tragen Sie. Im Jahr 2026 angerechnet: 150,00 € von 150,00 €, es bleiben 0,00 €.',
     )
-    const teuer = smallRepairPreview({ tenancyId: 'a', repairedOn: '2026-05-01', paidOn: '', paid: '' }, null, 12000, 'Therme', t, row)
+    const teuer = smallRepairPreview({ tenancyId: 'a', repairedOn: '2026-05-01' }, null, 12000, 'Therme', t, row)
     expect(teuer?.line.reason).toBe('overPerRepair')
     expect(teuer?.line.tenantCents).toBe(0)
   })
 })
 
 describe('Gezahlter Betrag (Durchsicht M1)', () => {
-  it('belegt den Betrag beim ersten Tag der Zahlung mit dem Anteil vor, eine eigene Eingabe bleibt', () => {
-    const form = { tenancyId: 'a', repairedOn: '2026-03-01', paidOn: '', paid: '' }
-    expect(withPaidDefault(form, { ...form, paidOn: '2026-03-20' }, 6000).paid).toBe('60,00')
-    expect(withPaidDefault(form, { ...form, paidOn: '2026-03-20' }, null).paid).toBe('')
-    const own = { ...form, paidOn: '2026-03-20', paid: '30,00' }
-    expect(withPaidDefault(own, { ...own, paidOn: '2026-03-21' }, 6000).paid).toBe('30,00')
-    // Ohne Tag der Zahlung kein Betrag.
-    expect(withPaidDefault(own, { ...own, paidOn: '' }, 6000).paid).toBe('')
-  })
   it('nennt eine Abweichung vom Anteil, ruhig ohne Zahlung oder bei gleichem Betrag', () => {
-    expect(plain(smallRepairPaidNote('30,00', '2026-03-20', 6000) ?? '')).toBe(
+    expect(plain(smallRepairPaidNote(3000, 6000) ?? '')).toBe(
       'Gezahlt 30,00 €, der Anteil des Mieters ist 60,00 €. Die Steuer nimmt den gezahlten Betrag; prüfen Sie, ob eine Teilzahlung gemeint ist oder der Anteil sich durch eine weitere Reparatur verschoben hat.',
     )
-    expect(smallRepairPaidNote('60,00', '2026-03-20', 6000)).toBeNull()
-    expect(smallRepairPaidNote('30,00', '', 6000)).toBeNull()
-    expect(smallRepairPaidNote('30,00', '2026-03-20', null)).toBeNull()
+    expect(smallRepairPaidNote(6000, 6000)).toBeNull()
+    expect(smallRepairPaidNote(null, 6000)).toBeNull()
+    expect(smallRepairPaidNote(3000, null)).toBeNull()
   })
 })
 
@@ -98,7 +87,7 @@ describe('Doppelzählung (Durchsicht M2)', () => {
     expect(smallRepairDoubleNote(row, 'y')).toBeNull()
     expect(smallRepairDoubleNote(undefined, 'x')).toBeNull()
     expect(smallRepairDoubleNote(row, null)).toBeNull()
-    expect(SMALL_REPAIR_PAID_HINT).toMatch(/Kontoabgleich nicht als Miete/)
+    expect(SMALL_REPAIR_PAID_HINT).toMatch(/im Mietkonto als Zahlung der Art „Forderung“.*Kontoauszug.*nicht als Miete/)
   })
 })
 
@@ -158,7 +147,7 @@ describe('Übersicht je Jahr (Durchsicht S6)', () => {
 // Gegenprüfung, Muss zu S2: Vorschau und Vorbelegung des gezahlten Betrags rechnen wie der Server, netto nur für ein am
 // Tag der Reparatur optiertes Mietverhältnis.
 describe('Netto oder brutto in der Vorschau (Gegenprüfung S2)', () => {
-  const form = { tenancyId: 'a', repairedOn: '2026-03-10', paidOn: '', paid: '' }
+  const form = { tenancyId: 'a', repairedOn: '2026-03-10' }
   const clause = { perRepairCents: 10000, yearCents: 30000 }
   const step = { from: '2026-01', treatment: 'opted' as const, onTop: 'yes' as const, optedAreaM2: null, endReason: null, consentOn: null }
   it('Wohnung ohne Option: 110,00 € mit 17,56 € Steuer liegt brutto über 100 €', () => {

@@ -63,6 +63,21 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Rückfrage. Positionen, für die eine Änderung nicht gilt, bleiben mit Grund außen vor. Gespeichert wird ganz oder gar
   nicht, als ein Eintrag im Verlauf; eine Position einer abgeschlossenen Abrechnung lehnt die Aktion ab
   ([#1012](https://github.com/speedone/mietfuchs/issues/1012)).
+- Mietkonto: Der Anteil eines Mieters an einer Kleinreparatur steht als Forderung unter „Sonstige Forderungen“, mit
+  Zahlungen und offenem Rest. Zahlungen darauf erfassen Sie mit der neuen Art „Forderung (Kleinreparatur, Schaden …)“
+  und wählen bei „Für Forderung“ die Reparatur; im Kontoauszug gibt es die Art ebenso, und ein Eingang in Höhe genau einer
+  offenen Forderung ist gelb vorgeschlagen. Eine solche Zahlung zählt nicht als Miete und nicht als Vorauszahlung; in der
+  Steuer zählt sie wie bisher als Erstattung im Jahr der Zahlung. Der bisher an der Reparatur eingetragene Tag und Betrag
+  der Zahlung wird beim Update zu einer solchen Zahlung; die Felder „Vom Mieter bezahlt am“ und „Gezahlter Betrag“
+  entfallen ([#1035](https://github.com/speedone/mietfuchs/issues/1035)).
+- Mietkonto: Forderungen gegen den Mieter für einen Schaden, einen verlorenen Schlüssel oder Sonstiges legen Sie mit
+  „+ Forderung anlegen“ an, mit Betrag, Grund und wahlweise dem Schaden aus den Meldungen; sie stehen unter „Sonstige
+  Forderungen“ und werden bezahlt wie die Kleinreparatur. Die Karte steht auch, wenn Sie keine Mieten erfassen. Wer die
+  Miete in einem anderen Programm führt, trägt einen Rückstand als „Mietrückstand aus einem anderen Programm“ ein; sobald
+  das Mietkonto Mieten führt, kommt der Rückstand von dort und die Forderung zählt nicht mehr. Beim Verrechnen der Kaution
+  mit Schaden oder Sonstigem wählen Sie wahlweise die Forderung; die Aufstellung zum Auszug nennt offene Forderungen und
+  was über die Kaution hinaus offen bleibt. In der Steuer zählen Zahlungen darauf als Erstattung im Jahr der Zahlung,
+  außer Sie markieren die Forderung als nicht steuerbar; eine einbehaltene Kaution zählt immer ([#900](https://github.com/speedone/mietfuchs/issues/900)).
 - Meldungen: Anliegen der Mieter, etwa ein verstopfter Abfluss oder ein Nachschlüssel, legen Sie auf der Seite
   „Ausstattung & Wartung“ mit „+ Meldung anlegen“ an. Offene Meldungen stehen im Reiter „Anstehend“ in einer eigenen
   Karte, die älteste zuerst, und im Cockpit unter „Demnächst fällig“. Erledigt wird eine Meldung mit einer Arbeit und

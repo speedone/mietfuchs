@@ -11,6 +11,10 @@ import { FieldMessage } from './Field'
 import MonthField from './MonthField'
 import Table from './Table'
 import Term from './Term'
+import { claimDesignationOptions } from '../paymentForm'
+
+// Eine sonstige Forderung für die Auswahl im Kontoauszug (GET /api/bank/tenant-claims).
+export type BankClaimOption = { tenancyId: string; designation: string; label: string; openCents: number }
 
 // Die Ampel als farbiges Kennzeichen mit Wort (Klicktest 13.11.: ein schwarzer Punkt mit „grün“ las sich wie ein Versehen).
 const LIGHT_BADGE = { green: { className: 'badge green', text: 'grün' }, yellow: { className: 'badge amber', text: 'gelb' } } as const
@@ -22,11 +26,13 @@ const IbanText = ({ iban }: { iban: string }) => {
 // Kennung neuer Teile, fest je Teil (W2).
 let partSeq = 0
 
-function PartFields({ row, part, index, tenancies, preferred, onChange, onRemove }: {
+function PartFields({ row, part, index, tenancies, claims, preferred, onChange, onRemove }: {
   row: BankRow
   part: RowPart
   index: number
   tenancies: readonly TenancyOption[]
+  // #1035, #900: die sonstigen Forderungen für „Für Forderung“.
+  claims: readonly BankClaimOption[]
   // Die Mietverhältnisse, bei denen die IBAN des Umsatzes steht und der Betrag nicht entschied (#769): oben in der Auswahl.
   preferred: readonly TenancyOption[]
   onChange: (patch: Partial<RowPart>) => void
@@ -53,6 +59,15 @@ function PartFields({ row, part, index, tenancies, preferred, onChange, onRemove
           {targetOptionsFor(row.tx, part.target).filter((o) => part.refId !== undefined || (o.value !== 'existingPayment' && o.value !== 'existingDeposit')).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       </label>
+      {/* #1035, #900: Für welche sonstige Forderung; Pflicht bei dieser Art. */}
+      {part.target === 'claim' && (
+        <label className="field">
+          <span>Für Forderung</span>
+          <select aria-label="Für Forderung" value={part.claim ?? ''} onChange={(e) => onChange({ claim: e.target.value || undefined })}>
+            {claimDesignationOptions(claims, part.tenancyId ?? '', part.claim ?? '').map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </label>
+      )}
       {/* #693: Nennt der Mieter in der Überweisung einen Monat, tilgt die Zahlung diesen (§ 366 Abs. 1 BGB). Aus dem Zweck
           erkannt steht er als Vorschlag da (gelbe Zeile), sonst bleibt das Feld leer und lässt sich von Hand füllen. */}
       {part.target === 'rent' && (
@@ -81,9 +96,10 @@ function PartFields({ row, part, index, tenancies, preferred, onChange, onRemove
   )
 }
 
-export default function BankOpenTable({ rows, tenancies, problems, busy, onChange, onBook, onUnlink }: {
+export default function BankOpenTable({ rows, tenancies, claims = [], problems, busy, onChange, onBook, onUnlink }: {
   rows: readonly BankRow[]
   tenancies: readonly TenancyOption[]
+  claims?: readonly BankClaimOption[]
   problems: Readonly<Record<string, string>>
   busy: boolean
   onChange: (id: string, row: BankRow) => void
@@ -145,7 +161,7 @@ export default function BankOpenTable({ rows, tenancies, problems, busy, onChang
                       </p>
                     ))}
                     {row.setAside === null && row.parts.map((part, i) => {
-                      const fields = <PartFields key={part.key} row={row} part={part} index={i} tenancies={tenancies} preferred={ambiguousTenancies(tx, tenancies)} onChange={(patch) => setPart(i, patch)}
+                      const fields = <PartFields key={part.key} row={row} part={part} index={i} tenancies={tenancies} claims={claims} preferred={ambiguousTenancies(tx, tenancies)} onChange={(patch) => setPart(i, patch)}
                         onRemove={row.parts.length > 1 ? () => onChange(tx.id, removePart(row, i)) : null} />
                       // Durchsicht #769, K1: Bei mehreren Teilen steht jeder in einem eigenen Rahmen, damit „Teil entfernen“ sichtbar
                       // zu seinem Teil gehört.

@@ -13,7 +13,7 @@ afterEach(cleanup)
 
 const SETTLEMENT: DepositSettlement = {
   rows: [{ label: 'Eingang', cents: 240000, date: '2022-01-05' }],
-  balanceCents: 240000, hold: null, payoutCents: 240000, lastStatement: null, lastHeatingStatement: null, pending: [],
+  balanceCents: 240000, hold: null, payoutCents: 240000, lastStatement: null, lastHeatingStatement: null, pending: [], claims: [], beyondDeposit: null,
 }
 const VIEW = depositLetterView({
   tenancy: { tenantName: 'Erika Mustermann' }, end: '2025-12-31', unitName: 'EG links', property: { name: 'Haus Birke', address: 'Lindenweg 12, 12345 Musterstadt' },

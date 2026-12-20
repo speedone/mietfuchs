@@ -62,6 +62,17 @@ test('Suchindex: eine neue Zahlung ist sofort zu finden', async () => {
   })
 })
 
+test('Suchindex: auch eine Zahlung auf eine Forderung (#1035) ist zu finden', async () => {
+  await withDatabase(async (opened, uploadDir) => {
+    await opened.write(async (db) => {
+      await createEntity(db, 'tenancies', 't2', { unitId: 'u', tenantName: 'Becker', persons: 1, start: '2025-01-01', smallRepair: { perRepairCents: 10000, yearPercentTenths: 10 } })
+      await createEntity(db, 'costItems', 'k', { propertyId: 'objekt-1', year: 2025, category: 'Nicht umlagefähig', description: 'Hahn', amountCents: 8000, key: 'direct', directUnitId: 'u', smallRepair: { tenancyId: 't2', repairedOn: '2025-03-01' } })
+      await createEntity(db, 'payments', 'pf', { tenancyId: 't2', date: '2025-03-20', amountCents: 54321, kind: 'tenantClaim', designatedClaim: 'kleinreparatur:k' })
+    })
+    assert.deepEqual(await kinds(opened, uploadDir, '543,21'), ['payment'])
+  })
+})
+
 test('Suchindex: ein Schaden ist sofort zu finden, der Teil des Bestands bleibt stehen', async () => {
   await withDatabase(async (opened, uploadDir) => {
     const before = await opened.read((db) => readSearchIndex(db, uploadDir))
