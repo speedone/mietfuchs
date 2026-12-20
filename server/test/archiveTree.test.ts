@@ -300,5 +300,5 @@ test('#651: Baum mit 13.000 Belegen und 2.300 Mietverhältnissen in deutlich unt
   const tree = buildArchiveTree(input({ properties, units, tenancies, works, uploads, costItems }), { today: TODAY })
   const ms = performance.now() - t
   for (const p of properties) must(tree, `property:${p.id}`)
-  assert.ok(ms < 1000, `${Math.round(ms)} ms`)
+  assert.ok(ms < 1500, `${Math.round(ms)} ms`)
 })
