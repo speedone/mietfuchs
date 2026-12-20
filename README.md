@@ -60,7 +60,8 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - 🧾 **Nebenkostenmodell je Mietverhältnis:** Abrechnung, Pauschale oder Inklusivmiete, getrennt für kalte Betriebskosten und Heizung
 - 📅 **Abrechnungszeitraum wählbar:** Kalenderjahr oder etwa Mai bis April, mit Vorschau beim Wechsel
 - 📡 **Baujahr der Kabel- oder Antennenanlage** am Objekt, denn davon hängt ab, ob ihre Kosten nach 2024 noch umlagefähig sind
-- 🗃️ **Erweiterte Stammdaten** (Kontakt, Kaution, Vertragsdatum, Zimmer/Etage, eigene Mieternummer) optional je Mieter und Wohnung
+- 🗃️ **Erweiterte Stammdaten** (Kontakt, Kaution, Vertragsdatum, Zimmer/Etage, eigene Mieternummer) optional je Mieter und Wohnung; die Mieternummer auf Wunsch auf Brief, Aufstellung und in den Exporten
+- 📊 **Tabellen zum Sortieren und Filtern:** Wohnungen, Mietverhältnisse, Kosten, Zahlungen, Zähler und Unterlagen über die Spaltenköpfe sortieren, ab zehn Einträgen durchsuchen und filtern; ab zwei Objekten die Wohnungen aller Objekte in einer Tabelle, etwa nach Kaltmiete je m²
 - 🗓️ **Belegung auf einen Blick:** welche Einheit heute frei oder vermietet ist, an wen und seit wann, je Einheit mit allen früheren Mietern
 - 🗑️ **Müllmeldung** je Objekt und Jahr für die Abfallgebühr: Personen je Wohnung und Monat aus den Mietverhältnissen, Summe je Eingang, zum Drucken und als CSV; bei Häusern mit mehreren Hausnummern trägst du an der Wohnung die „Anschrift des Eingangs“ ein
 - 🚗 **Stellplatz oder Garage am Mietverhältnis:** im selben Vertrag, in der Kaltmiete enthalten oder als eigener Posten mit eigener Staffel
@@ -73,6 +74,7 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 
 - 🧮 **Centgenaue Verteilung** nach Wohnfläche, Personenzahl, Wohneinheiten, Verbrauch, direkt, vereinbarten Anteilen, laut Hausgeldabrechnung oder mit Einzelbeträgen
 - ✂️ **Eine Rechnung, mehrere Positionen** mit eigenem Umlageschlüssel; die Verteilbasis lässt sich je Position eingrenzen (z. B. Aufzug nur für die oberen Etagen)
+- ☑️ **Mehrere Positionen auf einmal:** auswählen und gemeinsam den Umlageschlüssel setzen oder löschen, ganz oder gar nicht, als ein Schritt im Verlauf
 - 🔁 **Kosten aus dem Vorjahr übernehmen:** Positionen samt Umlageschlüssel und Notiz übernehmen, nur den neuen Betrag eintragen; den Schlüssel merkt sich Mietfuchs je Kostenart
 - 🛠️ **§35a-Lohnanteil, Gutschriften, Erhaltungsrücklage** und Reparaturen, die sich für die Steuer einer Einheit zuordnen lassen
 - ➗ **Vorwegabzug für Gewerbe:** ein fester Betrag oder Prozentsatz einer Rechnung vorweg an Laden, Praxis oder Büro, den Rest verteilt der Schlüssel unter den übrigen Einheiten, nachvollziehbar im Rechenweg
@@ -93,10 +95,11 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - 📄 **Fertige Abrechnung** je Mieter mit Saldo, Zahlungsaufforderung (bei Lastschrift die Ankündigung des Einzugs), §35a-Bescheinigung und Vorschlag zur Vorauszahlungsanpassung (§560 BGB) nach deinen Schwellen und deiner Rundung, auf Wunsch mit QR-Code zum Bezahlen einer Nachzahlung und mit Rechnungen gleicher Kostenart in einer Zeile; Druck oder PDF, im Programmfenster alle Abrechnungen auf einmal als PDF-Dateien
 - 🔍 **Rechenweg** jeder Zeile aufklappbar; eine Abrechnung wird vor dem Versand abgeschlossen und eingefroren, der Versand danach mit Datum festgehalten, spätere Abweichungen zeigt Mietfuchs je Mieter
 - ⏰ **Fristen im Blick:** „Demnächst fällig“ im Cockpit mit Abrechnungs- und Einwendungsfrist (§556 BGB), Kaution nach Auszug, Eichfristen und den Fristen der Mieterhöhung; ab dem zweiten Objekt im Reiter „Alle Objekte“ des Cockpits, das Dringendste zuerst, mit dem Stand jeder Abrechnung, Mietrückständen und Belegen im Eingang je Objekt
-- 📈 **Mieterhöhung:** bis zur Vergleichsmiete mit Kappungsgrenze (§558 BGB), auf Wunsch mit Zu- und Abschlägen für Merkmale der Wohnung, oder als Indexanpassung (§557b BGB) gerechnet, mit Schreiben zum Drucken (Betreff, Anrede und eigene Absätze auf Wunsch selbst formuliert) und Vergleichswohnungen aus dem eigenen Bestand; nach Zustimmung bzw. bei der Indexmiete mit dem Versand landet die neue Miete in der Staffel
+- 📈 **Mieterhöhung:** bis zur Vergleichsmiete mit Kappungsgrenze (§558 BGB), auf Wunsch mit Zu- und Abschlägen für Merkmale der Wohnung, oder als Indexanpassung (§557b BGB) gerechnet, mit Schreiben zum Drucken (Betreff, Anrede und eigene Absätze auf Wunsch selbst formuliert) und Vergleichswohnungen aus dem eigenen Bestand, auf Wunsch mit der Ausstattung der Wohnung; nach Zustimmung bzw. bei der Indexmiete mit dem Versand landet die neue Miete in der Staffel. „Mieterhöhungen im Überblick“ zeigt für alle Mietverhältnisse den frühesten Termin, die Kappungsgrenze und den möglichen Betrag; mehrere Wohnungen mit denselben Vergleichswohnungen erhöhst du als Gruppe und druckst alle Schreiben auf einmal
 - 🏦 **Kontoauszug einlesen:** camt oder MT940 der Bank, Mieteingänge per IBAN vorgeschlagen und mit einer Bestätigung gebucht; auf einem Mischkonto bleibt Privates nur Tagessumme, und Kontoauszüge gehen nie an eine KI
 - 🤝 **Aufrechnen und Raten:** ein Guthaben im Anschreiben gegen offene Grundmiete aufrechnen, gebucht mit dem Versand; eine Nachzahlung oder einen Mietrückstand in Raten vereinbaren, mit Stand je Rate und Schreiben zum Ausdrucken, gestundete Raten zählen nicht als Rückstand
 - 💶 **Mietkonto:** Soll/Ist je Monat, Rückstand erst ab dem Fälligkeitstag je Mietverhältnis (nach Gesetz oder Vertrag, mit den Feiertagen des Bundeslands am Objekt), pünktliche Mieten mit „Monate als bezahlt erfassen“ in einem Schritt, auch rückwirkend, und mit „Rückgängig …“ ebenso zurück; Ein- und Auszug im Lauf eines Monats nach Kalendertagen; Auszug und Zahlungserinnerung je Mieter als Brief; bei Rückstand fragt das Abschließen, ob gezahlte oder vereinbarte Vorauszahlungen gelten
+- 📌 **Sonstige Forderungen im Mietkonto:** der Anteil an einer Kleinreparatur, ein Schaden, ein verlorener Schlüssel oder ein Rückstand aus einem anderen Programm, mit Zahlungen, Kontoabgleich und Verrechnung mit der Kaution
 - 🏪 **Gewerbe mit Umsatzsteuer:** Laden, Praxis oder Büro mit Option abrechnen, netto mit Umsatzsteuer, als Rechnung mit Nummer und über 250 € als E-Rechnung; ein getrennt vermieteter Stellplatz auf Wunsch mit Umsatzsteuer; wer nur Wohnungen vermietet, merkt davon nichts
 - 🧾 **Steuer-Übersicht (Anlage V):** Einnahmen nach Zufluss (vereinnahmte Umsatzsteuer in eigener Zeile), Werbungskosten und Überschuss aufs Jahr; wohnst du selbst im Haus, ist jede Position in abziehbar und privat aufgeteilt
 
@@ -114,14 +117,16 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 
 - 🔧 **Ausstattung je Haus und Wohnung:** Heizung, Rauchwarnmelder, Aufzug und mehr, mit Steckbrief je Wohnung
 - ✅ **Prüfpflichten mit Fundstelle:** was wann fällig ist, als Liste oder Jahresplan zum Drucken; Empfehlungen sind als solche gekennzeichnet
+- 📣 **Meldungen der Mieter:** Anliegen wie ein verstopfter Abfluss festhalten, offene im Blick, erledigt mit einer Arbeit oder „Heute erledigt“
 - 🪛 **Arbeiten und Schäden:** erledigte Prüfungen und Reparaturen mit Dokumenten und verknüpften Kosten, Schäden mit Ursache und Versicherung, Kosten je Wohnung
 - 📅 **Termine im Kalender:** als Datei oder als Abo für dein Kalenderprogramm
 - 🔢 **Umlage nach Anzahl der Geräte,** etwa für die Wartung der Rauchwarnmelder, zeitanteilig nach Ein- und Ausbau
 
 **Hilfe und Betrieb**
 
-- 💡 **Hinweise statt Rätselraten:** Mietfuchs erklärt, was auffällt, mit Rechtsgrundlage, wo es eine gibt, und mit einem Lexikon der Fachbegriffe
-- 🧭 **Anleitungen je Vermietungsart:** vom Haus mit Einliegerwohnung über die vermietete Eigentumswohnung und den Laden mit Umsatzsteuer bis zum Mieterwechsel mit Leerstand, zur Kaution, zur Ratenzahlung, zum Kontoauszug und zu den Rauchwarnmeldern
+- 🔎 **Suche über alle Objekte** mit Strg+K (am Mac ⌘K): Mieter, Wohnungen, Kosten, Zahlungen, Belege und Dokumente, auch ohne Umlaute und nach Beträgen; Enter öffnet den Treffer an seiner Stelle
+- 💡 **Hinweise statt Rätselraten:** Mietfuchs sagt, was auffällt und was zu tun ist, mit aufklappbarer Begründung samt Rechtsgrundlage, wo es eine gibt; dazu ein Lexikon der Fachbegriffe
+- 🧭 **Anleitungen je Vermietungsart:** vom Haus mit Einliegerwohnung über die vermietete Eigentumswohnung und den Laden mit Umsatzsteuer bis zum Mieterwechsel mit Leerstand, zur Kaution, zur Ratenzahlung, zum Kontoauszug, zu den Meldungen der Mieter und zu den Rauchwarnmeldern
 - 🔒 **100 % lokal:** keine Cloud, kein Tracking, kein externer Dienst (außer der Update-Prüfung, wenn du sie erlaubst)
 - 🔑 **Passwort im Heimnetz:** Sobald andere Geräte Mietfuchs erreichen, fragt es nach einem Passwort; auf dem eigenen Rechner allein nicht
 - 🪟 **Eigenes Programm für Windows und macOS** mit eigenem Fenster, auf Wunsch verschlüsselt verbunden mit einem Mietfuchs auf NAS oder Raspberry Pi (direkt oder über Caddy); unter Linux, auf dem Raspberry Pi und in Docker im Browser

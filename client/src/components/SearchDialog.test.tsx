@@ -113,7 +113,7 @@ test('Bereich „Nur …“ fragt nur das gewählte Objekt', async () => {
 test('Leerzustand nennt, worin gesucht wird', async () => {
   const { box } = open()
   fireEvent.change(box, { target: { value: 'qqqq' } })
-  expect(await screen.findByText('Nichts gefunden. Gesucht wird in Namen, Wohnungen, Rechnungen, Beträgen, Daten, Dokumenten und im Lexikon.')).toBeTruthy()
+  expect(await screen.findByText('Nichts gefunden. Gesucht wird in Namen, Wohnungen, Rechnungen, Beträgen, Daten, Dokumenten, Anleitungen und im Lexikon.')).toBeTruthy()
   expect(box.getAttribute('aria-expanded')).toBe('false')
 })
 

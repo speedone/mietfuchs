@@ -91,6 +91,31 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Kosten erstattet (BGH VIII ZR 315/09, VIII ZR 52/18); auch der Ausgangswert muss die Wohnung ohne
    diese Ausstattung betreffen. Das Schreiben nennt Ausgangswert, jedes Merkmal und das Ergebnis.
    Ohne Merkmale rechnet Mietfuchs mit dem eingegebenen Wert wie bisher.
+   Unter „Ausstattung der Wohnung“ hakst du an, was das Schreiben aus „Ausstattung & Wartung“ aufzählen soll, getrennt
+   nach Ausstattung und Geräten und Anlagen; ohne Betrag als Aufzählung, mit „Zu- oder Abschlag“ als Merkmal. Was der
+   Mieter selbst eingebaut hat, nennt es als außer Betracht. Den Energieausweis legst du am Haus als Art
+   „Energieausweis“ an (Art des Ausweises, Endenergie, Effizienzklasse, Energieträger); der Vorschlag für
+   Vergleichswohnungen aus deinem Bestand nennt den Ausweis ihres Hauses
+   ([#1052](https://github.com/speedone/mietfuchs/issues/1052)).
+   **„Mieterhöhungen im Überblick“** (oben rechts im Reiter „Mietverhältnisse“) zeigt je laufendem Mietverhältnis über
+   Wohnraum Kaltmiete und je m², seit wann die Fristen laufen, den frühesten Zugang und das Wirksamwerden, die
+   Kappungsgrenze mit dem Spielraum und den möglichen Mehrbetrag, für ein Objekt oder alle. Gerechnet wird wie im Fenster
+   „Mieterhöhung“. Eine „Vergleichsmiete je m² für die Übersicht“ ist freiwillig, „Nur ab … € Mehrbetrag im Monat“
+   merkt sich der Browser; aus jeder Zeile geht es in das Fenster „Mieterhöhung“ und zurück
+   ([#1067](https://github.com/speedone/mietfuchs/issues/1067)). Willst du mehrere Wohnungen mit denselben drei
+   Vergleichswohnungen erhöhen, hakst du dort die Mietverhältnisse an und klickst **„Gruppe bilden“**: Vergleichswohnungen
+   und Bestätigungen trägst du einmal ein, je Wohnung nur Merkmale, Ausstattung und Empfänger. Vor dem Anlegen steht je
+   Wohnung der mögliche Mehrbetrag, „Nicht möglich“ mit Grund oder dass er unter deinem Mindestbetrag liegt; unter
+   „Verlangte Miete“ verlangst du weniger als den Höchstbetrag. Angelegt werden alle Schreiben in einem Schritt oder
+   keines, jedes als eigenes Verlangen; eine Wohnung der Gruppe dient nicht als Vergleich. Danach druckst du alle
+   Schreiben in einem Dokument, jedes ab einer neuen Seite (im Druckdialog auch als PDF)
+   ([#1044](https://github.com/speedone/mietfuchs/issues/1044), [#1075](https://github.com/speedone/mietfuchs/issues/1075)).
+   **Wohnungen und Mietverhältnisse** stehen in Tabellen, die du über die Spaltenköpfe sortierst (aufsteigend,
+   absteigend, zurück zur gewohnten Reihenfolge; leere Werte immer unten). Die Wohnungen zeigen dazu Mieter, Kaltmiete
+   heute, Kaltmiete je m² und den Stand. Ab zehn Einträgen kommen eine Suche (auch ohne Umlaute und nach Beträgen) und
+   Filter nach Stand, Größe und Art dazu; ab zwei Objekten zeigt „Alle Objekte“ die Wohnungen aller Objekte in einer
+   Tabelle, etwa um Wohnungen einer Größe nach Kaltmiete je m² zu vergleichen. Sortierung und Filter merkt sich der
+   Browser je Seite ([#1051](https://github.com/speedone/mietfuchs/issues/1051)).
    Ab dem zweiten Objekt hat das **Cockpit** zwei Reiter, „Alle Objekte“ und das gewählte Objekt: je
    Objekt Zeitraum, Stand der Abrechnung, offene Punkte und nächste Frist, das Dringendste zuerst (was
    nichts offen hat, eingeklappt), darunter „Demnächst fällig“, „Mietrückstände“ und „Belege im Eingang“
@@ -114,6 +139,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    löscht sie. Was nicht passt (Heizkosten, nicht umlagefähig, Direktzuordnung, Teile einer aufgeteilten Rechnung …),
    bleibt mit Grund außen vor. Betrag, Lohnanteil und Kostenart änderst du weiter je Position. Liegt eine ausgewählte
    Position in einer abgeschlossenen Abrechnung, ändert die Aktion nichts.
+   Die Positionen sortierst du wie alle Tabellen über die Spaltenköpfe; ohne Sortierung stehen sie weiter je Beleg
+   zusammen. Ab zehn Positionen kommen eine Suche und Filter dazu (umlagefähig oder nicht, mit oder ohne Beleg);
+   eingegrenzt nennt die Liste zusätzlich die Summe der gezeigten Positionen, die Summe aller bleibt darunter.
    In der **Notiz** einer Position hältst du fest, wie die Rechnung hergeleitet ist oder nächstes
    Jahr zu buchen ist; sie erscheint nicht in der Abrechnung.
    Eine neue Position bekommt den Schlüssel, den dieselbe Kostenart im Vorjahr hatte, und weicht
@@ -204,6 +232,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Stand neben dem Text der Datei, bei einem Foto neben der Zeile, wie die KI sie gelesen hat. Stehen
    viele Zähler auf der Liste, die es im Objekt nicht gibt (etwa die eines anderen Hauses), nimmt „Alle N offenen Zähler
    nicht einlesen“ sie auf einmal heraus; eine getroffene Wahl bleibt.
+   Die Liste der Zähler sortierst du über die Spaltenköpfe (der Verbrauch innerhalb der Sparte), ab zehn Zählern mit
+   Suche und Filter nach Sparte.
 5. **Heizkosten** (sobald eine Heizanlage angelegt ist): Rechnungen des Versorgers als Lieferungen,
    bei Öl, Flüssiggas, Pellets, Holz und Kohle mit Vorrat; die eigene Heizkostenabrechnung nach
    §§ 7 bis 9 HeizkostenV (Grund- und Verbrauchskosten, Warmwasseranteil gemessen oder nach
@@ -295,7 +325,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Tabellenkalkulation. Mit **„Zeigen“** beschränkst du sie auf „Nur Guthaben“ oder „Nur Nachzahlungen“, mit eigener
    Summe; Druck und Datei zeigen dann dasselbe; die Spalten der Datei stehen in [Daten & Backup](daten-backup.md#exporte-und-ihre-form).
    Oben auf der Seite steht unter „Zu prüfen“, was die Abrechnung falsch machen würde (Fehler und Warnungen), darunter das
-   Ergebnis je Mieter und danach die Hinweise.
+   Ergebnis je Mieter und danach die Hinweise. Jeder Hinweis nennt offen den Befund und was zu tun ist; die Begründung mit
+   ihren Fundstellen steht eingeklappt unter „Mehr dazu“. Ebenso gegliedert sind die Hinweise zur Umsatzsteuer und die
+   Rückfrage beim Abschließen; schon abgeschlossene Abrechnungen zeigen ihre Hinweise wie bisher
+   ([#1014](https://github.com/speedone/mietfuchs/issues/1014)).
    Nimmt ein Fehler Kosten aus der Verteilung (etwa ein Heizkostenverteiler ohne Bewertungsfaktor), stehen sie beim
    Vermieter, und aus den Vorauszahlungen entstünde ein scheinbares Guthaben. Solange die Abrechnung offen ist, steht
    das Ergebnis je Mieter dann als „unvollständig“ da, das Anschreiben nennt statt Guthaben oder Nachzahlung und
@@ -346,7 +379,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Monat und am Fälligkeitstag, nach einer Vorschau. Danach steht „Rückgängig …“ für genau diesen Lauf. Monate vor der ersten erfassten Zahlung eines Mieters, die spätere
    Überweisungen getilgt haben, lässt es aus; wurde die Miete damals bar oder über ein anderes Konto bezahlt und nur
    nicht erfasst, nimmt das Häkchen „Auch Monate vor der ersten erfassten Zahlung anlegen“ sie mit. Ein Klick auf einen offenen Monat belegt die einzelne Zahlung
-   ebenso vor; ein Klick auf einen bezahlten Monat hebt seine Zahlungen in „Zahlungseingänge“ hervor. „Auszug oder Zahlungserinnerung drucken …“ an der Karte eines Mieters druckt einen Brief nur an ihn,
+   ebenso vor; ein Klick auf einen bezahlten Monat hebt seine Zahlungen in „Zahlungseingänge“ hervor. Die Zahlungseingänge sortierst du über die Spaltenköpfe, ab zehn Zahlungen mit Suche und Filter nach Art; eine Zahlung mit ungespeicherter Änderung bleibt bei jeder Suche zu sehen.
+   „Auszug oder Zahlungserinnerung drucken …“ an der Karte eines Mieters druckt einen Brief nur an ihn,
    mit Absender, Logo und Briefpapier wie die Abrechnung: den **Auszug** des Jahres (je Monat Soll, angerechnete
    Zahlungen mit Datum und offener Betrag, darunter Nachzahlungen und Guthaben aus Abrechnungen) oder eine
    **Zahlungserinnerung** mit den offenen Monaten, ihrer Fälligkeit, der Summe, deiner Bankverbindung, einem Tag, bis
@@ -533,7 +567,7 @@ mit Einliegerwohnung, das Mehrfamilienhaus, die vermietete Eigentumswohnung mit
 Hausgeldabrechnung, mehrere Objekte, das Haus mit Laden, Praxis oder Büro, den Laden mit Umsatzsteuer, Garage oder Stellplatz, Pauschale oder Inklusivmiete, die
 fertige Abrechnung eines Messdienstes, CO₂-Kosten aufteilen, Heizkosten selbst abrechnen,
 Brennstoff mit Tank oder Lager, Kesseltausch und mehrere Heizungen, den Abrechnungszeitraum Mai
-bis April, den Mieterwechsel mit Leerstand, die Kaution vom Eingang bis zum Auszug, die Ratenzahlung, den Kontoauszug
+bis April, den Mieterwechsel mit Leerstand, die Kaution vom Eingang bis zum Auszug, die Ratenzahlung, die Meldungen der Mieter, den Kontoauszug
 mit dem Zuordnen der Mieteingänge, das Einlesen von Zählerständen aus einer Tabelle, die Anmeldung mit Passwort im Netz und das
 Programmfenster, das sich mit einem Mietfuchs im Heimnetz verbindet. Jede nennt, ob sie auf
 dich zutrifft, die Schritte mit einem Knopf zur passenden Seite, ein nachgerechnetes Beispiel, die
