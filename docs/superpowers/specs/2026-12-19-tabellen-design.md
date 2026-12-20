@@ -306,3 +306,40 @@ stellen (eine Regel fürs Falten und Sortieren), zusammen mit der Mehrfachauswah
   Kennung aus der Antwort des Servers fest; fehlt sie, nehmen sie Suche und Filter zurück.
 - Inklusiv- und Warmmieten sortieren auch in „Kaltmiete heute“ ans Ende. Laufen zwei Mietverhältnisse zugleich, zählt
   die Wohnung ihre Summe (Kaltmiete und je m²), darunter die Mieten einzeln.
+
+## Schritt 3 (Zweig `feat/tabellen-belege-dokumente`, 20.12.): Belege und Dokumente
+
+Der Grund, warum Schritt 2 sie ausließ, war die zweite Suche: Eingang und Unterlagen hatten schon eine eigene. Gelöst,
+indem deren eigene Regeln entfallen, statt eine Werkzeugzeile danebenzustellen:
+
+- **Unterlagen**: Das Feld „Sortieren“ (`SORT_OPTIONS`, `sortEntries`) entfällt; Ordner, „Nach Jahr“, „Nach Art“ und die
+  Treffer der Suche (vorher eine Liste, jetzt dieselbe Tabelle wie die Sichten) sortieren über `SortHeader` und filtern
+  ab zehn Einträgen nach Art, gemerkt je Liste. Die Suche bleibt **eine**, oben links über alle Ordner, denn sie ist
+  zugleich der Weg in den Ordner und findet Mietverhältnisse (#902); `TableTools` bekommt dafür `search={false}` (keine
+  Suche, Knopf „Filter zurücksetzen“, Gruppe statt `search`). Gesucht wird mit `searchWords`/`foldSearch` wie in den
+  Tabellen; Beträge auch in technischer Schreibweise. Das tote documentFilter.ts entfällt.
+- **Eingang, „Ohne Position“**: Karten statt Tabelle, also ohne Köpfe; „Sortieren nach“ steht dort bei jeder Breite
+  (`sortAlways`). Suche über Name, Rechnungssteller, Rechnungsdatum, Tag der Ablage; Chips nach Dateiart (PDF, Bild,
+  E-Rechnung). Die Mehrfachauswahl (#974) gilt den gezeigten Belegen, wie auf der Seite Kosten; „Ältere anzeigen“ blättert
+  in ihnen. Ein Beleg mit ungespeichertem Objekt oder Jahr bleibt zu sehen (`keep`).
+- **„Nach Kostenart“** bleibt nach Registern gegliedert (keine Liste, die eine Tabelle wäre); ihre Suche faltet wie die
+  Tabellen (`matchesQuery`, jedes Wort muss vorkommen) und heißt wie dort „Suchen“ mit „Sucht in: …“.
+- Nebenbei: „n von m“ im Dativ (`TableNoun.of`: „von 12 Belegen“, „von 11 Mietverhältnissen“).
+
+### Durchsicht vor dem PR (20.12.) und was daraus wurde
+
+Frischer Kontext über Einheitlichkeit, Tastatur und Vorleser, verlorene Funktionen. Kein Muss-Befund; behoben, je mit
+vorher rotem Test:
+
+- **S1** Am Handy ließen sich Unterlagen unter zehn Einträgen nicht mehr sortieren (Köpfe versteckt, „Sortieren nach“ erst ab
+  zehn): `sortFew` zeigt das Feld dort immer.
+- **S2** „Beleg zeigen“ an einem aus der Liste genommenen Eintrag fand die Karte nicht, wenn sie unter einer gemerkten
+  Sortierung hinter „Ältere anzeigen“ stand: jetzt derselbe Weg wie ein Sprung (zurücknehmen, blättern, fokussieren).
+- **S3** „Nach Jahr“: Blendete ein Chip alle Dauerunterlagen aus, stand ihre Überschrift über nichts; jetzt mit Satz.
+- **K4** „von 11 Zählern“ (Dativ auch bei den Zählern). **K5** Sortiert heißt der Knopf „Weitere anzeigen“. **K7** Pfad,
+  Treffer und Gruppen gemerkt, damit die Tabellen nicht bei jedem Zeichnen neu rechnen. Spalte „Tag der Ablage“ wie im Hinweis.
+
+Nicht übernommen: K6 (Karten, die Suche oder Filter ausblenden, werden ausgehängt; der einzige Entwurf einer Karte, Objekt
+und Jahr, hält sie über `keep` sichtbar), K8 (die frühere Sortierung lebte nur je Sitzung und fällt auf „neueste zuerst“
+zurück, die Voreinstellung von damals), K9 (die Treffer haben denselben Aufbau wie die Sichten, Platz als Knopf in den Ordner).
+

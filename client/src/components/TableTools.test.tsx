@@ -23,12 +23,14 @@ const spec: TableSpec<Row> = {
 }
 const make = (n: number): Row[] => Array.from({ length: n }, (_, i) => ({ id: `u${i + 1}`, name: `Wohnung ${i + 1}`, area: 100 - i, free: i % 3 === 0 }))
 
-function Demo({ rows, id = 'demo' }: { rows: Row[]; id?: string }) {
+function Demo({ rows, id = 'demo', search = true, sortAlways = false, sortFew = false }: { rows: Row[]; id?: string; search?: boolean; sortAlways?: boolean; sortFew?: boolean }) {
   const view = useTableView({ id, rows, spec })
   return (
     <div className="card">
       <h2>Wohnungen</h2>
-      <TableTools view={view} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} searchIn="Wohnung" />
+      {search
+        ? <TableTools view={view} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} searchIn="Wohnung" sortAlways={sortAlways} />
+        : <TableTools view={view} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} search={false} sortAlways={sortAlways} sortFew={sortFew} />}
       <div hidden={view.noMatch}>
         <Table className="stacked">
           <thead>
@@ -260,4 +262,36 @@ test('Suchfeld: worin gesucht wird, steht als Hinweis, nicht als Platzhalter', (
   expect(input.getAttribute('placeholder')).toBeNull()
   const ids = (input.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
   expect(ids.map((id) => document.getElementById(id)?.textContent).join(' ')).toBe('Sucht in: Wohnung')
+})
+
+// Unterlagen (#1051, Schritt 3): Die Seite hat ihre Suche schon (über alle Ordner); die Tabellen darunter bekommen keine
+// zweite, nur Sortierung, Chips und den Stand. Der Knopf und der Satz sprechen dann nur vom Filter.
+test('ohne eigene Suche: kein Suchfeld, Chips wirken, Knopf und Satz nennen nur den Filter', async () => {
+  render(<Demo rows={make(12)} search={false} />)
+  expect(screen.queryByRole('searchbox')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /^Frei/ }))
+  expect(visibleNames()).toHaveLength(4)
+  expect(screen.getByRole('button', { name: 'Filter zurücksetzen' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Suche und Filter zurücksetzen' })).toBeNull()
+  await waitFor(() => expect(screen.getByRole('status').textContent).toBe('4 von 12 Wohnungen'))
+})
+
+// Eingang (#1051, Schritt 3): Karten statt Tabelle haben keine Köpfe; „Sortieren nach“ steht dann bei jeder Breite.
+test('sortAlways: „Sortieren nach“ ohne die Klasse für schmale Fenster', () => {
+  const { unmount } = render(<Demo rows={make(12)} />)
+  expect(screen.getByRole('combobox', { name: 'Sortieren nach' }).closest('.table-sort-narrow')).not.toBeNull()
+  unmount()
+  render(<Demo rows={make(12)} sortAlways />)
+  expect(screen.getByRole('combobox', { name: 'Sortieren nach' }).closest('.table-sort-narrow')).toBeNull()
+})
+
+// Durchsicht Schritt 3, S1: Die Unterlagen hatten ein Feld „Sortieren“ bei jeder Größe; am Handy sind die Köpfe versteckt.
+// `sortFew` zeigt dort „Sortieren nach“ auch unter zehn Zeilen, am breiten Bildschirm bleibt es bei den Köpfen.
+test('sortFew: unter zehn Zeilen nur „Sortieren nach“ für schmale Fenster, sonst nichts', () => {
+  const { unmount } = render(<Demo rows={make(3)} search={false} />)
+  expect(screen.queryByRole('combobox', { name: 'Sortieren nach' })).toBeNull()
+  unmount()
+  render(<Demo rows={make(3)} search={false} sortFew />)
+  expect(screen.getByRole('combobox', { name: 'Sortieren nach' }).closest('.table-sort-narrow')).not.toBeNull()
+  expect(screen.queryByRole('button', { name: /^Frei/ })).toBeNull()
 })
