@@ -61,12 +61,16 @@ export async function serialTaken(db: Executor, serial: number, exceptDocument: 
 
 // Belege, die an einer Position hängen oder aus denen eine Zeile gebucht ist, und noch keine Nummer haben; in der
 // Reihenfolge des Hochladens (wie der Datenschritt 0124).
-export async function numberLinkedUploads(db: Executor): Promise<void> {
-  const files = await db.all<[string]>(sql`SELECT u.file FROM uploads u
+// #651: Die verknüpften Dateien als Liste, die SQLite einmal je Abfrage aufbaut (`IN (SELECT …)`), nicht als `EXISTS` je
+// Beleg: `cost_items.invoice_file` hat keinen Index, und jeder Beleg im Posteingang durchsuchte sonst alle Positionen,
+// nach jedem Schreiben (bei 26.000 Belegen und 13.000 Positionen rund 24 Sekunden). serials-leistung.test.ts prüft den Plan.
+export const LINKED_UPLOADS_WITHOUT_SERIAL = sql`SELECT u.file FROM uploads u
     WHERE u.serial IS NULL AND u.kind = 'receipt' AND (
-      EXISTS (SELECT 1 FROM cost_items c WHERE c.invoice_file = u.file)
-      OR EXISTS (SELECT 1 FROM assessments a JOIN assessment_lines l ON l.assessment_id = a.id WHERE a.file = u.file AND l.cost_item_id IS NOT NULL))
-    ORDER BY u.uploaded_at, u.file`)
+      u.file IN (SELECT c.invoice_file FROM cost_items c WHERE c.invoice_file IS NOT NULL)
+      OR u.file IN (SELECT a.file FROM assessments a JOIN assessment_lines l ON l.assessment_id = a.id WHERE l.cost_item_id IS NOT NULL))
+    ORDER BY u.uploaded_at, u.file`
+export async function numberLinkedUploads(db: Executor): Promise<void> {
+  const files = await db.all<[string]>(LINKED_UPLOADS_WITHOUT_SERIAL)
   for (const [file] of files) {
     const n = await nextSerial(db)
     await db.run(sql`UPDATE uploads SET serial = ${n} WHERE file = ${file}`)
