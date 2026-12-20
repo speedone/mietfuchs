@@ -58,11 +58,14 @@ let stored: Record<string, RentIncreaseView[]> = {}
 let rows: RentIncreaseOverviewRow[] = []
 let posted: { path: string; body: unknown }[] = []
 let urls: string[] = []
+// Durchsicht S1: die Antwort auf /api/letter-design erst, wenn der Test sie freigibt (`null`: sofort)
+let designGate: Promise<void> | null = null
 let createStatus = 201
 let planFails = 0
 beforeEach(() => {
   posted = []
   urls = []
+  designGate = null
   stored = {}
   createStatus = 201
   planFails = 0
@@ -82,7 +85,7 @@ beforeEach(() => {
       if (planFails > 0) { planFails--; return json({ error: 'Der Server ist gerade beschäftigt.' }, 500) }
       return json({
         problem: null, senders: { 'objekt-1': null },
-        members: body.members.map((m) => ({ tenancyId: m.tenancyId, plan: m.tenancyId === 't2' ? planOf({ newCents: 60000, maxCents: 60000, comparison: { areaM2: 60, baseCentsPerM2: 950, features: [], operatingCostsCents: null } as unknown as RentIncreasePlanView['comparison'] }) : m.tenancyId === 't3' ? planOf({ state: 'blocked', refusals: ['Die Vergleichsmiete liegt nicht über der bisherigen Miete.'], maxCents: 50000, newCents: null }) : planOf({}), open: false })),
+        members: body.members.map((m) => ({ tenancyId: m.tenancyId, plan: (m as { requestedCents?: number | null }).requestedCents === 70000 ? planOf({ state: 'blocked', newCents: null, refusals: ['Die gewünschte Miete von 700,00 € liegt über dem Höchstbetrag. Verlangen können Sie höchstens 550,00 €.'] }) : m.tenancyId === 't2' ? planOf({ newCents: 60000, maxCents: 60000, comparison: { areaM2: 60, baseCentsPerM2: 950, features: [], operatingCostsCents: null } as unknown as RentIncreasePlanView['comparison'] }) : m.tenancyId === 't3' ? planOf({ state: 'blocked', refusals: ['Die Vergleichsmiete liegt nicht über der bisherigen Miete.'], maxCents: 50000, newCents: null }) : planOf({}), open: false })),
       } satisfies RentIncreaseGroupPlan)
     }
     if (path === '/api/rent-increase-group') {
@@ -98,6 +101,10 @@ beforeEach(() => {
       const id = increases[1] ?? ''
       posted.push({ path, body: null })
       return json(stored[id] ?? [viewOf(id, TENANCIES.find((t) => t.id === id)?.tenantName ?? '')])
+    }
+    if (path === '/api/letter-design') {
+      if (designGate) await designGate
+      return json({ installation: { logo: null, paper: null, paperNext: 'same', paperNextFile: null, margins: { top: 45, right: 20, bottom: 30, left: 25 } }, property: null })
     }
     if (path === '/api/equipment') return json(EQUIPMENT)
     if (path === '/api/properties') return json([PROPERTY])
@@ -267,7 +274,7 @@ test('#1075 Verlangte Miete je Zeile: Hinweis mit dem Höchstbetrag, geht in Rec
   }, SLOW)
   // Eine unlesbare Eingabe steht als Meldung an ihrem Feld; die Rechnung wartet
   fireEvent.change(field, { target: { value: 'weniger' } })
-  expect(await within(drawer).findByText(/Die Rechnung wartet auf Ihre Eingaben: Anna Alt: Verlangte Miete: Geben Sie einen Betrag in Euro ein/, undefined, SLOW)).toBeTruthy()
+  expect(await within(drawer).findByText(/Die Rechnung wartet auf Ihre Eingaben: Anna Alt, Verlangte Miete: Geben Sie einen Betrag in Euro ein/, undefined, SLOW)).toBeTruthy()
   fireEvent.change(field, { target: { value: '520' } })
   fill(drawer)
   const create = await within(drawer).findByRole('button', { name: '2 Schreiben als Entwurf anlegen' }, SLOW)
@@ -311,4 +318,32 @@ test('#1075 Drucken: ein inzwischen gelöschter Entwurf fehlt und wird genannt; 
   await vi.waitFor(() => expect(window.print).toHaveBeenCalledTimes(1), SLOW)
   const sheet = document.body.querySelector('.rent-increase-print')
   expect(sheet?.querySelectorAll('.rent-increase-print-item')).toHaveLength(1)
+})
+
+// Durchsicht S1: Bis Logo und Briefpapier jedes Objekts geladen sind, ist der Druck gesperrt und nennt den Grund; vorher
+// galt die leere Gestaltung vor der Antwort als geladen, und gedruckt wurde ohne Briefpapier.
+test('#1075 Durchsicht S1: Drucken erst, wenn die Gestaltung geladen ist', async () => {
+  window.print = vi.fn()
+  let release = () => {}
+  designGate = new Promise<void>((r) => { release = r })
+  const drawer = await created()
+  const print = within(drawer).getByRole('button', { name: 'Alle 2 Schreiben drucken' }) as HTMLButtonElement
+  await new Promise((r) => setTimeout(r, 300))
+  expect(print.disabled).toBe(true)
+  expect(document.getElementById(print.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Logo und Briefpapier werden geladen …')
+  release()
+  await vi.waitFor(() => expect(print.disabled).toBe(false), SLOW)
+})
+
+// Durchsicht S2: Eine zu hohe verlangte Miete nimmt die Zeile nicht still heraus; das Anlegen nennt den Grund.
+test('#1075 Durchsicht S2: eine verlangte Miete über dem Höchstbetrag hält das Anlegen auf', async () => {
+  const drawer = await openGroup()
+  const result = within(drawer).getByRole('table', { name: 'Ergebnis je Wohnung' })
+  const line = (name: string) => within(result).getByText(`A, ${name}`).closest('tr') ?? result
+  const field = await within(line('W1')).findByLabelText(/^Verlangte Miete €/, undefined, SLOW)
+  fill(drawer)
+  fireEvent.change(field, { target: { value: '700' } })
+  const create = await within(drawer).findByRole('button', { name: /Schreiben als Entwurf anlegen$/ }, SLOW)
+  await vi.waitFor(() => expect(document.getElementById(create.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/^Anna Alt, Verlangte Miete: Die gewünschte Miete von 700,00 € liegt über dem Höchstbetrag/), SLOW)
+  expect((create as HTMLButtonElement).disabled).toBe(true)
 })

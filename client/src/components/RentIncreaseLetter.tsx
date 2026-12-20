@@ -89,9 +89,14 @@ export type LetterDesignState = PrintedDesign & Pick<PrintDesign, 'paperSkipped'
 export function useLetterDesign(propertyId: string | null | undefined): LetterDesignState {
   const [designs, setDesigns] = useState<LetterDesigns | null>(null)
   const [loaded, setLoaded] = useState<LoadedDesign | null>(null)
+  // Durchsicht S1 zu #1075: Vor der Antwort ist nichts geplant und galt deshalb als geladen; gedruckt wurde dann ohne
+  // Logo und Briefpapier. Bereit ist erst der Stand nach der Antwort (oder ihrem Fehler) für dieses Objekt.
+  const [fetchedFor, setFetchedFor] = useState<{ id: string | null | undefined } | null>(null)
   useEffect(() => {
     let alive = true
-    api<unknown>(withProperty('/api/letter-design', propertyId)).then((d) => { if (alive) setDesigns(asLetterDesigns(d)) }).catch(() => { if (alive) setDesigns(null) })
+    api<unknown>(withProperty('/api/letter-design', propertyId))
+      .then((d) => { if (alive) { setDesigns(asLetterDesigns(d)); setFetchedFor({ id: propertyId }) } })
+      .catch(() => { if (alive) { setDesigns(null); setFetchedFor({ id: propertyId }) } })
     return () => { alive = false }
   }, [propertyId])
   const planned = printDesign(designs, { legacy: false, pagedPaper: canPagePaper() })
@@ -108,16 +113,18 @@ export function useLetterDesign(propertyId: string | null | undefined): LetterDe
     return () => { alive = false }
     // `planned` folgt `key`; neu geladen wird nur bei anderen Dateien.
   }, [key])
-  return { ...printedDesign(planned, loaded), paperSkipped: planned.paperSkipped, logoSpace: planned.logoSpace }
+  const printed = printedDesign(planned, loaded)
+  const fetched = fetchedFor !== null && fetchedFor.id === propertyId
+  return { ...printed, ready: printed.ready && fetched, paperSkipped: planned.paperSkipped, logoSpace: planned.logoSpace }
 }
 
-// #1075: Logo und Briefpapier eines Objekts für den Druck aller Schreiben einer Gruppe, gemeldet, sobald geladen. Ein
-// Baustein je Objekt, weil `useLetterDesign` ein Hook ist; er zeigt nichts.
+// #1075: Logo und Briefpapier eines Objekts für den Druck aller Schreiben einer Gruppe, gemeldet bei jedem neuen Stand
+// (auch nicht bereit, Durchsicht S1). Ein Baustein je Objekt, weil `useLetterDesign` ein Hook ist; er zeigt nichts.
 export function LetterDesignLoader({ propertyId, onLoaded }: { propertyId: string; onLoaded: (propertyId: string, design: LetterDesignState) => void }) {
   const design = useLetterDesign(propertyId)
   const key = JSON.stringify(design)
   useEffect(() => {
-    if (design.ready) onLoaded(propertyId, design)
+    onLoaded(propertyId, design)
     // `design` folgt `key`; gemeldet wird nur ein neuer Stand.
   }, [key, propertyId])
   return null

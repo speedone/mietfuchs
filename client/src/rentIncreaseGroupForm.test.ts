@@ -3,7 +3,7 @@
 import { expect, test } from 'vitest'
 import { fmtEuro } from './api'
 import { emptyFeature } from './rentIncreaseForm'
-import { followGroupComparables, groupBodies, groupMemberWarnings, groupPlanBody, groupPrintable, groupPrintDesigns, groupPrintQuestion, groupPrintTitle, groupResults, groupStart, includedCount, MIXED_PAPER_NOTE, type GroupValue } from './rentIncreaseGroupForm'
+import { followGroupComparables, groupBodies, groupMemberWarnings, groupPlanBody, groupPrintable, groupPrintDesigns, groupPrintQuestion, groupPrintTitle, groupResults, groupStart, includedCount, MIXED_PAPER_NOTE, requestedProblems, type GroupValue } from './rentIncreaseGroupForm'
 import type { Property, RentIncreaseGroupPlan, RentIncreaseOverviewRow, RentIncreasePlanView, RentIncreaseView } from '../../shared/types.ts'
 import type { PrintedDesign } from './letterDesignView'
 
@@ -206,7 +206,7 @@ test('#1075 Verlangte Miete je Mitglied: gelesen wie im Fenster, leer der Höchs
   const out = groupPlanBody(bad)
   expect('problems' in out ? out.problems.map((p) => p.field) : []).toEqual(['members.1.requested'])
   // Die Meldung nennt die Zeile: Der gesperrte Knopf zeigt sie fern vom Feld
-  expect('problems' in out ? out.problems[0]?.text : '').toBe('Mieter b: Verlangte Miete: Geben Sie einen Betrag in Euro ein, etwa „8,50“.')
+  expect('problems' in out ? out.problems[0]?.text : '').toBe('Mieter b, Verlangte Miete: Geben Sie einen Betrag in Euro ein, etwa „8,50“.')
   // Was kein Schreiben bekommt, hält mit der Eingabe nichts auf (Durchsicht S8)
   expect('problems' in groupPlanBody(bad, new Map([['a', true], ['b', false]]))).toBe(false)
 })
@@ -280,4 +280,26 @@ test('#1075 Drucken: Briefpapier nur, wenn alle Objekte dasselbe haben; das Logo
   // Keines mit Briefpapier: nichts zu sagen
   expect(groupPrintDesigns({ pa: d({}), pb: d({ logo: 'b.png' }) })).toMatchObject({ mixedPaper: false, paper: false })
   expect(MIXED_PAPER_NOTE).toMatch(/Briefpapier/)
+})
+
+// Durchsicht S2: Eine eingetragene Miete, die die Rechnung sperrt (über dem Höchstbetrag, nicht über der bisherigen),
+// nimmt die Zeile nicht still heraus, sondern hält das Anlegen auf, mit dem Satz der Rechnung am Feld.
+test('#1075 Durchsicht S2: eine gesperrte verlangte Miete ist eine Meldung am Feld, kein stilles Herausnehmen', () => {
+  const start = groupStart([row('a', 'pa'), row('b', 'pa'), row('c', 'pa')], PROPERTIES)
+  const v = { ...start, members: start.members.map((m) => (m.tenancyId === 'a' ? { ...m, requested: '700' } : m.tenancyId === 'b' ? { ...m, requested: '500' } : m)) }
+  const refusal = (t: string) => planOf({ state: 'blocked', refusals: [t], newCents: null })
+  const plan: RentIncreaseGroupPlan = { problem: null, senders: {}, members: [
+    { tenancyId: 'a', plan: refusal('Die gewünschte Miete von 700,00 € liegt über dem Höchstbetrag. Verlangen können Sie höchstens 550,00 €.'), open: false },
+    { tenancyId: 'b', plan: refusal('Die gewünschte Miete von 500,00 € liegt nicht über der bisherigen Miete von 500,00 €.'), open: false },
+    // Ohne eingetragene Miete gesperrt: wie bisher „Nicht möglich“, keine Meldung
+    { tenancyId: 'c', plan: refusal('Die Vergleichsmiete liegt nicht über der bisherigen Miete.'), open: false },
+  ] }
+  expect(requestedProblems(v, plan)).toEqual([
+    { field: 'members.0.requested', short: 'Zu hoch', text: 'Mieter a, Verlangte Miete: Die gewünschte Miete von 700,00 € liegt über dem Höchstbetrag. Verlangen können Sie höchstens 550,00 €.' },
+    { field: 'members.1.requested', short: 'Zu niedrig', text: 'Mieter b, Verlangte Miete: Die gewünschte Miete von 500,00 € liegt nicht über der bisherigen Miete von 500,00 €.' },
+  ])
+  // Im Rahmen oder ohne Rechnung: nichts
+  const ok = { ...start, members: start.members.map((m) => ({ ...m, requested: '520' })) }
+  expect(requestedProblems(ok, { ...plan, members: plan.members.map((m) => ({ ...m, plan: planOf({}) })) })).toEqual([])
+  expect(requestedProblems(v, null)).toEqual([])
 })

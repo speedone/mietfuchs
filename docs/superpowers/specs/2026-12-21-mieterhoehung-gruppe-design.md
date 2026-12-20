@@ -198,3 +198,7 @@ Die Befunde gelten alle; sie gehen den Abschnitten oben vor.
   Briefpapier druckt dann jedes Schreiben aus seinem Fenster.
 - **Nicht dabei:** die Ausfuhr je Mieter als eigene Datei im Programmfenster (`pdfExport.ts`, nur Abrechnung), ein
   gemeinsamer Versand-Vermerk (jedes Schreiben wird in seinem Fenster als versendet vermerkt, mit seinem Zugang).
+- **Durchsicht des Codes** (frischer Kontext, keine Muss-Befunde; behoben je mit vorher rotem Test): Drucken erst, wenn
+  Logo und Briefpapier jedes Objekts geladen sind; `useLetterDesign` galt vor der Antwort als bereit, das betraf jeden
+  Brief (S1). Eine eingetragene Miete, die die Rechnung sperrt, hält das Anlegen mit ihrem Satz auf, statt die Zeile still
+  herauszunehmen (S2). Ein zweiter Druck hängt das Blatt neu ein; Meldungen der Zeile lauten „Name, Feld: …“.

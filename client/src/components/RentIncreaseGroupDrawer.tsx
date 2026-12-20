@@ -17,7 +17,7 @@ import {
   qualifiedSurveyOptions, SEVERAL_LANDLORDS_LABEL, takeComparable, type RentLetterValue,
 } from '../rentIncreaseLetterForm'
 import {
-  followGroupComparables, groupBodies, groupMemberWarnings, groupPlanBody, groupPrintable, groupPrintDesigns, groupPrintQuestion, groupPrintTitle, groupResults, groupStart, includedCount, includesOf, MIXED_PAPER_NOTE,
+  followGroupComparables, groupBodies, groupMemberWarnings, groupPlanBody, groupPrintable, groupPrintDesigns, groupPrintQuestion, groupPrintTitle, groupResults, groupStart, includedCount, includesOf, MIXED_PAPER_NOTE, requestedProblems,
   type GroupMemberValue, type GroupPropertyValue, type GroupValue,
 } from '../rentIncreaseGroupForm'
 import Drawer from './Drawer'
@@ -132,8 +132,9 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
 
   async function create() {
     const checked = groupBodies(value, (id) => senders[id] != null, includes)
-    if ('problems' in checked) {
-      errors.report(checked.problems)
+    const refused = requestedProblems(value, plan)
+    if ('problems' in checked || refused.length > 0) {
+      errors.report([...('problems' in checked ? checked.problems : []), ...refused])
       return
     }
     if (!plan || plan.problem) return
@@ -172,10 +173,12 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
   const blocked = plan?.problem ?? null
   // Warum nichts anzulegen ist (Durchsicht S4, wie im Fenster „Mieterhöhung“: der Grund am gesperrten Knopf)
   const firstPlanProblem = 'problems' in planBody ? planBody.problems[0]?.text ?? null : null
+  const firstRefused = requestedProblems(value, plan)[0]?.text ?? null
   const unavailable = busy ? null
     : settled === value && firstPlanProblem !== null ? `Die Rechnung wartet auf Ihre Eingaben: ${firstPlanProblem}`
     : pending ? (plan === null ? 'Wird gerechnet …' : 'Wird neu gerechnet …')
     : blocked !== null ? 'Eine Vergleichswohnung gehört zur Gruppe; wählen Sie eine andere (siehe oben).'
+    : firstRefused !== null ? firstRefused
     : count === 0 ? 'Keine Zeile ist zum Anlegen angehakt. Ergänzen Sie fehlende Angaben oder haken Sie eine Zeile an.'
     : null
   const today = localToday()
@@ -482,11 +485,12 @@ function CreatedList({ created, rows, onOpen }: {
   const propertyIds = [...new Set(created.map(propertyOf).filter((id): id is string => id !== null))]
   const [loaded, setLoaded] = useState<Record<string, LetterDesignState>>({})
   const onLoaded = useCallback((id: string, d: LetterDesignState) => setLoaded((old) => ({ ...old, [id]: d })), [])
-  const ready = propertyIds.every((id) => loaded[id] !== undefined)
+  // Durchsicht S1: erst, wenn jedes Objekt seine Gestaltung geladen hat (der Loader meldet jeden Stand)
+  const ready = propertyIds.every((id) => loaded[id]?.ready === true)
   const plan = groupPrintDesigns(loaded)
   const skipped = Object.values(loaded).some((d) => d.paperSkipped)
   const logoNote = logoPrintNote(Object.values(loaded).find((d) => d.logoSpace !== null)?.logoSpace ?? null)
-  const [printing, setPrinting] = useState<RentIncreaseView[] | null>(null)
+  const [printing, setPrinting] = useState<{ round: number; increases: RentIncreaseView[] } | null>(null)
   const [busy, setBusy] = useState(false)
   const reasonId = useId()
 
@@ -505,7 +509,7 @@ function CreatedList({ created, rows, onOpen }: {
       if (increases.length === 0) return
       const question = groupPrintQuestion(increases)
       if (question && !(await confirm(question))) return
-      setPrinting(increases)
+      setPrinting((old) => ({ round: (old?.round ?? 0) + 1, increases }))
     } catch (e) {
       toast(errorText(e), 'error')
     } finally {
@@ -522,8 +526,9 @@ function CreatedList({ created, rows, onOpen }: {
         <button type="button" className="btn" disabled={busy || unavailable !== null} aria-describedby={unavailable !== null ? reasonId : undefined} onClick={() => void printAll()}>
           {created.length === 1 ? 'Schreiben drucken' : `Alle ${created.length} Schreiben drucken`}
         </button>
-        <span id={reasonId} className="muted">{unavailable ?? 'Ein Dokument, jedes Schreiben ab einer neuen Seite; im Druckdialog speichern Sie es auch als PDF.'}</span>
+        {unavailable !== null && <span id={reasonId} className="muted">{unavailable}</span>}
       </div>
+      <p className="muted m-0">Ein Dokument, jedes Schreiben ab einer neuen Seite; im Druckdialog speichern Sie es auch als PDF.</p>
       {plan.mixedPaper && <NoticeBox level="info" title="Ohne Briefpapier gedruckt">{MIXED_PAPER_NOTE}</NoticeBox>}
       {skipped && !plan.mixedPaper && <NoticeBox level="info" title="Briefpapier druckt dieser Browser nicht">{PAPER_BROWSER_NOTE}</NoticeBox>}
       {logoNote && plan.paper && <NoticeBox level="info" title={logoNote.title} action={logoNote.text} />}
@@ -547,8 +552,8 @@ function CreatedList({ created, rows, onOpen }: {
         </tbody>
       </Table>
       {printing && (
-        <RentIncreaseGroupPrint increases={printing} designs={plan.designs} propertyOf={propertyOf} paper={plan.paper}
-          title={groupPrintTitle(printing.map((x) => tenancyRow(x.tenancyId)?.propertyName ?? ''))} onDone={() => setPrinting(null)} />
+        <RentIncreaseGroupPrint key={printing.round} increases={printing.increases} designs={plan.designs} propertyOf={propertyOf} paper={plan.paper}
+          title={groupPrintTitle(printing.increases.map((x) => tenancyRow(x.tenancyId)?.propertyName ?? ''))} onDone={() => setPrinting(null)} />
       )}
     </>
   )

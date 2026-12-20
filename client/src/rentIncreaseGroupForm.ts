@@ -6,7 +6,7 @@
 import type { Property, RentCapAnswer, RentIncreasePlan, RentIncreaseGroupMember, RentIncreaseGroupPlan, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreaseLetterInput, RentIncreaseOverviewRow, RentIncreaseView, RentQualifiedSurveyAnswer } from '../../shared/types.ts'
 import type { PrintedDesign } from './letterDesignView'
 import type { Checked, Problem } from './formProblems'
-import { fmtDate, fmtEuro } from './api'
+import { fmtDate, fmtEuro, parseEuro } from './api'
 import { rentIncreaseRequest, rentIncreaseStart, type RentFeatureValue, type RentIncreaseValue } from './rentIncreaseForm'
 import { followComparables, notYetNote, rentLetterInput, rentLetterStart, rentLetterWarnings, type RentComparableValue, type RentLetterValue } from './rentIncreaseLetterForm'
 import { NEED_LABELS } from './rentIncreaseOverview'
@@ -142,7 +142,7 @@ function requestParts(v: GroupValue, add: Collect, includes?: ReadonlyMap<string
       // Eine Meldung der Zeile nennt den Mieter (#1075): Der gesperrte Knopf zeigt sie fern vom Feld
       for (const p of r.problems) {
         const f = String(p.field ?? '')
-        add(SHARED_REQUEST_FIELD.test(f) ? { ...p, field: f } : { ...p, field: `members.${i}.${f}`, text: `${m.tenantName}: ${p.text}` })
+        add(SHARED_REQUEST_FIELD.test(f) ? { ...p, field: f } : { ...p, field: `members.${i}.${f}`, text: `${m.tenantName}, ${p.text}` })
       }
       return
     }
@@ -238,6 +238,21 @@ export function groupResults(v: GroupValue, plan: RentIncreaseGroupPlan | null, 
     if (p.state === 'notYet') return { ...base, amount, status: 'notYet', label: `Zugang frühestens am ${p.earliestReceivedOn ? fmtDate(p.earliestReceivedOn) : ''}`, include: m.include ?? true, locked: false }
     return { ...base, amount, status: 'possible', label: 'Möglich', include: m.include ?? true, locked: false }
   })
+}
+// Durchsicht S2 zu #1075: Eine eingetragene Miete, die die Rechnung sperrt (über dem Höchstbetrag oder nicht über der
+// bisherigen Miete, `planComparison`), ist eine Meldung an ihrem Feld und hält das Anlegen auf; die Zeile fiele sonst still
+// heraus, obwohl wer eine Miete einträgt, dieses Schreiben will. Andere Gründe bleiben „Nicht möglich“ wie bisher.
+export function requestedProblems(v: GroupValue, plan: RentIncreaseGroupPlan | null): Problem<string>[] {
+  const out: Problem<string>[] = []
+  v.members.forEach((m, i) => {
+    const p = plan?.members.find((x) => x.tenancyId === m.tenancyId)?.plan
+    const cents = m.requested.trim() === '' ? null : parseEuro(m.requested)
+    if (!p || cents === null || p.state !== 'blocked' || p.maxCents === null || p.currentCents === null) return
+    const short = cents > p.maxCents ? 'Zu hoch' : cents <= p.currentCents ? 'Zu niedrig' : null
+    const reason = p.refusals[0]
+    if (short && reason) out.push({ field: `members.${i}.requested`, short, text: `${m.tenantName}, Verlangte Miete: ${reason}` })
+  })
+  return out
 }
 export const includedCount = (results: readonly GroupResult[]): number => results.filter((r) => r.include).length
 export const includesOf = (results: readonly GroupResult[]): Map<string, boolean> => new Map(results.map((r) => [r.tenancyId, r.include]))
