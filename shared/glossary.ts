@@ -1046,7 +1046,7 @@ export const GLOSSARY = {
     short: `Ein Konto, von dem die Miete eines Mietverhältnisses kommt, obwohl es nicht die IBAN am Mietverhältnis ist, etwa das Konto des Partners, eines Angehörigen oder des Jobcenters. Beim Einlesen fragt Mietfuchs bei einem Eingang von unbekannter IBAN nach.`,
     more: [
       `Mit „Dieses Konto als Zahler merken“ ordnet es künftige Eingänge von dort ohne Rückfrage demselben Mietverhältnis zu, und sie werden auch auf einem Mischkonto einzeln gespeichert.`,
-      `Passen Name und Betrag zu genau einem Mietverhältnis, ist die Rückfrage schon so vorbelegt; der Name allein genügt nicht, denn dieselbe Person kann auch privat überweisen.`,
+      `Passen Name und Betrag zu genau einem Mietverhältnis, ist die Rückfrage schon so vorbelegt; der Name allein genügt nicht, denn dieselbe Person kann auch privat überweisen. Ebenso, wenn der Verwendungszweck die Mieternummer genau eines Mietverhältnisses nennt; steht dieselbe Nummer an mehreren laufenden, entscheidet sie nichts.`,
     ],
     example: `Die Miete von Familie Yilmaz über 1.280 € kommt vom Konto der Tochter. Beim ersten Einlesen fragt Mietfuchs, Sie wählen „Mieteingang“ und das Mietverhältnis und lassen „Dieses Konto als Zahler merken“ angehakt. Im nächsten Monat schlägt Mietfuchs den Eingang ohne Rückfrage grün vor.`,
     exampleMore: [
