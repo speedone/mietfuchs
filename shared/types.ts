@@ -2511,6 +2511,9 @@ export type Settlement = {
   heating?: HeatingStatement[]
   // gesetzt, wenn die Abrechnung abgeschlossen (eingefroren) ist
   closed: { closedAt: string; sentAt: string | null } | null
+  // Nur abgeschlossen: die Version, die eingefroren hat (frozenStand.ts, `FROZEN_VERSION_FIELD`, seit #759); die Route
+  // breitet den Stand aus. Der Druck entscheidet daran über den Wortlaut von damals (#1081, `printedSettlementTitle`).
+  mietfuchsVersion?: string
   // Nur bei einer abgeschlossenen Abrechnung (#56): Was die heutige Berechnung je Mieter anders
   // ergäbe. Der eingefrorene Stand bleibt davon unberührt.
   deviation?: SettlementComparison

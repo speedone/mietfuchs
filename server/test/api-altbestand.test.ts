@@ -44,29 +44,51 @@ type Expected = {
 const versionOf = (folder: string): string => folder.split('+')[0] ?? folder
 const ROUTES = [['settlement', 'settlement'], ['consumption', 'consumption'], ['rentLedger', 'rentledger'], ['taxReport', 'taxreport']] as const
 
+// Eine Abweichung: die Zeile fürs Protokoll, ob die Abrechnung offen ist, und die ganzen Werte, wo es ein Blatt ist.
+type Finding = { line: string, open: boolean, value?: { old: unknown, now: unknown } }
+type Known = { path: RegExp, why: string, openOnly?: true, holds?: (line: string, value?: Finding['value']) => boolean }
+const coveredBy = (k: Known, f: Finding): boolean => k.path.test(f.line) && (!k.openOnly || f.open) && (k.holds?.(f.line, f.value) ?? true)
+
+// #1081: Das Anschreiben einer offenen Abrechnung sagt „Betriebskosten“ statt „Nebenkosten“. Der Eintrag trägt nur, wenn
+// der ganze Wert von heute (nicht die gekürzte Zeile) genau der damalige mit diesen drei Ersetzungen ist, und nur an einer
+// offenen Abrechnung: Ein abgeschlossenes Anschreiben ist eingefroren und ändert sich nie, auch nicht in der Antwort der Route.
+const TO_BETRIEBSKOSTEN: [RegExp, string][] = [[/Nebenkostenabrechnung/g, 'Betriebskostenabrechnung'], [/Nebenkostenvorauszahlung/g, 'Betriebskostenvorauszahlung'], [/übrigen Nebenkosten/g, 'übrigen Betriebskosten']]
+function renamedToBetriebskosten(old: unknown, now: unknown): boolean {
+  if (typeof old !== 'string' || typeof now !== 'string' || !/Nebenkosten/.test(old)) return false
+  return TO_BETRIEBSKOSTEN.reduce((text, [from, to]) => text.replace(from, to), old) === now
+}
+const BETRIEBSKOSTEN: Known = {
+  path: /\.letters\.[^.]+\.(texts|values)\.\w+: "/, openOnly: true, holds: (_line, value) => value !== undefined && renamedToBetriebskosten(value.old, value.now),
+  why: '#1081: das Anschreiben einer offenen Abrechnung sagt „Betriebskostenabrechnung“, „Betriebskostenvorauszahlung“ und „übrigen Betriebskosten“',
+}
+
 // Was sich seit einer Version bewusst geändert hat: Pfade (als regulärer Ausdruck über `Objekt/Route/Pfad`) mit Grund.
 // Ein Eintrag nimmt den Pfad aus dem Vergleich; er gehört zu einer im CHANGELOG genannten Änderung.
-// `holds` prüft eine Zeile, die `path` trifft, zusätzlich in der Sache (etwa: ist der neue Wert die Rundung des alten).
-const KNOWN: Record<string, { path: RegExp, why: string, holds?: (line: string) => boolean }[]> = {
+// `holds` prüft eine Zeile, die `path` trifft, zusätzlich in der Sache (etwa: ist der neue Wert die Rundung des alten), auf
+// Wunsch an den ganzen Werten (`value`). `openOnly`: nur an einer offenen Abrechnung, wie MOVING_WHILE_OPEN.
+const KNOWN: Record<string, Known[]> = {
   '0.13.1': [
+    BETRIEBSKOSTEN,
     { path: /\/settlement\.legalBasis\.rules\[code=heating-consumption\]\.norm: /, why: 'die Norm der Regel zum Verbrauchsanteil nennt zusätzlich § 10 HeizkostenV (Hinweis „ganz nach Zählern“, rechtsgeschäftliche Bestimmung); nur die Fundstelle einer offenen Abrechnung, keine Zahl ändert sich' },
   ],
   '0.18.1': [
+    BETRIEBSKOSTEN,
     { path: /\/settlement\.legalBasis\.rules\[code=heating-consumption\]\.norm: /, why: 'die Norm der Regel zum Verbrauchsanteil nennt zusätzlich § 10 HeizkostenV (Hinweis „ganz nach Zählern“, rechtsgeschäftliche Bestimmung); nur die Fundstelle einer offenen Abrechnung, keine Zahl ändert sich' },
   ],
   '0.19.0+heizung': [
+    BETRIEBSKOSTEN,
     { path: /^\/api\/settlement\/2025\?property=objekt-1\.statements\[tenancyId=[^\]]+\]\.rows\[costItemId=[^\]]+\]\.basisText: "nach Heizkostenverordnung, /, holds: (line) => basisRounded(line), why: '#791: die Verteilbasis nach Heizkostenverordnung mit höchstens zwei statt sechs Nachkommastellen; nur Anzeige einer offenen Abrechnung, der genaue Anteil steht im Rechenweg, kein Betrag ändert sich' },
   ],
-  '0.21.0': [],
-  '0.22.0': [],
-  '0.21.0+heizung': [],
-  '0.22.0+heizung': [],
-  '0.23.0': [],
-  '0.24.0': [],
-  '0.25.0': [],
-  '0.23.0+heizung': [],
-  '0.24.0+heizung': [],
-  '0.25.0+heizung': [],
+  '0.21.0': [BETRIEBSKOSTEN],
+  '0.22.0': [BETRIEBSKOSTEN],
+  '0.21.0+heizung': [BETRIEBSKOSTEN],
+  '0.22.0+heizung': [BETRIEBSKOSTEN],
+  '0.23.0': [BETRIEBSKOSTEN],
+  '0.24.0': [BETRIEBSKOSTEN],
+  '0.25.0': [BETRIEBSKOSTEN],
+  '0.23.0+heizung': [BETRIEBSKOSTEN],
+  '0.24.0+heizung': [BETRIEBSKOSTEN],
+  '0.25.0+heizung': [BETRIEBSKOSTEN],
 }
 // Was mit jeder Version wandern darf, ohne dass sich am Bestand etwas ändert. **Nur an einer offenen Abrechnung**: Eine
 // abgeschlossene ist eingefroren, an ihr wandert nichts.
@@ -98,8 +120,8 @@ const keyOfList = (old: unknown[]): typeof LIST_KEYS[number] | null =>
 // Hinweise als bloße Sätze (`warnings`) gelten wie die mit `code`.
 const isNoticeList = (at: string, key: string | null): boolean => key === 'code' || /\.warnings$/.test(at)
 
-type Findings = { lines: string[], added: string[] }
-const none = (): Findings => ({ lines: [], added: [] })
+type Findings = { lines: string[], added: string[], values: Map<string, { old: unknown, now: unknown }> }
+const none = (): Findings => ({ lines: [], added: [], values: new Map() })
 
 // Jede Stelle, an der `now` nicht enthält, was `old` nannte („alt in neu“).
 //
@@ -147,7 +169,9 @@ function missing(old: unknown, now: unknown, at: string, out: Findings): Finding
     if (!isRecord(now)) out.lines.push(`${at}: Objekt, heute ${JSON.stringify(now)?.slice(0, 80)}`)
     else for (const [k, v] of Object.entries(old)) missing(v, now[k], `${at}.${k}`, out)
   } else if (old !== now) {
-    out.lines.push(`${at}: ${JSON.stringify(old)?.slice(0, 120)} wurde ${JSON.stringify(now)?.slice(0, 120)}`)
+    const line = `${at}: ${JSON.stringify(old)?.slice(0, 120)} wurde ${JSON.stringify(now)?.slice(0, 120)}`
+    out.lines.push(line)
+    out.values.set(line, { old, now })
   }
   return out
 }
@@ -189,6 +213,26 @@ test('#791: die Verteilbasis von heute ist die Rundung der damaligen, mit demsel
   assert.equal(basisRounded(line('Heizung 0,004', 'Heizung 0')), false, 'ein Anteil über 0 zeigt nie 0 %')
 })
 
+// #1081: Der Eintrag zum Anschreiben trägt nur die Umbenennung, am ganzen Wert und nur an einer offenen Abrechnung.
+test('#1081: das Anschreiben von heute ist das damalige mit „Betriebskosten“ statt „Nebenkosten“', () => {
+  const finding = (old: string, now: string, open = true): Finding => {
+    const f = missing({ letters: { t1: { texts: { subject: old } } } }, { letters: { t1: { texts: { subject: now } } } }, 'Haus/settlement', none())
+    const line = f.lines[0] ?? assert.fail('keine Abweichung')
+    return { line, open, value: f.values.get(line) }
+  }
+  assert.equal(coveredBy(BETRIEBSKOSTEN, finding('Nebenkostenabrechnung 2025, Wohnung EG', 'Betriebskostenabrechnung 2025, Wohnung EG')), true)
+  assert.equal(coveredBy(BETRIEBSKOSTEN, finding('die monatliche Nebenkostenvorauszahlung', 'die monatliche Betriebskostenvorauszahlung')), true)
+  // S2: an einer abgeschlossenen Abrechnung nie, auch wenn es nur die Umbenennung wäre
+  assert.equal(coveredBy(BETRIEBSKOSTEN, finding('Nebenkostenabrechnung 2025, Wohnung EG', 'Betriebskostenabrechnung 2025, Wohnung EG', false)), false, 'abgeschlossen')
+  // C1: eine Änderung hinter den 120 Zeichen der Zeile fällt auf, weil der ganze Wert verglichen wird
+  const long = 'Davon entfallen 135,00 € auf Heizung, Warmwasser und Wasser/Abwasser (bisher 60,00 €) und 63,00 € auf die übrigen Nebenkosten (bisher 1,00 €).'
+  assert.equal(coveredBy(BETRIEBSKOSTEN, finding(long, long.replace('Nebenkosten', 'Betriebskosten'))), true, 'lang, nur umbenannt')
+  assert.equal(coveredBy(BETRIEBSKOSTEN, finding(long, long.replace('Nebenkosten', 'Betriebskosten').replace('(bisher 1,00 €)', '(bisher 2,00 €)'))), false, 'hinter dem Schnitt geändert')
+  assert.equal(coveredBy(BETRIEBSKOSTEN, finding('Nebenkostenabrechnung 2025, Wohnung EG', 'Betriebskostenabrechnung 2025, Wohnung OG')), false, 'anderer Text')
+  assert.equal(coveredBy(BETRIEBSKOSTEN, finding('Abrechnung 2025', 'Abrechnung 2026')), false, 'ohne Nebenkosten')
+  assert.equal(coveredBy(BETRIEBSKOSTEN, finding('Nebenkostenabrechnung 2025', 'Nebenkostenabrechnung 2026')), false)
+})
+
 const versions = fs.existsSync(DIR) ? fs.readdirSync(DIR, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort() : []
 
 test('es gibt mindestens den Bestand aus 0.13.1, den #447 verlangt', () => {
@@ -222,7 +266,7 @@ for (const version of versions) {
       assert.ok(releaseStepsOf(release) > 0 && releaseStepsOf(release) <= steps, `${release} brachte ${releaseStepsOf(release)} Schritte mit, heute sind es ${steps}`)
 
       const closedStock = await inDatabase(s, (db) => readClosedSettlements(db))
-      const found: string[] = []
+      const found: Finding[] = []
       const added: string[] = []
       for (const p of expected.properties) {
         const isOpen = !(isRecord(p.settlement) && isRecord(p.settlement.closed))
@@ -231,7 +275,7 @@ for (const version of versions) {
           assert.equal(res.status, 200, `${route} für ${p.name}: HTTP ${res.status}`)
           const result = missing(p[key], await jsonOf<unknown>(res), `${p.name}/${route}`, none())
           // Was wandern darf, wandert nur an der offenen Abrechnung.
-          found.push(...result.lines.filter((line) => !(isOpen && MOVING_WHILE_OPEN.some((m) => m.path.test(line)))))
+          found.push(...result.lines.filter((line) => !(isOpen && MOVING_WHILE_OPEN.some((m) => m.path.test(line)))).map((line) => ({ line, open: isOpen, value: result.values.get(line) })))
           added.push(...result.added)
         }
       }
@@ -242,19 +286,18 @@ for (const version of versions) {
         assert.equal(res.status, 200, `${route}: HTTP ${res.status}`)
         const isOpen = !(isRecord(old) && isRecord(old.closed))
         const result = missing(old, await jsonOf<unknown>(res), route, none())
-        found.push(...result.lines.filter((line) => !(isOpen && MOVING_WHILE_OPEN.some((m) => m.path.test(line)))))
+        found.push(...result.lines.filter((line) => !(isOpen && MOVING_WHILE_OPEN.some((m) => m.path.test(line)))).map((line) => ({ line, open: isOpen, value: result.values.get(line) })))
         added.push(...result.added)
       }
       // Neue Hinweise der Berechnung an einem alten Bestand sind erlaubt und stehen im Protokoll.
       for (const line of added) t.diagnostic(`neuer Hinweis: ${line}`)
       const known = KNOWN[version] ?? []
-      const covers = (k: typeof known[number], line: string) => k.path.test(line) && (k.holds?.(line) ?? true)
-      const open = found.filter((line) => !known.some((k) => covers(k, line)))
+      const open = found.filter((f) => !known.some((k) => coveredBy(k, f))).map((f) => f.line)
       assert.deepEqual(open.slice(0, 40), [],
         `Der Server von heute liest oder rechnet den Bestand aus ${version} anders als ${version} selbst (${open.length} Stellen). ` +
         'Die Fixture wird nicht erneuert: Sie ist der Bestand, den es draußen gibt. Entweder ist das ein Fehler, oder die Änderung ist gewollt und im CHANGELOG genannt; ' +
         'dann bekommt sie einen Eintrag mit Grund in KNOWN in diesem Test, so eng wie möglich (ein Feld, nicht eine ganze Liste).')
-      for (const k of known) assert.ok(found.some((line) => covers(k, line)), `KNOWN ${k.path} (${k.why}) trifft nichts mehr und kann weg`)
+      for (const k of known) assert.ok(found.some((f) => coveredBy(k, f)), `KNOWN ${k.path} (${k.why}) trifft nichts mehr und kann weg`)
 
       // Der eingefrorene Stand der abgeschlossenen Abrechnung liegt **ganz und wortgleich** in der Datenbank, wie die
       // Version ihn schrieb: jedes Feld, auch Hinweise, Anschreiben und der Stand des Rechts. Hier gilt keine Ausnahme,

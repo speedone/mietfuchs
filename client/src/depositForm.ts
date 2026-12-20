@@ -156,7 +156,7 @@ export function holdBody(form: DepositHoldForm): Checked<{ depositHoldCents: num
   const cents = parseEuro(form.amount)
   const problems: Problem<DepositHoldField>[] = []
   if (cents === null || cents <= 0) problems.push({ field: 'holdAmount', short: 'Betrag größer als 0', text: 'Einbehalt: Geben Sie einen Betrag größer als 0 ein oder lassen Sie das Feld leer.' })
-  if (note === '') problems.push({ field: 'holdNote', short: 'Grund fehlt', text: 'Einbehalt: Nennen Sie den Grund, etwa „Nebenkosten 2025“.' })
+  if (note === '') problems.push({ field: 'holdNote', short: 'Grund fehlt', text: 'Einbehalt: Nennen Sie den Grund, etwa „Betriebskosten 2025“.' })
   if (problems.length > 0 || cents === null) return { problems }
   return { body: { depositHoldCents: cents, depositHoldNote: note } }
 }

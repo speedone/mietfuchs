@@ -255,12 +255,12 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
           </Field>
         )}
         {level === 'tenancy' && draft.adjust === 'custom' && splitNow && (
-          <Field label={`Davon für ${secondPart} (€)`} width="s" required hint={`Der Rest gilt den übrigen Nebenkosten. Bisher ${fmtEuro(beforeNow?.heatingCents ?? splitNow.beforeCents)} für ${secondPart}.`} {...errors.field('customHeatingCents')}>
+          <Field label={`Davon für ${secondPart} (€)`} width="s" required hint={`Der Rest gilt den übrigen Betriebskosten. Bisher ${fmtEuro(beforeNow?.heatingCents ?? splitNow.beforeCents)} für ${secondPart}.`} {...errors.field('customHeatingCents')}>
             <input inputMode="decimal" value={draft.customHeatingCents ?? ''} onChange={(e) => setDraft((d) => ({ ...d, customHeatingCents: e.target.value }))} />
           </Field>
         )}
         {level === 'tenancy' && draft.adjust === 'suggestion' && splitNow && heatingPart !== null && draftCents !== null && (
-          <p className="muted">{`Vom Vorschlag entfallen ${fmtEuro(heatingPart)} auf ${secondPart} und ${fmtEuro(draftCents - heatingPart)} auf die übrigen Nebenkosten, nach den Kosten dieser Abrechnung.`}</p>
+          <p className="muted">{`Vom Vorschlag entfallen ${fmtEuro(heatingPart)} auf ${secondPart} und ${fmtEuro(draftCents - heatingPart)} auf die übrigen Betriebskosten, nach den Kosten dieser Abrechnung.`}</p>
         )}
         {hint && <NoticeBox level="hint" action={hint} />}
         {level === 'tenancy' && draft.adjust !== 'none' && (
@@ -307,7 +307,7 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
       {rules && draft.rules && <AdjustRulesFields level={rulesLevel} draft={draft.rules} inherited={rules.inherited} errors={errors} onChange={(next) => setDraft((d) => (d.rules ? { ...d, rules: { ...d.rules, ...next } } : d))} />}
       {dates && draft.dates && <LetterDatesFields level={rulesLevel} draft={draft.dates} inherited={dates.inherited} errors={errors} onChange={(next) => setDraft((d) => (d.dates ? { ...d, dates: { ...d.dates, ...next } } : d))} />}
       {/* K3 der Durchsicht zu PR #435: auf jeder Ebene, auch ohne Auswahl der Anpassung (Objekt) */}
-      {lacksSplit && <NoticeBox level="hint" action={`Ihr Text zur Anpassung nennt die Teile für ${secondPrepaymentLabel(adjust?.split?.coversWater, 'short')} und übrige Nebenkosten nicht. Mit dem Platzhalter {Aufteilung} steht im Brief, um wie viel sich jede der beiden Vorauszahlungen ändert.`} />}
+      {lacksSplit && <NoticeBox level="hint" action={`Ihr Text zur Anpassung nennt die Teile für ${secondPrepaymentLabel(adjust?.split?.coversWater, 'short')} und übrige Betriebskosten nicht. Mit dem Platzhalter {Aufteilung} steht im Brief, um wie viel sich jede der beiden Vorauszahlungen ändert.`} />}
       {datesUnused.map((k) => <NoticeBox key={k} level="hint" action={DATES_WITHOUT_PLACEHOLDER[k]} />)}
       {shortPay && <NoticeBox level="hint" action={shortPay} />}
       {lacksMonth && <NoticeBox level="hint" action={`Ihr Text zur Anpassung nennt den Monat nicht. Mit dem Platzhalter {AnpassungAb} steht ${level === 'tenancy' && /^\d{4}-\d{2}$/.test(shownFrom) ? monthLabel(shownFrom) : 'der Monat'} im Brief, und „In die Staffel übernehmen“ nimmt nach dem Abschluss denselben Monat.`} />}

@@ -5,7 +5,7 @@ import { fitForPrint } from '../printFit'
 import { pdfBridge, pdfDoneText, pdfFailedText, pdfFileName, runPdfExport, waitForPrintRender, type PdfMode } from '../pdfExport'
 import type { CostItem, HeatingSettlementInfo, LetterTemplates, Notice, NoticeSubject, PeriodKey, Settings, Settlement, SettlementRow, Statement, Tenancy, TenancyLetter, Unit, UploadEntry } from '../types'
 import {
-  heatingChoices, heatingOnlyNote, heatingOverridesWith, prepaymentEditRow, prepaymentSplit, recommendedDeadlineText, settlementPaths, settlementTitle, totalLabel,
+  heatingChoices, heatingOnlyNote, heatingOverridesWith, prepaymentEditRow, prepaymentSplit, recommendedDeadlineText, settlementPaths, totalLabel,
 } from '../heatingSettlementView'
 import { api, ApiError, errorText, fmtDate, fmtEuro, loadErrorText, parseEuro } from '../api'
 import { useLoad } from '../useLoad'
@@ -81,7 +81,7 @@ import { PAPER_PAGE_CSS, asLetterDesigns, canPagePaper, designKey, paperVars, pr
 import { designImage } from '../letterPaper'
 import type { LetterDesigns } from '../../../shared/types.ts'
 import { LegacyHead, legacyHeadLine, legacyReceiptsText, LegacyResult } from '../components/LegacyStatement'
-import { PAYMENT_QR_LINES, currentPrepaymentAt, currentSplitAt, exceedsOnePage, prepaymentBeforeAt } from '../../../shared/letter.ts'
+import { PAYMENT_QR_LINES, SETTLEMENT_WORD, currentPrepaymentAt, currentSplitAt, exceedsOnePage, prepaymentBeforeAt, printedSettlementTitle, printedSettlementWord } from '../../../shared/letter.ts'
 import PaymentQr from '../components/PaymentQr'
 import { paymentQrOf, paymentQrReason } from '../paymentQr'
 import { suggestionWithoutHeating } from '../heatingSettlementView'
@@ -646,7 +646,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     const { data, label } = printSource.current
     const st = data?.statements.find((s) => s.tenancyId === printId)
     const job = startPrint({
-      title: st ? `${data ? settlementTitle(data) : `Nebenkostenabrechnung ${label}`} ${st.unitName} ${st.tenantName}` : document.title,
+      title: st ? `${data ? printedSettlementTitle(data, st.tenancyId) : `${SETTLEMENT_WORD} ${label}`} ${st.unitName} ${st.tenantName}` : document.title,
       // „Seite x von y“ nur beim Druck dieser einen Abrechnung (#415, Teil 2); der Fußvermerk steht im Fluss (Letter.tsx).
       pageNumbers: pageNumbers.current,
       onDone: () => {
@@ -665,7 +665,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     if (!printingAll) return
     const { data, label } = printSource.current
     const job = startPrint({
-      title: data ? settlementTitle(data) : `Nebenkostenabrechnung ${label}`,
+      title: data ? printedSettlementTitle(data) : `${SETTLEMENT_WORD} ${label}`,
       onDone: () => setPrintingAll(false),
     })
     return () => job.cancel()
@@ -777,7 +777,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     void runPrint(async () => {
       if (!(await goOnPrinting(scope))) return
       const chosen = scope === 'all' ? views : views.filter((v) => v.st.tenancyId === scope)
-      const items = chosen.map((v) => ({ id: v.st.tenancyId, name: pdfFileName(period, v.st.unitName, v.st.tenantName) }))
+      const items = chosen.map((v) => ({ id: v.st.tenancyId, name: pdfFileName(period, v.st.unitName, v.st.tenantName, data.scope?.kind === 'heating') }))
       pdfCancel.current = false
       try {
         const result = await runPdfExport({
@@ -1481,7 +1481,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
               <div className="statement-head">
                 <div className="stack tight">
                   {/* Ohne Anschreiben ist der Betreff die Überschrift der Aufstellung (Teil 2). */}
-                  <h2>{subject || (data ? settlementTitle(data) : `Nebenkostenabrechnung ${label}`)}</h2>
+                  <h2>{subject || (data ? printedSettlementTitle(data, st.tenancyId) : `${SETTLEMENT_WORD} ${label}`)}</h2>
                   {/* Druck (#415): Mieter, Mietobjekt, Wohnung, Wohnfläche, Zeitraum und Personen als Kopf der Aufstellung; den
                       Zeitraum nennt nur noch er. */}
                   {legacy ? (
@@ -1772,7 +1772,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                     {stFiles.map((f, idx) => (
                       <div key={f} className="attachment">
                         <div className="attachment-caption">
-                          Anlage {idx + 1} zur Nebenkostenabrechnung {data?.period.label ?? label}: {fileLabel(f)}
+                          Anlage {idx + 1} zur {data ? printedSettlementWord(data) : SETTLEMENT_WORD} {data?.period.label ?? label}: {fileLabel(f)}
                         </div>
                         {(attachmentPages[f] ?? []).map((src, i) => (
                           <img key={i} src={src} alt={`${fileLabel(f)} - Seite ${i + 1}`} />

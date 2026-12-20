@@ -101,7 +101,7 @@ export const LETTER_FIELDS: readonly LetterFieldInfo[] = [
   { id: 'Name', label: 'Name des Mieters', example: 'Erika Mustermann' },
   { id: 'Wohnung', label: 'Wohnung', example: 'EG links' },
   { id: 'Objekt', label: 'Objekt', example: 'Lindenweg 12' },
-  { id: 'Abrechnung', label: 'Bezeichnung der Abrechnung', example: 'Nebenkostenabrechnung 2025' },
+  { id: 'Abrechnung', label: 'Bezeichnung der Abrechnung', example: 'Betriebskostenabrechnung 2025' },
   { id: 'Zeitraum', label: 'Zeitraum des Mieters', example: '01.01.2025 – 31.12.2025' },
   { id: 'Kosten', label: 'Ihre Kosten', example: '1.240,00 €' },
   { id: 'Vorauszahlungen', label: 'Ihre Vorauszahlungen', example: '1.200,00 €' },
@@ -114,15 +114,15 @@ export const LETTER_FIELDS: readonly LetterFieldInfo[] = [
   { id: 'Anrede', label: 'Anrede beim Mietverhältnis, sonst „Guten Tag {Name},“', example: 'Guten Tag Erika Mustermann,' },
   // #1011: die Mieternummer beim Mietverhältnis, leer ohne; etwa im Verwendungszweck, damit die Zahlung zuzuordnen ist.
   { id: 'Mieternummer', label: 'Mieternummer beim Mietverhältnis, leer ohne', example: '4711' },
-  { id: 'Vorauszahlungsart', label: 'Art der Vorauszahlung', example: 'monatliche Nebenkostenvorauszahlung', only: ['adjustSuggestion', 'adjustCustom'] },
+  { id: 'Vorauszahlungsart', label: 'Art der Vorauszahlung', example: 'monatliche Betriebskostenvorauszahlung', only: ['adjustSuggestion', 'adjustCustom'] },
   // #762: die Rate im Monat vor der neuen Vorauszahlung (`prepaymentBeforeFrom`), nicht die am Ende des Zeitraums
   { id: 'VorauszahlungBisher', label: 'monatliche Vorauszahlung bisher (im Monat vor der neuen)', example: '100,00 €' },
   { id: 'VorauszahlungNeu', label: 'monatliche Vorauszahlung neu', example: '105,00 €', only: ['adjustSuggestion', 'adjustCustom'] },
   // #317: der Monat, ab dem die neue Vorauszahlung gilt („Januar 2027“).
   { id: 'AnpassungAb', label: 'Monat, ab dem die neue Vorauszahlung gilt', example: 'Januar 2027', only: ['adjustSuggestion', 'adjustCustom'] },
   { id: 'Grundlage', label: 'Wie der Vorschlag entsteht', example: 'ein Zwölftel Ihrer Jahreskosten, gerundet', only: ['adjustSuggestion'] },
-  // #704: nur bei zwei Staffeln (Heizung und übrige Nebenkosten) in einer Gesamtabrechnung, sonst leer.
-  { id: 'Aufteilung', label: 'Satz zu den Teilen für Heizung und übrige Nebenkosten, leer ohne getrennte Vorauszahlung', example: 'Davon entfallen 125,00 € auf Heizung und Warmwasser (bisher 120,00 €) und 167,00 € auf die übrigen Nebenkosten (bisher 180,00 €).', only: ['adjustSuggestion', 'adjustCustom'] },
+  // #704: nur bei zwei Staffeln (Heizung und übrige Betriebskosten) in einer Gesamtabrechnung, sonst leer.
+  { id: 'Aufteilung', label: 'Satz zu den Teilen für Heizung und übrige Betriebskosten, leer ohne getrennte Vorauszahlung', example: 'Davon entfallen 125,00 € auf Heizung und Warmwasser (bisher 120,00 €) und 167,00 € auf die übrigen Betriebskosten (bisher 180,00 €).', only: ['adjustSuggestion', 'adjustCustom'] },
   { id: 'AnzahlBelege', label: 'Zahl der beigefügten Belege', example: '3 Belege', only: ['attachments'] },
   { id: 'Datum', label: 'Datum des Briefs', example: '15.03.2026' },
   // #316 (S1-6b): nur bei einem Mieter mit Umsatzsteuer gefüllt, sonst leer (wie {Konto} ohne IBAN). Die Nummer entsteht mit
@@ -274,17 +274,65 @@ const fmtDate = (iso: string): string => {
 
 // „Betriebskosten 2026, darin Heiz- und Warmwasserkosten 01.05.2025–30.04.2026“ (Heizung PR 5, 3.1).
 // Steht hier, weil Druckkopf und Betreff des Anschreibens dieselbe Bezeichnung tragen.
-export function settlementTitle(s: Pick<Settlement, 'period' | 'heatingPeriods' | 'scope'>): string {
+// #1081: „Betriebskostenabrechnung“ wie § 556 BGB und die BetrKV; bis dahin hieß sie „Nebenkostenabrechnung“. `legacy`
+// nur für den Nachdruck einer vor BETRIEBSKOSTEN_SINCE abgeschlossenen Abrechnung (`printedSettlementTitle`): Sie behält
+// ihren Wortlaut.
+export const SETTLEMENT_WORD = 'Betriebskostenabrechnung'
+export const LEGACY_SETTLEMENT_WORD = 'Nebenkostenabrechnung'
+export function settlementTitle(s: Pick<Settlement, 'period' | 'heatingPeriods' | 'scope'>, legacy = false): string {
   if (s.scope?.kind === 'heating') return `Heizkostenabrechnung ${s.period.label}`
   const other = (s.heatingPeriods ?? []).filter((h) => !(h.period.from === s.period.from && h.period.to === s.period.to))
-  if (other.length === 0) return `Nebenkostenabrechnung ${s.period.label}`
+  if (other.length === 0) return `${legacy ? LEGACY_SETTLEMENT_WORD : SETTLEMENT_WORD} ${s.period.label}`
   return `Betriebskosten ${s.period.label}, darin Heiz- und Warmwasserkosten ${other.map((h) => `${fmtDate(h.period.from)}–${fmtDate(h.period.to)}`).join(' und ')}`
 }
 
+// #1081: Die Bezeichnung im Druck (Kopf der Aufstellung, Titel und damit Dateiname im Druckdialog, Anlagen). Offen die
+// heutige. Abgeschlossen entscheidet zuerst der eingefrorene Titel ({Abrechnung} des Anschreibens), denn er stand so auf
+// dem versandten Papier: beginnt er mit SETTLEMENT_WORD, ist der Wortlaut neu, mit LEGACY_SETTLEMENT_WORD alt. Nur wo er
+// nichts sagt (Heizkostenabrechnung, „Betriebskosten …, darin“, kein Anschreiben vor #415) die Version, mit der
+// abgeschlossen wurde (`mietfuchsVersion` des eingefrorenen Stands, frozenStand.ts): vor BETRIEBSKOSTEN_SINCE oder ohne
+// Angabe (vor #759) druckt sie sich wie damals, mit „Nebenkostenabrechnung“ im Kopf und an den Anlagen.
+export const BETRIEBSKOSTEN_SINCE = [0, 27, 0] as const
+// Vom Anschreiben genügt der eingefrorene Titel.
+type PrintedSource = Pick<Settlement, 'period' | 'heatingPeriods' | 'scope' | 'closed' | 'mietfuchsVersion'> & {
+  letters?: Readonly<Record<string, { values: { Abrechnung?: string } }>>
+}
+// Nur die drei Zahlen zählen: Eine Vorabversion von 0.27.0 kennt die Änderung schon.
+export function closedBeforeBetriebskosten(version: string | undefined): boolean {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)/.exec(version ?? '')
+  if (!m) return true
+  const core = [Number(m[1]), Number(m[2]), Number(m[3])]
+  for (let i = 0; i < 3; i++) {
+    const [have, need] = [core[i] ?? 0, BETRIEBSKOSTEN_SINCE[i] ?? 0]
+    if (have !== need) return have < need
+  }
+  return false
+}
+const frozenTitleOf = (s: PrintedSource, tenancyId?: string): string | undefined => {
+  if (!s.closed) return undefined
+  const letters = s.letters ?? {}
+  const letter = tenancyId !== undefined ? letters[tenancyId] : Object.values(letters)[0]
+  const title = letter?.values.Abrechnung
+  return title === undefined || title === '' ? undefined : title
+}
+const legacyWording = (s: PrintedSource): boolean => {
+  if (!s.closed) return false
+  const title = frozenTitleOf(s)
+  if (title?.startsWith(SETTLEMENT_WORD)) return false
+  if (title?.startsWith(LEGACY_SETTLEMENT_WORD)) return true
+  return closedBeforeBetriebskosten(s.mietfuchsVersion)
+}
+export function printedSettlementTitle(s: PrintedSource, tenancyId?: string): string {
+  return frozenTitleOf(s, tenancyId) ?? settlementTitle(s, legacyWording(s))
+}
+// Das Wort allein, für „Anlage 1 zur Betriebskostenabrechnung 2025“; vorher stand dort immer „Nebenkostenabrechnung“.
+export const printedSettlementWord = (s: PrintedSource): string =>
+  legacyWording(s) ? LEGACY_SETTLEMENT_WORD : s.scope?.kind === 'heating' ? 'Heizkostenabrechnung' : SETTLEMENT_WORD
+
 // Welche Vorauszahlung angepasst wird (Heizung PR 5): in der Heizkostenabrechnung die Heizvorauszahlung,
-// bei getrennt abgerechneter Heizung die übrigen Nebenkosten.
+// bei getrennt abgerechneter Heizung die übrigen Betriebskosten (#1081: vorher „Nebenkosten“; eingefrorene Anschreiben behalten es).
 export const adjustedPrepaymentLabel = (st: { scope?: 'all' | 'heating' }, separate: boolean): string =>
-  st.scope === 'heating' ? 'monatliche Heizkostenvorauszahlung' : separate ? 'monatliche Vorauszahlung für die übrigen Nebenkosten (ohne Heizung)' : 'monatliche Nebenkostenvorauszahlung'
+  st.scope === 'heating' ? 'monatliche Heizkostenvorauszahlung' : separate ? 'monatliche Vorauszahlung für die übrigen Betriebskosten (ohne Heizung)' : 'monatliche Betriebskostenvorauszahlung'
 
 // Wie der Vorschlag für die neue Vorauszahlung (§ 560 Abs. 4 BGB) entsteht (#134). Bei Einzug im
 // Jahr ist der Anteil zuerst auf ein volles Jahr hochgerechnet; der Satz sagt das, sonst ergäbe ein
@@ -410,7 +458,7 @@ export function salutationOf(tenantName: string, own: string | null | undefined)
 export function splitSentence(newCents: number, heatingCents: number, beforeCents: number | null, heatingBeforeCents: number | null, coversWater = false): string {
   const was = (cents: number | null): string => (cents === null ? '' : ` (bisher ${euro(cents)})`)
   const restBefore = beforeCents === null || heatingBeforeCents === null ? null : beforeCents - heatingBeforeCents
-  return `Davon entfallen ${euro(heatingCents)} auf ${secondPrepaymentLabel(coversWater)}${was(heatingBeforeCents)} und ${euro(newCents - heatingCents)} auf die übrigen Nebenkosten${was(restBefore)}.`
+  return `Davon entfallen ${euro(heatingCents)} auf ${secondPrepaymentLabel(coversWater)}${was(heatingBeforeCents)} und ${euro(newCents - heatingCents)} auf die übrigen Betriebskosten${was(restBefore)}.`
 }
 
 type PrintField = 'Datum' | 'AnzahlBelege' | 'Einzugstag' | 'Zahlungstag' | 'Erstattungstag'

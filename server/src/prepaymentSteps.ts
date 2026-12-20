@@ -120,7 +120,7 @@ export function planPrepaymentSteps(i: StepInput): Omit<PrepaymentStepPlan, 'tok
         ...[afterNextPeriodHint(from, i.nextPeriodTo)].filter((n): n is string => n !== null),
         // K1: Die Heizung wird getrennt abgerechnet, ab dem Monat steht aber keine Heizstaffel; der Betrag gilt dann nur den übrigen.
         ...(schedule === 'prepayments' && i.separate && separateAt(from) && t && rateAtMonth(t.heatingPrepayments ?? [], from) === 0
-          ? [`Die Heizkosten werden getrennt abgerechnet, ab ${monthName(from)} steht aber keine Heizvorauszahlung in der Staffel; der angekündigte Betrag gilt nur den übrigen Nebenkosten. Prüfen Sie die Heizvorauszahlung in den Stammdaten.`]
+          ? [`Die Heizkosten werden getrennt abgerechnet, ab ${monthName(from)} steht aber keine Heizvorauszahlung in der Staffel; der angekündigte Betrag gilt nur den übrigen Betriebskosten. Prüfen Sie die Heizvorauszahlung in den Stammdaten.`]
           : []),
       ],
     }
@@ -170,25 +170,25 @@ export function planPrepaymentSteps(i: StepInput): Omit<PrepaymentStepPlan, 'tok
         const done = currentCents === rest && heating.currentCents === part
         return { ...base, cents: rest, heating, state: done ? 'taken' : 'pending', overdue: !done && i.today.slice(0, 7) >= from }
       }
-      return blocked(`Die Vorauszahlung steht in zwei Staffeln (übrige Nebenkosten und ${secondPrepaymentLabel(l.coversWater, 'short')}, zusammen ${euro(currentCents + rateAtMonth(t.heatingPrepayments ?? [], from))}); der angekündigte Betrag gilt beiden zusammen, und das Schreiben nennt die Teile nicht. Tragen Sie die neuen Stufen bitte in den Stammdaten ein.`)
+      return blocked(`Die Vorauszahlung steht in zwei Staffeln (übrige Betriebskosten und ${secondPrepaymentLabel(l.coversWater, 'short')}, zusammen ${euro(currentCents + rateAtMonth(t.heatingPrepayments ?? [], from))}); der angekündigte Betrag gilt beiden zusammen, und das Schreiben nennt die Teile nicht. Tragen Sie die neuen Stufen bitte in den Stammdaten ein.`)
     }
     // Integrationsdurchsicht 0.13.0 (#435): Der Vorschlag ist ohne Heizung, Weg d endet aber vor dem Monat, und eine eigene
-    // Heizstaffel gibt es dann nicht. Die Staffel der übrigen Nebenkosten trägt ab dort auch die Heizung (P rechnet sie an);
+    // Heizstaffel gibt es dann nicht. Die Staffel der übrigen Betriebskosten trägt ab dort auch die Heizung (P rechnet sie an);
     // der Betrag ohne Heizung ersetzte sie ganz, und die Heizkosten blieben ohne Vorauszahlung. Wie viel davon auf die Heizung
     // entfällt, sagt die Heizkostenabrechnung, nicht dieses Schreiben; geraten wird nicht.
     if (schedule === 'prepayments' && i.separate && !separateAt(from) && rateAtMonth(t.heatingPrepayments ?? [], from) === 0) {
-      return blocked(`Der angekündigte Betrag gilt nur den übrigen Nebenkosten (ohne Heizung). Ab ${monthName(from)} werden die Heizkosten nicht mehr getrennt abgerechnet, und eine eigene Heizvorauszahlung steht dann nicht in der Staffel; die Vorauszahlung dort deckt also auch die Heizung. Übernommen, entfiele die Vorauszahlung für die Heizung. Tragen Sie die neue Vorauszahlung bitte in den Stammdaten ein: diesen Betrag zuzüglich der Vorauszahlung für die Heizung, etwa nach der Heizkostenabrechnung.`)
+      return blocked(`Der angekündigte Betrag gilt nur den übrigen Betriebskosten (ohne Heizung). Ab ${monthName(from)} werden die Heizkosten nicht mehr getrennt abgerechnet, und eine eigene Heizvorauszahlung steht dann nicht in der Staffel; die Vorauszahlung dort deckt also auch die Heizung. Übernommen, entfiele die Vorauszahlung für die Heizung. Tragen Sie die neue Vorauszahlung bitte in den Stammdaten ein: diesen Betrag zuzüglich der Vorauszahlung für die Heizung, etwa nach der Heizkostenabrechnung.`)
     }
     // Integrationsdurchsicht Geld zu #704, M1: Der Vorschlag gilt als „ohne Heizung“, weil eine andere Anlage des Objekts
     // getrennt abrechnet. Die Heizkosten dieser Wohnung stehen aber in dieser Abrechnung (ihre Anlage rechnet im Monat nicht
     // getrennt ab), der Betrag enthält sie also, und das Mietverhältnis führt daneben eine Heizvorauszahlung. Der ganze
-    // Betrag in der Staffel der übrigen Nebenkosten setzte die Heizung doppelt an; wie er sich teilt, sagt das Schreiben nicht.
+    // Betrag in der Staffel der übrigen Betriebskosten setzte die Heizung doppelt an; wie er sich teilt, sagt das Schreiben nicht.
     // Erkannt daran, dass am Ende des Zeitraums (und im Monat danach) zwar eine Anlage des Objekts getrennt abrechnet, die
     // dieser Wohnung aber nicht. Endete Weg d der eigenen Anlage erst danach, galt der Vorschlag wirklich ohne ihre Heizung;
     // das bleibt wie bisher (#435).
     const ownHeating = rateAtMonth(t.heatingPrepayments ?? [], from)
     if (schedule === 'prepayments' && i.separate && ownHeating > 0 && otherPlantOnly(separateAt, i.periodTo, from, t.id)) {
-      return blocked(`Das Schreiben nennt einen Betrag für die übrigen Nebenkosten, weil eine andere Heizanlage des Objekts getrennt abrechnet. Die Heizkosten dieser Wohnung werden aber nicht getrennt abgerechnet und stecken in dem Betrag, und das Mietverhältnis führt daneben eine Heizvorauszahlung von ${euro(ownHeating)}. Übernommen, zahlte der Mieter die Heizung doppelt. Tragen Sie die neuen Stufen bitte in den Stammdaten ein.`)
+      return blocked(`Das Schreiben nennt einen Betrag für die übrigen Betriebskosten, weil eine andere Heizanlage des Objekts getrennt abrechnet. Die Heizkosten dieser Wohnung werden aber nicht getrennt abgerechnet und stecken in dem Betrag, und das Mietverhältnis führt daneben eine Heizvorauszahlung von ${euro(ownHeating)}. Übernommen, zahlte der Mieter die Heizung doppelt. Tragen Sie die neuen Stufen bitte in den Stammdaten ein.`)
     }
     const taken = currentCents === l.cents
     return { ...base, state: taken ? 'taken' : 'pending', overdue: !taken && i.today.slice(0, 7) >= from }

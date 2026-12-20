@@ -9,11 +9,23 @@ import { chargeOf } from '../../shared/vat.ts'
 import { neutralProjection, neutralStocks, OVERVIEW_VAT_COLUMNS, readNeutralFixture, stripVatPaths, withoutVatColumns } from '../testing/vatNeutral.ts'
 
 const stocks = neutralStocks()
+
+// #1081: Die Anschreiben sagen seit dem Abzweig der Fixture „Betriebskosten“ statt „Nebenkosten“ (bewusst, CHANGELOG). Nur
+// unter `letters` und nur diese drei Begriffe werden in der Fixture umbenannt; jede andere Abweichung bleibt ein Befund.
+const RENAMED: [RegExp, string][] = [[/Nebenkostenabrechnung/g, 'Betriebskostenabrechnung'], [/Nebenkostenvorauszahlung/g, 'Betriebskostenvorauszahlung'], [/übrigen Nebenkosten/g, 'übrigen Betriebskosten']]
+function renameInLetters(value: unknown, inLetters = false): unknown {
+  if (typeof value === 'string') return inLetters ? RENAMED.reduce((text, [from, to]) => text.replace(from, to), value) : value
+  if (Array.isArray(value)) return value.map((v) => renameInLetters(v, inLetters))
+  if (value !== null && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, renameInLetters(v, inLetters || k === 'letters')]))
+  return value
+}
+const fixtureOf = (stock: string): ReturnType<typeof readNeutralFixture> => renameInLetters(readNeutralFixture(stock)) as ReturnType<typeof readNeutralFixture>
+
 assert.ok(stocks.length > 10, 'zu wenige Bestände - der Wächter wäre wirkungslos')
 
 for (const stock of stocks) {
   test(`vat-neutral: jeder Golden-Bestand rechnet wie main (${stock})`, () => {
-    const fixture = readNeutralFixture(stock)
+    const fixture = fixtureOf(stock)
     assert.deepStrictEqual(stripVatPaths(neutralProjection(stock), fixture), fixture)
   })
 }
@@ -39,7 +51,7 @@ test('vat-neutral: charge entspricht den alten Feldern', () => {
 
 test('vat-neutral: der Vergleich bemerkt eine geänderte Zahl', () => {
   const stock = stocks[0] ?? assert.fail('kein Bestand')
-  const fixture = readNeutralFixture(stock)
+  const fixture = fixtureOf(stock)
   const changed = structuredClone(neutralProjection(stock))
   const settlement = changed.settlement as { totalCostsCents: number }
   settlement.totalCostsCents += 1
@@ -48,7 +60,7 @@ test('vat-neutral: der Vergleich bemerkt eine geänderte Zahl', () => {
 
 test('vat-neutral: neue Pfade der Umsatzsteuer und die Fassung stören nicht', () => {
   const stock = stocks[0] ?? assert.fail('kein Bestand')
-  const fixture = readNeutralFixture(stock)
+  const fixture = fixtureOf(stock)
   const r = structuredClone(neutralProjection(stock))
   const settlement = r.settlement as { statements: Record<string, unknown>[] }
   for (const st of settlement.statements) st.charge = { costsCents: 1 }
@@ -64,7 +76,7 @@ test('vat-neutral: neue Pfade der Umsatzsteuer und die Fassung stören nicht', (
 test('vat-neutral: später hinzugekommener Block wird erst verglichen, wenn die Fixture ihn kennt', () => {
   const stock = stocks[0] ?? assert.fail('kein Bestand')
   const now = neutralProjection(stock)
-  const fixture = structuredClone(readNeutralFixture(stock))
+  const fixture = structuredClone(fixtureOf(stock))
   const letters = fixture.letters as Record<string, { texts: Record<string, string> }>
   const texts = Object.values(letters)[0]?.texts ?? assert.fail('kein Anschreiben in der Fixture')
   assert.ok(!('backPaymentDebit' in texts), 'die Fixture kennt den Block schon - Test anpassen')
@@ -77,7 +89,7 @@ test('vat-neutral: später hinzugekommener Block wird erst verglichen, wenn die 
 test('vat-neutral: Übersichts-CSV wie main bis auf genau neun leere Spalten der Umsatzsteuer am Ende', () => {
   let lines = 0
   for (const stock of stocks) {
-    const fixture = readNeutralFixture(stock)
+    const fixture = fixtureOf(stock)
     const pairs: [unknown, unknown][] = []
     const walk = (now: unknown, old: unknown, key = ''): void => {
       if (key === 'overviewCsv') { pairs.push([now, old]); return }
@@ -110,4 +122,10 @@ test('vat-neutral: ein Wert in den Spalten der Umsatzsteuer fällt auf', () => {
   assert.equal(withoutVatColumns(`${head}\r\nx;;;;;;;;;\r\n`), 'A\r\nx\r\n')
   const filled = `${head}\r\nx;;;;;;;;;R-1\r\n`
   assert.equal(withoutVatColumns(filled), filled)
+})
+
+// #1081: Die Umbenennung gilt nur unter `letters` und nur den drei Begriffen.
+test('vat-neutral: #1081 benennt nur in den Anschreiben um', () => {
+  assert.deepStrictEqual(renameInLetters({ letters: { t: { subject: 'Nebenkostenabrechnung 2025', x: ['monatliche Nebenkostenvorauszahlung', 'die übrigen Nebenkosten'] } }, note: 'Nebenkostenabrechnung' }),
+    { letters: { t: { subject: 'Betriebskostenabrechnung 2025', x: ['monatliche Betriebskostenvorauszahlung', 'die übrigen Betriebskosten'] } }, note: 'Nebenkostenabrechnung' })
 })

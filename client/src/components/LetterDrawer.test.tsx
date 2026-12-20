@@ -82,8 +82,8 @@ const text = () => (document.body.textContent ?? '').replace(/[  ]/g, ' ')
 
 test('#704: Vorschlag bei zwei Staffeln: das Fenster nennt beide Teile, und die Vorschau des Satzes auch', () => {
   showSplit('suggestion', { cents: null, heatingCents: null }, () => {})
-  expect(text()).toContain('Vom Vorschlag entfallen 125,00 € auf Heizung und Warmwasser und 167,00 € auf die übrigen Nebenkosten')
-  expect(text()).toContain('Davon entfallen 125,00 € auf Heizung und Warmwasser (bisher 120,00 €) und 167,00 € auf die übrigen Nebenkosten (bisher 180,00 €).')
+  expect(text()).toContain('Vom Vorschlag entfallen 125,00 € auf Heizung und Warmwasser und 167,00 € auf die übrigen Betriebskosten')
+  expect(text()).toContain('Davon entfallen 125,00 € auf Heizung und Warmwasser (bisher 120,00 €) und 167,00 € auf die übrigen Betriebskosten (bisher 180,00 €).')
   expect(screen.queryByLabelText(/Davon für Heizung und Warmwasser/)).toBeNull()
 })
 
@@ -96,7 +96,7 @@ test('#704: eigener Betrag bei zwei Staffeln: der Teil für die Heizung ist Pfli
   expect(await screen.findAllByText(/Davon für Heizung und Warmwasser: Geben Sie einen Betrag in Euro ein/)).not.toHaveLength(0)
   expect(saves).toEqual([])
   fireEvent.change(field, { target: { value: '140,00' } })
-  expect(text()).toContain('Davon entfallen 140,00 € auf Heizung und Warmwasser (bisher 120,00 €) und 170,00 € auf die übrigen Nebenkosten (bisher 180,00 €).')
+  expect(text()).toContain('Davon entfallen 140,00 € auf Heizung und Warmwasser (bisher 120,00 €) und 170,00 € auf die übrigen Betriebskosten (bisher 180,00 €).')
   fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
   await waitFor(() => expect(saves).toHaveLength(1))
   expect(saves[0]).toMatchObject({ adjust: { mode: 'custom', cents: 31000, heatingCents: 14000 } })
@@ -180,14 +180,14 @@ test('#712: zweite Vorauszahlung auch für Wasser/Abwasser: Feld, Satz zum Vorsc
     </UIProvider>,
   )
   show('suggestion')
-  expect(text()).toContain('Vom Vorschlag entfallen 175,00 € auf Heizung, Warmwasser und Wasser/Abwasser und 117,00 € auf die übrigen Nebenkosten')
-  expect(text()).toContain('Davon entfallen 175,00 € auf Heizung, Warmwasser und Wasser/Abwasser (bisher 170,00 €) und 117,00 € auf die übrigen Nebenkosten (bisher 130,00 €).')
+  expect(text()).toContain('Vom Vorschlag entfallen 175,00 € auf Heizung, Warmwasser und Wasser/Abwasser und 117,00 € auf die übrigen Betriebskosten')
+  expect(text()).toContain('Davon entfallen 175,00 € auf Heizung, Warmwasser und Wasser/Abwasser (bisher 170,00 €) und 117,00 € auf die übrigen Betriebskosten (bisher 130,00 €).')
   cleanup()
   show('custom')
   const field = screen.getByLabelText(/Davon für Heizung, Warmwasser und Wasser\/Abwasser/)
   expect((field as HTMLInputElement).value).toBe('190,00')
   expect(text()).toContain('Bisher 170,00 € für Heizung, Warmwasser und Wasser/Abwasser.')
-  expect(text()).toContain('Davon entfallen 190,00 € auf Heizung, Warmwasser und Wasser/Abwasser (bisher 170,00 €) und 120,00 € auf die übrigen Nebenkosten (bisher 130,00 €).')
+  expect(text()).toContain('Davon entfallen 190,00 € auf Heizung, Warmwasser und Wasser/Abwasser (bisher 170,00 €) und 120,00 € auf die übrigen Betriebskosten (bisher 130,00 €).')
 })
 
 // #691, Durchsicht: Ein eigener Text zum Guthaben in der Vorlage gilt nicht für ausgezogene Mieter; das Fenster sagt es am

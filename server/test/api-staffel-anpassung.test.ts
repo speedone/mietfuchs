@@ -146,7 +146,7 @@ test('#704: aufgeteilte Vorauszahlung: Anschreiben je Teil, eigener Betrag mit e
     let live = await s.api<Settlement>('/api/settlement/2025')
     assert.deepEqual([live.statements[0]?.suggestedMonthlyCents, live.statements[0]?.suggestedHeatingMonthlyCents], [29200, 12500])
     assert.deepEqual(live.letters?.[t.id]?.adjustment, { mode: 'suggestion', newCents: 29200, from: '2026-05', heatingCents: 12500, beforeCents: 30000, heatingBeforeCents: 12000 })
-    assert.match(plain(live.letters?.[t.id]?.texts.adjustSuggestion), /ab Mai 2026 auf 292,00 € angepasst \(.*\)\. Davon entfallen 125,00 € auf Heizung und Warmwasser \(bisher 120,00 €\) und 167,00 € auf die übrigen Nebenkosten \(bisher 180,00 €\)\.$/)
+    assert.match(plain(live.letters?.[t.id]?.texts.adjustSuggestion), /ab Mai 2026 auf 292,00 € angepasst \(.*\)\. Davon entfallen 125,00 € auf Heizung und Warmwasser \(bisher 120,00 €\) und 167,00 € auf die übrigen Betriebskosten \(bisher 180,00 €\)\.$/)
 
     // Eigener Betrag: der Heizanteil wird geprüft und gespeichert.
     const over = await send(s, `/api/settlement/2025/letters/${t.id}`, 'PUT', { adjustment: { mode: 'custom', cents: 31000, heatingCents: 32000 } })
@@ -155,7 +155,7 @@ test('#704: aufgeteilte Vorauszahlung: Anschreiben je Teil, eigener Betrag mit e
     assert.equal((await send(s, `/api/settlement/2025/letters/${t.id}`, 'PUT', { adjustment: { mode: 'custom', cents: 31000, heatingCents: 14000 } })).status, 200)
     live = await s.api<Settlement>('/api/settlement/2025')
     assert.deepEqual(live.letters?.[t.id]?.adjustment, { mode: 'custom', newCents: 31000, from: '2026-05', heatingCents: 14000, beforeCents: 30000, heatingBeforeCents: 12000 })
-    assert.match(plain(live.letters?.[t.id]?.texts.adjustCustom), /auf 310,00 € angepasst\. Davon entfallen 140,00 € auf Heizung und Warmwasser \(bisher 120,00 €\) und 170,00 € auf die übrigen Nebenkosten \(bisher 180,00 €\)\.$/)
+    assert.match(plain(live.letters?.[t.id]?.texts.adjustCustom), /auf 310,00 € angepasst\. Davon entfallen 140,00 € auf Heizung und Warmwasser \(bisher 120,00 €\) und 170,00 € auf die übrigen Betriebskosten \(bisher 180,00 €\)\.$/)
 
     // Abschließen friert den Satz samt Teilen ein; der Plan nennt beide, die Übernahme schreibt beide.
     assert.equal((await send(s, '/api/settlement/2025/close', 'POST', { sentAt: '2026-03-11' })).status, 201)
@@ -264,7 +264,7 @@ test('#762 M1 (b): nach Übernehmen und Wiederöffnen nennt „bisher“ die Rat
     s = await startServerIn(dir, { NKA_TEST_TODAY: '2026-08-10' })
     assert.equal((await send(s, '/api/settlement/2025/close', 'DELETE')).status, 200)
     const l = (await s.api<Settlement>('/api/settlement/2025')).letters?.[t.id] ?? assert.fail('kein Anschreiben')
-    assert.match(plain(l.texts.adjustCustom), /auf 210,00 € angepasst\. Davon entfallen 95,00 € auf Heizung und Warmwasser \(bisher 80,00 €\) und 115,00 € auf die übrigen Nebenkosten \(bisher 100,00 €\)\./)
+    assert.match(plain(l.texts.adjustCustom), /auf 210,00 € angepasst\. Davon entfallen 95,00 € auf Heizung und Warmwasser \(bisher 80,00 €\) und 115,00 € auf die übrigen Betriebskosten \(bisher 100,00 €\)\./)
     assert.deepEqual([l.adjustment.newCents, l.adjustment.beforeCents, l.adjustment.heatingBeforeCents], [21000, 18000, 8000])
   } finally {
     s.stop()

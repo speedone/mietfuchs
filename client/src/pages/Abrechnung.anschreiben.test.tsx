@@ -95,7 +95,7 @@ test('Seite 1 ist das Anschreiben, danach die Aufstellung mit Ergebniskasten und
   const table = within(card as HTMLElement).getByRole('table')
   expect(letter.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   const text = plain(letter.textContent)
-  expect(text).toContain('Nebenkostenabrechnung')
+  expect(text).toContain('Betriebskostenabrechnung')
   expect(text).toContain('Guten Tag Meier,')
   expect(text).toContain('Es ergibt sich eine Nachzahlung von 120,00 €. Bitte überweisen Sie den Betrag innerhalb von 14 Tagen nach Zugang dieser Abrechnung auf das Konto DE02 1203 0000 0000 2020 51 (Max Vermieter).')
   expect(text).toContain(`§ 560 Abs. 4 BGB ab Dezember ${YEAR + 1} auf 50,00 € angepasst`)
@@ -167,7 +167,7 @@ test('#317: Ab Monat im Anschreiben, Vorschau und gesendeter Monat', async () =>
   const month = within(dialog).getByRole('textbox', { name: /Ab Monat/ })
   fireEvent.change(month, { target: { value: '2.2099' } })
   fireEvent.blur(month)
-  await waitFor(() => expect(plain(dialog.textContent)).toMatch(/Vorschau: Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs\. 4 BGB ab Februar 2099 auf 50,00 € angepasst/), SLOW)
+  await waitFor(() => expect(plain(dialog.textContent)).toMatch(/Vorschau: Auf Basis dieser Abrechnung wird die monatliche Betriebskostenvorauszahlung gemäß § 560 Abs\. 4 BGB ab Februar 2099 auf 50,00 € angepasst/), SLOW)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
   await waitFor(() => expect(puts).toHaveLength(1), SLOW)
   expect(puts[0]?.body).toEqual({ texts: {}, adjustment: { mode: 'suggestion', cents: null, from: '2099-02' } })
@@ -282,7 +282,7 @@ test('S4 und K6: Vorschau mit dem neuen Betrag aus dem Entwurf, Anpassung auf Vo
   fireEvent.change(amount, { target: { value: '80,00' } })
   // Der Entwurf rechnet den Monat vom heutigen Tag aus, nicht vom Tag der festen Briefe oben.
   const from = monthLabel(adjustFromFor(localToday(), `${YEAR}-12-31`))
-  expect(plain(dialog.textContent)).toContain(`Vorschau: Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab ${from} auf 80,00 € angepasst.`)
+  expect(plain(dialog.textContent)).toContain(`Vorschau: Auf Basis dieser Abrechnung wird die monatliche Betriebskostenvorauszahlung gemäß § 560 Abs. 4 BGB ab ${from} auf 80,00 € angepasst.`)
   fireEvent.click(within(dialog).getByRole('button', { name: /Anpassung auf Vorgabe zurücksetzen/ }))
   expect((within(dialog).getByRole('radio', { name: /Vorschlag von Mietfuchs/ }) as HTMLInputElement).checked).toBe(true)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
@@ -317,7 +317,7 @@ test('Teil 2: ohne Anschreiben beginnt die Aufstellung mit Anschrift, Datum und 
   if (!top) throw new Error('kein Briefkopf')
   expect(top.querySelector('.letter-return')?.textContent).toBe('Max Vermieter · Lindenweg 12, 12345 Musterstadt')
   expect(top.querySelector('address')?.textContent).toBe('MeierLindenweg 1212345 Musterstadt')
-  expect(card.querySelector('h2')?.textContent).toBe(`Nebenkostenabrechnung ${YEAR}, Wohnung EG`)
+  expect(card.querySelector('h2')?.textContent).toBe(`Betriebskostenabrechnung ${YEAR}, Wohnung EG`)
   const text = plain(card.textContent)
   expect(text).not.toContain('Guten Tag')
   expect(text).not.toContain('Mit freundlichen Grüßen')
@@ -326,7 +326,7 @@ test('Teil 2: ohne Anschreiben beginnt die Aufstellung mit Anschrift, Datum und 
   const after = [...card.querySelectorAll('p.statement-letter-text')]
   expect(after.map((p) => plain(p.textContent))).toEqual([
     'Es ergibt sich eine Nachzahlung von 120,00 €. Bitte überweisen Sie den Betrag innerhalb von 14 Tagen nach Zugang dieser Abrechnung auf das Konto DE02 1203 0000 0000 2020 51 (Max Vermieter).',
-    `Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember ${YEAR + 1} auf 50,00 € angepasst (ein Zwölftel Ihrer Jahreskosten, gerundet).`,
+    `Auf Basis dieser Abrechnung wird die monatliche Betriebskostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember ${YEAR + 1} auf 50,00 € angepasst (ein Zwölftel Ihrer Jahreskosten, gerundet).`,
     'Die zugrunde liegenden Belege können nach Terminvereinbarung eingesehen werden.',
   ])
   for (const p of after) expect(table.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -360,7 +360,7 @@ test('Druck: jede Seite der Aufstellung trägt Abrechnung, Objekt und Wohnung; K
   const card = await statementCard()
   const foot = card.querySelector('table.print-pages > tfoot')
   if (!foot) throw new Error('kein Fußvermerk')
-  expect(plain(foot.textContent)).toBe(`Nebenkostenabrechnung ${YEAR} · Lindenweg 12, EG`)
+  expect(plain(foot.textContent)).toBe(`Betriebskostenabrechnung ${YEAR} · Lindenweg 12, EG`)
   // Die Aufstellung steht im Rumpf, das Anschreiben davor nicht.
   expect(card.querySelector('table.print-pages > tbody table')).not.toBeNull()
   expect(card.querySelector('table.print-pages .letter')).toBeNull()
@@ -369,7 +369,7 @@ test('Druck: jede Seite der Aufstellung trägt Abrechnung, Objekt und Wohnung; K
   fireEvent.click(within(await openPrintDrawer()).getByRole('checkbox', { name: /Fußzeile mit Kontakt und Bank/ }))
   await waitFor(() => expect(plain(card.querySelector('.letter-footer')?.textContent)).toBe('Max Vermieter · IBAN DE02 1203 0000 0000 2020 51'), SLOW)
   // Nicht auf jeder Seite: Kontakt und Bank stehen auf der Briefseite (DIN 5008, Fuß des Geschäftsbriefs).
-  expect(plain(foot.textContent)).toBe(`Nebenkostenabrechnung ${YEAR} · Lindenweg 12, EG`)
+  expect(plain(foot.textContent)).toBe(`Betriebskostenabrechnung ${YEAR} · Lindenweg 12, EG`)
   cleanup()
   // Gespeichert wird die Vorgabe der Fußzeile mit den übrigen Druckeinstellungen.
   show({ ...SETTINGS, printFooter: true })
@@ -767,7 +767,7 @@ test('#624: QR-Code im Anschreiben direkt nach dem Satz zur Nachzahlung', async 
   const sentence = [...region.querySelectorAll('p')].find((p) => p.textContent?.startsWith('Es ergibt sich eine Nachzahlung')) ?? null
   if (!sentence) throw new Error('kein Satz zur Nachzahlung')
   expect(sentence.compareDocumentPosition(img) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(plain(img.closest('.payment-qr')?.textContent)).toContain('Meier, EG, Nebenkostenabrechnung')
+  expect(plain(img.closest('.payment-qr')?.textContent)).toContain('Meier, EG, Betriebskostenabrechnung')
 })
 
 test('#624: QR-Code unter der Aufstellung, wenn das Anschreiben nicht mitgedruckt wird', async () => {
@@ -902,4 +902,83 @@ test('#945: eigener Text zur Nachzahlung bei Lastschrift: „Zu prüfen“ nennt
   expect(plain(letter.textContent)).toMatch(/per Lastschrift/)
   const [checks] = await screen.findAllByText(/Eigener Text zur Nachzahlung gilt nicht bei Lastschrift \(Meier, EG\)/, {}, SLOW)
   expect(plain(checks?.closest('.card')?.textContent)).toMatch(/Text für „Nachzahlung bei Lastschrift“ anpassen/)
+})
+
+// #1081: Was der Mieter bekommt, heißt „Betriebskostenabrechnung“. Eine früher abgeschlossene Abrechnung behält beim
+// Nachdruck den Wortlaut ihres eingefrorenen Anschreibens; vor #415 abgeschlossene (ohne Anschreiben) den von damals.
+const headTitle = async (): Promise<string> => {
+  const card = await statementCard()
+  return plain(card.querySelector('.statement-head h2')?.textContent)
+}
+const frozenOld = (): Settlement => {
+  const letters = Object.fromEntries(Object.entries(settlement.letters ?? {}).map(([id, l]) => [id, {
+    ...l, texts: { ...l.texts, subject: `Nebenkostenabrechnung ${YEAR}, Wohnung EG` }, values: { ...l.values, Abrechnung: `Nebenkostenabrechnung ${YEAR}` },
+  }]))
+  return { ...settlement, letters, closed: { closedAt: `${YEAR + 1}-03-01T10:00:00.000Z`, sentAt: `${YEAR + 1}-03-02` } }
+}
+
+test('#1081: offene Abrechnung: Betreff, Kopf der Aufstellung und Ankündigung sagen „Betriebskosten“', async () => {
+  show()
+  expect(await headTitle()).toBe(`Betriebskostenabrechnung ${YEAR}`)
+  const letter = await screen.findByRole('region', { name: 'Anschreiben an Meier' }, SLOW)
+  expect(plain(letter.textContent)).toContain(`Betriebskostenabrechnung ${YEAR}, Wohnung EG`)
+  expect(plain(letter.textContent)).toContain('monatliche Betriebskostenvorauszahlung')
+  expect(plain(document.querySelector('.card.statement')?.textContent)).not.toMatch(/Nebenkosten/)
+})
+
+test('#1081: abgeschlossen mit eingefrorenem Anschreiben „Nebenkostenabrechnung“: der Kopf der Aufstellung bleibt dabei', async () => {
+  settlement = frozenOld()
+  show()
+  expect(await headTitle()).toBe(`Nebenkostenabrechnung ${YEAR}`)
+  const letter = await screen.findByRole('region', { name: 'Anschreiben an Meier' }, SLOW)
+  expect(plain(letter.textContent)).toContain(`Nebenkostenabrechnung ${YEAR}, Wohnung EG`)
+})
+
+test('#1081: vor #415 abgeschlossen (ohne Anschreiben): der Kopf der Aufstellung bleibt „Nebenkostenabrechnung“', async () => {
+  settlement = { ...settlement, letters: undefined, closed: { closedAt: `${YEAR + 1}-03-01T10:00:00.000Z`, sentAt: `${YEAR + 1}-03-02` } }
+  show()
+  expect(await headTitle()).toBe(`Nebenkostenabrechnung ${YEAR}`)
+})
+
+// Durchsicht 2, S3: Beschriftung der Anlagen und Titel im Druckdialog (= Dateiname beim „Als PDF speichern“). Eine vor
+// 0.27.0 abgeschlossene Abrechnung druckt beide wie damals: die Anlagen „zur Nebenkostenabrechnung“, auch bei einer
+// Heizkostenabrechnung und beim Titel „Betriebskosten …, darin“; den Titel nennt das eingefrorene Anschreiben.
+const DARIN = `Betriebskosten ${YEAR}, darin Heiz- und Warmwasserkosten 01.05.${YEAR - 1}–30.04.${YEAR}`
+const closedAt = { closedAt: `${YEAR + 1}-03-01T10:00:00.000Z`, sentAt: `${YEAR + 1}-03-02` }
+const withFrozenTitle = (title: string): Settlement['letters'] =>
+  Object.fromEntries(Object.entries(settlement.letters ?? {}).map(([id, l]) => [id, { ...l, values: { ...l.values, Abrechnung: title } }]))
+async function attachmentCaption(): Promise<string> {
+  costItems = [{ id: 'k1', propertyId: 'objekt-1', period: `${YEAR}-01`, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 120000, key: 'area', invoiceFile: 'beleg.pdf' }]
+  show({ ...SETTINGS, printAttachments: true })
+  const card = await statementCard()
+  await waitFor(() => expect(card.querySelector('.attachment-caption')).not.toBeNull(), SLOW)
+  return plain(card.querySelector('.attachment-caption')?.textContent)
+}
+async function printTitle(): Promise<string> {
+  fireEvent.click(await screen.findByRole('button', { name: /^Ansehen/ }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: /^🖨 Drucken \/ PDF \(/ }, SLOW))
+  fireEvent.click(within(await screen.findByRole('dialog', { name: 'Drucken' }, SLOW)).getByRole('button', { name: 'Drucken' }))
+  await waitFor(() => {
+    const goOn = screen.queryByRole('button', { name: 'Trotzdem drucken' })
+    if (goOn) fireEvent.click(goOn)
+    expect(document.body.classList.contains('print-one')).toBe(true)
+  }, SLOW)
+  return document.title
+}
+
+test('#1081: offen: Anlage „zur Betriebskostenabrechnung“, Titel im Druckdialog „Betriebskostenabrechnung …“', async () => {
+  expect(await attachmentCaption()).toMatch(new RegExp(`^Anlage 1 zur Betriebskostenabrechnung ${YEAR}: `))
+  expect(await printTitle()).toBe(`Betriebskostenabrechnung ${YEAR} EG Meier`)
+})
+
+test('#1081: Heizkostenabrechnung aus 0.25.0: Anlage wie damals „zur Nebenkostenabrechnung“, Titel „Heizkostenabrechnung …“', async () => {
+  settlement = { ...settlement, scope: { kind: 'heating', plantId: 'a', plantName: 'Anlage' }, closed: closedAt, mietfuchsVersion: '0.25.0', letters: withFrozenTitle(`Heizkostenabrechnung ${YEAR}`) }
+  expect(await attachmentCaption()).toMatch(new RegExp(`^Anlage 1 zur Nebenkostenabrechnung ${YEAR}: `))
+  expect(await printTitle()).toBe(`Heizkostenabrechnung ${YEAR} EG Meier`)
+})
+
+test('#1081: Titel „Betriebskosten …, darin“ aus 0.25.0: Anlage wie damals „zur Nebenkostenabrechnung“, Titel wie eingefroren', async () => {
+  settlement = { ...settlement, closed: closedAt, mietfuchsVersion: '0.25.0', letters: withFrozenTitle(DARIN) }
+  expect(await attachmentCaption()).toMatch(new RegExp(`^Anlage 1 zur Nebenkostenabrechnung ${YEAR}: `))
+  expect(await printTitle()).toBe(`${DARIN} EG Meier`)
 })

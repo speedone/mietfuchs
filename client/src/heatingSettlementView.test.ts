@@ -22,8 +22,8 @@ describe('Überschrift und Druckkopf (Entwurf 3.1)', () => {
   test('Betriebskosten mit eigener Heizperiode, Heizkostenabrechnung, sonst wie bisher', () => {
     expect(settlementTitle({ period: p2026, heatingPeriods: [{ plantId: 'hp1', period: h2025 }] })).toBe('Betriebskosten 2026, darin Heiz- und Warmwasserkosten 01.05.2025–30.04.2026')
     expect(settlementTitle({ period: h2025, scope: { kind: 'heating', plantId: 'hp1', plantName: '' } })).toBe('Heizkostenabrechnung 2025/2026')
-    expect(settlementTitle({ period: p2026 })).toBe('Nebenkostenabrechnung 2026')
-    expect(settlementTitle({ period: p2026, heatingPeriods: [{ plantId: 'hp1', period: p2026 }] })).toBe('Nebenkostenabrechnung 2026')
+    expect(settlementTitle({ period: p2026 })).toBe('Betriebskostenabrechnung 2026')
+    expect(settlementTitle({ period: p2026, heatingPeriods: [{ plantId: 'hp1', period: p2026 }] })).toBe('Betriebskostenabrechnung 2026')
   })
   test('Abrechnung nur mit Heizkosten', () => {
     expect(heatingOnlyNote(statement({ heatingOnly: true }))).toMatch(/^Abrechnung nur der Heizkosten/)
@@ -48,8 +48,8 @@ describe('Überschrift und Druckkopf (Entwurf 3.1)', () => {
     expect(totalLabel(statement({ scope: 'heating' }))).toBe('Summe Ihrer Heizkosten')
     expect(totalLabel(statement())).toBe('Summe Ihrer Betriebskosten')
     expect(adjustedPrepaymentLabel(statement({ scope: 'heating' }), false)).toBe('monatliche Heizkostenvorauszahlung')
-    expect(adjustedPrepaymentLabel(statement(), true)).toBe('monatliche Vorauszahlung für die übrigen Nebenkosten (ohne Heizung)')
-    expect(adjustedPrepaymentLabel(statement(), false)).toBe('monatliche Nebenkostenvorauszahlung')
+    expect(adjustedPrepaymentLabel(statement(), true)).toBe('monatliche Vorauszahlung für die übrigen Betriebskosten (ohne Heizung)')
+    expect(adjustedPrepaymentLabel(statement(), false)).toBe('monatliche Betriebskostenvorauszahlung')
     // Sichtprüfung E42: „davon Heizvorauszahlung 0,00 €“ stand auch ohne eigene Heizkostenabrechnung
     // da, etwa im Jahr, bevor die Heizvorauszahlung beginnt. Ohne Heizvorauszahlung keine Zeilen; wo
     // sie abgerechnet wird, sagt der Server in `prepaymentNote`.

@@ -1511,7 +1511,7 @@ test('PDF: „Alle als PDF speichern …“ schreibt je Mieter eine Datei mit Se
   await openPrintSettings()
   fireEvent.click(within(await printDrawer()).getByRole('button', { name: 'Alle als PDF speichern …' }))
   await screen.findAllByText('2 Abrechnungen als PDF gespeichert.', undefined, SLOW)
-  expect(calls[0]).toEqual({ mode: 'folder', names: [`${YEAR}_Nebenkosten_EG_Meier.pdf`, `${YEAR}_Nebenkosten_OG_Schulz.pdf`] })
+  expect(calls[0]).toEqual({ mode: 'folder', names: [`${YEAR}_Betriebskosten_EG_Meier.pdf`, `${YEAR}_Betriebskosten_OG_Schulz.pdf`] })
   expect(calls.slice(1).map((c) => [c.index, c.one, c.numbers])).toEqual([[0, true, true], [1, true, true]])
   expect(calls[1]?.target).toContain('Meier')
   expect(calls[2]?.target).toContain('Schulz')
@@ -1533,7 +1533,7 @@ test('PDF: „Als PDF speichern …“ für den gewählten Mieter, mit vorbelegt
   fireEvent.change(within(drawer).getByRole('combobox', { name: 'Was drucken?' }), { target: { value: 't2' } })
   fireEvent.click(within(drawer).getByRole('button', { name: 'Als PDF speichern …' }))
   await screen.findAllByText('Abrechnung als PDF gespeichert.', undefined, SLOW)
-  expect(calls[0]).toEqual({ mode: 'file', names: [`${YEAR}_Nebenkosten_OG_Schulz.pdf`] })
+  expect(calls[0]).toEqual({ mode: 'file', names: [`${YEAR}_Betriebskosten_OG_Schulz.pdf`] })
   expect(calls[1]?.target).toContain('Schulz')
 })
 
