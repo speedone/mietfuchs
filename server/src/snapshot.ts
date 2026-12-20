@@ -765,6 +765,8 @@ export type SnapshotSource = {
   claimPayments?: readonly Pick<Payment, 'id' | 'tenancyId' | 'date' | 'amountCents' | 'designatedClaim'>[]
   // #900: die gespeicherten Forderungen, für die Steuer nur, ob eine als Einnahme zählt.
   tenantClaims?: readonly Pick<StoredTenantClaim, 'id' | 'taxable'>[]
+  // #900: die Zahlungen aus einer Verrechnung der Kaution; sie zählen in der Steuer immer (BFH IX R 48/96).
+  depositPaymentIds?: readonly string[]
 }
 
 // Ein Bestand, dessen Wurzeln ihr Objekt tragen (#92). db/read.ts `Stock` erfüllt ihn.
@@ -1234,6 +1236,7 @@ export function snapshotFor(
     // #1035, #900: Zahlungen auf sonstige Forderungen; nur `taxReportFor` liest sie, in den Schnappschuss kommen sie nicht.
     claimPayments?: SnapshotSource['claimPayments']
     tenantClaims?: SnapshotSource['tenantClaims']
+    depositPaymentIds?: SnapshotSource['depositPaymentIds']
     // Antworten zu fehlenden Zwischenablesungen (Heizung PR 10).
     interimGaps?: InterimGap[]
     // Werte der Ablesedienste (Heizung PR 12).

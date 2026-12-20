@@ -2979,7 +2979,9 @@ Mieteinnahmen der Steuer sehen sie deshalb nicht; `readPayments` im Repository l
 - **Steuer** (`claimIncome` in shared/claims.ts): `forderung:` steuerbar oder fehlend in `received.claimCents` (Zeile 32,
   in `totalCents`), nicht steuerbar in `claimsNotTaxedCents` (nur Hinweis). Grund: Ersatz von Werbungskosten ist Einnahme
   im Jahr des Zuflusses (§ 8 Abs. 1, § 11 Abs. 1 EStG), auch über die Kaution (BFH IX R 48/96); echter Schadensersatz für
-  einen Wertverlust, der nicht beseitigt wird, ist keine Einnahme, das entscheidet der Vermieter an der Forderung. Nie in
+  einen Wertverlust, der nicht beseitigt wird, ist keine Einnahme (außer nach einer AfaA), das entscheidet der Vermieter an
+  der Forderung. Eine Verrechnung der Kaution (`depositPaymentIds`) zählt immer, gleich wie `taxable` steht (BFH IX R
+  48/96, Leitsatz 2, Rn. 15). Nie in
   der Umsatzsteuer (echter Schadensersatz ist kein Entgelt).
 - **Objekt**: `guardUnit`, `guardTenancyMove` und `crossPropertyViolations` kennen `damage_id` wie die Kleinreparatur.
 

@@ -3,7 +3,7 @@
 // mit Zahlungen der Art „Forderung“ oder durch Verrechnen mit der Kaution; die Steuer zählt die Zahlungen nach `taxable`.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Damage, DepositEntry, Payment, Property, StoredTenantClaim, TaxReport, Tenancy, TenantClaims, TenantClaimView, Unit } from '../../shared/types.ts'
+import type { Damage, DepositEntry, Payment, Property, StoredTenantClaim, TaxOverview, TaxReport, Tenancy, TenantClaims, TenantClaimView, Unit } from '../../shared/types.ts'
 import { jsonOf, startServer } from '../testing/api.ts'
 
 type Server = Awaited<ReturnType<typeof startServer>>
@@ -99,7 +99,7 @@ test('Forderung: Mietrückstand aus einem anderen Programm nur ohne Mietkonto, o
   }
 })
 
-test('Forderung: Verrechnung mit der Kaution tilgt sie und zählt in der Steuer; nicht steuerbar nur als Hinweis', async () => {
+test('Forderung: Verrechnung mit der Kaution tilgt sie und zählt in der Steuer immer; nicht steuerbar nur eine Zahlung des Mieters', async () => {
   const s = await startServer()
   try {
     const { tenancy } = await tenancyIn(s, '2024-01-01')
@@ -114,15 +114,21 @@ test('Forderung: Verrechnung mit der Kaution tilgt sie und zählt in der Steuer;
     assert.equal(applied.designatedClaim, `forderung:${repair.id}`)
     assert.ok(applied.paymentId, 'die Verrechnung legt eine gebundene Zahlung an')
     assert.equal((await viewOf(s, repair.id)).openCents, 0, 'beglichen')
-    await post<DepositEntry>(s, '/api/deposit-entries', { tenancyId: tenancy.id, date: '2026-05-01', kind: 'applied', purpose: 'other', amountCents: 7000, designatedClaim: `forderung:${loss.id}` })
+    await post<DepositEntry>(s, '/api/deposit-entries', { tenancyId: tenancy.id, date: '2026-05-01', kind: 'applied', purpose: 'other', amountCents: 5000, designatedClaim: `forderung:${loss.id}` })
+    await post<Payment>(s, '/api/payments', { tenancyId: tenancy.id, date: '2026-05-20', amountCents: 2000, kind: 'tenantClaim', designatedClaim: `forderung:${loss.id}` })
     assert.equal((await viewOf(s, loss.id)).openCents, 0)
     // Eine Verrechnung ohne Forderung bleibt, wie sie war: keine Zahlung.
     const plain = await post<DepositEntry>(s, '/api/deposit-entries', { tenancyId: tenancy.id, date: '2026-05-01', kind: 'applied', purpose: 'damage', amountCents: 1000 })
     assert.equal(plain.paymentId, undefined)
 
     const tax = await s.api<TaxReport>('/api/taxreport/2026')
-    assert.equal(tax.income.received?.claimCents, 40000, 'die Verrechnung zählt wie eine Zahlung (BFH IX R 48/96)')
-    assert.equal(tax.income.received?.claimsNotTaxedCents, 7000, 'Ersatz eines Wertverlusts nur als Hinweis')
+    // Die einbehaltene Kaution ist Einnahme, ohne Bedingung (BFH IX R 48/96, Leitsatz 2), auch bei nicht steuerbar markierter
+    // Forderung; nur die Zahlung des Mieters auf sie steht als Hinweis.
+    assert.equal(tax.income.received?.claimCents, 45000, 'jede Verrechnung der Kaution zählt (BFH IX R 48/96)')
+    assert.equal(tax.income.received?.claimsNotTaxedCents, 2000, 'Ersatz eines Wertverlusts, bar gezahlt, nur als Hinweis')
+    // K6: der Hinweis auch in der Übersicht über alle Objekte.
+    const overview = await s.api<TaxOverview>('/api/tax/overview?year=2026')
+    assert.equal(overview.totals.claimsNotTaxedCents, 2000)
 
     // Ändern der Verrechnung zieht die Zahlung mit; ohne Forderung entfällt sie.
     const less = await put<DepositEntry>(s, `/api/deposit-entries/${applied.id}`, { amountCents: 30000 })
@@ -219,6 +225,40 @@ test('Forderung (Durchsicht S4): Verrechnung der Kaution wechselt den Zweck, ver
     assert.equal((await raw(s, 'POST', '/api/deposit-entries', { tenancyId: tenancy.id, date: '2026-05-02', kind: 'applied', purpose: 'damage', amountCents: 100, designatedClaim: `forderung:${foreign.id}` })).status, 400)
     const arrears = await post<StoredTenantClaim>(s, '/api/tenant-claims', { tenancyId: tenancy.id, kind: 'arrears', date: '2026-03-31', amountCents: 5000, reason: 'Stand' })
     assert.equal((await raw(s, 'POST', '/api/deposit-entries', { tenancyId: tenancy.id, date: '2026-05-02', kind: 'applied', purpose: 'other', amountCents: 100, designatedClaim: `forderung:${arrears.id}` })).status, 400)
+  } finally {
+    await s.stop()
+  }
+})
+
+test('Kleinreparatur aus der Kaution bezahlt (#900, K7): die Sperre nennt die Kaution, nicht das Mietkonto', async () => {
+  const s = await startServer()
+  try {
+    const { unit, tenancy } = await tenancyIn(s, '2024-01-01')
+    await put<Tenancy>(s, `/api/tenancies/${tenancy.id}`, { end: '2026-03-31', depositCents: 50000, smallRepair: { perRepairCents: 10000, yearPercentTenths: 80 } })
+    await post<DepositEntry>(s, '/api/deposit-entries', { tenancyId: tenancy.id, date: '2024-01-02', kind: 'received', amountCents: 50000 })
+    const item = await post<{ id: string }>(s, '/api/costItems', { year: 2026, category: 'Nicht umlagefähig', description: 'Hahn', amountCents: 8000, key: 'direct', directUnitId: unit.id, smallRepair: { tenancyId: tenancy.id, repairedOn: '2026-03-01' } })
+    await post<DepositEntry>(s, '/api/deposit-entries', { tenancyId: tenancy.id, date: '2026-04-15', kind: 'applied', purpose: 'other', amountCents: 8000, designatedClaim: `kleinreparatur:${item.id}` })
+    const del = await raw(s, 'DELETE', `/api/costItems/${item.id}`)
+    assert.equal(del.status, 409)
+    assert.match(await errorText(del), /Kaution führen/)
+    const change = await raw(s, 'PUT', `/api/costItems/${item.id}`, { category: 'Hausmeister' })
+    assert.equal(change.status, 409)
+    assert.match(await errorText(change), /Kaution führen/)
+  } finally {
+    await s.stop()
+  }
+})
+
+test('Zahlungsliste (#1035, K2): Zahlungen auf Forderungen stehen in der Reihenfolge der Erfassung zwischen den anderen', async () => {
+  const s = await startServer()
+  try {
+    const { tenancy } = await tenancyIn(s, '2026-01-01')
+    const claim = await post<StoredTenantClaim>(s, '/api/tenant-claims', { tenancyId: tenancy.id, kind: 'key', date: '2026-02-01', amountCents: 5000, reason: 'Schlüssel verloren' })
+    const first = await post<Payment>(s, '/api/payments', { tenancyId: tenancy.id, date: '2026-02-03', amountCents: 50000, kind: 'rent', designatedMonth: '2026-02' })
+    const onClaim = await post<Payment>(s, '/api/payments', { tenancyId: tenancy.id, date: '2026-02-10', amountCents: 5000, kind: 'tenantClaim', designatedClaim: `forderung:${claim.id}` })
+    const last = await post<Payment>(s, '/api/payments', { tenancyId: tenancy.id, date: '2026-03-03', amountCents: 50000, kind: 'rent', designatedMonth: '2026-03' })
+    const list = await s.api<Payment[]>('/api/payments')
+    assert.deepEqual(list.map((p) => p.id), [first.id, onClaim.id, last.id])
   } finally {
     await s.stop()
   }

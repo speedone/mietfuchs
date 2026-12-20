@@ -3497,7 +3497,7 @@ export function taxReportFor(source: Parameters<typeof snapshotFor>[0], property
   const ownUnits = new Set(source.units.filter((u) => u.propertyId === propertyId).map((u) => u.id))
   const ownTenancies = source.tenancies.filter((t) => ownUnits.has(t.unitId))
   // #900: ebenso die Zahlungen auf gespeicherte Forderungen, steuerbar oder nicht (`claimIncome`, ein Topf je Zahlung).
-  const income = claimIncome(new Set(ownTenancies.map((t) => t.id)), source.claimPayments ?? [], source.tenantClaims ?? [], year)
+  const income = claimIncome(new Set(ownTenancies.map((t) => t.id)), source.claimPayments ?? [], source.tenantClaims ?? [], year, new Set(source.depositPaymentIds ?? []))
   const { smallRepairCents, claimCents, notTaxedCents: claimsNotTaxedCents } = income
   return taxReport(calendar, parts, {
     ...(smallRepairCents !== 0 ? { smallRepairCents } : {}), ...(claimCents !== 0 ? { claimCents } : {}), ...(claimsNotTaxedCents !== 0 ? { claimsNotTaxedCents } : {}),

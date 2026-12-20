@@ -47,6 +47,14 @@ export function claimLabelOf(claims: TenantClaims | null, p: { tenancyId: string
   return claims?.claims.find((c) => c.designation === p.designatedClaim && c.tenancyId === p.tenancyId)?.label ?? null
 }
 
+// Was in der Spalte „Für Monat“ einer Zahlung der Art „Forderung“ steht. Ohne geladene Forderungen (Route gescheitert,
+// #1035 K1) neutral, denn ob es die Forderung noch gibt, ist dann nicht bekannt.
+export function claimTargetText(claims: TenantClaims | null, p: { tenancyId: string; designatedClaim?: string | null }): string {
+  if (claims === null) return 'für eine Forderung'
+  const label = claimLabelOf(claims, p)
+  return label !== null ? `für ${label}` : 'für eine Forderung, die es so nicht mehr gibt'
+}
+
 // Die Antwort der Route, nur wenn sie die erwartete Form hat; sonst fehlt die Karte (wie bei den Posten aus Abrechnungen).
 export function tenantClaimsOf(c: TenantClaims | null | undefined): TenantClaims | null {
   return c && Array.isArray(c.claims) && Array.isArray(c.stale) ? c : null

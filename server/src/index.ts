@@ -202,7 +202,7 @@ import type { OverviewPart, OverviewRow, OverviewSettledRow, OverviewState } fro
 import { exportFilename, frozenExportable, settlementExportCsv, settlementExportJson, type ExportableSettlement } from './settlementExport.ts'
 import { derivedTaxLines, incomeCsv, partsBySource, planTaxArchive, taxArchiveItems } from './taxReceipts.ts'
 import { carriesStock, createPriorVersion, mayCreatePriorVersion, PRIOR_CHECK_INTERVAL_MS, PRIOR_DIR, priorVersionsBlocked } from './db/priorVersions.ts'
-import { BANK_SET_ASIDE, bankTransactionLinks, bankTransactions as bankTransactionsTable, changeGroups, costItems as costItemsTable, properties as propertiesTable, tenancies as tenanciesTable, units as unitsTable } from './db/schema.ts'
+import { BANK_SET_ASIDE, bankTransactionLinks, bankTransactions as bankTransactionsTable, changeGroups, costItems as costItemsTable, payments as paymentsTable, properties as propertiesTable, tenancies as tenanciesTable, units as unitsTable } from './db/schema.ts'
 import { addBarrier, isJournalKind, journalGroup, listJournal, pruneJournal, retitleCurrentGroup, unjournaled, type JournalBarrier, type JournalMeta } from './db/journal.ts'
 import { applyRevert, consentSnapshot, isRevertMode, previewRevert, restoreConsent, RevertRefused, type ConsentSnapshot, type RevertPreview } from './db/revert.ts'
 import { cleanSnapshots, interleaveSnapshots, listSnapshots, parseSnapshotName, snapshotFile, snapshotLastGroup, type SnapshotNotice, type SnapshotPoint } from './db/snapshots.ts'
@@ -1083,7 +1083,10 @@ for (const coll of COLLECTIONS) {
         // #1035, #900: Die Zahlungen auf sonstige Forderungen stehen im Bestand getrennt (`claimPayments`); die Liste im
         // Mietkonto zeigt beide.
         const own = new Set(scoped.tenancies.map((t) => t.id))
-        const all = [...scoped.payments, ...stock.claimPayments.filter((p) => own.has(p.tenancyId))]
+        const claimed = stock.claimPayments.filter((p) => own.has(p.tenancyId))
+        // K2: beide Listen in der Reihenfolge der Erfassung, also wieder ineinander wie in der Tabelle.
+        const rank = claimed.length === 0 ? null : new Map((await db.select({ id: paymentsTable.id }).from(paymentsTable).orderBy(sql`rowid`)).map((r, i) => [r.id, i]))
+        const all = rank === null ? scoped.payments : [...scoped.payments, ...claimed].sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0))
         return all.map((p) => ({ ...p, ...(bound.has(p.id) ? { fromDeposit: true as const } : {}), ...(linked.has(p.id) ? { fromBank: true as const } : {}), ...(offset.has(p.id) ? { fromOffset: true as const } : {}) }))
       }
       if (coll !== 'costItems' && coll !== 'tenancies') return scoped[coll]
@@ -4960,7 +4963,7 @@ app.get('/api/small-repairs', async (req, res) => {
           clause: t.smallRepair ?? null,
           notes: [...(t.smallRepair ? smallRepairClauseNotes(t.smallRepair, { commercial, opted: smallRepairOpted(t) }) : []), ...smallRepairOutsideNotes(t, y)],
           // Durchsicht M2: Mietzahlung in Höhe einer Erstattung kurz vor oder nach ihr.
-          doubleCount: smallRepairDoubleCount(y, stock.payments, t),
+          doubleCount: smallRepairDoubleCount(y, stock.payments, t, stock.claimPayments),
         }
       })
       .sort((a, b) => compareName(a.unitName, b.unitName) || compareName(a.tenantName, b.tenantName) || compareText(a.tenancyId, b.tenancyId))

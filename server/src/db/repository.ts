@@ -1268,10 +1268,17 @@ export class SmallRepairPaidError extends ContractError {
 }
 export const SMALL_REPAIR_PAID_CATEGORY = 'Auf diese Kleinreparatur hat der Mieter schon gezahlt (Mietkonto, Zahlung der Art „Forderung“). Ändern Sie Kostenart, Zuordnung oder Mietverhältnis erst, wenn Sie die Zahlung dort einer anderen Forderung zugeordnet oder gelöscht haben.'
 export const SMALL_REPAIR_PAID_DELETE = 'Auf diese Kleinreparatur hat der Mieter schon gezahlt (Mietkonto, Zahlung der Art „Forderung“). Löschen Sie die Position erst, wenn Sie die Zahlung dort einer anderen Forderung zugeordnet oder gelöscht haben.'
-// Ob eine Zahlung der Art „Forderung“ für die Kleinreparatur an dieser Position bestimmt ist (#1035).
-async function smallRepairPaymentOf(db: Executor, costItemId: string): Promise<boolean> {
-  const [paid] = await db.select({ id: payments.id }).from(payments).where(and(eq(payments.kind, 'tenantClaim'), eq(payments.designatedClaim, smallRepairDesignation(costItemId)))).limit(1)
-  return paid !== undefined
+// Der Satz, wenn die Zahlung aus einer Verrechnung der Kaution stammt (#900, K7): Die gebundene Zahlung ist im Mietkonto
+// gesperrt, geändert wird sie über die Kautionsbuchung.
+export const SMALL_REPAIR_DEPOSIT_PAID = 'Sie haben die Kaution mit dieser Kleinreparatur verrechnet. Speichern Sie die Verrechnung in den Stammdaten beim Mietverhältnis unter „Mehr“ bei „Kaution führen“ zuerst ohne diese Forderung, oder löschen Sie sie.'
+// Ob eine Zahlung der Art „Forderung“ für die Kleinreparatur an dieser Position bestimmt ist (#1035), und der Satz dazu:
+// `null` ohne Zahlung, sonst der Satz für die Zahlung im Mietkonto oder, wenn alle aus der Kaution stammen, der zur Kaution.
+async function smallRepairPaymentOf(db: Executor, costItemId: string, mietkontoText: string): Promise<string | null> {
+  const paid = await db.select({ id: payments.id, bound: depositEntries.id }).from(payments)
+    .leftJoin(depositEntries, eq(depositEntries.paymentId, payments.id))
+    .where(and(eq(payments.kind, 'tenantClaim'), eq(payments.designatedClaim, smallRepairDesignation(costItemId))))
+  if (paid.length === 0) return null
+  return paid.every((p) => p.bound !== null) ? SMALL_REPAIR_DEPOSIT_PAID : mietkontoText
 }
 export const smallRepairDroppedText = (tenantName: string): string =>
   `Die Zuordnung als Kleinreparatur${tenantName !== '' ? ` (${tenantName})` : ''} ist entfernt, denn eine Kleinreparatur gibt es nur bei der Kostenart „${SMALL_REPAIR_CATEGORY}“.`
@@ -2534,7 +2541,8 @@ async function guardSmallRepair(db: Executor, before: CostItem | null, after: Co
   // #982; Durchsicht des Entwurfs S1: sonst zeigte die Zahlung des einen Mieters auf die Forderung eines anderen).
   const b0 = before?.smallRepair
   if (before !== null && b0 !== undefined && (after.category !== before.category || after.smallRepair === undefined || after.smallRepair.tenancyId !== b0.tenancyId)) {
-    if (await smallRepairPaymentOf(db, before.id)) throw new SmallRepairPaidError(SMALL_REPAIR_PAID_CATEGORY)
+    const paidText = await smallRepairPaymentOf(db, before.id, SMALL_REPAIR_PAID_CATEGORY)
+    if (paidText !== null) throw new SmallRepairPaidError(paidText)
   }
   const a = after.smallRepair
   if (a === undefined) return
@@ -4056,7 +4064,8 @@ const costItemCollection: Collection<CostItem> = {
     // #1035 (Durchsicht des Entwurfs S1): Eine Kleinreparatur, auf die der Mieter gezahlt hat, bleibt, bis die Zahlung
     // im Mietkonto einer anderen Forderung zugeordnet oder gelöscht ist; sonst zeigte die Zahlung ins Leere. Hier und
     // nicht in `removeEntity`, damit auch das gemeinsame Löschen und das Zusammenführen es prüfen (Durchsicht M2).
-    if (await smallRepairPaymentOf(db, id)) throw new SmallRepairPaidError(SMALL_REPAIR_PAID_DELETE)
+    const paidText = await smallRepairPaymentOf(db, id, SMALL_REPAIR_PAID_DELETE)
+    if (paidText !== null) throw new SmallRepairPaidError(paidText)
     // Heizung PR 15: ein Satz statt des Fremdschlüssels (Review Focus 2), für den Betriebsstrom wie für die
     // Stromrechnung, aus der ein Abzug gerechnet wurde (Durchsicht von #252, G-K3).
     const abzuege = await db.select({ description: costItems.description }).from(costItems)

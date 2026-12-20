@@ -1,6 +1,6 @@
 // Formular „Forderung anlegen“ (#900): Prüfung, Rumpf, Auswahl der Art und Hinweise.
 import { describe, expect, it } from 'vitest'
-import { ARREARS_HINT, claimBody, claimFormHints, claimFormOf, claimKindOptions, claimSavedText, emptyClaimForm } from './tenantClaimForm'
+import { ARREARS_HINT, CLAIM_TAX_HINT, claimBody, claimFormHints, claimFormOf, claimKindOptions, claimSavedText, emptyClaimForm } from './tenantClaimForm'
 
 const plain = (s: string): string => s.replace(/\u00a0/g, ' ')
 
@@ -35,5 +35,12 @@ describe('Forderung anlegen (#900)', () => {
   it('eine gespeicherte Forderung wird zum Formular, Betrag in deutscher Schreibweise', () => {
     const f = claimFormOf({ tenancyId: 't1', kind: 'other', date: '2026-05-10', amountCents: 700050, reason: 'Wertminderung', taxable: false })
     expect(f).toEqual({ tenancyId: 't1', kind: 'other', date: '2026-05-10', amount: '7.000,50', reason: 'Wertminderung', damageId: '', taxable: false, note: '' })
+  })
+})
+
+describe('Hinweis zur Steuer (#900, Integrationsdurchsicht S1)', () => {
+  it('nennt die AfaA und dass eine einbehaltene Kaution immer zählt', () => {
+    expect(CLAIM_TAX_HINT).toMatch(/AfaA/)
+    expect(CLAIM_TAX_HINT).toMatch(/Kaution ein, zählt die Verrechnung immer/)
   })
 })

@@ -225,5 +225,5 @@ export function incomeMore(year: number): string[] {
 // beseitigt wird). Die Steuer zählt sie nicht; der Satz nennt den Betrag, damit er bewusst entschieden bleibt.
 export function claimsNotTaxedText(cents: number | undefined): string | null {
   if (!cents) return null
-  return `Auf Forderungen gezahlt, als nicht steuerbar markiert: ${fmtEuro(cents)}. Ersatz für einen Wertverlust, den Sie nicht beseitigen lassen, ist in der Regel keine Einnahme. Ersetzt die Zahlung Kosten, die Sie absetzen (Reparatur, neues Schloss), markieren Sie die Forderung als steuerbar.`
+  return `Auf Forderungen gezahlt, als nicht steuerbar markiert: ${fmtEuro(cents)}. Ersatz für einen Wertverlust, den Sie nicht beseitigen lassen, ist in der Regel keine Einnahme, außer der Schaden hat zu einer Absetzung für außergewöhnliche Abnutzung (AfaA) geführt. Ersetzt die Zahlung Kosten, die Sie absetzen (Reparatur, neues Schloss), oder gab es eine solche Absetzung, markieren Sie die Forderung als steuerbar. Aus der Kaution verrechnet zählt immer.`
 }

@@ -1,7 +1,7 @@
 // Karte „Sonstige Forderungen“ im Mietkonto (#1035, #900): Auswahl je Jahr, Stand und das vorbelegte Formular.
 import { describe, expect, it } from 'vitest'
 import { claimDesignationOptions, paymentBody, paymentChangeBody, PAYMENT_KIND_OPTIONS, rowKindOptions, savedText } from './paymentForm'
-import { arrearsOffsetHint, claimLabelOf, claimPaymentFormOf, claimRowView, depositClaimOptions, otherClaimsForYear, tenantClaimsOf } from './tenantClaimsView'
+import { arrearsOffsetHint, claimLabelOf, claimTargetText, claimPaymentFormOf, claimRowView, depositClaimOptions, otherClaimsForYear, tenantClaimsOf } from './tenantClaimsView'
 import type { TenantClaimView } from './types'
 
 const plain = (s: string): string => s.replace(/\u00a0/g, ' ')
@@ -36,6 +36,10 @@ describe('Sonstige Forderungen (#1035)', () => {
     expect(claimLabelOf(claims, { tenancyId: 't2', designatedClaim: 'kleinreparatur:k1' })).toBeNull()
     expect(tenantClaimsOf(null)).toBeNull()
     expect(tenantClaimsOf(claims)).toBe(claims)
+    // #1035 K1: ohne geladene Forderungen neutral, nicht „gibt es nicht mehr“.
+    expect(claimTargetText(claims, { tenancyId: 't1', designatedClaim: 'kleinreparatur:k1' })).toBe('für Kleinreparatur: Hahn vom 01.03.2025')
+    expect(claimTargetText(claims, { tenancyId: 't2', designatedClaim: 'kleinreparatur:k1' })).toBe('für eine Forderung, die es so nicht mehr gibt')
+    expect(claimTargetText(null, { tenancyId: 't1', designatedClaim: 'kleinreparatur:k1' })).toBe('für eine Forderung')
   })
 })
 

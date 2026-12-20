@@ -66,6 +66,8 @@ function withSmallRepairs(source: TaxSource, seed: number): TaxSource {
   // #900: gespeicherte Forderungen, teils nicht steuerbar, und Zahlungen darauf, auch auf eine, die es nicht gibt (zählt
   // als steuerbar), und Rückzahlungen (negativ).
   const tenantClaims: { id: string; taxable: boolean }[] = []
+  // Ein Teil der Zahlungen stammt aus einer Verrechnung der Kaution: Sie zählen immer (BFH IX R 48/96).
+  const depositPaymentIds: string[] = []
   for (const [i, t] of source.tenancies.entries()) {
     if (rnd() < 0.5) continue
     const id = `f-${i}`
@@ -74,10 +76,11 @@ function withSmallRepairs(source: TaxSource, seed: number): TaxSource {
     for (let n = 0; n < 1 + Math.floor(rnd() * 3); n++) {
       const target = rnd() < 0.1 ? 'f-fehlt' : id
       const amountCents = (rnd() < 0.15 ? -1 : 1) * (1 + Math.floor(rnd() * 20000))
+      if (amountCents > 0 && rnd() < 0.4) depositPaymentIds.push(`fz-${i}-${n}`)
       claimPayments.push({ id: `fz-${i}-${n}`, tenancyId: t.id, date: `${year + (rnd() < 0.3 ? 1 : 0)}-0${1 + Math.floor(rnd() * 9)}-15`, amountCents, designatedClaim: `forderung:${target}` })
     }
   }
-  return { ...source, costItems, claimPayments, tenantClaims }
+  return { ...source, costItems, claimPayments, tenantClaims, depositPaymentIds }
 }
 
 // #900: Was die Steuer als Erstattung aus gespeicherten Forderungen zählt (steuerbar oder fehlend) und was sie nur nennt.
@@ -85,10 +88,11 @@ function claimOracle(source: TaxSource, pid: string, year: number): { taxed: num
   const units = new Set(source.units.filter((u) => u.propertyId === pid).map((u) => u.id))
   const known = new Set(source.tenancies.filter((t) => units.has(t.unitId)).map((t) => t.id))
   const notTaxable = new Set((source.tenantClaims ?? []).filter((c) => !c.taxable).map((c) => `forderung:${c.id}`))
+  const bound = new Set(source.depositPaymentIds ?? [])
   const own = (source.claimPayments ?? []).filter((p) => p.date.startsWith(`${year}-`) && known.has(p.tenancyId) && p.designatedClaim?.startsWith('forderung:') === true)
   return {
-    taxed: sum(own.filter((p) => !notTaxable.has(p.designatedClaim ?? '')), (p) => p.amountCents),
-    notTaxed: sum(own.filter((p) => notTaxable.has(p.designatedClaim ?? '')), (p) => p.amountCents),
+    taxed: sum(own.filter((p) => bound.has(p.id) || !notTaxable.has(p.designatedClaim ?? '')), (p) => p.amountCents),
+    notTaxed: sum(own.filter((p) => !bound.has(p.id) && notTaxable.has(p.designatedClaim ?? '')), (p) => p.amountCents),
   }
 }
 

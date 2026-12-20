@@ -12,7 +12,7 @@
 // Vorschau im Formular die Kennung einer neuen Position noch nicht kennt und sonst anders sortierte als der Server. Strittige Werte (Höhe der Grenzen) entscheidet Mietfuchs nicht,
 // es warnt mit Fundstelle (`smallRepairClauseNotes`).
 import { compareText } from './apportion.ts'
-import { claimIncome, claimTargetOf } from './claims.ts'
+import { claimIncome, claimTargetOf, smallRepairDesignation } from './claims.ts'
 import { monthSoll, rateInMonth, type SollTenancy } from './monthRate.ts'
 import type { CostItem, Payment, SmallRepairAssignment, SmallRepairClause, Tenancy } from './types.ts'
 import { practiceSmallRepairPerRepair, practiceSmallRepairYearPercent } from './law/practice.ts'
@@ -246,6 +246,9 @@ export function smallRepairDoubleCount(
   year: Pick<SmallRepairYear, 'tenancyId' | 'lines'>,
   payments: readonly Pick<Payment, 'id' | 'tenancyId' | 'date' | 'amountCents' | 'kind'>[],
   tenancy: SollTenancy,
+  // #1035 K4: die einzelnen Zahlungen auf die Reparaturen; mit ihnen zählt jede Rate für sich, sonst nur die Summe am Tag
+  // der letzten.
+  claimPayments?: readonly Pick<Payment, 'tenancyId' | 'date' | 'amountCents' | 'designatedClaim'>[],
 ): SmallRepairDouble[] {
   const rents = payments.filter((p) => p.tenancyId === year.tenancyId && p.kind === 'rent')
   const overpaid = (month: string): boolean => {
@@ -256,10 +259,14 @@ export function smallRepairDoubleCount(
   const out: SmallRepairDouble[] = []
   for (const line of year.lines) {
     if (line.paidOn === null || line.paidCents === null) continue
-    const day = dayNumber(line.paidOn)
-    const hit = rents
-      .filter((p) => p.amountCents === line.paidCents && Math.abs(dayNumber(p.date) - day) <= SMALL_REPAIR_DOUBLE_DAYS && overpaid(p.date.slice(0, 7)))
-      .sort((a, b) => Math.abs(dayNumber(a.date) - day) - Math.abs(dayNumber(b.date) - day) || compareText(a.date, b.date) || compareText(a.id, b.id))[0]
+    const designation = smallRepairDesignation(line.costItemId)
+    const own = claimPayments?.filter((p) => p.tenancyId === year.tenancyId && p.designatedClaim === designation && p.amountCents > 0) ?? []
+    const probes = own.length > 0 ? own.map((p) => ({ day: dayNumber(p.date), cents: p.amountCents })) : [{ day: dayNumber(line.paidOn), cents: line.paidCents }]
+    const hit = probes
+      .flatMap(({ day, cents }) => rents
+        .filter((p) => p.amountCents === cents && Math.abs(dayNumber(p.date) - day) <= SMALL_REPAIR_DOUBLE_DAYS && overpaid(p.date.slice(0, 7)))
+        .map((p) => ({ p, distance: Math.abs(dayNumber(p.date) - day) })))
+      .sort((a, b) => a.distance - b.distance || compareText(a.p.date, b.p.date) || compareText(a.p.id, b.p.id))[0]?.p
     if (hit) out.push({ costItemId: line.costItemId, paymentId: hit.id, date: hit.date, amountCents: hit.amountCents })
   }
   return out
@@ -268,7 +275,7 @@ export function smallRepairDoubleCount(
 const dateText = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
 
 export function smallRepairDoubleText(d: SmallRepairDouble): string {
-  return `Am ${dateText(d.date)} steht im Mietkonto eine Mietzahlung über ${euroText(d.amountCents)}, so viel, wie der Mieter für diese Reparatur gezahlt hat, und in diesem Monat ging mehr Miete ein als geschuldet. Ist es dieselbe Überweisung, zählt sie doppelt: als Miete und als Erstattung. Bitte prüfen Sie, ob diese Zahlung die Erstattung ist; dann ordnen Sie sie im Mietkonto nicht als Miete zu.`
+  return `Am ${dateText(d.date)} steht im Mietkonto eine Mietzahlung über ${euroText(d.amountCents)}, so viel, wie der Mieter auf diese Reparatur gezahlt hat, und in diesem Monat ging mehr Miete ein als geschuldet. Ist es dieselbe Überweisung, zählt sie doppelt: als Miete und als Erstattung. Bitte prüfen Sie, ob diese Zahlung die Erstattung ist; dann ordnen Sie sie im Mietkonto nicht als Miete zu.`
 }
 
 // Eine Reparatur außerhalb des Mietverhältnisses (Gegenprüfung, Kann): Neu zuordnen lehnt der Server ab

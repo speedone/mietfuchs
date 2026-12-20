@@ -26,7 +26,9 @@ Mietfuchs berät nicht. Es führt, was der Vermieter fordert, rechnet offen und 
 2. **Steuer (Entscheidung).** Mietfuchs zählt eine Zahlung auf eine Forderung als Einnahme im Jahr ihres Datums, wenn die
    Forderung Kosten ersetzt, die der Vermieter als Werbungskosten absetzt (Reparatur, neues Schloss). Das ist der
    Regelfall und die Vorgabe (`taxable`). Ersetzt sie einen Wertverlust, den der Vermieter nicht beseitigen lässt (reiner
-   Schadensersatz), nimmt der Vermieter das Häkchen heraus; die Steuer nennt den Betrag dann nur in einem Hinweis. Die
+   Schadensersatz, ohne AfaA), nimmt der Vermieter das Häkchen heraus; die Steuer nennt den Betrag dann nur in einem
+   Hinweis. Das Häkchen gilt nur für Zahlungen des Mieters: Eine Verrechnung mit der Kaution zählt immer (BFH IX R 48/96,
+   Leitsatz 2 ohne Bedingung, Rn. 15; Integrationsdurchsicht S1). Die
    Kleinreparatur ist immer Einnahme (wie seit #982). Mietfuchs prüft nicht, ob die Reparatur tatsächlich abgesetzt ist;
    das Lexikon sagt die Regel. Eine Zahlung auf eine Forderung, die es nicht mehr gibt, zählt als Einnahme (Geld vom
    Mieter ist im Zweifel Einnahme; der Satz an der Zahlung bittet, sie zuzuordnen).

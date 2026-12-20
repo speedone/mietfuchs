@@ -206,6 +206,17 @@ test('Kleinreparatur (Gegenprüfung): Verdacht auf Doppelzählung nur bei Überz
   )
 })
 
+// #1035 K4: In Raten gezahlt trifft eine Mietzahlung in Höhe einer einzelnen Rate, nicht nur der Summe.
+test('Kleinreparatur (#1035, K4): Verdacht auf Doppelzählung auch bei einer Teilzahlung', () => {
+  const t = tenancy({ perRepairCents: 10000, yearCents: 30000 })
+  const items = [repair('a', 8000, '2026-03-01')]
+  const rates = [claimPay('a', '2026-03-10', 3000), claimPay('a', '2026-04-20', 5000)]
+  const y = smallRepairYear(t, items, 2026, paidBy(items, ...rates))
+  const pay = (id: string, date: string, amountCents: number) => ({ id, tenancyId: 't1', date, amountCents, kind: 'rent' as const })
+  const rents = [pay('rent-03', '2026-03-03', 80000), pay('x', '2026-03-11', 3000), pay('rent-04', '2026-04-02', 80000)]
+  assert.deepEqual(smallRepairDoubleCount(y, rents, t, rates), [{ costItemId: 'a', paymentId: 'x', date: '2026-03-11', amountCents: 3000 }])
+})
+
 test('Kleinreparatur (Durchsicht S1): bei Gewerbe nach dem Vertrag, ohne „unwirksam“ und ohne 0 €, nur ein Hinweis', () => {
   const t = tenancy({ perRepairCents: 10000 })
   const items = [repair('a', 8000, '2026-03-01'), repair('b', 9000, '2026-04-01'), repair('c', 12000, '2026-05-01')]

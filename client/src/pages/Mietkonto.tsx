@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { JUMP_HIGHLIGHT_MS } from '../components/ReceiptParts'
 import { useTabRevisit } from '../components/Tabs'
 import type { Damage, MarkPaidPlan, Payment, PaymentListItem, RentLedger, RentMonth, Settings, SettlementClaim, SettlementClaims, Tenancy, TenantClaims, Unit } from '../types'
-import { claimLabelOf, claimPaymentFormOf, claimRowView, NO_LEDGER_TEXT, otherClaimsForYear, OTHER_CLAIMS_INTRO, STALE_CLAIM_TEXT, tenantClaimsOf } from '../tenantClaimsView'
+import { claimPaymentFormOf, claimTargetText, claimRowView, NO_LEDGER_TEXT, otherClaimsForYear, OTHER_CLAIMS_INTRO, STALE_CLAIM_TEXT, tenantClaimsOf } from '../tenantClaimsView'
 import { claimBody, claimFormHints, claimFormOf, claimKindOptions, claimSavedText, CLAIM_TAX_HINT, emptyClaimForm, SUPERSEDED_TEXT, type TenantClaimField, type TenantClaimForm } from '../tenantClaimForm'
 import { api, ApiError, errorText, fmtDate, fmtEuro, loadErrorText } from '../api'
 import { isFresh, useLoad } from '../useLoad'
@@ -1218,7 +1218,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
               {paymentView.rows.map((p) => (
                 <PaymentRow key={p.id} payment={p} hidden={!paymentView.isShown(p.id)} onDirty={onPaymentDirty} tenancyName={tenancyName(p.tenancyId)} onSaved={load} shown={shownPayments.ids.includes(p.id)}
                   settlementLabel={p.designatedSettlement ? claims?.claims.find((c) => c.designation === p.designatedSettlement && c.tenancyId === p.tenancyId)?.label ?? null : null}
-                  claimLabel={claimLabelOf(otherClaims, p)}
+                  claimText={claimTargetText(otherClaims, p)}
                   stale={claims?.staleDesignations.some((x) => x.paymentId === p.id) ?? false} onDelete={deletePayment} onEdit={(x, rowDraft, discardRowDraft) => { paymentView.pin(x.id); editErrors.clear(); setEdit({ payment: x, form: { ...paymentToForm(x), kind: rowDraft.kind, designatedMonth: rowDraft.month }, discardRowDraft }) }}
                   outside={ledger?.rows.some((r) => r.designatedOutside?.includes(p.id)) ?? false} />
               ))}
@@ -1237,7 +1237,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
 // und „Verwerfen“, wie die übrigen Auswahlfelder; nichts speichert beim Anklicken. Eine Umstellung der Art fragt vor dem
 // Speichern (kindChangeQuestion), denn sie verschiebt den Betrag zwischen den Monaten und „gesondert“. Gesendet wird nur,
 // was sich geändert hat (paymentChangeBody).
-function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, claimLabel = null, stale = false, shown = false, hidden = false, onDirty, onSaved, onDelete, onEdit }: {
+function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, claimText = '', stale = false, shown = false, hidden = false, onDirty, onSaved, onDelete, onEdit }: {
   payment: PaymentListItem
   // #1051: passt nicht zu Suche oder Filter (ausgeblendet, nicht ausgehängt: der Entwurf bleibt)
   hidden?: boolean
@@ -1249,7 +1249,7 @@ function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, 
   // #763: die bestimmte Abrechnung einer Zahlung der Art „Abrechnung“, und ob es sie nicht mehr gibt (wieder geöffnet).
   settlementLabel?: string | null
   // #1035, #900: die bestimmte sonstige Forderung einer Zahlung der Art „Forderung“; `null`, wenn es sie nicht mehr gibt.
-  claimLabel?: string | null
+  claimText?: string
   stale?: boolean
   // Der Monat laut Verwendungszweck liegt außerhalb des Mietverhältnisses (wirkt wie keine Bestimmung).
   outside: boolean
@@ -1320,7 +1320,7 @@ function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, 
           </>
         ) : (
           <>
-            <span className="muted">{p.kind === 'tenantClaim' ? (claimLabel ? `für ${claimLabel}` : 'für eine Forderung, die es so nicht mehr gibt') : p.kind === 'settlement' && settlementLabel ? `für die ${settlementLabel}` : 'gilt dem Saldo'}</span>
+            <span className="muted">{p.kind === 'tenantClaim' ? claimText : p.kind === 'settlement' && settlementLabel ? `für die ${settlementLabel}` : 'gilt dem Saldo'}</span>
             {p.kind === 'settlement' && stale && <div><small className="muted">{STALE_DESIGNATION_TEXT}</small></div>}
           </>
         )}

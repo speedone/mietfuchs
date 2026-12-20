@@ -88,7 +88,7 @@ export { depositsAfterMoveOut } from '../../shared/deposit.ts'
 // einbehaltenen Schadensersatzes ist nicht belegt; deshalb nennt der Satz nur den Betrag.
 export function depositAppliedText(entries: readonly DepositEntry[], year: number): string | null {
   const cents = entries
-    // Mit einer Forderung verrechnet (#900) zählt die Steuer sie schon über ihre Zahlung (oder nennt sie als nicht steuerbar).
+    // Mit einer Forderung verrechnet (#900) zählt die Steuer sie schon über ihre gebundene Zahlung, immer als Einnahme.
     .filter((e) => e.kind === 'applied' && (e.purpose === 'damage' || e.purpose === 'other') && !e.designatedClaim && e.date.startsWith(`${year}-`))
     .reduce((sum, e) => sum + e.amountCents, 0)
   return cents > 0 ? `Aus Kautionen einbehalten: ${fmtEuro(cents)}. Nach dem Bundesfinanzhof ist das eine Einnahme aus Vermietung (Urteil vom 11.07.2000, IX R 48/96); Mietfuchs zählt sie hier nicht mit. Tragen Sie sie selbst ein; was Sie davon reparieren lassen, sind Werbungskosten.` : null

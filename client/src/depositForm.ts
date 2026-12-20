@@ -42,7 +42,7 @@ export function depositPurposeHint(purpose: DepositPurpose | '', claim = ''): st
     case 'rent': return 'Mietfuchs legt dazu im Mietkonto eine Mietzahlung an diesem Tag an; sie wird wie jede Mietzahlung auf die offenen Monate verteilt. Den Monat können Sie im Mietkonto bestimmen.'
     case 'settlement': return 'Mietfuchs legt dazu im Mietkonto eine Zahlung aus der Abrechnung an diesem Tag an.'
     case 'damage':
-    case 'other': return 'Nach dem Bundesfinanzhof ist eine einbehaltene Kaution, die Kosten ersetzt, die Sie als Werbungskosten absetzen, eine Einnahme aus Vermietung (Urteil vom 11.07.2000, IX R 48/96). Ohne gewählte Forderung zählt die Steuerübersicht sie nicht mit; tragen Sie sie selbst ein. Was Sie davon reparieren lassen, sind Werbungskosten.'
+    case 'other': return 'Nach dem Bundesfinanzhof ist eine einbehaltene Kaution eine Einnahme aus Vermietung (Urteil vom 11.07.2000, IX R 48/96). Ohne gewählte Forderung zählt die Steuerübersicht sie nicht mit; tragen Sie sie selbst ein. Was Sie davon reparieren lassen, sind Werbungskosten.'
     case '': return null
   }
 }

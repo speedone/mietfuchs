@@ -57,7 +57,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   das Mietkonto Mieten führt, kommt der Rückstand von dort und die Forderung zählt nicht mehr. Beim Verrechnen der Kaution
   mit Schaden oder Sonstigem wählen Sie wahlweise die Forderung; die Aufstellung zum Auszug nennt offene Forderungen und
   was über die Kaution hinaus offen bleibt. In der Steuer zählen Zahlungen darauf als Erstattung im Jahr der Zahlung,
-  außer Sie markieren die Forderung als nicht steuerbar ([#900](https://github.com/speedone/mietfuchs/issues/900)).
+  außer Sie markieren die Forderung als nicht steuerbar; eine einbehaltene Kaution zählt immer ([#900](https://github.com/speedone/mietfuchs/issues/900)).
 - Meldungen: Anliegen der Mieter, etwa ein verstopfter Abfluss oder ein Nachschlüssel, legen Sie auf der Seite
   „Ausstattung & Wartung“ mit „+ Meldung anlegen“ an. Offene Meldungen stehen im Reiter „Anstehend“ in einer eigenen
   Karte, die älteste zuerst, und im Cockpit unter „Demnächst fällig“. Erledigt wird eine Meldung mit einer Arbeit und

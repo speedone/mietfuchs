@@ -25,15 +25,19 @@ export function claimTargetOf(designation: string): ClaimTarget | null {
 // Die Einnahmen eines Jahres aus Zahlungen auf Forderungen (#1035, #900; Durchsicht M3: jede Zahlung in genau einem Topf,
 // nach der Form ihrer Bestimmung). Nur Zahlungen der genannten Mietverhältnisse, im Jahr ihres Datums (§ 11 Abs. 1 EStG):
 // - `kleinreparatur:` immer Einnahme (Erstattung abgezogener Werbungskosten), auch wenn die Position fehlt;
-// - `forderung:` Einnahme, wenn die Forderung steuerbar ist oder fehlt (im Zweifel zählt sie, Steuerberatung entscheidet),
-//   sonst nur als Hinweis (`notTaxedCents`: reiner Schadensersatz; Entwurf docs/superpowers/specs/2026-12-19-forderungen-design.md,
-//   Abschnitt 1). Aus der Kaution verrechnet zählt wie gezahlt (BFH, Urteil vom 11.07.2000, IX R 48/96).
+// - `forderung:` aus der Kaution verrechnet (`fromDeposit`, gebundene Zahlung) immer Einnahme: „Die Einbehaltung einer
+//   Mieterkaution führt zu einer Einnahme“ (BFH, Urteil vom 11.07.2000, IX R 48/96, Leitsatz 2), ohne Bedingung, und gleich,
+//   ob sie für die Reparatur verwendet wird (Rn. 15);
+// - `forderung:` sonst Einnahme, wenn die Forderung steuerbar ist oder fehlt (im Zweifel zählt sie, Steuerberatung
+//   entscheidet), bei nicht steuerbar markierter nur als Hinweis (`notTaxedCents`: Ersatz eines nicht beseitigten
+//   Wertverlusts ohne Absetzung für außergewöhnliche Abnutzung; Entwurf docs/superpowers/specs/2026-12-19-forderungen-design.md).
 export type ClaimIncome = { smallRepairCents: number; claimCents: number; notTaxedCents: number }
 export function claimIncome(
   tenancyIds: ReadonlySet<string>,
-  claimPayments: readonly { tenancyId: string; date: string; amountCents: number; designatedClaim?: string | null }[],
+  claimPayments: readonly { id?: string; tenancyId: string; date: string; amountCents: number; designatedClaim?: string | null }[],
   storedClaims: readonly { id: string; taxable: boolean }[],
   year: number,
+  fromDeposit: ReadonlySet<string> = new Set(),
 ): ClaimIncome {
   const taxable = new Map(storedClaims.map((c) => [c.id, c.taxable]))
   const out: ClaimIncome = { smallRepairCents: 0, claimCents: 0, notTaxedCents: 0 }
@@ -41,7 +45,7 @@ export function claimIncome(
     if (!tenancyIds.has(p.tenancyId) || Number(p.date.slice(0, 4)) !== year) continue
     const target = p.designatedClaim ? claimTargetOf(p.designatedClaim) : null
     if (target?.kind === 'smallRepair') out.smallRepairCents += p.amountCents
-    else if (target?.kind === 'stored' && taxable.get(target.claimId) === false) out.notTaxedCents += p.amountCents
+    else if (target?.kind === 'stored' && taxable.get(target.claimId) === false && !(p.id !== undefined && fromDeposit.has(p.id))) out.notTaxedCents += p.amountCents
     else out.claimCents += p.amountCents
   }
   return out

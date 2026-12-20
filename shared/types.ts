@@ -3180,6 +3180,8 @@ export type TaxOverviewSums = {
   reserveContributionCents: number // Zuführung zur Erhaltungsrücklage, keine Werbungskosten
   surplusCents: number // `surplusReceivedCents`
   surplusSollCents: number
+  // #900 (K6): Zahlungen auf als nicht steuerbar markierte Forderungen, nicht in den Einnahmen, nur für den Hinweis. Nur ≠ 0.
+  claimsNotTaxedCents?: number
 }
 export type TaxOverviewRow = { propertyId: string; name: string; kind: PropertyKind; archivedOn?: string } & (
   // `number`: laufende Nummer der Anlage V, nur mit `hasRental` (Mietverhältnis im Jahr, Einnahmen nach Zeile 32 oder

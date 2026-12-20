@@ -1300,6 +1300,7 @@ function OverviewCard({ year, basis, refresh }: { year: number; basis: Basis; re
             </tfoot>
           </Table>
           {v.failedText && <p className="fine">{v.failedText}</p>}
+          {v.claimsNotTaxed && <p className="muted fine">{v.claimsNotTaxed}</p>}
           <div id={moreId} hidden={!open}>
             {overviewMore(year).map((m) => <p key={m} className="muted fine">{m}</p>)}
           </div>
