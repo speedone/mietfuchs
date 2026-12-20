@@ -31,12 +31,12 @@ import { compareWithFrozen } from './settlementDiff.ts'
 import { computeSettlement, consumptionOverview, rentLedger, rentOpenByMonth, rentSlicesOf, rentStatement, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions, type LedgerStatement, type SettlementOptions } from './calc.ts'
 import { markPaidRequestOf, markPaidTitle, markPaidToken, markPaidWrites, planMarkPaid, type LedgerView, type MarkPaidRequest } from './markPaid.ts'
 import { taxOverview } from './taxOverview.ts'
-import { ledgerStatementsFor } from './ledgerStatements.ts'
+import { ledgerStatementsFor, ledgerStatementsOfYear } from './ledgerStatements.ts'
 import { ClosedAtUnreadable } from './absorbedPrepayments.ts'
 import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor, TenancyStartMissing, type Snapshot } from './snapshot.ts'
 import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
-import { consumptionOfStock, offsetOpenOfStock, rentIncreaseOverviewOfStock, settlementOfStock, taxReportOfStock } from './propertyMemo.ts'
+import { consumptionOfStock, laterPrepaymentsOfProperty, offsetOpenOfStock, propertySliceOf, rentIncreaseOverviewOfStock, rentLedgerOfStock, settlementOfStock, taxReportOfStock } from './propertyMemo.ts'
 import { withIncreases } from './rentIncreaseOverview.ts'
 import { GROUP_QUALIFIED_SURVEY } from '../../shared/rentIncreaseGroup.ts'
 import { frozenGroupRequest, GROUP_MAX_MEMBERS, groupComparableProblem, groupMemberLetter, groupMemberRequest, groupShapeProblem, groupTakenUnitIds, includedUnits, planGroupMember, rentIncreaseGroupBodyOf, type RentIncreaseGroupBody, type RentIncreaseGroupLetter } from './rentIncreaseGroup.ts'
@@ -1972,15 +1972,8 @@ function currentArrearsOf(ledger: ReturnType<typeof rentLedger>): Map<string, Om
   for (const c of ledger.carriedOnly) out.set(c.tenancyId, { arrearsCents: c.openCents, uncertain: uncertainOf(c.notDemandable) })
   return out
 }
-// Die abgeschlossenen Abrechnungen eines Objekts, wie das Mietkonto eines Kalenderjahrs sie liest (`ledgerInputOf`: bis
-// zum 31.12. des Jahres). Rückstand und Kontoauszug nehmen dieselben (#790, siebte Durchsicht S1); nur das Nachgezahlte
-// sieht bis zum Ende des Folgejahrs (`computeLedgerFacts`).
-function ledgerStatementsOfYear(stock: Stock, snapshot: Snapshot, propertyId: string, span: Pick<BillingPeriod, 'to'>): LedgerStatement[] {
-  const plantIds = new Set((snapshot.heatingPlants ?? []).map((p) => p.id))
-  const closedOfStock: readonly StoredClosedSettlement[] = stock.closedSettlements
-  const closedHeatingOfStock: readonly StoredClosedHeatingSettlement[] = stock.closedHeatingSettlements
-  return ledgerStatementsFor(snapshot, closedOfStock.filter((c) => c.propertyId === propertyId), closedHeatingOfStock.filter((c) => plantIds.has(c.plantId)), span.to)
-}
+// Die abgeschlossenen Abrechnungen eines Objekts für das Mietkonto eines Kalenderjahrs: `ledgerStatementsOfYear`
+// (ledgerStatements.ts), dieselbe Stelle für Mietkonto, Rückstand und Kontoauszug.
 function ledgerFactsOfStock(stock: Stock, asOf: string): LedgerFacts {
   return onStock(stock, `ledgerFacts:${asOf}`, () => computeLedgerFacts(stock, asOf))
 }
@@ -1994,16 +1987,11 @@ function computeLedgerFacts(stock: Stock, asOf: string): LedgerFacts {
   const year = Number(asOf.slice(0, 4))
   for (const property of stock.properties) {
     try {
-      const span = calendarYearPeriod(year)
-      const snapshot = snapshotFor(stock, property.id, span)
-      const plantIds = new Set((snapshot.heatingPlants ?? []).map((p) => p.id))
-      const closed = closedOfStock.filter((c) => c.propertyId === property.id)
-      const closedHeating = closedHeatingOfStock.filter((c) => plantIds.has(c.plantId))
-      // Bis zum Ende des Folgejahrs, damit auch ein vor seinem Ende abgeschlossener Zeitraum dabei ist.
-      const statements = ledgerStatementsFor(snapshot, closed, closedHeating, `${year + 1}-12-31`, property.id)
-      for (const [key, cents] of laterPrepayments(snapshot, statements, asOf)) out.set(key, cents)
-      // Der Rückstand dagegen wie im Mietkonto und im Kontoauszug (`currentArrearsOf`).
-      const ledger = rentLedger(snapshot, { asOf, statements: ledgerStatementsOfYear(stock, snapshot, property.id, span) })
+      // #651: je Objekt gemerkt am Ausschnitt (propertyMemo.ts); ein Schreiben an einem anderen Objekt rechnet nur dieses
+      // neu. Bis zum Ende des Folgejahrs, damit auch ein vor seinem Ende abgeschlossener Zeitraum dabei ist.
+      for (const [key, cents] of laterPrepaymentsOfProperty(stock, property.id, asOf)) out.set(key, cents)
+      // Der Rückstand dagegen wie im Mietkonto und im Kontoauszug (`currentArrearsOf`), dasselbe Gemerkte wie die Seite.
+      const ledger = rentLedgerOfStock(stock, property.id, year, asOf)
       for (const [tenancyId, a] of currentArrearsOf(ledger)) if (a.arrearsCents > 0) arrears.set(tenancyId, a.arrearsCents)
     } catch (e) {
       if (!(e instanceof TenancyStartMissing)) console.error(`Nachgezahlte Vorauszahlungen für Objekt ${property.id} nicht berechnet: ${e instanceof Error ? e.message : String(e)}`)
@@ -3276,8 +3264,11 @@ async function tenancyEndsOf(db: Executor, tenancies: readonly Pick<Tenancy, 'id
   const out: Record<string, TenancyEnd> = {}
   // #1038: der Monat nach den Terminen der Vorlage, wie im Anschreiben
   const months = open === null ? undefined : effectiveLetterDates(await readInstallationLetterDates(db), await readPropertyLetterDates(db, open.propertyId)).adjustFromMonths
+  // #651: einmal nachschlagbar statt je Mieter alle Mietverhältnisse der Installation; wie `find` gilt das erste
+  const endOf = new Map<string, string | null | undefined>()
+  for (const t of tenancies) if (!endOf.has(t.id)) endOf.set(t.id, t.end)
   for (const st of statements) {
-    const end = tenancies.find((t) => t.id === st.tenancyId)?.end ?? null
+    const end = endOf.get(st.tenancyId) ?? null
     if (end === null) continue
     if (open === null) { out[st.tenancyId] = { end, from: null }; continue }
     const mine = own[st.tenancyId]?.adjustment ?? null
@@ -3297,8 +3288,9 @@ app.get('/api/settlement-overview', async (req, res) => {
   if (only !== 'all' && only !== 'credit' && only !== 'backPayment') return res.status(400).json({ error: 'Das Ergebnis ist „all“, „credit“ oder „backPayment“ (Angabe result).' })
   const complete = await readData(async (db) => {
     const stock = await readStock(db)
-    const closedAll = await readClosedSettlements(db)
-    const closedHeating = await readClosedHeatingSettlements(db)
+    // #651: die Abschlüsse aus dem Bestand (dieselben Leser), nicht je Aufruf neu samt eingefrorenem Stand aus der Datenbank
+    const closedAll: readonly StoredClosedSettlement[] = stock.closedSettlements
+    const closedHeating: readonly StoredClosedHeatingSettlement[] = stock.closedHeatingSettlements
     const day = today()
     const targets: { property: Property, period: BillingPeriod | null }[] = []
     let year: number
@@ -3444,8 +3436,11 @@ async function openLetters(db: Executor, s: Parameters<typeof lettersOf>[0], tar
     const ids = Object.entries(own).flatMap(([id, l]) => (l.offset === true ? [id] : []))
     return ids.length === 0 ? undefined : await openBaseRent(ids)
   })()
-  return lettersFor(db, s, { settings: storedSettings, property, tenancies: stock?.tenancies ?? await readTenancies(db), units: roomView(stock?.units ?? await readUnits(db)).units, costItems: stock?.costItems ?? await readCostItems(db), deposits: await readDepositEntries(db), doc, asOf: day, ...(open ? { openBaseRent: () => open } : {}) }, conflicts)
+  return lettersFor(db, s, { settings: storedSettings, property, tenancies: stock?.tenancies ?? await readTenancies(db), units: stock ? letterUnitsOf(stock) : roomView(await readUnits(db)).units, costItems: stock?.costItems ?? await readCostItems(db), deposits: await readDepositEntries(db), doc, asOf: day, ...(open ? { openBaseRent: () => open } : {}) }, conflicts)
 }
+// #651: die Wohnungen in der Sicht der Rechnung einmal je Bestand und eingefroren, damit `lettersOf` seinen Index über die
+// Objekte der Übersicht hinweg wiederverwendet (shared/letter.ts).
+const letterUnitsOf = (stock: Stock) => onStock(stock, 'letterUnits', () => Object.freeze(roomView(stock.units).units))
 
 // Das Anschreiben einer abgeschlossenen Abrechnung ist das eingefrorene. Wurde sie vor #415
 // abgeschlossen, hat sie keines, und es entsteht auch keines (Durchsicht S1): Was zugestellt wurde,
@@ -4830,7 +4825,9 @@ async function ledgerInputOf(db: Database, req: Request, year: number): Promise<
   const stock = await readStock(db)
   const property = await propertyOf(db, req)
   const span = calendarYearPeriod(year)
-  const snapshot = snapshotFor(stock, property, span)
+  // #651: aus dem Ausschnitt des Objekts (propertyMemo.ts), derselbe Schnappschuss wie aus dem ganzen Bestand, ohne je
+  // Anfrage alle Ablesungen und Zahlungen der Installation zu durchsuchen.
+  const snapshot = snapshotFor(propertySliceOf(stock, property), property, span)
   // Ausdrücklich als Abschlüsse der Datenbank gelesen (der Bestand führt sie zugleich als Quelle des Schnappschusses),
   // dieselbe Stelle wie Rückstand und Ausgleich (`ledgerStatementsOfYear`).
   const statements = ledgerStatementsOfYear(stock, snapshot, property, span)
@@ -4845,10 +4842,10 @@ const ledgerYearOf = (req: Request): number => {
 app.get('/api/rentledger/:year', async (req, res) => {
   const year = ledgerYearOf(req)
   res.json(await readData(async (db) => {
-    // Gemerkt am selben Bestand, aus dem Schnappschuss und Abschlüsse stammen (Durchsicht: ein zweites `readStock`
-    // könnte nach einer Änderung über eine andere Verbindung ein anderer sein).
-    const { snapshot, options, stock, property } = await ledgerInputOf(db, req, year)
-    return onStock(stock, `ledger:${property}:${year}:${options.asOf}`, () => rentLedger(snapshot, options))
+    // #651: gemerkt am Ausschnitt des Objekts (propertyMemo.ts), rechnet wie `ledgerInputOf`; ein Schreiben an einem
+    // anderen Objekt lässt das Mietkonto stehen. Ein `readStock` für Schnappschuss und Abschlüsse zugleich.
+    const stock = await readStock(db)
+    return rentLedgerOfStock(stock, await propertyOf(db, req), year, today())
   }))
 })
 

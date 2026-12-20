@@ -108,11 +108,20 @@ export function tenancyLabel(t: Pick<Tenancy, 'tenantName' | 'start' | 'end'>, t
 }
 
 // Wo ein Beleg ohne eigenen Ordner steht (5.2).
-function uploadAnchor(items: ArchiveInput['costItems'], input: ArchiveInput): FolderAnchor | null {
+// #651: einmal je Baum gebaut statt je Beleg (13.000 Belege mal 2.300 Mietverhältnisse: 2 s auf der Seite Unterlagen).
+// Wie vorher: bei doppelter Kennung eines Mietverhältnisses gilt das letzte (`new Map`), bei einer Position in mehreren
+// Arbeiten die erste (`find`).
+type AnchorLookup = { tenancyUnit: ReadonlyMap<string, string>; workOf: ReadonlyMap<string, ArchiveInput['works'][number]> }
+function anchorLookupOf(input: ArchiveInput): AnchorLookup {
+  const workOf = new Map<string, ArchiveInput['works'][number]>()
+  for (const w of input.works) for (const id of w.costItemIds) if (!workOf.has(id)) workOf.set(id, w)
+  return { tenancyUnit: new Map(input.tenancies.map((t) => [t.id, t.unitId])), workOf }
+}
+function uploadAnchor(items: ArchiveInput['costItems'], lookup: AnchorLookup): FolderAnchor | null {
   if (items.length === 0) return null
-  const tenancyUnit = new Map(input.tenancies.map((t) => [t.id, t.unitId]))
+  const { tenancyUnit } = lookup
   const places = items.map((c): FolderAnchor => {
-    const work = input.works.find((w) => w.costItemIds.includes(c.id))
+    const work = lookup.workOf.get(c.id)
     if (work) {
       if (work.damageId !== null) return at(work.propertyId, { damageId: work.damageId })
       if (work.equipmentId !== null) return at(work.propertyId, { equipmentId: work.equipmentId })
@@ -318,10 +327,11 @@ export function buildArchiveTree(input: ArchiveInput, options: ArchiveOptions): 
     for (const id of ids) { const c = itemById.get(id); if (c && !list.includes(c)) list.push(c) }
     itemsByFile.set(file, list)
   }
+  const lookup = anchorLookupOf(input)
   for (const u of input.uploads) {
     if (u.kind !== 'receipt') continue
     const items = itemsByFile.get(u.file) ?? []
-    const anchor = uploadAnchor(items, input)
+    const anchor = uploadAnchor(items, lookup)
     if (anchor === null) continue
     const folder = u.folderId !== null ? folderNodes.get(u.folderId) : undefined
     const target = folder ?? slots.get(slotKey(anchor)) ?? slots.get(slotKey(at(anchor.propertyId)))

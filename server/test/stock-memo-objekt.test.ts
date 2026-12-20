@@ -12,17 +12,19 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { sql } from 'drizzle-orm'
-import { computeSettlement, consumptionOverview, taxReportFor } from '../src/calc.ts'
+import { computeSettlement, consumptionOverview, rentLedger, taxReportFor } from '../src/calc.ts'
+import { ledgerStatementsFor, type ClosedForLedger } from '../src/ledgerStatements.ts'
 import { narrowToProperty, snapshotFor } from '../src/snapshot.ts'
-import { consumptionOfStock, keptSliceIds, offsetOpenOfStock, propertySliceOf, rentIncreaseOverviewOfStock, settlementOfStock, taxReportOfStock } from '../src/propertyMemo.ts'
+import { consumptionOfStock, keptSliceIds, laterPrepaymentsOfProperty, offsetOpenOfStock, propertySliceOf, rentIncreaseOverviewOfStock, rentLedgerOfStock, settlementOfStock, taxReportOfStock } from '../src/propertyMemo.ts'
 import { openBaseRentOf } from '../src/letterOffset.ts'
+import { laterPrepayments } from '../src/laterPrepayments.ts'
 import { rateInMonth } from '../../shared/monthRate.ts'
 import { deepFreeze } from '../src/db/stockCache.ts'
 import { readStock } from '../src/db/read.ts'
 import { createEntity, createProperty } from '../src/db/repository.ts'
 import type { Database } from '../src/db/client.ts'
 import type { OpenedDatabase } from '../src/db/open.ts'
-import { calendarYearPeriod } from '../../shared/period.ts'
+import { calendarYearPeriod, periodsBetween, rulesOf } from '../../shared/period.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, TAX_STOCK_SECOND, withExtraProperty, withPaymentVariety, withSecondProperty, type TaxSource } from '../testing/taxStock.ts'
 
@@ -255,6 +257,143 @@ test('Gemerktes je Objekt gleicht nach zufälligen Schreibvorgängen immer dem f
   assert.ok(reused > 0, 'das Gemerkte eines nicht berührten Objekts wird übernommen')
 })
 
+// ---------- Mietkonto (#651): gemerkt am Ausschnitt des Objekts ----------
+
+// Ein Bestand mit abgeschlossenen Abrechnungen samt Versanddatum und eingefrorenem Stand, wie das Mietkonto sie liest.
+type ClosedArchive = NonNullable<TaxSource['closedSettlements']>[number] & ClosedForLedger & { id: string }
+type ClosedHeatingArchive = NonNullable<TaxSource['closedHeatingSettlements']>[number] & ClosedForLedger
+type LedgerSource = Omit<TaxSource, 'closedSettlements' | 'closedHeatingSettlements'> & { closedSettlements: ClosedArchive[]; closedHeatingSettlements: ClosedHeatingArchive[] }
+
+// Das Mietkonto frisch gerechnet, wie die Route es vor #651 tat: Schnappschuss aus dem ganzen Bestand, die Abschlüsse
+// des Objekts und die Heizkostenabrechnungen seiner Anlagen.
+function freshLedger(stock: LedgerSource | Awaited<ReturnType<typeof readStock>>, propertyId: string, year: number): unknown {
+  const span = calendarYearPeriod(year)
+  const snapshot = snapshotFor(stock, propertyId, span)
+  const plantIds = new Set((snapshot.heatingPlants ?? []).map((p) => p.id))
+  const closed: readonly (ClosedForLedger & { propertyId: string })[] = stock.closedSettlements
+  const heating: readonly (ClosedForLedger & { plantId: string })[] = stock.closedHeatingSettlements
+  return rentLedger(snapshot, { asOf: DAY, statements: ledgerStatementsFor(snapshot, closed.filter((c) => c.propertyId === propertyId), heating.filter((c) => plantIds.has(c.plantId)), span.to) })
+}
+
+// Die nachgezahlten Vorauszahlungen eines Objekts frisch gerechnet, wie `computeLedgerFacts` in index.ts vor #651.
+function freshLater(stock: LedgerSource | Awaited<ReturnType<typeof readStock>>, propertyId: string, asOf: string): string {
+  const year = Number(asOf.slice(0, 4))
+  const snapshot = snapshotFor(stock, propertyId, calendarYearPeriod(year))
+  const plantIds = new Set((snapshot.heatingPlants ?? []).map((p) => p.id))
+  const closed: readonly (ClosedForLedger & { propertyId: string })[] = stock.closedSettlements
+  const heating: readonly (ClosedForLedger & { plantId: string })[] = stock.closedHeatingSettlements
+  const statements = ledgerStatementsFor(snapshot, closed.filter((c) => c.propertyId === propertyId), heating.filter((c) => plantIds.has(c.plantId)), `${year + 1}-12-31`, propertyId)
+  return JSON.stringify([...laterPrepayments(snapshot, statements, asOf)])
+}
+
+// Je Objekt die Zeiträume mit Beginn 2024 und 2025 abgeschlossen (eingefrorener Stand aus `computeSettlement`), einige
+// davon versandt. Ein Teil der Zahlungen fehlt, damit es Rückstände gibt, über die die Abrechnungen entscheiden
+// (Abrechnungsreife, angerechnete Vorauszahlungen).
+function withClosed(source: TaxSource, rnd: () => number): LedgerSource {
+  const stock = { ...source, payments: source.payments.filter(() => rnd() >= 0.2) }
+  const closedSettlements: ClosedArchive[] = []
+  const periods = [TAX_STOCK_PROPERTY, TAX_STOCK_SECOND, P3].flatMap((P) => periodsBetween(rulesOf(stock.properties?.find((p) => p.id === P)), '2024-01-01', '2025-12-31')
+    .filter((x) => x.from >= '2024-01-01').map((period) => ({ P, period })))
+  for (const { P, period } of periods) {
+    let settlement: ReturnType<typeof computeSettlement>
+    try {
+      settlement = computeSettlement(snapshotFor(stock, P, period), { asOf: DAY })
+    } catch {
+      continue
+    }
+    closedSettlements.push({
+      id: `abschluss-${P}-${period.key}`, propertyId: P, period: period.key, closedAt: `${period.to}T10:00:00.000Z`, sentAt: rnd() < 0.5 ? period.to : null,
+      selfUsedShareCents: 0, prepaymentCents: settlement.statements.reduce((a, st) => a + st.prepaymentCents, 0), prepaymentOverridden: false, settlement,
+    })
+  }
+  // Heizkostenabrechnungen schließt der Generator keine ab; leer, aber im Typ des Mietkontos.
+  const closedHeatingSettlements: ClosedHeatingArchive[] = []
+  return deepFreeze({ ...stock, closedSettlements, closedHeatingSettlements })
+}
+
+const LEDGER_MUTATIONS: readonly [string, (stock: LedgerSource, rnd: () => number) => LedgerSource][] = [
+  ...MUTATIONS.map(([name, mutate]): [string, (stock: LedgerSource, rnd: () => number) => LedgerSource] => [name, (s, rnd) => deepFreeze({ ...mutate(s, rnd), closedSettlements: s.closedSettlements, closedHeatingSettlements: s.closedHeatingSettlements })]),
+  ['Versanddatum einer Abrechnung', (s, rnd) => {
+    const i = indexIn(s.closedSettlements.length, rnd)
+    return deepFreeze({ ...s, closedSettlements: structuredClone(s.closedSettlements).map((c, k) => (k === i ? { ...c, sentAt: c.sentAt === null ? '2026-04-01' : null } : c)) })
+  }],
+  ['Abschluss aufgehoben', (s, rnd) => {
+    const i = indexIn(s.closedSettlements.length, rnd)
+    return deepFreeze({ ...s, closedSettlements: structuredClone(s.closedSettlements).filter((_, k) => k !== i) })
+  }],
+]
+
+test('Mietkonto je Objekt: ein Schreiben an einem anderen Objekt lässt das Gemerkte stehen, eines am Objekt rechnet neu', () => {
+  const before = withClosed(threeProperties(21), makeRng(21))
+  assert.ok(before.closedSettlements.length > 0, 'abgeschlossene Abrechnungen im Bestand')
+  const ledger = rentLedgerOfStock(before, TAX_STOCK_PROPERTY, 2026, DAY)
+  assert.equal(JSON.stringify(ledger), JSON.stringify(freshLedger(before, TAX_STOCK_PROPERTY, 2026)))
+  const other = deepFreeze({ ...before, payments: structuredClone(before.payments).map((p) => (narrowToProperty(before, P3).payments.some((x) => x.id === p.id) ? { ...p, amountCents: p.amountCents + 1 } : p)) })
+  assert.equal(rentLedgerOfStock(other, TAX_STOCK_PROPERTY, 2026, DAY), ledger, 'nicht neu gerechnet')
+  const own = narrowToProperty(before, TAX_STOCK_PROPERTY).payments[0] ?? assert.fail('eine Zahlung im ersten Objekt')
+  const same = deepFreeze({ ...other, payments: structuredClone(other.payments).map((p) => (p.id === own.id ? { ...p, amountCents: p.amountCents + 5_000 } : p)) })
+  const again = rentLedgerOfStock(same, TAX_STOCK_PROPERTY, 2026, DAY)
+  assert.notEqual(again, ledger)
+  assert.equal(JSON.stringify(again), JSON.stringify(freshLedger(same, TAX_STOCK_PROPERTY, 2026)))
+})
+
+// Durchsicht: Ein Abschluss, dessen Versanddatum oder Wegfall das Mietkonto ändert, rechnet das Gemerkte neu. Gesucht
+// wird ein Fall, in dem es das frisch gerechnete Mietkonto wirklich ändert; sonst prüfte der Test nichts.
+test('Mietkonto je Objekt: Versanddatum und Aufheben eines Abschlusses rechnen das Gemerkte neu', () => {
+  let found = 0
+  for (let seed = 40; seed < 60 && found < 2; seed++) {
+    const stock = withClosed(threeProperties(seed), makeRng(seed))
+    for (const [i, closed] of stock.closedSettlements.entries()) {
+      for (const year of [2024, 2025, 2026]) {
+        const P = closed.propertyId
+        const toggled = deepFreeze({ ...stock, closedSettlements: structuredClone(stock.closedSettlements).map((c, k) => (k === i ? { ...c, sentAt: c.sentAt === null ? c.period.slice(0, 4) + '-12-31' : null } : c)) })
+        const removed = deepFreeze({ ...stock, closedSettlements: structuredClone(stock.closedSettlements).filter((_, k) => k !== i) })
+        for (const after of [toggled, removed]) {
+          const before = outcome(() => freshLedger(stock, P, year))
+          const fresh = outcome(() => freshLedger(after, P, year))
+          if (before === fresh || before.startsWith('Fehler')) continue
+          assert.equal(outcome(() => rentLedgerOfStock(stock, P, year, DAY)), before, `vorher: Startwert ${seed}, ${P}, ${year}`)
+          assert.equal(outcome(() => rentLedgerOfStock(after, P, year, DAY)), fresh, `nachher: Startwert ${seed}, ${P}, ${year}`)
+          assert.equal(outcome(() => JSON.stringify([...laterPrepaymentsOfProperty(after, P, DAY)])), outcome(() => freshLater(after, P, DAY)), `Nachgezahltes: Startwert ${seed}, ${P}`)
+          found++
+        }
+      }
+    }
+  }
+  assert.ok(found > 0, 'ein Abschluss, der das Mietkonto ändert')
+})
+
+test('Mietkonto je Objekt gleicht nach zufälligen Schreibvorgängen immer dem frisch gerechneten (nachgebauter Bestand)', () => {
+  const properties = [TAX_STOCK_PROPERTY, TAX_STOCK_SECOND, P3]
+  let reused = 0
+  for (let seed = 1; seed <= 3; seed++) {
+    const rnd = makeRng(seed * 4_441 + 7)
+    let stock = withClosed(threeProperties(seed + 30), rnd)
+    let last = new Map<string, unknown>()
+    for (let step = 0; step < 16; step++) {
+      const [name, mutate] = pick(LEDGER_MUTATIONS, rnd)
+      stock = mutate(stock, rnd)
+      const year = pick([2025, 2026, 2027], rnd)
+      const now = new Map<string, unknown>()
+      for (const P of properties) {
+        const at = `Startwert ${seed}, Schritt ${step} (${name}), ${P}, ${year}`
+        assert.equal(outcome(() => rentLedgerOfStock(stock, P, year, DAY)), outcome(() => freshLedger(stock, P, year)), `Mietkonto: ${at}`)
+        const asOf = `${year}-${DAY.slice(5)}`
+        assert.equal(outcome(() => JSON.stringify([...laterPrepaymentsOfProperty(stock, P, asOf)])), outcome(() => freshLater(stock, P, asOf)), `Nachgezahltes: ${at}`)
+        try {
+          const value = rentLedgerOfStock(stock, P, year, DAY)
+          if (last.get(`${P}:${year}`) === value) reused++
+          now.set(`${P}:${year}`, value)
+        } catch {
+          // ein Objekt, das sich nicht rechnen lässt, hat nichts Gemerktes
+        }
+      }
+      last = now
+    }
+  }
+  assert.ok(reused > 0, 'das Gemerkte eines nicht berührten Objekts wird übernommen')
+})
+
 // ---------- Zufällige Schreibvorgänge an einer echten Datenbank ----------
 
 async function withDatabase(work: (opened: OpenedDatabase) => Promise<void>): Promise<void> {
@@ -304,7 +443,10 @@ test('Gemerktes je Objekt gleicht nach zufälligen Schreibvorgängen immer dem f
     for (let step = 0; step < 24; step++) {
       // Vor dem Schreiben gelesen und gerechnet, damit es etwas Gemerktes gibt, das bleiben könnte.
       const before = await opened.read((db) => readStock(db))
-      for (const P of properties) settlementOfStock(before, P, period, DAY)
+      for (const P of properties) {
+        settlementOfStock(before, P, period, DAY)
+        rentLedgerOfStock(before, P, 2025, DAY)
+      }
       const [name, write] = pick(writes, rnd)
       await opened.write(write)
       const stock = await opened.read((db) => readStock(db))
@@ -314,6 +456,8 @@ test('Gemerktes je Objekt gleicht nach zufälligen Schreibvorgängen immer dem f
         assert.equal(outcome(() => settlementOfStock(stock, P, period, DAY)), outcome(() => computeSettlement(snapshotFor(fresh, P, period), { asOf: DAY })), `Abrechnung: ${at}`)
         assert.equal(outcome(() => consumptionOfStock(stock, P, period, DAY)), outcome(() => consumptionOverview(snapshotFor(fresh, P, period), { asOf: DAY })), `Verbrauch: ${at}`)
         assert.equal(outcome(() => taxReportOfStock(stock, P, 2025, DAY)), outcome(() => taxReportFor(fresh, P, 2025, undefined, { asOf: DAY })), `Steuer: ${at}`)
+        assert.equal(outcome(() => rentLedgerOfStock(stock, P, 2025, DAY)), outcome(() => freshLedger(fresh, P, 2025)), `Mietkonto: ${at}`)
+        assert.equal(outcome(() => JSON.stringify([...laterPrepaymentsOfProperty(stock, P, DAY)])), outcome(() => freshLater(fresh, P, DAY)), `Nachgezahltes: ${at}`)
         // #1067: Übersicht der Mieterhöhungen, gemerkt nur ohne Vergleichsmiete
         assert.equal(outcome(() => rentIncreaseOverviewOfStock(stock, P, DAY, null)), outcome(() => rentIncreaseOverviewOfStock(structuredClone(fresh), P, DAY, null)), `Mieterhöhungen: ${at}`)
       }
