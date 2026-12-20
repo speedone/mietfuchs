@@ -15,7 +15,7 @@ import {
 } from '../globalSearch'
 
 const DEBOUNCE_MS = 150
-export const EMPTY_TEXT = 'Nichts gefunden. Gesucht wird in Namen, Wohnungen, Rechnungen, Beträgen, Daten, Dokumenten und im Lexikon.'
+export const EMPTY_TEXT = 'Nichts gefunden. Gesucht wird in Namen, Wohnungen, Rechnungen, Beträgen, Daten, Dokumenten, Anleitungen und im Lexikon.'
 
 type Props = {
   open: boolean
