@@ -3,7 +3,9 @@
 // drei gemeinsamen Vergleichswohnungen, eigene Merkmale), gerechnet mit `planEarliestRentIncrease`. Die Gruppe steht
 // nirgends gespeichert; jedes Schreiben wird ein eigenes Verlangen mit eigener eingefrorener Grundlage (index.ts).
 import type { Property, RentCapAnswer, RentComparable, RentIncreaseGroupMember, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreasePlan, RentIncreaseRequest, Tenancy, Unit } from '../../shared/types.ts'
-import { planEarliestRentIncrease, rentIncreaseRequestOf, type RentIncreaseInput } from './rentIncrease.ts'
+import { planEarliestRentIncrease, rentIncreaseRequestOf, staggeredOverview, type RentIncreaseInput, type RentIncreaseTenancy } from './rentIncrease.ts'
+import { monthName } from '../../shared/monthlyInfo.ts'
+import { compareText } from './apportion.ts'
 import { rentEquipmentIdsOf } from '../../shared/rentEquipment.ts'
 
 // Mehr Mitglieder schickt keine Oberfläche; die Grenze hält eine Anfrage klein (eine Transaktion, ein Verlaufseintrag).
@@ -94,8 +96,10 @@ export function groupComparableProblem(comparables: readonly RentComparable[], m
 const isRoom = (u: Pick<Unit, 'parentUnitId'>): boolean => u.parentUnitId != null && u.parentUnitId !== ''
 
 // Eine Gruppe, die sich so nicht rechnen lässt: zu klein, ein Mietverhältnis doppelt, eines ohne Vergleichsmiete,
-// Zimmer und Wohnungen gemischt (sie haben verschiedene Vergleichswohnungen, #793).
-export function groupShapeProblem(members: readonly { tenancy: Pick<Tenancy, 'id' | 'tenantName' | 'rentKind'>; unit: Pick<Unit, 'parentUnitId'> }[]): string | null {
+// Zimmer und Wohnungen gemischt (sie haben verschiedene Vergleichswohnungen, #793). Eine Staffelmiete schließt die
+// Erhöhung nur während der Laufzeit aus (§ 557a Abs. 2 Satz 2 BGB, Integrationsdurchsicht S2): mit der Regel und dem
+// Satz des Fensters (`planComparison`), gemessen am Zugang der Gruppe (ohne Angabe heute).
+export function groupShapeProblem(members: readonly { tenancy: RentIncreaseTenancy & Pick<Tenancy, 'tenantName'>; unit: Pick<Unit, 'parentUnitId'> }[], receivedOn: string): string | null {
   if (members.length < 2) return 'Eine Gruppe hat mindestens zwei Mietverhältnisse. Für ein einzelnes öffnen Sie das Fenster „Mieterhöhung“ in seiner Zeile.'
   if (members.length > GROUP_MAX_MEMBERS) return `Eine Gruppe hat höchstens ${GROUP_MAX_MEMBERS} Mietverhältnisse.`
   const seen = new Set<string>()
@@ -103,8 +107,13 @@ export function groupShapeProblem(members: readonly { tenancy: Pick<Tenancy, 'id
     if (seen.has(m.tenancy.id)) return `Das Mietverhältnis ${m.tenancy.tenantName} steht zweimal in der Gruppe.`
     seen.add(m.tenancy.id)
     const kind = m.tenancy.rentKind
-    if (kind !== 'free') {
-      const what = kind === 'index' ? 'eine Indexmiete (§ 557b BGB)' : kind === 'staggered' ? 'eine Staffelmiete (§ 557a BGB)' : 'keine Angabe zur Art der Miete'
+    if (kind === 'staggered') {
+      const last = staggeredOverview(m.tenancy, receivedOn, null).lastFrom
+      if (last !== null && compareText(receivedOn.slice(0, 7), last) <= 0) {
+        return `${m.tenancy.tenantName}: Während der Laufzeit der Staffelmiete ist eine Erhöhung bis zur Vergleichsmiete ausgeschlossen (§ 557a Abs. 2 Satz 2 BGB). Die letzte Stufe gilt ab ${monthName(last)}; nehmen Sie das Mietverhältnis heraus.`
+      }
+    } else if (kind !== 'free') {
+      const what = kind === 'index' ? 'eine Indexmiete (§ 557b BGB)' : 'keine Angabe zur Art der Miete'
       return `${m.tenancy.tenantName}: Das Mietverhältnis hat ${what}. In der Gruppe steht nur eine Erhöhung auf die Vergleichsmiete; nehmen Sie es heraus.`
     }
   }

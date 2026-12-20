@@ -31,9 +31,10 @@ alle Entwürfe oder keiner, ein Eintrag im Verlauf („Mieterhöhungen für mehr
 ## 2. Ablauf
 
 1. **Übersicht** (#1067): neue erste Spalte mit Auswahlkästchen je Zeile, oben „Alle auswählen“ wie auf der Seite
-   Kosten (#1012, `SelectAllRow`). Wählbar sind Zeilen mit Vergleichsmiete (`rentKind` frei), Stand „Jetzt möglich“,
+   Kosten (#1012, `SelectAllRow`). Wählbar sind Zeilen mit Vergleichsmiete (`rentKind` frei, oder Staffelmiete nach der letzten Stufe,
+   Integrationsdurchsicht S2), Stand „Jetzt möglich“,
    „Später möglich“ oder „Nicht möglich“ unter Vorbehalt der Vergleichsmiete (ohne eingegebene Vergleichsmiete kann
-   der Mehrbetrag noch steigen); nicht wählbar: Indexmiete, Staffelmiete, ausgeschlossen, Angaben fehlen, Verlangen
+   der Mehrbetrag noch steigen); nicht wählbar: Indexmiete, Staffelmiete während der Laufzeit (§ 557a Abs. 2 Satz 2 BGB), ausgeschlossen, Angaben fehlen, Verlangen
    offen (der Grund steht im `title` und als Text für Vorleser). Über der Tabelle, sobald etwas gewählt ist:
    „Gruppe bilden (N)“. Eine Gruppe hat mindestens zwei Mitglieder; ein einzelnes Mietverhältnis geht über
    „Mieterhöhung“ in der Zeile.

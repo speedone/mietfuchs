@@ -81,6 +81,8 @@ export default function RentIncreaseOverviewDrawer({ comparisonText, onCompariso
   const { state, retry } = useLoad(load)
 
   const withComparison = data?.comparisonCentsPerM2 != null
+  // Der Tag der Rechnung des Servers: Ob die letzte Stufe einer Staffel vorbei ist, misst die Auswahl an ihm (Integrationsdurchsicht S2)
+  const today = data?.today ?? ''
   const rows = useMemo(() => overviewViewRows(data?.rows ?? [], minimum, withComparison), [data, minimum, withComparison])
   const spec = useMemo(() => overviewSpec({ all }), [all])
   const view = useTableView({ id: 'mieterhoehungen', rows, spec, scopes: several ? SCOPES : [], defaultScope: 'property' })
@@ -88,7 +90,7 @@ export default function RentIncreaseOverviewDrawer({ comparisonText, onCompariso
 
   // #1044: Auswahl für eine Gruppe, gehalten über den Schlüssel; was aus der Ansicht fällt (Filter, Umfang), ist nicht gewählt
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
-  const selectable = useMemo(() => view.rows.filter((r) => groupSelectable(r) === null).map((r) => r.key), [view.rows])
+  const selectable = useMemo(() => view.rows.filter((r) => groupSelectable(r, today) === null).map((r) => r.key), [view.rows, today])
   const selecting = selectable.length >= 2
   const chosen = keepPresent(selected, selecting ? selectable : [])
   const chosenRows = view.rows.filter((r) => chosen.has(r.key))
@@ -106,7 +108,7 @@ export default function RentIncreaseOverviewDrawer({ comparisonText, onCompariso
   const row = (r: OverviewViewRow) => {
     const amount = increaseText(r, withComparison)
     const elsewhere = r.propertyId !== property?.id
-    const reason = selecting ? groupSelectable(r) : null
+    const reason = selecting ? groupSelectable(r, today) : null
     // Das Kästchen in der ersten Zelle, damit es am Handy im Titel der Karte steht (wie Kosten)
     const select = selecting && (
       <label className="row-select no-print" title={reason ?? undefined}>

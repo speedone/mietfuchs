@@ -4169,7 +4169,7 @@ async function groupContextsOf(db: Executor, body: RentIncreaseGroupBody): Promi
     if (!ctx) throw new RentIncreaseError(404, NO_TENANCY)
     out.push({ member, ctx })
   }
-  const shape = groupShapeProblem(out.map((g) => g.ctx))
+  const shape = groupShapeProblem(out.map((g) => g.ctx), body.shared.receivedOn ?? today())
   if (shape) throw new RentIncreaseError(400, shape)
   return out
 }

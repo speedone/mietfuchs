@@ -68,12 +68,18 @@ test('#1044 Sperre: keine Wohnung der Gruppe als Vergleichswohnung, auch nicht e
 
 test('#1044 Gruppe: mindestens zwei, jedes Mietverhältnis einmal, nur Vergleichsmiete, Zimmer und Wohnungen nicht gemischt', () => {
   const m = (id: string, over: Partial<Tenancy> = {}, u: Partial<Unit> = {}) => ({ tenancy: tenancyOf(id, `u${id}`, over), unit: unitOf(`u${id}`, u) })
-  assert.equal(groupShapeProblem([m('1'), m('2')]), null)
-  assert.match(groupShapeProblem([m('1')]) ?? '', /mindestens zwei/)
-  assert.match(groupShapeProblem([m('1'), m('1')]) ?? '', /zweimal/)
-  assert.match(groupShapeProblem([m('1'), m('2', { rentKind: 'index' })]) ?? '', /Mieter 2.*Indexmiete/)
-  assert.match(groupShapeProblem([m('1'), m('2', { rentKind: 'staggered' })]) ?? '', /Staffelmiete/)
-  assert.match(groupShapeProblem([m('1'), m('2', {}, { parentUnitId: 'ux' })]) ?? '', /Zimmer und Wohnungen/)
+  const T = '2026-11-20'
+  assert.equal(groupShapeProblem([m('1'), m('2')], T), null)
+  assert.match(groupShapeProblem([m('1')], T) ?? '', /mindestens zwei/)
+  assert.match(groupShapeProblem([m('1'), m('1')], T) ?? '', /zweimal/)
+  assert.match(groupShapeProblem([m('1'), m('2', { rentKind: 'index' })], T) ?? '', /Mieter 2.*Indexmiete/)
+  assert.match(groupShapeProblem([m('1'), m('2', {}, { parentUnitId: 'ux' })], T) ?? '', /Zimmer und Wohnungen/)
+  // Integrationsdurchsicht S2: Eine Staffelmiete schließt § 558 nur während der Laufzeit aus (§ 557a Abs. 2 Satz 2 BGB),
+  // wie im Fenster: nach der letzten Stufe gehört sie in die Gruppe, während der Laufzeit nicht, mit dem Satz des Fensters
+  const steps = (last: string) => [{ from: '2020-01', monthlyCents: 50000, reason: 'staggered' as const }, { from: last, monthlyCents: 52000, reason: 'staggered' as const }]
+  assert.equal(groupShapeProblem([m('1'), m('2', { rentKind: 'staggered', baseRents: steps('2025-01') })], T), null)
+  assert.equal(groupShapeProblem([m('1'), m('2', { rentKind: 'staggered', baseRents: steps('2027-01') })], T),
+    'Mieter 2: Während der Laufzeit der Staffelmiete ist eine Erhöhung bis zur Vergleichsmiete ausgeschlossen (§ 557a Abs. 2 Satz 2 BGB). Die letzte Stufe gilt ab Januar 2027; nehmen Sie das Mietverhältnis heraus.')
 })
 
 test('#1044 Rumpf der Anfrage: gemeinsame Angaben und Mitglieder geprüft, falsche Arten als Satz', () => {

@@ -2311,7 +2311,9 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   (`rentDraftSourcesOf`) einmal je Anfrage. **Sperre** (`groupComparableProblem`, Regel von Mietfuchs, kein
   Gesetz): Eine Vergleichswohnung aus dem Bestand darf keine Wohnung eines angehakten Mitglieds sein, kein Zimmer darin
   und nicht die Wohnung um ein Zimmer (`groupTakenUnitIds`); das Fenster „Mieterhöhung“ lehnt seit #1044 ebenso die eigene
-  Wohnung ab (`mode: 'single'`). Nur Vergleichsmiete und freie Miete (`groupShapeProblem`), Zimmer und Wohnungen nicht
+  Wohnung ab (`mode: 'single'`). Nur Vergleichsmiete: freie Miete und eine Staffelmiete nach ihrer letzten Stufe, gemessen am Zugang der Gruppe (ohne
+  Angabe heute), während der Laufzeit gesperrt mit dem Satz des Fensters (§ 557a Abs. 2 Satz 2 BGB, `groupShapeProblem`,
+  Integrationsdurchsicht S2; die Auswahl in der Übersicht misst am `today` der Übersicht), Zimmer und Wohnungen nicht
   gemischt, höchstens `GROUP_MAX_MEMBERS`. Ein qualifizierter Mietspiegel geht nicht in der Gruppe
   (`GROUP_QUALIFIED_SURVEY` in shared/rentIncreaseGroup.ts): Seine Einordnung ist je Wohnung verschieden. Im Generator des
   Rücksprungs (testing/revertFlows.ts) als eigener Schritt.
