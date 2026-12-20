@@ -319,9 +319,16 @@ test('Mieterhöhung: eine schon eingetragene Stufe ab dem Monat des Wirksamwerde
   assert.equal(p.state, 'blocked', p.reasons.join(' '))
   assert.ok(said(p, /In der Kaltmiete-Staffel steht schon eine Stufe ab März 2027\. Eine Erhöhung ab Februar 2027 ist so nicht möglich/), p.reasons.join(' '))
   const index = indexTenancy([{ from: '2015-01', monthlyCents: 68500, index: { month: '2014-12', value: 94.2, base: 2020 } }, { from: '2027-01', monthlyCents: 69000, reason: 'modernization' }])
-  const q = plan({ kind: 'index', ...confirmed, receivedOn: '2026-11-20', toIndex: { month: '2026-10', value: 106.1, base: 2020 } }, index)
+  // Ein gewählter Monat vor der Stufe sperrt bei der Indexmiete wie bei der Vergleichsmiete
+  const q = plan({ kind: 'index', ...confirmed, receivedOn: '2026-11-20', effectiveFrom: '2027-01', toIndex: { month: '2026-10', value: 106.1, base: 2020 } }, index)
   assert.equal(q.state, 'blocked')
   assert.ok(said(q, /schon eine Stufe ab Januar 2027/), q.reasons.join(' '))
+  // Ohne gewählten Monat liegt das Wirksamwerden hinter der Stufe (`monthAfterSteps`, Integrationsdurchsicht #1067 S1);
+  // die Miete beruht dann auf der Modernisierung, und die Rechnung sperrt mit diesem Satz
+  const r = plan({ kind: 'index', ...confirmed, receivedOn: '2026-11-20', toIndex: { month: '2026-10', value: 106.1, base: 2020 } }, index)
+  assert.equal(r.effectiveFrom, '2027-02')
+  assert.equal(r.state, 'blocked')
+  assert.ok(said(r, /beruht auf einer Erhöhung wegen Modernisierung/), r.reasons.join(' '))
 })
 
 test('Mieterhöhung: Ende des Mietverhältnisses vor dem Wirksamwerden sperrt', () => {

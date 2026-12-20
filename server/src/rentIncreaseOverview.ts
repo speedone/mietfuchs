@@ -43,6 +43,9 @@ const rentAt = (rents: readonly RentEntry[], month: string): number | null => {
   return found?.monthlyCents ?? null
 }
 
+// Der Satz der Rechnung, wenn der Höchstbetrag nicht über der bisherigen Miete liegt (planComparison in rentIncrease.ts)
+const isMaxSentence = (reason: string): boolean => reason.startsWith('Der Höchstbetrag von ')
+
 export type OverviewStatus = { status: RentIncreaseOverviewStatus; needs: RentIncreaseNeed[]; reason: string | null; increaseCents: number | null; amountKnown: boolean }
 
 // Der Stand einer Zeile aus dem Plan, ohne etwas neu zu prüfen. „Nicht möglich“ am Betrag: Höchstbetrag (ohne
@@ -53,10 +56,14 @@ export function statusOf(plan: RentIncreasePlan, rentKind: Tenancy['rentKind'], 
   const amountKnown = rentKind !== 'index' && !needs.some((n) => UNKNOWN_BASIS.has(n))
   const current = plan.currentCents
   const limit = plan.maxCents ?? plan.cap?.limitCents ?? null
-  const increaseCents = !amountKnown || limit === null || current === null ? null : limit - current
+  // Nie ein negativer Betrag (Integrationsdurchsicht S1): nicht über der bisherigen Miete heißt 0
+  const increaseCents = !amountKnown || limit === null || current === null ? null : Math.max(0, limit - current)
   if (plan.state === 'blocked') {
     const reasons = blockReasonsOf(plan)
-    const notAbove = plan.maxCents !== null && current !== null && plan.maxCents <= current
+    // „Nicht möglich“ am Betrag nur, wenn der Höchstbetrag die einzige Sperre ist (Integrationsdurchsicht S1): Eine andere
+    // (Ausschluss im Vertrag, Ende vor dem Wirksamwerden) bleibt „ausgeschlossen“ mit ihrem Satz, auch wenn die
+    // Rechnung danach einen Höchstbetrag unter der bisherigen Miete ergibt.
+    const notAbove = plan.maxCents !== null && current !== null && plan.maxCents <= current && reasons.length > 0 && reasons.every(isMaxSentence)
     // Ausgeschlossen heißt: kein Betrag, auch wenn die Rechnung nach der Sperre weiterrechnet (Durchsicht M1)
     if (!notAbove) return { status: 'excluded', needs, reason: reasons[0] ?? null, increaseCents: null, amountKnown: false }
     return { status: 'notAbove', needs, reason: reasons.at(-1) ?? null, increaseCents, amountKnown }

@@ -2283,7 +2283,10 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   **keine zweite Rechnung**. Je laufendem Mietverhältnis über Wohnraum `planEarliestRentIncrease` (rentIncrease.ts): der
   Plan zum heutigen Zugang, liegt der früheste danach, noch einmal zu ihm. Seit #1067 legt die Vergleichsmiete ohne
   gewählten Monat das Wirksamwerden hinter eine schon eingetragene Stufe (künftige Modernisierung; `monthAfterSteps` wie
-  im Cockpit), im Fenster wie in der Übersicht; ein gewählter Monat davor sperrt weiter, die Indexmiete bleibt wie sie war. Die Übersicht nimmt die drei Bestätigungen an
+  im Cockpit), im Fenster wie in der Übersicht; ein gewählter Monat davor sperrt weiter; ebenso die Indexmiete (Integrationsdurchsicht S1), deren Miete danach
+  auf der Modernisierung beruht: Fenster und Übersicht sperren mit Satz, das Cockpit nennt dann keinen Termin. „Nicht über
+  der bisherigen Miete“ (`notAbove`) nur, wenn der Höchstbetrag die einzige Sperre ist, sonst „ausgeschlossen“ mit dem
+  ersten Grund; nie ein negativer Mehrbetrag. Die Übersicht nimmt die drei Bestätigungen an
   (`overviewRequest`), kennt sonst nur ihre eine Vergleichsmiete je m²; ohne sie trägt die Kappungsgrenze allein (der
   Plan setzt `cap` seit #1067 auch ohne Vergleichsmiete). Fehlt die Miete am Stichtag, steht „Angaben fehlen“ ohne
   Betrag, nichts geraten; ebenso ohne Art der Miete oder Antwort zum Ausschluss. Den Grund einer Sperre nennt
