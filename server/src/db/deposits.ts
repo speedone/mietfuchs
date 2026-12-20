@@ -80,6 +80,16 @@ function mergeEntry(current: DepositEntry | null, id: string, body: unknown): De
     throw new DepositError(400, 'Einen Zweck gibt es nur bei einer Verrechnung. Bitte wählen Sie die Art „Verrechnung“ oder lassen Sie den Zweck leer.')
   }
 
+  // #900: Bei Schaden und Sonstigem wahlweise die Forderung, mit der verrechnet wird. Ob es sie beim Mietverhältnis gibt,
+  // prüft die gebundene Zahlung (repository.ts, `claimDesignationProblem`), auf demselben Weg wie eine Zahlung.
+  const claimField = fieldOf(body, 'designatedClaim')
+  const claimRaw = claimField.given ? claimField.value : current?.designatedClaim
+  if (claimRaw !== undefined && claimRaw !== null && typeof claimRaw !== 'string') throw new DepositError(400, 'Die Forderung ist unbekannt. Bitte wählen Sie sie neu.')
+  const designatedClaim = typeof claimRaw === 'string' && claimRaw !== '' ? claimRaw : undefined
+  if (designatedClaim !== undefined && !(kind === 'applied' && (purpose === 'damage' || purpose === 'other'))) {
+    if (claimField.given) throw new DepositError(400, 'Eine Forderung gibt es nur bei einer Verrechnung mit Schaden oder Sonstigem.')
+  }
+
   const noteField = fieldOf(body, 'note')
   const noteRaw = noteField.given ? noteField.value : current?.note
   const note = typeof noteRaw === 'string' ? noteRaw.trim() : ''
@@ -88,6 +98,7 @@ function mergeEntry(current: DepositEntry | null, id: string, body: unknown): De
   return {
     id, tenancyId, date, kind, amountCents,
     ...(purpose ? { purpose } : {}),
+    ...(designatedClaim !== undefined && kind === 'applied' && (purpose === 'damage' || purpose === 'other') ? { designatedClaim } : {}),
     ...(note ? { note } : {}),
   }
 }
@@ -132,15 +143,20 @@ export async function listDepositEntries(db: Executor, propertyId: string): Prom
   return (await readDepositEntries(db)).filter((e) => inProperty.has(e.tenancyId))
 }
 
-// Legt eine Verrechnung mit Miete oder Abrechnung eine Zahlung an? Dann mit welcher Art.
-const boundKind = (e: Pick<DepositEntry, 'kind' | 'purpose'>): 'rent' | 'settlement' | null =>
-  e.kind === 'applied' && (e.purpose === 'rent' || e.purpose === 'settlement') ? e.purpose : null
+// Legt eine Verrechnung eine Zahlung an? Dann mit welcher Art: mit Miete oder Abrechnung immer, mit Schaden oder Sonstigem
+// nur, wenn sie einer Forderung gilt (#900; Art „Forderung“, sie mindert deren offenen Betrag und zählt in der Steuer wie
+// eine Zahlung darauf, BFH IX R 48/96).
+type BoundKind = 'rent' | 'settlement' | 'tenantClaim'
+const boundKind = (e: Pick<DepositEntry, 'kind' | 'purpose' | 'designatedClaim'>): BoundKind | null =>
+  e.kind !== 'applied' ? null
+    : e.purpose === 'rent' || e.purpose === 'settlement' ? e.purpose
+      : (e.purpose === 'damage' || e.purpose === 'other') && e.designatedClaim !== undefined ? 'tenantClaim' : null
 export const BOUND_PAYMENT_NOTE = 'Aus der Kaution verrechnet'
 
 // Die gebundene Zahlung anlegen, durch denselben Weg wie POST /api/payments.
-async function insertBoundPayment(tx: Executor, e: DepositEntry, kind: 'rent' | 'settlement', newId: () => string): Promise<string> {
+async function insertBoundPayment(tx: Executor, e: DepositEntry, kind: BoundKind, newId: () => string): Promise<string> {
   const paymentId = newId()
-  await insertEntityIn(tx, 'payments', paymentId, { tenancyId: e.tenancyId, date: e.date, amountCents: e.amountCents, kind, note: BOUND_PAYMENT_NOTE })
+  await insertEntityIn(tx, 'payments', paymentId, { tenancyId: e.tenancyId, date: e.date, amountCents: e.amountCents, kind, ...(kind === 'tenantClaim' ? { designatedClaim: e.designatedClaim } : {}), note: BOUND_PAYMENT_NOTE })
   return paymentId
 }
 
@@ -196,7 +212,11 @@ export async function updateDepositEntry(db: Database, id: string, body: unknown
     let after: DepositEntry = merged
     if (before.paymentId && kind) {
       // Eine Zahlung aus der Abrechnung gilt keinem Monat (repository.ts); der Monat laut Verwendungszweck fällt dann weg.
-      await replaceBoundPaymentIn(tx, before.paymentId, { date: merged.date, amountCents: merged.amountCents, kind, ...(kind === 'settlement' ? { designatedMonth: null } : {}) })
+      // Eine Zahlung auf eine Forderung ebenso; ihre Forderung folgt der Verrechnung (#900).
+      await replaceBoundPaymentIn(tx, before.paymentId, {
+        date: merged.date, amountCents: merged.amountCents, kind, ...(kind !== 'rent' ? { designatedMonth: null } : {}),
+        designatedClaim: kind === 'tenantClaim' ? (merged.designatedClaim ?? null) : null,
+      })
       after = { ...merged, paymentId: before.paymentId }
     } else if (!before.paymentId && kind) {
       after = { ...merged, paymentId: await insertBoundPayment(tx, merged, kind, newId) }

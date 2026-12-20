@@ -816,3 +816,21 @@ test('#890: nennt der Zweck einen Monat, wird er bei einem Teil nicht vorgeschla
   assert.deepEqual(s?.target, RENT_TARGET)
   assert.equal(s?.light, 'green')
 })
+
+// #1035, #900: Eine sonstige Forderung (Kleinreparatur) bekommt einen gelben Vorschlag nur bei genau ihrem
+// offenen Betrag, nur bei genau einer solchen Forderung und nie, wenn der Betrag dem Soll gleicht.
+test('Vorschlag (#1035): Betrag wie genau eine offene sonstige Forderung, nicht wie das Soll: gelb mit Bestimmung', () => {
+  const claims = (list: { designation: string; label: string; openCents: number }[]) => ({ openTenantClaims: (id: string) => (id === 't1' ? list : []) })
+  const hahn = { designation: 'kleinreparatur:k1', label: 'Kleinreparatur: Hahn vom 01.03.2025', openCents: 8000 }
+  assert.deepEqual(suggest(tx('2025-03-20', 8000), ctx(claims([hahn]))), {
+    tenancyId: 't1', target: { type: 'newPayment', kind: 'tenantClaim', designatedClaim: 'kleinreparatur:k1' }, light: 'yellow',
+    reason: 'Betrag wie die offene Forderung „Kleinreparatur: Hahn vom 01.03.2025“. Bitte prüfen Sie.',
+  })
+  // Zwei Forderungen gleicher Höhe: keine Bestimmung von selbst.
+  assert.deepEqual(suggest(tx('2025-03-20', 8000), ctx(claims([hahn, { ...hahn, designation: 'kleinreparatur:k2' }])))?.target, { type: 'newPayment', kind: 'rent' })
+  // Betrag wie das Soll: Miete, grün.
+  assert.deepEqual(suggest(tx('2025-03-03', 80000), ctx(claims([{ ...hahn, openCents: 80000 }])))?.target, { type: 'newPayment', kind: 'rent' })
+  // Eine erfasste Zahlung auf die Forderung in der Nähe: dieselbe Art vorschlagen (Durchsicht des Entwurfs S3).
+  const near = suggest(tx('2025-03-21', 8000), ctx({ payments: [{ id: 'f', tenancyId: 't1', date: '2025-03-10', amountCents: 8000, kind: 'tenantClaim', designatedClaim: 'kleinreparatur:k1' }] }))
+  assert.deepEqual(near?.target, { type: 'newPayment', kind: 'tenantClaim', designatedClaim: 'kleinreparatur:k1' })
+})

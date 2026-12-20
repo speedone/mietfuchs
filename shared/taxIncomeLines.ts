@@ -66,6 +66,8 @@ export type IncomeLineAmounts = {
   vat?: number
   // Erstattungen für Kleinreparaturen (#982), sonstige Einnahmen; nur ≠ 0.
   smallRepair?: number
+  // Zahlungen auf sonstige Forderungen (#900, Schaden, Schlüssel, Sonstiges), soweit sie Einnahmen sind; nur ≠ 0.
+  claims?: number
   totalCents: number
 }
 
@@ -99,6 +101,10 @@ export function incomeLines(report: Pick<TaxReport, 'income'>): IncomeLineAmount
   if (r.smallRepairCents) {
     out.smallRepair = r.smallRepairCents
     out.totalCents += r.smallRepairCents
+  }
+  if (r.claimCents) {
+    out.claims = r.claimCents
+    out.totalCents += r.claimCents
   }
   return out
 }

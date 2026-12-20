@@ -42,7 +42,9 @@ test('Kautionsbuchungen: Bedingungen der Tabelle', async () => {
     assert.throws(() => c.exec(insert('x', `'2025-01-05', 'received', 100, 'damage', NULL`)), /deposit_entries_purpose_valid/)
     assert.throws(() => c.exec(insert('x', `'2025-01-05', 'applied', 100, NULL, NULL`)), /deposit_entries_purpose_valid/)
     assert.throws(() => c.exec(insert('x', `'2025-01-05', 'applied', 100, 'foo', NULL`)), /deposit_entries_purpose_known/)
-    assert.throws(() => c.exec(insert('x', `'2025-01-05', 'applied', 100, 'damage', 'p'`)), /deposit_entries_payment_valid/)
+    // Seit 0159 (#900) trägt auch eine Verrechnung mit Schaden oder Sonstigem eine Zahlung (auf eine Forderung); nur
+    // eine Buchung, die keine Verrechnung ist, nie.
+    assert.throws(() => c.exec(insert('x', `'2025-01-05', 'received', 100, NULL, 'p'`)), /deposit_entries_payment_valid/)
     assert.throws(() => c.exec(insert('x', `'05.01.2025', 'received', 100, NULL, NULL`)), /deposit_entries_date_valid/)
     c.exec(insert('d2', `'2025-06-01', 'applied', 30000, 'rent', 'p'`))
     c.exec(insert('d3', `'2025-07-01', 'applied', 5000, 'damage', NULL`))

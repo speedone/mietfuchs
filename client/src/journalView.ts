@@ -6,6 +6,7 @@ import { fmtDate, fmtEuro } from './api'
 import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS, KEY_LABELS, METER_TYPE_LABELS, PROPERTY_KIND_LABELS } from './types'
 import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, RENT_DUE_LABELS } from './tenancyModel'
 import { PAYMENT_KIND_LABELS } from './paymentForm'
+import { STORED_CLAIM_KIND_LABELS } from './tenantClaimForm'
 import { monthLabel } from './monthText'
 import { DEPOSIT_KIND_LABELS, DEPOSIT_PURPOSE_LABELS } from './depositForm'
 import { indexValueText, RENT_KIND_LABELS, RENT_REASON_LABELS } from './rentKindForm'
@@ -107,6 +108,8 @@ const TABLE_LABELS: Record<string, string> = {
   // #982: Kleinreparaturklausel am Mietverhältnis und die dem Mieter zugeordnete Reparatur an der Position.
   tenancy_small_repair: 'Kleinreparaturklausel',
   cost_item_small_repair: 'Kleinreparatur des Mieters',
+  // #900: Schaden, Schlüssel, Mietrückstand aus einem anderen Programm, Sonstiges.
+  tenant_claims: 'Forderung',
   settings: 'Einstellungen',
   ai_slots: 'KI-Anbieter',
   closed_settlements: 'Abgeschlossene Abrechnung',
@@ -369,6 +372,9 @@ const FIELD_LABELS: Record<string, string> = {
   designated_month: 'Für Monat (laut Verwendungszweck)',
   // #763: die bestimmte Abrechnung einer Zahlung, wie das Feld im Mietkonto; die Antwort beim Einlesen eines Kontoauszugs
   designated_settlement: 'Für Abrechnung',
+  designated_claim: 'Für Forderung',
+  // #900: an der Forderung, ob Zahlungen darauf in der Steuer als Einnahme zählen.
+  taxable: 'Zahlungen zählen als Einnahme',
   designated_component: 'Getilgt wird',
   benefits_confirmed_on: 'Bezug von Bürgergeld oder Sozialhilfe verneint am',
   answer_tenancy_id: 'Beim Einlesen beantwortet: Mietverhältnis',
@@ -534,6 +540,7 @@ const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> 
   bank_transactions: { purpose: {}, set_aside: { transfer: 'Umbuchung zwischen eigenen Konten', notRental: 'gehört nicht zur Vermietung', other: 'anderer Grund' }, answer_as: { rent: 'Miete', deposit: 'Kaution' } },
   properties: { kind: asLabels(PROPERTY_KIND_LABELS) },
   tenancy_small_repair: { year_basis: { cold: 'Nettokaltmiete', gross: 'Miete samt Vorauszahlungen' } },
+  tenant_claims: { kind: STORED_CLAIM_KIND_LABELS },
   // #945: wie in der Auswahl „Zahlungsweg“; ohne Angabe (NULL) ist es Überweisung.
   tenancies: { payment_method: Object.fromEntries(PAYMENT_METHOD_OPTIONS.map((o) => [o.value, o.label])) },
   units: { kind: asLabels(UNIT_KIND_LABELS) },
@@ -579,6 +586,7 @@ const TABLE_FIELD_LABELS: Record<string, Record<string, string>> = {
   cost_item_small_repair: { paid_on: 'Vom Mieter bezahlt am', paid_cents: 'Vom Mieter bezahlter Betrag' },
   cost_item_commercial_share: { mode: 'Vorwegabzug als' },
   damages: { title: 'Titel', status: 'Stand', cause: 'Ursache', equipment_id: 'Gerät', tenancy_id: 'Mietverhältnis', kind: 'Art' },
+  tenant_claims: { date: 'Tag der Forderung', reason: 'Grund', damage_id: 'Schaden', tenancy_id: 'Mietverhältnis' },
 }
 export const fieldLabel = (column: string, table?: string): string => (table ? TABLE_FIELD_LABELS[table]?.[column] : undefined) ?? FIELD_LABELS[column] ?? column
 

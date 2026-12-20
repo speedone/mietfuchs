@@ -48,7 +48,9 @@ export async function readSearchIndex(db: Database, uploadDir: string): Promise<
   const stock = await readStock(db)
   const properties = stock.properties
   const stockPart = onStock(stock, 'search-index', () => buildSearchIndex({
-    ...NONE, properties, units: stock.units, tenancies: stock.tenancies, costItems: stock.costItems, payments: stock.payments,
+    ...NONE, properties, units: stock.units, tenancies: stock.tenancies, costItems: stock.costItems,
+    // #1035: Zahlungen auf Forderungen stehen im Bestand getrennt (`claimPayments`); gefunden werden sie wie jede Zahlung.
+    payments: [...stock.payments, ...stock.claimPayments],
     meters: stock.meters, equipment: stock.equipment ?? [],
   }))
 

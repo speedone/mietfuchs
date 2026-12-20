@@ -208,3 +208,24 @@ test('Zuordnung #769: eine Sammelüberweisung, ein Teil neu, einer mit der erfas
   assert.equal(wrong.problems.length, 1)
   assert.deepEqual(wrong.writes.payments, [])
 })
+
+test('Zuordnung (#1035): Zahlung auf eine Forderung nur mit Bestimmung, ohne Monat; die Forderung prüft der Bestand', () => {
+  const claim = (target: LinkPart['target']): LinkDecision => ({ transactionId: 'x', parts: [{ tenancyId: 't1', amountCents: 8000, target }] })
+  const ok = planBankLinks([claim({ type: 'newPayment', kind: 'tenantClaim', designatedClaim: 'kleinreparatur:k1' })], open(tx('x', 8000)), ctx())
+  assert.deepEqual(ok.problems, [])
+  assert.deepEqual(ok.writes.payments.map((p) => [p.kind, p.designatedClaim]), [['tenantClaim', 'kleinreparatur:k1']])
+  for (const [target, text] of [
+    [{ type: 'newPayment', kind: 'tenantClaim' }, /Für Forderung/],
+    [{ type: 'newPayment', kind: 'tenantClaim', designatedClaim: 'kleinreparatur:k1', designatedMonth: '2025-03' }, /nicht einem Monat/],
+    [{ type: 'newPayment', kind: 'rent', designatedClaim: 'kleinreparatur:k1' }, /Nur eine Zahlung der Art „Forderung“/],
+  ] as const) {
+    const p = planBankLinks([claim(target)], open(tx('x', 8000)), ctx())
+    assert.match(p.problems.map((x) => x.message).join(' '), text, JSON.stringify(target))
+  }
+  const gone = planBankLinks([claim({ type: 'newPayment', kind: 'tenantClaim', designatedClaim: 'kleinreparatur:weg' })], open(tx('x', 8000)), ctx(), () => null, () => 'Diese Kleinreparatur ist keinem Mieter (mehr) zugeordnet.')
+  assert.match(gone.problems[0]?.message ?? '', /keinem Mieter/)
+  // Lesen: Art und Form der Bestimmung.
+  const parsed = parseLinkDecisions([{ transactionId: 'x', parts: [{ tenancyId: 't1', amountCents: 8000, target: { type: 'newPayment', kind: 'tenantClaim', designatedClaim: 'kleinreparatur:k1' } }] }])
+  assert.ok('decisions' in parsed)
+  assert.ok('error' in parseLinkDecisions([{ transactionId: 'x', parts: [{ tenancyId: 't1', amountCents: 8000, target: { type: 'newPayment', kind: 'tenantClaim', designatedClaim: 'quatsch' } }] }]))
+})

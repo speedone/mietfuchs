@@ -93,3 +93,32 @@ test('Kann weg: nur ein verkauftes oder übertragenes Objekt hält Mietverhältn
     }
   }
 })
+
+// #1035 (Durchsicht des Entwurfs S2): Eine Zahlung auf eine Kleinreparatur ist eine Einnahme und verlängert die
+// Aufbewahrung; eine offene Kleinreparatur hält den Ordner wie ein offener Posten.
+test('Kann weg: Erstattung einer Kleinreparatur 2024 gezahlt: ab 01.01.2032; offen: nie', async () => {
+  const withRepair = async (s: Server, gone: Tenancy): Promise<string> => {
+    const [eg] = await s.api<Unit[]>('/api/units')
+    await s.api(`/api/tenancies/${gone.id}`, { method: 'PUT', body: JSON.stringify({ smallRepair: { perRepairCents: 10000, yearCents: 30000 } }) })
+    const item = await post<{ id: string }>(s, '/api/costItems', { period: '2021-01', category: 'Nicht umlagefähig', description: 'Hahn', amountCents: 5000, key: 'direct', directUnitId: eg?.id, smallRepair: { tenancyId: gone.id, repairedOn: '2021-03-01' } })
+    return item.id
+  }
+  for (const [today, expected] of [['2031-01-02', null], ['2032-01-02', '2032-01-01']] as const) {
+    const { s, gone } = await setup(today, '2022-05-10')
+    try {
+      const id = await withRepair(s, gone)
+      await post(s, '/api/payments', { tenancyId: gone.id, date: '2024-02-01', amountCents: 5000, kind: 'tenantClaim', designatedClaim: `kleinreparatur:${id}` })
+      const list = await s.api<Discardable[]>('/api/archive/discardable')
+      assert.deepEqual(list.map((d) => d.from), expected === null ? [] : [expected], today)
+    } finally {
+      s.stop()
+    }
+  }
+  const { s, gone } = await setup('2035-01-02', '2022-05-10')
+  try {
+    await withRepair(s, gone)
+    assert.deepEqual(await s.api<Discardable[]>('/api/archive/discardable'), [], 'offene Erstattung')
+  } finally {
+    s.stop()
+  }
+})

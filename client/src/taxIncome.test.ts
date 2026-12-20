@@ -1,7 +1,7 @@
 // Die Einnahmentabelle der Steuerübersicht nach Zeilen der Anlage V (#312 PR 3) und die Sätze ihrer Hinweise.
 import { describe, expect, test } from 'vitest'
 import type { TaxReceived, TaxReceivedTenancy, TaxReport, TaxVatParts, TaxVatSoll } from './types'
-import { formerYearsText, incomeTable, lateDecemberText, oldLeaseForwardText, possibleDepositText, turnOfYearLines, unallocatedText, unitRows } from './taxIncome'
+import { claimsNotTaxedText, formerYearsText, incomeTable, lateDecemberText, oldLeaseForwardText, possibleDepositText, turnOfYearLines, unallocatedText, unitRows } from './taxIncome'
 import { incomeCentsFor, surplusCentsFor, taxHints } from './taxView'
 import { fmtEuro } from './api'
 
@@ -335,5 +335,14 @@ describe('#884: Zeile „Vereinnahmte Umsatzsteuer“', () => {
   test('Zeilen 13/14 je Wohnung ohne Umsatzsteuer', () => {
     const rr = received([laden], { byUnit: [{ unitId: 'u1', unitName: 'EG', areaM2: 100, rentCents: 12 * 178500, allocationsCents: 12 * 23800, settlementCents: 11900, formerYearsCents: 0 }] })
     expect(unitRows(report({ received: rr }))).toEqual([{ unitId: 'u1', unitName: 'EG', areaM2: 100, rentCents: 12 * 150000, relative: false }])
+  })
+})
+
+describe('Nicht steuerbare Forderungen (#900, Integrationsdurchsicht S1)', () => {
+  test('nennt die Ausnahme der AfaA und dass die Kaution immer zählt', () => {
+    const text = claimsNotTaxedText(5000) ?? ''
+    expect(text).toMatch(/Absetzung für außergewöhnliche Abnutzung \(AfaA\)/)
+    expect(text).toMatch(/Aus der Kaution verrechnet zählt immer/)
+    expect(claimsNotTaxedText(0)).toBeNull()
   })
 })

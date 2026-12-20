@@ -2,6 +2,7 @@
 // zeigt, aus `TaxOverview` vom Server (server/src/taxOverview.ts). Hier wird nichts gerechnet, nur gewählt: die Spalte
 // nach der Grundlage (Ist: Zeile 32 und `surplusCents`; Soll nur zum Abgleich) und die Art jeder Zeile. Die Seite rendert.
 import type { PropertyKind, TaxOverview, TaxOverviewSums } from './types'
+import { claimsNotTaxedText } from './taxIncome'
 import type { Basis } from './taxView'
 import { anlageVLines } from './anlageV'
 
@@ -25,6 +26,8 @@ export type OverviewView = {
   showsPrivate: boolean
   incomeHead: string
   failedText: string | null
+  // #900 (K6): der Hinweis zu nicht steuerbaren Forderungen über alle Objekte, wie je Objekt.
+  claimsNotTaxed: string | null
 }
 
 const amounts = (s: TaxOverviewSums, basis: Basis): OverviewAmounts => ({
@@ -54,6 +57,7 @@ export function overviewView(o: TaxOverview, basis: Basis, currentId: string | u
     // ein Objekt ohne Vermietung zeigt keine Beträge und zählt nicht in die Summe (Durchsicht S1).
     showsPrivate: o.rows.some((r) => r.ok && r.hasRental && r.sums.privateCents !== 0),
     incomeHead: basis === 'soll' ? 'Einnahmen vereinbart (Soll)' : total !== undefined ? `Einnahmen (Zeile ${total})` : 'Einnahmen',
+    claimsNotTaxed: claimsNotTaxedText(o.totals.claimsNotTaxedCents),
     failedText: failed === 0 ? null
       : `${failed === 1 ? 'Ein Objekt zählt' : `${failed} Objekte zählen`} nicht in die Summe, weil die Steuerübersicht dort nicht gerechnet werden konnte. Die Nummern der Objekte danach stehen erst fest, wenn der Fehler behoben ist.`,
   }

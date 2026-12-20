@@ -5,7 +5,7 @@
 import { depositState } from '../../shared/deposit.ts'
 import { fmtEuro } from './api'
 import { depositKindText, signedCents } from './depositForm'
-import type { DepositEntry, DepositStatementInfo, DepositStatementLast, Tenancy } from './types'
+import type { DepositEntry, DepositStatementInfo, DepositStatementLast, Tenancy, TenantClaimView } from './types'
 
 export type DepositSettlement = {
   rows: { label: string; cents: number; date: string; note?: string; printNote?: string }[]
@@ -16,6 +16,10 @@ export type DepositSettlement = {
   // Die jüngste getrennte Heizkostenabrechnung einer Anlage (Weg d), wenn es eine gibt.
   lastHeatingStatement: string | null
   pending: string[]
+  // #900: offene sonstige Forderungen des Mieters (ohne abgelöste), je Zeile mit offenem Betrag. Übersteigen sie, was von
+  // der Kaution bleibt, nennt `beyondDeposit` den Rest als Forderung gegen den Mieter (Durchsicht S7), nicht als 0.
+  claims: string[]
+  beyondDeposit: string | null
 }
 
 const ORDER: Record<DepositEntry['kind'], number> = { received: 0, interest: 1, applied: 2, refunded: 3 }
@@ -26,6 +30,7 @@ export function depositSettlement(
   entries: readonly DepositEntry[],
   info: DepositStatementInfo | undefined,
   today: string,
+  claims: readonly Pick<TenantClaimView, 'label' | 'openCents' | 'superseded'>[] = [],
 ): DepositSettlement | null {
   if (tenancy.end === null || tenancy.end > today || entries.length === 0) return null
   const state = depositState(tenancy, entries)
@@ -37,6 +42,9 @@ export function depositSettlement(
   const holdCents = Math.min(tenancy.depositHoldCents ?? 0, balanceCents)
   const hold = holdCents > 0 ? { cents: holdCents, note: tenancy.depositHoldNote ?? '' } : null
   const last = info?.last
+  const open = claims.filter((c) => !c.superseded && c.openCents > 0)
+  const openCents = open.reduce((sum, c) => sum + c.openCents, 0)
+  const beyondCents = openCents - balanceCents
   // #791: mit dem offenen Rest aus den offenen Posten (#763), nicht nur dem Ergebnis
   // Der Rest kann das Vorzeichen wechseln (#790, Integrationsdurchsicht 0.21 S2): Nach dem Abschluss gezahlte
   // Vorauszahlungen stehen dem Mieter zu; hat er die Nachzahlung bezahlt, schuldet der Vermieter den Rest.
@@ -65,6 +73,10 @@ export function depositSettlement(
     lastStatement: last ? `Nebenkostenabrechnung ${last.label}: ${saldo(last)}` : null,
     lastHeatingStatement: info?.lastHeating ? `Heizkostenabrechnung ${info.lastHeating.label}: ${saldo(info.lastHeating)}` : null,
     pending: (info?.pending ?? []).map((label) => `Abrechnung für ${label} ist noch nicht abgeschlossen`),
+    claims: open.map((c) => `${c.label}: offen ${fmtEuro(c.openCents)}`),
+    beyondDeposit: beyondCents > 0
+      ? `Die offenen Forderungen (${fmtEuro(openCents)}) übersteigen, was von der Kaution bleibt (${fmtEuro(balanceCents)}). Verrechnen Sie, dann bleiben ${fmtEuro(beyondCents)} als Forderung gegen den Mieter offen.`
+      : null,
   }
 }
 
@@ -76,7 +88,8 @@ export { depositsAfterMoveOut } from '../../shared/deposit.ts'
 // einbehaltenen Schadensersatzes ist nicht belegt; deshalb nennt der Satz nur den Betrag.
 export function depositAppliedText(entries: readonly DepositEntry[], year: number): string | null {
   const cents = entries
-    .filter((e) => e.kind === 'applied' && (e.purpose === 'damage' || e.purpose === 'other') && e.date.startsWith(`${year}-`))
+    // Mit einer Forderung verrechnet (#900) zählt die Steuer sie schon über ihre gebundene Zahlung, immer als Einnahme.
+    .filter((e) => e.kind === 'applied' && (e.purpose === 'damage' || e.purpose === 'other') && !e.designatedClaim && e.date.startsWith(`${year}-`))
     .reduce((sum, e) => sum + e.amountCents, 0)
   return cents > 0 ? `Aus Kautionen einbehalten: ${fmtEuro(cents)}. Nach dem Bundesfinanzhof ist das eine Einnahme aus Vermietung (Urteil vom 11.07.2000, IX R 48/96); Mietfuchs zählt sie hier nicht mit. Tragen Sie sie selbst ein; was Sie davon reparieren lassen, sind Werbungskosten.` : null
 }
