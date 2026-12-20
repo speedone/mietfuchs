@@ -59,25 +59,41 @@ alle Entwürfe oder keiner, ein Eintrag im Verlauf („Mieterhöhungen für mehr
      „Entwurf angelegt“ mit „Öffnen“ (das Fenster „Mieterhöhung“ dieses Mietverhältnisses, dort Drucken und Versand wie
      bisher) und „Schließen“ führt zurück in die Übersicht, neu geladen.
 
-## 3. Sperre: keine Wohnung der Gruppe als Vergleich
+## 3. Vergleichswohnungen aus der Gruppe, Sperre nur für die eigene Wohnung
 
-Eine Wohnung der Gruppe dient in derselben Runde weder sich selbst noch einer anderen Wohnung der Gruppe als
-Vergleichswohnung. Das ist eine Regel von Mietfuchs, kein Wortlaut des Gesetzes: Die Miete einer Vergleichswohnung, die
-gleichzeitig erhöht werden soll, ist nicht die, die der Mieter nachprüfen kann, wenn das andere Verlangen wirkt, und
-zwei Verlangen stützten sich wechselseitig.
+Ursprünglich diente eine Wohnung der Gruppe keinem Mitglied als Vergleich (eine Regel von Mietfuchs, kein Wortlaut des
+Gesetzes). Nach der Rückmeldung in #1041 (20.12.2026: 60 Wohnungen in einem Haus, die Vergleichswohnungen kommen meist
+aus derselben Gruppe) neu geprüft:
 
-- **Auswahl**: `GET /api/rent-increase-group/comparables?tenancies=a,b,c` bietet die Wohnungen wie
-  `rentComparablesOf` an; die Wohnungen der Gruppe stehen unter „nicht angeboten“ mit dem Grund „Gehört zu dieser
-  Gruppe“ (`groupUnitIds`).
-- **Prüfung auf dem Server** (Plan und Anlegen): `groupComparableProblem(comparables, members)` in
-  server/src/rentIncreaseGroup.ts. Nennt eine Vergleichswohnung (`unitId`) eine Wohnung der Gruppe (oder ein Zimmer
-  einer Wohnung der Gruppe bzw. die Wohnung eines Zimmers der Gruppe), sperrt die ganze Gruppe mit dem Satz „Die
-  Vergleichswohnung N (Objekt, Wohnung) gehört selbst zu dieser Gruppe. Eine Wohnung, deren Miete in derselben Runde
-  steigt, dient nicht als Vergleich; wählen Sie eine andere.“ Von Hand eingegebene Wohnungen kennt Mietfuchs nicht
-  (wie heute bei #1041).
-- Dieselbe Prüfung mit einem Mitglied gilt im **Fenster eines Mietverhältnisses** (`POST …/rent-increases`): Die eigene
-  Wohnung bietet die Auswahl dort schon nicht an; der Server lehnt sie jetzt auch ab.
-- Der Hinweis aus #1041 gilt weiter: Ist für eine angebotene Wohnung selbst ein Verlangen offen, sagt es die Option.
+- § 558a Abs. 2 Nr. 4 BGB („entsprechende Entgelte für einzelne vergleichbare Wohnungen“) schließt Wohnungen des
+  Vermieters und desselben Hauses nicht aus. Die Benennung ist kein Beweis, sie soll den Mieter in die Lage versetzen,
+  die Erhöhung nachzuvollziehen und die **gezahlte Miete**, das **gegenwärtige Mietniveau**, zu prüfen (BGH, Urteil vom
+  18.12.2019, VIII ZR 236/18, Rn. 15, 20 bis 22). Im Prozess entscheidet ohnehin ein Gutachten (Rn. 24).
+- Genannt wird die Miete beim Zugang. Die eigene Erhöhung einer Vergleichswohnung wirkt frühestens ab dem dritten Monat
+  nach ihrem Zugang (§ 558b Abs. 1 BGB); gehen alle Schreiben am selben Tag zu, ist die genannte Zahl richtig, und kein
+  Schreiben stützt sich auf die geplante Miete eines anderen. Eine Rechtsprechung, die das ausdrücklich behandelt, war
+  nicht auffindbar; die Antwort folgt aus Wortlaut und Zweck.
+- Die eigene Wohnung ist keine Vergleichswohnung für sich selbst: Verglichen wird die eigene Miete mit anderen Wohnungen
+  (Rn. 22). Ein solches Schreiben hätte nur zwei taugliche Vergleichswohnungen; keine Kürzung heilt das.
+
+Daraus:
+
+- **Auswahl**: `GET /api/rent-increase-group/comparables?tenancies=a,b,c` (alle Mitglieder, angehakt oder nicht) bietet
+  die Wohnungen wie `rentComparablesOf` an, die Wohnungen der Mitglieder (auch die des ersten, an dem die Auswahl misst)
+  mit `groupMember` („· gehört zu dieser Gruppe“).
+  Die Miete ist die des laufenden Monats, nie eine geplante. Ist eine davon gewählt, sagt der Hinweis
+  `GROUP_COMPARABLES_NOTE` (client/src/rentIncreaseGroupForm.ts), dass ihre laufende Miete zählt und ihr eigenes Schreiben
+  einzeln geht.
+- **Sperre je Mitglied** (Plan und Anlegen): `ownComparableProblem(comparables, unit, units, properties)` in
+  server/src/rentIncreaseGroup.ts. Nennt eine Vergleichswohnung (`unitId`) die eigene Wohnung des Mitglieds (oder ein
+  Zimmer darin bzw. die Wohnung um sein Zimmer), trägt der Plan dieses Mitglieds `comparableProblem` mit dem Satz „Die
+  eigene Wohnung ist eine der Vergleichswohnungen (Vergleichswohnung N: Objekt, Wohnung). Legen Sie dieses Schreiben
+  einzeln mit anderen Vergleichswohnungen an.“ Die Zeile heißt „Nur einzeln“ und ist gesperrt; angehakt lehnt das
+  Anlegen mit dem Namen ab (400). Die übrigen Mitglieder gehen. Von Hand eingegebene Wohnungen kennt Mietfuchs nicht.
+- Dieselbe Prüfung gilt im **Fenster eines Mietverhältnisses** (`POST …/rent-increases`, `mode: 'single'`): Die eigene
+  Wohnung bietet die Auswahl dort schon nicht an; der Server lehnt sie auch ab.
+- Der Hinweis aus #1041 gilt weiter: Ist für eine angebotene Wohnung selbst ein Verlangen offen, sagt es die Option; im
+  Fenster des Mietverhältnisses nennt `comparableUses` die Verlangen, die seine Wohnung als Vergleich nennen.
 
 ## 4. Rechnung je Mitglied
 
@@ -101,9 +117,9 @@ nennt Mitglied und Grund, und das Fenster rechnet neu.
 
 - `GET /api/rent-increase-group/comparables?tenancies=…` → `RentComparableOffer` (404 ohne Mitglied).
 - `POST /api/rent-increase-group/plan` `{ shared, members: [{ tenancyId, features }] }` →
-  `{ problem: string | null, members: [{ tenancyId, plan: RentIncreasePlanView }] }`. `problem` ist die Sperre aus
-  Abschnitt 3 oder eine ungleiche Gruppe (zwei Mitglieder dasselbe Mietverhältnis, Zimmer und Wohnungen gemischt,
-  ein Mitglied ohne Vergleichsmiete, unter 2 oder über 200 Mitglieder).
+  `{ members: [{ tenancyId, plan: RentIncreasePlanView, open, comparableProblem }], senders }`. `comparableProblem` ist
+  die Sperre je Mitglied aus Abschnitt 3; eine ungleiche Gruppe (zwei Mitglieder dasselbe Mietverhältnis, Zimmer und
+  Wohnungen gemischt, ein Mitglied ohne Vergleichsmiete, unter 2 oder über 200 Mitglieder) gibt 400 mit Satz.
 - `POST /api/rent-increase-group` `{ shared, letter, members: [{ tenancyId, features, token }] }` → 201
   `{ created: RentIncreaseView[] }`; 409 bei geänderter Rechnung mit den neuen Plänen; 400 mit Satz sonst.
 - `shared`: `{ receivedOn, allStepsEntered, residential, noThirdPartyFunds, rentCaps: { [propertyId]: RentCapAnswer },
@@ -132,9 +148,9 @@ Die Befunde gelten alle; sie gehen den Abschnitten oben vor.
 - **M3: Empfänger je Zeile.** Jede Zeile zeigt „An“ mit dem Namen aus dem Mietverhältnis, änderbar (`recipientName` je
   Mitglied); die Bestätigung „alle Mieter laut Vertrag genannt“ steht unter der Tabelle und gilt für die sichtbare
   Liste.
-- **S4: Die Sperre gilt den Mitgliedern, die ein Schreiben bekommen** (`include`). Eine abgehakte Wohnung („Unter …“,
-  „Nicht möglich“) steigt in dieser Runde nicht und wird wieder als Vergleich angeboten; Auswahl und Prüfung nehmen nur
-  die angehakten.
+- **S4: Die Sperre gilt den Mitgliedern, die ein Schreiben bekommen** (`include`). Überholt durch Abschnitt 3 in der
+  neuen Fassung: Jede Wohnung der Gruppe ist angeboten, gesperrt ist nur das Schreiben des Mitglieds, dessen eigene
+  Wohnung genannt ist; das Anlegen prüft nur die angehakten.
 - **S5: Miete am Stichtag und Betriebskostenanteil je Zeile.** Fehlt eine davon (`needs` `rentAtCapDate`,
   `operatingCosts`), öffnet die Zeile das Feld („Miete am {Stichtag}“ mit `rentAtCapDateOn` aus dem Plan,
   „Enthaltene Betriebskosten“), wie im Fenster; danach rechnet sie neu. Je Mitglied darum im Rumpf zusätzlich

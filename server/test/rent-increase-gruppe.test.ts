@@ -1,13 +1,13 @@
 // Mieterhöhung für eine Gruppe von Wohnungen (#1044, Entwurf docs/superpowers/specs/2026-12-21-mieterhoehung-gruppe-design.md):
-// je Mitglied dieselbe Rechnung wie das Fenster, gemeinsame Vergleichsmiete, eigene Merkmale; keine Wohnung der Gruppe
-// als Vergleichswohnung.
+// je Mitglied dieselbe Rechnung wie das Fenster, gemeinsame Vergleichsmiete, eigene Merkmale; eine Wohnung der Gruppe
+// dient den anderen Mitgliedern als Vergleichswohnung, nur nicht sich selbst.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Property, RentComparable, RentIncreaseGroupMember, RentIncreaseGroupShared, Tenancy, Unit } from '../../shared/types.ts'
 import { planRentIncrease } from '../src/rentIncrease.ts'
 import { AMOUNT_MAX_CENTS } from '../../shared/epcQr.ts'
 import { rentComparablesOf } from '../src/rentComparables.ts'
-import { frozenGroupRequest, groupComparableProblem, groupMemberLetter, groupTakenUnitIds, includedUnits, groupMemberRequest, groupShapeProblem, planGroupMember, rentIncreaseGroupBodyOf } from '../src/rentIncreaseGroup.ts'
+import { frozenGroupRequest, ownComparableProblem, groupMemberLetter, groupMemberRequest, groupShapeProblem, planGroupMember, rentIncreaseGroupBodyOf } from '../src/rentIncreaseGroup.ts'
 
 const TODAY = '2026-11-20'
 const property: Property = { id: 'p1', name: 'Haus A', kind: 'mfh', address: '', rentCapReduced: false, state: 'BY', tightMarket: null } as Property
@@ -54,17 +54,29 @@ test('#1044 Rechnung je Mitglied: gleich dem Fenster mit dem eingefrorenen Rumpf
   }
 })
 
-test('#1044 Sperre: keine Wohnung der Gruppe als Vergleichswohnung, auch nicht ein Zimmer oder die Wohnung eines Zimmers', () => {
+// Rückmeldung zu #1041 (20.12.2026): Die Vergleichswohnungen kommen oft aus derselben Gruppe. § 558a Abs. 2 Nr. 4 BGB
+// schließt das nicht aus; genannt wird die laufende Miete (Recherche in der PR). Gesperrt ist nur das Schreiben, dessen
+// eigene Wohnung (oder ihr Zimmer bzw. die Wohnung des Zimmers) unter den drei steht.
+test('#1044 Eigene Wohnung als Vergleich: sperrt nur dieses Mitglied, auch über Zimmer und Wohnung', () => {
   const units = [unitOf('u1'), unitOf('u2'), unitOf('u3'), unitOf('z1', { parentUnitId: 'u4', name: 'Zimmer 1' }), unitOf('u4'), unitOf('x')]
-  const members = [units[0], units[1]] as Unit[]
+  const at = (i: number): Unit => units[i] ?? assert.fail(`Einheit ${i} fehlt`)
+  const [u1, u2, z1, u4] = [at(0), at(1), at(3), at(4)]
   const properties = [property]
-  assert.equal(groupComparableProblem([comparable('x'), comparable('u3'), comparable()], members, units, properties), null)
-  const self = groupComparableProblem([comparable('x'), comparable('u2'), comparable()], members, units, properties)
-  assert.equal(self, 'Die Vergleichswohnung 2 (Haus A, W u2) gehört selbst zu dieser Gruppe. Eine Wohnung, deren Miete in derselben Runde steigt, dient nicht als Vergleich; wählen Sie eine andere.')
-  // Zimmer z1 in der Gruppe, seine Wohnung u4 als Vergleich (und umgekehrt)
-  const roomGroup = [units[3]] as Unit[]
-  assert.match(groupComparableProblem([comparable('u4'), comparable('x'), comparable()], roomGroup, units, properties) ?? '', /Vergleichswohnung 1 \(Haus A, W u4\) gehört selbst/)
-  assert.match(groupComparableProblem([comparable('z1'), comparable('x'), comparable()], [units[4]] as Unit[], units, properties) ?? '', /Vergleichswohnung 1 \(Haus A, Zimmer 1\) gehört selbst/)
+  assert.equal(ownComparableProblem([comparable('x'), comparable('u3'), comparable()], u2, units, properties), null)
+  // u1 gehört zur Gruppe und dient u2 als Vergleich: erlaubt
+  assert.equal(ownComparableProblem([comparable('u1'), comparable('x'), comparable()], u2, units, properties), null)
+  assert.equal(ownComparableProblem([comparable('x'), comparable('u2'), comparable()], u2, units, properties),
+    'Die eigene Wohnung ist eine der Vergleichswohnungen (Vergleichswohnung 2: Haus A, W u2). Legen Sie dieses Schreiben einzeln mit anderen Vergleichswohnungen an.')
+  assert.equal(ownComparableProblem([comparable('x'), comparable('u2'), comparable()], u1, units, properties), null)
+  // Zimmer z1 und seine Wohnung u4, in beide Richtungen
+  assert.equal(ownComparableProblem([comparable('u4'), comparable('x'), comparable()], z1, units, properties),
+    'Die Vergleichswohnung 1 (Haus A, W u4) hängt mit der eigenen Wohnung zusammen (Zimmer und Wohnung). Legen Sie dieses Schreiben einzeln mit anderen Vergleichswohnungen an.')
+  assert.match(ownComparableProblem([comparable('z1'), comparable('x'), comparable()], u4, units, properties) ?? '', /^Die Vergleichswohnung 1 \(Haus A, Zimmer 1\) hängt mit der eigenen Wohnung zusammen/)
+  // Von Hand eingegebene Wohnungen kennt Mietfuchs nicht
+  assert.equal(ownComparableProblem([comparable(), comparable(), comparable()], u2, units, properties), null)
+  // Das Fenster eines Mietverhältnisses behält seinen Satz
+  assert.equal(ownComparableProblem([comparable('u2'), comparable(), comparable()], u2, units, properties, 'single'),
+    'Die Vergleichswohnung 1 (Haus A, W u2) ist die Wohnung dieses Mietverhältnisses oder hängt mit ihr zusammen. Sie dient nicht als Vergleich für sich selbst; wählen Sie eine andere.')
 })
 
 test('#1044 Gruppe: mindestens zwei, jedes Mietverhältnis einmal, nur Vergleichsmiete, Zimmer und Wohnungen nicht gemischt', () => {
@@ -106,14 +118,19 @@ test('#1044 Rumpf der Anfrage: gemeinsame Angaben und Mitglieder geprüft, falsc
   ]) assert.ok('error' in rentIncreaseGroupBodyOf(bad as Record<string, unknown>), JSON.stringify(bad).slice(0, 80))
 })
 
-test('#1044 Auswahl „Aus Ihrem Bestand“: Wohnungen der Gruppe stehen unter „nicht angeboten“ mit dem Grund', () => {
+test('#1044 Auswahl „Aus Ihrem Bestand“: Wohnungen der Gruppe sind angeboten und als Mitglied gekennzeichnet', () => {
   const units = [unitOf('u1'), unitOf('u2'), unitOf('u3')]
-  const tenancies = [tenancyOf('t1', 'u1'), tenancyOf('t2', 'u2'), tenancyOf('t3', 'u3')]
-  const offer = rentComparablesOf({ today: TODAY, tenancyId: 't1', units, tenancies, properties: [property], groupUnitIds: groupTakenUnitIds([units[0], units[1]] as Unit[], units) })
-  assert.deepEqual(offer?.candidates.map((c) => c.unitId), ['u3'])
-  assert.deepEqual(offer?.skipped, [{ unitId: 'u2', label: 'Haus A, W u2', reason: 'Gehört zu dieser Gruppe: Ihre Miete steigt in derselben Runde.' }])
-  // Ohne Gruppe wie bisher
-  assert.deepEqual(rentComparablesOf({ today: TODAY, tenancyId: 't1', units, tenancies, properties: [property] })?.candidates.map((c) => c.unitId).sort(), ['u2', 'u3'])
+  const tenancies = [tenancyOf('t1', 'u1'), tenancyOf('t2', 'u2', { baseRents: [{ from: '2020-01', monthlyCents: 60000, reason: 'agreement' }, { from: '2027-02', monthlyCents: 66000, reason: 'agreement' }] }), tenancyOf('t3', 'u3')]
+  const offer = rentComparablesOf({ today: TODAY, tenancyId: 't1', units, tenancies, properties: [property], groupUnitIds: new Set(['u1', 'u2']) })
+  // Durchsicht S1: auch die Wohnung des ersten Mitglieds (an ihr misst die Auswahl) ist angeboten
+  assert.deepEqual(offer?.candidates.map((c) => [c.unitId, c.groupMember === true]), [['u1', true], ['u2', true], ['u3', false]])
+  assert.deepEqual(offer?.skipped, [])
+  // Genannt wird die laufende Miete, nicht eine spätere Stufe (60000 / 60 m² = 10,00 € je m²)
+  assert.equal(offer?.candidates.find((c) => c.unitId === 'u2')?.centsPerM2, 1000)
+  // Ohne Gruppe wie bisher, ohne Kennzeichen
+  const single = rentComparablesOf({ today: TODAY, tenancyId: 't1', units, tenancies, properties: [property] })
+  assert.deepEqual(single?.candidates.map((c) => c.unitId).sort(), ['u2', 'u3'])
+  assert.ok(single?.candidates.every((c) => !('groupMember' in c)))
 })
 
 test('#1044 Schreiben je Mitglied: gemeinsame Angaben, die des Objekts und der eigene Empfänger; Begründung fest mit drei Vergleichswohnungen', () => {
@@ -130,13 +147,6 @@ test('#1044 Schreiben je Mitglied: gemeinsame Angaben, die des Objekts und der e
   assert.equal(none.severalLandlords, false)
   assert.equal(none.allLandlordsNamed, false)
   assert.equal('breakdown' in none, false)
-})
-
-test('#1044 Sperre nur für die Mitglieder mit Schreiben (Gegenprüfung S4)', () => {
-  const units = [unitOf('u1'), unitOf('u2'), unitOf('u3')]
-  const members = [{ unit: units[0] as Unit, include: true }, { unit: units[1] as Unit, include: false }]
-  assert.deepEqual([...includedUnits(members)].map((u) => u.id), ['u1'])
-  assert.equal(groupComparableProblem([comparable('u2'), comparable('u3'), comparable()], includedUnits(members), units, [property]), null)
 })
 
 // #1075: Je Mitglied eine verlangte Miete unter dem Höchstbetrag, geprüft wie im Fenster (`planComparison`); ohne Angabe

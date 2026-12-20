@@ -258,6 +258,12 @@ test('Bestand: die Auswahl je Vergleichswohnung nennt Wohnung, Objekt, Fläche u
   expect(labels[2]).toMatch(/^Wohnung b \(Haus B, Gartenweg 1, 12345 Musterstadt\)/)
 })
 
+test('#1044 Bestand: eine Wohnung der Gruppe trägt es in der Auswahl', () => {
+  const labels = comparableUnitOptions([candidate('a', { groupMember: true }), candidate('b')], start.comparables, 0).map((o) => o.label)
+  expect(labels[1]).toMatch(/ · gehört zu dieser Gruppe$/)
+  expect(labels[2]).not.toMatch(/Gruppe/)
+})
+
 test('Bestand: ohne Anschrift des Objekts sagt die Auswahl es', () => {
   const labels = comparableUnitOptions([candidate('a', { address: '' })], start.comparables, 0).map((o) => o.label)
   expect(labels[1]).toMatch(/^Wohnung a \(dieses Objekt, ohne Anschrift\)/)

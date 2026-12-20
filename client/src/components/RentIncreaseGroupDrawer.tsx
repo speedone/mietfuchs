@@ -17,7 +17,7 @@ import {
   qualifiedSurveyOptions, SEVERAL_LANDLORDS_LABEL, takeComparable, type RentLetterValue,
 } from '../rentIncreaseLetterForm'
 import {
-  followGroupComparables, groupBodies, groupMemberWarnings, groupPlanBody, groupPrintable, groupPrintDesigns, groupPrintQuestion, groupPrintTitle, groupResults, groupStart, includedCount, includesOf, MIXED_PAPER_NOTE, requestedProblems,
+  followGroupComparables, groupBodies, groupComparablesNote, groupMemberWarnings, groupPlanBody, groupPrintable, groupPrintDesigns, groupPrintQuestion, groupPrintTitle, groupResults, groupStart, includedCount, includesOf, MIXED_PAPER_NOTE, requestedProblems,
   type GroupMemberValue, type GroupPropertyValue, type GroupValue,
 } from '../rentIncreaseGroupForm'
 import Drawer from './Drawer'
@@ -112,8 +112,8 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
   }, [planKey, created, round, setError, clearErrors])
   const pending = settled !== value || planKey === null || answered !== planKey
 
-  // Die Auswahl „Aus Ihrem Bestand“ ohne die Wohnungen, die ein Schreiben bekommen (Sperre, Abschnitt 3)
-  const chosenIds = value.members.filter((m) => plan === null || includes.get(m.tenancyId) !== false).map((m) => m.tenancyId).join(',')
+  // Die Auswahl „Aus Ihrem Bestand“ mit allen Mitgliedern: Ihre Wohnungen sind angeboten und gekennzeichnet (Abschnitt 3)
+  const chosenIds = value.members.map((m) => m.tenancyId).join(',')
   const [offer, setOffer] = useState<RentComparableOffer | null>(null)
   const [offerError, setOfferError] = useState<string | null>(null)
   useEffect(() => {
@@ -128,6 +128,7 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
   const senders = plan?.senders ?? {}
   const count = includedCount(results)
   const letterForOptions: Pick<RentLetterValue, 'justification' | 'comparables'> = { justification: 'comparables', comparables: value.comparables }
+  const groupNote = groupComparablesNote(offer?.candidates ?? null, value.comparables)
   const sourceLine = comparablesSourceLine(value, { ...groupStartLetter, ...letterForOptions })
 
   async function create() {
@@ -137,7 +138,7 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
       errors.report([...('problems' in checked ? checked.problems : []), ...refused])
       return
     }
-    if (!plan || plan.problem) return
+    if (!plan) return
     const tokens = new Map(plan.members.map((m) => [m.tenancyId, m.plan.token]))
     setBusy(true)
     try {
@@ -170,14 +171,12 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
     )
   }
 
-  const blocked = plan?.problem ?? null
   // Warum nichts anzulegen ist (Durchsicht S4, wie im Fenster „Mieterhöhung“: der Grund am gesperrten Knopf)
   const firstPlanProblem = 'problems' in planBody ? planBody.problems[0]?.text ?? null : null
   const firstRefused = requestedProblems(value, plan)[0]?.text ?? null
   const unavailable = busy ? null
     : settled === value && firstPlanProblem !== null ? `Die Rechnung wartet auf Ihre Eingaben: ${firstPlanProblem}`
     : pending ? (plan === null ? 'Wird gerechnet …' : 'Wird neu gerechnet …')
-    : blocked !== null ? 'Eine Vergleichswohnung gehört zur Gruppe; wählen Sie eine andere (siehe oben).'
     : firstRefused !== null ? firstRefused
     : count === 0 ? 'Keine Zeile ist zum Anlegen angehakt. Ergänzen Sie fehlende Angaben oder haken Sie eine Zeile an.'
     : null
@@ -254,6 +253,7 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
             </fieldset>
           )
         })}
+        {groupNote && <p className="muted m-0">{groupNote}</p>}
         <div className="field-grid">
           <Field label={<><Term id="comparisonRent">Vergleichsmiete</Term> je m² €</>} hint="Gilt für alle Wohnungen der Gruppe; ihre Merkmale schlagen je Wohnung zu oder ab." {...errors.field('comparison')}>
             <input value={value.comparison} inputMode="decimal" onChange={(e) => update((old) => ({ ...old, comparison: e.target.value }))} />
@@ -312,7 +312,6 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
 
       <section aria-label="Ergebnis je Wohnung" className="grid gap-2">
         <h3>Ergebnis je Wohnung</h3>
-        {blocked && <NoticeBox level="warning" title="So lässt sich nichts anlegen">{blocked}</NoticeBox>}
         <Table className="stacked" aria-label="Ergebnis je Wohnung">
           <thead>
             <tr>

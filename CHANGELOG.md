@@ -58,8 +58,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   „Gruppe bilden“ eine Gruppe. Die drei Vergleichswohnungen und die Bestätigungen tragen Sie einmal ein, je Wohnung nur
   ihre Merkmale, ihre Ausstattung und den Empfänger. Vor dem Anlegen steht je Wohnung der mögliche Mehrbetrag, „Nicht möglich“ mit Grund
   oder „Unter … Mehrbetrag“; angelegt werden alle Schreiben in einem Schritt oder keines. Jedes bleibt ein eigenes
-  Verlangen mit eigener Rechnung, wie aus dem Fenster „Mieterhöhung“; eine Wohnung der Gruppe dient nicht als
-  Vergleichswohnung. Eine Staffelmiete kommt in die Gruppe, sobald ihre letzte Stufe vorbei ist
+  Verlangen mit eigener Rechnung, wie aus dem Fenster „Mieterhöhung“. Eine Wohnung der Gruppe dient den anderen als
+  Vergleichswohnung, genannt mit ihrer laufenden Miete; nur ihr eigenes Schreiben legen Sie dann einzeln mit anderen
+  Vergleichswohnungen an. Eine Staffelmiete kommt in die Gruppe, sobald ihre letzte Stufe vorbei ist
   ([#1044](https://github.com/speedone/mietfuchs/issues/1044)).
 - Mieterhöhung für mehrere Wohnungen: Nach dem Anlegen drucken Sie alle Schreiben der Gruppe auf einmal, als ein
   Dokument mit jedem Schreiben ab einer neuen Seite, oder speichern es im Druckdialog als PDF. Je Wohnung lässt sich in
