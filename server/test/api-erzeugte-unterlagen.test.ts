@@ -45,7 +45,7 @@ test('Abrechnung abschließen legt je Mieter einen Eintrag „von Mietfuchs“ a
       assert.ok(doc, `kein Eintrag bei ${t.tenantName}`)
       assert.equal(more.length, 0)
       assert.equal(doc.kind, 'abrechnung')
-      assert.equal(doc.title, 'Nebenkostenabrechnung 2025')
+      assert.equal(doc.title, 'Betriebskostenabrechnung 2025')
       assert.equal(doc.date, '2026-03-02', 'Tag des Versands')
       assert.equal(doc.file, null)
       assert.equal(doc.inTaxZip, true)
@@ -88,8 +88,8 @@ test('Steuer-ZIP: ein Eintrag „von Mietfuchs“ steht im Inhaltsverzeichnis, a
     const zipOf = async () => new AdmZip(Buffer.from(await (await fetch(`${s.base}/api/receipts/tax/2026?property=${doc.propertyId}`)).arrayBuffer()))
     const before = await zipOf()
     const csv = before.getEntry('Dokumente.csv')?.getData().toString('utf8') ?? assert.fail('Dokumente.csv fehlt')
-    assert.match(csv, /;Abrechnung;02\.03\.2026;Nebenkostenabrechnung 2025;Mietverhältnis [^;]+;nein;\r\n/)
-    assert.ok(!before.getEntries().some((e) => e.entryName.includes('Nebenkostenabrechnung')), 'ohne PDF keine Datei')
+    assert.match(csv, /;Abrechnung;02\.03\.2026;Betriebskostenabrechnung 2025;Mietverhältnis [^;]+;nein;\r\n/)
+    assert.ok(!before.getEntries().some((e) => e.entryName.includes('Betriebskostenabrechnung')), 'ohne PDF keine Datei')
 
     // Nur eine PDF, nur an einen Eintrag ohne Datei
     const form = (name: string, content: string, type: string) => {
@@ -114,7 +114,7 @@ test('Steuer-ZIP: ein Eintrag „von Mietfuchs“ steht im Inhaltsverzeichnis, a
     assert.equal(twice.status, 409)
 
     const after = await zipOf()
-    assert.ok(after.getEntries().some((e) => /Nebenkostenabrechnung 2025.*\.pdf$/.test(e.entryName)), after.getEntries().map((e) => e.entryName).join(', '))
+    assert.ok(after.getEntries().some((e) => /Betriebskostenabrechnung 2025.*\.pdf$/.test(e.entryName)), after.getEntries().map((e) => e.entryName).join(', '))
 
     // Ein Dokument, das nicht von Mietfuchs ist, nimmt keine PDF dazu
     const note = await post<StoredDocument>(s, '/api/documents', { kind: 'notiz', date: TODAY, text: 'Anruf', tenancyId: tenancies[0]?.id })
@@ -154,7 +154,7 @@ test('Der Bezug nennt den Zeitraum, bei Weg d Anlage, Heizperiode und den Zeitra
       const q = await closing.json() as { errorToken?: string }
       assert.equal((await send(s, 'POST', '/api/settlement/2025/close', { sentAt: '2026-03-02', despiteErrors: q.errorToken })).status, 201)
     } else assert.equal(closing.status, 201, await closing.clone().text())
-    const nk = (await generated(s, tenancies[0]?.id ?? '')).find((d) => /^Nebenkostenabrechnung/.test(d.title))
+    const nk = (await generated(s, tenancies[0]?.id ?? '')).find((d) => /^Betriebskostenabrechnung/.test(d.title))
     assert.match(nk?.generatedRef ?? '', /#nk=2025-01$/)
   } finally {
     s.stop()

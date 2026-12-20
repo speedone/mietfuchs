@@ -8,6 +8,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Geändert
 
+- Abrechnung: Was der Mieter bekommt, heißt jetzt einheitlich „Betriebskostenabrechnung“ bzw. „Betriebskosten“, der
+  Begriff aus § 556 BGB und der Betriebskostenverordnung: Betreff und Kopf der Abrechnung, Verwendungszweck des
+  QR-Codes, die angekündigte Vorauszahlung („monatliche Betriebskostenvorauszahlung“, „übrige Betriebskosten“), die
+  Anlagen, der vorgeschlagene Dateiname beim Speichern als PDF, das Beispiel für den Grund eines Einbehalts der Kaution
+  und der Eintrag beim Abschluss. Die Heizkostenabrechnung heißt weiter so. Vor dieser Version abgeschlossene
+  Abrechnungen behalten beim Nachdruck ihren Wortlaut, eigene Texte des Anschreibens bleiben unverändert
+  ([#1081](https://github.com/speedone/mietfuchs/issues/1081)).
 - Mieterhöhung: Das Fenster „Mieterhöhung“ lehnt als Vergleichswohnung die Wohnung des Mietverhältnisses selbst ab
   (auch ein Zimmer darin oder die Wohnung um ein Zimmer), mit Grund; bisher ging sie durch
   ([#1044](https://github.com/speedone/mietfuchs/issues/1044)).

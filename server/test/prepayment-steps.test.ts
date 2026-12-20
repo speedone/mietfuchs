@@ -123,7 +123,7 @@ test('K1: getrennte Heizung ohne Heizstaffel ab dem Monat bekommt einen Satz', (
 test('Integrationsdurchsicht 0.13.0 (#435): Vorschlag ohne Heizung, Weg d endet vor dem Monat, keine Heizstaffel: gesperrt', () => {
   const ended = one({ separate: true, heatingSeparateAt: () => false })
   assert.equal(ended.state, 'blocked')
-  assert.match(ended.blocked ?? '', /nur den übrigen Nebenkosten.*Mai 2026.*nicht mehr getrennt.*entfiele die Vorauszahlung für die Heizung/)
+  assert.match(ended.blocked ?? '', /nur den übrigen Betriebskosten.*Mai 2026.*nicht mehr getrennt.*entfiele die Vorauszahlung für die Heizung/)
   assert.deepEqual(stepWrites(planPrepaymentSteps(input({ separate: true, heatingSeparateAt: () => false })), [tenancy], ['t1']), [])
   // Mit Heizstaffel trägt sie die Heizung weiter; der Betrag gehört in die Staffel der übrigen Nebenkosten.
   const withHeat = { ...tenancy, heatingPrepayments: [{ from: '2025-01', monthlyCents: 6000 }] }
@@ -194,8 +194,8 @@ test('#712: zweite Vorauszahlung auch für Wasser/Abwasser: der Plan trägt es, 
   assert.deepEqual([mit.state, mit.cents, mit.heating?.cents, mit.heating?.coversWater], ['pending', 16700, 17500, true])
   const ohne = one({ tenancies: [two], letters: [{ ...letter, heatingCents: 17500 }] })
   assert.deepEqual([ohne.state, ohne.heating?.cents, Object.hasOwn(ohne.heating ?? {}, 'coversWater')], ['pending', 17500, false])
-  assert.match(one({ tenancies: [two], letters: [{ ...letter, coversWater: true }] }).blocked ?? '', /^Die Vorauszahlung steht in zwei Staffeln \(übrige Nebenkosten und Heizung, Warmwasser und Wasser\/Abwasser, zusammen /)
-  assert.match(one({ tenancies: [two], letters: [letter] }).blocked ?? '', /^Die Vorauszahlung steht in zwei Staffeln \(übrige Nebenkosten und Heizung, zusammen /)
+  assert.match(one({ tenancies: [two], letters: [{ ...letter, coversWater: true }] }).blocked ?? '', /^Die Vorauszahlung steht in zwei Staffeln \(übrige Betriebskosten und Heizung, Warmwasser und Wasser\/Abwasser, zusammen /)
+  assert.match(one({ tenancies: [two], letters: [letter] }).blocked ?? '', /^Die Vorauszahlung steht in zwei Staffeln \(übrige Betriebskosten und Heizung, zusammen /)
 })
 
 // #762, Nachprüfung K2: Eine Wiederholung zählt nur, wenn schon das frühere Schreiben rechtzeitig ging (Monat nach dem

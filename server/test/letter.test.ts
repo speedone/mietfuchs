@@ -379,7 +379,7 @@ test('#624: lettersOf setzt den Verwendungszweck ein, Ebenen wie jeder Baustein'
     tenancies: [{ id: 't1', end: null, prepayments: [], correspondenceAddress: '' }],
     installation, propertyTexts, own, asOf: '2026-03-15',
   }).t1 ?? assert.fail('kein Anschreiben')
-  assert.equal(src().texts.paymentPurpose, 'Erika, EG, Nebenkostenabrechnung 2025')
+  assert.equal(src().texts.paymentPurpose, 'Erika, EG, Betriebskostenabrechnung 2025')
   assert.equal(src({ paymentPurpose: 'NK {Wohnung}' }).texts.paymentPurpose, 'NK EG')
   assert.equal(src({ paymentPurpose: 'NK {Wohnung}' }, { paymentPurpose: 'Haus {Name}' }).texts.paymentPurpose, 'Haus Erika')
   assert.equal(src({ paymentPurpose: 'NK {Wohnung}' }, { paymentPurpose: 'Haus {Name}' }, { t1: { texts: { paymentPurpose: 'Kd 4711' } } }).texts.paymentPurpose, 'Kd 4711')
@@ -407,7 +407,7 @@ test('#624: der QR-Kasten zählt zur Seitenlänge', async () => {
 // #704 Teil 2: Führt ein Mietverhältnis die Vorauszahlung in zwei Staffeln (Heizung und übrige Nebenkosten) und gilt der
 // neue Betrag beiden (Gesamtabrechnung), nennt das Anschreiben auch die beiden Teile. Ohne Aufteilung bleibt jeder Satz
 // wortgleich; die Summe ist der bisherige Vorschlag.
-test('#704: Anpassung je Teil: Satz mit Heizung und übrigen Nebenkosten, nur bei zwei Staffeln; sonst wortgleich wie vorher', () => {
+test('#704: Anpassung je Teil: Satz mit Heizung und übrigen Betriebskosten, nur bei zwei Staffeln; sonst wortgleich wie vorher', () => {
   const st = (heating: number | undefined) => ({ ...oneStatement, statements: oneStatement.statements.map((x) => ({ ...x, suggestedMonthlyCents: 29200, ...(heating === undefined ? {} : { suggestedHeatingMonthlyCents: heating }) })) })
   const base = { settings: { landlordName: 'Max', iban: '', paymentDeadlineDays: 30 }, property: house, installation: {}, propertyTexts: {}, asOf: '2026-11-01' }
   const split = { id: 't1', end: null, prepayments: [{ from: '2024-01', monthlyCents: 18000 }], heatingPrepayments: [{ from: '2024-01', monthlyCents: 12000 }], correspondenceAddress: '' }
@@ -415,8 +415,8 @@ test('#704: Anpassung je Teil: Satz mit Heizung und übrigen Nebenkosten, nur be
 
   const l = lettersOf(st(12500), { ...base, tenancies: [split], own: {} }).t1 ?? assert.fail('Anschreiben fehlt')
   assert.deepEqual(l.adjustment, { mode: 'suggestion', newCents: 29200, from: '2027-01', heatingCents: 12500, beforeCents: 30000, heatingBeforeCents: 12000 })
-  assert.equal(plain(l.values.Aufteilung), 'Davon entfallen 125,00 € auf Heizung und Warmwasser (bisher 120,00 €) und 167,00 € auf die übrigen Nebenkosten (bisher 180,00 €).')
-  assert.match(plain(l.texts.adjustSuggestion), /auf 292,00 € angepasst \(.*\)\. Davon entfallen 125,00 € auf Heizung und Warmwasser \(bisher 120,00 €\) und 167,00 € auf die übrigen Nebenkosten \(bisher 180,00 €\)\.$/)
+  assert.equal(plain(l.values.Aufteilung), 'Davon entfallen 125,00 € auf Heizung und Warmwasser (bisher 120,00 €) und 167,00 € auf die übrigen Betriebskosten (bisher 180,00 €).')
+  assert.match(plain(l.texts.adjustSuggestion), /auf 292,00 € angepasst \(.*\)\. Davon entfallen 125,00 € auf Heizung und Warmwasser \(bisher 120,00 €\) und 167,00 € auf die übrigen Betriebskosten \(bisher 180,00 €\)\.$/)
 
   // Ohne zweite Staffel: kein Teil, der Satz wie vorher.
   const single = lettersOf(st(undefined), { ...base, tenancies: [one], own: {} }).t1 ?? assert.fail('Anschreiben fehlt')
@@ -431,7 +431,7 @@ test('#704: Anpassung je Teil: Satz mit Heizung und übrigen Nebenkosten, nur be
   const custom = (adjustment: LetterAdjustment) => lettersOf(st(12500), { ...base, tenancies: [split], own: { t1: { texts: {}, adjustment } } }).t1 ?? assert.fail('Anschreiben fehlt')
   const own = custom({ mode: 'custom', cents: 31000, heatingCents: 14000 })
   assert.deepEqual(own.adjustment, { mode: 'custom', newCents: 31000, from: '2027-01', heatingCents: 14000, beforeCents: 30000, heatingBeforeCents: 12000 })
-  assert.match(plain(own.texts.adjustCustom), /auf 310,00 € angepasst\. Davon entfallen 140,00 € auf Heizung und Warmwasser \(bisher 120,00 €\) und 170,00 € auf die übrigen Nebenkosten \(bisher 180,00 €\)\.$/)
+  assert.match(plain(own.texts.adjustCustom), /auf 310,00 € angepasst\. Davon entfallen 140,00 € auf Heizung und Warmwasser \(bisher 120,00 €\) und 170,00 € auf die übrigen Betriebskosten \(bisher 180,00 €\)\.$/)
   assert.deepEqual([custom({ mode: 'custom', cents: 31000 }).adjustment.heatingCents ?? null, custom({ mode: 'custom', cents: 31000 }).values.Aufteilung], [null, ''])
 
   // Gleiche Summe, andere Teile: Das ist eine Anpassung. Gleiche Summe und gleiche Teile: keine.
@@ -486,11 +486,11 @@ test('#712: Anpassung je Teil mit Wasser/Abwasser: Satz, Angabe am Schreiben und
   const split = { id: 't1', end: null, prepayments: [{ from: '2024-01', monthlyCents: 18000 }], heatingPrepayments: [{ from: '2024-01', monthlyCents: 12000 }], correspondenceAddress: '' }
   const l = lettersOf(st(true), { ...base, tenancies: [split], own: {} }).t1 ?? assert.fail('Anschreiben fehlt')
   assert.deepEqual(l.adjustment, { mode: 'suggestion', newCents: 34200, from: '2027-01', heatingCents: 17500, coversWater: true, beforeCents: 30000, heatingBeforeCents: 12000 })
-  assert.equal(plain(l.values.Aufteilung), 'Davon entfallen 175,00 € auf Heizung, Warmwasser und Wasser/Abwasser (bisher 120,00 €) und 167,00 € auf die übrigen Nebenkosten (bisher 180,00 €).')
+  assert.equal(plain(l.values.Aufteilung), 'Davon entfallen 175,00 € auf Heizung, Warmwasser und Wasser/Abwasser (bisher 120,00 €) und 167,00 € auf die übrigen Betriebskosten (bisher 180,00 €).')
   // ohne die Angabe wie vor #712, und ohne das Feld am Schreiben
   const plainLetter = lettersOf(st(false), { ...base, tenancies: [split], own: {} }).t1 ?? assert.fail('Anschreiben fehlt')
   assert.deepEqual(plainLetter.adjustment, { mode: 'suggestion', newCents: 34200, from: '2027-01', heatingCents: 12500, beforeCents: 30000, heatingBeforeCents: 12000 })
-  assert.equal(plain(plainLetter.values.Aufteilung), 'Davon entfallen 125,00 € auf Heizung und Warmwasser (bisher 120,00 €) und 217,00 € auf die übrigen Nebenkosten (bisher 180,00 €).')
+  assert.equal(plain(plainLetter.values.Aufteilung), 'Davon entfallen 125,00 € auf Heizung und Warmwasser (bisher 120,00 €) und 217,00 € auf die übrigen Betriebskosten (bisher 180,00 €).')
   // Nennt das Schreiben keine Teile, trägt es auch die Angabe nicht.
   const none = lettersOf(st(true), { ...base, tenancies: [{ ...split, heatingPrepayments: [] }], own: {} }).t1 ?? assert.fail('Anschreiben fehlt')
   assert.deepEqual([none.adjustment.heatingCents ?? null, none.adjustment.coversWater ?? null], [null, null])
@@ -678,7 +678,7 @@ test('#762: „bisher“ ist die Rate im Monat vor der neuen Vorauszahlung, im P
   const l = lettersOf(st, { ...base, tenancies: [split], own }).t1 ?? assert.fail('Anschreiben fehlt')
   assert.deepEqual(l.adjustment, { mode: 'suggestion', newCents: 29200, from: '2027-01', heatingCents: 12500, beforeCents: 33000, heatingBeforeCents: 13000 })
   assert.equal(plain(l.values.VorauszahlungBisher), '330,00 €')
-  assert.equal(plain(l.texts.adjustSuggestion), 'Bisher 330,00 €, ab Januar 2027 292,00 €. Davon entfallen 125,00 € auf Heizung und Warmwasser (bisher 130,00 €) und 167,00 € auf die übrigen Nebenkosten (bisher 200,00 €).')
+  assert.equal(plain(l.texts.adjustSuggestion), 'Bisher 330,00 €, ab Januar 2027 292,00 €. Davon entfallen 125,00 € auf Heizung und Warmwasser (bisher 130,00 €) und 167,00 € auf die übrigen Betriebskosten (bisher 200,00 €).')
   // Eine Stufe ab dem Monat der Anpassung (übernommen) ändert das „bisher“ nicht: Es ist der Monat davor.
   const taken = { ...split, prepayments: [...split.prepayments, { from: '2027-01', monthlyCents: 16700 }], heatingPrepayments: [...split.heatingPrepayments, { from: '2027-01', monthlyCents: 12500 }] }
   const after = lettersOf(st, { ...base, tenancies: [taken], own }).t1 ?? assert.fail('Anschreiben fehlt')
@@ -1071,10 +1071,10 @@ test('Praxistest 0.22: Betreff nennt bei Gewerbe die Art statt „Wohnung“', (
   const base = { settings: { landlordName: 'Max', iban: '', paymentDeadlineDays: 30 }, property: house, tenancies: [tenancy], installation: {}, propertyTexts: {}, own: {}, asOf: '2026-11-01' }
   const withKind = (unitKind?: 'gewerbe' | 'wohnung' | 'stellplatz') => ({ ...oneStatement, statements: oneStatement.statements.map((x) => ({ ...x, ...(unitKind ? { unitKind } : {}) })) })
   const subject = (k?: 'gewerbe' | 'wohnung' | 'stellplatz') => lettersOf(withKind(k), base).t1?.texts.subject ?? assert.fail('kein Anschreiben')
-  assert.equal(subject('gewerbe'), 'Nebenkostenabrechnung 2025, Gewerbeeinheit EG')
-  assert.equal(subject('stellplatz'), 'Nebenkostenabrechnung 2025, Stellplatz EG')
-  assert.equal(subject('wohnung'), 'Nebenkostenabrechnung 2025, Wohnung EG')
-  assert.equal(subject(), 'Nebenkostenabrechnung 2025, Wohnung EG')
+  assert.equal(subject('gewerbe'), 'Betriebskostenabrechnung 2025, Gewerbeeinheit EG')
+  assert.equal(subject('stellplatz'), 'Betriebskostenabrechnung 2025, Stellplatz EG')
+  assert.equal(subject('wohnung'), 'Betriebskostenabrechnung 2025, Wohnung EG')
+  assert.equal(subject(), 'Betriebskostenabrechnung 2025, Wohnung EG')
 })
 
 // #903: Ist am Mietverhältnis eine IBAN hinterlegt, nennt das Guthaben nach dem Auszug ihre letzten vier Stellen (Wortlaut

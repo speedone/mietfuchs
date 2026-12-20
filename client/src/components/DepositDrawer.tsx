@@ -266,7 +266,7 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
                 <input value={hold.amount} inputMode="decimal" placeholder="z. B. 300,00" onChange={(e) => setHold({ ...hold, amount: e.target.value })} />
               </Field>
               <Field label="Grund" {...holdErrors.field('holdNote')}>
-                <input value={hold.note} placeholder="z. B. Nebenkosten 2025" onChange={(e) => setHold({ ...hold, note: e.target.value })} />
+                <input value={hold.note} placeholder="z. B. Betriebskosten 2025" onChange={(e) => setHold({ ...hold, note: e.target.value })} />
               </Field>
             </>
           )}
@@ -294,7 +294,7 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
                 <input value={hold.amount} inputMode="decimal" placeholder="z. B. 300,00" onChange={(e) => setHold({ ...hold, amount: e.target.value })} />
               </Field>
               <Field label="Grund" {...holdErrors.field('holdNote')}>
-                <input value={hold.note} placeholder="z. B. Nebenkosten 2025" onChange={(e) => setHold({ ...hold, note: e.target.value })} />
+                <input value={hold.note} placeholder="z. B. Betriebskosten 2025" onChange={(e) => setHold({ ...hold, note: e.target.value })} />
               </Field>
             </>
           )}

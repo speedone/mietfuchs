@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest'
 import { depositState } from '../../shared/deposit.ts'
 import type { DepositEntry } from './types'
-import { DEPOSIT_KIND_OPTIONS, DEPOSIT_PURPOSE_OPTIONS, depositEntryBody, depositPurposeHint, depositStateText, depositStatusLabel, emptyDepositForm, signedCents } from './depositForm'
+import { DEPOSIT_KIND_OPTIONS, DEPOSIT_PURPOSE_OPTIONS, depositEntryBody, depositPurposeHint, depositStateText, depositStatusLabel, emptyDepositForm, holdBody, signedCents } from './depositForm'
 
 // fmtEuro setzt ein geschütztes Leerzeichen vor das Eurozeichen; die Erwartungen stehen mit gewöhnlichem da.
 const text = (...args: Parameters<typeof depositStateText>): string => depositStateText(...args).replace(/\u00a0/g, ' ')
@@ -122,4 +122,10 @@ describe('Verrechnung mit einer Forderung (#900)', () => {
     expect(depositPurposeHint('damage', 'forderung:f1')).toMatch(/Zahlung der Art „Forderung“/)
     expect(depositPurposeHint('damage')).toMatch(/Ohne gewählte Forderung zählt die Steuerübersicht sie nicht mit/)
   })
+})
+
+// #1081: Der Grund des Einbehalts steht im Brief zur Kaution; das Beispiel sagt deshalb „Betriebskosten“.
+test('#1081: Einbehalt ohne Grund: das Beispiel nennt die Betriebskosten', () => {
+  const r = holdBody({ amount: '300', note: '' })
+  expect('problems' in r ? r.problems.map((p) => p.text) : []).toEqual(['Einbehalt: Nennen Sie den Grund, etwa „Betriebskosten 2025“.'])
 })

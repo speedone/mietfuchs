@@ -207,6 +207,8 @@ test('vor dem Auszug gibt es keine Aufstellung', () => {
 
 test('Einbehalt speichern schickt Betrag und Grund ans Mietverhältnis', async () => {
   const { onChanged } = openMoved({ ...MOVED, depositHoldCents: undefined, depositHoldNote: undefined })
+  // #1081: Der Grund steht im Brief zur Kaution; das Beispiel sagt „Betriebskosten“.
+  expect(screen.getByLabelText<HTMLInputElement>(/^Grund/).placeholder).toBe('z. B. Betriebskosten 2025')
   fireEvent.change(screen.getByLabelText(/^Einbehalt €/), { target: { value: '300' } })
   fireEvent.change(screen.getByLabelText(/^Grund/), { target: { value: 'Nebenkosten 2025' } })
   fireEvent.click(screen.getByRole('button', { name: 'Einbehalt speichern' }))

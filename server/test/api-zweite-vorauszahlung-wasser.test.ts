@@ -30,8 +30,8 @@ async function house(s: Server) {
   assert.equal((await send(s, `/api/heating-plants/${plant.id}/separate`, 'PUT', { separate: true, month: '2025-01', answers: { steps: { [t.id]: { '2025-01': 12000 } }, token: vorschau.token } })).status, 200)
   return { t, plantId: plant.id }
 }
-const WITH_WATER = /auf 342,00 € angepasst \(.*\)\. Davon entfallen 175,00 € auf Heizung, Warmwasser und Wasser\/Abwasser \(bisher 120,00 €\) und 167,00 € auf die übrigen Nebenkosten \(bisher 180,00 €\)\.$/
-const WITHOUT = /auf 342,00 € angepasst \(.*\)\. Davon entfallen 125,00 € auf Heizung und Warmwasser \(bisher 120,00 €\) und 217,00 € auf die übrigen Nebenkosten \(bisher 180,00 €\)\.$/
+const WITH_WATER = /auf 342,00 € angepasst \(.*\)\. Davon entfallen 175,00 € auf Heizung, Warmwasser und Wasser\/Abwasser \(bisher 120,00 €\) und 167,00 € auf die übrigen Betriebskosten \(bisher 180,00 €\)\.$/
+const WITHOUT = /auf 342,00 € angepasst \(.*\)\. Davon entfallen 125,00 € auf Heizung und Warmwasser \(bisher 120,00 €\) und 217,00 € auf die übrigen Betriebskosten \(bisher 180,00 €\)\.$/
 
 test('#712: Angabe speichern und lesen; Vorschlag je Teil und Wortlaut folgen ihr, die Summen bleiben', async () => {
   const s = await start()

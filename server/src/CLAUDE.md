@@ -2036,7 +2036,7 @@ components/TenancyFileDrawer.tsx (Akte).
     ein abgelehnter Versuch verbraucht keine Nummer, ein zweiter Aufruf ist 404. Test: api-eingang-dokument.test.ts.
   - **Einträge „von Mietfuchs“** (PR 3, Entwurf 14.2, `fileGenerated` in db/documents.ts): Abrechnung abschließen
     (Objekt und Weg d, `fileGeneratedSettlements` in index.ts) legt je Mieter der Abrechnung im selben Vorgang ein Dokument
-    `abrechnung` „Nebenkostenabrechnung <Zeitraum>“ bzw. „Heizkostenabrechnung …“ an, datiert auf den Versand, sonst heute;
+    `abrechnung` „Betriebskostenabrechnung <Zeitraum>“ (bis #1081 „Nebenkostenabrechnung“, frühere Einträge behalten es) bzw. „Heizkostenabrechnung …“ an, datiert auf den Versand, sonst heute;
     das Vermerken einer Mieterhöhung als versendet eines der Art `schreiben` („Mieterhöhungsverlangen ab MM/JJJJ“, bei
     Indexmiete „Mieterhöhung (Indexmiete) …“). Ohne Datei, mit Nummer, immer im Steuer-ZIP (als Zeile in `Dokumente.csv`,
     als Datei erst mit PDF), `generated_ref` = Art, Kennung des Schritts, Zeitpunkt, nach `#` das Ziel der Druckansicht

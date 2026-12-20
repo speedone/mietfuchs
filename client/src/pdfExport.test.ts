@@ -24,8 +24,8 @@ describe('Dateinamen', () => {
   })
 
   test('nach Muster, mit Einheit und Mieter', () => {
-    expect(pdfFileName(calendar, 'WE01', 'Anna Müller')).toBe('2025_Nebenkosten_WE01_Anna Müller.pdf')
-    expect(pdfFileName({ from: '2024-07-01', to: '2025-06-30', label: '2024/2025' }, 'EG links', 'Groß, Peter')).toBe('2024-2025_Nebenkosten_EG links_Groß, Peter.pdf')
+    expect(pdfFileName(calendar, 'WE01', 'Anna Müller')).toBe('2025_Betriebskosten_WE01_Anna Müller.pdf')
+    expect(pdfFileName({ from: '2024-07-01', to: '2025-06-30', label: '2024/2025' }, 'EG links', 'Groß, Peter')).toBe('2024-2025_Betriebskosten_EG links_Groß, Peter.pdf')
   })
 
   test('unzulässige Zeichen für Windows, macOS und Linux werden ersetzt, Pfade entstehen nie', () => {
@@ -35,7 +35,7 @@ describe('Dateinamen', () => {
     expect(safeFilePart('a..b')).toBe('a.b')
     expect(safeFilePart(' .Wohnung. ')).toBe('Wohnung')
     expect(safeFilePart('   ')).toBe('_')
-    expect(pdfFileName(calendar, '../../etc', 'x/y')).toBe('2025_Nebenkosten_-.-etc_x-y.pdf')
+    expect(pdfFileName(calendar, '../../etc', 'x/y')).toBe('2025_Betriebskosten_-.-etc_x-y.pdf')
     const name = pdfFileName(calendar, 'C:\\Wohnung', 'A|B')
     expect(name).not.toMatch(/[\\/:*?"<>|]/)
     expect(name).not.toContain('..')
@@ -44,7 +44,7 @@ describe('Dateinamen', () => {
   test('die Länge wird begrenzt, die Endung bleibt', () => {
     const long = pdfFileName(calendar, 'W'.repeat(100), 'M'.repeat(200))
     expect(long.length).toBeLessThanOrEqual(120)
-    expect(long).toMatch(/^2025_Nebenkosten_W+_M+\.pdf$/)
+    expect(long).toMatch(/^2025_Betriebskosten_W+_M+\.pdf$/)
     // Gekürzt endet kein Teil mit Leerzeichen oder Punkt
     expect(pdfFileName(calendar, 'WE 1', `${'a'.repeat(59)} b`)).not.toMatch(/ _|\s\.pdf$/)
     expect(safeFilePart(`${'a'.repeat(39)} b`, 40)).toBe('a'.repeat(39))
@@ -64,7 +64,7 @@ describe('Länge in Byte', () => {
         expect(whole(name), name).toBe(true)
         expect(bytes(name.replace(/\.pdf$/, ' (12).pdf'))).toBeLessThanOrEqual(PDF_NAME_MAX_BYTES)
         expect(name.replace(/\.pdf$/, ' (12).pdf').length).toBeLessThanOrEqual(150)
-        expect(name).toMatch(/^2025_Nebenkosten_.+_.+\.pdf$/)
+        expect(name).toMatch(/^2025_Betriebskosten_.+_.+\.pdf$/)
       }
     }
     expect(whole(safeFilePart(`a${'😀'.repeat(10)}`, 4))).toBe(true)
@@ -180,4 +180,11 @@ describe('runPdfExport', () => {
     expect(result).toEqual({ saved: 1, skipped: 0, total: 1, cancelled: false })
     expect(f.calls).toEqual(['begin file b.pdf', 'show t2', 'write r 0 t2', 'show -', 'end r'])
   })
+})
+
+// #1081: Die Abrechnung heißt „Betriebskosten“; eine Heizkostenabrechnung heißt weiter Heizkosten.
+test('#1081: Dateiname mit „Betriebskosten“, bei einer Heizkostenabrechnung „Heizkosten“', () => {
+  const period = { from: '2025-01-01', to: '2025-12-31', label: '2025' }
+  expect(pdfFileName(period, 'WE01', 'Anna Müller')).toBe('2025_Betriebskosten_WE01_Anna Müller.pdf')
+  expect(pdfFileName(period, 'WE01', 'Anna Müller', true)).toBe('2025_Heizkosten_WE01_Anna Müller.pdf')
 })

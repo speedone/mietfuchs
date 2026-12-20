@@ -91,7 +91,7 @@ import { lettersFor, letterDoc } from './letter.ts'
 import { readInstallationRentLetterTexts, readPropertyRentLetterTexts, saveInstallationRentLetterTexts, savePropertyRentLetterTexts } from './db/rentLetterTexts.ts'
 import { DEFAULT_RENT_LETTER_TEXTS, mergeRentLetterTexts, parseRentLetterTexts } from '../../shared/rentLetterTexts.ts'
 import { saveTakenStep, savePropertyPrintLetter, readInstallationLetterTexts, readPropertyLetterTexts, readTenancyLetters, saveInstallationLetterTexts, savePropertyLetterTexts, saveTenancyLetter, readInstallationAdjustRules, readPropertyAdjustRules, saveInstallationAdjustRules, savePropertyAdjustRules, readInstallationLetterDates, readPropertyLetterDates, saveInstallationLetterDates, savePropertyLetterDates } from './db/letters.ts'
-import { adjustedCents, adjustFromFor, adjustmentDefault, DEFAULT_LETTER_TEXTS, isMonthKey, isVatInvoice, lettersOf, OFFSET_BENEFITS_CONFIRMATION, OFFSET_BENEFITS_EXCLUDED, parseLetterAdjustment, parseLetterTexts } from '../../shared/letter.ts'
+import { adjustedCents, adjustFromFor, adjustmentDefault, DEFAULT_LETTER_TEXTS, SETTLEMENT_WORD, isMonthKey, isVatInvoice, lettersOf, OFFSET_BENEFITS_CONFIRMATION, OFFSET_BENEFITS_EXCLUDED, parseLetterAdjustment, parseLetterTexts } from '../../shared/letter.ts'
 import { effectiveAdjustRules, parseAdjustRules } from '../../shared/adjustRules.ts'
 import { effectiveLetterDates, parseLetterDates } from '../../shared/letterDates.ts'
 import { readInstallationDesign, readPropertyDesign, referencedDesignFiles, saveInstallationDesign, savePropertyDesign } from './db/letterDesign.ts'
@@ -4585,7 +4585,8 @@ app.post('/api/settlement/:period/close', async (req, res) => {
         })
         // Je Mieter ein Eintrag „von Mietfuchs“ (#802, Entwurf 14.2), im selben Vorgang wie der Abschluss. Mit den
         // Mieterzeilen des Stands (Rechnungsnummer, #316).
-        await fileGeneratedSettlements(tx, 'Nebenkostenabrechnung', label, `nk=${period.key}`, closedId, closedAt, sentAt, settlement.statements)
+        // #1081: Der Titel steht im Eintrag und ändert sich nur für künftige Abschlüsse.
+        await fileGeneratedSettlements(tx, SETTLEMENT_WORD, label, `nk=${period.key}`, closedId, closedAt, sentAt, settlement.statements)
         // #1013: Mit dem Versanddatum entstehen die Buchungen der Aufrechnung. Das Anschreiben ist am Versanddatum gerechnet
         // (Gegenprüfung N1); bleibt dennoch ein Unterschied (Guthaben an diesem Tag schon kleiner), fragt der Abschluss wie
         // das spätere Versanddatum und schreibt nichts, nie still.

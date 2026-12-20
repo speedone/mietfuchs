@@ -10,7 +10,7 @@ import { NO_MARKS, type TextMarks } from '../../shared/noticeText.ts'
 export const scheduleLabel = (it: Pick<PrepaymentStepItem, 'schedule'>): string =>
   it.schedule === 'heatingPrepayments' ? 'Heizvorauszahlung' : 'Vorauszahlung'
 
-// #704: Die Zeilen eines Eintrags, je Staffel eine. Mit zwei Staffeln ist `cents` der Teil der übrigen Nebenkosten.
+// #704: Die Zeilen eines Eintrags, je Staffel eine. Mit zwei Staffeln ist `cents` der Teil der übrigen Betriebskosten.
 // #712: Die zweite Staffel heißt, wie das abgeschlossene Schreiben sie führt (`heating.coversWater`, `secondPrepaymentLabel`).
 export type StepRow = { label: string; cents: number; currentCents: number; existing: PrepaymentStepItem['existing']; earlier: PrepaymentStepItem['earlier'] }
 const REST_LABEL = 'Übrige Vorauszahlung'
@@ -28,7 +28,7 @@ export const stepTotal = (it: PrepaymentStepItem): number => it.cents + (it.heat
 export function stepStatus(it: PrepaymentStepItem): string {
   if (it.state === 'blocked') return it.blocked ?? 'Lässt sich nicht übernehmen.'
   if (it.heating) {
-    const what = `Vorauszahlung ${fmtEuro(stepTotal(it))} ab ${monthLabel(it.from)} (übrige Nebenkosten ${fmtEuro(it.cents)}, ${secondPrepaymentLabel(it.heating.coversWater, 'short')} ${fmtEuro(it.heating.cents)})`
+    const what = `Vorauszahlung ${fmtEuro(stepTotal(it))} ab ${monthLabel(it.from)} (übrige Betriebskosten ${fmtEuro(it.cents)}, ${secondPrepaymentLabel(it.heating.coversWater, 'short')} ${fmtEuro(it.heating.cents)})`
     if (it.state === 'taken') return `${what}: steht in beiden Staffeln.`
     return `${what}: noch nicht in der Staffel (dort ${fmtEuro(it.currentCents)} und ${fmtEuro(it.heating.currentCents)}).`
   }

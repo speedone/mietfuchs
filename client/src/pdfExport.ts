@@ -25,8 +25,9 @@ export function pdfBridge(
 
 // ---------- Dateinamen ----------
 //
-//   <Jahr bzw. Zeitraum>_Nebenkosten_<Einheit>_<Mietername>.pdf
-//   2025_Nebenkosten_WE01_Anna Müller.pdf
+//   <Jahr bzw. Zeitraum>_Betriebskosten_<Einheit>_<Mietername>.pdf
+//   2025_Betriebskosten_WE01_Anna Müller.pdf
+// (#1081: vorher „Nebenkosten“; der Name wird bei jedem Export neu vorgeschlagen, nichts davon ist eingefroren.)
 //
 // Unter Windows, macOS und Linux unzulässige Zeichen (dazu `:` für den Finder und Steuerzeichen) werden „-“, „..“ wird
 // „.“, Leerraum zusammengezogen, Punkt und Leerraum an den Enden fallen weg; der ganze Name höchstens 120 Zeichen und,
@@ -35,7 +36,8 @@ export function pdfBridge(
 // Zeichen aus zwei UTF-16-Einheiten (Emoji).
 const NAME_MAX = 120
 const UNIT_MAX = 30
-const MIDDLE = 'Nebenkosten'
+const MIDDLE = 'Betriebskosten'
+const MIDDLE_HEATING = 'Heizkosten'
 export const PDF_NAME_MAX_BYTES = 250
 const NUMBER_ROOM = ' (12)'.length
 
@@ -71,8 +73,9 @@ export function pdfPeriodPart(period: { from: string; to: string; label: string 
   return `${period.from}_bis_${period.to}`
 }
 
-export function pdfFileName(period: { from: string; to: string; label: string }, unitName: string, tenantName: string): string {
-  const head = `${pdfPeriodPart(period)}_${MIDDLE}_${safeFilePart(unitName, UNIT_MAX)}_`
+// `heating`: eine Heizkostenabrechnung (Weg d) heißt weiter Heizkosten (#1081).
+export function pdfFileName(period: { from: string; to: string; label: string }, unitName: string, tenantName: string, heating = false): string {
+  const head = `${pdfPeriodPart(period)}_${heating ? MIDDLE_HEATING : MIDDLE}_${safeFilePart(unitName, UNIT_MAX)}_`
   const room = Math.max(1, NAME_MAX - head.length - '.pdf'.length)
   const roomBytes = Math.max(1, PDF_NAME_MAX_BYTES - utf8(head) - '.pdf'.length - NUMBER_ROOM)
   return `${head}${safeFilePart(tenantName, room, roomBytes)}.pdf`

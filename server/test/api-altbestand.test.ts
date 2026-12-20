@@ -44,29 +44,59 @@ type Expected = {
 const versionOf = (folder: string): string => folder.split('+')[0] ?? folder
 const ROUTES = [['settlement', 'settlement'], ['consumption', 'consumption'], ['rentLedger', 'rentledger'], ['taxReport', 'taxreport']] as const
 
+// #1081: Das Anschreiben einer offenen Abrechnung sagt „Betriebskosten“ statt „Nebenkosten“. Der Eintrag trägt nur, wenn
+// der Text von heute genau der damalige mit diesen drei Ersetzungen ist; die Zeilen sind auf 120 Zeichen gekürzt, deshalb
+// zählt bei einem gekürzten Wert der gemeinsame Anfang. Ein abgeschlossenes Anschreiben ist eingefroren und ändert sich nie.
+const TO_BETRIEBSKOSTEN: [RegExp, string][] = [[/Nebenkostenabrechnung/g, 'Betriebskostenabrechnung'], [/Nebenkostenvorauszahlung/g, 'Betriebskostenvorauszahlung'], [/übrigen Nebenkosten/g, 'übrigen Betriebskosten']]
+function renamedToBetriebskosten(line: string): boolean {
+  const parts = line.split(' wurde "')
+  for (let i = 1; i < parts.length; i++) {
+    const head = parts.slice(0, i).join(' wurde "')
+    const now = `"${parts.slice(i).join(' wurde "')}`
+    const at = head.indexOf(': "')
+    if (at < 0) continue
+    const old = head.slice(at + 2)
+    const complete = old.endsWith('"') && now.endsWith('"')
+    // Gekürzt endet der alte Wert womöglich mitten im Wort („übrigen Neben“): verglichen wird bis zum letzten Leerzeichen,
+    // und das abgeschnittene Wort muss der Anfang von „Nebenkosten…“ sein, wenn dort kein ganzes steht.
+    const tail = complete ? '' : old.slice(old.lastIndexOf(' ') + 1)
+    const body = complete ? old : old.slice(0, old.length - tail.length)
+    if (!/Nebenkosten/.test(body) && !(tail.length >= 5 && 'Nebenkosten'.startsWith(tail))) continue
+    const renamed = TO_BETRIEBSKOSTEN.reduce((text, [from, to]) => text.replace(from, to), body)
+    // Beide Seiten sind auf 120 Zeichen gekürzt, die neue drei Zeichen je Ersetzung früher: verglichen wird der kürzere Anfang.
+    const cut = Math.min(renamed.length, now.length)
+    if (complete ? renamed === now : renamed.slice(0, cut) === now.slice(0, cut)) return true
+  }
+  return false
+}
+const BETRIEBSKOSTEN = { path: /\.letters\.[^.]+\.(texts|values)\.\w+: "/, holds: renamedToBetriebskosten, why: '#1081: das Anschreiben einer offenen Abrechnung sagt „Betriebskostenabrechnung“, „Betriebskostenvorauszahlung“ und „übrigen Betriebskosten“' }
+
 // Was sich seit einer Version bewusst geändert hat: Pfade (als regulärer Ausdruck über `Objekt/Route/Pfad`) mit Grund.
 // Ein Eintrag nimmt den Pfad aus dem Vergleich; er gehört zu einer im CHANGELOG genannten Änderung.
 // `holds` prüft eine Zeile, die `path` trifft, zusätzlich in der Sache (etwa: ist der neue Wert die Rundung des alten).
 const KNOWN: Record<string, { path: RegExp, why: string, holds?: (line: string) => boolean }[]> = {
   '0.13.1': [
+    BETRIEBSKOSTEN,
     { path: /\/settlement\.legalBasis\.rules\[code=heating-consumption\]\.norm: /, why: 'die Norm der Regel zum Verbrauchsanteil nennt zusätzlich § 10 HeizkostenV (Hinweis „ganz nach Zählern“, rechtsgeschäftliche Bestimmung); nur die Fundstelle einer offenen Abrechnung, keine Zahl ändert sich' },
   ],
   '0.18.1': [
+    BETRIEBSKOSTEN,
     { path: /\/settlement\.legalBasis\.rules\[code=heating-consumption\]\.norm: /, why: 'die Norm der Regel zum Verbrauchsanteil nennt zusätzlich § 10 HeizkostenV (Hinweis „ganz nach Zählern“, rechtsgeschäftliche Bestimmung); nur die Fundstelle einer offenen Abrechnung, keine Zahl ändert sich' },
   ],
   '0.19.0+heizung': [
+    BETRIEBSKOSTEN,
     { path: /^\/api\/settlement\/2025\?property=objekt-1\.statements\[tenancyId=[^\]]+\]\.rows\[costItemId=[^\]]+\]\.basisText: "nach Heizkostenverordnung, /, holds: (line) => basisRounded(line), why: '#791: die Verteilbasis nach Heizkostenverordnung mit höchstens zwei statt sechs Nachkommastellen; nur Anzeige einer offenen Abrechnung, der genaue Anteil steht im Rechenweg, kein Betrag ändert sich' },
   ],
-  '0.21.0': [],
-  '0.22.0': [],
-  '0.21.0+heizung': [],
-  '0.22.0+heizung': [],
-  '0.23.0': [],
-  '0.24.0': [],
-  '0.25.0': [],
-  '0.23.0+heizung': [],
-  '0.24.0+heizung': [],
-  '0.25.0+heizung': [],
+  '0.21.0': [BETRIEBSKOSTEN],
+  '0.22.0': [BETRIEBSKOSTEN],
+  '0.21.0+heizung': [BETRIEBSKOSTEN],
+  '0.22.0+heizung': [BETRIEBSKOSTEN],
+  '0.23.0': [BETRIEBSKOSTEN],
+  '0.24.0': [BETRIEBSKOSTEN],
+  '0.25.0': [BETRIEBSKOSTEN],
+  '0.23.0+heizung': [BETRIEBSKOSTEN],
+  '0.24.0+heizung': [BETRIEBSKOSTEN],
+  '0.25.0+heizung': [BETRIEBSKOSTEN],
 }
 // Was mit jeder Version wandern darf, ohne dass sich am Bestand etwas ändert. **Nur an einer offenen Abrechnung**: Eine
 // abgeschlossene ist eingefroren, an ihr wandert nichts.
@@ -187,6 +217,21 @@ test('#791: die Verteilbasis von heute ist die Rundung der damaligen, mit demsel
   assert.equal(basisRounded(line('Heizung 39,483611', 'Warmwasser 39,48')), false, 'anderes Ziel')
   assert.equal(basisRounded(line('Heizung 39,483611', 'Heizung 39')), false, 'zu grob')
   assert.equal(basisRounded(line('Heizung 0,004', 'Heizung 0')), false, 'ein Anteil über 0 zeigt nie 0 %')
+})
+
+// #1081: Der Eintrag zum Anschreiben trägt nur die Umbenennung, nicht irgendeinen anderen Text.
+test('#1081: das Anschreiben von heute ist das damalige mit „Betriebskosten“ statt „Nebenkosten“', () => {
+  const line = (old: string, now: string) => `Haus/settlement.letters.t1.texts.subject: ${JSON.stringify(old).slice(0, 120)} wurde ${JSON.stringify(now).slice(0, 120)}`
+  assert.equal(renamedToBetriebskosten(line('Nebenkostenabrechnung 2025, Wohnung EG', 'Betriebskostenabrechnung 2025, Wohnung EG')), true)
+  assert.equal(renamedToBetriebskosten(line('die monatliche Nebenkostenvorauszahlung', 'die monatliche Betriebskostenvorauszahlung')), true)
+  const long = `Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Januar 2027 auf 105,00 € angepasst (ein Zwölftel).`
+  assert.equal(renamedToBetriebskosten(line(long, long.replace('Nebenkosten', 'Betriebskosten'))), true, 'gekürzt')
+  const cutInWord = `Davon entfallen 135,00 € auf Heizung, Warmwasser und Wasser/Abwasser (bisher 60,00 €) und 63,00 € auf die übrigen Nebenkosten (bisher 1,00 €).`
+  assert.equal(renamedToBetriebskosten(line(cutInWord, cutInWord.replace('Nebenkosten', 'Betriebskosten'))), true, 'mitten im Wort gekürzt')
+  assert.equal(renamedToBetriebskosten(line(cutInWord, cutInWord.replace('63,00', '64,00').replace('Nebenkosten', 'Betriebskosten'))), false, 'gekürzt, anderer Betrag')
+  assert.equal(renamedToBetriebskosten(line('Nebenkostenabrechnung 2025, Wohnung EG', 'Betriebskostenabrechnung 2025, Wohnung OG')), false, 'anderer Text')
+  assert.equal(renamedToBetriebskosten(line('Abrechnung 2025', 'Abrechnung 2026')), false, 'ohne Nebenkosten')
+  assert.equal(renamedToBetriebskosten(line('Nebenkostenabrechnung 2025', 'Nebenkostenabrechnung 2026')), false)
 })
 
 const versions = fs.existsSync(DIR) ? fs.readdirSync(DIR, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort() : []

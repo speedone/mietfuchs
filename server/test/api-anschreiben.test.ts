@@ -35,7 +35,7 @@ test('Anschreiben (#415): Vorgaben mit eingesetzten Werten, Ebenen und je Mieter
     const l = letterOf(live, tenancy.id)
     assert.equal(plain(l.texts.backPayment), 'Es ergibt sich eine Nachzahlung von 120,00 €. Bitte überweisen Sie den Betrag innerhalb von 14 Tagen nach Zugang dieser Abrechnung auf das Konto DE02 1203 0000 0000 2020 51 (Max Vermieter).')
     assert.equal(l.texts.salutation, 'Guten Tag Erika Mustermann,')
-    assert.equal(l.texts.subject, 'Nebenkostenabrechnung 2025, Wohnung EG')
+    assert.equal(l.texts.subject, 'Betriebskostenabrechnung 2025, Wohnung EG')
     assert.equal(plain(l.values.VorauszahlungBisher), '40,00 €')
     // Vorgabe der Einstellungen wie der frühere Schalter: Vorschlag ankündigen.
     assert.equal(l.adjustment.mode, 'suggestion')
@@ -442,7 +442,7 @@ test('Zahlungs-QR (#624): Verwendungszweck je Ebene speicherbar, eingefroren; Sc
   try {
     const { tenancy } = await house(s)
     const propertyId = (await s.api<{ id: string }[]>('/api/properties'))[0]?.id ?? assert.fail('kein Objekt')
-    assert.equal(letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id).texts.paymentPurpose, 'Erika Mustermann, EG, Nebenkostenabrechnung 2025')
+    assert.equal(letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id).texts.paymentPurpose, 'Erika Mustermann, EG, Betriebskostenabrechnung 2025')
     assert.equal((await send(s, '/api/letter-texts', 'PUT', { texts: { paymentPurpose: 'NK {Wohnung}' } })).status, 200)
     assert.equal(letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id).texts.paymentPurpose, 'NK EG')
     assert.equal((await send(s, `/api/properties/${propertyId}/letter-texts`, 'PUT', { texts: { paymentPurpose: 'Haus {Name}' } })).status, 200)
