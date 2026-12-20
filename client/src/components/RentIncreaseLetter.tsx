@@ -16,6 +16,7 @@ import { designImage } from '../letterPaper'
 import { softBreak } from '../softBreak'
 import { startPrint } from '../printJob'
 import { monthLabel } from '../monthText'
+import type { GroupDesign } from '../rentIncreaseGroupForm'
 import { LetterHead, PrintPages } from './Letter'
 import Table from './Table'
 
@@ -84,19 +85,21 @@ export function RentIncreaseLetterSheet({ increase, design = null }: { increase:
 // Logo und Briefpapier des Objekts, geladen wie auf der Seite Abrechnung (Briefpapier nur, wo der Browser es kann).
 // Auch für den Brief zur Kaution (DepositLetter.tsx).
 // Dazu, was das Fenster vor dem Druck sagt (#1075, für die Gruppe): Briefpapier, das dieser Browser nicht druckt
-// (`paperSkipped`), und wenig Platz für das Logo (`logoSpace`).
-export type LetterDesignState = PrintedDesign & Pick<PrintDesign, 'paperSkipped' | 'logoSpace'>
+// (`paperSkipped`), wenig Platz für das Logo (`logoSpace`), und das Logo, wie es ohne Briefpapier druckt
+// (`logoWithoutPaper`, Durchsicht C1). `failed` nennt auch, was der Server als fehlend meldet, und eine Einstellung, die
+// sich nicht laden ließ (Durchsicht C4).
+export type LetterDesignState = GroupDesign & Pick<PrintDesign, 'paperSkipped' | 'logoSpace'>
 export function useLetterDesign(propertyId: string | null | undefined): LetterDesignState {
   const [designs, setDesigns] = useState<LetterDesigns | null>(null)
   const [loaded, setLoaded] = useState<LoadedDesign | null>(null)
   // Durchsicht S1 zu #1075: Vor der Antwort ist nichts geplant und galt deshalb als geladen; gedruckt wurde dann ohne
   // Logo und Briefpapier. Bereit ist erst der Stand nach der Antwort (oder ihrem Fehler) für dieses Objekt.
-  const [fetchedFor, setFetchedFor] = useState<{ id: string | null | undefined } | null>(null)
+  const [fetchedFor, setFetchedFor] = useState<{ id: string | null | undefined; failed: boolean } | null>(null)
   useEffect(() => {
     let alive = true
     api<unknown>(withProperty('/api/letter-design', propertyId))
-      .then((d) => { if (alive) { setDesigns(asLetterDesigns(d)); setFetchedFor({ id: propertyId }) } })
-      .catch(() => { if (alive) { setDesigns(null); setFetchedFor({ id: propertyId }) } })
+      .then((d) => { if (alive) { setDesigns(asLetterDesigns(d)); setFetchedFor({ id: propertyId, failed: false }) } })
+      .catch(() => { if (alive) { setDesigns(null); setFetchedFor({ id: propertyId, failed: true }) } })
     return () => { alive = false }
   }, [propertyId])
   const planned = printDesign(designs, { legacy: false, pagedPaper: canPagePaper() })
@@ -115,7 +118,13 @@ export function useLetterDesign(propertyId: string | null | undefined): LetterDe
   }, [key])
   const printed = printedDesign(planned, loaded)
   const fetched = fetchedFor !== null && fetchedFor.id === propertyId
-  return { ...printed, ready: printed.ready && fetched, paperSkipped: planned.paperSkipped, logoSpace: planned.logoSpace }
+  const current = loaded !== null && loaded.key === key
+  const failed = [...new Set([...(fetched && fetchedFor.failed ? ['Logo und Briefpapier'] : []), ...(designs?.missing ?? []), ...printed.failed])]
+  return {
+    ...printed, ready: printed.ready && fetched, failed,
+    logoWithoutPaper: current && planned.logo ? loaded.logo : null,
+    paperSkipped: planned.paperSkipped, logoSpace: planned.logoSpace,
+  }
 }
 
 // #1075: Logo und Briefpapier eines Objekts für den Druck aller Schreiben einer Gruppe, gemeldet bei jedem neuen Stand

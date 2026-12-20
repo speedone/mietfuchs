@@ -3592,11 +3592,16 @@ app.get('/api/letter-design', async (req, res) => {
   const result: LetterDesigns = await readData(async (db) => {
     const wanted: unknown = req.query.property
     const property = typeof wanted === 'string' && wanted !== '' ? await propertyOf(db, req) : null
-    const missing = new Set<string>()
     const own = property === null ? null : await readPropertyDesign(db, property)
+    // Gemeldet wird nur, was in der geltenden Gestaltung fehlt (Durchsicht zu #1075): Mit eigener Gestaltung des Objekts
+    // gilt die Vorgabe dort nicht, und eine Warnung zu ihren Dateien stimmte nicht.
+    const ofInstallation = new Set<string>()
+    const ofProperty = new Set<string>()
+    const installation = presentDesign(DATA_DIR, await readInstallationDesign(db), ofInstallation)
+    const missing = own === null ? ofInstallation : ofProperty
     return {
-      installation: presentDesign(DATA_DIR, await readInstallationDesign(db), missing),
-      property: own === null ? null : presentDesign(DATA_DIR, own, missing),
+      installation,
+      property: own === null ? null : presentDesign(DATA_DIR, own, ofProperty),
       ...(missing.size > 0 ? { missing: [...missing] } : {}),
     }
   })

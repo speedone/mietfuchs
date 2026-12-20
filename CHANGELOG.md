@@ -62,7 +62,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Vergleichswohnung. Eine Staffelmiete kommt in die Gruppe, sobald ihre letzte Stufe vorbei ist
   ([#1044](https://github.com/speedone/mietfuchs/issues/1044)).
 - Mieterhöhung für mehrere Wohnungen: Nach dem Anlegen drucken Sie alle Schreiben der Gruppe auf einmal, als ein
-  Dokument mit jedem Schreiben ab einer neuen Seite, oder speichern es im Druckdialog als PDF. Je Wohnung lässt sich in
+  Dokument mit jedem Schreiben ab einer neuen Seite, oder speichern es im Druckdialog als PDF. Jedes Schreiben trägt Logo
+  und Briefpapier seines Objekts; haben die Objekte verschiedenes Briefpapier, drucken alle ohne, mit Logo, und die Liste
+  sagt es vorher, ebenso, wenn sich Logo oder Briefpapier eines Objekts nicht laden lässt. Je Wohnung lässt sich in
   ihrer Zeile eine Miete unter dem Höchstbetrag verlangen („Verlangte Miete“), geprüft wie im Fenster „Mieterhöhung“;
   leer bleibt es beim Höchstbetrag ([#1075](https://github.com/speedone/mietfuchs/issues/1075)).
 - Mieterhöhung: „Mieterhöhungen im Überblick“ im Reiter „Mietverhältnisse“ der Stammdaten zeigt je laufendem
@@ -164,6 +166,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   `tenantNumber`, die CSV-Exporte der Abrechnung und „Ergebnis je Mieter“ eine letzte Spalte `Mieternummer`, beides nur,
   wenn ein Mieter eine Nummer hat; ohne Nummer bleiben die Dateien wie bisher. Nach dem Abschluss gilt die Nummer des
   eingefrorenen Anschreibens.
+
+### Behoben
+
+- Abrechnung: Hat ein Objekt eine eigene Gestaltung, warnt die Seite nicht mehr „Logo oder Briefpapier fehlt“, nur weil
+  eine Datei der Vorgabe aus den Einstellungen fehlt, die für dieses Objekt gar nicht gilt.
 
 ## [0.26.0] – 2026-12-19
 

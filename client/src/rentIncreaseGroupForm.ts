@@ -296,16 +296,28 @@ export const groupPrintTitle = (propertyNames: readonly string[]): string => `Mi
 
 export const MIXED_PAPER_NOTE = 'Die Objekte dieser Schreiben haben verschiedenes Briefpapier oder nur teils eines. In einem Druck geht nur ein Briefpapier, deshalb werden alle Schreiben ohne Briefpapier gedruckt, mit Absender von Mietfuchs; das Logo bleibt je Objekt. Mit Briefpapier drucken Sie ein Schreiben im Fenster „Mieterhöhung“ des Mietverhältnisses.'
 
+// Was ein Objekt für den gemeinsamen Druck geladen hat: die Gestaltung, wie sie gedruckt wird, und das Logo, wie es ohne
+// Briefpapier druckt (`logoWithoutPaper`, Durchsicht C1). Auf einem Briefpapier ohne Platz fällt das Logo weg; druckt die
+// Gruppe ohne Briefpapier, ist der Platz da.
+export type GroupDesign = PrintedDesign & { logoWithoutPaper: string | null }
+
 // Logo und Briefpapier je Objekt für einen gemeinsamen Druck. Ein Druck hat einen Seitenrand (mit Briefpapier keinen,
 // `PAPER_PAGE_CSS`) und Ränder des Briefpapiers; gedruckt wird deshalb mit Briefpapier nur, wenn alle Objekte dasselbe
-// haben (Papier, Folgeseiten, Ränder). Sonst alle ohne (`mixedPaper`, das Fenster sagt es); das Logo bleibt je Objekt.
-export function groupPrintDesigns(designs: Readonly<Record<string, PrintedDesign>>): { designs: Record<string, PrintedDesign>; paper: boolean; mixedPaper: boolean } {
+// haben (Papier, Folgeseiten, Ränder). Sonst alle ohne (`mixedPaper`, das Fenster sagt es); das Logo bleibt je Objekt,
+// auch eines, das auf dem Briefpapier keinen Platz hatte.
+export function groupPrintDesigns(designs: Readonly<Record<string, GroupDesign>>): { designs: Record<string, PrintedDesign>; paper: boolean; mixedPaper: boolean } {
   const all = Object.values(designs)
   const paperOf = (d: PrintedDesign) => JSON.stringify([d.paper, d.follow, d.margins])
   const first = all[0]
   const any = all.some((d) => d.paper !== null)
   const same = first !== undefined && all.every((d) => paperOf(d) === paperOf(first))
   if (!any || same) return { designs: { ...designs }, paper: any, mixedPaper: false }
-  const plain = Object.fromEntries(Object.entries(designs).map(([id, d]) => [id, { ...d, paper: null, follow: null, margins: null }]))
+  const plain = Object.fromEntries(Object.entries(designs).map(([id, d]) => [id, { ...d, logo: d.logoWithoutPaper, paper: null, follow: null, margins: null }]))
   return { designs: plain, paper: false, mixedPaper: true }
+}
+
+// Durchsicht C4: Was je Objekt nicht geladen werden konnte (Logo, Briefpapier oder die Einstellung selbst), mit dem Namen
+// des Objekts; gedruckt wird ohne, und das Fenster sagt es vor dem Druck. Leer, wenn alles da ist.
+export function groupDesignProblems(designs: Readonly<Record<string, Pick<PrintedDesign, 'failed'>>>, nameOf: (propertyId: string) => string): string[] {
+  return Object.entries(designs).flatMap(([id, d]) => (d.failed.length > 0 ? [`${nameOf(id) || 'Objekt'}: ${[...new Set(d.failed)].join(', ')}`] : []))
 }
