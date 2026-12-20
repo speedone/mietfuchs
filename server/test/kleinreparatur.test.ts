@@ -3,17 +3,22 @@
 // wird getragen; ohne Jahresgrenze nichts.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { CostItem, SmallRepairClause, Tenancy } from '../../shared/types.ts'
-import { readSmallRepairAssignment, smallRepairCommercial, smallRepairCommercialOn, smallRepairOutsideNotes, smallRepairTaxedOn, smallRepairDoubleCount, smallRepairDoubleText, smallRepairClauseNotes, smallRepairIncome, smallRepairYear, smallRepairYearLimit, smallRepairYearRent } from '../../shared/smallRepair.ts'
+import type { CostItem, Payment, SmallRepairClause, Tenancy } from '../../shared/types.ts'
+import { readSmallRepairAssignment, smallRepairCommercial, smallRepairCommercialOn, smallRepairOutsideNotes, smallRepairTaxedOn, smallRepairDoubleCount, smallRepairDoubleText, smallRepairClauseNotes, smallRepairIncome, smallRepairPaid, smallRepairYear, smallRepairYearLimit, smallRepairYearRent } from '../../shared/smallRepair.ts'
 
 const tenancy = (smallRepair: SmallRepairClause | undefined, over: Partial<Tenancy> = {}): Tenancy => ({
   id: 't1', unitId: 'u1', tenantName: 'Becker', persons: 1, personHistory: [], start: '2024-01-01', end: null,
   prepayments: [{ from: '2024-01', monthlyCents: 20000 }], prepaymentOverrides: {}, baseRents: [{ from: '2024-01', monthlyCents: 60000 }],
   ...(smallRepair ? { smallRepair } : {}), ...over,
 })
-const repair = (id: string, amountCents: number, repairedOn: string, extra: Partial<CostItem['smallRepair'] & object> = {}): Pick<CostItem, 'id' | 'description' | 'amountCents' | 'smallRepair'> => ({
-  id, description: `Reparatur ${id}`, amountCents, smallRepair: { tenancyId: 't1', repairedOn, ...extra },
+const repair = (id: string, amountCents: number, repairedOn: string): Pick<CostItem, 'id' | 'description' | 'amountCents' | 'smallRepair'> => ({
+  id, description: `Reparatur ${id}`, amountCents, smallRepair: { tenancyId: 't1', repairedOn },
 })
+// #1035: Gezahlt wird im Mietkonto, als Zahlung der Art „Forderung“ für die Reparatur.
+const claimPay = (costItemId: string, date: string, amountCents: number, tenancyId = 't1'): Pick<Payment, 'tenancyId' | 'date' | 'amountCents' | 'designatedClaim'> => ({
+  tenancyId, date, amountCents, designatedClaim: `kleinreparatur:${costItemId}`,
+})
+const paidBy = (items: readonly Pick<CostItem, 'id' | 'smallRepair'>[], ...pays: Pick<Payment, 'tenancyId' | 'date' | 'amountCents' | 'designatedClaim'>[]) => ({ paid: smallRepairPaid(items, pays) })
 
 test('Kleinreparatur: unter beiden Grenzen trägt der Mieter die Rechnung', () => {
   const y = smallRepairYear(tenancy({ perRepairCents: 10000, yearCents: 30000 }), [repair('a', 8000, '2026-03-01')], 2026)
@@ -76,8 +81,8 @@ test('Kleinreparatur: Anteil der Jahresmiete nach Kaltmiete oder samt Vorauszahl
 
 test('Kleinreparatur: bezahlt und offen, Anteil je Position', () => {
   const t = tenancy({ perRepairCents: 10000, yearCents: 30000 })
-  const items = [repair('a', 8000, '2026-02-01', { paidOn: '2026-03-01', paidCents: 8000 }), repair('b', 6000, '2026-04-01'), { id: 'x', description: 'fremd', amountCents: 5000 }]
-  const y = smallRepairYear(t, items, 2026)
+  const items = [repair('a', 8000, '2026-02-01'), repair('b', 6000, '2026-04-01'), { id: 'x', description: 'fremd', amountCents: 5000 }]
+  const y = smallRepairYear(t, items, 2026, paidBy(items, claimPay('a', '2026-03-01', 8000)))
   assert.equal(y.paidCents, 8000)
   assert.equal(y.openCents, 6000)
   assert.equal(y.lines.length, 2, 'nur zugeordnete Positionen')
@@ -105,45 +110,52 @@ test('Kleinreparatur: Warnungen nennen Fundstellen; ohne Jahresgrenze unwirksam,
 
 test('Kleinreparatur: Einnahme nur mit Zahlungstag im Jahr und nur der Anteil des Mieters', () => {
   const t = tenancy({ perRepairCents: 10000, yearCents: 15000 })
-  const items = [repair('a', 9000, '2026-02-01', { paidOn: '2026-02-20', paidCents: 9000 }), repair('b', 9000, '2026-05-01', { paidOn: '2026-06-01', paidCents: 6000 }), repair('c', 5000, '2026-06-01')]
-  assert.equal(smallRepairIncome([t], items, 2026), 9000 + 6000, 'b nur bis zur Jahresgrenze, c ohne Zahlung')
-  assert.equal(smallRepairIncome([t], items, 2025), 0)
+  const pays = [claimPay('a', '2026-02-20', 9000), claimPay('b', '2026-06-01', 6000), claimPay('z', '2025-12-30', 4000)]
+  assert.equal(smallRepairIncome([t], pays, 2026), 9000 + 6000, 'b nur bis zur Jahresgrenze, c ohne Zahlung')
+  assert.equal(smallRepairIncome([t], pays, 2025), 4000)
+  // Nur die Mietverhältnisse des Bestands (Schnappschuss eines Objekts).
+  assert.equal(smallRepairIncome([t], [claimPay('a', '2026-02-20', 9000, 't9')], 2026), 0)
+  // Eine Forderung anderer Art (#900) zählt hier nicht.
+  assert.equal(smallRepairIncome([t], [{ tenancyId: 't1', date: '2026-02-20', amountCents: 500, designatedClaim: 'forderung:f1' }], 2026), 0)
 })
 
 test('Kleinreparatur (Durchsicht M1): Die Steuer nimmt den gezahlten Betrag, auch wenn sich der Anteil später verschiebt', () => {
   const t = tenancy({ perRepairCents: 10000, yearCents: 10000 })
-  const a = repair('a', 8000, '2026-06-01', { paidOn: '2026-06-20', paidCents: 8000 })
-  assert.equal(smallRepairIncome([t], [a], 2026), 8000)
+  const a = repair('a', 8000, '2026-06-01')
+  const payA = claimPay('a', '2026-06-20', 8000)
+  assert.equal(smallRepairIncome([t], [payA], 2026), 8000)
   // Eine früher im Jahr erledigte Reparatur kommt nachträglich dazu: Der gerechnete Anteil von a sinkt auf 2.000 €,
   // zugeflossen sind aber 80 €.
   const b = repair('b', 8000, '2026-03-01')
-  assert.equal(smallRepairIncome([t], [a, b], 2026), 8000)
-  const line = smallRepairYear(t, [a, b], 2026).lines.find((l) => l.costItemId === 'a') ?? assert.fail('Zeile a fehlt')
+  assert.equal(smallRepairIncome([t], [payA], 2026), 8000)
+  const line = smallRepairYear(t, [a, b], 2026, paidBy([a, b], payA)).lines.find((l) => l.costItemId === 'a') ?? assert.fail('Zeile a fehlt')
   assert.equal(line.tenantCents, 2000)
   assert.equal(line.paidCents, 8000)
   assert.equal(line.paidDiffers, true, 'Hinweis: gezahlt weicht vom Anteil ab')
   // Teilzahlung: Nur der gezahlte Betrag ist Einnahme, der Rest ist offen.
-  const teil = repair('c', 8000, '2026-03-01', { paidOn: '2026-04-01', paidCents: 3000 })
-  const y = smallRepairYear(t, [teil], 2026)
-  assert.equal(smallRepairIncome([t], [teil], 2026), 3000)
+  const teil = repair('c', 8000, '2026-03-01')
+  const y = smallRepairYear(t, [teil], 2026, paidBy([teil], claimPay('c', '2026-04-01', 3000)))
+  assert.equal(smallRepairIncome([t], [claimPay('c', '2026-04-01', 3000)], 2026), 3000)
   assert.equal(y.paidCents, 3000)
   assert.equal(y.openCents, 5000)
   assert.equal(y.lines[0]?.paidDiffers, true)
-  assert.equal(smallRepairYear(t, [repair('d', 8000, '2026-03-01', { paidOn: '2026-04-01', paidCents: 8000 })], 2026).lines[0]?.paidDiffers, false)
+  const d = repair('d', 8000, '2026-03-01')
+  // Zwei Raten zusammen: Summe und Tag der letzten.
+  const whole = smallRepairYear(t, [d], 2026, paidBy([d], claimPay('d', '2026-05-01', 3000), claimPay('d', '2026-04-01', 5000))).lines[0]
+  assert.equal(whole?.paidDiffers, false)
+  assert.equal(whole?.paidCents, 8000)
+  assert.equal(whole?.paidOn, '2026-05-01')
+  // Die Zahlung eines anderen Mieters ist keine Erstattung dieser Reparatur.
+  assert.equal(smallRepairYear(t, [d], 2026, paidBy([d], claimPay('d', '2026-04-01', 8000, 't2'))).lines[0]?.paidCents, null)
 })
 
-test('Kleinreparatur (Durchsicht M1, KANN): Tag und Betrag der Zahlung nur zusammen, nicht vor der Reparatur', () => {
-  const ok = readSmallRepairAssignment({ tenancyId: 't1', repairedOn: '2026-03-01', paidOn: '2026-03-20', paidCents: 5000 })
-  assert.deepEqual(ok, { assignment: { tenancyId: 't1', repairedOn: '2026-03-01', paidOn: '2026-03-20', paidCents: 5000 } })
-  for (const [body, text] of [
-    [{ tenancyId: 't1', repairedOn: '2026-03-01', paidOn: '2026-03-20' }, /gezahlten Betrag/],
-    [{ tenancyId: 't1', repairedOn: '2026-03-01', paidCents: 5000 }, /den Tag an, an dem der Mieter gezahlt hat/],
-    [{ tenancyId: 't1', repairedOn: '2026-03-01', paidOn: '2026-03-20', paidCents: 0 }, /gezahlten Betrag/],
-    [{ tenancyId: 't1', repairedOn: '2026-03-01', paidOn: '2026-02-28', paidCents: 5000 }, /vor dem Tag der Reparatur/],
-  ] as const) {
-    const r = readSmallRepairAssignment(body)
+test('Kleinreparatur (#1035): Die Zuordnung nimmt keine Zahlung mehr an, die gehört ins Mietkonto', () => {
+  assert.deepEqual(readSmallRepairAssignment({ tenancyId: 't1', repairedOn: '2026-03-01' }), { assignment: { tenancyId: 't1', repairedOn: '2026-03-01' } })
+  assert.deepEqual(readSmallRepairAssignment({ tenancyId: 't1', repairedOn: '2026-03-01', paidOn: null, paidCents: null }), { assignment: { tenancyId: 't1', repairedOn: '2026-03-01' } }, 'leere Felder eines älteren Tabs')
+  for (const body of [{ paidOn: '2026-03-20', paidCents: 5000 }, { paidOn: '2026-03-20' }, { paidCents: 5000 }]) {
+    const r = readSmallRepairAssignment({ tenancyId: 't1', repairedOn: '2026-03-01', ...body })
     assert.ok('problem' in r, JSON.stringify(body))
-    assert.match(r.problem, text)
+    assert.match(r.problem, /im Mietkonto als Zahlung der Art „Forderung“/)
   }
 })
 
@@ -156,7 +168,8 @@ test('Kleinreparatur (Durchsicht, KANN): am selben Tag zählt die kleinere Rechn
 
 test('Kleinreparatur (Durchsicht M2): Verdacht auf Doppelzählung bei einer Mietzahlung gleicher Höhe bis 14 Tage um die Zahlung', () => {
   const t = tenancy({ perRepairCents: 10000, yearCents: 30000 })
-  const y = smallRepairYear(t, [repair('a', 8000, '2026-03-01', { paidOn: '2026-03-20', paidCents: 8000 }), repair('b', 6000, '2026-04-01')], 2026)
+  const items = [repair('a', 8000, '2026-03-01'), repair('b', 6000, '2026-04-01')]
+  const y = smallRepairYear(t, items, 2026, paidBy(items, claimPay('a', '2026-03-20', 8000)))
   const pay = (id: string, date: string, amountCents: number, over: { tenancyId?: string; kind?: 'rent' | 'settlement' } = {}) =>
     ({ id, tenancyId: over.tenancyId ?? 't1', date, amountCents, kind: over.kind ?? 'rent' as const })
   const found = smallRepairDoubleCount(y, [
@@ -183,13 +196,25 @@ test('Kleinreparatur (Durchsicht M2): Verdacht auf Doppelzählung bei einer Miet
 test('Kleinreparatur (Gegenprüfung): Verdacht auf Doppelzählung nur bei Überzahlung im Monat', () => {
   const pay = (id: string, date: string, amountCents: number) => ({ id, tenancyId: 't1', date, amountCents, kind: 'rent' as const })
   const garage = tenancy({ perRepairCents: 10000, yearCents: 30000 }, { baseRents: [{ from: '2024-01', monthlyCents: 8000 }], prepayments: [] })
-  const y = smallRepairYear(garage, [repair('a', 8000, '2026-03-01', { paidOn: '2026-03-20', paidCents: 8000 })], 2026)
+  const ga = repair('a', 8000, '2026-03-01')
+  const y = smallRepairYear(garage, [ga], 2026, paidBy([ga], claimPay('a', '2026-03-20', 8000)))
   assert.deepEqual(smallRepairDoubleCount(y, [pay('m3', '2026-03-03', 8000), pay('m4', '2026-04-02', 8000)], garage), [], 'Garagenmiete wie geschuldet')
   // Dieselbe Überweisung zusätzlich als Miete gebucht: Im März gingen 160 € ein, geschuldet waren 80 €.
   assert.deepEqual(
     smallRepairDoubleCount(y, [pay('m3', '2026-03-03', 8000), pay('x', '2026-03-21', 8000), pay('m4', '2026-04-02', 8000)], garage).map((d) => d.paymentId),
     ['x'],
   )
+})
+
+// #1035 K4: In Raten gezahlt trifft eine Mietzahlung in Höhe einer einzelnen Rate, nicht nur der Summe.
+test('Kleinreparatur (#1035, K4): Verdacht auf Doppelzählung auch bei einer Teilzahlung', () => {
+  const t = tenancy({ perRepairCents: 10000, yearCents: 30000 })
+  const items = [repair('a', 8000, '2026-03-01')]
+  const rates = [claimPay('a', '2026-03-10', 3000), claimPay('a', '2026-04-20', 5000)]
+  const y = smallRepairYear(t, items, 2026, paidBy(items, ...rates))
+  const pay = (id: string, date: string, amountCents: number) => ({ id, tenancyId: 't1', date, amountCents, kind: 'rent' as const })
+  const rents = [pay('rent-03', '2026-03-03', 80000), pay('x', '2026-03-11', 3000), pay('rent-04', '2026-04-02', 80000)]
+  assert.deepEqual(smallRepairDoubleCount(y, rents, t, rates), [{ costItemId: 'a', paymentId: 'x', date: '2026-03-11', amountCents: 3000 }])
 })
 
 test('Kleinreparatur (Durchsicht S1): bei Gewerbe nach dem Vertrag, ohne „unwirksam“ und ohne 0 €, nur ein Hinweis', () => {

@@ -1,0 +1,46 @@
+// Formular „Forderung anlegen“ (#900): Prüfung, Rumpf, Auswahl der Art und Hinweise.
+import { describe, expect, it } from 'vitest'
+import { ARREARS_HINT, CLAIM_TAX_HINT, claimBody, claimFormHints, claimFormOf, claimKindOptions, claimSavedText, emptyClaimForm } from './tenantClaimForm'
+
+const plain = (s: string): string => s.replace(/\u00a0/g, ' ')
+
+describe('Forderung anlegen (#900)', () => {
+  it('ohne Angaben nennt jede fehlende Angabe ihr Feld', () => {
+    const r = claimBody(emptyClaimForm('', '2026-05-10'))
+    if (!('problems' in r)) throw new Error('erwartet: Probleme')
+    expect(r.problems.map((p) => p.field)).toEqual(['tenancyId', 'kind', 'amount', 'reason'])
+  })
+  it('baut den Rumpf in Cent, ohne Schaden mit null und gekürztem Grund', () => {
+    const r = claimBody({ ...emptyClaimForm('t1', '2026-05-10'), kind: 'damage', amount: '1.250,50', reason: '  Brandfleck  ', taxable: false })
+    if (!('body' in r)) throw new Error('erwartet: Rumpf')
+    expect(r.body).toEqual({ tenancyId: 't1', kind: 'damage', date: '2026-05-10', amountCents: 125050, reason: 'Brandfleck', damageId: null, taxable: false, note: null })
+    expect(plain(claimSavedText(r.body, true))).toBe('Forderung (Schaden) über 1.250,50 € angelegt.')
+  })
+  it('ein Mietrückstand sendet keinen Schaden, auch wenn vorher einer gewählt war (Durchsicht S2)', () => {
+    const r = claimBody({ ...emptyClaimForm('t1', '2026-05-10'), kind: 'arrears', amount: '100', reason: 'Stand', damageId: 'd1' })
+    if (!('body' in r)) throw new Error('erwartet: Rumpf')
+    expect(r.body.damageId).toBeNull()
+  })
+  it('ein Betrag von 0 oder ein ungültiges Datum wird abgelehnt', () => {
+    const r = claimBody({ ...emptyClaimForm('t1', ''), kind: 'key', amount: '0', reason: 'x' })
+    if (!('problems' in r)) throw new Error('erwartet: Probleme')
+    expect(r.problems.map((p) => p.field)).toEqual(['date', 'amount'])
+  })
+  it('den Mietrückstand gibt es nur ohne Mietkonto, eine gespeicherte Wahl bleibt sichtbar', () => {
+    expect(claimKindOptions(false, '').map((o) => o.value)).toEqual(['', 'damage', 'key', 'other', 'arrears'])
+    expect(claimKindOptions(true, '').map((o) => o.value)).toEqual(['', 'damage', 'key', 'other'])
+    expect(claimKindOptions(true, 'arrears').map((o) => o.value)).toContain('arrears')
+    expect(claimFormHints({ kind: 'arrears' })).toEqual([ARREARS_HINT])
+  })
+  it('eine gespeicherte Forderung wird zum Formular, Betrag in deutscher Schreibweise', () => {
+    const f = claimFormOf({ tenancyId: 't1', kind: 'other', date: '2026-05-10', amountCents: 700050, reason: 'Wertminderung', taxable: false })
+    expect(f).toEqual({ tenancyId: 't1', kind: 'other', date: '2026-05-10', amount: '7.000,50', reason: 'Wertminderung', damageId: '', taxable: false, note: '' })
+  })
+})
+
+describe('Hinweis zur Steuer (#900, Integrationsdurchsicht S1)', () => {
+  it('nennt die AfaA und dass eine einbehaltene Kaution immer zählt', () => {
+    expect(CLAIM_TAX_HINT).toMatch(/AfaA/)
+    expect(CLAIM_TAX_HINT).toMatch(/Kaution ein, zählt die Verrechnung immer/)
+  })
+})

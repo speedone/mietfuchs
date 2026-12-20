@@ -1,0 +1,155 @@
+// Gespeicherte Forderungen gegen den Mieter (#900) lesen und schreiben: Schaden, verlorener Schlüssel, Mietrückstand aus
+// einem anderen Programm, Sonstiges. Die Prüfungen stehen hier, vor jedem Schreiben. Den Stand je Forderung (gezahlt,
+// offen) rechnet server/src/tenantClaims.ts. Entwurf: docs/superpowers/specs/2026-12-19-forderungen-design.md.
+//
+// Rechtlich ist die Forderung aus einem Schaden ein Anspruch auf Schadensersatz (§ 280 Abs. 1, § 535 BGB, Obhutspflicht
+// des Mieters), kein Posten der Betriebskostenabrechnung (§ 1 Abs. 2 Nr. 2 BetrKV: Instandsetzung ist keine
+// Betriebskostenart). Den Betrag setzt der Vermieter; einen Abzug „neu für alt“ rechnet Mietfuchs nicht.
+import { and, asc, eq, gt, notExists } from 'drizzle-orm'
+import type { Executor } from './client.ts'
+import { damages, depositEntries, payments, STORED_CLAIM_KINDS, tenancies, tenantClaims, units } from './schema.ts'
+import { storedClaimDesignation } from '../../../shared/claims.ts'
+import type { StoredClaimKind, StoredTenantClaim } from '../../../shared/types.ts'
+
+export class TenantClaimError extends Error {
+  status: 400 | 404 | 409
+  constructor(status: 400 | 404 | 409, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+export const NO_TENANT_CLAIM = 'Diese Forderung gibt es nicht (mehr). Bitte laden Sie die Seite neu.'
+// Ein Mietrückstand aus einem anderen Programm verdoppelte den des Mietkontos (#900, Nachtrag aus #897).
+export const ARREARS_FROM_LEDGER = 'Für dieses Objekt führt Mietfuchs ein Mietkonto; der Mietrückstand kommt von dort. Erfassen Sie fehlende Mieten im Mietkonto statt als Forderung.'
+export const CLAIM_HAS_PAYMENTS = 'Auf diese Forderung sind Zahlungen erfasst (Mietkonto oder Kaution). Löschen Sie die Forderung erst, wenn Sie diese Zahlungen gelöscht oder einer anderen Forderung zugeordnet haben.'
+const REASON_MAX = 200
+const NOTE_MAX = 500
+
+const isCalendarDay = (v: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
+  const d = new Date(`${v}T00:00:00Z`)
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v
+}
+
+export async function readStoredTenantClaims(db: Executor): Promise<StoredTenantClaim[]> {
+  const rows = await db.select().from(tenantClaims).orderBy(asc(tenantClaims.date), asc(tenantClaims.id))
+  return rows.map((r): StoredTenantClaim => ({
+    id: r.id, tenancyId: r.tenancyId, kind: r.kind, date: r.date, amountCents: r.amountCents, reason: r.reason,
+    ...(r.damageId !== null ? { damageId: r.damageId } : {}), taxable: r.taxable, ...(r.note !== null ? { note: r.note } : {}),
+  }))
+}
+
+const fieldOf = (body: unknown, key: string): { given: boolean; value: unknown } =>
+  typeof body === 'object' && body !== null && Object.hasOwn(body, key) ? { given: true, value: Reflect.get(body, key) } : { given: false, value: undefined }
+
+async function propertyOfTenancy(db: Executor, tenancyId: string): Promise<string | null> {
+  const [row] = await db.select({ propertyId: units.propertyId }).from(tenancies).innerJoin(units, eq(tenancies.unitId, units.id)).where(eq(tenancies.id, tenancyId))
+  return row?.propertyId ?? null
+}
+
+// Führt das Objekt ein Mietkonto? Ja, sobald ein Mietverhältnis eine Mietzahlung über 0 hat (dieselbe Regel wie der Beginn
+// der Erfassung im Mietkonto, rentAllocation.ts: vor der ersten Zahlung gilt nichts als offen).
+export async function keepsRentLedger(db: Executor, propertyId: string): Promise<boolean> {
+  // Eine Zahlung aus einer Verrechnung der Kaution zählt nicht (Durchsicht M1, wie `keepsLedgerIn`).
+  const [row] = await db.select({ id: payments.id }).from(payments).innerJoin(tenancies, eq(tenancies.id, payments.tenancyId)).innerJoin(units, eq(units.id, tenancies.unitId))
+    .where(and(eq(units.propertyId, propertyId), eq(payments.kind, 'rent'), gt(payments.amountCents, 0), notExists(db.select({ id: depositEntries.id }).from(depositEntries).where(eq(depositEntries.paymentId, payments.id))))).limit(1)
+  return row !== undefined
+}
+
+async function paymentsOn(db: Executor, id: string): Promise<number> {
+  return (await db.select({ id: payments.id }).from(payments).where(and(eq(payments.kind, 'tenantClaim'), eq(payments.designatedClaim, storedClaimDesignation(id))))).length
+}
+
+// Der Rumpf über den bisherigen Stand gelegt und geprüft. Das Mietverhältnis wechselt nicht (Zahlungen hängen daran).
+export async function mergeTenantClaim(db: Executor, current: StoredTenantClaim | null, id: string, body: unknown): Promise<StoredTenantClaim> {
+  const tenancy = fieldOf(body, 'tenancyId')
+  const tenancyId = current?.tenancyId ?? (typeof tenancy.value === 'string' ? tenancy.value : '')
+  if (tenancyId === '') throw new TenantClaimError(400, 'Bitte wählen Sie das Mietverhältnis.')
+  if (current && tenancy.given && tenancy.value !== current.tenancyId) {
+    throw new TenantClaimError(400, 'Eine Forderung wechselt nicht in ein anderes Mietverhältnis. Legen Sie sie dort bitte neu an.')
+  }
+  const propertyId = await propertyOfTenancy(db, tenancyId)
+  if (propertyId === null) throw new TenantClaimError(404, 'Dieses Mietverhältnis gibt es nicht (mehr). Bitte laden Sie die Seite neu; gespeichert wurde nichts.')
+
+  const kindField = fieldOf(body, 'kind')
+  const kind: StoredClaimKind | undefined = STORED_CLAIM_KINDS.find((k) => k === (kindField.given ? kindField.value : current?.kind))
+  if (!kind) throw new TenantClaimError(400, 'Bitte wählen Sie die Art der Forderung: Schaden, Schlüssel, Mietrückstand oder Sonstiges.')
+
+  const dateField = fieldOf(body, 'date')
+  const date = dateField.given ? dateField.value : current?.date
+  if (typeof date !== 'string' || !isCalendarDay(date)) throw new TenantClaimError(400, 'Der Tag der Forderung fehlt oder ist kein Datum. Bitte wählen Sie ihn im Kalender.')
+
+  const amountField = fieldOf(body, 'amountCents')
+  const amountCents = amountField.given ? amountField.value : current?.amountCents
+  if (typeof amountCents !== 'number' || !Number.isInteger(amountCents) || amountCents <= 0) throw new TenantClaimError(400, 'Der Betrag der Forderung ist ein Betrag größer als 0.')
+
+  const reasonField = fieldOf(body, 'reason')
+  const reasonRaw = reasonField.given ? reasonField.value : current?.reason
+  const reason = typeof reasonRaw === 'string' ? reasonRaw.trim() : ''
+  if (reason === '') throw new TenantClaimError(400, 'Bitte nennen Sie den Grund der Forderung, etwa „Brandfleck im Parkett, Wohnzimmer“.')
+  if (reason.length > REASON_MAX) throw new TenantClaimError(400, `Der Grund hat höchstens ${REASON_MAX} Zeichen.`)
+
+  const noteField = fieldOf(body, 'note')
+  const noteRaw = noteField.given ? noteField.value : current?.note
+  if (noteRaw !== undefined && noteRaw !== null && typeof noteRaw !== 'string') throw new TenantClaimError(400, 'Die Notiz ist ein Text.')
+  const note = typeof noteRaw === 'string' ? noteRaw.trim() : ''
+  if (note.length > NOTE_MAX) throw new TenantClaimError(400, `Die Notiz hat höchstens ${NOTE_MAX} Zeichen.`)
+
+  const taxField = fieldOf(body, 'taxable')
+  if (taxField.given && typeof taxField.value !== 'boolean') throw new TenantClaimError(400, 'Ob die Zahlung als Einnahme zählt, ist ja oder nein.')
+  const taxable = taxField.given && typeof taxField.value === 'boolean' ? taxField.value : (current?.taxable ?? true)
+
+  const damageField = fieldOf(body, 'damageId')
+  const damageRaw = damageField.given ? damageField.value : current?.damageId
+  if (damageRaw !== undefined && damageRaw !== null && typeof damageRaw !== 'string') throw new TenantClaimError(400, 'Der Schaden ist unbekannt. Bitte wählen Sie ihn neu.')
+  // Ein Mietrückstand hat keinen Schaden (Durchsicht S2): Ein beim Wechsel der Art stehen gebliebener fällt weg, sonst hielte
+  // er das Mietverhältnis im Objekt fest, ohne dass das Fenster ihn zeigt.
+  const damageId = kind !== 'arrears' && typeof damageRaw === 'string' && damageRaw !== '' ? damageRaw : undefined
+  if (damageId !== undefined && (!current || damageId !== current.damageId)) {
+    const [d] = await db.select({ propertyId: damages.propertyId, kind: damages.kind }).from(damages).where(eq(damages.id, damageId))
+    if (!d) throw new TenantClaimError(400, 'Diesen Schaden gibt es nicht (mehr). Bitte wählen Sie ihn neu oder keinen.')
+    // Durchsicht S5: ein Anliegen des Mieters (Meldung) ist kein Schaden.
+    if (d.kind === 'request') throw new TenantClaimError(400, 'Das ist eine Meldung, kein Schaden. Bitte wählen Sie einen Schaden oder keinen.')
+    // Durchsicht S4: nur ein Schaden desselben Objekts.
+    if (d.propertyId !== propertyId) throw new TenantClaimError(400, 'Der Schaden gehört zu einem anderen Objekt. Bitte wählen Sie einen Schaden dieses Objekts.')
+  }
+
+  if (kind === 'arrears') {
+    // Neu oder zum Rückstand gemacht: nur ohne Mietkonto. Eine gespeicherte bleibt änderbar (Stand nachziehen), auch
+    // wenn das Mietkonto inzwischen begonnen hat; sie zählt dann in keiner Summe (`superseded`).
+    if ((!current || current.kind !== 'arrears') && (await keepsRentLedger(db, propertyId))) throw new TenantClaimError(409, ARREARS_FROM_LEDGER)
+    if (current && current.kind !== 'arrears' && (await paymentsOn(db, id)) > 0) {
+      throw new TenantClaimError(409, 'Auf diese Forderung sind Zahlungen erfasst. Ein Mietrückstand aus einem anderen Programm wird dort getilgt, nicht hier; legen Sie ihn bitte als eigene Forderung an.')
+    }
+  }
+
+  return {
+    id, tenancyId, kind, date, amountCents, reason, ...(damageId !== undefined ? { damageId } : {}), taxable, ...(note !== '' ? { note } : {}),
+  }
+}
+
+export async function writeTenantClaim(db: Executor, claim: StoredTenantClaim, isNew: boolean): Promise<void> {
+  const row = { tenancyId: claim.tenancyId, kind: claim.kind, date: claim.date, amountCents: claim.amountCents, reason: claim.reason, damageId: claim.damageId ?? null, taxable: claim.taxable, note: claim.note ?? null }
+  if (isNew) await db.insert(tenantClaims).values({ id: claim.id, ...row })
+  else await db.update(tenantClaims).set(row).where(eq(tenantClaims.id, claim.id))
+}
+
+// Nur ohne Zahlungen darauf (auch keine aus der Kaution verrechnete): Sonst zeigten sie ins Leere.
+export async function removeTenantClaim(db: Executor, id: string): Promise<boolean> {
+  const [found] = await db.select({ id: tenantClaims.id }).from(tenantClaims).where(eq(tenantClaims.id, id))
+  if (!found) return false
+  if ((await paymentsOn(db, id)) > 0) throw new TenantClaimError(409, CLAIM_HAS_PAYMENTS)
+  await db.delete(tenantClaims).where(eq(tenantClaims.id, id))
+  return true
+}
+
+// Ob eine gespeicherte Forderung eine Zahlung des Mietverhältnisses annimmt, als Satz oder null (repository.ts,
+// `claimDesignationProblem`). Auf einen Mietrückstand aus einem anderen Programm wird nichts gezahlt: getilgt wird dort.
+export async function storedClaimProblemIn(db: Executor, tenancyId: string, claimId: string): Promise<string | null> {
+  const [row] = await db.select({ tenancyId: tenantClaims.tenancyId, kind: tenantClaims.kind }).from(tenantClaims).where(eq(tenantClaims.id, claimId))
+  if (!row) return 'Diese Forderung gibt es nicht (mehr). Wählen Sie bei „Für Forderung“ eine andere.'
+  if (row.tenancyId !== tenancyId) return 'Diese Forderung gehört zu einem anderen Mietverhältnis. Wählen Sie das Mietverhältnis der Forderung oder eine andere Forderung.'
+  if (row.kind === 'arrears') return 'Auf einen Mietrückstand aus einem anderen Programm erfassen Sie hier keine Zahlung; ändern Sie stattdessen Betrag und Stand der Forderung.'
+  return null
+}

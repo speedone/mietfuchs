@@ -16,7 +16,8 @@ import { withProperty } from '../property'
 import { PAPER_BROWSER_NOTE } from '../rentIncreaseLetterForm'
 import { NoticeBox } from './Notice'
 import { localToday } from '../periodForm'
-import type { DepositEntry, DepositStatementInfo, Property, Settings, Tenancy, Unit } from '../types'
+import type { DepositEntry, DepositStatementInfo, Property, Settings, Tenancy, TenantClaims, TenantClaimView, Unit } from '../types'
+import { arrearsOffsetHint, depositClaimOptions, tenantClaimsOf } from '../tenantClaimsView'
 import type { DepositFormState } from '../depositForm'
 import { useSaving } from '../useSaving'
 import Drawer from './Drawer'
@@ -44,6 +45,10 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
   onClose: () => void
 }) {
   const [form, setForm] = useState(() => emptyDepositForm(localToday()))
+  // #900: die sonstigen Forderungen des Objekts für „Für Forderung“; ein Fehler lässt die Auswahl leer.
+  const [claims, setClaims] = useState<TenantClaimView[]>([])
+  // Neu laden, wenn sich die Buchungen ändern (eine Verrechnung mindert eine Forderung), nicht bei jedem neuen Array.
+  const entriesKey = entries.map((e) => `${e.id}:${e.kind}:${e.amountCents}:${e.designatedClaim ?? ''}`).join('|')
   // Der Stand, mit dem das Formular zuletzt geladen wurde (leer, nach dem Anlegen mit stehendem Datum, oder die Buchung
   // nach „Ändern“). Weicht `form` davon ab, ist etwas eingegeben (Durchsicht W3).
   const [formBase, setFormBase] = useState(form)
@@ -62,7 +67,7 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
   // Strg+S speichert, woran man gerade schreibt: im Einbehalt ihn, sonst die neue Buchung (Durchsicht G1).
   const holdSection = useRef<HTMLElement>(null)
   const releaseSection = useRef<HTMLElement>(null)
-  const settlement = depositSettlement(tenancy, entries, info, localToday())
+  const settlement = depositSettlement(tenancy, entries, info, localToday(), claims.filter((c) => c.tenancyId === tenancy.id))
   const holdShown = settlement !== null && (settlement.balanceCents > 0 || tenancy.depositHoldCents !== undefined || tenancy.depositHoldNote !== undefined)
   const [printing, setPrinting] = useState(false)
   // #899: Bei verpfändetem Sparbuch und Bürgschaft nach dem Auszug das Schreiben zur Freigabe, auch ohne Buchung. Den
@@ -82,6 +87,13 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
   const [logoSpace, setLogoSpace] = useState<LogoSpace>(null)
   const logoNote = logoPrintNote(logoSpace)
   const propertyId = property?.id
+  useEffect(() => {
+    let alive = true
+    api<TenantClaims>(withProperty('/api/tenant-claims', propertyId))
+      .then((c) => { if (alive) setClaims(tenantClaimsOf(c)?.claims ?? []) })
+      .catch(() => { if (alive) setClaims([]) })
+    return () => { alive = false }
+  }, [propertyId, entriesKey])
   useEffect(() => {
     let alive = true
     api<unknown>(withProperty('/api/letter-design', propertyId))
@@ -343,12 +355,21 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
           </select>
         </Field>
         {form.kind === 'applied' && (
-          <Field label="Verrechnet mit" required {...errors.field('purpose')} hint={depositPurposeHint(form.purpose) ?? undefined}>
+          <Field label="Verrechnet mit" required {...errors.field('purpose')} hint={depositPurposeHint(form.purpose, form.claim) ?? undefined}>
             <select value={form.purpose} onChange={(e) => {
               const purpose = DEPOSIT_PURPOSE_OPTIONS.find((o) => o.value === e.target.value)?.value
               if (purpose) setForm({ ...form, purpose })
             }}>
               {DEPOSIT_PURPOSE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </Field>
+        )}
+        {form.kind === 'applied' && form.purpose === 'rent' && arrearsOffsetHint(claims, tenancy.id) !== null && <p className="muted m-0">{arrearsOffsetHint(claims, tenancy.id)}</p>}
+        {/* #900: Mit welcher Forderung verrechnet wird, wahlweise; gespeist aus den Forderungen des Mietverhältnisses. */}
+        {form.kind === 'applied' && (form.purpose === 'damage' || form.purpose === 'other') && (
+          <Field label="Für Forderung (optional)">
+            <select value={form.claim} onChange={(e) => setForm({ ...form, claim: e.target.value })}>
+              {depositClaimOptions(claims, tenancy.id, form.claim).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           </Field>
         )}
@@ -364,4 +385,4 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
 }
 
 const sameForm = (a: DepositFormState, b: DepositFormState): boolean =>
-  a.date === b.date && a.kind === b.kind && a.purpose === b.purpose && a.amount === b.amount && a.note === b.note
+  a.date === b.date && a.kind === b.kind && a.purpose === b.purpose && a.amount === b.amount && a.note === b.note && a.claim === b.claim

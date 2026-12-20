@@ -11,6 +11,7 @@
 // Rest bleibt offen.
 
 import crypto from 'node:crypto'
+import { claimTargetOf } from '../../../shared/claims.ts'
 import { depositProblem } from '../../../shared/deposit.ts'
 import { germanDate } from '../../../shared/law/register.ts'
 import type { DepositEntry, Payment, PaymentKind } from '../../../shared/types.ts'
@@ -28,7 +29,7 @@ export type LinkDecision =
   | { transactionId: string; setAside: SetAsideReason }
 
 export type LinkWrite = {
-  payments: (Pick<Payment, 'tenancyId' | 'date' | 'amountCents' | 'kind' | 'note' | 'designatedMonth' | 'designatedSettlement'> & { transactionId: string })[]
+  payments: (Pick<Payment, 'tenancyId' | 'date' | 'amountCents' | 'kind' | 'note' | 'designatedMonth' | 'designatedSettlement' | 'designatedClaim'> & { transactionId: string })[]
   depositEntries: (Pick<DepositEntry, 'tenancyId' | 'date' | 'kind' | 'amountCents' | 'note'> & { transactionId: string })[]
   existing: { transactionId: string; paymentId: string }[]
   existingDeposits: { transactionId: string; depositEntryId: string }[]
@@ -50,12 +51,14 @@ const noteOf = (tx: Pick<BankEntry, 'purpose'>): { note?: string } => {
 }
 
 // `designationProblem` (#791): ob es die bestimmte Abrechnung für das Mietverhältnis gibt, als Satz (vorab aus dem Bestand
-// gelesen, `settlementDesignationProblem` in repository.ts). Fehlt die Auskunft, prüft erst das Buchen.
+// gelesen, `settlementDesignationProblem` in repository.ts). Fehlt die Auskunft, prüft erst das Buchen. Ebenso
+// `claimProblem` für die Forderung einer Zahlung der Art „Forderung“ (#1035, `claimDesignationProblem`).
 export function planBankLinks(
   decisions: readonly LinkDecision[],
   open: readonly { tx: BankTransaction; openCents: number }[],
   ctx: MatchContext,
   designationProblem: (tenancyId: string, designation: string) => string | null = () => null,
+  claimProblem: (tenancyId: string, designation: string) => string | null = () => null,
 ): LinkPlan {
   const writes: LinkWrite = { payments: [], depositEntries: [], existing: [], existingDeposits: [], setAside: [] }
   // Der Stand der Kaution mit allem, was dieser Lauf schon bucht (Durchsicht I4): Eine Rückzahlung über den Stand ist ein
@@ -105,14 +108,20 @@ export function planBankLinks(
         const month = part.target.designatedMonth
         const designatedSettlement = part.target.designatedSettlement
         const designated = designatedSettlement === undefined ? null : designationProblem(part.tenancyId, designatedSettlement)
-        if (month !== undefined && part.target.kind !== 'rent') fail('Eine Zahlung aus der Abrechnung gilt dem Saldo, nicht einem Monat. Entfernen Sie den Monat laut Verwendungszweck oder stellen Sie die Art auf Miete.')
+        const designatedClaim = part.target.designatedClaim
+        const claimed = designatedClaim === undefined ? null : claimProblem(part.tenancyId, designatedClaim)
+        if (part.target.kind === 'tenantClaim' && month !== undefined) fail('Eine Zahlung auf eine Forderung gilt der Forderung, nicht einem Monat. Entfernen Sie den Monat laut Verwendungszweck.')
+        else if (part.target.kind === 'tenantClaim' && designatedClaim === undefined) fail('Wählen Sie bei „Für Forderung“, auf welche Forderung der Mieter gezahlt hat.')
+        else if (designatedClaim !== undefined && part.target.kind !== 'tenantClaim') fail('Nur eine Zahlung der Art „Forderung“ gilt einer Forderung. Stellen Sie die Art auf „Forderung“.')
+        else if (claimed !== null) fail(claimed)
+        else if (month !== undefined && part.target.kind !== 'rent') fail('Eine Zahlung aus der Abrechnung gilt dem Saldo, nicht einem Monat. Entfernen Sie den Monat laut Verwendungszweck oder stellen Sie die Art auf Miete.')
         else if (designatedSettlement !== undefined && part.target.kind !== 'settlement') fail('Eine Miete gilt Monaten, nicht einer Abrechnung. Stellen Sie die Art auf „Nachzahlung oder Guthaben aus der Abrechnung“.')
         else if (designated !== null) fail(designated)
         else if (month !== undefined && (month < tenancy.start.slice(0, 7) || (tenancy.end !== null && month > tenancy.end.slice(0, 7)))) {
           const span = tenancy.end === null ? `seit ${germanDate(tenancy.start)}` : `von ${germanDate(tenancy.start)} bis ${germanDate(tenancy.end)}`
           fail(`Der Monat laut Verwendungszweck liegt außerhalb des Mietverhältnisses. Das Mietverhältnis besteht ${span}.`)
         } else {
-          local.payments.push({ transactionId: tx.id, tenancyId: part.tenancyId, date: tx.bookingDate, amountCents: part.amountCents, kind: part.target.kind, ...(month !== undefined ? { designatedMonth: month } : {}), ...(designatedSettlement !== undefined ? { designatedSettlement } : {}), ...noteOf(tx) })
+          local.payments.push({ transactionId: tx.id, tenancyId: part.tenancyId, date: tx.bookingDate, amountCents: part.amountCents, kind: part.target.kind, ...(month !== undefined ? { designatedMonth: month } : {}), ...(designatedSettlement !== undefined ? { designatedSettlement } : {}), ...(designatedClaim !== undefined ? { designatedClaim } : {}), ...noteOf(tx) })
         }
       } else if (part.target.type === 'deposit') {
         const fits = part.target.kind === 'received' ? part.amountCents > 0 : part.amountCents < 0
@@ -193,7 +202,7 @@ const UNREADABLE = 'Die Zuordnungen sind nicht lesbar. Bitte laden Sie die Seite
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const DESIGNATED_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 const DESIGNATED_SETTLEMENT = /^(objekt|anlage):[^|]+\|\d{4}-\d{2}$/
-const PAYMENT_KIND_SET: ReadonlySet<string> = new Set<PaymentKind>(['rent', 'settlement'])
+const PAYMENT_KIND_SET: ReadonlySet<string> = new Set<PaymentKind>(['rent', 'settlement', 'tenantClaim'])
 
 function targetOf(raw: unknown): LinkTarget | null {
   if (!isObject(raw)) return null
@@ -202,7 +211,10 @@ function targetOf(raw: unknown): LinkTarget | null {
     // Vorschau (#791) und das Repository beim Schreiben.
     const settlement = raw.designatedSettlement
     if (settlement !== undefined && (typeof settlement !== 'string' || !DESIGNATED_SETTLEMENT.test(settlement))) return null
-    const designated = typeof settlement === 'string' ? { designatedSettlement: settlement } : {}
+    // #1035, #900: die bestimmte Forderung, ebenso nur in der Form; ob es sie gibt, prüft `claimProblem`.
+    const claim = raw.designatedClaim
+    if (claim !== undefined && (typeof claim !== 'string' || claimTargetOf(claim) === null)) return null
+    const designated = { ...(typeof settlement === 'string' ? { designatedSettlement: settlement } : {}), ...(typeof claim === 'string' ? { designatedClaim: claim } : {}) }
     if (raw.designatedMonth === undefined) return { type: 'newPayment', kind: raw.kind as PaymentKind, ...designated }
     if (typeof raw.designatedMonth !== 'string' || !DESIGNATED_MONTH.test(raw.designatedMonth)) return null
     return { type: 'newPayment', kind: raw.kind as PaymentKind, designatedMonth: raw.designatedMonth, ...designated }

@@ -120,13 +120,13 @@ describe('Entscheidungen', () => {
 describe('Auswahllisten', () => {
   test('Beschriftungen', () => {
     expect(Object.fromEntries(BANK_TARGET_OPTIONS.map((o) => [o.value, o.label]))).toEqual({
-      rent: 'Miete', settlement: 'Nachzahlung oder Guthaben', depositReceived: 'Kaution erhalten', depositRefunded: 'Kaution zurückgezahlt',
+      rent: 'Miete', settlement: 'Nachzahlung oder Guthaben', claim: 'Forderung (Kleinreparatur, Schaden …)', depositReceived: 'Kaution erhalten', depositRefunded: 'Kaution zurückgezahlt',
       existingPayment: 'mit erfasster Zahlung verknüpfen', existingDeposit: 'mit erfasster Kautionsbuchung verknüpfen',
     })
     expect(SET_ASIDE_OPTIONS.map((o) => o.label)).toEqual(['Umbuchung zwischen eigenen Konten', 'gehört nicht zur Vermietung', 'Sonstiges'])
   })
   test('je Richtung nur die passenden Arten; verknüpfen nur mit Vorschlag, und der gewählte Wert steht immer darin', () => {
-    expect(targetOptionsFor(tx('a', 85000)).map((o) => o.value)).toEqual(['rent', 'settlement', 'depositReceived'])
+    expect(targetOptionsFor(tx('a', 85000)).map((o) => o.value)).toEqual(['rent', 'settlement', 'claim', 'depositReceived'])
     expect(targetOptionsFor(tx('a', -85000)).map((o) => o.value)).toEqual(['rent', 'settlement', 'depositRefunded'])
     expect(targetOptionsFor(tx('a', 85000, { ...green, target: { type: 'existingPayment', paymentId: 'p1' } })).map((o) => o.value)).toContain('existingPayment')
   })
@@ -318,4 +318,27 @@ test('#763 M1: die vom Vorschlag bestimmte Abrechnung geht mit „Buchen“ mit,
   expect(partsOf(decisionsOf([picked])[0])[0]?.target).toEqual({ type: 'newPayment', kind: 'settlement', designatedSettlement: 'objekt:h|2025-01' })
   const asRent = { ...picked, parts: row.parts.map((p) => ({ ...p, target: 'rent' as const })) }
   expect(partsOf(decisionsOf([asRent])[0])[0]?.target).toEqual({ type: 'newPayment', kind: 'rent' })
+})
+
+describe('Forderung als Ziel im Kontoauszug (#1035)', () => {
+  test('Vorschlag mit Forderung wird ein Teil „Forderung“ mit Bestimmung, die Entscheidung trägt sie weiter', () => {
+    const t = tx('x', 8000, { tenancyId: 't1', target: { type: 'newPayment', kind: 'tenantClaim', designatedClaim: 'kleinreparatur:k1' }, light: 'yellow', reason: 'Betrag wie die offene Forderung' })
+    const row = { ...initialRow(t), selected: true }
+    expect(row.parts[0]).toMatchObject({ target: 'claim', claim: 'kleinreparatur:k1' })
+    expect(rowProblem(row)).toBeNull()
+    expect(decisionsOf([row])).toEqual([{ transactionId: 'x', parts: [{ tenancyId: 't1', amountCents: 8000, target: { type: 'newPayment', kind: 'tenantClaim', designatedClaim: 'kleinreparatur:k1' } }] }])
+  })
+  test('ohne gewählte Forderung nicht buchbar, mit Satz; nur bei einem Eingang angeboten', () => {
+    const row = changePart(initialRow(tx('x', 8000)), 0, { tenancyId: 't1', target: 'claim' })
+    expect(rowProblem(row)).toBe('Bitte wählen Sie bei „Für Forderung“, auf welche Forderung der Mieter gezahlt hat.')
+    expect(targetOptionsFor(tx('x', 8000)).map((o) => o.value)).toContain('claim')
+    expect(targetOptionsFor(tx('y', -8000)).map((o) => o.value)).not.toContain('claim')
+    expect(BANK_TARGET_OPTIONS.find((o) => o.value === 'claim')?.label).toBe('Forderung (Kleinreparatur, Schaden …)')
+  })
+})
+
+test('#1035 Durchsicht S2: ein anderes Mietverhältnis am Teil lässt die gewählte Forderung fallen', () => {
+  const row = changePart(initialRow(tx('x', 8000)), 0, { tenancyId: 't1', target: 'claim', claim: 'kleinreparatur:k1' })
+  expect(changePart(row, 0, { tenancyId: 't2' }).parts[0]?.claim).toBeUndefined()
+  expect(changePart(row, 0, { tenancyId: 't1' }).parts[0]?.claim).toBe('kleinreparatur:k1')
 })

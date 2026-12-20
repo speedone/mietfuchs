@@ -353,6 +353,11 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0153_meldung_bedingungen': 'c2d9a216f912635981b423d2ba3590f1e1afebd82db13e82be56c634474584be',
   // Leistungsbeginn ohne Ende an der Auswertung (#1028): eine Spalte an `assessments`, ohne Bedingung und ohne Datenanweisung.
   '0154_leistungsbeginn_auswertung': '30b32ac59085f9850a8b1096c8d723c68c72b7c9686f06c7a080f0bed637456f',
+  '0155_forderung_zahlung': '8fa37f07491000f9db368346189b97208237fe1a720f90635826d8a72066429c',
+  '0156_forderung_zahlung_bedingungen': 'f92337a5754841849a70aa30fa18400ba1005805ece55bb6ddf6c33d8966fd2d',
+  '0157_kleinreparatur_zahlung_verschoben': '078f475a12e77eb979f02db9007b6709c4455fa99554ed975ea70a9e6f1fef6f',
+  '0158_sonstige_forderungen': '19b692025d61ac3c45d501b8a2f5529948f318f3167bc0fbb5588ac7c49d5b64',
+  '0159_kaution_forderung': '11b0c07e74c1737541d1464a2bdc75f95357bad43169c06aaf3c36b8c727acc4',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {
