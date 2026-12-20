@@ -939,3 +939,46 @@ test('#1081: vor #415 abgeschlossen (ohne Anschreiben): der Kopf der Aufstellung
   show()
   expect(await headTitle()).toBe(`Nebenkostenabrechnung ${YEAR}`)
 })
+
+// Durchsicht 2, S3: Beschriftung der Anlagen und Titel im Druckdialog (= Dateiname beim „Als PDF speichern“). Eine vor
+// 0.27.0 abgeschlossene Abrechnung druckt beide wie damals: die Anlagen „zur Nebenkostenabrechnung“, auch bei einer
+// Heizkostenabrechnung und beim Titel „Betriebskosten …, darin“; den Titel nennt das eingefrorene Anschreiben.
+const DARIN = `Betriebskosten ${YEAR}, darin Heiz- und Warmwasserkosten 01.05.${YEAR - 1}–30.04.${YEAR}`
+const closedAt = { closedAt: `${YEAR + 1}-03-01T10:00:00.000Z`, sentAt: `${YEAR + 1}-03-02` }
+const withFrozenTitle = (title: string): Settlement['letters'] =>
+  Object.fromEntries(Object.entries(settlement.letters ?? {}).map(([id, l]) => [id, { ...l, values: { ...l.values, Abrechnung: title } }]))
+async function attachmentCaption(): Promise<string> {
+  costItems = [{ id: 'k1', propertyId: 'objekt-1', period: `${YEAR}-01`, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 120000, key: 'area', invoiceFile: 'beleg.pdf' }]
+  show({ ...SETTINGS, printAttachments: true })
+  const card = await statementCard()
+  await waitFor(() => expect(card.querySelector('.attachment-caption')).not.toBeNull(), SLOW)
+  return plain(card.querySelector('.attachment-caption')?.textContent)
+}
+async function printTitle(): Promise<string> {
+  fireEvent.click(await screen.findByRole('button', { name: /^Ansehen/ }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: /^🖨 Drucken \/ PDF \(/ }, SLOW))
+  fireEvent.click(within(await screen.findByRole('dialog', { name: 'Drucken' }, SLOW)).getByRole('button', { name: 'Drucken' }))
+  await waitFor(() => {
+    const goOn = screen.queryByRole('button', { name: 'Trotzdem drucken' })
+    if (goOn) fireEvent.click(goOn)
+    expect(document.body.classList.contains('print-one')).toBe(true)
+  }, SLOW)
+  return document.title
+}
+
+test('#1081: offen: Anlage „zur Betriebskostenabrechnung“, Titel im Druckdialog „Betriebskostenabrechnung …“', async () => {
+  expect(await attachmentCaption()).toMatch(new RegExp(`^Anlage 1 zur Betriebskostenabrechnung ${YEAR}: `))
+  expect(await printTitle()).toBe(`Betriebskostenabrechnung ${YEAR} EG Meier`)
+})
+
+test('#1081: Heizkostenabrechnung aus 0.25.0: Anlage wie damals „zur Nebenkostenabrechnung“, Titel „Heizkostenabrechnung …“', async () => {
+  settlement = { ...settlement, scope: { kind: 'heating', plantId: 'a', plantName: 'Anlage' }, closed: closedAt, mietfuchsVersion: '0.25.0', letters: withFrozenTitle(`Heizkostenabrechnung ${YEAR}`) }
+  expect(await attachmentCaption()).toMatch(new RegExp(`^Anlage 1 zur Nebenkostenabrechnung ${YEAR}: `))
+  expect(await printTitle()).toBe(`Heizkostenabrechnung ${YEAR} EG Meier`)
+})
+
+test('#1081: Titel „Betriebskosten …, darin“ aus 0.25.0: Anlage wie damals „zur Nebenkostenabrechnung“, Titel wie eingefroren', async () => {
+  settlement = { ...settlement, closed: closedAt, mietfuchsVersion: '0.25.0', letters: withFrozenTitle(DARIN) }
+  expect(await attachmentCaption()).toMatch(new RegExp(`^Anlage 1 zur Nebenkostenabrechnung ${YEAR}: `))
+  expect(await printTitle()).toBe(`${DARIN} EG Meier`)
+})

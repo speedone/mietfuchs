@@ -287,12 +287,16 @@ export function settlementTitle(s: Pick<Settlement, 'period' | 'heatingPeriods' 
 }
 
 // #1081: Die Bezeichnung im Druck (Kopf der Aufstellung, Titel und damit Dateiname im Druckdialog, Anlagen). Offen die
-// heutige. Abgeschlossen entscheidet, mit welcher Version abgeschlossen wurde (`mietfuchsVersion` des eingefrorenen Stands,
-// frozenStand.ts): vor BETRIEBSKOSTEN_SINCE oder ohne Angabe (vor #759) druckt sie sich wie damals, mit
-// „Nebenkostenabrechnung“ im Kopf und an den Anlagen. Den Kopf nennt vorrangig das eingefrorene Anschreiben
-// (`values.Abrechnung`), denn er stand so auf dem versandten Papier.
+// heutige. Abgeschlossen entscheidet zuerst der eingefrorene Titel ({Abrechnung} des Anschreibens), denn er stand so auf
+// dem versandten Papier: beginnt er mit SETTLEMENT_WORD, ist der Wortlaut neu, mit LEGACY_SETTLEMENT_WORD alt. Nur wo er
+// nichts sagt (Heizkostenabrechnung, „Betriebskosten …, darin“, kein Anschreiben vor #415) die Version, mit der
+// abgeschlossen wurde (`mietfuchsVersion` des eingefrorenen Stands, frozenStand.ts): vor BETRIEBSKOSTEN_SINCE oder ohne
+// Angabe (vor #759) druckt sie sich wie damals, mit „Nebenkostenabrechnung“ im Kopf und an den Anlagen.
 export const BETRIEBSKOSTEN_SINCE = [0, 27, 0] as const
-type PrintedSource = Pick<Settlement, 'period' | 'heatingPeriods' | 'scope' | 'closed' | 'letters' | 'mietfuchsVersion'>
+// Vom Anschreiben genügt der eingefrorene Titel.
+type PrintedSource = Pick<Settlement, 'period' | 'heatingPeriods' | 'scope' | 'closed' | 'mietfuchsVersion'> & {
+  letters?: Readonly<Record<string, { values: { Abrechnung?: string } }>>
+}
 // Nur die drei Zahlen zählen: Eine Vorabversion von 0.27.0 kennt die Änderung schon.
 export function closedBeforeBetriebskosten(version: string | undefined): boolean {
   const m = /^v?(\d+)\.(\d+)\.(\d+)/.exec(version ?? '')
@@ -304,13 +308,19 @@ export function closedBeforeBetriebskosten(version: string | undefined): boolean
   }
   return false
 }
-const legacyWording = (s: PrintedSource): boolean => !!s.closed && closedBeforeBetriebskosten(s.mietfuchsVersion)
 const frozenTitleOf = (s: PrintedSource, tenancyId?: string): string | undefined => {
   if (!s.closed) return undefined
   const letters = s.letters ?? {}
   const letter = tenancyId !== undefined ? letters[tenancyId] : Object.values(letters)[0]
   const title = letter?.values.Abrechnung
   return title === undefined || title === '' ? undefined : title
+}
+const legacyWording = (s: PrintedSource): boolean => {
+  if (!s.closed) return false
+  const title = frozenTitleOf(s)
+  if (title?.startsWith(SETTLEMENT_WORD)) return false
+  if (title?.startsWith(LEGACY_SETTLEMENT_WORD)) return true
+  return closedBeforeBetriebskosten(s.mietfuchsVersion)
 }
 export function printedSettlementTitle(s: PrintedSource, tenancyId?: string): string {
   return frozenTitleOf(s, tenancyId) ?? settlementTitle(s, legacyWording(s))

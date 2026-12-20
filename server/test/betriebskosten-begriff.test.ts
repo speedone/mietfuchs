@@ -101,3 +101,19 @@ test('#1081: Nachdruck: vor 0.27.0 abgeschlossen bleibt der Wortlaut von damals,
   assert.equal(closedBeforeBetriebskosten('0.26.9'), true)
   assert.equal(closedBeforeBetriebskosten('0.27.0'), false)
 })
+
+// Durchsicht 2, S1: Zuerst entscheidet der eingefrorene Titel ({Abrechnung} des Anschreibens), die Version nur, wo er nichts
+// sagt. Sonst hieße eine vor dem Versionssprung (main trägt bis zum Release 0.26.0) mit neuem Wortlaut abgeschlossene
+// Abrechnung an den Anlagen „Nebenkostenabrechnung“, im Betreff „Betriebskostenabrechnung“.
+test('#1081: Nachdruck: der eingefrorene Titel geht der Version vor', () => {
+  const period = settlementPeriod(calendarYearPeriod(2026))
+  const closed = { closedAt: '2027-03-01T10:00:00.000Z', sentAt: '2027-03-02' }
+  const frozen = (title: string) => ({ t1: { values: { Abrechnung: title } } })
+  assert.equal(printedSettlementWord({ period, closed, mietfuchsVersion: '0.26.0', letters: frozen('Betriebskostenabrechnung 2026') }), 'Betriebskostenabrechnung')
+  assert.equal(printedSettlementWord({ period, closed, mietfuchsVersion: '0.27.0', letters: frozen('Nebenkostenabrechnung 2026') }), 'Nebenkostenabrechnung')
+  // Der Titel sagt nichts (Heizkostenabrechnung, „Betriebskosten …, darin“): dann die Version.
+  const heatingScope = { kind: 'heating' as const, plantId: 'a', plantName: 'Anlage' }
+  assert.equal(printedSettlementWord({ period, closed, mietfuchsVersion: '0.26.0', scope: heatingScope, letters: frozen('Heizkostenabrechnung 2026') }), 'Nebenkostenabrechnung')
+  assert.equal(printedSettlementWord({ period, closed, mietfuchsVersion: '0.27.0', scope: heatingScope, letters: frozen('Heizkostenabrechnung 2026') }), 'Heizkostenabrechnung')
+  assert.equal(printedSettlementWord({ period, closed, mietfuchsVersion: '0.26.0', letters: frozen('Betriebskosten 2026, darin Heiz- und Warmwasserkosten 01.05.2025–30.04.2026') }), 'Nebenkostenabrechnung')
+})
