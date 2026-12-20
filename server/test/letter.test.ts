@@ -628,7 +628,7 @@ test('#651: das Nachschlagen der Anschreiben gilt nur für dieselben eingefroren
   type Lease = { id: string, unitId: string, tenantName: string, start: string, end: string | null, prepayments: never[], correspondenceAddress: string }
   const old: Lease = { id: 't1', unitId: 'u1', tenantName: 'Erika Mustermann', start: '2020-01-01', end: '2025-06-30', prepayments: [], correspondenceAddress: '' }
   const next: Lease = { id: 't2', unitId: 'u2', tenantName: 'Erika Mustermann', start: '2025-07-01', end: null, prepayments: [], correspondenceAddress: '' }
-  const units = Object.freeze([{ id: 'u1', areaM2: 60, propertyId: 'p' }, { id: 'u2', areaM2: 80, propertyId: 'p' }])
+  const units = Object.freeze([Object.freeze({ id: 'u1', areaM2: 60, propertyId: 'p' }), Object.freeze({ id: 'u2', areaM2: 80, propertyId: 'p' })])
   const costItems = Object.freeze([])
   const ended = (tenancies: readonly Lease[], u: readonly { id: string, areaM2: number, propertyId: string }[] = units) => (lettersOf({ ...oneStatement, statements: [{ ...st, balanceCents: 4000 }] }, {
     settings: { landlordName: 'Max', iban: '', paymentDeadlineDays: 30 },
@@ -641,6 +641,8 @@ test('#651: das Nachschlagen der Anschreiben gilt nur für dieselben eingefroren
     property: house, tenancies, units: u, costItems,
     installation: {}, propertyTexts: {}, own: {}, asOf: '2026-03-15',
   }).t1 ?? assert.fail('kein Anschreiben')).ended
+  Object.freeze(old)
+  Object.freeze(next)
   const stays = Object.freeze([old, next])
   const alone = Object.freeze([old])
   assert.equal(frozen(stays), undefined)
@@ -649,7 +651,13 @@ test('#651: das Nachschlagen der Anschreiben gilt nur für dieselben eingefroren
   assert.equal(frozen(alone), true)
   assert.equal(frozen(stays), undefined)
   // Andere Wohnungen: u2 liegt jetzt in einem anderen Objekt
-  assert.equal(frozen(stays, Object.freeze([{ id: 'u1', areaM2: 60, propertyId: 'p' }, { id: 'u2', areaM2: 80, propertyId: 'anderes' }])), true)
+  assert.equal(frozen(stays, Object.freeze([Object.freeze({ id: 'u1', areaM2: 60, propertyId: 'p' }), Object.freeze({ id: 'u2', areaM2: 80, propertyId: 'anderes' })])), true)
+  // Nur die Liste eingefroren, die Einträge nicht: ein geänderter Eintrag zählt (Durchsicht)
+  const shallowNext: Lease = { ...next }
+  const shallow = Object.freeze([{ ...old }, shallowNext])
+  assert.equal(frozen(shallow), undefined)
+  shallowNext.tenantName = 'Paul Richter'
+  assert.equal(frozen(shallow), true)
   // Nicht eingefroren: jede Änderung zählt
   const loose = [old, next]
   assert.equal(frozen(loose), undefined)

@@ -245,7 +245,8 @@ export function duplicateHints(cards: ReceiptCard[]): Map<string, string> {
       if (list) list.push(o)
       else bySha.set(sha, [o])
     }
-    if (o.items.length === 0 || !o.vendor) continue
+    // Ein Betrag, der keine Zahl ist, gleicht keinem (wie ===); als Schlüssel einer Map wäre er sich selbst gleich
+    if (o.items.length === 0 || !o.vendor || Number.isNaN(o.amountCents)) continue
     const vendor = o.vendor.toLowerCase()
     const amounts = byVendorAmount.get(vendor) ?? new Map<number, ReceiptCard[]>()
     byVendorAmount.set(vendor, amounts)

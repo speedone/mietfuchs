@@ -840,12 +840,14 @@ function firstById<T extends { id: string }>(list: readonly T[] | undefined): Ma
   return out
 }
 // Die Übersicht aller Objekte ruft `lettersOf` je Objekt mit denselben Listen des Bestands; dann gilt der Index des ersten
-// Aufrufs, solange alle drei Listen dieselben und eingefroren sind (der Bestand ist eingefroren, eine neue Liste ist ein
+// Aufrufs, solange alle drei Listen dieselben und samt Einträgen eingefroren sind (der Bestand ist eingefroren, eine neue Liste ist ein
 // neuer Stand). Eine Liste, die nicht eingefroren ist, könnte sich ändern; dann wird der Index jedes Mal gebaut.
 const indexCache = new WeakMap<object, { tenancies: object, units: object | undefined, index: LetterIndex }>()
+// Liste und Einträge eingefroren (wie der Bestand, deepFreeze); die Felder darunter liest der Index nicht als Objekte.
+const deeplyFrozen = (list: readonly object[]): boolean => Object.isFrozen(list) && list.every((x) => Object.isFrozen(x))
 function letterIndexOf(src: Pick<LetterSource, 'tenancies' | 'units' | 'costItems'>): LetterIndex {
   const items = src.costItems
-  const frozen = items !== undefined && Object.isFrozen(items) && Object.isFrozen(src.tenancies) && (src.units === undefined || Object.isFrozen(src.units))
+  const frozen = items !== undefined && deeplyFrozen(items) && deeplyFrozen(src.tenancies) && (src.units === undefined || deeplyFrozen(src.units))
   const known = frozen ? indexCache.get(items) : undefined
   if (known && known.tenancies === src.tenancies && known.units === src.units) return known.index
   const index = buildLetterIndex(src)

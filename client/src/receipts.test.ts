@@ -185,6 +185,14 @@ describe('Ordner: Doppelte bei vielen Belegen', () => {
       expect([...duplicateHints(cards)].sort(), `Startwert ${seed}`).toEqual([...naive(cards)].sort())
     }
   })
+  it('ein Betrag, der keine Zahl ist, gleicht keinem anderen (wie ===)', () => {
+    const cards = receiptCards([upload('1_a.pdf'), upload('2_b.pdf')], [
+      item('a', { invoiceFile: '1_a.pdf', vendor: 'Stadtwerke', amountCents: Number.NaN }),
+      item('b', { invoiceFile: '2_b.pdf', vendor: 'Stadtwerke', amountCents: Number.NaN }),
+    ])
+    expect(duplicateHints(cards).size).toBe(naive(cards).size)
+    expect(duplicateHints(cards).size).toBe(0)
+  })
   it('26.000 Belege in deutlich unter einer Sekunde', () => {
     const uploads = Array.from({ length: 26000 }, (_, i) => upload(`${i}_b.pdf`))
     const items = uploads.map((u, i) => item(`i${i}`, { invoiceFile: u.file, vendor: `Steller ${i % 900}`, amountCents: 100 * i }))
