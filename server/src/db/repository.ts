@@ -1248,7 +1248,7 @@ export class BoundPaymentError extends PaymentError {
 
 // Die gebundene Zahlung einer Verrechnung nachziehen (#228), innerhalb der Transaktion der Kautionsbuchung: dieselbe
 // Verschmelzung und dieselben Prüfungen wie PUT /api/payments, nur ohne die Sperre für gebundene Zahlungen.
-export async function replaceBoundPaymentIn(tx: Executor, id: string, patch: Partial<Pick<Payment, 'date' | 'amountCents' | 'kind' | 'designatedMonth' | 'designatedClaim'>>): Promise<void> {
+export async function replaceBoundPaymentIn(tx: Executor, id: string, patch: Partial<Pick<Payment, 'date' | 'amountCents' | 'kind' | 'designatedMonth' | 'designatedSettlement' | 'designatedClaim'>>): Promise<void> {
   const current = (await readPayments(tx)).find((p) => p.id === id)
   if (!current) throw new Error(`Die Zahlung ${id} der Verrechnung fehlt.`)
   const next = mergePayment(current, patch)

@@ -22,13 +22,22 @@ describe('Sonstige Forderungen (#1035)', () => {
     const done = claimRowView(claim({ paidCents: 8000, openCents: 0, payments: [{ paymentId: 'p', date: '2025-04-01', cents: 8000 }] }))
     expect(done.badge).toEqual({ text: 'beglichen', tone: 'green' })
     expect(plain(done.paid ?? '')).toBe('gezahlt 80,00 € am 01.04.2025')
-    expect(plain(claimRowView(claim({ openCents: -500 })).badge.text)).toBe('zu viel gezahlt 5,00 €')
+    expect(plain(claimRowView(claim({ openCents: -500 })).badge.text)).toBe('zu viel gezahlt, zu erstatten 5,00 €')
   })
   it('„Zahlung anlegen“ belegt Art, Forderung und offenen Rest vor; ohne Rest keins', () => {
     expect(claimPaymentFormOf(claim({ openCents: 3000 }), '2026-01-10')).toEqual({
       tenancyId: 't1', date: '2026-01-10', amount: '30,00', note: 'Kleinreparatur: Hahn vom 01.03.2025', kind: 'tenantClaim', designatedMonth: '', designatedClaim: 'kleinreparatur:k1',
     })
     expect(claimPaymentFormOf(claim({ openCents: 0 }), '2026-01-10')).toBeNull()
+  })
+  it('zu viel gezahlt: „Erstattung anlegen“ belegt den negativen Betrag vor, gespeichert als Erstattung', () => {
+    const refund = claimPaymentFormOf(claim({ openCents: -3000 }), '2026-01-10') ?? expect.unreachable()
+    expect(refund).toEqual({
+      tenancyId: 't1', date: '2026-01-10', amount: '-30,00', note: 'Erstattung: Kleinreparatur: Hahn vom 01.03.2025', kind: 'tenantClaim', designatedMonth: '', designatedClaim: 'kleinreparatur:k1',
+    })
+    const body = paymentBody(refund)
+    expect('body' in body && body.body.amountCents).toBe(-3000)
+    expect(plain(savedText({ amountCents: -3000, kind: 'tenantClaim' }))).toBe('Erstattung auf die Forderung über 30,00 € angelegt.')
   })
   it('Beschriftung an der Zahlung und Form der Antwort', () => {
     const claims = { claims: [claim()], stale: [] }
@@ -58,6 +67,10 @@ describe('Formular „Zahlung anlegen“ mit Art „Forderung“ (#1035)', () =>
     expect(claimDesignationOptions(list, 't1', '').map((o) => o.value)).toEqual(['', 'kleinreparatur:k1'])
     expect(claimDesignationOptions(list, 't1', 'kleinreparatur:k2').map((o) => o.value)).toEqual(['', 'kleinreparatur:k1', 'kleinreparatur:k2'])
     expect(claimDesignationOptions(list, 't1', 'kleinreparatur:weg').at(-1)).toEqual({ value: 'kleinreparatur:weg', label: 'eine Forderung, die es so nicht mehr gibt' })
+    // Integrationsdurchsicht 0.27: eine zu viel gezahlte steht zur Wahl (für die Erstattung) und sagt, dass zu erstatten ist.
+    expect(claimDesignationOptions([claim({ openCents: -3000 })], 't1', '').map((o) => o.value)).toEqual(['', 'kleinreparatur:k1'])
+    const over = claimDesignationOptions([claim({ openCents: -3000 })], 't1', 'kleinreparatur:k1').at(-1)
+    expect(plain(over?.label ?? '')).toBe('Kleinreparatur: Hahn vom 01.03.2025 (zu viel gezahlt, zu erstatten 30,00 €)')
   })
   it('Umstellen der Art: auf „Forderung“ nur mit Forderung, weg davon entfernt sie', () => {
     expect(paymentChangeBody({ kind: 'rent', designatedMonth: '2026-01' }, { kind: 'tenantClaim', month: '' })).toEqual({ problem: 'Für Forderung: Wählen Sie, auf welche Forderung der Mieter gezahlt hat.' })
