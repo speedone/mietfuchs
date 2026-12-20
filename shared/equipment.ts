@@ -8,7 +8,7 @@ import { type LawParam, valueAt } from './law/register.ts'
 import type { LawValue } from './types.ts'
 import type {
   Equipment, EquipmentAnswers, EquipmentCondition, EquipmentFuel, EquipmentKind, EquipmentOwnership,
-  EquipmentResponsible, FederalState, PropertyKind, SmokeAlarmMode,
+  EnergyCertificateBasis, EnergyClass, EquipmentResponsible, FederalState, PropertyKind, SmokeAlarmMode,
 } from './types.ts'
 
 export const EQUIPMENT_LABEL_MAX = 120
@@ -46,6 +46,14 @@ export const SMOKE_ALARM_MODE_LABELS: Readonly<Record<SmokeAlarmMode, string>> =
   C: 'Vollständig aus der Ferne geprüft (Funkmelder)',
 }
 
+// #1052: Angaben aus dem Energieausweis (§ 85 Abs. 1 Nr. 2, Anlage 10 GModG).
+export const ENERGY_BASIS_LABELS: Readonly<Record<EnergyCertificateBasis, string>> = {
+  demand: 'Bedarfsausweis',
+  consumption: 'Verbrauchsausweis',
+}
+export const ENERGY_CLASSES: readonly EnergyClass[] = ['A+', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
+export const ENERGY_CLASS_LABELS: Readonly<Record<EnergyClass, string>> = Object.fromEntries(ENERGY_CLASSES.map((c) => [c, c])) as Record<EnergyClass, string>
+
 // Die Fragen des Katalogs (Entwurf 4.3) mit der Art ihrer Antwort. Jede kennt „Weiß ich nicht“ (fehlende Antwort);
 // dann steht die Pflicht als Frage da, nie als fällig.
 // Schwellen der Fragen aus dem Register, in der jüngsten Fassung (eine Frage nennt, was heute gilt).
@@ -62,7 +70,7 @@ export const UNIT_COUNT_ANSWERS: Readonly<Partial<Record<'buildingUnits6Plus' | 
   buildingUnits3Plus: (units) => units > LEGIONELLA.maxUnitsExempt,
 }
 
-export type QuestionType = 'yesNo' | 'fuel' | 'mode' | 'count'
+export type QuestionType = 'yesNo' | 'fuel' | 'mode' | 'count' | 'energyBasis' | 'energyClass'
 export type QuestionSpec = { readonly text: string; readonly type: QuestionType; readonly max?: number }
 export const EQUIPMENT_QUESTIONS: Readonly<Record<keyof EquipmentAnswers, QuestionSpec>> = {
   storageOver400l: { text: `Gibt es einen Warmwasserspeicher mit mehr als ${LEGIONELLA.storageLitres} Litern?`, type: 'yesNo' },
@@ -83,6 +91,9 @@ export const EQUIPMENT_QUESTIONS: Readonly<Record<keyof EquipmentAnswers, Questi
   underground: { text: 'Liegt der Tank unterirdisch?', type: 'yesNo' },
   protectedArea: { text: 'Liegt das Grundstück in einem Wasserschutzgebiet?', type: 'yesNo' },
   mainIntervalMonths: { text: 'Welche Frist für die Hauptprüfung hat der Betreiber festgelegt (Monate)?', type: 'count', max: 999 },
+  energyBasis: { text: 'Art des Ausweises', type: 'energyBasis' },
+  energyKwh: { text: 'Endenergiebedarf bzw. -verbrauch in kWh/(m²·a), auf ganze Zahl gerundet', type: 'count', max: 2000 },
+  energyClass: { text: 'Energieeffizienzklasse', type: 'energyClass' },
 }
 const isQuestion = (k: string): k is keyof EquipmentAnswers => Object.hasOwn(EQUIPMENT_QUESTIONS, k)
 
@@ -139,6 +150,8 @@ export function answersOf(kind: EquipmentKind, raw: unknown): { answers: Equipme
     const fits = spec.type === 'yesNo' ? typeof value === 'boolean'
       : spec.type === 'fuel' ? typeof value === 'string' && Object.hasOwn(FUEL_LABELS, value)
         : spec.type === 'mode' ? typeof value === 'string' && Object.hasOwn(SMOKE_ALARM_MODE_LABELS, value)
+          : spec.type === 'energyBasis' ? typeof value === 'string' && Object.hasOwn(ENERGY_BASIS_LABELS, value)
+            : spec.type === 'energyClass' ? typeof value === 'string' && Object.hasOwn(ENERGY_CLASS_LABELS, value)
           : typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= (spec.max ?? Number.MAX_SAFE_INTEGER)
     if (!fits) return { problem: `Die Antwort auf „${spec.text}“ passt nicht zur Frage.` }
     out[key] = value

@@ -19,6 +19,7 @@
 import type { Equipment, EquipmentKind, Property, RentComparableCandidate, RentComparableOffer, RentComparableSkipped, RentComparableUse, RentIncrease, Tenancy, Unit } from '../../shared/types.ts'
 import { LETTER_TEXT_MAX } from '../../shared/rentIncreaseLetter.ts'
 import { isRemoved, startOf } from '../../shared/equipment.ts'
+import { rentEquipmentText } from '../../shared/rentEquipment.ts'
 import { compareName } from '../../shared/compareName.ts'
 import { compareText } from './apportion.ts'
 import { entranceOf, unitAddress } from '../../shared/landlord.ts'
@@ -30,7 +31,7 @@ export type RentComparablesInput = {
   units: readonly Pick<Unit, 'id' | 'propertyId' | 'name' | 'areaM2' | 'floor' | 'parentUnitId' | 'address'>[]
   tenancies: readonly Pick<Tenancy, 'id' | 'unitId' | 'start' | 'end' | 'persons' | 'baseRents' | 'costModel' | 'heatingModel' | 'parking'>[]
   // #1041: die Ausstattung aller Objekte (Vorschlag für das freie Feld) und die Mietverhältnisse mit offenem Verlangen
-  equipment?: readonly Pick<Equipment, 'unitId' | 'kind' | 'label' | 'quantity' | 'installedOn' | 'removedOn' | 'ownership' | 'tenantReimbursed'>[]
+  equipment?: readonly (Pick<Equipment, 'unitId' | 'kind' | 'label' | 'quantity' | 'installedOn' | 'removedOn' | 'ownership' | 'tenantReimbursed'> & Partial<Pick<Equipment, 'propertyId' | 'answers'>>)[]
   openIncreaseTenancyIds?: ReadonlySet<string>
 }
 
@@ -44,10 +45,24 @@ export type RentComparablesInput = {
 // …) und das Gebäude als Ganzes (Dach, Fassade, Aufzug, Spielplatz) nicht. Abgeglichen mit `EquipmentKind` (shared/types.ts).
 export const COMPARABLE_EQUIPMENT_KINDS: ReadonlySet<EquipmentKind> = new Set<EquipmentKind>(['kitchen', 'bathroom', 'flooring', 'windows', 'doors', 'heating', 'gasHeater', 'heatPump', 'stove', 'hotWater', 'other'])
 
-export function comparableEquipmentText(equipment: NonNullable<RentComparablesInput['equipment']>, unitId: string, today: string): string {
+// #1052: am Ende der heute vorhandene Energieausweis des Hauses (`propertyId`), mit Art, Kennwert und Klasse; Häuser
+// lassen sich so nach der energetischen Beschaffenheit vergleichen (§ 558 Abs. 2 Satz 1 BGB).
+export function comparableEquipmentText(equipment: NonNullable<RentComparablesInput['equipment']>, unitId: string, today: string, propertyId?: string): string {
   const parts: string[] = []
   let length = 0
-  for (const e of equipment) {
+  // Durchsicht S9: Der Text des Ausweises trägt Kommas; mit ihm trennt „; “ (gleich lang wie „, “).
+  let certificate = false
+  const house = propertyId === undefined ? [] : equipment.filter((e) => e.kind === 'energyCertificate' && e.unitId === null && e.propertyId === propertyId && !isRemoved(e, today) && !(e.installedOn && startOf(e.installedOn) > today))
+  for (const e of [...equipment.filter((x) => x.kind !== 'energyCertificate'), ...house]) {
+    if (e.kind === 'energyCertificate') {
+      const part = rentEquipmentText({ kind: e.kind, label: e.label, quantity: e.quantity, answers: e.answers ?? {} })
+      const next = length + (parts.length > 0 ? 2 : 0) + part.length
+      if (part === '' || next > LETTER_TEXT_MAX) break
+      certificate = true
+      parts.push(part)
+      length = next
+      continue
+    }
     if (e.unitId !== unitId || !COMPARABLE_EQUIPMENT_KINDS.has(e.kind) || isRemoved(e, today)) continue
     if (e.installedOn && startOf(e.installedOn) > today) continue
     if (e.ownership === 'tenant' && e.tenantReimbursed !== true) continue
@@ -58,7 +73,7 @@ export function comparableEquipmentText(equipment: NonNullable<RentComparablesIn
     parts.push(part)
     length = next
   }
-  return parts.join(', ')
+  return parts.join(certificate ? '; ' : ', ')
 }
 
 // Mehrzeilige Anschrift des Objekts als eine Zeile, wie sie im Schreiben steht.
@@ -115,7 +130,7 @@ export function rentComparablesOf(input: RentComparablesInput): RentComparableOf
       areaM2: u.areaM2,
       centsPerM2: Math.floor((step.monthlyCents * 100) / hundredths(u.areaM2)),
       rentSince: step.from,
-      equipment: comparableEquipmentText(input.equipment ?? [], u.id, input.today),
+      equipment: comparableEquipmentText(input.equipment ?? [], u.id, input.today, u.propertyId),
       increaseOpen: input.openIncreaseTenancyIds?.has(t.id) === true,
     })
   }

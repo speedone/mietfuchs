@@ -112,6 +112,9 @@ export const EQUIPMENT_KINDS: readonly KindSpec[] = [
   kind('tree', 'Baum', 'Bäume', 'property'),
   kind('roof', 'Dach', 'Dächer', 'property'),
   kind('facade', 'Fassade', 'Fassaden', 'property'),
+  // #1052: die energetische Beschaffenheit (§ 558 Abs. 2 Satz 1 BGB) mit den Werten des Ausweises; ein Ausweis gilt für
+  // ein Gebäude (§ 79 Abs. 2 Satz 1 GModG), deshalb nur am Haus. Keine Prüfung.
+  kind('energyCertificate', 'Energieausweis', 'Energieausweise', 'property', [], ['energyBasis', 'energyKwh', 'energyClass', 'fuel']),
   kind('other', 'Sonstiges', 'Sonstiges', 'both'),
 ]
 

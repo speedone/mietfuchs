@@ -1,6 +1,6 @@
 // Wächter für eingefrorene Schreiben einer Mieterhöhung (#1041): Ein angelegter Entwurf hält seine Grundlage fest, und ein
 // Nachdruck muss Wort für Wort das Schreiben von damals ergeben. Die Ansichten in testing/rentIncreaseFrozen.json sind mit
-// dem Stand vor #1041 erzeugt (Vergleichswohnungen ohne Ausstattung, ohne Aufschlüsselung); jede neue Angabe ist
+// dem Stand vor #1041 erzeugt (Vergleichswohnungen ohne Ausstattung, ohne Aufschlüsselung; der Fall `equipment` mit #1052); jede neue Angabe ist
 // freiwillig, und ohne sie bleibt jedes dieser Schreiben gleich. Neu erzeugen nur, wenn sich ein Schreiben bewusst ändern
 // soll: die Ausgabe von `views()` mit `JSON.stringify(…, null, 1)` in die Datei schreiben und die Änderung begründen.
 import { expect, test } from 'vitest'
@@ -70,6 +70,21 @@ const CASES: Record<string, RentIncreaseBasis> = {
   announcedLater: { ...BASIS, prepayments: { ...BASIS.prepayments, operatingCents: 22000, heatingCents: 6000, announced: { cents: 27300, from: '2027-05', heatingCents: 7300 } } },
   // Durchsicht 2 zu #1041, M1: Ankündigung ohne Teile bei getrennter Heizvorauszahlung, vor `coversHeating` angelegt.
   announcedWhole: { ...BASIS, prepayments: { operatingCents: 15000, heatingCents: 6000, flatRateCents: 0, announced: { cents: 23000, from: '2027-01' } } },
+  // #1052: gewählte Ausstattung der Wohnung mit Energieausweis, vom Mieter Eingebautem und Geräten.
+  equipment: {
+    ...BASIS,
+    plan: { ...PLAN, comparison: { centsPerM2: 1020, areaM2: 60, rentCents: 61200, operatingCostsCents: null, limitCents: 61200, baseCentsPerM2: 1000, features: [
+      { label: 'Einbauküche', kind: 'percent', amount: 200, byTenant: false, centsPerM2: 20 },
+      { label: 'Markise', kind: 'percent', amount: 0, byTenant: true, centsPerM2: null },
+    ] } },
+    letter: { ...BASIS.letter, equipment: [
+      { group: 'fittings', label: 'Einbauküche', text: 'Einbauküche' },
+      { group: 'fittings', label: 'Energieausweis', text: 'Energieausweis (Verbrauchsausweis): Endenergieverbrauch 120 kWh/(m²·a), Energieeffizienzklasse D, Energieträger Gas', atHouse: true },
+      { group: 'fittings', label: 'Markise', text: 'Markise', byTenant: true },
+      { group: 'fittings', label: 'Duschwand', text: 'Duschwand', byTenant: true },
+      { group: 'devices', label: 'Rauchwarnmelder', text: 'Rauchwarnmelder (3)' },
+    ] },
+  },
   indexParking: { ...BASIS, plan: INDEX_PLAN, request: { kind: 'index' }, rentCap: null, prepayments: { ...BASIS.prepayments, parkingCents: 4000 }, letter: { ...BASIS.letter, justification: null, comparables: [], qualifiedSurvey: null, qualified: null } },
 }
 

@@ -3,7 +3,7 @@
 // SmokeAlarmsDrawer.tsx, RenewEquipmentDrawer.tsx) rendern nur. Arten, Fragen, Grenzen und Beschriftungen stehen in
 // shared/equipment.ts und shared/maintenance/catalog.ts; der Server prüft alles noch einmal.
 import {
-  CONDITION_LABELS, EQUIPMENT_LABEL_MAX, EQUIPMENT_NOTE_MAX, EQUIPMENT_QUANTITY_MAX, EQUIPMENT_QUESTIONS, EQUIPMENT_TEXT_MAX,
+  CONDITION_LABELS, ENERGY_BASIS_LABELS, ENERGY_CLASSES, EQUIPMENT_LABEL_MAX, EQUIPMENT_NOTE_MAX, EQUIPMENT_QUANTITY_MAX, EQUIPMENT_QUESTIONS, EQUIPMENT_TEXT_MAX,
   FUEL_LABELS, OWNERSHIP_LABELS, RESPONSIBLE_LABELS, SMOKE_ALARM_MODE_LABELS, UNIT_COUNT_ANSWERS, effectiveResponsible, endOf, isFullDay, isPartialDate, isRemoved, startOf,
 } from '../../shared/equipment.ts'
 import { EQUIPMENT_KINDS, kindSpec, type DutyKey } from '../../shared/maintenance/catalog.ts'
@@ -53,7 +53,17 @@ export function answerOptions(question: keyof EquipmentAnswers, stock?: { unitCo
   if (spec.type === 'yesNo') return [unknown, { value: 'yes', label: 'Ja' }, { value: 'no', label: 'Nein' }]
   if (spec.type === 'fuel') return [unknown, ...optionsOf(FUEL_LABELS)]
   if (spec.type === 'mode') return [unknown, ...optionsOf(SMOKE_ALARM_MODE_LABELS)]
+  if (spec.type === 'energyBasis') return [unknown, ...optionsOf(ENERGY_BASIS_LABELS)]
+  if (spec.type === 'energyClass') return [unknown, ...ENERGY_CLASSES.map((c) => ({ value: c, label: c }))]
   return null
+}
+
+// #1052: Beschriftungen, die von der Art abhängen. Ein Energieausweis ist kein Gerät: „Ausgestellt am“ statt „Eingebaut
+// seit“, seine Werte statt Fragen zu Prüfungen, und ohne Anzahl, Hersteller, Modell, Eigentum und Zustand (`device`).
+export function equipmentFieldsOf(kind: EquipmentKind): { installedOn: string; questions: string; device: boolean; create: string; removedOn: string } {
+  return kind === 'energyCertificate'
+    ? { installedOn: 'Ausgestellt am (Jahr genügt)', questions: 'Angaben aus dem Energieausweis', device: false, create: 'Energieausweis anlegen', removedOn: 'Ersetzt oder ungültig ab' }
+    : { installedOn: 'Eingebaut seit (Jahr genügt)', questions: 'Angaben, die über Prüfungen entscheiden', device: true, create: 'Gerät anlegen', removedOn: 'Ausgebaut am' }
 }
 
 // Der Ort: das ganze Haus oder eine Wohnung des Objekts; der gespeicherte steht immer darin. Bei einer
@@ -282,6 +292,12 @@ export type RenewField = 'installedOn' | 'quantity'
 // Das Eigentum steht auf „gekauft“: Ein neues Gerät baut meist der Vermieter ein (Durchsicht K7, der Satz im Fenster sagt es).
 export const renewFormOf = (eq: Equipment, today: string): RenewForm => ({ installedOn: today, quantity: String(eq.quantity), manufacturer: '', model: '', ownership: 'owned' })
 
+// Der Satz über dem Fenster „Erneuern“; beim Energieausweis (#1052, Durchsicht M1) ohne „eingebaut“ und mit dem Hinweis,
+// dass seine Werte nicht mitgehen.
+export function renewNoteOf(eq: Equipment): string {
+  if (eq.kind === 'energyCertificate') return `Der bisherige Energieausweis${eq.installedOn ? ` (ausgestellt ${partialDateLabel(eq.installedOn)})` : ''} gilt als ersetzt am Tag vor dem neuen und bleibt unter „Ausgebaute zeigen“ im Verlauf. Seine Werte gehen nicht mit: Tragen Sie die des neuen Ausweises danach im Fenster zum Bearbeiten ein.`
+  return `Das bisherige Gerät${eq.installedOn ? ` (seit ${partialDateLabel(eq.installedOn)})` : ''} gilt als ausgebaut am Tag vor dem Einbau des neuen und bleibt unter „Ausgebaute zeigen“ im Verlauf.`
+}
 export const RENEW_OWNERSHIP_NOTE = 'Das Eigentum steht auf „Gekauft (Eigentum des Vermieters)“, denn ein neues Gerät bauen meist Sie ein. Ist es gemietet oder hat der Mieter es eingebaut, wählen Sie das hier.'
 
 export function renewBody(form: RenewForm, eq: Equipment): Checked<{ installedOn: string; quantity: number; manufacturer: string | null; model: string | null; ownership: EquipmentOwnership | null }, RenewField> {
