@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { api, errorText } from '../api'
 import {
   CONDITION_OPTIONS, EQUIPMENT_STALE_FIELDS, HOUSE, OWNERSHIP_OPTIONS, answerOptions, emptyEquipmentForm, equipmentFormBody, equipmentKindOptions,
-  formFromEquipment, kindForPlace, placeOptions, responsibleOptions, takesHeatingPlant, tenantOptions, withKind, type EquipmentField, type EquipmentFormState, lastDoneDuties } from '../equipmentForm'
+  equipmentFieldsOf, formFromEquipment, kindForPlace, placeOptions, responsibleOptions, takesHeatingPlant, tenantOptions, withKind, type EquipmentField, type EquipmentFormState, lastDoneDuties } from '../equipmentForm'
 import { withProperty } from '../property'
 import { ifUnchanged, isStale, staleText, useSeenRecord } from '../staleRecord'
 import { EQUIPMENT_QUESTIONS } from '../../../shared/equipment.ts'
@@ -94,9 +94,10 @@ export default function EquipmentDrawer({ propertyId, propertyKind, units, tenan
 
   const set = (patch: Partial<EquipmentFormState>) => setForm({ ...form, ...patch })
   const tenant = form.ownership === 'tenant'
+  const fields = equipmentFieldsOf(form.kind)
 
   return (
-    <Drawer open title={eq ? `${eq.label} ${removeOn ? 'ausbauen' : 'bearbeiten'}` : 'Gerät anlegen'} width={540} onClose={onClose}
+    <Drawer open title={eq ? `${eq.label} ${removeOn ? 'ausbauen' : 'bearbeiten'}` : fields.create} width={540} onClose={onClose}
       value={{ form, unitId }} changedFrom={removeOn ? { value: { form: start, unitId } } : undefined}
       busy={saving.busy} errors={errors} onSubmit={() => void saving.run(submit)}
       remove={eq && !removeOn && onDelete ? { onRemove: () => void onDelete().catch((e: unknown) => errors.show(errorText(e))) } : undefined}
@@ -120,15 +121,17 @@ export default function EquipmentDrawer({ propertyId, propertyKind, units, tenan
             {kinds.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </Field>
-        <Field label="Anzahl" required width="s" {...errors.field('quantity')}>
-          <input inputMode="numeric" value={form.quantity} onChange={(e) => set({ quantity: e.target.value })} />
-        </Field>
-        <Field label="Eingebaut seit (Jahr genügt)" width="s" {...errors.field('installedOn')} hint="Etwa 2018, 03.2018 oder 15.03.2018. Leer heißt unbekannt.">
+        {fields.device && (
+          <Field label="Anzahl" required width="s" {...errors.field('quantity')}>
+            <input inputMode="numeric" value={form.quantity} onChange={(e) => set({ quantity: e.target.value })} />
+          </Field>
+        )}
+        <Field label={fields.installedOn} width="s" {...errors.field('installedOn')} hint="Etwa 2018, 03.2018 oder 15.03.2018. Leer heißt unbekannt.">
           <input value={form.installedOn} onChange={(e) => set({ installedOn: e.target.value })} />
         </Field>
         {spec.questions.length > 0 && (
           <fieldset className="field-group">
-            <legend className="field-legend">Angaben, die über Prüfungen entscheiden</legend>
+            <legend className="field-legend">{fields.questions}</legend>
         {spec.questions.map((q) => {
           const options = answerOptions(q, stock)
           const value = form.answers[q] ?? ''
@@ -161,6 +164,7 @@ export default function EquipmentDrawer({ propertyId, propertyKind, units, tenan
             <Field label="Bezeichnung" {...errors.field('label')} hint={`Leer heißt „${spec.label}“.`}>
               <input value={form.label} onChange={(e) => set({ label: e.target.value })} />
             </Field>
+            {fields.device && (<>
             <div className="field-grid">
               <Field label="Hersteller" width="m" {...errors.field('manufacturer')}>
                 <input value={form.manufacturer} onChange={(e) => set({ manufacturer: e.target.value })} />
@@ -213,6 +217,7 @@ export default function EquipmentDrawer({ propertyId, propertyKind, units, tenan
                 {responsibleOptions(form, unitOrNull, propertyKind).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             </Field>
+            </>)}
             {takesHeatingPlant(form.kind) && ownPlants.length > 0 && (
               <Field label="Heizanlage" hint="Die Anlage der Heizkostenabrechnung, zu der das Gerät gehört.">
                 <select value={form.heatingPlantId} onChange={(e) => set({ heatingPlantId: e.target.value })}>
@@ -220,7 +225,7 @@ export default function EquipmentDrawer({ propertyId, propertyKind, units, tenan
                 </select>
               </Field>
             )}
-            <Field label="Ausgebaut am" width="s" {...errors.field('removedOn')} hint="Jahr, Monat oder Tag. Ein ausgebautes Gerät bleibt im Verlauf und steht unter „Ausgebaute zeigen“.">
+            <Field label={fields.removedOn} width="s" {...errors.field('removedOn')} hint="Jahr, Monat oder Tag. Ein ausgebautes Gerät bleibt im Verlauf und steht unter „Ausgebaute zeigen“.">
               <input value={form.removedOn} onChange={(e) => set({ removedOn: e.target.value })} />
             </Field>
             <Field label="Notiz" {...errors.field('note')}>

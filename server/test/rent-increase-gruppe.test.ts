@@ -17,7 +17,7 @@ const tenancyOf = (id: string, unitId: string, over: Partial<Tenancy> = {}): Ten
   costModel: 'settlement', heatingModel: 'settlement', ...over,
 }) as Tenancy
 const SHARED: RentIncreaseGroupShared = { receivedOn: null, allStepsEntered: true, residential: true, noThirdPartyFunds: true, rentCaps: { p1: 'no' }, comparisonCentsPerM2: 1000 }
-const memberOf = (tenancyId: string, over: Partial<RentIncreaseGroupMember> = {}): RentIncreaseGroupMember => ({ tenancyId, features: [], include: true, recipientName: null, rentAtCapDateCents: null, rentAtCapDateOn: null, operatingCostsCents: null, ...over })
+const memberOf = (tenancyId: string, over: Partial<RentIncreaseGroupMember> = {}): RentIncreaseGroupMember => ({ tenancyId, features: [], include: true, recipientName: null, rentAtCapDateCents: null, rentAtCapDateOn: null, operatingCostsCents: null, equipmentIds: [], ...over })
 const comparable = (unitId?: string): RentComparable => ({ address: 'Weg 1', location: 'EG links', areaM2: 60, centsPerM2: 1000, ...(unitId ? { unitId } : {}) })
 
 test('#1044 Rumpf je Mitglied: wie das Fenster, gemeinsame Angaben, Kappungsgrenze des Objekts, eigene Merkmale', () => {

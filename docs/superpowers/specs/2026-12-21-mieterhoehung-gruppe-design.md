@@ -163,6 +163,10 @@ Die Befunde gelten alle; sie gehen den Abschnitten oben vor.
 - **Auswahl wie in Kosten.** Kästchen ab zwei wählbaren Zeilen in der ersten Zelle; gesperrte Zeilen nennen ihren Grund
   am Kästchen (`groupSelectable`). „Nicht möglich“ in der Übersicht bleibt wählbar, weil Vergleichsmiete oder Merkmale der
   Gruppe den Höchstbetrag heben können.
+- **Ausstattung je Wohnung (#1052).** Unter „Merkmale“ jeder Zeile die Auswahl der Ausstattung wie im Fenster
+  („Ausstattung der Wohnung“), je Mitglied `equipmentIds`, Voreinstellung keine. Geprüft und eingefroren in
+  `rentIncreaseDraftOf`, demselben Weg wie das Fenster: kein Zuschlag für den Einbau des Mieters (ein Abschlag geht),
+  kein Betrag für ein Gerät. Beweis: api-mieterhoehung-gruppe.test.ts (Grundlage des Mitglieds gleich der des Fensters).
 - **Durchsicht des Codes** (frischer Kontext, keine Muss-Befunde; behoben je mit vorher rotem Test): die Warnungen des
   Fensters je Zeile (S1); angelegt wird erst mit der Rechnung zu den jetzigen Eingaben (S2); `open` je Mitglied in der
   Rechnung sperrt die Zeile „Verlangen offen“ (S3); der gesperrte Knopf nennt seinen Grund (S4); eine fehlgeschlagene

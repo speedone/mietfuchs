@@ -681,7 +681,8 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   Mindestbetrag der Übersicht (darunter vorgegeben aus, einschaltbar; „Nicht möglich“, „Angaben fehlen“ und „Verlangen
   offen“ gesperrt). Je Zeile die Warnungen des Fensters (`groupMemberWarnings`, `rentLetterWarnings`). Angelegt wird erst
   mit der Rechnung zu den jetzigen Eingaben (`answered`); der gesperrte Knopf nennt seinen Grund. Was nicht angehakt ist,
-  hält mit seinen Eingaben nichts auf.
+  hält mit seinen Eingaben nichts auf. Unter „Merkmale“ je Zeile die Ausstattung der Wohnung (#1052,
+  `RentEquipmentSection` wie im Fenster, `equipmentIds` je Mitglied, Voreinstellung keine).
 - **Müllmeldung** (#964, [WasteReportDrawer.tsx](src/components/WasteReportDrawer.tsx), Texte in
   [wasteReportView.ts](src/wasteReportView.ts)): „Müllmeldung …“ in `OccupancyEntry` neben der Belegung, oben rechts im Reiter „Wohnungen“. Das Fenster
   lädt `GET /api/waste-report` (Jahr als `YearField`, Vorjahr vorbelegt; „Gezählt am“ aus `wasteDayOptions`, 1 bis 31;

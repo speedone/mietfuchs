@@ -2303,8 +2303,9 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   `GET /api/rent-increase-group/comparables?tenancies=` (`rentComparablesOf` mit `groupUnitIds`),
   `POST /api/rent-increase-group/plan` (lesend, je Mitglied Plan mit Marke und `open`, `problem`, `senders` je Objekt) und
   `POST /api/rent-increase-group` (ein `writeData`, eine Transaktion: alle oder keiner, ein Schritt im Verlauf; 409 bei
-  alter Marke mit den Namen oder offenem Verlangen). Entwürfe über `rentIncreaseDraftOf` (index.ts, auch vom Fenster), die
-  Quellen (`rentDraftSourcesOf`) einmal je Anfrage. **Sperre** (`groupComparableProblem`, Regel von Mietfuchs, kein
+  alter Marke mit den Namen oder offenem Verlangen). Entwürfe über `rentIncreaseDraftOf` (index.ts, auch vom Fenster, samt der
+  gewählten Ausstattung #1052: `equipmentIds` je Mitglied, dieselben Regeln, kein zweiter Weg), die Quellen
+  (`rentDraftSourcesOf`) einmal je Anfrage. **Sperre** (`groupComparableProblem`, Regel von Mietfuchs, kein
   Gesetz): Eine Vergleichswohnung aus dem Bestand darf keine Wohnung eines angehakten Mitglieds sein, kein Zimmer darin
   und nicht die Wohnung um ein Zimmer (`groupTakenUnitIds`); das Fenster „Mieterhöhung“ lehnt seit #1044 ebenso die eigene
   Wohnung ab (`mode: 'single'`). Nur Vergleichsmiete und freie Miete (`groupShapeProblem`), Zimmer und Wohnungen nicht

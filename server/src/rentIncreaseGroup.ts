@@ -4,6 +4,7 @@
 // nirgends gespeichert; jedes Schreiben wird ein eigenes Verlangen mit eigener eingefrorener Grundlage (index.ts).
 import type { Property, RentCapAnswer, RentComparable, RentIncreaseGroupMember, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreasePlan, RentIncreaseRequest, Tenancy, Unit } from '../../shared/types.ts'
 import { planEarliestRentIncrease, rentIncreaseRequestOf, type RentIncreaseInput } from './rentIncrease.ts'
+import { rentEquipmentIdsOf } from '../../shared/rentEquipment.ts'
 
 // Mehr Mitglieder schickt keine Oberfläche; die Grenze hält eine Anfrage klein (eine Transaktion, ein Verlaufseintrag).
 export const GROUP_MAX_MEMBERS = 200
@@ -143,12 +144,15 @@ export function rentIncreaseGroupBodyOf(body: Record<string, unknown>): RentIncr
     if (m.recipientName !== undefined && m.recipientName !== null && typeof m.recipientName !== 'string') return { error: 'Der Empfänger eines Schreibens ist ein Text.' }
     const f = rentIncreaseRequestOf({ kind: 'comparison', features: m.features ?? null, rentAtCapDateCents: m.rentAtCapDateCents ?? null, rentAtCapDateOn: m.rentAtCapDateOn ?? null, operatingCostsCents: m.operatingCostsCents ?? null })
     if ('error' in f) return f
+    // #1052: die Ausstattung je Wohnung, geprüft wie im Fenster (rentEquipmentIdsOf)
+    const equipmentIds = rentEquipmentIdsOf(m.equipmentIds)
+    if ('problem' in equipmentIds) return { error: equipmentIds.problem }
     const recipient = typeof m.recipientName === 'string' ? m.recipientName.trim() : ''
     members.push({
       tenancyId: m.tenancyId, features: f.features ?? [], include: m.include !== false,
       recipientName: recipient === '' ? null : recipient,
       rentAtCapDateCents: f.rentAtCapDateCents ?? null, rentAtCapDateOn: f.rentAtCapDateOn ?? null, operatingCostsCents: f.operatingCostsCents ?? null,
-      token: typeof m.token === 'string' ? m.token : null,
+      equipmentIds, token: typeof m.token === 'string' ? m.token : null,
     })
   }
   return {

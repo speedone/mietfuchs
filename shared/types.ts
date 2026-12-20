@@ -428,9 +428,17 @@ export type RentIncreaseLetterInput = {
   // #793: eigene Texte nur für dieses Schreiben (Betreff, Anrede, Einleitung, Schluss, Gruß), je Baustein über der Vorlage
   // des Objekts und der für alle Objekte. Fehlt ohne eigene Texte (der Rumpf bleibt wie vor #793).
   texts?: RentLetterTexts
+  // #1052: die gewählte Ausstattung der Wohnung (nur Vergleichsmiete); fehlt ohne Wahl, und das Schreiben bleibt wie vorher.
+  equipment?: RentLetterEquipment[]
 }
 // Die frei formulierbaren Teile des Schreibens einer Mieterhöhung (#793, shared/rentLetterTexts.ts). Alles andere trägt
 // das Verlangen nach § 558a, § 558b bzw. § 557b BGB und steht fest.
+// #1052: ein Punkt der Ausstattung der eigenen Wohnung im Schreiben, eingefroren beim Anlegen (`text`, wie gedruckt).
+// `fittings`: Ausstattung mit Wohnwert (§ 558 Abs. 2 Satz 1 BGB), `devices`: Geräte und Anlagen, nur zur Übersicht.
+// `byTenant`: von diesem Mieter eingebaut und nicht erstattet, bleibt außer Betracht (VIII ZR 52/18); `atHouse`: am Haus
+// (Gebäude), nicht in der Wohnung.
+export type RentEquipmentGroup = 'fittings' | 'devices'
+export type RentLetterEquipment = { group: RentEquipmentGroup; label: string; text: string; byTenant?: true; atHouse?: true }
 export type RentLetterBlock = 'subject' | 'salutation' | 'intro' | 'closing' | 'greeting'
 export type RentLetterTexts = Partial<Record<RentLetterBlock, string>>
 // Die Vorlagen, wie `GET /api/rent-letter-texts` sie liefert: Vorgaben von Mietfuchs, Vorlage für alle Objekte, die des
@@ -635,6 +643,8 @@ export type RentIncreaseGroupMember = {
   rentAtCapDateCents: number | null
   rentAtCapDateOn: string | null
   operatingCostsCents: number | null
+  // #1052: die angehakte Ausstattung der Wohnung (Kennungen), Voreinstellung keine; der Server friert ihren Text ein
+  equipmentIds: string[]
 }
 // Was am Ort oder am Absender hängt, gilt je Objekt der Gruppe (Gegenprüfung M1, M2): qualifizierter Mietspiegel
 // (§ 558a Abs. 3 BGB) und die Angaben zu den Vermietern.
@@ -2167,7 +2177,7 @@ export type AppliedRule = { code: string; title: string; norm: string; validFrom
 export type EquipmentKind = 'smokeAlarm' | 'heating' | 'gasHeater' | 'heatPump' | 'stove' | 'hotWater' | 'drinkingWater'
   | 'elevator' | 'oilTank' | 'backflow' | 'liftingStation' | 'playground' | 'extinguisher' | 'lightning' | 'electrical'
   | 'gasPipe' | 'garageVentilation' | 'gutter' | 'tree' | 'bathroom' | 'windows' | 'doors' | 'kitchen' | 'flooring'
-  | 'roof' | 'facade' | 'other'
+  | 'roof' | 'facade' | 'energyCertificate' | 'other'
 // gekauft, gemietet, vom Mieter eingebaut
 export type EquipmentOwnership = 'owned' | 'rented' | 'tenant'
 // wer Prüfung und Wartung veranlasst
@@ -2177,6 +2187,9 @@ export type EquipmentCondition = 'good' | 'fair' | 'poor'
 export type EquipmentFuel = 'gas' | 'oil' | 'solid' | 'district' | 'electric'
 // Verfahren der Inspektion von Rauchwarnmeldern: A vor Ort, B Teil-Ferninspektion, C vollständige Ferninspektion.
 export type SmokeAlarmMode = 'A' | 'B' | 'C'
+// #1052: Energieausweis (§ 85 Abs. 1 Nr. 2 GModG): Bedarfs- oder Verbrauchsausweis; Effizienzklasse nach Anlage 10 GModG.
+export type EnergyCertificateBasis = 'demand' | 'consumption'
+export type EnergyClass = 'A+' | 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H'
 // Antworten zu den Voraussetzungen der Prüfungen (Entwurf 4.3). Fehlt eine, gilt „unbekannt“, und die Pflicht
 // steht als Frage da, nie als fällig. Welche Art welche Frage stellt, sagt der Katalog (shared/maintenance/catalog.ts).
 export type EquipmentAnswers = {
@@ -2205,6 +2218,11 @@ export type EquipmentAnswers = {
   protectedArea?: boolean | null
   // Aufzug: vom Betreiber festgelegte Frist der Hauptprüfung in Monaten
   mainIntervalMonths?: number | null
+  // #1052: Angaben aus dem Energieausweis (§ 87 Abs. 1 GModG): Art, Endenergie in kWh/(m²·a), Effizienzklasse; der
+  // wesentliche Energieträger ist `fuel`. Keine Prüfung hängt daran.
+  energyBasis?: EnergyCertificateBasis | null
+  energyKwh?: number | null
+  energyClass?: EnergyClass | null
 }
 export type Equipment = {
   id: string

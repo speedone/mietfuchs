@@ -111,6 +111,8 @@ test('#1044 Gruppe: Auswahl, Plan je Mitglied wie das Fenster, Sperre, Anlegen a
       assert.deepEqual(d.basis.plan, bare)
     }
     assert.equal(created.created[1]?.basis.letter.recipientName, 'Ben und Bea Kurz')
+    // #1052: ohne Wahl der Ausstattung bleibt das Schreiben wie bisher (kein Feld `equipment`)
+    assert.ok(created.created.every((d) => !('equipment' in d.basis.letter)))
     assert.equal(created.created[0]?.basis.letter.recipientName, 'Anna Roth')
     assert.equal(created.created[2]?.basis.letter.severalLandlords, true, 'Angabe des Objekts B')
     assert.equal(created.created[0]?.basis.letter.severalLandlords, false)
@@ -171,5 +173,76 @@ test('#1044 Fenster eines Mietverhältnisses: die eigene Wohnung als Vergleichsw
   } finally {
     s.stop()
     fs.rmSync(dataDir, { recursive: true, force: true })
+  }
+})
+
+// #1052 mit #1044: Die Ausstattung je Wohnung wählt die Gruppe wie das Fenster; der Entwurf eines Mitglieds ist derselbe
+// wie der des Fensters für dieselben Eingaben (Grundlage gleich, ohne Kennung und Tag), auch mit Ausstattung. Dieselben
+// Regeln: kein Zuschlag für den Einbau des Mieters, kein Betrag für ein Gerät; ohne Wahl bleibt das Schreiben wie bisher.
+test('#1044 Gruppe mit Ausstattung je Wohnung: Entwurf gleich dem des Fensters, dieselben Regeln', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  const s = await startServerIn(dataDir, { NKA_TEST_TODAY: '2026-11-20' })
+  const raw = (url: string, body: unknown, method = 'POST') => fetch(`${s.base}${url}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const post = async <T>(url: string, body: unknown): Promise<T> => {
+    const res = await raw(url, body)
+    assert.ok(res.ok, `${url}: ${res.status} ${await res.clone().text()}`)
+    return res.json() as Promise<T>
+  }
+  try {
+    const a = await post<Property>('/api/properties', { name: 'Haus A', kind: 'mfh', address: 'Gartenweg 1\n12345 Musterstadt', landlordName: 'Vera Vermieter', rentCapReduced: false, state: 'BY' })
+    const unit = (name: string) => post<Unit>(`/api/units?property=${a.id}`, { name, areaM2: 60, participates: true, floor: name })
+    const tenancy = (u: Unit, tenantName: string) => post<Tenancy>(`/api/tenancies?property=${a.id}`, { ...BASE, unitId: u.id, tenantName, start: '2020-01-01', rentKind: 'free', baseRents: [{ from: '2020-01', monthlyCents: 48000, reason: 'agreement' }] })
+    const u1 = await unit('EG')
+    const u2 = await unit('OG')
+    const t1 = await tenancy(u1, 'Anna Roth')
+    const t2 = await tenancy(u2, 'Ben Kurz')
+    const at = `/api/equipment?property=${a.id}`
+    const kitchen = await post<{ id: string }>(at, { kind: 'kitchen', label: 'Einbauküche', quantity: 1, unitId: u1.id })
+    const awning = await post<{ id: string }>(at, { kind: 'other', label: 'Markise', quantity: 1, unitId: u1.id, ownership: 'tenant', tenantTenancyId: t1.id })
+    const alarms = await post<{ id: string }>(at, { kind: 'smokeAlarm', label: 'Rauchwarnmelder', quantity: 2, unitId: u1.id })
+    const kitchen2 = await post<{ id: string }>(at, { kind: 'kitchen', label: 'Einbauküche', quantity: 1, unitId: u2.id })
+
+    const comparables = [1, 2, 3].map((i) => ({ address: `Vergleichsweg ${i}, 12345 Musterstadt`, location: 'EG', areaM2: 60, centsPerM2: 1100 }))
+    const shared = { receivedOn: null, ...CONFIRMED, rentCaps: { [a.id]: 'no' }, comparisonCentsPerM2: 1100 }
+    const kitchenFeature = [{ label: 'Einbauküche', kind: 'percent', amount: 300, byTenant: false }]
+    const letter = { comparables, allTenantsNamed: true, extraParagraph: '' }
+    const letterByProperty = { [a.id]: { qualifiedSurvey: 'no', qualified: null, severalLandlords: false, allLandlordsNamed: true } }
+    const create = async (members: Record<string, unknown>[]) => {
+      const plan = await post<RentIncreaseGroupPlan>('/api/rent-increase-group/plan', { shared, members, letter })
+      return raw('/api/rent-increase-group', { shared, letter, letterByProperty, members: members.map((m, i) => ({ ...m, token: plan.members[i]?.plan.token })) })
+    }
+    const m1 = { tenancyId: t1.id, include: true, features: kitchenFeature, equipmentIds: [kitchen.id, awning.id, alarms.id] }
+    const m2 = { tenancyId: t2.id, include: true, features: [], equipmentIds: [kitchen2.id] }
+
+    // Dieselben Regeln wie im Fenster: kein Zuschlag für den Einbau des Mieters, keiner für ein Gerät; nichts angelegt
+    const tenantSurcharge = await create([{ ...m1, features: [{ label: 'Markise', kind: 'percent', amount: 200, byTenant: false }] }, m2])
+    assert.equal(tenantSurcharge.status, 400)
+    assert.match(((await tenantSurcharge.json()) as { error: string }).error, /^Anna Roth: .*„Markise“ hat der Mieter auf eigene Kosten eingebaut/)
+    const device = await create([{ ...m1, features: [{ label: 'Rauchwarnmelder', kind: 'perM2', amount: 10, byTenant: false }] }, m2])
+    assert.equal(device.status, 400)
+    assert.match(((await device.json()) as { error: string }).error, /Geräten und Anlagen/)
+    // Ein Abschlag für den Einbau des Mieters geht (vom Mieter geschaffen, außer Betracht)
+    assert.equal((await s.api<RentIncreaseView[]>(`/api/tenancies/${t1.id}/rent-increases`)).length, 0)
+
+    const res = await create([m1, m2])
+    assert.equal(res.status, 201, await res.clone().text())
+    const { created } = (await res.json()) as { created: RentIncreaseView[] }
+    const group1 = created.find((d) => d.tenancyId === t1.id) ?? assert.fail('Entwurf für Anna Roth fehlt')
+    const group2 = created.find((d) => d.tenancyId === t2.id) ?? assert.fail('Entwurf für Ben Kurz fehlt')
+    // Jede Wohnung hat ihre eigene Ausstattung
+    assert.deepEqual(group1.basis.letter.equipment?.map((e) => e.label), ['Einbauküche', 'Markise', 'Rauchwarnmelder'])
+    assert.deepEqual(group2.basis.letter.equipment?.map((e) => e.label), ['Einbauküche'])
+
+    // Das Fenster mit denselben Eingaben: derselbe Entwurf
+    await raw(`/api/rent-increases/${group1.id}`, { token: group1.token }, 'DELETE')
+    const request = { kind: 'comparison', receivedOn: group1.basis.plan.receivedOn, ...CONFIRMED, rentCap: 'no', comparisonCentsPerM2: 1100, features: kitchenFeature }
+    const single = await s.api<RentIncreasePlan & { token: string }>(`/api/tenancies/${t1.id}/rent-increase/plan?property=${a.id}`, { method: 'POST', body: JSON.stringify(request) })
+    const singleLetter = { justification: 'comparables', comparables, qualifiedSurvey: 'no', recipientName: 'Anna Roth', severalLandlords: false, allLandlordsNamed: true, allTenantsNamed: true, extraParagraph: '' }
+    const window = await raw(`/api/tenancies/${t1.id}/rent-increases?property=${a.id}`, { request, letter: singleLetter, equipmentIds: [kitchen.id, awning.id, alarms.id], token: single.token })
+    assert.equal(window.status, 201, await window.clone().text())
+    const fromWindow = (await window.json()) as RentIncreaseView
+    assert.deepEqual(group1.basis, fromWindow.basis)
+  } finally {
+    s.stop()
   }
 })

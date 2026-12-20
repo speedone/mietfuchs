@@ -40,7 +40,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 - Mieterhöhung für mehrere Wohnungen: In „Mieterhöhungen im Überblick“ wählen Sie Mietverhältnisse aus und bilden mit
   „Gruppe bilden“ eine Gruppe. Die drei Vergleichswohnungen und die Bestätigungen tragen Sie einmal ein, je Wohnung nur
-  ihre Merkmale und den Empfänger. Vor dem Anlegen steht je Wohnung der mögliche Mehrbetrag, „Nicht möglich“ mit Grund
+  ihre Merkmale, ihre Ausstattung und den Empfänger. Vor dem Anlegen steht je Wohnung der mögliche Mehrbetrag, „Nicht möglich“ mit Grund
   oder „Unter … Mehrbetrag“; angelegt werden alle Schreiben in einem Schritt oder keines. Jedes bleibt ein eigenes
   Verlangen mit eigener Rechnung, wie aus dem Fenster „Mieterhöhung“; eine Wohnung der Gruppe dient nicht als
   Vergleichswohnung ([#1044](https://github.com/speedone/mietfuchs/issues/1044)).
@@ -51,6 +51,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Kappungsgrenze hinzu. Sortierung, Suche, Filter „Jetzt möglich“ und Größe, eine freiwillige Vergleichsmiete je m² für
   die Übersicht und ein gemerkter Mindestbetrag „Nur ab … € Mehrbetrag im Monat“. Aus jeder Zeile geht es in das Fenster
   „Mieterhöhung“ und zurück ([#1067](https://github.com/speedone/mietfuchs/issues/1067)).
+- Mieterhöhung: Das Schreiben kann die Ausstattung der Wohnung aufzählen. Im Fenster „Mieterhöhung“ haken Sie unter
+  „Ausstattung der Wohnung“ an, was aus „Ausstattung & Wartung“ genannt werden soll, getrennt nach Ausstattung und
+  Geräten und Anlagen; ohne Betrag als Aufzählung, mit „Zu- oder Abschlag“ als Merkmal. Geräte wie Rauchwarnmelder
+  stehen nur zur Übersicht darin, was der Mieter selbst eingebaut hat, als außer Betracht. Neu ist die Art
+  „Energieausweis“ am Haus mit Art des Ausweises, Endenergie, Effizienzklasse und Energieträger; der Vorschlag für
+  Vergleichswohnungen aus dem eigenen Bestand nennt den Ausweis ihres Hauses. Ohne Auswahl bleibt das Schreiben wie
+  bisher; angelegte Schreiben ändern sich nicht ([#1052](https://github.com/speedone/mietfuchs/issues/1052)).
 - Suche über alle Objekte: „Suchen …“ oben in der Seitenleiste, Strg+K (am Mac ⌘K) oder „/“ öffnet ein Suchfenster für
   Mietverhältnisse, Wohnungen, Objekte, Kostenpositionen, Zahlungen, Zähler, Belege, Meldungen (Schäden), Ausstattung und
   Dokumente aller Objekte, dazu Seiten, Einstellungen, Anleitungen und Begriffe. Gefunden wird auch ohne Umlaute („mueller“ findet

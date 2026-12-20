@@ -22,6 +22,7 @@ export type GroupMemberValue = {
   tenancyId: string
   propertyId: string
   propertyName: string
+  unitId: string
   unitName: string
   tenantName: string
   // `null`: wie das Ergebnis es vorschlägt (möglich ja, unter dem Mindestbetrag nein); sonst die eigene Wahl
@@ -32,6 +33,8 @@ export type GroupMemberValue = {
   rentAtCapDate: string
   rentAtCapDateOn: string
   operatingCosts: string
+  // #1052: die angehakte Ausstattung der Wohnung (Kennungen), Voreinstellung keine; dieselben Regeln wie im Fenster
+  equipmentIds: string[]
 }
 // Der Zustand des Fensters (`value` des Drawer). Was am Ort oder am Absender hängt, steht je Objekt (Gegenprüfung M1, M2).
 export type GroupValue = {
@@ -65,8 +68,8 @@ export function groupStart(rows: readonly RentIncreaseOverviewRow[], properties:
     receivedOn: '', allStepsEntered: false, residential: false, noThirdPartyFunds: false, comparison: '', comparisonAuto: '',
     comparables: letter.comparables, allTenantsNamed: false, extraParagraph: '', breakdown: false, properties: byProperty,
     members: rows.map((r) => ({
-      tenancyId: r.tenancyId, propertyId: r.propertyId, propertyName: r.propertyName, unitName: r.unitName, tenantName: r.tenantName,
-      include: null, recipientName: r.tenantName, features: [], rentAtCapDate: '', rentAtCapDateOn: '', operatingCosts: '',
+      tenancyId: r.tenancyId, propertyId: r.propertyId, propertyName: r.propertyName, unitId: r.unitId, unitName: r.unitName, tenantName: r.tenantName,
+      include: null, recipientName: r.tenantName, features: [], rentAtCapDate: '', rentAtCapDateOn: '', operatingCosts: '', equipmentIds: [],
     })),
   }
 }
@@ -129,7 +132,7 @@ function requestParts(v: GroupValue, add: Collect, includes?: ReadonlyMap<string
     if (m.recipientName.trim() === '') addFor({ field: `members.${i}.recipientName`, short: 'Empfänger fehlt', text: `${m.tenantName}: Nennen Sie alle Mieter laut Vertrag, an die das Schreiben geht.` })
     const r = rentIncreaseRequest(memberValue(v, m))
     if ('problems' in r && excluded) {
-      members.push({ tenancyId: m.tenancyId, include: false, recipientName: m.recipientName.trim(), features: [], rentAtCapDateCents: null, rentAtCapDateOn: null, operatingCostsCents: null })
+      members.push({ tenancyId: m.tenancyId, include: false, recipientName: m.recipientName.trim(), features: [], rentAtCapDateCents: null, rentAtCapDateOn: null, operatingCostsCents: null, equipmentIds: [] })
       return
     }
     if ('problems' in r) {
@@ -144,6 +147,7 @@ function requestParts(v: GroupValue, add: Collect, includes?: ReadonlyMap<string
     members.push({
       tenancyId: m.tenancyId, include: includes?.get(m.tenancyId) ?? true, recipientName: m.recipientName.trim(),
       features: b.features ?? [], rentAtCapDateCents: b.rentAtCapDateCents ?? null, rentAtCapDateOn: b.rentAtCapDateOn ?? null, operatingCostsCents: b.operatingCostsCents ?? null,
+      equipmentIds: [...m.equipmentIds],
     })
   })
   return { shared, members }

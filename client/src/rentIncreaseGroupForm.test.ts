@@ -49,7 +49,7 @@ test('#1044 Rümpfe: gemeinsame Angaben einmal, je Objekt Kappungsgrenze und Sch
   const out = groupBodies(v, () => false)
   if ('problems' in out) throw new Error(JSON.stringify(out.problems))
   expect(out.body.shared).toEqual({ receivedOn: null, allStepsEntered: true, residential: true, noThirdPartyFunds: true, rentCaps: { pa: 'yes', pb: 'unknown' }, comparisonCentsPerM2: 1100 })
-  expect(out.body.members[0]).toEqual({ tenancyId: 'a', include: true, recipientName: 'Anna und Ben', features: [{ label: 'Balkon', kind: 'percent', amount: 300, byTenant: false }], rentAtCapDateCents: null, rentAtCapDateOn: null, operatingCostsCents: null })
+  expect(out.body.members[0]).toEqual({ tenancyId: 'a', include: true, recipientName: 'Anna und Ben', features: [{ label: 'Balkon', kind: 'percent', amount: 300, byTenant: false }], rentAtCapDateCents: null, rentAtCapDateOn: null, operatingCostsCents: null, equipmentIds: [] })
   expect(out.body.letter.comparables).toEqual([
     { address: 'Weg 1', location: 'EG', areaM2: 61, centsPerM2: 1150, unitId: 'x' },
     { address: 'Weg 2', location: '1. OG', areaM2: 58.5, centsPerM2: 1100, equipment: 'Balkon' },
@@ -179,4 +179,14 @@ test('#1044 Durchsicht S1: die Warnungen des Fensters je Wohnung (über der nied
   const w = groupMemberWarnings(v, 'a', over, '2026-11-20')
   expect(w.some((x) => x.startsWith('Die verlangte Miete liegt über der niedrigsten Miete der Vergleichswohnungen'))).toBe(true)
   expect(groupMemberWarnings(v, 'a', planOf({ comparison: null }), '2026-11-20')).toEqual([])
+})
+
+test('#1052 mit #1044: die angehakte Ausstattung je Wohnung geht mit, Voreinstellung keine', () => {
+  const start = filled(groupStart([row('a', 'pa'), row('b', 'pa')], PROPERTIES))
+  expect(start.members.map((m) => m.equipmentIds)).toEqual([[], []])
+  expect(start.members.map((m) => m.unitId)).toEqual(['ua', 'ub'])
+  const v = { ...start, members: start.members.map((m) => (m.tenancyId === 'a' ? { ...m, equipmentIds: ['e1', 'e2'] } : m)) }
+  const out = groupBodies(v, () => false)
+  if ('problems' in out) throw new Error(JSON.stringify(out.problems))
+  expect(out.body.members.map((m) => m.equipmentIds)).toEqual([['e1', 'e2'], []])
 })

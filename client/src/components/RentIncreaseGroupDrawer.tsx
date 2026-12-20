@@ -3,7 +3,7 @@
 // rentIncreaseGroupForm.ts; gerechnet wird auf dem Server (je Mitglied die Rechnung des Fensters „Mieterhöhung“), angelegt
 // in einem Schritt (alle oder keiner, ein Eintrag im Verlauf). Einstieg: „Gruppe bilden“ in der Übersicht der
 // Mieterhöhungen; „Öffnen“ nach dem Anlegen führt in das Fenster des Mietverhältnisses (Drucken, Versand).
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, errorText, fmtDate } from '../api'
 import { localToday } from '../periodForm'
 import { useProperty } from '../property'
@@ -20,6 +20,8 @@ import {
   type GroupMemberValue, type GroupPropertyValue, type GroupValue,
 } from '../rentIncreaseGroupForm'
 import Drawer from './Drawer'
+import RentEquipmentSection from './RentEquipmentSection'
+import { equipmentDay } from '../rentEquipmentForm'
 import DisclosureButton from './DisclosureButton'
 import Field from './Field'
 import Table from './Table'
@@ -375,7 +377,14 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
                         <input value={m.operatingCosts} inputMode="decimal" onChange={(e) => setMember(m.tenancyId, { operatingCosts: e.target.value })} />
                       </Field>
                     )}
-                    {featuresShown && <FeaturesEditor index={i} features={m.features} errors={errors} onChange={(features) => setMember(m.tenancyId, { features })} />}
+                    {featuresShown && (
+                      <FeaturesEditor index={i} features={m.features} errors={errors} onChange={(features) => setMember(m.tenancyId, { features })}>
+                        {/* #1052: die Ausstattung dieser Wohnung, dieselbe Auswahl wie im Fenster „Mieterhöhung“ */}
+                        <RentEquipmentSection propertyId={m.propertyId} unitId={m.unitId} tenancyId={m.tenancyId} features={m.features}
+                          day={equipmentDay('', r.effectiveFrom, today)} chosen={m.equipmentIds} onChoose={(ids) => setMember(m.tenancyId, { equipmentIds: ids })}
+                          onAdd={(added) => setMember(m.tenancyId, { features: [...m.features.filter((f) => f.label.trim() !== '' || f.amount.trim() !== ''), ...added] })} />
+                      </FeaturesEditor>
+                    )}
                   </td>
                   <td className="actions no-print">
                     <DisclosureButton className="btn small secondary" open={featuresShown} onToggle={() => setOpen(featuresShown ? null : m.tenancyId)}
@@ -407,13 +416,14 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
 const groupStartLetter: RentLetterValue = {
   justification: 'comparables', survey: { name: '', asOf: '', field: '', low: '', high: '', availableAt: '' }, qualifiedSurvey: '',
   qualified: { name: '', asOf: '', field: '', low: '', high: '', availableAt: '' }, expertName: '', expertDate: '', databaseName: '', databaseDate: '',
-  comparables: [], recipientName: '', severalLandlords: false, allLandlordsNamed: false, allTenantsNamed: false, extraParagraph: '', breakdown: false,
+  comparables: [], recipientName: '', severalLandlords: false, allLandlordsNamed: false, allTenantsNamed: false, extraParagraph: '', breakdown: false, equipmentIds: [],
   texts: { subject: null, salutation: null, intro: null, closing: null, greeting: null },
 }
 
 // Die Merkmale einer Wohnung (#831), dieselben Felder wie im Fenster „Mieterhöhung“
-function FeaturesEditor({ index, features, errors, onChange }: {
+function FeaturesEditor({ index, features, errors, onChange, children }: {
   index: number
+  children?: ReactNode
   features: RentFeatureValue[]
   errors: ReturnType<typeof useFormError<string>>
   onChange: (features: RentFeatureValue[]) => void
@@ -460,6 +470,7 @@ function FeaturesEditor({ index, features, errors, onChange }: {
       <div>
         <button type="button" className="btn small secondary field-add" onClick={() => onChange([...features, emptyFeature()])}>+ weiteres Merkmal</button>
       </div>
+      {children}
     </fieldset>
   )
 }

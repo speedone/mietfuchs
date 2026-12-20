@@ -42,7 +42,7 @@ import { GROUP_QUALIFIED_SURVEY } from '../../shared/rentIncreaseGroup.ts'
 import { frozenGroupRequest, GROUP_MAX_MEMBERS, groupComparableProblem, groupMemberLetter, groupMemberRequest, groupShapeProblem, groupTakenUnitIds, includedUnits, planGroupMember, rentIncreaseGroupBodyOf, type RentIncreaseGroupBody, type RentIncreaseGroupLetter } from './rentIncreaseGroup.ts'
 import { AMOUNT_MAX_CENTS } from '../../shared/epcQr.ts'
 import { calendarYearPeriod, isCalendarRules, nextPeriod, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
-import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentComparable, RentIncreaseGroupPlan, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreasePlan, RentIncreasePlanView, RentIncreaseRequest, RentIncreaseOverview, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
+import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentComparable, RentIncreaseGroupPlan, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreasePlan, RentIncreasePlanView, RentIncreaseRequest, RentLetterEquipment, RentIncreaseOverview, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer, type PrepaymentAnswer } from './closeQuestion.ts'
 import { euro } from '../../shared/operatingPower.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
@@ -50,6 +50,7 @@ import { comparableUses, rentComparablesOf } from './rentComparables.ts'
 import { buildBasis, prepaymentAnnouncements, decided as decidedRentIncrease, decisionProblem, sentOf as sentRentIncrease, DECISION_TITLES as RENT_INCREASE_DECISION_TITLES, undoOf as undoRentIncrease, draftOf as draftOfRentIncrease, draftProblem, increaseToken as rentIncreaseToken, isDecision as isRentIncreaseDecision, isOpen as isOpenRentIncrease, planToken, RentIncreaseError, sendProblem, sendRequest, stepOf as rentIncreaseStepOf, stepWritten as rentStepWritten, viewOf as rentIncreaseViewOf, withoutStep, withStep, writesStep } from './rentIncreaseSave.ts'
 import { deleteRentIncrease, insertRentIncrease, readRentIncrease, readRentIncreases, readRentIncreasesOf, replaceRentIncrease } from './db/rentIncreases.ts'
 import { rentIncreaseBasisProblem, rentIncreaseLetterOf, rentSenderWarning } from '../../shared/rentIncreaseLetter.ts'
+import { rentEquipmentFeatureProblem, rentEquipmentIdsOf, rentLetterEquipmentOf } from '../../shared/rentEquipment.ts'
 import { effectiveLandlord } from '../../shared/landlord.ts'
 import { frozenStepLetters, frozenWithoutHeating, planPrepaymentSteps, stepMonthProblem, stepToken, stepWrites, type AnnouncedBefore, type StepInput } from './prepaymentSteps.ts'
 import { blockingErrors } from '../../shared/notices.ts'
@@ -4065,9 +4066,9 @@ function rentDraftPropertyOf(db: Executor, src: Pick<RentDraftSources, 'perPrope
   return entry
 }
 // Der Entwurf eines Verlangens aus geprüftem Rumpf, Schreiben (roh) und Plan, mit allen Prüfungen des Fensters außer
-// Marke und offenem Verlangen (die prüft der Aufrufer): strenge Prüfung des Schreibens, `draftProblem`, Vorlagen,
-// Ankündigungen der Vorauszahlung, `buildBasis`. Wirft `RentIncreaseError`; geschrieben wird nichts.
-async function rentIncreaseDraftOf(db: Executor, src: RentDraftSources, ctx: NonNullable<Awaited<ReturnType<typeof rentIncreaseContextOf>>>, request: RentIncreaseRequest, rawLetter: unknown, plan: RentIncreasePlan): Promise<RentIncrease> {
+// Marke und offenem Verlangen (die prüft der Aufrufer): strenge Prüfung des Schreibens, `draftProblem`, die gewählte
+// Ausstattung der Wohnung (#1052), Vorlagen, Ankündigungen der Vorauszahlung, `buildBasis`. Wirft `RentIncreaseError`; geschrieben wird nichts.
+async function rentIncreaseDraftOf(db: Executor, src: RentDraftSources, ctx: NonNullable<Awaited<ReturnType<typeof rentIncreaseContextOf>>>, request: RentIncreaseRequest, rawLetter: unknown, plan: RentIncreasePlan, equipmentIds: readonly string[] = []): Promise<RentIncrease> {
   const day = src.day
   const letter = rentIncreaseLetterOf(rawLetter, request.kind, { senderMissing: true })
   if ('problems' in letter) throw new RentIncreaseError(400, letter.problems[0]?.text ?? 'Die Angaben für das Schreiben sind unvollständig.')
@@ -4081,6 +4082,18 @@ async function rentIncreaseDraftOf(db: Executor, src: RentDraftSources, ctx: Non
   if ('problems' in strict) throw new RentIncreaseError(400, strict.problems[0]?.text ?? 'Die Angaben für das Schreiben sind unvollständig.')
   const problem = draftProblem(plan)
   if (problem) throw new RentIncreaseError(400, problem)
+  // #1052: Ausstattung am ersten Tag des Wirksamwerdens; nie ein Zuschlag für den Einbau des Mieters oder ein Gerät.
+  // Fenster und Gruppe (#1044) gehen beide hier durch.
+  let equipment: RentLetterEquipment[] = []
+  if (plan.kind === 'comparison') {
+    const all = await listEquipment(db, ctx.unit.propertyId)
+    const place = { propertyId: ctx.unit.propertyId, unitId: ctx.unit.id, tenancyId: ctx.tenancy.id, day: `${plan.effectiveFrom ?? day.slice(0, 7)}-01` }
+    const chosen = rentLetterEquipmentOf(equipmentIds, all, place)
+    if ('problem' in chosen) throw new RentIncreaseError(400, chosen.problem)
+    const featureProblem = rentEquipmentFeatureProblem(request.features ?? [], all, place, equipmentIds)
+    if (featureProblem) throw new RentIncreaseError(400, featureProblem)
+    equipment = chosen.items
+  }
   // #793: Vorgabe, Vorlage für alle Objekte, Vorlage des Objekts und die eigenen Texte, eingefroren mit dem Entwurf.
   const installationTexts = plan.kind === 'comparison' ? src.installationTexts : await readInstallationRentLetterTexts(db, plan.kind)
   const propertyTexts = plan.kind === 'comparison' ? own.texts : property ? await readPropertyRentLetterTexts(db, property.id, plan.kind) : null
@@ -4106,7 +4119,7 @@ async function rentIncreaseDraftOf(db: Executor, src: RentDraftSources, ctx: Non
     operating, heating, tenancy: ctx.tenancy, month: plan.effectiveFrom ?? day.slice(0, 7), today: day,
     ...(own.separateAt ? { separateAt: own.separateAt } : {}),
   })
-  const basis = buildBasis({ today: day, request, plan, letter: letter.letter, ...ctx, settings: src.settings, texts, announced, announcedHeating })
+  const basis = buildBasis({ today: day, request, plan, letter: { ...letter.letter, ...(equipment.length > 0 ? { equipment } : {}) }, ...ctx, settings: src.settings, texts, announced, announcedHeating })
   return draftOfRentIncrease({ id: newId(), tenancyId: ctx.tenancy.id, today: day, basis })
 }
 const OPEN_RENT_INCREASE = 'Für dieses Mietverhältnis gibt es schon ein offenes Verlangen (Entwurf oder versandt ohne Antwort). Löschen Sie den Entwurf oder tragen Sie die Antwort ein, bevor Sie ein neues anlegen.'
@@ -4120,6 +4133,9 @@ app.post('/api/tenancies/:id/rent-increases', async (req: Request, res: Response
   // Die Bestätigung zum Briefkopf prüft erst der Vorgang unten: Ob sie verlangt ist, hängt am Absender.
   const letter = rentIncreaseLetterOf(body.letter, request.kind, { senderMissing: true })
   if ('problems' in letter) return res.status(400).json({ error: letter.problems[0]?.text ?? 'Die Angaben für das Schreiben sind unvollständig.' })
+  // #1052: die gewählte Ausstattung der Wohnung, nur bei der Vergleichsmiete; der Server friert ihren Text ein.
+  const equipmentIds = rentEquipmentIdsOf(body.equipmentIds)
+  if ('problem' in equipmentIds) return res.status(400).json({ error: equipmentIds.problem })
   const result = await writeData(async (db) => {
     const ctx = await rentIncreaseContextOf(db, String(req.params.id))
     if (!ctx) throw new RentIncreaseError(404, NO_TENANCY)
@@ -4134,7 +4150,7 @@ app.post('/api/tenancies/:id/rent-increases', async (req: Request, res: Response
     const stock = await readStock(db)
     const self = groupComparableProblem(letter.letter.comparables, [ctx.unit], stock.units, stock.properties, 'single')
     if (self) throw new RentIncreaseError(400, self)
-    const draft = await rentIncreaseDraftOf(db, await rentDraftSourcesOf(db, day), ctx, request, body.letter, plan)
+    const draft = await rentIncreaseDraftOf(db, await rentDraftSourcesOf(db, day), ctx, request, body.letter, plan, equipmentIds)
     await db.transaction(async (tx) => insertRentIncrease(tx, draft))
     return { created: rentIncreaseViewOf(draft, ctx.tenancy) }
   })
@@ -4251,7 +4267,7 @@ app.post('/api/rent-increase-group', async (req: Request, res: Response) => {
       if (isObject(own) && own.qualifiedSurvey === 'yes') throw new RentIncreaseError(400, `${p.ctx.tenancy.tenantName}: ${GROUP_QUALIFIED_SURVEY}`)
       const raw = groupMemberLetter(letter as RentIncreaseGroupLetter, isObject(own) ? own as Partial<RentIncreaseGroupPropertyLetter> : undefined, p.member.recipientName ?? p.ctx.tenancy.tenantName)
       try {
-        drafts.push({ draft: await rentIncreaseDraftOf(db, src, p.ctx, request, raw, p.plan), tenancy: p.ctx.tenancy })
+        drafts.push({ draft: await rentIncreaseDraftOf(db, src, p.ctx, request, raw, p.plan, p.member.equipmentIds), tenancy: p.ctx.tenancy })
       } catch (e) {
         if (e instanceof RentIncreaseError) throw new RentIncreaseError(e.status, `${p.ctx.tenancy.tenantName}: ${e.message}`)
         throw e

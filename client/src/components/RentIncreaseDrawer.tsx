@@ -25,6 +25,7 @@ import { FEATURES_HINT, emptyFeature, featureDirectionOptions, featureKindOption
 import { CURRENT_INDEX_BASE, RENT_KIND_LABELS } from '../rentKindForm'
 import Drawer from './Drawer'
 import RentEquipmentSection from './RentEquipmentSection'
+import { equipmentDay } from '../rentEquipmentForm'
 import Field from './Field'
 import MonthField from './MonthField'
 import Term from './Term'
@@ -274,7 +275,7 @@ export default function RentIncreaseDrawer({ tenancy, unit, units = [], property
     if (!plan || draftUnavailable(plan) !== null) return
     const creating: RentIncreaseKept = { value, letter, startKind: opened.startKind }
     try {
-      await api<RentIncreaseView>(withProperty(`/api/tenancies/${tenancy.id}/rent-increases`, propertyId), { method: 'POST', body: JSON.stringify({ request: built.body, letter: checked.body, token: plan.token }) })
+      await api<RentIncreaseView>(withProperty(`/api/tenancies/${tenancy.id}/rent-increases`, propertyId), { method: 'POST', body: JSON.stringify({ request: built.body, letter: checked.body, ...(value.kind === 'comparison' && letter.equipmentIds.length > 0 ? { equipmentIds: letter.equipmentIds } : {}), token: plan.token }) })
       toast('Schreiben als Entwurf angelegt.')
       setSaved(creating)
       loadIncreases()
@@ -465,7 +466,8 @@ export default function RentIncreaseDrawer({ tenancy, unit, units = [], property
           </div>
           {unit && (
             <RentEquipmentSection propertyId={propertyId} unitId={unit.id} tenancyId={tenancy.id} features={value.features}
-              day={/^\d{4}-\d{2}$/.test(value.effectiveFrom) ? `${value.effectiveFrom}-01` : localToday()}
+              day={equipmentDay(value.effectiveFrom, (plan ?? lastPlan)?.effectiveFrom, localToday())}
+              chosen={letter.equipmentIds} onChoose={(ids) => setLetter((old) => ({ ...old, equipmentIds: ids }))}
               onAdd={(added) => set('features', [...value.features.filter((f) => f.label.trim() !== '' || f.amount.trim() !== ''), ...added])} />
           )}
         </fieldset>

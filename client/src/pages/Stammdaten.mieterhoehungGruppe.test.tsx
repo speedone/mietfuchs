@@ -3,7 +3,7 @@
 // einmal, das Ergebnis je Wohnung vor dem Anlegen, Anlegen in einem Schritt und der Rückweg in die Übersicht.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import type { RentComparableOffer, RentIncreaseGroupPlan, RentIncreaseOverview, RentIncreaseOverviewRow, RentIncreasePlanView, Tenancy, Unit } from '../types'
+import type { Equipment, RentComparableOffer, RentIncreaseGroupPlan, RentIncreaseOverview, RentIncreaseOverviewRow, RentIncreasePlanView, Tenancy, Unit } from '../types'
 import { fmtEuro } from '../api'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
@@ -33,6 +33,11 @@ const planOf = (over: Partial<RentIncreasePlanView>): RentIncreasePlanView => ({
 } as RentIncreasePlanView)
 
 const PROPERTY = { id: 'objekt-1', name: 'A', kind: 'mfh', address: '', landlordName: 'Vera Vermieter', iban: null, paymentDeadlineDays: null, rentCapReduced: true }
+// #1052: Ausstattung je Wohnung (W2 hat eine Einbauküche, W1 einen Rauchwarnmelder)
+const EQUIPMENT: Equipment[] = [
+  { id: 'e-kueche', propertyId: 'objekt-1', kind: 'kitchen', label: 'Einbauküche', quantity: 1, unitId: 'u2' } as Equipment,
+  { id: 'e-melder', propertyId: 'objekt-1', kind: 'smokeAlarm', label: 'Rauchwarnmelder', quantity: 1, unitId: 'u1' } as Equipment,
+]
 let rows: RentIncreaseOverviewRow[] = []
 let posted: { path: string; body: unknown }[] = []
 let createStatus = 201
@@ -70,6 +75,7 @@ beforeEach(() => {
         })),
       }, 201)
     }
+    if (path === '/api/equipment') return json(EQUIPMENT)
     if (path === '/api/properties') return json([PROPERTY])
     return json([])
   })
@@ -137,6 +143,10 @@ test('#1044 Gruppe: Auswahl in der Übersicht, Ergebnis je Wohnung, alle in eine
   fireEvent.click(within(line('W2')).getByRole('button', { name: '+ weiteres Merkmal' }))
   fireEvent.change(within(line('W2')).getByLabelText(/^Merkmal 1$/), { target: { value: 'Balkon' } })
   fireEvent.change(within(line('W2')).getByLabelText(/^Wert/), { target: { value: '3' } })
+  // #1052: die Ausstattung der Wohnung W2, nur ihre eigene steht zur Wahl
+  const kitchen = await within(line('W2')).findByRole('checkbox', { name: /^Einbauküche/ }, SLOW)
+  expect(within(line('W2')).queryByRole('checkbox', { name: /^Rauchwarnmelder/ })).toBeNull()
+  fireEvent.click(kitchen)
   fill(drawer)
   // Durchsicht S1: die Warnung des Fensters an der Zeile (über der niedrigsten Vergleichswohnung)
   await vi.waitFor(() => expect(line('W2').textContent).toContain('Die verlangte Miete liegt über der niedrigsten Miete der Vergleichswohnungen'), SLOW)
@@ -160,6 +170,7 @@ test('#1044 Gruppe: Auswahl in der Übersicht, Ergebnis je Wohnung, alle in eine
   expect(body.members.map((m) => [m.tenancyId, m.include])).toEqual([['t1', true], ['t2', true], ['t3', false]])
   expect(body.members[1]?.recipientName).toBe('Ben und Bea Kurz')
   expect(body.members[1]?.features).toHaveLength(1)
+  expect(body.members.map((m) => (m as { equipmentIds?: string[] }).equipmentIds)).toEqual([[], ['e-kueche'], []])
   expect(body.members[0]?.token).toBe('m')
   expect(body.letter.comparables).toHaveLength(3)
 
