@@ -10,7 +10,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 - Mieterhöhung: Steht in der Kaltmiete-Staffel schon eine künftige Erhöhung wegen Modernisierung, schlägt das Fenster
   „Mieterhöhung“ bei der Vergleichsmiete als frühestes Wirksamwerden den Monat danach vor, statt die Erhöhung zu sperren;
-  ein selbst gewählter früherer Monat wird weiter abgelehnt ([#1067](https://github.com/speedone/mietfuchs/issues/1067)).
+  ein selbst gewählter früherer Monat wird weiter abgelehnt. Bei einer Indexmiete beruht die Miete danach auf der
+  Modernisierung; das Fenster lehnt die Anpassung dann mit Grund ab, und das Cockpit nennt dafür keinen Termin mehr
+  ([#1067](https://github.com/speedone/mietfuchs/issues/1067)).
 - Eingang: Liest die Auswertung eines Belegs nur den Beginn der Leistung und kein Ende, merkt sich Mietfuchs den Beginn.
   Er bestimmt statt des Rechnungsdatums, in welchen Abrechnungszeitraum gebucht wird; liegt er nicht im gewählten, ist
   die Ampel gelb und nennt den Leistungsbeginn; liegen Beginn und Rechnungsdatum in verschiedenen Zeiträumen, ist sie

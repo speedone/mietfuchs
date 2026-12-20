@@ -534,7 +534,9 @@ function planIndex(d: Draft, input: RentIncreaseInput, log: LawLog): void {
   const ref = countingReferenceDay(t, sorted)
   const timing = indexTiming(ref, v)
   const natural = addMonths(monthOf(receipt), v.effectiveMonthOffset)
-  const effective = q.effectiveFrom ?? (compareText(natural, timing.earliestEffective) >= 0 ? natural : timing.earliestEffective)
+  // Ohne gewählten Monat hinter eine eingetragene künftige Stufe, wie das Cockpit und die Vergleichsmiete
+  // (`monthAfterSteps`, Integrationsdurchsicht #1067 S1); ein gewählter Monat davor sperrt weiter.
+  const effective = q.effectiveFrom ?? monthAfterSteps(sorted, compareText(natural, timing.earliestEffective) >= 0 ? natural : timing.earliestEffective)
   p.currentSince = ref
   p.earliestReceivedOn = timing.earliestReceipt
   p.earliestEffectiveFrom = timing.earliestEffective
@@ -631,7 +633,11 @@ export function nextRentEvents(input: { today: string; tenancy: RentIncreaseTena
     if (t.rentKind === 'index') {
       const v = valueAt(bgbIndexRent, today)
       const timing = indexTiming(ref, v)
-      earliest = { kind: 'index', receivedOn: timing.earliestReceipt, effectiveFrom: monthAfterSteps(sorted, addMonths(monthOf(later(timing.earliestReceipt, fromToday)), v.effectiveMonthOffset)) }
+      const effectiveFrom = monthAfterSteps(sorted, addMonths(monthOf(later(timing.earliestReceipt, fromToday)), v.effectiveMonthOffset))
+      // Beruht die Miete dann auf einer Modernisierung, rechnet das Fenster keine Indexanpassung (`planIndex`); das
+      // Cockpit nennt dann auch keinen Termin (Integrationsdurchsicht #1067 S1).
+      const base = rentAt(sorted, addMonths(effectiveFrom, -1))
+      earliest = base && reasonOf(base) === 'modernization' ? null : { kind: 'index', receivedOn: timing.earliestReceipt, effectiveFrom }
     } else {
       const consent = valueAt(bgbRentIncreaseConsent, today)
       const timing = comparisonTiming(ref, valueAt(bgbRentIncreaseWaitMonths, today), valueAt(bgbRentIncreaseLockMonths, today), consent.effectiveMonth)

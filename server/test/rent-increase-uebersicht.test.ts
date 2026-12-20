@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Property, RentEntry, RentIncrease, Tenancy, Unit } from '../../shared/types.ts'
-import { planEarliestRentIncrease, planRentIncrease, type RentIncreaseInput } from '../src/rentIncrease.ts'
+import { nextRentEvents, planEarliestRentIncrease, planRentIncrease, type RentIncreaseInput } from '../src/rentIncrease.ts'
 import { overviewRequest, rentIncreaseOverviewRows, withIncreases } from '../src/rentIncreaseOverview.ts'
 
 const TODAY = '2026-11-20'
@@ -88,7 +88,7 @@ test('#1067 Zeilen: Stand jetzt möglich, später, mit Mehrbetrag aus dem Kleine
 test('#1067 Zeilen: Vergleichsmiete nicht über der bisherigen Miete → „nicht möglich“, ebenso eine Kappungsgrenze darunter', () => {
   const low = one({}, 800)
   assert.equal(low.status, 'notAbove')
-  assert.equal(low.increaseCents, -2000)
+  assert.equal(low.increaseCents, 0, 'nie ein negativer Betrag (Integrationsdurchsicht S1)')
   assert.match(low.reason ?? '', /nicht über der bisherigen Miete/)
   // Erhöhung um 25 % vor einem Jahr: Ohne Vergleichsmiete liegt die Kappungsgrenze unter der Miete.
   const rents: RentEntry[] = [{ from: '2020-01', monthlyCents: 40000, reason: 'agreement' }, { from: '2025-08', monthlyCents: 50000, reason: 'agreement' }]
@@ -242,4 +242,44 @@ test('#1067 Durchsicht S3: Ohne Angabe zur Kappungsgrenzen-Verordnung sagt die Z
   assert.equal(unknown?.rentCapUnknown, true)
   assert.equal(unknown?.cap?.percent, 15)
   assert.equal(one({}).rentCapUnknown, false)
+})
+
+// Integrationsdurchsicht S1: Eine andere Sperre neben dem Höchstbetrag (Ausschluss im Vertrag, Ende vor dem
+// Wirksamwerden) bleibt „ausgeschlossen“ mit ihrem Satz, auch wenn die Vergleichsmiete der Übersicht unter der bisherigen
+// liegt; nie ein negativer Betrag. Nur der Höchstbetrag allein ist „nicht über der bisherigen Miete“.
+test('#1067 Integrationsdurchsicht S1: ausgeschlossen bleibt ausgeschlossen, auch unter der bisherigen Miete; nie ein negativer Betrag', () => {
+  const excluded = one({ rentIncreaseExcluded: true }, 500)
+  assert.equal(excluded.status, 'excluded')
+  assert.match(excluded.reason ?? '', /§ 557 Abs\. 3 BGB/)
+  assert.equal(excluded.increaseCents, null)
+  const ending = one({ end: '2027-01-31' }, 500)
+  assert.equal(ending.status, 'excluded')
+  assert.doesNotMatch(ending.reason ?? '', /Höchstbetrag/)
+  assert.equal(ending.increaseCents, null)
+  const below = one({}, 500)
+  assert.equal(below.status, 'notAbove')
+  assert.match(below.reason ?? '', /Höchstbetrag/)
+  assert.ok(below.increaseCents === null || below.increaseCents >= 0, `Betrag ${below.increaseCents}`)
+})
+
+// Integrationsdurchsicht S1, Nebenpunkt: Die Indexmiete legt wie das Cockpit (`monthAfterSteps`) und die Vergleichsmiete
+// das Wirksamwerden ohne gewählten Monat hinter eine eingetragene künftige Modernisierung. Danach beruht die Miete auf
+// der Modernisierung; wie eine Indexanpassung dann zu rechnen ist, prüft Mietfuchs nicht. Übersicht, Fenster und Cockpit
+// sagen dasselbe: ausgeschlossen mit diesem Satz, und das Cockpit nennt keinen frühesten Termin.
+test('#1067 Integrationsdurchsicht S1: Indexmiete mit künftiger Modernisierung in Übersicht, Fenster und Cockpit gleich', () => {
+  const rents: RentEntry[] = [
+    { from: '2024-01', monthlyCents: 50000, reason: 'agreement', index: { month: '2023-10', value: 94.2, base: 2020 } },
+    { from: '2027-03', monthlyCents: 55000, reason: 'modernization' },
+  ]
+  const t = tenancyOf('t1', 'u1', { rentKind: 'index', baseRents: rents })
+  const row = one({ rentKind: 'index', baseRents: rents })
+  assert.equal(row.status, 'excluded')
+  assert.equal(row.effectiveFrom, '2027-04')
+  assert.match(row.reason ?? '', /beruht auf einer Erhöhung wegen Modernisierung/)
+  const window = planRentIncrease({ today: TODAY, tenancy: t, unit: unitOf('u1'), property, request: overviewRequest('index', null) })
+  assert.equal(window.effectiveFrom, '2027-04')
+  assert.equal(window.state, 'blocked')
+  assert.equal(nextRentEvents({ today: TODAY, tenancy: t, state: 'BY', increases: [] }).earliest, null)
+  // Ohne Modernisierung nennt das Cockpit den Termin wie bisher
+  assert.notEqual(nextRentEvents({ today: TODAY, tenancy: tenancyOf('t1', 'u1', { rentKind: 'index', baseRents: rents.slice(0, 1) }), state: 'BY', increases: [] }).earliest, null)
 })
