@@ -5,7 +5,7 @@
 // aus der Datei entgegen, statt eine fehlende Zeile als Fehler zu behandeln.
 import { eq } from 'drizzle-orm'
 import type { UploadInfo } from '../../../shared/types.ts'
-import type { Database } from './client.ts'
+import type { Database, Executor } from './client.ts'
 import { uploads } from './schema.ts'
 import { unjournaled } from './journal.ts'
 
@@ -20,7 +20,8 @@ export async function uploadRows(db: Database): Promise<Map<string, UploadRow>> 
 // Datei gleichen Namens, die vorher gelöscht wurde, ohne dass ihre Zeile mitging), wird sie
 // ersetzt: Die Zeile beschreibt die Datei, die jetzt dort liegt.
 // Ohne `period` (#1029) gilt keiner.
-export async function recordUpload(db: Database, row: Omit<UploadRow, 'period'> & Partial<Pick<UploadRow, 'period'>>): Promise<void> {
+// Auch in einer Transaktion (perf-stock.mjs schreibt viele Belege auf einmal).
+export async function recordUpload(db: Executor, row: Omit<UploadRow, 'period'> & Partial<Pick<UploadRow, 'period'>>): Promise<void> {
   const full: UploadRow = { period: null, ...row }
   await db.insert(uploads).values(full).onConflictDoUpdate({ target: uploads.file, set: { ...full } })
 }

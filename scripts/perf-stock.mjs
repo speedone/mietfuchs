@@ -6,6 +6,8 @@
 // rund 3.000 Belege, 20.000 Ablesungen, 1.500 Kostenpositionen, Zahlungen für zehn Jahre und das laufende,
 // eine Ölheizung mit Lieferungen und Vorrat am größten Objekt, Auswertungen der Belegbuchung, rund 10.000
 // Gruppen im Verlauf). **s** ist rund ein Zehntel (ein Objekt), **l** rund das Dreifache (zehn Objekte).
+// **xl** ist die Größe aus #1051: 50 Objekte mit 500 Wohnungen, je Wohnung dieselbe Dichte wie m (rund 190.000
+// Ablesungen, 60.000 Zahlungen, 13.000 Kostenpositionen, 26.000 Belege, 450 Abschlüsse).
 //
 // **Reproduzierbar**: Ein fester Startwert je Stufe bestimmt jede Zahl, jeden Namen und jedes Datum. Die
 // Kennungen vergibt der Server zufällig (`NKA_TEST_IDS=seq` geht nicht, weil der Aufbau den Server einmal
@@ -21,6 +23,12 @@
 // Sammlung), und das Journal bekäme 30.000 Gruppen statt der gewollten 10.000. Diese beiden Sammlungen
 // stehen deshalb nicht im Verlauf. Ob der Bestand gültig ist, prüft perf-check.mjs mit Backup und
 // Wiederherstellen (dieselben Prüfungen wie für jedes Archiv).
+//
+// **Direkt geschrieben (`direct`, Stufe xl)**: Auch Kostenpositionen und Belege schreibt der Aufbau dann im eigenen
+// Prozess, Positionen mit `insertEntityIn` (dieselbe Verschmelzung und derselbe Wächter wie `POST /api/costItems`),
+// Belege als Datei im Ordner und Zeile mit `recordUpload` (wie `POST /api/upload`). Über die API kostete jedes Schreiben
+// bei 50 Objekten ein Vielfaches, und schon Stufe m brauchte so rund eine Stunde. Die Heizung des ersten Objekts (Anlage,
+// Lieferungen, Vorrat) geht weiter über die API, vor den Ablesungen. Was direkt geschrieben ist, steht nicht im Verlauf.
 //
 // **Alles ist erfunden**: Straßen in „12345 Musterstadt“, Namen aus zwei Listen zusammengewürfelt,
 // Bankverbindung die veröffentlichte Beispiel-IBAN. Die Belege sind echte kleine PDFs (textPdf aus
@@ -39,7 +47,9 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import { openDatabase } from '../server/src/db/open.ts'
+import { createHash } from 'node:crypto'
 import { insertEntityIn } from '../server/src/db/repository.ts'
+import { recordUpload } from '../server/src/db/uploads.ts'
 import { newId } from '../server/src/ids.ts'
 import { textPdf } from './demo-stock.mjs'
 import { startFakeOllama } from './fake-ollama.mjs'
@@ -51,11 +61,13 @@ export const YEARS = Array.from({ length: 10 }, (_, i) => LAST_YEAR - 9 + i)
 const FIRST_YEAR = YEARS[0] ?? LAST_YEAR
 
 // Wohnungen je Objekt; das erste ist das größte und hat die Heizanlage.
-/** @type {Record<string, { units: number[], assessments: number, journalGroups: number, seed: number }>} */
+/** @type {Record<string, { units: number[], assessments: number, journalGroups: number, seed: number, direct?: boolean }>} */
 export const SIZES = {
   s: { units: [6], assessments: 10, journalGroups: 1000, seed: 11 },
   m: { units: [20, 16, 12, 8, 4], assessments: 100, journalGroups: 10000, seed: 22 },
   l: { units: [30, 30, 24, 24, 18, 18, 12, 12, 6, 6], assessments: 300, journalGroups: 30000, seed: 33 },
+  // #1051: 50 Objekte, 500 Wohnungen
+  xl: { units: Array.from({ length: 10 }, () => [16, 12, 10, 8, 4]).flat(), assessments: 100, journalGroups: 8000, seed: 44, direct: true },
 }
 
 // ---------- Zufall mit festem Startwert ----------
@@ -216,6 +228,64 @@ function pdfTemplates() {
     '<div>Pos. 1 Leistung laut Vertrag 100,00 EUR</div><div>Rechnungsbetrag 100,00 EUR</div>'))
 }
 
+// ---------- Kostenpositionen je Objekt und Jahr ----------
+const BASE = [
+  ['Grundsteuer', 'Grundsteuer B', 'Stadt Musterstadt', 'area', 50, {}],
+  ['Wasser/Abwasser', 'Frischwasser', 'Stadtwerke Musterstadt', 'meter', 45, { meterType: 'kaltwasser' }],
+  ['Wasser/Abwasser', 'Abwasser', 'Stadtwerke Musterstadt', 'meter', 50, { meterType: 'kaltwasser' }],
+  ['Niederschlagswasser', 'Niederschlagswasser', 'Stadtwerke Musterstadt', 'area', 12, {}],
+  ['Müllabfuhr', 'Restmüll und Biotonne', 'Abfallwirtschaft Musterkreis', 'persons', 40, {}],
+  ['Straßenreinigung', 'Straßenreinigung', 'Stadt Musterstadt', 'area', 8, {}],
+  ['Gebäudereinigung', 'Treppenhausreinigung', 'Reinigung Beispiel', 'area', 35, { labor: 0.8 }],
+  ['Gartenpflege', 'Gartenpflege Saison', 'Gärtnerei Beispiel', 'area', 25, { labor: 0.7 }],
+  ['Beleuchtung/Allgemeinstrom', 'Allgemeinstrom', 'Stadtwerke Musterstadt', 'area', 15, {}],
+  ['Schornsteinfeger', 'Feuerstättenschau', 'Schornsteinfeger Beispiel', 'area', 5, { labor: 0.6 }],
+  ['Sach- und Haftpflichtversicherung', 'Wohngebäudeversicherung', 'Beispiel Versicherung AG', 'area', 45, {}],
+  ['Hauswart', 'Hausmeisterdienst', 'Hausservice Beispiel', 'area', 60, { labor: 0.85 }],
+  ['Heizung und Warmwasser', 'Gas und Wartung', 'Energie Musterstadt', 'meter', 180, { meterType: 'waerme' }],
+]
+const EXTRA = [
+  ['Nicht umlagefähig', 'Reparatur Dachrinne', 'Dachdeckerei Beispiel', 'area', 20, {}],
+  ['Gebäudereinigung', 'Grundreinigung Keller', 'Reinigung Beispiel', 'area', 6, { labor: 0.8 }],
+  ['Hauswart', 'Winterdienst', 'Hausservice Beispiel', 'area', 10, { labor: 0.9 }],
+  ['Beleuchtung/Allgemeinstrom', 'Allgemeinstrom Nachzahlung', 'Stadtwerke Musterstadt', 'area', 3, {}],
+  ['Sonstige Betriebskosten', 'Wartung Rauchwarnmelder', 'Rauchmelderdienst Beispiel', 'units', 4, {}],
+  ['Gartenpflege', 'Baumschnitt', 'Gärtnerei Beispiel', 'area', 6, { labor: 0.7 }],
+  ['Nicht umlagefähig', 'Verwaltungskosten', 'Büro Beispiel', 'area', 12, {}],
+  ['Nicht umlagefähig', 'Reparatur Haustür', 'Tischlerei Beispiel', 'area', 8, {}],
+  ['Zuführung Erhaltungsrücklage', 'Rücklage Dach', 'Eigenleistung', 'area', 30, {}],
+]
+
+// Die Positionen eines Objekts in einem Jahr, je mit dem Namen ihres Belegs (ohne `invoiceFile`), und die Namen der
+// Belege im Posteingang (Abschläge und Bescheide, so viele wie Positionen). Zieht aus `r` je Position eine Zahl, in
+// derselben Reihenfolge wie vorher.
+/**
+ * @param {ReturnType<typeof rng>} r
+ * @param {{ name: string, units: { areaM2: number }[], heating: boolean }} prop
+ * @param {number} y
+ */
+function costRowsOf(r, prop, y) {
+  const area = prop.units.reduce((s, u) => s + u.areaM2, 0)
+  const perYear = 10 + Math.round(1.6 * prop.units.length)
+  const growth = 1 + (y - FIRST_YEAR) * 0.03
+  const list = BASE.filter(([cat]) => !(prop.heating && cat === 'Heizung und Warmwasser'))
+  const picked = []
+  for (let i = 0; picked.length < perYear; i++) picked.push(i < list.length ? list[i] : EXTRA[(i - list.length) % EXTRA.length])
+  const rows = picked.map(([category, description, vendor, key, perM2Cents, extra], n) => {
+    const amountCents = Math.round(area * Number(perM2Cents) * growth * (0.85 + r.next() * 0.3))
+    const { labor, ...rest } = /** @type {any} */ (extra)
+    return {
+      uploadName: `${description} ${y} ${prop.name} ${n + 1}.pdf`,
+      body: {
+        year: y, category, description: n >= list.length ? `${description} (${n - list.length + 1})` : `${description} ${y}`, vendor,
+        amountCents, key, ...(labor ? { labor35aCents: Math.round(amountCents * labor) } : {}), ...rest,
+      },
+    }
+  })
+  const inbox = Array.from({ length: perYear }, (_, k) => `Abschlag ${pad((k % 12) + 1)}.${y} ${prop.name} ${k + 1}.pdf`)
+  return { rows, inbox }
+}
+
 // ---------- Der Bestand ----------
 /**
  * @param {{ size: string, dataDir: string, log?: (text: string) => void }} options
@@ -303,6 +373,67 @@ export async function buildStock({ size, dataDir, log = (t) => console.log(t) })
     }
     step(`${counts.properties} Objekte, ${counts.units} Wohnungen, ${counts.tenancies} Mietverhältnisse, ${counts.meters} Zähler`)
 
+    // ---- Heizung am größten Objekt: Ölkessel mit Lieferungen und Vorrat ----
+    // Bei `direct` vor dem Anhalten, weil Lieferungen und Vorrat über die API gehen; sonst nach den Ablesungen wie bisher.
+    const templates = pdfTemplates()
+    let pdfNo = 0
+    const upload = async (name, propertyId, year) => {
+      const fd = new FormData()
+      const template = templates[pdfNo % templates.length] ?? templates[0]
+      const bytes = Buffer.concat([template, Buffer.from(`% Beleg ${++pdfNo}\n`, 'latin1')])
+      fd.append('file', new Blob([bytes], { type: 'application/pdf' }), name)
+      fd.append('propertyId', propertyId)
+      fd.append('year', String(year))
+      const res = await w(api.post('/api/upload', fd))
+      counts.uploads++
+      return res.file
+    }
+    const heated = props.find((p) => p.heating)
+    /** @type {string | null} */
+    let plantId = null
+    let litresInTank = 2000
+    const pricePerLitreCents = 95
+    /** @type {{ id: string, propertyId: string }[]} */
+    const costIds = []
+    const heatingYear = async (prop, y, growth) => {
+      if (!prop.heating || !plantId) return
+      const quantity = r.int(5000, 9000)
+      const priceCents = Math.round(quantity * pricePerLitreCents * growth)
+      const delivery = await w(api.post(`/api/heating-plants/${plantId}/deliveries`, {
+        label: `Heizöl ${y}`, deliveredAt: `${y}-09-15`, quantity, quantityUnit: 'l', emissionsKg: Math.round(quantity * 2.6763 * 10) / 10,
+        co2CostCents: y >= 2021 ? Math.round(quantity * 2.6763 / 1000 * (y >= 2024 ? 4500 : 3000)) : 0,
+      }))
+      counts.deliveries++
+      const file = await upload(`Heizöllieferung ${y} ${prop.name}.pdf`, prop.id, y)
+      const item = await w(api.post(`/api/costItems?property=${prop.id}`, {
+        year: y, category: 'Heizung und Warmwasser', description: `Heizöl ${y}`, vendor: 'Heizöl Beispiel GmbH', amountCents: priceCents,
+        key: 'area', heatingPlantId: plantId, heatingPart: 'fuel', fuelDeliveryId: delivery.id, invoiceFile: file,
+      }))
+      costIds.push({ id: item.id, propertyId: prop.id })
+      counts.costItems++
+      const opening = litresInTank
+      const closing = Math.max(300, opening + quantity - r.int(5500, 8500))
+      // Den Anfangsbestand nimmt nur die erste Heizperiode; danach ergibt er sich aus dem Endbestand davor.
+      await w(api.put(`/api/heating-plants/${plantId}/periods/${y}-01/stock`, {
+        stockUnit: 'l', closingQuantity: closing, closingMeasuredOn: `${y}-12-31`,
+        ...(y === FIRST_YEAR ? {
+          openingQuantity: opening, openingCostCents: opening * pricePerLitreCents, openingEmissionsKg: Math.round(opening * 2.6763 * 10) / 10,
+          openingCo2Cents: 0, openingInvoicedBefore2023: true,
+        } : {}),
+      }))
+      litresInTank = closing
+    }
+    const startHeating = async () => {
+      if (!heated) return
+      const created = await w(api.post(`/api/heating-plants?property=${heated.id}`, { name: 'Ölkessel Keller', energy: 'oil', method: 'manual', assignItemIds: [] }))
+      plantId = created.plant.id
+    }
+    if (plan.direct) {
+      await startHeating()
+      if (heated) for (const y of YEARS) await heatingYear(heated, y, 1 + (y - FIRST_YEAR) * 0.03)
+      step(`Heizung: ${counts.deliveries} Lieferungen`)
+    }
+
     // ---- Ablesungen und Zahlungen im eigenen Prozess (siehe Kopf) ----
     await server.stop()
     const opened = await openDatabase({ dataDir })
@@ -362,117 +493,83 @@ export async function buildStock({ size, dataDir, log = (t) => console.log(t) })
     counts.readings = readings.length
     await insertAll('payments', payments)
     counts.payments = payments.length
-    opened.close()
+    // Freigeben, was geschrieben ist: Bei Stufe xl sind es Hunderttausende Einträge
+    readings.length = 0
+    payments.length = 0
     step(`${counts.readings} Ablesungen, ${counts.payments} Zahlungen (eigener Prozess)`)
+
+    // Direkt geschrieben (siehe Kopf): Belege als Datei und Zeile, Positionen über `insertEntityIn`. Der Zeitstempel im
+    // Namen läuft je Beleg eine Millisekunde weiter, wie Hochladen nacheinander.
+    const uploadDir = path.join(dataDir, 'uploads')
+    fs.mkdirSync(uploadDir, { recursive: true })
+    let stamp = Date.now()
+    /** @type {Record<string, unknown>[]} */
+    const uploadRows = []
+    const directUpload = (name, propertyId, year) => {
+      const template = templates[pdfNo % templates.length] ?? templates[0]
+      const bytes = Buffer.concat([template, Buffer.from(`% Beleg ${++pdfNo}\n`, 'latin1')])
+      const ms = stamp++
+      const file = `${ms}_${name.normalize('NFC').replace(/[^\w.\-äöüÄÖÜß]/g, '_')}`
+      fs.writeFileSync(path.join(uploadDir, file), bytes)
+      uploadRows.push({
+        file, originalName: name.normalize('NFC'), mimeType: 'application/pdf', size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'),
+        uploadedAt: new Date(ms).toISOString(), propertyId, year, period: null, invoiceDate: null, kind: 'receipt', folderId: null, serial: null,
+      })
+      counts.uploads++
+      return file
+    }
+    /** @type {{ id: string, body: Record<string, unknown> }[]} */
+    const directItems = []
+    if (plan.direct) {
+      for (const prop of props) {
+        for (const y of YEARS) {
+          const { rows, inbox } = costRowsOf(r, prop, y)
+          for (const row of rows) {
+            const id = newId()
+            directItems.push({ id, body: { ...row.body, invoiceFile: directUpload(row.uploadName, prop.id, y), propertyId: prop.id } })
+            costIds.push({ id, propertyId: prop.id })
+            counts.costItems++
+          }
+          for (const name of inbox) directUpload(name, prop.id, y)
+        }
+      }
+      for (let i = 0; i < uploadRows.length; i += batch) {
+        await opened.write(async (db) => db.transaction(async (tx) => {
+          for (const row of uploadRows.slice(i, i + batch)) await recordUpload(tx, /** @type {any} */ (row))
+        }))
+      }
+      step(`${uploadRows.length} Belege eingetragen`)
+      for (let i = 0; i < directItems.length; i += batch) {
+        await opened.write(async (db) => db.transaction(async (tx) => {
+          for (const item of directItems.slice(i, i + batch)) await insertEntityIn(tx, 'costItems', item.id, item.body)
+        }))
+        if ((i / batch) % 2 === 1) step(`${Math.min(i + batch, directItems.length)} von ${directItems.length} Positionen`)
+      }
+      step(`${counts.costItems} Positionen, ${counts.uploads} Belege (eigener Prozess)`)
+    }
+    opened.close()
 
     server = await startPerfServer(dataDir, { env: { NKA_OLLAMA_URL: ollama.url, NKA_OLLAMA_MODEL: 'qwen3.5:4b' } })
     api = client(server.base)
+    if (!plan.direct) await startHeating()
 
-    // ---- Belege ----
-    const templates = pdfTemplates()
-    let pdfNo = 0
-    const upload = async (name, propertyId, year) => {
-      const fd = new FormData()
-      const template = templates[pdfNo % templates.length] ?? templates[0]
-      const bytes = Buffer.concat([template, Buffer.from(`% Beleg ${++pdfNo}\n`, 'latin1')])
-      fd.append('file', new Blob([bytes], { type: 'application/pdf' }), name)
-      fd.append('propertyId', propertyId)
-      fd.append('year', String(year))
-      const res = await w(api.post('/api/upload', fd))
-      counts.uploads++
-      return res.file
-    }
-
-    // ---- Heizung am größten Objekt: Ölkessel mit Lieferungen und Vorrat ----
-    const heated = props.find((p) => p.heating)
-    /** @type {string | null} */
-    let plantId = null
-    if (heated) {
-      const created = await w(api.post(`/api/heating-plants?property=${heated.id}`, { name: 'Ölkessel Keller', energy: 'oil', method: 'manual', assignItemIds: [] }))
-      plantId = created.plant.id
-    }
-
-    // ---- Kostenpositionen mit Beleg, je Objekt und Jahr ----
-    const BASE = [
-      ['Grundsteuer', 'Grundsteuer B', 'Stadt Musterstadt', 'area', 50, {}],
-      ['Wasser/Abwasser', 'Frischwasser', 'Stadtwerke Musterstadt', 'meter', 45, { meterType: 'kaltwasser' }],
-      ['Wasser/Abwasser', 'Abwasser', 'Stadtwerke Musterstadt', 'meter', 50, { meterType: 'kaltwasser' }],
-      ['Niederschlagswasser', 'Niederschlagswasser', 'Stadtwerke Musterstadt', 'area', 12, {}],
-      ['Müllabfuhr', 'Restmüll und Biotonne', 'Abfallwirtschaft Musterkreis', 'persons', 40, {}],
-      ['Straßenreinigung', 'Straßenreinigung', 'Stadt Musterstadt', 'area', 8, {}],
-      ['Gebäudereinigung', 'Treppenhausreinigung', 'Reinigung Beispiel', 'area', 35, { labor: 0.8 }],
-      ['Gartenpflege', 'Gartenpflege Saison', 'Gärtnerei Beispiel', 'area', 25, { labor: 0.7 }],
-      ['Beleuchtung/Allgemeinstrom', 'Allgemeinstrom', 'Stadtwerke Musterstadt', 'area', 15, {}],
-      ['Schornsteinfeger', 'Feuerstättenschau', 'Schornsteinfeger Beispiel', 'area', 5, { labor: 0.6 }],
-      ['Sach- und Haftpflichtversicherung', 'Wohngebäudeversicherung', 'Beispiel Versicherung AG', 'area', 45, {}],
-      ['Hauswart', 'Hausmeisterdienst', 'Hausservice Beispiel', 'area', 60, { labor: 0.85 }],
-      ['Heizung und Warmwasser', 'Gas und Wartung', 'Energie Musterstadt', 'meter', 180, { meterType: 'waerme' }],
-    ]
-    const EXTRA = [
-      ['Nicht umlagefähig', 'Reparatur Dachrinne', 'Dachdeckerei Beispiel', 'area', 20, {}],
-      ['Gebäudereinigung', 'Grundreinigung Keller', 'Reinigung Beispiel', 'area', 6, { labor: 0.8 }],
-      ['Hauswart', 'Winterdienst', 'Hausservice Beispiel', 'area', 10, { labor: 0.9 }],
-      ['Beleuchtung/Allgemeinstrom', 'Allgemeinstrom Nachzahlung', 'Stadtwerke Musterstadt', 'area', 3, {}],
-      ['Sonstige Betriebskosten', 'Wartung Rauchwarnmelder', 'Rauchmelderdienst Beispiel', 'units', 4, {}],
-      ['Gartenpflege', 'Baumschnitt', 'Gärtnerei Beispiel', 'area', 6, { labor: 0.7 }],
-      ['Nicht umlagefähig', 'Verwaltungskosten', 'Büro Beispiel', 'area', 12, {}],
-      ['Nicht umlagefähig', 'Reparatur Haustür', 'Tischlerei Beispiel', 'area', 8, {}],
-      ['Zuführung Erhaltungsrücklage', 'Rücklage Dach', 'Eigenleistung', 'area', 30, {}],
-    ]
-    /** @type {{ id: string, propertyId: string }[]} */
-    const costIds = []
-    let litresInTank = 2000
-    const pricePerLitreCents = 95
-    for (const prop of props) {
-      const area = prop.units.reduce((s, u) => s + u.areaM2, 0)
-      const perYear = 10 + Math.round(1.6 * prop.units.length)
-      for (const y of YEARS) {
-        const growth = 1 + (y - FIRST_YEAR) * 0.03
-        const list = BASE.filter(([cat]) => !(prop.heating && cat === 'Heizung und Warmwasser'))
-        const rows = []
-        for (let i = 0; rows.length < perYear; i++) rows.push(i < list.length ? list[i] : EXTRA[(i - list.length) % EXTRA.length])
-        for (const [n, [category, description, vendor, key, perM2Cents, extra]] of rows.entries()) {
-          const amountCents = Math.round(area * perM2Cents * growth * (0.85 + r.next() * 0.3))
-          const file = await upload(`${description} ${y} ${prop.name} ${n + 1}.pdf`, prop.id, y)
-          const { labor, ...rest } = /** @type {any} */ (extra)
-          const item = await w(api.post(`/api/costItems?property=${prop.id}`, {
-            year: y, category, description: n >= list.length ? `${description} (${n - list.length + 1})` : `${description} ${y}`, vendor,
-            amountCents, key, invoiceFile: file, ...(labor ? { labor35aCents: Math.round(amountCents * labor) } : {}), ...rest,
-          }))
-          costIds.push({ id: item.id, propertyId: prop.id })
-          counts.costItems++
+    // ---- Kostenpositionen mit Beleg, je Objekt und Jahr (über die API; bei `direct` oben im eigenen Prozess) ----
+    if (!plan.direct) {
+      for (const prop of props) {
+        for (const y of YEARS) {
+          const { rows, inbox } = costRowsOf(r, prop, y)
+          for (const row of rows) {
+            const file = await upload(row.uploadName, prop.id, y)
+            const item = await w(api.post(`/api/costItems?property=${prop.id}`, { ...row.body, invoiceFile: file }))
+            costIds.push({ id: item.id, propertyId: prop.id })
+            counts.costItems++
+          }
+          await heatingYear(prop, y, 1 + (y - FIRST_YEAR) * 0.03)
+          // Posteingang: Belege ohne Zuordnung, etwa Abschläge und Bescheide, je Objekt und Jahr so viele wie Positionen
+          for (const name of inbox) await upload(name, prop.id, y)
         }
-        if (prop.heating && plantId) {
-          const quantity = r.int(5000, 9000)
-          const priceCents = Math.round(quantity * pricePerLitreCents * growth)
-          const delivery = await w(api.post(`/api/heating-plants/${plantId}/deliveries`, {
-            label: `Heizöl ${y}`, deliveredAt: `${y}-09-15`, quantity, quantityUnit: 'l', emissionsKg: Math.round(quantity * 2.6763 * 10) / 10,
-            co2CostCents: y >= 2021 ? Math.round(quantity * 2.6763 / 1000 * (y >= 2024 ? 4500 : 3000)) : 0,
-          }))
-          counts.deliveries++
-          const file = await upload(`Heizöllieferung ${y} ${prop.name}.pdf`, prop.id, y)
-          const item = await w(api.post(`/api/costItems?property=${prop.id}`, {
-            year: y, category: 'Heizung und Warmwasser', description: `Heizöl ${y}`, vendor: 'Heizöl Beispiel GmbH', amountCents: priceCents,
-            key: 'area', heatingPlantId: plantId, heatingPart: 'fuel', fuelDeliveryId: delivery.id, invoiceFile: file,
-          }))
-          costIds.push({ id: item.id, propertyId: prop.id })
-          counts.costItems++
-          const opening = litresInTank
-          const closing = Math.max(300, opening + quantity - r.int(5500, 8500))
-          // Den Anfangsbestand nimmt nur die erste Heizperiode; danach ergibt er sich aus dem Endbestand davor.
-          await w(api.put(`/api/heating-plants/${plantId}/periods/${y}-01/stock`, {
-            stockUnit: 'l', closingQuantity: closing, closingMeasuredOn: `${y}-12-31`,
-            ...(y === FIRST_YEAR ? {
-              openingQuantity: opening, openingCostCents: opening * pricePerLitreCents, openingEmissionsKg: Math.round(opening * 2.6763 * 10) / 10,
-              openingCo2Cents: 0, openingInvoicedBefore2023: true,
-            } : {}),
-          }))
-          litresInTank = closing
-        }
-        // Posteingang: Belege ohne Zuordnung, etwa Abschläge und Bescheide, je Objekt und Jahr so viele wie Positionen
-        for (let k = 0; k < perYear; k++) await upload(`Abschlag ${pad((k % 12) + 1)}.${y} ${prop.name} ${k + 1}.pdf`, prop.id, y)
+        step(`${prop.name}: ${counts.costItems} Positionen, ${counts.uploads} Belege bisher`)
       }
-      step(`${prop.name}: ${counts.costItems} Positionen, ${counts.uploads} Belege bisher`)
     }
 
     // ---- Auswertungen der Belegbuchung (nachgebautes Ollama) ----

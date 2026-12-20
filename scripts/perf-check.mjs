@@ -150,6 +150,11 @@ const ROUTES = [
   ['Verlauf Objekt', `/api/journal?property=${P}&limit=50`],
   ['Objekte', '/api/properties'],
   ['Einstellungen', '/api/settings'],
+  // Cockpit und Übersicht über alle Objekte (#814), Suche über alle Objekte (#1060)
+  ['Fristen', `/api/upcoming?property=${P}`],
+  ['Offene Posten', `/api/settlement-claims?property=${P}`],
+  ['Ergebnisse alle Objekte', `/api/settlement-overview?scope=all&year=${Y}`],
+  ['Suche alle Objekte', `/api/search?q=${encodeURIComponent('Müller')}`],
 ]
 
 async function timed(base, urlPath, init) {
@@ -206,6 +211,42 @@ async function timed(base, urlPath, init) {
       log(`  ${name.padEnd(26)} kalt ${String(row.coldMs).padStart(7)} ms  warm ${String(row.medianMs).padStart(7)} / p95 ${String(row.p95Ms).padStart(7)} ms  CPU ${row.cpuMs} ms  ${row.kb} kB`)
     }
 
+    // Die Übersicht über alle Objekte (CockpitOverview.tsx) fragt je Objekt zehn Routen, alle zugleich; gemessen wird die
+    // Zeit, bis die letzte Antwort da ist (der Server arbeitet sie nacheinander ab). Kalt heißt hier: die Abrechnungen
+    // der übrigen Objekte waren noch nicht gefragt.
+    const overviewPaths = stock.propertyList.flatMap((p) => [
+      `/api/settlement/${Y}?property=${p.id}`, `/api/costItems?property=${p.id}`, `/api/meters?property=${p.id}`, `/api/consumption/${Y}?property=${p.id}`,
+      `/api/units?property=${p.id}`, `/api/tenancies?property=${p.id}`, `/api/heating-settlements?property=${p.id}`, `/api/heating-plants?property=${p.id}`,
+      `/api/upcoming?property=${p.id}`, `/api/settlement-claims?property=${p.id}`,
+    ]).concat('/api/uploads')
+    const overviewBase = server.base
+    const overview = async () => {
+      const t = performance.now()
+      // Wie ein Browser höchstens sechs Verbindungen zugleich (HTTP/1.1); 500 auf einmal setzt der Server zurück
+      /** @type {Awaited<ReturnType<typeof timed>>[]} */
+      const all = []
+      let next = 0
+      await Promise.all(Array.from({ length: 6 }, async () => {
+        while (next < overviewPaths.length) {
+          const u = overviewPaths[next++]
+          all.push(await timed(overviewBase, u))
+        }
+      }))
+      const failed = all.filter((x) => x.status >= 400).length
+      return { ms: performance.now() - t, failed, kb: all.reduce((a, x) => a + x.bytes, 0) / 1024 }
+    }
+    {
+      const cpu0 = cpuMsOf(server.pid)
+      const cold = await overview()
+      const coldCpu = cpuMsOf(server.pid) - cpu0
+      const warm = []
+      const cpu1 = cpuMsOf(server.pid)
+      for (let i = 0; i < Math.min(RUNS, 3); i++) warm.push((await overview()).ms)
+      const row = { name: `Übersicht alle Objekte (${overviewPaths.length} Abrufe)`, path: '(CockpitOverview)', status: cold.failed ? 500 : 200, coldMs: round(cold.ms), medianMs: round(median(warm)), p95Ms: round(p95(warm)), cpuMs: round((cpuMsOf(server.pid) - cpu1) / warm.length), coldCpuMs: coldCpu, kb: round(cold.kb) }
+      result.routes.push(row)
+      log(`  ${row.name.padEnd(26)} kalt ${row.coldMs} ms (CPU ${coldCpu} ms)  warm ${row.medianMs} ms  CPU ${row.cpuMs} ms  ${row.kb} kB${cold.failed ? `  ${cold.failed} Fehler` : ''}`)
+    }
+
     // Schreiben: eine Ablesung anlegen, eine Kostenposition ändern
     const meters = await api.get(`/api/meters?property=${P}`)
     const meter = meters.find((m) => m.unitId)
@@ -245,6 +286,15 @@ async function timed(base, urlPath, init) {
         return timed(base, `/api/costItems/${items[afterWriteRound % items.length].id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ vendor: `Nach dem Schreiben ${afterWriteRound}` }) })
       }],
     ]
+    // Eine Position eines anderen Objekts: Was nur am ersten Objekt hängt, bleibt dann gemerkt (propertyMemo.ts)
+    const otherId = stock.propertyList[1]?.id
+    const otherItems = otherId ? (await api.get(`/api/costItems?property=${otherId}`)).filter((c) => c.year === Y) : []
+    if (otherItems.length > 0) {
+      afterWriteKinds.push(['nach Position anderes Objekt', () => {
+        afterWriteRound++
+        return timed(base, `/api/costItems/${otherItems[afterWriteRound % otherItems.length].id}?property=${otherId}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ vendor: `Anderes Objekt ${afterWriteRound}` }) })
+      }])
+    }
     for (const name of AFTER_WRITE) {
       const route = ROUTES.find(([n]) => n === name)
       if (!route) continue
@@ -264,6 +314,21 @@ async function timed(base, urlPath, init) {
         result.afterWrite.push(row)
         log(`  ${`${name} ${kind}`.padEnd(40)} ${String(row.medianMs).padStart(7)} / p95 ${String(row.p95Ms).padStart(7)} ms  CPU ${row.cpuMs} ms  (Schreiben ${row.writeMs} ms)`)
       }
+    }
+
+    // Die Übersicht über alle Objekte nach einem Schreiben an einem Objekt (eine Kostenposition des ersten)
+    {
+      const xs = []
+      let cpu = 0
+      for (let i = 0; i < Math.min(RUNS, 3); i++) {
+        await afterWriteKinds[1][1]()
+        const before = cpuMsOf(server.pid)
+        xs.push((await overview()).ms)
+        cpu += cpuMsOf(server.pid) - before
+      }
+      const row = { name: 'Übersicht alle Objekte', kind: 'nach Position', medianMs: round(median(xs)), p95Ms: round(p95(xs)), cpuMs: round(cpu / xs.length), writeMs: 0 }
+      result.afterWrite.push(row)
+      log(`  ${`${row.name} ${row.kind}`.padEnd(40)} ${String(row.medianMs).padStart(7)} / p95 ${String(row.p95Ms).padStart(7)} ms  CPU ${row.cpuMs} ms`)
     }
 
     // Backup und Wiederherstellen
@@ -329,7 +394,8 @@ function summarizeProfile(file) {
 }
 
 if (!flag('skip-profile')) {
-  const slowest = [...result.routes].sort((a, b) => b.medianMs - a.medianMs).slice(0, 2)
+  // Die zusammengesetzte Übersicht hat keinen eigenen Pfad; profiliert werden nur einzelne Routen
+  const slowest = [...result.routes].filter((r) => r.path.startsWith('/')).sort((a, b) => b.medianMs - a.medianMs).slice(0, 2)
   const profDir = path.join(OUT, 'profil')
   fs.rmSync(profDir, { recursive: true, force: true })
   fs.mkdirSync(profDir, { recursive: true })
