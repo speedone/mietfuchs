@@ -24,7 +24,7 @@ import { TICK_MS, UPDATE_REPO, createUpdaterController, initialUpdaterState, sho
 import { loopbackUrl, selftestPlan, testCa, testGripsAllowed, testUserData } from './testGrips.js'
 import { allowed } from './bridgePolicy.js'
 import { PDF_OPTIONS, conflictChoice, conflictQuestion, nameProblem, pdfPathOf, pdfRequest, pdfRunRegistry, pdfWriteFlag, planFiles, replaceProblem, uniqueNames } from './pdfExport.js'
-import { DEVICE_HEADER, certSha256FromPem, issuedBy, jsonOr, pair, pinDecision, rejectedKeyReason, remoteFetch, systemTrust, versionHint } from './pairing.js'
+import { DEVICE_HEADER, certSha256FromPem, issuedBy, jsonOr, loadFailure, pair, pinDecision, rejectedKeyReason, remoteFetch, systemTrust, versionHint } from './pairing.js'
 import { readSettingsFile, writeSettingsFile, DEFAULT_PORT, SERVICE_NAME, blockedFileIn, childWebPreferences, quitDecision, rememberDataDir, frameTarget, findBlockedFile, freePort, isAppPage, isReceipt, linkTarget, navigationTarget, networkState, programFiles, serverEnv, serverModule, startFailure, startUrlIn, surfaceWindow, trustedSender, whoIsOn, chosenFolder, folderDialogProperties } from './server.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -375,6 +375,15 @@ function enqueue(job) {
 
 // Ein Zertifikat des gekoppelten Hosts, das nicht das gemerkte ist, seit dem letzten Laden (für die Meldung)
 let certRejected = false
+// Schon einmal still neu geladen, weil dem Rechner kurz Mittel fehlten (loadFailure in pairing.js)
+let shortageRetried = false
+// Der Zeitgeber dieses stillen Neuladens, damit ein späteres Laden oder Trennen ihn abbricht
+/** @type {ReturnType<typeof setTimeout> | null} */
+let shortageTimer = null
+const cancelShortageRetry = () => {
+  if (shortageTimer) clearTimeout(shortageTimer)
+  shortageTimer = null
+}
 // Der Versionshinweis höchstens einmal je Start
 let versionChecked = false
 // Höchstens eine Rückfrage zugleich (Laden scheitert oft mehrfach hintereinander)
@@ -416,12 +425,18 @@ function useRemote(pairing) {
 }
 
 // Die Seite des gekoppelten Servers laden. Scheitert das, fragt `did-fail-load` (createWindow) nach dem Ausweg.
-async function openRemote() {
+// `retry`: das stille Neuladen nach knappen Mitteln des Rechners, das kein zweites Mal still geschieht.
+async function openRemote(retry = false) {
   const win = mainWindow
   if (!win || !remote || quitting) return
   certRejected = false
+  cancelShortageRetry()
+  if (!retry) shortageRetried = false
   try {
     await win.loadURL(remote.origin)
+    // Geladen (did-finish-load des Hauptrahmens; bei einem Fehler wirft loadURL): Ein späterer Engpass des Rechners
+    // darf wieder einmal still neu laden. Nicht am Ereignis selbst, weil Chromium auch eine Fehlerseite fertig lädt.
+    shortageRetried = false
   } catch (err) {
     windowLog(`Laden von ${remote?.origin} gescheitert: ${err}`)
     return
@@ -535,6 +550,7 @@ async function connectRemote(address, code) {
 async function disconnectRemote() {
   const current = remote
   if (!current) return
+  cancelShortageRetry()
   await remoteFetch(current, `/api/auth/devices/${encodeURIComponent(current.deviceId)}`, { method: 'DELETE', timeoutMs: 3000, ca: trustAnchors() })
     .then((answer) => windowLog(`Gerät am Server entfernen: ${answer.status}`))
     .catch((err) => windowLog(`Gerät am Server entfernen gescheitert: ${err}`))
@@ -588,9 +604,18 @@ function createWindow() {
     if (!remote || !isMainFrame || errorCode === -3 || linkTarget(url, remote.origin) !== 'window') return
     windowLog(`did-fail-load ${errorCode} ${description}`)
     lastFailCode = errorCode
-    // In `system` heißen -200 bis -299 bei Chromium: Das Zertifikat gilt nicht (net_error_list.h, ERR_CERT_*)
-    const untrusted = remote.trust === 'system' && errorCode <= -200 && errorCode >= -299
-    void remoteTrouble(untrusted ? 'untrusted' : certRejected ? 'cert' : 'unreachable')
+    const reason = loadFailure(errorCode, { trust: remote.trust, certRejected, retried: shortageRetried })
+    if (reason === 'retry') {
+      // Dem Rechner fehlten kurz Mittel für die Verbindung, der Server war nie gefragt: einmal neu, dann erst fragen
+      shortageRetried = true
+      cancelShortageRetry()
+      shortageTimer = setTimeout(() => {
+        shortageTimer = null
+        void openRemote(true)
+      }, 1000)
+      return
+    }
+    void remoteTrouble(reason)
   })
   win.on('close', () => windowLog('Fenster: close'))
   win.on('closed', () => {
