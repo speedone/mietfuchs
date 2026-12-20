@@ -4,6 +4,7 @@
 // #1014, oder aus einer Quelle, die noch nicht gliedert) wird wie bisher in Sätze zerlegt (`splitNoticeText`).
 import type { Notice } from './types'
 import { sentences, splitNoticeText } from '../../shared/noticeText.ts'
+import { markedParts, noticePartsProblems } from '../../shared/noticeParts.ts'
 
 // `open`: die Begründung eines Fehlers, offen nach „zu tun“; `more`: die eingeklappte Begründung.
 export type NoticeView = { finding: string, todo: string, open: string, more: string }
@@ -32,4 +33,20 @@ export function commonView(common: string, n: Pick<Notice, 'level' | 'finding' |
     visible: all.filter((_, k) => !hidden[k]).join('').trim(),
     more: all.filter((_, k) => hidden[k]).join('').trim(),
   }
+}
+
+// Ein Hinweis, den die Oberfläche selbst baut (pageNotices.ts, undistributed.ts), aus seinem Text mit Marken. Unter vitest
+// prüft der Wächter des Servers (`noticePartsProblems`) jeden und wirft; im Browser nie. Hier und nicht in
+// pageNotices.ts, damit undistributed.ts ihn ohne Ring der Importe nimmt.
+export const PAGE_NOTICE_STRICT = import.meta.env.MODE === 'test'
+
+type NoticeHead = Omit<Notice, 'text' | 'finding' | 'todo' | 'reason'>
+
+export function pageNotice(head: NoticeHead, marked: string): Notice {
+  if (PAGE_NOTICE_STRICT) {
+    const problems = noticePartsProblems(marked)
+    if (problems.length > 0) throw new Error(`Hinweis ${head.code} ist nicht richtig gegliedert (#1014): ${problems.join('; ')}`)
+  }
+  const { text, finding, todo, reason } = markedParts(marked)
+  return { ...head, text, finding, ...(todo ? { todo } : {}), ...(reason ? { reason } : {}) }
 }

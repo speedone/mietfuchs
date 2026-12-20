@@ -15,6 +15,7 @@
 // mit `printFooter`); die Seite und das Fenster „Drucken“ sagen es. Erkannt wird die Funktion selbst (`canPagePaper`).
 import type { LetterDesignFile, LetterDesigns, LetterMargins } from '../../shared/types.ts'
 import { effectiveLetterDesign, followPaper } from '../../shared/letterDesign.ts'
+import { NO_MARKS, type TextMarks } from '../../shared/noticeText.ts'
 
 export type PrintDesign = {
   logo: LetterDesignFile | null
@@ -167,11 +168,12 @@ export function logoSpace(paperTop: number): LogoSpace {
 
 // Der Hinweis dazu, ein Baustein für jedes Fenster, das mit Logo und Briefpapier druckt (Abrechnung, Mieterhöhung,
 // Kaution) und für das Fenster „Logo und Briefpapier“ selbst: Wer die Einstellung schon hat, erfährt es beim Drucken.
-// `reason`: der Satz ohne den Weg, für das Fenster „Logo und Briefpapier“ selbst.
-export function logoPrintNote(space: LogoSpace): { title: string; text: string; reason: string } | null {
+// `reason`: der Satz ohne den Weg, für das Fenster „Logo und Briefpapier“ selbst. `m`: Marken der Gliederung für den
+// Hinweis der Seite Abrechnung (#1014, pageNotices.ts), nur in `text`.
+export function logoPrintNote(space: LogoSpace, m: TextMarks = NO_MARKS): { title: string; text: string; reason: string } | null {
   if (space === null) return null
   const way = 'Den Rand oben ändern Sie im Fenster „Logo und Briefpapier“: in den Einstellungen, für ein einzelnes Objekt auf der Seite Abrechnung unter „Mehr“.'
-  const note = (title: string, reason: string) => ({ title, text: `${reason} ${way}`, reason })
+  const note = (title: string, reason: string) => ({ title, text: `${reason} ${m.todo}${way}`, reason })
   return space === 'none'
     ? note('Logo wird nicht gedruckt', 'Zwischen dem Rand oben des Briefpapiers und dem Datum im Briefkopf ist zu wenig Platz für das Logo.')
     : note('Logo wird kleiner gedruckt', 'Zwischen dem Rand oben des Briefpapiers und dem Datum im Briefkopf ist wenig Platz für das Logo.')

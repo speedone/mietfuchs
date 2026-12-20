@@ -563,6 +563,10 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   Beleg, [KeptReceipt.tsx](src/components/KeptReceipt.tsx), #487; der Grund steht offen davor). **Hinweise der Berechnung
   kommen gegliedert** (#1014): `finding` (Befund), `todo` (zu tun) und `reason` (Begründung mit Fundstellen) neben dem
   ungekürzten `text`; gezeigt werden Befund und „zu tun“, eingeklappt nur `reason` ([noticeParts.ts](src/noticeParts.ts)).
+  Ebenso gegliedert: Umsatzsteuer aus invoice.ts und die Hinweise, die die Seite Abrechnung selbst baut
+  ([pageNotices.ts](src/pageNotices.ts): Texte mit `m: TextMarks`, `pageNotice` prüft unter vitest mit dem Wächter des
+  Servers und wirft). Wo nichts eingeklappt wird (Rückfrage beim Abschließen, „Rechnung noch nicht ausgestellt“), zeigt
+  `OpenNotice` die Teile je als Absatz, ganz offen.
   Ohne `finding` (eingefrorene Abrechnungen vor #1014, Hinweise anderer Quellen) wird der Text wie bisher in Sätze zerlegt
   ([shared/noticeText.ts](../shared/noticeText.ts)), **sichtbar bleibt grundsätzlich alles**. Eingeklappt wird dann nur
   ein Satz, der nach Abzug seiner Fundstellen weder Prozent, Betrag, Datum, Kürzung, Aufforderung

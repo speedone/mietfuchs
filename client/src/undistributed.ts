@@ -8,6 +8,7 @@
 import { blockingErrors } from '../../shared/notices.ts'
 import { fmtDate, fmtEuro } from './api'
 import { noticesOf } from './notices'
+import { pageNotice } from './noticeParts'
 import type { Notice, Settlement } from './types'
 
 // `deadline`: Ende der Abrechnungsfrist (`Settlement.deadline`, § 556 Abs. 3 Satz 2 BGB), `null` ohne Angabe.
@@ -51,13 +52,12 @@ export function undistributedDeadlineSentence(u: Pick<Undistributed, 'deadline'>
 
 // Der Hinweis der Seite Abrechnung dazu (`pageChecks`), solange die Abrechnung offen ist; einmal je Abrechnung.
 export const UNDISTRIBUTED_DEADLINE_CODE = 'page.undistributed-deadline'
+// Gegliedert (#1014, pageNotices.ts): ganz Befund, denn jeder Satz nennt eine Frist oder eine Folge für Geld.
 export function undistributedDeadlineNotice(u: Undistributed): Notice | null {
   const sentence = undistributedDeadlineSentence(u)
   if (!sentence) return null
-  return {
-    code: UNDISTRIBUTED_DEADLINE_CODE,
-    level: 'warning',
-    title: 'Abrechnungsfrist und nicht verteilte Kosten',
-    text: `Kosten von ${fmtEuro(u.cents)}${undistributedItems(u)} sind noch nicht auf die Mieter verteilt. ${sentence}`,
-  }
+  return pageNotice(
+    { code: UNDISTRIBUTED_DEADLINE_CODE, level: 'warning', title: 'Abrechnungsfrist und nicht verteilte Kosten' },
+    `Kosten von ${fmtEuro(u.cents)}${undistributedItems(u)} sind noch nicht auf die Mieter verteilt. ${sentence}`,
+  )
 }
