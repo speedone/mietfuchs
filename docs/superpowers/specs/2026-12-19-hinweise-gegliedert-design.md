@@ -52,7 +52,7 @@ Regeln für die Aufteilung (mechanisch, gleich für alle Codes):
 
 ## Wächter
 
-- `noticePartsProblems(marked)` (server/src/noticeParts.ts): Befund leer; ein Satz in Befund oder zu tun, den die bisherige
+- `noticePartsProblems(marked)` (shared/noticeParts.ts): Befund leer; ein Satz in Befund oder zu tun, den die bisherige
   Regel `isCitationSentence` einklappen würde (reine Fundstellensätze, Urteile, Drucksachen ohne Folge), außer der
   nächste Satz desselben Teils verweist auf ihn zurück (dieselbe Ausnahme wie in `splitNoticeText`, sonst widerspräche
   Regel 3 dem Wächter; ein Fundstellensatz mit Aufforderung darf in „zu tun“ stehen); eine Aufforderung (`isAction`,
@@ -95,6 +95,12 @@ Regeln für die Aufteilung (mechanisch, gleich für alle Codes):
 
 ## Umfang
 
-calc.ts ganz (alle Codes von `noticeKinds`, auch die Hilfsfunktionen, die Texte bauen). Die übrigen Quellen
-(invoice.ts `vat.*`, Hinweise, die die Seite Abrechnung selbst baut wie `page.address`) folgen; sie zeigen bis dahin wie
-heute.
+calc.ts ganz (alle Codes von `noticeKinds`, auch die Hilfsfunktionen, die Texte bauen). Im zweiten Schritt die übrigen
+Quellen: invoice.ts (`vat.*`, Wächter über `checkedParts`; `vat.invoice-correction-due` nimmt seine Sperren, jede ganz
+und in ihrer Folge, als „zu tun“, statt Marken über die Grenze zweier Hinweise zu setzen) und die Hinweise, die die Seite
+Abrechnung selbst baut (`page.*`, client/src/pageNotices.ts; die Kernfunktionen ziehen dafür nach
+shared/noticeParts.ts, der Wächter wirft unter vitest). Neu im Wächter: In „zu tun“ zählt auch ein Weg für den Fall,
+dass der Vermieter etwas will („Soll Ihr Wortlaut …: Text … anpassen“), und die Anrede mit „Ihr“ mitten im Satz (der
+Satz zur Steuerberatung schließt so den Schritt ab, statt als Befund vor „Dafür muss …“ zu rücken). closeQuestion.ts baut keine Texte; seine
+Rückfrage zeigt die Hinweise der Berechnung mit ihren Teilen ganz offen (`OpenNotice`), ebenso „Rechnung noch nicht
+ausgestellt“. Die Vorschau zeigt die Hinweise der Seite über `CalcNotice` wie „Zu prüfen“.
