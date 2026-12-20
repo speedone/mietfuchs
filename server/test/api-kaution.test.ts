@@ -3,7 +3,7 @@
 // Steuer bleiben unberührt.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { CostItem, DepositEntry, DepositStatementInfo, HeatingPlant, PaymentListItem, RentLedger, RentStatementView, Settlement, SettlementClaims, StoredDocument, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
+import type { CostItem, DepositEntry, DepositStatementInfo, HeatingPlant, PaymentListItem, RentLedger, RentStatementView, Settlement, SettlementClaims, StoredDocument, StoredTenantClaim, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
 import { errorFrom, startServer, withEnv, type Server } from '../testing/api.ts'
 import { journalOf, newest, revert } from '../testing/revert.ts'
 
@@ -297,6 +297,42 @@ test('Ändern der Verrechnung zieht die Zahlung mit', async () => {
     s.stop()
   }
 })
+
+// Integrationsdurchsicht 0.27: Die Verrechnung mit der Nachzahlung, deren Zahlung im Mietkonto „Für Abrechnung“ trägt,
+// ließ sich nicht auf Schaden mit Forderung oder auf Mietrückstand umstellen: Die Bestimmung der Abrechnung blieb an der
+// Zahlung stehen, und der Server lehnte die neue Art mit 400 ab. Jede Bestimmung, die zur neuen Art nicht passt, fällt weg.
+for (const target of ['damage', 'rent'] as const) {
+  test(`Verrechnung mit der Nachzahlung samt „Für Abrechnung“ wechselt zu ${target === 'damage' ? 'Schaden mit Forderung' : 'Mietrückstand'}`, async () => {
+    const s = await startServer()
+    try {
+      const { unit, tenancy } = await stock(s)
+      await s.api(`/api/tenancies/${tenancy.id}`, { method: 'PUT', body: JSON.stringify({ end: '2025-12-31' }) })
+      await post(s, '/api/deposit-entries', { tenancyId: tenancy.id, date: '2025-01-05', kind: 'received', amountCents: 240000 })
+      await post(s, '/api/costItems', { period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer 2025', amountCents: 60000, key: 'area' })
+      const asked = await send(s, 'POST', '/api/settlement/2025-01/close', {})
+      if (asked.status === 409) {
+        const q = await asked.json() as { errorToken?: string }
+        assert.equal((await send(s, 'POST', '/api/settlement/2025-01/close', { despiteErrors: q.errorToken })).status, 201)
+      } else assert.equal(asked.status, 201)
+      const entry = await post<DepositEntry>(s, '/api/deposit-entries', { tenancyId: tenancy.id, date: '2026-03-01', kind: 'applied', purpose: 'settlement', amountCents: 18000 })
+      const designation = `objekt:${unit.propertyId}|2025-01`
+      assert.equal((await send(s, 'PUT', `/api/payments/${entry.paymentId}`, { designatedSettlement: designation })).status, 200)
+      assert.equal((await paymentsOf(s)).find((p) => p.id === entry.paymentId)?.designatedSettlement, designation)
+
+      const body = target === 'damage'
+        ? { purpose: 'damage', designatedClaim: `forderung:${(await post<StoredTenantClaim>(s, '/api/tenant-claims', { tenancyId: tenancy.id, kind: 'damage', date: '2026-01-10', amountCents: 18000, reason: 'Tür ersetzt' })).id}` }
+        : { purpose: 'rent' }
+      const res = await send(s, 'PUT', `/api/deposit-entries/${entry.id}`, body)
+      assert.equal(res.status, 200, await res.clone().text())
+      const payment = (await paymentsOf(s)).find((p) => p.id === entry.paymentId) ?? assert.fail('Zahlung fehlt')
+      assert.equal(payment.kind, target === 'damage' ? 'tenantClaim' : 'rent')
+      assert.equal(payment.designatedSettlement, undefined)
+      if (target === 'damage') assert.equal(payment.designatedClaim, body.designatedClaim)
+    } finally {
+      s.stop()
+    }
+  })
+}
 
 test('Rücksprung über eine Verrechnung nimmt Buchung und Zahlung gemeinsam', async () => {
   const s = await startServer()

@@ -574,10 +574,19 @@ async function pageActions(page, id, view, heapMb) {
     // Der erste Eintrag, der sich Schritt für Schritt zurücknehmen lässt (Abschlüsse sind Schranken ohne Knöpfe)
     const revertable = journal.locator('details').filter({ has: page.locator('button:has-text("Diese und alle späteren")') }).first()
     if (await revertable.count()) {
-      await revertable.locator('summary').click()
-      await measureAction(page, 'Verlauf: älteren Eintrag zurücknehmen, Vorschau bis Rückfrage', view, async () => {
+      // Nur aufklappen, wenn er zu ist: Ist er der Eintrag von „Eintrag aufklappen“, klappte ein Klick ihn wieder zu, und
+      // der Knopf war nicht mehr zu sehen
+      if (!(await revertable.evaluate((d) => /** @type {any} */ (d).open))) await revertable.locator('summary').click()
+      // Die Vorschau endet mit der Rückfrage oder, wenn der Rücksprung nicht geht, mit dem Hinweis „Dieser Rücksprung geht
+      // nicht“ am Eintrag. Im großen Bestand ist es der Hinweis: Ältere Einträge liegen hinter Abschlüssen, und nach dem
+      // Umstieg des Bestands auf eine neuere Fassung stammen alle von vor dem Update. Gewartet wurde nur auf die Rückfrage,
+      // die nie kam, bis zum Ablauf der Wartezeit.
+      await measureAction(page, 'Verlauf: älteren Eintrag zurücknehmen, Vorschau bis Rückfrage oder Hinweis', view, async () => {
         await revertable.locator('button:has-text("Diese und alle späteren")').click({ timeout: 10000 })
-        await page.getByRole('alertdialog').waitFor({ timeout: 120000 })
+        // Ein Locator für beides, damit nach dem Ende nichts weiter wartet
+        const question = page.getByRole('alertdialog')
+        await question.or(revertable.getByText('Dieser Rücksprung geht nicht')).first().waitFor({ timeout: 120000 })
+        log(`    Vorschau endet mit: ${(await question.isVisible()) ? 'Rückfrage' : 'Hinweis, geht nicht'}`)
       })
     }
     if (await page.getByRole('alertdialog').isVisible().catch(() => false)) await page.getByRole('alertdialog').getByRole('button', { name: 'Abbrechen' }).click()

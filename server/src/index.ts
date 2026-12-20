@@ -39,7 +39,7 @@ import { onStock } from './stockMemo.ts'
 import { consumptionOfStock, laterPrepaymentsOfProperty, offsetOpenOfStock, propertySliceOf, rentIncreaseOverviewOfStock, rentLedgerOfStock, settlementOfStock, taxReportOfStock } from './propertyMemo.ts'
 import { withIncreases } from './rentIncreaseOverview.ts'
 import { GROUP_QUALIFIED_SURVEY } from '../../shared/rentIncreaseGroup.ts'
-import { frozenGroupRequest, GROUP_MAX_MEMBERS, groupComparableProblem, groupMemberLetter, groupMemberRequest, groupShapeProblem, groupTakenUnitIds, includedUnits, planGroupMember, rentIncreaseGroupBodyOf, type RentIncreaseGroupBody, type RentIncreaseGroupLetter } from './rentIncreaseGroup.ts'
+import { frozenGroupRequest, GROUP_MAX_MEMBERS, groupMemberLetter, groupMemberRequest, groupShapeProblem, ownComparableProblem, planGroupMember, rentIncreaseGroupBodyOf, type RentIncreaseGroupBody, type RentIncreaseGroupLetter } from './rentIncreaseGroup.ts'
 import { AMOUNT_MAX_CENTS } from '../../shared/epcQr.ts'
 import { calendarYearPeriod, isCalendarRules, nextPeriod, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
 import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentComparable, RentIncreaseGroupPlan, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreasePlan, RentIncreasePlanView, RentIncreaseRequest, RentLetterEquipment, RentIncreaseOverview, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
@@ -2525,7 +2525,8 @@ app.get('/api/archive/discardable', async (_req, res) => {
       const entries = await listDepositEntries(db, property.id)
       const claims = claimsViewOf(stock, property.id, day).claims
       const arrears = ledgerFactsOfStock(stock, day).arrears
-      // #1035, #900 (Durchsicht des Entwurfs S2): offene sonstige Forderungen halten die Unterlagen wie ein offener Posten.
+      // #1035, #900 (Durchsicht des Entwurfs S2): offene sonstige Forderungen halten die Unterlagen wie ein offener Posten,
+      // auch zu viel gezahlte (Integrationsdurchsicht 0.27): Dann schuldet der Vermieter die Erstattung.
       const otherClaims = tenantClaimsView(stock, property.id).claims
       for (const t of ended) {
         const end = t.end as string
@@ -2545,7 +2546,7 @@ app.get('/api/archive/discardable', async (_req, res) => {
           settlementsSentAt: sent,
           deposit,
           openClaims: claims.filter((c) => c.tenancyId === t.id && c.openCents !== 0).length + ((arrears.get(t.id) ?? 0) > 0 ? 1 : 0)
-            + otherClaims.filter((c) => c.tenancyId === t.id && c.openCents > 0).length,
+            + otherClaims.filter((c) => c.tenancyId === t.id && c.openCents !== 0).length,
           lastIncomeOn: paid.at(-1) ?? null,
           lockedUntil: docs.flatMap((d) => (d.lockedUntil ? [d.lockedUntil] : [])),
           retainUntil: docs.flatMap((d) => (d.retainUntil ? [d.retainUntil] : [])),
@@ -3593,11 +3594,16 @@ app.get('/api/letter-design', async (req, res) => {
   const result: LetterDesigns = await readData(async (db) => {
     const wanted: unknown = req.query.property
     const property = typeof wanted === 'string' && wanted !== '' ? await propertyOf(db, req) : null
-    const missing = new Set<string>()
     const own = property === null ? null : await readPropertyDesign(db, property)
+    // Gemeldet wird nur, was in der geltenden Gestaltung fehlt (Durchsicht zu #1075): Mit eigener Gestaltung des Objekts
+    // gilt die Vorgabe dort nicht, und eine Warnung zu ihren Dateien stimmte nicht.
+    const ofInstallation = new Set<string>()
+    const ofProperty = new Set<string>()
+    const installation = presentDesign(DATA_DIR, await readInstallationDesign(db), ofInstallation)
+    const missing = own === null ? ofInstallation : ofProperty
     return {
-      installation: presentDesign(DATA_DIR, await readInstallationDesign(db), missing),
-      property: own === null ? null : presentDesign(DATA_DIR, own, missing),
+      installation,
+      property: own === null ? null : presentDesign(DATA_DIR, own, ofProperty),
       ...(missing.size > 0 ? { missing: [...missing] } : {}),
     }
   })
@@ -4144,7 +4150,7 @@ app.post('/api/tenancies/:id/rent-increases', async (req: Request, res: Response
     // #1044: Die eigene Wohnung dient nicht als Vergleichswohnung (die Auswahl bietet sie nicht an; hier auch nicht von
     // Hand über eine alte Fassung des Fensters).
     const stock = await readStock(db)
-    const self = groupComparableProblem(letter.letter.comparables, [ctx.unit], stock.units, stock.properties, 'single')
+    const self = ownComparableProblem(letter.letter.comparables, ctx.unit, stock.units, stock.properties, 'single')
     if (self) throw new RentIncreaseError(400, self)
     const draft = await rentIncreaseDraftOf(db, await rentDraftSourcesOf(db, day), ctx, request, body.letter, plan, equipmentIds)
     await db.transaction(async (tx) => insertRentIncrease(tx, draft))
@@ -4169,22 +4175,27 @@ async function groupContextsOf(db: Executor, body: RentIncreaseGroupBody): Promi
   if (shape) throw new RentIncreaseError(400, shape)
   return out
 }
-// Nur die Kennungen der Vergleichswohnungen zählen für die Sperre; die übrigen Angaben prüft das Anlegen streng.
+// Nur die Kennungen der Vergleichswohnungen zählen für die Sperre je Mitglied; die übrigen Angaben prüft das Anlegen streng.
 const groupComparablesOf = (letter: unknown): RentComparable[] => {
   const list = isObject(letter) && Array.isArray(letter.comparables) ? letter.comparables : []
   return list.map((c: unknown) => ({ address: '', location: '', areaM2: 0, centsPerM2: 0, ...(isObject(c) && typeof c.unitId === 'string' && c.unitId !== '' ? { unitId: c.unitId } : {}) }))
 }
-async function groupPlansOf(db: Executor, day: string, groups: readonly GroupContext[], shared: RentIncreaseGroupShared) {
+// Je Mitglied der Plan, ob ein Verlangen offen ist, und die Sperre, wenn seine eigene Wohnung unter den Vergleichswohnungen
+// steht (`ownComparableProblem`); die übrigen Mitglieder gehen.
+async function groupPlansOf(db: Executor, day: string, groups: readonly GroupContext[], shared: RentIncreaseGroupShared, letter: unknown) {
   const increases = await readRentIncreasesOf(db, groups.map((g) => g.ctx.tenancy.id))
+  const stock = await readStock(db)
+  const comparables = groupComparablesOf(letter)
   return groups.map(({ member, ctx }) => {
     const plan = planGroupMember(day, ctx, shared, member)
-    return { member, ctx, plan, token: planToken(plan, increases.filter((x) => x.tenancyId === ctx.tenancy.id)), open: increases.some((x) => x.tenancyId === ctx.tenancy.id && isOpenRentIncrease(x)) }
+    return {
+      member, ctx, plan, token: planToken(plan, increases.filter((x) => x.tenancyId === ctx.tenancy.id)), open: increases.some((x) => x.tenancyId === ctx.tenancy.id && isOpenRentIncrease(x)),
+      comparableProblem: ownComparableProblem(comparables, ctx.unit, stock.units, stock.properties),
+    }
   })
 }
-const groupProblemOf = async (db: Executor, groups: readonly GroupContext[], letter: unknown): Promise<string | null> => {
-  const stock = await readStock(db)
-  return groupComparableProblem(groupComparablesOf(letter), includedUnits(groups.map((g) => ({ unit: g.ctx.unit, include: g.member.include }))), stock.units, stock.properties)
-}
+const groupPlanMembersOf = (plans: Awaited<ReturnType<typeof groupPlansOf>>): RentIncreaseGroupPlan['members'] =>
+  plans.map((p) => ({ tenancyId: p.ctx.tenancy.id, plan: { ...p.plan, token: p.token }, open: p.open, comparableProblem: p.comparableProblem }))
 // Je Objekt der Gruppe der Satz zum fehlenden Absender (wie im Fenster: Name des Vermieters oder Briefpapier)
 async function groupSendersOf(db: Executor, groups: readonly GroupContext[]): Promise<Record<string, string | null>> {
   const settings = await readSettings(db)
@@ -4198,8 +4209,8 @@ async function groupSendersOf(db: Executor, groups: readonly GroupContext[]): Pr
   }
   return out
 }
-// Die Auswahl „Aus Ihrem Bestand“ für die Gruppe: wie im Fenster des ersten Mitglieds, ohne die Wohnungen der Mitglieder,
-// die ein Schreiben bekommen (`?tenancies=`, durch Komma getrennt).
+// Die Auswahl „Aus Ihrem Bestand“ für die Gruppe: wie im Fenster des ersten Mitglieds, die Wohnungen der Mitglieder
+// (`?tenancies=`, durch Komma getrennt) mit `groupMember`.
 app.get('/api/rent-increase-group/comparables', async (req, res) => {
   const ids = String(req.query.tenancies ?? '').split(',').filter((x) => x !== '').slice(0, GROUP_MAX_MEMBERS)
   const offer = await readData(async (db) => {
@@ -4212,20 +4223,20 @@ app.get('/api/rent-increase-group/comparables', async (req, res) => {
     if (first === undefined || members.length !== ids.length) return null
     const equipment = (await Promise.all(properties.map((p) => listEquipment(db, p.id)))).flat()
     const open = (await readRentIncreasesOf(db, tenancies.map((t) => t.id))).filter(isOpenRentIncrease)
-    return rentComparablesOf({ today: today(), tenancyId: first, units, tenancies, properties, equipment, openIncreaseTenancyIds: new Set(open.map((x) => x.tenancyId)), groupUnitIds: groupTakenUnitIds(members, units) })
+    return rentComparablesOf({ today: today(), tenancyId: first, units, tenancies, properties, equipment, openIncreaseTenancyIds: new Set(open.map((x) => x.tenancyId)), groupUnitIds: new Set(members.map((u) => u.id)) })
   })
   if (!offer) return res.status(404).json({ error: NO_TENANCY })
   res.json(offer)
 })
-// Je Mitglied der Plan mit Marke, in einem Durchgang; `problem` sperrt die Gruppe (eine Wohnung der Gruppe als Vergleich).
+// Je Mitglied der Plan mit Marke, in einem Durchgang; `comparableProblem` sperrt ein Mitglied (die eigene Wohnung als Vergleich).
 app.post('/api/rent-increase-group/plan', async (req: Request, res: Response) => {
   const body = bodyObject(req)
   const group = rentIncreaseGroupBodyOf(body)
   if ('error' in group) return res.status(400).json({ error: group.error })
   const out = await readData(async (db) => {
     const groups = await groupContextsOf(db, group)
-    const plans = await groupPlansOf(db, today(), groups, group.shared)
-    return { problem: await groupProblemOf(db, groups, body.letter), members: plans.map((p) => ({ tenancyId: p.ctx.tenancy.id, plan: { ...p.plan, token: p.token }, open: p.open })), senders: await groupSendersOf(db, groups) } satisfies RentIncreaseGroupPlan
+    const plans = await groupPlansOf(db, today(), groups, group.shared, body.letter)
+    return { members: groupPlanMembersOf(plans), senders: await groupSendersOf(db, groups) } satisfies RentIncreaseGroupPlan
   })
   res.json(out)
 })
@@ -4244,13 +4255,13 @@ app.post('/api/rent-increase-group', async (req: Request, res: Response) => {
   const result = await writeData(async (db) => {
     const day = today()
     const groups = await groupContextsOf(db, group)
-    const plans = await groupPlansOf(db, day, groups, group.shared)
-    const problem = await groupProblemOf(db, groups, letter)
-    if (problem) throw new RentIncreaseError(400, problem)
+    const plans = await groupPlansOf(db, day, groups, group.shared, letter)
     const chosen = plans.filter((p) => p.member.include)
+    const self = chosen.find((p) => p.comparableProblem !== null)
+    if (self) throw new RentIncreaseError(400, `${self.ctx.tenancy.tenantName}: ${self.comparableProblem}`)
     const stale = chosen.filter((p) => p.member.token !== p.token)
     if (stale.length > 0) {
-      const fresh: RentIncreaseGroupPlan = { problem, members: plans.map((p) => ({ tenancyId: p.ctx.tenancy.id, plan: { ...p.plan, token: p.token }, open: p.open })), senders: await groupSendersOf(db, groups) }
+      const fresh: RentIncreaseGroupPlan = { members: groupPlanMembersOf(plans), senders: await groupSendersOf(db, groups) }
       return { stale: { names: stale.map((p) => p.ctx.tenancy.tenantName), plan: fresh } }
     }
     const open = chosen.find((p) => p.open)

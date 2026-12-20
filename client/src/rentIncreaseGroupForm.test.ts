@@ -3,8 +3,8 @@
 import { expect, test } from 'vitest'
 import { fmtEuro } from './api'
 import { emptyFeature } from './rentIncreaseForm'
-import { followGroupComparables, groupBodies, groupMemberWarnings, groupPlanBody, groupPrintable, groupPrintDesigns, groupPrintQuestion, groupPrintTitle, groupResults, groupStart, includedCount, MIXED_PAPER_NOTE, requestedProblems, type GroupValue } from './rentIncreaseGroupForm'
-import type { Property, RentIncreaseGroupPlan, RentIncreaseOverviewRow, RentIncreasePlanView, RentIncreaseView } from '../../shared/types.ts'
+import { followGroupComparables, groupBodies, groupComparablesNote, groupDesignProblems, groupMemberWarnings, groupPlanBody, groupPrintable, groupPrintDesigns, groupPrintQuestion, groupPrintTitle, groupResults, groupStart, includedCount, GROUP_COMPARABLES_NOTE, MIXED_PAPER_NOTE, requestedProblems, type GroupDesign, type GroupValue } from './rentIncreaseGroupForm'
+import type { Property, RentComparableCandidate, RentIncreaseGroupPlan, RentIncreaseOverviewRow, RentIncreasePlanView, RentIncreaseView } from '../../shared/types.ts'
 import type { PrintedDesign } from './letterDesignView'
 
 const row = (tenancyId: string, propertyId: string, over: Partial<RentIncreaseOverviewRow> = {}): RentIncreaseOverviewRow => ({
@@ -97,12 +97,12 @@ const planOf = (over: Partial<RentIncreasePlanView>): RentIncreasePlanView => ({
 
 test('#1044 Ergebnis je Wohnung: möglich mit Betrag, unter dem Mindestbetrag, Zugang erst später, nicht möglich, Angaben fehlen', () => {
   const v = groupStart(['a', 'b', 'c', 'd', 'e'].map((id) => row(id, 'pa')), PROPERTIES)
-  const plan: RentIncreaseGroupPlan = { problem: null, senders: {}, members: [
-    { tenancyId: 'a', plan: planOf({}), open: false },
-    { tenancyId: 'b', plan: planOf({ maxCents: 50500, newCents: 50500 }), open: false },
-    { tenancyId: 'c', plan: planOf({ state: 'notYet', earliestReceivedOn: '2027-01-04', refusals: ['Zu früh.'] }), open: false },
-    { tenancyId: 'd', plan: planOf({ state: 'blocked', refusals: ['Die Vergleichsmiete liegt nicht über der bisherigen Miete.'], maxCents: 50000, newCents: null }), open: false },
-    { tenancyId: 'e', plan: planOf({ state: 'incomplete', needs: ['rentAtCapDate'], maxCents: null, newCents: null }), open: false },
+  const plan: RentIncreaseGroupPlan = { senders: {}, members: [
+    { tenancyId: 'a', plan: planOf({}), open: false, comparableProblem: null },
+    { tenancyId: 'b', plan: planOf({ maxCents: 50500, newCents: 50500 }), open: false, comparableProblem: null },
+    { tenancyId: 'c', plan: planOf({ state: 'notYet', earliestReceivedOn: '2027-01-04', refusals: ['Zu früh.'] }), open: false, comparableProblem: null },
+    { tenancyId: 'd', plan: planOf({ state: 'blocked', refusals: ['Die Vergleichsmiete liegt nicht über der bisherigen Miete.'], maxCents: 50000, newCents: null }), open: false, comparableProblem: null },
+    { tenancyId: 'e', plan: planOf({ state: 'incomplete', needs: ['rentAtCapDate'], maxCents: null, newCents: null }), open: false, comparableProblem: null },
   ] }
   const res = groupResults(v, plan, 1000)
   expect(res.map((r) => [r.tenancyId, r.status, r.include, r.locked])).toEqual([
@@ -142,7 +142,7 @@ test('#1044 Rumpf der Rechnung: braucht das Schreiben nicht; die Vergleichswohnu
 
 test('#1044 Durchsicht S3: ein offenes Verlangen sperrt die Zeile mit Grund', () => {
   const v = groupStart([row('a', 'pa'), row('b', 'pa')], PROPERTIES)
-  const plan: RentIncreaseGroupPlan = { problem: null, senders: {}, members: [{ tenancyId: 'a', plan: planOf({}), open: true }, { tenancyId: 'b', plan: planOf({}), open: false }] }
+  const plan: RentIncreaseGroupPlan = { senders: {}, members: [{ tenancyId: 'a', plan: planOf({}), open: true, comparableProblem: null }, { tenancyId: 'b', plan: planOf({}), open: false, comparableProblem: null }] }
   const res = groupResults(v, plan, null)
   expect(res.map((r) => [r.status, r.include, r.locked])).toEqual([['open', false, true], ['possible', true, false]])
   expect(res[0]?.label).toBe('Verlangen offen')
@@ -151,9 +151,9 @@ test('#1044 Durchsicht S3: ein offenes Verlangen sperrt die Zeile mit Grund', ()
 
 test('#1044 Durchsicht S7: „Angaben fehlen“ nennt den Grund der Rechnung', () => {
   const v = groupStart([row('a', 'pa'), row('b', 'pa')], PROPERTIES)
-  const plan: RentIncreaseGroupPlan = { problem: null, senders: {}, members: [
-    { tenancyId: 'a', plan: planOf({ state: 'incomplete', needs: ['rentAtCapDate'], reasons: ['Der Stichtag der Kappungsgrenze ist der 01.02.2024.'], maxCents: null, newCents: null }), open: false },
-    { tenancyId: 'b', plan: planOf({}), open: false },
+  const plan: RentIncreaseGroupPlan = { senders: {}, members: [
+    { tenancyId: 'a', plan: planOf({ state: 'incomplete', needs: ['rentAtCapDate'], reasons: ['Der Stichtag der Kappungsgrenze ist der 01.02.2024.'], maxCents: null, newCents: null }), open: false, comparableProblem: null },
+    { tenancyId: 'b', plan: planOf({}), open: false, comparableProblem: null },
   ] }
   expect(groupResults(v, plan, null)[0]?.note).toBe('Der Stichtag der Kappungsgrenze ist der 01.02.2024.')
 })
@@ -214,9 +214,9 @@ test('#1075 Verlangte Miete je Mitglied: gelesen wie im Fenster, leer der Höchs
 test('#1075 Ergebnis je Wohnung: nennt den Höchstbetrag; eine eingetragene Miete unter dem Mindestbetrag ist angehakt', () => {
   const start = groupStart([row('a', 'pa'), row('b', 'pa')], PROPERTIES)
   const v = { ...start, members: start.members.map((m) => (m.tenancyId === 'b' ? { ...m, requested: '505' } : m)) }
-  const plan: RentIncreaseGroupPlan = { problem: null, senders: {}, members: [
-    { tenancyId: 'a', plan: planOf({}), open: false },
-    { tenancyId: 'b', plan: planOf({ newCents: 50500 }), open: false },
+  const plan: RentIncreaseGroupPlan = { senders: {}, members: [
+    { tenancyId: 'a', plan: planOf({}), open: false, comparableProblem: null },
+    { tenancyId: 'b', plan: planOf({ newCents: 50500 }), open: false, comparableProblem: null },
   ] }
   const res = groupResults(v, plan, 1000)
   expect(res.map((r) => r.maxCents)).toEqual([55000, 55000])
@@ -263,23 +263,47 @@ test('#1075 Drucken: Dateiname nach den Objekten', () => {
 
 test('#1075 Drucken: Briefpapier nur, wenn alle Objekte dasselbe haben; das Logo bleibt je Objekt', () => {
   const margins = { top: 42, right: 20, bottom: 38, left: 25 }
-  const d = (over: Partial<PrintedDesign>): PrintedDesign => ({ logo: null, paper: null, follow: null, margins: null, ready: true, failed: [], ...over })
+  const d = (over: Partial<GroupDesign>): GroupDesign => ({ logo: null, logoWithoutPaper: null, paper: null, follow: null, margins: null, ready: true, failed: [], ...over })
   const paper = d({ paper: 'p.png', follow: 'f.png', margins })
-  const same = groupPrintDesigns({ pa: { ...paper, logo: 'a.png' }, pb: paper })
+  const same = groupPrintDesigns({ pa: { ...paper, logo: 'a.png', logoWithoutPaper: 'a.png' }, pb: paper })
   expect(same.mixedPaper).toBe(false)
   expect(same.paper).toBe(true)
-  expect(same.designs.pa).toEqual({ ...paper, logo: 'a.png' })
+  expect(same.designs.pa).toMatchObject({ logo: 'a.png', paper: 'p.png', follow: 'f.png', margins })
   // Verschieden (eines ohne, andere Ränder): alle ohne Briefpapier, das Logo bleibt
   for (const other of [d({ logo: 'b.png' }), { ...paper, margins: { ...margins, top: 30 } }, { ...paper, paper: 'q.png' }]) {
-    const mixed = groupPrintDesigns({ pa: { ...paper, logo: 'a.png' }, pb: other })
+    const mixed = groupPrintDesigns({ pa: { ...paper, logo: 'a.png', logoWithoutPaper: 'a.png' }, pb: other })
     expect(mixed.mixedPaper).toBe(true)
     expect(mixed.paper).toBe(false)
-    expect(mixed.designs.pa).toEqual(d({ logo: 'a.png' }))
+    expect(mixed.designs.pa).toMatchObject({ logo: 'a.png', paper: null, follow: null, margins: null })
     expect(mixed.designs.pb?.paper).toBeNull()
   }
   // Keines mit Briefpapier: nichts zu sagen
-  expect(groupPrintDesigns({ pa: d({}), pb: d({ logo: 'b.png' }) })).toMatchObject({ mixedPaper: false, paper: false })
+  expect(groupPrintDesigns({ pa: d({}), pb: d({ logo: 'b.png', logoWithoutPaper: 'b.png' }) })).toMatchObject({ mixedPaper: false, paper: false })
   expect(MIXED_PAPER_NOTE).toMatch(/Briefpapier/)
+})
+
+// Durchsicht C1 zu #1075: Ein Logo, das auf dem Briefpapier seines Objekts keinen Platz hat, fiel weg. Druckt die Gruppe
+// ohne Briefpapier (verschiedenes Papier), ist der Platz da: Es druckt dann wie ohne Briefpapier.
+test('#1075 Durchsicht C1: ohne Briefpapier gedruckt kommt das Logo zurück, das auf dem Papier keinen Platz hatte', () => {
+  const margins = { top: 45, right: 20, bottom: 38, left: 25 }
+  const d = (over: Partial<GroupDesign>): GroupDesign => ({ logo: null, logoWithoutPaper: null, paper: null, follow: null, margins: null, ready: true, failed: [], ...over })
+  // pa: Briefpapier mit Rand oben 45 mm, das Logo hat keinen Platz und fiel weg; pb: ohne Briefpapier
+  const dropped = d({ paper: 'p.png', follow: 'p.png', margins, logoWithoutPaper: 'a.png' })
+  const mixed = groupPrintDesigns({ pa: dropped, pb: d({ logo: 'b.png', logoWithoutPaper: 'b.png' }) })
+  expect(mixed.mixedPaper).toBe(true)
+  expect(mixed.designs.pa?.logo).toBe('a.png')
+  expect(mixed.designs.pb?.logo).toBe('b.png')
+  // Mit Briefpapier (alle dasselbe) bleibt es weg
+  const same = groupPrintDesigns({ pa: dropped, pb: dropped })
+  expect(same.paper).toBe(true)
+  expect(same.designs.pa?.logo).toBeNull()
+})
+
+// Durchsicht C4: je Objekt mit Namen, ohne Namen „Objekt“ statt eines leeren Anfangs (Könnte 8)
+test('#1075 Durchsicht C4: was nicht geladen ist, je Objekt mit Namen', () => {
+  const names: Record<string, string> = { pa: 'Haus A' }
+  expect(groupDesignProblems({ pa: { failed: ['Logo', 'Logo'] }, pb: { failed: ['Briefpapier'] }, pc: { failed: [] } }, (id) => names[id] ?? ''))
+    .toEqual(['Haus A: Logo', 'Objekt: Briefpapier'])
 })
 
 // Durchsicht S2: Eine eingetragene Miete, die die Rechnung sperrt (über dem Höchstbetrag, nicht über der bisherigen),
@@ -288,11 +312,11 @@ test('#1075 Durchsicht S2: eine gesperrte verlangte Miete ist eine Meldung am Fe
   const start = groupStart([row('a', 'pa'), row('b', 'pa'), row('c', 'pa')], PROPERTIES)
   const v = { ...start, members: start.members.map((m) => (m.tenancyId === 'a' ? { ...m, requested: '700' } : m.tenancyId === 'b' ? { ...m, requested: '500' } : m)) }
   const refusal = (t: string) => planOf({ state: 'blocked', refusals: [t], newCents: null })
-  const plan: RentIncreaseGroupPlan = { problem: null, senders: {}, members: [
-    { tenancyId: 'a', plan: refusal('Die gewünschte Miete von 700,00 € liegt über dem Höchstbetrag. Verlangen können Sie höchstens 550,00 €.'), open: false },
-    { tenancyId: 'b', plan: refusal('Die gewünschte Miete von 500,00 € liegt nicht über der bisherigen Miete von 500,00 €.'), open: false },
+  const plan: RentIncreaseGroupPlan = { senders: {}, members: [
+    { tenancyId: 'a', plan: refusal('Die gewünschte Miete von 700,00 € liegt über dem Höchstbetrag. Verlangen können Sie höchstens 550,00 €.'), open: false, comparableProblem: null },
+    { tenancyId: 'b', plan: refusal('Die gewünschte Miete von 500,00 € liegt nicht über der bisherigen Miete von 500,00 €.'), open: false, comparableProblem: null },
     // Ohne eingetragene Miete gesperrt: wie bisher „Nicht möglich“, keine Meldung
-    { tenancyId: 'c', plan: refusal('Die Vergleichsmiete liegt nicht über der bisherigen Miete.'), open: false },
+    { tenancyId: 'c', plan: refusal('Die Vergleichsmiete liegt nicht über der bisherigen Miete.'), open: false, comparableProblem: null },
   ] }
   expect(requestedProblems(v, plan)).toEqual([
     { field: 'members.0.requested', short: 'Zu hoch', text: 'Mieter a, Verlangte Miete: Die gewünschte Miete von 700,00 € liegt über dem Höchstbetrag. Verlangen können Sie höchstens 550,00 €.' },
@@ -302,4 +326,42 @@ test('#1075 Durchsicht S2: eine gesperrte verlangte Miete ist eine Meldung am Fe
   const ok = { ...start, members: start.members.map((m) => ({ ...m, requested: '520' })) }
   expect(requestedProblems(ok, { ...plan, members: plan.members.map((m) => ({ ...m, plan: planOf({}) })) })).toEqual([])
   expect(requestedProblems(v, null)).toEqual([])
+})
+
+// Durchsicht zu #1044 (C2): Eine gesperrte Zeile („Nur einzeln“, „Verlangen offen“) bekommt kein Schreiben; ihre
+// eingetragene Miete hält das Anlegen der anderen nicht auf.
+test('#1044 Durchsicht: die verlangte Miete einer gesperrten Zeile hält die Gruppe nicht auf', () => {
+  const start = groupStart([row('a', 'pa'), row('b', 'pa'), row('c', 'pa')], PROPERTIES)
+  const v = { ...start, members: start.members.map((m) => ({ ...m, requested: '700' })) }
+  const refused = planOf({ state: 'blocked', refusals: ['Die gewünschte Miete von 700,00 € liegt über dem Höchstbetrag. Verlangen können Sie höchstens 550,00 €.'], newCents: null })
+  const plan: RentIncreaseGroupPlan = { senders: {}, members: [
+    { tenancyId: 'a', plan: refused, open: false, comparableProblem: 'Die eigene Wohnung ist eine der Vergleichswohnungen.' },
+    { tenancyId: 'b', plan: refused, open: true, comparableProblem: null },
+    { tenancyId: 'c', plan: refused, open: false, comparableProblem: null },
+  ] }
+  expect(requestedProblems(v, plan).map((p) => p.field)).toEqual(['members.2.requested'])
+})
+
+// Rückmeldung zu #1041: Eine Wohnung der Gruppe dient den anderen als Vergleich; gesperrt ist nur das Mitglied, dessen
+// eigene Wohnung genannt ist (Satz des Servers), sein Schreiben geht einzeln.
+test('#1044 Eigene Wohnung als Vergleich: nur diese Zeile gesperrt, mit dem Satz des Servers', () => {
+  const v = groupStart([row('a', 'pa'), row('b', 'pa')], PROPERTIES)
+  const reason = 'Die eigene Wohnung ist eine der Vergleichswohnungen (Vergleichswohnung 1: A, W b). Legen Sie dieses Schreiben einzeln mit anderen Vergleichswohnungen an.'
+  const plan: RentIncreaseGroupPlan = { senders: {}, members: [{ tenancyId: 'a', plan: planOf({}), open: false, comparableProblem: null }, { tenancyId: 'b', plan: planOf({}), open: false, comparableProblem: reason }] }
+  const res = groupResults({ ...v, members: v.members.map((m) => ({ ...m, include: true })) }, plan, null)
+  expect(res.map((r) => [r.status, r.include, r.locked])).toEqual([['possible', true, false], ['blocked', false, true]])
+  expect(res[1]?.label).toBe('Nur einzeln')
+  expect(res[1]?.note).toBe(reason)
+})
+
+test('#1044 Hinweis, wenn eine Vergleichswohnung zur Gruppe gehört: ihre laufende Miete zählt', () => {
+  const c = (unitId: string, groupMember: boolean): RentComparableCandidate => ({ unitId, propertyName: 'A', sameProperty: true, unitName: unitId, address: 'Weg 1', location: 'EG', areaM2: 60, centsPerM2: 1000, rentSince: '2020-01', equipment: '', increaseOpen: false, ...(groupMember ? { groupMember: true } : {}) })
+  const v = groupStart([row('a', 'pa'), row('b', 'pa')], PROPERTIES)
+  const pick = (ids: string[]) => v.comparables.map((x, i) => ({ ...x, unitId: ids[i] ?? '' }))
+  const offer = [c('w1', true), c('w9', false)]
+  expect(groupComparablesNote(offer, pick(['w9']))).toBeNull()
+  expect(groupComparablesNote(null, pick(['w1']))).toBeNull()
+  expect(groupComparablesNote(offer, pick(['w9', 'w1']))).toBe(GROUP_COMPARABLES_NOTE)
+  expect(GROUP_COMPARABLES_NOTE).toMatch(/laufende Miete/)
+  expect(GROUP_COMPARABLES_NOTE).toMatch(/einzeln/)
 })

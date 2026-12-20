@@ -1710,9 +1710,9 @@ export const tenancySmallRepair = sqliteTable(
 
 // Eine Reparatur, die dem Mieter im Rahmen seiner Kleinreparaturklausel zugeordnet ist (#982, Schritt 0146): eine Zeile
 // je Position, CASCADE mit Position und Mietverhältnis. Was der Mieter trägt, rechnet shared/smallRepair.ts aus Klausel,
-// Betrag der Position und den übrigen Reparaturen des Jahres. `repaired_on` bestimmt das Jahr der Jahresgrenze,
-// `paid_on` und `paid_cents` sind Tag und Betrag der Zahlung des Mieters (beide leer: offen); die Steuer nimmt den
-// gezahlten Betrag, nicht den gerechneten Anteil (Durchsicht M1).
+// Betrag der Position und den übrigen Reparaturen des Jahres. `repaired_on` bestimmt das Jahr der Jahresgrenze. Was der
+// Mieter gezahlt hat, steht seit #1035 nicht hier, sondern als Zahlung der Art `tenantClaim` (siehe unten); die Steuer
+// nimmt die gezahlten Beträge, nicht den gerechneten Anteil (Durchsicht M1).
 export const costItemSmallRepair = sqliteTable(
   'cost_item_small_repair',
   {
@@ -1723,9 +1723,9 @@ export const costItemSmallRepair = sqliteTable(
       .notNull()
       .references(() => tenancies.id, { onDelete: 'cascade' }),
     repairedOn: text('repaired_on').notNull(),
-    // Tag und Betrag der Zahlung des Mieters (`paid_on`, `paid_cents`) standen hier bis Schritt 0156 (#1035); seither ist
-    // die Zahlung eine Zahlung der Art `tenantClaim` mit `designated_claim = 'kleinreparatur:<Position>'`, angelegt aus den
-    // Spalten im selben Schritt.
+    // Tag und Betrag der Zahlung des Mieters (`paid_on`, `paid_cents`) standen hier bis Schritt 0156 (#1035): 0156 legt
+    // aus ihnen je bezahlter Zuordnung eine Zahlung der Art `tenantClaim` mit `designated_claim = 'kleinreparatur:<Position>'`
+    // an, 0157 baut die Tabelle ohne die beiden Spalten neu.
   },
   (t) => [
     index('cost_item_small_repair_tenancy_idx').on(t.tenancyId),

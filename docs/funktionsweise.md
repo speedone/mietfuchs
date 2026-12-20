@@ -107,7 +107,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    und Bestätigungen trägst du einmal ein, je Wohnung nur Merkmale, Ausstattung und Empfänger. Vor dem Anlegen steht je
    Wohnung der mögliche Mehrbetrag, „Nicht möglich“ mit Grund oder dass er unter deinem Mindestbetrag liegt; unter
    „Verlangte Miete“ verlangst du weniger als den Höchstbetrag. Angelegt werden alle Schreiben in einem Schritt oder
-   keines, jedes als eigenes Verlangen; eine Wohnung der Gruppe dient nicht als Vergleich. Danach druckst du alle
+   keines, jedes als eigenes Verlangen. Eine Wohnung der Gruppe dient den anderen als Vergleichswohnung, genannt mit
+   ihrer laufenden Miete; das Schreiben für diese Wohnung selbst legst du einzeln mit anderen Vergleichswohnungen an
+   (die Zeile heißt dann „Nur einzeln“). Danach druckst du alle
    Schreiben in einem Dokument, jedes ab einer neuen Seite (im Druckdialog auch als PDF)
    ([#1044](https://github.com/speedone/mietfuchs/issues/1044), [#1075](https://github.com/speedone/mietfuchs/issues/1075)).
    **Wohnungen und Mietverhältnisse** stehen in Tabellen, die du über die Spaltenköpfe sortierst (aufsteigend,

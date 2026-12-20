@@ -3,7 +3,7 @@
 // hier stehen der Zustand des Fensters, die Rümpfe für Plan und Anlegen mit Meldungen am Feld und das Ergebnis je Wohnung.
 // Gelesen wird mit denselben Funktionen wie im Fenster „Mieterhöhung“ (`rentIncreaseRequest`, `rentLetterInput`), damit
 // eine Eingabe in beiden gleich gilt.
-import type { Property, RentCapAnswer, RentIncreasePlan, RentIncreaseGroupMember, RentIncreaseGroupPlan, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreaseLetterInput, RentIncreaseOverviewRow, RentIncreaseView, RentQualifiedSurveyAnswer } from '../../shared/types.ts'
+import type { Property, RentCapAnswer, RentComparableCandidate, RentIncreasePlan, RentIncreaseGroupMember, RentIncreaseGroupPlan, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreaseLetterInput, RentIncreaseOverviewRow, RentIncreaseView, RentQualifiedSurveyAnswer } from '../../shared/types.ts'
 import type { PrintedDesign } from './letterDesignView'
 import type { Checked, Problem } from './formProblems'
 import { fmtDate, fmtEuro, parseEuro } from './api'
@@ -218,6 +218,14 @@ export type GroupResult = {
   maxCents: number | null // #1075: der Höchstbetrag der Rechnung, Hinweis am Feld „Verlangte Miete“
   needs: RentIncreaseGroupPlan['members'][number]['plan']['needs']
 }
+// #1044, Rückmeldung zu #1041: Eine Wohnung der Gruppe dient den anderen als Vergleich. Genannt wird ihre Miete des
+// laufenden Monats (Auswahl „Aus Ihrem Bestand“); die eigene Erhöhung wirkt erst ab dem dritten Monat nach dem Zugang
+// (§ 558b Abs. 1 BGB) und ändert die Zahl beim Zugang nicht.
+export const GROUP_COMPARABLES_NOTE = 'Eine Vergleichswohnung gehört zu dieser Gruppe. Genannt wird ihre laufende Miete dieses Monats; dass sie in dieser Runde selbst steigt, ändert die genannte Zahl nicht, denn die Erhöhung wirkt erst nach dem Zugang. Das Schreiben für diese Wohnung selbst legen Sie einzeln mit anderen Vergleichswohnungen an.'
+export function groupComparablesNote(offer: readonly RentComparableCandidate[] | null, comparables: readonly { unitId: string }[]): string | null {
+  const members = new Set((offer ?? []).filter((c) => c.groupMember === true).map((c) => c.unitId))
+  return comparables.some((c) => c.unitId !== '' && members.has(c.unitId)) ? GROUP_COMPARABLES_NOTE : null
+}
 const OPEN_NOTE = 'Für dieses Mietverhältnis ist schon ein Verlangen offen. Öffnen Sie es im Fenster „Mieterhöhung“ des Mietverhältnisses.'
 // `minimum`: der Mindestbetrag der Übersicht in Cent (gemerkt), `null` ohne.
 export function groupResults(v: GroupValue, plan: RentIncreaseGroupPlan | null, minimum: number | null): GroupResult[] {
@@ -227,6 +235,8 @@ export function groupResults(v: GroupValue, plan: RentIncreaseGroupPlan | null, 
     const base = { tenancyId: m.tenancyId, amount: '', note: null, receivedOn: p?.receivedOn ?? null, effectiveFrom: p?.effectiveFrom ?? null, capBaseDay: p?.capBaseDay ?? null, maxCents: p?.maxCents ?? null, needs: p?.needs ?? [] }
     if (!p) return { ...base, status: 'pending', label: 'Wird gerechnet …', include: false, locked: true }
     if (entry?.open) return { ...base, status: 'open', label: 'Verlangen offen', note: OPEN_NOTE, include: false, locked: true }
+    // #1044: Die eigene Wohnung ist eine der Vergleichswohnungen; das Schreiben geht nur einzeln (Satz des Servers)
+    if (entry?.comparableProblem) return { ...base, status: 'blocked', label: 'Nur einzeln', note: entry.comparableProblem, include: false, locked: true }
     if (p.state === 'incomplete') return { ...base, status: 'missing', label: `Angaben fehlen: ${p.needs.map((n) => NEED_LABELS[n]).join(', ')}`, note: p.refusals[0] ?? p.reasons[0] ?? null, include: false, locked: true }
     const increase = p.newCents !== null && p.currentCents !== null ? p.newCents - p.currentCents : null
     if (p.state === 'blocked' || p.state === 'notApplicable' || increase === null || increase <= 0) {
@@ -245,9 +255,11 @@ export function groupResults(v: GroupValue, plan: RentIncreaseGroupPlan | null, 
 export function requestedProblems(v: GroupValue, plan: RentIncreaseGroupPlan | null): Problem<string>[] {
   const out: Problem<string>[] = []
   v.members.forEach((m, i) => {
-    const p = plan?.members.find((x) => x.tenancyId === m.tenancyId)?.plan
+    const entry = plan?.members.find((x) => x.tenancyId === m.tenancyId)
+    const p = entry?.plan
     const cents = m.requested.trim() === '' ? null : parseEuro(m.requested)
-    if (!p || cents === null || p.state !== 'blocked' || p.maxCents === null || p.currentCents === null) return
+    // Durchsicht zu #1044: Eine gesperrte Zeile (Verlangen offen, „Nur einzeln“) bekommt kein Schreiben
+    if (!p || entry?.open || entry?.comparableProblem || cents === null || p.state !== 'blocked' || p.maxCents === null || p.currentCents === null) return
     const short = cents > p.maxCents ? 'Zu hoch' : cents <= p.currentCents ? 'Zu niedrig' : null
     const reason = p.refusals[0]
     if (short && reason) out.push({ field: `members.${i}.requested`, short, text: `${m.tenantName}, Verlangte Miete: ${reason}` })
@@ -296,16 +308,28 @@ export const groupPrintTitle = (propertyNames: readonly string[]): string => `Mi
 
 export const MIXED_PAPER_NOTE = 'Die Objekte dieser Schreiben haben verschiedenes Briefpapier oder nur teils eines. In einem Druck geht nur ein Briefpapier, deshalb werden alle Schreiben ohne Briefpapier gedruckt, mit Absender von Mietfuchs; das Logo bleibt je Objekt. Mit Briefpapier drucken Sie ein Schreiben im Fenster „Mieterhöhung“ des Mietverhältnisses.'
 
+// Was ein Objekt für den gemeinsamen Druck geladen hat: die Gestaltung, wie sie gedruckt wird, und das Logo, wie es ohne
+// Briefpapier druckt (`logoWithoutPaper`, Durchsicht C1). Auf einem Briefpapier ohne Platz fällt das Logo weg; druckt die
+// Gruppe ohne Briefpapier, ist der Platz da.
+export type GroupDesign = PrintedDesign & { logoWithoutPaper: string | null }
+
 // Logo und Briefpapier je Objekt für einen gemeinsamen Druck. Ein Druck hat einen Seitenrand (mit Briefpapier keinen,
 // `PAPER_PAGE_CSS`) und Ränder des Briefpapiers; gedruckt wird deshalb mit Briefpapier nur, wenn alle Objekte dasselbe
-// haben (Papier, Folgeseiten, Ränder). Sonst alle ohne (`mixedPaper`, das Fenster sagt es); das Logo bleibt je Objekt.
-export function groupPrintDesigns(designs: Readonly<Record<string, PrintedDesign>>): { designs: Record<string, PrintedDesign>; paper: boolean; mixedPaper: boolean } {
+// haben (Papier, Folgeseiten, Ränder). Sonst alle ohne (`mixedPaper`, das Fenster sagt es); das Logo bleibt je Objekt,
+// auch eines, das auf dem Briefpapier keinen Platz hatte.
+export function groupPrintDesigns(designs: Readonly<Record<string, GroupDesign>>): { designs: Record<string, PrintedDesign>; paper: boolean; mixedPaper: boolean } {
   const all = Object.values(designs)
   const paperOf = (d: PrintedDesign) => JSON.stringify([d.paper, d.follow, d.margins])
   const first = all[0]
   const any = all.some((d) => d.paper !== null)
   const same = first !== undefined && all.every((d) => paperOf(d) === paperOf(first))
   if (!any || same) return { designs: { ...designs }, paper: any, mixedPaper: false }
-  const plain = Object.fromEntries(Object.entries(designs).map(([id, d]) => [id, { ...d, paper: null, follow: null, margins: null }]))
+  const plain = Object.fromEntries(Object.entries(designs).map(([id, d]) => [id, { ...d, logo: d.logoWithoutPaper, paper: null, follow: null, margins: null }]))
   return { designs: plain, paper: false, mixedPaper: true }
+}
+
+// Durchsicht C4: Was je Objekt nicht geladen werden konnte (Logo, Briefpapier oder die Einstellung selbst), mit dem Namen
+// des Objekts; gedruckt wird ohne, und das Fenster sagt es vor dem Druck. Leer, wenn alles da ist.
+export function groupDesignProblems(designs: Readonly<Record<string, Pick<PrintedDesign, 'failed'>>>, nameOf: (propertyId: string) => string): string[] {
+  return Object.entries(designs).flatMap(([id, d]) => (d.failed.length > 0 ? [`${nameOf(id) || 'Objekt'}: ${[...new Set(d.failed)].join(', ')}`] : []))
 }

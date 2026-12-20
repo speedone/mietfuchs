@@ -211,10 +211,12 @@ export async function updateDepositEntry(db: Database, id: string, body: unknown
     const kind = boundKind(merged)
     let after: DepositEntry = merged
     if (before.paymentId && kind) {
-      // Eine Zahlung aus der Abrechnung gilt keinem Monat (repository.ts); der Monat laut Verwendungszweck fällt dann weg.
-      // Eine Zahlung auf eine Forderung ebenso; ihre Forderung folgt der Verrechnung (#900).
+      // Jede Bestimmung, die zur neuen Art nicht passt, fällt weg (repository.ts lehnt sie sonst ab): der Monat laut
+      // Verwendungszweck außer bei Miete, „Für Abrechnung“ außer bei der Abrechnung (Integrationsdurchsicht 0.27). Die
+      // Forderung folgt der Verrechnung (#900).
       await replaceBoundPaymentIn(tx, before.paymentId, {
         date: merged.date, amountCents: merged.amountCents, kind, ...(kind !== 'rent' ? { designatedMonth: null } : {}),
+        ...(kind !== 'settlement' ? { designatedSettlement: null } : {}),
         designatedClaim: kind === 'tenantClaim' ? (merged.designatedClaim ?? null) : null,
       })
       after = { ...merged, paymentId: before.paymentId }

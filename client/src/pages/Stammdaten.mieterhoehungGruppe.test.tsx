@@ -60,12 +60,20 @@ let posted: { path: string; body: unknown }[] = []
 let urls: string[] = []
 // Durchsicht S1: die Antwort auf /api/letter-design erst, wenn der Test sie freigibt (`null`: sofort)
 let designGate: Promise<void> | null = null
+// Durchsicht C1, C4, C5: Logo und Briefpapier je Objekt (`null`: keines) und die Dateien, die fehlen (HEAD mit 404)
+let designOf: Record<string, unknown> = {}
+let missingFiles: string[] = []
+// Objekte, deren Anfrage nach Logo und Briefpapier scheitert (500)
+let designFails: string[] = []
 let createStatus = 201
 let planFails = 0
 beforeEach(() => {
   posted = []
   urls = []
   designGate = null
+  designOf = {}
+  missingFiles = []
+  designFails = []
   stored = {}
   createStatus = 201
   planFails = 0
@@ -77,15 +85,17 @@ beforeEach(() => {
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
     if (path === '/api/rent-increase-overview') return json({ today: '2026-11-20', comparisonCentsPerM2: null, rows, notResidential: 0 } satisfies RentIncreaseOverview)
     if (path === '/api/rent-increase-group/comparables') {
-      return json({ candidates: [], skipped: [{ unitId: 'u1', label: 'A, W1', reason: 'Gehört zu dieser Gruppe: Ihre Miete steigt in derselben Runde.' }] } satisfies RentComparableOffer)
+      // #1044: Die Wohnungen der Gruppe sind angeboten und gekennzeichnet
+      return json({ candidates: [{ unitId: 'u2', propertyName: 'A', sameProperty: true, unitName: 'W2', address: 'Weg 2', location: 'OG', areaM2: 60, centsPerM2: 1000, rentSince: '2020-01', equipment: '', increaseOpen: false, groupMember: true }], skipped: [] } satisfies RentComparableOffer)
     }
     if (path === '/api/rent-increase-group/plan') {
-      const body = JSON.parse(String(init?.body)) as { members: { tenancyId: string }[] }
+      const body = JSON.parse(String(init?.body)) as { members: { tenancyId: string }[]; letter?: { comparables?: { unitId?: string }[] } }
       posted.push({ path, body })
+      const ownW2 = body.letter?.comparables?.some((c) => c.unitId === 'u2') === true
       if (planFails > 0) { planFails--; return json({ error: 'Der Server ist gerade beschäftigt.' }, 500) }
       return json({
-        problem: null, senders: { 'objekt-1': null },
-        members: body.members.map((m) => ({ tenancyId: m.tenancyId, plan: (m as { requestedCents?: number | null }).requestedCents === 70000 ? planOf({ state: 'blocked', newCents: null, refusals: ['Die gewünschte Miete von 700,00 € liegt über dem Höchstbetrag. Verlangen können Sie höchstens 550,00 €.'] }) : m.tenancyId === 't2' ? planOf({ newCents: 60000, maxCents: 60000, comparison: { areaM2: 60, baseCentsPerM2: 950, features: [], operatingCostsCents: null } as unknown as RentIncreasePlanView['comparison'] }) : m.tenancyId === 't3' ? planOf({ state: 'blocked', refusals: ['Die Vergleichsmiete liegt nicht über der bisherigen Miete.'], maxCents: 50000, newCents: null }) : planOf({}), open: false })),
+        senders: { 'objekt-1': null },
+        members: body.members.map((m) => ({ tenancyId: m.tenancyId, plan: (m as { requestedCents?: number | null }).requestedCents === 70000 ? planOf({ state: 'blocked', newCents: null, refusals: ['Die gewünschte Miete von 700,00 € liegt über dem Höchstbetrag. Verlangen können Sie höchstens 550,00 €.'] }) : m.tenancyId === 't2' ? planOf({ newCents: 60000, maxCents: 60000, comparison: { areaM2: 60, baseCentsPerM2: 950, features: [], operatingCostsCents: null } as unknown as RentIncreasePlanView['comparison'] }) : m.tenancyId === 't3' ? planOf({ state: 'blocked', refusals: ['Die Vergleichsmiete liegt nicht über der bisherigen Miete.'], maxCents: 50000, newCents: null }) : planOf({}), open: false, comparableProblem: ownW2 && m.tenancyId === 't2' ? 'Die eigene Wohnung ist eine der Vergleichswohnungen (Vergleichswohnung 1: A, W2). Legen Sie dieses Schreiben einzeln mit anderen Vergleichswohnungen an.' : null })),
       } satisfies RentIncreaseGroupPlan)
     }
     if (path === '/api/rent-increase-group') {
@@ -104,8 +114,14 @@ beforeEach(() => {
     }
     if (path === '/api/letter-design') {
       if (designGate) await designGate
+      const forProperty = new URLSearchParams(url.split('?')[1] ?? '').get('property') ?? ''
+      if (designFails.includes(forProperty)) return json({ error: 'Der Server ist gerade beschäftigt.' }, 500)
+      const own = designOf[forProperty]
+      if (own) return json(own)
       return json({ installation: { logo: null, paper: null, paperNext: 'same', paperNextFile: null, margins: { top: 45, right: 20, bottom: 30, left: 25 } }, property: null })
     }
+    const file = /^\/api\/letter-design\/files\/(.+)$/.exec(path)
+    if (file) return new Response(null, { status: missingFiles.includes(decodeURIComponent(file[1] ?? '')) ? 404 : 200 })
     if (path === '/api/equipment') return json(EQUIPMENT)
     if (path === '/api/properties') return json([PROPERTY])
     return json([])
@@ -114,6 +130,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   document.body.classList.remove('print-rent-increase')
 })
 
@@ -158,15 +175,23 @@ function fill(drawer: HTMLElement) {
 
 test('#1044 Gruppe: Auswahl in der Übersicht, Ergebnis je Wohnung, alle in einem Schritt angelegt, „Öffnen“ und zurück', async () => {
   const drawer = await openGroup()
-  // Die Sperre ist zu sehen: die eigenen Wohnungen stehen nicht zur Auswahl
-  expect(await within(drawer).findByText(/Gehört zu dieser Gruppe/, undefined, SLOW)).toBeTruthy()
+  // Die Wohnungen der Gruppe stehen zur Auswahl, gekennzeichnet
+  const first = within(drawer).getAllByRole('group', { name: /^Vergleichswohnung \d/ })[0] ?? drawer
+  expect((await within(first).findByRole('option', { name: /^W2 .* · gehört zu dieser Gruppe$/ }, SLOW))).toBeTruthy()
   const result = within(drawer).getByRole('table', { name: 'Ergebnis je Wohnung' })
   const line = (name: string) => within(result).getByText(`A, ${name}`).closest('tr') ?? result
   await vi.waitFor(() => expect(line('W1').textContent).toContain(`+ ${fmtEuro(5000)} auf ${fmtEuro(55000)}`), SLOW)
-  // Durchsicht S4: Der gesperrte Knopf nennt seinen Grund
+  // Durchsicht S4: Der gesperrte Knopf nennt seinen Grund. Geprüft an einer Sperre, die bleibt (keine Zeile angehakt);
+  // „Wird neu gerechnet …“ allein ist ein Zwischenstand und verschwindet, sobald die Rechnung antwortet.
+  const rowBox = (name: string) => within(line(name)).getByRole('checkbox') as HTMLInputElement
+  fireEvent.click(rowBox('W1'))
+  fireEvent.click(rowBox('W2'))
   const early = within(drawer).getByRole('button', { name: /Schreiben als Entwurf anlegen$/ })
+  await vi.waitFor(() => expect(document.getElementById(early.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/^Keine Zeile ist zum Anlegen angehakt/), SLOW)
   expect((early as HTMLButtonElement).disabled).toBe(true)
-  expect(document.getElementById(early.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/\S/)
+  fireEvent.click(rowBox('W1'))
+  fireEvent.click(rowBox('W2'))
+  await vi.waitFor(() => expect(rowBox('W1').checked && rowBox('W2').checked).toBe(true), SLOW)
   expect(line('W3').textContent).toContain('Nicht möglich')
   expect(line('W3').textContent).toContain('Die Vergleichsmiete liegt nicht über der bisherigen Miete.')
   expect((within(line('W3')).getByRole('checkbox') as HTMLInputElement).disabled).toBe(true)
@@ -346,4 +371,110 @@ test('#1075 Durchsicht S2: eine verlangte Miete über dem Höchstbetrag hält da
   const create = await within(drawer).findByRole('button', { name: /Schreiben als Entwurf anlegen$/ }, SLOW)
   await vi.waitFor(() => expect(document.getElementById(create.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/^Anna Alt, Verlangte Miete: Die gewünschte Miete von 700,00 € liegt über dem Höchstbetrag/), SLOW)
   expect((create as HTMLButtonElement).disabled).toBe(true)
+})
+
+// Durchsicht C1, C4, C5 zu #1075: zwei Objekte, eines mit Briefpapier (Rand oben 45 mm: kein Platz für das Logo), eines
+// ohne. Die Liste sagt vor dem Druck, dass ohne Briefpapier gedruckt wird; gedruckt wird ohne Briefpapier, und das Logo,
+// das auf dem Papier keinen Platz hatte, kommt zurück. Fehlt eine Datei, sagt es die Liste, statt still ohne zu drucken.
+const design = (over: Record<string, unknown>) => ({
+  installation: { logo: null, paper: null, paperNext: 'same', paperNextFile: null, margins: { top: 45, right: 20, bottom: 30, left: 25 }, ...over }, property: null,
+})
+async function createdInTwoProperties() {
+  // Briefpapier druckt nur ein Browser, der Ränder je Druckseite wiederholt (Chromium, `canPagePaper`)
+  vi.stubGlobal('CSS', { supports: (property: string) => property === 'box-decoration-break' })
+  vi.spyOn(navigator, 'vendor', 'get').mockReturnValue('Google Inc.')
+  rows = [row(TENANCIES[0]!, 0), row(TENANCIES[1]!, 1, { propertyId: 'objekt-2', propertyName: 'B' }), ...rows.slice(2)]
+  const drawer = await openGroup()
+  for (const name of [/alle Änderungen der Kaltmiete in der Staffel/, /Alle sind Wohnraum/, /keine der Wohnungen gab es Fördermittel/, /In der Spalte „An“ stehen/]) {
+    fireEvent.click(within(drawer).getByRole('checkbox', { name }))
+  }
+  for (const box of within(drawer).getAllByRole('checkbox', { name: /Im Briefkopf sind alle Vermieter/ })) fireEvent.click(box)
+  within(drawer).getAllByRole('group', { name: /^Vergleichswohnung \d/ }).forEach((set, i) => {
+    fireEvent.change(within(set).getByLabelText(/^Anschrift/), { target: { value: `Weg ${i + 1}` } })
+    fireEvent.change(within(set).getByLabelText(/^Geschoss, Lage/), { target: { value: 'EG' } })
+    fireEvent.change(within(set).getByLabelText(/^Fläche m²/), { target: { value: '60' } })
+    fireEvent.change(within(set).getByLabelText(/^Miete je m² €/), { target: { value: '9,50' } })
+  })
+  for (const select of within(drawer).getAllByLabelText(/^Gibt es für die Gemeinde einen qualifizierten Mietspiegel/)) fireEvent.change(select, { target: { value: 'no' } })
+  const create = await within(drawer).findByRole('button', { name: '2 Schreiben als Entwurf anlegen' }, SLOW)
+  await vi.waitFor(() => expect((create as HTMLButtonElement).disabled).toBe(false), SLOW)
+  fireEvent.click(create)
+  await within(drawer).findByText('2 Schreiben als Entwurf angelegt', undefined, SLOW)
+  return drawer
+}
+
+test('#1075 Durchsicht C5 und C1: verschiedenes Briefpapier, die Liste sagt es, gedruckt wird ohne, und jedes Logo druckt', async () => {
+  window.print = vi.fn()
+  designOf = {
+    'objekt-1': design({ logo: { file: 'logo-a.png', type: 'png' }, paper: { file: 'papier-a.png', type: 'png' } }),
+    'objekt-2': design({ logo: { file: 'logo-b.png', type: 'png' } }),
+  }
+  const drawer = await createdInTwoProperties()
+  const print = within(drawer).getByRole('button', { name: 'Alle 2 Schreiben drucken' }) as HTMLButtonElement
+  await vi.waitFor(() => expect(print.disabled).toBe(false), SLOW)
+  expect(within(drawer).getByText('Ohne Briefpapier gedruckt')).toBeTruthy()
+  expect(within(drawer).queryByText(/Logo oder Briefpapier fehlt/)).toBeNull()
+  fireEvent.click(print)
+  await vi.waitFor(() => expect(window.print).toHaveBeenCalledTimes(1), SLOW)
+  const sheet = document.body.querySelector('.rent-increase-print') ?? expect.fail('kein Druck')
+  expect(sheet.classList.contains('paper-print')).toBe(false)
+  expect(sheet.querySelector('img.letter-paper')).toBeNull()
+  const logos = [...sheet.querySelectorAll(':scope > .rent-increase-print-item')].map((i) => i.querySelector('.letter-logo img, img.letter-logo')?.getAttribute('src') ?? null)
+  expect(logos).toEqual(['/api/letter-design/files/logo-a.png', '/api/letter-design/files/logo-b.png'])
+})
+
+test('#1075 Durchsicht C4: Fehlt das Logo eines Objekts, sagt es die Liste vor dem Druck', async () => {
+  window.print = vi.fn()
+  designOf = { 'objekt-2': design({ logo: { file: 'logo-b.png', type: 'png' } }) }
+  missingFiles = ['logo-b.png']
+  const drawer = await createdInTwoProperties()
+  const print = within(drawer).getByRole('button', { name: 'Alle 2 Schreiben drucken' }) as HTMLButtonElement
+  await vi.waitFor(() => expect(print.disabled).toBe(false), SLOW)
+  const notice = within(drawer).getByText('Logo oder Briefpapier fehlt').closest('.notice-item') ?? expect.fail('kein Hinweis')
+  expect(notice.textContent).toMatch(/B: Logo/)
+  expect(notice.textContent).not.toMatch(/A: /)
+  // Durchsicht Sollte 1: Ist die Datei wieder da, lädt „Erneut laden“ nach, ohne die Liste zu verlieren
+  missingFiles = []
+  fireEvent.click(within(notice as HTMLElement).getByRole('button', { name: 'Erneut laden' }))
+  await vi.waitFor(() => expect(within(drawer).queryByText('Logo oder Briefpapier fehlt')).toBeNull(), SLOW)
+  expect(within(drawer).getByRole('table', { name: 'Angelegte Schreiben' })).toBeTruthy()
+  await vi.waitFor(() => expect(print.disabled).toBe(false), SLOW)
+})
+
+// Durchsicht Sollte 2: auch eine Datei, die der Server als fehlend meldet, und eine Anfrage, die scheitert
+test('#1075 Durchsicht C4: fehlendes Briefpapier laut Server und eine gescheiterte Anfrage stehen in der Liste', async () => {
+  window.print = vi.fn()
+  designOf = { 'objekt-1': { ...design({}), missing: ['Briefpapier'] } }
+  designFails = ['objekt-2']
+  const drawer = await createdInTwoProperties()
+  const print = within(drawer).getByRole('button', { name: 'Alle 2 Schreiben drucken' }) as HTMLButtonElement
+  await vi.waitFor(() => expect(print.disabled).toBe(false), SLOW)
+  const notice = within(drawer).getByText('Logo oder Briefpapier fehlt').closest('.notice-item') ?? expect.fail('kein Hinweis')
+  expect(notice.textContent).toContain('A: Briefpapier; B: Logo und Briefpapier')
+})
+
+// Rückmeldung zu #1041: Eine Wohnung der Gruppe dient den anderen als Vergleich. Die Auswahl fragt mit allen Mitgliedern,
+// der Hinweis sagt, dass ihre laufende Miete zählt, und nur die Zeile der Wohnung selbst ist gesperrt.
+test('#1044 Vergleichswohnung aus der Gruppe: Hinweis, nur die eigene Zeile gesperrt, die anderen gehen', async () => {
+  const drawer = await openGroup()
+  await vi.waitFor(() => expect(urls.some((u) => u.startsWith('/api/rent-increase-group/comparables?tenancies=') && decodeURIComponent(u).endsWith('t1,t2,t3'))).toBe(true), SLOW)
+  fill(drawer)
+  const first = within(drawer).getAllByRole('group', { name: /^Vergleichswohnung \d/ })[0] ?? drawer
+  const select = await within(first).findByLabelText('Aus Ihrem Bestand', undefined, SLOW)
+  fireEvent.change(select, { target: { value: 'u2' } })
+  expect(within(drawer).getByText(/Eine Vergleichswohnung gehört zu dieser Gruppe\. Genannt wird ihre laufende Miete/)).toBeTruthy()
+  const result = within(drawer).getByRole('table', { name: 'Ergebnis je Wohnung' })
+  const line = (name: string) => within(result).getByText(`A, ${name}`).closest('tr') ?? result
+  await vi.waitFor(() => expect(line('W2').textContent).toContain('Nur einzeln'), SLOW)
+  expect(line('W2').textContent).toContain('Legen Sie dieses Schreiben einzeln mit anderen Vergleichswohnungen an.')
+  expect((within(line('W2')).getByRole('checkbox') as HTMLInputElement).disabled).toBe(true)
+  // Die Auswahl fragt weiter mit allen Mitgliedern, auch wenn eine Zeile nicht angehakt ist
+  expect(urls.filter((u) => u.startsWith('/api/rent-increase-group/comparables?')).every((u) => decodeURIComponent(u).endsWith('t1,t2,t3'))).toBe(true)
+  // W1 bekommt sein Schreiben
+  const create = await within(drawer).findByRole('button', { name: 'Ein Schreiben als Entwurf anlegen' }, SLOW)
+  await vi.waitFor(() => expect((create as HTMLButtonElement).disabled).toBe(false), SLOW)
+  fireEvent.click(create)
+  await within(drawer).findByText(/^(1|Ein) Schreiben als Entwurf angelegt/, undefined, SLOW)
+  const sent = posted.filter((p) => p.path === '/api/rent-increase-group').at(-1)?.body as { members: { tenancyId: string; include: boolean }[] }
+  expect(sent.members.filter((m) => m.include).map((m) => m.tenancyId)).toEqual(['t1'])
 })

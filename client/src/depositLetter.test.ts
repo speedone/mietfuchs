@@ -10,7 +10,7 @@ const PROPERTY = { name: 'Haus Birke', address: 'Lindenweg 12, 12345 Musterstadt
 const TENANCY = { tenantName: 'Erika Mustermann', correspondenceAddress: 'Neue Straße 5, 99999 Anderswo', letterSalutation: 'Sehr geehrte Frau Mustermann' }
 const SETTLEMENT: DepositSettlement = {
   rows: [{ label: 'Eingang', cents: 240000, date: '2022-01-05' }],
-  balanceCents: 240000, hold: { cents: 30000, note: 'Nebenkosten 2025' }, payoutCents: 210000, lastStatement: null, lastHeatingStatement: null, pending: [], claims: [], beyondDeposit: null,
+  balanceCents: 240000, hold: { cents: 30000, note: 'Nebenkosten 2025' }, payoutCents: 210000, lastStatement: null, lastHeatingStatement: null, pending: [], claims: [], beyondDeposit: null, credits: [], creditCents: 0, creditText: null,
 }
 const view = (over: Partial<Parameters<typeof depositLetterView>[0]> = {}) =>
   depositLetterView({ tenancy: TENANCY, end: '2025-12-31', unitName: 'EG links', property: PROPERTY, landlord: LANDLORD, settlement: SETTLEMENT, today: '2026-01-15', ...over })
