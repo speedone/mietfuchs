@@ -1743,7 +1743,8 @@ Cockpit und Hinweis der Steuer.
   „Aus der Kaution verrechnet“) und merkt sie in `payment_id`. Mietkonto und Steuer zählen sie über den Weg der
   Zahlungen, keine eigene Regel: Ein Rückstand aus dem Vorjahr landet so bei „Mieten für frühere Jahre“, die
   Nachzahlung bei den Zahlungen aus der Abrechnung. Betrag, Datum, Art und Mietverhältnis der Zahlung ändert nur die
-  Buchung (`guardPayment` → `BoundPaymentError`, 409); `replaceBoundPaymentIn` zieht sie nach. Wechselt der Zweck
+  Buchung (`guardPayment` → `BoundPaymentError`, 409); `replaceBoundPaymentIn` zieht sie nach; `updateDepositEntry`
+  leert dabei jede Bestimmung, die zur neuen Art nicht passt (Monat, Abrechnung, Forderung). Wechselt der Zweck
   weg von Miete/Abrechnung, wird der Verweis erst geleert und dann die Zahlung gelöscht (sonst nähme der Fremdschlüssel
   die Buchung mit). `GET /api/payments` kennzeichnet sie mit `fromDeposit` (`PaymentListItem`, keine Spalte); das
   Mietkonto sperrt dann Art und zeigt den Vermerk.
@@ -3010,6 +3011,9 @@ Mieteinnahmen der Steuer sehen sie deshalb nicht; `readPayments` im Repository l
 
 - **Stand** ([tenantClaims.ts](tenantClaims.ts), `tenantClaimsView`, `GET /api/tenant-claims?property=`): je Forderung
   Betrag (`tenantCents` der Kleinreparatur), Zahlungen und offen; `stale` sind Zahlungen, deren Ziel fehlt (bleiben gebucht).
+  Offen unter 0 ist zu viel gezahlt (etwa nach einer später erfassten früheren Kleinreparatur desselben Jahres): Mietkonto
+  und Zahlungsfenster sagen „zu viel gezahlt, zu erstatten“ („Erstattung anlegen“: negative Zahlung derselben Art), die Aufstellung zum Auszug nennt es als Schuld des Vermieters
+  und rechnet es gegen offene Forderungen (bewegt kein Geld), und es hält den Ordner („Kann weg“) wie eine offene Forderung.
   `GET /api/payments` liefert beide Arten, `GET /api/bank/tenant-claims` die Forderungen aller Objekte für den Kontoauszug.
 - **Prüfen** (`claimDesignationProblem` in repository.ts, ebenso `planBankLinks`): Bestimmung in gültiger Form, Ziel
   vorhanden und am Mietverhältnis der Zahlung.

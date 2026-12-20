@@ -168,7 +168,7 @@ export function paymentBody(form: PaymentForm): Checked<PaymentBody, PaymentFiel
 // verschwand sie ohne Hinweis und wurde doppelt erfasst (Bedienwege #991).
 export function savedText(body: Pick<PaymentBody, 'amountCents' | 'kind'> & { date?: string }, shownYear?: number): string {
   const text = body.kind === 'tenantClaim'
-    ? `Zahlung auf die Forderung über ${fmtEuro(body.amountCents)} angelegt.`
+    ? body.amountCents < 0 ? `Erstattung auf die Forderung über ${fmtEuro(-body.amountCents)} angelegt.` : `Zahlung auf die Forderung über ${fmtEuro(body.amountCents)} angelegt.`
     : body.kind === 'settlement'
     ? body.amountCents < 0
       ? `Guthaben aus der Abrechnung über ${fmtEuro(-body.amountCents)} angelegt.`
@@ -323,8 +323,8 @@ export function claimDesignationOptions(
   selected: string,
 ): { value: string; label: string }[] {
   // Auf einen Mietrückstand aus einem anderen Programm wird hier nichts gezahlt (#900; der Server lehnt ab).
-  const own = claims.filter((c) => c.tenancyId === tenancyId && (c.designation === selected || (c.openCents > 0 && c.kind !== 'arrears')))
-    .map((c) => ({ value: c.designation, label: `${c.label} (${c.openCents > 0 ? `offen ${fmtEuro(c.openCents)}` : c.openCents < 0 ? `zu viel gezahlt ${fmtEuro(-c.openCents)}` : 'beglichen'})` }))
+  const own = claims.filter((c) => c.tenancyId === tenancyId && (c.designation === selected || (c.openCents !== 0 && c.kind !== 'arrears')))
+    .map((c) => ({ value: c.designation, label: `${c.label} (${c.openCents > 0 ? `offen ${fmtEuro(c.openCents)}` : c.openCents < 0 ? `zu viel gezahlt, zu erstatten ${fmtEuro(-c.openCents)}` : 'beglichen'})` }))
   const missing = selected !== '' && !own.some((o) => o.value === selected) ? [{ value: selected, label: 'eine Forderung, die es so nicht mehr gibt' }] : []
   return [{ value: '', label: NO_CLAIM_CHOSEN }, ...own, ...missing]
 }
