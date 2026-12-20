@@ -8,6 +8,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Geändert
 
+- Mieterhöhung: Das Fenster „Mieterhöhung“ lehnt als Vergleichswohnung die Wohnung des Mietverhältnisses selbst ab
+  (auch ein Zimmer darin oder die Wohnung um ein Zimmer), mit Grund; bisher ging sie durch
+  ([#1044](https://github.com/speedone/mietfuchs/issues/1044)).
 - Mieterhöhung: Steht in der Kaltmiete-Staffel schon eine künftige Erhöhung wegen Modernisierung, schlägt das Fenster
   „Mieterhöhung“ bei der Vergleichsmiete als frühestes Wirksamwerden den Monat danach vor, statt die Erhöhung zu sperren;
   ein selbst gewählter früherer Monat wird weiter abgelehnt. Bei einer Indexmiete beruht die Miete danach auf der
@@ -37,6 +40,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#1010](https://github.com/speedone/mietfuchs/issues/1010)).
 ### Hinzugefügt
 
+- Mieterhöhung für mehrere Wohnungen: In „Mieterhöhungen im Überblick“ wählen Sie Mietverhältnisse aus und bilden mit
+  „Gruppe bilden“ eine Gruppe. Die drei Vergleichswohnungen und die Bestätigungen tragen Sie einmal ein, je Wohnung nur
+  ihre Merkmale, ihre Ausstattung und den Empfänger. Vor dem Anlegen steht je Wohnung der mögliche Mehrbetrag, „Nicht möglich“ mit Grund
+  oder „Unter … Mehrbetrag“; angelegt werden alle Schreiben in einem Schritt oder keines. Jedes bleibt ein eigenes
+  Verlangen mit eigener Rechnung, wie aus dem Fenster „Mieterhöhung“; eine Wohnung der Gruppe dient nicht als
+  Vergleichswohnung. Eine Staffelmiete kommt in die Gruppe, sobald ihre letzte Stufe vorbei ist
+  ([#1044](https://github.com/speedone/mietfuchs/issues/1044)).
 - Mieterhöhung: „Mieterhöhungen im Überblick“ im Reiter „Mietverhältnisse“ der Stammdaten zeigt je laufendem
   Mietverhältnis Kaltmiete und je m², seit wann die Fristen laufen, den frühesten Zugang und das Wirksamwerden, die
   Kappungsgrenze mit dem Spielraum und den möglichen Mehrbetrag, für ein Objekt oder alle. Gerechnet wird wie im Fenster

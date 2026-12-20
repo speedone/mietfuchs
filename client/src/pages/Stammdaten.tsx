@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { CaretakerTask, CostItem, CostModel, HeatingModel, PaymentMethod, SelfSupplyKind, DepositEntry, DepositForm, DepositStatementInfo, DepositStatus, HeatingPlant, InterimGapStatus, Meter, MeterType, PaymentListItem, Reading, Settings, Tenancy, Unit, UnitDependents, UnitKind, UnitUsage } from '../types'
+import type { CaretakerTask, CostItem, CostModel, HeatingModel, PaymentMethod, SelfSupplyKind, DepositEntry, DepositForm, DepositStatementInfo, DepositStatus, HeatingPlant, InterimGapStatus, Meter, MeterType, PaymentListItem, Reading, RentIncreaseOverviewRow, RentIncreaseView, Settings, Tenancy, Unit, UnitDependents, UnitKind, UnitUsage } from '../types'
 import { tenantNumberBody, tenantNumberClash, tenantNumberLine } from '../tenantNumber'
 import { asPaymentMethod, debitWithoutIban, PAYMENT_METHOD_HINT, PAYMENT_METHOD_NO_IBAN, PAYMENT_METHOD_OPTIONS, paymentMethodOf } from '../paymentMethod'
 import { useTenantNumbers } from '../useTenantNumbers'
@@ -44,6 +44,7 @@ import NoteReader from '../components/NoteReader'
 import TenancyFileDrawer from '../components/TenancyFileDrawer'
 import RentIncreaseDrawer, { type RentIncreaseKept } from '../components/RentIncreaseDrawer'
 import RentIncreaseOverviewDrawer from '../components/RentIncreaseOverviewDrawer'
+import RentIncreaseGroupDrawer from '../components/RentIncreaseGroupDrawer'
 import { useSwitchTo } from '../period'
 import VatConvertDrawer from '../components/VatConvertDrawer'
 import { conversionContext, pendingConversion } from '../../../shared/vatConvert.ts'
@@ -345,6 +346,10 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
   const [overviewOpen, setOverviewOpen] = useState(false)
   const [overviewReturn, setOverviewReturn] = useState(false)
   const [overviewComparison, setOverviewComparison] = useState('')
+  // #1044: die Gruppe aus der Übersicht (gewählte Zeilen, Mindestbetrag); beim Schließen zurück in die Übersicht. Nach dem
+  // Anlegen die Schreiben (`created`); `away`: das Fenster „Mieterhöhung“ eines davon ist offen, sein Schließen führt zur
+  // Liste zurück (Durchsicht S10).
+  const [group, setGroup] = useState<{ rows: RentIncreaseOverviewRow[]; minimum: number | null; created: RentIncreaseView[] | null; away: boolean } | null>(null)
   const switchTo = useSwitchTo()
   const backToRentIncrease = (savedId: string | null) => {
     if (!rentIncreaseKept) return
@@ -355,6 +360,23 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
       return
     }
     setRentIncreaseFor(rentIncreaseKept.tenancyId)
+  }
+  // „Mieterhöhung“ einer Zeile der Übersicht oder „Öffnen“ nach dem Anlegen einer Gruppe (#1044): das Fenster des
+  // Mietverhältnisses, beim Schließen zurück in die Übersicht
+  // `close` schließt das Fenster, aus dem es kommt, erst wenn es weitergeht (ein abgelehnter Wechsel lässt es offen).
+  const openFromOverview = async (row: RentIncreaseOverviewRow, close: () => void) => {
+    if (row.propertyId !== propertyId) {
+      // Ein anderes Objekt: wechseln (fragt bei offenem Formular) und wie aus dem Cockpit springen
+      if (!(await switchTo(row.propertyId, undefined))) return
+      toast(`Objekt gewechselt: „${row.propertyName}“`, 'info')
+      close()
+      // Die Seite hängt mit dem Objekt neu ein: Der Rückweg reist mit dem Sprung (Durchsicht S4)
+      onNavigate?.('stammdaten', { kind: 'rentIncrease', tenancyId: row.tenancyId, back: { comparison: overviewComparison } })
+      return
+    }
+    close()
+    setOverviewReturn(true)
+    setRentIncreaseFor(row.tenancyId)
   }
   const tenFormOpen = tenForm !== null
   // „Mieterwechsel stattdessen“ (#991 Schritt 3, Durchsicht): erst die Heizanlagen (scheitert das, bleibt das Formular
@@ -1829,6 +1851,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
           property={property} settings={settings} onClose={() => {
             setRentIncreaseFor(null)
             setRentIncreaseKept(null)
+            // #1044: aus der Liste der angelegten Schreiben gekommen, dorthin zurück
+            if (group?.away) { setGroup({ ...group, away: false }); return }
             // #1067: aus der Übersicht gekommen, dorthin zurück (sie lädt neu: ein angelegter Entwurf steht dann als offen da)
             if (overviewReturn) { setOverviewReturn(false); setOverviewOpen(true) }
           }}
@@ -1849,21 +1873,22 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
       {overviewOpen && (
         <RentIncreaseOverviewDrawer comparisonText={overviewComparison} onComparisonText={setOverviewComparison}
           onClose={() => setOverviewOpen(false)}
+          onGroup={(rows, minimum) => { setOverviewOpen(false); setGroup({ rows, minimum, created: null, away: false }) }}
+          onOpen={(row) => void openFromOverview(row, () => setOverviewOpen(false))} />
+      )}
+
+      {group && !group.away && (
+        <RentIncreaseGroupDrawer rows={group.rows} minimum={group.minimum} created={group.created}
+          onCreated={(created) => setGroup((g) => (g ? { ...g, created } : g))}
+          onClose={() => { setGroup(null); setOverviewOpen(true) }}
           onOpen={(row) => {
-            void (async () => {
-              if (row.propertyId !== propertyId) {
-                // Ein anderes Objekt: wechseln (fragt bei offenem Formular) und wie aus dem Cockpit springen
-                if (!(await switchTo(row.propertyId, undefined))) return
-                toast(`Objekt gewechselt: „${row.propertyName}“`, 'info')
-                setOverviewOpen(false)
-                // Die Seite hängt mit dem Objekt neu ein: Der Rückweg reist mit dem Sprung (Durchsicht S4)
-                onNavigate?.('stammdaten', { kind: 'rentIncrease', tenancyId: row.tenancyId, back: { comparison: overviewComparison } })
-                return
-              }
-              setOverviewOpen(false)
-              setOverviewReturn(true)
+            // Im selben Objekt: zurück zur Liste; ein anderes Objekt hängt die Seite neu ein, dann zurück in die Übersicht
+            if (row.propertyId === propertyId) {
+              setGroup((g) => (g ? { ...g, away: true } : g))
               setRentIncreaseFor(row.tenancyId)
-            })()
+              return
+            }
+            void openFromOverview(row, () => setGroup(null))
           }} />
       )}
 

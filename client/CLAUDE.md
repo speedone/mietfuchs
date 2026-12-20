@@ -669,7 +669,20 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   „Nur ab … € Mehrbetrag im Monat“ ist Ansicht, gemerkt (`MINIMUM_STORAGE_KEY`), Vorgabe leer. „Mieterhöhung“ je Zeile
   schließt die Übersicht und öffnet das Fenster; beim Schließen des Fensters kommt die Übersicht zurück (`overviewReturn`,
   auch über „Hier beheben“), neu geladen. Eine Zeile eines anderen Objekts wechselt das Objekt (`useSwitchTo`) und springt
-  mit `{ kind: 'rentIncrease' }`. #1044 setzt hier mit einer Auswahlspalte an (Schlüssel `tenancyId`).
+  mit `{ kind: 'rentIncrease' }`.
+- **Mieterhöhung für mehrere Wohnungen** (#1044, [RentIncreaseGroupDrawer.tsx](src/components/RentIncreaseGroupDrawer.tsx),
+  Zustand und Rümpfe in [rentIncreaseGroupForm.ts](src/rentIncreaseGroupForm.ts)): Kästchen in der ersten Zelle der
+  Übersicht ab zwei wählbaren Zeilen (`groupSelectable` nennt den Grund am gesperrten), `SelectAllRow` und „Gruppe bilden
+  (N)“ (`groupSelectionProblem`); der Grund eines gesperrten Kästchens steht auch sichtbar in der Spalte „Stand“.
+  Stammdaten hält die Gruppe (`group` samt `created`), Schließen führt zurück in die Übersicht, „Öffnen“ nach dem Anlegen in
+  das Fenster „Mieterhöhung“ und dessen Schließen zurück zur Liste (`away`; ein anderes Objekt über `openFromOverview`). Gelesen wird mit `rentIncreaseRequest` und
+  `rentLetterInput` wie im Fenster; Meldungen je Mitglied `members.N.…`, je Objekt `properties.ID.…`. Gerechnet wird nach
+  einer Pause auf dem Server (`groupPlanBody`, ohne das Schreiben); „Ergebnis je Wohnung“ aus `groupResults` mit dem
+  Mindestbetrag der Übersicht (darunter vorgegeben aus, einschaltbar; „Nicht möglich“, „Angaben fehlen“ und „Verlangen
+  offen“ gesperrt). Je Zeile die Warnungen des Fensters (`groupMemberWarnings`, `rentLetterWarnings`). Angelegt wird erst
+  mit der Rechnung zu den jetzigen Eingaben (`answered`); der gesperrte Knopf nennt seinen Grund. Was nicht angehakt ist,
+  hält mit seinen Eingaben nichts auf. Unter „Merkmale“ je Zeile die Ausstattung der Wohnung (#1052,
+  `RentEquipmentSection` wie im Fenster, `equipmentIds` je Mitglied, Voreinstellung keine).
 - **Müllmeldung** (#964, [WasteReportDrawer.tsx](src/components/WasteReportDrawer.tsx), Texte in
   [wasteReportView.ts](src/wasteReportView.ts)): „Müllmeldung …“ in `OccupancyEntry` neben der Belegung, oben rechts im Reiter „Wohnungen“. Das Fenster
   lädt `GET /api/waste-report` (Jahr als `YearField`, Vorjahr vorbelegt; „Gezählt am“ aus `wasteDayOptions`, 1 bis 31;

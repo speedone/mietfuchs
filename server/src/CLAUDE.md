@@ -886,7 +886,8 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
   um. Die Oberfläche nennt das Objekt auch beim Anlegen (dritter Wächter in client/src/pages/objektBeimAendern.test.tsx). Ohne Prüfung, mit Grund: `/api/properties/:id/…` (die Kennung ist das
   Objekt), Auswertungen (am Beleg, Objekt fest nach der ersten Buchung, `placeAssessment`), Belege, Kontoauszug, Rechtswerte, KI, Verlauf,
   Vorversionen, Geräte (installationsweit), `/api/settlement/:period/…` und `/api/rentledger/:year/…` (Objekt nur aus
-  `?property=`), Anschreiben je Mietverhältnis (`letterTarget` prüft schon), `/api/invoices/:number/*` (die Nummer nennt Objekt und Mietverhältnis selbst, das Archiv gilt installationsweit und bleibt auch nach dem Löschen des Objekts). Eine Ablehnung schreibt nichts und legt
+  `?property=`), Anschreiben je Mietverhältnis (`letterTarget` prüft schon), `/api/rent-increase-group…` (#1044, die
+  Mitglieder nennen ihre Mietverhältnisse selbst und gehören oft zu mehreren Objekten), `/api/invoices/:number/*` (die Nummer nennt Objekt und Mietverhältnis selbst, das Archiv gilt installationsweit und bleibt auch nach dem Löschen des Objekts). Eine Ablehnung schreibt nichts und legt
   keinen Schritt im Verlauf an (api-objekte.test.ts, api-mieterhoehung-schreiben.test.ts).
 - **Einstellungen**: Name und Adresse gehören zum Objekt (`settings.house_name`/`address` stehen
   nur noch für den eingefrorenen Eingang da). Vermieter, IBAN und Zahlungsfrist sind in `settings`
@@ -2294,8 +2295,28 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   und Steuer aus dem Gemerkten); offene Verlangen (`withIncreases`) danach aus `rent_increases`. Beweis der Gleichheit:
   rent-increase-uebersicht.test.ts (Invariante über zufällige Staffeln) und api-mieterhoehung-uebersicht.test.ts (Route
   gegen `POST …/rent-increase/plan`). `euro`/`areaText` mit festem `Intl.NumberFormat` statt `toLocaleString` je Aufruf:
-  gleicher Text, ein Zehntel der Zeit (500 Mietverhältnisse rund 65 ms statt 0,7 s). #1044 (Gruppen) rechnet je
-  ausgewähltem Mietverhältnis mit `planEarliestRentIncrease` und der gemeinsamen Vergleichsmiete.
+  gleicher Text, ein Zehntel der Zeit (500 Mietverhältnisse rund 65 ms statt 0,7 s).
+- **Mieterhöhung für mehrere Wohnungen** (#1044, Entwurf docs/superpowers/specs/2026-12-21-mieterhoehung-gruppe-design.md,
+  [rentIncreaseGroup.ts](rentIncreaseGroup.ts)): **Die Gruppe wird nicht gespeichert** (keine Tabelle, keine Migration);
+  jedes Schreiben ist ein gewöhnlicher Entwurf in `rent_increases` mit eigener eingefrorener Grundlage. Je Mitglied
+  `groupMemberRequest` (gemeinsam: Zugang, die drei Bestätigungen, Vergleichsmiete; je Objekt die Kappungsgrenze; je
+  Mitglied Merkmale, Miete am Stichtag, enthaltene Betriebskosten) und `planEarliestRentIncrease`, angelegt mit
+  `frozenGroupRequest` (der gerechnete Zugang fest): dieselbe Rechnung wie das Fenster, bewiesen in
+  rent-increase-gruppe.test.ts und api-mieterhoehung-gruppe.test.ts. Verlangt wird der Höchstbetrag. Routen:
+  `GET /api/rent-increase-group/comparables?tenancies=` (`rentComparablesOf` mit `groupUnitIds`),
+  `POST /api/rent-increase-group/plan` (lesend, je Mitglied Plan mit Marke und `open`, `problem`, `senders` je Objekt) und
+  `POST /api/rent-increase-group` (ein `writeData`, eine Transaktion: alle oder keiner, ein Schritt im Verlauf; 409 bei
+  alter Marke mit den Namen oder offenem Verlangen). Entwürfe über `rentIncreaseDraftOf` (index.ts, auch vom Fenster, samt der
+  gewählten Ausstattung #1052: `equipmentIds` je Mitglied, dieselben Regeln, kein zweiter Weg), die Quellen
+  (`rentDraftSourcesOf`) einmal je Anfrage. **Sperre** (`groupComparableProblem`, Regel von Mietfuchs, kein
+  Gesetz): Eine Vergleichswohnung aus dem Bestand darf keine Wohnung eines angehakten Mitglieds sein, kein Zimmer darin
+  und nicht die Wohnung um ein Zimmer (`groupTakenUnitIds`); das Fenster „Mieterhöhung“ lehnt seit #1044 ebenso die eigene
+  Wohnung ab (`mode: 'single'`). Nur Vergleichsmiete: freie Miete und eine Staffelmiete nach ihrer letzten Stufe, gemessen am Zugang der Gruppe (ohne
+  Angabe heute), während der Laufzeit gesperrt mit dem Satz des Fensters (§ 557a Abs. 2 Satz 2 BGB, `groupShapeProblem`,
+  Integrationsdurchsicht S2; die Auswahl in der Übersicht misst am `today` der Übersicht), Zimmer und Wohnungen nicht
+  gemischt, höchstens `GROUP_MAX_MEMBERS`. Ein qualifizierter Mietspiegel geht nicht in der Gruppe
+  (`GROUP_QUALIFIED_SURVEY` in shared/rentIncreaseGroup.ts): Seine Einordnung ist je Wohnung verschieden. Im Generator des
+  Rücksprungs (testing/revertFlows.ts) als eigener Schritt.
 
 ## Kontoauszug (#188)
 

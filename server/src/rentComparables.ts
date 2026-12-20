@@ -33,6 +33,9 @@ export type RentComparablesInput = {
   // #1041: die Ausstattung aller Objekte (Vorschlag für das freie Feld) und die Mietverhältnisse mit offenem Verlangen
   equipment?: readonly (Pick<Equipment, 'unitId' | 'kind' | 'label' | 'quantity' | 'installedOn' | 'removedOn' | 'ownership' | 'tenantReimbursed'> & Partial<Pick<Equipment, 'propertyId' | 'answers'>>)[]
   openIncreaseTenancyIds?: ReadonlySet<string>
+  // #1044: die Wohnungen einer Gruppe (`groupTakenUnitIds`, rentIncreaseGroup.ts); sie dienen in derselben Runde nicht als
+  // Vergleich und stehen unter „nicht angeboten“. Fehlt außerhalb einer Gruppe.
+  groupUnitIds?: ReadonlySet<string>
 }
 
 // #1041: Die Ausstattung einer Vergleichswohnung als Vorschlag, wie sie das Fenster in das freie Feld übernimmt: was heute
@@ -100,6 +103,10 @@ export function rentComparablesOf(input: RentComparablesInput): RentComparableOf
     const propertyName = property?.name ?? ''
     const label = propertyName === '' ? u.name : `${propertyName}, ${u.name}`
     const skip = (reason: string) => skipped.push({ unitId: u.id, label, reason })
+    if (input.groupUnitIds?.has(u.id)) {
+      skip('Gehört zu dieser Gruppe: Ihre Miete steigt in derselben Runde.')
+      continue
+    }
     if (t.costModel === 'inclusive' || t.heatingModel === 'inclusive') {
       skip('Inklusivmiete: Die Miete enthält Betriebskosten, die Nettokaltmiete je m² geht daraus nicht hervor.')
       continue

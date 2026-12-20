@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest'
 import { applyTable } from './tableView'
 import { fmtEuro } from './api'
-import { capNote, comparisonCents, increaseText, minimumCents, minimumProblem, overviewSpec, overviewViewRows, readMinimum } from './rentIncreaseOverview'
+import { capNote, comparisonCents, groupSelectable, groupSelectionProblem, increaseText, minimumCents, minimumProblem, overviewSpec, overviewViewRows, readMinimum } from './rentIncreaseOverview'
 import type { RentIncreaseOverviewRow } from '../../shared/types.ts'
 
 const cap = (limitCents: number) => ({ capDate: '2024-02-01', baseDay: '2024-02-01', baseCents: 50000, baseSource: 'schedule' as const, percent: 20, reduced: false, modernizationCents: 0, limitCents })
@@ -97,4 +97,26 @@ test('#1067 Durchsicht: Ohne Vergleichsmiete sagt „Jetzt möglich“, dass die
 test('#1067 Durchsicht S3: Die Kappungsgrenze nennt ihren Satz, ohne Angabe am Objekt mit dem Hinweis', () => {
   expect(capNote(overviewRow({}))).toBe('mit 20 %')
   expect(capNote(overviewRow({ rentCapUnknown: true, cap: { ...cap(57500), percent: 15, reduced: true } }))).toBe('mit 15 %, Verordnung am Objekt nicht angegeben')
+})
+
+// ---------- #1044: Auswahl für eine Gruppe ----------
+
+test('#1044 Auswahl: wählbar ist eine Vergleichsmiete, die gehen kann oder der nur eine Angabe der Zeile fehlt; sonst der Grund', () => {
+  for (const over of [{ status: 'now' }, { status: 'later' }, { status: 'notAbove', reason: 'x' }, { status: 'missing', needs: ['rentAtCapDate'] }, { status: 'missing', needs: ['operatingCosts', 'comparisonRent'] }] as Partial<RentIncreaseOverviewRow>[]) {
+    expect(groupSelectable(overviewRow(over), '2026-11-20'), JSON.stringify(over)).toBeNull()
+  }
+  expect(groupSelectable(overviewRow({ status: 'index', rentKind: 'index' }), '2026-11-20')).toBe('Indexmiete: Sie passen sie einzeln im Fenster „Mieterhöhung“ an.')
+  // Integrationsdurchsicht S2: Staffelmiete nur während der Laufzeit gesperrt, mit dem Satz des Fensters; nach der
+  // letzten Stufe wählbar wie im Fenster
+  expect(groupSelectable(overviewRow({ status: 'later', rentKind: 'staggered', staggeredLastFrom: '2027-01' }), '2026-11-20')).toBe('Staffelmiete: Während der Laufzeit der Staffelmiete ist eine Erhöhung bis zur Vergleichsmiete ausgeschlossen (§ 557a Abs. 2 Satz 2 BGB). Die letzte Stufe gilt ab Januar 2027.')
+  expect(groupSelectable(overviewRow({ status: 'now', rentKind: 'staggered', staggeredLastFrom: '2025-01' }), '2026-11-20')).toBeNull()
+  expect(groupSelectable(overviewRow({ status: 'excluded', reason: 'Der Vertrag schließt Mieterhöhungen aus.' }), '2026-11-20')).toBe('Ausgeschlossen: Der Vertrag schließt Mieterhöhungen aus.')
+  expect(groupSelectable(overviewRow({ status: 'open', openIncrease: { status: 'draft', effectiveFrom: '2027-02' } }), '2026-11-20')).toBe('Für dieses Mietverhältnis ist schon ein Verlangen offen.')
+  expect(groupSelectable(overviewRow({ status: 'missing', rentKind: null, needs: ['rentKind'] }), '2026-11-20')).toBe('Angaben fehlen: Art der Miete. Ergänzen Sie sie am Mietverhältnis.')
+})
+
+test('#1044 Gruppe bilden: mindestens zwei, Zimmer und Wohnungen nicht gemischt', () => {
+  expect(groupSelectionProblem([overviewRow({ tenancyId: 'a' })])).toBe('Wählen Sie mindestens zwei Mietverhältnisse.')
+  expect(groupSelectionProblem([overviewRow({ tenancyId: 'a' }), overviewRow({ tenancyId: 'b' })])).toBeNull()
+  expect(groupSelectionProblem([overviewRow({ tenancyId: 'a' }), overviewRow({ tenancyId: 'b', room: true })])).toBe('Zimmer und Wohnungen haben verschiedene Vergleichswohnungen; bilden Sie je eine Gruppe.')
 })

@@ -162,3 +162,31 @@ export function capNote(r: Pick<RentIncreaseOverviewRow, 'cap' | 'rentCapUnknown
   if (r.cap === null) return null
   return `mit ${r.cap.percent} %${r.rentCapUnknown ? ', Verordnung am Objekt nicht angegeben' : ''}`
 }
+
+// ---------- #1044: Auswahl für eine Gruppe mit gemeinsamen Vergleichswohnungen ----------
+
+// Was die Gruppe selbst angibt (Vergleichsmiete) oder je Zeile nachträgt (Miete am Stichtag, Betriebskostenanteil).
+const GROUP_NEEDS: ReadonlySet<RentIncreaseNeed> = new Set<RentIncreaseNeed>(['comparisonRent', 'rentAtCapDate', 'operatingCosts'])
+// Ob eine Zeile in eine Gruppe kann; sonst der Grund als Satz (am Kästchen und für Vorleser). Wählbar: eine Erhöhung auf
+// die Vergleichsmiete, die gehen kann oder der nur eine Angabe fehlt, die die Gruppe liefert. „Nicht möglich“ bleibt
+// wählbar, weil die Vergleichsmiete der Gruppe oder ein Zuschlag den Höchstbetrag noch heben kann. Eine Staffelmiete
+// schließt die Erhöhung nur während ihrer Laufzeit aus (§ 557a Abs. 2 Satz 2 BGB, Integrationsdurchsicht S2): Ist die
+// letzte Stufe vorbei, ist sie wählbar wie im Fenster; davor sperrt sie mit dem Satz des Fensters (`planComparison`).
+export function groupSelectable(r: RentIncreaseOverviewRow, today: string): string | null {
+  if (r.status === 'open') return 'Für dieses Mietverhältnis ist schon ein Verlangen offen.'
+  if (r.rentKind === 'index') return 'Indexmiete: Sie passen sie einzeln im Fenster „Mieterhöhung“ an.'
+  if (r.rentKind === 'staggered' && r.staggeredLastFrom !== null && today.slice(0, 7) <= r.staggeredLastFrom) {
+    return `Staffelmiete: Während der Laufzeit der Staffelmiete ist eine Erhöhung bis zur Vergleichsmiete ausgeschlossen (§ 557a Abs. 2 Satz 2 BGB). Die letzte Stufe gilt ab ${monthLabel(r.staggeredLastFrom)}.`
+  }
+  if (r.status === 'excluded') return `Ausgeschlossen: ${r.reason ?? 'Eine Erhöhung ist nicht möglich.'}`
+  const other = r.needs.filter((n) => !GROUP_NEEDS.has(n))
+  if ((r.rentKind !== 'free' && r.rentKind !== 'staggered') || other.length > 0) return `Angaben fehlen: ${(other.length > 0 ? other : ['rentKind' as const]).map((n) => NEED_LABELS[n]).join(', ')}. Ergänzen Sie sie am Mietverhältnis.`
+  return null
+}
+// Ob „Gruppe bilden“ mit dieser Auswahl geht (der Server prüft dasselbe noch einmal).
+export function groupSelectionProblem(rows: readonly Pick<RentIncreaseOverviewRow, 'tenancyId' | 'room'>[]): string | null {
+  if (rows.length < 2) return 'Wählen Sie mindestens zwei Mietverhältnisse.'
+  const rooms = rows.filter((r) => r.room).length
+  if (rooms > 0 && rooms < rows.length) return 'Zimmer und Wohnungen haben verschiedene Vergleichswohnungen; bilden Sie je eine Gruppe.'
+  return null
+}
