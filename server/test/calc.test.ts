@@ -2894,7 +2894,7 @@ test('Invariante: die Reihenfolge der Datensätze und Staffeleinträge ändert k
     const fall = `Fall ${i}\n${JSON.stringify(db)}`
     const vorwaerts = allFour(db)
     const rueckwaerts = allFour(reversedDb(db))
-    const sentences = new Set(['text', 'warnings', 'steps'])
+    const sentences = new Set(['text', 'finding', 'todo', 'reason', 'warnings', 'steps'])
     assert.deepEqual(asSet(rueckwaerts.settlement, sentences), asSet(vorwaerts.settlement, sentences), `${fall}: Abrechnung`)
     assert.deepEqual(asSet(rueckwaerts.ledger, sentences), asSet(vorwaerts.ledger, sentences), `${fall}: Mietkonto`)
     assert.deepEqual(asSet(rueckwaerts.tax, sentences), asSet(vorwaerts.tax, sentences), `${fall}: Steuer`)

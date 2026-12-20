@@ -14,6 +14,7 @@
 import { co2CostsBefore, co2EbevFactors, co2Price, co2PriceEts } from '../../shared/law/co2kostaufg.ts'
 import { coversDate, law, lawOverridable, yearStart, type LawLog } from '../../shared/law/register.ts'
 import { ustgGasHeatNetworkRate, ustgStandardRate } from '../../shared/law/ustg.ts'
+import { FINDING, TODO } from './noticeParts.ts'
 import type { FuelDelivery, HeatingEnergy } from '../../shared/types.ts'
 
 export type PlausibilityDelivery = Pick<FuelDelivery, 'id' | 'label' | 'invoiceDate' | 'deliveredAt' | 'invoiceFrom' | 'invoiceTo' | 'quantity' | 'quantityUnit' | 'energyKwh' | 'gasBasis' | 'emissionsKg' | 'co2CostCents' | 'estimated'>
@@ -145,7 +146,7 @@ export function co2Plausibility(d: PlausibilityDelivery, energy: HeatingEnergy, 
 
 const euroPerT = (v: number): string => `${v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €/t`
 
-// Der Text des Hinweises. Bei einer Spanne nennt er beide Enden und die Preise; bei Fernwärme mit Anteil
+// Der Text des Hinweises, mit den Marken der Gliederung (#1014, noticeParts.ts). Bei einer Spanne nennt er beide Enden und die Preise; bei Fernwärme mit Anteil
 // aus dem Emissionshandel ist ein Preis mehr als Jahre im Befund. Genannt werden der niedrigste und der
 // höchste Preis und Steuersatz, aus denen die Spanne entsteht.
 export function plausibilityText(f: PlausibilityFinding, fmtCents: (c: number) => string): string {
@@ -154,7 +155,7 @@ export function plausibilityText(f: PlausibilityFinding, fmtCents: (c: number) =
       ? 'Weniger kg können richtig sein, wenn der Lieferant für einen anerkannten Biomasseanteil (etwa Bio-Erdgas oder Bioheizöl) keine Emissionen ansetzt; dann sollte die Rechnung den Anteil nennen. '
       : ''
     return `„${f.label}“: ${de(f.emissionsKg, 2)} kg CO₂ passen nicht zu ${f.basis}. Mit den Standardwerten der Emissionsberichterstattungsverordnung 2030 (EBeV 2030) wären es ${de(f.expectedKg, 2)} kg. ${bio}` +
-      'Bitte prüfen Sie die Angaben der Rechnung, auch ob Brennwert oder Heizwert gemeint ist (§ 3 Abs. 1 und 2 CO2KostAufG). Mietfuchs rechnet mit den kg der Rechnung.'
+      `${TODO}Bitte prüfen Sie die Angaben der Rechnung, auch ob Brennwert oder Heizwert gemeint ist (§ 3 Abs. 1 und 2 CO2KostAufG). ${FINDING}Mietfuchs rechnet mit den kg der Rechnung.`
   }
   const expected = f.lowCents === f.highCents ? `wären es ${fmtCents(f.lowCents)}` : `wären es zwischen ${fmtCents(f.lowCents)} und ${fmtCents(f.highCents)}`
   const ets = f.prices.length > f.years.length ? ', mit dem Durchschnittspreis des Emissionshandels' : ''
@@ -164,5 +165,5 @@ export function plausibilityText(f: PlausibilityFinding, fmtCents: (c: number) =
   const priceText = `${lo === hi ? euroPerT(lo) : `${euroPerT(lo)} bis ${euroPerT(hi)}`} (${years}${ets})`
   const vatText = f.vat.length > 1 ? `${Math.min(...f.vat)} bis ${Math.max(...f.vat)}` : String(f.vat[0] ?? '')
   return `„${f.label}“: Die CO₂-Kosten von ${fmtCents(f.co2CostCents)} passen nicht zu ${de(f.emissionsKg, 2)} kg CO₂: Bei ${priceText} zuzüglich ${vatText} % Umsatzsteuer ${expected}. ` +
-    'Bitte prüfen Sie die Angaben der Rechnung, etwa ob die Umsatzsteuer enthalten ist (§ 3 Abs. 3 CO2KostAufG). Mietfuchs rechnet mit den CO₂-Kosten der Rechnung.'
+    `${TODO}Bitte prüfen Sie die Angaben der Rechnung, etwa ob die Umsatzsteuer enthalten ist (§ 3 Abs. 3 CO2KostAufG). ${FINDING}Mietfuchs rechnet mit den CO₂-Kosten der Rechnung.`
 }

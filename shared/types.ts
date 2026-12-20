@@ -2006,7 +2006,14 @@ export type Notice = {
   code: string
   level: NoticeLevel
   title: string
+  // Der ganze Text, wie er vor #1014 stand; ihn lesen Warnungen, Cockpit, Gruppen je Mieter und eingefrorene Stände.
   text: string
+  // #1014: dieselben Sätze wie `text`, aufgeteilt in Befund, was zu tun ist (fehlt, wenn nichts) und Begründung mit
+  // Fundstellen (fehlt, wenn keine). Optional, weil Hinweise einer vorher abgeschlossenen Abrechnung und die übrigen
+  // Quellen (Rechnung, Seite Abrechnung) sie nicht tragen; die Oberfläche zerlegt dann `text` wie bisher.
+  finding?: string
+  todo?: string
+  reason?: string
   subject?: NoticeSubject
   // Code im Regelverzeichnis, wenn der Hinweis auf einer Rechtsregel beruht
   rule?: string

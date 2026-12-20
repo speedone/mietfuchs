@@ -10,6 +10,7 @@
 //
 // Geprüft werden nur die Messdienstpositionen des Topfs, also die mit Einzelbeträgen; eine
 // Gutschrift des Versorgers oder eine Wartung daneben gehört nicht zur Abrechnung des Messdienstes.
+import { NO_MARKS, type TextMarks } from './noticeText.ts'
 
 export type ProbeItem = { amountCents: number; tenancyAmounts?: Readonly<Record<string, number>> | null; selfAmounts?: Readonly<Record<string, number>> | null }
 export type ProbeInput = { deducted: boolean; items: readonly ProbeItem[]; usersTotalCents: number; landlordCents: number; unitsCount: number; approx: boolean }
@@ -48,9 +49,10 @@ export const enclosedWay = (homeowners = false): string =>
 // Warum die Probe mit einem Sammelbetrag nicht aufgehen kann, für Karte und Meldung. `names`: die Positionen mit dem
 // Haken, schon in Anführungszeichen und verbunden. Bei „nur ausgewiesen“ passt der Sammelbetrag gar nicht: Dann muss
 // Mietfuchs den Anteil des Vermieters abziehen, und das geht nur an einer Position ohne Wasser.
-export const includesWaterProbeText = (names: string, several: boolean, homeowners = false): string =>
-  `${names} ${several ? 'enthalten' : 'enthält'} nach Ihrer Angabe auch Kaltwasser und Abwasser; die Probe vergleicht den Betrag aber mit den Kosten für Heizung und Warmwasser allein und kann so nicht aufgehen. ` +
-  `Hat ${homeowners ? 'die Gemeinschaft' : 'der Messdienst'} den CO₂-Anteil des Vermieters vor der Verteilung abgezogen, wählen Sie auf der Seite Heizkosten in der Karte „CO₂-Kosten“ ${enclosedWay(homeowners)}. ` +
+// `m`: die Marken der Gliederung (#1014), nur im Hinweis der Berechnung.
+export const includesWaterProbeText = (names: string, several: boolean, homeowners = false, m: TextMarks = NO_MARKS): string =>
+  `${m.finding}${names} ${several ? 'enthalten' : 'enthält'} nach Ihrer Angabe auch Kaltwasser und Abwasser; die Probe vergleicht den Betrag aber mit den Kosten für Heizung und Warmwasser allein und kann so nicht aufgehen. ` +
+  `${m.todo}Hat ${homeowners ? 'die Gemeinschaft' : 'der Messdienst'} den CO₂-Anteil des Vermieters vor der Verteilung abgezogen, wählen Sie auf der Seite Heizkosten in der Karte „CO₂-Kosten“ ${enclosedWay(homeowners)}. ` +
   'Weist die Abrechnung den Anteil nur aus, passt der Sammelbetrag nicht: Erfassen Sie dann Heizung und Warmwasser und das Wasser als getrennte Positionen, damit Mietfuchs den Anteil des Vermieters abziehen kann.'
 // Der Zusatz zum Steuerrat bei „liegt bei“ (Durchsicht M2), wortgleich in Hinweis, Karte, Lexikon und Anleitung.
 export const ENCLOSED_SELF_USED = 'Setzen Sie den CO₂-Anteil des Vermieters als Werbungskosten an, tragen Sie den Eigenbetrag Ihrer selbst bewohnten Wohnung um den Teil erhöht ein, der auf sie entfällt; er ist privat.'

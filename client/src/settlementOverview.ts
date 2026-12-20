@@ -7,7 +7,7 @@ import { chooseLetterBlocks, endsBefore } from '../../shared/letter.ts'
 import { monthName } from '../../shared/monthlyInfo.ts'
 import { withheldNote } from '../../shared/adjustRules.ts'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
-import { isAction, PROTECTED, sentences } from './noticeText'
+import { isAction, PROTECTED, sentences } from '../../shared/noticeText.ts'
 import { notSettledReason } from '../../shared/notSettledReason.ts'
 import { undistributedItems, type Undistributed } from './undistributed'
 import type { SettlementTotals } from '../../shared/settlementTotals.ts'
@@ -16,8 +16,12 @@ export type CheckList = { errors: Notice[]; warnings: Notice[]; hints: Notice[];
 
 // Ein stiller Hinweis: keiner seiner Sätze trägt einen Betrag, eine Prozentzahl, ein Datum, eine Kürzung oder eine
 // Aufforderung. Erkannt wie in noticeText.ts (`PROTECTED`, `isAction`), keine zweite Regel.
+// #1014: Ein gegliederter Hinweis ist still, wenn er nichts zu tun hat und kein Satz eine Zahl oder Kürzung trägt; ob ein
+// Satz auffordert, sagt dann sein Teil und nicht `isAction`.
 export function isQuietHint(n: Notice): boolean {
-  return (n.level === 'hint' || n.level === 'info') && sentences(n.text).every((s) => !PROTECTED.test(s) && !isAction(s))
+  if (n.level !== 'hint' && n.level !== 'info') return false
+  if (n.finding) return !n.todo && sentences(n.text).every((s) => !PROTECTED.test(s))
+  return sentences(n.text).every((s) => !PROTECTED.test(s) && !isAction(s))
 }
 
 // Fehler, Warnungen und Hinweise mit Betrag, Kürzung oder Aufforderung stehen offen wie im Baustein Notice (eingeklappt
