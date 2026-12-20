@@ -229,3 +229,27 @@ test('Briefpapier: eine fehlende Datei meldet die Liste, statt sie zu nennen (Du
     s.stop()
   }
 })
+
+// Durchsicht zu #1075 (Könnte 4): Hat das Objekt eine eigene Gestaltung, gilt die Vorgabe dort nicht. Eine fehlende Datei
+// der Vorgabe meldete die Liste trotzdem, und Abrechnung und Mieterhöhung warnten, obwohl alles druckt.
+test('Briefpapier: gemeldet wird nur, was in der geltenden Gestaltung fehlt', async () => {
+  const s = await startServer()
+  try {
+    const [house] = await s.api<Property[]>('/api/properties')
+    const id = house?.id ?? assert.fail('kein Objekt')
+    assert.equal((await put(s, '/api/letter-design', { paper: 'new' }, { paper: [PDF, 'p.pdf'] })).status, 200)
+    const paper = fileOf((await designs(s)).installation, 'paper')
+    assert.equal((await put(s, `/api/properties/${id}/letter-design`, { own: true, paper: 'remove', logo: 'new' }, { logo: [PNG, 'a.png'] })).status, 200)
+    fs.rmSync(path.join(dir(s), paper))
+    // Ohne Objekt gilt die Vorgabe: Ihr Briefpapier fehlt
+    assert.deepEqual((await designs(s)).missing, ['Briefpapier'])
+    // Mit eigener Gestaltung gilt die Vorgabe nicht: nichts zu melden
+    assert.equal((await designs(s, id)).missing, undefined)
+    // Fehlt eine Datei der eigenen, wird sie gemeldet
+    const own = (await designs(s, id)).property ?? assert.fail('keine eigene Gestaltung')
+    fs.rmSync(path.join(dir(s), fileOf(own, 'logo')))
+    assert.deepEqual((await designs(s, id)).missing, ['Logo'])
+  } finally {
+    s.stop()
+  }
+})

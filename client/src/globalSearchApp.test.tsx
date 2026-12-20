@@ -34,7 +34,17 @@ const FOUND: SearchResponse = {
   groups: [{ kind: 'tenancy', total: 1, hits: [{ kind: 'tenancy', id: 't-b', propertyId: 'objekt-2', propertyName: 'Am Bach 3', title: 'Jürgen Müller', detail: 'Wohnung 3 · seit 04/2024', tier: 1 }] }],
 }
 
+// Die Antwort der Suche erst, wenn der Test sie freigibt (`null`: sofort)
+let searchGate: Promise<void> | null = null
+
+// Ein Treffer in einem Objekt, das es nicht mehr gibt: Der Sprung bricht ab
+const GONE: SearchResponse = {
+  query: 'weg',
+  groups: [{ kind: 'tenancy', total: 1, hits: [{ kind: 'tenancy', id: 't-x', propertyId: 'objekt-9', propertyName: 'Weggezogen 1', title: 'Wegner', detail: 'Wohnung 9', tier: 1 }] }],
+}
+
 beforeEach(() => {
+  searchGate = null
   try { localStorage.clear() } catch { /* ohne Speicher nichts zu räumen */ }
   try { sessionStorage.clear() } catch { /* ebenso */ }
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
@@ -42,7 +52,8 @@ beforeEach(() => {
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
     const [path = '', query = ''] = url.split('?')
     const property = new URLSearchParams(query).get('property')
-    if (path === '/api/search') return json(new URLSearchParams(query).get('q') === 'mueller' ? FOUND : { query: '', groups: [] })
+    if (path === '/api/search' && searchGate) await searchGate
+    if (path === '/api/search') return json(new URLSearchParams(query).get('q') === 'mueller' ? FOUND : new URLSearchParams(query).get('q') === 'weg' ? GONE : { query: '', groups: [] })
     if (path.startsWith('/api/settlement/')) return json(SETTLEMENT)
     if (path === '/api/properties') return json(PROPERTIES)
     if (path === '/api/settings') return json({ landlordName: '', iban: '', paymentDeadlineDays: 30 })
@@ -132,4 +143,40 @@ test('Sprung auf die schon offene Seite: Fokus auf ihrem Titel, nicht auf body',
   fireEvent.submit(box.closest('form') ?? expect.fail('kein Formular'))
   await waitFor(() => expect(dialog()).toBeNull())
   await waitFor(() => expect(document.activeElement).toBe(title), SLOW)
+})
+
+// Unter Last scheiterte der Test darüber gelegentlich: Kam Enter vor der Antwort der Suche, sprang das Fenster erst mit
+// ihr, aus einem Effekt. Der Fokus stand dann noch im Feld des geschlossenen Fensters (blur wirkt dort nicht), der Titel
+// bekam ihn deshalb nicht, und mit dem Fenster verschwand das Feld: Der Fokus landete auf <body>.
+test('Sprung auf die schon offene Seite mit Enter vor der Antwort der Suche: Fokus auf ihrem Titel', async () => {
+  render(<App />)
+  fireEvent.click(within(await sidebar()).getByRole('button', { name: /Zähler/ }))
+  const title = await screen.findByRole('heading', { level: 1, name: /^Zähler/ }, SLOW)
+  let release = () => {}
+  searchGate = new Promise<void>((r) => { release = r })
+  fireEvent.click(within(await sidebar()).getByRole('button', { name: /^Suchen …/ }))
+  const box = await screen.findByRole('combobox', { name: 'Suchen' })
+  fireEvent.change(box, { target: { value: 'zaehler' } })
+  await screen.findByRole('option', { name: /^Zähler/ }, SLOW)
+  fireEvent.submit(box.closest('form') ?? expect.fail('kein Formular'))
+  expect(dialog()).not.toBeNull()
+  release()
+  await waitFor(() => expect(dialog()).toBeNull())
+  await waitFor(() => expect(document.activeElement).toBe(title), SLOW)
+})
+
+// Durchsicht (Könnte 5): Bricht der Sprung ab und stand der Fokus noch im Feld des geschlossenen Fensters, ging er an
+// <body>; er geht an den Knopf „Suchen …“ zurück.
+test('Abgebrochener Sprung: Fokus auf dem Knopf „Suchen …“, nicht auf body', async () => {
+  render(<App />)
+  const nav = await sidebar()
+  const button = within(nav).getByRole('button', { name: /^Suchen …/ })
+  fireEvent.click(button)
+  const box = await screen.findByRole('combobox', { name: 'Suchen' })
+  fireEvent.change(box, { target: { value: 'weg' } })
+  await screen.findByRole('option', { name: /Wegner/ }, SLOW)
+  fireEvent.submit(box.closest('form') ?? expect.fail('kein Formular'))
+  expect(await screen.findByText('Das Objekt dieses Treffers gibt es nicht mehr.', undefined, SLOW)).toBeTruthy()
+  await waitFor(() => expect(dialog()).toBeNull())
+  await waitFor(() => expect(document.activeElement).toBe(button), SLOW)
 })

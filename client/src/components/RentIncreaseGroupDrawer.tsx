@@ -17,7 +17,7 @@ import {
   qualifiedSurveyOptions, SEVERAL_LANDLORDS_LABEL, takeComparable, type RentLetterValue,
 } from '../rentIncreaseLetterForm'
 import {
-  followGroupComparables, groupBodies, groupMemberWarnings, groupPlanBody, groupPrintable, groupPrintDesigns, groupPrintQuestion, groupPrintTitle, groupResults, groupStart, includedCount, includesOf, MIXED_PAPER_NOTE, requestedProblems,
+  followGroupComparables, groupBodies, groupComparablesNote, groupDesignProblems, groupMemberWarnings, groupPlanBody, groupPrintable, groupPrintDesigns, groupPrintQuestion, groupPrintTitle, groupResults, groupStart, includedCount, includesOf, MIXED_PAPER_NOTE, requestedProblems,
   type GroupMemberValue, type GroupPropertyValue, type GroupValue,
 } from '../rentIncreaseGroupForm'
 import Drawer from './Drawer'
@@ -112,8 +112,8 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
   }, [planKey, created, round, setError, clearErrors])
   const pending = settled !== value || planKey === null || answered !== planKey
 
-  // Die Auswahl „Aus Ihrem Bestand“ ohne die Wohnungen, die ein Schreiben bekommen (Sperre, Abschnitt 3)
-  const chosenIds = value.members.filter((m) => plan === null || includes.get(m.tenancyId) !== false).map((m) => m.tenancyId).join(',')
+  // Die Auswahl „Aus Ihrem Bestand“ mit allen Mitgliedern: Ihre Wohnungen sind angeboten und gekennzeichnet (Abschnitt 3)
+  const chosenIds = value.members.map((m) => m.tenancyId).join(',')
   const [offer, setOffer] = useState<RentComparableOffer | null>(null)
   const [offerError, setOfferError] = useState<string | null>(null)
   useEffect(() => {
@@ -128,6 +128,7 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
   const senders = plan?.senders ?? {}
   const count = includedCount(results)
   const letterForOptions: Pick<RentLetterValue, 'justification' | 'comparables'> = { justification: 'comparables', comparables: value.comparables }
+  const groupNote = groupComparablesNote(offer?.candidates ?? null, value.comparables)
   const sourceLine = comparablesSourceLine(value, { ...groupStartLetter, ...letterForOptions })
 
   async function create() {
@@ -137,7 +138,7 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
       errors.report([...('problems' in checked ? checked.problems : []), ...refused])
       return
     }
-    if (!plan || plan.problem) return
+    if (!plan) return
     const tokens = new Map(plan.members.map((m) => [m.tenancyId, m.plan.token]))
     setBusy(true)
     try {
@@ -170,14 +171,12 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
     )
   }
 
-  const blocked = plan?.problem ?? null
   // Warum nichts anzulegen ist (Durchsicht S4, wie im Fenster „Mieterhöhung“: der Grund am gesperrten Knopf)
   const firstPlanProblem = 'problems' in planBody ? planBody.problems[0]?.text ?? null : null
   const firstRefused = requestedProblems(value, plan)[0]?.text ?? null
   const unavailable = busy ? null
     : settled === value && firstPlanProblem !== null ? `Die Rechnung wartet auf Ihre Eingaben: ${firstPlanProblem}`
     : pending ? (plan === null ? 'Wird gerechnet …' : 'Wird neu gerechnet …')
-    : blocked !== null ? 'Eine Vergleichswohnung gehört zur Gruppe; wählen Sie eine andere (siehe oben).'
     : firstRefused !== null ? firstRefused
     : count === 0 ? 'Keine Zeile ist zum Anlegen angehakt. Ergänzen Sie fehlende Angaben oder haken Sie eine Zeile an.'
     : null
@@ -254,6 +253,7 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
             </fieldset>
           )
         })}
+        {groupNote && <p className="muted m-0">{groupNote}</p>}
         <div className="field-grid">
           <Field label={<><Term id="comparisonRent">Vergleichsmiete</Term> je m² €</>} hint="Gilt für alle Wohnungen der Gruppe; ihre Merkmale schlagen je Wohnung zu oder ab." {...errors.field('comparison')}>
             <input value={value.comparison} inputMode="decimal" onChange={(e) => update((old) => ({ ...old, comparison: e.target.value }))} />
@@ -312,7 +312,6 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
 
       <section aria-label="Ergebnis je Wohnung" className="grid gap-2">
         <h3>Ergebnis je Wohnung</h3>
-        {blocked && <NoticeBox level="warning" title="So lässt sich nichts anlegen">{blocked}</NoticeBox>}
         <Table className="stacked" aria-label="Ergebnis je Wohnung">
           <thead>
             <tr>
@@ -484,12 +483,17 @@ function CreatedList({ created, rows, onOpen }: {
   const propertyOf = (x: { tenancyId: string }) => tenancyRow(x.tenancyId)?.propertyId ?? null
   const propertyIds = [...new Set(created.map(propertyOf).filter((id): id is string => id !== null))]
   const [loaded, setLoaded] = useState<Record<string, LetterDesignState>>({})
+  // „Erneut laden“ (Durchsicht C4): neue Loader, die Liste bleibt
+  const [designRound, setDesignRound] = useState(0)
+  const reloadDesigns = () => { setLoaded({}); setDesignRound((n) => n + 1) }
   const onLoaded = useCallback((id: string, d: LetterDesignState) => setLoaded((old) => ({ ...old, [id]: d })), [])
   // Durchsicht S1: erst, wenn jedes Objekt seine Gestaltung geladen hat (der Loader meldet jeden Stand)
   const ready = propertyIds.every((id) => loaded[id]?.ready === true)
   const plan = groupPrintDesigns(loaded)
   const skipped = Object.values(loaded).some((d) => d.paperSkipped)
   const logoNote = logoPrintNote(Object.values(loaded).find((d) => d.logoSpace !== null)?.logoSpace ?? null)
+  // Durchsicht C4: Was sich nicht laden ließ, steht vor dem Druck da, statt still ohne zu drucken
+  const designProblems = groupDesignProblems(loaded, (id) => rows.find((r) => r.propertyId === id)?.propertyName ?? '')
   const [printing, setPrinting] = useState<{ round: number; increases: RentIncreaseView[] } | null>(null)
   const [busy, setBusy] = useState(false)
   const reasonId = useId()
@@ -520,7 +524,7 @@ function CreatedList({ created, rows, onOpen }: {
   const unavailable = busy ? null : !ready ? 'Logo und Briefpapier werden geladen …' : null
   return (
     <>
-      {propertyIds.map((id) => <LetterDesignLoader key={id} propertyId={id} onLoaded={onLoaded} />)}
+      {propertyIds.map((id) => <LetterDesignLoader key={`${id}:${designRound}`} propertyId={id} onLoaded={onLoaded} />)}
       <p>Jedes Schreiben ist ein eigenes Verlangen mit eigener Grundlage. Drucken Sie alle auf einmal oder jedes einzeln im Fenster „Mieterhöhung“ des Mietverhältnisses; dort vermerken Sie es als versendet. Versandt werden kann es nur zum Zugang, mit dem es gerechnet ist.</p>
       <div className="flex gap-2 flex-wrap items-center">
         <button type="button" className="btn" disabled={busy || unavailable !== null} aria-describedby={unavailable !== null ? reasonId : undefined} onClick={() => void printAll()}>
@@ -532,6 +536,10 @@ function CreatedList({ created, rows, onOpen }: {
       {plan.mixedPaper && <NoticeBox level="info" title="Ohne Briefpapier gedruckt">{MIXED_PAPER_NOTE}</NoticeBox>}
       {skipped && !plan.mixedPaper && <NoticeBox level="info" title="Briefpapier druckt dieser Browser nicht">{PAPER_BROWSER_NOTE}</NoticeBox>}
       {logoNote && plan.paper && <NoticeBox level="info" title={logoNote.title} action={logoNote.text} />}
+      {designProblems.length > 0 && (
+        <NoticeBox level="warning" title="Logo oder Briefpapier fehlt" fix={{ label: 'Erneut laden', onClick: reloadDesigns }}
+          action={`${designProblems.join('; ')}. Gedruckt wird ohne. Fehlt eine Datei im Datenordner (etwa nach der Rückkehr zu einer früheren Sicherung), wählen Sie sie im Fenster „Logo und Briefpapier“ neu: in den Einstellungen, für ein einzelnes Objekt auf der Seite Abrechnung unter „Mehr“. Danach laden Sie hier erneut.`} />
+      )}
       <Table className="stacked" aria-label="Angelegte Schreiben">
         <thead><tr><th>Wohnung</th><th>Mieter</th><th>Zugang</th><th>Wirksam ab</th><th className="no-print"><span className="sr-only">Aktion</span></th></tr></thead>
         <tbody>
