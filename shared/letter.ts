@@ -844,7 +844,14 @@ function firstById<T extends { id: string }>(list: readonly T[] | undefined): Ma
 // neuer Stand). Eine Liste, die nicht eingefroren ist, könnte sich ändern; dann wird der Index jedes Mal gebaut.
 const indexCache = new WeakMap<object, { tenancies: object, units: object | undefined, index: LetterIndex }>()
 // Liste und Einträge eingefroren (wie der Bestand, deepFreeze); die Felder darunter liest der Index nicht als Objekte.
-const deeplyFrozen = (list: readonly object[]): boolean => Object.isFrozen(list) && list.every((x) => Object.isFrozen(x))
+// Einmal geprüft gilt es für immer: Eine eingefrorene Liste eingefrorener Einträge kann sich nicht mehr ändern.
+const verifiedFrozen = new WeakSet<object>()
+const deeplyFrozen = (list: readonly object[]): boolean => {
+  if (verifiedFrozen.has(list)) return true
+  if (!Object.isFrozen(list) || !list.every((x) => Object.isFrozen(x))) return false
+  verifiedFrozen.add(list)
+  return true
+}
 function letterIndexOf(src: Pick<LetterSource, 'tenancies' | 'units' | 'costItems'>): LetterIndex {
   const items = src.costItems
   const frozen = items !== undefined && deeplyFrozen(items) && deeplyFrozen(src.tenancies) && (src.units === undefined || deeplyFrozen(src.units))

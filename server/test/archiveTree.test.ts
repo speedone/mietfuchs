@@ -282,3 +282,23 @@ test('Baum (#893): Meldungen in eigener Gruppe, am Gerät mit „Meldung:“, be
   assert.equal(findNode(plain, 'requests:p1'), null)
   assert.equal(findNode(plain, 'requests:u1'), null)
 })
+
+// #651: bei 50 Objekten 13.000 Belege mit Position und 2.300 Mietverhältnisse. Je Beleg wurden alle Mietverhältnisse
+// in eine Tabelle gelegt und alle Arbeiten durchsucht (2,3 s auf der Seite Unterlagen). Das Ergebnis bleibt, wo jeder
+// Beleg steht; hier nur die Zeit.
+test('#651: Baum mit 13.000 Belegen und 2.300 Mietverhältnissen in deutlich unter einer Sekunde', () => {
+  const properties = Array.from({ length: 50 }, (_, p) => property(`p${p}`, `Haus ${p}`))
+  const units = Array.from({ length: 500 }, (_, i) => unit(`u${i}`, `p${i % 50}`, `W ${i}`))
+  const tenancies = Array.from({ length: 2300 }, (_, i) => ({ id: `t${i}`, unitId: `u${i % 500}`, tenantName: `M ${i}`, start: '2020-01-01', end: null }))
+  const costItems = Array.from({ length: 13000 }, (_, i) => ({
+    id: `c${i}`, propertyId: `p${i % 50}`, category: 'Wasser', description: `Pos ${i}`, amountCents: 100, invoiceFile: `f${i}.pdf`,
+    tenancyAmounts: { [`t${i % 2300}`]: 100 },
+  }))
+  const works = Array.from({ length: 300 }, (_, i) => ({ id: `w${i}`, propertyId: `p${i % 50}`, unitId: null, equipmentId: null, damageId: null, kind: 'repair' as const, doneOn: '2025-01-01', costItemIds: [`c${i * 40}`] }))
+  const uploads = costItems.map((c) => upload(c.invoiceFile))
+  const t = performance.now()
+  const tree = buildArchiveTree(input({ properties, units, tenancies, works, uploads, costItems }), { today: TODAY })
+  const ms = performance.now() - t
+  for (const p of properties) must(tree, `property:${p.id}`)
+  assert.ok(ms < 1000, `${Math.round(ms)} ms`)
+})
