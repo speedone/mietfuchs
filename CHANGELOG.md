@@ -8,6 +8,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Geändert
 
+- Mieterhöhung: Das Fenster „Mieterhöhung“ lehnt als Vergleichswohnung die Wohnung des Mietverhältnisses selbst ab
+  (auch ein Zimmer darin oder die Wohnung um ein Zimmer), mit Grund; bisher ging sie durch
+  ([#1044](https://github.com/speedone/mietfuchs/issues/1044)).
+- Mieterhöhung: Steht in der Kaltmiete-Staffel schon eine künftige Erhöhung wegen Modernisierung, schlägt das Fenster
+  „Mieterhöhung“ bei der Vergleichsmiete als frühestes Wirksamwerden den Monat danach vor, statt die Erhöhung zu sperren;
+  ein selbst gewählter früherer Monat wird weiter abgelehnt. Bei einer Indexmiete beruht die Miete danach auf der
+  Modernisierung; das Fenster lehnt die Anpassung dann mit Grund ab, und das Cockpit nennt dafür keinen Termin mehr
+  ([#1067](https://github.com/speedone/mietfuchs/issues/1067)).
 - Eingang: Liest die Auswertung eines Belegs nur den Beginn der Leistung und kein Ende, merkt sich Mietfuchs den Beginn.
   Er bestimmt statt des Rechnungsdatums, in welchen Abrechnungszeitraum gebucht wird; liegt er nicht im gewählten, ist
   die Ampel gelb und nennt den Leistungsbeginn; liegen Beginn und Rechnungsdatum in verschiedenen Zeiträumen, ist sie
@@ -16,6 +24,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Leistung: Nach dem Speichern liest der Server nur die Daten neu, die sich geändert haben (eine neue Ablesung etwa nur
   die Ablesungen), nicht mehr den ganzen Bestand samt aller abgeschlossenen Abrechnungen. Die erste Seite nach dem
   Speichern kommt dadurch bei großen Beständen deutlich schneller ([#651](https://github.com/speedone/mietfuchs/issues/651)).
+- Hinweise der Berechnung: Befund, „zu tun“ und Begründung legt Mietfuchs jetzt beim Erzeugen des Hinweises fest,
+  statt sie in der Ansicht aus dem Text zu erraten. Offen stehen Befund und der Schritt für Sie, eingeklappt unter
+  „Mehr dazu“ nur die Begründung mit ihren Fundstellen. Der Wortlaut und die Abrechnung der Mieter bleiben unverändert;
+  schon abgeschlossene Abrechnungen zeigen ihre Hinweise wie bisher. Ebenso gegliedert sind die Hinweise zur
+  Umsatzsteuer, die Hinweise der Seite Abrechnung (Anschrift, Absender, Bankverbindung, Druck) und die Fehler in der
+  Rückfrage beim Abschließen ([#1014](https://github.com/speedone/mietfuchs/issues/1014)).
 - Leistung: Abrechnung, Verbrauch und Steuer eines Objekts bleiben nach dem Speichern an einem anderen Objekt gemerkt
   und werden nicht neu gerechnet; die Seite „Abrechnung“ rechnet die offene Grundmiete für die Aufrechnung einmal statt
   je Mieter. Bei einem großen Bestand öffnet die Abrechnung damit in rund einer Zwanzigstelsekunde statt einer Sekunde,
@@ -36,6 +50,27 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#1010](https://github.com/speedone/mietfuchs/issues/1010)).
 ### Hinzugefügt
 
+- Mieterhöhung für mehrere Wohnungen: In „Mieterhöhungen im Überblick“ wählen Sie Mietverhältnisse aus und bilden mit
+  „Gruppe bilden“ eine Gruppe. Die drei Vergleichswohnungen und die Bestätigungen tragen Sie einmal ein, je Wohnung nur
+  ihre Merkmale, ihre Ausstattung und den Empfänger. Vor dem Anlegen steht je Wohnung der mögliche Mehrbetrag, „Nicht möglich“ mit Grund
+  oder „Unter … Mehrbetrag“; angelegt werden alle Schreiben in einem Schritt oder keines. Jedes bleibt ein eigenes
+  Verlangen mit eigener Rechnung, wie aus dem Fenster „Mieterhöhung“; eine Wohnung der Gruppe dient nicht als
+  Vergleichswohnung. Eine Staffelmiete kommt in die Gruppe, sobald ihre letzte Stufe vorbei ist
+  ([#1044](https://github.com/speedone/mietfuchs/issues/1044)).
+- Mieterhöhung: „Mieterhöhungen im Überblick“ im Reiter „Mietverhältnisse“ der Stammdaten zeigt je laufendem
+  Mietverhältnis Kaltmiete und je m², seit wann die Fristen laufen, den frühesten Zugang und das Wirksamwerden, die
+  Kappungsgrenze mit dem Spielraum und den möglichen Mehrbetrag, für ein Objekt oder alle. Gerechnet wird wie im Fenster
+  „Mieterhöhung“; Erhöhungen wegen Modernisierung zählen für die Fristen nicht und kommen innerhalb von drei Jahren zur
+  Kappungsgrenze hinzu. Sortierung, Suche, Filter „Jetzt möglich“ und Größe, eine freiwillige Vergleichsmiete je m² für
+  die Übersicht und ein gemerkter Mindestbetrag „Nur ab … € Mehrbetrag im Monat“. Aus jeder Zeile geht es in das Fenster
+  „Mieterhöhung“ und zurück ([#1067](https://github.com/speedone/mietfuchs/issues/1067)).
+- Mieterhöhung: Das Schreiben kann die Ausstattung der Wohnung aufzählen. Im Fenster „Mieterhöhung“ haken Sie unter
+  „Ausstattung der Wohnung“ an, was aus „Ausstattung & Wartung“ genannt werden soll, getrennt nach Ausstattung und
+  Geräten und Anlagen; ohne Betrag als Aufzählung, mit „Zu- oder Abschlag“ als Merkmal. Geräte wie Rauchwarnmelder
+  stehen nur zur Übersicht darin, was der Mieter selbst eingebaut hat, als außer Betracht. Neu ist die Art
+  „Energieausweis“ am Haus mit Art des Ausweises, Endenergie, Effizienzklasse und Energieträger; der Vorschlag für
+  Vergleichswohnungen aus dem eigenen Bestand nennt den Ausweis ihres Hauses. Ohne Auswahl bleibt das Schreiben wie
+  bisher; angelegte Schreiben ändern sich nicht ([#1052](https://github.com/speedone/mietfuchs/issues/1052)).
 - Suche über alle Objekte: „Suchen …“ oben in der Seitenleiste, Strg+K (am Mac ⌘K) oder „/“ öffnet ein Suchfenster für
   Mietverhältnisse, Wohnungen, Objekte, Kostenpositionen, Zahlungen, Zähler, Belege, Meldungen (Schäden), Ausstattung und
   Dokumente aller Objekte, dazu Seiten, Einstellungen, Anleitungen und Begriffe. Gefunden wird auch ohne Umlaute („mueller“ findet
@@ -48,6 +83,21 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Rückfrage. Positionen, für die eine Änderung nicht gilt, bleiben mit Grund außen vor. Gespeichert wird ganz oder gar
   nicht, als ein Eintrag im Verlauf; eine Position einer abgeschlossenen Abrechnung lehnt die Aktion ab
   ([#1012](https://github.com/speedone/mietfuchs/issues/1012)).
+- Mietkonto: Der Anteil eines Mieters an einer Kleinreparatur steht als Forderung unter „Sonstige Forderungen“, mit
+  Zahlungen und offenem Rest. Zahlungen darauf erfassen Sie mit der neuen Art „Forderung (Kleinreparatur, Schaden …)“
+  und wählen bei „Für Forderung“ die Reparatur; im Kontoauszug gibt es die Art ebenso, und ein Eingang in Höhe genau einer
+  offenen Forderung ist gelb vorgeschlagen. Eine solche Zahlung zählt nicht als Miete und nicht als Vorauszahlung; in der
+  Steuer zählt sie wie bisher als Erstattung im Jahr der Zahlung. Der bisher an der Reparatur eingetragene Tag und Betrag
+  der Zahlung wird beim Update zu einer solchen Zahlung; die Felder „Vom Mieter bezahlt am“ und „Gezahlter Betrag“
+  entfallen ([#1035](https://github.com/speedone/mietfuchs/issues/1035)).
+- Mietkonto: Forderungen gegen den Mieter für einen Schaden, einen verlorenen Schlüssel oder Sonstiges legen Sie mit
+  „+ Forderung anlegen“ an, mit Betrag, Grund und wahlweise dem Schaden aus den Meldungen; sie stehen unter „Sonstige
+  Forderungen“ und werden bezahlt wie die Kleinreparatur. Die Karte steht auch, wenn Sie keine Mieten erfassen. Wer die
+  Miete in einem anderen Programm führt, trägt einen Rückstand als „Mietrückstand aus einem anderen Programm“ ein; sobald
+  das Mietkonto Mieten führt, kommt der Rückstand von dort und die Forderung zählt nicht mehr. Beim Verrechnen der Kaution
+  mit Schaden oder Sonstigem wählen Sie wahlweise die Forderung; die Aufstellung zum Auszug nennt offene Forderungen und
+  was über die Kaution hinaus offen bleibt. In der Steuer zählen Zahlungen darauf als Erstattung im Jahr der Zahlung,
+  außer Sie markieren die Forderung als nicht steuerbar; eine einbehaltene Kaution zählt immer ([#900](https://github.com/speedone/mietfuchs/issues/900)).
 - Meldungen: Anliegen der Mieter, etwa ein verstopfter Abfluss oder ein Nachschlüssel, legen Sie auf der Seite
   „Ausstattung & Wartung“ mit „+ Meldung anlegen“ an. Offene Meldungen stehen im Reiter „Anstehend“ in einer eigenen
   Karte, die älteste zuerst, und im Cockpit unter „Demnächst fällig“. Erledigt wird eine Meldung mit einer Arbeit und
@@ -92,6 +142,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Sortierung weiter je Beleg zusammen; eingegrenzt nennt die Liste zusätzlich die Summe der gezeigten Positionen, die
   Summe aller bleibt darunter. Der Verbrauch der Zähler sortiert innerhalb der Sparte. Eine Zahlung mit ungespeicherter
   Änderung bleibt bei jeder Suche zu sehen ([#1051](https://github.com/speedone/mietfuchs/issues/1051)).
+- Unterlagen und Eingang: Die Listen der Unterlagen (Inhalt eines Ordners, „Nach Jahr“, „Nach Art“ und die Treffer der
+  Suche, jetzt als Tabelle) sortieren über die Spaltenköpfe statt über das Feld „Sortieren“ und filtern ab zehn
+  Einträgen nach Art; gesucht wird weiter oben links über alle Ordner. Im Eingang lassen sich die Belege unter „Ohne
+  Position“ ab zehn Stück durchsuchen, sortieren („Sortieren nach“) und nach Dateiart filtern; „Alle auswählen“ und die
+  Aktionen gelten dann den gezeigten Belegen. Die Suchen von Unterlagen und „Nach Kostenart“ finden wie die Tabellen auch
+  „mueller“ für „Müller“, „strasse“ für „Straße“ und Wörter in beliebiger Reihenfolge. Sortierung und Filter merkt sich
+  der Browser je Liste ([#1051](https://github.com/speedone/mietfuchs/issues/1051)).
 - Mieternummer auf Brief, Aufstellung und in den Exporten
   ([#1011](https://github.com/speedone/mietfuchs/issues/1011)): Im Fenster „Drucken“ setzt „Mieternummer“ die Nummer des
   Mietverhältnisses in den Informationsblock des Anschreibens und in den Kopf der Aufstellung (Vorgabe: aus). Neuer

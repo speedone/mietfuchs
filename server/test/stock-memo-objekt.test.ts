@@ -15,7 +15,7 @@ import { sql } from 'drizzle-orm'
 import { computeSettlement, consumptionOverview, rentLedger, taxReportFor } from '../src/calc.ts'
 import { ledgerStatementsFor, type ClosedForLedger } from '../src/ledgerStatements.ts'
 import { narrowToProperty, snapshotFor } from '../src/snapshot.ts'
-import { consumptionOfStock, keptSliceIds, laterPrepaymentsOfProperty, offsetOpenOfStock, propertySliceOf, rentLedgerOfStock, settlementOfStock, taxReportOfStock } from '../src/propertyMemo.ts'
+import { consumptionOfStock, keptSliceIds, laterPrepaymentsOfProperty, offsetOpenOfStock, propertySliceOf, rentIncreaseOverviewOfStock, rentLedgerOfStock, settlementOfStock, taxReportOfStock } from '../src/propertyMemo.ts'
 import { openBaseRentOf } from '../src/letterOffset.ts'
 import { laterPrepayments } from '../src/laterPrepayments.ts'
 import { rateInMonth } from '../../shared/monthRate.ts'
@@ -35,7 +35,28 @@ const P3 = 'objekt-3'
 function threeProperties(seed: number): TaxSource {
   const two = withSecondProperty(randomTaxStock(makeRng(seed)), makeRng(seed * 31 + 3))
   const three = withExtraProperty(two, makeRng(seed * 37 + 5), P3, 'c-')
-  return deepFreeze(withPaymentVariety(three.source, seed))
+  return deepFreeze(withClaims(withPaymentVariety(three.source, seed), makeRng(seed * 41 + 7)))
+}
+
+// Zahlungen auf Forderungen (#1035, #900), die `taxReportFor` außerhalb des Schnappschusses liest: je Mietverhältnis
+// einige auf eine Kleinreparatur oder eine gespeicherte Forderung (steuerbar oder nicht), ein Teil aus der Kaution.
+function withClaims(stock: TaxSource, rnd: () => number): TaxSource {
+  const claimPayments: NonNullable<TaxSource['claimPayments']>[number][] = []
+  const tenantClaims: NonNullable<TaxSource['tenantClaims']>[number][] = []
+  const depositPaymentIds: string[] = []
+  for (const [i, t] of stock.tenancies.entries()) {
+    const claimId = `fo-${i}`
+    tenantClaims.push({ id: claimId, taxable: rnd() < 0.5 })
+    for (let n = 0; n < 3; n++) {
+      const id = `fz-${i}-${n}`
+      const designatedClaim = rnd() < 0.3 ? `kleinreparatur:k-${i}` : `forderung:${claimId}`
+      claimPayments.push({ id, tenancyId: t.id, date: `${pick([2025, 2026, 2027], rnd)}-0${1 + n}-15`, amountCents: 1 + Math.floor(rnd() * 9_000), designatedClaim })
+      if (rnd() < 0.3) depositPaymentIds.push(id)
+    }
+  }
+  // Eine Forderung, auf die nichts gezahlt ist, und eine Zahlung ohne Mietverhältnis des Bestands.
+  tenantClaims.push({ id: 'fo-leer', taxable: false })
+  return { ...stock, claimPayments, tenantClaims, depositPaymentIds }
 }
 
 // Eine Sammlung „neu gelesen“: alle Einträge neue Gegenstände, wie nach einem Schreiben an ihrer Tabelle.
@@ -96,18 +117,24 @@ test('Ausschnitt je Objekt: ein offener Bestand wird nicht gemerkt', () => {
   assert.notEqual(settlementOfStock(open, TAX_STOCK_PROPERTY, period, DAY), settlementOfStock(open, TAX_STOCK_PROPERTY, period, DAY))
 })
 
-test('Ausschnitt je Objekt: eine Kleinreparatur, die ein Mietverhältnis eines anderen Objekts nennt, zählt wie im ganzen Bestand', () => {
-  // `smallRepairIncome` kennt jedes Mietverhältnis des Bestands; der Ausschnitt muss das genannte mitführen.
-  const base = threeProperties(7)
-  const foreign = base.tenancies.find((t) => narrowToProperty(base, TAX_STOCK_SECOND).tenancies.includes(t)) ?? assert.fail('ein Mietverhältnis im zweiten Objekt')
-  const stock = reread(base, 'costItems', (items) => items.map((c, i) => (c.propertyId === TAX_STOCK_PROPERTY && i === 0
-    ? { ...c, smallRepair: { tenancyId: foreign.id, repairedOn: '2026-03-01', paidOn: '2026-04-01', paidCents: 7_000 } }
-    : c)))
-  assert.equal(JSON.stringify(taxReportOfStock(stock, TAX_STOCK_PROPERTY, 2026, DAY)), JSON.stringify(taxReportFor(stock, TAX_STOCK_PROPERTY, 2026, undefined, { asOf: DAY })))
-  // Fällt das genannte Mietverhältnis weg, ändert sich der Ausschnitt des ersten Objekts.
-  const without = reread(stock, 'tenancies', (list) => list.filter((t) => t.id !== foreign.id))
-  assert.notEqual(propertySliceOf(without, TAX_STOCK_PROPERTY), propertySliceOf(stock, TAX_STOCK_PROPERTY))
-  assert.equal(JSON.stringify(taxReportOfStock(without, TAX_STOCK_PROPERTY, 2026, DAY)), JSON.stringify(taxReportFor(without, TAX_STOCK_PROPERTY, 2026, undefined, { asOf: DAY })))
+// Die Zahlungen auf Forderungen grenzt der Ausschnitt auf die eigenen Mietverhältnisse ein (Integrationsdurchsicht): Eine
+// Zahlung in einem anderen Objekt lässt das Gemerkte stehen, eine eigene nicht, und die Steuer bleibt die des Bestands.
+test('Ausschnitt je Objekt: Zahlungen auf Forderungen eines anderen Objekts lassen das Gemerkte stehen', () => {
+  const stock = threeProperties(7)
+  const own = new Set(narrowToProperty(stock, TAX_STOCK_PROPERTY).tenancies.map((t) => t.id))
+  const slice = propertySliceOf(stock, TAX_STOCK_PROPERTY)
+  assert.ok((slice.claimPayments ?? []).length > 0 && (slice.claimPayments ?? []).every((p) => own.has(p.tenancyId)))
+  assert.ok((slice.tenantClaims ?? []).every((c) => c.id !== 'fo-leer'), 'nur Forderungen, auf die eine eigene Zahlung zielt')
+  const memo = taxReportOfStock(stock, TAX_STOCK_PROPERTY, 2026, DAY)
+  assert.equal(JSON.stringify(memo), JSON.stringify(taxReportFor(stock, TAX_STOCK_PROPERTY, 2026, undefined, { asOf: DAY })))
+  const foreign = (stock.claimPayments ?? []).find((p) => !own.has(p.tenancyId)) ?? assert.fail('eine Zahlung in einem anderen Objekt')
+  const other = reread(stock, 'claimPayments', (xs) => xs.map((p) => (p.id === foreign.id ? { ...p, amountCents: p.amountCents + 1 } : p)))
+  assert.equal(propertySliceOf(other, TAX_STOCK_PROPERTY), slice)
+  assert.equal(taxReportOfStock(other, TAX_STOCK_PROPERTY, 2026, DAY), memo)
+  const mine = (stock.claimPayments ?? []).find((p) => own.has(p.tenancyId) && p.date.startsWith('2026')) ?? assert.fail('eine eigene Zahlung 2026')
+  const changed = reread(stock, 'depositPaymentIds', (ids) => (ids.includes(mine.id) ? ids.filter((id) => id !== mine.id) : [...ids, mine.id]))
+  assert.notEqual(propertySliceOf(changed, TAX_STOCK_PROPERTY), slice)
+  assert.equal(JSON.stringify(taxReportOfStock(changed, TAX_STOCK_PROPERTY, 2026, DAY)), JSON.stringify(taxReportFor(changed, TAX_STOCK_PROPERTY, 2026, undefined, { asOf: DAY })))
 })
 
 test('Ausschnitt je Objekt: die Steuer aus der Abrechnung zählt nur für die Mietverhältnisse des Objekts, gleich wie im ganzen Bestand', () => {
@@ -126,7 +153,7 @@ test('Ausschnitt je Objekt: die Steuer aus der Abrechnung zählt nur für die Mi
 // Durchsicht: die eingegrenzten Listen sind eingefroren wie der Bestand, denn der Ausschnitt lebt über Schreibvorgänge.
 test('Ausschnitt je Objekt: die eingegrenzten Listen sind eingefroren', () => {
   const slice = propertySliceOf(threeProperties(9), TAX_STOCK_PROPERTY)
-  for (const key of ['units', 'tenancies', 'costItems', 'meters', 'readings', 'payments', 'closedSettlements'] as const) assert.ok(Object.isFrozen(slice[key]), key)
+  for (const key of ['units', 'tenancies', 'costItems', 'meters', 'readings', 'payments', 'closedSettlements', 'claimPayments', 'tenantClaims', 'depositPaymentIds'] as const) assert.ok(Object.isFrozen(slice[key]), key)
 })
 
 // Durchsicht: Ein Objekt, das es im Bestand nicht mehr gibt, hält keinen Ausschnitt mehr fest.
@@ -182,6 +209,10 @@ const MUTATIONS: readonly [string, Mutation][] = [
     const tenancy = pick(s.tenancies, rnd)
     return reread(s, 'costItems', (xs) => { const i = indexIn(xs.length, rnd); return xs.map((c, k) => (k === i ? { ...c, smallRepair: { tenancyId: tenancy.id, repairedOn: '2026-02-01', paidOn: '2026-05-01', paidCents: 1 + Math.floor(rnd() * 9_000) } } : c)) })
   }],
+  ['Zahlung auf eine Forderung', (s, rnd) => reread(s, 'claimPayments', (xs) => { const i = indexIn(xs.length, rnd); return xs.map((p, k) => (k === i ? { ...p, amountCents: p.amountCents + 1 + Math.floor(rnd() * 5_000) } : p)) })],
+  ['Zahlung auf eine Forderung neu', (s, rnd) => { const t = pick(s.tenancies, rnd); return reread(s, 'claimPayments', (xs) => [...xs, { id: `fz-n${Math.floor(rnd() * 1e9)}`, tenancyId: t.id, date: '2026-06-01', amountCents: 1 + Math.floor(rnd() * 5_000), designatedClaim: `forderung:${pick(s.tenantClaims ?? [], rnd).id}` }]) }],
+  ['Forderung steuerbar umgestellt', (s, rnd) => reread(s, 'tenantClaims', (xs) => { const i = indexIn(xs.length, rnd); return xs.map((c, k) => (k === i ? { ...c, taxable: !c.taxable } : c)) })],
+  ['Verrechnung mit der Kaution', (s, rnd) => { const p = pick(s.claimPayments ?? [], rnd); return reread(s, 'depositPaymentIds', (ids) => (ids.includes(p.id) ? ids.filter((id) => id !== p.id) : [...ids, p.id])) }],
   ['Betrag einer Zahlung', (s, rnd) => reread(s, 'payments', (xs) => { const i = indexIn(xs.length, rnd); return xs.map((p, k) => (k === i ? { ...p, amountCents: p.amountCents + 1 + Math.floor(rnd() * 20_000) } : p)) })],
   ['Zahlung gelöscht', (s, rnd) => reread(s, 'payments', (xs) => { const i = indexIn(xs.length, rnd); return xs.filter((_, k) => k !== i) })],
   ['Personen eines Mietverhältnisses', (s, rnd) => reread(s, 'tenancies', (xs) => { const i = indexIn(xs.length, rnd); return xs.map((t, k) => (k === i ? { ...t, persons: 1 + Math.floor(rnd() * 4) } : t)) })],
@@ -190,7 +221,7 @@ const MUTATIONS: readonly [string, Mutation][] = [
   ['Ende der Verteilung an einem Objekt', (s, rnd) => reread(s, 'properties', (xs) => { const i = indexIn(xs.length, rnd); return xs.map((p, k) => (k === i ? { ...p, spreadRestYear: 2025 + Math.floor(rnd() * 4) } : p)) })],
   ['Wohnung in ein anderes Objekt', (s, rnd) => reread(s, 'units', (xs) => { const i = indexIn(xs.length, rnd); const target = pick([TAX_STOCK_PROPERTY, TAX_STOCK_SECOND, P3], rnd); return xs.map((u, k) => (k === i ? { ...u, propertyId: target } : u)) })],
   ['Mietverhältnis in eine andere Wohnung', (s, rnd) => { const unit = pick(s.units, rnd); return reread(s, 'tenancies', (xs) => { const i = indexIn(xs.length, rnd); return xs.map((t, k) => (k === i ? { ...t, unitId: unit.id } : t)) }) }],
-  ['nichts geändert, aber neu gelesen', (s, rnd) => reread(s, pick(['costItems', 'payments', 'tenancies', 'units'] as const, rnd), (xs) => xs)],
+  ['nichts geändert, aber neu gelesen', (s, rnd) => reread(s, pick(['costItems', 'payments', 'tenancies', 'units', 'claimPayments', 'tenantClaims', 'depositPaymentIds'] as const, rnd), (xs) => xs)],
 ]
 
 test('Gemerktes je Objekt gleicht nach zufälligen Schreibvorgängen immer dem frisch gerechneten (nachgebauter Bestand)', () => {
@@ -405,6 +436,7 @@ test('Gemerktes je Objekt gleicht nach zufälligen Schreibvorgängen immer dem f
       ['Ablesung', (db) => { const unit = `${pick(properties, rnd)}-u${Math.floor(rnd() * 3)}`; return createEntity(db, 'readings', `r${++n}`, { meterId: `${unit}-m`, date: `2025-${String(2 + Math.floor(rnd() * 10)).padStart(2, '0')}-15`, value: 100 + Math.floor(rnd() * 40) }) }],
       ['Zahlung', (db) => { const unit = `${pick(properties, rnd)}-u${Math.floor(rnd() * 3)}`; return createEntity(db, 'payments', `p${++n}`, { tenancyId: `${unit}-t`, date: `2025-${String(1 + Math.floor(rnd() * 12)).padStart(2, '0')}-03`, amountCents: 65_000 }) }],
       ['Personen', (db) => db.run(sql`UPDATE tenancies SET persons = ${1 + Math.floor(rnd() * 4)} WHERE id = ${`${pick(properties, rnd)}-u${Math.floor(rnd() * 3)}-t`}`)],
+      ['Kaltmiete', (db) => db.run(sql`UPDATE tenancies SET rent_kind = ${pick(['free', 'staggered'], rnd)} WHERE id = ${`${pick(properties, rnd)}-u${Math.floor(rnd() * 3)}-t`}`)],
       ['Objekt umbenannt', (db) => db.run(sql`UPDATE properties SET name = ${`Haus ${++n}`} WHERE id = ${pick(properties, rnd)}`)],
     ]
     const period = calendarYearPeriod(2025)
@@ -426,6 +458,8 @@ test('Gemerktes je Objekt gleicht nach zufälligen Schreibvorgängen immer dem f
         assert.equal(outcome(() => taxReportOfStock(stock, P, 2025, DAY)), outcome(() => taxReportFor(fresh, P, 2025, undefined, { asOf: DAY })), `Steuer: ${at}`)
         assert.equal(outcome(() => rentLedgerOfStock(stock, P, 2025, DAY)), outcome(() => freshLedger(fresh, P, 2025)), `Mietkonto: ${at}`)
         assert.equal(outcome(() => JSON.stringify([...laterPrepaymentsOfProperty(stock, P, DAY)])), outcome(() => freshLater(fresh, P, DAY)), `Nachgezahltes: ${at}`)
+        // #1067: Übersicht der Mieterhöhungen, gemerkt nur ohne Vergleichsmiete
+        assert.equal(outcome(() => rentIncreaseOverviewOfStock(stock, P, DAY, null)), outcome(() => rentIncreaseOverviewOfStock(structuredClone(fresh), P, DAY, null)), `Mieterhöhungen: ${at}`)
       }
     }
   })

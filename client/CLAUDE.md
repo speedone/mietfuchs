@@ -187,6 +187,11 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Bausteine in [InboxBulk.tsx](src/components/InboxBulk.tsx), Test pages/eingangAuswahl.test.tsx): je Karte unter „Ohne
   Position“ ein Kontrollkästchen (`ReceiptItem.selection`, nicht an der Karte einer Auswertung), darüber „Alle auswählen (N)“
   mit Teilzustand (`indeterminate`; nimmt auch, was hinter „Ältere anzeigen“ steht), die Zahl als `status` für Vorleser.
+  **Suche, Sortierung, Chips „Dateiart“** über den Baustein der Tabellen (#1051 Schritt 3, [inboxTable.ts](src/inboxTable.ts),
+  `TableTools` mit `sortAlways`, denn Karten haben keine Köpfe; `mietfuchs.tabelle.eingang`): „Alle auswählen“ und die Auswahl gelten nur gezeigten
+  Belegen (wie Kosten), „Ältere anzeigen“ blättert in ihnen, ein Beleg mit ungespeichertem Objekt oder Jahr bleibt zu sehen (`keep`), Sprünge
+  (`focusFile`, „Beleg zeigen“ an einem aus der Liste genommenen Eintrag über `showFile`) nehmen Suche und Filter zurück und blättern bis zur Karte;
+  sortiert heißt der Knopf „Weitere anzeigen“.
   Die Leiste (`group` „Aktionen für die ausgewählten Belege“) steht nur bei Auswahl; was nicht mehr unter „Ohne Position“
   steht, fällt aus ihr (`keepPresent`), nach jeder Aktion ist sie leer und der Fokus auf dem Stand der Auswertung, nach
   „Ist keine Rechnung“ auf „Dokumente bestätigen“, sonst auf „Alle auswählen“ (fehlt es, auf der ersten Überschrift einer
@@ -264,7 +269,12 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   und `files`: Rumpf aus `documentPlaceBody`, ein eigener Ordner mit `folderId`; ohne gewählten Ordner mit `places` aus
   `documentPlaces` und dem Pflichtfeld „Ablage in“, #1004), die Liste `stacked` mit Nummer, Schloss
   statt „Löschen“ und „Verschieben nach …“ (409 `subjectChange` fragt, dann `?confirm=1`). Ansicht, Auswahl, Aufgeklapptes,
-  Suche und Sortierung je Sitzung (`mietfuchs.unterlagen`). Der Baum setzt `aria-level`, `aria-posinset` und
+  Suche je Sitzung (`mietfuchs.unterlagen`). **Listen über den Baustein der Tabellen** (#1051 Schritt 3, `archiveTableSpec`/`folderTableSpec`/`folderRows`
+  in unterlagenView.ts): Ordner, „Nach Jahr“ (beide Tabellen unter einer Werkzeugzeile), „Nach Art“ und die Treffer (Tabelle `HitTable`, Platz als Knopf
+  in den Ordner) sortieren über `SortHeader`, Chips „Art“ ab zehn Einträgen, gemerkt je Liste (`mietfuchs.tabelle.unterlagen.ordner|jahr|art|treffer`).
+  **Keine zweite Suche**: `TableTools` mit `search={false}` und `sortFew` (am Handy „Sortieren nach“ auch unter zehn Einträgen, das frühere Feld „Sortieren“ galt jeder Größe), gesucht wird nur oben links über alle Ordner (`searchArchive`, Schreibweise
+  `searchWords`/`foldSearch` wie die Tabellen). Ein Sprung auf ein Dokument (#1060) fokussiert die Zeile in `FolderPanel`; blendet ein Chip sie
+  aus, erst `reveal` und `pin`. Der Baum setzt `aria-level`, `aria-posinset` und
   `aria-setsize` (aus `treeRows`); unterhalb von `md` springt die Seite nach der Wahl zum Inhalt, dessen Titel den Fokus
   bekommt. „Verschieben nach …“ eines Belegs nimmt das Objekt seiner Kostenposition (auch unter „Archivierte Objekte“). Die Sichten „Nach Jahr“ und „Nach Art“ stehen quer über alle
   Objekte, das Jahr trennt Dauerunterlagen, die im Jahr gelten (`validIn`). Beim Löschen von Mietverhältnis und Wohnung
@@ -560,10 +570,18 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
 - **Jeder Hinweis über den Baustein `Notice`** ([Notice.tsx](src/components/Notice.tsx)): Stufe als
   Zeichen und Wort, Titel, Text, „Hier beheben →“; unter „Mehr dazu“ (eingeklappt, im Druck offen)
   **nur Begründungen aus Fundstellen** (Ausnahme: der Satz des Servers zu einem gespeicherten, nicht ausgewerteten
-  Beleg, [KeptReceipt.tsx](src/components/KeptReceipt.tsx), #487; der Grund steht offen davor). Der Text des Servers wird nur in Sätze zerlegt
-  ([noticeText.ts](src/noticeText.ts)), **sichtbar bleibt grundsätzlich alles**. Eingeklappt wird nur
+  Beleg, [KeptReceipt.tsx](src/components/KeptReceipt.tsx), #487; der Grund steht offen davor). **Hinweise der Berechnung
+  kommen gegliedert** (#1014): `finding` (Befund), `todo` (zu tun) und `reason` (Begründung mit Fundstellen) neben dem
+  ungekürzten `text`; gezeigt werden Befund und „zu tun“, eingeklappt nur `reason` ([noticeParts.ts](src/noticeParts.ts)).
+  Ebenso gegliedert: Umsatzsteuer aus invoice.ts und die Hinweise, die die Seite Abrechnung selbst baut
+  ([pageNotices.ts](src/pageNotices.ts): Texte mit `m: TextMarks`, `pageNotice` prüft unter vitest mit dem Wächter des
+  Servers und wirft). Wo nichts eingeklappt wird (Rückfrage beim Abschließen, „Rechnung noch nicht ausgestellt“), zeigt
+  `OpenNotice` die Teile je als Absatz, ganz offen.
+  Ohne `finding` (eingefrorene Abrechnungen vor #1014, Hinweise anderer Quellen) wird der Text wie bisher in Sätze zerlegt
+  ([shared/noticeText.ts](../shared/noticeText.ts)), **sichtbar bleibt grundsätzlich alles**. Eingeklappt wird dann nur
   ein Satz, der nach Abzug seiner Fundstellen weder Prozent, Betrag, Datum, Kürzung, Aufforderung
-  noch Folge trägt (`isCitationSentence`); ein `error` steht ganz offen. Geprüft gegen echte Texte
+  noch Folge trägt (`isCitationSentence`); ein `error` steht ganz offen. Die Gliederung entsteht am Server aus Marken
+  im Text (server/src/CLAUDE.md, „Hinweise und Rechtsregister“). Geprüft gegen echte Texte
   je Code (`src/testing/noticeSamples.json`, neu erzeugen, wenn calc.ts Texte ändert). Kein Feld
   `action` am Server. Seitentexte nehmen `NoticeBox` oder `TextNotice`; Stufenklasse und -wort nur
   im Baustein (S26). Auch Ladefehler und Befunde einer Vorschau stehen als `NoticeBox level="error"`;
@@ -577,7 +595,7 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   Popover nur über `usePopover`, S12), „Zu prüfen“ (`checkList`: Fehler, Warnungen und Hinweise mit Betrag, Kürzung oder
   Aufforderung offen als `CalcNotice`, eingeklappt nur „Mehr dazu“, „Hier beheben →“ ohne Aufklappen; kein Einzelbetrag im
   Kopf, denn der erste Betrag eines Texts ist oft nur der Anteil des ersten Mieters. Nur stille Hinweise (`isQuietHint`,
-  erkannt mit `PROTECTED` und `isAction` aus noticeText.ts) stehen zusammen in `NoticeGroup`. Dazu die Prüfungen der Seite
+  erkannt am fehlenden `todo` und an `PROTECTED` aus shared/noticeText.ts, ohne Gliederung wie bisher mit `isAction`) stehen zusammen in `NoticeGroup`. Dazu die Prüfungen der Seite
   selbst, Anschrift, Länge und fehlender Absender (`senderMissing`: bis zum Versand, nicht mit Briefpapier oder eigener
   Unterschrift; offen „Hier beheben →“ in die Einstellungen, abgeschlossen „wieder öffnen“, auch in der Vorschau) und
   fehlende Bankverbindung (`ibanMissing` in letterView.ts, `page.iban`: nur bei einem Mieter mit Nachzahlung, dessen Satz
@@ -643,6 +661,28 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   belegt“ nennt (weitere Regeln, Durchsicht S2 bis S6, im Kopf von occupancy.ts). Mieter je Einheit über `DisclosureButton`
   (`describedBy` auf den Namen der Einheit), Kaltmiete heute, am Ende bzw. zu Beginn. Ein Objekt, das sich nicht laden
   lässt, steht mit seinem Satz da, die übrigen bleiben.
+- **Mieterhöhungen im Überblick** (#1067, [RentIncreaseOverviewDrawer.tsx](src/components/RentIncreaseOverviewDrawer.tsx), Texte
+  und Filter in [rentIncreaseOverview.ts](src/rentIncreaseOverview.ts)): sekundär oben rechts im Reiter „Mietverhältnisse“
+  (nur mit Mietverhältnis), Seitenfenster 1040 px mit Tabelle aus #1051 (`useTableView` `mieterhoehungen`, Umfang
+  „Objekte“ ab zwei Objekten). Rechnet nichts: `GET /api/rent-increase-overview` (Server: server/src/CLAUDE.md,
+  Mieterhöhung). „Vergleichsmiete je m² für die Übersicht“ hält Stammdaten (nicht gemerkt, gilt bis zum Neuladen),
+  „Nur ab … € Mehrbetrag im Monat“ ist Ansicht, gemerkt (`MINIMUM_STORAGE_KEY`), Vorgabe leer. „Mieterhöhung“ je Zeile
+  schließt die Übersicht und öffnet das Fenster; beim Schließen des Fensters kommt die Übersicht zurück (`overviewReturn`,
+  auch über „Hier beheben“), neu geladen. Eine Zeile eines anderen Objekts wechselt das Objekt (`useSwitchTo`) und springt
+  mit `{ kind: 'rentIncrease' }`.
+- **Mieterhöhung für mehrere Wohnungen** (#1044, [RentIncreaseGroupDrawer.tsx](src/components/RentIncreaseGroupDrawer.tsx),
+  Zustand und Rümpfe in [rentIncreaseGroupForm.ts](src/rentIncreaseGroupForm.ts)): Kästchen in der ersten Zelle der
+  Übersicht ab zwei wählbaren Zeilen (`groupSelectable` nennt den Grund am gesperrten), `SelectAllRow` und „Gruppe bilden
+  (N)“ (`groupSelectionProblem`); der Grund eines gesperrten Kästchens steht auch sichtbar in der Spalte „Stand“.
+  Stammdaten hält die Gruppe (`group` samt `created`), Schließen führt zurück in die Übersicht, „Öffnen“ nach dem Anlegen in
+  das Fenster „Mieterhöhung“ und dessen Schließen zurück zur Liste (`away`; ein anderes Objekt über `openFromOverview`). Gelesen wird mit `rentIncreaseRequest` und
+  `rentLetterInput` wie im Fenster; Meldungen je Mitglied `members.N.…`, je Objekt `properties.ID.…`. Gerechnet wird nach
+  einer Pause auf dem Server (`groupPlanBody`, ohne das Schreiben); „Ergebnis je Wohnung“ aus `groupResults` mit dem
+  Mindestbetrag der Übersicht (darunter vorgegeben aus, einschaltbar; „Nicht möglich“, „Angaben fehlen“ und „Verlangen
+  offen“ gesperrt). Je Zeile die Warnungen des Fensters (`groupMemberWarnings`, `rentLetterWarnings`). Angelegt wird erst
+  mit der Rechnung zu den jetzigen Eingaben (`answered`); der gesperrte Knopf nennt seinen Grund. Was nicht angehakt ist,
+  hält mit seinen Eingaben nichts auf. Unter „Merkmale“ je Zeile die Ausstattung der Wohnung (#1052,
+  `RentEquipmentSection` wie im Fenster, `equipmentIds` je Mitglied, Voreinstellung keine).
 - **Müllmeldung** (#964, [WasteReportDrawer.tsx](src/components/WasteReportDrawer.tsx), Texte in
   [wasteReportView.ts](src/wasteReportView.ts)): „Müllmeldung …“ in `OccupancyEntry` neben der Belegung, oben rechts im Reiter „Wohnungen“. Das Fenster
   lädt `GET /api/waste-report` (Jahr als `YearField`, Vorjahr vorbelegt; „Gezählt am“ aus `wasteDayOptions`, 1 bis 31;

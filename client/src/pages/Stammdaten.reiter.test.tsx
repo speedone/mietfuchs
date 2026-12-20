@@ -209,7 +209,8 @@ test('die Knöpfe zum Anlegen stehen je Reiter im Seitenkopf, der Primärknopf z
   expect(names()).toEqual(['P + Wohnung anlegen', 'S Belegung ansehen', 'S Müllmeldung …'])
   expect(screen.getAllByRole('button', { name: '+ Wohnung anlegen' })).toHaveLength(1)
   fireEvent.click(screen.getByRole('tab', { name: /^Mietverhältnisse/ }))
-  expect(names()).toEqual(['P + Mietverhältnis anlegen', 'S Mietverhältnisse einlesen'])
+  // #1067: die Übersicht der Mieterhöhungen gilt dem ganzen Reiter, sekundär nach dem Einlesen
+  expect(names()).toEqual(['P + Mietverhältnis anlegen', 'S Mietverhältnisse einlesen', 'S Mieterhöhungen im Überblick'])
   fireEvent.click(screen.getByRole('tab', { name: 'Heizung' }))
   await waitFor(() => expect(names()).toEqual(['P Heizung einrichten']), SLOW)
   fireEvent.click(screen.getByRole('tab', { name: 'Objekt' }))

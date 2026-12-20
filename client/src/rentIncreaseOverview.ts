@@ -1,0 +1,192 @@
+// Übersicht der Mieterhöhungen (#1067, Entwurf docs/superpowers/specs/2026-12-20-mieterhoehung-uebersicht-design.md):
+// was die Tabelle aus den Zeilen des Servers macht. Gerechnet wird nichts: Termine, Kappungsgrenze, Höchstbetrag und
+// Stand kommen aus `GET /api/rent-increase-overview` (dieselbe Rechnung wie das Fenster „Mieterhöhung“). Hier nur Texte,
+// Sortierwerte, Filter und der Mindestbetrag, der eine Ansicht ist. Rein.
+import { fmtDate, fmtEuro, parseEuro } from './api'
+import { monthLabel } from './monthText'
+import { SIZE_CLASSES } from './unitTable'
+import { centsSearchText, type TableFilter, type TableSpec } from './tableView'
+import type { RentIncreaseNeed, RentIncreaseOverviewRow } from '../../shared/types.ts'
+
+export type OverviewViewRow = RentIncreaseOverviewRow & {
+  key: string
+  // Kaltmiete je m² in Cent (ungerundet zum Sortieren); ohne bei Inklusivmiete, ohne Miete oder Fläche
+  perM2Cents: number | null
+  // Kappungsgrenze minus bisherige Miete
+  headroomCents: number | null
+  // Möglich, aber der Mehrbetrag liegt unter dem gewählten Mindestbetrag
+  belowMinimum: boolean
+  // Ein Verlangen kann heute zugehen und lohnt den Mindestbetrag
+  nowPossible: boolean
+  statusLabel: string
+  statusNotes: string[]
+}
+
+// Was fehlt, kurz für die Zelle; den ganzen Satz nennt das Fenster „Mieterhöhung“.
+export const NEED_LABELS: Record<RentIncreaseNeed, string> = {
+  baseRents: 'Kaltmiete-Staffel',
+  rentKind: 'Art der Miete',
+  exclusion: 'Ausschluss von Erhöhungen',
+  allStepsEntered: 'Bestätigung der Staffel',
+  residential: 'Bestätigung Wohnraum',
+  thirdPartyFunds: 'Bestätigung Fördermittel',
+  rentAtCapDate: 'Miete am Stichtag der Kappungsgrenze',
+  comparisonRent: 'Vergleichsmiete',
+  operatingCosts: 'Betriebskostenanteil der Inklusivmiete',
+  fromIndex: 'Ausgangsindex',
+  toIndex: 'Neuer Index',
+}
+
+// Reihenfolge des Stands beim Sortieren: was jetzt geht zuerst, Ausgeschlossenes zuletzt
+const STATUS_ORDER = { now: 0, later: 1, missing: 2, open: 3, index: 4, notAbove: 5, excluded: 6 } as const
+
+// Der Mindestbetrag „nur ab … € Mehrbetrag im Monat“, gemerkt je Rechner; leer heißt: keiner (Vorgabe).
+export const MINIMUM_STORAGE_KEY = 'mietfuchs.mieterhoehungen.mindestbetrag'
+export function readMinimum(raw: string | null): string {
+  return raw !== null && minimumCents(raw) !== null ? raw : ''
+}
+// `null` für leer oder nicht lesbar; nicht lesbar sagt `minimumProblem`.
+export function minimumCents(text: string): number | null {
+  if (text.trim() === '') return null
+  const cents = parseEuro(text)
+  return cents !== null && cents > 0 ? cents : null
+}
+export const minimumProblem = (text: string): string | null =>
+  text.trim() !== '' && minimumCents(text) === null ? 'Bitte einen Betrag über 0 eingeben, etwa „10“ oder „12,50“.' : null
+
+// Die Vergleichsmiete der Übersicht in Cent je m²; `null` für leer, `undefined` für nicht lesbar.
+export function comparisonCents(text: string): number | null | undefined {
+  if (text.trim() === '') return null
+  const cents = parseEuro(text)
+  return cents !== null && cents > 0 ? cents : undefined
+}
+
+const month = (m: string | null): string => (m ? monthLabel(m) : '')
+
+function statusText(r: RentIncreaseOverviewRow, belowMinimum: boolean, minimum: number | null, withComparison: boolean): { label: string; notes: string[] } {
+  const notes: string[] = []
+  if (r.staggeredLastFrom !== null && r.rentKind === 'staggered') notes.push(`Staffelmiete, letzte Stufe ab ${month(r.staggeredLastFrom)}`)
+  if (r.comparableIn > 0) notes.push(r.comparableIn === 1 ? 'Dient als Vergleichswohnung in einem offenen Verlangen' : `Dient als Vergleichswohnung in ${r.comparableIn} offenen Verlangen`)
+  switch (r.status) {
+    case 'open': {
+      const o = r.openIncrease
+      return { label: o ? `Verlangen ${o.status === 'sent' ? 'versandt' : 'als Entwurf'}, ab ${month(o.effectiveFrom)}` : 'Verlangen offen', notes }
+    }
+    case 'index':
+      return { label: 'Indexmiete', notes: [...(r.earliestReceivedOn ? [`Anpassung: Zugang frühestens am ${fmtDate(r.earliestReceivedOn)}`] : []), 'Erhöhung bis zur Vergleichsmiete ausgeschlossen', ...notes] }
+    case 'missing':
+      return { label: 'Angaben fehlen', notes: [r.needs.map((n) => NEED_LABELS[n]).join(', '), ...notes] }
+    case 'notAbove':
+      return { label: 'Nicht möglich', notes: [r.reason ?? 'Der mögliche Betrag liegt nicht über der bisherigen Miete.', ...notes] }
+    case 'excluded':
+      return { label: 'Ausgeschlossen', notes: [...(r.reason ? [r.reason] : []), ...notes] }
+    case 'now':
+    case 'later': {
+      const label = r.status === 'now' ? 'Jetzt möglich' : `Möglich ab ${fmtDate(r.receivedOn)}`
+      // Durchsicht: ohne Vergleichsmiete tragen nur Fristen und Kappungsgrenze; das sagt die Zeile
+      const unchecked = withComparison ? [] : ['Vergleichsmiete nicht geprüft']
+      if (belowMinimum && minimum !== null) return { label: `Unter ${fmtEuro(minimum)} Mehrbetrag`, notes: [r.status === 'now' ? 'Zugang heute möglich' : `Zugang ab ${fmtDate(r.receivedOn)}`, ...unchecked, ...notes] }
+      return { label, notes: [...unchecked, ...notes] }
+    }
+  }
+}
+
+export function overviewViewRows(rows: readonly RentIncreaseOverviewRow[], minimum: number | null, withComparison = true): OverviewViewRow[] {
+  return rows.map((r) => {
+    const possible = r.status === 'now' || r.status === 'later'
+    const belowMinimum = possible && minimum !== null && r.increaseCents !== null && r.increaseCents < minimum
+    const s = statusText(r, belowMinimum, minimum, withComparison)
+    return {
+      ...r,
+      key: r.tenancyId,
+      perM2Cents: r.rentTodayCents !== null && r.areaM2 > 0 && !r.inclusive ? r.rentTodayCents / r.areaM2 : null,
+      headroomCents: r.cap !== null && r.currentCents !== null ? r.cap.limitCents - r.currentCents : null,
+      belowMinimum,
+      nowPossible: r.status === 'now' && !belowMinimum,
+      statusLabel: s.label,
+      statusNotes: s.notes,
+    }
+  })
+}
+
+// Größenklassen wie in der Tabelle der Wohnungen: nur Wohnungen mit Fläche, keine Zimmer.
+const classified = (r: OverviewViewRow): boolean => !r.room && (r.unitKind === null || r.unitKind === 'wohnung') && r.areaM2 > 0
+
+const FILTERS: TableFilter<OverviewViewRow>[] = [
+  { id: 'now', label: 'Jetzt möglich', group: 'Stand', test: (r) => r.nowPossible },
+  { id: 'later', label: 'Später möglich', group: 'Stand', test: (r) => r.status === 'later' && !r.belowMinimum },
+  { id: 'missing', label: 'Angaben fehlen', group: 'Stand', test: (r) => r.status === 'missing' },
+  { id: 'open', label: 'Verlangen offen', group: 'Stand', test: (r) => r.status === 'open' },
+  { id: 'not', label: 'Nicht möglich oder ausgeschlossen', group: 'Stand', test: (r) => r.status === 'notAbove' || r.status === 'excluded' || r.status === 'index' || r.belowMinimum },
+  ...SIZE_CLASSES.map((c): TableFilter<OverviewViewRow> => ({
+    id: c.id, label: c.label, group: 'Größe', test: (r) => classified(r) && r.areaM2 >= c.from && r.areaM2 < c.to,
+  })),
+]
+
+export function overviewSpec({ all }: { all: boolean }): TableSpec<OverviewViewRow> {
+  return {
+    key: (r) => r.key,
+    text: (r) => [r.tenantName, r.unitName, r.propertyName, r.rentTodayCents !== null ? centsSearchText(r.rentTodayCents) : ''].join(' '),
+    columns: [
+      ...(all ? [{ id: 'property', label: 'Objekt', value: (r: OverviewViewRow) => r.propertyName, then: (r: OverviewViewRow) => r.unitName }] : []),
+      { id: 'unit', label: 'Wohnung', value: (r) => r.unitName },
+      { id: 'area', label: 'Fläche', value: (r) => (r.areaM2 > 0 ? r.areaM2 : null) },
+      { id: 'tenant', label: 'Mieter', value: (r) => r.tenantName },
+      { id: 'rent', label: 'Kaltmiete', value: (r) => r.rentTodayCents },
+      { id: 'perM2', label: 'Kaltmiete je m²', value: (r) => r.perM2Cents },
+      { id: 'since', label: 'Unverändert seit', value: (r) => r.currentSince },
+      { id: 'earliest', label: 'Frühester Zugang', value: (r) => (r.status === 'now' || r.status === 'later' ? r.receivedOn : null), then: (r) => r.effectiveFrom },
+      { id: 'cap', label: 'Kappungsgrenze', value: (r) => r.cap?.limitCents ?? null },
+      { id: 'increase', label: 'Mehrbetrag', value: (r) => r.increaseCents },
+      { id: 'status', label: 'Stand', value: (r) => STATUS_ORDER[r.status] + (r.belowMinimum ? 0.5 : 0), then: (r) => -(r.increaseCents ?? Number.NEGATIVE_INFINITY) },
+    ],
+    filters: FILTERS,
+  }
+}
+
+// Der Text der Zelle „Mehrbetrag“: mit Vergleichsmiete „+ X auf Y“, ohne der Spielraum bis zur Kappungsgrenze.
+export function increaseText(r: OverviewViewRow, withComparison: boolean): { main: string; sub: string | null } {
+  // Ausgeschlossen, Indexmiete und offenes Verlangen: kein Betrag (Durchsicht M1; das Fenster ließe kein neues Verlangen zu)
+  if (r.increaseCents === null || r.status === 'index' || r.status === 'excluded' || r.status === 'open') return { main: '', sub: null }
+  if (r.increaseCents <= 0) return { main: 'nicht möglich', sub: null }
+  const target = r.maxCents ?? r.cap?.limitCents ?? null
+  return {
+    main: `+ ${fmtEuro(r.increaseCents)}`,
+    sub: target !== null ? `${withComparison && r.maxCents !== null ? 'auf' : 'höchstens auf'} ${fmtEuro(target)}` : null,
+  }
+}
+
+// Der Satz der Kappungsgrenze unter ihrem Betrag (Durchsicht S3): ohne Angabe am Objekt rechnet sie sicher mit dem
+// gesenkten Satz, und das soll man sehen, bevor man „Nicht möglich“ glaubt.
+export function capNote(r: Pick<RentIncreaseOverviewRow, 'cap' | 'rentCapUnknown'>): string | null {
+  if (r.cap === null) return null
+  return `mit ${r.cap.percent} %${r.rentCapUnknown ? ', Verordnung am Objekt nicht angegeben' : ''}`
+}
+
+// ---------- #1044: Auswahl für eine Gruppe mit gemeinsamen Vergleichswohnungen ----------
+
+// Was die Gruppe selbst angibt (Vergleichsmiete) oder je Zeile nachträgt (Miete am Stichtag, Betriebskostenanteil).
+const GROUP_NEEDS: ReadonlySet<RentIncreaseNeed> = new Set<RentIncreaseNeed>(['comparisonRent', 'rentAtCapDate', 'operatingCosts'])
+// Ob eine Zeile in eine Gruppe kann; sonst der Grund als Satz (am Kästchen und für Vorleser). Wählbar: eine Erhöhung auf
+// die Vergleichsmiete, die gehen kann oder der nur eine Angabe fehlt, die die Gruppe liefert. „Nicht möglich“ bleibt
+// wählbar, weil die Vergleichsmiete der Gruppe oder ein Zuschlag den Höchstbetrag noch heben kann. Eine Staffelmiete
+// schließt die Erhöhung nur während ihrer Laufzeit aus (§ 557a Abs. 2 Satz 2 BGB, Integrationsdurchsicht S2): Ist die
+// letzte Stufe vorbei, ist sie wählbar wie im Fenster; davor sperrt sie mit dem Satz des Fensters (`planComparison`).
+export function groupSelectable(r: RentIncreaseOverviewRow, today: string): string | null {
+  if (r.status === 'open') return 'Für dieses Mietverhältnis ist schon ein Verlangen offen.'
+  if (r.rentKind === 'index') return 'Indexmiete: Sie passen sie einzeln im Fenster „Mieterhöhung“ an.'
+  if (r.rentKind === 'staggered' && r.staggeredLastFrom !== null && today.slice(0, 7) <= r.staggeredLastFrom) {
+    return `Staffelmiete: Während der Laufzeit der Staffelmiete ist eine Erhöhung bis zur Vergleichsmiete ausgeschlossen (§ 557a Abs. 2 Satz 2 BGB). Die letzte Stufe gilt ab ${monthLabel(r.staggeredLastFrom)}.`
+  }
+  if (r.status === 'excluded') return `Ausgeschlossen: ${r.reason ?? 'Eine Erhöhung ist nicht möglich.'}`
+  const other = r.needs.filter((n) => !GROUP_NEEDS.has(n))
+  if ((r.rentKind !== 'free' && r.rentKind !== 'staggered') || other.length > 0) return `Angaben fehlen: ${(other.length > 0 ? other : ['rentKind' as const]).map((n) => NEED_LABELS[n]).join(', ')}. Ergänzen Sie sie am Mietverhältnis.`
+  return null
+}
+// Ob „Gruppe bilden“ mit dieser Auswahl geht (der Server prüft dasselbe noch einmal).
+export function groupSelectionProblem(rows: readonly Pick<RentIncreaseOverviewRow, 'tenancyId' | 'room'>[]): string | null {
+  if (rows.length < 2) return 'Wählen Sie mindestens zwei Mietverhältnisse.'
+  const rooms = rows.filter((r) => r.room).length
+  if (rooms > 0 && rooms < rows.length) return 'Zimmer und Wohnungen haben verschiedene Vergleichswohnungen; bilden Sie je eine Gruppe.'
+  return null
+}

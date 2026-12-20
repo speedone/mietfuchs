@@ -63,11 +63,12 @@ const signedPerM2 = (cents: number): string => `${cents >= 0 ? '+' : '−'} ${fm
 const percentText = (hundredths: number): string => `${(Math.abs(hundredths) / 100).toLocaleString('de-DE', { maximumFractionDigits: 2 })} %`
 
 // Der Absatz zur Herleitung der Vergleichsmiete aus Ausgangswert und Merkmalen (#831), `null` ohne Merkmale.
-export function featureParagraph(cmp: RentComparisonDerivation): string | null {
+// `moreOwn` (#1052): gewählte Einbauten des Mieters aus der Ausstattung, im selben Satz genannt.
+export function featureParagraph(cmp: RentComparisonDerivation, moreOwn: readonly string[] = []): string | null {
   const features = cmp.features ?? []
   if (features.length === 0 || cmp.baseCentsPerM2 === undefined) return null
   const counted = features.flatMap((f) => (f.centsPerM2 === null ? [] : [{ ...f, centsPerM2: f.centsPerM2 }]))
-  const own = features.filter((f) => f.centsPerM2 === null).map((f) => `„${f.label}“`).join(', ')
+  const own = [...features.filter((f) => f.centsPerM2 === null).map((f) => f.label), ...moreOwn].map((l) => `„${l}“`).join(', ')
   const parts = counted.map((f) => `${f.amount > 0 ? 'Zuschlag' : 'Abschlag'} für „${f.label}“ ${f.kind === 'percent' ? `${percentText(f.amount)}, also ` : ''}${signedPerM2(f.centsPerM2)}`)
   // Durchsicht S2: nur, was Mietfuchs weiß; ob der Ausgangswert die Wohnung ohne diese Ausstattung trifft, prüft er nicht.
   if (parts.length === 0) return `Bei der ortsüblichen Vergleichsmiete von ${fmtEuro(cmp.centsPerM2)} je m² bleibt außer Betracht, was Sie auf eigene Kosten geschaffen haben: ${own}.`
@@ -75,6 +76,35 @@ export function featureParagraph(cmp: RentComparisonDerivation): string | null {
   // Durchsicht K1: Prozente sind je Merkmal zugunsten des Mieters auf den Cent gerundet (practice.rent-increase-rounding).
   const roundingText = counted.some((f) => f.kind === 'percent') ? ' Zu- und Abschläge in Prozent sind zu Ihren Gunsten auf den Cent gerundet.' : ''
   return `Die ortsübliche Vergleichsmiete von ${fmtEuro(cmp.centsPerM2)} je m² ergibt sich aus dem Ausgangswert von ${fmtEuro(cmp.baseCentsPerM2)} je m² mit Zu- und Abschlägen für Merkmale der Wohnung (§ 558 Abs. 2 BGB): ${parts.join('; ')}.${roundingText}${ownText}`
+}
+
+// #1052: Der Absatz zur gewählten Ausstattung der Wohnung (`letter.equipment`), `null` ohne Wahl: die Ausstattung mit
+// Wohnwert (§ 558 Abs. 2 BGB: Ausstattung und Beschaffenheit), dann Geräte und Anlagen ohne Einfluss auf die
+// Vergleichsmiete. Getrennt mit „; “, denn die Texte tragen Kommas (Energieausweis). Was der Mieter selbst eingebaut hat,
+// steht im einen Satz „außer Betracht“ (`ownByTenant`): in der Herleitung, wenn es eine gibt, sonst hier.
+function hasDerivation(b: Pick<RentIncreaseBasis, 'plan'>): boolean {
+  const cmp = b.plan.comparison
+  return cmp !== null && (cmp.features ?? []).length > 0 && cmp.baseCentsPerM2 !== undefined
+}
+// Die Bezeichnungen der gewählten Einbauten des Mieters, die die Herleitung nicht schon als Merkmal nennt.
+function tenantItems(b: Pick<RentIncreaseBasis, 'letter' | 'plan'>): string[] {
+  const derived = (b.plan.comparison?.features ?? []).filter((f) => f.centsPerM2 === null).map((f) => f.label.trim().toLocaleLowerCase('de'))
+  return (b.letter.equipment ?? []).filter((i) => i.byTenant === true && !derived.includes(i.label.trim().toLocaleLowerCase('de'))).map((i) => i.text)
+}
+const ownSentence = (labels: readonly string[]): string => `Außer Betracht bleibt, was Sie auf eigene Kosten geschaffen haben: ${labels.map((l) => `„${l}“`).join(', ')}.`
+export function equipmentParagraph(b: Pick<RentIncreaseBasis, 'letter' | 'plan'>): string | null {
+  const items = b.letter.equipment ?? []
+  if (items.length === 0) return null
+  const fittingItems = items.filter((i) => i.group === 'fittings' && i.byTenant !== true)
+  const where = fittingItems.some((i) => i.atHouse === true) ? 'der Wohnung und des Gebäudes' : 'der Wohnung'
+  const tenant = hasDerivation(b) ? [] : tenantItems(b)
+  const devices = items.filter((i) => i.group === 'devices' && i.byTenant !== true).map((i) => i.text)
+  const parts = [
+    ...(fittingItems.length > 0 ? [`Zur Ausstattung und Beschaffenheit ${where} gehören: ${fittingItems.map((i) => i.text).join('; ')}.`] : []),
+    ...(tenant.length > 0 ? [ownSentence(tenant)] : []),
+    ...(devices.length > 0 ? [`Außerdem vorhanden, ohne Einfluss auf die Vergleichsmiete: ${devices.join('; ')}.`] : []),
+  ]
+  return parts.length > 0 ? parts.join(' ') : null
 }
 
 // Der Betreff von Mietfuchs je Art, eingesetzt für {Art}.
@@ -183,7 +213,9 @@ export function rentIncreaseLetterView(b: RentIncreaseBasis): RentIncreaseLetter
     }
     // Merkmale mit Zu- oder Abschlag (#831): die Herleitung der Vergleichsmiete aus dem Ausgangswert, nur wenn es Merkmale
     // gibt; was der Mieter selbst geschaffen hat, nennt der Brief als außer Betracht (VIII ZR 315/09). Ohne „ich/wir“.
-    const derivation = cmp ? featureParagraph(cmp) : null
+    const equipment = equipmentParagraph(b)
+    if (equipment) paragraphs.push(equipment)
+    const derivation = cmp ? featureParagraph(cmp, tenantItems(b)) : null
     if (derivation) paragraphs.push(derivation)
     // § 558a Abs. 3 BGB (M6): Angaben des qualifizierten Mietspiegels auch bei anderer Begründung.
     if (l.qualifiedSurvey === 'yes' && l.justification !== 'survey' && l.qualified) {

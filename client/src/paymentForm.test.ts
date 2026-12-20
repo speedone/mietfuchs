@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Payment } from './types'
-import { emptyPaymentForm, hasSettlementPayments, kindChangeQuestion, newPaymentForm, paymentChangeBody, noRentYearText, PAYMENT_BANK_LOCK_HINT, PAYMENT_KIND_OPTIONS, PAYMENT_TENANCY_FIXED_HINT, paymentBody, paymentEditNotes, paymentFormHints, paymentTenancyOptions, paymentToForm, paymentUpdateBody, rentOutsideYear, editSavedText, rentWithoutRow, savedText, SETTLEMENT_OFFSET_HINT, offsetMissedText } from './paymentForm'
+import { emptyPaymentForm, withPaymentTenancy, hasSettlementPayments, kindChangeQuestion, newPaymentForm, paymentChangeBody, noRentYearText, PAYMENT_BANK_LOCK_HINT, PAYMENT_KIND_OPTIONS, PAYMENT_TENANCY_FIXED_HINT, paymentBody, paymentEditNotes, paymentFormHints, paymentTenancyOptions, paymentToForm, paymentUpdateBody, rentOutsideYear, editSavedText, rentWithoutRow, savedText, SETTLEMENT_OFFSET_HINT, offsetMissedText } from './paymentForm'
 
 const ledger = { rows: [{ tenancyId: 't1', tenantName: 'Müller', unitName: 'EG' }] } as const
 const tenancies = [
@@ -13,7 +13,7 @@ describe('Zahlung anlegen: die Art (#280)', () => {
   test('Voreinstellung ist Miete, und jede Art steht in der Auswahl', () => {
     const form = emptyPaymentForm('t1', '2025-06-15')
     expect(form.kind).toBe('rent')
-    expect(PAYMENT_KIND_OPTIONS.map((o) => o.value)).toEqual(['rent', 'settlement'])
+    expect(PAYMENT_KIND_OPTIONS.map((o) => o.value)).toEqual(['rent', 'settlement', 'tenantClaim'])
   })
 
   test('der Rumpf trägt die Art, ein Guthaben negativ', () => {
@@ -146,7 +146,7 @@ describe('Zahlung berichtigen: Datum, Betrag, Notiz (#764)', () => {
   const saved: Payment = { id: 'p1', tenancyId: 't1', date: '2025-06-15', amountCents: 93000, kind: 'rent', note: 'Juni' }
 
   test('das Formular zeigt die gespeicherten Werte, der Betrag in deutscher Schreibweise', () => {
-    expect(paymentToForm(saved)).toEqual({ tenancyId: 't1', date: '2025-06-15', amount: '930,00', note: 'Juni', kind: 'rent', designatedMonth: '', designatedSettlement: '' })
+    expect(paymentToForm(saved)).toEqual({ tenancyId: 't1', date: '2025-06-15', amount: '930,00', note: 'Juni', kind: 'rent', designatedMonth: '', designatedSettlement: '', designatedClaim: '' })
     expect(paymentToForm({ ...saved, amountCents: -120050, note: undefined }).amount).toBe('-1.200,50')
   })
 
@@ -304,4 +304,13 @@ test('offsetMissedText nennt Monat und Betrag je Aufrechnung, die ins Leere ging
   expect(offsetMissedText([])).toBe(null)
   expect(offsetMissedText([{ month: '2026-01', cents: 60000 }])).toMatch(/^Die Aufrechnung für Januar 2026 ging ins Leere, der Monat war beim Versand schon bezahlt \(600,00\s€\)\./)
   expect(offsetMissedText([{ month: '2026-01', cents: 60000 }, { month: '2026-02', cents: 10000 }])).toMatch(/Januar 2026 \(600,00\s€\) und Februar 2026 \(100,00\s€\)/)
+})
+
+describe('Mietverhältnis wechseln (#1035, Durchsicht S2)', () => {
+  test('die gewählte Forderung gehört zum bisherigen Mietverhältnis und fällt weg', () => {
+    const form = { ...emptyPaymentForm('t1', '2026-03-10'), kind: 'tenantClaim' as const, designatedClaim: 'kleinreparatur:k1' }
+    expect(withPaymentTenancy(form, 't2').designatedClaim).toBe('')
+    expect(withPaymentTenancy(form, 't2').tenancyId).toBe('t2')
+    expect(withPaymentTenancy(form, 't1').designatedClaim).toBe('kleinreparatur:k1')
+  })
 })

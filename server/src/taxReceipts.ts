@@ -238,11 +238,12 @@ export function incomeCsv(report: Pick<TaxReport, 'year' | 'income'>): string {
   const rest = unassignedIncome(report)
   if (rest) lines.push(['ohne Mietverhältnis', '', '', '', '', ...add(incomeAmounts(rest, withVat))].join(';'))
   // #982: Erstattungen der Mieter für Kleinreparaturen, sonstige Einnahmen; nur in der Summe des Jahres.
+  const zero = { rentCents: 0, inclusiveRentCents: 0, unallocatedCents: 0, allocationsCents: 0, flatRateCents: 0, settlementCents: 0, formerYearsCents: 0, fromPreviousCents: 0, forwardCents: 0 }
   const small = report.income.received?.smallRepairCents ?? 0
-  if (small !== 0) {
-    const zero = { rentCents: 0, inclusiveRentCents: 0, unallocatedCents: 0, allocationsCents: 0, flatRateCents: 0, settlementCents: 0, formerYearsCents: 0, fromPreviousCents: 0, forwardCents: 0 }
-    lines.push(['Erstattungen für Kleinreparaturen', '', '', '', '', ...add(incomeAmounts({ ...zero, totalCents: small, paidInYearCents: small }, withVat))].join(';'))
-  }
+  if (small !== 0) lines.push(['Erstattungen für Kleinreparaturen', '', '', '', '', ...add(incomeAmounts({ ...zero, totalCents: small, paidInYearCents: small }, withVat))].join(';'))
+  // #900: Zahlungen auf sonstige Forderungen, soweit Einnahmen; ebenso nur in der Summe des Jahres.
+  const claims = report.income.received?.claimCents ?? 0
+  if (claims !== 0) lines.push(['Erstattungen und Schadensersatz von Mietern', '', '', '', '', ...add(incomeAmounts({ ...zero, totalCents: claims, paidInYearCents: claims }, withVat))].join(';'))
   const total = ['Summe', '', '', '', '', ...sums.map((c) => csvField(euro(c)))].join(';')
   return `\uFEFF${[header, ...lines, total].join('\r\n')}\r\n`
 }

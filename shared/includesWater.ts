@@ -4,6 +4,7 @@
 // heißt, steht nur hier, für die Abrechnung des Mieters, die Aufstellung des Vermieters und den Export.
 import { HEATING_CATEGORY } from './heating.ts'
 import { WATER_CATEGORY } from './heatingModel.ts'
+import { NO_MARKS, type TextMarks } from './noticeText.ts'
 
 // Der Zusatz hinter der Kostenart in der gedruckten Abrechnung.
 export const INCLUDES_WATER_SUFFIX = 'einschließlich Kaltwasser und Abwasser (laut Abrechnung des Messdienstes)'
@@ -24,9 +25,10 @@ export const categoryLabelOf = (row: { category: string; includesWater?: boolean
 // erfassen“ und nicht „nicht umlagefähig“ (Durchsicht S3): Als „Nicht umlagefähig“ stünde das Wasser, das schon im Betrag
 // des Messdienstes steckt, ein zweites Mal in den Werbungskosten. `combined` ist die
 // Position mit dem Sammelbetrag, `water` die Position „Wasser/Abwasser“ daneben; die Beträge schon als Text.
-export const waterTwiceText = (combined: { description: string; amount: string }, water: { description: string; amount: string }): string =>
+// `m`: die Marken der Gliederung (#1014), nur im Hinweis der Berechnung.
+export const waterTwiceText = (combined: { description: string; amount: string }, water: { description: string; amount: string }, m: TextMarks = NO_MARKS): string =>
   `„${combined.description}“ (${combined.amount}) enthält nach Ihrer Angabe auch Kaltwasser und Abwasser, und daneben wird „${water.description}“ (${water.amount}) mit der Kostenart „${WATER_CATEGORY}“ auf dieselben Mieter umgelegt. ` +
-  'Prüfen Sie, ob das dieselben Kosten sind: Hat der Messdienst die Rechnung des Wasserversorgers schon in seinen Beträgen je Nutzer verteilt, tragen die Mieter sie so zweimal. ' +
+  `${m.todo}Prüfen Sie, ob das dieselben Kosten sind: Hat der Messdienst die Rechnung des Wasserversorgers schon in seinen Beträgen je Nutzer verteilt, tragen die Mieter sie so zweimal. ` +
   'Dann erfassen Sie die Rechnung des Versorgers gar nicht als eigene Position; ihre Kosten stecken schon im Betrag des Messdienstes. ' +
   'Betrifft die zweite Position anderes Wasser, etwa Wasser einer Wohnung, die der Messdienst nicht abrechnet, oder Gartenwasser, ist nichts zu tun.'
 

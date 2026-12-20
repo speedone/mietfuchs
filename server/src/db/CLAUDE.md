@@ -307,6 +307,24 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   liest jeden anderen Wert als NULL. Journal, Rücksprung, Backup und Vorversion nehmen die Spalte mit; der eingefrorene
   Eingang, der Validator und der Umstieg kennen sie nicht. `undoLastStep` in api-umzug.test.ts hat für 0153 nichts
   zurückzunehmen.
+- **Zahlung auf eine Forderung** (#1035, Schritte 0155 bis 0157, nach 0154 aus #1028, das nur `assessments` berührt):
+  0155 `ALTER TABLE payments ADD
+  designated_claim`; 0156 Neubau von `payments` mit `tenantClaim` in `payments_kind_known`, `payments_designated_claim_valid`
+  (genau bei `tenantClaim`, Form `kleinreparatur:…` oder `forderung:…`) und `payments_claim_fields_valid`, danach angehängt eine
+  **Datenanweisung**: Jede bezahlte Kleinreparatur (`paid_on` und `paid_cents` gesetzt) wird eine Zahlung `kleinreparatur-<Position>`
+  am Tag und über den Betrag wie gespeichert, Notiz „Erstattung Kleinreparatur“; 0157 Neubau von `cost_item_small_repair`
+  ohne `paid_on`/`paid_cents`. Spalte, Bedingung und Wegfall je in eigenem Schritt, die Daten vor dem Wegfall gelesen
+  (db-forderung.test.ts prüft die Kette mit Bestand). Die Fremdschlüssel auf `payments` (Verknüpfung im Kontoauszug,
+  Kaution, Aufrechnung) bleiben. Journal (Beschriftung „Für Forderung“), Rücksprung, Backup und Vorversion nehmen die
+  Spalte mit; der eingefrorene Eingang, der Validator und der Umstieg kennen die Art nicht (die db.json kennt sie nicht).
+  `undoLastStep` in api-umzug.test.ts hat für 0157 nichts zurückzunehmen.
+- **Gespeicherte Forderung** (#900, Schritte 0158 und 0159): 0158 legt `tenant_claims` an (Mietverhältnis CASCADE, Schaden
+  SET NULL, Bedingungen `tenant_claims_kind_known`, `_amount_positive`, `_reason_complete`, `_taxable_known`,
+  `_date_valid`, Indizes je Mietverhältnis und Schaden); 0159 baut `deposit_entries` neu und lockert
+  `deposit_entries_payment_valid` auf „Zahlung nur bei `applied`“, damit eine Verrechnung mit Schaden oder Sonstigem eine
+  gebundene Zahlung der Art `tenantClaim` tragen kann. Keine Datenanweisung. Eigener Leser in `STOCK_READERS`; Journal
+  („Forderung“), Rücksprung (revertFlows), Backup und Vorversion nehmen die Tabelle mit; der eingefrorene Eingang, der
+  Validator und der Umstieg kennen sie nicht. `undoLastStep` hat für 0159 nichts zurückzunehmen.
 - **Sammelerledigung** (#801, Praxisrunde A, Schritt 0123): `work_equipment` (Arbeit und Gerät, je CASCADE): die Geräte,
   für die eine Prüfung oder Wartung am Haus ihre `duty_key` erledigt (`WorkEntry.dutyEquipmentIds`). Ein einzelnes Gerät
   steht weiter in `works.equipment_id` ohne Zeile hier; ein gelöschtes Gerät fällt aus der Arbeit, die Arbeit bleibt.

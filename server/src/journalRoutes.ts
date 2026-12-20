@@ -68,6 +68,9 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'POST /api/deposit-entries/from-payment/:paymentId': s('Mietzahlung als Kaution umgebucht', 'deposit_entries'),
   'PUT /api/deposit-entries/:id': s('Kautionsbuchung geändert', 'deposit_entries'),
   'DELETE /api/deposit-entries/:id': s('Kautionsbuchung gelöscht', 'deposit_entries'),
+  'POST /api/tenant-claims': s('Forderung angelegt', 'tenant_claims'),
+  'PUT /api/tenant-claims/:id': s('Forderung geändert', 'tenant_claims'),
+  'DELETE /api/tenant-claims/:id': s('Forderung gelöscht', 'tenant_claims'),
   'POST /api/installment-plans': s('Ratenvereinbarung angelegt', 'installment_plans'),
   'PUT /api/installment-plans/:id': s('Ratenvereinbarung geändert', 'installment_plans'),
   'DELETE /api/installment-plans/:id': s('Ratenvereinbarung gelöscht', 'installment_plans'),
@@ -102,6 +105,8 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   // Mieterhöhung (#191, PR 3); die Antwort setzt ihren Satz selbst (Zustimmung, Ablehnung, Rücknahme).
   'POST /api/tenancies/:id/deposit-release': s('Schreiben zur Freigabe der Kaution als versendet markiert', 'tenancies'),
   'POST /api/tenancies/:id/rent-increases': s('Mieterhöhung als Entwurf angelegt', 'rent_increases'),
+  // #1044: alle Entwürfe einer Gruppe in einem Schritt; ein Rücksprung nimmt sie zusammen zurück.
+  'POST /api/rent-increase-group': s('Mieterhöhungen für mehrere Wohnungen als Entwurf angelegt', 'rent_increases'),
   'POST /api/rent-increases/:id/send': s('Mieterhöhung als versendet markiert', 'rent_increases'),
   'POST /api/rent-increases/:id/status': s('Antwort auf eine Mieterhöhung eingetragen', 'rent_increases'),
   'POST /api/rent-increases/:id/undo': s('Versand oder Antwort der Mieterhöhung zurückgesetzt', 'rent_increases'),

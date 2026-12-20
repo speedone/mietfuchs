@@ -11,7 +11,10 @@ import type { SnapshotCostItem, SnapshotUnit } from '../src/snapshot.ts'
 import { calendarPeriod } from '../../shared/period.ts'
 import { chargeInvariantProblems, invoicePayableCents, splitCharge } from '../../shared/vat.ts'
 import { INFORMATIONAL } from '../../shared/notices.ts'
-import { correctionPlan, invoiceModelOf, refundSpanOf, standingNotices, toCii } from '../src/invoice.ts'
+import { correctionDueNotice, correctionPlan, invoiceBlockers, invoiceModelOf, refundSpanOf, standingNotices, toCii, violationsNotice, type InvoiceContext } from '../src/invoice.ts'
+import { hasMarks } from '../src/noticeParts.ts'
+import { sentences } from '../../shared/noticeText.ts'
+import type { Notice } from '../../shared/types.ts'
 import { refundSpanText } from '../../shared/letter.ts'
 import { en16931Violations } from '../src/eInvoice/write.ts'
 import type { MonthVat, TenancyVatStep } from '../../shared/types.ts'
@@ -922,4 +925,90 @@ test('#890 S1: Stellplatz mit Umsatzsteuer endet im Zeitraum: Hinweis zu § 15a 
   assert.equal(noticesOf(computeSettlement(snapshotOf(moved, VAT_CASE_YEAR)), 'vat.usage-left-option').length, 1)
   const contractEnd = [...parkingFrom('2020-01'), { ...parkingEnded[1]!, endReason: 'contractEnd' as const }]
   assert.deepEqual(noticesOf(computeSettlement(asParking({ vat: contractEnd })), 'vat.usage-left-option'), [])
+})
+
+// #1014: Die Hinweise zur Umsatzsteuer aus invoice.ts kommen gegliedert wie die der Berechnung: Befund, „zu tun“,
+// Begründung. Der Text bleibt Wort für Wort (die Erwartungen unten sind der Wortlaut vor #1014); der Wächter in
+// `checkedParts` prüft jeden Hinweis unter Test, hier steht, dass jeder Code Teile trägt, die genau seine Sätze sind.
+const ownSentences = (t: string | undefined) => (t ? sentences(t).map((x) => x.trim()) : [])
+function assertVatParts(n: Notice | undefined, todo: string | null): Notice {
+  if (!n) return assert.fail('kein Hinweis')
+  assert.ok(n.finding && n.finding.trim() !== '', `${n.code}: kein Befund`)
+  assert.equal(hasMarks(JSON.stringify(n)), false, `${n.code}: Marke im Hinweis`)
+  assert.deepEqual([...ownSentences(n.finding), ...ownSentences(n.todo), ...ownSentences(n.reason)].sort(), ownSentences(n.text).sort(), `${n.code}: andere Sätze als im Text`)
+  assert.equal(n.todo ?? null, todo, `${n.code}: zu tun`)
+  return n
+}
+
+test('#1014: Hinweise zur Umsatzsteuer gegliedert, Wortlaut unverändert', () => {
+  const shop = statementOf(settleOption(), 't-laden')
+  const S = 'Mietfuchs rechnet mit Ihren Angaben und ersetzt keine Steuerberatung.'
+  const ctx = (over: Partial<InvoiceContext> = {}, landlord: Partial<InvoiceContext['landlord']> = {}): InvoiceContext => ({ ...G4_CTX, ...over, landlord: { ...G4_CTX.landlord, ...landlord } })
+
+  const [missing] = invoiceBlockers(shop, ctx({}, { taxNumber: null, vatId: null }))
+  assertVatParts(missing, 'Der Abschluss gilt trotzdem; ausstellen können Sie die Rechnung danach auf der Seite Abrechnung.')
+  assert.equal(missing?.text, 't-laden: Rechnung noch nicht ausgestellt: Es fehlt Ihre Steuernummer oder USt-IdNr. (Einstellungen oder Objekt). Eine Rechnung braucht diese Angaben (§ 14 Abs. 4 Nr. 1 und 2 UStG). Der Abschluss gilt trotzdem; ausstellen können Sie die Rechnung danach auf der Seite Abrechnung.')
+
+  const [parking] = invoiceBlockers(shop, ctx({ parking: true }))
+  assertVatParts(parking, 'Bitte stellen Sie die Rechnung selbst aus oder fragen Sie Ihren Steuerberater.')
+  assert.equal(parking?.text, 't-laden: Rechnung noch nicht ausgestellt: Für einen Stellplatz mit Umsatzsteuer hängen Form und Inhalt der Rechnung davon ab, ob der Mieter ihn als Unternehmer mietet (§ 14 Abs. 2 Satz 2 und § 14 Abs. 4 Satz 1 Nr. 9 UStG). Diese Angabe kann Mietfuchs noch nicht erfassen. Bitte stellen Sie die Rechnung selbst aus oder fragen Sie Ihren Steuerberater.')
+
+  const [unknown] = invoiceBlockers(shop, ctx({ prepaymentAnswer: 'unknown' }))
+  assertVatParts(unknown, 'Bitte sehen Sie im Mietvertrag nach oder fragen Sie Ihren Steuerberater.')
+  assert.equal(unknown?.text, 't-laden: Rechnung noch nicht ausgestellt: Ob die Vorauszahlungen schon mit Umsatzsteuer in Rechnung gestellt sind (etwa im Mietvertrag mit festem Betrag und ausgewiesener Steuer), ist mit „Weiß ich nicht“ beantwortet. Davon hängt ab, wie die Rechnung die Vorauszahlungen absetzt (§ 14 Abs. 5 Satz 2 UStG). Bitte sehen Sie im Mietvertrag nach oder fragen Sie Ihren Steuerberater.')
+
+  const violations = assertVatParts(violationsNotice(shop, ['BR-CO-15', 'BR-S-08']), 'Bitte prüfen Sie die Angaben zur Umsatzsteuer am Mietverhältnis.')
+  assert.equal(violations.code, 'vat.invoice-data-missing')
+  assert.equal(violations.text, 't-laden: Rechnung noch nicht ausgestellt: Die E-Rechnung verletzte die Regeln BR-CO-15, BR-S-08 der EN 16931. Bitte prüfen Sie die Angaben zur Umsatzsteuer am Mietverhältnis.')
+
+  // Die Berichtigung, die noch aussteht, nennt die Sperren dahinter; jede beginnt wieder mit ihrem Befund.
+  // Zwei Sperren: Jede bringt ihren Befund und ihr „zu tun“ mit.
+  const named = { ...shop, tenantName: 'Laden GmbH' }
+  const blockers = invoiceBlockers(named, ctx({ parking: true }, { taxNumber: null, vatId: null }), true)
+  assert.equal(blockers.length, 2)
+  const head = 'Laden GmbH: Die Abrechnung weicht von der Rechnung Nr. HS4K-B-2025-M7K3-20260315093012 ab; die Berichtigung (UStAE 14.11 Abs. 1) ist noch nicht ausgestellt.'
+  const due = assertVatParts(correctionDueNotice(named, 'HS4K-B-2025-M7K3-20260315093012', blockers), blockers.map((n) => n.text).join(' '))
+  assert.equal(due.code, 'vat.invoice-correction-due')
+  assert.equal(due.text, `${head} ${blockers.map((n) => n.text).join(' ')}`)
+  // Durchsicht: Jede Sperre bleibt beisammen (ihr Befund vor ihrem Schritt), als „zu tun“ der Berichtigung.
+  assert.equal(due.finding, head)
+  assert.equal(due.todo, blockers.map((n) => n.text).join(' '))
+  // Auch wenn der Name klein beginnt (für die Satzgrenze kein Satzanfang).
+  const small = invoiceBlockers(shop, ctx({ parking: true }, { taxNumber: null, vatId: null }), true)
+  const dueSmall = correctionDueNotice(shop, 'N1', small)
+  assert.deepEqual([dueSmall.finding, dueSmall.todo], ['t-laden: Die Abrechnung weicht von der Rechnung Nr. N1 ab; die Berichtigung (UStAE 14.11 Abs. 1) ist noch nicht ausgestellt.', small.map((n) => n.text).join(' ')])
+  assert.equal(assertVatParts(correctionDueNotice(shop, 'N1', []), null).text, 't-laden: Die Abrechnung weicht von der Rechnung Nr. N1 ab; die Berichtigung (UStAE 14.11 Abs. 1) ist noch nicht ausgestellt.')
+
+  const prev = issuedC1()
+  const withdrawnVat = withdrawnFrom(null)
+  const withdrawn = standingNotices(prev, statementOf(settleOption({ vat: withdrawnVat }), 't-laden'), { vat: withdrawnVat, vatConfirmations: [] })[0]
+  assertVatParts(withdrawn, 'Dafür muss erstens der Mieter die Vorsteuer daraus nicht abgezogen oder an das Finanzamt zurückgezahlt haben, zweitens beantragen Sie die Berichtigung schriftlich beim Finanzamt, drittens stimmt das Finanzamt zu. Tragen Sie dann am Mietverhältnis den Tag der Zustimmung ein; beim nächsten Abschluss stellt Mietfuchs die Berichtigung aus. Bis dahin bleibt die Rechnung maßgeblich, auch wenn Sie die Abrechnung wieder öffnen und neu abschließen. ' + S)
+  // Durchsicht: Der Hinweis auf die Steuerberatung steht am Ende des Schritts, nicht zwischen Befund und „Dafür muss …“.
+  assert.equal(withdrawn?.finding, `t-laden: Sie haben die Option zur Umsatzsteuer zurückgenommen. Die Rechnung Nr. ${prev.number} vom 15.03.2026 weist 437,00 € Umsatzsteuer aus; diese schulden Sie weiter, bis das Finanzamt der Berichtigung zugestimmt hat (§ 14c Abs. 1 Satz 3, Abs. 2 Sätze 3 bis 5 UStG).`)
+
+  const consentVat = withdrawnFrom('2027-09-01')
+  const consent = standingNotices(prev, shop, { vat: consentVat, vatConfirmations: [] })[0]
+  assertVatParts(consent, 'Öffnen Sie die Abrechnung wieder und schließen Sie sie neu ab: Mietfuchs stellt dann die Berichtigung aus. ' + S)
+  assert.equal(consent?.text, `t-laden: Das Finanzamt hat der Berichtigung der Rechnung Nr. ${prev.number} am 01.09.2027 zugestimmt (§ 14c Abs. 1 Satz 3, Abs. 2 Satz 5 UStG). Öffnen Sie die Abrechnung wieder und schließen Sie sie neu ab: Mietfuchs stellt dann die Berichtigung aus. ${S}`)
+
+  const refusedConfirmations = [{ year: VAT_CASE_YEAR, answer: 'no' as const, areaM2: null, confirmedOn: '2026-05-02' }]
+  const refused = standingNotices(prev, shop, { vat: [OPTED], vatConfirmations: refusedConfirmations })[0]
+  assertVatParts(refused, 'Öffnen Sie die Abrechnung wieder und schließen Sie sie neu ab: Mietfuchs stellt dann die Berichtigung aus. ' + S)
+  assert.equal(refused?.code, 'vat.option-refused')
+
+  const months = issuedWithMonths()
+  const partial = standingNotices(months, shop, { vat: [OPTED], vatConfirmations: [{ year: VAT_CASE_YEAR, answer: 'partial' as const, areaM2: 40, confirmedOn: '2026-05-02' }] })[0]
+  assertVatParts(partial, 'Bitte berichtigen Sie sie mit Ihrem Steuerberater. ' + S)
+  assert.equal(partial?.code, 'vat.option-partial-correction')
+
+  const endless = correctionPlan(months, changed(), { vat: [{ ...OPTED, from: `${VAT_CASE_YEAR}-03` }], vatConfirmations: [], start: `${VAT_CASE_YEAR - 1}-01-01`, end: null }, new Set(YEAR_MONTHS.slice(2)))
+  const endReason = endless.action === 'blocked' ? endless.notices[0] : assert.fail(JSON.stringify(endless))
+  assertVatParts(endReason, 'Haben Sie die Option zurückgenommen, schulden Sie die Steuer, bis das Finanzamt der Berichtigung zugestimmt hat (§ 14c Abs. 1 Satz 3, Abs. 2 Sätze 3 bis 5 UStG); tragen Sie dann den Tag der Zustimmung ein. Nutzt der Mieter die Räume nicht mehr für Umsätze mit Vorsteuerabzug, berichtigen Sie ohne Zustimmung (§ 14c Abs. 1 Satz 2, § 17 Abs. 1 UStG). Wählen Sie den Grund am Mietverhältnis unter „Umsatzsteuer“ (Stammdaten). ' + S)
+  assert.equal(endReason?.code, 'vat.option-end-reason')
+
+  const misVat: TenancyVatStep[] = [{ ...exemptFrom(`${VAT_CASE_YEAR}-01`, 'misentered'), consentOn: null }, { ...OPTED, from: `${VAT_CASE_YEAR}-04` }]
+  const mis = correctionPlan(months, statementOf(settleOption({ vat: misVat }), 't-laden'), { vat: misVat, vatConfirmations: [], start: '2020-01-01', end: null }, new Set(YEAR_MONTHS.slice(3)))
+  const misentered = mis.action === 'blocked' ? mis.notices[0] : assert.fail(JSON.stringify(mis))
+  assertVatParts(misentered, 'Tragen Sie dann am Mietverhältnis den Tag der Zustimmung ein; beim nächsten Abschluss stellt Mietfuchs die Berichtigung aus. Nutzt der Mieter die Räume nicht für Umsätze mit Vorsteuerabzug, war die Option nicht zulässig; wählen Sie dann „Nutzung ohne Vorsteuerabzug“ (§ 14c Abs. 1 Satz 2 UStG, ohne Zustimmung). ' + S)
+  assert.equal(misentered?.title, 'Falsch eingetragen: Berichtigung erst nach Zustimmung des Finanzamts')
 })

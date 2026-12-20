@@ -1,0 +1,243 @@
+// Mieterhöhung für eine Gruppe von Wohnungen (#1044, Entwurf docs/superpowers/specs/2026-12-21-mieterhoehung-gruppe-design.md),
+// ohne DOM. Gerechnet wird auf dem Server (POST /api/rent-increase-group/plan, je Mitglied die Rechnung des Fensters);
+// hier stehen der Zustand des Fensters, die Rümpfe für Plan und Anlegen mit Meldungen am Feld und das Ergebnis je Wohnung.
+// Gelesen wird mit denselben Funktionen wie im Fenster „Mieterhöhung“ (`rentIncreaseRequest`, `rentLetterInput`), damit
+// eine Eingabe in beiden gleich gilt.
+import type { Property, RentCapAnswer, RentIncreasePlan, RentIncreaseGroupMember, RentIncreaseGroupPlan, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreaseLetterInput, RentIncreaseOverviewRow, RentQualifiedSurveyAnswer } from '../../shared/types.ts'
+import type { Checked, Problem } from './formProblems'
+import { fmtDate, fmtEuro } from './api'
+import { rentIncreaseRequest, rentIncreaseStart, type RentFeatureValue, type RentIncreaseValue } from './rentIncreaseForm'
+import { followComparables, rentLetterInput, rentLetterStart, rentLetterWarnings, type RentComparableValue, type RentLetterValue } from './rentIncreaseLetterForm'
+import { NEED_LABELS } from './rentIncreaseOverview'
+import { GROUP_QUALIFIED_SURVEY } from '../../shared/rentIncreaseGroup.ts'
+
+export type GroupPropertyValue = {
+  name: string
+  rentCap: RentCapAnswer
+  qualifiedSurvey: RentQualifiedSurveyAnswer | ''
+  severalLandlords: boolean
+  allLandlordsNamed: boolean
+}
+export type GroupMemberValue = {
+  tenancyId: string
+  propertyId: string
+  propertyName: string
+  unitId: string
+  unitName: string
+  tenantName: string
+  // `null`: wie das Ergebnis es vorschlägt (möglich ja, unter dem Mindestbetrag nein); sonst die eigene Wahl
+  include: boolean | null
+  recipientName: string
+  features: RentFeatureValue[]
+  // Nur, wo die Rechnung sie vermisst (Gegenprüfung S5); Texte wie im Fenster
+  rentAtCapDate: string
+  rentAtCapDateOn: string
+  operatingCosts: string
+  // #1052: die angehakte Ausstattung der Wohnung (Kennungen), Voreinstellung keine; dieselben Regeln wie im Fenster
+  equipmentIds: string[]
+}
+// Der Zustand des Fensters (`value` des Drawer). Was am Ort oder am Absender hängt, steht je Objekt (Gegenprüfung M1, M2).
+export type GroupValue = {
+  receivedOn: string
+  allStepsEntered: boolean
+  residential: boolean
+  noThirdPartyFunds: boolean
+  comparison: string
+  comparisonAuto: string
+  comparables: RentComparableValue[]
+  allTenantsNamed: boolean
+  extraParagraph: string
+  breakdown: boolean
+  properties: Record<string, GroupPropertyValue>
+  members: GroupMemberValue[]
+}
+
+export function groupStart(rows: readonly RentIncreaseOverviewRow[], properties: readonly Pick<Property, 'id' | 'name' | 'rentCapReduced'>[]): GroupValue {
+  const letter = rentLetterStart({ tenantName: '' })
+  const byProperty: Record<string, GroupPropertyValue> = {}
+  for (const r of rows) {
+    if (byProperty[r.propertyId]) continue
+    const p = properties.find((x) => x.id === r.propertyId)
+    const cap = p?.rentCapReduced
+    byProperty[r.propertyId] = {
+      name: p?.name ?? r.propertyName, rentCap: cap === true ? 'yes' : cap === false ? 'no' : 'unknown',
+      qualifiedSurvey: '', severalLandlords: false, allLandlordsNamed: false,
+    }
+  }
+  return {
+    receivedOn: '', allStepsEntered: false, residential: false, noThirdPartyFunds: false, comparison: '', comparisonAuto: '',
+    comparables: letter.comparables, allTenantsNamed: false, extraParagraph: '', breakdown: false, properties: byProperty,
+    members: rows.map((r) => ({
+      tenancyId: r.tenancyId, propertyId: r.propertyId, propertyName: r.propertyName, unitId: r.unitId, unitName: r.unitName, tenantName: r.tenantName,
+      include: null, recipientName: r.tenantName, features: [], rentAtCapDate: '', rentAtCapDateOn: '', operatingCosts: '', equipmentIds: [],
+    })),
+  }
+}
+
+// Das Schreiben in der Form des Fensters, für ein Objekt der Gruppe (Begründungsmittel fest die drei Vergleichswohnungen)
+function letterValueOf(v: GroupValue, propertyId: string | null, recipientName: string): RentLetterValue {
+  const start = rentLetterStart({ tenantName: recipientName })
+  const p = propertyId !== null ? v.properties[propertyId] : undefined
+  return {
+    ...start, justification: 'comparables', comparables: v.comparables,
+    qualifiedSurvey: p?.qualifiedSurvey ?? '',
+    severalLandlords: p?.severalLandlords ?? false, allLandlordsNamed: p?.allLandlordsNamed ?? false,
+    allTenantsNamed: v.allTenantsNamed, extraParagraph: v.extraParagraph, breakdown: v.breakdown,
+  }
+}
+
+// Die Vergleichsmiete folgt den drei Vergleichswohnungen wie im Fenster (`followComparables`).
+export function followGroupComparables(v: GroupValue, before?: GroupValue): GroupValue {
+  return followComparables(v, letterValueOf(v, null, '-'), before ? letterValueOf(before, null, '-') : undefined)
+}
+
+// Der Rumpf der Rechnung eines Mitglieds in der Form des Fensters
+function memberValue(v: GroupValue, m: GroupMemberValue): RentIncreaseValue {
+  const p = v.properties[m.propertyId]
+  return {
+    ...rentIncreaseStart({ rentKind: 'free' }, undefined, null),
+    kind: 'comparison', receivedOn: v.receivedOn,
+    allStepsEntered: v.allStepsEntered, residential: v.residential, noThirdPartyFunds: v.noThirdPartyFunds,
+    rentCap: p?.rentCap ?? 'unknown', comparison: v.comparison, comparisonAuto: v.comparisonAuto,
+    rentAtCapDate: m.rentAtCapDate, rentAtCapDateOn: m.rentAtCapDateOn, operatingCosts: m.operatingCosts, features: m.features,
+  }
+}
+
+// Felder, die allen Schreiben gemeinsam sind; die übrigen Meldungen des Schreibens gehören zum Objekt.
+const SHARED_LETTER_FIELD = /^(comparables\.|allTenantsNamed$|extraParagraph$|breakdown$|justification$)/
+const SHARED_REQUEST_FIELD = /^(receivedOn|comparison)$/
+
+export type GroupBodies = {
+  shared: RentIncreaseGroupShared
+  members: RentIncreaseGroupMember[]
+  letter: Pick<RentIncreaseLetterInput, 'comparables' | 'allTenantsNamed' | 'extraParagraph' | 'breakdown'>
+  letterByProperty: Record<string, RentIncreaseGroupPropertyLetter>
+}
+// Die Rümpfe für Plan und Anlegen, oder die Meldungen am Feld (je Mitglied `members.N.…`, je Objekt `properties.ID.…`).
+// `senderMissing`: ohne Namen des Vermieters und ohne Briefpapier ist die Bestätigung zum Briefkopf nicht verlangt (wie
+// im Fenster). `includes`: wer ein Schreiben bekommt (aus dem Ergebnis); ohne Angabe jedes Mitglied.
+type Collect = (p: Problem<string>) => void
+const collector = (): { problems: Problem<string>[]; add: Collect } => {
+  const problems: Problem<string>[] = []
+  return { problems, add: (p) => { if (!problems.some((x) => x.field === p.field)) problems.push(p) } }
+}
+// Die gemeinsamen Angaben der Rechnung und je Mitglied sein Rumpf; Meldungen über `add`.
+function requestParts(v: GroupValue, add: Collect, includes?: ReadonlyMap<string, boolean>): { shared: RentIncreaseGroupShared | null; members: RentIncreaseGroupMember[] } {
+  const members: RentIncreaseGroupMember[] = []
+  let shared: RentIncreaseGroupShared | null = null
+  v.members.forEach((m, i) => {
+    // Durchsicht S8: Was kein Schreiben bekommt, hält mit seinen Eingaben nichts auf (gerechnet wird es trotzdem)
+    const excluded = includes?.get(m.tenancyId) === false
+    const addFor: Collect = excluded ? () => {} : add
+    if (m.recipientName.trim() === '') addFor({ field: `members.${i}.recipientName`, short: 'Empfänger fehlt', text: `${m.tenantName}: Nennen Sie alle Mieter laut Vertrag, an die das Schreiben geht.` })
+    const r = rentIncreaseRequest(memberValue(v, m))
+    if ('problems' in r && excluded) {
+      members.push({ tenancyId: m.tenancyId, include: false, recipientName: m.recipientName.trim(), features: [], rentAtCapDateCents: null, rentAtCapDateOn: null, operatingCostsCents: null, equipmentIds: [] })
+      return
+    }
+    if ('problems' in r) {
+      for (const p of r.problems) { const f = String(p.field ?? ''); add({ ...p, field: SHARED_REQUEST_FIELD.test(f) ? f : `members.${i}.${f}` }) }
+      return
+    }
+    const b = r.body
+    shared ??= {
+      receivedOn: b.receivedOn ?? null, allStepsEntered: v.allStepsEntered, residential: v.residential, noThirdPartyFunds: v.noThirdPartyFunds,
+      rentCaps: Object.fromEntries(Object.entries(v.properties).map(([id, p]) => [id, p.rentCap])), comparisonCentsPerM2: b.comparisonCentsPerM2 ?? null,
+    }
+    members.push({
+      tenancyId: m.tenancyId, include: includes?.get(m.tenancyId) ?? true, recipientName: m.recipientName.trim(),
+      features: b.features ?? [], rentAtCapDateCents: b.rentAtCapDateCents ?? null, rentAtCapDateOn: b.rentAtCapDateOn ?? null, operatingCostsCents: b.operatingCostsCents ?? null,
+      equipmentIds: [...m.equipmentIds],
+    })
+  })
+  return { shared, members }
+}
+export type GroupPlanBody = { shared: RentIncreaseGroupShared; members: RentIncreaseGroupMember[]; letter: { comparables: { unitId?: string }[] } }
+// Der Rumpf der Rechnung (POST /api/rent-increase-group/plan): ohne das Schreiben, damit die Tabelle schon rechnet, bevor
+// es vollständig ist; von den Vergleichswohnungen nur die Kennung (Sperre, Abschnitt 3 des Entwurfs). Ein fehlender
+// Empfänger hält die Rechnung nicht auf.
+export function groupPlanBody(v: GroupValue, includes?: ReadonlyMap<string, boolean>): Checked<GroupPlanBody, string> {
+  const { problems, add } = collector()
+  const { shared, members } = requestParts(v, add, includes)
+  const own = problems.filter((p) => !/\.recipientName$/.test(p.field ?? ''))
+  if (own.length > 0 || shared === null) return { problems: own.length > 0 ? own : [{ field: 'members', text: 'Die Angaben der Gruppe sind unvollständig.' }] }
+  return { body: { shared, members, letter: { comparables: v.comparables.map((c) => (c.unitId !== '' ? { unitId: c.unitId } : {})) } } }
+}
+// Die Rümpfe für das Anlegen, oder die Meldungen am Feld (je Mitglied `members.N.…`, je Objekt `properties.ID.…`).
+// `senderMissing`: ohne Namen des Vermieters und ohne Briefpapier ist die Bestätigung zum Briefkopf nicht verlangt (wie
+// im Fenster). `includes`: wer ein Schreiben bekommt (aus dem Ergebnis); ohne Angabe jedes Mitglied.
+export function groupBodies(v: GroupValue, senderMissing: (propertyId: string) => boolean, includes?: ReadonlyMap<string, boolean>): Checked<GroupBodies, string> {
+  const { problems, add } = collector()
+  const { shared, members } = requestParts(v, add, includes)
+  let letter: GroupBodies['letter'] | null = null
+  const letterByProperty: Record<string, RentIncreaseGroupPropertyLetter> = {}
+  for (const [id, p] of Object.entries(v.properties)) {
+    // Ein Objekt ohne angehaktes Mitglied bekommt kein Schreiben (Durchsicht S8)
+    if (includes && !v.members.some((m) => m.propertyId === id && includes.get(m.tenancyId) !== false)) continue
+    if (p.qualifiedSurvey === 'yes') {
+      add({ field: `properties.${id}.qualifiedSurvey`, short: 'Nur einzeln', text: `${p.name}: ${GROUP_QUALIFIED_SURVEY}` })
+      continue
+    }
+    const first = v.members.find((m) => m.propertyId === id)
+    const checked = rentLetterInput(letterValueOf(v, id, first?.recipientName.trim() || first?.tenantName || '-'), 'comparison', senderMissing(id))
+    if ('problems' in checked) {
+      for (const p of checked.problems) { const f = p.field ?? ''; add({ ...p, field: SHARED_LETTER_FIELD.test(f) || f === 'recipientName' ? f : `properties.${id}.${f}` }) }
+      continue
+    }
+    const l = checked.body
+    letter ??= { comparables: l.comparables, allTenantsNamed: l.allTenantsNamed, extraParagraph: l.extraParagraph, ...(l.breakdown ? { breakdown: true as const } : {}) }
+    letterByProperty[id] = { qualifiedSurvey: l.qualifiedSurvey, qualified: l.qualified, severalLandlords: l.severalLandlords, allLandlordsNamed: l.allLandlordsNamed }
+  }
+  // Den Empfänger prüft die Zeile selbst (oben); die Meldung des Schreibens dazu wäre doppelt
+  const own = problems.filter((p) => p.field !== 'recipientName')
+  if (own.length > 0 || shared === null || letter === null) return { problems: own.length > 0 ? own : [{ field: 'members', text: 'Die Angaben der Gruppe sind unvollständig.' }] }
+  return { body: { shared, members, letter, letterByProperty } }
+}
+
+// ---------- Ergebnis je Wohnung vor dem Anlegen ----------
+
+export type GroupResultStatus = 'possible' | 'below' | 'notYet' | 'blocked' | 'missing' | 'open' | 'pending'
+export type GroupResult = {
+  tenancyId: string
+  status: GroupResultStatus
+  label: string
+  note: string | null // der erste Grund bei „Nicht möglich“, sonst der Hinweis zum Zugang
+  amount: string // „+ X auf Y“ bei einem Betrag
+  include: boolean // bekommt ein Schreiben
+  locked: boolean // „Schreiben anlegen“ lässt sich nicht einschalten
+  receivedOn: string | null
+  effectiveFrom: string | null
+  capBaseDay: string | null
+  needs: RentIncreaseGroupPlan['members'][number]['plan']['needs']
+}
+const OPEN_NOTE = 'Für dieses Mietverhältnis ist schon ein Verlangen offen. Öffnen Sie es im Fenster „Mieterhöhung“ des Mietverhältnisses.'
+// `minimum`: der Mindestbetrag der Übersicht in Cent (gemerkt), `null` ohne.
+export function groupResults(v: GroupValue, plan: RentIncreaseGroupPlan | null, minimum: number | null): GroupResult[] {
+  return v.members.map((m) => {
+    const entry = plan?.members.find((x) => x.tenancyId === m.tenancyId)
+    const p = entry?.plan
+    const base = { tenancyId: m.tenancyId, amount: '', note: null, receivedOn: p?.receivedOn ?? null, effectiveFrom: p?.effectiveFrom ?? null, capBaseDay: p?.capBaseDay ?? null, needs: p?.needs ?? [] }
+    if (!p) return { ...base, status: 'pending', label: 'Wird gerechnet …', include: false, locked: true }
+    if (entry?.open) return { ...base, status: 'open', label: 'Verlangen offen', note: OPEN_NOTE, include: false, locked: true }
+    if (p.state === 'incomplete') return { ...base, status: 'missing', label: `Angaben fehlen: ${p.needs.map((n) => NEED_LABELS[n]).join(', ')}`, note: p.refusals[0] ?? p.reasons[0] ?? null, include: false, locked: true }
+    const increase = p.newCents !== null && p.currentCents !== null ? p.newCents - p.currentCents : null
+    if (p.state === 'blocked' || p.state === 'notApplicable' || increase === null || increase <= 0) {
+      return { ...base, status: 'blocked', label: 'Nicht möglich', note: p.refusals[0] ?? p.reasons[0] ?? null, include: false, locked: true }
+    }
+    const amount = `+ ${fmtEuro(increase)} auf ${fmtEuro(p.newCents ?? 0)}`
+    if (minimum !== null && increase < minimum) return { ...base, amount, status: 'below', label: `Unter ${fmtEuro(minimum)} Mehrbetrag`, include: m.include ?? false, locked: false }
+    if (p.state === 'notYet') return { ...base, amount, status: 'notYet', label: `Zugang frühestens am ${p.earliestReceivedOn ? fmtDate(p.earliestReceivedOn) : ''}`, include: m.include ?? true, locked: false }
+    return { ...base, amount, status: 'possible', label: 'Möglich', include: m.include ?? true, locked: false }
+  })
+}
+export const includedCount = (results: readonly GroupResult[]): number => results.filter((r) => r.include).length
+export const includesOf = (results: readonly GroupResult[]): Map<string, boolean> => new Map(results.map((r) => [r.tenancyId, r.include]))
+
+// Die Warnungen des Fensters „Mieterhöhung“ zum Schreiben eines Mitglieds (Durchsicht S1): etwa eine Miete über der
+// niedrigsten Vergleichswohnung oder ungewöhnlich große Zuschläge. Ohne lesbares Schreiben keine.
+export function groupMemberWarnings(v: GroupValue, tenancyId: string, plan: RentIncreasePlan | null, today: string): string[] {
+  const m = v.members.find((x) => x.tenancyId === tenancyId)
+  if (!m || !plan) return []
+  const checked = rentLetterInput(letterValueOf(v, m.propertyId, m.recipientName.trim() || m.tenantName), 'comparison', true)
+  return 'body' in checked ? rentLetterWarnings(checked.body, plan, today) : []
+}

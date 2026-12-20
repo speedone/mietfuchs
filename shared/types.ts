@@ -428,9 +428,17 @@ export type RentIncreaseLetterInput = {
   // #793: eigene Texte nur für dieses Schreiben (Betreff, Anrede, Einleitung, Schluss, Gruß), je Baustein über der Vorlage
   // des Objekts und der für alle Objekte. Fehlt ohne eigene Texte (der Rumpf bleibt wie vor #793).
   texts?: RentLetterTexts
+  // #1052: die gewählte Ausstattung der Wohnung (nur Vergleichsmiete); fehlt ohne Wahl, und das Schreiben bleibt wie vorher.
+  equipment?: RentLetterEquipment[]
 }
 // Die frei formulierbaren Teile des Schreibens einer Mieterhöhung (#793, shared/rentLetterTexts.ts). Alles andere trägt
 // das Verlangen nach § 558a, § 558b bzw. § 557b BGB und steht fest.
+// #1052: ein Punkt der Ausstattung der eigenen Wohnung im Schreiben, eingefroren beim Anlegen (`text`, wie gedruckt).
+// `fittings`: Ausstattung mit Wohnwert (§ 558 Abs. 2 Satz 1 BGB), `devices`: Geräte und Anlagen, nur zur Übersicht.
+// `byTenant`: von diesem Mieter eingebaut und nicht erstattet, bleibt außer Betracht (VIII ZR 52/18); `atHouse`: am Haus
+// (Gebäude), nicht in der Wohnung.
+export type RentEquipmentGroup = 'fittings' | 'devices'
+export type RentLetterEquipment = { group: RentEquipmentGroup; label: string; text: string; byTenant?: true; atHouse?: true }
 export type RentLetterBlock = 'subject' | 'salutation' | 'intro' | 'closing' | 'greeting'
 export type RentLetterTexts = Partial<Record<RentLetterBlock, string>>
 // Die Vorlagen, wie `GET /api/rent-letter-texts` sie liefert: Vorgaben von Mietfuchs, Vorlage für alle Objekte, die des
@@ -612,6 +620,90 @@ export type RentIncreasePlan = {
 // Die Antwort von `POST /api/tenancies/:id/rent-increase/plan` (PR 3): der Plan mit der Marke, die das Anlegen eines
 // Entwurfs mitschickt; sie ändert sich mit dem Plan und mit jedem Verlangen des Mietverhältnisses.
 export type RentIncreasePlanView = RentIncreasePlan & { token: string }
+// Mieterhöhung für eine Gruppe von Wohnungen (#1044, server/src/rentIncreaseGroup.ts): die gemeinsamen Angaben aller
+// Schreiben (Zugang, Bestätigungen, Kappungsgrenzen-Verordnung je Objekt, die Vergleichsmiete aus den drei
+// Vergleichswohnungen) und je Mitglied nur die Merkmale mit Zu- oder Abschlag. Die Gruppe steht nirgends gespeichert; jedes
+// Schreiben wird ein eigenes Verlangen mit eigener Grundlage.
+export type RentIncreaseGroupShared = {
+  receivedOn: string | null // leer: je Mietverhältnis der früheste Zugang
+  allStepsEntered: boolean
+  residential: boolean
+  noThirdPartyFunds: boolean
+  rentCaps: Record<string, RentCapAnswer> // je Objekt (Kennung); fehlt eines, gilt die Angabe am Objekt
+  comparisonCentsPerM2: number | null
+}
+// Je Mitglied: Merkmale (#831), ob es ein Schreiben bekommt (`include`; nur diese zählen für die Sperre der
+// Vergleichswohnungen), der Empfänger (vorbelegt mit `tenantName`) und, wo die Rechnung sie vermisst, Miete am Stichtag
+// und enthaltene Betriebskosten wie im Fenster.
+export type RentIncreaseGroupMember = {
+  tenancyId: string
+  features: RentFeature[]
+  include: boolean
+  recipientName: string | null // null: `tenantName`
+  rentAtCapDateCents: number | null
+  rentAtCapDateOn: string | null
+  operatingCostsCents: number | null
+  // #1052: die angehakte Ausstattung der Wohnung (Kennungen), Voreinstellung keine; der Server friert ihren Text ein
+  equipmentIds: string[]
+}
+// Was am Ort oder am Absender hängt, gilt je Objekt der Gruppe (Gegenprüfung M1, M2): qualifizierter Mietspiegel
+// (§ 558a Abs. 3 BGB) und die Angaben zu den Vermietern.
+export type RentIncreaseGroupPropertyLetter = Pick<RentIncreaseLetterInput, 'qualifiedSurvey' | 'qualified' | 'severalLandlords' | 'allLandlordsNamed'>
+// Antwort von POST /api/rent-increase-group/plan: `problem` sperrt die ganze Gruppe (eine Wohnung der Gruppe als
+// Vergleichswohnung, eine ungleiche Gruppe), sonst je Mitglied der Plan mit Marke.
+// `senders`: je Objekt der Gruppe der Satz, wenn Name des Vermieters und Briefpapier fehlen (`rentSenderWarning`; die
+// Bestätigung zum Briefkopf ist dann nicht verlangt), sonst `null`.
+// `open`: Für das Mitglied ist schon ein Verlangen offen (das Anlegen lehnte es ab).
+export type RentIncreaseGroupPlan = { problem: string | null; members: { tenancyId: string; plan: RentIncreasePlanView; open: boolean }[]; senders: Record<string, string | null> }
+// Übersicht der Mieterhöhungen (#1067, Entwurf docs/superpowers/specs/2026-12-20-mieterhoehung-uebersicht-design.md,
+// `GET /api/rent-increase-overview`, server/src/rentIncreaseOverview.ts): je laufendem Mietverhältnis über Wohnraum der
+// Plan zum frühesten Zugang (`planEarliestRentIncrease`, dieselbe Rechnung wie das Fenster „Mieterhöhung“), mit den
+// Annahmen der Übersicht (Bestätigungen erteilt, Vergleichsmiete der Übersicht oder keine).
+// `status`: `open` ein Verlangen ist offen (Entwurf oder versandt ohne Antwort); `index` Indexmiete (nur Termine);
+// `excluded` die Rechnung sperrt aus einem anderen Grund als dem Betrag (`reason`); `missing` es fehlt eine Angabe am
+// Mietverhältnis (`needs`); `notAbove` der Höchstbetrag liegt nicht über der bisherigen Miete; `now` der früheste Zugang
+// ist heute oder vorbei; `later` er liegt in der Zukunft.
+export type RentIncreaseOverviewStatus = 'open' | 'index' | 'excluded' | 'missing' | 'notAbove' | 'now' | 'later'
+export type RentIncreaseOverviewRow = {
+  tenancyId: string
+  propertyId: string
+  propertyName: string
+  unitId: string
+  unitName: string
+  areaM2: number
+  // Für die Größenklassen: Art der Einheit heute (`null` ohne Wahl) und ob sie ein Zimmer einer Wohnung ist
+  unitKind: UnitKind | null
+  room: boolean
+  tenantName: string
+  rentKind: RentKind | null
+  inclusive: boolean // Inklusiv- oder Warmmiete: kein Wert je m²
+  rentTodayCents: number | null // Kaltmiete laut Staffel im laufenden Monat
+  currentCents: number | null // die bisherige Miete vor dem Wirksamwerden (`plan.currentCents`)
+  currentSince: string | null // letzte für die Fristen zählende Änderung (Modernisierung zählt nicht)
+  receivedOn: string // der gerechnete Zugang: heute oder der früheste
+  earliestReceivedOn: string | null
+  effectiveFrom: string | null // 'JJJJ-MM', bei diesem Zugang
+  cap: RentCapDerivation | null
+  // Am Objekt ist nicht angegeben, ob eine Verordnung die Kappungsgrenze senkt: gerechnet sicher mit dem gesenkten Satz
+  rentCapUnknown: boolean
+  comparisonLimitCents: number | null // Vergleichsmiete × Fläche (bei Inklusivmiete mit Betriebskostenanteil)
+  maxCents: number | null // das Kleinere aus Kappungsgrenze und Vergleichsmiete
+  // Höchstbetrag minus bisherige Miete, ohne Vergleichsmiete Kappungsgrenze minus bisherige Miete; kann 0 oder kleiner sein
+  increaseCents: number | null
+  staggeredLastFrom: string | null // Staffelmiete: Monat der letzten Stufe
+  status: RentIncreaseOverviewStatus
+  needs: RentIncreaseNeed[]
+  reason: string | null // der Satz der Rechnung zu `excluded`, `missing` oder `notAbove`
+  openIncrease: { status: 'draft' | 'sent'; effectiveFrom: string } | null
+  comparableIn: number // in so vielen offenen Verlangen anderer Mietverhältnisse dient die Wohnung als Vergleichswohnung
+}
+export type RentIncreaseOverview = {
+  today: string
+  comparisonCentsPerM2: number | null
+  rows: RentIncreaseOverviewRow[]
+  // Laufende Mietverhältnisse über Gewerbe, Stellplatz oder Lager: Für sie gelten die §§ 557 bis 561 BGB nicht.
+  notResidential: number
+}
 // Für das Cockpit (PR 4): nächste Stufe, frühester Zugang einer Erhöhung, Fristen offener Verlangen.
 export type RentEvents = {
   // Nächste Stufe, die keine Modernisierung ist; `previousCents`: die Miete davor (null bei der ersten Stufe); `last`:
@@ -663,8 +755,12 @@ export type DepositEntry = {
   kind: DepositEntryKind
   amountCents: number
   purpose?: DepositPurpose
-  // Die Zahlung, die eine Verrechnung mit Miete oder Abrechnung erzeugt hat (Teil 2 von #228).
+  // Die Zahlung, die eine Verrechnung mit Miete oder Abrechnung erzeugt hat (Teil 2 von #228), oder bei Schaden und
+  // Sonstigem mit gewählter Forderung (#900) eine Zahlung der Art „Forderung“.
   paymentId?: string
+  // #900: die Forderung, mit der verrechnet wurde (`Payment.designatedClaim` der gebundenen Zahlung). Nur bei Schaden
+  // und Sonstigem, wahlweise.
+  designatedClaim?: string
   note?: string
 }
 
@@ -792,7 +888,11 @@ export type BackupStatus = { lastDownloadAt: string | null; reminder: BackupRemi
 // Mietkonto von Januar an auf das Monats-Soll verteilt. `settlement`: Nachzahlung oder Guthaben aus
 // der Nebenkostenabrechnung, ein Guthaben negativ; das Mietkonto führt sie gesondert. Die Kaution
 // gehört nicht dazu, sie steht am Mietverhältnis (`depositCents`, `depositStatus`).
-export type PaymentKind = 'rent' | 'settlement'
+// `tenantClaim` (#1035, #900): Zahlung auf eine sonstige Forderung gegen den Mieter (Kleinreparatur, Schaden, Schlüssel,
+// Sonstiges), immer mit `designatedClaim`. Weder Miete noch Abrechnung: Der Bestand führt sie getrennt
+// (`Stock.claimPayments`), Tilgung, Mietkonto und Abrechnung sehen sie nicht (Entwurf
+// docs/superpowers/specs/2026-12-19-forderungen-design.md).
+export type PaymentKind = 'rent' | 'settlement' | 'tenantClaim'
 
 // Eine gebuchte Zahlung (Geldeingang). Pro Mietverhältnis, datiert.
 export type Payment = {
@@ -811,6 +911,10 @@ export type Payment = {
   // (`SettlementClaim.designation`). Fehlt er, gilt die älteste Abrechnung zuerst. Nur an Zahlungen der Art
   // „Abrechnung“; `null` im Rumpf eines PUT entfernt ihn.
   designatedSettlement?: string | null
+  // #1035, #900: Die Forderung, für die eine Zahlung der Art „Forderung“ bestimmt ist: `kleinreparatur:<Kostenposition>`
+  // oder `forderung:<Forderung>` (`TenantClaimView.designation`). Nur an der Art `tenantClaim`, dort Pflicht; `null` im Rumpf
+  // eines PUT entfernt sie (dann lehnt der Server ab, solange die Art `tenantClaim` ist).
+  designatedClaim?: string | null
   // #1013: Nur an der gebundenen Buchung einer Aufrechnung im Anschreiben: Sie tilgt im bestimmten Monat nur die
   // Grundmiete (die Aufrechnung gilt ihr, § 396 Abs. 1 BGB). Wird nie aus einem Rumpf gelesen.
   designatedComponent?: 'baseRent'
@@ -885,6 +989,61 @@ export type UnassignedSettlementPayment = { paymentId: string; tenancyId: string
 export type StaleSettlementDesignation = { paymentId: string; designatedSettlement: string }
 
 export type SettlementClaims = { claims: SettlementClaim[]; unassigned: UnassignedSettlementPayment[]; staleDesignations: StaleSettlementDesignation[] }
+
+// ---------- Sonstige Forderungen gegen den Mieter (#1035, #900) ----------
+
+// Woher eine Forderung stammt: die einem Mieter zugeordnete Kleinreparatur (abgeleitet, der gerechnete Anteil) oder eine
+// gespeicherte Forderung (#900): Schaden, verlorener Schlüssel, Mietrückstand aus einem anderen Programm, Sonstiges.
+export type StoredClaimKind = 'damage' | 'key' | 'arrears' | 'other'
+export type TenantClaimKind = 'smallRepair' | StoredClaimKind
+// Eine gespeicherte Forderung (Tabelle `tenant_claims`, #900). Der Betrag ist frei (ein Abzug „neu für alt“ wird nicht
+// gerechnet). `taxable`: ob Zahlungen darauf Einnahmen aus Vermietung sind (Ersatz von Kosten, die als Werbungskosten
+// abgezogen werden, Vorgabe) oder nicht (reiner Schadensersatz für einen Wertverlust, der nicht beseitigt wird; Entwurf,
+// Abschnitt 1); beim Mietrückstand ohne Bedeutung, auf ihn wird nichts gezahlt. `damageId`: wahlweise ein Schaden desselben Objekts (Seite „Ausstattung & Wartung“).
+export type StoredTenantClaim = {
+  id: string
+  tenancyId: string
+  kind: StoredClaimKind
+  date: string
+  amountCents: number
+  reason: string
+  damageId?: string
+  taxable: boolean
+  note?: string
+}
+// Je Forderung, gerechnet in server/src/tenantClaims.ts (der einen Stelle, GET /api/tenant-claims): Betrag, die Zahlungen
+// der Art „Forderung“ mit dieser Bestimmung und der offene Rest (Betrag minus Zahlungen; unter 0 heißt zu viel gezahlt).
+// `designation` ist der Wert für `Payment.designatedClaim`. Bei der Kleinreparatur ist der Betrag der Anteil des Mieters
+// laut Klausel (`SmallRepairLine.tenantCents`); er kann sich nachträglich verschieben, wenn eine früher erledigte
+// Reparatur desselben Jahres dazukommt.
+export type TenantClaimView = {
+  designation: string
+  tenancyId: string
+  tenantName: string
+  unitName: string
+  kind: TenantClaimKind
+  label: string
+  date: string
+  amountCents: number
+  paidCents: number
+  openCents: number
+  payments: { paymentId: string; date: string; cents: number }[]
+  // Nur bei der Kleinreparatur: die Kostenposition.
+  costItemId?: string
+  // Nur bei einer gespeicherten Forderung (#900): ihre Kennung, Grund, Schaden, Steuer, Notiz.
+  claimId?: string
+  reason?: string
+  damageId?: string
+  taxable?: boolean
+  note?: string
+  // Mietrückstand aus einem anderen Programm, seit das Objekt ein Mietkonto führt: Der Rückstand kommt aus dem Mietkonto,
+  // diese Forderung zählt in keiner Summe mehr (offen 0) und steht nur noch zum Löschen da.
+  superseded?: true
+}
+// Zahlungen der Art „Forderung“, deren Ziel es nicht (mehr) gibt (Position gelöscht, Zuordnung entfernt). Sie bleiben
+// gebucht; die Seite bittet, sie einer Forderung zuzuordnen.
+export type StaleClaimPayment = { paymentId: string; tenancyId: string; date: string; cents: number; designatedClaim: string }
+export type TenantClaims = { claims: TenantClaimView[]; stale: StaleClaimPayment[] }
 
 // ---------- Mietkonto / Zahlungs-Tracking ----------
 
@@ -1231,16 +1390,12 @@ export type SmallRepairClause = {
   yearPercentTenths?: number
   yearBasis?: SmallRepairYearBasis
 }
-// Zuordnung einer Reparatur an den Mieter (#982): Tag der Reparatur (bestimmt das Jahr der Jahresgrenze) und, sobald der
-// Mieter gezahlt hat, Tag und Betrag der Zahlung, immer zusammen. Die Steuer nimmt ausschließlich diesen Betrag zum Tag
-// der Zahlung (§ 11 Abs. 1 EStG, Durchsicht M1), nicht den gerechneten Anteil: Der verschiebt sich, wenn später im selben
-// Jahr eine früher erledigte Reparatur dazukommt, das Zugeflossene nicht. Das Formular belegt den Betrag mit dem
-// gerechneten Anteil vor; weicht er ab (Teilzahlung), weist die Position darauf hin.
+// Zuordnung einer Reparatur an den Mieter (#982): Mietverhältnis und Tag der Reparatur (bestimmt das Jahr der
+// Jahresgrenze). Was der Mieter zahlt, ist seit #1035 eine Zahlung der Art „Forderung“ im Mietkonto mit der Bestimmung
+// `kleinreparatur:<Position>`; Tag und Betrag der Zahlung standen bis Schritt 0156 hier (`paidOn`, `paidCents`).
 export type SmallRepairAssignment = {
   tenancyId: string
   repairedOn: string
-  paidOn?: string
-  paidCents?: number
 }
 // Vorwegabzug für Gewerbeeinheiten (#1015, shared/commercialShare.ts): ein fester Betrag in Cent (mit dem Vorzeichen der
 // Position) oder ein Anteil in Hundertstel Prozent (2.500 = 25 %), der vorweg auf die Einheiten entfällt, die im Zeitraum
@@ -1998,7 +2153,14 @@ export type Notice = {
   code: string
   level: NoticeLevel
   title: string
+  // Der ganze Text, wie er vor #1014 stand; ihn lesen Warnungen, Cockpit, Gruppen je Mieter und eingefrorene Stände.
   text: string
+  // #1014: dieselben Sätze wie `text`, aufgeteilt in Befund, was zu tun ist (fehlt, wenn nichts) und Begründung mit
+  // Fundstellen (fehlt, wenn keine). Optional, weil Hinweise einer vorher abgeschlossenen Abrechnung und die übrigen
+  // Quellen (Rechnung, Seite Abrechnung) sie nicht tragen; die Oberfläche zerlegt dann `text` wie bisher.
+  finding?: string
+  todo?: string
+  reason?: string
   subject?: NoticeSubject
   // Code im Regelverzeichnis, wenn der Hinweis auf einer Rechtsregel beruht
   rule?: string
@@ -2015,7 +2177,7 @@ export type AppliedRule = { code: string; title: string; norm: string; validFrom
 export type EquipmentKind = 'smokeAlarm' | 'heating' | 'gasHeater' | 'heatPump' | 'stove' | 'hotWater' | 'drinkingWater'
   | 'elevator' | 'oilTank' | 'backflow' | 'liftingStation' | 'playground' | 'extinguisher' | 'lightning' | 'electrical'
   | 'gasPipe' | 'garageVentilation' | 'gutter' | 'tree' | 'bathroom' | 'windows' | 'doors' | 'kitchen' | 'flooring'
-  | 'roof' | 'facade' | 'other'
+  | 'roof' | 'facade' | 'energyCertificate' | 'other'
 // gekauft, gemietet, vom Mieter eingebaut
 export type EquipmentOwnership = 'owned' | 'rented' | 'tenant'
 // wer Prüfung und Wartung veranlasst
@@ -2025,6 +2187,9 @@ export type EquipmentCondition = 'good' | 'fair' | 'poor'
 export type EquipmentFuel = 'gas' | 'oil' | 'solid' | 'district' | 'electric'
 // Verfahren der Inspektion von Rauchwarnmeldern: A vor Ort, B Teil-Ferninspektion, C vollständige Ferninspektion.
 export type SmokeAlarmMode = 'A' | 'B' | 'C'
+// #1052: Energieausweis (§ 85 Abs. 1 Nr. 2 GModG): Bedarfs- oder Verbrauchsausweis; Effizienzklasse nach Anlage 10 GModG.
+export type EnergyCertificateBasis = 'demand' | 'consumption'
+export type EnergyClass = 'A+' | 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H'
 // Antworten zu den Voraussetzungen der Prüfungen (Entwurf 4.3). Fehlt eine, gilt „unbekannt“, und die Pflicht
 // steht als Frage da, nie als fällig. Welche Art welche Frage stellt, sagt der Katalog (shared/maintenance/catalog.ts).
 export type EquipmentAnswers = {
@@ -2053,6 +2218,11 @@ export type EquipmentAnswers = {
   protectedArea?: boolean | null
   // Aufzug: vom Betreiber festgelegte Frist der Hauptprüfung in Monaten
   mainIntervalMonths?: number | null
+  // #1052: Angaben aus dem Energieausweis (§ 87 Abs. 1 GModG): Art, Endenergie in kWh/(m²·a), Effizienzklasse; der
+  // wesentliche Energieträger ist `fuel`. Keine Prüfung hängt daran.
+  energyBasis?: EnergyCertificateBasis | null
+  energyKwh?: number | null
+  energyClass?: EnergyClass | null
 }
 export type Equipment = {
   id: string
@@ -2760,11 +2930,18 @@ export type TaxReceived = {
   // Die Umsatzsteuer im Soll des Jahres (#884), getrennt nach Miete ohne Umlagen und Umlagen, die Angehörigen eigens
   // (wie `relatives`); sie steckt im Soll von `income`. Nur mit Steuerstaffel.
   vatSoll?: TaxVatSoll
-  // Erstattungen der Mieter für Kleinreparaturen (#982), zugeflossen im Jahr (Tag und Betrag der Zahlung an der
-  // Zuordnung): sonstige Einnahme nach § 8 Abs. 1 Satz 2 EStG, in `totalCents` enthalten. Nur ≠ 0.
+  // Erstattungen der Mieter für Kleinreparaturen (#982), zugeflossen im Jahr (Zahlungen der Art „Forderung“ auf die
+  // Reparatur, #1035): sonstige Einnahme nach § 8 Abs. 1 Satz 2 EStG, in `totalCents` enthalten. Nur ≠ 0.
   smallRepairCents?: number
+  // Zahlungen auf gespeicherte Forderungen (#900), die als Einnahme zählen (steuerbar markiert, oder die Forderung gibt
+  // es nicht mehr), auch aus der Kaution verrechnet; in `totalCents` enthalten. Nur ≠ 0.
+  claimCents?: number
+  // Zahlungen auf Forderungen, die als nicht steuerbar markiert sind (Ersatz eines Substanzschadens); nicht in
+  // `totalCents`, nur für den Hinweis. Nur ≠ 0.
+  claimsNotTaxedCents?: number
   // Zeile 32: die Summe der Zeilen, `paidCents` − `turnOfYear.forwardCents` + `turnOfYear.fromPreviousCents` +
-  // `smallRepairCents` (Durchsicht von #312 PR 3, S1: eine Quelle für die maßgebliche Summe; Kleinreparaturen #982).
+  // `smallRepairCents` + `claimCents` (Durchsicht von #312 PR 3, S1: eine Quelle für die maßgebliche Summe;
+  // Kleinreparaturen #982, Forderungen #900).
   totalCents: number
   // Mietzahlungen an ein Mietverhältnis, das der Schnappschuss nicht führt (in `rentCents` und `unallocatedCents`
   // enthalten, aber in keiner Zeile von `byTenancy`); nach `snapshotFor` immer 0.
@@ -3103,6 +3280,8 @@ export type TaxOverviewSums = {
   reserveContributionCents: number // Zuführung zur Erhaltungsrücklage, keine Werbungskosten
   surplusCents: number // `surplusReceivedCents`
   surplusSollCents: number
+  // #900 (K6): Zahlungen auf als nicht steuerbar markierte Forderungen, nicht in den Einnahmen, nur für den Hinweis. Nur ≠ 0.
+  claimsNotTaxedCents?: number
 }
 export type TaxOverviewRow = { propertyId: string; name: string; kind: PropertyKind; archivedOn?: string } & (
   // `number`: laufende Nummer der Anlage V, nur mit `hasRental` (Mietverhältnis im Jahr, Einnahmen nach Zeile 32 oder
@@ -5096,7 +5275,8 @@ export type BankSetAside = 'transfer' | 'notRental' | 'other'
 // Zweck erkannte Monat (dann immer gelb), in der Entscheidung der vom Vermieter bestätigte oder selbst eingetragene.
 // `designatedSettlement` (#763): die Abrechnung, für die eine Zahlung der Art „Abrechnung“ bestimmt ist (`Payment.designatedSettlement`).
 export type BankLinkTarget =
-  | { type: 'newPayment'; kind: PaymentKind; designatedMonth?: string; designatedSettlement?: string }
+  // `designatedClaim` (#1035, #900): nur mit `kind: 'tenantClaim'`, die Forderung wie an der Zahlung (shared/claims.ts).
+  | { type: 'newPayment'; kind: PaymentKind; designatedMonth?: string; designatedSettlement?: string; designatedClaim?: string }
   | { type: 'existingPayment'; paymentId: string }
   | { type: 'deposit'; kind: 'received' | 'refunded' }
   | { type: 'existingDeposit'; depositEntryId: string }

@@ -625,17 +625,18 @@ test('#691: Umzug im Haus ist kein Auszug: späteres, laufendes Mietverhältnis 
 test('#651: das Nachschlagen der Anschreiben gilt nur für dieselben eingefrorenen Listen', () => {
   const [st] = oneStatement.statements
   if (!st) return assert.fail('kein Mieter')
-  const old = { id: 't1', unitId: 'u1', tenantName: 'Erika Mustermann', start: '2020-01-01', end: '2025-06-30', prepayments: [], correspondenceAddress: '' }
-  const next = { id: 't2', unitId: 'u2', tenantName: 'Erika Mustermann', start: '2025-07-01', end: null, prepayments: [], correspondenceAddress: '' }
+  type Lease = { id: string, unitId: string, tenantName: string, start: string, end: string | null, prepayments: never[], correspondenceAddress: string }
+  const old: Lease = { id: 't1', unitId: 'u1', tenantName: 'Erika Mustermann', start: '2020-01-01', end: '2025-06-30', prepayments: [], correspondenceAddress: '' }
+  const next: Lease = { id: 't2', unitId: 'u2', tenantName: 'Erika Mustermann', start: '2025-07-01', end: null, prepayments: [], correspondenceAddress: '' }
   const units = Object.freeze([{ id: 'u1', areaM2: 60, propertyId: 'p' }, { id: 'u2', areaM2: 80, propertyId: 'p' }])
   const costItems = Object.freeze([])
-  const ended = (tenancies: readonly (typeof old)[], u: readonly { id: string, areaM2: number, propertyId: string }[] = units) => (lettersOf({ ...oneStatement, statements: [{ ...st, balanceCents: 4000 }] }, {
+  const ended = (tenancies: readonly Lease[], u: readonly { id: string, areaM2: number, propertyId: string }[] = units) => (lettersOf({ ...oneStatement, statements: [{ ...st, balanceCents: 4000 }] }, {
     settings: { landlordName: 'Max', iban: '', paymentDeadlineDays: 30 },
     property: house, tenancies: [...tenancies], units: [...u], costItems: [...costItems],
     installation: {}, propertyTexts: {}, own: {}, asOf: '2026-03-15',
   }).t1 ?? assert.fail('kein Anschreiben')).ended
   // Mit den Listen selbst statt Kopien: eingefroren, also im Index gemerkt
-  const frozen = (tenancies: readonly (typeof old)[], u: readonly { id: string, areaM2: number, propertyId: string }[] = units) => (lettersOf({ ...oneStatement, statements: [{ ...st, balanceCents: 4000 }] }, {
+  const frozen = (tenancies: readonly Lease[], u: readonly { id: string, areaM2: number, propertyId: string }[] = units) => (lettersOf({ ...oneStatement, statements: [{ ...st, balanceCents: 4000 }] }, {
     settings: { landlordName: 'Max', iban: '', paymentDeadlineDays: 30 },
     property: house, tenancies, units: u, costItems,
     installation: {}, propertyTexts: {}, own: {}, asOf: '2026-03-15',

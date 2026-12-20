@@ -8,8 +8,9 @@
 //
 // **Warum das Ergebnis gleich bleibt**: `snapshotFor` liest die sieben Sammlungen nur über `narrowToProperty`, und das
 // Eingrenzen eines schon eingegrenzten Bestands ändert nichts. Was außerhalb des Schnappschusses liest, steht hier
-// ausdrücklich: `taxReportFor` kennt für die Kleinreparaturen jedes Mietverhältnis des Bestands (`smallRepairIncome`),
-// der Ausschnitt führt deshalb die Mietverhältnisse mit, die eine Position des Objekts nennt. Das Mietkonto liest dazu die
+// ausdrücklich: `taxReportFor` liest die Zahlungen auf Forderungen (`claimIncome`, #1035, #900) nur der eigenen
+// Mietverhältnisse, dazu die Forderungen, auf die sie zielen, und ob sie aus der Kaution stammen; der Ausschnitt grenzt
+// diese drei ebenso ein, damit eine Zahlung in Haus A das Gemerkte von Haus B stehen lässt. Das Mietkonto liest dazu die
 // Abschlüsse (`ledgerStatementsOfYear`): die des Objekts stehen eingegrenzt im Ausschnitt, die Heizkostenabrechnungen
 // ganz. **Wer eine weitere
 // Berechnung hierher holt, prüft das für sie** und nimmt sie in stock-memo-objekt.test.ts auf, das jedes Gemerkte über
@@ -19,14 +20,16 @@
 // kein einfaches Objekt oder Feld ist (Map, Datum), gilt nur als gleich, wenn er derselbe ist. Ein offener Bestand wird
 // nie gemerkt, wie bei `onStock`.
 
-import type { BillingPeriod, RentLedger, TaxReport } from '../../shared/types.ts'
+import type { BillingPeriod, Property, RentLedger, Tenancy, TaxReport, Unit } from '../../shared/types.ts'
 import { calendarYearPeriod } from '../../shared/period.ts'
 import { computeSettlement, consumptionOverview, rentLedger, taxReportFor, type ComputedSettlement } from './calc.ts'
 import { ledgerStatementsFor, ledgerStatementsOfYear, type LedgerClosedSource } from './ledgerStatements.ts'
 import { laterPrepayments } from './laterPrepayments.ts'
+import { claimTargetOf } from '../../shared/claims.ts'
 import { narrowToProperty, snapshotFor } from './snapshot.ts'
 import { onStock } from './stockMemo.ts'
 import { openBaseRentReader } from './letterOffset.ts'
+import { rentIncreaseOverviewRows } from './rentIncreaseOverview.ts'
 
 // Was `snapshotFor` annimmt; `Stock` aus db/read.ts erfüllt es.
 export type SliceSource = Parameters<typeof snapshotFor>[0]
@@ -67,20 +70,30 @@ export const keptSliceIds = (): string[] => [...lastSlice.keys()]
 
 function buildSlice<S extends SliceSource>(stock: S, propertyId: string): S {
   const narrowed = narrowToProperty(stock, propertyId)
-  // Mietverhältnisse anderer Objekte, die eine Kleinreparatur einer Position des Objekts nennt (`smallRepairIncome`).
-  const own = new Set(narrowed.tenancies.map((t) => t.id))
-  const named = new Set<string>()
-  for (const c of narrowed.costItems) {
-    const id = c.smallRepair?.tenancyId
-    if (id !== undefined && !own.has(id)) named.add(id)
-  }
-  const tenancies = named.size === 0 ? narrowed.tenancies : stock.tenancies.filter((t) => own.has(t.id) || named.has(t.id))
   // Eingefroren wie der Bestand: Der Ausschnitt lebt über Schreibvorgänge hinweg.
   return Object.freeze({
     ...stock,
-    units: Object.freeze(narrowed.units), tenancies: Object.freeze(tenancies), costItems: Object.freeze(narrowed.costItems), meters: Object.freeze(narrowed.meters),
+    units: Object.freeze(narrowed.units), tenancies: Object.freeze(narrowed.tenancies), costItems: Object.freeze(narrowed.costItems), meters: Object.freeze(narrowed.meters),
     readings: Object.freeze(narrowed.readings), payments: Object.freeze(narrowed.payments), closedSettlements: Object.freeze(narrowed.closedSettlements),
+    ...claimsOf(stock, new Set(narrowed.tenancies.map((t) => t.id))),
   })
+}
+
+// Was `claimIncome` liest, auf die eigenen Mietverhältnisse eingegrenzt: ihre Zahlungen auf Forderungen, die Forderungen,
+// auf die diese zielen, und welche von ihnen aus der Kaution stammen. Nur Felder, die der Bestand trägt.
+function claimsOf(stock: SliceSource, own: ReadonlySet<string>): Pick<SliceSource, 'claimPayments' | 'tenantClaims' | 'depositPaymentIds'> {
+  if (stock.claimPayments === undefined) return {}
+  const claimPayments = stock.claimPayments.filter((p) => own.has(p.tenancyId))
+  const ids = new Set(claimPayments.map((p) => p.id))
+  const targeted = new Set(claimPayments.flatMap((p) => {
+    const target = p.designatedClaim ? claimTargetOf(p.designatedClaim) : null
+    return target?.kind === 'stored' ? [target.claimId] : []
+  }))
+  return {
+    claimPayments: Object.freeze(claimPayments),
+    ...(stock.tenantClaims === undefined ? {} : { tenantClaims: Object.freeze(stock.tenantClaims.filter((c) => targeted.has(c.id))) }),
+    ...(stock.depositPaymentIds === undefined ? {} : { depositPaymentIds: Object.freeze(stock.depositPaymentIds.filter((id) => ids.has(id))) }),
+  }
 }
 
 // Gleich nach Inhalt (siehe oben). Eingefrorene Teile, die übernommen wurden, sind derselbe Gegenstand und kosten nichts.
@@ -185,4 +198,24 @@ export function offsetOpenOfStock(stock: SliceSource, propertyId: string, period
       return cents > 0 ? [[st.tenancyId, cents]] : []
     }))
   })
+}
+
+// Übersicht der Mieterhöhungen (#1067): liest nur Objekt, Wohnungen und Mietverhältnisse des Objekts aus dem Ausschnitt
+// (rentIncreaseOverview.ts grenzt die Mietverhältnisse auf Einheiten des Objekts ein, denn der Ausschnitt führt auch
+// fremde, die eine Kleinreparatur nennt). Gemerkt nur ohne Vergleichsmiete der Übersicht: Jeder eingegebene Wert wäre
+// ein eigener Schlüssel und schöbe Abrechnung und Steuer aus dem Gemerkten (`MAX_PER_STOCK`); mit ihr wird frisch
+// gerechnet.
+type OverviewStock = SliceSource & { units: readonly Unit[]; tenancies: readonly Tenancy[]; properties: readonly Property[] }
+export function rentIncreaseOverviewOfStock<S extends OverviewStock>(stock: S, propertyId: string, day: string, comparisonCentsPerM2: number | null): ReturnType<typeof rentIncreaseOverviewRows> {
+  const compute = (slice: S) => {
+    // Die Listen mit vollem Typ (der Ausschnitt schneidet sie mit denen des Schnappschusses)
+    const properties: readonly Property[] = slice.properties
+    const units: readonly Unit[] = slice.units
+    const tenancies: readonly Tenancy[] = slice.tenancies
+    const property = properties.find((p) => p.id === propertyId)
+    if (!property) return { rows: [], notResidential: 0 }
+    return rentIncreaseOverviewRows({ today: day, property, units, tenancies, comparisonCentsPerM2 })
+  }
+  if (comparisonCentsPerM2 !== null) return compute(stock)
+  return onProperty(stock, propertyId, `rentOverview:${day}`, compute)
 }

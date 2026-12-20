@@ -1,4 +1,5 @@
-import { smallRepairClauseNotes, smallRepairCommercial, smallRepairCommercialOn, smallRepairDoubleCount, smallRepairOpted, smallRepairOutsideNotes, smallRepairYear, yearOfRepair, type SmallRepairOverviewRow } from '../../shared/smallRepair.ts'
+import { tenantClaimsView } from './tenantClaims.ts'
+import { smallRepairClauseNotes, smallRepairCommercial, smallRepairCommercialOn, smallRepairDoubleCount, smallRepairOpted, smallRepairOutsideNotes, smallRepairPaid, smallRepairYear, yearOfRepair, type SmallRepairOverviewRow } from '../../shared/smallRepair.ts'
 import express, { type NextFunction, type Request, type Response } from 'express'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import crypto from 'node:crypto'
@@ -35,9 +36,13 @@ import { ClosedAtUnreadable } from './absorbedPrepayments.ts'
 import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor, TenancyStartMissing, type Snapshot } from './snapshot.ts'
 import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
-import { consumptionOfStock, laterPrepaymentsOfProperty, offsetOpenOfStock, propertySliceOf, rentLedgerOfStock, settlementOfStock, taxReportOfStock } from './propertyMemo.ts'
+import { consumptionOfStock, laterPrepaymentsOfProperty, offsetOpenOfStock, propertySliceOf, rentIncreaseOverviewOfStock, rentLedgerOfStock, settlementOfStock, taxReportOfStock } from './propertyMemo.ts'
+import { withIncreases } from './rentIncreaseOverview.ts'
+import { GROUP_QUALIFIED_SURVEY } from '../../shared/rentIncreaseGroup.ts'
+import { frozenGroupRequest, GROUP_MAX_MEMBERS, groupComparableProblem, groupMemberLetter, groupMemberRequest, groupShapeProblem, groupTakenUnitIds, includedUnits, planGroupMember, rentIncreaseGroupBodyOf, type RentIncreaseGroupBody, type RentIncreaseGroupLetter } from './rentIncreaseGroup.ts'
+import { AMOUNT_MAX_CENTS } from '../../shared/epcQr.ts'
 import { calendarYearPeriod, isCalendarRules, nextPeriod, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
-import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
+import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentComparable, RentIncreaseGroupPlan, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreasePlan, RentIncreasePlanView, RentIncreaseRequest, RentLetterEquipment, RentIncreaseOverview, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer, type PrepaymentAnswer } from './closeQuestion.ts'
 import { euro } from '../../shared/operatingPower.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
@@ -45,6 +50,7 @@ import { comparableUses, rentComparablesOf } from './rentComparables.ts'
 import { buildBasis, prepaymentAnnouncements, decided as decidedRentIncrease, decisionProblem, sentOf as sentRentIncrease, DECISION_TITLES as RENT_INCREASE_DECISION_TITLES, undoOf as undoRentIncrease, draftOf as draftOfRentIncrease, draftProblem, increaseToken as rentIncreaseToken, isDecision as isRentIncreaseDecision, isOpen as isOpenRentIncrease, planToken, RentIncreaseError, sendProblem, sendRequest, stepOf as rentIncreaseStepOf, stepWritten as rentStepWritten, viewOf as rentIncreaseViewOf, withoutStep, withStep, writesStep } from './rentIncreaseSave.ts'
 import { deleteRentIncrease, insertRentIncrease, readRentIncrease, readRentIncreases, readRentIncreasesOf, replaceRentIncrease } from './db/rentIncreases.ts'
 import { rentIncreaseBasisProblem, rentIncreaseLetterOf, rentSenderWarning } from '../../shared/rentIncreaseLetter.ts'
+import { rentEquipmentFeatureProblem, rentEquipmentIdsOf, rentLetterEquipmentOf } from '../../shared/rentEquipment.ts'
 import { effectiveLandlord } from '../../shared/landlord.ts'
 import { frozenStepLetters, frozenWithoutHeating, planPrepaymentSteps, stepMonthProblem, stepToken, stepWrites, type AnnouncedBefore, type StepInput } from './prepaymentSteps.ts'
 import { blockingErrors } from '../../shared/notices.ts'
@@ -74,7 +80,7 @@ import { acknowledgeNotice, clearNotice, NOTICE_NAME, noticeKey, readNotice, rec
 import { connect, loadMigrations, type Database, type Executor } from './db/client.ts'
 import { databaseProblem } from './db/errors.ts'
 import { archiveChangeOf, ArchiveError, archiveProperty } from './db/archive.ts'
-import { archiveOpenItems, passesToAcquirer } from '../../shared/archive.ts'
+import { archiveOpenItems, isArchived, passesToAcquirer } from '../../shared/archive.ts'
 import { rateInMonth } from '../../shared/monthRate.ts'
 import { ARCHIVE_REASONS } from './db/schema.ts'
 import type { ArchiveReason, TenantNumberEntry } from '../../shared/types.ts'
@@ -96,7 +102,7 @@ import {
 } from './db/heatingSettlements.ts'
 import {
   changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, smallRepairDroppedText, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, ServicePeriodQuestion, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, closedCommercialParts, saveCostItemSplit, setCostItemsInputVat, bulkCostItems, deleteCostItems, CostBulkError, COST_BULK_MAX, insertReadings, readingRefusal, insertTenancies, tenancyRefusal,
-  findEntity, listProperties, patchTenancyIn, propertyContents, propertyInUseText, propertyReceiptsText, PROPERTY_LAST_TEXT, removeEntity, removeProperty, reopenSettlement, setSentAt, settlementDesignationProblem, settlementHistory, updateEntity, updateProperty, setPaidPrepayments,
+  findEntity, listProperties, patchTenancyIn, propertyContents, propertyInUseText, propertyReceiptsText, PROPERTY_LAST_TEXT, removeEntity, removeProperty, reopenSettlement, setSentAt, settlementDesignationProblem, claimDesignationProblem, settlementHistory, updateEntity, updateProperty, setPaidPrepayments,
   TenantChangeError, unitDependents, writeSettings, writeSettingsIn, nullableBoolean, nullableLine, seenPartChanged, isCalendarDay, type CollectionName, tenancySmallRepairCounts,
 } from './db/repository.ts'
 import { recordMark } from '../../shared/recordMark.ts'
@@ -151,6 +157,7 @@ import { EquipmentError, insertEquipment, insertSmokeAlarms, listEquipment, NO_E
 import { createFolder, documentsOnRemovalOf, FolderError, keepDocumentsOfTenancy, keepDocumentsOfUnit, NO_FOLDER, placeDocument, readFolders, removeFolder, tenancyDocumentCounts, updateFolder, uploadFolderOf } from './db/folders.ts'
 import { allDocuments, attachGeneratedFile, DocumentError, fileGenerated, type DocumentFile, insertDocument, listDocuments, NO_DOCUMENT, prepareDocument, readDocument, removeDocument, updateDocument } from './db/documents.ts'
 import { contentDisposition, DOCUMENT_MAX_BYTES, DOCUMENT_SCRIPT_REFUSAL, documentFileName, documentFilesOnDisk, documentPath, documentResponseType, documentsDir, isDocumentFileName, refusesDocumentType } from './documents.ts'
+import { mergeTenantClaim, NO_TENANT_CLAIM, readStoredTenantClaims, removeTenantClaim, TenantClaimError, writeTenantClaim } from './db/tenantClaims.ts'
 import { InstallmentError, mergeInstallmentPlan, NO_INSTALLMENT_PLAN, readInstallmentPlans, removeInstallmentPlan, writeInstallmentPlan } from './db/installments.ts'
 import { planViews, withInstallments } from './installments.ts'
 import { createDepositEntry, DepositError, depositStatements, listDepositEntries, type OpenClaimInfo, moveToDeposit, removeDepositEntry, updateDepositEntry, withoutBoundDeposits } from './db/deposits.ts'
@@ -200,7 +207,7 @@ import type { OverviewPart, OverviewRow, OverviewSettledRow, OverviewState } fro
 import { exportFilename, frozenExportable, settlementExportCsv, settlementExportJson, type ExportableSettlement } from './settlementExport.ts'
 import { derivedTaxLines, incomeCsv, partsBySource, planTaxArchive, taxArchiveItems } from './taxReceipts.ts'
 import { carriesStock, createPriorVersion, mayCreatePriorVersion, PRIOR_CHECK_INTERVAL_MS, PRIOR_DIR, priorVersionsBlocked } from './db/priorVersions.ts'
-import { BANK_SET_ASIDE, bankTransactionLinks, bankTransactions as bankTransactionsTable, changeGroups, costItems as costItemsTable, properties as propertiesTable, tenancies as tenanciesTable, units as unitsTable } from './db/schema.ts'
+import { BANK_SET_ASIDE, bankTransactionLinks, bankTransactions as bankTransactionsTable, changeGroups, costItems as costItemsTable, payments as paymentsTable, properties as propertiesTable, tenancies as tenanciesTable, units as unitsTable } from './db/schema.ts'
 import { addBarrier, isJournalKind, journalGroup, listJournal, pruneJournal, retitleCurrentGroup, unjournaled, type JournalBarrier, type JournalMeta } from './db/journal.ts'
 import { applyRevert, consentSnapshot, isRevertMode, previewRevert, restoreConsent, RevertRefused, type ConsentSnapshot, type RevertPreview } from './db/revert.ts'
 import { cleanSnapshots, interleaveSnapshots, listSnapshots, parseSnapshotName, snapshotFile, snapshotLastGroup, type SnapshotNotice, type SnapshotPoint } from './db/snapshots.ts'
@@ -1078,7 +1085,14 @@ for (const coll of COLLECTIONS) {
         const linked = new Set((await db.select({ id: bankTransactionLinks.paymentId }).from(bankTransactionLinks)).flatMap((l) => (l.id ? [l.id] : [])))
         // #1013: gebundene Buchung einer Aufrechnung im Anschreiben
         const offset = await offsetPaymentIds(db)
-        return scoped.payments.map((p) => ({ ...p, ...(bound.has(p.id) ? { fromDeposit: true as const } : {}), ...(linked.has(p.id) ? { fromBank: true as const } : {}), ...(offset.has(p.id) ? { fromOffset: true as const } : {}) }))
+        // #1035, #900: Die Zahlungen auf sonstige Forderungen stehen im Bestand getrennt (`claimPayments`); die Liste im
+        // Mietkonto zeigt beide.
+        const own = new Set(scoped.tenancies.map((t) => t.id))
+        const claimed = stock.claimPayments.filter((p) => own.has(p.tenancyId))
+        // K2: beide Listen in der Reihenfolge der Erfassung, also wieder ineinander wie in der Tabelle.
+        const rank = claimed.length === 0 ? null : new Map((await db.select({ id: paymentsTable.id }).from(paymentsTable).orderBy(sql`rowid`)).map((r, i) => [r.id, i]))
+        const all = rank === null ? scoped.payments : [...scoped.payments, ...claimed].sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0))
+        return all.map((p) => ({ ...p, ...(bound.has(p.id) ? { fromDeposit: true as const } : {}), ...(linked.has(p.id) ? { fromBank: true as const } : {}), ...(offset.has(p.id) ? { fromOffset: true as const } : {}) }))
       }
       if (coll !== 'costItems' && coll !== 'tenancies') return scoped[coll]
       // Ein Tab von vor dem Update filtert die Kostenpositionen nach `year` (#208). Bei einem reinen
@@ -1993,7 +2007,7 @@ const withLaterPrepayments = (stock: Stock, asOf: string) => ({ ...stock, laterP
 // Seite Mietkonto) der Buchungsmonat und der Rückstand heute (Ansicht des laufenden Jahres, über alle Jahre), und aus den
 // aktuellen Abschlüssen die offenen Nachzahlungen und Guthaben (settlementClaims.ts). `sollOnly`: nur das Soll, für
 // den Vorschlag zur Rückfrage beim Einlesen.
-async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sollOnly = false } = {}): Promise<Pick<MatchContext, 'monthlySollCents' | 'monthlyParkingCents' | 'openSettlements' | 'rentAccount' | 'monthChangesNothing'>> {
+async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sollOnly = false } = {}): Promise<Pick<MatchContext, 'monthlySollCents' | 'monthlyParkingCents' | 'openSettlements' | 'rentAccount' | 'monthChangesNothing' | 'openTenantClaims'>> {
   const stock = await readStock(db)
   const asOf = today()
   const currentYear = Number(asOf.slice(0, 4))
@@ -2053,7 +2067,16 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
   const open = withArrearsOffsets(claimsOfStock(withLaterPrepayments(stock, asOf)).open, ledgerFactsOfStock(stock, asOf).arrears)
   const openByTenancy = new Map<string, OpenSettlement[]>()
   for (const o of open) openByTenancy.set(o.tenancyId, [...(openByTenancy.get(o.tenancyId) ?? []), o])
+  // #1035, #900: offene sonstige Forderungen je Mietverhältnis, aus derselben Stelle wie die Karte im Mietkonto.
+  const otherClaims = new Map<string, { designation: string; label: string; openCents: number }[]>()
+  for (const property of stock.properties) {
+    for (const c of tenantClaimsView(stock, property.id).claims) {
+      // Auf einen Mietrückstand aus einem anderen Programm wird hier nichts gezahlt (#900).
+      if (c.openCents > 0 && c.kind !== 'arrears') otherClaims.set(c.tenancyId, [...(otherClaims.get(c.tenancyId) ?? []), { designation: c.designation, label: c.label, openCents: c.openCents }])
+    }
+  }
   return {
+    openTenantClaims: (tenancyId) => otherClaims.get(tenancyId) ?? [],
     monthlySollCents: (tenancyId, month) => soll.get(`${tenancyId}|${month}`) ?? null,
     monthlyParkingCents: (tenancyId, month) => parking.get(`${tenancyId}|${month}`) ?? null,
     openSettlements: (tenancyId) => openByTenancy.get(tenancyId) ?? [],
@@ -2071,6 +2094,16 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
     },
   }
 }
+// Die sonstigen Forderungen aller Objekte für die Auswahl „Für Forderung“ im Kontoauszug (#1035, #900): Ein Konto empfängt
+// Zahlungen mehrerer Häuser. Je Forderung Mietverhältnis, Bestimmung, Beschriftung und offener Rest.
+app.get('/api/bank/tenant-claims', async (_req, res) => {
+  res.json(await readData(async (db) => {
+    const stock = await readStock(db)
+    return onStock(stock, 'tenantClaims:alle', () => stock.properties.flatMap((p) => tenantClaimsView(stock, p.id).claims
+      .filter((c) => c.kind !== 'arrears')
+      .map((c) => ({ tenancyId: c.tenancyId, designation: c.designation, label: c.label, openCents: c.openCents }))))
+  }))
+})
 // Alle Mietverhältnisse aller Objekte für die Auswahl im Mietkonto im Reiter „Kontoauszug“: Ein Konto empfängt Mieten mehrerer
 // Häuser. Beschriftung „Mieter, Wohnung (Objekt)“, ausgezogene mit Ende.
 app.get('/api/bank/tenancies', async (_req, res) => {
@@ -2109,15 +2142,19 @@ async function linkPlanOf(db: Database, req: Request): Promise<LinkPlanned> {
   const { ctx, views } = await readBankState(db, await bankLedgerOf(db))
   // #791: Bestimmungen für eine Abrechnung schon in der Vorschau gegen den Bestand prüfen, je Mietverhältnis und Schlüssel einmal.
   const designations = new Map<string, string | null>()
+  // #1035, #900: ebenso die Forderung einer Zahlung der Art „Forderung“.
+  const claimDesignations = new Map<string, string | null>()
   for (const d of parsed.decisions) {
     if (!('parts' in d)) continue
     for (const p of d.parts) {
       const key = p.target.type === 'newPayment' ? p.target.designatedSettlement : undefined
       if (key !== undefined && !designations.has(`${p.tenancyId}\n${key}`)) designations.set(`${p.tenancyId}\n${key}`, await settlementDesignationProblem(db, p.tenancyId, key))
+      const claim = p.target.type === 'newPayment' ? p.target.designatedClaim : undefined
+      if (claim !== undefined && !claimDesignations.has(`${p.tenancyId}\n${claim}`)) claimDesignations.set(`${p.tenancyId}\n${claim}`, await claimDesignationProblem(db, p.tenancyId, claim))
     }
   }
   const plan = planBankLinks(parsed.decisions, views.filter((v) => v.openCents !== 0).map((v) => ({ tx: v, openCents: v.openCents })), ctx,
-    (tenancyId, key) => designations.get(`${tenancyId}\n${key}`) ?? null)
+    (tenancyId, key) => designations.get(`${tenancyId}\n${key}`) ?? null, (tenancyId, key) => claimDesignations.get(`${tenancyId}\n${key}`) ?? null)
   return { plan, decisions: parsed.decisions, token: linkToken(plan, parsed.decisions) }
 }
 const linkPreview = ({ plan, token }: LinkPlanned) => ({ problems: plan.problems, sentence: plan.sentence, token })
@@ -2487,6 +2524,8 @@ app.get('/api/archive/discardable', async (_req, res) => {
       const entries = await listDepositEntries(db, property.id)
       const claims = claimsViewOf(stock, property.id, day).claims
       const arrears = ledgerFactsOfStock(stock, day).arrears
+      // #1035, #900 (Durchsicht des Entwurfs S2): offene sonstige Forderungen halten die Unterlagen wie ein offener Posten.
+      const otherClaims = tenantClaimsView(stock, property.id).claims
       for (const t of ended) {
         const end = t.end as string
         const sent = periodsBetween(rules, t.start, end)
@@ -2497,13 +2536,15 @@ app.get('/api/archive/discardable', async (_req, res) => {
         const outs = own.filter((e) => e.kind === 'applied' || e.kind === 'refunded').map((e) => e.date).sort()
         const held = own.length === 0 && (t.depositStatus === 'erhalten' || t.depositStatus === 'teilweise')
         const deposit = own.length === 0 && !held ? null : { settledOn: held || balance > 0 ? null : outs.at(-1) ?? null }
-        const paid = stock.payments.filter((p) => p.tenancyId === t.id).map((p) => p.date).sort()
+        // Auch eine Zahlung auf eine sonstige Forderung ist eine Einnahme (#1035) und verlängert die Aufbewahrung.
+        const paid = [...stock.payments, ...stock.claimPayments].filter((p) => p.tenancyId === t.id).map((p) => p.date).sort()
         const docs = documents.filter((d) => d.tenancyId === t.id)
         const from = mayBeDiscardedFrom({
           end,
           settlementsSentAt: sent,
           deposit,
-          openClaims: claims.filter((c) => c.tenancyId === t.id && c.openCents !== 0).length + ((arrears.get(t.id) ?? 0) > 0 ? 1 : 0),
+          openClaims: claims.filter((c) => c.tenancyId === t.id && c.openCents !== 0).length + ((arrears.get(t.id) ?? 0) > 0 ? 1 : 0)
+            + otherClaims.filter((c) => c.tenancyId === t.id && c.openCents > 0).length,
           lastIncomeOn: paid.at(-1) ?? null,
           lockedUntil: docs.flatMap((d) => (d.lockedUntil ? [d.lockedUntil] : [])),
           retainUntil: docs.flatMap((d) => (d.retainUntil ? [d.retainUntil] : [])),
@@ -3907,6 +3948,42 @@ app.post('/api/tenancies/:id/rent-increase/plan', async (req: Request, res: Resp
   res.json(plan)
 })
 
+// Übersicht der Mieterhöhungen (#1067, rentIncreaseOverview.ts): je laufendem Mietverhältnis der Plan zum frühesten Zugang,
+// mit derselben Rechnung wie das Fenster. `scope` dieses Objekt oder alle nicht archivierten, `comparison` eine
+// Vergleichsmiete je m² in Cent für die Übersicht (freiwillig). Nur lesend; die Zeilen je Objekt gemerkt (propertyMemo.ts).
+app.get('/api/rent-increase-overview', async (req, res) => {
+  const scope: unknown = req.query.scope ?? 'property'
+  if (scope !== 'property' && scope !== 'all') return res.status(400).json({ error: 'Der Umfang ist „property“ oder „all“ (Angabe scope).' })
+  const rawComparison: unknown = req.query.comparison
+  let comparison: number | null = null
+  if (rawComparison !== undefined && rawComparison !== '') {
+    comparison = typeof rawComparison === 'string' && /^\d{1,9}$/.test(rawComparison) ? Number(rawComparison) : NaN
+    if (!Number.isSafeInteger(comparison) || comparison <= 0 || comparison > AMOUNT_MAX_CENTS) return res.status(400).json({ error: 'Die Vergleichsmiete je m² ist ein Betrag in Cent über 0 (Angabe comparison).' })
+  }
+  const overview = await readData(async (db) => {
+    const stock = await readStock(db)
+    const day = today()
+    const properties: readonly Property[] = stock.properties
+    let targets: readonly Property[]
+    if (scope === 'property') {
+      const id = await propertyOf(db, req)
+      const property = properties.find((p) => p.id === id)
+      if (!property) throw new RouteProblem(404, 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
+      targets = [property]
+    } else {
+      targets = properties.filter((p) => !isArchived(p))
+    }
+    const parts = targets.map((p) => rentIncreaseOverviewOfStock(stock, p.id, day, comparison))
+    const rows = parts.flatMap((x) => x.rows)
+    const increases = await readRentIncreasesOf(db, (stock.tenancies as readonly Tenancy[]).map((t) => t.id))
+    return {
+      today: day, comparisonCentsPerM2: comparison, rows: withIncreases(rows, increases),
+      notResidential: parts.reduce((a, x) => a + x.notResidential, 0),
+    } satisfies RentIncreaseOverview
+  })
+  res.json(overview)
+})
+
 // Vergleichswohnungen aus dem eigenen Bestand (#793): die übrigen vermieteten Wohnungen aller Objekte mit der Kaltmiete des
 // laufenden Monats (rentComparables.ts), zur Auswahl im Fenster. Nur lesend, über den gemerkten Bestand.
 app.get('/api/tenancies/:id/rent-increase/comparables', async (req, res) => {
@@ -3950,6 +4027,97 @@ app.get('/api/tenancies/:id/rent-increases', async (req, res) => {
   if (!out) return res.status(404).json({ error: NO_TENANCY })
   res.json(out)
 })
+// Was das Anlegen eines Entwurfs liest, einmal je Anfrage (#1044, Gegenprüfung S8): Einstellungen, Abschlüsse,
+// Heizkostenabrechnungen und Heizanlagen; Briefpapier, Vorlagen und getrennte Heizung je Objekt gemerkt. Eine Gruppe
+// liest so nicht je Mitglied alle Abschlüsse der Installation.
+type RentDraftSources = {
+  day: string
+  settings: Awaited<ReturnType<typeof readSettings>>
+  closed: Awaited<ReturnType<typeof readClosedSettlements>>
+  closedHeating: Awaited<ReturnType<typeof readClosedHeatingSettlements>>
+  plants: Awaited<ReturnType<typeof readHeatingPlants>>
+  perProperty: Map<string, Promise<{ paper: boolean; separateAt: Awaited<ReturnType<typeof heatingSeparateAtOf>> | undefined; texts: Awaited<ReturnType<typeof readPropertyRentLetterTexts>> | null }>>
+  installationTexts: Awaited<ReturnType<typeof readInstallationRentLetterTexts>>
+}
+async function rentDraftSourcesOf(db: Executor, day: string): Promise<RentDraftSources> {
+  return {
+    day, settings: await readSettings(db), closed: await readClosedSettlements(db), closedHeating: await readClosedHeatingSettlements(db),
+    plants: await readHeatingPlants(db), perProperty: new Map(), installationTexts: await readInstallationRentLetterTexts(db, 'comparison'),
+  }
+}
+// Die Angaben je Objekt, beim ersten Mitglied des Objekts gelesen. Das Briefpapier wie in GET /api/letter-design: die
+// eigene Gestaltung des Objekts geht vor, eine fehlende Datei zählt nicht.
+function rentDraftPropertyOf(db: Executor, src: Pick<RentDraftSources, 'perProperty'>, property: Property | null) {
+  const key = property?.id ?? ''
+  let entry = src.perProperty.get(key)
+  if (!entry) {
+    entry = (async () => {
+      const ownDesign = property ? await readPropertyDesign(db, property.id) : null
+      const paper = presentDesign(DATA_DIR, ownDesign ?? await readInstallationDesign(db), new Set()).paper !== null
+      return { paper, separateAt: property ? await heatingSeparateAtOf(db, property.id) : undefined, texts: property ? await readPropertyRentLetterTexts(db, property.id, 'comparison') : null }
+    })()
+    src.perProperty.set(key, entry)
+  }
+  return entry
+}
+// Der Entwurf eines Verlangens aus geprüftem Rumpf, Schreiben (roh) und Plan, mit allen Prüfungen des Fensters außer
+// Marke und offenem Verlangen (die prüft der Aufrufer): strenge Prüfung des Schreibens, `draftProblem`, die gewählte
+// Ausstattung der Wohnung (#1052), Vorlagen, Ankündigungen der Vorauszahlung, `buildBasis`. Wirft `RentIncreaseError`; geschrieben wird nichts.
+async function rentIncreaseDraftOf(db: Executor, src: RentDraftSources, ctx: NonNullable<Awaited<ReturnType<typeof rentIncreaseContextOf>>>, request: RentIncreaseRequest, rawLetter: unknown, plan: RentIncreasePlan, equipmentIds: readonly string[] = []): Promise<RentIncrease> {
+  const day = src.day
+  const letter = rentIncreaseLetterOf(rawLetter, request.kind, { senderMissing: true })
+  if ('problems' in letter) throw new RentIncreaseError(400, letter.problems[0]?.text ?? 'Die Angaben für das Schreiben sind unvollständig.')
+  const property = ctx.property
+  const own = await rentDraftPropertyOf(db, src, property)
+  // Ohne Namen des Vermieters entsteht der Entwurf trotzdem (Warnung der Oberfläche, keine Sperre: Der Name kann von
+  // Hand auf den Ausdruck kommen, shared/rentIncreaseLetter.ts). Nur die Bestätigung zum Briefkopf ist dann nicht
+  // verlangt; mit Namen oder mit Briefpapier (das den Absender trägt) bleibt sie Pflicht.
+  const senderMissing = rentSenderWarning(effectiveLandlord(property, src.settings).landlordName, own.paper) !== null
+  const strict = rentIncreaseLetterOf(rawLetter, request.kind, { senderMissing })
+  if ('problems' in strict) throw new RentIncreaseError(400, strict.problems[0]?.text ?? 'Die Angaben für das Schreiben sind unvollständig.')
+  const problem = draftProblem(plan)
+  if (problem) throw new RentIncreaseError(400, problem)
+  // #1052: Ausstattung am ersten Tag des Wirksamwerdens; nie ein Zuschlag für den Einbau des Mieters oder ein Gerät.
+  // Fenster und Gruppe (#1044) gehen beide hier durch.
+  let equipment: RentLetterEquipment[] = []
+  if (plan.kind === 'comparison') {
+    const all = await listEquipment(db, ctx.unit.propertyId)
+    const place = { propertyId: ctx.unit.propertyId, unitId: ctx.unit.id, tenancyId: ctx.tenancy.id, day: `${plan.effectiveFrom ?? day.slice(0, 7)}-01` }
+    const chosen = rentLetterEquipmentOf(equipmentIds, all, place)
+    if ('problem' in chosen) throw new RentIncreaseError(400, chosen.problem)
+    const featureProblem = rentEquipmentFeatureProblem(request.features ?? [], all, place, equipmentIds)
+    if (featureProblem) throw new RentIncreaseError(400, featureProblem)
+    equipment = chosen.items
+  }
+  // #793: Vorgabe, Vorlage für alle Objekte, Vorlage des Objekts und die eigenen Texte, eingefroren mit dem Entwurf.
+  const installationTexts = plan.kind === 'comparison' ? src.installationTexts : await readInstallationRentLetterTexts(db, plan.kind)
+  const propertyTexts = plan.kind === 'comparison' ? own.texts : property ? await readPropertyRentLetterTexts(db, property.id, plan.kind) : null
+  const texts = mergeRentLetterTexts(installationTexts, propertyTexts, letter.letter.texts)
+  // Praxistest 0.22, Durchsicht S2: eine angekündigte, noch nicht übernommene Anpassung der Vorauszahlung aus dem
+  // Anschreiben der jüngsten versendeten Abrechnung des Objekts; das Schreiben nennt sie statt „bleiben unverändert“.
+  // Durchsicht 3 zu #1041: mit Ende des Zeitraums und den Anlagen der Wohnung, damit „ohne Heizung“ nur gilt, wo ihre
+  // eigene Anlage getrennt abrechnet; dazu die Ankündigung der getrennten Heizkostenabrechnung (Weg d).
+  // Durchsicht 5 und 6 zu #1041: alle versandten Abrechnungen des Objekts und die Heizkostenabrechnungen der Anlagen der
+  // Wohnung, nur für den Satz zu den Ankündigungen (`prepaymentAnnouncements`); die Beträge kommen aus den Staffeln.
+  const rules = rulesOf(property ?? undefined)
+  const operating = src.closed.filter((c) => c.propertyId === property?.id).flatMap((c) => {
+    const span = periodOfKey(rules, c.period)
+    return span ? [{ scope: 'all' as const, sentAt: c.sentAt, closedAt: c.closedAt, periodTo: span.to, letters: frozenStepLetters(c.settlement), withoutHeating: frozenWithoutHeating(c.settlement) }] : []
+  })
+  const plants = src.plants.filter((p) => p.propertyId === ctx.unit.propertyId && servesUnit(p, ctx.unit))
+  const heating = src.closedHeating.flatMap((c) => {
+    const plantOf = plants.find((p) => p.id === c.plantId)
+    const span = plantOf ? periodOfKey(plantRules(plantOf, rules), c.period) : null
+    return span ? [{ scope: 'heating' as const, sentAt: c.sentAt, closedAt: c.closedAt, periodTo: span.to, letters: frozenStepLetters(c.settlement) }] : []
+  })
+  const { announced, announcedHeating } = prepaymentAnnouncements({
+    operating, heating, tenancy: ctx.tenancy, month: plan.effectiveFrom ?? day.slice(0, 7), today: day,
+    ...(own.separateAt ? { separateAt: own.separateAt } : {}),
+  })
+  const basis = buildBasis({ today: day, request, plan, letter: { ...letter.letter, ...(equipment.length > 0 ? { equipment } : {}) }, ...ctx, settings: src.settings, texts, announced, announcedHeating })
+  return draftOfRentIncrease({ id: newId(), tenancyId: ctx.tenancy.id, today: day, basis })
+}
+const OPEN_RENT_INCREASE = 'Für dieses Mietverhältnis gibt es schon ein offenes Verlangen (Entwurf oder versandt ohne Antwort). Löschen Sie den Entwurf oder tragen Sie die Antwort ein, bevor Sie ein neues anlegen.'
 app.post('/api/tenancies/:id/rent-increases', async (req: Request, res: Response) => {
   const body = bodyObject(req)
   const request = rentIncreaseRequestOf(isObject(body.request) ? body.request : {})
@@ -3960,6 +4128,9 @@ app.post('/api/tenancies/:id/rent-increases', async (req: Request, res: Response
   // Die Bestätigung zum Briefkopf prüft erst der Vorgang unten: Ob sie verlangt ist, hängt am Absender.
   const letter = rentIncreaseLetterOf(body.letter, request.kind, { senderMissing: true })
   if ('problems' in letter) return res.status(400).json({ error: letter.problems[0]?.text ?? 'Die Angaben für das Schreiben sind unvollständig.' })
+  // #1052: die gewählte Ausstattung der Wohnung, nur bei der Vergleichsmiete; der Server friert ihren Text ein.
+  const equipmentIds = rentEquipmentIdsOf(body.equipmentIds)
+  if ('problem' in equipmentIds) return res.status(400).json({ error: equipmentIds.problem })
   const result = await writeData(async (db) => {
     const ctx = await rentIncreaseContextOf(db, String(req.params.id))
     if (!ctx) throw new RentIncreaseError(404, NO_TENANCY)
@@ -3968,52 +4139,144 @@ app.post('/api/tenancies/:id/rent-increases', async (req: Request, res: Response
     const plan = planRentIncrease({ today: day, ...ctx, request })
     const token = planToken(plan, increases)
     if (body.token !== token) return { stale: { ...plan, token } satisfies RentIncreasePlanView }
-    if (increases.some(isOpenRentIncrease)) throw new RentIncreaseError(409, 'Für dieses Mietverhältnis gibt es schon ein offenes Verlangen (Entwurf oder versandt ohne Antwort). Löschen Sie den Entwurf oder tragen Sie die Antwort ein, bevor Sie ein neues anlegen.')
-    const settings = await readSettings(db)
-    // Ohne Namen des Vermieters entsteht der Entwurf trotzdem (Warnung der Oberfläche, keine Sperre: Der Name kann von
-    // Hand auf den Ausdruck kommen, shared/rentIncreaseLetter.ts). Nur die Bestätigung zum Briefkopf ist dann nicht
-    // verlangt; mit Namen oder mit Briefpapier (das den Absender trägt) bleibt sie Pflicht. Das Briefpapier wie in GET
-    // /api/letter-design: die eigene Gestaltung des Objekts geht vor, eine fehlende Datei zählt nicht.
-    const ownDesign = ctx.property ? await readPropertyDesign(db, ctx.property.id) : null
-    const paper = presentDesign(DATA_DIR, ownDesign ?? await readInstallationDesign(db), new Set()).paper !== null
-    const senderMissing = rentSenderWarning(effectiveLandlord(ctx.property, settings).landlordName, paper) !== null
-    const strict = rentIncreaseLetterOf(body.letter, request.kind, { senderMissing })
-    if ('problems' in strict) throw new RentIncreaseError(400, strict.problems[0]?.text ?? 'Die Angaben für das Schreiben sind unvollständig.')
-    const problem = draftProblem(plan)
-    if (problem) throw new RentIncreaseError(400, problem)
-    // #793: Vorgabe, Vorlage für alle Objekte, Vorlage des Objekts und die eigenen Texte, eingefroren mit dem Entwurf.
-    const texts = mergeRentLetterTexts(await readInstallationRentLetterTexts(db, plan.kind), ctx.property ? await readPropertyRentLetterTexts(db, ctx.property.id, plan.kind) : null, letter.letter.texts)
-    // Praxistest 0.22, Durchsicht S2: eine angekündigte, noch nicht übernommene Anpassung der Vorauszahlung aus dem
-    // Anschreiben der jüngsten versendeten Abrechnung des Objekts; das Schreiben nennt sie statt „bleiben unverändert“.
-    // Durchsicht 3 zu #1041: mit Ende des Zeitraums und den Anlagen der Wohnung, damit „ohne Heizung“ nur gilt, wo ihre
-    // eigene Anlage getrennt abrechnet; dazu die Ankündigung der getrennten Heizkostenabrechnung (Weg d).
-    // Durchsicht 5 und 6 zu #1041: alle versandten Abrechnungen des Objekts und die Heizkostenabrechnungen der Anlagen der
-    // Wohnung, nur für den Satz zu den Ankündigungen (`prepaymentAnnouncements`); die Beträge kommen aus den Staffeln.
-    const property = ctx.property
-    const separateAt = property ? await heatingSeparateAtOf(db, property.id) : undefined
-    const rules = rulesOf(property ?? undefined)
-    const operating = (await readClosedSettlements(db)).filter((c) => c.propertyId === property?.id).flatMap((c) => {
-      const span = periodOfKey(rules, c.period)
-      return span ? [{ scope: 'all' as const, sentAt: c.sentAt, closedAt: c.closedAt, periodTo: span.to, letters: frozenStepLetters(c.settlement), withoutHeating: frozenWithoutHeating(c.settlement) }] : []
-    })
-    const plants = (await readHeatingPlants(db)).filter((p) => p.propertyId === ctx.unit.propertyId && servesUnit(p, ctx.unit))
-    const heating = (await readClosedHeatingSettlements(db)).flatMap((c) => {
-      const plantOf = plants.find((p) => p.id === c.plantId)
-      const span = plantOf ? periodOfKey(plantRules(plantOf, rules), c.period) : null
-      return span ? [{ scope: 'heating' as const, sentAt: c.sentAt, closedAt: c.closedAt, periodTo: span.to, letters: frozenStepLetters(c.settlement) }] : []
-    })
-    const { announced, announcedHeating } = prepaymentAnnouncements({
-      operating, heating, tenancy: ctx.tenancy, month: plan.effectiveFrom ?? day.slice(0, 7), today: day,
-      ...(separateAt ? { separateAt } : {}),
-    })
-    const basis = buildBasis({ today: day, request, plan, letter: letter.letter, ...ctx, settings, texts, announced, announcedHeating })
-    const draft = draftOfRentIncrease({ id: newId(), tenancyId: ctx.tenancy.id, today: day, basis })
+    if (increases.some(isOpenRentIncrease)) throw new RentIncreaseError(409, OPEN_RENT_INCREASE)
+    // #1044: Die eigene Wohnung dient nicht als Vergleichswohnung (die Auswahl bietet sie nicht an; hier auch nicht von
+    // Hand über eine alte Fassung des Fensters).
+    const stock = await readStock(db)
+    const self = groupComparableProblem(letter.letter.comparables, [ctx.unit], stock.units, stock.properties, 'single')
+    if (self) throw new RentIncreaseError(400, self)
+    const draft = await rentIncreaseDraftOf(db, await rentDraftSourcesOf(db, day), ctx, request, body.letter, plan, equipmentIds)
     await db.transaction(async (tx) => insertRentIncrease(tx, draft))
     return { created: rentIncreaseViewOf(draft, ctx.tenancy) }
   })
   if ('stale' in result) return res.status(409).json({ error: STALE_RENT_INCREASE, plan: result.stale })
   res.status(201).json(result.created)
 })
+// Mieterhöhung für eine Gruppe von Wohnungen (#1044, rentIncreaseGroup.ts, Entwurf
+// docs/superpowers/specs/2026-12-21-mieterhoehung-gruppe-design.md): dieselben drei Vergleichswohnungen für mehrere
+// Mietverhältnisse, je Mitglied ein eigenes Verlangen mit eigener Grundlage. Die Gruppe steht nirgends gespeichert. Die
+// Routen spannen Objekte (jedes Mitglied nennt sein Mietverhältnis) und prüfen deshalb kein `?property=`.
+type GroupContext = { member: RentIncreaseGroupBody['members'][number]; ctx: NonNullable<Awaited<ReturnType<typeof rentIncreaseContextOf>>> }
+async function groupContextsOf(db: Executor, body: RentIncreaseGroupBody): Promise<GroupContext[]> {
+  const out: GroupContext[] = []
+  for (const member of body.members) {
+    const ctx = await rentIncreaseContextOf(db, member.tenancyId)
+    if (!ctx) throw new RentIncreaseError(404, NO_TENANCY)
+    out.push({ member, ctx })
+  }
+  const shape = groupShapeProblem(out.map((g) => g.ctx), body.shared.receivedOn ?? today())
+  if (shape) throw new RentIncreaseError(400, shape)
+  return out
+}
+// Nur die Kennungen der Vergleichswohnungen zählen für die Sperre; die übrigen Angaben prüft das Anlegen streng.
+const groupComparablesOf = (letter: unknown): RentComparable[] => {
+  const list = isObject(letter) && Array.isArray(letter.comparables) ? letter.comparables : []
+  return list.map((c: unknown) => ({ address: '', location: '', areaM2: 0, centsPerM2: 0, ...(isObject(c) && typeof c.unitId === 'string' && c.unitId !== '' ? { unitId: c.unitId } : {}) }))
+}
+async function groupPlansOf(db: Executor, day: string, groups: readonly GroupContext[], shared: RentIncreaseGroupShared) {
+  const increases = await readRentIncreasesOf(db, groups.map((g) => g.ctx.tenancy.id))
+  return groups.map(({ member, ctx }) => {
+    const plan = planGroupMember(day, ctx, shared, member)
+    return { member, ctx, plan, token: planToken(plan, increases.filter((x) => x.tenancyId === ctx.tenancy.id)), open: increases.some((x) => x.tenancyId === ctx.tenancy.id && isOpenRentIncrease(x)) }
+  })
+}
+const groupProblemOf = async (db: Executor, groups: readonly GroupContext[], letter: unknown): Promise<string | null> => {
+  const stock = await readStock(db)
+  return groupComparableProblem(groupComparablesOf(letter), includedUnits(groups.map((g) => ({ unit: g.ctx.unit, include: g.member.include }))), stock.units, stock.properties)
+}
+// Je Objekt der Gruppe der Satz zum fehlenden Absender (wie im Fenster: Name des Vermieters oder Briefpapier)
+async function groupSendersOf(db: Executor, groups: readonly GroupContext[]): Promise<Record<string, string | null>> {
+  const settings = await readSettings(db)
+  const src: Pick<RentDraftSources, 'perProperty'> = { perProperty: new Map() }
+  const out: Record<string, string | null> = {}
+  for (const { ctx } of groups) {
+    const property = ctx.property
+    if (!property || property.id in out) continue
+    const own = await rentDraftPropertyOf(db, src, property)
+    out[property.id] = rentSenderWarning(effectiveLandlord(property, settings).landlordName, own.paper)
+  }
+  return out
+}
+// Die Auswahl „Aus Ihrem Bestand“ für die Gruppe: wie im Fenster des ersten Mitglieds, ohne die Wohnungen der Mitglieder,
+// die ein Schreiben bekommen (`?tenancies=`, durch Komma getrennt).
+app.get('/api/rent-increase-group/comparables', async (req, res) => {
+  const ids = String(req.query.tenancies ?? '').split(',').filter((x) => x !== '').slice(0, GROUP_MAX_MEMBERS)
+  const offer = await readData(async (db) => {
+    const stock = await readStock(db)
+    const units: readonly Unit[] = stock.units
+    const tenancies: readonly Tenancy[] = stock.tenancies
+    const properties: readonly Property[] = stock.properties
+    const members = ids.map((id) => tenancies.find((t) => t.id === id)).flatMap((t) => (t ? units.filter((u) => u.id === t.unitId) : []))
+    const first = ids[0]
+    if (first === undefined || members.length !== ids.length) return null
+    const equipment = (await Promise.all(properties.map((p) => listEquipment(db, p.id)))).flat()
+    const open = (await readRentIncreasesOf(db, tenancies.map((t) => t.id))).filter(isOpenRentIncrease)
+    return rentComparablesOf({ today: today(), tenancyId: first, units, tenancies, properties, equipment, openIncreaseTenancyIds: new Set(open.map((x) => x.tenancyId)), groupUnitIds: groupTakenUnitIds(members, units) })
+  })
+  if (!offer) return res.status(404).json({ error: NO_TENANCY })
+  res.json(offer)
+})
+// Je Mitglied der Plan mit Marke, in einem Durchgang; `problem` sperrt die Gruppe (eine Wohnung der Gruppe als Vergleich).
+app.post('/api/rent-increase-group/plan', async (req: Request, res: Response) => {
+  const body = bodyObject(req)
+  const group = rentIncreaseGroupBodyOf(body)
+  if ('error' in group) return res.status(400).json({ error: group.error })
+  const out = await readData(async (db) => {
+    const groups = await groupContextsOf(db, group)
+    const plans = await groupPlansOf(db, today(), groups, group.shared)
+    return { problem: await groupProblemOf(db, groups, body.letter), members: plans.map((p) => ({ tenancyId: p.ctx.tenancy.id, plan: { ...p.plan, token: p.token }, open: p.open })), senders: await groupSendersOf(db, groups) } satisfies RentIncreaseGroupPlan
+  })
+  res.json(out)
+})
+// Alle angehakten Entwürfe in einem Schreibvorgang und einer Transaktion: alle oder keiner, ein Eintrag im Verlauf. Eine
+// geänderte Rechnung (Marke) gibt 409 mit den neuen Plänen; jeder andere Grund nennt das Mietverhältnis.
+app.post('/api/rent-increase-group', async (req: Request, res: Response) => {
+  const body = bodyObject(req)
+  const group = rentIncreaseGroupBodyOf(body)
+  if ('error' in group) return res.status(400).json({ error: group.error })
+  const letter = isObject(body.letter) ? body.letter : null
+  if (!letter) return res.status(400).json({ error: 'Die Angaben für die Schreiben fehlen.' })
+  const byProperty = isObject(body.letterByProperty) ? body.letterByProperty : {}
+  if (!group.members.some((m) => m.include)) return res.status(400).json({ error: 'Kein Mietverhältnis ist zum Anlegen gewählt.' })
+  const missingDay = group.members.find((m) => m.include && m.rentAtCapDateCents !== null && m.rentAtCapDateOn === null)
+  if (missingDay) return res.status(400).json({ error: 'Zur Miete am Stichtag fehlt der Tag, zu dem sie gehört. Bitte rechnen Sie neu und speichern Sie dann.' })
+  const result = await writeData(async (db) => {
+    const day = today()
+    const groups = await groupContextsOf(db, group)
+    const plans = await groupPlansOf(db, day, groups, group.shared)
+    const problem = await groupProblemOf(db, groups, letter)
+    if (problem) throw new RentIncreaseError(400, problem)
+    const chosen = plans.filter((p) => p.member.include)
+    const stale = chosen.filter((p) => p.member.token !== p.token)
+    if (stale.length > 0) {
+      const fresh: RentIncreaseGroupPlan = { problem, members: plans.map((p) => ({ tenancyId: p.ctx.tenancy.id, plan: { ...p.plan, token: p.token }, open: p.open })), senders: await groupSendersOf(db, groups) }
+      return { stale: { names: stale.map((p) => p.ctx.tenancy.tenantName), plan: fresh } }
+    }
+    const open = chosen.find((p) => p.open)
+    if (open) throw new RentIncreaseError(409, `${open.ctx.tenancy.tenantName}: ${OPEN_RENT_INCREASE}`)
+    const src = await rentDraftSourcesOf(db, day)
+    const drafts: { draft: RentIncrease; tenancy: Tenancy }[] = []
+    for (const p of chosen) {
+      const request = frozenGroupRequest(groupMemberRequest(group.shared, p.member, p.ctx.property?.id ?? null), p.plan)
+      const own = p.ctx.property ? byProperty[p.ctx.property.id] : undefined
+      if (isObject(own) && own.qualifiedSurvey === 'yes') throw new RentIncreaseError(400, `${p.ctx.tenancy.tenantName}: ${GROUP_QUALIFIED_SURVEY}`)
+      const raw = groupMemberLetter(letter as RentIncreaseGroupLetter, isObject(own) ? own as Partial<RentIncreaseGroupPropertyLetter> : undefined, p.member.recipientName ?? p.ctx.tenancy.tenantName)
+      try {
+        drafts.push({ draft: await rentIncreaseDraftOf(db, src, p.ctx, request, raw, p.plan, p.member.equipmentIds), tenancy: p.ctx.tenancy })
+      } catch (e) {
+        if (e instanceof RentIncreaseError) throw new RentIncreaseError(e.status, `${p.ctx.tenancy.tenantName}: ${e.message}`)
+        throw e
+      }
+    }
+    await db.transaction(async (tx) => {
+      for (const d of drafts) await insertRentIncrease(tx, d.draft)
+    })
+    return { created: drafts.map((d) => rentIncreaseViewOf(d.draft, d.tenancy)) }
+  })
+  if (result.stale) return res.status(409).json({ error: `${STALE_RENT_INCREASE} Geändert hat sich die Rechnung für ${result.stale.names.join(', ')}.`, plan: result.stale.plan })
+  res.status(201).json({ created: result.created })
+})
+
 // Gemeinsam für Versand, Antwort und Löschen: das Verlangen, sein Mietverhältnis und die Prüfung der Marke.
 async function rentIncreaseOf(db: Executor, id: string, token: unknown) {
   const increase = await readRentIncrease(db, id)
@@ -4851,6 +5114,47 @@ app.get('/api/costs-by-unit', async (req, res) => {
   res.json(result)
 })
 
+// Sonstige Forderungen gegen den Mieter (#1035, #900): je Forderung Betrag, Zahlungen und offener Rest, dazu Zahlungen,
+// deren Forderung es nicht mehr gibt (server/src/tenantClaims.ts). Für die Karte im Mietkonto, die Auswahl „Für
+// Forderung“ und den Kontoauszug. Je Bestand und Objekt gemerkt.
+app.get('/api/tenant-claims', async (req, res) => {
+  res.json(await readData(async (db) => {
+    const propertyId = await propertyOf(db, req)
+    const stock = await readStock(db)
+    return onStock(stock, `tenantClaims:${propertyId}`, () => tenantClaimsView(stock, propertyId))
+  }))
+})
+// Gespeicherte Forderungen (#900): Schaden, Schlüssel, Mietrückstand aus einem anderen Programm, Sonstiges. Prüfungen in
+// db/tenantClaims.ts; das Mietverhältnis liegt im Objekt der Anfrage.
+app.post('/api/tenant-claims', async (req, res) => {
+  res.status(201).json(await writeData(async (db) => {
+    const body = bodyObject(req)
+    await requireReferenceInProperty(db, req, 'tenancies', body.tenancyId)
+    const claim = await mergeTenantClaim(db, null, newId(), body)
+    await writeTenantClaim(db, claim, true)
+    return claim
+  }))
+})
+app.put('/api/tenant-claims/:id', async (req, res) => {
+  res.json(await writeData(async (db) => {
+    const current = (await readStoredTenantClaims(db)).find((c) => c.id === req.params.id)
+    if (!current) throw new TenantClaimError(404, NO_TENANT_CLAIM)
+    await requireReferenceInProperty(db, req, 'tenancies', current.tenancyId)
+    const claim = await mergeTenantClaim(db, current, current.id, bodyObject(req))
+    await writeTenantClaim(db, claim, false)
+    return claim
+  }))
+})
+app.delete('/api/tenant-claims/:id', async (req, res) => {
+  const removed = await writeData(async (db) => {
+    const current = (await readStoredTenantClaims(db)).find((c) => c.id === req.params.id)
+    if (!current) return false
+    await requireReferenceInProperty(db, req, 'tenancies', current.tenancyId)
+    return removeTenantClaim(db, current.id)
+  })
+  if (!removed) return res.status(404).json({ error: NO_TENANT_CLAIM })
+  res.json({ ok: true })
+})
 // Kleinreparaturen (#982): je Mietverhältnis des Objekts mit Klausel oder zugeordneter Reparatur im Kalenderjahr, was
 // angerechnet ist und was bis zur Jahresgrenze bleibt (shared/smallRepair.ts), mit den Warnungen zur Klausel.
 app.get('/api/small-repairs', async (req, res) => {
@@ -4864,6 +5168,8 @@ app.get('/api/small-repairs', async (req, res) => {
     const allCosts: readonly CostItem[] = stock.costItems
     const units = new Map(allUnits.filter((u) => u.propertyId === propertyId).map((u) => [u.id, u]))
     const items = allCosts.filter((c) => c.propertyId === propertyId)
+    // #1035: bezahlt ist, was im Mietkonto als Zahlung der Art „Forderung“ für die Reparatur steht.
+    const paid = smallRepairPaid(items, stock.claimPayments)
     return stock.tenancies
       .filter((t) => units.has(t.unitId))
       .filter((t) => t.smallRepair !== undefined || items.some((c) => c.smallRepair?.tenancyId === t.id && yearOfRepair(c.smallRepair.repairedOn) === year))
@@ -4873,7 +5179,7 @@ app.get('/api/small-repairs', async (req, res) => {
         // Durchsicht S1/S2: Gewerbe rechnet nach dem Vertrag (am Tag der Reparatur), Option zur Umsatzsteuer bekommt ihren
         // Hinweis; `commercial` (irgendwann im Mietverhältnis) wählt nur die Hinweise zur Klausel.
         const commercial = unit !== undefined && smallRepairCommercial(t, unit, parent)
-        const y = smallRepairYear(t, items, year, { commercialOn: (day) => unit !== undefined && smallRepairCommercialOn(t, unit, parent, day) })
+        const y = smallRepairYear(t, items, year, { commercialOn: (day) => unit !== undefined && smallRepairCommercialOn(t, unit, parent, day), paid })
         return {
           ...y,
           commercial,
@@ -4881,7 +5187,7 @@ app.get('/api/small-repairs', async (req, res) => {
           clause: t.smallRepair ?? null,
           notes: [...(t.smallRepair ? smallRepairClauseNotes(t.smallRepair, { commercial, opted: smallRepairOpted(t) }) : []), ...smallRepairOutsideNotes(t, y)],
           // Durchsicht M2: Mietzahlung in Höhe einer Erstattung kurz vor oder nach ihr.
-          doubleCount: smallRepairDoubleCount(y, stock.payments, t),
+          doubleCount: smallRepairDoubleCount(y, stock.payments, t, stock.claimPayments),
         }
       })
       .sort((a, b) => compareName(a.unitName, b.unitName) || compareName(a.tenantName, b.tenantName) || compareText(a.tenancyId, b.tenancyId))
@@ -8035,7 +8341,7 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   if (err instanceof CostBulkError) return res.status(err.status).json({ error: err.message })
   if (err instanceof EquipmentError || err instanceof DutySettingError || err instanceof ReminderError || err instanceof WorkError || err instanceof DamageError) return res.status(err.status).json({ error: err.message })
   // Ablehnungen, deren Meldung schon für den Nutzer geschrieben ist (#92).
-  if (err instanceof RouteProblem || err instanceof CrossPropertyError || err instanceof PeriodError || err instanceof PeriodConflict || err instanceof TenantChangeError || err instanceof BookingRefusal || err instanceof HeatingError || err instanceof DepositError || err instanceof InstallmentError || err instanceof BankError || err instanceof DepositHoldError || err instanceof LetterInputError || err instanceof LetterDesignError || err instanceof StaleTenancyError || err instanceof LawOverrideError || err instanceof IbanRefusal || err instanceof PaymentError || err instanceof ContractError || err instanceof MeterRestError || err instanceof LocalRentError || err instanceof RentDataError || err instanceof RentIncreaseError || err instanceof TenancyStartMissing || err instanceof ClosedAtUnreadable || err instanceof NewerFrozenFormat) {
+  if (err instanceof RouteProblem || err instanceof CrossPropertyError || err instanceof PeriodError || err instanceof PeriodConflict || err instanceof TenantChangeError || err instanceof BookingRefusal || err instanceof HeatingError || err instanceof DepositError || err instanceof InstallmentError || err instanceof TenantClaimError || err instanceof BankError || err instanceof DepositHoldError || err instanceof LetterInputError || err instanceof LetterDesignError || err instanceof StaleTenancyError || err instanceof LawOverrideError || err instanceof IbanRefusal || err instanceof PaymentError || err instanceof ContractError || err instanceof MeterRestError || err instanceof LocalRentError || err instanceof RentDataError || err instanceof RentIncreaseError || err instanceof TenancyStartMissing || err instanceof ClosedAtUnreadable || err instanceof NewerFrozenFormat) {
     return res.status(err.status).json({ error: err.message })
   }
   // **Fehler der Datenbank bekommen ihre eigene Meldung** (db/errors.ts). Ohne diese Zeile käme

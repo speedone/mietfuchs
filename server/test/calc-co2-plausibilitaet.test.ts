@@ -116,3 +116,11 @@ test('Ausnahme nach § 11 für Wärme und Warmwasser: keine Prüfung, außer die
   assert.equal(hints(mit({ exemption: 'authority', exemptionScope: 'both', exemptionBillingAgreed: true })).length, 1)
   assert.equal(hints(mit({ exemption: 'authority', exemptionScope: 'heat' })).length, 1, 'nur die Wärme ausgenommen: weiter aufgeteilt, weiter geprüft')
 })
+
+// #1014, Durchsicht: Die Texte des Befunds stehen auch in `co2Check` (Karte der Lieferung, CO₂-Blatt, eingefroren); dort
+// dürfen keine Marken der Gliederung stehen.
+test('CO₂-Plausibilität: die Texte in co2Check tragen keine Marken der Gliederung (#1014)', () => {
+  const s = settleWithDelivery(2025, { co2CostCents: 55000 })
+  assert.ok(hints(s).length > 0, 'kein Befund')
+  assert.equal(/[\uE000-\uE002]/.test(JSON.stringify(s)), false)
+})

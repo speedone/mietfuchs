@@ -8,6 +8,7 @@ export { effectiveLandlord } from '../../shared/landlord.ts'
 export { footerLine, formerRecipientLines, letterhead, recipientLines, returnLine } from '../../shared/landlord.ts'
 import { entranceOf, formerRecipientLines, premisesOf, recipientLines, type EntranceUnit } from '../../shared/landlord.ts'
 import { andList } from '../../shared/wording.ts'
+import { NO_MARKS, type TextMarks } from '../../shared/noticeText.ts'
 import type { Property } from './types'
 
 // Die Anschrift im Fensterfeld vor dem Versand (#229). `former`: Der Mieter ist ausgezogen, und gedruckt würde die
@@ -34,11 +35,12 @@ export const DEADLINE_SENTENCE = 'Die Frist nach § 556 Abs. 3 BGB läuft auch g
 // (Durchsicht S1). Eine längere bricht um und belegt zwei Zeilen. Eine Schätzung wie `RETURN_LINE_MAX`.
 export const ADDRESS_MAX_LINES = 6
 export const ADDRESS_LINE_MAX = 45
-export function addressFieldWarning(lines: readonly string[]): string | null {
+// `m`: Marken der Gliederung für den Hinweis der Seite Abrechnung (#1014, pageNotices.ts); sonst ohne.
+export function addressFieldWarning(lines: readonly string[], m: TextMarks = NO_MARKS): string | null {
   const used = lines.reduce((n, l) => n + Math.max(1, Math.ceil(l.trim().length / ADDRESS_LINE_MAX)), 0)
   if (used <= ADDRESS_MAX_LINES) return null
   const long = lines.find((l) => l.trim().length > ADDRESS_LINE_MAX)
-  const cut = 'was darüber hinausgeht, wird im Druck abgeschnitten. Kürzen Sie die Anschrift.'
+  const cut = `was darüber hinausgeht, wird im Druck abgeschnitten. ${m.todo}Kürzen Sie die Anschrift.`
   return long && lines.length <= ADDRESS_MAX_LINES
     ? `Die Zeile „${long.trim()}“ ist länger als rund ${ADDRESS_LINE_MAX} Zeichen und bricht um; im Anschriftfeld passen ${ADDRESS_MAX_LINES} Zeilen, ${cut}`
     : `Die Anschrift hat ${used} Zeilen; im Anschriftfeld passen ${ADDRESS_MAX_LINES}, ${cut}`
@@ -70,16 +72,16 @@ export function ownAddressWarning(tenantName: string, correspondenceAddress: str
   return addressFieldWarning(recipientLines(tenantName.trim() || 'Name', { correspondenceAddress }, null))
 }
 
-// Der Hinweis dazu, auf der Seite Abrechnung je Mieter (vor dem Druck, nicht gedruckt).
-export function addressNotice(check: Exclude<AddressCheck, null>, tenantName: string, unitName: string): { title: string, text: string } {
+// Der Hinweis dazu, auf der Seite Abrechnung je Mieter (vor dem Druck, nicht gedruckt). `m` wie bei `addressFieldWarning`.
+export function addressNotice(check: Exclude<AddressCheck, null>, tenantName: string, unitName: string, m: TextMarks = NO_MARKS): { title: string, text: string } {
   return check === 'former'
     ? {
         title: 'Anschrift nach dem Auszug fehlt',
-        text: `${tenantName} ist ausgezogen; gedruckt würde die Anschrift der Wohnung ${unitName}. Tragen Sie beim Mietverhältnis eine Anschrift für den Schriftverkehr ein. ${DEADLINE_SENTENCE}`,
+        text: `${tenantName} ist ausgezogen; gedruckt würde die Anschrift der Wohnung ${unitName}. ${m.todo}Tragen Sie beim Mietverhältnis eine Anschrift für den Schriftverkehr ein. ${m.finding}${DEADLINE_SENTENCE}`,
       }
     : {
         title: 'Anschrift nach dem Abschluss geändert',
-        text: `Die Anschrift von ${tenantName} lautet heute anders als beim Abschluss. Gedruckt wird die eingefrorene Anschrift. Soll die neue im Anschriftfeld stehen, öffnen Sie die Abrechnung wieder und schließen sie erneut ab.`,
+        text: `Die Anschrift von ${tenantName} lautet heute anders als beim Abschluss. Gedruckt wird die eingefrorene Anschrift. ${m.todo}Soll die neue im Anschriftfeld stehen, öffnen Sie die Abrechnung wieder und schließen sie erneut ab.`,
       }
 }
 

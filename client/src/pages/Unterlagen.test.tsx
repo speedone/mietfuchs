@@ -98,9 +98,8 @@ test('Tastatur: Pfeil rechts klappt einen Ordner auf, Pfeil links wieder zu', as
 test('Suche nach der Belegnummer zeigt den Platz und springt in den Ordner', async () => {
   page()
   fireEvent.change(await screen.findByLabelText(/^Suchen/), { target: { value: '0142' } })
-  const hits = await screen.findByRole('list', { name: 'Treffer' })
-  expect(within(hits).getByText('Musterstr. 5 › Haus allgemein')).toBeTruthy()
-  fireEvent.click(within(hits).getByRole('button', { name: /Im Ordner zeigen/ }))
+  const hits = await screen.findByRole('table', { name: 'Treffer' })
+  fireEvent.click(within(hits).getByRole('button', { name: /^Musterstr. 5 › Haus allgemein/ }))
   expect((await screen.findByRole('navigation', { name: 'Pfad' })).textContent).toBe('Musterstr. 5 › Haus allgemein')
   expect(screen.getByText('412,30 €')).toBeTruthy()
 })
@@ -119,7 +118,7 @@ test('Suche nach der Mieternummer (#902) nennt das Mietverhältnis und springt i
   expect(within(found).getByText('Schulz (seit 2021)')).toBeTruthy()
   expect(within(found).getByText(/Mieternummer M-2021\/04/)).toBeTruthy()
   // Die Unterlagen des Mieters stehen darunter als Treffer.
-  expect(within(screen.getByRole('list', { name: 'Treffer' })).getAllByRole('listitem').length).toBeGreaterThan(0)
+  expect(within(screen.getByRole('table', { name: 'Treffer' })).getAllByRole('row').length).toBeGreaterThan(1)
   fireEvent.click(within(found).getByRole('button', { name: /Ordner zeigen/ }))
   expect((await screen.findByRole('navigation', { name: 'Pfad' })).textContent).toBe('Musterstr. 5 › EG links › Schulz (seit 2021)')
 })
@@ -479,4 +478,72 @@ test('Sprung aus der Suche auf ein Dokument wählt seinen Ordner, auch wenn die 
   await waitFor(() => expect(path.textContent).toBe('Musterstr. 5 › EG links › Schulz (seit 2021) › Streit Nebenkosten 2025'))
   await waitFor(() => expect(document.activeElement?.getAttribute('data-entry')).toBe('brief'))
   expect(done).toHaveBeenCalledTimes(1)
+})
+
+// #1051 Schritt 3: Die Listen der Unterlagen sortieren über den Baustein der Tabellen; die Wahl ist gemerkt. Eine zweite
+// Suche gibt es nicht: Die Suche der Seite gilt allen Ordnern.
+const titles = (table: HTMLElement) => within(table).getAllByRole('row').slice(1).filter((r) => !r.hidden).map((r) => within(r).getAllByRole('cell')[3]?.textContent ?? '')
+
+test('Ordner: die Köpfe sortieren statt des Felds „Sortieren“, gemerkt über das Neuladen', async () => {
+  const first = page()
+  const table = await screen.findByRole('table', { name: 'Unterlagen in diesem Ordner' })
+  expect(screen.queryByRole('combobox', { name: 'Sortieren' })).toBeNull()
+  expect(titles(table)).toEqual(['Brief', 'Rechnung 2025'])
+  fireEvent.click(within(table).getByRole('button', { name: 'Titel' }))
+  fireEvent.click(within(table).getByRole('button', { name: 'Titel' }))
+  expect(titles(table)).toEqual(['Rechnung 2025', 'Brief'])
+  expect(within(table).getByRole('button', { name: 'Titel' }).closest('th')?.getAttribute('aria-sort')).toBe('descending')
+  first.unmount()
+  page()
+  const again = await screen.findByRole('table', { name: 'Unterlagen in diesem Ordner' })
+  expect(titles(again)).toEqual(['Rechnung 2025', 'Brief'])
+})
+
+const manyDocs = (): ArchiveInput => {
+  const data = input()
+  for (let i = 0; i < 10; i++) data.documents.push(doc({ id: `foto${i}`, kind: 'foto', title: `Foto ${i}`, serial: 20 + i }))
+  return data
+}
+
+test('Ordner mit vielen Einträgen: Chips nach Art, keine zweite Suche, nichts passt: Satz und ein Knopf', async () => {
+  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url === '/api/archive' ? manyDocs() : { ok: true }), { status: 200, headers: { 'content-type': 'application/json' } }))
+  page()
+  const table = await screen.findByRole('table', { name: 'Unterlagen in diesem Ordner' })
+  expect(screen.getAllByRole('searchbox')).toHaveLength(1)
+  const tools = screen.getByRole('group', { name: 'Unterlagen filtern und sortieren' })
+  fireEvent.click(within(tools).getByRole('button', { name: /^Sonstiges/ }))
+  expect(titles(table)).toEqual(['Brief', 'Rechnung 2025'])
+  await waitFor(() => expect(screen.getByText('2 von 12 Unterlagen')).toBeTruthy())
+  fireEvent.click(screen.getByRole('button', { name: 'Filter zurücksetzen' }))
+  expect(titles(table)).toHaveLength(12)
+})
+
+test('Sprung auf ein Dokument, das ein Chip ausblendet: Filter zurück, die Zeile hat den Fokus', async () => {
+  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url === '/api/archive' ? manyDocs() : { ok: true }), { status: 200, headers: { 'content-type': 'application/json' } }))
+  localStorage.setItem('mietfuchs.tabelle.unterlagen.ordner', JSON.stringify({ v: 1, sort: null, filters: ['kind-foto'] }))
+  render(<UIProvider><Unterlagen today="2026-12-05" documentJump="brief" onDocumentJumpDone={() => {}} /></UIProvider>)
+  await waitFor(() => expect(document.activeElement?.getAttribute('data-entry')).toBe('brief'))
+  expect((document.activeElement as HTMLElement).hidden).toBe(false)
+})
+
+test('Sicht „Nach Jahr“: sortierbare Köpfe, gemerkt getrennt vom Ordner', async () => {
+  sessionStorage.setItem(UNTERLAGEN_KEY, JSON.stringify({ ...EMPTY_UNTERLAGEN_STATE, selected: 'folder:f1', view: 'year', year: '2025' }))
+  page()
+  const table = await screen.findByRole('table', { name: 'Unterlagen 2025' })
+  fireEvent.click(within(table).getByRole('button', { name: 'Betrag' }))
+  expect(within(table).getByRole('button', { name: 'Betrag' }).closest('th')?.getAttribute('aria-sort')).toBe('ascending')
+  expect(JSON.parse(localStorage.getItem('mietfuchs.tabelle.unterlagen.jahr') ?? '{}').sort).toEqual({ column: 'amount', dir: 'asc' })
+  expect(localStorage.getItem('mietfuchs.tabelle.unterlagen.ordner')).toBeNull()
+})
+
+// Durchsicht Schritt 3, S3: Blendet ein Chip alle Dauerunterlagen aus, steht unter der Überschrift ein Satz statt nichts.
+test('Sicht „Nach Jahr“: eine Gruppe ohne gezeigte Zeile nennt es unter ihrer Überschrift', async () => {
+  const data = manyDocs()
+  data.documents.push(doc({ id: 'vertrag', kind: 'mietvertrag', title: 'Mietvertrag', date: '2021-02-15', serial: 3, permanent: true, folderId: null }))
+  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url === '/api/archive' ? data : { ok: true }), { status: 200, headers: { 'content-type': 'application/json' } }))
+  sessionStorage.setItem(UNTERLAGEN_KEY, JSON.stringify({ ...EMPTY_UNTERLAGEN_STATE, selected: 'folder:f1', view: 'year', year: '2025' }))
+  page()
+  const heading = await screen.findByRole('heading', { name: 'Dauerunterlagen, die 2025 gelten' })
+  fireEvent.click(within(screen.getByRole('group', { name: 'Unterlagen filtern und sortieren' })).getByRole('button', { name: /^Foto/ }))
+  expect(heading.nextElementSibling?.textContent).toBe('Keine Unterlage passt zum Filter.')
 })

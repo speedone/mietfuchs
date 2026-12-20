@@ -1,5 +1,6 @@
-// Kleinreparatur des Mieters an einer Kostenposition „Nicht umlagefähig“ (#982): Mieter, Tag der Reparatur, Tag der
-// Zahlung und die Vorschau, was der Mieter davon trägt und was bis zur Jahresgrenze bleibt. Regeln in smallRepairForm.ts.
+// Kleinreparatur des Mieters an einer Kostenposition „Nicht umlagefähig“ (#982): Mieter, Tag der Reparatur und die
+// Vorschau, was der Mieter davon trägt und was bis zur Jahresgrenze bleibt. Die Zahlung steht seit #1035 im Mietkonto
+// (Hinweis am Feld, gezahlt aus der Übersicht). Regeln in smallRepairForm.ts.
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { withProperty } from '../property'
@@ -10,7 +11,7 @@ import type { SmallRepairOverviewRow } from '../../../shared/smallRepair.ts'
 import { yearOfRepair } from '../../../shared/smallRepair.ts'
 import { parseEuro } from '../api'
 import {
-  SMALL_REPAIR_LABEL, showsSmallRepair, smallRepairDoubleNote, smallRepairPaidNote, smallRepairPreview, smallRepairPreviewText, smallRepairTenancyOptions, withPaidDefault, SMALL_REPAIR_PAID_HINT,
+  SMALL_REPAIR_LABEL, showsSmallRepair, smallRepairDoubleNote, smallRepairPaidNote, smallRepairPreview, smallRepairPreviewText, smallRepairTenancyOptions, SMALL_REPAIR_PAID_HINT,
   type SmallRepairAssignForm,
 } from '../smallRepairForm'
 import type { Tenancy, Unit } from '../types'
@@ -52,8 +53,10 @@ export default function SmallRepairField({ category, value, onChange, units, ten
   const parent = unit?.parentUnitId ? allUnits?.find((u) => u.id === unit.parentUnitId) : undefined
   const preview = year === null ? null : smallRepairPreview(value, itemId, parseEuro(amount), description, tenancy, row, { inputVatCents: inputVatCents ?? null, ...(unit ? { unit } : {}), ...(parent ? { parent } : {}) })
   const share = preview?.line.tenantCents ?? null
-  const paidNote = smallRepairPaidNote(value.paid, value.paidOn, share)
-  const doubleNote = value.paidOn === '' ? null : smallRepairDoubleNote(row, itemId)
+  // Gezahlt laut Mietkonto (Übersicht des Servers), nur an einer gespeicherten Position.
+  const saved = itemId === null ? undefined : row?.lines.find((l) => l.costItemId === itemId)
+  const paidNote = smallRepairPaidNote(saved?.paidCents ?? null, share)
+  const doubleNote = smallRepairDoubleNote(row, itemId)
   return (
     <fieldset className="field basis-full">
       <legend className="field-legend">{SMALL_REPAIR_LABEL} (<Term id="smallRepairClause">Kleinreparaturklausel</Term>)</legend>
@@ -68,18 +71,12 @@ export default function SmallRepairField({ category, value, onChange, units, ten
             <Field label="Tag der Reparatur" required hint="Zählt für das Jahr der Jahresgrenze.">
               <input type="date" value={value.repairedOn} onChange={(e) => onChange({ ...value, repairedOn: e.target.value })} />
             </Field>
-            <Field label="Vom Mieter bezahlt am (optional)" hint={SMALL_REPAIR_PAID_HINT}>
-              <input type="date" value={value.paidOn} onChange={(e) => onChange(withPaidDefault(value, { ...value, paidOn: e.target.value }, share))} />
-            </Field>
-            {value.paidOn !== '' && (
-              <Field label="Gezahlter Betrag" required hint="Vorbelegt mit dem Anteil des Mieters; bei einer Teilzahlung den gezahlten Betrag." notice={paidNote ?? undefined}>
-                <input inputMode="decimal" value={value.paid} placeholder="z. B. 60,00" onChange={(e) => onChange({ ...value, paid: e.target.value })} />
-              </Field>
-            )}
           </>
         )}
       </div>
       {preview !== null && year !== null && <div className="muted">{smallRepairPreviewText(preview, year)}</div>}
+      {value.tenancyId !== '' && <div className="muted">{SMALL_REPAIR_PAID_HINT}</div>}
+      {paidNote !== null && <NoticeBox level="hint" action={paidNote} />}
       {doubleNote !== null && <NoticeBox level="warning" title="Zahlung doppelt erfasst?">{doubleNote}</NoticeBox>}
     </fieldset>
   )

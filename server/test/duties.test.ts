@@ -409,7 +409,7 @@ test('Invariante: jede Kennung ist `Gerät:Pflicht`, und die Pflichten einer Art
 
 test('Katalog: jede Art einmal, unbekannte Art als Sonstiges, jede Pflicht mit Register-Parameter und Kostenart aus der Liste', async () => {
   const { CATEGORIES } = await import('../../shared/categories.ts')
-  const kinds: readonly EquipmentKind[] = ['smokeAlarm', 'heating', 'gasHeater', 'heatPump', 'stove', 'hotWater', 'drinkingWater', 'elevator', 'oilTank', 'backflow', 'liftingStation', 'playground', 'extinguisher', 'lightning', 'electrical', 'gasPipe', 'garageVentilation', 'gutter', 'tree', 'bathroom', 'windows', 'doors', 'kitchen', 'flooring', 'roof', 'facade', 'other']
+  const kinds: readonly EquipmentKind[] = ['smokeAlarm', 'heating', 'gasHeater', 'heatPump', 'stove', 'hotWater', 'drinkingWater', 'elevator', 'oilTank', 'backflow', 'liftingStation', 'playground', 'extinguisher', 'lightning', 'electrical', 'gasPipe', 'garageVentilation', 'gutter', 'tree', 'bathroom', 'windows', 'doors', 'kitchen', 'flooring', 'roof', 'facade', 'energyCertificate', 'other']
   assert.deepEqual([...EQUIPMENT_KINDS.map((k) => k.kind)].sort(), [...kinds].sort())
   assert.equal(EQUIPMENT_KINDS[0]?.kind, 'smokeAlarm')
   assert.equal(kindSpec('zeppelin').kind, 'other')
@@ -421,7 +421,7 @@ test('Katalog: jede Art einmal, unbekannte Art als Sonstiges, jede Pflicht mit R
   }
   for (const k of EQUIPMENT_KINDS) for (const key of k.duties) assert.ok(Object.hasOwn(DUTY_SPECS, key), `${k.kind}: ${key}`)
   // Arten ohne Prüfung (Entwurf 4.2)
-  for (const kind of ['bathroom', 'windows', 'doors', 'kitchen', 'flooring', 'roof', 'facade'] as const) assert.deepEqual(kindSpec(kind).duties, [], kind)
+  for (const kind of ['bathroom', 'windows', 'doors', 'kitchen', 'flooring', 'roof', 'facade', 'energyCertificate'] as const) assert.deepEqual(kindSpec(kind).duties, [], kind)
 })
 
 // ---------- Praxisrunde A: keine rote Wand nach dem Anlegen ----------

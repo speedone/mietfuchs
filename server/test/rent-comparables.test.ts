@@ -208,3 +208,22 @@ test('#1041 Ausstattungsvorschlag nur aus wohnwertbildenden Arten', async () => 
   })
   assert.equal(candidates.find((c) => c.unitId === 'u1')?.equipment, 'Einbauküche, Bad mit Fenster')
 })
+
+// #1052: Der Vorschlag nennt den Energieausweis des Hauses der Vergleichswohnung (Markus3089 vergleicht Häuser mit
+// ähnlichen Werten, #1041): den heute gültigen, mit Art, Kennwert und Klasse; ein ersetzter oder fremder nicht.
+test('#1052 Ausstattungsvorschlag mit dem Energieausweis des Hauses', () => {
+  const eq = (id: string, propertyId: string, unitId: string | null, kind: Equipment['kind'], label: string, over: Partial<Equipment> = {}): Equipment => ({ id, propertyId, unitId, kind, label, quantity: 1, ...over })
+  const { candidates } = offer({
+    equipment: [
+      eq('e1', 'a', 'u1', 'kitchen', 'Einbauküche'),
+      eq('e2', 'a', null, 'energyCertificate', 'Energieausweis', { installedOn: '2012', removedOn: '2021-12' , answers: { energyKwh: 210 } }),
+      eq('e3', 'a', null, 'energyCertificate', 'Energieausweis', { installedOn: '2022-01', answers: { energyBasis: 'demand', energyKwh: 95, energyClass: 'C' } }),
+      eq('e4', 'b', null, 'energyCertificate', 'Energieausweis', { answers: { energyClass: 'F' } }),
+    ],
+  })
+  const byUnit = new Map(candidates.map((c) => [c.unitId, c.equipment]))
+  // Durchsicht S9: mit Ausweis getrennt mit „; “, denn sein Text trägt Kommas
+  assert.equal(byUnit.get('u1'), 'Einbauküche; Energieausweis (Bedarfsausweis): Endenergiebedarf 95 kWh/(m²·a), Energieeffizienzklasse C')
+  assert.equal(byUnit.get('u3'), 'Energieausweis (Bedarfsausweis): Endenergiebedarf 95 kWh/(m²·a), Energieeffizienzklasse C')
+  assert.equal(byUnit.get('u2'), 'Energieausweis: Energieeffizienzklasse F')
+})

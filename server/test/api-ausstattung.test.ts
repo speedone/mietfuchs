@@ -280,3 +280,19 @@ test('Ausstattung: letzte Prüfung beim Anlegen gilt nur für die genannte Pflic
     s.stop()
   }
 })
+
+// #1052, Durchsicht M1: Ein neuer Energieausweis übernimmt die Werte des alten nicht; sonst nennte das nächste Schreiben
+// einer Mieterhöhung veraltete Werte. Ohne Angaben im Rumpf sind sie leer, mit Angaben gelten diese.
+test('#1052 Energieausweis erneuern: die Werte des alten gehen nicht mit', async () => {
+  const s = await startServer()
+  try {
+    await stock(s)
+    const old = await post<Equipment>(s, '/api/equipment', { unitId: null, kind: 'energyCertificate', label: 'Energieausweis', quantity: 1, installedOn: '2014-05-01', answers: { energyBasis: 'consumption', energyKwh: 180, energyClass: 'F', fuel: 'oil' } })
+    const plain = await post<{ renewed: Equipment }>(s, `/api/equipment/${old.id}/renew`, { installedOn: '2024-05-01' })
+    assert.deepEqual(plain.renewed.answers, {})
+    const next = await post<{ renewed: Equipment }>(s, `/api/equipment/${plain.renewed.id}/renew`, { installedOn: '2025-05-01', answers: { energyBasis: 'demand', energyKwh: 70 } })
+    assert.deepEqual(next.renewed.answers, { energyBasis: 'demand', energyKwh: 70 })
+  } finally {
+    s.stop()
+  }
+})

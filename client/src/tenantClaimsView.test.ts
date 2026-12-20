@@ -1,0 +1,96 @@
+// Karte „Sonstige Forderungen“ im Mietkonto (#1035, #900): Auswahl je Jahr, Stand und das vorbelegte Formular.
+import { describe, expect, it } from 'vitest'
+import { claimDesignationOptions, paymentBody, paymentChangeBody, PAYMENT_KIND_OPTIONS, rowKindOptions, savedText } from './paymentForm'
+import { arrearsOffsetHint, claimLabelOf, claimTargetText, claimPaymentFormOf, claimRowView, depositClaimOptions, otherClaimsForYear, tenantClaimsOf } from './tenantClaimsView'
+import type { TenantClaimView } from './types'
+
+const plain = (s: string): string => s.replace(/\u00a0/g, ' ')
+const claim = (over: Partial<TenantClaimView> = {}): TenantClaimView => ({
+  designation: 'kleinreparatur:k1', tenancyId: 't1', tenantName: 'Becker', unitName: 'EG', kind: 'smallRepair',
+  label: 'Kleinreparatur: Hahn vom 01.03.2025', date: '2025-03-01', amountCents: 8000, paidCents: 0, openCents: 8000, payments: [], costItemId: 'k1', ...over,
+})
+
+describe('Sonstige Forderungen (#1035)', () => {
+  it('zeigt offene und im Jahr berührte, nicht längst beglichene', () => {
+    const paid = claim({ designation: 'kleinreparatur:k2', paidCents: 8000, openCents: 0, payments: [{ paymentId: 'p', date: '2025-04-01', cents: 8000 }] })
+    expect(otherClaimsForYear([claim(), paid], 2026).map((c) => c.designation)).toEqual(['kleinreparatur:k1'])
+    expect(otherClaimsForYear([claim(), paid], 2025).map((c) => c.designation)).toEqual(['kleinreparatur:k1', 'kleinreparatur:k2'])
+  })
+  it('Stand: offen, beglichen, zu viel gezahlt; Zahlungen mit Tag', () => {
+    expect(plain(claimRowView(claim()).badge.text)).toBe('offen 80,00 €')
+    expect(claimRowView(claim()).badge.tone).toBe('red')
+    const done = claimRowView(claim({ paidCents: 8000, openCents: 0, payments: [{ paymentId: 'p', date: '2025-04-01', cents: 8000 }] }))
+    expect(done.badge).toEqual({ text: 'beglichen', tone: 'green' })
+    expect(plain(done.paid ?? '')).toBe('gezahlt 80,00 € am 01.04.2025')
+    expect(plain(claimRowView(claim({ openCents: -500 })).badge.text)).toBe('zu viel gezahlt 5,00 €')
+  })
+  it('„Zahlung anlegen“ belegt Art, Forderung und offenen Rest vor; ohne Rest keins', () => {
+    expect(claimPaymentFormOf(claim({ openCents: 3000 }), '2026-01-10')).toEqual({
+      tenancyId: 't1', date: '2026-01-10', amount: '30,00', note: 'Kleinreparatur: Hahn vom 01.03.2025', kind: 'tenantClaim', designatedMonth: '', designatedClaim: 'kleinreparatur:k1',
+    })
+    expect(claimPaymentFormOf(claim({ openCents: 0 }), '2026-01-10')).toBeNull()
+  })
+  it('Beschriftung an der Zahlung und Form der Antwort', () => {
+    const claims = { claims: [claim()], stale: [] }
+    expect(claimLabelOf(claims, { tenancyId: 't1', designatedClaim: 'kleinreparatur:k1' })).toBe('Kleinreparatur: Hahn vom 01.03.2025')
+    expect(claimLabelOf(claims, { tenancyId: 't2', designatedClaim: 'kleinreparatur:k1' })).toBeNull()
+    expect(tenantClaimsOf(null)).toBeNull()
+    expect(tenantClaimsOf(claims)).toBe(claims)
+    // #1035 K1: ohne geladene Forderungen neutral, nicht „gibt es nicht mehr“.
+    expect(claimTargetText(claims, { tenancyId: 't1', designatedClaim: 'kleinreparatur:k1' })).toBe('für Kleinreparatur: Hahn vom 01.03.2025')
+    expect(claimTargetText(claims, { tenancyId: 't2', designatedClaim: 'kleinreparatur:k1' })).toBe('für eine Forderung, die es so nicht mehr gibt')
+    expect(claimTargetText(null, { tenancyId: 't1', designatedClaim: 'kleinreparatur:k1' })).toBe('für eine Forderung')
+  })
+})
+
+describe('Formular „Zahlung anlegen“ mit Art „Forderung“ (#1035)', () => {
+  const base = { tenancyId: 't1', date: '2026-01-10', amount: '30,00', note: '', kind: 'tenantClaim' as const, designatedMonth: '2026-01' }
+  it('verlangt die Forderung, schickt keinen Monat und keine Abrechnung mit', () => {
+    const missing = paymentBody(base)
+    expect('problems' in missing && missing.problems.map((p) => p.field)).toEqual(['designatedClaim'])
+    expect(paymentBody({ ...base, designatedClaim: 'kleinreparatur:k1', designatedSettlement: 'objekt:o|2025-01' })).toEqual({
+      body: { tenancyId: 't1', date: '2026-01-10', amountCents: 3000, kind: 'tenantClaim', designatedClaim: 'kleinreparatur:k1' },
+    })
+    expect(plain(savedText({ amountCents: 3000, kind: 'tenantClaim' }))).toBe('Zahlung auf die Forderung über 30,00 € angelegt.')
+  })
+  it('Auswahl „Für Forderung“: nur offene des Mietverhältnisses, die gewählte bleibt sichtbar', () => {
+    const list = [claim(), claim({ designation: 'kleinreparatur:k2', openCents: 0 }), claim({ designation: 'kleinreparatur:k3', tenancyId: 't2' })]
+    expect(claimDesignationOptions(list, 't1', '').map((o) => o.value)).toEqual(['', 'kleinreparatur:k1'])
+    expect(claimDesignationOptions(list, 't1', 'kleinreparatur:k2').map((o) => o.value)).toEqual(['', 'kleinreparatur:k1', 'kleinreparatur:k2'])
+    expect(claimDesignationOptions(list, 't1', 'kleinreparatur:weg').at(-1)).toEqual({ value: 'kleinreparatur:weg', label: 'eine Forderung, die es so nicht mehr gibt' })
+  })
+  it('Umstellen der Art: auf „Forderung“ nur mit Forderung, weg davon entfernt sie', () => {
+    expect(paymentChangeBody({ kind: 'rent', designatedMonth: '2026-01' }, { kind: 'tenantClaim', month: '' })).toEqual({ problem: 'Für Forderung: Wählen Sie, auf welche Forderung der Mieter gezahlt hat.' })
+    expect(paymentChangeBody({ kind: 'rent', designatedMonth: '2026-01' }, { kind: 'tenantClaim', month: '', claim: 'kleinreparatur:k1' })).toEqual({ body: { kind: 'tenantClaim', designatedMonth: null, designatedClaim: 'kleinreparatur:k1' } })
+    expect(paymentChangeBody({ kind: 'tenantClaim', designatedClaim: 'kleinreparatur:k1' }, { kind: 'rent', month: '' })).toEqual({ body: { kind: 'rent', designatedClaim: null } })
+    expect(paymentChangeBody({ kind: 'tenantClaim', designatedClaim: 'kleinreparatur:k1' }, { kind: 'tenantClaim', month: '' })).toEqual({ body: {} })
+  })
+  it('in der Zeile der Tabelle keine Forderung ohne Auswahl (Durchsicht des Entwurfs S9)', () => {
+    expect(rowKindOptions('rent').map((o) => o.value)).toEqual(['rent', 'settlement'])
+    expect(rowKindOptions('tenantClaim').map((o) => o.value)).toEqual(PAYMENT_KIND_OPTIONS.map((o) => o.value))
+  })
+})
+
+describe('Gespeicherte Forderungen (#900)', () => {
+  const arrears = claim({ designation: 'forderung:f1', kind: 'arrears', label: 'Mietrückstand aus einem anderen Programm: Stand vom 30.04.2026', costItemId: undefined, claimId: 'f1' })
+  it('auf einen Mietrückstand aus einem anderen Programm wird hier nichts gezahlt', () => {
+    expect(claimPaymentFormOf(arrears, '2026-05-01')).toBeNull()
+    expect(claimDesignationOptions([arrears], 't1', '').map((o) => o.value)).toEqual([''])
+    expect(depositClaimOptions([arrears], 't1', '').map((o) => o.value)).toEqual([''])
+  })
+  it('ein abgelöster Mietrückstand heißt „abgelöst“, nicht „beglichen“ (Durchsicht S1)', () => {
+    expect(claimRowView({ ...arrears, openCents: 0, superseded: true }).badge).toEqual({ text: 'abgelöst', tone: 'neutral' })
+  })
+  it('der Hinweis beim Verrechnen mit Mietrückstand steht nur bei offenem, nicht abgelöstem Rückstand (Durchsicht M1)', () => {
+    expect(arrearsOffsetHint([arrears], 't1')).toMatch(/mindert ihn nicht/)
+    expect(arrearsOffsetHint([{ ...arrears, superseded: true }], 't1')).toBeNull()
+    expect(arrearsOffsetHint([arrears], 't2')).toBeNull()
+  })
+  it('eine gespeicherte Wahl bleibt sichtbar, auch beglichen oder verschwunden', () => {
+    const damage = claim({ designation: 'forderung:f2', kind: 'damage', openCents: 0, label: 'Schaden: Fleck vom 10.05.2026' })
+    expect(depositClaimOptions([damage], 't1', 'forderung:f2').map((o) => o.label)).toEqual(['keine Forderung', 'Schaden: Fleck vom 10.05.2026'])
+    expect(depositClaimOptions([], 't1', 'forderung:weg').map((o) => o.label)).toEqual(['keine Forderung', 'eine Forderung, die es so nicht mehr gibt'])
+    expect(depositClaimOptions([claim({ designation: 'forderung:f3', kind: 'key', openCents: 9000, label: 'Schlüssel: Haustür vom 01.06.2026' })], 't1', '').map((o) => plain(o.label)))
+      .toEqual(['keine Forderung', 'Schlüssel: Haustür vom 01.06.2026 (offen 90,00 €)'])
+  })
+})

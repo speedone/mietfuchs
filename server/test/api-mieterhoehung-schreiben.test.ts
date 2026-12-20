@@ -106,12 +106,73 @@ test('#1041 Schreiben: Aufschlüsselung, Vergütung als Hauswart und Ausstattung
   try {
     const [first, ...rest] = LETTER.comparables
     if (!first) return assert.fail('keine Vergleichswohnung')
-    const letter: RentIncreaseLetterInput = { ...LETTER, breakdown: true, comparables: [{ ...first, equipment: 'Balkon', unitId: c.u.id }, ...rest] }
+    // Eine andere Wohnung des Bestands (#1044: die eigene lehnt der Server ab)
+    const letter: RentIncreaseLetterInput = { ...LETTER, breakdown: true, comparables: [{ ...first, equipment: 'Balkon', unitId: 'andere-wohnung' }, ...rest] }
     const res = await c.create(COMPARISON, letter)
     assert.equal(res.status, 201, await res.clone().text())
     const b = (await jsonOf<RentIncreaseView>(res)).basis
     assert.deepEqual(b.letter, letter)
     assert.deepEqual(b.prepayments, { operatingCents: 15000, heatingCents: 0, flatRateCents: 0, caretakerCents: 8000 })
+  } finally {
+    c.s.stop()
+  }
+})
+
+test('#1052 Schreiben: gewählte Ausstattung der Wohnung und des Hauses eingefroren, Zuschlag für Einbau des Mieters und Fremdes abgelehnt', async () => {
+  const c = await setup()
+  try {
+    type Eq = { id: string }
+    const at = `/api/equipment?property=${c.p.id}`
+    const kitchen = await post<Eq>(c.s, at, { kind: 'kitchen', label: 'Einbauküche', quantity: 1, unitId: c.u.id })
+    const awning = await post<Eq>(c.s, at, { kind: 'other', label: 'Markise', quantity: 1, unitId: c.u.id, ownership: 'tenant', tenantTenancyId: c.t.id })
+    const alarms = await post<Eq>(c.s, at, { kind: 'smokeAlarm', label: 'Rauchwarnmelder', quantity: 3, unitId: c.u.id })
+    const certificate = await post<Eq>(c.s, at, { kind: 'energyCertificate', label: 'Energieausweis', quantity: 1, installedOn: '2021-05', answers: { energyBasis: 'consumption', energyKwh: 120, energyClass: 'D' } })
+    const later = await post<Eq>(c.s, at, { kind: 'windows', label: 'Neue Fenster', quantity: 1, unitId: c.u.id, installedOn: '2027-06' })
+    const createWith = async (equipmentIds: unknown, request: RentIncreaseRequest = COMPARISON) =>
+      send(c.s, 'POST', `/api/tenancies/${c.t.id}/rent-increases`, { request, letter: LETTER, equipmentIds, token: (await c.plan(request)).token })
+
+    // Ein Zuschlag für den Einbau des Mieters: 400, nichts angelegt.
+    const surcharge = await createWith([awning.id], { ...COMPARISON, features: [{ label: 'Markise', kind: 'percent', amount: 200, byTenant: false }] })
+    assert.equal(surcharge.status, 400)
+    assert.match(await errorFrom(surcharge), /„Markise“ hat der Mieter auf eigene Kosten eingebaut/)
+    const device = await createWith([alarms.id], { ...COMPARISON, features: [{ label: 'Rauchwarnmelder', kind: 'perM2', amount: 10, byTenant: false }] })
+    assert.equal(device.status, 400)
+    assert.match(await errorFrom(device), /Geräten und Anlagen/)
+    // Erst nach dem Wirksamwerden eingebaut, unlesbar: 400.
+    const notYet = await createWith([later.id])
+    assert.equal(notYet.status, 400)
+    assert.match(await errorFrom(notYet), /„Neue Fenster“ .* nicht eingebaut/)
+    assert.equal((await createWith('x')).status, 400)
+    assert.equal((await c.list()).length, 0)
+
+    const res = await createWith([alarms.id, certificate.id, kitchen.id, awning.id])
+    assert.equal(res.status, 201, await res.clone().text())
+    const b = (await jsonOf<RentIncreaseView>(res)).basis
+    assert.deepEqual(b.letter, { ...LETTER, equipment: [
+      { group: 'fittings', label: 'Einbauküche', text: 'Einbauküche' },
+      { group: 'fittings', label: 'Markise', text: 'Markise', byTenant: true },
+      { group: 'fittings', label: 'Energieausweis', text: 'Energieausweis (Verbrauchsausweis): Endenergieverbrauch 120 kWh/(m²·a), Energieeffizienzklasse D', atHouse: true },
+      { group: 'devices', label: 'Rauchwarnmelder', text: 'Rauchwarnmelder (3)' },
+    ] })
+    // Eine spätere Änderung der Ausstattung ändert das angelegte Schreiben nicht.
+    await c.s.api(`/api/equipment/${kitchen.id}?property=${c.p.id}`, { method: 'DELETE' })
+    assert.deepEqual((await c.one()).basis.letter, b.letter)
+  } finally {
+    c.s.stop()
+  }
+})
+
+test('#1052 Schreiben: ohne Wahl bleibt die Grundlage wie vorher, bei der Indexmiete zählt die Wahl nicht', async () => {
+  const c = await setup([
+    { from: '2024-01', monthlyCents: 68500, reason: 'agreement', index: { month: '2023-10', value: 94.2, base: 2020 } },
+    { from: '2025-03', monthlyCents: 77153, reason: 'index', index: { month: '2024-12', value: 106.1, base: 2020 } },
+  ], { rentKind: 'index', start: '2024-01-01' })
+  try {
+    const kitchen = await post<{ id: string }>(c.s, `/api/equipment?property=${c.p.id}`, { kind: 'kitchen', label: 'Einbauküche', quantity: 1, unitId: c.u.id })
+    const request: RentIncreaseRequest = { kind: 'index', allStepsEntered: true, residential: true, toIndex: { month: '2026-10', value: 110, base: 2020 } }
+    const res = await send(c.s, 'POST', `/api/tenancies/${c.t.id}/rent-increases`, { request, letter: INDEX_LETTER, equipmentIds: [kitchen.id], token: (await c.plan(request)).token })
+    assert.equal(res.status, 201, await res.clone().text())
+    assert.deepEqual((await jsonOf<RentIncreaseView>(res)).basis.letter, INDEX_LETTER)
   } finally {
     c.s.stop()
   }

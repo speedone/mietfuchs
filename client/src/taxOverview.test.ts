@@ -89,3 +89,8 @@ test('K1/K2: Satz oben knapp; „Mehr dazu“ mit Anlage je Objekt, abweichender
   expect(more).toMatch(/Nummerierung abweichen/)
   expect(more).toMatch(/§ 21 Abs\. 2 EStG/)
 })
+
+test('Nicht steuerbare Forderungen (#900, K6): der Hinweis steht auch unter allen Objekten, ohne Betrag keiner', () => {
+  expect(overviewView({ ...OVERVIEW, totals: SUMS({ claimsNotTaxedCents: 2000 }) }, 'ist', undefined).claimsNotTaxed).toMatch(/^Auf Forderungen gezahlt, als nicht steuerbar markiert: 20,00/)
+  expect(overviewView(OVERVIEW, 'ist', undefined).claimsNotTaxed).toBeNull()
+})

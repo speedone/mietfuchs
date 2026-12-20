@@ -1021,3 +1021,20 @@ test('Stellplatz als eigener Posten (#890): ohne passenden Teil bleibt der Einga
   const rents = (await transactions(s)).filter((t) => t.amountCents > 0)
   assert.deepEqual(rents.map((t) => [t.suggestion?.light, t.suggestion?.reason]), [['yellow', 'Betrag weicht vom Soll ab (900,00 €)'], ['yellow', 'Betrag weicht vom Soll ab (900,00 €)']])
 }))
+
+// #1035 (Durchsicht S1): Wie bei der Nachzahlung nimmt der erste Umsatz in Höhe einer offenen Forderung sie; ein zweiter
+// gleicher Höhe bekommt keinen Vorschlag auf dieselbe Forderung, sonst stünde sie nach „Buchen“ doppelt bezahlt da.
+test('#1035 Durchsicht: zwei Umsätze in Höhe derselben offenen Kleinreparatur, nur der erste bekommt sie', () => withEnv({ NKA_TEST_TODAY: '2026-04-15' }, async (s) => {
+  const t = await tenancy(s, 'EG', TENANT, { smallRepair: { perRepairCents: 10000, yearCents: 30000 } })
+  await payRent(s, t.id, '2025-01', '2026-04')
+  const unitId = t.unitId
+  const item = await s.api<{ id: string }>('/api/costItems', { method: 'POST', body: JSON.stringify({
+    year: 2026, category: 'Nicht umlagefähig', description: 'Hahn', amountCents: 8000, key: 'direct', directUnitId: unitId, paidOn: '2026-03-01',
+    smallRepair: { tenancyId: t.id, repairedOn: '2026-03-01' },
+  }) })
+  await importEntries(s, [{ date: '2026-03-10', cents: 8000 }, { date: '2026-03-12', cents: 8000 }])
+  const claim = { type: 'newPayment', kind: 'tenantClaim', designatedClaim: `kleinreparatur:${item.id}` }
+  const targets = (await suggestions(s)).map(([d, , target]) => [d, target])
+  assert.deepEqual(targets[0], ['2026-03-10', claim])
+  assert.notDeepEqual(targets[1]?.[1], claim)
+}))

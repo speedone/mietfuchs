@@ -886,7 +886,8 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
   um. Die Oberfläche nennt das Objekt auch beim Anlegen (dritter Wächter in client/src/pages/objektBeimAendern.test.tsx). Ohne Prüfung, mit Grund: `/api/properties/:id/…` (die Kennung ist das
   Objekt), Auswertungen (am Beleg, Objekt fest nach der ersten Buchung, `placeAssessment`), Belege, Kontoauszug, Rechtswerte, KI, Verlauf,
   Vorversionen, Geräte (installationsweit), `/api/settlement/:period/…` und `/api/rentledger/:year/…` (Objekt nur aus
-  `?property=`), Anschreiben je Mietverhältnis (`letterTarget` prüft schon), `/api/invoices/:number/*` (die Nummer nennt Objekt und Mietverhältnis selbst, das Archiv gilt installationsweit und bleibt auch nach dem Löschen des Objekts). Eine Ablehnung schreibt nichts und legt
+  `?property=`), Anschreiben je Mietverhältnis (`letterTarget` prüft schon), `/api/rent-increase-group…` (#1044, die
+  Mitglieder nennen ihre Mietverhältnisse selbst und gehören oft zu mehreren Objekten), `/api/invoices/:number/*` (die Nummer nennt Objekt und Mietverhältnis selbst, das Archiv gilt installationsweit und bleibt auch nach dem Löschen des Objekts). Eine Ablehnung schreibt nichts und legt
   keinen Schritt im Verlauf an (api-objekte.test.ts, api-mieterhoehung-schreiben.test.ts).
 - **Einstellungen**: Name und Adresse gehören zum Objekt (`settings.house_name`/`address` stehen
   nur noch für den eingefrorenen Eingang da). Vermieter, IBAN und Zahlungsfrist sind in `settings`
@@ -2277,6 +2278,46 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   beim Drucken aus `basis` (`rentLetterValues` in client/src/rentIncreaseLetter.ts). Tests: rent-letter-texts.test.ts,
   api-mieterhoehung-schreiben.test.ts („#793 Eigene Texte“).
 
+- **Übersicht der Mieterhöhungen** (#1067, Entwurf docs/superpowers/specs/2026-12-20-mieterhoehung-uebersicht-design.md,
+  [rentIncreaseOverview.ts](rentIncreaseOverview.ts), `GET /api/rent-increase-overview?scope=property|all&comparison=`):
+  **keine zweite Rechnung**. Je laufendem Mietverhältnis über Wohnraum `planEarliestRentIncrease` (rentIncrease.ts): der
+  Plan zum heutigen Zugang, liegt der früheste danach, noch einmal zu ihm. Seit #1067 legt die Vergleichsmiete ohne
+  gewählten Monat das Wirksamwerden hinter eine schon eingetragene Stufe (künftige Modernisierung; `monthAfterSteps` wie
+  im Cockpit), im Fenster wie in der Übersicht; ein gewählter Monat davor sperrt weiter; ebenso die Indexmiete (Integrationsdurchsicht S1), deren Miete danach
+  auf der Modernisierung beruht: Fenster und Übersicht sperren mit Satz, das Cockpit nennt dann keinen Termin. „Nicht über
+  der bisherigen Miete“ (`notAbove`) nur, wenn der Höchstbetrag die einzige Sperre ist, sonst „ausgeschlossen“ mit dem
+  ersten Grund; nie ein negativer Mehrbetrag. Die Übersicht nimmt die drei Bestätigungen an
+  (`overviewRequest`), kennt sonst nur ihre eine Vergleichsmiete je m²; ohne sie trägt die Kappungsgrenze allein (der
+  Plan setzt `cap` seit #1067 auch ohne Vergleichsmiete). Fehlt die Miete am Stichtag, steht „Angaben fehlen“ ohne
+  Betrag, nichts geraten; ebenso ohne Art der Miete oder Antwort zum Ausschluss. Den Grund einer Sperre nennt
+  `blockReasonsOf(plan)` (eine WeakMap am Plan; Plan, JSON und Marke bleiben). Zeilen je Objekt gemerkt
+  (`rentIncreaseOverviewOfStock`, propertyMemo.ts, nur ohne Vergleichsmiete, sonst schöbe jeder getippte Wert Abrechnung
+  und Steuer aus dem Gemerkten); offene Verlangen (`withIncreases`) danach aus `rent_increases`. Beweis der Gleichheit:
+  rent-increase-uebersicht.test.ts (Invariante über zufällige Staffeln) und api-mieterhoehung-uebersicht.test.ts (Route
+  gegen `POST …/rent-increase/plan`). `euro`/`areaText` mit festem `Intl.NumberFormat` statt `toLocaleString` je Aufruf:
+  gleicher Text, ein Zehntel der Zeit (500 Mietverhältnisse rund 65 ms statt 0,7 s).
+- **Mieterhöhung für mehrere Wohnungen** (#1044, Entwurf docs/superpowers/specs/2026-12-21-mieterhoehung-gruppe-design.md,
+  [rentIncreaseGroup.ts](rentIncreaseGroup.ts)): **Die Gruppe wird nicht gespeichert** (keine Tabelle, keine Migration);
+  jedes Schreiben ist ein gewöhnlicher Entwurf in `rent_increases` mit eigener eingefrorener Grundlage. Je Mitglied
+  `groupMemberRequest` (gemeinsam: Zugang, die drei Bestätigungen, Vergleichsmiete; je Objekt die Kappungsgrenze; je
+  Mitglied Merkmale, Miete am Stichtag, enthaltene Betriebskosten) und `planEarliestRentIncrease`, angelegt mit
+  `frozenGroupRequest` (der gerechnete Zugang fest): dieselbe Rechnung wie das Fenster, bewiesen in
+  rent-increase-gruppe.test.ts und api-mieterhoehung-gruppe.test.ts. Verlangt wird der Höchstbetrag. Routen:
+  `GET /api/rent-increase-group/comparables?tenancies=` (`rentComparablesOf` mit `groupUnitIds`),
+  `POST /api/rent-increase-group/plan` (lesend, je Mitglied Plan mit Marke und `open`, `problem`, `senders` je Objekt) und
+  `POST /api/rent-increase-group` (ein `writeData`, eine Transaktion: alle oder keiner, ein Schritt im Verlauf; 409 bei
+  alter Marke mit den Namen oder offenem Verlangen). Entwürfe über `rentIncreaseDraftOf` (index.ts, auch vom Fenster, samt der
+  gewählten Ausstattung #1052: `equipmentIds` je Mitglied, dieselben Regeln, kein zweiter Weg), die Quellen
+  (`rentDraftSourcesOf`) einmal je Anfrage. **Sperre** (`groupComparableProblem`, Regel von Mietfuchs, kein
+  Gesetz): Eine Vergleichswohnung aus dem Bestand darf keine Wohnung eines angehakten Mitglieds sein, kein Zimmer darin
+  und nicht die Wohnung um ein Zimmer (`groupTakenUnitIds`); das Fenster „Mieterhöhung“ lehnt seit #1044 ebenso die eigene
+  Wohnung ab (`mode: 'single'`). Nur Vergleichsmiete: freie Miete und eine Staffelmiete nach ihrer letzten Stufe, gemessen am Zugang der Gruppe (ohne
+  Angabe heute), während der Laufzeit gesperrt mit dem Satz des Fensters (§ 557a Abs. 2 Satz 2 BGB, `groupShapeProblem`,
+  Integrationsdurchsicht S2; die Auswahl in der Übersicht misst am `today` der Übersicht), Zimmer und Wohnungen nicht
+  gemischt, höchstens `GROUP_MAX_MEMBERS`. Ein qualifizierter Mietspiegel geht nicht in der Gruppe
+  (`GROUP_QUALIFIED_SURVEY` in shared/rentIncreaseGroup.ts): Seine Einordnung ist je Wohnung verschieden. Im Generator des
+  Rücksprungs (testing/revertFlows.ts) als eigener Schritt.
+
 ## Kontoauszug (#188)
 
 Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in server/src/db/CLAUDE.md.
@@ -2561,6 +2602,23 @@ widersprüchlicher Angaben nicht verteilt, `warning` = Geld landet vermutlich an
 oder eine Rechtsregel ist verletzt, `hint` = prüfen ohne sicheren Fehler. Eine Stufe hängt am Code,
 deshalb bekommt ein anderer Fall einen eigenen Code.
 
+- **Gegliedert an der Quelle** (#1014, [shared/noticeParts.ts](../../shared/noticeParts.ts), hier [noticeParts.ts](noticeParts.ts) mit `checkedParts`): Ein Hinweistext trägt Marken vor seinen
+  Sätzen, `${FINDING}` (Befund), `${TODO}` (zu tun), `${REASON}` (Begründung mit Fundstellen, eingeklappt); ohne Marke
+  ist der Anfang Befund, jede Marke gilt bis zur nächsten. `makeNotice` zerlegt daran in `finding`, `todo` und
+  `reason`; `text` ist der Text ohne Marken, Wort für Wort wie zuvor (Druck, `warnings`, Vergleiche). Den Text also
+  **nie mit Marken vergleichen** (`stripMarks`). Texte aus `shared/`, die auch die Oberfläche zeigt, nehmen die Marken
+  als Parameter (`m: TextMarks = NO_MARKS`, calc.ts reicht `NOTICE_MARKS`). Unter `node --test` prüft `makeNotice`
+  jeden Hinweis (`noticePartsProblems`) und wirft: Befund leer, Marke mitten im Satz, Fundstellensatz in Befund oder
+  „zu tun“ (außer der nächste Satz bezieht sich darauf oder er fordert auf), Aufforderung im Befund, in der
+  eingeklappten Begründung ein Satz, den die frühere Regel offen gezeigt hätte (nicht `isCitationSentence`) oder der
+  auffordert, Rückbezug direkt nach ihr, ein Satz in „zu tun“, der sich nicht an den Vermieter richtet. Eingeklappt
+  wird so nichts, was vor #1014 offen stand. Eingefrorene Hinweise bleiben, wie sie sind (FrozenExtract trägt keine Hinweistexte); ohne
+  `finding` zerlegt die Oberfläche den Text wie bisher. Ebenso gegliedert: die Umsatzsteuer aus invoice.ts (`vatNotice`
+  über `checkedParts`; bei der ausstehenden Berichtigung `vat.invoice-correction-due` sind ihre Sperren, jede ganz und
+  in ihrer Folge, das „zu tun“, ohne Marke über die Grenze zweier Hinweise; der Satz zur Steuerberatung schließt den
+  Schritt ab) und die Hinweise der Seite Abrechnung
+  (client/src/pageNotices.ts, Wächter unter vitest). closeQuestion.ts reicht die Hinweise der Berechnung mit ihren
+  Teilen weiter; die Rückfrage zeigt sie gegliedert und ganz offen (`OpenNotice`).
 - **`warnings` bleibt als Liste der Texte, Wortlaut unverändert**: Cockpit, ältere Tabs und
   eingefrorene Abrechnungen vor #112 lesen sie (`noticesOf` in client/src/notices.ts).
 - **Ein `error` sichert das Abschließen ab** (#319): 409 mit `errorNotices` und `errorToken`, bis
@@ -2886,7 +2944,8 @@ Hinweise: `allocation.not-agreed` (nur Info), `allocation.other-unanswered` (fä
 
 Entwurf mit Fundstellen: docs/superpowers/specs/2026-12-18-kleinreparatur-design.md. Am Mietverhältnis `smallRepair`
 (`SmallRepairClause`, wie im Vertrag), an einer Position „Nicht umlagefähig“ `smallRepair` (`SmallRepairAssignment`:
-Mietverhältnis, Tag der Reparatur, wahlweise Tag und Betrag der Zahlung, nur zusammen und nicht vor der Reparatur). Die Betriebskostenabrechnung liest beides nicht (Reparaturen
+Mietverhältnis und Tag der Reparatur; was der Mieter gezahlt hat, steht seit #1035 als Zahlung der Art `tenantClaim` im
+Mietkonto, siehe „Sonstige Forderungen“). Die Betriebskostenabrechnung liest beides nicht (Reparaturen
 sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich nichts.
 
 - **Rechnung** ([shared/smallRepair.ts](../../shared/smallRepair.ts), `smallRepairYear`): je Mietverhältnis und
@@ -2909,24 +2968,67 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   `practice.small-repair-year-percent` (über 8 %: keine gesicherte Obergrenze, gehalten bis 8 %) mit gelesenen Fundstellen,
   ohne Jahresgrenze unwirksam, je mit dem Zusatz zum vorformulierten Vertrag; bei Gewerbe nur der Hinweis, dass die Urteile
   Wohnraum betreffen, bei Option zur Umsatzsteuer § 10 Abs. 1 Satz 2 UStG. Mietfuchs rechnet nach dem Vertrag und berät nicht.
-- **Doppelzählung** (`smallRepairDoubleCount`, Durchsicht M2): Der Kontoabgleich kennt kein Ziel „Kleinreparatur“; eine
-  Mietzahlung desselben Mietverhältnisses in Höhe des gezahlten Betrags bis 14 Tage um den Tag der Zahlung, in deren Monat
+- **Doppelzählung** (`smallRepairDoubleCount`, Durchsicht M2): Auch mit dem Ziel „Forderung“ im Kontoabgleich (#1035) kann
+  dieselbe Überweisung zusätzlich als Miete erfasst sein; eine
+  Mietzahlung desselben Mietverhältnisses in Höhe des gezahlten Betrags (Summe der Zahlungen auf die Reparatur) bis 14 Tage
+  um die letzte dieser Zahlungen, in deren Monat
   mehr Miete einging als geschuldet (`monthSoll`), steht als Verdacht an Position und Übersicht (`doubleCount`); der Satz
   rät zu prüfen, nicht zu löschen.
 - **Wechsel des Abrechnungszeitraums** (Integrationsdurchsicht S1, db/periodChange.ts): Eine Position mit Zuordnung wird
   nie nach Tagen geteilt und steht in keiner Gruppe; sie geht ganz in den Zeitraum ihres Rechnungsdatums (ohne Datum: Tag
   der Reparatur, außerhalb des bisherigen Zeitraums an dessen Rand), mit Zuordnung und Zahlung, geschrieben wie `regrows`.
   Die Vorschau nennt sie unter `moves` mit `note` (`smallRepairMoveText`), die Oberfläche zeigt den Satz statt des Teilens.
-- **Kostenart wechseln**: Mit dem Wechsel fällt die Zuordnung weg; ist sie bezahlt, 409 mit Satz
-  (`SmallRepairPaidError` in `mergeCostItem`), eine unbezahlte nennt `notes` in der Antwort von `PUT /api/costItems/:id`.
+- **Kostenart wechseln**: Mit dem Wechsel fällt die Zuordnung weg; eine unbezahlte nennt `notes` in der Antwort von
+  `PUT /api/costItems/:id`. Solange Zahlungen auf die Reparatur zeigen, sind Kostenart wechseln, Zuordnung entfernen,
+  anderem Mietverhältnis zuordnen (`guardSmallRepair`) und Löschen (`costItemCollection.remove`, also auch gemeinsames
+  Löschen und Zusammenführen) 409 mit Satz (`SmallRepairPaidError`).
+
 - **Route** `GET /api/small-repairs?property=&year=`: je Mietverhältnis mit Klausel oder Reparatur im Jahr die Zeilen,
   angerechnet, verbleibend, bezahlt und offen, mit Warnungen; die Stammdaten zeigen sie je Jahr beim Mietverhältnis.
   `GET /api/tenancies/:id/dependents` zählt die Zuordnungen (`smallRepairs`, `smallRepairsPaid`) für die Löschfrage.
-- **Steuer** (`smallRepairIncome`, `taxReportFor`): Die Erstattung ist Einnahme in Höhe von `paidCents` im Jahr von `paidOn`, nie der gerechnete Anteil (§ 8 Abs. 1 Satz 2,
-  § 11 Abs. 1 EStG), `received.smallRepairCents`, in `totalCents` (Zeile 32) enthalten (Invariante in invariant-steuer-zufluss.test.ts); die Reparatur bleibt Werbungskosten.
+- **Steuer** (`smallRepairIncome`, `taxReportFor`): Die Erstattung ist Einnahme in Höhe der Zahlungen auf die Reparatur
+  im Jahr ihres Datums, nie der gerechnete Anteil (§ 8 Abs. 1 Satz 2, § 11 Abs. 1 EStG), `received.smallRepairCents`, in
+  `totalCents` (Zeile 32) enthalten (Invariante in invariant-steuer-zufluss.test.ts); die Reparatur bleibt Werbungskosten.
   Gesamtsicht, Einnahmen.csv und Steuerseite zeigen eine eigene Zeile ohne Nummer des Vordrucks.
-- **Nicht umgesetzt**: Forderung im Mietkonto bzw. in den offenen Posten (Entwurf, Abschnitt „Abgeschnitten“); bis
-  dahin hält `paidOn` den Eingang fest.
+- **Seit #1035** steht der Anteil als Forderung im Mietkonto (Abschnitt „Sonstige Forderungen“); `paidOn`/`paidCents`
+  gibt es nicht mehr (Schritte 0155 bis 0157).
+
+### Sonstige Forderungen (#1035)
+
+Entwurf: docs/superpowers/specs/2026-12-19-forderungen-design.md. Eine Zahlung der Art `tenantClaim` trägt die Bestimmung
+`designatedClaim` (`kleinreparatur:<Position>`, Form in [shared/claims.ts](../../shared/claims.ts)), Pflicht, nie mit Monat
+oder Baustein. **Der Bestand trennt sie**: `Stock.payments` liest alle anderen Arten, `Stock.claimPayments` nur diese
+(zwei Leser in `STOCK_READERS`). Tilgung, Mietkonto, Abrechnung, offene Posten, Anschreiben, „als bezahlt markieren“ und die
+Mieteinnahmen der Steuer sehen sie deshalb nicht; `readPayments` im Repository liest alle.
+
+- **Stand** ([tenantClaims.ts](tenantClaims.ts), `tenantClaimsView`, `GET /api/tenant-claims?property=`): je Forderung
+  Betrag (`tenantCents` der Kleinreparatur), Zahlungen und offen; `stale` sind Zahlungen, deren Ziel fehlt (bleiben gebucht).
+  `GET /api/payments` liefert beide Arten, `GET /api/bank/tenant-claims` die Forderungen aller Objekte für den Kontoauszug.
+- **Prüfen** (`claimDesignationProblem` in repository.ts, ebenso `planBankLinks`): Bestimmung in gültiger Form, Ziel
+  vorhanden und am Mietverhältnis der Zahlung.
+- **Kontoauszug** (bank/match.ts): gelb, wenn der Betrag genau dem offenen Rest genau einer Forderung entspricht und nicht
+  Soll oder Teil davon ist; reserviert wie eine Nachzahlung (`readBankState`); Regel 4 übernimmt Art und Bestimmung einer
+  erfassten Forderungszahlung.
+- **Steuer**: `received.smallRepairCents` zählt die Zahlungen auf `kleinreparatur:` eines Mietverhältnisses des Objekts im
+  Jahr ihres Datums, auch wenn die Position fehlt (`smallRepairIncome`).
+- **Aufbewahrung**: Zahlungen auf Forderungen verlängern die Frist, offene Forderungen halten den Ordner.
+- **Gespeicherte Forderung** (#900, Tabelle `tenant_claims`, `Stock.tenantClaims`, Prüfungen in
+  [db/tenantClaims.ts](db/tenantClaims.ts)): Art `damage` | `key` | `arrears` | `other`, Tag, Betrag (> 0), Grund
+  (Pflicht), wahlweise ein Schaden desselben Objekts, `taxable` (Vorgabe ja), Notiz; Bestimmung `forderung:<id>`. Routen
+  `POST /api/tenant-claims`, `PUT`/`DELETE /api/tenant-claims/:id` (Mietverhältnis bleibt; Löschen mit Zahlungen 409).
+- **Mietrückstand aus einem anderen Programm** (`arrears`): nur, solange das Objekt kein Mietkonto führt (keine positive
+  Mietzahlung, `keepsRentLedger`), sonst 409; fängt das Mietkonto später an, trägt die Forderung `superseded`, ihr offener
+  Betrag ist 0, sie zählt nirgends. Keine Zahlung darauf (400), kein Ziel im Kontoauszug, keine Auswahl im Zahlungsfenster.
+- **Kaution**: eine Verrechnung mit Zweck „Schaden“ oder „Sonstiges“ und `designatedClaim` legt eine gebundene Zahlung der
+  Art `tenantClaim` an (db/deposits.ts, wie Miete und Abrechnung); `readDepositEntries` liest die Bestimmung von dort.
+- **Steuer** (`claimIncome` in shared/claims.ts): `forderung:` steuerbar oder fehlend in `received.claimCents` (Zeile 32,
+  in `totalCents`), nicht steuerbar in `claimsNotTaxedCents` (nur Hinweis). Grund: Ersatz von Werbungskosten ist Einnahme
+  im Jahr des Zuflusses (§ 8 Abs. 1, § 11 Abs. 1 EStG), auch über die Kaution (BFH IX R 48/96); echter Schadensersatz für
+  einen Wertverlust, der nicht beseitigt wird, ist keine Einnahme (außer nach einer AfaA), das entscheidet der Vermieter an
+  der Forderung. Eine Verrechnung der Kaution (`depositPaymentIds`) zählt immer, gleich wie `taxable` steht (BFH IX R
+  48/96, Leitsatz 2, Rn. 15). Nie in
+  der Umsatzsteuer (echter Schadensersatz ist kein Entgelt).
+- **Objekt**: `guardUnit`, `guardTenancyMove` und `crossPropertyViolations` kennen `damage_id` wie die Kleinreparatur.
 
 ### Mieter mit Hauswarttätigkeiten (#830)
 

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { JUMP_HIGHLIGHT_MS } from '../components/ReceiptParts'
 import { useTabRevisit } from '../components/Tabs'
-import type { MarkPaidPlan, Payment, PaymentListItem, RentLedger, RentMonth, Settings, SettlementClaim, SettlementClaims, Tenancy, Unit } from '../types'
+import type { Damage, MarkPaidPlan, Payment, PaymentListItem, RentLedger, RentMonth, Settings, SettlementClaim, SettlementClaims, Tenancy, TenantClaims, Unit } from '../types'
+import { claimPaymentFormOf, claimTargetText, claimRowView, NO_LEDGER_TEXT, otherClaimsForYear, OTHER_CLAIMS_INTRO, STALE_CLAIM_TEXT, tenantClaimsOf } from '../tenantClaimsView'
+import { claimBody, claimFormHints, claimFormOf, claimKindOptions, claimSavedText, CLAIM_TAX_HINT, emptyClaimForm, SUPERSEDED_TEXT, type TenantClaimField, type TenantClaimForm } from '../tenantClaimForm'
 import { api, ApiError, errorText, fmtDate, fmtEuro, loadErrorText } from '../api'
 import { isFresh, useLoad } from '../useLoad'
 import LoadGate from '../components/LoadGate'
@@ -12,7 +14,7 @@ import { CalendarYearSelect } from '../components/PeriodSelect'
 import { useOptionalProperty, useProperty, withProperty } from '../property'
 import { parkingNotParkingNote, bookingDate, carriedText, carryText, ledgerStartText, closingLines, dueDetails, dueLine, monthDueText, deferredText, newPaymentDate, notDemandableNotes, openPartsText, paidLaterText, rowStanding, shareText } from '../ledgerView'
 import { holidaysCheckedOn } from '../../../shared/holidaysChecked.ts'
-import { DESIGNATED_MONTH_HINT, OFFSET_PAYMENT_NOTE, offsetMissedText, designationDirectionQuestion, SETTLEMENT_DESIGNATION_HINT, settlementDesignationOptions, STALE_DESIGNATION_TEXT, emptyPaymentForm, hasSettlementPayments, kindChangeQuestion, newPaymentForm, noRentYearText, PAYMENT_KIND_LABELS, PAYMENT_KIND_OPTIONS, paymentBody, paymentChangeBody, paymentEditNotes, paymentFormHints, PAYMENT_STALE_FIELDS, paymentTenancyOptions, paymentToForm, paymentUpdateBody, rentOutsideYear, editSavedText, rentWithoutRow, rentWithoutRowQuestion, savedText, type PaymentDraft, type PaymentField, type PaymentForm } from '../paymentForm'
+import { claimDesignationOptions, withPaymentTenancy, rowKindOptions, DESIGNATED_MONTH_HINT, OFFSET_PAYMENT_NOTE, offsetMissedText, designationDirectionQuestion, SETTLEMENT_DESIGNATION_HINT, settlementDesignationOptions, STALE_DESIGNATION_TEXT, emptyPaymentForm, hasSettlementPayments, kindChangeQuestion, newPaymentForm, noRentYearText, PAYMENT_KIND_LABELS, PAYMENT_KIND_OPTIONS, paymentBody, paymentChangeBody, paymentEditNotes, paymentFormHints, PAYMENT_STALE_FIELDS, paymentTenancyOptions, paymentToForm, paymentUpdateBody, rentOutsideYear, editSavedText, rentWithoutRow, rentWithoutRowQuestion, savedText, type PaymentDraft, type PaymentField, type PaymentForm } from '../paymentForm'
 import { keepDraft, useDraft } from '../useDraft'
 import DraftActions from '../components/DraftActions'
 import MonthField from '../components/MonthField'
@@ -70,6 +72,12 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   const [payments, setPayments] = useState<PaymentListItem[]>([])
   // Ergebnis der abgeschlossenen Abrechnungen als offener Posten (#763), aus der einen Stelle des Servers.
   const [claims, setClaims] = useState<SettlementClaims | null>(null)
+  // Sonstige Forderungen gegen den Mieter (#1035, #900), aus der einen Stelle des Servers (tenantClaims.ts).
+  const [otherClaims, setOtherClaims] = useState<TenantClaims | null>(null)
+  // #900: „Forderung anlegen“/„Bearbeiten“ im Seitenfenster; `id` null heißt neu. Schäden des Objekts für die Auswahl.
+  const [claimEdit, setClaimEdit] = useState<{ id: string | null; form: TenantClaimForm } | null>(null)
+  const claimErrors = useFormError<TenantClaimField>()
+  const [damages, setDamages] = useState<Damage[]>([])
   const [settings, setSettings] = useState<Settings | null>(null)
   const [reminder, setReminder] = useState<SettlementClaim | null>(null)
   // Auszug des Mietkontos oder Zahlungserinnerung zur Miete für ein Mietverhältnis drucken (#696); die Zahlen holt das Fenster.
@@ -149,8 +157,12 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       // #763: Posten aus den Abschlüssen und der Absender der Erinnerung; ein Fehler lässt nur die Karte weg.
       api<SettlementClaims>(withProperty('/api/settlement-claims', propertyId), { signal }).then((c) => (c && Array.isArray(c.claims) && Array.isArray(c.unassigned) ? { ...c, staleDesignations: Array.isArray(c.staleDesignations) ? c.staleDesignations : [] } : null), () => null),
       api<Settings>('/api/settings', { signal }).catch(() => null),
+      // #1035, #900: ein Fehler lässt nur die Karte und die Auswahl „Für Forderung“ leer.
+      api<TenantClaims>(withProperty('/api/tenant-claims', propertyId), { signal }).then(tenantClaimsOf, () => null),
+      // #900: Schäden des Objekts für „Schaden“ an der Forderung; ein Fehler lässt nur die Auswahl leer.
+      api<Damage[]>(withProperty('/api/damages', propertyId), { signal }).then((d) => (Array.isArray(d) ? d.filter((x) => x.kind !== 'request') : []), () => []),
     ])
-      .then(([l, t, p, u, c, st]) => { if (signal.aborted) return; setLedger(l); setTenancies(t); setPayments(p); setUnits(u); setClaims(c); setSettings(st); setError('') })
+      .then(([l, t, p, u, c, st, oc, dm]) => { if (signal.aborted) return; setLedger(l); setTenancies(t); setPayments(p); setUnits(u); setClaims(c); setSettings(st); setOtherClaims(oc); setDamages(dm); setError('') })
   }, [year, propertyId])
   const { state: loadState, retry, reload } = useLoad(fetchAll)
   const load = useCallback(() => reload().catch((e: unknown) => setError(loadErrorText(e))), [reload])
@@ -166,6 +178,41 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     const claim = claims?.claims.find((c) => c.tenancyId === p.tenancyId && c.designation === p.designatedSettlement)
     const question = designationDirectionQuestion(claim, { ...(p.id !== undefined ? { id: p.id } : {}), amountCents: p.amountCents })
     return question === null || confirm(question)
+  }
+
+  // #900: gespeicherte Forderung anlegen oder ändern; lehnt der Server ab, bleibt das Fenster offen und zeigt seinen Satz.
+  async function saveClaim() {
+    if (!claimEdit) return
+    const built = claimBody(claimEdit.form)
+    if ('problems' in built) {
+      claimErrors.report(built.problems)
+      return
+    }
+    claimErrors.clear()
+    try {
+      await api<unknown>(withProperty(claimEdit.id ? `/api/tenant-claims/${encodeURIComponent(claimEdit.id)}` : '/api/tenant-claims', propertyId), {
+        method: claimEdit.id ? 'PUT' : 'POST',
+        body: JSON.stringify(built.body),
+      })
+    } catch (e) {
+      claimErrors.show(errorText(e))
+      return
+    }
+    toast(claimSavedText(built.body, claimEdit.id === null))
+    setClaimEdit(null)
+    await load()
+  }
+  async function deleteClaim(id: string, label: string) {
+    const ok = await confirm({ title: 'Forderung löschen?', message: `„${label}“ wird gelöscht.`, confirmLabel: 'Löschen', danger: true })
+    if (!ok) return
+    try {
+      await api<unknown>(withProperty(`/api/tenant-claims/${encodeURIComponent(id)}`, propertyId), { method: 'DELETE' })
+    } catch (e) {
+      toast(errorText(e), 'error')
+      return
+    }
+    toast('Forderung gelöscht.')
+    await load()
   }
 
   async function savePayment() {
@@ -411,6 +458,15 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                 + Zahlung anlegen
               </button>
             )}
+            {/* #900: Schaden, Schlüssel, Sonstiges; auch ohne geführtes Mietkonto. */}
+            {tenancies.length > 0 && (
+              <button className="btn secondary" disabled={!fits} onClick={() => {
+                claimErrors.clear()
+                setClaimEdit({ id: null, form: emptyClaimForm(tenancies.length === 1 ? tenancies[0]?.id ?? '' : '', localToday()) })
+              }}>
+                + Forderung anlegen
+              </button>
+            )}
             {/* #608: offene Monate in einem Schritt, mit Vorschau; Teilzahlungen bleiben bei „+ Zahlung anlegen“. Ohne
                 Mietverhältnis im Jahr sagt der Leerzustand den Grund mit Weg, der gesperrte Knopf wiederholte ihn (#999). */}
             {tenancies.length > 0 && ledger?.rows.length !== 0 && (
@@ -498,7 +554,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
               </select>
             </label>
             <Field label="Mietverhältnis" required {...formErrors.field('tenancyId')}>
-              <select value={form.tenancyId} onChange={(e) => setForm({ ...form, tenancyId: e.target.value })}>
+              <select value={form.tenancyId} onChange={(e) => setForm(withPaymentTenancy(form, e.target.value))}>
                 <option value="">Bitte wählen</option>
                 {paymentTenancyOptions(form.kind, ledger, tenancies, (id) => units.find((u) => u.id === id)?.name ?? '-', form.tenancyId).map((o) => (
                   <option key={o.value} value={o.value}>{o.label}</option>
@@ -522,6 +578,14 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                 </select>
               </Field>
             )}
+            {/* #1035, #900: Für welche sonstige Forderung; Pflicht bei dieser Art. */}
+            {form.kind === 'tenantClaim' && (
+              <Field label="Für Forderung" required {...formErrors.field('designatedClaim')}>
+                <select value={form.designatedClaim ?? ''} onChange={(e) => setForm({ ...form, designatedClaim: e.target.value })}>
+                  {claimDesignationOptions(otherClaims?.claims ?? [], form.tenancyId, form.designatedClaim ?? '').map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </Field>
+            )}
             {/* Nur an einer Miete (#281): Eine Zahlung aus der Abrechnung gilt dem Saldo, nicht einem Monat. */}
             {form.kind === 'rent' && (
               <MonthField label="Für Monat (laut Verwendungszweck)" value={form.designatedMonth} placeholder="kein Monat"
@@ -532,6 +596,70 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
           {paymentFormHints(form).map((h) => <NoticeBox key={h} level="hint" action={h} />)}
         </Drawer>
       )}
+
+      {claimEdit && (() => {
+        const f = claimEdit.form
+        const set = (patch: Partial<TenantClaimForm>) => setClaimEdit({ ...claimEdit, form: { ...f, ...patch } })
+        const keepsLedger = payments.some((p) => p.kind === 'rent' && p.amountCents > 0 && !p.fromDeposit)
+        const ownDamages = damages.filter((d) => d.id === f.damageId || d.tenancyId === null || d.tenancyId === f.tenancyId)
+        return (
+          <Drawer
+            open
+            title={claimEdit.id ? 'Forderung bearbeiten' : 'Forderung anlegen'}
+            onClose={() => { claimErrors.clear(); setClaimEdit(null) }}
+            onSubmit={() => void saving.run(saveClaim)}
+            busy={saving.busy}
+            value={f}
+            errors={claimErrors}
+            actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(saveClaim)}>{claimEdit.id ? 'Speichern' : 'Anlegen'}</button>}
+          >
+            <div className="row">
+              <Field label="Mietverhältnis" required {...claimErrors.field('tenancyId')}>
+                <select value={f.tenancyId} disabled={claimEdit.id !== null} onChange={(e) => set({ tenancyId: e.target.value })}>
+                  <option value="">Bitte wählen</option>
+                  {!tenancies.some((t) => t.id === f.tenancyId) && f.tenancyId !== '' && <option value={f.tenancyId}>unbekanntes Mietverhältnis</option>}
+                  {tenancies.map((t) => <option key={t.id} value={t.id}>{`${t.tenantName} · ${units.find((u) => u.id === t.unitId)?.name ?? '-'}`}</option>)}
+                </select>
+              </Field>
+              <Field label="Art" required {...claimErrors.field('kind')}>
+                <select value={f.kind} onChange={(e) => set({ kind: claimKindOptions(keepsLedger, f.kind).find((o) => o.value === e.target.value)?.value ?? '' })}>
+                  {claimKindOptions(keepsLedger, f.kind).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </Field>
+              <Field label={f.kind === 'arrears' ? 'Stand am' : 'Tag der Forderung'} required {...claimErrors.field('date')}>
+                <input type="date" value={f.date} onChange={(e) => set({ date: e.target.value })} />
+              </Field>
+              <Field label="Betrag €" required {...claimErrors.field('amount')}>
+                <input value={f.amount} inputMode="decimal" placeholder="z. B. 250,00" onChange={(e) => set({ amount: e.target.value })} />
+              </Field>
+              <Field label="Grund" required {...claimErrors.field('reason')}>
+                <input value={f.reason} placeholder="z. B. Brandfleck im Parkett, Wohnzimmer" onChange={(e) => set({ reason: e.target.value })} />
+              </Field>
+              {f.kind !== 'arrears' && f.kind !== '' && (
+                <label className="field">
+                  Schaden (optional)
+                  <select value={f.damageId} onChange={(e) => set({ damageId: e.target.value })}>
+                    <option value="">kein Schaden gewählt</option>
+                    {f.damageId !== '' && !damages.some((d) => d.id === f.damageId) && <option value={f.damageId}>ein Schaden, den es so nicht mehr gibt</option>}
+                    {ownDamages.map((d) => <option key={d.id} value={d.id}>{`${d.title} (${fmtDate(d.noticedOn)})`}</option>)}
+                  </select>
+                </label>
+              )}
+              <Field label="Notiz" {...claimErrors.field('note')}>
+                <input value={f.note} onChange={(e) => set({ note: e.target.value })} />
+              </Field>
+            </div>
+            {f.kind !== 'arrears' && f.kind !== '' && (
+              <label className="checkline">
+                <input type="checkbox" checked={f.taxable} onChange={(e) => set({ taxable: e.target.checked })} />
+                Zahlungen darauf zählen in der Steuer als Einnahme
+              </label>
+            )}
+            {f.kind !== 'arrears' && f.kind !== '' && <NoticeBox level="hint" action={CLAIM_TAX_HINT} />}
+            {claimFormHints(f).map((h) => <NoticeBox key={h} level="hint" action={h} />)}
+          </Drawer>
+        )
+      })()}
 
       {edit && (
         <Drawer
@@ -570,6 +698,13 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
               <Field label="Für Abrechnung" hint={SETTLEMENT_DESIGNATION_HINT}>
                 <select value={edit.form.designatedSettlement ?? ''} onChange={(e) => setEdit({ ...edit, form: { ...edit.form, designatedSettlement: e.target.value } })}>
                   {settlementDesignationOptions(claims?.claims ?? [], edit.payment.tenancyId, edit.form.designatedSettlement ?? '').map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </Field>
+            )}
+            {edit.form.kind === 'tenantClaim' && (
+              <Field label="Für Forderung" required {...editErrors.field('designatedClaim')}>
+                <select value={edit.form.designatedClaim ?? ''} onChange={(e) => setEdit({ ...edit, form: { ...edit.form, designatedClaim: e.target.value } })}>
+                  {claimDesignationOptions(otherClaims?.claims ?? [], edit.payment.tenancyId, edit.form.designatedClaim ?? '').map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </Field>
             )}
@@ -1010,6 +1145,53 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         ) : null
       })()}
 
+      {/* #1035, #900: sonstige Forderungen gegen den Mieter, auch ohne geführtes Mietkonto. Ohne Forderung im Jahr fehlt die Karte. */}
+      {ledger && otherClaims && (() => {
+        const shown = otherClaimsForYear(otherClaims.claims, ledger.year)
+        const stale = otherClaims.stale.filter((x) => x.date.startsWith(`${ledger.year}-`))
+        if (shown.length === 0 && stale.length === 0) return null
+        return (
+          <Card title="Sonstige Forderungen">
+            <p className="muted">{OTHER_CLAIMS_INTRO}</p>
+            {!payments.some((p) => p.kind === 'rent' && p.amountCents > 0 && !p.fromDeposit) && <p className="muted">{NO_LEDGER_TEXT}</p>}
+            {shown.length > 0 && (
+              <Table className="stacked" aria-label="Sonstige Forderungen">
+                <thead>
+                  <tr><th>Mietverhältnis</th><th>Forderung</th><th className="num">Betrag</th><th>Stand</th><th><span className="sr-only">Aktionen</span></th></tr>
+                </thead>
+                <tbody>
+                  {shown.map((c) => {
+                    const v = claimRowView(c)
+                    const pay = claimPaymentFormOf(c, localToday())
+                    return (
+                      <tr key={`${c.tenancyId}|${c.designation}`}>
+                        <td data-label="Mietverhältnis">{c.tenantName} <span className="muted">· {c.unitName}</span></td>
+                        <td data-label="Forderung">{c.label}{v.paid && <><br /><span className="muted">{v.paid}</span></>}{c.superseded && <><br /><span className="muted">{SUPERSEDED_TEXT}</span></>}</td>
+                        <td className="num" data-label="Betrag">{v.amount}</td>
+                        <td data-label="Stand"><span className={`badge${v.badge.tone === 'red' ? ' red' : v.badge.tone === 'green' ? ' green' : ''}`}>{v.badge.text}</span></td>
+                        <td data-label={pay || c.claimId ? 'Aktionen' : undefined}>
+                          {pay && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => { formErrors.clear(); setForm(pay) }}>Zahlung anlegen<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>}
+                          {c.claimId !== undefined && (() => {
+                            const id = c.claimId
+                            return (
+                              <>
+                                {' '}<button type="button" className="btn small secondary" disabled={!fits} aria-label={`${c.label} bearbeiten`} onClick={() => { claimErrors.clear(); setClaimEdit({ id, form: claimFormOf(c) }) }}>✎ Bearbeiten</button>
+                                {' '}<button type="button" className="btn small ghost danger-ghost" disabled={!fits} aria-label={`${c.label} löschen`} onClick={() => void deleteClaim(id, c.label)}>Löschen …</button>
+                              </>
+                            )
+                          })()}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </Table>
+            )}
+            {stale.map((x) => <NoticeBox key={x.paymentId} level="hint" title={`Zahlung vom ${fmtDate(x.date)} über ${fmtEuro(x.cents)} (${tenancyName(x.tenancyId)})`} action={STALE_CLAIM_TEXT} />)}
+          </Card>
+        )
+      })()}
+
       <Card title={<>Zahlungseingänge {year}</>}>
         {yearPayments.length === 0 ? (
           <div className="empty">Noch keine Zahlungen für {year} erfasst. Oben rechts mit „+ Zahlung anlegen“; zahlen die Mieter pünktlich, alle Monate mit „Monate als bezahlt erfassen …“ in einem Schritt.</div>
@@ -1036,6 +1218,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
               {paymentView.rows.map((p) => (
                 <PaymentRow key={p.id} payment={p} hidden={!paymentView.isShown(p.id)} onDirty={onPaymentDirty} tenancyName={tenancyName(p.tenancyId)} onSaved={load} shown={shownPayments.ids.includes(p.id)}
                   settlementLabel={p.designatedSettlement ? claims?.claims.find((c) => c.designation === p.designatedSettlement && c.tenancyId === p.tenancyId)?.label ?? null : null}
+                  claimText={claimTargetText(otherClaims, p)}
                   stale={claims?.staleDesignations.some((x) => x.paymentId === p.id) ?? false} onDelete={deletePayment} onEdit={(x, rowDraft, discardRowDraft) => { paymentView.pin(x.id); editErrors.clear(); setEdit({ payment: x, form: { ...paymentToForm(x), kind: rowDraft.kind, designatedMonth: rowDraft.month }, discardRowDraft }) }}
                   outside={ledger?.rows.some((r) => r.designatedOutside?.includes(p.id)) ?? false} />
               ))}
@@ -1054,7 +1237,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
 // und „Verwerfen“, wie die übrigen Auswahlfelder; nichts speichert beim Anklicken. Eine Umstellung der Art fragt vor dem
 // Speichern (kindChangeQuestion), denn sie verschiebt den Betrag zwischen den Monaten und „gesondert“. Gesendet wird nur,
 // was sich geändert hat (paymentChangeBody).
-function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, stale = false, shown = false, hidden = false, onDirty, onSaved, onDelete, onEdit }: {
+function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, claimText = '', stale = false, shown = false, hidden = false, onDirty, onSaved, onDelete, onEdit }: {
   payment: PaymentListItem
   // #1051: passt nicht zu Suche oder Filter (ausgeblendet, nicht ausgehängt: der Entwurf bleibt)
   hidden?: boolean
@@ -1065,6 +1248,8 @@ function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, 
   tenancyName: string
   // #763: die bestimmte Abrechnung einer Zahlung der Art „Abrechnung“, und ob es sie nicht mehr gibt (wieder geöffnet).
   settlementLabel?: string | null
+  // #1035, #900: die bestimmte sonstige Forderung einer Zahlung der Art „Forderung“; `null`, wenn es sie nicht mehr gibt.
+  claimText?: string
   stale?: boolean
   // Der Monat laut Verwendungszweck liegt außerhalb des Mietverhältnisses (wirkt wie keine Bestimmung).
   outside: boolean
@@ -1119,7 +1304,7 @@ function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, 
             if (kind) draft.set({ ...value, kind })
           }}
         >
-          {PAYMENT_KIND_OPTIONS.map((o) => <option key={o.value} value={o.value}>{PAYMENT_KIND_LABELS[o.value]}</option>)}
+          {rowKindOptions(p.kind).map((o) => <option key={o.value} value={o.value}>{PAYMENT_KIND_LABELS[o.value]}</option>)}
         </select>
         </>}
       </td>
@@ -1135,7 +1320,7 @@ function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, 
           </>
         ) : (
           <>
-            <span className="muted">{p.kind === 'settlement' && settlementLabel ? `für die ${settlementLabel}` : 'gilt dem Saldo'}</span>
+            <span className="muted">{p.kind === 'tenantClaim' ? claimText : p.kind === 'settlement' && settlementLabel ? `für die ${settlementLabel}` : 'gilt dem Saldo'}</span>
             {p.kind === 'settlement' && stale && <div><small className="muted">{STALE_DESIGNATION_TEXT}</small></div>}
           </>
         )}

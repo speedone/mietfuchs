@@ -414,3 +414,41 @@ test('#1041 Stufe bis zum Wirksamwerden: Satz mit dem Monat statt „unveränder
   expect(text({ ...plainPre, announced: { cents: 30000, from: '2027-06', coversHeating: false }, stepsUntilEffective: true })).not.toMatch(/unverändert/)
   expect(text({ ...plainPre, parkingCents: 3000, stepsUntilEffective: true })).toMatch(/^Die Miete für den Stellplatz von 30,00 € im Monat ab Februar 2027 ändert dieses Schreiben nicht\. /)
 })
+
+test('#1052 Ausstattung der Wohnung: ein Absatz vor der Herleitung, Geräte nur zur Übersicht, vom Mieter Eingebautes außer Betracht', () => {
+  const ENERGY = 'Energieausweis (Verbrauchsausweis): Endenergieverbrauch 120 kWh/(m²·a), Energieeffizienzklasse D'
+  const b: RentIncreaseBasis = {
+    ...BASIS,
+    plan: { ...PLAN, comparison: { centsPerM2: 1020, areaM2: 60, rentCents: 61200, operatingCostsCents: null, limitCents: 61200, baseCentsPerM2: 1000, features: [
+      { label: 'Einbauküche', kind: 'percent', amount: 200, byTenant: false, centsPerM2: 20 },
+      { label: 'Markise', kind: 'percent', amount: 0, byTenant: true, centsPerM2: null },
+    ] } },
+    letter: { ...BASIS.letter, equipment: [
+      { group: 'fittings', label: 'Einbauküche', text: 'Einbauküche' },
+      { group: 'fittings', label: 'Markise', text: 'Markise', byTenant: true },
+      { group: 'fittings', label: 'Duschwand', text: 'Duschwand', byTenant: true },
+      { group: 'fittings', label: 'Energieausweis', text: ENERGY, atHouse: true },
+      { group: 'devices', label: 'Rauchwarnmelder', text: 'Rauchwarnmelder (3)' },
+    ] },
+  }
+  const v = plain(rentIncreaseLetterView(b))
+  const at = v.paragraphs.findIndex((p) => p.startsWith('Zur Ausstattung'))
+  expect(v.paragraphs[at]).toBe(`Zur Ausstattung und Beschaffenheit der Wohnung und des Gebäudes gehören: Einbauküche; ${ENERGY}. Außerdem vorhanden, ohne Einfluss auf die Vergleichsmiete: Rauchwarnmelder (3).`)
+  // nach der Tabelle der Vergleichswohnungen, vor der Herleitung mit den Beträgen
+  expect(at).toBeGreaterThan(v.comparables?.after ?? Infinity)
+  expect(v.paragraphs[at + 1]).toMatch(/^Die ortsübliche Vergleichsmiete von 10,20 € je m² ergibt sich aus dem Ausgangswert/)
+  // Durchsicht S3: ein Satz „außer Betracht“ mit einem Wortlaut, in der Herleitung
+  expect(v.paragraphs[at + 1]).toMatch(/Außer Betracht bleibt, was Sie auf eigene Kosten geschaffen haben: „Markise“, „Duschwand“\.$/)
+  expect(v.paragraphs.filter((p) => p.includes('Außer Betracht'))).toHaveLength(1)
+})
+
+test('#1052 Ausstattung: nur Geräte, nur vom Mieter Eingebautes; ohne Wahl kein Absatz, bei der Indexmiete nie', () => {
+  const only = (equipment: NonNullable<RentIncreaseBasis['letter']['equipment']>) => plain(rentIncreaseLetterView({ ...BASIS, letter: { ...BASIS.letter, equipment } })).paragraphs.filter((p) => p.includes('Außerdem vorhanden') || p.includes('Ausstattung') || p.includes('eigene Kosten'))
+  expect(only([{ group: 'devices', label: 'Rauchwarnmelder', text: 'Rauchwarnmelder' }])).toEqual(['Außerdem vorhanden, ohne Einfluss auf die Vergleichsmiete: Rauchwarnmelder.'])
+  expect(only([{ group: 'fittings', label: 'Markise', text: 'Markise', byTenant: true }])).toEqual(['Außer Betracht bleibt, was Sie auf eigene Kosten geschaffen haben: „Markise“.'])
+  expect(only([{ group: 'fittings', label: 'Bad', text: 'Bad mit Dusche' }])).toEqual(['Zur Ausstattung und Beschaffenheit der Wohnung gehören: Bad mit Dusche.'])
+  expect(only([])).toEqual([])
+  expect(text({ ...BASIS, letter: { ...BASIS.letter } })).not.toMatch(/Ausstattung und Beschaffenheit/)
+  const index: RentIncreaseBasis = { ...BASIS, plan: { ...PLAN, kind: 'index', consent: null, cap: null, comparison: null, index: { from: { month: '2024-12', value: 106.1, base: 2020 }, to: { month: '2026-10', value: 110, base: 2020 } } }, request: { kind: 'index' }, letter: { ...BASIS.letter, justification: null, comparables: [], qualifiedSurvey: null, qualified: null, equipment: [{ group: 'fittings', label: 'Bad', text: 'Bad' }] } }
+  expect(text(index)).not.toMatch(/Bad/)
+})

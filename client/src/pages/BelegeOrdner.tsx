@@ -425,9 +425,10 @@ export default function BelegeOrdner({ stock, renderThumb = renderThumbnail, onO
 
       <div className="card no-print">
         {/* Suche in voller Breite, darunter die beiden Kästchen auf einer Linie (#346 Schritt 7b, Durchsicht M1 und K2):
-            Der lange Platzhalter schnitt ab; was die Suche findet, steht jetzt als Hinweis. */}
-        <Field label="Suche" width="full" hint="Findet Rechnungssteller, Beschreibung, Betrag (z. B. 128,40), Dateiname oder Jahr, in allen Objekten und Jahren, auch Belege im Eingang.">
-          <input type="search" value={query} placeholder="z. B. Stadtwerke oder 128,40" onChange={(e) => setQuery(e.target.value)} />
+            Der lange Platzhalter schnitt ab; was die Suche findet, steht als Hinweis. Beschriftung und Hinweis wie bei den
+            Tabellen (#1051 Schritt 3), gesucht wird in derselben Schreibweise (receipts.ts, `matchesQuery`). */}
+        <Field label="Suchen" width="full" hint="Sucht in: Rechnungssteller, Beschreibung, Betrag (z. B. 128,40), Dateiname und Jahr, in allen Objekten und Jahren, auch Belege im Eingang.">
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
         </Field>
         <div className="checks">
           {properties.length > 1 && (
