@@ -38,7 +38,7 @@ import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } fro
 import { onStock } from './stockMemo.ts'
 import { consumptionOfStock, offsetOpenOfStock, settlementOfStock, taxReportOfStock } from './propertyMemo.ts'
 import { calendarYearPeriod, isCalendarRules, nextPeriod, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
-import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
+import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, RentLetterEquipment, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer, type PrepaymentAnswer } from './closeQuestion.ts'
 import { euro } from '../../shared/operatingPower.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
@@ -46,6 +46,7 @@ import { comparableUses, rentComparablesOf } from './rentComparables.ts'
 import { buildBasis, prepaymentAnnouncements, decided as decidedRentIncrease, decisionProblem, sentOf as sentRentIncrease, DECISION_TITLES as RENT_INCREASE_DECISION_TITLES, undoOf as undoRentIncrease, draftOf as draftOfRentIncrease, draftProblem, increaseToken as rentIncreaseToken, isDecision as isRentIncreaseDecision, isOpen as isOpenRentIncrease, planToken, RentIncreaseError, sendProblem, sendRequest, stepOf as rentIncreaseStepOf, stepWritten as rentStepWritten, viewOf as rentIncreaseViewOf, withoutStep, withStep, writesStep } from './rentIncreaseSave.ts'
 import { deleteRentIncrease, insertRentIncrease, readRentIncrease, readRentIncreases, readRentIncreasesOf, replaceRentIncrease } from './db/rentIncreases.ts'
 import { rentIncreaseBasisProblem, rentIncreaseLetterOf, rentSenderWarning } from '../../shared/rentIncreaseLetter.ts'
+import { rentEquipmentFeatureProblem, rentEquipmentIdsOf, rentLetterEquipmentOf } from '../../shared/rentEquipment.ts'
 import { effectiveLandlord } from '../../shared/landlord.ts'
 import { frozenStepLetters, frozenWithoutHeating, planPrepaymentSteps, stepMonthProblem, stepToken, stepWrites, type AnnouncedBefore, type StepInput } from './prepaymentSteps.ts'
 import { blockingErrors } from '../../shared/notices.ts'
@@ -4001,6 +4002,9 @@ app.post('/api/tenancies/:id/rent-increases', async (req: Request, res: Response
   // Die Bestätigung zum Briefkopf prüft erst der Vorgang unten: Ob sie verlangt ist, hängt am Absender.
   const letter = rentIncreaseLetterOf(body.letter, request.kind, { senderMissing: true })
   if ('problems' in letter) return res.status(400).json({ error: letter.problems[0]?.text ?? 'Die Angaben für das Schreiben sind unvollständig.' })
+  // #1052: die gewählte Ausstattung der Wohnung, nur bei der Vergleichsmiete; der Server friert ihren Text ein.
+  const equipmentIds = rentEquipmentIdsOf(body.equipmentIds)
+  if ('problem' in equipmentIds) return res.status(400).json({ error: equipmentIds.problem })
   const result = await writeData(async (db) => {
     const ctx = await rentIncreaseContextOf(db, String(req.params.id))
     if (!ctx) throw new RentIncreaseError(404, NO_TENANCY)
@@ -4022,6 +4026,17 @@ app.post('/api/tenancies/:id/rent-increases', async (req: Request, res: Response
     if ('problems' in strict) throw new RentIncreaseError(400, strict.problems[0]?.text ?? 'Die Angaben für das Schreiben sind unvollständig.')
     const problem = draftProblem(plan)
     if (problem) throw new RentIncreaseError(400, problem)
+    // #1052: Ausstattung am ersten Tag des Wirksamwerdens; nie ein Zuschlag für den Einbau des Mieters oder ein Gerät.
+    let equipment: RentLetterEquipment[] = []
+    if (plan.kind === 'comparison') {
+      const all = await listEquipment(db, ctx.unit.propertyId)
+      const place = { propertyId: ctx.unit.propertyId, unitId: ctx.unit.id, tenancyId: ctx.tenancy.id, day: `${plan.effectiveFrom ?? day.slice(0, 7)}-01` }
+      const chosen = rentLetterEquipmentOf(equipmentIds, all, place)
+      if ('problem' in chosen) throw new RentIncreaseError(400, chosen.problem)
+      const featureProblem = rentEquipmentFeatureProblem(request.features ?? [], all, place, equipmentIds)
+      if (featureProblem) throw new RentIncreaseError(400, featureProblem)
+      equipment = chosen.items
+    }
     // #793: Vorgabe, Vorlage für alle Objekte, Vorlage des Objekts und die eigenen Texte, eingefroren mit dem Entwurf.
     const texts = mergeRentLetterTexts(await readInstallationRentLetterTexts(db, plan.kind), ctx.property ? await readPropertyRentLetterTexts(db, ctx.property.id, plan.kind) : null, letter.letter.texts)
     // Praxistest 0.22, Durchsicht S2: eine angekündigte, noch nicht übernommene Anpassung der Vorauszahlung aus dem
@@ -4047,7 +4062,7 @@ app.post('/api/tenancies/:id/rent-increases', async (req: Request, res: Response
       operating, heating, tenancy: ctx.tenancy, month: plan.effectiveFrom ?? day.slice(0, 7), today: day,
       ...(separateAt ? { separateAt } : {}),
     })
-    const basis = buildBasis({ today: day, request, plan, letter: letter.letter, ...ctx, settings, texts, announced, announcedHeating })
+    const basis = buildBasis({ today: day, request, plan, letter: { ...letter.letter, ...(equipment.length > 0 ? { equipment } : {}) }, ...ctx, settings, texts, announced, announcedHeating })
     const draft = draftOfRentIncrease({ id: newId(), tenancyId: ctx.tenancy.id, today: day, basis })
     await db.transaction(async (tx) => insertRentIncrease(tx, draft))
     return { created: rentIncreaseViewOf(draft, ctx.tenancy) }

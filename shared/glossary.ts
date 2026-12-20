@@ -685,6 +685,8 @@ export const GLOSSARY = {
     needed: 'Wenn Sie den Überblick über Geräte und ihr Alter behalten wollen. Für die Abrechnung brauchen Sie es nicht; Kosten erfassen Sie weiter auf der Seite Kosten.',
     more: [
       { heading: 'Vom Mieter eingebaut', text: 'Hat der Mieter etwas auf eigene Kosten eingebaut und Sie haben es ihm nicht erstattet, bleibt es bei einer Mieterhöhung auf die Vergleichsmiete außer Betracht (BGH, Urteil vom 24.10.2018, VIII ZR 52/18). Das Fenster „Mieterhöhung“ zeigt die Ausstattung der Wohnung und trägt solche Geräte auf Wunsch als Merkmal ein, das nicht zählt.' },
+      { heading: 'Energieausweis', text: 'Die energetische Beschaffenheit des Hauses zählt bei der Vergleichsmiete mit (§ 558 Abs. 2 Satz 1 BGB). Legen Sie den Energieausweis am ganzen Haus als Art „Energieausweis“ an, mit Art des Ausweises (Bedarf oder Verbrauch), Endenergie in kWh je m² und Jahr, Effizienzklasse und Energieträger, wie sie auf dem Ausweis stehen (§ 87 Abs. 1 GModG). Ein Ausweis gilt zehn Jahre (§ 79 Abs. 3 GModG); einen neuen tragen Sie mit „Erneuern“ ein und danach im Fenster zum Bearbeiten seine Werte, denn die des alten gehen nicht mit. Das Schreiben einer Mieterhöhung kann ihn nennen, und der Vorschlag für Vergleichswohnungen aus Ihrem Bestand nennt den ihres Hauses.' },
+      { heading: 'Im Schreiben einer Mieterhöhung', text: 'Im Fenster „Mieterhöhung“ haken Sie an, welche Ausstattung das Schreiben aufzählt, getrennt nach Ausstattung und Geräten und Anlagen. Geräte mit bloßer Prüfpflicht wie Rauchwarnmelder nennt es nur zur Übersicht, ohne Zu- oder Abschlag. Das Schreiben übernimmt den Stand beim Anlegen.' },
     ],
   },
   // #801, PR 6 (Entwurf 2026-12-04-wartung-design.md, 7): der Schlüssel „nach Anzahl der Geräte“.
@@ -902,6 +904,7 @@ export const GLOSSARY = {
       `Das Gesetz nennt für die Vergleichsmiete Art, Größe, Ausstattung, Beschaffenheit und Lage einschließlich der energetischen Ausstattung und Beschaffenheit. Viele Mietspiegel geben dafür eigene Zu- und Abschläge an; Mietfuchs rechnet sie, ermittelt sie aber nicht.`,
       `Prozente beziehen sich auf den Ausgangswert und werden je Merkmal auf den Cent zugunsten des Mieters gerundet. Das Schreiben nennt Ausgangswert, jedes Merkmal und das Ergebnis.`,
       `Eine Ausstattung, die der Mieter auf eigene Kosten eingebaut hat, etwa Bad, Heizung oder Küche, zählt nach dem BGH auf Dauer nicht, außer der Vermieter hat die Kosten erstattet. Eine Vereinbarung im Mietvertrag, die sie dem Vermieter zurechnet, ändert daran nichts. Das Schreiben nennt sie als außer Betracht geblieben.`,
+      `Merkmale ohne Betrag gibt es auch: Unter „Ausstattung der Wohnung“ haken Sie an, was das Schreiben nur aufzählen soll, etwa wenn die Wohnung dem Standard der Vergleichswohnungen entspricht. Das macht das Verlangen nachvollziehbar und erspart Rückfragen; gerechnet wird damit nicht.`,
       `Auch der Ausgangswert muss die Wohnung ohne diese Ausstattung betreffen: Ordnen Sie die Wohnung im Mietspiegel so ein, als fehlte sie, etwa ohne Einbauküche oder mit dem Bad, das Sie selbst gestellt haben.`,
     ],
     example: `Ausgangswert 9,00 € je m², Zuschlag 5 % für den Balkon, also 0,45 €, Abschlag 0,30 € für Einfachverglasung: 9,15 € je m², bei 60 m² also 549,00 €. Das vom Mieter eingebaute Bad bleibt außer Betracht.`,

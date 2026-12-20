@@ -4,7 +4,7 @@ import {
   CONDITION_OPTIONS, OWNERSHIP_OPTIONS, answerOptions, emptyEquipmentForm, emptySmokeAlarmsForm, equipmentAreas, equipmentFormBody,
   equipmentKindOptions, formFromEquipment, smokeAlarmUnits, historyOf, parsePartialDate, partialDateLabel, removedCount, renewBody, renewFormOf,
   lastDoneDuties, responsibleOptions, smokeAlarmsBody, tenantFixtureFeatures, withKind,
-  placeOptions,
+  placeOptions, equipmentFieldsOf, renewNoteOf,
 } from './equipmentForm'
 
 const eq = (over: Partial<Equipment> & Pick<Equipment, 'id'>): Equipment => ({
@@ -252,5 +252,30 @@ describe('Ausstattung in der Mieterhöhung', () => {
   it('lässt Merkmale aus, die schon in der Liste stehen', () => {
     const existing: RentFeature[] = [{ label: 'einbauküche', kind: 'percent', amount: 0, byTenant: true }]
     expect(tenantFixtureFeatures(all, 'u1', 't1', existing, '2027-01-01').map((f) => f.label)).toEqual(['Parkett'])
+  })
+})
+
+describe('#1052 Energieausweis', () => {
+  it('Art und Klasse als Auswahl, Kennwert als Zahl; nur am Haus', () => {
+    expect(answerOptions('energyBasis')?.map((o) => o.label)).toEqual(['Weiß ich nicht', 'Bedarfsausweis', 'Verbrauchsausweis'])
+    expect(answerOptions('energyClass')?.map((o) => o.value)).toEqual(['', 'A+', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'])
+    expect(answerOptions('energyKwh')).toBeNull()
+    expect(equipmentKindOptions('property').some((o) => o.value === 'energyCertificate')).toBe(true)
+    expect(equipmentKindOptions('unit').some((o) => o.value === 'energyCertificate')).toBe(false)
+  })
+  it('Angaben gespeichert wie eingegeben, Kennwert als ganze Zahl', () => {
+    const form = { ...withKind(emptyEquipmentForm('property'), 'energyCertificate'), installedOn: '05.2021', answers: { energyBasis: 'consumption', energyKwh: '120', energyClass: 'D', fuel: 'gas' } }
+    const out = equipmentFormBody(form)
+    if (!('body' in out)) return expect.unreachable()
+    expect(out.body.answers).toEqual({ energyBasis: 'consumption', energyKwh: 120, energyClass: 'D', fuel: 'gas' })
+    expect('problems' in equipmentFormBody({ ...form, answers: { energyKwh: '120,5' } })).toBe(true)
+  })
+  it('Erneuern: der Satz sagt, dass die Werte des alten Ausweises nicht mitgehen', () => {
+    expect(renewNoteOf({ ...eq({ id: 'a' }), kind: 'energyCertificate', label: 'Energieausweis', installedOn: '2014' })).toBe('Der bisherige Energieausweis (ausgestellt 2014) gilt als ersetzt am Tag vor dem neuen und bleibt unter „Ausgebaute zeigen“ im Verlauf. Seine Werte gehen nicht mit: Tragen Sie die des neuen Ausweises danach im Fenster zum Bearbeiten ein.')
+    expect(renewNoteOf(eq({ id: 'k', installedOn: '2019' }))).toBe('Das bisherige Gerät (seit 2019) gilt als ausgebaut am Tag vor dem Einbau des neuen und bleibt unter „Ausgebaute zeigen“ im Verlauf.')
+  })
+  it('Felder: „Ausgestellt am“, Angaben aus dem Ausweis, ohne Anzahl, Hersteller, Eigentum und Zustand', () => {
+    expect(equipmentFieldsOf('energyCertificate')).toEqual({ installedOn: 'Ausgestellt am (Jahr genügt)', questions: 'Angaben aus dem Energieausweis', device: false, create: 'Energieausweis anlegen', removedOn: 'Ersetzt oder ungültig ab' })
+    expect(equipmentFieldsOf('kitchen')).toEqual({ installedOn: 'Eingebaut seit (Jahr genügt)', questions: 'Angaben, die über Prüfungen entscheiden', device: true, create: 'Gerät anlegen', removedOn: 'Ausgebaut am' })
   })
 })
