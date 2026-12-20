@@ -5,7 +5,7 @@ import { missingDevicesLines } from './heatingSelfView'
 import { todoRuleOf } from '../../shared/heatingTodo.ts'
 import { meterTypesInUse } from './cockpitChecks'
 import { andList } from '../../shared/wording.ts'
-import { sentences } from './noticeText'
+import { sentences } from '../../shared/noticeText.ts'
 import { plantOfSubject } from './notices'
 
 // Verbrauchsangaben des Servers je Zähler (gleiche Form wie auf der Zähler-Seite). `notices` trägt dieselben

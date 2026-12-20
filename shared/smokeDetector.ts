@@ -9,6 +9,7 @@
 // Erkannt wird nur an der Beschreibung der Position, und entschieden wird nichts: Verteilt wird wie erfasst, die Abrechnung
 // sagt es. `rent`: die Beschreibung nennt Miete; `unclear`: sie nennt Rauchwarnmelder, aber weder Miete noch Wartung;
 // `null`: keine Rauchwarnmelder, oder nur Wartung.
+import { NO_MARKS, type TextMarks } from './noticeText.ts'
 export type SmokeDetectorKind = 'rent' | 'unclear'
 
 // Auch „Rauch-Warnmelder“, „Rauchwarn-Melder“, „Rauchm.“, „Rauchmeld.“, „Rauchmeldegerät“, „Rauchwarngerät“,
@@ -45,13 +46,13 @@ export function smokeDetectorKind(description: string | null | undefined): Smoke
 // Die Bedingung steht dabei: Der Hinweis erscheint bei jeder umlagefähigen Kostenart, nach dem Mietvertrag fragt Mietfuchs
 // aber nur bei „Sonstige Betriebskosten“ (`allocation.other-unanswered`).
 const RULE = 'Die Miete von Rauchwarnmeldern ist nicht umlagefähig, ebenso wenig ihr Kauf (BGH VIII ZR 379/20); umlegbar sind nur die Kosten der Wartung als sonstige Betriebskosten, wenn der Mietvertrag sie nennt (BGH VIII ZR 117/21).'
-const WAY = 'Erfassen Sie die Miete als eigene Position mit der Kostenart „Nicht umlagefähig“ und hier nur die Wartung; enthält die Position nur die Miete, ändern Sie ihre Kostenart. Trennt die Rechnung beides nicht, fragen Sie den Anbieter nach dem Anteil der Miete. Der Hinweis richtet sich nach der Beschreibung.'
+const way = (m: TextMarks): string => `${m.todo}Erfassen Sie die Miete als eigene Position mit der Kostenart „Nicht umlagefähig“ und hier nur die Wartung; enthält die Position nur die Miete, ändern Sie ihre Kostenart. Trennt die Rechnung beides nicht, fragen Sie den Anbieter nach dem Anteil der Miete. ${m.finding}Der Hinweis richtet sich nach der Beschreibung.`
 
 // Der Satz der Abrechnung und des Kostenformulars. `tenantText`: der Betrag, den die Position auf Mieter umlegt, als Text;
-// im Formular, wo er noch nicht feststeht, entfällt er.
-export function smokeDetectorText(kind: SmokeDetectorKind, tenantText: string | null): string {
+// im Formular, wo er noch nicht feststeht, entfällt er. `m`: die Marken der Gliederung (#1014), nur im Hinweis.
+export function smokeDetectorText(kind: SmokeDetectorKind, tenantText: string | null, m: TextMarks = NO_MARKS): string {
   const amount = tenantText === null ? '' : ` Die Position legt ${tenantText} auf Mieter um.`
   return kind === 'rent'
-    ? `${RULE}${amount} ${WAY}`
-    : `Enthält der Betrag Miete, Kauf oder Einbau der Geräte? ${RULE}${amount} Steckt eines davon darin, erfassen Sie es als eigene Position mit der Kostenart „Nicht umlagefähig“; nennt die Beschreibung nur die Wartung, entfällt dieser Hinweis.`
+    ? `${RULE}${amount} ${way(m)}`
+    : `Enthält der Betrag Miete, Kauf oder Einbau der Geräte? ${RULE}${amount} ${m.todo}Steckt eines davon darin, erfassen Sie es als eigene Position mit der Kostenart „Nicht umlagefähig“; nennt die Beschreibung nur die Wartung, entfällt dieser Hinweis.`
 }

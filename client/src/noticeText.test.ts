@@ -2,7 +2,7 @@
 // Fundstellen zu brechen; eingeklappt werden nur Begründungen aus Fundstellen (Durchsicht M1, M2, S1).
 // Die Beispiele sind Texte der Berechnung (calc.ts), wie sie die Tests des Servers erzeugen.
 import { describe, expect, test } from 'vitest'
-import { isAction, isCitationSentence, sentences, splitNoticeText } from './noticeText'
+import { isAction, isCitationSentence, sentences, splitNoticeText } from '../../shared/noticeText.ts'
 import samplesRaw from './testing/noticeSamples.json?raw'
 
 // Je Code der längste Text aus den Tests des Servers, dazu je Code einer mit eingeklapptem Teil (erzeugt
@@ -23,6 +23,7 @@ describe('sentences', () => {
       'Es gilt z. B. bei Gas, d. h. nicht bei Holz, nach § 11 Abs. 1 Nr. 3 Buchst. a a. F. HeizkostenV.',
       'Seit dem 6. April gilt vgl. Rn. 14 f. weiter.',
       'Der Wert ist bzw. bleibt ggf. gleich.',
+      'Wählen Sie „Einzelbeträge je Mieter (z. B. Messdienst)“ aus.',
     ]) expect(sentences(text), text).toHaveLength(1)
   })
   test('bricht nach einem Datum, einer Zahl oder einem einzelnen Buchstaben am Satzende', () => {

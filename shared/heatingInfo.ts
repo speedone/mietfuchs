@@ -5,6 +5,7 @@
 // eingeholt werden können“. Kein Rechtswert, deshalb nicht im Register; die jährliche Durchsicht
 // (Entwurf 4.8 Nr. 4) ruft jede Adresse auf und setzt das Datum. Alle am 07.10.2026 aufgerufen.
 import type { InfoContact } from './types.ts'
+import { NO_MARKS, type TextMarks } from './noticeText.ts'
 
 export const INFO_CONTACTS_CHECKED = '2026-10-07'
 // Die Verbraucherzentralen nennt die Begründung für alle drei Angaben der Nr. 2: „Diese Informationen erhält man über
@@ -18,7 +19,9 @@ export const INFO_CONTACTS: readonly InfoContact[] = [
 
 // Durchsicht von #243, G-W3: Feste Anteile nach § 2 kann die eigene Heizkostenabrechnung nicht abbilden; sie verteilt
 // nach der Verordnung oder, vereinbart, nach der Wohnfläche.
-export const AGREED_FIXED_SELF_TEXT = 'Vereinbart sind feste Anteile (§ 2 HeizkostenV). Die eigene Heizkostenabrechnung verteilt nach der Heizkostenverordnung oder, wenn das vereinbart ist, nach der Wohnfläche; feste Anteile kann sie nicht abbilden. Erfassen Sie die Heizkosten dann mit freien Schlüsseln als Position mit vereinbarten Anteilen, oder ändern Sie die Angabe in der Karte „Ausnahmen und Vereinbarungen“.'
+// `m`: die Marken der Gliederung (#1014), nur im Hinweis der Berechnung.
+export const agreedFixedSelfText = (m: TextMarks = NO_MARKS): string => `Vereinbart sind feste Anteile (§ 2 HeizkostenV). Die eigene Heizkostenabrechnung verteilt nach der Heizkostenverordnung oder, wenn das vereinbart ist, nach der Wohnfläche; feste Anteile kann sie nicht abbilden. ${m.todo}Erfassen Sie die Heizkosten dann mit freien Schlüsseln als Position mit vereinbarten Anteilen, oder ändern Sie die Angabe in der Karte „Ausnahmen und Vereinbarungen“.`
+export const AGREED_FIXED_SELF_TEXT = agreedFixedSelfText()
 
 // Kein Verbrauchervertrag (§ 310 Abs. 3 BGB) in `heating_periods.consumer_contract`.
 export const CONSUMER_CONTRACT_NONE = 'none'
