@@ -572,8 +572,8 @@ async function main() {
               pages.forEach((p, i) => {
                 const [pw, ph] = c.landscape ? [297, 210] : [210, 297]
                 if (Math.abs(p.w - pw) > 1 || Math.abs(p.h - ph) > 1) findings.push(`${tag}: Seite ${i + 1} ist ${p.w.toFixed(1)} × ${p.h.toFixed(1)} mm, nicht A4${c.landscape ? ' quer' : ''}`)
-                if (!c.letters || !p.text.includes(`Nebenkostenabrechnung ${stock.YEAR}, `)) return
-                const subject = p.items.find((it) => it.s.startsWith(`Nebenkostenabrechnung ${stock.YEAR}, `))
+                if (!c.letters || !p.text.includes(`Betriebskostenabrechnung ${stock.YEAR}, `)) return
+                const subject = p.items.find((it) => it.s.startsWith(`Betriebskostenabrechnung ${stock.YEAR}, `))
                 if (!subject) {
                   findings.push(`${tag}: Seite ${i + 1} nennt die Abrechnung, aber kein Textstück beginnt mit dem Betreff; Lage nicht prüfbar`)
                   return
