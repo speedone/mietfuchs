@@ -113,8 +113,8 @@ nennt Mitglied und Grund, und das Fenster rechnet neu.
 
 - Ohne Auswahl ist die Übersicht wie in #1067; das Fenster eines Mietverhältnisses bleibt, wie es ist (bis auf die
   serverseitige Ablehnung der eigenen Wohnung als Vergleich).
-- Nicht in diesem Schritt: alle Schreiben auf einmal drucken (jeder Entwurf druckt aus seinem Fenster), eine
-  Gruppe merken, Mietspiegel oder Gutachten als gemeinsames Begründungsmittel.
+- Nicht in diesem Schritt: eine Gruppe merken, Mietspiegel oder Gutachten als gemeinsames Begründungsmittel. Alle
+  Schreiben auf einmal drucken und eine verlangte Miete je Wohnung kamen mit #1075 (Abschnitt 9).
 - Keine Migration.
 
 ## 7. Gegenprüfung des Entwurfs (frischer Kontext) und was sich daraus ändert
@@ -176,3 +176,29 @@ Die Befunde gelten alle; sie gehen den Abschnitten oben vor.
   Kästchens der Übersicht steht sichtbar in der Zeile („Nicht für eine Gruppe: …“, S5); nach „Öffnen“ führt das Schließen
   des Fensters „Mieterhöhung“ zurück zur Liste der angelegten Schreiben, bis sie geschlossen wird (S10; ein Schreiben in
   einem anderen Objekt wechselt das Objekt und führt zurück in die Übersicht).
+
+## 9. Nachtrag #1075: alle Schreiben drucken, verlangte Miete je Wohnung
+
+- **Verlangte Miete je Mitglied** (`requestedCents`, Voreinstellung `null` = Höchstbetrag wie bisher). Kein eigener
+  Weg: Der Client liest das Feld „Verlangte Miete €“ der Zeile mit `rentIncreaseRequest` wie das Fenster, der Server mit
+  `rentIncreaseRequestOf`; `groupMemberRequest` legt es in den Rumpf, `planComparison` sperrt eine Miete über dem
+  Höchstbetrag oder nicht über der bisherigen Miete mit dem Satz des Fensters, und das Anlegen lehnt über `draftProblem`
+  in `rentIncreaseDraftOf` ab (400 mit dem Namen). Beweis: Grundlage des Mitglieds gleich der des Fensters bei derselben
+  verlangten Miete (api-mieterhoehung-gruppe.test.ts). Das Feld steht in der Spalte „Stand“, sobald die Rechnung den
+  Höchstbetrag kennt (Hinweis „Leer heißt der Höchstbetrag von …“); eine Eingabe hakt eine Zeile „Unter …“ vor, denn
+  wer eine Miete einträgt, will das Schreiben. Abschnitt 7, S7 („weniger verlangt man im Fenster“) gilt damit nicht mehr.
+- **Alle Schreiben auf einmal drucken.** Nach dem Anlegen „Alle N Schreiben drucken“ in der Liste der angelegten
+  Schreiben: ein Druck, je Schreiben ab einer neuen Seite (samt Zustimmungserklärung), als PDF aus dem Druckdialog eine
+  Datei. Vorbild ist der Druck aller Abrechnungen: ohne Seitenzahl, weil der Zähler über alle Schreiben liefe. Vor dem
+  Druck lädt das Fenster je Mietverhältnis die Verlangen neu (ein inzwischen gelöschter Entwurf fehlt und wird genannt,
+  ein versandter druckt mit seinem Stand) und fragt wie das Fenster vor Entwürfen, die noch nicht zugehen dürfen.
+- **Logo und Briefpapier je Objekt.** Ein Druck hat einen Seitenrand: mit Briefpapier keinen und die Ränder des
+  Papiers. Deshalb druckt die Gruppe mit Briefpapier nur, wenn alle Objekte dasselbe haben (Papier, Folgeseiten,
+  Ränder); sonst alle ohne, mit Absender von Mietfuchs, und das Fenster sagt es vorher. Das Logo bleibt je Objekt. Mit
+  Briefpapier druckt dann jedes Schreiben aus seinem Fenster.
+- **Nicht dabei:** die Ausfuhr je Mieter als eigene Datei im Programmfenster (`pdfExport.ts`, nur Abrechnung), ein
+  gemeinsamer Versand-Vermerk (jedes Schreiben wird in seinem Fenster als versendet vermerkt, mit seinem Zugang).
+- **Durchsicht des Codes** (frischer Kontext, keine Muss-Befunde; behoben je mit vorher rotem Test): Drucken erst, wenn
+  Logo und Briefpapier jedes Objekts geladen sind; `useLetterDesign` galt vor der Antwort als bereit, das betraf jeden
+  Brief (S1). Eine eingetragene Miete, die die Rechnung sperrt, hält das Anlegen mit ihrem Satz auf, statt die Zeile still
+  herauszunehmen (S2). Ein zweiter Druck hängt das Blatt neu ein; Meldungen der Zeile lauten „Name, Feld: …“.

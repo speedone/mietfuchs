@@ -643,6 +643,8 @@ export type RentIncreaseGroupMember = {
   rentAtCapDateCents: number | null
   rentAtCapDateOn: string | null
   operatingCostsCents: number | null
+  // #1075: die verlangte Miete unter dem Höchstbetrag; `null` verlangt den Höchstbetrag (wie bisher). Geprüft wie im Fenster
+  requestedCents: number | null
   // #1052: die angehakte Ausstattung der Wohnung (Kennungen), Voreinstellung keine; der Server friert ihren Text ein
   equipmentIds: string[]
 }

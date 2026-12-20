@@ -2,11 +2,12 @@
 // drei Vergleichswohnungen einmal für eine Gruppe, je Mietverhältnis ein eigenes Schreiben. Zustand und Rümpfe in
 // rentIncreaseGroupForm.ts; gerechnet wird auf dem Server (je Mitglied die Rechnung des Fensters „Mieterhöhung“), angelegt
 // in einem Schritt (alle oder keiner, ein Eintrag im Verlauf). Einstieg: „Gruppe bilden“ in der Übersicht der
-// Mieterhöhungen; „Öffnen“ nach dem Anlegen führt in das Fenster des Mietverhältnisses (Drucken, Versand).
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import { api, errorText, fmtDate } from '../api'
+// Mieterhöhungen; „Öffnen“ nach dem Anlegen führt in das Fenster des Mietverhältnisses (Drucken, Versand). #1075: je
+// Zeile eine verlangte Miete unter dem Höchstbetrag, nach dem Anlegen alle Schreiben in einem Druck.
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { api, errorText, fmtDate, fmtEuro } from '../api'
 import { localToday } from '../periodForm'
-import { useProperty } from '../property'
+import { useProperty, withProperty } from '../property'
 import type { RentComparableOffer, RentIncreaseGroupPlan, RentIncreaseOverviewRow, RentIncreaseView } from '../types'
 import { monthLabel } from '../monthText'
 import { sameDraft } from '../draft'
@@ -16,7 +17,7 @@ import {
   qualifiedSurveyOptions, SEVERAL_LANDLORDS_LABEL, takeComparable, type RentLetterValue,
 } from '../rentIncreaseLetterForm'
 import {
-  followGroupComparables, groupBodies, groupMemberWarnings, groupPlanBody, groupResults, groupStart, includedCount, includesOf,
+  followGroupComparables, groupBodies, groupMemberWarnings, groupPlanBody, groupPrintable, groupPrintDesigns, groupPrintQuestion, groupPrintTitle, groupResults, groupStart, includedCount, includesOf, MIXED_PAPER_NOTE, requestedProblems,
   type GroupMemberValue, type GroupPropertyValue, type GroupValue,
 } from '../rentIncreaseGroupForm'
 import Drawer from './Drawer'
@@ -28,7 +29,10 @@ import Table from './Table'
 import Term from './Term'
 import { NoticeBox } from './Notice'
 import { useFormError } from './ErrorSummary'
-import { useToast } from './feedback'
+import { useConfirm, useToast } from './feedback'
+import { LetterDesignLoader, RentIncreaseGroupPrint, type LetterDesignState } from './RentIncreaseLetter'
+import { logoPrintNote } from '../letterDesignView'
+import { PAPER_BROWSER_NOTE } from '../rentIncreaseLetterForm'
 
 // Die Eingabe erst nach einer Pause rechnen, wie die Übersicht
 function useSettled<T>(value: T, ms = 400): T {
@@ -128,8 +132,9 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
 
   async function create() {
     const checked = groupBodies(value, (id) => senders[id] != null, includes)
-    if ('problems' in checked) {
-      errors.report(checked.problems)
+    const refused = requestedProblems(value, plan)
+    if ('problems' in checked || refused.length > 0) {
+      errors.report([...('problems' in checked ? checked.problems : []), ...refused])
       return
     }
     if (!plan || plan.problem) return
@@ -155,31 +160,12 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
   }
 
   const shown = created !== null || sameDraft(value, start) ? start : value
-  const tenancyRow = (id: string) => rows.find((r) => r.tenancyId === id)
 
   if (created !== null) {
+    // Derselbe Drawer wie vor dem Anlegen (nicht neu eingehängt): Fokus und Lage bleiben
     return (
       <Drawer open title="Mieterhöhung für mehrere Wohnungen" subtitle={`${created.length} Schreiben als Entwurf angelegt`} width={1040} cancelLabel="Schließen" onClose={onClose} value={shown} changedFrom={{ value: start }}>
-        <p>Jedes Schreiben ist ein eigenes Verlangen mit eigener Grundlage. Drucken und als versendet vermerken Sie es im Fenster „Mieterhöhung“ des Mietverhältnisses; versandt werden kann es nur zum Zugang, mit dem es gerechnet ist.</p>
-        <Table className="stacked" aria-label="Angelegte Schreiben">
-          <thead><tr><th>Wohnung</th><th>Mieter</th><th>Zugang</th><th>Wirksam ab</th><th className="no-print"><span className="sr-only">Aktion</span></th></tr></thead>
-          <tbody>
-            {created.map((d) => {
-              const r = tenancyRow(d.tenancyId)
-              return (
-                <tr key={d.id}>
-                  <td data-label="Wohnung">{r ? `${r.propertyName}, ${r.unitName}` : ''}</td>
-                  <td data-label="Mieter">{d.basis.letter.recipientName}</td>
-                  <td data-label="Zugang">{fmtDate(d.basis.plan.receivedOn)}</td>
-                  <td data-label="Wirksam ab">{d.basis.plan.effectiveFrom ? monthLabel(d.basis.plan.effectiveFrom) : ''}</td>
-                  <td className="actions no-print">
-                    {r && <button type="button" className="btn small secondary" aria-label={`Schreiben für ${r.tenantName} öffnen`} onClick={() => onOpen(r)}>Öffnen</button>}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </Table>
+        <CreatedList created={created} rows={rows} onOpen={onOpen} />
       </Drawer>
     )
   }
@@ -187,10 +173,12 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
   const blocked = plan?.problem ?? null
   // Warum nichts anzulegen ist (Durchsicht S4, wie im Fenster „Mieterhöhung“: der Grund am gesperrten Knopf)
   const firstPlanProblem = 'problems' in planBody ? planBody.problems[0]?.text ?? null : null
+  const firstRefused = requestedProblems(value, plan)[0]?.text ?? null
   const unavailable = busy ? null
     : settled === value && firstPlanProblem !== null ? `Die Rechnung wartet auf Ihre Eingaben: ${firstPlanProblem}`
     : pending ? (plan === null ? 'Wird gerechnet …' : 'Wird neu gerechnet …')
     : blocked !== null ? 'Eine Vergleichswohnung gehört zur Gruppe; wählen Sie eine andere (siehe oben).'
+    : firstRefused !== null ? firstRefused
     : count === 0 ? 'Keine Zeile ist zum Anlegen angehakt. Ergänzen Sie fehlende Angaben oder haken Sie eine Zeile an.'
     : null
   const today = localToday()
@@ -200,8 +188,8 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
       <p>
         Die drei Vergleichswohnungen gelten für alle Schreiben; zur Begründung genügt ihre Benennung (§ 558a Abs. 2 Nr. 4 BGB). Jedes
         Schreiben wird ein eigenes Verlangen mit eigener Rechnung, wie im Fenster „Mieterhöhung“. Je Wohnung tragen Sie nur ihre
-        Merkmale mit Zu- oder Abschlag ein. Verlangt wird je Wohnung der Höchstbetrag; weniger verlangen Sie im Fenster des
-        Mietverhältnisses.
+        Merkmale mit Zu- oder Abschlag ein. Verlangt wird je Wohnung der Höchstbetrag; weniger tragen Sie in ihrer Zeile unter
+        „Verlangte Miete“ ein.
       </p>
 
       <section aria-label="Für alle Schreiben" className="grid gap-2">
@@ -345,6 +333,8 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
               const filled = m.features.filter((f) => f.label.trim() !== '').length
               const needsCap = r.needs.includes('rentAtCapDate') || m.rentAtCapDate !== ''
               const needsCosts = r.needs.includes('operatingCosts') || m.operatingCosts !== ''
+              // #1075: weniger als den Höchstbetrag verlangen, sobald die Rechnung ihn kennt (eine Eingabe bleibt sichtbar)
+              const requestShown = m.requested !== '' || (r.maxCents !== null && (r.status === 'possible' || r.status === 'below' || r.status === 'notYet'))
               return (
                 <tr key={m.tenancyId}>
                   <td className="no-print">
@@ -370,6 +360,11 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
                     {needsCap && (
                       <Field label={r.capBaseDay ? `Miete am ${fmtDate(r.capBaseDay)} €` : 'Miete am Stichtag €'} {...errors.field(`members.${i}.rentAtCapDate`)}>
                         <input value={m.rentAtCapDate} inputMode="decimal" onChange={(e) => setMember(m.tenancyId, { rentAtCapDate: e.target.value, rentAtCapDateOn: r.capBaseDay ?? '' })} />
+                      </Field>
+                    )}
+                    {requestShown && (
+                      <Field label="Verlangte Miete €" hint={r.maxCents !== null ? `Leer heißt der Höchstbetrag von ${fmtEuro(r.maxCents)}.` : 'Leer heißt der Höchstbetrag.'} {...errors.field(`members.${i}.requested`)}>
+                        <input value={m.requested} inputMode="decimal" onChange={(e) => setMember(m.tenancyId, { requested: e.target.value })} />
                       </Field>
                     )}
                     {needsCosts && (
@@ -472,5 +467,94 @@ function FeaturesEditor({ index, features, errors, onChange, children }: {
       </div>
       {children}
     </fieldset>
+  )
+}
+
+// Nach dem Anlegen (#1044): die angelegten Schreiben mit „Öffnen“; #1075: alle in einem Druck. Logo und Briefpapier je
+// Objekt lädt die Liste gleich (`LetterDesignLoader`), damit sie vor dem Druck sagt, was gedruckt wird (verschiedenes
+// Briefpapier, Briefpapier, das dieser Browser nicht druckt, wenig Platz für das Logo).
+function CreatedList({ created, rows, onOpen }: {
+  created: RentIncreaseView[]
+  rows: readonly RentIncreaseOverviewRow[]
+  onOpen: (row: RentIncreaseOverviewRow) => void
+}) {
+  const toast = useToast()
+  const confirm = useConfirm()
+  const tenancyRow = (id: string) => rows.find((r) => r.tenancyId === id)
+  const propertyOf = (x: { tenancyId: string }) => tenancyRow(x.tenancyId)?.propertyId ?? null
+  const propertyIds = [...new Set(created.map(propertyOf).filter((id): id is string => id !== null))]
+  const [loaded, setLoaded] = useState<Record<string, LetterDesignState>>({})
+  const onLoaded = useCallback((id: string, d: LetterDesignState) => setLoaded((old) => ({ ...old, [id]: d })), [])
+  // Durchsicht S1: erst, wenn jedes Objekt seine Gestaltung geladen hat (der Loader meldet jeden Stand)
+  const ready = propertyIds.every((id) => loaded[id]?.ready === true)
+  const plan = groupPrintDesigns(loaded)
+  const skipped = Object.values(loaded).some((d) => d.paperSkipped)
+  const logoNote = logoPrintNote(Object.values(loaded).find((d) => d.logoSpace !== null)?.logoSpace ?? null)
+  const [printing, setPrinting] = useState<{ round: number; increases: RentIncreaseView[] } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const reasonId = useId()
+
+  async function printAll() {
+    setBusy(true)
+    try {
+      // Der Stand von jetzt: Nach „Öffnen“ kann ein Schreiben inzwischen gelöscht oder versandt sein
+      const ids = [...new Set(created.map((x) => x.tenancyId))]
+      const now = new Map(await Promise.all(ids.map(async (id) => [id, await api<RentIncreaseView[]>(withProperty(`/api/tenancies/${id}/rent-increases`, propertyOf({ tenancyId: id })))] as const)))
+      const { increases, missing } = groupPrintable(created, now)
+      if (missing.length > 0) {
+        toast(missing.length === 1
+          ? `Das Schreiben an ${missing[0] ?? ''} gibt es nicht mehr; gedruckt werden die übrigen.`
+          : `Die Schreiben an ${missing.join(', ')} gibt es nicht mehr; gedruckt werden die übrigen.`, 'info')
+      }
+      if (increases.length === 0) return
+      const question = groupPrintQuestion(increases)
+      if (question && !(await confirm(question))) return
+      setPrinting((old) => ({ round: (old?.round ?? 0) + 1, increases }))
+    } catch (e) {
+      toast(errorText(e), 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const unavailable = busy ? null : !ready ? 'Logo und Briefpapier werden geladen …' : null
+  return (
+    <>
+      {propertyIds.map((id) => <LetterDesignLoader key={id} propertyId={id} onLoaded={onLoaded} />)}
+      <p>Jedes Schreiben ist ein eigenes Verlangen mit eigener Grundlage. Drucken Sie alle auf einmal oder jedes einzeln im Fenster „Mieterhöhung“ des Mietverhältnisses; dort vermerken Sie es als versendet. Versandt werden kann es nur zum Zugang, mit dem es gerechnet ist.</p>
+      <div className="flex gap-2 flex-wrap items-center">
+        <button type="button" className="btn" disabled={busy || unavailable !== null} aria-describedby={unavailable !== null ? reasonId : undefined} onClick={() => void printAll()}>
+          {created.length === 1 ? 'Schreiben drucken' : `Alle ${created.length} Schreiben drucken`}
+        </button>
+        {unavailable !== null && <span id={reasonId} className="muted">{unavailable}</span>}
+      </div>
+      <p className="muted m-0">Ein Dokument, jedes Schreiben ab einer neuen Seite; im Druckdialog speichern Sie es auch als PDF.</p>
+      {plan.mixedPaper && <NoticeBox level="info" title="Ohne Briefpapier gedruckt">{MIXED_PAPER_NOTE}</NoticeBox>}
+      {skipped && !plan.mixedPaper && <NoticeBox level="info" title="Briefpapier druckt dieser Browser nicht">{PAPER_BROWSER_NOTE}</NoticeBox>}
+      {logoNote && plan.paper && <NoticeBox level="info" title={logoNote.title} action={logoNote.text} />}
+      <Table className="stacked" aria-label="Angelegte Schreiben">
+        <thead><tr><th>Wohnung</th><th>Mieter</th><th>Zugang</th><th>Wirksam ab</th><th className="no-print"><span className="sr-only">Aktion</span></th></tr></thead>
+        <tbody>
+          {created.map((d) => {
+            const r = tenancyRow(d.tenancyId)
+            return (
+              <tr key={d.id}>
+                <td data-label="Wohnung">{r ? `${r.propertyName}, ${r.unitName}` : ''}</td>
+                <td data-label="Mieter">{d.basis.letter.recipientName}</td>
+                <td data-label="Zugang">{fmtDate(d.basis.plan.receivedOn)}</td>
+                <td data-label="Wirksam ab">{d.basis.plan.effectiveFrom ? monthLabel(d.basis.plan.effectiveFrom) : ''}</td>
+                <td className="actions no-print">
+                  {r && <button type="button" className="btn small secondary" aria-label={`Schreiben für ${r.tenantName} öffnen`} onClick={() => onOpen(r)}>Öffnen</button>}
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </Table>
+      {printing && (
+        <RentIncreaseGroupPrint key={printing.round} increases={printing.increases} designs={plan.designs} propertyOf={propertyOf} paper={plan.paper}
+          title={groupPrintTitle(printing.increases.map((x) => tenancyRow(x.tenancyId)?.propertyName ?? ''))} onDone={() => setPrinting(null)} />
+      )}
+    </>
   )
 }

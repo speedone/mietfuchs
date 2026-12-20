@@ -3,7 +3,7 @@
 // Server; die Summe im Brief ist die des Mietkontos. Fehlende Bankverbindung wird gemeldet (wie #666), ohne offenen
 // Betrag gibt es nichts zu erinnern, und der Brief mit Briefpapier steht im Rahmen mit den Rändern je Seite.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { periodKey } from '../../../shared/period.ts'
 import type { EffectiveLandlord } from '../../../shared/landlord.ts'
 import type { RentLedgerRow, RentStatementView, SettlementClaim } from '../types'
@@ -82,7 +82,8 @@ test('Erinnerung: Das Fenster fragt das Mietkonto dieses Mietverhältnisses, die
   expect(text).toContain('Summe1.234,56 €')
   const payBy = defaultPayBy(localToday()).split('-').reverse().join('.')
   expect(text).toContain(`Bitte überweisen Sie den offenen Betrag von 1.234,56 € bis zum ${payBy} auf das Konto mit der IBAN DE02 1203 0000 0000 2020 51 (Petra Vermieterin).`)
-  expect(document.body.classList.contains('print-rent-letter')).toBe(true)
+  // Gedruckt wird erst nach der Antwort zur Gestaltung (Durchsicht S1 zu #1075): vorher galt die leere als geladen
+  await waitFor(() => expect(document.body.classList.contains('print-rent-letter')).toBe(true))
   // Nur gelesen: nichts wird gespeichert.
   expect(asked.every((a) => a.startsWith('GET '))).toBe(true)
 })
