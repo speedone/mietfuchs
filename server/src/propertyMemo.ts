@@ -22,7 +22,8 @@
 import type { BillingPeriod, RentLedger, TaxReport } from '../../shared/types.ts'
 import { calendarYearPeriod } from '../../shared/period.ts'
 import { computeSettlement, consumptionOverview, rentLedger, taxReportFor, type ComputedSettlement } from './calc.ts'
-import { ledgerStatementsOfYear, type LedgerClosedSource } from './ledgerStatements.ts'
+import { ledgerStatementsFor, ledgerStatementsOfYear, type LedgerClosedSource } from './ledgerStatements.ts'
+import { laterPrepayments } from './laterPrepayments.ts'
 import { narrowToProperty, snapshotFor } from './snapshot.ts'
 import { onStock } from './stockMemo.ts'
 import { openBaseRentReader } from './letterOffset.ts'
@@ -153,6 +154,22 @@ export function rentLedgerOfStock<S extends SliceSource & LedgerClosedSource>(st
     const span = calendarYearPeriod(year)
     const snapshot = snapshotFor(slice, propertyId, span)
     return rentLedger(snapshot, { asOf: day, statements: ledgerStatementsOfYear(slice, snapshot, propertyId, span) })
+  })
+}
+
+// Gezahlte Vorauszahlungen, die eine abgeschlossene Abrechnung des Objekts nicht anrechnet (#790, laterPrepayments.ts),
+// zum Tag `asOf`, mit den Abrechnungen bis zum Ende des Folgejahrs: der Teil je Objekt von `computeLedgerFacts` in
+// index.ts. Vorher je Bestand gerechnet, über alle Objekte; nach jedem Schreiben bei 50 Objekten rund elf Sekunden für
+// die offenen Posten (#651). Liest wie das Mietkonto nur Schnappschuss und Abschlüsse.
+export function laterPrepaymentsOfProperty<S extends SliceSource & LedgerClosedSource>(stock: S, propertyId: string, asOf: string): ReadonlyMap<string, number> {
+  return onProperty(stock, propertyId, `later:${asOf}`, (slice) => {
+    const year = Number(asOf.slice(0, 4))
+    const snapshot = snapshotFor(slice, propertyId, calendarYearPeriod(year))
+    const plantIds = new Set((snapshot.heatingPlants ?? []).map((p) => p.id))
+    const source: LedgerClosedSource = slice
+    const closed = source.closedSettlements.filter((c) => c.propertyId === propertyId)
+    const closedHeating = (source.closedHeatingSettlements ?? []).filter((c) => plantIds.has(c.plantId))
+    return laterPrepayments(snapshot, ledgerStatementsFor(snapshot, closed, closedHeating, `${year + 1}-12-31`, propertyId), asOf)
   })
 }
 

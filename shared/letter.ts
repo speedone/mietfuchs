@@ -830,12 +830,44 @@ export const currentPrepaymentAt = (
 // Objekt einer Wohnung unbekannt, zählt es als dasselbe (dann bleibt der bisherige Satz, nie ein falsches „beendet“).
 type EndedTenancy = LetterSource['tenancies'][number]
 const personKey = (name: string | undefined): string => (name ?? '').normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('de-DE')
-function endedBy(t: EndedTenancy | undefined, periodTo: string, src: Pick<LetterSource, 'asOf' | 'tenancies' | 'units'>): boolean {
+// #651: Nachschlagen je Aufruf von `lettersOf` einmal gebaut; bei 50 Objekten gingen sonst je Mieter alle Mietverhältnisse,
+// Wohnungen und Kostenpositionen der Installation durch (fünf Sekunden für die Übersicht aller Objekte). Wie `find`: bei
+// doppelter Kennung gilt der erste Eintrag.
+type LetterIndex = { unitById: Map<string, NonNullable<LetterSource['units']>[number]>; tenancyById: Map<string, EndedTenancy>; byPerson: Map<string, EndedTenancy[]>; itemById: Map<string, NonNullable<LetterSource['costItems']>[number]> }
+function firstById<T extends { id: string }>(list: readonly T[] | undefined): Map<string, T> {
+  const out = new Map<string, T>()
+  for (const x of list ?? []) if (!out.has(x.id)) out.set(x.id, x)
+  return out
+}
+// Die Übersicht aller Objekte ruft `lettersOf` je Objekt mit denselben Listen des Bestands; dann gilt der Index des ersten
+// Aufrufs, solange alle drei Listen dieselben und eingefroren sind (der Bestand ist eingefroren, eine neue Liste ist ein
+// neuer Stand). Eine Liste, die nicht eingefroren ist, könnte sich ändern; dann wird der Index jedes Mal gebaut.
+const indexCache = new WeakMap<object, { tenancies: object, units: object | undefined, index: LetterIndex }>()
+function letterIndexOf(src: Pick<LetterSource, 'tenancies' | 'units' | 'costItems'>): LetterIndex {
+  const items = src.costItems
+  const frozen = items !== undefined && Object.isFrozen(items) && Object.isFrozen(src.tenancies) && (src.units === undefined || Object.isFrozen(src.units))
+  const known = frozen ? indexCache.get(items) : undefined
+  if (known && known.tenancies === src.tenancies && known.units === src.units) return known.index
+  const index = buildLetterIndex(src)
+  if (frozen) indexCache.set(items, { tenancies: src.tenancies, units: src.units, index })
+  return index
+}
+function buildLetterIndex(src: Pick<LetterSource, 'tenancies' | 'units' | 'costItems'>): LetterIndex {
+  const byPerson = new Map<string, EndedTenancy[]>()
+  for (const o of src.tenancies) {
+    const key = personKey(o.tenantName)
+    const list = byPerson.get(key)
+    if (list) list.push(o)
+    else byPerson.set(key, [o])
+  }
+  return { unitById: firstById(src.units), tenancyById: firstById(src.tenancies), byPerson, itemById: firstById(src.costItems) }
+}
+function endedBy(t: EndedTenancy | undefined, periodTo: string, src: Pick<LetterSource, 'asOf' | 'tenancies' | 'units'>, index: Pick<LetterIndex, 'unitById' | 'byPerson'>): boolean {
   if (!t?.end || !(t.end <= periodTo || t.end < src.asOf)) return false
-  const propertyOf = (unitId: string | undefined) => src.units?.find((u) => u.id === unitId)?.propertyId ?? null
+  const propertyOf = (unitId: string | undefined) => (unitId === undefined ? undefined : index.unitById.get(unitId))?.propertyId ?? null
   const here = propertyOf(t.unitId)
   const name = personKey(t.tenantName)
-  const stays = name !== '' && src.tenancies.some((o) => o.id !== t.id && personKey(o.tenantName) === name
+  const stays = name !== '' && (index.byPerson.get(name) ?? []).some((o) => o.id !== t.id
     && !!o.start && !!t.start && o.start > t.start && o.start <= src.asOf && (o.end == null || o.end >= src.asOf)
     && (here === null || propertyOf(o.unitId) === null || propertyOf(o.unitId) === here))
   return !stays
@@ -931,10 +963,11 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
       }
     : null
   const out: Record<string, StatementLetter> = {}
+  const index = letterIndexOf(src)
   for (const st of s.statements) {
     const own = src.own[st.tenancyId]
-    const tenancy = src.tenancies.find((t) => t.id === st.tenancyId)
-    const ended = endedBy(tenancy, s.period.to, src)
+    const tenancy = index.tenancyById.get(st.tenancyId)
+    const ended = endedBy(tenancy, s.period.to, src, index)
     const debit = paysByDebit(tenancy)
     const ownTexts = own ? movedOutTexts(own.texts, ended) : undefined
     // #1013: nur in der Abrechnung des Objekts (nicht in der getrennten Heizkostenabrechnung) und nicht, wenn die Abrechnung
@@ -1017,12 +1050,12 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
       : { ...built, adjustment: { ...built.adjustment, beforeCents: shown.cents, ...(built.adjustment.heatingCents == null ? {} : { heatingBeforeCents: shown.heatingCents }) } }
     // #316 (Stelle 13): netto oder brutto wie die Staffel, nur bei einem Mieter mit Umsatzsteuer.
     const withBefore = st.prepaymentBasis === undefined ? dated : { ...dated, adjustment: { ...dated.adjustment, basis: st.prepaymentBasis } }
-    const unit = src.units?.find((u) => u.id === st.unitId)
+    const unit = index.unitById.get(st.unitId)
     const area = unit?.areaM2 ?? 0
     const labor35a: NonNullable<StatementLetter['labor35a']> = {}
     for (const r of st.rows) {
       if ((r.labor35aCents ?? 0) <= 0) continue
-      const item = src.costItems?.find((c) => c.id === r.costItemId)
+      const item = index.itemById.get(r.costItemId)
       const laborCents = item?.labor35aCents ?? 0
       if (item && laborCents > 0 && laborCents <= Math.abs(item.amountCents)) labor35a[item.id] = { amountCents: item.amountCents, laborCents }
     }

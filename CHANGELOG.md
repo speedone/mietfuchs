@@ -22,6 +22,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   die Steuer aller Objekte nach dem Speichern in einem Viertel der Zeit ([#651](https://github.com/speedone/mietfuchs/issues/651)).
 - Leistung: Auch das Mietkonto eines Objekts bleibt nach dem Speichern an einem anderen Objekt gemerkt und wird nicht
   neu gerechnet ([#651](https://github.com/speedone/mietfuchs/issues/651)).
+- Leistung: Speichern dauert bei sehr großen Beständen nicht mehr bis zu einer halben Minute. Nach jedem Schreiben
+  suchte Mietfuchs die Belege ohne Belegnummer so, dass jeder Beleg im Posteingang alle Kostenpositionen durchging; bei
+  50 Objekten mit 26.000 Belegen und 13.000 Positionen waren das rund 24 Sekunden je Speichern, jetzt unter einer halben
+  Sekunde ([#651](https://github.com/speedone/mietfuchs/issues/651)).
+- Leistung: Bei 50 Objekten öffnen die Auswertungen der Belege, die Heizanlagen und das Ergebnis je Mieter über alle
+  Objekte in unter einer halben Sekunde statt in zwei bis drei Sekunden; die offenen Posten und das Ergebnis aller Objekte
+  rechnen nach dem Speichern nur das Mietkonto des geänderten Objekts neu
+  ([#651](https://github.com/speedone/mietfuchs/issues/651)).
 - Kosten: Der Reiter „Vergleich zum Vorjahr“ heißt „Überblick & Vorjahr“, denn er zeigt auch den Stand der Abrechnung
   und das Ergebnis je Mieter. „Kosten je Wohnung“ ist ein eigener Reiter mit dem Kalenderjahr in der Kontextzeile;
   der Knopf „Kosten je Wohnung“ unter Wartung, Reiter „Erledigt & Schäden“, führt dorthin

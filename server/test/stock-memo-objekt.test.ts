@@ -15,8 +15,9 @@ import { sql } from 'drizzle-orm'
 import { computeSettlement, consumptionOverview, rentLedger, taxReportFor } from '../src/calc.ts'
 import { ledgerStatementsFor, type ClosedForLedger } from '../src/ledgerStatements.ts'
 import { narrowToProperty, snapshotFor } from '../src/snapshot.ts'
-import { consumptionOfStock, keptSliceIds, offsetOpenOfStock, propertySliceOf, rentLedgerOfStock, settlementOfStock, taxReportOfStock } from '../src/propertyMemo.ts'
+import { consumptionOfStock, keptSliceIds, laterPrepaymentsOfProperty, offsetOpenOfStock, propertySliceOf, rentLedgerOfStock, settlementOfStock, taxReportOfStock } from '../src/propertyMemo.ts'
 import { openBaseRentOf } from '../src/letterOffset.ts'
+import { laterPrepayments } from '../src/laterPrepayments.ts'
 import { rateInMonth } from '../../shared/monthRate.ts'
 import { deepFreeze } from '../src/db/stockCache.ts'
 import { readStock } from '../src/db/read.ts'
@@ -243,6 +244,17 @@ function freshLedger(stock: LedgerSource | Awaited<ReturnType<typeof readStock>>
   return rentLedger(snapshot, { asOf: DAY, statements: ledgerStatementsFor(snapshot, closed.filter((c) => c.propertyId === propertyId), heating.filter((c) => plantIds.has(c.plantId)), span.to) })
 }
 
+// Die nachgezahlten Vorauszahlungen eines Objekts frisch gerechnet, wie `computeLedgerFacts` in index.ts vor #651.
+function freshLater(stock: LedgerSource | Awaited<ReturnType<typeof readStock>>, propertyId: string, asOf: string): string {
+  const year = Number(asOf.slice(0, 4))
+  const snapshot = snapshotFor(stock, propertyId, calendarYearPeriod(year))
+  const plantIds = new Set((snapshot.heatingPlants ?? []).map((p) => p.id))
+  const closed: readonly (ClosedForLedger & { propertyId: string })[] = stock.closedSettlements
+  const heating: readonly (ClosedForLedger & { plantId: string })[] = stock.closedHeatingSettlements
+  const statements = ledgerStatementsFor(snapshot, closed.filter((c) => c.propertyId === propertyId), heating.filter((c) => plantIds.has(c.plantId)), `${year + 1}-12-31`, propertyId)
+  return JSON.stringify([...laterPrepayments(snapshot, statements, asOf)])
+}
+
 // Je Objekt die Zeiträume mit Beginn 2024 und 2025 abgeschlossen (eingefrorener Stand aus `computeSettlement`), einige
 // davon versandt. Ein Teil der Zahlungen fehlt, damit es Rückstände gibt, über die die Abrechnungen entscheiden
 // (Abrechnungsreife, angerechnete Vorauszahlungen).
@@ -311,6 +323,7 @@ test('Mietkonto je Objekt: Versanddatum und Aufheben eines Abschlusses rechnen d
           if (before === fresh || before.startsWith('Fehler')) continue
           assert.equal(outcome(() => rentLedgerOfStock(stock, P, year, DAY)), before, `vorher: Startwert ${seed}, ${P}, ${year}`)
           assert.equal(outcome(() => rentLedgerOfStock(after, P, year, DAY)), fresh, `nachher: Startwert ${seed}, ${P}, ${year}`)
+          assert.equal(outcome(() => JSON.stringify([...laterPrepaymentsOfProperty(after, P, DAY)])), outcome(() => freshLater(after, P, DAY)), `Nachgezahltes: Startwert ${seed}, ${P}`)
           found++
         }
       }
@@ -334,6 +347,8 @@ test('Mietkonto je Objekt gleicht nach zufälligen Schreibvorgängen immer dem f
       for (const P of properties) {
         const at = `Startwert ${seed}, Schritt ${step} (${name}), ${P}, ${year}`
         assert.equal(outcome(() => rentLedgerOfStock(stock, P, year, DAY)), outcome(() => freshLedger(stock, P, year)), `Mietkonto: ${at}`)
+        const asOf = `${year}-${DAY.slice(5)}`
+        assert.equal(outcome(() => JSON.stringify([...laterPrepaymentsOfProperty(stock, P, asOf)])), outcome(() => freshLater(stock, P, asOf)), `Nachgezahltes: ${at}`)
         try {
           const value = rentLedgerOfStock(stock, P, year, DAY)
           if (last.get(`${P}:${year}`) === value) reused++
@@ -410,6 +425,7 @@ test('Gemerktes je Objekt gleicht nach zufälligen Schreibvorgängen immer dem f
         assert.equal(outcome(() => consumptionOfStock(stock, P, period, DAY)), outcome(() => consumptionOverview(snapshotFor(fresh, P, period), { asOf: DAY })), `Verbrauch: ${at}`)
         assert.equal(outcome(() => taxReportOfStock(stock, P, 2025, DAY)), outcome(() => taxReportFor(fresh, P, 2025, undefined, { asOf: DAY })), `Steuer: ${at}`)
         assert.equal(outcome(() => rentLedgerOfStock(stock, P, 2025, DAY)), outcome(() => freshLedger(fresh, P, 2025)), `Mietkonto: ${at}`)
+        assert.equal(outcome(() => JSON.stringify([...laterPrepaymentsOfProperty(stock, P, DAY)])), outcome(() => freshLater(fresh, P, DAY)), `Nachgezahltes: ${at}`)
       }
     }
   })

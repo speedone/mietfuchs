@@ -48,11 +48,28 @@ const exists = (uploadDir: string, file: string): boolean => {
 }
 const nameOf = (ctx: Context, file: string): string => ctx.uploads.get(file)?.originalName || file
 
+// Je Kontext einmal gebaut (#651): Die Liste fragt je Auswertung mehrmals nach Zwillingen und dem Ausschnitt ihres
+// Objekts; bei 26.000 Belegen und 190.000 Ablesungen kostete jede Frage einen Durchgang durch alles (2,3 s je Liste).
+// Der Kontext wird nach `contextOf` nicht verändert.
+const filesBySha = new WeakMap<Context, Map<string, string[]>>()
+const scopes = new WeakMap<Context, Map<string, ScopedStock>>()
+type ScopedStock = ReturnType<typeof narrowToProperty<Stock['units'][number], Stock['tenancies'][number], Stock['costItems'][number], Stock['meters'][number], Stock['readings'][number], Stock['payments'][number], Stock['closedSettlements'][number]>>
+
 // Andere Belege mit demselben Inhalt. Eine leere Prüfsumme (noch nicht nachgetragen) trifft nichts.
 function twinFilesOf(ctx: Context, file: string): string[] {
   const sha = ctx.uploads.get(file)?.sha256
   if (!sha) return []
-  return [...ctx.uploads.values()].filter((u) => u.file !== file && u.sha256 === sha).map((u) => u.file)
+  let index = filesBySha.get(ctx)
+  if (!index) {
+    index = new Map()
+    for (const u of ctx.uploads.values()) {
+      const list = index.get(u.sha256)
+      if (list) list.push(u.file)
+      else index.set(u.sha256, [u.file])
+    }
+    filesBySha.set(ctx, index)
+  }
+  return (index.get(sha) ?? []).filter((f) => f !== file)
 }
 
 // Die Rechnungsnummern der Auswertungen, die vor dieser angelegt wurden (Durchsicht PR 2): Doppel ist nur die spätere,
@@ -62,7 +79,14 @@ function earlierInvoices(ctx: Context, file: string): OtherInvoice[] {
   return ctx.invoices.filter((o) => o.order < own).map(({ order: _order, ...o }) => ({ ...o, originalName: nameOf(ctx, o.file) }))
 }
 
-const scopeOf = (ctx: Context, propertyId: string | null) => (propertyId ? narrowToProperty(ctx.stock, propertyId) : null)
+function scopeOf(ctx: Context, propertyId: string | null) {
+  if (!propertyId) return null
+  let byProperty = scopes.get(ctx)
+  if (!byProperty) scopes.set(ctx, (byProperty = new Map()))
+  let scoped = byProperty.get(propertyId)
+  if (!scoped) byProperty.set(propertyId, (scoped = narrowToProperty(ctx.stock, propertyId)))
+  return scoped
+}
 
 const twinNamesOf = (ctx: Context, file: string): Map<string, string> => new Map(twinFilesOf(ctx, file).map((f) => [f, nameOf(ctx, f)]))
 

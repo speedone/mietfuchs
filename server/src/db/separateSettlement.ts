@@ -33,11 +33,11 @@ import {
   hasOwnRhythm, heatingPeriodsEndingIn, isObjectPeriod, monthSpanText, plantRules, separateOwner, servesUnit, settledSeparately, type PlantWay,
 } from '../../../shared/heatingPeriod.ts'
 import { parsePeriodKey, periodContaining, periodLabel, periodMonths, periodOfKey, periodsBetween, previousPeriod, rulesOf, settlementDeadline } from '../../../shared/period.ts'
-import type { BillingPeriod, CostItem, HeatingPlant, PeriodEffect, PeriodKey, PeriodRules, PrepaymentEntry, SeparatePreview, Tenancy } from '../../../shared/types.ts'
+import type { BillingPeriod, CostItem, HeatingPlant, PeriodEffect, PeriodKey, PeriodRules, PrepaymentEntry, SeparatePreview, Tenancy, Unit } from '../../../shared/types.ts'
 import type { Database, Executor, Transaction } from './client.ts'
 import { dryRun, lostClaims, outcomeOf, shownEffects, type Outcome } from './dryRun.ts'
 import { monthsText, passedDeadlineText } from './periodChange.ts'
-import { readClosedSettlements, readCostItems, readHeatingPlants, readProperties, readStock, readTenancies, readUnits } from './read.ts'
+import { readClosedSettlements, readCostItems, readHeatingPlants, readProperties, readStock, readTenancies, readUnits, type StoredClosedSettlement } from './read.ts'
 import { tenancyMonths } from '../calc.ts'
 import { PeriodError } from './repository.ts'
 import { dropOpenHeatingLetters } from './letters.ts'
@@ -54,21 +54,29 @@ type Ctx = {
   today: string
 }
 
+// Aus dem gemerkten Bestand (#651): Die Liste der Anlagen fragt das je Anlage, und alle Abschlüsse samt eingefrorenem
+// Stand und alle Positionen jedes Mal aus der Datenbank zu lesen kostete bei 50 Objekten rund 1,5 s je Aufruf. In einer
+// Transaktion liest `readStock` frisch, wie vorher.
 async function contextOf(db: Executor, plantId: string, today: string): Promise<Ctx | null> {
-  const plant = (await readHeatingPlants(db)).find((p) => p.id === plantId)
+  const stock = await readStock(db)
+  // Der Bestand trägt die vollständigen Datensätze; sein Typ nennt für die Berechnung nur deren Ausschnitt.
+  const units: readonly Unit[] = stock.units
+  const closedSettlements: readonly StoredClosedSettlement[] = stock.closedSettlements
+  const costItems: readonly CostItem[] = stock.costItems
+  const plant = stock.heatingPlants.find((p) => p.id === plantId)
   if (!plant) return null
-  const objectRules = rulesOf((await readProperties(db)).find((p) => p.id === plant.propertyId))
-  const served = new Set((await readUnits(db)).filter((u) => u.propertyId === plant.propertyId && servesUnit(plant, u)).map((u) => u.id))
-  const closedP = (await readClosedSettlements(db)).filter((c) => c.propertyId === plant.propertyId).flatMap((c) => {
+  const objectRules = rulesOf(stock.properties.find((p) => p.id === plant.propertyId))
+  const served = new Set(units.filter((u) => u.propertyId === plant.propertyId && servesUnit(plant, u)).map((u) => u.id))
+  const closedP = closedSettlements.filter((c) => c.propertyId === plant.propertyId).flatMap((c) => {
     const p = periodOfKey(objectRules, c.period)
     return p ? [p] : []
   })
-  const closedH = new Set((await db.select({ period: closedHeatingSettlements.period }).from(closedHeatingSettlements).where(eq(closedHeatingSettlements.plantId, plantId))).map((r) => String(r.period)))
+  const closedH = new Set(stock.closedHeatingSettlements.filter((c) => c.plantId === plantId).map((c) => String(c.period)))
   return {
     plant, objectRules, rules: plantRules(plant, objectRules),
-    tenancies: (await readTenancies(db)).filter((t) => served.has(t.unitId)),
+    tenancies: stock.tenancies.filter((t) => served.has(t.unitId)),
     closedP, closedH,
-    items: (await readCostItems(db)).filter((c) => c.propertyId === plant.propertyId),
+    items: costItems.filter((c) => c.propertyId === plant.propertyId),
     today,
   }
 }
@@ -125,7 +133,7 @@ export type OpenHeatingSplit = { from: string; tenancies: { tenantName: string; 
 export async function openHeatingSplit(db: Executor, plantId: string, today: string): Promise<OpenHeatingSplit | null> {
   const c = await contextOf(db, plantId, today)
   if (!c) return null
-  return openSplitOf(c, new Map((await readUnits(db)).map((u) => [u.id, u.name])))
+  return openSplitOf(c, new Map((await readStock(db)).units.map((u) => [u.id, u.name])))
 }
 function openSplitOf(c: Ctx, unitNames: ReadonlyMap<string, string>): OpenHeatingSplit | null {
   const earliest = earliestMonth(c)

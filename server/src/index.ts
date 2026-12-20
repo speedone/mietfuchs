@@ -35,7 +35,7 @@ import { ClosedAtUnreadable } from './absorbedPrepayments.ts'
 import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor, TenancyStartMissing, type Snapshot } from './snapshot.ts'
 import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
-import { consumptionOfStock, offsetOpenOfStock, propertySliceOf, rentLedgerOfStock, settlementOfStock, taxReportOfStock } from './propertyMemo.ts'
+import { consumptionOfStock, laterPrepaymentsOfProperty, offsetOpenOfStock, propertySliceOf, rentLedgerOfStock, settlementOfStock, taxReportOfStock } from './propertyMemo.ts'
 import { calendarYearPeriod, isCalendarRules, nextPeriod, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
 import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer, type PrepaymentAnswer } from './closeQuestion.ts'
@@ -1973,16 +1973,11 @@ function computeLedgerFacts(stock: Stock, asOf: string): LedgerFacts {
   const year = Number(asOf.slice(0, 4))
   for (const property of stock.properties) {
     try {
-      const span = calendarYearPeriod(year)
-      const snapshot = snapshotFor(stock, property.id, span)
-      const plantIds = new Set((snapshot.heatingPlants ?? []).map((p) => p.id))
-      const closed = closedOfStock.filter((c) => c.propertyId === property.id)
-      const closedHeating = closedHeatingOfStock.filter((c) => plantIds.has(c.plantId))
-      // Bis zum Ende des Folgejahrs, damit auch ein vor seinem Ende abgeschlossener Zeitraum dabei ist.
-      const statements = ledgerStatementsFor(snapshot, closed, closedHeating, `${year + 1}-12-31`, property.id)
-      for (const [key, cents] of laterPrepayments(snapshot, statements, asOf)) out.set(key, cents)
-      // Der Rückstand dagegen wie im Mietkonto und im Kontoauszug (`currentArrearsOf`).
-      const ledger = rentLedger(snapshot, { asOf, statements: ledgerStatementsOfYear(stock, snapshot, property.id, span) })
+      // #651: je Objekt gemerkt am Ausschnitt (propertyMemo.ts); ein Schreiben an einem anderen Objekt rechnet nur dieses
+      // neu. Bis zum Ende des Folgejahrs, damit auch ein vor seinem Ende abgeschlossener Zeitraum dabei ist.
+      for (const [key, cents] of laterPrepaymentsOfProperty(stock, property.id, asOf)) out.set(key, cents)
+      // Der Rückstand dagegen wie im Mietkonto und im Kontoauszug (`currentArrearsOf`), dasselbe Gemerkte wie die Seite.
+      const ledger = rentLedgerOfStock(stock, property.id, year, asOf)
       for (const [tenancyId, a] of currentArrearsOf(ledger)) if (a.arrearsCents > 0) arrears.set(tenancyId, a.arrearsCents)
     } catch (e) {
       if (!(e instanceof TenancyStartMissing)) console.error(`Nachgezahlte Vorauszahlungen für Objekt ${property.id} nicht berechnet: ${e instanceof Error ? e.message : String(e)}`)
@@ -3228,8 +3223,11 @@ async function tenancyEndsOf(db: Executor, tenancies: readonly Pick<Tenancy, 'id
   const out: Record<string, TenancyEnd> = {}
   // #1038: der Monat nach den Terminen der Vorlage, wie im Anschreiben
   const months = open === null ? undefined : effectiveLetterDates(await readInstallationLetterDates(db), await readPropertyLetterDates(db, open.propertyId)).adjustFromMonths
+  // #651: einmal nachschlagbar statt je Mieter alle Mietverhältnisse der Installation; wie `find` gilt das erste
+  const endOf = new Map<string, string | null | undefined>()
+  for (const t of tenancies) if (!endOf.has(t.id)) endOf.set(t.id, t.end)
   for (const st of statements) {
-    const end = tenancies.find((t) => t.id === st.tenancyId)?.end ?? null
+    const end = endOf.get(st.tenancyId) ?? null
     if (end === null) continue
     if (open === null) { out[st.tenancyId] = { end, from: null }; continue }
     const mine = own[st.tenancyId]?.adjustment ?? null
@@ -3249,8 +3247,9 @@ app.get('/api/settlement-overview', async (req, res) => {
   if (only !== 'all' && only !== 'credit' && only !== 'backPayment') return res.status(400).json({ error: 'Das Ergebnis ist „all“, „credit“ oder „backPayment“ (Angabe result).' })
   const complete = await readData(async (db) => {
     const stock = await readStock(db)
-    const closedAll = await readClosedSettlements(db)
-    const closedHeating = await readClosedHeatingSettlements(db)
+    // #651: die Abschlüsse aus dem Bestand (dieselben Leser), nicht je Aufruf neu samt eingefrorenem Stand aus der Datenbank
+    const closedAll: readonly StoredClosedSettlement[] = stock.closedSettlements
+    const closedHeating: readonly StoredClosedHeatingSettlement[] = stock.closedHeatingSettlements
     const day = today()
     const targets: { property: Property, period: BillingPeriod | null }[] = []
     let year: number
@@ -3396,8 +3395,11 @@ async function openLetters(db: Executor, s: Parameters<typeof lettersOf>[0], tar
     const ids = Object.entries(own).flatMap(([id, l]) => (l.offset === true ? [id] : []))
     return ids.length === 0 ? undefined : await openBaseRent(ids)
   })()
-  return lettersFor(db, s, { settings: storedSettings, property, tenancies: stock?.tenancies ?? await readTenancies(db), units: roomView(stock?.units ?? await readUnits(db)).units, costItems: stock?.costItems ?? await readCostItems(db), deposits: await readDepositEntries(db), doc, asOf: day, ...(open ? { openBaseRent: () => open } : {}) }, conflicts)
+  return lettersFor(db, s, { settings: storedSettings, property, tenancies: stock?.tenancies ?? await readTenancies(db), units: stock ? letterUnitsOf(stock) : roomView(await readUnits(db)).units, costItems: stock?.costItems ?? await readCostItems(db), deposits: await readDepositEntries(db), doc, asOf: day, ...(open ? { openBaseRent: () => open } : {}) }, conflicts)
 }
+// #651: die Wohnungen in der Sicht der Rechnung einmal je Bestand und eingefroren, damit `lettersOf` seinen Index über die
+// Objekte der Übersicht hinweg wiederverwendet (shared/letter.ts).
+const letterUnitsOf = (stock: Stock) => onStock(stock, 'letterUnits', () => Object.freeze(roomView(stock.units).units))
 
 // Das Anschreiben einer abgeschlossenen Abrechnung ist das eingefrorene. Wurde sie vor #415
 // abgeschlossen, hat sie keines, und es entsteht auch keines (Durchsicht S1): Was zugestellt wurde,
