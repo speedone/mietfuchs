@@ -121,4 +121,13 @@ test('Kann weg: Erstattung einer Kleinreparatur 2024 gezahlt: ab 01.01.2032; off
   } finally {
     s.stop()
   }
+  // Integrationsdurchsicht 0.27: zu viel gezahlt hält den Ordner ebenso, denn der Vermieter schuldet die Erstattung.
+  const over = await setup('2035-01-02', '2022-05-10')
+  try {
+    const id = await withRepair(over.s, over.gone)
+    await post(over.s, '/api/payments', { tenancyId: over.gone.id, date: '2024-02-01', amountCents: 6000, kind: 'tenantClaim', designatedClaim: `kleinreparatur:${id}` })
+    assert.deepEqual(await over.s.api<Discardable[]>('/api/archive/discardable'), [], 'zu viel gezahlt, zu erstatten')
+  } finally {
+    over.s.stop()
+  }
 })

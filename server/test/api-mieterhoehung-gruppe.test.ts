@@ -1,5 +1,5 @@
-// Mieterhöhung für eine Gruppe von Wohnungen über die Routen (#1044): Auswahl ohne die Wohnungen der Gruppe, je Mitglied
-// der Plan des Fensters, die Sperre gegen eine Wohnung der Gruppe als Vergleich, Anlegen aller Entwürfe in einem
+// Mieterhöhung für eine Gruppe von Wohnungen über die Routen (#1044): Auswahl samt den Wohnungen der Gruppe, je Mitglied
+// der Plan des Fensters, die Sperre des Mitglieds, dessen eigene Wohnung Vergleichswohnung ist, Anlegen aller Entwürfe in einem
 // Schritt (alle oder keiner, ein Eintrag im Verlauf). Server mit NKA_DATA_DIR auf einem Wegwerf-Ordner (startServerIn
 // setzt CI, NKA_UPDATE_URL und NKA_HOST).
 import { test } from 'node:test'
@@ -38,11 +38,12 @@ test('#1044 Gruppe: Auswahl, Plan je Mitglied wie das Fenster, Sperre, Anlegen a
     await tenancy(a, c1, 'Vergleich 1', 67100)
     await tenancy(b, c2, 'Vergleich 2', 69300)
 
-    // Auswahl: die Wohnungen der Gruppe stehen unter „nicht angeboten“
+    // Auswahl: die Wohnungen der Gruppe sind angeboten (Rückmeldung #1041), gekennzeichnet, auch die des ersten Mitglieds
+    // (Durchsicht S1: an ihm misst die Auswahl nur Objekt und Fläche)
     const offer = await s.api<RentComparableOffer>(`/api/rent-increase-group/comparables?tenancies=${t1.id},${t2.id},${t3.id}`)
-    assert.deepEqual(offer.candidates.map((c) => c.unitId).sort(), [c1.id, c2.id].sort())
-    assert.deepEqual(offer.skipped.map((x) => x.unitId).sort(), [u2.id, u3.id].sort())
-    assert.ok(offer.skipped.every((x) => x.reason.startsWith('Gehört zu dieser Gruppe')))
+    assert.deepEqual(offer.candidates.map((c) => c.unitId).sort(), [c1.id, c2.id, u1.id, u2.id, u3.id].sort())
+    assert.deepEqual(offer.candidates.filter((c) => c.groupMember === true).map((c) => c.unitId).sort(), [u1.id, u2.id, u3.id].sort())
+    assert.deepEqual(offer.skipped, [])
 
     const comparable = (unitId: string | null, perM2: number) => ({ address: 'Gartenweg 1, 12345 Musterstadt', location: 'DG', areaM2: 61, centsPerM2: perM2, ...(unitId ? { unitId } : {}) })
     const comparables = [comparable(c1.id, 1100), comparable(c2.id, 1100), comparable(null, 1150)]
@@ -54,7 +55,7 @@ test('#1044 Gruppe: Auswahl, Plan je Mitglied wie das Fenster, Sperre, Anlegen a
     const letterByProperty = { [a.id]: { qualifiedSurvey: 'no', qualified: null, severalLandlords: false, allLandlordsNamed: true }, [b.id]: { qualifiedSurvey: 'no', qualified: null, severalLandlords: true, allLandlordsNamed: true } }
 
     const plan = await post<RentIncreaseGroupPlan>('/api/rent-increase-group/plan', { shared, members, letter })
-    assert.equal(plan.problem, null)
+    assert.deepEqual(plan.members.map((m) => m.comparableProblem), [null, null, null])
     assert.deepEqual(plan.members.map((m) => m.tenancyId), [t1.id, t2.id, t3.id])
     // Je Mitglied gleich dem Fenster mit demselben ausdrücklichen Zugang
     for (const [i, m] of plan.members.entries()) {
@@ -71,15 +72,17 @@ test('#1044 Gruppe: Auswahl, Plan je Mitglied wie das Fenster, Sperre, Anlegen a
     assert.deepEqual(Object.keys(plan.senders).sort(), [a.id, b.id].sort())
     assert.ok(plan.senders[a.id], 'Name des Vermieters fehlt')
 
-    // Sperre: eine Wohnung der Gruppe als Vergleich; abgehakt (kein Schreiben) ist sie wieder erlaubt
+    // Eine Wohnung der Gruppe als Vergleich: Die anderen Mitglieder gehen, gesperrt ist nur das Schreiben für Ben Kurz,
+    // dessen eigene Wohnung genannt ist; mit ihm angehakt legt das Anlegen nichts an
     const withMember = { ...letter, comparables: [comparable(u2.id, 1100), comparables[1], comparables[2]] }
     const blocked = await post<RentIncreaseGroupPlan>('/api/rent-increase-group/plan', { shared, members, letter: withMember })
-    assert.match(blocked.problem ?? '', /Vergleichswohnung 1 \(Haus A, OG\) gehört selbst zu dieser Gruppe/)
-    const unchecked = await post<RentIncreaseGroupPlan>('/api/rent-increase-group/plan', { shared, members: [members[0], member(t2, { include: false }), members[2]], letter: withMember })
-    assert.equal(unchecked.problem, null)
+    assert.equal('problem' in blocked, false)
+    assert.deepEqual(blocked.members.map((m) => m.comparableProblem), [null,
+      'Die eigene Wohnung ist eine der Vergleichswohnungen (Vergleichswohnung 1: Haus A, OG). Legen Sie dieses Schreiben einzeln mit anderen Vergleichswohnungen an.', null])
     const refused = await raw('/api/rent-increase-group', { shared, members: members.map((m, i) => ({ ...m, token: blocked.members[i]?.plan.token })), letter: withMember, letterByProperty })
     assert.equal(refused.status, 400)
-    assert.match(((await refused.json()) as { error: string }).error, /gehört selbst zu dieser Gruppe/)
+    assert.match(((await refused.json()) as { error: string }).error, /^Ben Kurz: Die eigene Wohnung ist eine der Vergleichswohnungen/)
+    for (const t of [t1, t2, t3]) assert.deepEqual(await s.api<RentIncreaseView[]>(`/api/tenancies/${t.id}/rent-increases`), [], t.tenantName)
 
     // Qualifizierter Mietspiegel: seine Angaben gehören je Wohnung ins Schreiben, nicht in der Gruppe
     const qualified = await raw('/api/rent-increase-group', { shared, members: members.map((m, i) => ({ ...m, token: plan.members[i]?.plan.token })), letter, letterByProperty: { ...letterByProperty, [b.id]: { ...letterByProperty[b.id], qualifiedSurvey: 'yes' } } })
@@ -170,6 +173,63 @@ test('#1044 Fenster eines Mietverhältnisses: die eigene Wohnung als Vergleichsw
     assert.equal(res.status, 400)
     assert.match(((await res.json()) as { error: string }).error, /Vergleichswohnung 2 \(Haus A, EG\) ist die Wohnung dieses Mietverhältnisses/)
     assert.deepEqual(await s.api<RentIncreaseView[]>(`/api/tenancies/${t.id}/rent-increases`), [])
+  } finally {
+    s.stop()
+    fs.rmSync(dataDir, { recursive: true, force: true })
+  }
+})
+
+// Rückmeldung zu #1041 (60 Wohnungen in einem Haus): Die Vergleichswohnungen kommen aus derselben Gruppe. Genannt wird
+// die laufende Miete der Wohnung (Auswahl), auch wenn sie in derselben Runde steigt; das Mitglied, dessen eigene Wohnung
+// genannt ist, bekommt sein Schreiben einzeln mit anderen Vergleichswohnungen.
+test('#1044 Vergleichswohnungen aus der Gruppe: die anderen Mitglieder werden angelegt, das eigene Schreiben geht einzeln', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  const s = await startServerIn(dataDir, { NKA_TEST_TODAY: '2026-11-20' })
+  const raw = (url: string, body: unknown) => fetch(`${s.base}${url}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const post = async <T>(url: string, body: unknown): Promise<T> => {
+    const res = await raw(url, body)
+    assert.ok(res.ok, `${url}: ${res.status} ${await res.clone().text()}`)
+    return res.json() as Promise<T>
+  }
+  try {
+    const a = await post<Property>('/api/properties', { name: 'Haus A', kind: 'mfh', address: 'Gartenweg 1\n12345 Musterstadt', landlordName: 'Vera Vermieter', rentCapReduced: false, state: 'BY' })
+    const unit = (name: string) => post<Unit>(`/api/units?property=${a.id}`, { name, areaM2: 60, participates: true, floor: name })
+    const tenancy = (u: Unit, tenantName: string, cents: number) => post<Tenancy>(`/api/tenancies?property=${a.id}`, { ...BASE, unitId: u.id, tenantName, start: '2020-01-01', rentKind: 'free', baseRents: [{ from: '2020-01', monthlyCents: cents, reason: 'agreement' }] })
+    const [u1, u2, u3, u4] = [await unit('EG'), await unit('1. OG'), await unit('2. OG'), await unit('DG')]
+    const t1 = await tenancy(u1, 'Anna Roth', 48000)
+    const t2 = await tenancy(u2, 'Ben Kurz', 48000)
+    const t3 = await tenancy(u3, 'Cem Ay', 66000)
+    const t4 = await tenancy(u4, 'Dora Lenz', 69000)
+    const offer = await s.api<RentComparableOffer>(`/api/rent-increase-group/comparables?tenancies=${t1.id},${t2.id},${t3.id},${t4.id}`)
+    const take = (u: Unit) => {
+      const c = offer.candidates.find((x) => x.unitId === u.id) ?? assert.fail(`${u.name} nicht angeboten`)
+      assert.equal(c.groupMember, true, u.name)
+      return { address: c.address, location: c.location, areaM2: c.areaM2, centsPerM2: c.centsPerM2, unitId: c.unitId }
+    }
+    // Die laufende Miete: 660,00 € und 690,00 € auf 60 m²
+    const comparables = [take(u3), take(u4), { address: 'Vergleichsweg 3, 12345 Musterstadt', location: 'EG', areaM2: 60, centsPerM2: 1150 }]
+    assert.deepEqual(comparables.slice(0, 2).map((c) => c.centsPerM2), [1100, 1150])
+    const shared = { receivedOn: null, ...CONFIRMED, rentCaps: { [a.id]: 'no' }, comparisonCentsPerM2: 1100 }
+    const letter = { comparables, allTenantsNamed: true, extraParagraph: '' }
+    const letterByProperty = { [a.id]: { qualifiedSurvey: 'no', qualified: null, severalLandlords: false, allLandlordsNamed: true } }
+    const all = [t1, t2, t3, t4].map((t) => ({ tenancyId: t.id, features: [], include: true }))
+    const plan = await post<RentIncreaseGroupPlan>('/api/rent-increase-group/plan', { shared, members: all, letter })
+    assert.deepEqual(plan.members.map((m) => m.comparableProblem === null), [true, true, false, false])
+    // Cem und Dora abgehakt: Anna und Ben werden angelegt
+    const members = all.map((m, i) => ({ ...m, include: i < 2, token: plan.members[i]?.plan.token }))
+    const res = await raw('/api/rent-increase-group', { shared, members, letter, letterByProperty })
+    assert.equal(res.status, 201, await res.clone().text())
+    const { created } = (await res.json()) as { created: RentIncreaseView[] }
+    assert.deepEqual(created.map((d) => d.tenancyId), [t1.id, t2.id])
+    for (const d of created) assert.deepEqual(d.basis.letter.comparables, comparables)
+    // Cems eigenes Schreiben einzeln: Annas Wohnung (ihr Entwurf ist offen) dient ihm als Vergleich
+    const request = { kind: 'comparison', ...CONFIRMED, rentCap: 'no', comparisonCentsPerM2: 1200 }
+    const single = await post<{ token: string }>(`/api/tenancies/${t3.id}/rent-increase/plan?property=${a.id}`, request)
+    const own = await raw(`/api/tenancies/${t3.id}/rent-increases?property=${a.id}`, {
+      request, token: single.token,
+      letter: { justification: 'comparables', comparables: [{ ...comparables[2] }, take(u4), { address: 'Gartenweg 1, 12345 Musterstadt', location: 'EG', areaM2: 60, centsPerM2: 800, unitId: u1.id }], qualifiedSurvey: 'no', recipientName: 'Cem Ay', severalLandlords: false, allLandlordsNamed: true, allTenantsNamed: true, extraParagraph: '' },
+    })
+    assert.equal(own.status, 201, await own.clone().text())
   } finally {
     s.stop()
     fs.rmSync(dataDir, { recursive: true, force: true })

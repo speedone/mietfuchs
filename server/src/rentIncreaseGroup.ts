@@ -48,11 +48,6 @@ export function groupMemberLetter(letter: RentIncreaseGroupLetter, byProperty: P
   }
 }
 
-// Die Wohnungen der Mitglieder, die ein Schreiben bekommen (Gegenprüfung S4): Nur deren Miete steigt in dieser Runde.
-export function includedUnits<U>(members: readonly { unit: U; include: boolean }[]): U[] {
-  return members.filter((m) => m.include).map((m) => m.unit)
-}
-
 type MemberContext = Omit<RentIncreaseInput, 'today' | 'request'>
 
 // Der Plan eines Mitglieds: ohne gemeinsamen Zugang der früheste, wie in der Übersicht (#1067).
@@ -71,30 +66,26 @@ const unitLabel = (u: Pick<Unit, 'name' | 'propertyId'>, properties: readonly Pi
   return name === '' ? u.name : `${name}, ${u.name}`
 }
 
-// Sperre (Entwurf Abschnitt 3, eine Regel von Mietfuchs): Keine Wohnung der Gruppe dient in derselben Runde als
-// Vergleichswohnung, auch nicht ein Zimmer einer Wohnung der Gruppe oder die Wohnung eines Zimmers der Gruppe. Erkannt
-// wird nur, was „Aus Ihrem Bestand“ übernommen ist (`unitId`); von Hand eingegebene Wohnungen kennt Mietfuchs nicht.
-// Die Wohnungen, die als Vergleich ausscheiden: die der Gruppe, die Wohnung eines Zimmers der Gruppe, die Zimmer einer
-// Wohnung der Gruppe. Auch die Auswahl „Aus Ihrem Bestand“ nimmt sie heraus (rentComparables.ts, `groupUnitIds`).
-export function groupTakenUnitIds(members: readonly Pick<Unit, 'id' | 'parentUnitId'>[], units: readonly Pick<Unit, 'id' | 'parentUnitId'>[]): Set<string> {
-  const ids = new Set(members.map((m) => m.id))
-  const taken = new Set(ids)
-  for (const m of members) if (m.parentUnitId) taken.add(m.parentUnitId)
-  for (const u of units) if (u.parentUnitId && ids.has(u.parentUnitId)) taken.add(u.id)
-  return taken
-}
+// Die eigene Wohnung als Vergleichswohnung (Entwurf Abschnitt 3, Nachtrag nach der Rückmeldung zu #1041): Eine Wohnung
+// der Gruppe dient den anderen Mitgliedern als Vergleich (§ 558a Abs. 2 Nr. 4 BGB schließt Wohnungen des Vermieters und
+// desselben Hauses nicht aus; genannt wird ihre laufende Miete, die eigene Erhöhung wirkt erst nach dem Zugang,
+// § 558b Abs. 1 BGB). Sich selbst dient sie nicht: Gesperrt ist das Schreiben des Mitglieds, dessen eigene Wohnung, ein
+// Zimmer davon oder die Wohnung seines Zimmers unter den drei steht; die übrigen gehen. Erkannt wird nur, was „Aus Ihrem
+// Bestand“ übernommen ist (`unitId`); von Hand eingegebene Wohnungen kennt Mietfuchs nicht.
 // `single`: das Fenster eines Mietverhältnisses (eine Wohnung, keine Gruppe).
-export function groupComparableProblem(comparables: readonly RentComparable[], members: readonly Pick<Unit, 'id' | 'parentUnitId'>[], units: readonly Pick<Unit, 'id' | 'name' | 'propertyId' | 'parentUnitId'>[], properties: readonly Pick<Property, 'id' | 'name'>[], mode: 'group' | 'single' = 'group'): string | null {
-  const taken = groupTakenUnitIds(members, units)
+export function ownComparableProblem(comparables: readonly RentComparable[], own: Pick<Unit, 'id' | 'parentUnitId'>, units: readonly Pick<Unit, 'id' | 'name' | 'propertyId' | 'parentUnitId'>[], properties: readonly Pick<Property, 'id' | 'name'>[], mode: 'group' | 'single' = 'group'): string | null {
+  const related = (id: string): boolean => id === own.parentUnitId || units.some((u) => u.id === id && u.parentUnitId === own.id)
   for (const [i, c] of comparables.entries()) {
-    if (!c.unitId || !taken.has(c.unitId)) continue
+    if (!c.unitId || (c.unitId !== own.id && !related(c.unitId))) continue
     const u = units.find((x) => x.id === c.unitId)
     const label = u ? unitLabel(u, properties) : 'Wohnung aus Ihrem Bestand'
     if (mode === 'single') return `Die Vergleichswohnung ${i + 1} (${label}) ist die Wohnung dieses Mietverhältnisses oder hängt mit ihr zusammen. Sie dient nicht als Vergleich für sich selbst; wählen Sie eine andere.`
-    return `Die Vergleichswohnung ${i + 1} (${label}) gehört selbst zu dieser Gruppe. Eine Wohnung, deren Miete in derselben Runde steigt, dient nicht als Vergleich; wählen Sie eine andere.`
+    if (c.unitId === own.id) return `Die eigene Wohnung ist eine der Vergleichswohnungen (Vergleichswohnung ${i + 1}: ${label}). ${ALONE}`
+    return `Die Vergleichswohnung ${i + 1} (${label}) hängt mit der eigenen Wohnung zusammen (Zimmer und Wohnung). ${ALONE}`
   }
   return null
 }
+const ALONE = 'Legen Sie dieses Schreiben einzeln mit anderen Vergleichswohnungen an.'
 
 const isRoom = (u: Pick<Unit, 'parentUnitId'>): boolean => u.parentUnitId != null && u.parentUnitId !== ''
 
