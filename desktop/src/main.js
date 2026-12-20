@@ -377,6 +377,13 @@ function enqueue(job) {
 let certRejected = false
 // Schon einmal still neu geladen, weil dem Rechner kurz Mittel fehlten (loadFailure in pairing.js)
 let shortageRetried = false
+// Der Zeitgeber dieses stillen Neuladens, damit ein späteres Laden oder Trennen ihn abbricht
+/** @type {ReturnType<typeof setTimeout> | null} */
+let shortageTimer = null
+const cancelShortageRetry = () => {
+  if (shortageTimer) clearTimeout(shortageTimer)
+  shortageTimer = null
+}
 // Der Versionshinweis höchstens einmal je Start
 let versionChecked = false
 // Höchstens eine Rückfrage zugleich (Laden scheitert oft mehrfach hintereinander)
@@ -423,9 +430,13 @@ async function openRemote(retry = false) {
   const win = mainWindow
   if (!win || !remote || quitting) return
   certRejected = false
+  cancelShortageRetry()
   if (!retry) shortageRetried = false
   try {
     await win.loadURL(remote.origin)
+    // Geladen (did-finish-load des Hauptrahmens; bei einem Fehler wirft loadURL): Ein späterer Engpass des Rechners
+    // darf wieder einmal still neu laden. Nicht am Ereignis selbst, weil Chromium auch eine Fehlerseite fertig lädt.
+    shortageRetried = false
   } catch (err) {
     windowLog(`Laden von ${remote?.origin} gescheitert: ${err}`)
     return
@@ -539,6 +550,7 @@ async function connectRemote(address, code) {
 async function disconnectRemote() {
   const current = remote
   if (!current) return
+  cancelShortageRetry()
   await remoteFetch(current, `/api/auth/devices/${encodeURIComponent(current.deviceId)}`, { method: 'DELETE', timeoutMs: 3000, ca: trustAnchors() })
     .then((answer) => windowLog(`Gerät am Server entfernen: ${answer.status}`))
     .catch((err) => windowLog(`Gerät am Server entfernen gescheitert: ${err}`))
@@ -596,7 +608,11 @@ function createWindow() {
     if (reason === 'retry') {
       // Dem Rechner fehlten kurz Mittel für die Verbindung, der Server war nie gefragt: einmal neu, dann erst fragen
       shortageRetried = true
-      setTimeout(() => void openRemote(true), 1000)
+      cancelShortageRetry()
+      shortageTimer = setTimeout(() => {
+        shortageTimer = null
+        void openRemote(true)
+      }, 1000)
       return
     }
     void remoteTrouble(reason)

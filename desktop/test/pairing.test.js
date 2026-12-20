@@ -344,6 +344,9 @@ test('Laden gescheitert: Grund der Rückfrage, einmal still neu bei knappen Mitt
   assert.equal(loadFailure(-176, { ...pinned, retried: true }), 'unreachable')
   // Ein schon abgelehntes Zertifikat bleibt der Grund
   assert.equal(loadFailure(-176, { ...pinned, certRejected: true }), 'cert')
+  // Auch hinter einem Proxy (`system`) einmal neu; ein abgelehntes Zertifikat bleibt dort `untrusted`, neu geladen oder nicht
+  assert.equal(loadFailure(-176, { ...pinned, trust: 'system' }), 'retry')
+  assert.equal(loadFailure(-202, { ...pinned, trust: 'system', retried: true }), 'untrusted')
 })
 
 test('JSON: lesbar oder null', () => {

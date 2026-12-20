@@ -165,6 +165,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   wenn ein Mieter eine Nummer hat; ohne Nummer bleiben die Dateien wie bisher. Nach dem Abschluss gilt die Nummer des
   eingefrorenen Anschreibens.
 
+### Behoben
+
+- Programmfenster im Heimnetz: Ein kurzer Engpass auf dem eigenen Rechner meldet nicht mehr sofort „nicht erreichbar“,
+  das Programmfenster lädt die Seite einmal still neu.
+
 ## [0.26.0] – 2026-12-19
 
 ### Hinzugefügt
