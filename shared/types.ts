@@ -389,6 +389,8 @@ export type RentComparableCandidate = {
   equipment: string
   // #1041: Für diese Wohnung ist selbst ein Verlangen offen (Entwurf oder versandt ohne Antwort).
   increaseOpen: boolean
+  // #1044: in der Auswahl einer Gruppe die Wohnung eines Mitglieds; genannt wird ihre laufende Miete
+  groupMember?: true
 }
 // Eine vermietete Wohnung, die nicht angeboten wird, mit dem Grund als Satz (Inklusivmiete, keine Fläche, keine Kaltmiete).
 export type RentComparableSkipped = { unitId: string; label: string; reason: string }
@@ -651,12 +653,12 @@ export type RentIncreaseGroupMember = {
 // Was am Ort oder am Absender hängt, gilt je Objekt der Gruppe (Gegenprüfung M1, M2): qualifizierter Mietspiegel
 // (§ 558a Abs. 3 BGB) und die Angaben zu den Vermietern.
 export type RentIncreaseGroupPropertyLetter = Pick<RentIncreaseLetterInput, 'qualifiedSurvey' | 'qualified' | 'severalLandlords' | 'allLandlordsNamed'>
-// Antwort von POST /api/rent-increase-group/plan: `problem` sperrt die ganze Gruppe (eine Wohnung der Gruppe als
-// Vergleichswohnung, eine ungleiche Gruppe), sonst je Mitglied der Plan mit Marke.
+// Antwort von POST /api/rent-increase-group/plan: je Mitglied der Plan mit Marke (eine ungleiche Gruppe gibt 400).
 // `senders`: je Objekt der Gruppe der Satz, wenn Name des Vermieters und Briefpapier fehlen (`rentSenderWarning`; die
 // Bestätigung zum Briefkopf ist dann nicht verlangt), sonst `null`.
 // `open`: Für das Mitglied ist schon ein Verlangen offen (das Anlegen lehnte es ab).
-export type RentIncreaseGroupPlan = { problem: string | null; members: { tenancyId: string; plan: RentIncreasePlanView; open: boolean }[]; senders: Record<string, string | null> }
+// `comparableProblem`: Die eigene Wohnung des Mitglieds ist eine der Vergleichswohnungen; sein Schreiben geht nur einzeln.
+export type RentIncreaseGroupPlan = { members: { tenancyId: string; plan: RentIncreasePlanView; open: boolean; comparableProblem: string | null }[]; senders: Record<string, string | null> }
 // Übersicht der Mieterhöhungen (#1067, Entwurf docs/superpowers/specs/2026-12-20-mieterhoehung-uebersicht-design.md,
 // `GET /api/rent-increase-overview`, server/src/rentIncreaseOverview.ts): je laufendem Mietverhältnis über Wohnraum der
 // Plan zum frühesten Zugang (`planEarliestRentIncrease`, dieselbe Rechnung wie das Fenster „Mieterhöhung“), mit den

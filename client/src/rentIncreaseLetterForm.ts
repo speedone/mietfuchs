@@ -281,8 +281,8 @@ export function comparableUnitOptions(offer: readonly RentComparableCandidate[] 
     if (taken.has(c.unitId) && c.unitId !== own) continue
     // Der Ort steht dabei (Gemeinde, § 558 Abs. 2 BGB), und seit wann die Miete gilt (letzte sechs Jahre); Durchsicht S2, S5.
     const where = [c.sameProperty ? 'dieses Objekt' : c.propertyName, c.address === '' ? 'ohne Anschrift' : c.address].filter((x) => x !== '').join(', ')
-    // #1041: Ist für die Wohnung selbst ein Verlangen offen, sagt es die Option.
-    out.push({ value: c.unitId, label: `${c.unitName} (${where}): ${areaText(c.areaM2)} m², ${fmtEuro(c.centsPerM2)} je m² seit ${sinceText(c.rentSince)}${c.increaseOpen ? ' · eigene Mieterhöhung offen' : ''}` })
+    // #1041: Ist für die Wohnung selbst ein Verlangen offen, sagt es die Option; #1044: ebenso, wenn sie zur Gruppe gehört.
+    out.push({ value: c.unitId, label: `${c.unitName} (${where}): ${areaText(c.areaM2)} m², ${fmtEuro(c.centsPerM2)} je m² seit ${sinceText(c.rentSince)}${c.increaseOpen ? ' · eigene Mieterhöhung offen' : ''}${c.groupMember ? ' · gehört zu dieser Gruppe' : ''}` })
   }
   return out
 }
