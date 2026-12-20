@@ -166,10 +166,17 @@ test('#1044 Gruppe: Auswahl in der Übersicht, Ergebnis je Wohnung, alle in eine
   const result = within(drawer).getByRole('table', { name: 'Ergebnis je Wohnung' })
   const line = (name: string) => within(result).getByText(`A, ${name}`).closest('tr') ?? result
   await vi.waitFor(() => expect(line('W1').textContent).toContain(`+ ${fmtEuro(5000)} auf ${fmtEuro(55000)}`), SLOW)
-  // Durchsicht S4: Der gesperrte Knopf nennt seinen Grund
+  // Durchsicht S4: Der gesperrte Knopf nennt seinen Grund. Geprüft an einer Sperre, die bleibt (keine Zeile angehakt);
+  // „Wird neu gerechnet …“ allein ist ein Zwischenstand und verschwindet, sobald die Rechnung antwortet.
+  const rowBox = (name: string) => within(line(name)).getByRole('checkbox') as HTMLInputElement
+  fireEvent.click(rowBox('W1'))
+  fireEvent.click(rowBox('W2'))
   const early = within(drawer).getByRole('button', { name: /Schreiben als Entwurf anlegen$/ })
+  await vi.waitFor(() => expect(document.getElementById(early.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/^Keine Zeile ist zum Anlegen angehakt/), SLOW)
   expect((early as HTMLButtonElement).disabled).toBe(true)
-  expect(document.getElementById(early.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/\S/)
+  fireEvent.click(rowBox('W1'))
+  fireEvent.click(rowBox('W2'))
+  await vi.waitFor(() => expect(rowBox('W1').checked && rowBox('W2').checked).toBe(true), SLOW)
   expect(line('W3').textContent).toContain('Nicht möglich')
   expect(line('W3').textContent).toContain('Die Vergleichsmiete liegt nicht über der bisherigen Miete.')
   expect((within(line('W3')).getByRole('checkbox') as HTMLInputElement).disabled).toBe(true)
