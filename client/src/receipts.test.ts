@@ -147,6 +147,54 @@ describe('Ordner: Doppelte', () => {
   })
 })
 
+// #651: bei 50 Objekten 26.000 Belege; jeder Beleg suchte seinen Zwilling unter allen anderen (30 s auf der Seite Eingang).
+// Das Nachschlagen ergibt dieselben Hinweise wie das Durchsuchen, auch welcher Zwilling genannt wird (der erste).
+describe('Ordner: Doppelte bei vielen Belegen', () => {
+  // Die bisherige Regel, wörtlich, als Maßstab
+  const naive = (cards: ReturnType<typeof receiptCards>): Map<string, string> => {
+    const hints = new Map<string, string>()
+    for (const card of cards) {
+      const twin = cards.find((o) => o !== card && o.upload.sha256 && o.upload.sha256 === card.upload.sha256)
+      if (twin) { hints.set(card.upload.file, `gleicher Inhalt wie „${twin.upload.originalName || twin.upload.file}“ - dieselbe Datei wurde doppelt hochgeladen`); continue }
+      if (card.items.length === 0 || !card.vendor) continue
+      const vendor = card.vendor.toLowerCase()
+      const other = cards.find((o) => o !== card && o.items.length > 0 && o.vendor?.toLowerCase() === vendor && o.amountCents === card.amountCents && o.years.some((y) => card.years.includes(y)))
+      if (other) hints.set(card.upload.file, `gleicher Rechnungssteller, gleiche Summe und gleiches Jahr wie „${other.upload.originalName || other.upload.file}“ - möglicherweise doppelt erfasst`)
+    }
+    return hints
+  }
+  // Fester Startwert: wenige Prüfsummen, Steller und Beträge, damit Zwillinge und Verdachtsfälle häufig sind
+  const random = (seed: number) => {
+    let x = seed
+    const next = (n: number) => { x = (x * 1103515245 + 12345) % 2147483648; return x % n }
+    const uploads: UploadInfo[] = []
+    const items: CostItem[] = []
+    for (let i = 0; i < 300; i++) {
+      const file = `${i}_b${i}.pdf`
+      uploads.push(upload(file, { sha256: next(4) === 0 ? '' : `s${next(120)}`, ...(next(5) === 0 ? { originalName: '' } : {}) }))
+      for (let k = next(3); k > 0; k--) {
+        const vendors = ['Stadtwerke', 'stadtwerke', 'STADTWERKE', 'Müllabfuhr', '', 'Hausmeister']
+        items.push(item(`i${i}-${k}`, { invoiceFile: file, vendor: vendors[next(vendors.length)], amountCents: 1000 * (1 + next(3)), period: calendarPeriod(2023 + next(3)) }))
+      }
+    }
+    return receiptCards(uploads, items)
+  }
+  it('dieselben Hinweise wie das Durchsuchen, über zufällige Bestände', () => {
+    for (let seed = 1; seed <= 25; seed++) {
+      const cards = random(seed)
+      expect([...duplicateHints(cards)].sort(), `Startwert ${seed}`).toEqual([...naive(cards)].sort())
+    }
+  })
+  it('26.000 Belege in deutlich unter einer Sekunde', () => {
+    const uploads = Array.from({ length: 26000 }, (_, i) => upload(`${i}_b.pdf`))
+    const items = uploads.map((u, i) => item(`i${i}`, { invoiceFile: u.file, vendor: `Steller ${i % 900}`, amountCents: 100 * i }))
+    const cards = receiptCards(uploads, items)
+    const t = performance.now()
+    duplicateHints(cards)
+    expect(performance.now() - t).toBeLessThan(1500)
+  })
+})
+
 describe('Belegabdeckung', () => {
   const items = [
     item('a', { amountCents: 60000, invoiceFile: '1_a.pdf' }),

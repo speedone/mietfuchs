@@ -593,7 +593,7 @@ async function pageActions(page, id, view, heapMb) {
     })
     await closeDialog()
     await measureAction(page, 'Kosten: Position öffnen', view, async () => {
-      await main.locator('button[title="Bearbeiten"]').first().click()
+      await main.locator('button[aria-label^="Kostenposition bearbeiten"]').first().click()
       await dialog.waitFor()
     })
     await measureAction(page, 'Kosten: Position speichern', view, async () => {

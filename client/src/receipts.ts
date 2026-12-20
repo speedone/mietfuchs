@@ -87,12 +87,15 @@ export function receiptCards(uploads: ReceiptUpload[], items: CostItem[]): Recei
     list.push(c)
     byFile.set(c.invoiceFile, list)
   }
+  // #651: je gebuchter Zeile nachgeschlagen statt alle Positionen durchsucht; wie `find` gilt die erste Position einer Kennung
+  const byId = new Map<string, CostItem>()
+  for (const c of items) if (!byId.has(c.id)) byId.set(c.id, c)
   return uploads.map((upload) => {
     const linked = [...(byFile.get(upload.file) ?? [])]
     // Über gebuchte Zeilen der Auswertung (#170): Der zweite Beleg einer Position, etwa die
     // Restrechnung neben dem Abschlag, hängt an ihr, ohne ihr `invoiceFile` zu sein.
     for (const id of upload.bookedItemIds ?? []) {
-      const c = items.find((i) => i.id === id)
+      const c = byId.get(id)
       if (c && !linked.includes(c)) linked.push(c)
     }
     // Die übrigen Teile einer Quelle, an deren Teil eine Zeile dieses Belegs hängt (#1027, Durchsicht S1), zählen nicht:
@@ -231,18 +234,36 @@ export function inboxPage<T>(cards: readonly T[], count: number): { shown: T[]; 
 // sehen genauso aus. Die frühere Regel „gleiche Dateigröße“ entfällt, denn dafür gibt es jetzt
 // die Prüfsumme, und gleich groß sind auch zwei verschiedene Scans desselben Geräts.
 export function duplicateHints(cards: ReceiptCard[]): Map<string, string> {
+  // #651: nachgeschlagen statt je Beleg alle anderen durchsucht (26.000 Belege: 30 s). In der Reihenfolge der Karten,
+  // damit wie bei `find` der erste Zwilling genannt wird.
+  const bySha = new Map<string, ReceiptCard[]>()
+  const byVendorAmount = new Map<string, Map<number, ReceiptCard[]>>()
+  for (const o of cards) {
+    const sha = o.upload.sha256
+    if (sha) {
+      const list = bySha.get(sha)
+      if (list) list.push(o)
+      else bySha.set(sha, [o])
+    }
+    if (o.items.length === 0 || !o.vendor) continue
+    const vendor = o.vendor.toLowerCase()
+    const amounts = byVendorAmount.get(vendor) ?? new Map<number, ReceiptCard[]>()
+    byVendorAmount.set(vendor, amounts)
+    const list = amounts.get(o.amountCents)
+    if (list) list.push(o)
+    else amounts.set(o.amountCents, [o])
+  }
   const hints = new Map<string, string>()
   for (const card of cards) {
-    const twin = cards.find((o) => o !== card && o.upload.sha256 && o.upload.sha256 === card.upload.sha256)
+    const sha = card.upload.sha256
+    const twin = sha ? bySha.get(sha)?.find((o) => o !== card) : undefined
     if (twin) {
       hints.set(card.upload.file, `gleicher Inhalt wie „${receiptName(twin.upload)}“ - dieselbe Datei wurde doppelt hochgeladen`)
       continue
     }
     if (card.items.length === 0 || !card.vendor) continue
-    const vendor = card.vendor.toLowerCase()
-    const other = cards.find((o) =>
-      o !== card && o.items.length > 0 && o.vendor?.toLowerCase() === vendor && o.amountCents === card.amountCents &&
-      o.years.some((y) => card.years.includes(y)))
+    const other = byVendorAmount.get(card.vendor.toLowerCase())?.get(card.amountCents)?.find((o) =>
+      o !== card && o.years.some((y) => card.years.includes(y)))
     if (other) {
       hints.set(card.upload.file, `gleicher Rechnungssteller, gleiche Summe und gleiches Jahr wie „${receiptName(other.upload)}“ - möglicherweise doppelt erfasst`)
     }
