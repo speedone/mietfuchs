@@ -14,13 +14,28 @@
 //   des Objekts (`separateOwner`, shared/heatingPeriod.ts, die eine Stelle für diese Regel).
 import { periodLabel, periodMonths, periodsBetween, rulesOf, settlementDeadline } from '../../shared/period.ts'
 import { plantRules, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
-import type { PeriodKey } from '../../shared/types.ts'
+import type { BillingPeriod, PeriodKey } from '../../shared/types.ts'
 import { creditedByTenancy } from './absorbedPrepayments.ts'
 import { compareText } from './apportion.ts'
 import type { LedgerStatement } from './calc.ts'
 import { wayOf, type Snapshot } from './snapshot.ts'
 
 export type ClosedForLedger = { period: PeriodKey; sentAt: string | null; settlement: unknown }
+
+// Die Abschlüsse, wie der Bestand sie führt (db/read.ts): kalt je Objekt, Heizkosten je Anlage.
+export type LedgerClosedSource = {
+  closedSettlements: readonly (ClosedForLedger & { propertyId: string })[]
+  closedHeatingSettlements?: readonly (ClosedForLedger & { plantId: string })[]
+}
+
+// Die abgeschlossenen Abrechnungen eines Objekts, wie das Mietkonto eines Kalenderjahrs sie liest (bis zum 31.12. des
+// Jahres): die eine Stelle für Mietkonto, Rückstand und Kontoauszug (#790, siebte Durchsicht S1); nur das Nachgezahlte
+// sieht bis zum Ende des Folgejahrs (`computeLedgerFacts` in index.ts). `source` darf der Ausschnitt des Objekts sein
+// (propertyMemo.ts): Gelesen werden nur die Abschlüsse des Objekts und die Heizkostenabrechnungen seiner Anlagen.
+export function ledgerStatementsOfYear(source: LedgerClosedSource, snapshot: Parameters<typeof ledgerStatementsFor>[0], propertyId: string, span: Pick<BillingPeriod, 'to'>): LedgerStatement[] {
+  const plantIds = new Set((snapshot.heatingPlants ?? []).map((p) => p.id))
+  return ledgerStatementsFor(snapshot, source.closedSettlements.filter((c) => c.propertyId === propertyId), (source.closedHeatingSettlements ?? []).filter((c) => plantIds.has(c.plantId)), span.to)
+}
 
 // Die Anrechnung je Mietverhältnis aus einem Archivstück: steht in absorbedPrepayments.ts (ohne Kreis mit snapshot.ts).
 export { creditedByTenancy }

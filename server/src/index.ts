@@ -30,12 +30,12 @@ import { compareWithFrozen } from './settlementDiff.ts'
 import { computeSettlement, consumptionOverview, rentLedger, rentOpenByMonth, rentSlicesOf, rentStatement, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions, type LedgerStatement, type SettlementOptions } from './calc.ts'
 import { markPaidRequestOf, markPaidTitle, markPaidToken, markPaidWrites, planMarkPaid, type LedgerView, type MarkPaidRequest } from './markPaid.ts'
 import { taxOverview } from './taxOverview.ts'
-import { ledgerStatementsFor } from './ledgerStatements.ts'
+import { ledgerStatementsFor, ledgerStatementsOfYear } from './ledgerStatements.ts'
 import { ClosedAtUnreadable } from './absorbedPrepayments.ts'
 import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor, TenancyStartMissing, type Snapshot } from './snapshot.ts'
 import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
-import { consumptionOfStock, offsetOpenOfStock, settlementOfStock, taxReportOfStock } from './propertyMemo.ts'
+import { consumptionOfStock, offsetOpenOfStock, propertySliceOf, rentLedgerOfStock, settlementOfStock, taxReportOfStock } from './propertyMemo.ts'
 import { calendarYearPeriod, isCalendarRules, nextPeriod, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
 import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer, type PrepaymentAnswer } from './closeQuestion.ts'
@@ -1958,15 +1958,8 @@ function currentArrearsOf(ledger: ReturnType<typeof rentLedger>): Map<string, Om
   for (const c of ledger.carriedOnly) out.set(c.tenancyId, { arrearsCents: c.openCents, uncertain: uncertainOf(c.notDemandable) })
   return out
 }
-// Die abgeschlossenen Abrechnungen eines Objekts, wie das Mietkonto eines Kalenderjahrs sie liest (`ledgerInputOf`: bis
-// zum 31.12. des Jahres). Rückstand und Kontoauszug nehmen dieselben (#790, siebte Durchsicht S1); nur das Nachgezahlte
-// sieht bis zum Ende des Folgejahrs (`computeLedgerFacts`).
-function ledgerStatementsOfYear(stock: Stock, snapshot: Snapshot, propertyId: string, span: Pick<BillingPeriod, 'to'>): LedgerStatement[] {
-  const plantIds = new Set((snapshot.heatingPlants ?? []).map((p) => p.id))
-  const closedOfStock: readonly StoredClosedSettlement[] = stock.closedSettlements
-  const closedHeatingOfStock: readonly StoredClosedHeatingSettlement[] = stock.closedHeatingSettlements
-  return ledgerStatementsFor(snapshot, closedOfStock.filter((c) => c.propertyId === propertyId), closedHeatingOfStock.filter((c) => plantIds.has(c.plantId)), span.to)
-}
+// Die abgeschlossenen Abrechnungen eines Objekts für das Mietkonto eines Kalenderjahrs: `ledgerStatementsOfYear`
+// (ledgerStatements.ts), dieselbe Stelle für Mietkonto, Rückstand und Kontoauszug.
 function ledgerFactsOfStock(stock: Stock, asOf: string): LedgerFacts {
   return onStock(stock, `ledgerFacts:${asOf}`, () => computeLedgerFacts(stock, asOf))
 }
@@ -4567,7 +4560,9 @@ async function ledgerInputOf(db: Database, req: Request, year: number): Promise<
   const stock = await readStock(db)
   const property = await propertyOf(db, req)
   const span = calendarYearPeriod(year)
-  const snapshot = snapshotFor(stock, property, span)
+  // #651: aus dem Ausschnitt des Objekts (propertyMemo.ts), derselbe Schnappschuss wie aus dem ganzen Bestand, ohne je
+  // Anfrage alle Ablesungen und Zahlungen der Installation zu durchsuchen.
+  const snapshot = snapshotFor(propertySliceOf(stock, property), property, span)
   // Ausdrücklich als Abschlüsse der Datenbank gelesen (der Bestand führt sie zugleich als Quelle des Schnappschusses),
   // dieselbe Stelle wie Rückstand und Ausgleich (`ledgerStatementsOfYear`).
   const statements = ledgerStatementsOfYear(stock, snapshot, property, span)
@@ -4582,10 +4577,10 @@ const ledgerYearOf = (req: Request): number => {
 app.get('/api/rentledger/:year', async (req, res) => {
   const year = ledgerYearOf(req)
   res.json(await readData(async (db) => {
-    // Gemerkt am selben Bestand, aus dem Schnappschuss und Abschlüsse stammen (Durchsicht: ein zweites `readStock`
-    // könnte nach einer Änderung über eine andere Verbindung ein anderer sein).
-    const { snapshot, options, stock, property } = await ledgerInputOf(db, req, year)
-    return onStock(stock, `ledger:${property}:${year}:${options.asOf}`, () => rentLedger(snapshot, options))
+    // #651: gemerkt am Ausschnitt des Objekts (propertyMemo.ts), rechnet wie `ledgerInputOf`; ein Schreiben an einem
+    // anderen Objekt lässt das Mietkonto stehen. Ein `readStock` für Schnappschuss und Abschlüsse zugleich.
+    const stock = await readStock(db)
+    return rentLedgerOfStock(stock, await propertyOf(db, req), year, today())
   }))
 })
 

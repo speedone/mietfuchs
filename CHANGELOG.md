@@ -20,6 +20,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   und werden nicht neu gerechnet; die Seite „Abrechnung“ rechnet die offene Grundmiete für die Aufrechnung einmal statt
   je Mieter. Bei einem großen Bestand öffnet die Abrechnung damit in rund einer Zwanzigstelsekunde statt einer Sekunde,
   die Steuer aller Objekte nach dem Speichern in einem Viertel der Zeit ([#651](https://github.com/speedone/mietfuchs/issues/651)).
+- Leistung: Auch das Mietkonto eines Objekts bleibt nach dem Speichern an einem anderen Objekt gemerkt und wird nicht
+  neu gerechnet ([#651](https://github.com/speedone/mietfuchs/issues/651)).
 - Kosten: Der Reiter „Vergleich zum Vorjahr“ heißt „Überblick & Vorjahr“, denn er zeigt auch den Stand der Abrechnung
   und das Ergebnis je Mieter. „Kosten je Wohnung“ ist ein eigener Reiter mit dem Kalenderjahr in der Kontextzeile;
   der Knopf „Kosten je Wohnung“ unter Wartung, Reiter „Erledigt & Schäden“, führt dorthin

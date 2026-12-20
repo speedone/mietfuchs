@@ -1,15 +1,17 @@
 // Gemerktes je Objekt (#651): Nach einem Schreiben bleibt, was nur andere Objekte betrifft.
 //
 // `onStock` (stockMemo.ts) merkt am Bestand, und jedes Schreiben an einer Tabelle des Bestands ergibt einen neuen. Eine
-// geänderte Ablesung in Haus A verwarf so auch Abrechnung und Steuer von Haus B. Abrechnung, Verbrauch und Steuer eines
-// Objekts rechnen deshalb aus seinem **Ausschnitt** (`propertySliceOf`): die sieben Sammlungen, die `narrowToProperty`
+// geänderte Ablesung in Haus A verwarf so auch Abrechnung und Steuer von Haus B. Abrechnung, Verbrauch, Steuer und
+// Mietkonto eines Objekts rechnen deshalb aus seinem **Ausschnitt** (`propertySliceOf`): die sieben Sammlungen, die `narrowToProperty`
 // eingrenzt, auf das Objekt eingegrenzt, alles andere ganz. Gleicht der Ausschnitt eines neuen Bestands dem vorigen
 // desselben Objekts Feld für Feld, ist es **derselbe Gegenstand**, und was an ihm gemerkt ist, gilt weiter.
 //
 // **Warum das Ergebnis gleich bleibt**: `snapshotFor` liest die sieben Sammlungen nur über `narrowToProperty`, und das
 // Eingrenzen eines schon eingegrenzten Bestands ändert nichts. Was außerhalb des Schnappschusses liest, steht hier
 // ausdrücklich: `taxReportFor` kennt für die Kleinreparaturen jedes Mietverhältnis des Bestands (`smallRepairIncome`),
-// der Ausschnitt führt deshalb die Mietverhältnisse mit, die eine Position des Objekts nennt. **Wer eine weitere
+// der Ausschnitt führt deshalb die Mietverhältnisse mit, die eine Position des Objekts nennt. Das Mietkonto liest dazu die
+// Abschlüsse (`ledgerStatementsOfYear`): die des Objekts stehen eingegrenzt im Ausschnitt, die Heizkostenabrechnungen
+// ganz. **Wer eine weitere
 // Berechnung hierher holt, prüft das für sie** und nimmt sie in stock-memo-objekt.test.ts auf, das jedes Gemerkte über
 // zufällige Schreibvorgänge mit dem frisch Gerechneten vergleicht.
 //
@@ -17,8 +19,10 @@
 // kein einfaches Objekt oder Feld ist (Map, Datum), gilt nur als gleich, wenn er derselbe ist. Ein offener Bestand wird
 // nie gemerkt, wie bei `onStock`.
 
-import type { BillingPeriod, TaxReport } from '../../shared/types.ts'
-import { computeSettlement, consumptionOverview, taxReportFor, type ComputedSettlement } from './calc.ts'
+import type { BillingPeriod, RentLedger, TaxReport } from '../../shared/types.ts'
+import { calendarYearPeriod } from '../../shared/period.ts'
+import { computeSettlement, consumptionOverview, rentLedger, taxReportFor, type ComputedSettlement } from './calc.ts'
+import { ledgerStatementsOfYear, type LedgerClosedSource } from './ledgerStatements.ts'
 import { narrowToProperty, snapshotFor } from './snapshot.ts'
 import { onStock } from './stockMemo.ts'
 import { openBaseRentReader } from './letterOffset.ts'
@@ -138,6 +142,18 @@ function ownVat(slice: SliceSource, propertyId: string, all: ReadonlyMap<string,
     if (cents !== undefined) out.set(t.id, cents)
   }
   return out
+}
+
+// Das Mietkonto eines Kalenderjahrs (#208), wie `ledgerInputOf` in index.ts es rechnet: Schnappschuss des Jahres, die
+// Abschlüsse des Objekts (`ledgerStatementsOfYear`) und der Tag. Die Abschlüsse liest es aus dem Ausschnitt: dort stehen
+// die des Objekts (eingegrenzt wie im ganzen Bestand) und alle Heizkostenabrechnungen, von denen nur die seiner Anlagen
+// zählen.
+export function rentLedgerOfStock<S extends SliceSource & LedgerClosedSource>(stock: S, propertyId: string, year: number, day: string): RentLedger {
+  return onProperty(stock, propertyId, `ledger:${year}:${day}`, (slice) => {
+    const span = calendarYearPeriod(year)
+    const snapshot = snapshotFor(slice, propertyId, span)
+    return rentLedger(snapshot, { asOf: day, statements: ledgerStatementsOfYear(slice, snapshot, propertyId, span) })
+  })
 }
 
 // Die offene Grundmiete je Mieter mit Guthaben, für die Aufrechnung in der Seite „Abrechnung“ (#1013): ein Schnappschuss
