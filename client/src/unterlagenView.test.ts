@@ -2,11 +2,12 @@
 // Die Logik der Seite Unterlagen (#802, Entwurf 5.3, 5.4): Suche, Pfad, Tastatur des Baums, Sichten, Ablegen und
 // Verschieben, gemerkter Zustand.
 import { beforeEach, expect, test } from 'vitest'
+import { applyTable, EMPTY_TABLE_STATE } from './tableView'
 import { buildArchiveTree, type ArchiveInput } from '../../shared/archiveTree.ts'
 import type { DocumentFolder, Property, StoredDocument, Tenancy, Unit, UploadInfo } from '../../shared/types.ts'
 import {
   inboxWaiting, inboxWaitingText,
-  allHits, canHoldFolders, createdFolderId, refOrigin, documentPlaceBody, folderCreateBody, folderIdOf, moveTargets, placeBody, nodePath, readUnterlagenState, searchArchive, searchTenancies, sortEntries, treeKey, treeRows, viewEntries,
+  allHits, canHoldFolders, createdFolderId, refOrigin, documentPlaceBody, folderCreateBody, folderIdOf, moveTargets, placeBody, nodePath, readUnterlagenState, searchArchive, searchTenancies, archiveTableSpec, treeKey, treeRows, viewEntries,
   writeUnterlagenState, yearsOf, zipHref, EMPTY_UNTERLAGEN_STATE,
 } from './unterlagenView'
 
@@ -120,12 +121,33 @@ test('Sicht nach Art', () => {
   expect(viewEntries(tree(), input(), { view: 'kind', year: '', kind: 'rechnung' }).entries.map((h) => h.entry.id)).toEqual(['rechnung.pdf'])
 })
 
-test('Sortieren nach Datum (neueste zuerst), Titel und Art', () => {
-  const entries = tree()[0]?.children.find((c) => c.id === 'unit:u1')?.children[0]?.entries ?? []
-  const all = [...entries, { ...entries[0], id: 'z', title: 'Aaa', date: '2020-01-01', kind: 'foto' as const }] as typeof entries
-  expect(sortEntries(all, 'date').map((e) => e.id)).toEqual(['vertrag', 'z'])
-  expect(sortEntries(all, 'title').map((e) => e.title)).toEqual(['Aaa', 'Mietvertrag'])
-  expect(sortEntries(all, 'kind').map((e) => e.kind)).toEqual(['foto', 'mietvertrag'])
+// #1051 Schritt 3: Die Listen der Unterlagen sortieren über den Baustein der Tabellen. Ursprünglich bleibt „neueste zuerst“
+// (die Reihenfolge von `allHits` und der Sichten); die Köpfe sortieren nach Nr., Datum, Art, Titel, Platz und Betrag.
+test('Tabelle der Unterlagen: Spalten sortieren, Art als Chip', () => {
+  const hits = allHits(tree())
+  const ids = (state: Partial<typeof EMPTY_TABLE_STATE>) => applyTable(hits, archiveTableSpec, { ...EMPTY_TABLE_STATE, ...state }).rows.map((h) => h.entry.id)
+  expect(ids({ sort: { column: 'date', dir: 'desc' } })).toEqual(['rechnung.pdf', 'brief', 'ausweis', 'vertrag'])
+  expect(ids({ sort: { column: 'title', dir: 'asc' } })).toEqual(['brief', 'ausweis', 'vertrag', 'rechnung.pdf'])
+  expect(ids({ sort: { column: 'serial', dir: 'desc' } })).toEqual(['rechnung.pdf', 'brief', 'ausweis', 'vertrag'])
+  expect(ids({ sort: { column: 'amount', dir: 'asc' } })[0]).toBe('rechnung.pdf')
+  const result = applyTable(hits, archiveTableSpec, { ...EMPTY_TABLE_STATE, filters: ['kind-mietvertrag', 'kind-energieausweis'] })
+  expect([...result.shown].sort()).toEqual(['document:ausweis', 'document:vertrag'])
+  expect(archiveTableSpec.columns.map((c) => c.label)).toEqual(['Nr.', 'Datum', 'Art', 'Titel', 'Platz', 'Betrag'])
+})
+
+// Eine Regel fürs Falten (#1051 Schritt 3): Die Suche der Unterlagen findet wie die Tabellen „mueller“ in „Müller“,
+// „strasse“ in „Straße“ und Beträge in technischer Schreibweise.
+test('Suche faltet wie die Tabellen: Umlaute, ß und Beträge mit Punkt', () => {
+  const data = input()
+  data.documents.push(doc({ id: 'strasse', title: 'Straßenreinigung Müller', serial: 9 }))
+  const t = buildArchiveTree(data, { today: TODAY })
+  expect(searchArchive(t, 'strasse mueller').map((h) => h.entry.id)).toEqual(['strasse'])
+  expect(searchArchive(t, '412.30').map((h) => h.entry.id)).toEqual(['rechnung.pdf'])
+})
+
+test('Ein gemerkter Zustand mit der früheren Sortierung bleibt lesbar', () => {
+  sessionStorage.setItem('mietfuchs.unterlagen', JSON.stringify({ ...EMPTY_UNTERLAGEN_STATE, selected: 'unit:u1', sort: 'title' }))
+  expect(readUnterlagenState().selected).toBe('unit:u1')
 })
 
 test('Ablegen: der Platz eines Knotens wird zum Rumpf, ein eigener Ordner mit `folderId`', () => {

@@ -187,6 +187,11 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Bausteine in [InboxBulk.tsx](src/components/InboxBulk.tsx), Test pages/eingangAuswahl.test.tsx): je Karte unter „Ohne
   Position“ ein Kontrollkästchen (`ReceiptItem.selection`, nicht an der Karte einer Auswertung), darüber „Alle auswählen (N)“
   mit Teilzustand (`indeterminate`; nimmt auch, was hinter „Ältere anzeigen“ steht), die Zahl als `status` für Vorleser.
+  **Suche, Sortierung, Chips „Dateiart“** über den Baustein der Tabellen (#1051 Schritt 3, [inboxTable.ts](src/inboxTable.ts),
+  `TableTools` mit `sortAlways`, denn Karten haben keine Köpfe; `mietfuchs.tabelle.eingang`): „Alle auswählen“ und die Auswahl gelten nur gezeigten
+  Belegen (wie Kosten), „Ältere anzeigen“ blättert in ihnen, ein Beleg mit ungespeichertem Objekt oder Jahr bleibt zu sehen (`keep`), Sprünge
+  (`focusFile`, „Beleg zeigen“ an einem aus der Liste genommenen Eintrag über `showFile`) nehmen Suche und Filter zurück und blättern bis zur Karte;
+  sortiert heißt der Knopf „Weitere anzeigen“.
   Die Leiste (`group` „Aktionen für die ausgewählten Belege“) steht nur bei Auswahl; was nicht mehr unter „Ohne Position“
   steht, fällt aus ihr (`keepPresent`), nach jeder Aktion ist sie leer und der Fokus auf dem Stand der Auswertung, nach
   „Ist keine Rechnung“ auf „Dokumente bestätigen“, sonst auf „Alle auswählen“ (fehlt es, auf der ersten Überschrift einer
@@ -264,7 +269,12 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   und `files`: Rumpf aus `documentPlaceBody`, ein eigener Ordner mit `folderId`; ohne gewählten Ordner mit `places` aus
   `documentPlaces` und dem Pflichtfeld „Ablage in“, #1004), die Liste `stacked` mit Nummer, Schloss
   statt „Löschen“ und „Verschieben nach …“ (409 `subjectChange` fragt, dann `?confirm=1`). Ansicht, Auswahl, Aufgeklapptes,
-  Suche und Sortierung je Sitzung (`mietfuchs.unterlagen`). Der Baum setzt `aria-level`, `aria-posinset` und
+  Suche je Sitzung (`mietfuchs.unterlagen`). **Listen über den Baustein der Tabellen** (#1051 Schritt 3, `archiveTableSpec`/`folderTableSpec`/`folderRows`
+  in unterlagenView.ts): Ordner, „Nach Jahr“ (beide Tabellen unter einer Werkzeugzeile), „Nach Art“ und die Treffer (Tabelle `HitTable`, Platz als Knopf
+  in den Ordner) sortieren über `SortHeader`, Chips „Art“ ab zehn Einträgen, gemerkt je Liste (`mietfuchs.tabelle.unterlagen.ordner|jahr|art|treffer`).
+  **Keine zweite Suche**: `TableTools` mit `search={false}` und `sortFew` (am Handy „Sortieren nach“ auch unter zehn Einträgen, das frühere Feld „Sortieren“ galt jeder Größe), gesucht wird nur oben links über alle Ordner (`searchArchive`, Schreibweise
+  `searchWords`/`foldSearch` wie die Tabellen). Ein Sprung auf ein Dokument (#1060) fokussiert die Zeile in `FolderPanel`; blendet ein Chip sie
+  aus, erst `reveal` und `pin`. Der Baum setzt `aria-level`, `aria-posinset` und
   `aria-setsize` (aus `treeRows`); unterhalb von `md` springt die Seite nach der Wahl zum Inhalt, dessen Titel den Fokus
   bekommt. „Verschieben nach …“ eines Belegs nimmt das Objekt seiner Kostenposition (auch unter „Archivierte Objekte“). Die Sichten „Nach Jahr“ und „Nach Art“ stehen quer über alle
   Objekte, das Jahr trennt Dauerunterlagen, die im Jahr gelten (`validIn`). Beim Löschen von Mietverhältnis und Wohnung
