@@ -33,8 +33,8 @@ export type RentComparablesInput = {
   // #1041: die Ausstattung aller Objekte (Vorschlag für das freie Feld) und die Mietverhältnisse mit offenem Verlangen
   equipment?: readonly (Pick<Equipment, 'unitId' | 'kind' | 'label' | 'quantity' | 'installedOn' | 'removedOn' | 'ownership' | 'tenantReimbursed'> & Partial<Pick<Equipment, 'propertyId' | 'answers'>>)[]
   openIncreaseTenancyIds?: ReadonlySet<string>
-  // #1044: die Wohnungen einer Gruppe (`groupTakenUnitIds`, rentIncreaseGroup.ts); sie dienen in derselben Runde nicht als
-  // Vergleich und stehen unter „nicht angeboten“. Fehlt außerhalb einer Gruppe.
+  // #1044: die Wohnungen der Mitglieder einer Gruppe. Sie sind angeboten (einem anderen Mitglied dienen sie als
+  // Vergleich, Nachtrag nach der Rückmeldung zu #1041) und tragen `groupMember`. Fehlt außerhalb einer Gruppe.
   groupUnitIds?: ReadonlySet<string>
 }
 
@@ -94,7 +94,9 @@ export function rentComparablesOf(input: RentComparablesInput): RentComparableOf
   const candidates: RentComparableCandidate[] = []
   const skipped: RentComparableSkipped[] = []
   for (const u of input.units) {
-    if (u.id === ownUnit.id || isRoom(u) !== isRoom(ownUnit)) continue
+    // #1044 Durchsicht S1: In einer Gruppe ist die Wohnung, an der die Auswahl misst, ein Mitglied wie die anderen und
+    // dient ihnen als Vergleich; die Sperre für sich selbst prüft `ownComparableProblem`.
+    if ((u.id === ownUnit.id && input.groupUnitIds?.has(u.id) !== true) || isRoom(u) !== isRoom(ownUnit)) continue
     // Bei zwei laufenden Mietverhältnissen (Auszug und Einzug am selben Tag) zählt das spätere.
     const t = input.tenancies.filter((x) => x.unitId === u.id && running(x)).sort((a, b) => compareText(a.start, b.start)).at(-1)
     if (!t) continue
@@ -103,10 +105,6 @@ export function rentComparablesOf(input: RentComparablesInput): RentComparableOf
     const propertyName = property?.name ?? ''
     const label = propertyName === '' ? u.name : `${propertyName}, ${u.name}`
     const skip = (reason: string) => skipped.push({ unitId: u.id, label, reason })
-    if (input.groupUnitIds?.has(u.id)) {
-      skip('Gehört zu dieser Gruppe: Ihre Miete steigt in derselben Runde.')
-      continue
-    }
     if (t.costModel === 'inclusive' || t.heatingModel === 'inclusive') {
       skip('Inklusivmiete: Die Miete enthält Betriebskosten, die Nettokaltmiete je m² geht daraus nicht hervor.')
       continue
@@ -139,6 +137,8 @@ export function rentComparablesOf(input: RentComparablesInput): RentComparableOf
       rentSince: step.from,
       equipment: comparableEquipmentText(input.equipment ?? [], u.id, input.today, u.propertyId),
       increaseOpen: input.openIncreaseTenancyIds?.has(t.id) === true,
+      // Genannt wird die Miete des laufenden Monats (`step`), auch wenn die Wohnung in derselben Runde steigt
+      ...(input.groupUnitIds?.has(u.id) ? { groupMember: true } : {}),
     })
   }
   const distance = (c: RentComparableCandidate): number => Math.abs(hundredths(c.areaM2) - hundredths(ownUnit.areaM2))

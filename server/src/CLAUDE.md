@@ -2307,14 +2307,17 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   über dem Höchstbetrag oder nicht über der bisherigen Miete gesperrt, das Anlegen lehnt dann über `draftProblem` mit dem
   Namen ab. Gedruckt wird im Client (alle Schreiben in einem Druck, client/CLAUDE.md); der Server liefert dafür nur
   `GET /api/tenancies/:id/rent-increases`. Routen:
-  `GET /api/rent-increase-group/comparables?tenancies=` (`rentComparablesOf` mit `groupUnitIds`),
-  `POST /api/rent-increase-group/plan` (lesend, je Mitglied Plan mit Marke und `open`, `problem`, `senders` je Objekt) und
+  `GET /api/rent-increase-group/comparables?tenancies=` (`rentComparablesOf` mit `groupUnitIds`: angeboten, `groupMember`),
+  `POST /api/rent-increase-group/plan` (lesend, je Mitglied Plan mit Marke, `open` und `comparableProblem`, `senders` je Objekt) und
   `POST /api/rent-increase-group` (ein `writeData`, eine Transaktion: alle oder keiner, ein Schritt im Verlauf; 409 bei
   alter Marke mit den Namen oder offenem Verlangen). Entwürfe über `rentIncreaseDraftOf` (index.ts, auch vom Fenster, samt der
   gewählten Ausstattung #1052: `equipmentIds` je Mitglied, dieselben Regeln, kein zweiter Weg), die Quellen
-  (`rentDraftSourcesOf`) einmal je Anfrage. **Sperre** (`groupComparableProblem`, Regel von Mietfuchs, kein
-  Gesetz): Eine Vergleichswohnung aus dem Bestand darf keine Wohnung eines angehakten Mitglieds sein, kein Zimmer darin
-  und nicht die Wohnung um ein Zimmer (`groupTakenUnitIds`); das Fenster „Mieterhöhung“ lehnt seit #1044 ebenso die eigene
+  (`rentDraftSourcesOf`) einmal je Anfrage. **Vergleichswohnungen aus der Gruppe** (Rückmeldung zu
+  #1041): erlaubt, § 558a Abs. 2 Nr. 4 BGB schließt Wohnungen des Vermieters und desselben Hauses nicht aus; genannt wird
+  die Kaltmiete des laufenden Monats (`rentComparablesOf`), die eigene Erhöhung wirkt erst nach dem Zugang (§ 558b Abs. 1).
+  **Sperre je Mitglied** (`ownComparableProblem`): Steht seine eigene Wohnung, ein Zimmer darin oder die Wohnung um sein
+  Zimmer unter den drei, bekommt nur dieses Mitglied kein Schreiben (`comparableProblem` im Plan, die Zeile „Nur einzeln“;
+  angehakt lehnt das Anlegen mit seinem Namen ab), die übrigen gehen. Das Fenster „Mieterhöhung“ lehnt ebenso die eigene
   Wohnung ab (`mode: 'single'`). Nur Vergleichsmiete: freie Miete und eine Staffelmiete nach ihrer letzten Stufe, gemessen am Zugang der Gruppe (ohne
   Angabe heute), während der Laufzeit gesperrt mit dem Satz des Fensters (§ 557a Abs. 2 Satz 2 BGB, `groupShapeProblem`,
   Integrationsdurchsicht S2; die Auswahl in der Übersicht misst am `today` der Übersicht), Zimmer und Wohnungen nicht
