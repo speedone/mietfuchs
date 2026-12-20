@@ -15,7 +15,7 @@
 // Was davon abweicht, bleibt ein einzelner Hinweis. Ein Kasten steht dort, wo sein erster Hinweis stand.
 import type { Notice } from './types'
 import { fmtDate } from './api'
-import { PROTECTED, sentences } from './noticeText'
+import { PROTECTED, sentences } from '../../shared/noticeText.ts'
 
 export type NoticePerson = { tenantName: string, unitName: string, periodStart?: string, periodEnd?: string }
 

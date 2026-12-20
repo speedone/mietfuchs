@@ -2561,6 +2561,19 @@ widersprüchlicher Angaben nicht verteilt, `warning` = Geld landet vermutlich an
 oder eine Rechtsregel ist verletzt, `hint` = prüfen ohne sicheren Fehler. Eine Stufe hängt am Code,
 deshalb bekommt ein anderer Fall einen eigenen Code.
 
+- **Gegliedert an der Quelle** (#1014, [noticeParts.ts](noticeParts.ts)): Ein Hinweistext trägt Marken vor seinen
+  Sätzen, `${FINDING}` (Befund), `${TODO}` (zu tun), `${REASON}` (Begründung mit Fundstellen, eingeklappt); ohne Marke
+  ist der Anfang Befund, jede Marke gilt bis zur nächsten. `makeNotice` zerlegt daran in `finding`, `todo` und
+  `reason`; `text` ist der Text ohne Marken, Wort für Wort wie zuvor (Druck, `warnings`, Vergleiche). Den Text also
+  **nie mit Marken vergleichen** (`stripMarks`). Texte aus `shared/`, die auch die Oberfläche zeigt, nehmen die Marken
+  als Parameter (`m: TextMarks = NO_MARKS`, calc.ts reicht `NOTICE_MARKS`). Unter `node --test` prüft `makeNotice`
+  jeden Hinweis (`noticePartsProblems`) und wirft: Befund leer, Marke mitten im Satz, Fundstellensatz in Befund oder
+  „zu tun“ (außer der nächste Satz bezieht sich darauf oder er fordert auf), Aufforderung im Befund, in der
+  eingeklappten Begründung ein Satz, den die frühere Regel offen gezeigt hätte (nicht `isCitationSentence`) oder der
+  auffordert, Rückbezug direkt nach ihr, ein Satz in „zu tun“, der sich nicht an den Vermieter richtet. Eingeklappt
+  wird so nichts, was vor #1014 offen stand. Eingefrorene Hinweise bleiben, wie sie sind (FrozenExtract trägt keine Hinweistexte); ohne
+  `finding` zerlegt die Oberfläche den Text wie bisher. Noch ohne Gliederung: Umsatzsteuer (invoice.ts), Hinweise der
+  Seite Abrechnung, closeQuestion.ts.
 - **`warnings` bleibt als Liste der Texte, Wortlaut unverändert**: Cockpit, ältere Tabs und
   eingefrorene Abrechnungen vor #112 lesen sie (`noticesOf` in client/src/notices.ts).
 - **Ein `error` sichert das Abschließen ab** (#319): 409 mit `errorNotices` und `errorToken`, bis

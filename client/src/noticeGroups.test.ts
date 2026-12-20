@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest'
 import type { Notice } from './types'
 import { groupNotices, memberLine, noticePeople, type NoticeItem } from './noticeGroups'
-import { sentences } from './noticeText'
+import { sentences } from '../../shared/noticeText.ts'
 import { addressNotice } from './landlord'
 import samplesRaw from './testing/noticeSamples.json?raw'
 
