@@ -84,12 +84,17 @@ function focusPageTitle() {
   title.focus({ preventScroll: true })
 }
 
+// Verloren ist der Fokus auch in einem geschlossenen Fenster (#1060, globale Suche): Schließt es, ohne ihn zurückzugeben
+// (kein Element davor, oder es ist weg), bleibt er bis zum Abbau im Feld, `blur()` wirkt dort nicht, und danach stünde
+// er auf <body>.
+const focusLost = (active: Element | null): boolean =>
+  !active || active === document.body || !active.isConnected || active.closest('dialog:not([open])') !== null
+
 // Nach einem Seitenwechsel aus dem Inhalt (#1004): Der Knopf, der sprang, ist mit der alten Seite weg, und der Fokus
 // stünde auf <body>. Er geht dann an den Titel der neuen Seite, aber nur, wenn ihn nichts anderes hat (ein Sprungziel,
 // ein Seitenfenster). Zeichnet die Seite ihren Titel erst nach dem Laden, wird bis zu einer Sekunde je Bild nachgesehen.
 function focusPageTitleIfLost(tries = 60) {
-  const active = document.activeElement
-  if (active && active !== document.body) return
+  if (!focusLost(document.activeElement)) return
   if (document.querySelector('main h1')) focusPageTitle()
   else if (tries > 0) requestAnimationFrame(() => focusPageTitleIfLost(tries - 1))
 }
@@ -274,8 +279,7 @@ function Shell() {
   useEffect(() => {
     if (wasMobile.current === mobile) return
     wasMobile.current = mobile
-    const active = document.activeElement
-    if (active && active !== document.body) return
+    if (!focusLost(document.activeElement)) return
     document.querySelector<HTMLElement>(mobile ? 'button.menu-toggle' : 'nav.sidebar [aria-current="page"]')?.focus()
   }, [mobile])
   const switchProperty = useSwitchProperty()
@@ -512,10 +516,11 @@ function Shell() {
   const openSearchHit = async (item: SearchItem) => {
     // Der Knopf hat den Fokus vom Fenster zurückbekommen; ohne ihn findet `focusPageTitleIfLost` den Titel. Bricht der
     // Wechsel ab (Rückfrage bei offenem Formular), geht er an den Knopf zurück (Durchsicht des Zweigs).
-    const trigger = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null
+    const trigger = document.activeElement instanceof HTMLElement && !focusLost(document.activeElement) ? document.activeElement : null
     trigger?.blur()
     const done = await jumpToSearchHit(item)
-    if (!done) trigger?.focus()
+    // Stand der Fokus noch im geschlossenen Fenster, gibt es keinen Auslöser: dann der Knopf „Suchen …“ (Durchsicht)
+    if (!done) (trigger ?? document.querySelector<HTMLElement>('button[aria-keyshortcuts~="Control+K"], button[aria-haspopup="dialog"][aria-label="Suchen"]'))?.focus()
     // Auch auf der schon offenen Seite (dort zählt `navigate` keinen verlorenen Fokus)
     else focusPageTitleIfLost()
   }
