@@ -2524,7 +2524,8 @@ app.get('/api/archive/discardable', async (_req, res) => {
       const entries = await listDepositEntries(db, property.id)
       const claims = claimsViewOf(stock, property.id, day).claims
       const arrears = ledgerFactsOfStock(stock, day).arrears
-      // #1035, #900 (Durchsicht des Entwurfs S2): offene sonstige Forderungen halten die Unterlagen wie ein offener Posten.
+      // #1035, #900 (Durchsicht des Entwurfs S2): offene sonstige Forderungen halten die Unterlagen wie ein offener Posten,
+      // auch zu viel gezahlte (Integrationsdurchsicht 0.27): Dann schuldet der Vermieter die Erstattung.
       const otherClaims = tenantClaimsView(stock, property.id).claims
       for (const t of ended) {
         const end = t.end as string
@@ -2544,7 +2545,7 @@ app.get('/api/archive/discardable', async (_req, res) => {
           settlementsSentAt: sent,
           deposit,
           openClaims: claims.filter((c) => c.tenancyId === t.id && c.openCents !== 0).length + ((arrears.get(t.id) ?? 0) > 0 ? 1 : 0)
-            + otherClaims.filter((c) => c.tenancyId === t.id && c.openCents > 0).length,
+            + otherClaims.filter((c) => c.tenancyId === t.id && c.openCents !== 0).length,
           lastIncomeOn: paid.at(-1) ?? null,
           lockedUntil: docs.flatMap((d) => (d.lockedUntil ? [d.lockedUntil] : [])),
           retainUntil: docs.flatMap((d) => (d.retainUntil ? [d.retainUntil] : [])),

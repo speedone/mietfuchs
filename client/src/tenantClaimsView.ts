@@ -16,20 +16,24 @@ export type ClaimRowView = { amount: string; paid: string | null; badge: { text:
 
 export function claimRowView(c: Pick<TenantClaimView, 'amountCents' | 'paidCents' | 'openCents' | 'payments'> & Partial<Pick<TenantClaimView, 'superseded'>>): ClaimRowView {
   const paid = c.payments.length === 0 ? null : `gezahlt ${c.payments.map((p) => `${fmtEuro(p.cents)} am ${fmtDate(p.date)}`).join(', ')}`
-  // Ein abgelöster Mietrückstand (#900, Durchsicht S1) ist nicht bezahlt: Er zählt nur nicht mehr.
+  // Ein abgelöster Mietrückstand (#900, Durchsicht S1) ist nicht bezahlt: Er zählt nur nicht mehr. Zu viel gezahlt
+  // (Integrationsdurchsicht 0.27, etwa eine Kleinreparatur, deren Anteil durch eine später erfasste frühere sank) schuldet
+  // der Vermieter zurück.
   const badge = c.superseded ? { text: 'abgelöst', tone: 'neutral' as const } : c.openCents > 0
     ? { text: `offen ${fmtEuro(c.openCents)}`, tone: 'red' as const }
-    : c.openCents < 0 ? { text: `zu viel gezahlt ${fmtEuro(-c.openCents)}`, tone: 'neutral' as const } : { text: 'beglichen', tone: 'green' as const }
+    : c.openCents < 0 ? { text: `zu viel gezahlt, zu erstatten ${fmtEuro(-c.openCents)}`, tone: 'neutral' as const } : { text: 'beglichen', tone: 'green' as const }
   return { amount: fmtEuro(c.amountCents), paid, badge }
 }
 
 // „Zahlung anlegen“ in der Zeile: Art „Forderung“, diese Forderung, der offene Rest, heute. Ohne offenen Rest keins.
+// Zu viel gezahlt (Integrationsdurchsicht 0.27) heißt die Zeile „Erstattung anlegen“: dieselbe Art mit negativem Betrag,
+// wie die Rückzahlung im Entwurf (Abschnitt 3). Gebucht wird erst, wenn der Vermieter speichert.
 // Auf einen Mietrückstand aus einem anderen Programm (#900) wird hier nichts gezahlt: getilgt wird dort.
 export function claimPaymentFormOf(c: Pick<TenantClaimView, 'tenancyId' | 'designation' | 'label' | 'openCents'> & Partial<Pick<TenantClaimView, 'kind'>>, today: string): PaymentForm | null {
-  if (c.openCents <= 0 || c.kind === 'arrears') return null
+  if (c.openCents === 0 || c.kind === 'arrears') return null
   return {
     tenancyId: c.tenancyId, date: today, amount: (c.openCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-    note: c.label, kind: 'tenantClaim', designatedMonth: '', designatedClaim: c.designation,
+    note: c.openCents < 0 ? `Erstattung: ${c.label}` : c.label, kind: 'tenantClaim', designatedMonth: '', designatedClaim: c.designation,
   }
 }
 
