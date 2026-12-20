@@ -2300,9 +2300,13 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   [rentIncreaseGroup.ts](rentIncreaseGroup.ts)): **Die Gruppe wird nicht gespeichert** (keine Tabelle, keine Migration);
   jedes Schreiben ist ein gewöhnlicher Entwurf in `rent_increases` mit eigener eingefrorener Grundlage. Je Mitglied
   `groupMemberRequest` (gemeinsam: Zugang, die drei Bestätigungen, Vergleichsmiete; je Objekt die Kappungsgrenze; je
-  Mitglied Merkmale, Miete am Stichtag, enthaltene Betriebskosten) und `planEarliestRentIncrease`, angelegt mit
+  Mitglied Merkmale, Miete am Stichtag, enthaltene Betriebskosten, verlangte Miete) und `planEarliestRentIncrease`, angelegt mit
   `frozenGroupRequest` (der gerechnete Zugang fest): dieselbe Rechnung wie das Fenster, bewiesen in
-  rent-increase-gruppe.test.ts und api-mieterhoehung-gruppe.test.ts. Verlangt wird der Höchstbetrag. Routen:
+  rent-increase-gruppe.test.ts und api-mieterhoehung-gruppe.test.ts. Verlangt wird der Höchstbetrag, außer ein Mitglied
+  nennt `requestedCents` (#1075): geprüft mit `rentIncreaseRequestOf` und gerechnet von `planComparison` wie im Fenster,
+  über dem Höchstbetrag oder nicht über der bisherigen Miete gesperrt, das Anlegen lehnt dann über `draftProblem` mit dem
+  Namen ab. Gedruckt wird im Client (alle Schreiben in einem Druck, client/CLAUDE.md); der Server liefert dafür nur
+  `GET /api/tenancies/:id/rent-increases`. Routen:
   `GET /api/rent-increase-group/comparables?tenancies=` (`rentComparablesOf` mit `groupUnitIds`),
   `POST /api/rent-increase-group/plan` (lesend, je Mitglied Plan mit Marke und `open`, `problem`, `senders` je Objekt) und
   `POST /api/rent-increase-group` (ein `writeData`, eine Transaktion: alle oder keiner, ein Schritt im Verlauf; 409 bei

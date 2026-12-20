@@ -3,8 +3,9 @@
 import { expect, test } from 'vitest'
 import { fmtEuro } from './api'
 import { emptyFeature } from './rentIncreaseForm'
-import { followGroupComparables, groupBodies, groupMemberWarnings, groupPlanBody, groupResults, groupStart, includedCount, type GroupValue } from './rentIncreaseGroupForm'
-import type { Property, RentIncreaseGroupPlan, RentIncreaseOverviewRow, RentIncreasePlanView } from '../../shared/types.ts'
+import { followGroupComparables, groupBodies, groupMemberWarnings, groupPlanBody, groupPrintable, groupPrintDesigns, groupPrintQuestion, groupPrintTitle, groupResults, groupStart, includedCount, MIXED_PAPER_NOTE, type GroupValue } from './rentIncreaseGroupForm'
+import type { Property, RentIncreaseGroupPlan, RentIncreaseOverviewRow, RentIncreasePlanView, RentIncreaseView } from '../../shared/types.ts'
+import type { PrintedDesign } from './letterDesignView'
 
 const row = (tenancyId: string, propertyId: string, over: Partial<RentIncreaseOverviewRow> = {}): RentIncreaseOverviewRow => ({
   tenancyId, propertyId, propertyName: propertyId === 'pa' ? 'Haus A' : 'Haus B', unitId: `u${tenancyId}`, unitName: `W ${tenancyId}`, areaM2: 60, unitKind: null, room: false,
@@ -49,7 +50,7 @@ test('#1044 Rümpfe: gemeinsame Angaben einmal, je Objekt Kappungsgrenze und Sch
   const out = groupBodies(v, () => false)
   if ('problems' in out) throw new Error(JSON.stringify(out.problems))
   expect(out.body.shared).toEqual({ receivedOn: null, allStepsEntered: true, residential: true, noThirdPartyFunds: true, rentCaps: { pa: 'yes', pb: 'unknown' }, comparisonCentsPerM2: 1100 })
-  expect(out.body.members[0]).toEqual({ tenancyId: 'a', include: true, recipientName: 'Anna und Ben', features: [{ label: 'Balkon', kind: 'percent', amount: 300, byTenant: false }], rentAtCapDateCents: null, rentAtCapDateOn: null, operatingCostsCents: null, equipmentIds: [] })
+  expect(out.body.members[0]).toEqual({ tenancyId: 'a', include: true, recipientName: 'Anna und Ben', features: [{ label: 'Balkon', kind: 'percent', amount: 300, byTenant: false }], rentAtCapDateCents: null, rentAtCapDateOn: null, operatingCostsCents: null, requestedCents: null, equipmentIds: [] })
   expect(out.body.letter.comparables).toEqual([
     { address: 'Weg 1', location: 'EG', areaM2: 61, centsPerM2: 1150, unitId: 'x' },
     { address: 'Weg 2', location: '1. OG', areaM2: 58.5, centsPerM2: 1100, equipment: 'Balkon' },
@@ -189,4 +190,94 @@ test('#1052 mit #1044: die angehakte Ausstattung je Wohnung geht mit, Voreinstel
   const out = groupBodies(v, () => false)
   if ('problems' in out) throw new Error(JSON.stringify(out.problems))
   expect(out.body.members.map((m) => m.equipmentIds)).toEqual([['e1', 'e2'], []])
+})
+
+// ---------- #1075: verlangte Miete je Mitglied, alle Schreiben auf einmal drucken ----------
+
+test('#1075 Verlangte Miete je Mitglied: gelesen wie im Fenster, leer der Höchstbetrag, Meldung am Feld der Zeile', () => {
+  const start = filled(groupStart([row('a', 'pa'), row('b', 'pa')], PROPERTIES))
+  expect(start.members.map((m) => m.requested)).toEqual(['', ''])
+  const v = { ...start, members: start.members.map((m) => (m.tenancyId === 'a' ? { ...m, requested: '550' } : m)) }
+  for (const out of [groupBodies(v, () => false), groupPlanBody(v)]) {
+    if ('problems' in out) throw new Error(JSON.stringify(out.problems))
+    expect(out.body.members.map((m) => m.requestedCents)).toEqual([55000, null])
+  }
+  const bad = { ...start, members: start.members.map((m) => (m.tenancyId === 'b' ? { ...m, requested: 'weniger' } : m)) }
+  const out = groupPlanBody(bad)
+  expect('problems' in out ? out.problems.map((p) => p.field) : []).toEqual(['members.1.requested'])
+  // Die Meldung nennt die Zeile: Der gesperrte Knopf zeigt sie fern vom Feld
+  expect('problems' in out ? out.problems[0]?.text : '').toBe('Mieter b: Verlangte Miete: Geben Sie einen Betrag in Euro ein, etwa „8,50“.')
+  // Was kein Schreiben bekommt, hält mit der Eingabe nichts auf (Durchsicht S8)
+  expect('problems' in groupPlanBody(bad, new Map([['a', true], ['b', false]]))).toBe(false)
+})
+
+test('#1075 Ergebnis je Wohnung: nennt den Höchstbetrag; eine eingetragene Miete unter dem Mindestbetrag ist angehakt', () => {
+  const start = groupStart([row('a', 'pa'), row('b', 'pa')], PROPERTIES)
+  const v = { ...start, members: start.members.map((m) => (m.tenancyId === 'b' ? { ...m, requested: '505' } : m)) }
+  const plan: RentIncreaseGroupPlan = { problem: null, senders: {}, members: [
+    { tenancyId: 'a', plan: planOf({}), open: false },
+    { tenancyId: 'b', plan: planOf({ newCents: 50500 }), open: false },
+  ] }
+  const res = groupResults(v, plan, 1000)
+  expect(res.map((r) => r.maxCents)).toEqual([55000, 55000])
+  expect(res.map((r) => [r.status, r.include])).toEqual([['possible', true], ['below', true]])
+  expect(res[1]?.amount).toBe(`+ ${fmtEuro(500)} auf ${fmtEuro(50500)}`)
+  // Eigens abgehakt bleibt abgehakt
+  expect(groupResults({ ...v, members: v.members.map((m) => ({ ...m, include: m.tenancyId === 'b' ? false : m.include })) }, plan, 1000)[1]?.include).toBe(false)
+})
+
+const view = (id: string, tenancyId: string, name: string, over: Partial<RentIncreaseView> = {}): RentIncreaseView => ({
+  id, tenancyId, kind: 'comparison', createdOn: '2026-11-20', receivedOn: null, effectiveFrom: '2027-02', fromCents: 50000, toCents: 55000, status: 'draft',
+  agreedCents: null, decidedOn: null, token: 'x',
+  basis: { letter: { recipientName: name }, plan: { state: 'possible', receivedOn: '2026-11-20', earliestReceivedOn: '2026-11-20' } },
+  ...over,
+} as unknown as RentIncreaseView)
+
+test('#1075 Drucken: nur die Schreiben, die es noch gibt, in der Reihenfolge der Liste und mit ihrem Stand von jetzt', () => {
+  const created = [view('r1', 'a', 'Anna'), view('r2', 'b', 'Ben'), view('r3', 'c', 'Cem')]
+  const now = new Map([
+    ['a', [view('r1', 'a', 'Anna', { status: 'sent' })]],
+    ['b', []],
+    ['c', [view('alt', 'c', 'Cem'), view('r3', 'c', 'Cem')]],
+  ])
+  const out = groupPrintable(created, now)
+  expect(out.increases.map((x) => [x.id, x.status])).toEqual([['r1', 'sent'], ['r3', 'draft']])
+  expect(out.missing).toEqual(['Ben'])
+})
+
+test('#1075 Drucken: Rückfrage nur für Entwürfe, die noch nicht zugehen dürfen, je Mieter mit dem frühesten Tag', () => {
+  const early = (id: string, name: string) => view(id, id, name, { basis: { letter: { recipientName: name }, plan: { state: 'notYet', receivedOn: '2026-11-20', earliestReceivedOn: '2027-01-04' } } } as unknown as Partial<RentIncreaseView>)
+  expect(groupPrintQuestion([view('r1', 'a', 'Anna')])).toBeNull()
+  const q = groupPrintQuestion([view('r1', 'a', 'Anna'), early('r2', 'Ben'), early('r3', 'Cem')])
+  expect(q?.title).toBe('Schreiben drucken?')
+  expect(q?.confirmLabel).toBe('Drucken')
+  expect(q?.message).toMatch(/^Ben: Nicht vor dem 04\.01\.2027 zugehen lassen\./)
+  expect(q?.message).toContain('Cem: Nicht vor dem 04.01.2027 zugehen lassen.')
+  expect(q?.message).not.toContain('Anna')
+})
+
+test('#1075 Drucken: Dateiname nach den Objekten', () => {
+  expect(groupPrintTitle(['Haus A', 'Haus A'])).toBe('Mieterhöhungen Haus A')
+  expect(groupPrintTitle(['Haus A', 'Haus B'])).toBe('Mieterhöhungen Haus A, Haus B')
+})
+
+test('#1075 Drucken: Briefpapier nur, wenn alle Objekte dasselbe haben; das Logo bleibt je Objekt', () => {
+  const margins = { top: 42, right: 20, bottom: 38, left: 25 }
+  const d = (over: Partial<PrintedDesign>): PrintedDesign => ({ logo: null, paper: null, follow: null, margins: null, ready: true, failed: [], ...over })
+  const paper = d({ paper: 'p.png', follow: 'f.png', margins })
+  const same = groupPrintDesigns({ pa: { ...paper, logo: 'a.png' }, pb: paper })
+  expect(same.mixedPaper).toBe(false)
+  expect(same.paper).toBe(true)
+  expect(same.designs.pa).toEqual({ ...paper, logo: 'a.png' })
+  // Verschieden (eines ohne, andere Ränder): alle ohne Briefpapier, das Logo bleibt
+  for (const other of [d({ logo: 'b.png' }), { ...paper, margins: { ...margins, top: 30 } }, { ...paper, paper: 'q.png' }]) {
+    const mixed = groupPrintDesigns({ pa: { ...paper, logo: 'a.png' }, pb: other })
+    expect(mixed.mixedPaper).toBe(true)
+    expect(mixed.paper).toBe(false)
+    expect(mixed.designs.pa).toEqual(d({ logo: 'a.png' }))
+    expect(mixed.designs.pb?.paper).toBeNull()
+  }
+  // Keines mit Briefpapier: nichts zu sagen
+  expect(groupPrintDesigns({ pa: d({}), pb: d({ logo: 'b.png' }) })).toMatchObject({ mixedPaper: false, paper: false })
+  expect(MIXED_PAPER_NOTE).toMatch(/Briefpapier/)
 })

@@ -6,6 +6,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { LetterDesigns, RentIncrease } from '../types'
+import type { PrintDesign } from '../letterDesignView'
 import { api } from '../api'
 import { withProperty } from '../property'
 import { rentIncreaseLetterView } from '../rentIncreaseLetter'
@@ -82,7 +83,10 @@ export function RentIncreaseLetterSheet({ increase, design = null }: { increase:
 
 // Logo und Briefpapier des Objekts, geladen wie auf der Seite Abrechnung (Briefpapier nur, wo der Browser es kann).
 // Auch für den Brief zur Kaution (DepositLetter.tsx).
-export function useLetterDesign(propertyId: string | null | undefined): PrintedDesign {
+// Dazu, was das Fenster vor dem Druck sagt (#1075, für die Gruppe): Briefpapier, das dieser Browser nicht druckt
+// (`paperSkipped`), und wenig Platz für das Logo (`logoSpace`).
+export type LetterDesignState = PrintedDesign & Pick<PrintDesign, 'paperSkipped' | 'logoSpace'>
+export function useLetterDesign(propertyId: string | null | undefined): LetterDesignState {
   const [designs, setDesigns] = useState<LetterDesigns | null>(null)
   const [loaded, setLoaded] = useState<LoadedDesign | null>(null)
   useEffect(() => {
@@ -104,7 +108,62 @@ export function useLetterDesign(propertyId: string | null | undefined): PrintedD
     return () => { alive = false }
     // `planned` folgt `key`; neu geladen wird nur bei anderen Dateien.
   }, [key])
-  return printedDesign(planned, loaded)
+  return { ...printedDesign(planned, loaded), paperSkipped: planned.paperSkipped, logoSpace: planned.logoSpace }
+}
+
+// #1075: Logo und Briefpapier eines Objekts für den Druck aller Schreiben einer Gruppe, gemeldet, sobald geladen. Ein
+// Baustein je Objekt, weil `useLetterDesign` ein Hook ist; er zeigt nichts.
+export function LetterDesignLoader({ propertyId, onLoaded }: { propertyId: string; onLoaded: (propertyId: string, design: LetterDesignState) => void }) {
+  const design = useLetterDesign(propertyId)
+  const key = JSON.stringify(design)
+  useEffect(() => {
+    if (design.ready) onLoaded(propertyId, design)
+    // `design` folgt `key`; gemeldet wird nur ein neuer Stand.
+  }, [key, propertyId])
+  return null
+}
+
+// #1075: alle Schreiben einer Gruppe in einem Druck (ein Dokument, als PDF eine Datei), je Schreiben ab einer neuen Seite
+// (`rent-increase-print-item`, letter.css), jedes mit Logo und Briefpapier seines Objekts. Die Gestaltung lädt das
+// Fenster vorher (`LetterDesignLoader`, `groupPrintDesigns`): Ein Briefpapier gilt im Druck nur, wenn alle dasselbe haben.
+// Ohne Seitenzahl wie der Druck aller Abrechnungen: Der Zähler liefe über alle Schreiben (printJob.ts).
+export function RentIncreaseGroupPrint({ increases, designs, propertyOf, paper, title, onDone }: {
+  increases: readonly RentIncrease[]
+  designs: Readonly<Record<string, PrintedDesign>>
+  propertyOf: (x: RentIncrease) => string | null
+  paper: boolean
+  title: string
+  onDone: () => void
+}) {
+  const first = Object.values(designs).find((d) => d.margins !== null)
+  useEffect(() => {
+    document.body.classList.add('print-rent-increase')
+    const job = startPrint({
+      title,
+      onDone: () => {
+        document.body.classList.remove('print-rent-increase')
+        onDone()
+      },
+    })
+    return () => {
+      job.cancel()
+      document.body.classList.remove('print-rent-increase')
+    }
+  }, [])
+  return createPortal(
+    <div className={paper ? 'rent-increase-print paper-print' : 'rent-increase-print'} style={paper && first?.margins ? paperVars(first.margins) : undefined}>
+      {paper && <style>{PAPER_PAGE_CSS}</style>}
+      {increases.map((x) => {
+        const id = propertyOf(x)
+        return (
+          <div key={x.id} className="rent-increase-print-item">
+            <RentIncreaseLetterSheet increase={x} design={(id !== null ? designs[id] : undefined) ?? null} />
+          </div>
+        )
+      })}
+    </div>,
+    document.body,
+  )
 }
 
 // Druckt das Schreiben, sobald Logo und Briefpapier geladen sind; danach `onDone`.
