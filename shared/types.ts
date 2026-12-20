@@ -612,6 +612,55 @@ export type RentIncreasePlan = {
 // Die Antwort von `POST /api/tenancies/:id/rent-increase/plan` (PR 3): der Plan mit der Marke, die das Anlegen eines
 // Entwurfs mitschickt; sie ändert sich mit dem Plan und mit jedem Verlangen des Mietverhältnisses.
 export type RentIncreasePlanView = RentIncreasePlan & { token: string }
+// Übersicht der Mieterhöhungen (#1067, Entwurf docs/superpowers/specs/2026-12-20-mieterhoehung-uebersicht-design.md,
+// `GET /api/rent-increase-overview`, server/src/rentIncreaseOverview.ts): je laufendem Mietverhältnis über Wohnraum der
+// Plan zum frühesten Zugang (`planEarliestRentIncrease`, dieselbe Rechnung wie das Fenster „Mieterhöhung“), mit den
+// Annahmen der Übersicht (Bestätigungen erteilt, Vergleichsmiete der Übersicht oder keine).
+// `status`: `open` ein Verlangen ist offen (Entwurf oder versandt ohne Antwort); `index` Indexmiete (nur Termine);
+// `excluded` die Rechnung sperrt aus einem anderen Grund als dem Betrag (`reason`); `missing` es fehlt eine Angabe am
+// Mietverhältnis (`needs`); `notAbove` der Höchstbetrag liegt nicht über der bisherigen Miete; `now` der früheste Zugang
+// ist heute oder vorbei; `later` er liegt in der Zukunft.
+export type RentIncreaseOverviewStatus = 'open' | 'index' | 'excluded' | 'missing' | 'notAbove' | 'now' | 'later'
+export type RentIncreaseOverviewRow = {
+  tenancyId: string
+  propertyId: string
+  propertyName: string
+  unitId: string
+  unitName: string
+  areaM2: number
+  // Für die Größenklassen: Art der Einheit heute (`null` ohne Wahl) und ob sie ein Zimmer einer Wohnung ist
+  unitKind: UnitKind | null
+  room: boolean
+  tenantName: string
+  rentKind: RentKind | null
+  inclusive: boolean // Inklusiv- oder Warmmiete: kein Wert je m²
+  rentTodayCents: number | null // Kaltmiete laut Staffel im laufenden Monat
+  currentCents: number | null // die bisherige Miete vor dem Wirksamwerden (`plan.currentCents`)
+  currentSince: string | null // letzte für die Fristen zählende Änderung (Modernisierung zählt nicht)
+  receivedOn: string // der gerechnete Zugang: heute oder der früheste
+  earliestReceivedOn: string | null
+  effectiveFrom: string | null // 'JJJJ-MM', bei diesem Zugang
+  cap: RentCapDerivation | null
+  // Am Objekt ist nicht angegeben, ob eine Verordnung die Kappungsgrenze senkt: gerechnet sicher mit dem gesenkten Satz
+  rentCapUnknown: boolean
+  comparisonLimitCents: number | null // Vergleichsmiete × Fläche (bei Inklusivmiete mit Betriebskostenanteil)
+  maxCents: number | null // das Kleinere aus Kappungsgrenze und Vergleichsmiete
+  // Höchstbetrag minus bisherige Miete, ohne Vergleichsmiete Kappungsgrenze minus bisherige Miete; kann 0 oder kleiner sein
+  increaseCents: number | null
+  staggeredLastFrom: string | null // Staffelmiete: Monat der letzten Stufe
+  status: RentIncreaseOverviewStatus
+  needs: RentIncreaseNeed[]
+  reason: string | null // der Satz der Rechnung zu `excluded`, `missing` oder `notAbove`
+  openIncrease: { status: 'draft' | 'sent'; effectiveFrom: string } | null
+  comparableIn: number // in so vielen offenen Verlangen anderer Mietverhältnisse dient die Wohnung als Vergleichswohnung
+}
+export type RentIncreaseOverview = {
+  today: string
+  comparisonCentsPerM2: number | null
+  rows: RentIncreaseOverviewRow[]
+  // Laufende Mietverhältnisse über Gewerbe, Stellplatz oder Lager: Für sie gelten die §§ 557 bis 561 BGB nicht.
+  notResidential: number
+}
 // Für das Cockpit (PR 4): nächste Stufe, frühester Zugang einer Erhöhung, Fristen offener Verlangen.
 export type RentEvents = {
   // Nächste Stufe, die keine Modernisierung ist; `previousCents`: die Miete davor (null bei der ersten Stufe); `last`:

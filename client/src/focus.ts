@@ -30,7 +30,9 @@ export type JumpTarget =
   | { kind: 'deposit'; tenancyId: string }
   // Das Seitenfenster „Mieterhöhung“ eines Mietverhältnisses (#191, PR 4), aus den Einträgen der Mieterhöhung in
   // „Demnächst fällig“.
-  | { kind: 'rentIncrease'; tenancyId: string }
+  // `back` (#1067): aus der Übersicht der Mieterhöhungen eines anderen Objekts; beim Schließen des Fensters kommt sie
+  // mit ihrer Vergleichsmiete zurück (die Seite hängt beim Objektwechsel neu ein und vergäße es sonst).
+  | { kind: 'rentIncrease'; tenancyId: string; back?: { comparison: string } }
   // Eine Prüfung (Kennung `Gerät:Pflicht`) oder ein eigener Termin auf „Ausstattung & Wartung“ (#801, PR 4), aus
   // „Demnächst fällig“; die Seite wechselt in den Reiter „Anstehend“.
   | { kind: 'duty'; id: string }

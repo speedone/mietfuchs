@@ -35,9 +35,11 @@ import { ClosedAtUnreadable } from './absorbedPrepayments.ts'
 import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor, TenancyStartMissing, type Snapshot } from './snapshot.ts'
 import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
-import { consumptionOfStock, offsetOpenOfStock, settlementOfStock, taxReportOfStock } from './propertyMemo.ts'
+import { consumptionOfStock, offsetOpenOfStock, rentIncreaseOverviewOfStock, settlementOfStock, taxReportOfStock } from './propertyMemo.ts'
+import { withIncreases } from './rentIncreaseOverview.ts'
+import { AMOUNT_MAX_CENTS } from '../../shared/epcQr.ts'
 import { calendarYearPeriod, isCalendarRules, nextPeriod, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
-import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
+import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, RentIncreaseOverview, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer, type PrepaymentAnswer } from './closeQuestion.ts'
 import { euro } from '../../shared/operatingPower.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
@@ -74,7 +76,7 @@ import { acknowledgeNotice, clearNotice, NOTICE_NAME, noticeKey, readNotice, rec
 import { connect, loadMigrations, type Database, type Executor } from './db/client.ts'
 import { databaseProblem } from './db/errors.ts'
 import { archiveChangeOf, ArchiveError, archiveProperty } from './db/archive.ts'
-import { archiveOpenItems, passesToAcquirer } from '../../shared/archive.ts'
+import { archiveOpenItems, isArchived, passesToAcquirer } from '../../shared/archive.ts'
 import { rateInMonth } from '../../shared/monthRate.ts'
 import { ARCHIVE_REASONS } from './db/schema.ts'
 import type { ArchiveReason, TenantNumberEntry } from '../../shared/types.ts'
@@ -3910,6 +3912,42 @@ app.post('/api/tenancies/:id/rent-increase/plan', async (req: Request, res: Resp
   })
   if (!plan) return res.status(404).json({ error: NO_TENANCY })
   res.json(plan)
+})
+
+// Übersicht der Mieterhöhungen (#1067, rentIncreaseOverview.ts): je laufendem Mietverhältnis der Plan zum frühesten Zugang,
+// mit derselben Rechnung wie das Fenster. `scope` dieses Objekt oder alle nicht archivierten, `comparison` eine
+// Vergleichsmiete je m² in Cent für die Übersicht (freiwillig). Nur lesend; die Zeilen je Objekt gemerkt (propertyMemo.ts).
+app.get('/api/rent-increase-overview', async (req, res) => {
+  const scope: unknown = req.query.scope ?? 'property'
+  if (scope !== 'property' && scope !== 'all') return res.status(400).json({ error: 'Der Umfang ist „property“ oder „all“ (Angabe scope).' })
+  const rawComparison: unknown = req.query.comparison
+  let comparison: number | null = null
+  if (rawComparison !== undefined && rawComparison !== '') {
+    comparison = typeof rawComparison === 'string' && /^\d{1,9}$/.test(rawComparison) ? Number(rawComparison) : NaN
+    if (!Number.isSafeInteger(comparison) || comparison <= 0 || comparison > AMOUNT_MAX_CENTS) return res.status(400).json({ error: 'Die Vergleichsmiete je m² ist ein Betrag in Cent über 0 (Angabe comparison).' })
+  }
+  const overview = await readData(async (db) => {
+    const stock = await readStock(db)
+    const day = today()
+    const properties: readonly Property[] = stock.properties
+    let targets: readonly Property[]
+    if (scope === 'property') {
+      const id = await propertyOf(db, req)
+      const property = properties.find((p) => p.id === id)
+      if (!property) throw new RouteProblem(404, 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
+      targets = [property]
+    } else {
+      targets = properties.filter((p) => !isArchived(p))
+    }
+    const parts = targets.map((p) => rentIncreaseOverviewOfStock(stock, p.id, day, comparison))
+    const rows = parts.flatMap((x) => x.rows)
+    const increases = await readRentIncreasesOf(db, (stock.tenancies as readonly Tenancy[]).map((t) => t.id))
+    return {
+      today: day, comparisonCentsPerM2: comparison, rows: withIncreases(rows, increases),
+      notResidential: parts.reduce((a, x) => a + x.notResidential, 0),
+    } satisfies RentIncreaseOverview
+  })
+  res.json(overview)
 })
 
 // Vergleichswohnungen aus dem eigenen Bestand (#793): die übrigen vermieteten Wohnungen aller Objekte mit der Kaltmiete des

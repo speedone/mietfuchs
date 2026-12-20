@@ -8,6 +8,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Geändert
 
+- Mieterhöhung: Steht in der Kaltmiete-Staffel schon eine künftige Erhöhung wegen Modernisierung, schlägt das Fenster
+  „Mieterhöhung“ bei der Vergleichsmiete als frühestes Wirksamwerden den Monat danach vor, statt die Erhöhung zu sperren;
+  ein selbst gewählter früherer Monat wird weiter abgelehnt ([#1067](https://github.com/speedone/mietfuchs/issues/1067)).
 - Eingang: Liest die Auswertung eines Belegs nur den Beginn der Leistung und kein Ende, merkt sich Mietfuchs den Beginn.
   Er bestimmt statt des Rechnungsdatums, in welchen Abrechnungszeitraum gebucht wird; liegt er nicht im gewählten, ist
   die Ampel gelb und nennt den Leistungsbeginn; liegen Beginn und Rechnungsdatum in verschiedenen Zeiträumen, ist sie
@@ -26,6 +29,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#1010](https://github.com/speedone/mietfuchs/issues/1010)).
 ### Hinzugefügt
 
+- Mieterhöhung: „Mieterhöhungen im Überblick“ im Reiter „Mietverhältnisse“ der Stammdaten zeigt je laufendem
+  Mietverhältnis Kaltmiete und je m², seit wann die Fristen laufen, den frühesten Zugang und das Wirksamwerden, die
+  Kappungsgrenze mit dem Spielraum und den möglichen Mehrbetrag, für ein Objekt oder alle. Gerechnet wird wie im Fenster
+  „Mieterhöhung“; Erhöhungen wegen Modernisierung zählen für die Fristen nicht und kommen innerhalb von drei Jahren zur
+  Kappungsgrenze hinzu. Sortierung, Suche, Filter „Jetzt möglich“ und Größe, eine freiwillige Vergleichsmiete je m² für
+  die Übersicht und ein gemerkter Mindestbetrag „Nur ab … € Mehrbetrag im Monat“. Aus jeder Zeile geht es in das Fenster
+  „Mieterhöhung“ und zurück ([#1067](https://github.com/speedone/mietfuchs/issues/1067)).
 - Suche über alle Objekte: „Suchen …“ oben in der Seitenleiste, Strg+K (am Mac ⌘K) oder „/“ öffnet ein Suchfenster für
   Mietverhältnisse, Wohnungen, Objekte, Kostenpositionen, Zahlungen, Zähler, Belege, Meldungen (Schäden), Ausstattung und
   Dokumente aller Objekte, dazu Seiten, Einstellungen, Anleitungen und Begriffe. Gefunden wird auch ohne Umlaute („mueller“ findet

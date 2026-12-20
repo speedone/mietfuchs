@@ -68,8 +68,12 @@ const receiptAfterLock = (ref: string, months: number): string => notOnFirst(day
 
 // ---------- Geld ----------
 
-const euro = (cents: number): string => `${(cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
-const areaText = (m2: number): string => `${m2.toLocaleString('de-DE', { maximumFractionDigits: 2 })} m²`
+// Ein Formatierer je Schreibweise statt `toLocaleString` je Aufruf (#1067): derselbe Text, aber die Übersicht rechnet
+// Hunderte Pläne, und jedes `toLocaleString` baute seinen Formatierer neu (gemessen: der größte Teil der Rechenzeit).
+const EURO_FORMAT = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const AREA_FORMAT = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 })
+const euro = (cents: number): string => `${EURO_FORMAT.format(cents / 100)} €`
+const areaText = (m2: number): string => `${AREA_FORMAT.format(m2)} m²`
 const indexText = (v: RentIndexValue): string => `${v.value.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} (${monthName(v.month)}, Basis ${v.base} = 100)`
 
 // Eine Dezimalzahl als genauer Bruch aus ihrer kürzesten Schreibweise: 61.5 → 615/10. So rechnet die Fläche nicht mit dem
@@ -196,6 +200,8 @@ type Draft = {
   needs: Set<RentIncreaseNeed>
   blocked: boolean
   notYet: boolean
+  // #1067: die Sätze der Sperren für sich, damit die Übersicht den Grund nennt (`blockReasonsOf`); nicht im Plan
+  blocks: string[]
 }
 // Sätze, die `blocked`, `incomplete` oder `notYet` begründen, stehen zusätzlich in `refusals` (PR 3: die Ablehnung beim Versand nennt sie).
 const need = (d: Draft, what: RentIncreaseNeed, sentence: string): void => {
@@ -205,6 +211,7 @@ const need = (d: Draft, what: RentIncreaseNeed, sentence: string): void => {
 }
 const block = (d: Draft, sentence: string): void => {
   d.blocked = true
+  d.blocks.push(sentence)
   d.plan.reasons.push(sentence)
   d.plan.refusals.push(sentence)
 }
@@ -244,8 +251,13 @@ function emptyPlan(input: RentIncreaseInput, receivedOn: string): RentIncreasePl
 // Eine Sperre geht vor; fehlt nur eine Angabe, heißt es „Angaben fehlen“ statt „Nicht möglich“ (#793).
 function finish(d: Draft, log: LawLog): RentIncreasePlan {
   const state = d.blocked ? 'blocked' : d.needs.size > 0 ? 'incomplete' : d.notYet ? 'notYet' : 'possible'
-  return { ...d.plan, needs: [...d.needs], state, legalValues: [...log.values] }
+  const plan: RentIncreasePlan = { ...d.plan, needs: [...d.needs], state, legalValues: [...log.values] }
+  blockSentences.set(plan, d.blocks)
+  return plan
 }
+// Die Sätze, mit denen die Rechnung sperrt, je Plan (#1067); der Plan selbst bleibt, wie er war (JSON, Marke, Grundlage).
+const blockSentences = new WeakMap<RentIncreasePlan, readonly string[]>()
+export const blockReasonsOf = (plan: RentIncreasePlan): readonly string[] => blockSentences.get(plan) ?? []
 
 // Eine Stufe ab dem Monat des Wirksamwerdens oder danach: Die Erhöhung läge vor einer schon vereinbarten Änderung.
 // Dieselbe Regel nutzt das Cockpit (`monthAfterSteps`), damit das genannte Wirksamwerden sich so planen lässt.
@@ -264,7 +276,7 @@ function endsBefore(d: Draft, t: RentIncreaseTenancy, effective: string): void {
 export const NOT_RESIDENTIAL = 'Für diese Einheit gilt das Mietrecht für Wohnraum nicht (§ 578 BGB); eine Erhöhung richtet sich nach Ihrem Vertrag. Tragen Sie die neue Miete als Stufe der Kaltmiete ein.'
 export function planRentIncrease(input: RentIncreaseInput): RentIncreasePlan {
   const receivedOn = input.request.receivedOn ?? notOnFirst(input.today)
-  const d: Draft = { plan: emptyPlan(input, receivedOn), needs: new Set(), blocked: false, notYet: false }
+  const d: Draft = { plan: emptyPlan(input, receivedOn), needs: new Set(), blocked: false, notYet: false, blocks: [] }
   const log = createLawLog()
   if (input.request.receivedOn && input.request.receivedOn.endsWith('-01')) {
     d.plan.warnings.push('Der Zugang ist an einem Monatsersten geplant. Ob die Jahressperrfrist an diesem Tag schon abgelaufen ist, ist nicht geklärt; Mietfuchs schlägt deshalb immer den Zweiten vor.')
@@ -279,6 +291,16 @@ export function planRentIncrease(input: RentIncreaseInput): RentIncreasePlan {
   if (input.request.kind === 'index') planIndex(d, input, log)
   else planComparison(d, input, log)
   return finish(d, log)
+}
+
+// Der Plan zum frühesten Zugang (#1067, Übersicht der Mieterhöhungen; #1044 rechnet damit je Mietverhältnis einer Gruppe):
+// ohne geplanten Zugang erst zum heutigen, und liegt der früheste danach, noch einmal zu ihm. Das ist genau der Plan, den
+// das Fenster „Mieterhöhung“ mit diesem Zugang zeigt; keine zweite Rechnung.
+export function planEarliestRentIncrease(input: RentIncreaseInput): RentIncreasePlan {
+  const first = planRentIncrease(input)
+  const earliest = first.earliestReceivedOn
+  if (input.request.receivedOn != null || earliest === null || compareText(earliest, first.receivedOn) <= 0) return first
+  return planRentIncrease({ ...input, request: { ...input.request, receivedOn: earliest } })
 }
 
 // ---------- Vergleichsmiete (§ 558 BGB) ----------
@@ -298,7 +320,10 @@ function planComparison(d: Draft, input: RentIncreaseInput, log: LawLog): void {
   const lockMonths = law(bgbRentIncreaseLockMonths, { date: receipt }, log)
   const ref = countingReferenceDay(t, sorted)
   const timing = comparisonTiming(ref, waitMonths, lockMonths, consent.effectiveMonth)
-  const effective = q.effectiveFrom ?? (compareText(natural, timing.earliestEffective) >= 0 ? natural : timing.earliestEffective)
+  // Frühestmöglich heißt auch: nach einer schon eingetragenen Stufe ab diesem Monat (#1067, Durchsicht S2), etwa einer
+  // künftigen Modernisierung, die für die Fristen nicht zählt; wie das Cockpit (`monthAfterSteps`). Ein gewählter Monat
+  // bleibt, und `laterStep` sperrt ihn wie bisher.
+  const effective = q.effectiveFrom ?? monthAfterSteps(sorted, compareText(natural, timing.earliestEffective) >= 0 ? natural : timing.earliestEffective)
   p.currentSince = ref
   p.earliestReceivedOn = timing.earliestReceipt
   p.earliestEffectiveFrom = timing.earliestEffective
@@ -328,9 +353,11 @@ function planComparison(d: Draft, input: RentIncreaseInput, log: LawLog): void {
 
   const rounding = law(practiceRentIncreaseRounding, { date: firstOf(effective) }, log)
   const cap = capOf(d, input, sorted, effective, log, rounding)
+  // #1067: Die Kappungsgrenze steht im Plan, sobald sie feststeht, auch ohne Vergleichsmiete (Übersicht der
+  // Mieterhöhungen); ein Schreiben entsteht weiter nur mit beiden.
+  if (cap) p.cap = cap
   const cmp = comparisonOf(d, input, rounding, log)
   if (!cap || !cmp) return
-  p.cap = cap
   p.comparison = cmp
   const max = Math.min(cap.limitCents, cmp.limitCents)
   p.maxCents = max

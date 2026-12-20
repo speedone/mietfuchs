@@ -2277,6 +2277,23 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   beim Drucken aus `basis` (`rentLetterValues` in client/src/rentIncreaseLetter.ts). Tests: rent-letter-texts.test.ts,
   api-mieterhoehung-schreiben.test.ts („#793 Eigene Texte“).
 
+- **Übersicht der Mieterhöhungen** (#1067, Entwurf docs/superpowers/specs/2026-12-20-mieterhoehung-uebersicht-design.md,
+  [rentIncreaseOverview.ts](rentIncreaseOverview.ts), `GET /api/rent-increase-overview?scope=property|all&comparison=`):
+  **keine zweite Rechnung**. Je laufendem Mietverhältnis über Wohnraum `planEarliestRentIncrease` (rentIncrease.ts): der
+  Plan zum heutigen Zugang, liegt der früheste danach, noch einmal zu ihm. Seit #1067 legt die Vergleichsmiete ohne
+  gewählten Monat das Wirksamwerden hinter eine schon eingetragene Stufe (künftige Modernisierung; `monthAfterSteps` wie
+  im Cockpit), im Fenster wie in der Übersicht; ein gewählter Monat davor sperrt weiter, die Indexmiete bleibt wie sie war. Die Übersicht nimmt die drei Bestätigungen an
+  (`overviewRequest`), kennt sonst nur ihre eine Vergleichsmiete je m²; ohne sie trägt die Kappungsgrenze allein (der
+  Plan setzt `cap` seit #1067 auch ohne Vergleichsmiete). Fehlt die Miete am Stichtag, steht „Angaben fehlen“ ohne
+  Betrag, nichts geraten; ebenso ohne Art der Miete oder Antwort zum Ausschluss. Den Grund einer Sperre nennt
+  `blockReasonsOf(plan)` (eine WeakMap am Plan; Plan, JSON und Marke bleiben). Zeilen je Objekt gemerkt
+  (`rentIncreaseOverviewOfStock`, propertyMemo.ts, nur ohne Vergleichsmiete, sonst schöbe jeder getippte Wert Abrechnung
+  und Steuer aus dem Gemerkten); offene Verlangen (`withIncreases`) danach aus `rent_increases`. Beweis der Gleichheit:
+  rent-increase-uebersicht.test.ts (Invariante über zufällige Staffeln) und api-mieterhoehung-uebersicht.test.ts (Route
+  gegen `POST …/rent-increase/plan`). `euro`/`areaText` mit festem `Intl.NumberFormat` statt `toLocaleString` je Aufruf:
+  gleicher Text, ein Zehntel der Zeit (500 Mietverhältnisse rund 65 ms statt 0,7 s). #1044 (Gruppen) rechnet je
+  ausgewähltem Mietverhältnis mit `planEarliestRentIncrease` und der gemeinsamen Vergleichsmiete.
+
 ## Kontoauszug (#188)
 
 Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in server/src/db/CLAUDE.md.
