@@ -287,6 +287,29 @@ test('Abschließen mit Fehlern (#319): der Dialog nennt sie, „Trotzdem abschli
   await waitFor(() => expect(bodies).toEqual([{}, { despiteErrors: 'marke-1' }]), SLOW)
 })
 
+// #1014: Die Fehler der Rückfrage (closeQuestion.ts) kommen gegliedert wie in „Zu prüfen“; der Dialog zeigt Befund, „zu tun“
+// und Begründung je für sich und ganz offen (ein Fehler klappt nichts ein, #236).
+test('Abschließen mit Fehlern (#1014): der Dialog zeigt Befund, „zu tun“ und Begründung gegliedert', async () => {
+  const finding = 'EG: Meier und Müller wohnen zugleich.'
+  const todo = 'Korrigieren Sie Einzug oder Auszug.'
+  const reason = 'So steht es in § 556 Abs. 3 BGB.'
+  const gegliedert: Notice = { ...FEHLER, text: `${finding} ${todo} ${reason}`, finding, todo, reason }
+  const before = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const path = url.split('?')[0] ?? url
+    if (path === `/api/settlement/${YEAR}/close` && init?.method === 'POST') {
+      return new Response(JSON.stringify({ error: 'Die Abrechnung enthält einen Fehler.', errorNotices: [gegliedert], errorToken: 'marke-1' }), { status: 409, headers: { 'content-type': 'application/json' } })
+    }
+    return before(url, init)
+  })
+  showWithNav(() => {})
+  fireEvent.click(await screen.findByRole('button', { name: `🔒 Abrechnung ${YEAR} abschließen` }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: 'Trotzdem abschließen' }))
+  const dialog = await screen.findByRole('alertdialog', { name: /Fehler/ }, SLOW)
+  const parts = [...dialog.querySelectorAll('.close-errors [data-part]')].map((e) => [e.getAttribute('data-part'), e.textContent])
+  expect(parts).toEqual([['finding', finding], ['todo', todo], ['reason', reason]])
+})
+
 test('Abschließen mit Fehlern (#319): „Hier beheben →“ schließt nicht ab und führt zum Eintrag', async () => {
   const bodies: unknown[] = []
   stubClose(bodies)

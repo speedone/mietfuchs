@@ -6,7 +6,7 @@
 
 // #1014: Marken der Gliederung für Texte, die als Hinweis der Berechnung und auch in der Oberfläche stehen (Kostenformular,
 // CO₂-Karte). Die Oberfläche nimmt `NO_MARKS` (leer, der Text bleibt, wie er ist), calc.ts `NOTICE_MARKS` aus
-// server/src/noticeParts.ts.
+// shared/noticeParts.ts.
 export type TextMarks = { finding: string, todo: string, reason: string }
 export const NO_MARKS: TextMarks = { finding: '', todo: '', reason: '' }
 

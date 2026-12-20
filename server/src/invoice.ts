@@ -33,6 +33,7 @@ import { effectiveLandlord, entranceOf, unitAddress } from '../../shared/landlor
 import { isVatInvoice, paysByDebit, payDayDaysOf, refundSpanText } from '../../shared/letter.ts'
 import { MISSING_LANDLORD_NAME, MISSING_TAX_ID, missingLandlordAddress, splitAddress } from '../../shared/invoiceAddress.ts'
 import { defaultPermanent } from '../../shared/documents.ts'
+import { checkedParts, TODO } from './noticeParts.ts'
 import type { BillingPeriod, EInvoiceAddress, EInvoiceView, PendingInvoice, InvoiceKind, InvoiceReason, LetterCorrection, LandlordVatStep, Property, Settings, Tenancy, Unit, Notice, PrepaymentInvoicedStep, Statement, StatementCharge, StatementInvoice, StatementLetter, TenancyVatStep } from '../../shared/types.ts'
 
 // Grund einer Berichtigung: shared/types.ts (auch das Anschreiben nennt ihn).
@@ -133,10 +134,25 @@ export function prepaymentAnswerAt(steps: readonly PrepaymentInvoicedStep[] | un
 // Anschrift aus einem Freitext: shared/invoiceAddress.ts (dieselbe Regel für das Feld der Einstellungen).
 export { splitAddress }
 
-const missingNotice = (st: Statement, missing: string[]): Notice => ({
+// #1014: Die Hinweise zur Umsatzsteuer kommen gegliedert wie die der Berechnung (makeNotice in calc.ts): Der Text trägt
+// Marken an den Satzanfängen (`${TODO}`, shared/noticeParts.ts), `text` ist er ohne Marken, Wort für Wort wie vor #1014.
+// Der Satz zur Steuerberatung schließt den Schritt ab (Durchsicht: als Befund rückte er vor „Dafür muss …“).
+type VatDraft = Omit<Notice, 'text' | 'finding' | 'todo' | 'reason'> & { marked: string }
+function vatNotice({ marked, ...rest }: VatDraft): Notice {
+  const { text, finding, todo, reason } = checkedParts(rest.code, marked)
+  return { ...rest, text, finding, ...(todo ? { todo } : {}), ...(reason ? { reason } : {}) }
+}
+
+const missingDraft = (st: Statement, missing: string[]): VatDraft => ({
   code: 'vat.invoice-data-missing', level: 'warning', title: 'Rechnung noch nicht ausgestellt',
-  text: `${st.tenantName}: Rechnung noch nicht ausgestellt: Es fehlt ${missing.join(', ')}. Eine Rechnung braucht diese Angaben (§ 14 Abs. 4 Nr. 1 und 2 UStG). Der Abschluss gilt trotzdem; ausstellen können Sie die Rechnung danach auf der Seite Abrechnung.`,
+  marked: `${st.tenantName}: Rechnung noch nicht ausgestellt: Es fehlt ${missing.join(', ')}. Eine Rechnung braucht diese Angaben (§ 14 Abs. 4 Nr. 1 und 2 UStG). ${TODO}Der Abschluss gilt trotzdem; ausstellen können Sie die Rechnung danach auf der Seite Abrechnung.`,
   subject: { kind: 'tenancy', id: st.tenancyId },
+})
+
+// Die E-Rechnung verletzte Regeln der EN 16931 (beim Ausstellen geprüft); derselbe Code wie fehlende Angaben.
+export const violationsNotice = (st: Statement, violations: readonly string[]): Notice => vatNotice({
+  ...missingDraft(st, []),
+  marked: `${st.tenantName}: Rechnung noch nicht ausgestellt: Die E-Rechnung verletzte die Regeln ${violations.join(', ')} der EN 16931. ${TODO}Bitte prüfen Sie die Angaben zur Umsatzsteuer am Mietverhältnis.`,
 })
 
 // Was das Ausstellen sperrt (6.3 Nr. 2), nie den Abschluss. Leer für einen Mieter ohne Rechnung (Wohnung, ohne
@@ -144,8 +160,11 @@ const missingNotice = (st: Statement, missing: string[]): Notice => ({
 // `correction`: eine Berichtigung (Art K). Auch ohne Steuer braucht sie die Angaben einer Rechnung; die Frage nach der
 // Rechnung über die Vorauszahlungen nur, wenn sie Steuer ausweist.
 export function invoiceBlockers(st: Statement, ctx: InvoiceContext, correction = false): Notice[] {
+  return blockerDrafts(st, ctx, correction).map(vatNotice)
+}
+function blockerDrafts(st: Statement, ctx: InvoiceContext, correction: boolean): VatDraft[] {
   if (!isVatInvoice(st) && !correction) return []
-  const out: Notice[] = []
+  const out: VatDraft[] = []
   const missing: string[] = []
   if (!filled(ctx.landlord.name)) missing.push(MISSING_LANDLORD_NAME)
   const sellerGap = missingLandlordAddress(ctx.landlord.address)
@@ -154,21 +173,21 @@ export function invoiceBlockers(st: Statement, ctx: InvoiceContext, correction =
   if (!filled(ctx.buyer.name)) missing.push('der Name des Mieters')
   const buyer = splitAddress(ctx.buyer.address)
   if (!filled(ctx.buyer.address) || buyer.postcode === '' || buyer.lines.length === 0) missing.push('die vollständige Anschrift des Mieters (Anschrift des Objekts, Anschrift des Eingangs an der Wohnung oder abweichende Anschrift am Mietverhältnis)')
-  if (missing.length > 0) out.push(missingNotice(st, missing))
+  if (missing.length > 0) out.push(missingDraft(st, missing))
   // R5: Beim Stellplatz hängen Form und Inhalt der Rechnung daran, ob der Mieter ihn als Unternehmer mietet (E-Rechnung
   // nur an Unternehmer, sonst der Hinweis auf seine Aufbewahrungspflicht). Das fragt erst Frage 4; bis dahin nichts
   // ausstellen statt eine E-Rechnung an einen Verbraucher ohne diesen Hinweis.
   if (ctx.parking) {
     out.push({
       code: 'vat.invoice-parking', level: 'warning', title: 'Rechnung noch nicht ausgestellt',
-      text: `${st.tenantName}: Rechnung noch nicht ausgestellt: Für einen Stellplatz mit Umsatzsteuer hängen Form und Inhalt der Rechnung davon ab, ob der Mieter ihn als Unternehmer mietet (§ 14 Abs. 2 Satz 2 und § 14 Abs. 4 Satz 1 Nr. 9 UStG). Diese Angabe kann Mietfuchs noch nicht erfassen. Bitte stellen Sie die Rechnung selbst aus oder fragen Sie Ihren Steuerberater.`,
+      marked: `${st.tenantName}: Rechnung noch nicht ausgestellt: Für einen Stellplatz mit Umsatzsteuer hängen Form und Inhalt der Rechnung davon ab, ob der Mieter ihn als Unternehmer mietet (§ 14 Abs. 2 Satz 2 und § 14 Abs. 4 Satz 1 Nr. 9 UStG). Diese Angabe kann Mietfuchs noch nicht erfassen. ${TODO}Bitte stellen Sie die Rechnung selbst aus oder fragen Sie Ihren Steuerberater.`,
       subject: { kind: 'tenancy', id: st.tenancyId },
     })
   }
   if (isVatInvoice(st) && (ctx.prepaymentAnswer === null || ctx.prepaymentAnswer === 'unknown')) {
     out.push({
       code: 'vat.prepayment-invoice-unknown', level: 'warning', title: 'Rechnung noch nicht ausgestellt',
-      text: `${st.tenantName}: Rechnung noch nicht ausgestellt: Ob die Vorauszahlungen schon mit Umsatzsteuer in Rechnung gestellt sind (etwa im Mietvertrag mit festem Betrag und ausgewiesener Steuer), ist ${ctx.prepaymentAnswer === null ? 'nicht beantwortet' : 'mit „Weiß ich nicht“ beantwortet'}. Davon hängt ab, wie die Rechnung die Vorauszahlungen absetzt (§ 14 Abs. 5 Satz 2 UStG). ${PREPAYMENT_UNKNOWN_SENTENCE}`,
+      marked: `${st.tenantName}: Rechnung noch nicht ausgestellt: Ob die Vorauszahlungen schon mit Umsatzsteuer in Rechnung gestellt sind (etwa im Mietvertrag mit festem Betrag und ausgewiesener Steuer), ist ${ctx.prepaymentAnswer === null ? 'nicht beantwortet' : 'mit „Weiß ich nicht“ beantwortet'}. Davon hängt ab, wie die Rechnung die Vorauszahlungen absetzt (§ 14 Abs. 5 Satz 2 UStG). ${TODO}${PREPAYMENT_UNKNOWN_SENTENCE}`,
       subject: { kind: 'tenancy', id: st.tenancyId },
     })
   }
@@ -375,11 +394,11 @@ const STEUERBERATUNG = 'Mietfuchs rechnet mit Ihren Angaben und ersetzt keine St
 // `vat.option-withdrawn` (Spezifikation 6.6, 15.16): Option zurückgenommen, die Rechnung weist Steuer aus, die Zustimmung
 // des Finanzamts fehlt. Die Steuer bleibt geschuldet (§ 14c Abs. 1 Satz 3 mit Abs. 2 Sätze 3 bis 5 UStG).
 function withdrawnNotice(prev: InvoiceModel, tenantName: string, tenancyId: string): Notice {
-  return {
+  return vatNotice({
     code: 'vat.option-withdrawn', level: 'warning', title: 'Option zurückgenommen: Berichtigung erst nach Zustimmung des Finanzamts',
-    text: `${tenantName}: Sie haben die Option zur Umsatzsteuer zurückgenommen. Die Rechnung Nr. ${prev.number} vom ${day(prev.issuedOn)} weist ${euro(prev.charge.outputVatCents)} Umsatzsteuer aus; diese schulden Sie weiter, bis das Finanzamt der Berichtigung zugestimmt hat (§ 14c Abs. 1 Satz 3, Abs. 2 Sätze 3 bis 5 UStG). Dafür muss erstens der Mieter die Vorsteuer daraus nicht abgezogen oder an das Finanzamt zurückgezahlt haben, zweitens beantragen Sie die Berichtigung schriftlich beim Finanzamt, drittens stimmt das Finanzamt zu. Tragen Sie dann am Mietverhältnis den Tag der Zustimmung ein; beim nächsten Abschluss stellt Mietfuchs die Berichtigung aus. Bis dahin bleibt die Rechnung maßgeblich, auch wenn Sie die Abrechnung wieder öffnen und neu abschließen. ${STEUERBERATUNG}`,
+    marked: `${tenantName}: Sie haben die Option zur Umsatzsteuer zurückgenommen. Die Rechnung Nr. ${prev.number} vom ${day(prev.issuedOn)} weist ${euro(prev.charge.outputVatCents)} Umsatzsteuer aus; diese schulden Sie weiter, bis das Finanzamt der Berichtigung zugestimmt hat (§ 14c Abs. 1 Satz 3, Abs. 2 Sätze 3 bis 5 UStG). ${TODO}Dafür muss erstens der Mieter die Vorsteuer daraus nicht abgezogen oder an das Finanzamt zurückgezahlt haben, zweitens beantragen Sie die Berichtigung schriftlich beim Finanzamt, drittens stimmt das Finanzamt zu. Tragen Sie dann am Mietverhältnis den Tag der Zustimmung ein; beim nächsten Abschluss stellt Mietfuchs die Berichtigung aus. Bis dahin bleibt die Rechnung maßgeblich, auch wenn Sie die Abrechnung wieder öffnen und neu abschließen. ${STEUERBERATUNG}`,
     subject: { kind: 'tenancy', id: tenancyId },
-  }
+  })
 }
 
 // `vat.option-withdrawn` für Monate, die „falsch eingetragen“ sind (N2): Die Rechnung hat für sie Umsatzsteuer gesondert
@@ -388,11 +407,11 @@ function withdrawnNotice(prev: InvoiceModel, tenantName: string, tenancyId: stri
 // Sätze 3 bis 5 UStG, UStAE 9.1 Abs. 4 Satz 2, 14c.1 Abs. 11). Fehlten die Voraussetzungen der Option, ist der Weg der
 // Wegfall (`usageLeft`, § 14c Abs. 1 Satz 2 UStG).
 function misenteredNotice(prev: InvoiceModel, tenantName: string, tenancyId: string): Notice {
-  return {
+  return vatNotice({
     code: 'vat.option-withdrawn', level: 'warning', title: 'Falsch eingetragen: Berichtigung erst nach Zustimmung des Finanzamts',
-    text: `${tenantName}: Laut Ihren Angaben bestand die Option zur Umsatzsteuer für Monate der Rechnung Nr. ${prev.number} vom ${day(prev.issuedOn)} nicht. Die Rechnung weist dafür aber Umsatzsteuer gesondert aus, und das gilt gegenüber dem Finanzamt als Ausübung der Option (UStAE 9.1 Abs. 3 Sätze 6 und 7). Die Berichtigung macht sie rückgängig: Die ausgewiesene Steuer (insgesamt ${euro(prev.charge.outputVatCents)}) schulden Sie weiter, bis das Finanzamt der Berichtigung zugestimmt hat (§ 14c Abs. 1 Satz 3, Abs. 2 Sätze 3 bis 5 UStG, UStAE 9.1 Abs. 4 Satz 2). Tragen Sie dann am Mietverhältnis den Tag der Zustimmung ein; beim nächsten Abschluss stellt Mietfuchs die Berichtigung aus. Nutzt der Mieter die Räume nicht für Umsätze mit Vorsteuerabzug, war die Option nicht zulässig; wählen Sie dann „Nutzung ohne Vorsteuerabzug“ (§ 14c Abs. 1 Satz 2 UStG, ohne Zustimmung). ${STEUERBERATUNG}`,
+    marked: `${tenantName}: Laut Ihren Angaben bestand die Option zur Umsatzsteuer für Monate der Rechnung Nr. ${prev.number} vom ${day(prev.issuedOn)} nicht. Die Rechnung weist dafür aber Umsatzsteuer gesondert aus, und das gilt gegenüber dem Finanzamt als Ausübung der Option (UStAE 9.1 Abs. 3 Sätze 6 und 7). Die Berichtigung macht sie rückgängig: Die ausgewiesene Steuer (insgesamt ${euro(prev.charge.outputVatCents)}) schulden Sie weiter, bis das Finanzamt der Berichtigung zugestimmt hat (§ 14c Abs. 1 Satz 3, Abs. 2 Sätze 3 bis 5 UStG, UStAE 9.1 Abs. 4 Satz 2). ${TODO}Tragen Sie dann am Mietverhältnis den Tag der Zustimmung ein; beim nächsten Abschluss stellt Mietfuchs die Berichtigung aus. Nutzt der Mieter die Räume nicht für Umsätze mit Vorsteuerabzug, war die Option nicht zulässig; wählen Sie dann „Nutzung ohne Vorsteuerabzug“ (§ 14c Abs. 1 Satz 2 UStG, ohne Zustimmung). ${STEUERBERATUNG}`,
     subject: { kind: 'tenancy', id: tenancyId },
-  }
+  })
 }
 
 // `vat.option-partial-correction` (Durchsicht B5): Der Mieter nutzt die Räume nur teilweise für Umsätze mit Vorsteuerabzug.
@@ -401,22 +420,22 @@ function misenteredNotice(prev: InvoiceModel, tenantName: string, tenancyId: str
 // bleibt sie geschuldet. Stufe 1 rechnet den Anteil nicht (der Monat fällt ganz auf steuerfrei zurück, `option-partial`);
 // eine Berichtigung auf 0 € Steuer wiese zu wenig aus. Deshalb keine Berichtigung, die Rechnung bleibt maßgeblich.
 function partialNotice(prev: InvoiceModel, tenantName: string, tenancyId: string): Notice {
-  return {
+  return vatNotice({
     code: 'vat.option-partial-correction', level: 'warning', title: 'Teilweise Nutzung: Berichtigung von Hand',
-    text: `${tenantName}: Laut Ihren Angaben nutzt der Mieter die Räume nur teilweise für Umsätze mit Vorsteuerabzug. Die Option gilt dann nur für diesen Teil (§ 9 Abs. 2 UStG); für den übrigen Teil weist die Rechnung Nr. ${prev.number} vom ${day(prev.issuedOn)} die Umsatzsteuer unrichtig aus und ist ohne Zustimmung des Finanzamts zu berichtigen (§ 14c Abs. 1 Satz 2 UStG). Den Anteil kann Mietfuchs noch nicht rechnen und berichtigt deshalb nicht; die Rechnung bleibt maßgeblich. Bitte berichtigen Sie sie mit Ihrem Steuerberater. ${STEUERBERATUNG}`,
+    marked: `${tenantName}: Laut Ihren Angaben nutzt der Mieter die Räume nur teilweise für Umsätze mit Vorsteuerabzug. Die Option gilt dann nur für diesen Teil (§ 9 Abs. 2 UStG); für den übrigen Teil weist die Rechnung Nr. ${prev.number} vom ${day(prev.issuedOn)} die Umsatzsteuer unrichtig aus und ist ohne Zustimmung des Finanzamts zu berichtigen (§ 14c Abs. 1 Satz 2 UStG). Den Anteil kann Mietfuchs noch nicht rechnen und berichtigt deshalb nicht; die Rechnung bleibt maßgeblich. ${TODO}Bitte berichtigen Sie sie mit Ihrem Steuerberater. ${STEUERBERATUNG}`,
     subject: { kind: 'tenancy', id: tenancyId },
-  }
+  })
 }
 
 // `vat.option-end-reason` (Durchsicht Recht S1-7, R1): Die Option endet für Monate der Rechnung ohne Grund, oder die
 // Steuerstaffel ist entfernt. Ob eine Rücknahme (Zustimmung des Finanzamts nötig) oder ein Wegfall beim Mieter vorliegt,
 // entscheidet über den Weg der Berichtigung; ohne Grund berichtigt Mietfuchs nicht.
 function endReasonNotice(prev: InvoiceModel, tenantName: string, tenancyId: string): Notice {
-  return {
+  return vatNotice({
     code: 'vat.option-end-reason', level: 'warning', title: 'Ende der Umsatzsteuer: Grund fehlt',
-    text: `${tenantName}: Laut Ihren Angaben fällt für Monate der Rechnung Nr. ${prev.number} vom ${day(prev.issuedOn)} keine Umsatzsteuer mehr an. Die Rechnung weist ${euro(prev.charge.outputVatCents)} Umsatzsteuer aus; Mietfuchs berichtigt sie erst, wenn der Grund feststeht, und bis dahin bleibt sie maßgeblich. Haben Sie die Option zurückgenommen, schulden Sie die Steuer, bis das Finanzamt der Berichtigung zugestimmt hat (§ 14c Abs. 1 Satz 3, Abs. 2 Sätze 3 bis 5 UStG); tragen Sie dann den Tag der Zustimmung ein. Nutzt der Mieter die Räume nicht mehr für Umsätze mit Vorsteuerabzug, berichtigen Sie ohne Zustimmung (§ 14c Abs. 1 Satz 2, § 17 Abs. 1 UStG). Wählen Sie den Grund am Mietverhältnis unter „Umsatzsteuer“ (Stammdaten). ${STEUERBERATUNG}`,
+    marked: `${tenantName}: Laut Ihren Angaben fällt für Monate der Rechnung Nr. ${prev.number} vom ${day(prev.issuedOn)} keine Umsatzsteuer mehr an. Die Rechnung weist ${euro(prev.charge.outputVatCents)} Umsatzsteuer aus; Mietfuchs berichtigt sie erst, wenn der Grund feststeht, und bis dahin bleibt sie maßgeblich. ${TODO}Haben Sie die Option zurückgenommen, schulden Sie die Steuer, bis das Finanzamt der Berichtigung zugestimmt hat (§ 14c Abs. 1 Satz 3, Abs. 2 Sätze 3 bis 5 UStG); tragen Sie dann den Tag der Zustimmung ein. Nutzt der Mieter die Räume nicht mehr für Umsätze mit Vorsteuerabzug, berichtigen Sie ohne Zustimmung (§ 14c Abs. 1 Satz 2, § 17 Abs. 1 UStG). Wählen Sie den Grund am Mietverhältnis unter „Umsatzsteuer“ (Stammdaten). ${STEUERBERATUNG}`,
     subject: { kind: 'tenancy', id: tenancyId },
-  }
+  })
 }
 
 // Anteil des steuerfreien Teils an den Kosten (vor der Steuer), aus `splitCharge`: Er hängt nur an den Monaten mit
@@ -528,18 +547,18 @@ export function standingNotices(prev: InvoiceModel, st: Statement, tenancy: VatO
   const reopen = 'Öffnen Sie die Abrechnung wieder und schließen Sie sie neu ab: Mietfuchs stellt dann die Berichtigung aus.'
   if (plan.action === 'issue') return []
   if (withdrawn) {
-    return [{
+    return [vatNotice({
       code: 'vat.option-withdrawn', level: 'hint', title: 'Berichtigung nach Zustimmung des Finanzamts möglich',
-      text: `${st.tenantName}: Das Finanzamt hat der Berichtigung der Rechnung Nr. ${prev.number} am ${day(withdrawn.consentOn ?? prev.issuedOn)} zugestimmt (§ 14c Abs. 1 Satz 3, Abs. 2 Satz 5 UStG). ${reopen} ${STEUERBERATUNG}`,
+      marked: `${st.tenantName}: Das Finanzamt hat der Berichtigung der Rechnung Nr. ${prev.number} am ${day(withdrawn.consentOn ?? prev.issuedOn)} zugestimmt (§ 14c Abs. 1 Satz 3, Abs. 2 Satz 5 UStG). ${TODO}${reopen} ${STEUERBERATUNG}`,
       subject: { kind: 'tenancy', id: st.tenancyId },
-    }]
+    })]
   }
   if (ends.some((e) => e.endReason === 'usageLeft') || refusedIn(tenancy, prev.periodStart, prev.periodEnd)) {
-    return [{
+    return [vatNotice({
       code: 'vat.option-refused', level: 'warning', title: 'Rechnung mit Umsatzsteuer berichtigen',
-      text: `${st.tenantName}: Laut Ihren Angaben ist die Option zur Umsatzsteuer für diesen Zeitraum nicht mehr wirksam (§ 9 Abs. 2 UStG). Die Rechnung Nr. ${prev.number} vom ${day(prev.issuedOn)} weist ${euro(prev.charge.outputVatCents)} Umsatzsteuer aus, die Sie schulden, bis Sie die Rechnung berichtigen; einer Zustimmung des Finanzamts bedarf es dafür nicht (§ 14c Abs. 1 Satz 2, § 17 Abs. 1 UStG). ${reopen} ${STEUERBERATUNG}`,
+      marked: `${st.tenantName}: Laut Ihren Angaben ist die Option zur Umsatzsteuer für diesen Zeitraum nicht mehr wirksam (§ 9 Abs. 2 UStG). Die Rechnung Nr. ${prev.number} vom ${day(prev.issuedOn)} weist ${euro(prev.charge.outputVatCents)} Umsatzsteuer aus, die Sie schulden, bis Sie die Rechnung berichtigen; einer Zustimmung des Finanzamts bedarf es dafür nicht (§ 14c Abs. 1 Satz 2, § 17 Abs. 1 UStG). ${TODO}${reopen} ${STEUERBERATUNG}`,
       subject: { kind: 'tenancy', id: st.tenancyId },
-    }]
+    })]
   }
   if (answeredIn(tenancy, prev.periodStart, prev.periodEnd, 'partial')) return [partialNotice(prev, st.tenantName, st.tenancyId)]
   return []
@@ -773,7 +792,7 @@ export async function issueInvoice(db: Executor, input: IssueInput): Promise<Iss
   const cii = toCii(model)
   const violations = en16931Violations(cii)
   if (violations.length > 0) {
-    return { blockers: [{ ...missingNotice(st, []), text: `${st.tenantName}: Rechnung noch nicht ausgestellt: Die E-Rechnung verletzte die Regeln ${violations.join(', ')} der EN 16931. Bitte prüfen Sie die Angaben zur Umsatzsteuer am Mietverhältnis.` }] }
+    return { blockers: [violationsNotice(st, violations)] }
   }
   const json = JSON.stringify(model)
   await appendIssuedInvoice(db, {
@@ -1024,6 +1043,23 @@ export async function issueForSettlement(db: Executor, o: IssueScope): Promise<I
   return { statements, issued, pending }
 }
 
+// Abgeschlossen mit geändertem Inhalt: Die Berichtigung steht aus (Befund), dahinter, was ihr Ausstellen sperrt. `text`
+// hängt die Texte der Sperren an (wie vor #1014). Die Sperren sind der Schritt der Berichtigung („zu tun“), jede ganz und
+// in ihrer Reihenfolge, damit ihr Befund vor ihrem eigenen Schritt steht (Durchsicht: getrennt in alle Befunde, dann alle
+// Schritte, verlor jeder Schritt seine Sperre). Keine Marke über die Grenze zweier Hinweise (ein Name, der klein beginnt,
+// ist für die Satzgrenze kein Satzanfang).
+export function correctionDueNotice(st: Statement, number: string, blockers: readonly Notice[]): Notice {
+  const own = checkedParts('vat.invoice-correction-due', `${st.tenantName}: Die Abrechnung weicht von der Rechnung Nr. ${number} ab; die Berichtigung (UStAE 14.11 Abs. 1) ist noch nicht ausgestellt.`)
+  const todo = blockers.map((n) => n.text.trim()).filter((t) => t !== '').join(' ')
+  return {
+    code: 'vat.invoice-correction-due', level: 'warning', title: 'Berichtigung noch nicht ausgestellt',
+    text: [own.text, todo].filter((t) => t !== '').join(' '),
+    finding: own.finding,
+    ...(todo ? { todo } : {}),
+    subject: { kind: 'tenancy', id: st.tenancyId },
+  }
+}
+
 // Was beim Lesen einer Abrechnung zur Rechnung zu sagen ist (6.3 Nr. 2, 4): ohne Rechnung im Archiv, was das Ausstellen
 // sperrt (offen: was beim Abschluss warten würde, nur wenn etwas fehlt); mit Rechnung im Archiv die Sperre der
 // Berichtigung (`vat.option-withdrawn`), das Angebot der Berichtigung (`vat.option-refused`) oder, abgeschlossen mit
@@ -1044,11 +1080,7 @@ export function pendingInvoices(stock: ContextStock, propertyId: string, period:
       const plan = correctionPlan(have.model, st, tenancy, taxedNow, debit)
       if (plan.action === 'blocked') notices = plan.notices
       else if (plan.action === 'issue' && o.closed) {
-        notices = [{
-          code: 'vat.invoice-correction-due', level: 'warning', title: 'Berichtigung noch nicht ausgestellt',
-          text: `${st.tenantName}: Die Abrechnung weicht von der Rechnung Nr. ${have.invoice.number} ab; die Berichtigung (UStAE 14.11 Abs. 1) ist noch nicht ausgestellt. ${invoiceBlockers(st, invoiceContextOf(stock, propertyId, period, st, issuedOn, o.heating === true), true).map((n) => n.text).join(' ')}`.trim(),
-          subject: { kind: 'tenancy', id: st.tenancyId },
-        }]
+        notices = [correctionDueNotice(st, have.invoice.number, invoiceBlockers(st, invoiceContextOf(stock, propertyId, period, st, issuedOn, o.heating === true), true))]
       } else notices = o.closed ? standingNotices(have.model, st, tenancy, taxedNow, debit) : []
       if (notices.length === 0) continue
     }

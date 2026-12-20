@@ -9,6 +9,7 @@ import { fmtEuro, parseEuro } from './api'
 import type { Problem } from './formProblems'
 import { andList } from '../../shared/wording.ts'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
+import { NO_MARKS, type TextMarks } from '../../shared/noticeText.ts'
 
 export type LetterLevel = 'installation' | 'property' | 'tenancy'
 export type LetterFieldKey = LetterBlock | 'customCents' | 'customHeatingCents' | 'adjustFrom' | AdjustRulesFieldKey | LetterDatesFieldKey
@@ -146,8 +147,11 @@ export const CREDIT_MOVED_OUT_HINT = 'Ihr eigener Text zum Guthaben gilt nicht f
 // Dasselbe in „Zu prüfen“ der Seite Abrechnung, je ausgezogenem Mieter mit Guthaben (`creditTextUnused` in shared/letter.ts)
 // #945, Durchsicht: In „Zu prüfen“ je Mieter mit Lastschrift und Nachzahlung, wenn ein eigener Text zur Nachzahlung nicht gilt
 // (`backPaymentTextUnused` in shared/letter.ts). Der Text wird nicht übertragen; er bittet meist um Überweisung.
-export const BACK_PAYMENT_DEBIT_PAGE_TEXT = 'Ihr eigener Text zur Nachzahlung gilt nicht für Mieter, die per Lastschrift zahlen; dieses Anschreiben trägt den Satz von Mietfuchs, der den Einzug mit Betrag und Tag ankündigt. Soll Ihr Wortlaut auch hier stehen: Text für „Nachzahlung bei Lastschrift“ anpassen, in den Einstellungen unter „Anschreiben zur Abrechnung“, unter „Mehr“ mit „Vorlage für dieses Objekt bearbeiten“ oder beim Mieter mit „Anschreiben bearbeiten“.'
-export const CREDIT_MOVED_OUT_PAGE_TEXT = 'Ihr eigener Text zum Guthaben aus der Vorlage oder für dieses Objekt gilt nicht für Mieter, deren Mietverhältnis beendet ist; dieses Anschreiben trägt den Satz von Mietfuchs, der die beim Mietverhältnis hinterlegte Bankverbindung nennt oder danach fragt. Soll Ihr Wortlaut auch hier stehen: Text für „Guthaben nach dem Auszug“ anpassen, in den Einstellungen unter „Anschreiben zur Abrechnung“ oder unter „Mehr“ mit „Vorlage für dieses Objekt bearbeiten“.'
+// `m`: Marken der Gliederung für den Hinweis der Seite Abrechnung (#1014, pageNotices.ts); die Texte selbst ohne.
+export const backPaymentDebitPageText = (m: TextMarks = NO_MARKS): string => `Ihr eigener Text zur Nachzahlung gilt nicht für Mieter, die per Lastschrift zahlen; dieses Anschreiben trägt den Satz von Mietfuchs, der den Einzug mit Betrag und Tag ankündigt. ${m.todo}Soll Ihr Wortlaut auch hier stehen: Text für „Nachzahlung bei Lastschrift“ anpassen, in den Einstellungen unter „Anschreiben zur Abrechnung“, unter „Mehr“ mit „Vorlage für dieses Objekt bearbeiten“ oder beim Mieter mit „Anschreiben bearbeiten“.`
+export const BACK_PAYMENT_DEBIT_PAGE_TEXT = backPaymentDebitPageText()
+export const creditMovedOutPageText = (m: TextMarks = NO_MARKS): string => `Ihr eigener Text zum Guthaben aus der Vorlage oder für dieses Objekt gilt nicht für Mieter, deren Mietverhältnis beendet ist; dieses Anschreiben trägt den Satz von Mietfuchs, der die beim Mietverhältnis hinterlegte Bankverbindung nennt oder danach fragt. ${m.todo}Soll Ihr Wortlaut auch hier stehen: Text für „Guthaben nach dem Auszug“ anpassen, in den Einstellungen unter „Anschreiben zur Abrechnung“ oder unter „Mehr“ mit „Vorlage für dieses Objekt bearbeiten“.`
+export const CREDIT_MOVED_OUT_PAGE_TEXT = creditMovedOutPageText()
 export function creditMovedOutHint(draft: LetterDraft, base: Record<LetterBlock, string>, level: LetterLevel): boolean {
   if (level === 'tenancy') return false
   const ownCredit = draft.own.credit !== null || base.credit !== DEFAULT_LETTER_TEXTS.credit
