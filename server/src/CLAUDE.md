@@ -2561,7 +2561,7 @@ widersprüchlicher Angaben nicht verteilt, `warning` = Geld landet vermutlich an
 oder eine Rechtsregel ist verletzt, `hint` = prüfen ohne sicheren Fehler. Eine Stufe hängt am Code,
 deshalb bekommt ein anderer Fall einen eigenen Code.
 
-- **Gegliedert an der Quelle** (#1014, [noticeParts.ts](noticeParts.ts)): Ein Hinweistext trägt Marken vor seinen
+- **Gegliedert an der Quelle** (#1014, [shared/noticeParts.ts](../../shared/noticeParts.ts), hier [noticeParts.ts](noticeParts.ts) mit `checkedParts`): Ein Hinweistext trägt Marken vor seinen
   Sätzen, `${FINDING}` (Befund), `${TODO}` (zu tun), `${REASON}` (Begründung mit Fundstellen, eingeklappt); ohne Marke
   ist der Anfang Befund, jede Marke gilt bis zur nächsten. `makeNotice` zerlegt daran in `finding`, `todo` und
   `reason`; `text` ist der Text ohne Marken, Wort für Wort wie zuvor (Druck, `warnings`, Vergleiche). Den Text also
@@ -2572,8 +2572,12 @@ deshalb bekommt ein anderer Fall einen eigenen Code.
   eingeklappten Begründung ein Satz, den die frühere Regel offen gezeigt hätte (nicht `isCitationSentence`) oder der
   auffordert, Rückbezug direkt nach ihr, ein Satz in „zu tun“, der sich nicht an den Vermieter richtet. Eingeklappt
   wird so nichts, was vor #1014 offen stand. Eingefrorene Hinweise bleiben, wie sie sind (FrozenExtract trägt keine Hinweistexte); ohne
-  `finding` zerlegt die Oberfläche den Text wie bisher. Noch ohne Gliederung: Umsatzsteuer (invoice.ts), Hinweise der
-  Seite Abrechnung, closeQuestion.ts.
+  `finding` zerlegt die Oberfläche den Text wie bisher. Ebenso gegliedert: die Umsatzsteuer aus invoice.ts (`vatNotice`
+  über `checkedParts`; bei der ausstehenden Berichtigung `vat.invoice-correction-due` sind ihre Sperren, jede ganz und
+  in ihrer Folge, das „zu tun“, ohne Marke über die Grenze zweier Hinweise; der Satz zur Steuerberatung schließt den
+  Schritt ab) und die Hinweise der Seite Abrechnung
+  (client/src/pageNotices.ts, Wächter unter vitest). closeQuestion.ts reicht die Hinweise der Berechnung mit ihren
+  Teilen weiter; die Rückfrage zeigt sie gegliedert und ganz offen (`OpenNotice`).
 - **`warnings` bleibt als Liste der Texte, Wortlaut unverändert**: Cockpit, ältere Tabs und
   eingefrorene Abrechnungen vor #112 lesen sie (`noticesOf` in client/src/notices.ts).
 - **Ein `error` sichert das Abschließen ab** (#319): 409 mit `errorNotices` und `errorToken`, bis

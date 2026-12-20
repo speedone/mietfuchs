@@ -45,6 +45,9 @@ test('Abschließen (#319): Fehler fragen nach, Bestätigung schließt ab, ein Ta
     assert.ok(overlap, 'die Liste nennt den Fehler')
     assert.equal(overlap.title, 'Mietverhältnisse überschneiden sich')
     assert.ok(overlap.text.length > 0)
+    // #1014: Die Rückfrage reicht die Teile des Hinweises weiter (die Oberfläche zeigt sie gegliedert), ohne Marke.
+    assert.ok(overlap.finding && overlap.text.startsWith(overlap.finding.slice(0, 20)), 'Befund in der Rückfrage')
+    assert.doesNotMatch(JSON.stringify(body), /[\uE000-\uE002]/)
     assert.equal(overlap.subject?.kind, 'tenancy')
     assert.ok((body.errorNotices ?? []).every((n) => n.level === 'error'))
     assert.equal((await s.api<Settlement>('/api/settlement/2025')).closed, null, 'nichts eingefroren')
