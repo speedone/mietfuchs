@@ -16,6 +16,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Leistung: Nach dem Speichern liest der Server nur die Daten neu, die sich geändert haben (eine neue Ablesung etwa nur
   die Ablesungen), nicht mehr den ganzen Bestand samt aller abgeschlossenen Abrechnungen. Die erste Seite nach dem
   Speichern kommt dadurch bei großen Beständen deutlich schneller ([#651](https://github.com/speedone/mietfuchs/issues/651)).
+- Hinweise der Berechnung: Befund, „zu tun“ und Begründung legt Mietfuchs jetzt beim Erzeugen des Hinweises fest,
+  statt sie in der Ansicht aus dem Text zu erraten. Offen stehen Befund und der Schritt für Sie, eingeklappt unter
+  „Mehr dazu“ nur die Begründung mit ihren Fundstellen. Der Wortlaut und die Abrechnung der Mieter bleiben unverändert;
+  schon abgeschlossene Abrechnungen zeigen ihre Hinweise wie bisher
+  ([#1014](https://github.com/speedone/mietfuchs/issues/1014)).
 - Leistung: Abrechnung, Verbrauch und Steuer eines Objekts bleiben nach dem Speichern an einem anderen Objekt gemerkt
   und werden nicht neu gerechnet; die Seite „Abrechnung“ rechnet die offene Grundmiete für die Aufrechnung einmal statt
   je Mieter. Bei einem großen Bestand öffnet die Abrechnung damit in rund einer Zwanzigstelsekunde statt einer Sekunde,
