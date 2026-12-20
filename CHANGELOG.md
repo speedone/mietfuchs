@@ -173,6 +173,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Programmfenster im Heimnetz: Ein kurzer Engpass auf dem eigenen Rechner meldet nicht mehr sofort „nicht erreichbar“,
+  das Programmfenster lädt die Seite einmal still neu.
 - Abrechnung: Hat ein Objekt eine eigene Gestaltung, warnt die Seite nicht mehr „Logo oder Briefpapier fehlt“, nur weil
   eine Datei der Vorgabe aus den Einstellungen fehlt, die für dieses Objekt gar nicht gilt.
 - Kaution: Eine Verrechnung mit der Nachzahlung, deren Zahlung im Mietkonto „Für Abrechnung“ trägt, lässt sich auf

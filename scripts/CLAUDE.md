@@ -335,7 +335,9 @@ Jeder Server, den ein Skript für eine Prüfung startet, bekommt `NKA_DATA_DIR`,
   Geräteschlüssel geht nur an `${origin}/*` (`attachWindowKey`). Die Brücke ist eingeschränkt ([bridgePolicy.js](../desktop/src/bridgePolicy.js):
   Drucken, Speichern als PDF, Updates, `remote.get`, `remote.disconnect`), die Zustimmung zu Updates kommt aus den Einstellungen des
   Servers, „Im Browser öffnen“ öffnet die http-Adresse. Lädt die Seite nicht (nicht erreichbar, anderes Zertifikat,
-  Schlüssel abgelehnt), fragt eine Rückfrage des Systems nach „Erneut versuchen“, „Verbindung trennen“ oder „Beenden“;
+  Schlüssel abgelehnt), fragt eine Rückfrage des Systems nach „Erneut versuchen“, „Verbindung trennen“ oder „Beenden“
+  (Grund aus `loadFailure` in pairing.js; fehlten dem Rechner nur kurz Mittel, -12 oder -176 = WSAENOBUFS, lädt das
+  Fenster vorher einmal still neu, sonst hieße ein geändertes Zertifikat „nicht erreichbar“);
   vorher holt `surfaceWindow` (server.js) das Fenster aus Dock oder Taskleiste und zeigt es. **Zwei Vertrauensarten**
   (Entwurf docs/superpowers/specs/2026-11-09-kopplung-proxy-design.md): `pinned` direkt mit dem Port von Mietfuchs
   oder über einen Proxy, der dessen Zertifikat ausliefert (das Fenster pinnt es), `system` über einen Proxy mit einem
