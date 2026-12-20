@@ -315,3 +315,77 @@ test('hält die Schlange einen Lauf an, während der Eingang zu ist, stehen die 
   expect(screen.queryByText('abgebrochen')).toBeNull()
   expect(sent.filter((r) => r.url === '/api/intake').map((r) => r.body.existingFile)).toEqual(['a'])
 })
+
+// #1051 Schritt 3: „Ohne Position“ sucht, sortiert und filtert über den Baustein der Tabellen, ab zehn Belegen. Ausgewählt
+// werden kann nur, was zu sehen ist (wie auf der Seite Kosten); ein ausgeblendeter Beleg fällt aus der Auswahl.
+const twelve = () => Array.from({ length: 12 }, (_, i) => up(`r${String(i + 1).padStart(2, '0')}`))
+const cardFiles = () => [...document.querySelectorAll<HTMLElement>('[data-view="eingang"] li.receipt-card[data-file]')].filter((li) => !li.closest('[hidden]')).map((li) => li.dataset.file)
+
+test('ab zehn Belegen: Suche mit Hinweis, „Alle auswählen“ nimmt nur die gezeigten, Ausgeblendetes fällt aus der Auswahl', async () => {
+  uploads = twelve()
+  renderInbox()
+  await screen.findByRole('checkbox', { name: 'r01.pdf auswählen' })
+  const search = screen.getByRole('searchbox', { name: 'Suchen' })
+  const hint = (search.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ')
+  expect(hint).toBe('Sucht in: Name, Rechnungssteller, Rechnungsdatum, Tag der Ablage')
+  fireEvent.click(box('r01.pdf auswählen'))
+  fireEvent.change(search, { target: { value: 'r03' } })
+  await waitFor(() => expect(cardFiles()).toEqual(['r03']))
+  // „von 12 Belegen“, nicht „von 12 Belege“ (Dativ)
+  await waitFor(() => expect(screen.getByText('1 von 12 Belegen')).toBeTruthy())
+  expect(all().closest('label')?.textContent).toContain('Alle auswählen (1)')
+  expect(bar()).toBeNull()
+  fireEvent.click(all())
+  expect(within(bar() ?? expect.fail('keine Leiste')).getByText('1 Beleg ausgewählt')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Suche und Filter zurücksetzen' }))
+  await waitFor(() => expect(cardFiles()).toHaveLength(12))
+  expect(box('r03.pdf auswählen').checked).toBe(true)
+  expect(box('r01.pdf auswählen').checked).toBe(false)
+})
+
+test('„Sortieren nach“ steht bei Karten bei jeder Breite und ist gemerkt; unter zehn Belegen keine Werkzeuge', async () => {
+  uploads = twelve()
+  const first = renderInbox()
+  await screen.findByRole('checkbox', { name: 'r01.pdf auswählen' })
+  const sort = screen.getByRole('combobox', { name: 'Sortieren nach' })
+  expect(sort.closest('.table-sort-narrow')).toBeNull()
+  fireEvent.change(sort, { target: { value: 'name:desc' } })
+  await waitFor(() => expect(cardFiles()[0]).toBe('r12'))
+  first.unmount()
+  renderInbox()
+  await screen.findByRole('checkbox', { name: 'r01.pdf auswählen' })
+  expect(cardFiles()[0]).toBe('r12')
+  cleanup()
+  localStorage.clear()
+  uploads = [up('a'), up('b')]
+  renderInbox()
+  await inboxReady()
+  expect(screen.queryByRole('searchbox', { name: 'Suchen' })).toBeNull()
+})
+
+test('Sprung auf einen Beleg, den ein gemerkter Filter ausblendet: Filter zurück, der Beleg hat den Fokus', async () => {
+  uploads = [...twelve(), up('foto', { mimeType: 'image/jpeg', originalName: 'foto.jpg' })]
+  localStorage.setItem('mietfuchs.tabelle.eingang', JSON.stringify({ v: 1, sort: null, filters: ['type-image'] }))
+  const done = vi.fn()
+  render(
+    <UIProvider>
+      <PeriodProvider>
+        <PropertyProvider>
+          <Eingang units={[]} settings={LOCAL} onNavigate={() => {}} renderThumb={() => Promise.resolve('')} focusFile="r05" onFocusDone={done} />
+        </PropertyProvider>
+      </PeriodProvider>
+    </UIProvider>,
+  )
+  await waitFor(() => expect(done).toHaveBeenCalled())
+  expect(cardFiles()).toContain('r05')
+  expect(document.activeElement?.closest('li.receipt-card')?.getAttribute('data-file')).toBe('r05')
+})
+
+// Durchsicht Schritt 3, K5: Unter einer gewählten Sortierung holt der Knopf nicht „Ältere“, sondern die nächsten.
+test('„Weitere anzeigen“ statt „Ältere anzeigen“, wenn sortiert ist', async () => {
+  uploads = Array.from({ length: 25 }, (_, i) => up(`s${String(i + 1).padStart(2, '0')}`))
+  localStorage.setItem('mietfuchs.tabelle.eingang', JSON.stringify({ v: 1, sort: { column: 'uploaded', dir: 'asc' }, filters: [] }))
+  renderInbox()
+  expect(await screen.findByRole('button', { name: 'Weitere anzeigen (5)' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /^Ältere anzeigen/ })).toBeNull()
+})

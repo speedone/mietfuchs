@@ -1,14 +1,17 @@
 // Die Logik der Seite „Unterlagen“ (#802, Entwurf docs/superpowers/specs/2026-12-05-archiv-und-wartung-ui-design.md,
 // 5.3, 5.4), ohne DOM (unterlagenView.test.ts): Suche über den Baum, Pfadzeile, Tastatur des Baums nach dem W3C-Muster
 // „treeview“, Sichten nach Jahr und Art, Sortieren, der Platz eines Ordners als Rumpf zum Ablegen, die Ziele von
-// „Verschieben nach …“ und der Zustand der Seite (je Sitzung, wie die Ansicht der Seite Belege).
+// „Verschieben nach …“ und der Zustand der Seite (je Sitzung, wie die Ansicht der Seite Belege). Sortiert und gefiltert
+// werden die Listen über den Baustein der Tabellen (#1051 Schritt 3, `archiveTableSpec`); gesucht wird mit derselben
+// Schreibweise wie dort (`searchWords`, `foldSearch`).
 // Den Baum selbst leitet shared/archiveTree.ts ab, aus dem, was `GET /api/archive` liefert.
 import { entriesBelow, tenancyLabelName, type ArchiveEntry, type ArchiveInput, type ArchiveNode } from '../../shared/archiveTree.ts'
 import { DOCUMENT_KIND_LABELS, formatSerial, validIn } from '../../shared/documents.ts'
 import { compareName } from '../../shared/compareName.ts'
 import { euroText } from '../../shared/exportNames.ts'
 import type { DocumentKind } from '../../shared/types.ts'
-import { searchQuery, searchText } from './searchText'
+import { centsSearchText, foldSearch, searchWords } from '../../shared/search.ts'
+import type { TableSpec } from './tableView'
 
 export type Hit = { entry: ArchiveEntry; path: string[]; nodeId: string }
 
@@ -37,11 +40,12 @@ export const entryKindLabel = (kind: ArchiveEntry['kind']): string => DOCUMENT_K
 function haystack(h: Hit, numbers: readonly string[]): string {
   const e = h.entry
   const serial = e.serial !== null ? `${formatSerial(e.serial)} ${e.serial}` : ''
-  const amount = e.amountCents !== null ? euroText(e.amountCents).replace(' €', '') : ''
-  return searchText([e.title, entryKindLabel(e.kind), h.path.join(' '), ...numbers, e.originalName ?? '', serial, amount, e.category ?? ''].join(' '))
+  const amount = e.amountCents !== null ? `${euroText(e.amountCents).replace(' €', '')} ${centsSearchText(e.amountCents)}` : ''
+  return foldSearch([e.title, entryKindLabel(e.kind), h.path.join(' '), ...numbers, e.originalName ?? '', serial, amount, e.category ?? ''].join(' '))
 }
 
-const wordsOf = (query: string): string[] => searchQuery(query).split(/\s+/).filter((w) => w !== '')
+// Dieselbe Schreibweise wie die Tabellen (#1051): klein, ohne Akzente, ß als ss, ae/oe/ue wie a/o/u
+const wordsOf = (query: string): string[] => searchWords(query)
 
 // Suche (5.4): Titel, Art, Bezug (Objekt, Wohnung, Mieter aus dem Pfad, Mieternummer), Originalname, Belegnummer mit und
 // ohne Nullen, Betrag („412,30“). Jedes Wort muss vorkommen; nach Datum, die neuesten zuerst.
@@ -67,7 +71,7 @@ export function searchTenancies(tree: readonly ArchiveNode[], query: string): Te
   const walk = (n: ArchiveNode, path: string[]): void => {
     if (n.refOf !== null) return
     if (n.kind === 'tenancy') {
-      const text = searchText([tenancyLabelName(n.label), n.tenantNumber ?? '', ...path].join(' '))
+      const text = foldSearch([tenancyLabelName(n.label), n.tenantNumber ?? '', ...path].join(' '))
       if (words.every((w) => text.includes(w))) out.push({ nodeId: n.id, label: n.label, tenantNumber: n.tenantNumber ?? null, path })
     }
     n.children.forEach((c) => walk(c, [...path, n.label]))
@@ -80,18 +84,32 @@ const byDateDesc = (a: ArchiveEntry, b: ArchiveEntry): number =>
   (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) || (a.serial ?? 0) - (b.serial ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 const sortHits = (hits: Hit[]): Hit[] => hits.sort((a, b) => byDateDesc(a.entry, b.entry))
 
-export type SortKey = 'date' | 'title' | 'kind'
-export const SORT_OPTIONS: readonly { value: SortKey; label: string }[] = [
-  { value: 'date', label: 'Datum, neueste zuerst' },
-  { value: 'title', label: 'Titel' },
-  { value: 'kind', label: 'Art' },
-]
+// Die Listen der Unterlagen (Ordner, Sichten, Treffer) als Tabelle (#1051 Schritt 3): Spalten zum Sortieren und die Art
+// als Chip. Ursprünglich ist „neueste zuerst“, so kommen die Einträge an (`sortHits`, `folderRows`). Gesucht wird nicht
+// in der Tabelle: Die Suche der Seite gilt allen Ordnern (`searchArchive`), eine zweite stünde daneben.
+export const archiveRowKey = (e: Pick<ArchiveEntry, 'source' | 'id'>): string => `${e.source}:${e.id}`
+const KIND_ORDER = Object.keys(DOCUMENT_KIND_LABELS) as ArchiveEntry['kind'][]
+export const archiveTableSpec: TableSpec<Hit> = {
+  key: (h) => archiveRowKey(h.entry),
+  text: (h) => haystack(h, []),
+  columns: [
+    { id: 'serial', label: 'Nr.', value: (h) => h.entry.serial },
+    { id: 'date', label: 'Datum', value: (h) => h.entry.date, then: (h) => h.entry.serial },
+    { id: 'kind', label: 'Art', value: (h) => entryKindLabel(h.entry.kind), then: (h) => h.entry.date },
+    { id: 'title', label: 'Titel', value: (h) => h.entry.title },
+    { id: 'place', label: 'Platz', value: (h) => h.path.join(' › ') },
+    { id: 'amount', label: 'Betrag', value: (h) => h.entry.amountCents },
+  ],
+  filters: [...KIND_ORDER].sort((a, b) => compareName(entryKindLabel(a), entryKindLabel(b)))
+    .map((k) => ({ id: `kind-${k}`, label: entryKindLabel(k), group: 'Art', test: (h: Hit) => h.entry.kind === k })),
+}
+// Die Spalten ohne „Platz“: im Ordner steht jeder Eintrag an demselben.
+export const folderTableSpec: TableSpec<Hit> = { ...archiveTableSpec, columns: archiveTableSpec.columns.filter((c) => c.id !== 'place') }
 
-export function sortEntries(entries: readonly ArchiveEntry[], sort: SortKey): ArchiveEntry[] {
-  const list = [...entries]
-  if (sort === 'title') return list.sort((a, b) => compareName(a.title, b.title) || byDateDesc(a, b))
-  if (sort === 'kind') return list.sort((a, b) => compareName(entryKindLabel(a.kind), entryKindLabel(b.kind)) || byDateDesc(a, b))
-  return list.sort(byDateDesc)
+// Die Einträge eines Ordners als Zeilen der Tabelle, neueste zuerst.
+export function folderRows(node: ArchiveNode, path: readonly ArchiveNode[]): Hit[] {
+  const labels = path.map((n) => n.label)
+  return [...node.entries].sort(byDateDesc).map((entry) => ({ entry, path: labels, nodeId: node.id }))
 }
 
 // Der Weg von oben bis zum Knoten (Pfadzeile); leer, wenn es ihn nicht gibt.
@@ -312,12 +330,12 @@ export type UnterlagenState = {
   view: ArchiveViewKind
   year: string
   kind: ArchiveEntry['kind'] | ''
-  sort: SortKey
 }
-export const EMPTY_UNTERLAGEN_STATE: UnterlagenState = { expanded: [], selected: null, query: '', view: 'tree', year: '', kind: '', sort: 'date' }
+export const EMPTY_UNTERLAGEN_STATE: UnterlagenState = { expanded: [], selected: null, query: '', view: 'tree', year: '', kind: '' }
 export const UNTERLAGEN_KEY = 'mietfuchs.unterlagen'
 
-// Je Sitzung (sessionStorage), wie die Ansicht der Seite Belege. Was nicht passt, verwirft das Ganze.
+// Je Sitzung (sessionStorage), wie die Ansicht der Seite Belege. Was nicht passt, verwirft das Ganze. Die Sortierung steht
+// seit #1051 bei den Tabellen (localStorage, `mietfuchs.tabelle.unterlagen.*`); ein älterer Zustand mit `sort` gilt weiter.
 export function readUnterlagenState(): UnterlagenState {
   try {
     const raw = sessionStorage.getItem(UNTERLAGEN_KEY)
@@ -326,8 +344,9 @@ export function readUnterlagenState(): UnterlagenState {
     const ok = Array.isArray(p.expanded) && p.expanded.every((x) => typeof x === 'string')
       && (p.selected === null || typeof p.selected === 'string') && typeof p.query === 'string'
       && VIEW_OPTIONS.some((v) => v.value === p.view) && typeof p.year === 'string' && typeof p.kind === 'string'
-      && SORT_OPTIONS.some((s) => s.value === p.sort)
-    return ok ? (p as UnterlagenState) : EMPTY_UNTERLAGEN_STATE
+    if (!ok) return EMPTY_UNTERLAGEN_STATE
+    const { sort: _old, ...state } = p
+    return state as UnterlagenState
   } catch {
     return EMPTY_UNTERLAGEN_STATE
   }

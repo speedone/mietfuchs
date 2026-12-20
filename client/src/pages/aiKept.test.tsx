@@ -20,11 +20,14 @@ let answer: () => Record<string, unknown>
 let stored: string[]
 // Hält die Ablage leer, bis der Test sie freigibt (der Beleg steht dann noch nicht unter „Ohne Position“)
 let hideStored: boolean
+// Weitere Belege ohne Position (#1051: der gezeigte steht hinter „Ältere anzeigen“)
+let extra: string[]
 
 beforeEach(() => {
   sent = []
   stored = []
   hideStored = false
+  extra = []
   answer = () => ({ error: SERVER_TEXT, file: 'srv-foto.jpg', reason: 'unreachable', kept: true, provider: 'ollama' })
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
     // Der Beleg ist gespeichert, bevor er ausgewertet wird; unter diesem Namen nennt ihn auch die Fehlerantwort
@@ -38,7 +41,7 @@ beforeEach(() => {
     }
     const upload = (file: string) => ({ file, size: 4, mtime: '2026-01-01T00:00:00.000Z', originalName: 'foto.jpg', mimeType: 'image/jpeg',
       uploadedAt: '2026-01-01T00:00:00.000Z', sha256: file, propertyId: null, year: null, invoiceDate: null, kind: 'receipt' })
-    const data = method !== 'GET' ? { ok: true } : url === '/api/uploads' ? (hideStored ? [] : stored.map(upload)) : []
+    const data = method !== 'GET' ? { ok: true } : url === '/api/uploads' ? (hideStored ? [] : [...stored.map(upload), ...extra.map((f) => ({ ...upload(f), originalName: `${f}.pdf`, mimeType: 'application/pdf' }))]) : []
     return Promise.resolve(new Response(JSON.stringify(data), { status: 200, headers: { 'content-type': 'application/json' } }))
   })
 })
@@ -166,4 +169,29 @@ test('Eingang: „Aus der Liste nehmen“ lässt den Beleg liegen, „Beleg zeig
   fireEvent.click(await screen.findByRole('button', { name: 'Beleg zeigen' }))
   const cardEl = container.querySelector('li.receipt-card[data-file="srv-foto.jpg"]') ?? expect.fail('keine Karte')
   await waitFor(() => expect(cardEl.contains(document.activeElement)).toBe(true))
+})
+
+// #1051 Schritt 3 (Durchsicht S2): Unter einer gemerkten Sortierung kann die Karte hinter „Ältere anzeigen“ stehen;
+// „Beleg zeigen“ blättert dann bis zu ihr wie ein Sprung aus der Suche.
+test('Eingang: „Beleg zeigen“ findet die Karte auch hinter „Ältere anzeigen“', async () => {
+  hideStored = true
+  extra = Array.from({ length: 24 }, (_, i) => `zz${String(i + 1).padStart(2, '0')}`)
+  localStorage.setItem('mietfuchs.tabelle.eingang', JSON.stringify({ v: 1, sort: { column: 'name', dir: 'desc' }, filters: [] }))
+  const { container } = render(
+    <PeriodProvider>
+      <PropertyProvider>
+        <Belege view="eingang" units={UNITS} settings={null} onNavigate={() => {}} renderThumb={() => Promise.resolve('')} />
+      </PropertyProvider>
+    </PeriodProvider>,
+  )
+  await upload(container)
+  await screen.findByText('gespeichert', { selector: '.badge' })
+  const takeOff = await screen.findByRole('button', { name: 'Aus der Liste nehmen (foto.jpg)' })
+  hideStored = false
+  fireEvent.click(takeOff)
+  fireEvent.click(await screen.findByRole('button', { name: 'Beleg zeigen' }))
+  await waitFor(() => {
+    const cardEl = container.querySelector('li.receipt-card[data-file="srv-foto.jpg"]') ?? expect.fail('keine Karte')
+    expect(cardEl.contains(document.activeElement)).toBe(true)
+  })
 })
