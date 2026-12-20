@@ -1170,7 +1170,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                         <td className="num" data-label="Betrag">{v.amount}</td>
                         <td data-label="Stand"><span className={`badge${v.badge.tone === 'red' ? ' red' : v.badge.tone === 'green' ? ' green' : ''}`}>{v.badge.text}</span></td>
                         <td data-label={pay || c.claimId ? 'Aktionen' : undefined}>
-                          {pay && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => { formErrors.clear(); setForm(pay) }}>Zahlung anlegen<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>}
+                          {pay && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => { formErrors.clear(); setForm(pay) }}>{c.openCents < 0 ? 'Erstattung anlegen' : 'Zahlung anlegen'}<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>}
                           {c.claimId !== undefined && (() => {
                             const id = c.claimId
                             return (

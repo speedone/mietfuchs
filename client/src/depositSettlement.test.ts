@@ -150,6 +150,30 @@ test('Aufstellung zum Auszug: offene Forderungen und der Rest über der Kaution 
   expect((depositSettlement(TENANCY, ENTRIES, INFO, TODAY, claims.slice(1)) ?? expect.unreachable()).beyondDeposit).toBeNull()
 })
 
+// Integrationsdurchsicht 0.27: Eine zu viel gezahlte Forderung (etwa eine Kleinreparatur, deren Anteil durch eine früher
+// erledigte, später erfasste Reparatur sank) schuldet der Vermieter dem Mieter. Die Aufstellung nennt sie und rechnet sie
+// gegen die offenen Forderungen; Geld bewegt sie nicht, die Auszahlung bleibt, wie der Vermieter einbehält.
+test('Aufstellung zum Auszug: zu viel gezahlte Forderung steht dem Mieter zu', () => {
+  const plain = (t: string | null | undefined): string => (t ?? '').replace(/\u00a0/g, ' ')
+  const over = { label: 'Kleinreparatur: Hahn vom 01.06.2025', openCents: -3000 }
+  const alone = depositSettlement(TENANCY, ENTRIES, INFO, TODAY, [over]) ?? expect.unreachable()
+  expect(alone.claims).toEqual([])
+  expect(alone.credits.map(plain)).toEqual(['Kleinreparatur: Hahn vom 01.06.2025: zu viel gezahlt, zu erstatten 30,00 €'])
+  expect(alone.creditCents).toBe(3000)
+  expect(plain(alone.creditText)).toBe('Auf Forderungen hat der Mieter 30,00 € zu viel gezahlt; das schulden Sie ihm zusätzlich zur Kaution. Erstatten Sie es mit der Auszahlung; die Erstattung erfassen Sie im Mietkonto unter „Sonstige Forderungen“ mit „Erstattung anlegen“.')
+  expect(alone.payoutCents, 'kein Geld bewegt ohne Buchung').toBe(241234)
+  expect(alone.beyondDeposit).toBeNull()
+
+  // Mit offenen Forderungen über der Kaution mindert die Überzahlung den Rest gegen den Mieter.
+  const both = depositSettlement(TENANCY, ENTRIES, INFO, TODAY, [{ label: 'Schaden: Tür vom 10.01.2026', openCents: 260000 }, over]) ?? expect.unreachable()
+  expect(plain(both.beyondDeposit)).toBe('Die offenen Forderungen (2.600,00 €) abzüglich der zu viel gezahlten Beträge (30,00 €) übersteigen, was von der Kaution bleibt (2.412,34 €). Verrechnen Sie, dann bleiben 157,66 € als Forderung gegen den Mieter offen.')
+  expect(plain(both.creditText)).toBe('Auf Forderungen hat der Mieter 30,00 € zu viel gezahlt; das schulden Sie ihm. Ziehen Sie es von den offenen Forderungen ab oder erstatten Sie es mit der Auszahlung; die Erstattung erfassen Sie im Mietkonto unter „Sonstige Forderungen“ mit „Erstattung anlegen“.')
+  // Deckt die Überzahlung die offenen Forderungen über der Kaution, bleibt nichts gegen den Mieter.
+  expect((depositSettlement(TENANCY, ENTRIES, INFO, TODAY, [{ label: 'Schaden', openCents: 243000 }, over]) ?? expect.unreachable()).beyondDeposit).toBeNull()
+  // Ein abgelöster Mietrückstand zählt nie, auch nicht als Überzahlung.
+  expect((depositSettlement(TENANCY, ENTRIES, INFO, TODAY, [{ ...over, superseded: true as const }]) ?? expect.unreachable()).creditCents).toBe(0)
+})
+
 // Nachzügler: Die getrennte Heizkostenabrechnung einer Anlage (Weg d) steht als eigene Zeile unter der Orientierung.
 test('letzte Heizkostenabrechnung einer Anlage als eigene Zeile', () => {
   const s = depositSettlement(TENANCY, ENTRIES, { ...INFO, lastHeating: { label: '2024/2025', balanceCents: 4200, openCents: 4200 }, pending: ['2025', 'Heizkosten 2025/2026'] }, TODAY)

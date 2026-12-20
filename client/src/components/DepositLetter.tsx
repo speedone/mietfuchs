@@ -37,6 +37,8 @@ export function SettlementView({ settlement: s, printed = false }: { settlement:
       {/* #900: offene Forderungen als Orientierung für den Vermieter, nicht auf dem Blatt an den Mieter. */}
       {!printed && s.claims.length > 0 && <p className="muted m-0">Offene Forderungen: {s.claims.join('; ')}</p>}
       {!printed && s.beyondDeposit && <p className="m-0">{s.beyondDeposit}</p>}
+      {!printed && s.credits.length > 0 && <p className="muted m-0">Zu viel gezahlt: {s.credits.join('; ')}</p>}
+      {!printed && s.creditText && <p className="m-0">{s.creditText}</p>}
     </>
   )
 }

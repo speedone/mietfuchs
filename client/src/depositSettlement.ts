@@ -20,6 +20,12 @@ export type DepositSettlement = {
   // der Kaution bleibt, nennt `beyondDeposit` den Rest als Forderung gegen den Mieter (Durchsicht S7), nicht als 0.
   claims: string[]
   beyondDeposit: string | null
+  // Zu viel gezahlte Forderungen (Integrationsdurchsicht 0.27): eine Schuld des Vermieters, je Zeile mit Betrag, die Summe
+  // und der Satz dazu. Sie mindern den Rest über der Kaution; Geld bewegen sie nicht (die Auszahlung bleibt Stand minus
+  // Einbehalt), erstattet wird mit einer Buchung im Mietkonto. Wie der Saldo der letzten Abrechnung nur am Bildschirm.
+  credits: string[]
+  creditCents: number
+  creditText: string | null
 }
 
 const ORDER: Record<DepositEntry['kind'], number> = { received: 0, interest: 1, applied: 2, refunded: 3 }
@@ -44,7 +50,10 @@ export function depositSettlement(
   const last = info?.last
   const open = claims.filter((c) => !c.superseded && c.openCents > 0)
   const openCents = open.reduce((sum, c) => sum + c.openCents, 0)
-  const beyondCents = openCents - balanceCents
+  const over = claims.filter((c) => !c.superseded && c.openCents < 0)
+  const creditCents = over.reduce((sum, c) => sum - c.openCents, 0)
+  const beyondCents = openCents - creditCents - balanceCents
+  const refund = 'die Erstattung erfassen Sie im Mietkonto unter „Sonstige Forderungen“ mit „Erstattung anlegen“.'
   // #791: mit dem offenen Rest aus den offenen Posten (#763), nicht nur dem Ergebnis
   // Der Rest kann das Vorzeichen wechseln (#790, Integrationsdurchsicht 0.21 S2): Nach dem Abschluss gezahlte
   // Vorauszahlungen stehen dem Mieter zu; hat er die Nachzahlung bezahlt, schuldet der Vermieter den Rest.
@@ -75,8 +84,14 @@ export function depositSettlement(
     pending: (info?.pending ?? []).map((label) => `Abrechnung für ${label} ist noch nicht abgeschlossen`),
     claims: open.map((c) => `${c.label}: offen ${fmtEuro(c.openCents)}`),
     beyondDeposit: beyondCents > 0
-      ? `Die offenen Forderungen (${fmtEuro(openCents)}) übersteigen, was von der Kaution bleibt (${fmtEuro(balanceCents)}). Verrechnen Sie, dann bleiben ${fmtEuro(beyondCents)} als Forderung gegen den Mieter offen.`
+      ? `Die offenen Forderungen (${fmtEuro(openCents)})${creditCents > 0 ? ` abzüglich der zu viel gezahlten Beträge (${fmtEuro(creditCents)})` : ''} übersteigen, was von der Kaution bleibt (${fmtEuro(balanceCents)}). Verrechnen Sie, dann bleiben ${fmtEuro(beyondCents)} als Forderung gegen den Mieter offen.`
       : null,
+    credits: over.map((c) => `${c.label}: zu viel gezahlt, zu erstatten ${fmtEuro(-c.openCents)}`),
+    creditCents,
+    creditText: creditCents === 0 ? null
+      : openCents > 0
+        ? `Auf Forderungen hat der Mieter ${fmtEuro(creditCents)} zu viel gezahlt; das schulden Sie ihm. Ziehen Sie es von den offenen Forderungen ab oder erstatten Sie es mit der Auszahlung; ${refund}`
+        : `Auf Forderungen hat der Mieter ${fmtEuro(creditCents)} zu viel gezahlt; das schulden Sie ihm zusätzlich zur Kaution. Erstatten Sie es mit der Auszahlung; ${refund}`,
   }
 }
 

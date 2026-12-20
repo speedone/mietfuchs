@@ -104,7 +104,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   offenen Forderung ist gelb vorgeschlagen. Eine solche Zahlung zählt nicht als Miete und nicht als Vorauszahlung; in der
   Steuer zählt sie wie bisher als Erstattung im Jahr der Zahlung. Der bisher an der Reparatur eingetragene Tag und Betrag
   der Zahlung wird beim Update zu einer solchen Zahlung; die Felder „Vom Mieter bezahlt am“ und „Gezahlter Betrag“
-  entfallen ([#1035](https://github.com/speedone/mietfuchs/issues/1035)).
+  entfallen. Sinkt der Anteil an einer schon bezahlten Reparatur, weil eine früher erledigte desselben Jahres nachträglich
+  dazukommt, steht der Rest als „zu viel gezahlt, zu erstatten“ da, mit „Erstattung anlegen“; die Aufstellung zum Auszug
+  der Kaution nennt ihn als Ihre Schuld gegenüber dem Mieter und rechnet ihn gegen offene Forderungen, und der Ordner des
+  Mieters wird erst nach der Erstattung zum Löschen angeboten ([#1035](https://github.com/speedone/mietfuchs/issues/1035)).
 - Mietkonto: Forderungen gegen den Mieter für einen Schaden, einen verlorenen Schlüssel oder Sonstiges legen Sie mit
   „+ Forderung anlegen“ an, mit Betrag, Grund und wahlweise dem Schaden aus den Meldungen; sie stehen unter „Sonstige
   Forderungen“ und werden bezahlt wie die Kleinreparatur. Die Karte steht auch, wenn Sie keine Mieten erfassen. Wer die
@@ -171,6 +174,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   `tenantNumber`, die CSV-Exporte der Abrechnung und „Ergebnis je Mieter“ eine letzte Spalte `Mieternummer`, beides nur,
   wenn ein Mieter eine Nummer hat; ohne Nummer bleiben die Dateien wie bisher. Nach dem Abschluss gilt die Nummer des
   eingefrorenen Anschreibens.
+
+### Behoben
+
+- Kaution: Eine Verrechnung mit der Nachzahlung, deren Zahlung im Mietkonto „Für Abrechnung“ trägt, lässt sich auf
+  Mietrückstand umstellen (ebenso auf Schaden mit Forderung); bisher lehnte Mietfuchs das ab. Die Bestimmung der
+  Abrechnung fällt dabei weg ([#228](https://github.com/speedone/mietfuchs/issues/228)).
 
 ## [0.26.0] – 2026-12-19
 
