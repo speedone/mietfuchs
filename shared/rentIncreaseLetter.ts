@@ -162,6 +162,11 @@ export const FOREIGN_BASIS = 'Dieses Schreiben stammt aus einer anderen Fassung 
 const textsFine = (t: unknown): boolean =>
   t === undefined || (isObject(t) && !Array.isArray(t) && Object.entries(t).every(([b, v]) => isRentLetterBlock(b) && typeof v === 'string'))
 
+// #1052: die eingefrorene Ausstattung der Wohnung: fehlt oder ist eine Liste von Punkten dieser Gestalt.
+const equipmentFine = (e: unknown): boolean =>
+  e === undefined || (Array.isArray(e) && e.every((i) => isObject(i) && (i.group === 'fittings' || i.group === 'devices') &&
+    typeof i.label === 'string' && typeof i.text === 'string' && (i.byTenant === undefined || i.byTenant === true) && (i.atHouse === undefined || i.atHouse === true)))
+
 export function rentIncreaseBasisProblem(x: unknown): string | null {
   if (!isObject(x) || x.version !== 1) return FOREIGN_BASIS
   const plan = x.plan
@@ -173,6 +178,6 @@ export function rentIncreaseBasisProblem(x: unknown): string | null {
     isObject(sender) && typeof sender.name === 'string' && typeof sender.address === 'string' &&
     Array.isArray(x.recipient) && typeof x.salutation === 'string' && isObject(x.premises) && isObject(x.prepayments) &&
     (x.sentPlan === undefined || x.sentPlan === null || isObject(x.sentPlan)) &&
-    textsFine(x.texts) && textsFine(letter.texts)
+    textsFine(x.texts) && textsFine(letter.texts) && equipmentFine(letter.equipment)
   return fine ? null : FOREIGN_BASIS
 }

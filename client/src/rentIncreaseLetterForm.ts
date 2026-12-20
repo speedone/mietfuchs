@@ -34,6 +34,8 @@ export type RentLetterValue = {
   breakdown: boolean
   // #793: eigene Texte nur für dieses Schreiben (`null` je Baustein: es gilt die Vorlage), rentLetterTextsForm.ts.
   texts: RentOwnTexts
+  // #1052: die gewählte Ausstattung der Wohnung (Kennungen aus „Ausstattung & Wartung“), Voreinstellung keine.
+  equipmentIds: string[]
 }
 // Die Spanne der Vergleichsmiete aus den Eingaben der Rechnung, als Texte (rentIncreaseForm.ts: `rangeLow`, `rangeHigh`).
 export type RentRangeText = { low: string; high: string }
@@ -45,7 +47,7 @@ export function rentLetterStart(t: Pick<Tenancy, 'tenantName'>, range: RentRange
     justification: 'survey', survey: emptySurvey(range), qualifiedSurvey: '', qualified: emptySurvey(range),
     expertName: '', expertDate: '', databaseName: '', databaseDate: '',
     comparables: Array.from({ length: RENT_COMPARABLES }, () => ({ unitId: '', address: '', location: '', area: '', perM2: '', equipment: '' })),
-    recipientName: t.tenantName, severalLandlords: false, allLandlordsNamed: false, allTenantsNamed: false, extraParagraph: '', breakdown: false,
+    recipientName: t.tenantName, severalLandlords: false, allLandlordsNamed: false, allTenantsNamed: false, extraParagraph: '', breakdown: false, equipmentIds: [],
     texts: emptyRentTexts(),
   }
 }

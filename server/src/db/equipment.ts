@@ -269,7 +269,8 @@ export async function removeEquipment(db: Executor, id: string): Promise<boolean
 }
 
 // Erneuern (Entwurf 10.2): Tag des Einbaus (ganzer Tag, denn die alte Zeile endet am Vortag), neue Anzahl, neuer
-// Hersteller und Modell. Zuständigkeit, Heizanlage und Antworten gehen mit; Zustand und Notiz nicht. Das Eigentum geht mit,
+// Hersteller und Modell. Zuständigkeit, Heizanlage und Antworten gehen mit (beim Energieausweis nicht, #1052); Zustand
+// und Notiz nicht. Das Eigentum geht mit,
 // außer der Rumpf nennt es (das Fenster belegt „gekauft“ vor, Durchsicht K7); ohne `tenant` fallen die Angaben zum Mieter weg.
 export async function renewEquipment(db: Executor, id: string, newId: string, body: Body): Promise<{ old: Equipment, renewed: Equipment } | null> {
   const current = await readEquipment(db, id)
@@ -288,6 +289,8 @@ export async function renewEquipment(db: Executor, id: string, newId: string, bo
     manufacturer: given(body, 'manufacturer') ? body.manufacturer : null,
     model: given(body, 'model') ? body.model : null,
     ...(given(body, 'ownership') ? { ownership: body.ownership } : {}),
+    // #1052, Durchsicht M1: Ein neuer Energieausweis hat eigene Werte; die des alten gehen nicht mit.
+    ...(given(body, 'answers') ? { answers: body.answers } : current.kind === 'energyCertificate' ? { answers: {} } : {}),
     installedOn: day,
   }, { ...current, removedOn: null, condition: null, note: null })
   await db.update(equipment).set({ removedOn: dayBefore(day) }).where(eq(equipment.id, id))

@@ -272,3 +272,18 @@ test('#1041 angekündigte Vorauszahlung: übernommen nur im Fenster, in der eige
   const taken = { ...later, prepayments: [...later.prepayments, { from: '2027-03', monthlyCents: 24000 }] }
   assert.equal(announcedPrepayment([{ sentAt: '2026-11-15', letters: [letter], withoutHeating: false }], taken, '2027-03'), null)
 })
+
+// #1052, Durchsicht S10: Eine eingefrorene Ausstattung, die nicht die Gestalt dieser Fassung hat, ist eine fremde Grundlage.
+test('#1052 Grundlage mit unlesbarer Ausstattung: fremde Fassung statt Absturz', async () => {
+  const { rentIncreaseBasisProblem, FOREIGN_BASIS } = await import('../../shared/rentIncreaseLetter.ts')
+  const basis = (equipment: unknown) => ({
+    version: 1, letterDate: '2026-11-20', request: {}, plan: { kind: 'comparison', receivedOn: '2026-11-20' },
+    letter: { recipientName: 'A', comparables: [], ...(equipment === undefined ? {} : { equipment }) },
+    sender: { name: '', address: '' }, recipient: [], salutation: '', premises: {}, prepayments: {}, sentPlan: null,
+  })
+  assert.equal(rentIncreaseBasisProblem(basis(undefined)), null)
+  assert.equal(rentIncreaseBasisProblem(basis([{ group: 'fittings', label: 'Bad', text: 'Bad', atHouse: true }])), null)
+  assert.equal(rentIncreaseBasisProblem(basis('Bad')), FOREIGN_BASIS)
+  assert.equal(rentIncreaseBasisProblem(basis([{ group: 'kitchen', label: 'Bad', text: 'Bad' }])), FOREIGN_BASIS)
+  assert.equal(rentIncreaseBasisProblem(basis([{ group: 'devices', label: 'Bad' }])), FOREIGN_BASIS)
+})

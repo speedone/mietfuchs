@@ -753,13 +753,72 @@ test('Mieterhöhung: vom Mieter Eingebautes wird als Merkmal eingetragen, das ni
   open()
   const summary = await screen.findByText('Ausstattung der Wohnung (2)')
   const section = summary.closest('details') ?? missing()
-  expect(within(section).getByText('Einbauküche, vom Mieter eingebaut')).toBeTruthy()
-  expect(within(section).getByText('Bad, vom Mieter eingebaut, Kosten erstattet')).toBeTruthy()
+  expect(within(section).getByLabelText(/^Einbauküche/).closest('label')?.textContent).toMatch(/vom Mieter eingebaut, bleibt außer Betracht/)
+  expect(within(section).getByLabelText(/^Bad/).closest('label')?.textContent).not.toMatch(/außer Betracht/)
   expect(within(section).getByText(/VIII ZR 52\/18/)).toBeTruthy()
+  // Kein Zu- oder Abschlag für den Einbau des Mieters, auch angehakt.
+  fireEvent.click(within(section).getByLabelText(/^Einbauküche/))
+  expect(within(section).queryByRole('button', { name: /Zu- oder Abschlag für „Einbauküche“/ })).toBeNull()
   fireEvent.click(within(section).getByRole('button', { name: 'Vom Mieter Eingebautes als Merkmal eintragen (1)' }))
   expect((screen.getByLabelText('Merkmal 1') as HTMLInputElement).value).toBe('Einbauküche')
   expect(within(section).queryByRole('button', { name: /als Merkmal eintragen/ })).toBeNull()
   await waitFor(() => expect(plans().some((p) => JSON.stringify(p.body.features) === JSON.stringify([{ label: 'Einbauküche', kind: 'percent', amount: 0, byTenant: true }]))).toBe(true))
+})
+
+// #1052: Ausstattung der Wohnung und des Hauses anhaken, getrennt nach Ausstattung und Geräten; „Zu- oder Abschlag“
+// legt ein Merkmal mit der Bezeichnung an; angelegt wird mit den Kennungen, der Server friert den Text ein.
+test('#1052 Ausstattung im Schreiben: anhaken, Zu- oder Abschlag, Kennungen beim Anlegen; ohne Wahl keine', async () => {
+  reply = () => POSSIBLE
+  equipment = [
+    { id: 'k', propertyId: 'p1', unitId: 'u1', kind: 'kitchen', label: 'Einbauküche', quantity: 1 },
+    { id: 'r', propertyId: 'p1', unitId: 'u1', kind: 'smokeAlarm', label: 'Rauchwarnmelder', quantity: 3 },
+    { id: 'a', propertyId: 'p1', unitId: null, kind: 'energyCertificate', label: 'Energieausweis', quantity: 1, answers: { energyBasis: 'consumption', energyKwh: 120, energyClass: 'D' } },
+  ]
+  open()
+  const section = (await screen.findByText('Ausstattung der Wohnung (3)')).closest('details') ?? missing()
+  const fittings = within(within(section).getByRole('group', { name: 'Ausstattung' }))
+  const devices = within(within(section).getByRole('group', { name: 'Geräte und Anlagen' }))
+  expect(devices.getByLabelText(/^Rauchwarnmelder \(3\)/)).toBeTruthy()
+  expect(fittings.getByLabelText(/^Energieausweis \(Verbrauchsausweis\): Endenergieverbrauch 120 kWh\/\(m²·a\), Energieeffizienzklasse D/).closest('label')?.textContent).toMatch(/am Haus/)
+  // ohne Haken kein Knopf für einen Betrag; für Geräte nie
+  expect(within(section).queryByRole('button', { name: /Zu- oder Abschlag/ })).toBeNull()
+  fireEvent.click(fittings.getByLabelText(/^Einbauküche/))
+  fireEvent.click(devices.getByLabelText(/^Rauchwarnmelder/))
+  expect(devices.queryByRole('button', { name: /Zu- oder Abschlag/ })).toBeNull()
+  fireEvent.click(fittings.getByRole('button', { name: 'Zu- oder Abschlag für „Einbauküche“' }))
+  expect((screen.getByLabelText('Merkmal 1') as HTMLInputElement).value).toBe('Einbauküche')
+  expect((fittings.getByRole('button', { name: 'Zu- oder Abschlag für „Einbauküche“' }) as HTMLButtonElement).disabled).toBe(true)
+
+  fireEvent.change(screen.getByLabelText('Wert'), { target: { value: '3' } })
+  await screen.findByLabelText('Begründungsmittel')
+  fillExpertLetter()
+  const create = await screen.findByRole('button', { name: 'Schreiben als Entwurf anlegen' }) as HTMLButtonElement
+  await waitFor(() => expect(create.disabled).toBe(false))
+  fireEvent.click(create)
+  await waitFor(() => expect(createPost()).toBeTruthy())
+  expect(createPost()?.body.equipmentIds).toEqual(['k', 'r'])
+})
+
+test('#1052 Ausstattung: ohne Wahl schickt das Fenster keine Kennungen; ein Zuschlag für Eingebautes des Mieters steht als Meldung da', async () => {
+  reply = () => POSSIBLE
+  equipment = [{ id: 'm', propertyId: 'p1', unitId: 'u1', kind: 'other', label: 'Markise', quantity: 1, ownership: 'tenant' }]
+  open()
+  await screen.findByText('Ausstattung der Wohnung (1)')
+  fireEvent.click(screen.getByRole('button', { name: '+ weiteres Merkmal' }))
+  fireEvent.change(screen.getByLabelText('Merkmal 1'), { target: { value: 'Markise' } })
+  fireEvent.change(screen.getByLabelText('Wert'), { target: { value: '5' } })
+  expect(await screen.findByText(/„Markise“ hat der Mieter auf eigene Kosten eingebaut/)).toBeTruthy()
+  fireEvent.click(screen.getByLabelText(/Vom Mieter auf eigene Kosten geschaffen/))
+  await waitFor(() => expect(screen.queryByText(/„Markise“ hat der Mieter auf eigene Kosten eingebaut/)).toBeNull())
+  // Durchsicht S5: Verschwindet die Meldung, klappt der Abschnitt nicht unter der Hand zu.
+  expect((screen.getByText('Ausstattung der Wohnung (1)').closest('details') as HTMLDetailsElement).open).toBe(true)
+  await screen.findByLabelText('Begründungsmittel')
+  fillExpertLetter()
+  const create = await screen.findByRole('button', { name: 'Schreiben als Entwurf anlegen' }) as HTMLButtonElement
+  await waitFor(() => expect(create.disabled).toBe(false))
+  fireEvent.click(create)
+  await waitFor(() => expect(createPost()).toBeTruthy())
+  expect('equipmentIds' in (createPost()?.body ?? {})).toBe(false)
 })
 
 // Die Eingaben, mit denen ein Gutachten-Schreiben zur Vergleichsmiete angelegt werden kann.
