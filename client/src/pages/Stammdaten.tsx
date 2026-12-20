@@ -43,6 +43,8 @@ import { OccupancyEntry } from '../components/OccupancyDrawer'
 import NoteReader from '../components/NoteReader'
 import TenancyFileDrawer from '../components/TenancyFileDrawer'
 import RentIncreaseDrawer, { type RentIncreaseKept } from '../components/RentIncreaseDrawer'
+import RentIncreaseOverviewDrawer from '../components/RentIncreaseOverviewDrawer'
+import { useSwitchTo } from '../period'
 import VatConvertDrawer from '../components/VatConvertDrawer'
 import { conversionContext, pendingConversion } from '../../../shared/vatConvert.ts'
 import type { RentTenancyField } from '../rentIncreaseForm'
@@ -338,11 +340,18 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
   // Die Eingaben des Fensters „Mieterhöhung“ über den Sprung hinweg (#793), nur im Speicher: Nach Speichern oder Abbrechen
   // des Mietverhältnisses öffnet das Fenster wieder mit ihnen; schließt es, sind sie weg.
   const [rentIncreaseKept, setRentIncreaseKept] = useState<{ tenancyId: string; kept: RentIncreaseKept } | null>(null)
+  // Übersicht der Mieterhöhungen (#1067): offen oder nicht; ob das Fenster „Mieterhöhung“ aus ihr kam (dann kommt sie
+  // beim Schließen zurück, auch über den Umweg „Hier beheben“); die Vergleichsmiete der Übersicht für diese Rückkehr.
+  const [overviewOpen, setOverviewOpen] = useState(false)
+  const [overviewReturn, setOverviewReturn] = useState(false)
+  const [overviewComparison, setOverviewComparison] = useState('')
+  const switchTo = useSwitchTo()
   const backToRentIncrease = (savedId: string | null) => {
     if (!rentIncreaseKept) return
     // Gespeichert wurde ein anderes Mietverhältnis: nicht zurück, die Eingaben gehören zu diesem.
     if (savedId !== null && savedId !== rentIncreaseKept.tenancyId) {
       setRentIncreaseKept(null)
+      setOverviewReturn(false)
       return
     }
     setRentIncreaseFor(rentIncreaseKept.tenancyId)
@@ -505,6 +514,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
   useEffect(() => {
     if (focus?.kind !== 'rentIncrease' || !tenancies.some((t) => t.id === focus.tenancyId)) return
     setRentIncreaseFor(focus.tenancyId)
+    // #1067, Durchsicht S4: aus der Übersicht eines anderen Objekts, dorthin zurück
+    if (focus.back) { setOverviewReturn(true); setOverviewComparison(focus.back.comparison) }
     onFocusDone?.()
   }, [focus, tenancies, onFocusDone])
   useNewTarget(focus, 'unit', true, () => { focusOpener(newUnitButton.current); newUnit() }, onFocusDone)
@@ -1049,6 +1060,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
               <>
                 <button ref={newTenancyButton} className="btn" onClick={newTenancy}>+ Mietverhältnis anlegen</button>
                 <button className="btn secondary" onClick={() => setImportingTenancies(true)}>Mietverhältnisse einlesen</button>
+                {/* #1067: gilt dem ganzen Reiter, sekundär wie „Belegung ansehen“; nur mit einem Mietverhältnis */}
+                {tenancies.length > 0 && <button className="btn secondary" onClick={() => setOverviewOpen(true)}>Mieterhöhungen im Überblick</button>}
               </>
             )}
             <div ref={setHeadSlot} className="contents" />
@@ -1813,7 +1826,12 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
 
       {rentIncreaseTenancy && (
         <RentIncreaseDrawer key={rentIncreaseTenancy.id} tenancy={rentIncreaseTenancy} unit={units.find((u) => u.id === rentIncreaseTenancy.unitId)} units={units}
-          property={property} settings={settings} onClose={() => { setRentIncreaseFor(null); setRentIncreaseKept(null) }}
+          property={property} settings={settings} onClose={() => {
+            setRentIncreaseFor(null)
+            setRentIncreaseKept(null)
+            // #1067: aus der Übersicht gekommen, dorthin zurück (sie lädt neu: ein angelegter Entwurf steht dann als offen da)
+            if (overviewReturn) { setOverviewReturn(false); setOverviewOpen(true) }
+          }}
           // Zustimmung, Versand einer Indexanpassung und Rücknahme ändern die Kaltmiete-Staffel: neu laden, sonst zeigte
           // das Formular den alten Stand und scheiterte beim Speichern an der Marke (409).
           onChanged={reload}
@@ -1825,6 +1843,27 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
             tenErrors.clear()
             setRentJumpField(field)
             setTenForm(tenancyToForm(rentIncreaseTenancy))
+          }} />
+      )}
+
+      {overviewOpen && (
+        <RentIncreaseOverviewDrawer comparisonText={overviewComparison} onComparisonText={setOverviewComparison}
+          onClose={() => setOverviewOpen(false)}
+          onOpen={(row) => {
+            void (async () => {
+              if (row.propertyId !== propertyId) {
+                // Ein anderes Objekt: wechseln (fragt bei offenem Formular) und wie aus dem Cockpit springen
+                if (!(await switchTo(row.propertyId, undefined))) return
+                toast(`Objekt gewechselt: „${row.propertyName}“`, 'info')
+                setOverviewOpen(false)
+                // Die Seite hängt mit dem Objekt neu ein: Der Rückweg reist mit dem Sprung (Durchsicht S4)
+                onNavigate?.('stammdaten', { kind: 'rentIncrease', tenancyId: row.tenancyId, back: { comparison: overviewComparison } })
+                return
+              }
+              setOverviewOpen(false)
+              setOverviewReturn(true)
+              setRentIncreaseFor(row.tenancyId)
+            })()
           }} />
       )}
 

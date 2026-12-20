@@ -14,7 +14,7 @@ import path from 'node:path'
 import { sql } from 'drizzle-orm'
 import { computeSettlement, consumptionOverview, taxReportFor } from '../src/calc.ts'
 import { narrowToProperty, snapshotFor } from '../src/snapshot.ts'
-import { consumptionOfStock, keptSliceIds, offsetOpenOfStock, propertySliceOf, settlementOfStock, taxReportOfStock } from '../src/propertyMemo.ts'
+import { consumptionOfStock, keptSliceIds, offsetOpenOfStock, propertySliceOf, rentIncreaseOverviewOfStock, settlementOfStock, taxReportOfStock } from '../src/propertyMemo.ts'
 import { openBaseRentOf } from '../src/letterOffset.ts'
 import { rateInMonth } from '../../shared/monthRate.ts'
 import { deepFreeze } from '../src/db/stockCache.ts'
@@ -297,6 +297,7 @@ test('Gemerktes je Objekt gleicht nach zufälligen Schreibvorgängen immer dem f
       ['Ablesung', (db) => { const unit = `${pick(properties, rnd)}-u${Math.floor(rnd() * 3)}`; return createEntity(db, 'readings', `r${++n}`, { meterId: `${unit}-m`, date: `2025-${String(2 + Math.floor(rnd() * 10)).padStart(2, '0')}-15`, value: 100 + Math.floor(rnd() * 40) }) }],
       ['Zahlung', (db) => { const unit = `${pick(properties, rnd)}-u${Math.floor(rnd() * 3)}`; return createEntity(db, 'payments', `p${++n}`, { tenancyId: `${unit}-t`, date: `2025-${String(1 + Math.floor(rnd() * 12)).padStart(2, '0')}-03`, amountCents: 65_000 }) }],
       ['Personen', (db) => db.run(sql`UPDATE tenancies SET persons = ${1 + Math.floor(rnd() * 4)} WHERE id = ${`${pick(properties, rnd)}-u${Math.floor(rnd() * 3)}-t`}`)],
+      ['Kaltmiete', (db) => db.run(sql`UPDATE tenancies SET rent_kind = ${pick(['free', 'staggered'], rnd)} WHERE id = ${`${pick(properties, rnd)}-u${Math.floor(rnd() * 3)}-t`}`)],
       ['Objekt umbenannt', (db) => db.run(sql`UPDATE properties SET name = ${`Haus ${++n}`} WHERE id = ${pick(properties, rnd)}`)],
     ]
     const period = calendarYearPeriod(2025)
@@ -313,6 +314,8 @@ test('Gemerktes je Objekt gleicht nach zufälligen Schreibvorgängen immer dem f
         assert.equal(outcome(() => settlementOfStock(stock, P, period, DAY)), outcome(() => computeSettlement(snapshotFor(fresh, P, period), { asOf: DAY })), `Abrechnung: ${at}`)
         assert.equal(outcome(() => consumptionOfStock(stock, P, period, DAY)), outcome(() => consumptionOverview(snapshotFor(fresh, P, period), { asOf: DAY })), `Verbrauch: ${at}`)
         assert.equal(outcome(() => taxReportOfStock(stock, P, 2025, DAY)), outcome(() => taxReportFor(fresh, P, 2025, undefined, { asOf: DAY })), `Steuer: ${at}`)
+        // #1067: Übersicht der Mieterhöhungen, gemerkt nur ohne Vergleichsmiete
+        assert.equal(outcome(() => rentIncreaseOverviewOfStock(stock, P, DAY, null)), outcome(() => rentIncreaseOverviewOfStock(structuredClone(fresh), P, DAY, null)), `Mieterhöhungen: ${at}`)
       }
     }
   })

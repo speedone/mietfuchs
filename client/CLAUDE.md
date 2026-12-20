@@ -661,6 +661,15 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   belegt“ nennt (weitere Regeln, Durchsicht S2 bis S6, im Kopf von occupancy.ts). Mieter je Einheit über `DisclosureButton`
   (`describedBy` auf den Namen der Einheit), Kaltmiete heute, am Ende bzw. zu Beginn. Ein Objekt, das sich nicht laden
   lässt, steht mit seinem Satz da, die übrigen bleiben.
+- **Mieterhöhungen im Überblick** (#1067, [RentIncreaseOverviewDrawer.tsx](src/components/RentIncreaseOverviewDrawer.tsx), Texte
+  und Filter in [rentIncreaseOverview.ts](src/rentIncreaseOverview.ts)): sekundär oben rechts im Reiter „Mietverhältnisse“
+  (nur mit Mietverhältnis), Seitenfenster 1040 px mit Tabelle aus #1051 (`useTableView` `mieterhoehungen`, Umfang
+  „Objekte“ ab zwei Objekten). Rechnet nichts: `GET /api/rent-increase-overview` (Server: server/src/CLAUDE.md,
+  Mieterhöhung). „Vergleichsmiete je m² für die Übersicht“ hält Stammdaten (nicht gemerkt, gilt bis zum Neuladen),
+  „Nur ab … € Mehrbetrag im Monat“ ist Ansicht, gemerkt (`MINIMUM_STORAGE_KEY`), Vorgabe leer. „Mieterhöhung“ je Zeile
+  schließt die Übersicht und öffnet das Fenster; beim Schließen des Fensters kommt die Übersicht zurück (`overviewReturn`,
+  auch über „Hier beheben“), neu geladen. Eine Zeile eines anderen Objekts wechselt das Objekt (`useSwitchTo`) und springt
+  mit `{ kind: 'rentIncrease' }`. #1044 setzt hier mit einer Auswahlspalte an (Schlüssel `tenancyId`).
 - **Müllmeldung** (#964, [WasteReportDrawer.tsx](src/components/WasteReportDrawer.tsx), Texte in
   [wasteReportView.ts](src/wasteReportView.ts)): „Müllmeldung …“ in `OccupancyEntry` neben der Belegung, oben rechts im Reiter „Wohnungen“. Das Fenster
   lädt `GET /api/waste-report` (Jahr als `YearField`, Vorjahr vorbelegt; „Gezählt am“ aus `wasteDayOptions`, 1 bis 31;

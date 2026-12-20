@@ -18,12 +18,13 @@
 // kein einfaches Objekt oder Feld ist (Map, Datum), gilt nur als gleich, wenn er derselbe ist. Ein offener Bestand wird
 // nie gemerkt, wie bei `onStock`.
 
-import type { BillingPeriod, TaxReport } from '../../shared/types.ts'
+import type { BillingPeriod, Property, Tenancy, TaxReport, Unit } from '../../shared/types.ts'
 import { computeSettlement, consumptionOverview, taxReportFor, type ComputedSettlement } from './calc.ts'
 import { claimTargetOf } from '../../shared/claims.ts'
 import { narrowToProperty, snapshotFor } from './snapshot.ts'
 import { onStock } from './stockMemo.ts'
 import { openBaseRentReader } from './letterOffset.ts'
+import { rentIncreaseOverviewRows } from './rentIncreaseOverview.ts'
 
 // Was `snapshotFor` annimmt; `Stock` aus db/read.ts erfüllt es.
 export type SliceSource = Parameters<typeof snapshotFor>[0]
@@ -164,4 +165,24 @@ export function offsetOpenOfStock(stock: SliceSource, propertyId: string, period
       return cents > 0 ? [[st.tenancyId, cents]] : []
     }))
   })
+}
+
+// Übersicht der Mieterhöhungen (#1067): liest nur Objekt, Wohnungen und Mietverhältnisse des Objekts aus dem Ausschnitt
+// (rentIncreaseOverview.ts grenzt die Mietverhältnisse auf Einheiten des Objekts ein, denn der Ausschnitt führt auch
+// fremde, die eine Kleinreparatur nennt). Gemerkt nur ohne Vergleichsmiete der Übersicht: Jeder eingegebene Wert wäre
+// ein eigener Schlüssel und schöbe Abrechnung und Steuer aus dem Gemerkten (`MAX_PER_STOCK`); mit ihr wird frisch
+// gerechnet.
+type OverviewStock = SliceSource & { units: readonly Unit[]; tenancies: readonly Tenancy[]; properties: readonly Property[] }
+export function rentIncreaseOverviewOfStock<S extends OverviewStock>(stock: S, propertyId: string, day: string, comparisonCentsPerM2: number | null): ReturnType<typeof rentIncreaseOverviewRows> {
+  const compute = (slice: S) => {
+    // Die Listen mit vollem Typ (der Ausschnitt schneidet sie mit denen des Schnappschusses)
+    const properties: readonly Property[] = slice.properties
+    const units: readonly Unit[] = slice.units
+    const tenancies: readonly Tenancy[] = slice.tenancies
+    const property = properties.find((p) => p.id === propertyId)
+    if (!property) return { rows: [], notResidential: 0 }
+    return rentIncreaseOverviewRows({ today: day, property, units, tenancies, comparisonCentsPerM2 })
+  }
+  if (comparisonCentsPerM2 !== null) return compute(stock)
+  return onProperty(stock, propertyId, `rentOverview:${day}`, compute)
 }

@@ -8,6 +8,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Geändert
 
+- Mieterhöhung: Steht in der Kaltmiete-Staffel schon eine künftige Erhöhung wegen Modernisierung, schlägt das Fenster
+  „Mieterhöhung“ bei der Vergleichsmiete als frühestes Wirksamwerden den Monat danach vor, statt die Erhöhung zu sperren;
+  ein selbst gewählter früherer Monat wird weiter abgelehnt. Bei einer Indexmiete beruht die Miete danach auf der
+  Modernisierung; das Fenster lehnt die Anpassung dann mit Grund ab, und das Cockpit nennt dafür keinen Termin mehr
+  ([#1067](https://github.com/speedone/mietfuchs/issues/1067)).
 - Eingang: Liest die Auswertung eines Belegs nur den Beginn der Leistung und kein Ende, merkt sich Mietfuchs den Beginn.
   Er bestimmt statt des Rechnungsdatums, in welchen Abrechnungszeitraum gebucht wird; liegt er nicht im gewählten, ist
   die Ampel gelb und nennt den Leistungsbeginn; liegen Beginn und Rechnungsdatum in verschiedenen Zeiträumen, ist sie
@@ -32,6 +37,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#1010](https://github.com/speedone/mietfuchs/issues/1010)).
 ### Hinzugefügt
 
+- Mieterhöhung: „Mieterhöhungen im Überblick“ im Reiter „Mietverhältnisse“ der Stammdaten zeigt je laufendem
+  Mietverhältnis Kaltmiete und je m², seit wann die Fristen laufen, den frühesten Zugang und das Wirksamwerden, die
+  Kappungsgrenze mit dem Spielraum und den möglichen Mehrbetrag, für ein Objekt oder alle. Gerechnet wird wie im Fenster
+  „Mieterhöhung“; Erhöhungen wegen Modernisierung zählen für die Fristen nicht und kommen innerhalb von drei Jahren zur
+  Kappungsgrenze hinzu. Sortierung, Suche, Filter „Jetzt möglich“ und Größe, eine freiwillige Vergleichsmiete je m² für
+  die Übersicht und ein gemerkter Mindestbetrag „Nur ab … € Mehrbetrag im Monat“. Aus jeder Zeile geht es in das Fenster
+  „Mieterhöhung“ und zurück ([#1067](https://github.com/speedone/mietfuchs/issues/1067)).
 - Mieterhöhung: Das Schreiben kann die Ausstattung der Wohnung aufzählen. Im Fenster „Mieterhöhung“ haken Sie unter
   „Ausstattung der Wohnung“ an, was aus „Ausstattung & Wartung“ genannt werden soll, getrennt nach Ausstattung und
   Geräten und Anlagen; ohne Betrag als Aufzählung, mit „Zu- oder Abschlag“ als Merkmal. Geräte wie Rauchwarnmelder
