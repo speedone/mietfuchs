@@ -1,7 +1,7 @@
 import { describe, expect, it, test } from 'vitest'
 import { fmtEuro } from './api'
 import type { RentLedgerRow, RentMonth, RentMonthStatus } from './types'
-import { parkingNotParkingNote, bookingDate, carriedText, ledgerStartText, carryText, closingLines, newPaymentDate, notDemandableNotes, openPartsText, paidLaterText, dueDetails, dueLine, monthDueText, deferredText, rowStanding, shareText } from './ledgerView'
+import { parkingNotParkingNote, bookingDate, carriedText, ledgerStartText, carryText, closingLines, newPaymentDate, notDemandableNotes, openPartsText, paidLaterText, dueDetails, dueLine, monthDueText, deferredText, rowStanding, shareText, tileAmounts, tileAmountsText, tilePaidPart } from './ledgerView'
 
 const month = (m: number, sollCents: number, status: RentMonthStatus): RentMonth => ({
   month: m, baseRentCents: sollCents, prepaymentCents: 0, flatRateCents: 0, sollCents, paidCents: status === 'paid' ? sollCents : 0, status,
@@ -320,4 +320,50 @@ describe('parkingNotParkingNote', () => {
 test('#988: ein gestundeter Teil steht als Satz am Monat, sonst nichts', () => {
   expect(deferredText({ deferredCents: 40000 })?.replace(/\u00a0/g, ' ')).toBe('gestundet (Ratenvereinbarung) 400,00 €')
   expect(deferredText({})).toBeNull()
+})
+
+// #1093: Die Kachel eines Monats unter dem Soll nennt gezahlt, offen und gestundet in Worten; die drei ergeben das Soll.
+describe('tileAmounts', () => {
+  const mo = (patch: Partial<RentMonth>): RentMonth => ({ ...month(3, 60000, 'partial'), ...patch })
+  const text = (m: RentMonth) => tileAmountsText(tileAmounts(m)).replace(/\u00a0/g, ' ')
+
+  it('teilweise bezahlt: gezahlt und offen', () => {
+    const m = mo({ paidCents: 20000, openRentCents: 40000 })
+    expect(text(m)).toBe('gezahlt 200,00 €, offen 400,00 €')
+    expect(tilePaidPart(m)).toBe(false)
+  })
+  it('offen ohne Zahlung, bezahlt, nicht erfasst und ohne Soll: nichts (wie bisher)', () => {
+    expect(tileAmounts(mo({ status: 'open', paidCents: 0, openRentCents: 60000 }))).toEqual([])
+    expect(tileAmounts(month(3, 60000, 'paid'))).toEqual([])
+    expect(tileAmounts(mo({ status: 'notRecorded', paidCents: 0, openRentCents: 0 }))).toEqual([])
+    expect(tileAmounts(mo({ sollCents: 0, baseRentCents: 0, paidCents: 0, openRentCents: 0, status: 'paid' }))).toEqual([])
+  })
+  it('künftiger Monat ohne Zahlung: nichts; mit Vorauszahlung eines Teils: gezahlt und offen', () => {
+    expect(tileAmounts(mo({ status: 'notDue', paidCents: 0, openRentCents: 60000 }))).toEqual([])
+    const m = mo({ status: 'notDue', paidCents: 10000, openRentCents: 50000 })
+    expect(text(m)).toBe('gezahlt 100,00 €, offen 500,00 €')
+    expect(tilePaidPart(m)).toBe(true)
+  })
+  it('ganz gestundet ohne Zahlung: nur gestundet, nicht als teilweise bezahlt markiert', () => {
+    const m = mo({ status: 'notDue', paidCents: 0, openRentCents: 60000, deferredCents: 60000 })
+    expect(text(m)).toBe('gestundet 600,00 €')
+    expect(tilePaidPart(m)).toBe(false)
+  })
+  it('gestundet mit Teilzahlung: gezahlt und gestundet, markiert', () => {
+    const m = mo({ status: 'notDue', paidCents: 25000, openRentCents: 35000, deferredCents: 35000 })
+    expect(text(m)).toBe('gezahlt 250,00 €, gestundet 350,00 €')
+    expect(tilePaidPart(m)).toBe(true)
+  })
+  it('teilweise bezahlt mit gestundetem Teil: offen ohne das Gestundete, gestundet extra', () => {
+    const m = mo({ paidCents: 10000, openPrepaymentCents: 5000, openRentCents: 45000, deferredCents: 30000 })
+    expect(text(m)).toBe('gezahlt 100,00 €, offen 200,00 €, gestundet 300,00 €')
+    const sum = tileAmounts(m).reduce((a, x) => a + x.cents, 0)
+    expect(sum).toBe(m.sollCents)
+  })
+  it('offen ohne Zahlung, aber mit gestundetem Teil: offen und gestundet', () => {
+    expect(text(mo({ status: 'open', paidCents: 0, openRentCents: 60000, deferredCents: 20000 }))).toBe('offen 400,00 €, gestundet 200,00 €')
+  })
+  it('zum 31.12. offen und später bezahlt: nichts, die Kachel sagt „bezahlt am“', () => {
+    expect(tileAmounts(mo({ paidCents: 20000, openRentCents: 40000, paidLaterOn: '2026-01-05' }))).toEqual([])
+  })
 })

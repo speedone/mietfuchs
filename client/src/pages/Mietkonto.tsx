@@ -12,7 +12,7 @@ import { usePeriod } from '../period'
 import { periodSpanText } from '../periodForm'
 import { CalendarYearSelect } from '../components/PeriodSelect'
 import { useOptionalProperty, useProperty, withProperty } from '../property'
-import { parkingNotParkingNote, bookingDate, carriedText, carryText, ledgerStartText, closingLines, dueDetails, dueLine, monthDueText, deferredText, newPaymentDate, notDemandableNotes, openPartsText, paidLaterText, rowStanding, shareText } from '../ledgerView'
+import { parkingNotParkingNote, bookingDate, carriedText, carryText, ledgerStartText, closingLines, dueDetails, dueLine, monthDueText, deferredText, newPaymentDate, notDemandableNotes, openPartsText, paidLaterText, rowStanding, shareText, tileAmounts, tilePaidPart } from '../ledgerView'
 import { holidaysCheckedOn } from '../../../shared/holidaysChecked.ts'
 import { claimDesignationOptions, withPaymentTenancy, rowKindOptions, DESIGNATED_MONTH_HINT, OFFSET_PAYMENT_NOTE, offsetMissedText, designationDirectionQuestion, SETTLEMENT_DESIGNATION_HINT, settlementDesignationOptions, STALE_DESIGNATION_TEXT, emptyPaymentForm, hasSettlementPayments, kindChangeQuestion, newPaymentForm, noRentYearText, PAYMENT_KIND_LABELS, PAYMENT_KIND_OPTIONS, paymentBody, paymentChangeBody, paymentEditNotes, paymentFormHints, PAYMENT_STALE_FIELDS, paymentTenancyOptions, paymentToForm, paymentUpdateBody, rentOutsideYear, editSavedText, rentWithoutRow, rentWithoutRowQuestion, savedText, type PaymentDraft, type PaymentField, type PaymentForm } from '../paymentForm'
 import { keepDraft, useDraft } from '../useDraft'
@@ -869,7 +869,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
               <button type="button" className="btn small ghost" onClick={() => setFold(() => toggleAll(ledger.rows.map((r) => r.tenancyId), 'closed'))}>Alle schließen</button>
             </div>
           )}
-          <p className="muted">Grün heißt bezahlt, Gelb teilweise bezahlt, Rot offen; gestrichelte Monate zählen noch nicht als Rückstand. Klick auf einen roten oder gelben Monat öffnet die Zahlung für diesen Monat, vorbelegt mit dem offenen Rest, dem Fälligkeitstag und dem Monat laut Verwendungszweck. Eine Zahlung ohne Monat im Verwendungszweck tilgt die älteste offene Forderung, nicht unbedingt den angeklickten Monat (§ 366 BGB).</p>
+          <p className="muted">Grün heißt bezahlt, Gelb teilweise bezahlt, Rot offen; gestrichelte Monate zählen noch nicht als Rückstand, gelb gestrichelte sind schon teilweise bezahlt. Unter dem Soll steht, was gezahlt und was offen ist; „gestundet“ heißt: Eine Ratenvereinbarung schiebt diesen Teil auf eine spätere Rate. Klick auf einen roten oder gelben Monat öffnet die Zahlung für diesen Monat, vorbelegt mit dem offenen Rest, dem Fälligkeitstag und dem Monat laut Verwendungszweck. Eine Zahlung ohne Monat im Verwendungszweck tilgt die älteste offene Forderung, nicht unbedingt den angeklickten Monat (§ 366 BGB).</p>
           {/* #281: Das Konto läuft ab Beginn des Mietverhältnisses, verteilt nach § 366 BGB (Entwurf E4). */}
           <NoticeBox level="hint"
             action={<>Das Mietkonto rechnet ab Beginn des Mietverhältnisses: Ein Rückstand aus dem Vorjahr steht als Übertrag da, eine im Dezember gezahlte Januarmiete deckt den Januar. Zahlungen verteilt Mietfuchs nach der <Term id="paymentOrder">Tilgungsreihenfolge</Term>.</>}
@@ -943,7 +943,8 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                   {r.months.map((mo) => {
                     // Vor dem Beginn der Erfassung im Objekt (#281): nicht erfasst, weder bezahlt noch offen, kein Buchungsknopf.
                     const notRecorded = mo.status === 'notRecorded'
-                    const cls = mo.sollCents === 0 || notRecorded ? 'none' : mo.status
+                    // #1093: ein gestrichelter Monat mit Teilzahlung gelb gestrichelt (Gelb heißt teilweise bezahlt)
+                    const cls = mo.sollCents === 0 || notRecorded ? 'none' : `${mo.status}${tilePaidPart(mo) ? ' text-amber border-amber' : ''}`
                     const partial = shareText(mo)
                     const later = paidLaterText(mo)
                     const parts = openPartsText(mo)
@@ -951,6 +952,8 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                     const via = (mo.notDemandableCents ?? 0) > 0 ? 'Vorauszahlung: über die Abrechnung' : null
                     const dueText = monthDueText(mo)
                     const deferred = deferredText(mo)
+                    // #1093: gezahlt, offen und gestundet sichtbar in der Kachel, nicht nur im Titel
+                    const amounts = tileAmounts(mo)
                     // Umsatzsteuer (#316, S1-5): nur bei einem Mietverhältnis mit Steuerstaffel und Steuer im Monat.
                     const vatText = (mo.sollVatCents ?? 0) !== 0 ? `davon USt ${fmtEuro(mo.sollVatCents ?? 0)}` : null
                     const extra = [vatText, parts, deferred, later, via, dueText].filter((x) => x !== null).join(' · ')
@@ -963,7 +966,8 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                         {notRecorded && mo.sollCents !== 0 && <span className="m">nicht erfasst</span>}
                         {later && <span className="m">{later}</span>}
                         {via && <span className="m">über die Abrechnung</span>}
-                        {deferred && <span className="m">gestundet</span>}
+                        {amounts.map((x) => <span key={x.label} className="a">{`${x.label} ${fmtEuro(x.cents)}`}</span>)}
+                        {deferred && amounts.length === 0 && <span className="m">gestundet</span>}
                       </>
                     )
                     // Ein Monat mit offenem Rest ist ein Knopf, damit er auch per Tastatur die Zahlung
@@ -979,7 +983,14 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                           onClick={() => bookMonth(r.tenancyId, mo)}
                         >
                           {content}
-                          <span className="sr-only">{`: gezahlt ${fmtEuro(mo.paidCents)}${mo.status === 'notDue' ? ', zählt noch nicht als Rückstand' : ''}${parts ? `, ${parts}` : ''}${deferred ? `, ${deferred}` : ''}${via ? `, ${via}` : ''}${dueText ? `, ${dueText}` : ''}, Zahlung anlegen`}</span>
+                          {/* Was die Kachel schon sichtbar nennt (#1093), wiederholt der Zusatz nicht; die Herkunft der Stundung schon */}
+                          <span className="sr-only">{`: ${[
+                            amounts.length > 0 ? null : `gezahlt ${fmtEuro(mo.paidCents)}`,
+                            mo.status === 'notDue' ? 'zählt noch nicht als Rückstand' : null,
+                            parts,
+                            deferred && amounts.length > 0 ? 'gestundet durch die Ratenvereinbarung' : deferred,
+                            via, dueText, 'Zahlung anlegen',
+                          ].filter((x) => x !== null).join(', ')}`}</span>
                         </button>
                       )
                     }

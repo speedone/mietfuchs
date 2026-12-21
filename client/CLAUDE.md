@@ -945,6 +945,12 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   **Bezahlter Monat** im Mietkonto: Die Zelle ist ein Knopf zu ihren Zahlungen (`RentMonth.paymentIds` aus calc.ts) in
   „Zahlungseingänge“, die kurz hervorgehoben werden (`JUMP_HIGHLIGHT_MS`) und den Fokus bekommen; eine Rücklastschrift
   steht mit darunter.
+  **Monat unter dem Soll** (#1093, `tileAmounts`/`tilePaidPart` in ledgerView.ts): Die Kachel nennt unter dem Soll
+  sichtbar „gezahlt“, „offen“ (ohne den gestundeten Teil) und „gestundet“ (`deferredCents`) mit Betrag, zusammen das
+  Soll; nur Anzeige aus `paidCents`, den offenen Teilen und `deferredCents`. Ohne Teilzahlung und Stundung, bezahlt,
+  nicht erfasst und bei „bezahlt am“ nichts davon. Ein gestrichelter Monat (`notDue`) mit Teilzahlung trägt
+  `text-amber border-amber` (gelb gestrichelt). Der Zusatz für Vorleser wiederholt nicht, was sichtbar steht, nennt aber
+  die Ratenvereinbarung; der Titel bleibt die volle Zeile. Test: pages/mietkontoKachel.test.tsx.
   Ein Eintrag ohne Formular, aber mit einem Bereich auf seiner Seite, wird hervorgehoben wie eine Karte
   (`useSubjectJump`, Kennung `data-jump="Art:Kennung"`): `heatingCosts` hebt auf der Seite Heizkosten den Bereich der
   Anlage hervor (mehr als die Anlage nennt der Hinweis nicht), `heatingPlant` mit leerer Kennung

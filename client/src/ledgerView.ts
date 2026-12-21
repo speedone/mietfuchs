@@ -106,6 +106,31 @@ export function openPartsText(mo: RentMonth): string | null {
 export const deferredText = (mo: Pick<RentMonth, 'deferredCents'>): string | null =>
   (mo.deferredCents ?? 0) > 0 ? `gestundet (Ratenvereinbarung) ${fmtEuro(mo.deferredCents ?? 0)}` : null
 
+// #1093: Was die Kachel eines Monats unter dem Soll sichtbar nennt, in Worten und nicht nur als Farbe: gezahlt, offen
+// (ohne den gestundeten Teil) und gestundet; zusammen ergeben sie das Soll. Nur Anzeige aus den Zahlen des Servers
+// (`paidCents`, offene Teile, `deferredCents`), keine eigene Rechnung. Ohne Teilzahlung und ohne Stundung nichts, wie
+// bisher; ebenso bei „bezahlt am“ (zum 31.12. offen, später gedeckt), dort sagt die Kachel das.
+export type TileAmount = { label: 'gezahlt' | 'offen' | 'gestundet', cents: number }
+
+export function tileAmounts(mo: RentMonth): TileAmount[] {
+  if (mo.sollCents <= 0 || mo.status === 'paid' || mo.status === 'notRecorded' || mo.paidLaterOn) return []
+  const open = mo.openPrepaymentCents + mo.openRentCents
+  const deferred = Math.min(mo.deferredCents ?? 0, Math.max(open, 0))
+  if (deferred <= 0 && (mo.paidCents <= 0 || open <= 0)) return []
+  const list: TileAmount[] = []
+  if (mo.paidCents > 0) list.push({ label: 'gezahlt', cents: mo.paidCents })
+  if (open - deferred > 0) list.push({ label: 'offen', cents: open - deferred })
+  if (deferred > 0) list.push({ label: 'gestundet', cents: deferred })
+  return list
+}
+
+export const tileAmountsText = (list: readonly TileAmount[]): string => list.map((x) => `${x.label} ${fmtEuro(x.cents)}`).join(', ')
+
+// Ein noch nicht als Rückstand zählender Monat (gestrichelt), auf den schon etwas gezahlt ist: gelb gestrichelt, damit er
+// sich von einem ganz offenen gestundeten Monat unterscheidet (Gelb heißt im Mietkonto „teilweise bezahlt“).
+export const tilePaidPart = (mo: RentMonth): boolean =>
+  mo.status === 'notDue' && mo.paidCents > 0 && tileAmounts(mo).length > 0
+
 // Zum 31.12. offen, später gedeckt: ein kleiner Zusatz (nur Auskunft).
 export function paidLaterText(mo: Pick<RentMonth, 'paidLaterOn'>): string | null {
   return mo.paidLaterOn ? `bezahlt am ${fmtDate(mo.paidLaterOn)}` : null
