@@ -2510,7 +2510,8 @@ function archiveClaimsOf(stock: Stock): TenantClaimView[] {
       ...((stock.tenantClaims ?? []) as readonly StoredTenantClaim[]).map((c) => tenancyProperty.get(c.tenancyId)),
       ...stock.claimPayments.map((p) => tenancyProperty.get(p.tenancyId)),
     ])
-    return stock.properties.filter((p) => touched.has(p.id)).flatMap((p) => tenantClaimsView(stock, p.id).claims)
+    // Je Objekt dasselbe Gemerkte wie GET /api/tenant-claims (Durchsicht #1083 K6).
+    return stock.properties.filter((p) => touched.has(p.id)).flatMap((p) => onStock(stock, `tenantClaims:${p.id}`, () => tenantClaimsView(stock, p.id)).claims)
   })
 }
 // Die Seite Unterlagen (#802, Entwurf 5) baut daraus den Baum, sucht und filtert selbst; installationsweit, nur lesend.

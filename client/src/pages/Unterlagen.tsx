@@ -29,7 +29,7 @@ import { useTableView, type TableView } from '../useTableView'
 import { useConfirm, useToast } from '../components/feedback'
 import { NoticeBox } from '../components/Notice'
 import { documentDeleteQuestion, documentFileUrl, generatedTarget, lockText, type GeneratedTarget } from '../documentForm'
-import { claimRowView, claimsFolderText } from '../tenantClaimsView'
+import { CLAIMS_FOLDER_INTRO, claimRowView, claimsFolderText, claimsLedgerYear, claimsTotalText } from '../tenantClaimsView'
 import { SUPERSEDED_TEXT } from '../tenantClaimForm'
 import { localToday } from '../periodForm'
 import { JUMP_HIGHLIGHT_MS } from '../components/ReceiptParts'
@@ -64,7 +64,7 @@ type Props = {
   onOpenRecord?: (propertyId: string, target: { kind: 'damage' | 'work'; id: string }) => void
   // „Im Mietkonto öffnen“ an der Gruppe „Forderungen“ im Ordner des Mieters (#1083): App.tsx wechselt bei Bedarf das Objekt
   // und öffnet das Mietkonto, wo Forderungen angelegt, bezahlt und verrechnet werden.
-  onOpenLedger?: (propertyId: string) => void
+  onOpenLedger?: (propertyId: string, year: number) => void
   // Ein Dokument aus der globalen Suche (#1060): sein Ordner wird gewählt und die Zeile hervorgehoben; steht an, bis die
   // Seite es mit `onDocumentJumpDone` verbraucht hat. Auch bei offener Seite (sie liest den Zustand nur beim Einhängen).
   documentJump?: string | null
@@ -392,13 +392,15 @@ function ClaimsPanel({ node, path, damageTitle, onSelect, onOpenRecord, onOpenLe
 }) {
   const propertyId = node.anchor.propertyId
   const tenancy = path.at(-2)?.label ?? 'des Mieters'
+  const total = claimsTotalText(node.claims ?? [])
+  const year = claimsLedgerYear(node.claims ?? [])
   return (
     <Card title={node.label} level={3}>
       <PathLine path={path} onSelect={onSelect} />
-      <p className="muted mt-0">{claimsFolderText(tenancy)}</p>
-      {propertyId && onOpenLedger && (
+      <p className="muted mt-0">{CLAIMS_FOLDER_INTRO}</p>
+      {propertyId && onOpenLedger && year !== null && (
         <div className="row flex-wrap gap-2 mb-2">
-          <button type="button" className="btn small secondary" onClick={() => onOpenLedger(propertyId)}>Im Mietkonto öffnen</button>
+          <button type="button" className="btn small secondary" onClick={() => onOpenLedger(propertyId, year)}>Im Mietkonto öffnen</button>
         </div>
       )}
       <Table className="stacked" aria-label="Forderungen">
@@ -415,7 +417,7 @@ function ClaimsPanel({ node, path, damageTitle, onSelect, onOpenRecord, onOpenLe
                   {c.label}
                   {v.paid && <><br /><span className="muted">{v.paid}</span></>}
                   {c.superseded && <><br /><span className="muted">{SUPERSEDED_TEXT}</span></>}
-                  {c.note && <><br /><span className="muted">{c.note}</span></>}
+                  {c.note && <><br /><span className="muted">Notiz: {c.note}</span></>}
                   {damage !== null && (
                     <>
                       <br />
@@ -433,6 +435,8 @@ function ClaimsPanel({ node, path, damageTitle, onSelect, onOpenRecord, onOpenLe
           })}
         </tbody>
       </Table>
+      {total !== null && <p className="font-strong">{total}</p>}
+      <p className="muted mb-0">{claimsFolderText(tenancy)}</p>
     </Card>
   )
 }

@@ -362,7 +362,7 @@ export function buildArchiveTree(input: ArchiveInput, options: ArchiveOptions): 
   // Forderungen im Ordner des Mieters (#1083): die jüngste zuerst, am selben Tag nach Bestimmung.
   for (const c of input.claims ?? []) {
     const group = tenancyClaims.get(c.tenancyId)
-    if (group) group.claims = [...(group.claims ?? []), c]
+    if (group) (group.claims ??= []).push(c)
   }
   for (const group of tenancyClaims.values()) {
     group.claims?.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) || (a.designation < b.designation ? -1 : a.designation > b.designation ? 1 : 0))

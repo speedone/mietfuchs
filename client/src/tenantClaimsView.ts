@@ -52,9 +52,28 @@ export function claimPaymentFormOf(c: Pick<TenantClaimView, 'tenancyId' | 'desig
 export const STALE_CLAIM_TEXT = 'Diese Zahlung gilt einer Forderung, die es so nicht mehr gibt (etwa eine gelöschte Kleinreparatur). Sie bleibt gebucht und zählt in der Steuer als Einnahme; ordnen Sie sie unter „Bearbeiten“ einer anderen Forderung zu oder löschen Sie sie.'
 
 export const OTHER_CLAIMS_INTRO = 'Was der Mieter außer Miete und Abrechnung schuldet: der Anteil an einer Kleinreparatur, ein Schaden, ein verlorener Schlüssel. Zahlungen darauf erfassen Sie mit der Art „Forderung“; sie zählen nicht als Miete und nicht als Vorauszahlung.'
-// Die Gruppe „Forderungen“ im Ordner des Mieters in den Unterlagen (#1083).
+// Die Gruppe „Forderungen“ im Ordner des Mieters in den Unterlagen (#1083): ein Satz unter dem Titel (S37), der Weg zum
+// Bearbeiten und Ablegen unter der Tabelle.
+export const CLAIMS_FOLDER_INTRO = 'Was der Mieter außer Miete und Abrechnung schuldet, mit Stand.'
 export const claimsFolderText = (tenancy: string): string =>
-  `Was der Mieter außer Miete und Abrechnung schuldet, mit Stand. Anlegen, Zahlungen erfassen und mit der Kaution verrechnen können Sie im Mietkonto. Schreiben, Rechnungen und Fotos zu einer Forderung legen Sie im Ordner „${tenancy}“ ab.`
+  `Anlegen, Zahlungen erfassen und mit der Kaution verrechnen können Sie im Mietkonto. Schreiben, Rechnungen und Fotos zu einer Forderung legen Sie im Ordner „${tenancy}“ ab.`
+// Das Jahr, in dem „Im Mietkonto öffnen“ die Karte „Sonstige Forderungen“ zeigt (Durchsicht #1083 S1): das späteste Jahr,
+// in dem eine Forderung entstand oder bezahlt wurde. Offene stehen in jedem Jahr dort, beglichene nur in diesen Jahren
+// (`otherClaimsForYear`).
+export function claimsLedgerYear(claims: readonly Pick<TenantClaimView, 'date' | 'payments'>[]): number | null {
+  const days = claims.flatMap((c) => [c.date, ...c.payments.map((p) => p.date)]).sort()
+  const last = days.at(-1)
+  return last === undefined ? null : Number(last.slice(0, 4))
+}
+// Was der Mieter über alle Forderungen noch schuldet (#1083, Bedienprüfung), ohne abgelöste Mietrückstände; was er zu
+// viel gezahlt hat, steht getrennt daneben (der Vermieter schuldet es zurück, verrechnet wird hier nichts).
+export function claimsTotalText(claims: readonly Pick<TenantClaimView, 'openCents' | 'superseded'>[]): string | null {
+  const live = claims.filter((c) => !c.superseded)
+  const open = live.reduce((s, c) => s + Math.max(c.openCents, 0), 0)
+  const over = live.reduce((s, c) => s + Math.max(-c.openCents, 0), 0)
+  const parts = [...(open > 0 ? [`Noch offen: ${fmtEuro(open)}`] : []), ...(over > 0 ? [`Zu viel gezahlt, zu erstatten: ${fmtEuro(over)}`] : [])]
+  return parts.length > 0 ? parts.join('. ') : null
+}
 // Ohne erfasste Miete (#900, Durchsicht S7): Die Karte steht trotzdem da, der Rückstand der Miete fehlt in ihr.
 export const NO_LEDGER_TEXT = 'Sie erfassen in diesem Objekt keine Mieten. Einen Mietrückstand sehen Sie hier deshalb nur, wenn Sie ihn als Forderung der Art „Mietrückstand aus einem anderen Programm“ anlegen.'
 

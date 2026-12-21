@@ -557,7 +557,7 @@ test('Forderungen im Ordner des Mieters: Betrag, Grund, Stand, Schaden; „Im Mi
     claims: [
       { designation: 'forderung:c1', tenancyId: 't1', tenantName: 'Schulz', unitName: 'EG links', kind: 'damage', label: 'Schaden: Parkett schleifen vom 10.04.2026', date: '2026-04-10', amountCents: 30000, paidCents: 30000, openCents: 0, claimId: 'c1', reason: 'Parkett schleifen', damageId: 'dm1', taxable: true,
         payments: [{ paymentId: 'k', date: '2026-05-01', cents: 20000, fromDeposit: true }, { paymentId: 'z', date: '2026-05-03', cents: 10000 }] },
-      { designation: 'forderung:c2', tenancyId: 't1', tenantName: 'Schulz', unitName: 'EG links', kind: 'key', label: 'Schlüssel: Haustürschlüssel vom 01.06.2026', date: '2026-06-01', amountCents: 4500, paidCents: 0, openCents: 4500, claimId: 'c2', reason: 'Haustürschlüssel', taxable: true, payments: [] },
+      { designation: 'forderung:c2', tenancyId: 't1', tenantName: 'Schulz', unitName: 'EG links', kind: 'key', label: 'Schlüssel: Haustürschlüssel vom 01.06.2026', date: '2026-06-01', amountCents: 4500, paidCents: 0, openCents: 4500, claimId: 'c2', reason: 'Haustürschlüssel', taxable: true, payments: [], note: 'Zwei Schlüssel' },
       { designation: 'forderung:c3', tenancyId: 't1', tenantName: 'Schulz', unitName: 'EG links', kind: 'arrears', label: 'Mietrückstand aus einem anderen Programm: Stand laut Tabelle vom 30.04.2025', date: '2025-04-30', amountCents: 90000, paidCents: 0, openCents: 0, claimId: 'c3', reason: 'Stand laut Tabelle', taxable: true, payments: [], superseded: true },
     ],
   })
@@ -585,15 +585,20 @@ test('Forderungen im Ordner des Mieters: Betrag, Grund, Stand, Schaden; „Im Mi
   const [key, damage, arrears] = rows as [HTMLElement, HTMLElement, HTMLElement]
   expect(plainText(key)).toContain('45,00 €')
   expect(plainText(key)).toContain('offen 45,00 €')
+  expect(plainText(key)).toContain('Notiz: Zwei Schlüssel')
   expect(plainText(damage)).toContain('300,00 €')
   expect(plainText(damage)).toContain('beglichen, teils mit der Kaution verrechnet')
   expect(plainText(damage)).toContain('mit der Kaution verrechnet 200,00 € am 01.05.2026, gezahlt 100,00 € am 03.05.2026')
   expect(plainText(damage)).toContain('Schaden: Brandfleck im Parkett')
   expect(plainText(arrears)).toContain('abgelöst')
+  // Summe ohne den abgelösten Rückstand (Bedienprüfung)
+  expect(screen.getByText((t) => t.replace(/\u00a0/g, ' ') === 'Noch offen: 45,00 €')).toBeTruthy()
   fireEvent.click(within(damage).getByRole('button', { name: /Schaden öffnen/ }))
   expect(opened).toHaveBeenCalledWith('p1', { kind: 'damage', id: 'dm1' })
   fireEvent.click(screen.getByRole('button', { name: 'Im Mietkonto öffnen' }))
-  expect(ledger).toHaveBeenCalledWith('p1')
+  expect(ledger).toHaveBeenCalledWith('p1', 2026)
+  // Ein Satz unter dem Titel (S37), der Weg zum Ablegen unter der Tabelle
+  expect(screen.getByText('Was der Mieter außer Miete und Abrechnung schuldet, mit Stand.')).toBeTruthy()
   // Kein ZIP, keine Ablage in der Gruppe selbst: Ein Dokument dazu kommt in den Ordner des Mieters.
   expect(screen.queryByRole('link', { name: 'Als ZIP' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: '+ Dokument anlegen' }))
