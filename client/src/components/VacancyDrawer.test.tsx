@@ -92,6 +92,10 @@ test('Drucken legt das Blatt an, die CSV-Datei kommt vom Server', async () => {
   await waitFor(() => expect(document.querySelector('.vacancy-print')).toBeTruthy())
   expect(document.body.classList.contains('print-vacancy')).toBe(true)
   expect(plain(document.querySelector('.vacancy-print')?.textContent)).toMatch(/Leerstand und Mietausfall.*Objekt:?Haus Eins/)
+  // Druckbreite: Betrag und Mieter der Schätzung stehen in einer Zelle `num`; ohne `wraps` bricht sie im Druck nicht um und
+  // ragt aus ihrer Spalte (print-width-check, Fall `leerstand`: „450,00 € (Ehemals Krause)“)
+  const basis = document.querySelector('.vacancy-print td[data-label="Zuletzt vereinbarte Kaltmiete"]') ?? expect.fail('Zelle fehlt')
+  expect(basis.classList.contains('wraps')).toBe(true)
   fireEvent.click(within(drawer).getByRole('button', { name: 'Als CSV exportieren' }))
   await waitFor(() => expect(asked).toContain(`/api/vacancy/${year}?format=csv&property=p1`))
 })

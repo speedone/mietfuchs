@@ -47,6 +47,8 @@ const PX_PER_MM = 96 / 25.4
 // A4 minus 2 × 12 mm Rand (@page in client/src/letter.css), in CSS-Pixeln; mit Briefpapier die ganze Seite
 export const TEXT_WIDTH_PX = 186 * PX_PER_MM
 const PAGE_WIDTH_PX = 210 * PX_PER_MM
+// A4 quer
+const LANDSCAPE_WIDTH_PX = 297 * PX_PER_MM
 // Die Fußzeile des Anschreibens endet bei 281 mm (12 mm Rand + 269 mm Brief); ihre Textzeile steht knapp darüber
 const FOOTER_MIN_MM = 275
 // Der Betreff beginnt bei 98,46 mm (DIN 5008 Form B); die Grundlinie seiner Zeile liegt wenige Millimeter darunter
@@ -301,15 +303,23 @@ async function openPage(browser, demo, c, open) {
 // Wie breit das Fenster der Messung ist und wie weit der Druck reichen darf. Sonst der Satzspiegel (mit Briefpapier die
 // Seite). In Firefox druckt die Seite ohne Rand, und body hält die 12 mm frei (#735, `print-page-edge` in letter.css):
 // Dann ist das Fenster so breit wie die Seite, und erlaubt ist, was vor dem Innenabstand rechts endet (mit Briefpapier
-// gibt es keinen).
-/** @param {any} page @param {{ paper?: boolean }} c */
+// gibt es keinen). Ein Blatt quer (`landscape`, `@page { size: A4 landscape }` über `pageCss` von startPrint) ist 297 mm
+// breit, wie die Notbremse es misst (`pageContentWidthPx`); vorher maß der Lauf auch dann gegen 186 mm.
+/** @param {any} page @param {{ paper?: boolean, landscape?: boolean }} c */
 async function printArea(page, c) {
   const edge = await page.evaluate(() => /** @type {any} */ (globalThis).document.documentElement.classList.contains('print-page-edge'))
+  return printAreaOf(edge, c)
+}
+
+/** @param {boolean} edge @param {{ paper?: boolean, landscape?: boolean }} c */
+function printAreaOf(edge, c) {
+  const pagePx = c.landscape ? LANDSCAPE_WIDTH_PX : PAGE_WIDTH_PX
+  const textPx = pagePx - 24 * PX_PER_MM
   if (!edge) {
-    const limit = c.paper ? PAGE_WIDTH_PX : TEXT_WIDTH_PX
+    const limit = c.paper ? pagePx : textPx
     return { viewport: limit, limit }
   }
-  return { viewport: PAGE_WIDTH_PX, limit: c.paper ? PAGE_WIDTH_PX : PAGE_WIDTH_PX - 12 * PX_PER_MM }
+  return { viewport: pagePx, limit: c.paper ? pagePx : pagePx - 12 * PX_PER_MM }
 }
 
 /** @returns {PrintCase[]} */

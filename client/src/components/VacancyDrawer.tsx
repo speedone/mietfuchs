@@ -51,7 +51,7 @@ export function VacancyUnitsTable({ report }: { report: VacancyReport }) {
               {r.months && <div className="muted cell-sub">{r.months}</div>}
             </td>
             <td className="whitespace-normal" data-label="Zeiträume">{r.spans}</td>
-            <td className="num" data-label="Zuletzt vereinbarte Kaltmiete">{r.basis}</td>
+            <td className="num wraps" data-label="Zuletzt vereinbarte Kaltmiete">{r.basis}</td>
             <td className="num" data-label="Entgangene Kaltmiete (Schätzung)">{r.lost}</td>
           </tr>
         ))}
