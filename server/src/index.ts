@@ -3303,8 +3303,9 @@ async function overviewPartFor(stock: Stock, property: Property, period: Billing
   }))
   const ends = (statements: Parameters<typeof tenancyEndsOf>[2], open: Parameters<typeof tenancyEndsOf>[3]) =>
     (io === null ? Promise.resolve(undefined) : tenancyEndsOf(io.db, stock.tenancies, statements, open))
-  const invoices = async <T extends Parameters<typeof withOverviewInvoices>[0]>(stand: T, opened: object | null, key: string, plantId?: string): Promise<T> =>
-    (io === null ? stand : withOverviewInvoices(stand, opened, await archivedInvoices(io.db, property.id, key, plantId)))
+  // Durchsicht C3: ohne `io` wird der Stand dafür nicht geöffnet (ein Stand in neuerem Format würfe sonst hier statt als Satz)
+  const invoices = async <T extends Parameters<typeof withOverviewInvoices>[0]>(stand: T, opened: () => object | null, key: string, plantId?: string): Promise<T> =>
+    (io === null ? stand : withOverviewInvoices(stand, opened(), await archivedInvoices(io.db, property.id, key, plantId)))
   const label = { key: period.key, from: period.from, to: period.to, label: periodLabel(period) }
   const problems: string[] = []
   let deviation: string | null = null
@@ -3325,7 +3326,7 @@ async function overviewPartFor(stock: Stock, property: Property, period: Billing
     const frozen = frozenOverviewOf(closed.settlement)
     if ('problem' in frozen) problems.push(`Abrechnung „${property.name}“ (${label.label}): ${frozen.problem}`)
     else {
-      const stand = await invoices(frozen, openFrozen(closed.settlement), period.key)
+      const stand = await invoices(frozen, () => openFrozen(closed.settlement), period.key)
       operating = withOpen(operatingRows(stand, { ...ctx, scope: stand.withoutHeating ? 'withoutHeating' : 'all' }, await ends(stand.statements, null)), `objekt:${property.id}`, period.key)
       const changed = io === null ? null : await guarded(`Abrechnung „${property.name}“ (${label.label})`, () => compareWithFrozen(closed.settlement, () => settlementOf(stock, property.id, period), settlementDeadline(period), day))
       if (changed && changed.comparable && changed.deviations.length > 0) {
@@ -3354,7 +3355,7 @@ async function overviewPartFor(stock: Stock, property: Property, period: Billing
       const frozen = frozenOverviewOf(hClosed.settlement)
       if ('problem' in frozen) problems.push(`${what}: ${frozen.problem}`)
       else {
-        const stand = await invoices(frozen, openFrozen(hClosed.settlement), h.period.key, h.plantId)
+        const stand = await invoices(frozen, () => openFrozen(hClosed.settlement), h.period.key, h.plantId)
         heating.push(...withOpen(heatingRows(stand, hCtx, await ends(stand.statements, null)), `anlage:${h.plantId}`, h.period.key))
       }
     } else {
@@ -3437,13 +3438,15 @@ app.get('/api/result-history', async (req, res) => {
   const day = today()
   const allCosts: readonly CostItem[] = stock.costItems
   const allClosed: readonly StoredClosedSettlement[] = stock.closedSettlements
-  const unitIds = new Set((stock.units as readonly Unit[]).filter((u) => u.propertyId === propertyId).map((u) => u.id))
+  const units = (stock.units as readonly Unit[]).filter((u) => u.propertyId === propertyId)
+  const unitIds = new Set(units.map((u) => u.id))
   const report = await resultHistoryReport({
     property,
     costItems: allCosts.filter((c) => c.propertyId === propertyId),
     plants: stock.heatingPlants.filter((p) => p.propertyId === propertyId).map((p) => ({ ...wayOf(p), id: p.id })),
     closed: allClosed.filter((c) => c.propertyId === propertyId),
     tenancies: (stock.tenancies as readonly Tenancy[]).filter((t) => unitIds.has(t.unitId)),
+    units,
     today: day,
     partOf: (period) => overviewPartFor(stock, property, period, day, null),
   })

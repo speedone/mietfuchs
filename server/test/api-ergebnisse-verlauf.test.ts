@@ -12,7 +12,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Property, Tenancy, Unit } from '../../shared/types.ts'
 import type { SettlementOverview } from '../../shared/tenantOverview.ts'
-import { RESULT_HISTORY_CSV_HEADER, type ResultHistoryReport } from '../../shared/resultHistory.ts'
+import { RESULT_HISTORY_CSV_HEADER, noticeText, type ResultHistoryReport } from '../../shared/resultHistory.ts'
 import { type Server, errorFrom, jsonOf, restore, startServerIn } from '../testing/api.ts'
 
 const send = (s: Server, url: string, method: string, body?: unknown) =>
@@ -40,7 +40,11 @@ async function compareWithOverview(s: Server, report: ResultHistoryReport, query
       if (!cell) return assert.fail(`${at}: Zelle fehlt`)
       const settled = rows.flatMap((r) => (r.settled ? [r] : []))
       const counted = settled.filter((r) => !NO_RESULT.has(r.caveat ?? ''))
-      assert.deepEqual(cell.entries, settled.map((r) => ({ kind: r.kind, plantName: r.plantName, periodLabel: r.periodLabel, state: r.state, caveat: r.caveat, costsCents: r.costsCents, prepaymentCents: r.prepaymentCents, balanceCents: r.balanceCents })), at)
+      // Anpassung und bisherige Rate: abgeschlossen aus dem eingefrorenen Brief wie die Übersicht, offen ohne Anschreiben
+      assert.deepEqual(cell.entries, settled.map((r) => ({
+        kind: r.kind, plantName: r.plantName, periodLabel: r.periodLabel, state: r.state, caveat: r.caveat, costsCents: r.costsCents, prepaymentCents: r.prepaymentCents, balanceCents: r.balanceCents,
+        ...(r.state.kind === 'draft' ? { adjustment: 'noLetter', beforeMonthlyCents: null } : { adjustment: r.adjustment, beforeMonthlyCents: r.beforeMonthlyCents }),
+      })), at)
       assert.equal(cell.operatingCents, sum(counted.filter((r) => r.kind === 'operating').map((r) => r.balanceCents)), `${at}: Betriebskosten`)
       assert.equal(cell.heatingCents, sum(counted.filter((r) => r.kind === 'heating').map((r) => r.balanceCents)), `${at}: Heizkosten`)
       assert.equal(cell.balanceCents, sum(counted.map((r) => r.balanceCents)), `${at}: Ergebnis`)
@@ -91,8 +95,11 @@ test('#1109 Ergebnisse über die Jahre: jede Zelle wie „Ergebnis je Mieter“,
     // Heizkosten der Heizperiode 2024/2025 stehen im Zeitraum 2025 getrennt
     const annaCells = byId(anna.id).cells
     assert.ok(annaCells[2]?.heatingCents !== null && annaCells[2]?.entries.some((e) => e.kind === 'heating' && e.plantName === 'Kessel'), JSON.stringify(annaCells[2]))
-    assert.equal(annaCells[1]?.monthlyPrepaymentCents, 10000, 'Ende 2024: 60 € übrige und 40 € Heizung')
-    assert.deepEqual(byId(anna.id).notice, { fromKey: '2023-01', toKey: '2025-01', labels: ['2023', '2024', '2025'] })
+    // 2024 trägt nur die Betriebskosten (die Heizperiode endet 2025); der Brief nennt bisher 60 € ohne Heizung
+    assert.deepEqual([annaCells[1]?.monthlyPrepaymentCents, annaCells[1]?.monthlySource], [6000, 'letter'])
+    // Der jüngste Abschluss (2024) kündigt eine Anpassung an; 2025 ist vorläufig und zählt nicht
+    assert.equal(annaCells[1]?.entries[0]?.adjustment, 'announced')
+    assert.equal(byId(anna.id).notice, null)
     assert.deepEqual(byId(bert.id).cells.map((c) => c === null), [false, false, true], 'Bert zieht 2024 aus')
     assert.equal(byId(dora.id).cells[0]?.unsettled?.reasonCode, 'Pauschale')
     assert.equal(byId(dora.id).notice, null)
@@ -133,6 +140,55 @@ test('#1109 Ergebnisse über die Jahre: Bestand aus 0.19.0, jede Zelle wie „Er
     }
     assert.ok(compared >= 5, `nur ${compared} Zellen verglichen`)
     assert.ok(closed >= 1, 'kein abgeschlossener Zeitraum aus 0.19.0')
+  } finally {
+    s.stop()
+  }
+})
+
+// Durchsicht S1, S3: Gewerbe bekommt nur die Tatsache ohne Norm; ein abgeschlossener Zeitraum nimmt die bisherige Rate
+// seines Briefs, auch wenn die Staffel heute anders steht.
+test('#1109 Hinweis: Gewerbe nach Vertrag, Monatsrate aus dem eingefrorenen Brief trotz geänderter Staffel', async () => {
+  const s = await startServerIn(fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-')), { NKA_TEST_TODAY: '2026-03-10' })
+  try {
+    const eg = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 60, participates: true })
+    const laden = await post<Unit>(s, '/api/units', { name: 'Laden', areaM2: 60, participates: true, kind: 'gewerbe' })
+    const tenancy = (unitId: string, tenantName: string) => post<Tenancy>(s, '/api/tenancies', { unitId, tenantName, persons: 1, start: '2023-01-01', end: null, prepayments: [{ from: '2023-01', monthlyCents: 10000 }] })
+    const anna = await tenancy(eg.id, 'Anna')
+    const shop = await tenancy(laden.id, 'Shop GmbH')
+    for (const y of [2023, 2024]) await post(s, '/api/costItems', { period: `${y}-01`, category: 'Grundsteuer', description: `Grundsteuer ${y}`, amountCents: 570000, key: 'area' })
+    assert.equal((await send(s, '/api/settlement/2023/close', 'POST', {})).status, 201)
+    // 2024 kündigt der Brief nichts an, sonst gäbe es keinen Hinweis
+    for (const t of [anna, shop]) assert.equal((await send(s, `/api/settlement/2024/letters/${t.id}`, 'PUT', { adjustment: { mode: 'none' } })).status, 200)
+    assert.equal((await send(s, '/api/settlement/2024/close', 'POST', {})).status, 201)
+    assert.equal((await send(s, `/api/tenancies/${anna.id}`, 'PUT', { prepayments: [{ from: '2023-01', monthlyCents: 60000 }] })).status, 200)
+
+    const report = await s.api<ResultHistoryReport>('/api/result-history')
+    assert.equal(await compareWithOverview(s, report, ''), 4)
+    const byId = (id: string) => report.tenants.find((t) => t.tenancyId === id) ?? assert.fail(`${id} fehlt`)
+    assert.deepEqual(byId(anna.id).cells.map((c) => [c?.monthlyPrepaymentCents, c?.monthlySource]), [[10000, 'letter'], [60000, 'today']], '2023 bisher laut Brief, 2024 ohne Rate im Brief: heutige Staffel')
+    assert.deepEqual(byId(anna.id).notice, { fromKey: '2023-01', toKey: '2024-01', labels: ['2023', '2024'], basis: 'law', todaysSchedule: true })
+    const shopNotice = byId(shop.id).notice ?? assert.fail('kein Hinweis beim Laden')
+    assert.equal(shopNotice.basis, 'contract')
+    assert.doesNotMatch(noticeText(shopNotice), /§ 560/)
+  } finally {
+    s.stop()
+  }
+})
+
+// Durchsicht C4: 30 Jahre Abrechnungen bleiben in vertretbarer Zeit (ohne Kappung).
+test('#1109 dreißig Abrechnungszeiträume: Laufzeit', async () => {
+  const s = await startServerIn(fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-')), { NKA_TEST_TODAY: '2026-03-10' })
+  try {
+    const eg = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 60, participates: true })
+    const og = await post<Unit>(s, '/api/units', { name: 'OG', areaM2: 80, participates: true })
+    for (const u of [eg, og]) await post<Tenancy>(s, '/api/tenancies', { unitId: u.id, tenantName: `Mieter ${u.name}`, persons: 1, start: '1996-01-01', end: null, prepayments: [{ from: '1996-01', monthlyCents: 10000 }] })
+    for (let y = 1996; y <= 2025; y++) await post(s, '/api/costItems', { period: `${y}-01`, category: 'Grundsteuer', description: `Grundsteuer ${y}`, amountCents: 240000, key: 'area' })
+    const started = performance.now()
+    const report = await s.api<ResultHistoryReport>('/api/result-history')
+    const ms = performance.now() - started
+    assert.equal(report.periods.length, 30)
+    assert.ok(ms < 20000, `30 Zeiträume brauchten ${Math.round(ms)} ms`)
+    console.log(`#1109: 30 Zeiträume in ${Math.round(ms)} ms`)
   } finally {
     s.stop()
   }

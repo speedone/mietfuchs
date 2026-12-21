@@ -261,7 +261,8 @@ Je Zeitraum eine Zeile je Mietverhältnis, dann eine Zeile `Summe` ohne Kennung 
 durch Kosten, eine Nachkommastelle). Das Ergebnis trägt das Vorzeichen der Abrechnung: positiv ein Guthaben, negativ eine
 Nachzahlung. `Stand` ist `versendet`, `abgeschlossen`, `vorläufig` (nicht abgeschlossen) oder `läuft noch`. Ohne Ergebnis
 (Zeitraum läuft, keine Kosten, ohne Abrechnung) bleiben die Beträge leer, der Grund steht im `Hinweis`. `Vorauszahlung je
-Monat` ist die Rate laut Staffel (Betriebs- und Heizkosten zusammen) im letzten Monat des Zeitraums. Die Datei heißt
+Monat` ist bei einer abgeschlossenen Abrechnung die bisherige Rate laut Anschreiben, wenn es eine Anpassung ankündigte, sonst
+die Rate laut heutiger Staffel (Betriebs- und Heizkosten zusammen) im letzten Monat des Zeitraums. Die Datei heißt
 `ergebnisse-ueber-die-jahre-<Objekt>.csv`. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige und
 nicht Teil der Zusage.
 

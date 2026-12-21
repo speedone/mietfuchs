@@ -24,13 +24,13 @@ const period = (year: number, balanceCents: number, more: Partial<ResultHistoryP
 })
 const cell = (balanceCents: number, more: Partial<ResultHistoryCell> = {}): ResultHistoryCell => ({
   entries: [], unsettled: null, operatingCents: balanceCents, heatingCents: null, balanceCents, costsCents: 100000, prepaymentCents: 100000 + balanceCents,
-  monthlyPrepaymentCents: 10000, aboveMonthly: balanceCents < -10000, ...more,
+  monthlyPrepaymentCents: 10000, monthlySource: 'letter', aboveMonthly: balanceCents < -10000, ...more,
 })
 const REPORT: ResultHistoryReport = {
   propertyId: 'p1', propertyName: 'Lindenweg', today: '2026-03-10',
   periods: [period(2023, -24000), period(2024, -30000), period(2025, 5000, { state: { kind: 'draft' }, provisional: true })],
   tenants: [
-    { tenancyId: 't1', tenantName: 'Becker', unitName: 'EG', notice: { fromKey: '2023-01', toKey: '2024-01', labels: ['2023', '2024'] }, cells: [cell(-24000), cell(-30000, { operatingCents: -32000, heatingCents: 2000 }), cell(5000)] },
+    { tenancyId: 't1', tenantName: 'Becker', unitName: 'EG', notice: { fromKey: '2023-01', toKey: '2024-01', labels: ['2023', '2024'], basis: 'law', todaysSchedule: false }, cells: [cell(-24000), cell(-30000, { operatingCents: -32000, heatingCents: 2000 }), cell(5000)] },
     { tenancyId: 't2', tenantName: 'Pauschal', unitName: 'DG', notice: null, cells: [null, cell(0, { balanceCents: null, operatingCents: null, unsettled: { reasonCode: 'Pauschale', reason: 'Betriebskostenpauschale' } }), null] },
   ],
 }
@@ -91,7 +91,7 @@ test('Fenster: Diagramm mit der Tabelle je Zeitraum, Hinweis nach § 560 Abs. 4,
   expect(text(rows[1] ?? periods)).toContain('versendet')
   expect(text(rows[1] ?? periods)).toContain('88,0 %')
   expect(text(rows[3] ?? periods)).toContain('vorläufig')
-  expect(text(drawer)).toContain('in 2 Abrechnungen in Folge (2023, 2024)')
+  expect(text(drawer)).toContain('in 2 abgeschlossenen Abrechnungen in Folge (2023, 2024)')
   const tenants = within(drawer).getByRole('table', { name: /Ergebnis je Mieter/ })
   const becker = within(tenants).getAllByRole('row')[1] ?? expect.fail('Zeile fehlt')
   const cells = within(becker).getAllByRole('cell')

@@ -13,7 +13,7 @@ const period = (year: number, balanceCents: number, more: Partial<ResultHistoryP
 })
 const cell = (balanceCents: number | null, more: Partial<ResultHistoryCell> = {}): ResultHistoryCell => ({
   entries: [], unsettled: null, operatingCents: balanceCents, heatingCents: null, balanceCents, costsCents: balanceCents === null ? null : 100000, prepaymentCents: null,
-  monthlyPrepaymentCents: 10000, aboveMonthly: balanceCents !== null && balanceCents < -10000, ...more,
+  monthlyPrepaymentCents: 10000, monthlySource: 'letter', aboveMonthly: balanceCents !== null && balanceCents < -10000, ...more,
 })
 
 const report: ResultHistoryReport = {
@@ -21,8 +21,8 @@ const report: ResultHistoryReport = {
   periods: [period(2023, -12000), period(2024, 3000), period(2025, 0, { state: { kind: 'draft' }, provisional: true, running: false, problems: ['Heizkostenabrechnung „Kessel“: Fehler'] })],
   tenants: [
     {
-      tenancyId: 'a', tenantName: 'Anna', unitName: 'EG', notice: { fromKey: '2023-01', toKey: '2024-01', labels: ['2023', '2024'] },
-      cells: [cell(-12000), cell(-15000, { operatingCents: -16000, heatingCents: 1000 }), cell(null, { entries: [{ kind: 'operating', plantName: null, periodLabel: '2025', state: { kind: 'draft' }, caveat: 'noCosts', costsCents: 0, prepaymentCents: 1, balanceCents: 1 }] })],
+      tenancyId: 'a', tenantName: 'Anna', unitName: 'EG', notice: { fromKey: '2023-01', toKey: '2024-01', labels: ['2023', '2024'], basis: 'law', todaysSchedule: false },
+      cells: [cell(-12000), cell(-15000, { operatingCents: -16000, heatingCents: 1000 }), cell(null, { entries: [{ kind: 'operating', plantName: null, periodLabel: '2025', state: { kind: 'draft' }, caveat: 'noCosts', costsCents: 0, prepaymentCents: 1, balanceCents: 1, adjustment: 'noLetter', beforeMonthlyCents: null }] })],
     },
     { tenancyId: 'c', tenantName: 'Carl', unitName: 'DG', notice: null, cells: [null, cell(null, { unsettled: { reasonCode: 'Pauschale', reason: 'Betriebskostenpauschale' } }), null] },
   ],
@@ -55,7 +55,7 @@ test('je Mieter: Ergebnis in Worten, Teile nur mit Heizkosten, Grund ohne Ergebn
 test('Hinweis nach § 560 Abs. 4 BGB: Tatsache und Norm, kein Rat', () => {
   const [n] = noticeLines(report)
   expect(n?.title).toBe('Anna (EG)')
-  expect(n?.text).toContain('in 2 Abrechnungen in Folge (2023, 2024)')
+  expect(n?.text).toContain('in 2 abgeschlossenen Abrechnungen in Folge (2023, 2024)')
   expect(n?.text).toContain('§ 560 Abs. 4 BGB')
   expect(n?.text).not.toMatch(/sollten|empfehlen|erhöhen Sie/i)
 })
@@ -74,4 +74,14 @@ test('Druck: höchstens fünf Zeiträume, die jüngsten', () => {
   expect(omitted).toBe(2)
   expect(printed.periods.map((p) => p.label)).toEqual(['2021', '2022', '2023', '2024', '2025'])
   expect(printed.tenants[0]?.cells.map((c) => c?.balanceCents)).toEqual([-2021, -2022, -2023, -2024, -2025])
+})
+
+test('Hinweis bei Gewerbe nach Vertrag ohne Norm; Rate aus der heutigen Staffel benannt (Durchsicht S1, S3)', () => {
+  const contract = { ...report, tenants: [{ ...(report.tenants[0] ?? expect.fail('kein Mieter')), notice: { fromKey: '2023-01', toKey: '2024-01', labels: ['2023', '2024'], basis: 'contract' as const, todaysSchedule: true } }] }
+  const [n] = noticeLines(contract)
+  expect(n?.text).toContain('(laut heutiger Staffel)')
+  expect(n?.text).toContain('richtet sich nach Ihrem Vertrag')
+  expect(n?.text).not.toContain('§ 560')
+  const today = { ...report, tenants: [{ ...(report.tenants[0] ?? expect.fail('kein Mieter')), cells: [cell(-12000, { monthlySource: 'today' })] }], periods: report.periods.slice(0, 1) }
+  expect(tenantLines(today)[0]?.cells[0]?.note.replace(/\s/g, ' ')).toBe('über einer Monatsvorauszahlung (100,00 € laut heutiger Staffel)')
 })

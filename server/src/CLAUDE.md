@@ -1353,10 +1353,14 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   ohne Anschreiben, Rechnungen, Ende, offene Posten und Abweichung, die an keinem Betrag hängen, deshalb ohne Datenbank und
   außerhalb der Schlange gerechnet (in der Schlange nur `readStock`). Zellen und Summen nach der Regel von `sumsOf` (ohne
   Ergebnis zählt nicht). Zeiträume aus Kostenpositionen (`settlementKeyOf`) und Abschlüssen, die spätestens heute
-  beginnen; ohne Zeile und Satz fällt einer weg. `provisional` = nicht abgeschlossen, `running` = läuft noch. Hinweis je
-  Mieter: die jüngste Folge von mindestens zwei Zeiträumen in Folge mit einer Nachzahlung über der Monatsrate beider
-  Staffeln (`prepayments` + `heatingPrepayments`, `rateAtMonth` im letzten Monat des Mieters), Satz `noticeText` mit
-  § 560 Abs. 4 BGB, ohne Rat. `format=csv` (BOM, `;`, CRLF, Formelschutz, feste Kopfzeile, je Zeitraum eine Zeile je
+  beginnen; ohne Zeile und Satz fällt einer weg (30 Zeiträume rund 0,1 s, keine Kappung). `provisional` = nicht
+  abgeschlossen, `running` = läuft noch. **Monatsrate**: abgeschlossen die bisherige Rate des eingefrorenen Briefs, wenn jede
+  Zeile des Mieters sie trägt (nur bei angekündigter Anpassung, `beforeMonthlyCents`), sonst beide heutigen Staffeln im
+  letzten Monat des Mieters (`monthlySource: 'today'`, „laut heutiger Staffel“). **Hinweis je Mieter** (Durchsicht): nur
+  abgeschlossene Zeiträume mit Ergebnis, mindestens zwei lückenlos benachbarte (nächster beginnt am Tag nach dem Ende) mit
+  Nachzahlung über der Monatsrate, bis zum jüngsten abgeschlossenen des Mieters, und dieser kündigt keine Anpassung an.
+  Wohnraum: Satz mit § 560 Abs. 4 BGB; Gewerbe, Stellplatz, Lager am Ende des jüngsten (`kindAt`): nur die Tatsache,
+  „richtet sich nach Ihrem Vertrag“. Ohne Rat. Ohne `io` öffnet `overviewPartFor` den Stand nicht für Rechnungen. `format=csv` (BOM, `;`, CRLF, Formelschutz, feste Kopfzeile, je Zeitraum eine Zeile je
   Mietverhältnis und `Summe`). Gleichheit je Zelle mit `/api/settlement-overview`, auch für den Bestand aus 0.19.0:
   api-ergebnisse-verlauf.test.ts; result-history.test.ts.
 - **`GET /api/waste-report`** (#964, [wasteReport.ts](wasteReport.ts), Typen in shared/wasteReport.ts): die Müllmeldung

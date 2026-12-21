@@ -121,7 +121,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Abrechnungen“ (offene Posten im Mietkonto, bleibt). Lädt `GET /api/result-history` (Server: server/src/CLAUDE.md),
   rechnet nichts: Balken Nachzahlungen und Guthaben je Zeitraum mit Ergebnis (`Chart` `grouped`), dessen Tabelle die
   Summen je Zeitraum mit Stand („vorläufig“, „läuft noch“) und Deckung ist (`table` an `Chart`, wie #1100); darunter je
-  Mieter mit Hinweis (`TextNotice`, Tatsache und § 560 Abs. 4 BGB, kein Rat) und die Tabelle je Mieter (`stacked`, je
+  Mieter mit Hinweis (`TextNotice`, Tatsache und § 560 Abs. 4 BGB bzw. bei Gewerbe „nach Ihrem Vertrag“, kein Rat) und die Tabelle je Mieter (`stacked`, je
   Zeitraum das Ergebnis in Worten über `resultText`, Betriebs- und Heizkosten darunter nur mit Heizkostenzeile, ohne Ergebnis
   der Grund, Lücke leer; Nachzahlung über einer Monatsvorauszahlung fett und in Worten). Im Druck die Tabelle je Mieter nur
   mit den letzten fünf Zeiträumen (`printedReport`, mit Satz). Drucken als Portal (`print-result-history` in

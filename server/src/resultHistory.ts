@@ -17,6 +17,7 @@ import type { OverviewPart, OverviewSettledRow } from '../../shared/tenantOvervi
 import { parsePeriodKey, periodOfKey, rulesOf } from '../../shared/period.ts'
 import { settlementKeyOf, type PlantWay } from '../../shared/heatingPeriod.ts'
 import { rateAtMonth } from '../../shared/monthRate.ts'
+import { isNonResidential, kindAt, type KindUnit } from '../../shared/unitKind.ts'
 import {
   RESULT_HISTORY_CSV_HEADER, coverageOf, coverageText, periodStand,
   type ResultHistoryCell, type ResultHistoryNotice, type ResultHistoryPeriod, type ResultHistoryReport, type ResultHistoryTenant,
@@ -30,8 +31,10 @@ export type ResultHistoryInput = {
   plants: readonly (PlantWay & { id: string })[]
   // Die Abschlüsse des Objekts
   closed: readonly { period: string }[]
-  // Für die monatliche Vorauszahlung: die Staffeln der Mietverhältnisse
-  tenancies: readonly { id: string; prepayments: readonly PrepaymentEntry[]; heatingPrepayments?: readonly PrepaymentEntry[] | undefined }[]
+  // Für die monatliche Vorauszahlung: die Staffeln der Mietverhältnisse (heute), für die Art der Einheit ihre Wohnung
+  tenancies: readonly { id: string; unitId: string; prepayments: readonly PrepaymentEntry[]; heatingPrepayments?: readonly PrepaymentEntry[] | undefined }[]
+  // Die Einheiten des Objekts mit ihrer Art (shared/unitKind.ts): Gewerbe, Stellplatz und Lager sind kein Wohnraum
+  units: readonly (KindUnit & { id: string })[]
   today: string
   // Der Teil der Übersicht „Ergebnis je Mieter“ für einen Zeitraum des Objekts
   partOf: (period: BillingPeriod) => Promise<OverviewPart>
@@ -66,9 +69,17 @@ function cellOf(part: OverviewPart, tenancyId: string, tenancy: ResultHistoryInp
   const counted = settled.filter(hasResult)
   const balanceCents = sumOrNull(counted.map((r) => r.balanceCents))
   const lastMonth = settled.map((r) => r.periodTo.slice(0, 7)).sort().at(-1) ?? part.period?.to.slice(0, 7) ?? ''
-  const monthlyPrepaymentCents = monthlyOf(tenancy, lastMonth)
+  // Durchsicht S3: abgeschlossen die bisherige Rate des eingefrorenen Briefs, wenn jede Zeile sie trägt (die Staffel von
+  // heute kann seitdem geändert sein); sonst die heutige Staffel, als solche benannt.
+  const fromLetters = settled.length > 0 && settled.every((r) => r.state.kind !== 'draft' && r.beforeMonthlyCents !== null)
+    ? settled.reduce((sum, r) => sum + (r.beforeMonthlyCents ?? 0), 0) : null
+  const today = fromLetters === null ? monthlyOf(tenancy, lastMonth) : null
+  const monthlyPrepaymentCents = fromLetters ?? today
   return {
-    entries: settled.map((r) => ({ kind: r.kind, plantName: r.plantName, periodLabel: r.periodLabel, state: r.state, caveat: r.caveat, costsCents: r.costsCents, prepaymentCents: r.prepaymentCents, balanceCents: r.balanceCents })),
+    entries: settled.map((r) => ({
+      kind: r.kind, plantName: r.plantName, periodLabel: r.periodLabel, state: r.state, caveat: r.caveat, costsCents: r.costsCents, prepaymentCents: r.prepaymentCents, balanceCents: r.balanceCents,
+      adjustment: r.adjustment, beforeMonthlyCents: r.beforeMonthlyCents,
+    })),
     unsettled: unsettled && !unsettled.settled ? { reasonCode: unsettled.reasonCode, reason: unsettled.reason } : null,
     operatingCents: sumOrNull(counted.filter((r) => r.kind === 'operating').map((r) => r.balanceCents)),
     heatingCents: sumOrNull(counted.filter((r) => r.kind === 'heating').map((r) => r.balanceCents)),
@@ -76,27 +87,38 @@ function cellOf(part: OverviewPart, tenancyId: string, tenancy: ResultHistoryInp
     costsCents: sumOrNull(counted.map((r) => r.costsCents)),
     prepaymentCents: sumOrNull(counted.map((r) => r.prepaymentCents)),
     monthlyPrepaymentCents,
+    monthlySource: fromLetters !== null ? 'letter' : today !== null ? 'today' : null,
     aboveMonthly: balanceCents !== null && balanceCents < 0 && monthlyPrepaymentCents !== null && monthlyPrepaymentCents > 0 && -balanceCents > monthlyPrepaymentCents,
   }
 }
 
-// Die jüngste Folge von mindestens zwei Zeiträumen hintereinander mit einer Nachzahlung über einer Monatsrate
-function noticeOf(cells: readonly (ResultHistoryCell | null)[], periods: readonly ResultHistoryPeriod[]): ResultHistoryNotice | null {
-  let found: ResultHistoryNotice | null = null
-  let run: number[] = []
-  const close = () => {
-    if (run.length >= 2) {
-      const picked = run.map((i) => periods[i]).flatMap((p) => (p ? [p] : []))
-      found = { fromKey: picked[0]?.key ?? '', toKey: picked.at(-1)?.key ?? '', labels: picked.map((p) => p.label) }
-    }
-    run = []
-  }
-  cells.forEach((c, i) => {
-    if (c?.aboveMonthly) run.push(i)
-    else close()
+// Der Tag nach `day` (JJJJ-MM-TT), in UTC
+const dayAfter = (day: string): string => new Date(Date.parse(`${day}T00:00:00Z`) + 86400000).toISOString().slice(0, 10)
+
+// Der Hinweis zur Vorauszahlung (Durchsicht #1109, S1, S2, C1, C2): nur abgeschlossene Zeiträume mit Ergebnis zählen, denn
+// § 560 Abs. 4 BGB knüpft an eine Abrechnung an. Die Folge endet im jüngsten solchen Zeitraum des Mieters, und dieser hat
+// keine Anpassung angekündigt; sie umfasst mindestens zwei lückenlos aufeinanderfolgende Zeiträume (der nächste beginnt am
+// Tag nach dem Ende des vorigen), jeder mit einer Nachzahlung über der Monatsrate. Gewerbe, Stellplatz und Lager am Ende des
+// jüngsten Zeitraums: nur die Tatsache, ohne Norm.
+function noticeOf(cells: readonly (ResultHistoryCell | null)[], periods: readonly ResultHistoryPeriod[], nonResidentialAt: (day: string) => boolean): ResultHistoryNotice | null {
+  const closed = cells.flatMap((c, i) => {
+    const p = periods[i]
+    return c && p && !p.provisional && c.balanceCents !== null ? [{ c, p }] : []
   })
-  close()
-  return found
+  const last = closed.at(-1)
+  if (!last || !last.c.aboveMonthly || last.c.entries.some((e) => e.adjustment === 'announced')) return null
+  const run = [last]
+  for (let i = closed.length - 2; i >= 0; i--) {
+    const prev = closed[i]
+    const next = run[0]
+    if (!prev || !next || !prev.c.aboveMonthly || dayAfter(prev.p.to) !== next.p.from) break
+    run.unshift(prev)
+  }
+  if (run.length < 2) return null
+  return {
+    fromKey: run[0]?.p.key ?? '', toKey: last.p.key, labels: run.map((x) => x.p.label),
+    basis: nonResidentialAt(last.p.to) ? 'contract' : 'law', todaysSchedule: run.some((x) => x.c.monthlySource === 'today'),
+  }
 }
 
 export async function resultHistoryReport(input: ResultHistoryInput): Promise<ResultHistoryReport> {
@@ -118,9 +140,12 @@ export async function resultHistoryReport(input: ResultHistoryInput): Promise<Re
   const names = new Map<string, { tenantName: string; unitName: string }>()
   for (const { part } of parts) for (const r of part.rows) names.set(r.tenancyId, { tenantName: r.tenantName, unitName: r.unitName })
   const byId = new Map(input.tenancies.map((t) => [t.id, t]))
+  const units = new Map(input.units.map((u) => [u.id, u]))
   const tenants: ResultHistoryTenant[] = [...names].map(([tenancyId, name]) => {
     const cells = parts.map(({ part }) => cellOf(part, tenancyId, byId.get(tenancyId)))
-    return { tenancyId, ...name, cells, notice: noticeOf(cells, periods) }
+    const unit = units.get(byId.get(tenancyId)?.unitId ?? '')
+    const parent = unit?.parentUnitId ? units.get(unit.parentUnitId) : undefined
+    return { tenancyId, ...name, cells, notice: noticeOf(cells, periods, (day) => (unit ? isNonResidential(kindAt(unit, day, parent)) : false)) }
   })
   return { propertyId: input.property.id, propertyName: input.property.name, today: input.today, periods, tenants }
 }
@@ -142,7 +167,7 @@ export function cellNotes(c: ResultHistoryCell): string[] {
     if (e.caveat === 'undistributed') notes.push(`${what}: Kosten noch nicht verteilt`)
     if (e.caveat === 'errors') notes.push(`${what}: Abrechnung enthält noch Fehler, Ergebnis vorläufig`)
   }
-  if (c.aboveMonthly) notes.push('Nachzahlung über einer monatlichen Vorauszahlung')
+  if (c.aboveMonthly) notes.push(`Nachzahlung über einer monatlichen Vorauszahlung${c.monthlySource === 'today' ? ' (laut heutiger Staffel)' : ''}`)
   return notes
 }
 

@@ -57,7 +57,7 @@ function cellLine(c: ResultHistoryCell | null): CellLine {
   ]
   const notes = [
     c.entries.some((e) => e.caveat === 'errors') ? 'vorläufig, Abrechnung mit Fehlern' : '',
-    c.aboveMonthly && c.monthlyPrepaymentCents !== null ? `über einer Monatsvorauszahlung (${fmtEuro(c.monthlyPrepaymentCents)})` : '',
+    c.aboveMonthly && c.monthlyPrepaymentCents !== null ? `über einer Monatsvorauszahlung (${fmtEuro(c.monthlyPrepaymentCents)}${c.monthlySource === 'today' ? ' laut heutiger Staffel' : ''})` : '',
   ].filter((t) => t !== '')
   return { result: resultText(c.balanceCents), parts, note: notes.join(', '), above: c.aboveMonthly }
 }

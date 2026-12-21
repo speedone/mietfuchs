@@ -17,8 +17,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Auswertung „Ergebnisse der Abrechnungen über die Jahre“ (Seite „Auswertungen“, unter „Was ergibt die Abrechnung?“):
   je Mieter und Abrechnungszeitraum Nachzahlung oder Guthaben, Betriebs- und Heizkosten getrennt, wie „Ergebnis je
   Mieter“ sie zeigt; abgeschlossene Abrechnungen wie abgeschlossen, offene als vorläufig. Je Zeitraum die Summe und welcher
-  Anteil der Kosten durch Vorauszahlungen gedeckt war, dazu ein Hinweis, wenn ein Mieter mehrere Jahre in Folge mehr als
-  eine monatliche Vorauszahlung nachzahlt (§ 560 Abs. 4 BGB). Als Diagramm und Tabelle, zum Drucken und als CSV. Die
+  Anteil der Kosten durch Vorauszahlungen gedeckt war, dazu ein Hinweis, wenn ein Mieter in den letzten abgeschlossenen
+  Abrechnungen mehrmals in Folge mehr als eine monatliche Vorauszahlung nachzahlt (§ 560 Abs. 4 BGB). Als Diagramm und Tabelle, zum Drucken und als CSV. Die
   Kachel „Nachzahlungen und Guthaben aus Abrechnungen“ (offene Posten im Mietkonto) bleibt daneben
   ([#1109](https://github.com/speedone/mietfuchs/issues/1109)).
 
