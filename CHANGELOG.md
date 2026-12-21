@@ -8,6 +8,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Forderungen im Ordner des Mieters (Seite „Unterlagen“): Unter jedem Mietverhältnis steht die Gruppe „Forderungen“ mit
+  jeder Forderung gegen den Mieter (Kleinreparatur, Schaden, Schlüssel, Sonstiges, Mietrückstand aus einem anderen
+  Programm), mit Betrag, Grund, Stand (offen, beglichen, mit der Kaution verrechnet, abgelöst) und dem verknüpften
+  Schaden, auch ohne Dokument. Nach dem Auszug steht sie mit dem Mieter unter den früheren Mietern; „Im Mietkonto öffnen“
+  führt dorthin, wo Forderungen angelegt und bezahlt werden. Auch die Karte „Sonstige Forderungen“ im Mietkonto sagt
+  jetzt, was mit der Kaution verrechnet ist. Ohne Forderung ändert sich nichts
+  ([#1083](https://github.com/speedone/mietfuchs/issues/1083)).
 - Seite „Auswertungen“ im Jahresabschluss: Die vorhandenen Auswertungen stehen als Kacheln nach Fragen geordnet („Was
   kostet mein Haus?“, „Was ergibt die Abrechnung?“, „Zahlen die Mieter?“, „Wo ist Luft bei der Miete?“, „Wie ist
   belegt?“, „Steuer“), jede mit einem Satz und einem Knopf, der in die Ansicht springt und ein Fenster wie „Ergebnis je

@@ -58,7 +58,7 @@ import { placeOf, receiptPeriodKey } from './belegeView'
 import { localToday } from './periodForm'
 import { invoicePeriod, invoicePeriodNote, invoiceTargetDay, type WorkInvoiceStart } from './workInvoice'
 import { INBOX_DROP_REFUSED } from './inboxReferral'
-import { parsePeriodKey, periodLabel, periodOfKey, rulesOf } from '../../shared/period.ts'
+import { calendarPeriod, isCalendarRules, parsePeriodKey, periodLabel, periodOfKey, rulesOf } from '../../shared/period.ts'
 import type { ReceiptStart } from './receiptForm'
 import MobileNav, { MOBILE_QUERY, useMediaQuery } from './components/MobileNav'
 import Heizkosten from './pages/Heizkosten'
@@ -72,7 +72,7 @@ import { EvaluationQueueProvider, useEvaluationQueueStore } from './evaluationQu
 import { InboxCountsContext, useSharedInboxCounts } from './useInboxCounts'
 import NavIcon from './components/NavIcon'
 import SearchDialog from './components/SearchDialog'
-import { jumpOf, opensSearch, shortcutLabel, type SearchItem } from './globalSearch'
+import { jumpOf, opensSearch, shortcutLabel, type SearchItem, type SearchJump } from './globalSearch'
 
 // Der Faden einer Anleitung: welcher Schritt welcher Anleitung gerade befolgt wird (#488, PR 2).
 type GuideThreadState = { guide: GuideId; step: number }
@@ -437,6 +437,14 @@ function Shell() {
     setCategoryJump(true)
     setPackJump(true)
   }
+  // „Im Mietkonto öffnen“ an den Forderungen im Ordner des Mieters (#1083): im Objekt des Mietverhältnisses die Ansicht
+  // „Zahlungen“ im Jahr der Forderungen (Durchsicht S1), wo die Karte „Sonstige Forderungen“ steht. Wie ein Treffer der
+  // Suche: beim Kalenderobjekt ist das Jahr der Zeitraum, sonst das Kalenderjahr des Mietkontos.
+  const openLedger = (propertyId: string, year: number) => {
+    const dest = properties.find((p) => p.id === propertyId)
+    const calendar = dest !== undefined && isCalendarRules(rulesOf(dest))
+    return jumpToPage({ via: 'page', propertyId, ...(calendar ? { period: calendarPeriod(year) } : {}), calendarYear: year, target: 'mietkonto:zahlungen', focus: null })
+  }
   const openReceipt = (file: string) => {
     void navigate('eingang').then((done) => { if (done) setReceiptFocus(file) })
   }
@@ -528,6 +536,11 @@ function Shell() {
     }
     if (j.via === 'guide') { openGuide(j.id); return true }
     if (j.via === 'term') { openHelp(j.id); return true }
+    return jumpToPage(j)
+  }
+  // In Objekt, Zeitraum und Kalenderjahr eines Ziels, dann auf die Seite: für Treffer der Suche und „Im Mietkonto öffnen“
+  // an den Forderungen im Ordner des Mieters (#1083).
+  const jumpToPage = async (j: Extract<SearchJump, { via: 'page' }>): Promise<boolean> => {
     const dest = j.propertyId ? properties.find((p) => p.id === j.propertyId) : undefined
     if (j.propertyId && !dest) {
       toastShell('Das Objekt dieses Treffers gibt es nicht mehr.', 'error')
@@ -899,6 +912,7 @@ function Shell() {
           categoryJump={categoryJump} onCategoryJumpDone={categoryJumpDone} onOpenPack={(id) => void openTenantPack(id)}
           onOpenGenerated={(g) => void openGenerated(g)}
           onOpenRecord={(propertyId, f) => void goViaProperty(propertyId, 'wartung', f)}
+          onOpenLedger={(propertyId, year) => void openLedger(propertyId, year)}
           documentJump={documentJump} onDocumentJumpDone={documentJumpDone}
           categoryView={(
             <Belege view="ordner" units={units} settings={settings} onNavigate={(t, f) => void navigate(t, f ?? null)} onOpenItem={(item) => void openCostItem(item)}

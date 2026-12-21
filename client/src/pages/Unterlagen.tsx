@@ -29,6 +29,8 @@ import { useTableView, type TableView } from '../useTableView'
 import { useConfirm, useToast } from '../components/feedback'
 import { NoticeBox } from '../components/Notice'
 import { documentDeleteQuestion, documentFileUrl, generatedTarget, lockText, type GeneratedTarget } from '../documentForm'
+import { CLAIMS_FOLDER_INTRO, claimRowView, claimsFolderText, claimsLedgerYear, claimsTotalText } from '../tenantClaimsView'
+import { SUPERSEDED_TEXT } from '../tenantClaimForm'
 import { localToday } from '../periodForm'
 import { JUMP_HIGHLIGHT_MS } from '../components/ReceiptParts'
 import { useOptionalProperty, withProperty } from '../property'
@@ -60,6 +62,9 @@ type Props = {
   // „Schaden öffnen“/„Arbeit öffnen“ am Ordner eines Schadens oder einer Arbeit (#892): App.tsx wechselt bei Bedarf das
   // Objekt und öffnet ihn auf „Ausstattung & Wartung“.
   onOpenRecord?: (propertyId: string, target: { kind: 'damage' | 'work'; id: string }) => void
+  // „Im Mietkonto öffnen“ an der Gruppe „Forderungen“ im Ordner des Mieters (#1083): App.tsx wechselt bei Bedarf das Objekt
+  // und öffnet das Mietkonto, wo Forderungen angelegt, bezahlt und verrechnet werden.
+  onOpenLedger?: (propertyId: string, year: number) => void
   // Ein Dokument aus der globalen Suche (#1060): sein Ordner wird gewählt und die Zeile hervorgehoben; steht an, bis die
   // Seite es mit `onDocumentJumpDone` verbraucht hat. Auch bei offener Seite (sie liest den Zustand nur beim Einhängen).
   documentJump?: string | null
@@ -72,7 +77,7 @@ const narrow = (): boolean => typeof window.matchMedia === 'function' && !window
 const fileHref = (e: ArchiveEntry): string | null =>
   e.source === 'upload' ? `/uploads/${encodeURIComponent(e.id)}` : e.file !== null ? documentFileUrl(e.id) : null
 
-export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday(), categoryView, categoryJump = false, onCategoryJumpDone, onOpenPack, onOpenGenerated, onOpenRecord, documentJump = null, onDocumentJumpDone }: Props) {
+export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday(), categoryView, categoryJump = false, onCategoryJumpDone, onOpenPack, onOpenGenerated, onOpenRecord, onOpenLedger, documentJump = null, onDocumentJumpDone }: Props) {
   const property = useOptionalProperty()?.property ?? null
   const [input, setInput] = useState<ArchiveInput | null>(null)
   const fetchAll = useCallback(async (signal: AbortSignal) => {
@@ -130,7 +135,11 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
   const node = path.at(-1) ?? null
   const hits = useMemo(() => (state.query.trim() !== '' ? searchArchive(tree, state.query) : null), [tree, state.query])
   // Der Ordner, dessen Inhalt rechts steht und der Ablage annimmt (für die Knöpfe oben rechts)
-  const folderShown = hits === null && !['category', 'discard', 'year', 'kind'].includes(state.view) && node && canHoldFolders(node) ? node : null
+  // Die Gruppe „Forderungen“ (#1083) nimmt selbst nichts auf; ein Schreiben oder Foto zur Forderung kommt in den Ordner des
+  // Mieters darüber.
+  const holder = node?.kind === 'claims' ? path.at(-2) ?? null : node
+  const folderShown = hits === null && !['category', 'discard', 'year', 'kind'].includes(state.view) && holder && canHoldFolders(holder) ? holder : null
+  const damageTitle = useMemo(() => new Map((input?.damages ?? []).map((d) => [d.id, d.title])), [input])
   // Mietverhältnisse, deren Name oder Mieternummer passt (#902), auch ohne Unterlagen im Ordner.
   const tenancyHits = hits !== null ? searchTenancies(tree, state.query) : []
   // Der Ordner der Belege bleibt nach dem ersten Öffnen eingehängt und wird nur verborgen (Durchsicht S2): Seine Entwürfe
@@ -293,6 +302,8 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
                     ? <DiscardPanel documents={input?.documents ?? []} busy={saving.busy} onDelete={(d) => void saving.run(() => discardFolder(d))} />
                   : state.view === 'year' || state.view === 'kind'
                     ? <ViewPanel key={state.view} tree={tree} input={input} state={state} set={set} onShow={show} />
+                    : node?.kind === 'claims'
+                      ? <ClaimsPanel node={node} path={path} damageTitle={damageTitle} onSelect={(id) => set({ selected: id })} onOpenRecord={onOpenRecord} onOpenLedger={onOpenLedger} />
                     : node
                       ? (
                         <FolderPanel node={node} path={path} jump={jumpedEntry} onSelect={(id) => set({ selected: id })}
@@ -365,6 +376,68 @@ function PathLine({ path, onSelect }: { path: ArchiveNode[]; onSelect: (id: stri
         </span>
       ))}
     </nav>
+  )
+}
+
+// Die Gruppe „Forderungen“ im Ordner des Mieters (#1083): jede Forderung mit Betrag, Grund, Stand und dem verknüpften
+// Schaden, gerechnet vom Server (tenantClaims.ts, wie im Mietkonto). Nur zum Ansehen; angelegt, bezahlt und verrechnet wird
+// im Mietkonto, ein Schreiben dazu liegt im Ordner des Mieters.
+function ClaimsPanel({ node, path, damageTitle, onSelect, onOpenRecord, onOpenLedger }: {
+  node: ArchiveNode
+  path: ArchiveNode[]
+  damageTitle: ReadonlyMap<string, string>
+  onSelect: (id: string) => void
+  onOpenRecord?: Props['onOpenRecord']
+  onOpenLedger?: Props['onOpenLedger']
+}) {
+  const propertyId = node.anchor.propertyId
+  const tenancy = path.at(-2)?.label ?? 'des Mieters'
+  const total = claimsTotalText(node.claims ?? [])
+  const year = claimsLedgerYear(node.claims ?? [])
+  return (
+    <Card title={node.label} level={3}>
+      <PathLine path={path} onSelect={onSelect} />
+      <p className="muted mt-0">{CLAIMS_FOLDER_INTRO}</p>
+      {propertyId && onOpenLedger && year !== null && (
+        <div className="row flex-wrap gap-2 mb-2">
+          <button type="button" className="btn small secondary" onClick={() => onOpenLedger(propertyId, year)}>Im Mietkonto öffnen</button>
+        </div>
+      )}
+      <Table className="stacked" aria-label="Forderungen">
+        <thead>
+          <tr><th>Forderung</th><th className="num">Betrag</th><th>Stand</th></tr>
+        </thead>
+        <tbody>
+          {(node.claims ?? []).map((c) => {
+            const v = claimRowView(c)
+            const damage = c.damageId !== undefined ? c.damageId : null
+            return (
+              <tr key={c.designation}>
+                <td data-label="Forderung">
+                  {c.label}
+                  {v.paid && <><br /><span className="muted">{v.paid}</span></>}
+                  {c.superseded && <><br /><span className="muted">{SUPERSEDED_TEXT}</span></>}
+                  {c.note && <><br /><span className="muted">Notiz: {c.note}</span></>}
+                  {damage !== null && (
+                    <>
+                      <br />
+                      <span className="muted">Schaden: {damageTitle.get(damage) ?? 'gelöscht'}</span>
+                      {propertyId && onOpenRecord && damageTitle.has(damage) && (
+                        <>{' '}<button type="button" className="btn small secondary" onClick={() => onOpenRecord(propertyId, { kind: 'damage', id: damage })}>Schaden öffnen<span className="sr-only">{`: ${damageTitle.get(damage) ?? ''}`}</span></button></>
+                      )}
+                    </>
+                  )}
+                </td>
+                <td className="num" data-label="Betrag">{v.amount}</td>
+                <td data-label="Stand"><span className={`badge${v.badge.tone === 'red' ? ' red' : v.badge.tone === 'green' ? ' green' : ''}`}>{v.badge.text}</span></td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </Table>
+      {total !== null && <p className="font-strong">{total}</p>}
+      <p className="muted mb-0">{claimsFolderText(tenancy)}</p>
+    </Card>
   )
 }
 

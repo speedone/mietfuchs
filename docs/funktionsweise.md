@@ -201,7 +201,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    erkennt, geht an keine KI und steht unter „Dokumente bestätigen“, bis du es mit „Passt“ in die Unterlagen legst;
    „Ordner einlesen …“ nimmt einen ganzen Ordner samt Unterordnern. Die Seite **Unterlagen** zeigt links einen Baum je
    Objekt (Haus allgemein, Wohnungen, Mietverhältnisse, Ausstattung, Schäden, Meldungen, Arbeiten und eigene Ordner), rechts den
-   Inhalt; ein Schaden oder eine Meldung, die ein Mietverhältnis betrifft, steht zusätzlich im Ordner des Mieters. Mietverträge, Protokolle, Schreiben, Fotos und Notizen legst du dort oder in der Akte eines Mietverhältnisses
+   Inhalt; ein Schaden oder eine Meldung, die ein Mietverhältnis betrifft, steht zusätzlich im Ordner des Mieters, ebenso
+   unter „Forderungen“ jede Forderung gegen ihn mit Betrag, Grund und Stand. Mietverträge, Protokolle, Schreiben, Fotos und Notizen legst du dort oder in der Akte eines Mietverhältnisses
    ab (Stammdaten, „Mehr“ → „Akte (Dokumente)“). Jedes Dokument und jeder Beleg bekommt eine feste Belegnummer;
    Verträge, Versicherung oder Kaufvertrag „Gilt dauerhaft“ stehen in jedem Jahr, in dem sie gelten. Die Ansichten „Nach
    Jahr“ und „Nach Art“ gelten über alle Objekte; ihre Listen sortierst du über die Spaltenköpfe, ab zehn Einträgen

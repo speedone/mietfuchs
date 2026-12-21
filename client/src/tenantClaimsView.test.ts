@@ -1,7 +1,7 @@
 // Karte „Sonstige Forderungen“ im Mietkonto (#1035, #900): Auswahl je Jahr, Stand und das vorbelegte Formular.
 import { describe, expect, it } from 'vitest'
 import { claimDesignationOptions, paymentBody, paymentChangeBody, PAYMENT_KIND_OPTIONS, rowKindOptions, savedText } from './paymentForm'
-import { arrearsOffsetHint, claimLabelOf, claimTargetText, claimPaymentFormOf, claimRowView, depositClaimOptions, otherClaimsForYear, tenantClaimsOf } from './tenantClaimsView'
+import { arrearsOffsetHint, claimLabelOf, claimsLedgerYear, claimsTotalText, claimTargetText, claimPaymentFormOf, claimRowView, depositClaimOptions, otherClaimsForYear, tenantClaimsOf } from './tenantClaimsView'
 import type { TenantClaimView } from './types'
 
 const plain = (s: string): string => s.replace(/\u00a0/g, ' ')
@@ -23,6 +23,40 @@ describe('Sonstige Forderungen (#1035)', () => {
     expect(done.badge).toEqual({ text: 'beglichen', tone: 'green' })
     expect(plain(done.paid ?? '')).toBe('gezahlt 80,00 € am 01.04.2025')
     expect(plain(claimRowView(claim({ openCents: -500 })).badge.text)).toBe('zu viel gezahlt, zu erstatten 5,00 €')
+  })
+  // #1083: Was die Kaution getilgt hat, heißt so, in Mietkonto und Unterlagen.
+  it('Stand: mit der Kaution verrechnet, ganz oder zum Teil; die Zeile nennt die Verrechnung', () => {
+    const deposit = { paymentId: 'k', date: '2026-05-01', cents: 5000, fromDeposit: true as const }
+    const own = { paymentId: 'p', date: '2026-05-03', cents: 3000 }
+    const whole = claimRowView(claim({ paidCents: 8000, openCents: 0, payments: [{ ...deposit, cents: 8000 }] }))
+    expect(whole.badge).toEqual({ text: 'mit der Kaution verrechnet', tone: 'green' })
+    expect(plain(whole.paid ?? '')).toBe('mit der Kaution verrechnet 80,00 € am 01.05.2026')
+    const mixed = claimRowView(claim({ paidCents: 8000, openCents: 0, payments: [deposit, own] }))
+    expect(mixed.badge).toEqual({ text: 'beglichen, teils mit der Kaution verrechnet', tone: 'green' })
+    expect(plain(mixed.paid ?? '')).toBe('mit der Kaution verrechnet 50,00 € am 01.05.2026, gezahlt 30,00 € am 03.05.2026')
+    // Offen bleibt offen, auch wenn ein Teil aus der Kaution kam.
+    expect(plain(claimRowView(claim({ paidCents: 5000, openCents: 3000, payments: [deposit] })).badge.text)).toBe('offen 30,00 €')
+  })
+  // Durchsicht #1083 S4: Reihenfolge umgekehrt, und ein abgelöster Rückstand bleibt abgelöst, auch mit Verrechnung darauf.
+  it('Stand: erst gezahlt, dann verrechnet; abgelöst bleibt abgelöst', () => {
+    const own = { paymentId: 'p', date: '2026-04-03', cents: 3000 }
+    const deposit = { paymentId: 'k', date: '2026-05-01', cents: 5000, fromDeposit: true as const }
+    const v = claimRowView(claim({ paidCents: 8000, openCents: 0, payments: [own, deposit] }))
+    expect(plain(v.paid ?? '')).toBe('gezahlt 30,00 € am 03.04.2026, mit der Kaution verrechnet 50,00 € am 01.05.2026')
+    expect(v.badge.text).toBe('beglichen, teils mit der Kaution verrechnet')
+    expect(claimRowView(claim({ openCents: 0, payments: [deposit], superseded: true })).badge).toEqual({ text: 'abgelöst', tone: 'neutral' })
+  })
+  // Durchsicht #1083 S1: „Im Mietkonto öffnen“ führt in das Jahr, in dem sich zuletzt etwas tat; offene stehen dort ohnehin.
+  it('Jahr für das Mietkonto: das späteste Jahr einer Forderung oder Zahlung', () => {
+    expect(claimsLedgerYear([claim({ date: '2023-02-01' }), claim({ date: '2022-05-01', payments: [{ paymentId: 'p', date: '2024-01-03', cents: 1 }] })])).toBe(2024)
+    expect(claimsLedgerYear([])).toBeNull()
+  })
+  // Bedienprüfung #1083: Wer den Ordner eines Mieters öffnet, will wissen, was er insgesamt noch schuldet.
+  it('Summe im Ordner des Mieters: offen ohne abgelöste, zu viel gezahlt getrennt; ohne beides nichts', () => {
+    expect(plain(claimsTotalText([claim({ openCents: 2500 }), claim({ openCents: 60000 }), claim({ openCents: 0 }), claim({ openCents: 90000, superseded: true })]) ?? '')).toBe('Noch offen: 625,00 €')
+    expect(plain(claimsTotalText([claim({ openCents: 2500 }), claim({ openCents: -500 })]) ?? '')).toBe('Noch offen: 25,00 €. Zu viel gezahlt, zu erstatten: 5,00 €')
+    expect(plain(claimsTotalText([claim({ openCents: -500 })]) ?? '')).toBe('Zu viel gezahlt, zu erstatten: 5,00 €')
+    expect(claimsTotalText([claim({ openCents: 0 })])).toBeNull()
   })
   it('„Zahlung anlegen“ belegt Art, Forderung und offenen Rest vor; ohne Rest keins', () => {
     expect(claimPaymentFormOf(claim({ openCents: 3000 }), '2026-01-10')).toEqual({

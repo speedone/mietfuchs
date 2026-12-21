@@ -283,6 +283,72 @@ test('Baum (#893): Meldungen in eigener Gruppe, am Gerät mit „Meldung:“, be
   assert.equal(findNode(plain, 'requests:u1'), null)
 })
 
+// #1083: Forderungen gegen den Mieter stehen im Ordner des Mieters unter „Forderungen“, auch ohne Dokument, und gehen
+// nach dem Auszug mit ihm unter „Frühere Mieter“. Ohne Forderung ändert sich nichts.
+type ClaimIn = NonNullable<ArchiveInput['claims']>[number]
+function claim(designation: string, extra: Partial<ClaimIn> = {}): ClaimIn {
+  return {
+    designation, tenancyId: 't1', tenantName: 'Schulz', unitName: 'EG links', kind: 'damage', label: `Schaden: ${designation} vom 01.03.2026`,
+    date: '2026-03-01', amountCents: 10000, paidCents: 0, openCents: 10000, payments: [], ...extra,
+  }
+}
+test('Baum (#1083): Forderungen im Ordner des Mieters, die jüngste zuerst, nach Schäden und Meldungen, vor eigenen Ordnern', () => {
+  const tree = buildArchiveTree(input({
+    properties: [property('p1', 'Haus')],
+    units: [unit('u1', 'p1', 'EG links')],
+    tenancies: [{ id: 't1', unitId: 'u1', tenantName: 'Schulz', start: '2021-03-01', end: null }, { id: 't2', unitId: 'u1', tenantName: 'Alt', start: '2015-01-01', end: '2020-12-31' }],
+    damages: [damage('d1', { tenancyId: 't1' })],
+    folders: [{ id: 'f1', parentFolderId: null, propertyId: 'p1', unitId: null, tenancyId: 't1', equipmentId: null, damageId: null, workId: null, name: 'Streit', createdAt: '' }],
+    claims: [
+      claim('forderung:a', { date: '2026-01-10' }), claim('kleinreparatur:k', { kind: 'smallRepair', date: '2026-05-02' }),
+      claim('forderung:b', { date: '2026-01-10', paidCents: 10000, openCents: 0 }),
+      // Ein Mietverhältnis, das der Baum nicht kennt, bleibt draußen.
+      claim('forderung:x', { tenancyId: 'fremd' }),
+    ],
+  }), { today: TODAY })
+  assert.deepEqual(labels(must(tree, 'tenancy:t1').children), ['Schäden', 'Forderungen', 'Streit'])
+  const group = must(tree, 'claims:tenancy:t1')
+  assert.equal(group.kind, 'claims')
+  assert.deepEqual(group.anchor, must(tree, 'tenancy:t1').anchor)
+  assert.deepEqual(group.children, [])
+  assert.deepEqual(group.entries, [])
+  // Jede Forderung, auch die bezahlte; am selben Tag nach Bestimmung.
+  assert.deepEqual((group.claims ?? []).map((c) => c.designation), ['kleinreparatur:k', 'forderung:a', 'forderung:b'])
+  // Ohne Forderung keine Gruppe.
+  assert.deepEqual(labels(must(tree, 'tenancy:t2').children), [])
+})
+
+test('Baum (#1083): nach dem Auszug gehen die Forderungen mit dem Mieter unter „Frühere Mieter“; ohne Forderung bleibt der Baum gleich', () => {
+  const base = {
+    properties: [property('p1', 'Haus')],
+    units: [unit('u1', 'p1', 'EG links')],
+    tenancies: [
+      { id: 't1', unitId: 'u1', tenantName: 'Schulz', start: '2025-01-01', end: null },
+      { id: 't2', unitId: 'u1', tenantName: 'Meier', start: '2020-01-01', end: '2024-12-31' },
+      { id: 't3', unitId: 'u1', tenantName: 'Weber', start: '2015-01-01', end: '2019-12-31' },
+      { id: 't4', unitId: 'u1', tenantName: 'Kurz', start: '2010-01-01', end: '2014-12-31' },
+    ],
+  }
+  const tree = buildArchiveTree(input({ ...base, claims: [claim('forderung:s', { tenancyId: 't2', kind: 'key' })] }), { today: TODAY })
+  assert.ok(must(tree, 'former:u1').children.some((c) => c.id === 'tenancy:t2'))
+  assert.deepEqual(labels(must(tree, 'tenancy:t2').children), ['Forderungen'])
+  const without = buildArchiveTree(input(base), { today: TODAY })
+  assert.deepEqual(buildArchiveTree(input({ ...base, claims: [] }), { today: TODAY }), without)
+  assert.equal(findNode(without, 'claims:tenancy:t2'), null)
+})
+
+test('ZIP (#1083): Forderungen haben keine Datei; der Ordner des Mieters packt dasselbe wie ohne sie', () => {
+  const data = input({
+    properties: [property('p1', 'Haus')],
+    units: [unit('u1', 'p1', 'EG links')],
+    tenancies: [{ id: 't1', unitId: 'u1', tenantName: 'Schulz', start: '2021-03-01', end: null }],
+    documents: [doc('mv', { unitId: 'u1', tenancyId: 't1' })],
+  })
+  const plain = planArchiveZip(data, TODAY, { node: 'tenancy:t1' }) ?? assert.fail('kein Plan')
+  const withClaims = planArchiveZip({ ...data, claims: [claim('forderung:a')] }, TODAY, { node: 'tenancy:t1' }) ?? assert.fail('kein Plan')
+  assert.deepEqual(withClaims.files, plain.files)
+})
+
 // #651: bei 50 Objekten 13.000 Belege mit Position und 2.300 Mietverhältnisse. Je Beleg wurden alle Mietverhältnisse
 // in eine Tabelle gelegt und alle Arbeiten durchsucht (2,3 s auf der Seite Unterlagen). Das Ergebnis bleibt, wo jeder
 // Beleg steht; hier nur die Zeit.

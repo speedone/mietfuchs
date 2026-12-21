@@ -263,3 +263,39 @@ test('Zahlungsliste (#1035, K2): Zahlungen auf Forderungen stehen in der Reihenf
     await s.stop()
   }
 })
+
+// #1083: Die Unterlagen zeigen die Forderungen im Ordner des Mieters. GET /api/archive liefert sie mit dem Stand aus derselben
+// Stelle wie das Mietkonto, über alle Objekte; eine Verrechnung aus der Kaution ist an der Zahlung gekennzeichnet.
+test('Unterlagen (#1083): GET /api/archive liefert die Forderungen aller Objekte mit Stand und Herkunft der Zahlung', async () => {
+  const s = await startServer()
+  try {
+    const before = await s.api<{ claims?: TenantClaimView[] }>('/api/archive')
+    assert.deepEqual(before.claims, [], 'ohne Forderung keine')
+    const { unit, tenancy } = await tenancyIn(s)
+    await put<Tenancy>(s, `/api/tenancies/${tenancy.id}`, { end: '2026-03-31', depositCents: 50000 })
+    await post<DepositEntry>(s, '/api/deposit-entries', { tenancyId: tenancy.id, date: '2024-01-02', kind: 'received', amountCents: 50000 })
+    const damage = await post<Damage>(s, '/api/damages', { unitId: unit.id, tenancyId: tenancy.id, title: 'Brandfleck', noticedOn: '2026-04-02' })
+    const claim = await post<StoredTenantClaim>(s, '/api/tenant-claims', { tenancyId: tenancy.id, kind: 'damage', date: '2026-04-10', amountCents: 30000, reason: 'Parkett', damageId: damage.id })
+    await post<DepositEntry>(s, '/api/deposit-entries', { tenancyId: tenancy.id, date: '2026-05-01', kind: 'applied', purpose: 'damage', amountCents: 20000, designatedClaim: `forderung:${claim.id}` })
+    await post<Payment>(s, '/api/payments', { tenancyId: tenancy.id, date: '2026-05-03', amountCents: 10000, kind: 'tenantClaim', designatedClaim: `forderung:${claim.id}` })
+
+    // Ein zweites Objekt: Die Unterlagen gelten allen Objekten.
+    const other = await post<Property>(s, '/api/properties', { name: 'Zweites Haus', kind: 'mehrfamilienhaus', address: '' })
+    const otherUnit = await post<Unit>(s, `/api/units?property=${other.id}`, { name: 'OG', areaM2: 40, participates: true })
+    const otherTenancy = await post<Tenancy>(s, `/api/tenancies?property=${other.id}`, { unitId: otherUnit.id, tenantName: 'Lang', persons: 1, start: '2025-01-01', end: null, prepayments: [] })
+    await post<StoredTenantClaim>(s, `/api/tenant-claims?property=${other.id}`, { tenancyId: otherTenancy.id, kind: 'key', date: '2026-06-01', amountCents: 4500, reason: 'Haustürschlüssel' })
+
+    const archive = await s.api<{ claims?: TenantClaimView[] }>('/api/archive')
+    const claims = archive.claims ?? assert.fail('Forderungen fehlen')
+    assert.deepEqual(claims.map((c) => [c.tenancyId, c.kind]).sort(), [[otherTenancy.id, 'key'], [tenancy.id, 'damage']].sort())
+    const mine = claims.find((c) => c.claimId === claim.id) ?? assert.fail('Forderung fehlt')
+    assert.deepEqual([mine.amountCents, mine.paidCents, mine.openCents, mine.damageId], [30000, 30000, 0, damage.id])
+    assert.deepEqual(mine.payments.map((p) => [p.date, p.cents, p.fromDeposit ?? false]), [['2026-05-01', 20000, true], ['2026-05-03', 10000, false]])
+    // Dieselbe Zahl wie im Mietkonto.
+    const [first] = await s.api<Property[]>('/api/properties')
+    const ledgerView = (await s.api<TenantClaims>(`/api/tenant-claims?property=${first?.id ?? assert.fail('Objekt fehlt')}`)).claims.find((c) => c.claimId === claim.id)
+    assert.deepEqual(mine, ledgerView)
+  } finally {
+    await s.stop()
+  }
+})
