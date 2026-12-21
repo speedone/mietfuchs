@@ -348,6 +348,9 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   übergehen ihn, ein eigener Ordner darin trägt seine Kennung über `folderIdOf`; der Ordner eines Schadens oder einer
   Arbeit sagt ohne Dokument, wo er steht, und öffnet ihn mit „Schaden öffnen“/„Arbeit öffnen“ (`onOpenRecord`, App.tsx
   über `goViaProperty` nach „Ausstattung & Wartung“).
+  Die Gruppe „Forderungen“ im Ordner des Mieters (#1083, Art `claims`) zeigt `ClaimsPanel` (Tabelle mit Stand aus
+  `claimRowView`, Schaden mit „Schaden öffnen“, „Im Mietkonto öffnen“ über `onOpenLedger` nach `mietkonto:zahlungen`); sie
+  nimmt nichts auf, „+ Dokument anlegen“ legt dort im Ordner des Mieters darüber ab.
   Einträge „von Mietfuchs“ ohne PDF (`generatedTarget` in documentForm.ts) tragen „Druckansicht“ (App.tsx `openGenerated`:
   Abrechnung des Objekts im Zeitraum des Eintrags, bei Weg d mit Fokus `heatingSettlement`, ältere Einträge ohne Zeitraum
   im Zeitraum der Seitenleiste; bzw. Stammdaten mit Fokus `rentIncrease`) und „PDF dazulegen …“

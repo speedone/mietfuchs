@@ -547,3 +547,60 @@ test('Sicht „Nach Jahr“: eine Gruppe ohne gezeigte Zeile nennt es unter ihre
   fireEvent.click(within(screen.getByRole('group', { name: 'Unterlagen filtern und sortieren' })).getByRole('button', { name: /^Foto/ }))
   expect(heading.nextElementSibling?.textContent).toBe('Keine Unterlage passt zum Filter.')
 })
+
+// #1083: Im Ordner des Mieters steht die Gruppe „Forderungen“ mit jeder Forderung: Betrag, Grund, Stand und der Schaden,
+// falls verknüpft. Bearbeitet wird im Mietkonto; ein Dokument dazu kommt in den Ordner des Mieters.
+test('Forderungen im Ordner des Mieters: Betrag, Grund, Stand, Schaden; „Im Mietkonto öffnen“, Dokument beim Mieter', async () => {
+  const withClaims = (): ArchiveInput => ({
+    ...input(),
+    damages: [{ id: 'dm1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: 't1', title: 'Brandfleck im Parkett', noticedOn: '2026-03-01' }],
+    claims: [
+      { designation: 'forderung:c1', tenancyId: 't1', tenantName: 'Schulz', unitName: 'EG links', kind: 'damage', label: 'Schaden: Parkett schleifen vom 10.04.2026', date: '2026-04-10', amountCents: 30000, paidCents: 30000, openCents: 0, claimId: 'c1', reason: 'Parkett schleifen', damageId: 'dm1', taxable: true,
+        payments: [{ paymentId: 'k', date: '2026-05-01', cents: 20000, fromDeposit: true }, { paymentId: 'z', date: '2026-05-03', cents: 10000 }] },
+      { designation: 'forderung:c2', tenancyId: 't1', tenantName: 'Schulz', unitName: 'EG links', kind: 'key', label: 'Schlüssel: Haustürschlüssel vom 01.06.2026', date: '2026-06-01', amountCents: 4500, paidCents: 0, openCents: 4500, claimId: 'c2', reason: 'Haustürschlüssel', taxable: true, payments: [] },
+      { designation: 'forderung:c3', tenancyId: 't1', tenantName: 'Schulz', unitName: 'EG links', kind: 'arrears', label: 'Mietrückstand aus einem anderen Programm: Stand laut Tabelle vom 30.04.2025', date: '2025-04-30', amountCents: 90000, paidCents: 0, openCents: 0, claimId: 'c3', reason: 'Stand laut Tabelle', taxable: true, payments: [], superseded: true },
+    ],
+  })
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    sent.push({ url, method, body: init?.body instanceof FormData ? Object.fromEntries(init.body.entries()) : null })
+    const answer = url === '/api/archive' ? withClaims() : method === 'POST' ? doc({ id: 'neu' }) : { ok: true }
+    return new Response(JSON.stringify(answer), { status: method === 'POST' ? 201 : 200, headers: { 'content-type': 'application/json' } })
+  })
+  sessionStorage.setItem(UNTERLAGEN_KEY, JSON.stringify({ ...EMPTY_UNTERLAGEN_STATE, selected: 'tenancy:t1', expanded: ['property:p1', 'unit:u1', 'tenancy:t1'] }))
+  const opened = vi.fn()
+  const ledger = vi.fn()
+  render(<UIProvider><Unterlagen today="2026-12-05" onOpenRecord={opened} onOpenLedger={ledger} /></UIProvider>)
+  const tree = await screen.findByRole('tree', { name: 'Unterlagen' })
+  fireEvent.click(within(tree).getByText('Forderungen'))
+  const path = await screen.findByRole('navigation', { name: 'Pfad' })
+  expect(path.textContent).toBe('Musterstr. 5 › EG links › Schulz (seit 2021) › Forderungen')
+  const table = screen.getByRole('table', { name: 'Forderungen' })
+  const rows = within(table).getAllByRole('row').slice(1)
+  // Die jüngste zuerst
+  expect(rows.map((r) => within(r).getAllByRole('cell')[0]?.textContent?.split(/(?<=\d{4})/)[0])).toEqual([
+    'Schlüssel: Haustürschlüssel vom 01.06.2026', 'Schaden: Parkett schleifen vom 10.04.2026', 'Mietrückstand aus einem anderen Programm: Stand laut Tabelle vom 30.04.2025',
+  ])
+  const plainText = (el: HTMLElement): string => (el.textContent ?? '').replace(/\u00a0/g, ' ')
+  const [key, damage, arrears] = rows as [HTMLElement, HTMLElement, HTMLElement]
+  expect(plainText(key)).toContain('45,00 €')
+  expect(plainText(key)).toContain('offen 45,00 €')
+  expect(plainText(damage)).toContain('300,00 €')
+  expect(plainText(damage)).toContain('beglichen, teils mit der Kaution verrechnet')
+  expect(plainText(damage)).toContain('mit der Kaution verrechnet 200,00 € am 01.05.2026, gezahlt 100,00 € am 03.05.2026')
+  expect(plainText(damage)).toContain('Schaden: Brandfleck im Parkett')
+  expect(plainText(arrears)).toContain('abgelöst')
+  fireEvent.click(within(damage).getByRole('button', { name: /Schaden öffnen/ }))
+  expect(opened).toHaveBeenCalledWith('p1', { kind: 'damage', id: 'dm1' })
+  fireEvent.click(screen.getByRole('button', { name: 'Im Mietkonto öffnen' }))
+  expect(ledger).toHaveBeenCalledWith('p1')
+  // Kein ZIP, keine Ablage in der Gruppe selbst: Ein Dokument dazu kommt in den Ordner des Mieters.
+  expect(screen.queryByRole('link', { name: 'Als ZIP' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '+ Dokument anlegen' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Dokument anlegen' })
+  expect(within(drawer).getByText(/Schulz \(seit 2021\)$/)).toBeTruthy()
+  fireEvent.change(within(drawer).getByLabelText(/^Art/), { target: { value: 'schreiben' } })
+  fireEvent.change(within(drawer).getByLabelText('Datei'), { target: { files: [new File(['%PDF'], 'Rechnung an Mieter.pdf', { type: 'application/pdf' })] } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
+  await vi.waitFor(() => expect(sent.find((s) => s.method === 'POST')?.body).toMatchObject({ tenancyId: 't1' }))
+})

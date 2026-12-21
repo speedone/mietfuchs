@@ -437,6 +437,12 @@ function Shell() {
     setCategoryJump(true)
     setPackJump(true)
   }
+  // „Im Mietkonto öffnen“ an den Forderungen im Ordner des Mieters (#1083): im Objekt des Mietverhältnisses die Ansicht
+  // „Zahlungen“, in der die Karte „Sonstige Forderungen“ steht, mit Rückweg in die Unterlagen.
+  const openLedger = async (propertyId: string) => {
+    if (propertyId !== property?.id && !(await switchProperty(propertyId))) return
+    await navigate('mietkonto:zahlungen')
+  }
   const openReceipt = (file: string) => {
     void navigate('eingang').then((done) => { if (done) setReceiptFocus(file) })
   }
@@ -899,6 +905,7 @@ function Shell() {
           categoryJump={categoryJump} onCategoryJumpDone={categoryJumpDone} onOpenPack={(id) => void openTenantPack(id)}
           onOpenGenerated={(g) => void openGenerated(g)}
           onOpenRecord={(propertyId, f) => void goViaProperty(propertyId, 'wartung', f)}
+          onOpenLedger={(propertyId) => void openLedger(propertyId)}
           documentJump={documentJump} onDocumentJumpDone={documentJumpDone}
           categoryView={(
             <Belege view="ordner" units={units} settings={settings} onNavigate={(t, f) => void navigate(t, f ?? null)} onOpenItem={(item) => void openCostItem(item)}

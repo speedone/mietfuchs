@@ -15,13 +15,23 @@ export function otherClaimsForYear(claims: readonly TenantClaimView[], year: num
 export type ClaimRowView = { amount: string; paid: string | null; badge: { text: string; tone: 'red' | 'green' | 'neutral' } }
 
 export function claimRowView(c: Pick<TenantClaimView, 'amountCents' | 'paidCents' | 'openCents' | 'payments'> & Partial<Pick<TenantClaimView, 'superseded'>>): ClaimRowView {
-  const paid = c.payments.length === 0 ? null : `gezahlt ${c.payments.map((p) => `${fmtEuro(p.cents)} am ${fmtDate(p.date)}`).join(', ')}`
+  // #1083: Eine Verrechnung mit der Kaution heißt so, nicht „gezahlt“.
+  const paid = c.payments.length === 0 ? null
+    : c.payments.map((p, i) => {
+      const word = p.fromDeposit ? 'mit der Kaution verrechnet' : 'gezahlt'
+      // Das Wort nur, wo es wechselt: „gezahlt 50 € am …, 30 € am …“ wie bisher.
+      const same = i > 0 && (c.payments[i - 1]?.fromDeposit ?? false) === (p.fromDeposit ?? false)
+      return `${same ? '' : `${word} `}${fmtEuro(p.cents)} am ${fmtDate(p.date)}`
+    }).join(', ')
+  const fromDeposit = c.payments.filter((p) => p.fromDeposit).reduce((s, p) => s + p.cents, 0)
+  const byTenant = c.payments.some((p) => !p.fromDeposit && p.cents !== 0)
   // Ein abgelöster Mietrückstand (#900, Durchsicht S1) ist nicht bezahlt: Er zählt nur nicht mehr. Zu viel gezahlt
   // (Integrationsdurchsicht 0.27, etwa eine Kleinreparatur, deren Anteil durch eine später erfasste frühere sank) schuldet
   // der Vermieter zurück.
+  const settled = fromDeposit > 0 ? (byTenant ? 'beglichen, teils mit der Kaution verrechnet' : 'mit der Kaution verrechnet') : 'beglichen'
   const badge = c.superseded ? { text: 'abgelöst', tone: 'neutral' as const } : c.openCents > 0
     ? { text: `offen ${fmtEuro(c.openCents)}`, tone: 'red' as const }
-    : c.openCents < 0 ? { text: `zu viel gezahlt, zu erstatten ${fmtEuro(-c.openCents)}`, tone: 'neutral' as const } : { text: 'beglichen', tone: 'green' as const }
+    : c.openCents < 0 ? { text: `zu viel gezahlt, zu erstatten ${fmtEuro(-c.openCents)}`, tone: 'neutral' as const } : { text: settled, tone: 'green' as const }
   return { amount: fmtEuro(c.amountCents), paid, badge }
 }
 
@@ -42,6 +52,9 @@ export function claimPaymentFormOf(c: Pick<TenantClaimView, 'tenancyId' | 'desig
 export const STALE_CLAIM_TEXT = 'Diese Zahlung gilt einer Forderung, die es so nicht mehr gibt (etwa eine gelöschte Kleinreparatur). Sie bleibt gebucht und zählt in der Steuer als Einnahme; ordnen Sie sie unter „Bearbeiten“ einer anderen Forderung zu oder löschen Sie sie.'
 
 export const OTHER_CLAIMS_INTRO = 'Was der Mieter außer Miete und Abrechnung schuldet: der Anteil an einer Kleinreparatur, ein Schaden, ein verlorener Schlüssel. Zahlungen darauf erfassen Sie mit der Art „Forderung“; sie zählen nicht als Miete und nicht als Vorauszahlung.'
+// Die Gruppe „Forderungen“ im Ordner des Mieters in den Unterlagen (#1083).
+export const claimsFolderText = (tenancy: string): string =>
+  `Was der Mieter außer Miete und Abrechnung schuldet, mit Stand. Anlegen, Zahlungen erfassen und mit der Kaution verrechnen können Sie im Mietkonto. Schreiben, Rechnungen und Fotos zu einer Forderung legen Sie im Ordner „${tenancy}“ ab.`
 // Ohne erfasste Miete (#900, Durchsicht S7): Die Karte steht trotzdem da, der Rückstand der Miete fehlt in ihr.
 export const NO_LEDGER_TEXT = 'Sie erfassen in diesem Objekt keine Mieten. Einen Mietrückstand sehen Sie hier deshalb nur, wenn Sie ihn als Forderung der Art „Mietrückstand aus einem anderen Programm“ anlegen.'
 

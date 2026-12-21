@@ -13,7 +13,7 @@ import { canHoldFolders, treeKey, treeRows } from '../unterlagenView'
 const INDENT = ['pl-0', 'pl-0', 'pl-4', 'pl-8', 'pl-12', 'pl-16', 'pl-20', 'pl-24', 'pl-28']
 const indent = (level: number): string => INDENT[Math.min(level, INDENT.length - 1)] ?? 'pl-28'
 
-const ICONS: Partial<Record<ArchiveNode['kind'], string>> = { property: '🏠', archivedProperties: '🗄️', folder: '📁', devices: '🔧', damages: '💧', works: '🛠️' }
+const ICONS: Partial<Record<ArchiveNode['kind'], string>> = { property: '🏠', archivedProperties: '🗄️', folder: '📁', devices: '🔧', damages: '💧', works: '🛠️', claims: '💶' }
 
 export default function ArchiveTree({ tree, expanded, selected, onToggle, onSelect, onDropFiles, label = 'Unterlagen' }: {
   tree: readonly ArchiveNode[]

@@ -24,6 +24,19 @@ describe('Sonstige Forderungen (#1035)', () => {
     expect(plain(done.paid ?? '')).toBe('gezahlt 80,00 € am 01.04.2025')
     expect(plain(claimRowView(claim({ openCents: -500 })).badge.text)).toBe('zu viel gezahlt, zu erstatten 5,00 €')
   })
+  // #1083: Was die Kaution getilgt hat, heißt so, in Mietkonto und Unterlagen.
+  it('Stand: mit der Kaution verrechnet, ganz oder zum Teil; die Zeile nennt die Verrechnung', () => {
+    const deposit = { paymentId: 'k', date: '2026-05-01', cents: 5000, fromDeposit: true as const }
+    const own = { paymentId: 'p', date: '2026-05-03', cents: 3000 }
+    const whole = claimRowView(claim({ paidCents: 8000, openCents: 0, payments: [{ ...deposit, cents: 8000 }] }))
+    expect(whole.badge).toEqual({ text: 'mit der Kaution verrechnet', tone: 'green' })
+    expect(plain(whole.paid ?? '')).toBe('mit der Kaution verrechnet 80,00 € am 01.05.2026')
+    const mixed = claimRowView(claim({ paidCents: 8000, openCents: 0, payments: [deposit, own] }))
+    expect(mixed.badge).toEqual({ text: 'beglichen, teils mit der Kaution verrechnet', tone: 'green' })
+    expect(plain(mixed.paid ?? '')).toBe('mit der Kaution verrechnet 50,00 € am 01.05.2026, gezahlt 30,00 € am 03.05.2026')
+    // Offen bleibt offen, auch wenn ein Teil aus der Kaution kam.
+    expect(plain(claimRowView(claim({ paidCents: 5000, openCents: 3000, payments: [deposit] })).badge.text)).toBe('offen 30,00 €')
+  })
   it('„Zahlung anlegen“ belegt Art, Forderung und offenen Rest vor; ohne Rest keins', () => {
     expect(claimPaymentFormOf(claim({ openCents: 3000 }), '2026-01-10')).toEqual({
       tenancyId: 't1', date: '2026-01-10', amount: '30,00', note: 'Kleinreparatur: Hahn vom 01.03.2025', kind: 'tenantClaim', designatedMonth: '', designatedClaim: 'kleinreparatur:k1',
