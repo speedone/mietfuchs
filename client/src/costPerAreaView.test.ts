@@ -107,3 +107,22 @@ test('Druck (Durchsicht 6): die Tabelle der Kostenarten zeigt höchstens die let
   expect(printCategoryNote(many)).toMatch(new RegExp(`letzten ${PRINT_CATEGORY_PERIODS} Zeiträume`))
   expect(printCategoryNote(MORE)).toBe('')
 })
+
+test('Integrationsdurchsicht 0.28 (S3): ein Zeitraum ohne Rechnung steht ohne Beträge mit seinem Grund, kein Vergleich über ihn hinweg', () => {
+  const report: CostPerAreaReport = {
+    propertyName: 'Lindenweg',
+    periods: [
+      period('2024-01', { categories: [{ category: 'Grundsteuer', group: 'operating', cents: 60000 }], operatingCents: 60000, totalCents: 60000 }),
+      period('2025-01', { areaM2: null, problem: 'Beim Mietverhältnis „Berger“ fehlt der Einzug.' }),
+      period('2026-01', { categories: [{ category: 'Grundsteuer', group: 'operating', cents: 66000 }], operatingCents: 66000, totalCents: 66000 }),
+    ],
+  }
+  const lines = overviewLines(report)
+  const [, broken, after] = lines
+  expect(broken && [broken.area, broken.operating, broken.perM2, broken.total, broken.totalChange]).toEqual(['', '', '', '', ''])
+  expect(broken?.notes).toEqual(['Nicht berechnet: Beim Mietverhältnis „Berger“ fehlt der Einzug.'])
+  expect(after?.totalChange).toBe('')
+  expect(after?.notes.join(' ')).toMatch(/davor ist nicht berechnet/)
+  expect(categoryLines(report)[0]?.cells[1]).toEqual({ amount: '', perM2: '', change: '' })
+  expect(costPerAreaChart(report)?.categories).toEqual(['2024', '2026'])
+})

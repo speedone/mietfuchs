@@ -119,7 +119,7 @@ nächsten Abschnitt, welche Umgebungsvariablen unter
 
 ## Exporte und ihre Form
 
-Mietfuchs gibt Daten an acht Stellen als Datei heraus, die du mit anderen Programmen weiterverarbeiten
+Mietfuchs gibt Daten an neun Stellen als Datei heraus, die du mit anderen Programmen weiterverarbeiten
 kannst. Für sie gilt die Zusage „Exportformate ändern sich nicht ohne Vorwarnung“; alles andere, was
 Mietfuchs speichert oder druckt (PDF, Belegmappe, die Dateien im Datenordner), ist kein Exportformat.
 Das Backup-ZIP fällt unter die Zusage zu den Daten.
@@ -263,6 +263,24 @@ Vorjahres, und nur, wenn er nicht 0 ist. `Objekt` ist der Name des Objekts oder 
 nicht zu rechnen ist, steht ohne Beträge mit dem Grund in `Hinweis`; in der Summe aller Objekte nennt `Hinweis` die
 Objekte, die darin fehlen. Die Datei heißt `ueberschuss-je-jahr-<Objekt oder alle-Objekte>.csv`. Neue Spalten kommen nur
 am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige und nicht Teil der Zusage.
+
+### Betriebskosten je m² als CSV (Seite „Auswertungen“, „Betriebskosten je m² im Verlauf“, „Als CSV exportieren“)
+
+Je Abrechnungszeitraum des gewählten Objekts die Kosten der Abrechnung, wie das Fenster sie zeigt, ältester Zeitraum
+zuerst. Die Spalten:
+
+`Zeitraum;von;bis;Stand;Teil;Kostenart;Betrag (EUR);Fläche (m²);je m² (EUR);Veränderung zum vorigen Zeitraum (%);Hinweis`
+
+Je Zeitraum eine Zeile je Kostenart, dann die Summen der Teile (`Kostenart` ist `Summe`) und zuletzt `Gesamtkosten`
+(gleich der Kachel „Gesamtkosten“ der Seite Abrechnung). `von` und `bis` sind `JJJJ-MM-TT`, `Stand` ist `abgeschlossen`,
+`offen` oder `läuft noch`. `Teil` ist `Betriebskosten`, `Heizung und Warmwasser`, `Nicht umlagefähig`, `Ausgleich zur
+Abrechnung` oder `Gesamtkosten`. `Fläche (m²)` ist die Fläche, nach der die Abrechnung nach Wohnfläche verteilt, bei einem
+abgeschlossenen Zeitraum die mit dem Abschluss gespeicherte; ohne sie (Abschluss vor dieser Auswertung, keine Wohnfläche)
+bleibt sie leer. `je m² (EUR)` steht nur bei den Betriebskosten. Die Veränderung mit einer Nachkommastelle steht nur
+gegenüber dem unmittelbar vorigen, gleich langen Zeitraum und nicht bei einem, der noch läuft; bei der Summe der
+Betriebskosten ist es die des Betrags je m². Ein Zeitraum, der sich nicht rechnen lässt, steht in einer Zeile ohne Beträge mit
+dem Grund in `Hinweis`. Die Datei heißt `betriebskosten-je-m2-<Objekt>.csv`. Neue Spalten kommen nur am Ende dazu; der
+Wortlaut in `Hinweis` ist Anzeige und nicht Teil der Zusage.
 
 ### Belege für die Steuer (Seiten Steuer und Unterlagen, ZIP)
 
