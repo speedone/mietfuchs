@@ -1345,6 +1345,22 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   `checkSentAt`): nicht vor dem Ende des Zeitraums, nicht nach heute (mit einem Tag Spielraum, weil die Oberfläche in
   der Zeitzone des Browsers rechnet), sonst 400 mit Satz; ein gespeichertes unplausibles bleibt lesbar, unverändert
   annehmbar und leerbar. Die Oberfläche fragt vor jeder Änderung eines gespeicherten Datums, ein Verlauf wird nicht geführt.
+- **`GET /api/cost-per-area`** (#1101, [costPerArea.ts](costPerArea.ts), Typen und Regeln der Veränderung in
+  shared/costPerArea.ts): je Abrechnungszeitraum des Objekts (`?property=`) die Kosten je Kostenart, nur lesend; Zeiträume
+  aus den Kostenpositionen und Abschlüssen, ohne Kosten weggelassen. Offen gerechnet (`settlementOf`), abgeschlossen aus
+  dem Stand (Leser `frozenCostPerAreaOf`). **Je Kostenart** = Anteile aller Mieter plus Vermieter abzüglich der
+  Gegenbuchung der Überträge (`isCarry`); `landlord.rows` allein reicht nicht, dort fehlt jede voll umgelegte Position.
+  Die Summe ist `settlementTotals(s).totalCents` (Kachel „Gesamtkosten“ der Abrechnung), eine Abweichung stünde als
+  „Ausgleich zur Abrechnung“ da (eigener Teil `balance`, in keiner Summe eines Teils, mit Satz `balanceNote`). Positionen mit
+  dem Schlüssel ihrer Heizperiode zählen im Zeitraum, in dem sie endet (`settlementKeyOf`). Ein Zeitraum, der erst heute
+  oder später endet, ist `running` (keine Veränderung in Prozent). `Settlement.areaBasisMissingUnits` nennt Einheiten der
+  Basis ohne Wohnfläche (Garagen ohne Bewohner ausgenommen, nur wenn es welche gibt, eingefroren additiv). Drei Teile: Betriebskosten (€/m²), Heizung und Warmwasser samt CO₂-Erstattung,
+  Nicht umlagefähig. **Fläche** ist `Settlement.areaBasisM2` aus calc.ts (`basisArea` der vollen Basis: Σ `areaM2 ×
+  inShare` der Abrechnungseinheit, mit Leerstand und Eigennutzung; Nenner des Flächenschlüssels, Invariante „#1101“ in
+  calc.test.ts), eingefroren nur additiv (db/CLAUDE.md); ein älterer Stand hat sie nicht (`areaMissing: 'notFrozen'`),
+  nie aus heutigen Stammdaten nachgerechnet. `format=csv` die Datei (BOM, `;`, CRLF, je Zeitraum Zeilen je Kostenart,
+  Summen je Teil, „Gesamtkosten“ mit Hinweis). Neuer Schlüssel `areaBasisM2` steht in `LATER_KEYS` von vat-neutral.
+  Tests api-kosten-je-m2.test.ts, cost-per-area.test.ts.
 - **`GET /api/waste-report`** (#964, [wasteReport.ts](wasteReport.ts), Typen in shared/wasteReport.ts): die Müllmeldung
   eines Objekts (`?property=`) für `year=` (vierstellig); `day=` Zähltag 1 bis 31 (Vorgabe 1, in kürzeren Monaten der
   letzte Tag), `self=0` zählt selbst genutzte Wohnungen nicht, `format=csv` die Datei (BOM, `;`, CRLF, je Eingang eine
