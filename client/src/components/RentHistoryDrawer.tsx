@@ -16,8 +16,8 @@ import { useProperty } from '../property'
 import { startPrint } from '../printJob'
 import { useLoad } from '../useLoad'
 import type { ReportViewProps } from '../reportViews'
-import { EMPTY_TEXT, RENT_HISTORY_TITLE, columnHead, columnLabel, notResidentialText, printedNote, printedReport, rentHistoryChart, rentHistoryPath, spreadLines, unitLines } from '../rentHistoryView'
-import { RENT_HISTORY_NOTE, rentHistoryFilename, type RentHistoryReport } from '../../../shared/rentHistory.ts'
+import { EMPTY_TEXT, RENT_HISTORY_TITLE, columnHead, columnLabel, printedNote, printedReport, rentHistoryChart, rentHistoryNotes, rentHistoryPath, spreadLines, unitLines } from '../rentHistoryView'
+import { rentHistoryFilename, type RentHistoryReport } from '../../../shared/rentHistory.ts'
 
 // A4 quer: je Stichtag eine Spalte
 export const RENT_HISTORY_PRINT_CSS = '@page { size: A4 landscape; }'
@@ -74,7 +74,6 @@ export function RentHistoryTable({ report }: { report: RentHistoryReport }) {
 /** Das Blatt zum Drucken. Am Bildschirm unsichtbar. */
 export function RentHistorySheet({ report: full }: { report: RentHistoryReport }) {
   const { report, omitted } = printedReport(full)
-  const other = notResidentialText(report.notResidential)
   const cut = printedNote(omitted)
   return (
     <div className="rent-history-print">
@@ -84,7 +83,7 @@ export function RentHistorySheet({ report: full }: { report: RentHistoryReport }
         <div><dt>Stand</dt><dd>{fmtDate(report.today)}</dd></div>
       </dl>
       <RentHistoryTable report={report} />
-      <p className="fine">{[RENT_HISTORY_NOTE, other, cut].filter((t) => t !== '').join(' ')}</p>
+      <p className="fine">{[...rentHistoryNotes(report), cut].filter((t) => t !== '').join(' ')}</p>
     </div>
   )
 }
@@ -123,7 +122,6 @@ export default function RentHistoryDrawer({ onClose }: ReportViewProps) {
   const ready = report !== null && state.phase === 'ready' && !state.loading
   const empty = report !== null && report.columns.length === 0
   const chart = report && !empty ? rentHistoryChart(report) : null
-  const other = report ? notResidentialText(report.notResidential) : ''
   async function csv() {
     try {
       await saveDownload(rentHistoryPath(propertyId, 'csv'), rentHistoryFilename(report?.propertyName ?? ''))
@@ -136,7 +134,7 @@ export default function RentHistoryDrawer({ onClose }: ReportViewProps) {
       <Drawer
         open
         title={RENT_HISTORY_TITLE}
-        subtitle="Je Wohnung die Kaltmiete am 1. Januar jedes Jahres (Spalte je Jahr) und heute, je m², mit letzter Änderung und Abstand."
+        subtitle={`Je Wohnung die Kaltmiete am 1. Januar jedes Jahres (Spalte je Jahr) und ${report?.archivedOn ? 'am Tag des Übergangs' : 'heute'}, je m², mit letzter Änderung und Abstand.`}
         hint="Esc schließt"
         cancelLabel="Schließen"
         width={1040}
@@ -151,7 +149,7 @@ export default function RentHistoryDrawer({ onClose }: ReportViewProps) {
         <LoadGate state={state} retry={retry} what={`die Auswertung „${RENT_HISTORY_TITLE}“`}>
           <div className="stack">
             {empty && <p className="muted m-0">{EMPTY_TEXT}</p>}
-            {report && !empty && <p className="muted fine m-0">{RENT_HISTORY_NOTE}{other !== '' ? ` ${other}` : ''}</p>}
+            {report && !empty && <p className="muted fine m-0">{rentHistoryNotes(report).join(' ')}</p>}
             {report && !empty && (chart
               ? <Chart kind="line" title="Kaltmiete je m²" categories={chart.categories} series={chart.series} format={perM2Format} categoryHeader="Stichtag" table={<RentHistoryTable report={report} />} />
               : <RentHistoryTable report={report} />)}

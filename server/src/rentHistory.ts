@@ -22,7 +22,7 @@ export type RentHistoryUnitInput = Pick<Unit, 'id' | 'propertyId' | 'name' | 'ar
 export type RentHistoryTenancy = Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end' | 'baseRents'>
   & Partial<Pick<Tenancy, 'costModel' | 'heatingModel' | 'parking' | 'persons' | 'personHistory'>>
 export type RentHistoryInput = {
-  property: { id: string; name: string }
+  property: { id: string; name: string; archivedOn?: string | null }
   units: readonly RentHistoryUnitInput[]
   tenancies: readonly RentHistoryTenancy[]
   today: string
@@ -122,7 +122,11 @@ function ordered(units: readonly RentHistoryUnitInput[]): RentHistoryUnitInput[]
 }
 
 export function rentHistoryReport(input: RentHistoryInput): RentHistoryReport {
-  const { property, today } = input
+  const { property, today: now } = input
+  // Archiviert (Integrationsdurchsicht 0.28, C5): Die Auswertung endet am Tag des Übergangs; was danach in der Staffel
+  // steht, gehört nicht mehr zum eigenen Bestand. Ein Tag nach heute ändert nichts.
+  const archivedOn = property.archivedOn && compareText(property.archivedOn, now) <= 0 ? property.archivedOn : null
+  const today = archivedOn ?? now
   const own = ordered(input.units.filter((u) => u.propertyId === property.id))
   const byId = new Map(own.map((u) => [u.id, u]))
   const views: UnitView[] = own.map((unit) => ({ unit, parent: unit.parentUnitId ? byId.get(unit.parentUnitId) : undefined }))
@@ -132,13 +136,13 @@ export function rentHistoryReport(input: RentHistoryInput): RentHistoryReport {
     tenanciesOf.set(t.unitId, [...(tenanciesOf.get(t.unitId) ?? []), t])
   }
   // Stichtage: der 1. Januar ab dem Jahr des frühesten Beginns bis zum laufenden Jahr, dazu heute; ist heute der
-  // 1. Januar, nur eine Spalte für den Tag (Durchsicht C3)
+  // 1. Januar, nur eine Spalte für den Tag (Durchsicht C3). „Heute“ ist bei einem archivierten Objekt der Tag des Übergangs.
   const thisYear = Number(today.slice(0, 4))
   const starts = own.flatMap((u) => (tenanciesOf.get(u.id) ?? []).map((t) => Number(t.start.slice(0, 4))))
   const firstYear = starts.length > 0 ? Math.min(...starts) : thisYear
   const allColumns: RentHistoryColumn[] = []
   for (let y = firstYear; y <= thisYear; y++) if (`${y}-01-01` !== today) allColumns.push({ day: `${y}-01-01`, today: false })
-  allColumns.push({ day: today, today: true })
+  allColumns.push(archivedOn ? { day: today, today: true, archived: true } : { day: today, today: true })
   // Nur Einheiten, die an einem Stichtag Wohnraum sind (die Art je Stichtag, Durchsicht C2)
   const residential = views.filter((v) => allColumns.some((c) => !isNonResidential(kindOn(v, c.day))))
   const notResidential = views.length - residential.length
@@ -157,7 +161,7 @@ export function rentHistoryReport(input: RentHistoryInput): RentHistoryReport {
   }))
   const spreads = [spreadOf(result, false, columns.length)]
   if (result.some((u) => u.room)) spreads.push(spreadOf(result, true, columns.length))
-  return { propertyId: property.id, propertyName: property.name, today, columns, units: result, spreads, notResidential }
+  return { propertyId: property.id, propertyName: property.name, today: now, archivedOn, columns, units: result, spreads, notResidential }
 }
 
 const dayText = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
