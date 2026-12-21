@@ -237,6 +237,28 @@ test('Durchsicht K8: entsteht der Vermerk während des Laufs, ruht die Hintergru
   }
 })
 
+// Entsteht der Vermerk, während der Takt noch das Journal aufräumt, darf er danach nicht weiter im alten Ordner löschen
+// (CI-Lauf auf #1118: der Takt hatte den Vermerk nur zu Beginn geprüft)
+test('Durchsicht K8: entsteht der Vermerk mitten im Takt, löscht der Takt danach im alten Ordner nichts', async () => {
+  const dataDir = tempDir()
+  const s = await startServerIn(dataDir, { NKA_TEST_PRIOR_INTERVAL_MS: '200', NKA_TEST_PRUNE_DELAY_MS: '1000' })
+  try {
+    const trash = path.join(dataDir, 'papierkorb', 'uploads')
+    fs.mkdirSync(trash, { recursive: true })
+    fs.writeFileSync(path.join(trash, 'erste.pdf'), PDF)
+    for (let i = 0; i < 80 && fs.existsSync(path.join(trash, 'erste.pdf')); i++) await new Promise((resolve) => setTimeout(resolve, 100))
+    assert.equal(fs.existsSync(path.join(trash, 'erste.pdf')), false, 'der Takt läuft')
+    // Jetzt warten mehrere Takte im Aufräumen des Journals; der Vermerk entsteht in ihrem Warten
+    fs.writeFileSync(path.join(dataDir, 'umgezogen.json'), JSON.stringify({ version: 1, movedTo: '/neu', at: '2026-11-01T10:15:00.000Z', appVersion: '0.15.0' }))
+    fs.writeFileSync(path.join(trash, 'zweite.pdf'), PDF)
+    await new Promise((resolve) => setTimeout(resolve, 2000))
+    assert.ok(fs.existsSync(path.join(trash, 'zweite.pdf')), 'nach dem Vermerk wird im alten Ordner nichts mehr aufgeräumt')
+  } finally {
+    s.stop()
+    removeDataDir(dataDir)
+  }
+})
+
 // Durchsicht vor dem PR (Daten, M3): Scheitert der Austausch der Datenbank, ist nicht umgeschaltet. Dann keine
 // Entscheidung „moved“ und beim nächsten Start kein Vermerk im alten Ordner, in dem weitergearbeitet werden soll.
 test('Durchsicht M3: scheitert der Austausch, bleibt der Umzug offen und der alte Ordner ohne Vermerk', async () => {
