@@ -1357,7 +1357,8 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   abgerundet wie die Vergleichswohnungen. Die Art gilt je Stichtag: Gewerbe, Stellplatz, Lager sind an dem Tag eine
   leere Zelle, nie Wohnraum fehlen ganz (`notResidential`). Führende Stichtage ohne eingetragene Miete fallen weg; heute am
   1. Januar ist eine Spalte. Reihenfolge nach `compareName`, Zimmer unter ihrer Wohnung. Letzte Änderung: die letzte Stufe bis zum laufenden Monat mit
-  `reason` (fehlend `agreement`); Stufen bis zum Monat des Einzugs sind `newTenancy` mit dem Tag des Beginns, eine Stufe
+  `reason` (fehlend `agreement`); Stufen bis zum Monat des Einzugs sind `newTenancy` mit dem Tag des Beginns, beginnt die erste
+  später, `firstRecorded` („erste erfasste Miete“) am Tag der Stufe; eine Stufe
   mit demselben Betrag wie davor ist keine Änderung. Abstand getrennt für
   Wohnungen und Zimmer, erst ab zwei Werten. `format=csv` (BOM, `;`, CRLF, feste Kopfzeile, je Wohnung und Stichtag mit
   Mietverhältnis eine Zeile). Gleichheit je Zelle mit dem Soll der Kaltmiete im Mietkonto (Januar bzw. laufender Monat):

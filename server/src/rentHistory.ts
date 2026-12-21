@@ -73,7 +73,7 @@ function cellOn(v: UnitView, own: readonly RentHistoryTenancy[], day: string): R
 }
 
 // Die letzte Änderung bis zum laufenden Monat. Stufen bis zum Monat des Einzugs gehören zur Neuvermietung (Tag des
-// Beginns); eine Stufe mit demselben Betrag wie davor ist keine Änderung (Durchsicht C4).
+// Beginns), beginnt die erste später, ist sie `firstRecorded`; eine Stufe mit demselben Betrag wie davor ist keine Änderung (Durchsicht C4).
 function lastChangeOf(t: RentHistoryTenancy | null, today: string): RentHistoryUnit['lastChange'] {
   if (!t) return null
   const month = today.slice(0, 7)
@@ -88,7 +88,8 @@ function lastChangeOf(t: RentHistoryTenancy | null, today: string): RentHistoryU
       continue
     }
     if (rate !== null && r.monthlyCents === rate) continue
-    if (rate !== null) change = { on: `${r.from}-01`, kind: (r.reason ?? 'agreement') as RentHistoryChangeKind }
+    // Ohne Stufe bis zum Einzugsmonat ist die erste die erste erfasste Miete, keine Neuvermietung
+    change = { on: `${r.from}-01`, kind: rate === null ? 'firstRecorded' : (r.reason ?? 'agreement') as RentHistoryChangeKind }
     rate = r.monthlyCents
   }
   return change

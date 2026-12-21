@@ -178,3 +178,11 @@ test('C6: vermietet ohne Bewohner (Garage ohne Art) zählt nicht im Abstand', ()
   assert.equal(g.inSpread, false)
   assert.deepEqual(r.spreads[0]?.cells.at(-1), { minCents: 1000, maxCents: 1100, spreadCents: 100, count: 2 })
 })
+
+test('erste Stufe nach dem Einzugsmonat: erste erfasste Miete am Tag der Stufe, nicht Neuvermietung', () => {
+  const lc = (baseRents: RentHistoryTenancy['baseRents']) =>
+    rentHistoryReport({ property, today: '2026-06-01', units: [unit('A', 50)], tenancies: [tenancy('a', 'A', '1998-04-01', null, baseRents)] }).units[0]?.lastChange
+  assert.deepEqual(lc([{ from: '2024-01', monthlyCents: 50000 }]), { on: '2024-01-01', kind: 'firstRecorded' })
+  assert.deepEqual(lc([{ from: '2024-01', monthlyCents: 50000 }, { from: '2025-01', monthlyCents: 50000 }]), { on: '2024-01-01', kind: 'firstRecorded' })
+  assert.deepEqual(lc([{ from: '2024-01', monthlyCents: 50000 }, { from: '2025-01', monthlyCents: 52000, reason: 'comparison' }]), { on: '2025-01-01', kind: 'comparison' })
+})

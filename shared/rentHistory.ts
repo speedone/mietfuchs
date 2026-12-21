@@ -26,11 +26,13 @@ export type RentHistoryCell = {
   inSpread: boolean
 }
 
-// Art der letzten Änderung: eine Stufe mit ihrer Art (`RentChangeReason`, ohne Angabe `agreement`) oder der Beginn des
-// Mietverhältnisses (`newTenancy`, die erste Stufe).
-export type RentHistoryChangeKind = RentChangeReason | 'newTenancy'
+// Art der letzten Änderung: eine Stufe mit ihrer Art (`RentChangeReason`, ohne Angabe `agreement`), der Beginn des
+// Mietverhältnisses (`newTenancy`, erste Stufe bis zum Einzugsmonat) oder `firstRecorded`: Die erste Stufe beginnt nach
+// dem Einzugsmonat, die Miete davor ist nicht erfasst; datiert auf den Beginn der Stufe.
+export type RentHistoryChangeKind = RentChangeReason | 'newTenancy' | 'firstRecorded'
 export const RENT_CHANGE_LABELS: Record<RentHistoryChangeKind, string> = {
   newTenancy: 'Neuvermietung',
+  firstRecorded: 'erste erfasste Miete',
   staggered: 'Staffel',
   index: 'Index',
   comparison: 'Erhöhung nach § 558 BGB',

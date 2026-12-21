@@ -75,3 +75,7 @@ test('Druck: höchstens die letzten Jahre und heute, gekürzt mit Satz', () => {
 test('Spaltenkopf je Jahr, Beschriftung der Zelle mit Tag', () => {
   expect(REPORT.columns.map(columnHead)).toEqual(['2025', '2026', 'heute'])
 })
+
+test('erste erfasste Miete', () => {
+  expect(lastChangeText({ on: '2024-01-01', kind: 'firstRecorded' })).toBe('erste erfasste Miete ab 01.01.2024')
+})
