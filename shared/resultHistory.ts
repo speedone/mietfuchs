@@ -73,6 +73,9 @@ export type ResultHistoryPeriod = {
   coverageTenths: number | null
   // Was sich nicht lesen oder rechnen ließ, je ein Satz (wie in der Übersicht)
   problems: string[]
+  // Ergäbe die heutige Rechnung andere Beträge als der Abschluss, der Satz dazu, wortgleich mit „Ergebnis je Mieter“
+  // (`deviation` der Übersicht, Integrationsdurchsicht 0.28, C1); sonst `null`
+  deviation: string | null
 }
 
 export type ResultHistoryReport = {

@@ -1385,8 +1385,10 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   Zeitraum die Summen (`OverviewSplitSums`) und die Deckung (Vorauszahlungen durch Kosten, Zehntelprozent). **Keine zweite
   Rechnung**: je Zeitraum `overviewPartFor` (index.ts), der Teil der Übersicht „Ergebnis je Mieter“, den auch
   `/api/settlement-overview` nimmt (abgeschlossen `frozenOverviewOf`, offen `settlementOf`/`computeHeating`); ohne `io`
-  ohne Anschreiben, Rechnungen, Ende, offene Posten und Abweichung, die an keinem Betrag hängen, deshalb ohne Datenbank und
-  außerhalb der Schlange gerechnet (in der Schlange nur `readStock`). Zellen und Summen nach der Regel von `sumsOf` (ohne
+  ohne Anschreiben, Rechnungen, Ende und offene Posten, die an keinem Betrag hängen, deshalb ohne Datenbank und
+  außerhalb der Schlange gerechnet (in der Schlange nur `readStock`). Die Abweichung eines Abschlusses von der heutigen
+  Rechnung (`compareWithFrozen`, braucht keine Datenbank) steht auch ohne `io` je Zeitraum als `deviation`, wortgleich mit
+  der Übersicht (Integrationsdurchsicht 0.28, C1). Zellen und Summen nach der Regel von `sumsOf` (ohne
   Ergebnis zählt nicht). Zeiträume aus Kostenpositionen (`settlementKeyOf`) und Abschlüssen (`settlementPeriodKeysOf` in
   [settlementPeriodKeys.ts](settlementPeriodKeys.ts), dieselbe Auswahl wie `/api/cost-per-area`), die spätestens heute
   beginnen; ohne Zeile und Satz fällt einer weg (30 Zeiträume rund 0,1 s, keine Kappung). `provisional` = nicht

@@ -213,6 +213,8 @@ Zusammenführen sind trivial.
   Zeitraums, centgenau; ein api-Test über drei Jahre (zwei abgeschlossen, Mieterwechsel, Pauschale, Heizung mit eigener
   Heizperiode und aufgeteilter Vorauszahlung) und über den Bestand aus 0.19.0 (Stände vor der Formatkennung).
 - **Zeiträume** wie #1101: mit Kostenposition oder Abschluss, spätestens heute beginnend.
+- **Abweichung** (Integrationsdurchsicht 0.28, C1): Ergäbe die heutige Rechnung für einen Abschluss andere Beträge, steht
+  unter dem Zeitraum derselbe Satz wie in „Ergebnis je Mieter“ (`compareWithFrozen`, ohne Datenbank, auch ohne `io`).
 - **Entschieden** (nach Durchsicht): Monatsrate abgeschlossen aus dem Brief („bisher“), sonst heutige Staffel mit Vermerk.
   Hinweis nur aus abgeschlossenen, lückenlos benachbarten Zeiträumen bis zum jüngsten abgeschlossenen des Mieters, ohne dort
   angekündigte Anpassung; Gewerbe, Stellplatz, Lager ohne Norm („nach Ihrem Vertrag“). Keine Kappung (30 Zeiträume rund 0,1 s). Kachel „Ergebnisse der Abrechnungen über die Jahre“ unter

@@ -113,6 +113,18 @@ test('#1109 Ergebnisse über die Jahre: jede Zelle wie „Ergebnis je Mieter“,
     assert.equal(lines.length, 1 + 10 + 3, 'je Zelle eine Zeile, je Zeitraum die Summe')
     assert.ok(lines.some((l) => l.startsWith('2025;01.01.2025;31.12.2025;vorläufig;') && l.includes(';Anna;')), lines.join('\n'))
 
+    // Integrationsdurchsicht 0.28 (C1): Ergäbe die heutige Rechnung für einen Abschluss andere Beträge, sagt es der Zeitraum
+    // mit demselben Satz wie „Ergebnis je Mieter“
+    assert.deepEqual(report.periods.map((p) => p.deviation), [null, null, null])
+    await post(s, '/api/costItems', { period: '2024-01', category: 'Müllabfuhr', description: 'Nachberechnung 2024', amountCents: 30000, key: 'area' })
+    const later = await s.api<ResultHistoryReport>('/api/result-history')
+    const overview2024 = await s.api<SettlementOverview>('/api/settlement-overview?scope=property&period=2024')
+    const expected = overview2024.parts[0]?.deviation ?? assert.fail('keine Abweichung in der Übersicht')
+    assert.match(expected, /andere Beträge als dieser Abschluss/)
+    assert.deepEqual(later.periods.map((p) => p.deviation), [null, expected, null])
+    const laterCsv = (await (await fetch(`${s.base}/api/result-history?format=csv`)).text()).split('\r\n')
+    assert.ok(laterCsv.some((l) => l.startsWith('2024;') && l.includes(';Summe;') && l.includes(expected)), laterCsv.join('\n'))
+
     const bad = await fetch(`${s.base}/api/result-history?format=xls`)
     assert.equal(bad.status, 400)
     assert.ok((await errorFrom(bad)).length > 0)
