@@ -62,35 +62,46 @@ const BETRIEBSKOSTEN: Known = {
   why: '#1081: das Anschreiben einer offenen Abrechnung sagt „Betriebskostenabrechnung“, „Betriebskostenvorauszahlung“ und „übrigen Betriebskosten“',
 }
 
+// #1097: Der Rechenweg der Steuer sagt „laut Betriebskostenabrechnung“ bzw. „Die Betriebskostenabrechnung verteilt …“. Er
+// entsteht bei jedem Abruf, auch zu einer abgeschlossenen Abrechnung (er friert nicht ein). Der Eintrag trägt nur, wenn der
+// ganze Wert von heute genau der damalige mit dieser Ersetzung ist.
+const TAX_STEP_1097: [RegExp, string][] = [[/laut Nebenkostenabrechnung/g, 'laut Betriebskostenabrechnung'], [/Die Nebenkostenabrechnung (verteilt|hat diese Position)/g, 'Die Betriebskostenabrechnung $1']]
+const TAX_STEP_BETRIEBSKOSTEN: Known = {
+  path: /taxreport[^.]*\.expenses\.items\[costItemId=[^\]]+\]\.steps\[\d+\]\.value: "/,
+  holds: (_line, value) => typeof value?.old === 'string' && /Nebenkosten/.test(value.old) &&
+    TAX_STEP_1097.reduce((text, [from, to]) => text.replace(from, to), value.old) === value.now,
+  why: '#1097: der Rechenweg der Steuer sagt „Betriebskostenabrechnung“',
+}
+
 // Was sich seit einer Version bewusst geändert hat: Pfade (als regulärer Ausdruck über `Objekt/Route/Pfad`) mit Grund.
 // Ein Eintrag nimmt den Pfad aus dem Vergleich; er gehört zu einer im CHANGELOG genannten Änderung.
 // `holds` prüft eine Zeile, die `path` trifft, zusätzlich in der Sache (etwa: ist der neue Wert die Rundung des alten), auf
 // Wunsch an den ganzen Werten (`value`). `openOnly`: nur an einer offenen Abrechnung, wie MOVING_WHILE_OPEN.
 const KNOWN: Record<string, Known[]> = {
   '0.13.1': [
-    BETRIEBSKOSTEN,
+    BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN,
     { path: /\/settlement\.legalBasis\.rules\[code=heating-consumption\]\.norm: /, why: 'die Norm der Regel zum Verbrauchsanteil nennt zusätzlich § 10 HeizkostenV (Hinweis „ganz nach Zählern“, rechtsgeschäftliche Bestimmung); nur die Fundstelle einer offenen Abrechnung, keine Zahl ändert sich' },
   ],
   '0.18.1': [
-    BETRIEBSKOSTEN,
+    BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN,
     { path: /\/settlement\.legalBasis\.rules\[code=heating-consumption\]\.norm: /, why: 'die Norm der Regel zum Verbrauchsanteil nennt zusätzlich § 10 HeizkostenV (Hinweis „ganz nach Zählern“, rechtsgeschäftliche Bestimmung); nur die Fundstelle einer offenen Abrechnung, keine Zahl ändert sich' },
   ],
   '0.19.0+heizung': [
-    BETRIEBSKOSTEN,
+    BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN,
     { path: /^\/api\/settlement\/2025\?property=objekt-1\.statements\[tenancyId=[^\]]+\]\.rows\[costItemId=[^\]]+\]\.basisText: "nach Heizkostenverordnung, /, holds: (line) => basisRounded(line), why: '#791: die Verteilbasis nach Heizkostenverordnung mit höchstens zwei statt sechs Nachkommastellen; nur Anzeige einer offenen Abrechnung, der genaue Anteil steht im Rechenweg, kein Betrag ändert sich' },
   ],
-  '0.21.0': [BETRIEBSKOSTEN],
-  '0.22.0': [BETRIEBSKOSTEN],
-  '0.21.0+heizung': [BETRIEBSKOSTEN],
-  '0.22.0+heizung': [BETRIEBSKOSTEN],
-  '0.23.0': [BETRIEBSKOSTEN],
-  '0.24.0': [BETRIEBSKOSTEN],
-  '0.25.0': [BETRIEBSKOSTEN],
-  '0.23.0+heizung': [BETRIEBSKOSTEN],
-  '0.24.0+heizung': [BETRIEBSKOSTEN],
-  '0.25.0+heizung': [BETRIEBSKOSTEN],
-  '0.26.0': [BETRIEBSKOSTEN],
-  '0.26.0+heizung': [BETRIEBSKOSTEN],
+  '0.21.0': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
+  '0.22.0': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
+  '0.21.0+heizung': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
+  '0.22.0+heizung': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
+  '0.23.0': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
+  '0.24.0': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
+  '0.25.0': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
+  '0.23.0+heizung': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
+  '0.24.0+heizung': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
+  '0.25.0+heizung': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
+  '0.26.0': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
+  '0.26.0+heizung': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
 }
 // Was mit jeder Version wandern darf, ohne dass sich am Bestand etwas ändert. **Nur an einer offenen Abrechnung**: Eine
 // abgeschlossene ist eingefroren, an ihr wandert nichts.
@@ -213,6 +224,20 @@ test('#791: die Verteilbasis von heute ist die Rundung der damaligen, mit demsel
   assert.equal(basisRounded(line('Heizung 39,483611', 'Warmwasser 39,48')), false, 'anderes Ziel')
   assert.equal(basisRounded(line('Heizung 39,483611', 'Heizung 39')), false, 'zu grob')
   assert.equal(basisRounded(line('Heizung 0,004', 'Heizung 0')), false, 'ein Anteil über 0 zeigt nie 0 %')
+})
+
+// #1097: Der Eintrag zum Rechenweg trägt nur die Umbenennung, am ganzen Wert.
+test('#1097: der Rechenweg der Steuer von heute ist der damalige mit „Betriebskostenabrechnung“', () => {
+  const finding = (old: string, now: string): Finding => {
+    const shape = (v: string) => ({ expenses: { items: [{ costItemId: 'c1', steps: [{ label: 'Zuordnung', value: v }] }] } })
+    const f = missing(shape(old), shape(now), 'Haus/taxreport', none())
+    const line = f.lines[0] ?? assert.fail('keine Abweichung')
+    return { line, open: false, value: f.values.get(line) }
+  }
+  const old = 'verhältnismäßig laut Nebenkostenabrechnung 2025, verteilt nach Wohnfläche (abgeschlossene Abrechnung)'
+  assert.equal(coveredBy(TAX_STEP_BETRIEBSKOSTEN, finding(old, old.replace('Nebenkosten', 'Betriebskosten'))), true)
+  assert.equal(coveredBy(TAX_STEP_BETRIEBSKOSTEN, finding(old, old.replace('Nebenkosten', 'Betriebskosten').replace('Wohnfläche', 'Personenzahl'))), false, 'anders verteilt')
+  assert.equal(coveredBy(TAX_STEP_BETRIEBSKOSTEN, finding('nach Wohnfläche', 'nach Personenzahl')), false, 'ohne Nebenkosten')
 })
 
 // #1081: Der Eintrag zum Anschreiben trägt nur die Umbenennung, am ganzen Wert und nur an einer offenen Abrechnung.

@@ -176,7 +176,7 @@ describe('Schaden: Kaution und Versicherung', () => {
     expect(DEPOSIT_DAMAGE_TEXT).not.toMatch(/verrechnet: Schaden/)
     expect(INSURANCE_REFUND_TEXT).toMatch(/Kostenart „Nicht umlagefähig“/)
     expect(INSURANCE_REFUND_TEXT).toMatch(/mit der Arbeit/)
-    expect(INSURANCE_REFUND_TEXT).toMatch(/Nebenkostenabrechnung bleibt unberührt/)
+    expect(INSURANCE_REFUND_TEXT).toMatch(/Betriebskostenabrechnung bleibt unberührt/)
     expect(INSURANCE_REFUND_TEXT).toMatch(/in der Steuer mindert sie/)
     expect(INSURANCE_REFUND_TEXT).not.toMatch(/Abrechnung und Steuer/)
   })

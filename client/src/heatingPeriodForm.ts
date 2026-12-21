@@ -18,7 +18,7 @@ export const PERIOD_CHOICE_OPTIONS: { value: PeriodChoice; label: string }[] = [
 ]
 
 export const SEPARATE_OPTIONS: { value: Exclude<SeparateChoice, ''>; label: string }[] = [
-  { value: 'no', label: 'Nein, eine gemeinsame Vorauszahlung für alle Nebenkosten' },
+  { value: 'no', label: 'Nein, eine gemeinsame Vorauszahlung für alle Betriebskosten' },
   { value: 'yes', label: 'Ja, mit eigener Heizkostenvorauszahlung und eigener Heizkostenabrechnung' },
   { value: 'unknown', label: 'Weiß ich nicht' },
 ]
@@ -81,10 +81,10 @@ export const isCalendarObject = (rules: PeriodRules): boolean => isCalendarRules
 
 export function heatingWays(input: { objectCalendar: boolean; separate: SeparateChoice }): HeatingWay[] {
   const common = input.separate !== 'yes'
-  const basis = input.objectCalendar ? 'Ihre Nebenkosten laufen nach Kalenderjahr' : 'Ihre Nebenkosten laufen in einem eigenen Zeitraum'
+  const basis = input.objectCalendar ? 'Ihre Betriebskosten laufen nach Kalenderjahr' : 'Ihre Betriebskosten laufen in einem eigenen Zeitraum'
   const why = input.separate === 'no'
     ? `Vorgabe, weil ${basis.charAt(0).toLowerCase()}${basis.slice(1)} und eine gemeinsame Vorauszahlung gilt: Dann darf die Heizperiode des Messdienstes in der Betriebskostenabrechnung stehen, und die Frist richtet sich nach dem Zeitraum der Betriebskostenabrechnung (BGH, Urteil vom 30.04.2008, VIII ZR 240/07).`
-    : `Vorgabe, sofern Ihre Mieter eine einzige Vorauszahlung für alle Nebenkosten zahlen, die Heizung eingeschlossen: Dann darf die Heizperiode des Messdienstes in der Betriebskostenabrechnung stehen (BGH, Urteil vom 30.04.2008, VIII ZR 240/07). Bitte beantworten Sie dazu die Frage unten.`
+    : `Vorgabe, sofern Ihre Mieter eine einzige Vorauszahlung für alle Betriebskosten zahlen, die Heizung eingeschlossen: Dann darf die Heizperiode des Messdienstes in der Betriebskostenabrechnung stehen (BGH, Urteil vom 30.04.2008, VIII ZR 240/07). Bitte beantworten Sie dazu die Frage unten.`
   return [
     {
       id: 'own',
@@ -295,8 +295,8 @@ export function splitHint(plant: HeatingPlant): string | null {
   }
   return plant.separateSettlement === true
     // #712: Die zweite Vorauszahlung heißt, wie die Auswahl darunter sie führt.
-    ? `Die Vorauszahlung ist aufgeteilt in ${secondPrepaymentLabel(plant.secondPrepaymentCoversWater, 'short')} und übrige Nebenkosten. Mit „Vorauszahlung aufteilen“ ändern Sie die Aufteilung, etwa für ein Mietverhältnis, dem die ${plant.secondPrepaymentCoversWater === true ? 'zweite Vorauszahlung' : 'Heizvorauszahlung'} fehlt.`
-    : 'Zahlen Ihre Mieter laut Mietvertrag eine eigene Vorauszahlung für Heizung und Warmwasser neben der für die übrigen Nebenkosten? Mit „Vorauszahlung aufteilen“ führt Mietfuchs beide getrennt, und die Abrechnung weist sie getrennt aus.'
+    ? `Die Vorauszahlung ist aufgeteilt in ${secondPrepaymentLabel(plant.secondPrepaymentCoversWater, 'short')} und übrige Betriebskosten. Mit „Vorauszahlung aufteilen“ ändern Sie die Aufteilung, etwa für ein Mietverhältnis, dem die ${plant.secondPrepaymentCoversWater === true ? 'zweite Vorauszahlung' : 'Heizvorauszahlung'} fehlt.`
+    : 'Zahlen Ihre Mieter laut Mietvertrag eine eigene Vorauszahlung für Heizung und Warmwasser neben der für die übrigen Betriebskosten? Mit „Vorauszahlung aufteilen“ führt Mietfuchs beide getrennt, und die Abrechnung weist sie getrennt aus.'
 }
 
 // Die Meldung nach dem Speichern: Bei gleichem Zeitraum gibt es keine getrennte Abrechnung, die ein- oder ausgeschaltet würde.
@@ -324,7 +324,7 @@ export const SECOND_PREPAYMENT_QUESTION = 'Was deckt die zweite Vorauszahlung?'
 export const SECOND_PREPAYMENT_HELP = 'Rechnet Ihr Messdienst neben Heizung und Warmwasser auch Kaltwasser und Abwasser ab und zahlen Ihre Mieter dafür eine gemeinsame Vorauszahlung, wählen Sie den zweiten Eintrag. Das ändert keine Summe der Abrechnung, nur die Bezeichnung der zweiten Vorauszahlung und den Anteil je Teil, wenn die Vorauszahlung angepasst wird. Die Staffel der Heizvorauszahlung enthält dann auch die Vorauszahlung für Wasser/Abwasser: Mietfuchs verschiebt keine Beträge zwischen den Staffeln. Enthält die NK-Vorauszahlung eines Mietverhältnisses noch den Betrag für Wasser und Abwasser, tragen Sie ihn unter Stammdaten am Mietverhältnis ab demselben Monat in die Heizvorauszahlung um; die Summe beider bleibt, was der Mieter zahlt.'
 // Nur wenn eine frühere Wahl stehen geblieben ist (Durchsicht S1): Wer nie etwas gewählt hat, sieht bei einer eigenen
 // Heizperiode nichts Neues.
-export const SECOND_PREPAYMENT_OWN_PERIOD_NOTE = 'Nach Ihrer Angabe deckt die zweite Vorauszahlung auch Wasser und Abwasser. Solange diese Heizanlage die Heizkosten je Heizperiode getrennt abrechnet, wirkt Ihre Angabe nicht: Die Heizkostenabrechnung rechnet nur Heizung und Warmwasser ab, Wasser und Abwasser bleiben bei den übrigen Nebenkosten.'
+export const SECOND_PREPAYMENT_OWN_PERIOD_NOTE = 'Nach Ihrer Angabe deckt die zweite Vorauszahlung auch Wasser und Abwasser. Solange diese Heizanlage die Heizkosten je Heizperiode getrennt abrechnet, wirkt Ihre Angabe nicht: Die Heizkostenabrechnung rechnet nur Heizung und Warmwasser ab, Wasser und Abwasser bleiben bei den übrigen Betriebskosten.'
 
 export const secondPrepaymentValue = (plant: Pick<HeatingPlant, 'secondPrepaymentCoversWater'>): SecondPrepaymentChoice => (plant.secondPrepaymentCoversWater === true ? 'water' : 'heating')
 export const secondPrepaymentBody = (value: SecondPrepaymentChoice): { secondPrepaymentCoversWater: boolean } => ({ secondPrepaymentCoversWater: value === 'water' })

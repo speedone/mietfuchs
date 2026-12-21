@@ -3783,14 +3783,14 @@ function splitForTax(snapshot: Snapshot, items: SnapshotCostItem[], settlement: 
       steps.push({ label: 'Zuordnung', value: directLabel(direct) })
       if (privateCents !== 0) steps.push({ label: 'Eigenanteil laut Abrechnung (privat)', value: fmtCents(privateCents), term: 'ownShare' })
     } else if (fromBill.noBasis) {
-      allocation = applyArea('Die Nebenkostenabrechnung hat diese Position nicht verteilt; aufgeteilt wird deshalb nach Fläche.')
+      allocation = applyArea('Die Betriebskostenabrechnung hat diese Position nicht verteilt; aufgeteilt wird deshalb nach Fläche.')
     } else if (outsideAffected(item)) {
       settlementPrivateCents = fromBill.selfCents
-      allocation = applyArea(`Zum Gebäude gehören Einheiten außerhalb der Abrechnungseinheit. Die Nebenkostenabrechnung verteilt nur über die Abrechnungseinheit und weist ${fmtCents(fromBill.selfCents)} Eigenanteil aus; für die Steuer zählt das Verhältnis der Flächen des ganzen Gebäudes.`)
+      allocation = applyArea(`Zum Gebäude gehören Einheiten außerhalb der Abrechnungseinheit. Die Betriebskostenabrechnung verteilt nur über die Abrechnungseinheit und weist ${fmtCents(fromBill.selfCents)} Eigenanteil aus; für die Steuer zählt das Verhältnis der Flächen des ganzen Gebäudes.`)
     } else {
       allocation = 'settlement'
       privateCents = fromBill.selfCents
-      steps.push({ label: 'Zuordnung', value: `verhältnismäßig laut Nebenkostenabrechnung ${periodLabel(snapshot.period)}, verteilt nach ${keyLabelOf(item)}${frozen ? ' (abgeschlossene Abrechnung)' : ''}`, term: 'allocationKey' })
+      steps.push({ label: 'Zuordnung', value: `verhältnismäßig laut Betriebskostenabrechnung ${periodLabel(snapshot.period)}, verteilt nach ${keyLabelOf(item)}${frozen ? ' (abgeschlossene Abrechnung)' : ''}`, term: 'allocationKey' })
       steps.push({ label: 'Eigenanteil laut Abrechnung (privat)', value: fmtCents(privateCents), term: 'ownShare' })
       if (KEYS_NOT_AREA.includes(item.key)) {
         const a = byArea(item)
@@ -4034,7 +4034,7 @@ function operatingPowerBalanceItem(
   const privateCents = roundHalfAway(raw)
   if (selfUnits.length > 0) {
     if (quotaSteps.length > 0) {
-      steps.push({ label: 'Zuordnung', value: 'verhältnismäßig nach dem Eigenanteil an den Heizkosten derselben Anlage laut Nebenkostenabrechnung; das ist eine Auslegung von Mietfuchs', term: 'mixedUse' })
+      steps.push({ label: 'Zuordnung', value: 'verhältnismäßig nach dem Eigenanteil an den Heizkosten derselben Anlage laut Betriebskostenabrechnung; das ist eine Auslegung von Mietfuchs', term: 'mixedUse' })
       steps.push(...quotaSteps)
     }
     if (byArea) {

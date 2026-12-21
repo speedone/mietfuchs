@@ -143,7 +143,7 @@ test('Datei: feste Kopfzeile, eine Zeile je Mietverhältnis und Abrechnung, Euro
   // Ein Text, den eine Tabellenkalkulation als Formel läse, beginnt mit einem Apostroph; Semikolon im Text wird eingefasst.
   assert.equal(formel, 'Haus Eins;p1;t2;\'=SUMME(A1);"OG; links";Betriebskosten;2025;01.01.2025;31.12.2025;versendet;01.02.2026;15.02.2026;600,00;680,00;80,00;80,00;0,00;kein Anschreiben;ohne Heizung;;;;;;;;;;;;;;;;;')
   assert.equal(cell(ohne, 'Abrechnung'), 'Pauschale')
-  assert.equal(cell(ohne, 'Hinweis'), 'ohne Abrechnung: Nebenkosten als Pauschale, Heizung als Pauschale')
+  assert.equal(cell(ohne, 'Hinweis'), 'ohne Abrechnung: Betriebskosten als Pauschale, Heizung als Pauschale')
   assert.ok(lines.slice(1, 5).every((l) => l.split(';').length === OVERVIEW_CSV_HEADER.length || l.includes('"')))
 })
 
