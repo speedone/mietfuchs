@@ -33,3 +33,14 @@ test('Forderungen: eine früher erledigte Reparatur, später erfasst, macht die 
   assert.deepEqual([early.amountCents, early.paidCents, early.openCents], [9000, 0, 9000])
   assert.deepEqual([late.amountCents, late.paidCents, late.openCents], [6000, 9000, -3000], 'zu viel gezahlt: 30 € zu erstatten')
 })
+
+// #1083: Die Unterlagen sagen „mit der Kaution verrechnet“; dafür trägt jede Zahlung, die aus einer Verrechnung der Kaution
+// stammt, `fromDeposit`.
+test('Forderungen (#1083): eine Zahlung aus der Kaution ist gekennzeichnet, eine des Mieters nicht', () => {
+  const item = repair('k', 9000, '2026-06-01')
+  const fromDeposit: Payment = { id: 'kaution-1', tenancyId: 't1', date: '2026-07-02', amountCents: 4000, kind: 'tenantClaim', designatedClaim: 'kleinreparatur:k' }
+  const own: Payment = { id: 'z2', tenancyId: 't1', date: '2026-07-03', amountCents: 5000, kind: 'tenantClaim', designatedClaim: 'kleinreparatur:k' }
+  const view = tenantClaimsView({ units: [unit], tenancies: [tenancy], costItems: [item], claimPayments: [fromDeposit, own], depositPaymentIds: ['kaution-1'] }, 'p1')
+  const c = view.claims[0] ?? assert.fail('Forderung fehlt')
+  assert.deepEqual(c.payments, [{ paymentId: 'kaution-1', date: '2026-07-02', cents: 4000, fromDeposit: true }, { paymentId: 'z2', date: '2026-07-03', cents: 5000 }])
+})

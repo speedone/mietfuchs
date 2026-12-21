@@ -2120,6 +2120,11 @@ components/TenancyFileDrawer.tsx (Akte).
     unter „Schäden“ (eine Meldung, #893: unter „Meldungen“, am Gerät mit „Meldung:“ davor; die Gruppe erscheint nur mit
     Inhalt, Kennungen `requests:<Platz>` und `requests:tenancy:<Mietverhältnis>`) im Ordner des Mietverhältnisses (Kennungen `ref:<Mietverhältnis>:<Kennung>`, `refOf` aufs Original,
     kein Platz in `slots`); `planArchiveZip` nimmt einen Verweis nur, wenn sein Original nicht im selben Zweig steht.
+    **Forderungen** (#1083): Gruppe `claims:tenancy:<Mietverhältnis>` (Art `claims`, „Forderungen“) im Ordner des
+    Mietverhältnisses nach „Schäden“ und „Meldungen“, nur mit Forderung; sie trägt `claims` (die `TenantClaimView` des
+    Mietverhältnisses, die jüngste zuerst), ist kein Platz, hat keine Einträge und steht nicht im ZIP. `archiveInputOf`
+    liefert `claims` über alle Objekte aus `tenantClaimsView` (`archiveClaimsOf`, gemerkt am Bestand, nur Objekte mit
+    Kleinreparatur, gespeicherter Forderung oder Zahlung darauf). Test: archiveTree.test.ts, api-forderungen.test.ts.
     `GET /api/archive` liefert seine Angaben über alle Objekte in einem Abruf (`archiveInputOf`, dieselben wie das ZIP);
     die Seite „Unterlagen“ baut daraus den Baum. `POST /api/documents` nimmt `folderId` (Ordner bestimmt Objekt und
     Platz, ein Ordner ganz oben das erste Objekt; unbekannt 404). `PUT /api/documents/:id/place` ohne Ordner mit
@@ -3123,6 +3128,8 @@ Mieteinnahmen der Steuer sehen sie deshalb nicht; `readPayments` im Repository l
   und Zahlungsfenster sagen „zu viel gezahlt, zu erstatten“ („Erstattung anlegen“: negative Zahlung derselben Art), die Aufstellung zum Auszug nennt es als Schuld des Vermieters
   und rechnet es gegen offene Forderungen (bewegt kein Geld), und es hält den Ordner („Kann weg“) wie eine offene Forderung.
   `GET /api/payments` liefert beide Arten, `GET /api/bank/tenant-claims` die Forderungen aller Objekte für den Kontoauszug.
+  Eine Zahlung aus einer Verrechnung der Kaution (`depositPaymentIds`) trägt in `payments` `fromDeposit` (#1083); Mietkonto
+  und Unterlagen sagen dann „mit der Kaution verrechnet“ (`claimRowView` in client/src/tenantClaimsView.ts).
 - **Prüfen** (`claimDesignationProblem` in repository.ts, ebenso `planBankLinks`): Bestimmung in gültiger Form, Ziel
   vorhanden und am Mietverhältnis der Zahlung.
 - **Kontoauszug** (bank/match.ts): gelb, wenn der Betrag genau dem offenen Rest genau einer Forderung entspricht und nicht

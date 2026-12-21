@@ -52,6 +52,10 @@ export function tenantClaimsView(stock: ClaimStock, propertyId: string): TenantC
   const items = stock.costItems.filter((c) => c.propertyId === propertyId)
   const payments = stock.claimPayments.filter((p) => own.has(p.tenancyId))
   const paid = smallRepairPaid(items, payments)
+  // #1083: Zahlungen aus einer Verrechnung der Kaution, damit Unterlagen und Mietkonto „mit der Kaution verrechnet“ sagen.
+  const fromDeposit = new Set(stock.depositPaymentIds ?? [])
+  const paymentOf = (p: Payment): TenantClaimView['payments'][number] =>
+    ({ paymentId: p.id, date: p.date, cents: p.amountCents, ...(fromDeposit.has(p.id) ? { fromDeposit: true as const } : {}) })
   const claims: TenantClaimView[] = []
   for (const t of tenancies) {
     const years = [...new Set(items.flatMap((c) => (c.smallRepair?.tenancyId === t.id ? [yearOfRepair(c.smallRepair.repairedOn)] : [])))].sort((a, b) => a - b)
@@ -66,7 +70,7 @@ export function tenantClaimsView(stock: ClaimStock, propertyId: string): TenantC
           designation, tenancyId: t.id, tenantName: t.tenantName, unitName: unitName.get(t.unitId) ?? '',
           kind: 'smallRepair', label: `Kleinreparatur: ${line.description || 'Reparatur'} vom ${germanDay(line.repairedOn)}`,
           date: line.repairedOn, amountCents: line.tenantCents, paidCents, openCents: line.tenantCents - paidCents,
-          payments: own.map((p) => ({ paymentId: p.id, date: p.date, cents: p.amountCents })),
+          payments: own.map(paymentOf),
           costItemId: line.costItemId,
         })
       }
@@ -74,7 +78,7 @@ export function tenantClaimsView(stock: ClaimStock, propertyId: string): TenantC
   }
   // #900: die gespeicherten Forderungen. Ein Mietrückstand aus einem anderen Programm zählt nicht mehr, sobald das Objekt ein
   // Mietkonto führt (`superseded`, offen 0); dann kommt der Rückstand von dort.
-  const ledger = keepsLedgerIn(stock.payments ?? [], own, new Set(stock.depositPaymentIds ?? []))
+  const ledger = keepsLedgerIn(stock.payments ?? [], own, fromDeposit)
   const tenancyOf = new Map(tenancies.map((t) => [t.id, t]))
   for (const c of stock.tenantClaims ?? []) {
     const t = tenancyOf.get(c.tenancyId)
@@ -87,7 +91,7 @@ export function tenantClaimsView(stock: ClaimStock, propertyId: string): TenantC
       designation, tenancyId: t.id, tenantName: t.tenantName, unitName: unitName.get(t.unitId) ?? '',
       kind: c.kind, label: `${STORED_CLAIM_LABELS[c.kind]}: ${c.reason} vom ${germanDay(c.date)}`,
       date: c.date, amountCents: c.amountCents, paidCents, openCents: superseded ? 0 : c.amountCents - paidCents,
-      payments: mine.map((p) => ({ paymentId: p.id, date: p.date, cents: p.amountCents })),
+      payments: mine.map(paymentOf),
       claimId: c.id, reason: c.reason, ...(c.damageId !== undefined ? { damageId: c.damageId } : {}), taxable: c.taxable,
       ...(c.note !== undefined ? { note: c.note } : {}), ...(superseded ? { superseded: true as const } : {}),
     })
