@@ -955,6 +955,20 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   nennt die Karte des Mieters jede Ratenvereinbarung über den Rückstand (`arrearsPlanLine` in installmentForm.ts, aus
   `GET /api/installment-plans`; eine über eine Nachzahlung steht an ihrer Abrechnung), in einem vergangenen Jahr mit
   „(Stand heute)“, denn die Kacheln zeigen dort das Jahresende. Test: pages/mietkontoKachel.test.tsx.
+  **Rate als Zahlung** (#1094, [installmentPayment.ts](src/installmentPayment.ts)): Im Fenster „Ratenvereinbarung“
+  (Stammdaten) trägt jede fällige, nicht gedeckte Rate „Zahlung erfassen“ (`payableRate`; künftige und bezahlte ohne
+  Knopf, `PlanList` nur mit `onPay`, die Musterseite ohne). Keine neue Buchungsregel und keine Nachbildung der Tilgung:
+  `ratePayment` nimmt bei einer Nachzahlung Art „Abrechnung“ mit `designatedSettlement` der Vereinbarung, beim Rückstand
+  den Vorschlag des Servers (mit der Tilgung nachgerechnet, server/src/CLAUDE.md), **erst auf Klick** (`fetchRatePayment`,
+  `GET /api/installment-plans/:id/rates/:index/proposal?today=` mit `localToday()`; der Knopf ist bis zur Antwort gesperrt
+  und heißt „Wird vorbereitet …“, ohne `title`, S38; lehnt der Server ab oder fehlt die Verbindung, steht sein Satz im
+  Fenster bzw. als Meldung im Mietkonto, und kein Formular öffnet): die erste Zahlung ins Formular, jede
+  weitere mit Monat und Betrag als `notice`; ohne Vorschlag ein leeres Formular mit `MANUAL_RATE_TEXT`. Stammdaten
+  springen mit `{ kind: 'newPayment', form, notice, rate }`, das Mietkonto öffnet das Formular, sobald das Jahr geladen
+  ist, je Ziel einmal (`consumedJump`). Nach dem Anlegen merkt es die Rate (`formRate`, dann `nextRate`) und zeigt,
+  solange sie laut den neu geladenen Vereinbarungen fällig und offen ist, den Kasten „Nächste Zahlung dieser Rate
+  erfassen“ (fragt den Vorschlag neu) mit „Ausblenden“. Die Tabelle der Raten ist `stacked`. Tests: installmentPayment.test.ts,
+  components/InstallmentDrawer.test.tsx, pages/stammdatenRateZahlung.test.tsx, pages/mietkontoRateZahlung.test.tsx.
   Ein Eintrag ohne Formular, aber mit einem Bereich auf seiner Seite, wird hervorgehoben wie eine Karte
   (`useSubjectJump`, Kennung `data-jump="Art:Kennung"`): `heatingCosts` hebt auf der Seite Heizkosten den Bereich der
   Anlage hervor (mehr als die Anlage nennt der Hinweis nicht), `heatingPlant` mit leerer Kennung

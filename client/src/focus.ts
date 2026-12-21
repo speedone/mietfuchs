@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { NoticeSubject } from './types'
+import type { PaymentForm } from './paymentForm'
 
 // Sprungziele (#554): Neben einem Eintrag des Servers (`NoticeSubject`, das der Server an Hinweisen setzt und deshalb in
 // shared/types.ts steht) kennt nur die Oberfläche drei weitere Ziele. „Anlegen“ öffnet auf der Zielseite dasselbe
@@ -54,6 +55,10 @@ export type JumpTarget =
   // hervorgehoben wie vom bezahlten Monat) und ein Gerät auf „Ausstattung & Wartung“ (Reiter „Geräte“, sein Fenster)
   | { kind: 'payment'; id: string }
   | { kind: 'equipment'; id: string }
+  // „Zahlung erfassen“ an einer fälligen Rate der Ratenvereinbarung (#1094): das Formular „Zahlung anlegen“ des Mietkontos,
+  // vorbelegt (installmentPayment.ts); gebucht wird erst beim Speichern. `rate` nennt die Rate eines Mietrückstands, damit
+  // das Mietkonto danach die nächste Zahlung dieser Rate anbietet.
+  | { kind: 'newPayment'; form: PaymentForm; notice?: string; rate?: { planId: string; index: number } }
 
 // Ein Eintrag des Servers, kein Ziel der Oberfläche
 export const isSubject = (t: JumpTarget): t is NoticeSubject => 'id' in t && t.kind !== 'payment' && t.kind !== 'equipment'
