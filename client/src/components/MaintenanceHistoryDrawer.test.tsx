@@ -75,6 +75,8 @@ test('Kachel öffnet das Fenster: Diagramm, je Jahr mit Werbungskosten und Grund
   expect(calls.some((c) => c.startsWith('/api/maintenance-history?property=p1'))).toBe(true)
   expect(within(drawer).getByRole('img', { name: /^Erhaltung im Verlauf/ })).toBeTruthy()
   expect(text(years)).toContain('Werbungskosten 1.200,00 €: 200,00 € selbst genutzt.')
+  // Integrationsdurchsicht 0.28 (C3): welche Fläche je m² nimmt, und dass sie von „Betriebskosten je m²“ abweicht
+  expect(within(drawer).getByText(/Je m² mit der heutigen Fläche aller Einheiten des Objekts, anders als „Betriebskosten je m² im Verlauf“/)).toBeTruthy()
   const units = within(drawer).getByRole('table', { name: /je Einheit/ })
   const eg = within(units).getAllByRole('row').find((r) => text(r).startsWith('EG')) ?? expect.fail('Zeile EG fehlt')
   const cells = within(eg).getAllByRole('cell')

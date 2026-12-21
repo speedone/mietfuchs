@@ -5,6 +5,7 @@
 // Antwort und was Route, Seitenfenster und CSV gleich nennen müssen.
 import type { WorkKind } from './types.ts'
 import { WORK_KIND_LABELS } from './works.ts'
+import { fileNamePart } from './exportNames.ts'
 
 // Eine Einheit der Tabelle: jede Wohnung des Objekts, zuletzt „Ganzes Haus“ (`unitId` null). Fläche heute (Wohnungen haben
 // kein Datum, ab dem es sie gibt): ein Zimmer mit seiner eigenen, eine Wohnung mit Zimmern ohne deren Fläche (die Kosten
@@ -99,7 +100,7 @@ export const MAINTENANCE_MAX_YEARS = 30
 
 // „Nicht umlagefähig“ hat kein Merkmal, das Verwaltung oder Zinsen von Erhaltung trennt (dieselbe Kostenart, dieselbe Gruppe
 // der Anlage V, eine Arbeit ist freiwillig): Gezählt wird alles, das Mittel ist deshalb eine Obergrenze.
-export const MAINTENANCE_NOTE = 'Gezählt werden die nicht umlagefähigen Kosten und Entnahmen aus der Erhaltungsrücklage im Jahr der Zahlung, wie in „Kosten je Wohnung“ und der Steuer, auch Verwaltung und Zinsen. Je m² mit der heutigen Fläche. Das Mittel je m² ist deshalb eine Obergrenze, keine Empfehlung für die Höhe einer Rücklage. Eine als Betriebskosten gebuchte Wartung steht ohne Betrag.'
+export const MAINTENANCE_NOTE = 'Gezählt werden die nicht umlagefähigen Kosten und Entnahmen aus der Erhaltungsrücklage im Jahr der Zahlung, wie in „Kosten je Wohnung“ und der Steuer, auch Verwaltung und Zinsen. Je m² mit der heutigen Fläche aller Einheiten des Objekts, anders als „Betriebskosten je m² im Verlauf“, das je Zeitraum die Fläche der Abrechnung nimmt. Das Mittel je m² ist deshalb eine Obergrenze, keine Empfehlung für die Höhe einer Rücklage. Eine als Betriebskosten gebuchte Wartung steht ohne Betrag.'
 
 export const UNPRICED_LABELS: Record<MaintenanceUnpricedReason, string> = {
   noCostItem: 'ohne Kostenposition',
@@ -107,5 +108,5 @@ export const UNPRICED_LABELS: Record<MaintenanceUnpricedReason, string> = {
   otherYear: 'Kosten in keinem gerechneten Jahr',
 }
 
-export const maintenanceFilename = (propertyName: string): string =>
-  `Instandhaltung ${propertyName.replace(/[\\/:*?"<>|]/g, '-') || 'Objekt'}.csv`
+// Der Name der CSV-Datei wie die übrigen klein mit Bindestrichen (Integrationsdurchsicht 0.28)
+export const maintenanceFilename = (propertyName: string): string => `instandhaltung-${fileNamePart(propertyName, 'objekt')}.csv`

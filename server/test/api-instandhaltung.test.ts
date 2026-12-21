@@ -89,7 +89,8 @@ test('#1110 Instandhaltung: je Jahr gleich „Kosten je Wohnung“ (Erhaltung) u
 
     const csv = await fetch(`${s.base}/api/maintenance-history?format=csv`)
     assert.equal(csv.status, 200)
-    assert.match(csv.headers.get('content-disposition') ?? '', /Instandhaltung/)
+    // Dateiname wie die übrigen klein mit Bindestrichen (Integrationsdurchsicht 0.28); das Objekt hat hier keinen Namen
+    assert.match(csv.headers.get('content-disposition') ?? '', /filename="?instandhaltung-objekt\.csv"?$/)
     const text = await csv.text()
     assert.equal(text.replace(/^\ufeff/, '').split('\r\n')[0], MAINTENANCE_CSV_HEADER)
     assert.match(text, /\r\n2024;Summe;200;1500,00;/)
