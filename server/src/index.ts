@@ -25,12 +25,13 @@ import { BookingRefusal, bookAssessment, previewBooking, viewAssessment, viewAss
 import { newId, UPLOAD_DIR, DATA_DIR } from './store.ts'
 import { archivedInvoiceMaps, archivedInvoices, frozenLettersOf, transactionRemovingOnRollback, invoiceDatesOf, withArchivedInvoices, withArchivedLetters, type ArchivedInvoice, tenancyInvoices, insertInvoiceDocument, invoiceDocuments, invoiceView, issueForSettlement, modelFingerprint, pendingInvoices, type InvoiceModel, type IssueOutcome } from './invoice.ts'
 import { readIssuedInvoices, type IssuedInvoiceRow } from './db/issuedInvoices.ts'
-import type { InstallmentOptions, InstallmentPlan, InstallmentPlanView, Statement, StatementCharge } from '../../shared/types.ts'
+import type { RentLedger, InstallmentOptions, InstallmentPlan, InstallmentPlanView, Statement, StatementCharge } from '../../shared/types.ts'
 import { DEFAULT_SETTINGS } from './defaults.ts'
 import { compareWithFrozen } from './settlementDiff.ts'
 import { computeSettlement, consumptionOverview, rentLedger, rentOpenByMonth, rentSlicesOf, rentStatement, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions, type LedgerStatement, type SettlementOptions } from './calc.ts'
 import { markPaidRequestOf, markPaidTitle, markPaidToken, markPaidWrites, planMarkPaid, type LedgerView, type MarkPaidRequest } from './markPaid.ts'
 import { taxOverview } from './taxOverview.ts'
+import { vacancyCsv, vacancyCsvFilename, vacancyReport } from './vacancy.ts'
 import { ledgerStatementsFor, ledgerStatementsOfYear } from './ledgerStatements.ts'
 import { ClosedAtUnreadable } from './absorbedPrepayments.ts'
 import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor, TenancyStartMissing, type Snapshot } from './snapshot.ts'
@@ -4861,6 +4862,37 @@ app.get('/api/rentledger/:year', async (req, res) => {
     const stock = await readStock(db)
     return rentLedgerOfStock(stock, await propertyOf(db, req), year, today())
   }))
+})
+
+// Leerstand und Mietausfall je Objekt und Jahr (#1108, vacancy.ts): Leerstand je Einheit nach der Regel der Belegung,
+// entgangene Kaltmiete als Schätzung, Rückstand am Jahresende aus demselben Mietkonto wie die Route darüber. Nur lesend;
+// `format=csv` die Datei. Ein Mietkonto, das sich nicht rechnen lässt (Einzug ohne Tag), nennt den Grund, der Leerstand
+// steht trotzdem da.
+app.get('/api/vacancy/:year', async (req, res) => {
+  const year = ledgerYearOf(req)
+  const day = today()
+  if (year < 1950 || year > Number(day.slice(0, 4))) throw new RouteProblem(400, 'Das Jahr liegt in der Zukunft oder ist ungültig.')
+  const format: unknown = req.query.format ?? 'json'
+  if (format !== 'json' && format !== 'csv') return res.status(400).json({ error: 'Das Format ist „json“ oder „csv“ (Angabe format).' })
+  const report = await readData(async (db) => {
+    const stock = await readStock(db)
+    const propertyId = await propertyOf(db, req)
+    const property = stock.properties.find((p) => p.id === propertyId)
+    if (!property) throw new RouteProblem(404, 'Dieses Objekt gibt es nicht (mehr).')
+    let ledger: RentLedger | { error: string }
+    try {
+      ledger = rentLedgerOfStock(stock, propertyId, year, day)
+    } catch (e) {
+      if (!(e instanceof TenancyStartMissing)) throw e
+      ledger = { error: e.message }
+    }
+    return vacancyReport({ property, units: stock.units, tenancies: stock.tenancies, year, today: day, ledger })
+  })
+  if (format === 'csv') {
+    res.attachment(vacancyCsvFilename(report))
+    return res.type('text/csv; charset=utf-8').send(vacancyCsv(report))
+  }
+  res.json(report)
 })
 
 // Auszug des Mietkontos und Zahlungserinnerung für ein Mietverhältnis (#696): nur lesend, aus demselben Schnappschuss und

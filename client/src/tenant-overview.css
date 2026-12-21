@@ -62,3 +62,28 @@
   .waste-report-print thead { display: table-header-group; }
   .waste-report-print tbody { break-inside: avoid; }
 }
+
+/* Leerstand und Mietausfall (#1108, VacancyDrawer.tsx): Zimmer eingerückt unter ihrer Wohnung; Druck als eigenes Blatt
+   `print-vacancy`, A4 hoch, fünf Spalten, Zeiträume und Hinweise brechen um. */
+.vacancy-room { padding-left: var(--space-4); }
+.vacancy-print { display: none; }
+@media print {
+  body.print-vacancy > #root, body.print-vacancy dialog { display: none !important; }
+  body.print-vacancy .vacancy-print { display: block; font-size: 10pt; color: var(--text); }
+  .vacancy-print h2 { font-size: 14pt; margin: 0 0 var(--space-1); }
+  .vacancy-print h3 { font-size: 11pt; margin: var(--space-3) 0 var(--space-1); }
+  .vacancy-print .overview-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-3); }
+  .vacancy-print .overview-head > div { display: flex; gap: var(--space-1); }
+  .vacancy-print .overview-head dt { font-weight: var(--weight-strong); }
+  .vacancy-print .overview-head dt::after { content: ':'; }
+  .vacancy-print .overview-head dd { margin: 0; }
+  .vacancy-print caption { display: none; }
+  .vacancy-print table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .vacancy-print th, .vacancy-print td { border: 1px solid var(--text); padding: 1mm 1.5mm; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  .vacancy-print th.num, .vacancy-print td.num { text-align: right; }
+  .vacancy-print th { font-weight: var(--weight-strong); background: none; color: var(--text); }
+  .vacancy-print tbody th { font-weight: var(--weight-normal); }
+  .vacancy-print .cell-sub { font-weight: var(--weight-normal); }
+  .vacancy-print tr { break-inside: avoid; page-break-inside: avoid; }
+  .vacancy-print thead { display: table-header-group; }
+}

@@ -4,6 +4,7 @@
 // Eingangs (`inboxOpen`).
 import type { RentLedger } from './types'
 import { fmtEuro } from './api'
+import { ledgerArrears } from '../../shared/rentArrears.ts'
 
 export type ArrearsRow = {
   key: string
@@ -17,15 +18,9 @@ export type ArrearsRow = {
   movedOut: string | null
 }
 
+// Die Regel steht in shared/rentArrears.ts; der Leerstand (#1108) nimmt sie für den Rückstand am Jahresende.
 export function arrearsOf(propertyId: string, propertyName: string, ledger: RentLedger): ArrearsRow[] {
-  const base = { propertyId, propertyName }
-  const live = ledger.rows.filter((r) => r.arrearsCents > 0).map((r) => ({
-    ...base, key: `${propertyId}:${r.tenancyId}`, tenancyId: r.tenancyId, tenantName: r.tenantName, unitName: r.unitName, cents: r.arrearsCents, movedOut: null,
-  }))
-  const carried = ledger.carriedOnly.filter((c) => c.openCents > 0).map((c) => ({
-    ...base, key: `${propertyId}:${c.tenancyId}`, tenancyId: c.tenancyId, tenantName: c.tenantName, unitName: c.unitName, cents: c.openCents, movedOut: c.end,
-  }))
-  return [...live, ...carried].sort((a, b) => b.cents - a.cents)
+  return ledgerArrears(ledger).map((a) => ({ key: `${propertyId}:${a.tenancyId}`, propertyId, propertyName, ...a }))
 }
 
 export function arrearsTotalText(rows: readonly ArrearsRow[]): string {

@@ -14,6 +14,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mieter“, „Belegung“ oder „Mieterhöhungen im Überblick“ gleich öffnet. Was für Ihren Bestand nichts ergibt, fehlt
   („Ergebnis aller Objekte“ bei einem Objekt) oder nennt, was noch fehlt
   ([#1099](https://github.com/speedone/mietfuchs/issues/1099)).
+- Auswertung „Leerstand und Mietausfall“ (Seite „Auswertungen“, „Wie ist belegt?“): je Objekt und Kalenderjahr die
+  freien Tage und Monate jeder Einheit mit Zeiträumen, die entgangene Kaltmiete als Schätzung zur zuletzt vereinbarten
+  Miete und der Mietrückstand am Jahresende je Mietverhältnis laut Mietkonto, mit Summe. Selbst genutzte Tage zählen
+  nicht als Leerstand, Zimmer stehen unter ihrer Wohnung, wie in der Belegung. Die Schätzung geht in keine Steuerzahl
+  ein. Zum Ansehen, Drucken und als CSV ([#1108](https://github.com/speedone/mietfuchs/issues/1108)).
 
 ## [0.27.0] – 2026-12-21
 

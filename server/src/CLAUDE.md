@@ -3691,6 +3691,19 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   nicht, es führt sie in `settlementYearCents` bzw. `settlementOnly`. `prepayment.arrears` und
   `tenanciesWithoutPayment` fragen nur Mietzahlungen. Ein mit der Miete verrechnetes Guthaben ist
   volle Miete plus negative Abrechnung. Die Kaution gehört nicht dazu (#228).
+- **Leerstand und Mietausfall** (#1108, [vacancy.ts](vacancy.ts), Typen in shared/vacancy.ts): `GET
+  /api/vacancy/:year?property=` (Jahr 1950 bis laufendes, sonst 400; `format=csv`). Gezählt wird `countWindow`: das
+  Kalenderjahr, im laufenden bis heute, ab `ownershipTransferOn`, bis vor `archivedOn`. Je Tag der Stand nach
+  `statesOn` (shared/occupancy.ts, dieselbe Regel wie die Belegung): vermietet, über die Zimmer belegt, selbst genutzt
+  oder frei; nur frei ist Leerstand. **Entgangene Kaltmiete ist eine Schätzung**: je freiem Tag die Kaltmiete des
+  Mietverhältnisses, das zuletzt vor dem Tag begann, in seinem letzten Monat (`rentIn`); je Monat Miete mal Tage durch
+  Tage des Monats, gerundet. Ohne Mietverhältnis davor keine Schätzung (`withoutBasisDays`, ein künftiges zählt nicht);
+  ist eine Wohnung mit Zimmern als Ganze frei und hat eigene Miete, schätzt nur sie (`coveredByFlatDays` bei den Zimmern).
+  Sie geht in keine Zahl der Steuer oder Abrechnung ein. **Rückstand am Jahresende**: `rentLedgerOfStock` des Jahres
+  (derselbe Stand wie `GET /api/rentledger/:year`), je Mietverhältnis `ledgerArrears` (shared/rentArrears.ts, dieselbe
+  Regel wie das Cockpit); `TenancyStartMissing` steht als `arrearsError`, der Leerstand bleibt. CSV `VACANCY_CSV_HEADER`
+  in der Zusage (export-zusage.test.ts, docs/daten-backup.md). Tests: vacancy.test.ts, api-leerstand.test.ts
+  (centgenau gegen das Mietkonto).
 
 ### Steuer (Anlage V)
 

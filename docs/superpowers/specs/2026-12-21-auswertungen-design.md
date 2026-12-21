@@ -114,3 +114,19 @@ Zusammenführen sind trivial.
 - **Zeiträume ohne Kosten fehlen.** Veränderung zum vorigen Zeitraum in Prozent je Kostenart und gesamt; bei abweichender
   Länge eines Zeitraums (Umstellung des Rhythmus) die Prozentangabe weglassen und den Grund nennen.
 - **Gruppe**: `kosten`; Kachel „Betriebskosten je m² im Verlauf“.
+
+## #1108: Leerstand und Mietausfall je Objekt und Jahr
+
+- **Route** `GET /api/vacancy/:year?property=` (server/src/vacancy.ts), `format=csv` die Datei. Gruppe `belegung`, Kachel
+  „Leerstand und Mietausfall“ ab einer Wohnung, Baustein `VacancyDrawer` (`vacancy` in `REPORT_VIEWS`).
+- **Eine Regel mit der Belegung**: Der Stand am Tag (Mietverhältnis vor Nutzung, selbst genutzt ist kein Leerstand,
+  Zimmer unter ihrer Wohnung, künftiges Mietverhältnis lässt bis zum Beginn frei) steht in shared/occupancy.ts; die
+  Ansicht „Belegung“ liest ihn für heute, der Leerstand je Tag des Jahres. Gezählt ab Eigentumsübergang, bis vor dem
+  Übergang beim Archivieren, im laufenden Jahr bis heute.
+- **Schätzung (entschieden)**: zur zuletzt vereinbarten Kaltmiete, also der des Mietverhältnisses, das zuletzt vor dem
+  freien Tag begann, in seinem letzten Monat; je Monat anteilig nach Tagen. Vor dem ersten Mietverhältnis keine
+  Schätzung (ein künftiges ist nicht „zuletzt vereinbart“). Eine ganz freie Wohnung mit Zimmern schätzt einmal, mit
+  ihrer eigenen Miete, sonst mit denen der Zimmer. Nie in einer Steuerzahl.
+- **Rückstand am Jahresende**: das Mietkonto des Jahres (`rentLedgerOfStock`), je Mietverhältnis nach
+  shared/rentArrears.ts, dieselbe Regel wie die Karte „Mietrückstände“ im Cockpit; api-leerstand.test.ts vergleicht
+  centgenau mit `GET /api/rentledger/:year`.
