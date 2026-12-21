@@ -1,4 +1,4 @@
-// Die Frage „Wie zahlt der Mieter die Nebenkosten?“ im Formular des Mietverhältnisses (#765): welche Beträge darunter
+// Die Frage „Wie zahlt der Mieter die Betriebskosten?“ im Formular des Mietverhältnisses (#765): welche Beträge darunter
 // stehen und wann das Formular anbietet, die Vorauszahlung als Pauschale zu übernehmen.
 import { expect, test } from 'vitest'
 import { amountGroups, costModelSaveQuestion, costModelSaveQuestions, partialFlatRateNote, offersFlatRateTakeover, offersPrepaymentTakeback, takeBackAsPrepayment, takeOverAsFlatRate } from './costModelForm'
@@ -111,7 +111,7 @@ test('#761: Pauschale gewählt, aber keine eingetragen: Rückfrage, bei weiter a
   expect(q?.title).toBe('Pauschale nicht eingetragen')
   expect(q?.message.replace(/\u00a0/g, ' ')).toBe('Gewählt ist eine Pauschale, eingetragen ist aber keine: Das Mietkonto verlangt dann keine Pauschale neben der Miete, und abgerechnet wird dieser Teil nicht. Die eingetragene Vorauszahlung (240,00 € ab Einzug und 280,00 € ab Januar 2025) bleibt und wird in der Abrechnung ganz auf Heizung und Warmwasser angerechnet. Gehört ein Teil davon jetzt zur Pauschale, tragen Sie ihn als Pauschale ein und senken Sie die Vorauszahlung.')
   expect(q).toMatchObject({ confirmLabel: 'Ohne Pauschale speichern', cancelLabel: 'Zurück zum Formular', danger: false })
-  expect(costModelSaveQuestion(form({ heatingModel: 'flatRate', prepayments: steps }), null)?.message).toMatch(/ganz auf die übrigen Nebenkosten angerechnet/)
+  expect(costModelSaveQuestion(form({ heatingModel: 'flatRate', prepayments: steps }), null)?.message).toMatch(/ganz auf die übrigen Betriebskosten angerechnet/)
   // Ganz pauschal ohne Vorauszahlung: nur der erste Satz; mit Vorauszahlung die Frage mit der Übernahme (wie bisher).
   expect(costModelSaveQuestion(form({ costModel: 'flatRate', heatingModel: 'flatRate', prepayments: blank }), null)?.message).toMatch(/abgerechnet wird dieser Teil nicht\.$/)
   expect(costModelSaveQuestions(form({ costModel: 'flatRate', heatingModel: 'flatRate', prepayments: steps }), null).map((x) => x.title)).toEqual(['Vorauszahlung ohne Abrechnung'])
@@ -123,7 +123,7 @@ test('#761: Pauschale gewählt, aber keine eingetragen: Rückfrage, bei weiter a
 // Nacharbeit B3: Warum die Übernahme nur angeboten wird, wenn nichts mehr abgerechnet wird, sagt ein Satz.
 test('partialFlatRateNote: wird ein Teil weiter abgerechnet, sagt ein Satz, wofür die Vorauszahlung bleibt', () => {
   expect(partialFlatRateNote(form({ costModel: 'flatRate', prepayments: steps }))).toMatch(/^Die Vorauszahlung gilt weiter für Heizung und Warmwasser/)
-  expect(partialFlatRateNote(form({ heatingModel: 'flatRate', prepayments: steps }))).toMatch(/^Die Vorauszahlung gilt weiter für die übrigen Nebenkosten/)
+  expect(partialFlatRateNote(form({ heatingModel: 'flatRate', prepayments: steps }))).toMatch(/^Die Vorauszahlung gilt weiter für die übrigen Betriebskosten/)
   expect(partialFlatRateNote(form({ costModel: 'flatRate', heatingModel: 'flatRate', prepayments: steps }))).toBeNull()
   expect(partialFlatRateNote(form({ prepayments: steps }))).toBeNull()
 })

@@ -312,6 +312,17 @@ export const planDecisions = (id: string, decisions: readonly LineDecision[]): P
 export const changeAssessmentYear = (id: string, year: number): Promise<AssessmentView> =>
   api<AssessmentView>(`/api/assessments/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ year }) })
 
+// Verwirft die offenen Zeilen einer Auswertung (#1106): wie „Verwerfen“ je Zeile und „Buchen“, in einem Zug. Der Beleg
+// bleibt, wo er ist; an Positionen ändert sich nichts. Für „Vorschläge verwerfen“ im Eingang und für das Zuordnen eines
+// Belegs mit offener Auswertung (Eingang und Ordner). Ohne offene Zeile geschieht nichts.
+export async function dismissOpenLines(v: Pick<AssessmentView, 'id' | 'lines'>): Promise<void> {
+  const decisions: LineDecision[] = v.lines.filter((l) => l.state === 'open').map((l) => ({ idx: l.idx, action: 'dismiss' }))
+  if (decisions.length === 0) return
+  const preview = await planDecisions(v.id, decisions)
+  const result = await bookDecisions(v.id, decisions, preview.token)
+  if (result.kind !== 'done') throw new Error(result.message)
+}
+
 export type BookResult =
   | { kind: 'done'; changed: boolean; assessment: AssessmentView; preview: BookingPreview }
   | { kind: 'refused' | 'stale'; message: string; preview: BookingPreview }

@@ -15,6 +15,9 @@ export const UNIT_WORDS: Record<UnitKind, UnitWord> = {
   lager: word(unitNounOf('lager'), 'n', `${unitNounOf('lager')}s`),
 }
 export const FLAT_WORD: UnitWord = UNIT_WORDS.wohnung
+// #1097 (Durchsicht C2): Stellplatz, Lager und Gewerbe sind kein Wohnraum; § 556 BGB und die BetrKV gelten dort nicht, die
+// Kosten heißen wie im Lexikon „Nebenkosten“. Wohnung und eine Einheit ohne bekannte Art: „Betriebskosten“.
+export const nonResidential = (w: UnitWord): boolean => w === UNIT_WORDS.stellplatz || w === UNIT_WORDS.lager || w === UNIT_WORDS.gewerbe
 // Ohne gewählte Einheit in einem Objekt mit Einheiten anderer Art.
 export const ANY_UNIT_WORD: UnitWord = word('Einheit', 'f', 'Einheit')
 

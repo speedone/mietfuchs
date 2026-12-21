@@ -240,8 +240,9 @@ test('Mietkonto: ausgezogener Mieter unter „Abrechnung“ gewählt, zurück au
 test('Mietkonto: ein offener Monat ist ein Knopf und öffnet die Zahlung mit dem Restbetrag', async () => {
   ledger = { ...LEDGER, rows: LEDGER.rows.map((r) => ({ ...r, months: r.months.map((m) => m.month === 3 ? { ...m, paidCents: 30000, status: 'partial' as const, openRentCents: 50000 } : m) })) }
   shell()
-  // Seit #281 nennt der Name auch, was offen ist (Reihenfolge der Tilgung).
-  const march = await screen.findByRole('button', { name: /^Mär\s?800,00\s€: gezahlt 300,00\s€, offen: Vorauszahlung 0,00\s€, Kaltmiete 500,00\s€, Zahlung anlegen$/ })
+  // Seit #281 nennt der Name auch, was offen ist (Reihenfolge der Tilgung); seit #1093 stehen gezahlt und offen sichtbar
+  // in der Kachel und der Zusatz für Vorleser wiederholt „gezahlt“ nicht.
+  const march = await screen.findByRole('button', { name: /^Mär\s?800,00\s€\s?gezahlt 300,00\s€\s?offen 500,00\s€: offen: Vorauszahlung 0,00\s€, Kaltmiete 500,00\s€, Zahlung anlegen$/ })
   // Der Zusatz steht unsichtbar hinter dem sichtbaren Text, nicht als aria-label (client/CLAUDE.md, WCAG 2.5.3).
   expect(march.getAttribute('aria-label')).toBeNull()
   expect(march.textContent).toContain('800,00')

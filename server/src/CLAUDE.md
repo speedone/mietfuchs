@@ -1823,7 +1823,20 @@ bestimmter Monate (`'arrears'`, `months` mit dem beim Anlegen offenen Betrag). K
   `openLimitOf`: bei der Nachzahlung das Offene des Postens, beim Rückstand je Monat höchstens der vereinbarte Betrag aus
   `rentOpenByMonth`). Raten gelten der Gesamtsumme, keinem Monat: Eine Zahlung mit Bestimmung auf einen vereinbarten
   Monat, auch die gebundene Buchung einer Aufrechnung im Anschreiben (#1013), zählt als Rate. Die Verfallklausel nennt nur
-  `lapsedOn`; Mietfuchs stellt den Rest nie von selbst fällig.
+  `lapsedOn`; Mietfuchs stellt den Rest nie von selbst fällig. Die Ansicht trägt beim Rückstand `openMonths` (je Monat
+  das Offene, wie `openLimitOf` es summiert). Den Vorschlag für „Zahlung erfassen“ (#1094, Durchsicht M1) rechnet
+  **nur auf Anfrage** `GET /api/installment-plans/:id/rates/:index/proposal?today=` (`rateProposalOf`; nicht in der Liste,
+  denn jede Probe rechnet das Mietkonto neu: zwei Vereinbarungen 250 ms statt 1,8 s; 404 ohne Rate, 409 nicht fällig
+  oder bezahlt). `today` ist der Tag des Browsers (dort entscheidet die Oberfläche „fällig“), angenommen nur bis einen Tag
+  neben `today()` des Servers, sonst 400; damit sagt der Server kurz nach Mitternacht nicht „nichts zu zahlen“, wo die
+  Oberfläche schon fällig zeigt. Gerechnet wird mit dem ganzen Objekt (der Beginn der Erfassung hängt an den Zahlungen
+  aller Mieter, `recordingStart` in rentAllocation.ts; eingegrenzt fielen ältere Monate heraus, Integrationsdurchsicht
+  M1), die Mietzahlungen von heute, **nachgerechnet statt nachgebaut** (`rentOpenByMonth` mit den zusätzlichen
+  Zahlungen, Kennungen `vorschlag-0000` …, damit ihre Folge in der Tilgung auch ab zehn hält): je Monat der Vereinbarung eine Zahlung bis zu
+  seinem Offenen, dann der Rest ohne Monat, jede nur, wenn das Gezahlte der Vereinbarung um genau die Summe steigt und
+  kein Monat außerhalb sich ändert; sonst ein leerer Vorschlag (von Hand zuordnen). `designatedComponent` bleibt der
+  Aufrechnung vorbehalten (calc.ts liest es als deren Kennzeichen), deshalb schlägt der Server nie „nur Kaltmiete“ vor.
+  Tests mit den gebuchten Vorschlägen in api-ratenzahlung.test.ts.
 - **Stundung in der Tilgung** (`deferredRent` am Mietverhältnis, gesetzt in `snapshotFor` über `withDeferred`, nur mit
   Vereinbarung über einen Rückstand): Eine Zahlung ohne Bestimmung ab dem Tag der Vereinbarung tilgt von einem Monat der
   Vereinbarung nur die bis zu ihrem Monat fälligen Raten (§ 366 Abs. 2 BGB: die fällige zuerst); die übrigen kommen nach

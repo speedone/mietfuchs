@@ -19,7 +19,19 @@ function renameInLetters(value: unknown, inLetters = false): unknown {
   if (value !== null && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, renameInLetters(v, inLetters || k === 'letters')]))
   return value
 }
-const fixtureOf = (stock: string): ReturnType<typeof readNeutralFixture> => renameInLetters(readNeutralFixture(stock)) as ReturnType<typeof readNeutralFixture>
+// #1097: Auch Rechenweg der Steuer und Grund ohne Abrechnung sagen „Betriebskosten“. Nur diese Wendungen werden überall
+// umbenannt; „alle Nebenkosten“ (fester Wert der CSV) und der Titel der Regel zum Kabelfernsehen bleiben.
+const RENAMED_1097: [RegExp, string][] = [
+  [/laut Nebenkostenabrechnung/g, 'laut Betriebskostenabrechnung'], [/Die Nebenkostenabrechnung (verteilt|hat diese Position)/g, 'Die Betriebskostenabrechnung $1'],
+  [/Nebenkosten (als Pauschale|in der Miete enthalten|abgerechnet)/g, 'Betriebskosten $1'],
+]
+function rename1097(value: unknown): unknown {
+  if (typeof value === 'string') return RENAMED_1097.reduce((text, [from, to]) => text.replace(from, to), value)
+  if (Array.isArray(value)) return value.map(rename1097)
+  if (value !== null && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, rename1097(v)]))
+  return value
+}
+const fixtureOf = (stock: string): ReturnType<typeof readNeutralFixture> => rename1097(renameInLetters(readNeutralFixture(stock))) as ReturnType<typeof readNeutralFixture>
 
 assert.ok(stocks.length > 10, 'zu wenige Bestände - der Wächter wäre wirkungslos')
 
@@ -122,6 +134,12 @@ test('vat-neutral: ein Wert in den Spalten der Umsatzsteuer fällt auf', () => {
   assert.equal(withoutVatColumns(`${head}\r\nx;;;;;;;;;\r\n`), 'A\r\nx\r\n')
   const filled = `${head}\r\nx;;;;;;;;;R-1\r\n`
   assert.equal(withoutVatColumns(filled), filled)
+})
+
+// #1097: Nur die genannten Wendungen, der feste Wert „alle Nebenkosten“ bleibt.
+test('vat-neutral: #1097 benennt nur Rechenweg und Grund um', () => {
+  assert.deepStrictEqual(rename1097({ a: ['verhältnismäßig laut Nebenkostenabrechnung 2025', 'Nebenkosten als Pauschale'], b: 'alle Nebenkosten;Kabelfernsehen über die Nebenkosten' }),
+    { a: ['verhältnismäßig laut Betriebskostenabrechnung 2025', 'Betriebskosten als Pauschale'], b: 'alle Nebenkosten;Kabelfernsehen über die Nebenkosten' })
 })
 
 // #1081: Die Umbenennung gilt nur unter `letters` und nur den drei Begriffen.
