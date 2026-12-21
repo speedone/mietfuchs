@@ -1345,6 +1345,20 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   `checkSentAt`): nicht vor dem Ende des Zeitraums, nicht nach heute (mit einem Tag Spielraum, weil die Oberfläche in
   der Zeitzone des Browsers rechnet), sonst 400 mit Satz; ein gespeichertes unplausibles bleibt lesbar, unverändert
   annehmbar und leerbar. Die Oberfläche fragt vor jeder Änderung eines gespeicherten Datums, ein Verlauf wird nicht geführt.
+- **`GET /api/result-history`** (#1109, [resultHistory.ts](resultHistory.ts), Typen in shared/resultHistory.ts): je
+  Abrechnungszeitraum des Objekts (`?property=`) und Mietverhältnis das Ergebnis, Betriebs- und Heizkosten getrennt, je
+  Zeitraum die Summen (`OverviewSplitSums`) und die Deckung (Vorauszahlungen durch Kosten, Zehntelprozent). **Keine zweite
+  Rechnung**: je Zeitraum `overviewPartFor` (index.ts), der Teil der Übersicht „Ergebnis je Mieter“, den auch
+  `/api/settlement-overview` nimmt (abgeschlossen `frozenOverviewOf`, offen `settlementOf`/`computeHeating`); ohne `io`
+  ohne Anschreiben, Rechnungen, Ende, offene Posten und Abweichung, die an keinem Betrag hängen, deshalb ohne Datenbank und
+  außerhalb der Schlange gerechnet (in der Schlange nur `readStock`). Zellen und Summen nach der Regel von `sumsOf` (ohne
+  Ergebnis zählt nicht). Zeiträume aus Kostenpositionen (`settlementKeyOf`) und Abschlüssen, die spätestens heute
+  beginnen; ohne Zeile und Satz fällt einer weg. `provisional` = nicht abgeschlossen, `running` = läuft noch. Hinweis je
+  Mieter: die jüngste Folge von mindestens zwei Zeiträumen in Folge mit einer Nachzahlung über der Monatsrate beider
+  Staffeln (`prepayments` + `heatingPrepayments`, `rateAtMonth` im letzten Monat des Mieters), Satz `noticeText` mit
+  § 560 Abs. 4 BGB, ohne Rat. `format=csv` (BOM, `;`, CRLF, Formelschutz, feste Kopfzeile, je Zeitraum eine Zeile je
+  Mietverhältnis und `Summe`). Gleichheit je Zelle mit `/api/settlement-overview`, auch für den Bestand aus 0.19.0:
+  api-ergebnisse-verlauf.test.ts; result-history.test.ts.
 - **`GET /api/waste-report`** (#964, [wasteReport.ts](wasteReport.ts), Typen in shared/wasteReport.ts): die Müllmeldung
   eines Objekts (`?property=`) für `year=` (vierstellig); `day=` Zähltag 1 bis 31 (Vorgabe 1, in kürzeren Monaten der
   letzte Tag), `self=0` zählt selbst genutzte Wohnungen nicht, `format=csv` die Datei (BOM, `;`, CRLF, je Eingang eine

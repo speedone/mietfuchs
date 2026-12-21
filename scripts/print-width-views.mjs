@@ -677,6 +677,44 @@ export const PRINT_VIEWS = [
     },
   },
   {
+    name: 'ergebnisse-ueber-die-jahre',
+    label: 'Ergebnisse der Abrechnungen über die Jahre, A4 quer (Seite Auswertungen)',
+    // #1109: sieben Jahre Grundsteuer, im Druck die letzten fünf als Spalten je Mieter (gekürzt mit Satz), Beträge im
+    // Tausenderbereich in Worten („Nachzahlung 1.234,56 €“), lange Namen von Mieter und Wohnung (ein Wort ohne Trennstelle)
+    // und ein Mieter mit Pauschale; darüber die Summen je Zeitraum und der Hinweis nach § 560 Abs. 4 BGB. Eigenes Objekt,
+    // damit Lindenweg bleibt, wie es ist.
+    landscape: true,
+    async setup(api, ids, stock) {
+      const start = `${stock.YEAR - 7}-01-01`
+      const house = await createHouse(api, {
+        name: 'Ergebnisweg 3', address: 'Ergebnisweg 3, 12345 Musterstadt', flats: [
+          { name: `Wohnung ${LONG_WORD}`, areaM2: 112.5, floor: 'EG', tenant: `Familie ${LONG_WORD}`, start, prepay: 5000, rent: 128000 },
+          { name: 'OG', areaM2: 74, floor: '1. OG', tenant: 'Merve Aksoy-Richter', start, prepay: 90000, rent: 69500 },
+        ],
+      })
+      const dg = await api.post(`/api/units${house.q}`, { name: 'DG', areaM2: 50, rooms: 2, floor: 'DG', participates: true })
+      await api.post(`/api/tenancies${house.q}`, {
+        unitId: dg.id, tenantName: 'Pauschal Paula', start, end: null, personHistory: [{ from: start, persons: 1 }],
+        prepayments: [], prepaymentOverrides: {}, costModel: 'flatRate', heatingModel: 'flatRate', flatRates: [{ from: start.slice(0, 7), monthlyCents: 15000 }], baseRents: [{ from: start.slice(0, 7), monthlyCents: 40000 }],
+      })
+      for (let year = stock.YEAR - 6; year <= stock.YEAR; year++) {
+        await api.post(`/api/costItems${house.q}`, { year, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 2400000, key: 'area' })
+      }
+      ids.ergebnisVerlauf = house.id
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.ergebnisVerlauf, 'Ergebnisweg 3')
+      await navigate(page, 'Auswertungen')
+      const tile = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Ergebnisse der Abrechnungen über die Jahre', level: 3 }) })
+      await clickButton(tile, /^Ansehen/, 'Knopf „Ansehen“ an der Kachel „Ergebnisse der Abrechnungen über die Jahre“')
+      const sheet = await drawer(page, 'Ergebnisse der Abrechnungen über die Jahre')
+      await shown(sheet.locator('table').first(), 'Tabelle im Fenster „Ergebnisse der Abrechnungen über die Jahre“')
+      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await untilPrinted(page, 'Ergebnisse der Abrechnungen über die Jahre')
+      await attached(page.locator('.result-history-print'), 'Blatt „Ergebnisse der Abrechnungen über die Jahre“ im Dokument')
+    },
+  },
+  {
     name: 'ergebnis-je-mieter',
     label: 'Ergebnis je Mieter, dieses Objekt (Seite Abrechnung, „Mehr“)',
     // Ein eigenes Objekt mit sehr langem Namen, langen Namen von Mieter und Wohnung (ein Wort ohne Trennstelle), einer

@@ -62,3 +62,28 @@
   .waste-report-print thead { display: table-header-group; }
   .waste-report-print tbody { break-inside: avoid; }
 }
+
+/* Ergebnisse der Abrechnungen über die Jahre (#1109, ResultHistoryDrawer.tsx): dasselbe Muster, eigenes Blatt
+   `print-result-history`, A4 quer (`RESULT_HISTORY_PRINT_CSS`). Oben je Zeitraum Summen und Deckung, darunter je Mieter
+   eine Spalte je Zeitraum (im Druck höchstens fünf, `printedReport`): Beträge brechen nie um (`.nowrap`), Sätze an
+   Wortgrenzen. Eine Nachzahlung über einer Monatsvorauszahlung steht fett; der Satz in der Zelle sagt es auch in Worten. */
+.result-history-print { display: none; }
+.result-history-table .result-history-above > .nowrap:first-child { font-weight: var(--weight-strong); }
+@media print {
+  body.print-result-history > #root, body.print-result-history dialog { display: none !important; }
+  body.print-result-history .result-history-print { display: block; font-size: 8.5pt; color: var(--text); }
+  .result-history-print h2 { font-size: 14pt; margin: 0 0 var(--space-1); }
+  .result-history-print .overview-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-3); }
+  .result-history-print .overview-head > div { display: flex; gap: var(--space-1); }
+  .result-history-print .overview-head dt { font-weight: var(--weight-strong); }
+  .result-history-print .overview-head dt::after { content: ':'; }
+  .result-history-print .overview-head dd { margin: 0; }
+  .result-history-print table { width: 100%; border-collapse: collapse; margin: 0 0 var(--space-3); }
+  .result-history-print th, .result-history-print td { border: 1px solid var(--text); padding: 0.8mm 1mm; text-align: left; vertical-align: top; }
+  .result-history-print tbody th { overflow-wrap: anywhere; }
+  .result-history-print th.num, .result-history-print td.num { text-align: right; }
+  .result-history-print th { background: none; color: var(--text); }
+  .result-history-print tr { break-inside: avoid; page-break-inside: avoid; }
+  .result-history-print thead { display: table-header-group; }
+  .result-history-print .cell-sub { display: block; font-weight: var(--weight-normal); }
+}

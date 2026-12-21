@@ -114,3 +114,15 @@ Zusammenführen sind trivial.
 - **Zeiträume ohne Kosten fehlen.** Veränderung zum vorigen Zeitraum in Prozent je Kostenart und gesamt; bei abweichender
   Länge eines Zeitraums (Umstellung des Rhythmus) die Prozentangabe weglassen und den Grund nennen.
 - **Gruppe**: `kosten`; Kachel „Betriebskosten je m² im Verlauf“.
+
+## #1109: Ergebnisse der Abrechnungen über die Jahre (umgesetzt auf `feat/auswertung-ergebnis-verlauf`)
+
+- **Quelle**: `GET /api/result-history` (server/src/resultHistory.ts). Je Zeitraum der Teil der Übersicht „Ergebnis je
+  Mieter“ aus `overviewPartFor` (index.ts, aus der Route `/api/settlement-overview` herausgelöst, ohne die Teile, die an
+  keinem Betrag hängen), gerechnet außerhalb der Schlange. Gleichheit: Jede Zelle und jede Summe gleicht der Übersicht des
+  Zeitraums, centgenau; ein api-Test über drei Jahre (zwei abgeschlossen, Mieterwechsel, Pauschale, Heizung mit eigener
+  Heizperiode und aufgeteilter Vorauszahlung) und über den Bestand aus 0.19.0 (Stände vor der Formatkennung).
+- **Zeiträume** wie #1101: mit Kostenposition oder Abschluss, spätestens heute beginnend.
+- **Entschieden**: Monatsrate für den Hinweis = beide Staffeln im letzten Monat des Mieters im Zeitraum; offene Zeiträume
+  mit Ergebnis zählen mit (vorläufig gekennzeichnet). Kachel „Ergebnisse der Abrechnungen über die Jahre“ unter
+  `abrechnung`, neben „Nachzahlungen und Guthaben aus Abrechnungen“ (offene Posten), die bleibt.
