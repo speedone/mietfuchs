@@ -1372,20 +1372,23 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   vermietet ohne Bewohner), je Zelle `inSpread`. Fläche `Unit.areaM2` wie die Übersicht der Mieterhöhungen, je m²
   abgerundet wie die Vergleichswohnungen. Die Art gilt je Stichtag: Gewerbe, Stellplatz, Lager sind an dem Tag eine
   leere Zelle, nie Wohnraum fehlen ganz (`notResidential`). Führende Stichtage ohne eingetragene Miete fallen weg; heute am
-  1. Januar ist eine Spalte. Reihenfolge nach `compareName`, Zimmer unter ihrer Wohnung. Letzte Änderung: die letzte Stufe bis zum laufenden Monat mit
+  1. Januar ist eine Spalte. Archiviert (`archivedOn` bis heute) endet alles am Tag des Übergangs: Er ist die letzte Spalte
+  (`today` und `archived`), die letzte Änderung gilt an ihm, `archivedOn` steht in der Antwort. Reihenfolge nach `compareName`, Zimmer unter ihrer Wohnung. Letzte Änderung: die letzte Stufe bis zum laufenden Monat mit
   `reason` (fehlend `agreement`); Stufen bis zum Monat des Einzugs sind `newTenancy` mit dem Tag des Beginns, beginnt die erste
   später, `firstRecorded` („erste erfasste Miete“) am Tag der Stufe; eine Stufe
   mit demselben Betrag wie davor ist keine Änderung. Abstand getrennt für
   Wohnungen und Zimmer, erst ab zwei Werten. `format=csv` (BOM, `;`, CRLF, feste Kopfzeile, je Wohnung und Stichtag mit
-  Mietverhältnis eine Zeile). Gleichheit je Zelle mit dem Soll der Kaltmiete im Mietkonto (Januar bzw. laufender Monat):
+  Mietverhältnis eine Zeile). Gleichheit je Zelle mit dem Soll der Kaltmiete im Mietkonto für volle Monate (Januar bzw. laufender Monat; mit Ein- oder Auszug im Monat rechnet das Mietkonto anteilig):
   api-miete-verlauf.test.ts; rent-history.test.ts.
 - **`GET /api/result-history`** (#1109, [resultHistory.ts](resultHistory.ts), Typen in shared/resultHistory.ts): je
   Abrechnungszeitraum des Objekts (`?property=`) und Mietverhältnis das Ergebnis, Betriebs- und Heizkosten getrennt, je
   Zeitraum die Summen (`OverviewSplitSums`) und die Deckung (Vorauszahlungen durch Kosten, Zehntelprozent). **Keine zweite
   Rechnung**: je Zeitraum `overviewPartFor` (index.ts), der Teil der Übersicht „Ergebnis je Mieter“, den auch
   `/api/settlement-overview` nimmt (abgeschlossen `frozenOverviewOf`, offen `settlementOf`/`computeHeating`); ohne `io`
-  ohne Anschreiben, Rechnungen, Ende, offene Posten und Abweichung, die an keinem Betrag hängen, deshalb ohne Datenbank und
-  außerhalb der Schlange gerechnet (in der Schlange nur `readStock`). Zellen und Summen nach der Regel von `sumsOf` (ohne
+  ohne Anschreiben, Rechnungen, Ende und offene Posten, die an keinem Betrag hängen, deshalb ohne Datenbank und
+  außerhalb der Schlange gerechnet (in der Schlange nur `readStock`). Die Abweichung eines Abschlusses von der heutigen
+  Rechnung (`compareWithFrozen`, braucht keine Datenbank) steht auch ohne `io` je Zeitraum als `deviation`, wortgleich mit
+  der Übersicht (Integrationsdurchsicht 0.28, C1). Zellen und Summen nach der Regel von `sumsOf` (ohne
   Ergebnis zählt nicht). Zeiträume aus Kostenpositionen (`settlementKeyOf`) und Abschlüssen (`settlementPeriodKeysOf` in
   [settlementPeriodKeys.ts](settlementPeriodKeys.ts), dieselbe Auswahl wie `/api/cost-per-area`), die spätestens heute
   beginnen; ohne Zeile und Satz fällt einer weg (30 Zeiträume rund 0,1 s, keine Kappung). `provisional` = nicht
@@ -3773,7 +3776,8 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   Sie geht in keine Zahl der Steuer oder Abrechnung ein. **Rückstand laut Mietkonto**: `rentLedgerOfStock` des Jahres
   mit dem Tag heute (derselbe Stand wie `GET /api/rentledger/:year`, Stichtag `arrearsAsOf` = dessen `asOf`), je Mietverhältnis `ledgerArrears` (shared/rentArrears.ts, dieselbe
   Regel wie das Cockpit); `TenancyStartMissing` steht als `arrearsError`, der Leerstand bleibt. CSV `VACANCY_CSV_HEADER`
-  in der Zusage (export-zusage.test.ts, docs/daten-backup.md). Tests: vacancy.test.ts, api-leerstand.test.ts
+  in der Zusage (export-zusage.test.ts, docs/daten-backup.md), Dateiname `vacancyFilename` (shared/vacancy.ts). In der
+  Schlange wird nur gelesen, gerechnet danach (wie #1100). Tests: vacancy.test.ts, api-leerstand.test.ts
   (centgenau gegen das Mietkonto).
 
 ### Steuer (Anlage V)

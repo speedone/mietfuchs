@@ -20,7 +20,7 @@ const TENANCIES: Tenancy[] = [{ id: 't1', unitId: 'u1', tenantName: 'Becker', st
 const sums = (balanceCents: number): OverviewSums => ({ count: 1, costsCents: 200000, prepaymentCents: 200000 + balanceCents, creditCents: Math.max(balanceCents, 0), backPaymentCents: Math.max(-balanceCents, 0), balanceCents })
 const period = (year: number, balanceCents: number, more: Partial<ResultHistoryPeriod> = {}): ResultHistoryPeriod => ({
   key: `${year}-01`, label: String(year), from: `${year}-01-01`, to: `${year}-12-31`, state: { kind: 'sent', closedAt: `${year + 1}-02-01T09:00:00.000Z`, sentAt: `${year + 1}-02-03` },
-  provisional: false, running: false, sums: { operating: sums(balanceCents), heating: { ...sums(0), count: 0 }, total: sums(balanceCents) }, coverageTenths: Math.round(((200000 + balanceCents) * 1000) / 200000), problems: [], ...more,
+  provisional: false, running: false, sums: { operating: sums(balanceCents), heating: { ...sums(0), count: 0 }, total: sums(balanceCents) }, coverageTenths: Math.round(((200000 + balanceCents) * 1000) / 200000), problems: [], deviation: null, ...more,
 })
 const cell = (balanceCents: number, more: Partial<ResultHistoryCell> = {}): ResultHistoryCell => ({
   entries: [], unsettled: null, operatingCents: balanceCents, heatingCents: null, balanceCents, costsCents: 100000, prepaymentCents: 100000 + balanceCents,

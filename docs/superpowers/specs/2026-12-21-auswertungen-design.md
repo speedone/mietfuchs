@@ -165,9 +165,11 @@ Zusammenführen sind trivial.
 
 - **Quelle**: `GET /api/rent-history` (server/src/rentHistory.ts) je Objekt. Die Kaltmiete am Stichtag ist die Stufe der
   Staffel des Monats (`rateAtMonth`, shared/monthRate.ts), aus der `monthSoll` das Soll der Kaltmiete im Mietkonto für
-  einen vollen Monat nimmt. Gleichheit: Jede Zelle gleicht dem Soll der Kaltmiete des Mietkontos im Januar des Jahres
-  (heute: im laufenden Monat), centgenau; ein api-Test über einen Bestand mit Staffel, Index, § 558, Mieterwechsel,
-  Leerstand und Zimmern prüft jede Zelle und jede Lücke.
+  einen vollen Monat nimmt. Gleichheit für volle Monate (`rateAtMonth`): Jede Zelle gleicht dem Soll der Kaltmiete des
+  Mietkontos im Januar des Jahres (heute: im laufenden Monat), centgenau, solange der Monat ganz vermietet ist; in einem
+  Monat mit Ein- oder Auszug rechnet das Mietkonto anteilig nach Tagen, die Auswertung zeigt die Monatsmiete (Satz unter
+  der Tabelle). Ein api-Test über einen Bestand mit Staffel, Index, § 558, Mieterwechsel, Leerstand und Zimmern, dessen
+  Stichtage in volle Monate fallen, prüft jede Zelle und jede Lücke.
 - **Stichtage**: der 1. Januar ab dem ersten Jahr mit einer Miete bis zum laufenden Jahr, dazu heute. Ein Tag ohne
   Mietverhältnis ist eine Lücke (`null`), nie 0, auch im Diagramm (`Chart` bricht die Linie ab) und in der CSV (keine Zeile).
 - **Entschieden**: netto ohne Umsatzsteuer, Vorauszahlung, Pauschale und separaten Stellplatz; eine Inklusivmiete steht
@@ -176,6 +178,10 @@ Zusammenführen sind trivial.
   wie die Vergleichswohnungen. Nur Wohnraum (Gewerbe, Stellplatz, Lager fehlen mit Satz). Abstand getrennt für Wohnungen
   und Zimmer (Zimmer nur zu Zimmern wie bei den Vergleichswohnungen). Letzte Änderung aus dem Mietverhältnis von heute: die
   letzte Stufe bis zum laufenden Monat mit ihrer Art, die erste heißt Neuvermietung.
+- **Archiviert** (Integrationsdurchsicht 0.28, C5): Die Auswertung endet am Tag des Archivierens (`archivedOn`, Übergang
+  von Nutzen und Lasten). Die 1.-Januar-Spalten reichen bis zu seinem Jahr, die letzte Spalte ist dieser Tag statt „heute“
+  (Kopf mit Datum, Satz unter der Tabelle), und die letzte Änderung gilt an ihm. Entschieden gegen Weglassen der Spalte:
+  Der Stand beim Übergang ist die letzte Miete, die Ihnen zustand, und so ohne Lücke ablesbar.
 - **Gruppe**: `miete`; Kachel „Miete im Verlauf“, ab einem Mietverhältnis.
 
 ## #1108: Leerstand und Mietausfall je Objekt und Jahr
@@ -207,6 +213,8 @@ Zusammenführen sind trivial.
   Zeitraums, centgenau; ein api-Test über drei Jahre (zwei abgeschlossen, Mieterwechsel, Pauschale, Heizung mit eigener
   Heizperiode und aufgeteilter Vorauszahlung) und über den Bestand aus 0.19.0 (Stände vor der Formatkennung).
 - **Zeiträume** wie #1101: mit Kostenposition oder Abschluss, spätestens heute beginnend.
+- **Abweichung** (Integrationsdurchsicht 0.28, C1): Ergäbe die heutige Rechnung für einen Abschluss andere Beträge, steht
+  unter dem Zeitraum derselbe Satz wie in „Ergebnis je Mieter“ (`compareWithFrozen`, ohne Datenbank, auch ohne `io`).
 - **Entschieden** (nach Durchsicht): Monatsrate abgeschlossen aus dem Brief („bisher“), sonst heutige Staffel mit Vermerk.
   Hinweis nur aus abgeschlossenen, lückenlos benachbarten Zeiträumen bis zum jüngsten abgeschlossenen des Mieters, ohne dort
   angekündigte Anpassung; Gewerbe, Stellplatz, Lager ohne Norm („nach Ihrem Vertrag“). Keine Kappung (30 Zeiträume rund 0,1 s). Kachel „Ergebnisse der Abrechnungen über die Jahre“ unter

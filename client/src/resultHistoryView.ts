@@ -26,7 +26,7 @@ export function periodLines(report: ResultHistoryReport): PeriodLine[] {
     const t = p.sums.total
     const none = t.count === 0
     return {
-      key: p.key, label: p.label, stand: periodStand(p), problems: p.problems,
+      key: p.key, label: p.label, stand: periodStand(p), problems: [...p.problems, ...(p.deviation ? [p.deviation] : [])],
       costs: none ? '' : fmtEuro(t.costsCents), prepayments: none ? '' : fmtEuro(t.prepaymentCents), coverage: coverageText(p.coverageTenths),
       credit: none ? '' : fmtEuro(t.creditCents), backPayment: none ? '' : fmtEuro(t.backPaymentCents), balance: none ? 'noch kein Ergebnis' : resultText(t.balanceCents),
     }

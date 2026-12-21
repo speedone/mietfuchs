@@ -5,7 +5,10 @@
 import type { RentChangeReason } from './types.ts'
 
 // Ein Stichtag: der 1. Januar eines Jahres oder heute
-export type RentHistoryColumn = { day: string; today: boolean }
+// `today`: der letzte Stichtag, der Stand jetzt mit der letzten Änderung. Bei einem archivierten Objekt ist das der Tag des
+// Archivierens (`archived`, Integrationsdurchsicht 0.28, C5): Danach vermietet der Erwerber, eine Spalte „heute“ zeigte
+// Mieten, die nicht mehr Ihre sind.
+export type RentHistoryColumn = { day: string; today: boolean; archived?: true }
 
 // Die Kaltmiete einer Wohnung am Stichtag. `null` statt einer Zelle heißt: an dem Tag kein Mietverhältnis (Leerstand oder
 // selbst genutzt), eine Lücke und keine 0. `rentCents` ist die Stufe der Kaltmiete-Staffel des Monats, also das Soll der
@@ -61,6 +64,8 @@ export type RentHistoryReport = {
   propertyId: string
   propertyName: string
   today: string
+  // Der Tag des Archivierens, wenn er nicht nach heute liegt; dann endet die Auswertung an ihm
+  archivedOn: string | null
   columns: RentHistoryColumn[]
   units: RentHistoryUnit[]
   spreads: RentHistorySpread[]
@@ -70,8 +75,12 @@ export type RentHistoryReport = {
 
 export const RENT_HISTORY_NOTE =
   'Je Jahr der Stand am 1. Januar. Kaltmiete laut Staffel des Mietverhältnisses, wie sie das Mietkonto für einen vollen Monat fordert, ohne Vorauszahlungen, ' +
-  'Pauschale, separaten Stellplatz und Umsatzsteuer. Leere Felder: an dem Tag nicht als Wohnraum vermietet. Inklusivmiete, ' +
+  'Pauschale, separaten Stellplatz und Umsatzsteuer; in einem Monat mit Ein- oder Auszug rechnet das Mietkonto sie anteilig nach Tagen. Leere Felder: an dem Tag nicht als Wohnraum vermietet. Inklusivmiete, ' +
   'Miete mit Stellplatz, eine Miete von 0 € und Einheiten ohne Bewohner zählen nicht im Abstand.'
+
+// Satz unter der Tabelle bei einem archivierten Objekt (C5)
+export const archivedNote = (day: string): string =>
+  `Das Objekt ist archiviert: Die letzte Spalte zeigt den Stand am Tag des Übergangs, ${day.slice(8, 10)}.${day.slice(5, 7)}.${day.slice(0, 4)}.`
 
 export const RENT_HISTORY_CSV_HEADER =
   'Einheit;Zimmer;Fläche (m²);Stichtag;Mieter;Kaltmiete (EUR);Kaltmiete je m² (EUR);Inklusivmiete;Letzte Änderung;Art der letzten Änderung'

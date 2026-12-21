@@ -9,7 +9,7 @@ const sums = (balanceCents: number, count = 1): OverviewSums => ({
 })
 const period = (year: number, balanceCents: number, more: Partial<ResultHistoryPeriod> = {}): ResultHistoryPeriod => ({
   key: `${year}-01`, label: String(year), from: `${year}-01-01`, to: `${year}-12-31`, state: { kind: 'closed', closedAt: `${year + 1}-02-01T09:00:00.000Z` },
-  provisional: false, running: false, sums: { operating: sums(balanceCents), heating: sums(0, 0), total: sums(balanceCents) }, coverageTenths: 1000 + balanceCents / 100, problems: [], ...more,
+  provisional: false, running: false, sums: { operating: sums(balanceCents), heating: sums(0, 0), total: sums(balanceCents) }, coverageTenths: 1000 + balanceCents / 100, problems: [], deviation: null, ...more,
 })
 const cell = (balanceCents: number | null, more: Partial<ResultHistoryCell> = {}): ResultHistoryCell => ({
   entries: [], unsettled: null, operatingCents: balanceCents, heatingCents: null, balanceCents, costsCents: balanceCents === null ? null : 100000, prepaymentCents: null,
@@ -84,4 +84,11 @@ test('Hinweis bei Gewerbe nach Vertrag ohne Norm; Rate aus der heutigen Staffel 
   expect(n?.text).not.toContain('§ 560')
   const today = { ...report, tenants: [{ ...(report.tenants[0] ?? expect.fail('kein Mieter')), cells: [cell(-12000, { monthlySource: 'today' })] }], periods: report.periods.slice(0, 1) }
   expect(tenantLines(today)[0]?.cells[0]?.note.replace(/\s/g, ' ')).toBe('über einer Monatsvorauszahlung (100,00 € laut heutiger Staffel)')
+})
+
+test('Integrationsdurchsicht 0.28 (C1): ein Abschluss, von dem die heutige Rechnung abweicht, nennt es unter dem Zeitraum', () => {
+  const deviation = 'Die heutige Rechnung ergäbe bei einem Mietverhältnis andere Beträge als dieser Abschluss; die Seite Abrechnung zeigt die Abweichung.'
+  const lines = periodLines({ propertyId: 'p', propertyName: 'Haus', today: '2026-03-10', periods: [period(2024, -5000, { deviation }), period(2025, 3000)], tenants: [] })
+  expect(lines[0]?.problems).toEqual([deviation])
+  expect(lines[1]?.problems).toEqual([])
 })

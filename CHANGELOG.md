@@ -32,13 +32,6 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Miete und der Mietrückstand am Jahresende je Mietverhältnis laut Mietkonto, mit Summe. Selbst genutzte Tage zählen
   nicht als Leerstand, Zimmer stehen unter ihrer Wohnung, wie in der Belegung. Die Schätzung geht in keine Steuerzahl
   ein. Zum Ansehen, Drucken und als CSV ([#1108](https://github.com/speedone/mietfuchs/issues/1108)).
-
-### Behoben
-
-- Belegung der Einheiten und Spalte „Stand“ der Wohnungen in den Stammdaten: Ein Zimmer ohne eigenes Mietverhältnis
-  stand als „frei“ da, obwohl seine Wohnung als Ganze
-  vermietet oder selbst genutzt ist. Es heißt jetzt „mit der Wohnung vermietet“ bzw. „mit der Wohnung selbst genutzt“
-  und erscheint nicht mehr unter „Nur freie“ ([#1108](https://github.com/speedone/mietfuchs/issues/1108)).
 - Auswertung „Miete im Verlauf“ (Seite „Auswertungen“, unter „Wo ist Luft bei der Miete?“): je Wohnung die Kaltmiete und
   die Kaltmiete je m² am 1. Januar jedes Jahres und heute, als Diagramm und Tabelle, mit Tag und Art der letzten Änderung
   (Staffel, Index, Erhöhung nach § 558 BGB, Neuvermietung) und dem Abstand der Wohnungen je m²; Zimmer werden nur mit
@@ -57,6 +50,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Steuer dieses Jahres. Die Zahlen sind genau die der
   Seite Steuer im jeweiligen Jahr; Kaufpreis und Finanzierung fließen nicht ein, es ist keine Rendite
   ([#1100](https://github.com/speedone/mietfuchs/issues/1100)).
+
+### Behoben
+
+- Belegung der Einheiten und Spalte „Stand“ der Wohnungen in den Stammdaten: Ein Zimmer ohne eigenes Mietverhältnis
+  stand als „frei“ da, obwohl seine Wohnung als Ganze
+  vermietet oder selbst genutzt ist. Es heißt jetzt „mit der Wohnung vermietet“ bzw. „mit der Wohnung selbst genutzt“
+  und erscheint nicht mehr unter „Nur freie“ ([#1108](https://github.com/speedone/mietfuchs/issues/1108)).
 
 ## [0.27.0] – 2026-12-21
 

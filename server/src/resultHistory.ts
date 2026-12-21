@@ -128,6 +128,7 @@ export async function resultHistoryReport(input: ResultHistoryInput): Promise<Re
     key: period.key, label: part.period?.label ?? period.key, from: period.from, to: period.to, state: part.state,
     provisional: part.state.kind === 'draft', running: part.state.kind === 'draft' && period.to >= input.today,
     sums: part.sums, coverageTenths: coverageOf(part.sums.total.prepaymentCents, part.sums.total.costsCents), problems: part.problems,
+    deviation: part.deviation,
   }))
   // Mietverhältnisse in der Reihenfolge ihres ersten Auftretens; Name und Wohnung aus dem jüngsten Zeitraum
   const names = new Map<string, { tenantName: string; unitName: string }>()
@@ -181,7 +182,7 @@ export function resultHistoryCsv(r: ResultHistoryReport): string {
     const s = p.sums
     lines.push([
       ...head, '', 'Summe', '', money(s.total.costsCents), money(s.total.prepaymentCents), money(s.operating.count > 0 ? s.operating.balanceCents : null),
-      money(s.heating.count > 0 ? s.heating.balanceCents : null), money(s.total.balanceCents), '', coverageText(p.coverageTenths).replace(/ %$/, ''), textField(p.problems.join(' ')),
+      money(s.heating.count > 0 ? s.heating.balanceCents : null), money(s.total.balanceCents), '', coverageText(p.coverageTenths).replace(/ %$/, ''), textField([...p.problems, ...(p.deviation ? [p.deviation] : [])].join(' ')),
     ].join(';'))
   })
   return `\ufeff${lines.join('\r\n')}\r\n`

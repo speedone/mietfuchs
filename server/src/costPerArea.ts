@@ -22,7 +22,8 @@ import { settlementPeriodKeysOf } from './settlementPeriodKeys.ts'
 import type { BillingPeriod, LandlordPart, LandlordReason, PeriodKey, PeriodRules } from '../../shared/types.ts'
 import { GROUP_LABEL, RUNNING_STATE, balanceNote, changeOf, perM2ChangeOf, perM2Cents, percentText, periodNotes, type CostPerAreaCategory, type CostPerAreaGroup, type CostPerAreaPeriod, type CostPerAreaReport } from '../../shared/costPerArea.ts'
 import { CO2_REFUND_CATEGORY } from './calc.ts'
-import { openFrozen } from './frozenStand.ts'
+import { NewerFrozenFormat, openFrozen } from './frozenStand.ts'
+import { TenancyStartMissing } from './snapshot.ts'
 import { euro, textField } from './taxReceipts.ts'
 
 // Was die Auswertung aus einer Abrechnung liest; eine frisch gerechnete (`ComputedSettlement`) ist so eine.
@@ -122,6 +123,8 @@ export const frozenCostPerAreaOf = (raw: unknown) => costsOf(frozenCostSourceOf(
 
 // ---------- Alle Zeiträume eines Objekts ----------
 
+const NO_COSTS: CostPerAreaSource = { totalCostsCents: 0, statements: [], landlord: { totalCents: 0, rows: [] } }
+
 export type CostPerAreaInput = {
   property: { name: string; periodRules?: PeriodRules }
   // Die Kostenpositionen des Objekts (Zeitraum bzw. Heizperiode und Anlage) und die Heizanlagen mit ihrem Rhythmus: Eine
@@ -144,9 +147,19 @@ export function costPerAreaReport(input: CostPerAreaInput): CostPerAreaReport {
     const period = periodOfKey(rules, key)
     if (!period) return []
     const closed = input.closed.find((c) => c.period === key)
-    const costs = costsOf(closed ? frozenCostSourceOf(closed.settlement) : input.compute(period))
+    const frame = { key, label: settlementPeriod(period).label, from: period.from, to: period.to, months: periodMonths(period).length, closed: closed !== undefined, running: period.to >= input.today }
+    let costs: ReturnType<typeof costsOf>
+    try {
+      costs = costsOf(closed ? frozenCostSourceOf(closed.settlement) : input.compute(period))
+    } catch (err) {
+      // Integrationsdurchsicht 0.28 (S3): Ein Zeitraum, der sich nicht rechnen lässt, nennt seinen Grund, statt die ganze
+      // Auswertung scheitern zu lassen (wie „Ergebnisse der Abrechnungen über die Jahre“). Nur Fehler, deren Meldung für den
+      // Nutzer geschrieben ist; alles andere bleibt ein Fehler der Route.
+      if (!(err instanceof NewerFrozenFormat || err instanceof TenancyStartMissing)) throw err
+      return [{ ...frame, ...costsOf(NO_COSTS), areaMissing: null, problem: err.message }]
+    }
     if (costs.totalCents === 0 && costs.categories.length === 0) return []
-    return [{ key, label: settlementPeriod(period).label, from: period.from, to: period.to, months: periodMonths(period).length, closed: closed !== undefined, running: period.to >= input.today, ...costs }]
+    return [{ ...frame, ...costs }]
   })
   return { propertyName: input.property.name, periods }
 }
@@ -165,6 +178,10 @@ export function costPerAreaCsv(report: CostPerAreaReport): string {
     const prev = report.periods[i - 1]
     const head = [textField(p.label), p.from, p.to, p.closed ? 'abgeschlossen' : p.running ? RUNNING_STATE : 'offen']
     const note = periodNotes(prev, p).join(' ')
+    if (p.problem !== undefined) {
+      lines.push([...head, '', '', '', '', '', '', textField(note)].join(';'))
+      return
+    }
     const line = (group: string, category: string, cents: number, perM2: number | null, change: number | null, hint = '') =>
       lines.push([...head, textField(group), textField(category), euro(cents), area(p.areaM2), perM2 === null ? '' : euro(perM2), percent(change), textField(hint)].join(';'))
     for (const c of p.categories) {

@@ -106,8 +106,3 @@ export function surplusYearsCsv(data: SurplusYears, scope: SurplusScope): string
   })
   return `\ufeff${[SURPLUS_CSV_HEADER, ...lines].join('\r\n')}\r\n`
 }
-
-export const surplusCsvFilename = (data: SurplusYears, scope: SurplusScope): string => {
-  const name = scope.kind === 'all' ? 'Alle Objekte' : data.properties.find((p) => p.propertyId === scope.propertyId)?.name ?? 'Objekt'
-  return `Überschuss je Jahr ${name.replace(/[\\/:*?"<>|]/g, '-')}.csv`
-}
