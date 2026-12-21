@@ -22,7 +22,7 @@ const HISTORY: MaintenanceHistory = {
     { year: 2025, ok: false, error: 'Zahlungsdatum fehlt', unpriced: [{ unitId: null, work: { id: 'w3', doneOn: '2025-03-02', kind: 'maintenance', contractor: 'Aufzugsdienst', description: null }, reason: 'running' }] },
     { year: 2026, ok: true, cells: [0, 0, 0], totalCents: 0, fromWorksCents: 0, groups: [], unpriced: [{ unitId: 'u2', work: { id: 'w4', doneOn: '2026-02-01', kind: 'repair', contractor: null, description: null }, reason: 'noCostItem' }], tax: TAX },
   ],
-  average: { fromYear: 2024, toYear: 2024, years: 1, cells: [{ avgCents: 80000, perM2Cents: 1000 }, { avgCents: 0, perM2Cents: 0 }, { avgCents: 60000, perM2Cents: 429 }], total: { avgCents: 140000, perM2Cents: 1000 } },
+  average: { fromYear: 2024, toYear: 2025, years: 1, skipped: [2025], endedIn: null, cells: [{ avgCents: 80000, perM2Cents: 1000 }, { avgCents: 0, perM2Cents: 0 }, { avgCents: 60000, perM2Cents: 429 }], total: { avgCents: 140000, perM2Cents: 1000 } },
 }
 
 test('Pfad je Objekt, CSV mit format', () => {
@@ -71,8 +71,10 @@ test('Aufschlüsselung: je Jahr die Arbeiten mit Positionen, ohne Arbeit, und Ar
   expect(b[1]?.lines.map((l) => l.amount)).toEqual(['ohne Betrag: Kosten unter Betriebskosten'])
 })
 
-test('Mittel als Satz, ausdrücklich ohne Empfehlung; ohne volles Jahr der Grund', () => {
-  expect(nb(averageText(HISTORY))).toBe('Mittel 2024 (1 Jahr): 1.400,00 € je Jahr, 10,00 € je m² und Jahr bei 140 m² Wohnfläche. Ein Anhalt, keine Empfehlung für die Höhe einer Rücklage.')
+test('Mittel als Satz: Obergrenze ohne Empfehlung, übersprungene Jahre und Archivierung genannt, heutige Fläche; ohne volles Jahr der Grund', () => {
+  expect(nb(averageText(HISTORY))).toBe('Mittel 2024 bis 2025 (1 Jahr; 2025 ließ sich nicht rechnen und zählt nicht): 1.400,00 € je Jahr, 10,00 € je m² und Jahr bei 140 m² Fläche (heutige Fläche). Eine Obergrenze, keine Empfehlung für die Höhe einer Rücklage.')
+  const sold = { ...HISTORY, average: { fromYear: 2021, toYear: 2023, years: 3, skipped: [], endedIn: 2023, cells: [], total: { avgCents: 6667, perM2Cents: null } } }
+  expect(nb(averageText(sold))).toBe('Mittel 2021 bis 2023 (3 Jahre; bis zur Archivierung 2023): 66,67 € je Jahr. Eine Obergrenze, keine Empfehlung für die Höhe einer Rücklage.')
   expect(averageText({ ...HISTORY, average: null })).toBe('Ein Mittel gibt es erst mit einem vollen Kalenderjahr.')
 })
 

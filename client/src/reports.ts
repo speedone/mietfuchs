@@ -65,7 +65,7 @@ export const REPORTS: readonly ReportEntry[] = [
   },
   {
     kind: 'report', id: 'maintenance', group: 'kosten', title: 'Instandhaltung je Objekt',
-    text: 'Reparatur, Erneuerung und Wartung je Jahr und Wohnung, mit den Arbeiten und dem Mittel je m² als Anhalt für Rücklagen.',
+    text: 'Nicht umlagefähige Kosten (auch Verwaltung) je Jahr und Wohnung, Mittel je m² als Obergrenze; Wartung in Betriebskosten ohne Betrag.',
     view: 'maintenance', fits: needsUnit,
   },
   {

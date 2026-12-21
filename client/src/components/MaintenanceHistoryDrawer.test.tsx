@@ -28,7 +28,7 @@ const HISTORY: MaintenanceHistory = {
     { year: 2026, ok: true, cells: [0, 0], totalCents: 0, fromWorksCents: 0, groups: [], tax: { ...TAX, amountCents: 0, privateCents: 0, deductibleCents: 0 },
       unpriced: [{ unitId: null, work: { id: 'w2', doneOn: '2026-03-01', kind: 'repair', contractor: 'Hausmeister', description: null }, reason: 'noCostItem' }] },
   ],
-  average: { fromYear: 2025, toYear: 2025, years: 1, cells: [{ avgCents: 80000, perM2Cents: 1000 }, { avgCents: 60000, perM2Cents: 750 }], total: { avgCents: 140000, perM2Cents: 1750 } },
+  average: { fromYear: 2025, toYear: 2025, years: 1, skipped: [], endedIn: null, cells: [{ avgCents: 80000, perM2Cents: 1000 }, { avgCents: 60000, perM2Cents: 750 }], total: { avgCents: 140000, perM2Cents: 1750 } },
 }
 
 let calls: string[] = []
@@ -80,7 +80,10 @@ test('Kachel öffnet das Fenster: Diagramm, je Jahr mit Werbungskosten und Grund
   const cells = within(eg).getAllByRole('cell')
   expect(cells.map((c) => c.getAttribute('data-label'))).toEqual(['Fläche', '2025', '2026', 'Mittel je Jahr', 'je m² und Jahr'])
   expect(text(cells[1] ?? eg)).toBe('800,00 €')
-  expect(text(drawer)).toContain('Ein Anhalt, keine Empfehlung für die Höhe einer Rücklage.')
+  expect(text(drawer)).toContain('Eine Obergrenze, keine Empfehlung für die Höhe einer Rücklage.')
+  // Alle nicht umlagefähigen Kosten zählen, auch Verwaltung; eine als Betriebskosten gebuchte Wartung ohne Betrag
+  expect(text(drawer)).toContain('auch Verwaltung')
+  expect(text(drawer)).toContain('Eine als Betriebskosten gebuchte Wartung steht ohne Betrag.')
   // Die Arbeiten je Jahr, eine ohne Kostenposition ohne Betrag
   expect(text(drawer)).toContain('Reparatur am 10.05.2025 Sanitär Muster')
   expect(text(drawer)).toContain('ohne Betrag: ohne Kostenposition')

@@ -165,7 +165,7 @@ export default function MaintenanceHistoryDrawer({ onClose }: ReportViewProps) {
       <Drawer
         open
         title={MAINTENANCE_TITLE}
-        subtitle="Je Jahr und Wohnung die Kosten für Reparatur, Erneuerung und Wartung, mit den Arbeiten und dem Mittel je m²."
+        subtitle="Je Jahr und Wohnung die nicht umlagefähigen Kosten (Reparatur, Erneuerung, auch Verwaltung) mit den Arbeiten und dem Mittel je m²."
         hint="Esc schließt"
         cancelLabel="Schließen"
         width={1040}

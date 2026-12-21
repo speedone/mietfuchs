@@ -22,9 +22,9 @@ const work = (id: string, doneOn: string, costItemIds: string[], kind: WorkEntry
 })
 const UNITS = [{ id: 'u1', name: 'EG', areaM2: 50 }, { id: 'r1', name: 'Zimmer', areaM2: 12, parentUnitId: 'u1' }]
 
-function history(costItems: CostItem[], works: WorkEntry[], toYear: number, fails: number[] = []) {
+function history(costItems: CostItem[], works: WorkEntry[], toYear: number, fails: number[] = [], archivedOn: string | null = null) {
   return maintenanceHistory({
-    source: null, property: { id: 'p', name: 'Haus' }, units: UNITS, costItems, works, toYear,
+    source: null, property: { id: 'p', name: 'Haus', archivedOn }, units: UNITS, costItems, works, toYear,
     reportOf: (_s, _p, year) => {
       if (fails.includes(year)) throw new Error('Zahlungsdatum fehlt')
       return { expenses: { items: costItems.filter((c) => c.period.startsWith(String(year))).map((c) => item(c)) } }
@@ -40,6 +40,8 @@ test('Jahre: ab der ersten Erhaltung oder Arbeit, führende leere Jahre fehlen, 
   // Die Fläche des Hauses ohne Zimmer (die Wohnung trägt sie schon)
   assert.equal(h.areaM2, 50)
   assert.deepEqual(h.rows.map((r) => r.name), ['EG', 'Zimmer', 'Ganzes Haus'])
+  // Je m² der Wohnung ohne die Fläche ihrer Zimmer (deren Kosten stehen in der Zeile des Zimmers): die Zeilen ergeben das Haus
+  assert.deepEqual(h.rows.map((r) => r.areaM2), [38, 12, 50])
 })
 
 test('Obergrenze: höchstens MAINTENANCE_MAX_YEARS Jahre, das erste gezeigte steht in cappedFrom', () => {
@@ -53,12 +55,12 @@ test('ein Jahr mit Fehler steht mit Satz und zählt nicht im Mittel; eine Arbeit
   const y2024 = h.years.find((y) => y.year === 2024)
   assert.equal(y2024?.ok, false)
   assert.deepEqual(y2024?.unpriced.map((u) => u.reason), ['noCostItem'])
-  assert.deepEqual([h.average?.fromYear, h.average?.toYear, h.average?.years, h.average?.total.avgCents], [2023, 2025, 2, 20000])
+  assert.deepEqual([h.average?.fromYear, h.average?.toYear, h.average?.years, h.average?.total.avgCents, h.average?.skipped], [2023, 2025, 2, 20000, [2024]])
   assert.equal(h.average?.total.perM2Cents, 400)
   const csv = maintenanceHistoryCsv(h)
   assert.match(csv, /\r\n2024;Summe;50;;;;;Reparatur am 01\.02\.2024 \(ohne Betrag: ohne Kostenposition\);Nicht berechnet: Zahlungsdatum fehlt\r\n/)
   assert.match(csv, /Reparatur am 01\.02\.2024 \(ohne Betrag: ohne Kostenposition\)/)
-  assert.match(csv, /\r\nMittel 2023-2025;Summe;50;200,00;;4,00;;;Anhalt, keine Empfehlung für eine Rücklage\r\n$/)
+  assert.match(csv, /\r\nMittel 2023-2025;Summe;50;200,00;;4,00;;;Obergrenze \(auch Verwaltung\), keine Empfehlung für eine Rücklage, ohne 2024 \(nicht berechnet\)\r\n$/)
 })
 
 test('ohne volles Jahr kein Mittel; ohne Erhaltung und Arbeit keine Jahre', () => {
@@ -73,4 +75,28 @@ test('Satz zum Abgleich: leer bei Gleichheit, sonst jeder Grund mit Betrag', () 
   assert.equal(taxNote(same, fmt), '')
   assert.equal(taxNote({ ...same, privateCents: 100, deferredOutCents: 200, carriedInCents: 50, deductibleCents: 250 }, fmt),
     'Werbungskosten 2.5 €: 1 € selbst genutzt, 2 € nach § 82b EStDV in Folgejahre verteilt, 0.5 € verteilt aus Vorjahren dazu.')
+})
+
+test('Mittel: höchstens fünf Kalenderjahre, ein Jahr mit Fehler darin wird übersprungen und genannt, nicht ersetzt', () => {
+  const years = ['2018', '2019', '2020', '2021', '2022', '2023', '2024', '2025']
+  const h = history(years.map((y) => cost(y, y)), [], 2026, [2024])
+  assert.deepEqual([h.average?.fromYear, h.average?.toYear, h.average?.years, h.average?.skipped], [2021, 2025, 4, [2024]])
+})
+
+test('Mittel: Jahre nach der Archivierung (Verkauf) zählen nicht als 0', () => {
+  const h = history([cost('a', '2021'), cost('b', '2022')], [], 2026, [], '2023-06-30')
+  assert.deepEqual([h.average?.fromYear, h.average?.toYear, h.average?.years, h.average?.total.avgCents, h.average?.endedIn], [2021, 2023, 3, 6667, 2023])
+})
+
+test('führende Jahre: ein Jahr nur mit Anteilen verteilter Erhaltung aus Vorjahren bleibt', () => {
+  const dach = cost('dach', '2023')
+  const carried: TaxExpenseItem = item(dach, {
+    costItemId: 'spread:alt:2020', amountCents: 0, deductibleCents: 2500, deferredCents: -2500,
+    spreadFrom: { costItemId: 'alt', outflowYear: 2020, index: 2, of: 3, baseCents: 7500, grossRateCents: 2500, restAfterCents: 2500 },
+  })
+  const h = maintenanceHistory({
+    source: null, property: { id: 'p', name: 'Haus' }, units: UNITS, costItems: [cost('x', '2022'), { ...dach, period: periodKey('2024-01') }], works: [], toYear: 2025,
+    reportOf: (_s, _p, year) => ({ expenses: { items: year === 2023 ? [carried] : year === 2024 ? [item(dach)] : [] } }),
+  })
+  assert.deepEqual(h.years.map((y) => y.year), [2023, 2024, 2025])
 })

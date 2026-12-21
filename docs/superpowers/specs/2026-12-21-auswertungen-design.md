@@ -123,7 +123,10 @@ Zusammenführen sind trivial.
   Seite Steuer centgenau; ein api-Test mit Eigennutzung und § 82b EStDV prüft beides.
 - **Entschieden**: Abweichungen zur Steuer nur mit Grund (selbst genutzt, verbilligte Vermietung, in Folgejahre verteilt,
   aus Vorjahren); Umsatzsteuer und Rechnungs- statt Zahlungsjahr kommen nicht vor, beide lesen dieselben Zeilen. Arbeiten
-  nur zur Aufschlüsselung, nie als Betrag; Prüfungen ohne Erhaltung fehlen. Mittel der letzten höchstens fünf vollen
-  Jahre, je m² über die Fläche der Zeile (Haus: alle Wohnungen ohne Zimmer, Wohnungen nur ihre eigenen Kosten), als
-  Anhalt ohne Empfehlung. Höchstens 30 Jahre.
+  nur zur Aufschlüsselung, nie als Betrag; Prüfungen ohne Erhaltung fehlen. **Verwaltung** (Durchsicht S1): „Nicht
+  umlagefähig“ hat kein verlässliches Merkmal für Verwaltung oder Zinsen (eine Kostenart, eine Gruppe der Anlage V, eine
+  Arbeit ist freiwillig, Freitext wird nicht gedeutet); gezählt wird alles, so gesagt, und das Mittel ist eine Obergrenze.
+  Mittel über die letzten fünf Kalenderjahre vor dem laufenden, ein Jahr mit Fehler übersprungen und genannt, Jahre nach
+  der Archivierung zählen nicht. Je m² mit der heutigen Fläche (Einheiten haben kein Datum); eine Wohnung mit Zimmern ohne
+  deren Fläche, denn die Kosten der Zimmer stehen in deren Zeilen. Ohne Empfehlung. Höchstens 30 Jahre.
 - **Gruppe**: `kosten`; Kachel „Instandhaltung je Objekt“, ab einer Wohnung.

@@ -119,7 +119,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   und Zeilen in [maintenanceHistoryView.ts](src/maintenanceHistoryView.ts)): Baustein `maintenance` in `REPORT_VIEWS`,
   Kachel unter „Was kostet mein Haus?“ (ab einer Wohnung). Lädt `GET /api/maintenance-history` (Server: server/src/CLAUDE.md),
   rechnet nichts: `Chart` gestapelt je Jahr (einer Wohnung zugeordnet, ganzes Haus), Tabelle je Jahr mit Werbungskosten
-  und Satz zur Abweichung (`taxNote`), das Mittel als Satz ohne Empfehlung einer Höhe, Tabelle je Einheit (Spalte je Jahr,
+  und Satz zur Abweichung (`taxNote`), das Mittel als Satz (Obergrenze, auch Verwaltung; übersprungene Jahre, Archivierung, heutige Fläche) ohne Empfehlung einer Höhe, Tabelle je Einheit (Spalte je Jahr,
   Mittel, je m²), je Jahr ein `<details>` mit Arbeiten und Positionen, Arbeiten ohne Betrag mit Grund. Ein Jahr mit Fehler
   bleibt leer, nie 0. Drucken als Portal (`print-maintenance-history` in tenant-overview.css, A4 quer, je Einheit die
   letzten acht Jahre mit Satz, Fall `instandhaltung` in scripts/print-width-views.mjs), CSV vom Server. Primärknopf

@@ -6,8 +6,10 @@
 import type { WorkKind } from './types.ts'
 import { WORK_KIND_LABELS } from './works.ts'
 
-// Eine Einheit der Tabelle: jede Wohnung des Objekts (Zimmer mit ihrer eigenen Fläche), zuletzt „Ganzes Haus“ (`unitId`
-// null, Fläche aller Wohnungen ohne Zimmer, denn die Wohnung trägt ihre Zimmer schon).
+// Eine Einheit der Tabelle: jede Wohnung des Objekts, zuletzt „Ganzes Haus“ (`unitId` null). Fläche heute (Wohnungen haben
+// kein Datum, ab dem es sie gibt): ein Zimmer mit seiner eigenen, eine Wohnung mit Zimmern ohne deren Fläche (die Kosten
+// eines Zimmers stehen in seiner Zeile), „Ganzes Haus“ die Fläche aller Wohnungen samt Zimmern; die Zeilen ergeben so
+// zusammen das Haus.
 export type MaintenanceRow = { unitId: string | null; name: string; areaM2: number }
 
 export type MaintenanceWork = { id: string; doneOn: string; kind: WorkKind; contractor: string | null; description: string | null }
@@ -46,12 +48,16 @@ export type MaintenanceYear =
   }
   | { year: number; ok: false; error: string; unpriced: MaintenanceUnpriced[] }
 
-// Das Mittel der letzten vollen Kalenderjahre (höchstens `MAINTENANCE_AVERAGE_YEARS`, ohne das laufende), je Einheit und
-// gesamt, je Jahr und je m² und Jahr. `null` je m² ohne Fläche.
+// Das Mittel über die letzten `MAINTENANCE_AVERAGE_YEARS` Kalenderjahre vor dem laufenden (ab dem ersten gezeigten), je
+// Einheit und gesamt, je Jahr und je m² und Jahr; `null` je m² ohne Fläche. Ein Jahr darin, das sich nicht rechnen ließ,
+// zählt nicht und steht in `skipped` (es wird nicht durch ein älteres ersetzt). Ist das Objekt archiviert (etwa verkauft),
+// endet das Fenster mit dem Jahr der Archivierung (`endedIn`); spätere Jahre zählen nicht als 0.
 export type MaintenanceAverage = {
   fromYear: number
   toYear: number
   years: number
+  skipped: number[]
+  endedIn: number | null
   cells: { avgCents: number; perM2Cents: number | null }[]
   total: { avgCents: number; perM2Cents: number | null }
 }
@@ -91,7 +97,9 @@ export function workLabel(w: Pick<MaintenanceWork, 'kind' | 'doneOn' | 'contract
 export const MAINTENANCE_AVERAGE_YEARS = 5
 export const MAINTENANCE_MAX_YEARS = 30
 
-export const MAINTENANCE_NOTE = 'Gezählt wird die Erhaltung aus „Kosten je Wohnung“ im Jahr der Zahlung, wie in der Steuer. Das Mittel je m² ist ein Anhalt, keine Empfehlung für die Höhe einer Rücklage.'
+// „Nicht umlagefähig“ hat kein Merkmal, das Verwaltung oder Zinsen von Erhaltung trennt (dieselbe Kostenart, dieselbe Gruppe
+// der Anlage V, eine Arbeit ist freiwillig): Gezählt wird alles, das Mittel ist deshalb eine Obergrenze.
+export const MAINTENANCE_NOTE = 'Gezählt werden die nicht umlagefähigen Kosten und Entnahmen aus der Erhaltungsrücklage im Jahr der Zahlung, wie in „Kosten je Wohnung“ und der Steuer, auch Verwaltung und Zinsen. Je m² mit der heutigen Fläche. Das Mittel je m² ist deshalb eine Obergrenze, keine Empfehlung für die Höhe einer Rücklage. Eine als Betriebskosten gebuchte Wartung steht ohne Betrag.'
 
 export const UNPRICED_LABELS: Record<MaintenanceUnpricedReason, string> = {
   noCostItem: 'ohne Kostenposition',

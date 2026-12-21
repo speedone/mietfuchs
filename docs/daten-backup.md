@@ -246,13 +246,16 @@ der Zahlung, nach Fläche wird nichts verteilt), je Einheit und zusammen. Die Sp
 
 `Jahr;Einheit;Fläche (m²);Erhaltung (EUR);davon aus Arbeiten (EUR);je m² (EUR);Werbungskosten Erhaltung (EUR);Arbeiten;Hinweis`
 
-Je Jahr eine Zeile je Wohnung, dann `Ganzes Haus` (Fläche aller Wohnungen ohne Zimmer) und `Summe`. `je m²` ist der Betrag
-durch die Fläche der Zeile, leer ohne Fläche. `Werbungskosten Erhaltung` steht nur in der Zeile `Summe`: die abziehbaren
+Gezählt werden alle nicht umlagefähigen Kosten, auch Verwaltung und Zinsen, denn Mietfuchs kann sie nicht von Reparaturen
+trennen; eine als Betriebskosten gebuchte Wartung steht ohne Betrag. Je Jahr eine Zeile je Wohnung, dann `Ganzes Haus` und
+`Summe`. `Fläche` ist die heutige: eine Wohnung mit Zimmern ohne deren Fläche (die Zimmer haben eigene Zeilen), `Ganzes
+Haus` und `Summe` die aller Wohnungen. `je m²` ist der Betrag durch die Fläche der Zeile, leer ohne Fläche. `Werbungskosten Erhaltung` steht nur in der Zeile `Summe`: die abziehbaren
 Werbungskosten der Erhaltung laut Seite Steuer; weichen sie ab, nennt `Hinweis` den Grund (selbst genutzt, verbilligte
 Vermietung, nach § 82b EStDV verteilt). `Arbeiten` nennt die eingetragenen Arbeiten (Art, Tag, Ausführender), eine ohne
 Betrag mit dem Grund. Ein Jahr, das sich nicht rechnen lässt, steht nur als `Summe` mit dem Grund in `Hinweis`. Am Ende
-das Mittel der letzten vollen Jahre (`Mittel <von>-<bis>`, höchstens fünf, ohne das laufende) je Einheit und `Summe`,
-ein Anhalt und keine Empfehlung für eine Rücklage. Die Datei heißt `Instandhaltung <Objekt>.csv`. Neue Spalten kommen nur
+das Mittel der letzten fünf Kalenderjahre vor dem laufenden (`Mittel <von>-<bis>`) je Einheit und `Summe`, eine
+Obergrenze und keine Empfehlung für eine Rücklage; ein Jahr mit Fehler darin und Jahre nach der Archivierung zählen nicht,
+`Hinweis` nennt sie. Die Datei heißt `Instandhaltung <Objekt>.csv`. Neue Spalten kommen nur
 am Ende dazu; der Wortlaut in `Arbeiten` und `Hinweis` ist Anzeige und nicht Teil der Zusage.
 
 ### Müllmeldung als CSV (Seite Stammdaten, Reiter „Wohnungen“, oben rechts „Müllmeldung …“, „Als CSV exportieren“)

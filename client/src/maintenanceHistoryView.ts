@@ -92,8 +92,10 @@ export function averageText(h: MaintenanceHistory): string {
   const a = h.average
   if (!a) return 'Ein Mittel gibt es erst mit einem vollen Kalenderjahr.'
   const span = a.fromYear === a.toYear ? String(a.fromYear) : `${a.fromYear} bis ${a.toYear}`
-  const area = a.total.perM2Cents === null ? '' : `, ${fmtEuro(a.total.perM2Cents)} je m² und Jahr bei ${AREA_FORMAT.format(h.areaM2)} m² Wohnfläche`
-  return `Mittel ${span} (${a.years} ${a.years === 1 ? 'Jahr' : 'Jahre'}): ${fmtEuro(a.total.avgCents)} je Jahr${area}. Ein Anhalt, keine Empfehlung für die Höhe einer Rücklage.`
+  const skipped = a.skipped.length === 0 ? '' : `; ${a.skipped.join(', ')} ${a.skipped.length === 1 ? 'ließ' : 'ließen'} sich nicht rechnen und ${a.skipped.length === 1 ? 'zählt' : 'zählen'} nicht`
+  const ended = a.endedIn === null ? '' : `; bis zur Archivierung ${a.endedIn}`
+  const area = a.total.perM2Cents === null ? '' : `, ${fmtEuro(a.total.perM2Cents)} je m² und Jahr bei ${AREA_FORMAT.format(h.areaM2)} m² Fläche (heutige Fläche)`
+  return `Mittel ${span} (${a.years} ${a.years === 1 ? 'Jahr' : 'Jahre'}${skipped}${ended}): ${fmtEuro(a.total.avgCents)} je Jahr${area}. Eine Obergrenze, keine Empfehlung für die Höhe einer Rücklage.`
 }
 
 export const cappedText = (h: MaintenanceHistory): string => (h.cappedFrom === null ? '' : `Gezeigt ab ${h.cappedFrom}; ältere Jahre fehlen hier.`)

@@ -27,7 +27,7 @@ const UNPRICED_KINDS: readonly WorkEntry['kind'][] = ['maintenance', 'repair', '
 
 type Input<S> = {
   source: S
-  property: Pick<Property, 'id' | 'name'>
+  property: Pick<Property, 'id' | 'name'> & { archivedOn?: string | null }
   units: readonly Pick<Unit, 'id' | 'name' | 'areaM2' | 'parentUnitId'>[]
   costItems: readonly CostItem[]
   works: readonly WorkEntry[]
@@ -65,7 +65,10 @@ export function maintenanceHistory<S>(input: Input<S>): MaintenanceHistory {
   const costById = new Map(costItems.map((c) => [c.id, c]))
   const computed: MaintenanceYear[] = []
   let rows: MaintenanceRow[] | null = null
-  const unitArea = new Map(units.map((u) => [u.id, u.areaM2]))
+  // Eine Wohnung mit Zimmern ohne deren Fläche (nie unter 0)
+  const roomArea = new Map<string, number>()
+  for (const u of units) if (u.parentUnitId) roomArea.set(u.parentUnitId, (roomArea.get(u.parentUnitId) ?? 0) + u.areaM2)
+  const unitArea = new Map(units.map((u) => [u.id, Math.max(0, Math.round((u.areaM2 - (roomArea.get(u.id) ?? 0)) * 100) / 100)]))
   const houseArea = units.filter((u) => !u.parentUnitId).reduce((a, u) => a + u.areaM2, 0)
   const priced = new Set<string>()
 
@@ -109,7 +112,7 @@ export function maintenanceHistory<S>(input: Input<S>): MaintenanceHistory {
       computed.push({ year, ok: true, cells, totalCents: cells.reduce((a, c) => a + c, 0), fromWorksCents, groups, unpriced: [], tax: taxOf(report) })
     }
   }
-  const shownRows = rows ?? [...units.map((u) => ({ unitId: u.id, name: u.name, areaM2: u.areaM2 })), { unitId: null, name: WHOLE_HOUSE, areaM2: houseArea }]
+  const shownRows = rows ?? [...units.map((u) => ({ unitId: u.id, name: u.name, areaM2: unitArea.get(u.id) ?? 0 })), { unitId: null, name: WHOLE_HOUSE, areaM2: houseArea }]
 
   // Arbeiten ohne Betrag, im Jahr ihres Tags
   for (const w of works) {
@@ -122,11 +125,12 @@ export function maintenanceHistory<S>(input: Input<S>): MaintenanceHistory {
   }
   for (const y of computed) y.unpriced.sort((a, b) => byDay(a.work, b.work))
 
-  const first = computed.findIndex((y) => !y.ok || y.totalCents !== 0 || y.unpriced.length > 0)
+  // Ein Jahr zählt ab einem Betrag, einer Arbeit, einem Fehler oder einem Anteil verteilter Erhaltung aus Vorjahren
+  const first = computed.findIndex((y) => !y.ok || y.totalCents !== 0 || y.unpriced.length > 0 || y.tax.carriedInCents !== 0 || y.tax.deductibleCents !== 0)
   const shown = first === -1 ? [] : computed.slice(first)
   return {
     propertyId: property.id, propertyName: property.name, toYear, cappedFrom, areaM2: houseArea, rows: shownRows, years: shown,
-    average: averageOf(shown, shownRows, houseArea, toYear),
+    average: averageOf(shown, shownRows, houseArea, toYear, yearOf(property.archivedOn)),
   }
 }
 
@@ -149,9 +153,15 @@ function taxOf(report: YearReport): MaintenanceTax {
 
 const perM2 = (cents: number, area: number): number | null => (area > 0 ? Math.round(cents / area) : null)
 
-// Das Mittel der letzten vollen Jahre (vor dem laufenden), nur gerechnete Jahre ab dem ersten gezeigten
-function averageOf(years: readonly MaintenanceYear[], rows: readonly MaintenanceRow[], houseArea: number, toYear: number): MaintenanceAverage | null {
-  const full = years.filter((y): y is Extract<MaintenanceYear, { ok: true }> => y.ok && y.year < toYear).slice(-MAINTENANCE_AVERAGE_YEARS)
+// Das Mittel über die letzten `MAINTENANCE_AVERAGE_YEARS` Kalenderjahre vor dem laufenden, ab dem ersten gezeigten Jahr und
+// höchstens bis zum Jahr der Archivierung; Jahre mit Fehler darin zählen nicht und werden genannt
+function averageOf(years: readonly MaintenanceYear[], rows: readonly MaintenanceRow[], houseArea: number, toYear: number, endedIn: number | null): MaintenanceAverage | null {
+  const firstShown = years[0]?.year
+  if (firstShown === undefined) return null
+  const last = Math.min(toYear - 1, endedIn ?? toYear - 1)
+  const from = Math.max(firstShown, toYear - MAINTENANCE_AVERAGE_YEARS)
+  const window = years.filter((y) => y.year >= from && y.year <= last)
+  const full = window.filter((y): y is Extract<MaintenanceYear, { ok: true }> => y.ok)
   const firstYear = full[0]
   const lastYear = full[full.length - 1]
   if (!firstYear || !lastYear) return null
@@ -161,7 +171,11 @@ function averageOf(years: readonly MaintenanceYear[], rows: readonly Maintenance
     return { avgCents: Math.round(sum / n), perM2Cents: perM2(sum / n, row.areaM2) }
   })
   const total = full.reduce((a, y) => a + y.totalCents, 0)
-  return { fromYear: firstYear.year, toYear: lastYear.year, years: n, cells, total: { avgCents: Math.round(total / n), perM2Cents: perM2(total / n, houseArea) } }
+  return {
+    fromYear: Math.min(firstYear.year, window[0]?.year ?? firstYear.year), toYear: Math.max(lastYear.year, window[window.length - 1]?.year ?? lastYear.year), years: n,
+    skipped: window.filter((y) => !y.ok).map((y) => y.year), endedIn: endedIn !== null && endedIn < toYear ? endedIn : null,
+    cells, total: { avgCents: Math.round(total / n), perM2Cents: perM2(total / n, houseArea) },
+  }
 }
 
 const area = (m2: number): string => String(Math.round(m2 * 100) / 100).replace('.', ',')
@@ -171,6 +185,12 @@ const cut = (cents: number | null): string => (cents === null ? '' : euro(cents)
 // Einheit und „Summe“ (mit den Werbungskosten der Erhaltung und dem Satz zum Abgleich), am Ende das Mittel. Die Kopfzeile
 // fällt ab 1.0 unter die Zusage (#447, export-zusage.test.ts).
 export const MAINTENANCE_CSV_HEADER = 'Jahr;Einheit;Fläche (m²);Erhaltung (EUR);davon aus Arbeiten (EUR);je m² (EUR);Werbungskosten Erhaltung (EUR);Arbeiten;Hinweis'
+
+const averageNote = (a: MaintenanceAverage): string => [
+  'Obergrenze (auch Verwaltung), keine Empfehlung für eine Rücklage',
+  a.skipped.length > 0 ? `ohne ${a.skipped.join(', ')} (nicht berechnet)` : '',
+  a.endedIn !== null ? `bis zur Archivierung ${a.endedIn}` : '',
+].filter((t) => t !== '').join(', ')
 
 export function maintenanceHistoryCsv(h: MaintenanceHistory): string {
   const lines: string[] = []
@@ -199,7 +219,7 @@ export function maintenanceHistoryCsv(h: MaintenanceHistory): string {
       const c = avg.cells[i]
       lines.push([label, textField(row.name), area(row.areaM2), c ? euro(c.avgCents) : '', '', cut(c?.perM2Cents ?? null), '', '', ''].join(';'))
     })
-    lines.push([label, 'Summe', area(h.areaM2), euro(avg.total.avgCents), '', cut(avg.total.perM2Cents), '', '', 'Anhalt, keine Empfehlung für eine Rücklage'].join(';'))
+    lines.push([label, 'Summe', area(h.areaM2), euro(avg.total.avgCents), '', cut(avg.total.perM2Cents), '', '', textField(averageNote(avg))].join(';'))
   }
   return `\ufeff${[MAINTENANCE_CSV_HEADER, ...lines].join('\r\n')}\r\n`
 }
