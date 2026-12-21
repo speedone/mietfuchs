@@ -254,5 +254,22 @@ test('Sprung zu „Mieterhöhungen im Überblick“: Reiter Mietverhältnisse un
   )
   await screen.findAllByRole('tab', undefined, SLOW)
   expect(screen.queryByRole('dialog', { name: /Mieterhöhungen im Überblick/ })).toBeNull()
-  expect(done).not.toHaveBeenCalled()
+  // #1099 C1: ohne Knopf gibt es kein Fenster; der Sprung wird trotzdem verbraucht und hängt nicht
+  await waitFor(() => expect(done).toHaveBeenCalled())
+})
+
+// #1099 C1: Ohne Wohnung fehlen „Belegung ansehen“ und „Müllmeldung …“; der Sprung wird verbraucht, kein Fenster öffnet sich.
+test('Sprung zu „Belegung“ oder „Müllmeldung“ ohne Wohnung: kein Fenster, der Sprung hängt nicht', async () => {
+  for (const drawer of ['occupancy', 'wasteReport'] as const) {
+    const done = vi.fn()
+    render(
+      <PeriodProvider><PropertyProvider><UIProvider>
+        <Stammdaten units={[]} tenancies={[]} settings={null} reload={async () => {}} focus={{ kind: 'drawer', drawer }} onFocusDone={done} />
+      </UIProvider></PropertyProvider></PeriodProvider>,
+    )
+    await screen.findAllByRole('tab', undefined, SLOW)
+    await waitFor(() => expect(done).toHaveBeenCalled())
+    expect(screen.queryByRole('dialog')).toBeNull()
+    cleanup()
+  }
 })
