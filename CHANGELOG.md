@@ -6,6 +6,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- Mieterhöhungen im Überblick: Die Tabelle passt ins Fenster. „Stand“ steht direkt nach dem Mieter statt abgeschnitten
+  am rechten Rand; fehlen Angaben oder ist eine Erhöhung ausgeschlossen, stehen der Grund und was fehlt in einer breiten
+  Zelle statt der drei leeren Spalten, und derselbe Grund steht nicht mehr doppelt da. Die Fläche steht unter der
+  Wohnung ([#1098](https://github.com/speedone/mietfuchs/issues/1098)).
+
 ## [0.27.0] – 2026-12-21
 
 ### Hinzugefügt

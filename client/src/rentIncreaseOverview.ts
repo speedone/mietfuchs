@@ -109,6 +109,17 @@ export function overviewViewRows(rows: readonly RentIncreaseOverviewRow[], minim
   })
 }
 
+// #1098: Was in einer Zeile ohne Ergebnis statt Zugang, Kappungsgrenze und Mehrbetrag steht, in einer Zelle über die drei
+// Spalten; der Stand nennt dann nur sein Wort. Bei diesen Ständen sagt der Grund für die Gruppe dasselbe noch einmal.
+export const SAID_BY_STATUS: ReadonlySet<RentIncreaseOverviewRow['status']> = new Set(['missing', 'excluded', 'open'])
+export function whyText(r: OverviewViewRow): string[] {
+  if (r.status === 'missing') {
+    return [`Es fehlen: ${r.needs.map((n) => NEED_LABELS[n]).join(', ')}.`, 'Ergänzen Sie sie am Mietverhältnis oder im Fenster „Mieterhöhung“.', ...r.statusNotes.slice(1)]
+  }
+  if (r.status === 'open') return ['Kein neuer Betrag, solange dieses Verlangen offen ist.', ...r.statusNotes]
+  return r.statusNotes.length > 0 ? r.statusNotes : ['Eine Erhöhung ist nicht möglich.']
+}
+
 // Größenklassen wie in der Tabelle der Wohnungen: nur Wohnungen mit Fläche, keine Zimmer.
 const classified = (r: OverviewViewRow): boolean => !r.room && (r.unitKind === null || r.unitKind === 'wohnung') && r.areaM2 > 0
 

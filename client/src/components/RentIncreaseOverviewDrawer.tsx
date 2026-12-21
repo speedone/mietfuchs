@@ -15,7 +15,7 @@ import type { RentIncreaseOverview, RentIncreaseOverviewRow } from '../types'
 import { monthLabel } from '../monthText'
 import { perM2Text, INCLUSIVE_NOTE } from '../unitTable'
 import {
-  capNote, comparisonCents, groupSelectable, groupSelectionProblem, increaseText, MINIMUM_STORAGE_KEY, minimumCents, minimumProblem, overviewSpec, overviewViewRows, readMinimum, type OverviewViewRow,
+  capNote, comparisonCents, SAID_BY_STATUS, whyText, groupSelectable, groupSelectionProblem, increaseText, MINIMUM_STORAGE_KEY, minimumCents, minimumProblem, overviewSpec, overviewViewRows, readMinimum, type OverviewViewRow,
 } from '../rentIncreaseOverview'
 import { useTableView } from '../useTableView'
 import { keepPresent, selectionState, toggleAll, toggleFile } from '../inboxSelection'
@@ -116,43 +116,59 @@ export default function RentIncreaseOverviewDrawer({ comparisonText, onCompariso
           aria-label={reason ? `${r.tenantName}, ${r.unitName}: nicht für eine Gruppe. ${reason}` : `${r.tenantName}, ${r.unitName} für eine Gruppe auswählen`} />
       </label>
     )
+    // #1098: Ohne Ergebnis (Angaben fehlen, ausgeschlossen, Indexmiete, Verlangen offen) blieben Zugang, Kappungsgrenze und
+    // Mehrbetrag leer und der Grund stand als schmale Säule ganz rechts; dann steht er in einer Zelle über diese drei Spalten.
+    const result = r.status === 'now' || r.status === 'later' || r.status === 'notAbove'
+    const why = whyText(r)
+    // Der Grund für die Gruppe nur, wenn er nicht dasselbe sagt wie der Stand (vorher stand er doppelt da)
+    const groupNote = reason && !SAID_BY_STATUS.has(r.status) ? `Nicht für eine Gruppe: ${reason}` : null
     return (
       <tr key={r.key} {...view.rowProps(r.key)}>
         {all && <td data-label="Objekt">{select}{r.propertyName}</td>}
-        <td data-label="Wohnung">{!all && select}{r.unitName}</td>
-        <td className="num" data-label="Fläche">{r.areaM2 > 0 ? fmtArea(r.areaM2) : ''}</td>
+        <td data-label="Wohnung">
+          {!all && select}{r.unitName}
+          {r.areaM2 > 0 && <div className="muted cell-sub">{fmtArea(r.areaM2)}</div>}
+        </td>
         <td data-label="Mieter">{r.tenantName}</td>
+        <td data-label="Stand" className="whitespace-normal">
+          <strong>{r.statusLabel}</strong>
+          {result && r.statusNotes.map((n) => <div key={n} className="muted cell-sub">{n}</div>)}
+          {/* #1044 Durchsicht S5: warum die Zeile nicht in eine Gruppe kann, sichtbar und nicht nur am Kästchen */}
+          {groupNote && <div className="muted cell-sub no-print">{groupNote}</div>}
+        </td>
         <td className="num" data-label="Kaltmiete">
           {r.rentTodayCents !== null ? fmtEuro(r.rentTodayCents) : <span className="muted">nicht erfasst</span>}
           {r.inclusive && <div className="muted cell-sub">{INCLUSIVE_NOTE}</div>}
         </td>
         <td className="num" data-label="Kaltmiete je m²">{perM2Text(r.perM2Cents)}</td>
         <td data-label="Unverändert seit">{r.currentSince ? fmtDate(r.currentSince) : ''}</td>
-        <td data-label="Frühester Zugang">
-          {(r.status === 'now' || r.status === 'later') && (
-            <>
-              {r.status === 'now' ? 'heute' : fmtDate(r.receivedOn)}
-              {r.effectiveFrom && <div className="muted cell-sub">{`wirksam ab ${monthLabel(r.effectiveFrom)}`}</div>}
-            </>
-          )}
-        </td>
-        <td className="num" data-label="Kappungsgrenze">
-          {r.cap ? fmtEuro(r.cap.limitCents) : ''}
-          {r.cap && <div className="muted cell-sub">{capNote(r)}</div>}
-          {/* Ohne Vergleichsmiete ist der Spielraum der Mehrbetrag selbst (Durchsicht): nur mit ihr eigens genannt */}
-          {withComparison && r.cap && r.headroomCents !== null && r.headroomCents > 0 && <div className="muted cell-sub">{`Spielraum ${fmtEuro(r.headroomCents)}`}</div>}
-          {r.cap && r.cap.modernizationCents > 0 && <div className="muted cell-sub">{`mit Modernisierung ${fmtEuro(r.cap.modernizationCents)}`}</div>}
-        </td>
-        <td className="num" data-label="Mehrbetrag">
-          {amount.main}
-          {amount.sub && <div className="muted cell-sub">{amount.sub}</div>}
-        </td>
-        <td data-label="Stand" className="whitespace-normal">
-          {r.statusLabel}
-          {r.statusNotes.map((n) => <div key={n} className="muted cell-sub">{n}</div>)}
-          {/* #1044 Durchsicht S5: warum die Zeile nicht in eine Gruppe kann, sichtbar und nicht nur am Kästchen */}
-          {reason && <div className="muted cell-sub no-print">{`Nicht für eine Gruppe: ${reason}`}</div>}
-        </td>
+        {result ? (
+          <>
+            <td data-label="Frühester Zugang">
+              {(r.status === 'now' || r.status === 'later') && (
+                <>
+                  {r.status === 'now' ? 'heute' : fmtDate(r.receivedOn)}
+                  {r.effectiveFrom && <div className="muted cell-sub">{`wirksam ab ${monthLabel(r.effectiveFrom)}`}</div>}
+                </>
+              )}
+            </td>
+            <td className="num" data-label="Kappungsgrenze">
+              {r.cap ? fmtEuro(r.cap.limitCents) : ''}
+              {r.cap && <div className="muted cell-sub">{capNote(r)}</div>}
+              {/* Ohne Vergleichsmiete ist der Spielraum der Mehrbetrag selbst (Durchsicht): nur mit ihr eigens genannt */}
+              {withComparison && r.cap && r.headroomCents !== null && r.headroomCents > 0 && <div className="muted cell-sub">{`Spielraum ${fmtEuro(r.headroomCents)}`}</div>}
+              {r.cap && r.cap.modernizationCents > 0 && <div className="muted cell-sub">{`mit Modernisierung ${fmtEuro(r.cap.modernizationCents)}`}</div>}
+            </td>
+            <td className="num" data-label="Mehrbetrag">
+              {amount.main}
+              {amount.sub && <div className="muted cell-sub">{amount.sub}</div>}
+            </td>
+          </>
+        ) : (
+          <td colSpan={3} data-label="Warum kein Betrag" className="whitespace-normal">
+            {why.map((n) => <div key={n}>{n}</div>)}
+          </td>
+        )}
         <td className="actions no-print">
           <button type="button" className="btn small secondary" onClick={() => onOpen(r)}
             aria-label={`Mieterhöhung für ${r.tenantName}, ${r.unitName}${elsewhere ? `, wechselt zu „${r.propertyName}“` : ''}`}>
@@ -167,7 +183,7 @@ export default function RentIncreaseOverviewDrawer({ comparisonText, onCompariso
   const empty = data !== null && data.rows.length === 0
   return (
     <Drawer open title="Mieterhöhungen im Überblick" subtitle={all ? 'Alle Objekte, Stand heute.' : 'Dieses Objekt, Stand heute.'}
-      hint="Esc schließt" cancelLabel="Schließen" width={1040} onClose={onClose} value={VIEW_ONLY}>
+      hint="Esc schließt" cancelLabel="Schließen" width={1180} onClose={onClose} value={VIEW_ONLY}>
       <p className="muted fine">
         Je laufendem Mietverhältnis: ab wann eine Erhöhung bis zur Vergleichsmiete frühestens geht, die{' '}
         <Term id="rentCap">Kappungsgrenze</Term> und was darüber noch möglich ist. Die Übersicht nimmt an, dass alle Änderungen der Kaltmiete mit ihrer Art
@@ -213,15 +229,14 @@ export default function RentIncreaseOverviewDrawer({ comparisonText, onCompariso
                   <tr>
                     {all && <SortHeader view={view} column="property">Objekt</SortHeader>}
                     <SortHeader view={view} column="unit">Wohnung</SortHeader>
-                    <SortHeader view={view} column="area" className="num">Fläche</SortHeader>
                     <SortHeader view={view} column="tenant">Mieter</SortHeader>
+                    <SortHeader view={view} column="status">Stand</SortHeader>
                     <SortHeader view={view} column="rent" className="num">Kaltmiete</SortHeader>
                     <SortHeader view={view} column="perM2" className="num"><span className="sr-only">Kaltmiete</span>{' '}je m²</SortHeader>
                     <SortHeader view={view} column="since">Unverändert seit</SortHeader>
                     <SortHeader view={view} column="earliest">Frühester Zugang</SortHeader>
                     <SortHeader view={view} column="cap" className="num">Kappungs{'\u00ad'}grenze</SortHeader>
                     <SortHeader view={view} column="increase" className="num">Mehrbetrag</SortHeader>
-                    <SortHeader view={view} column="status">Stand</SortHeader>
                     <th className="no-print"><span className="sr-only">Aktion</span></th>
                   </tr>
                 </thead>

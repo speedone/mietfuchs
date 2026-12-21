@@ -135,3 +135,33 @@ test('#1067 Durchsicht: Die Kappungsgrenze nennt ihren Satz; der Spielraum steht
   expect(row.textContent).toContain('Vergleichsmiete nicht geprüft')
   expect(within(drawer).getByRole('button', { name: 'Unverändert seit' })).toBeTruthy()
 })
+
+test('#1098 Lesbar: „Stand“ direkt nach dem Mieter, ohne Ergebnis eine breite Zelle mit dem Grund, kein doppelter Satz', async () => {
+  const missing: RentIncreaseOverviewRow = {
+    ...ROW, tenancyId: 't2', unitId: 'u2', unitName: 'OG', tenantName: 'Ben Kurz', status: 'missing', needs: ['rentKind', 'exclusion'],
+    cap: null, increaseCents: null, effectiveFrom: null,
+  }
+  const garage: RentIncreaseOverviewRow = {
+    ...ROW, tenancyId: 't3', unitId: 'u3', unitName: 'Garage 1', areaM2: 0, tenantName: 'Carl Wagen', status: 'excluded',
+    reason: 'Die Einheit ist ein Stellplatz.', cap: null, increaseCents: null, effectiveFrom: null,
+  }
+  rows = [ROW, missing, garage]
+  renderPage([TENANCY, { ...TENANCY, id: 't2', unitId: 'u1', tenantName: 'Ben Kurz' }])
+  fireEvent.click(await screen.findByRole('button', { name: 'Mieterhöhungen im Überblick' }, SLOW))
+  const drawer = await screen.findByRole('dialog', { name: /Mieterhöhungen im Überblick/ }, SLOW)
+  await within(drawer).findByText('Ben Kurz', undefined, SLOW)
+  const heads = within(drawer).getAllByRole('columnheader').map((h) => h.textContent?.replace(/[↕↑↓]/g, '').trim())
+  expect(heads.indexOf('Stand')).toBe(heads.indexOf('Mieter') + 1)
+  expect(heads).not.toContain('Fläche')
+  const line = (name: string) => within(drawer).getByText(name).closest('tr') as HTMLTableRowElement
+  // Mit Ergebnis: Zugang, Kappungsgrenze und Mehrbetrag in eigenen Zellen; die Fläche steht unter der Wohnung
+  expect(line('Erika Mustermann').querySelector('td[colspan]')).toBeNull()
+  expect(line('Erika Mustermann').textContent).toContain('60 m²')
+  // Ohne Ergebnis: eine Zelle über die drei Spalten mit dem, was fehlt, und dem Weg
+  const why = line('Ben Kurz').querySelector('td[colspan="3"]')
+  expect(why?.textContent).toContain('Es fehlen: Art der Miete, Ausschluss von Erhöhungen.')
+  expect(line('Ben Kurz').textContent?.match(/Art der Miete/g)?.length).toBe(1)
+  expect(line('Garage 1').querySelector('td[colspan="3"]')?.textContent).toContain('Die Einheit ist ein Stellplatz.')
+  expect(line('Garage 1').textContent?.match(/Stellplatz/g)?.length).toBe(1)
+  expect(line('Garage 1').textContent).not.toContain('Nicht für eine Gruppe')
+})

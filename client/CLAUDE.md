@@ -663,7 +663,7 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   lässt, steht mit seinem Satz da, die übrigen bleiben.
 - **Mieterhöhungen im Überblick** (#1067, [RentIncreaseOverviewDrawer.tsx](src/components/RentIncreaseOverviewDrawer.tsx), Texte
   und Filter in [rentIncreaseOverview.ts](src/rentIncreaseOverview.ts)): sekundär oben rechts im Reiter „Mietverhältnisse“
-  (nur mit Mietverhältnis), Seitenfenster 1040 px mit Tabelle aus #1051 (`useTableView` `mieterhoehungen`, Umfang
+  (nur mit Mietverhältnis), Seitenfenster 1180 px mit Tabelle aus #1051 („Stand“ nach dem Mieter, ohne Ergebnis der Grund über drei Spalten, `whyText`, #1098) (`useTableView` `mieterhoehungen`, Umfang
   „Objekte“ ab zwei Objekten). Rechnet nichts: `GET /api/rent-increase-overview` (Server: server/src/CLAUDE.md,
   Mieterhöhung). „Vergleichsmiete je m² für die Übersicht“ hält Stammdaten (nicht gemerkt, gilt bis zum Neuladen),
   „Nur ab … € Mehrbetrag im Monat“ ist Ansicht, gemerkt (`MINIMUM_STORAGE_KEY`), Vorgabe leer. „Mieterhöhung“ je Zeile
