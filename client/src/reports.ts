@@ -40,7 +40,7 @@ type ReportBase = {
 // Ein Sprung in eine vorhandene Ansicht. `where` nur, wenn sich der Ort nicht aus dem Ziel ergibt (Cockpit „Alle Objekte“).
 export type ReportLink = ReportBase & { kind: 'link'; target: NavTarget; focus?: JumpTarget; where?: string }
 // Die Kennungen der neuen Auswertungen, je eine mit Baustein in REPORT_VIEWS (reportViews.tsx).
-export type ReportViewId = 'surplus' | 'costPerM2' | 'rentHistory' | 'vacancy' | 'resultHistory'
+export type ReportViewId = 'surplus' | 'costPerM2' | 'rentHistory' | 'vacancy' | 'resultHistory' | 'maintenance'
 // Eine neue Auswertung mit eigenem Baustein (reportViews.tsx), geöffnet aus ihrer Kachel.
 export type ReportView<V extends string = ReportViewId> = ReportBase & { kind: 'report'; view: V }
 export type ReportEntry = ReportLink | ReportView
@@ -62,6 +62,11 @@ export const REPORTS: readonly ReportEntry[] = [
     kind: 'link', id: 'costsByUnit', group: 'kosten', title: 'Kosten je Wohnung',
     text: 'Betriebskosten und Erhaltung je Wohnung im Kalenderjahr, als Diagramm und Tabelle.',
     target: 'kosten:wohnungen', fits: needsUnit,
+  },
+  {
+    kind: 'report', id: 'maintenance', group: 'kosten', title: 'Instandhaltung je Objekt',
+    text: 'Nicht umlagefähige Kosten (auch Verwaltung) je Jahr und Wohnung, Mittel je m² als Obergrenze; Wartung in Betriebskosten ohne Betrag.',
+    view: 'maintenance', fits: needsUnit,
   },
   {
     kind: 'link', id: 'tenantResults', group: 'abrechnung', title: 'Ergebnis je Mieter',

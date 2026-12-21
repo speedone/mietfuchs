@@ -119,7 +119,7 @@ nächsten Abschnitt, welche Umgebungsvariablen unter
 
 ## Exporte und ihre Form
 
-Mietfuchs gibt Daten an zwölf Stellen als Datei heraus, die du mit anderen Programmen weiterverarbeiten
+Mietfuchs gibt Daten an dreizehn Stellen als Datei heraus, die du mit anderen Programmen weiterverarbeiten
 kannst. Für sie gilt die Zusage „Exportformate ändern sich nicht ohne Vorwarnung“; alles andere, was
 Mietfuchs speichert oder druckt (PDF, Belegmappe, die Dateien im Datenordner), ist kein Exportformat.
 Das Backup-ZIP fällt unter die Zusage zu den Daten.
@@ -251,6 +251,26 @@ durch die Tage des Jahres; `Zeiträume` die freien Tage als `TT.MM.JJJJ bis TT.M
 entgangene Kaltmiete ist eine Schätzung zur zuletzt vereinbarten Kaltmiete und keine Zahl der Steuer. Die Datei heißt
 `leerstand-und-mietausfall-<Objekt>-<Jahr>.csv`. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` ist
 Anzeige und nicht Teil der Zusage.
+
+### Instandhaltung als CSV (Seite „Auswertungen“, „Instandhaltung je Objekt“, „Als CSV exportieren“)
+
+Für das gewählte Objekt je Kalenderjahr die Erhaltung aus „Kosten je Wohnung“ (Spalte `Erhaltung und Reparatur`, im Jahr
+der Zahlung, nach Fläche wird nichts verteilt), je Einheit und zusammen. Die Spalten:
+
+`Jahr;Einheit;Fläche (m²);Erhaltung (EUR);davon aus Arbeiten (EUR);je m² (EUR);Werbungskosten Erhaltung (EUR);Arbeiten;Hinweis`
+
+Gezählt werden alle nicht umlagefähigen Kosten, auch Verwaltung und Zinsen, denn Mietfuchs kann sie nicht von Reparaturen
+trennen; eine als Betriebskosten gebuchte Wartung steht ohne Betrag. Je Jahr eine Zeile je Wohnung, dann `Ganzes Haus` und
+`Summe`. `Fläche` ist die heutige: eine Wohnung mit Zimmern ohne deren Fläche (die Zimmer haben eigene Zeilen), `Ganzes
+Haus` und `Summe` die aller Wohnungen, anders als bei „Betriebskosten je m²“, das je Zeitraum die Fläche der Abrechnung
+nimmt. `je m²` ist der Betrag durch die Fläche der Zeile, leer ohne Fläche. `Werbungskosten Erhaltung` steht nur in der Zeile `Summe`: die abziehbaren
+Werbungskosten der Erhaltung laut Seite Steuer; weichen sie ab, nennt `Hinweis` den Grund (selbst genutzt, verbilligte
+Vermietung, nach § 82b EStDV verteilt). `Arbeiten` nennt die eingetragenen Arbeiten (Art, Tag, Ausführender), eine ohne
+Betrag mit dem Grund. Ein Jahr, das sich nicht rechnen lässt, steht nur als `Summe` mit dem Grund in `Hinweis`. Am Ende
+das Mittel der letzten fünf Kalenderjahre vor dem laufenden (`Mittel <von>-<bis>`) je Einheit und `Summe`, eine
+Obergrenze und keine Empfehlung für eine Rücklage; ein Jahr mit Fehler darin und Jahre nach der Archivierung zählen nicht,
+`Hinweis` nennt sie. Die Datei heißt `instandhaltung-<Objekt>.csv`. Neue Spalten kommen nur
+am Ende dazu; der Wortlaut in `Arbeiten` und `Hinweis` ist Anzeige und nicht Teil der Zusage.
 
 ### Müllmeldung als CSV (Seite Stammdaten, Reiter „Wohnungen“, oben rechts „Müllmeldung …“, „Als CSV exportieren“)
 
