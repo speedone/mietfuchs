@@ -346,6 +346,8 @@ export async function readTenancies(db: Executor): Promise<Tenancy[]> {
     ...(t.letterSalutation === null ? {} : { letterSalutation: t.letterSalutation }),
     iban: orUndefined(t.iban),
     contractDate: orUndefined(t.contractDate),
+    // Tag der Rückgabe (#1071); nur mit gültigem Wert, die db.json kennt das Feld nicht (keine Bedingung in der Tabelle).
+    ...(typeof t.returnedOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.returnedOn) ? { returnedOn: t.returnedOn } : {}),
     // Mitteilung nach § 5d Abs. 4 CO2KostAufG (Heizung PR 18); nur mit Wert, die db.json kennt das Feld nicht.
     ...(t.halfSplitNoticeOn === null ? {} : { halfSplitNoticeOn: t.halfSplitNoticeOn }),
     // An Angehörige vermietet (#96 PR 2); nur „ja“, die db.json kennt das Feld nicht.

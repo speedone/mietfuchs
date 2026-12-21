@@ -358,6 +358,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0157_kleinreparatur_zahlung_verschoben': '078f475a12e77eb979f02db9007b6709c4455fa99554ed975ea70a9e6f1fef6f',
   '0158_sonstige_forderungen': '19b692025d61ac3c45d501b8a2f5529948f318f3167bc0fbb5588ac7c49d5b64',
   '0159_kaution_forderung': '11b0c07e74c1737541d1464a2bdc75f95357bad43169c06aaf3c36b8c727acc4',
+  // Tag der Rückgabe der Wohnung (#1071): Beginn der Verjährung nach § 548 BGB.
+  '0160_rueckgabe_wohnung': 'e934e6ce000338f5fd40883a1d3d919c288f91829b1c184e14c929615b69560f',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

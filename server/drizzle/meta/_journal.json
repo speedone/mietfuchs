@@ -1121,6 +1121,13 @@
       "when": 1797713574944,
       "tag": "0159_kaution_forderung",
       "breakpoints": true
+    },
+    {
+      "idx": 160,
+      "version": "6",
+      "when": 1797896108087,
+      "tag": "0160_rueckgabe_wohnung",
+      "breakpoints": true
     }
   ]
 }

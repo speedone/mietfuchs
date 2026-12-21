@@ -1,0 +1,1 @@
+ALTER TABLE `tenancies` ADD `returned_on` text;

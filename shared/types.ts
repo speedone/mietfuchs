@@ -260,6 +260,10 @@ export type Tenancy = {
   personHistory: PersonEntry[]
   start: string
   end: string | null
+  // Tag, an dem der Vermieter die Wohnung zurückerhalten hat (#1071): Beginn der Verjährung von Ersatzansprüchen wegen
+  // Veränderung oder Verschlechterung (§ 548 Abs. 1 Satz 2 BGB), auch vor dem Mietende. Fehlt er, gilt das Mietende.
+  // Keine Rechnung außer der Verjährung liest ihn.
+  returnedOn?: string
   prepayments: PrepaymentEntry[]
   prepaymentOverrides: Record<string, number> // Zeitraum ('JJJJ-MM', #208) → tatsächlich gezahlter Betrag
   // Die Heizvorauszahlung, getrennt von den übrigen (Heizung PR 5, Entwurf 3.1, 5.3): Bei getrennter
@@ -1053,6 +1057,21 @@ export type TenantClaimView = {
   // Mietrückstand aus einem anderen Programm, seit das Objekt ein Mietkonto führt: Der Rückstand kommt aus dem Mietkonto,
   // diese Forderung zählt in keiner Summe mehr (offen 0) und steht nur noch zum Löschen da.
   superseded?: true
+  // Verjährung (#1071, shared/claimLimitation.ts): nur, solange etwas offen ist und die Forderung zählt.
+  limitation?: ClaimLimitation
+}
+// Wann eine Forderung gegen den Mieter verjährt (#1071), gerechnet in shared/claimLimitation.ts. `return`: Ersatzanspruch
+// wegen Veränderung oder Verschlechterung der Mietsache, sechs Monate ab Rückgabe (§ 548 Abs. 1 BGB). `regular`: drei Jahre
+// ab Schluss des Jahres der Entstehung (§§ 195, 199 Abs. 1 BGB). `either`: je nachdem, ob die Forderung den Zustand der
+// Wohnung betrifft; beide Daten. `returnFrom`: Beginn nach § 548 Abs. 1 Satz 2 BGB, der eingetragene Tag der Rückgabe
+// (`returnBasis` `returned`), sonst das Mietende (`end`); `null` ohne beides. `regularUntil` nur bei `either`. Ohne Hemmung
+// und Neubeginn (§§ 203, 204, 212 BGB), also das früheste Ende.
+export type ClaimLimitation = {
+  rule: 'return' | 'regular' | 'either'
+  returnFrom: string | null
+  returnBasis: 'returned' | 'end' | null
+  returnUntil: string | null
+  regularUntil: string | null
 }
 // Zahlungen der Art „Forderung“, deren Ziel es nicht (mehr) gibt (Position gelöscht, Zuordnung entfernt). Sie bleiben
 // gebucht; die Seite bittet, sie einer Forderung zuzuordnen.

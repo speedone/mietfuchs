@@ -299,3 +299,35 @@ test('Unterlagen (#1083): GET /api/archive liefert die Forderungen aller Objekte
     await s.stop()
   }
 })
+
+test('Verjährung (#1071): § 548 BGB ab dem Tag der Rückgabe, sonst ab dem Mietende; nur solange offen', async () => {
+  const s = await startServer()
+  try {
+    const { tenancy } = await tenancyIn(s)
+    const claim = await post<StoredTenantClaim>(s, '/api/tenant-claims', { tenancyId: tenancy.id, kind: 'damage', date: '2026-05-10', amountCents: 25000, reason: 'Brandfleck' })
+    const running = await viewOf(s, claim.id)
+    assert.equal(running.limitation?.rule, 'return')
+    assert.equal(running.limitation?.returnUntil, null, 'vor der Rückgabe beginnt die Frist nicht')
+
+    await put<Tenancy>(s, `/api/tenancies/${tenancy.id}`, { end: '2026-06-30' })
+    assert.equal((await viewOf(s, claim.id)).limitation?.returnUntil, '2026-12-30', 'ohne Tag der Rückgabe ab dem Mietende')
+    const returned = await put<Tenancy>(s, `/api/tenancies/${tenancy.id}`, { returnedOn: '2026-06-20' })
+    assert.equal(returned.returnedOn, '2026-06-20')
+    const view = await viewOf(s, claim.id)
+    assert.equal(view.limitation?.returnBasis, 'returned')
+    assert.equal(view.limitation?.returnUntil, '2026-12-20')
+
+    for (const [value, text] of [['20.06.2026', /Rückgabe/], ['2024-12-31', /Rückgabe.*vor dem Einzug|Einzug/]] as const) {
+      const res = await raw(s, 'PUT', `/api/tenancies/${tenancy.id}`, { returnedOn: value })
+      assert.equal(res.status, 400, value)
+      assert.match(await errorText(res), text)
+    }
+    const cleared = await put<Tenancy>(s, `/api/tenancies/${tenancy.id}`, { returnedOn: null })
+    assert.equal(cleared.returnedOn, undefined, 'leer heißt keine Angabe')
+
+    await post<Payment>(s, '/api/payments', { tenancyId: tenancy.id, date: '2026-07-01', amountCents: 25000, kind: 'tenantClaim', designatedClaim: view.designation })
+    assert.equal((await viewOf(s, claim.id)).limitation, undefined, 'beglichen: keine Verjährung mehr zu nennen')
+  } finally {
+    await s.stop()
+  }
+})
