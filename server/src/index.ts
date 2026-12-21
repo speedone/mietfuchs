@@ -33,7 +33,8 @@ import { markPaidRequestOf, markPaidTitle, markPaidToken, markPaidWrites, planMa
 import { taxOverview } from './taxOverview.ts'
 import { surplusYears, surplusYearsCsv } from './surplusYears.ts'
 import { surplusCsvFilename, type SurplusScope } from '../../shared/surplusYears.ts'
-import { vacancyCsv, vacancyCsvFilename, vacancyReport } from './vacancy.ts'
+import { vacancyCsv, vacancyReport } from './vacancy.ts'
+import { vacancyFilename } from '../../shared/vacancy.ts'
 import { ledgerStatementsFor, ledgerStatementsOfYear } from './ledgerStatements.ts'
 import { ClosedAtUnreadable } from './absorbedPrepayments.ts'
 import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor, TenancyStartMissing, wayOf, type Snapshot } from './snapshot.ts'
@@ -4880,22 +4881,20 @@ app.get('/api/vacancy/:year', async (req, res) => {
   if (year < 1950 || year > Number(day.slice(0, 4))) throw new RouteProblem(400, 'Das Jahr liegt in der Zukunft oder ist ungültig.')
   const format: unknown = req.query.format ?? 'json'
   if (format !== 'json' && format !== 'csv') return res.status(400).json({ error: 'Das Format ist „json“ oder „csv“ (Angabe format).' })
-  const report = await readData(async (db) => {
-    const stock = await readStock(db)
-    const propertyId = await propertyOf(db, req)
-    const property = stock.properties.find((p) => p.id === propertyId)
-    if (!property) throw new RouteProblem(404, 'Dieses Objekt gibt es nicht (mehr).')
-    let ledger: RentLedger | { error: string }
-    try {
-      ledger = rentLedgerOfStock(stock, propertyId, year, day)
-    } catch (e) {
-      if (!(e instanceof TenancyStartMissing)) throw e
-      ledger = { error: e.message }
-    }
-    return vacancyReport({ property, units: stock.units, tenancies: stock.tenancies, year, today: day, ledger })
-  })
+  // In der Schlange nur lesen; gerechnet wird danach, damit Leerstand und Mietkonto andere Anfragen nicht aufhalten (wie #1100)
+  const { stock, propertyId } = await readData(async (db) => ({ propertyId: await propertyOf(db, req), stock: await readStock(db) }))
+  const property = stock.properties.find((p) => p.id === propertyId)
+  if (!property) return res.status(404).json({ error: 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
+  let ledger: RentLedger | { error: string }
+  try {
+    ledger = rentLedgerOfStock(stock, propertyId, year, day)
+  } catch (e) {
+    if (!(e instanceof TenancyStartMissing)) throw e
+    ledger = { error: e.message }
+  }
+  const report = vacancyReport({ property, units: stock.units, tenancies: stock.tenancies, year, today: day, ledger })
   if (format === 'csv') {
-    res.attachment(vacancyCsvFilename(report))
+    res.attachment(vacancyFilename(report))
     return res.type('text/csv; charset=utf-8').send(vacancyCsv(report))
   }
   res.json(report)

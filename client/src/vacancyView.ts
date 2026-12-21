@@ -3,13 +3,13 @@
 // hier nur Texte für Tabelle, Blatt und Kopf.
 import { fmtEuro } from './api'
 import { withProperty } from './property'
-import { dayText, spansText, tenthsText, type VacancyReport } from '../../shared/vacancy.ts'
+import { dayText, spansText, tenthsText, vacancyFilename, type VacancyReport } from '../../shared/vacancy.ts'
 
 export const vacancyPath = (propertyId: string | undefined, year: number, format: 'json' | 'csv' = 'json'): string =>
   withProperty(`/api/vacancy/${year}${format === 'csv' ? '?format=csv' : ''}`, propertyId)
 
-export const vacancyFilename = (r: Pick<VacancyReport, 'propertyName' | 'year'>): string =>
-  `Leerstand und Mietausfall ${r.propertyName} ${r.year}.csv`
+// Der Name der Datei steht in shared/vacancy.ts, weil die Route denselben nennt
+export { vacancyFilename }
 
 export type VacancyUnitRow = {
   key: string

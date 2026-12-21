@@ -7,6 +7,8 @@
 //   der Steuer oder Abrechnung ein.
 // - Der Mietrückstand ist der mahnfähige des Mietkontos des Jahres (shared/rentArrears.ts), wie im Cockpit, Stand heute.
 
+import { fileNamePart } from './exportNames.ts'
+
 export type VacancySpan = { from: string; to: string }
 
 // Die zuletzt vereinbarte Kaltmiete, mit der geschätzt wurde: die des Mietverhältnisses, das zuletzt vor dem freien Tag
@@ -60,6 +62,11 @@ export const VACANCY_NOTE = 'Die entgangene Kaltmiete ist eine Schätzung zur zu
 export const tenthsText = (tenths: number): string => `${Math.floor(tenths / 10)},${tenths % 10}`
 
 // TT.MM.JJJJ; die freien Zeiträume als „01.07.2025 bis 31.12.2025“, durch Komma getrennt (Fenster, Blatt und Datei)
+// Der Name der CSV-Datei (Integrationsdurchsicht 0.28): wie die Müllmeldung `leerstand-und-mietausfall-<Objekt>-<Jahr>.csv`.
+// Hier, weil Route und Fenster denselben nennen.
+export const vacancyFilename = (r: Pick<VacancyReport, 'propertyName' | 'year'>): string =>
+  `leerstand-und-mietausfall-${fileNamePart(r.propertyName, 'objekt')}-${r.year}.csv`
+
 export const dayText = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
 export const spansText = (spans: readonly VacancySpan[]): string =>
   spans.map((s) => (s.from === s.to ? dayText(s.from) : `${dayText(s.from)} bis ${dayText(s.to)}`)).join(', ')

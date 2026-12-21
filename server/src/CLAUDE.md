@@ -3739,7 +3739,8 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   Sie geht in keine Zahl der Steuer oder Abrechnung ein. **Rückstand laut Mietkonto**: `rentLedgerOfStock` des Jahres
   mit dem Tag heute (derselbe Stand wie `GET /api/rentledger/:year`, Stichtag `arrearsAsOf` = dessen `asOf`), je Mietverhältnis `ledgerArrears` (shared/rentArrears.ts, dieselbe
   Regel wie das Cockpit); `TenancyStartMissing` steht als `arrearsError`, der Leerstand bleibt. CSV `VACANCY_CSV_HEADER`
-  in der Zusage (export-zusage.test.ts, docs/daten-backup.md). Tests: vacancy.test.ts, api-leerstand.test.ts
+  in der Zusage (export-zusage.test.ts, docs/daten-backup.md), Dateiname `vacancyFilename` (shared/vacancy.ts). In der
+  Schlange wird nur gelesen, gerechnet danach (wie #1100). Tests: vacancy.test.ts, api-leerstand.test.ts
   (centgenau gegen das Mietkonto).
 
 ### Steuer (Anlage V)
