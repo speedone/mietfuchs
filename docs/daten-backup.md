@@ -119,7 +119,7 @@ nächsten Abschnitt, welche Umgebungsvariablen unter
 
 ## Exporte und ihre Form
 
-Mietfuchs gibt Daten an sieben Stellen als Datei heraus, die du mit anderen Programmen weiterverarbeiten
+Mietfuchs gibt Daten an zehn Stellen als Datei heraus, die du mit anderen Programmen weiterverarbeiten
 kannst. Für sie gilt die Zusage „Exportformate ändern sich nicht ohne Vorwarnung“; alles andere, was
 Mietfuchs speichert oder druckt (PDF, Belegmappe, die Dateien im Datenordner), ist kein Exportformat.
 Das Backup-ZIP fällt unter die Zusage zu den Daten.
@@ -262,6 +262,32 @@ Eine Zeile je Einheit mit der Personenzahl als ganzer Zahl je Monat (0, wenn nie
 dem Grund, etwa `frei: 01.2025 bis 03.2025` oder `Personenzahl fehlt: 05.2025`. Unter den Einheiten eines Eingangs steht eine Zeile
 `Summe Eingang`, am Ende `Alle Eingänge` mit `Summe gesamt`. Die Datei heißt `muellmeldung-<Objekt>-<Jahr>.csv`.
 Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Vermerk` ist Anzeige und nicht Teil der Zusage.
+
+### Überschuss je Jahr als CSV (Seite „Auswertungen“, „Überschuss je Objekt über die Jahre“, „Als CSV exportieren“)
+
+Je Kalenderjahr mit Vermietung die Zahlen der Seite Steuer (Anlage V) für ein Objekt oder die Summe aller Objekte, wie das
+Fenster sie zeigt, ab dem ersten Jahr mit einem Betrag. Die Spalten:
+
+`Jahr;Objekt;Einnahmen (EUR);Werbungskosten (EUR);Überschuss (EUR);Veränderung zum Vorjahr (EUR);Veränderung zum Vorjahr (%);Hinweis`
+
+`Einnahmen` nach Zeile 32, `Werbungskosten` die abziehbaren, `Überschuss` die Differenz. Die Veränderung steht nur, wenn
+das unmittelbar vorige Jahr eine Zeile hat; die Prozentangabe mit einer Nachkommastelle, bezogen auf den Betrag des
+Vorjahres, und nur, wenn er nicht 0 ist. `Objekt` ist der Name des Objekts oder `Alle Objekte`. Ein Jahr, dessen Bericht
+nicht zu rechnen ist, steht ohne Beträge mit dem Grund in `Hinweis`; in der Summe aller Objekte nennt `Hinweis` die
+Objekte, die darin fehlen. Die Datei heißt `Überschuss je Jahr <Objekt oder Alle Objekte>.csv`. Neue Spalten kommen nur
+am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige und nicht Teil der Zusage.
+
+### Miete im Verlauf als CSV (Seite Auswertungen, Kachel „Miete im Verlauf“, „Als CSV exportieren“)
+
+Je Objekt die Kaltmiete jeder Wohnung am 1. Januar jedes Jahres und heute. Die Spalten:
+
+`Einheit;Zimmer;Fläche (m²);Stichtag;Mieter;Kaltmiete (EUR);Kaltmiete je m² (EUR);Inklusivmiete;Letzte Änderung;Art der letzten Änderung`
+
+Eine Zeile je Wohnung und Stichtag, an dem sie vermietet war (Stichtag als `TT.MM.JJJJ`); an einem Tag ohne
+Mietverhältnis fehlt die Zeile, es gibt keine Zeile mit 0. `Zimmer` und `Inklusivmiete` sind `ja` oder `nein`. Ohne
+eingetragene Stufe der Kaltmiete bleiben die beiden Beträge leer. `Letzte Änderung` und ihre Art stehen nur in der Zeile
+von heute. Der Abstand der Wohnungen je m² steht nur in der Ansicht. Die Datei heißt `miete-im-verlauf-<Objekt>.csv`.
+Neue Spalten kommen nur am Ende dazu; der Wortlaut der Art ist Anzeige und nicht Teil der Zusage.
 
 ### Belege für die Steuer (Seiten Steuer und Unterlagen, ZIP)
 

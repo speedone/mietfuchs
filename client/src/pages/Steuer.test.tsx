@@ -1015,6 +1015,22 @@ test('Gesamtsicht: Fehler beim Abruf steht in der Karte', async () => {
   expect(screen.getByText(/Summe der Einnahmen/i)).toBeTruthy()
 })
 
+test('Gesamtsicht als Sprungziel (#1100, aus „Überschuss je Objekt über die Jahre“): die Karte wird hervorgehoben', async () => {
+  const properties = [OBJEKT('p', 'Objekt'), OBJEKT('q', 'Haus B')]
+  vi.stubGlobal('fetch', async (url: string) => {
+    const body = url === '/api/properties' ? properties : url.startsWith('/api/tax/overview') ? GESAMT() : REPORT()
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+  })
+  const done = vi.fn()
+  render(<PeriodProvider><PropertyProvider><Steuer settings={null} focus={{ kind: 'section', section: 'taxOverview' }} onFocusDone={done} /></PropertyProvider></PeriodProvider>)
+  const heading = await screen.findByRole('heading', { name: `Alle Objekte ${JAHR}` })
+  const card = heading.closest('section') ?? expect.unreachable('Karte')
+  expect(card.getAttribute('data-jump')).toBe('taxOverview')
+  expect(card.classList.contains('no-print')).toBe(true)
+  await waitFor(() => expect(card.classList.contains('focus-target')).toBe(true))
+  expect(done).toHaveBeenCalled()
+})
+
 test('Gesamtsicht: der Sprung wechselt in das Objekt und lädt dessen Steuerübersicht', async () => {
   vi.stubGlobal('scrollTo', () => {})
   await zeige(REPORT(), 'ist', 'mfh', {}, GESAMT())

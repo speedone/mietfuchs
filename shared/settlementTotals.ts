@@ -11,7 +11,7 @@
 // Brief (die Rechnungen ohne die Gegenbuchungen), der Vermieteranteil sind seine Teile ohne sie, und die Mieter tragen
 // unverändert den Rest. Die Summe der Rechnungen bleibt als `invoicesCents` (abgeflossen ist sie, so zählt die Steuer).
 // Gerechnet wird nur aus `landlordParts`; eine Abrechnung ohne sie (vor #142 abgeschlossen) zeigt wie bisher die Rechnungen.
-import type { LandlordReason, Settlement } from './types.ts'
+import type { LandlordPart, LandlordReason, Statement } from './types.ts'
 
 // Was beim Vermieter steht, aber keine Last des Zeitraums ist (Durchsicht A1), in drei Gruppen:
 //   - Gegenbuchungen der Überträge: `fuelCarry` (Teil einer Rechnung aus oder für eine andere Heizperiode, Bestand „aus
@@ -26,7 +26,8 @@ import type { LandlordReason, Settlement } from './types.ts'
 // (`co2Share`), § 5a (`gmodgShare`) und die Erstattung an einen Selbstversorger (`co2Refund`) sind Lasten des Vermieters.
 const CARRY_REASONS: readonly LandlordReason[] = ['fuelCarry', 'stockRemaining']
 const RELIEF_REASONS: readonly LandlordReason[] = ['fuelClosedPeriod', 'fuelEstimateDiff']
-const isCarry = (p: { reason: LandlordReason; cents: number }): boolean =>
+// Auch für die Auswertung „Betriebskosten je m²“ (#1101, server/src/costPerArea.ts), die dieselben Teile je Kostenart abzieht.
+export const isCarry = (p: { reason: LandlordReason; cents: number }): boolean =>
   CARRY_REASONS.includes(p.reason) || (RELIEF_REASONS.includes(p.reason) && p.cents < 0)
 
 export type SettlementTotals = {
@@ -48,7 +49,13 @@ export type SettlementTotals = {
   vatCents?: number
 }
 
-export function settlementTotals(s: Pick<Settlement, 'totalCostsCents' | 'landlord'> & Partial<Pick<Settlement, 'statements'>>): SettlementTotals {
+// Gelesen werden nur die Felder unten; so nimmt die Funktion auch eine Abrechnung, die aus einem Stand gelesen ist (#1101).
+export type TotalsSource = {
+  totalCostsCents: number
+  landlord: { totalCents: number; rows: readonly { costItemId: string; landlordParts?: readonly LandlordPart[] }[] }
+  statements?: readonly Pick<Statement, 'charge'>[]
+}
+export function settlementTotals(s: TotalsSource): SettlementTotals {
   let counter = 0
   let stockCounter = 0
   for (const r of s.landlord.rows) {
