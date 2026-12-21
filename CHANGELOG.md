@@ -14,6 +14,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mieter“, „Belegung“ oder „Mieterhöhungen im Überblick“ gleich öffnet. Was für Ihren Bestand nichts ergibt, fehlt
   („Ergebnis aller Objekte“ bei einem Objekt) oder nennt, was noch fehlt
   ([#1099](https://github.com/speedone/mietfuchs/issues/1099)).
+- Auswertung „Instandhaltung je Objekt“ (Seite „Auswertungen“, unter „Was kostet mein Haus?“): je Jahr und je Wohnung
+  sowie für das ganze Haus die nicht umlagefähigen Kosten (Reparatur, Erneuerung, auch Verwaltung und Zinsen) wie die
+  Erhaltung in „Kosten je Wohnung“, aufgeschlüsselt nach den Arbeiten aus „Ausstattung & Wartung“; eine als Betriebskosten
+  gebuchte Wartung steht ohne Betrag. Daneben die Werbungskosten der Steuer mit dem Grund jeder Abweichung und das Mittel
+  der letzten fünf Jahre je m² als Obergrenze, ohne Empfehlung für die Höhe einer Rücklage. Als Diagramm
+  und Tabelle, zum Drucken und als CSV ([#1110](https://github.com/speedone/mietfuchs/issues/1110)).
 - Auswertung „Ergebnisse der Abrechnungen über die Jahre“ (Seite „Auswertungen“, unter „Was ergibt die Abrechnung?“):
   je Mieter und Abrechnungszeitraum Nachzahlung oder Guthaben, Betriebs- und Heizkosten getrennt, wie „Ergebnis je
   Mieter“ sie zeigt; abgeschlossene Abrechnungen wie abgeschlossen, offene als vorläufig. Je Zeitraum die Summe und welcher

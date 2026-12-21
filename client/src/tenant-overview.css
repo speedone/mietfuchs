@@ -190,3 +190,29 @@
      Leerzeichen vor €); sonst passen fünf Zeiträume nicht in die Breite (Druckbreite, Fall ergebnisse-ueber-die-jahre). */
   .result-history-print .result-history-table td > .nowrap { white-space: normal; }
 }
+
+/* Instandhaltung je Objekt (#1110, MaintenanceHistoryDrawer.tsx): dasselbe Muster, eigenes Blatt
+   `print-maintenance-history`, A4 quer (`MAINTENANCE_PRINT_CSS`): je Jahr, je Einheit (Spalte je Jahr) und je Jahr die
+   Arbeiten. Beträge brechen nie um (`.nowrap`), Arbeiten und Sätze an Wortgrenzen. Die Zeile „Summe“ steht abgesetzt. */
+.maintenance-history-print { display: none; }
+.maintenance-unit-table .maintenance-sum th, .maintenance-unit-table .maintenance-sum td { border-top: 2px solid var(--line); font-weight: var(--weight-strong); }
+@media print {
+  body.print-maintenance-history > #root, body.print-maintenance-history dialog { display: none !important; }
+  body.print-maintenance-history .maintenance-history-print { display: block; font-size: 8.5pt; color: var(--text); }
+  .maintenance-history-print h2 { font-size: 14pt; margin: 0 0 var(--space-1); }
+  .maintenance-history-print h3 { font-size: 10pt; margin: var(--space-3) 0 var(--space-1); break-after: avoid; }
+  .maintenance-history-print .overview-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-3); }
+  .maintenance-history-print .overview-head > div { display: flex; gap: var(--space-1); }
+  .maintenance-history-print .overview-head dt { font-weight: var(--weight-strong); }
+  .maintenance-history-print .overview-head dt::after { content: ':'; }
+  .maintenance-history-print .overview-head dd { margin: 0; }
+  /* Die Tabellen erben die 8,5 pt des Blatts, nicht die Größe des Bildschirms; mit schmalem Innenabstand passen acht
+     Jahre, Mittel und je m² in die Breite (Druckbreite, Fall instandhaltung). */
+  .maintenance-history-print table { width: 100%; border-collapse: collapse; margin: 0 0 var(--space-3); font-size: inherit; }
+  .maintenance-history-print th, .maintenance-history-print td { border: 1px solid var(--text); padding: 0.8mm 0.7mm; text-align: left; vertical-align: top; }
+  .maintenance-history-print tbody th { overflow-wrap: anywhere; }
+  .maintenance-history-print th.num, .maintenance-history-print td.num { text-align: right; }
+  .maintenance-history-print th { background: none; color: var(--text); }
+  .maintenance-history-print tr { break-inside: avoid; page-break-inside: avoid; }
+  .maintenance-history-print thead { display: table-header-group; }
+}

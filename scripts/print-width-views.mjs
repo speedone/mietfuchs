@@ -825,6 +825,44 @@ export const PRINT_VIEWS = [
     },
   },
   {
+    name: 'instandhaltung',
+    label: 'Instandhaltung je Objekt, A4 quer (Seite Auswertungen)',
+    // #1110: Erhaltung über neun Jahre (im Druck je Einheit die letzten acht, mit Satz), Beträge im Tausenderbereich, eine
+    // Position mit zwei Arbeiten und langem Ausführenden, eine Arbeit ohne Kostenposition, das lange Wort als Name einer
+    // Wohnung. Eigenes Objekt, damit Lindenweg bleibt, wie es ist.
+    landscape: true,
+    async setup(api, ids, stock) {
+      const { YEAR } = stock
+      const house = await createHouse(api, {
+        name: 'Erhaltweg 4', address: 'Erhaltweg 4, 12345 Musterstadt', flats: [
+          { name: `Wohnung ${LONG_WORD}`, areaM2: 96.5, floor: 'EG', tenant: 'Familie Becker-Schmidt', start: '2017-01-01', prepay: 25000, rent: 98000 },
+          { name: 'OG', areaM2: 74, floor: '1. OG', tenant: 'Merve Aksoy', start: '2017-01-01', prepay: 20000, rent: 69500 },
+        ],
+      })
+      const units = await api.get(`/api/units${house.q}`)
+      const flat = units.find((u) => u.name.startsWith('Wohnung')) ?? units[0]
+      const cost = (body) => api.post(`/api/costItems${house.q}`, { key: 'area', category: 'Nicht umlagefähig', ...body })
+      for (let year = YEAR - 8; year <= YEAR; year++) await cost({ year, description: `Kleinreparaturen ${year}`, amountCents: 145000 + (year % 3) * 23050 })
+      const bad = await cost({ year: YEAR - 1, description: `Badsanierung ${LONG_WORD}`, amountCents: 1849990, key: 'direct', directUnitId: flat.id, vendor: 'Sanitär- und Heizungsbau Musterfirma GmbH' })
+      const contractor = 'Sanitär- und Heizungsbau Musterfirma GmbH'
+      await api.post(`/api/works${house.q}`, { unitId: flat.id, kind: 'repair', doneOn: `${YEAR - 1}-03-14`, contractor, costItemIds: [bad.id] })
+      await api.post(`/api/works${house.q}`, { unitId: flat.id, kind: 'renewal', doneOn: `${YEAR - 1}-04-02`, contractor, costItemIds: [bad.id] })
+      await api.post(`/api/works${house.q}`, { unitId: null, kind: 'maintenance', doneOn: `${YEAR}-02-10`, contractor: 'Dachdecker Schmidt', costItemIds: [] })
+      ids.instandhaltung = house.id
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.instandhaltung, 'Erhaltweg 4')
+      await navigate(page, 'Auswertungen')
+      const tile = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Instandhaltung je Objekt', level: 3 }) })
+      await clickButton(tile, /^Ansehen/, 'Knopf „Ansehen“ an der Kachel „Instandhaltung je Objekt“')
+      const sheet = await drawer(page, 'Instandhaltung je Objekt')
+      await shown(sheet.locator('table').first(), 'Tabelle im Fenster „Instandhaltung je Objekt“')
+      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await untilPrinted(page, 'Instandhaltung je Objekt')
+      await attached(page.locator('.maintenance-history-print'), 'Blatt „Instandhaltung je Objekt“ im Dokument')
+    },
+  },
+  {
     name: 'ergebnis-je-mieter',
     label: 'Ergebnis je Mieter, dieses Objekt (Seite Abrechnung, „Mehr“)',
     // Ein eigenes Objekt mit sehr langem Namen, langen Namen von Mieter und Wohnung (ein Wort ohne Trennstelle), einer

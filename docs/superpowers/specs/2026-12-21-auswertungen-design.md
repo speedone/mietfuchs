@@ -219,3 +219,19 @@ Zusammenführen sind trivial.
   Hinweis nur aus abgeschlossenen, lückenlos benachbarten Zeiträumen bis zum jüngsten abgeschlossenen des Mieters, ohne dort
   angekündigte Anpassung; Gewerbe, Stellplatz, Lager ohne Norm („nach Ihrem Vertrag“). Keine Kappung (30 Zeiträume rund 0,1 s). Kachel „Ergebnisse der Abrechnungen über die Jahre“ unter
   `abrechnung`, neben „Nachzahlungen und Guthaben aus Abrechnungen“ (offene Posten), die bleibt.
+
+## #1110: Instandhaltung je Objekt (umgesetzt auf `feat/auswertung-instandhaltung`)
+
+- **Quelle**: `GET /api/maintenance-history` (server/src/maintenanceHistory.ts) je Objekt. Je Kalenderjahr der Bericht der
+  Steuer und daraus `costsByUnit` (wie `GET /api/costs-by-unit`), davon die Erhaltung. Gleichheit: Je Jahr gleicht die Summe
+  und jede Einheit der Erhaltung in „Kosten je Wohnung“, und der Abgleich ergibt die Werbungskosten der Erhaltung der
+  Seite Steuer centgenau; ein api-Test mit Eigennutzung und § 82b EStDV prüft beides.
+- **Entschieden**: Abweichungen zur Steuer nur mit Grund (selbst genutzt, verbilligte Vermietung, in Folgejahre verteilt,
+  aus Vorjahren); Umsatzsteuer und Rechnungs- statt Zahlungsjahr kommen nicht vor, beide lesen dieselben Zeilen. Arbeiten
+  nur zur Aufschlüsselung, nie als Betrag; Prüfungen ohne Erhaltung fehlen. **Verwaltung** (Durchsicht S1): „Nicht
+  umlagefähig“ hat kein verlässliches Merkmal für Verwaltung oder Zinsen (eine Kostenart, eine Gruppe der Anlage V, eine
+  Arbeit ist freiwillig, Freitext wird nicht gedeutet); gezählt wird alles, so gesagt, und das Mittel ist eine Obergrenze.
+  Mittel über die letzten fünf Kalenderjahre vor dem laufenden, ein Jahr mit Fehler übersprungen und genannt, Jahre nach
+  der Archivierung zählen nicht. Je m² mit der heutigen Fläche (Einheiten haben kein Datum); eine Wohnung mit Zimmern ohne
+  deren Fläche, denn die Kosten der Zimmer stehen in deren Zeilen. Ohne Empfehlung. Höchstens 30 Jahre.
+- **Gruppe**: `kosten`; Kachel „Instandhaltung je Objekt“, ab einer Wohnung.

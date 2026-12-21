@@ -2008,6 +2008,22 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
   (`taxUnits` genau eine, Direktzuordnung, genau ein Teilnehmer), sonst „Ganzes Haus“; nie nach Fläche. Spalte
   „Erhaltung und Reparatur“ sind `MAINTENANCE_CATEGORIES`, alles andere Betriebskosten (auch Grundsteuer und
   Versicherung). Invariante über zufällige Bestände: costs-by-unit.test.ts.
+- **Instandhaltung je Objekt** (#1110, [maintenanceHistory.ts](maintenanceHistory.ts), Typen in shared/maintenanceHistory.ts):
+  `GET /api/maintenance-history?property=` und mit `format=csv` die Datei „Instandhaltung <Objekt>.csv“ (Kopfzeile in der
+  Zusage, docs/daten-backup.md). **Keine zweite Rechnung**: je Kalenderjahr `taxReportOf` und daraus `costsByUnit` wie
+  oben, davon nur die Erhaltung (`maintenance`); Beträge nur aus Kostenpositionen, die Arbeiten schlüsseln über ihre
+  Verknüpfung auf (eine Position mit mehreren Arbeiten einmal, Gruppe je Einheit und Satz von Arbeiten). Arbeiten der
+  Arten Wartung, Reparatur, Erneuerung, Einbau ohne Betrag stehen im Jahr ihres Tags mit Grund (`noCostItem`, `running`
+  nur Betriebskosten verknüpft, `otherYear`). Abgleich je Jahr aus denselben Zeilen des Berichts: Betrag − privat −
+  unentgeltlich − in Folgejahre verteilt + aus Vorjahren (§ 82b EStDV) = Werbungskosten der Erhaltung; Jahr der Zahlung und
+  Betrag sind in beiden gleich, andere Gründe gibt es nicht. Jahre ab der ersten Erhaltungsposition oder Arbeit (ab 1950)
+  bis zum laufenden, höchstens 30 (`cappedFrom`), führende leere fallen weg; ein Bericht mit Fehler steht als Satz. Mittel
+  über die letzten fünf Kalenderjahre vor dem laufenden (ab dem ersten gezeigten, höchstens bis `archivedOn`), ein Jahr mit
+  Fehler darin zählt nicht (`skipped`), je Einheit und gesamt, je m² über die heutige Fläche der Zeile (Wohnung mit Zimmern
+  ohne deren Fläche, Haus alle Wohnungen; Einheiten haben kein Datum). Führende Jahre bleiben ab einem Anteil verteilter
+  Erhaltung aus Vorjahren. **Verwaltung**: „Nicht umlagefähig“ hat kein Merkmal, das Verwaltung und Zinsen von Erhaltung
+  trennt (eine Kostenart, eine Gruppe der Anlage V, Arbeiten freiwillig); gezählt wird alles, das Mittel heißt Obergrenze. Ein Objekt je Anfrage; gelesen in der Schlange, gerechnet danach (wie #1100). Tests:
+  maintenance-history.test.ts, api-instandhaltung.test.ts (gleich `GET /api/costs-by-unit` und `GET /api/taxreport/:year`).
 - **Schäden** (PR 7, Entwurf 8; [db/damages.ts](db/damages.ts), shared/damages.ts, Tabelle in db/CLAUDE.md): am Haus, an
   einer Wohnung oder an einem Gerät (das Gerät bestimmt die Wohnung), wahlweise mit Mietverhältnis als Verursacher (an
   einer Wohnung nur eines ihrer, am Haus und an Geräten des Hauses jedes des Objekts; es verlegt den Ort nie); bemerkt
