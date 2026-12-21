@@ -542,7 +542,11 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
   }, [focus, tenancies, onFocusDone])
   // #1099: „Mieterhöhungen im Überblick“ aus der Seite „Auswertungen“, nur mit einem Mietverhältnis wie der Knopf
   const overviewButton = useRef<HTMLButtonElement>(null)
-  useDrawerTarget(focus, 'rentIncreaseOverview', tenancies.length > 0, () => { focusOpener(overviewButton.current); setOverviewOpen(true) }, onFocusDone)
+  // #1099 C1: Ohne Mietverhältnis bzw. ohne Wohnung fehlt der Knopf; der Sprung wird dann ohne Fenster verbraucht und hängt
+  // nicht. Mit Wohnung öffnen „Belegung“ und „Müllmeldung“ ihre Knöpfe selbst (OccupancyEntry).
+  useDrawerTarget(focus, 'rentIncreaseOverview', true, () => { if (tenancies.length > 0) { focusOpener(overviewButton.current); setOverviewOpen(true) } }, onFocusDone)
+  useDrawerTarget(focus, 'occupancy', units.length === 0, () => {}, onFocusDone)
+  useDrawerTarget(focus, 'wasteReport', units.length === 0, () => {}, onFocusDone)
   useNewTarget(focus, 'unit', true, () => { focusOpener(newUnitButton.current); newUnit() }, onFocusDone)
   useNewTarget(focus, 'tenancy', true, () => { if (units.length > 0) { focusOpener(newTenancyButton.current); newTenancy() } }, onFocusDone)
   // „Nutzung prüfen“, „Anteile eintragen“ (mehrere Wohnungen) und „Stammdaten prüfen“, „Anschrift eintragen“ (mehrere

@@ -85,7 +85,7 @@ export const REPORTS: readonly ReportEntry[] = [
   },
   {
     kind: 'link', id: 'settlementClaims', group: 'zahlungen', title: 'Nachzahlungen und Guthaben aus Abrechnungen',
-    text: 'Das Ergebnis jeder abgeschlossenen Abrechnung und was davon noch offen ist.',
+    text: 'Was aus den abgeschlossenen Abrechnungen im gewählten Kalenderjahr noch offen ist: Nachzahlungen und Guthaben je Mieter.',
     target: 'mietkonto:zahlungen', focus: SETTLEMENT_CLAIMS_TARGET, fits: needsTenancy,
   },
   {
