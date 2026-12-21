@@ -148,6 +148,8 @@ import { isEquipmentKind } from '../../shared/equipment.ts'
 import { byNextDue, propertyDuties } from './duties.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import { costsByUnit, costsByUnitCsv } from './costsByUnit.ts'
+import { maintenanceHistory, maintenanceHistoryCsv } from './maintenanceHistory.ts'
+import { maintenanceFilename } from '../../shared/maintenanceHistory.ts'
 import { WASTE_COUNT_DAY_DEFAULT, wasteReport, wasteReportCsv } from './wasteReport.ts'
 import { wasteReportFilename } from '../../shared/wasteReport.ts'
 import { insertWork, listWorks, NO_WORK, removeWork, updateWork, workDoneOf, WorkError } from './db/works.ts'
@@ -5126,6 +5128,34 @@ app.get('/api/costs-by-unit', async (req, res) => {
     return res.type('text/csv; charset=utf-8').send(costsByUnitCsv(result))
   }
   res.json(result)
+})
+
+// Instandhaltung je Objekt über die Jahre (#1110, maintenanceHistory.ts): je Kalenderjahr bis zum laufenden die Erhaltung
+// aus „Kosten je Wohnung“ (derselbe Bericht der Steuer, dieselbe Zuordnung), nach Arbeiten aufgeschlüsselt, mit Abgleich
+// zu den Werbungskosten und dem Mittel je m²; `format=csv` die Datei. Ein Objekt je Anfrage. In der Schlange nur lesen,
+// gerechnet wird danach, damit die Jahre andere Anfragen nicht aufhalten (wie #1100).
+app.get('/api/maintenance-history', async (req, res) => {
+  const format: unknown = req.query.format ?? 'json'
+  if (format !== 'json' && format !== 'csv') return res.status(400).json({ error: 'Das Format ist „json“ oder „csv“ (Angabe format).' })
+  const read = await readData(async (db) => {
+    const propertyId = await propertyOf(db, req)
+    const property = (await readProperties(db)).find((p) => p.id === propertyId)
+    if (property === undefined) throw new RouteProblem(404, 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
+    return { property, stock: await readStock(db), works: await listWorks(db, propertyId) }
+  })
+  const { property, stock, works } = read
+  const allUnits: readonly Unit[] = stock.units
+  const allCosts: readonly CostItem[] = stock.costItems
+  const report = maintenanceHistory({
+    source: stock, property, works, toYear: Number(today().slice(0, 4)), reportOf: taxReportOf,
+    units: allUnits.filter((u) => u.propertyId === property.id),
+    costItems: allCosts.filter((c) => c.propertyId === property.id),
+  })
+  if (format === 'csv') {
+    res.attachment(maintenanceFilename(report.propertyName))
+    return res.type('text/csv; charset=utf-8').send(maintenanceHistoryCsv(report))
+  }
+  res.json(report)
 })
 
 // Sonstige Forderungen gegen den Mieter (#1035, #900): je Forderung Betrag, Zahlungen und offener Rest, dazu Zahlungen,

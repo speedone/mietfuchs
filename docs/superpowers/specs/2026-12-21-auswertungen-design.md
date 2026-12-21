@@ -114,3 +114,16 @@ Zusammenführen sind trivial.
 - **Zeiträume ohne Kosten fehlen.** Veränderung zum vorigen Zeitraum in Prozent je Kostenart und gesamt; bei abweichender
   Länge eines Zeitraums (Umstellung des Rhythmus) die Prozentangabe weglassen und den Grund nennen.
 - **Gruppe**: `kosten`; Kachel „Betriebskosten je m² im Verlauf“.
+
+## #1110: Instandhaltung je Objekt (umgesetzt auf `feat/auswertung-instandhaltung`)
+
+- **Quelle**: `GET /api/maintenance-history` (server/src/maintenanceHistory.ts) je Objekt. Je Kalenderjahr der Bericht der
+  Steuer und daraus `costsByUnit` (wie `GET /api/costs-by-unit`), davon die Erhaltung. Gleichheit: Je Jahr gleicht die Summe
+  und jede Einheit der Erhaltung in „Kosten je Wohnung“, und der Abgleich ergibt die Werbungskosten der Erhaltung der
+  Seite Steuer centgenau; ein api-Test mit Eigennutzung und § 82b EStDV prüft beides.
+- **Entschieden**: Abweichungen zur Steuer nur mit Grund (selbst genutzt, verbilligte Vermietung, in Folgejahre verteilt,
+  aus Vorjahren); Umsatzsteuer und Rechnungs- statt Zahlungsjahr kommen nicht vor, beide lesen dieselben Zeilen. Arbeiten
+  nur zur Aufschlüsselung, nie als Betrag; Prüfungen ohne Erhaltung fehlen. Mittel der letzten höchstens fünf vollen
+  Jahre, je m² über die Fläche der Zeile (Haus: alle Wohnungen ohne Zimmer, Wohnungen nur ihre eigenen Kosten), als
+  Anhalt ohne Empfehlung. Höchstens 30 Jahre.
+- **Gruppe**: `kosten`; Kachel „Instandhaltung je Objekt“, ab einer Wohnung.

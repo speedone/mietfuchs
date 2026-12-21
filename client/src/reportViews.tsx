@@ -5,13 +5,16 @@ import type { ComponentType } from 'react'
 import type { NavTarget } from './nav'
 import type { JumpTarget } from './focus'
 import type { ReportViewId } from './reports'
+import MaintenanceHistoryDrawer from './components/MaintenanceHistoryDrawer'
 
 export type ReportViewProps = {
   onClose: () => void
   onNavigate: (target: NavTarget, focus?: JumpTarget) => void
 }
 
-export const REPORT_VIEWS: Record<ReportViewId, ComponentType<ReportViewProps>> = {}
+export const REPORT_VIEWS: Record<ReportViewId, ComponentType<ReportViewProps>> = {
+  maintenance: MaintenanceHistoryDrawer,
+}
 
 // Der Baustein einer Auswertung
 export function reportView(id: ReportViewId): ComponentType<ReportViewProps> {

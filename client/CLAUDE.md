@@ -115,6 +115,15 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   `{ kind: 'section', section: 'rentArrears' }` (Cockpit zeigt „Alle Objekte“ über `showAll`, ohne die gemerkte Wahl).
   Eine neue Auswertung ist ein Eintrag `report` plus Baustein in `REPORT_VIEWS` ([reportViews.tsx](src/reportViews.tsx)),
   der sein eigenes Seitenfenster zeichnet; ohne Gruppe unter „Neue Auswertungen“, das ohne Eintrag fehlt.
+- **Instandhaltung je Objekt** (#1110, [MaintenanceHistoryDrawer.tsx](src/components/MaintenanceHistoryDrawer.tsx), Texte
+  und Zeilen in [maintenanceHistoryView.ts](src/maintenanceHistoryView.ts)): Baustein `maintenance` in `REPORT_VIEWS`,
+  Kachel unter „Was kostet mein Haus?“ (ab einer Wohnung). Lädt `GET /api/maintenance-history` (Server: server/src/CLAUDE.md),
+  rechnet nichts: `Chart` gestapelt je Jahr (einer Wohnung zugeordnet, ganzes Haus), Tabelle je Jahr mit Werbungskosten
+  und Satz zur Abweichung (`taxNote`), das Mittel als Satz ohne Empfehlung einer Höhe, Tabelle je Einheit (Spalte je Jahr,
+  Mittel, je m²), je Jahr ein `<details>` mit Arbeiten und Positionen, Arbeiten ohne Betrag mit Grund. Ein Jahr mit Fehler
+  bleibt leer, nie 0. Drucken als Portal (`print-maintenance-history` in tenant-overview.css, A4 quer, je Einheit die
+  letzten acht Jahre mit Satz, Fall `instandhaltung` in scripts/print-width-views.mjs), CSV vom Server. Primärknopf
+  „Drucken“ (Ausnahme in S16).
 - **Text-Regeln** (#991, Schritt 7, Konzept Abschnitt 4): Der Satz direkt unter der Überschrift einer Karte ist eine
   Zeile, höchstens 140 Zeichen Text (Wächter S37 in uiRules.test.ts, gemessen ohne `{…}` und ohne den Inhalt eines ⓘ).
   Was darüber hinaus erklärt, steht hinter ⓘ ([InfoTip.tsx](src/components/InfoTip.tsx)), darunter in der Karte oder im

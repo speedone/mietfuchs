@@ -14,6 +14,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mieter“, „Belegung“ oder „Mieterhöhungen im Überblick“ gleich öffnet. Was für Ihren Bestand nichts ergibt, fehlt
   („Ergebnis aller Objekte“ bei einem Objekt) oder nennt, was noch fehlt
   ([#1099](https://github.com/speedone/mietfuchs/issues/1099)).
+- Auswertung „Instandhaltung je Objekt“ (Seite „Auswertungen“, unter „Was kostet mein Haus?“): je Jahr und je Wohnung
+  sowie für das ganze Haus die Kosten für Reparatur, Erneuerung und Wartung, wie die Erhaltung in „Kosten je Wohnung“,
+  aufgeschlüsselt nach den Arbeiten aus „Ausstattung & Wartung“, daneben die Werbungskosten der Steuer mit dem Grund jeder
+  Abweichung und das Mittel der letzten Jahre je m² als Anhalt für Rücklagen, ohne Empfehlung einer Höhe. Als Diagramm
+  und Tabelle, zum Drucken und als CSV ([#1110](https://github.com/speedone/mietfuchs/issues/1110)).
 
 ## [0.27.0] – 2026-12-21
 
