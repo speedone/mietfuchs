@@ -55,7 +55,7 @@ export default function PrintDrawer({ scope, onScope, tenants, withLetter, onLet
     <Drawer
       open
       title="Drucken"
-      subtitle={pdf ? 'Nebenkostenabrechnung drucken oder als PDF speichern, je Mieter eine Datei.' : 'Nebenkostenabrechnung drucken oder als PDF speichern (im Druckdialog „Als PDF speichern“).'}
+      subtitle={pdf ? 'Betriebskostenabrechnung drucken oder als PDF speichern, je Mieter eine Datei.' : 'Betriebskostenabrechnung drucken oder als PDF speichern (im Druckdialog „Als PDF speichern“).'}
       hint="Strg+S druckt · Esc schließt"
       onClose={onClose}
       onSubmit={print}

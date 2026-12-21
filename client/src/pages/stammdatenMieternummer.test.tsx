@@ -67,6 +67,14 @@ test('Formular: vorbelegt, geleert geht null an den Server', async () => {
   await vi.waitFor(() => expect(sent.find((s) => s.method === 'PUT')?.body).toMatchObject({ tenantNumber: null }))
 })
 
+// Integrationsdurchsicht 0.27.0, K5 (#1085): Der Hinweis am Feld nennt den Kontoauszug.
+test('Formular: der Hinweis zur Mieternummer nennt den Verwendungszweck beim Kontoauszug', async () => {
+  page([tenancy('a')])
+  const form = await open('Mieter a')
+  // Durchsicht S-c: nur die Rückfrage beim Einlesen (Konto für Mieteingänge), nicht jeder Umsatz.
+  expect(within(form).getByText(/Fragt das Einlesen eines Kontoauszugs nach einem Eingang von einem unbekannten Konto, ist die Antwort vorbelegt, wenn der Verwendungszweck die Nummer nennt\./)).toBeTruthy()
+})
+
 test('Formular: neue Nummer getrimmt; dieselbe an einem anderen Mietverhältnis ist ein Hinweis, kein Hindernis', async () => {
   numbers = [{ tenancyId: 'x', tenantNumber: 'M-17', tenantName: 'Schulz', propertyId: 'p2', propertyName: 'Haus B', unitName: 'OG' }]
   page([tenancy('a')])

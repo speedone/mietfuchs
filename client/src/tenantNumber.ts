@@ -7,8 +7,9 @@ import type { Tenancy, TenantNumberEntry } from '../../shared/types.ts'
 // Geleert geht `null` an den Server: `PUT` übernimmt nur genannte Schlüssel, ein fehlender ließe die alte Nummer stehen.
 export const tenantNumberBody = (value: string): { tenantNumber: string | null } => ({ tenantNumber: value.trim() || null })
 
-// Verglichen ohne Leerraum außen und ohne Unterschied zwischen Groß und Klein: „m-17“ und „M-17“ meinen dieselbe.
-const key = (value: string): string => value.trim().toUpperCase()
+// Verglichen ohne Leerraum außen, mehrfacher innen wie einer, ohne Unterschied zwischen Groß und Klein: „m-17“ und „M-17“
+// meinen dieselbe, „M 17“ und „M  17“ ebenso (wie beim Kontoauszug, server/src/bank/importSuggest.ts).
+const key = (value: string): string => value.trim().replace(/\s+/g, ' ').toUpperCase()
 
 // Der Satz am Feld, wenn dieselbe Nummer an einem anderen Mietverhältnis steht (alle Objekte), sonst `null`.
 export function tenantNumberClash(value: string, selfId: string | undefined, entries: readonly TenantNumberEntry[]): string | null {

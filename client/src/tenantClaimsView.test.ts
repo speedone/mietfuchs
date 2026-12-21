@@ -72,6 +72,15 @@ describe('Formular „Zahlung anlegen“ mit Art „Forderung“ (#1035)', () =>
     const over = claimDesignationOptions([claim({ openCents: -3000 })], 't1', 'kleinreparatur:k1').at(-1)
     expect(plain(over?.label ?? '')).toBe('Kleinreparatur: Hahn vom 01.03.2025 (zu viel gezahlt, zu erstatten 30,00 €)')
   })
+  // Integrationsdurchsicht 0.27.0, K4 und S1: Im Kontoauszug zahlt ein Eingang nur auf eine offene Forderung, ein Ausgang
+  // erstattet nur eine zu viel gezahlte. Die gewählte bleibt sichtbar.
+  it('Auswahl „Für Forderung“ im Kontoauszug: Eingang nur offene, Ausgang nur zu viel gezahlte', () => {
+    const list = [claim(), claim({ designation: 'kleinreparatur:k2', openCents: -3000 }), claim({ designation: 'kleinreparatur:k3', openCents: 0 })]
+    expect(claimDesignationOptions(list, 't1', '', 'in').map((o) => o.value)).toEqual(['', 'kleinreparatur:k1'])
+    expect(claimDesignationOptions(list, 't1', '', 'out').map((o) => o.value)).toEqual(['', 'kleinreparatur:k2'])
+    expect(claimDesignationOptions(list, 't1', 'kleinreparatur:k1', 'out').map((o) => o.value)).toEqual(['', 'kleinreparatur:k1', 'kleinreparatur:k2'])
+    expect(claimDesignationOptions(list, 't1', '').map((o) => o.value)).toEqual(['', 'kleinreparatur:k1', 'kleinreparatur:k2'])
+  })
   it('Umstellen der Art: auf „Forderung“ nur mit Forderung, weg davon entfernt sie', () => {
     expect(paymentChangeBody({ kind: 'rent', designatedMonth: '2026-01' }, { kind: 'tenantClaim', month: '' })).toEqual({ problem: 'Für Forderung: Wählen Sie, auf welche Forderung der Mieter gezahlt hat.' })
     expect(paymentChangeBody({ kind: 'rent', designatedMonth: '2026-01' }, { kind: 'tenantClaim', month: '', claim: 'kleinreparatur:k1' })).toEqual({ body: { kind: 'tenantClaim', designatedMonth: null, designatedClaim: 'kleinreparatur:k1' } })

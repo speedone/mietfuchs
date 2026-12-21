@@ -1038,3 +1038,72 @@ test('#1035 Durchsicht: zwei Umsätze in Höhe derselben offenen Kleinreparatur,
   assert.deepEqual(targets[0], ['2026-03-10', claim])
   assert.notDeepEqual(targets[1]?.[1], claim)
 }))
+
+// Integrationsdurchsicht 0.27.0, S1 (#1086): Die Erstattung einer zu viel gezahlten Kleinreparatur ist ein Ausgang an den
+// Mieter. Er wird als Forderung vorgeschlagen und so gebucht; danach ist die Forderung beglichen. Ist die Erstattung schon
+// von Hand erfasst („Erstattung anlegen“), schlägt der Ausgang sie vor, nie „Abrechnung“, sonst stünde sie doppelt da.
+test('Integrationsdurchsicht S1: Erstattung einer zu viel gezahlten Forderung im Kontoauszug', () => withEnv({ NKA_TEST_TODAY: '2026-04-15' }, async (s) => {
+  const t = await tenancy(s, 'EG', TENANT, { smallRepair: { perRepairCents: 10000, yearCents: 30000 } })
+  await payRent(s, t.id, '2025-01', '2026-04')
+  const item = await s.api<{ id: string }>('/api/costItems', { method: 'POST', body: JSON.stringify({
+    year: 2026, category: 'Nicht umlagefähig', description: 'Hahn', amountCents: 8000, key: 'direct', directUnitId: t.unitId, paidOn: '2026-03-01',
+    smallRepair: { tenancyId: t.id, repairedOn: '2026-03-01' },
+  }) })
+  const designatedClaim = `kleinreparatur:${item.id}`
+  await s.api('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: t.id, date: '2026-03-05', amountCents: 11000, kind: 'tenantClaim', designatedClaim }) })
+  const claim = { type: 'newPayment', kind: 'tenantClaim', designatedClaim }
+  const overpaid = async () => (await s.api<{ designation: string; openCents: number }[]>('/api/bank/tenant-claims')).find((c) => c.designation === designatedClaim)?.openCents
+  assert.equal(await overpaid(), -3000)
+
+  await importEntries(s, [{ date: '2026-03-20', cents: -3000 }])
+  const [tx] = await transactions(s)
+  assert.deepEqual(tx?.suggestion?.target, claim)
+  assert.equal(await book(s, asSuggested([tx ?? assert.fail('Umsatz fehlt')])).then((r) => r.ok), true)
+  assert.equal(await overpaid(), 0, 'erstattet')
+  assert.deepEqual((await payments(s)).filter((p) => p.kind === 'tenantClaim').map((p) => p.amountCents).sort((a, b) => a - b), [-3000, 11000])
+}))
+
+test('Integrationsdurchsicht S1: eine von Hand erfasste Erstattung wird nicht als Abrechnung vorgeschlagen', () => withEnv({ NKA_TEST_TODAY: '2026-04-15' }, async (s) => {
+  const t = await tenancy(s, 'EG', TENANT, { smallRepair: { perRepairCents: 10000, yearCents: 30000 } })
+  await payRent(s, t.id, '2025-01', '2026-04')
+  const item = await s.api<{ id: string }>('/api/costItems', { method: 'POST', body: JSON.stringify({
+    year: 2026, category: 'Nicht umlagefähig', description: 'Hahn', amountCents: 8000, key: 'direct', directUnitId: t.unitId, paidOn: '2026-03-01',
+    smallRepair: { tenancyId: t.id, repairedOn: '2026-03-01' },
+  }) })
+  const designatedClaim = `kleinreparatur:${item.id}`
+  await s.api('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: t.id, date: '2026-03-05', amountCents: 11000, kind: 'tenantClaim', designatedClaim }) })
+  await s.api('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: t.id, date: '2026-03-06', amountCents: -3000, kind: 'tenantClaim', designatedClaim }) })
+  await importEntries(s, [{ date: '2026-03-18', cents: -3000 }])
+  const [tx] = await transactions(s)
+  const refund = (await payments(s)).find((p) => p.amountCents === -3000) ?? assert.fail('Erstattung fehlt')
+  assert.deepEqual(tx?.suggestion?.target, { type: 'existingPayment', paymentId: refund.id })
+  assert.match(tx?.suggestion?.reason ?? '', /^Am 06\.03\.2026 ist die Erstattung über denselben Betrag schon erfasst/)
+  // Durchsicht S-a: wie vorgeschlagen gebucht, verknüpft es die erfasste; die Forderung bleibt beglichen.
+  assert.equal((await book(s, asSuggested([tx ?? assert.fail('Umsatz fehlt')]))).ok, true)
+  assert.equal((await s.api<{ designation: string; openCents: number }[]>('/api/bank/tenant-claims')).find((c) => c.designation === designatedClaim)?.openCents, 0)
+  assert.equal((await payments(s)).filter((p) => p.kind === 'tenantClaim').length, 2)
+}))
+
+// Der Rat der Aufstellung zur Kaution (depositSettlement.ts): Geht die Erstattung mit der Kaution in einer Überweisung,
+// wird der Ausgang in zwei Teilen gebucht, Kaution zurückgezahlt und Forderung (Erstattung).
+test('Integrationsdurchsicht S1: Kaution und Erstattung in einer Überweisung, in zwei Teilen gebucht', () => withEnv({ NKA_TEST_TODAY: '2026-04-15' }, async (s) => {
+  const t = await tenancy(s, 'EG', TENANT, { smallRepair: { perRepairCents: 10000, yearCents: 30000 }, depositCents: 240000 })
+  await payRent(s, t.id, '2025-01', '2026-03')
+  await s.api(`/api/tenancies/${t.id}`, { method: 'PUT', body: JSON.stringify({ end: '2026-03-31' }) })
+  await s.api('/api/deposit-entries', { method: 'POST', body: JSON.stringify({ tenancyId: t.id, date: '2025-01-05', kind: 'received', amountCents: 240000 }) })
+  const item = await s.api<{ id: string }>('/api/costItems', { method: 'POST', body: JSON.stringify({
+    year: 2026, category: 'Nicht umlagefähig', description: 'Hahn', amountCents: 8000, key: 'direct', directUnitId: t.unitId, paidOn: '2026-03-01',
+    smallRepair: { tenancyId: t.id, repairedOn: '2026-03-01' },
+  }) })
+  const designatedClaim = `kleinreparatur:${item.id}`
+  await s.api('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: t.id, date: '2026-03-05', amountCents: 11000, kind: 'tenantClaim', designatedClaim }) })
+  await importEntries(s, [{ date: '2026-04-10', cents: -243000, purpose: 'Rueckzahlung Kaution und Erstattung' }])
+  const [tx] = await transactions(s)
+  const id = tx?.id ?? assert.fail('Umsatz fehlt')
+  assert.equal((await book(s, [{ transactionId: id, parts: [
+    { tenancyId: t.id, amountCents: -240000, target: { type: 'deposit', kind: 'refunded' } },
+    { tenancyId: t.id, amountCents: -3000, target: { type: 'newPayment', kind: 'tenantClaim', designatedClaim } },
+  ] }])).ok, true)
+  assert.equal((await s.api<{ designation: string; openCents: number }[]>('/api/bank/tenant-claims')).find((c) => c.designation === designatedClaim)?.openCents, 0)
+  assert.deepEqual((await s.api<DepositEntry[]>('/api/deposit-entries')).filter((e) => e.tenancyId === t.id).map((e) => [e.kind, e.amountCents]), [['received', 240000], ['refunded', 240000]])
+}))

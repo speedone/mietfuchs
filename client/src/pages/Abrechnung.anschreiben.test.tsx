@@ -940,6 +940,16 @@ test('#1081: vor #415 abgeschlossen (ohne Anschreiben): der Kopf der Aufstellung
   expect(await headTitle()).toBe(`Nebenkostenabrechnung ${YEAR}`)
 })
 
+// Integrationsdurchsicht 0.27.0, M1: Auch der Satz zur Anpassung unter der Tabelle (LegacyResult) bleibt, wie er versandt
+// wurde: „Nebenkostenvorauszahlung“, nicht der heutige Wortlaut.
+test('#1081: vor #415 abgeschlossen (ohne Anschreiben): der Satz zur Anpassung sagt weiter „Nebenkostenvorauszahlung“', async () => {
+  settlement = { ...settlement, letters: undefined, closed: { closedAt: `${YEAR + 1}-03-01T10:00:00.000Z`, sentAt: `${YEAR + 1}-03-02` } }
+  show()
+  const card = await statementCard()
+  await waitFor(() => expect(plain(card.textContent)).toMatch(/Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs\. 4 BGB/), SLOW)
+  expect(plain(card.textContent)).not.toMatch(/Betriebskostenvorauszahlung|Betriebskostenabrechnung/)
+})
+
 // Durchsicht 2, S3: Beschriftung der Anlagen und Titel im Druckdialog (= Dateiname beim „Als PDF speichern“). Eine vor
 // 0.27.0 abgeschlossene Abrechnung druckt beide wie damals: die Anlagen „zur Nebenkostenabrechnung“, auch bei einer
 // Heizkostenabrechnung und beim Titel „Betriebskosten …, darin“; den Titel nennt das eingefrorene Anschreiben.

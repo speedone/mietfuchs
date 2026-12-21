@@ -81,7 +81,7 @@ import { PAPER_PAGE_CSS, asLetterDesigns, canPagePaper, designKey, paperVars, pr
 import { designImage } from '../letterPaper'
 import type { LetterDesigns } from '../../../shared/types.ts'
 import { LegacyHead, legacyHeadLine, legacyReceiptsText, LegacyResult } from '../components/LegacyStatement'
-import { PAYMENT_QR_LINES, SETTLEMENT_WORD, currentPrepaymentAt, currentSplitAt, exceedsOnePage, prepaymentBeforeAt, printedSettlementTitle, printedSettlementWord } from '../../../shared/letter.ts'
+import { PAYMENT_QR_LINES, SETTLEMENT_WORD, currentPrepaymentAt, currentSplitAt, exceedsOnePage, prepaymentBeforeAt, printedLegacyWording, printedSettlementTitle, printedSettlementWord } from '../../../shared/letter.ts'
 import PaymentQr from '../components/PaymentQr'
 import { paymentQrOf, paymentQrReason } from '../paymentQr'
 import { suggestionWithoutHeating } from '../heatingSettlementView'
@@ -1070,7 +1070,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
         {/* Die Knöpfe der Seite stehen oben rechts wie überall (#991, ein Ort je Aktion): der eine Primärknopf des Zustands
             (abschließen, als versendet markieren, dort dann das Datum), „Drucken“, „Mehr“, „Wieder öffnen …“. Im leeren
             Zeitraum gibt es sie nicht; in der Vorschau eines Mieters stehen dort Drucken und sein Anschreiben. */}
-        <PageHeader title="Abrechnung" subtitle={'Die fertige Nebenkostenabrechnung pro Mieter - als PDF speichern über „Drucken“.'}
+        <PageHeader title="Abrechnung" subtitle={'Die fertige Betriebskostenabrechnung pro Mieter - als PDF speichern über „Drucken“.'}
           actions={preview
             ? (
               // In der Vorschau eines Mieters: Drucken dieses Mieters und sein Anschreiben, oben rechts wie in der Übersicht
@@ -1684,7 +1684,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
               {st.rows.length > 0 && (
                 <>
                   {legacy && (
-                    <LegacyResult st={st} landlord={landlord} adjust={settings?.printAdjustSuggestion !== false} separate={suggestionWithoutHeating(data, target, choices.length)} daysInYear={data.daysInYear} />
+                    <LegacyResult st={st} landlord={landlord} adjust={settings?.printAdjustSuggestion !== false} separate={suggestionWithoutHeating(data, target, choices.length)} daysInYear={data.daysInYear} legacyWording={printedLegacyWording(data)} />
                   )}
                   {labor35aNotApplicable(st) !== null && <p className="muted">{labor35aNotApplicable(st)}</p>}
                   {st.total35aCents > 0 && labor35aNotApplicable(st) === null && (legacy ? (

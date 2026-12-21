@@ -317,13 +317,17 @@ export const NO_CLAIM_CHOSEN = 'Bitte wählen'
 export function withPaymentTenancy<F extends { tenancyId: string; designatedClaim?: string }>(form: F, tenancyId: string): F {
   return tenancyId === form.tenancyId ? form : { ...form, tenancyId, ...(form.designatedClaim !== undefined ? { designatedClaim: '' } : {}) }
 }
+// `direction` (Kontoauszug, Integrationsdurchsicht 0.27.0, K4 und S1): Ein Eingang zahlt nur auf eine offene Forderung, ein
+// Ausgang erstattet nur eine zu viel gezahlte. Ohne Angabe (Zahlungsfenster, Vorzeichen frei) beide.
 export function claimDesignationOptions(
   claims: readonly (Pick<TenantClaimView, 'tenancyId' | 'designation' | 'label' | 'openCents'> & Partial<Pick<TenantClaimView, 'kind'>>)[],
   tenancyId: string,
   selected: string,
+  direction?: 'in' | 'out',
 ): { value: string; label: string }[] {
+  const fits = (openCents: number): boolean => (direction === 'in' ? openCents > 0 : direction === 'out' ? openCents < 0 : openCents !== 0)
   // Auf einen Mietrückstand aus einem anderen Programm wird hier nichts gezahlt (#900; der Server lehnt ab).
-  const own = claims.filter((c) => c.tenancyId === tenancyId && (c.designation === selected || (c.openCents !== 0 && c.kind !== 'arrears')))
+  const own = claims.filter((c) => c.tenancyId === tenancyId && (c.designation === selected || (fits(c.openCents) && c.kind !== 'arrears')))
     .map((c) => ({ value: c.designation, label: `${c.label} (${c.openCents > 0 ? `offen ${fmtEuro(c.openCents)}` : c.openCents < 0 ? `zu viel gezahlt, zu erstatten ${fmtEuro(-c.openCents)}` : 'beglichen'})` }))
   const missing = selected !== '' && !own.some((o) => o.value === selected) ? [{ value: selected, label: 'eine Forderung, die es so nicht mehr gibt' }] : []
   return [{ value: '', label: NO_CLAIM_CHOSEN }, ...own, ...missing]

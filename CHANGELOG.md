@@ -12,8 +12,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Begriff aus § 556 BGB und der Betriebskostenverordnung: Betreff und Kopf der Abrechnung, Verwendungszweck des
   QR-Codes, die angekündigte Vorauszahlung („monatliche Betriebskostenvorauszahlung“, „übrige Betriebskosten“), die
   Anlagen, der vorgeschlagene Dateiname beim Speichern als PDF, das Beispiel für den Grund eines Einbehalts der Kaution
-  und der Eintrag beim Abschluss. Die Heizkostenabrechnung heißt weiter so. Vor dieser Version abgeschlossene
-  Abrechnungen behalten beim Nachdruck ihren Wortlaut, eigene Texte des Anschreibens bleiben unverändert
+  und der Eintrag beim Abschluss, ebenso die Seite Abrechnung, das Fenster „Drucken“ und die Kaution am Bildschirm. Die
+  Heizkostenabrechnung heißt weiter so. Vor dieser Version abgeschlossene Abrechnungen behalten beim Nachdruck ihren
+  Wortlaut, auch im Satz zur Anpassung der Vorauszahlung, eigene Texte des Anschreibens bleiben unverändert
   ([#1081](https://github.com/speedone/mietfuchs/issues/1081)).
 - Mieterhöhung: Das Fenster „Mieterhöhung“ lehnt als Vergleichswohnung die Wohnung des Mietverhältnisses selbst ab
   (auch ein Zimmer darin oder die Wohnung um ein Zimmer), mit Grund; bisher ging sie durch
@@ -116,7 +117,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   entfallen. Sinkt der Anteil an einer schon bezahlten Reparatur, weil eine früher erledigte desselben Jahres nachträglich
   dazukommt, steht der Rest als „zu viel gezahlt, zu erstatten“ da, mit „Erstattung anlegen“; die Aufstellung zum Auszug
   der Kaution nennt ihn als Ihre Schuld gegenüber dem Mieter und rechnet ihn gegen offene Forderungen, und der Ordner des
-  Mieters wird erst nach der Erstattung zum Löschen angeboten ([#1035](https://github.com/speedone/mietfuchs/issues/1035)).
+  Mieters wird erst nach der Erstattung zum Löschen angeboten. Im Kontoauszug ordnen Sie die Überweisung der Erstattung
+  mit der Art „Forderung: Erstattung des zu viel Gezahlten“ zu, auch als Teil einer Überweisung zusammen mit der
+  Kaution; ein Ausgang in genau dieser Höhe ist gelb so vorgeschlagen, und ist die Erstattung schon im Mietkonto
+  erfasst, schlägt Mietfuchs vor, den Ausgang mit ihr zu verknüpfen. Bei „Für Forderung“ stehen für einen Eingang nur
+  offene Forderungen, für einen Ausgang nur zu viel gezahlte ([#1035](https://github.com/speedone/mietfuchs/issues/1035)).
 - Mietkonto: Forderungen gegen den Mieter für einen Schaden, einen verlorenen Schlüssel oder Sonstiges legen Sie mit
   „+ Forderung anlegen“ an, mit Betrag, Grund und wahlweise dem Schaden aus den Meldungen; sie stehen unter „Sonstige
   Forderungen“ und werden bezahlt wie die Kleinreparatur. Die Karte steht auch, wenn Sie keine Mieten erfassen. Wer die
@@ -191,8 +196,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Abrechnung: Hat ein Objekt eine eigene Gestaltung, warnt die Seite nicht mehr „Logo oder Briefpapier fehlt“, nur weil
   eine Datei der Vorgabe aus den Einstellungen fehlt, die für dieses Objekt gar nicht gilt.
 - Kaution: Eine Verrechnung mit der Nachzahlung, deren Zahlung im Mietkonto „Für Abrechnung“ trägt, lässt sich auf
-  Mietrückstand umstellen (ebenso auf Schaden mit Forderung); bisher lehnte Mietfuchs das ab. Die Bestimmung der
-  Abrechnung fällt dabei weg ([#228](https://github.com/speedone/mietfuchs/issues/228)).
+  Mietrückstand umstellen; bisher lehnte Mietfuchs das ab. Die Bestimmung der Abrechnung fällt dabei weg
+  ([#228](https://github.com/speedone/mietfuchs/issues/228)).
 
 ## [0.26.0] – 2026-12-19
 

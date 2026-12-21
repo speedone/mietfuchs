@@ -2068,12 +2068,13 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
   const open = withArrearsOffsets(claimsOfStock(withLaterPrepayments(stock, asOf)).open, ledgerFactsOfStock(stock, asOf).arrears)
   const openByTenancy = new Map<string, OpenSettlement[]>()
   for (const o of open) openByTenancy.set(o.tenancyId, [...(openByTenancy.get(o.tenancyId) ?? []), o])
-  // #1035, #900: offene sonstige Forderungen je Mietverhältnis, aus derselben Stelle wie die Karte im Mietkonto.
+  // #1035, #900: offene sonstige Forderungen je Mietverhältnis, aus derselben Stelle wie die Karte im Mietkonto. Auch zu
+  // viel gezahlte (offen unter 0, #1086): deren Erstattung ist ein Ausgang (match.ts, Integrationsdurchsicht 0.27.0, S1).
   const otherClaims = new Map<string, { designation: string; label: string; openCents: number }[]>()
   for (const property of stock.properties) {
     for (const c of tenantClaimsView(stock, property.id).claims) {
       // Auf einen Mietrückstand aus einem anderen Programm wird hier nichts gezahlt (#900).
-      if (c.openCents > 0 && c.kind !== 'arrears') otherClaims.set(c.tenancyId, [...(otherClaims.get(c.tenancyId) ?? []), { designation: c.designation, label: c.label, openCents: c.openCents }])
+      if (c.openCents !== 0 && c.kind !== 'arrears') otherClaims.set(c.tenancyId, [...(otherClaims.get(c.tenancyId) ?? []), { designation: c.designation, label: c.label, openCents: c.openCents }])
     }
   }
   return {

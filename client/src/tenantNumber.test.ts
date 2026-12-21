@@ -31,3 +31,9 @@ test('Zeile in der Liste nur mit Nummer', () => {
   expect(tenantNumberLine({ tenantNumber: 'M-17' })).toBe('Mieternummer M-17')
   expect(tenantNumberLine({})).toBeNull()
 })
+
+// Integrationsdurchsicht 0.27.0, Durchsicht S-d: wie beim Einlesen des Kontoauszugs (importSuggest.ts) zählt mehrfacher
+// Leerraum innen wie einer; „M 17“ und „M  17“ sind dieselbe Nummer.
+test('Hinweis auf dieselbe Nummer: Leerraum innen wie beim Kontoauszug', () => {
+  expect(tenantNumberClash('M  17', 't1', [entry({ tenantNumber: 'm 17' })])).toMatch(/^Diese Mieternummer steht schon bei Schulz/)
+})
