@@ -3913,6 +3913,16 @@ Grundmenge ist das ganze Gebäude), Überschuss. Beschreibende Gruppen statt fes
   mehr eine Nummer, bis der Fehler behoben ist. Oberfläche: Karte „Alle Objekte {Jahr}“ zuletzt auf der Steuerseite, erst ab zwei
   Objekten, nicht im Druck ([client/src/taxOverview.ts](../../client/src/taxOverview.ts)). Invariante I4:
   invariant-steuer-gesamt.test.ts (auch die Schranke von einer Sekunde bei zehn Objekten mit Verteilung).
+- **Überschuss über die Jahre** (#1100, [surplusYears.ts](surplusYears.ts), Typen in shared/surplusYears.ts): `GET
+  /api/tax/overview/years`, installationsweit wie die Gesamtsicht. Je Kalenderjahr von `firstYearOf` (frühestes Jahr aus
+  Beginn der Mietverhältnisse, Zahlungen, Zeitraum, Jahr der Zahlung und Zahlungsdatum der Kostenpositionen, ein Jahr
+  Luft davor) bis zum laufenden **genau `taxOverview`**; daraus je Objekt `cells` nur für Jahre mit `hasRental` oder
+  Fehler (`incomeCents`, `deductibleCents`, `surplusCents`) und `totals` nur für Jahre, in denen eines davon dasteht
+  (Summe wie `totals` der Gesamtsicht, `failed` nennt Objekte mit Fehler). Nichts wird neu gerechnet. `format=csv` mit
+  `scope=property` (`?property=`) oder `scope=all`, Kopfzeile `SURPLUS_CSV_HEADER` in der Zusage
+  (export-zusage.test.ts, docs/daten-backup.md); Veränderung zum Vorjahr aus `surplusRows` (shared, dieselbe wie im
+  Fenster). Tests: api-steuer-gesamt.test.ts (centgenau gegen `/api/taxreport/:year` und `/api/tax/overview?year=`),
+  invariant-steuer-gesamt.test.ts (Zufallsbestände, Objekt mit Fehler).
 - **Verschiebung anzeigen** (`shiftNotes`, nur Auskunft): Jede Position trägt `outflow`; liegt das
   Jahr außerhalb der Kalenderjahre ihres Zeitraums, heißt sie verschoben (`settlementPeriod`,
   `movedOut`), und jede Verschiebung steht auf jeder Seite genau einmal. `unstatedCount` nur, wo das

@@ -115,6 +115,13 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   `{ kind: 'section', section: 'rentArrears' }` (Cockpit zeigt „Alle Objekte“ über `showAll`, ohne die gemerkte Wahl).
   Eine neue Auswertung ist ein Eintrag `report` plus Baustein in `REPORT_VIEWS` ([reportViews.tsx](src/reportViews.tsx)),
   der sein eigenes Seitenfenster zeichnet; ohne Gruppe unter „Neue Auswertungen“, das ohne Eintrag fehlt.
+  **„Überschuss je Objekt über die Jahre“** (#1100, `surplus`, Gruppe `steuer`,
+  [SurplusYearsDrawer.tsx](src/components/SurplusYearsDrawer.tsx), Logik in [surplusView.ts](src/surplusView.ts) und
+  shared/surplusYears.ts): lädt `GET /api/tax/overview/years` einmal (installationsweit) und wählt nur aus, „Objekte“
+  ab zwei nicht archivierten; je Jahr Einnahmen, Werbungskosten, Überschuss, Veränderung zum gezeigten Vorjahr (Betrag,
+  darunter Prozent nur bei einem Vorjahr ungleich 0), ein Jahr mit Fehler als Satz. `Chart` gruppiert mit eigener Tabelle
+  (`table`), Druck als Blatt `print-surplus` (tenant-overview.css, Fall `ueberschuss-je-jahr` in
+  scripts/print-width-views.mjs), CSV vom Server.
 - **Text-Regeln** (#991, Schritt 7, Konzept Abschnitt 4): Der Satz direkt unter der Überschrift einer Karte ist eine
   Zeile, höchstens 140 Zeichen Text (Wächter S37 in uiRules.test.ts, gemessen ohne `{…}` und ohne den Inhalt eines ⓘ).
   Was darüber hinaus erklärt, steht hinter ⓘ ([InfoTip.tsx](src/components/InfoTip.tsx)), darunter in der Karte oder im
@@ -1821,5 +1828,7 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   und kurzer Zusammenfassung. Farben nur `--chart-1` bis `--chart-4` (hell und dunkel, S6 rechnet 3:1 gegen die Karte),
   Achsen und Balken `crispEdges`, gedruckt hell wie alles. Lange Beschriftungen kürzt `fitLabel` (voller Text im
   `<title>`), die Grafik skaliert über `viewBox` bis 266 px. Wer später eine Bibliothek will, setzt sie hinter dieselbe
-  Schnittstelle (`ChartProps`), ohne die Seiten zu ändern. Tests: Chart.test.tsx; Beispiel auf der Musterseite.
+  Schnittstelle (`ChartProps`), ohne die Seiten zu ändern. `table` ersetzt die vorgegebene Tabelle durch eine eigene
+  derselben Zahlen mit mehr Spalten (#1100: Veränderung zum Vorjahr, Jahre mit Fehler); sie muss jede Zahl der Grafik
+  nennen. Tests: Chart.test.tsx; Beispiel auf der Musterseite.
 - **Paragrafen** frei stehend mit Leerzeichen („§ 556 BGB“), Feldnamen wie „§35a-Lohn“ bleiben (S29).

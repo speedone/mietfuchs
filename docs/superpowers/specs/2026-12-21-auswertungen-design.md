@@ -85,6 +85,20 @@ Zusammenführen sind trivial.
 - **Satz in der Ansicht**: Überschuss nach Anlage V, keine Rendite; Kaufpreis und Finanzierung fließen nicht ein (sie
   stehen nicht in Mietfuchs, Schuldzinsen nur, soweit als Werbungskosten erfasst).
 - **Gruppe**: `steuer` (die Zahlen sind die der Steuer); Kachel „Überschuss je Objekt über die Jahre“.
+- **Umgesetzt** (`feat/auswertung-ueberschuss`), Abweichungen und Auslegungen:
+  - Antwort `SurplusYears` (shared/surplusYears.ts) statt der ganzen `TaxOverview` je Jahr: je Objekt `cells` nur der
+    gezeigten Jahre mit den drei Zahlen der Anlage V, dazu `totals` je Jahr mit `failed`. Grund: Das Fenster braucht nur
+    diese Zahlen; die übrigen Felder (Zeilen der Einnahmen, privat, verteilt) wären je Jahr und Objekt Ballast.
+  - Bereich der Jahre: ab einem Jahr **vor** dem frühesten Jahr mit Daten (auch Zahlungen und Zahlungsdatum), weil eine
+    Heizposition aus einer Heizperiode stammen kann, die vor ihrem Zeitraum beginnt; ein Jahr ohne Zahlen fällt heraus.
+  - Veränderung zum Vorjahr nur gegen das unmittelbar vorige Kalenderjahr, wenn es eine Zeile hat (nicht über eine
+    Lücke oder ein Jahr mit Fehler hinweg); Prozent auf den Betrag des Vorjahres (Vorzeichen = Richtung), eine
+    Nachkommastelle.
+  - Mit Mietverhältnis im Jahr steht ein Jahr auch mit 0 € da (`hasRental` zählt das Mietverhältnis), wie in der
+    Gesamtsicht.
+  - `Chart` bekommt `table`: eine eigene Tabelle derselben Zahlen statt der vorgegebenen, sonst stünden die Zahlen
+    zweimal da (einmal ohne Veränderung).
+  - CSV kommt aus derselben Route (`format=csv`, `scope`), die Zeilen aus `surplusRows` wie im Fenster.
 
 ## #1101: Betriebskosten je m² im Verlauf
 

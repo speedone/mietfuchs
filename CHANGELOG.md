@@ -14,6 +14,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mieter“, „Belegung“ oder „Mieterhöhungen im Überblick“ gleich öffnet. Was für Ihren Bestand nichts ergibt, fehlt
   („Ergebnis aller Objekte“ bei einem Objekt) oder nennt, was noch fehlt
   ([#1099](https://github.com/speedone/mietfuchs/issues/1099)).
+- Auswertung „Überschuss je Objekt über die Jahre“ (Seite „Auswertungen“, unter „Steuer“): je Kalenderjahr Einnahmen,
+  Werbungskosten und Überschuss nach Anlage V mit der Veränderung zum Vorjahr, für das gewählte Objekt oder ab zwei
+  Objekten für alle zusammen, als Diagramm und Tabelle, zum Drucken und als CSV-Datei. Die Zahlen sind genau die der
+  Seite Steuer im jeweiligen Jahr; Kaufpreis und Finanzierung fließen nicht ein, es ist keine Rendite
+  ([#1100](https://github.com/speedone/mietfuchs/issues/1100)).
 
 ## [0.27.0] – 2026-12-21
 

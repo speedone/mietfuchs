@@ -103,3 +103,11 @@ describe('Zeichnung', () => {
     expect((a ?? 0) / (b ?? 1)).toBeCloseTo(2, 6)
   })
 })
+
+// #1100: Eine eigene Tabelle derselben Zahlen ersetzt die vorgegebene (mit Spalten, die die Grafik nicht hat).
+test('eigene Tabelle statt der vorgegebenen', () => {
+  render(<Chart kind="grouped" title="Probe" categories={['2025']} series={[{ key: 'a', label: 'A', values: [100] }]}
+    table={<table aria-label="Eigene"><tbody><tr><td>2025</td><td>1,00 €</td><td>+10,0 %</td></tr></tbody></table>} />)
+  expect(screen.getAllByRole('table').map((t) => t.getAttribute('aria-label'))).toEqual(['Eigene'])
+  expect(screen.getByRole('img', { name: /^Probe\./ })).toBeTruthy()
+})
