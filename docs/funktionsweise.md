@@ -688,4 +688,4 @@ Kesseltausch.
 | --- | --- |
 | [![Steuer / Anlage V](screenshots/steuer.png)](screenshots/steuer.png) | [![Zähler](screenshots/zaehler.png)](screenshots/zaehler.png) |
 
-<sub>Weitere Ansichten: [Stammdaten](screenshots/stammdaten.png), [Hilfe mit Anleitungen je Vermietungsart](screenshots/hilfe.png).</sub>
+<sub>Weitere Ansichten: [Stammdaten](screenshots/stammdaten.png), [Suche über alle Objekte](screenshots/suche.png), [Hilfe mit Anleitungen je Vermietungsart](screenshots/hilfe.png).</sub>
