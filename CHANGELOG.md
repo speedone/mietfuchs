@@ -6,13 +6,6 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
-### Behoben
-
-- Mieterhöhungen im Überblick: Die Tabelle passt bei üblicher Bildschirmbreite ins Fenster. „Stand“ steht direkt nach dem Mieter statt abgeschnitten
-  am rechten Rand; fehlen Angaben oder ist eine Erhöhung ausgeschlossen, stehen der Grund und was fehlt in einer breiten
-  Zelle statt der drei leeren Spalten, und derselbe Grund steht nicht mehr doppelt da. Die Fläche steht unter der
-  Wohnung ([#1098](https://github.com/speedone/mietfuchs/issues/1098)).
-
 ## [0.27.0] – 2026-12-21
 
 ### Hinzugefügt
@@ -202,6 +195,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Mieterhöhungen im Überblick: Die Tabelle passt bei üblicher Bildschirmbreite ins Fenster. „Stand“ steht direkt nach dem Mieter statt abgeschnitten
+  am rechten Rand; fehlen Angaben oder ist eine Erhöhung ausgeschlossen, stehen der Grund und was fehlt in einer breiten
+  Zelle statt der drei leeren Spalten, und derselbe Grund steht nicht mehr doppelt da. Die Fläche steht unter der
+  Wohnung ([#1098](https://github.com/speedone/mietfuchs/issues/1098)).
 - Programmfenster im Heimnetz: Ein kurzer Engpass auf dem eigenen Rechner meldet nicht mehr sofort „nicht erreichbar“,
   das Programmfenster lädt die Seite einmal still neu.
 - Abrechnung: Hat ein Objekt eine eigene Gestaltung, warnt die Seite nicht mehr „Logo oder Briefpapier fehlt“, nur weil
