@@ -115,6 +115,26 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   `{ kind: 'section', section: 'rentArrears' }` (Cockpit zeigt „Alle Objekte“ über `showAll`, ohne die gemerkte Wahl).
   Eine neue Auswertung ist ein Eintrag `report` plus Baustein in `REPORT_VIEWS` ([reportViews.tsx](src/reportViews.tsx)),
   der sein eigenes Seitenfenster zeichnet; ohne Gruppe unter „Neue Auswertungen“, das ohne Eintrag fehlt.
+  **„Überschuss je Objekt über die Jahre“** (#1100, `surplus`, Gruppe `steuer`,
+  [SurplusYearsDrawer.tsx](src/components/SurplusYearsDrawer.tsx), Logik in [surplusView.ts](src/surplusView.ts) und
+  shared/surplusYears.ts): lädt `GET /api/tax/overview/years` einmal (installationsweit) und wählt nur aus, „Objekte“
+  ab zwei nicht archivierten; je Jahr Einnahmen, Werbungskosten, Überschuss, Veränderung zum gezeigten Vorjahr (Betrag,
+  darunter Prozent nur bei einem Vorjahr ungleich 0), ein Jahr mit Fehler als Satz; führende Jahre ohne Betrag lässt der
+  Server weg. Je Jahr „Steuer {Jahr} ansehen“ (`useSwitchCalendarYear`, dann Seite Steuer; bei allen Objekten mit
+  Sprungziel `section`/`taxOverview` auf die Karte „Alle Objekte {Jahr}“, Steuer.tsx nimmt dafür `focus`). `Chart` gruppiert mit eigener Tabelle
+  (`table`), Druck als Blatt `print-surplus` (tenant-overview.css, Fall `ueberschuss-je-jahr` in
+  scripts/print-width-views.mjs), CSV vom Server.
+- **Betriebskosten je m² im Verlauf** (#1101, [CostPerAreaDrawer.tsx](src/components/CostPerAreaDrawer.tsx), Zeilen und
+  Texte in [costPerAreaView.ts](src/costPerAreaView.ts)): Baustein `costPerM2` in `REPORT_VIEWS`, Kachel unter „Was kostet
+  mein Haus?“ (ab einer Wohnung). Lädt `GET /api/cost-per-area` (Server: server/src/CLAUDE.md), rechnet nichts: Diagramm
+  der Betriebskosten je m² (`Chart`, nur Zeiträume mit Fläche), Tabelle je Zeitraum (Veränderung als zweite Zeile unter
+  dem Betrag, als eigene Spalten passte das Blatt nicht), Tabelle je Kostenart, Gründe je Zeitraum als Zeile darunter
+  (`periodNotes` in shared/costPerArea.ts, dieselben wie in der CSV: ohne Fläche, Einheiten ohne Wohnfläche, ohne Vergleich,
+  getrennte Heizung, „Ausgleich zur Abrechnung“). Ein laufender Zeitraum heißt „läuft noch“ und hat keine Veränderung in
+  Prozent; Rumpf und laufender Zeitraum stehen in der Beschriftung des Diagramms, der Wechsel zur getrennten Heizung als Satz
+  darunter. Im Druck zeigt die Tabelle je Kostenart die letzten `PRINT_CATEGORY_PERIODS` (6) Zeiträume mit Satz.
+  Drucken als Portal (`print-cost-per-area` in tenant-overview.css, A4 quer, Fall `betriebskosten-je-m2` in
+  scripts/print-width-views.mjs), CSV vom Server. Primärknopf „Drucken“ (Ausnahme in S16).
 - **Miete im Verlauf** (#1107, [RentHistoryDrawer.tsx](src/components/RentHistoryDrawer.tsx), Texte und Zeilen in
   [rentHistoryView.ts](src/rentHistoryView.ts)): Baustein `rentHistory` in `REPORT_VIEWS`, Kachel unter „Wo ist Luft bei
   der Miete?“ (ab einem Mietverhältnis). Lädt `GET /api/rent-history` (Server: server/src/CLAUDE.md), rechnet nichts:
@@ -1832,5 +1852,7 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   und kurzer Zusammenfassung. Farben nur `--chart-1` bis `--chart-4` (hell und dunkel, S6 rechnet 3:1 gegen die Karte),
   Achsen und Balken `crispEdges`, gedruckt hell wie alles. Lange Beschriftungen kürzt `fitLabel` (voller Text im
   `<title>`), die Grafik skaliert über `viewBox` bis 266 px. Wer später eine Bibliothek will, setzt sie hinter dieselbe
-  Schnittstelle (`ChartProps`), ohne die Seiten zu ändern. Tests: Chart.test.tsx; Beispiel auf der Musterseite.
+  Schnittstelle (`ChartProps`), ohne die Seiten zu ändern. `table` ersetzt die vorgegebene Tabelle durch eine eigene
+  derselben Zahlen mit mehr Spalten (#1100: Veränderung zum Vorjahr, Jahre mit Fehler); sie muss jede Zahl der Grafik
+  nennen. Tests: Chart.test.tsx; Beispiel auf der Musterseite.
 - **Paragrafen** frei stehend mit Leerzeichen („§ 556 BGB“), Feldnamen wie „§35a-Lohn“ bleiben (S29).

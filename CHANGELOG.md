@@ -19,6 +19,19 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   (Staffel, Index, Erhöhung nach § 558 BGB, Neuvermietung) und dem Abstand der Wohnungen je m²; Zimmer werden nur mit
   Zimmern verglichen. Ein Tag ohne Mietverhältnis bleibt leer. Zum Drucken und als CSV
   ([#1107](https://github.com/speedone/mietfuchs/issues/1107)).
+- Auswertung „Betriebskosten je m² im Verlauf“ (Seite „Auswertungen“, unter „Was kostet mein Haus?“): je
+  Abrechnungszeitraum des Objekts die Kosten je Kostenart und je m² Wohnfläche der Abrechnungseinheit (mit Leerstand und
+  selbst genutzten Wohnungen), die Veränderung zum Zeitraum davor in Prozent, Heizung und Warmwasser sowie nicht
+  umlagefähige Kosten getrennt; die Summe jedes Zeitraums gleicht den Gesamtkosten der Abrechnung, ein abgeschlossener
+  Zeitraum zeigt seinen Stand. Mit Diagramm, zum Drucken und als CSV. Zeiträume, die vor dieser Version abgeschlossen
+  wurden, zeigen die Beträge ohne €/m², denn ihre Fläche wurde nicht gespeichert
+  ([#1101](https://github.com/speedone/mietfuchs/issues/1101)).
+- Auswertung „Überschuss je Objekt über die Jahre“ (Seite „Auswertungen“, unter „Steuer“): je Kalenderjahr Einnahmen,
+  Werbungskosten und Überschuss nach Anlage V mit der Veränderung zum Vorjahr, für das gewählte Objekt oder ab zwei
+  Objekten für alle zusammen, als Diagramm und Tabelle, zum Drucken und als CSV-Datei, je Jahr mit dem Weg zur Seite
+  Steuer dieses Jahres. Die Zahlen sind genau die der
+  Seite Steuer im jeweiligen Jahr; Kaufpreis und Finanzierung fließen nicht ein, es ist keine Rendite
+  ([#1100](https://github.com/speedone/mietfuchs/issues/1100)).
 
 ## [0.27.0] – 2026-12-21
 

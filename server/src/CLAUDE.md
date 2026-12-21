@@ -1345,6 +1345,22 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   `checkSentAt`): nicht vor dem Ende des Zeitraums, nicht nach heute (mit einem Tag Spielraum, weil die Oberfläche in
   der Zeitzone des Browsers rechnet), sonst 400 mit Satz; ein gespeichertes unplausibles bleibt lesbar, unverändert
   annehmbar und leerbar. Die Oberfläche fragt vor jeder Änderung eines gespeicherten Datums, ein Verlauf wird nicht geführt.
+- **`GET /api/cost-per-area`** (#1101, [costPerArea.ts](costPerArea.ts), Typen und Regeln der Veränderung in
+  shared/costPerArea.ts): je Abrechnungszeitraum des Objekts (`?property=`) die Kosten je Kostenart, nur lesend; Zeiträume
+  aus den Kostenpositionen und Abschlüssen, ohne Kosten weggelassen. Offen gerechnet (`settlementOf`), abgeschlossen aus
+  dem Stand (Leser `frozenCostPerAreaOf`). **Je Kostenart** = Anteile aller Mieter plus Vermieter abzüglich der
+  Gegenbuchung der Überträge (`isCarry`); `landlord.rows` allein reicht nicht, dort fehlt jede voll umgelegte Position.
+  Die Summe ist `settlementTotals(s).totalCents` (Kachel „Gesamtkosten“ der Abrechnung), eine Abweichung stünde als
+  „Ausgleich zur Abrechnung“ da (eigener Teil `balance`, in keiner Summe eines Teils, mit Satz `balanceNote`). Positionen mit
+  dem Schlüssel ihrer Heizperiode zählen im Zeitraum, in dem sie endet (`settlementKeyOf`). Ein Zeitraum, der erst heute
+  oder später endet, ist `running` (keine Veränderung in Prozent). `Settlement.areaBasisMissingUnits` nennt Einheiten der
+  Basis ohne Wohnfläche (Garagen ohne Bewohner ausgenommen, nur wenn es welche gibt, eingefroren additiv). Drei Teile: Betriebskosten (€/m²), Heizung und Warmwasser samt CO₂-Erstattung,
+  Nicht umlagefähig. **Fläche** ist `Settlement.areaBasisM2` aus calc.ts (`basisArea` der vollen Basis: Σ `areaM2 ×
+  inShare` der Abrechnungseinheit, mit Leerstand und Eigennutzung; Nenner des Flächenschlüssels, Invariante „#1101“ in
+  calc.test.ts), eingefroren nur additiv (db/CLAUDE.md); ein älterer Stand hat sie nicht (`areaMissing: 'notFrozen'`),
+  nie aus heutigen Stammdaten nachgerechnet. `format=csv` die Datei (BOM, `;`, CRLF, je Zeitraum Zeilen je Kostenart,
+  Summen je Teil, „Gesamtkosten“ mit Hinweis). Neuer Schlüssel `areaBasisM2` steht in `LATER_KEYS` von vat-neutral.
+  Tests api-kosten-je-m2.test.ts, cost-per-area.test.ts.
 - **`GET /api/rent-history`** (#1107, [rentHistory.ts](rentHistory.ts), Typen in shared/rentHistory.ts): je Wohnung des
   Objekts (`?property=`) die Kaltmiete am 1. Januar jedes Jahres und heute (`columns`, führende Stichtage ohne Miete
   weggelassen), je m², letzte Änderung und Abstand je m², nur lesend. **Keine zweite Rechnung**: die Stufe der Staffel über
@@ -3931,6 +3947,19 @@ Grundmenge ist das ganze Gebäude), Überschuss. Beschreibende Gruppen statt fes
   mehr eine Nummer, bis der Fehler behoben ist. Oberfläche: Karte „Alle Objekte {Jahr}“ zuletzt auf der Steuerseite, erst ab zwei
   Objekten, nicht im Druck ([client/src/taxOverview.ts](../../client/src/taxOverview.ts)). Invariante I4:
   invariant-steuer-gesamt.test.ts (auch die Schranke von einer Sekunde bei zehn Objekten mit Verteilung).
+- **Überschuss über die Jahre** (#1100, [surplusYears.ts](surplusYears.ts), Typen in shared/surplusYears.ts): `GET
+  /api/tax/overview/years`, installationsweit wie die Gesamtsicht. Je Kalenderjahr von `firstYearOf` (frühestes Jahr aus
+  Zahlungen, Zahlungen auf Forderungen, Zeitraum, Jahr der Zahlung und Zahlungsdatum der Kostenpositionen, ein Jahr Luft
+  davor; nicht der Beginn eines Mietverhältnisses, das trüge nur führende Nulljahre; Angaben vor `PLAUSIBLE_FROM` 1950
+  zählen nicht) bis zum laufenden **genau `taxOverview`**, gerechnet nach `readData` (in der Schlange nur gelesen); daraus je Objekt `cells` nur für Jahre mit `hasRental` oder
+  Fehler (`incomeCents`, `deductibleCents`, `surplusCents`) und `totals` nur für Jahre, in denen eines davon dasteht
+  (Summe wie `totals` der Gesamtsicht, `failed` nennt Objekte mit Fehler). Führende Jahre ohne Betrag (0 € Einnahmen und
+  0 € Werbungskosten, nur ein Mietverhältnis) fallen je Objekt und in der Summe weg; ein Nulljahr danach und ein Jahr mit
+  Fehler bleiben. Nichts wird neu gerechnet. `format=csv` mit
+  `scope=property` (`?property=`) oder `scope=all` (JSON ist installationsweit und übergeht `scope`), Kopfzeile `SURPLUS_CSV_HEADER` in der Zusage
+  (export-zusage.test.ts, docs/daten-backup.md); Veränderung zum Vorjahr aus `surplusRows` (shared, dieselbe wie im
+  Fenster). Tests: api-steuer-gesamt.test.ts (centgenau gegen `/api/taxreport/:year` und `/api/tax/overview?year=`),
+  invariant-steuer-gesamt.test.ts (Zufallsbestände, Objekt mit Fehler).
 - **Verschiebung anzeigen** (`shiftNotes`, nur Auskunft): Jede Position trägt `outflow`; liegt das
   Jahr außerhalb der Kalenderjahre ihres Zeitraums, heißt sie verschoben (`settlementPeriod`,
   `movedOut`), und jede Verschiebung steht auf jeder Seite genau einmal. `unstatedCount` nur, wo das
