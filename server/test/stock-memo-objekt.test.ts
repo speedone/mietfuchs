@@ -464,3 +464,21 @@ test('Gemerktes je Objekt gleicht nach zufälligen Schreibvorgängen immer dem f
     }
   })
 })
+
+// #1079: Ein eingefrorener Bestand wird einmal nach Objekten geteilt; das Ergebnis gleicht dem Filtern eines offenen
+// Bestands in Inhalt und Reihenfolge, für jedes Objekt und ein unbekanntes, und gehört dem Aufrufer.
+test('Eingrenzen eines eingefrorenen Bestands: gleich dem Filtern des offenen, in derselben Reihenfolge', () => {
+  for (const seed of [3, 11, 29]) {
+    const frozen = threeProperties(seed)
+    const open = structuredClone(frozen)
+    assert.ok(!Object.isFrozen(open))
+    for (const id of [TAX_STOCK_PROPERTY, TAX_STOCK_SECOND, P3, 'unbekannt']) {
+      const fast = narrowToProperty(frozen, id)
+      assert.deepEqual(fast, narrowToProperty(open, id), `${id}, Startwert ${seed}`)
+      // Eigene Listen: Wer sie verändert, ändert nichts am Bestand und nichts am nächsten Aufruf.
+      assert.ok(!Object.isFrozen(fast.readings))
+      fast.readings.length = 0
+      assert.deepEqual(narrowToProperty(frozen, id).readings, narrowToProperty(open, id).readings)
+    }
+  }
+})

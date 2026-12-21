@@ -75,7 +75,7 @@ test('der Eingang trägt die Zahl, was dort für Objekt und Zeitraum ansteht, un
 test('für die Zahl am Eingang lädt die Seitenleiste nur die Belege ohne Position', async () => {
   render(<App />)
   await within(await screen.findByRole('navigation', { name: 'Hauptnavigation' }, SLOW)).findByRole('button', { name: 'Eingang, 2 offen' }, SLOW)
-  await waitFor(() => expect(requested).toContain('/api/uploads?unlinked=1'), SLOW)
+  await waitFor(() => expect(requested.some((u) => u.startsWith('/api/uploads?unlinked=1'))).toBe(true), SLOW)
   expect(requested.filter((u) => u === '/api/uploads')).toEqual([])
 })
 

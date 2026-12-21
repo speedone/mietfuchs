@@ -72,13 +72,14 @@ export function useReceiptStock(): ReceiptStock {
 // Seite dafür alle Belege und die Positionen aller Objekte, bei 50 Objekten rund 17 MB je Seitenwechsel.
 export type InboxStock = { cards: ReceiptCard[]; state: LoadState; retry: () => void; reload: () => Promise<void> }
 
-export function useInboxStock(): InboxStock {
+// `propertyId`: nur die Belege, die im Eingang dieses Objekts stehen können (ihm oder keinem zugedacht); ohne alle.
+export function useInboxStock(propertyId?: string): InboxStock {
   const [uploads, setUploads] = useState<UploadEntry[]>([])
   const fetchStock = useCallback(async (signal: AbortSignal) => {
-    const list = await api<UploadEntry[]>('/api/uploads?unlinked=1', { signal })
+    const list = await api<UploadEntry[]>(withProperty('/api/uploads?unlinked=1', propertyId), { signal })
     if (signal.aborted) return
     setUploads(list)
-  }, [])
+  }, [propertyId])
   const { state, retry, reload: refetch } = useLoad(fetchStock)
   const reload = useCallback(() => refetch().catch(() => { /* dann ohne Zahl, wie beim ersten Laden */ }), [refetch])
   const cards = useMemo(() => receiptCards(uploads, []), [uploads])

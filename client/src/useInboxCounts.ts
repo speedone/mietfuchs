@@ -26,9 +26,10 @@ export function useInboxCounts(propertyId: string | undefined, year: number, per
     setOpenAssessments(open)
   }, [propertyId])
   const { state: openState, reload: reloadOpen } = useLoad(fetchOpenAssessments)
-  // Belege ohne Position zählen mit, wie am Eingang: nur sie, vom Server ausgewählt (#1079, receiptStock.ts)
-  const stock = useInboxStock()
+  // Belege ohne Position zählen mit, wie am Eingang: nur sie, vom Server ausgewählt, bei mehreren Objekten nur die, die
+  // im Eingang dieses Objekts stehen können (#1079, receiptStock.ts; dieselbe Regel wie `inboxFilter`)
   const { properties } = useProperty()
+  const stock = useInboxStock(properties.length > 1 ? propertyId : undefined)
   const stockReload = stock.reload
   const refreshKey = `${settledKey}#${String(stamp)}`
   const [seenKey, setSeenKey] = useState(refreshKey)

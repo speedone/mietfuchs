@@ -20,6 +20,7 @@ import { sql } from 'drizzle-orm'
 import type { Database } from '../src/db/client.ts'
 import type { OpenedDatabase } from '../src/db/open.ts'
 import { readStock, tablesIn } from '../src/db/read.ts'
+import { ROW_LOG_KEEP } from '../src/db/stockCache.ts'
 import { dryRun } from '../src/db/dryRun.ts'
 import { createEntity, insertEntityIn } from '../src/db/repository.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
@@ -376,5 +377,26 @@ test('Zwischenspeicher: nachgelesene Ablesungen und Zahlungen gleichen nach zuf�
       }
       assert.deepEqual(await opened.read((db) => readStock(db)), await freshStock(opened), `Schritt ${step}`)
     }
+  })
+})
+
+// Das Protokoll der geänderten Zeilen wird gekürzt (stockCache.ts, `ROW_LOG_KEEP`). Ist verworfen, was eine Sammlung seit
+// ihrem Lesen bräuchte, liest sie ganz; sie übersieht keine Änderung, die aus dem Protokoll gefallen ist.
+test('Zwischenspeicher: ist eine Änderung aus dem gekürzten Protokoll gefallen, wird die Sammlung ganz gelesen', async () => {
+  await withDatabase(async (opened) => {
+    await opened.write(async (db) => {
+      await createEntity(db, 'units', 'u1', unitBody('EG'))
+      await createEntity(db, 'meters', 'm1', { propertyId: 'objekt-1', unitId: 'u1', type: 'kaltwasser', label: 'KW 1' })
+      await createEntity(db, 'readings', 'r1', { meterId: 'm1', date: '2024-01-01', value: 10 })
+      await createEntity(db, 'tenancies', 't1', { unitId: 'u1', tenantName: 'Mieter', start: '2020-01-01', end: null, persons: 1, prepaymentMonthlyCents: 10000 })
+    })
+    await opened.read((db) => readStock(db))
+    await opened.write((db) => db.run(sql`UPDATE readings SET value = 11 WHERE id = 'r1'`))
+    // Danach so viele Zahlungen, dass die Änderung der Ablesung aus dem Protokoll fällt
+    await opened.write((db) => db.run(sql`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${2 * ROW_LOG_KEEP + 10})
+      INSERT INTO payments (id, tenancy_id, date, amount_cents) SELECT 'p' || i, 't1', '2024-01-01', i FROM n`))
+    const after = await opened.read((db) => readStock(db))
+    assert.equal(after.readings[0]?.value, 11)
+    assert.deepEqual(after, await freshStock(opened))
   })
 })

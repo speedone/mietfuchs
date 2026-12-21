@@ -19,8 +19,6 @@ export type PropertyData = Pick<ChecklistInput, 'units' | 'tenancies' | 'costIte
   upcoming: UpcomingDeadlines | null
   // Archiviert (#802, Entwurf 15): Zahl der offenen Punkte aus `GET /api/properties/:id/archive-check`; fehlt sonst
   archiveOpen?: number | null
-  // Die Belege des Objekts (#1079, `GET /api/uploads?property=`); gehen denen aus `OverviewShared` vor
-  receipts?: Pick<ChecklistInput, 'uploadFiles' | 'bookedFiles'>
 }
 // Der Bestand eines Objekts oder der Satz, warum er sich nicht lesen ließ
 export type PropertyLoad = { property: Property; view: PeriodView; data: PropertyData | null; error: string | null }
@@ -70,7 +68,7 @@ export function overviewRow(load: PropertyLoad, shared: OverviewShared): Overvie
   const { settlement, upcoming } = data
   const today = upcoming?.today ?? shared.today
   const fresh = isFreshPeriod(settlement, yearItemsOf({ costItems: data.costItems, view, plants: data.plants }).length)
-  const checks = cockpitChecklist({ ...data, ...shared, ...data.receipts, property, view })
+  const checks = cockpitChecklist({ ...data, ...shared, property, view })
   const { openTitles } = checklistSummary(checks)
   const sentAt = settlement.closed?.sentAt ?? null
   const state: OverviewState = fresh ? 'fresh' : sentAt ? 'sent' : settlement.closed ? 'closed' : 'draft'

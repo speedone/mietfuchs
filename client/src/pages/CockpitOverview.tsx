@@ -3,7 +3,7 @@
 // erreichbar (Cockpit.tsx). Geladen werden je Objekt dieselben Antworten wie für sein Cockpit, nur für den Zeitraum, in
 // dem es nach dem Wechsel stünde; gerechnet wird in propertyOverview.ts mit der Checkliste des Cockpits.
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
-import type { CostItem, HeatingPlant, HeatingSettlementInfo, Meter, PrepaymentStepPlan, Property, Settings, Settlement, SettlementClaims, Tenancy, Unit, UpcomingDeadlines, UploadEntry } from '../types'
+import type { CostItem, HeatingPlant, HeatingSettlementInfo, Meter, PrepaymentStepPlan, Property, Settings, Settlement, SettlementClaims, Tenancy, Unit, UpcomingDeadlines, UploadCoverage } from '../types'
 import type { NavTarget } from '../nav'
 import { useSectionJump, type JumpTarget } from '../focus'
 import type { CockpitView } from '../cockpitView'
@@ -52,7 +52,7 @@ const BADGE = { overdue: 'badge red', open: 'badge', info: 'badge gray' } as con
 async function loadProperty(property: Property, view: PeriodView, signal: AbortSignal): Promise<PropertyLoad> {
   const at = (path: string) => withProperty(path, property.id)
   try {
-    const [settlement, costItems, meters, consumption, units, tenancies, heatingList, plants, upcoming, claims, receipts] = await Promise.all([
+    const [settlement, costItems, meters, consumption, units, tenancies, heatingList, plants, upcoming, claims] = await Promise.all([
       api<Settlement>(at(`/api/settlement/${view.param}`), { signal }),
       api<CostItem[]>(at('/api/costItems'), { signal }),
       api<Meter[]>(at('/api/meters'), { signal }),
@@ -63,9 +63,6 @@ async function loadProperty(property: Property, view: PeriodView, signal: AbortS
       api<HeatingPlant[]>(at('/api/heating-plants'), { signal }).catch(() => []),
       api<UpcomingDeadlines>(at('/api/upcoming'), { signal }).then((u) => (u && Array.isArray(u.items) ? u : null), () => null),
       api<SettlementClaims>(at('/api/settlement-claims'), { signal }).then((c) => (c && Array.isArray(c.claims) ? c : null), () => null),
-      // Die Belege des Objekts, damit „Belege vollständig“ dasselbe sagt wie im Cockpit des Objekts (#170); nur seine
-      // (#1079), nicht die ganze Liste aller Objekte
-      api<UploadEntry[]>(at('/api/uploads'), { signal }).then((list) => ({ uploadFiles: new Set(list.map((u) => u.file)), bookedFiles: filesByItem(list) }), () => ({ uploadFiles: null, bookedFiles: new Map<string, string[]>() })),
     ])
     // #762: der Plan von „In die Staffel übernehmen“ nur nach dem Versand mit Anschreiben, wie im Cockpit; nur lesend
     const steps = settlement.closed?.sentAt && settlement.letters
@@ -76,7 +73,7 @@ async function loadProperty(property: Property, view: PeriodView, signal: AbortS
     const archiveOpen = property.archivedOn
       ? await api<{ items: unknown[] }>(`/api/properties/${property.id}/archive-check`, { signal }).then((r) => (Array.isArray(r?.items) ? r.items.length : null), () => null)
       : undefined
-    return { property, view, data: { settlement, costItems, meters, consumption, units, tenancies, heatingList, plants, upcoming, claims, steps, receipts, ...(archiveOpen !== undefined ? { archiveOpen } : {}) }, error: null }
+    return { property, view, data: { settlement, costItems, meters, consumption, units, tenancies, heatingList, plants, upcoming, claims, steps, ...(archiveOpen !== undefined ? { archiveOpen } : {}) }, error: null }
   } catch (e) {
     if (signal.aborted) throw e
     return { property, view, data: null, error: loadErrorText(e) }
@@ -90,13 +87,20 @@ export default function CockpitOverview({ settings, onView, onShowOwn, onNavigat
   const switchTo = useSwitchTo()
   const toast = useToast()
   const [loads, setLoads] = useState<PropertyLoad[] | null>(null)
+  const [uploads, setUploads] = useState<UploadCoverage[] | null>(null)
 
   // Alle Objekte zugleich; jedes für den Zeitraum, in dem sein Cockpit nach dem Wechsel stünde (seine eigenen Regeln).
   const fetchAll = useCallback((signal: AbortSignal) => {
     const today = localToday()
-    return Promise.all(properties.map((p) => loadProperty(p, periodView(rulesOf(p), choice, today), signal))).then((list) => {
+    return Promise.all([
+      Promise.all(properties.map((p) => loadProperty(p, periodView(rulesOf(p), choice, today), signal))),
+      // Die Dateien im Belegordner, damit „Belege vollständig“ dasselbe sagt wie im Cockpit des Objekts (#170); nur Datei
+      // und gebuchte Positionen (#1079: die ganze Liste kostete bei 50 Objekten 12,7 MB)
+      api<UploadCoverage[]>('/api/uploads?fields=coverage', { signal }).catch(() => null),
+    ]).then(([list, files]) => {
       if (signal.aborted) return
       setLoads(list)
+      setUploads(files)
     })
   }, [properties, choice])
   const { state: loadState, retry } = useLoad(fetchAll)
@@ -107,11 +111,11 @@ export default function CockpitOverview({ settings, onView, onShowOwn, onNavigat
     if (!loads) return []
     const shared = {
       settings, today: localToday(), nowMs: Date.now(),
-      // Je Objekt aus seinen eigenen Belegen (`receipts`)
-      uploadFiles: null, bookedFiles: new Map<string, string[]>(),
+      uploadFiles: uploads ? new Set(uploads.map((u) => u.file)) : null,
+      bookedFiles: uploads ? filesByItem(uploads) : new Map<string, string[]>(),
     }
     return sortByUrgency(loads.map((l) => overviewRow(l, shared)))
-  }, [loads, settings])
+  }, [loads, uploads, settings])
   // Was nichts offen hat, steht eingeklappt unter den übrigen (#991, Schritt 6)
   const { busy, quiet } = useMemo(() => splitQuiet(rows), [rows])
   const [showQuiet, setShowQuiet] = useState(false)

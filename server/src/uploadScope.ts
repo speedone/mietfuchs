@@ -11,13 +11,15 @@
 // des Objekts (die Teile einer Quelle gehören demselben Objekt), die Seite Kosten nach dem Beleg einer ihrer Positionen.
 //
 // **Ohne Position** heißt, wie `receiptCards` in client/src/receipts.ts es entscheidet: keine Position zeigt auf den
-// Beleg, und keine seiner gebuchten Zeilen hängt an einer Position, die es gibt.
+// Beleg, und keine seiner gebuchten Zeilen hängt an einer Position, die es gibt. Mit Objekt (`?unlinked=1&property=`,
+// die Zahl am Eingang) nur die, die im Eingang dieses Objekts stehen können: ihm zugedacht oder keinem (`fitsPlacement`
+// in client/src/receipts.ts); ein Beleg ohne Zeile ist keinem zugedacht.
 
 type ItemRef = { readonly id: string; readonly propertyId: string; readonly invoiceFile?: string | null | undefined }
 type LinkRef = { readonly bookedItemIds: readonly string[]; readonly assessment: { readonly propertyId: string | null } | null }
 type RowRef = { readonly propertyId: string | null }
 
-export type UploadScope = { kind: 'property'; propertyId: string } | { kind: 'unlinked' }
+export type UploadScope = { kind: 'property'; propertyId: string } | { kind: 'unlinked'; propertyId?: string }
 
 // Die Namen der Belege im Umfang, aus allen Namen im Ordner (`files`).
 export function filesInScope(scope: UploadScope, a: {
@@ -32,6 +34,8 @@ export function filesInScope(scope: UploadScope, a: {
     const referenced = new Set(a.costItems.flatMap((c) => (c.invoiceFile ? [c.invoiceFile] : [])))
     for (const file of a.files) {
       if (referenced.has(file)) continue
+      const placed = a.rows.get(file)?.propertyId ?? null
+      if (scope.propertyId !== undefined && placed !== null && placed !== scope.propertyId) continue
       if ((a.links.get(file)?.bookedItemIds ?? []).some((id) => itemIds.has(id))) continue
       out.add(file)
     }

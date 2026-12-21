@@ -11,7 +11,7 @@ import AdmZip from 'adm-zip'
 import { createHash } from 'node:crypto'
 import { assessments as assessmentsTable, uploads as uploadsTable } from '../src/db/schema.ts'
 import type {
-  AssessmentView, BookingPreview, CostItem, Property, TaxReport, Unit, UploadInfo,
+  AssessmentView, BookingPreview, CostItem, Property, TaxReport, Unit, UploadCoverage, UploadEntry, UploadInfo,
 } from '../../shared/types.ts'
 import {
   LONG_TEXT, PDF, RECHNUNGEN, type Server, type UploadBody, type Vorschau, archive, assessmentOf, chatRequests, evaluate, fileOf, firstMessage, grundsteuer, inDatabase, jsonOf, postJson, putJson, restore, startServer, until, uploadBelegFile, withOllama, withProperties,
@@ -1000,5 +1000,37 @@ test('Belegordner (#1079): ?property= nennt nur die Belege des Objekts, ?unlinke
     for (const u of await s.api<UploadInfo[]>(`/api/uploads?property=${a}`)) {
       assert.deepEqual(u, ganz.find((g) => g.file === u.file))
     }
+  })
+})
+
+// #1079: Die Übersicht aller Objekte braucht für „Belege vollständig“ nur, welche Dateien es gibt und an welchen
+// Positionen sie gebucht sind; die ganze Liste kostete bei 50 Objekten 12,7 MB je Aufruf.
+test('Belegordner (#1079): ?fields=coverage nennt je Beleg nur Datei und gebuchte Positionen', async () => {
+  await withProperties(async (s, b) => {
+    await uploadBelegFile(s, '%PDF-a', 'a.pdf', { propertyId: 'objekt-1', year: '2025' })
+    await uploadBelegFile(s, '%PDF-b', 'b.pdf', { propertyId: b.id, year: '2025' })
+    fs.writeFileSync(path.join(s.dataDir, 'uploads', 'alt.pdf'), '%PDF-alt')
+    const ganz = await s.api<UploadEntry[]>('/api/uploads')
+    const knapp = await s.api<UploadCoverage[]>('/api/uploads?fields=coverage')
+    assert.deepEqual(knapp, ganz.map((u) => ({ file: u.file, bookedItemIds: u.bookedItemIds })))
+  })
+})
+
+// #1079: Für die Zahl am Eingang eines Objekts genügen die Belege ohne Position, die ihm oder keinem zugedacht sind
+// (wie `fitsPlacement` in client/src/receipts.ts).
+test('Belegordner (#1079): ?unlinked=1&property= nennt nur Belege ohne Position dieses Objekts oder keines', async () => {
+  await withProperties(async (s, b) => {
+    const a = 'objekt-1'
+    const fuerA = await uploadBelegFile(s, '%PDF-a', 'a.pdf', { propertyId: a, year: '2025' })
+    const fuerB = await uploadBelegFile(s, '%PDF-b', 'b.pdf', { propertyId: b.id, year: '2025' })
+    const lose = await uploadBelegFile(s, '%PDF-lose', 'lose.pdf')
+    // Ohne Zeile in der Datenbank (älterer Beleg): keinem zugedacht
+    fs.writeFileSync(path.join(s.dataDir, 'uploads', 'alt.pdf'), '%PDF-alt')
+    const namesOf = async (url: string) => (await s.api<UploadInfo[]>(url)).map((u) => u.file).sort()
+    assert.deepEqual(await namesOf(`/api/uploads?unlinked=1&property=${a}`), [fuerA, lose, 'alt.pdf'].sort())
+    assert.deepEqual(await namesOf(`/api/uploads?unlinked=1&property=${b.id}`), [fuerB, lose, 'alt.pdf'].sort())
+    // Ein Schreiben ändert die gemerkten Zeilen: der Beleg wandert zu B
+    assert.equal((await fetch(`${s.base}/api/uploads/${encodeURIComponent(fuerA)}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ propertyId: b.id }) })).status, 200)
+    assert.deepEqual(await namesOf(`/api/uploads?unlinked=1&property=${a}`), [lose, 'alt.pdf'].sort())
   })
 })

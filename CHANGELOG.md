@@ -55,7 +55,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 - Schneller bei vielen Objekten: Nach dem Speichern einer Ablesung oder Zahlung liest Mietfuchs nur die geänderten
   Einträge neu statt aller. Die Seiten eines Objekts und die Zahl am Eingang laden nur noch die Belege, die sie
-  brauchen, statt der ganzen Belegliste aller Objekte (bei 50 Objekten rund 17 MB weniger je Seitenwechsel)
+  brauchen, statt der ganzen Belegliste aller Objekte (bei 50 Objekten rund 17 MB weniger je Seitenwechsel).
+  Die Steuer aller Objekte und die Übersicht „Alle Objekte“ im Cockpit rechnen nach einem Speichern nur noch das
+  geänderte Objekt neu (bei 50 Objekten Steuer 0,3 statt 2 Sekunden, Übersicht 3,4 statt 8,7 Sekunden)
   ([#1079](https://github.com/speedone/mietfuchs/issues/1079)).
 
 ### Behoben

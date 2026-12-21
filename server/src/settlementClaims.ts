@@ -374,19 +374,22 @@ export function claimsOfStock(stock: {
 // Die Antwort von `GET /api/settlement-claims` für ein Objekt: die Posten seiner Abschlüsse (auch der getrennten
 // Heizkostenabrechnung seiner Anlagen) mit Namen, dazu die nicht zugeordneten Teile von Zahlungen seiner Mietverhältnisse.
 // Sortiert nach Ende des Zeitraums (jüngste zuerst), dann Wohnung und Mieter.
+// `ledger`: `claimsOfStock` desselben Bestands, wenn der Aufrufer es schon hat (#1079: die Übersicht aller Objekte fragt
+// je Objekt, und jedes Mal über alle Abschlüsse und Zahlungen der Installation zu rechnen, kostete bei 50 Objekten
+// Sekunden). Es wird nur gelesen.
 export function settlementClaimsView(stock: Parameters<typeof claimsOfStock>[0] & {
   tenancies: readonly Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'end'>[]
   units: readonly Pick<Unit, 'id' | 'name' | 'propertyId'>[]
   // #790, vierte Durchsicht S3: mahnfähiger Rückstand heute je Mietverhältnis (index.ts, `rentArrearsOfStock`)
   rentArrears?: ReadonlyMap<string, number>
-}, propertyId: string): SettlementClaims {
+}, propertyId: string, ledger: ReturnType<typeof claimsOfStock> = claimsOfStock(stock)): SettlementClaims {
   const unitOf = new Map(stock.units.map((u) => [u.id, u]))
   const tenancyOf = new Map(stock.tenancies.map((t) => [t.id, t]))
   const names = (tenancyId: string) => {
     const t = tenancyOf.get(tenancyId)
     return { tenantName: t?.tenantName ?? '', unitName: (t && unitOf.get(t.unitId)?.name) ?? '', tenancyEnd: t?.end ?? null, propertyId: t ? unitOf.get(t.unitId)?.propertyId ?? null : null }
   }
-  const { open, unassigned, stale } = claimsOfStock(stock)
+  const { open, unassigned, stale } = ledger
   const claims: SettlementClaim[] = open.filter((o) => o.source.propertyId === propertyId && tenancyOf.has(o.tenancyId)).map((o) => {
     const n = names(o.tenancyId)
     // #316, S1-6b: „davon Umsatzsteuer“ je Zahlung und im offenen Rest, nur bei einem Stand mit Steuer.
@@ -411,6 +414,7 @@ export function settlementClaimsView(stock: Parameters<typeof claimsOfStock>[0] 
     const n = names(u.tenancyId)
     return n.propertyId === propertyId ? [{ paymentId: u.paymentId, tenancyId: u.tenancyId, tenantName: n.tenantName, unitName: n.unitName, date: u.date, cents: u.cents }] : []
   })
+  if (stale.length === 0) return { claims, unassigned: rest, staleDesignations: [] }
   const paymentTenancy = new Map(stock.payments.map((p) => [p.id, p.tenancyId]))
   const staleHere = stale.filter((x) => names(paymentTenancy.get(x.paymentId) ?? '').propertyId === propertyId)
   return { claims, unassigned: rest, staleDesignations: staleHere }

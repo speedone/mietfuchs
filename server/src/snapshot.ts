@@ -824,6 +824,12 @@ function withDeferred<T extends SnapshotTenancy>(plans: readonly InstallmentPlan
 // Objekt. Was erbt, folgt seiner Wurzel: Mietverhältnisse ihrer Wohnung, Zahlungen ihrem
 // Mietverhältnis, Ablesungen ihrem Zähler. Nach Jahr wird hier nichts eingegrenzt; das bleibt
 // die Sache von `snapshotOf`.
+//
+// Ein eingefrorener Bestand (`readStock`, ein Ausschnitt aus propertyMemo.ts) wird dafür einmal in einem Durchgang nach
+// Objekten geteilt und die Teilung an ihm gemerkt (#1079): Die Übersicht über alle Objekte grenzt nach einem Schreiben
+// jedes Objekt ein, und bei 50 Objekten ging so jede Eingrenzung erneut durch 187.000 Ablesungen. Die Teilung folgt
+// derselben Regel wie die Filter darunter (Wurzel mit Objekt, Erbe über seine Wurzel) und behält die Reihenfolge;
+// zurück gehen Kopien, damit ein Aufrufer sie wie bisher verändern darf. Ein offener Bestand wird wie bisher gefiltert.
 export function narrowToProperty<
   U extends SnapshotUnit & { propertyId: string },
   T extends SnapshotTenancy,
@@ -833,6 +839,14 @@ export function narrowToProperty<
   P extends SnapshotPayment,
   X extends SnapshotClosedArchive & { propertyId: string },
 >(source: ScopedSource<U, T, C, M, R, P, X>, propertyId: string): ScopedSource<U, T, C, M, R, P, X> {
+  if (isFrozenSource(source)) {
+    const part = partitionOf(source).get(propertyId)
+    return {
+      units: part ? [...part.units] : [], tenancies: part ? [...part.tenancies] : [], costItems: part ? [...part.costItems] : [],
+      meters: part ? [...part.meters] : [], readings: part ? [...part.readings] : [], payments: part ? [...part.payments] : [],
+      closedSettlements: part ? [...part.closedSettlements] : [],
+    }
+  }
   const units = source.units.filter((u) => u.propertyId === propertyId)
   const unitIds = new Set(units.map((u) => u.id))
   const tenancies = source.tenancies.filter((t) => unitIds.has(t.unitId))
@@ -848,6 +862,49 @@ export function narrowToProperty<
     payments: source.payments.filter((p) => tenancyIds.has(p.tenancyId)),
     closedSettlements: source.closedSettlements.filter((c) => c.propertyId === propertyId),
   }
+}
+
+const SCOPED_KEYS = ['units', 'tenancies', 'costItems', 'meters', 'readings', 'payments', 'closedSettlements'] as const
+const isFrozenSource = (source: ScopedSource<never, never, never, never, never, never, never> | object): boolean =>
+  Object.isFrozen(source) && SCOPED_KEYS.every((key) => Object.isFrozen(Reflect.get(source, key)))
+
+// Je eingefrorenem Bestand seine Teilung nach Objekten; lebt so lange wie der Bestand.
+const partitions = new WeakMap<object, Map<string, ScopedSource<never, never, never, never, never, never, never>>>()
+function partitionOf<
+  U extends SnapshotUnit & { propertyId: string },
+  T extends SnapshotTenancy,
+  C extends SnapshotCostItem & { propertyId: string },
+  M extends SnapshotMeter & { propertyId: string },
+  R extends SnapshotReading,
+  P extends SnapshotPayment,
+  X extends SnapshotClosedArchive & { propertyId: string },
+>(source: ScopedSource<U, T, C, M, R, P, X>): Map<string, ScopedSource<U, T, C, M, R, P, X>> {
+  const known = partitions.get(source)
+  if (known) return known as unknown as Map<string, ScopedSource<U, T, C, M, R, P, X>>
+  const parts = new Map<string, ScopedSource<U, T, C, M, R, P, X>>()
+  const partOf = (propertyId: string): ScopedSource<U, T, C, M, R, P, X> => {
+    let part = parts.get(propertyId)
+    if (!part) parts.set(propertyId, (part = { units: [], tenancies: [], costItems: [], meters: [], readings: [], payments: [], closedSettlements: [] }))
+    return part
+  }
+  // Wie die Filter oben: Eine Kennung, die in zwei Objekten vorkäme, gehörte dort beiden.
+  const unitOwners = new Map<string, Set<string>>()
+  const own = (owners: Map<string, Set<string>>, id: string, propertyId: string) => {
+    let set = owners.get(id)
+    if (!set) owners.set(id, (set = new Set()))
+    set.add(propertyId)
+  }
+  for (const u of source.units) { partOf(u.propertyId).units.push(u); own(unitOwners, u.id, u.propertyId) }
+  const tenancyOwners = new Map<string, Set<string>>()
+  for (const t of source.tenancies) for (const p of unitOwners.get(t.unitId) ?? []) { partOf(p).tenancies.push(t); own(tenancyOwners, t.id, p) }
+  for (const c of source.costItems) partOf(c.propertyId).costItems.push(c)
+  const meterOwners = new Map<string, Set<string>>()
+  for (const m of source.meters) { partOf(m.propertyId).meters.push(m); own(meterOwners, m.id, m.propertyId) }
+  for (const r of source.readings) for (const p of meterOwners.get(r.meterId) ?? []) partOf(p).readings.push(r)
+  for (const pay of source.payments) for (const p of tenancyOwners.get(pay.tenancyId) ?? []) partOf(p).payments.push(pay)
+  for (const c of source.closedSettlements) partOf(c.propertyId).closedSettlements.push(c)
+  partitions.set(source, parts as unknown as Map<string, ScopedSource<never, never, never, never, never, never, never>>)
+  return parts
 }
 
 // ---------- Brennstoffvorrat (Heizung PR 8, Entwurf 5.8, 8.2) ----------

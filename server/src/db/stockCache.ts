@@ -80,8 +80,14 @@ const COUNT_TRIGGER_PREFIX = 'stock_count_'
 // Die rowid einer Zeile bleibt in der Datei des Servers stehen (ein VACUUM läuft nur auf Kopien, backup.ts), und das
 // Protokoll rollt mit einem Vorgang zurück wie die Zählung. Es wächst mit jeder geänderten Zeile dieser Tabellen und wird
 // beim nächsten Öffnen neu angelegt; gelesen wird es über seinen Schlüssel ab der zuletzt gesehenen Nummer.
+//
+// **Es wächst nicht ohne Ende**: Jeder `ROW_LOG_KEEP`-te Eintrag löscht, was älter als `ROW_LOG_KEEP` Einträge ist
+// (ein Trigger auf dem Protokoll selbst, also im selben Schreibvorgang, nie beim Lesen). Wer danach nach Änderungen seit
+// einer verworfenen Nummer fragt, bekommt `null` und liest ganz. Die Nummern sind lückenlos: `seq` ohne AUTOINCREMENT
+// ist das Höchste plus eins, und ein zurückgerollter Eintrag gibt seine Nummer wieder frei.
 export const ROW_LOGGED_TABLES: ReadonlySet<string> = new Set(['readings', 'payments'])
 const ROW_LOG_TABLE = 'stock_row_log'
+export const ROW_LOG_KEEP = 5000
 
 type RawConnection = { exec: (sql: string) => void; rows: (sql: string) => unknown[][] }
 
@@ -96,6 +102,7 @@ export function ensureStockCounts(connection: RawConnection): void {
   }
   connection.exec(`CREATE TEMP TABLE ${COUNTS_TABLE} (name TEXT PRIMARY KEY NOT NULL, n INTEGER)`)
   connection.exec(`CREATE TEMP TABLE ${ROW_LOG_TABLE} (seq INTEGER PRIMARY KEY, name TEXT NOT NULL, rid INTEGER NOT NULL)`)
+  connection.exec(`CREATE TEMP TRIGGER ${ROW_LOG_TABLE}_prune AFTER INSERT ON ${ROW_LOG_TABLE} WHEN new.seq % ${ROW_LOG_KEEP} = 0 BEGIN DELETE FROM ${ROW_LOG_TABLE} WHERE seq <= new.seq - ${ROW_LOG_KEEP}; END;`)
   const names = connection.rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT GLOB 'sqlite_*' ORDER BY name").map((row) => String(row[0]))
   // Alles in einem Zug (Durchsicht): rund 450 Anweisungen, je einzeln ausgeführt, verlangsamten jedes Öffnen.
   const statements: string[] = []
@@ -129,6 +136,9 @@ export function readRowLogSeq(connection: RawConnection): number {
 // Die geänderten Zeilen einer Tabelle nach `afterSeq`, ohne Doppelte; `null` bei mehr als `limit` Einträgen.
 export function readChangedRows(connection: RawConnection, table: string, afterSeq: number, limit: number): { seq: number, rowids: number[] } | null {
   if (!ROW_LOGGED_TABLES.has(table)) return null
+  // Schon verworfen, was nach `afterSeq` kam: dann lässt sich nicht mehr sagen, welche Zeilen sich geändert haben
+  const oldest = Number(connection.rows(`SELECT coalesce(min(seq), 0) FROM temp.${ROW_LOG_TABLE}`)[0]?.[0] ?? 0)
+  if (oldest > afterSeq + 1) return null
   const rows = connection.rows(`SELECT seq, rid FROM temp.${ROW_LOG_TABLE} WHERE seq > ${Math.trunc(afterSeq)} AND name = ${quoteText(table)} ORDER BY seq LIMIT ${Math.trunc(limit) + 1}`)
   if (rows.length > limit) return null
   const rowids = [...new Set(rows.map((r) => Number(r[1])))]
