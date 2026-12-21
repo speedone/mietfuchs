@@ -25,6 +25,7 @@ const EXCEPTIONS: Record<string, string> = {
   './components/UnitsTable.tsx': 'Nur die Wahl „Alle Objekte“ der Tabelle der Wohnungen (#1051), eine Ansicht ohne gespeicherten Wert; `api(` lädt die übrigen Objekte.',
   './components/SmallRepairField.tsx': 'Feldteil im Seitenfenster der Kostenposition (#982), dessen `value` die Zuordnung umfasst; `api(` holt nur die Vorschau des Jahres.',
   './components/RentEquipmentSection.tsx': 'Teil des Seitenfensters „Mieterhöhung“ (#1052), dessen `value` die gewählte Ausstattung (`equipmentIds`) umfasst; `api(` lädt nur die Ausstattung.',
+  './pages/BelegeEingang.tsx': 'Nur Dateifelder der Ablage und das Häkchen „Ordner übernehmen“ für die nächste Wahl, kein ungespeicherter Stand; der Wächter sah die Seite bisher wegen des Imports `../useDraft` als angemeldet.',
   './pages/BelegeOrdner.tsx': 'Suche und Umfang („Belege aller … zeigen“) sind keine gespeicherten Werte; „Aus dem Eingang …“ und „Betrag prüfen“ melden sich in ReceiptParts.tsx (`useDraft`, `useAttach`).',
   './pages/Wartung.tsx': 'Nur der Filter „Ausgebaute zeigen“, kein ungespeicherter Stand; angelegt und bearbeitet wird im Seitenfenster.',
   './pages/Steuer.tsx': 'Nur Auswahl des Jahres und der Ansicht, kein ungespeicherter Stand.',
@@ -34,7 +35,8 @@ const EXCEPTIONS: Record<string, string> = {
 
 const hasFields = (src: string) => /<input|<select|<textarea/.test(src)
 const saves = (src: string) => /\bapi(<[^>]*>)?\(/.test(src)
-const registers = (src: string) => /useOpenForm|useOpenWhenDiffers|useDraft|<Drawer/.test(src)
+// Gezählt wird der Name des Hooks, nicht der Pfad eines Imports: `import { keepDraft } from '../useDraft'` meldet nichts an.
+const registers = (src: string) => /\b(useOpenForm|useOpenWhenDiffers|useDraft)\b(?!['"])|<Drawer/.test(src)
 
 describe('Eingaben melden sich als offenes Formular an (#346, 7a)', () => {
   test('der Wächter sieht die Karten', () => {

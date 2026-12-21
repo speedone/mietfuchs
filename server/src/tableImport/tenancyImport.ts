@@ -416,7 +416,7 @@ export async function planTenancyImport(
     if (found.length === 0) continue
     const parts = found.map((o) => `„${o.other.tenantName}“ ${o.to === null ? `ab dem ${germanDate(o.from)}` : `vom ${germanDate(o.from)} bis ${germanDate(o.to)}`}`)
     r.entry.status = 'question'
-    r.entry.message = `Dieses Mietverhältnis überschneidet sich in derselben Wohnung mit ${parts.join(' und ')}. Für diese Zeit trügen beide Mieter die Nebenkosten der Wohnung voll, und die Abrechnung meldet es als Fehler. Ist ein Datum vertippt, berichtigen Sie bitte die Tabelle.`
+    r.entry.message = `Dieses Mietverhältnis überschneidet sich in derselben Wohnung mit ${parts.join(' und ')}. Für diese Zeit trügen beide Mieter die Betriebskosten der Wohnung voll, und die Abrechnung meldet es als Fehler. Ist ein Datum vertippt, berichtigen Sie bitte die Tabelle.`
     r.entry.confirmed = confirmed.has(r.entry.lines[0] ?? 0)
   }
 
