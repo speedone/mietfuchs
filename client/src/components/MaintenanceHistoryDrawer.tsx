@@ -14,6 +14,7 @@ import { api, errorText } from '../api'
 import { saveDownload } from '../download'
 import { useProperty } from '../property'
 import { startPrint } from '../printJob'
+import { softBreak } from '../softBreak'
 import { useLoad } from '../useLoad'
 import type { ReportViewProps } from '../reportViews'
 import { EMPTY_TEXT, MAINTENANCE_TITLE, averageText, breakdownLines, cappedText, maintenanceChart, maintenancePath, PRINTED_YEARS, printedUnitNote, unitTable, yearLines } from '../maintenanceHistoryView'
@@ -88,10 +89,10 @@ function BreakdownTable({ year, lines }: ReturnType<typeof breakdownLines>[numbe
       <tbody>
         {lines.map((l) => (
           <tr key={l.key}>
-            <td data-label="Einheit">{l.unit}</td>
-            <td data-label="Arbeit">{l.works}</td>
-            <td data-label="Positionen">{l.items || '-'}</td>
-            <td className="num" data-label="Betrag">{l.amount}</td>
+            <td data-label="Einheit">{softBreak(l.unit)}</td>
+            <td data-label="Arbeit">{softBreak(l.works)}</td>
+            <td data-label="Positionen">{l.items ? softBreak(l.items) : '-'}</td>
+            <td className="num wraps" data-label="Betrag">{l.amount}</td>
           </tr>
         ))}
       </tbody>

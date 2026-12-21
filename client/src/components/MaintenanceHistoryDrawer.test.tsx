@@ -110,3 +110,23 @@ test('ohne Erhaltung und Arbeit ein Satz statt Tabelle, Drucken und CSV gesperrt
   expect((within(drawer).getByRole('button', { name: 'Drucken' }) as HTMLButtonElement).disabled).toBe(true)
   expect((within(drawer).getByRole('button', { name: 'Als CSV exportieren' }) as HTMLButtonElement).disabled).toBe(true)
 })
+
+test('Druckbreite: Text aus Eingaben in den Arbeiten bricht um, „ohne Betrag“ in der Spalte Betrag ebenso', async () => {
+  // print-width-check, Fall `instandhaltung`: ein Wort ohne Trennstelle in der Beschreibung einer Position machte das Blatt
+  // breiter als A4 quer, und die Notbremse griff
+  const long = 'Wartungsvertragsverlängerungsvereinbarungsnachtrag'
+  const [y2025, y2026] = HISTORY.years
+  if (!y2025?.ok || !y2026) return expect.fail('Jahre fehlen')
+  history = { ...HISTORY, years: [{ ...y2025, groups: y2025.groups.map((g) => ({ ...g, items: g.items.map((it) => ({ ...it, description: `Bad ${long}` })) })) }, y2026] }
+  const drawer = await open()
+  await within(drawer).findByRole('table', { name: /je Jahr/ })
+  const print = within(drawer).getByRole('button', { name: 'Drucken' }) as HTMLButtonElement
+  await waitFor(() => expect(print.disabled).toBe(false))
+  fireEvent.click(print)
+  const sheet = await waitFor(() => document.querySelector('.maintenance-history-print') ?? expect.fail('Blatt fehlt'))
+  const items = [...sheet.querySelectorAll('td[data-label="Positionen"]')].find((c) => text(c).includes('Bad')) ?? expect.fail('Zelle fehlt')
+  expect(items.textContent).toContain('\u200b')
+  expect(text(items).replace(/\u200b/g, '')).toBe(`Bad ${long}`)
+  const unpriced = [...sheet.querySelectorAll('td[data-label="Betrag"]')].find((c) => text(c).startsWith('ohne Betrag')) ?? expect.fail('Zelle fehlt')
+  expect(unpriced.classList.contains('wraps')).toBe(true)
+})
