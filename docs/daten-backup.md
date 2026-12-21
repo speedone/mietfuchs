@@ -261,7 +261,7 @@ Fenster sie zeigt, ab dem ersten Jahr mit einem Betrag. Die Spalten:
 das unmittelbar vorige Jahr eine Zeile hat; die Prozentangabe mit einer Nachkommastelle, bezogen auf den Betrag des
 Vorjahres, und nur, wenn er nicht 0 ist. `Objekt` ist der Name des Objekts oder `Alle Objekte`. Ein Jahr, dessen Bericht
 nicht zu rechnen ist, steht ohne Beträge mit dem Grund in `Hinweis`; in der Summe aller Objekte nennt `Hinweis` die
-Objekte, die darin fehlen. Die Datei heißt `Überschuss je Jahr <Objekt oder Alle Objekte>.csv`. Neue Spalten kommen nur
+Objekte, die darin fehlen. Die Datei heißt `ueberschuss-je-jahr-<Objekt oder alle-Objekte>.csv`. Neue Spalten kommen nur
 am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige und nicht Teil der Zusage.
 
 ### Belege für die Steuer (Seiten Steuer und Unterlagen, ZIP)

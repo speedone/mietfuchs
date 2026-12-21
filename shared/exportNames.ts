@@ -17,6 +17,12 @@ export function safeSegment(value: string): string {
   return cleaned === '' ? '_' : cleaned
 }
 
+// Ein Teil im Namen einer CSV-Datei der Auswertungen (`ueberschuss-je-jahr-<Objekt>.csv`): ohne Schrägstriche, Satz- und
+// Leerzeichen wie `exportFilename` im Server und `wasteReportFilename`, Umlaute bleiben; leer gilt `fallback`.
+export function fileNamePart(value: string, fallback: string): string {
+  return value.normalize('NFC').replace(/[^\w\-äöüÄÖÜß]+/g, '-').replace(/^-+|-+$/g, '') || fallback
+}
+
 // Euro ohne Locale der Laufzeit: Tausenderpunkt, Komma, „€“.
 export function euroText(cents: number): string {
   const sign = cents < 0 ? '-' : ''

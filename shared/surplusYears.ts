@@ -4,6 +4,7 @@
 //
 // **Keine zweite Rechnung**: Jede Zelle ist die Zeile des Objekts in `taxOverview` für das Jahr (server/src/taxOverview.ts),
 // die Summe deren `totals`. Hier wird nur ausgewählt und die Differenz zweier gezeigter Zahlen gebildet.
+import { fileNamePart } from './exportNames.ts'
 
 // Die drei Zahlen der Anlage V eines Jahres: Einnahmen nach Zeile 32, abziehbare Werbungskosten, Überschuss
 // (`surplusReceivedCents`), genau die Felder `incomeCents`, `deductibleCents`, `surplusCents` von `TaxOverviewSums`.
@@ -31,6 +32,13 @@ export type SurplusRow = { year: number } & (
 )
 
 export type SurplusScope = { kind: 'property'; propertyId: string } | { kind: 'all' }
+
+// Der Name der CSV-Datei (Integrationsdurchsicht 0.28): wie die übrigen klein mit Bindestrichen,
+// `ueberschuss-je-jahr-<Objekt oder alle-Objekte>.csv`. Hier, weil Route und Fenster denselben nennen.
+export function surplusCsvFilename(data: SurplusYears, scope: SurplusScope): string {
+  const name = scope.kind === 'all' ? 'alle Objekte' : data.properties.find((p) => p.propertyId === scope.propertyId)?.name ?? ''
+  return `ueberschuss-je-jahr-${fileNamePart(name, 'objekt')}.csv`
+}
 
 export function changeOf(current: number, previous: number): SurplusChange {
   const cents = current - previous
