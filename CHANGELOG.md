@@ -141,7 +141,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mietkonto das gewohnte Formular „Zahlung anlegen“, vorbelegt mit dem offenen Betrag der Rate, dem heutigen Tag und der
   Zuordnung, die die Vereinbarung erkennt: bei einer Nachzahlung die Art „Abrechnung“ mit der Abrechnung, bei einem
   Mietrückstand die Zahlung, die Mietfuchs mit der Tilgung nachgerechnet hat, sodass sie ganz auf die Vereinbarung geht;
-  braucht die Rate mehrere Zahlungen (etwa über zwei Monate), nennt das Formular jede weitere mit Monat und Betrag. Geht
+  braucht die Rate mehrere Zahlungen (etwa über zwei Monate), nennt das Formular jede weitere mit Monat und Betrag, und
+  nach dem Anlegen bietet das Mietkonto „Nächste Zahlung dieser Rate erfassen“ an, bis die Rate bezahlt ist. Geht
   das nicht sicher, öffnet das Formular ohne Betrag mit dem Hinweis, die Rate von Hand zuzuordnen. Gebucht wird erst mit
   „Anlegen“, nach den bisherigen Regeln ([#1094](https://github.com/speedone/mietfuchs/issues/1094)).
 

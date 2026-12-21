@@ -958,10 +958,14 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   (Stammdaten) trägt jede fällige, nicht gedeckte Rate „Zahlung erfassen“ (`payableRate`; künftige und bezahlte ohne
   Knopf, `PlanList` nur mit `onPay`, die Musterseite ohne). Keine neue Buchungsregel und keine Nachbildung der Tilgung:
   `ratePayment` nimmt bei einer Nachzahlung Art „Abrechnung“ mit `designatedSettlement` der Vereinbarung, beim Rückstand
-  den Vorschlag des Servers (`rateProposals`, mit der Tilgung nachgerechnet, server/src/CLAUDE.md): die erste Zahlung ins
-  Formular, jede weitere mit Monat und Betrag als `notice`; ohne Vorschlag ein leeres Formular mit `MANUAL_RATE_TEXT`.
-  Stammdaten springen mit `{ kind: 'newPayment', form, notice }`, das Mietkonto öffnet das Formular, sobald das Jahr
-  geladen ist, je Ziel einmal (`consumedJump`). Die Tabelle der Raten ist `stacked`. Tests: installmentPayment.test.ts,
+  den Vorschlag des Servers (mit der Tilgung nachgerechnet, server/src/CLAUDE.md), **erst auf Klick** (`fetchRatePayment`,
+  `GET /api/installment-plans/:id/rates/:index/proposal?today=` mit `localToday()`; der Knopf ist bis zur Antwort gesperrt
+  und heißt „Wird vorbereitet …“, ohne `title`, S38; scheitert die Frage, von Hand): die erste Zahlung ins Formular, jede
+  weitere mit Monat und Betrag als `notice`; ohne Vorschlag ein leeres Formular mit `MANUAL_RATE_TEXT`. Stammdaten
+  springen mit `{ kind: 'newPayment', form, notice, rate }`, das Mietkonto öffnet das Formular, sobald das Jahr geladen
+  ist, je Ziel einmal (`consumedJump`). Nach dem Anlegen merkt es die Rate (`formRate`, dann `nextRate`) und zeigt,
+  solange sie laut den neu geladenen Vereinbarungen fällig und offen ist, den Kasten „Nächste Zahlung dieser Rate
+  erfassen“ (fragt den Vorschlag neu) mit „Ausblenden“. Die Tabelle der Raten ist `stacked`. Tests: installmentPayment.test.ts,
   components/InstallmentDrawer.test.tsx, pages/stammdatenRateZahlung.test.tsx, pages/mietkontoRateZahlung.test.tsx.
   Ein Eintrag ohne Formular, aber mit einem Bereich auf seiner Seite, wird hervorgehoben wie eine Karte
   (`useSubjectJump`, Kennung `data-jump="Art:Kennung"`): `heatingCosts` hebt auf der Seite Heizkosten den Bereich der

@@ -1824,9 +1824,14 @@ bestimmter Monate (`'arrears'`, `months` mit dem beim Anlegen offenen Betrag). K
   `rentOpenByMonth`). Raten gelten der Gesamtsumme, keinem Monat: Eine Zahlung mit Bestimmung auf einen vereinbarten
   Monat, auch die gebundene Buchung einer Aufrechnung im Anschreiben (#1013), zählt als Rate. Die Verfallklausel nennt nur
   `lapsedOn`; Mietfuchs stellt den Rest nie von selbst fällig. Die Ansicht trägt beim Rückstand `openMonths` (je Monat
-  das Offene, wie `openLimitOf` es summiert) und `rateProposals` (#1094, Durchsicht M1): je fälliger Rate die Mietzahlungen
-  von heute für „Zahlung erfassen“, **nachgerechnet statt nachgebaut** (`rateProposals` in installments.ts, `simulateOpen`
-  in index.ts rechnet `rentOpenByMonth` mit den zusätzlichen Zahlungen): je Monat der Vereinbarung eine Zahlung bis zu
+  das Offene, wie `openLimitOf` es summiert). Den Vorschlag für „Zahlung erfassen“ (#1094, Durchsicht M1) rechnet
+  **nur auf Anfrage** `GET /api/installment-plans/:id/rates/:index/proposal?today=` (`rateProposalOf`; nicht in der Liste,
+  denn jede Probe rechnet das Mietkonto neu: zwei Vereinbarungen 250 ms statt 1,8 s; 404 ohne Rate, 409 nicht fällig
+  oder bezahlt). `today` ist der Tag des Browsers (dort entscheidet die Oberfläche „fällig“), angenommen nur bis einen Tag
+  neben `today()` des Servers, sonst 400; damit sagt der Server kurz nach Mitternacht nicht „nichts zu zahlen“, wo die
+  Oberfläche schon fällig zeigt. Gerechnet wird nur das Mietverhältnis der Vereinbarung (Schnappschuss auf es
+  eingegrenzt), die Mietzahlungen von heute, **nachgerechnet statt nachgebaut** (`rentOpenByMonth` mit den zusätzlichen
+  Zahlungen, Kennungen `vorschlag-0000` …, damit ihre Folge in der Tilgung auch ab zehn hält): je Monat der Vereinbarung eine Zahlung bis zu
   seinem Offenen, dann der Rest ohne Monat, jede nur, wenn das Gezahlte der Vereinbarung um genau die Summe steigt und
   kein Monat außerhalb sich ändert; sonst ein leerer Vorschlag (von Hand zuordnen). `designatedComponent` bleibt der
   Aufrechnung vorbehalten (calc.ts liest es als deren Kennzeichen), deshalb schlägt der Server nie „nur Kaltmiete“ vor.

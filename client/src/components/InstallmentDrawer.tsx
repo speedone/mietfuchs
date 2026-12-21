@@ -10,8 +10,7 @@ import {
   type InstallmentField, type InstallmentFormState,
 } from '../installmentForm'
 import { installmentLetterView } from '../installmentLetter'
-import { ratePayment } from '../installmentPayment'
-import type { PaymentForm } from '../paymentForm'
+import { fetchRatePayment, payableRate, type RatePaymentStart } from '../installmentPayment'
 import { effectiveLandlord } from '../landlord'
 import { asLetterDesigns, browserLinesNote, canPagePaper, logoPrintNote, pageEdges, printDesign, type LogoSpace } from '../letterDesignView'
 import { monthLabel } from '../monthText'
@@ -48,7 +47,7 @@ export default function InstallmentDrawer({ tenancy, unit, units = [], property 
   // Nach jeder gespeicherten Änderung: Mietkonto und offene Posten rechnen danach anders.
   onChanged?: () => void
   // #1094: „Zahlung erfassen“ an einer fälligen Rate; der Aufrufer öffnet damit das Formular „Zahlung anlegen“ des Mietkontos.
-  onPayRate?: (form: PaymentForm, notice?: string) => void
+  onPayRate?: (pay: RatePaymentStart) => void
   onClose: () => void
 }) {
   const propertyId = property?.id
@@ -175,7 +174,7 @@ export default function InstallmentDrawer({ tenancy, unit, units = [], property 
           <div className="stack">
             {data && mode.kind === 'list' && (
               <PlanList plans={data.plans} canCreate={data.options.settlements.length > 0 || data.options.months.length > 0}
-                onNew={openNew} onEdit={openEdit} onPrint={setPrinting} today={today} onPay={onPayRate} />
+                onNew={openNew} onEdit={openEdit} onPrint={setPrinting} today={today} onPay={onPayRate} propertyId={propertyId} />
             )}
             {data && form && mode.kind !== 'list' && (
               <PlanForm form={form} setForm={setForm} options={data.options} plan={editing} errors={errors} onSuggest={suggest} />
@@ -199,7 +198,7 @@ export default function InstallmentDrawer({ tenancy, unit, units = [], property 
 }
 
 // Exportiert für die Musterseite (pages/Muster.tsx), die das Fenster ohne Server zeigt.
-export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, today, onPay }: {
+export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, today, onPay, propertyId }: {
   plans: InstallmentPlanView[]
   canCreate: boolean
   onNew: () => void
@@ -207,8 +206,21 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, today, onPa
   onPrint: (p: InstallmentPlanView) => void
   // Ohne `onPay` (Musterseite) keine Knöpfe „Zahlung erfassen“
   today?: string
-  onPay?: (form: PaymentForm, notice?: string) => void
+  onPay?: (pay: RatePaymentStart) => void
+  propertyId?: string | null
 }) {
+  // #1094 (Durchsicht Leistung): Der Vorschlag kommt erst auf Klick vom Server; bis dahin ist der Knopf gesperrt
+  const [preparing, setPreparing] = useState<string | null>(null)
+  async function pay(p: InstallmentPlanView, k: number) {
+    if (!onPay || !today) return
+    setPreparing(`${p.id}:${k}`)
+    try {
+      const start = await fetchRatePayment(p, k, today, propertyId)
+      if (start) onPay(start)
+    } finally {
+      setPreparing(null)
+    }
+  }
   return (
     <>
       <CardHeader level={3} title="Vereinbarungen"
@@ -229,14 +241,15 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, today, onPa
               <tbody>
                 {p.rates.map((r, k) => {
                   // #1094: nur an einer fälligen, nicht gedeckten Rate; sonst kein Knopf (nichts zu erfassen)
-                  const pay = onPay && today ? ratePayment(p, k, today) : null
+                  const payable = onPay !== undefined && today !== undefined && payableRate(p, k, today)
+                  const busy = preparing === `${p.id}:${k}`
                   return (
                     <tr key={k}>
                       <td data-label="Fällig am">{fmtDate(r.dueOn)}</td>
                       <td className="num" data-label="Betrag">{fmtEuro(r.cents)}</td>
                       <td className="num" data-label="Gezahlt">{fmtEuro(r.paidCents)}</td>
                       <td data-label="Stand"><span className={`badge ${rateStateTone(r.state) === 'neutral' ? 'gray' : rateStateTone(r.state)}`}>{RATE_STATE_LABELS[r.state]}</span></td>
-                      {onPay && <td className="actions">{pay && <button type="button" className="btn small secondary" onClick={() => onPay(pay.form, pay.notice)}>Zahlung erfassen<span className="sr-only">{`: Rate vom ${fmtDate(r.dueOn)}`}</span></button>}</td>}
+                      {onPay && <td className="actions">{payable && <button type="button" className="btn small secondary" disabled={preparing !== null} onClick={() => void pay(p, k)}>{busy ? 'Wird vorbereitet …' : 'Zahlung erfassen'}<span className="sr-only">{`: Rate vom ${fmtDate(r.dueOn)}`}</span></button>}</td>}
                     </tr>
                   )
                 })}
@@ -250,7 +263,7 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, today, onPa
           </section>
         )
       })}
-      {onPay && today && plans.some((p) => p.rates.some((_, k) => ratePayment(p, k, today) !== null)) && (
+      {onPay && today && plans.some((p) => p.rates.some((_, k) => payableRate(p, k, today))) && (
         <p className="muted">„Zahlung erfassen“ öffnet im Mietkonto die Zahlung mit Betrag, Datum und Zuordnung vorbelegt; gebucht wird erst beim Anlegen.</p>
       )}
       {!canCreate && <p className="muted">{NOTHING_TO_AGREE}</p>}

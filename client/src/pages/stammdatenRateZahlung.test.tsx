@@ -2,7 +2,7 @@
 // #1094: „Zahlung erfassen“ im Fenster „Ratenvereinbarung“ der Stammdaten schließt das Fenster und springt ins Mietkonto
 // mit der vorbelegten Zahlung (Ziel `newPayment`); gebucht wird hier nichts.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { InstallmentPlanView, Tenancy, Unit } from '../types'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
@@ -22,7 +22,6 @@ const PLAN: InstallmentPlanView = {
   rates: [{ dueOn: '2020-01-01', cents: 15000, paidCents: 0, state: 'overdue' }, { dueOn: '2020-02-01', cents: 15000, paidCents: 0, state: 'overdue' }],
   tenantName: 'Mieter a', unitName: 'EG', label: 'Mietrückstand Oktober 2019', paidCents: 0, openCents: 30000, overdueCents: 30000,
   openMonths: [{ month: '2019-10', cents: 30000 }],
-  rateProposals: [{ rate: 0, payments: [{ designatedMonth: '2019-10', cents: 15000 }] }, { rate: 1, payments: [{ designatedMonth: '2019-10', cents: 15000 }] }],
 }
 
 let sent: string[]
@@ -35,6 +34,7 @@ beforeEach(() => {
     if (path === '/api/properties') return json([{ id: 'objekt-1', name: 'A', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }])
     if (path === '/api/installment-plans/options') return json({ settlements: [], months: [] })
     if (path === '/api/installment-plans') return json([PLAN])
+    if (/^\/api\/installment-plans\/p\/rates\/\d\/proposal$/.test(path)) return json({ rate: 0, payments: [{ designatedMonth: '2019-10', cents: 15000 }] })
     if (path === '/api/letter-design') return json({})
     return json([])
   })
@@ -56,10 +56,11 @@ test('„Zahlung erfassen“ springt mit der vorbelegten Zahlung ins Mietkonto u
   const drawer = await screen.findByRole('dialog', { name: 'Ratenvereinbarung: Mieter a' })
   const pay = await within(drawer).findAllByRole('button', { name: /^Zahlung erfassen/ })
   fireEvent.click(pay[0] ?? expect.fail('kein Knopf'))
-  expect(onNavigate).toHaveBeenCalledWith('mietkonto', {
+  await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('mietkonto', {
     kind: 'newPayment',
     form: expect.objectContaining({ tenancyId: 'a', kind: 'rent', amount: '150,00', designatedMonth: '2019-10' }),
-  })
+    rate: { planId: 'p', index: 0 },
+  }))
   expect(screen.queryByRole('dialog', { name: 'Ratenvereinbarung: Mieter a' })).toBeNull()
   expect(sent).toEqual([])
 })

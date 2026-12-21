@@ -3,7 +3,7 @@
 // Formular „Zahlung anlegen“, vorbelegt. Gebucht wird erst mit „Anlegen“, über dieselbe Route wie jede Zahlung.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import type { RentLedger, RentMonth, SettlementClaim, Tenancy, Unit } from '../types'
+import type { InstallmentPlanView, RentLedger, RentMonth, SettlementClaim, Tenancy, Unit } from '../types'
 import type { PaymentForm } from '../paymentForm'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
@@ -32,9 +32,20 @@ const CLAIM: SettlementClaim = {
   installmentPlanId: 'p1', installmentOverdueCents: 15000, installmentSuggestedCents: 15000,
 }
 
+// #1094 (Durchsicht UX): eine Rate über zwei Monate; nach der ersten Zahlung ist sie noch offen, nach der zweiten bezahlt
+const PLAN: InstallmentPlanView = {
+  id: 'rp', tenancyId: 't1', subject: 'arrears', months: [{ month: `${YEAR - 1}-10`, cents: 15000 }, { month: `${YEAR - 1}-11`, cents: 15000 }],
+  agreedOn: `${YEAR - 1}-12-15`, createdOn: `${YEAR - 1}-12-15`, totalCents: 30000, acceleration: false,
+  rates: [{ dueOn: `${YEAR}-01-01`, cents: 30000, paidCents: 0, state: 'overdue' }],
+  tenantName: 'Becker', unitName: 'EG', label: 'Mietrückstand Oktober und November', paidCents: 0, openCents: 30000, overdueCents: 30000,
+}
+let plans: InstallmentPlanView[]
+let proposalUrls: string[]
 let sent: { url: string; method: string; body: Record<string, unknown> }[]
 beforeEach(() => {
   sent = []
+  plans = []
+  proposalUrls = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
@@ -45,6 +56,11 @@ beforeEach(() => {
     const path = url.split('?')[0] ?? url
     if (path.startsWith('/api/rentledger/')) return json(LEDGER)
     if (path === '/api/settlement-claims') return json({ claims: [CLAIM], unassigned: [] })
+    if (path === '/api/installment-plans') return json(plans)
+    if (path === '/api/installment-plans/rp/rates/0/proposal') {
+      proposalUrls.push(url)
+      return json({ rate: 0, payments: [{ designatedMonth: `${YEAR - 1}-11`, cents: 15000 }] })
+    }
     const responses: Record<string, unknown> = {
       '/api/properties': [{ id: 'objekt-1', name: 'A', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }],
       '/api/tenancies': [TENANCY],
@@ -114,4 +130,46 @@ test('Durchsicht M1: liegt die Rate auf zwei Monaten, nennt das Formular den Res
   shell({ tenancyId: 't1', date: `${YEAR}-03-05`, amount: '150,00', note: 'Rate', kind: 'rent', designatedMonth: `${YEAR - 1}-10` }, vi.fn(), notice)
   const dialog = await screen.findByRole('dialog', { name: 'Zahlung anlegen' }, { timeout: 5000 })
   expect(within(dialog).getByText(notice)).toBeTruthy()
+})
+
+test('Durchsicht UX: nach dem Speichern bietet das Mietkonto die nächste Zahlung derselben Rate an und fragt den Vorschlag neu', async () => {
+  const half = { ...PLAN, paidCents: 15000, openCents: 15000, overdueCents: 15000, rates: [{ dueOn: `${YEAR}-01-01`, cents: 30000, paidCents: 15000, state: 'overdue' as const }] }
+  plans = [PLAN]
+  const form: PaymentForm = { tenancyId: 't1', date: `${YEAR}-03-05`, amount: '150,00', note: 'Rate', kind: 'rent', designatedMonth: `${YEAR - 1}-10` }
+  render(<PeriodProvider><PropertyProvider><UIProvider>
+    <Mietkonto focus={{ kind: 'newPayment', form, notice: 'erfassen Sie danach noch: 150,00 € für November', rate: { planId: 'rp', index: 0 } }} onFocusDone={vi.fn()} />
+  </UIProvider></PropertyProvider></PeriodProvider>)
+  const dialog = await screen.findByRole('dialog', { name: 'Zahlung anlegen' }, { timeout: 5000 })
+  // Solange das Formular offen ist, kein zweites Angebot
+  expect(screen.queryByRole('button', { name: 'Nächste Zahlung dieser Rate erfassen' })).toBeNull()
+  plans = [half]
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Anlegen' }))
+  const next = await screen.findByRole('button', { name: 'Nächste Zahlung dieser Rate erfassen' })
+  expect(proposalUrls).toEqual([])
+  fireEvent.click(next)
+  const again = await screen.findByRole('dialog', { name: 'Zahlung anlegen' })
+  expect(proposalUrls).toHaveLength(1)
+  expect(proposalUrls[0]).toMatch(/\?today=\d{4}-\d{2}-\d{2}/)
+  expect((within(again).getByLabelText(/^Betrag/) as HTMLInputElement).value).toBe('150,00')
+  expect(screen.queryByRole('button', { name: 'Nächste Zahlung dieser Rate erfassen' })).toBeNull()
+  // Danach ist die Rate bezahlt: kein Angebot mehr
+  plans = [{ ...PLAN, paidCents: 30000, openCents: 0, overdueCents: 0, rates: [{ dueOn: `${YEAR}-01-01`, cents: 30000, paidCents: 30000, state: 'paid' }] }]
+  fireEvent.click(within(again).getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(sent.filter((s) => s.method === 'POST')).toHaveLength(2))
+  expect(sent[1]?.body).toMatchObject({ amountCents: 15000, designatedMonth: `${YEAR - 1}-11` })
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Zahlung anlegen' })).toBeNull())
+  await new Promise((r) => setTimeout(r, 200))
+  expect(screen.queryByRole('button', { name: 'Nächste Zahlung dieser Rate erfassen' })).toBeNull()
+})
+
+test('Durchsicht UX: das Angebot lässt sich ausblenden', async () => {
+  plans = [{ ...PLAN, paidCents: 15000, openCents: 15000, overdueCents: 15000, rates: [{ dueOn: `${YEAR}-01-01`, cents: 30000, paidCents: 15000, state: 'overdue' }] }]
+  const form: PaymentForm = { tenancyId: 't1', date: `${YEAR}-03-05`, amount: '150,00', note: 'Rate', kind: 'rent', designatedMonth: `${YEAR - 1}-10` }
+  render(<PeriodProvider><PropertyProvider><UIProvider>
+    <Mietkonto focus={{ kind: 'newPayment', form, rate: { planId: 'rp', index: 0 } }} onFocusDone={vi.fn()} />
+  </UIProvider></PropertyProvider></PeriodProvider>)
+  fireEvent.click(within(await screen.findByRole('dialog', { name: 'Zahlung anlegen' }, { timeout: 5000 })).getByRole('button', { name: 'Anlegen' }))
+  await screen.findByRole('button', { name: 'Nächste Zahlung dieser Rate erfassen' })
+  fireEvent.click(screen.getByRole('button', { name: 'Ausblenden' }))
+  expect(screen.queryByRole('button', { name: 'Nächste Zahlung dieser Rate erfassen' })).toBeNull()
 })

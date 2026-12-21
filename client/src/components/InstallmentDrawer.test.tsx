@@ -26,8 +26,15 @@ let sent: { url: string; method: string; body: Record<string, unknown> }[]
 let plans: InstallmentPlanView[]
 let options: InstallmentOptions
 let reply: { status: number; body: unknown }
+// #1094: Vorschläge je Rate auf Anfrage; `proposalGate` hält die Antwort zurück, bis der Test sie freigibt
+let proposals: Record<string, unknown>
+let proposalUrls: string[]
+let proposalGate: Promise<void>
 beforeEach(() => {
   sent = []
+  proposals = {}
+  proposalUrls = []
+  proposalGate = Promise.resolve()
   plans = []
   options = OPTIONS
   reply = { status: 201, body: { ok: true } }
@@ -37,6 +44,12 @@ beforeEach(() => {
     const method = init?.method ?? 'GET'
     if (u.startsWith('/api/letter-design')) return json({})
     if (method === 'GET' && u.startsWith('/api/installment-plans/options')) return json(options)
+    const proposal = /^\/api\/installment-plans\/([^/]+)\/rates\/(\d+)\/proposal/.exec(u)
+    if (method === 'GET' && proposal) {
+      proposalUrls.push(u)
+      await proposalGate
+      return json(proposals[`${proposal[1]}:${proposal[2]}`] ?? { error: 'unbekannt' }, proposals[`${proposal[1]}:${proposal[2]}`] ? 200 : 404)
+    }
     if (method === 'GET' && u.startsWith('/api/installment-plans')) return json(plans)
     sent.push({ url: u, method, body: JSON.parse(String(init?.body ?? '{}')) })
     return json(reply.body, reply.status)
@@ -168,12 +181,14 @@ test('#1094: „Zahlung erfassen“ nur an fälligen, offenen Raten; reicht die 
     ...PLAN, id: 'p2', subject: 'arrears', designation: undefined, months: [{ month: '2019-10', cents: 20000 }, { month: '2019-11', cents: 10000 }],
     label: 'Mietrückstand Oktober und November 2019', paidCents: 5000, openCents: 25000, overdueCents: 20000,
     openMonths: [{ month: '2019-10', cents: 15000 }, { month: '2019-11', cents: 10000 }],
-    rateProposals: [{ rate: 0, payments: [{ designatedMonth: '2019-10', cents: 15000 }, { designatedMonth: '2019-11', cents: 5000 }] }],
     rates: [
       { dueOn: '2020-01-01', cents: 25000, paidCents: 5000, state: 'overdue' },
       { dueOn: '2999-02-01', cents: 5000, paidCents: 0, state: 'open' },
     ],
   }, { ...PLAN, rates: [PLAN.rates[0] ?? expect.fail('Rate fehlt'), { dueOn: '2999-01-01', cents: 15000, paidCents: 0, state: 'open' }] }]
+  proposals = { 'p2:0': { rate: 0, payments: [{ designatedMonth: '2019-10', cents: 15000 }, { designatedMonth: '2019-11', cents: 5000 }] } }
+  let release = (): void => undefined
+  proposalGate = new Promise((r) => { release = r })
   const onPayRate = vi.fn()
   render(<UIProvider><InstallmentDrawer tenancy={TENANCY} onPayRate={onPayRate} onClose={vi.fn()} /></UIProvider>)
   const arrears = await screen.findByRole('region', { name: 'Mietrückstand Oktober und November 2019' })
@@ -183,10 +198,24 @@ test('#1094: „Zahlung erfassen“ nur an fälligen, offenen Raten; reicht die 
   // Die künftige und die bezahlte Rate haben keinen Knopf
   const settlement = screen.getByRole('region', { name: PLAN.label })
   expect(within(settlement).queryByRole('button', { name: /^Zahlung erfassen/ })).toBeNull()
-  fireEvent.click(buttons[0] ?? expect.fail('kein Knopf'))
-  expect(onPayRate).toHaveBeenCalledWith(
-    expect.objectContaining({ tenancyId: 't', kind: 'rent', amount: '150,00', designatedMonth: '2019-10' }),
-    expect.stringMatching(/erfassen Sie danach noch: 50,00\s€ für November 2019\./),
-  )
+  // Die Liste kommt ohne Vorschläge; gefragt wird erst beim Klick, mit dem Tag dieses Rechners (Durchsicht Leistung, Datum)
+  expect(proposalUrls).toEqual([])
+  const button = buttons[0] ?? expect.fail('kein Knopf')
+  fireEvent.click(button)
+  // Bis die Antwort da ist: gesperrt, ohne title (S38), mit Ansage
+  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(true))
+  expect(nb(button.textContent)).toMatch(/^Wird vorbereitet …/)
+  expect(button.getAttribute('title')).toBeNull()
+  expect(proposalUrls).toHaveLength(1)
+  expect(proposalUrls[0]).toMatch(/^\/api\/installment-plans\/p2\/rates\/0\/proposal\?today=\d{4}-\d{2}-\d{2}$/)
+  expect(onPayRate).not.toHaveBeenCalled()
+  release()
+  await waitFor(() => expect(onPayRate).toHaveBeenCalledTimes(1))
+  expect(onPayRate).toHaveBeenCalledWith({
+    form: expect.objectContaining({ tenancyId: 't', kind: 'rent', amount: '150,00', designatedMonth: '2019-10' }),
+    notice: expect.stringMatching(/erfassen Sie danach noch: 50,00\s€ für November 2019\./),
+    rate: { planId: 'p2', index: 0 },
+  })
+  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false))
   expect(sent).toEqual([])
 })

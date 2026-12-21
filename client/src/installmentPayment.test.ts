@@ -1,9 +1,9 @@
 // #1094: „Zahlung erfassen“ an einer fälligen Rate belegt die Zahlung des Mietkontos vor. Nachzahlung: Art „Abrechnung“
-// mit Bestimmung auf die Abrechnung. Rückstand: der Vorschlag des Servers (`rateProposals`, nachgerechnet mit der Tilgung,
-// Durchsicht M1); die erste Zahlung im Formular, weitere als Satz; ohne Vorschlag ein leeres Formular mit Satz.
-import { expect, test } from 'vitest'
+// mit Bestimmung auf die Abrechnung. Rückstand: der Vorschlag des Servers (auf Anfrage, nachgerechnet mit der Tilgung,
+// Durchsicht M1, Leistung); die erste Zahlung im Formular, weitere als Satz; ohne Vorschlag ein leeres Formular mit Satz.
+import { afterEach, expect, test, vi } from 'vitest'
 import type { InstallmentPlanView } from './types'
-import { MANUAL_RATE_TEXT, payableRate, ratePayment } from './installmentPayment'
+import { fetchRatePayment, MANUAL_RATE_TEXT, payableRate, ratePayment } from './installmentPayment'
 
 const nb = (s: string | undefined) => (s ?? '').replace(/\u00a0/g, ' ')
 const ARREARS: InstallmentPlanView = {
@@ -16,8 +16,9 @@ const ARREARS: InstallmentPlanView = {
   ],
   tenantName: 'Erika Mustermann', unitName: 'EG links', label: 'Mietrückstand März und April 2026',
   paidCents: 50000, openCents: 70000, overdueCents: 30000,
-  rateProposals: [{ rate: 1, payments: [{ designatedMonth: '2026-03', cents: 10000 }, { designatedMonth: '2026-04', cents: 15000 }, { cents: 5000 }] }],
 }
+const PROPOSED = [{ designatedMonth: '2026-03', cents: 10000 }, { designatedMonth: '2026-04', cents: 15000 }, { cents: 5000 }]
+afterEach(() => { vi.unstubAllGlobals() })
 const SETTLEMENT: InstallmentPlanView = {
   id: 'p1', tenancyId: 't', subject: 'settlement', designation: 'nk:2025', agreedOn: '2026-11-15', createdOn: '2026-11-15', totalCents: 30000, acceleration: false,
   rates: [
@@ -39,7 +40,8 @@ test('nur fällige oder überfällige, nicht gedeckte Raten sind zu erfassen', (
 })
 
 test('Rückstand: die erste Zahlung des Vorschlags im Formular, jede weitere genau im Satz (Durchsicht M1)', () => {
-  const got = ratePayment(ARREARS, 1, '2026-07-15')
+  const got = ratePayment(ARREARS, 1, '2026-07-15', PROPOSED)
+  expect(got?.rate).toEqual({ planId: 'ip', index: 1 })
   expect(got?.form).toEqual({
     tenancyId: 't1', date: '2026-07-15', amount: '100,00', note: 'Rate vom 01.07.2026: Mietrückstand März und April 2026',
     kind: 'rent', designatedMonth: '2026-03',
@@ -47,16 +49,16 @@ test('Rückstand: die erste Zahlung des Vorschlags im Formular, jede weitere gen
   expect(nb(got?.notice)).toBe('Diese Rate geht nur mit 3 Zahlungen ganz auf die Vereinbarung. Dieses Formular ist die erste '
     + '(100,00 € für März 2026); erfassen Sie danach noch: 150,00 € für April 2026, 50,00 € ohne Monat.')
   // Eine Zahlung allein: kein Satz
-  const one = ratePayment({ ...ARREARS, rateProposals: [{ rate: 1, payments: [{ designatedMonth: '2026-03', cents: 30000 }] }] }, 1, '2026-07-15')
+  const one = ratePayment(ARREARS, 1, '2026-07-15', [{ designatedMonth: '2026-03', cents: 30000 }])
   expect(one?.form.amount).toBe('300,00')
   expect(one?.notice).toBeUndefined()
   // Ohne Monat vorgeschlagen: das Feld bleibt leer
-  expect(ratePayment({ ...ARREARS, rateProposals: [{ rate: 1, payments: [{ cents: 30000 }] }] }, 1, '2026-07-15')?.form.designatedMonth).toBe('')
+  expect(ratePayment(ARREARS, 1, '2026-07-15', [{ cents: 30000 }])?.form.designatedMonth).toBe('')
 })
 
 test('Rückstand ohne sicheren Vorschlag: leeres Formular (Mietverhältnis, heute, Miete) und der Satz, von Hand zuzuordnen', () => {
-  for (const plan of [{ ...ARREARS, rateProposals: [{ rate: 1, payments: [] }] }, { ...ARREARS, rateProposals: undefined }]) {
-    const got = ratePayment(plan, 1, '2026-07-15')
+  for (const payments of [[], undefined]) {
+    const got = ratePayment(ARREARS, 1, '2026-07-15', payments)
     expect(got?.form).toMatchObject({ tenancyId: 't1', date: '2026-07-15', amount: '', kind: 'rent', designatedMonth: '' })
     expect(got?.notice).toBe(MANUAL_RATE_TEXT)
   }
@@ -72,4 +74,26 @@ test('Nachzahlung: Art „Abrechnung“ mit der Abrechnung als Bestimmung', () =
 test('nicht fällig oder bezahlt: nichts', () => {
   expect(ratePayment(ARREARS, 0, '2026-07-15')).toBeNull()
   expect(ratePayment(ARREARS, 2, '2026-07-15')).toBeNull()
+})
+
+test('der Vorschlag kommt erst auf Anfrage, mit dem Tag dieses Rechners; scheitert sie, von Hand (Durchsicht Leistung, Datum)', async () => {
+  const urls: string[] = []
+  let fail = false
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    urls.push(url)
+    if (fail) return new Response(JSON.stringify({ error: 'kaputt' }), { status: 500, headers: { 'Content-Type': 'application/json' } })
+    return new Response(JSON.stringify({ rate: 1, payments: PROPOSED }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }))
+  const got = await fetchRatePayment(ARREARS, 1, '2026-07-15', 'obj')
+  expect(urls).toEqual(['/api/installment-plans/ip/rates/1/proposal?today=2026-07-15&property=obj'])
+  expect(got?.form.amount).toBe('100,00')
+  fail = true
+  const manual = await fetchRatePayment(ARREARS, 1, '2026-07-15', 'obj')
+  expect(manual?.notice).toBe(MANUAL_RATE_TEXT)
+  expect(manual?.rate).toEqual({ planId: 'ip', index: 1 })
+  // Nachzahlung und nicht fällige Raten fragen nicht
+  urls.length = 0
+  expect(await fetchRatePayment(SETTLEMENT, 1, '2027-01-04', 'obj')).toMatchObject({ form: { kind: 'settlement' } })
+  expect(await fetchRatePayment(ARREARS, 2, '2026-07-15', 'obj')).toBeNull()
+  expect(urls).toEqual([])
 })
