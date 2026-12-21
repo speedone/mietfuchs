@@ -1352,9 +1352,13 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   Stichtag das Mietverhältnis, das an dem Tag läuft (bei Überlappung das jüngste); ohne eines ist die Zelle `null`
   (Leerstand oder selbst genutzt, eine Lücke). Netto ohne Umsatzsteuer, ohne Vorauszahlung, Pauschale und separaten
   Stellplatz; eine Inklusivmiete (`costModel` oder `heatingModel` `inclusive`) trägt `inclusive` und zählt nicht im
-  Abstand. Fläche `Unit.areaM2` wie die Übersicht der Mieterhöhungen, je m² abgerundet wie die Vergleichswohnungen;
-  Gewerbe, Stellplatz, Lager fehlen (`notResidential`). Letzte Änderung: die letzte Stufe bis zum laufenden Monat mit
-  `reason` (fehlend `agreement`), die erste Stufe heißt `newTenancy` mit dem Tag des Beginns. Abstand getrennt für
+  Abstand; ebenso Stellplatz in der Kaltmiete (`withParking`), eine Stufe 0 und garagenähnlich (`garageLike`, ohne Art
+  vermietet ohne Bewohner), je Zelle `inSpread`. Fläche `Unit.areaM2` wie die Übersicht der Mieterhöhungen, je m²
+  abgerundet wie die Vergleichswohnungen. Die Art gilt je Stichtag: Gewerbe, Stellplatz, Lager sind an dem Tag eine
+  leere Zelle, nie Wohnraum fehlen ganz (`notResidential`). Führende Stichtage ohne eingetragene Miete fallen weg; heute am
+  1. Januar ist eine Spalte. Reihenfolge nach `compareName`, Zimmer unter ihrer Wohnung. Letzte Änderung: die letzte Stufe bis zum laufenden Monat mit
+  `reason` (fehlend `agreement`); Stufen bis zum Monat des Einzugs sind `newTenancy` mit dem Tag des Beginns, eine Stufe
+  mit demselben Betrag wie davor ist keine Änderung. Abstand getrennt für
   Wohnungen und Zimmer, erst ab zwei Werten. `format=csv` (BOM, `;`, CRLF, feste Kopfzeile, je Wohnung und Stichtag mit
   Mietverhältnis eine Zeile). Gleichheit je Zelle mit dem Soll der Kaltmiete im Mietkonto (Januar bzw. laufender Monat):
   api-miete-verlauf.test.ts; rent-history.test.ts.

@@ -20,11 +20,11 @@ const REPORT: RentHistoryReport = {
   units: [
     {
       unitId: 'u1', unitName: 'EG', room: false, areaM2: 62.5, lastChange: { on: '2026-05-01', kind: 'comparison' },
-      cells: [{ tenancyId: 't0', tenantName: 'Alt', rentCents: 55000, perM2Cents: 880, inclusive: false }, null, { tenancyId: 't1', tenantName: 'Becker', rentCents: 60000, perM2Cents: 960, inclusive: false }],
+      cells: [{ tenancyId: 't0', tenantName: 'Alt', rentCents: 55000, perM2Cents: 880, inclusive: false, withParking: false, garageLike: false, inSpread: true }, null, { tenancyId: 't1', tenantName: 'Becker', rentCents: 60000, perM2Cents: 960, inclusive: false, withParking: false, garageLike: false, inSpread: true }],
     },
     {
       unitId: 'u2', unitName: 'OG', room: false, areaM2: 80, lastChange: { on: '2024-03-15', kind: 'newTenancy' },
-      cells: [{ tenancyId: 't2', tenantName: 'Aksoy', rentCents: 80000, perM2Cents: 1000, inclusive: false }, { tenancyId: 't2', tenantName: 'Aksoy', rentCents: 80000, perM2Cents: 1000, inclusive: false }, { tenancyId: 't2', tenantName: 'Aksoy', rentCents: 84000, perM2Cents: 1050, inclusive: false }],
+      cells: [{ tenancyId: 't2', tenantName: 'Aksoy', rentCents: 80000, perM2Cents: 1000, inclusive: false, withParking: false, garageLike: false, inSpread: true }, { tenancyId: 't2', tenantName: 'Aksoy', rentCents: 80000, perM2Cents: 1000, inclusive: false, withParking: false, garageLike: false, inSpread: true }, { tenancyId: 't2', tenantName: 'Aksoy', rentCents: 84000, perM2Cents: 1050, inclusive: false, withParking: false, garageLike: false, inSpread: true }],
     },
   ],
   spreads: [{ group: 'flats', cells: [{ minCents: 880, maxCents: 1000, spreadCents: 120, count: 2 }, null, { minCents: 960, maxCents: 1050, spreadCents: 90, count: 2 }] }],

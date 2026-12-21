@@ -39,7 +39,14 @@ export function unitLines(report: RentHistoryReport): RentHistoryLine[] {
     area: `${AREA_FORMAT.format(u.areaM2)} m²`,
     cells: u.cells.map((c) => {
       if (!c) return { rent: '', perM2: '', tenant: '', note: '' }
-      const note = [c.rentCents === null ? 'keine Kaltmiete eingetragen' : '', c.inclusive ? 'Inklusivmiete' : ''].filter((t) => t !== '').join(', ')
+      // Was die Zahl einschränkt; „nicht im Abstand“, wenn eine Miete dasteht, die der Abstand nicht zählt
+      const note = [
+        c.rentCents === null ? 'keine Kaltmiete eingetragen' : '',
+        c.inclusive ? 'Inklusivmiete' : '',
+        c.withParking ? 'mit Stellplatz' : '',
+        c.garageLike ? 'ohne Bewohner' : '',
+        c.rentCents !== null && !c.inSpread ? 'nicht im Abstand' : '',
+      ].filter((t) => t !== '').join(', ')
       return {
         rent: c.rentCents === null ? '' : fmtEuro(c.rentCents),
         perM2: c.perM2Cents === null ? '' : perM2Text(c.perM2Cents),

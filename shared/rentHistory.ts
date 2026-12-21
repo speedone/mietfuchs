@@ -18,6 +18,12 @@ export type RentHistoryCell = {
   perM2Cents: number | null
   // Inklusivmiete (Betriebs- oder Heizkosten in der Miete): Die Zahl ist keine Nettokaltmiete und zählt nicht im Abstand.
   inclusive: boolean
+  // Stellplatz in der Kaltmiete (`parking: 'included'`): zählt nicht im Abstand, wie bei den Vergleichswohnungen
+  withParking: boolean
+  // Garagenähnlich (`garageLike`, ohne Art vermietet ohne Bewohner): zählt nicht im Abstand
+  garageLike: boolean
+  // Ob die Zelle im Abstand zählt: Kaltmiete über 0 mit Fläche, keine Inklusivmiete, kein Stellplatz darin, nicht garagenähnlich
+  inSpread: boolean
 }
 
 // Art der letzten Änderung: eine Stufe mit ihrer Art (`RentChangeReason`, ohne Angabe `agreement`) oder der Beginn des
@@ -45,7 +51,7 @@ export type RentHistoryUnit = {
 }
 
 // Der Abstand der Wohnungen (bzw. Zimmer) untereinander je m² an einem Stichtag: niedrigste und höchste Kaltmiete je m²
-// und ihr Unterschied. Erst ab zwei Werten, sonst `null`. Inklusivmieten zählen nicht.
+// und ihr Unterschied. Erst ab zwei Werten, sonst `null`. Nur Zellen mit `inSpread`.
 export type RentHistorySpreadCell = { minCents: number; maxCents: number; spreadCents: number; count: number }
 export type RentHistorySpread = { group: 'flats' | 'rooms'; cells: (RentHistorySpreadCell | null)[] }
 
@@ -62,8 +68,8 @@ export type RentHistoryReport = {
 
 export const RENT_HISTORY_NOTE =
   'Je Jahr der Stand am 1. Januar. Kaltmiete laut Staffel des Mietverhältnisses, wie sie das Mietkonto für einen vollen Monat fordert, ohne Vorauszahlungen, ' +
-  'Pauschale, separaten Stellplatz und Umsatzsteuer. Leere Felder: an dem Tag nicht vermietet. Eine Inklusivmiete enthält ' +
-  'Betriebskosten und zählt nicht im Abstand.'
+  'Pauschale, separaten Stellplatz und Umsatzsteuer. Leere Felder: an dem Tag nicht als Wohnraum vermietet. Inklusivmiete, ' +
+  'Miete mit Stellplatz, eine Miete von 0 € und Einheiten ohne Bewohner zählen nicht im Abstand.'
 
 export const RENT_HISTORY_CSV_HEADER =
   'Einheit;Zimmer;Fläche (m²);Stichtag;Mieter;Kaltmiete (EUR);Kaltmiete je m² (EUR);Inklusivmiete;Letzte Änderung;Art der letzten Änderung'

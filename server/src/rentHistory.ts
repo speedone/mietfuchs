@@ -6,10 +6,11 @@
 // dieselbe Stelle, aus der `monthSoll` das Soll der Kaltmiete im Mietkonto für einen vollen Monat nimmt. Ohne Stufe im
 // Monat steht keine Miete da (das Mietkonto fordert dann 0). Die Fläche ist `Unit.areaM2` wie in der Übersicht der
 // Mieterhöhungen, je m² abgerundet wie bei den Vergleichswohnungen (rentComparables.ts). Wohnraum wie dort: Gewerbe,
-// Stellplatz und Lager (`isNonResidential` am heutigen Tag) fehlen. Gleichheit mit dem Mietkonto: api-miete-verlauf.test.ts.
+// Stellplatz und Lager (`isNonResidential`, je Stichtag) fehlen. Gleichheit mit dem Mietkonto: api-miete-verlauf.test.ts.
 import type { Tenancy, Unit } from '../../shared/types.ts'
 import { rateAtMonth } from '../../shared/monthRate.ts'
-import { isNonResidential, kindAt } from '../../shared/unitKind.ts'
+import { garageLike, isNonResidential, kindAt } from '../../shared/unitKind.ts'
+import { compareName } from '../../shared/compareName.ts'
 import {
   RENT_CHANGE_LABELS, RENT_HISTORY_CSV_HEADER,
   type RentHistoryCell, type RentHistoryChangeKind, type RentHistoryColumn, type RentHistoryReport, type RentHistorySpread, type RentHistorySpreadCell, type RentHistoryUnit,
@@ -18,7 +19,8 @@ import { compareText } from './apportion.ts'
 import { csvField, euro, textField } from './taxReceipts.ts'
 
 export type RentHistoryUnitInput = Pick<Unit, 'id' | 'propertyId' | 'name' | 'areaM2'> & Partial<Pick<Unit, 'parentUnitId' | 'kind' | 'kindChanges'>>
-export type RentHistoryTenancy = Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end' | 'baseRents'> & Partial<Pick<Tenancy, 'costModel' | 'heatingModel'>>
+export type RentHistoryTenancy = Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end' | 'baseRents'>
+  & Partial<Pick<Tenancy, 'costModel' | 'heatingModel' | 'parking' | 'persons' | 'personHistory'>>
 export type RentHistoryInput = {
   property: { id: string; name: string }
   units: readonly RentHistoryUnitInput[]
@@ -42,26 +44,54 @@ function tenancyOn(own: readonly RentHistoryTenancy[], day: string): RentHistory
 }
 
 const inclusiveOf = (t: RentHistoryTenancy): boolean => t.costModel === 'inclusive' || t.heatingModel === 'inclusive'
+// Personen am Tag laut Staffel, sonst die Angabe am Mietverhältnis; unbekannt `null`
+function personsOn(t: RentHistoryTenancy, day: string): number | null {
+  let found: number | null = null
+  for (const p of [...(t.personHistory ?? [])].sort((a, b) => compareText(a.from, b.from))) if (compareText(p.from, day) <= 0) found = p.persons
+  return found ?? (typeof t.persons === 'number' ? t.persons : null)
+}
 
-function cellOn(own: readonly RentHistoryTenancy[], day: string, areaM2: number): RentHistoryCell | null {
+type UnitView = { unit: RentHistoryUnitInput; parent: RentHistoryUnitInput | undefined }
+const kindOn = (v: UnitView, day: string) => kindAt(v.unit, day, v.parent)
+
+// Die Zelle am Stichtag; `null` ohne Mietverhältnis oder wenn die Einheit an dem Tag kein Wohnraum ist (Durchsicht C2).
+function cellOn(v: UnitView, own: readonly RentHistoryTenancy[], day: string): RentHistoryCell | null {
+  const kind = kindOn(v, day)
+  if (isNonResidential(kind)) return null
   const t = tenancyOn(own, day)
   if (!t) return null
   const month = day.slice(0, 7)
   const rentCents = t.baseRents.some((r) => compareText(r.from, month) <= 0) ? rateAtMonth(t.baseRents, month) : null
-  return { tenancyId: t.id, tenantName: t.tenantName, rentCents, perM2Cents: rentCents === null ? null : perM2Of(rentCents, areaM2), inclusive: inclusiveOf(t) }
+  const perM2Cents = rentCents === null ? null : perM2Of(rentCents, v.unit.areaM2)
+  const inclusive = inclusiveOf(t)
+  const withParking = t.parking === 'included'
+  // Wie `garageLike` (shared/unitKind.ts): ohne Art vermutet, wenn vermietet ohne Bewohner (Durchsicht C6)
+  const isGarageLike = garageLike(kind, personsOn(t, day) === 0, v.unit.areaM2)
+  // Im Abstand nur Nettokaltmieten über 0 mit Fläche, wie die Vergleichswohnungen (rentComparables.ts)
+  const inSpread = perM2Cents !== null && rentCents !== null && rentCents > 0 && !inclusive && !withParking && !isGarageLike
+  return { tenancyId: t.id, tenantName: t.tenantName, rentCents, perM2Cents, inclusive, withParking, garageLike: isGarageLike, inSpread }
 }
 
-// Die letzte Stufe bis zum laufenden Monat; die erste des Mietverhältnisses ist die Neuvermietung (Tag des Beginns).
+// Die letzte Änderung bis zum laufenden Monat. Stufen bis zum Monat des Einzugs gehören zur Neuvermietung (Tag des
+// Beginns); eine Stufe mit demselben Betrag wie davor ist keine Änderung (Durchsicht C4).
 function lastChangeOf(t: RentHistoryTenancy | null, today: string): RentHistoryUnit['lastChange'] {
   if (!t) return null
   const month = today.slice(0, 7)
-  const sorted = [...t.baseRents].sort((a, b) => compareText(a.from, b.from))
-  const upTo = sorted.filter((r) => compareText(r.from, month) <= 0)
-  const last = upTo.at(-1)
-  if (!last) return null
-  if (upTo.length === 1) return { on: t.start, kind: 'newTenancy' }
-  const kind: RentHistoryChangeKind = last.reason ?? 'agreement'
-  return { on: `${last.from}-01`, kind }
+  const startMonth = t.start.slice(0, 7)
+  const upTo = [...t.baseRents].sort((a, b) => compareText(a.from, b.from)).filter((r) => compareText(r.from, month) <= 0)
+  if (upTo.length === 0) return null
+  let change: RentHistoryUnit['lastChange'] = { on: t.start, kind: 'newTenancy' }
+  let rate: number | null = null
+  for (const r of upTo) {
+    if (compareText(r.from, startMonth) <= 0) {
+      rate = r.monthlyCents
+      continue
+    }
+    if (rate !== null && r.monthlyCents === rate) continue
+    if (rate !== null) change = { on: `${r.from}-01`, kind: (r.reason ?? 'agreement') as RentHistoryChangeKind }
+    rate = r.monthlyCents
+  }
+  return change
 }
 
 function spreadOf(units: readonly RentHistoryUnit[], room: boolean, columns: number): RentHistorySpread {
@@ -69,7 +99,7 @@ function spreadOf(units: readonly RentHistoryUnit[], room: boolean, columns: num
   for (let i = 0; i < columns; i++) {
     const values = units.filter((u) => u.room === room).flatMap((u) => {
       const c = u.cells[i]
-      return c && !c.inclusive && c.perM2Cents !== null ? [c.perM2Cents] : []
+      return c && c.inSpread && c.perM2Cents !== null ? [c.perM2Cents] : []
     })
     if (values.length < 2) {
       cells.push(null)
@@ -82,41 +112,47 @@ function spreadOf(units: readonly RentHistoryUnit[], room: boolean, columns: num
   return { group: room ? 'rooms' : 'flats', cells }
 }
 
+// Wohnungen nach Namen (fest Deutsch), Zimmer unter ihrer Wohnung (Durchsicht C5)
+function ordered(units: readonly RentHistoryUnitInput[]): RentHistoryUnitInput[] {
+  const byName = (a: RentHistoryUnitInput, b: RentHistoryUnitInput) => compareName(a.name, b.name)
+  const ids = new Set(units.map((u) => u.id))
+  const top = units.filter((u) => !u.parentUnitId || !ids.has(u.parentUnitId)).sort(byName)
+  return top.flatMap((u) => [u, ...units.filter((r) => r.parentUnitId === u.id).sort(byName)])
+}
+
 export function rentHistoryReport(input: RentHistoryInput): RentHistoryReport {
   const { property, today } = input
-  const own = input.units.filter((u) => u.propertyId === property.id)
+  const own = ordered(input.units.filter((u) => u.propertyId === property.id))
   const byId = new Map(own.map((u) => [u.id, u]))
-  let notResidential = 0
-  const units = own.filter((u) => {
-    const parent = u.parentUnitId ? byId.get(u.parentUnitId) : undefined
-    const residential = !isNonResidential(kindAt(u, today, parent))
-    if (!residential) notResidential++
-    return residential
-  })
+  const views: UnitView[] = own.map((unit) => ({ unit, parent: unit.parentUnitId ? byId.get(unit.parentUnitId) : undefined }))
   const tenanciesOf = new Map<string, RentHistoryTenancy[]>()
   for (const t of input.tenancies) {
     if (!byId.has(t.unitId)) continue
     tenanciesOf.set(t.unitId, [...(tenanciesOf.get(t.unitId) ?? []), t])
   }
-  // Stichtage: der 1. Januar ab dem Jahr des frühesten Beginns bis zum laufenden Jahr, dazu heute
+  // Stichtage: der 1. Januar ab dem Jahr des frühesten Beginns bis zum laufenden Jahr, dazu heute; ist heute der
+  // 1. Januar, nur eine Spalte für den Tag (Durchsicht C3)
   const thisYear = Number(today.slice(0, 4))
-  const starts = units.flatMap((u) => (tenanciesOf.get(u.id) ?? []).map((t) => Number(t.start.slice(0, 4))))
+  const starts = own.flatMap((u) => (tenanciesOf.get(u.id) ?? []).map((t) => Number(t.start.slice(0, 4))))
   const firstYear = starts.length > 0 ? Math.min(...starts) : thisYear
   const allColumns: RentHistoryColumn[] = []
-  for (let y = firstYear; y <= thisYear; y++) allColumns.push({ day: `${y}-01-01`, today: false })
+  for (let y = firstYear; y <= thisYear; y++) if (`${y}-01-01` !== today) allColumns.push({ day: `${y}-01-01`, today: false })
   allColumns.push({ day: today, today: true })
-  const rowsAll = units.map((u) => ({ u, cells: allColumns.map((c) => cellOn(tenanciesOf.get(u.id) ?? [], c.day, u.areaM2)) }))
-  // Führende Stichtage ohne irgendeine Miete fallen weg; ohne jede Miete gibt es keinen
-  const firstWith = allColumns.findIndex((_, i) => rowsAll.some((r) => r.cells[i] != null))
+  // Nur Einheiten, die an einem Stichtag Wohnraum sind (die Art je Stichtag, Durchsicht C2)
+  const residential = views.filter((v) => allColumns.some((c) => !isNonResidential(kindOn(v, c.day))))
+  const notResidential = views.length - residential.length
+  const rowsAll = residential.map((v) => ({ v, cells: allColumns.map((c) => cellOn(v, tenanciesOf.get(v.unit.id) ?? [], c.day)) }))
+  // Führende Stichtage ohne eingetragene Miete fallen weg; ohne jede Miete gibt es keinen (Durchsicht S1)
+  const firstWith = allColumns.findIndex((_, i) => rowsAll.some((r) => r.cells[i]?.rentCents != null))
   const from = firstWith === -1 ? allColumns.length : firstWith
   const columns = allColumns.slice(from)
-  const result: RentHistoryUnit[] = rowsAll.map(({ u, cells }) => ({
-    unitId: u.id,
-    unitName: u.name,
-    room: Boolean(u.parentUnitId),
-    areaM2: u.areaM2,
+  const result: RentHistoryUnit[] = rowsAll.map(({ v, cells }) => ({
+    unitId: v.unit.id,
+    unitName: v.unit.name,
+    room: Boolean(v.unit.parentUnitId),
+    areaM2: v.unit.areaM2,
     cells: cells.slice(from),
-    lastChange: lastChangeOf(tenancyOn(tenanciesOf.get(u.id) ?? [], today), today),
+    lastChange: isNonResidential(kindOn(v, today)) ? null : lastChangeOf(tenancyOn(tenanciesOf.get(v.unit.id) ?? [], today), today),
   }))
   const spreads = [spreadOf(result, false, columns.length)]
   if (result.some((u) => u.room)) spreads.push(spreadOf(result, true, columns.length))

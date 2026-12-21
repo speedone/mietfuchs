@@ -51,7 +51,7 @@ test('#1107 Miete im Verlauf: jede Zelle gleicht dem Soll der Kaltmiete im Mietk
 
     const report = await s.api<RentHistoryReport>(`/api/rent-history${q}`)
     assert.deepEqual(report.columns.map((c) => c.day), ['2021-01-01', '2022-01-01', '2023-01-01', '2024-01-01', '2025-01-01', '2026-01-01', TODAY])
-    assert.deepEqual(report.units.map((u) => u.unitName), ['EG links', 'EG rechts', 'OG', 'DG', 'Zimmer 1', 'Zimmer 2'])
+    assert.deepEqual(report.units.map((u) => u.unitName), ['DG', 'Zimmer 1', 'Zimmer 2', 'EG links', 'EG rechts', 'OG'])
 
     // Das Mietkonto je Jahr: Soll der Kaltmiete je Mieter im Januar, heute im laufenden Monat
     const ledgers = new Map<number, RentLedgerRow[]>()

@@ -9,11 +9,11 @@ const REPORT: RentHistoryReport = {
   units: [
     {
       unitId: 'u1', unitName: 'EG', room: false, areaM2: 62.5, lastChange: { on: '2025-07-01', kind: 'staggered' },
-      cells: [{ tenancyId: 't1', tenantName: 'Becker', rentCents: 55000, perM2Cents: 880, inclusive: false }, null, { tenancyId: 't2', tenantName: 'Aksoy', rentCents: 60000, perM2Cents: 960, inclusive: false }],
+      cells: [{ tenancyId: 't1', tenantName: 'Becker', rentCents: 55000, perM2Cents: 880, inclusive: false, withParking: false, garageLike: false, inSpread: true }, null, { tenancyId: 't2', tenantName: 'Aksoy', rentCents: 60000, perM2Cents: 960, inclusive: false, withParking: false, garageLike: false, inSpread: true }],
     },
     {
       unitId: 'u2', unitName: 'Zimmer 1', room: true, areaM2: 14, lastChange: null,
-      cells: [{ tenancyId: 't3', tenantName: 'Ich', rentCents: null, perM2Cents: null, inclusive: true }, null, null],
+      cells: [{ tenancyId: 't3', tenantName: 'Ich', rentCents: null, perM2Cents: null, inclusive: true, withParking: false, garageLike: false, inSpread: false }, null, null],
     },
   ],
   spreads: [{ group: 'flats', cells: [null, null, { minCents: 960, maxCents: 1102, spreadCents: 142, count: 3 }] }],
@@ -40,6 +40,13 @@ test('Zeilen: Lücke bleibt leer, Inklusivmiete und fehlende Stufe benannt', () 
   expect(room?.cells[0]?.note).toBe('keine Kaltmiete eingetragen, Inklusivmiete')
 })
 
+test('Vermerk: Stellplatz in der Miete, ohne Bewohner, 0 € nicht im Abstand', () => {
+  const cell = { tenancyId: 't', tenantName: 'X', rentCents: 9000, perM2Cents: 500, inclusive: false, withParking: true, garageLike: true, inSpread: false }
+  const zero = { ...cell, rentCents: 0, perM2Cents: 0, withParking: false, garageLike: false }
+  const lines = unitLines({ ...REPORT, units: [{ ...(REPORT.units[0] ?? expect.fail('keine Einheit')), cells: [cell, zero, null] }] })
+  expect(lines[0]?.cells.map((c) => c.note)).toEqual(['mit Stellplatz, ohne Bewohner, nicht im Abstand', 'nicht im Abstand', ''])
+})
+
 test('Abstand je m²: niedrigste bis höchste und der Unterschied, sonst leer', () => {
   expect(spreadLines(REPORT).map((l) => ({ label: l.label, cells: l.cells.map((c) => plain(`${c.spread}|${c.range}`)) }))).toEqual([
     { label: 'Abstand je m² (Wohnungen)', cells: ['|', '|', '1,42 €/m²|9,60 bis 11,02 €/m²'] },
@@ -54,7 +61,7 @@ test('Diagramm: je Wohnung eine Linie je m², Lücken bleiben Lücken, Wohnungen
 
 test('Druck: höchstens die letzten Jahre und heute, gekürzt mit Satz', () => {
   const columns = Array.from({ length: 12 }, (_, i) => ({ day: `${2015 + i}-01-01`, today: false })).concat([{ day: '2026-12-21', today: true }])
-  const cells = columns.map((_, i) => ({ tenancyId: 't', tenantName: 'A', rentCents: 50000 + i, perM2Cents: 1000 + i, inclusive: false }))
+  const cells = columns.map((_, i) => ({ tenancyId: 't', tenantName: 'A', rentCents: 50000 + i, perM2Cents: 1000 + i, inclusive: false, withParking: false, garageLike: false, inSpread: true }))
   const long: RentHistoryReport = { ...REPORT, columns, units: [{ ...(REPORT.units[0] ?? expect.fail('keine Einheit')), cells }], spreads: [{ group: 'flats', cells: columns.map(() => null) }] }
   const { report, omitted } = printedReport(long)
   expect(omitted).toBe(7)
