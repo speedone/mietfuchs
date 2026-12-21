@@ -140,8 +140,8 @@ export async function carriesStock(db: Database): Promise<boolean> {
 const TEMP_PREFIX = '.entsteht-'
 
 export type PriorVersionOptions = {
-  // Noch einmal gefragt, wenn die Schlange den Vorgang dran nimmt (Durchsicht K1): Zwischen der Prüfung
-  // in index.ts und dem VACUUM kann ein Wiederherstellen begonnen haben.
+  // Noch einmal gefragt, wenn die Schlange den Vorgang dran nimmt (Durchsicht K1), und vor dem Ablegen (#1123): Zwischen
+  // der Prüfung in index.ts und dem VACUUM kann ein Wiederherstellen begonnen haben oder der Ordner umgezogen sein.
   skip?: () => boolean
   // Nur für Tests: läuft mit der fertigen Zwischendatei, bevor sie geprüft wird.
   afterSnapshot?: (file: string) => void
@@ -176,6 +176,8 @@ export async function createPriorVersion(opened: OpenedDatabase, dataDir: string
     options.afterSnapshot?.(temp)
     const problem = await snapshotProblem(temp)
     if (problem !== null) throw new Error(`Die neue Vorversion ist nicht unversehrt und wurde verworfen: ${problem}`)
+    // Noch einmal vor dem Ablegen (#1123): Ist der Ordner während des VACUUM umgezogen, bleibt dort nichts Neues liegen
+    if (options.skip?.()) return null
     await replaceFile(temp, target)
   } finally {
     // Das Aufräumen darf den eigentlichen Fehler nicht überdecken (Durchsicht K2).

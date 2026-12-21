@@ -8036,25 +8036,33 @@ async function checkPriorVersion(pruneToo = false): Promise<void> {
   if (movedNow()) return
   // Das Journal räumt im selben Takt auf (12 Monate, #318); beim Start nicht, das hat open.ts eben getan.
   // Systemarbeit, also ohne Gruppe, und ein Fehler steht nur auf der Konsole.
+  // Testgriff NKA_TEST_PRUNE_DELAY_MS: ein langsames Aufräumen des Journals, in dessen Warten der Vermerk entsteht
+  const pruneDelay = Number(process.env.NKA_TEST_PRUNE_DELAY_MS) || 0
+  if (pruneToo && pruneDelay > 0) await new Promise((resolve) => setTimeout(resolve, pruneDelay))
   try {
-    if (pruneToo && database && databaseUnavailable(databaseState()) === null) await database.write((db) => pruneJournal(db, new Date()))
+    if (pruneToo && !movedNow() && database && databaseUnavailable(databaseState()) === null) await database.write((db) => pruneJournal(db, new Date()))
   } catch (err) {
     console.error(`Das Änderungsjournal ließ sich nicht aufräumen: ${messageOf(err)}`)
   }
+  // Nach jedem Warten erneut: Der Vermerk kann entstehen, während das Journal aufgeräumt wird
+  if (movedNow()) return
   await emptyTrash()
+  if (movedNow()) return
   // Sicherungen vor einem Update und vor dem Einspielen (#318, snapshots.ts): die drei jüngsten je Art und alles aus
   // zwölf Monaten bleiben, die des offenen Hinweises nach dem Update immer. Nicht während eines Wiederherstellens.
   try {
     if (!restoreRunning) {
-      const removed = cleanSnapshots(DATA_DIR, await tagsOfMigrations(), new Date(), snapshotNotice())
+      const tags = await tagsOfMigrations()
+      if (movedNow()) return
+      const removed = cleanSnapshots(DATA_DIR, tags, new Date(), snapshotNotice())
       if (removed.length > 0) console.log(`Alte Sicherungen entfernt: ${removed.join(', ')}`)
     }
   } catch (err) {
     console.error(`Die alten Sicherungen ließen sich nicht aufräumen: ${messageOf(err)}`)
   }
   try {
-    if (!database || !mayCreatePriorVersion(databaseState(), restoreRunning)) return
-    const name = await createPriorVersion(database, DATA_DIR, new Date(), { skip: () => restoreRunning })
+    if (!database || !mayCreatePriorVersion(databaseState(), restoreRunning) || movedNow()) return
+    const name = await createPriorVersion(database, DATA_DIR, new Date(), { skip: () => restoreRunning || movedNow() })
     if (name) console.log(`Vorversion der Datenbank angelegt: ${path.join(DATA_DIR, PRIOR_DIR, name)}`)
   } catch (err) {
     console.error(`Die Vorversion der Datenbank ließ sich nicht anlegen: ${messageOf(err)}`)
@@ -8071,6 +8079,8 @@ async function emptyTrash(): Promise<void> {
   try {
     if (!database || databaseUnavailable(databaseState()) !== null) return
     const keep = await database.read((db) => trashKeep(db))
+    // Umgezogen, während der Verlauf gelesen wurde: im alten Ordner nichts mehr löschen (Durchsicht Daten K8)
+    if (movedNow()) return
     const removed = cleanTrash(DATA_DIR, keep)
     if (removed > 0) console.log(`Papierkorb: ${removed === 1 ? 'eine Datei' : `${removed} Dateien`} entfernt, die der Verlauf nicht mehr nennt.`)
   } catch (err) {

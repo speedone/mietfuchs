@@ -50,14 +50,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Steuer dieses Jahres. Die Zahlen sind genau die der
   Seite Steuer im jeweiligen Jahr; Kaufpreis und Finanzierung fließen nicht ein, es ist keine Rendite
   ([#1100](https://github.com/speedone/mietfuchs/issues/1100)).
+
 ### Behoben
 
 - Globale Suche: Jedes Objekt stand dreimal und jede Wohnung zweimal unter den Treffern, und die Zahl der Treffer war
   entsprechend zu hoch. Jetzt steht jedes genau einmal da
   ([#1120](https://github.com/speedone/mietfuchs/issues/1120)).
-
-### Behoben
-
+- Umzug ins Programmfenster: Zog der Datenordner um, während Mietfuchs im Hintergrund aufräumte, konnte im alten Ordner
+  noch eine Datei aus dem Papierkorb entfernt oder eine neue Vorversion der Datenbank abgelegt werden. Jetzt ruht dort
+  alles, sobald der Umzug vermerkt ist ([#1123](https://github.com/speedone/mietfuchs/issues/1123)).
 - Belegung der Einheiten und Spalte „Stand“ der Wohnungen in den Stammdaten: Ein Zimmer ohne eigenes Mietverhältnis
   stand als „frei“ da, obwohl seine Wohnung als Ganze
   vermietet oder selbst genutzt ist. Es heißt jetzt „mit der Wohnung vermietet“ bzw. „mit der Wohnung selbst genutzt“
