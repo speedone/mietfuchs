@@ -1119,7 +1119,7 @@ reine Funktionen in UTC, ohne Uhr und Datenzugriff. Maßgeblich ist das Land des
 [upcomingDeadlines.ts](upcomingDeadlines.ts), Route `GET /api/upcoming?property=` (`UpcomingDeadlines` in shared/types.ts),
 Texte und Sprünge in client/src/upcomingView.ts, Karte `UpcomingCard` im Cockpit. Entwurf:
 `docs/superpowers/specs/2026-11-12-fristen-design.md`; umgesetzt ist der erste Schritt, nur aus vorhandenen Daten (keine
-Einwendungen erfassen, keine Verjährung nach § 548). Rein, `today()` kommt
+Einwendungen erfassen); die Verjährung von Forderungen nach § 548 kam mit #1071 (Abschnitt „Sonstige Forderungen“). Rein, `today()` kommt
 von der Route (NKA_TEST_TODAY wirkt).
 
 - **Je Objekt** (Objektauswahl der Seitenleiste), nicht über alle; Fenster `UPCOMING_HORIZON_DAYS` (90) ab heute.
@@ -3151,6 +3151,20 @@ Mieteinnahmen der Steuer sehen sie deshalb nicht; `readPayments` im Repository l
   48/96, Leitsatz 2, Rn. 15). Nie in
   der Umsatzsteuer (echter Schadensersatz ist kein Entgelt).
 - **Objekt**: `guardUnit`, `guardTenancyMove` und `crossPropertyViolations` kennen `damage_id` wie die Kleinreparatur.
+- **Verjährung** (#1071, [shared/claimLimitation.ts](../../shared/claimLimitation.ts), `TenantClaimView.limitation`, nur
+  solange offen über 0 und nicht abgelöst): Schaden und Schlüssel `return`, sechs Monate (`bgb.return-claims-months`,
+  § 548 Abs. 1 BGB) ab `Tenancy.returnedOn` („Wohnung zurückerhalten am“, Spalte `returned_on` ohne Bedingung, Schritt
+  0160; Form und „nicht vor dem Einzug“ prüft `guardTenancy`, read.ts liest nur ein gültiges Datum), sonst ab dem
+  Mietende, ohne beides kein Datum; Ende über `eventPeriodEnd` (§§ 187, 188), ohne § 193. Kleinreparatur und Sonstiges
+  `either`: beide Daten, zusätzlich das Jahresende drei Jahre nach dem Jahr der Forderung (§§ 195, 199,
+  `bgb.regular-limitation-years`); erinnert wird an das frühere (§ 548). Mietrückstand `regular` ohne Datum (je Monat
+  verschieden). **Hemmung und Neubeginn (§§ 203, 204, 212) kennt Mietfuchs nicht**: das früheste denkbare Ende, die Sätze
+  sagen „sofern nicht gehemmt“. In „Demnächst fällig“ und im Kalender die Art `claimLimitation`
+  (`claimLimitationItems` in upcomingDeadlines.ts; Fenster wie die übrigen, abgelaufen bis `CLAIM_LIMITATION_LOOKBACK_DAYS`
+  (90) zurück; `upcomingOf` reicht die Forderungen aus `onStock(…, 'tenantClaims:<Objekt>')`), Titel „Forderung verjährt,
+  <Wohnung>“ ohne Mieter und Betrag, Mieter und Forderung nur mit Namen.
+- **Schreiben an den Mieter** (#1071): nur Oberfläche (client/src/claimLetter.ts, `ClaimLetterDrawer`), aus der Antwort von
+  `GET /api/tenant-claims`; keine Route, nichts gespeichert.
 
 ### Mieter mit Hauswarttätigkeiten (#830)
 

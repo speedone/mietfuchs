@@ -967,6 +967,18 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   unterstellt, Schweigen sei Zustimmung, und keiner rät zur Klage. Die Zustimmungsfrist zeigt das nach § 193 BGB
   verschobene Ende (`consentEndOnWorkday`) mit dem Satz, dass die Verlängerung nicht geklärt ist. Ein offener Entwurf
   steht im Seitenfenster als Hinweis, denn solange erinnert das Cockpit nicht.
+  Verjährung einer Forderung (#1071, `claimLimitation`): offen bis zum Ende, danach abgelaufen, Titel „Forderung verjährt,
+  <Wohnung>“, Sprung `{ kind: 'section', section: 'tenantClaims' }` auf die Karte „Sonstige Forderungen“ im Mietkonto;
+  der Satz `CLAIM_REMINDER_NO_SUSPENSION` (§ 204 BGB) steht dort, im Druckfenster und im Lexikon.
+- **Schreiben zu Forderungen** (#1071, [claimLetter.ts](src/claimLetter.ts), Fenster
+  [ClaimLetterDrawer.tsx](src/components/ClaimLetterDrawer.tsx)): „Schreiben drucken …“ an jeder offenen, nicht abgelösten
+  Forderung der Karte „Sonstige Forderungen“; Art „Schreiben zur Forderung“ oder „Zahlungserinnerung“, weitere offene
+  Forderungen desselben Mietverhältnisses zum Ankreuzen (`claimLetterChoices`), Zahlungsziel, Zusatz, QR-Code. Druck über
+  `RentLetterPrint` mit der Art `claims` (RentLetter.tsx), Rahmen, Ort und QR-Code aus rentLetter.ts (`frameOf`,
+  `whereOf`, `reminderQr`); keine Rechtsfolgen, kein „ich“/„wir“ (claimLetter.test.ts), nichts gespeichert. Die Verjährung
+  steht als Zeile an der Forderung (`ClaimLimitationNote`, `limitationText` in tenantClaimsView.ts), im Mietkonto und im
+  Ordner des Mieters. „Wohnung zurückerhalten am“ im Formular des Mietverhältnisses erst mit Auszug oder gespeichertem Tag
+  (`RETURNED_ON_HINT`). Druckbreite: Fall `forderung-schreiben`.
 - **Cockpit über alle Objekte** (#700, [pages/CockpitOverview.tsx](src/pages/CockpitOverview.tsx), Logik in
   [propertyOverview.ts](src/propertyOverview.ts), Ansicht in [cockpitView.ts](src/cockpitView.ts)): **Wer ein Objekt
   hat, merkt nichts**; ab dem zweiten stehen oben im Cockpit zwei Reiter, „Alle Objekte“ und „‹Objekt› · ‹Zeitraum›“ (ohne gemerkte Wahl offen: das Objekt)
