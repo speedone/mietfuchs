@@ -14,6 +14,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mieter“, „Belegung“ oder „Mieterhöhungen im Überblick“ gleich öffnet. Was für Ihren Bestand nichts ergibt, fehlt
   („Ergebnis aller Objekte“ bei einem Objekt) oder nennt, was noch fehlt
   ([#1099](https://github.com/speedone/mietfuchs/issues/1099)).
+### Behoben
+
+- Globale Suche: Jedes Objekt stand dreimal und jede Wohnung zweimal unter den Treffern, und die Zahl der Treffer war
+  entsprechend zu hoch. Jetzt steht jedes genau einmal da
+  ([#1120](https://github.com/speedone/mietfuchs/issues/1120)).
 
 ## [0.27.0] – 2026-12-21
 
