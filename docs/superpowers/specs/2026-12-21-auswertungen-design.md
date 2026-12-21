@@ -110,3 +110,22 @@ Zusammenführen sind trivial.
 - **Zeiträume ohne Kosten fehlen.** Veränderung zum vorigen Zeitraum in Prozent je Kostenart und gesamt; bei abweichender
   Länge eines Zeitraums (Umstellung des Rhythmus) die Prozentangabe weglassen und den Grund nennen.
 - **Gruppe**: `kosten`; Kachel „Betriebskosten je m² im Verlauf“.
+- **Umgesetzt (auf `feat/auswertung-kosten-je-m2`), Abweichungen und Festlegungen**:
+  - **Je Kostenart nicht aus `landlord.rows` allein**: Dort steht nur, was einen Vermieteranteil hat; eine voll
+    umgelegte Position fehlte. Je Kostenart zählt deshalb die Summe der Anteile aller Mieter (`statements[].rows[]`) und
+    des Vermieters (`landlord.rows[]`) derselben Abrechnung, abzüglich der Gegenbuchung der Überträge (`isCarry` aus
+    shared/settlementTotals.ts, jetzt ausgeführt). Gegengeprüft an jedem Golden-Bestand (cost-per-area.test.ts) und im
+    api-Test: Summe je Kostenart = `settlementTotals(s).totalCents`. Weicht ein Stand je davon ab, steht der Unterschied
+    als Zeile „Ausgleich zur Abrechnung“; die Summe bleibt die der Abrechnung.
+  - **Eingefroren** wird nur additiv, ohne neue Formatkennung: `areaBasisM2`, `statements[].rows[].category`,
+    `landlord.rows[].category` und `landlord.rows[].shareCents` (FrozenExtract, `FROZEN_EXTRACT_PATHS`). Leser
+    `frozenCostPerAreaOf` (server/src/costPerArea.ts) im Wächter frozen-leser; alte Stände lesen sich als `notFrozen`.
+  - **Drei Teile**: Betriebskosten (€/m² nur hier), Heizung und Warmwasser (`Heizung und Warmwasser` und
+    `CO₂-Erstattung`, ohne €/m²) und Nicht umlagefähig (`isNotAllocable`: dazu die Erhaltungsrücklage, ohne €/m²).
+    Gesamtkosten = alle drei = Kachel der Abrechnung.
+  - **Veränderung** nur zum unmittelbar davor gelisteten Zeitraum und nur bei gleicher Zahl an Monaten; lag dazwischen ein
+    Zeitraum ohne Kosten, steht „Der Zeitraum davor hatte keine Kosten.“. Beträge je Kostenart und je Teil vergleichen den
+    Betrag, die Summe der Betriebskosten den Wert je m² (mehr Fläche bei gleichen Kosten heißt 0 %).
+  - **Route** `GET /api/cost-per-area?property=…[&format=csv]` (nur lesend). Ansicht: Seitenfenster aus der Kachel,
+    Diagramm (Betriebskosten je m², nur Zeiträume mit Fläche), Tabelle je Zeitraum, Tabelle je Kostenart, Druck A4 quer
+    (Fall `betriebskosten-je-m2` in scripts/print-width-views.mjs), CSV vom Server.

@@ -677,6 +677,40 @@ export const PRINT_VIEWS = [
     },
   },
   {
+    name: 'betriebskosten-je-m2',
+    label: 'Betriebskosten je m² im Verlauf, A4 quer (Seite Auswertungen)',
+    // #1101: sechs Zeiträume mit Kosten (je Zeitraum eine Spalte der Tabelle je Kostenart, Beträge im Zehntausenderbereich), das lange Wort im Namen des Objekts (Kopf des Blatts),
+    // Heizung und Nicht umlagefähig als eigene Spalten. Eigenes Objekt, damit Lindenweg bleibt, wie es ist.
+    landscape: true,
+    async setup(api, ids, stock) {
+      const house = await createHouse(api, {
+        name: `Flächenweg ${LONG_WORD}`, address: 'Flächenweg 5, 12345 Musterstadt', flats: [
+          { name: 'EG', areaM2: 70, floor: 'EG', tenant: 'Familie Becker', start: '2020-03-01', prepay: 25000, rent: 61000 },
+          { name: 'OG', areaM2: 80, floor: '1. OG', tenant: 'Merve Aksoy', start: '2020-03-01', prepay: 25000, rent: 64000 },
+        ],
+      })
+      for (const [i, year] of [5, 4, 3, 2, 1, 0].map((back) => stock.YEAR - back).entries()) {
+        const factor = 10 + i * 0.37
+        await api.post(`/api/costItems${house.q}`, { year, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: Math.round(96000 * factor), key: 'area' })
+        await api.post(`/api/costItems${house.q}`, { year, category: 'Gebäudereinigung', description: 'Treppenhaus', amountCents: Math.round(30000 * factor), key: 'area' })
+        await api.post(`/api/costItems${house.q}`, { year, category: 'Heizung und Warmwasser', description: 'Gas', amountCents: Math.round(180000 * factor), key: 'area' })
+        await api.post(`/api/costItems${house.q}`, { year, category: 'Nicht umlagefähig', description: 'Verwaltung', amountCents: 24000, key: 'area' })
+      }
+      ids.kostenJeM2 = house.id
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.kostenJeM2, 'Flächenweg mit langem Namen')
+      await navigate(page, 'Auswertungen')
+      const tile = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Betriebskosten je m² im Verlauf', level: 3 }) })
+      await clickButton(tile, /^Ansehen/, 'Knopf „Ansehen“ an der Kachel „Betriebskosten je m² im Verlauf“')
+      const sheet = await drawer(page, 'Betriebskosten je m² im Verlauf')
+      await shown(sheet.locator('table').first(), 'Tabelle im Fenster „Betriebskosten je m² im Verlauf“')
+      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await untilPrinted(page, 'Betriebskosten je m² im Verlauf')
+      await attached(page.locator('.cost-per-area-print'), 'Blatt „Betriebskosten je m² im Verlauf“ im Dokument')
+    },
+  },
+  {
     name: 'ergebnis-je-mieter',
     label: 'Ergebnis je Mieter, dieses Objekt (Seite Abrechnung, „Mehr“)',
     // Ein eigenes Objekt mit sehr langem Namen, langen Namen von Mieter und Wohnung (ein Wort ohne Trennstelle), einer

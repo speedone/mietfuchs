@@ -115,6 +115,13 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   `{ kind: 'section', section: 'rentArrears' }` (Cockpit zeigt „Alle Objekte“ über `showAll`, ohne die gemerkte Wahl).
   Eine neue Auswertung ist ein Eintrag `report` plus Baustein in `REPORT_VIEWS` ([reportViews.tsx](src/reportViews.tsx)),
   der sein eigenes Seitenfenster zeichnet; ohne Gruppe unter „Neue Auswertungen“, das ohne Eintrag fehlt.
+- **Betriebskosten je m² im Verlauf** (#1101, [CostPerAreaDrawer.tsx](src/components/CostPerAreaDrawer.tsx), Zeilen und
+  Texte in [costPerAreaView.ts](src/costPerAreaView.ts)): Baustein `costPerM2` in `REPORT_VIEWS`, Kachel unter „Was kostet
+  mein Haus?“ (ab einer Wohnung). Lädt `GET /api/cost-per-area` (Server: server/src/CLAUDE.md), rechnet nichts: Diagramm
+  der Betriebskosten je m² (`Chart`, nur Zeiträume mit Fläche), Tabelle je Zeitraum (Veränderung als zweite Zeile unter
+  dem Betrag, als eigene Spalten passte das Blatt nicht), Tabelle je Kostenart, Gründe je Zeitraum als Zeile darunter.
+  Drucken als Portal (`print-cost-per-area` in tenant-overview.css, A4 quer, Fall `betriebskosten-je-m2` in
+  scripts/print-width-views.mjs), CSV vom Server. Primärknopf „Drucken“ (Ausnahme in S16).
 - **Text-Regeln** (#991, Schritt 7, Konzept Abschnitt 4): Der Satz direkt unter der Überschrift einer Karte ist eine
   Zeile, höchstens 140 Zeichen Text (Wächter S37 in uiRules.test.ts, gemessen ohne `{…}` und ohne den Inhalt eines ⓘ).
   Was darüber hinaus erklärt, steht hinter ⓘ ([InfoTip.tsx](src/components/InfoTip.tsx)), darunter in der Karte oder im

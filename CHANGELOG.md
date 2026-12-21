@@ -14,6 +14,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mieter“, „Belegung“ oder „Mieterhöhungen im Überblick“ gleich öffnet. Was für Ihren Bestand nichts ergibt, fehlt
   („Ergebnis aller Objekte“ bei einem Objekt) oder nennt, was noch fehlt
   ([#1099](https://github.com/speedone/mietfuchs/issues/1099)).
+- Auswertung „Betriebskosten je m² im Verlauf“ (Seite „Auswertungen“, unter „Was kostet mein Haus?“): je
+  Abrechnungszeitraum des Objekts die Kosten je Kostenart und je m² Wohnfläche der Abrechnungseinheit (mit Leerstand und
+  selbst genutzten Wohnungen), die Veränderung zum Zeitraum davor in Prozent, Heizung und Warmwasser sowie nicht
+  umlagefähige Kosten getrennt; die Summe jedes Zeitraums gleicht den Gesamtkosten der Abrechnung, ein abgeschlossener
+  Zeitraum zeigt seinen Stand. Mit Diagramm, zum Drucken und als CSV. Zeiträume, die vor dieser Version abgeschlossen
+  wurden, zeigen die Beträge ohne €/m², denn ihre Fläche wurde nicht gespeichert
+  ([#1101](https://github.com/speedone/mietfuchs/issues/1101)).
 
 ## [0.27.0] – 2026-12-21
 

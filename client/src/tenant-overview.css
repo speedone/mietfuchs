@@ -62,3 +62,28 @@
   .waste-report-print thead { display: table-header-group; }
   .waste-report-print tbody { break-inside: avoid; }
 }
+
+/* Betriebskosten je m² im Verlauf (#1101, CostPerAreaDrawer.tsx): dasselbe Muster, eigenes Blatt `print-cost-per-area`, A4 quer
+   (`COST_PER_AREA_PRINT_CSS`). Die Sätze je Zeitraum (ohne Fläche, ohne Vergleich) stehen gedämpft unter der Zeile. */
+.cost-per-area-print { display: none; }
+.cost-per-area-table .cost-per-area-note td { color: var(--muted); }
+@media print {
+  body.print-cost-per-area > #root, body.print-cost-per-area dialog { display: none !important; }
+  body.print-cost-per-area .cost-per-area-print { display: block; font-size: 9pt; color: var(--text); }
+  .cost-per-area-print h2 { font-size: 14pt; margin: 0 0 var(--space-1); }
+  .cost-per-area-print h3 { font-size: 11pt; margin: var(--space-4) 0 var(--space-1); color: var(--text); break-after: avoid; }
+  .cost-per-area-print .overview-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-3); }
+  .cost-per-area-print .overview-head > div { display: flex; gap: var(--space-1); }
+  .cost-per-area-print .overview-head dt { font-weight: var(--weight-strong); }
+  .cost-per-area-print .overview-head dt::after { content: ':'; }
+  .cost-per-area-print .overview-head dd { margin: 0; }
+  /* Spalten nach Inhalt (keine feste Breite): Beträge brechen nie um, Spaltenköpfe und Sätze schon */
+  .cost-per-area-print table { width: 100%; border-collapse: collapse; }
+  .cost-per-area-print th, .cost-per-area-print td { border: 1px solid var(--text); padding: 0.8mm 1mm; text-align: left; vertical-align: top; }
+  .cost-per-area-print th.num, .cost-per-area-print td.num { text-align: right; }
+  .cost-per-area-print td.num { white-space: nowrap; }
+  .cost-per-area-print th { background: none; color: var(--text); }
+  .cost-per-area-print tr { break-inside: avoid; page-break-inside: avoid; }
+  .cost-per-area-print thead { display: table-header-group; }
+  .cost-per-area-print .cell-sub { display: block; font-weight: var(--weight-normal); }
+}
