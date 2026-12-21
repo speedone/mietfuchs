@@ -150,6 +150,8 @@ const KEPT_NEBENKOSTEN: readonly { file: string; text: string; reason: string }[
   { file: 'shared/law/rules.ts', text: 'der Mieter trägt Nebenkosten, soweit der Vertrag ihre Umlage bestimmt', reason: 'kein Wohnraum, BetrKV gilt nicht' },
   { file: 'server/src/calc.ts', text: 'der Mieter trägt Nebenkosten, soweit der Vertrag sie bestimmt', reason: 'kein Wohnraum, BetrKV gilt nicht' },
   { file: 'client/src/components/ContractAgreementFields.tsx', text: 'trägt der Mieter Nebenkosten, soweit der Vertrag sie bestimmt', reason: 'kein Wohnraum, BetrKV gilt nicht' },
+  { file: 'shared/guides.ts', text: 'bei einer separat vermieteten Garage Nebenkosten', reason: 'separat vermietete Garage: kein Wohnraum, BetrKV gilt nicht' },
+  { file: 'client/src/tenancyModel.ts', text: "nonResidential(w) ? 'Nebenkosten' : 'Betriebskosten'", reason: 'Überschneidung an Stellplatz, Lager, Gewerbe: kein Wohnraum, BetrKV gilt nicht' },
   // Umsatzsteuer: Die Option nach § 9 UStG gibt es nur bei Gewerbe, Stellplatz und Lager (siehe oben)
   { file: 'shared/glossary.ts', text: 'Dann tragen Miete und Nebenkosten Umsatzsteuer', reason: 'Option zur Umsatzsteuer, nur ohne Wohnraum' },
   { file: 'server/src/calc.ts', text: "warn('vat.on-top-unknown'", reason: 'Option zur Umsatzsteuer, nur ohne Wohnraum' },
@@ -182,9 +184,20 @@ function sourceFiles(dir: string): string[] {
     return /\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) ? [rel] : []
   })
 }
-// Kommentare fallen weg, ihre Zeilenumbrüche bleiben, damit die gemeldete Zeile stimmt.
+// Kommentare fallen weg, ihre Zeilenumbrüche bleiben, damit die gemeldete Zeile stimmt. Ein „//“ zählt als Kommentar nur am
+// Zeilenanfang oder nach Leerraum und nur, wenn davor in der Zeile jede Art Anführungszeichen geschlossen ist (Durchsicht
+// C3: sonst fiel „Text // Nebenkosten“ in einer Zeichenkette heraus). Bewusst einfach: über Zeilen reichende Vorlagen sieht
+// es nicht.
+function withoutLineComment(line: string): string {
+  for (let at = line.indexOf('//'); at !== -1; at = line.indexOf('//', at + 2)) {
+    if (at > 0 && !/\s/.test(line[at - 1] ?? '')) continue
+    const before = line.slice(0, at).replace(/\\./g, '')
+    if (['\'', '"', '`'].every((q) => before.split(q).length % 2 === 1)) return line.slice(0, at)
+  }
+  return line
+}
 const withoutComments = (code: string): string =>
-  code.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, '')).replace(/(^|[^:'"`])\/\/.*$/gm, '$1')
+  code.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, '')).split('\n').map(withoutLineComment).join('\n')
 
 test('#1097: Die Oberfläche sagt „Betriebskosten“, verbliebenes „Nebenkosten“ nur mit Grund', () => {
   const unexpected: string[] = []
@@ -200,4 +213,15 @@ test('#1097: Die Oberfläche sagt „Betriebskosten“, verbliebenes „Nebenkos
   }
   assert.deepEqual(unexpected, [], '„Nebenkosten“ ohne Grund in der Liste')
   assert.deepEqual(KEPT_NEBENKOSTEN.filter((_, i) => !used.has(i)).map((k) => `${k.file}: ${k.text}`), [], 'Eintrag trifft nichts mehr')
+})
+
+// Durchsicht C3: Ein „//“ in einer Zeichenkette ist kein Kommentar; sonst fiele ein „Nebenkosten“ dahinter durch den Wächter.
+test('#1097: der Wächter nimmt nur echte Kommentare heraus', () => {
+  assert.match(withoutComments("const a = 'Text // Nebenkosten'"), /Nebenkosten/)
+  assert.match(withoutComments('const b = `${x} // Nebenkosten`'), /Nebenkosten/)
+  assert.match(withoutComments("const u = 'https://example.org' + ' Nebenkosten'"), /Nebenkosten/)
+  assert.doesNotMatch(withoutComments('foo() // Nebenkosten'), /Nebenkosten/)
+  assert.doesNotMatch(withoutComments('  // Nebenkosten'), /Nebenkosten/)
+  assert.doesNotMatch(withoutComments('/* Nebenkosten */ const c = 1'), /Nebenkosten/)
+  assert.equal(withoutComments('a\n/* x\ny */\nb').split('\n').length, 4, 'Zeilen bleiben')
 })
