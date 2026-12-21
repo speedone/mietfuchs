@@ -89,7 +89,9 @@ export type FrozenExtract = {
     secondPrepaymentCoversWater?: boolean
     // `inputVatCents` (#316, Umbau nach S1-6e): die Steuer der Zeile, für die Invariante je Lieferung über die Heizperioden
     // (fuel-invariant.test.ts). Ältere Stände haben das Feld nicht, dort gilt die Steuer als nicht bekannt.
-    rows: { costItemId: string; totalCents: number; shareCents: number; kind?: string; inputVatCents?: number }[]
+    // `category` (#1101, nur additiv): die Kostenart der Zeile; die Auswertung „Betriebskosten je m²“ summiert die Anteile je
+    // Kostenart (costPerArea.ts).
+    rows: { costItemId: string; category?: string; totalCents: number; shareCents: number; kind?: string; inputVatCents?: number }[]
     // Umsatzsteuer (#316, Format 2, Spezifikation 5.7): was der Mieter trägt und die Steuer im Saldo. Offene Posten und
     // Kontoauszug lesen `balance.vatCents` (`invoiceFactsIn`), die Übersicht „Ergebnis je Mieter“ Kosten, Teile und die
     // Steuer der Vorauszahlungen; spätere Stufen die Steuer der Vorauszahlungen. Ohne Umsatzsteuer fehlt das Feld.
@@ -104,7 +106,11 @@ export type FrozenExtract = {
     // Die ausgestellte Rechnung (ab S1-7): Offene Posten, Erinnerung und Vergleich nennen die Nummer.
     invoice?: { number: string; eInvoiceFile: string | null }
   }[]
-  landlord: { totalCents: number; rows: { costItemId: string; totalCents: number; landlordParts?: { reason: string; cents: number }[]; inputVatCents?: number }[] }
+  // `category` und `shareCents` je Zeile (#1101, nur additiv): die Auswertung „Betriebskosten je m²“ (costPerArea.ts).
+  landlord: { totalCents: number; rows: { costItemId: string; category?: string; totalCents: number; shareCents?: number; landlordParts?: { reason: string; cents: number }[]; inputVatCents?: number }[] }
+  // #1101 (nur additiv): die Verteilbasis nach Wohnfläche der Abrechnungseinheit. Ein Stand von vorher hat sie nicht; die
+  // Auswertung „Betriebskosten je m²“ nennt dann kein €/m² und rechnet sie nie aus heutigen Stammdaten nach.
+  areaBasisM2?: number
   heating?: {
     plantId: string
     period: string
@@ -195,15 +201,15 @@ type PathsOf<E, P extends string = ''> = {
 export type FrozenExtractPath = PathsOf<FrozenExtract>
 
 export const FROZEN_EXTRACT_PATHS = [
-  'selfUsedShareCents', 'totalCostsCents',
+  'selfUsedShareCents', 'totalCostsCents', 'areaBasisM2',
   'statements', 'statements[].tenancyId', 'statements[].tenantName', 'statements[].unitName', 'statements[].periodStart', 'statements[].periodEnd', 'statements[].totalShareCents', 'statements[].prepaymentCents',
   'statements[].prepaymentOverridden', 'statements[].balanceCents', 'statements[].scope', 'statements[].secondPrepaymentCoversWater',
-  'statements[].rows', 'statements[].rows[].costItemId', 'statements[].rows[].totalCents', 'statements[].rows[].shareCents', 'statements[].rows[].kind', 'statements[].rows[].inputVatCents',
+  'statements[].rows', 'statements[].rows[].costItemId', 'statements[].rows[].category', 'statements[].rows[].totalCents', 'statements[].rows[].shareCents', 'statements[].rows[].kind', 'statements[].rows[].inputVatCents',
   'statements[].charge', 'statements[].charge.costsCents', 'statements[].charge.netCents', 'statements[].charge.exemptCents', 'statements[].charge.outputVatCents',
   'statements[].charge.prepayment', 'statements[].charge.prepayment.vatCents', 'statements[].charge.prepayment.openVatCents',
   'statements[].charge.balance', 'statements[].charge.balance.netCents', 'statements[].charge.balance.vatCents',
   'statements[].invoice', 'statements[].invoice.number', 'statements[].invoice.eInvoiceFile',
-  'landlord', 'landlord.totalCents', 'landlord.rows', 'landlord.rows[].costItemId', 'landlord.rows[].totalCents', 'landlord.rows[].landlordParts',
+  'landlord', 'landlord.totalCents', 'landlord.rows', 'landlord.rows[].costItemId', 'landlord.rows[].category', 'landlord.rows[].totalCents', 'landlord.rows[].shareCents', 'landlord.rows[].landlordParts',
   'landlord.rows[].landlordParts[].reason', 'landlord.rows[].landlordParts[].cents', 'landlord.rows[].inputVatCents',
   'heating', 'heating[].plantId', 'heating[].period', 'heating[].to',
   'heating[].fuel', 'heating[].fuel.carries', 'heating[].fuel.carries[].deliveryId', 'heating[].fuel.carries[].period', 'heating[].fuel.carries[].cents',

@@ -86,6 +86,8 @@ import { ARCHIVE_REASONS } from './db/schema.ts'
 import type { ArchiveReason, TenantNumberEntry } from '../../shared/types.ts'
 import { mayBeDiscardedFrom } from '../../shared/discard.ts'
 import { depositReleaseForm, depositReleaseTitle, depositState } from '../../shared/deposit.ts'
+import { costPerAreaCsv, costPerAreaReport } from './costPerArea.ts'
+import { costPerAreaFilename } from '../../shared/costPerArea.ts'
 import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, readLandlordVatStatus, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
 import { lettersFor, letterDoc } from './letter.ts'
 import { readInstallationRentLetterTexts, readPropertyRentLetterTexts, saveInstallationRentLetterTexts, savePropertyRentLetterTexts } from './db/rentLetterTexts.ts'
@@ -5126,6 +5128,30 @@ app.get('/api/costs-by-unit', async (req, res) => {
     return res.type('text/csv; charset=utf-8').send(costsByUnitCsv(result))
   }
   res.json(result)
+})
+
+// Betriebskosten je m² im Verlauf (#1101, Auswertungen): je Abrechnungszeitraum des Objekts die Kosten der Abrechnung je
+// Kostenart und die Fläche der Verteilbasis nach Wohnfläche (costPerArea.ts); `format=csv` die Datei. Nur lesend; ein
+// offener Zeitraum rechnet wie die Seite Abrechnung (`settlementOf`, gemerkt), ein abgeschlossener liest seinen Stand.
+app.get('/api/cost-per-area', async (req, res) => {
+  const format = req.query.format ?? 'json'
+  if (format !== 'json' && format !== 'csv') return res.status(400).json({ error: 'Das Format ist „json“ oder „csv“ (Angabe format).' })
+  const { stock, propertyId } = await readData(async (db) => ({ propertyId: await propertyOf(db, req), stock: await readStock(db) }))
+  const property = stock.properties.find((p) => p.id === propertyId)
+  if (property === undefined) return res.status(404).json({ error: 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
+  const allCosts: readonly CostItem[] = stock.costItems
+  const allClosed: readonly StoredClosedSettlement[] = stock.closedSettlements
+  const report = costPerAreaReport({
+    property,
+    costPeriods: allCosts.filter((c) => c.propertyId === propertyId).map((c) => c.period),
+    closed: allClosed.filter((c) => c.propertyId === propertyId),
+    compute: (period) => settlementOf(stock, propertyId, period),
+  })
+  if (format === 'csv') {
+    res.attachment(costPerAreaFilename(report.propertyName))
+    return res.type('text/csv; charset=utf-8').send(costPerAreaCsv(report))
+  }
+  res.json(report)
 })
 
 // Sonstige Forderungen gegen den Mieter (#1035, #900): je Forderung Betrag, Zahlungen und offener Rest, dazu Zahlungen,

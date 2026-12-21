@@ -1,0 +1,103 @@
+// Auswertung „Betriebskosten je m² im Verlauf“ (#1101, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md):
+// je Abrechnungszeitraum eines Objekts die Kosten der Abrechnung je Kostenart, die Betriebskosten je m² der Verteilbasis
+// nach Wohnfläche und die Veränderung zum vorigen Zeitraum. Der Server rechnet die Zeiträume (server/src/costPerArea.ts),
+// Ansicht und CSV nehmen von hier dieselbe Regel für die Veränderung und dieselben Sätze.
+
+// Teil der Kosten: umlagefähige Betriebskosten (in €/m²), Heizung und Warmwasser (nach HeizkostenV verteilt, oft mit
+// eigener Fläche, deshalb ohne €/m²), nicht umlagefähig (Rücklage, „Nicht umlagefähig“; keine Betriebskosten).
+export type CostPerAreaGroup = 'operating' | 'heating' | 'notAllocable'
+export type CostPerAreaCategory = { category: string; group: CostPerAreaGroup; cents: number }
+
+// Warum ein Zeitraum kein €/m² hat: Der Abschluss stammt aus einer Version, die die Fläche nicht einfror, oder es ist
+// keine Wohnfläche hinterlegt.
+export type AreaMissing = 'notFrozen' | 'noArea'
+
+export type CostPerAreaPeriod = {
+  key: string
+  label: string
+  from: string
+  to: string
+  months: number
+  closed: boolean
+  areaM2: number | null
+  areaMissing: AreaMissing | null
+  // Je Kostenart der Anteil an den Kosten des Zeitraums, zusammen `totalCents`; Reihenfolge der Kostenarten wie im Formular.
+  categories: CostPerAreaCategory[]
+  operatingCents: number
+  heatingCents: number
+  notAllocableCents: number
+  // Die „Gesamtkosten“ der Seite Abrechnung (`settlementTotals(s).totalCents`), centgenau
+  totalCents: number
+  // Heizperioden dieses Zeitraums, die getrennt abgerechnet werden (Weg d): Ihre Heizkosten fehlen hier wie auf der Abrechnung.
+  separateHeating: boolean
+}
+
+export type CostPerAreaReport = { propertyName: string; periods: CostPerAreaPeriod[] }
+
+export const GROUP_LABEL: Record<CostPerAreaGroup, string> = {
+  operating: 'Betriebskosten',
+  heating: 'Heizung und Warmwasser',
+  notAllocable: 'Nicht umlagefähig',
+}
+
+export const AREA_MISSING_TEXT: Record<AreaMissing, string> = {
+  notFrozen: 'Fläche im Abschluss nicht gespeichert: Der Zeitraum wurde mit einer älteren Version abgeschlossen. Mietfuchs rechnet sie nicht aus den heutigen Stammdaten nach, die seitdem geändert sein können.',
+  noArea: 'Keine Wohnfläche hinterlegt: Tragen Sie die Wohnfläche der Wohnungen in den Stammdaten ein.',
+}
+
+export const COST_PER_AREA_NOTE = 'Die Beträge sind die Gesamtkosten der Abrechnung je Zeitraum, ein abgeschlossener Zeitraum mit seinem Stand. Je m² heißt: geteilt durch die Fläche, nach der die Abrechnung nach Wohnfläche verteilt, mit Leerstand und selbst genutzten Wohnungen. Heizkosten verteilt die Heizkostenverordnung, sie stehen deshalb getrennt und ohne €/m².'
+export const SEPARATE_HEATING_NOTE = 'Heizkosten einer getrennten Heizkostenabrechnung fehlen in diesem Zeitraum wie auf der Seite Abrechnung.'
+
+// Cent je m², gerundet; ohne Fläche nichts
+export function perM2Cents(cents: number, areaM2: number | null): number | null {
+  return areaM2 !== null && areaM2 > 0 ? Math.round(cents / areaM2) : null
+}
+
+const nextDay = (iso: string): string => {
+  const d = new Date(`${iso}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + 1)
+  return d.toISOString().slice(0, 10)
+}
+
+// Ob ein Zeitraum mit dem davor gelisteten vergleichbar ist: Er schließt unmittelbar an (sonst hatte der dazwischen keine
+// Kosten) und ist gleich lang (sonst wechselte der Rhythmus, ein Rumpf ist kein Jahr). `reason: null` beim ersten Zeitraum.
+export type Comparison = { ok: true } | { ok: false; reason: string | null }
+export function comparisonOf(prev: Pick<CostPerAreaPeriod, 'to' | 'months'> | undefined, cur: Pick<CostPerAreaPeriod, 'from' | 'months'>): Comparison {
+  if (!prev) return { ok: false, reason: null }
+  if (nextDay(prev.to) !== cur.from) return { ok: false, reason: 'Der Zeitraum davor hatte keine Kosten.' }
+  if (prev.months !== cur.months) return { ok: false, reason: `Anders lang als der Zeitraum davor (${cur.months} statt ${prev.months} Monate), deshalb keine Veränderung in Prozent.` }
+  return { ok: true }
+}
+
+// Veränderung in Prozent, eine Nachkommastelle; ohne Vergleich oder von 0 aus nichts
+export function percentChange(prev: number | null, cur: number | null): number | null {
+  if (prev === null || cur === null || prev === 0) return null
+  return Math.round((cur / prev - 1) * 1000) / 10
+}
+
+// Die Veränderung eines Betrags zum vorigen Zeitraum
+export function changeOf(prev: CostPerAreaPeriod | undefined, cur: CostPerAreaPeriod, pick: (p: CostPerAreaPeriod) => number): number | null {
+  return prev && comparisonOf(prev, cur).ok ? percentChange(pick(prev), pick(cur)) : null
+}
+
+// Die Veränderung der Betriebskosten je m² (ungerundet verglichen): nur mit Fläche in beiden Zeiträumen
+export function perM2ChangeOf(prev: CostPerAreaPeriod | undefined, cur: CostPerAreaPeriod): number | null {
+  if (!prev || !comparisonOf(prev, cur).ok || prev.areaM2 === null || cur.areaM2 === null || prev.areaM2 <= 0 || cur.areaM2 <= 0) return null
+  return percentChange(prev.operatingCents / prev.areaM2, cur.operatingCents / cur.areaM2)
+}
+
+// Die Kosten einer Kostenart in einem Zeitraum (0, wenn sie dort fehlt)
+export const categoryCents = (p: CostPerAreaPeriod, category: string): number => p.categories.find((c) => c.category === category)?.cents ?? 0
+
+// „+4,5 %“, „-2,0 %“, „0,0 %“
+export function percentText(percent: number | null): string {
+  if (percent === null) return ''
+  const text = Math.abs(percent).toFixed(1).replace('.', ',')
+  return `${percent > 0 ? '+' : percent < 0 ? '-' : ''}${text} %`
+}
+
+// Wie die Müllmeldung (shared/wasteReport.ts): nur Buchstaben, Ziffern und Bindestriche
+export function costPerAreaFilename(propertyName: string): string {
+  const part = propertyName.normalize('NFC').replace(/[^\w\-äöüÄÖÜß]+/g, '-').replace(/^-+|-+$/g, '')
+  return `betriebskosten-je-m2-${part || 'objekt'}.csv`
+}

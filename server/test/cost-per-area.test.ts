@@ -1,0 +1,108 @@
+// Auswertung „Betriebskosten je m²“ (#1101), ohne Server: Kosten je Kostenart aus einer Abrechnung, Leser des Stands,
+// Zeiträume und Veränderung. Die Gleichheit mit der Seite Abrechnung über die API prüft api-kosten-je-m2.test.ts.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { settlementTotals } from '../../shared/settlementTotals.ts'
+import { changeOf, comparisonOf, percentChange, percentText, perM2ChangeOf, perM2Cents, type CostPerAreaPeriod } from '../../shared/costPerArea.ts'
+import { BALANCE_CATEGORY, costPerAreaReport, costsOf, frozenCostSourceOf, groupOf, type CostPerAreaSource } from '../src/costPerArea.ts'
+import { neutralProjection, neutralStocks } from '../testing/vatNeutral.ts'
+
+const asSource = (v: unknown): CostPerAreaSource => v as CostPerAreaSource
+// Die Gesamtkosten der Seite Abrechnung
+const totalOf = (s: CostPerAreaSource): number => settlementTotals({ totalCostsCents: s.totalCostsCents, landlord: s.landlord }).totalCents
+
+test('Kosten je Kostenart: in jedem Golden-Bestand gleich den Gesamtkosten der Abrechnung, offen wie aus dem Stand gelesen', () => {
+  let n = 0
+  for (const stock of neutralStocks()) {
+    const p = neutralProjection(stock)
+    if (!p.settlement) continue
+    const open = costsOf(asSource(p.settlement))
+    const frozen = costsOf(frozenCostSourceOf(p.stand))
+    assert.equal(open.totalCents, totalOf(asSource(p.settlement)), stock)
+    assert.equal(open.categories.reduce((a, c) => a + c.cents, 0), open.totalCents, stock)
+    assert.ok(!open.categories.some((c) => c.category === BALANCE_CATEGORY), `${stock}: ohne Ausgleichszeile`)
+    assert.deepEqual(frozen, open, `${stock}: der Stand liest sich wie die Abrechnung, aus der er entstand`)
+    assert.ok((open.areaM2 ?? 0) > 0, `${stock}: Fläche`)
+    n++
+  }
+  assert.ok(n > 10, 'zu wenige Bestände')
+})
+
+test('Kosten je Kostenart: Gegenbuchung eines Übertrags zählt nicht, Teile nach Kostenart, Ausgleich bei Abweichung', () => {
+  const source: CostPerAreaSource = {
+    totalCostsCents: 100000,
+    areaBasisM2: 200,
+    statements: [{ rows: [{ category: 'Grundsteuer', shareCents: 30000 }, { category: 'Heizung und Warmwasser', shareCents: 50000 }, { category: 'Heizung und Warmwasser', shareCents: 5000 }] }],
+    landlord: {
+      totalCents: 15000,
+      rows: [
+        { costItemId: 'g', category: 'Grundsteuer', shareCents: 10000, landlordParts: [{ reason: 'vacancy', cents: 10000 }] },
+        // Gegenbuchung des Übertrags aus dem Vorrat: Die Mieter tragen 5.000 aus dem Vorrat, der Vermieter -5.000 ⇒ zählt nicht
+        { costItemId: 'stock:a:2025-01', category: 'Heizung und Warmwasser', shareCents: -5000, landlordParts: [{ reason: 'fuelCarry', cents: -5000 }] },
+        { costItemId: 'r', category: 'Zuführung Erhaltungsrücklage', shareCents: 10000, landlordParts: [{ reason: 'notAllocable', cents: 10000 }] },
+      ],
+    },
+  }
+  const c = costsOf(source)
+  assert.equal(c.totalCents, totalOf(source))
+  assert.equal(c.totalCents, 105000)
+  assert.deepEqual(c.categories.map((x) => [x.category, x.group, x.cents]), [['Grundsteuer', 'operating', 40000], ['Heizung und Warmwasser', 'heating', 55000], ['Zuführung Erhaltungsrücklage', 'notAllocable', 10000]])
+  assert.deepEqual([c.operatingCents, c.heatingCents, c.notAllocableCents, c.areaM2, c.areaMissing], [40000, 55000, 10000, 200, null])
+  // Ein Stand, der die Regel verletzt: Der Unterschied steht als eigene Zeile da, die Summe bleibt die der Abrechnung.
+  const broken = costsOf({ ...source, statements: [{ rows: [{ category: 'Grundsteuer', shareCents: 29000 }] }] })
+  assert.equal(broken.totalCents, 105000)
+  assert.equal(broken.categories.find((x) => x.category === BALANCE_CATEGORY)?.cents, 56000)
+  assert.equal(groupOf('CO₂-Erstattung'), 'heating')
+  assert.equal(groupOf('Nicht umlagefähig'), 'notAllocable')
+  // Ohne Wohnfläche bzw. ohne Angabe im Stand
+  assert.equal(costsOf({ ...source, areaBasisM2: 0 }).areaMissing, 'noArea')
+  const { areaBasisM2: _a, ...old } = source
+  assert.equal(costsOf(old).areaMissing, 'notFrozen')
+})
+
+test('Leser des Stands: unvollständig oder kein Objekt liest sich als ohne Kosten, ein neueres Format wirft', () => {
+  assert.deepEqual(costsOf(frozenCostSourceOf({})).totalCents, 0)
+  assert.deepEqual(costsOf(frozenCostSourceOf(null)).categories, [])
+  assert.throws(() => frozenCostSourceOf({ mietfuchsFormat: 99 }), /neueren Version/)
+})
+
+test('Zeiträume: aus Positionen und Abschlüssen, ohne Kosten weggelassen, abgeschlossene aus dem Stand', () => {
+  const computed: string[] = []
+  const zero: CostPerAreaSource = { totalCostsCents: 0, areaBasisM2: 100, statements: [], landlord: { totalCents: 0, rows: [] } }
+  const some = (cents: number): CostPerAreaSource => ({ ...zero, totalCostsCents: cents, statements: [{ rows: [{ category: 'Grundsteuer', shareCents: cents }] }] })
+  const report = costPerAreaReport({
+    property: { name: 'Haus' },
+    costPeriods: ['2025-01', '2023-01', '2023-01', 'kaputt'],
+    closed: [{ period: '2024-01', settlement: some(500) }],
+    compute: (p) => {
+      computed.push(p.key)
+      return p.key === '2023-01' ? zero : some(700)
+    },
+  })
+  assert.deepEqual(computed, ['2023-01', '2025-01'], 'der abgeschlossene Zeitraum rechnet nicht')
+  assert.deepEqual(report.periods.map((p) => [p.key, p.label, p.months, p.closed, p.totalCents]), [['2024-01', '2024', 12, true, 500], ['2025-01', '2025', 12, false, 700]])
+})
+
+const row = (over: Partial<CostPerAreaPeriod>): CostPerAreaPeriod => ({
+  key: '2024-01', label: '2024', from: '2024-01-01', to: '2024-12-31', months: 12, closed: false, areaM2: 100, areaMissing: null,
+  categories: [], operatingCents: 0, heatingCents: 0, notAllocableCents: 0, totalCents: 0, separateHeating: false, ...over,
+})
+
+test('Veränderung: nur zum unmittelbar vorigen, gleich langen Zeitraum, je m² nur mit Fläche in beiden', () => {
+  const a = row({ operatingCents: 100000, totalCents: 100000 })
+  const b = row({ key: '2025-01', label: '2025', from: '2025-01-01', to: '2025-12-31', operatingCents: 110000, totalCents: 110000, areaM2: 110 })
+  assert.deepEqual(comparisonOf(undefined, a), { ok: false, reason: null })
+  assert.deepEqual(comparisonOf(a, b), { ok: true })
+  assert.equal(changeOf(a, b, (p) => p.totalCents), 10)
+  assert.equal(perM2ChangeOf(a, b), 0, 'mehr Fläche, gleiche Kosten je m²')
+  assert.equal(perM2ChangeOf(a, { ...b, areaM2: null }), null)
+  const gap = { ...b, from: '2026-01-01', to: '2026-12-31' }
+  assert.match((comparisonOf(a, gap) as { reason: string }).reason, /keine Kosten/)
+  assert.equal(changeOf(a, gap, (p) => p.totalCents), null)
+  const short = { ...b, to: '2025-06-30', months: 6 }
+  assert.match((comparisonOf(a, short) as { reason: string }).reason, /6 statt 12 Monate/)
+  assert.equal(percentChange(0, 5), null)
+  assert.equal(percentChange(300, 299), -0.3)
+  assert.deepEqual([percentText(4.5), percentText(-2), percentText(0), percentText(null)], ['+4,5 %', '-2,0 %', '0,0 %', ''])
+  assert.deepEqual([perM2Cents(96000, 160), perM2Cents(100, null), perM2Cents(100, 0)], [600, null, null])
+})

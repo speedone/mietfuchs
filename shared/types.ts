@@ -2482,6 +2482,10 @@ export type Settlement = {
   // im Vermieteranteil enthaltener Eigenanteil selbstgenutzter Wohnungen
   selfUsedShareCents: number
   totalCostsCents: number
+  // #1101: die Fläche, durch die eine Position nach Wohnfläche ohne Einschränkung der Teilnehmer geteilt wird (Summe
+  // `areaM2 × Anteil am Zeitraum` über alle Einheiten der Abrechnungseinheit, `basisArea` in calc.ts). Für die Auswertung
+  // „Betriebskosten je m²“. Optional, weil ein vorher abgeschlossener Stand sie nicht kennt.
+  areaBasisM2?: number
   // #760: Positionen, die ein Fehler der Berechnung aus der Verteilung nimmt (Betrag beim Vermieter mit Grund `noBasis`,
   // die Codes der Fehler, die Mietverhältnisse, die sie beteiligt hätte). Reine Anzeige der offenen Abrechnung; fehlt
   // ohne solchen Fehler und in jedem älteren Stand.
