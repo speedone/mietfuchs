@@ -207,7 +207,8 @@ test('Zehn Objekte mit Verteilung: die Gesamtsicht bleibt unter einer Sekunde', 
 })
 
 // #1100: Überschuss über die Jahre ist je Jahr genau diese Gesamtsicht. Über Zufallsbestände: jede Zelle die Zeile des
-// Objekts, jede Summe `totals`, ein Jahr ohne Vermietung fehlt; ein Objekt mit Fehler steht als Satz und fehlt in der Summe.
+// Objekts, jede Summe `totals`, ein Jahr ohne Vermietung fehlt, ebenso die führenden Jahre ohne Betrag (je Objekt und in
+// der Summe); ein Objekt mit Fehler steht als Satz und fehlt in der Summe.
 test('Überschuss über die Jahre (#1100): je Jahr die Zeilen und die Summe der Gesamtsicht, Fehler als Satz', () => {
   for (let seed = 1; seed <= 4; seed++) {
     const { source, properties } = stock(seed)
@@ -221,14 +222,21 @@ test('Überschuss über die Jahre (#1100): je Jahr die Zeilen und die Summe der 
     assert.ok(from <= 2023, `${seed}: ab ${from}`)
     for (let year = from; year <= 2029; year++) {
       const overview = taxOverview(source, properties, year, reportOf)
+      const zero = (s: { incomeCents: number; deductibleCents: number }) => s.incomeCents === 0 && s.deductibleCents === 0
       overview.rows.forEach((row, i) => {
-        const cell = data.properties[i]?.cells.find((c) => c.year === year)
+        const cells = data.properties[i]?.cells ?? []
+        const cell = cells.find((c) => c.year === year)
         if (!row.ok) return assert.deepEqual(cell, { year, ok: false, error: row.error }, `${seed} ${year} ${row.name}`)
         if (!row.hasRental) return assert.equal(cell, undefined, `${seed} ${year} ${row.name}: ohne Vermietung`)
+        if (zero(row.sums) && !cells.some((c) => c.year < year)) return assert.equal(cell, undefined, `${seed} ${year} ${row.name}: führendes Nulljahr`)
         assert.deepEqual(cell, { year, ok: true, sums: { incomeCents: row.sums.incomeCents, deductibleCents: row.sums.deductibleCents, surplusCents: row.sums.surplusCents } }, `${seed} ${year} ${row.name}`)
       })
       const total = data.totals.find((t) => t.year === year)
-      if (!overview.rows.some((r) => !r.ok || r.hasRental)) { assert.equal(total, undefined, `${seed} ${year}`); continue }
+      const listed = data.properties.some((p) => p.cells.some((c) => c.year === year))
+      if (!listed) { assert.equal(total, undefined, `${seed} ${year}`); continue }
+      if (zero(overview.totals) && overview.rows.every((r) => r.ok) && !data.totals.some((t) => t.year < year)) {
+        assert.equal(total, undefined, `${seed} ${year}: führendes Nulljahr der Summe`); continue
+      }
       assert.deepEqual(total, {
         year, sums: { incomeCents: overview.totals.incomeCents, deductibleCents: overview.totals.deductibleCents, surplusCents: overview.totals.surplusCents },
         failed: overview.rows.flatMap((r) => (r.ok ? [] : [r.name])),

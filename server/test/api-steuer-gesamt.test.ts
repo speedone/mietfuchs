@@ -126,7 +126,7 @@ test('Gesamtsicht: Januarmiete Ende Dezember vor Mietbeginn ergibt im alten Jahr
 // Überschuss je Objekt über die Jahre (#1100): `GET /api/tax/overview/years` ist je Jahr dieselbe Gesamtsicht. Jede Zahl
 // eines Objekts gleicht der Seite Steuer des Jahres (`/api/taxreport/:year`), jede Summe `GET /api/tax/overview?year=`,
 // centgenau. Jahre ohne Vermietung fehlen; die Veränderung zum Vorjahr nur gegen ein gezeigtes Vorjahr.
-test('Überschuss über die Jahre: je Jahr die Zahlen der Steuerseite und der Gesamtsicht, Jahre ohne Vermietung fehlen, CSV', async () => {
+test('Überschuss über die Jahre: je Jahr die Zahlen der Steuerseite und der Gesamtsicht, Jahre ohne Vermietung und führende Nulljahre fehlen, CSV', async () => {
   const s = await startServer()
   try {
     const post = <T>(route: string, body: unknown) => s.api<T>(route, { method: 'POST', body: JSON.stringify(body) })
@@ -150,22 +150,39 @@ test('Überschuss über die Jahre: je Jahr die Zahlen der Steuerseite und der Ge
     await post(`/api/costItems?property=${wohnung.id}`, { period: '2021-01', category: 'Nicht umlagefähig', description: 'Malerarbeiten', amountCents: 120_000, key: 'area' })
     await post(`/api/costItems?property=${wohnung.id}`, { period: '2023-01', category: 'Nicht umlagefähig', description: 'Fenster', amountCents: 80_000, key: 'area' })
 
+    // Garagenhof: vermietet 2019 bis 2022, Geld nur 2021. 2019 und 2020 (nur Mietverhältnis, 0 €) fehlen, 2022 bleibt
+    const box = await post<Unit>('/api/units', { propertyId: garagen.id, name: 'Box 1', areaM2: 15, participates: true })
+    const garage = await post<Tenancy>(`/api/tenancies?property=${garagen.id}`, {
+      unitId: box.id, tenantName: 'Kraus', persons: 1, start: '2019-01-01', end: '2022-12-31', personHistory: [],
+      prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2019-01', monthlyCents: 5000 }],
+    })
+    await post(`/api/payments?property=${garagen.id}`, { tenancyId: garage.id, date: '2021-06-03', amountCents: 10_000 })
+
     const data = await s.api<SurplusYears>('/api/tax/overview/years')
     const thisYear = new Date().getUTCFullYear()
-    assert.equal(data.fromYear, 2020, 'ein Jahr vor der ersten Kostenposition')
+    assert.equal(data.fromYear, 2018, 'ein Jahr vor dem ersten Mietverhältnis')
     assert.equal(data.toYear, thisYear)
     assert.deepEqual(data.properties.map((p) => p.name), [haus.name, 'Garagenhof', 'Wohnung Lindenstraße'])
     const cellsOf = (id: string) => (data.properties.find((p) => p.propertyId === id) ?? assert.fail('Objekt fehlt')).cells
-    assert.deepEqual(cellsOf(garagen.id), [], 'ohne Vermietung kein Jahr')
+    assert.deepEqual(cellsOf(garagen.id).map((c) => c.year), [2021, 2022], 'führende Jahre ohne Betrag fehlen, ein Nulljahr danach bleibt')
     assert.deepEqual(cellsOf(wohnung.id).map((c) => c.year), [2021, 2023])
     // Haus: Mietverhältnis seit 2023 läuft weiter, also jedes Jahr bis heute
     assert.deepEqual(cellsOf(haus.id).map((c) => c.year), Array.from({ length: thisYear - 2022 }, (_, i) => 2023 + i))
-    assert.deepEqual(data.totals.map((t) => t.year), [2021, ...Array.from({ length: thisYear - 2022 }, (_, i) => 2023 + i)])
+    assert.deepEqual(data.totals.map((t) => t.year), Array.from({ length: thisYear - 2020 }, (_, i) => 2021 + i), 'Summe ab dem ersten Jahr mit Betrag')
 
     let compared = 0
     for (let year = data.fromYear; year <= thisYear; year++) {
       const overview = await s.api<TaxOverview>(`/api/tax/overview?year=${year}`)
       const total = data.totals.find((t) => t.year === year)
+      const amount = (r: (typeof overview.rows)[number]) => r.ok && (r.sums.incomeCents !== 0 || r.sums.deductibleCents !== 0)
+      if (year < 2021) {
+        // Vor dem ersten Betrag: vermietet, aber 0 € in Einnahmen und Werbungskosten
+        assert.ok(!overview.rows.some(amount), `${year}: kein Betrag`)
+        if (year >= 2019) assert.ok(overview.rows.some((r) => r.ok && r.hasRental), `${year}: vermietet`)
+        assert.equal(total, undefined, `${year}: führendes Nulljahr ohne Summe`)
+        for (const row of overview.rows) assert.equal(cellsOf(row.propertyId).find((c) => c.year === year), undefined, `${year} ${row.name}`)
+        continue
+      }
       if (overview.rows.some((r) => r.ok && r.hasRental)) {
         if (!total) assert.fail(`${year}: Summe fehlt`)
         assert.deepEqual(total.sums, { incomeCents: overview.totals.incomeCents, deductibleCents: overview.totals.deductibleCents, surplusCents: overview.totals.surplusCents }, `${year}: Summe`)
@@ -174,8 +191,10 @@ test('Überschuss über die Jahre: je Jahr die Zahlen der Steuerseite und der Ge
       }
       for (const row of overview.rows) {
         if (!row.ok) assert.fail(row.error)
-        const cell = cellsOf(row.propertyId).find((c) => c.year === year)
+        const cells = cellsOf(row.propertyId)
+        const cell = cells.find((c) => c.year === year)
         if (!row.hasRental) { assert.equal(cell, undefined, `${year} ${row.name}: ohne Vermietung`); continue }
+        if (!amount(row) && !cells.some((c) => c.year < year)) { assert.equal(cell, undefined, `${year} ${row.name}: führendes Nulljahr`); continue }
         if (!cell?.ok) assert.fail(`${year} ${row.name}: Zelle fehlt`)
         const page = await s.api<TaxReport>(`/api/taxreport/${year}?property=${row.propertyId}`)
         assert.deepEqual(cell.sums, { incomeCents: page.income.received?.totalCents, deductibleCents: page.expenses.deductibleCents, surplusCents: page.surplusReceivedCents }, `${year} ${row.name}: Seite Steuer`)
@@ -199,8 +218,9 @@ test('Überschuss über die Jahre: je Jahr die Zahlen der Steuerseite und der Ge
     assert.equal(lines[2], `2024;${haus.name};6000,00;400,00;5600,00;-400,00;-6,7;`)
     assert.equal(lines[3], `2025;${haus.name};6600,00;3000,00;3600,00;-2000,00;-35,7;`)
     const all = (await (await fetch(`${s.base}/api/tax/overview/years?format=csv&scope=all`)).text()).replace(/^\ufeff/, '').trimEnd().split('\r\n')
-    assert.equal(all[1], '2021;Alle Objekte;0,00;1200,00;-1200,00;;;')
-    assert.equal(all[2], '2023;Alle Objekte;6000,00;800,00;5200,00;;;', '2022 fehlt: keine Veränderung')
+    assert.equal(all[1], '2021;Alle Objekte;100,00;1200,00;-1100,00;;;', 'beginnt mit dem ersten Betrag')
+    assert.equal(all[2], '2022;Alle Objekte;0,00;0,00;0,00;1100,00;100,0;', 'Nulljahr zwischen Beträgen bleibt')
+    assert.equal(all[3], '2023;Alle Objekte;6000,00;800,00;5200,00;5200,00;;', 'Vorjahr 0: ohne Prozent')
 
     for (const bad of ['?format=pdf', '?scope=keins', '?format=csv&scope=property']) {
       const res = await fetch(`${s.base}/api/tax/overview/years${bad}`)

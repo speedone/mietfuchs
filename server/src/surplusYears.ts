@@ -68,7 +68,22 @@ export function surplusYears<S extends Source>(
       if (shown) totals.push({ year, sums: pick(overview.totals), failed })
     }
   }
-  return { fromYear: from, toYear, properties: rows, totals }
+  // Führende Jahre ohne Betrag (nur ein Mietverhältnis, 0 € Einnahmen und 0 € Werbungskosten) fehlen, je Objekt und in
+  // der Summe: Die Tabelle beginnt mit dem ersten Jahr mit einem Betrag. Ein Nulljahr danach bleibt, ein Fehler auch.
+  for (const row of rows) row.cells = row.cells.slice(firstAmount(row.cells, (c) => !c.ok || !isZero(c.sums)))
+  const listed = new Set(rows.flatMap((r) => r.cells.map((c) => c.year)))
+  const kept = totals.filter((t) => listed.has(t.year))
+  return { fromYear: from, toYear, properties: rows, totals: kept.slice(firstAmount(kept, (t) => t.failed.length > 0 || !isZero(t.sums))) }
+}
+
+function isZero(s: SurplusSums): boolean {
+  return s.incomeCents === 0 && s.deductibleCents === 0
+}
+
+// Der Index des ersten Eintrags, der zählt; ohne einen die Länge (dann bleibt nichts)
+function firstAmount<T>(list: readonly T[], counts: (x: T) => boolean): number {
+  const i = list.findIndex(counts)
+  return i === -1 ? list.length : i
 }
 
 // Die Datei zur Tabelle des Fensters, für den gewählten Umfang: BOM, Semikolon, deutsche Euro, Formelschutz wie

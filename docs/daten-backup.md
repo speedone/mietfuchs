@@ -253,7 +253,7 @@ Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Vermerk` ist Anzeige und 
 ### Überschuss je Jahr als CSV (Seite „Auswertungen“, „Überschuss je Objekt über die Jahre“, „Als CSV exportieren“)
 
 Je Kalenderjahr mit Vermietung die Zahlen der Seite Steuer (Anlage V) für ein Objekt oder die Summe aller Objekte, wie das
-Fenster sie zeigt. Die Spalten:
+Fenster sie zeigt, ab dem ersten Jahr mit einem Betrag. Die Spalten:
 
 `Jahr;Objekt;Einnahmen (EUR);Werbungskosten (EUR);Überschuss (EUR);Veränderung zum Vorjahr (EUR);Veränderung zum Vorjahr (%);Hinweis`
 
