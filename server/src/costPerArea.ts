@@ -17,7 +17,8 @@ import { CATEGORIES, isNotAllocable } from '../../shared/categories.ts'
 import { compareName } from '../../shared/compareName.ts'
 import { isCarry, settlementTotals } from '../../shared/settlementTotals.ts'
 import { parsePeriodKey, periodMonths, periodOfKey, rulesOf, settlementPeriod } from '../../shared/period.ts'
-import { settlementKeyOf, type PlantWay } from '../../shared/heatingPeriod.ts'
+import type { PlantWay } from '../../shared/heatingPeriod.ts'
+import { settlementPeriodKeysOf } from './settlementPeriodKeys.ts'
 import type { BillingPeriod, LandlordPart, LandlordReason, PeriodKey, PeriodRules } from '../../shared/types.ts'
 import { GROUP_LABEL, RUNNING_STATE, balanceNote, changeOf, perM2ChangeOf, perM2Cents, percentText, periodNotes, type CostPerAreaCategory, type CostPerAreaGroup, type CostPerAreaPeriod, type CostPerAreaReport } from '../../shared/costPerArea.ts'
 import { CO2_REFUND_CATEGORY } from './calc.ts'
@@ -138,11 +139,7 @@ export type CostPerAreaInput = {
 // Je Zeitraum mit Kostenposition oder Abschluss die Kosten, ältester zuerst; Zeiträume ohne Kosten fehlen.
 export function costPerAreaReport(input: CostPerAreaInput): CostPerAreaReport {
   const rules = rulesOf(input.property)
-  const costPeriods = input.costItems.flatMap((c) => {
-    const period = parsePeriodKey(c.period)
-    return period ? [settlementKeyOf({ period, heatingPlantId: c.heatingPlantId ?? null }, rules, input.plants).key] : []
-  })
-  const keys = [...new Set<string>([...costPeriods, ...input.closed.map((c) => c.period)])].flatMap((k): PeriodKey[] => { const key = parsePeriodKey(k); return key ? [key] : [] }).sort()
+  const keys = settlementPeriodKeysOf(input)
   const periods = keys.flatMap((key): CostPerAreaPeriod[] => {
     const period = periodOfKey(rules, key)
     if (!period) return []

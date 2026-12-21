@@ -9,13 +9,15 @@
 // Zelle: api-ergebnisse-verlauf.test.ts.
 //
 // **Welche Zeiträume**: die mit einer Kostenposition (eine Heizposition im Zeitraum, in dem ihre Heizperiode endet,
-// `settlementKeyOf`, wie die Abrechnung sie einsammelt) oder einem Abschluss, die spätestens heute beginnen; ein Zeitraum,
+// `settlementKeyOf`, wie die Abrechnung sie einsammelt) oder einem Abschluss (`settlementPeriodKeysOf`, dieselbe Auswahl wie
+// Betriebskosten je m², #1101), die spätestens heute beginnen; ein Zeitraum,
 // dessen Teil keine Zeile und keinen Satz trägt, fehlt. Nicht der Beginn eines Mietverhältnisses: Ein Mietverhältnis seit 1985
 // kostete sonst 40 Abrechnungen (Durchsicht #1100, S1).
-import type { BillingPeriod, PeriodKey, PeriodRules, PrepaymentEntry } from '../../shared/types.ts'
+import type { BillingPeriod, PeriodRules, PrepaymentEntry } from '../../shared/types.ts'
 import type { OverviewPart, OverviewSettledRow } from '../../shared/tenantOverview.ts'
-import { parsePeriodKey, periodOfKey, rulesOf } from '../../shared/period.ts'
-import { settlementKeyOf, type PlantWay } from '../../shared/heatingPeriod.ts'
+import { periodOfKey, rulesOf } from '../../shared/period.ts'
+import type { PlantWay } from '../../shared/heatingPeriod.ts'
+import { settlementPeriodKeysOf } from './settlementPeriodKeys.ts'
 import { rateAtMonth } from '../../shared/monthRate.ts'
 import { isNonResidential, kindAt, type KindUnit } from '../../shared/unitKind.ts'
 import {
@@ -42,15 +44,6 @@ export type ResultHistoryInput = {
 
 // Wie `sumsOf` der Übersicht: Diese Zeilen haben kein Ergebnis und zählen nicht.
 const hasResult = (r: Pick<OverviewSettledRow, 'caveat'>): boolean => r.caveat !== 'running' && r.caveat !== 'noCosts' && r.caveat !== 'undistributed'
-
-export function periodKeysOf(input: Pick<ResultHistoryInput, 'property' | 'costItems' | 'plants' | 'closed'>): PeriodKey[] {
-  const rules = rulesOf(input.property)
-  const fromCosts = input.costItems.flatMap((c) => {
-    const period = parsePeriodKey(c.period)
-    return period ? [settlementKeyOf({ period, heatingPlantId: c.heatingPlantId ?? null }, rules, input.plants).key] : []
-  })
-  return [...new Set<string>([...fromCosts, ...input.closed.map((c) => c.period)])].flatMap((k): PeriodKey[] => { const key = parsePeriodKey(k); return key ? [key] : [] }).sort()
-}
 
 // Die Rate beider Staffeln im Monat; ohne eine Stufe bis dahin `null`
 function monthlyOf(t: ResultHistoryInput['tenancies'][number] | undefined, month: string): number | null {
@@ -124,7 +117,7 @@ function noticeOf(cells: readonly (ResultHistoryCell | null)[], periods: readonl
 export async function resultHistoryReport(input: ResultHistoryInput): Promise<ResultHistoryReport> {
   const rules = rulesOf(input.property)
   const parts: { period: BillingPeriod; part: OverviewPart }[] = []
-  for (const key of periodKeysOf(input)) {
+  for (const key of settlementPeriodKeysOf(input)) {
     const period = periodOfKey(rules, key)
     if (!period || period.from > input.today) continue
     const part = await input.partOf(period)

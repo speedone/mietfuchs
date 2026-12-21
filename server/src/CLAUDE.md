@@ -1386,7 +1386,8 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   `/api/settlement-overview` nimmt (abgeschlossen `frozenOverviewOf`, offen `settlementOf`/`computeHeating`); ohne `io`
   ohne Anschreiben, Rechnungen, Ende, offene Posten und Abweichung, die an keinem Betrag hängen, deshalb ohne Datenbank und
   außerhalb der Schlange gerechnet (in der Schlange nur `readStock`). Zellen und Summen nach der Regel von `sumsOf` (ohne
-  Ergebnis zählt nicht). Zeiträume aus Kostenpositionen (`settlementKeyOf`) und Abschlüssen, die spätestens heute
+  Ergebnis zählt nicht). Zeiträume aus Kostenpositionen (`settlementKeyOf`) und Abschlüssen (`settlementPeriodKeysOf` in
+  [settlementPeriodKeys.ts](settlementPeriodKeys.ts), dieselbe Auswahl wie `/api/cost-per-area`), die spätestens heute
   beginnen; ohne Zeile und Satz fällt einer weg (30 Zeiträume rund 0,1 s, keine Kappung). `provisional` = nicht
   abgeschlossen, `running` = läuft noch. **Monatsrate**: abgeschlossen die bisherige Rate des eingefrorenen Briefs, wenn jede
   Zeile des Mieters sie trägt (nur bei angekündigter Anpassung, `beforeMonthlyCents`), sonst beide heutigen Staffeln im
