@@ -48,6 +48,8 @@ test('Leerstand je Einheit, Schätzung zur zuletzt vereinbarten Miete, Rückstan
     const res = await fetch(`${s.base}/api/vacancy/2025?property=${haus.id}&format=csv`)
     assert.equal(res.status, 200)
     assert.match(res.headers.get('content-disposition') ?? '', /attachment/)
+    // Dateiname wie die übrigen klein mit Bindestrichen (Integrationsdurchsicht 0.28)
+    assert.match(res.headers.get('content-disposition') ?? '', /filename="?leerstand-und-mietausfall-objekt-2025\.csv"?$/)
     const bytes = Buffer.from(await res.arrayBuffer())
     assert.deepEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf], 'Byte-Order-Mark')
     const csv = bytes.toString('utf8')
@@ -58,6 +60,9 @@ test('Leerstand je Einheit, Schätzung zur zuletzt vereinbarten Miete, Rückstan
     assert.ok(lines.some((l) => l.includes(';Rückstand;EG;Meier;')))
     assert.match(lines.at(-1) ?? '', /;Summe;.*;2400,00;\d+,\d\d;Rückstand laut Mietkonto 2025, Stand \d\d\.\d\d\.\d{4}$/)
 
+    const gone = await fetch(`${s.base}/api/vacancy/2025?property=weg`)
+    assert.equal(gone.status, 404)
+    assert.equal(((await gone.json()) as { error: string }).error, 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
     for (const bad of ['/api/vacancy/2999', '/api/vacancy/abc', `/api/vacancy/2025?property=${haus.id}&format=pdf`]) {
       assert.equal((await fetch(`${s.base}${bad}`)).status, 400, bad)
     }

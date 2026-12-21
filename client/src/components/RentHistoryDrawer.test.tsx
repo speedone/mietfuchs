@@ -15,7 +15,7 @@ const PROPERTY: Property = { id: 'p1', name: 'Lindenweg', kind: 'mfh', address: 
 const UNITS: Unit[] = [{ id: 'u1', propertyId: 'p1', name: 'EG', areaM2: 62.5, participates: true }]
 const TENANCIES: Tenancy[] = [{ id: 't1', unitId: 'u1', tenantName: 'Becker', start: '2024-01-01', end: null, persons: 1, personHistory: [], prepayments: [], baseRents: [], prepaymentOverrides: {} }]
 const REPORT: RentHistoryReport = {
-  propertyId: 'p1', propertyName: 'Lindenweg', today: '2026-12-21', notResidential: 0,
+  propertyId: 'p1', propertyName: 'Lindenweg', today: '2026-12-21', archivedOn: null, notResidential: 0,
   columns: [{ day: '2025-01-01', today: false }, { day: '2026-01-01', today: false }, { day: '2026-12-21', today: true }],
   units: [
     {

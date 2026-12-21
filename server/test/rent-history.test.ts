@@ -186,3 +186,24 @@ test('erste Stufe nach dem Einzugsmonat: erste erfasste Miete am Tag der Stufe, 
   assert.deepEqual(lc([{ from: '2024-01', monthlyCents: 50000 }, { from: '2025-01', monthlyCents: 50000 }]), { on: '2024-01-01', kind: 'firstRecorded' })
   assert.deepEqual(lc([{ from: '2024-01', monthlyCents: 50000 }, { from: '2025-01', monthlyCents: 52000, reason: 'comparison' }]), { on: '2025-01-01', kind: 'comparison' })
 })
+
+test('Integrationsdurchsicht 0.28 (C5): archiviertes Objekt endet am Tag des Archivierens, keine Spalte „heute“', () => {
+  const input = {
+    units: [unit('EG', 60)],
+    tenancies: [tenancy('a', 'EG', '2024-01-01', null, [{ from: '2024-01', monthlyCents: 60000 }, { from: '2026-09', monthlyCents: 66000, reason: 'comparison' as const }])],
+  }
+  const r = rentHistoryReport({ property: { ...property, archivedOn: '2026-06-30' }, today: '2027-03-10', ...input })
+  assert.deepEqual(r.columns, [
+    { day: '2024-01-01', today: false }, { day: '2025-01-01', today: false }, { day: '2026-01-01', today: false }, { day: '2026-06-30', today: true, archived: true },
+  ], 'kein 1. Januar 2027 und kein heute nach dem Übergang')
+  assert.equal(r.archivedOn, '2026-06-30')
+  const eg = r.units[0] ?? assert.fail('EG fehlt')
+  assert.deepEqual(eg.cells.map((c) => c?.rentCents ?? null), [60000, 60000, 60000, 60000], 'die Stufe nach dem Übergang zählt nicht')
+  assert.deepEqual(eg.lastChange, { on: '2024-01-01', kind: 'newTenancy' })
+  const csv = rentHistoryCsv(r).split('\r\n')
+  assert.ok(csv.some((l) => l.startsWith('EG;nein;60;30.06.2026;Mieter a;600,00;10,00;nein;01.01.2024;')), csv.join('\n'))
+  // Ohne Archiv oder mit einem Tag nach heute bleibt es bei heute
+  assert.equal(rentHistoryReport({ property, today: '2027-03-10', ...input }).columns.at(-1)?.day, '2027-03-10')
+  assert.equal(rentHistoryReport({ property, today: '2027-03-10', ...input }).archivedOn, null)
+  assert.deepEqual(rentHistoryReport({ property: { ...property, archivedOn: '2027-05-01' }, today: '2027-03-10', ...input }).columns.at(-1), { day: '2027-03-10', today: true })
+})

@@ -180,6 +180,3 @@ export function vacancyCsv(r: VacancyReport): string {
     textField(r.arrearsError ? `Mietkonto nicht berechnet: ${r.arrearsError}` : `Rückstand laut Mietkonto ${r.year}, Stand ${dayText(r.arrearsAsOf)}`)].join(';')
   return `\ufeff${[VACANCY_CSV_HEADER, ...lines, ...arrears, sum].join('\r\n')}\r\n`
 }
-
-export const vacancyCsvFilename = (r: VacancyReport): string =>
-  `Leerstand und Mietausfall ${r.propertyName.replace(/[\\/:*?"<>|]/g, '-')} ${r.year}.csv`
