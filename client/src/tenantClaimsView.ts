@@ -123,16 +123,19 @@ export function limitationText(l: ClaimLimitation | undefined, today: string): {
   const until = l.returnUntil
   const soon = until !== null && daysBetween(today, until) <= LIMITATION_SOON_DAYS
   const passed = until !== null && until < today
-  const basis = l.returnBasis === 'returned' ? `der Rückgabe der Wohnung am ${fmtDate(l.returnFrom ?? '')}` : `dem Mietende am ${fmtDate(l.returnFrom ?? '')}`
+  // Liegt das Mietende noch vor uns, ist es nur der voraussichtliche Beginn: Die Frist läuft erst ab der Rückgabe.
+  const ahead = l.returnBasis === 'end' && l.returnFrom !== null && l.returnFrom > today
+  const basis = l.returnBasis === 'returned' ? `der Rückgabe der Wohnung am ${fmtDate(l.returnFrom ?? '')}`
+    : `dem Mietende am ${fmtDate(l.returnFrom ?? '')}${ahead ? ', wenn die Wohnung dann zurückgegeben wird' : ''}`
   const elsewhere = l.returnBasis === 'end' ? ' Ist die Wohnung an einem anderen Tag zurückgegeben worden, tragen Sie ihn am Mietverhältnis ein.' : ''
   const regular = l.regularUntil ? `, sonst mit Ablauf des ${fmtDate(l.regularUntil)} (§§ 195, 199 BGB)` : ', sonst später (§§ 195, 199 BGB)'
   if (l.rule === 'either') {
     if (until === null) return { text: `Betrifft die Forderung den Zustand der Wohnung, verjährt sie sechs Monate nach der Rückgabe (§ 548 Abs. 1 BGB)${regular}.`, soon: false }
-    return { text: `Betrifft die Forderung den Zustand der Wohnung, verjährt sie mit Ablauf des ${fmtDate(until)} (§ 548 Abs. 1 BGB)${regular}. Gerechnet ab ${basis}.${elsewhere}`, soon }
+    return { text: `Betrifft die Forderung den Zustand der Wohnung, verjährt sie ${ahead ? 'voraussichtlich ' : ''}mit Ablauf des ${fmtDate(until)} (§ 548 Abs. 1 BGB)${regular}. Gerechnet ab ${basis}.${elsewhere}`, soon }
   }
   if (until === null) return { text: 'Verjährt sechs Monate nach der Rückgabe der Wohnung (§ 548 Abs. 1 BGB); die Frist beginnt erst mit der Rückgabe.', soon: false }
   if (passed) return { text: `Verjährungsfrist am ${fmtDate(until)} abgelaufen, sofern sie nicht gehemmt war (§§ 203, 204 BGB); gerechnet ab ${basis}.${elsewhere}`, soon: true }
-  return { text: `Verjährt mit Ablauf des ${fmtDate(until)}: sechs Monate nach ${basis} (§ 548 Abs. 1 BGB).${elsewhere}`, soon }
+  return { text: `Verjährt ${ahead ? 'voraussichtlich ' : ''}mit Ablauf des ${fmtDate(until)}: sechs Monate nach ${basis} (§ 548 Abs. 1 BGB).${elsewhere}`, soon }
 }
 
 const daysBetween = (from: string, to: string): number => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000)

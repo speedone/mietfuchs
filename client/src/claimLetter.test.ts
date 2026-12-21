@@ -66,7 +66,7 @@ test('Auswahl: nur offene, nicht abgelöste Forderungen dieses Mietverhältnisse
 })
 
 test('Hinweis zur Verjährung im Fenster: nur mit Ende nach § 548 BGB, nennt § 204 BGB', () => {
-  expect(claimLimitationNotice([claim()], '2026-08-01')).toBeNull()
+  expect(claimLimitationNotice([claim()])).toBeNull()
   const c = claim({ limitation: { rule: 'return', returnFrom: '2026-06-30', returnBasis: 'end', returnUntil: '2026-12-30', regularUntil: null } })
-  expect(claimLimitationNotice([c], '2026-08-01')).toBe('Die Verjährung nach § 548 Abs. 1 BGB endet für „Schaden: Brandfleck vom 01.03.2026“ mit Ablauf des 30.12.2026. Ein Schreiben oder eine Zahlungserinnerung hemmt die Verjährung nicht (§ 204 BGB).')
+  expect(claimLimitationNotice([c])).toBe('Die Verjährung nach § 548 Abs. 1 BGB endet für „Schaden: Brandfleck vom 01.03.2026“ mit Ablauf des 30.12.2026. Ein Schreiben oder eine Zahlungserinnerung hemmt die Verjährung nicht (§ 204 BGB).')
 })

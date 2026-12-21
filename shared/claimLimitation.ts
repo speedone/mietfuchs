@@ -16,7 +16,8 @@
 //
 // Bewusst ohne Hemmung und Neubeginn (§§ 203, 204, 212 BGB): Klage, Mahnbescheid, Verhandlungen oder ein Anerkenntnis
 // (auch eine Abschlagszahlung) schieben das Ende hinaus; Mietfuchs kennt sie nicht, das genannte Datum ist also das
-// früheste. Ohne Verschiebung nach § 193 BGB (früher ist sicher, wie die Abrechnungsfrist in „Demnächst fällig“).
+// früheste, sofern der Tag der Rückgabe stimmt. Ohne eingetragene Rückgabe gilt das Mietende; war die Wohnung früher
+// zurück, endet die Frist früher (das sagt der Satz an der Forderung), liegt es noch vor uns, ist es nur voraussichtlich. Ohne Verschiebung nach § 193 BGB (früher ist sicher, wie die Abrechnungsfrist in „Demnächst fällig“).
 import { bgbRegularLimitationYears, bgbReturnClaimsMonths } from './law/bgb-betrkv.ts'
 import { eventPeriodEnd, valueAt, yearEnd } from './law/register.ts'
 import type { ClaimLimitation, Tenancy, TenantClaimKind } from './types.ts'

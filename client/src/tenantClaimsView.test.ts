@@ -168,3 +168,9 @@ it('limitationText: § 548 mit Tag und Grundlage, vor der Rückgabe, beide Wege,
   expect(past?.text).toMatch(/^Verjährungsfrist am 31\.07\.2026 abgelaufen, sofern sie nicht gehemmt war \(§§ 203, 204 BGB\)/)
   expect(past?.soon).toBe(true)
 })
+
+// Durchsicht #1071: Mietende in der Zukunft, Rückgabe noch nicht eingetragen
+it('limitationText: künftiges Mietende ist nur der voraussichtliche Beginn', () => {
+  const l = { rule: 'return' as const, returnFrom: '2027-02-28', returnBasis: 'end' as const, returnUntil: '2027-08-28', regularUntil: null }
+  expect(limitationText(l, '2026-12-22')?.text).toBe('Verjährt voraussichtlich mit Ablauf des 28.08.2027: sechs Monate nach dem Mietende am 28.02.2027, wenn die Wohnung dann zurückgegeben wird (§ 548 Abs. 1 BGB). Ist die Wohnung an einem anderen Tag zurückgegeben worden, tragen Sie ihn am Mietverhältnis ein.')
+})

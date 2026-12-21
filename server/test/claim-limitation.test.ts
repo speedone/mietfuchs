@@ -48,3 +48,9 @@ test('Mietrückstand aus einem anderen Programm: regelmäßige Verjährung je Mo
 test('Schaden und Schlüssel haben kein Datum der regelmäßigen Verjährung (die kürzere geht vor)', () => {
   assert.equal(claimLimitation('damage', '2026-03-01', { end: '2026-03-31' }).regularUntil, null)
 })
+
+test('§ 548 (Durchsicht #1071): Monatsende und Schaltjahr nach § 188 Abs. 3 BGB', () => {
+  for (const [returnedOn, until] of [['2025-08-31', '2026-02-28'], ['2023-08-31', '2024-02-29'], ['2026-03-15', '2026-09-15']] as const) {
+    assert.equal(claimLimitation('damage', '2026-01-01', { end: '2026-12-31', returnedOn })?.returnUntil, until, returnedOn)
+  }
+})

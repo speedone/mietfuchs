@@ -15,7 +15,8 @@ import { fmtDate, fmtEuro } from './api'
 import { frameOf, reminderQr, whereOf, type Frame, type LetterInput } from './rentLetter'
 import type { PaymentQrData } from './paymentQr'
 import type { TenantClaimView } from './types'
-import { CLAIM_REMINDER_NO_SUSPENSION } from './upcomingView'
+
+const LETTER_NO_SUSPENSION = 'Ein Schreiben oder eine Zahlungserinnerung hemmt die Verjährung nicht (§ 204 BGB).'
 
 export type ClaimLetterMode = 'statement' | 'reminder'
 export type ClaimLetter = Frame & {
@@ -82,10 +83,10 @@ export function claimLetter(i: ClaimLetterInput): ClaimLetter {
 }
 
 // Hinweis im Druckfenster, nicht im Brief: das früheste Ende nach § 548 BGB unter den gewählten Forderungen.
-export function claimLimitationNotice(claims: readonly TenantClaimView[], _today: string): string | null {
+export function claimLimitationNotice(claims: readonly TenantClaimView[]): string | null {
   const dated = claims.flatMap((c) => (c.limitation && c.limitation.rule !== 'regular' && c.limitation.returnUntil ? [{ c, until: c.limitation.returnUntil }] : []))
     .sort((a, b) => (a.until < b.until ? -1 : a.until > b.until ? 1 : 0))
   const first = dated[0]
   if (!first) return null
-  return `Die Verjährung nach § 548 Abs. 1 BGB endet für „${first.c.label}“ mit Ablauf des ${fmtDate(first.until)}${first.c.limitation?.rule === 'either' ? ', wenn die Forderung den Zustand der Wohnung betrifft' : ''}. ${CLAIM_REMINDER_NO_SUSPENSION.replace('Eine Zahlungserinnerung hemmt', 'Ein Schreiben oder eine Zahlungserinnerung hemmt')}`
+  return `Die Verjährung nach § 548 Abs. 1 BGB endet für „${first.c.label}“ mit Ablauf des ${fmtDate(first.until)}${first.c.limitation?.rule === 'either' ? ', wenn die Forderung den Zustand der Wohnung betrifft' : ''}. ${LETTER_NO_SUSPENSION}`
 }

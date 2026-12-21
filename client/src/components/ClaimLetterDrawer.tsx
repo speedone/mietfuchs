@@ -70,7 +70,7 @@ export default function ClaimLetterDrawer({ tenancy, first, claims, property, un
   }
   const blocked = choices.length === 0 ? 'Keine offene Forderung; es gibt nichts zu fordern.'
     : picked.length === 0 ? 'Wählen Sie mindestens eine Forderung.' : null
-  const limitation = claimLimitationNotice(picked, today)
+  const limitation = claimLimitationNotice(picked)
   const former = formerAddressText(tenancy, picked[0]?.unitName ?? '', today)
   const linesNote = browserLinesNote(pageEdges())
   function print() {
