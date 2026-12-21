@@ -93,6 +93,15 @@ test('Mieternummer: dieselbe Nummer an zwei Mietverhältnissen (auch in einem an
   assert.equal(suggestForQuestion(question({ purpose: 'Miete W-4711' }), twice, soll)?.tenancyId, 'y')
 })
 
+// Integrationsdurchsicht 0.27.0, K6: „M 17“ und „M  17“ sind dieselbe Nummer, wie bei der Suche im Zweck (mehrfacher
+// Leerraum zählt wie einer). Sonst galten sie als zwei verschiedene, und auch Name und Betrag schlugen nichts mehr vor.
+test('Mieternummer: dieselbe Nummer mit verschieden viel Leerraum gilt als dieselbe', () => {
+  const spaced: SuggestTenancy[] = [...TENANCIES, { id: 'm1', tenantName: 'Mia Eins', start: '2020-01-01', end: null, tenantNumber: 'M 17' },
+    { id: 'm2', tenantName: 'Max Zwei', start: '2020-01-01', end: null, tenantNumber: 'M  17' }]
+  assert.equal(suggestForQuestion(stranger('Miete M 17'), spaced, soll), null, 'die Nummer sagt nichts')
+  assert.deepEqual(suggestForQuestion(question({ purpose: 'Miete M 17' }), spaced, soll), { tenancyId: 'y', reason: 'Name und Betrag passen zu Familie Yilmaz.' })
+})
+
 test('Mieternummer: nennt der Zweck die Nummern zweier Mietverhältnisse, kein Vorschlag', () => {
   assert.equal(suggestForQuestion(stranger('Miete W-4711 und 4712'), NUMBERED, soll), null)
 })

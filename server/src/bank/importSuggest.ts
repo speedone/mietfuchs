@@ -107,8 +107,10 @@ function numberHits(purpose: string, tenancies: readonly SuggestTenancy[]): Sugg
   return [...new Set(kept.map((f) => f.t))]
 }
 
-// Wie der Hinweis am Feld (client/src/tenantNumber.ts): ohne Leerraum außen, ohne Unterschied zwischen Groß und Klein.
-const numberKey = (n: string | null | undefined): string => (n ?? '').trim().toUpperCase()
+// Wie die Suche im Zweck (`foldNumber`): ohne Leerraum außen, mehrfacher innen wie einer, ohne Unterschied zwischen Groß
+// und Klein (Integrationsdurchsicht 0.27.0, K6: „M 17“ und „M  17“ sind dieselbe Nummer); ebenso der Hinweis am Feld
+// (client/src/tenantNumber.ts).
+const numberKey = (n: string | null | undefined): string => foldNumber(n ?? '')
 
 export function suggestForQuestion(
   q: Extract<BankImportQuestion, { type: 'entry' }>,

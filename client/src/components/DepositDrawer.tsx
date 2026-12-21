@@ -262,7 +262,7 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
           {holdShown && (
             <>
               <ErrorSummary errors={holdErrors} />
-              <Field label="Einbehalt €" {...holdErrors.field('holdAmount')} hint="Was Sie vorerst zurückhalten, wenn aus einer noch ausstehenden Nebenkostenabrechnung eine Nachzahlung zu erwarten ist: ein angemessener Teil, längstens bis zum Ablauf der Abrechnungsfrist (BGH, Urteil vom 18.01.2006, VIII ZR 71/05). Leer heißt keiner. Mehr als der Stand der Kaution zählt nicht.">
+              <Field label="Einbehalt €" {...holdErrors.field('holdAmount')} hint="Was Sie vorerst zurückhalten, wenn aus einer noch ausstehenden Betriebskostenabrechnung eine Nachzahlung zu erwarten ist: ein angemessener Teil, längstens bis zum Ablauf der Abrechnungsfrist (BGH, Urteil vom 18.01.2006, VIII ZR 71/05). Leer heißt keiner. Mehr als der Stand der Kaution zählt nicht.">
                 <input value={hold.amount} inputMode="decimal" placeholder="z. B. 300,00" onChange={(e) => setHold({ ...hold, amount: e.target.value })} />
               </Field>
               <Field label="Grund" {...holdErrors.field('holdNote')}>

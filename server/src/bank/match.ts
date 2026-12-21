@@ -9,6 +9,9 @@
 //    still gesetzt (siehe 6).
 // 4. Ampel: grün nur, wenn alles eindeutig ist; eine erfasste Zahlung gleichen Betrags bis 15 Tage entfernt macht gelb und
 //    geht einer Kautionsrate vor (ein Drittel oder „Kaution“ im Zweck, in den ersten 100 Tagen, solange Kaution offen).
+//    Auch bei einem Ausgang, vor allem anderen dort (Integrationsdurchsicht 0.27.0, S1): eine erfasste Erstattung auf eine
+//    Forderung wird gelb verknüpft. Danach am Betrag die Erstattung genau einer zu viel gezahlten Forderung, gelb, vor dem
+//    Guthaben, außer bei „Kaution“ im Zweck oder der nach dem Auszug liegenden Kaution.
 // 5. Nachzahlung und Guthaben aus der abgeschlossenen Abrechnung am Betrag (#308, bank/settlementMatch.ts): gelb, nach
 //    allem, was der Zweck („Kaution“) oder eine erfasste Buchung sagt, und nie anstelle der grünen Monatsmiete.
 // 1a. Mehrere laufende Mietverhältnisse mit derselben IBAN (#769): passt der Betrag zum Soll oder zu einer erfassten Zahlung
@@ -498,6 +501,38 @@ function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, t
   }
   const settlementMatch = (account: RentAccount | null) =>
     ctx.openSettlements && !/kaution/i.test(tx.purpose ?? '') ? matchSettlement(tx, ctx.openSettlements(t.id), account, soll) : null
+  // Regel 4, zuerst (Durchsicht 642/3): Eine erfasste Zahlung gleichen Betrags in der Nähe geht jedem weiteren Vorschlag vor,
+  // auch beim Ausgang (Integrationsdurchsicht 0.27.0, S1): Eine erfasste Erstattung (#1086, „Erstattung anlegen“) bekäme
+  // sonst den Vorschlag „Abrechnung“ und stünde nach dem Buchen doppelt im Mietkonto.
+  const nearby = ctx.payments
+    .filter((p) => p.tenancyId === t.id && p.amountCents === tx.amountCents && !ctx.linkedPaymentIds.has(p.id))
+    .map((p) => ({ p, distance: Math.abs(dayNumber(p.date) - day) }))
+    .filter((c) => c.distance <= NEARBY_PAYMENT_DAYS)
+    .sort((a, b) => a.distance - b.distance)[0]
+  if (nearby) {
+    // Durchsicht S-a: Eine erfasste Erstattung auf eine Forderung wird verknüpft (gelb); eine neue Zahlung derselben Art
+    // erstattete doppelt, und die Forderung stünde wieder offen.
+    if (tx.amountCents < 0 && nearby.p.kind === 'tenantClaim') {
+      return yellow({ type: 'existingPayment', paymentId: nearby.p.id }, `Am ${germanDate(nearby.p.date)} ist die Erstattung über denselben Betrag schon erfasst. Bitte prüfen Sie, ob es dieselbe ist.`)
+    }
+    // #1035 (Durchsicht des Entwurfs S3): Ist die erfasste eine Zahlung auf eine Forderung, schlägt der Umsatz dieselbe Art vor.
+    // Ein Ausgang sonst wie bisher als Abrechnung, wenn die erfasste eine ist.
+    const target: LinkTarget = nearby.p.kind === 'tenantClaim' && nearby.p.designatedClaim ? { type: 'newPayment', kind: 'tenantClaim', designatedClaim: nearby.p.designatedClaim }
+      : tx.amountCents < 0 && nearby.p.kind === 'settlement' ? { type: 'newPayment', kind: 'settlement' } : { type: 'newPayment', kind: 'rent' }
+    return yellow(target, `Am ${germanDate(nearby.p.date)} ist schon eine Zahlung über denselben Betrag erfasst. Bitte prüfen Sie, ob es dieselbe ist.`)
+  }
+  // #1035, #900: genau der offene Betrag genau einer sonstigen Forderung. Beim Ausgang (Integrationsdurchsicht 0.27.0, S1)
+  // die Erstattung einer zu viel gezahlten (offen unter 0, #1086), vor dem Guthaben der Abrechnung.
+  const claimHits = (ctx.openTenantClaims?.(t.id) ?? []).filter((c) => c.openCents === tx.amountCents)
+  const [claimHit] = claimHits
+  const oneClaim = claimHits.length === 1 && claimHit !== undefined ? claimHit : null
+  // Durchsicht S-b: dieselben Schutzregeln wie beim Guthaben: „Kaution“ im Zweck, oder nach dem Auszug genau die Kaution,
+  // die noch beim Vermieter liegt.
+  const refundBalance = depositState({ depositCents: t.depositCents }, entries).balanceCents
+  const depositFirst = /kaution/i.test(tx.purpose ?? '') || (t.end !== null && tx.bookingDate > t.end && refundBalance === -tx.amountCents)
+  if (tx.amountCents < 0 && oneClaim && !depositFirst) {
+    return yellow({ type: 'newPayment', kind: 'tenantClaim', designatedClaim: oneClaim.designation }, `Betrag wie die Erstattung zur zu viel gezahlten Forderung „${oneClaim.label}“. Bitte prüfen Sie.`)
+  }
   if (tx.amountCents < 0) {
     const balance = depositState({ depositCents: t.depositCents }, entries).balanceCents
     // #308: Ein Ausgang in Höhe des offenen Guthabens ist dessen Auszahlung; gleicht er zugleich der Kaution, die nach dem
@@ -521,17 +556,6 @@ function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, t
     // Nicht, wenn laut Buchungen nichts mehr beim Vermieter liegt (Durchsicht): Das Buchen lehnte dann nur ab.
     if (moneyDeposit && /kaution/i.test(tx.purpose ?? '') && (entries.length === 0 || balance > 0)) return yellow({ type: 'deposit', kind: 'refunded' }, '„Kaution“ im Verwendungszweck')
     return yellow({ type: 'newPayment', kind: 'settlement' }, 'Auszahlung an den Mieter, etwa ein Guthaben aus der Abrechnung')
-  }
-  // Regel 4, zuerst (Durchsicht 642/3): Eine erfasste Zahlung gleichen Betrags in der Nähe geht jedem weiteren Vorschlag vor.
-  const nearby = ctx.payments
-    .filter((p) => p.tenancyId === t.id && p.amountCents === tx.amountCents && !ctx.linkedPaymentIds.has(p.id))
-    .map((p) => ({ p, distance: Math.abs(dayNumber(p.date) - day) }))
-    .filter((c) => c.distance <= NEARBY_PAYMENT_DAYS)
-    .sort((a, b) => a.distance - b.distance)[0]
-  if (nearby) {
-    // #1035 (Durchsicht des Entwurfs S3): Ist die erfasste eine Zahlung auf eine Forderung, schlägt der Umsatz dieselbe Art vor.
-    const target: LinkTarget = nearby.p.kind === 'tenantClaim' && nearby.p.designatedClaim ? { type: 'newPayment', kind: 'tenantClaim', designatedClaim: nearby.p.designatedClaim } : { type: 'newPayment', kind: 'rent' }
-    return yellow(target, `Am ${germanDate(nearby.p.date)} ist schon eine Zahlung über denselben Betrag erfasst. Bitte prüfen Sie, ob es dieselbe ist.`)
   }
   // Eine Rate der Kaution (Praxistest vor 0.18.0): Eine Geldkaution darf in drei Raten kommen (§ 551 Abs. 2 BGB). Nur in
   // den ersten Monaten, nur solange die vereinbarte nicht ganz eingegangen ist (laut Buchungen; ohne Buchung nicht, wenn die
@@ -576,12 +600,9 @@ function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, t
     && ctx.monthChangesNothing?.(t.id, tx, named) !== true) {
     return yellow({ type: 'newPayment', kind: 'rent', designatedMonth: named }, `Der Verwendungszweck nennt ${purposeMonthLabel(named)}. Bitte prüfen Sie den Monat.`)
   }
-  // #1035, #900: genau der offene Betrag genau einer sonstigen Forderung (Kleinreparatur), aber nicht das Soll
-  // oder ein Teil davon: gelb, denn der Betrag allein ist ein schwacher Beleg.
-  const claimHits = (ctx.openTenantClaims?.(t.id) ?? []).filter((c) => c.openCents === tx.amountCents)
-  const [claimHit] = claimHits
-  if (claimHits.length === 1 && claimHit !== undefined && soll !== tx.amountCents && !sollParts(ctx, t.id, tx.bookingDate.slice(0, 7)).some((x) => x.cents === tx.amountCents)) {
-    return yellow({ type: 'newPayment', kind: 'tenantClaim', designatedClaim: claimHit.designation }, `Betrag wie die offene Forderung „${claimHit.label}“. Bitte prüfen Sie.`)
+  // Beim Eingang (Kleinreparatur), aber nicht das Soll oder ein Teil davon: gelb, denn der Betrag allein ist ein schwacher Beleg.
+  if (oneClaim && soll !== tx.amountCents && !sollParts(ctx, t.id, tx.bookingDate.slice(0, 7)).some((x) => x.cents === tx.amountCents)) {
+    return yellow({ type: 'newPayment', kind: 'tenantClaim', designatedClaim: oneClaim.designation }, `Betrag wie die offene Forderung „${oneClaim.label}“. Bitte prüfen Sie.`)
   }
   if (soll === null) return yellow({ type: 'newPayment', kind: 'rent' }, 'Für diesen Monat kennt das Mietkonto kein Soll')
   if (soll === tx.amountCents) return { tenancyId: t.id, target: { type: 'newPayment', kind: 'rent' }, light: 'green', reason: 'IBAN bekannt, Betrag wie Monatsmiete' }

@@ -8,6 +8,58 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [0.27.0] – 2026-12-21
 
+- Abrechnung: Was der Mieter bekommt, heißt jetzt einheitlich „Betriebskostenabrechnung“ bzw. „Betriebskosten“, der
+  Begriff aus § 556 BGB und der Betriebskostenverordnung: Betreff und Kopf der Abrechnung, Verwendungszweck des
+  QR-Codes, die angekündigte Vorauszahlung („monatliche Betriebskostenvorauszahlung“, „übrige Betriebskosten“), die
+  Anlagen, der vorgeschlagene Dateiname beim Speichern als PDF, das Beispiel für den Grund eines Einbehalts der Kaution
+  und der Eintrag beim Abschluss, ebenso die Seite Abrechnung, das Fenster „Drucken“ und die Kaution am Bildschirm. Die
+  Heizkostenabrechnung heißt weiter so. Vor dieser Version abgeschlossene Abrechnungen behalten beim Nachdruck ihren
+  Wortlaut, auch im Satz zur Anpassung der Vorauszahlung, eigene Texte des Anschreibens bleiben unverändert
+  ([#1081](https://github.com/speedone/mietfuchs/issues/1081)).
+- Mieterhöhung: Das Fenster „Mieterhöhung“ lehnt als Vergleichswohnung die Wohnung des Mietverhältnisses selbst ab
+  (auch ein Zimmer darin oder die Wohnung um ein Zimmer), mit Grund; bisher ging sie durch
+  ([#1044](https://github.com/speedone/mietfuchs/issues/1044)).
+- Mieterhöhung: Steht in der Kaltmiete-Staffel schon eine künftige Erhöhung wegen Modernisierung, schlägt das Fenster
+  „Mieterhöhung“ bei der Vergleichsmiete als frühestes Wirksamwerden den Monat danach vor, statt die Erhöhung zu sperren;
+  ein selbst gewählter früherer Monat wird weiter abgelehnt. Bei einer Indexmiete beruht die Miete danach auf der
+  Modernisierung; das Fenster lehnt die Anpassung dann mit Grund ab, und das Cockpit nennt dafür keinen Termin mehr
+  ([#1067](https://github.com/speedone/mietfuchs/issues/1067)).
+- Eingang: Liest die Auswertung eines Belegs nur den Beginn der Leistung und kein Ende, merkt sich Mietfuchs den Beginn.
+  Er bestimmt statt des Rechnungsdatums, in welchen Abrechnungszeitraum gebucht wird; liegt er nicht im gewählten, ist
+  die Ampel gelb und nennt den Leistungsbeginn; liegen Beginn und Rechnungsdatum in verschiedenen Zeiträumen, ist sie
+  immer gelb. Bestehende Auswertungen buchen wie bisher; wer will, wertet den Beleg
+  erneut aus ([#1028](https://github.com/speedone/mietfuchs/issues/1028)).
+- Leistung: Nach dem Speichern liest der Server nur die Daten neu, die sich geändert haben (eine neue Ablesung etwa nur
+  die Ablesungen), nicht mehr den ganzen Bestand samt aller abgeschlossenen Abrechnungen. Die erste Seite nach dem
+  Speichern kommt dadurch bei großen Beständen deutlich schneller ([#651](https://github.com/speedone/mietfuchs/issues/651)).
+- Hinweise der Berechnung: Befund, „zu tun“ und Begründung legt Mietfuchs jetzt beim Erzeugen des Hinweises fest,
+  statt sie in der Ansicht aus dem Text zu erraten. Offen stehen Befund und der Schritt für Sie, eingeklappt unter
+  „Mehr dazu“ nur die Begründung mit ihren Fundstellen. Der Wortlaut und die Abrechnung der Mieter bleiben unverändert;
+  schon abgeschlossene Abrechnungen zeigen ihre Hinweise wie bisher. Ebenso gegliedert sind die Hinweise zur
+  Umsatzsteuer, die Hinweise der Seite Abrechnung (Anschrift, Absender, Bankverbindung, Druck) und die Fehler in der
+  Rückfrage beim Abschließen ([#1014](https://github.com/speedone/mietfuchs/issues/1014)).
+- Leistung: Abrechnung, Verbrauch und Steuer eines Objekts bleiben nach dem Speichern an einem anderen Objekt gemerkt
+  und werden nicht neu gerechnet; die Seite „Abrechnung“ rechnet die offene Grundmiete für die Aufrechnung einmal statt
+  je Mieter. Bei einem großen Bestand öffnet die Abrechnung damit in rund einer Zwanzigstelsekunde statt einer Sekunde,
+  die Steuer aller Objekte nach dem Speichern in einem Viertel der Zeit ([#651](https://github.com/speedone/mietfuchs/issues/651)).
+- Leistung: Auch das Mietkonto eines Objekts bleibt nach dem Speichern an einem anderen Objekt gemerkt und wird nicht
+  neu gerechnet ([#651](https://github.com/speedone/mietfuchs/issues/651)).
+- Leistung: Speichern dauert bei sehr großen Beständen nicht mehr bis zu einer halben Minute. Nach jedem Schreiben
+  suchte Mietfuchs die Belege ohne Belegnummer so, dass jeder Beleg im Posteingang alle Kostenpositionen durchging; bei
+  50 Objekten mit 26.000 Belegen und 13.000 Positionen waren das rund 24 Sekunden je Speichern, jetzt unter einer halben
+  Sekunde ([#651](https://github.com/speedone/mietfuchs/issues/651)).
+- Leistung: Bei 50 Objekten öffnen die Auswertungen der Belege, die Heizanlagen und das Ergebnis je Mieter über alle
+  Objekte in unter einer halben Sekunde statt in zwei bis drei Sekunden; die offenen Posten und das Ergebnis aller Objekte
+  rechnen nach dem Speichern nur das Mietkonto des geänderten Objekts neu
+  ([#651](https://github.com/speedone/mietfuchs/issues/651)).
+- Leistung: Bei sehr vielen Belegen (26.000 bei 50 Objekten) öffnen der Eingang und die Unterlagen „Nach Kostenart“
+  wieder in Sekunden statt nach einer halben Minute; die Suche nach doppelten Belegen ging je Beleg alle anderen durch.
+  Auch der Baum der Seite Unterlagen steht in einem Bruchteil der Zeit (2,3 s → 0,1 s)
+  ([#651](https://github.com/speedone/mietfuchs/issues/651)).
+- Kosten: Der Reiter „Vergleich zum Vorjahr“ heißt „Überblick & Vorjahr“, denn er zeigt auch den Stand der Abrechnung
+  und das Ergebnis je Mieter. „Kosten je Wohnung“ ist ein eigener Reiter mit dem Kalenderjahr in der Kontextzeile;
+  der Knopf „Kosten je Wohnung“ unter Wartung, Reiter „Erledigt & Schäden“, führt dorthin
+  ([#1010](https://github.com/speedone/mietfuchs/issues/1010)).
 ### Hinzugefügt
 
 - Kontoauszug: Fragt die Vorschau beim Einlesen auf einem Konto für Mieteingänge nach einem Eingang von unbekannter
@@ -65,7 +117,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   entfallen. Sinkt der Anteil an einer schon bezahlten Reparatur, weil eine früher erledigte desselben Jahres nachträglich
   dazukommt, steht der Rest als „zu viel gezahlt, zu erstatten“ da, mit „Erstattung anlegen“; die Aufstellung zum Auszug
   der Kaution nennt ihn als Ihre Schuld gegenüber dem Mieter und rechnet ihn gegen offene Forderungen, und der Ordner des
-  Mieters wird erst nach der Erstattung zum Löschen angeboten ([#1035](https://github.com/speedone/mietfuchs/issues/1035)).
+  Mieters wird erst nach der Erstattung zum Löschen angeboten. Im Kontoauszug ordnen Sie die Überweisung der Erstattung
+  mit der Art „Forderung: Erstattung des zu viel Gezahlten“ zu, auch als Teil einer Überweisung zusammen mit der
+  Kaution; ein Ausgang in genau dieser Höhe ist gelb so vorgeschlagen, und ist die Erstattung schon im Mietkonto
+  erfasst, schlägt Mietfuchs vor, den Ausgang mit ihr zu verknüpfen. Bei „Für Forderung“ stehen für einen Eingang nur
+  offene Forderungen, für einen Ausgang nur zu viel gezahlte ([#1035](https://github.com/speedone/mietfuchs/issues/1035)).
 - Mietkonto: Forderungen gegen den Mieter für einen Schaden, einen verlorenen Schlüssel oder Sonstiges legen Sie mit
   „+ Forderung anlegen“ an, mit Betrag, Grund und wahlweise dem Schaden aus den Meldungen; sie stehen unter „Sonstige
   Forderungen“ und werden bezahlt wie die Kleinreparatur. Die Karte steht auch, wenn Sie keine Mieten erfassen. Wer die
@@ -197,6 +253,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Kaution: Eine Verrechnung mit der Nachzahlung, deren Zahlung im Mietkonto „Für Abrechnung“ trägt, lässt sich auf
   Mietrückstand umstellen; bisher lehnte Mietfuchs das ab. Die Bestimmung der
   Abrechnung fällt dabei weg ([#228](https://github.com/speedone/mietfuchs/issues/228)).
+  Mietrückstand umstellen; bisher lehnte Mietfuchs das ab. Die Bestimmung der Abrechnung fällt dabei weg
+  ([#228](https://github.com/speedone/mietfuchs/issues/228)).
 
 ## [0.26.0] – 2026-12-19
 

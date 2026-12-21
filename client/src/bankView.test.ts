@@ -335,6 +335,16 @@ describe('Forderung als Ziel im Kontoauszug (#1035)', () => {
     expect(targetOptionsFor(tx('y', -8000)).map((o) => o.value)).not.toContain('claim')
     expect(BANK_TARGET_OPTIONS.find((o) => o.value === 'claim')?.label).toBe('Forderung (Kleinreparatur, Schaden …)')
   })
+  // Integrationsdurchsicht 0.27.0, S1 (#1086): Die Erstattung einer zu viel gezahlten Forderung ist ein Ausgang.
+  test('Ausgang: „Forderung“ nur, wenn das Mietverhältnis eine zu viel gezahlte hat; der Satz sagt „erstatten“', () => {
+    const options = targetOptionsFor(tx('y', -3000), null, true)
+    expect(options.map((o) => o.value)).toEqual(['rent', 'settlement', 'claim', 'depositRefunded'])
+    expect(options.find((o) => o.value === 'claim')?.label).toBe('Forderung: Erstattung des zu viel Gezahlten')
+    expect(targetOptionsFor(tx('x', 8000), null, true).find((o) => o.value === 'claim')?.label).toBe('Forderung (Kleinreparatur, Schaden …)')
+    const row = changePart(initialRow(tx('y', -3000)), 0, { tenancyId: 't1', target: 'claim' })
+    expect(rowProblem(row)).toBe('Bitte wählen Sie bei „Für Forderung“, welche zu viel gezahlte Forderung Sie erstatten.')
+    expect(decisionsOf([{ ...changePart(row, 0, { claim: 'kleinreparatur:k1' }), selected: true }])).toEqual([{ transactionId: 'y', parts: [{ tenancyId: 't1', amountCents: -3000, target: { type: 'newPayment', kind: 'tenantClaim', designatedClaim: 'kleinreparatur:k1' } }] }])
+  })
 })
 
 test('#1035 Durchsicht S2: ein anderes Mietverhältnis am Teil lässt die gewählte Forderung fallen', () => {

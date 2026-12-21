@@ -53,7 +53,9 @@ export function depositSettlement(
   const over = claims.filter((c) => !c.superseded && c.openCents < 0)
   const creditCents = over.reduce((sum, c) => sum - c.openCents, 0)
   const beyondCents = openCents - creditCents - balanceCents
-  const refund = 'die Erstattung erfassen Sie im Mietkonto unter „Sonstige Forderungen“ mit „Erstattung anlegen“.'
+  // Integrationsdurchsicht 0.27.0, S1: Geht die Erstattung mit der Kaution in einer Überweisung, ist sie im Kontoauszug ein
+  // eigener Teil des Ausgangs (bankView.ts, CLAIM_REFUND_LABEL). Beides erfasst stünde sie doppelt im Mietkonto.
+  const refund = 'die Erstattung erfassen Sie entweder im Mietkonto unter „Sonstige Forderungen“ mit „Erstattung anlegen“ oder beim Kontoauszug mit der Art „Forderung: Erstattung des zu viel Gezahlten“ (in einer Überweisung mit der Kaution als eigenen Teil), nicht beides.'
   // #791: mit dem offenen Rest aus den offenen Posten (#763), nicht nur dem Ergebnis
   // Der Rest kann das Vorzeichen wechseln (#790, Integrationsdurchsicht 0.21 S2): Nach dem Abschluss gezahlte
   // Vorauszahlungen stehen dem Mieter zu; hat er die Nachzahlung bezahlt, schuldet der Vermieter den Rest.
@@ -79,7 +81,7 @@ export function depositSettlement(
     balanceCents,
     hold,
     payoutCents: balanceCents - holdCents,
-    lastStatement: last ? `Nebenkostenabrechnung ${last.label}: ${saldo(last)}` : null,
+    lastStatement: last ? `Betriebskostenabrechnung ${last.label}: ${saldo(last)}` : null,
     lastHeatingStatement: info?.lastHeating ? `Heizkostenabrechnung ${info.lastHeating.label}: ${saldo(info.lastHeating)}` : null,
     pending: (info?.pending ?? []).map((label) => `Abrechnung für ${label} ist noch nicht abgeschlossen`),
     claims: open.map((c) => `${c.label}: offen ${fmtEuro(c.openCents)}`),

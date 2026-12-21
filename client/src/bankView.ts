@@ -136,7 +136,9 @@ export function initialRow(tx: BankTransactionView): BankRow {
 export function rowProblem(row: BankRow): string | null {
   if (row.setAside) return null
   if (row.parts.some((p) => p.amountText !== undefined)) return 'Bitte prüfen Sie den Betrag eines Teils.'
-  if (row.parts.some((p) => p.tenancyId !== null && p.target === 'claim' && !p.claim)) return 'Bitte wählen Sie bei „Für Forderung“, auf welche Forderung der Mieter gezahlt hat.'
+  if (row.parts.some((p) => p.tenancyId !== null && p.target === 'claim' && !p.claim)) {
+    return row.tx.openCents < 0 ? 'Bitte wählen Sie bei „Für Forderung“, welche zu viel gezahlte Forderung Sie erstatten.' : 'Bitte wählen Sie bei „Für Forderung“, auf welche Forderung der Mieter gezahlt hat.'
+  }
   if (row.parts.some((p) => p.tenancyId === null || linkTargetOf(p) === null)) return 'Bitte wählen Sie Mietverhältnis und Art.'
   if (row.parts.some((p) => p.amountCents === 0)) return 'Ein Teil über 0 € lässt sich nicht buchen.'
   // Durchsicht #791: Das Betragsfeld zeigt den Betrag ohne Vorzeichen; ein Teil gegen die Richtung des Umsatzes fiele dort
@@ -220,14 +222,17 @@ export const greenRows = (txs: readonly BankTransactionView[]): BankTransactionV
 
 // Die Arten, die zur Richtung des Umsatzes passen; „verknüpfen“ nur, wenn der Server eine erfasste Buchung vorschlägt.
 // Der gewählte Wert steht immer in der Liste, sonst zeigte das Auswahlfeld etwas anderes, als gesendet wird.
-export function targetOptionsFor(tx: BankTransactionView, chosen: RowTarget | null = null): { value: RowTarget; label: string }[] {
-  // Auf eine Forderung zahlt der Mieter, also nur bei einem Eingang (#1035).
-  const wanted = new Set<RowTarget>(['rent', 'settlement', ...(tx.openCents > 0 ? ['claim' as const, 'depositReceived' as const] : ['depositRefunded' as const])])
+// Auf eine Forderung zahlt der Mieter (#1035); bei einem Ausgang nur, wenn das Mietverhältnis eine zu viel gezahlte hat
+// (`refundable`), deren Erstattung er ist (#1086, Integrationsdurchsicht 0.27.0, S1).
+export const CLAIM_REFUND_LABEL = 'Forderung: Erstattung des zu viel Gezahlten'
+export function targetOptionsFor(tx: BankTransactionView, chosen: RowTarget | null = null, refundable = false): { value: RowTarget; label: string }[] {
+  const incoming = tx.openCents > 0
+  const wanted = new Set<RowTarget>(['rent', 'settlement', ...(incoming ? ['claim' as const, 'depositReceived' as const] : [...(refundable ? ['claim' as const] : []), 'depositRefunded' as const])])
   const t = tx.suggestion?.target.type
   if (t === 'existingPayment') wanted.add('existingPayment')
   if (t === 'existingDeposit') wanted.add('existingDeposit')
   if (chosen) wanted.add(chosen)
-  return BANK_TARGET_OPTIONS.filter((o) => wanted.has(o.value))
+  return BANK_TARGET_OPTIONS.filter((o) => wanted.has(o.value)).map((o) => (o.value === 'claim' && !incoming ? { ...o, label: CLAIM_REFUND_LABEL } : o))
 }
 
 const germanDay = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`

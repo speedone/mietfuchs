@@ -24,6 +24,10 @@ test('#1081: Bezeichnung, Art der Vorauszahlung und Aufteilung sagen „Betriebs
   assert.equal(adjustedPrepaymentLabel({ scope: 'all' }, false), 'monatliche Betriebskostenvorauszahlung')
   assert.equal(adjustedPrepaymentLabel({ scope: 'all' }, true), 'monatliche Vorauszahlung für die übrigen Betriebskosten (ohne Heizung)')
   assert.equal(adjustedPrepaymentLabel({ scope: 'heating' }, true), 'monatliche Heizkostenvorauszahlung')
+  // Integrationsdurchsicht 0.27.0, M1: Nachdruck ohne eingefrorenes Anschreiben (LegacyStatement.tsx) wie damals.
+  assert.equal(adjustedPrepaymentLabel({ scope: 'all' }, false, true), 'monatliche Nebenkostenvorauszahlung')
+  assert.equal(adjustedPrepaymentLabel({ scope: 'all' }, true, true), 'monatliche Vorauszahlung für die übrigen Nebenkosten (ohne Heizung)')
+  assert.equal(adjustedPrepaymentLabel({ scope: 'heating' }, false, true), 'monatliche Heizkostenvorauszahlung')
   noOldWord('Aufteilung', splitSentence(29200, 12500, 30000, 12000))
   noOldWord('Aufteilung mit Wasser', splitSentence(34200, 17500, 30000, 12000, true))
   for (const [block, text] of Object.entries(DEFAULT_LETTER_TEXTS)) noOldWord(`Baustein ${block}`, text)
