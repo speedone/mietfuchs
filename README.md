@@ -57,7 +57,7 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - 🏠 **Selbstgenutzte Wohnung, Garage, Stellplatz:** zählen in die Verteilbasis, der Anteil der selbstgenutzten bleibt beim Vermieter
 - 🛏️ **Zimmer einer Wohnung (WG)** einzeln vermieten: jedes Zimmer mit Anteil an der Wohnfläche, die Wohnung zählt genau einmal
 - 📈 **Staffeln** für Personenzahl, Vorauszahlung, Kaltmiete und Pauschale: kein neues Mietverhältnis bei Geburt, Auszug oder Erhöhung
-- 🧾 **Nebenkostenmodell je Mietverhältnis:** Abrechnung, Pauschale oder Inklusivmiete, getrennt für kalte Betriebskosten und Heizung
+- 🧾 **Betriebskosten je Mietverhältnis:** Abrechnung, Pauschale oder Inklusivmiete, getrennt für kalte Betriebskosten und Heizung
 - 📅 **Abrechnungszeitraum wählbar:** Kalenderjahr oder etwa Mai bis April, mit Vorschau beim Wechsel
 - 📡 **Baujahr der Kabel- oder Antennenanlage** am Objekt, denn davon hängt ab, ob ihre Kosten nach 2024 noch umlagefähig sind
 - 🗃️ **Erweiterte Stammdaten** (Kontakt, Kaution, Vertragsdatum, Zimmer/Etage, eigene Mieternummer) optional je Mieter und Wohnung; die Mieternummer auf Wunsch auf Brief, Aufstellung und in den Exporten
@@ -265,7 +265,7 @@ kopieren**, oder in den Einstellungen auf *Backup herunterladen (ZIP)* klicken.
 
 ## Kompatibilität ab 1.0
 
-Ab Version 1.0 sagt Mietfuchs zu, dass du dich für die echte Nebenkostenabrechnung darauf verlassen kannst:
+Ab Version 1.0 sagt Mietfuchs zu, dass du dich für die echte Betriebskostenabrechnung darauf verlassen kannst:
 Jeder Bestand und jedes Backup aus 1.x lässt sich in jeder späteren 1.x öffnen und einspielen, ohne
 Handarbeit. Eine abgeschlossene Abrechnung bleibt, wie sie zugestellt wurde. Datenordner,
 Umgebungsvariablen, Docker-Image und die Exportformate (JSON, CSV) ändern sich in 1.x nicht ohne

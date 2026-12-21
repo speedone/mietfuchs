@@ -156,6 +156,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Heizkostenabrechnung heißt weiter so. Vor dieser Version abgeschlossene Abrechnungen behalten beim Nachdruck ihren
   Wortlaut, auch im Satz zur Anpassung der Vorauszahlung, eigene Texte des Anschreibens bleiben unverändert
   ([#1081](https://github.com/speedone/mietfuchs/issues/1081)).
+- Oberfläche: Auch die übrigen Texte sagen „Betriebskostenabrechnung“ bzw. „Betriebskosten“: Hilfe, Steuer,
+  Stammdaten (die Frage „Wie zahlt der Mieter die Betriebskosten?“ und ihr Feld „Betriebskosten“), Einstellungen,
+  Heizung, Stellplatz, Schäden, Zahlungsweise, Aufrechnung, Verlauf, Hinweise und Rechenweg der Steuer, Lexikon und
+  Anleitungen. „Nebenkosten“ bleibt, wo es etwas anderes meint: bei Gewerbe, Stellplatz oder Lager mit eigenem Vertrag
+  (dort gilt die Betriebskostenverordnung nicht), bei der Inklusivmiete („inkl. Nebenkosten“, Zeile 24 der Anlage V),
+  im „Nebenkostenprivileg“ des Kabelfernsehens und bei den Nebenkosten des Kaufs. Wer im Lexikon oder in der Suche
+  „Nebenkosten“ eingibt, findet weiter, was er sucht ([#1097](https://github.com/speedone/mietfuchs/issues/1097)).
 - Mieterhöhung: Das Fenster „Mieterhöhung“ lehnt als Vergleichswohnung die Wohnung des Mietverhältnisses selbst ab
   (auch ein Zimmer darin oder die Wohnung um ein Zimmer), mit Grund; bisher ging sie durch
   ([#1044](https://github.com/speedone/mietfuchs/issues/1044)).

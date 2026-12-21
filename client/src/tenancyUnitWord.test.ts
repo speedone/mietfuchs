@@ -37,11 +37,14 @@ describe('#881: das Wort für die Einheit', () => {
   test('Überschneidung: in derselben Einheit nach Art, mit passendem Artikel', () => {
     const bestand: Tenancy[] = [{ id: 't1', unitId: 's', tenantName: 'Alt', persons: 0, personHistory: [{ from: '2024-01-01', persons: 0 }], start: '2024-01-01', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [] }]
     const candidate = { unitId: 's', start: '2025-01-01', end: null }
-    expect(overlapQuestion(candidate, bestand)?.message).toMatch(/^Dieses Mietverhältnis überschneidet sich in derselben Wohnung mit .*die Nebenkosten der Wohnung voll/)
+    expect(overlapQuestion(candidate, bestand)?.message).toMatch(/^Dieses Mietverhältnis überschneidet sich in derselben Wohnung mit .*die Betriebskosten der Wohnung voll/)
     const stellplatz = tenancyUnitWord([unit('s', { kind: 'stellplatz' })], 's', '2025-01-01', TODAY)
     expect(overlapQuestion(candidate, bestand, stellplatz)?.message).toMatch(/^Dieses Mietverhältnis überschneidet sich auf demselben Stellplatz mit .*die Nebenkosten des Stellplatzes voll/)
     const lager = tenancyUnitWord([unit('s', { kind: 'lager' })], 's', '2025-01-01', TODAY)
     expect(overlapQuestion(candidate, bestand, lager)?.message).toMatch(/in demselben Lager mit .*die Nebenkosten des Lagers voll/)
+    // #1097 (Durchsicht C2): ohne Wohnraum gilt die BetrKV nicht, dort heißen sie Nebenkosten wie im Lexikon
+    const gewerbe = tenancyUnitWord([unit('s', { kind: 'gewerbe' })], 's', '2025-01-01', TODAY)
+    expect(overlapQuestion(candidate, bestand, gewerbe)?.message).toMatch(/die Nebenkosten der Gewerbeeinheit voll/)
   })
   test('Dokumente beim Löschen des Mietverhältnisses: Ordner unter der Einheit nach Art', () => {
     const lager = tenancyUnitWord([unit('l', { kind: 'lager' })], 'l', '2025-01-01', TODAY)

@@ -33,7 +33,7 @@ export function parkingHints(w: UnitWord = FLAT_WORD): Record<ParkingMode, strin
     included: residential
       ? `Die Kaltmiete schließt den Stellplatz ein. Mietfuchs rechnet nichts zusätzlich; bei einer Mieterhöhung vergleichen Sie mit ${indefinite} mit Stellplatz.`
       : 'Die Kaltmiete schließt den Stellplatz ein. Mietfuchs rechnet nichts zusätzlich.',
-    separate: 'Die Stellplatzmiete steht im Mietkonto neben der Kaltmiete und in der Steuer bei den Mieteinnahmen. In die Nebenkostenabrechnung geht sie nicht ein; ' +
+    separate: 'Die Stellplatzmiete steht im Mietkonto neben der Kaltmiete und in der Steuer bei den Mieteinnahmen. In die Betriebskostenabrechnung geht sie nicht ein; ' +
       (parking ? 'eine Erhöhung der Kaltmiete lässt sie unverändert.' : `eine Mieterhöhung ${genitive(w)} lässt sie unverändert.`),
   }
 }
