@@ -109,9 +109,22 @@ export function overviewViewRows(rows: readonly RentIncreaseOverviewRow[], minim
   })
 }
 
-// #1098: Was in einer Zeile ohne Ergebnis statt Zugang, Kappungsgrenze und Mehrbetrag steht, in einer Zelle über die drei
-// Spalten; der Stand nennt dann nur sein Wort. Bei diesen Ständen sagt der Grund für die Gruppe dasselbe noch einmal.
-export const SAID_BY_STATUS: ReadonlySet<RentIncreaseOverviewRow['status']> = new Set(['missing', 'excluded', 'open'])
+// #1098: Ob die Zeile Zugang, Kappungsgrenze und Mehrbetrag in eigenen Zellen zeigt. Sonst stehen Grund und was fehlt in
+// einer Zelle über die drei Spalten, und der Stand nennt nur sein Wort. Fehlt nur eine Bestätigung, kennt der Server die
+// Beträge schon (Durchsicht M1): Dann bleiben die Zellen, und was fehlt, steht unter dem Stand.
+export function hasResult(r: Pick<RentIncreaseOverviewRow, 'status' | 'cap' | 'increaseCents'>): boolean {
+  if (r.status === 'now' || r.status === 'later' || r.status === 'notAbove') return true
+  if (r.status === 'excluded' || r.status === 'index') return false
+  return r.cap !== null || r.increaseCents !== null
+}
+// Ob der Grund für die Gruppe nur wiederholt, was der Stand schon sagt (Durchsicht S1: nach dem Satz, nicht nach dem
+// Stand; eine Staffelmiete während ihrer Laufzeit nennt mit § 557a etwas anderes als „Angaben fehlen“).
+export function repeatsStatus(r: Pick<RentIncreaseOverviewRow, 'status'>, reason: string): boolean {
+  if (r.status === 'open') return true
+  if (r.status === 'excluded') return reason.startsWith('Ausgeschlossen:')
+  if (r.status === 'missing') return reason.startsWith('Angaben fehlen:')
+  return false
+}
 export function whyText(r: OverviewViewRow): string[] {
   if (r.status === 'missing') {
     return [`Es fehlen: ${r.needs.map((n) => NEED_LABELS[n]).join(', ')}.`, 'Ergänzen Sie sie am Mietverhältnis oder im Fenster „Mieterhöhung“.', ...r.statusNotes.slice(1)]
@@ -141,7 +154,6 @@ export function overviewSpec({ all }: { all: boolean }): TableSpec<OverviewViewR
     columns: [
       ...(all ? [{ id: 'property', label: 'Objekt', value: (r: OverviewViewRow) => r.propertyName, then: (r: OverviewViewRow) => r.unitName }] : []),
       { id: 'unit', label: 'Wohnung', value: (r) => r.unitName },
-      { id: 'area', label: 'Fläche', value: (r) => (r.areaM2 > 0 ? r.areaM2 : null) },
       { id: 'tenant', label: 'Mieter', value: (r) => r.tenantName },
       { id: 'rent', label: 'Kaltmiete', value: (r) => r.rentTodayCents },
       { id: 'perM2', label: 'Kaltmiete je m²', value: (r) => r.perM2Cents },

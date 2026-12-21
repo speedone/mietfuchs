@@ -15,7 +15,7 @@ import type { RentIncreaseOverview, RentIncreaseOverviewRow } from '../types'
 import { monthLabel } from '../monthText'
 import { perM2Text, INCLUSIVE_NOTE } from '../unitTable'
 import {
-  capNote, comparisonCents, SAID_BY_STATUS, whyText, groupSelectable, groupSelectionProblem, increaseText, MINIMUM_STORAGE_KEY, minimumCents, minimumProblem, overviewSpec, overviewViewRows, readMinimum, type OverviewViewRow,
+  capNote, comparisonCents, hasResult, repeatsStatus, whyText, groupSelectable, groupSelectionProblem, increaseText, MINIMUM_STORAGE_KEY, minimumCents, minimumProblem, overviewSpec, overviewViewRows, readMinimum, type OverviewViewRow,
 } from '../rentIncreaseOverview'
 import { useTableView } from '../useTableView'
 import { keepPresent, selectionState, toggleAll, toggleFile } from '../inboxSelection'
@@ -118,10 +118,10 @@ export default function RentIncreaseOverviewDrawer({ comparisonText, onCompariso
     )
     // #1098: Ohne Ergebnis (Angaben fehlen, ausgeschlossen, Indexmiete, Verlangen offen) blieben Zugang, Kappungsgrenze und
     // Mehrbetrag leer und der Grund stand als schmale Säule ganz rechts; dann steht er in einer Zelle über diese drei Spalten.
-    const result = r.status === 'now' || r.status === 'later' || r.status === 'notAbove'
+    const result = hasResult(r)
     const why = whyText(r)
     // Der Grund für die Gruppe nur, wenn er nicht dasselbe sagt wie der Stand (vorher stand er doppelt da)
-    const groupNote = reason && !SAID_BY_STATUS.has(r.status) ? `Nicht für eine Gruppe: ${reason}` : null
+    const groupNote = reason && !repeatsStatus(r, reason) ? `Nicht für eine Gruppe: ${reason}` : null
     return (
       <tr key={r.key} {...view.rowProps(r.key)}>
         {all && <td data-label="Objekt">{select}{r.propertyName}</td>}

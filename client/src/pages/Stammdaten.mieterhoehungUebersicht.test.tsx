@@ -165,3 +165,23 @@ test('#1098 Lesbar: „Stand“ direkt nach dem Mieter, ohne Ergebnis eine breit
   expect(line('Garage 1').textContent?.match(/Stellplatz/g)?.length).toBe(1)
   expect(line('Garage 1').textContent).not.toContain('Nicht für eine Gruppe')
 })
+
+test('#1098 Durchsicht M1, S1: Fehlt nur eine Bestätigung, bleiben Kappungsgrenze und Mehrbetrag; der Grund der Staffel für die Gruppe bleibt', async () => {
+  const confirm: RentIncreaseOverviewRow = { ...ROW, status: 'missing', needs: ['residential'] }
+  const staggered: RentIncreaseOverviewRow = {
+    ...ROW, tenancyId: 't2', unitId: 'u2', unitName: 'OG', tenantName: 'Ben Kurz', rentKind: 'staggered', staggeredLastFrom: '2028-01',
+    status: 'missing', needs: ['allStepsEntered'],
+  }
+  const other: RentIncreaseOverviewRow = { ...ROW, tenancyId: 't3', unitId: 'u3', unitName: 'DG', tenantName: 'Carl Drei' }
+  const fourth: RentIncreaseOverviewRow = { ...ROW, tenancyId: 't4', unitId: 'u4', unitName: 'Souterrain', tenantName: 'Dora Vier' }
+  rows = [confirm, staggered, other, fourth]
+  renderPage([TENANCY])
+  fireEvent.click(await screen.findByRole('button', { name: 'Mieterhöhungen im Überblick' }, SLOW))
+  const drawer = await screen.findByRole('dialog', { name: /Mieterhöhungen im Überblick/ }, SLOW)
+  await within(drawer).findByText('Ben Kurz', undefined, SLOW)
+  const line = (name: string) => within(drawer).getByText(name).closest('tr') as HTMLTableRowElement
+  expect(line('Erika Mustermann').querySelector('td[colspan]')).toBeNull()
+  expect(line('Erika Mustermann').textContent).toContain(`+ ${fmtEuro(7500)}`)
+  expect(line('Erika Mustermann').textContent).toContain('Bestätigung Wohnraum')
+  expect(line('Ben Kurz').textContent).toContain('Nicht für eine Gruppe: Staffelmiete: Während der Laufzeit')
+})
