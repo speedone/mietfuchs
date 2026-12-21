@@ -19,7 +19,7 @@ test('Gruppen in der Reihenfolge der Fragen, „Neue Auswertungen“ zuletzt und
     ['abrechnung', ['tenantResults', 'tenantResultsAll']],
     ['zahlungen', ['rentArrears', 'payments', 'settlementClaims', 'deposits']],
     ['miete', ['rentIncreases', 'rentHistory']],
-    ['belegung', ['occupancy', 'wasteReport']],
+    ['belegung', ['occupancy', 'wasteReport', 'vacancy']],
     ['steuer', ['anlageV', 'surplus']],
   ])
 })
@@ -48,6 +48,7 @@ test('ohne Wohnung oder Mietverhältnis nennt die Kachel den Grund statt eines K
     rentIncreases: 'Erst mit einem Mietverhältnis.',
     occupancy: 'Erst mit einer Wohnung in den Stammdaten.',
     wasteReport: 'Erst mit einer Wohnung in den Stammdaten.',
+    vacancy: 'Erst mit einer Wohnung in den Stammdaten.',
     anlageV: null,
     surplus: null,
     costPerM2: 'Erst mit einer Wohnung in den Stammdaten.',

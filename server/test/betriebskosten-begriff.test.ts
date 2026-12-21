@@ -140,6 +140,7 @@ const KEPT_NEBENKOSTEN: readonly { file: string; text: string; reason: string }[
   // Inklusivmiete: „inkl. Nebenkosten“ ist die gelebte Angabe, Anlage V fragt in Zeile 24 nach „Neben- / Betriebskosten“
   { file: 'client/src/unitTable.ts', text: "INCLUSIVE_NOTE = 'inkl. Nebenkosten'", reason: 'Kurzvermerk der Inklusivmiete' },
   { file: 'client/src/taxIncome.ts', text: 'davon Inklusivmieten (Nebenkosten eingeschlossen)', reason: 'Inklusivmiete, Anlage V Zeile 24' },
+  { file: 'server/src/vacancy.ts', text: "'Schätzung mit Inklusivmiete (Nebenkosten eingeschlossen)'", reason: 'Inklusivmiete, Hinweis der CSV „Leerstand und Mietausfall“ (#1108)' },
   { file: 'client/src/taxView.ts', text: "'Anlage V: Nebenkosten nicht gesondert vereinbart.'", reason: 'Angabe der Anlage V (Zeile 24)' },
   { file: 'client/src/pages/Steuer.tsx', text: 'Bei einer Inklusivmiete sind die Nebenkosten nicht gesondert vereinbart.', reason: 'Angabe der Anlage V (Zeile 24)' },
   { file: 'client/src/pages/Steuer.tsx', text: 'oder nur für einen Teil der Nebenkosten (nur kalt oder nur die Heizung). Die Zeile fragt für das ganze Objekt, ob Nebenkosten gesondert vereinbart sind.', reason: 'Angabe der Anlage V (Zeile 24)' },

@@ -119,7 +119,7 @@ nächsten Abschnitt, welche Umgebungsvariablen unter
 
 ## Exporte und ihre Form
 
-Mietfuchs gibt Daten an zehn Stellen als Datei heraus, die du mit anderen Programmen weiterverarbeiten
+Mietfuchs gibt Daten an elf Stellen als Datei heraus, die du mit anderen Programmen weiterverarbeiten
 kannst. Für sie gilt die Zusage „Exportformate ändern sich nicht ohne Vorwarnung“; alles andere, was
 Mietfuchs speichert oder druckt (PDF, Belegmappe, die Dateien im Datenordner), ist kein Exportformat.
 Das Backup-ZIP fällt unter die Zusage zu den Daten.
@@ -238,6 +238,19 @@ sonst beim ganzen Haus; nach Fläche wird nichts verteilt. Ohne Zuführung zur E
 alles Übrige (auch Grundsteuer und Versicherung). `davon aus Arbeiten` zählt Positionen, die mit einer eingetragenen
 Arbeit verknüpft sind. Eine Zeile je Wohnung, dann `Ganzes Haus`, zuletzt `Summe <Jahr>`. Die Datei heißt
 `Kosten je Wohnung <Jahr>.csv`. Neue Spalten kommen nur am Ende dazu.
+
+### Leerstand und Mietausfall als CSV (Seite „Auswertungen“, „Leerstand und Mietausfall“, „Als CSV exportieren“)
+
+Je Objekt und Kalenderjahr, wie das Fenster es zeigt. Die Spalten:
+
+`Jahr;Objekt;Art;Einheit;Mieter;Leerstand (Tage);Leerstand (Monate);Zeiträume;Zuletzt vereinbarte Kaltmiete (EUR);Entgangene Kaltmiete, Schätzung (EUR);Mietrückstand laut Mietkonto (EUR);Hinweis`
+
+`Art` ist `Leerstand` (eine Zeile je Einheit, Zimmer nach ihrer Wohnung), `Rückstand` (je Mietverhältnis mit mahnfähigem
+Rückstand laut Mietkonto des Jahres, Stand am Tag des Exports, wie die Seite Mietkonto) oder `Summe` (am Ende). `Leerstand (Monate)` mit einer Nachkommastelle, Tage mal 12
+durch die Tage des Jahres; `Zeiträume` die freien Tage als `TT.MM.JJJJ bis TT.MM.JJJJ`, durch Komma getrennt. Die
+entgangene Kaltmiete ist eine Schätzung zur zuletzt vereinbarten Kaltmiete und keine Zahl der Steuer. Die Datei heißt
+`leerstand-und-mietausfall-<Objekt>-<Jahr>.csv`. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` ist
+Anzeige und nicht Teil der Zusage.
 
 ### Müllmeldung als CSV (Seite Stammdaten, Reiter „Wohnungen“, oben rechts „Müllmeldung …“, „Als CSV exportieren“)
 

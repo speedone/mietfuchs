@@ -1,6 +1,6 @@
 // Die übrigen Druckansichten für die Prüfung der Druckbreite (#647): Ableseformular, Kaution, Mieterhöhung, monatliche
 // Verbrauchsinformation, CO₂-Blatt, E-Rechnung, getrennte Heizkostenabrechnung, Ableseergebnis, Steuer, die Übersicht
-// „Ergebnis je Mieter“ (dieses Objekt und alle Objekte), der Überschuss je Jahr (#1100) und die Zahlungserinnerung (#763). Die Seite
+// „Ergebnis je Mieter“ (dieses Objekt und alle Objekte), der Überschuss je Jahr (#1100), Leerstand und Mietausfall (#1108) und die Zahlungserinnerung (#763). Die Seite
 // Abrechnung prüft print-width-check.mjs selbst; hier stehen nur die Wege zu den anderen Blättern.
 //
 // Je Ansicht:
@@ -755,6 +755,35 @@ export const PRINT_VIEWS = [
       await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
       await untilPrinted(page, 'Miete im Verlauf')
       await attached(page.locator('.rent-history-print'), 'Blatt „Miete im Verlauf“ im Dokument')
+    },
+  },
+  {
+    name: 'leerstand',
+    label: 'Leerstand und Mietausfall (Seite Auswertungen, #1108)',
+    // Eine Wohnung mit dem langen Wort als Namen, vermietet, und eine freie mit früherem Mieter (Zeiträume, Miete der
+    // Schätzung, Hinweis). Eigenes Objekt, damit Lindenweg bleibt, wie es ist.
+    async setup(api, ids) {
+      const house = await createHouse(api, {
+        name: 'Leerweg 5', address: 'Leerweg 5, 12345 Musterstadt', flats: [
+          { name: `Wohnung ${LONG_WORD}`, areaM2: 70, floor: 'EG', tenant: 'Familie Becker', start: '2020-03-01', prepay: 5000, rent: 61000 },
+        ],
+      })
+      const og = await api.post(`/api/units${house.q}`, { name: 'OG', areaM2: 50, floor: '1. OG', participates: true })
+      await api.post(`/api/tenancies${house.q}`, {
+        unitId: og.id, tenantName: 'Ehemals Krause', persons: 1, start: '2019-01-01', end: '2020-04-15', personHistory: [{ from: '2019-01-01', persons: 1 }],
+        prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2019-01', monthlyCents: 45000 }],
+      })
+      ids.leer = house.id
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.leer, 'Leerweg 5')
+      await navigate(page, 'Auswertungen')
+      await clickButton(page, /^Ansehen \(Leerstand und Mietausfall/, 'Knopf „Ansehen“ der Kachel „Leerstand und Mietausfall“')
+      const sheet = await drawer(page, 'Leerstand und Mietausfall')
+      await shown(sheet.locator('table').first(), 'Tabelle im Fenster „Leerstand und Mietausfall“')
+      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await untilPrinted(page, 'Leerstand und Mietausfall')
+      await attached(page.locator('.vacancy-print'), 'Blatt „Leerstand und Mietausfall“ im Dokument')
     },
   },
   {

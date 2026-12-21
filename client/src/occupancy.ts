@@ -22,11 +22,12 @@
 //   (Einzug mitten im Monat), gilt sie davor schon; liegt sie später, ist für den Monat nichts erfasst (S6).
 import { fmtDate, fmtEuro } from './api'
 import { kindAt, UNIT_KIND_LABELS } from '../../shared/unitKind.ts'
-import { usageAt, usageChangesOf } from '../../shared/unitUsage.ts'
-import { rateAtMonth, type MonthlySchedule } from '../../shared/monthRate.ts'
+import { usageChangesOf } from '../../shared/unitUsage.ts'
+import { flatStateOn, ownUseOn, rentIn, roomStateOn, runningOn, unitTree, type DayUse } from '../../shared/occupancy.ts'
 import type { Tenancy, Unit, UnitKind } from '../../shared/types.ts'
 
-export type OccupancyStatus = 'rented' | 'upcoming' | 'self' | 'free' | 'rooms'
+// `withFlat`: ein Zimmer ohne eigenes Mietverhältnis, dessen Wohnung als Ganze vermietet ist (#1108, Durchsicht M1)
+export type OccupancyStatus = 'rented' | 'upcoming' | 'self' | 'free' | 'rooms' | 'withFlat'
 
 export type OccupancyTenancy = {
   id: string
@@ -69,20 +70,8 @@ const dayAfter = (iso: string): string => new Date(Date.parse(`${iso}T00:00:00Z`
 
 const byStartDesc = (a: Tenancy, b: Tenancy): number => (a.start < b.start ? 1 : a.start > b.start ? -1 : 0)
 
-// Die Kaltmiete eines Monats; liegt die erste Stufe nach dem Monat, gilt sie (erfasst ab dem ersten vollen Monat).
-const monthAfter = (month: string): string => {
-  const [y, m] = month.split('-').map(Number) as [number, number]
-  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
-}
-
-// Auch die Sortierung der Mietverhältnisse rechnet so (tenancyTable.ts, #1051 K7).
-export function rentIn(schedule: readonly MonthlySchedule[] | undefined, month: string, startMonth: string): number | null {
-  const list = schedule ?? []
-  if (list.length === 0) return null
-  if (list.some((e) => e.from <= month)) return rateAtMonth(list, month)
-  const first = list.reduce((a, b) => (b.from < a.from ? b : a))
-  return first.from <= monthAfter(startMonth) ? first.monthlyCents : null
-}
+// Die Kaltmiete eines Monats (shared/occupancy.ts); auch die Sortierung der Mietverhältnisse rechnet so (tenancyTable.ts).
+export { rentIn }
 
 const parkingName = (t: Tenancy): string => (t.parkingLabel?.trim() ? `Stellplatz „${t.parkingLabel.trim()}“` : 'Stellplatz')
 
@@ -111,7 +100,7 @@ function tenancyLine(t: Tenancy, today: string): OccupancyTenancy {
 }
 
 function stateOf(u: Unit, own: Tenancy[], today: string): Pick<OccupancyRow, 'status' | 'text' | 'free' | 'notes'> {
-  const running = own.filter((t) => t.start <= today && (t.end === null || t.end >= today)).sort(byStartDesc)
+  const running = runningOn(own, today).sort(byStartDesc)
   const current = running[0]
   const future = own.filter((t) => t.start > today).sort((a, b) => -byStartDesc(a, b))[0]
   const after = future ? [`danach vermietet ab ${fmtDate(future.start)} an ${future.tenantName}`] : []
@@ -124,7 +113,7 @@ function stateOf(u: Unit, own: Tenancy[], today: string): Pick<OccupancyRow, 'st
   const change = usageChangesOf(u).filter((c) => c.from <= today).at(-1)?.from ?? null
   const since = [lastEnd !== null ? dayAfter(lastEnd) : null, change].filter((d): d is string => d !== null).sort().at(-1) ?? null
   const seit = since !== null ? ` seit ${fmtDate(since)}` : ''
-  if (usageAt(u, today) === 'eigen') return { status: 'self', text: `selbst genutzt${seit}`, free: false, notes: after }
+  if (ownUseOn(u, own, today) === 'self') return { status: 'self', text: `selbst genutzt${seit}`, free: false, notes: after }
   if (future) {
     return { status: 'upcoming', text: `vermietet ab ${fmtDate(future.start)} an ${future.tenantName}`, free: true, notes: since !== null ? [`bis dahin frei${seit}`] : [] }
   }
@@ -134,35 +123,50 @@ function stateOf(u: Unit, own: Tenancy[], today: string): Pick<OccupancyRow, 'st
 const roomsCount = (taken: number, total: number): string => `${taken} von ${total} ${total === 1 ? 'Zimmer' : 'Zimmern'} belegt`
 
 export function occupancyRows(units: readonly Unit[], tenancies: readonly Tenancy[], today: string): OccupancyRow[] {
-  const ids = new Set(units.map((u) => u.id))
-  const isRoom = (u: Unit): boolean => typeof u.parentUnitId === 'string' && ids.has(u.parentUnitId)
-  const flats = new Set(units.filter(isRoom).map((u) => u.parentUnitId as string))
+  // Wohnung, darunter ihre Zimmer (shared/occupancy.ts, dieselbe Ordnung wie der Leerstand, #1108)
+  const { ordered, parentOf, hasRooms } = unitTree(units)
   const byId = new Map(units.map((u) => [u.id, u]))
-  const ordered = units.flatMap((u) => (isRoom(u) ? [] : [u, ...units.filter((r) => isRoom(r) && r.parentUnitId === u.id)]))
   const rows = ordered.map((u): OccupancyRow => {
     const own = tenancies.filter((t) => t.unitId === u.id)
-    const room = isRoom(u)
-    const parent = room ? byId.get(u.parentUnitId as string) : undefined
+    const parentId = parentOf(u)
+    const room = parentId !== null
+    const parent = parentId !== null ? byId.get(parentId) : undefined
     const kind = kindAt(u, today, parent)
     return {
       unitId: u.id,
       name: u.name,
       room,
-      parentId: room ? (u.parentUnitId as string) : null,
-      hasRooms: flats.has(u.id),
+      parentId,
+      hasRooms: hasRooms(u.id),
       kind,
       kindLabel: kind ? UNIT_KIND_LABELS[kind] : null,
       ...stateOf(u, own, today),
       tenancies: own.slice().sort(byStartDesc).map((t) => tenancyLine(t, today)),
     }
   })
-  // Eine Wohnung mit Zimmern ohne eigenes Mietverhältnis heute: belegt über die Zimmer, ihr eigener Stand bleibt sichtbar
+  // Eine Wohnung mit Zimmern ohne eigenes Mietverhältnis heute: belegt über die Zimmer (`flatStateOn`, dieselbe Regel wie
+  // der Leerstand), ihr eigener Stand bleibt sichtbar
+  const useOf = (r: OccupancyRow): DayUse => (r.status === 'rented' ? 'rented' : r.status === 'self' ? 'self' : 'free')
+  // Ein freies Zimmer, dessen Wohnung als Ganze vermietet oder selbst genutzt ist, ist mit ihr belegt (`roomStateOn`,
+  // Durchsicht #1108 M1/S1); ein künftiges eigenes Mietverhältnis bleibt als Zusatz. Gezählt wird der eigene Stand.
+  const byUnit = new Map(rows.map((r) => [r.unitId, r]))
+  const withFlat = (r: OccupancyRow): OccupancyRow => {
+    const flat = r.parentId === null ? undefined : byUnit.get(r.parentId)
+    if (!flat || useOf(r) !== 'free') return r
+    const state = roomStateOn('free', useOf(flat))
+    if (state === 'free') return r
+    const notes = r.status === 'upcoming' ? [`danach ${r.text}`] : []
+    return state === 'withFlat'
+      ? { ...r, status: 'withFlat', text: 'mit der Wohnung vermietet', free: false, notes }
+      : { ...r, status: 'self', text: 'mit der Wohnung selbst genutzt', free: false, notes }
+  }
   return rows.map((r) => {
+    if (r.parentId !== null) return withFlat(r)
     if (!r.hasRooms || r.status === 'rented') return r
     const rooms = rows.filter((x) => x.parentId === r.unitId)
-    const taken = rooms.filter((x) => !x.free).length
+    const taken = rooms.filter((x) => useOf(x) !== 'free').length
     const count = roomsCount(taken, rooms.length)
-    if (taken === 0) return r.status === 'free' ? { ...r, text: `${r.text}, ${count}` } : { ...r, notes: [...r.notes, count] }
+    if (flatStateOn(useOf(r), rooms.map(useOf)) !== 'rooms') return r.status === 'free' ? { ...r, text: `${r.text}, ${count}` } : { ...r, notes: [...r.notes, count] }
     const own = r.status === 'free' ? r.notes : [r.text, ...r.notes]
     return { ...r, status: 'rooms', text: `über die Zimmer vermietet, ${count}`, free: false, notes: own }
   })

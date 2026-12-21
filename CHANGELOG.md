@@ -14,6 +14,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mieter“, „Belegung“ oder „Mieterhöhungen im Überblick“ gleich öffnet. Was für Ihren Bestand nichts ergibt, fehlt
   („Ergebnis aller Objekte“ bei einem Objekt) oder nennt, was noch fehlt
   ([#1099](https://github.com/speedone/mietfuchs/issues/1099)).
+- Auswertung „Leerstand und Mietausfall“ (Seite „Auswertungen“, „Wie ist belegt?“): je Objekt und Kalenderjahr die
+  freien Tage und Monate jeder Einheit mit Zeiträumen, die entgangene Kaltmiete als Schätzung zur zuletzt vereinbarten
+  Miete und der Mietrückstand am Jahresende je Mietverhältnis laut Mietkonto, mit Summe. Selbst genutzte Tage zählen
+  nicht als Leerstand, Zimmer stehen unter ihrer Wohnung, wie in der Belegung. Die Schätzung geht in keine Steuerzahl
+  ein. Zum Ansehen, Drucken und als CSV ([#1108](https://github.com/speedone/mietfuchs/issues/1108)).
 - Auswertung „Miete im Verlauf“ (Seite „Auswertungen“, unter „Wo ist Luft bei der Miete?“): je Wohnung die Kaltmiete und
   die Kaltmiete je m² am 1. Januar jedes Jahres und heute, als Diagramm und Tabelle, mit Tag und Art der letzten Änderung
   (Staffel, Index, Erhöhung nach § 558 BGB, Neuvermietung) und dem Abstand der Wohnungen je m²; Zimmer werden nur mit
@@ -37,6 +42,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Globale Suche: Jedes Objekt stand dreimal und jede Wohnung zweimal unter den Treffern, und die Zahl der Treffer war
   entsprechend zu hoch. Jetzt steht jedes genau einmal da
   ([#1120](https://github.com/speedone/mietfuchs/issues/1120)).
+
+### Behoben
+
+- Belegung der Einheiten und Spalte „Stand“ der Wohnungen in den Stammdaten: Ein Zimmer ohne eigenes Mietverhältnis
+  stand als „frei“ da, obwohl seine Wohnung als Ganze
+  vermietet oder selbst genutzt ist. Es heißt jetzt „mit der Wohnung vermietet“ bzw. „mit der Wohnung selbst genutzt“
+  und erscheint nicht mehr unter „Nur freie“ ([#1108](https://github.com/speedone/mietfuchs/issues/1108)).
 
 ## [0.27.0] – 2026-12-21
 

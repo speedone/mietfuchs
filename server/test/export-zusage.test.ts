@@ -40,6 +40,7 @@ import { lettersOf } from '../../shared/letter.ts'
 import { PERMANENT_FOLDER, OTHER_DOCUMENTS_FOLDER, planTaxDocuments } from '../src/taxDocuments.ts'
 import { COSTS_BY_UNIT_HEADER, costsByUnitCsv } from '../src/costsByUnit.ts'
 import { SURPLUS_CSV_HEADER, surplusYearsCsv } from '../src/surplusYears.ts'
+import { VACANCY_CSV_HEADER, vacancyCsv, vacancyReport } from '../src/vacancy.ts'
 import { COST_PER_AREA_HEADER, costPerAreaCsv } from '../src/costPerArea.ts'
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'export')
@@ -284,6 +285,13 @@ test('CSV „Betriebskosten je m² im Verlauf“ (#1101): Kopfzeile wortgleich, 
   assert.equal(COST_PER_AREA_HEADER, COST_PER_AREA_HEAD, CHANGED)
 })
 
+const VACANCY_HEAD = 'Jahr;Objekt;Art;Einheit;Mieter;Leerstand (Tage);Leerstand (Monate);Zeiträume;Zuletzt vereinbarte Kaltmiete (EUR);Entgangene Kaltmiete, Schätzung (EUR);Mietrückstand laut Mietkonto (EUR);Hinweis'
+const vacancyFile = (): string => vacancyCsv(vacancyReport({ property: { id: 'p', name: 'H' }, units: [], tenancies: [], year: 2025, today: '2026-01-10', ledger: { error: 'x' } }))
+test('CSV „Leerstand und Mietausfall“ (#1108): Kopfzeile wortgleich, neue Spalten nur am Ende', () => {
+  assert.equal(firstLine(vacancyFile()), VACANCY_HEAD, CHANGED)
+  assert.equal(VACANCY_CSV_HEADER, VACANCY_HEAD, CHANGED)
+})
+
 // Die Müllmeldung (#964): die zwölf Monate stehen als „MM.JJJJ“ zwischen Einheit und Personenmonaten.
 const WASTE_HEAD = 'Eingang;Einheit;01.2025;02.2025;03.2025;04.2025;05.2025;06.2025;07.2025;08.2025;09.2025;10.2025;11.2025;12.2025;Personenmonate;Vermerk'
 const wasteFile = (): string => wasteReportCsv(wasteReport({ property: { id: 'p', name: 'H', address: 'Weg 1\n12345 Ort' }, units: [], tenancies: [], year: 2025, countDay: 1, includeSelf: false }))
@@ -347,7 +355,7 @@ test('Steuer-ZIP, Dokumente.csv: Kopfzeile wortgleich, Ordner „00 Dauerunterla
 })
 
 test('alle CSV-Exporte: Byte-Order-Mark, Semikolon, Zeilenende CRLF', () => {
-  for (const [name, csv] of [['Abrechnung', settlementExportCsv(settlement)], ['Übersicht.csv', planTaxArchive([], new Map()).overviewCsv], ['Einnahmen.csv', incomeCsv(noIncome)], ['Ergebnis je Mieter', overviewCsv(overviewOf('all', 2025, []))], ['Dokumente.csv', documentsCsv()], ['Kosten je Wohnung', costsByUnitFile()], ['Müllmeldung', wasteFile()], ['Überschuss je Jahr', surplusFile()], ['Betriebskosten je m²', costPerAreaFile()], ['Miete im Verlauf', rentHistoryFile()]] as const) {
+  for (const [name, csv] of [['Abrechnung', settlementExportCsv(settlement)], ['Übersicht.csv', planTaxArchive([], new Map()).overviewCsv], ['Einnahmen.csv', incomeCsv(noIncome)], ['Ergebnis je Mieter', overviewCsv(overviewOf('all', 2025, []))], ['Dokumente.csv', documentsCsv()], ['Kosten je Wohnung', costsByUnitFile()], ['Müllmeldung', wasteFile()], ['Überschuss je Jahr', surplusFile()], ['Betriebskosten je m²', costPerAreaFile()], ['Miete im Verlauf', rentHistoryFile()], ['Leerstand und Mietausfall', vacancyFile()]] as const) {
     assert.ok(csv.startsWith('﻿'), `${name}: Byte-Order-Mark`)
     assert.ok(csv.endsWith('\r\n') && !csv.replace(/\r\n/g, '').includes('\n'), `${name}: Zeilenende CRLF`)
     assert.ok(firstLine(csv).includes(';'), `${name}: Semikolon`)
@@ -368,6 +376,7 @@ test('docs/daten-backup.md nennt die Fassung des JSON-Exports, sein Beispiel, se
   need(`\`${firstLine(documentsCsv())}\``)
   need(`\`${COSTS_BY_UNIT_HEADER}\``)
   need(`\`${SURPLUS_CSV_HEADER}\``)
+  need(`\`${VACANCY_CSV_HEADER}\``)
   need(`\`${COST_PER_AREA_HEADER}\``)
   need(`\`${firstLine(wasteFile()).replace(/2025/g, '<Jahr>')}\``)
   need(`\`${RENT_HISTORY_CSV_HEADER}\``)

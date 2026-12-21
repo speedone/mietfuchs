@@ -40,7 +40,7 @@ type ReportBase = {
 // Ein Sprung in eine vorhandene Ansicht. `where` nur, wenn sich der Ort nicht aus dem Ziel ergibt (Cockpit „Alle Objekte“).
 export type ReportLink = ReportBase & { kind: 'link'; target: NavTarget; focus?: JumpTarget; where?: string }
 // Die Kennungen der neuen Auswertungen, je eine mit Baustein in REPORT_VIEWS (reportViews.tsx).
-export type ReportViewId = 'surplus' | 'costPerM2' | 'rentHistory'
+export type ReportViewId = 'surplus' | 'costPerM2' | 'rentHistory' | 'vacancy'
 // Eine neue Auswertung mit eigenem Baustein (reportViews.tsx), geöffnet aus ihrer Kachel.
 export type ReportView<V extends string = ReportViewId> = ReportBase & { kind: 'report'; view: V }
 export type ReportEntry = ReportLink | ReportView
@@ -112,6 +112,12 @@ export const REPORTS: readonly ReportEntry[] = [
     kind: 'link', id: 'wasteReport', group: 'belegung', title: 'Müllmeldung',
     text: 'Personen je Wohnung und Monat, mit Summe je Eingang und für das Objekt.',
     target: 'stammdaten:wohnungen', focus: drawerTarget('wasteReport'), fits: needsUnit,
+  },
+  // #1108: Leerstand nach der Regel der Belegung, Schätzung der entgangenen Miete, Rückstand aus dem Mietkonto
+  {
+    kind: 'report', id: 'vacancy', group: 'belegung', title: 'Leerstand und Mietausfall',
+    text: 'Freie Tage je Einheit im Kalenderjahr, entgangene Kaltmiete als Schätzung und Mietrückstand laut Mietkonto.',
+    view: 'vacancy', fits: needsUnit,
   },
   {
     kind: 'link', id: 'anlageV', group: 'steuer', title: 'Anlage V',

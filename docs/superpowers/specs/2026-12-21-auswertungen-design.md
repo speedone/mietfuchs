@@ -183,3 +183,24 @@ Zusammenführen sind trivial.
   (Kopf mit Datum, Satz unter der Tabelle), und die letzte Änderung gilt an ihm. Entschieden gegen Weglassen der Spalte:
   Der Stand beim Übergang ist die letzte Miete, die Ihnen zustand, und so ohne Lücke ablesbar.
 - **Gruppe**: `miete`; Kachel „Miete im Verlauf“, ab einem Mietverhältnis.
+
+## #1108: Leerstand und Mietausfall je Objekt und Jahr
+
+- **Route** `GET /api/vacancy/:year?property=` (server/src/vacancy.ts), `format=csv` die Datei. Gruppe `belegung`, Kachel
+  „Leerstand und Mietausfall“ ab einer Wohnung, Baustein `VacancyDrawer` (`vacancy` in `REPORT_VIEWS`).
+- **Eine Regel mit der Belegung**: Der Stand am Tag (Mietverhältnis vor Nutzung, selbst genutzt ist kein Leerstand,
+  Zimmer unter ihrer Wohnung, künftiges Mietverhältnis lässt bis zum Beginn frei) steht in shared/occupancy.ts; die
+  Ansicht „Belegung“ liest ihn für heute, der Leerstand je Tag des Jahres. Gezählt ab Eigentumsübergang, bis vor dem
+  Übergang beim Archivieren, im laufenden Jahr bis heute.
+- **Schätzung (entschieden)**: zur zuletzt vereinbarten Kaltmiete, also der des Mietverhältnisses, das zuletzt vor dem
+  freien Tag begann, in seinem letzten Monat; je Monat anteilig nach Tagen. Vor dem ersten Mietverhältnis keine
+  Schätzung (ein künftiges ist nicht „zuletzt vereinbart“). Eine ganz freie Wohnung mit Zimmern schätzt einmal, mit
+  ihrer eigenen Miete, sonst mit denen der Zimmer. Nie in einer Steuerzahl.
+- **Zimmer und Wohnung** (Durchsicht M1/S1): Ein Zimmer ohne eigenes Mietverhältnis ist mit der Wohnung belegt, solange
+  sie als Ganze vermietet oder selbst genutzt ist; das gilt auch in der Belegung. Eine Inklusivmiete schätzt mit ihrem
+  Betrag und heißt so. **„ausgenommen“** (Durchsicht C5) bleibt ohne Vermerk: Die Nutzung sagt nur, dass die Einheit
+  nicht an der Verteilung teilnimmt (shared/unitUsage.ts), nicht, dass sie nicht vermietet werden soll; eine Garage
+  „ausgenommen“ kann vermietet sein. Ohne Mietverhältnis davor gibt es ohnehin keine Schätzung.
+- **Rückstand laut Mietkonto des Jahres** (Stand heute, wie die Seite Mietkonto, nicht genau der 31.12.): das Mietkonto des Jahres (`rentLedgerOfStock`), je Mietverhältnis nach
+  shared/rentArrears.ts, dieselbe Regel wie die Karte „Mietrückstände“ im Cockpit; api-leerstand.test.ts vergleicht
+  centgenau mit `GET /api/rentledger/:year`.
