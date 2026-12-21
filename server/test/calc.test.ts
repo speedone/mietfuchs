@@ -2309,7 +2309,8 @@ test('Invariante (#1101): die Fläche der Verteilbasis ist der Nenner des Fläch
   }
   assert.ok(checkedRows > 100, `zu wenige Zeilen nach Wohnfläche geprüft (${checkedRows})`)
 })
-const fmtNumOf = (n: number): string => new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 }).format(n).replace(/\./g, '\\.')
+// Als Teil eines regulären Ausdrucks: jedes Sonderzeichen maskiert, nicht nur der Tausenderpunkt (CodeQL).
+const fmtNumOf = (n: number): string => new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 }).format(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // Unabhängiges Orakel nach Tagen für den Vorwegabzug (#1015, Durchsicht M1), ohne Code aus calc.ts: Eine Einheit gehört an
 // ihren Tagen als Gewerbe zur Gewerbegruppe, an den übrigen zum Rest. Kein Mieter trägt einen Teil einer Gruppe, wenn seine
