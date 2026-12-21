@@ -2,12 +2,15 @@
 // Seitenfenster der Seite „Auswertungen“. Lädt `GET /api/tax/overview/years` einmal (installationsweit, dieselbe Rechnung
 // wie die Steuer) und rechnet nichts selbst; Umfang „dieses Objekt“ oder „alle Objekte“ (ab zwei nicht archivierten) wählt
 // nur aus. Diagramm über `Chart` mit eigener Tabelle (Veränderung zum Vorjahr, Jahre mit Fehler), Druck als Blatt am Ende
-// von body (tenant-overview.css, `print-surplus`), die CSV-Datei vom Server.
+// von body (tenant-overview.css, `print-surplus`), die CSV-Datei vom Server. „Steuer {Jahr} ansehen“ je Jahr stellt das
+// Kalenderjahr ein (beim Kalenderobjekt den Zeitraum) und springt auf die Seite Steuer, bei allen Objekten zu deren Karte
+// „Alle Objekte {Jahr}“; das Objekt bleibt, denn „dieses Objekt“ ist immer das gewählte.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { api, errorText, fmtEuro } from '../api'
 import { saveDownload } from '../download'
 import { useProperty } from '../property'
+import { useSwitchCalendarYear } from '../period'
 import { isArchived } from '../../../shared/archive.ts'
 import { SURPLUS_NOTE, type SurplusScope, type SurplusYears } from '../../../shared/surplusYears.ts'
 import { localToday } from '../periodForm'
@@ -27,7 +30,13 @@ import { useToast } from './feedback'
 export const SURPLUS_TITLE = 'Überschuss je Objekt über die Jahre'
 
 /** Die Tabelle je Jahr; ein Jahr mit Fehler nennt den Grund statt der Beträge. */
-export function SurplusTable({ rows, caption }: { rows: readonly SurplusViewRow[]; caption: string }) {
+/** `onOpenYear`: der Knopf „Steuer {Jahr} ansehen“ je Jahr (nicht im Blatt). */
+export function SurplusTable({ rows, caption, onOpenYear }: { rows: readonly SurplusViewRow[]; caption: string; onOpenYear?: (year: number) => void }) {
+  const open = (year: number) => onOpenYear && (
+    <div className="no-print">
+      <button type="button" className="btn small ghost" onClick={() => onOpenYear(year)}>Steuer {year} ansehen</button>
+    </div>
+  )
   return (
     <Table className="stacked">
       <caption className="text-left text-s text-muted">{caption}</caption>
@@ -47,6 +56,7 @@ export function SurplusTable({ rows, caption }: { rows: readonly SurplusViewRow[
               <th scope="row" data-label="Jahr">
                 {r.year}
                 {r.note && <div className="muted cell-sub whitespace-normal">{r.note}</div>}
+                {open(r.year)}
               </th>
               <td className="num" data-label="Einnahmen">{fmtEuro(r.sums.incomeCents)}</td>
               <td className="num" data-label="Werbungskosten">{fmtEuro(r.sums.deductibleCents)}</td>
@@ -59,7 +69,7 @@ export function SurplusTable({ rows, caption }: { rows: readonly SurplusViewRow[
           )
           : (
             <tr key={r.year}>
-              <th scope="row" data-label="Jahr">{r.year}</th>
+              <th scope="row" data-label="Jahr">{r.year}{open(r.year)}</th>
               <td colSpan={4} className="whitespace-normal" data-label="Hinweis">{r.note}</td>
             </tr>
           )))}
@@ -103,8 +113,9 @@ function SurplusPrinter({ data, scope, onDone }: { data: SurplusYears; scope: Su
 // Nur Ansicht: Der Umfang ist eine Auswahl, keine Eingabe, die beim Schließen verloren ginge (wie die Mieterhöhungen im Überblick).
 const VIEW_ONLY = 'ueberschuss'
 
-export default function SurplusYearsDrawer({ onClose }: ReportViewProps) {
+export default function SurplusYearsDrawer({ onClose, onNavigate }: ReportViewProps) {
   const toast = useToast()
+  const switchCalendarYear = useSwitchCalendarYear()
   const { properties, property } = useProperty()
   const several = properties.filter((p) => !isArchived(p)).length >= 2
   const [wantAll, setWantAll] = useState(false)
@@ -121,6 +132,11 @@ export default function SurplusYearsDrawer({ onClose }: ReportViewProps) {
   const rows = data && scope ? surplusViewRows(data, scope) : []
   const chart = surplusChartOf(rows)
   const ready = data !== null && scope !== null && rows.length > 0
+
+  async function openYear(year: number) {
+    if (!(await switchCalendarYear(year))) return
+    onNavigate('steuer', all ? { kind: 'section', section: 'taxOverview' } : undefined)
+  }
 
   async function csv() {
     if (!data || !scope) return
@@ -157,7 +173,7 @@ export default function SurplusYearsDrawer({ onClose }: ReportViewProps) {
             : (
               <Chart kind="grouped" title={`Überschuss je Kalenderjahr: ${scopeName(data, scope)}`} categories={chart.categories} series={chart.series}
                 categoryHeader="Jahr"
-                table={<SurplusTable rows={rows} caption={`Überschuss nach Anlage V je Kalenderjahr, ${yearsText(rows)}: ${scopeName(data, scope)}`} />} />
+                table={<SurplusTable rows={rows} caption={`Überschuss nach Anlage V je Kalenderjahr, ${yearsText(rows)}: ${scopeName(data, scope)}`} onOpenYear={(y) => void openYear(y)} />} />
             ))}
           </div>
         </LoadGate>

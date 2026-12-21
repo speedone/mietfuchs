@@ -4,7 +4,7 @@
 // als Blatt und holt die CSV-Datei vom Server.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { PeriodProvider } from '../period'
+import { PeriodProvider, usePeriod } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from './feedback'
 import Auswertungen from '../pages/Auswertungen'
@@ -56,8 +56,13 @@ afterEach(() => {
   document.body.classList.remove('print-surplus')
 })
 
-async function open() {
-  render(<PeriodProvider><PropertyProvider><UIProvider><Auswertungen units={[]} tenancies={[]} onNavigate={vi.fn()} /></UIProvider></PropertyProvider></PeriodProvider>)
+// Das Kalenderjahr, das Mietkonto und Steuer zeigen (beim Kalenderobjekt der Zeitraum selbst)
+function YearProbe() {
+  return <output aria-label="Kalenderjahr">{usePeriod().calendarYear}</output>
+}
+
+async function open(onNavigate = vi.fn()) {
+  render(<PeriodProvider><PropertyProvider><UIProvider><YearProbe /><Auswertungen units={[]} tenancies={[]} onNavigate={onNavigate} /></UIProvider></PropertyProvider></PeriodProvider>)
   const tile = (await screen.findByRole('heading', { name: 'Überschuss je Objekt über die Jahre', level: 3 })).closest('li') ?? expect.fail('Kachel fehlt')
   fireEvent.click(within(tile as HTMLElement).getByRole('button', { name: 'Ansehen (Überschuss je Objekt über die Jahre)' }))
   return screen.findByRole('dialog', { name: 'Überschuss je Objekt über die Jahre' })
@@ -68,9 +73,9 @@ test('dieses Objekt: je Jahr die Zahlen, Veränderung zum Vorjahr, ein Jahr mit 
   const drawer = await open()
   const table = await within(drawer).findByRole('table', { name: /Haus Eins$/ })
   expect(rowTexts(table)).toEqual([
-    '20236.000,00 €1.000,00 €5.000,00 €',
-    '20246.600,00 €1.100,00 €5.500,00 €+500,00 €+10,0 %',
-    '2025Nicht berechnet: Die Position Dach ist nur mit einem Teilbetrag abgeflossen.',
+    '2023Steuer 2023 ansehen6.000,00 €1.000,00 €5.000,00 €',
+    '2024Steuer 2024 ansehen6.600,00 €1.100,00 €5.500,00 €+500,00 €+10,0 %',
+    '2025Steuer 2025 ansehenNicht berechnet: Die Position Dach ist nur mit einem Teilbetrag abgeflossen.',
   ])
   expect(within(drawer).getByText(/keine Rendite/)).toBeTruthy()
   // Das Diagramm mit drei Reihen über die beiden Jahre mit Zahlen
@@ -87,9 +92,9 @@ test('zwei Objekte: „Alle Objekte“ zeigt die Summen und nennt das Objekt, da
   fireEvent.change(within(drawer).getByRole('combobox', { name: 'Objekte' }), { target: { value: 'all' } })
   const table = await within(drawer).findByRole('table', { name: /Alle Objekte$/ })
   expect(rowTexts(table)).toEqual([
-    '20236.000,00 €1.000,00 €5.000,00 €',
-    '20247.800,00 €1.300,00 €6.500,00 €+1.500,00 €+30,0 %',
-    '2025Ohne Haus Eins: dort nicht berechnet.0,00 €0,00 €0,00 €-6.500,00 €-100,0 %',
+    '2023Steuer 2023 ansehen6.000,00 €1.000,00 €5.000,00 €',
+    '2024Steuer 2024 ansehen7.800,00 €1.300,00 €6.500,00 €+1.500,00 €+30,0 %',
+    '2025Ohne Haus Eins: dort nicht berechnet.Steuer 2025 ansehen0,00 €0,00 €0,00 €-6.500,00 €-100,0 %',
   ])
   expect(asked.filter((u) => u.startsWith('/api/tax/overview/years'))).toHaveLength(1)
 })
@@ -112,6 +117,7 @@ test('Drucken: das Blatt mit Kopf und Tabelle, die Oberfläche weicht ihm; CSV �
   const head = plain(sheet.querySelector('.overview-head')?.textContent)
   expect(head).toMatch(/^ObjektHaus EinsJahre2023 bis 2025Stand\d{2}\.\d{2}\.\d{4}$/)
   expect(sheet.querySelectorAll('tbody tr')).toHaveLength(3)
+  expect(sheet.querySelector('button'), 'kein Knopf im Blatt').toBeNull()
   window.dispatchEvent(new Event('afterprint'))
   expect(document.body.classList.contains('print-surplus')).toBe(false)
 
@@ -121,4 +127,25 @@ test('Drucken: das Blatt mit Kopf und Tabelle, die Oberfläche weicht ihm; CSV �
   fireEvent.click(within(drawer).getByRole('button', { name: 'Als CSV exportieren' }))
   await waitFor(() => expect(created).toHaveBeenCalled())
   expect(asked.at(-1)).toBe('/api/tax/overview/years?format=csv&scope=property&property=p1')
+})
+
+test('„Steuer {Jahr} ansehen“: dieses Objekt in das Kalenderjahr auf die Seite Steuer', async () => {
+  const onNavigate = vi.fn()
+  const drawer = await open(onNavigate)
+  await within(drawer).findByRole('table', { name: /Haus Eins$/ })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Steuer 2024 ansehen' }))
+  await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('steuer', undefined))
+  expect(screen.getByRole('status', { name: 'Kalenderjahr' }).textContent).toBe('2024')
+})
+
+test('„Steuer {Jahr} ansehen“ bei allen Objekten: zur Karte „Alle Objekte“ der Steuer im Kalenderjahr', async () => {
+  properties = [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei')]
+  const onNavigate = vi.fn()
+  const drawer = await open(onNavigate)
+  await within(drawer).findByRole('table', { name: /Haus Eins$/ })
+  fireEvent.change(within(drawer).getByRole('combobox', { name: 'Objekte' }), { target: { value: 'all' } })
+  await within(drawer).findByRole('table', { name: /Alle Objekte$/ })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Steuer 2023 ansehen' }))
+  await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('steuer', { kind: 'section', section: 'taxOverview' }))
+  expect(screen.getByRole('status', { name: 'Kalenderjahr' }).textContent).toBe('2023')
 })

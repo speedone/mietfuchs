@@ -94,8 +94,13 @@ Zusammenführen sind trivial.
   - Veränderung zum Vorjahr nur gegen das unmittelbar vorige Kalenderjahr, wenn es eine Zeile hat (nicht über eine
     Lücke oder ein Jahr mit Fehler hinweg); Prozent auf den Betrag des Vorjahres (Vorzeichen = Richtung), eine
     Nachkommastelle.
-  - Mit Mietverhältnis im Jahr steht ein Jahr auch mit 0 € da (`hasRental` zählt das Mietverhältnis), wie in der
-    Gesamtsicht.
+  - Führende Jahre ohne Betrag (nur ein Mietverhältnis, 0 € Einnahmen und 0 € Werbungskosten) fallen heraus, je Objekt
+    und in der Summe, auch in der CSV: Die Tabelle beginnt mit dem ersten Jahr mit einem Betrag. Ein Jahr mit 0 € danach
+    bleibt (zwischen Beträgen ist es eine Auskunft), ebenso ein Jahr mit Fehler. Entscheidung nach der ersten Sichtung
+    (Beispielbestand: 2016 bis 2023 nur Nullen).
+  - Je Jahr „Steuer {Jahr} ansehen“: stellt das Kalenderjahr ein (`useSwitchCalendarYear`, beim Kalenderobjekt den
+    Zeitraum) und springt auf die Seite Steuer; bei allen Objekten zur Karte „Alle Objekte {Jahr}“ (Sprungziel
+    `{ kind: 'section', section: 'taxOverview' }`). Nicht im Blatt.
   - `Chart` bekommt `table`: eine eigene Tabelle derselben Zahlen statt der vorgegebenen, sonst stünden die Zahlen
     zweimal da (einmal ohne Veränderung).
   - CSV kommt aus derselben Route (`format=csv`, `scope`), die Zeilen aus `surplusRows` wie im Fenster.
