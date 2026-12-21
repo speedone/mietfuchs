@@ -115,6 +115,7 @@ test('Sicherungspunkte: Versionen je Schritt aus den veröffentlichten Versionen
   for (let i = 1; i < RELEASE_STEPS.length; i++) assert.ok(RELEASE_STEPS[i].steps >= RELEASE_STEPS[i - 1].steps, RELEASE_STEPS[i].version)
   assert.equal(releaseStepsOf('0.25.0'), 145)
   assert.equal(releaseStepsOf('0.26.0'), 150)
+  assert.equal(releaseStepsOf('0.27.0'), 160)
   assert.ok(RELEASE_STEPS.every((r) => r.steps <= count))
 })
 
