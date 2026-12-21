@@ -25,15 +25,19 @@ import { BookingRefusal, bookAssessment, previewBooking, viewAssessment, viewAss
 import { newId, UPLOAD_DIR, DATA_DIR } from './store.ts'
 import { archivedInvoiceMaps, archivedInvoices, frozenLettersOf, transactionRemovingOnRollback, invoiceDatesOf, withArchivedInvoices, withArchivedLetters, type ArchivedInvoice, tenancyInvoices, insertInvoiceDocument, invoiceDocuments, invoiceView, issueForSettlement, modelFingerprint, pendingInvoices, type InvoiceModel, type IssueOutcome } from './invoice.ts'
 import { readIssuedInvoices, type IssuedInvoiceRow } from './db/issuedInvoices.ts'
-import type { InstallmentOptions, InstallmentPlan, InstallmentPlanView, Statement, StatementCharge } from '../../shared/types.ts'
+import type { RentLedger, InstallmentOptions, InstallmentPlan, InstallmentPlanView, Statement, StatementCharge } from '../../shared/types.ts'
 import { DEFAULT_SETTINGS } from './defaults.ts'
 import { compareWithFrozen } from './settlementDiff.ts'
 import { computeSettlement, consumptionOverview, rentLedger, rentOpenByMonth, rentSlicesOf, rentStatement, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions, type LedgerStatement, type SettlementOptions } from './calc.ts'
 import { markPaidRequestOf, markPaidTitle, markPaidToken, markPaidWrites, planMarkPaid, type LedgerView, type MarkPaidRequest } from './markPaid.ts'
 import { taxOverview } from './taxOverview.ts'
+import { surplusYears, surplusYearsCsv } from './surplusYears.ts'
+import { surplusCsvFilename, type SurplusScope } from '../../shared/surplusYears.ts'
+import { vacancyCsv, vacancyReport } from './vacancy.ts'
+import { vacancyFilename } from '../../shared/vacancy.ts'
 import { ledgerStatementsFor, ledgerStatementsOfYear } from './ledgerStatements.ts'
 import { ClosedAtUnreadable } from './absorbedPrepayments.ts'
-import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor, TenancyStartMissing, type Snapshot } from './snapshot.ts'
+import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor, TenancyStartMissing, wayOf, type Snapshot } from './snapshot.ts'
 import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
 import { consumptionOfStock, laterPrepaymentsOfProperty, offsetOpenOfStock, propertySliceOf, rentIncreaseOverviewOfStock, rentLedgerOfStock, settlementOfStock, taxReportOfStock } from './propertyMemo.ts'
@@ -86,6 +90,8 @@ import { ARCHIVE_REASONS } from './db/schema.ts'
 import type { ArchiveReason, TenantNumberEntry } from '../../shared/types.ts'
 import { mayBeDiscardedFrom } from '../../shared/discard.ts'
 import { depositReleaseForm, depositReleaseTitle, depositState } from '../../shared/deposit.ts'
+import { costPerAreaCsv, costPerAreaReport } from './costPerArea.ts'
+import { costPerAreaFilename } from '../../shared/costPerArea.ts'
 import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, readLandlordVatStatus, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
 import { lettersFor, letterDoc } from './letter.ts'
 import { readInstallationRentLetterTexts, readPropertyRentLetterTexts, saveInstallationRentLetterTexts, savePropertyRentLetterTexts } from './db/rentLetterTexts.ts'
@@ -148,8 +154,12 @@ import { isEquipmentKind } from '../../shared/equipment.ts'
 import { byNextDue, propertyDuties } from './duties.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import { costsByUnit, costsByUnitCsv } from './costsByUnit.ts'
+import { maintenanceHistory, maintenanceHistoryCsv } from './maintenanceHistory.ts'
+import { maintenanceFilename } from '../../shared/maintenanceHistory.ts'
 import { WASTE_COUNT_DAY_DEFAULT, wasteReport, wasteReportCsv } from './wasteReport.ts'
 import { wasteReportFilename } from '../../shared/wasteReport.ts'
+import { rentHistoryCsv, rentHistoryReport } from './rentHistory.ts'
+import { rentHistoryFilename } from '../../shared/rentHistory.ts'
 import { insertWork, listWorks, NO_WORK, removeWork, updateWork, workDoneOf, WorkError } from './db/works.ts'
 import { DamageError, insertDamage, listDamages, NO_DAMAGE, removeDamage, updateDamage } from './db/damages.ts'
 import { acquisitionRelatedSum } from './taxAcquisition.ts'
@@ -203,6 +213,8 @@ import { acceptIban, IbanRefusal } from './iban.ts'
 import { IBAN_LABELS } from '../../shared/iban.ts'
 import { roomView } from '../../shared/rooms.ts'
 import { filterOverview, frozenOverviewOf, heatingRows, mergeRows, operatingRows, overviewCsv, overviewFilename, overviewOf, overviewPart, type RowContext, type TenancyEnd } from './tenantOverview.ts'
+import { resultHistoryCsv, resultHistoryReport } from './resultHistory.ts'
+import { resultHistoryFilename } from '../../shared/resultHistory.ts'
 import type { OverviewPart, OverviewRow, OverviewSettledRow, OverviewState } from '../../shared/tenantOverview.ts'
 import { exportFilename, frozenExportable, settlementExportCsv, settlementExportJson, type ExportableSettlement } from './settlementExport.ts'
 import { derivedTaxLines, incomeCsv, partsBySource, planTaxArchive, taxArchiveItems } from './taxReceipts.ts'
@@ -3281,6 +3293,97 @@ async function tenancyEndsOf(db: Executor, tenancies: readonly Pick<Tenancy, 'id
   return out
 }
 
+// Ein Teil der Übersicht „Ergebnis je Mieter“: ein Objekt und sein Zeitraum, dazu die getrennten Heizkostenabrechnungen,
+// deren Heizperiode im Zeitraum endet. Offen rechnet `settlementOf`/`computeHeating` (gemerkt), abgeschlossen liest
+// `frozenOverviewOf` den eingefrorenen Stand. `io` liest dazu, was nur die Übersicht selbst zeigt: Anschreiben (Anpassung),
+// archivierte Rechnungen, Ende des Mietverhältnisses, offene Posten und die Abweichung von der heutigen Rechnung. Ohne `io`
+// (#1109, Ergebnisse über die Jahre) entstehen dieselben Zeilen mit denselben Beträgen, ohne Datenbank, also außerhalb der
+// Schlange; Kosten, Vorauszahlungen, Ergebnis und Vorbehalt (`caveat`) hängen an keinem dieser Teile.
+type OverviewIo = { db: Executor; openOf: ReadonlyMap<string, { openCents: number; rentArrearsOffsetCents?: number }> }
+async function overviewPartFor(stock: Stock, property: Property, period: BillingPeriod, day: string, io: OverviewIo | null): Promise<OverviewPart> {
+  const closedAll: readonly StoredClosedSettlement[] = stock.closedSettlements
+  const closedHeating: readonly StoredClosedHeatingSettlement[] = stock.closedHeatingSettlements
+  const who = { id: property.id, name: property.name }
+  const withOpen = <R extends OverviewRow>(rows: R[], owner: string, key: string): R[] => (io === null ? rows : rows.map((r) => {
+    if (!r.settled) return r
+    const open = io.openOf.get(`${owner}|${key}|${r.tenancyId}`)
+    if (open === undefined) return r
+    const offset = open.rentArrearsOffsetCents ?? 0
+    return { ...r, openBalanceCents: -open.openCents, ...(offset > 0 ? { openOffsetCents: offset } : {}) }
+  }))
+  const ends = (statements: Parameters<typeof tenancyEndsOf>[2], open: Parameters<typeof tenancyEndsOf>[3]) =>
+    (io === null ? Promise.resolve(undefined) : tenancyEndsOf(io.db, stock.tenancies, statements, open))
+  // Durchsicht C3: ohne `io` wird der Stand dafür nicht geöffnet (ein Stand in neuerem Format würfe sonst hier statt als Satz)
+  const invoices = async <T extends Parameters<typeof withOverviewInvoices>[0]>(stand: T, opened: () => object | null, key: string, plantId?: string): Promise<T> =>
+    (io === null ? stand : withOverviewInvoices(stand, opened(), await archivedInvoices(io.db, property.id, key, plantId)))
+  const label = { key: period.key, from: period.from, to: period.to, label: periodLabel(period) }
+  const problems: string[] = []
+  let deviation: string | null = null
+  // Ein Fehler an einer Abrechnung ist ein Satz in diesem Teil, kein Fehler der Route.
+  const guarded = async <T>(what: string, read: () => Promise<T> | T): Promise<T | null> => {
+    try {
+      return await read()
+    } catch (err) {
+      problems.push(`${what}: ${err instanceof Error ? err.message : String(err)}`)
+      return null
+    }
+  }
+  const closed = closedAll.find((c) => c.propertyId === property.id && c.period === period.key)
+  const state: OverviewState = !closed ? { kind: 'draft' } : closed.sentAt ? { kind: 'sent', closedAt: closed.closedAt, sentAt: closed.sentAt } : { kind: 'closed', closedAt: closed.closedAt }
+  const ctx: RowContext = { kind: 'operating', plantName: null, periodLabel: label.label, state, scope: 'all', today: day, periodEnd: period.to }
+  let operating: OverviewRow[] = []
+  if (closed) {
+    const frozen = frozenOverviewOf(closed.settlement)
+    if ('problem' in frozen) problems.push(`Abrechnung „${property.name}“ (${label.label}): ${frozen.problem}`)
+    else {
+      const stand = await invoices(frozen, () => openFrozen(closed.settlement), period.key)
+      operating = withOpen(operatingRows(stand, { ...ctx, scope: stand.withoutHeating ? 'withoutHeating' : 'all' }, await ends(stand.statements, null)), `objekt:${property.id}`, period.key)
+      // Die Abweichung braucht keine Datenbank (Integrationsdurchsicht 0.28, C1): auch ohne `io`, für die Auswertung
+      // „Ergebnisse der Abrechnungen über die Jahre“ außerhalb der Schlange
+      const changed = await guarded(`Abrechnung „${property.name}“ (${label.label})`, () => compareWithFrozen(closed.settlement, () => settlementOf(stock, property.id, period), settlementDeadline(period), day))
+      if (changed && changed.comparable && changed.deviations.length > 0) {
+        deviation = `Die heutige Rechnung ergäbe bei ${changed.deviations.length === 1 ? 'einem Mietverhältnis' : `${changed.deviations.length} Mietverhältnissen`} andere Beträge als dieser Abschluss; die Seite Abrechnung zeigt die Abweichung.`
+      }
+    }
+  } else {
+    const computed = await guarded(`Abrechnung „${property.name}“ (${label.label})`, async () => {
+      const c = settlementOf(stock, property.id, period)
+      return { c, letters: io === null ? undefined : await openLetters(io.db, c, { propertyId: property.id, period: period.key }, stock) }
+    })
+    if (computed) operating = operatingRows({ statements: computed.c.statements, letters: computed.letters, notSettled: computed.c.notSettled }, { ...ctx, scope: computed.c.suggestionWithoutHeating ?? (computed.c.separateHeating ?? []).length > 0 ? 'withoutHeating' : 'all', undistributed: (computed.c.undistributed ?? []).flatMap((u) => u.tenancyIds) },
+      await ends(computed.c.statements, { doc: letterDoc(period.key, { propertyId: property.id }), periodTo: period.to, day, propertyId: property.id }))
+  }
+  const heating: OverviewSettledRow[] = []
+  // Dieselbe Zuordnung wie die Seite Abrechnung: die Heizperiode, die im Zeitraum des Objekts endet (heatingChoices)
+  const heatingList = heatingChoices(separateHeatingSettlementsOf({ properties: stock.properties, plants: stock.heatingPlants, closed: closedHeating }, property.id, day), period)
+  for (const h of heatingList) {
+    const what = `Heizkostenabrechnung „${h.plantName}“ (${h.period.label}) von „${property.name}“`
+    const plant = stock.heatingPlants.find((p) => p.id === h.plantId)
+    if (!plant) continue
+    const hClosed = closedHeating.find((c) => c.plantId === h.plantId && c.period === h.period.key)
+    const hState: OverviewState = !hClosed ? { kind: 'draft' } : hClosed.sentAt ? { kind: 'sent', closedAt: hClosed.closedAt, sentAt: hClosed.sentAt } : { kind: 'closed', closedAt: hClosed.closedAt }
+    const hCtx: RowContext = { kind: 'heating', plantName: h.plantName, periodLabel: h.period.label, state: hState, scope: 'heating', today: day, periodEnd: h.period.to }
+    if (hClosed) {
+      const frozen = frozenOverviewOf(hClosed.settlement)
+      if ('problem' in frozen) problems.push(`${what}: ${frozen.problem}`)
+      else {
+        const stand = await invoices(frozen, () => openFrozen(hClosed.settlement), h.period.key, h.plantId)
+        heating.push(...withOpen(heatingRows(stand, hCtx, await ends(stand.statements, null)), `anlage:${h.plantId}`, h.period.key))
+      }
+    } else {
+      const computed = await guarded(what, async () => {
+        const c = computeHeating(stock, plant, h.period)
+        return { c, letters: io === null ? undefined : await openLetters(io.db, c, { propertyId: property.id, plantId: plant.id, period: h.period.key }, stock) }
+      })
+      // Eine Heizperiode, die noch läuft, hat kein Ergebnis (wie im Cockpit, das erst beendete führt); eine mit Fehlern ist vorläufig.
+      const caveat = blockingErrors(computed?.c.notices ?? []).length > 0 ? 'errors' as const : null
+      if (computed) heating.push(...heatingRows({ statements: computed.c.statements, letters: computed.letters }, { ...hCtx, caveat, undistributed: (computed.c.undistributed ?? []).flatMap((u) => u.tenancyIds) },
+        await ends(computed.c.statements, { doc: letterDoc(h.period.key, { plantId: plant.id }), periodTo: h.period.to, day, propertyId: property.id })))
+    }
+  }
+  return overviewPart(who, label, state, mergeRows(operating, heating), { problems, deviation })
+}
+
 app.get('/api/settlement-overview', async (req, res) => {
   const format: unknown = req.query.format ?? 'json'
   if (format !== 'json' && format !== 'csv') return res.status(400).json({ error: 'Das Format ist „json“ oder „csv“ (Angabe format).' })
@@ -3291,9 +3394,7 @@ app.get('/api/settlement-overview', async (req, res) => {
   if (only !== 'all' && only !== 'credit' && only !== 'backPayment') return res.status(400).json({ error: 'Das Ergebnis ist „all“, „credit“ oder „backPayment“ (Angabe result).' })
   const complete = await readData(async (db) => {
     const stock = await readStock(db)
-    // #651: die Abschlüsse aus dem Bestand (dieselben Leser), nicht je Aufruf neu samt eingefrorenem Stand aus der Datenbank
-    const closedAll: readonly StoredClosedSettlement[] = stock.closedSettlements
-    const closedHeating: readonly StoredClosedHeatingSettlement[] = stock.closedHeatingSettlements
+    // #651: die Abschlüsse aus dem Bestand (dieselben Leser, `overviewPartFor`), nicht je Aufruf neu aus der Datenbank
     const day = today()
     const targets: { property: Property, period: BillingPeriod | null }[] = []
     let year: number
@@ -3315,84 +3416,13 @@ app.get('/api/settlement-overview', async (req, res) => {
         for (const period of starting) targets.push({ property, period })
       }
     }
-    const parts: OverviewPart[] = []
     // #763: was aus einem Abschluss noch offen ist, aus der einen Stelle (settlementClaims.ts), je Schlüssel des Postens.
     // Mit dem Ausgleich gegen den Rückstand im Mietkonto wie in /api/settlement-claims (#790, abschließende Durchsicht K1).
     const openOf = new Map(withArrearsOffsets(claimsOfStock(withLaterPrepayments(stock, day)).open, ledgerFactsOfStock(stock, day).arrears).map((o) => [o.key, o]))
-    const withOpen = <R extends OverviewRow>(rows: R[], owner: string, key: string): R[] => rows.map((r) => {
-      if (!r.settled) return r
-      const open = openOf.get(`${owner}|${key}|${r.tenancyId}`)
-      if (open === undefined) return r
-      const offset = open.rentArrearsOffsetCents ?? 0
-      return { ...r, openBalanceCents: -open.openCents, ...(offset > 0 ? { openOffsetCents: offset } : {}) }
-    })
+    const parts: OverviewPart[] = []
     for (const { property, period } of targets) {
-      const who = { id: property.id, name: property.name }
-      if (period === null) { parts.push(overviewPart(who, null, { kind: 'draft' }, [])); continue }
-      const label = { key: period.key, from: period.from, to: period.to, label: periodLabel(period) }
-      const problems: string[] = []
-      let deviation: string | null = null
-      // Ein Fehler an einer Abrechnung ist ein Satz in diesem Teil, kein Fehler der Route.
-      const guarded = async <T>(what: string, read: () => Promise<T> | T): Promise<T | null> => {
-        try {
-          return await read()
-        } catch (err) {
-          problems.push(`${what}: ${err instanceof Error ? err.message : String(err)}`)
-          return null
-        }
-      }
-      const closed = closedAll.find((c) => c.propertyId === property.id && c.period === period.key)
-      const state: OverviewState = !closed ? { kind: 'draft' } : closed.sentAt ? { kind: 'sent', closedAt: closed.closedAt, sentAt: closed.sentAt } : { kind: 'closed', closedAt: closed.closedAt }
-      const ctx: RowContext = { kind: 'operating', plantName: null, periodLabel: label.label, state, scope: 'all', today: day, periodEnd: period.to }
-      let operating: OverviewRow[] = []
-      if (closed) {
-        const frozen = frozenOverviewOf(closed.settlement)
-        if ('problem' in frozen) problems.push(`Abrechnung „${property.name}“ (${label.label}): ${frozen.problem}`)
-        else {
-          const stand = withOverviewInvoices(frozen, openFrozen(closed.settlement), await archivedInvoices(db, property.id, period.key))
-          operating = withOpen(operatingRows(stand, { ...ctx, scope: stand.withoutHeating ? 'withoutHeating' : 'all' }, await tenancyEndsOf(db, stock.tenancies, stand.statements, null)), `objekt:${property.id}`, period.key)
-          const changed = await guarded(`Abrechnung „${property.name}“ (${label.label})`, () => compareWithFrozen(closed.settlement, () => settlementOf(stock, property.id, period), settlementDeadline(period), day))
-          if (changed && changed.comparable && changed.deviations.length > 0) {
-            deviation = `Die heutige Rechnung ergäbe bei ${changed.deviations.length === 1 ? 'einem Mietverhältnis' : `${changed.deviations.length} Mietverhältnissen`} andere Beträge als dieser Abschluss; die Seite Abrechnung zeigt die Abweichung.`
-          }
-        }
-      } else {
-        const computed = await guarded(`Abrechnung „${property.name}“ (${label.label})`, async () => {
-          const c = settlementOf(stock, property.id, period)
-          return { c, letters: await openLetters(db, c, { propertyId: property.id, period: period.key }, stock) }
-        })
-        if (computed) operating = operatingRows({ statements: computed.c.statements, letters: computed.letters, notSettled: computed.c.notSettled }, { ...ctx, scope: computed.c.suggestionWithoutHeating ?? (computed.c.separateHeating ?? []).length > 0 ? 'withoutHeating' : 'all', undistributed: (computed.c.undistributed ?? []).flatMap((u) => u.tenancyIds) },
-          await tenancyEndsOf(db, stock.tenancies, computed.c.statements, { doc: letterDoc(period.key, { propertyId: property.id }), periodTo: period.to, day, propertyId: property.id }))
-      }
-      const heating: OverviewSettledRow[] = []
-      // Dieselbe Zuordnung wie die Seite Abrechnung: die Heizperiode, die im Zeitraum des Objekts endet (heatingChoices)
-      const heatingList = heatingChoices(separateHeatingSettlementsOf({ properties: stock.properties, plants: stock.heatingPlants, closed: closedHeating }, property.id, day), period)
-      for (const h of heatingList) {
-        const what = `Heizkostenabrechnung „${h.plantName}“ (${h.period.label}) von „${property.name}“`
-        const plant = stock.heatingPlants.find((p) => p.id === h.plantId)
-        if (!plant) continue
-        const hClosed = closedHeating.find((c) => c.plantId === h.plantId && c.period === h.period.key)
-        const hState: OverviewState = !hClosed ? { kind: 'draft' } : hClosed.sentAt ? { kind: 'sent', closedAt: hClosed.closedAt, sentAt: hClosed.sentAt } : { kind: 'closed', closedAt: hClosed.closedAt }
-        const hCtx: RowContext = { kind: 'heating', plantName: h.plantName, periodLabel: h.period.label, state: hState, scope: 'heating', today: day, periodEnd: h.period.to }
-        if (hClosed) {
-          const frozen = frozenOverviewOf(hClosed.settlement)
-          if ('problem' in frozen) problems.push(`${what}: ${frozen.problem}`)
-          else {
-            const stand = withOverviewInvoices(frozen, openFrozen(hClosed.settlement), await archivedInvoices(db, property.id, h.period.key, h.plantId))
-            heating.push(...withOpen(heatingRows(stand, hCtx, await tenancyEndsOf(db, stock.tenancies, stand.statements, null)), `anlage:${h.plantId}`, h.period.key))
-          }
-        } else {
-          const computed = await guarded(what, async () => {
-            const c = computeHeating(stock, plant, h.period)
-            return { c, letters: await openLetters(db, c, { propertyId: property.id, plantId: plant.id, period: h.period.key }, stock) }
-          })
-          // Eine Heizperiode, die noch läuft, hat kein Ergebnis (wie im Cockpit, das erst beendete führt); eine mit Fehlern ist vorläufig.
-          const caveat = blockingErrors(computed?.c.notices ?? []).length > 0 ? 'errors' as const : null
-          if (computed) heating.push(...heatingRows({ statements: computed.c.statements, letters: computed.letters }, { ...hCtx, caveat, undistributed: (computed.c.undistributed ?? []).flatMap((u) => u.tenancyIds) },
-            await tenancyEndsOf(db, stock.tenancies, computed.c.statements, { doc: letterDoc(h.period.key, { plantId: plant.id }), periodTo: h.period.to, day, propertyId: property.id })))
-        }
-      }
-      parts.push(overviewPart(who, label, state, mergeRows(operating, heating), { problems, deviation }))
+      if (period === null) { parts.push(overviewPart({ id: property.id, name: property.name }, null, { kind: 'draft' }, [])); continue }
+      parts.push(await overviewPartFor(stock, property, period, day, { db, openOf }))
     }
     return overviewOf(scope, year, parts)
   })
@@ -3404,6 +3434,39 @@ app.get('/api/settlement-overview', async (req, res) => {
     return res.type('text/csv; charset=utf-8').send(overviewCsv(result, numbers))
   }
   res.json(result)
+})
+
+// Ergebnisse der Abrechnungen über die Jahre (#1109, Auswertungen, resultHistory.ts): je Abrechnungszeitraum des Objekts
+// (`?property=`) der Teil der Übersicht „Ergebnis je Mieter“ (`overviewPartFor`, dieselbe Stelle wie die Route oben, ohne
+// Anschreiben und offene Posten), daraus je Mietverhältnis das Ergebnis, Betriebs- und Heizkosten getrennt, und je Zeitraum
+// Summe und Deckung. `format=csv` die Datei. In der Schlange wird nur gelesen; gerechnet wird danach, damit die Zeiträume
+// andere Anfragen nicht aufhalten (wie #1100).
+app.get('/api/result-history', async (req, res) => {
+  const format = req.query.format ?? 'json'
+  if (format !== 'json' && format !== 'csv') return res.status(400).json({ error: 'Das Format ist „json“ oder „csv“ (Angabe format).' })
+  const { stock, propertyId } = await readData(async (db) => ({ propertyId: await propertyOf(db, req), stock: await readStock(db) }))
+  const property = stock.properties.find((p) => p.id === propertyId)
+  if (property === undefined) return res.status(404).json({ error: 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
+  const day = today()
+  const allCosts: readonly CostItem[] = stock.costItems
+  const allClosed: readonly StoredClosedSettlement[] = stock.closedSettlements
+  const units = (stock.units as readonly Unit[]).filter((u) => u.propertyId === propertyId)
+  const unitIds = new Set(units.map((u) => u.id))
+  const report = await resultHistoryReport({
+    property,
+    costItems: allCosts.filter((c) => c.propertyId === propertyId),
+    plants: stock.heatingPlants.filter((p) => p.propertyId === propertyId).map((p) => ({ ...wayOf(p), id: p.id })),
+    closed: allClosed.filter((c) => c.propertyId === propertyId),
+    tenancies: (stock.tenancies as readonly Tenancy[]).filter((t) => unitIds.has(t.unitId)),
+    units,
+    today: day,
+    partOf: (period) => overviewPartFor(stock, property, period, day, null),
+  })
+  if (format === 'csv') {
+    res.attachment(resultHistoryFilename(report.propertyName))
+    return res.type('text/csv; charset=utf-8').send(resultHistoryCsv(report))
+  }
+  res.json(report)
 })
 
 // ---------- Anschreiben (#415) ----------
@@ -4863,6 +4926,35 @@ app.get('/api/rentledger/:year', async (req, res) => {
   }))
 })
 
+// Leerstand und Mietausfall je Objekt und Jahr (#1108, vacancy.ts): Leerstand je Einheit nach der Regel der Belegung,
+// entgangene Kaltmiete als Schätzung, Rückstand aus demselben Mietkonto wie die Route darüber. Nur lesend;
+// `format=csv` die Datei. Ein Mietkonto, das sich nicht rechnen lässt (Einzug ohne Tag), nennt den Grund, der Leerstand
+// steht trotzdem da.
+app.get('/api/vacancy/:year', async (req, res) => {
+  const year = ledgerYearOf(req)
+  const day = today()
+  if (year < 1950 || year > Number(day.slice(0, 4))) throw new RouteProblem(400, 'Das Jahr liegt in der Zukunft oder ist ungültig.')
+  const format: unknown = req.query.format ?? 'json'
+  if (format !== 'json' && format !== 'csv') return res.status(400).json({ error: 'Das Format ist „json“ oder „csv“ (Angabe format).' })
+  // In der Schlange nur lesen; gerechnet wird danach, damit Leerstand und Mietkonto andere Anfragen nicht aufhalten (wie #1100)
+  const { stock, propertyId } = await readData(async (db) => ({ propertyId: await propertyOf(db, req), stock: await readStock(db) }))
+  const property = stock.properties.find((p) => p.id === propertyId)
+  if (!property) return res.status(404).json({ error: 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
+  let ledger: RentLedger | { error: string }
+  try {
+    ledger = rentLedgerOfStock(stock, propertyId, year, day)
+  } catch (e) {
+    if (!(e instanceof TenancyStartMissing)) throw e
+    ledger = { error: e.message }
+  }
+  const report = vacancyReport({ property, units: stock.units, tenancies: stock.tenancies, year, today: day, ledger })
+  if (format === 'csv') {
+    res.attachment(vacancyFilename(report))
+    return res.type('text/csv; charset=utf-8').send(vacancyCsv(report))
+  }
+  res.json(report)
+})
+
 // Auszug des Mietkontos und Zahlungserinnerung für ein Mietverhältnis (#696): nur lesend, aus demselben Schnappschuss und
 // denselben Optionen wie die Ansicht. Die Erinnerung nimmt die offenen Monate immer aus der Ansicht des laufenden Jahres:
 // Nur sie zählt jede Zahlung bis heute (ein vergangenes Jahr steht zum 31.12.). Gespeichert wird nichts.
@@ -5142,6 +5234,29 @@ app.get('/api/tax/overview', async (req, res) => {
   res.json(await readData(async (db) => taxOverview(await readStock(db), await listProperties(db), year, taxReportOf)))
 })
 
+// Überschuss je Objekt über die Jahre (#1100, surplusYears.ts): je Kalenderjahr bis zum laufenden dieselbe Gesamtsicht
+// wie oben, daraus Einnahmen, Werbungskosten und Überschuss je Objekt und gesamt. Installationsweit wie die Gesamtsicht;
+// `format=csv` die Datei mit `scope=property` (und `?property=`) oder `scope=all`. Die Route rechnet nichts Eigenes.
+app.get('/api/tax/overview/years', async (req, res) => {
+  const format: unknown = req.query.format ?? 'json'
+  if (format !== 'json' && format !== 'csv') return res.status(400).json({ error: 'Das Format ist „json“ oder „csv“ (Angabe format).' })
+  // Der Umfang gilt nur der Datei; JSON ist installationsweit, das Fenster wählt selbst aus (Durchsicht C1)
+  const rawScope: unknown = req.query.scope ?? 'all'
+  if (format === 'csv' && rawScope !== 'property' && rawScope !== 'all') return res.status(400).json({ error: 'Der Umfang ist „property“ oder „all“ (Angabe scope).' })
+  // In der Schlange nur lesen (Objekt zuerst, eine Ablehnung kostet so keine Rechnung); gerechnet wird danach, damit die
+  // Jahre andere Anfragen nicht aufhalten (Durchsicht S1)
+  const { stock, properties, scope } = await readData(async (db) => {
+    const scope: SurplusScope = format === 'csv' && rawScope === 'property' ? { kind: 'property', propertyId: await propertyOf(db, req) } : { kind: 'all' }
+    return { scope, stock: await readStock(db), properties: await listProperties(db) }
+  })
+  const data = surplusYears(stock, properties, Number(today().slice(0, 4)), taxReportOf)
+  if (format === 'csv') {
+    res.attachment(surplusCsvFilename(data, scope))
+    return res.type('text/csv; charset=utf-8').send(surplusYearsCsv(data, scope))
+  }
+  res.json(data)
+})
+
 // Kosten je Wohnung (#801, PR 5, Entwurf 6.5): je Steuerjahr die Positionen des Steuerberichts, zugeordnet zu genau einer
 // Wohnung oder zum ganzen Haus (costsByUnit.ts); `format=csv` die Datei. Nichts wird neu gerechnet.
 app.get('/api/costs-by-unit', async (req, res) => {
@@ -5167,6 +5282,60 @@ app.get('/api/costs-by-unit', async (req, res) => {
     return res.type('text/csv; charset=utf-8').send(costsByUnitCsv(result))
   }
   res.json(result)
+})
+
+// Betriebskosten je m² im Verlauf (#1101, Auswertungen): je Abrechnungszeitraum des Objekts die Kosten der Abrechnung je
+// Kostenart und die Fläche der Verteilbasis nach Wohnfläche (costPerArea.ts); `format=csv` die Datei. Nur lesend; ein
+// offener Zeitraum rechnet wie die Seite Abrechnung (`settlementOf`, gemerkt), ein abgeschlossener liest seinen Stand.
+app.get('/api/cost-per-area', async (req, res) => {
+  const format = req.query.format ?? 'json'
+  if (format !== 'json' && format !== 'csv') return res.status(400).json({ error: 'Das Format ist „json“ oder „csv“ (Angabe format).' })
+  const { stock, propertyId } = await readData(async (db) => ({ propertyId: await propertyOf(db, req), stock: await readStock(db) }))
+  const property = stock.properties.find((p) => p.id === propertyId)
+  if (property === undefined) return res.status(404).json({ error: 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
+  const allCosts: readonly CostItem[] = stock.costItems
+  const allClosed: readonly StoredClosedSettlement[] = stock.closedSettlements
+  const report = costPerAreaReport({
+    property,
+    costItems: allCosts.filter((c) => c.propertyId === propertyId),
+    plants: stock.heatingPlants.filter((p) => p.propertyId === propertyId).map((p) => ({ ...wayOf(p), id: p.id })),
+    closed: allClosed.filter((c) => c.propertyId === propertyId),
+    today: today(),
+    compute: (period) => settlementOf(stock, propertyId, period),
+  })
+  if (format === 'csv') {
+    res.attachment(costPerAreaFilename(report.propertyName))
+    return res.type('text/csv; charset=utf-8').send(costPerAreaCsv(report))
+  }
+  res.json(report)
+})
+
+// Instandhaltung je Objekt über die Jahre (#1110, maintenanceHistory.ts): je Kalenderjahr bis zum laufenden die Erhaltung
+// aus „Kosten je Wohnung“ (derselbe Bericht der Steuer, dieselbe Zuordnung), nach Arbeiten aufgeschlüsselt, mit Abgleich
+// zu den Werbungskosten und dem Mittel je m²; `format=csv` die Datei. Ein Objekt je Anfrage. In der Schlange nur lesen,
+// gerechnet wird danach, damit die Jahre andere Anfragen nicht aufhalten (wie #1100).
+app.get('/api/maintenance-history', async (req, res) => {
+  const format: unknown = req.query.format ?? 'json'
+  if (format !== 'json' && format !== 'csv') return res.status(400).json({ error: 'Das Format ist „json“ oder „csv“ (Angabe format).' })
+  const read = await readData(async (db) => {
+    const propertyId = await propertyOf(db, req)
+    const property = (await readProperties(db)).find((p) => p.id === propertyId)
+    if (property === undefined) throw new RouteProblem(404, 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
+    return { property, stock: await readStock(db), works: await listWorks(db, propertyId) }
+  })
+  const { property, stock, works } = read
+  const allUnits: readonly Unit[] = stock.units
+  const allCosts: readonly CostItem[] = stock.costItems
+  const report = maintenanceHistory({
+    source: stock, property, works, toYear: Number(today().slice(0, 4)), reportOf: taxReportOf,
+    units: allUnits.filter((u) => u.propertyId === property.id),
+    costItems: allCosts.filter((c) => c.propertyId === property.id),
+  })
+  if (format === 'csv') {
+    res.attachment(maintenanceFilename(report.propertyName))
+    return res.type('text/csv; charset=utf-8').send(maintenanceHistoryCsv(report))
+  }
+  res.json(report)
 })
 
 // Sonstige Forderungen gegen den Mieter (#1035, #900): je Forderung Betrag, Zahlungen und offener Rest, dazu Zahlungen,
@@ -5274,6 +5443,28 @@ app.get('/api/waste-report', async (req, res) => {
   if (format === 'csv') {
     res.attachment(wasteReportFilename(report.propertyName, report.year))
     return res.type('text/csv; charset=utf-8').send(wasteReportCsv(report))
+  }
+  res.json(report)
+})
+
+// Miete im Verlauf (#1107, Auswertungen): je Wohnung des Objekts die Kaltmiete am 1. Januar jedes Jahres und heute, je m²,
+// letzte Änderung und Abstand (rentHistory.ts); `format=csv` die Datei. Nur lesend; die Miete ist die Stufe der Staffel,
+// aus der das Mietkonto sein Soll nimmt.
+app.get('/api/rent-history', async (req, res) => {
+  const format = req.query.format ?? 'json'
+  if (format !== 'json' && format !== 'csv') return res.status(400).json({ error: 'Das Format ist „json“ oder „csv“ (Angabe format).' })
+  const report = await readData(async (db) => {
+    const propertyId = await propertyOf(db, req)
+    const property = (await readProperties(db)).find((p) => p.id === propertyId)
+    if (property === undefined) throw new RouteProblem(404, 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
+    const units = (await readUnits(db)).filter((u) => u.propertyId === propertyId)
+    const ids = new Set(units.map((u) => u.id))
+    const tenancies = (await readTenancies(db)).filter((t) => ids.has(t.unitId))
+    return rentHistoryReport({ property, units, tenancies, today: today() })
+  })
+  if (format === 'csv') {
+    res.attachment(rentHistoryFilename(report.propertyName))
+    return res.type('text/csv; charset=utf-8').send(rentHistoryCsv(report))
   }
   res.json(report)
 })
@@ -7845,25 +8036,33 @@ async function checkPriorVersion(pruneToo = false): Promise<void> {
   if (movedNow()) return
   // Das Journal räumt im selben Takt auf (12 Monate, #318); beim Start nicht, das hat open.ts eben getan.
   // Systemarbeit, also ohne Gruppe, und ein Fehler steht nur auf der Konsole.
+  // Testgriff NKA_TEST_PRUNE_DELAY_MS: ein langsames Aufräumen des Journals, in dessen Warten der Vermerk entsteht
+  const pruneDelay = Number(process.env.NKA_TEST_PRUNE_DELAY_MS) || 0
+  if (pruneToo && pruneDelay > 0) await new Promise((resolve) => setTimeout(resolve, pruneDelay))
   try {
-    if (pruneToo && database && databaseUnavailable(databaseState()) === null) await database.write((db) => pruneJournal(db, new Date()))
+    if (pruneToo && !movedNow() && database && databaseUnavailable(databaseState()) === null) await database.write((db) => pruneJournal(db, new Date()))
   } catch (err) {
     console.error(`Das Änderungsjournal ließ sich nicht aufräumen: ${messageOf(err)}`)
   }
+  // Nach jedem Warten erneut: Der Vermerk kann entstehen, während das Journal aufgeräumt wird
+  if (movedNow()) return
   await emptyTrash()
+  if (movedNow()) return
   // Sicherungen vor einem Update und vor dem Einspielen (#318, snapshots.ts): die drei jüngsten je Art und alles aus
   // zwölf Monaten bleiben, die des offenen Hinweises nach dem Update immer. Nicht während eines Wiederherstellens.
   try {
     if (!restoreRunning) {
-      const removed = cleanSnapshots(DATA_DIR, await tagsOfMigrations(), new Date(), snapshotNotice())
+      const tags = await tagsOfMigrations()
+      if (movedNow()) return
+      const removed = cleanSnapshots(DATA_DIR, tags, new Date(), snapshotNotice())
       if (removed.length > 0) console.log(`Alte Sicherungen entfernt: ${removed.join(', ')}`)
     }
   } catch (err) {
     console.error(`Die alten Sicherungen ließen sich nicht aufräumen: ${messageOf(err)}`)
   }
   try {
-    if (!database || !mayCreatePriorVersion(databaseState(), restoreRunning)) return
-    const name = await createPriorVersion(database, DATA_DIR, new Date(), { skip: () => restoreRunning })
+    if (!database || !mayCreatePriorVersion(databaseState(), restoreRunning) || movedNow()) return
+    const name = await createPriorVersion(database, DATA_DIR, new Date(), { skip: () => restoreRunning || movedNow() })
     if (name) console.log(`Vorversion der Datenbank angelegt: ${path.join(DATA_DIR, PRIOR_DIR, name)}`)
   } catch (err) {
     console.error(`Die Vorversion der Datenbank ließ sich nicht anlegen: ${messageOf(err)}`)
@@ -7880,6 +8079,8 @@ async function emptyTrash(): Promise<void> {
   try {
     if (!database || databaseUnavailable(databaseState()) !== null) return
     const keep = await database.read((db) => trashKeep(db))
+    // Umgezogen, während der Verlauf gelesen wurde: im alten Ordner nichts mehr löschen (Durchsicht Daten K8)
+    if (movedNow()) return
     const removed = cleanTrash(DATA_DIR, keep)
     if (removed > 0) console.log(`Papierkorb: ${removed === 1 ? 'eine Datei' : `${removed} Dateien`} entfernt, die der Verlauf nicht mehr nennt.`)
   } catch (err) {

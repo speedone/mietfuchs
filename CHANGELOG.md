@@ -6,11 +6,63 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Seite „Auswertungen“ im Jahresabschluss: Die vorhandenen Auswertungen stehen als Kacheln nach Fragen geordnet („Was
+  kostet mein Haus?“, „Was ergibt die Abrechnung?“, „Zahlen die Mieter?“, „Wo ist Luft bei der Miete?“, „Wie ist
+  belegt?“, „Steuer“), jede mit einem Satz und einem Knopf, der in die Ansicht springt und ein Fenster wie „Ergebnis je
+  Mieter“, „Belegung“ oder „Mieterhöhungen im Überblick“ gleich öffnet. Was für Ihren Bestand nichts ergibt, fehlt
+  („Ergebnis aller Objekte“ bei einem Objekt) oder nennt, was noch fehlt
+  ([#1099](https://github.com/speedone/mietfuchs/issues/1099)).
+- Auswertung „Instandhaltung je Objekt“ (Seite „Auswertungen“, unter „Was kostet mein Haus?“): je Jahr und je Wohnung
+  sowie für das ganze Haus die nicht umlagefähigen Kosten (Reparatur, Erneuerung, auch Verwaltung und Zinsen) wie die
+  Erhaltung in „Kosten je Wohnung“, aufgeschlüsselt nach den Arbeiten aus „Ausstattung & Wartung“; eine als Betriebskosten
+  gebuchte Wartung steht ohne Betrag. Daneben die Werbungskosten der Steuer mit dem Grund jeder Abweichung und das Mittel
+  der letzten fünf Jahre je m² als Obergrenze, ohne Empfehlung für die Höhe einer Rücklage. Als Diagramm
+  und Tabelle, zum Drucken und als CSV ([#1110](https://github.com/speedone/mietfuchs/issues/1110)).
+- Auswertung „Ergebnisse der Abrechnungen über die Jahre“ (Seite „Auswertungen“, unter „Was ergibt die Abrechnung?“):
+  je Mieter und Abrechnungszeitraum Nachzahlung oder Guthaben, Betriebs- und Heizkosten getrennt, wie „Ergebnis je
+  Mieter“ sie zeigt; abgeschlossene Abrechnungen wie abgeschlossen, offene als vorläufig. Je Zeitraum die Summe und welcher
+  Anteil der Kosten durch Vorauszahlungen gedeckt war, dazu ein Hinweis, wenn ein Mieter in den letzten abgeschlossenen
+  Abrechnungen mehrmals in Folge mehr als eine monatliche Vorauszahlung nachzahlt (§ 560 Abs. 4 BGB). Als Diagramm und Tabelle, zum Drucken und als CSV. Die
+  Kachel „Nachzahlungen und Guthaben aus Abrechnungen“ (offene Posten im Mietkonto) bleibt daneben
+  ([#1109](https://github.com/speedone/mietfuchs/issues/1109)).
+- Auswertung „Leerstand und Mietausfall“ (Seite „Auswertungen“, „Wie ist belegt?“): je Objekt und Kalenderjahr die
+  freien Tage und Monate jeder Einheit mit Zeiträumen, die entgangene Kaltmiete als Schätzung zur zuletzt vereinbarten
+  Miete und der Mietrückstand am Jahresende je Mietverhältnis laut Mietkonto, mit Summe. Selbst genutzte Tage zählen
+  nicht als Leerstand, Zimmer stehen unter ihrer Wohnung, wie in der Belegung. Die Schätzung geht in keine Steuerzahl
+  ein. Zum Ansehen, Drucken und als CSV ([#1108](https://github.com/speedone/mietfuchs/issues/1108)).
+- Auswertung „Miete im Verlauf“ (Seite „Auswertungen“, unter „Wo ist Luft bei der Miete?“): je Wohnung die Kaltmiete und
+  die Kaltmiete je m² am 1. Januar jedes Jahres und heute, als Diagramm und Tabelle, mit Tag und Art der letzten Änderung
+  (Staffel, Index, Erhöhung nach § 558 BGB, Neuvermietung) und dem Abstand der Wohnungen je m²; Zimmer werden nur mit
+  Zimmern verglichen. Ein Tag ohne Mietverhältnis bleibt leer. Zum Drucken und als CSV
+  ([#1107](https://github.com/speedone/mietfuchs/issues/1107)).
+- Auswertung „Betriebskosten je m² im Verlauf“ (Seite „Auswertungen“, unter „Was kostet mein Haus?“): je
+  Abrechnungszeitraum des Objekts die Kosten je Kostenart und je m² Wohnfläche der Abrechnungseinheit (mit Leerstand und
+  selbst genutzten Wohnungen), die Veränderung zum Zeitraum davor in Prozent, Heizung und Warmwasser sowie nicht
+  umlagefähige Kosten getrennt; die Summe jedes Zeitraums gleicht den Gesamtkosten der Abrechnung, ein abgeschlossener
+  Zeitraum zeigt seinen Stand. Mit Diagramm, zum Drucken und als CSV. Zeiträume, die vor dieser Version abgeschlossen
+  wurden, zeigen die Beträge ohne €/m², denn ihre Fläche wurde nicht gespeichert
+  ([#1101](https://github.com/speedone/mietfuchs/issues/1101)).
+- Auswertung „Überschuss je Objekt über die Jahre“ (Seite „Auswertungen“, unter „Steuer“): je Kalenderjahr Einnahmen,
+  Werbungskosten und Überschuss nach Anlage V mit der Veränderung zum Vorjahr, für das gewählte Objekt oder ab zwei
+  Objekten für alle zusammen, als Diagramm und Tabelle, zum Drucken und als CSV-Datei, je Jahr mit dem Weg zur Seite
+  Steuer dieses Jahres. Die Zahlen sind genau die der
+  Seite Steuer im jeweiligen Jahr; Kaufpreis und Finanzierung fließen nicht ein, es ist keine Rendite
+  ([#1100](https://github.com/speedone/mietfuchs/issues/1100)).
+
 ### Behoben
 
 - Globale Suche: Jedes Objekt stand dreimal und jede Wohnung zweimal unter den Treffern, und die Zahl der Treffer war
   entsprechend zu hoch. Jetzt steht jedes genau einmal da
   ([#1120](https://github.com/speedone/mietfuchs/issues/1120)).
+- Umzug ins Programmfenster: Zog der Datenordner um, während Mietfuchs im Hintergrund aufräumte, konnte im alten Ordner
+  noch eine Datei aus dem Papierkorb entfernt oder eine neue Vorversion der Datenbank abgelegt werden. Jetzt ruht dort
+  alles, sobald der Umzug vermerkt ist ([#1123](https://github.com/speedone/mietfuchs/issues/1123)).
+- Belegung der Einheiten und Spalte „Stand“ der Wohnungen in den Stammdaten: Ein Zimmer ohne eigenes Mietverhältnis
+  stand als „frei“ da, obwohl seine Wohnung als Ganze
+  vermietet oder selbst genutzt ist. Es heißt jetzt „mit der Wohnung vermietet“ bzw. „mit der Wohnung selbst genutzt“
+  und erscheint nicht mehr unter „Nur freie“ ([#1108](https://github.com/speedone/mietfuchs/issues/1108)).
 
 ## [0.27.0] – 2026-12-21
 

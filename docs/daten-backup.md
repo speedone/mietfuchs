@@ -119,7 +119,7 @@ nächsten Abschnitt, welche Umgebungsvariablen unter
 
 ## Exporte und ihre Form
 
-Mietfuchs gibt Daten an sieben Stellen als Datei heraus, die du mit anderen Programmen weiterverarbeiten
+Mietfuchs gibt Daten an dreizehn Stellen als Datei heraus, die du mit anderen Programmen weiterverarbeiten
 kannst. Für sie gilt die Zusage „Exportformate ändern sich nicht ohne Vorwarnung“; alles andere, was
 Mietfuchs speichert oder druckt (PDF, Belegmappe, die Dateien im Datenordner), ist kein Exportformat.
 Das Backup-ZIP fällt unter die Zusage zu den Daten.
@@ -239,6 +239,39 @@ alles Übrige (auch Grundsteuer und Versicherung). `davon aus Arbeiten` zählt P
 Arbeit verknüpft sind. Eine Zeile je Wohnung, dann `Ganzes Haus`, zuletzt `Summe <Jahr>`. Die Datei heißt
 `Kosten je Wohnung <Jahr>.csv`. Neue Spalten kommen nur am Ende dazu.
 
+### Leerstand und Mietausfall als CSV (Seite „Auswertungen“, „Leerstand und Mietausfall“, „Als CSV exportieren“)
+
+Je Objekt und Kalenderjahr, wie das Fenster es zeigt. Die Spalten:
+
+`Jahr;Objekt;Art;Einheit;Mieter;Leerstand (Tage);Leerstand (Monate);Zeiträume;Zuletzt vereinbarte Kaltmiete (EUR);Entgangene Kaltmiete, Schätzung (EUR);Mietrückstand laut Mietkonto (EUR);Hinweis`
+
+`Art` ist `Leerstand` (eine Zeile je Einheit, Zimmer nach ihrer Wohnung), `Rückstand` (je Mietverhältnis mit mahnfähigem
+Rückstand laut Mietkonto des Jahres, Stand am Tag des Exports, wie die Seite Mietkonto) oder `Summe` (am Ende). `Leerstand (Monate)` mit einer Nachkommastelle, Tage mal 12
+durch die Tage des Jahres; `Zeiträume` die freien Tage als `TT.MM.JJJJ bis TT.MM.JJJJ`, durch Komma getrennt. Die
+entgangene Kaltmiete ist eine Schätzung zur zuletzt vereinbarten Kaltmiete und keine Zahl der Steuer. Die Datei heißt
+`leerstand-und-mietausfall-<Objekt>-<Jahr>.csv`. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` ist
+Anzeige und nicht Teil der Zusage.
+
+### Instandhaltung als CSV (Seite „Auswertungen“, „Instandhaltung je Objekt“, „Als CSV exportieren“)
+
+Für das gewählte Objekt je Kalenderjahr die Erhaltung aus „Kosten je Wohnung“ (Spalte `Erhaltung und Reparatur`, im Jahr
+der Zahlung, nach Fläche wird nichts verteilt), je Einheit und zusammen. Die Spalten:
+
+`Jahr;Einheit;Fläche (m²);Erhaltung (EUR);davon aus Arbeiten (EUR);je m² (EUR);Werbungskosten Erhaltung (EUR);Arbeiten;Hinweis`
+
+Gezählt werden alle nicht umlagefähigen Kosten, auch Verwaltung und Zinsen, denn Mietfuchs kann sie nicht von Reparaturen
+trennen; eine als Betriebskosten gebuchte Wartung steht ohne Betrag. Je Jahr eine Zeile je Wohnung, dann `Ganzes Haus` und
+`Summe`. `Fläche` ist die heutige: eine Wohnung mit Zimmern ohne deren Fläche (die Zimmer haben eigene Zeilen), `Ganzes
+Haus` und `Summe` die aller Wohnungen, anders als bei „Betriebskosten je m²“, das je Zeitraum die Fläche der Abrechnung
+nimmt. `je m²` ist der Betrag durch die Fläche der Zeile, leer ohne Fläche. `Werbungskosten Erhaltung` steht nur in der Zeile `Summe`: die abziehbaren
+Werbungskosten der Erhaltung laut Seite Steuer; weichen sie ab, nennt `Hinweis` den Grund (selbst genutzt, verbilligte
+Vermietung, nach § 82b EStDV verteilt). `Arbeiten` nennt die eingetragenen Arbeiten (Art, Tag, Ausführender), eine ohne
+Betrag mit dem Grund. Ein Jahr, das sich nicht rechnen lässt, steht nur als `Summe` mit dem Grund in `Hinweis`. Am Ende
+das Mittel der letzten fünf Kalenderjahre vor dem laufenden (`Mittel <von>-<bis>`) je Einheit und `Summe`, eine
+Obergrenze und keine Empfehlung für eine Rücklage; ein Jahr mit Fehler darin und Jahre nach der Archivierung zählen nicht,
+`Hinweis` nennt sie. Die Datei heißt `instandhaltung-<Objekt>.csv`. Neue Spalten kommen nur
+am Ende dazu; der Wortlaut in `Arbeiten` und `Hinweis` ist Anzeige und nicht Teil der Zusage.
+
 ### Müllmeldung als CSV (Seite Stammdaten, Reiter „Wohnungen“, oben rechts „Müllmeldung …“, „Als CSV exportieren“)
 
 Je Objekt und Jahr die Personen jeder Einheit an zwölf Zähltagen, gruppiert nach Eingang. Die Spalten:
@@ -249,6 +282,67 @@ Eine Zeile je Einheit mit der Personenzahl als ganzer Zahl je Monat (0, wenn nie
 dem Grund, etwa `frei: 01.2025 bis 03.2025` oder `Personenzahl fehlt: 05.2025`. Unter den Einheiten eines Eingangs steht eine Zeile
 `Summe Eingang`, am Ende `Alle Eingänge` mit `Summe gesamt`. Die Datei heißt `muellmeldung-<Objekt>-<Jahr>.csv`.
 Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Vermerk` ist Anzeige und nicht Teil der Zusage.
+
+### Überschuss je Jahr als CSV (Seite „Auswertungen“, „Überschuss je Objekt über die Jahre“, „Als CSV exportieren“)
+
+Je Kalenderjahr mit Vermietung die Zahlen der Seite Steuer (Anlage V) für ein Objekt oder die Summe aller Objekte, wie das
+Fenster sie zeigt, ab dem ersten Jahr mit einem Betrag. Die Spalten:
+
+`Jahr;Objekt;Einnahmen (EUR);Werbungskosten (EUR);Überschuss (EUR);Veränderung zum Vorjahr (EUR);Veränderung zum Vorjahr (%);Hinweis`
+
+`Einnahmen` nach Zeile 32, `Werbungskosten` die abziehbaren, `Überschuss` die Differenz. Die Veränderung steht nur, wenn
+das unmittelbar vorige Jahr eine Zeile hat; die Prozentangabe mit einer Nachkommastelle, bezogen auf den Betrag des
+Vorjahres, und nur, wenn er nicht 0 ist. `Objekt` ist der Name des Objekts oder `Alle Objekte`. Ein Jahr, dessen Bericht
+nicht zu rechnen ist, steht ohne Beträge mit dem Grund in `Hinweis`; in der Summe aller Objekte nennt `Hinweis` die
+Objekte, die darin fehlen. Die Datei heißt `ueberschuss-je-jahr-<Objekt oder alle-Objekte>.csv`. Neue Spalten kommen nur
+am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige und nicht Teil der Zusage.
+
+### Betriebskosten je m² als CSV (Seite „Auswertungen“, „Betriebskosten je m² im Verlauf“, „Als CSV exportieren“)
+
+Je Abrechnungszeitraum des gewählten Objekts die Kosten der Abrechnung, wie das Fenster sie zeigt, ältester Zeitraum
+zuerst. Die Spalten:
+
+`Zeitraum;von;bis;Stand;Teil;Kostenart;Betrag (EUR);Fläche (m²);je m² (EUR);Veränderung zum vorigen Zeitraum (%);Hinweis`
+
+Je Zeitraum eine Zeile je Kostenart, dann die Summen der Teile (`Kostenart` ist `Summe`) und zuletzt `Gesamtkosten`
+(gleich der Kachel „Gesamtkosten“ der Seite Abrechnung). `von` und `bis` sind `JJJJ-MM-TT`, `Stand` ist `abgeschlossen`,
+`offen` oder `läuft noch`. `Teil` ist `Betriebskosten`, `Heizung und Warmwasser`, `Nicht umlagefähig`, `Ausgleich zur
+Abrechnung` oder `Gesamtkosten`. `Fläche (m²)` ist die Fläche, nach der die Abrechnung nach Wohnfläche verteilt, bei einem
+abgeschlossenen Zeitraum die mit dem Abschluss gespeicherte; ohne sie (Abschluss vor dieser Auswertung, keine Wohnfläche)
+bleibt sie leer. `je m² (EUR)` steht nur bei den Betriebskosten. Die Veränderung mit einer Nachkommastelle steht nur
+gegenüber dem unmittelbar vorigen, gleich langen Zeitraum und nicht bei einem, der noch läuft; bei der Summe der
+Betriebskosten ist es die des Betrags je m². Ein Zeitraum, der sich nicht rechnen lässt, steht in einer Zeile ohne Beträge mit
+dem Grund in `Hinweis`. Die Datei heißt `betriebskosten-je-m2-<Objekt>.csv`. Neue Spalten kommen nur am Ende dazu; der
+Wortlaut in `Hinweis` ist Anzeige und nicht Teil der Zusage.
+
+### Miete im Verlauf als CSV (Seite Auswertungen, Kachel „Miete im Verlauf“, „Als CSV exportieren“)
+
+Je Objekt die Kaltmiete jeder Wohnung am 1. Januar jedes Jahres und heute. Die Spalten:
+
+`Einheit;Zimmer;Fläche (m²);Stichtag;Mieter;Kaltmiete (EUR);Kaltmiete je m² (EUR);Inklusivmiete;Letzte Änderung;Art der letzten Änderung`
+
+Eine Zeile je Wohnung und Stichtag, an dem sie vermietet war (Stichtag als `TT.MM.JJJJ`); an einem Tag ohne
+Mietverhältnis fehlt die Zeile, es gibt keine Zeile mit 0. `Zimmer` und `Inklusivmiete` sind `ja` oder `nein`. Ohne
+eingetragene Stufe der Kaltmiete bleiben die beiden Beträge leer. `Letzte Änderung` und ihre Art stehen nur in der Zeile
+von heute. Bei einem archivierten Objekt endet die Datei am Tag des Übergangs: Er ist der letzte Stichtag, statt heute. Der Abstand der Wohnungen je m² steht nur in der Ansicht. Die Datei heißt `miete-im-verlauf-<Objekt>.csv`.
+Neue Spalten kommen nur am Ende dazu; der Wortlaut der Art ist Anzeige und nicht Teil der Zusage.
+
+### Ergebnisse der Abrechnungen über die Jahre als CSV (Seite Auswertungen, Kachel „Ergebnisse der Abrechnungen über die Jahre“, „Als CSV exportieren“)
+
+Je Objekt und Abrechnungszeitraum das Ergebnis jedes Mietverhältnisses, wie es die Übersicht „Ergebnis je Mieter“ des
+Zeitraums zeigt. Die Spalten:
+
+`Zeitraum;Zeitraum von;Zeitraum bis;Stand;Mietverhältnis-Kennung;Mieter;Wohnung;Kosten (EUR);Vorauszahlungen (EUR);Ergebnis Betriebskosten (EUR);Ergebnis Heizkosten (EUR);Ergebnis (EUR);Vorauszahlung je Monat (EUR);Deckung durch Vorauszahlungen (%);Hinweis`
+
+Je Zeitraum eine Zeile je Mietverhältnis, dann eine Zeile `Summe` ohne Kennung mit der Deckung (Vorauszahlungen geteilt
+durch Kosten, eine Nachkommastelle). Das Ergebnis trägt das Vorzeichen der Abrechnung: positiv ein Guthaben, negativ eine
+Nachzahlung. `Stand` ist `versendet`, `abgeschlossen`, `vorläufig` (nicht abgeschlossen) oder `läuft noch`. Ohne Ergebnis
+(Zeitraum läuft, keine Kosten, ohne Abrechnung) bleiben die Beträge leer, der Grund steht im `Hinweis`. Ergäbe die heutige Rechnung
+für einen Abschluss andere Beträge, sagt es der `Hinweis` der Zeile `Summe` wie die Übersicht „Ergebnis je Mieter“. `Vorauszahlung je
+Monat` ist bei einer abgeschlossenen Abrechnung die bisherige Rate laut Anschreiben, wenn es eine Anpassung ankündigte, sonst
+die Rate laut heutiger Staffel (Betriebs- und Heizkosten zusammen) im letzten Monat des Zeitraums. Die Datei heißt
+`ergebnisse-ueber-die-jahre-<Objekt>.csv`. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige und
+nicht Teil der Zusage.
 
 ### Belege für die Steuer (Seiten Steuer und Unterlagen, ZIP)
 

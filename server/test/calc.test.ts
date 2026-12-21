@@ -2283,6 +2283,35 @@ test('Invariante: Mieteranteile + Vermieteranteil ergeben die Gesamtkosten, je P
   }
 })
 
+// #1101: Die Fläche, die die Abrechnung für die Auswertung „Betriebskosten je m²“ nennt (`areaBasisM2`), ist der Nenner des
+// Flächenschlüssels: unabhängig nachgerechnet als Summe der Flächen aller Einheiten der Abrechnungseinheit (vermietet oder
+// selbst genutzt, mit Leerstand; die Zufallsbestände haben keinen Nutzungswechsel), und jeder Anteil nach Wohnfläche ist
+// Betrag × Fläche der Wohnung × Tage / Tage des Zeitraums / diese Fläche, auf einen Cent genau.
+test('Invariante (#1101): die Fläche der Verteilbasis ist der Nenner des Flächenschlüssels', () => {
+  const rnd = makeRng(1101)
+  let checkedRows = 0
+  for (let i = 0; i < 1000; i++) {
+    const db = randomDb(rnd)
+    const s = computeSettlement(snapshotFromDb(db, 2025))
+    const oracle = db.units.filter((u) => u.participates || u.selfUsed).reduce((a, u) => a + (u.areaM2 || 0), 0)
+    const area = s.areaBasisM2 ?? assert.fail(`Fall ${i}: keine Fläche`)
+    assert.ok(Math.abs(area - oracle) < 1e-9, `Fall ${i}: ${area} statt ${oracle}`)
+    for (const st of s.statements) {
+      const unit = db.units.find((u) => u.id === st.unitId) ?? assert.fail(`Fall ${i}: keine Wohnung ${st.unitId}`)
+      for (const r of st.rows.filter((x) => x.key === 'area' && x.shareCents !== 0 && !x.kind)) {
+        const item = db.costItems.find((c) => c.id === r.costItemId) ?? assert.fail(`Fall ${i}: keine Position ${r.costItemId}`)
+        const expected = (item.amountCents * (unit.areaM2 || 0) * st.days) / s.daysInYear / area
+        assert.ok(Math.abs(r.shareCents - expected) < 1, `Fall ${i}, ${item.id}, ${st.tenancyId}: ${r.shareCents} statt ${expected.toFixed(3)}`)
+        assert.match(r.basisText ?? '', new RegExp(` von ${fmtNumOf(area)} m²`), `Fall ${i}: der Rechenweg nennt dieselbe Fläche`)
+        checkedRows++
+      }
+    }
+  }
+  assert.ok(checkedRows > 100, `zu wenige Zeilen nach Wohnfläche geprüft (${checkedRows})`)
+})
+// Als Teil eines regulären Ausdrucks: jedes Sonderzeichen maskiert, nicht nur der Tausenderpunkt (CodeQL).
+const fmtNumOf = (n: number): string => new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 }).format(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
 // Unabhängiges Orakel nach Tagen für den Vorwegabzug (#1015, Durchsicht M1), ohne Code aus calc.ts: Eine Einheit gehört an
 // ihren Tagen als Gewerbe zur Gewerbegruppe, an den übrigen zum Rest. Kein Mieter trägt einen Teil einer Gruppe, wenn seine
 // Einheit an keinem seiner Tage dazugehört. Nach Fläche und Einheiten rechnet das Orakel den Anteil selbst: Vorwegabzug ×

@@ -141,6 +141,19 @@ test('Durchsicht K1: Beginnt ein Wiederherstellen, während die Vorversion warte
   })
 })
 
+test('#1123: Entsteht der Vermerk „umgezogen“ während des VACUUM, wird die fertige Vorversion verworfen', async () => {
+  await withStockDb(async (opened, dir) => {
+    let moved = false
+    const name = await createPriorVersion(opened, dir, new Date('2026-10-23T08:00:00Z'), {
+      skip: () => moved,
+      afterSnapshot: () => { moved = true },
+    })
+    assert.equal(name, null)
+    assert.deepEqual(listPriorVersions(dir), [])
+    assert.deepEqual(fs.readdirSync(path.join(dir, PRIOR_DIR)), [], 'keine Zwischendatei bleibt liegen')
+  })
+})
+
 test('Durchsicht K4/K8: Ist die neue Vorversion nicht unversehrt, wird sie verworfen und nichts rotiert', async () => {
   await withStockDb(async (opened, dir) => {
     fs.mkdirSync(path.join(dir, PRIOR_DIR))

@@ -100,13 +100,13 @@ test('Seitenleiste: Laufend, Jahresabschluss, Haus & Verträge, Einstellungen un
   expect(NAV.map((g) => g.items.map((i) => i.id))).toEqual([
     ['cockpit'],
     ['eingang', 'zaehler', 'kosten', 'mietkonto'],
-    ['heizkosten', 'abrechnung', 'steuer'],
+    ['heizkosten', 'abrechnung', 'steuer', 'auswertungen'],
     ['stammdaten', 'unterlagen', 'wartung'],
     ['einstellungen', 'hilfe'],
   ])
   expect(pageLabel('zaehler')).toBe('Zähler')
-  // Zwölf Einträge, mit Heizkosten dreizehn
-  expect(navFor(false).flatMap((g) => g.items)).toHaveLength(12)
+  // Dreizehn Einträge (seit #1099 mit „Auswertungen“), mit Heizkosten vierzehn
+  expect(navFor(false).flatMap((g) => g.items)).toHaveLength(13)
   for (const item of NAV.flatMap((g) => g.items)) expect(NAV_ICONS, item.id).toContain(item.icon)
-  expect(new Set(NAV.flatMap((g) => g.items.map((i) => i.icon))).size).toBe(13)
+  expect(new Set(NAV.flatMap((g) => g.items.map((i) => i.icon))).size).toBe(14)
 })

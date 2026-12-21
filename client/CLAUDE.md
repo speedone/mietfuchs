@@ -106,6 +106,66 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   unteren Leiste am Handy. Am Eingang die Zahl aus `useInboxCounts` ([useInboxCounts.ts](src/useInboxCounts.ts), dieselbe
   wie im Verweis der Seite Kosten und am Eingang, `inboxOpen`), in App.tsx außerhalb des Fragments, neu gefragt bei jedem
   Seitenwechsel und sobald ein Eintrag der Warteschlange fertig ist; Name für Vorleser „Eingang, 2 offen“.
+- **Seite „Auswertungen“** (#1099, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md,
+  [pages/Auswertungen.tsx](src/pages/Auswertungen.tsx)): ein Wegweiser im Jahresabschluss, rechnet und lädt nichts.
+  Kacheln aus dem Verzeichnis [reports.ts](src/reports.ts) (`REPORT_GROUPS`, `REPORTS`, `reportSections`): `link` springt
+  mit `target` und `focus` in die vorhandene Ansicht (Knopf „Zu {Seite · Reiter} →“, `whereOf`), `fits` lässt eine Kachel
+  weg oder nennt den Grund statt des Knopfs. Fenster öffnet das Sprungziel `{ kind: 'drawer', drawer }` (`useDrawerTarget`
+  in focus.ts; Stammdaten über die Knöpfe, Abrechnung über `TenantOverviewJump`), die Mietrückstände
+  `{ kind: 'section', section: 'rentArrears' }` (Cockpit zeigt „Alle Objekte“ über `showAll`, ohne die gemerkte Wahl).
+  Eine neue Auswertung ist ein Eintrag `report` plus Baustein in `REPORT_VIEWS` ([reportViews.tsx](src/reportViews.tsx)),
+  der sein eigenes Seitenfenster zeichnet; ohne Gruppe unter „Neue Auswertungen“, das ohne Eintrag fehlt.
+  **„Überschuss je Objekt über die Jahre“** (#1100, `surplus`, Gruppe `steuer`,
+  [SurplusYearsDrawer.tsx](src/components/SurplusYearsDrawer.tsx), Logik in [surplusView.ts](src/surplusView.ts) und
+  shared/surplusYears.ts): lädt `GET /api/tax/overview/years` einmal (installationsweit) und wählt nur aus, „Objekte“
+  ab zwei nicht archivierten; je Jahr Einnahmen, Werbungskosten, Überschuss, Veränderung zum gezeigten Vorjahr (Betrag,
+  darunter Prozent nur bei einem Vorjahr ungleich 0), ein Jahr mit Fehler als Satz; führende Jahre ohne Betrag lässt der
+  Server weg. Je Jahr „Steuer {Jahr} ansehen“ (`useSwitchCalendarYear`, dann Seite Steuer; bei allen Objekten mit
+  Sprungziel `section`/`taxOverview` auf die Karte „Alle Objekte {Jahr}“, Steuer.tsx nimmt dafür `focus`). `Chart` gruppiert mit eigener Tabelle
+  (`table`), Druck als Blatt `print-surplus` (tenant-overview.css, Fall `ueberschuss-je-jahr` in
+  scripts/print-width-views.mjs), CSV vom Server.
+- **Betriebskosten je m² im Verlauf** (#1101, [CostPerAreaDrawer.tsx](src/components/CostPerAreaDrawer.tsx), Zeilen und
+  Texte in [costPerAreaView.ts](src/costPerAreaView.ts)): Baustein `costPerM2` in `REPORT_VIEWS`, Kachel unter „Was kostet
+  mein Haus?“ (ab einer Wohnung). Lädt `GET /api/cost-per-area` (Server: server/src/CLAUDE.md), rechnet nichts: Diagramm
+  der Betriebskosten je m² (`Chart`, nur Zeiträume mit Fläche), Tabelle je Zeitraum (Veränderung als zweite Zeile unter
+  dem Betrag, als eigene Spalten passte das Blatt nicht), Tabelle je Kostenart, Gründe je Zeitraum als Zeile darunter
+  (`periodNotes` in shared/costPerArea.ts, dieselben wie in der CSV: ohne Fläche, Einheiten ohne Wohnfläche, ohne Vergleich,
+  getrennte Heizung, „Ausgleich zur Abrechnung“). Ein laufender Zeitraum heißt „läuft noch“ und hat keine Veränderung in
+  Prozent; Rumpf und laufender Zeitraum stehen in der Beschriftung des Diagramms, der Wechsel zur getrennten Heizung als Satz
+  darunter. Im Druck zeigt die Tabelle je Kostenart die letzten `PRINT_CATEGORY_PERIODS` (6) Zeiträume mit Satz.
+  Drucken als Portal (`print-cost-per-area` in tenant-overview.css, A4 quer, Fall `betriebskosten-je-m2` in
+  scripts/print-width-views.mjs), CSV vom Server. Primärknopf „Drucken“ (Ausnahme in S16).
+- **Miete im Verlauf** (#1107, [RentHistoryDrawer.tsx](src/components/RentHistoryDrawer.tsx), Texte und Zeilen in
+  [rentHistoryView.ts](src/rentHistoryView.ts)): Baustein `rentHistory` in `REPORT_VIEWS`, Kachel unter „Wo ist Luft bei
+  der Miete?“ (ab einem Mietverhältnis). Lädt `GET /api/rent-history` (Server: server/src/CLAUDE.md), rechnet nichts:
+  Linien je Wohnung der Kaltmiete je m² (`Chart` `line`; eine Lücke ist `null`, die Linie bricht ab, kein Punkt, keine
+  Zahl), darunter eine Tabelle (`stacked`, je Stichtag Miete, je m², Mieter; Lücke leer, nie 0; letzte Änderung; Zeilen
+  „Abstand je m²“ für Wohnungen und Zimmer getrennt). Sie ist zugleich die Tabelle des Diagramms (`table` an `Chart`, wie
+  #1100), damit keine zweite dasteht. Spaltenkopf das Jahr (`columnHead`), Beschriftung der Zelle der Tag (`columnLabel`).
+  Im Druck nur die letzten fünf Jahre und heute (`printedReport`, mit Satz): Die Prüfung der Druckbreite misst auch ein
+  Blatt quer an 186 mm, zehn Jahre ragten hinaus. Drucken als Portal (`print-rent-history` in tenant-overview.css, A4 quer, Fall
+  `miete-im-verlauf` in scripts/print-width-views.mjs), CSV vom Server. Primärknopf „Drucken“ (Ausnahme in S16).
+- **Ergebnisse der Abrechnungen über die Jahre** (#1109, [ResultHistoryDrawer.tsx](src/components/ResultHistoryDrawer.tsx),
+  Texte und Zeilen in [resultHistoryView.ts](src/resultHistoryView.ts)): Baustein `resultHistory` in `REPORT_VIEWS`, Kachel
+  unter „Was ergibt die Abrechnung?“ (ab einem Mietverhältnis), bewusst anders benannt als „Nachzahlungen und Guthaben aus
+  Abrechnungen“ (offene Posten im Mietkonto, bleibt). Lädt `GET /api/result-history` (Server: server/src/CLAUDE.md),
+  rechnet nichts: Balken Nachzahlungen und Guthaben je Zeitraum mit Ergebnis (`Chart` `grouped`), dessen Tabelle die
+  Summen je Zeitraum mit Stand („vorläufig“, „läuft noch“) und Deckung ist (`table` an `Chart`, wie #1100); darunter je
+  Mieter mit Hinweis (`TextNotice`, Tatsache und § 560 Abs. 4 BGB bzw. bei Gewerbe „nach Ihrem Vertrag“, kein Rat) und die Tabelle je Mieter (`stacked`, je
+  Zeitraum das Ergebnis in Worten über `resultText`, Betriebs- und Heizkosten darunter nur mit Heizkostenzeile, ohne Ergebnis
+  der Grund, Lücke leer; Nachzahlung über einer Monatsvorauszahlung fett und in Worten). Im Druck die Tabelle je Mieter nur
+  mit den letzten fünf Zeiträumen (`printedReport`, mit Satz). Drucken als Portal (`print-result-history` in
+  tenant-overview.css, A4 quer, Fall `ergebnisse-ueber-die-jahre` in scripts/print-width-views.mjs), CSV vom Server.
+  Primärknopf „Drucken“ (Ausnahme in S16).
+- **Instandhaltung je Objekt** (#1110, [MaintenanceHistoryDrawer.tsx](src/components/MaintenanceHistoryDrawer.tsx), Texte
+  und Zeilen in [maintenanceHistoryView.ts](src/maintenanceHistoryView.ts)): Baustein `maintenance` in `REPORT_VIEWS`,
+  Kachel unter „Was kostet mein Haus?“ (ab einer Wohnung). Lädt `GET /api/maintenance-history` (Server: server/src/CLAUDE.md),
+  rechnet nichts: `Chart` gestapelt je Jahr (einer Wohnung zugeordnet, ganzes Haus), Tabelle je Jahr mit Werbungskosten
+  und Satz zur Abweichung (`taxNote`), das Mittel als Satz (Obergrenze, auch Verwaltung; übersprungene Jahre, Archivierung, heutige Fläche) ohne Empfehlung einer Höhe, Tabelle je Einheit (Spalte je Jahr,
+  Mittel, je m²), je Jahr ein `<details>` mit Arbeiten und Positionen, Arbeiten ohne Betrag mit Grund. Ein Jahr mit Fehler
+  bleibt leer, nie 0. Drucken als Portal (`print-maintenance-history` in tenant-overview.css, A4 quer, je Einheit die
+  letzten acht Jahre mit Satz, Fall `instandhaltung` in scripts/print-width-views.mjs), CSV vom Server. Primärknopf
+  „Drucken“ (Ausnahme in S16).
 - **Text-Regeln** (#991, Schritt 7, Konzept Abschnitt 4): Der Satz direkt unter der Überschrift einer Karte ist eine
   Zeile, höchstens 140 Zeichen Text (Wächter S37 in uiRules.test.ts, gemessen ohne `{…}` und ohne den Inhalt eines ⓘ).
   Was darüber hinaus erklärt, steht hinter ⓘ ([InfoTip.tsx](src/components/InfoTip.tsx)), darunter in der Karte oder im
@@ -665,6 +725,18 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   belegt“ nennt (weitere Regeln, Durchsicht S2 bis S6, im Kopf von occupancy.ts). Mieter je Einheit über `DisclosureButton`
   (`describedBy` auf den Namen der Einheit), Kaltmiete heute, am Ende bzw. zu Beginn. Ein Objekt, das sich nicht laden
   lässt, steht mit seinem Satz da, die übrigen bleiben.
+  **Eine Regel mit dem Leerstand** (#1108): Belegung am Tag (`runningOn`, `ownUseOn`, `flatStateOn`, `unitTree`) und
+  `rentIn` stehen in shared/occupancy.ts; occupancy.ts liest sie, server/src/vacancy.ts zählt damit je Tag. Wer die Regel
+  ändert, ändert beide. Ein Zimmer ohne eigenes Mietverhältnis ist mit seiner Wohnung belegt, wenn sie als Ganze vermietet
+  (`withFlat`, „mit der Wohnung vermietet“) oder selbst genutzt ist (`roomStateOn`).
+- **„Leerstand und Mietausfall“** (#1108, Seite „Auswertungen“, `vacancy`, Gruppe `belegung`, ab einer Wohnung;
+  [VacancyDrawer.tsx](src/components/VacancyDrawer.tsx), Texte in [vacancyView.ts](src/vacancyView.ts), Typen in
+  shared/vacancy.ts): lädt `GET /api/vacancy/{Jahr}?property=` für das gewählte Objekt, Jahr im Fenster (`YearField`,
+  Start beim gewählten Kalenderjahr, sonst Vorjahr; ein künftiges lädt nicht). Tabelle je Einheit (Zimmer eingerückt
+  unter ihrer Wohnung) mit freien Tagen und Monaten, Zeiträumen, zuletzt vereinbarter Kaltmiete und der Schätzung, dazu
+  der Rückstand laut Mietkonto des Jahres (Stand heute) je Mietverhältnis; eine Inklusivmiete als Grundlage heißt so.
+  Ein Ergebnis steht nur, solange es zum Jahr im Feld passt. Rechnet nichts; Druck als Blatt `print-vacancy` (tenant-overview.css,
+  Fall `leerstand` in scripts/print-width-views.mjs), CSV vom Server.
 - **Mieterhöhungen im Überblick** (#1067, [RentIncreaseOverviewDrawer.tsx](src/components/RentIncreaseOverviewDrawer.tsx), Texte
   und Filter in [rentIncreaseOverview.ts](src/rentIncreaseOverview.ts)): sekundär oben rechts im Reiter „Mietverhältnisse“
   (nur mit Mietverhältnis), Seitenfenster 1180 px mit Tabelle aus #1051 (`useTableView` `mieterhoehungen`; „Stand“ nach dem Mieter, ohne Ergebnis der Grund über drei Spalten nach `hasResult`/`whyText`, #1098; Umfang
@@ -906,7 +978,8 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   die Erinnerung ans Backup je einmal. Die Zeilen stehen nach Dringlichkeit (`sortByUrgency`: abgelaufene Frist, nicht
   lesbar, offene Frist, offene Punkte, Rest; dann die nächste Frist), was nichts offen hat, eingeklappt darunter
   (`splitQuiet`, „N Objekte ohne offene Punkte anzeigen“). Dazu „Mietrückstände“ (mahnfähiger Rückstand des Mietkontos je
-  Mietverhältnis, `arrearsOf` in [overviewExtras.ts](src/overviewExtras.ts), aus `/api/rentledger/{Jahr}` je Objekt) und
+  Mietverhältnis, `arrearsOf` in [overviewExtras.ts](src/overviewExtras.ts) über `ledgerArrears` aus shared/rentArrears.ts,
+  dieselbe Regel wie der Rückstand in „Leerstand und Mietausfall“, aus `/api/rentledger/{Jahr}` je Objekt) und
   „Belege im Eingang“ (je Objekt die Zahl des Eingangs, `inboxOpen`), beide in
   [OverviewExtraCards.tsx](src/components/OverviewExtraCards.tsx) mit eigenem Laden und einem Knopf, der in das Objekt
   wechselt und auf die Seite springt. **Keine zweite Regel**: Die Zeilen der Checkliste rechnet
@@ -1835,10 +1908,13 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   nehmen sie mit (scripts/CLAUDE.md). Wer einen Baustein ändert oder einen neuen baut, ergänzt ihn dort.
 - **Grafiken** (#801, E29): Für Grafiken gibt es nur den Baustein [components/Chart.tsx](src/components/Chart.tsx), ein
   eigenes SVG ohne Bibliothek: Balken gruppiert oder gestapelt (`kind` `grouped`/`stacked`) und Linie (`line`), Werte in
-  Cent, Achse über `format` (Vorgabe `fmtEuro`). Darunter steht **immer** eine Tabelle derselben Zahlen (`stacked`, gestapelt
+  Cent; `null` ist eine Lücke (#1107: Linie bricht ab, kein Punkt, kein Balken, leere Zelle), keine 0. Achse über `format`
+  (Vorgabe `fmtEuro`). Darunter steht **immer** eine Tabelle derselben Zahlen (`stacked`, gestapelt
   mit Summenspalte); sie trägt die Aussage für Vorleser, Druck und schmale Bildschirme, das SVG hat `role="img"` mit Titel
   und kurzer Zusammenfassung. Farben nur `--chart-1` bis `--chart-4` (hell und dunkel, S6 rechnet 3:1 gegen die Karte),
   Achsen und Balken `crispEdges`, gedruckt hell wie alles. Lange Beschriftungen kürzt `fitLabel` (voller Text im
   `<title>`), die Grafik skaliert über `viewBox` bis 266 px. Wer später eine Bibliothek will, setzt sie hinter dieselbe
-  Schnittstelle (`ChartProps`), ohne die Seiten zu ändern. Tests: Chart.test.tsx; Beispiel auf der Musterseite.
+  Schnittstelle (`ChartProps`), ohne die Seiten zu ändern. `table` ersetzt die vorgegebene Tabelle durch eine eigene
+  derselben Zahlen mit mehr Spalten (#1100: Veränderung zum Vorjahr, Jahre mit Fehler); sie muss jede Zahl der Grafik
+  nennen. Tests: Chart.test.tsx; Beispiel auf der Musterseite.
 - **Paragrafen** frei stehend mit Leerzeichen („§ 556 BGB“), Feldnamen wie „§35a-Lohn“ bleiben (S29).

@@ -561,7 +561,75 @@
     ]
    ]
   },
-  "frozenOffsets": {}
+  "frozenOffsets": {},
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 61240
+    },
+    {
+     "category": "Wasser/Abwasser",
+     "group": "operating",
+     "cents": 150000
+    },
+    {
+     "category": "Müllabfuhr",
+     "group": "operating",
+     "cents": 65000
+    },
+    {
+     "category": "Gartenpflege",
+     "group": "operating",
+     "cents": 138000
+    },
+    {
+     "category": "Beleuchtung/Allgemeinstrom",
+     "group": "operating",
+     "cents": 41890
+    },
+    {
+     "category": "Schornsteinfeger",
+     "group": "operating",
+     "cents": 9530
+    },
+    {
+     "category": "Sach- und Haftpflichtversicherung",
+     "group": "operating",
+     "cents": 128400
+    },
+    {
+     "category": "Hauswart",
+     "group": "operating",
+     "cents": 180000
+    },
+    {
+     "category": "Sonstige Betriebskosten",
+     "group": "operating",
+     "cents": 18500
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 480000
+    },
+    {
+     "category": "Nicht umlagefähig",
+     "group": "notAllocable",
+     "cents": 64000
+    }
+   ],
+   "operatingCents": 792560,
+   "heatingCents": 480000,
+   "notAllocableCents": 64000,
+   "balanceCents": 0,
+   "totalCents": 1336560,
+   "separateHeating": false
+  }
  },
  "0.18.1/closed_settlements/objekt-1/2025-01": {
   "frozenSettlementOf": {
@@ -1130,7 +1198,75 @@
     ]
    ]
   },
-  "frozenOffsets": {}
+  "frozenOffsets": {},
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 61240
+    },
+    {
+     "category": "Wasser/Abwasser",
+     "group": "operating",
+     "cents": 150000
+    },
+    {
+     "category": "Müllabfuhr",
+     "group": "operating",
+     "cents": 65000
+    },
+    {
+     "category": "Gartenpflege",
+     "group": "operating",
+     "cents": 138000
+    },
+    {
+     "category": "Beleuchtung/Allgemeinstrom",
+     "group": "operating",
+     "cents": 41890
+    },
+    {
+     "category": "Schornsteinfeger",
+     "group": "operating",
+     "cents": 9530
+    },
+    {
+     "category": "Sach- und Haftpflichtversicherung",
+     "group": "operating",
+     "cents": 128400
+    },
+    {
+     "category": "Hauswart",
+     "group": "operating",
+     "cents": 180000
+    },
+    {
+     "category": "Sonstige Betriebskosten",
+     "group": "operating",
+     "cents": 18500
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 480000
+    },
+    {
+     "category": "Nicht umlagefähig",
+     "group": "notAllocable",
+     "cents": 1264000
+    }
+   ],
+   "operatingCents": 792560,
+   "heatingCents": 480000,
+   "notAllocableCents": 1264000,
+   "balanceCents": 0,
+   "totalCents": 2536560,
+   "separateHeating": false
+  }
  },
  "0.19.0+heizung/closed_settlements/objekt-1/2024-01": {
   "frozenSettlementOf": {
@@ -1639,7 +1775,50 @@
     ]
    ]
   },
-  "frozenOffsets": {}
+  "frozenOffsets": {},
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 61200
+    },
+    {
+     "category": "Wasser/Abwasser",
+     "group": "operating",
+     "cents": 84600
+    },
+    {
+     "category": "Müllabfuhr",
+     "group": "operating",
+     "cents": 43800
+    },
+    {
+     "category": "Beleuchtung/Allgemeinstrom",
+     "group": "operating",
+     "cents": 82395
+    },
+    {
+     "category": "Sach- und Haftpflichtversicherung",
+     "group": "operating",
+     "cents": 52900
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 351555
+    }
+   ],
+   "operatingCents": 324895,
+   "heatingCents": 351555,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 676450,
+   "separateHeating": false
+  }
  },
  "0.19.0+heizung/closed_settlements/000000000000013f/2024-01": {
   "frozenSettlementOf": {
@@ -1925,7 +2104,25 @@
     ]
    ]
   },
-  "frozenOffsets": {}
+  "frozenOffsets": {},
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 58400
+    }
+   ],
+   "operatingCents": 58400,
+   "heatingCents": 0,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 58400,
+   "separateHeating": true
+  }
  },
  "0.19.0+heizung/closed_settlements/00000000000001bb/2024-01": {
   "frozenSettlementOf": {
@@ -2293,7 +2490,30 @@
     ]
    ]
   },
-  "frozenOffsets": {}
+  "frozenOffsets": {},
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 47300
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 228802
+    }
+   ],
+   "operatingCents": 47300,
+   "heatingCents": 228802,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 276102,
+   "separateHeating": false
+  }
  },
  "0.19.0+heizung/closed_settlement_history/objekt-1/2024-01": {
   "frozenSettlementOf": {
@@ -2802,7 +3022,50 @@
     ]
    ]
   },
-  "frozenOffsets": {}
+  "frozenOffsets": {},
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 61200
+    },
+    {
+     "category": "Wasser/Abwasser",
+     "group": "operating",
+     "cents": 84600
+    },
+    {
+     "category": "Müllabfuhr",
+     "group": "operating",
+     "cents": 43800
+    },
+    {
+     "category": "Beleuchtung/Allgemeinstrom",
+     "group": "operating",
+     "cents": 82395
+    },
+    {
+     "category": "Sach- und Haftpflichtversicherung",
+     "group": "operating",
+     "cents": 51600
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 351555
+    }
+   ],
+   "operatingCents": 323595,
+   "heatingCents": 351555,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 675150,
+   "separateHeating": false
+  }
  },
  "0.19.0+heizung/closed_heating_settlements/0000000000000149/2024-05": {
   "frozenSettlementOf": {
@@ -3102,7 +3365,25 @@
     ]
    ]
   },
-  "frozenOffsets": {}
+  "frozenOffsets": {},
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 254351
+    }
+   ],
+   "operatingCents": 0,
+   "heatingCents": 254351,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 254351,
+   "separateHeating": false
+  }
  },
  "0.21.0/closed_settlements/objekt-1/2025-01": {
   "frozenSettlementOf": {
@@ -3675,7 +3956,75 @@
     ]
    ]
   },
-  "frozenOffsets": {}
+  "frozenOffsets": {},
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 61240
+    },
+    {
+     "category": "Wasser/Abwasser",
+     "group": "operating",
+     "cents": 150000
+    },
+    {
+     "category": "Müllabfuhr",
+     "group": "operating",
+     "cents": 65000
+    },
+    {
+     "category": "Gartenpflege",
+     "group": "operating",
+     "cents": 138000
+    },
+    {
+     "category": "Beleuchtung/Allgemeinstrom",
+     "group": "operating",
+     "cents": 41890
+    },
+    {
+     "category": "Schornsteinfeger",
+     "group": "operating",
+     "cents": 9530
+    },
+    {
+     "category": "Sach- und Haftpflichtversicherung",
+     "group": "operating",
+     "cents": 128400
+    },
+    {
+     "category": "Hauswart",
+     "group": "operating",
+     "cents": 180000
+    },
+    {
+     "category": "Sonstige Betriebskosten",
+     "group": "operating",
+     "cents": 18500
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 480000
+    },
+    {
+     "category": "Nicht umlagefähig",
+     "group": "notAllocable",
+     "cents": 1264000
+    }
+   ],
+   "operatingCents": 792560,
+   "heatingCents": 480000,
+   "notAllocableCents": 1264000,
+   "balanceCents": 0,
+   "totalCents": 2536560,
+   "separateHeating": false
+  }
  },
  "0.21.0+heizung/closed_settlements/objekt-1/2024-01": {
   "frozenSettlementOf": {
@@ -4188,7 +4537,50 @@
     ]
    ]
   },
-  "frozenOffsets": {}
+  "frozenOffsets": {},
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 61200
+    },
+    {
+     "category": "Wasser/Abwasser",
+     "group": "operating",
+     "cents": 84600
+    },
+    {
+     "category": "Müllabfuhr",
+     "group": "operating",
+     "cents": 43800
+    },
+    {
+     "category": "Beleuchtung/Allgemeinstrom",
+     "group": "operating",
+     "cents": 82395
+    },
+    {
+     "category": "Sach- und Haftpflichtversicherung",
+     "group": "operating",
+     "cents": 52900
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 351555
+    }
+   ],
+   "operatingCents": 324895,
+   "heatingCents": 351555,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 676450,
+   "separateHeating": false
+  }
  },
  "0.21.0+heizung/closed_settlements/000000000000013f/2024-01": {
   "frozenSettlementOf": {
@@ -4476,7 +4868,25 @@
     ]
    ]
   },
-  "frozenOffsets": {}
+  "frozenOffsets": {},
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 58400
+    }
+   ],
+   "operatingCents": 58400,
+   "heatingCents": 0,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 58400,
+   "separateHeating": true
+  }
  },
  "0.21.0+heizung/closed_settlements/00000000000001bb/2024-01": {
   "frozenSettlementOf": {
@@ -4846,7 +5256,30 @@
     ]
    ]
   },
-  "frozenOffsets": {}
+  "frozenOffsets": {},
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 47300
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 228802
+    }
+   ],
+   "operatingCents": 47300,
+   "heatingCents": 228802,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 276102,
+   "separateHeating": false
+  }
  },
  "0.21.0+heizung/closed_settlement_history/objekt-1/2024-01": {
   "frozenSettlementOf": {
@@ -5359,7 +5792,50 @@
     ]
    ]
   },
-  "frozenOffsets": {}
+  "frozenOffsets": {},
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 61200
+    },
+    {
+     "category": "Wasser/Abwasser",
+     "group": "operating",
+     "cents": 84600
+    },
+    {
+     "category": "Müllabfuhr",
+     "group": "operating",
+     "cents": 43800
+    },
+    {
+     "category": "Beleuchtung/Allgemeinstrom",
+     "group": "operating",
+     "cents": 82395
+    },
+    {
+     "category": "Sach- und Haftpflichtversicherung",
+     "group": "operating",
+     "cents": 51600
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 351555
+    }
+   ],
+   "operatingCents": 323595,
+   "heatingCents": 351555,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 675150,
+   "separateHeating": false
+  }
  },
  "0.21.0+heizung/closed_heating_settlements/0000000000000149/2024-05": {
   "frozenSettlementOf": {
@@ -5661,7 +6137,25 @@
     ]
    ]
   },
-  "frozenOffsets": {}
+  "frozenOffsets": {},
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 254351
+    }
+   ],
+   "operatingCents": 0,
+   "heatingCents": 254351,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 254351,
+   "separateHeating": false
+  }
  },
  "0.22.0/closed_settlements/objekt-1/2025-01": {
   "frozenSettlementOf": {
@@ -6234,7 +6728,75 @@
     ]
    ]
   },
-  "frozenOffsets": {}
+  "frozenOffsets": {},
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 61240
+    },
+    {
+     "category": "Wasser/Abwasser",
+     "group": "operating",
+     "cents": 150000
+    },
+    {
+     "category": "Müllabfuhr",
+     "group": "operating",
+     "cents": 65000
+    },
+    {
+     "category": "Gartenpflege",
+     "group": "operating",
+     "cents": 138000
+    },
+    {
+     "category": "Beleuchtung/Allgemeinstrom",
+     "group": "operating",
+     "cents": 41890
+    },
+    {
+     "category": "Schornsteinfeger",
+     "group": "operating",
+     "cents": 9530
+    },
+    {
+     "category": "Sach- und Haftpflichtversicherung",
+     "group": "operating",
+     "cents": 128400
+    },
+    {
+     "category": "Hauswart",
+     "group": "operating",
+     "cents": 180000
+    },
+    {
+     "category": "Sonstige Betriebskosten",
+     "group": "operating",
+     "cents": 18500
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 480000
+    },
+    {
+     "category": "Nicht umlagefähig",
+     "group": "notAllocable",
+     "cents": 1264000
+    }
+   ],
+   "operatingCents": 792560,
+   "heatingCents": 480000,
+   "notAllocableCents": 1264000,
+   "balanceCents": 0,
+   "totalCents": 2536560,
+   "separateHeating": false
+  }
  },
  "0.22.0+heizung/closed_settlements/objekt-1/2024-01": {
   "frozenSettlementOf": {
@@ -6747,7 +7309,50 @@
     ]
    ]
   },
-  "frozenOffsets": {}
+  "frozenOffsets": {},
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 61200
+    },
+    {
+     "category": "Wasser/Abwasser",
+     "group": "operating",
+     "cents": 84600
+    },
+    {
+     "category": "Müllabfuhr",
+     "group": "operating",
+     "cents": 43800
+    },
+    {
+     "category": "Beleuchtung/Allgemeinstrom",
+     "group": "operating",
+     "cents": 82395
+    },
+    {
+     "category": "Sach- und Haftpflichtversicherung",
+     "group": "operating",
+     "cents": 52900
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 351555
+    }
+   ],
+   "operatingCents": 324895,
+   "heatingCents": 351555,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 676450,
+   "separateHeating": false
+  }
  },
  "0.22.0+heizung/closed_settlements/0000000000000143/2024-01": {
   "frozenSettlementOf": {
@@ -7035,7 +7640,25 @@
     ]
    ]
   },
-  "frozenOffsets": {}
+  "frozenOffsets": {},
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 58400
+    }
+   ],
+   "operatingCents": 58400,
+   "heatingCents": 0,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 58400,
+   "separateHeating": true
+  }
  },
  "0.22.0+heizung/closed_settlements/00000000000001c3/2024-01": {
   "frozenSettlementOf": {
@@ -7405,7 +8028,30 @@
     ]
    ]
   },
-  "frozenOffsets": {}
+  "frozenOffsets": {},
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 47300
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 228802
+    }
+   ],
+   "operatingCents": 47300,
+   "heatingCents": 228802,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 276102,
+   "separateHeating": false
+  }
  },
  "0.22.0+heizung/closed_settlement_history/objekt-1/2024-01": {
   "frozenSettlementOf": {
@@ -7918,7 +8564,50 @@
     ]
    ]
   },
-  "frozenOffsets": {}
+  "frozenOffsets": {},
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 61200
+    },
+    {
+     "category": "Wasser/Abwasser",
+     "group": "operating",
+     "cents": 84600
+    },
+    {
+     "category": "Müllabfuhr",
+     "group": "operating",
+     "cents": 43800
+    },
+    {
+     "category": "Beleuchtung/Allgemeinstrom",
+     "group": "operating",
+     "cents": 82395
+    },
+    {
+     "category": "Sach- und Haftpflichtversicherung",
+     "group": "operating",
+     "cents": 51600
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 351555
+    }
+   ],
+   "operatingCents": 323595,
+   "heatingCents": 351555,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 675150,
+   "separateHeating": false
+  }
  },
  "0.22.0+heizung/closed_heating_settlements/000000000000014d/2024-05": {
   "frozenSettlementOf": {
@@ -8220,7 +8909,25 @@
     ]
    ]
   },
-  "frozenOffsets": {}
+  "frozenOffsets": {},
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 254351
+    }
+   ],
+   "operatingCents": 0,
+   "heatingCents": 254351,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 254351,
+   "separateHeating": false
+  }
  },
  "0.23.0/closed_settlements/objekt-1/2025-01": {
   "frozenSettlementOf": {
@@ -8793,6 +9500,74 @@
      18044
     ]
    ]
+  },
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 61240
+    },
+    {
+     "category": "Wasser/Abwasser",
+     "group": "operating",
+     "cents": 150000
+    },
+    {
+     "category": "Müllabfuhr",
+     "group": "operating",
+     "cents": 65000
+    },
+    {
+     "category": "Gartenpflege",
+     "group": "operating",
+     "cents": 138000
+    },
+    {
+     "category": "Beleuchtung/Allgemeinstrom",
+     "group": "operating",
+     "cents": 41890
+    },
+    {
+     "category": "Schornsteinfeger",
+     "group": "operating",
+     "cents": 9530
+    },
+    {
+     "category": "Sach- und Haftpflichtversicherung",
+     "group": "operating",
+     "cents": 128400
+    },
+    {
+     "category": "Hauswart",
+     "group": "operating",
+     "cents": 180000
+    },
+    {
+     "category": "Sonstige Betriebskosten",
+     "group": "operating",
+     "cents": 18500
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 480000
+    },
+    {
+     "category": "Nicht umlagefähig",
+     "group": "notAllocable",
+     "cents": 1264000
+    }
+   ],
+   "operatingCents": 792560,
+   "heatingCents": 480000,
+   "notAllocableCents": 1264000,
+   "balanceCents": 0,
+   "totalCents": 2536560,
+   "separateHeating": false
   }
  },
  "0.23.0+heizung/closed_settlements/objekt-1/2024-01": {
@@ -9306,6 +10081,49 @@
      630
     ]
    ]
+  },
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 61200
+    },
+    {
+     "category": "Wasser/Abwasser",
+     "group": "operating",
+     "cents": 84600
+    },
+    {
+     "category": "Müllabfuhr",
+     "group": "operating",
+     "cents": 43800
+    },
+    {
+     "category": "Beleuchtung/Allgemeinstrom",
+     "group": "operating",
+     "cents": 82395
+    },
+    {
+     "category": "Sach- und Haftpflichtversicherung",
+     "group": "operating",
+     "cents": 52900
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 351555
+    }
+   ],
+   "operatingCents": 324895,
+   "heatingCents": 351555,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 676450,
+   "separateHeating": false
   }
  },
  "0.23.0+heizung/closed_settlements/0000000000000143/2024-01": {
@@ -9594,6 +10412,24 @@
      151718
     ]
    ]
+  },
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 58400
+    }
+   ],
+   "operatingCents": 58400,
+   "heatingCents": 0,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 58400,
+   "separateHeating": true
   }
  },
  "0.23.0+heizung/closed_settlements/00000000000001c3/2024-01": {
@@ -9964,6 +10800,29 @@
      111647
     ]
    ]
+  },
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 47300
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 228802
+    }
+   ],
+   "operatingCents": 47300,
+   "heatingCents": 228802,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 276102,
+   "separateHeating": false
   }
  },
  "0.23.0+heizung/closed_settlement_history/objekt-1/2024-01": {
@@ -10477,6 +11336,49 @@
      1145
     ]
    ]
+  },
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 61200
+    },
+    {
+     "category": "Wasser/Abwasser",
+     "group": "operating",
+     "cents": 84600
+    },
+    {
+     "category": "Müllabfuhr",
+     "group": "operating",
+     "cents": 43800
+    },
+    {
+     "category": "Beleuchtung/Allgemeinstrom",
+     "group": "operating",
+     "cents": 82395
+    },
+    {
+     "category": "Sach- und Haftpflichtversicherung",
+     "group": "operating",
+     "cents": 51600
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 351555
+    }
+   ],
+   "operatingCents": 323595,
+   "heatingCents": 351555,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 675150,
+   "separateHeating": false
   }
  },
  "0.23.0+heizung/closed_heating_settlements/000000000000014d/2024-05": {
@@ -10779,6 +11681,24 @@
      3680
     ]
    ]
+  },
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 254351
+    }
+   ],
+   "operatingCents": 0,
+   "heatingCents": 254351,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 254351,
+   "separateHeating": false
   }
  },
  "0.24.0/closed_settlements/objekt-1/2025-01": {
@@ -11352,6 +12272,74 @@
      18044
     ]
    ]
+  },
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 61240
+    },
+    {
+     "category": "Wasser/Abwasser",
+     "group": "operating",
+     "cents": 150000
+    },
+    {
+     "category": "Müllabfuhr",
+     "group": "operating",
+     "cents": 65000
+    },
+    {
+     "category": "Gartenpflege",
+     "group": "operating",
+     "cents": 138000
+    },
+    {
+     "category": "Beleuchtung/Allgemeinstrom",
+     "group": "operating",
+     "cents": 41890
+    },
+    {
+     "category": "Schornsteinfeger",
+     "group": "operating",
+     "cents": 9530
+    },
+    {
+     "category": "Sach- und Haftpflichtversicherung",
+     "group": "operating",
+     "cents": 128400
+    },
+    {
+     "category": "Hauswart",
+     "group": "operating",
+     "cents": 180000
+    },
+    {
+     "category": "Sonstige Betriebskosten",
+     "group": "operating",
+     "cents": 18500
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 480000
+    },
+    {
+     "category": "Nicht umlagefähig",
+     "group": "notAllocable",
+     "cents": 1264000
+    }
+   ],
+   "operatingCents": 792560,
+   "heatingCents": 480000,
+   "notAllocableCents": 1264000,
+   "balanceCents": 0,
+   "totalCents": 2536560,
+   "separateHeating": false
   }
  },
  "0.24.0+heizung/closed_settlements/objekt-1/2024-01": {
@@ -11865,6 +12853,49 @@
      630
     ]
    ]
+  },
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 61200
+    },
+    {
+     "category": "Wasser/Abwasser",
+     "group": "operating",
+     "cents": 84600
+    },
+    {
+     "category": "Müllabfuhr",
+     "group": "operating",
+     "cents": 43800
+    },
+    {
+     "category": "Beleuchtung/Allgemeinstrom",
+     "group": "operating",
+     "cents": 82395
+    },
+    {
+     "category": "Sach- und Haftpflichtversicherung",
+     "group": "operating",
+     "cents": 52900
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 351555
+    }
+   ],
+   "operatingCents": 324895,
+   "heatingCents": 351555,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 676450,
+   "separateHeating": false
   }
  },
  "0.24.0+heizung/closed_settlements/0000000000000143/2024-01": {
@@ -12153,6 +13184,24 @@
      151718
     ]
    ]
+  },
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 58400
+    }
+   ],
+   "operatingCents": 58400,
+   "heatingCents": 0,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 58400,
+   "separateHeating": true
   }
  },
  "0.24.0+heizung/closed_settlements/00000000000001c3/2024-01": {
@@ -12523,6 +13572,29 @@
      111647
     ]
    ]
+  },
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 47300
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 228802
+    }
+   ],
+   "operatingCents": 47300,
+   "heatingCents": 228802,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 276102,
+   "separateHeating": false
   }
  },
  "0.24.0+heizung/closed_settlement_history/objekt-1/2024-01": {
@@ -13036,6 +14108,49 @@
      1145
     ]
    ]
+  },
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 61200
+    },
+    {
+     "category": "Wasser/Abwasser",
+     "group": "operating",
+     "cents": 84600
+    },
+    {
+     "category": "Müllabfuhr",
+     "group": "operating",
+     "cents": 43800
+    },
+    {
+     "category": "Beleuchtung/Allgemeinstrom",
+     "group": "operating",
+     "cents": 82395
+    },
+    {
+     "category": "Sach- und Haftpflichtversicherung",
+     "group": "operating",
+     "cents": 51600
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 351555
+    }
+   ],
+   "operatingCents": 323595,
+   "heatingCents": 351555,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 675150,
+   "separateHeating": false
   }
  },
  "0.24.0+heizung/closed_heating_settlements/000000000000014d/2024-05": {
@@ -13338,6 +14453,24 @@
      3680
     ]
    ]
+  },
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 254351
+    }
+   ],
+   "operatingCents": 0,
+   "heatingCents": 254351,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 254351,
+   "separateHeating": false
   }
  },
  "0.25.0/closed_settlements/objekt-1/2025-01": {
@@ -13911,6 +15044,74 @@
      18044
     ]
    ]
+  },
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 61240
+    },
+    {
+     "category": "Wasser/Abwasser",
+     "group": "operating",
+     "cents": 150000
+    },
+    {
+     "category": "Müllabfuhr",
+     "group": "operating",
+     "cents": 65000
+    },
+    {
+     "category": "Gartenpflege",
+     "group": "operating",
+     "cents": 138000
+    },
+    {
+     "category": "Beleuchtung/Allgemeinstrom",
+     "group": "operating",
+     "cents": 41890
+    },
+    {
+     "category": "Schornsteinfeger",
+     "group": "operating",
+     "cents": 9530
+    },
+    {
+     "category": "Sach- und Haftpflichtversicherung",
+     "group": "operating",
+     "cents": 128400
+    },
+    {
+     "category": "Hauswart",
+     "group": "operating",
+     "cents": 180000
+    },
+    {
+     "category": "Sonstige Betriebskosten",
+     "group": "operating",
+     "cents": 18500
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 480000
+    },
+    {
+     "category": "Nicht umlagefähig",
+     "group": "notAllocable",
+     "cents": 1264000
+    }
+   ],
+   "operatingCents": 792560,
+   "heatingCents": 480000,
+   "notAllocableCents": 1264000,
+   "balanceCents": 0,
+   "totalCents": 2536560,
+   "separateHeating": false
   }
  },
  "0.25.0+heizung/closed_settlements/objekt-1/2024-01": {
@@ -14424,6 +15625,49 @@
      630
     ]
    ]
+  },
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 61200
+    },
+    {
+     "category": "Wasser/Abwasser",
+     "group": "operating",
+     "cents": 84600
+    },
+    {
+     "category": "Müllabfuhr",
+     "group": "operating",
+     "cents": 43800
+    },
+    {
+     "category": "Beleuchtung/Allgemeinstrom",
+     "group": "operating",
+     "cents": 82395
+    },
+    {
+     "category": "Sach- und Haftpflichtversicherung",
+     "group": "operating",
+     "cents": 52900
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 351555
+    }
+   ],
+   "operatingCents": 324895,
+   "heatingCents": 351555,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 676450,
+   "separateHeating": false
   }
  },
  "0.25.0+heizung/closed_settlements/0000000000000143/2024-01": {
@@ -14712,6 +15956,24 @@
      151718
     ]
    ]
+  },
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 58400
+    }
+   ],
+   "operatingCents": 58400,
+   "heatingCents": 0,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 58400,
+   "separateHeating": true
   }
  },
  "0.25.0+heizung/closed_settlements/00000000000001c3/2024-01": {
@@ -15082,6 +16344,29 @@
      111647
     ]
    ]
+  },
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 47300
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 228802
+    }
+   ],
+   "operatingCents": 47300,
+   "heatingCents": 228802,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 276102,
+   "separateHeating": false
   }
  },
  "0.25.0+heizung/closed_settlement_history/objekt-1/2024-01": {
@@ -15595,6 +16880,49 @@
      1145
     ]
    ]
+  },
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 61200
+    },
+    {
+     "category": "Wasser/Abwasser",
+     "group": "operating",
+     "cents": 84600
+    },
+    {
+     "category": "Müllabfuhr",
+     "group": "operating",
+     "cents": 43800
+    },
+    {
+     "category": "Beleuchtung/Allgemeinstrom",
+     "group": "operating",
+     "cents": 82395
+    },
+    {
+     "category": "Sach- und Haftpflichtversicherung",
+     "group": "operating",
+     "cents": 51600
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 351555
+    }
+   ],
+   "operatingCents": 323595,
+   "heatingCents": 351555,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 675150,
+   "separateHeating": false
   }
  },
  "0.25.0+heizung/closed_heating_settlements/000000000000014d/2024-05": {
@@ -15897,6 +17225,24 @@
      3680
     ]
    ]
+  },
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 254351
+    }
+   ],
+   "operatingCents": 0,
+   "heatingCents": 254351,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 254351,
+   "separateHeating": false
   }
  },
  "0.26.0/closed_settlements/objekt-1/2025-01": {
@@ -16470,6 +17816,74 @@
      18044
     ]
    ]
+  },
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 61240
+    },
+    {
+     "category": "Wasser/Abwasser",
+     "group": "operating",
+     "cents": 150000
+    },
+    {
+     "category": "Müllabfuhr",
+     "group": "operating",
+     "cents": 65000
+    },
+    {
+     "category": "Gartenpflege",
+     "group": "operating",
+     "cents": 138000
+    },
+    {
+     "category": "Beleuchtung/Allgemeinstrom",
+     "group": "operating",
+     "cents": 41890
+    },
+    {
+     "category": "Schornsteinfeger",
+     "group": "operating",
+     "cents": 9530
+    },
+    {
+     "category": "Sach- und Haftpflichtversicherung",
+     "group": "operating",
+     "cents": 128400
+    },
+    {
+     "category": "Hauswart",
+     "group": "operating",
+     "cents": 180000
+    },
+    {
+     "category": "Sonstige Betriebskosten",
+     "group": "operating",
+     "cents": 18500
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 480000
+    },
+    {
+     "category": "Nicht umlagefähig",
+     "group": "notAllocable",
+     "cents": 1264000
+    }
+   ],
+   "operatingCents": 792560,
+   "heatingCents": 480000,
+   "notAllocableCents": 1264000,
+   "balanceCents": 0,
+   "totalCents": 2536560,
+   "separateHeating": false
   }
  },
  "0.26.0+heizung/closed_settlements/objekt-1/2024-01": {
@@ -16983,6 +18397,49 @@
      630
     ]
    ]
+  },
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 61200
+    },
+    {
+     "category": "Wasser/Abwasser",
+     "group": "operating",
+     "cents": 84600
+    },
+    {
+     "category": "Müllabfuhr",
+     "group": "operating",
+     "cents": 43800
+    },
+    {
+     "category": "Beleuchtung/Allgemeinstrom",
+     "group": "operating",
+     "cents": 82395
+    },
+    {
+     "category": "Sach- und Haftpflichtversicherung",
+     "group": "operating",
+     "cents": 52900
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 351555
+    }
+   ],
+   "operatingCents": 324895,
+   "heatingCents": 351555,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 676450,
+   "separateHeating": false
   }
  },
  "0.26.0+heizung/closed_settlements/0000000000000143/2024-01": {
@@ -17271,6 +18728,24 @@
      151718
     ]
    ]
+  },
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 58400
+    }
+   ],
+   "operatingCents": 58400,
+   "heatingCents": 0,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 58400,
+   "separateHeating": true
   }
  },
  "0.26.0+heizung/closed_settlements/00000000000001c3/2024-01": {
@@ -17641,6 +19116,29 @@
      111647
     ]
    ]
+  },
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 47300
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 228802
+    }
+   ],
+   "operatingCents": 47300,
+   "heatingCents": 228802,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 276102,
+   "separateHeating": false
   }
  },
  "0.26.0+heizung/closed_settlement_history/objekt-1/2024-01": {
@@ -18154,6 +19652,49 @@
      1145
     ]
    ]
+  },
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Grundsteuer",
+     "group": "operating",
+     "cents": 61200
+    },
+    {
+     "category": "Wasser/Abwasser",
+     "group": "operating",
+     "cents": 84600
+    },
+    {
+     "category": "Müllabfuhr",
+     "group": "operating",
+     "cents": 43800
+    },
+    {
+     "category": "Beleuchtung/Allgemeinstrom",
+     "group": "operating",
+     "cents": 82395
+    },
+    {
+     "category": "Sach- und Haftpflichtversicherung",
+     "group": "operating",
+     "cents": 51600
+    },
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 351555
+    }
+   ],
+   "operatingCents": 323595,
+   "heatingCents": 351555,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 675150,
+   "separateHeating": false
   }
  },
  "0.26.0+heizung/closed_heating_settlements/000000000000014d/2024-05": {
@@ -18456,6 +19997,24 @@
      3680
     ]
    ]
+  },
+  "frozenCostPerAreaOf": {
+   "areaM2": null,
+   "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
+   "categories": [
+    {
+     "category": "Heizung und Warmwasser",
+     "group": "heating",
+     "cents": 254351
+    }
+   ],
+   "operatingCents": 0,
+   "heatingCents": 254351,
+   "notAllocableCents": 0,
+   "balanceCents": 0,
+   "totalCents": 254351,
+   "separateHeating": false
   }
  }
 }

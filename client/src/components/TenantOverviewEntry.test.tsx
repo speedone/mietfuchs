@@ -6,7 +6,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from './feedback'
-import TenantOverviewEntry, { TenantOverviewLauncher } from './TenantOverviewEntry'
+import TenantOverviewEntry, { TenantOverviewJump, TenantOverviewLauncher } from './TenantOverviewEntry'
+import type { JumpTarget } from '../focus'
 import { announced, DRAFT, overview, part, settledRow } from '../testing/tenantOverview'
 import type { Property, Settings } from '../types'
 
@@ -232,4 +233,34 @@ test('#947, S1: Zeile mit zurückgehaltenem Vorschlag nennt den Grund', async ()
   const drawer = await screen.findByRole('dialog', { name: 'Ergebnis je Mieter' })
   const table = await within(drawer).findByRole('table', { name: 'Ergebnis je Mieter, Haus Eins' })
   expect(within(table).getAllByRole('row')[1]?.textContent).toContain('Brief kündigt keine Anpassung an: unter der Schwelle der Vorlage')
+})
+
+// #1099: Die Seite „Auswertungen“ springt in die Abrechnung und öffnet das Fenster, auch wenn die Seite den Knopf gerade
+// nicht zeigt (keine Abrechnung im Zeitraum, „Mehr“ zugeklappt). Für alle Objekte mit dem Umfang „all“.
+test('Sprung: das Fenster öffnet sich ohne Knopf, für dieses Objekt bzw. alle Objekte, und meldet den Sprung als erledigt', async () => {
+  properties = [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei')]
+  const jump = (focus: JumpTarget) => {
+    const done = vi.fn()
+    render(<UIProvider><PeriodProvider><PropertyProvider><TenantOverviewJump settings={SETTINGS} focus={focus} onFocusDone={done} /></PropertyProvider></PeriodProvider></UIProvider>)
+    return done
+  }
+  const one = jump({ kind: 'drawer', drawer: 'tenantOverview' })
+  const drawer = await screen.findByRole('dialog', { name: 'Ergebnis je Mieter' })
+  await within(drawer).findByRole('table', { name: 'Ergebnis je Mieter, Haus Eins' })
+  expect(one).toHaveBeenCalled()
+  expect(asked.every((u) => !u.includes('scope=all'))).toBe(true)
+  fireEvent.click(within(drawer).getAllByRole('button', { name: 'Schließen' })[0] ?? drawer)
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  cleanup()
+
+  jump({ kind: 'drawer', drawer: 'tenantOverviewAll' })
+  await screen.findByRole('dialog', { name: 'Ergebnis je Mieter' })
+  await waitFor(() => expect(asked.some((u) => u.includes('scope=all'))).toBe(true))
+  cleanup()
+
+  // Ein anderes Ziel lässt die Seite unberührt
+  const other = jump({ kind: 'drawer', drawer: 'occupancy' })
+  await new Promise((r) => setTimeout(r, 50))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(other).not.toHaveBeenCalled()
 })

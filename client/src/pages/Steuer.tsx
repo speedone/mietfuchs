@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { startPrint, type PrintJob } from '../printJob'
 import { ClosedStandNotesOfYear } from '../components/ClosedStandNote'
-import type { JumpTarget } from '../focus'
+import { useSectionJump, type JumpProps, type JumpTarget } from '../focus'
 import { TAX_HEADER_TARGET } from '../jumpTargets'
 import type { DepositEntry, Settings, TaxExpenseItem, TaxOverview, TaxReceived, TaxReport, Tenancy, Unit } from '../types'
 import { costsStep, emptyTax, taxStep } from '../emptyStock'
@@ -43,9 +43,13 @@ import { DEPOSIT_WAY } from '../../../shared/tenancyMenu.ts'
 // Steuerangaben des Objekts (#554).
 // `units`: die Wohnungen des Objekts, für den Knopf im Jahr ohne Kosten (emptyStock.ts); ohne Angabe kein Knopf.
 // `tenancies` (#765): für den ersten Schritt im Jahr ganz ohne Einnahmen und Kosten.
-type Props = { settings: Settings | null; units?: readonly Unit[]; tenancies?: readonly Tenancy[]; onNavigate?: (tab: NoticeTab, focus?: JumpTarget) => void }
+// `focus`: die Karte „Alle Objekte“ (`taxOverview`, #1100)
+type Props = {
+  settings: Settings | null; units?: readonly Unit[]; tenancies?: readonly Tenancy[]; onNavigate?: (tab: NoticeTab, focus?: JumpTarget) => void
+  focus?: JumpTarget | null; onFocusDone?: () => void
+}
 
-export default function Steuer({ settings, units, tenancies, onNavigate }: Props) {
+export default function Steuer({ settings, units, tenancies, onNavigate, focus, onFocusDone }: Props) {
   const emptyStep = units && onNavigate ? costsStep(units) : null
   // Die Steuer rechnet im Kalenderjahr (#208, Entwurf 3.10).
   const { calendarYear: year } = usePeriod()
@@ -68,6 +72,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
   }, [year, propertyId])
   const { state: loadState, retry, reload } = useLoad(fetchReport)
   const load = useCallback(() => reload().catch((e: unknown) => setError(loadErrorText(e))), [reload])
+  const jumpAt = useSectionJump(focus, ['taxOverview'], loadState.phase === 'ready', onFocusDone)
   // Aus Kautionen einbehalten (#228): nicht in den Einnahmen, nur ein Hinweis mit Betrag.
   const [deposits, setDeposits] = useState<DepositEntry[]>([])
   useEffect(() => {
@@ -956,7 +961,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
       {/* #257: die ortsübliche Warmmiete je Wohnung und die Quote; gekürzt wird in der Übersicht oben. */}
       <CheapRentCard propertyId={propertyId} year={year} report={data?.cheapRent} onSaved={() => void load()} />
       {/* #96 PR 3: die Gesamtsicht zuletzt, erst ab zwei Objekten; neu geladen mit dem Bericht des Objekts. */}
-      <OverviewCard year={year} basis={basis} refresh={data} />
+      <OverviewCard year={year} basis={basis} refresh={data} jumpProps={jumpAt('taxOverview')} />
       </LoadGate>
     </>
   )
@@ -1214,7 +1219,7 @@ function UnitIncome({ report, year }: { report: TaxReport; year: number }) {
 // Gesamtsicht über alle Objekte (#96 PR 3, Entwurf Teil C): installationsweit vom Server (`/api/tax/overview`), dieselben
 // Zahlen wie die Steuerübersicht je Objekt; Auswahl und Texte in taxOverview.ts. Nicht im Druck: Das Blatt ist die
 // Anlage V eines Objekts, und eine Summe über alle wäre dort eine Zahl, die in kein Feld gehört.
-function OverviewCard({ year, basis, refresh }: { year: number; basis: Basis; refresh: unknown }) {
+function OverviewCard({ year, basis, refresh, jumpProps }: { year: number; basis: Basis; refresh: unknown; jumpProps?: JumpProps }) {
   const { properties, property } = useProperty()
   const switchProperty = useSwitchProperty()
   const shows = showsOverview(properties.length)
@@ -1236,7 +1241,7 @@ function OverviewCard({ year, basis, refresh }: { year: number; basis: Basis; re
     if (await switchProperty(id)) window.scrollTo(0, 0)
   }
   return (
-    <Card title={`Alle Objekte ${year}`} className="no-print">
+    <Card title={`Alle Objekte ${year}`} {...jumpProps} className={jumpProps?.className ? `no-print ${jumpProps.className}` : 'no-print'}>
       <p className="muted">{OVERVIEW_NOTE}</p>
       {/* Netz weg nennt schon die Seite; derselbe Satz steht nur einmal da (#774, #758) */}
       <LoadGate state={overviewState.phase === 'failed' && overviewState.message === OFFLINE_TEXT ? { phase: 'ready', inert: false, loading: false, error: null } : overviewState} retry={retryOverview} what="die Übersicht aller Objekte">

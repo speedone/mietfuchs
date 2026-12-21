@@ -1,7 +1,8 @@
 // Belegung der Einheiten (#886): welche Einheiten heute frei oder vermietet sind und ab wann, je Einheit die Mieter mit
 // Zeitraum und Kaltmiete. Zum Ansehen, rechnet nichts selbst (occupancy.ts); lädt Wohnungen und Mietverhältnisse über die
 // vorhandenen Routen, für „alle Objekte“ je nicht archiviertem Objekt. Einstieg: Karte „Wohnungen“ der Stammdaten.
-import { Fragment, useCallback, useMemo, useState } from 'react'
+import { Fragment, useCallback, useMemo, useRef, useState } from 'react'
+import { focusOpener, useDrawerTarget, type FocusProps } from '../focus'
 import { api, fmtEuro, loadErrorText } from '../api'
 import { filterOccupancy, occupancyRows, OCCUPANCY_KIND_OPTIONS, type OccupancyFilter, type OccupancyRow } from '../occupancy'
 import { localToday } from '../periodForm'
@@ -145,13 +146,16 @@ export default function OccupancyDrawer({ scope: initialScope, onClose }: { scop
 }
 
 // Ein Knopf, der die Belegung öffnet; „alle Objekte“ nur ab zwei nicht archivierten Objekten.
-export function OccupancyLauncher({ scope, label, className = 'btn small secondary' }: { scope: OccupancyScope; label: string; className?: string }) {
+// `focus`: ein Sprung aus der Seite „Auswertungen“ (#1099) öffnet die Belegung dieses Objekts wie der Knopf.
+export function OccupancyLauncher({ scope, label, className = 'btn small secondary', focus, onFocusDone }: { scope: OccupancyScope; label: string; className?: string } & FocusProps) {
   const { properties } = useProperty()
   const [open, setOpen] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  useDrawerTarget(scope === 'property' ? focus : null, 'occupancy', true, () => { focusOpener(button.current); setOpen(true) }, onFocusDone)
   if (scope === 'all' && properties.filter((p) => !isArchived(p)).length < 2) return null
   return (
     <>
-      <button type="button" className={className} onClick={() => setOpen(true)}>{label}</button>
+      <button ref={button} type="button" className={className} onClick={() => setOpen(true)}>{label}</button>
       {open && <OccupancyDrawer scope={scope} onClose={() => setOpen(false)} />}
     </>
   )
@@ -160,11 +164,11 @@ export function OccupancyLauncher({ scope, label, className = 'btn small seconda
 // Die Zeile unter der Tabelle der Wohnungen.
 // Im Seitenkopf des Reiters „Wohnungen“ (#991, siebte Durchsicht): beide gelten dem ganzen Reiter, sekundär neben
 // „+ Wohnung anlegen“. Ohne Erklärsatz; was die Belegung zeigt, sagt ihr Fenster, „Alle Objekte“ wählt man dort.
-export function OccupancyEntry() {
+export function OccupancyEntry({ focus, onFocusDone }: FocusProps = {}) {
   return (
     <>
-      <OccupancyLauncher scope="property" label="Belegung ansehen" className="btn secondary" />
-      <WasteReportLauncher className="btn secondary" />
+      <OccupancyLauncher scope="property" label="Belegung ansehen" className="btn secondary" focus={focus} onFocusDone={onFocusDone} />
+      <WasteReportLauncher className="btn secondary" focus={focus} onFocusDone={onFocusDone} />
     </>
   )
 }
