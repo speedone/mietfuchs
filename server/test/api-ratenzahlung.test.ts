@@ -378,3 +378,37 @@ test('#1094: Vorschlag nur auf Anfrage; die Liste rechnet keinen, der Tag des Br
   assert.equal((await send(s, 'GET', `/api/installment-plans/${view.id}/rates/9/proposal?today=2026-03-20`)).status, 404)
   assert.equal((await send(s, 'GET', '/api/installment-plans/gibtsnicht/rates/0/proposal?today=2026-03-20')).status, 404)
 }))
+
+// #1094, Integrationsdurchsicht M1: Der Beginn der Erfassung hängt am ganzen Objekt (rentAllocation.ts, Zahlungen aller
+// Mieter). Rechnete der Vorschlag nur mit dem einen Mietverhältnis, fielen ältere Monate der Vereinbarung heraus.
+async function namedTenancy(s: Server, name: string): Promise<Tenancy> {
+  const unit = await post<Unit>(s, '/api/units', { name, areaM2: 80, participates: true })
+  return post<Tenancy>(s, '/api/tenancies', {
+    unitId: unit.id, tenantName: name, persons: 1, start: '2025-06-01', end: null,
+    prepayments: [{ from: '2025-06', monthlyCents: 15000 }], prepaymentOverrides: {}, baseRents: [{ from: '2025-06', monthlyCents: 80000 }],
+  })
+}
+async function planAfterOtherTenant(s: Server, ownMonths: readonly string[]): Promise<InstallmentPlanView> {
+  const a = await namedTenancy(s, 'A')
+  const b = await namedTenancy(s, 'B')
+  for (const m of ['2025-10', '2025-11', '2025-12', '2026-01', '2026-02', '2026-03']) await post(s, '/api/payments', { tenancyId: b.id, date: `${m}-02`, amountCents: 95000, kind: 'rent', designatedMonth: m })
+  for (const m of ownMonths) await post(s, '/api/payments', { tenancyId: a.id, date: `${m}-03`, amountCents: 95000, kind: 'rent', designatedMonth: m })
+  const options = await s.api<InstallmentOptions>(`/api/installment-plans/options?tenancyId=${a.id}`)
+  const total = options.months.reduce((x, m) => x + m.cents, 0)
+  const res = await send(s, 'POST', '/api/installment-plans', { tenancyId: a.id, subject: 'arrears', agreedOn: '2026-02-20', months: options.months, rates: [{ dueOn: '2026-03-15', cents: 200000 }, { dueOn: '2026-04-15', cents: total - 200000 }] })
+  assert.equal(res.status, 201, await res.clone().text())
+  const [view] = await s.api<InstallmentPlanView[]>('/api/installment-plans')
+  return view ?? assert.fail('keine Vereinbarung')
+}
+test('#1094: Vorschlag rechnet mit dem ganzen Objekt; die Erfassung beginnt mit der Zahlung eines anderen Mieters (Integrationsdurchsicht M1)', () => withEnv({ NKA_TEST_TODAY: '2026-03-20' }, async (s) => {
+  const view = await planAfterOtherTenant(s, ['2025-12', '2026-02', '2026-03'])
+  assert.deepEqual(view.openMonths, [{ month: '2025-10', cents: 95000 }, { month: '2025-11', cents: 95000 }, { month: '2026-01', cents: 95000 }])
+  assert.deepEqual((await proposalOf(s, view, 0, '2026-03-20')).payments, [{ designatedMonth: '2025-10', cents: 95000 }, { designatedMonth: '2025-11', cents: 95000 }, { designatedMonth: '2026-01', cents: 10000 }])
+}))
+test('#1094: eigene Zahlungen erst nach den Monaten der Vereinbarung; die überfällige Rate bekommt trotzdem einen Vorschlag (Integrationsdurchsicht M1)', () => withEnv({ NKA_TEST_TODAY: '2026-03-20' }, async (s) => {
+  const view = await planAfterOtherTenant(s, ['2026-03'])
+  assert.equal(view.rates[0]?.state, 'overdue')
+  const proposal = await proposalOf(s, view, 0, '2026-03-20')
+  assert.equal(proposal.payments.reduce((x, p) => x + p.cents, 0), 200000)
+  assert.equal(proposal.payments[0]?.designatedMonth, view.openMonths?.[0]?.month)
+}))

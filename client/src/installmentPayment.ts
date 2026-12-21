@@ -6,7 +6,8 @@
 //   als die Monate der Vereinbarung (Vorauszahlungen im Saldo einer Abrechnung, offene Monate außerhalb). Deshalb rechnet
 //   hier nichts nach: Der Server schlägt je fälliger Rate die Zahlungen vor und prüft sie mit derselben Tilgung
 //   (`rateProposalOf`, server/src/installments.ts, Durchsicht M1), erst auf Klick (`fetchRatePayment`, Durchsicht
-//   Leistung: jede Probe rechnet das Mietkonto neu) und mit dem Tag dieses Rechners. Die erste steht im Formular, jede
+//   Leistung: jede Probe rechnet das Mietkonto neu) und mit dem Tag dieses Rechners; lehnt der Server ab, zeigt der
+//   Aufrufer seinen Satz. Die erste steht im Formular, jede
 //   weitere im Satz darüber; nach dem Speichern bietet das Mietkonto „Nächste Zahlung dieser Rate erfassen“ an und fragt
 //   neu. Ohne sicheren Vorschlag öffnet ein leeres Formular mit dem Satz, die Rate von Hand zuzuordnen.
 // Datum heute. Gebucht wird erst beim Speichern im Fenster.
@@ -60,14 +61,12 @@ export function ratePayment(plan: InstallmentPlanView, k: number, today: string,
   }
 }
 
-// Fragt beim Mietrückstand den Vorschlag des Servers; scheitert die Frage, öffnet das Formular zum Eintragen von Hand.
+// Fragt beim Mietrückstand den Vorschlag des Servers. Ein Fehler (Ablehnung mit Satz, keine Verbindung) geht an den
+// Aufrufer, der ihn zeigt, und öffnet kein Formular (Integrationsdurchsicht S1); von Hand nur, wenn der Server keinen
+// sicheren Vorschlag kennt (leere Liste).
 export async function fetchRatePayment(plan: InstallmentPlanView, k: number, today: string, propertyId: string | null | undefined): Promise<RatePaymentStart | null> {
   if (plan.subject !== 'arrears') return ratePayment(plan, k, today)
   if (!payableRate(plan, k, today)) return null
-  try {
-    const proposal = await api<RatePaymentProposal>(withProperty(`/api/installment-plans/${encodeURIComponent(plan.id)}/rates/${k}/proposal?today=${today}`, propertyId))
-    return ratePayment(plan, k, today, proposal.payments)
-  } catch {
-    return ratePayment(plan, k, today)
-  }
+  const proposal = await api<RatePaymentProposal>(withProperty(`/api/installment-plans/${encodeURIComponent(plan.id)}/rates/${k}/proposal?today=${today}`, propertyId))
+  return ratePayment(plan, k, today, proposal.payments)
 }

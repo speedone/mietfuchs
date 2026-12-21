@@ -219,3 +219,18 @@ test('#1094: „Zahlung erfassen“ nur an fälligen, offenen Raten; reicht die 
   await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false))
   expect(sent).toEqual([])
 })
+
+test('#1094, Integrationsdurchsicht S1: lehnt der Server den Vorschlag ab, zeigt das Fenster seinen Satz und öffnet kein Formular', async () => {
+  plans = [{
+    ...PLAN, id: 'p3', subject: 'arrears', designation: undefined, months: [{ month: '2019-10', cents: 20000 }],
+    label: 'Mietrückstand Oktober 2019', paidCents: 0, openCents: 20000, overdueCents: 20000,
+    rates: [{ dueOn: '2020-01-01', cents: 20000, paidCents: 0, state: 'overdue' }],
+  }]
+  const onPayRate = vi.fn()
+  render(<UIProvider><InstallmentDrawer tenancy={TENANCY} onPayRate={onPayRate} onClose={vi.fn()} /></UIProvider>)
+  const region = await screen.findByRole('region', { name: 'Mietrückstand Oktober 2019' })
+  fireEvent.click(within(region).getByRole('button', { name: /^Zahlung erfassen/ }))
+  // Der Nachbau antwortet ohne Vorschlag mit 404 und dem Satz „unbekannt“
+  expect(await screen.findByText('unbekannt')).toBeTruthy()
+  expect(onPayRate).not.toHaveBeenCalled()
+})

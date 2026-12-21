@@ -76,7 +76,7 @@ test('nicht fällig oder bezahlt: nichts', () => {
   expect(ratePayment(ARREARS, 2, '2026-07-15')).toBeNull()
 })
 
-test('der Vorschlag kommt erst auf Anfrage, mit dem Tag dieses Rechners; scheitert sie, von Hand (Durchsicht Leistung, Datum)', async () => {
+test('der Vorschlag kommt erst auf Anfrage, mit dem Tag dieses Rechners; eine Ablehnung geht an den Aufrufer (Durchsicht Leistung, Datum, S1)', async () => {
   const urls: string[] = []
   let fail = false
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
@@ -87,10 +87,9 @@ test('der Vorschlag kommt erst auf Anfrage, mit dem Tag dieses Rechners; scheite
   const got = await fetchRatePayment(ARREARS, 1, '2026-07-15', 'obj')
   expect(urls).toEqual(['/api/installment-plans/ip/rates/1/proposal?today=2026-07-15&property=obj'])
   expect(got?.form.amount).toBe('100,00')
+  // Lehnt der Server ab, kommt sein Satz beim Aufrufer an; kein Formular von Hand (Integrationsdurchsicht S1)
   fail = true
-  const manual = await fetchRatePayment(ARREARS, 1, '2026-07-15', 'obj')
-  expect(manual?.notice).toBe(MANUAL_RATE_TEXT)
-  expect(manual?.rate).toEqual({ planId: 'ip', index: 1 })
+  await expect(fetchRatePayment(ARREARS, 1, '2026-07-15', 'obj')).rejects.toThrow('kaputt')
   // Nachzahlung und nicht fällige Raten fragen nicht
   urls.length = 0
   expect(await fetchRatePayment(SETTLEMENT, 1, '2027-01-04', 'obj')).toMatchObject({ form: { kind: 'settlement' } })

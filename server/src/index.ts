@@ -4983,12 +4983,10 @@ app.get('/api/installment-plans/:id/rates/:index/proposal', async (req, res) => 
     const rate = Number(req.params.index)
     if (!plan || !Number.isInteger(rate) || rate < 0 || rate >= plan.rates.length) throw new RouteProblem(404, 'Diese Rate gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
     const ledger = await ledgerInputOf(db, req, Number(day.slice(0, 4)), day)
-    // Nur das eine Mietverhältnis rechnen: Tilgung und Offenes eines Mieters hängen an keinem anderen.
-    const own = {
-      ...ledger.snapshot,
-      tenancies: ledger.snapshot.tenancies.filter((t) => t.id === plan.tenancyId),
-      payments: ledger.snapshot.payments.filter((p) => p.tenancyId === plan.tenancyId),
-    }
+    // Mit dem ganzen Objekt rechnen (Integrationsdurchsicht M1): Der Beginn der Erfassung hängt an den Zahlungen aller
+    // Mieter (`recordingStart`, `objectStartsLater` in rentAllocation.ts); auf ein Mietverhältnis eingegrenzt fielen ältere
+    // Monate der Vereinbarung heraus. Die Route rechnet auf Anfrage nur diese eine Vereinbarung.
+    const own = ledger.snapshot
     const proposal = rateProposalOf(plan, {
       today: day,
       claims: ctx.claims.claims,

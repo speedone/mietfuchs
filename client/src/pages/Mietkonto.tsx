@@ -483,6 +483,9 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       setFormNotice(start.notice ?? null)
       setFormRate(start.rate ?? null)
       setNextRate(null)
+    } catch (e) {
+      // Integrationsdurchsicht S1: den Satz des Servers zeigen, kein Formular öffnen
+      toast(errorText(e), 'error')
     } finally {
       setPreparingNext(false)
     }

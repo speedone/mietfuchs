@@ -211,12 +211,17 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, today, onPa
 }) {
   // #1094 (Durchsicht Leistung): Der Vorschlag kommt erst auf Klick vom Server; bis dahin ist der Knopf gesperrt
   const [preparing, setPreparing] = useState<string | null>(null)
+  // Lehnt der Server ab oder fehlt die Verbindung, steht sein Satz hier; ein Formular öffnet dann nicht (Durchsicht S1)
+  const [payError, setPayError] = useState<string | null>(null)
   async function pay(p: InstallmentPlanView, k: number) {
     if (!onPay || !today) return
     setPreparing(`${p.id}:${k}`)
+    setPayError(null)
     try {
       const start = await fetchRatePayment(p, k, today, propertyId)
       if (start) onPay(start)
+    } catch (e) {
+      setPayError(errorText(e))
     } finally {
       setPreparing(null)
     }
@@ -225,6 +230,7 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, today, onPa
     <>
       <CardHeader level={3} title="Vereinbarungen"
         aside={canCreate ? <button className="btn small secondary" onClick={onNew}>+ Ratenvereinbarung anlegen</button> : undefined} />
+      {payError && <NoticeBox level="error" title="Zahlung nicht vorbereitet" action={payError} />}
       {plans.length === 0 && <p>Für dieses Mietverhältnis ist noch keine Ratenvereinbarung angelegt.</p>}
       {plans.map((p) => {
         const lapsed = lapsedText(p)

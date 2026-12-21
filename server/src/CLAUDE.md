@@ -1829,8 +1829,9 @@ bestimmter Monate (`'arrears'`, `months` mit dem beim Anlegen offenen Betrag). K
   denn jede Probe rechnet das Mietkonto neu: zwei Vereinbarungen 250 ms statt 1,8 s; 404 ohne Rate, 409 nicht fällig
   oder bezahlt). `today` ist der Tag des Browsers (dort entscheidet die Oberfläche „fällig“), angenommen nur bis einen Tag
   neben `today()` des Servers, sonst 400; damit sagt der Server kurz nach Mitternacht nicht „nichts zu zahlen“, wo die
-  Oberfläche schon fällig zeigt. Gerechnet wird nur das Mietverhältnis der Vereinbarung (Schnappschuss auf es
-  eingegrenzt), die Mietzahlungen von heute, **nachgerechnet statt nachgebaut** (`rentOpenByMonth` mit den zusätzlichen
+  Oberfläche schon fällig zeigt. Gerechnet wird mit dem ganzen Objekt (der Beginn der Erfassung hängt an den Zahlungen
+  aller Mieter, `recordingStart` in rentAllocation.ts; eingegrenzt fielen ältere Monate heraus, Integrationsdurchsicht
+  M1), die Mietzahlungen von heute, **nachgerechnet statt nachgebaut** (`rentOpenByMonth` mit den zusätzlichen
   Zahlungen, Kennungen `vorschlag-0000` …, damit ihre Folge in der Tilgung auch ab zehn hält): je Monat der Vereinbarung eine Zahlung bis zu
   seinem Offenen, dann der Rest ohne Monat, jede nur, wenn das Gezahlte der Vereinbarung um genau die Summe steigt und
   kein Monat außerhalb sich ändert; sonst ein leerer Vorschlag (von Hand zuordnen). `designatedComponent` bleibt der
