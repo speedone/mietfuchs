@@ -200,7 +200,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Mietkonto: Die Kachel eines teilweise bezahlten Monats nennt unter dem Soll, was gezahlt und was offen ist. Ein Monat,
   den eine Ratenvereinbarung stundet, nennt den gestundeten Teil als „gestundet“ mit Betrag; ist darauf schon etwas
   gezahlt, steht auch das in der Kachel, und sie ist gelb gestrichelt statt grau. Gezahlt, offen und gestundet ergeben
-  zusammen das Soll. Die Beträge selbst rechnet Mietfuchs wie bisher
+  zusammen das Soll; eine nicht mehr einzeln einforderbare Vorauszahlung steht dabei als „über die Abrechnung“ für sich.
+  Die Karte eines Mieters nennt eine Ratenvereinbarung über den Mietrückstand mit Gesamtbetrag, gezahlt und Rest. Die
+  Beträge selbst rechnet Mietfuchs wie bisher
   ([#1093](https://github.com/speedone/mietfuchs/issues/1093)).
 
 ### Behoben

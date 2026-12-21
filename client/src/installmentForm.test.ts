@@ -131,3 +131,11 @@ test('Texte: Stand, Verfall, Rückfrage, Hinweis zur Klausel', () => {
   expect(ACCELERATION_HINT).toContain('„Geraten Sie mit einer Rate ganz oder teilweise in Verzug (§ 286 BGB), wird der gesamte noch offene Betrag sofort fällig.“')
   expect(ACCELERATION_HINT).not.toMatch(/\b(ich|wir)\b/i)
 })
+
+test('Durchsicht S1 (#1093): Zeile der Vereinbarung im Mietkonto mit Gesamtbetrag, gezahlt und Rest', async () => {
+  const { arrearsPlanLine } = await import('./installmentForm')
+  const v = { label: 'Mietrückstand März 2026', totalCents: 60000, paidCents: 20000, openCents: 40000, overdueCents: 0 }
+  expect(nb(arrearsPlanLine(v))).toBe('Ratenvereinbarung: Mietrückstand März 2026, gesamt 600,00 €, gezahlt 200,00 €, Rest 400,00 €')
+  expect(nb(arrearsPlanLine({ ...v, overdueCents: 15000 }))).toBe('Ratenvereinbarung: Mietrückstand März 2026, gesamt 600,00 €, gezahlt 200,00 €, Rest 400,00 €, davon überfällig 150,00 €')
+  expect(nb(arrearsPlanLine({ ...v, paidCents: 60000, openCents: 0 }))).toBe('Ratenvereinbarung: Mietrückstand März 2026, gesamt 600,00 €, alles bezahlt')
+})

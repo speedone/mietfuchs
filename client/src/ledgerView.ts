@@ -110,16 +110,21 @@ export const deferredText = (mo: Pick<RentMonth, 'deferredCents'>): string | nul
 // (ohne den gestundeten Teil) und gestundet; zusammen ergeben sie das Soll. Nur Anzeige aus den Zahlen des Servers
 // (`paidCents`, offene Teile, `deferredCents`), keine eigene Rechnung. Ohne Teilzahlung und ohne Stundung nichts, wie
 // bisher; ebenso bei „bezahlt am“ (zum 31.12. offen, später gedeckt), dort sagt die Kachel das.
-export type TileAmount = { label: 'gezahlt' | 'offen' | 'gestundet', cents: number }
+// Durchsicht C1: Die nicht mehr einzeln einforderbare Vorauszahlung (`notDemandableCents`) steht als „über die
+// Abrechnung“ für sich; „offen“ nennt nur, was sich einzeln einfordern lässt. Gestundet geht vor (Stundung betrifft die
+// Raten), über die Abrechnung höchstens der Rest.
+export type TileAmount = { label: 'gezahlt' | 'offen' | 'über die Abrechnung' | 'gestundet', cents: number }
 
 export function tileAmounts(mo: RentMonth): TileAmount[] {
   if (mo.sollCents <= 0 || mo.status === 'paid' || mo.status === 'notRecorded' || mo.paidLaterOn) return []
   const open = mo.openPrepaymentCents + mo.openRentCents
   const deferred = Math.min(mo.deferredCents ?? 0, Math.max(open, 0))
   if (deferred <= 0 && (mo.paidCents <= 0 || open <= 0)) return []
+  const viaSettlement = Math.min(mo.notDemandableCents ?? 0, Math.max(open - deferred, 0))
   const list: TileAmount[] = []
   if (mo.paidCents > 0) list.push({ label: 'gezahlt', cents: mo.paidCents })
-  if (open - deferred > 0) list.push({ label: 'offen', cents: open - deferred })
+  if (open - deferred - viaSettlement > 0) list.push({ label: 'offen', cents: open - deferred - viaSettlement })
+  if (viaSettlement > 0) list.push({ label: 'über die Abrechnung', cents: viaSettlement })
   if (deferred > 0) list.push({ label: 'gestundet', cents: deferred })
   return list
 }

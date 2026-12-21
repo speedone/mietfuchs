@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { JUMP_HIGHLIGHT_MS } from '../components/ReceiptParts'
 import { useTabRevisit } from '../components/Tabs'
-import type { Damage, MarkPaidPlan, Payment, PaymentListItem, RentLedger, RentMonth, Settings, SettlementClaim, SettlementClaims, Tenancy, TenantClaims, Unit } from '../types'
+import type { Damage, InstallmentPlanView, MarkPaidPlan, Payment, PaymentListItem, RentLedger, RentMonth, Settings, SettlementClaim, SettlementClaims, Tenancy, TenantClaims, Unit } from '../types'
+import { arrearsPlanLine } from '../installmentForm'
 import { claimPaymentFormOf, claimTargetText, claimRowView, NO_LEDGER_TEXT, otherClaimsForYear, OTHER_CLAIMS_INTRO, STALE_CLAIM_TEXT, tenantClaimsOf } from '../tenantClaimsView'
 import { claimBody, claimFormHints, claimFormOf, claimKindOptions, claimSavedText, CLAIM_TAX_HINT, emptyClaimForm, SUPERSEDED_TEXT, type TenantClaimField, type TenantClaimForm } from '../tenantClaimForm'
 import { api, ApiError, errorText, fmtDate, fmtEuro, loadErrorText } from '../api'
@@ -78,6 +79,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   const [claimEdit, setClaimEdit] = useState<{ id: string | null; form: TenantClaimForm } | null>(null)
   const claimErrors = useFormError<TenantClaimField>()
   const [damages, setDamages] = useState<Damage[]>([])
+  const [arrearsPlans, setArrearsPlans] = useState<InstallmentPlanView[]>([])
   const [settings, setSettings] = useState<Settings | null>(null)
   const [reminder, setReminder] = useState<SettlementClaim | null>(null)
   // Auszug des Mietkontos oder Zahlungserinnerung zur Miete für ein Mietverhältnis drucken (#696); die Zahlen holt das Fenster.
@@ -161,8 +163,10 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       api<TenantClaims>(withProperty('/api/tenant-claims', propertyId), { signal }).then(tenantClaimsOf, () => null),
       // #900: Schäden des Objekts für „Schaden“ an der Forderung; ein Fehler lässt nur die Auswahl leer.
       api<Damage[]>(withProperty('/api/damages', propertyId), { signal }).then((d) => (Array.isArray(d) ? d.filter((x) => x.kind !== 'request') : []), () => []),
+      // #1093 (Durchsicht S1): Ratenvereinbarungen über den Rückstand für die Karte des Mieters; ein Fehler lässt nur die Zeile weg.
+      api<InstallmentPlanView[]>(withProperty('/api/installment-plans', propertyId), { signal }).then((v) => (Array.isArray(v) ? v.filter((x) => x.subject === 'arrears') : []), () => []),
     ])
-      .then(([l, t, p, u, c, st, oc, dm]) => { if (signal.aborted) return; setLedger(l); setTenancies(t); setPayments(p); setUnits(u); setClaims(c); setSettings(st); setOtherClaims(oc); setDamages(dm); setError('') })
+      .then(([l, t, p, u, c, st, oc, dm, ip]) => { if (signal.aborted) return; setLedger(l); setTenancies(t); setPayments(p); setUnits(u); setClaims(c); setSettings(st); setOtherClaims(oc); setDamages(dm); setArrearsPlans(ip); setError('') })
   }, [year, propertyId])
   const { state: loadState, retry, reload } = useLoad(fetchAll)
   const load = useCallback(() => reload().catch((e: unknown) => setError(loadErrorText(e))), [reload])
@@ -918,6 +922,10 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
               <span className="badge green">vollständig bezahlt</span>
             ) : null}>
 
+            {/* #1093 (Durchsicht S1): Vereinbarung über den Rückstand mit Gesamtbetrag, gezahlt und Rest, auch zugeklappt */}
+            {arrearsPlans.filter((p) => p.tenancyId === r.tenancyId).map((p) => (
+              <p key={p.id} className={p.overdueCents > 0 ? 'text-red' : 'muted'}>{arrearsPlanLine(p)}</p>
+            ))}
             {/* Zugeklappt eine Zeile mit dem, was man wissen muss; im Druck steht immer alles */}
             <div className="row center no-print">
               {folded && <span className="muted flex-1 min-w-64">{foldSummary(r, year)}</span>}
@@ -972,7 +980,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                         {partial && mo.sollCents !== 0 && <span className="m">{partial}</span>}
                         {notRecorded && mo.sollCents !== 0 && <span className="m">nicht erfasst</span>}
                         {later && <span className="m">{later}</span>}
-                        {via && <span className="m">über die Abrechnung</span>}
+                        {via && !amounts.some((x) => x.label === 'über die Abrechnung') && <span className="m">über die Abrechnung</span>}
                         {amounts.map((x) => <span key={x.label} className="a">{`${x.label} ${fmtEuro(x.cents)}`}</span>)}
                         {deferred && amounts.length === 0 && <span className="m">gestundet</span>}
                       </>

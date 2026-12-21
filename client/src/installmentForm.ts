@@ -236,6 +236,15 @@ export function planSummary(v: Pick<InstallmentPlanView, 'agreedOn' | 'totalCent
   return `${head} Gezahlt ${fmtEuro(v.paidCents)}, offen ${fmtEuro(v.openCents)}${overdue}.`
 }
 
+// #1093 (Durchsicht S1): Die Karte eines Mieters im Mietkonto nennt eine Vereinbarung über den Rückstand mit Gesamtbetrag,
+// gezahlt und Rest (eine über eine Nachzahlung steht an ihrer Abrechnung). Nur Anzeige aus dem Stand des Servers.
+export function arrearsPlanLine(v: Pick<InstallmentPlanView, 'label' | 'totalCents' | 'paidCents' | 'openCents' | 'overdueCents'>): string {
+  const head = `Ratenvereinbarung: ${v.label}, gesamt ${fmtEuro(v.totalCents)}`
+  if (v.openCents <= 0) return `${head}, alles bezahlt`
+  const overdue = v.overdueCents > 0 ? `, davon überfällig ${fmtEuro(v.overdueCents)}` : ''
+  return `${head}, gezahlt ${fmtEuro(v.paidCents)}, Rest ${fmtEuro(v.openCents)}${overdue}`
+}
+
 // Der Server begrenzt den Stand auf das wirklich Offene (Wiederöffnen, später eingetragene ältere Zahlung, kleinerer
 // Rückstand); der Vermieter soll die Vereinbarung dann ansehen.
 export const CAPPED_TEXT = 'Der vereinbarte Betrag ist höher als der noch offene; prüfen Sie die Vereinbarung.'

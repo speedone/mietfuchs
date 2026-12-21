@@ -950,7 +950,10 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   Soll; nur Anzeige aus `paidCents`, den offenen Teilen und `deferredCents`. Ohne Teilzahlung und Stundung, bezahlt,
   nicht erfasst und bei „bezahlt am“ nichts davon. Ein gestrichelter Monat (`notDue`) mit Teilzahlung trägt
   `text-amber border-amber` (gelb gestrichelt). Der Zusatz für Vorleser wiederholt nicht, was sichtbar steht, nennt aber
-  die Ratenvereinbarung; der Titel bleibt die volle Zeile. Test: pages/mietkontoKachel.test.tsx.
+  die Ratenvereinbarung; der Titel bleibt die volle Zeile. Die nicht mehr einzeln einforderbare Vorauszahlung
+  (`notDemandableCents`) steht als „über die Abrechnung“ für sich, „offen“ nennt nur Einforderbares. Über den Monaten
+  nennt die Karte des Mieters jede Ratenvereinbarung über den Rückstand (`arrearsPlanLine` in installmentForm.ts, aus
+  `GET /api/installment-plans`; eine über eine Nachzahlung steht an ihrer Abrechnung). Test: pages/mietkontoKachel.test.tsx.
   **Rate als Zahlung** (#1094, [installmentPayment.ts](src/installmentPayment.ts)): Im Fenster „Ratenvereinbarung“
   (Stammdaten) trägt jede fällige, nicht gedeckte Rate „Zahlung erfassen“ (`payableRate`; künftige und bezahlte ohne
   Knopf, `PlanList` nur mit `onPay`, die Musterseite ohne). Keine neue Buchungsregel: `ratePaymentForm` belegt das
