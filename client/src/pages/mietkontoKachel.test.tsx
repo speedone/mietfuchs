@@ -4,7 +4,7 @@
 // ohne Stundung bleibt die Kachel, wie sie war.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
-import type { RentLedger, RentLedgerRow, RentMonth, Tenancy, Unit } from '../types'
+import type { InstallmentPlanView, RentLedger, RentLedgerRow, RentMonth, Tenancy, Unit } from '../types'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
@@ -31,6 +31,15 @@ const LEDGER: RentLedger = {
   totals: { sollYearCents: 720000, paidYearCents: 525000, settlementYearCents: 0, openCents: 195000, notDemandableCents: 0 },
 }
 
+// Durchsicht S1: eine Ratenvereinbarung über den Rückstand; eine über eine Nachzahlung steht schon an ihrer Abrechnung.
+const PLAN: InstallmentPlanView = {
+  id: 'ip', tenancyId: 't1', subject: 'arrears', months: [{ month: `${YEAR}-04`, cents: 35000 }, { month: `${YEAR}-05`, cents: 60000 }],
+  agreedOn: `${YEAR}-06-10`, createdOn: `${YEAR}-06-10`, totalCents: 95000, acceleration: false,
+  rates: [{ dueOn: `${YEAR}-07-01`, cents: 50000, paidCents: 20000, state: 'overdue' }, { dueOn: `${YEAR + 5}-08-01`, cents: 45000, paidCents: 0, state: 'open' }],
+  tenantName: 'Becker', unitName: 'EG', label: 'Mietrückstand April und Mai', paidCents: 20000, openCents: 75000, overdueCents: 30000,
+}
+const SETTLEMENT_PLAN: InstallmentPlanView = { ...PLAN, id: 'sp', subject: 'settlement', months: undefined, designation: 'x', label: 'Nachzahlung aus der Abrechnung' }
+
 beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string) => {
     const path = url.split('?')[0] ?? url
@@ -39,6 +48,7 @@ beforeEach(() => {
       '/api/tenancies': [TENANCY],
       '/api/payments': [],
       '/api/units': UNITS,
+      '/api/installment-plans': [PLAN, SETTLEMENT_PLAN],
     }
     return new Response(JSON.stringify(path.startsWith('/api/rentledger/') ? LEDGER : responses[path] ?? []), { status: 200, headers: { 'content-type': 'application/json' } })
   })
@@ -96,4 +106,12 @@ test('ohne Teilzahlung und ohne Stundung bleibt die Kachel wie bisher', async ()
   expect(visible(jan)).toBe('Jan | 600,00 €')
   // Die Legende erklärt „gestundet“ in Worten
   expect(within(document.body).getByText(/„gestundet“/)).toBeTruthy()
+})
+
+test('Durchsicht S1: die Karte des Mieters nennt die Ratenvereinbarung über den Rückstand mit Gesamtbetrag, gezahlt und Rest', async () => {
+  render(<PeriodProvider><PropertyProvider><UIProvider><Mietkonto focus={null} onFocusDone={() => {}} /></UIProvider></PropertyProvider></PeriodProvider>)
+  const line = await screen.findByText(/^Ratenvereinbarung: Mietrückstand April und Mai/, {}, { timeout: 5000 })
+  expect(plain(line.textContent)).toBe('Ratenvereinbarung: Mietrückstand April und Mai, gesamt 950,00 €, gezahlt 200,00 €, Rest 750,00 €, davon überfällig 300,00 €')
+  // Die Vereinbarung über eine Nachzahlung steht an ihrer Abrechnung, nicht noch einmal hier
+  expect(screen.queryByText(/Nachzahlung aus der Abrechnung/)).toBeNull()
 })

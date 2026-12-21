@@ -332,6 +332,15 @@ describe('tileAmounts', () => {
     expect(text(m)).toBe('gezahlt 200,00 €, offen 400,00 €')
     expect(tilePaidPart(m)).toBe(false)
   })
+  it('Durchsicht C1: der Teil „über die Abrechnung“ steht für sich, „offen“ nennt nur, was einzeln einforderbar ist', () => {
+    const m = mo({ paidCents: 20000, openPrepaymentCents: 15000, openRentCents: 25000, notDemandableCents: 15000 })
+    expect(text(m)).toBe('gezahlt 200,00 €, offen 250,00 €, über die Abrechnung 150,00 €')
+    expect(tileAmounts(m).reduce((a, x) => a + x.cents, 0)).toBe(60000)
+    // Mit Stundung: gestundet geht vor, über die Abrechnung höchstens der Rest
+    const d = mo({ paidCents: 10000, openPrepaymentCents: 10000, openRentCents: 40000, notDemandableCents: 10000, deferredCents: 40000 })
+    expect(text(d)).toBe('gezahlt 100,00 €, über die Abrechnung 100,00 €, gestundet 400,00 €')
+    expect(tileAmounts(d).reduce((a, x) => a + x.cents, 0)).toBe(60000)
+  })
   it('offen ohne Zahlung, bezahlt, nicht erfasst und ohne Soll: nichts (wie bisher)', () => {
     expect(tileAmounts(mo({ status: 'open', paidCents: 0, openRentCents: 60000 }))).toEqual([])
     expect(tileAmounts(month(3, 60000, 'paid'))).toEqual([])
