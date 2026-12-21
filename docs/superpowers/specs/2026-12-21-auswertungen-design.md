@@ -160,3 +160,26 @@ Zusammenführen sind trivial.
     Rumpf, laufender Zeitraum und Wechsel zur getrennten Heizung stehen auch am Diagramm. Einheiten der Basis ohne
     Wohnfläche nennt der Zeitraum (`areaBasisMissingUnits`, additiv im Stand), weil der Betrag je m² sonst unbemerkt zu hoch
     ist. Im Druck zeigt die Tabelle je Kostenart die letzten sechs Zeiträume (zwölf Zeiträume im Druckbreitenlauf geprüft).
+
+## #1107: Miete im Verlauf (umgesetzt auf `feat/auswertung-miete-verlauf`)
+
+- **Quelle**: `GET /api/rent-history` (server/src/rentHistory.ts) je Objekt. Die Kaltmiete am Stichtag ist die Stufe der
+  Staffel des Monats (`rateAtMonth`, shared/monthRate.ts), aus der `monthSoll` das Soll der Kaltmiete im Mietkonto für
+  einen vollen Monat nimmt. Gleichheit für volle Monate (`rateAtMonth`): Jede Zelle gleicht dem Soll der Kaltmiete des
+  Mietkontos im Januar des Jahres (heute: im laufenden Monat), centgenau, solange der Monat ganz vermietet ist; in einem
+  Monat mit Ein- oder Auszug rechnet das Mietkonto anteilig nach Tagen, die Auswertung zeigt die Monatsmiete (Satz unter
+  der Tabelle). Ein api-Test über einen Bestand mit Staffel, Index, § 558, Mieterwechsel, Leerstand und Zimmern, dessen
+  Stichtage in volle Monate fallen, prüft jede Zelle und jede Lücke.
+- **Stichtage**: der 1. Januar ab dem ersten Jahr mit einer Miete bis zum laufenden Jahr, dazu heute. Ein Tag ohne
+  Mietverhältnis ist eine Lücke (`null`), nie 0, auch im Diagramm (`Chart` bricht die Linie ab) und in der CSV (keine Zeile).
+- **Entschieden**: netto ohne Umsatzsteuer, Vorauszahlung, Pauschale und separaten Stellplatz; eine Inklusivmiete steht
+  mit Vermerk da und zählt nicht im Abstand, ebenso Stellplatz in der Miete, eine Stufe 0 und garagenähnliche Einheiten
+  (Durchsicht S2, C1, C6). Die Art der Einheit gilt je Stichtag (C2). Fläche `Unit.areaM2` wie die Übersicht der Mieterhöhungen; je m² abgerundet
+  wie die Vergleichswohnungen. Nur Wohnraum (Gewerbe, Stellplatz, Lager fehlen mit Satz). Abstand getrennt für Wohnungen
+  und Zimmer (Zimmer nur zu Zimmern wie bei den Vergleichswohnungen). Letzte Änderung aus dem Mietverhältnis von heute: die
+  letzte Stufe bis zum laufenden Monat mit ihrer Art, die erste heißt Neuvermietung.
+- **Archiviert** (Integrationsdurchsicht 0.28, C5): Die Auswertung endet am Tag des Archivierens (`archivedOn`, Übergang
+  von Nutzen und Lasten). Die 1.-Januar-Spalten reichen bis zu seinem Jahr, die letzte Spalte ist dieser Tag statt „heute“
+  (Kopf mit Datum, Satz unter der Tabelle), und die letzte Änderung gilt an ihm. Entschieden gegen Weglassen der Spalte:
+  Der Stand beim Übergang ist die letzte Miete, die Ihnen zustand, und so ohne Lücke ablesbar.
+- **Gruppe**: `miete`; Kachel „Miete im Verlauf“, ab einem Mietverhältnis.

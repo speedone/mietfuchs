@@ -7,6 +7,7 @@ import type { JumpTarget } from './focus'
 import type { ReportViewId } from './reports'
 import SurplusYearsDrawer from './components/SurplusYearsDrawer'
 import CostPerAreaDrawer from './components/CostPerAreaDrawer'
+import RentHistoryDrawer from './components/RentHistoryDrawer'
 
 export type ReportViewProps = {
   onClose: () => void
@@ -16,6 +17,7 @@ export type ReportViewProps = {
 export const REPORT_VIEWS: Record<ReportViewId, ComponentType<ReportViewProps>> = {
   surplus: SurplusYearsDrawer,
   costPerM2: CostPerAreaDrawer,
+  rentHistory: RentHistoryDrawer,
 }
 
 // Der Baustein einer Auswertung

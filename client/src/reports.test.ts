@@ -18,7 +18,7 @@ test('Gruppen in der Reihenfolge der Fragen, „Neue Auswertungen“ zuletzt und
     ['kosten', ['costsOverview', 'costsByUnit', 'costPerM2']],
     ['abrechnung', ['tenantResults', 'tenantResultsAll']],
     ['zahlungen', ['rentArrears', 'payments', 'settlementClaims', 'deposits']],
-    ['miete', ['rentIncreases']],
+    ['miete', ['rentIncreases', 'rentHistory']],
     ['belegung', ['occupancy', 'wasteReport']],
     ['steuer', ['anlageV', 'surplus']],
   ])
@@ -51,6 +51,7 @@ test('ohne Wohnung oder Mietverhältnis nennt die Kachel den Grund statt eines K
     anlageV: null,
     surplus: null,
     costPerM2: 'Erst mit einer Wohnung in den Stammdaten.',
+    rentHistory: 'Erst mit einem Mietverhältnis.',
   })
   expect(reportSections(ONE).flatMap((s) => s.tiles).every((t) => t.reason === null)).toBe(true)
 })

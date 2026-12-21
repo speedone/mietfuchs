@@ -154,6 +154,8 @@ import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import { costsByUnit, costsByUnitCsv } from './costsByUnit.ts'
 import { WASTE_COUNT_DAY_DEFAULT, wasteReport, wasteReportCsv } from './wasteReport.ts'
 import { wasteReportFilename } from '../../shared/wasteReport.ts'
+import { rentHistoryCsv, rentHistoryReport } from './rentHistory.ts'
+import { rentHistoryFilename } from '../../shared/rentHistory.ts'
 import { insertWork, listWorks, NO_WORK, removeWork, updateWork, workDoneOf, WorkError } from './db/works.ts'
 import { DamageError, insertDamage, listDamages, NO_DAMAGE, removeDamage, updateDamage } from './db/damages.ts'
 import { acquisitionRelatedSum } from './taxAcquisition.ts'
@@ -5327,6 +5329,28 @@ app.get('/api/waste-report', async (req, res) => {
   if (format === 'csv') {
     res.attachment(wasteReportFilename(report.propertyName, report.year))
     return res.type('text/csv; charset=utf-8').send(wasteReportCsv(report))
+  }
+  res.json(report)
+})
+
+// Miete im Verlauf (#1107, Auswertungen): je Wohnung des Objekts die Kaltmiete am 1. Januar jedes Jahres und heute, je m²,
+// letzte Änderung und Abstand (rentHistory.ts); `format=csv` die Datei. Nur lesend; die Miete ist die Stufe der Staffel,
+// aus der das Mietkonto sein Soll nimmt.
+app.get('/api/rent-history', async (req, res) => {
+  const format = req.query.format ?? 'json'
+  if (format !== 'json' && format !== 'csv') return res.status(400).json({ error: 'Das Format ist „json“ oder „csv“ (Angabe format).' })
+  const report = await readData(async (db) => {
+    const propertyId = await propertyOf(db, req)
+    const property = (await readProperties(db)).find((p) => p.id === propertyId)
+    if (property === undefined) throw new RouteProblem(404, 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
+    const units = (await readUnits(db)).filter((u) => u.propertyId === propertyId)
+    const ids = new Set(units.map((u) => u.id))
+    const tenancies = (await readTenancies(db)).filter((t) => ids.has(t.unitId))
+    return rentHistoryReport({ property, units, tenancies, today: today() })
+  })
+  if (format === 'csv') {
+    res.attachment(rentHistoryFilename(report.propertyName))
+    return res.type('text/csv; charset=utf-8').send(rentHistoryCsv(report))
   }
   res.json(report)
 })

@@ -1361,6 +1361,25 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   nie aus heutigen Stammdaten nachgerechnet. `format=csv` die Datei (BOM, `;`, CRLF, je Zeitraum Zeilen je Kostenart,
   Summen je Teil, „Gesamtkosten“ mit Hinweis). Neuer Schlüssel `areaBasisM2` steht in `LATER_KEYS` von vat-neutral.
   Tests api-kosten-je-m2.test.ts, cost-per-area.test.ts.
+- **`GET /api/rent-history`** (#1107, [rentHistory.ts](rentHistory.ts), Typen in shared/rentHistory.ts): je Wohnung des
+  Objekts (`?property=`) die Kaltmiete am 1. Januar jedes Jahres und heute (`columns`, führende Stichtage ohne Miete
+  weggelassen), je m², letzte Änderung und Abstand je m², nur lesend. **Keine zweite Rechnung**: die Stufe der Staffel über
+  `rateAtMonth` wie `monthSoll` im vollen Monat; ohne Stufe im Monat `rentCents: null` (das Mietkonto fordert 0). Je
+  Stichtag das Mietverhältnis, das an dem Tag läuft (bei Überlappung das jüngste); ohne eines ist die Zelle `null`
+  (Leerstand oder selbst genutzt, eine Lücke). Netto ohne Umsatzsteuer, ohne Vorauszahlung, Pauschale und separaten
+  Stellplatz; eine Inklusivmiete (`costModel` oder `heatingModel` `inclusive`) trägt `inclusive` und zählt nicht im
+  Abstand; ebenso Stellplatz in der Kaltmiete (`withParking`), eine Stufe 0 und garagenähnlich (`garageLike`, ohne Art
+  vermietet ohne Bewohner), je Zelle `inSpread`. Fläche `Unit.areaM2` wie die Übersicht der Mieterhöhungen, je m²
+  abgerundet wie die Vergleichswohnungen. Die Art gilt je Stichtag: Gewerbe, Stellplatz, Lager sind an dem Tag eine
+  leere Zelle, nie Wohnraum fehlen ganz (`notResidential`). Führende Stichtage ohne eingetragene Miete fallen weg; heute am
+  1. Januar ist eine Spalte. Archiviert (`archivedOn` bis heute) endet alles am Tag des Übergangs: Er ist die letzte Spalte
+  (`today` und `archived`), die letzte Änderung gilt an ihm, `archivedOn` steht in der Antwort. Reihenfolge nach `compareName`, Zimmer unter ihrer Wohnung. Letzte Änderung: die letzte Stufe bis zum laufenden Monat mit
+  `reason` (fehlend `agreement`); Stufen bis zum Monat des Einzugs sind `newTenancy` mit dem Tag des Beginns, beginnt die erste
+  später, `firstRecorded` („erste erfasste Miete“) am Tag der Stufe; eine Stufe
+  mit demselben Betrag wie davor ist keine Änderung. Abstand getrennt für
+  Wohnungen und Zimmer, erst ab zwei Werten. `format=csv` (BOM, `;`, CRLF, feste Kopfzeile, je Wohnung und Stichtag mit
+  Mietverhältnis eine Zeile). Gleichheit je Zelle mit dem Soll der Kaltmiete im Mietkonto für volle Monate (Januar bzw. laufender Monat; mit Ein- oder Auszug im Monat rechnet das Mietkonto anteilig):
+  api-miete-verlauf.test.ts; rent-history.test.ts.
 - **`GET /api/waste-report`** (#964, [wasteReport.ts](wasteReport.ts), Typen in shared/wasteReport.ts): die Müllmeldung
   eines Objekts (`?property=`) für `year=` (vierstellig); `day=` Zähltag 1 bis 31 (Vorgabe 1, in kürzeren Monaten der
   letzte Tag), `self=0` zählt selbst genutzte Wohnungen nicht, `format=csv` die Datei (BOM, `;`, CRLF, je Eingang eine
