@@ -237,3 +237,57 @@ test('Mietrückstand in Raten: eine Zahlung vom Tag des Anlegens steckt im verei
   const { reminder } = await s.api<{ reminder: { open: { month: string; openCents: number }[] } }>(`/api/rentledger/2026/statement/${t.id}`)
   assert.equal(reminder.open.find((m) => m.month === '2025-11')?.openCents, view.overdueCents)
 }))
+
+// #1094, Durchsicht M1: „Zahlung erfassen“ belegt die Zahlung mit dem ältesten Monat der Vereinbarung vor, auf dem noch
+// etwas offen ist (`openMonths` der Ansicht), höchstens mit dessen offenem Teil. Hier die Zahlungen, die das Formular
+// (client/src/installmentPayment.ts) daraus macht; sie müssen die Rate decken und auf den Monaten der Vereinbarung liegen.
+const threeRates = (tenancyId: string) => ({
+  tenancyId, subject: 'arrears', agreedOn: '2026-02-20', months: [{ month: '2025-11', cents: 95000 }, { month: '2025-12', cents: 95000 }],
+  rates: [{ dueOn: '2026-03-01', cents: 63334 }, { dueOn: '2026-03-15', cents: 63333 }, { dueOn: '2026-04-15', cents: 63333 }],
+})
+
+test('#1094: die vorbelegte Zahlung trifft den Monat, der noch offen ist, auch wenn ein späterer schon direkt bezahlt ist (Durchsicht M1)', () => withEnv({ NKA_TEST_TODAY: '2026-03-20' }, async (s) => {
+  const t = await tenancyOf(s)
+  await rent(s, t.id, '2025-10-02', 95000)
+  for (const m of ['2026-01', '2026-02', '2026-03']) await post(s, '/api/payments', { tenancyId: t.id, date: `${m}-03`, amountCents: 95000, kind: 'rent', designatedMonth: m })
+  const created = await send(s, 'POST', '/api/installment-plans', threeRates(t.id))
+  assert.equal(created.status, 201, await created.clone().text())
+  // Dezember direkt bezahlt (mit Monat): Auf die Vereinbarung sind 950 € gezahlt, offen ist nur noch der November.
+  await post(s, '/api/payments', { tenancyId: t.id, date: '2026-03-05', amountCents: 95000, kind: 'rent', designatedMonth: '2025-12' })
+  const [view] = await s.api<InstallmentPlanView[]>('/api/installment-plans')
+  assert.ok(view)
+  assert.deepEqual(view.openMonths, [{ month: '2025-11', cents: 95000 }, { month: '2025-12', cents: 0 }])
+  assert.deepEqual(view.rates.map((r) => [r.paidCents, r.state]), [[63334, 'paid'], [31666, 'overdue'], [0, 'open']])
+  // Was das Formular für die zweite Rate vorbelegt: November (nicht Dezember, dort ist nichts offen), 316,67 €.
+  await post(s, '/api/payments', { tenancyId: t.id, date: '2026-03-20', amountCents: 31667, kind: 'rent', designatedMonth: '2025-11' })
+  const [after] = await s.api<InstallmentPlanView[]>('/api/installment-plans')
+  assert.ok(after)
+  assert.deepEqual(after.rates.map((r) => r.state), ['paid', 'paid', 'open'])
+  assert.equal(after.overdueCents, 0)
+  // Das Geld liegt auf dem November der Vereinbarung (das Mietkonto 2025 zählt nur Zahlungen bis zum 31.12.)
+  assert.deepEqual(after.openMonths, [{ month: '2025-11', cents: 63333 }, { month: '2025-12', cents: 0 }])
+}))
+
+test('#1094: liegt der offene Teil einer Rate auf zwei Monaten, deckt die erste vorbelegte Zahlung den älteren, die zweite den Rest (Durchsicht M1)', () => withEnv({ NKA_TEST_TODAY: '2026-03-20' }, async (s) => {
+  const t = await tenancyOf(s)
+  await rent(s, t.id, '2025-10-02', 95000)
+  for (const m of ['2026-01', '2026-02', '2026-03']) await post(s, '/api/payments', { tenancyId: t.id, date: `${m}-03`, amountCents: 95000, kind: 'rent', designatedMonth: m })
+  assert.equal((await send(s, 'POST', '/api/installment-plans', threeRates(t.id))).status, 201)
+  // Erste Rate: November, 633,34 €.
+  await post(s, '/api/payments', { tenancyId: t.id, date: '2026-03-20', amountCents: 63334, kind: 'rent', designatedMonth: '2025-11' })
+  const [view] = await s.api<InstallmentPlanView[]>('/api/installment-plans')
+  assert.ok(view)
+  assert.deepEqual(view.openMonths, [{ month: '2025-11', cents: 31666 }, { month: '2025-12', cents: 95000 }])
+  assert.deepEqual(view.rates.map((r) => r.state), ['paid', 'overdue', 'open'])
+  // Zweite Rate (633,33 €) liegt auf November (316,66 €) und Dezember (316,67 €): erst der November ...
+  await post(s, '/api/payments', { tenancyId: t.id, date: '2026-03-20', amountCents: 31666, kind: 'rent', designatedMonth: '2025-11' })
+  const [part] = await s.api<InstallmentPlanView[]>('/api/installment-plans')
+  assert.ok(part)
+  assert.deepEqual(part.rates.map((r) => [r.paidCents, r.state]), [[63334, 'paid'], [31666, 'overdue'], [0, 'open']])
+  // ... dann der Rest mit Dezember.
+  await post(s, '/api/payments', { tenancyId: t.id, date: '2026-03-20', amountCents: 31667, kind: 'rent', designatedMonth: '2025-12' })
+  const [done] = await s.api<InstallmentPlanView[]>('/api/installment-plans')
+  assert.ok(done)
+  assert.deepEqual(done.rates.map((r) => r.state), ['paid', 'paid', 'open'])
+  assert.deepEqual(done.openMonths, [{ month: '2025-11', cents: 0 }, { month: '2025-12', cents: 63333 }])
+}))

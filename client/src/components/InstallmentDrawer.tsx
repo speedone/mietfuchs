@@ -10,7 +10,7 @@ import {
   type InstallmentField, type InstallmentFormState,
 } from '../installmentForm'
 import { installmentLetterView } from '../installmentLetter'
-import { ratePaymentForm } from '../installmentPayment'
+import { ratePaymentForm, rateRest, rateRestText } from '../installmentPayment'
 import type { PaymentForm } from '../paymentForm'
 import { effectiveLandlord } from '../landlord'
 import { asLetterDesigns, browserLinesNote, canPagePaper, logoPrintNote, pageEdges, printDesign, type LogoSpace } from '../letterDesignView'
@@ -48,7 +48,7 @@ export default function InstallmentDrawer({ tenancy, unit, units = [], property 
   // Nach jeder gespeicherten Änderung: Mietkonto und offene Posten rechnen danach anders.
   onChanged?: () => void
   // #1094: „Zahlung erfassen“ an einer fälligen Rate; der Aufrufer öffnet damit das Formular „Zahlung anlegen“ des Mietkontos.
-  onPayRate?: (form: PaymentForm) => void
+  onPayRate?: (form: PaymentForm, notice?: string) => void
   onClose: () => void
 }) {
   const propertyId = property?.id
@@ -207,7 +207,7 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, today, onPa
   onPrint: (p: InstallmentPlanView) => void
   // Ohne `onPay` (Musterseite) keine Knöpfe „Zahlung erfassen“
   today?: string
-  onPay?: (form: PaymentForm) => void
+  onPay?: (form: PaymentForm, notice?: string) => void
 }) {
   return (
     <>
@@ -223,19 +223,21 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, today, onPa
             {p.acceleration && <p className="muted m-0">Mit Verfallklausel.</p>}
             {p.capped && <NoticeBox level="warning" title="Vereinbarung prüfen" action={CAPPED_TEXT} />}
             {lapsed && <NoticeBox level="warning" title="Rate überfällig" action={lapsed} />}
-            <Table aria-label={`Raten: ${p.label}`}>
+            {/* Durchsicht C3: am Handy (unter 640 px) jede Rate als Karte, sonst rollte das schmale Fenster seitlich */}
+            <Table className="stacked" aria-label={`Raten: ${p.label}`}>
               <thead><tr><th>Fällig am</th><th className="num">Betrag</th><th className="num">Gezahlt</th><th>Stand</th>{onPay && <th><span className="sr-only">Aktionen</span></th>}</tr></thead>
               <tbody>
                 {p.rates.map((r, k) => {
                   // #1094: nur an einer fälligen, nicht gedeckten Rate; sonst kein Knopf (nichts zu erfassen)
                   const pay = onPay && today ? ratePaymentForm(p, k, today) : null
+                  const rest = pay && today ? rateRest(p, k, today) : null
                   return (
                     <tr key={k}>
-                      <td>{fmtDate(r.dueOn)}</td>
-                      <td className="num">{fmtEuro(r.cents)}</td>
-                      <td className="num">{fmtEuro(r.paidCents)}</td>
-                      <td><span className={`badge ${rateStateTone(r.state) === 'neutral' ? 'gray' : rateStateTone(r.state)}`}>{RATE_STATE_LABELS[r.state]}</span></td>
-                      {onPay && <td>{pay && <button type="button" className="btn small secondary" onClick={() => onPay(pay)}>Zahlung erfassen<span className="sr-only">{`: Rate vom ${fmtDate(r.dueOn)}`}</span></button>}</td>}
+                      <td data-label="Fällig am">{fmtDate(r.dueOn)}</td>
+                      <td className="num" data-label="Betrag">{fmtEuro(r.cents)}</td>
+                      <td className="num" data-label="Gezahlt">{fmtEuro(r.paidCents)}</td>
+                      <td data-label="Stand"><span className={`badge ${rateStateTone(r.state) === 'neutral' ? 'gray' : rateStateTone(r.state)}`}>{RATE_STATE_LABELS[r.state]}</span></td>
+                      {onPay && <td className="actions">{pay && <button type="button" className="btn small secondary" onClick={() => onPay(pay, rest ? rateRestText(rest) : undefined)}>Zahlung erfassen<span className="sr-only">{`: Rate vom ${fmtDate(r.dueOn)}`}</span></button>}</td>}
                     </tr>
                   )
                 })}

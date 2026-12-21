@@ -21,6 +21,7 @@ const PLAN: InstallmentPlanView = {
   totalCents: 30000, acceleration: false,
   rates: [{ dueOn: '2020-01-01', cents: 15000, paidCents: 0, state: 'overdue' }, { dueOn: '2020-02-01', cents: 15000, paidCents: 0, state: 'overdue' }],
   tenantName: 'Mieter a', unitName: 'EG', label: 'Mietrückstand Oktober 2019', paidCents: 0, openCents: 30000, overdueCents: 30000,
+  openMonths: [{ month: '2019-10', cents: 30000 }],
 }
 
 let sent: string[]

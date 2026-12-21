@@ -816,6 +816,9 @@ export type InstallmentPlanView = Omit<InstallmentPlan, 'rates'> & {
   // Der Gegenstand ist weniger offen, als die Raten noch verlangen (Durchsicht S1): offen und überfällig sind darauf
   // gedeckelt, die Oberfläche bittet, die Vereinbarung zu prüfen. Fehlt sonst.
   capped?: true
+  // Nur bei `arrears` (#1094, Durchsicht M1): je Monat der Vereinbarung, älteste zuerst, was heute noch offen ist (höchstens
+  // der vereinbarte Betrag); Summe = `openCents`. „Zahlung erfassen“ bestimmt die Zahlung auf den ältesten offenen Monat.
+  openMonths?: InstallmentMonth[]
 }
 // Was sich für ein Mietverhältnis vereinbaren lässt (GET /api/installment-plans/options): offene Nachzahlungen ohne
 // Vereinbarung und die Monate mit mahnfähigem Rückstand, die in keiner Vereinbarung stehen.

@@ -444,13 +444,20 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     paymentView.pin(p.id)
     setShownPayments((s) => ({ ids: [p.id], seq: s.seq + 1 }))
   }, onFocusDone)
-  // #1094: aus „Zahlung erfassen“ an einer Rate der Ratenvereinbarung das Formular vorbelegt öffnen, sobald das Jahr geladen ist
+  // #1094: aus „Zahlung erfassen“ an einer Rate der Ratenvereinbarung das Formular vorbelegt öffnen, sobald das Jahr geladen ist.
+  // Je Ziel genau einmal (Durchsicht C4), auch wenn der Aufrufer es nicht zurücknimmt oder mit neuem Rückruf neu zeichnet.
+  // Liegt die Rate auf mehreren Monaten, steht der Rest als Satz im Formular (`notice`, Durchsicht M1).
+  const consumedJump = useRef<JumpTarget | null>(null)
+  const [formNotice, setFormNotice] = useState<string | null>(null)
   useEffect(() => {
-    if (focus?.kind !== 'newPayment' || !fits) return
+    if (focus?.kind !== 'newPayment' || !fits || consumedJump.current === focus) return
+    consumedJump.current = focus
     formErrors.clear()
     setForm(focus.form)
+    setFormNotice(focus.notice ?? null)
     onFocusDone?.()
   }, [focus, fits, formErrors, onFocusDone])
+  useEffect(() => { if (!form) setFormNotice(null) }, [form])
   const markPaidBlocked = ledger ? markPaidBlockedReason(ledger.rows, year, new Date()) : null
   // Die Einzelheiten zur Fälligkeit (#334): ob die Feiertage am Stichtag gelesen oder abgeglichen sind, entscheidet der Text.
   const dueChecked = ledger?.asOf ? holidaysCheckedOn(ledger.asOf) : false
@@ -554,6 +561,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
           actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(savePayment)}>Anlegen</button>}
         >
           {(ledger?.rows.length ?? 0) === 0 && <div className="info">{noRentYearText(year)}</div>}
+          {formNotice && <div className="info">{formNotice}</div>}
           <div className="row">
             <label className="field">
               Art

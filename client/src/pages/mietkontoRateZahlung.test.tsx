@@ -58,8 +58,10 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const shell = (form: PaymentForm, onFocusDone = vi.fn()) => {
-  render(<PeriodProvider><PropertyProvider><UIProvider><Mietkonto focus={{ kind: 'newPayment', form }} onFocusDone={onFocusDone} /></UIProvider></PropertyProvider></PeriodProvider>)
+// Der Aufrufer nimmt das Ziel nicht zurück (`onFocusDone` ist hier nur ein Spion): Das Mietkonto wendet es trotzdem nur
+// einmal an (Durchsicht C4).
+const shell = (form: PaymentForm, onFocusDone = vi.fn(), notice?: string) => {
+  render(<PeriodProvider><PropertyProvider><UIProvider><Mietkonto focus={{ kind: 'newPayment', form, ...(notice ? { notice } : {}) }} onFocusDone={onFocusDone} /></UIProvider></PropertyProvider></PeriodProvider>)
   return onFocusDone
 }
 
@@ -86,4 +88,30 @@ test('Nachzahlung: Art „Abrechnung“, die Auswahl zeigt die Abrechnung der Ve
   await waitFor(() => expect(sent.some((s) => s.method === 'POST')).toBe(true))
   const post = sent.find((s) => s.method === 'POST') ?? expect.fail('nichts gesendet')
   expect(post.body).toMatchObject({ amountCents: 15000, kind: 'settlement', designatedSettlement: 'objekt-1|2024-01' })
+})
+
+test('Durchsicht C4: das Ziel gilt einmal; nach dem Anlegen öffnet das Formular nicht wieder, auch wenn der Aufrufer neu zeichnet', async () => {
+  const form: PaymentForm = { tenancyId: 't1', date: `${YEAR}-03-05`, amount: '300,00', note: 'Rate', kind: 'rent', designatedMonth: `${YEAR - 1}-10` }
+  const focus = { kind: 'newPayment' as const, form }
+  const page = (done: () => void) => <PeriodProvider><PropertyProvider><UIProvider><Mietkonto focus={focus} onFocusDone={done} /></UIProvider></PropertyProvider></PeriodProvider>
+  const { rerender } = render(page(() => {}))
+  const dialog = await screen.findByRole('dialog', { name: 'Zahlung anlegen' }, { timeout: 5000 })
+  fireEvent.change(within(dialog).getByLabelText(/^Betrag/), { target: { value: '120,00' } })
+  // Neu gezeichnet mit einem neuen Rückruf (wie ein Aufrufer mit Pfeilfunktion): Die Eingabe bleibt
+  rerender(page(() => {}))
+  expect((within(screen.getByRole('dialog', { name: 'Zahlung anlegen' })).getByLabelText(/^Betrag/) as HTMLInputElement).value).toBe('120,00')
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Zahlung anlegen' })).getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(sent.some((s) => s.method === 'POST')).toBe(true))
+  expect(sent.find((s) => s.method === 'POST')?.body).toMatchObject({ amountCents: 12000 })
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Zahlung anlegen' })).toBeNull())
+  rerender(page(() => {}))
+  await new Promise((r) => setTimeout(r, 300))
+  expect(screen.queryByRole('dialog', { name: 'Zahlung anlegen' })).toBeNull()
+})
+
+test('Durchsicht M1: liegt die Rate auf zwei Monaten, nennt das Formular den Rest mit Monat und Betrag', async () => {
+  const notice = 'Diese Zahlung deckt nur den Oktober der Vereinbarung. Der Rest der Rate, 50,00 €, gilt dem November: Erfassen Sie ihn nach dem Anlegen als zweite Zahlung mit diesem Monat.'
+  shell({ tenancyId: 't1', date: `${YEAR}-03-05`, amount: '150,00', note: 'Rate', kind: 'rent', designatedMonth: `${YEAR - 1}-10` }, vi.fn(), notice)
+  const dialog = await screen.findByRole('dialog', { name: 'Zahlung anlegen' }, { timeout: 5000 })
+  expect(within(dialog).getByText(notice)).toBeTruthy()
 })

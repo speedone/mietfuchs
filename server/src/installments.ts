@@ -132,10 +132,15 @@ export function planViews(plans: readonly InstallmentPlan[], ctx: {
 }): InstallmentPlanView[] {
   return plans.map((plan) => {
     const claim = plan.subject === 'settlement' ? ctx.claims.find((c) => c.tenancyId === plan.tenancyId && c.designation === plan.designation) : undefined
-    const open = openLimitOf(plan, claim, (m) => (plan.subject === 'arrears' ? ctx.openOf(plan.tenancyId).get(m) ?? 0 : 0))
+    const openOfMonth = (m: string): number => (plan.subject === 'arrears' ? ctx.openOf(plan.tenancyId).get(m) ?? 0 : 0)
+    const open = openLimitOf(plan, claim, openOfMonth)
     const explained = plan.subject === 'settlement' ? explainedSettlement(plan, claim, ctx.today) : explainedArrears(plan, ctx.slicesOf(plan.tenancyId), ctx.today)
     const status = planStatus(plan, paidOf(plan, open), ctx.today, explained)
-    return { ...plan, ...ctx.names(plan.tenancyId), label: planLabel(plan, claim), ...status }
+    // #1094 (Durchsicht M1): offen je Monat, wie `openLimitOf` es summiert; ändert keine Summe.
+    const openMonths = plan.subject === 'arrears'
+      ? [...(plan.months ?? [])].sort((a, b) => compareText(a.month, b.month)).map((m) => ({ month: m.month, cents: Math.max(0, Math.min(m.cents, openOfMonth(m.month))) }))
+      : undefined
+    return { ...plan, ...ctx.names(plan.tenancyId), label: planLabel(plan, claim), ...status, ...(openMonths ? { openMonths } : {}) }
   })
 }
 

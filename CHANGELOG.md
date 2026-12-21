@@ -140,7 +140,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Ratenvereinbarung: An jeder fälligen, noch nicht gedeckten Rate steht „Zahlung erfassen“. Der Knopf öffnet im
   Mietkonto das gewohnte Formular „Zahlung anlegen“, vorbelegt mit dem offenen Betrag der Rate, dem heutigen Tag und der
   Zuordnung, die die Vereinbarung erkennt: bei einer Nachzahlung die Art „Abrechnung“ mit der Abrechnung, bei einem
-  Mietrückstand der Monat der Vereinbarung, auf den die Rate fällt. Gebucht wird erst mit „Anlegen“, nach den
+  Mietrückstand der älteste Monat der Vereinbarung, auf dem noch etwas offen ist. Liegt die Rate auf zwei Monaten, nennt
+  das Formular den Rest mit Monat und Betrag für eine zweite Zahlung. Gebucht wird erst mit „Anlegen“, nach den
   bisherigen Regeln ([#1094](https://github.com/speedone/mietfuchs/issues/1094)).
 
 ### Geändert

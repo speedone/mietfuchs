@@ -241,7 +241,7 @@ export const PAYMENT_BANK_LOCK_HINT =
 export const paymentEditNotes = (p: { fromBank?: true }): string[] =>
   p.fromBank ? [PAYMENT_TENANCY_FIXED_HINT, PAYMENT_BANK_LOCK_HINT] : [PAYMENT_TENANCY_FIXED_HINT]
 
-const centsText = (cents: number): string => (cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+export const centsText = (cents: number): string => (cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 export function paymentToForm(p: Pick<Payment, 'tenancyId' | 'date' | 'amountCents' | 'note' | 'kind' | 'designatedMonth' | 'designatedSettlement' | 'designatedClaim'>): PaymentForm {
   return { tenancyId: p.tenancyId, date: p.date, amount: centsText(p.amountCents), note: p.note ?? '', kind: p.kind, designatedMonth: p.designatedMonth ?? '', designatedSettlement: p.designatedSettlement ?? '', designatedClaim: p.designatedClaim ?? '' }

@@ -57,7 +57,7 @@ export type JumpTarget =
   | { kind: 'equipment'; id: string }
   // „Zahlung erfassen“ an einer fälligen Rate der Ratenvereinbarung (#1094): das Formular „Zahlung anlegen“ des Mietkontos,
   // vorbelegt (installmentPayment.ts); gebucht wird erst beim Speichern.
-  | { kind: 'newPayment'; form: PaymentForm }
+  | { kind: 'newPayment'; form: PaymentForm; notice?: string }
 
 // Ein Eintrag des Servers, kein Ziel der Oberfläche
 export const isSubject = (t: JumpTarget): t is NoticeSubject => 'id' in t && t.kind !== 'payment' && t.kind !== 'equipment'

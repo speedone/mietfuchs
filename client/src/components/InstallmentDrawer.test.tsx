@@ -161,28 +161,31 @@ test('vereinbart mehr als noch offen: das Fenster sagt es und meldet nicht „Al
 })
 
 // #1094: An jeder fälligen, nicht gedeckten Rate „Zahlung erfassen“; der Knopf reicht die vorbelegte Zahlung hinaus
-// (Stammdaten öffnen damit das Formular des Mietkontos), gebucht wird hier nichts.
+// (Stammdaten öffnen damit das Formular des Mietkontos), gebucht wird hier nichts. Durchsicht M1: Monat ist der älteste
+// noch offene, der Betrag höchstens dessen Offenes; der Rest kommt als Satz mit.
 test('#1094: „Zahlung erfassen“ nur an fälligen, offenen Raten; reicht die vorbelegte Zahlung hinaus, ohne zu buchen', async () => {
   plans = [{
     ...PLAN, id: 'p2', subject: 'arrears', designation: undefined, months: [{ month: '2019-10', cents: 20000 }, { month: '2019-11', cents: 10000 }],
-    label: 'Mietrückstand Oktober und November 2019', paidCents: 5000, openCents: 25000, overdueCents: 25000,
+    label: 'Mietrückstand Oktober und November 2019', paidCents: 5000, openCents: 25000, overdueCents: 20000,
+    openMonths: [{ month: '2019-10', cents: 15000 }, { month: '2019-11', cents: 10000 }],
     rates: [
-      { dueOn: '2020-01-01', cents: 15000, paidCents: 5000, state: 'overdue' },
-      { dueOn: '2020-02-01', cents: 15000, paidCents: 0, state: 'overdue' },
+      { dueOn: '2020-01-01', cents: 25000, paidCents: 5000, state: 'overdue' },
+      { dueOn: '2999-02-01', cents: 5000, paidCents: 0, state: 'open' },
     ],
   }, { ...PLAN, rates: [PLAN.rates[0] ?? expect.fail('Rate fehlt'), { dueOn: '2999-01-01', cents: 15000, paidCents: 0, state: 'open' }] }]
   const onPayRate = vi.fn()
   render(<UIProvider><InstallmentDrawer tenancy={TENANCY} onPayRate={onPayRate} onClose={vi.fn()} /></UIProvider>)
   const arrears = await screen.findByRole('region', { name: 'Mietrückstand Oktober und November 2019' })
   const buttons = within(arrears).getAllByRole('button', { name: /^Zahlung erfassen/ })
-  expect(buttons.map((b) => nb(b.textContent))).toEqual(['Zahlung erfassen: Rate vom 01.01.2020', 'Zahlung erfassen: Rate vom 01.02.2020'])
+  expect(buttons.map((b) => nb(b.textContent))).toEqual(['Zahlung erfassen: Rate vom 01.01.2020'])
+  expect(buttons[0]?.closest('td')?.className).toBe('actions')
   // Die künftige und die bezahlte Rate haben keinen Knopf
   const settlement = screen.getByRole('region', { name: PLAN.label })
   expect(within(settlement).queryByRole('button', { name: /^Zahlung erfassen/ })).toBeNull()
   fireEvent.click(buttons[0] ?? expect.fail('kein Knopf'))
-  expect(onPayRate).toHaveBeenCalledWith(expect.objectContaining({ tenancyId: 't', kind: 'rent', amount: '100,00', designatedMonth: '2019-10' }))
-  fireEvent.click(buttons[1] ?? expect.fail('kein Knopf'))
-  // Die zweite Rate beginnt noch im Oktober (Raten gehen der Reihe nach auf die Monate, der älteste zuerst)
-  expect(onPayRate).toHaveBeenLastCalledWith(expect.objectContaining({ amount: '150,00', designatedMonth: '2019-10' }))
+  expect(onPayRate).toHaveBeenCalledWith(
+    expect.objectContaining({ tenancyId: 't', kind: 'rent', amount: '150,00', designatedMonth: '2019-10' }),
+    expect.stringMatching(/Rest der Rate, 50,00\s€, gilt dem November 2019/),
+  )
   expect(sent).toEqual([])
 })
