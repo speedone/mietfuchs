@@ -111,7 +111,7 @@ test('ohne Teilzahlung und ohne Stundung bleibt die Kachel wie bisher', async ()
 test('Durchsicht S1: die Karte des Mieters nennt die Ratenvereinbarung über den Rückstand mit Gesamtbetrag, gezahlt und Rest', async () => {
   render(<PeriodProvider><PropertyProvider><UIProvider><Mietkonto focus={null} onFocusDone={() => {}} /></UIProvider></PropertyProvider></PeriodProvider>)
   const line = await screen.findByText(/^Ratenvereinbarung: Mietrückstand April und Mai/, {}, { timeout: 5000 })
-  expect(plain(line.textContent)).toBe('Ratenvereinbarung: Mietrückstand April und Mai, gesamt 950,00 €, gezahlt 200,00 €, Rest 750,00 €, davon überfällig 300,00 €')
+  expect(plain(line.textContent)).toBe('Ratenvereinbarung: Mietrückstand April und Mai, gesamt 950,00 €, gezahlt 200,00 €, Rest 750,00 €, davon überfällig 300,00 € (Stand heute)')
   // Die Vereinbarung über eine Nachzahlung steht an ihrer Abrechnung, nicht noch einmal hier
   expect(screen.queryByText(/Nachzahlung aus der Abrechnung/)).toBeNull()
 })
