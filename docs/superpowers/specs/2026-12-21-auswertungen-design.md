@@ -127,6 +127,11 @@ Zusammenführen sind trivial.
   freien Tag begann, in seinem letzten Monat; je Monat anteilig nach Tagen. Vor dem ersten Mietverhältnis keine
   Schätzung (ein künftiges ist nicht „zuletzt vereinbart“). Eine ganz freie Wohnung mit Zimmern schätzt einmal, mit
   ihrer eigenen Miete, sonst mit denen der Zimmer. Nie in einer Steuerzahl.
-- **Rückstand am Jahresende**: das Mietkonto des Jahres (`rentLedgerOfStock`), je Mietverhältnis nach
+- **Zimmer und Wohnung** (Durchsicht M1/S1): Ein Zimmer ohne eigenes Mietverhältnis ist mit der Wohnung belegt, solange
+  sie als Ganze vermietet oder selbst genutzt ist; das gilt auch in der Belegung. Eine Inklusivmiete schätzt mit ihrem
+  Betrag und heißt so. **„ausgenommen“** (Durchsicht C5) bleibt ohne Vermerk: Die Nutzung sagt nur, dass die Einheit
+  nicht an der Verteilung teilnimmt (shared/unitUsage.ts), nicht, dass sie nicht vermietet werden soll; eine Garage
+  „ausgenommen“ kann vermietet sein. Ohne Mietverhältnis davor gibt es ohnehin keine Schätzung.
+- **Rückstand laut Mietkonto des Jahres** (Stand heute, wie die Seite Mietkonto, nicht genau der 31.12.): das Mietkonto des Jahres (`rentLedgerOfStock`), je Mietverhältnis nach
   shared/rentArrears.ts, dieselbe Regel wie die Karte „Mietrückstände“ im Cockpit; api-leerstand.test.ts vergleicht
   centgenau mit `GET /api/rentledger/:year`.

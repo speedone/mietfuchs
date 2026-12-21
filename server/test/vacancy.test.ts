@@ -8,8 +8,8 @@ import type { Tenancy, Unit } from '../../shared/types.ts'
 import type { VacancyUnit } from '../../shared/vacancy.ts'
 
 const unit = (id: string, extra: Partial<Unit> = {}): Unit => ({ id, propertyId: 'p', name: id, areaM2: 50, participates: true, ...extra })
-const tenancy = (id: string, unitId: string, start: string, end: string | null, rents: { from: string; monthlyCents: number }[]): Tenancy => ({
-  id, unitId, tenantName: `Mieter ${id}`, persons: 1, personHistory: [], start, end, prepayments: [], prepaymentOverrides: {}, baseRents: rents,
+const tenancy = (id: string, unitId: string, start: string, end: string | null, rents: { from: string; monthlyCents: number }[], extra: Partial<Tenancy> = {}): Tenancy => ({
+  id, unitId, tenantName: `Mieter ${id}`, persons: 1, personHistory: [], start, end, prepayments: [], prepaymentOverrides: {}, baseRents: rents, ...extra,
 })
 const YEAR_2025 = { from: '2025-01-01', to: '2025-12-31' }
 const only = (rows: VacancyUnit[], id: string): VacancyUnit => rows.find((r) => r.unitId === id) ?? assert.fail(`Einheit ${id} fehlt`)
@@ -23,7 +23,7 @@ test('Leerstand zwischen zwei Mietverhältnissen: Tage, Monate, Zeitraum und Sch
   assert.deepEqual({ rented: a.rentedDays, self: a.selfDays, vacant: a.vacantDays, tenths: a.vacantMonthsTenths }, { rented: 274, self: 0, vacant: 91, tenths: 30 })
   assert.deepEqual(a.spans, [{ from: '2025-04-01', to: '2025-06-30' }])
   assert.equal(a.lostRentCents, 180000)
-  assert.deepEqual(a.bases, [{ cents: 60000, tenantName: 'Mieter t1' }])
+  assert.deepEqual(a.bases, [{ cents: 60000, tenantName: 'Mieter t1', inclusive: false }])
   assert.equal(a.withoutBasisDays, 0)
 })
 
@@ -86,4 +86,30 @@ test('gezählter Zeitraum: Kalenderjahr, im laufenden bis heute, ab Eigentumsüb
   assert.deepEqual(countWindow({ archivedOn: '2025-10-01' }, 2025, '2026-03-01'), { from: '2025-01-01', to: '2025-09-30' })
   assert.equal(countWindow({ ownershipTransferOn: '2026-05-01' }, 2025, '2026-03-01'), null)
   assert.equal(countWindow({}, 2027, '2026-03-01'), null)
+})
+
+test('Durchsicht M1/S1: Zimmer sind mit der vermieteten bzw. selbst genutzten Wohnung belegt, kein Leerstand, keine Schätzung', () => {
+  const units = [unit('W'), unit('Z1', { parentUnitId: 'W' }), unit('Z2', { parentUnitId: 'W' })]
+  const tenancies = [
+    tenancy('z1', 'Z1', '2022-01-01', '2023-12-31', [{ from: '2022-01', monthlyCents: 40000 }]),
+    tenancy('z2', 'Z2', '2022-01-01', '2023-12-31', [{ from: '2022-01', monthlyCents: 40000 }]),
+    tenancy('w', 'W', '2024-01-01', null, [{ from: '2024-01', monthlyCents: 90000 }]),
+  ]
+  const rows = vacancyOfUnits(units, tenancies, YEAR_2025, 365)
+  for (const id of ['W', 'Z1', 'Z2']) assert.deepEqual([only(rows, id).vacantDays, only(rows, id).rentedDays, only(rows, id).lostRentCents], [0, 365, 0], id)
+  assert.equal(statesOn(units, tenancies, '2025-06-01').get('Z1'), 'withFlat')
+  const self = vacancyOfUnits([unit('W', { participates: false, selfUsed: true }), unit('Z1', { parentUnitId: 'W' })],
+    [tenancy('z1', 'Z1', '2023-01-01', '2024-12-31', [{ from: '2023-01', monthlyCents: 40000 }])], YEAR_2025, 365)
+  assert.deepEqual([only(self, 'Z1').selfDays, only(self, 'Z1').vacantDays, only(self, 'Z1').lostRentCents], [365, 0, 0])
+})
+
+test('Durchsicht C3/C4: Mietverhältnis mit Ende vor Beginn zählt nicht als Grundlage; Inklusivmiete ist gekennzeichnet', () => {
+  const broken = vacancyOfUnits([unit('A')], [
+    tenancy('a', 'A', '2025-01-01', '2025-06-30', [{ from: '2025-01', monthlyCents: 50000 }]),
+    tenancy('b', 'A', '2025-03-01', '2025-02-01', [{ from: '2025-03', monthlyCents: 90000 }]),
+  ], YEAR_2025, 365)
+  assert.deepEqual(only(broken, 'A').bases, [{ cents: 50000, tenantName: 'Mieter a', inclusive: false }])
+  assert.equal(only(broken, 'A').lostRentCents, 6 * 50000)
+  const warm = vacancyOfUnits([unit('A')], [tenancy('a', 'A', '2024-01-01', '2024-12-31', [{ from: '2024-01', monthlyCents: 70000 }], { costModel: 'inclusive' })], YEAR_2025, 365)
+  assert.deepEqual(only(warm, 'A').bases, [{ cents: 70000, tenantName: 'Mieter a', inclusive: true }])
 })

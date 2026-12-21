@@ -267,7 +267,7 @@ test('CSV „Kosten je Wohnung“ (#801): Kopfzeile wortgleich, neue Spalten nur
   assert.equal(COSTS_BY_UNIT_HEADER, COSTS_BY_UNIT_HEAD, CHANGED)
 })
 
-const VACANCY_HEAD = 'Jahr;Objekt;Art;Einheit;Mieter;Leerstand (Tage);Leerstand (Monate);Zeiträume;Zuletzt vereinbarte Kaltmiete (EUR);Entgangene Kaltmiete, Schätzung (EUR);Mietrückstand am Jahresende (EUR);Hinweis'
+const VACANCY_HEAD = 'Jahr;Objekt;Art;Einheit;Mieter;Leerstand (Tage);Leerstand (Monate);Zeiträume;Zuletzt vereinbarte Kaltmiete (EUR);Entgangene Kaltmiete, Schätzung (EUR);Mietrückstand laut Mietkonto (EUR);Hinweis'
 const vacancyFile = (): string => vacancyCsv(vacancyReport({ property: { id: 'p', name: 'H' }, units: [], tenancies: [], year: 2025, today: '2026-01-10', ledger: { error: 'x' } }))
 test('CSV „Leerstand und Mietausfall“ (#1108): Kopfzeile wortgleich, neue Spalten nur am Ende', () => {
   assert.equal(firstLine(vacancyFile()), VACANCY_HEAD, CHANGED)

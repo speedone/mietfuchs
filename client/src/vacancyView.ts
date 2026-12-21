@@ -41,7 +41,7 @@ export function vacancyUnitRows(r: VacancyReport): VacancyUnitRow[] {
       vacant: u.vacantDays === 0 ? 'kein Leerstand' : days(u.vacantDays),
       months: u.vacantDays === 0 ? '' : `${tenthsText(u.vacantMonthsTenths)} Monate`,
       spans: spansText(u.spans),
-      basis: u.bases.map((b) => `${fmtEuro(b.cents)} (${b.tenantName})`).join(', '),
+      basis: u.bases.map((b) => `${fmtEuro(b.cents)}${b.inclusive ? ' Inklusivmiete' : ''} (${b.tenantName})`).join(', '),
       lost: u.vacantDays === 0 ? '' : fmtEuro(u.lostRentCents),
       note: notes.join('. '),
     }
@@ -57,8 +57,9 @@ export const vacancyArrearsRows = (r: VacancyReport): VacancyArrearsRow[] => r.a
 // Der Satz über den Rückständen
 export function arrearsLine(r: VacancyReport): string {
   if (r.arrearsError) return `Das Mietkonto ${r.year} lässt sich nicht rechnen: ${r.arrearsError}`
-  if (r.arrears.length === 0) return `Am ${dayText(r.arrearsAsOf)} ist kein Mieter mit der Miete im Rückstand.`
-  return `Mietrückstand am ${dayText(r.arrearsAsOf)} laut Mietkonto: ${fmtEuro(r.totals.arrearsCents)}.`
+  const stand = `laut Mietkonto ${r.year}, Stand ${dayText(r.arrearsAsOf)}`
+  if (r.arrears.length === 0) return `Kein Mieter ist mit der Miete im Rückstand (${stand}).`
+  return `Mietrückstand ${stand}: ${fmtEuro(r.totals.arrearsCents)}.`
 }
 
 export function windowText(r: VacancyReport): string {

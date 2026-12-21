@@ -1,6 +1,6 @@
 // „Leerstand und Mietausfall“ (#1108, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md): das Seitenfenster
 // der Seite „Auswertungen“ für das gewählte Objekt und ein Kalenderjahr. Lädt `GET /api/vacancy/:year` und rechnet nichts
-// selbst: Leerstand je Einheit nach der Regel der Belegung, entgangene Kaltmiete als Schätzung, Rückstand am Jahresende aus
+// selbst: Leerstand je Einheit nach der Regel der Belegung, entgangene Kaltmiete als Schätzung, Rückstand laut Mietkonto aus
 // dem Mietkonto. Druck als Blatt am Ende von body (tenant-overview.css, `print-vacancy`), die CSV-Datei vom Server.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -66,7 +66,7 @@ export function VacancyUnitsTable({ report }: { report: VacancyReport }) {
   )
 }
 
-/** Rückstand am Jahresende je Mietverhältnis, wie das Mietkonto des Jahres. */
+/** Rückstand je Mietverhältnis, wie das Mietkonto des Jahres (Stand heute). */
 export function VacancyArrearsTable({ report }: { report: VacancyReport }) {
   const rows = vacancyArrearsRows(report)
   if (rows.length === 0) return null
@@ -111,7 +111,7 @@ export function VacancySheet({ report }: { report: VacancyReport }) {
         {vacancyHead(report, localToday()).map((h) => <div key={h.label}><dt>{h.label}</dt><dd>{h.value}</dd></div>)}
       </dl>
       <VacancyUnitsTable report={report} />
-      <h3>Mietrückstand am Jahresende</h3>
+      <h3>Mietrückstand laut Mietkonto</h3>
       <p>{arrearsLine(report)}</p>
       <VacancyArrearsTable report={report} />
       <p className="fine">{VACANCY_NOTE}</p>
@@ -182,13 +182,14 @@ export default function VacancyDrawer({ onClose }: ReportViewProps) {
         </div>
         <LoadGate state={state} retry={retry} what="den Leerstand">
           <div className="stack">
-            {data && (
+            {/* Nur ein Ergebnis, das zum Jahr im Feld passt (Durchsicht C6) */}
+            {data && year !== null && data.year === year && (
               <>
                 <p className="muted">{data.window ? `Gezählt: ${windowText(data)}` : windowText(data)}</p>
                 {data.units.length === 0
                   ? <p className="muted">In diesem Objekt gibt es keine Wohnung.</p>
                   : <VacancyUnitsTable report={data} />}
-                <h3>Mietrückstand am Jahresende</h3>
+                <h3>Mietrückstand laut Mietkonto</h3>
                 <p>{arrearsLine(data)}</p>
                 <VacancyArrearsTable report={data} />
               </>

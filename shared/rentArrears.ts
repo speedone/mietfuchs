@@ -1,5 +1,5 @@
 // Der mahnfähige Rückstand je Mietverhältnis aus dem Mietkonto eines Jahres (#991 Schritt 6, #1108): **eine Regel** für die
-// Karte „Mietrückstände“ im Cockpit „Alle Objekte“ (client/src/overviewExtras.ts) und den Rückstand am Jahresende der
+// Karte „Mietrückstände“ im Cockpit „Alle Objekte“ (client/src/overviewExtras.ts) und den Rückstand laut Mietkonto der
 // Auswertung „Leerstand und Mietausfall“ (server/src/vacancy.ts). Laufende Mietverhältnisse mit `arrearsCents`, Ausgezogene
 // ohne Tag im Jahr mit `openCents` aus `carriedOnly`; nur Beträge über 0, größter zuerst. Gerechnet wird nichts.
 import type { RentLedger } from './types.ts'

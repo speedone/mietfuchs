@@ -18,7 +18,7 @@ export type ArrearsRow = {
   movedOut: string | null
 }
 
-// Die Regel steht in shared/rentArrears.ts; der Leerstand (#1108) nimmt sie für den Rückstand am Jahresende.
+// Die Regel steht in shared/rentArrears.ts; der Leerstand (#1108) nimmt sie für den Rückstand laut Mietkonto des Jahres.
 export function arrearsOf(propertyId: string, propertyName: string, ledger: RentLedger): ArrearsRow[] {
   return ledgerArrears(ledger).map((a) => ({ key: `${propertyId}:${a.tenancyId}`, propertyId, propertyName, ...a }))
 }

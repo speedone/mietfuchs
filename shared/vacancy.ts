@@ -5,13 +5,13 @@
 //   Zimmer stehen unter ihrer Wohnung, ein künftiges Mietverhältnis lässt die Einheit bis zu seinem Beginn frei.
 // - Die entgangene Kaltmiete ist eine **Schätzung** zur zuletzt vereinbarten Kaltmiete der Einheit; sie geht in keine Zahl
 //   der Steuer oder Abrechnung ein.
-// - Der Mietrückstand am Jahresende ist der mahnfähige des Mietkontos des Jahres (shared/rentArrears.ts), wie im Cockpit.
+// - Der Mietrückstand ist der mahnfähige des Mietkontos des Jahres (shared/rentArrears.ts), wie im Cockpit, Stand heute.
 
 export type VacancySpan = { from: string; to: string }
 
 // Die zuletzt vereinbarte Kaltmiete, mit der geschätzt wurde: die des Mietverhältnisses, das zuletzt vor dem freien Tag
-// begann, in seinem letzten Monat.
-export type VacancyBasis = { cents: number; tenantName: string }
+// begann, in seinem letzten Monat. `inclusive`: eine Inklusivmiete (Nebenkosten eingeschlossen), keine Nettokaltmiete.
+export type VacancyBasis = { cents: number; tenantName: string; inclusive: boolean }
 
 export type VacancyUnit = {
   unitId: string
@@ -45,7 +45,7 @@ export type VacancyReport = {
   window: VacancySpan | null
   daysInYear: number
   units: VacancyUnit[]
-  // Rückstand am Jahresende, Stichtag des Mietkontos (31.12., im laufenden Jahr heute)
+  // Rückstand laut Mietkonto des Jahres; Stichtag des Mietkontos (`asOf`, heute)
   arrears: VacancyArrears[]
   arrearsAsOf: string
   // Das Mietkonto ließ sich nicht rechnen (Einzug ohne Tag): der Grund, die Liste ist dann leer

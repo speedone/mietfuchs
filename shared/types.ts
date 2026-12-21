@@ -94,8 +94,9 @@ export type Property = {
   acquisitionWarnPercent?: number | null
   // Archiviert (#802, Entwurf 2026-12-05 Abschnitt 15): Übergang von Nutzen und Lasten am (`archivedOn`, nicht der
   // Wechsel des Vermieters, der kommt erst mit dem Grundbuch), Grund und beim Verkauf freiwillig der Tag des
-  // Kaufvertrags. `null` oder fehlend heißt nicht archiviert. Wirkt nur auf Auswahllisten und Erinnerungen nach dem
-  // Übergang; Abrechnung, Mietkonto und Steuer lesen es nie.
+  // Kaufvertrags. `null` oder fehlend heißt nicht archiviert. Wirkt auf Auswahllisten und Erinnerungen nach dem
+  // Übergang und begrenzt den gezählten Zeitraum der Auswertung „Leerstand und Mietausfall“ (#1108, `countWindow` in
+  // server/src/vacancy.ts: gezählt bis vor dem Übergang); Abrechnung, Mietkonto und Steuer lesen es nie.
   archivedOn?: string | null
   archiveReason?: ArchiveReason | null
   saleContractOn?: string | null

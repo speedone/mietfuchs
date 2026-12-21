@@ -672,13 +672,15 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   lässt, steht mit seinem Satz da, die übrigen bleiben.
   **Eine Regel mit dem Leerstand** (#1108): Belegung am Tag (`runningOn`, `ownUseOn`, `flatStateOn`, `unitTree`) und
   `rentIn` stehen in shared/occupancy.ts; occupancy.ts liest sie, server/src/vacancy.ts zählt damit je Tag. Wer die Regel
-  ändert, ändert beide.
+  ändert, ändert beide. Ein Zimmer ohne eigenes Mietverhältnis ist mit seiner Wohnung belegt, wenn sie als Ganze vermietet
+  (`withFlat`, „mit der Wohnung vermietet“) oder selbst genutzt ist (`roomStateOn`).
 - **„Leerstand und Mietausfall“** (#1108, Seite „Auswertungen“, `vacancy`, Gruppe `belegung`, ab einer Wohnung;
   [VacancyDrawer.tsx](src/components/VacancyDrawer.tsx), Texte in [vacancyView.ts](src/vacancyView.ts), Typen in
   shared/vacancy.ts): lädt `GET /api/vacancy/{Jahr}?property=` für das gewählte Objekt, Jahr im Fenster (`YearField`,
   Start beim gewählten Kalenderjahr, sonst Vorjahr; ein künftiges lädt nicht). Tabelle je Einheit (Zimmer eingerückt
   unter ihrer Wohnung) mit freien Tagen und Monaten, Zeiträumen, zuletzt vereinbarter Kaltmiete und der Schätzung, dazu
-  der Rückstand am Jahresende je Mietverhältnis. Rechnet nichts; Druck als Blatt `print-vacancy` (tenant-overview.css,
+  der Rückstand laut Mietkonto des Jahres (Stand heute) je Mietverhältnis; eine Inklusivmiete als Grundlage heißt so.
+  Ein Ergebnis steht nur, solange es zum Jahr im Feld passt. Rechnet nichts; Druck als Blatt `print-vacancy` (tenant-overview.css,
   Fall `leerstand` in scripts/print-width-views.mjs), CSV vom Server.
 - **Mieterhöhungen im Überblick** (#1067, [RentIncreaseOverviewDrawer.tsx](src/components/RentIncreaseOverviewDrawer.tsx), Texte
   und Filter in [rentIncreaseOverview.ts](src/rentIncreaseOverview.ts)): sekundär oben rechts im Reiter „Mietverhältnisse“
@@ -922,7 +924,7 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   lesbar, offene Frist, offene Punkte, Rest; dann die nächste Frist), was nichts offen hat, eingeklappt darunter
   (`splitQuiet`, „N Objekte ohne offene Punkte anzeigen“). Dazu „Mietrückstände“ (mahnfähiger Rückstand des Mietkontos je
   Mietverhältnis, `arrearsOf` in [overviewExtras.ts](src/overviewExtras.ts) über `ledgerArrears` aus shared/rentArrears.ts,
-  dieselbe Regel wie der Rückstand am Jahresende in „Leerstand und Mietausfall“, aus `/api/rentledger/{Jahr}` je Objekt) und
+  dieselbe Regel wie der Rückstand in „Leerstand und Mietausfall“, aus `/api/rentledger/{Jahr}` je Objekt) und
   „Belege im Eingang“ (je Objekt die Zahl des Eingangs, `inboxOpen`), beide in
   [OverviewExtraCards.tsx](src/components/OverviewExtraCards.tsx) mit eigenem Laden und einem Knopf, der in das Objekt
   wechselt und auf die Seite springt. **Keine zweite Regel**: Die Zeilen der Checkliste rechnet

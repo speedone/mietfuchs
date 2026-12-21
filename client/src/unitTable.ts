@@ -44,7 +44,7 @@ export type UnitTableRow = {
 export type UnitTablePart = { propertyId: string; propertyName: string; units: readonly Unit[]; tenancies: readonly Tenancy[] }
 
 // Reihenfolge des Stands beim Sortieren: belegt zuerst, frei zuletzt
-const STATUS_ORDER: Record<OccupancyStatus, number> = { rented: 0, rooms: 1, upcoming: 2, self: 3, free: 4 }
+const STATUS_ORDER: Record<OccupancyStatus, number> = { rented: 0, rooms: 1, withFlat: 2, upcoming: 3, self: 4, free: 5 }
 
 function shortStatus(r: OccupancyRow): string {
   if (r.status === 'rented') {

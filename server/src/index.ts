@@ -4865,7 +4865,7 @@ app.get('/api/rentledger/:year', async (req, res) => {
 })
 
 // Leerstand und Mietausfall je Objekt und Jahr (#1108, vacancy.ts): Leerstand je Einheit nach der Regel der Belegung,
-// entgangene Kaltmiete als Schätzung, Rückstand am Jahresende aus demselben Mietkonto wie die Route darüber. Nur lesend;
+// entgangene Kaltmiete als Schätzung, Rückstand aus demselben Mietkonto wie die Route darüber. Nur lesend;
 // `format=csv` die Datei. Ein Mietkonto, das sich nicht rechnen lässt (Einzug ohne Tag), nennt den Grund, der Leerstand
 // steht trotzdem da.
 app.get('/api/vacancy/:year', async (req, res) => {

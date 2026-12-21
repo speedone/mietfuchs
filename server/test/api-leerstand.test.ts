@@ -1,4 +1,4 @@
-// Leerstand und Mietausfall über die echte Route (#1108): `GET /api/vacancy/:year?property=`. Der Rückstand am Jahresende
+// Leerstand und Mietausfall über die echte Route (#1108): `GET /api/vacancy/:year?property=`. Der Rückstand laut Mietkonto
 // gleicht centgenau dem Mietkonto des Jahres (`GET /api/rentledger/:year`, dieselbe Regel wie das Cockpit), der Leerstand
 // folgt der Belegung, die Datei hat Kopfzeile, BOM, Semikolon und CRLF.
 import { test } from 'node:test'
@@ -37,13 +37,13 @@ test('Leerstand je Einheit, Schätzung zur zuletzt vereinbarten Miete, Rückstan
     assert.deepEqual(o.spans, [{ from: '2025-07-01', to: '2025-12-31' }])
     assert.equal(report.totals.lostRentCents, 240000)
 
-    // Rückstand am Jahresende: dasselbe Mietkonto, dieselbe Regel wie das Cockpit, centgenau
+    // Rückstand laut Mietkonto des Jahres: dasselbe Mietkonto, dieselbe Regel wie das Cockpit, centgenau
     const ledger = await s.api<RentLedger>(`/api/rentledger/2025?property=${haus.id}`)
     assert.deepEqual(report.arrears, ledgerArrears(ledger))
     assert.ok(report.totals.arrearsCents > 0, 'Rückstand erwartet')
     assert.equal(report.totals.arrearsCents, ledger.totals.openCents)
     assert.equal(report.arrearsError, null)
-    assert.equal(report.arrearsAsOf, '2025-12-31')
+    assert.equal(report.arrearsAsOf, ledger.asOf)
 
     const res = await fetch(`${s.base}/api/vacancy/2025?property=${haus.id}&format=csv`)
     assert.equal(res.status, 200)
@@ -56,7 +56,7 @@ test('Leerstand je Einheit, Schätzung zur zuletzt vereinbarten Miete, Rückstan
     assert.equal(lines[0], VACANCY_CSV_HEADER)
     assert.ok(lines.some((l) => l.startsWith('2025;') && l.includes(';Leerstand;OG;;184;6,0;01.07.2025 bis 31.12.2025;400,00;2400,00;;')), lines.join('\n'))
     assert.ok(lines.some((l) => l.includes(';Rückstand;EG;Meier;')))
-    assert.match(lines.at(-1) ?? '', /;Summe;.*;2400,00;\d+,\d\d;Rückstand zum 31\.12\.2025$/)
+    assert.match(lines.at(-1) ?? '', /;Summe;.*;2400,00;\d+,\d\d;Rückstand laut Mietkonto 2025, Stand \d\d\.\d\d\.\d{4}$/)
 
     for (const bad of ['/api/vacancy/2999', '/api/vacancy/abc', `/api/vacancy/2025?property=${haus.id}&format=pdf`]) {
       assert.equal((await fetch(`${s.base}${bad}`)).status, 400, bad)

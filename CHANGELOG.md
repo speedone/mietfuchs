@@ -20,6 +20,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   nicht als Leerstand, Zimmer stehen unter ihrer Wohnung, wie in der Belegung. Die Schätzung geht in keine Steuerzahl
   ein. Zum Ansehen, Drucken und als CSV ([#1108](https://github.com/speedone/mietfuchs/issues/1108)).
 
+### Behoben
+
+- Belegung der Einheiten und Spalte „Stand“ der Wohnungen in den Stammdaten: Ein Zimmer ohne eigenes Mietverhältnis
+  stand als „frei“ da, obwohl seine Wohnung als Ganze
+  vermietet oder selbst genutzt ist. Es heißt jetzt „mit der Wohnung vermietet“ bzw. „mit der Wohnung selbst genutzt“
+  und erscheint nicht mehr unter „Nur freie“ ([#1108](https://github.com/speedone/mietfuchs/issues/1108)).
+
 ## [0.27.0] – 2026-12-21
 
 ### Hinzugefügt

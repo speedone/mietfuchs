@@ -8,13 +8,16 @@
 //   Belegung, die Einheit ist dann frei wie jede andere. Selbst genutzt ist kein Leerstand.
 // - Zimmer (#573) stehen unter ihrer Wohnung. Eine Wohnung mit Zimmern ohne eigenes Mietverhältnis ist über die Zimmer
 //   belegt, sobald eines vermietet oder selbst genutzt ist; sonst gilt ihr eigener Stand.
+// - Umgekehrt (Durchsicht #1108, M1/S1): Ein Zimmer ohne eigenes Mietverhältnis und ohne eigene Selbstnutzung ist mit der
+//   Wohnung belegt, solange die Wohnung als Ganze vermietet (`withFlat`) oder selbst genutzt (`self`) ist; frei ist es nur,
+//   wenn auch die Wohnung frei ist. Die Wohnung zählt dafür nur ihren eigenen Stand, die Zimmer für sie nur ihren.
 // - Ein künftiges Mietverhältnis ändert nichts daran, dass die Einheit bis zu seinem Beginn frei ist.
 import { rateAtMonth, type MonthlySchedule } from './monthRate.ts'
 import { usageAt, type UsageUnit } from './unitUsage.ts'
 import type { Tenancy, Unit } from './types.ts'
 
 export type DayUse = 'rented' | 'self' | 'free'
-export type DayState = DayUse | 'rooms'
+export type DayState = DayUse | 'rooms' | 'withFlat'
 
 type Span = Pick<Tenancy, 'start' | 'end'>
 
@@ -34,9 +37,16 @@ export function flatStateOn(own: DayUse, rooms: readonly DayUse[]): DayState {
   return rooms.some((r) => r !== 'free') ? 'rooms' : own
 }
 
+// Ein Zimmer: sein eigener Stand, sonst der seiner Wohnung als Ganze (vermietet bzw. selbst genutzt)
+export function roomStateOn(own: DayUse, flat: DayUse): DayState {
+  if (own !== 'free') return own
+  return flat === 'rented' ? 'withFlat' : flat
+}
+
 // Die Einheiten in der Reihenfolge der Ansicht: jede Wohnung, darunter ihre Zimmer. Ein Zimmer ist eine Einheit, deren
 // Wohnung im selben Bestand steht.
-export function unitTree<U extends Pick<Unit, 'id' | 'parentUnitId'>>(units: readonly U[]): { ordered: U[]; parentOf: (u: U) => string | null; hasRooms: (id: string) => boolean } {
+export type UnitTree<U> = { ordered: U[]; parentOf: (u: U) => string | null; hasRooms: (id: string) => boolean }
+export function unitTree<U extends Pick<Unit, 'id' | 'parentUnitId'>>(units: readonly U[]): UnitTree<U> {
   const ids = new Set(units.map((u) => u.id))
   const parentOf = (u: U): string | null => (typeof u.parentUnitId === 'string' && ids.has(u.parentUnitId) ? u.parentUnitId : null)
   const flats = new Set(units.flatMap((u) => { const p = parentOf(u); return p === null ? [] : [p] }))
@@ -44,17 +54,36 @@ export function unitTree<U extends Pick<Unit, 'id' | 'parentUnitId'>>(units: rea
   return { ordered, parentOf, hasRooms: (id) => flats.has(id) }
 }
 
-// Der Stand jeder Einheit am Tag, Zimmer unter ihrer Wohnung verrechnet.
-export function statesOn(units: readonly (UsageUnit & Pick<Unit, 'id' | 'parentUnitId'>)[], tenancies: readonly (Span & Pick<Tenancy, 'unitId'>)[], day: string): Map<string, DayState> {
-  const { ordered, parentOf, hasRooms } = unitTree(units)
-  const own = new Map(ordered.map((u) => [u.id, ownUseOn(u, tenancies.filter((t) => t.unitId === u.id), day)]))
+// Die Mietverhältnisse je Einheit, einmal gruppiert (Durchsicht C2: wer je Tag fragt, gruppiert nicht je Tag neu)
+export function tenanciesByUnit<T extends Pick<Tenancy, 'unitId'>>(tenancies: readonly T[]): Map<string, T[]> {
+  const out = new Map<string, T[]>()
+  for (const t of tenancies) {
+    const list = out.get(t.unitId)
+    if (list) list.push(t)
+    else out.set(t.unitId, [t])
+  }
+  return out
+}
+
+type TreeUnit = UsageUnit & Pick<Unit, 'id' | 'parentUnitId'>
+
+// Der Stand jeder Einheit am Tag, Zimmer und Wohnung gegenseitig verrechnet. `tree` und `byUnit` einmal gebildet.
+export function statesOnGrouped<U extends TreeUnit>(tree: UnitTree<U>, byUnit: ReadonlyMap<string, readonly Span[]>, day: string): Map<string, DayState> {
+  const { ordered, parentOf, hasRooms } = tree
+  const own = new Map(ordered.map((u) => [u.id, ownUseOn(u, byUnit.get(u.id) ?? [], day)]))
   const out = new Map<string, DayState>()
   for (const u of ordered) {
     const mine = own.get(u.id) ?? 'free'
-    if (!hasRooms(u.id)) { out.set(u.id, mine); continue }
-    out.set(u.id, flatStateOn(mine, ordered.filter((r) => parentOf(r) === u.id).map((r) => own.get(r.id) ?? 'free')))
+    const parent = parentOf(u)
+    if (parent !== null) out.set(u.id, roomStateOn(mine, own.get(parent) ?? 'free'))
+    else if (!hasRooms(u.id)) out.set(u.id, mine)
+    else out.set(u.id, flatStateOn(mine, ordered.filter((r) => parentOf(r) === u.id).map((r) => own.get(r.id) ?? 'free')))
   }
   return out
+}
+
+export function statesOn(units: readonly TreeUnit[], tenancies: readonly (Span & Pick<Tenancy, 'unitId'>)[], day: string): Map<string, DayState> {
+  return statesOnGrouped(unitTree(units), tenanciesByUnit(tenancies), day)
 }
 
 // Der Monat danach ('JJJJ-MM')

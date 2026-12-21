@@ -111,7 +111,7 @@ export const REPORTS: readonly ReportEntry[] = [
   // #1108: Leerstand nach der Regel der Belegung, Schätzung der entgangenen Miete, Rückstand aus dem Mietkonto
   {
     kind: 'report', id: 'vacancy', group: 'belegung', title: 'Leerstand und Mietausfall',
-    text: 'Freie Tage je Einheit im Kalenderjahr, entgangene Kaltmiete als Schätzung und Mietrückstand am Jahresende.',
+    text: 'Freie Tage je Einheit im Kalenderjahr, entgangene Kaltmiete als Schätzung und Mietrückstand laut Mietkonto.',
     view: 'vacancy', fits: needsUnit,
   },
   {

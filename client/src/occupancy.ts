@@ -23,10 +23,11 @@
 import { fmtDate, fmtEuro } from './api'
 import { kindAt, UNIT_KIND_LABELS } from '../../shared/unitKind.ts'
 import { usageChangesOf } from '../../shared/unitUsage.ts'
-import { flatStateOn, ownUseOn, rentIn, runningOn, unitTree, type DayUse } from '../../shared/occupancy.ts'
+import { flatStateOn, ownUseOn, rentIn, roomStateOn, runningOn, unitTree, type DayUse } from '../../shared/occupancy.ts'
 import type { Tenancy, Unit, UnitKind } from '../../shared/types.ts'
 
-export type OccupancyStatus = 'rented' | 'upcoming' | 'self' | 'free' | 'rooms'
+// `withFlat`: ein Zimmer ohne eigenes Mietverhältnis, dessen Wohnung als Ganze vermietet ist (#1108, Durchsicht M1)
+export type OccupancyStatus = 'rented' | 'upcoming' | 'self' | 'free' | 'rooms' | 'withFlat'
 
 export type OccupancyTenancy = {
   id: string
@@ -146,7 +147,21 @@ export function occupancyRows(units: readonly Unit[], tenancies: readonly Tenanc
   // Eine Wohnung mit Zimmern ohne eigenes Mietverhältnis heute: belegt über die Zimmer (`flatStateOn`, dieselbe Regel wie
   // der Leerstand), ihr eigener Stand bleibt sichtbar
   const useOf = (r: OccupancyRow): DayUse => (r.status === 'rented' ? 'rented' : r.status === 'self' ? 'self' : 'free')
+  // Ein freies Zimmer, dessen Wohnung als Ganze vermietet oder selbst genutzt ist, ist mit ihr belegt (`roomStateOn`,
+  // Durchsicht #1108 M1/S1); ein künftiges eigenes Mietverhältnis bleibt als Zusatz. Gezählt wird der eigene Stand.
+  const byUnit = new Map(rows.map((r) => [r.unitId, r]))
+  const withFlat = (r: OccupancyRow): OccupancyRow => {
+    const flat = r.parentId === null ? undefined : byUnit.get(r.parentId)
+    if (!flat || useOf(r) !== 'free') return r
+    const state = roomStateOn('free', useOf(flat))
+    if (state === 'free') return r
+    const notes = r.status === 'upcoming' ? [`danach ${r.text}`] : []
+    return state === 'withFlat'
+      ? { ...r, status: 'withFlat', text: 'mit der Wohnung vermietet', free: false, notes }
+      : { ...r, status: 'self', text: 'mit der Wohnung selbst genutzt', free: false, notes }
+  }
   return rows.map((r) => {
+    if (r.parentId !== null) return withFlat(r)
     if (!r.hasRooms || r.status === 'rented') return r
     const rooms = rows.filter((x) => x.parentId === r.unitId)
     const taken = rooms.filter((x) => useOf(x) !== 'free').length

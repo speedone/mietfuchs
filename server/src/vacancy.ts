@@ -2,8 +2,8 @@
 // `GET /api/vacancy/:year`. Antwort und Satz in shared/vacancy.ts.
 //
 // - **Leerstand** je Tag des gezählten Zeitraums nach der Regel der Belegung (`statesOn` in shared/occupancy.ts, dieselbe
-//   wie die Ansicht „Belegung“): vermietet (auch eine Wohnung über ihre Zimmer), selbst genutzt oder frei. Nur „frei“ ist
-//   Leerstand.
+//   wie die Ansicht „Belegung“): vermietet (auch eine Wohnung über ihre Zimmer und ein Zimmer mit seiner Wohnung), selbst
+//   genutzt (auch ein Zimmer der selbst genutzten Wohnung) oder frei. Nur „frei“ ist Leerstand.
 // - **Entgangene Kaltmiete (Schätzung)**: an jedem freien Tag die zuletzt vereinbarte Kaltmiete der Einheit, also die des
 //   Mietverhältnisses, das zuletzt vor dem Tag begann, in seinem letzten Monat (`rentIn`, wie die Belegung „Kaltmiete am
 //   Ende“). Je Monat Miete mal freie Tage durch Tage des Monats, gerundet. Ohne Mietverhältnis davor keine Schätzung
@@ -11,10 +11,11 @@
 //   Ganze frei und hat sie eine eigene Miete, schätzt nur sie; ihre Zimmer zählen an dem Tag nicht (`coveredByFlatDays`),
 //   sonst stünde dieselbe Fläche doppelt da. Ohne Miete der Wohnung schätzen die Zimmer. Die Schätzung geht in keine
 //   Steuerzahl ein; die Route liest dafür nichts aus der Steuer und schreibt nichts.
-// - **Rückstand am Jahresende** aus dem Mietkonto des Jahres (`rentLedgerOfStock`, derselbe Stand wie die Seite
-//   Mietkonto), je Mietverhältnis nach `ledgerArrears` (shared/rentArrears.ts, dieselbe Regel wie das Cockpit).
+// - **Rückstand laut Mietkonto des Jahres** (`rentLedgerOfStock` mit dem Tag heute, derselbe Stand wie die Seite
+//   Mietkonto), je Mietverhältnis nach `ledgerArrears` (shared/rentArrears.ts, dieselbe Regel wie das Cockpit). Der
+//   Stichtag ist der des Mietkontos (`asOf`, heute), nicht genau der 31.12.; die Texte nennen ihn (Durchsicht C1).
 import type { Property, RentLedger, Tenancy, Unit } from '../../shared/types.ts'
-import { rentIn, statesOn, unitTree } from '../../shared/occupancy.ts'
+import { rentIn, statesOnGrouped, tenanciesByUnit, unitTree } from '../../shared/occupancy.ts'
 import { ledgerArrears } from '../../shared/rentArrears.ts'
 import { dayText, spansText, tenthsText, type VacancyBasis, type VacancyReport, type VacancySpan, type VacancyUnit } from '../../shared/vacancy.ts'
 import { csvField, euro, textField } from './taxReceipts.ts'
@@ -47,13 +48,17 @@ type Basis = VacancyBasis & { key: string }
 
 // Die zuletzt vereinbarte Kaltmiete am Tag: das Mietverhältnis, das zuletzt vor dem Tag (oder an ihm) begann, in seinem
 // letzten Monat bis zum Tag.
+// Ein Mietverhältnis mit Ende vor Beginn (falsch erfasst) läuft nie und ist keine Grundlage (Durchsicht C3). Eine
+// Inklusivmiete (`costModel` oder `heatingModel` `inclusive`, dieselbe Kennzeichnung wie die Miete im Verlauf, #1107)
+// schätzt mit ihrem Betrag, als solche benannt (Durchsicht C4): Sie enthält Nebenkosten und ist keine Nettokaltmiete.
 function basisOn(own: readonly Tenancy[], day: string): Basis | null {
-  const before = own.filter((t) => t.start <= day)
+  const before = own.filter((t) => t.start <= day && (t.end === null || t.end >= t.start))
   if (before.length === 0) return null
   const last = before.reduce((a, b) => (b.start > a.start || (b.start === a.start && (b.end ?? '9999') > (a.end ?? '9999')) ? b : a))
   const endMonth = (last.end !== null && last.end < day ? last.end : day).slice(0, 7)
   const cents = rentIn(last.baseRents, endMonth, last.start.slice(0, 7))
-  return cents === null || cents <= 0 ? null : { cents, tenantName: last.tenantName, key: last.id }
+  const inclusive = last.costModel === 'inclusive' || last.heatingModel === 'inclusive'
+  return cents === null || cents <= 0 ? null : { cents, tenantName: last.tenantName, inclusive, key: last.id }
 }
 
 type Acc = {
@@ -70,22 +75,23 @@ type Acc = {
 
 // `window` null: kein Tag zählt, jede Einheit steht mit 0 Tagen da.
 export function vacancyOfUnits(units: readonly Unit[], tenancies: readonly Tenancy[], window: VacancySpan | null, yearDays: number): VacancyUnit[] {
-  const { ordered, parentOf } = unitTree(units)
-  const own = new Map(ordered.map((u) => [u.id, tenancies.filter((t) => t.unitId === u.id)]))
+  const tree = unitTree(units)
+  const { ordered, parentOf } = tree
+  const own = tenanciesByUnit(tenancies)
   const acc = new Map<string, Acc>(ordered.map((u) => [u.id, {
     rentedDays: 0, selfDays: 0, vacantDays: 0, spans: [], owed: new Map(), bases: new Map(), withoutBasisDays: 0, coveredByFlatDays: 0,
   }]))
   const last = window === null ? 0 : dayNumber(window.to)
   for (let n = window === null ? 1 : dayNumber(window.from); n <= last; n++) {
     const day = isoOf(n)
-    const states = statesOn(ordered, tenancies, day)
+    const states = statesOnGrouped(tree, own, day)
     // Wohnungen, die an diesem Tag als Ganze frei sind und mit eigener Miete schätzen
     const flatBasis = new Map<string, Basis | null>()
     for (const u of ordered) {
       const a = acc.get(u.id)
       if (!a) continue
       const state = states.get(u.id) ?? 'free'
-      if (state === 'rented' || state === 'rooms') { a.rentedDays++; continue }
+      if (state === 'rented' || state === 'rooms' || state === 'withFlat') { a.rentedDays++; continue }
       if (state === 'self') { a.selfDays++; continue }
       a.vacantDays++
       const span = a.spans.at(-1)
@@ -101,7 +107,7 @@ export function vacancyOfUnits(units: readonly Unit[], tenancies: readonly Tenan
       const slot = a.owed.get(key) ?? { month, cents: basis.cents, days: 0 }
       slot.days++
       a.owed.set(key, slot)
-      a.bases.set(`${basis.key}:${basis.cents}`, { cents: basis.cents, tenantName: basis.tenantName })
+      a.bases.set(`${basis.key}:${basis.cents}`, { cents: basis.cents, tenantName: basis.tenantName, inclusive: basis.inclusive })
     }
   }
   return ordered.map((u): VacancyUnit => {
@@ -141,23 +147,16 @@ export function vacancyReport(input: VacancyInput): VacancyReport {
   const arrears = 'error' in ledger ? [] : ledgerArrears(ledger)
   return {
     propertyId: property.id, propertyName: property.name, year, window, daysInYear: yearDays, units: rows,
-    arrears, arrearsAsOf: 'error' in ledger ? (today < `${year}-12-31` ? today : `${year}-12-31`) : arrearsAsOfOf(ledger, year, today),
+    arrears, arrearsAsOf: 'error' in ledger ? today : ledger.asOf ?? today,
     arrearsError: 'error' in ledger ? ledger.error : null,
     totals: { lostRentCents: rows.reduce((s, r) => s + r.lostRentCents, 0), arrearsCents: arrears.reduce((s, a) => s + a.cents, 0) },
   }
 }
 
-// Der Stichtag des Rückstands: der 31.12. eines vergangenen Jahres, im laufenden heute
-function arrearsAsOfOf(ledger: RentLedger, year: number, today: string): string {
-  const end = `${year}-12-31`
-  const asOf = ledger.asOf ?? today
-  return asOf < end ? asOf : end
-}
-
 // Die Datei zur Tabelle des Fensters: BOM, Semikolon, CRLF, deutsche Euro, Formelschutz wie „Kosten je Wohnung“. Je Einheit
 // eine Zeile „Leerstand“, je Mietverhältnis mit Rückstand eine Zeile „Rückstand“, am Ende „Summe“. Die Kopfzeile fällt ab
 // 1.0 unter die Zusage (#447, export-zusage.test.ts).
-export const VACANCY_CSV_HEADER = 'Jahr;Objekt;Art;Einheit;Mieter;Leerstand (Tage);Leerstand (Monate);Zeiträume;Zuletzt vereinbarte Kaltmiete (EUR);Entgangene Kaltmiete, Schätzung (EUR);Mietrückstand am Jahresende (EUR);Hinweis'
+export const VACANCY_CSV_HEADER = 'Jahr;Objekt;Art;Einheit;Mieter;Leerstand (Tage);Leerstand (Monate);Zeiträume;Zuletzt vereinbarte Kaltmiete (EUR);Entgangene Kaltmiete, Schätzung (EUR);Mietrückstand laut Mietkonto (EUR);Hinweis'
 
 export function vacancyCsv(r: VacancyReport): string {
   const head = [String(r.year), textField(r.propertyName)]
@@ -166,6 +165,7 @@ export function vacancyCsv(r: VacancyReport): string {
       u.room ? `Zimmer von ${r.units.find((x) => x.unitId === u.parentId)?.name ?? ''}` : '',
       u.withoutBasisDays > 0 ? `${u.withoutBasisDays} Tage ohne vereinbarte Miete, nicht geschätzt` : '',
       u.coveredByFlatDays > 0 ? `${u.coveredByFlatDays} Tage mit der Wohnung geschätzt` : '',
+      u.bases.some((b) => b.inclusive) ? 'Schätzung mit Inklusivmiete (Nebenkosten eingeschlossen)' : '',
     ].filter((x) => x !== '').join('; ')
     return [
       ...head, 'Leerstand', textField(u.name), '', String(u.vacantDays), tenthsText(u.vacantMonthsTenths), csvField(spansText(u.spans)),
@@ -177,7 +177,7 @@ export function vacancyCsv(r: VacancyReport): string {
     textField(a.movedOut ? `ausgezogen am ${dayText(a.movedOut)}` : ''),
   ].join(';'))
   const sum = [...head, 'Summe', '', '', '', '', '', '', euro(r.totals.lostRentCents), r.arrearsError ? '' : euro(r.totals.arrearsCents),
-    textField(r.arrearsError ? `Mietkonto nicht berechnet: ${r.arrearsError}` : `Rückstand zum ${dayText(r.arrearsAsOf)}`)].join(';')
+    textField(r.arrearsError ? `Mietkonto nicht berechnet: ${r.arrearsError}` : `Rückstand laut Mietkonto ${r.year}, Stand ${dayText(r.arrearsAsOf)}`)].join(';')
   return `\ufeff${[VACANCY_CSV_HEADER, ...lines, ...arrears, sum].join('\r\n')}\r\n`
 }
 
