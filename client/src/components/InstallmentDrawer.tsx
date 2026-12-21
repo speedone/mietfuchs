@@ -10,7 +10,7 @@ import {
   type InstallmentField, type InstallmentFormState,
 } from '../installmentForm'
 import { installmentLetterView } from '../installmentLetter'
-import { ratePaymentForm, rateRest, rateRestText } from '../installmentPayment'
+import { ratePayment } from '../installmentPayment'
 import type { PaymentForm } from '../paymentForm'
 import { effectiveLandlord } from '../landlord'
 import { asLetterDesigns, browserLinesNote, canPagePaper, logoPrintNote, pageEdges, printDesign, type LogoSpace } from '../letterDesignView'
@@ -229,15 +229,14 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, today, onPa
               <tbody>
                 {p.rates.map((r, k) => {
                   // #1094: nur an einer fälligen, nicht gedeckten Rate; sonst kein Knopf (nichts zu erfassen)
-                  const pay = onPay && today ? ratePaymentForm(p, k, today) : null
-                  const rest = pay && today ? rateRest(p, k, today) : null
+                  const pay = onPay && today ? ratePayment(p, k, today) : null
                   return (
                     <tr key={k}>
                       <td data-label="Fällig am">{fmtDate(r.dueOn)}</td>
                       <td className="num" data-label="Betrag">{fmtEuro(r.cents)}</td>
                       <td className="num" data-label="Gezahlt">{fmtEuro(r.paidCents)}</td>
                       <td data-label="Stand"><span className={`badge ${rateStateTone(r.state) === 'neutral' ? 'gray' : rateStateTone(r.state)}`}>{RATE_STATE_LABELS[r.state]}</span></td>
-                      {onPay && <td className="actions">{pay && <button type="button" className="btn small secondary" onClick={() => onPay(pay, rest ? rateRestText(rest) : undefined)}>Zahlung erfassen<span className="sr-only">{`: Rate vom ${fmtDate(r.dueOn)}`}</span></button>}</td>}
+                      {onPay && <td className="actions">{pay && <button type="button" className="btn small secondary" onClick={() => onPay(pay.form, pay.notice)}>Zahlung erfassen<span className="sr-only">{`: Rate vom ${fmtDate(r.dueOn)}`}</span></button>}</td>}
                     </tr>
                   )
                 })}
@@ -251,7 +250,7 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, today, onPa
           </section>
         )
       })}
-      {onPay && today && plans.some((p) => p.rates.some((_, k) => ratePaymentForm(p, k, today) !== null)) && (
+      {onPay && today && plans.some((p) => p.rates.some((_, k) => ratePayment(p, k, today) !== null)) && (
         <p className="muted">„Zahlung erfassen“ öffnet im Mietkonto die Zahlung mit Betrag, Datum und Zuordnung vorbelegt; gebucht wird erst beim Anlegen.</p>
       )}
       {!canCreate && <p className="muted">{NOTHING_TO_AGREE}</p>}

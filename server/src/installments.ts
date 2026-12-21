@@ -8,7 +8,7 @@
 //   der Mieter unterschrieben hat.
 // - Verfallklausel: Mietfuchs nennt nur den Tag der ersten überfälligen Rate (`lapsedOn`); ob der Vermieter den Rest
 //   verlangt, entscheidet er (Entwurf, Punkt 4).
-import type { InstallmentPlan, InstallmentPlanView, InstallmentRateView, SettlementClaim } from '../../shared/types.ts'
+import type { InstallmentPlan, InstallmentPlanView, InstallmentRateView, RatePaymentProposal, SettlementClaim } from '../../shared/types.ts'
 import type { AllocationSlice, DeferredRent } from './rentAllocation.ts'
 import { compareText } from './apportion.ts'
 
@@ -129,6 +129,8 @@ export function planViews(plans: readonly InstallmentPlan[], ctx: {
   // Offen und gestundet je Monat am Tag `today` (Durchsicht S1).
   openOf: (tenancyId: string) => ReadonlyMap<string, number>
   names: (tenancyId: string) => { tenantName: string; unitName: string }
+  // #1094: offen und gestundet je Monat, wenn zusätzlich diese Mietzahlungen (Tag heute) gebucht wären; ohne keine Vorschläge.
+  simulateOpen?: (tenancyId: string, extra: readonly ProposedPayment[]) => ReadonlyMap<string, number>
 }): InstallmentPlanView[] {
   return plans.map((plan) => {
     const claim = plan.subject === 'settlement' ? ctx.claims.find((c) => c.tenancyId === plan.tenancyId && c.designation === plan.designation) : undefined
@@ -140,8 +142,68 @@ export function planViews(plans: readonly InstallmentPlan[], ctx: {
     const openMonths = plan.subject === 'arrears'
       ? [...(plan.months ?? [])].sort((a, b) => compareText(a.month, b.month)).map((m) => ({ month: m.month, cents: Math.max(0, Math.min(m.cents, openOfMonth(m.month))) }))
       : undefined
-    return { ...plan, ...ctx.names(plan.tenancyId), label: planLabel(plan, claim), ...status, ...(openMonths ? { openMonths } : {}) }
+    const simulate = ctx.simulateOpen
+    const proposals = plan.subject === 'arrears' && simulate
+      ? rateProposals(plan, status, ctx.today, (extra) => simulate(plan.tenancyId, extra))
+      : undefined
+    return {
+      ...plan, ...ctx.names(plan.tenancyId), label: planLabel(plan, claim), ...status,
+      ...(openMonths ? { openMonths } : {}), ...(proposals ? { rateProposals: proposals } : {}),
+    }
   })
+}
+
+// #1094 (Durchsicht M1): Welche Mietzahlungen von heute eine fällige Rate ganz auf die Monate der Vereinbarung bringen.
+// Nicht aus den Regeln der Tilgung nachgebaut, sondern nachgerechnet: Ein Vorschlag gilt nur, wenn mit ihm das Gezahlte
+// der Vereinbarung (`paidOf` über `openLimitOf`, wie der Stand) um genau seine Summe steigt und kein Monat außerhalb der
+// Vereinbarung sich ändert. Versucht wird je Monat der Vereinbarung, älteste zuerst, eine Zahlung mit diesem Monat bis
+// zu seinem Offenen (eine Zahlung auf einen Monat tilgt dort auch eine Vorauszahlung im Saldo einer Abrechnung, dann geht
+// die Probe nicht auf und der Monat entfällt), danach für den Rest eine Zahlung ohne Monat. Geht der Rest so nicht auf,
+// bleibt der Vorschlag leer: lieber von Hand als auf eine andere Forderung.
+export type ProposedPayment = { date: string; amountCents: number; designatedMonth?: string }
+export function rateProposals(plan: Pick<InstallmentPlan, 'months' | 'totalCents'>, status: PlanStatus, today: string, simulate: (extra: readonly ProposedPayment[]) => ReadonlyMap<string, number>): RatePaymentProposal[] {
+  const months = [...(plan.months ?? [])].sort((a, b) => compareText(a.month, b.month))
+  const inPlan = new Set(months.map((m) => m.month))
+  const planPaid = (open: ReadonlyMap<string, number>): number =>
+    paidOf(plan, openLimitOf({ subject: 'arrears', months }, undefined, (m) => open.get(m) ?? 0))
+  const outside = (open: ReadonlyMap<string, number>): string =>
+    [...open].filter(([m, c]) => !inPlan.has(m) && c !== 0).sort(([a], [b]) => compareText(a, b)).map(([m, c]) => `${m}:${c}`).join(',')
+  let baseline: ReadonlyMap<string, number> | null = null
+  const out: RatePaymentProposal[] = []
+  status.rates.forEach((r, k) => {
+    if (r.state === 'paid' || compareText(r.dueOn, today) > 0) return
+    const due = Math.min(r.cents - r.paidCents, status.openCents)
+    if (due <= 0) return
+    baseline ??= simulate([])
+    const base = baseline
+    const basePaid = planPaid(base)
+    const baseOutside = outside(base)
+    const fits = (trial: readonly ProposedPayment[], open: ReadonlyMap<string, number>): boolean =>
+      planPaid(open) - basePaid === trial.reduce((a, p) => a + p.amountCents, 0) && outside(open) === baseOutside
+    let accepted: ProposedPayment[] = []
+    let current = base
+    let left = due
+    for (const m of months) {
+      if (left <= 0) break
+      const open = Math.max(0, Math.min(m.cents, current.get(m.month) ?? 0))
+      if (open <= 0) continue
+      const trial = [...accepted, { date: today, amountCents: Math.min(left, open), designatedMonth: m.month }]
+      const result = simulate(trial)
+      if (!fits(trial, result)) continue
+      accepted = trial
+      current = result
+      left -= Math.min(left, open)
+    }
+    if (left > 0) {
+      const trial = [...accepted, { date: today, amountCents: left }]
+      if (fits(trial, simulate(trial))) {
+        accepted = trial
+        left = 0
+      }
+    }
+    out.push({ rate: k, payments: left > 0 ? [] : accepted.map((p) => ({ ...(p.designatedMonth ? { designatedMonth: p.designatedMonth } : {}), cents: p.amountCents })) })
+  })
+  return out
 }
 
 // Was als Nächstes zu zahlen ist: alles bis heute Fällige, sonst der Rest der nächsten Rate; 0, wenn alles bezahlt ist.

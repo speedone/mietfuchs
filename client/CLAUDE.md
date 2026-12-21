@@ -956,14 +956,13 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   `GET /api/installment-plans`; eine über eine Nachzahlung steht an ihrer Abrechnung). Test: pages/mietkontoKachel.test.tsx.
   **Rate als Zahlung** (#1094, [installmentPayment.ts](src/installmentPayment.ts)): Im Fenster „Ratenvereinbarung“
   (Stammdaten) trägt jede fällige, nicht gedeckte Rate „Zahlung erfassen“ (`payableRate`; künftige und bezahlte ohne
-  Knopf, `PlanList` nur mit `onPay`, die Musterseite ohne). Keine neue Buchungsregel: `ratePaymentForm` belegt das
-  Formular „Zahlung anlegen“ des Mietkontos vor (offener Teil der Rate, heute; Nachzahlung Art „Abrechnung“ mit
-  `designatedSettlement` der Vereinbarung; Rückstand Miete mit dem ältesten Monat, auf dem laut Server noch etwas offen
-  ist, `openMonths` der Ansicht, höchstens dessen Offenes, denn der Server zählt Offenes je Monat und bucht eine Zahlung
-  auf einen gedeckten Monat anderswohin; der Rest der Rate steht als `notice` mit Monat und Betrag im Formular,
-  `rateRest`/`rateRestText`). Stammdaten springen mit `{ kind: 'newPayment', form, notice }`, das Mietkonto öffnet das
-  Formular, sobald das Jahr geladen ist, je Ziel einmal (`consumedJump`). Die Tabelle der Raten ist `stacked`. Tests: installmentPayment.test.ts, components/InstallmentDrawer.test.tsx,
-  pages/stammdatenRateZahlung.test.tsx, pages/mietkontoRateZahlung.test.tsx.
+  Knopf, `PlanList` nur mit `onPay`, die Musterseite ohne). Keine neue Buchungsregel und keine Nachbildung der Tilgung:
+  `ratePayment` nimmt bei einer Nachzahlung Art „Abrechnung“ mit `designatedSettlement` der Vereinbarung, beim Rückstand
+  den Vorschlag des Servers (`rateProposals`, mit der Tilgung nachgerechnet, server/src/CLAUDE.md): die erste Zahlung ins
+  Formular, jede weitere mit Monat und Betrag als `notice`; ohne Vorschlag ein leeres Formular mit `MANUAL_RATE_TEXT`.
+  Stammdaten springen mit `{ kind: 'newPayment', form, notice }`, das Mietkonto öffnet das Formular, sobald das Jahr
+  geladen ist, je Ziel einmal (`consumedJump`). Die Tabelle der Raten ist `stacked`. Tests: installmentPayment.test.ts,
+  components/InstallmentDrawer.test.tsx, pages/stammdatenRateZahlung.test.tsx, pages/mietkontoRateZahlung.test.tsx.
   Ein Eintrag ohne Formular, aber mit einem Bereich auf seiner Seite, wird hervorgehoben wie eine Karte
   (`useSubjectJump`, Kennung `data-jump="Art:Kennung"`): `heatingCosts` hebt auf der Seite Heizkosten den Bereich der
   Anlage hervor (mehr als die Anlage nennt der Hinweis nicht), `heatingPlant` mit leerer Kennung

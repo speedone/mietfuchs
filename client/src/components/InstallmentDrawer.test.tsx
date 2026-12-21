@@ -162,12 +162,13 @@ test('vereinbart mehr als noch offen: das Fenster sagt es und meldet nicht „Al
 
 // #1094: An jeder fälligen, nicht gedeckten Rate „Zahlung erfassen“; der Knopf reicht die vorbelegte Zahlung hinaus
 // (Stammdaten öffnen damit das Formular des Mietkontos), gebucht wird hier nichts. Durchsicht M1: Monat ist der älteste
-// noch offene, der Betrag höchstens dessen Offenes; der Rest kommt als Satz mit.
+// Vorschlag des Servers; die erste Zahlung im Formular, jede weitere als Satz.
 test('#1094: „Zahlung erfassen“ nur an fälligen, offenen Raten; reicht die vorbelegte Zahlung hinaus, ohne zu buchen', async () => {
   plans = [{
     ...PLAN, id: 'p2', subject: 'arrears', designation: undefined, months: [{ month: '2019-10', cents: 20000 }, { month: '2019-11', cents: 10000 }],
     label: 'Mietrückstand Oktober und November 2019', paidCents: 5000, openCents: 25000, overdueCents: 20000,
     openMonths: [{ month: '2019-10', cents: 15000 }, { month: '2019-11', cents: 10000 }],
+    rateProposals: [{ rate: 0, payments: [{ designatedMonth: '2019-10', cents: 15000 }, { designatedMonth: '2019-11', cents: 5000 }] }],
     rates: [
       { dueOn: '2020-01-01', cents: 25000, paidCents: 5000, state: 'overdue' },
       { dueOn: '2999-02-01', cents: 5000, paidCents: 0, state: 'open' },
@@ -185,7 +186,7 @@ test('#1094: „Zahlung erfassen“ nur an fälligen, offenen Raten; reicht die 
   fireEvent.click(buttons[0] ?? expect.fail('kein Knopf'))
   expect(onPayRate).toHaveBeenCalledWith(
     expect.objectContaining({ tenancyId: 't', kind: 'rent', amount: '150,00', designatedMonth: '2019-10' }),
-    expect.stringMatching(/Rest der Rate, 50,00\s€, gilt dem November 2019/),
+    expect.stringMatching(/erfassen Sie danach noch: 50,00\s€ für November 2019\./),
   )
   expect(sent).toEqual([])
 })

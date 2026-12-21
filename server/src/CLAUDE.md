@@ -1824,8 +1824,13 @@ bestimmter Monate (`'arrears'`, `months` mit dem beim Anlegen offenen Betrag). K
   `rentOpenByMonth`). Raten gelten der Gesamtsumme, keinem Monat: Eine Zahlung mit Bestimmung auf einen vereinbarten
   Monat, auch die gebundene Buchung einer Aufrechnung im Anschreiben (#1013), zählt als Rate. Die Verfallklausel nennt nur
   `lapsedOn`; Mietfuchs stellt den Rest nie von selbst fällig. Die Ansicht trägt beim Rückstand `openMonths` (je Monat
-  das Offene, wie `openLimitOf` es summiert; #1094): „Zahlung erfassen“ bestimmt die Zahlung auf den ältesten offenen
-  Monat, denn auf einem gedeckten Monat ginge sie in der Tilgung auf andere Forderungen (Test in api-ratenzahlung.test.ts).
+  das Offene, wie `openLimitOf` es summiert) und `rateProposals` (#1094, Durchsicht M1): je fälliger Rate die Mietzahlungen
+  von heute für „Zahlung erfassen“, **nachgerechnet statt nachgebaut** (`rateProposals` in installments.ts, `simulateOpen`
+  in index.ts rechnet `rentOpenByMonth` mit den zusätzlichen Zahlungen): je Monat der Vereinbarung eine Zahlung bis zu
+  seinem Offenen, dann der Rest ohne Monat, jede nur, wenn das Gezahlte der Vereinbarung um genau die Summe steigt und
+  kein Monat außerhalb sich ändert; sonst ein leerer Vorschlag (von Hand zuordnen). `designatedComponent` bleibt der
+  Aufrechnung vorbehalten (calc.ts liest es als deren Kennzeichen), deshalb schlägt der Server nie „nur Kaltmiete“ vor.
+  Tests mit den gebuchten Vorschlägen in api-ratenzahlung.test.ts.
 - **Stundung in der Tilgung** (`deferredRent` am Mietverhältnis, gesetzt in `snapshotFor` über `withDeferred`, nur mit
   Vereinbarung über einen Rückstand): Eine Zahlung ohne Bestimmung ab dem Tag der Vereinbarung tilgt von einem Monat der
   Vereinbarung nur die bis zu ihrem Monat fälligen Raten (§ 366 Abs. 2 BGB: die fällige zuerst); die übrigen kommen nach

@@ -4939,6 +4939,11 @@ async function installmentViewsOf(db: Database, req: Request, ctx: Awaited<Retur
       if (!m) { m = rentOpenByMonth(ledger.snapshot, id, ledger.options); openCache.set(id, m) }
       return m
     },
+    // #1094: dieselbe Rechnung mit zusätzlichen Mietzahlungen von heute (Vorschlag „Zahlung erfassen“, nur nachgerechnet)
+    simulateOpen: (id, extra) => rentOpenByMonth({
+      ...ledger.snapshot,
+      payments: [...ledger.snapshot.payments, ...extra.map((p, i) => ({ id: `vorschlag-${i}`, tenancyId: id, kind: 'rent' as const, date: p.date, amountCents: p.amountCents, ...(p.designatedMonth ? { designatedMonth: p.designatedMonth } : {}) }))],
+    }, id, ledger.options),
     names: (id) => {
       const t = ctx.snapshot.tenancies.find((x) => x.id === id)
       return { tenantName: t?.tenantName ?? '-', unitName: ctx.snapshot.units.find((u) => u.id === t?.unitId)?.name ?? '-' }

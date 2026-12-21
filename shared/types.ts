@@ -819,7 +819,13 @@ export type InstallmentPlanView = Omit<InstallmentPlan, 'rates'> & {
   // Nur bei `arrears` (#1094, Durchsicht M1): je Monat der Vereinbarung, älteste zuerst, was heute noch offen ist (höchstens
   // der vereinbarte Betrag); Summe = `openCents`. „Zahlung erfassen“ bestimmt die Zahlung auf den ältesten offenen Monat.
   openMonths?: InstallmentMonth[]
+  // Nur bei `arrears`, je fälliger, nicht gedeckter Rate (#1094, Durchsicht M1): die Zahlungen, die sie ganz auf die
+  // Monate der Vereinbarung bringen, vom Server mit derselben Tilgung nachgerechnet. Leer: kein sicherer Vorschlag, die
+  // Rate ist von Hand zuzuordnen.
+  rateProposals?: RatePaymentProposal[]
 }
+// Eine Zahlung des Vorschlags: Mietzahlung mit dem Tag von heute, mit Monat laut Verwendungszweck oder ohne.
+export type RatePaymentProposal = { rate: number; payments: { designatedMonth?: string; cents: number }[] }
 // Was sich für ein Mietverhältnis vereinbaren lässt (GET /api/installment-plans/options): offene Nachzahlungen ohne
 // Vereinbarung und die Monate mit mahnfähigem Rückstand, die in keiner Vereinbarung stehen.
 export type InstallmentOptions = {
