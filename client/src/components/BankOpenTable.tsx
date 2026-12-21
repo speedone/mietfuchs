@@ -56,15 +56,15 @@ function PartFields({ row, part, index, tenancies, claims, preferred, onChange, 
         <select aria-label="Art" value={part.target ?? ''} onChange={(e) => onChange({ target: (e.target.value || null) as RowTarget | null })}>
           <option value="">Bitte wählen</option>
           {/* Verknüpfen gibt es nur am Teil, der die erfasste Buchung trägt (Durchsicht Teil 3, M5). */}
-          {targetOptionsFor(row.tx, part.target).filter((o) => part.refId !== undefined || (o.value !== 'existingPayment' && o.value !== 'existingDeposit')).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          {targetOptionsFor(row.tx, part.target, claims.some((c) => c.tenancyId === part.tenancyId && c.openCents < 0)).filter((o) => part.refId !== undefined || (o.value !== 'existingPayment' && o.value !== 'existingDeposit')).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       </label>
-      {/* #1035, #900: Für welche sonstige Forderung; Pflicht bei dieser Art. */}
+      {/* #1035, #900: Für welche sonstige Forderung; Pflicht bei dieser Art. Beim Ausgang die zu viel gezahlte, die er erstattet. */}
       {part.target === 'claim' && (
         <label className="field">
           <span>Für Forderung</span>
           <select aria-label="Für Forderung" value={part.claim ?? ''} onChange={(e) => onChange({ claim: e.target.value || undefined })}>
-            {claimDesignationOptions(claims, part.tenancyId ?? '', part.claim ?? '').map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            {claimDesignationOptions(claims, part.tenancyId ?? '', part.claim ?? '', row.tx.openCents > 0 ? 'in' : 'out').map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </label>
       )}

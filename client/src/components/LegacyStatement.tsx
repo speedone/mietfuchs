@@ -27,12 +27,15 @@ export const legacyHeadLine = (st: Statement, persons: string): string =>
   `${st.tenantName} · ${st.unitName} · ${persons} · Zeitraum ${fmtDate(st.periodStart)} – ${fmtDate(st.periodEnd)} (${countOf(st.days, 'Tag', 'Tage')})`
 
 // Die Sätze unter der Tabelle: Ergebnis mit Zahlung oder Erstattung und der Vorschlag nach § 560 Abs. 4 BGB.
-export function LegacyResult({ st, landlord, adjust, separate, daysInYear }: {
+// `legacyWording` (`printedLegacyWording`): Wie Kopf und Anlagen behält der Satz zur Anpassung den Wortlaut des Abschlusses
+// (#1081, „Nebenkostenvorauszahlung“).
+export function LegacyResult({ st, landlord, adjust, separate, daysInYear, legacyWording }: {
   st: Statement
   landlord: { landlordName: string, iban: string, paymentDeadlineDays: number } | null
   adjust: boolean
   separate: boolean
   daysInYear: number
+  legacyWording: boolean
 }) {
   return (
     <>
@@ -53,7 +56,7 @@ export function LegacyResult({ st, landlord, adjust, separate, daysInYear }: {
       </p>
       {adjust && st.suggestedMonthlyCents > 0 && (
         <p>
-          Auf Basis dieser Abrechnung wird die {adjustedPrepaymentLabel(st, separate)} gemäß
+          Auf Basis dieser Abrechnung wird die {adjustedPrepaymentLabel(st, separate, legacyWording)} gemäß
           § 560 Abs. 4 BGB ab dem übernächsten Monat auf <strong>{fmtEuro(st.suggestedMonthlyCents)}</strong> angepasst
           ({suggestionBasis(st, daysInYear)}).
         </p>

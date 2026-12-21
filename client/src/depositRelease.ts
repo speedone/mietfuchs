@@ -93,7 +93,7 @@ export const DEPOSIT_RELEASE_TEXTS: Record<DepositReleaseForm, string> = {
   guarantee: 'Das Schreiben an den Mieter sagt, dass Sie keine Ansprüche mehr geltend machen, mit Einbehalt höchstens noch diesen Betrag. Senden Sie die Bürgschaftsurkunde mit einer Abschrift des Schreibens an den Bürgen zurück, meist die Bank oder Versicherung, die sie ausgestellt hat; mit Einbehalt erst, wenn er erledigt ist.',
 }
 export const DEPOSIT_RELEASE_HOLD_HINT =
-  'Was Sie vorerst nicht freigeben, wenn aus einer noch ausstehenden Nebenkostenabrechnung eine Nachzahlung zu erwarten ist: ein angemessener Teil, längstens bis zum Ablauf der Abrechnungsfrist. Der Bundesgerichtshof hat das für eine Kaution in Geld entschieden (Urteil vom 18.01.2006, VIII ZR 71/05); dass es ebenso für Sparbuch und Bürgschaft gilt, nimmt Mietfuchs an. Leer heißt: alles freigeben.'
+  'Was Sie vorerst nicht freigeben, wenn aus einer noch ausstehenden Betriebskostenabrechnung eine Nachzahlung zu erwarten ist: ein angemessener Teil, längstens bis zum Ablauf der Abrechnungsfrist. Der Bundesgerichtshof hat das für eine Kaution in Geld entschieden (Urteil vom 18.01.2006, VIII ZR 71/05); dass es ebenso für Sparbuch und Bürgschaft gilt, nimmt Mietfuchs an. Leer heißt: alles freigeben.'
 export const DEPOSIT_RELEASE_HOLD_UNSAVED = 'Speichern Sie zuerst den Einbehalt; das Schreiben nennt den gespeicherten.'
 // Durchsicht K1: Steht der Kautionsstatus auf „zurückgezahlt“, ist die Sache vermutlich erledigt.
 export const DEPOSIT_RELEASE_DONE_TEXT = 'Laut Kautionsstatus ist die Kaution erledigt. Das Schreiben brauchen Sie nur, wenn Sie es noch nicht verschickt haben.'

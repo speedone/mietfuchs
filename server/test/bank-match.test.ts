@@ -834,3 +834,45 @@ test('Vorschlag (#1035): Betrag wie genau eine offene sonstige Forderung, nicht 
   const near = suggest(tx('2025-03-21', 8000), ctx({ payments: [{ id: 'f', tenancyId: 't1', date: '2025-03-10', amountCents: 8000, kind: 'tenantClaim', designatedClaim: 'kleinreparatur:k1' }] }))
   assert.deepEqual(near?.target, { type: 'newPayment', kind: 'tenantClaim', designatedClaim: 'kleinreparatur:k1' })
 })
+
+// Integrationsdurchsicht 0.27.0, S1 (#1086): Die Erstattung einer zu viel gezahlten Forderung ist ein Ausgang. Am Betrag
+// wird sie als Forderung vorgeschlagen, nicht als Auszahlung aus der Abrechnung; eine schon erfasste Erstattung gleichen
+// Betrags (#1086, „Erstattung anlegen“) geht dem vor, sonst stünde sie doppelt im Mietkonto.
+test('Integrationsdurchsicht S1: Ausgang wie die Erstattung einer zu viel gezahlten Forderung: Forderung, gelb', () => {
+  const claims = (list: { designation: string; label: string; openCents: number }[]) => ({ openTenantClaims: (id: string) => (id === 't1' ? list : []) })
+  const over = { designation: 'kleinreparatur:k1', label: 'Kleinreparatur: Hahn vom 01.03.2025', openCents: -3000 }
+  assert.deepEqual(suggest(tx('2025-04-02', -3000), ctx(claims([over]))), {
+    tenancyId: 't1', target: { type: 'newPayment', kind: 'tenantClaim', designatedClaim: 'kleinreparatur:k1' }, light: 'yellow',
+    reason: 'Betrag wie die Erstattung zur zu viel gezahlten Forderung „Kleinreparatur: Hahn vom 01.03.2025“. Bitte prüfen Sie.',
+  })
+  // Ein Eingang gleichen Betrags trifft die Überzahlung nie.
+  assert.notDeepEqual(suggest(tx('2025-04-02', 3000), ctx(claims([over])))?.target, { type: 'newPayment', kind: 'tenantClaim', designatedClaim: 'kleinreparatur:k1' })
+  // Zwei Überzahlungen gleicher Höhe: keine Bestimmung von selbst, es bleibt beim bisherigen Vorschlag.
+  assert.deepEqual(suggest(tx('2025-04-02', -3000), ctx(claims([over, { ...over, designation: 'kleinreparatur:k2' }])))?.target, { type: 'newPayment', kind: 'settlement' })
+})
+
+test('Integrationsdurchsicht S1: eine erfasste Erstattung gleichen Betrags geht beim Ausgang dem Vorschlag „Abrechnung“ vor', () => {
+  const refund: Payment = { id: 'e', tenancyId: 't1', date: '2025-03-20', amountCents: -3000, kind: 'tenantClaim', designatedClaim: 'kleinreparatur:k1' }
+  // Innerhalb von 7 Tagen: verknüpfen, grün (Regel 2).
+  assert.deepEqual(suggest(tx('2025-03-25', -3000), ctx({ payments: [refund] }))?.target, { type: 'existingPayment', paymentId: 'e' })
+  // Weiter weg, aber in der Nähe: gelb, mit der erfassten verknüpfen (Durchsicht S-a: eine neue Zahlung erstattete doppelt),
+  // nie „Abrechnung“.
+  const near = suggest(tx('2025-04-02', -3000), ctx({ payments: [refund] }))
+  assert.deepEqual([near?.target, near?.light], [{ type: 'existingPayment', paymentId: 'e' }, 'yellow'])
+  assert.equal(near?.reason, 'Am 20.03.2025 ist die Erstattung über denselben Betrag schon erfasst. Bitte prüfen Sie, ob es dieselbe ist.')
+  // Auch wenn zugleich ein Guthaben aus der Abrechnung gleicher Höhe offen ist.
+  const credit = settled([{ dueCents: -3000 }], null)
+  assert.deepEqual(suggest(tx('2026-03-12', -3000), credit)?.target, { type: 'newPayment', kind: 'settlement', designatedSettlement: 'h|2025-01' }, 'ohne erfasste Erstattung: das Guthaben')
+  const withCredit = suggest(tx('2026-03-12', -3000), settled([{ dueCents: -3000 }], null, { payments: [{ ...refund, date: '2026-03-01' }] }))
+  assert.deepEqual(withCredit?.target, { type: 'existingPayment', paymentId: 'e' })
+})
+
+// Durchsicht S-b: Die Erstattung am Betrag hat dieselben Schutzregeln wie das Guthaben: „Kaution“ im Zweck oder ein
+// Ausgang nach dem Auszug in Höhe der Kaution, die noch beim Vermieter liegt, bleibt die Rückzahlung der Kaution.
+test('Integrationsdurchsicht S1, Durchsicht S-b: Kaution geht der Erstattung einer Forderung am Betrag vor', () => {
+  const claims = { openTenantClaims: (id: string) => (id === 't1' ? [{ designation: 'kleinreparatur:k1', label: 'Hahn', openCents: -3000 }] : []) }
+  assert.deepEqual(suggest(tx('2025-04-02', -3000, { purpose: 'Rueckzahlung Kaution' }), ctx(claims))?.target, { type: 'deposit', kind: 'refunded' })
+  const ended = tenancy({ end: '2025-06-30', depositCents: 3000 })
+  const received: DepositEntry = { id: 'd', tenancyId: 't1', date: '2025-01-05', kind: 'received', amountCents: 3000 }
+  assert.deepEqual(suggest(tx('2025-08-01', -3000), ctx({ ...claims, tenancies: [ended], depositEntries: [received] }))?.target, { type: 'deposit', kind: 'refunded' })
+})

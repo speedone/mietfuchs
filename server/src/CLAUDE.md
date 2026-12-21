@@ -2037,7 +2037,7 @@ components/TenancyFileDrawer.tsx (Akte).
     ein abgelehnter Versuch verbraucht keine Nummer, ein zweiter Aufruf ist 404. Test: api-eingang-dokument.test.ts.
   - **Einträge „von Mietfuchs“** (PR 3, Entwurf 14.2, `fileGenerated` in db/documents.ts): Abrechnung abschließen
     (Objekt und Weg d, `fileGeneratedSettlements` in index.ts) legt je Mieter der Abrechnung im selben Vorgang ein Dokument
-    `abrechnung` „Betriebskostenabrechnung <Zeitraum>“ (bis #1081 „Nebenkostenabrechnung“, frühere Einträge behalten es) bzw. „Heizkostenabrechnung …“ an, datiert auf den Versand, sonst heute;
+    `abrechnung` „Betriebskostenabrechnung <Zeitraum>“ (bis #1081 „Nebenkostenabrechnung“, frühere Einträge behalten es; den Wortlaut beim Nachdruck abgeschlossener Abrechnungen entscheidet `printedLegacyWording` in shared/letter.ts nach der Version des Abschlusses, und `BETRIEBSKOSTEN_SINCE` dort muss zur Nummer des Release passen, das die Umstellung bringt) bzw. „Heizkostenabrechnung …“ an, datiert auf den Versand, sonst heute;
     das Vermerken einer Mieterhöhung als versendet eines der Art `schreiben` („Mieterhöhungsverlangen ab MM/JJJJ“, bei
     Indexmiete „Mieterhöhung (Indexmiete) …“). Ohne Datei, mit Nummer, immer im Steuer-ZIP (als Zeile in `Dokumente.csv`,
     als Datei erst mit PDF), `generated_ref` = Art, Kennung des Schritts, Zeitpunkt, nach `#` das Ziel der Druckansicht
@@ -3033,7 +3033,12 @@ Mieteinnahmen der Steuer sehen sie deshalb nicht; `readPayments` im Repository l
   vorhanden und am Mietverhältnis der Zahlung.
 - **Kontoauszug** (bank/match.ts): gelb, wenn der Betrag genau dem offenen Rest genau einer Forderung entspricht und nicht
   Soll oder Teil davon ist; reserviert wie eine Nachzahlung (`readBankState`); Regel 4 übernimmt Art und Bestimmung einer
-  erfassten Forderungszahlung.
+  erfassten Forderungszahlung. `openTenantClaims` liefert auch zu viel gezahlte (offen unter 0): Ein Ausgang in genau
+  dieser Höhe ist gelb die Erstattung (Art Forderung, vor dem Guthaben der Abrechnung, nicht bei „Kaution“ im Zweck oder
+  in Höhe der nach dem Auszug liegenden Kaution). Regel 4 gilt auch für Ausgänge und steht dort vor allem anderen; eine
+  erfasste Erstattung (negative Forderungszahlung) wird gelb verknüpft (`existingPayment`), nie neu angelegt. Im Client
+  bietet `targetOptionsFor` „Forderung“ beim Ausgang nur mit einer zu viel gezahlten Forderung am Mietverhältnis an, und
+  „Für Forderung“ zeigt beim Eingang nur offene, beim Ausgang nur zu viel gezahlte (`claimDesignationOptions`).
 - **Steuer**: `received.smallRepairCents` zählt die Zahlungen auf `kleinreparatur:` eines Mietverhältnisses des Objekts im
   Jahr ihres Datums, auch wenn die Position fehlt (`smallRepairIncome`).
 - **Aufbewahrung**: Zahlungen auf Forderungen verlängern die Frist, offene Forderungen halten den Ordner.

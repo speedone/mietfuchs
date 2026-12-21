@@ -194,7 +194,7 @@ test('nach dem Auszug: Aufstellung mit Einbehalt, was auszuzahlen bleibt, letzte
   expect(flat(section)).toContain('Bei Ihnen liegen 2.412,34 €')
   expect(flat(section)).toContain('Einbehalten: 300,00 € (Nebenkosten 2025)')
   expect(flat(section)).toContain('Bleibt auszuzahlen: 2.112,34 €')
-  expect(flat(section)).toContain('Nebenkostenabrechnung 2024: Nachzahlung 180,00 €')
+  expect(flat(section)).toContain('Betriebskostenabrechnung 2024: Nachzahlung 180,00 €')
   expect(flat(section)).toContain('Abrechnung für 2025 ist noch nicht abgeschlossen')
   // Kein Vorschlag, kein Prozentsatz.
   expect(flat(section)).not.toMatch(/Vorschlag|%/)

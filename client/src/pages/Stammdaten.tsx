@@ -1199,7 +1199,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
               )} />
             )}
             {/* #902: wahlfrei, nach dem eigenen Muster des Vermieters; dieselbe Nummer woanders ist nur ein Hinweis. */}
-            <Field label="Mieternummer" width="m" hint="Wahlfrei, nach Ihrem eigenen Muster, etwa für den Abgleich mit Ihrer Buchhaltung."
+            <Field label="Mieternummer" width="m" hint="Wahlfrei, nach Ihrem eigenen Muster, etwa für den Abgleich mit Ihrer Buchhaltung. Fragt das Einlesen eines Kontoauszugs nach einem Eingang von einem unbekannten Konto, ist die Antwort vorbelegt, wenn der Verwendungszweck die Nummer nennt."
               notice={tenantNumberClash(tenForm.tenantNumber, tenForm.id, tenantNumbers) ?? undefined}>
               <input value={tenForm.tenantNumber} onChange={(e) => setTenForm({ ...tenForm, tenantNumber: e.target.value })} />
             </Field>

@@ -315,7 +315,8 @@ const frozenTitleOf = (s: PrintedSource, tenancyId?: string): string | undefined
   const title = letter?.values.Abrechnung
   return title === undefined || title === '' ? undefined : title
 }
-const legacyWording = (s: PrintedSource): boolean => {
+// Integrationsdurchsicht 0.27.0, M1: auch für die Sätze, die LegacyStatement.tsx live erzeugt (`adjustedPrepaymentLabel`).
+export const printedLegacyWording = (s: PrintedSource): boolean => {
   if (!s.closed) return false
   const title = frozenTitleOf(s)
   if (title?.startsWith(SETTLEMENT_WORD)) return false
@@ -323,16 +324,19 @@ const legacyWording = (s: PrintedSource): boolean => {
   return closedBeforeBetriebskosten(s.mietfuchsVersion)
 }
 export function printedSettlementTitle(s: PrintedSource, tenancyId?: string): string {
-  return frozenTitleOf(s, tenancyId) ?? settlementTitle(s, legacyWording(s))
+  return frozenTitleOf(s, tenancyId) ?? settlementTitle(s, printedLegacyWording(s))
 }
 // Das Wort allein, für „Anlage 1 zur Betriebskostenabrechnung 2025“; vorher stand dort immer „Nebenkostenabrechnung“.
 export const printedSettlementWord = (s: PrintedSource): string =>
-  legacyWording(s) ? LEGACY_SETTLEMENT_WORD : s.scope?.kind === 'heating' ? 'Heizkostenabrechnung' : SETTLEMENT_WORD
+  printedLegacyWording(s) ? LEGACY_SETTLEMENT_WORD : s.scope?.kind === 'heating' ? 'Heizkostenabrechnung' : SETTLEMENT_WORD
 
 // Welche Vorauszahlung angepasst wird (Heizung PR 5): in der Heizkostenabrechnung die Heizvorauszahlung,
 // bei getrennt abgerechneter Heizung die übrigen Betriebskosten (#1081: vorher „Nebenkosten“; eingefrorene Anschreiben behalten es).
-export const adjustedPrepaymentLabel = (st: { scope?: 'all' | 'heating' }, separate: boolean): string =>
-  st.scope === 'heating' ? 'monatliche Heizkostenvorauszahlung' : separate ? 'monatliche Vorauszahlung für die übrigen Betriebskosten (ohne Heizung)' : 'monatliche Betriebskostenvorauszahlung'
+// `legacy` (`printedLegacyWording`) für den Nachdruck ohne eingefrorenes Anschreiben (LegacyStatement.tsx): der Wortlaut von damals.
+export const adjustedPrepaymentLabel = (st: { scope?: 'all' | 'heating' }, separate: boolean, legacy = false): string => {
+  const word = legacy ? 'Nebenkosten' : 'Betriebskosten'
+  return st.scope === 'heating' ? 'monatliche Heizkostenvorauszahlung' : separate ? `monatliche Vorauszahlung für die übrigen ${word} (ohne Heizung)` : `monatliche ${word}vorauszahlung`
+}
 
 // Wie der Vorschlag für die neue Vorauszahlung (§ 560 Abs. 4 BGB) entsteht (#134). Bei Einzug im
 // Jahr ist der Anteil zuerst auf ein volles Jahr hochgerechnet; der Satz sagt das, sonst ergäbe ein

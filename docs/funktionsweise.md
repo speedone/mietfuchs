@@ -312,8 +312,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Vorlage oder am Objekt nennen das Fenster „Anschreiben bearbeiten“ und die Hinweise der Seite, denn er gilt dort nicht. Dazu eine
    Erinnerung an die 12-Monats-Abrechnungsfrist (§556 BGB). Über „Drucken / PDF“ speichern.
    **Im Programmfenster** gibt es im Fenster „Drucken“ dazu „Alle als PDF speichern …“: Du wählst einmal einen Ordner,
-   und Mietfuchs speichert ohne Druckdialog je Mieter eine Datei, etwa `2025_Nebenkosten_WE01_Anna Müller.pdf`, mit
-   demselben Aufbau wie der Druck (Briefpapier, Belegkopien, „Seite x von y“ je Datei ohne Briefpapier). Bei gleichem
+   und Mietfuchs speichert ohne Druckdialog je Mieter eine Datei, etwa `2025_Betriebskosten_WE01_Anna Müller.pdf`
+   (bei der Heizkostenabrechnung `…_Heizkosten_…`), mit demselben Aufbau wie der Druck (Briefpapier, Belegkopien,
+   „Seite x von y“ je Datei ohne Briefpapier). Bei gleichem
    Namen hängt es eine Nummer an; gibt es Dateien im Ordner schon, fragt es einmal, ob es sie ersetzen, überspringen
    oder abbrechen soll. Für einen gewählten Mieter speichert „Als PDF speichern …“ eine Datei mit vorbelegtem Namen.
    Während des Laufs steht der Fortschritt da („3 von 12“), „Speichern abbrechen“ hält vor der nächsten Datei an. An die
