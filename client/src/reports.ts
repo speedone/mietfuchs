@@ -40,7 +40,7 @@ type ReportBase = {
 // Ein Sprung in eine vorhandene Ansicht. `where` nur, wenn sich der Ort nicht aus dem Ziel ergibt (Cockpit „Alle Objekte“).
 export type ReportLink = ReportBase & { kind: 'link'; target: NavTarget; focus?: JumpTarget; where?: string }
 // Die Kennungen der neuen Auswertungen, je eine mit Baustein in REPORT_VIEWS (reportViews.tsx).
-export type ReportViewId = 'surplus' | 'costPerM2' | 'rentHistory' | 'vacancy'
+export type ReportViewId = 'surplus' | 'costPerM2' | 'rentHistory' | 'vacancy' | 'resultHistory'
 // Eine neue Auswertung mit eigenem Baustein (reportViews.tsx), geöffnet aus ihrer Kachel.
 export type ReportView<V extends string = ReportViewId> = ReportBase & { kind: 'report'; view: V }
 export type ReportEntry = ReportLink | ReportView
@@ -72,6 +72,12 @@ export const REPORTS: readonly ReportEntry[] = [
     kind: 'link', id: 'tenantResultsAll', group: 'abrechnung', title: 'Ergebnis aller Objekte',
     text: 'Nachzahlungen, Guthaben und neue Vorauszahlungen der Mieter aller Objekte auf einem Blatt.',
     target: 'abrechnung', focus: drawerTarget('tenantOverviewAll'), fits: needsMany,
+  },
+  {
+    // #1109: neben „Nachzahlungen und Guthaben aus Abrechnungen“ (offene Posten im Mietkonto) die Ergebnisse selbst über die Jahre
+    kind: 'report', id: 'resultHistory', group: 'abrechnung', title: 'Ergebnisse der Abrechnungen über die Jahre',
+    text: 'Nachzahlung oder Guthaben jedes Mieters in allen Abrechnungszeiträumen, Betriebs- und Heizkosten getrennt, mit Summe je Zeitraum.',
+    view: 'resultHistory', fits: needsTenancy,
   },
   {
     kind: 'link', id: 'rentArrears', group: 'zahlungen', title: 'Mietrückstände',

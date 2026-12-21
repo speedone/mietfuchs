@@ -145,6 +145,18 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Im Druck nur die letzten fünf Jahre und heute (`printedReport`, mit Satz): Die Prüfung der Druckbreite misst auch ein
   Blatt quer an 186 mm, zehn Jahre ragten hinaus. Drucken als Portal (`print-rent-history` in tenant-overview.css, A4 quer, Fall
   `miete-im-verlauf` in scripts/print-width-views.mjs), CSV vom Server. Primärknopf „Drucken“ (Ausnahme in S16).
+- **Ergebnisse der Abrechnungen über die Jahre** (#1109, [ResultHistoryDrawer.tsx](src/components/ResultHistoryDrawer.tsx),
+  Texte und Zeilen in [resultHistoryView.ts](src/resultHistoryView.ts)): Baustein `resultHistory` in `REPORT_VIEWS`, Kachel
+  unter „Was ergibt die Abrechnung?“ (ab einem Mietverhältnis), bewusst anders benannt als „Nachzahlungen und Guthaben aus
+  Abrechnungen“ (offene Posten im Mietkonto, bleibt). Lädt `GET /api/result-history` (Server: server/src/CLAUDE.md),
+  rechnet nichts: Balken Nachzahlungen und Guthaben je Zeitraum mit Ergebnis (`Chart` `grouped`), dessen Tabelle die
+  Summen je Zeitraum mit Stand („vorläufig“, „läuft noch“) und Deckung ist (`table` an `Chart`, wie #1100); darunter je
+  Mieter mit Hinweis (`TextNotice`, Tatsache und § 560 Abs. 4 BGB bzw. bei Gewerbe „nach Ihrem Vertrag“, kein Rat) und die Tabelle je Mieter (`stacked`, je
+  Zeitraum das Ergebnis in Worten über `resultText`, Betriebs- und Heizkosten darunter nur mit Heizkostenzeile, ohne Ergebnis
+  der Grund, Lücke leer; Nachzahlung über einer Monatsvorauszahlung fett und in Worten). Im Druck die Tabelle je Mieter nur
+  mit den letzten fünf Zeiträumen (`printedReport`, mit Satz). Drucken als Portal (`print-result-history` in
+  tenant-overview.css, A4 quer, Fall `ergebnisse-ueber-die-jahre` in scripts/print-width-views.mjs), CSV vom Server.
+  Primärknopf „Drucken“ (Ausnahme in S16).
 - **Text-Regeln** (#991, Schritt 7, Konzept Abschnitt 4): Der Satz direkt unter der Überschrift einer Karte ist eine
   Zeile, höchstens 140 Zeichen Text (Wächter S37 in uiRules.test.ts, gemessen ohne `{…}` und ohne den Inhalt eines ⓘ).
   Was darüber hinaus erklärt, steht hinter ⓘ ([InfoTip.tsx](src/components/InfoTip.tsx)), darunter in der Karte oder im

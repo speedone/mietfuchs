@@ -9,6 +9,7 @@ import SurplusYearsDrawer from './components/SurplusYearsDrawer'
 import CostPerAreaDrawer from './components/CostPerAreaDrawer'
 import RentHistoryDrawer from './components/RentHistoryDrawer'
 import VacancyDrawer from './components/VacancyDrawer'
+import ResultHistoryDrawer from './components/ResultHistoryDrawer'
 
 export type ReportViewProps = {
   onClose: () => void
@@ -20,6 +21,7 @@ export const REPORT_VIEWS: Record<ReportViewId, ComponentType<ReportViewProps>> 
   costPerM2: CostPerAreaDrawer,
   rentHistory: RentHistoryDrawer,
   vacancy: VacancyDrawer,
+  resultHistory: ResultHistoryDrawer,
 }
 
 // Der Baustein einer Auswertung

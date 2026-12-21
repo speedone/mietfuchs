@@ -119,7 +119,7 @@ nächsten Abschnitt, welche Umgebungsvariablen unter
 
 ## Exporte und ihre Form
 
-Mietfuchs gibt Daten an elf Stellen als Datei heraus, die du mit anderen Programmen weiterverarbeiten
+Mietfuchs gibt Daten an zwölf Stellen als Datei heraus, die du mit anderen Programmen weiterverarbeiten
 kannst. Für sie gilt die Zusage „Exportformate ändern sich nicht ohne Vorwarnung“; alles andere, was
 Mietfuchs speichert oder druckt (PDF, Belegmappe, die Dateien im Datenordner), ist kein Exportformat.
 Das Backup-ZIP fällt unter die Zusage zu den Daten.
@@ -306,6 +306,23 @@ Mietverhältnis fehlt die Zeile, es gibt keine Zeile mit 0. `Zimmer` und `Inklus
 eingetragene Stufe der Kaltmiete bleiben die beiden Beträge leer. `Letzte Änderung` und ihre Art stehen nur in der Zeile
 von heute. Bei einem archivierten Objekt endet die Datei am Tag des Übergangs: Er ist der letzte Stichtag, statt heute. Der Abstand der Wohnungen je m² steht nur in der Ansicht. Die Datei heißt `miete-im-verlauf-<Objekt>.csv`.
 Neue Spalten kommen nur am Ende dazu; der Wortlaut der Art ist Anzeige und nicht Teil der Zusage.
+
+### Ergebnisse der Abrechnungen über die Jahre als CSV (Seite Auswertungen, Kachel „Ergebnisse der Abrechnungen über die Jahre“, „Als CSV exportieren“)
+
+Je Objekt und Abrechnungszeitraum das Ergebnis jedes Mietverhältnisses, wie es die Übersicht „Ergebnis je Mieter“ des
+Zeitraums zeigt. Die Spalten:
+
+`Zeitraum;Zeitraum von;Zeitraum bis;Stand;Mietverhältnis-Kennung;Mieter;Wohnung;Kosten (EUR);Vorauszahlungen (EUR);Ergebnis Betriebskosten (EUR);Ergebnis Heizkosten (EUR);Ergebnis (EUR);Vorauszahlung je Monat (EUR);Deckung durch Vorauszahlungen (%);Hinweis`
+
+Je Zeitraum eine Zeile je Mietverhältnis, dann eine Zeile `Summe` ohne Kennung mit der Deckung (Vorauszahlungen geteilt
+durch Kosten, eine Nachkommastelle). Das Ergebnis trägt das Vorzeichen der Abrechnung: positiv ein Guthaben, negativ eine
+Nachzahlung. `Stand` ist `versendet`, `abgeschlossen`, `vorläufig` (nicht abgeschlossen) oder `läuft noch`. Ohne Ergebnis
+(Zeitraum läuft, keine Kosten, ohne Abrechnung) bleiben die Beträge leer, der Grund steht im `Hinweis`. Ergäbe die heutige Rechnung
+für einen Abschluss andere Beträge, sagt es der `Hinweis` der Zeile `Summe` wie die Übersicht „Ergebnis je Mieter“. `Vorauszahlung je
+Monat` ist bei einer abgeschlossenen Abrechnung die bisherige Rate laut Anschreiben, wenn es eine Anpassung ankündigte, sonst
+die Rate laut heutiger Staffel (Betriebs- und Heizkosten zusammen) im letzten Monat des Zeitraums. Die Datei heißt
+`ergebnisse-ueber-die-jahre-<Objekt>.csv`. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige und
+nicht Teil der Zusage.
 
 ### Belege für die Steuer (Seiten Steuer und Unterlagen, ZIP)
 

@@ -204,3 +204,18 @@ Zusammenführen sind trivial.
 - **Rückstand laut Mietkonto des Jahres** (Stand heute, wie die Seite Mietkonto, nicht genau der 31.12.): das Mietkonto des Jahres (`rentLedgerOfStock`), je Mietverhältnis nach
   shared/rentArrears.ts, dieselbe Regel wie die Karte „Mietrückstände“ im Cockpit; api-leerstand.test.ts vergleicht
   centgenau mit `GET /api/rentledger/:year`.
+
+## #1109: Ergebnisse der Abrechnungen über die Jahre (umgesetzt auf `feat/auswertung-ergebnis-verlauf`)
+
+- **Quelle**: `GET /api/result-history` (server/src/resultHistory.ts). Je Zeitraum der Teil der Übersicht „Ergebnis je
+  Mieter“ aus `overviewPartFor` (index.ts, aus der Route `/api/settlement-overview` herausgelöst, ohne die Teile, die an
+  keinem Betrag hängen), gerechnet außerhalb der Schlange. Gleichheit: Jede Zelle und jede Summe gleicht der Übersicht des
+  Zeitraums, centgenau; ein api-Test über drei Jahre (zwei abgeschlossen, Mieterwechsel, Pauschale, Heizung mit eigener
+  Heizperiode und aufgeteilter Vorauszahlung) und über den Bestand aus 0.19.0 (Stände vor der Formatkennung).
+- **Zeiträume** wie #1101: mit Kostenposition oder Abschluss, spätestens heute beginnend.
+- **Abweichung** (Integrationsdurchsicht 0.28, C1): Ergäbe die heutige Rechnung für einen Abschluss andere Beträge, steht
+  unter dem Zeitraum derselbe Satz wie in „Ergebnis je Mieter“ (`compareWithFrozen`, ohne Datenbank, auch ohne `io`).
+- **Entschieden** (nach Durchsicht): Monatsrate abgeschlossen aus dem Brief („bisher“), sonst heutige Staffel mit Vermerk.
+  Hinweis nur aus abgeschlossenen, lückenlos benachbarten Zeiträumen bis zum jüngsten abgeschlossenen des Mieters, ohne dort
+  angekündigte Anpassung; Gewerbe, Stellplatz, Lager ohne Norm („nach Ihrem Vertrag“). Keine Kappung (30 Zeiträume rund 0,1 s). Kachel „Ergebnisse der Abrechnungen über die Jahre“ unter
+  `abrechnung`, neben „Nachzahlungen und Guthaben aus Abrechnungen“ (offene Posten), die bleibt.

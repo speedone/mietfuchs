@@ -16,7 +16,7 @@ test('Gruppen in der Reihenfolge der Fragen, „Neue Auswertungen“ zuletzt und
   ])
   expect(ids(MANY)).toEqual([
     ['kosten', ['costsOverview', 'costsByUnit', 'costPerM2']],
-    ['abrechnung', ['tenantResults', 'tenantResultsAll']],
+    ['abrechnung', ['tenantResults', 'tenantResultsAll', 'resultHistory']],
     ['zahlungen', ['rentArrears', 'payments', 'settlementClaims', 'deposits']],
     ['miete', ['rentIncreases', 'rentHistory']],
     ['belegung', ['occupancy', 'wasteReport', 'vacancy']],
@@ -53,6 +53,7 @@ test('ohne Wohnung oder Mietverhältnis nennt die Kachel den Grund statt eines K
     surplus: null,
     costPerM2: 'Erst mit einer Wohnung in den Stammdaten.',
     rentHistory: 'Erst mit einem Mietverhältnis.',
+    resultHistory: 'Erst mit einem Mietverhältnis.',
   })
   expect(reportSections(ONE).flatMap((s) => s.tiles).every((t) => t.reason === null)).toBe(true)
 })

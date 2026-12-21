@@ -1380,6 +1380,27 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   Wohnungen und Zimmer, erst ab zwei Werten. `format=csv` (BOM, `;`, CRLF, feste Kopfzeile, je Wohnung und Stichtag mit
   Mietverhältnis eine Zeile). Gleichheit je Zelle mit dem Soll der Kaltmiete im Mietkonto für volle Monate (Januar bzw. laufender Monat; mit Ein- oder Auszug im Monat rechnet das Mietkonto anteilig):
   api-miete-verlauf.test.ts; rent-history.test.ts.
+- **`GET /api/result-history`** (#1109, [resultHistory.ts](resultHistory.ts), Typen in shared/resultHistory.ts): je
+  Abrechnungszeitraum des Objekts (`?property=`) und Mietverhältnis das Ergebnis, Betriebs- und Heizkosten getrennt, je
+  Zeitraum die Summen (`OverviewSplitSums`) und die Deckung (Vorauszahlungen durch Kosten, Zehntelprozent). **Keine zweite
+  Rechnung**: je Zeitraum `overviewPartFor` (index.ts), der Teil der Übersicht „Ergebnis je Mieter“, den auch
+  `/api/settlement-overview` nimmt (abgeschlossen `frozenOverviewOf`, offen `settlementOf`/`computeHeating`); ohne `io`
+  ohne Anschreiben, Rechnungen, Ende und offene Posten, die an keinem Betrag hängen, deshalb ohne Datenbank und
+  außerhalb der Schlange gerechnet (in der Schlange nur `readStock`). Die Abweichung eines Abschlusses von der heutigen
+  Rechnung (`compareWithFrozen`, braucht keine Datenbank) steht auch ohne `io` je Zeitraum als `deviation`, wortgleich mit
+  der Übersicht (Integrationsdurchsicht 0.28, C1). Zellen und Summen nach der Regel von `sumsOf` (ohne
+  Ergebnis zählt nicht). Zeiträume aus Kostenpositionen (`settlementKeyOf`) und Abschlüssen (`settlementPeriodKeysOf` in
+  [settlementPeriodKeys.ts](settlementPeriodKeys.ts), dieselbe Auswahl wie `/api/cost-per-area`), die spätestens heute
+  beginnen; ohne Zeile und Satz fällt einer weg (30 Zeiträume rund 0,1 s, keine Kappung). `provisional` = nicht
+  abgeschlossen, `running` = läuft noch. **Monatsrate**: abgeschlossen die bisherige Rate des eingefrorenen Briefs, wenn jede
+  Zeile des Mieters sie trägt (nur bei angekündigter Anpassung, `beforeMonthlyCents`), sonst beide heutigen Staffeln im
+  letzten Monat des Mieters (`monthlySource: 'today'`, „laut heutiger Staffel“). **Hinweis je Mieter** (Durchsicht): nur
+  abgeschlossene Zeiträume mit Ergebnis, mindestens zwei lückenlos benachbarte (nächster beginnt am Tag nach dem Ende) mit
+  Nachzahlung über der Monatsrate, bis zum jüngsten abgeschlossenen des Mieters, und dieser kündigt keine Anpassung an.
+  Wohnraum: Satz mit § 560 Abs. 4 BGB; Gewerbe, Stellplatz, Lager am Ende des jüngsten (`kindAt`): nur die Tatsache,
+  „richtet sich nach Ihrem Vertrag“. Ohne Rat. Ohne `io` öffnet `overviewPartFor` den Stand nicht für Rechnungen. `format=csv` (BOM, `;`, CRLF, Formelschutz, feste Kopfzeile, je Zeitraum eine Zeile je
+  Mietverhältnis und `Summe`). Gleichheit je Zelle mit `/api/settlement-overview`, auch für den Bestand aus 0.19.0:
+  api-ergebnisse-verlauf.test.ts; result-history.test.ts.
 - **`GET /api/waste-report`** (#964, [wasteReport.ts](wasteReport.ts), Typen in shared/wasteReport.ts): die Müllmeldung
   eines Objekts (`?property=`) für `year=` (vierstellig); `day=` Zähltag 1 bis 31 (Vorgabe 1, in kürzeren Monaten der
   letzte Tag), `self=0` zählt selbst genutzte Wohnungen nicht, `format=csv` die Datei (BOM, `;`, CRLF, je Eingang eine

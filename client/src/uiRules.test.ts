@@ -574,6 +574,7 @@ const DRAWER_VERB_EXCEPTIONS = new Map<string, { verb: string | readonly string[
   ['./components/CostPerAreaDrawer.tsx', { verb: 'Drucken', why: 'das Fenster zeigt die Betriebskosten je m² und druckt sie (#1101); gespeichert wird nichts' }],
   ['./components/RentHistoryDrawer.tsx', { verb: 'Drucken', why: 'das Fenster zeigt die Miete im Verlauf und druckt sie (#1107); gespeichert wird nichts' }],
   ['./components/VacancyDrawer.tsx', { verb: 'Drucken', why: 'das Fenster zeigt Leerstand und Mietausfall und druckt sie (#1108); gespeichert wird nichts' }],
+  ['./components/ResultHistoryDrawer.tsx', { verb: 'Drucken', why: 'das Fenster zeigt die Ergebnisse der Abrechnungen über die Jahre und druckt sie (#1109); gespeichert wird nichts' }],
   ['./components/BankImportDrawer.tsx', { verb: 'Einlesen', why: 'das Fenster liest einen Kontoauszug ein (#188); angelegt wird dabei nichts von Hand' }],
   ['./components/RentLetterDrawer.tsx', { verb: 'Drucken', why: 'das Fenster druckt den Auszug des Mietkontos oder die Zahlungserinnerung zur Miete (#696); gespeichert wird nichts' }],
   ['./components/SettlementReminder.tsx', { verb: 'Drucken', why: 'das Fenster druckt die Zahlungserinnerung zu einer offenen Nachzahlung (#763); gespeichert wird nichts' }],
