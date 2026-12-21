@@ -1839,7 +1839,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
 
       {installmentTenancy && (
         <InstallmentDrawer key={installmentTenancy.id} tenancy={installmentTenancy} unit={units.find((u) => u.id === installmentTenancy.unitId)} units={units}
-          property={property} settings={settings} onChanged={() => void reload()} onClose={() => setInstallmentsFor(null)} />
+          property={property} settings={settings} onChanged={() => void reload()} onClose={() => setInstallmentsFor(null)}
+          onPayRate={onNavigate ? (form) => { setInstallmentsFor(null); onNavigate('mietkonto', { kind: 'newPayment', form }) } : undefined} />
       )}
 
       {vatConvertTenancy && (

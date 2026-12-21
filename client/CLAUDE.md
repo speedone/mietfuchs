@@ -951,6 +951,14 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   nicht erfasst und bei „bezahlt am“ nichts davon. Ein gestrichelter Monat (`notDue`) mit Teilzahlung trägt
   `text-amber border-amber` (gelb gestrichelt). Der Zusatz für Vorleser wiederholt nicht, was sichtbar steht, nennt aber
   die Ratenvereinbarung; der Titel bleibt die volle Zeile. Test: pages/mietkontoKachel.test.tsx.
+  **Rate als Zahlung** (#1094, [installmentPayment.ts](src/installmentPayment.ts)): Im Fenster „Ratenvereinbarung“
+  (Stammdaten) trägt jede fällige, nicht gedeckte Rate „Zahlung erfassen“ (`payableRate`; künftige und bezahlte ohne
+  Knopf, `PlanList` nur mit `onPay`, die Musterseite ohne). Keine neue Buchungsregel: `ratePaymentForm` belegt das
+  Formular „Zahlung anlegen“ des Mietkontos vor (offener Teil der Rate, heute; Nachzahlung Art „Abrechnung“ mit
+  `designatedSettlement` der Vereinbarung, Rückstand Miete mit dem Monat, auf den der offene Teil fällt, Raten und
+  Monate der Reihe nach wie `deferralParts`), Stammdaten springen mit `{ kind: 'newPayment', form }`, das Mietkonto
+  öffnet das Formular, sobald das Jahr geladen ist. Tests: installmentPayment.test.ts, components/InstallmentDrawer.test.tsx,
+  pages/stammdatenRateZahlung.test.tsx, pages/mietkontoRateZahlung.test.tsx.
   Ein Eintrag ohne Formular, aber mit einem Bereich auf seiner Seite, wird hervorgehoben wie eine Karte
   (`useSubjectJump`, Kennung `data-jump="Art:Kennung"`): `heatingCosts` hebt auf der Seite Heizkosten den Bereich der
   Anlage hervor (mehr als die Anlage nennt der Hinweis nicht), `heatingPlant` mit leerer Kennung

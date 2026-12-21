@@ -440,6 +440,13 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     paymentView.pin(p.id)
     setShownPayments((s) => ({ ids: [p.id], seq: s.seq + 1 }))
   }, onFocusDone)
+  // #1094: aus „Zahlung erfassen“ an einer Rate der Ratenvereinbarung das Formular vorbelegt öffnen, sobald das Jahr geladen ist
+  useEffect(() => {
+    if (focus?.kind !== 'newPayment' || !fits) return
+    formErrors.clear()
+    setForm(focus.form)
+    onFocusDone?.()
+  }, [focus, fits, formErrors, onFocusDone])
   const markPaidBlocked = ledger ? markPaidBlockedReason(ledger.rows, year, new Date()) : null
   // Die Einzelheiten zur Fälligkeit (#334): ob die Feiertage am Stichtag gelesen oder abgeglichen sind, entscheidet der Text.
   const dueChecked = ledger?.asOf ? holidaysCheckedOn(ledger.asOf) : false
