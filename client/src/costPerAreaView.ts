@@ -42,6 +42,10 @@ export function overviewLines(report: CostPerAreaReport): OverviewLine[] {
   return report.periods.map((p, i) => {
     const prev = report.periods[i - 1]
     const notes = periodNotes(prev, p)
+    // Ohne Rechnung (Integrationsdurchsicht 0.28, S3): keine Beträge, nur der Grund
+    if (p.problem !== undefined) {
+      return { key: p.key, label: p.label, state: p.closed ? 'abgeschlossen' : p.running ? RUNNING_STATE : 'offen', area: '', operating: '', perM2: '', perM2Change: '', heating: '', heatingChange: '', notAllocable: '', total: '', totalChange: '', notes }
+    }
     return {
       key: p.key,
       label: p.label,

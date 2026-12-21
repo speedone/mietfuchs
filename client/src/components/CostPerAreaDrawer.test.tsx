@@ -74,6 +74,8 @@ test('Kachel unter „Was kostet mein Haus?“ öffnet das Fenster: Zeiträume, 
   expect(rows.find((r) => r.startsWith('2025'))).toContain('4,40 €/m²')
   expect(rows.find((r) => r.startsWith('2025'))).toContain('+10,0 %')
   expect(rows.some((r) => r.includes('Fläche im Abschluss nicht gespeichert'))).toBe(true)
+  // Integrationsdurchsicht 0.28 (C3): welche Fläche ein abgeschlossener Zeitraum nimmt, steht im Fenster
+  expect(within(drawer).getByText(/abgeschlossener Zeitraum teilt durch die Fläche, die mit seinem Abschluss gespeichert wurde/)).toBeTruthy()
   // Diagramm nur mit Fläche: ein Balken für 2025, die Tabelle des Diagramms nennt ihn
   expect(tables.some((t) => (t.textContent ?? '').includes('Betriebskosten je m²'))).toBe(true)
   const categories = within(drawer).getByRole('table', { name: /je Kostenart/ })

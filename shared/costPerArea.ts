@@ -39,6 +39,9 @@ export type CostPerAreaPeriod = {
   totalCents: number
   // Heizperioden dieses Zeitraums, die getrennt abgerechnet werden (Weg d): Ihre Heizkosten fehlen hier wie auf der Abrechnung.
   separateHeating: boolean
+  // Der Zeitraum ist nicht zu rechnen (Integrationsdurchsicht 0.28, S3): der Grund als Satz, etwa ein Abschluss aus einer
+  // neueren Version oder ein fehlender Einzug. Dann ohne Beträge; die übrigen Zeiträume stehen wie sonst da.
+  problem?: string
 }
 
 export type CostPerAreaReport = { propertyName: string; periods: CostPerAreaPeriod[] }
@@ -55,7 +58,7 @@ export const AREA_MISSING_TEXT: Record<AreaMissing, string> = {
   noArea: 'Keine Wohnfläche hinterlegt: Tragen Sie die Wohnfläche der Wohnungen in den Stammdaten ein.',
 }
 
-export const COST_PER_AREA_NOTE = 'Die Beträge sind die Gesamtkosten der Abrechnung je Zeitraum, ein abgeschlossener Zeitraum mit seinem Stand. Je m² heißt: geteilt durch die Fläche, nach der die Abrechnung nach Wohnfläche verteilt, mit Leerstand und selbst genutzten Wohnungen. Heizkosten verteilt die Heizkostenverordnung, sie stehen deshalb getrennt und ohne €/m².'
+export const COST_PER_AREA_NOTE = 'Die Beträge sind die Gesamtkosten der Abrechnung je Zeitraum, ein abgeschlossener Zeitraum mit seinem Stand. Je m² heißt: geteilt durch die Fläche, nach der die Abrechnung nach Wohnfläche verteilt, mit Leerstand und selbst genutzten Wohnungen. Ein abgeschlossener Zeitraum teilt durch die Fläche, die mit seinem Abschluss gespeichert wurde, ein offener durch die Wohnflächen von heute. Heizkosten verteilt die Heizkostenverordnung, sie stehen deshalb getrennt und ohne €/m².'
 export const SEPARATE_HEATING_NOTE = 'Heizkosten einer getrennten Heizkostenabrechnung fehlen in diesem Zeitraum wie auf der Seite Abrechnung.'
 
 export const RUNNING_STATE = 'läuft noch'
@@ -72,8 +75,11 @@ export function unitsWithoutAreaNote(names: readonly string[]): string {
   return `Ohne Wohnfläche: ${andList(names)}. ${names.length === 1 ? 'Sie fehlt' : 'Sie fehlen'} in der Fläche der Verteilbasis, der Betrag je m² ist deshalb zu hoch.`
 }
 
+export const problemNote = (problem: string): string => `Nicht berechnet: ${problem}`
+
 // Die Sätze unter einem Zeitraum, für Seitenfenster, Druck und CSV
 export function periodNotes(prev: CostPerAreaPeriod | undefined, p: CostPerAreaPeriod): string[] {
+  if (p.problem !== undefined) return [problemNote(p.problem)]
   const compare = comparisonOf(prev, p)
   return [
     p.areaMissing ? AREA_MISSING_TEXT[p.areaMissing] : '',
@@ -99,9 +105,11 @@ const nextDay = (iso: string): string => {
 // Kosten) und ist gleich lang (sonst wechselte der Rhythmus, ein Rumpf ist kein Jahr), und er läuft nicht mehr (Durchsicht
 // #1101, 2: ein halb erfasster Zeitraum gegen ein ganzes Jahr). `reason: null` beim ersten Zeitraum.
 export type Comparison = { ok: true } | { ok: false; reason: string | null }
-export function comparisonOf(prev: Pick<CostPerAreaPeriod, 'to' | 'months'> | undefined, cur: Pick<CostPerAreaPeriod, 'from' | 'months'> & { running?: boolean }): Comparison {
+export function comparisonOf(prev: Pick<CostPerAreaPeriod, 'to' | 'months'> & { problem?: string } | undefined, cur: Pick<CostPerAreaPeriod, 'from' | 'months'> & { running?: boolean; problem?: string }): Comparison {
+  if (cur.problem !== undefined) return { ok: false, reason: null }
   if (cur.running) return { ok: false, reason: RUNNING_NOTE }
   if (!prev) return { ok: false, reason: null }
+  if (prev.problem !== undefined) return { ok: false, reason: 'Der Zeitraum davor ist nicht berechnet, deshalb keine Veränderung in Prozent.' }
   if (nextDay(prev.to) !== cur.from) return { ok: false, reason: 'Der Zeitraum davor hatte keine Kosten.' }
   if (prev.months !== cur.months) return { ok: false, reason: `Anders lang als der Zeitraum davor (${cur.months} statt ${prev.months} Monate), deshalb keine Veränderung in Prozent.` }
   return { ok: true }

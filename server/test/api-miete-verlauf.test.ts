@@ -1,5 +1,7 @@
-// Miete im Verlauf über die Route (#1107): Jede Zelle gleicht dem Soll der Kaltmiete im Mietkonto im Januar des Jahres
-// (`GET /api/rentledger/:year`), centgenau; heute dem Soll des laufenden Monats. Ein Bestand mit Staffel, Index, Erhöhung
+// Miete im Verlauf über die Route (#1107): Jede Zelle gleicht dem Soll der Kaltmiete im Mietkonto für volle Monate
+// (`rateAtMonth`) im Januar des Jahres (`GET /api/rentledger/:year`), centgenau; heute dem Soll des laufenden Monats. Die
+// Stichtage dieses Bestands fallen in ganz vermietete Monate; in einem Monat mit Ein- oder Auszug rechnet das Mietkonto
+// anteilig, die Auswertung nicht (Satz unter der Tabelle). Ein Bestand mit Staffel, Index, Erhöhung
 // nach § 558, Mieterwechsel, Leerstand und Zimmern. Server mit NKA_DATA_DIR auf einem Wegwerf-Ordner (startServerIn setzt
 // CI, NKA_UPDATE_URL und NKA_HOST).
 import { test } from 'node:test'
@@ -19,7 +21,7 @@ const INDEXED: RentEntry[] = [
   { from: '2025-03', monthlyCents: 77153, reason: 'index', index: { month: '2024-12', value: 106.1, base: 2020 } },
 ]
 
-test('#1107 Miete im Verlauf: jede Zelle gleicht dem Soll der Kaltmiete im Mietkonto, Lücken sind kein Soll, CSV', async () => {
+test('#1107 Miete im Verlauf: jede Zelle gleicht dem Soll der Kaltmiete im Mietkonto für volle Monate, Lücken sind kein Soll, CSV', async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
   const s = await startServerIn(dataDir, { NKA_TEST_TODAY: TODAY })
   try {

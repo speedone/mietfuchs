@@ -102,6 +102,7 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - 📌 **Sonstige Forderungen im Mietkonto:** der Anteil an einer Kleinreparatur, ein Schaden, ein verlorener Schlüssel oder ein Rückstand aus einem anderen Programm, mit Zahlungen, Kontoabgleich und Verrechnung mit der Kaution
 - 🏪 **Gewerbe mit Umsatzsteuer:** Laden, Praxis oder Büro mit Option abrechnen, netto mit Umsatzsteuer, als Rechnung mit Nummer und über 250 € als E-Rechnung; ein getrennt vermieteter Stellplatz auf Wunsch mit Umsatzsteuer; wer nur Wohnungen vermietet, merkt davon nichts
 - 🧾 **Steuer-Übersicht (Anlage V):** Einnahmen nach Zufluss (vereinnahmte Umsatzsteuer in eigener Zeile), Werbungskosten und Überschuss aufs Jahr; wohnst du selbst im Haus, ist jede Position in abziehbar und privat aufgeteilt
+- 📊 **Auswertungen auf einer Seite:** die Übersichten nach Fragen geordnet („Was kostet mein Haus?“, „Zahlen die Mieter?“), je Kachel ein Satz und ein Knopf, der dorthin führt oder die Auswertung direkt öffnet
 
 **Belege und Unterlagen**
 

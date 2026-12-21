@@ -1,10 +1,10 @@
 // Miete im Verlauf (#1107): Zeilen, Abstand und Diagramm aus der Antwort des Servers, ohne DOM.
 import { expect, test } from 'vitest'
-import { columnHead, columnLabel, lastChangeText, printedNote, printedReport, rentHistoryChart, rentHistoryPath, spreadLines, unitLines } from './rentHistoryView'
+import { columnHead, columnLabel, lastChangeText, printedNote, printedReport, rentHistoryChart, rentHistoryNotes, rentHistoryPath, spreadLines, unitLines } from './rentHistoryView'
 import type { RentHistoryReport } from '../../shared/rentHistory.ts'
 
 const REPORT: RentHistoryReport = {
-  propertyId: 'p1', propertyName: 'Lindenweg', today: '2026-12-21', notResidential: 1,
+  propertyId: 'p1', propertyName: 'Lindenweg', today: '2026-12-21', archivedOn: null, notResidential: 1,
   columns: [{ day: '2025-01-01', today: false }, { day: '2026-01-01', today: false }, { day: '2026-12-21', today: true }],
   units: [
     {
@@ -78,4 +78,13 @@ test('Spaltenkopf je Jahr, Beschriftung der Zelle mit Tag', () => {
 
 test('erste erfasste Miete', () => {
   expect(lastChangeText({ on: '2024-01-01', kind: 'firstRecorded' })).toBe('erste erfasste Miete ab 01.01.2024')
+})
+
+test('Integrationsdurchsicht 0.28 (C5): archiviert heißt die letzte Spalte nach dem Tag des Übergangs, nicht „heute“', () => {
+  const archived: RentHistoryReport = { ...REPORT, archivedOn: '2026-06-30', columns: [{ day: '2025-01-01', today: false }, { day: '2026-01-01', today: false }, { day: '2026-06-30', today: true, archived: true }] }
+  expect(archived.columns.map(columnLabel)).toEqual(['01.01.2025', '01.01.2026', '30.06.2026'])
+  expect(archived.columns.map(columnHead)).toEqual(['2025', '2026', '30.06.2026'])
+  expect(rentHistoryChart(archived)?.categories).toEqual(['2025', '2026', '30.06.2026'])
+  expect(rentHistoryNotes(archived)).toContain('Das Objekt ist archiviert: Die letzte Spalte zeigt den Stand am Tag des Übergangs, 30.06.2026.')
+  expect(rentHistoryNotes(REPORT).join(' ')).toMatch(/in einem Monat mit Ein- oder Auszug rechnet das Mietkonto sie anteilig nach Tagen/)
 })
