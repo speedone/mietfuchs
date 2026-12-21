@@ -917,7 +917,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
 
             {/* #1093 (Durchsicht S1): Vereinbarung über den Rückstand mit Gesamtbetrag, gezahlt und Rest, auch zugeklappt */}
             {arrearsPlans.filter((p) => p.tenancyId === r.tenancyId).map((p) => (
-              <p key={p.id} className={p.overdueCents > 0 ? 'text-red' : 'muted'}>{arrearsPlanLine(p)}</p>
+              <p key={p.id} className={p.overdueCents > 0 ? 'text-red' : 'muted'}>{arrearsPlanLine(p, { today: year < Number(localToday().slice(0, 4)) })}</p>
             ))}
             {/* Zugeklappt eine Zeile mit dem, was man wissen muss; im Druck steht immer alles */}
             <div className="row center no-print">

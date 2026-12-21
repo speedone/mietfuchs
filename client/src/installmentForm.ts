@@ -238,11 +238,14 @@ export function planSummary(v: Pick<InstallmentPlanView, 'agreedOn' | 'totalCent
 
 // #1093 (Durchsicht S1): Die Karte eines Mieters im Mietkonto nennt eine Vereinbarung über den Rückstand mit Gesamtbetrag,
 // gezahlt und Rest (eine über eine Nachzahlung steht an ihrer Abrechnung). Nur Anzeige aus dem Stand des Servers.
-export function arrearsPlanLine(v: Pick<InstallmentPlanView, 'label' | 'totalCents' | 'paidCents' | 'openCents' | 'overdueCents'>): string {
+// In einem vergangenen Jahr zeigen die Kacheln das Jahresende, die Vereinbarung aber den Stand heute; `today` sagt es
+// dazu (Integrationsdurchsicht C1).
+export function arrearsPlanLine(v: Pick<InstallmentPlanView, 'label' | 'totalCents' | 'paidCents' | 'openCents' | 'overdueCents'>, opts: { today?: boolean } = {}): string {
   const head = `Ratenvereinbarung: ${v.label}, gesamt ${fmtEuro(v.totalCents)}`
-  if (v.openCents <= 0) return `${head}, alles bezahlt`
+  const when = opts.today ? ' (Stand heute)' : ''
+  if (v.openCents <= 0) return `${head}, alles bezahlt${when}`
   const overdue = v.overdueCents > 0 ? `, davon überfällig ${fmtEuro(v.overdueCents)}` : ''
-  return `${head}, gezahlt ${fmtEuro(v.paidCents)}, Rest ${fmtEuro(v.openCents)}${overdue}`
+  return `${head}, gezahlt ${fmtEuro(v.paidCents)}, Rest ${fmtEuro(v.openCents)}${overdue}${when}`
 }
 
 // Der Server begrenzt den Stand auf das wirklich Offene (Wiederöffnen, später eingetragene ältere Zahlung, kleinerer

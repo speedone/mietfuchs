@@ -953,7 +953,8 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   die Ratenvereinbarung; der Titel bleibt die volle Zeile. Die nicht mehr einzeln einforderbare Vorauszahlung
   (`notDemandableCents`) steht als „über die Abrechnung“ für sich, „offen“ nennt nur Einforderbares. Über den Monaten
   nennt die Karte des Mieters jede Ratenvereinbarung über den Rückstand (`arrearsPlanLine` in installmentForm.ts, aus
-  `GET /api/installment-plans`; eine über eine Nachzahlung steht an ihrer Abrechnung). Test: pages/mietkontoKachel.test.tsx.
+  `GET /api/installment-plans`; eine über eine Nachzahlung steht an ihrer Abrechnung), in einem vergangenen Jahr mit
+  „(Stand heute)“, denn die Kacheln zeigen dort das Jahresende. Test: pages/mietkontoKachel.test.tsx.
   Ein Eintrag ohne Formular, aber mit einem Bereich auf seiner Seite, wird hervorgehoben wie eine Karte
   (`useSubjectJump`, Kennung `data-jump="Art:Kennung"`): `heatingCosts` hebt auf der Seite Heizkosten den Bereich der
   Anlage hervor (mehr als die Anlage nennt der Hinweis nicht), `heatingPlant` mit leerer Kennung

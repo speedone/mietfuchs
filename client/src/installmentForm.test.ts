@@ -138,4 +138,7 @@ test('Durchsicht S1 (#1093): Zeile der Vereinbarung im Mietkonto mit Gesamtbetra
   expect(nb(arrearsPlanLine(v))).toBe('Ratenvereinbarung: Mietrückstand März 2026, gesamt 600,00 €, gezahlt 200,00 €, Rest 400,00 €')
   expect(nb(arrearsPlanLine({ ...v, overdueCents: 15000 }))).toBe('Ratenvereinbarung: Mietrückstand März 2026, gesamt 600,00 €, gezahlt 200,00 €, Rest 400,00 €, davon überfällig 150,00 €')
   expect(nb(arrearsPlanLine({ ...v, paidCents: 60000, openCents: 0 }))).toBe('Ratenvereinbarung: Mietrückstand März 2026, gesamt 600,00 €, alles bezahlt')
+  // Integrationsdurchsicht C1: In einem vergangenen Jahr zeigen die Kacheln das Jahresende, die Zeile den Stand heute
+  expect(nb(arrearsPlanLine(v, { today: true }))).toBe('Ratenvereinbarung: Mietrückstand März 2026, gesamt 600,00 €, gezahlt 200,00 €, Rest 400,00 € (Stand heute)')
+  expect(nb(arrearsPlanLine({ ...v, paidCents: 60000, openCents: 0 }, { today: true }))).toBe('Ratenvereinbarung: Mietrückstand März 2026, gesamt 600,00 €, alles bezahlt (Stand heute)')
 })
