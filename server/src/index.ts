@@ -31,6 +31,8 @@ import { compareWithFrozen } from './settlementDiff.ts'
 import { computeSettlement, consumptionOverview, rentLedger, rentOpenByMonth, rentSlicesOf, rentStatement, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions, type LedgerStatement, type SettlementOptions } from './calc.ts'
 import { markPaidRequestOf, markPaidTitle, markPaidToken, markPaidWrites, planMarkPaid, type LedgerView, type MarkPaidRequest } from './markPaid.ts'
 import { taxOverview } from './taxOverview.ts'
+import { surplusYears, surplusYearsCsv } from './surplusYears.ts'
+import { surplusCsvFilename, type SurplusScope } from '../../shared/surplusYears.ts'
 import { ledgerStatementsFor, ledgerStatementsOfYear } from './ledgerStatements.ts'
 import { ClosedAtUnreadable } from './absorbedPrepayments.ts'
 import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor, TenancyStartMissing, type Snapshot } from './snapshot.ts'
@@ -5140,6 +5142,29 @@ app.get('/api/tax/overview', async (req, res) => {
   const year = typeof raw === 'string' && /^\d{4}$/.test(raw) ? Number(raw) : NaN
   if (!Number.isInteger(year)) return res.status(400).json({ error: 'Ungültiges Jahr' })
   res.json(await readData(async (db) => taxOverview(await readStock(db), await listProperties(db), year, taxReportOf)))
+})
+
+// Überschuss je Objekt über die Jahre (#1100, surplusYears.ts): je Kalenderjahr bis zum laufenden dieselbe Gesamtsicht
+// wie oben, daraus Einnahmen, Werbungskosten und Überschuss je Objekt und gesamt. Installationsweit wie die Gesamtsicht;
+// `format=csv` die Datei mit `scope=property` (und `?property=`) oder `scope=all`. Die Route rechnet nichts Eigenes.
+app.get('/api/tax/overview/years', async (req, res) => {
+  const format: unknown = req.query.format ?? 'json'
+  if (format !== 'json' && format !== 'csv') return res.status(400).json({ error: 'Das Format ist „json“ oder „csv“ (Angabe format).' })
+  // Der Umfang gilt nur der Datei; JSON ist installationsweit, das Fenster wählt selbst aus (Durchsicht C1)
+  const rawScope: unknown = req.query.scope ?? 'all'
+  if (format === 'csv' && rawScope !== 'property' && rawScope !== 'all') return res.status(400).json({ error: 'Der Umfang ist „property“ oder „all“ (Angabe scope).' })
+  // In der Schlange nur lesen (Objekt zuerst, eine Ablehnung kostet so keine Rechnung); gerechnet wird danach, damit die
+  // Jahre andere Anfragen nicht aufhalten (Durchsicht S1)
+  const { stock, properties, scope } = await readData(async (db) => {
+    const scope: SurplusScope = format === 'csv' && rawScope === 'property' ? { kind: 'property', propertyId: await propertyOf(db, req) } : { kind: 'all' }
+    return { scope, stock: await readStock(db), properties: await listProperties(db) }
+  })
+  const data = surplusYears(stock, properties, Number(today().slice(0, 4)), taxReportOf)
+  if (format === 'csv') {
+    res.attachment(surplusCsvFilename(data, scope))
+    return res.type('text/csv; charset=utf-8').send(surplusYearsCsv(data, scope))
+  }
+  res.json(data)
 })
 
 // Kosten je Wohnung (#801, PR 5, Entwurf 6.5): je Steuerjahr die Positionen des Steuerberichts, zugeordnet zu genau einer

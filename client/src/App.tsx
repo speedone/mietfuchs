@@ -891,7 +891,7 @@ function Shell() {
         )}
         {tab === 'heizkosten' && <Heizkosten units={units} tenancies={tenancies} onTenanciesChanged={reload} onOpenReceipt={openReceipt} onOpenAiSettings={openAiSettings}
           focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
-        {tab === 'steuer' && <Steuer settings={settings} units={units} tenancies={tenancies} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
+        {tab === 'steuer' && <Steuer settings={settings} units={units} tenancies={tenancies} onNavigate={(t, f) => void navigate(t, f ?? null)} focus={focus} onFocusDone={clearFocus} />}
         {tab === 'auswertungen' && <Auswertungen units={units} tenancies={tenancies} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
         {tab === 'wartung' && <Wartung units={units} tenancies={tenancies} plants={heatingPlants} focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)}
           onInvoice={(start) => void openWorkInvoice(start)} />}

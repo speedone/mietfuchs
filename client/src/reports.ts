@@ -40,7 +40,7 @@ type ReportBase = {
 // Ein Sprung in eine vorhandene Ansicht. `where` nur, wenn sich der Ort nicht aus dem Ziel ergibt (Cockpit „Alle Objekte“).
 export type ReportLink = ReportBase & { kind: 'link'; target: NavTarget; focus?: JumpTarget; where?: string }
 // Die Kennungen der neuen Auswertungen; #1100 und #1101 tragen ihre hier ein (`'surplus' | 'costPerM2'`).
-export type ReportViewId = never
+export type ReportViewId = 'surplus'
 // Eine neue Auswertung mit eigenem Baustein (reportViews.tsx), geöffnet aus ihrer Kachel.
 export type ReportView<V extends string = ReportViewId> = ReportBase & { kind: 'report'; view: V }
 export type ReportEntry = ReportLink | ReportView
@@ -112,6 +112,12 @@ export const REPORTS: readonly ReportEntry[] = [
     kind: 'link', id: 'anlageV', group: 'steuer', title: 'Anlage V',
     text: 'Einnahmen, Werbungskosten und Überschuss des Objekts im Kalenderjahr, zum Übertragen in die Anlage V.',
     target: 'steuer',
+  },
+  // #1100: die Zahlen der Steuer über alle Kalenderjahre, keine eigene Rechnung
+  {
+    kind: 'report', id: 'surplus', group: 'steuer', title: 'Überschuss je Objekt über die Jahre',
+    text: 'Einnahmen, Werbungskosten und Überschuss nach Anlage V je Kalenderjahr, mit Veränderung zum Vorjahr.',
+    view: 'surplus',
   },
 ]
 

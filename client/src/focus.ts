@@ -23,6 +23,8 @@ export type SectionId = 'units' | 'tenancies' | 'checks' | 'hints' | 'sentAt' | 
   // Die Karte „Mietrückstände“ im Cockpit „Alle Objekte“, aus der Seite „Auswertungen“ (#1099); das Cockpit wechselt
   // dafür in die Übersicht, ohne die gemerkte Wahl zu ändern.
   | 'rentArrears'
+  // Die Karte „Alle Objekte {Jahr}“ der Seite Steuer, aus „Überschuss je Objekt über die Jahre“ (#1100)
+  | 'taxOverview'
 // Die Fenster zum Ansehen, die ein Sprung öffnet (#1099, aus der Seite „Auswertungen“): „Ergebnis je Mieter“ der Seite
 // Abrechnung für dieses Objekt bzw. alle Objekte, „Belegung“ und „Müllmeldung“ im Reiter „Wohnungen“ der Stammdaten,
 // „Mieterhöhungen im Überblick“ im Reiter „Mietverhältnisse“.

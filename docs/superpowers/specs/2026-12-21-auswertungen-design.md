@@ -89,6 +89,27 @@ Zusammenführen sind trivial.
 - **Satz in der Ansicht**: Überschuss nach Anlage V, keine Rendite; Kaufpreis und Finanzierung fließen nicht ein (sie
   stehen nicht in Mietfuchs, Schuldzinsen nur, soweit als Werbungskosten erfasst).
 - **Gruppe**: `steuer` (die Zahlen sind die der Steuer); Kachel „Überschuss je Objekt über die Jahre“.
+- **Umgesetzt** (`feat/auswertung-ueberschuss`), Abweichungen und Auslegungen:
+  - Antwort `SurplusYears` (shared/surplusYears.ts) statt der ganzen `TaxOverview` je Jahr: je Objekt `cells` nur der
+    gezeigten Jahre mit den drei Zahlen der Anlage V, dazu `totals` je Jahr mit `failed`. Grund: Das Fenster braucht nur
+    diese Zahlen; die übrigen Felder (Zeilen der Einnahmen, privat, verteilt) wären je Jahr und Objekt Ballast.
+  - Bereich der Jahre: ab einem Jahr **vor** dem frühesten Jahr mit Geld (Zahlungen, Kostenpositionen samt Zahlungsdatum),
+    weil eine Heizposition aus einer Heizperiode stammen kann, die vor ihrem Zeitraum beginnt; nicht ab dem Beginn eines
+    Mietverhältnisses (Durchsicht S1: davor stünden nur führende Nulljahre, aber je Jahr eine volle Gesamtsicht), Angaben
+    vor 1950 gelten als Tippfehler. Gerechnet wird außerhalb der Schlange der Datenbank.
+  - Veränderung zum Vorjahr nur gegen das unmittelbar vorige Kalenderjahr, wenn es eine Zeile hat (nicht über eine
+    Lücke oder ein Jahr mit Fehler hinweg); Prozent auf den Betrag des Vorjahres (Vorzeichen = Richtung), eine
+    Nachkommastelle.
+  - Führende Jahre ohne Betrag (nur ein Mietverhältnis, 0 € Einnahmen und 0 € Werbungskosten) fallen heraus, je Objekt
+    und in der Summe, auch in der CSV: Die Tabelle beginnt mit dem ersten Jahr mit einem Betrag. Ein Jahr mit 0 € danach
+    bleibt (zwischen Beträgen ist es eine Auskunft), ebenso ein Jahr mit Fehler. Entscheidung nach der ersten Sichtung
+    (Beispielbestand: 2016 bis 2023 nur Nullen).
+  - Je Jahr „Steuer {Jahr} ansehen“: stellt das Kalenderjahr ein (`useSwitchCalendarYear`, beim Kalenderobjekt den
+    Zeitraum) und springt auf die Seite Steuer; bei allen Objekten zur Karte „Alle Objekte {Jahr}“ (Sprungziel
+    `{ kind: 'section', section: 'taxOverview' }`). Nicht im Blatt.
+  - `Chart` bekommt `table`: eine eigene Tabelle derselben Zahlen statt der vorgegebenen, sonst stünden die Zahlen
+    zweimal da (einmal ohne Veränderung).
+  - CSV kommt aus derselben Route (`format=csv`, `scope`), die Zeilen aus `surplusRows` wie im Fenster.
 
 ## #1101: Betriebskosten je m² im Verlauf
 

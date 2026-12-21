@@ -1,6 +1,6 @@
 // Die übrigen Druckansichten für die Prüfung der Druckbreite (#647): Ableseformular, Kaution, Mieterhöhung, monatliche
 // Verbrauchsinformation, CO₂-Blatt, E-Rechnung, getrennte Heizkostenabrechnung, Ableseergebnis, Steuer, die Übersicht
-// „Ergebnis je Mieter“ (dieses Objekt und alle Objekte) und die Zahlungserinnerung (#763). Die Seite
+// „Ergebnis je Mieter“ (dieses Objekt und alle Objekte), der Überschuss je Jahr (#1100) und die Zahlungserinnerung (#763). Die Seite
 // Abrechnung prüft print-width-check.mjs selbst; hier stehen nur die Wege zu den anderen Blättern.
 //
 // Je Ansicht:
@@ -674,6 +674,23 @@ export const PRINT_VIEWS = [
       await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
       await untilPrinted(page, 'Müllmeldung')
       await attached(page.locator('.waste-report-print'), 'Blatt „Müllmeldung“ im Dokument')
+    },
+  },
+  {
+    name: 'ueberschuss-je-jahr',
+    label: 'Überschuss je Objekt über die Jahre, alle Objekte (Seite Auswertungen, #1100)',
+    // Alle Objekte des Beispielbestands und der übrigen Fälle, je Jahr mit Vermietung eine Zeile; ein Hinweis unter dem
+    // Jahr, wenn ein Objekt nicht zu rechnen ist. Liest nur, legt nichts an.
+    async open(page, ids) {
+      await chooseProperty(page, ids.haus, 'Lindenweg 12')
+      await navigate(page, 'Auswertungen')
+      await clickButton(page, /^Ansehen \(Überschuss je Objekt/, 'Knopf „Ansehen“ der Kachel „Überschuss je Objekt über die Jahre“')
+      const sheet = await drawer(page, 'Überschuss je Objekt über die Jahre')
+      await shown(sheet.locator('table'), 'Tabelle im Fenster „Überschuss je Objekt über die Jahre“')
+      await sheet.locator('select').first().selectOption('all')
+      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await untilPrinted(page, 'Überschuss je Objekt über die Jahre')
+      await attached(page.locator('.surplus-print'), 'Blatt „Überschuss je Objekt über die Jahre“ im Dokument')
     },
   },
   {
