@@ -121,3 +121,107 @@ test('#1081: Nachdruck: der eingefrorene Titel geht der Version vor', () => {
   assert.equal(printedSettlementWord({ period, closed, mietfuchsVersion: '0.27.0', scope: heatingScope, letters: frozen('Heizkostenabrechnung 2026') }), 'Heizkostenabrechnung')
   assert.equal(printedSettlementWord({ period, closed, mietfuchsVersion: '0.26.0', letters: frozen('Betriebskosten 2026, darin Heiz- und Warmwasserkosten 01.05.2025–30.04.2026') }), 'Nebenkostenabrechnung')
 })
+
+// #1097: Auch die übrige Oberfläche (Seiten, Formulare, Hinweise der Berechnung, Lexikon, Anleitungen) sagt „Betriebskosten“,
+// der Begriff aus § 556 BGB und der BetrKV. Geprüft wird der Quelltext ohne Kommentare und Tests; jedes verbliebene
+// „Nebenkosten“ steht mit Grund in der Liste. Ein Eintrag, der nichts mehr trifft, ist ebenfalls ein Fehler: Die Liste
+// wird nur kürzer.
+const KEPT_NEBENKOSTEN: readonly { file: string; text: string; reason: string }[] = [
+  // Nachdruck alter Abschlüsse (#1081)
+  { file: 'shared/letter.ts', text: "LEGACY_SETTLEMENT_WORD = 'Nebenkostenabrechnung'", reason: 'Nachdruck einer vor 0.27.0 abgeschlossenen Abrechnung wie damals' },
+  { file: 'shared/letter.ts', text: "legacy ? 'Nebenkosten' : 'Betriebskosten'", reason: 'Nachdruck einer vor 0.27.0 abgeschlossenen Abrechnung wie damals' },
+  // Suchwörter: Wer „Nebenkosten“ tippt oder in seiner Tabelle stehen hat, soll weiter finden bzw. eingelesen werden
+  { file: 'client/src/globalSearch.ts', text: "abrechnung: 'Nebenkostenabrechnung Betriebskostenabrechnung", reason: 'Suchwort der globalen Suche' },
+  { file: 'shared/glossary.ts', text: 'Umgangssprachlich heißen sie oft Nebenkosten.', reason: 'Suchwort und Verweis im Lexikon (Umlagefähige Betriebskosten)' },
+  { file: 'shared/guides.ts', text: 'im Alltag oft Nebenkostenabrechnung genannt', reason: 'Suchwort der Hilfe (Anleitung „Die erste Abrechnung“)' },
+  { file: 'server/src/tableImport/tenancyImport.ts', text: "'nebenkostenvorauszahlung', 'nkvorauszahlung'", reason: 'Spaltenköpfe einer fremden Tabelle beim Einlesen' },
+  // Dateiformat
+  { file: 'server/src/tenantOverview.ts', text: "all: 'alle Nebenkosten'", reason: 'fester Wert der CSV „Ergebnis je Mieter“ (docs/daten-backup.md), Dateiformat' },
+  // Inklusivmiete: „inkl. Nebenkosten“ ist die gelebte Angabe, Anlage V fragt in Zeile 24 nach „Neben- / Betriebskosten“
+  { file: 'client/src/unitTable.ts', text: "INCLUSIVE_NOTE = 'inkl. Nebenkosten'", reason: 'Kurzvermerk der Inklusivmiete' },
+  { file: 'client/src/taxIncome.ts', text: 'davon Inklusivmieten (Nebenkosten eingeschlossen)', reason: 'Inklusivmiete, Anlage V Zeile 24' },
+  { file: 'client/src/taxView.ts', text: "'Anlage V: Nebenkosten nicht gesondert vereinbart.'", reason: 'Angabe der Anlage V (Zeile 24)' },
+  { file: 'client/src/pages/Steuer.tsx', text: 'Bei einer Inklusivmiete sind die Nebenkosten nicht gesondert vereinbart.', reason: 'Angabe der Anlage V (Zeile 24)' },
+  { file: 'client/src/pages/Steuer.tsx', text: 'oder nur für einen Teil der Nebenkosten (nur kalt oder nur die Heizung). Die Zeile fragt für das ganze Objekt, ob Nebenkosten gesondert vereinbart sind.', reason: 'Angabe der Anlage V (Zeile 24)' },
+  // Gewerbe, Stellplatz, Lager: § 556 BGB und die BetrKV gelten nicht, umgelegt wird nach Vertrag, auch über die BetrKV hinaus
+  { file: 'shared/glossary.ts', text: "title: 'Nebenkosten bei Gewerbe, Stellplatz oder Lager'", reason: 'kein Wohnraum, BetrKV gilt nicht' },
+  { file: 'shared/glossary.ts', text: 'regeln nur Wohnraum. Nebenkosten trägt der Mieter, soweit', reason: 'kein Wohnraum, BetrKV gilt nicht' },
+  { file: 'shared/law/rules.ts', text: "title: 'Umlage der Nebenkosten bei Gewerbe, Stellplatz oder Lager'", reason: 'kein Wohnraum, BetrKV gilt nicht' },
+  { file: 'shared/law/rules.ts', text: 'der Mieter trägt Nebenkosten, soweit der Vertrag ihre Umlage bestimmt', reason: 'kein Wohnraum, BetrKV gilt nicht' },
+  { file: 'server/src/calc.ts', text: 'der Mieter trägt Nebenkosten, soweit der Vertrag sie bestimmt', reason: 'kein Wohnraum, BetrKV gilt nicht' },
+  { file: 'client/src/components/ContractAgreementFields.tsx', text: 'trägt der Mieter Nebenkosten, soweit der Vertrag sie bestimmt', reason: 'kein Wohnraum, BetrKV gilt nicht' },
+  { file: 'shared/guides.ts', text: 'bei einer separat vermieteten Garage Nebenkosten', reason: 'separat vermietete Garage: kein Wohnraum, BetrKV gilt nicht' },
+  { file: 'client/src/tenancyModel.ts', text: "nonResidential(w) ? 'Nebenkosten' : 'Betriebskosten'", reason: 'Überschneidung an Stellplatz, Lager, Gewerbe: kein Wohnraum, BetrKV gilt nicht' },
+  // Umsatzsteuer: Die Option nach § 9 UStG gibt es nur bei Gewerbe, Stellplatz und Lager (siehe oben)
+  { file: 'shared/glossary.ts', text: 'Dann tragen Miete und Nebenkosten Umsatzsteuer', reason: 'Option zur Umsatzsteuer, nur ohne Wohnraum' },
+  { file: 'server/src/calc.ts', text: "warn('vat.on-top-unknown'", reason: 'Option zur Umsatzsteuer, nur ohne Wohnraum' },
+  { file: 'server/src/calc.ts', text: "warn('vat.not-agreed'", reason: 'Option zur Umsatzsteuer, nur ohne Wohnraum' },
+  { file: 'server/src/calc.ts', text: "warn('vat.treatment-changed'", reason: 'Option zur Umsatzsteuer, nur ohne Wohnraum' },
+  // Kabelfernsehen: „Nebenkostenprivileg“ ist der eingeführte Name; der Titel des Registers friert in Abrechnungen ein
+  { file: 'server/src/calc.ts', text: "makeNotice('tv-signal.partial-year'", reason: 'Fachwort Nebenkostenprivileg' },
+  { file: 'server/src/calc.ts', text: "makeNotice('tv-signal.ended'", reason: 'Fachwort Nebenkostenprivileg' },
+  { file: 'shared/law/bgb-betrkv.ts', text: "title: 'Kabelfernsehen über die Nebenkosten'", reason: 'Titel friert als AppliedValue in Abrechnungen ein' },
+  { file: 'shared/law/rules.ts', text: "title: 'Kabelfernsehen über die Nebenkosten'", reason: 'Titel friert als AppliedValue in Abrechnungen ein' },
+  // Kaufnebenkosten: etwas anderes
+  { file: 'shared/glossary.ts', text: 'einschließlich der anteiligen Nebenkosten des Kaufs', reason: 'Nebenkosten des Kaufs (Anschaffungskosten)' },
+  { file: 'shared/glossary.ts', text: 'entfallen 80 % der Nebenkosten von 20.000 €', reason: 'Nebenkosten des Kaufs (Anschaffungskosten)' },
+  // Produktbeschreibung wie Website und Store
+  { file: 'client/src/App.tsx', text: "'Nebenkosten im Griff'", reason: 'Leitsatz der Marke in der Seitenleiste' },
+  // Prompts an das Modell: keine Oberfläche, eine Änderung verlangte einen KI-Prüflauf
+  { file: 'server/src/extract.ts', text: 'Du bist ein Assistent für die Nebenkostenabrechnung', reason: 'Prompt an das Modell' },
+  { file: 'server/src/extract.ts', text: 'für eine Nebenkostenabrechnung:', reason: 'Prompt an das Modell' },
+  { file: 'server/src/extract.ts', text: '(Wasser, Strom oder Wärme) für eine Nebenkostenabrechnung', reason: 'Prompt an das Modell' },
+  { file: 'server/src/extractHeating.ts', text: 'SERVICE_PROMPT = `Du bist ein Assistent für die Nebenkostenabrechnung', reason: 'Prompt an das Modell' },
+  { file: 'server/src/extractHeating.ts', text: 'FUEL_PROMPT = `Du bist ein Assistent für die Nebenkostenabrechnung', reason: 'Prompt an das Modell' },
+  { file: 'server/src/extractReadingList.ts', text: 'für die Nebenkostenabrechnung eines privaten Vermieters', reason: 'Prompt an das Modell' },
+]
+
+const ROOT = new URL('../../', import.meta.url)
+function sourceFiles(dir: string): string[] {
+  return fs.readdirSync(new URL(dir, ROOT), { withFileTypes: true }).flatMap((e) => {
+    const rel = `${dir}/${e.name}`
+    if (e.isDirectory()) return e.name === 'node_modules' || e.name === 'testing' ? [] : sourceFiles(rel)
+    return /\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) ? [rel] : []
+  })
+}
+// Kommentare fallen weg, ihre Zeilenumbrüche bleiben, damit die gemeldete Zeile stimmt. Ein „//“ zählt als Kommentar nur am
+// Zeilenanfang oder nach Leerraum und nur, wenn davor in der Zeile jede Art Anführungszeichen geschlossen ist (Durchsicht
+// C3: sonst fiel „Text // Nebenkosten“ in einer Zeichenkette heraus). Bewusst einfach: über Zeilen reichende Vorlagen sieht
+// es nicht.
+function withoutLineComment(line: string): string {
+  for (let at = line.indexOf('//'); at !== -1; at = line.indexOf('//', at + 2)) {
+    if (at > 0 && !/\s/.test(line[at - 1] ?? '')) continue
+    const before = line.slice(0, at).replace(/\\./g, '')
+    if (['\'', '"', '`'].every((q) => before.split(q).length % 2 === 1)) return line.slice(0, at)
+  }
+  return line
+}
+const withoutComments = (code: string): string =>
+  code.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, '')).split('\n').map(withoutLineComment).join('\n')
+
+test('#1097: Die Oberfläche sagt „Betriebskosten“, verbliebenes „Nebenkosten“ nur mit Grund', () => {
+  const unexpected: string[] = []
+  const used = new Set<number>()
+  for (const file of ['client/src', 'shared', 'server/src'].flatMap(sourceFiles)) {
+    const lines = withoutComments(fs.readFileSync(new URL(file, ROOT), 'utf8')).split('\n')
+    lines.forEach((line, i) => {
+      if (!WORD.test(line)) return
+      const hit = KEPT_NEBENKOSTEN.findIndex((k) => k.file === file && line.includes(k.text))
+      if (hit === -1) unexpected.push(`${file}:${i + 1}: ${line.trim().slice(0, 160)}`)
+      else used.add(hit)
+    })
+  }
+  assert.deepEqual(unexpected, [], '„Nebenkosten“ ohne Grund in der Liste')
+  assert.deepEqual(KEPT_NEBENKOSTEN.filter((_, i) => !used.has(i)).map((k) => `${k.file}: ${k.text}`), [], 'Eintrag trifft nichts mehr')
+})
+
+// Durchsicht C3: Ein „//“ in einer Zeichenkette ist kein Kommentar; sonst fiele ein „Nebenkosten“ dahinter durch den Wächter.
+test('#1097: der Wächter nimmt nur echte Kommentare heraus', () => {
+  assert.match(withoutComments("const a = 'Text // Nebenkosten'"), /Nebenkosten/)
+  assert.match(withoutComments('const b = `${x} // Nebenkosten`'), /Nebenkosten/)
+  assert.match(withoutComments("const u = 'https://example.org' + ' Nebenkosten'"), /Nebenkosten/)
+  assert.doesNotMatch(withoutComments('foo() // Nebenkosten'), /Nebenkosten/)
+  assert.doesNotMatch(withoutComments('  // Nebenkosten'), /Nebenkosten/)
+  assert.doesNotMatch(withoutComments('/* Nebenkosten */ const c = 1'), /Nebenkosten/)
+  assert.equal(withoutComments('a\n/* x\ny */\nb').split('\n').length, 4, 'Zeilen bleiben')
+})

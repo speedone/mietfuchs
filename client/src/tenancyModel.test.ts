@@ -18,9 +18,9 @@ test('„Abrechnung“ wird als null gespeichert, damit ohne Angabe dasselbe gil
 
 test('der Hinweis „Ohne Abrechnung“ nennt das Modell in Worten', () => {
   expect(notSettledText({ tenancyId: 't', tenantName: 'Jonas Schulz', unitName: 'OG', costModel: 'flatRate', heatingModel: 'settlement' }))
-    .toBe('Jonas Schulz (OG): Nebenkosten als Pauschale')
+    .toBe('Jonas Schulz (OG): Betriebskosten als Pauschale')
   expect(notSettledText({ tenancyId: 't', tenantName: 'A', unitName: 'EG', costModel: 'inclusive', heatingModel: 'inclusive' }))
-    .toBe('A (EG): Nebenkosten in der Miete enthalten, Heizung in der Miete enthalten')
+    .toBe('A (EG): Betriebskosten in der Miete enthalten, Heizung in der Miete enthalten')
   expect(Object.keys(COST_MODEL_LABELS)).toEqual(['settlement', 'flatRate', 'inclusive'])
   // Integrationsdurchsicht 0.13.0, S1: ganz in einer Zeit ohne Vermietung.
   expect(notSettledText({ tenancyId: 't', tenantName: 'A', unitName: 'EG', costModel: 'settlement', heatingModel: 'settlement', usageConflict: { prepaymentCents: 100000 } }))

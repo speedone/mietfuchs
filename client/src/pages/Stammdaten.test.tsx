@@ -419,7 +419,7 @@ test('Mieter heizt selbst: Auswahl zeigt den gespeicherten Wert, Hinweis nach §
   if (!(heat instanceof HTMLSelectElement)) throw new Error('keine Auswahl')
   expect(heat.value).toBe('selfSupply')
   expect(heat.selectedOptions[0]?.textContent).toBe('Mieter heizt selbst (eigener Vertrag für Brennstoff, Wärme oder Strom)')
-  const cold = within(dialog).getByRole('combobox', { name: /Nebenkosten/ })
+  const cold = within(dialog).getByRole('combobox', { name: /Betriebskosten/ })
   if (!(cold instanceof HTMLSelectElement)) throw new Error('keine Auswahl')
   expect([...cold.options].map((o) => o.value)).not.toContain('selfSupply')
   expect(within(dialog).getByText(/§ 6 Abs\. 2 Satz 6 CO2KostAufG/)).toBeTruthy()
@@ -1236,7 +1236,7 @@ test('Mieterhöhung: eine Indexstufe bei „nach Vertrag“ wird am Feld gemelde
   expect(sent).toHaveLength(0)
 })
 
-// ---------- #765 Punkt 1: die Frage nach den Nebenkosten vor den Beträgen ----------
+// ---------- #765 Punkt 1: die Frage nach den Betriebskosten vor den Beträgen ----------
 
 const follows = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
 const extraDetails = () => {
@@ -1245,13 +1245,13 @@ const extraDetails = () => {
   return el
 }
 
-test('#765: „Wie zahlt der Mieter die Nebenkosten?“ steht offen vor der Kaltmiete und zeigt das gespeicherte Modell', async () => {
+test('#765: „Wie zahlt der Mieter die Betriebskosten?“ steht offen vor der Kaltmiete und zeigt das gespeicherte Modell', async () => {
   page([tenancy('t1', 'Pauschal', { costModel: 'flatRate', heatingModel: 'inclusive', flatRates: [{ from: '2025-01', monthlyCents: 9000 }], baseRents: [{ from: '2025-01', monthlyCents: 70000 }] })])
   await openTenancy('Pauschal')
   const dialog = within(screen.getByRole('dialog'))
-  const question = dialog.getByRole('group', { name: 'Wie zahlt der Mieter die Nebenkosten?' })
+  const question = dialog.getByRole('group', { name: 'Wie zahlt der Mieter die Betriebskosten?' })
   expect(question.closest('details')).toBeNull()
-  const cold = within(question).getByRole('combobox', { name: /^Nebenkosten/ }) as HTMLSelectElement
+  const cold = within(question).getByRole('combobox', { name: /^Betriebskosten/ }) as HTMLSelectElement
   expect(cold.value).toBe('flatRate')
   expect(cold.selectedOptions[0]?.textContent).toBe('Pauschale (keine Abrechnung)')
   const heat = within(question).getByRole('combobox', { name: /Heizung und Warmwasser/ }) as HTMLSelectElement
@@ -1266,11 +1266,11 @@ test('#765: „Wie zahlt der Mieter die Nebenkosten?“ steht offen vor der Kalt
   // Nacharbeit B3: Der Titel nennt die Mieterhöhung, denn Art der Miete und Ausschluss stehen darin.
   expect(extraDetails().querySelector('summary')?.textContent).toBe('Weitere Angaben - Kontakt, Kaution, Vertrag, Mieterhöhung (optional)')
   // Die Feldnamen schlicht, die Begriffe im Hilfetext darunter.
-  expect(cold.getAttribute('aria-labelledby') && document.getElementById(cold.getAttribute('aria-labelledby') ?? '')?.textContent).toBe('Nebenkosten')
+  expect(cold.getAttribute('aria-labelledby') && document.getElementById(cold.getAttribute('aria-labelledby') ?? '')?.textContent).toBe('Betriebskosten')
   expect(heat.getAttribute('aria-labelledby') && document.getElementById(heat.getAttribute('aria-labelledby') ?? '')?.textContent).toBe('Heizung und Warmwasser')
 })
 
-test('#765: in der Miete enthalten heißt kein Betragsfeld für die Nebenkosten; Abrechnung zeigt die Vorauszahlung', async () => {
+test('#765: in der Miete enthalten heißt kein Betragsfeld für die Betriebskosten; Abrechnung zeigt die Vorauszahlung', async () => {
   page([tenancy('t1', 'Inklusiv', { costModel: 'inclusive', heatingModel: 'inclusive' }), tenancy('t2', 'Normal', { unitId: 'u2' })])
   await openTenancy('Inklusiv')
   let dialog = within(screen.getByRole('dialog'))
@@ -1303,7 +1303,7 @@ test('#765: Wechsel auf Pauschale bei eingetragener Vorauszahlung bietet die Üb
   await openTenancy('Wechsel')
   const dialog = within(screen.getByRole('dialog'))
   expect(dialog.queryByRole('button', { name: 'Vorauszahlung als Pauschale übernehmen' })).toBeNull()
-  fireEvent.change(dialog.getByRole('combobox', { name: /^Nebenkosten/ }), { target: { value: 'flatRate' } })
+  fireEvent.change(dialog.getByRole('combobox', { name: /^Betriebskosten/ }), { target: { value: 'flatRate' } })
   fireEvent.change(dialog.getByRole('combobox', { name: /Heizung und Warmwasser/ }), { target: { value: 'flatRate' } })
   fireEvent.click(dialog.getByRole('button', { name: 'Vorauszahlung als Pauschale übernehmen' }))
   expect(dialog.queryByRole('button', { name: 'Vorauszahlung als Pauschale übernehmen' })).toBeNull()
@@ -1342,7 +1342,7 @@ test('#765: Karte „Objekt“ zeigt angespannten Wohnungsmarkt und Kappungsgren
 const STAGES = [{ from: '2019-04', monthlyCents: 24000 }, { from: '2025-01', monthlyCents: 28000 }]
 const putBody = () => sent.filter((s) => s.method === 'PUT' && s.url.startsWith('/api/tenancies/t1')).at(-1)?.body
 const models = (dialog: ReturnType<typeof within>, cold: string, heat: string) => {
-  fireEvent.change(dialog.getByRole('combobox', { name: /^Nebenkosten/ }), { target: { value: cold } })
+  fireEvent.change(dialog.getByRole('combobox', { name: /^Betriebskosten/ }), { target: { value: cold } })
   fireEvent.change(dialog.getByRole('combobox', { name: /^Heizung und Warmwasser/ }), { target: { value: heat } })
 }
 

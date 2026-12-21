@@ -957,7 +957,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
         {/* Pauschale oder Inklusivmiete auf einen Blick (#142); die Abrechnung ist der Normalfall. */}
         {costModelBadge(t.costModel, t.heatingModel) && (
           <div className="cell-sub">
-            <span className="badge gray" title="Wie der Mieter die Nebenkosten zahlt; ändern mit ✎ am Mietverhältnis">
+            <span className="badge gray" title="Wie der Mieter die Betriebskosten zahlt; ändern mit ✎ am Mietverhältnis">
               {costModelBadge(t.costModel, t.heatingModel)}
             </span>
           </div>
@@ -1261,7 +1261,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
             <fieldset className="field-group">
               <legend className="field-group-label">{COST_MODEL_QUESTION}</legend>
               <div className="row">
-                <Field label="Nebenkosten" hint={<>Bei einer <Term id="flatRate">Pauschale</Term> oder <Term id="inclusiveRent">Inklusivmiete</Term> gibt es keine Nebenkostenabrechnung (§ 556 Abs. 2 BGB).</>}>
+                <Field label="Betriebskosten" hint={<>Bei einer <Term id="flatRate">Pauschale</Term> oder <Term id="inclusiveRent">Inklusivmiete</Term> gibt es keine Betriebskostenabrechnung (§ 556 Abs. 2 BGB).</>}>
                   <select value={tenForm.costModel} onChange={(e) => setTenForm({ ...tenForm, costModel: (Object.keys(COST_MODEL_LABELS) as CostModel[]).find((m) => m === e.target.value) ?? 'settlement' })}>
                     {(Object.keys(COST_MODEL_LABELS) as CostModel[]).map((m) => <option key={m} value={m}>{COST_MODEL_LABELS[m]}</option>)}
                   </select>
@@ -1297,7 +1297,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
             </fieldset>
 
             <div className="field-group">
-              <div className="field-group-label">Kaltmiete je Monat (leer lassen, wenn der Mieter nur Nebenkosten zahlt)</div>
+              <div className="field-group-label">Kaltmiete je Monat (leer lassen, wenn der Mieter nur Betriebskosten zahlt)</div>
               {tenForm.baseRents.map((p, i) => {
                 const setRow = (patch: Partial<RentRow>) => setTenForm({ ...tenForm, baseRents: tenForm.baseRents.map((x, k) => (k === i ? { ...x, ...patch } : x)) })
                 // Indexfelder bei einer Indexmiete, und überall, wo ein Indexwert gespeichert ist (sonst verschwände er still).
@@ -1846,7 +1846,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
 
       {installmentTenancy && (
         <InstallmentDrawer key={installmentTenancy.id} tenancy={installmentTenancy} unit={units.find((u) => u.id === installmentTenancy.unitId)} units={units}
-          property={property} settings={settings} onChanged={() => void reload()} onClose={() => setInstallmentsFor(null)} />
+          property={property} settings={settings} onChanged={() => void reload()} onClose={() => setInstallmentsFor(null)}
+          onPayRate={onNavigate ? (pay) => { setInstallmentsFor(null); onNavigate('mietkonto', { kind: 'newPayment', ...pay }) } : undefined} />
       )}
 
       {vatConvertTenancy && (
@@ -2075,7 +2076,7 @@ function TenantChangeDrawer({ tenancy, unit, parent, plants, initialName = '', o
         </Field>
         {/* #229: Die Abrechnung geht nach dem Auszug an die neue Anschrift; die Frist nach § 556 Abs. 3 BGB läuft auch
             gegenüber dem bisherigen Mieter. Alles freiwillig, gespeichert am Mietverhältnis. */}
-        <p className="muted">{`Wie erreichen Sie ${tenancy.tenantName} nach dem Auszug? Die Nebenkostenabrechnung geht an die neue Anschrift. ${DEADLINE_SENTENCE} Alle Angaben sind freiwillig.`}</p>
+        <p className="muted">{`Wie erreichen Sie ${tenancy.tenantName} nach dem Auszug? Die Betriebskostenabrechnung geht an die neue Anschrift. ${DEADLINE_SENTENCE} Alle Angaben sind freiwillig.`}</p>
         <div className="field-grid">
           <Field label="Neue Anschrift" width="l" hint={ownAddressWarning(tenancy.tenantName, contact.correspondenceAddress) ?? 'Straße, PLZ Ort. Gilt ab dem Speichern für alle Schreiben an diesen Mieter.'} {...errors.field('correspondenceAddress')}>
             <input value={contact.correspondenceAddress} placeholder="z. B. Birkenweg 3, 54321 Anderswo" autoComplete="off" onChange={(e) => setContact({ ...contact, correspondenceAddress: e.target.value })} />

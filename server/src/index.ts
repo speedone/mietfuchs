@@ -167,7 +167,7 @@ import { allDocuments, attachGeneratedFile, DocumentError, fileGenerated, type D
 import { contentDisposition, DOCUMENT_MAX_BYTES, DOCUMENT_SCRIPT_REFUSAL, documentFileName, documentFilesOnDisk, documentPath, documentResponseType, documentsDir, isDocumentFileName, refusesDocumentType } from './documents.ts'
 import { mergeTenantClaim, NO_TENANT_CLAIM, readStoredTenantClaims, removeTenantClaim, TenantClaimError, writeTenantClaim } from './db/tenantClaims.ts'
 import { InstallmentError, mergeInstallmentPlan, NO_INSTALLMENT_PLAN, readInstallmentPlans, removeInstallmentPlan, writeInstallmentPlan } from './db/installments.ts'
-import { planViews, withInstallments } from './installments.ts'
+import { planViews, rateProposalOf, withInstallments } from './installments.ts'
 import { createDepositEntry, DepositError, depositStatements, listDepositEntries, type OpenClaimInfo, moveToDeposit, removeDepositEntry, updateDepositEntry, withoutBoundDeposits } from './db/deposits.ts'
 import { heatingPeriodViews, removeCo2Statement, saveCo2Statement, saveDhwTemperature, saveHotWater } from './db/co2.ts'
 import { saveServiceValues } from './db/serviceValues.ts'
@@ -2835,7 +2835,7 @@ app.put('/api/heating-plants/:id/separate', async (req, res) => {
     const applied = await applySeparate(db, req.params.id, bodyObject(req), today())
     // Bei gleichem Zeitraum gibt es keine getrennte Abrechnung; der Verlauf nennt, was geschehen ist (#704).
     if (applied && 'plant' in applied && applied.way === 'samePeriod') {
-      await retitleCurrentGroup(db, applied.separate ? 'Vorauszahlung in Heizung und übrige Nebenkosten aufgeteilt' : 'Vorauszahlung wieder zusammengeführt')
+      await retitleCurrentGroup(db, applied.separate ? 'Vorauszahlung in Heizung und übrige Betriebskosten aufgeteilt' : 'Vorauszahlung wieder zusammengeführt')
     }
     return applied
   })
@@ -4843,7 +4843,7 @@ app.get('/api/consumption/:period', async (req, res) => {
 // Abrechnungen des Objekts (Grenzen, Frist, Versand, eingefrorene Anrechnung) kommen für die Abrechnungsreife mit
 // (#281 E5, ledgerStatements.ts); calc.ts liest den Speicher nicht selbst.
 // Schnappschuss und Optionen des Mietkontos eines Kalenderjahrs, eine Stelle für die Ansicht und „als bezahlt erfassen“.
-async function ledgerInputOf(db: Database, req: Request, year: number): Promise<{ snapshot: Snapshot, options: LedgerOptions & { asOf: string }, stock: Stock, property: string }> {
+async function ledgerInputOf(db: Database, req: Request, year: number, asOf: string = today()): Promise<{ snapshot: Snapshot, options: LedgerOptions & { asOf: string }, stock: Stock, property: string }> {
   const stock = await readStock(db)
   const property = await propertyOf(db, req)
   const span = calendarYearPeriod(year)
@@ -4853,7 +4853,7 @@ async function ledgerInputOf(db: Database, req: Request, year: number): Promise<
   // Ausdrücklich als Abschlüsse der Datenbank gelesen (der Bestand führt sie zugleich als Quelle des Schnappschusses),
   // dieselbe Stelle wie Rückstand und Ausgleich (`ledgerStatementsOfYear`).
   const statements = ledgerStatementsOfYear(stock, snapshot, property, span)
-  return { snapshot, options: { asOf: today(), statements }, stock, property }
+  return { snapshot, options: { asOf, statements }, stock, property }
 }
 const ledgerYearOf = (req: Request): number => {
   const year = Number(req.params.year)
@@ -4956,8 +4956,7 @@ const claimsViewOf = (stock: Stock, property: string, asOf: string): SettlementC
 // ---------- Ratenvereinbarung (#988) ----------
 // Je Mietverhältnis eine Stundung über eine Nachzahlung oder einen Mietrückstand (db/installments.ts prüft, installments.ts
 // rechnet den Stand). Gelistet je Objekt, Stand heute.
-async function installmentContextOf(db: Database, req: Request): Promise<{ stock: Stock; property: string; asOf: string; snapshot: Snapshot; claims: SettlementClaims; plans: InstallmentPlan[] }> {
-  const asOf = today()
+async function installmentContextOf(db: Database, req: Request, asOf: string = today()): Promise<{ stock: Stock; property: string; asOf: string; snapshot: Snapshot; claims: SettlementClaims; plans: InstallmentPlan[] }> {
   const stock = await readStock(db)
   const property = await propertyOf(db, req)
   const snapshot = snapshotFor(stock, property, calendarYearPeriod(Number(asOf.slice(0, 4))))
@@ -5000,6 +4999,48 @@ async function installmentOptionsOf(db: Database, req: Request, tenancyId: strin
 }
 app.get('/api/installment-plans', async (req, res) => {
   res.json(await readData(async (db) => installmentViewsOf(db, req, await installmentContextOf(db, req))))
+})
+// #1094 (Durchsicht Leistung, Datum): Vorschlag für „Zahlung erfassen“ einer fälligen Rate, auf Anfrage. Der Tag kommt
+// vom Browser (`localToday`), denn dort entscheidet die Oberfläche „fällig“ und belegt das Datum der Zahlung vor; der
+// Server nimmt ihn nur bis einen Tag neben seinem eigenen (UTC), sonst rechnete er mit einem beliebigen Stichtag.
+const DAY_MS = 86_400_000
+function proposalDayOf(value: unknown): string {
+  const day = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : ''
+  const ms = day ? Date.parse(`${day}T00:00:00Z`) : NaN
+  if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 10) !== day || Math.abs(ms - Date.parse(`${today()}T00:00:00Z`)) > DAY_MS) {
+    throw new RouteProblem(400, 'Das Datum dieses Rechners weicht vom Datum des Servers ab. Bitte prüfen Sie die Uhrzeit und laden Sie die Seite neu.')
+  }
+  return day
+}
+app.get('/api/installment-plans/:id/rates/:index/proposal', async (req, res) => {
+  const day = proposalDayOf(req.query.today)
+  res.json(await readData(async (db) => {
+    const ctx = await installmentContextOf(db, req, day)
+    const plan = ctx.plans.find((p) => p.id === req.params.id)
+    const rate = Number(req.params.index)
+    if (!plan || !Number.isInteger(rate) || rate < 0 || rate >= plan.rates.length) throw new RouteProblem(404, 'Diese Rate gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
+    const ledger = await ledgerInputOf(db, req, Number(day.slice(0, 4)), day)
+    // Mit dem ganzen Objekt rechnen (Integrationsdurchsicht M1): Der Beginn der Erfassung hängt an den Zahlungen aller
+    // Mieter (`recordingStart`, `objectStartsLater` in rentAllocation.ts); auf ein Mietverhältnis eingegrenzt fielen ältere
+    // Monate der Vereinbarung heraus. Die Route rechnet auf Anfrage nur diese eine Vereinbarung.
+    const own = ledger.snapshot
+    const proposal = rateProposalOf(plan, {
+      today: day,
+      claims: ctx.claims.claims,
+      slicesOf: (id) => rentSlicesOf(ctx.snapshot, id),
+      openOf: (id) => rentOpenByMonth(own, id, ledger.options),
+    }, rate, (extra) => rentOpenByMonth({
+      ...own,
+      // Die Tilgung ordnet nach Datum, dann Gutschriften zuerst, Verrechnungen zuletzt, dann Kennung. Alle Vorschläge
+      // tragen denselben Tag, sind positiv und keine Verrechnung; untereinander entscheidet also die Kennung, und die
+      // Nummer mit führenden Nullen hält ihre Folge auch ab zehn Zahlungen (`vorschlag-0010` nach `vorschlag-0009`).
+      // Gegenüber echten Zahlungen desselben Tages stehen sie wie eine neue Zahlung mit zufälliger Kennung: Der
+      // Vorschlag wird danach ohnehin nachgerechnet (`fits`), eine Abweichung ergäbe keinen falschen, nur keinen.
+      payments: [...own.payments, ...extra.map((p, i) => ({ id: `vorschlag-${String(i).padStart(4, '0')}`, tenancyId: plan.tenancyId, kind: 'rent' as const, date: p.date, amountCents: p.amountCents, ...(p.designatedMonth ? { designatedMonth: p.designatedMonth } : {}) }))],
+    }, plan.tenancyId, ledger.options))
+    if (!proposal) throw new RouteProblem(409, 'Für diese Rate ist heute nichts zu zahlen.')
+    return proposal
+  }))
 })
 app.get('/api/installment-plans/options', async (req, res) => {
   const tenancyId = typeof req.query.tenancyId === 'string' ? req.query.tenancyId : ''

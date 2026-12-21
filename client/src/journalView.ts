@@ -342,7 +342,7 @@ const FIELD_LABELS: Record<string, string> = {
   deposit_hold_note: 'Grund für den Einbehalt',
   purpose: 'Verrechnet mit',
   payment_id: 'Zahlung im Mietkonto',
-  cost_model: 'Nebenkosten',
+  cost_model: 'Betriebskosten',
   heating_model: 'Heizkosten',
   category: 'Kostenart',
   description: 'Beschreibung',
