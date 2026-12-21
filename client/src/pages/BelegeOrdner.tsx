@@ -3,7 +3,7 @@
 // Belegabdeckung, „Beleg nachreichen“ und „Aus dem Eingang …“ an Positionen ohne Beleg, die Suche über alle Objekte und
 // Jahre, Zählerfotos und die Mappen. Belege ohne Position stehen im Eingang (BelegeEingang.tsx).
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { AssessmentView, BillingPeriod, CostItem, PeriodRules, UploadInfo, Settlement } from '../types'
+import type { BillingPeriod, CostItem, PeriodRules, UploadInfo, Settlement } from '../types'
 import { withProperty, useProperty } from '../property'
 import { usePeriod } from '../period'
 import LoadGate from '../components/LoadGate'
@@ -18,7 +18,7 @@ import { eInvoicePdfOf } from '../eInvoicePdf'
 import { buildTenantFolderPdf, isIndividualAmounts, planTenantFolder, type TenantFolderPlan } from '../tenantFolder'
 import { buildFolder, canReleaseReceipt, coverage, filesByItem, duplicateHints, inboxFor, partsBySource, receiptCards, registerCount, receiptName, releaseQuestion, releaseSplit, yearSections, type CategoryGroup, type FolderFilter, type ReceiptCard } from '../receipts'
 import { discardQuestion, hitPlace, RECEIPT_ACCEPT } from '../belegeView'
-import { dismissOpenLines } from '../assessment'
+import { dismissOpenLines, loadOpenAssessments } from '../assessment'
 import { keepDraft } from '../useDraft'
 import { useEvaluationQueue } from '../evaluationQueue'
 import { closedCheckPath } from '../costPeriods'
@@ -315,15 +315,17 @@ export default function BelegeOrdner({ stock, renderThumb = renderThumbnail, onO
   const toast = useToast()
   // „Aus dem Eingang …“ mit einem Beleg, dessen Auswertung offen ist (#1106): wie „Zuordnen“ im Eingang (K1) erst fragen und
   // die Vorschläge verwerfen. Sonst stand die Auswertung danach weiter im Eingang, ohne Karte zum Löschen.
+  // Gefragt wird der Server und nicht der geladene Bestand: Ist die Auswertung erst danach fertig geworden, kennt er sie
+  // nicht (Durchsicht C2). Verworfen ist auch der Eintrag der Warteschlange erledigt; er zählte sonst weiter in der Zahl am
+  // Eingang und in der Seitenleiste (inboxOpen, Durchsicht S1).
   async function attachFromInbox(c: CostItem, file: string): Promise<unknown> {
-    const pending = allCards.find((x) => x.upload.file === file)?.upload.assessment
-    if (pending?.open) {
-      const v = await api<AssessmentView>(`/api/assessments/${encodeURIComponent(pending.id)}`)
-      if (v.open) {
-        const ok = await confirm({ ...discardQuestion(v.source), confirmLabel: 'Verwerfen und zuordnen', cancelLabel: 'Abbrechen' })
-        if (!ok) return keepDraft
-        await dismissOpenLines(v)
-      }
+    const upload = uploads.find((u) => u.file === file)
+    const v = (await loadOpenAssessments(upload?.propertyId ?? c.propertyId)).find((x) => x.file === file && x.open)
+    if (v) {
+      const ok = await confirm({ ...discardQuestion(v.source), confirmLabel: 'Verwerfen und zuordnen', cancelLabel: 'Abbrechen' })
+      if (!ok) return keepDraft
+      await dismissOpenLines(v)
+      forgetFile(file)
     }
     return attach.attachExisting(c, file)
   }

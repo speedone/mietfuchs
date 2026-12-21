@@ -174,8 +174,10 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   ausgewerteter Beleg trägt `KeptReceipt` an seiner Karte; gelöscht oder zugeordnet verschwindet sein Eintrag der
   Warteschlange). Ein Beleg mit offener Auswertung hat seine Karte (Löschen, Objekt und Jahr, Zuordnen) an der
   Auswertung; hängt er schon an einer Position, steht dort statt der Karte „Vorschläge verwerfen“ (#1106,
-  `dismissOpenLines` in assessment.ts, der Beleg bleibt). Zuordnen verwirft die offenen Vorschläge mit Rückfrage, im
-  Eingang wie mit „Aus dem Eingang …“ im Ordner (`attachFromInbox`). „Per KI auswerten“ wertet am Beleg aus (`addStored`),
+  `dismissOpenLines` in assessment.ts, der Beleg bleibt; dahin kommt auch, wer alle Zeilen eines Belegs löst, denn
+  „lösen“ lässt den Beleg an der Position). Zuordnen verwirft die offenen Vorschläge mit Rückfrage, im Eingang wie mit
+  „Aus dem Eingang …“ im Ordner (`attachFromInbox`: fragt den Server statt des geladenen Bestands und nimmt den Eintrag
+  der Warteschlange mit). „Per KI auswerten“ wertet am Beleg aus (`addStored`),
   „Weiter prüfen“ springt zur Auswertung (`data-assessment`). Belege ohne Position anderer Objekte oder Jahre nennt eine
   Zeile mit Sprung (`elsewhereGroups`). **Bei abweichendem Rhythmus nach Zeitraum** (#1029, #1030, Regeln in
   [inboxPeriod.ts](src/inboxPeriod.ts)): Filter aus `inboxFilter` (receipts.ts; dieselbe Stelle für Eingang, Zahl am

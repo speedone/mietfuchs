@@ -9,10 +9,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 ### Behoben
 
 - Eingang: Eine Auswertung, deren Beleg schon an einer Position hängt, lässt sich mit „Vorschläge verwerfen“ entfernen.
-  Bisher blieb sie mit „Offen lassen“ je Zeile unter „Zu prüfen“ und in der Zahl am Eingang stehen, und Löschen gab es an
-  ihr nicht. Der Beleg bleibt an seiner Position, gelöscht wird nichts. „Aus dem Eingang …“ in den Unterlagen fragt jetzt
-  wie das Zuordnen im Eingang, bevor es einen Beleg mit offener Auswertung zuordnet, und verwirft deren Vorschläge
-  ([#1106](https://github.com/speedone/mietfuchs/issues/1106)).
+  Bisher blieb sie unter „Zu prüfen“ und in der Zahl am Eingang stehen, und eine Karte zum Löschen gab es an ihr nicht;
+  hinaus kam sie nur über „Verwerfen“ je Zeile, „Vorschau“ und „Buchen“, und das war schwer zu finden. Dahin kam es, wenn
+  ein Beleg mit offener Auswertung über „Aus dem Eingang …“ in den Unterlagen zugeordnet wurde oder wenn alle Zeilen eines
+  Belegs von ihrer Position gelöst wurden (der Beleg bleibt dabei an der Position). Der Beleg bleibt an seiner Position,
+  gelöscht wird nichts. „Aus dem Eingang …“ fragt jetzt wie das Zuordnen im Eingang, bevor es einen Beleg mit offener
+  Auswertung zuordnet, und verwirft deren Vorschläge ([#1106](https://github.com/speedone/mietfuchs/issues/1106)).
 
 ## [0.27.0] – 2026-12-21
 

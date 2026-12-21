@@ -834,8 +834,9 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
   }
 
   // „Vorschläge verwerfen“ (#1106): an einer offenen Auswertung, deren Beleg schon an einer Position hängt (von Hand
-  // zugeordnet, etwa im Ordner). Löschen geht dort nicht, und je Zeile stand nur „Offen lassen“; ohne diesen Weg blieb sie
-  // im Eingang und in der Zahl daneben stehen. Der Beleg bleibt, wo er ist.
+  // zugeordnet, etwa im Ordner, oder alle Zeilen von ihrer Position gelöst; „lösen“ lässt den Beleg an der Position,
+  // bookingPlan.ts). Eine Karte zum Löschen gibt es dort nicht; hinaus ging es nur über „Verwerfen“ je Zeile, „Vorschau“
+  // und „Buchen“, und das fand kaum jemand. Der Beleg bleibt, wo er ist.
   async function discardOnly(v: AssessmentView, holders: readonly string[]): Promise<void> {
     const ok = await confirm({ ...discardOnlyQuestion(v.source, holders), confirmLabel: 'Vorschläge verwerfen', cancelLabel: 'Abbrechen' })
     if (!ok) return
@@ -848,6 +849,8 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
       void reloadAll()
     } catch (e) {
       setError(`Die Vorschläge wurden nicht verworfen: ${errorText(e)}`)
+      // Kam eine andere Sitzung zuvor (Stand geändert, Zeilen schon entschieden), zeigt die Karte sonst den alten Stand
+      void reloadAll()
     }
   }
 
@@ -1045,7 +1048,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
                 controls={`einordnen-${v.id}`} className="btn small ghost" />
             )}
             {!own && (
-              <button type="button" className="btn small ghost" onClick={() => void discardOnly(v, holders)}>Vorschläge verwerfen</button>
+              <button type="button" className="btn small ghost" onClick={() => void discardOnly(v, holders)}>Vorschläge verwerfen{' '}<span className="sr-only">({v.originalName})</span></button>
             )}
           </div>
         )}
