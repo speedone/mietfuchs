@@ -160,7 +160,7 @@ test('Überschuss über die Jahre: je Jahr die Zahlen der Steuerseite und der Ge
 
     const data = await s.api<SurplusYears>('/api/tax/overview/years')
     const thisYear = new Date().getUTCFullYear()
-    assert.equal(data.fromYear, 2018, 'ein Jahr vor dem ersten Mietverhältnis')
+    assert.equal(data.fromYear, 2020, 'ein Jahr vor der ersten Zahlung oder Kostenposition, nicht ab dem Mietverhältnis 2019')
     assert.equal(data.toYear, thisYear)
     assert.deepEqual(data.properties.map((p) => p.name), [haus.name, 'Garagenhof', 'Wohnung Lindenstraße'])
     const cellsOf = (id: string) => (data.properties.find((p) => p.propertyId === id) ?? assert.fail('Objekt fehlt')).cells
@@ -222,9 +222,15 @@ test('Überschuss über die Jahre: je Jahr die Zahlen der Steuerseite und der Ge
     assert.equal(all[2], '2022;Alle Objekte;0,00;0,00;0,00;1100,00;100,0;', 'Nulljahr zwischen Beträgen bleibt')
     assert.equal(all[3], '2023;Alle Objekte;6000,00;800,00;5200,00;5200,00;;', 'Vorjahr 0: ohne Prozent')
 
-    for (const bad of ['?format=pdf', '?scope=keins', '?format=csv&scope=property']) {
+    for (const bad of ['?format=pdf', '?format=csv&scope=keins', '?format=csv&scope=property']) {
       const res = await fetch(`${s.base}/api/tax/overview/years${bad}`)
       assert.equal(res.status, 400, bad)
+    }
+    // JSON ist installationsweit: Der Umfang zählt dort nicht (Durchsicht C1)
+    for (const ignored of ['?scope=property', '?scope=keins']) {
+      const res = await fetch(`${s.base}/api/tax/overview/years${ignored}`)
+      assert.equal(res.status, 200, ignored)
+      assert.deepEqual(await res.json(), data, ignored)
     }
   } finally {
     s.stop()

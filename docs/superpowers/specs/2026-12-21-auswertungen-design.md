@@ -89,8 +89,10 @@ Zusammenführen sind trivial.
   - Antwort `SurplusYears` (shared/surplusYears.ts) statt der ganzen `TaxOverview` je Jahr: je Objekt `cells` nur der
     gezeigten Jahre mit den drei Zahlen der Anlage V, dazu `totals` je Jahr mit `failed`. Grund: Das Fenster braucht nur
     diese Zahlen; die übrigen Felder (Zeilen der Einnahmen, privat, verteilt) wären je Jahr und Objekt Ballast.
-  - Bereich der Jahre: ab einem Jahr **vor** dem frühesten Jahr mit Daten (auch Zahlungen und Zahlungsdatum), weil eine
-    Heizposition aus einer Heizperiode stammen kann, die vor ihrem Zeitraum beginnt; ein Jahr ohne Zahlen fällt heraus.
+  - Bereich der Jahre: ab einem Jahr **vor** dem frühesten Jahr mit Geld (Zahlungen, Kostenpositionen samt Zahlungsdatum),
+    weil eine Heizposition aus einer Heizperiode stammen kann, die vor ihrem Zeitraum beginnt; nicht ab dem Beginn eines
+    Mietverhältnisses (Durchsicht S1: davor stünden nur führende Nulljahre, aber je Jahr eine volle Gesamtsicht), Angaben
+    vor 1950 gelten als Tippfehler. Gerechnet wird außerhalb der Schlange der Datenbank.
   - Veränderung zum Vorjahr nur gegen das unmittelbar vorige Kalenderjahr, wenn es eine Zeile hat (nicht über eine
     Lücke oder ein Jahr mit Fehler hinweg); Prozent auf den Betrag des Vorjahres (Vorzeichen = Richtung), eine
     Nachkommastelle.

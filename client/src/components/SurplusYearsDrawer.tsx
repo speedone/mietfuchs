@@ -128,18 +128,19 @@ export default function SurplusYearsDrawer({ onClose, onNavigate }: ReportViewPr
   }, [])
   const { state, retry } = useLoad(load)
 
-  const scope: SurplusScope | null = all ? { kind: 'all' } : property ? { kind: 'property', propertyId: property.id } : null
-  const rows = data && scope ? surplusViewRows(data, scope) : []
+  // Ohne gewähltes Objekt die Summe aller (Durchsicht C3), sonst stünde nach dem Laden nichts da
+  const scope: SurplusScope = all || !property ? { kind: 'all' } : { kind: 'property', propertyId: property.id }
+  const rows = data ? surplusViewRows(data, scope) : []
   const chart = surplusChartOf(rows)
-  const ready = data !== null && scope !== null && rows.length > 0
+  const ready = data !== null && rows.length > 0
 
   async function openYear(year: number) {
     if (!(await switchCalendarYear(year))) return
-    onNavigate('steuer', all ? { kind: 'section', section: 'taxOverview' } : undefined)
+    onNavigate('steuer', scope.kind === 'all' ? { kind: 'section', section: 'taxOverview' } : undefined)
   }
 
   async function csv() {
-    if (!data || !scope) return
+    if (!data) return
     try {
       await saveDownload(surplusCsvPath(scope), `Überschuss je Jahr ${scopeName(data, scope)}.csv`)
     } catch (e) {
@@ -152,7 +153,7 @@ export default function SurplusYearsDrawer({ onClose, onNavigate }: ReportViewPr
       <Drawer open title={SURPLUS_TITLE} subtitle={all ? 'Alle Objekte, je Kalenderjahr.' : 'Dieses Objekt, je Kalenderjahr.'}
         hint="Esc schließt" cancelLabel="Schließen" width={880} onClose={onClose} value={VIEW_ONLY}
         actions={<>
-          <button type="button" className="btn" disabled={!ready} onClick={() => data && scope && setPrinting({ data, scope })}>Drucken</button>
+          <button type="button" className="btn" disabled={!ready} onClick={() => data && setPrinting({ data, scope })}>Drucken</button>
           <button type="button" className="btn secondary" disabled={!ready} onClick={() => void csv()}>Als CSV exportieren</button>
         </>}>
         <p className="muted fine">{SURPLUS_NOTE}</p>
@@ -168,7 +169,7 @@ export default function SurplusYearsDrawer({ onClose, onNavigate }: ReportViewPr
         )}
         <LoadGate state={state} retry={retry} what="den Überschuss je Jahr">
           <div className="stack">
-          {data && scope && (rows.length === 0
+          {data && (rows.length === 0
             ? <p className="muted">{SURPLUS_EMPTY}</p>
             : (
               <Chart kind="grouped" title={`Überschuss je Kalenderjahr: ${scopeName(data, scope)}`} categories={chart.categories} series={chart.series}

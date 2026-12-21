@@ -34,7 +34,9 @@ export type SurplusScope = { kind: 'property'; propertyId: string } | { kind: 'a
 
 export function changeOf(current: number, previous: number): SurplusChange {
   const cents = current - previous
-  return { cents, percentTenths: previous === 0 ? null : Math.round((cents * 1000) / Math.abs(previous)) }
+  // Halbe Zehntel vom Nullpunkt weg, in beide Richtungen gleich (`Math.round` allein runde -0,5 zu 0)
+  const tenths = (cents * 1000) / Math.abs(previous)
+  return { cents, percentTenths: previous === 0 ? null : Math.sign(tenths) * Math.round(Math.abs(tenths)) || 0 }
 }
 
 // Die Zeilen in der Reihenfolge der Jahre. Die Veränderung nur gegen das unmittelbar vorige Kalenderjahr, wenn es mit

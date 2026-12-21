@@ -245,3 +245,42 @@ test('Überschuss über die Jahre (#1100): je Jahr die Zeilen und die Summe der 
     if (broken) assert.deepEqual(data.totals.find((t) => t.year === 2025)?.failed.length, 1)
   }
 })
+
+// Durchsicht S1 zu #1100: Der Beginn eines Mietverhältnisses bestimmt die Jahre nicht mehr. Vor der ersten Zahlung und
+// Kostenposition trägt kein Jahr einen Betrag; solche Jahre fielen als führende Nulljahre ohnehin heraus. Mit einem
+// Mietverhältnis seit 1985 wird deshalb erst ab dem Jahr vor den ersten Daten gerechnet, und das Ergebnis bleibt gleich.
+test('Überschuss über die Jahre (#1100): Beginn 1985, Zahlungen ab 2023, gerechnet nur ab den Daten, Ergebnis gleich', () => {
+  const { source: base, properties } = stock(1)
+  const [first, ...rest] = base.tenancies
+  if (!first) assert.fail('kein Mietverhältnis')
+  const source = { ...base, tenancies: [{ ...first, start: '1985-01-01' }, ...rest] } as TaxSource
+  const years = new Set<number>()
+  const counting: typeof taxReportFor = (src, pid, y, parts, options) => { years.add(y); return taxReportFor(src, pid, y, parts, options) }
+  const data = surplusYears(source, properties, 2029, counting)
+  const from = data.fromYear ?? assert.fail('ohne Jahre')
+  assert.ok(from >= 2020, `ab ${from}`)
+  assert.equal(Math.min(...years), from, 'kein Jahr vor den Daten gerechnet')
+  assert.ok(years.size <= 2029 - from + 1, `${years.size} Jahre`)
+  // Die Jahre davor hätten nur Nullen getragen: als führende Nulljahre weggefallen, das Ergebnis ist dasselbe
+  for (let year = 1985; year < from; year++) {
+    const overview = taxOverview(source, properties, year, taxReportFor)
+    for (const row of overview.rows) {
+      if (!row.ok) assert.fail(`${year} ${row.name}: ${row.error}`)
+      assert.deepEqual([row.sums.incomeCents, row.sums.deductibleCents], [0, 0], `${year} ${row.name}`)
+    }
+  }
+  const shown = data.properties.flatMap((p) => p.cells.map((c) => c.year))
+  assert.ok(shown.length > 0 && Math.min(...shown) >= from)
+})
+
+test('Überschuss über die Jahre (#1100): Angaben vor 1950 bestimmen die Jahre nicht (Tippfehler)', () => {
+  const { source: base, properties } = stock(2)
+  const [first, ...rest] = base.payments
+  if (!first) assert.fail('keine Zahlung')
+  const source = { ...base, payments: [{ ...first, date: '0024-05-03' }, ...rest] } as TaxSource
+  const years = new Set<number>()
+  const counting: typeof taxReportFor = (src, pid, y, parts, options) => { years.add(y); return taxReportFor(src, pid, y, parts, options) }
+  const data = surplusYears(source, properties, 2029, counting)
+  assert.ok((data.fromYear ?? 0) >= 1950, `ab ${data.fromYear}`)
+  assert.ok(Math.min(...years) >= 1950)
+})

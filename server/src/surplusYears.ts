@@ -4,10 +4,13 @@
 // Anlage V. Ein Jahr ohne Vermietung (`hasRental` falsch) fehlt in der Zeile des Objekts; ein Jahr, in dem kein Objekt
 // vermietet, fehlt in der Summe. Ein Bericht mit Fehler steht als Satz und zählt nicht in die Summe, wie in `taxOverview`.
 //
-// **Welche Jahre** (`firstYearOf`): vom frühesten Jahr, in dem der Bestand etwas trägt (Beginn eines Mietverhältnisses,
-// Zahlung, Kostenposition mit Zeitraum, Jahr der Zahlung oder Zahlungsdatum), bis zum laufenden; ermittelt aus den
+// **Welche Jahre** (`firstYearOf`): vom frühesten Jahr, in dem der Bestand Geld trägt (Zahlung, Zahlung auf eine
+// Forderung, Kostenposition mit Zeitraum, Jahr der Zahlung oder Zahlungsdatum), bis zum laufenden; ermittelt aus den
 // Daten, nicht durch Probieren. Ein Jahr davor kommt dazu: Eine Heizposition kann aus einer Heizperiode stammen, die vor
-// dem Zeitraum ihrer Position beginnt; ein Jahr ohne Zahlen fällt ohnehin heraus.
+// dem Zeitraum ihrer Position beginnt. **Nicht der Beginn eines Mietverhältnisses** (Durchsicht S1): Ohne Zahlung und
+// Kosten trägt ein Jahr nur Nullen und fiele als führendes Nulljahr ohnehin weg, ein Mietverhältnis seit 1985 kostete
+// aber 40 Jahre Gesamtsicht. Angaben vor `PLAUSIBLE_FROM` zählen nicht: Das ist ein Tippfehler im Datum („0024“), und
+// jedes Jahr dazwischen wäre eine volle Rechnung.
 import type { Property, TaxReport } from '../../shared/types.ts'
 import type { SurplusCell, SurplusProperty, SurplusScope, SurplusSums, SurplusTotal, SurplusYears } from '../../shared/surplusYears.ts'
 import { percentText, surplusRows } from '../../shared/surplusYears.ts'
@@ -17,16 +20,17 @@ import type { taxReportFor } from './calc.ts'
 
 type Source = Parameters<typeof taxReportFor>[0]
 
+export const PLAUSIBLE_FROM = 1950
+
 const yearOf = (text: string | null | undefined): number | null => {
   const y = text ? Number(text.slice(0, 4)) : NaN
   return Number.isInteger(y) && y > 0 ? y : null
 }
 
 // Das früheste Jahr mit Daten, ein Jahr Luft davor; `null` ohne jede Angabe.
-export function firstYearOf(source: Pick<Source, 'tenancies' | 'costItems' | 'payments'> & { claimPayments?: readonly { date: string }[] }): number | null {
+export function firstYearOf(source: Pick<Source, 'costItems' | 'payments'> & { claimPayments?: readonly { date: string }[] }): number | null {
   const years: number[] = []
-  const add = (y: number | null | undefined) => { if (typeof y === 'number' && Number.isInteger(y)) years.push(y) }
-  for (const t of source.tenancies) add(yearOf(t.start))
+  const add = (y: number | null | undefined) => { if (typeof y === 'number' && Number.isInteger(y) && y >= PLAUSIBLE_FROM) years.push(y) }
   for (const p of source.payments) add(yearOf(p.date))
   for (const p of source.claimPayments ?? []) add(yearOf(p.date))
   for (const c of source.costItems) {

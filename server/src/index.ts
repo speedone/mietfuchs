@@ -5109,14 +5109,16 @@ app.get('/api/tax/overview', async (req, res) => {
 app.get('/api/tax/overview/years', async (req, res) => {
   const format: unknown = req.query.format ?? 'json'
   if (format !== 'json' && format !== 'csv') return res.status(400).json({ error: 'Das Format ist „json“ oder „csv“ (Angabe format).' })
+  // Der Umfang gilt nur der Datei; JSON ist installationsweit, das Fenster wählt selbst aus (Durchsicht C1)
   const rawScope: unknown = req.query.scope ?? 'all'
-  if (rawScope !== 'property' && rawScope !== 'all') return res.status(400).json({ error: 'Der Umfang ist „property“ oder „all“ (Angabe scope).' })
-  const { data, scope } = await readData(async (db) => {
-    const stock = await readStock(db)
-    const data = surplusYears(stock, await listProperties(db), Number(today().slice(0, 4)), taxReportOf)
-    const scope: SurplusScope = rawScope === 'all' ? { kind: 'all' } : { kind: 'property', propertyId: await propertyOf(db, req) }
-    return { data, scope }
+  if (format === 'csv' && rawScope !== 'property' && rawScope !== 'all') return res.status(400).json({ error: 'Der Umfang ist „property“ oder „all“ (Angabe scope).' })
+  // In der Schlange nur lesen (Objekt zuerst, eine Ablehnung kostet so keine Rechnung); gerechnet wird danach, damit die
+  // Jahre andere Anfragen nicht aufhalten (Durchsicht S1)
+  const { stock, properties, scope } = await readData(async (db) => {
+    const scope: SurplusScope = format === 'csv' && rawScope === 'property' ? { kind: 'property', propertyId: await propertyOf(db, req) } : { kind: 'all' }
+    return { scope, stock: await readStock(db), properties: await listProperties(db) }
   })
+  const data = surplusYears(stock, properties, Number(today().slice(0, 4)), taxReportOf)
   if (format === 'csv') {
     res.attachment(surplusCsvFilename(data, scope))
     return res.type('text/csv; charset=utf-8').send(surplusYearsCsv(data, scope))

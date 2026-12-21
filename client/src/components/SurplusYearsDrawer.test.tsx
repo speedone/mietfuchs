@@ -99,6 +99,13 @@ test('zwei Objekte: „Alle Objekte“ zeigt die Summen und nennt das Objekt, da
   expect(asked.filter((u) => u.startsWith('/api/tax/overview/years'))).toHaveLength(1)
 })
 
+test('ohne gewähltes Objekt: die Summe aller Objekte statt eines leeren Fensters (Durchsicht C3)', async () => {
+  properties = []
+  const drawer = await open()
+  const table = await within(drawer).findByRole('table', { name: /Alle Objekte$/ })
+  expect(rowTexts(table)[0]).toBe('2023Steuer 2023 ansehen6.000,00 €1.000,00 €5.000,00 €')
+})
+
 test('ohne Jahr mit Zahlen: ein Satz statt der Tabelle, Drucken und CSV gesperrt', async () => {
   data = { fromYear: null, toYear: 2026, properties: [{ propertyId: 'p1', name: 'Haus Eins', cells: [] }], totals: [] }
   const drawer = await open()

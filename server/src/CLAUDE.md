@@ -3915,13 +3915,14 @@ Grundmenge ist das ganze Gebäude), Überschuss. Beschreibende Gruppen statt fes
   invariant-steuer-gesamt.test.ts (auch die Schranke von einer Sekunde bei zehn Objekten mit Verteilung).
 - **Überschuss über die Jahre** (#1100, [surplusYears.ts](surplusYears.ts), Typen in shared/surplusYears.ts): `GET
   /api/tax/overview/years`, installationsweit wie die Gesamtsicht. Je Kalenderjahr von `firstYearOf` (frühestes Jahr aus
-  Beginn der Mietverhältnisse, Zahlungen, Zeitraum, Jahr der Zahlung und Zahlungsdatum der Kostenpositionen, ein Jahr
-  Luft davor) bis zum laufenden **genau `taxOverview`**; daraus je Objekt `cells` nur für Jahre mit `hasRental` oder
+  Zahlungen, Zahlungen auf Forderungen, Zeitraum, Jahr der Zahlung und Zahlungsdatum der Kostenpositionen, ein Jahr Luft
+  davor; nicht der Beginn eines Mietverhältnisses, das trüge nur führende Nulljahre; Angaben vor `PLAUSIBLE_FROM` 1950
+  zählen nicht) bis zum laufenden **genau `taxOverview`**, gerechnet nach `readData` (in der Schlange nur gelesen); daraus je Objekt `cells` nur für Jahre mit `hasRental` oder
   Fehler (`incomeCents`, `deductibleCents`, `surplusCents`) und `totals` nur für Jahre, in denen eines davon dasteht
   (Summe wie `totals` der Gesamtsicht, `failed` nennt Objekte mit Fehler). Führende Jahre ohne Betrag (0 € Einnahmen und
   0 € Werbungskosten, nur ein Mietverhältnis) fallen je Objekt und in der Summe weg; ein Nulljahr danach und ein Jahr mit
   Fehler bleiben. Nichts wird neu gerechnet. `format=csv` mit
-  `scope=property` (`?property=`) oder `scope=all`, Kopfzeile `SURPLUS_CSV_HEADER` in der Zusage
+  `scope=property` (`?property=`) oder `scope=all` (JSON ist installationsweit und übergeht `scope`), Kopfzeile `SURPLUS_CSV_HEADER` in der Zusage
   (export-zusage.test.ts, docs/daten-backup.md); Veränderung zum Vorjahr aus `surplusRows` (shared, dieselbe wie im
   Fenster). Tests: api-steuer-gesamt.test.ts (centgenau gegen `/api/taxreport/:year` und `/api/tax/overview?year=`),
   invariant-steuer-gesamt.test.ts (Zufallsbestände, Objekt mit Fehler).

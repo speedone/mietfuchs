@@ -32,6 +32,9 @@ test('Veränderung: Betrag immer, Prozent nur bei einem Vorjahr ungleich 0, bezo
   // Vorjahr Verlust: weniger Verlust ist ein Plus
   expect(changeOf(-50_000, -100_000)).toEqual({ cents: 50_000, percentTenths: 500 })
   expect(changeOf(1, 3)).toEqual({ cents: -2, percentTenths: -667 })
+  // Halbe Zehntel runden vom Nullpunkt weg, in beide Richtungen gleich (Durchsicht C2)
+  expect(changeOf(2001, 2000)).toEqual({ cents: 1, percentTenths: 1 })
+  expect(changeOf(1999, 2000)).toEqual({ cents: -1, percentTenths: -1 })
   expect([percentText(100), percentText(-667), percentText(0), percentText(null), percentText(5)]).toEqual(['+10,0 %', '-66,7 %', '0,0 %', '', '+0,5 %'])
 })
 
