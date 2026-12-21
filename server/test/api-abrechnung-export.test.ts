@@ -143,7 +143,7 @@ test('Übersicht je Mieter, ein Objekt: Zahlen der Seite Abrechnung, Guthaben un
     // Das Mietverhältnis mit Pauschale steht mit Grund da und zählt in keine Summe.
     const unsettled = part.rows.find((r) => !r.settled) ?? assert.fail('keine Zeile ohne Abrechnung')
     assert.equal(unsettled.tenantName, 'Pauschal Paula')
-    assert.equal(unsettled.settled ? '' : unsettled.reason, 'Nebenkosten als Pauschale, Heizung als Pauschale')
+    assert.equal(unsettled.settled ? '' : unsettled.reason, 'Betriebskosten als Pauschale, Heizung als Pauschale')
     assert.equal(part.sums.total.count, 2)
     assert.deepEqual(o.sums, part.sums)
 
@@ -222,7 +222,7 @@ test('Übersicht je Mieter, alle Objekte: je Objekt der Zeitraum des Jahres, abg
     const table = lines.slice(1, -1)
     assert.equal(table.length, 4, 'vier Mietverhältnisse: drei im Haus, eines im Maihaus; keine Summenzeile, keine Leerzeile')
     assert.ok(table.every((l) => l.split(';').length === OVERVIEW_CSV_HEADER.length), 'jede Zeile hat alle Spalten')
-    assert.ok(table.some((l) => l.includes(';Pauschale;') && l.includes('ohne Abrechnung: Nebenkosten als Pauschale')))
+    assert.ok(table.some((l) => l.includes(';Pauschale;') && l.includes('ohne Abrechnung: Betriebskosten als Pauschale')))
     assert.ok(table.some((l) => l.startsWith(`Haus Mai mit einem sehr langen Namen;${mai.id};`) && l.includes(';Mieterin im Maihaus;EG;Betriebskosten;2025/2026;01.05.2025;30.04.2026;Entwurf;')))
   } finally {
     s.stop()

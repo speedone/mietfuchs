@@ -191,7 +191,11 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   „Ohne Position“ (`withoutPosition`: ohne, was läuft oder unter „Zu prüfen“ steht; ein gespeicherter, nicht
   ausgewerteter Beleg trägt `KeptReceipt` an seiner Karte; gelöscht oder zugeordnet verschwindet sein Eintrag der
   Warteschlange). Ein Beleg mit offener Auswertung hat seine Karte (Löschen, Objekt und Jahr, Zuordnen) an der
-  Auswertung. „Per KI auswerten“ wertet am Beleg aus (`addStored`),
+  Auswertung; hängt er schon an einer Position, steht dort statt der Karte „Vorschläge verwerfen“ (#1106,
+  `dismissOpenLines` in assessment.ts, der Beleg bleibt; dahin kommt auch, wer alle Zeilen eines Belegs löst, denn
+  „lösen“ lässt den Beleg an der Position). Zuordnen verwirft die offenen Vorschläge mit Rückfrage, im Eingang wie mit
+  „Aus dem Eingang …“ im Ordner (`attachFromInbox`: fragt den Server statt des geladenen Bestands und nimmt den Eintrag
+  der Warteschlange mit). „Per KI auswerten“ wertet am Beleg aus (`addStored`),
   „Weiter prüfen“ springt zur Auswertung (`data-assessment`). Belege ohne Position anderer Objekte oder Jahre nennt eine
   Zeile mit Sprung (`elsewhereGroups`). **Bei abweichendem Rhythmus nach Zeitraum** (#1029, #1030, Regeln in
   [inboxPeriod.ts](src/inboxPeriod.ts)): Filter aus `inboxFilter` (receipts.ts; dieselbe Stelle für Eingang, Zahl am
@@ -681,7 +685,7 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   lässt, steht mit seinem Satz da, die übrigen bleiben.
 - **Mieterhöhungen im Überblick** (#1067, [RentIncreaseOverviewDrawer.tsx](src/components/RentIncreaseOverviewDrawer.tsx), Texte
   und Filter in [rentIncreaseOverview.ts](src/rentIncreaseOverview.ts)): sekundär oben rechts im Reiter „Mietverhältnisse“
-  (nur mit Mietverhältnis), Seitenfenster 1040 px mit Tabelle aus #1051 (`useTableView` `mieterhoehungen`, Umfang
+  (nur mit Mietverhältnis), Seitenfenster 1180 px mit Tabelle aus #1051 (`useTableView` `mieterhoehungen`; „Stand“ nach dem Mieter, ohne Ergebnis der Grund über drei Spalten nach `hasResult`/`whyText`, #1098; Umfang
   „Objekte“ ab zwei Objekten). Rechnet nichts: `GET /api/rent-increase-overview` (Server: server/src/CLAUDE.md,
   Mieterhöhung). „Vergleichsmiete je m² für die Übersicht“ hält Stammdaten (nicht gemerkt, gilt bis zum Neuladen),
   „Nur ab … € Mehrbetrag im Monat“ ist Ansicht, gemerkt (`MINIMUM_STORAGE_KEY`), Vorgabe leer. „Mieterhöhung“ je Zeile
@@ -963,6 +967,30 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   **Bezahlter Monat** im Mietkonto: Die Zelle ist ein Knopf zu ihren Zahlungen (`RentMonth.paymentIds` aus calc.ts) in
   „Zahlungseingänge“, die kurz hervorgehoben werden (`JUMP_HIGHLIGHT_MS`) und den Fokus bekommen; eine Rücklastschrift
   steht mit darunter.
+  **Monat unter dem Soll** (#1093, `tileAmounts`/`tilePaidPart` in ledgerView.ts): Die Kachel nennt unter dem Soll
+  sichtbar „gezahlt“, „offen“ (ohne den gestundeten Teil) und „gestundet“ (`deferredCents`) mit Betrag, zusammen das
+  Soll; nur Anzeige aus `paidCents`, den offenen Teilen und `deferredCents`. Ohne Teilzahlung und Stundung, bezahlt,
+  nicht erfasst und bei „bezahlt am“ nichts davon. Ein gestrichelter Monat (`notDue`) mit Teilzahlung trägt
+  `text-amber border-amber` (gelb gestrichelt). Der Zusatz für Vorleser wiederholt nicht, was sichtbar steht, nennt aber
+  die Ratenvereinbarung; der Titel bleibt die volle Zeile. Die nicht mehr einzeln einforderbare Vorauszahlung
+  (`notDemandableCents`) steht als „über die Abrechnung“ für sich, „offen“ nennt nur Einforderbares. Über den Monaten
+  nennt die Karte des Mieters jede Ratenvereinbarung über den Rückstand (`arrearsPlanLine` in installmentForm.ts, aus
+  `GET /api/installment-plans`; eine über eine Nachzahlung steht an ihrer Abrechnung), in einem vergangenen Jahr mit
+  „(Stand heute)“, denn die Kacheln zeigen dort das Jahresende. Test: pages/mietkontoKachel.test.tsx.
+  **Rate als Zahlung** (#1094, [installmentPayment.ts](src/installmentPayment.ts)): Im Fenster „Ratenvereinbarung“
+  (Stammdaten) trägt jede fällige, nicht gedeckte Rate „Zahlung erfassen“ (`payableRate`; künftige und bezahlte ohne
+  Knopf, `PlanList` nur mit `onPay`, die Musterseite ohne). Keine neue Buchungsregel und keine Nachbildung der Tilgung:
+  `ratePayment` nimmt bei einer Nachzahlung Art „Abrechnung“ mit `designatedSettlement` der Vereinbarung, beim Rückstand
+  den Vorschlag des Servers (mit der Tilgung nachgerechnet, server/src/CLAUDE.md), **erst auf Klick** (`fetchRatePayment`,
+  `GET /api/installment-plans/:id/rates/:index/proposal?today=` mit `localToday()`; der Knopf ist bis zur Antwort gesperrt
+  und heißt „Wird vorbereitet …“, ohne `title`, S38; lehnt der Server ab oder fehlt die Verbindung, steht sein Satz im
+  Fenster bzw. als Meldung im Mietkonto, und kein Formular öffnet): die erste Zahlung ins Formular, jede
+  weitere mit Monat und Betrag als `notice`; ohne Vorschlag ein leeres Formular mit `MANUAL_RATE_TEXT`. Stammdaten
+  springen mit `{ kind: 'newPayment', form, notice, rate }`, das Mietkonto öffnet das Formular, sobald das Jahr geladen
+  ist, je Ziel einmal (`consumedJump`). Nach dem Anlegen merkt es die Rate (`formRate`, dann `nextRate`) und zeigt,
+  solange sie laut den neu geladenen Vereinbarungen fällig und offen ist, den Kasten „Nächste Zahlung dieser Rate
+  erfassen“ (fragt den Vorschlag neu) mit „Ausblenden“. Die Tabelle der Raten ist `stacked`. Tests: installmentPayment.test.ts,
+  components/InstallmentDrawer.test.tsx, pages/stammdatenRateZahlung.test.tsx, pages/mietkontoRateZahlung.test.tsx.
   Ein Eintrag ohne Formular, aber mit einem Bereich auf seiner Seite, wird hervorgehoben wie eine Karte
   (`useSubjectJump`, Kennung `data-jump="Art:Kennung"`): `heatingCosts` hebt auf der Seite Heizkosten den Bereich der
   Anlage hervor (mehr als die Anlage nennt der Hinweis nicht), `heatingPlant` mit leerer Kennung

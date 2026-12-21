@@ -950,7 +950,7 @@ test('Übersicht: eine Zeile je Mieter mit Ergebnis, ohne Abrechnung mit Grund, 
   expect(rows.map((r) => r.textContent)).toEqual([
     expect.stringMatching(/^Meier.*EG.*Nachzahlung 100,00\s€.*Ansehen/),
     expect.stringMatching(/^Schulz.*OG.*Guthaben 25,00\s€.*Ansehen/),
-    expect.stringMatching(/^Paul.*Garage.*Ohne Abrechnung: Nebenkosten als Pauschale$/),
+    expect.stringMatching(/^Paul.*Garage.*Ohne Abrechnung: Betriebskosten als Pauschale$/),
   ])
   expect(screen.queryByRole('button', { name: /^Rechenweg/ })).toBeNull()
   expect(screen.queryByText('Ohne Abrechnung')).toBeNull()

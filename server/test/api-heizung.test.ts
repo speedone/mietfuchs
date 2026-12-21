@@ -162,7 +162,7 @@ test('#704: Vorauszahlung aufteilen bei gleichem Zeitraum über HTTP: eine Abrec
     assert.equal(ein.status, 200)
     // Integrationsdurchsicht Daten, K3: Im Verlauf steht, was geschehen ist; eine getrennte Abrechnung gibt es hier nicht.
     const neuester = async () => (await s.api<{ title: string }[]>('/api/journal?limit=1'))[0]?.title
-    assert.equal(await neuester(), 'Vorauszahlung in Heizung und übrige Nebenkosten aufgeteilt')
+    assert.equal(await neuester(), 'Vorauszahlung in Heizung und übrige Betriebskosten aufgeteilt')
     const danach = (await s.api<HeatingPlant[]>('/api/heating-plants')).find((p) => p.id === plant.id) ?? assert.fail('keine Anlage')
     assert.deepEqual([danach.separateSettlement, danach.separateSpans], [true, []])
     const t = (await s.api<Tenancy[]>('/api/tenancies')).find((x) => x.id === mieter.id) ?? assert.fail('kein Mietverhältnis')
