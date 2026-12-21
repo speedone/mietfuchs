@@ -164,6 +164,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   `tenantNumber`, die CSV-Exporte der Abrechnung und „Ergebnis je Mieter“ eine letzte Spalte `Mieternummer`, beides nur,
   wenn ein Mieter eine Nummer hat; ohne Nummer bleiben die Dateien wie bisher. Nach dem Abschluss gilt die Nummer des
   eingefrorenen Anschreibens.
+- Ratenvereinbarung: An jeder fälligen, noch nicht gedeckten Rate steht „Zahlung erfassen“. Der Knopf öffnet im
+  Mietkonto das gewohnte Formular „Zahlung anlegen“, vorbelegt mit dem offenen Betrag der Rate, dem heutigen Tag und der
+  Zuordnung, die die Vereinbarung erkennt: bei einer Nachzahlung die Art „Abrechnung“ mit der Abrechnung, bei einem
+  Mietrückstand die Zahlung, die Mietfuchs mit der Tilgung nachgerechnet hat, sodass sie ganz auf die Vereinbarung geht;
+  braucht die Rate mehrere Zahlungen (etwa über zwei Monate), nennt das Formular jede weitere mit Monat und Betrag, und
+  nach dem Anlegen bietet das Mietkonto „Nächste Zahlung dieser Rate erfassen“ an, bis die Rate bezahlt ist. Geht
+  das nicht sicher, öffnet das Formular ohne Betrag mit dem Hinweis, die Rate von Hand zuzuordnen. Gebucht wird erst mit
+  „Anlegen“, nach den bisherigen Regeln ([#1094](https://github.com/speedone/mietfuchs/issues/1094)).
 
 ### Geändert
 
@@ -175,6 +183,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Heizkostenabrechnung heißt weiter so. Vor dieser Version abgeschlossene Abrechnungen behalten beim Nachdruck ihren
   Wortlaut, auch im Satz zur Anpassung der Vorauszahlung, eigene Texte des Anschreibens bleiben unverändert
   ([#1081](https://github.com/speedone/mietfuchs/issues/1081)).
+- Oberfläche: Auch die übrigen Texte sagen „Betriebskostenabrechnung“ bzw. „Betriebskosten“: Hilfe, Steuer,
+  Stammdaten (die Frage „Wie zahlt der Mieter die Betriebskosten?“ und ihr Feld „Betriebskosten“), Einstellungen,
+  Heizung, Stellplatz, Schäden, Zahlungsweise, Aufrechnung, Verlauf, Hinweise und Rechenweg der Steuer, Lexikon und
+  Anleitungen. „Nebenkosten“ bleibt, wo es etwas anderes meint: bei Gewerbe, Stellplatz oder Lager mit eigenem Vertrag
+  (dort gilt die Betriebskostenverordnung nicht), bei der Inklusivmiete („inkl. Nebenkosten“, Zeile 24 der Anlage V),
+  im „Nebenkostenprivileg“ des Kabelfernsehens und bei den Nebenkosten des Kaufs. Wer im Lexikon oder in der Suche
+  „Nebenkosten“ eingibt, findet weiter, was er sucht ([#1097](https://github.com/speedone/mietfuchs/issues/1097)).
 - Mieterhöhung: Das Fenster „Mieterhöhung“ lehnt als Vergleichswohnung die Wohnung des Mietverhältnisses selbst ab
   (auch ein Zimmer darin oder die Wohnung um ein Zimmer), mit Grund; bisher ging sie durch
   ([#1044](https://github.com/speedone/mietfuchs/issues/1044)).
@@ -219,9 +234,27 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   und das Ergebnis je Mieter. „Kosten je Wohnung“ ist ein eigener Reiter mit dem Kalenderjahr in der Kontextzeile;
   der Knopf „Kosten je Wohnung“ unter Wartung, Reiter „Erledigt & Schäden“, führt dorthin
   ([#1010](https://github.com/speedone/mietfuchs/issues/1010)).
+- Mietkonto: Die Kachel eines teilweise bezahlten Monats nennt unter dem Soll, was gezahlt und was offen ist. Ein Monat,
+  den eine Ratenvereinbarung stundet, nennt den gestundeten Teil als „gestundet“ mit Betrag; ist darauf schon etwas
+  gezahlt, steht auch das in der Kachel, und sie ist gelb gestrichelt statt grau. Gezahlt, offen und gestundet ergeben
+  zusammen das Soll; eine nicht mehr einzeln einforderbare Vorauszahlung steht dabei als „über die Abrechnung“ für sich.
+  Die Karte eines Mieters nennt eine Ratenvereinbarung über den Mietrückstand mit Gesamtbetrag, gezahlt und Rest. Die
+  Beträge selbst rechnet Mietfuchs wie bisher
+  ([#1093](https://github.com/speedone/mietfuchs/issues/1093)).
 
 ### Behoben
 
+- Eingang: Eine Auswertung, deren Beleg schon an einer Position hängt, lässt sich mit „Vorschläge verwerfen“ entfernen.
+  Bisher blieb sie unter „Zu prüfen“ und in der Zahl am Eingang stehen, und eine Karte zum Löschen gab es an ihr nicht;
+  hinaus kam sie nur über „Verwerfen“ je Zeile, „Vorschau“ und „Buchen“, und das war schwer zu finden. Dahin kam es, wenn
+  ein Beleg mit offener Auswertung über „Aus dem Eingang …“ in den Unterlagen zugeordnet wurde oder wenn alle Zeilen eines
+  Belegs von ihrer Position gelöst wurden (der Beleg bleibt dabei an der Position). Der Beleg bleibt an seiner Position,
+  gelöscht wird nichts. „Aus dem Eingang …“ fragt jetzt wie das Zuordnen im Eingang, bevor es einen Beleg mit offener
+  Auswertung zuordnet, und verwirft deren Vorschläge ([#1106](https://github.com/speedone/mietfuchs/issues/1106)).
+- Mieterhöhungen im Überblick: Die Tabelle passt bei üblicher Bildschirmbreite ins Fenster. „Stand“ steht direkt nach dem Mieter statt abgeschnitten
+  am rechten Rand; fehlen Angaben oder ist eine Erhöhung ausgeschlossen, stehen der Grund und was fehlt in einer breiten
+  Zelle statt der drei leeren Spalten, und derselbe Grund steht nicht mehr doppelt da. Die Fläche steht unter der
+  Wohnung ([#1098](https://github.com/speedone/mietfuchs/issues/1098)).
 - Programmfenster im Heimnetz: Ein kurzer Engpass auf dem eigenen Rechner meldet nicht mehr sofort „nicht erreichbar“,
   das Programmfenster lädt die Seite einmal still neu.
 - Abrechnung: Hat ein Objekt eine eigene Gestaltung, warnt die Seite nicht mehr „Logo oder Briefpapier fehlt“, nur weil

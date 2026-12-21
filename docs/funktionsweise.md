@@ -15,7 +15,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    0 Personen vermietet. Mietet der Mieter der Wohnung den Stellplatz im selben Vertrag, steht er am Mietverhältnis
    („Stellplatz oder Garage“): mit der Wohnung vermietet (in der Kaltmiete enthalten) oder als eigener Posten mit eigener
    Staffel. Der eigene Posten steht im Mietkonto im Soll, in der Steuer bei der Miete ohne Umlagen und nie in der
-   Nebenkostenabrechnung; eine Mieterhöhung der Wohnung lässt ihn unverändert, zählt aber seine Erhöhungen bei
+   Betriebskostenabrechnung; eine Mieterhöhung der Wohnung lässt ihn unverändert, zählt aber seine Erhöhungen bei
    Wartefrist und Kappungsgrenze mit (Wohnung und Stellplatz sind ein Mietverhältnis, BGH VIII ZR 249/23). Oben rechts im
    Reiter „Wohnungen“ zeigt **„Belegung ansehen“** (bei mehreren Objekten wählst du im Fenster auch „Alle Objekte“), welche Einheiten
    heute frei oder vermietet sind und seit oder ab wann, mit Filter nach Art und „Nur freie Einheiten“, und je Einheit
@@ -44,10 +44,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Änderung der Miete oder der Personen ist eine weitere Zeile desselben Mietverhältnisses mit dem Tag in
    „Gilt ab“. Die Vorschau zeigt je Mietverhältnis, was angelegt wird; eine unbekannte Wohnung wählst du
    aus, eine Überschneidung bestätigst du, ein schon erfasstes wird nie geändert, und im Verlauf nimmst
-   du das Einlesen in einem Schritt zurück. Je Mietverhältnis lässt sich das
-   **Nebenkostenmodell** wählen: Abrechnung, Pauschale oder Inklusivmiete, getrennt für kalte
+   du das Einlesen in einem Schritt zurück. Je Mietverhältnis lässt sich wählen,
+   **wie der Mieter die Betriebskosten zahlt**: Abrechnung, Pauschale oder Inklusivmiete, getrennt für kalte
    Betriebskosten und Heizung. Das Formular fragt danach über der Kaltmiete („Wie zahlt der Mieter die
-   Nebenkosten?“) und zeigt darunter den passenden Betrag. Neben dem Vertragsdatum steht die **Fälligkeit der Miete**: „Wie
+   Betriebskosten?“) und zeigt darunter den passenden Betrag. Neben dem Vertragsdatum steht die **Fälligkeit der Miete**: „Wie
    im Gesetz“ (Voreinstellung), „Zu Beginn, spätestens am 3. Werktag“, „An einem festen Tag des
    Monats“ oder „Nach Ablauf des Monats“, dazu „Erste Miete schon bei Mietbeginn fällig“; danach
    rechnet das Mietkonto den Rückstand, mit den Feiertagen des Bundeslands am Objekt. Am Objekt
@@ -433,7 +433,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Hauptzahl die abziehbaren Werbungskosten, und jede Position steht mit Gesamtbetrag, privatem
    und abziehbarem Teil da: Was einer Einheit direkt zugeordnet ist, gehört ganz zu ihr, Kosten
    des ganzen Gebäudes werden nach Wohn- und Nutzfläche aufgeteilt, bei umlagefähigen Kosten
-   gilt der Eigenanteil aus der Nebenkostenabrechnung. Der Rechenweg je Position lässt sich
+   gilt der Eigenanteil aus der Betriebskostenabrechnung. Der Rechenweg je Position lässt sich
    aufklappen, und der Ausdruck taugt als gesonderte Aufstellung für das Finanzamt. Hinweise
    nennen, was nicht gerechnet wird (etwa AfA und Schuldzinsen). Bei Inklusivmiete und Pauschale
    gibt es Hinweise zu den Zeilen 24 und 20. Druckbar als PDF. Ein Jahr ganz ohne Einnahmen und Kosten zeigt statt

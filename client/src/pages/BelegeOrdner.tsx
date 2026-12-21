@@ -17,7 +17,9 @@ import { renderInvoicePages, renderThumbnail } from '../pdfPreview'
 import { eInvoicePdfOf } from '../eInvoicePdf'
 import { buildTenantFolderPdf, isIndividualAmounts, planTenantFolder, type TenantFolderPlan } from '../tenantFolder'
 import { buildFolder, canReleaseReceipt, coverage, filesByItem, duplicateHints, inboxFor, partsBySource, receiptCards, registerCount, receiptName, releaseQuestion, releaseSplit, yearSections, type CategoryGroup, type FolderFilter, type ReceiptCard } from '../receipts'
-import { hitPlace, RECEIPT_ACCEPT } from '../belegeView'
+import { discardQuestion, hitPlace, RECEIPT_ACCEPT } from '../belegeView'
+import { dismissOpenLines, loadOpenAssessments } from '../assessment'
+import { keepDraft } from '../useDraft'
 import { useEvaluationQueue } from '../evaluationQueue'
 import { closedCheckPath } from '../costPeriods'
 import { labelOfKey } from '../periodForm'
@@ -311,6 +313,22 @@ export default function BelegeOrdner({ stock, renderThumb = renderThumbnail, onO
   // wird nur die genannte Position; der Beleg bleibt gespeichert.
   const confirm = useConfirm()
   const toast = useToast()
+  // „Aus dem Eingang …“ mit einem Beleg, dessen Auswertung offen ist (#1106): wie „Zuordnen“ im Eingang (K1) erst fragen und
+  // die Vorschläge verwerfen. Sonst stand die Auswertung danach weiter im Eingang, ohne Karte zum Löschen.
+  // Gefragt wird der Server und nicht der geladene Bestand: Ist die Auswertung erst danach fertig geworden, kennt er sie
+  // nicht (Durchsicht C2). Verworfen ist auch der Eintrag der Warteschlange erledigt; er zählte sonst weiter in der Zahl am
+  // Eingang und in der Seitenleiste (inboxOpen, Durchsicht S1).
+  async function attachFromInbox(c: CostItem, file: string): Promise<unknown> {
+    const upload = uploads.find((u) => u.file === file)
+    const v = (await loadOpenAssessments(upload?.propertyId ?? c.propertyId)).find((x) => x.file === file && x.open)
+    if (v) {
+      const ok = await confirm({ ...discardQuestion(v.source), confirmLabel: 'Verwerfen und zuordnen', cancelLabel: 'Abbrechen' })
+      if (!ok) return keepDraft
+      await dismissOpenLines(v)
+      forgetFile(file)
+    }
+    return attach.attachExisting(c, file)
+  }
   async function release(card: ReceiptCard, c: CostItem) {
     const rules = rulesOf(properties.find((p) => p.id === c.propertyId))
     // Ist die Abrechnung des Zeitraums abgeschlossen, sagt es die Rückfrage (wie „Betrag prüfen“ beim Anhängen).
@@ -395,7 +413,7 @@ export default function BelegeOrdner({ stock, renderThumb = renderThumbnail, onO
                   {inboxFor(allCards, c, rulesOf(properties.find((p) => p.id === c.propertyId) ?? null)).length > 0 && (
                     <AttachPicker label={`Vorhandenen Beleg für ${c.description} zuordnen`} what={`Beleg für ${c.description}`}
                       placeholder="Aus dem Eingang …" scope={c.id} values={inboxFor(allCards, c, rulesOf(properties.find((p) => p.id === c.propertyId) ?? null)).map((u) => u.upload.file)}
-                      onSave={(file) => attach.attachExisting(c, file)}>
+                      onSave={(file) => attachFromInbox(c, file)}>
                       {inboxFor(allCards, c, rulesOf(properties.find((p) => p.id === c.propertyId) ?? null)).map((u) => <option key={u.upload.file} value={u.upload.file}>{receiptName(u.upload)}</option>)}
                     </AttachPicker>
                   )}

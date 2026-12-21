@@ -173,6 +173,14 @@ export function discardQuestion(source: AssessmentSource): { title: string; mess
   return { title: `Vorschläge ${from} verwerfen?`, message: `Die Vorschläge ${from} zu diesem Beleg werden verworfen; der Beleg kommt an die gewählte Position.` }
 }
 
+// „Vorschläge verwerfen“ an einer offenen Auswertung, deren Beleg schon an einer Position hängt (#1106): Gelöscht wird
+// nichts, der Beleg bleibt an `holders` (den Positionen, an denen er hängt).
+export function discardOnlyQuestion(source: AssessmentSource, holders: readonly string[]): { title: string; message: string } {
+  const from = source === 'e-rechnung' ? 'aus der E-Rechnung' : 'der KI'
+  const stays = holders.length === 0 ? 'Der Beleg bleibt gespeichert.' : `Der Beleg bleibt an ${holders.map((h) => `„${h}“`).join(', ')}.`
+  return { title: `Vorschläge ${from} verwerfen?`, message: `Die Vorschläge ${from} zu diesem Beleg werden verworfen. ${stays} Gelöscht wird nichts, und an den Positionen ändert sich nichts.` }
+}
+
 // Kontoauszug (#188): Der Server weist einen Auszug an den Routen der Belege mit diesem Satz ab (422, `bankFile`); der
 // Eingang setzt dann den Knopf zum Reiter „Kontoauszug“ daneben.
 export const BANK_FILE_TEXT = 'Das ist ein Kontoauszug. Kontoauszüge lesen Sie im Mietkonto im Reiter „Kontoauszug“ ein.'
