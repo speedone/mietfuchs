@@ -40,7 +40,7 @@ type ReportBase = {
 // Ein Sprung in eine vorhandene Ansicht. `where` nur, wenn sich der Ort nicht aus dem Ziel ergibt (Cockpit „Alle Objekte“).
 export type ReportLink = ReportBase & { kind: 'link'; target: NavTarget; focus?: JumpTarget; where?: string }
 // Die Kennungen der neuen Auswertungen; #1100 und #1101 tragen ihre hier ein (`'surplus' | 'costPerM2'`).
-export type ReportViewId = never
+export type ReportViewId = 'rentHistory'
 // Eine neue Auswertung mit eigenem Baustein (reportViews.tsx), geöffnet aus ihrer Kachel.
 export type ReportView<V extends string = ReportViewId> = ReportBase & { kind: 'report'; view: V }
 export type ReportEntry = ReportLink | ReportView
@@ -97,6 +97,11 @@ export const REPORTS: readonly ReportEntry[] = [
     kind: 'link', id: 'rentIncreases', group: 'miete', title: 'Mieterhöhungen im Überblick',
     text: 'Je Mietverhältnis, ab wann eine Erhöhung möglich ist und wie viel die Kappungsgrenze erlaubt.',
     target: 'stammdaten:mietverhaeltnisse', focus: drawerTarget('rentIncreaseOverview'), fits: needsTenancy,
+  },
+  {
+    kind: 'report', id: 'rentHistory', group: 'miete', title: 'Miete im Verlauf',
+    text: 'Kaltmiete und Kaltmiete je m² je Wohnung am 1. Januar jedes Jahres und heute, mit letzter Änderung und Abstand je m².',
+    view: 'rentHistory', fits: needsTenancy,
   },
   {
     kind: 'link', id: 'occupancy', group: 'belegung', title: 'Belegung',

@@ -114,3 +114,19 @@ Zusammenführen sind trivial.
 - **Zeiträume ohne Kosten fehlen.** Veränderung zum vorigen Zeitraum in Prozent je Kostenart und gesamt; bei abweichender
   Länge eines Zeitraums (Umstellung des Rhythmus) die Prozentangabe weglassen und den Grund nennen.
 - **Gruppe**: `kosten`; Kachel „Betriebskosten je m² im Verlauf“.
+
+## #1107: Miete im Verlauf (umgesetzt auf `feat/auswertung-miete-verlauf`)
+
+- **Quelle**: `GET /api/rent-history` (server/src/rentHistory.ts) je Objekt. Die Kaltmiete am Stichtag ist die Stufe der
+  Staffel des Monats (`rateAtMonth`, shared/monthRate.ts), aus der `monthSoll` das Soll der Kaltmiete im Mietkonto für
+  einen vollen Monat nimmt. Gleichheit: Jede Zelle gleicht dem Soll der Kaltmiete des Mietkontos im Januar des Jahres
+  (heute: im laufenden Monat), centgenau; ein api-Test über einen Bestand mit Staffel, Index, § 558, Mieterwechsel,
+  Leerstand und Zimmern prüft jede Zelle und jede Lücke.
+- **Stichtage**: der 1. Januar ab dem ersten Jahr mit einer Miete bis zum laufenden Jahr, dazu heute. Ein Tag ohne
+  Mietverhältnis ist eine Lücke (`null`), nie 0, auch im Diagramm (`Chart` bricht die Linie ab) und in der CSV (keine Zeile).
+- **Entschieden**: netto ohne Umsatzsteuer, Vorauszahlung, Pauschale und separaten Stellplatz; eine Inklusivmiete steht
+  mit Vermerk da und zählt nicht im Abstand. Fläche `Unit.areaM2` wie die Übersicht der Mieterhöhungen; je m² abgerundet
+  wie die Vergleichswohnungen. Nur Wohnraum (Gewerbe, Stellplatz, Lager fehlen mit Satz). Abstand getrennt für Wohnungen
+  und Zimmer (Zimmer nur zu Zimmern wie bei den Vergleichswohnungen). Letzte Änderung aus dem Mietverhältnis von heute: die
+  letzte Stufe bis zum laufenden Monat mit ihrer Art, die erste heißt Neuvermietung.
+- **Gruppe**: `miete`; Kachel „Miete im Verlauf“, ab einem Mietverhältnis.

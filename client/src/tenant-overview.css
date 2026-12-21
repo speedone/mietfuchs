@@ -62,3 +62,29 @@
   .waste-report-print thead { display: table-header-group; }
   .waste-report-print tbody { break-inside: avoid; }
 }
+
+/* Miete im Verlauf (#1107, RentHistoryDrawer.tsx): dasselbe Muster, eigenes Blatt `print-rent-history`, A4 quer
+   (`RENT_HISTORY_PRINT_CSS`). Die Zeilen „Abstand je m²“ stehen abgesetzt unter den Wohnungen. Je Stichtag eine Spalte
+   (im Druck höchstens fünf Jahre, `printedReport`): Beträge brechen nie um (`.nowrap`), Mieter und Sätze an Wortgrenzen;
+   nur der Name der Wohnung darf mitten im Wort brechen. */
+.rent-history-print { display: none; }
+.rent-history-table .rent-history-spread th, .rent-history-table .rent-history-spread td { border-top: 2px solid var(--line); color: var(--muted); }
+@media print {
+  body.print-rent-history > #root, body.print-rent-history dialog { display: none !important; }
+  body.print-rent-history .rent-history-print { display: block; font-size: 8.5pt; color: var(--text); }
+  .rent-history-print h2 { font-size: 14pt; margin: 0 0 var(--space-1); }
+  .rent-history-print .overview-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-3); }
+  .rent-history-print .overview-head > div { display: flex; gap: var(--space-1); }
+  .rent-history-print .overview-head dt { font-weight: var(--weight-strong); }
+  .rent-history-print .overview-head dt::after { content: ':'; }
+  .rent-history-print .overview-head dd { margin: 0; }
+  .rent-history-print table { width: 100%; border-collapse: collapse; }
+  .rent-history-print th, .rent-history-print td { border: 1px solid var(--text); padding: 0.8mm 1mm; text-align: left; vertical-align: top; }
+  .rent-history-print tbody th { overflow-wrap: anywhere; }
+  .rent-history-print th.num, .rent-history-print td.num { text-align: right; }
+  .rent-history-print th { background: none; color: var(--text); }
+  .rent-history-print tr { break-inside: avoid; page-break-inside: avoid; }
+  .rent-history-print thead { display: table-header-group; }
+  .rent-history-print .cell-sub { display: block; font-weight: var(--weight-normal); }
+  .rent-history-print .rent-history-spread th, .rent-history-print .rent-history-spread td { color: var(--text); }
+}

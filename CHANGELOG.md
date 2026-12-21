@@ -14,6 +14,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mieter“, „Belegung“ oder „Mieterhöhungen im Überblick“ gleich öffnet. Was für Ihren Bestand nichts ergibt, fehlt
   („Ergebnis aller Objekte“ bei einem Objekt) oder nennt, was noch fehlt
   ([#1099](https://github.com/speedone/mietfuchs/issues/1099)).
+- Auswertung „Miete im Verlauf“ (Seite „Auswertungen“, unter „Wo ist Luft bei der Miete?“): je Wohnung die Kaltmiete und
+  die Kaltmiete je m² am 1. Januar jedes Jahres und heute, als Diagramm und Tabelle, mit Tag und Art der letzten Änderung
+  (Staffel, Index, Erhöhung nach § 558 BGB, Neuvermietung) und dem Abstand der Wohnungen je m²; Zimmer werden nur mit
+  Zimmern verglichen. Ein Tag ohne Mietverhältnis bleibt leer. Zum Drucken und als CSV
+  ([#1107](https://github.com/speedone/mietfuchs/issues/1107)).
 
 ## [0.27.0] – 2026-12-21
 

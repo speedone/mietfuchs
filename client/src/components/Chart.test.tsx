@@ -103,3 +103,15 @@ describe('Zeichnung', () => {
     expect((a ?? 0) / (b ?? 1)).toBeCloseTo(2, 6)
   })
 })
+
+// #1107: Eine Lücke (`null`, etwa Leerstand) ist keine 0. Die Linie bricht dort ab, der Punkt fehlt, die Tabelle lässt die
+// Zelle leer.
+test('Linie mit Lücke: zwei Stücke, kein Punkt und keine Zahl für die Lücke', () => {
+  const { container } = render(<Chart kind="line" title="Mit Lücke" categories={['2024', '2025', '2026', 'heute']}
+    series={[{ key: 'w', label: 'W', values: [1000, null, 1100, 1150] }]} />)
+  const d = container.querySelector('g[data-series="w"] path')?.getAttribute('d') ?? ''
+  expect(d.match(/M/g)).toHaveLength(2)
+  expect(container.querySelectorAll('g[data-series="w"] circle')).toHaveLength(3)
+  const cells = within(screen.getByRole('table', { name: 'Mit Lücke' })).getAllByRole('cell').map((c) => c.textContent)
+  expect(cells).toEqual(['2024', fmtEuro(1000), '2025', '', '2026', fmtEuro(1100), 'heute', fmtEuro(1150)])
+})

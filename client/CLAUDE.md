@@ -115,6 +115,16 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   `{ kind: 'section', section: 'rentArrears' }` (Cockpit zeigt „Alle Objekte“ über `showAll`, ohne die gemerkte Wahl).
   Eine neue Auswertung ist ein Eintrag `report` plus Baustein in `REPORT_VIEWS` ([reportViews.tsx](src/reportViews.tsx)),
   der sein eigenes Seitenfenster zeichnet; ohne Gruppe unter „Neue Auswertungen“, das ohne Eintrag fehlt.
+- **Miete im Verlauf** (#1107, [RentHistoryDrawer.tsx](src/components/RentHistoryDrawer.tsx), Texte und Zeilen in
+  [rentHistoryView.ts](src/rentHistoryView.ts)): Baustein `rentHistory` in `REPORT_VIEWS`, Kachel unter „Wo ist Luft bei
+  der Miete?“ (ab einem Mietverhältnis). Lädt `GET /api/rent-history` (Server: server/src/CLAUDE.md), rechnet nichts:
+  Linien je Wohnung der Kaltmiete je m² (`Chart` `line`; eine Lücke ist `null`, die Linie bricht ab, kein Punkt, keine
+  Zahl), darunter eine Tabelle (`stacked`, je Stichtag Miete, je m², Mieter; Lücke leer, nie 0; letzte Änderung; Zeilen
+  „Abstand je m²“ für Wohnungen und Zimmer getrennt). Sie ist zugleich die Tabelle des Diagramms (`table` an `Chart`, wie
+  #1100), damit keine zweite dasteht. Spaltenkopf das Jahr (`columnHead`), Beschriftung der Zelle der Tag (`columnLabel`).
+  Im Druck nur die letzten fünf Jahre und heute (`printedReport`, mit Satz): Die Prüfung der Druckbreite misst auch ein
+  Blatt quer an 186 mm, zehn Jahre ragten hinaus. Drucken als Portal (`print-rent-history` in tenant-overview.css, A4 quer, Fall
+  `miete-im-verlauf` in scripts/print-width-views.mjs), CSV vom Server. Primärknopf „Drucken“ (Ausnahme in S16).
 - **Text-Regeln** (#991, Schritt 7, Konzept Abschnitt 4): Der Satz direkt unter der Überschrift einer Karte ist eine
   Zeile, höchstens 140 Zeichen Text (Wächter S37 in uiRules.test.ts, gemessen ohne `{…}` und ohne den Inhalt eines ⓘ).
   Was darüber hinaus erklärt, steht hinter ⓘ ([InfoTip.tsx](src/components/InfoTip.tsx)), darunter in der Karte oder im
@@ -1816,7 +1826,8 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   nehmen sie mit (scripts/CLAUDE.md). Wer einen Baustein ändert oder einen neuen baut, ergänzt ihn dort.
 - **Grafiken** (#801, E29): Für Grafiken gibt es nur den Baustein [components/Chart.tsx](src/components/Chart.tsx), ein
   eigenes SVG ohne Bibliothek: Balken gruppiert oder gestapelt (`kind` `grouped`/`stacked`) und Linie (`line`), Werte in
-  Cent, Achse über `format` (Vorgabe `fmtEuro`). Darunter steht **immer** eine Tabelle derselben Zahlen (`stacked`, gestapelt
+  Cent; `null` ist eine Lücke (#1107: Linie bricht ab, kein Punkt, kein Balken, leere Zelle), keine 0. Achse über `format`
+  (Vorgabe `fmtEuro`). Darunter steht **immer** eine Tabelle derselben Zahlen (`stacked`, gestapelt
   mit Summenspalte); sie trägt die Aussage für Vorleser, Druck und schmale Bildschirme, das SVG hat `role="img"` mit Titel
   und kurzer Zusammenfassung. Farben nur `--chart-1` bis `--chart-4` (hell und dunkel, S6 rechnet 3:1 gegen die Karte),
   Achsen und Balken `crispEdges`, gedruckt hell wie alles. Lange Beschriftungen kürzt `fitLabel` (voller Text im

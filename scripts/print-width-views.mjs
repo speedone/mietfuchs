@@ -677,6 +677,35 @@ export const PRINT_VIEWS = [
     },
   },
   {
+    name: 'miete-im-verlauf',
+    label: 'Miete im Verlauf, A4 quer (Seite Auswertungen)',
+    // #1107: je Stichtag eine Spalte, im Druck die letzten fünf Jahre und heute (angelegt ab 2016, gekürzt mit Satz), Beträge im Tausenderbereich mit €/m², Mieter
+    // und dem langen Wort als Name einer Wohnung, dazu die Zeile „Abstand je m²“ mit ihrem Satz. Eigenes Objekt, damit
+    // Lindenweg bleibt, wie es ist.
+    landscape: true,
+    async setup(api, ids) {
+      const house = await createHouse(api, {
+        name: 'Mietweg 9', address: 'Mietweg 9, 12345 Musterstadt', flats: [
+          { name: `Wohnung ${LONG_WORD}`, areaM2: 112.5, floor: 'EG', tenant: 'Familie Becker-Schmidt', start: '2016-01-01', prepay: 25000, rent: 128000 },
+          { name: 'OG', areaM2: 74, floor: '1. OG', tenant: 'Merve Aksoy', start: '2016-01-01', prepay: 20000, rent: 69500 },
+          { name: 'DG', areaM2: 58, floor: 'DG', tenant: 'Paul Richter', start: '2016-01-01', prepay: 18000, rent: 61000 },
+        ],
+      })
+      ids.mieteVerlauf = house.id
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.mieteVerlauf, 'Mietweg 9')
+      await navigate(page, 'Auswertungen')
+      const tile = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Miete im Verlauf', level: 3 }) })
+      await clickButton(tile, /^Ansehen/, 'Knopf „Ansehen“ an der Kachel „Miete im Verlauf“')
+      const sheet = await drawer(page, 'Miete im Verlauf')
+      await shown(sheet.locator('table').first(), 'Tabelle im Fenster „Miete im Verlauf“')
+      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await untilPrinted(page, 'Miete im Verlauf')
+      await attached(page.locator('.rent-history-print'), 'Blatt „Miete im Verlauf“ im Dokument')
+    },
+  },
+  {
     name: 'ergebnis-je-mieter',
     label: 'Ergebnis je Mieter, dieses Objekt (Seite Abrechnung, „Mehr“)',
     // Ein eigenes Objekt mit sehr langem Namen, langen Namen von Mieter und Wohnung (ein Wort ohne Trennstelle), einer
