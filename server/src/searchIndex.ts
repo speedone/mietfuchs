@@ -59,13 +59,14 @@ export async function readSearchIndex(db: Database, uploadDir: string): Promise<
   let records: SearchIndex
   if (key !== null && kept?.key === key) records = kept.index
   else {
-    // Die Wohnungen aus dem Bestand nennen beim Schaden die Wohnung; der Eintrag hängt ohnehin am Bestandsobjekt.
-    records = buildSearchIndex({ ...NONE, properties, units: stock.units, documents: await allDocuments(db), damages: await listDamagesOfAll(db) })
+    // Die Wohnungen aus dem Bestand nennen beim Schaden die Wohnung; der Eintrag hängt ohnehin am Bestandsobjekt. Objekte und
+    // Wohnungen selbst stehen nur im Teil `stock` (#1120).
+    records = buildSearchIndex({ ...NONE, lookupOnly: true, properties, units: stock.units, documents: await allDocuments(db), damages: await listDamagesOfAll(db) })
     // Erst nach dem Lesen nachsehen: Hat sich inzwischen etwas geändert (ein Schreiben im selben Vorgang), wird nicht gemerkt.
     if (key !== null && recordsKey(db) === key) keptRecords.set(stock, { key, index: records })
   }
 
   // Ein Beleg an einer Position gehört zu deren Objekt: dafür die Kosten aus dem Bestand, nur zum Nachschlagen.
-  const uploads = buildSearchIndex({ ...NONE, properties, invoiceItems: stock.costItems, uploads: describeFolder(uploadDir, await uploadRows(db)) })
+  const uploads = buildSearchIndex({ ...NONE, lookupOnly: true, properties, invoiceItems: stock.costItems, uploads: describeFolder(uploadDir, await uploadRows(db)) })
   return { stock: stockPart, records, uploads }
 }

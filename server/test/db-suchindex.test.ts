@@ -12,7 +12,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { OpenedDatabase } from '../src/db/open.ts'
-import { createEntity } from '../src/db/repository.ts'
+import { createEntity, createProperty } from '../src/db/repository.ts'
 import { insertDamage } from '../src/db/damages.ts'
 import { insertReminder } from '../src/db/customReminders.ts'
 import { readSearchIndex } from '../src/searchIndex.ts'
@@ -115,5 +115,28 @@ test('Suchindex: ein Schaden an einer Wohnung nennt die Wohnung und ist über ih
     })
     assert.equal(hits.length, 1, 'über den Namen der Wohnung zu finden')
     assert.match(hits[0]?.detail ?? '', /Schaden · EG/)
+  })
+})
+
+// #1120: Die Teile für Dokumente/Schäden und Belege bekommen Objekte und Wohnungen nur zum Nachschlagen. Vorher machte
+// jeder Teil daraus eigene Treffer: jedes Objekt dreifach, jede Wohnung doppelt.
+test('Suchindex: jedes Objekt und jede Wohnung genau einmal unter den Treffern, der Schaden nennt seine Wohnung', async () => {
+  await withDatabase(async (opened, uploadDir) => {
+    await opened.write(async (db) => {
+      await createProperty(db, 'rosenhof', { name: 'Rosenhof 4', kind: 'mfh' })
+      await createEntity(db, 'units', 'u2', { propertyId: 'objekt-1', name: 'Dachgeschoss Lindenblick', areaM2: 40, participates: true })
+      await insertDamage(db, 'd1', 'objekt-1', { unitId: 'u2', title: 'Riss in der Wand', noticedOn: '2025-04-01' }, '2025-04-02')
+    })
+    const groups = await opened.read(async (db) => {
+      const parts = await readSearchIndex(db, uploadDir)
+      const all = [parts.stock, parts.records, parts.uploads]
+      return { lindenblick: runSearch(all, 'Lindenblick').groups, property: runSearch(all, 'Rosenhof').groups, riss: runSearch(all, 'Riss').groups }
+    })
+    const units = groups.lindenblick.find((g) => g.kind === 'unit') ?? assert.fail('keine Wohnung')
+    assert.equal(units.total, 1, 'die Wohnung genau einmal')
+    const properties = groups.property.find((g) => g.kind === 'property') ?? assert.fail('kein Objekt')
+    assert.equal(properties.total, 1, 'das Objekt genau einmal')
+    const damage = groups.riss.find((g) => g.kind === 'damage')?.hits[0] ?? assert.fail('kein Schaden')
+    assert.match(damage.detail ?? '', /Dachgeschoss Lindenblick/)
   })
 })
