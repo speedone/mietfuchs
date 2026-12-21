@@ -1,0 +1,91 @@
+// Schreiben an den Mieter zu einer Forderung und Zahlungserinnerung dazu (#1071), ohne DOM (claimLetter.test.ts).
+// Gezeichnet in components/RentLetter.tsx (Art `claims`), mit Briefkopf, Briefpapier und Druckweg der Zahlungserinnerung
+// zur Miete (rentLetter.ts, #696), deren Rahmen (`frameOf`), Ort (`whereOf`) und QR-Code (`reminderQr`) dieser Brief nimmt.
+//
+// **Keine Rechnung.** Betrag, Gezahltes und Offenes je Forderung kommen vom Server (server/src/tenantClaims.ts,
+// `TenantClaimView`); hier wird nur zusammengezählt, was gedruckt wird.
+//
+// **Keine Rechtsfolgen.** Wie die Erinnerung zur Miete nennt der Brief, was offen ist, und bittet um Zahlung bis zu einem
+// Tag, den der Vermieter wählt: keine Norm, kein Verzug (§ 286 BGB prüft Mietfuchs nicht), keine Zinsen, keine Kündigung,
+// keine Mahnstufe, kein Gericht; kein „ich“ oder „wir“. Ob die Forderung besteht und in welcher Höhe, entscheidet der
+// Vermieter; Mietfuchs schreibt nur auf, was eingetragen ist. Nichts wird gespeichert, der Zusatz gilt nur für den Druck.
+// Raum für Raten (#1036): eine Ratenvereinbarung über eine Forderung gibt es noch nicht, der Brief kennt deshalb keine.
+import { formatIban, normalizeIban } from '../../shared/iban.ts'
+import { fmtDate, fmtEuro } from './api'
+import { frameOf, reminderQr, whereOf, type Frame, type LetterInput } from './rentLetter'
+import type { PaymentQrData } from './paymentQr'
+import type { TenantClaimView } from './types'
+import { CLAIM_REMINDER_NO_SUSPENSION } from './upcomingView'
+
+export type ClaimLetterMode = 'statement' | 'reminder'
+export type ClaimLetter = Frame & {
+  subject: string
+  intro: string
+  rows: { key: string; label: string; amount: string; paid: string | null; open: string }[]
+  total: string
+  payment: string
+  qr: PaymentQrData | null
+  extra: string[]
+  closing: string
+}
+type ClaimLetterInput = Pick<LetterInput, 'tenancy' | 'property' | 'unit' | 'units' | 'landlord' | 'today'> & {
+  mode: ClaimLetterMode
+  claims: readonly TenantClaimView[]
+  payBy: string
+  extra: string
+  qr: boolean
+}
+
+// Was ein Brief fordern kann: offen über 0 und nicht durch eine Abrechnung abgelöst, nur dieses Mietverhältnis; die
+// Forderung, an deren Zeile der Knopf stand, zuerst.
+export function claimLetterChoices(claims: readonly TenantClaimView[], tenancyId: string, first: string): TenantClaimView[] {
+  const open = claims.filter((c) => c.tenancyId === tenancyId && c.openCents > 0 && !c.superseded)
+  return [...open.filter((c) => c.designation === first), ...open.filter((c) => c.designation !== first)]
+}
+
+export function claimLetter(i: ClaimLetterInput): ClaimLetter {
+  const unitName = i.claims[0]?.unitName ?? ''
+  const where = whereOf(unitName, i.property, i.unit, i.units)
+  const one = i.claims.length === 1
+  const totalCents = i.claims.reduce((s, c) => s + c.openCents, 0)
+  const total = fmtEuro(totalCents)
+  const name = i.landlord.landlordName.trim()
+  const iban = normalizeIban(i.landlord.iban)
+  // Derselbe Zweck im Satz und im QR-Code.
+  const purpose = unitName.trim() !== '' && unitName !== '-' ? `Forderung, ${unitName.trim()}` : 'Forderung'
+  const what = one ? (i.claims[0]?.label ?? 'Forderung') : 'Forderungen aus dem Mietverhältnis'
+  const forWhere = where ? ` für ${where}` : ''
+  const stand = `mit Stand vom ${fmtDate(i.today)}`
+  return {
+    ...frameOf(i),
+    subject: `${i.mode === 'reminder' ? 'Zahlungserinnerung' : 'Forderung'}: ${what}${where ? `\n${where}` : ''}`,
+    intro: i.mode === 'reminder'
+      ? `aus dem Mietverhältnis${forWhere} ${one ? `ist ${stand} die folgende Forderung noch offen:` : `sind ${stand} die folgenden Forderungen noch offen:`}`
+      : `aus dem Mietverhältnis${forWhere} ${one ? `ist ${stand} die folgende Forderung offen:` : `sind ${stand} die folgenden Forderungen offen:`}`,
+    rows: i.claims.map((c) => ({
+      key: c.designation,
+      label: c.label,
+      amount: fmtEuro(c.amountCents),
+      paid: c.payments.length === 0 ? null : c.payments.map((p) => `${fmtEuro(p.cents)} am ${fmtDate(p.date)}${p.fromDeposit ? ' (mit der Kaution verrechnet)' : ''}`).join(', '),
+      open: fmtEuro(c.openCents),
+    })),
+    total,
+    payment: iban !== ''
+      ? `Bitte überweisen Sie den offenen Betrag von ${total} bis zum ${fmtDate(i.payBy)} auf das Konto mit der IBAN ${formatIban(iban)}${name ? ` (${name})` : ''}. Geben Sie als Verwendungszweck bitte „${purpose}“ an.`
+      : `Bitte zahlen Sie den offenen Betrag von ${total} bis zum ${fmtDate(i.payBy)}. Geben Sie dabei bitte „${purpose}“ an.`,
+    qr: i.qr ? reminderQr(i.landlord, totalCents, purpose) : null,
+    extra: i.extra.split(/\n\s*\n/).map((p) => p.trim()).filter((p) => p !== ''),
+    closing: i.mode === 'reminder'
+      ? 'Haben Sie den Betrag in den letzten Tagen schon gezahlt, ist dieses Schreiben damit erledigt. Fehlt hier eine Zahlung, geben Sie bitte kurz Bescheid.'
+      : 'Haben Sie Fragen zu dieser Aufstellung oder fehlt hier eine Zahlung, geben Sie bitte kurz Bescheid.',
+  }
+}
+
+// Hinweis im Druckfenster, nicht im Brief: das früheste Ende nach § 548 BGB unter den gewählten Forderungen.
+export function claimLimitationNotice(claims: readonly TenantClaimView[], _today: string): string | null {
+  const dated = claims.flatMap((c) => (c.limitation && c.limitation.rule !== 'regular' && c.limitation.returnUntil ? [{ c, until: c.limitation.returnUntil }] : []))
+    .sort((a, b) => (a.until < b.until ? -1 : a.until > b.until ? 1 : 0))
+  const first = dated[0]
+  if (!first) return null
+  return `Die Verjährung nach § 548 Abs. 1 BGB endet für „${first.c.label}“ mit Ablauf des ${fmtDate(first.until)}${first.c.limitation?.rule === 'either' ? ', wenn die Forderung den Zustand der Wohnung betrifft' : ''}. ${CLAIM_REMINDER_NO_SUSPENSION.replace('Eine Zahlungserinnerung hemmt', 'Ein Schreiben oder eine Zahlungserinnerung hemmt')}`
+}

@@ -890,6 +890,11 @@ export type UpcomingDeadline =
   // `plantId`/`plantName`: die Rechnung H der getrennten Heizkostenabrechnung dieser Anlage (`period` ist dann die
   // Heizperiode; Durchsicht Recht S1-7, R4), sonst die Rechnung der Abrechnung des Objekts.
   | { kind: 'invoiceDue'; id: string; date: string; period: PeriodKey; label: string; tenancyId: string; tenantName: string; warning: boolean; plantId?: string; plantName?: string }
+  // Verjährung einer offenen Forderung gegen den Mieter nach § 548 Abs. 1 BGB (#1071): `date` ist das Ende
+  // (`ClaimLimitation.returnUntil`), gerechnet ab dem Tag der Rückgabe oder dem Mietende (`returnBasis`). `either`: Ob die
+  // Forderung den Zustand der Wohnung betrifft, entscheidet der Einzelfall (Kleinreparatur, Sonstiges). `label` nennt Art,
+  // Grund und Tag, wie im Mietkonto; im Kalender nur mit Namen.
+  | { kind: 'claimLimitation'; id: string; date: string; tenancyId: string; unitName: string; tenantName: string; label: string; designation: string; openCents: number; rule: 'return' | 'either'; returnBasis: 'returned' | 'end' }
 export type UpcomingDeadlineKind = UpcomingDeadline['kind']
 // `today` ist der Tag des Servers (NKA_TEST_TODAY in Tests), `until` das Ende des Fensters für Abrechnungs- und
 // Einwendungsfrist; die Oberfläche rechnet „in N Tagen“ gegen `today`, damit Server und Anzeige denselben Tag meinen.

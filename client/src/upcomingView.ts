@@ -29,6 +29,10 @@ import { dutyBundleCount, dutyBundleKey, type DutyItem } from '../../shared/duty
 export const DEPOSIT_ACQUIRER_ACTION = 'abrechnen oder dem Erwerber übergeben'
 export const DEPOSIT_ACQUIRER_TEXT = 'Ist der Mieter tatsächlich ausgezogen, bevor der Erwerber im Grundbuch eingetragen wurde, rechnen Sie die Kaution selbst ab. Wohnt er weiter, übergeben Sie sie dem Erwerber und belegen Sie die Übergabe; erhält der Mieter sie von ihm nicht, haften Sie weiter (§ 566a BGB; BGH, Urteil vom 04.04.2007, VIII ZR 219/06, Leitsatz a).'
 
+// #1071: Eine Zahlungserinnerung oder ein Schreiben hemmt die Verjährung nicht; das tun nur die Schritte nach § 204 BGB
+// (Klage, Mahnbescheid …). Auch im Schreiben an den Mieter und im Lexikon.
+export const CLAIM_REMINDER_NO_SUSPENSION = 'Eine Zahlungserinnerung hemmt die Verjährung nicht (§ 204 BGB).'
+
 export type UpcomingLevel = 'overdue' | 'open' | 'info'
 const LEVEL_TEXT: Record<UpcomingLevel, string> = { overdue: 'abgelaufen', open: 'offen', info: 'zur Information' }
 
@@ -249,6 +253,21 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
         when: item.count === 1 ? `gemeldet am ${fmtDate(item.oldest)}` : `älteste vom ${fmtDate(item.oldest)}`,
         detail: 'Noch nicht erledigt. Ist es ein Mangel, ist die Miete gemindert, solange er besteht; kommen Sie mit der Beseitigung in Verzug, darf der Mieter ihn selbst beheben lassen und die Kosten verlangen. Erledigt tragen Sie die Meldung mit einer Arbeit oder direkt an der Meldung ein.',
         action: { label: 'Meldungen öffnen', tab: 'wartung', focus: { kind: 'requests' } },
+      })
+    }
+    case 'claimLimitation': {
+      // #1071: Ende der Verjährung nach § 548 Abs. 1 BGB; der Mieter nur im Text, kein Rat, wie zu handeln ist.
+      const rule = item.rule === 'return'
+        ? 'Ersatzansprüche wegen Veränderung oder Verschlechterung der Wohnung verjähren sechs Monate nach der Rückgabe (§ 548 Abs. 1 BGB).'
+        : 'Betrifft die Forderung den Zustand der Wohnung, verjährt sie sechs Monate nach der Rückgabe (§ 548 Abs. 1 BGB), sonst später (§§ 195, 199 BGB).'
+      const basis = item.returnBasis === 'end'
+        ? 'Gerechnet ab dem Mietende; wurde die Wohnung an einem anderen Tag zurückgegeben, tragen Sie ihn am Mietverhältnis ein.'
+        : 'Gerechnet ab dem eingetragenen Tag der Rückgabe.'
+      return row(overdue ? 'overdue' : 'open', {
+        title: `Forderung verjährt, ${item.unitName}`,
+        when: overdue ? `am ${date} abgelaufen` : `Ende am ${date} (${dueText(item.date, today)})`,
+        detail: `${item.label} gegen ${item.tenantName}, offen ${fmtEuro(item.openCents)}. ${rule} ${basis} ${CLAIM_REMINDER_NO_SUSPENSION}`,
+        action: { label: 'Forderung öffnen', tab: 'mietkonto', focus: { kind: 'section', section: 'tenantClaims' } },
       })
     }
     case 'custom': {

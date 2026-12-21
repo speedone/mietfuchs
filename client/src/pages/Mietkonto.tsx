@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ClaimLimitationNote } from '../components/ClaimLimitationNote'
 import { JUMP_HIGHLIGHT_MS } from '../components/ReceiptParts'
 import { useTabRevisit } from '../components/Tabs'
 import type { Damage, InstallmentPlanView, MarkPaidPlan, Payment, PaymentListItem, RentLedger, RentMonth, Settings, SettlementClaim, SettlementClaims, Tenancy, TenantClaims, Unit } from '../types'
@@ -48,6 +49,7 @@ import { localToday } from '../periodForm'
 import { fetchRatePayment, payableRate, type RateOrigin } from '../installmentPayment'
 import SettlementReminderDrawer from '../components/SettlementReminder'
 import RentLetterDrawer from '../components/RentLetterDrawer'
+import ClaimLetterDrawer from '../components/ClaimLetterDrawer'
 import { effectiveLandlord } from '../landlord'
 import { affectedText, createdText, emptyPlanText, MARK_PAID_EXPLAIN, markPaidBlocked as markPaidBlockedReason, markPaidRequest, markPaidStart, markPaidTenancyOptions, PAID_LATER_EXPLAIN, paidLaterLabel, unresolvedText, withPaidLater, type MarkPaidField, type MarkPaidValue } from '../markPaidForm'
 import { DEPOSIT_WAY } from '../../../shared/tenancyMenu.ts'
@@ -84,6 +86,8 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   const [settings, setSettings] = useState<Settings | null>(null)
   const [reminder, setReminder] = useState<SettlementClaim | null>(null)
   // Auszug des Mietkontos oder Zahlungserinnerung zur Miete für ein Mietverhältnis drucken (#696); die Zahlen holt das Fenster.
+  // #1071: Schreiben zu einer Forderung (Mietverhältnis und die Forderung der Zeile)
+  const [claimLetterFor, setClaimLetterFor] = useState<{ tenancyId: string; designation: string } | null>(null)
   const [letterFor, setLetterFor] = useState<{ tenancyId: string; start: 'statement' | 'reminder' } | null>(null)
   const [form, setForm] = useState<PaymentForm | null>(null)
   const [error, setError] = useState('')
@@ -154,7 +158,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   const claimsWanted = focus?.kind === 'section' && focus.section === 'settlementClaims'
   const [claimsJumped, setClaimsJumped] = useState(false)
   useEffect(() => { if (claimsWanted) setClaimsJumped(true) }, [claimsWanted])
-  const jumpAt = useSectionJump(focus, ['settlementClaims'], ledger !== null, onFocusDone)
+  const jumpAt = useSectionJump(focus, ['settlementClaims', 'tenantClaims'], ledger !== null, onFocusDone)
 
   // `fetchAll` wirft bei einem Fehler (useLoad, #758); `load` nach dem Speichern zeigt ihn als Satz über der Seite.
   const fetchAll = useCallback((signal: AbortSignal) => {
@@ -1229,6 +1233,16 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         ) : null
       })()}
 
+      {claimLetterFor && otherClaims && (() => {
+        const t = tenancies.find((x) => x.id === claimLetterFor.tenancyId)
+        return t ? (
+          <ClaimLetterDrawer key={`${claimLetterFor.tenancyId}-${claimLetterFor.designation}`} tenancy={t} first={claimLetterFor.designation} claims={otherClaims.claims}
+            property={property ?? null} unit={units.find((u) => u.id === t.unitId) ?? null} units={units} qrDefault={settings?.printPaymentQr === true}
+            landlord={effectiveLandlord(property ?? null, settings ?? { landlordName: '', iban: '', paymentDeadlineDays: 30, landlordAddress: '', landlordContact: '' })}
+            onClose={() => setClaimLetterFor(null)} />
+        ) : null
+      })()}
+
       {reminder && (() => {
         const t = tenancies.find((x) => x.id === reminder.tenancyId)
         return t ? (
@@ -1243,7 +1257,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         const stale = otherClaims.stale.filter((x) => x.date.startsWith(`${ledger.year}-`))
         if (shown.length === 0 && stale.length === 0) return null
         return (
-          <Card title="Sonstige Forderungen">
+          <Card title="Sonstige Forderungen" {...jumpAt('tenantClaims')}>
             <p className="muted">{OTHER_CLAIMS_INTRO}</p>
             {!payments.some((p) => p.kind === 'rent' && p.amountCents > 0 && !p.fromDeposit) && <p className="muted">{NO_LEDGER_TEXT}</p>}
             {shown.length > 0 && (
@@ -1258,10 +1272,11 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                     return (
                       <tr key={`${c.tenancyId}|${c.designation}`}>
                         <td data-label="Mietverhältnis">{c.tenantName} <span className="muted">· {c.unitName}</span></td>
-                        <td data-label="Forderung">{c.label}{v.paid && <><br /><span className="muted">{v.paid}</span></>}{c.superseded && <><br /><span className="muted">{SUPERSEDED_TEXT}</span></>}</td>
+                        <td data-label="Forderung">{c.label}{v.paid && <><br /><span className="muted">{v.paid}</span></>}{c.superseded && <><br /><span className="muted">{SUPERSEDED_TEXT}</span></>}<ClaimLimitationNote limitation={c.limitation} today={localToday()} /></td>
                         <td className="num" data-label="Betrag">{v.amount}</td>
                         <td data-label="Stand"><span className={`badge${v.badge.tone === 'red' ? ' red' : v.badge.tone === 'green' ? ' green' : ''}`}>{v.badge.text}</span></td>
-                        <td data-label={pay || c.claimId ? 'Aktionen' : undefined}>
+                        <td data-label={pay || c.claimId || c.openCents > 0 ? 'Aktionen' : undefined}>
+                          {c.openCents > 0 && !c.superseded && <><button type="button" className="btn small secondary" onClick={() => setClaimLetterFor({ tenancyId: c.tenancyId, designation: c.designation })}>Schreiben drucken …<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>{' '}</>}
                           {pay && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => { formErrors.clear(); setForm(pay) }}>{c.openCents < 0 ? 'Erstattung anlegen' : 'Zahlung anlegen'}<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>}
                           {c.claimId !== undefined && (() => {
                             const id = c.claimId

@@ -82,3 +82,27 @@ test('„+ Forderung anlegen“: ohne Mietkonto steht auch der Mietrückstand zu
   await waitFor(() => expect(sent.some((r) => r.method === 'POST' && r.url.startsWith('/api/tenant-claims'))).toBe(true), SLOW)
   expect(sent.find((r) => r.method === 'POST')?.body).toMatchObject({ tenancyId: 't1', kind: 'damage', amountCents: 25000, reason: 'Brandfleck', taxable: true })
 })
+
+// #1071: Verjährung an der Zeile und „Schreiben drucken …“
+test('Verjährung steht an der Forderung; „Schreiben drucken …“ öffnet das Fenster mit Vorschau, Wahl der Art und Hinweis zu § 204 BGB', async () => {
+  const limited: TenantClaims = { ...CLAIMS, claims: CLAIMS.claims.map((c) => ({ ...c, limitation: { rule: 'return' as const, returnFrom: `${YEAR}-06-30`, returnBasis: 'end' as const, returnUntil: `${YEAR}-12-30`, regularUntil: null } })) }
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const path = url.split('?')[0] ?? url
+    const responses: Record<string, unknown> = { '/api/properties': PROPERTIES, '/api/tenancies': [TENANCY], '/api/units': UNITS, '/api/payments': [], '/api/tenant-claims': limited,
+      '/api/settings': { landlordName: 'Petra Vermieterin', landlordAddress: 'Gartenweg 3, 54321 Beispielstadt', landlordContact: '', iban: 'DE02120300000000202051', paymentDeadlineDays: 30 } }
+    const body = (init?.method ?? 'GET') !== 'GET' ? { id: 'neu' } : path.startsWith('/api/rentledger/') ? LEDGER : responses[path] ?? []
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+  })
+  page()
+  expect(await screen.findByText(new RegExp(`Verjährungsfrist am 30\\.12\\.${YEAR} abgelaufen|Verjährt mit Ablauf des 30\\.12\\.${YEAR}`), {}, SLOW)).toBeTruthy()
+  fireEvent.click(screen.getAllByRole('button').find((b) => b.textContent?.startsWith('Schreiben drucken … für Becker')) ?? expect.fail('Knopf fehlt'))
+  const dialog = await screen.findByRole('dialog', { name: /Schreiben zur Forderung: Becker/ }, SLOW)
+  expect(shownText(selectIn(dialog, 'Was drucken?'))).toBe('Schreiben zur Forderung')
+  const preview = within(dialog).getByRole('region', { name: 'Vorschau' })
+  expect(within(preview).getByText(/^Forderung: Schlüssel: Haustürschlüssel verloren/)).toBeTruthy()
+  expect(within(dialog).getByText(/hemmt die Verjährung nicht \(§ 204 BGB\)/)).toBeTruthy()
+  fireEvent.change(selectIn(dialog, 'Was drucken?'), { target: { value: 'reminder' } })
+  expect(shownText(selectIn(dialog, 'Was drucken?'))).toBe('Zahlungserinnerung')
+  expect(within(preview).getByText(/^Zahlungserinnerung: Schlüssel/)).toBeTruthy()
+  expect(sent).toEqual([])
+})

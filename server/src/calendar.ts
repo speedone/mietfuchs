@@ -153,6 +153,19 @@ function wordingOf(item: UpcomingDeadline): Wording | null {
         details: [`Eigener Termin${item.repeatMonths ? `, wiederholt sich ${item.repeatMonths === 1 ? 'jeden Monat' : `alle ${item.repeatMonths} Monate`}` : ''}.`],
         personal: item.note ? [item.note] : [],
       }
+    // #1071: Titel mit der Wohnung, Art und Grund der Forderung und der Mieter nur mit Namen (Grund ist freier Text).
+    case 'claimLimitation':
+      return {
+        title: `Forderung verjährt, ${item.unitName}`,
+        details: [
+          item.rule === 'return'
+            ? 'Ersatzansprüche wegen Veränderung oder Verschlechterung der Wohnung verjähren sechs Monate nach der Rückgabe (§ 548 Abs. 1 BGB).'
+            : 'Betrifft die Forderung den Zustand der Wohnung, verjährt sie sechs Monate nach der Rückgabe (§ 548 Abs. 1 BGB), sonst später (§§ 195, 199 BGB).',
+          item.returnBasis === 'end' ? 'Gerechnet ab dem Mietende; ein anderer Tag der Rückgabe steht beim Mietverhältnis.' : 'Gerechnet ab dem eingetragenen Tag der Rückgabe.',
+          'Eine Zahlungserinnerung hemmt die Verjährung nicht (§ 204 BGB).',
+        ],
+        personal: [`Mieter: ${item.tenantName}`, `Forderung: ${item.label}`],
+      }
     // Kein Termin, nur die Bitte um das Datum der letzten Prüfung (Durchsicht S1); die Route schickt sie nicht einmal.
     case 'dutiesMissingDate':
     // Offene Meldungen haben keinen Termin (#893, E9); die Route schickt sie nicht.

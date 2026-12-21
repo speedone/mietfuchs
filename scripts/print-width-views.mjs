@@ -1,6 +1,6 @@
 // Die übrigen Druckansichten für die Prüfung der Druckbreite (#647): Ableseformular, Kaution, Mieterhöhung, monatliche
 // Verbrauchsinformation, CO₂-Blatt, E-Rechnung, getrennte Heizkostenabrechnung, Ableseergebnis, Steuer, die Übersicht
-// „Ergebnis je Mieter“ (dieses Objekt und alle Objekte), der Überschuss je Jahr (#1100), Leerstand und Mietausfall (#1108) und die Zahlungserinnerung (#763). Die Seite
+// „Ergebnis je Mieter“ (dieses Objekt und alle Objekte), der Überschuss je Jahr (#1100), Leerstand und Mietausfall (#1108), die Zahlungserinnerung (#763) und das Schreiben zu Forderungen (#1071). Die Seite
 // Abrechnung prüft print-width-check.mjs selbst; hier stehen nur die Wege zu den anderen Blättern.
 //
 // Je Ansicht:
@@ -419,6 +419,34 @@ export const PRINT_VIEWS = [
       await clickButton(window, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
       await untilPrinted(page, 'Zahlungserinnerung')
       await attached(page.locator('.rent-letter-print .letter'), 'Brief der Zahlungserinnerung im Dokument')
+    },
+  },
+  {
+    name: 'forderung-schreiben',
+    label: 'Mietkonto, Schreiben zu Forderungen gegen den Mieter (#1071)',
+    // Zwei Forderungen gegen Anna Becker, der Grund der ersten mit dem langen Wort (Text aus einer Eingabe in der
+    // Spalte „Forderung“), dazu ein freier Zusatz; gedruckt wird die Zahlungserinnerung über beide.
+    async setup(api, ids) {
+      /** @type {any[]} */
+      const tenancies = await api.get(`/api/tenancies?property=${ids.haus}`)
+      const becker = tenancies.find((t) => t.tenantName === 'Anna Becker')
+      if (!becker) throw new Error('Mietverhältnis „Anna Becker“ fehlt im Beispielbestand')
+      const day = `${new Date().getFullYear()}-01-15`
+      await api.post(`/api/tenant-claims?property=${ids.haus}`, { tenancyId: becker.id, kind: 'damage', date: day, amountCents: 48000, reason: `Brandfleck ${LONG_WORD}` })
+      await api.post(`/api/tenant-claims?property=${ids.haus}`, { tenancyId: becker.id, kind: 'key', date: day, amountCents: 9000, reason: 'Haustürschlüssel verloren' })
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.haus, 'Lindenweg 12')
+      await navigate(page, 'Mietkonto')
+      const card = await shown(page.locator('section.card', { has: page.locator('h2', { hasText: 'Sonstige Forderungen' }) }), 'Karte „Sonstige Forderungen“')
+      await clickButton(card.locator('tr', { hasText: 'Brandfleck' }), 'Schreiben drucken', 'Knopf „Schreiben drucken …“')
+      const window = await drawer(page, 'Schreiben zur Forderung: Anna Becker')
+      await window.getByLabel('Was drucken?').selectOption('reminder')
+      await window.getByLabel('Schlüssel: Haustürschlüssel verloren', { exact: false }).check()
+      await window.getByLabel('Zusätzlicher Absatz').fill(`Zusatz ${LONG_WORD} aus dem Druckfenster.`)
+      await clickButton(window, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await untilPrinted(page, 'Zahlungserinnerung')
+      await attached(page.locator('.rent-letter-print .letter'), 'Schreiben zur Forderung im Dokument')
     },
   },
   {
