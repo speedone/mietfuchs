@@ -106,6 +106,15 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   unteren Leiste am Handy. Am Eingang die Zahl aus `useInboxCounts` ([useInboxCounts.ts](src/useInboxCounts.ts), dieselbe
   wie im Verweis der Seite Kosten und am Eingang, `inboxOpen`), in App.tsx außerhalb des Fragments, neu gefragt bei jedem
   Seitenwechsel und sobald ein Eintrag der Warteschlange fertig ist; Name für Vorleser „Eingang, 2 offen“.
+- **Seite „Auswertungen“** (#1099, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md,
+  [pages/Auswertungen.tsx](src/pages/Auswertungen.tsx)): ein Wegweiser im Jahresabschluss, rechnet und lädt nichts.
+  Kacheln aus dem Verzeichnis [reports.ts](src/reports.ts) (`REPORT_GROUPS`, `REPORTS`, `reportSections`): `link` springt
+  mit `target` und `focus` in die vorhandene Ansicht (Knopf „Zu {Seite · Reiter} →“, `whereOf`), `fits` lässt eine Kachel
+  weg oder nennt den Grund statt des Knopfs. Fenster öffnet das Sprungziel `{ kind: 'drawer', drawer }` (`useDrawerTarget`
+  in focus.ts; Stammdaten über die Knöpfe, Abrechnung über `TenantOverviewJump`), die Mietrückstände
+  `{ kind: 'section', section: 'rentArrears' }` (Cockpit zeigt „Alle Objekte“ über `showAll`, ohne die gemerkte Wahl).
+  Eine neue Auswertung ist ein Eintrag `report` plus Baustein in `REPORT_VIEWS` ([reportViews.tsx](src/reportViews.tsx)),
+  der sein eigenes Seitenfenster zeichnet; ohne Gruppe unter „Neue Auswertungen“, das ohne Eintrag fehlt.
 - **Text-Regeln** (#991, Schritt 7, Konzept Abschnitt 4): Der Satz direkt unter der Überschrift einer Karte ist eine
   Zeile, höchstens 140 Zeichen Text (Wächter S37 in uiRules.test.ts, gemessen ohne `{…}` und ohne den Inhalt eines ⓘ).
   Was darüber hinaus erklärt, steht hinter ⓘ ([InfoTip.tsx](src/components/InfoTip.tsx)), darunter in der Karte oder im

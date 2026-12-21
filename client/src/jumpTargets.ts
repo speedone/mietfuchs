@@ -4,7 +4,7 @@
 // man das Offene erledigt; „Anlegen“ öffnet das Formular. Wo es keine eindeutige Stelle gibt (der Eingang der Belege,
 // der Kostenvergleich, die Abrechnung als Ganzes), bleibt es bei der Seite. Ohne DOM prüfbar (jumpTargets.test.ts).
 import type { NoticeSubject } from './types'
-import type { JumpTarget } from './focus'
+import type { DrawerId, JumpTarget } from './focus'
 import { MISSING_LANDLORD_ADDRESS, MISSING_LANDLORD_NAME, MISSING_TAX_ID } from '../../shared/invoiceAddress.ts'
 
 export const NEW_UNIT_TARGET: JumpTarget = { kind: 'new', what: 'unit' }
@@ -19,6 +19,10 @@ export const HINTS_TARGET: JumpTarget = { kind: 'section', section: 'hints' }
 export const SENT_AT_TARGET: JumpTarget = { kind: 'section', section: 'sentAt' }
 // Die Karte der offenen Posten im Mietkonto (Bedienwege #991)
 export const SETTLEMENT_CLAIMS_TARGET: JumpTarget = { kind: 'section', section: 'settlementClaims' }
+// Die Karte „Mietrückstände“ im Cockpit „Alle Objekte“ (#1099)
+export const RENT_ARREARS_TARGET: JumpTarget = { kind: 'section', section: 'rentArrears' }
+// Die Fenster zum Ansehen (#1099, Seite „Auswertungen“)
+export const drawerTarget = (drawer: DrawerId): JumpTarget => ({ kind: 'drawer', drawer })
 // Die Kopfangaben der Anlage V stehen am Objekt, unter „Für die Steuer (Anlage V)“
 export const TAX_HEADER_TARGET: JumpTarget = { kind: 'property', part: 'tax' }
 export const LANDLORD_SETTINGS_TARGET: JumpTarget = { kind: 'section', section: 'landlord' }

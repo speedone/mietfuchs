@@ -1,0 +1,90 @@
+// Die Seite „Auswertungen“ (#1099): Kacheln nach Fragen, jede springt in eine vorhandene Ansicht. Geprüft wird die
+// Liste ohne DOM: Gruppen, Ziele, Sätze und was zum Bestand passt.
+import { expect, test } from 'vitest'
+import { REPORT_GROUPS, REPORTS, reportSections, whereOf, type ReportStock, type ReportView } from './reports'
+import { splitTarget } from './nav'
+
+const ONE: ReportStock = { activeProperties: 1, units: 3, tenancies: 2 }
+const MANY: ReportStock = { activeProperties: 3, units: 3, tenancies: 2 }
+const EMPTY: ReportStock = { activeProperties: 1, units: 0, tenancies: 0 }
+
+const ids = (stock: ReportStock) => reportSections(stock).map((s) => [s.id, s.tiles.map((t) => t.entry.id)])
+
+test('Gruppen in der Reihenfolge der Fragen, „Neue Auswertungen“ zuletzt und ohne Eintrag nicht zu sehen', () => {
+  expect(REPORT_GROUPS.map((g) => g.title)).toEqual([
+    'Was kostet mein Haus?', 'Was ergibt die Abrechnung?', 'Zahlen die Mieter?', 'Wo ist Luft bei der Miete?', 'Wie ist belegt?', 'Steuer', 'Neue Auswertungen',
+  ])
+  expect(ids(MANY)).toEqual([
+    ['kosten', ['costsOverview', 'costsByUnit']],
+    ['abrechnung', ['tenantResults', 'tenantResultsAll']],
+    ['zahlungen', ['rentArrears', 'payments', 'settlementClaims', 'deposits']],
+    ['miete', ['rentIncreases']],
+    ['belegung', ['occupancy', 'wasteReport']],
+    ['steuer', ['anlageV']],
+  ])
+})
+
+test('ein Objekt: ohne „Ergebnis aller Objekte“ und ohne die Rückstände aller Objekte; das Mietkonto zeigt sie', () => {
+  const tiles = reportSections(ONE).flatMap((s) => s.tiles.map((t) => t.entry.id))
+  expect(tiles).not.toContain('tenantResultsAll')
+  expect(tiles).not.toContain('rentArrears')
+  const payments = REPORTS.find((r) => r.id === 'payments')
+  expect(payments?.text).toMatch(/Rückst/)
+})
+
+test('archivierte Objekte zählen nicht: zwei Objekte, eines archiviert, ist wie eines', () => {
+  expect(ids({ ...MANY, activeProperties: 1 })).toEqual(ids(ONE))
+})
+
+test('ohne Wohnung oder Mietverhältnis nennt die Kachel den Grund statt eines Knopfs', () => {
+  const reasons = Object.fromEntries(reportSections(EMPTY).flatMap((s) => s.tiles.map((t) => [t.entry.id, t.reason])))
+  expect(reasons).toEqual({
+    costsOverview: null,
+    costsByUnit: 'Erst mit einer Wohnung in den Stammdaten.',
+    tenantResults: 'Erst mit einem Mietverhältnis.',
+    payments: 'Erst mit einem Mietverhältnis.',
+    settlementClaims: 'Erst mit einem Mietverhältnis.',
+    deposits: 'Erst mit einem Mietverhältnis.',
+    rentIncreases: 'Erst mit einem Mietverhältnis.',
+    occupancy: 'Erst mit einer Wohnung in den Stammdaten.',
+    wasteReport: 'Erst mit einer Wohnung in den Stammdaten.',
+    anlageV: null,
+  })
+  expect(reportSections(ONE).flatMap((s) => s.tiles).every((t) => t.reason === null)).toBe(true)
+})
+
+test('jedes Ziel ist gültig, die Fenster haben ihr Sprungziel, und der Ort steht als „Seite · Reiter“', () => {
+  for (const r of REPORTS) if (r.kind === 'link') expect(() => splitTarget(r.target), r.id).not.toThrow()
+  const link = (id: string) => {
+    const r = REPORTS.find((x) => x.id === id)
+    if (r?.kind !== 'link') return expect.fail(`${id} fehlt oder ist kein Sprung`)
+    return r
+  }
+  expect(whereOf(link('costsOverview'))).toBe('Kosten · Überblick & Vorjahr')
+  expect(whereOf(link('costsByUnit'))).toBe('Kosten · Kosten je Wohnung')
+  expect(whereOf(link('rentArrears'))).toBe('Cockpit · Alle Objekte')
+  expect(whereOf(link('deposits'))).toBe('Mietkonto · Kautionen')
+  expect(whereOf(link('anlageV'))).toBe('Steuer (Anlage V)')
+  expect(link('tenantResults').focus).toEqual({ kind: 'drawer', drawer: 'tenantOverview' })
+  expect(link('tenantResultsAll').focus).toEqual({ kind: 'drawer', drawer: 'tenantOverviewAll' })
+  expect(link('rentIncreases')).toMatchObject({ target: 'stammdaten:mietverhaeltnisse', focus: { kind: 'drawer', drawer: 'rentIncreaseOverview' } })
+  expect(link('occupancy')).toMatchObject({ target: 'stammdaten:wohnungen', focus: { kind: 'drawer', drawer: 'occupancy' } })
+  expect(link('wasteReport')).toMatchObject({ target: 'stammdaten:wohnungen', focus: { kind: 'drawer', drawer: 'wasteReport' } })
+  expect(link('settlementClaims').focus).toEqual({ kind: 'section', section: 'settlementClaims' })
+  expect(link('rentArrears')).toMatchObject({ target: 'cockpit', focus: { kind: 'section', section: 'rentArrears' } })
+})
+
+test('S37: ein Satz je Kachel, höchstens 140 Zeichen, ohne Geviertstrich; Kennungen eindeutig', () => {
+  for (const r of REPORTS) {
+    expect(r.text.length, r.id).toBeLessThanOrEqual(140)
+    expect(r.text, r.id).toMatch(/\.$/)
+    expect(`${r.title} ${r.text}`, r.id).not.toMatch(/—/)
+  }
+  expect(new Set(REPORTS.map((r) => r.id)).size).toBe(REPORTS.length)
+})
+
+test('eine neue Auswertung (Art „report“) erscheint unter „Neue Auswertungen“, eine Gruppe ohne Eintrag fehlt', () => {
+  const extra: ReportView<'probe'> = { kind: 'report', id: 'probe', group: 'neu', title: 'Probe', text: 'Eine Auswertung zum Ausprobieren.', view: 'probe' }
+  const sections = reportSections(ONE, [...REPORTS, extra])
+  expect(sections.at(-1)).toMatchObject({ id: 'neu', title: 'Neue Auswertungen', tiles: [{ entry: { id: 'probe' }, reason: null }] })
+})

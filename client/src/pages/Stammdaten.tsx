@@ -70,7 +70,7 @@ import { useTableView } from '../useTableView'
 import { tenancyTableSpec } from '../tenancyTable'
 import type { NavTarget } from '../nav'
 import HeatingCard from '../components/HeatingCard'
-import { focusOpener, useFocusTarget, useNewTarget, useScrollToFocus, useSectionJump, type FocusProps, type JumpTarget } from '../focus'
+import { focusOpener, useDrawerTarget, useFocusTarget, useNewTarget, useScrollToFocus, useSectionJump, type FocusProps, type JumpTarget } from '../focus'
 import { splitTenancies } from '../tenancyList'
 import { tenancyStamp } from '../../../shared/tenancyStamp.ts'
 import { ifUnchanged, isStale, staleText, useSeenRecord, type StaleFields } from '../staleRecord'
@@ -540,6 +540,9 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
     if (focus.back) { setOverviewReturn(true); setOverviewComparison(focus.back.comparison) }
     onFocusDone?.()
   }, [focus, tenancies, onFocusDone])
+  // #1099: „Mieterhöhungen im Überblick“ aus der Seite „Auswertungen“, nur mit einem Mietverhältnis wie der Knopf
+  const overviewButton = useRef<HTMLButtonElement>(null)
+  useDrawerTarget(focus, 'rentIncreaseOverview', tenancies.length > 0, () => { focusOpener(overviewButton.current); setOverviewOpen(true) }, onFocusDone)
   useNewTarget(focus, 'unit', true, () => { focusOpener(newUnitButton.current); newUnit() }, onFocusDone)
   useNewTarget(focus, 'tenancy', true, () => { if (units.length > 0) { focusOpener(newTenancyButton.current); newTenancy() } }, onFocusDone)
   // „Nutzung prüfen“, „Anteile eintragen“ (mehrere Wohnungen) und „Stammdaten prüfen“, „Anschrift eintragen“ (mehrere
@@ -1076,14 +1079,14 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
           <>
             {tab === 'wohnungen' && <button ref={newUnitButton} className="btn" onClick={newUnit}>+ Wohnung anlegen</button>}
             {/* Belegung (#886) und Müllmeldung (#964) gelten dem ganzen Reiter: oben rechts, sekundär (siebte Durchsicht) */}
-            {tab === 'wohnungen' && units.length > 0 && <OccupancyEntry />}
+            {tab === 'wohnungen' && units.length > 0 && <OccupancyEntry focus={focus} onFocusDone={onFocusDone} />}
             {/* Ohne Wohnung fehlt die Voraussetzung ganz: kein gesperrter Knopf, der Leerzustand führt hin (#991, wie Mietkonto) */}
             {tab === 'mietverhaeltnisse' && units.length > 0 && (
               <>
                 <button ref={newTenancyButton} className="btn" onClick={newTenancy}>+ Mietverhältnis anlegen</button>
                 <button className="btn secondary" onClick={() => setImportingTenancies(true)}>Mietverhältnisse einlesen</button>
                 {/* #1067: gilt dem ganzen Reiter, sekundär wie „Belegung ansehen“; nur mit einem Mietverhältnis */}
-                {tenancies.length > 0 && <button className="btn secondary" onClick={() => setOverviewOpen(true)}>Mieterhöhungen im Überblick</button>}
+                {tenancies.length > 0 && <button ref={overviewButton} className="btn secondary" onClick={() => setOverviewOpen(true)}>Mieterhöhungen im Überblick</button>}
               </>
             )}
             <div ref={setHeadSlot} className="contents" />

@@ -8,12 +8,12 @@ import type { GuidePage } from '../../shared/guides.ts'
 
 export type Tab =
   | 'cockpit' | 'zaehler' | 'kosten' | 'mietkonto'
-  | 'heizkosten' | 'abrechnung' | 'steuer'
+  | 'heizkosten' | 'abrechnung' | 'steuer' | 'auswertungen'
   | 'stammdaten' | 'unterlagen' | 'wartung' | 'eingang' | 'einstellungen' | 'hilfe'
 
 // Die Liniensymbole der Navigation: Kennung hier, die Grafik in components/NavIcon.tsx (eigene Zeichnung, kein Paket).
 export const NAV_ICONS = [
-  'gauge', 'inbox', 'meter', 'receipt', 'wallet', 'flame', 'letter', 'calculator', 'house', 'folder', 'wrench', 'gear', 'help',
+  'gauge', 'inbox', 'meter', 'receipt', 'wallet', 'flame', 'letter', 'calculator', 'chart', 'house', 'folder', 'wrench', 'gear', 'help',
   // Kein Eintrag der Navigation: der Knopf „Suchen …“ der globalen Suche (#1060) in Seitenleiste und Kopf am Handy
   'search',
 ] as const
@@ -47,6 +47,10 @@ export const NAV: NavGroup[] = [
       { id: 'heizkosten', label: 'Heizkosten', icon: 'flame' },
       { id: 'abrechnung', label: 'Abrechnung', icon: 'letter' },
       { id: 'steuer', label: 'Steuer (Anlage V)', icon: 'calculator' },
+      // Die Auswertungen (#1099): ein Wegweiser zu den Ansichten, die verstreut auf Kosten, Abrechnung, Mietkonto,
+      // Stammdaten, Steuer und Cockpit liegen. Im Jahresabschluss, weil man dort Bilanz zieht (Ergebnis, Steuer); die Seite
+      // rechnet nichts und ändert nichts, deshalb zuletzt, nach den Seiten, die etwas abschließen.
+      { id: 'auswertungen', label: 'Auswertungen', icon: 'chart' },
     ],
   },
   {

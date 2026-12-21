@@ -7,6 +7,7 @@ import TenantOverviewDrawer, { overviewPath, type OverviewScope } from './Tenant
 import TenantOverviewTable from './TenantOverviewTable'
 import MoreRow from './MoreRow'
 import { startPrint } from '../printJob'
+import { focusPageTitle, useDrawerTarget, type FocusProps } from '../focus'
 import { usePeriod } from '../period'
 import { useProperty } from '../property'
 import { effectiveLandlord } from '../landlord'
@@ -46,31 +47,50 @@ function OverviewPrinter({ view, onDone }: { view: OverviewView; onDone: () => v
   return createPortal(<OverviewSheet view={view} />, document.body)
 }
 
-// Ein Knopf, der die Übersicht öffnet. „Alle Objekte“ gibt es nur ab zwei Objekten.
-export function TenantOverviewLauncher({ settings, scope, label, className = 'btn secondary' }: { settings: Settings | null; scope: OverviewScope; label: string; className?: string }) {
-  const { properties, property } = useProperty()
+// Das offene Fenster samt Druck, für den Knopf und für den Sprung (#1099).
+function OpenOverview({ settings, scope, onClose }: { settings: Settings | null; scope: OverviewScope; onClose: () => void }) {
+  const { property } = useProperty()
   const { key, param } = usePeriod()
-  const [open, setOpen] = useState(false)
   const [printing, setPrinting] = useState<OverviewView | null>(null)
-  if (scope === 'all' && properties.length < 2) return null
   const args = { propertyId: property?.id, periodParam: param, year: startYearOf(key) }
   const landlord = settings ? effectiveLandlord(property, settings).landlordName : ''
   return (
     <>
-      <button className={className} onClick={() => setOpen(true)}>{label}</button>
-      {open && (
-        <TenantOverviewDrawer
-          scope={scope}
-          pathFor={(format, result) => overviewPath(scope, args, format, result)}
-          landlord={landlord}
-          propertyName={property?.name ?? ''}
-          onPrint={setPrinting}
-          onClose={() => setOpen(false)}
-        />
-      )}
+      <TenantOverviewDrawer
+        scope={scope}
+        pathFor={(format, result) => overviewPath(scope, args, format, result)}
+        landlord={landlord}
+        propertyName={property?.name ?? ''}
+        onPrint={setPrinting}
+        onClose={onClose}
+      />
       {printing && <OverviewPrinter view={printing} onDone={() => setPrinting(null)} />}
     </>
   )
+}
+
+// Ein Knopf, der die Übersicht öffnet. „Alle Objekte“ gibt es nur ab zwei Objekten.
+export function TenantOverviewLauncher({ settings, scope, label, className = 'btn secondary' }: { settings: Settings | null; scope: OverviewScope; label: string; className?: string }) {
+  const { properties } = useProperty()
+  const [open, setOpen] = useState(false)
+  if (scope === 'all' && properties.length < 2) return null
+  return (
+    <>
+      <button className={className} onClick={() => setOpen(true)}>{label}</button>
+      {open && <OpenOverview settings={settings} scope={scope} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+// Der Sprung aus der Seite „Auswertungen“ (#1099): Die Seite Abrechnung zeigt den Knopf nicht immer (nur mit Abrechnungen
+// im Zeitraum, „alle Objekte“ unter „Mehr“), deshalb öffnet der Sprung das Fenster selbst. Der Fokus steht vorher auf dem
+// Titel der Seite, dorthin kehrt er beim Schließen zurück. Die Kachel steht erst ab zwei nicht archivierten Objekten.
+export function TenantOverviewJump({ settings, focus, onFocusDone }: { settings: Settings | null } & FocusProps) {
+  const [scope, setScope] = useState<OverviewScope | null>(null)
+  const open = (s: OverviewScope) => () => { focusPageTitle(); setScope(s) }
+  useDrawerTarget(focus, 'tenantOverview', true, open('property'), onFocusDone)
+  useDrawerTarget(focus, 'tenantOverviewAll', true, open('all'), onFocusDone)
+  return scope && <OpenOverview settings={settings} scope={scope} onClose={() => setScope(null)} />
 }
 
 // Die Zeile unter „Mehr“: das Ergebnis aller Objekte, ab zwei Objekten. „Ergebnis je Mieter ansehen“ steht an der Karte

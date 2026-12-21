@@ -6,6 +6,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Seite „Auswertungen“ im Jahresabschluss: Die vorhandenen Auswertungen stehen als Kacheln nach Fragen geordnet („Was
+  kostet mein Haus?“, „Was ergibt die Abrechnung?“, „Zahlen die Mieter?“, „Wo ist Luft bei der Miete?“, „Wie ist
+  belegt?“, „Steuer“), jede mit einem Satz und einem Knopf, der in die Ansicht springt und ein Fenster wie „Ergebnis je
+  Mieter“, „Belegung“ oder „Mieterhöhungen im Überblick“ gleich öffnet. Was für Ihren Bestand nichts ergibt, fehlt
+  („Ergebnis aller Objekte“ bei einem Objekt) oder nennt, was noch fehlt
+  ([#1099](https://github.com/speedone/mietfuchs/issues/1099)).
+
 ## [0.27.0] – 2026-12-21
 
 ### Hinzugefügt

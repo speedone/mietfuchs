@@ -410,7 +410,7 @@ test('S9: Links im Fließtext sind unterstrichen', () => {
 test('S11: Seitentitel beginnt mit dem Namen in der Navigation', () => {
   const fileOf: Record<string, string> = {
     cockpit: 'Cockpit', zaehler: 'Zaehler', kosten: 'Kosten', eingang: 'Eingang',
-    mietkonto: 'Mietkonto', kontoauszug: 'Kontoauszug', heizkosten: 'Heizkosten', abrechnung: 'Abrechnung', uebersicht: 'Uebersicht', steuer: 'Steuer',
+    mietkonto: 'Mietkonto', kontoauszug: 'Kontoauszug', heizkosten: 'Heizkosten', abrechnung: 'Abrechnung', uebersicht: 'Uebersicht', steuer: 'Steuer', auswertungen: 'Auswertungen',
     stammdaten: 'Stammdaten', wartung: 'Wartung', unterlagen: 'Unterlagen', einstellungen: 'Einstellungen', verlauf: 'Verlauf', hilfe: 'Hilfe',
   }
   const wrong = NAV.flatMap((g) => g.items).flatMap((item) => {

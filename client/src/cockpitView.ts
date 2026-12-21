@@ -32,6 +32,8 @@ export type CockpitViewChoice = {
   choose: (view: CockpitView) => void
   // Das Cockpit des Objekts zeigen, ohne die gemerkte Wahl zu ändern (Sprung aus einer Zeile)
   showOwn: () => void
+  // Die Übersicht zeigen, ohne die gemerkte Wahl zu ändern (Sprung aus der Seite „Auswertungen“, #1099)
+  showAll: () => void
 }
 
 // Für App.tsx, oberhalb der Stelle, an der die Seiten je Objekt neu aufgestellt werden.
@@ -39,10 +41,11 @@ export function useCockpitView(propertyId: string | undefined): CockpitViewChoic
   const [view, setView] = useState<CockpitView>(readCockpitView)
   const choose = useCallback((v: CockpitView) => { writeCockpitView(v); setView(v) }, [])
   const showOwn = useCallback(() => setView('own'), [])
+  const showAll = useCallback(() => setView('all'), [])
   const before = useRef(propertyId)
   useEffect(() => {
     if (before.current !== undefined && propertyId !== undefined && before.current !== propertyId) setView('own')
     before.current = propertyId
   }, [propertyId])
-  return { view, choose, showOwn }
+  return { view, choose, showOwn, showAll }
 }

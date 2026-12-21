@@ -4,6 +4,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import type { AssessmentView, Property, RentLedger } from '../types'
 import type { NavTarget } from '../nav'
+import type { JumpProps } from '../focus'
 import { api, fmtDate, fmtEuro } from '../api'
 import { loadOpenAssessments } from '../assessment'
 import { useEvaluationQueue } from '../evaluationQueue'
@@ -29,7 +30,8 @@ const nameOf = (p: Property): string => `${p.name || 'Ohne Namen'}${p.archivedOn
 // Ein Objekt (und auf Wunsch einen Zeitraum) wechseln und auf eine Seite springen.
 type Go = (propertyId: string, name: string, tab: NavTarget, periodKey?: string, calendarYear?: number) => void
 
-export function ArrearsCard({ properties, currentId, onGo }: { properties: readonly Property[]; currentId: string | undefined; onGo: Go }) {
+// `jump`: Kennung und Hervorhebung als Sprungziel (#1099, aus der Seite „Auswertungen“)
+export function ArrearsCard({ properties, currentId, onGo, jump }: { properties: readonly Property[]; currentId: string | undefined; onGo: Go; jump?: JumpProps }) {
   const [rows, setRows] = useState<ArrearsRow[]>([])
   // Objekte, deren Mietkonto sich nicht laden ließ (Durchsicht Schritt 6, S3): Die übrigen bleiben stehen.
   const [failed, setFailed] = useState<string[]>([])
@@ -54,7 +56,7 @@ export function ArrearsCard({ properties, currentId, onGo }: { properties: reado
   }
   const { state, retry } = useLoad(load)
   return (
-    <Card title="Mietrückstände">
+    <Card title="Mietrückstände" {...jump}>
       <LoadGate state={state} retry={retry} what="die Mietkonten">
         <p className="muted">{arrearsTotalText(rows)} Gezählt ist, was heute fällig und noch offen ist, wie im Mietkonto {year}.</p>
         {failed.map((name) => <NoticeBox key={name} level="error" action={`Das Mietkonto von „${name}“ ließ sich nicht laden. Sein Rückstand fehlt hier.`} />)}
