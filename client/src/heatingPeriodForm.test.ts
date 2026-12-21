@@ -91,7 +91,7 @@ describe('Drei Wege, wenn der Messdienst anders abrechnet (Nutzerwunsch, BGH VII
   })
   test('Ohne Antwort zur Vorauszahlung bleibt Weg 1 die Vorgabe, mit Vorbehalt; bei getrennter Abrechnung keine Vorgabe unter den drei', () => {
     expect(heatingWays({ objectCalendar: true, separate: '' }).filter((w) => w.recommended).map((w) => w.id)).toEqual(['own'])
-    expect(heatingWays({ objectCalendar: true, separate: '' })[0]?.why).toMatch(/sofern Ihre Mieter eine einzige Vorauszahlung für alle Nebenkosten zahlen/)
+    expect(heatingWays({ objectCalendar: true, separate: '' })[0]?.why).toMatch(/sofern Ihre Mieter eine einzige Vorauszahlung für alle Betriebskosten zahlen/)
     // Laienprobe B14: das Beispiel nach dem Zeitraum des Objekts.
     expect(heatingWays({ objectCalendar: false, separate: '' })[0]?.example).toMatch(/des Zeitraums, in dem der 30\.04\.2026 liegt/)
     expect(heatingWays({ objectCalendar: true, separate: 'yes' }).some((w) => w.recommended)).toBe(false)
@@ -159,8 +159,8 @@ describe('#704: Wege zur getrennten Vorauszahlung je Anlage', () => {
     expect(separatePanelIntro({ separateOn: true, own: false, afterPeriodChange: false }).title).toBe('Vorauszahlung wieder zusammenführen')
     expect(separatePanelIntro({ separateOn: true, own: true, span: false, afterPeriodChange: false }).title).toBe('Vorauszahlung wieder zusammenführen')
     expect(separatePanelIntro({ separateOn: true, own: false, span: true, afterPeriodChange: false }).title).toBe('Getrennte Heizkostenabrechnung ausschalten')
-    expect(splitHint(plant({ periodStartMonth: null, separateSettlement: null }))).toBe('Zahlen Ihre Mieter laut Mietvertrag eine eigene Vorauszahlung für Heizung und Warmwasser neben der für die übrigen Nebenkosten? Mit „Vorauszahlung aufteilen“ führt Mietfuchs beide getrennt, und die Abrechnung weist sie getrennt aus.')
-    expect(splitHint(plant({ periodStartMonth: null, separateSettlement: true }))).toBe('Die Vorauszahlung ist aufgeteilt in Heizung und übrige Nebenkosten. Mit „Vorauszahlung aufteilen“ ändern Sie die Aufteilung, etwa für ein Mietverhältnis, dem die Heizvorauszahlung fehlt.')
+    expect(splitHint(plant({ periodStartMonth: null, separateSettlement: null }))).toBe('Zahlen Ihre Mieter laut Mietvertrag eine eigene Vorauszahlung für Heizung und Warmwasser neben der für die übrigen Betriebskosten? Mit „Vorauszahlung aufteilen“ führt Mietfuchs beide getrennt, und die Abrechnung weist sie getrennt aus.')
+    expect(splitHint(plant({ periodStartMonth: null, separateSettlement: true }))).toBe('Die Vorauszahlung ist aufgeteilt in Heizung und übrige Betriebskosten. Mit „Vorauszahlung aufteilen“ ändern Sie die Aufteilung, etwa für ein Mietverhältnis, dem die Heizvorauszahlung fehlt.')
     expect(splitHint(plant({ periodStartMonth: 5 }))).toBeNull()
   })
   test('die Meldung nach dem Speichern nennt, was geschehen ist', () => {
@@ -200,9 +200,9 @@ describe('#712: Was deckt die zweite Vorauszahlung?', () => {
   })
   test('der Satz in der Karte nennt die Aufteilung, wie die Auswahl sie führt', () => {
     expect(splitHint(plant({ periodStartMonth: null, separateSettlement: true, secondPrepaymentCoversWater: true })))
-      .toBe('Die Vorauszahlung ist aufgeteilt in Heizung, Warmwasser und Wasser/Abwasser und übrige Nebenkosten. Mit „Vorauszahlung aufteilen“ ändern Sie die Aufteilung, etwa für ein Mietverhältnis, dem die zweite Vorauszahlung fehlt.')
+      .toBe('Die Vorauszahlung ist aufgeteilt in Heizung, Warmwasser und Wasser/Abwasser und übrige Betriebskosten. Mit „Vorauszahlung aufteilen“ ändern Sie die Aufteilung, etwa für ein Mietverhältnis, dem die zweite Vorauszahlung fehlt.')
     expect(splitHint(plant({ periodStartMonth: null, separateSettlement: true })))
-      .toBe('Die Vorauszahlung ist aufgeteilt in Heizung und übrige Nebenkosten. Mit „Vorauszahlung aufteilen“ ändern Sie die Aufteilung, etwa für ein Mietverhältnis, dem die Heizvorauszahlung fehlt.')
+      .toBe('Die Vorauszahlung ist aufgeteilt in Heizung und übrige Betriebskosten. Mit „Vorauszahlung aufteilen“ ändern Sie die Aufteilung, etwa für ein Mietverhältnis, dem die Heizvorauszahlung fehlt.')
   })
   test('der Satz zur Auswahl sagt, was sich ändert und was an den Staffeln zu beachten ist', () => {
     expect(SECOND_PREPAYMENT_HELP).toMatch(/ändert keine Summe der Abrechnung/)

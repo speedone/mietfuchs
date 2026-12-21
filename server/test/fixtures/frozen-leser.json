@@ -422,7 +422,7 @@
      "tenantName": "Markus Klein",
      "unitName": "Garage 1",
      "reasonCode": "Inklusivmiete",
-     "reason": "Nebenkosten in der Miete enthalten, Heizung in der Miete enthalten"
+     "reason": "Betriebskosten in der Miete enthalten, Heizung in der Miete enthalten"
     }
    ],
    "heatingRows": [
@@ -1059,7 +1059,7 @@
      "tenantName": "Markus Klein",
      "unitName": "Garage 1",
      "reasonCode": "Inklusivmiete",
-     "reason": "Nebenkosten in der Miete enthalten, Heizung in der Miete enthalten"
+     "reason": "Betriebskosten in der Miete enthalten, Heizung in der Miete enthalten"
     }
    ],
    "heatingRows": [
@@ -3817,7 +3817,7 @@
      "tenantName": "Markus Klein",
      "unitName": "Garage 1",
      "reasonCode": "Inklusivmiete",
-     "reason": "Nebenkosten in der Miete enthalten, Heizung in der Miete enthalten"
+     "reason": "Betriebskosten in der Miete enthalten, Heizung in der Miete enthalten"
     }
    ],
    "heatingRows": [
@@ -6589,7 +6589,7 @@
      "tenantName": "Markus Klein",
      "unitName": "Garage 1",
      "reasonCode": "Inklusivmiete",
-     "reason": "Nebenkosten in der Miete enthalten, Heizung in der Miete enthalten"
+     "reason": "Betriebskosten in der Miete enthalten, Heizung in der Miete enthalten"
     }
    ],
    "heatingRows": [
@@ -9361,7 +9361,7 @@
      "tenantName": "Markus Klein",
      "unitName": "Garage 1",
      "reasonCode": "Inklusivmiete",
-     "reason": "Nebenkosten in der Miete enthalten, Heizung in der Miete enthalten"
+     "reason": "Betriebskosten in der Miete enthalten, Heizung in der Miete enthalten"
     }
    ],
    "heatingRows": [
@@ -12133,7 +12133,7 @@
      "tenantName": "Markus Klein",
      "unitName": "Garage 1",
      "reasonCode": "Inklusivmiete",
-     "reason": "Nebenkosten in der Miete enthalten, Heizung in der Miete enthalten"
+     "reason": "Betriebskosten in der Miete enthalten, Heizung in der Miete enthalten"
     }
    ],
    "heatingRows": [
@@ -14905,7 +14905,7 @@
      "tenantName": "Markus Klein",
      "unitName": "Garage 1",
      "reasonCode": "Inklusivmiete",
-     "reason": "Nebenkosten in der Miete enthalten, Heizung in der Miete enthalten"
+     "reason": "Betriebskosten in der Miete enthalten, Heizung in der Miete enthalten"
     }
    ],
    "heatingRows": [
@@ -17677,7 +17677,7 @@
      "tenantName": "Markus Klein",
      "unitName": "Garage 1",
      "reasonCode": "Inklusivmiete",
-     "reason": "Nebenkosten in der Miete enthalten, Heizung in der Miete enthalten"
+     "reason": "Betriebskosten in der Miete enthalten, Heizung in der Miete enthalten"
     }
    ],
    "heatingRows": [

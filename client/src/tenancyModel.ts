@@ -9,7 +9,7 @@ import { andList } from '../../shared/wording.ts'
 import { compareText } from '../../shared/apportion.ts'
 import type { Problem } from './formProblems'
 import { DELETE_UNDO } from './unitForm'
-import { ANY_UNIT_WORD, FLAT_WORD, UNIT_WORDS, accusative, dative, its, located, nominative, type UnitWord } from './unitWord'
+import { ANY_UNIT_WORD, FLAT_WORD, UNIT_WORDS, accusative, dative, its, located, nominative, nonResidential, type UnitWord } from './unitWord'
 import type { RentRowField } from './rentKindForm'
 import { monthLabel, parseMonthText } from './monthText'
 import { co2SelfSupply, halfSplitEnactedOn } from '../../shared/law/co2kostaufg.ts'
@@ -300,7 +300,7 @@ export function overlapQuestion(
   return {
     title: 'Mietverhältnisse überschneiden sich',
     message: `Dieses Mietverhältnis überschneidet sich ${w.prep} ${w.gender === 'f' ? 'derselben' : 'demselben'} ${w.noun} mit ${andList(parts)}. ` +
-      `Für diese Zeit trügen beide Mieter die Nebenkosten ${w.gender === 'f' ? 'der' : 'des'} ${w.genitive} voll, und die Abrechnung meldet es als Fehler. ` +
+      `Für diese Zeit trügen beide Mieter die ${nonResidential(w) ? 'Nebenkosten' : 'Betriebskosten'} ${w.gender === 'f' ? 'der' : 'des'} ${w.genitive} voll, und die Abrechnung meldet es als Fehler. ` +
       'Ist ein Datum vertippt, korrigieren Sie bitte Einzug oder Auszug; für einen Wechsel nutzen Sie am besten den Mieterwechsel. Trotzdem speichern?',
     confirmLabel: 'Trotzdem speichern',
   }

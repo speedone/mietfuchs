@@ -74,7 +74,7 @@ test('Tabelle je Mieter: erst die Abrechnungen, dann die ohne, mit Grund', () =>
   const [a, b, p, k] = rows
   expect(a).toMatchObject({ settled: true, tenantName: 'Anna', unitName: 'EG', period: '01.01.2025 – 31.12.2025', days: 365, costsCents: 100000, prepaymentCents: 90000, balanceCents: -10000 })
   expect(b).toMatchObject({ settled: true, period: '01.07.2025 – 31.12.2025', days: 184 })
-  expect(p).toMatchObject({ settled: false, tenantName: 'Paul', unitName: 'Garage', reason: 'Nebenkosten als Pauschale' })
+  expect(p).toMatchObject({ settled: false, tenantName: 'Paul', unitName: 'Garage', reason: 'Betriebskosten als Pauschale' })
   expect(k?.settled).toBe(false)
   expect(k && !k.settled ? k.reason : '').toMatch(/nicht vermietet/)
   // Ohne Liste der Mietverhältnisse ohne Abrechnung (älterer Stand)
