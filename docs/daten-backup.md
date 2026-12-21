@@ -250,6 +250,20 @@ dem Grund, etwa `frei: 01.2025 bis 03.2025` oder `Personenzahl fehlt: 05.2025`. 
 `Summe Eingang`, am Ende `Alle Eingänge` mit `Summe gesamt`. Die Datei heißt `muellmeldung-<Objekt>-<Jahr>.csv`.
 Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Vermerk` ist Anzeige und nicht Teil der Zusage.
 
+### Überschuss je Jahr als CSV (Seite „Auswertungen“, „Überschuss je Objekt über die Jahre“, „Als CSV exportieren“)
+
+Je Kalenderjahr mit Vermietung die Zahlen der Seite Steuer (Anlage V) für ein Objekt oder die Summe aller Objekte, wie das
+Fenster sie zeigt. Die Spalten:
+
+`Jahr;Objekt;Einnahmen (EUR);Werbungskosten (EUR);Überschuss (EUR);Veränderung zum Vorjahr (EUR);Veränderung zum Vorjahr (%);Hinweis`
+
+`Einnahmen` nach Zeile 32, `Werbungskosten` die abziehbaren, `Überschuss` die Differenz. Die Veränderung steht nur, wenn
+das unmittelbar vorige Jahr eine Zeile hat; die Prozentangabe mit einer Nachkommastelle, bezogen auf den Betrag des
+Vorjahres, und nur, wenn er nicht 0 ist. `Objekt` ist der Name des Objekts oder `Alle Objekte`. Ein Jahr, dessen Bericht
+nicht zu rechnen ist, steht ohne Beträge mit dem Grund in `Hinweis`; in der Summe aller Objekte nennt `Hinweis` die
+Objekte, die darin fehlen. Die Datei heißt `Überschuss je Jahr <Objekt oder Alle Objekte>.csv`. Neue Spalten kommen nur
+am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige und nicht Teil der Zusage.
+
 ### Belege für die Steuer (Seiten Steuer und Unterlagen, ZIP)
 
 Du lädst es auf der Seite Steuer mit „Belege für die Steuer (ZIP)“ neben „Drucken / PDF“ oder auf der Seite
