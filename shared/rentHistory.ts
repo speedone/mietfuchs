@@ -1,0 +1,75 @@
+// Auswertung „Miete im Verlauf“ (#1107, Seite „Auswertungen“): je Wohnung des Objekts die Kaltmiete und die Kaltmiete je
+// m² am 1. Januar jedes Jahres und heute, Tag und Art der letzten Änderung, der Abstand der Wohnungen untereinander je m².
+// Gerechnet wird im Server (server/src/rentHistory.ts); hier stehen die Form der Antwort und was Route, Seitenfenster und
+// CSV gleich nennen müssen.
+import type { RentChangeReason } from './types.ts'
+
+// Ein Stichtag: der 1. Januar eines Jahres oder heute
+export type RentHistoryColumn = { day: string; today: boolean }
+
+// Die Kaltmiete einer Wohnung am Stichtag. `null` statt einer Zelle heißt: an dem Tag kein Mietverhältnis (Leerstand oder
+// selbst genutzt), eine Lücke und keine 0. `rentCents` ist die Stufe der Kaltmiete-Staffel des Monats, also das Soll der
+// Kaltmiete im Mietkonto für einen vollen Monat; `null`, wenn für den Monat keine Stufe eingetragen ist.
+export type RentHistoryCell = {
+  tenancyId: string
+  tenantName: string
+  rentCents: number | null
+  // Kaltmiete je m², auf den Cent abgerundet wie die Vergleichswohnungen der Mieterhöhung; `null` ohne Miete oder Fläche
+  perM2Cents: number | null
+  // Inklusivmiete (Betriebs- oder Heizkosten in der Miete): Die Zahl ist keine Nettokaltmiete und zählt nicht im Abstand.
+  inclusive: boolean
+}
+
+// Art der letzten Änderung: eine Stufe mit ihrer Art (`RentChangeReason`, ohne Angabe `agreement`) oder der Beginn des
+// Mietverhältnisses (`newTenancy`, die erste Stufe).
+export type RentHistoryChangeKind = RentChangeReason | 'newTenancy'
+export const RENT_CHANGE_LABELS: Record<RentHistoryChangeKind, string> = {
+  newTenancy: 'Neuvermietung',
+  staggered: 'Staffel',
+  index: 'Index',
+  comparison: 'Erhöhung nach § 558 BGB',
+  modernization: 'Modernisierung',
+  agreement: 'Vereinbarung',
+}
+
+export type RentHistoryUnit = {
+  unitId: string
+  unitName: string
+  // Zimmer einer Wohnung (#573): eigener Abstand, Zimmer werden nur mit Zimmern verglichen
+  room: boolean
+  areaM2: number
+  // Je Stichtag in `columns` eine Zelle
+  cells: (RentHistoryCell | null)[]
+  // Die letzte Änderung der Kaltmiete des Mietverhältnisses heute; `null` ohne Mietverhältnis heute
+  lastChange: { on: string; kind: RentHistoryChangeKind } | null
+}
+
+// Der Abstand der Wohnungen (bzw. Zimmer) untereinander je m² an einem Stichtag: niedrigste und höchste Kaltmiete je m²
+// und ihr Unterschied. Erst ab zwei Werten, sonst `null`. Inklusivmieten zählen nicht.
+export type RentHistorySpreadCell = { minCents: number; maxCents: number; spreadCents: number; count: number }
+export type RentHistorySpread = { group: 'flats' | 'rooms'; cells: (RentHistorySpreadCell | null)[] }
+
+export type RentHistoryReport = {
+  propertyId: string
+  propertyName: string
+  today: string
+  columns: RentHistoryColumn[]
+  units: RentHistoryUnit[]
+  spreads: RentHistorySpread[]
+  // Gewerbe, Stellplätze und Lager fehlen (wie in der Übersicht der Mieterhöhungen); ihre Zahl für den Satz darunter
+  notResidential: number
+}
+
+export const RENT_HISTORY_NOTE =
+  'Je Jahr der Stand am 1. Januar. Kaltmiete laut Staffel des Mietverhältnisses, wie sie das Mietkonto für einen vollen Monat fordert, ohne Vorauszahlungen, ' +
+  'Pauschale, separaten Stellplatz und Umsatzsteuer. Leere Felder: an dem Tag nicht vermietet. Eine Inklusivmiete enthält ' +
+  'Betriebskosten und zählt nicht im Abstand.'
+
+export const RENT_HISTORY_CSV_HEADER =
+  'Einheit;Zimmer;Fläche (m²);Stichtag;Mieter;Kaltmiete (EUR);Kaltmiete je m² (EUR);Inklusivmiete;Letzte Änderung;Art der letzten Änderung'
+
+// Der Name der Datei: Objekt ohne Zeichen, die ein Dateisystem ablehnt; hier, weil Route und Seitenfenster denselben nennen.
+export function rentHistoryFilename(propertyName: string): string {
+  const part = propertyName.normalize('NFC').replace(/[^\w\-äöüÄÖÜß]+/g, '-').replace(/^-+|-+$/g, '')
+  return `miete-im-verlauf-${part || 'objekt'}.csv`
+}

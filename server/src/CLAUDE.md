@@ -1345,6 +1345,19 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   `checkSentAt`): nicht vor dem Ende des Zeitraums, nicht nach heute (mit einem Tag Spielraum, weil die Oberfläche in
   der Zeitzone des Browsers rechnet), sonst 400 mit Satz; ein gespeichertes unplausibles bleibt lesbar, unverändert
   annehmbar und leerbar. Die Oberfläche fragt vor jeder Änderung eines gespeicherten Datums, ein Verlauf wird nicht geführt.
+- **`GET /api/rent-history`** (#1107, [rentHistory.ts](rentHistory.ts), Typen in shared/rentHistory.ts): je Wohnung des
+  Objekts (`?property=`) die Kaltmiete am 1. Januar jedes Jahres und heute (`columns`, führende Stichtage ohne Miete
+  weggelassen), je m², letzte Änderung und Abstand je m², nur lesend. **Keine zweite Rechnung**: die Stufe der Staffel über
+  `rateAtMonth` wie `monthSoll` im vollen Monat; ohne Stufe im Monat `rentCents: null` (das Mietkonto fordert 0). Je
+  Stichtag das Mietverhältnis, das an dem Tag läuft (bei Überlappung das jüngste); ohne eines ist die Zelle `null`
+  (Leerstand oder selbst genutzt, eine Lücke). Netto ohne Umsatzsteuer, ohne Vorauszahlung, Pauschale und separaten
+  Stellplatz; eine Inklusivmiete (`costModel` oder `heatingModel` `inclusive`) trägt `inclusive` und zählt nicht im
+  Abstand. Fläche `Unit.areaM2` wie die Übersicht der Mieterhöhungen, je m² abgerundet wie die Vergleichswohnungen;
+  Gewerbe, Stellplatz, Lager fehlen (`notResidential`). Letzte Änderung: die letzte Stufe bis zum laufenden Monat mit
+  `reason` (fehlend `agreement`), die erste Stufe heißt `newTenancy` mit dem Tag des Beginns. Abstand getrennt für
+  Wohnungen und Zimmer, erst ab zwei Werten. `format=csv` (BOM, `;`, CRLF, feste Kopfzeile, je Wohnung und Stichtag mit
+  Mietverhältnis eine Zeile). Gleichheit je Zelle mit dem Soll der Kaltmiete im Mietkonto (Januar bzw. laufender Monat):
+  api-miete-verlauf.test.ts; rent-history.test.ts.
 - **`GET /api/waste-report`** (#964, [wasteReport.ts](wasteReport.ts), Typen in shared/wasteReport.ts): die Müllmeldung
   eines Objekts (`?property=`) für `year=` (vierstellig); `day=` Zähltag 1 bis 31 (Vorgabe 1, in kürzeren Monaten der
   letzte Tag), `self=0` zählt selbst genutzte Wohnungen nicht, `format=csv` die Datei (BOM, `;`, CRLF, je Eingang eine

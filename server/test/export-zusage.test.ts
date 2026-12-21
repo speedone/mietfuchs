@@ -5,7 +5,7 @@
 //   die eingecheckte Datei fixtures/export/abrechnung-v<version>.json. Der Bestand ist Beispiel A der eigenen
 //   Heizkostenabrechnung (server/testing/selfHeating.ts), weil er jeden Teil der Form füllt (Positionen, Sonderzeilen,
 //   Heizungsblöcke).
-// - **CSV-Export der Abrechnung**, **die Übersicht „Ergebnis je Mieter“ (#773)**, **„Kosten je Wohnung“ (#801)**, **die Müllmeldung (#964)** und **die beiden CSV-Dateien des Steuer-ZIP**: die Kopfzeile jeder Datei wortgleich,
+// - **CSV-Export der Abrechnung**, **die Übersicht „Ergebnis je Mieter“ (#773)**, **„Kosten je Wohnung“ (#801)**, **die Müllmeldung (#964)**, **„Miete im Verlauf“ (#1107)** und **die beiden CSV-Dateien des Steuer-ZIP**: die Kopfzeile jeder Datei wortgleich,
 //   in jeder ihrer Spielarten.
 //
 // **Die Regel für das JSON** (dieselbe wie in der Doku): Vorhandene Felder behalten Namen, Art und Bedeutung; neue
@@ -29,6 +29,8 @@ import { computeSettlement, taxReport } from '../src/calc.ts'
 import { EXPORT_FORMAT, EXPORT_VERSION, settlementExportCsv, settlementExportJson, type ExportableSettlement } from '../src/settlementExport.ts'
 import { incomeCsv, planTaxArchive, type TaxSplitOfItem } from '../src/taxReceipts.ts'
 import { wasteReport, wasteReportCsv } from '../src/wasteReport.ts'
+import { rentHistoryCsv, rentHistoryReport } from '../src/rentHistory.ts'
+import { RENT_HISTORY_CSV_HEADER } from '../../shared/rentHistory.ts'
 import { CSV_ABRECHNUNG, CSV_ANPASSUNG, CSV_E_RECHNUNG, CSV_STAND, CSV_UMFASST, OVERVIEW_CSV_HEADER, overviewCsv, overviewOf } from '../src/tenantOverview.ts'
 import { OVERVIEW_REASON_CODES } from '../../shared/tenantOverview.ts'
 import { selfSnapshot } from '../testing/selfHeating.ts'
@@ -273,6 +275,14 @@ test('CSV Müllmeldung (#964): Kopfzeile wortgleich, neue Spalten nur am Ende', 
   assert.equal(firstLine(wasteFile()), WASTE_HEAD, CHANGED)
 })
 
+// Miete im Verlauf (#1107): feste Kopfzeile, je Wohnung und Stichtag eine Zeile.
+const RENT_HISTORY_HEAD = 'Einheit;Zimmer;Fläche (m²);Stichtag;Mieter;Kaltmiete (EUR);Kaltmiete je m² (EUR);Inklusivmiete;Letzte Änderung;Art der letzten Änderung'
+const rentHistoryFile = (): string => rentHistoryCsv(rentHistoryReport({ property: { id: 'p', name: 'H' }, units: [], tenancies: [], today: '2025-06-01' }))
+test('CSV Miete im Verlauf (#1107): Kopfzeile wortgleich, neue Spalten nur am Ende', () => {
+  assert.equal(firstLine(rentHistoryFile()), RENT_HISTORY_HEAD, CHANGED)
+  assert.equal(RENT_HISTORY_CSV_HEADER, RENT_HISTORY_HEAD, CHANGED)
+})
+
 // Die Spalten mit festen Werten: Wer sie liest, filtert danach. Ein Wert ändert sich in 1.x nicht (docs/daten-backup.md).
 test('CSV „Ergebnis je Mieter“ (#773): die festen Werte der Spalten Abrechnung, Stand, Anpassung und Vorauszahlung umfasst', () => {
   assert.deepEqual(Object.values(CSV_ABRECHNUNG), ['Betriebskosten', 'Heizkosten'], CHANGED)
@@ -321,7 +331,7 @@ test('Steuer-ZIP, Dokumente.csv: Kopfzeile wortgleich, Ordner „00 Dauerunterla
 })
 
 test('alle CSV-Exporte: Byte-Order-Mark, Semikolon, Zeilenende CRLF', () => {
-  for (const [name, csv] of [['Abrechnung', settlementExportCsv(settlement)], ['Übersicht.csv', planTaxArchive([], new Map()).overviewCsv], ['Einnahmen.csv', incomeCsv(noIncome)], ['Ergebnis je Mieter', overviewCsv(overviewOf('all', 2025, []))], ['Dokumente.csv', documentsCsv()], ['Kosten je Wohnung', costsByUnitFile()], ['Müllmeldung', wasteFile()]] as const) {
+  for (const [name, csv] of [['Abrechnung', settlementExportCsv(settlement)], ['Übersicht.csv', planTaxArchive([], new Map()).overviewCsv], ['Einnahmen.csv', incomeCsv(noIncome)], ['Ergebnis je Mieter', overviewCsv(overviewOf('all', 2025, []))], ['Dokumente.csv', documentsCsv()], ['Kosten je Wohnung', costsByUnitFile()], ['Müllmeldung', wasteFile()], ['Miete im Verlauf', rentHistoryFile()]] as const) {
     assert.ok(csv.startsWith('﻿'), `${name}: Byte-Order-Mark`)
     assert.ok(csv.endsWith('\r\n') && !csv.replace(/\r\n/g, '').includes('\n'), `${name}: Zeilenende CRLF`)
     assert.ok(firstLine(csv).includes(';'), `${name}: Semikolon`)
@@ -342,6 +352,7 @@ test('docs/daten-backup.md nennt die Fassung des JSON-Exports, sein Beispiel, se
   need(`\`${firstLine(documentsCsv())}\``)
   need(`\`${COSTS_BY_UNIT_HEADER}\``)
   need(`\`${firstLine(wasteFile()).replace(/2025/g, '<Jahr>')}\``)
+  need(`\`${RENT_HISTORY_CSV_HEADER}\``)
   need(`\`${PERMANENT_FOLDER}/\``)
   need(`\`${OTHER_DOCUMENTS_FOLDER}/\``)
   for (const column of ['Gesamtkosten bzw. Anteil an\nder Gemeinschaft', 'unentgeltlich § 21 Abs. 2 EStG (EUR)', 'verteilt § 82b EStDV (EUR)']) need(`\`${column}\``)
