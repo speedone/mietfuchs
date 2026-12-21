@@ -26,6 +26,9 @@ export type SearchSource = {
   damages: Pick<Damage, 'id' | 'propertyId' | 'unitId' | 'title' | 'description' | 'noticedOn'>[]
   // Die Positionen, an denen Belege hängen, wenn sie nicht selbst in diesem Index stehen (Teil `uploads`, searchIndex.ts)
   invoiceItems?: Pick<CostItem, 'propertyId' | 'category' | 'invoiceFile'>[]
+  // #1120: Objekte und Wohnungen nur zum Nachschlagen (Name des Objekts, Wohnung am Schaden), ohne eigene Treffer. Die
+  // Teile `records` und `uploads` (searchIndex.ts) setzen es; sonst stünde jedes Objekt dreifach, jede Wohnung doppelt da.
+  lookupOnly?: true
 }
 
 type Entry = { hit: Omit<SearchHit, 'tier'>; title: string; text: string }
@@ -52,8 +55,8 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
   }
   const unitName = (id: string | null | undefined): string => (id ? units.get(id)?.name ?? '' : '')
 
-  for (const p of src.properties) add('property', p.id, p.id, p.name, p.address ?? '', p.archivedOn ? 'archiviert' : '')
-  for (const u of src.units) add('unit', u.id, u.propertyId, u.name, `${String(u.areaM2).replace('.', ',')} m²`, u.address ?? '')
+  for (const p of src.lookupOnly ? [] : src.properties) add('property', p.id, p.id, p.name, p.address ?? '', p.archivedOn ? 'archiviert' : '')
+  for (const u of src.lookupOnly ? [] : src.units) add('unit', u.id, u.propertyId, u.name, `${String(u.areaM2).replace('.', ',')} m²`, u.address ?? '')
   for (const t of src.tenancies) {
     const u = units.get(t.unitId)
     const span = t.end ? `${monthText(t.start)} bis ${monthText(t.end)}` : `seit ${monthText(t.start)}`

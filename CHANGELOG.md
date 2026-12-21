@@ -44,6 +44,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Steuer dieses Jahres. Die Zahlen sind genau die der
   Seite Steuer im jeweiligen Jahr; Kaufpreis und Finanzierung fließen nicht ein, es ist keine Rendite
   ([#1100](https://github.com/speedone/mietfuchs/issues/1100)).
+### Behoben
+
+- Globale Suche: Jedes Objekt stand dreimal und jede Wohnung zweimal unter den Treffern, und die Zahl der Treffer war
+  entsprechend zu hoch. Jetzt steht jedes genau einmal da
+  ([#1120](https://github.com/speedone/mietfuchs/issues/1120)).
 
 ### Behoben
 
