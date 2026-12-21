@@ -89,6 +89,27 @@ Zusammenführen sind trivial.
 - **Satz in der Ansicht**: Überschuss nach Anlage V, keine Rendite; Kaufpreis und Finanzierung fließen nicht ein (sie
   stehen nicht in Mietfuchs, Schuldzinsen nur, soweit als Werbungskosten erfasst).
 - **Gruppe**: `steuer` (die Zahlen sind die der Steuer); Kachel „Überschuss je Objekt über die Jahre“.
+- **Umgesetzt** (`feat/auswertung-ueberschuss`), Abweichungen und Auslegungen:
+  - Antwort `SurplusYears` (shared/surplusYears.ts) statt der ganzen `TaxOverview` je Jahr: je Objekt `cells` nur der
+    gezeigten Jahre mit den drei Zahlen der Anlage V, dazu `totals` je Jahr mit `failed`. Grund: Das Fenster braucht nur
+    diese Zahlen; die übrigen Felder (Zeilen der Einnahmen, privat, verteilt) wären je Jahr und Objekt Ballast.
+  - Bereich der Jahre: ab einem Jahr **vor** dem frühesten Jahr mit Geld (Zahlungen, Kostenpositionen samt Zahlungsdatum),
+    weil eine Heizposition aus einer Heizperiode stammen kann, die vor ihrem Zeitraum beginnt; nicht ab dem Beginn eines
+    Mietverhältnisses (Durchsicht S1: davor stünden nur führende Nulljahre, aber je Jahr eine volle Gesamtsicht), Angaben
+    vor 1950 gelten als Tippfehler. Gerechnet wird außerhalb der Schlange der Datenbank.
+  - Veränderung zum Vorjahr nur gegen das unmittelbar vorige Kalenderjahr, wenn es eine Zeile hat (nicht über eine
+    Lücke oder ein Jahr mit Fehler hinweg); Prozent auf den Betrag des Vorjahres (Vorzeichen = Richtung), eine
+    Nachkommastelle.
+  - Führende Jahre ohne Betrag (nur ein Mietverhältnis, 0 € Einnahmen und 0 € Werbungskosten) fallen heraus, je Objekt
+    und in der Summe, auch in der CSV: Die Tabelle beginnt mit dem ersten Jahr mit einem Betrag. Ein Jahr mit 0 € danach
+    bleibt (zwischen Beträgen ist es eine Auskunft), ebenso ein Jahr mit Fehler. Entscheidung nach der ersten Sichtung
+    (Beispielbestand: 2016 bis 2023 nur Nullen).
+  - Je Jahr „Steuer {Jahr} ansehen“: stellt das Kalenderjahr ein (`useSwitchCalendarYear`, beim Kalenderobjekt den
+    Zeitraum) und springt auf die Seite Steuer; bei allen Objekten zur Karte „Alle Objekte {Jahr}“ (Sprungziel
+    `{ kind: 'section', section: 'taxOverview' }`). Nicht im Blatt.
+  - `Chart` bekommt `table`: eine eigene Tabelle derselben Zahlen statt der vorgegebenen, sonst stünden die Zahlen
+    zweimal da (einmal ohne Veränderung).
+  - CSV kommt aus derselben Route (`format=csv`, `scope`), die Zeilen aus `surplusRows` wie im Fenster.
 
 ## #1101: Betriebskosten je m² im Verlauf
 
@@ -114,6 +135,82 @@ Zusammenführen sind trivial.
 - **Zeiträume ohne Kosten fehlen.** Veränderung zum vorigen Zeitraum in Prozent je Kostenart und gesamt; bei abweichender
   Länge eines Zeitraums (Umstellung des Rhythmus) die Prozentangabe weglassen und den Grund nennen.
 - **Gruppe**: `kosten`; Kachel „Betriebskosten je m² im Verlauf“.
+- **Umgesetzt (auf `feat/auswertung-kosten-je-m2`), Abweichungen und Festlegungen**:
+  - **Je Kostenart nicht aus `landlord.rows` allein**: Dort steht nur, was einen Vermieteranteil hat; eine voll
+    umgelegte Position fehlte. Je Kostenart zählt deshalb die Summe der Anteile aller Mieter (`statements[].rows[]`) und
+    des Vermieters (`landlord.rows[]`) derselben Abrechnung, abzüglich der Gegenbuchung der Überträge (`isCarry` aus
+    shared/settlementTotals.ts, jetzt ausgeführt). Gegengeprüft an jedem Golden-Bestand (cost-per-area.test.ts) und im
+    api-Test: Summe je Kostenart = `settlementTotals(s).totalCents`. Weicht ein Stand je davon ab, steht der Unterschied
+    als Zeile „Ausgleich zur Abrechnung“; die Summe bleibt die der Abrechnung.
+  - **Eingefroren** wird nur additiv, ohne neue Formatkennung: `areaBasisM2`, `statements[].rows[].category`,
+    `landlord.rows[].category` und `landlord.rows[].shareCents` (FrozenExtract, `FROZEN_EXTRACT_PATHS`). Leser
+    `frozenCostPerAreaOf` (server/src/costPerArea.ts) im Wächter frozen-leser; alte Stände lesen sich als `notFrozen`.
+  - **Drei Teile**: Betriebskosten (€/m² nur hier), Heizung und Warmwasser (`Heizung und Warmwasser` und
+    `CO₂-Erstattung`, ohne €/m²) und Nicht umlagefähig (`isNotAllocable`: dazu die Erhaltungsrücklage, ohne €/m²).
+    Gesamtkosten = alle drei = Kachel der Abrechnung.
+  - **Veränderung** nur zum unmittelbar davor gelisteten Zeitraum und nur bei gleicher Zahl an Monaten; lag dazwischen ein
+    Zeitraum ohne Kosten, steht „Der Zeitraum davor hatte keine Kosten.“. Beträge je Kostenart und je Teil vergleichen den
+    Betrag, die Summe der Betriebskosten den Wert je m² (mehr Fläche bei gleichen Kosten heißt 0 %).
+  - **Route** `GET /api/cost-per-area?property=…[&format=csv]` (nur lesend). Ansicht: Seitenfenster aus der Kachel,
+    Diagramm (Betriebskosten je m², nur Zeiträume mit Fläche), Tabelle je Zeitraum, Tabelle je Kostenart, Druck A4 quer
+    (Fall `betriebskosten-je-m2` in scripts/print-width-views.mjs), CSV vom Server.
+  - Nach der Durchsicht: Der „Ausgleich zur Abrechnung“ ist ein eigener Teil (nicht „Nicht umlagefähig“) mit Satz je
+    Zeitraum in Fenster, Druck und CSV. Ein laufender Zeitraum heißt „läuft noch“ und wird nicht in Prozent verglichen.
+    Positionen mit dem Schlüssel ihrer Heizperiode zählen im Zeitraum, in dem die Heizperiode endet (wie die Abrechnung).
+    Rumpf, laufender Zeitraum und Wechsel zur getrennten Heizung stehen auch am Diagramm. Einheiten der Basis ohne
+    Wohnfläche nennt der Zeitraum (`areaBasisMissingUnits`, additiv im Stand), weil der Betrag je m² sonst unbemerkt zu hoch
+    ist. Im Druck zeigt die Tabelle je Kostenart die letzten sechs Zeiträume (zwölf Zeiträume im Druckbreitenlauf geprüft).
+
+## #1107: Miete im Verlauf (umgesetzt auf `feat/auswertung-miete-verlauf`)
+
+- **Quelle**: `GET /api/rent-history` (server/src/rentHistory.ts) je Objekt. Die Kaltmiete am Stichtag ist die Stufe der
+  Staffel des Monats (`rateAtMonth`, shared/monthRate.ts), aus der `monthSoll` das Soll der Kaltmiete im Mietkonto für
+  einen vollen Monat nimmt. Gleichheit: Jede Zelle gleicht dem Soll der Kaltmiete des Mietkontos im Januar des Jahres
+  (heute: im laufenden Monat), centgenau; ein api-Test über einen Bestand mit Staffel, Index, § 558, Mieterwechsel,
+  Leerstand und Zimmern prüft jede Zelle und jede Lücke.
+- **Stichtage**: der 1. Januar ab dem ersten Jahr mit einer Miete bis zum laufenden Jahr, dazu heute. Ein Tag ohne
+  Mietverhältnis ist eine Lücke (`null`), nie 0, auch im Diagramm (`Chart` bricht die Linie ab) und in der CSV (keine Zeile).
+- **Entschieden**: netto ohne Umsatzsteuer, Vorauszahlung, Pauschale und separaten Stellplatz; eine Inklusivmiete steht
+  mit Vermerk da und zählt nicht im Abstand, ebenso Stellplatz in der Miete, eine Stufe 0 und garagenähnliche Einheiten
+  (Durchsicht S2, C1, C6). Die Art der Einheit gilt je Stichtag (C2). Fläche `Unit.areaM2` wie die Übersicht der Mieterhöhungen; je m² abgerundet
+  wie die Vergleichswohnungen. Nur Wohnraum (Gewerbe, Stellplatz, Lager fehlen mit Satz). Abstand getrennt für Wohnungen
+  und Zimmer (Zimmer nur zu Zimmern wie bei den Vergleichswohnungen). Letzte Änderung aus dem Mietverhältnis von heute: die
+  letzte Stufe bis zum laufenden Monat mit ihrer Art, die erste heißt Neuvermietung.
+- **Gruppe**: `miete`; Kachel „Miete im Verlauf“, ab einem Mietverhältnis.
+
+## #1108: Leerstand und Mietausfall je Objekt und Jahr
+
+- **Route** `GET /api/vacancy/:year?property=` (server/src/vacancy.ts), `format=csv` die Datei. Gruppe `belegung`, Kachel
+  „Leerstand und Mietausfall“ ab einer Wohnung, Baustein `VacancyDrawer` (`vacancy` in `REPORT_VIEWS`).
+- **Eine Regel mit der Belegung**: Der Stand am Tag (Mietverhältnis vor Nutzung, selbst genutzt ist kein Leerstand,
+  Zimmer unter ihrer Wohnung, künftiges Mietverhältnis lässt bis zum Beginn frei) steht in shared/occupancy.ts; die
+  Ansicht „Belegung“ liest ihn für heute, der Leerstand je Tag des Jahres. Gezählt ab Eigentumsübergang, bis vor dem
+  Übergang beim Archivieren, im laufenden Jahr bis heute.
+- **Schätzung (entschieden)**: zur zuletzt vereinbarten Kaltmiete, also der des Mietverhältnisses, das zuletzt vor dem
+  freien Tag begann, in seinem letzten Monat; je Monat anteilig nach Tagen. Vor dem ersten Mietverhältnis keine
+  Schätzung (ein künftiges ist nicht „zuletzt vereinbart“). Eine ganz freie Wohnung mit Zimmern schätzt einmal, mit
+  ihrer eigenen Miete, sonst mit denen der Zimmer. Nie in einer Steuerzahl.
+- **Zimmer und Wohnung** (Durchsicht M1/S1): Ein Zimmer ohne eigenes Mietverhältnis ist mit der Wohnung belegt, solange
+  sie als Ganze vermietet oder selbst genutzt ist; das gilt auch in der Belegung. Eine Inklusivmiete schätzt mit ihrem
+  Betrag und heißt so. **„ausgenommen“** (Durchsicht C5) bleibt ohne Vermerk: Die Nutzung sagt nur, dass die Einheit
+  nicht an der Verteilung teilnimmt (shared/unitUsage.ts), nicht, dass sie nicht vermietet werden soll; eine Garage
+  „ausgenommen“ kann vermietet sein. Ohne Mietverhältnis davor gibt es ohnehin keine Schätzung.
+- **Rückstand laut Mietkonto des Jahres** (Stand heute, wie die Seite Mietkonto, nicht genau der 31.12.): das Mietkonto des Jahres (`rentLedgerOfStock`), je Mietverhältnis nach
+  shared/rentArrears.ts, dieselbe Regel wie die Karte „Mietrückstände“ im Cockpit; api-leerstand.test.ts vergleicht
+  centgenau mit `GET /api/rentledger/:year`.
+
+## #1109: Ergebnisse der Abrechnungen über die Jahre (umgesetzt auf `feat/auswertung-ergebnis-verlauf`)
+
+- **Quelle**: `GET /api/result-history` (server/src/resultHistory.ts). Je Zeitraum der Teil der Übersicht „Ergebnis je
+  Mieter“ aus `overviewPartFor` (index.ts, aus der Route `/api/settlement-overview` herausgelöst, ohne die Teile, die an
+  keinem Betrag hängen), gerechnet außerhalb der Schlange. Gleichheit: Jede Zelle und jede Summe gleicht der Übersicht des
+  Zeitraums, centgenau; ein api-Test über drei Jahre (zwei abgeschlossen, Mieterwechsel, Pauschale, Heizung mit eigener
+  Heizperiode und aufgeteilter Vorauszahlung) und über den Bestand aus 0.19.0 (Stände vor der Formatkennung).
+- **Zeiträume** wie #1101: mit Kostenposition oder Abschluss, spätestens heute beginnend.
+- **Entschieden** (nach Durchsicht): Monatsrate abgeschlossen aus dem Brief („bisher“), sonst heutige Staffel mit Vermerk.
+  Hinweis nur aus abgeschlossenen, lückenlos benachbarten Zeiträumen bis zum jüngsten abgeschlossenen des Mieters, ohne dort
+  angekündigte Anpassung; Gewerbe, Stellplatz, Lager ohne Norm („nach Ihrem Vertrag“). Keine Kappung (30 Zeiträume rund 0,1 s). Kachel „Ergebnisse der Abrechnungen über die Jahre“ unter
+  `abrechnung`, neben „Nachzahlungen und Guthaben aus Abrechnungen“ (offene Posten), die bleibt.
 
 ## #1110: Instandhaltung je Objekt (umgesetzt auf `feat/auswertung-instandhaltung`)
 

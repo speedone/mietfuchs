@@ -40,6 +40,6 @@ test('Exporte: die festen Kopfzeilen der Unterlagen stehen wortgleich in docs/da
 test('Exporte: die Zahl der Stellen stimmt mit den Abschnitten überein', () => {
   const section = exportsSection()
   const count = (section.match(/\n### /g) ?? []).length
-  const words = ['null', 'eins', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun', 'zehn']
+  const words = ['null', 'eins', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun', 'zehn', 'elf', 'zwölf', 'dreizehn', 'vierzehn', 'fünfzehn']
   assert.match(section, new RegExp(`an ${words[count]} Stellen`), `${count} Abschnitte, der Satz nennt eine andere Zahl`)
 })

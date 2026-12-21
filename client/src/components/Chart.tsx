@@ -3,10 +3,13 @@
 // Aussage für Screenreader, Druck und schmale Bildschirme, die Grafik ist nur die Ansicht dazu. Farben kommen aus den
 // Tokens `--chart-1` bis `--chart-4` (index.css, hell und dunkel, gedruckt hell), Schrift aus `--text`/`--muted`.
 // Die Schnittstelle ist so geschnitten, dass sich dahinter später eine Bibliothek setzen ließe, ohne die Seiten zu ändern.
+import type { ReactNode } from 'react'
 import { fmtEuro } from '../api'
 import Table from './Table'
 
-export type ChartSeries = { key: string; label: string; values: readonly number[] } // Werte in Cent
+// Werte in Cent. `null` ist eine Lücke (#1107, etwa Leerstand), keine 0: Die Linie bricht dort ab, ohne Punkt, die Tabelle
+// lässt die Zelle leer; ein Balken fehlt.
+export type ChartSeries = { key: string; label: string; values: readonly (number | null)[] }
 export type ChartKind = 'grouped' | 'stacked' | 'line'
 export type ChartProps = {
   kind: ChartKind
@@ -15,6 +18,9 @@ export type ChartProps = {
   series: readonly ChartSeries[]
   format?: (cents: number) => string // Vorgabe fmtEuro
   categoryHeader?: string // Kopf der ersten Tabellenspalte
+  // Eine eigene Tabelle derselben Zahlen statt der vorgegebenen (#1100: mit Veränderung zum Vorjahr und Zeilen mit
+  // Fehler). Sie muss jede Zahl der Grafik nennen; die Grafik bleibt nur die Ansicht dazu.
+  table?: ReactNode
 }
 
 export const CHART_COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)'] as const
@@ -115,6 +121,7 @@ function bars(kind: 'grouped' | 'stacked', categories: number, series: readonly 
     if (kind === 'grouped') {
       const w = inner / Math.max(1, series.length)
       series.forEach((s, k) => {
+        if (s.values[i] == null) return
         const v = value(s, i)
         out.push({ key: `${s.key}-${i}`, series: k, category: i, x: left + w * k, y: Math.min(y(0), y(v)), w, h: Math.abs(y(0) - y(v)), cents: v })
       })
@@ -122,6 +129,7 @@ function bars(kind: 'grouped' | 'stacked', categories: number, series: readonly 
       let pos = 0
       let neg = 0
       series.forEach((s, k) => {
+        if (s.values[i] == null) return
         const v = value(s, i)
         const base = v >= 0 ? pos : neg
         const top = base + v
@@ -134,7 +142,7 @@ function bars(kind: 'grouped' | 'stacked', categories: number, series: readonly 
   return out
 }
 
-export default function Chart({ kind, title, categories, series, format = fmtEuro, categoryHeader = '' }: ChartProps) {
+export default function Chart({ kind, title, categories, series, format = fmtEuro, categoryHeader = '', table }: ChartProps) {
   const { min, max } = chartDomain(kind, categories.length, series)
   const ticks = chartTicks(min, max)
   const y = scaleY(ticks)
@@ -163,13 +171,14 @@ export default function Chart({ kind, title, categories, series, format = fmtEur
         </g>
         {kind === 'line'
           ? series.map((s, k) => {
-            const points = categories.map((_, i) => [centerX(i), y(value(s, i))] as const)
+            const points = categories.map((_, i) => (s.values[i] == null ? null : [centerX(i), y(value(s, i))] as const))
+            // Nach einer Lücke beginnt ein neues Stück (M statt L)
+            const d = points.map((p, i) => (p === null ? '' : `${i === 0 || points[i - 1] === null ? 'M' : 'L'}${p[0].toFixed(2)} ${p[1].toFixed(2)}`)).filter((x) => x !== '').join(' ')
             return (
               <g key={s.key} data-series={s.key}>
-                <path d={points.map(([px, py], i) => `${i === 0 ? 'M' : 'L'}${px.toFixed(2)} ${py.toFixed(2)}`).join(' ')}
-                  fill="none" stroke={colorOf(k)} strokeWidth={2} strokeLinejoin="round" />
-                {points.map(([px, py], i) => (
-                  <circle key={i} cx={px} cy={py} r={3.5} fill={colorOf(k)}>
+                <path d={d} fill="none" stroke={colorOf(k)} strokeWidth={2} strokeLinejoin="round" />
+                {points.map((p, i) => p !== null && (
+                  <circle key={i} cx={p[0]} cy={p[1]} r={3.5} fill={colorOf(k)}>
                     <title>{`${s.label}, ${categories[i] ?? ''}: ${format(value(s, i))}`}</title>
                   </circle>
                 ))}
@@ -200,7 +209,7 @@ export default function Chart({ kind, title, categories, series, format = fmtEur
           </li>
         ))}
       </ul>
-      <Table className="stacked">
+      {table ?? <Table className="stacked">
         <caption className="text-left text-s text-muted">{title}</caption>
         <thead>
           <tr>
@@ -213,12 +222,12 @@ export default function Chart({ kind, title, categories, series, format = fmtEur
           {categories.map((c, i) => (
             <tr key={i}>
               <td data-label={categoryHeader || 'Eintrag'}>{c}</td>
-              {series.map((s) => <td key={s.key} className="num" data-label={s.label}>{format(value(s, i))}</td>)}
+              {series.map((s) => <td key={s.key} className="num" data-label={s.label}>{s.values[i] == null ? '' : format(value(s, i))}</td>)}
               {kind === 'stacked' && series.length > 1 && <td className="num" data-label="Summe">{format(sums[i] ?? 0)}</td>}
             </tr>
           ))}
         </tbody>
-      </Table>
+      </Table>}
     </figure>
   )
 }

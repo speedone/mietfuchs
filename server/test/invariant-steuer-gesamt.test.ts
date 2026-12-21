@@ -18,6 +18,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { taxReportFor } from '../src/calc.ts'
 import { taxOverview } from '../src/taxOverview.ts'
+import { surplusYears } from '../src/surplusYears.ts'
 import { allowsSpread } from '../../shared/spread.ts'
 import { incomeLines } from '../../shared/taxIncomeLines.ts'
 import type { PropertyKind, SpreadYears, TaxOverviewSums, TaxReport } from '../../shared/types.ts'
@@ -203,4 +204,83 @@ test('Zehn Objekte mit Verteilung: die Gesamtsicht bleibt unter einer Sekunde', 
   const ms = performance.now() - t0
   assert.equal(overview.rows.filter((r) => r.ok).length, 10)
   assert.ok(ms < 1000, `${Math.round(ms)} ms`)
+})
+
+// #1100: Überschuss über die Jahre ist je Jahr genau diese Gesamtsicht. Über Zufallsbestände: jede Zelle die Zeile des
+// Objekts, jede Summe `totals`, ein Jahr ohne Vermietung fehlt, ebenso die führenden Jahre ohne Betrag (je Objekt und in
+// der Summe); ein Objekt mit Fehler steht als Satz und fehlt in der Summe.
+test('Überschuss über die Jahre (#1100): je Jahr die Zeilen und die Summe der Gesamtsicht, Fehler als Satz', () => {
+  for (let seed = 1; seed <= 4; seed++) {
+    const { source, properties } = stock(seed)
+    const broken = seed === 3 ? TAX_STOCK_PROPERTY : null
+    const reportOf: typeof taxReportFor = (src, pid, y, parts, options) => {
+      if (pid === broken && y === 2025) throw new Error('Teilbetrag')
+      return taxReportFor(src, pid, y, parts, options)
+    }
+    const data = surplusYears(source, properties, 2029, reportOf)
+    const from = data.fromYear ?? assert.fail('ohne Jahre')
+    assert.ok(from <= 2023, `${seed}: ab ${from}`)
+    for (let year = from; year <= 2029; year++) {
+      const overview = taxOverview(source, properties, year, reportOf)
+      const zero = (s: { incomeCents: number; deductibleCents: number }) => s.incomeCents === 0 && s.deductibleCents === 0
+      overview.rows.forEach((row, i) => {
+        const cells = data.properties[i]?.cells ?? []
+        const cell = cells.find((c) => c.year === year)
+        if (!row.ok) return assert.deepEqual(cell, { year, ok: false, error: row.error }, `${seed} ${year} ${row.name}`)
+        if (!row.hasRental) return assert.equal(cell, undefined, `${seed} ${year} ${row.name}: ohne Vermietung`)
+        if (zero(row.sums) && !cells.some((c) => c.year < year)) return assert.equal(cell, undefined, `${seed} ${year} ${row.name}: führendes Nulljahr`)
+        assert.deepEqual(cell, { year, ok: true, sums: { incomeCents: row.sums.incomeCents, deductibleCents: row.sums.deductibleCents, surplusCents: row.sums.surplusCents } }, `${seed} ${year} ${row.name}`)
+      })
+      const total = data.totals.find((t) => t.year === year)
+      const listed = data.properties.some((p) => p.cells.some((c) => c.year === year))
+      if (!listed) { assert.equal(total, undefined, `${seed} ${year}`); continue }
+      if (zero(overview.totals) && overview.rows.every((r) => r.ok) && !data.totals.some((t) => t.year < year)) {
+        assert.equal(total, undefined, `${seed} ${year}: führendes Nulljahr der Summe`); continue
+      }
+      assert.deepEqual(total, {
+        year, sums: { incomeCents: overview.totals.incomeCents, deductibleCents: overview.totals.deductibleCents, surplusCents: overview.totals.surplusCents },
+        failed: overview.rows.flatMap((r) => (r.ok ? [] : [r.name])),
+      }, `${seed} ${year}: Summe`)
+    }
+    if (broken) assert.deepEqual(data.totals.find((t) => t.year === 2025)?.failed.length, 1)
+  }
+})
+
+// Durchsicht S1 zu #1100: Der Beginn eines Mietverhältnisses bestimmt die Jahre nicht mehr. Vor der ersten Zahlung und
+// Kostenposition trägt kein Jahr einen Betrag; solche Jahre fielen als führende Nulljahre ohnehin heraus. Mit einem
+// Mietverhältnis seit 1985 wird deshalb erst ab dem Jahr vor den ersten Daten gerechnet, und das Ergebnis bleibt gleich.
+test('Überschuss über die Jahre (#1100): Beginn 1985, Zahlungen ab 2023, gerechnet nur ab den Daten, Ergebnis gleich', () => {
+  const { source: base, properties } = stock(1)
+  const [first, ...rest] = base.tenancies
+  if (!first) assert.fail('kein Mietverhältnis')
+  const source = { ...base, tenancies: [{ ...first, start: '1985-01-01' }, ...rest] } as TaxSource
+  const years = new Set<number>()
+  const counting: typeof taxReportFor = (src, pid, y, parts, options) => { years.add(y); return taxReportFor(src, pid, y, parts, options) }
+  const data = surplusYears(source, properties, 2029, counting)
+  const from = data.fromYear ?? assert.fail('ohne Jahre')
+  assert.ok(from >= 2020, `ab ${from}`)
+  assert.equal(Math.min(...years), from, 'kein Jahr vor den Daten gerechnet')
+  assert.ok(years.size <= 2029 - from + 1, `${years.size} Jahre`)
+  // Die Jahre davor hätten nur Nullen getragen: als führende Nulljahre weggefallen, das Ergebnis ist dasselbe
+  for (let year = 1985; year < from; year++) {
+    const overview = taxOverview(source, properties, year, taxReportFor)
+    for (const row of overview.rows) {
+      if (!row.ok) assert.fail(`${year} ${row.name}: ${row.error}`)
+      assert.deepEqual([row.sums.incomeCents, row.sums.deductibleCents], [0, 0], `${year} ${row.name}`)
+    }
+  }
+  const shown = data.properties.flatMap((p) => p.cells.map((c) => c.year))
+  assert.ok(shown.length > 0 && Math.min(...shown) >= from)
+})
+
+test('Überschuss über die Jahre (#1100): Angaben vor 1950 bestimmen die Jahre nicht (Tippfehler)', () => {
+  const { source: base, properties } = stock(2)
+  const [first, ...rest] = base.payments
+  if (!first) assert.fail('keine Zahlung')
+  const source = { ...base, payments: [{ ...first, date: '0024-05-03' }, ...rest] } as TaxSource
+  const years = new Set<number>()
+  const counting: typeof taxReportFor = (src, pid, y, parts, options) => { years.add(y); return taxReportFor(src, pid, y, parts, options) }
+  const data = surplusYears(source, properties, 2029, counting)
+  assert.ok((data.fromYear ?? 0) >= 1950, `ab ${data.fromYear}`)
+  assert.ok(Math.min(...years) >= 1950)
 })
