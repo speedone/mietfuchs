@@ -441,7 +441,7 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
       <Card title="Über Mietfuchs" {...jumpAt('about')}>
         <UpdateSettings settings={settings} update={update} reload={reload} />
         <p>
-          Mietfuchs unterstützt Sie bei der Nebenkostenabrechnung, ersetzt aber keine Rechts- oder Steuerberatung.
+          Mietfuchs unterstützt Sie bei der Betriebskostenabrechnung, ersetzt aber keine Rechts- oder Steuerberatung.
           Prüfen Sie die Ergebnisse, bevor Sie eine Abrechnung versenden.
         </p>
         <p className="muted">

@@ -12,7 +12,7 @@ export function notSettledReason(n: Pick<NotSettled, 'costModel' | 'heatingModel
     return 'ganz in einer Zeit, in der die Einheit nicht vermietet ist; keine Abrechnung' +
       (pre !== 0 ? `, Vorauszahlungen von ${euro(pre)} werden nicht angerechnet` : '')
   }
-  const teile = [`Nebenkosten ${WORDS[n.costModel]}`]
+  const teile = [`Betriebskosten ${WORDS[n.costModel]}`]
   if (n.heatingModel !== 'settlement') teile.push(`Heizung ${WORDS[n.heatingModel]}`)
   return teile.join(', ')
 }

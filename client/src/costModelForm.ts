@@ -8,7 +8,7 @@ import { fmtEuro, parseEuro } from './api'
 import { andList } from '../../shared/wording.ts'
 import { monthLabel, parseMonthText } from './monthText'
 
-export const COST_MODEL_QUESTION = 'Wie zahlt der Mieter die Nebenkosten?'
+export const COST_MODEL_QUESTION = 'Wie zahlt der Mieter die Betriebskosten?'
 
 type Row = { from: string; amount: string }
 type ModelForm = { costModel: CostModel; heatingModel: HeatingModel; prepayments: readonly Row[]; flatRates: readonly Row[]; heatingPrepayments?: readonly Row[] }
@@ -88,7 +88,7 @@ export function costModelSaveQuestions(f: ModelForm, stored: Pick<ModelForm, 'co
     const back = offersPrepaymentTakeback(f) ? ` Soll sie als Vorauszahlung gelten, wählen Sie „Zurück zum Formular“ und dort „${PREPAYMENT_TAKEBACK_LABEL}“.` : ''
     out.push({
       title: 'Pauschale wird nicht gespeichert',
-      message: `Die Nebenkosten sind nicht mehr als Pauschale gewählt. Die eingetragene Pauschale (${stagesText(f.flatRates)}) wird deshalb nicht gespeichert und ist danach weg.${back}`,
+      message: `Die Betriebskosten sind nicht mehr als Pauschale gewählt. Die eingetragene Pauschale (${stagesText(f.flatRates)}) wird deshalb nicht gespeichert und ist danach weg.${back}`,
       confirmLabel: 'Pauschale verwerfen und speichern',
       cancelLabel: 'Zurück zum Formular',
       danger: true,
@@ -110,7 +110,7 @@ export function costModelSaveQuestions(f: ModelForm, stored: Pick<ModelForm, 'co
   // diesen Teil an. Nicht, wo die Frage „Vorauszahlung ohne Abrechnung“ schon kommt (sie bietet die Übernahme an).
   const noPrepaymentQuestion = !(changed && !settlesSomething(f) && hasContent(f.prepayments))
   if (changed && showsFlatRates(f.costModel, f.heatingModel) && !hasContent(f.flatRates) && noPrepaymentQuestion) {
-    const settled = f.costModel === 'settlement' ? 'die übrigen Nebenkosten' : 'Heizung und Warmwasser'
+    const settled = f.costModel === 'settlement' ? 'die übrigen Betriebskosten' : 'Heizung und Warmwasser'
     const keep = settlesSomething(f) && hasContent(f.prepayments)
       ? ` Die eingetragene Vorauszahlung (${stagesText(f.prepayments)}) bleibt und wird in der Abrechnung ganz auf ${settled} angerechnet. Gehört ein Teil davon jetzt zur Pauschale, tragen Sie ihn als Pauschale ein und senken Sie die Vorauszahlung.`
       : ''
@@ -142,6 +142,6 @@ export const costModelSaveQuestion = (f: ModelForm, stored: Pick<ModelForm, 'cos
 // diesen Teil noch; welcher Betrag pauschal wird, weiß nur der Vertrag. Ein Satz sagt es, solange eine Vorauszahlung steht.
 export function partialFlatRateNote(f: ModelForm): string | null {
   if (!showsFlatRates(f.costModel, f.heatingModel) || !settlesSomething(f) || !hasContent(f.prepayments)) return null
-  const rest = f.costModel === 'flatRate' ? 'Heizung und Warmwasser' : 'die übrigen Nebenkosten'
+  const rest = f.costModel === 'flatRate' ? 'Heizung und Warmwasser' : 'die übrigen Betriebskosten'
   return `Die Vorauszahlung gilt weiter für ${rest}, die abgerechnet werden; den pauschalen Teil tragen Sie unten als Pauschale ein. Mietfuchs übernimmt dafür nichts von selbst, denn wie sich der Betrag aufteilt, steht nur im Vertrag.`
 }

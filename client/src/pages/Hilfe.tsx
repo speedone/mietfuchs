@@ -245,7 +245,7 @@ export default function Hilfe({ onFollow, focusTerm, onFocusTermDone, openGuide:
       <PageHeader
         context="none"
         title="Hilfe & Begriffe"
-        subtitle="Anleitungen für Ihre Lage und die Fachbegriffe der Nebenkostenabrechnung in einfachen Worten. Dieselben Erklärungen erscheinen in den Formularen, wenn Sie einen gestrichelt unterstrichenen Begriff oder das „?“ dahinter antippen."
+        subtitle="Anleitungen für Ihre Lage und die Fachbegriffe der Betriebskostenabrechnung in einfachen Worten. Dieselben Erklärungen erscheinen in den Formularen, wenn Sie einen gestrichelt unterstrichenen Begriff oder das „?“ dahinter antippen."
       />
       <label className="field width-full">
         <span className="flex items-baseline justify-between gap-3">

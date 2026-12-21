@@ -653,7 +653,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
               <p className="muted">
                 In den Werbungskosten enthaltene Arbeitskosten (§ 35a EStG, haushaltsnahe
                 Dienstleistungen/Handwerker): <strong>{fmtEuro(data.expenses.labor35aCents)}</strong>.
-                Diese werden den Mietern in der Nebenkostenabrechnung bescheinigt.
+                Diese werden den Mietern in der Betriebskostenabrechnung bescheinigt.
               </p>
             )}
             {/* Heizung PR 8 (N8): Brennstoff aus dem Vorrat; Abrechnung nach Verbrauch, Steuer nach Bezahltem. */}
@@ -723,7 +723,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
                   (§ 9 Abs. 1, § 12 Nr. 1 EStG). Diese Übersicht teilt deshalb jede Position auf: Was einer
                   Einheit direkt zugeordnet ist, gehört ganz zu ihr; Kosten des ganzen Gebäudes werden nach dem
                   Verhältnis der Wohn- und Nutzflächen aufgeteilt (BFH, Urteil vom 24.06.2008, IX R 26/06); bei
-                  umlagefähigen Kosten gilt der Eigenanteil aus der Nebenkostenabrechnung, damit beide dasselbe
+                  umlagefähigen Kosten gilt der Eigenanteil aus der Betriebskostenabrechnung, damit beide dasselbe
                   sagen.
                 </>}
               />
@@ -751,7 +751,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
                 action="Bitte klären Sie den Maßstab mit Ihrem Steuerberater."
                 more={<div>
                   Bei {keyDiff.count === 1 ? 'einer Position' : `${keyDiff.count} Positionen`} verteilt die
-                  Nebenkostenabrechnung nach Personen, Wohneinheiten oder vereinbarten Anteilen, und der private Teil
+                  Betriebskostenabrechnung nach Personen, Wohneinheiten oder vereinbarten Anteilen, und der private Teil
                   folgt diesem Schlüssel. Nach Fläche wären es zusammen <strong>{fmtEuro(keyDiff.differenceCents)}</strong> anders.
                   Eine leerstehende Wohnung zählt beim Personenschlüssel mit einer Person je Tag; ihr Anteil bleibt als
                   Leerstand bei Ihnen und ist nicht privat. Kosten einer leerstehenden Wohnung bleiben abziehbar, solange
@@ -776,7 +776,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
                   {' '}privat.
                 </>}
                 more={<>
-                  Zum Gebäude gehören Einheiten außerhalb der Abrechnungseinheit. Die Nebenkostenabrechnung verteilt
+                  Zum Gebäude gehören Einheiten außerhalb der Abrechnungseinheit. Die Betriebskostenabrechnung verteilt
                   nur über die Abrechnungseinheit; ihr Eigenanteil lässt diese Einheiten außen vor und ist deshalb kein
                   Anteil am ganzen Gebäude. Den Eigenanteil laut Abrechnung zeigt der Rechenweg der Position.
                 </>}
