@@ -86,6 +86,22 @@ test('Zimmer stehen unter ihrer Wohnung; die Wohnung nennt, wie viele Zimmer ver
   expect(rowOf(rows, 'Z2').free).toBe(true)
 })
 
+test('#1108: ein Zimmer ohne eigenes Mietverhältnis ist mit der Wohnung vermietet bzw. selbst genutzt, nicht frei', () => {
+  const units = [unit('W'), unit('Z1', { parentUnitId: 'W' }), unit('Z2', { parentUnitId: 'W' })]
+  const whole = occupancyRows(units, [
+    tenancy('z1', 'Z1', '2022-01-01', '2023-12-31'),
+    tenancy('w', 'W', '2024-01-01', null),
+    tenancy('neu', 'Z2', '2027-02-01', null),
+  ], TODAY)
+  expect(rowOf(whole, 'W')).toMatchObject({ status: 'rented', free: false })
+  expect(rowOf(whole, 'Z1')).toMatchObject({ status: 'withFlat', text: 'mit der Wohnung vermietet', free: false, notes: [] })
+  expect(rowOf(whole, 'Z2')).toMatchObject({ status: 'withFlat', text: 'mit der Wohnung vermietet', free: false, notes: ['danach vermietet ab 01.02.2027 an Mieter neu'] })
+  expect(filterOccupancy(whole, { freeOnly: true, kind: '' })).toEqual([])
+  const self = occupancyRows([unit('W', { participates: false, selfUsed: true }), unit('Z1', { parentUnitId: 'W' })], [], TODAY)
+  expect(rowOf(self, 'W')).toMatchObject({ status: 'self', free: false })
+  expect(rowOf(self, 'Z1')).toMatchObject({ status: 'self', text: 'mit der Wohnung selbst genutzt', free: false })
+})
+
 test('Mieter je Einheit: neueste zuerst, Zeitraum und Kaltmiete heute, am Ende bzw. zu Beginn', () => {
   const rows = occupancyRows([unit('A')], [
     tenancy('alt', 'A', '2018-01-01', '2022-06-30', { baseRents: [{ from: '2018-01', monthlyCents: 50000 }, { from: '2021-01', monthlyCents: 55000 }] }),

@@ -284,8 +284,10 @@ const VERSION_KEYS = new Set(['version', 'mietfuchsFormat'])
 // Pfade anderer Funktionen, die nach dem Erzeugen der Fixture hinzukamen (#945: Block `backPaymentDebit` im Anschreiben). Sie
 // werden nur übergangen, solange die Fixture sie nicht kennt; nach dem nächsten Erzeugen auf `main` werden sie verglichen.
 // `paymentIds` (#1004): die Zahlungen eines bezahlten Monats im Mietkonto, Kennungen ohne Geld. `creditOffset` (#1013): Block
-// der Aufrechnung im Anschreiben, nur Text; gewählt ist sie in keinem Golden-Bestand.
-const LATER_KEYS = new Set(['backPaymentDebit', 'paymentIds', 'creditOffset'])
+// der Aufrechnung im Anschreiben, nur Text; gewählt ist sie in keinem Golden-Bestand. `areaBasisM2` (#1101): die Fläche der
+// Verteilbasis nach Wohnfläche oben in Abrechnung und Stand, für die Auswertung „Betriebskosten je m²“; keine Zahl der
+// Abrechnung ändert sich; ebenso `areaBasisMissingUnits` (Durchsicht #1101, 5), die Einheiten ohne Fläche darin.
+const LATER_KEYS = new Set(['backPaymentDebit', 'paymentIds', 'creditOffset', 'areaBasisM2', 'areaBasisMissingUnits'])
 // `finding`, `todo`, `reason` (#1014): die Teile eines Hinweises (Objekt mit `code` und `level`), dieselben Sätze wie sein
 // Text, und der wird weiter verglichen. Nur an Hinweisen übergangen; `reason` heißt auch anderswo ein Feld.
 const NOTICE_PART_KEYS = new Set(['finding', 'todo', 'reason'])

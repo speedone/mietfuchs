@@ -63,6 +63,106 @@
   .waste-report-print tbody { break-inside: avoid; }
 }
 
+/* Überschuss je Objekt über die Jahre (#1100, SurplusYearsDrawer.tsx): dasselbe Muster, eigenes Blatt `print-surplus`,
+   A4 hoch. Fünf Spalten, das Jahr schmal; ein Hinweis unter dem Jahr bricht um. */
+.surplus-print { display: none; }
+@media print {
+  body.print-surplus > #root, body.print-surplus dialog { display: none !important; }
+  body.print-surplus .surplus-print { display: block; font-size: 10pt; color: var(--text); }
+  .surplus-print h2 { font-size: 14pt; margin: 0 0 var(--space-1); }
+  .surplus-print .overview-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-3); }
+  .surplus-print .overview-head > div { display: flex; gap: var(--space-1); }
+  .surplus-print .overview-head dt { font-weight: var(--weight-strong); }
+  .surplus-print .overview-head dt::after { content: ':'; }
+  .surplus-print .overview-head dd { margin: 0; }
+  .surplus-print caption { display: none; }
+  .surplus-print table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .surplus-print th:first-child { width: 22%; }
+  .surplus-print th, .surplus-print td { border: 1px solid var(--text); padding: 1mm 1.5mm; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  .surplus-print th.num, .surplus-print td.num { text-align: right; }
+  .surplus-print th { font-weight: var(--weight-strong); background: none; color: var(--text); }
+  .surplus-print tbody th { font-weight: var(--weight-normal); }
+  .surplus-print .cell-sub { font-weight: var(--weight-normal); }
+  .surplus-print tr { break-inside: avoid; page-break-inside: avoid; }
+  .surplus-print thead { display: table-header-group; }
+}
+
+/* Betriebskosten je m² im Verlauf (#1101, CostPerAreaDrawer.tsx): dasselbe Muster, eigenes Blatt `print-cost-per-area`, A4 quer
+   (`COST_PER_AREA_PRINT_CSS`). Die Sätze je Zeitraum (ohne Fläche, ohne Vergleich) stehen gedämpft unter der Zeile. */
+.cost-per-area-print { display: none; }
+.cost-per-area-table .cost-per-area-note td { color: var(--muted); }
+@media print {
+  body.print-cost-per-area > #root, body.print-cost-per-area dialog { display: none !important; }
+  body.print-cost-per-area .cost-per-area-print { display: block; font-size: 9pt; color: var(--text); }
+  .cost-per-area-print h2 { font-size: 14pt; margin: 0 0 var(--space-1); }
+  .cost-per-area-print h3 { font-size: 11pt; margin: var(--space-4) 0 var(--space-1); color: var(--text); break-after: avoid; }
+  .cost-per-area-print .overview-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-3); }
+  .cost-per-area-print .overview-head > div { display: flex; gap: var(--space-1); }
+  .cost-per-area-print .overview-head dt { font-weight: var(--weight-strong); }
+  .cost-per-area-print .overview-head dt::after { content: ':'; }
+  .cost-per-area-print .overview-head dd { margin: 0; }
+  /* Spalten nach Inhalt (keine feste Breite): Beträge brechen nie um, Spaltenköpfe und Sätze schon */
+  .cost-per-area-print table { width: 100%; border-collapse: collapse; }
+  .cost-per-area-print th, .cost-per-area-print td { border: 1px solid var(--text); padding: 0.8mm 1mm; text-align: left; vertical-align: top; }
+  .cost-per-area-print th.num, .cost-per-area-print td.num { text-align: right; }
+  .cost-per-area-print td.num { white-space: nowrap; }
+  .cost-per-area-print th { background: none; color: var(--text); }
+  .cost-per-area-print tr { break-inside: avoid; page-break-inside: avoid; }
+  .cost-per-area-print thead { display: table-header-group; }
+  .cost-per-area-print .cell-sub { display: block; font-weight: var(--weight-normal); }
+}
+
+/* Miete im Verlauf (#1107, RentHistoryDrawer.tsx): dasselbe Muster, eigenes Blatt `print-rent-history`, A4 quer
+   (`RENT_HISTORY_PRINT_CSS`). Die Zeilen „Abstand je m²“ stehen abgesetzt unter den Wohnungen. Je Stichtag eine Spalte
+   (im Druck höchstens fünf Jahre, `printedReport`): Beträge brechen nie um (`.nowrap`), Mieter und Sätze an Wortgrenzen;
+   nur der Name der Wohnung darf mitten im Wort brechen. */
+.rent-history-print { display: none; }
+.rent-history-table .rent-history-spread th, .rent-history-table .rent-history-spread td { border-top: 2px solid var(--line); color: var(--muted); }
+@media print {
+  body.print-rent-history > #root, body.print-rent-history dialog { display: none !important; }
+  body.print-rent-history .rent-history-print { display: block; font-size: 8.5pt; color: var(--text); }
+  .rent-history-print h2 { font-size: 14pt; margin: 0 0 var(--space-1); }
+  .rent-history-print .overview-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-3); }
+  .rent-history-print .overview-head > div { display: flex; gap: var(--space-1); }
+  .rent-history-print .overview-head dt { font-weight: var(--weight-strong); }
+  .rent-history-print .overview-head dt::after { content: ':'; }
+  .rent-history-print .overview-head dd { margin: 0; }
+  .rent-history-print table { width: 100%; border-collapse: collapse; }
+  .rent-history-print th, .rent-history-print td { border: 1px solid var(--text); padding: 0.8mm 1mm; text-align: left; vertical-align: top; }
+  .rent-history-print tbody th { overflow-wrap: anywhere; }
+  .rent-history-print th.num, .rent-history-print td.num { text-align: right; }
+  .rent-history-print th { background: none; color: var(--text); }
+  .rent-history-print tr { break-inside: avoid; page-break-inside: avoid; }
+  .rent-history-print thead { display: table-header-group; }
+  .rent-history-print .cell-sub { display: block; font-weight: var(--weight-normal); }
+  .rent-history-print .rent-history-spread th, .rent-history-print .rent-history-spread td { color: var(--text); }
+}
+
+/* Leerstand und Mietausfall (#1108, VacancyDrawer.tsx): Zimmer eingerückt unter ihrer Wohnung; Druck als eigenes Blatt
+   `print-vacancy`, A4 hoch, fünf Spalten, Zeiträume und Hinweise brechen um. */
+.vacancy-room { padding-left: var(--space-4); }
+.vacancy-print { display: none; }
+@media print {
+  body.print-vacancy > #root, body.print-vacancy dialog { display: none !important; }
+  body.print-vacancy .vacancy-print { display: block; font-size: 10pt; color: var(--text); }
+  .vacancy-print h2 { font-size: 14pt; margin: 0 0 var(--space-1); }
+  .vacancy-print h3 { font-size: 11pt; margin: var(--space-3) 0 var(--space-1); }
+  .vacancy-print .overview-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-3); }
+  .vacancy-print .overview-head > div { display: flex; gap: var(--space-1); }
+  .vacancy-print .overview-head dt { font-weight: var(--weight-strong); }
+  .vacancy-print .overview-head dt::after { content: ':'; }
+  .vacancy-print .overview-head dd { margin: 0; }
+  .vacancy-print caption { display: none; }
+  .vacancy-print table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .vacancy-print th, .vacancy-print td { border: 1px solid var(--text); padding: 1mm 1.5mm; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  .vacancy-print th.num, .vacancy-print td.num { text-align: right; }
+  .vacancy-print th { font-weight: var(--weight-strong); background: none; color: var(--text); }
+  .vacancy-print tbody th { font-weight: var(--weight-normal); }
+  .vacancy-print .cell-sub { font-weight: var(--weight-normal); }
+  .vacancy-print tr { break-inside: avoid; page-break-inside: avoid; }
+  .vacancy-print thead { display: table-header-group; }
+}
+
 /* Ergebnisse der Abrechnungen über die Jahre (#1109, ResultHistoryDrawer.tsx): dasselbe Muster, eigenes Blatt
    `print-result-history`, A4 quer (`RESULT_HISTORY_PRINT_CSS`). Oben je Zeitraum Summen und Deckung, darunter je Mieter
    eine Spalte je Zeitraum (im Druck höchstens fünf, `printedReport`): Beträge brechen nie um (`.nowrap`), Sätze an

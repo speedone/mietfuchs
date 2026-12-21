@@ -39,8 +39,8 @@ type ReportBase = {
 }
 // Ein Sprung in eine vorhandene Ansicht. `where` nur, wenn sich der Ort nicht aus dem Ziel ergibt (Cockpit „Alle Objekte“).
 export type ReportLink = ReportBase & { kind: 'link'; target: NavTarget; focus?: JumpTarget; where?: string }
-// Die Kennungen der neuen Auswertungen; #1100 und #1101 tragen ihre hier ein (`'surplus' | 'costPerM2'`).
-export type ReportViewId = 'resultHistory'
+// Die Kennungen der neuen Auswertungen, je eine mit Baustein in REPORT_VIEWS (reportViews.tsx).
+export type ReportViewId = 'surplus' | 'costPerM2' | 'rentHistory' | 'vacancy' | 'resultHistory'
 // Eine neue Auswertung mit eigenem Baustein (reportViews.tsx), geöffnet aus ihrer Kachel.
 export type ReportView<V extends string = ReportViewId> = ReportBase & { kind: 'report'; view: V }
 export type ReportEntry = ReportLink | ReportView
@@ -105,6 +105,11 @@ export const REPORTS: readonly ReportEntry[] = [
     target: 'stammdaten:mietverhaeltnisse', focus: drawerTarget('rentIncreaseOverview'), fits: needsTenancy,
   },
   {
+    kind: 'report', id: 'rentHistory', group: 'miete', title: 'Miete im Verlauf',
+    text: 'Kaltmiete und Kaltmiete je m² je Wohnung am 1. Januar jedes Jahres und heute, mit letzter Änderung und Abstand je m².',
+    view: 'rentHistory', fits: needsTenancy,
+  },
+  {
     kind: 'link', id: 'occupancy', group: 'belegung', title: 'Belegung',
     text: 'Welche Wohnungen frei oder vermietet sind und ab wann, je Wohnung die Mieter mit Zeitraum und Kaltmiete.',
     target: 'stammdaten:wohnungen', focus: drawerTarget('occupancy'), fits: needsUnit,
@@ -114,11 +119,24 @@ export const REPORTS: readonly ReportEntry[] = [
     text: 'Personen je Wohnung und Monat, mit Summe je Eingang und für das Objekt.',
     target: 'stammdaten:wohnungen', focus: drawerTarget('wasteReport'), fits: needsUnit,
   },
+  // #1108: Leerstand nach der Regel der Belegung, Schätzung der entgangenen Miete, Rückstand aus dem Mietkonto
+  {
+    kind: 'report', id: 'vacancy', group: 'belegung', title: 'Leerstand und Mietausfall',
+    text: 'Freie Tage je Einheit im Kalenderjahr, entgangene Kaltmiete als Schätzung und Mietrückstand laut Mietkonto.',
+    view: 'vacancy', fits: needsUnit,
+  },
   {
     kind: 'link', id: 'anlageV', group: 'steuer', title: 'Anlage V',
     text: 'Einnahmen, Werbungskosten und Überschuss des Objekts im Kalenderjahr, zum Übertragen in die Anlage V.',
     target: 'steuer',
   },
+  // #1100: die Zahlen der Steuer über alle Kalenderjahre, keine eigene Rechnung
+  {
+    kind: 'report', id: 'surplus', group: 'steuer', title: 'Überschuss je Objekt über die Jahre',
+    text: 'Einnahmen, Werbungskosten und Überschuss nach Anlage V je Kalenderjahr, mit Veränderung zum Vorjahr.',
+    view: 'surplus',
+  },
+  { kind: 'report', id: 'costPerM2', group: 'kosten', title: 'Betriebskosten je m² im Verlauf', text: 'Je Abrechnungszeitraum die Kosten je Kostenart und je m², mit Veränderung zum Zeitraum davor.', view: 'costPerM2', fits: needsUnit },
 ]
 
 // Der Ort der Ansicht, wie Navigation und Reiter ihn nennen: „Seite · Reiter“.

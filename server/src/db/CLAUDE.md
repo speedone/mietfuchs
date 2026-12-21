@@ -237,7 +237,9 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   Versionen machen, frozen-leser.test.ts (Werte in fixtures/frozen-leser.json, je Teilauszug gefüllt oder mit Grund in
   `NOT_YET_FED`), und dass kein Zugriff auf einen gespeicherten Stand an `openFrozen` vorbeigeht, ein Quelltext-Wächter
   dort (zeilenweise, nur unter dem Namen `settlement`). Wer ein Feld davon umbenennt, erhöht `FROZEN_FORMAT` (mit
-  Schritt) und liest den alten Namen weiter. **Nicht darin** (reine Anzeige): Texte, Rechenweg, Hinweistexte, die übrigen
+  Schritt) und liest den alten Namen weiter. **Nur additiv** kommt ein optionales Feld ohne neues Format dazu (Leser
+  tolerieren sein Fehlen): so #1101 `areaBasisM2`, `statements[].rows[].category`, `landlord.rows[].category` und
+  `landlord.rows[].shareCents` für die Auswertung „Betriebskosten je m²“; ein Stand davor zeigt die Beträge ohne €/m². **Nicht darin** (reine Anzeige): Texte, Rechenweg, Hinweistexte, die übrigen
   Felder von Zeilen und Heizblock, das Anschreiben außer der Anpassung; sie druckt der Nachdruck, wie sie stehen
   (Abrechnung.nachdruck.test.tsx an den Fixtures). Der Export ist an seiner Form gebunden (export-zusage.test.ts), aber
   an einem frisch gerechneten Stand; aus einem Abschluss nimmt `frozenExportable` die obersten Felder, die in

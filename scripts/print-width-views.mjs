@@ -1,6 +1,6 @@
 // Die übrigen Druckansichten für die Prüfung der Druckbreite (#647): Ableseformular, Kaution, Mieterhöhung, monatliche
 // Verbrauchsinformation, CO₂-Blatt, E-Rechnung, getrennte Heizkostenabrechnung, Ableseergebnis, Steuer, die Übersicht
-// „Ergebnis je Mieter“ (dieses Objekt und alle Objekte) und die Zahlungserinnerung (#763). Die Seite
+// „Ergebnis je Mieter“ (dieses Objekt und alle Objekte), der Überschuss je Jahr (#1100), Leerstand und Mietausfall (#1108) und die Zahlungserinnerung (#763). Die Seite
 // Abrechnung prüft print-width-check.mjs selbst; hier stehen nur die Wege zu den anderen Blättern.
 //
 // Je Ansicht:
@@ -674,6 +674,116 @@ export const PRINT_VIEWS = [
       await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
       await untilPrinted(page, 'Müllmeldung')
       await attached(page.locator('.waste-report-print'), 'Blatt „Müllmeldung“ im Dokument')
+    },
+  },
+  {
+    name: 'ueberschuss-je-jahr',
+    label: 'Überschuss je Objekt über die Jahre, alle Objekte (Seite Auswertungen, #1100)',
+    // Alle Objekte des Beispielbestands und der übrigen Fälle, je Jahr mit Vermietung eine Zeile; ein Hinweis unter dem
+    // Jahr, wenn ein Objekt nicht zu rechnen ist. Liest nur, legt nichts an.
+    async open(page, ids) {
+      await chooseProperty(page, ids.haus, 'Lindenweg 12')
+      await navigate(page, 'Auswertungen')
+      await clickButton(page, /^Ansehen \(Überschuss je Objekt/, 'Knopf „Ansehen“ der Kachel „Überschuss je Objekt über die Jahre“')
+      const sheet = await drawer(page, 'Überschuss je Objekt über die Jahre')
+      await shown(sheet.locator('table'), 'Tabelle im Fenster „Überschuss je Objekt über die Jahre“')
+      await sheet.locator('select').first().selectOption('all')
+      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await untilPrinted(page, 'Überschuss je Objekt über die Jahre')
+      await attached(page.locator('.surplus-print'), 'Blatt „Überschuss je Objekt über die Jahre“ im Dokument')
+    },
+  },
+  {
+    name: 'betriebskosten-je-m2',
+    label: 'Betriebskosten je m² im Verlauf, A4 quer (Seite Auswertungen)',
+    // #1101: zwölf Zeiträume mit Kosten (Durchsicht 6: die Tabelle je Kostenart zeigt im Druck die letzten sechs, je Zeitraum
+    // eine Spalte, Beträge im Zehntausenderbereich; die Übersicht hat zwölf Zeilen), das lange Wort im Namen des Objekts
+    // (Kopf des Blatts), Heizung und Nicht umlagefähig als eigene Spalten. Eigenes Objekt, damit Lindenweg bleibt, wie es ist.
+    landscape: true,
+    async setup(api, ids, stock) {
+      const house = await createHouse(api, {
+        name: `Flächenweg ${LONG_WORD}`, address: 'Flächenweg 5, 12345 Musterstadt', flats: [
+          { name: 'EG', areaM2: 70, floor: 'EG', tenant: 'Familie Becker', start: '2010-03-01', prepay: 25000, rent: 61000 },
+          { name: 'OG', areaM2: 80, floor: '1. OG', tenant: 'Merve Aksoy', start: '2010-03-01', prepay: 25000, rent: 64000 },
+        ],
+      })
+      for (const [i, year] of [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map((back) => stock.YEAR - back).entries()) {
+        const factor = 10 + i * 0.37
+        await api.post(`/api/costItems${house.q}`, { year, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: Math.round(96000 * factor), key: 'area' })
+        await api.post(`/api/costItems${house.q}`, { year, category: 'Gebäudereinigung', description: 'Treppenhaus', amountCents: Math.round(30000 * factor), key: 'area' })
+        await api.post(`/api/costItems${house.q}`, { year, category: 'Heizung und Warmwasser', description: 'Gas', amountCents: Math.round(180000 * factor), key: 'area' })
+        await api.post(`/api/costItems${house.q}`, { year, category: 'Nicht umlagefähig', description: 'Verwaltung', amountCents: 24000, key: 'area' })
+      }
+      ids.kostenJeM2 = house.id
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.kostenJeM2, 'Flächenweg mit langem Namen')
+      await navigate(page, 'Auswertungen')
+      const tile = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Betriebskosten je m² im Verlauf', level: 3 }) })
+      await clickButton(tile, /^Ansehen/, 'Knopf „Ansehen“ an der Kachel „Betriebskosten je m² im Verlauf“')
+      const sheet = await drawer(page, 'Betriebskosten je m² im Verlauf')
+      await shown(sheet.locator('table').first(), 'Tabelle im Fenster „Betriebskosten je m² im Verlauf“')
+      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await untilPrinted(page, 'Betriebskosten je m² im Verlauf')
+      await attached(page.locator('.cost-per-area-print'), 'Blatt „Betriebskosten je m² im Verlauf“ im Dokument')
+    },
+  },
+  {
+    name: 'miete-im-verlauf',
+    label: 'Miete im Verlauf, A4 quer (Seite Auswertungen)',
+    // #1107: je Stichtag eine Spalte, im Druck die letzten fünf Jahre und heute (angelegt ab 2016, gekürzt mit Satz), Beträge im Tausenderbereich mit €/m², Mieter
+    // und dem langen Wort als Name einer Wohnung, dazu die Zeile „Abstand je m²“ mit ihrem Satz. Eigenes Objekt, damit
+    // Lindenweg bleibt, wie es ist.
+    landscape: true,
+    async setup(api, ids) {
+      const house = await createHouse(api, {
+        name: 'Mietweg 9', address: 'Mietweg 9, 12345 Musterstadt', flats: [
+          { name: `Wohnung ${LONG_WORD}`, areaM2: 112.5, floor: 'EG', tenant: 'Familie Becker-Schmidt', start: '2016-01-01', prepay: 25000, rent: 128000 },
+          { name: 'OG', areaM2: 74, floor: '1. OG', tenant: 'Merve Aksoy', start: '2016-01-01', prepay: 20000, rent: 69500 },
+          { name: 'DG', areaM2: 58, floor: 'DG', tenant: 'Paul Richter', start: '2016-01-01', prepay: 18000, rent: 61000 },
+        ],
+      })
+      ids.mieteVerlauf = house.id
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.mieteVerlauf, 'Mietweg 9')
+      await navigate(page, 'Auswertungen')
+      const tile = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Miete im Verlauf', level: 3 }) })
+      await clickButton(tile, /^Ansehen/, 'Knopf „Ansehen“ an der Kachel „Miete im Verlauf“')
+      const sheet = await drawer(page, 'Miete im Verlauf')
+      await shown(sheet.locator('table').first(), 'Tabelle im Fenster „Miete im Verlauf“')
+      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await untilPrinted(page, 'Miete im Verlauf')
+      await attached(page.locator('.rent-history-print'), 'Blatt „Miete im Verlauf“ im Dokument')
+    },
+  },
+  {
+    name: 'leerstand',
+    label: 'Leerstand und Mietausfall (Seite Auswertungen, #1108)',
+    // Eine Wohnung mit dem langen Wort als Namen, vermietet, und eine freie mit früherem Mieter (Zeiträume, Miete der
+    // Schätzung, Hinweis). Eigenes Objekt, damit Lindenweg bleibt, wie es ist.
+    async setup(api, ids) {
+      const house = await createHouse(api, {
+        name: 'Leerweg 5', address: 'Leerweg 5, 12345 Musterstadt', flats: [
+          { name: `Wohnung ${LONG_WORD}`, areaM2: 70, floor: 'EG', tenant: 'Familie Becker', start: '2020-03-01', prepay: 5000, rent: 61000 },
+        ],
+      })
+      const og = await api.post(`/api/units${house.q}`, { name: 'OG', areaM2: 50, floor: '1. OG', participates: true })
+      await api.post(`/api/tenancies${house.q}`, {
+        unitId: og.id, tenantName: 'Ehemals Krause', persons: 1, start: '2019-01-01', end: '2020-04-15', personHistory: [{ from: '2019-01-01', persons: 1 }],
+        prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2019-01', monthlyCents: 45000 }],
+      })
+      ids.leer = house.id
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.leer, 'Leerweg 5')
+      await navigate(page, 'Auswertungen')
+      await clickButton(page, /^Ansehen \(Leerstand und Mietausfall/, 'Knopf „Ansehen“ der Kachel „Leerstand und Mietausfall“')
+      const sheet = await drawer(page, 'Leerstand und Mietausfall')
+      await shown(sheet.locator('table').first(), 'Tabelle im Fenster „Leerstand und Mietausfall“')
+      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await untilPrinted(page, 'Leerstand und Mietausfall')
+      await attached(page.locator('.vacancy-print'), 'Blatt „Leerstand und Mietausfall“ im Dokument')
     },
   },
   {

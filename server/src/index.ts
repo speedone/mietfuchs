@@ -25,12 +25,15 @@ import { BookingRefusal, bookAssessment, previewBooking, viewAssessment, viewAss
 import { newId, UPLOAD_DIR, DATA_DIR } from './store.ts'
 import { archivedInvoiceMaps, archivedInvoices, frozenLettersOf, transactionRemovingOnRollback, invoiceDatesOf, withArchivedInvoices, withArchivedLetters, type ArchivedInvoice, tenancyInvoices, insertInvoiceDocument, invoiceDocuments, invoiceView, issueForSettlement, modelFingerprint, pendingInvoices, type InvoiceModel, type IssueOutcome } from './invoice.ts'
 import { readIssuedInvoices, type IssuedInvoiceRow } from './db/issuedInvoices.ts'
-import type { InstallmentOptions, InstallmentPlan, InstallmentPlanView, Statement, StatementCharge } from '../../shared/types.ts'
+import type { RentLedger, InstallmentOptions, InstallmentPlan, InstallmentPlanView, Statement, StatementCharge } from '../../shared/types.ts'
 import { DEFAULT_SETTINGS } from './defaults.ts'
 import { compareWithFrozen } from './settlementDiff.ts'
 import { computeSettlement, consumptionOverview, rentLedger, rentOpenByMonth, rentSlicesOf, rentStatement, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions, type LedgerStatement, type SettlementOptions } from './calc.ts'
 import { markPaidRequestOf, markPaidTitle, markPaidToken, markPaidWrites, planMarkPaid, type LedgerView, type MarkPaidRequest } from './markPaid.ts'
 import { taxOverview } from './taxOverview.ts'
+import type { SurplusScope } from '../../shared/surplusYears.ts'
+import { surplusCsvFilename, surplusYears, surplusYearsCsv } from './surplusYears.ts'
+import { vacancyCsv, vacancyCsvFilename, vacancyReport } from './vacancy.ts'
 import { ledgerStatementsFor, ledgerStatementsOfYear } from './ledgerStatements.ts'
 import { ClosedAtUnreadable } from './absorbedPrepayments.ts'
 import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor, TenancyStartMissing, wayOf, type Snapshot } from './snapshot.ts'
@@ -86,6 +89,8 @@ import { ARCHIVE_REASONS } from './db/schema.ts'
 import type { ArchiveReason, TenantNumberEntry } from '../../shared/types.ts'
 import { mayBeDiscardedFrom } from '../../shared/discard.ts'
 import { depositReleaseForm, depositReleaseTitle, depositState } from '../../shared/deposit.ts'
+import { costPerAreaCsv, costPerAreaReport } from './costPerArea.ts'
+import { costPerAreaFilename } from '../../shared/costPerArea.ts'
 import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, readLandlordVatStatus, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
 import { lettersFor, letterDoc } from './letter.ts'
 import { readInstallationRentLetterTexts, readPropertyRentLetterTexts, saveInstallationRentLetterTexts, savePropertyRentLetterTexts } from './db/rentLetterTexts.ts'
@@ -150,6 +155,8 @@ import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import { costsByUnit, costsByUnitCsv } from './costsByUnit.ts'
 import { WASTE_COUNT_DAY_DEFAULT, wasteReport, wasteReportCsv } from './wasteReport.ts'
 import { wasteReportFilename } from '../../shared/wasteReport.ts'
+import { rentHistoryCsv, rentHistoryReport } from './rentHistory.ts'
+import { rentHistoryFilename } from '../../shared/rentHistory.ts'
 import { insertWork, listWorks, NO_WORK, removeWork, updateWork, workDoneOf, WorkError } from './db/works.ts'
 import { DamageError, insertDamage, listDamages, NO_DAMAGE, removeDamage, updateDamage } from './db/damages.ts'
 import { acquisitionRelatedSum } from './taxAcquisition.ts'
@@ -4914,6 +4921,37 @@ app.get('/api/rentledger/:year', async (req, res) => {
   }))
 })
 
+// Leerstand und Mietausfall je Objekt und Jahr (#1108, vacancy.ts): Leerstand je Einheit nach der Regel der Belegung,
+// entgangene Kaltmiete als Schätzung, Rückstand aus demselben Mietkonto wie die Route darüber. Nur lesend;
+// `format=csv` die Datei. Ein Mietkonto, das sich nicht rechnen lässt (Einzug ohne Tag), nennt den Grund, der Leerstand
+// steht trotzdem da.
+app.get('/api/vacancy/:year', async (req, res) => {
+  const year = ledgerYearOf(req)
+  const day = today()
+  if (year < 1950 || year > Number(day.slice(0, 4))) throw new RouteProblem(400, 'Das Jahr liegt in der Zukunft oder ist ungültig.')
+  const format: unknown = req.query.format ?? 'json'
+  if (format !== 'json' && format !== 'csv') return res.status(400).json({ error: 'Das Format ist „json“ oder „csv“ (Angabe format).' })
+  const report = await readData(async (db) => {
+    const stock = await readStock(db)
+    const propertyId = await propertyOf(db, req)
+    const property = stock.properties.find((p) => p.id === propertyId)
+    if (!property) throw new RouteProblem(404, 'Dieses Objekt gibt es nicht (mehr).')
+    let ledger: RentLedger | { error: string }
+    try {
+      ledger = rentLedgerOfStock(stock, propertyId, year, day)
+    } catch (e) {
+      if (!(e instanceof TenancyStartMissing)) throw e
+      ledger = { error: e.message }
+    }
+    return vacancyReport({ property, units: stock.units, tenancies: stock.tenancies, year, today: day, ledger })
+  })
+  if (format === 'csv') {
+    res.attachment(vacancyCsvFilename(report))
+    return res.type('text/csv; charset=utf-8').send(vacancyCsv(report))
+  }
+  res.json(report)
+})
+
 // Auszug des Mietkontos und Zahlungserinnerung für ein Mietverhältnis (#696): nur lesend, aus demselben Schnappschuss und
 // denselben Optionen wie die Ansicht. Die Erinnerung nimmt die offenen Monate immer aus der Ansicht des laufenden Jahres:
 // Nur sie zählt jede Zahlung bis heute (ein vergangenes Jahr steht zum 31.12.). Gespeichert wird nichts.
@@ -5152,6 +5190,29 @@ app.get('/api/tax/overview', async (req, res) => {
   res.json(await readData(async (db) => taxOverview(await readStock(db), await listProperties(db), year, taxReportOf)))
 })
 
+// Überschuss je Objekt über die Jahre (#1100, surplusYears.ts): je Kalenderjahr bis zum laufenden dieselbe Gesamtsicht
+// wie oben, daraus Einnahmen, Werbungskosten und Überschuss je Objekt und gesamt. Installationsweit wie die Gesamtsicht;
+// `format=csv` die Datei mit `scope=property` (und `?property=`) oder `scope=all`. Die Route rechnet nichts Eigenes.
+app.get('/api/tax/overview/years', async (req, res) => {
+  const format: unknown = req.query.format ?? 'json'
+  if (format !== 'json' && format !== 'csv') return res.status(400).json({ error: 'Das Format ist „json“ oder „csv“ (Angabe format).' })
+  // Der Umfang gilt nur der Datei; JSON ist installationsweit, das Fenster wählt selbst aus (Durchsicht C1)
+  const rawScope: unknown = req.query.scope ?? 'all'
+  if (format === 'csv' && rawScope !== 'property' && rawScope !== 'all') return res.status(400).json({ error: 'Der Umfang ist „property“ oder „all“ (Angabe scope).' })
+  // In der Schlange nur lesen (Objekt zuerst, eine Ablehnung kostet so keine Rechnung); gerechnet wird danach, damit die
+  // Jahre andere Anfragen nicht aufhalten (Durchsicht S1)
+  const { stock, properties, scope } = await readData(async (db) => {
+    const scope: SurplusScope = format === 'csv' && rawScope === 'property' ? { kind: 'property', propertyId: await propertyOf(db, req) } : { kind: 'all' }
+    return { scope, stock: await readStock(db), properties: await listProperties(db) }
+  })
+  const data = surplusYears(stock, properties, Number(today().slice(0, 4)), taxReportOf)
+  if (format === 'csv') {
+    res.attachment(surplusCsvFilename(data, scope))
+    return res.type('text/csv; charset=utf-8').send(surplusYearsCsv(data, scope))
+  }
+  res.json(data)
+})
+
 // Kosten je Wohnung (#801, PR 5, Entwurf 6.5): je Steuerjahr die Positionen des Steuerberichts, zugeordnet zu genau einer
 // Wohnung oder zum ganzen Haus (costsByUnit.ts); `format=csv` die Datei. Nichts wird neu gerechnet.
 app.get('/api/costs-by-unit', async (req, res) => {
@@ -5177,6 +5238,32 @@ app.get('/api/costs-by-unit', async (req, res) => {
     return res.type('text/csv; charset=utf-8').send(costsByUnitCsv(result))
   }
   res.json(result)
+})
+
+// Betriebskosten je m² im Verlauf (#1101, Auswertungen): je Abrechnungszeitraum des Objekts die Kosten der Abrechnung je
+// Kostenart und die Fläche der Verteilbasis nach Wohnfläche (costPerArea.ts); `format=csv` die Datei. Nur lesend; ein
+// offener Zeitraum rechnet wie die Seite Abrechnung (`settlementOf`, gemerkt), ein abgeschlossener liest seinen Stand.
+app.get('/api/cost-per-area', async (req, res) => {
+  const format = req.query.format ?? 'json'
+  if (format !== 'json' && format !== 'csv') return res.status(400).json({ error: 'Das Format ist „json“ oder „csv“ (Angabe format).' })
+  const { stock, propertyId } = await readData(async (db) => ({ propertyId: await propertyOf(db, req), stock: await readStock(db) }))
+  const property = stock.properties.find((p) => p.id === propertyId)
+  if (property === undefined) return res.status(404).json({ error: 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
+  const allCosts: readonly CostItem[] = stock.costItems
+  const allClosed: readonly StoredClosedSettlement[] = stock.closedSettlements
+  const report = costPerAreaReport({
+    property,
+    costItems: allCosts.filter((c) => c.propertyId === propertyId),
+    plants: stock.heatingPlants.filter((p) => p.propertyId === propertyId).map((p) => ({ ...wayOf(p), id: p.id })),
+    closed: allClosed.filter((c) => c.propertyId === propertyId),
+    today: today(),
+    compute: (period) => settlementOf(stock, propertyId, period),
+  })
+  if (format === 'csv') {
+    res.attachment(costPerAreaFilename(report.propertyName))
+    return res.type('text/csv; charset=utf-8').send(costPerAreaCsv(report))
+  }
+  res.json(report)
 })
 
 // Sonstige Forderungen gegen den Mieter (#1035, #900): je Forderung Betrag, Zahlungen und offener Rest, dazu Zahlungen,
@@ -5284,6 +5371,28 @@ app.get('/api/waste-report', async (req, res) => {
   if (format === 'csv') {
     res.attachment(wasteReportFilename(report.propertyName, report.year))
     return res.type('text/csv; charset=utf-8').send(wasteReportCsv(report))
+  }
+  res.json(report)
+})
+
+// Miete im Verlauf (#1107, Auswertungen): je Wohnung des Objekts die Kaltmiete am 1. Januar jedes Jahres und heute, je m²,
+// letzte Änderung und Abstand (rentHistory.ts); `format=csv` die Datei. Nur lesend; die Miete ist die Stufe der Staffel,
+// aus der das Mietkonto sein Soll nimmt.
+app.get('/api/rent-history', async (req, res) => {
+  const format = req.query.format ?? 'json'
+  if (format !== 'json' && format !== 'csv') return res.status(400).json({ error: 'Das Format ist „json“ oder „csv“ (Angabe format).' })
+  const report = await readData(async (db) => {
+    const propertyId = await propertyOf(db, req)
+    const property = (await readProperties(db)).find((p) => p.id === propertyId)
+    if (property === undefined) throw new RouteProblem(404, 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
+    const units = (await readUnits(db)).filter((u) => u.propertyId === propertyId)
+    const ids = new Set(units.map((u) => u.id))
+    const tenancies = (await readTenancies(db)).filter((t) => ids.has(t.unitId))
+    return rentHistoryReport({ property, units, tenancies, today: today() })
+  })
+  if (format === 'csv') {
+    res.attachment(rentHistoryFilename(report.propertyName))
+    return res.type('text/csv; charset=utf-8').send(rentHistoryCsv(report))
   }
   res.json(report)
 })
