@@ -129,3 +129,9 @@ Zusammenführen sind trivial.
   - **Route** `GET /api/cost-per-area?property=…[&format=csv]` (nur lesend). Ansicht: Seitenfenster aus der Kachel,
     Diagramm (Betriebskosten je m², nur Zeiträume mit Fläche), Tabelle je Zeitraum, Tabelle je Kostenart, Druck A4 quer
     (Fall `betriebskosten-je-m2` in scripts/print-width-views.mjs), CSV vom Server.
+  - Nach der Durchsicht: Der „Ausgleich zur Abrechnung“ ist ein eigener Teil (nicht „Nicht umlagefähig“) mit Satz je
+    Zeitraum in Fenster, Druck und CSV. Ein laufender Zeitraum heißt „läuft noch“ und wird nicht in Prozent verglichen.
+    Positionen mit dem Schlüssel ihrer Heizperiode zählen im Zeitraum, in dem die Heizperiode endet (wie die Abrechnung).
+    Rumpf, laufender Zeitraum und Wechsel zur getrennten Heizung stehen auch am Diagramm. Einheiten der Basis ohne
+    Wohnfläche nennt der Zeitraum (`areaBasisMissingUnits`, additiv im Stand), weil der Betrag je m² sonst unbemerkt zu hoch
+    ist. Im Druck zeigt die Tabelle je Kostenart die letzten sechs Zeiträume (zwölf Zeiträume im Druckbreitenlauf geprüft).

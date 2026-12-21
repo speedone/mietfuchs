@@ -679,17 +679,18 @@ export const PRINT_VIEWS = [
   {
     name: 'betriebskosten-je-m2',
     label: 'Betriebskosten je m² im Verlauf, A4 quer (Seite Auswertungen)',
-    // #1101: sechs Zeiträume mit Kosten (je Zeitraum eine Spalte der Tabelle je Kostenart, Beträge im Zehntausenderbereich), das lange Wort im Namen des Objekts (Kopf des Blatts),
-    // Heizung und Nicht umlagefähig als eigene Spalten. Eigenes Objekt, damit Lindenweg bleibt, wie es ist.
+    // #1101: zwölf Zeiträume mit Kosten (Durchsicht 6: die Tabelle je Kostenart zeigt im Druck die letzten sechs, je Zeitraum
+    // eine Spalte, Beträge im Zehntausenderbereich; die Übersicht hat zwölf Zeilen), das lange Wort im Namen des Objekts
+    // (Kopf des Blatts), Heizung und Nicht umlagefähig als eigene Spalten. Eigenes Objekt, damit Lindenweg bleibt, wie es ist.
     landscape: true,
     async setup(api, ids, stock) {
       const house = await createHouse(api, {
         name: `Flächenweg ${LONG_WORD}`, address: 'Flächenweg 5, 12345 Musterstadt', flats: [
-          { name: 'EG', areaM2: 70, floor: 'EG', tenant: 'Familie Becker', start: '2020-03-01', prepay: 25000, rent: 61000 },
-          { name: 'OG', areaM2: 80, floor: '1. OG', tenant: 'Merve Aksoy', start: '2020-03-01', prepay: 25000, rent: 64000 },
+          { name: 'EG', areaM2: 70, floor: 'EG', tenant: 'Familie Becker', start: '2010-03-01', prepay: 25000, rent: 61000 },
+          { name: 'OG', areaM2: 80, floor: '1. OG', tenant: 'Merve Aksoy', start: '2010-03-01', prepay: 25000, rent: 64000 },
         ],
       })
-      for (const [i, year] of [5, 4, 3, 2, 1, 0].map((back) => stock.YEAR - back).entries()) {
+      for (const [i, year] of [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map((back) => stock.YEAR - back).entries()) {
         const factor = 10 + i * 0.37
         await api.post(`/api/costItems${house.q}`, { year, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: Math.round(96000 * factor), key: 'area' })
         await api.post(`/api/costItems${house.q}`, { year, category: 'Gebäudereinigung', description: 'Treppenhaus', amountCents: Math.round(30000 * factor), key: 'area' })

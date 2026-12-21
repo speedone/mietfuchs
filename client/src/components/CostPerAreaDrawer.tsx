@@ -16,7 +16,7 @@ import { localToday } from '../periodForm'
 import { startPrint } from '../printJob'
 import { useLoad } from '../useLoad'
 import type { ReportViewProps } from '../reportViews'
-import { COST_PER_AREA_TITLE, EMPTY_TEXT, categoryLines, costPerAreaChart, costPerAreaPath, hasAnyHeating, hasAnyNotAllocable, overviewLines } from '../costPerAreaView'
+import { COST_PER_AREA_TITLE, EMPTY_TEXT, PRINT_CATEGORY_PERIODS, categoryLines, costPerAreaChart, costPerAreaPath, hasAnyHeating, hasAnyNotAllocable, overviewLines, printCategoryNote } from '../costPerAreaView'
 import { COST_PER_AREA_NOTE, costPerAreaFilename, type CostPerAreaReport } from '../../../shared/costPerArea.ts'
 
 // A4 quer: je Zeitraum eine Spalte in der Tabelle der Kostenarten
@@ -63,16 +63,17 @@ export function CostPerAreaOverview({ report }: { report: CostPerAreaReport }) {
   )
 }
 
-/** Je Kostenart der Betriebskosten eine Zeile, je Zeitraum Betrag, €/m² und Veränderung des Betrags. */
-export function CostPerAreaCategories({ report }: { report: CostPerAreaReport }) {
-  const lines = categoryLines(report)
+/** Je Kostenart der Betriebskosten eine Zeile, je Zeitraum Betrag, €/m² und Veränderung des Betrags; mit `last` nur die letzten Zeiträume (Druck). */
+export function CostPerAreaCategories({ report, last }: { report: CostPerAreaReport; last?: number }) {
+  const lines = categoryLines(report, last)
   if (lines.length === 0) return null
+  const periods = last === undefined ? report.periods : report.periods.slice(-last)
   return (
     <Table className="sticky-first cost-per-area-table" aria-label={`${COST_PER_AREA_TITLE}: je Kostenart`}>
       <thead>
         <tr>
           <th scope="col">Kostenart</th>
-          {report.periods.map((p) => <th key={p.key} scope="col" className="num">{p.label}</th>)}
+          {periods.map((p) => <th key={p.key} scope="col" className="num">{p.label}</th>)}
         </tr>
       </thead>
       <tbody>
@@ -80,7 +81,7 @@ export function CostPerAreaCategories({ report }: { report: CostPerAreaReport })
           <tr key={l.category}>
             <th scope="row">{l.category}</th>
             {l.cells.map((c, i) => (
-              <td key={report.periods[i]?.key ?? i} className="num wraps">
+              <td key={periods[i]?.key ?? i} className="num wraps">
                 {c.amount}
                 {c.perM2 !== '' && <span className="cell-sub block">{c.perM2}</span>}
                 {c.change !== '' && <span className="cell-sub block">{c.change}</span>}
@@ -95,6 +96,8 @@ export function CostPerAreaCategories({ report }: { report: CostPerAreaReport })
 
 /** Das Blatt zum Drucken. Am Bildschirm unsichtbar. */
 export function CostPerAreaSheet({ report }: { report: CostPerAreaReport }) {
+  // Im Blatt steht kein Diagramm; was es am Bildschirm zu Rumpf, laufendem Zeitraum und getrennter Heizung sagt, schon.
+  const chartNotes = costPerAreaChart(report)?.notes ?? []
   return (
     <div className="cost-per-area-print">
       <h2>{COST_PER_AREA_TITLE}</h2>
@@ -103,8 +106,10 @@ export function CostPerAreaSheet({ report }: { report: CostPerAreaReport }) {
         <div><dt>Stand</dt><dd>{fmtDate(localToday())}</dd></div>
       </dl>
       <CostPerAreaOverview report={report} />
+      {chartNotes.length > 0 && <p className="fine">{chartNotes.join(' ')}</p>}
       <h3>Betriebskosten je Kostenart</h3>
-      <CostPerAreaCategories report={report} />
+      {printCategoryNote(report) !== '' && <p className="fine">{printCategoryNote(report)}</p>}
+      <CostPerAreaCategories report={report} last={PRINT_CATEGORY_PERIODS} />
       <p className="fine">{COST_PER_AREA_NOTE}</p>
     </div>
   )
@@ -171,6 +176,7 @@ export default function CostPerAreaDrawer({ onClose }: ReportViewProps) {
             {empty && <p className="muted m-0">{EMPTY_TEXT}</p>}
             {report && !empty && <p className="muted fine m-0">{COST_PER_AREA_NOTE}</p>}
             {chart && !empty && <Chart kind="grouped" title="Betriebskosten je m²" categories={chart.categories} series={chart.series} categoryHeader="Zeitraum" />}
+            {chart && !empty && chart.notes.length > 0 && <p className="muted fine m-0">{chart.notes.join(' ')}</p>}
             {report && !empty && <CostPerAreaOverview report={report} />}
             {report && !empty && categoryLines(report).length > 0 && <h3 className="m-0">Betriebskosten je Kostenart</h3>}
             {report && !empty && <CostPerAreaCategories report={report} />}

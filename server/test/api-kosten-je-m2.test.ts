@@ -75,3 +75,24 @@ test('Betriebskosten je m²: Summe je Zeitraum wie die Gesamtkosten der Abrechnu
     s.stop()
   }
 })
+
+// Durchsicht #1101 (5): Eine Einheit der Abrechnungseinheit ohne Wohnfläche fehlt im Nenner; der Zeitraum nennt sie, denn
+// der Betrag je m² ist dann zu hoch. Eine Einheit mit 0 m² und ohne Bewohner (Garage, Stellplatz) gilt als Angabe.
+test('Betriebskosten je m²: Einheiten ohne Wohnfläche stehen am Zeitraum, Garagen ohne Bewohner nicht', async () => {
+  const s = await startServer()
+  try {
+    const post = <T>(path: string, body: unknown) => s.api<T>(path, { method: 'POST', body: JSON.stringify(body) })
+    await post<Unit>('/api/units', { name: 'EG', areaM2: 60, participates: true })
+    const dg = await post<Unit>('/api/units', { name: 'DG', areaM2: 0, participates: true })
+    const garage = await post<Unit>('/api/units', { name: 'Garage', areaM2: 0, participates: true })
+    await post<Tenancy>('/api/tenancies', { unitId: garage.id, tenantName: 'Max Mustermann', persons: 0, start: '2021-01-01', end: null, prepayments: [{ from: '2021-01', monthlyCents: 0 }] })
+    await post<Tenancy>('/api/tenancies', { unitId: dg.id, tenantName: 'Erika Mustermann', persons: 2, start: '2021-01-01', end: null, prepayments: [{ from: '2021-01', monthlyCents: 10000 }] })
+    await post('/api/costItems', { period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer 2025', amountCents: 60000, key: 'units' })
+    const [p] = (await s.api<CostPerAreaReport>('/api/cost-per-area')).periods
+    assert.deepEqual([p?.areaM2, p?.unitsWithoutArea], [60, ['DG']])
+    const settlement = await s.api<Settlement>('/api/settlement/2025')
+    assert.deepEqual(settlement.areaBasisMissingUnits, ['DG'])
+  } finally {
+    s.stop()
+  }
+})

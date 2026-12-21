@@ -152,6 +152,8 @@ const NOT_YET_FED: Record<string, string> = {
   'invoiceFactsIn.vat': 'Umsatzsteuer im Saldo steht erst in Ständen ab #316 (S1-6a); keine veröffentlichte Fassung schließt mit Umsatzsteuer ab',
   'invoiceFactsIn.invoice': 'die Rechnungsnummer vergibt erst der Abschluss ab #316 S1-7',
   'frozenOffsets': 'die Aufrechnung im Anschreiben gibt es erst ab #1013; keine veröffentlichte Fassung friert sie ein (gefüllt in frozen-pfade.test.ts und api-aufrechnung.test.ts)',
+  'frozenCostPerAreaOf.unitsWithoutArea': 'die Einheiten ohne Wohnfläche friert erst die Durchsicht zu #1101 ein (additiv); gefüllt in frozen-pfade.test.ts und api-kosten-je-m2.test.ts',
+  'frozenCostPerAreaOf.balanceCents': 'der Ausgleich zur Abrechnung entsteht nur aus einem Stand, der die Regel verletzt; kein veröffentlichter tut das (gefüllt in cost-per-area.test.ts)',
   'frozenCostPerAreaOf.areaM2': 'die Fläche der Verteilbasis friert erst ab #1101 ein; jede veröffentlichte Fassung liest sich als „nicht gespeichert“ (areaMissing), gefüllt in frozen-pfade.test.ts und api-kosten-je-m2.test.ts',
   'openingTakenOverIn.takenOver': 'wahr erst an einer abgeschlossenen Heizperiode, die ihren Anfangsbestand aus der Vorperiode übernahm; das Folgejahr bleibt in 0.19.0+heizung mit Absicht offen, damit der Server von heute es aus dem Vorjahr rechnet',
 }

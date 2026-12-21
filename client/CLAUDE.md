@@ -119,7 +119,11 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Texte in [costPerAreaView.ts](src/costPerAreaView.ts)): Baustein `costPerM2` in `REPORT_VIEWS`, Kachel unter „Was kostet
   mein Haus?“ (ab einer Wohnung). Lädt `GET /api/cost-per-area` (Server: server/src/CLAUDE.md), rechnet nichts: Diagramm
   der Betriebskosten je m² (`Chart`, nur Zeiträume mit Fläche), Tabelle je Zeitraum (Veränderung als zweite Zeile unter
-  dem Betrag, als eigene Spalten passte das Blatt nicht), Tabelle je Kostenart, Gründe je Zeitraum als Zeile darunter.
+  dem Betrag, als eigene Spalten passte das Blatt nicht), Tabelle je Kostenart, Gründe je Zeitraum als Zeile darunter
+  (`periodNotes` in shared/costPerArea.ts, dieselben wie in der CSV: ohne Fläche, Einheiten ohne Wohnfläche, ohne Vergleich,
+  getrennte Heizung, „Ausgleich zur Abrechnung“). Ein laufender Zeitraum heißt „läuft noch“ und hat keine Veränderung in
+  Prozent; Rumpf und laufender Zeitraum stehen in der Beschriftung des Diagramms, der Wechsel zur getrennten Heizung als Satz
+  darunter. Im Druck zeigt die Tabelle je Kostenart die letzten `PRINT_CATEGORY_PERIODS` (6) Zeiträume mit Satz.
   Drucken als Portal (`print-cost-per-area` in tenant-overview.css, A4 quer, Fall `betriebskosten-je-m2` in
   scripts/print-width-views.mjs), CSV vom Server. Primärknopf „Drucken“ (Ausnahme in S16).
 - **Text-Regeln** (#991, Schritt 7, Konzept Abschnitt 4): Der Satz direkt unter der Überschrift einer Karte ist eine

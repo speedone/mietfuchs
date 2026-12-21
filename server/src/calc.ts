@@ -12931,6 +12931,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Position nach Wohnfläche ohne Einschränkung der Teilnehmer. Nur für die Auswertung „Betriebskosten je m²“; friert mit
     // ein, damit ein abgeschlossener Zeitraum seine Fläche von damals behält (FrozenExtract, nur additiv).
     areaBasisM2: basisArea,
+    // Durchsicht #1101 (5): Einheiten dieser Basis ohne Wohnfläche (eine Garage oder ein Stellplatz ohne Bewohner gilt als
+    // Angabe, `isGarageLike`); nur, wenn es welche gibt. Der Betrag je m² ist dann zu hoch, die Auswertung sagt es.
+    ...unitsWithoutAreaOf(basisUnits.filter((u) => !(u.areaM2 > 0) && !isGarageLike(u)).map((u) => u.name)),
     // #760 (Durchsicht A6): nur, wenn ein Fehler Kosten aus der Verteilung nimmt; reine Anzeige der offenen Abrechnung.
     ...undistributedOf(landlordRows, undistributedByError),
     // #790: nur mit Rückstand bei Vorauszahlungen ohne Jahreskorrektur; sonst bleibt die Abrechnung wortgleich.
@@ -13569,4 +13572,9 @@ function undistributedOf(rows: readonly SettlementRow[], byError: ReadonlyMap<st
     return cents === 0 ? [] : [{ costItemId: r.costItemId, description: r.description, cents, codes: [...e.codes], tenancyIds: [...e.tenancyIds] }]
   })
   return list.length > 0 ? { undistributed: list } : {}
+}
+
+// Durchsicht #1101 (5): das Feld `areaBasisMissingUnits` nur mit Einheiten, sonst bleibt die Abrechnung wortgleich.
+function unitsWithoutAreaOf(names: string[]): { areaBasisMissingUnits?: string[] } {
+  return names.length > 0 ? { areaBasisMissingUnits: names } : {}
 }

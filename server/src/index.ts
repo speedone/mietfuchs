@@ -33,7 +33,7 @@ import { markPaidRequestOf, markPaidTitle, markPaidToken, markPaidWrites, planMa
 import { taxOverview } from './taxOverview.ts'
 import { ledgerStatementsFor, ledgerStatementsOfYear } from './ledgerStatements.ts'
 import { ClosedAtUnreadable } from './absorbedPrepayments.ts'
-import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor, TenancyStartMissing, type Snapshot } from './snapshot.ts'
+import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor, TenancyStartMissing, wayOf, type Snapshot } from './snapshot.ts'
 import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
 import { consumptionOfStock, laterPrepaymentsOfProperty, offsetOpenOfStock, propertySliceOf, rentIncreaseOverviewOfStock, rentLedgerOfStock, settlementOfStock, taxReportOfStock } from './propertyMemo.ts'
@@ -5143,8 +5143,10 @@ app.get('/api/cost-per-area', async (req, res) => {
   const allClosed: readonly StoredClosedSettlement[] = stock.closedSettlements
   const report = costPerAreaReport({
     property,
-    costPeriods: allCosts.filter((c) => c.propertyId === propertyId).map((c) => c.period),
+    costItems: allCosts.filter((c) => c.propertyId === propertyId),
+    plants: stock.heatingPlants.filter((p) => p.propertyId === propertyId).map((p) => ({ ...wayOf(p), id: p.id })),
     closed: allClosed.filter((c) => c.propertyId === propertyId),
+    today: today(),
     compute: (period) => settlementOf(stock, propertyId, period),
   })
   if (format === 'csv') {

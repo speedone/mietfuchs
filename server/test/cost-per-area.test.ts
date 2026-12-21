@@ -3,8 +3,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { settlementTotals } from '../../shared/settlementTotals.ts'
-import { changeOf, comparisonOf, percentChange, percentText, perM2ChangeOf, perM2Cents, type CostPerAreaPeriod } from '../../shared/costPerArea.ts'
-import { BALANCE_CATEGORY, costPerAreaReport, costsOf, frozenCostSourceOf, groupOf, type CostPerAreaSource } from '../src/costPerArea.ts'
+import { balanceNote, changeOf, comparisonOf, percentChange, percentText, perM2ChangeOf, perM2Cents, unitsWithoutAreaNote, type CostPerAreaPeriod } from '../../shared/costPerArea.ts'
+import { BALANCE_CATEGORY, costPerAreaCsv, costPerAreaReport, costsOf, frozenCostSourceOf, groupOf, type CostPerAreaSource } from '../src/costPerArea.ts'
 import { neutralProjection, neutralStocks } from '../testing/vatNeutral.ts'
 
 const asSource = (v: unknown): CostPerAreaSource => v as CostPerAreaSource
@@ -52,6 +52,19 @@ test('Kosten je Kostenart: Gegenbuchung eines Übertrags zählt nicht, Teile nac
   const broken = costsOf({ ...source, statements: [{ rows: [{ category: 'Grundsteuer', shareCents: 29000 }] }] })
   assert.equal(broken.totalCents, 105000)
   assert.equal(broken.categories.find((x) => x.category === BALANCE_CATEGORY)?.cents, 56000)
+  // Durchsicht #1101 (1): Der Ausgleich ist ein eigener Teil, zählt in keine Summe eines Teils, wohl aber in die Gesamtkosten.
+  assert.equal(broken.categories.find((x) => x.category === BALANCE_CATEGORY)?.group, 'balance')
+  assert.deepEqual([broken.operatingCents, broken.heatingCents, broken.notAllocableCents, broken.balanceCents], [39000, 0, 10000, 56000])
+  assert.equal(broken.operatingCents + broken.heatingCents + broken.notAllocableCents + broken.balanceCents, broken.totalCents)
+  assert.equal(c.balanceCents, 0)
+  assert.match(balanceNote(56000), /^Die Kostenarten ergeben 560,00 € weniger als die Gesamtkosten der Abrechnung/)
+  assert.match(balanceNote(-1234), /^Die Kostenarten ergeben 12,34 € mehr als die Gesamtkosten der Abrechnung/)
+  // Durchsicht #1101 (5): Einheiten ohne Wohnfläche in der Verteilbasis stehen am Zeitraum, aus dem Stand wie offen.
+  assert.deepEqual(c.unitsWithoutArea, [])
+  assert.deepEqual(costsOf({ ...source, areaBasisMissingUnits: ['EG links'] }).unitsWithoutArea, ['EG links'])
+  assert.deepEqual(costsOf(frozenCostSourceOf({ ...source, areaBasisMissingUnits: ['EG links', 7] })).unitsWithoutArea, ['EG links'])
+  assert.match(unitsWithoutAreaNote(['EG links', 'OG']), /EG links und OG/)
+  assert.match(unitsWithoutAreaNote(['EG links']), /zu hoch/)
   assert.equal(groupOf('CO₂-Erstattung'), 'heating')
   assert.equal(groupOf('Nicht umlagefähig'), 'notAllocable')
   // Ohne Wohnfläche bzw. ohne Angabe im Stand
@@ -72,7 +85,9 @@ test('Zeiträume: aus Positionen und Abschlüssen, ohne Kosten weggelassen, abge
   const some = (cents: number): CostPerAreaSource => ({ ...zero, totalCostsCents: cents, statements: [{ rows: [{ category: 'Grundsteuer', shareCents: cents }] }] })
   const report = costPerAreaReport({
     property: { name: 'Haus' },
-    costPeriods: ['2025-01', '2023-01', '2023-01', 'kaputt'],
+    costItems: [{ period: '2025-01' }, { period: '2023-01' }, { period: '2023-01' }, { period: 'kaputt' }],
+    plants: [],
+    today: '2030-01-01',
     closed: [{ period: '2024-01', settlement: some(500) }],
     compute: (p) => {
       computed.push(p.key)
@@ -83,9 +98,63 @@ test('Zeiträume: aus Positionen und Abschlüssen, ohne Kosten weggelassen, abge
   assert.deepEqual(report.periods.map((p) => [p.key, p.label, p.months, p.closed, p.totalCents]), [['2024-01', '2024', 12, true, 500], ['2025-01', '2025', 12, false, 700]])
 })
 
+test('Zeiträume (Durchsicht #1101, 3): Positionen mit dem Schlüssel ihrer Heizperiode zählen im Zeitraum, in dem sie endet', () => {
+  const some = (cents: number): CostPerAreaSource => ({ totalCostsCents: cents, areaBasisM2: 100, statements: [{ rows: [{ category: 'Heizung und Warmwasser', shareCents: cents }] }], landlord: { totalCents: 0, rows: [] } })
+  const computed: string[] = []
+  const report = costPerAreaReport({
+    property: { name: 'Haus' },
+    // Heizung Juli bis Juni: die Heizperiode 2024-07 endet im Kalenderjahr 2025
+    costItems: [{ period: '2024-07', heatingPlantId: 'h' }, { period: '2023-07', heatingPlantId: 'h' }],
+    plants: [{ id: 'h', periodStartMonth: 7, periodChanges: [], separateSpans: [] }],
+    closed: [],
+    today: '2026-03-01',
+    compute: (p) => {
+      computed.push(p.key)
+      return some(1000)
+    },
+  })
+  assert.deepEqual(computed, ['2024-01', '2025-01'])
+  assert.deepEqual(report.periods.map((p) => p.key), ['2024-01', '2025-01'])
+})
+
+test('Zeiträume (Durchsicht #1101, 2): der laufende Zeitraum ist markiert und hat keine Veränderung in Prozent', () => {
+  const some = (cents: number): CostPerAreaSource => ({ totalCostsCents: cents, areaBasisM2: 100, statements: [{ rows: [{ category: 'Grundsteuer', shareCents: cents }] }], landlord: { totalCents: 0, rows: [] } })
+  const report = costPerAreaReport({
+    property: { name: 'Haus' },
+    costItems: [{ period: '2025-01' }, { period: '2026-01' }],
+    plants: [],
+    closed: [],
+    today: '2026-03-01',
+    compute: (p) => some(p.key === '2025-01' ? 1000 : 200),
+  })
+  assert.deepEqual(report.periods.map((p) => [p.key, p.running]), [['2025-01', false], ['2026-01', true]])
+  const [prev, cur] = report.periods
+  assert.ok(prev && cur)
+  assert.match((comparisonOf(prev, cur) as { reason: string }).reason, /läuft noch/)
+  assert.equal(changeOf(prev, cur, (p) => p.totalCents), null)
+  assert.equal(perM2ChangeOf(prev, cur), null)
+  const csv = costPerAreaCsv(report)
+  assert.match(csv, /2026;2026-01-01;2026-12-31;läuft noch;/)
+  assert.doesNotMatch(csv.split('\r\n').filter((l) => l.startsWith('2026;')).join('\n'), /-80/)
+})
+
+test('CSV (Durchsicht #1101, 1, 5): Ausgleich als eigener Teil mit Satz, Einheiten ohne Fläche als Hinweis', () => {
+  const broken: CostPerAreaSource = {
+    totalCostsCents: 10000, areaBasisM2: 100, areaBasisMissingUnits: ['EG'],
+    statements: [{ rows: [{ category: 'Grundsteuer', shareCents: 9000 }] }], landlord: { totalCents: 0, rows: [] },
+  }
+  const csv = costPerAreaCsv(costPerAreaReport({ property: { name: 'Haus' }, costItems: [{ period: '2025-01' }], plants: [], closed: [], today: '2027-01-01', compute: () => broken }))
+  const lines = csv.split('\r\n')
+  const balance = lines.find((l) => l.includes(';Ausgleich zur Abrechnung;'))
+  assert.ok(balance, csv)
+  assert.match(balance, /^2025;2025-01-01;2025-12-31;offen;Ausgleich zur Abrechnung;Ausgleich zur Abrechnung;10,00;100,00;;;"Die Kostenarten ergeben 10,00 € weniger/)
+  assert.ok(!lines.some((l) => l.includes(';Nicht umlagefähig;')), 'nicht als nicht umlagefähig')
+  assert.match(lines.find((l) => l.includes(';Gesamtkosten;')) ?? '', /EG/)
+})
+
 const row = (over: Partial<CostPerAreaPeriod>): CostPerAreaPeriod => ({
-  key: '2024-01', label: '2024', from: '2024-01-01', to: '2024-12-31', months: 12, closed: false, areaM2: 100, areaMissing: null,
-  categories: [], operatingCents: 0, heatingCents: 0, notAllocableCents: 0, totalCents: 0, separateHeating: false, ...over,
+  key: '2024-01', label: '2024', from: '2024-01-01', to: '2024-12-31', months: 12, closed: false, running: false, areaM2: 100, areaMissing: null,
+  unitsWithoutArea: [], categories: [], operatingCents: 0, heatingCents: 0, notAllocableCents: 0, balanceCents: 0, totalCents: 0, separateHeating: false, ...over,
 })
 
 test('Veränderung: nur zum unmittelbar vorigen, gleich langen Zeitraum, je m² nur mit Fläche in beiden', () => {

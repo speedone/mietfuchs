@@ -17,8 +17,9 @@ import { CATEGORIES, isNotAllocable } from '../../shared/categories.ts'
 import { compareName } from '../../shared/compareName.ts'
 import { isCarry, settlementTotals } from '../../shared/settlementTotals.ts'
 import { parsePeriodKey, periodMonths, periodOfKey, rulesOf, settlementPeriod } from '../../shared/period.ts'
-import type { BillingPeriod, LandlordPart, LandlordReason, PeriodRules } from '../../shared/types.ts'
-import { AREA_MISSING_TEXT, GROUP_LABEL, SEPARATE_HEATING_NOTE, comparisonOf, changeOf, perM2ChangeOf, perM2Cents, percentText, type CostPerAreaCategory, type CostPerAreaGroup, type CostPerAreaPeriod, type CostPerAreaReport } from '../../shared/costPerArea.ts'
+import { settlementKeyOf, type PlantWay } from '../../shared/heatingPeriod.ts'
+import type { BillingPeriod, LandlordPart, LandlordReason, PeriodKey, PeriodRules } from '../../shared/types.ts'
+import { GROUP_LABEL, RUNNING_STATE, balanceNote, changeOf, perM2ChangeOf, perM2Cents, percentText, periodNotes, type CostPerAreaCategory, type CostPerAreaGroup, type CostPerAreaPeriod, type CostPerAreaReport } from '../../shared/costPerArea.ts'
 import { CO2_REFUND_CATEGORY } from './calc.ts'
 import { openFrozen } from './frozenStand.ts'
 import { euro, textField } from './taxReceipts.ts'
@@ -27,6 +28,7 @@ import { euro, textField } from './taxReceipts.ts'
 export type CostPerAreaSource = {
   totalCostsCents: number
   areaBasisM2?: number
+  areaBasisMissingUnits?: readonly string[]
   separateHeating?: readonly unknown[]
   landlord: { totalCents: number; rows: readonly { costItemId: string; category: string; shareCents: number; landlordParts?: readonly LandlordPart[] }[] }
   statements: readonly { rows: readonly { category: string; shareCents: number }[] }[]
@@ -41,16 +43,17 @@ export function groupOf(category: string): CostPerAreaGroup {
 
 const NO_CATEGORY = 'Ohne Kostenart'
 // Weicht die Summe der Anteile je Kostenart von den Gesamtkosten der Abrechnung ab (ein Stand, der die Regel verletzt),
-// steht der Unterschied in dieser Zeile, damit die Summe der Seite Abrechnung gleich bleibt und nichts still fehlt.
+// steht der Unterschied in dieser Zeile, damit die Summe der Seite Abrechnung gleich bleibt und nichts still fehlt. Eigener
+// Teil `balance`: in den Gesamtkosten, in keiner Summe eines Teils, mit Satz in Ansicht, Druck und CSV (Durchsicht #1101, 1).
 export const BALANCE_CATEGORY = 'Ausgleich zur Abrechnung'
 
 const ORDER = new Map<string, number>(CATEGORIES.map((c, i) => [c, i]))
-const GROUP_ORDER: Record<CostPerAreaGroup, number> = { operating: 0, heating: 1, notAllocable: 2 }
+const GROUP_ORDER: Record<CostPerAreaGroup, number> = { operating: 0, heating: 1, notAllocable: 2, balance: 3 }
 const byCategory = (a: CostPerAreaCategory, b: CostPerAreaCategory): number =>
   GROUP_ORDER[a.group] - GROUP_ORDER[b.group] || (ORDER.get(a.category) ?? CATEGORIES.length) - (ORDER.get(b.category) ?? CATEGORIES.length) || compareName(a.category, b.category)
 
 // Die Kosten eines Zeitraums aus einer Abrechnung, ohne Rahmen (Zeitraum, Stand)
-export function costsOf(s: CostPerAreaSource): Pick<CostPerAreaPeriod, 'areaM2' | 'areaMissing' | 'categories' | 'operatingCents' | 'heatingCents' | 'notAllocableCents' | 'totalCents' | 'separateHeating'> {
+export function costsOf(s: CostPerAreaSource): Pick<CostPerAreaPeriod, 'areaM2' | 'areaMissing' | 'unitsWithoutArea' | 'categories' | 'operatingCents' | 'heatingCents' | 'notAllocableCents' | 'balanceCents' | 'totalCents' | 'separateHeating'> {
   const sums = new Map<string, number>()
   const add = (category: string, cents: number) => sums.set(category || NO_CATEGORY, (sums.get(category || NO_CATEGORY) ?? 0) + cents)
   for (const st of s.statements) for (const r of st.rows) add(r.category, r.shareCents)
@@ -59,7 +62,7 @@ export function costsOf(s: CostPerAreaSource): Pick<CostPerAreaPeriod, 'areaM2' 
   const counted = [...sums.values()].reduce((a, c) => a + c, 0)
   if (counted !== totalCents) sums.set(BALANCE_CATEGORY, totalCents - counted)
   const categories = [...sums].filter(([, cents]) => cents !== 0)
-    .map(([category, cents]): CostPerAreaCategory => ({ category, group: category === BALANCE_CATEGORY ? 'notAllocable' : groupOf(category), cents }))
+    .map(([category, cents]): CostPerAreaCategory => ({ category, group: category === BALANCE_CATEGORY ? 'balance' : groupOf(category), cents }))
     .sort(byCategory)
   const sumOf = (g: CostPerAreaGroup) => categories.filter((c) => c.group === g).reduce((a, c) => a + c.cents, 0)
   const area = s.areaBasisM2
@@ -67,10 +70,12 @@ export function costsOf(s: CostPerAreaSource): Pick<CostPerAreaPeriod, 'areaM2' 
   return {
     areaM2,
     areaMissing: areaM2 !== null ? null : typeof area === 'number' ? 'noArea' : 'notFrozen',
+    unitsWithoutArea: [...(s.areaBasisMissingUnits ?? [])],
     categories,
     operatingCents: sumOf('operating'),
     heatingCents: sumOf('heating'),
     notAllocableCents: sumOf('notAllocable'),
+    balanceCents: sumOf('balance'),
     totalCents,
     separateHeating: (s.separateHeating?.length ?? 0) > 0,
   }
@@ -95,6 +100,7 @@ export function frozenCostSourceOf(raw: unknown): CostPerAreaSource {
   return {
     totalCostsCents: num(s.totalCostsCents),
     ...(typeof s.areaBasisM2 === 'number' ? { areaBasisM2: s.areaBasisM2 } : {}),
+    ...(Array.isArray(s.areaBasisMissingUnits) ? { areaBasisMissingUnits: s.areaBasisMissingUnits.filter((n): n is string => typeof n === 'string') } : {}),
     separateHeating: list(s.separateHeating),
     landlord: {
       totalCents: num(landlord.totalCents),
@@ -117,9 +123,14 @@ export const frozenCostPerAreaOf = (raw: unknown) => costsOf(frozenCostSourceOf(
 
 export type CostPerAreaInput = {
   property: { name: string; periodRules?: PeriodRules }
-  // Die Zeiträume der Kostenpositionen des Objekts und seiner Abschlüsse
-  costPeriods: readonly string[]
+  // Die Kostenpositionen des Objekts (Zeitraum bzw. Heizperiode und Anlage) und die Heizanlagen mit ihrem Rhythmus: Eine
+  // Position mit dem Schlüssel ihrer Heizperiode zählt im Zeitraum, in dem die Heizperiode endet (`settlementKeyOf`, wie die
+  // Abrechnung sie einsammelt; Durchsicht #1101, 3).
+  costItems: readonly { period: string; heatingPlantId?: string | null }[]
+  plants: readonly (PlantWay & { id: string })[]
   closed: readonly { period: string; settlement: unknown }[]
+  // Heute ('JJJJ-MM-TT'): Ein Zeitraum, der erst heute oder später endet, läuft noch.
+  today: string
   // Die Abrechnung eines offenen Zeitraums, wie die Seite Abrechnung sie rechnet
   compute: (period: BillingPeriod) => CostPerAreaSource
 }
@@ -127,14 +138,18 @@ export type CostPerAreaInput = {
 // Je Zeitraum mit Kostenposition oder Abschluss die Kosten, ältester zuerst; Zeiträume ohne Kosten fehlen.
 export function costPerAreaReport(input: CostPerAreaInput): CostPerAreaReport {
   const rules = rulesOf(input.property)
-  const keys = [...new Set([...input.costPeriods, ...input.closed.map((c) => c.period)])].flatMap((k) => parsePeriodKey(k) ?? []).sort()
+  const costPeriods = input.costItems.flatMap((c) => {
+    const period = parsePeriodKey(c.period)
+    return period ? [settlementKeyOf({ period, heatingPlantId: c.heatingPlantId ?? null }, rules, input.plants).key] : []
+  })
+  const keys = [...new Set<string>([...costPeriods, ...input.closed.map((c) => c.period)])].flatMap((k): PeriodKey[] => { const key = parsePeriodKey(k); return key ? [key] : [] }).sort()
   const periods = keys.flatMap((key): CostPerAreaPeriod[] => {
     const period = periodOfKey(rules, key)
     if (!period) return []
     const closed = input.closed.find((c) => c.period === key)
     const costs = costsOf(closed ? frozenCostSourceOf(closed.settlement) : input.compute(period))
     if (costs.totalCents === 0 && costs.categories.length === 0) return []
-    return [{ key, label: settlementPeriod(period).label, from: period.from, to: period.to, months: periodMonths(period).length, closed: closed !== undefined, ...costs }]
+    return [{ key, label: settlementPeriod(period).label, from: period.from, to: period.to, months: periodMonths(period).length, closed: closed !== undefined, running: period.to >= input.today, ...costs }]
   })
   return { propertyName: input.property.name, periods }
 }
@@ -151,14 +166,14 @@ export function costPerAreaCsv(report: CostPerAreaReport): string {
   const lines = [COST_PER_AREA_HEADER]
   report.periods.forEach((p, i) => {
     const prev = report.periods[i - 1]
-    const head = [textField(p.label), p.from, p.to, p.closed ? 'abgeschlossen' : 'offen']
-    const compare = comparisonOf(prev, p)
-    const note = [p.areaMissing ? AREA_MISSING_TEXT[p.areaMissing] : '', compare.ok ? '' : compare.reason ?? '', p.separateHeating ? SEPARATE_HEATING_NOTE : ''].filter(Boolean).join(' ')
+    const head = [textField(p.label), p.from, p.to, p.closed ? 'abgeschlossen' : p.running ? RUNNING_STATE : 'offen']
+    const note = periodNotes(prev, p).join(' ')
     const line = (group: string, category: string, cents: number, perM2: number | null, change: number | null, hint = '') =>
       lines.push([...head, textField(group), textField(category), euro(cents), area(p.areaM2), perM2 === null ? '' : euro(perM2), percent(change), textField(hint)].join(';'))
     for (const c of p.categories) {
       const pick = (x: CostPerAreaPeriod) => x.categories.find((y) => y.category === c.category)?.cents ?? 0
-      line(GROUP_LABEL[c.group], c.category, c.cents, c.group === 'operating' ? perM2Cents(c.cents, p.areaM2) : null, changeOf(prev, p, pick))
+      if (c.group === 'balance') line(GROUP_LABEL.balance, c.category, c.cents, null, null, balanceNote(c.cents))
+      else line(GROUP_LABEL[c.group], c.category, c.cents, c.group === 'operating' ? perM2Cents(c.cents, p.areaM2) : null, changeOf(prev, p, pick))
     }
     line(GROUP_LABEL.operating, 'Summe', p.operatingCents, perM2Cents(p.operatingCents, p.areaM2), perM2ChangeOf(prev, p))
     if (p.heatingCents !== 0) line(GROUP_LABEL.heating, 'Summe', p.heatingCents, null, changeOf(prev, p, (x) => x.heatingCents))

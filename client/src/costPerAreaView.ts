@@ -5,7 +5,7 @@ import { fmtEuro } from './api'
 import { withProperty } from './property'
 import type { ChartSeries } from './components/Chart'
 import {
-  AREA_MISSING_TEXT, SEPARATE_HEATING_NOTE, categoryCents, changeOf, comparisonOf, perM2ChangeOf, perM2Cents, percentText,
+  RUNNING_STATE, categoryCents, changeOf, perM2ChangeOf, perM2Cents, percentText, periodNotes,
   type CostPerAreaPeriod, type CostPerAreaReport,
 } from '../../shared/costPerArea.ts'
 
@@ -33,23 +33,19 @@ export type OverviewLine = {
   notAllocable: string
   total: string
   totalChange: string
-  // Sätze unter der Zeile: warum ohne €/m², warum ohne Veränderung, getrennte Heizung
+  // Sätze unter der Zeile: warum ohne €/m², Einheiten ohne Fläche, warum ohne Veränderung, getrennte Heizung, Ausgleich zur
+  // Abrechnung (`periodNotes`, dieselben wie in der CSV)
   notes: string[]
 }
 
 export function overviewLines(report: CostPerAreaReport): OverviewLine[] {
   return report.periods.map((p, i) => {
     const prev = report.periods[i - 1]
-    const compare = comparisonOf(prev, p)
-    const notes = [
-      p.areaMissing ? AREA_MISSING_TEXT[p.areaMissing] : '',
-      compare.ok ? '' : compare.reason ?? '',
-      p.separateHeating ? SEPARATE_HEATING_NOTE : '',
-    ].filter((t) => t !== '')
+    const notes = periodNotes(prev, p)
     return {
       key: p.key,
       label: p.label,
-      state: p.closed ? 'abgeschlossen' : 'offen',
+      state: p.closed ? 'abgeschlossen' : p.running ? RUNNING_STATE : 'offen',
       area: areaText(p.areaM2),
       operating: fmtEuro(p.operatingCents),
       perM2: perM2Text(perM2Cents(p.operatingCents, p.areaM2)),
@@ -65,15 +61,20 @@ export function overviewLines(report: CostPerAreaReport): OverviewLine[] {
 }
 
 // Je Kostenart der Betriebskosten eine Zeile, je Zeitraum eine Zelle mit Betrag, €/m² und Veränderung des Betrags. Die
-// Kostenarten in der Reihenfolge, in der sie zuerst vorkommen (der Server ordnet sie wie das Formular).
+// Kostenarten in der Reihenfolge, in der sie zuerst vorkommen (der Server ordnet sie wie das Formular). Mit `last` nur die
+// letzten Zeiträume (Druck, Durchsicht #1101, 6: je Zeitraum eine Spalte, mehr passen nicht auf das Blatt); die Veränderung
+// rechnet weiter gegen den Zeitraum davor, auch wenn er nicht gezeigt wird.
 export type CategoryCell = { amount: string; perM2: string; change: string }
 export type CategoryLine = { category: string; cells: CategoryCell[] }
-export function categoryLines(report: CostPerAreaReport): CategoryLine[] {
+export function categoryLines(report: CostPerAreaReport, last?: number): CategoryLine[] {
+  const from = last === undefined ? 0 : Math.max(0, report.periods.length - last)
+  const shown = report.periods.slice(from)
   const names: string[] = []
-  for (const p of report.periods) for (const c of p.categories) if (c.group === 'operating' && !names.includes(c.category)) names.push(c.category)
+  for (const p of shown) for (const c of p.categories) if (c.group === 'operating' && !names.includes(c.category)) names.push(c.category)
   return names.map((category) => ({
     category,
-    cells: report.periods.map((p, i) => {
+    cells: shown.map((p, j) => {
+      const i = from + j
       const cents = categoryCents(p, category)
       const present = p.categories.some((c) => c.category === category)
       return present
@@ -83,13 +84,34 @@ export function categoryLines(report: CostPerAreaReport): CategoryLine[] {
   }))
 }
 
-// Das Diagramm: Betriebskosten je m² (in Cent) je Zeitraum mit Fläche; Zeiträume ohne Fläche fehlen darin.
-export function costPerAreaChart(report: CostPerAreaReport): { categories: string[]; series: ChartSeries[] } | null {
+// Im Druck: höchstens so viele Zeiträume in der Tabelle der Kostenarten (A4 quer, nachgemessen in print-width-views.mjs)
+export const PRINT_CATEGORY_PERIODS = 6
+export function printCategoryNote(report: CostPerAreaReport): string {
+  return report.periods.length > PRINT_CATEGORY_PERIODS
+    ? `Die Tabelle je Kostenart zeigt im Druck die letzten ${PRINT_CATEGORY_PERIODS} Zeiträume; alle ${report.periods.length} enthält die CSV-Datei.`
+    : ''
+}
+
+// Das Diagramm: Betriebskosten je m² (in Cent) je Zeitraum mit Fläche; Zeiträume ohne Fläche fehlen darin. Rumpf und
+// laufender Zeitraum stehen in der Beschriftung, der Wechsel zur getrennten Heizkostenabrechnung als Satz darunter
+// (Durchsicht #1101, 4: sonst sähe ein kurzer oder halb erfasster Zeitraum aus wie ein günstiges Jahr).
+export const SHORT_MARK = 'Rumpf'
+export function costPerAreaChart(report: CostPerAreaReport): { categories: string[]; series: ChartSeries[]; notes: string[] } | null {
   const withArea = report.periods.filter((p): p is CostPerAreaPeriod & { areaM2: number } => p.areaM2 !== null)
   if (withArea.length === 0) return null
+  const notes: string[] = []
+  if (withArea.some((p) => p.months < 12)) notes.push(`${SHORT_MARK}: kürzer als zwölf Monate, die Kosten sind deshalb niedriger als in einem ganzen Jahr.`)
+  if (withArea.some((p) => p.running)) notes.push(`${RUNNING_STATE}: Es fehlen noch Kosten dieses Zeitraums.`)
+  withArea.forEach((p, i) => {
+    const before = withArea[i - 1]?.separateHeating ?? false
+    if (p.separateHeating && !before) notes.push(`Ab ${p.label} rechnet die Heizung getrennt ab; die Heizkosten stehen dann nicht in diesen Zeiträumen.`)
+    if (!p.separateHeating && before) notes.push(`Ab ${p.label} rechnet die Heizung wieder mit der Abrechnung ab.`)
+  })
+  const label = (p: CostPerAreaPeriod) => [p.label, p.months < 12 ? `(${SHORT_MARK})` : '', p.running ? `(${RUNNING_STATE})` : ''].filter((t) => t !== '').join(' ')
   return {
-    categories: withArea.map((p) => p.label),
+    categories: withArea.map(label),
     series: [{ key: 'operatingPerM2', label: 'Betriebskosten je m²', values: withArea.map((p) => perM2Cents(p.operatingCents, p.areaM2) ?? 0) }],
+    notes,
   }
 }
 

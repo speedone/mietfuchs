@@ -17,12 +17,12 @@ const REPORT: CostPerAreaReport = {
   propertyName: 'Lindenweg',
   periods: [
     {
-      key: '2024-01', label: '2024', from: '2024-01-01', to: '2024-12-31', months: 12, closed: true, areaM2: null, areaMissing: 'notFrozen',
+      key: '2024-01', label: '2024', from: '2024-01-01', to: '2024-12-31', months: 12, closed: true, running: false, areaM2: null, areaMissing: 'notFrozen', unitsWithoutArea: [], balanceCents: 0,
       categories: [{ category: 'Grundsteuer', group: 'operating', cents: 60000 }, { category: 'Heizung und Warmwasser', group: 'heating', cents: 90000 }],
       operatingCents: 60000, heatingCents: 90000, notAllocableCents: 0, totalCents: 150000, separateHeating: false,
     },
     {
-      key: '2025-01', label: '2025', from: '2025-01-01', to: '2025-12-31', months: 12, closed: false, areaM2: 150, areaMissing: null,
+      key: '2025-01', label: '2025', from: '2025-01-01', to: '2025-12-31', months: 12, closed: false, running: false, areaM2: 150, areaMissing: null, unitsWithoutArea: [], balanceCents: 0,
       categories: [{ category: 'Grundsteuer', group: 'operating', cents: 66000 }, { category: 'Heizung und Warmwasser', group: 'heating', cents: 99000 }],
       operatingCents: 66000, heatingCents: 99000, notAllocableCents: 0, totalCents: 165000, separateHeating: false,
     },
@@ -103,4 +103,27 @@ test('ohne Zeitraum mit Kosten ein Satz statt Tabelle, Drucken und CSV gesperrt;
   const close = within(drawer).getAllByRole('button', { name: 'Schließen' }).at(-1) ?? expect.fail('Schließen fehlt')
   fireEvent.click(close)
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Betriebskosten je m² im Verlauf' })).toBeNull())
+})
+
+test('Durchsicht #1101: Ausgleich zur Abrechnung und laufender Zeitraum stehen sichtbar im Fenster und im Blatt', async () => {
+  const [first, second] = REPORT.periods
+  if (!first || !second) return expect.fail('Zeiträume fehlen')
+  report = {
+    ...REPORT,
+    periods: [first, {
+      ...second, running: true, balanceCents: 1000, totalCents: second.totalCents + 1000,
+      categories: [...second.categories, { category: 'Ausgleich zur Abrechnung', group: 'balance', cents: 1000 }],
+    }],
+  }
+  const drawer = await open()
+  const overview = await within(drawer).findByRole('table', { name: /je Abrechnungszeitraum/ })
+  const text = (overview.textContent ?? '').replace(/\u00a0/g, ' ')
+  expect(text).toContain('Die Kostenarten ergeben 10,00 € weniger als die Gesamtkosten der Abrechnung')
+  expect(text).toContain('läuft noch')
+  expect(text).not.toContain('+10,0 %')
+  expect(within(drawer).getByText(/läuft noch: Es fehlen noch Kosten/)).toBeTruthy()
+  const print = within(drawer).getByRole('button', { name: 'Drucken' }) as HTMLButtonElement
+  await waitFor(() => expect(print.disabled).toBe(false))
+  fireEvent.click(print)
+  await waitFor(() => expect(document.querySelector('.cost-per-area-print')?.textContent?.replace(/\u00a0/g, ' ')).toContain('Die Kostenarten ergeben 10,00 € weniger'))
 })

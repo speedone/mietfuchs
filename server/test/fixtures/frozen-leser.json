@@ -565,6 +565,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -625,6 +626,7 @@
    "operatingCents": 792560,
    "heatingCents": 480000,
    "notAllocableCents": 64000,
+   "balanceCents": 0,
    "totalCents": 1336560,
    "separateHeating": false
   }
@@ -1200,6 +1202,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -1260,6 +1263,7 @@
    "operatingCents": 792560,
    "heatingCents": 480000,
    "notAllocableCents": 1264000,
+   "balanceCents": 0,
    "totalCents": 2536560,
    "separateHeating": false
   }
@@ -1775,6 +1779,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -1810,6 +1815,7 @@
    "operatingCents": 324895,
    "heatingCents": 351555,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 676450,
    "separateHeating": false
   }
@@ -2102,6 +2108,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -2112,6 +2119,7 @@
    "operatingCents": 58400,
    "heatingCents": 0,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 58400,
    "separateHeating": true
   }
@@ -2486,6 +2494,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -2501,6 +2510,7 @@
    "operatingCents": 47300,
    "heatingCents": 228802,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 276102,
    "separateHeating": false
   }
@@ -3016,6 +3026,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -3051,6 +3062,7 @@
    "operatingCents": 323595,
    "heatingCents": 351555,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 675150,
    "separateHeating": false
   }
@@ -3357,6 +3369,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Heizung und Warmwasser",
@@ -3367,6 +3380,7 @@
    "operatingCents": 0,
    "heatingCents": 254351,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 254351,
    "separateHeating": false
   }
@@ -3946,6 +3960,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -4006,6 +4021,7 @@
    "operatingCents": 792560,
    "heatingCents": 480000,
    "notAllocableCents": 1264000,
+   "balanceCents": 0,
    "totalCents": 2536560,
    "separateHeating": false
   }
@@ -4525,6 +4541,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -4560,6 +4577,7 @@
    "operatingCents": 324895,
    "heatingCents": 351555,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 676450,
    "separateHeating": false
   }
@@ -4854,6 +4872,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -4864,6 +4883,7 @@
    "operatingCents": 58400,
    "heatingCents": 0,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 58400,
    "separateHeating": true
   }
@@ -5240,6 +5260,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -5255,6 +5276,7 @@
    "operatingCents": 47300,
    "heatingCents": 228802,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 276102,
    "separateHeating": false
   }
@@ -5774,6 +5796,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -5809,6 +5832,7 @@
    "operatingCents": 323595,
    "heatingCents": 351555,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 675150,
    "separateHeating": false
   }
@@ -6117,6 +6141,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Heizung und Warmwasser",
@@ -6127,6 +6152,7 @@
    "operatingCents": 0,
    "heatingCents": 254351,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 254351,
    "separateHeating": false
   }
@@ -6706,6 +6732,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -6766,6 +6793,7 @@
    "operatingCents": 792560,
    "heatingCents": 480000,
    "notAllocableCents": 1264000,
+   "balanceCents": 0,
    "totalCents": 2536560,
    "separateHeating": false
   }
@@ -7285,6 +7313,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -7320,6 +7349,7 @@
    "operatingCents": 324895,
    "heatingCents": 351555,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 676450,
    "separateHeating": false
   }
@@ -7614,6 +7644,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -7624,6 +7655,7 @@
    "operatingCents": 58400,
    "heatingCents": 0,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 58400,
    "separateHeating": true
   }
@@ -8000,6 +8032,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -8015,6 +8048,7 @@
    "operatingCents": 47300,
    "heatingCents": 228802,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 276102,
    "separateHeating": false
   }
@@ -8534,6 +8568,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -8569,6 +8604,7 @@
    "operatingCents": 323595,
    "heatingCents": 351555,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 675150,
    "separateHeating": false
   }
@@ -8877,6 +8913,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Heizung und Warmwasser",
@@ -8887,6 +8924,7 @@
    "operatingCents": 0,
    "heatingCents": 254351,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 254351,
    "separateHeating": false
   }
@@ -9466,6 +9504,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -9526,6 +9565,7 @@
    "operatingCents": 792560,
    "heatingCents": 480000,
    "notAllocableCents": 1264000,
+   "balanceCents": 0,
    "totalCents": 2536560,
    "separateHeating": false
   }
@@ -10045,6 +10085,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -10080,6 +10121,7 @@
    "operatingCents": 324895,
    "heatingCents": 351555,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 676450,
    "separateHeating": false
   }
@@ -10374,6 +10416,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -10384,6 +10427,7 @@
    "operatingCents": 58400,
    "heatingCents": 0,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 58400,
    "separateHeating": true
   }
@@ -10760,6 +10804,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -10775,6 +10820,7 @@
    "operatingCents": 47300,
    "heatingCents": 228802,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 276102,
    "separateHeating": false
   }
@@ -11294,6 +11340,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -11329,6 +11376,7 @@
    "operatingCents": 323595,
    "heatingCents": 351555,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 675150,
    "separateHeating": false
   }
@@ -11637,6 +11685,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Heizung und Warmwasser",
@@ -11647,6 +11696,7 @@
    "operatingCents": 0,
    "heatingCents": 254351,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 254351,
    "separateHeating": false
   }
@@ -12226,6 +12276,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -12286,6 +12337,7 @@
    "operatingCents": 792560,
    "heatingCents": 480000,
    "notAllocableCents": 1264000,
+   "balanceCents": 0,
    "totalCents": 2536560,
    "separateHeating": false
   }
@@ -12805,6 +12857,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -12840,6 +12893,7 @@
    "operatingCents": 324895,
    "heatingCents": 351555,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 676450,
    "separateHeating": false
   }
@@ -13134,6 +13188,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -13144,6 +13199,7 @@
    "operatingCents": 58400,
    "heatingCents": 0,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 58400,
    "separateHeating": true
   }
@@ -13520,6 +13576,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -13535,6 +13592,7 @@
    "operatingCents": 47300,
    "heatingCents": 228802,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 276102,
    "separateHeating": false
   }
@@ -14054,6 +14112,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -14089,6 +14148,7 @@
    "operatingCents": 323595,
    "heatingCents": 351555,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 675150,
    "separateHeating": false
   }
@@ -14397,6 +14457,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Heizung und Warmwasser",
@@ -14407,6 +14468,7 @@
    "operatingCents": 0,
    "heatingCents": 254351,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 254351,
    "separateHeating": false
   }
@@ -14986,6 +15048,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -15046,6 +15109,7 @@
    "operatingCents": 792560,
    "heatingCents": 480000,
    "notAllocableCents": 1264000,
+   "balanceCents": 0,
    "totalCents": 2536560,
    "separateHeating": false
   }
@@ -15565,6 +15629,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -15600,6 +15665,7 @@
    "operatingCents": 324895,
    "heatingCents": 351555,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 676450,
    "separateHeating": false
   }
@@ -15894,6 +15960,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -15904,6 +15971,7 @@
    "operatingCents": 58400,
    "heatingCents": 0,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 58400,
    "separateHeating": true
   }
@@ -16280,6 +16348,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -16295,6 +16364,7 @@
    "operatingCents": 47300,
    "heatingCents": 228802,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 276102,
    "separateHeating": false
   }
@@ -16814,6 +16884,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -16849,6 +16920,7 @@
    "operatingCents": 323595,
    "heatingCents": 351555,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 675150,
    "separateHeating": false
   }
@@ -17157,6 +17229,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Heizung und Warmwasser",
@@ -17167,6 +17240,7 @@
    "operatingCents": 0,
    "heatingCents": 254351,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 254351,
    "separateHeating": false
   }
@@ -17746,6 +17820,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -17806,6 +17881,7 @@
    "operatingCents": 792560,
    "heatingCents": 480000,
    "notAllocableCents": 1264000,
+   "balanceCents": 0,
    "totalCents": 2536560,
    "separateHeating": false
   }
@@ -18325,6 +18401,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -18360,6 +18437,7 @@
    "operatingCents": 324895,
    "heatingCents": 351555,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 676450,
    "separateHeating": false
   }
@@ -18654,6 +18732,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -18664,6 +18743,7 @@
    "operatingCents": 58400,
    "heatingCents": 0,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 58400,
    "separateHeating": true
   }
@@ -19040,6 +19120,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -19055,6 +19136,7 @@
    "operatingCents": 47300,
    "heatingCents": 228802,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 276102,
    "separateHeating": false
   }
@@ -19574,6 +19656,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Grundsteuer",
@@ -19609,6 +19692,7 @@
    "operatingCents": 323595,
    "heatingCents": 351555,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 675150,
    "separateHeating": false
   }
@@ -19917,6 +20001,7 @@
   "frozenCostPerAreaOf": {
    "areaM2": null,
    "areaMissing": "notFrozen",
+   "unitsWithoutArea": [],
    "categories": [
     {
      "category": "Heizung und Warmwasser",
@@ -19927,6 +20012,7 @@
    "operatingCents": 0,
    "heatingCents": 254351,
    "notAllocableCents": 0,
+   "balanceCents": 0,
    "totalCents": 254351,
    "separateHeating": false
   }

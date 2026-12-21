@@ -2486,6 +2486,9 @@ export type Settlement = {
   // `areaM2 × Anteil am Zeitraum` über alle Einheiten der Abrechnungseinheit, `basisArea` in calc.ts). Für die Auswertung
   // „Betriebskosten je m²“. Optional, weil ein vorher abgeschlossener Stand sie nicht kennt.
   areaBasisM2?: number
+  // Durchsicht #1101 (5): Einheiten dieser Basis ohne Wohnfläche (Garagen und Stellplätze ohne Bewohner ausgenommen), nur
+  // wenn es welche gibt; sie fehlen im Nenner.
+  areaBasisMissingUnits?: string[]
   // #760: Positionen, die ein Fehler der Berechnung aus der Verteilung nimmt (Betrag beim Vermieter mit Grund `noBasis`,
   // die Codes der Fehler, die Mietverhältnisse, die sie beteiligt hätte). Reine Anzeige der offenen Abrechnung; fehlt
   // ohne solchen Fehler und in jedem älteren Stand.

@@ -111,6 +111,8 @@ export type FrozenExtract = {
   // #1101 (nur additiv): die Verteilbasis nach Wohnfläche der Abrechnungseinheit. Ein Stand von vorher hat sie nicht; die
   // Auswertung „Betriebskosten je m²“ nennt dann kein €/m² und rechnet sie nie aus heutigen Stammdaten nach.
   areaBasisM2?: number
+  // Durchsicht #1101 (5, nur additiv): die Einheiten ohne Wohnfläche in dieser Basis
+  areaBasisMissingUnits?: string[]
   heating?: {
     plantId: string
     period: string
@@ -201,7 +203,7 @@ type PathsOf<E, P extends string = ''> = {
 export type FrozenExtractPath = PathsOf<FrozenExtract>
 
 export const FROZEN_EXTRACT_PATHS = [
-  'selfUsedShareCents', 'totalCostsCents', 'areaBasisM2',
+  'selfUsedShareCents', 'totalCostsCents', 'areaBasisM2', 'areaBasisMissingUnits',
   'statements', 'statements[].tenancyId', 'statements[].tenantName', 'statements[].unitName', 'statements[].periodStart', 'statements[].periodEnd', 'statements[].totalShareCents', 'statements[].prepaymentCents',
   'statements[].prepaymentOverridden', 'statements[].balanceCents', 'statements[].scope', 'statements[].secondPrepaymentCoversWater',
   'statements[].rows', 'statements[].rows[].costItemId', 'statements[].rows[].category', 'statements[].rows[].totalCents', 'statements[].rows[].shareCents', 'statements[].rows[].kind', 'statements[].rows[].inputVatCents',
