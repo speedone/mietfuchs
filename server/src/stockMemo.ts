@@ -19,16 +19,27 @@ import { deepFreeze } from './db/stockCache.ts'
 
 const memos = new WeakMap<object, Map<string, unknown>>()
 // Je Bestand begrenzt: Er lebt nur bis zum nächsten Schreiben, ein Server ohne Schreiben über Tage sammelte sonst
-// je Tag, Objekt und Jahr ein Ergebnis an.
+// je Tag, Objekt und Jahr ein Ergebnis an. An der Grenze geht das am längsten nicht gefragte (Durchsicht #1079): Die
+// Übersicht aller Objekte legt je Objekt mehrere Schlüssel an und fragt dazwischen immer wieder dasselbe Ergebnis über
+// alle Objekte; ganz geleert rechnete sie es bei vielen Objekten mitten im Laden neu.
 const MAX_PER_STOCK = 200
 
 export function onStock<T>(stock: object, key: string, compute: () => T): T {
   if (!Object.isFrozen(stock)) return compute()
   let memo = memos.get(stock)
   if (!memo) memos.set(stock, (memo = new Map()))
-  if (memo.has(key)) return memo.get(key) as T
+  if (memo.has(key)) {
+    const hit = memo.get(key) as T
+    // Ans Ende der Reihenfolge: zuletzt gefragt
+    memo.delete(key)
+    memo.set(key, hit)
+    return hit
+  }
   const value = deepFreeze(compute())
-  if (memo.size >= MAX_PER_STOCK) memo.clear()
+  if (memo.size >= MAX_PER_STOCK) {
+    const oldest = memo.keys().next()
+    if (!oldest.done) memo.delete(oldest.value)
+  }
   memo.set(key, value)
   return value
 }
