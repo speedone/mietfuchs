@@ -208,6 +208,7 @@ import {
   readMovedMarker, relocationHome, rememberedFolders, runningFor, samePath, searchProgramFolders, searchRoots, stockKind,
   writeDecision, writeMovedMarker, type CandidateInfo, type FileSize, type MovedMarker,
 } from './relocation.ts'
+import { filesInScope, type UploadScope } from './uploadScope.ts'
 import { SCRIPT_REFUSAL, carriesScript, describeFile, describeFolder, hashFile, listedUploads, mimeTypeOf, servedTypeOf, sha256Of as sha256OfBuffer, storedTypeOf, uploadedAtOf } from './uploads.ts'
 import { acceptIban, IbanRefusal } from './iban.ts'
 import { IBAN_LABELS } from '../../shared/iban.ts'
@@ -6128,11 +6129,23 @@ app.post('/api/assessments/:id/book', async (req, res) => {
 // synchron und im Speicher neu, und eine große Altablage hielt dabei den ganzen Server an.
 const NO_LINKS: UploadLinks = { bookedItemIds: [], bookedCents: {}, assessment: null }
 
+//
+// **Nur, was die Seite braucht** (#1079, uploadScope.ts): `?property=` die Belege eines Objekts, `?unlinked=1` die Belege
+// ohne Position. Ohne Datenbank gibt es dafür keine Positionen; dann kommt die ganze Liste wie bisher.
 app.get('/api/uploads', async (req, res) => {
   const rows = await readData(uploadRows).catch(() => null)
   // Ohne Datenbank bleibt die Liste vollständig, nur ohne Posteingang und ohne Buchungen.
   const links = await readData(uploadLinks).catch(() => new Map<string, UploadLinks>())
-  const list: UploadEntry[] = describeFolder(UPLOAD_DIR, rows ?? new Map<string, UploadRow>())
+  const property = typeof req.query.property === 'string' && req.query.property !== '' ? req.query.property : null
+  const scope: UploadScope | null = property !== null ? { kind: 'property', propertyId: property } : req.query.unlinked === '1' ? { kind: 'unlinked' } : null
+  const costItems = scope === null || rows === null ? null : (await readData(readStock).catch(() => null))?.costItems ?? null
+  let names: string[] | undefined
+  if (scope !== null && rows !== null && costItems !== null) {
+    const all = fs.readdirSync(UPLOAD_DIR)
+    const only = filesInScope(scope, { files: all, rows, links, costItems })
+    names = all.filter((name) => only.has(name))
+  }
+  const list: UploadEntry[] = describeFolder(UPLOAD_DIR, rows ?? new Map<string, UploadRow>(), names)
     .map((u) => ({ ...u, ...(links.get(u.file) ?? NO_LINKS) }))
   // Ohne den Kontext der Anfrage: Das Nachtragen ist Systemarbeit und kein Schritt im Verlauf.
   if (rows && list.some((u) => !u.sha256)) requestScope.exit(() => void backfillUploads())

@@ -51,6 +51,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Seite Steuer im jeweiligen Jahr; Kaufpreis und Finanzierung fließen nicht ein, es ist keine Rendite
   ([#1100](https://github.com/speedone/mietfuchs/issues/1100)).
 
+### Geändert
+
+- Schneller bei vielen Objekten: Nach dem Speichern einer Ablesung oder Zahlung liest Mietfuchs nur die geänderten
+  Einträge neu statt aller. Die Seiten eines Objekts und die Zahl am Eingang laden nur noch die Belege, die sie
+  brauchen, statt der ganzen Belegliste aller Objekte (bei 50 Objekten rund 17 MB weniger je Seitenwechsel)
+  ([#1079](https://github.com/speedone/mietfuchs/issues/1079)).
+
 ### Behoben
 
 - Globale Suche: Jedes Objekt stand dreimal und jede Wohnung zweimal unter den Treffern, und die Zahl der Treffer war

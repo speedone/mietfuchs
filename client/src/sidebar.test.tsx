@@ -15,15 +15,18 @@ const PROPERTY: Property = { id: 'objekt-1', name: 'Haus A', kind: 'mfh', addres
 let openAssessments: unknown[] = []
 let asked = 0
 let uploads: unknown[] = []
+let requested: string[] = []
 
 beforeEach(() => {
   openAssessments = [{ id: 'a1', open: true, propertyId: 'objekt-1' }, { id: 'a2', open: true, propertyId: 'objekt-1' }]
   asked = 0
   uploads = []
+  requested = []
   try { localStorage.clear() } catch { /* ohne Speicher nichts zu räumen */ }
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const path = url.split('?')[0] ?? url
+    requested.push(url)
     if ((init?.method ?? 'GET') !== 'GET') { uploads = []; return json({ ok: true }) }
     if (path === '/api/uploads') return json(uploads)
     if (path === '/api/properties') return json([PROPERTY])
@@ -65,6 +68,15 @@ test('der Eingang trägt die Zahl, was dort für Objekt und Zeitraum ansteht, un
   fireEvent.click(within(sidebar()).getByRole('button', { name: /^Zähler$/ }))
   await waitFor(() => expect(asked).toBeGreaterThan(before), SLOW)
   expect(await within(sidebar()).findByRole('button', { name: 'Eingang' }, SLOW)).toBeTruthy()
+})
+
+// #1079: Für die Zahl lädt die Seitenleiste nur die Belege ohne Position, nie die ganze Liste (bei 50 Objekten rund
+// 12,7 MB, dazu die Positionen aller Objekte, je Seitenwechsel). Auch die Startseite fragt nur nach denen ihres Objekts.
+test('für die Zahl am Eingang lädt die Seitenleiste nur die Belege ohne Position', async () => {
+  render(<App />)
+  await within(await screen.findByRole('navigation', { name: 'Hauptnavigation' }, SLOW)).findByRole('button', { name: 'Eingang, 2 offen' }, SLOW)
+  await waitFor(() => expect(requested).toContain('/api/uploads?unlinked=1'), SLOW)
+  expect(requested.filter((u) => u === '/api/uploads')).toEqual([])
 })
 
 // Durchsicht Schritt 5, S1: Auf der Seite Eingang folgt die Zahl dem, was die Seite zeigt, auch ohne Seitenwechsel und

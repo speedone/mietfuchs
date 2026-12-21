@@ -18,7 +18,7 @@
 // die Abfrage bedient, kann es anders kommen.
 
 import { isSpreadYears } from '../../../shared/spread.ts'
-import { asc, eq, ne, sql } from 'drizzle-orm'
+import { and, asc, eq, getTableColumns, inArray, ne, sql, type SQL } from 'drizzle-orm'
 import type { LandlordVatStep, PrepaymentInvoicedStep, TenancyVatStep, VatByRate, VatConfirmation, AiConsent, AiSettings, AiSlot, Co2Refund, Co2Statement, CostItem, DegreeDayValue, DepositEntry, FrozenFuelCarry, FuelDelivery, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InstallmentPlan, InterimGap, StoredTenantClaim, LawOverride, Meter, MeterRest, MeterRestTarget, MonthlyInfoRow, ParkingMode, Payment, PeriodKey, Property, Reading, RentEntry, Settings, Tenancy, Unit } from '../../../shared/types.ts'
 import { readLawOverrides } from './lawOverrides.ts'
 import { readInstallmentPlans } from './installments.ts'
@@ -31,7 +31,7 @@ import { DEFAULT_SETTINGS } from '../defaults.ts'
 import { frozenSettlementOf, type FrozenItemSelfUse, type SnapshotEquipment, type SnapshotSource } from '../snapshot.ts'
 import { isDeviceKeyKind } from '../../../shared/deviceKey.ts'
 import { isEquipmentKind } from '../../../shared/equipment.ts'
-import { deepFreeze, stockCountsOf, stockStateOf } from './stockCache.ts'
+import { deepFreeze, stockChangedRowsOf, stockCountsOf, stockRowLogSeqOf, stockStateOf } from './stockCache.ts'
 import { listeningToSql, type Executor } from './client.ts'
 import {
   aiSlots, baseRents, closedHeatingSettlements, co2Refunds, co2Statements, co2TenantReliefs, degreeDayValues, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, heatingPeriods, closedSettlements, costItemAmounts, costItemCaretaker, costItemSmallRepair, tenancySmallRepair, costItemContract, costItemCommercialShare, costItemDevice, costItemKeyAgreed, equipment, costItemMeterRest, costItemMeterRestBehind, costItemMeterRestSubs, costItemMeterRestUnits, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, depositEntries, unitLocalRents, unitNoConnection, unitKindChanges, unitUsageChanges, meters, payments,
@@ -136,6 +136,9 @@ function groupBy<T, K>(rows: T[], keyOf: (row: T) => string, valueOf: (row: T) =
 // Die Reihenfolge, in der die Zeilen angelegt wurden. Siehe oben; steht als Konstante da, damit
 // keine Abfrage sie vergisst.
 const INSERTION_ORDER = sql`rowid`
+// Die rowid als Spalte einer Abfrage (#1079): Die großen Sammlungen merken sich, welche Zeile welcher Eintrag ist.
+const ROWID = sql<number>`rowid`.mapWith(Number)
+type Rowed<T> = { rowid: number; value: T }
 
 // ---------- Je Sammlung ein Leser ----------
 //
@@ -696,8 +699,17 @@ export async function readDegreeDayValues(db: Executor): Promise<(DegreeDayValue
 }
 
 export async function readReadings(db: Executor): Promise<Reading[]> {
-  const rows = await db.select().from(readings).orderBy(INSERTION_ORDER)
-  return rows.map((r) => ({
+  return (await db.select().from(readings).orderBy(INSERTION_ORDER)).map(readingOf)
+}
+
+// Die Ablesungen mit ihrer rowid, auf Wunsch nur die genannten Zeilen (#1079, Nachlesen im Bestand).
+async function readReadingRows(db: Executor, rowids: readonly number[] | null): Promise<Rowed<Reading>[]> {
+  const rows = await db.select({ ...getTableColumns(readings), rowid: ROWID }).from(readings).where(rowids === null ? undefined : inArray(ROWID, [...rowids])).orderBy(INSERTION_ORDER)
+  return rows.map((r) => ({ rowid: r.rowid, value: readingOf(r) }))
+}
+
+function readingOf(r: typeof readings.$inferSelect): Reading {
+  return ({
     id: r.id,
     meterId: r.meterId,
     date: r.date,
@@ -709,7 +721,7 @@ export async function readReadings(db: Executor): Promise<Reading[]> {
     ...(r.interimFor !== null ? { interimFor: r.interimFor } : {}),
     // Geschätzte Ablesung (#98), nur wenn gesetzt.
     ...(r.estimated === true ? { estimated: true, ...(r.estimateReason !== null ? { estimateReason: r.estimateReason } : {}) } : {}),
-  }))
+  })
 }
 
 // Die Kautionsbuchungen (#228) in Einfügereihenfolge: Am selben Tag entscheidet sie, was zuerst geschah
@@ -750,6 +762,14 @@ async function readStockPayments(db: Executor): Promise<Payment[]> {
 }
 async function readClaimPayments(db: Executor): Promise<Payment[]> {
   return paymentsOf(await db.select().from(payments).where(eq(payments.kind, 'tenantClaim')).orderBy(INSERTION_ORDER))
+}
+
+// Dieselben mit ihrer rowid, auf Wunsch nur die genannten Zeilen (#1079).
+async function readPaymentRows(db: Executor, kind: SQL, rowids: readonly number[] | null): Promise<Rowed<Payment>[]> {
+  const rows = await db.select({ ...getTableColumns(payments), rowid: ROWID }).from(payments)
+    .where(rowids === null ? kind : and(kind, inArray(ROWID, [...rowids]))).orderBy(INSERTION_ORDER)
+  const values = paymentsOf(rows)
+  return rows.map((r, i) => ({ rowid: r.rowid, value: values[i] as Payment }))
 }
 
 function paymentsOf(rows: (typeof payments.$inferSelect)[]): Payment[] {
@@ -830,9 +850,22 @@ export async function readMonthlyInfoRows(db: Executor): Promise<MonthlyInfoRow[
 // Bestand die Sammlung des alten, sonst wird sie neu gelesen. Das gilt nur, solange keine andere Verbindung
 // festgeschrieben hat (`foreign`). Ändert sich gar nichts (ein Schreibvorgang ohne Änderung, ein zurückgerollter),
 // bleibt es derselbe Bestand, samt allem, was an ihm gemerkt ist (stockMemo.ts).
-type KeptPart = { value: unknown; tables: readonly string[] | null }
+type KeptPart = { value: unknown; tables: readonly string[] | null; rows?: { rowids: readonly number[]; seq: number } }
 type Kept = { key: string; foreign: string; counts: ReadonlyMap<string, number | null>; stock: Stock; parts: ReadonlyMap<string, KeptPart> }
 const keptStocks = new WeakMap<object, Kept>()
+
+// Die großen Sammlungen lesen nach einem Schreiben nur die geänderten Zeilen nach (#1079): Ablesungen und Zahlungen,
+// je mit der Tabelle, deren Protokoll (stockCache.ts, `ROW_LOGGED_TABLES`) die geänderten Zeilen nennt, und einem Leser,
+// der dieselben Einträge in derselben Reihenfolge wie der Leser in `STOCK_READERS` liefert, auf Wunsch nur für die
+// genannten Zeilen (eine Zeile, die der Leser nicht mehr liefert, ist gelöscht oder gehört nicht mehr in die Sammlung).
+type RowReader = { table: string; read: (db: Executor, rowids: readonly number[] | null) => Promise<Rowed<unknown>[]> }
+const STOCK_ROW_READERS: Partial<Record<keyof Stock, RowReader>> = {
+  readings: { table: 'readings', read: readReadingRows },
+  payments: { table: 'payments', read: (db, rowids) => readPaymentRows(db, ne(payments.kind, 'tenantClaim'), rowids) },
+  claimPayments: { table: 'payments', read: (db, rowids) => readPaymentRows(db, eq(payments.kind, 'tenantClaim'), rowids) },
+}
+// Ab so vielen geänderten Zeilen wird die Sammlung wieder ganz gelesen (ein Wiederherstellen, ein großes Einlesen).
+const ROW_PATCH_LIMIT = 2000
 
 export async function readStock(db: Executor): Promise<Stock> {
   const state = stockStateOf(db)
@@ -841,6 +874,7 @@ export async function readStock(db: Executor): Promise<Stock> {
   if (kept?.key === state.key) return kept.stock
   const counts = stockCountsOf(db) ?? new Map<string, number | null>()
   const reusable = kept !== undefined && kept.foreign === state.foreign ? kept : null
+  const seq = stockRowLogSeqOf(db)
   const parts = new Map<string, KeptPart>()
   let changed = reusable === null
   for (const [name, reader] of STOCK_PARTS) {
@@ -850,12 +884,63 @@ export async function readStock(db: Executor): Promise<Stock> {
       continue
     }
     changed = true
+    const rowReader = seq === null ? undefined : STOCK_ROW_READERS[name as keyof Stock]
+    if (rowReader !== undefined && seq !== null) {
+      const patched = before !== undefined && reusable !== null ? await patchedPart(db, rowReader, before, reusable.counts, counts) : null
+      if (patched !== null) {
+        parts.set(name, patched)
+        continue
+      }
+      const { result, statements } = await listeningToSql(db, () => rowReader.read(db, null))
+      parts.set(name, {
+        value: Object.freeze(result.map((r) => deepFreeze(r.value))),
+        tables: statements === null ? null : tablesIn(statements, counts),
+        rows: { rowids: result.map((r) => r.rowid), seq },
+      })
+      continue
+    }
     const { result, statements } = await listeningToSql(db, () => reader(db))
     parts.set(name, { value: deepFreeze(result), tables: statements === null ? null : tablesIn(statements, counts) })
   }
   const stock = !changed && reusable !== null ? reusable.stock : Object.freeze(stockOf(parts))
   keptStocks.set(db, { key: state.key, foreign: state.foreign, counts, stock, parts })
   return stock
+}
+
+// Eine große Sammlung, in der nur Zeilen ihrer eigenen Tabelle geändert sind: die übrigen Einträge bleiben dieselben
+// Gegenstände, die geänderten Zeilen werden nachgelesen und nach der rowid einsortiert (dieselbe Reihenfolge wie
+// `INSERTION_ORDER`). `null`, wenn sich das nicht sicher sagen lässt; dann wird sie ganz gelesen.
+async function patchedPart(db: Executor, rowReader: RowReader, before: KeptPart, countsBefore: ReadonlyMap<string, number | null>, countsNow: ReadonlyMap<string, number | null>): Promise<KeptPart | null> {
+  if (before.rows === undefined || before.tables === null || !Array.isArray(before.value)) return null
+  if (!before.tables.includes(rowReader.table)) return null
+  // Nur die eigene Tabelle darf sich geändert haben; jede andere hieße, dass sich ein Eintrag ohne Zeile hier ändern kann.
+  if (!unchanged(before.tables.filter((t) => t !== rowReader.table), countsBefore, countsNow)) return null
+  const changedRows = stockChangedRowsOf(db, rowReader.table, before.rows.seq, ROW_PATCH_LIMIT)
+  if (changedRows === null) return null
+  const touched = new Set(changedRows.rowids)
+  const fresh = touched.size === 0 ? [] : await rowReader.read(db, changedRows.rowids)
+  const oldValues: readonly unknown[] = before.value
+  const oldRowids = before.rows.rowids
+  const values: unknown[] = []
+  const rowids: number[] = []
+  let j = 0
+  for (let i = 0; i < oldRowids.length; i++) {
+    const rowid = oldRowids[i] as number
+    while (j < fresh.length && (fresh[j] as Rowed<unknown>).rowid < rowid) {
+      const f = fresh[j++] as Rowed<unknown>
+      values.push(deepFreeze(f.value))
+      rowids.push(f.rowid)
+    }
+    if (touched.has(rowid)) continue
+    values.push(oldValues[i])
+    rowids.push(rowid)
+  }
+  for (; j < fresh.length; j++) {
+    const f = fresh[j] as Rowed<unknown>
+    values.push(deepFreeze(f.value))
+    rowids.push(f.rowid)
+  }
+  return { value: Object.freeze(values), tables: before.tables, rows: { rowids, seq: changedRows.seq } }
 }
 
 // Ob keine der Tabellen einer Sammlung sich geändert hat. Eine Tabelle ohne Zählung (`null` oder nicht in der Liste)

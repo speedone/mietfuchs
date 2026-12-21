@@ -180,7 +180,8 @@ function PropertyCockpit({ units, tenancies, settings, updateStatus, updateDownl
   }, [])
   const bankLine = bankOpenText(bankOpen)
   useEffect(() => {
-    api<UploadEntry[]>('/api/uploads').then((list) => { setUploadFiles(new Set(list.map((u) => u.file))); setBookedFiles(filesByItem(list)) }, () => setUploadFiles(null))
+    // Nur die Belege des Objekts (#1079): Belegabdeckung und gebuchte Belege fragen nach seinen Positionen.
+    api<UploadEntry[]>(withProperty('/api/uploads', propertyId)).then((list) => { setUploadFiles(new Set(list.map((u) => u.file))); setBookedFiles(filesByItem(list)) }, () => setUploadFiles(null))
   }, [param, propertyId])
 
   // Mit den Heizpositionen, deren Heizperiode in diesem Zeitraum endet, wie Kosten und Abrechnung.

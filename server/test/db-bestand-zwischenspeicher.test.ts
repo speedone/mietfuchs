@@ -290,3 +290,91 @@ test('Zwischenspeicher: der übernommene Bestand hat die Felder in derselben Rei
     assert.deepStrictEqual(Object.keys(after), Object.keys(await freshStock(opened)))
   })
 })
+
+// #1079: Bei 50 Objekten stehen rund 190.000 Ablesungen in der Datei; eine neue Ablesung las alle neu (0,7 bis 0,8 s auf
+// der nächsten Seite). Jetzt liest der Bestand nur die geänderten Zeilen nach, die übrigen bleiben dieselben Gegenstände.
+test('Zwischenspeicher: nach einer neuen Ablesung bleiben die übrigen Ablesungen dieselben Gegenstände', async () => {
+  await withDatabase(async (opened) => {
+    await opened.write(async (db) => {
+      await createEntity(db, 'units', 'u1', unitBody('EG'))
+      await createEntity(db, 'meters', 'm1', { propertyId: 'objekt-1', unitId: 'u1', type: 'kaltwasser', label: 'KW 1' })
+      await createEntity(db, 'readings', 'r1', { meterId: 'm1', date: '2024-01-01', value: 10 })
+      await createEntity(db, 'readings', 'r2', { meterId: 'm1', date: '2024-06-30', value: 30 })
+    })
+    const before = await opened.read((db) => readStock(db))
+    await opened.write((db) => createEntity(db, 'readings', 'r3', { meterId: 'm1', date: '2024-12-31', value: 50 }))
+    const after = await opened.read((db) => readStock(db))
+    assert.notEqual(after.readings, before.readings)
+    assert.deepEqual(after.readings.map((r) => r.date), ['2024-01-01', '2024-06-30', '2024-12-31'])
+    assert.equal(after.readings[0], before.readings[0], 'r1 nicht neu gelesen')
+    assert.equal(after.readings[1], before.readings[1], 'r2 nicht neu gelesen')
+    assert.ok(Object.isFrozen(after.readings) && Object.isFrozen(after.readings[2]), 'auch die neue Zeile ist eingefroren')
+    assert.deepEqual(after, await freshStock(opened))
+  })
+})
+
+// Zufällige Änderungen an Ablesungen und Zahlungen (anlegen, ändern, löschen, auch über einen Fremdschlüssel, zurückgerollt
+// und mit vielen Zeilen auf einmal): Der nachgelesene Bestand gleicht nach jedem Schritt dem frisch gelesenen.
+test('Zwischenspeicher: nachgelesene Ablesungen und Zahlungen gleichen nach zufälligen Schritten dem frisch gelesenen', async () => {
+  await withDatabase(async (opened) => {
+    await opened.write(async (db) => {
+      for (const u of ['u1', 'u2']) {
+        await createEntity(db, 'units', u, unitBody(u))
+        await createEntity(db, 'meters', `m-${u}`, { propertyId: 'objekt-1', unitId: u, type: 'kaltwasser', label: `KW ${u}` })
+        await createEntity(db, 'tenancies', `t-${u}`, { unitId: u, tenantName: `Mieter ${u}`, start: '2020-01-01', end: null, persons: 1, prepaymentMonthlyCents: 10000 })
+      }
+    })
+    let seed = 1079
+    const rand = (n: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648
+      return seed % n
+    }
+    let next = 0
+    const ids = { readings: [] as string[], payments: [] as string[] }
+    const day = () => `2024-${String(1 + rand(12)).padStart(2, '0')}-${String(1 + rand(28)).padStart(2, '0')}`
+    for (let step = 0; step < 80; step++) {
+      // Vor jedem Schritt gemerkt, damit der nächste nachliest statt frisch zu lesen
+      await opened.read((db) => readStock(db))
+      const kind = rand(9)
+      const table = rand(2) === 0 ? 'readings' : 'payments'
+      const list = ids[table]
+      const unit = rand(2) === 0 ? 'u1' : 'u2'
+      if (kind <= 2 || list.length === 0) {
+        const id = `${table}-${next++}`
+        await opened.write((db) => table === 'readings'
+          ? createEntity(db, 'readings', id, { meterId: `m-${unit}`, date: day(), value: rand(1000) })
+          : createEntity(db, 'payments', id, { tenancyId: `t-${unit}`, date: day(), amountCents: rand(50000), ...(rand(4) === 0 ? { kind: 'tenantClaim' } : {}) }))
+        list.push(id)
+      } else if (kind === 3) {
+        const id = list[rand(list.length)] as string
+        await opened.write((db) => (table === 'readings' ? db.run(sql`UPDATE readings SET value = ${rand(1000)} WHERE id = ${id}`) : db.run(sql`UPDATE payments SET amount_cents = ${rand(50000)}, kind = ${rand(3) === 0 ? 'tenantClaim' : 'rent'} WHERE id = ${id}`)))
+      } else if (kind === 4) {
+        const id = list.splice(rand(list.length), 1)[0] as string
+        await opened.write((db) => (table === 'readings' ? db.run(sql`DELETE FROM readings WHERE id = ${id}`) : db.run(sql`DELETE FROM payments WHERE id = ${id}`)))
+      } else if (kind === 5) {
+        // Ein Vorgang, der zurückrollt
+        await assert.rejects(opened.write((db) => db.transaction(async (tx) => {
+          await tx.run(sql`DELETE FROM readings`)
+          await tx.run(sql`DELETE FROM payments`)
+          throw new Error('abgebrochen')
+        })))
+      } else if (kind === 6) {
+        // Viele Zeilen auf einmal: mehr als die Grenze des Nachlesens, dann wird ganz gelesen
+        await opened.write((db) => db.run(sql`UPDATE readings SET note = ${`n${step}`}`))
+      } else if (kind === 7) {
+        // Mit dem Mietverhältnis gehen seine Zahlungen (ON DELETE CASCADE); danach ein neues
+        const t = `t-${unit}`
+        await opened.write(async (db) => {
+          await db.run(sql`DELETE FROM tenancies WHERE id = ${t}`)
+          await createEntity(db, 'tenancies', t, { unitId: unit, tenantName: `Mieter ${unit}`, start: '2020-01-01', end: null, persons: 1, prepaymentMonthlyCents: 10000 })
+        })
+        const left = new Set((await freshStock(opened)).payments.map((p) => p.id).concat((await freshStock(opened)).claimPayments.map((p) => p.id)))
+        ids.payments = ids.payments.filter((id) => left.has(id))
+      } else {
+        // Eine Änderung an einer anderen Sammlung: Ablesungen und Zahlungen bleiben
+        await opened.write((db) => db.run(sql`UPDATE units SET name = ${`W${step}`} WHERE id = ${unit}`))
+      }
+      assert.deepEqual(await opened.read((db) => readStock(db)), await freshStock(opened), `Schritt ${step}`)
+    }
+  })
+})

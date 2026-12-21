@@ -973,3 +973,32 @@ test('Belege ohne Skript (#517): Belege aus einem eingespielten Backup kommen mi
     s.stop()
   }
 })
+
+// #1079: Bei 50 Objekten ist die ganze Liste 12,7 MB groß, und jede Seite lud sie. Die Seiten eines Objekts fragen nur
+// nach seinen Belegen, die Zahl am Eingang nur nach Belegen ohne Position (uploadScope.ts).
+test('Belegordner (#1079): ?property= nennt nur die Belege des Objekts, ?unlinked=1 nur die ohne Position', async () => {
+  await withProperties(async (s, b) => {
+    const a = 'objekt-1'
+    const verknuepftA = await uploadBelegFile(s, '%PDF-a', 'a.pdf')
+    const eingangA = await uploadBelegFile(s, '%PDF-ea', 'ea.pdf', { propertyId: a, year: '2025' })
+    const verknuepftB = await uploadBelegFile(s, '%PDF-b', 'b.pdf', { propertyId: a, year: '2025' })
+    const lose = await uploadBelegFile(s, '%PDF-lose', 'lose.pdf')
+    const position = (property: string, invoiceFile: string) => s.api<CostItem>(`/api/costItems?property=${property}`, {
+      method: 'POST',
+      body: JSON.stringify({ year: 2025, category: 'Grundsteuer', description: 'GS', amountCents: 100, key: 'area', invoiceFile }),
+    })
+    await position(a, verknuepftA)
+    // Im Eingang für A abgelegt, dann an einer Position von B: gehört zu beiden
+    await position(b.id, verknuepftB)
+    const namesOf = async (url: string) => (await s.api<UploadInfo[]>(url)).map((u) => u.file).sort()
+    assert.deepEqual(await namesOf(`/api/uploads?property=${a}`), [verknuepftA, eingangA, verknuepftB].sort())
+    assert.deepEqual(await namesOf(`/api/uploads?property=${b.id}`), [verknuepftB])
+    assert.deepEqual(await namesOf('/api/uploads?unlinked=1'), [eingangA, lose].sort())
+    // Die Angaben sind dieselben wie in der ganzen Liste
+    const ganz = await s.api<UploadInfo[]>('/api/uploads')
+    assert.equal(ganz.length, 4)
+    for (const u of await s.api<UploadInfo[]>(`/api/uploads?property=${a}`)) {
+      assert.deepEqual(u, ganz.find((g) => g.file === u.file))
+    }
+  })
+})

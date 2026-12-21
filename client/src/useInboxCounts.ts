@@ -10,8 +10,8 @@ import { loadOpenAssessments } from './assessment'
 import { useEvaluationQueue } from './evaluationQueue'
 import { inboxOpen, type InboxCounts } from './inboxReferral'
 import { useProperty } from './property'
-import { useReceiptStock } from './receiptStock'
-import { inboxFilter, receiptCards, type FolderFilter } from './receipts'
+import { useInboxStock } from './receiptStock'
+import { inboxFilter, type FolderFilter } from './receipts'
 import { parsePeriodKey, rulesOf } from '../../shared/period.ts'
 import { isFresh, useLoad } from './useLoad'
 
@@ -26,8 +26,8 @@ export function useInboxCounts(propertyId: string | undefined, year: number, per
     setOpenAssessments(open)
   }, [propertyId])
   const { state: openState, reload: reloadOpen } = useLoad(fetchOpenAssessments)
-  // Belege ohne Position zählen mit, wie am Eingang: dafür der Bestand aller Objekte (receiptStock.ts)
-  const stock = useReceiptStock()
+  // Belege ohne Position zählen mit, wie am Eingang: nur sie, vom Server ausgewählt (#1079, receiptStock.ts)
+  const stock = useInboxStock()
   const { properties } = useProperty()
   const stockReload = stock.reload
   const refreshKey = `${settledKey}#${String(stamp)}`
@@ -38,7 +38,7 @@ export function useInboxCounts(propertyId: string | undefined, year: number, per
     reloadOpen().catch(() => { /* dann ohne Zahl */ })
     void stockReload()
   }, [refreshKey, seenKey, reloadOpen, stockReload])
-  const cards = useMemo(() => receiptCards(stock.uploads, stock.costItems), [stock.uploads, stock.costItems])
+  const cards = stock.cards
   // Bei abweichendem Rhythmus nach dem Zeitraum, wie am Eingang (#1029, `inboxFilter`)
   const filter: FolderFilter = useMemo(() => {
     const key = parsePeriodKey(periodKey)

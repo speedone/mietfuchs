@@ -13,8 +13,8 @@ import { arrearsOf, arrearsTotalText, inboxLine, type ArrearsRow } from '../over
 import { localToday, periodView } from '../periodForm'
 import { usePeriodChoice } from '../period'
 import { withProperty } from '../property'
-import { useReceiptStock } from '../receiptStock'
-import { inboxFilter, receiptCards } from '../receipts'
+import { useInboxStock } from '../receiptStock'
+import { inboxFilter } from '../receipts'
 import { isCalendarRules, rulesOf } from '../../../shared/period.ts'
 import { useLoad } from '../useLoad'
 import { softBreak } from '../softBreak'
@@ -92,7 +92,7 @@ export function ArrearsCard({ properties, currentId, onGo, jump }: { properties:
 
 export function InboxCard({ properties, onGo }: { properties: readonly Property[]; onGo: Go }) {
   const { queue } = useEvaluationQueue()
-  const stock = useReceiptStock()
+  const stock = useInboxStock()
   const choice = usePeriodChoice()
   const [open, setOpen] = useState<AssessmentView[]>([])
   const [openFailed, setOpenFailed] = useState<string[]>([])
@@ -105,7 +105,7 @@ export function InboxCard({ properties, onGo }: { properties: readonly Property[
     setOpenFailed(lists.flatMap((l) => (typeof l === 'string' ? [l] : [])))
   }, [properties])
   const { state, retry } = useLoad(load)
-  const cards = useMemo(() => receiptCards(stock.uploads, stock.costItems), [stock.uploads, stock.costItems])
+  const cards = stock.cards
   const lines = useMemo(() => {
     const today = localToday()
     return properties.flatMap((p) => {

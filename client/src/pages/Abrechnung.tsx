@@ -314,10 +314,11 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   shown.current = loadState.phase === 'ready'
   // Nach dem Speichern: dieselbe Auswahl neu, der Fehler steht als Satz über der Seite; das Signal gilt auch hier nur für den letzten Abruf
   const load = useCallback(() => reloadPage().catch((e: unknown) => setError(loadErrorText(e))), [reloadPage])
-  // Für den ganzen Bestand, deshalb nicht in `load()`: Die Heizkostenliste wartet nicht darauf, und Speichern lädt sie nicht neu.
+  // Nicht in `load()`: Die Heizkostenliste wartet nicht darauf, und Speichern lädt sie nicht neu. Nur die Belege des Objekts
+  // (#1079): Gefragt wird nach den gebuchten Belegen seiner Positionen.
   useEffect(() => {
-    api<UploadEntry[]>('/api/uploads').then((list) => setBookedList(filesByItem(list))).catch(() => setBookedList(NO_BOOKED_FILES))
-  }, [])
+    api<UploadEntry[]>(withProperty('/api/uploads', propertyId)).then((list) => setBookedList(filesByItem(list))).catch(() => setBookedList(NO_BOOKED_FILES))
+  }, [propertyId])
 
   // Ein Speichern, das der Server ablehnt (#146), meldet sich oben auf der Seite, statt nur in
   // der Konsole zu stehen. Ergibt true, wenn es geklappt hat.
