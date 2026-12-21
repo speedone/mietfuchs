@@ -300,7 +300,7 @@ export function overlapQuestion(
   return {
     title: 'Mietverhältnisse überschneiden sich',
     message: `Dieses Mietverhältnis überschneidet sich ${w.prep} ${w.gender === 'f' ? 'derselben' : 'demselben'} ${w.noun} mit ${andList(parts)}. ` +
-      `Für diese Zeit trügen beide Mieter die Nebenkosten ${w.gender === 'f' ? 'der' : 'des'} ${w.genitive} voll, und die Abrechnung meldet es als Fehler. ` +
+      `Für diese Zeit trügen beide Mieter die Betriebskosten ${w.gender === 'f' ? 'der' : 'des'} ${w.genitive} voll, und die Abrechnung meldet es als Fehler. ` +
       'Ist ein Datum vertippt, korrigieren Sie bitte Einzug oder Auszug; für einen Wechsel nutzen Sie am besten den Mieterwechsel. Trotzdem speichern?',
     confirmLabel: 'Trotzdem speichern',
   }

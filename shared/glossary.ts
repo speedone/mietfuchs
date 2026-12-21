@@ -206,10 +206,10 @@ export const GLOSSARY = {
   allocable: {
     topic: 'costs',
     title: 'Umlagefähige Betriebskosten',
-    short: 'Laufende Kosten des Hauses, die Sie auf die Mieter umlegen dürfen, wenn der Mietvertrag das vorsieht; welche das sind, zählt die Betriebskostenverordnung auf.',
+    short: 'Laufende Kosten des Hauses, die Sie auf die Mieter umlegen dürfen, wenn der Mietvertrag das vorsieht; welche das sind, zählt die Betriebskostenverordnung auf. Umgangssprachlich heißen sie oft Nebenkosten.',
     example: 'Grundsteuer 600 €, Müllabfuhr 360 €, Gebäudeversicherung 540 € im Jahr: zusammen 1.500 € umlagefähig.',
     norm: '§ 556 Abs. 1 BGB, § 2 BetrKV',
-    needed: 'Ja, das ist der Kern jeder Nebenkostenabrechnung.',
+    needed: 'Ja, das ist der Kern jeder Betriebskostenabrechnung.',
   },
   notAllocable: {
     topic: 'costs',
@@ -269,7 +269,7 @@ export const GLOSSARY = {
   granny: {
     topic: 'tenants',
     title: 'Einliegerwohnung',
-    short: 'Eine kleinere zweite Wohnung in einem Haus, das Sie selbst bewohnen; Sie rechnen die Nebenkosten nur mit dieser einen Mietpartei ab, Ihren eigenen Anteil tragen Sie selbst.',
+    short: 'Eine kleinere zweite Wohnung in einem Haus, das Sie selbst bewohnen; Sie rechnen die Betriebskosten nur mit dieser einen Mietpartei ab, Ihren eigenen Anteil tragen Sie selbst.',
     example: 'Ihre Wohnung hat 120 m², die Einliegerwohnung 45 m², zusammen 165 m². Von 600 € Grundsteuer nach Wohnfläche trägt die Mieterin 600 € × 45/165 = 163,64 €, die übrigen 436,36 € sind Ihr Eigenanteil.',
     norm: '§ 556a Abs. 1 BGB, § 2 HeizkostenV',
     needed: 'Wenn Sie im eigenen Haus eine Einliegerwohnung vermieten. Legen Sie ein Objekt an, Ihre eigene Wohnung als selbstgenutzt mit Fläche und Personen, die Einliegerwohnung als vermietet. Hat nur die Einliegerwohnung einen Zwischenzähler, legen Sie den Zähler des Hauses als Hauptzähler ohne Wohnung an: Dann zahlt die Mieterin ihren gemessenen Verbrauch, und der Rest ist Ihr Eigenanteil. Dieser Eigenanteil ist privat und steuerlich nicht abziehbar; in die Anlage V gehören die Kosten des Gebäudes nur zu dem Teil, der auf die vermietete Fläche entfällt. Bei den Heizkosten dürfen Sie in einem Gebäude mit höchstens zwei Wohnungen, von denen Sie eine selbst bewohnen, mit der Mieterin etwas anderes vereinbaren als die Heizkostenverordnung, etwa eine Warmmiete; ohne eine solche Vereinbarung gilt sie.',
@@ -411,7 +411,7 @@ export const GLOSSARY = {
     short: 'Die Umsatzsteuer auf eine Nachzahlung aus der Abrechnung gehört nach Auffassung der Verwaltung in den Zeitraum, in dem der Mieter zahlt, nicht in den Monat der Abrechnung. Der Satz richtet sich weiter nach dem Monat der Miete. Ein Guthaben mindert die Steuer erst, wenn Sie es auszahlen oder verrechnen.',
     more: [
       { heading: 'Woher das kommt', text: 'Ändert sich die Bemessungsgrundlage, wird für den Zeitraum berichtigt, in dem die Änderung eingetreten ist (§ 17 Abs. 1 Satz 8, § 18 Abs. 1 Satz 3 UStG). Für eine Rückzahlung ist das der Zeitraum der Rückzahlung (UStAE 17.1 Abs. 2 Satz 3), und für eine nachträgliche Erhöhung des Entgelts gilt das entsprechend (UStAE 17.1 Abs. 2 Satz 4 mit BFH XI R 4/17): maßgeblich ist die tatsächliche Zahlung. Der Satz folgt dem Monat der Miete (BMF-Schreiben vom 30.06.2020, Rz. 24).' },
-      { heading: 'Die andere Lesart', text: 'Ob eine Nachzahlung aus der Betriebskostenabrechnung eine solche nachträgliche Erhöhung ist oder schon Teil des vereinbarten Entgelts der monatlichen Mieten (UStAE 13.1 Abs. 1 Satz 3; 13.4 Satz 6), sagt keine Quelle zur Nebenkostenabrechnung ausdrücklich. Nach der anderen Lesart entstünde die Steuer schon mit den Mieten des Jahres. Mietfuchs folgt der Verwaltung; klären Sie die Frage im Zweifel mit Ihrem Steuerberater.' },
+      { heading: 'Die andere Lesart', text: 'Ob eine Nachzahlung aus der Betriebskostenabrechnung eine solche nachträgliche Erhöhung ist oder schon Teil des vereinbarten Entgelts der monatlichen Mieten (UStAE 13.1 Abs. 1 Satz 3; 13.4 Satz 6), sagt keine Quelle zur Betriebskostenabrechnung ausdrücklich. Nach der anderen Lesart entstünde die Steuer schon mit den Mieten des Jahres. Mietfuchs folgt der Verwaltung; klären Sie die Frage im Zweifel mit Ihrem Steuerberater.' },
       { heading: 'Was Mietfuchs tut', text: 'Mietfuchs weist die Steuer der Nachzahlung in der Rechnung aus. Eine Umsatzsteuer-Voranmeldung erstellt es nicht; den Zeitraum der Zahlung ordnen Sie dort selbst zu.' },
     ],
     example: 'Die Abrechnung 2026 Ihres Ladens ergibt eine Nachzahlung von 1.071 €, darin 171 € Umsatzsteuer. Zahlt der Mieter am 15.04.2027, gehören die 171 € in die Voranmeldung für April oder das zweite Quartal 2027.',
@@ -847,7 +847,7 @@ export const GLOSSARY = {
   prepayment: {
     topic: 'tenants',
     title: 'Vorauszahlung',
-    short: 'Ein monatlicher Betrag auf die Nebenkosten, über den einmal im Jahr abgerechnet wird; danach gibt es eine Nachzahlung oder ein Guthaben. Abgezogen werden die Vorauszahlungen, die der Mieter für den Abrechnungszeitraum tatsächlich geleistet hat.',
+    short: 'Ein monatlicher Betrag auf die Betriebskosten, über den einmal im Jahr abgerechnet wird; danach gibt es eine Nachzahlung oder ein Guthaben. Abgezogen werden die Vorauszahlungen, die der Mieter für den Abrechnungszeitraum tatsächlich geleistet hat.',
     example: '150 € im Monat sind 1.800 € im Jahr. Betragen die Kosten 2.000 €, zahlt der Mieter 200 € nach.',
     norm: '§ 556 Abs. 2 und 3, § 560 Abs. 4 BGB; BGH, Urteil vom 18.05.2011, VIII ZR 240/10',
     needed: 'Ja, wenn der Mietvertrag Vorauszahlungen vorsieht, der Normalfall. Mietfuchs setzt die vereinbarte Staffel an, im Ein- und Auszugsmonat anteilig nach Kalendertagen. Hat der Mieter anders gezahlt, tragen Sie die gezahlte Summe in der Abrechnung mit „✎ anpassen“ ein. Nach der Abrechnung dürfen Sie die Vorauszahlung angemessen anpassen. Das Anschreiben nennt dazu den Monat, ab dem sie gilt; Vorgabe ist der übernächste Monat nach dem Tag des Briefs. Als bisherige Vorauszahlung nennt es die Rate im Monat davor, und einem Mieter, dessen Mietverhältnis vor diesem Monat endet, kündigt es keine Anpassung an. Das ist eine vorsichtige Entscheidung von Mietfuchs, denn § 560 Abs. 4 BGB nennt keine Frist (nach AG Mannheim, Urteil vom 06.02.2008, 8 C 552/06, wirkt die Anpassung schon zum nächsten Fälligkeitstermin). Nach dem Abschluss trägt „In die Staffel übernehmen“ die angekündigte Vorauszahlung als Stufe ein; den Monat dieser Stufe nennt der Brief auch, wenn Sie die Abrechnung später wieder öffnen, solange er denselben Betrag ankündigt und die Stufe in der Staffel steht.',
@@ -1227,7 +1227,7 @@ export const GLOSSARY = {
   flatRate: {
     topic: 'tenants',
     title: 'Betriebskostenpauschale',
-    short: 'Ein fester monatlicher Betrag für die Nebenkosten, über den nicht abgerechnet wird; es gibt weder Nachzahlung noch Guthaben.',
+    short: 'Ein fester monatlicher Betrag für die Betriebskosten, über den nicht abgerechnet wird; es gibt weder Nachzahlung noch Guthaben.',
     example: '120 € Pauschale im Monat sind 1.440 € im Jahr, gleich was die Kosten tatsächlich betragen.',
     norm: '§ 556 Abs. 2, § 560 Abs. 1 und 3 BGB',
     needed: 'Nur wenn der Mietvertrag eine Pauschale vereinbart. Erhöhen dürfen Sie sie nur, wenn der Vertrag das vorsieht und die Kosten tatsächlich gestiegen sind, mit einer begründeten Erklärung in Textform; sinken die Kosten, müssen Sie sie senken.',
@@ -1235,8 +1235,8 @@ export const GLOSSARY = {
   inclusiveRent: {
     topic: 'tenants',
     title: 'Inklusivmiete',
-    short: 'Die Nebenkosten stecken in der Miete und werden weder gesondert ausgewiesen noch abgerechnet; steckt auch die Heizung darin, spricht man von einer Bruttowarmmiete. Nicht zu verwechseln mit der „Warmmiete“ im Alltag, die meist Kaltmiete plus Vorauszahlungen mit Abrechnung meint.',
-    example: '750 € Miete im Monat einschließlich aller Nebenkosten: Es gibt keine Abrechnung, die Kosten trägt der Vermieter aus den 9.000 € Jahresmiete.',
+    short: 'Die Betriebskosten stecken in der Miete und werden weder gesondert ausgewiesen noch abgerechnet; steckt auch die Heizung darin, spricht man von einer Bruttowarmmiete. Nicht zu verwechseln mit der „Warmmiete“ im Alltag, die meist Kaltmiete plus Vorauszahlungen mit Abrechnung meint.',
+    example: '750 € Miete im Monat einschließlich aller Betriebskosten: Es gibt keine Abrechnung, die Kosten trägt der Vermieter aus den 9.000 € Jahresmiete.',
     needed: 'Nur bei solchen Verträgen, häufig bei möblierten Zimmern oder Einliegerwohnungen. Für die Heizung gilt die Heizkostenverordnung trotzdem; eine Warmmiete ist nur im Haus mit höchstens zwei Wohnungen wirksam, von denen Sie eine selbst bewohnen, oder in den Ausnahmen des § 11 (siehe dort).',
   },
   // #829. Wortlaut von § 4 Nr. 12 Satz 2 UStG auf gesetze-im-internet.de; BGH, Beschluss vom 22.10.2024, VIII ZR 249/23,
@@ -1247,7 +1247,7 @@ export const GLOSSARY = {
     short: 'Eine Garage oder ein Stellplatz, den der Mieter der Wohnung mit ihr mietet. Im Mietverhältnis wählen Sie: mit der Wohnung vermietet (in der Kaltmiete enthalten) oder eigener Posten mit eigener Miete.',
     points: [
       'Der eigene Posten steht im Mietkonto im Soll und in der Steuer bei der Miete.',
-      'In die Nebenkostenabrechnung geht die Stellplatzmiete nie ein.',
+      'In die Betriebskostenabrechnung geht die Stellplatzmiete nie ein.',
       'Eine Mieterhöhung der Wohnung lässt den eigenen Posten unverändert.',
     ],
     example: 'Kaltmiete 600 €, Stellplatz als eigener Posten 50 €, Vorauszahlung 200 €: Im Mietkonto stehen 850 € Soll je Monat, in der Steuer 7.800 € Miete im Jahr, davon 600 € Stellplatz.',
@@ -1841,7 +1841,7 @@ export const GLOSSARY = {
   homeownersStatement: {
     topic: 'condo',
     title: 'Hausgeldabrechnung',
-    short: 'Die Jahresabrechnung der Eigentümergemeinschaft; aus ihr übernehmen Sie für die Nebenkostenabrechnung nur die umlagefähigen Kosten.',
+    short: 'Die Jahresabrechnung der Eigentümergemeinschaft; aus ihr übernehmen Sie für die Betriebskostenabrechnung nur die umlagefähigen Kosten.',
     example: `Hausgeld 3.600 € im Jahr, davon 1.900 € umlagefähig (Versicherung, Müll, Allgemeinstrom, Hausmeister). Verwaltergebühr 360 € und Reparaturen 440 € tragen Sie selbst und setzen sie als Werbungskosten an.`,
     exampleMore: [
       `Die Zuführung zur Rücklage von 900 € tragen Sie ebenfalls selbst, abziehbar ist sie aber erst, wenn die Gemeinschaft sie ausgibt (siehe Erhaltungsrücklage).`,
@@ -1859,7 +1859,7 @@ export const GLOSSARY = {
       `Eine Nachzahlung aus der Hausgeldabrechnung zählt im Jahr, in dem Sie sie bezahlen.`,
     ],
     norm: '§ 28 WEG; § 11 Abs. 2 EStG',
-    needed: 'Nur bei einer vermieteten Eigentumswohnung. Für die Nebenkostenabrechnung Ihres Mieters zählt nicht der Vorschuss, sondern die Hausgeldabrechnung: Aus ihr übernehmen Sie die umlagefähigen Kosten. Für die Steuer zählt dagegen, wann das Geld abfließt, also der gezahlte Vorschuss im Jahr der Zahlung, ohne den Anteil der Erhaltungsrücklage. Mietfuchs stellt eine Position in das Jahr ihrer Abrechnung; haben Sie in einem anderen Jahr gezahlt, etwa eine Nachzahlung im Folgejahr, tragen Sie an der Position das Zahlungsdatum ein (siehe Zahlungsdatum).',
+    needed: 'Nur bei einer vermieteten Eigentumswohnung. Für die Betriebskostenabrechnung Ihres Mieters zählt nicht der Vorschuss, sondern die Hausgeldabrechnung: Aus ihr übernehmen Sie die umlagefähigen Kosten. Für die Steuer zählt dagegen, wann das Geld abfließt, also der gezahlte Vorschuss im Jahr der Zahlung, ohne den Anteil der Erhaltungsrücklage. Mietfuchs stellt eine Position in das Jahr ihrer Abrechnung; haben Sie in einem anderen Jahr gezahlt, etwa eine Nachzahlung im Folgejahr, tragen Sie an der Position das Zahlungsdatum ein (siehe Zahlungsdatum).',
   },
   reserveFund: {
     topic: 'condo',
@@ -1955,7 +1955,7 @@ export const GLOSSARY = {
   billingPeriod: {
     topic: 'period',
     title: 'Abrechnungszeitraum',
-    short: 'Die Zeit, über die Sie die Nebenkosten abrechnen: höchstens zwölf Monate, meist das Kalenderjahr, auf Wunsch etwa Mai bis April wie Ihr Messdienst.',
+    short: 'Die Zeit, über die Sie die Betriebskosten abrechnen: höchstens zwölf Monate, meist das Kalenderjahr, auf Wunsch etwa Mai bis April wie Ihr Messdienst.',
     example: 'Ein Objekt rechnet von Mai bis April ab: Der Zeitraum 2025/2026 läuft vom 01.05.2025 bis 30.04.2026, und die Abrechnung muss den Mietern bis 30.04.2027 zugehen.',
     norm: '§ 556 Abs. 3 BGB',
     needed: 'Nur wenn Ihr Messdienst oder Ihr Mietvertrag einen anderen Zeitraum als das Kalenderjahr nennt. Mietkonto und Steuer bleiben beim Kalenderjahr.',
@@ -1977,12 +1977,12 @@ export const GLOSSARY = {
     topic: 'heating',
     title: 'Getrennte Heizkostenabrechnung',
     short: 'Die Heizkosten werden mit einer eigenen Heizkostenvorauszahlung in einer eigenen Abrechnung je Heizperiode abgerechnet, getrennt von den übrigen Betriebskosten.',
-    example: `Der Mieter zahlt 300,00 € im Monat, davon 123,00 € Heizkostenvorauszahlung und 177,00 € für die übrigen Nebenkosten. Die Heizkostenabrechnung 01.05.2025–30.04.2026 rechnet 12 × 123,00 € = 1.476,00 € gegen Heizkosten von 1.500,00 € an: Nachzahlung 24,00 €, zuzustellen bis 30.04.2027.`,
+    example: `Der Mieter zahlt 300,00 € im Monat, davon 123,00 € Heizkostenvorauszahlung und 177,00 € für die übrigen Betriebskosten. Die Heizkostenabrechnung 01.05.2025–30.04.2026 rechnet 12 × 123,00 € = 1.476,00 € gegen Heizkosten von 1.500,00 € an: Nachzahlung 24,00 €, zuzustellen bis 30.04.2027.`,
     exampleMore: [
       `Die Betriebskostenabrechnung rechnet nur die 177,00 € im Monat an.`,
     ],
     norm: '§ 556 Abs. 3 BGB; dass eine eigene Heizkostenvorauszahlung eine eigene Abrechnung mit eigener Frist erlaubt, ist eine Auslegung (BGH, Urteil vom 30.04.2008, VIII ZR 240/07, gilt für die gemeinsame Vorauszahlung). Ob Kaltwasser und Entwässerung mit den Heizkosten oder den übrigen Betriebskosten abgerechnet werden, ändert die Summe nicht; ob getrennt ausgewiesene Vorauszahlungen auf Abrechnungskreise festlegen, hat der BGH offengelassen (BGH, Urteil vom 26.10.2011, VIII ZR 268/10, Rn. 11). Eine Erhöhung wegen gestiegener Kosten einer Kostenart ist auf die Vorauszahlung für diese Kosten zu beschränken oder nur anteilig einzurechnen (BGH, Urteil vom 28.09.2011, VIII ZR 294/10, Rn. 26)',
-    needed: 'Meist nein. Nur wenn Ihr Mietvertrag eine eigene Heizkostenvorauszahlung und eine eigene Heizkostenabrechnung vorsieht. Zahlen Ihre Mieter eine Vorauszahlung für alle Nebenkosten, rechnen Sie die Heizkosten in der Betriebskostenabrechnung mit ab. Sieht der Mietvertrag zwei Vorauszahlungen vor, aber eine gemeinsame Abrechnung im selben Zeitraum, teilen Sie in den Stammdaten in der Karte „Heizung“ nur die Vorauszahlung auf („Vorauszahlung aufteilen“): Es bleibt bei einer Abrechnung, die beide Vorauszahlungen getrennt ausweist. Deckt die zweite Vorauszahlung dabei neben Heizung und Warmwasser auch Kaltwasser und Abwasser, etwa weil Ihr Messdienst beides abrechnet, wählen Sie das dort unter „Was deckt die zweite Vorauszahlung?“. Das ändert keine Summe, nur die Bezeichnung der zweiten Vorauszahlung und den Anteil je Teil, wenn die Vorauszahlung angepasst wird; die Beträge der beiden Staffeln tragen Sie selbst passend ein. Eine eigene Heizkostenabrechnung je Heizperiode rechnet weiter nur Heizung und Warmwasser ab.',
+    needed: 'Meist nein. Nur wenn Ihr Mietvertrag eine eigene Heizkostenvorauszahlung und eine eigene Heizkostenabrechnung vorsieht. Zahlen Ihre Mieter eine Vorauszahlung für alle Betriebskosten, rechnen Sie die Heizkosten in der Betriebskostenabrechnung mit ab. Sieht der Mietvertrag zwei Vorauszahlungen vor, aber eine gemeinsame Abrechnung im selben Zeitraum, teilen Sie in den Stammdaten in der Karte „Heizung“ nur die Vorauszahlung auf („Vorauszahlung aufteilen“): Es bleibt bei einer Abrechnung, die beide Vorauszahlungen getrennt ausweist. Deckt die zweite Vorauszahlung dabei neben Heizung und Warmwasser auch Kaltwasser und Abwasser, etwa weil Ihr Messdienst beides abrechnet, wählen Sie das dort unter „Was deckt die zweite Vorauszahlung?“. Das ändert keine Summe, nur die Bezeichnung der zweiten Vorauszahlung und den Anteil je Teil, wenn die Vorauszahlung angepasst wird; die Beträge der beiden Staffeln tragen Sie selbst passend ein. Eine eigene Heizkostenabrechnung je Heizperiode rechnet weiter nur Heizung und Warmwasser ab.',
   },
 
   shortPeriod: {
@@ -2262,7 +2262,7 @@ export const GLOSSARY = {
     title: 'Guthaben mit Aufrechnung',
     short: 'Statt ein Guthaben auszuzahlen, rechnen Sie es im Anschreiben gegen offene Grundmiete fälliger Monate auf. Gewählt wird das beim Mieter unter „Anschreiben bearbeiten“, nie von selbst; der Brief nennt Monate und Beträge, die älteste zuerst. Mit dem Versanddatum bucht Mietfuchs beides im Mietkonto.',
     points: [
-      'Nur gegen Grundmiete, nie gegen Vorauszahlungen auf Nebenkosten.',
+      'Nur gegen Grundmiete, nie gegen Vorauszahlungen auf Betriebskosten.',
       'Nicht bei Bürgergeld oder Sozialhilfe für die Unterkunft (§ 394 BGB); Sie bestätigen das vorher.',
     ],
     example: 'Guthaben 700,00 €, offen ist die Grundmiete Februar 2026 mit 500,00 €. Im Brief steht: „… rechne ich hiermit mit der offenen Grundmiete für Februar 2026 in Höhe von 500,00 € auf. Den verbleibenden Betrag von 200,00 € erstatte ich Ihnen.“',
@@ -2290,7 +2290,7 @@ export const GLOSSARY = {
       `Ist keine gültige IBAN beim Mietverhältnis hinterlegt, heißt es nur „von Ihrem Konto“. In jedem Fall bittet der Satz um Nachricht, falls sich die Bankverbindung geändert hat.`,
     ],
     norm: 'SEPA Core Direct Debit Scheme Rulebook des European Payments Council (EPC016-06), Abschnitt 4.3 und PT-04.02 (Vorabankündigung spätestens 14 Kalendertage vor Fälligkeit, sofern nicht anders vereinbart; auch als Teil einer Rechnung); BGH, Urteil vom 28.05.2008, VIII ZR 261/07 (Nachzahlung fällig mit Zugang einer formell ordnungsgemäßen Abrechnung)',
-    needed: 'Nur, wenn das Lastschriftmandat des Mieters auch Nachzahlungen aus der Nebenkostenabrechnung umfasst; deckt es nur die laufende Miete, bitten Sie bei Überweisung wie bisher um Zahlung. Die Abrechnung ist dann die Vorabankündigung (Pre-Notification) des Einzugs: Sie nennt Betrag und Tag und geht spätestens 14 Kalendertage vorher hinaus, wenn Sie mit dem Mieter nichts anderes vereinbart haben. Ziehen Sie erst an dem Tag im Brief ein. Der Tag des Einzugs rechnet ab dem Datum des Briefs. Verschicken Sie den Brief an diesem Tag, oder tragen Sie das Versanddatum ein. Fällt er auf ein Wochenende oder einen Feiertag, bucht die Bank am nächsten Bankarbeitstag. Den Satz zur Nachzahlung bei Lastschrift ändern Sie in der Vorlage des Anschreibens, für alle Objekte, ein Objekt oder einen Mieter; die Platzhalter {Einzugstag} und {Einzugskonto} setzen Tag und Konto ein. Ein eigener Text zur Nachzahlung gilt bei Lastschrift nicht; das sagt die Seite Abrechnung unter „Zu prüfen“. Abrechnungen, die vorher abgeschlossen wurden, behalten ihren Satz.',
+    needed: 'Nur, wenn das Lastschriftmandat des Mieters auch Nachzahlungen aus der Betriebskostenabrechnung umfasst; deckt es nur die laufende Miete, bitten Sie bei Überweisung wie bisher um Zahlung. Die Abrechnung ist dann die Vorabankündigung (Pre-Notification) des Einzugs: Sie nennt Betrag und Tag und geht spätestens 14 Kalendertage vorher hinaus, wenn Sie mit dem Mieter nichts anderes vereinbart haben. Ziehen Sie erst an dem Tag im Brief ein. Der Tag des Einzugs rechnet ab dem Datum des Briefs. Verschicken Sie den Brief an diesem Tag, oder tragen Sie das Versanddatum ein. Fällt er auf ein Wochenende oder einen Feiertag, bucht die Bank am nächsten Bankarbeitstag. Den Satz zur Nachzahlung bei Lastschrift ändern Sie in der Vorlage des Anschreibens, für alle Objekte, ein Objekt oder einen Mieter; die Platzhalter {Einzugstag} und {Einzugskonto} setzen Tag und Konto ein. Ein eigener Text zur Nachzahlung gilt bei Lastschrift nicht; das sagt die Seite Abrechnung unter „Zu prüfen“. Abrechnungen, die vorher abgeschlossen wurden, behalten ihren Satz.',
   },
   // #1038: Termine der Vorlage des Anschreibens (shared/letterDates.ts); Rechtslage im Entwurf
   // docs/superpowers/specs/2026-12-19-vorlage-daten-design.md (§ 271, § 286 BGB, BGH VIII ZR 261/07, III ZR 91/07)

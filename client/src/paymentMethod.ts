@@ -13,7 +13,7 @@ export const paymentMethodOf = (t: Pick<Tenancy, 'paymentMethod'> | null | undef
 export const asPaymentMethod = (value: string): PaymentMethod => PAYMENT_METHOD_OPTIONS.find((o) => o.value === value)?.value ?? 'ueberweisung'
 export const PAYMENT_METHOD_HINT =
   'Bei Lastschrift kündigt das Anschreiben der Abrechnung den Einzug einer Nachzahlung mit Betrag und Tag an, statt um Überweisung zu bitten. ' +
-  'Wählen Sie sie nur, wenn das Lastschriftmandat des Mieters auch Nachzahlungen aus der Nebenkostenabrechnung umfasst. ' +
+  'Wählen Sie sie nur, wenn das Lastschriftmandat des Mieters auch Nachzahlungen aus der Betriebskostenabrechnung umfasst. ' +
   'Der Tag des Einzugs rechnet ab dem Datum des Briefs. Verschicken Sie den Brief an diesem Tag, oder tragen Sie das Versanddatum ein.'
 // #945, Durchsicht: Lastschrift ohne gültige IBAN am Mietverhältnis ist ein leiser Hinweis, kein Hindernis.
 export const PAYMENT_METHOD_NO_IBAN =

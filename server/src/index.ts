@@ -2827,7 +2827,7 @@ app.put('/api/heating-plants/:id/separate', async (req, res) => {
     const applied = await applySeparate(db, req.params.id, bodyObject(req), today())
     // Bei gleichem Zeitraum gibt es keine getrennte Abrechnung; der Verlauf nennt, was geschehen ist (#704).
     if (applied && 'plant' in applied && applied.way === 'samePeriod') {
-      await retitleCurrentGroup(db, applied.separate ? 'Vorauszahlung in Heizung und übrige Nebenkosten aufgeteilt' : 'Vorauszahlung wieder zusammengeführt')
+      await retitleCurrentGroup(db, applied.separate ? 'Vorauszahlung in Heizung und übrige Betriebskosten aufgeteilt' : 'Vorauszahlung wieder zusammengeführt')
     }
     return applied
   })
