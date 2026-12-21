@@ -21,6 +21,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Zeitraum zeigt seinen Stand. Mit Diagramm, zum Drucken und als CSV. Zeiträume, die vor dieser Version abgeschlossen
   wurden, zeigen die Beträge ohne €/m², denn ihre Fläche wurde nicht gespeichert
   ([#1101](https://github.com/speedone/mietfuchs/issues/1101)).
+- Auswertung „Überschuss je Objekt über die Jahre“ (Seite „Auswertungen“, unter „Steuer“): je Kalenderjahr Einnahmen,
+  Werbungskosten und Überschuss nach Anlage V mit der Veränderung zum Vorjahr, für das gewählte Objekt oder ab zwei
+  Objekten für alle zusammen, als Diagramm und Tabelle, zum Drucken und als CSV-Datei, je Jahr mit dem Weg zur Seite
+  Steuer dieses Jahres. Die Zahlen sind genau die der
+  Seite Steuer im jeweiligen Jahr; Kaufpreis und Finanzierung fließen nicht ein, es ist keine Rendite
+  ([#1100](https://github.com/speedone/mietfuchs/issues/1100)).
 
 ## [0.27.0] – 2026-12-21
 

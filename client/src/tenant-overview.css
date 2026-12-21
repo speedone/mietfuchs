@@ -63,6 +63,30 @@
   .waste-report-print tbody { break-inside: avoid; }
 }
 
+/* Überschuss je Objekt über die Jahre (#1100, SurplusYearsDrawer.tsx): dasselbe Muster, eigenes Blatt `print-surplus`,
+   A4 hoch. Fünf Spalten, das Jahr schmal; ein Hinweis unter dem Jahr bricht um. */
+.surplus-print { display: none; }
+@media print {
+  body.print-surplus > #root, body.print-surplus dialog { display: none !important; }
+  body.print-surplus .surplus-print { display: block; font-size: 10pt; color: var(--text); }
+  .surplus-print h2 { font-size: 14pt; margin: 0 0 var(--space-1); }
+  .surplus-print .overview-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-3); }
+  .surplus-print .overview-head > div { display: flex; gap: var(--space-1); }
+  .surplus-print .overview-head dt { font-weight: var(--weight-strong); }
+  .surplus-print .overview-head dt::after { content: ':'; }
+  .surplus-print .overview-head dd { margin: 0; }
+  .surplus-print caption { display: none; }
+  .surplus-print table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .surplus-print th:first-child { width: 22%; }
+  .surplus-print th, .surplus-print td { border: 1px solid var(--text); padding: 1mm 1.5mm; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  .surplus-print th.num, .surplus-print td.num { text-align: right; }
+  .surplus-print th { font-weight: var(--weight-strong); background: none; color: var(--text); }
+  .surplus-print tbody th { font-weight: var(--weight-normal); }
+  .surplus-print .cell-sub { font-weight: var(--weight-normal); }
+  .surplus-print tr { break-inside: avoid; page-break-inside: avoid; }
+  .surplus-print thead { display: table-header-group; }
+}
+
 /* Betriebskosten je m² im Verlauf (#1101, CostPerAreaDrawer.tsx): dasselbe Muster, eigenes Blatt `print-cost-per-area`, A4 quer
    (`COST_PER_AREA_PRINT_CSS`). Die Sätze je Zeitraum (ohne Fläche, ohne Vergleich) stehen gedämpft unter der Zeile. */
 .cost-per-area-print { display: none; }

@@ -5,6 +5,7 @@ import type { ComponentType } from 'react'
 import type { NavTarget } from './nav'
 import type { JumpTarget } from './focus'
 import type { ReportViewId } from './reports'
+import SurplusYearsDrawer from './components/SurplusYearsDrawer'
 import CostPerAreaDrawer from './components/CostPerAreaDrawer'
 
 export type ReportViewProps = {
@@ -13,6 +14,7 @@ export type ReportViewProps = {
 }
 
 export const REPORT_VIEWS: Record<ReportViewId, ComponentType<ReportViewProps>> = {
+  surplus: SurplusYearsDrawer,
   costPerM2: CostPerAreaDrawer,
 }
 
