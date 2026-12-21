@@ -12,7 +12,7 @@ import { saveDownload } from '../download'
 import { useProperty } from '../property'
 import { useSwitchCalendarYear } from '../period'
 import { isArchived } from '../../../shared/archive.ts'
-import { SURPLUS_NOTE, type SurplusScope, type SurplusYears } from '../../../shared/surplusYears.ts'
+import { SURPLUS_NOTE, surplusCsvFilename, type SurplusScope, type SurplusYears } from '../../../shared/surplusYears.ts'
 import { localToday } from '../periodForm'
 import { startPrint } from '../printJob'
 import { useLoad } from '../useLoad'
@@ -142,7 +142,7 @@ export default function SurplusYearsDrawer({ onClose, onNavigate }: ReportViewPr
   async function csv() {
     if (!data) return
     try {
-      await saveDownload(surplusCsvPath(scope), `Überschuss je Jahr ${scopeName(data, scope)}.csv`)
+      await saveDownload(surplusCsvPath(scope), surplusCsvFilename(data, scope))
     } catch (e) {
       toast(errorText(e), 'error')
     }

@@ -5,7 +5,7 @@
 //   die eingecheckte Datei fixtures/export/abrechnung-v<version>.json. Der Bestand ist Beispiel A der eigenen
 //   Heizkostenabrechnung (server/testing/selfHeating.ts), weil er jeden Teil der Form füllt (Positionen, Sonderzeilen,
 //   Heizungsblöcke).
-// - **CSV-Export der Abrechnung**, **die Übersicht „Ergebnis je Mieter“ (#773)**, **„Kosten je Wohnung“ (#801)**, **die Müllmeldung (#964)**, **„Miete im Verlauf“ (#1107)** und **die beiden CSV-Dateien des Steuer-ZIP**: die Kopfzeile jeder Datei wortgleich,
+// - **CSV-Export der Abrechnung**, **die Übersicht „Ergebnis je Mieter“ (#773)**, **„Kosten je Wohnung“ (#801)**, **„Betriebskosten je m² im Verlauf“ (#1101)**, **die Müllmeldung (#964)**, **„Miete im Verlauf“ (#1107)** und **die beiden CSV-Dateien des Steuer-ZIP**: die Kopfzeile jeder Datei wortgleich,
 //   in jeder ihrer Spielarten.
 //
 // **Die Regel für das JSON** (dieselbe wie in der Doku): Vorhandene Felder behalten Namen, Art und Bedeutung; neue
@@ -40,6 +40,7 @@ import { lettersOf } from '../../shared/letter.ts'
 import { PERMANENT_FOLDER, OTHER_DOCUMENTS_FOLDER, planTaxDocuments } from '../src/taxDocuments.ts'
 import { COSTS_BY_UNIT_HEADER, costsByUnitCsv } from '../src/costsByUnit.ts'
 import { SURPLUS_CSV_HEADER, surplusYearsCsv } from '../src/surplusYears.ts'
+import { COST_PER_AREA_HEADER, costPerAreaCsv } from '../src/costPerArea.ts'
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'export')
 const REGENERATE = 'GOLDEN=diff node --test test/export-zusage.test.ts (im Ordner server/)'
@@ -276,6 +277,13 @@ test('CSV „Überschuss je Jahr“ (#1100): Kopfzeile wortgleich, neue Spalten 
   assert.equal(SURPLUS_CSV_HEADER, SURPLUS_HEAD, CHANGED)
 })
 
+const COST_PER_AREA_HEAD = 'Zeitraum;von;bis;Stand;Teil;Kostenart;Betrag (EUR);Fläche (m²);je m² (EUR);Veränderung zum vorigen Zeitraum (%);Hinweis'
+const costPerAreaFile = (): string => costPerAreaCsv({ propertyName: 'H', periods: [] })
+test('CSV „Betriebskosten je m² im Verlauf“ (#1101): Kopfzeile wortgleich, neue Spalten nur am Ende', () => {
+  assert.equal(firstLine(costPerAreaFile()), COST_PER_AREA_HEAD, CHANGED)
+  assert.equal(COST_PER_AREA_HEADER, COST_PER_AREA_HEAD, CHANGED)
+})
+
 // Die Müllmeldung (#964): die zwölf Monate stehen als „MM.JJJJ“ zwischen Einheit und Personenmonaten.
 const WASTE_HEAD = 'Eingang;Einheit;01.2025;02.2025;03.2025;04.2025;05.2025;06.2025;07.2025;08.2025;09.2025;10.2025;11.2025;12.2025;Personenmonate;Vermerk'
 const wasteFile = (): string => wasteReportCsv(wasteReport({ property: { id: 'p', name: 'H', address: 'Weg 1\n12345 Ort' }, units: [], tenancies: [], year: 2025, countDay: 1, includeSelf: false }))
@@ -339,7 +347,7 @@ test('Steuer-ZIP, Dokumente.csv: Kopfzeile wortgleich, Ordner „00 Dauerunterla
 })
 
 test('alle CSV-Exporte: Byte-Order-Mark, Semikolon, Zeilenende CRLF', () => {
-  for (const [name, csv] of [['Abrechnung', settlementExportCsv(settlement)], ['Übersicht.csv', planTaxArchive([], new Map()).overviewCsv], ['Einnahmen.csv', incomeCsv(noIncome)], ['Ergebnis je Mieter', overviewCsv(overviewOf('all', 2025, []))], ['Dokumente.csv', documentsCsv()], ['Kosten je Wohnung', costsByUnitFile()], ['Müllmeldung', wasteFile()], ['Überschuss je Jahr', surplusFile()], ['Miete im Verlauf', rentHistoryFile()]] as const) {
+  for (const [name, csv] of [['Abrechnung', settlementExportCsv(settlement)], ['Übersicht.csv', planTaxArchive([], new Map()).overviewCsv], ['Einnahmen.csv', incomeCsv(noIncome)], ['Ergebnis je Mieter', overviewCsv(overviewOf('all', 2025, []))], ['Dokumente.csv', documentsCsv()], ['Kosten je Wohnung', costsByUnitFile()], ['Müllmeldung', wasteFile()], ['Überschuss je Jahr', surplusFile()], ['Betriebskosten je m²', costPerAreaFile()], ['Miete im Verlauf', rentHistoryFile()]] as const) {
     assert.ok(csv.startsWith('﻿'), `${name}: Byte-Order-Mark`)
     assert.ok(csv.endsWith('\r\n') && !csv.replace(/\r\n/g, '').includes('\n'), `${name}: Zeilenende CRLF`)
     assert.ok(firstLine(csv).includes(';'), `${name}: Semikolon`)
@@ -360,6 +368,7 @@ test('docs/daten-backup.md nennt die Fassung des JSON-Exports, sein Beispiel, se
   need(`\`${firstLine(documentsCsv())}\``)
   need(`\`${COSTS_BY_UNIT_HEADER}\``)
   need(`\`${SURPLUS_CSV_HEADER}\``)
+  need(`\`${COST_PER_AREA_HEADER}\``)
   need(`\`${firstLine(wasteFile()).replace(/2025/g, '<Jahr>')}\``)
   need(`\`${RENT_HISTORY_CSV_HEADER}\``)
   need(`\`${PERMANENT_FOLDER}/\``)

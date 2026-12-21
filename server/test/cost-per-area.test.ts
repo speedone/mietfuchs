@@ -3,7 +3,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { settlementTotals } from '../../shared/settlementTotals.ts'
-import { balanceNote, changeOf, comparisonOf, percentChange, percentText, perM2ChangeOf, perM2Cents, unitsWithoutAreaNote, type CostPerAreaPeriod } from '../../shared/costPerArea.ts'
+import { balanceNote, changeOf, comparisonOf, percentChange, percentText, periodNotes, perM2ChangeOf, perM2Cents, unitsWithoutAreaNote, type CostPerAreaPeriod } from '../../shared/costPerArea.ts'
+import { TenancyStartMissing } from '../src/snapshot.ts'
 import { BALANCE_CATEGORY, costPerAreaCsv, costPerAreaReport, costsOf, frozenCostSourceOf, groupOf, type CostPerAreaSource } from '../src/costPerArea.ts'
 import { neutralProjection, neutralStocks } from '../testing/vatNeutral.ts'
 
@@ -150,6 +151,41 @@ test('CSV (Durchsicht #1101, 1, 5): Ausgleich als eigener Teil mit Satz, Einheit
   assert.match(balance, /^2025;2025-01-01;2025-12-31;offen;Ausgleich zur Abrechnung;Ausgleich zur Abrechnung;10,00;100,00;;;"Die Kostenarten ergeben 10,00 € weniger/)
   assert.ok(!lines.some((l) => l.includes(';Nicht umlagefähig;')), 'nicht als nicht umlagefähig')
   assert.match(lines.find((l) => l.includes(';Gesamtkosten;')) ?? '', /EG/)
+})
+
+test('Zeiträume (Integrationsdurchsicht 0.28, S3): ein Zeitraum, der nicht zu rechnen ist, nennt den Grund, die übrigen bleiben', () => {
+  const some = (cents: number): CostPerAreaSource => ({ totalCostsCents: cents, areaBasisM2: 100, statements: [{ rows: [{ category: 'Grundsteuer', shareCents: cents }] }], landlord: { totalCents: 0, rows: [] } })
+  const missing = 'Beim Mietverhältnis „Berger“ (Wohnung „EG“) fehlt der Einzug oder er ist kein Datum.'
+  const report = costPerAreaReport({
+    property: { name: 'Haus' },
+    costItems: [{ period: '2024-01' }, { period: '2025-01' }, { period: '2026-01' }],
+    plants: [],
+    // 2023 aus einer neueren Version: Mietfuchs liest ihn nicht und sagt es
+    closed: [{ period: '2023-01', settlement: { mietfuchsFormat: 99 } }],
+    today: '2027-03-01',
+    compute: (p) => {
+      if (p.key === '2025-01') throw new TenancyStartMissing(missing)
+      return some(p.key === '2024-01' ? 1000 : 1100)
+    },
+  })
+  assert.deepEqual(report.periods.map((p) => [p.key, p.problem ?? null, p.totalCents]), [
+    ['2023-01', report.periods[0]?.problem ?? 'fehlt', 0], ['2024-01', null, 1000], ['2025-01', missing, 0], ['2026-01', null, 1100],
+  ])
+  const [p23, p24, p25, p26] = report.periods
+  assert.ok(p23 && p24 && p25 && p26)
+  assert.match(p23.problem ?? '', /neueren Version/)
+  assert.equal(p25.areaM2, null)
+  assert.equal(p25.areaMissing, null, 'kein Satz zur Fläche, der Grund ist ein anderer')
+  assert.deepEqual(periodNotes(p24, p25), [`Nicht berechnet: ${missing}`])
+  // Kein Vergleich über den Zeitraum hinweg, der fehlt
+  assert.equal(changeOf(p25, p26, (p) => p.totalCents), null)
+  assert.match((comparisonOf(p25, p26) as { reason: string }).reason, /davor ist nicht berechnet/)
+  const lines = costPerAreaCsv(report).split('\r\n')
+  const line25 = lines.filter((l) => l.startsWith('2025;'))
+  assert.equal(line25.length, 1, 'eine Zeile mit dem Grund')
+  assert.equal(line25[0], `2025;2025-01-01;2025-12-31;offen;;;;;;;Nicht berechnet: ${missing}`)
+  // Was kein Satz für den Nutzer ist, bleibt ein Fehler der Route
+  assert.throws(() => costPerAreaReport({ property: { name: 'Haus' }, costItems: [{ period: '2025-01' }], plants: [], closed: [], today: '2027-01-01', compute: () => { throw new Error('kaputt') } }), /kaputt/)
 })
 
 const row = (over: Partial<CostPerAreaPeriod>): CostPerAreaPeriod => ({
