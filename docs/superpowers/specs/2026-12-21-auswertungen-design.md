@@ -49,8 +49,12 @@ Stand 21.12.2026. Ein Plan für drei Issues, damit die Zweige zusammenpassen:
   `{ kind: 'section', section: 'rentArrears' }` zeigt die Übersicht „Alle Objekte“ über `showAll` von `useCockpitView`,
   **ohne** die gemerkte Wahl zu ändern (wie `showOwn`), und hebt die Karte hervor; mit einem Objekt ist der Sprung
   folgenlos erledigt.
-- „Nachzahlungen und Guthaben“ springt zur Karte, die das Mietkonto nur zeigt, wenn im Jahr ein Posten steht; sonst steht
-  der Reiter „Zahlungen“ ohne Hervorhebung da. Das ist gewollt: Die Seite lädt nichts, um es vorher zu wissen.
+- „Nachzahlungen und Guthaben“ springt zur Karte der Posten im gewählten Kalenderjahr. Ohne Posten zeigt das Mietkonto sie
+  nach einem Sprung trotzdem, mit dem Satz „Im Jahr … keine offenen Posten aus abgeschlossenen Abrechnungen.“, und hebt
+  sie hervor (bis die Seite verlassen wird); ohne Sprung fehlt sie wie bisher.
+- **Kein Sprung hängt** (Durchsicht C1): Ein Ladefehler verbraucht den Sprung. Lassen sich die Posten nicht laden, nennt
+  die Karte das; fehlt in den Stammdaten der Knopf (keine Wohnung bzw. kein Mietverhältnis), wird der Sprung zu
+  „Belegung“, „Müllmeldung“ oder „Mieterhöhungen im Überblick“ ohne Fenster verbraucht.
 
 ## Erweitern: so kommt eine neue Auswertung dazu
 

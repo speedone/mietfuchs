@@ -145,7 +145,13 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     setFocusedId(r.tenancyId)
     scrollToFocus()
   }, onFocusDone)
-  const jumpAt = useSectionJump(focus, ['settlementClaims'], ledger !== null && claims !== null, onFocusDone)
+  // #1099: Ein Sprung zur Karte der Posten (Auswertungen, Cockpit) zeigt sie auch ohne Posten im Jahr, mit einem Satz, und
+  // behält sie, solange die Seite offen ist. Bereit ist der Sprung mit dem Mietkonto: Scheitert nur das Laden der Posten
+  // (`claims` null), nennt die Karte das, statt den Sprung hängen zu lassen (C1).
+  const claimsWanted = focus?.kind === 'section' && focus.section === 'settlementClaims'
+  const [claimsJumped, setClaimsJumped] = useState(false)
+  useEffect(() => { if (claimsWanted) setClaimsJumped(true) }, [claimsWanted])
+  const jumpAt = useSectionJump(focus, ['settlementClaims'], ledger !== null, onFocusDone)
 
   // `fetchAll` wirft bei einem Fehler (useLoad, #758); `load` nach dem Speichern zeigt ihn als Satz über der Seite.
   const fetchAll = useCallback((signal: AbortSignal) => {
@@ -798,7 +804,16 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       {ledger && (() => {
         const shown = claims ? claimsForYear(claims.claims, ledger.year, new Date().getFullYear()) : []
         const loose = claims ? unassignedForYear(claims.unassigned, ledger.year) : []
-        if (shown.length === 0 && loose.length === 0) return null
+        if (shown.length === 0 && loose.length === 0) {
+          if (!claimsWanted && !claimsJumped) return null
+          return (
+            <Card title="Nachzahlungen und Guthaben aus Abrechnungen" {...jumpAt('settlementClaims')}>
+              {claims
+                ? <p className="muted">Im Jahr {ledger.year} keine offenen Posten aus abgeschlossenen Abrechnungen.</p>
+                : <p className="muted">Die Posten aus abgeschlossenen Abrechnungen ließen sich nicht laden. Bitte laden Sie die Seite neu.</p>}
+            </Card>
+          )
+        }
         return (
           <Card title="Nachzahlungen und Guthaben aus Abrechnungen" {...jumpAt('settlementClaims')}>
             <p className="muted">Ergebnis jeder abgeschlossenen Abrechnung; ein <Term id="settlementClaim">Posten</Term> bleibt offen, bis Zahlungen der Art „Abrechnung“ ihn ausgleichen.</p>

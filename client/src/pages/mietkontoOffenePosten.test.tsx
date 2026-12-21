@@ -90,6 +90,29 @@ test('ein Sprung auf „settlementClaims“ hebt die Karte der Posten hervor und
   expect(done).toHaveBeenCalled()
 })
 
+// #1099 S1: Die Kachel der Auswertungen springt auch ohne Posten im Jahr; die Karte steht dann mit einem Satz da.
+test('#1099: ein Sprung auf „settlementClaims“ ohne Posten im Jahr zeigt die Karte mit Satz und hebt sie hervor', async () => {
+  claims = { claims: [], unassigned: [], staleDesignations: [] }
+  const done = vi.fn()
+  render(<PeriodProvider><PropertyProvider><UIProvider><Mietkonto focus={{ kind: 'section', section: 'settlementClaims' }} onFocusDone={done} /></UIProvider></PropertyProvider></PeriodProvider>)
+  expect(await screen.findByText(`Im Jahr ${YEAR} keine offenen Posten aus abgeschlossenen Abrechnungen.`)).toBeTruthy()
+  await waitFor(() => expect(document.querySelector('[data-jump="settlementClaims"]')?.classList.contains('focus-target')).toBe(true))
+  expect(done).toHaveBeenCalled()
+})
+
+// #1099 C1: Lassen sich die Posten nicht laden, bleibt der Sprung nicht hängen; die Karte nennt den Grund.
+test('#1099: scheitert das Laden der Posten, wird der Sprung verbraucht und die Karte sagt es', async () => {
+  const base = globalThis.fetch as (url: string, init?: RequestInit) => Promise<Response>
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if ((url.split('?')[0] ?? url) === '/api/settlement-claims') return new Response(JSON.stringify({ error: 'kaputt' }), { status: 500, headers: { 'content-type': 'application/json' } })
+    return base(url, init)
+  })
+  const done = vi.fn()
+  render(<PeriodProvider><PropertyProvider><UIProvider><Mietkonto focus={{ kind: 'section', section: 'settlementClaims' }} onFocusDone={done} /></UIProvider></PropertyProvider></PeriodProvider>)
+  expect(await screen.findByText(/Posten aus abgeschlossenen Abrechnungen ließen sich nicht laden/)).toBeTruthy()
+  await waitFor(() => expect(done).toHaveBeenCalled())
+})
+
 test('#763: Zahlungserinnerung im Seitenfenster mit Vorschau; der Tag muss nach heute liegen', async () => {
   shell()
   const table = await screen.findByRole('table', { name: 'Nachzahlungen und Guthaben aus Abrechnungen' })
