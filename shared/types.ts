@@ -1040,7 +1040,8 @@ export type TenantClaimView = {
   amountCents: number
   paidCents: number
   openCents: number
-  payments: { paymentId: string; date: string; cents: number }[]
+  // `fromDeposit` (#1083): die Zahlung ist eine Verrechnung mit der Kaution (gebundene Zahlung aus „Kaution führen“).
+  payments: { paymentId: string; date: string; cents: number; fromDeposit?: true }[]
   // Nur bei der Kleinreparatur: die Kostenposition.
   costItemId?: string
   // Nur bei einer gespeicherten Forderung (#900): ihre Kennung, Grund, Schaden, Steuer, Notiz.

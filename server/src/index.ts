@@ -87,7 +87,7 @@ import { archiveChangeOf, ArchiveError, archiveProperty } from './db/archive.ts'
 import { archiveOpenItems, isArchived, passesToAcquirer } from '../../shared/archive.ts'
 import { rateInMonth } from '../../shared/monthRate.ts'
 import { ARCHIVE_REASONS } from './db/schema.ts'
-import type { ArchiveReason, TenantNumberEntry } from '../../shared/types.ts'
+import type { ArchiveReason, StoredTenantClaim, TenantClaimView, TenantNumberEntry } from '../../shared/types.ts'
 import { mayBeDiscardedFrom } from '../../shared/discard.ts'
 import { depositReleaseForm, depositReleaseTitle, depositState } from '../../shared/deposit.ts'
 import { costPerAreaCsv, costPerAreaReport } from './costPerArea.ts'
@@ -2495,7 +2495,23 @@ async function archiveInputOf(db: Database): Promise<ArchiveInput> {
     equipment: await perProperty(listEquipment), damages: await perProperty(listDamages), works: await perProperty(listWorks),
     folders: await readFolders(db), documents: await allDocuments(db), uploads: describeFolder(UPLOAD_DIR, await uploadRows(db)),
     uploadLinks: Object.fromEntries([...links].map(([file, l]) => [file, l.bookedItemIds])),
+    claims: archiveClaimsOf(whole),
   }
+}
+// Die Forderungen gegen den Mieter aller Objekte für den Ordner des Mieters (#1083), aus derselben Stelle wie das Mietkonto
+// (tenantClaims.ts). Nur Objekte mit einer Kleinreparatur, einer gespeicherten Forderung oder einer Zahlung darauf werden
+// gerechnet (#651: Die Seite lädt den Baum über alle Objekte).
+function archiveClaimsOf(stock: Stock): TenantClaimView[] {
+  return onStock(stock, 'tenantClaims:unterlagen', () => {
+    const unitProperty = new Map((stock.units as readonly Unit[]).map((u) => [u.id, u.propertyId]))
+    const tenancyProperty = new Map(stock.tenancies.map((t) => [t.id, unitProperty.get(t.unitId)]))
+    const touched = new Set<string | undefined>([
+      ...(stock.costItems as readonly CostItem[]).filter((c) => c.smallRepair).map((c) => c.propertyId),
+      ...((stock.tenantClaims ?? []) as readonly StoredTenantClaim[]).map((c) => tenancyProperty.get(c.tenancyId)),
+      ...stock.claimPayments.map((p) => tenancyProperty.get(p.tenancyId)),
+    ])
+    return stock.properties.filter((p) => touched.has(p.id)).flatMap((p) => tenantClaimsView(stock, p.id).claims)
+  })
 }
 // Die Seite Unterlagen (#802, Entwurf 5) baut daraus den Baum, sucht und filtert selbst; installationsweit, nur lesend.
 app.get('/api/archive', async (_req, res) => {

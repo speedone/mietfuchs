@@ -15,18 +15,21 @@
 //   seines Zweigs (Einträge, Arbeiten, eigene Ordner) mit Kennungen `ref:<Mietverhältnis>:<Kennung>` und `refOf` auf das
 //   Original. Ein Verweis ist kein Platz (`slots`), Abgelegtes geht über den Anker an den Schaden; Suche, Sichten und
 //   ZIP zählen seine Einträge nur, wo das Original nicht im selben Zweig steht.
+// - Forderungen gegen den Mieter (#1083: Kleinreparatur, Schaden, Schlüssel, Sonstiges, Mietrückstand aus einem anderen
+//   Programm) stehen im Ordner des Mieters unter „Forderungen“, jede mit ihrem Stand, auch ohne Dokument. Die Gruppe ist
+//   kein Platz und hat keine Datei (kein Eintrag, nicht im ZIP); ohne Forderung fehlt sie.
 // - Ein Beleg steht, wo seine Position hingehört (5.2): mit Arbeit bei der Arbeit, sonst bei der einen Wohnung, die die
 //   Position allein betrifft, sonst unter Haus allgemein. Ein Beleg in einem eigenen Ordner steht dort. Ohne Position
 //   (Eingang) und Zählerfotos stehen nicht im Baum.
 // - Archivierte Objekte unter „Archivierte Objekte“ (immer vorhanden, auch leer), eigene Ordner ganz oben darüber.
-import type { CostItem, Damage, DocumentFolder, DocumentKind, Equipment, Property, StoredDocument, Tenancy, Unit, UploadInfo, WorkEntry } from './types.ts'
+import type { CostItem, Damage, DocumentFolder, DocumentKind, Equipment, Property, StoredDocument, Tenancy, TenantClaimView, Unit, UploadInfo, WorkEntry } from './types.ts'
 import { compareName } from './compareName.ts'
 import { WORK_KIND_LABELS } from './works.ts'
 import { isNotAllocable } from './categories.ts'
 
 export type FolderAnchor = Pick<DocumentFolder, 'propertyId' | 'unitId' | 'tenancyId' | 'equipmentId' | 'damageId' | 'workId'>
 
-export type ArchiveNodeKind = 'property' | 'common' | 'unit' | 'tenancy' | 'formerTenants' | 'devices' | 'device' | 'damages' | 'damage' | 'works' | 'work' | 'folder' | 'archivedProperties'
+export type ArchiveNodeKind = 'property' | 'common' | 'unit' | 'tenancy' | 'formerTenants' | 'devices' | 'device' | 'damages' | 'damage' | 'works' | 'work' | 'folder' | 'archivedProperties' | 'claims'
 
 export type ArchiveNode = {
   id: string
@@ -45,6 +48,8 @@ export type ArchiveNode = {
   tenantNumber?: string
   // Meldung (#893): nur am Knoten einer Meldung und an seinem Verweis; die Oberfläche sagt dann „Meldung“.
   request?: true
+  // Forderungen gegen den Mieter (#1083), nur an der Gruppe „Forderungen“ im Ordner des Mieters: die jüngste zuerst.
+  claims?: TenantClaimView[]
 }
 
 export type ArchiveEntry = {
@@ -82,6 +87,8 @@ export type ArchiveInput = {
   costItems: Pick<CostItem, 'id' | 'propertyId' | 'category' | 'description' | 'vendor' | 'amountCents' | 'invoiceFile' | 'directUnitId' | 'participantUnitIds' | 'tenancyAmounts' | 'customShares' | 'paidOn'>[]
   // Belege mit gebuchten Zeilen (Belegbuchung): Dateiname → Kennungen der Positionen.
   uploadLinks: Record<string, string[]>
+  // Forderungen gegen den Mieter (#1083) mit ihrem Stand, gerechnet in server/src/tenantClaims.ts; fehlt es, keine.
+  claims?: TenantClaimView[]
 }
 
 export type ArchiveOptions = { today: string }
@@ -188,6 +195,8 @@ export function buildArchiveTree(input: ArchiveInput, options: ArchiveOptions): 
   const tenancyDamages = new Map<string, ArchiveNode>()
   // Gruppe „Meldungen“ je Mietverhältnis (#893), nur mit Inhalt
   const tenancyRequests = new Map<string, ArchiveNode>()
+  // Gruppe „Forderungen“ je Mietverhältnis (#1083), nur mit Forderung
+  const tenancyClaims = new Map<string, ArchiveNode>()
   const isReq = (d: { kind?: Damage['kind'] }): boolean => d.kind === 'request'
 
   const properties = [...input.properties].sort((a, b) => compareName(a.name, b.name) || (a.id < b.id ? -1 : 1))
@@ -259,7 +268,10 @@ export function buildArchiveTree(input: ArchiveInput, options: ArchiveOptions): 
         const requests = node(`requests:tenancy:${t.id}`, 'damages', 'Meldungen', n.anchor, archived)
         hideEmpty.add(requests)
         tenancyRequests.set(t.id, requests)
-        n.children.push(group, requests)
+        const claims = node(`claims:tenancy:${t.id}`, 'claims', 'Forderungen', n.anchor, archived)
+        hideEmpty.add(claims)
+        tenancyClaims.set(t.id, claims)
+        n.children.push(group, requests, claims)
         return n
       }
       uNode.children.push(...current.map(tNode))
@@ -347,10 +359,19 @@ export function buildArchiveTree(input: ArchiveInput, options: ArchiveOptions): 
     if (group && original) group.children.push(mirror(original, `ref:${d.tenancyId}:`))
   }
 
+  // Forderungen im Ordner des Mieters (#1083): die jüngste zuerst, am selben Tag nach Bestimmung.
+  for (const c of input.claims ?? []) {
+    const group = tenancyClaims.get(c.tenancyId)
+    if (group) group.claims = [...(group.claims ?? []), c]
+  }
+  for (const group of tenancyClaims.values()) {
+    group.claims?.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) || (a.designation < b.designation ? -1 : a.designation > b.designation ? 1 : 0))
+  }
+
   // Leere Mietfuchs-Ordner ausblenden, Einträge sortieren.
   const finish = (n: ArchiveNode): void => {
     n.children.forEach(finish)
-    n.children = n.children.filter((c) => !hideEmpty.has(c) || hasContent(c) || holdsRecord(c))
+    n.children = n.children.filter((c) => !hideEmpty.has(c) || hasContent(c) || holdsRecord(c) || (c.claims?.length ?? 0) > 0)
     n.entries.sort(byDate)
   }
   const all = [...roots, ...topFolders, archivedRoot]
