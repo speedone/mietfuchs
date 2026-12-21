@@ -45,6 +45,7 @@ import { arrearsList, foldKey, foldSummary, isFolded, needsAttention, readFold, 
 import { arrearsOffsetNote, claimPaymentForm, claimsForYear, claimView, offsetHints, unassignedForYear, unassignedText } from '../settlementClaimsView'
 import { remindable } from '../settlementReminder'
 import { localToday } from '../periodForm'
+import { fetchRatePayment, payableRate, type RateOrigin } from '../installmentPayment'
 import SettlementReminderDrawer from '../components/SettlementReminder'
 import RentLetterDrawer from '../components/RentLetterDrawer'
 import { effectiveLandlord } from '../landlord'
@@ -249,6 +250,8 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       return
     }
     keepCreated([idOf(created)])
+    // #1094: kam die Zahlung von einer Rate, nach dem Speichern die nächste derselben Rate anbieten (frisch gefragt)
+    if (formRate) setNextRate(formRate)
     setForm(null)
     await load()
     toast(savedText(built.body, year))
@@ -444,6 +447,49 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     paymentView.pin(p.id)
     setShownPayments((s) => ({ ids: [p.id], seq: s.seq + 1 }))
   }, onFocusDone)
+  // #1094: aus „Zahlung erfassen“ an einer Rate der Ratenvereinbarung das Formular vorbelegt öffnen, sobald das Jahr geladen ist.
+  // Je Ziel genau einmal (Durchsicht C4), auch wenn der Aufrufer es nicht zurücknimmt oder mit neuem Rückruf neu zeichnet.
+  // Liegt die Rate auf mehreren Monaten, steht der Rest als Satz im Formular (`notice`, Durchsicht M1).
+  const consumedJump = useRef<JumpTarget | null>(null)
+  const [formNotice, setFormNotice] = useState<string | null>(null)
+  // Durchsicht UX: Nach dem Speichern verschwände der Satz mit den weiteren Zahlungen. Stattdessen bleibt die Rate gemerkt
+  // (`formRate` solange das Formular offen ist, `nextRate` danach), und solange sie fällig und offen ist, bietet ein Kasten
+  // „Nächste Zahlung dieser Rate erfassen“ an; der fragt den Vorschlag neu, er ist also immer aktuell.
+  const [formRate, setFormRate] = useState<RateOrigin | null>(null)
+  const [nextRate, setNextRate] = useState<RateOrigin | null>(null)
+  const [preparingNext, setPreparingNext] = useState(false)
+  useEffect(() => {
+    if (focus?.kind !== 'newPayment' || !fits || consumedJump.current === focus) return
+    consumedJump.current = focus
+    formErrors.clear()
+    setForm(focus.form)
+    setFormNotice(focus.notice ?? null)
+    setFormRate(focus.rate ?? null)
+    setNextRate(null)
+    onFocusDone?.()
+  }, [focus, fits, formErrors, onFocusDone])
+  useEffect(() => { if (!form) { setFormNotice(null); setFormRate(null) } }, [form])
+  const nextToday = localToday()
+  const nextPlan = nextRate ? arrearsPlans.find((p) => p.id === nextRate.planId) : undefined
+  const offerNext = nextRate !== null && nextPlan !== undefined && form === null && payableRate(nextPlan, nextRate.index, nextToday)
+  async function payNext() {
+    if (!nextRate || !nextPlan) return
+    setPreparingNext(true)
+    try {
+      const start = await fetchRatePayment(nextPlan, nextRate.index, nextToday, propertyId)
+      if (!start) { setNextRate(null); return }
+      formErrors.clear()
+      setForm(start.form)
+      setFormNotice(start.notice ?? null)
+      setFormRate(start.rate ?? null)
+      setNextRate(null)
+    } catch (e) {
+      // Integrationsdurchsicht S1: den Satz des Servers zeigen, kein Formular öffnen
+      toast(errorText(e), 'error')
+    } finally {
+      setPreparingNext(false)
+    }
+  }
   const markPaidBlocked = ledger ? markPaidBlockedReason(ledger.rows, year, new Date()) : null
   // Die Einzelheiten zur Fälligkeit (#334): ob die Feiertage am Stichtag gelesen oder abgeglichen sind, entscheidet der Text.
   const dueChecked = ledger?.asOf ? holidaysCheckedOn(ledger.asOf) : false
@@ -489,6 +535,17 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
           </>
         } />
       {error && <NoticeBox level="error" action={error} />}
+      {offerNext && nextPlan && nextRate && (
+        <NoticeBox level="info" title="Rate noch nicht ganz bezahlt"
+          action={`Die Rate vom ${fmtDate(nextPlan.rates[nextRate.index]?.dueOn ?? '')} (${nextPlan.tenantName}, ${nextPlan.label}) ist noch offen.`}>
+          <div className="flex gap-2 flex-wrap">
+            <button type="button" className="btn small secondary" disabled={preparingNext} onClick={() => void payNext()}>
+              {preparingNext ? 'Wird vorbereitet …' : 'Nächste Zahlung dieser Rate erfassen'}
+            </button>
+            <button type="button" className="btn small secondary" disabled={preparingNext} onClick={() => setNextRate(null)}>Ausblenden</button>
+          </div>
+        </NoticeBox>
+      )}
       {/* #762: welcher Stand? Das Mietkonto führt das Ergebnis der abgeschlossenen Abrechnung, wie es abgeschlossen wurde */}
       {undoRun && <div className="mb-6"><UndoRun run={undoRun} onClose={() => setUndoRun(null)} onUndone={async () => { setUndoRun(null); await load() }} /></div>}
       <div className="no-print mb-6"><ClosedStandNotesOfYear page="mietkonto" year={year} onNavigate={onNavigate ? () => onNavigate('abrechnung') : undefined} /></div>
@@ -547,6 +604,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
           actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(savePayment)}>Anlegen</button>}
         >
           {(ledger?.rows.length ?? 0) === 0 && <div className="info">{noRentYearText(year)}</div>}
+          {formNotice && <div className="info">{formNotice}</div>}
           <div className="row">
             <label className="field">
               Art
