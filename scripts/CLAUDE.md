@@ -110,7 +110,8 @@ Jeder Server, den ein Skript für eine Prüfung startet, bekommt `NKA_DATA_DIR`,
   davor: Seite 1 bis 294,5 mm, Seite 2 ab 4 mm).
   Deren `setup` legt eigene Objekte an („Ulmenweg 7“, „Erlenstraße 9“), damit die Abrechnung der beiden Objekte des
   Beispielbestands gleich bleibt; `open` bedient die Oberfläche bis `window.print()` (allein aufrufbar: `node scripts/print-width-views.mjs --only <name>`). Je
-  Fall zwei Prüfungen: im Medium print bei einem Fenster so breit wie der Satzspiegel ragt kein sichtbares Element hinaus
+  Fall zwei Prüfungen: im Medium print bei einem Fenster so breit wie der Satzspiegel (bei einem Fall `landscape`, A4 quer
+  über `pageCss`, 273 mm wie in der Notbremse; vorher maß der Lauf auch dort gegen 186 mm) ragt kein sichtbares Element hinaus
   (gemessen mit `scrollWidth`, denn Text, der aus einem Absatz ragt, macht dessen Box nicht breiter; Befund mit Klasse und
   Text) und keine Tabellenzelle ist schmaler als ihr Inhalt (#791: bei fester Spaltenbreite ragte die Kopfzelle
   „Vorauszahlungen“ in „Ergebnis je Mieter“ in die nächste Spalte, ohne die Seite breiter zu machen), in jeder Engine aus `--engines` (Vorgabe Chromium; geprüft mit Firefox und WebKit; in Firefox druckt die Seite
