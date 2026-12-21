@@ -16,6 +16,7 @@ import { useToast } from './feedback'
 import { localToday } from '../periodForm'
 import { parseYearText } from '../yearText'
 import { startPrint } from '../printJob'
+import { focusOpener, useDrawerTarget, type FocusProps } from '../focus'
 import { WASTE_DAY_DEFAULT, WASTE_MONTHS, WASTE_SOURCE_NOTE, cellText, emptyMonthsText, wasteDayOptions, wasteHead, wasteIssues, wasteReportPath, type WasteChoice } from '../wasteReportView'
 import { wasteReportFilename, type WasteReport } from '../../../shared/wasteReport.ts'
 
@@ -180,13 +181,16 @@ export default function WasteReportDrawer({ propertyId, initialYear, onPrint, on
 }
 
 // Der Knopf; das Fenster gilt dem gewählten Objekt, das Jahr beginnt beim Vorjahr (gemeldet wird meist rückwirkend).
-export function WasteReportLauncher({ className = 'btn small secondary' }: { className?: string } = {}) {
+// `focus`: ein Sprung aus der Seite „Auswertungen“ (#1099) öffnet das Fenster wie der Knopf.
+export function WasteReportLauncher({ className = 'btn small secondary', focus, onFocusDone }: { className?: string } & FocusProps = {}) {
   const { property } = useProperty()
   const [open, setOpen] = useState(false)
   const [printing, setPrinting] = useState<WasteReport | null>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  useDrawerTarget(focus, 'wasteReport', true, () => { focusOpener(button.current); setOpen(true) }, onFocusDone)
   return (
     <>
-      <button type="button" className={className} onClick={() => setOpen(true)}>Müllmeldung …</button>
+      <button ref={button} type="button" className={className} onClick={() => setOpen(true)}>Müllmeldung …</button>
       {open && <WasteReportDrawer propertyId={property?.id} initialYear={Number(localToday().slice(0, 4)) - 1} onPrint={setPrinting} onClose={() => setOpen(false)} />}
       {printing && <WastePrinter report={printing} onDone={() => setPrinting(null)} />}
     </>

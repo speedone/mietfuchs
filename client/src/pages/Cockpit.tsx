@@ -62,6 +62,9 @@ type Props = {
   // Ab dem zweiten Objekt (#700): die Wahl zwischen dem Cockpit des gewählten Objekts und der Übersicht über alle.
   // Hält App.tsx, weil die Seiten je Objekt neu aufgestellt werden; ohne die Angabe (Seitentest) gibt es keine Wahl.
   overview?: CockpitViewChoice
+  // Ein Sprung zur Karte „Mietrückstände“ der Übersicht (#1099, aus der Seite „Auswertungen“)
+  focus?: JumpTarget | null
+  onFocusDone?: () => void
 }
 
 // Die Frage zu Updates und der Hinweis aufs Programmfenster stehen auf jeder Ansicht des Cockpits.
@@ -79,9 +82,19 @@ function UpdateNotices({ settings, updateStatus, updateDownloads = false, consen
 export default function Cockpit(props: Props) {
   const { properties } = useProperty()
   const overview = properties.length > 1 ? props.overview : undefined
+  // #1099: Der Sprung zu den Mietrückständen zeigt die Übersicht, ohne die gemerkte Wahl zu ändern; die Karte nimmt ihn
+  // dort. Mit einem Objekt gibt es sie nicht, der Sprung ist dann erledigt.
+  const { focus, onFocusDone } = props
+  const toArrears = focus?.kind === 'section' && focus.section === 'rentArrears'
+  const showAll = overview?.showAll
+  useEffect(() => {
+    if (!toArrears) return
+    if (showAll) showAll()
+    else onFocusDone?.()
+  }, [toArrears, showAll, onFocusDone])
   if (overview?.view === 'all') {
     return (
-      <CockpitOverview settings={props.settings} onView={overview.choose} onShowOwn={overview.showOwn} onNavigate={props.onNavigate}>
+      <CockpitOverview settings={props.settings} onView={overview.choose} onShowOwn={overview.showOwn} onNavigate={props.onNavigate} focus={focus} onFocusDone={onFocusDone}>
         <UpdateNotices {...props} />
       </CockpitOverview>
     )

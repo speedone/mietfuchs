@@ -3,8 +3,9 @@
 // heutiger Wert in der Tabelle, Warnung beim Namen statt Dauersatz, Menü „Mehr“ je Wohnung.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import type { Tenancy, Unit } from '../types'
+import type { RentIncreaseOverview, Tenancy, Unit } from '../types'
 import type { JumpTarget } from '../focus'
+import type { WasteReport } from '../../../shared/wasteReport.ts'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
@@ -30,6 +31,9 @@ beforeEach(() => {
     const path = url.split('?')[0] ?? url
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
     if (path === '/api/properties') return json([{ id: 'objekt-1', name: 'Lindenweg 12', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }])
+    // #1099: die Müllmeldung aus einem Sprung, ohne Personen
+    if (path === '/api/waste-report') return json({ propertyId: 'objekt-1', propertyName: 'Lindenweg 12', year: 2025, countDay: 1, includeSelf: true, days: [], groups: [], sums: [], personMonths: 0 } satisfies WasteReport)
+    if (path === '/api/rent-increase-overview') return json({ today: '2026-11-20', comparisonCentsPerM2: null, rows: [], notResidential: 0 } satisfies RentIncreaseOverview)
     return json([])
   })
 })
@@ -48,7 +52,8 @@ const page = (units: Unit[], tenancies: Tenancy[] = [], focus: JumpTarget | null
       </PropertyProvider>
     </PeriodProvider>,
   )
-const selected = () => screen.getAllByRole('tab').find((t) => t.getAttribute('aria-selected') === 'true')?.textContent
+// `hidden`: Ein offenes Fenster macht die Seite dahinter für die Rollen unsichtbar.
+const selected = () => screen.getAllByRole('tab', { hidden: true }).find((t) => t.getAttribute('aria-selected') === 'true')?.textContent
 
 test('vier Reiter in der Reihenfolge des Konzepts, mit Zahl an Wohnungen und Mietverhältnissen', async () => {
   page(UNITS, [tenancy('t1', 'Müller')])
@@ -215,4 +220,56 @@ test('die Knöpfe zum Anlegen stehen je Reiter im Seitenkopf, der Primärknopf z
   await waitFor(() => expect(names()).toEqual(['P Heizung einrichten']), SLOW)
   fireEvent.click(screen.getByRole('tab', { name: 'Objekt' }))
   expect(names()).toEqual([])
+})
+
+// #1099: Die Seite „Auswertungen“ springt in die Fenster zum Ansehen; der Reiter folgt dem Fenster, der Fokus steht vorher
+// auf dem Knopf, der es öffnet, damit er beim Schließen dorthin zurückkehrt.
+test('Sprung zu „Belegung“ und „Müllmeldung“: Reiter Wohnungen, das Fenster ist offen, Schließen gibt den Fokus dem Knopf', async () => {
+  sessionStorage.setItem(KEY, 'objekt')
+  page(UNITS, [tenancy('t1', 'Müller')], { kind: 'drawer', drawer: 'occupancy' })
+  await screen.findByRole('dialog', { name: /Belegung/ }, SLOW)
+  expect(selected()).toBe('Wohnungen 2')
+  fireEvent.click(within(screen.getByRole('dialog', { name: /Belegung/ })).getAllByRole('button', { name: 'Schließen' })[0] ?? document.body)
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: /Belegung/ })).toBeNull())
+  expect(document.activeElement?.textContent).toBe('Belegung ansehen')
+  cleanup()
+
+  page(UNITS, [tenancy('t1', 'Müller')], { kind: 'drawer', drawer: 'wasteReport' })
+  await screen.findByRole('dialog', { name: /Müllmeldung/ }, SLOW)
+  expect(selected()).toBe('Wohnungen 2')
+})
+
+test('Sprung zu „Mieterhöhungen im Überblick“: Reiter Mietverhältnisse und das Fenster; ohne Mietverhältnis keins', async () => {
+  sessionStorage.setItem(KEY, 'wohnungen')
+  page(UNITS, [tenancy('t1', 'Müller')], { kind: 'drawer', drawer: 'rentIncreaseOverview' })
+  await screen.findByRole('dialog', { name: /Mieterhöhungen im Überblick/ }, SLOW)
+  expect(selected()).toBe('Mietverhältnisse 1')
+  cleanup()
+
+  const done = vi.fn()
+  render(
+    <PeriodProvider><PropertyProvider><UIProvider>
+      <Stammdaten units={UNITS} tenancies={[]} settings={null} reload={async () => {}} focus={{ kind: 'drawer', drawer: 'rentIncreaseOverview' }} onFocusDone={done} />
+    </UIProvider></PropertyProvider></PeriodProvider>,
+  )
+  await screen.findAllByRole('tab', undefined, SLOW)
+  expect(screen.queryByRole('dialog', { name: /Mieterhöhungen im Überblick/ })).toBeNull()
+  // #1099 C1: ohne Knopf gibt es kein Fenster; der Sprung wird trotzdem verbraucht und hängt nicht
+  await waitFor(() => expect(done).toHaveBeenCalled())
+})
+
+// #1099 C1: Ohne Wohnung fehlen „Belegung ansehen“ und „Müllmeldung …“; der Sprung wird verbraucht, kein Fenster öffnet sich.
+test('Sprung zu „Belegung“ oder „Müllmeldung“ ohne Wohnung: kein Fenster, der Sprung hängt nicht', async () => {
+  for (const drawer of ['occupancy', 'wasteReport'] as const) {
+    const done = vi.fn()
+    render(
+      <PeriodProvider><PropertyProvider><UIProvider>
+        <Stammdaten units={[]} tenancies={[]} settings={null} reload={async () => {}} focus={{ kind: 'drawer', drawer }} onFocusDone={done} />
+      </UIProvider></PropertyProvider></PeriodProvider>,
+    )
+    await screen.findAllByRole('tab', undefined, SLOW)
+    await waitFor(() => expect(done).toHaveBeenCalled())
+    expect(screen.queryByRole('dialog')).toBeNull()
+    cleanup()
+  }
 })

@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { CostItem, HeatingPlant, Settings, Tenancy, Unit } from './types'
-import type { JumpTarget } from './focus'
+import { focusPageTitle, type JumpTarget } from './focus'
 import type { GeneratedTarget } from './documentForm'
 import { ACCESS_TARGET, AI_SETTINGS_TARGET, NEW_UNIT_TARGET, UPDATE_GUIDE_TARGET } from './jumpTargets'
 import { api, errorText } from './api'
@@ -50,6 +50,7 @@ import { keepIfEqual, type HelpStock } from './helpSuggestions'
 import Unterlagen from './pages/Unterlagen'
 import Wartung from './pages/Wartung'
 import Steuer from './pages/Steuer'
+import Auswertungen from './pages/Auswertungen'
 import Einstellungen from './pages/Einstellungen'
 import { guideStepTarget, navFor, splitTarget, tabLabel, type NavTarget, type Tab } from './nav'
 import { nextViewJump, ViewJumpProvider, type ViewJump } from './viewJump'
@@ -76,13 +77,6 @@ import { jumpOf, opensSearch, shortcutLabel, type SearchItem } from './globalSea
 // Der Faden einer Anleitung: welcher Schritt welcher Anleitung gerade befolgt wird (#488, PR 2).
 type GuideThreadState = { guide: GuideId; step: number }
 
-// Den Fokus auf den Titel der Seite setzen, ohne zu rollen; der Titel wird dafür fokussierbar (nicht per Tab).
-function focusPageTitle() {
-  const title = document.querySelector<HTMLElement>('main h1')
-  if (!title) return
-  title.tabIndex = -1
-  title.focus({ preventScroll: true })
-}
 
 // Verloren ist der Fokus auch in einem geschlossenen Fenster (#1060, globale Suche): Schließt es, ohne ihn zurückzugeben
 // (kein Element davor, oder es ist weg), bleibt er bis zum Abbau im Feld, `blur()` wirkt dort nicht, und danach stünde
@@ -877,7 +871,7 @@ function Shell() {
         {relocation === 'none' && !relocationManual && (!databaseClosed || tab === 'hilfe') && <>
         {tab !== 'hilfe' && <LoadGate state={stockState} retry={retryStock} what="Ihre Wohnungen und Einstellungen">
         {tab === 'cockpit' && (
-          <Cockpit units={units} tenancies={tenancies} settings={settings} updateStatus={update.status} updateDownloads={update.updater?.owner === 'window'} consentHeld={arrival !== null} reload={reload} onNavigate={(t, f) => void navigate(t, f ?? null)} onOpenGuide={(id) => openGuide(id)} overview={cockpitView} />
+          <Cockpit units={units} tenancies={tenancies} settings={settings} updateStatus={update.status} updateDownloads={update.updater?.owner === 'window'} consentHeld={arrival !== null} reload={reload} onNavigate={(t, f) => void navigate(t, f ?? null)} onOpenGuide={(id) => openGuide(id)} overview={cockpitView} focus={focus} onFocusDone={clearFocus} />
         )}
         {tab === 'stammdaten' && (
           <Stammdaten units={units} tenancies={tenancies} settings={settings} reload={reload} focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)} />
@@ -898,6 +892,7 @@ function Shell() {
         {tab === 'heizkosten' && <Heizkosten units={units} tenancies={tenancies} onTenanciesChanged={reload} onOpenReceipt={openReceipt} onOpenAiSettings={openAiSettings}
           focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
         {tab === 'steuer' && <Steuer settings={settings} units={units} tenancies={tenancies} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
+        {tab === 'auswertungen' && <Auswertungen units={units} tenancies={tenancies} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
         {tab === 'wartung' && <Wartung units={units} tenancies={tenancies} plants={heatingPlants} focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)}
           onInvoice={(start) => void openWorkInvoice(start)} />}
         {tab === 'unterlagen' && <Unterlagen onOpenInbox={() => void navigate('eingang')} onOpenItem={(item) => void openCostItem(item)}

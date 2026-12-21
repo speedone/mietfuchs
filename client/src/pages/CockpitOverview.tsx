@@ -5,7 +5,7 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import type { CostItem, HeatingPlant, HeatingSettlementInfo, Meter, PrepaymentStepPlan, Property, Settings, Settlement, SettlementClaims, Tenancy, Unit, UpcomingDeadlines, UploadEntry } from '../types'
 import type { NavTarget } from '../nav'
-import type { JumpTarget } from '../focus'
+import { useSectionJump, type JumpTarget } from '../focus'
 import type { CockpitView } from '../cockpitView'
 import type { Consumption } from '../cockpitChecklist'
 import { api, loadErrorText } from '../api'
@@ -37,6 +37,9 @@ type Props = {
   // Das Cockpit des gewählten Objekts zeigen (nach dem Sprung aus einer Zeile)
   onShowOwn: () => void
   onNavigate: (tab: NavTarget, focus?: JumpTarget) => void
+  // Ein Sprung zur Karte „Mietrückstände“ (#1099, aus der Seite „Auswertungen“)
+  focus?: JumpTarget | null
+  onFocusDone?: () => void
   // Was auf jeder Ansicht des Cockpits steht (Frage zu Updates, Hinweis aufs Programmfenster)
   children?: ReactNode
 }
@@ -77,7 +80,7 @@ async function loadProperty(property: Property, view: PeriodView, signal: AbortS
   }
 }
 
-export default function CockpitOverview({ settings, onView, onShowOwn, onNavigate, children }: Props) {
+export default function CockpitOverview({ settings, onView, onShowOwn, onNavigate, focus, onFocusDone, children }: Props) {
   const { properties, property } = useProperty()
   const choice = usePeriodChoice()
   const { label: periodLabel } = usePeriod()
@@ -100,6 +103,8 @@ export default function CockpitOverview({ settings, onView, onShowOwn, onNavigat
     })
   }, [properties, choice])
   const { state: loadState, retry } = useLoad(fetchAll)
+  // Die Karte steht im LoadGate, also erst nach dem ersten Laden
+  const jumpAt = useSectionJump(focus, ['rentArrears'], loadState.phase === 'ready', onFocusDone)
 
   const rows = useMemo(() => {
     if (!loads) return []
@@ -210,7 +215,7 @@ export default function CockpitOverview({ settings, onView, onShowOwn, onNavigat
       </Card>
 
       <AllUpcomingCard upcoming={upcoming} currentId={property?.id} onAction={(row) => void follow(row)} />
-      <ArrearsCard properties={properties} currentId={property?.id} onGo={(id, name, tab, key, year) => void goTo(id, name, tab, key, year)} />
+      <ArrearsCard jump={jumpAt('rentArrears')} properties={properties} currentId={property?.id} onGo={(id, name, tab, key, year) => void goTo(id, name, tab, key, year)} />
       <InboxCard properties={properties} onGo={(id, name, tab, key) => void goTo(id, name, tab, key)} />
 
       {rows.length > 0 && rows.every((r) => r.error !== null) && (

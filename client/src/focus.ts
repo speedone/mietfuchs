@@ -20,6 +20,13 @@ export type SectionId = 'units' | 'tenancies' | 'checks' | 'hints' | 'sentAt' | 
   | 'costsByUnit'
   // „Nachzahlungen und Guthaben aus Abrechnungen“ im Mietkonto, aus Cockpit und Abrechnung (Bedienwege #991)
   | 'settlementClaims'
+  // Die Karte „Mietrückstände“ im Cockpit „Alle Objekte“, aus der Seite „Auswertungen“ (#1099); das Cockpit wechselt
+  // dafür in die Übersicht, ohne die gemerkte Wahl zu ändern.
+  | 'rentArrears'
+// Die Fenster zum Ansehen, die ein Sprung öffnet (#1099, aus der Seite „Auswertungen“): „Ergebnis je Mieter“ der Seite
+// Abrechnung für dieses Objekt bzw. alle Objekte, „Belegung“ und „Müllmeldung“ im Reiter „Wohnungen“ der Stammdaten,
+// „Mieterhöhungen im Überblick“ im Reiter „Mietverhältnisse“.
+export type DrawerId = 'tenantOverview' | 'tenantOverviewAll' | 'occupancy' | 'wasteReport' | 'rentIncreaseOverview'
 // `name`: das Formular von oben, Fokus in „Bezeichnung“ (erster Start, #1001)
 export type PropertyPart = 'name' | 'tax' | 'landlord' | 'vat'
 export type JumpTarget =
@@ -55,6 +62,8 @@ export type JumpTarget =
   // hervorgehoben wie vom bezahlten Monat) und ein Gerät auf „Ausstattung & Wartung“ (Reiter „Geräte“, sein Fenster)
   | { kind: 'payment'; id: string }
   | { kind: 'equipment'; id: string }
+  // Ein Fenster zum Ansehen auf der Zielseite (#1099), wie es ihr eigener Knopf öffnet
+  | { kind: 'drawer'; drawer: DrawerId }
   // „Zahlung erfassen“ an einer fälligen Rate der Ratenvereinbarung (#1094): das Formular „Zahlung anlegen“ des Mietkontos,
   // vorbelegt (installmentPayment.ts); gebucht wird erst beim Speichern. `rate` nennt die Rate eines Mietrückstands, damit
   // das Mietkonto danach die nächste Zahlung dieser Rate anbietet.
@@ -157,6 +166,36 @@ export function useNewTarget(
     openRef.current()
     doneRef.current?.()
   }, [focus, what, ready])
+}
+
+// Den Fokus auf den Titel der Seite setzen, ohne zu rollen; der Titel wird dafür fokussierbar (nicht per Tab). Nach
+// einem Seitenwechsel (App.tsx) und vor einem Fenster aus einem Sprung, das kein Knopf öffnet (#1099): Das Fenster gibt
+// ihn beim Schließen dorthin zurück, statt an `body`.
+export function focusPageTitle(): void {
+  const title = document.querySelector<HTMLElement>('main h1')
+  if (!title) return
+  title.tabIndex = -1
+  title.focus({ preventScroll: true })
+}
+
+// Ein Fenster zum Ansehen aus einer anderen Seite (#1099): öffnen, sobald die Seite es öffnen kann (`ready`), wie
+// „Anlegen“. Den Fokus vorher auf den Knopf, der es auf der Seite öffnet (`focusOpener`), macht `open` selbst.
+export function useDrawerTarget(
+  focus: JumpTarget | null | undefined,
+  drawer: DrawerId,
+  ready: boolean,
+  open: () => void,
+  done: (() => void) | undefined,
+): void {
+  const openRef = useRef(open)
+  const doneRef = useRef(done)
+  openRef.current = open
+  doneRef.current = done
+  useEffect(() => {
+    if (!ready || !focus || focus.kind !== 'drawer' || focus.drawer !== drawer) return
+    openRef.current()
+    doneRef.current?.()
+  }, [focus, drawer, ready])
 }
 
 // Die Angaben einer Karte, zu der gesprungen werden kann: die Kennung für die Suche im Dokument und, solange sie das

@@ -72,7 +72,7 @@ import { calendarPeriod } from '../../../shared/period.ts'
 import { offsetOffer, offsetYearEndHint } from '../letterForm'
 import { adjustFromFor, backPaymentTextUnused, creditTextUnused, debitDateOf, letterPrintDays, mergeLetterTexts, printFieldValues, printsLetter, renderLetterText, invoiceColumns, invoiceFooter, invoiceMark, invoiceNotes, invoiceSummary, INVOICE_COLUMN_LABELS, letterVatFieldsFor } from '../../../shared/letter.ts'
 import Card from '../components/Card'
-import TenantOverviewEntry, { TenantOverviewLauncher } from '../components/TenantOverviewEntry'
+import TenantOverviewEntry, { TenantOverviewJump, TenantOverviewLauncher } from '../components/TenantOverviewEntry'
 import MoreRow from '../components/MoreRow'
 import ControlView from '../components/ControlView'
 import Letter, { PrintPages, StatementHead } from '../components/Letter'
@@ -1066,6 +1066,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
 
   return (
     <>
+      {/* #1099: „Ergebnis je Mieter“ aus der Seite „Auswertungen“, auch ohne den Knopf der Seite */}
+      <TenantOverviewJump settings={settings} focus={focus} onFocusDone={onFocusDone} />
       <div className="no-print">
         {/* Die Knöpfe der Seite stehen oben rechts wie überall (#991, ein Ort je Aktion): der eine Primärknopf des Zustands
             (abschließen, als versendet markieren, dort dann das Datum), „Drucken“, „Mehr“, „Wieder öffnen …“. Im leeren
