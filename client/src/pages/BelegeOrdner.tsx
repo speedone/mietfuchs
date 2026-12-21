@@ -3,7 +3,7 @@
 // Belegabdeckung, „Beleg nachreichen“ und „Aus dem Eingang …“ an Positionen ohne Beleg, die Suche über alle Objekte und
 // Jahre, Zählerfotos und die Mappen. Belege ohne Position stehen im Eingang (BelegeEingang.tsx).
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { BillingPeriod, CostItem, PeriodRules, UploadInfo, Settlement } from '../types'
+import type { AssessmentView, BillingPeriod, CostItem, PeriodRules, UploadInfo, Settlement } from '../types'
 import { withProperty, useProperty } from '../property'
 import { usePeriod } from '../period'
 import LoadGate from '../components/LoadGate'
@@ -17,7 +17,9 @@ import { renderInvoicePages, renderThumbnail } from '../pdfPreview'
 import { eInvoicePdfOf } from '../eInvoicePdf'
 import { buildTenantFolderPdf, isIndividualAmounts, planTenantFolder, type TenantFolderPlan } from '../tenantFolder'
 import { buildFolder, canReleaseReceipt, coverage, filesByItem, duplicateHints, inboxFor, partsBySource, receiptCards, registerCount, receiptName, releaseQuestion, releaseSplit, yearSections, type CategoryGroup, type FolderFilter, type ReceiptCard } from '../receipts'
-import { hitPlace, RECEIPT_ACCEPT } from '../belegeView'
+import { discardQuestion, hitPlace, RECEIPT_ACCEPT } from '../belegeView'
+import { dismissOpenLines } from '../assessment'
+import { keepDraft } from '../useDraft'
 import { useEvaluationQueue } from '../evaluationQueue'
 import { closedCheckPath } from '../costPeriods'
 import { labelOfKey } from '../periodForm'
@@ -311,6 +313,20 @@ export default function BelegeOrdner({ stock, renderThumb = renderThumbnail, onO
   // wird nur die genannte Position; der Beleg bleibt gespeichert.
   const confirm = useConfirm()
   const toast = useToast()
+  // „Aus dem Eingang …“ mit einem Beleg, dessen Auswertung offen ist (#1106): wie „Zuordnen“ im Eingang (K1) erst fragen und
+  // die Vorschläge verwerfen. Sonst stand die Auswertung danach weiter im Eingang, ohne Karte zum Löschen.
+  async function attachFromInbox(c: CostItem, file: string): Promise<unknown> {
+    const pending = allCards.find((x) => x.upload.file === file)?.upload.assessment
+    if (pending?.open) {
+      const v = await api<AssessmentView>(`/api/assessments/${encodeURIComponent(pending.id)}`)
+      if (v.open) {
+        const ok = await confirm({ ...discardQuestion(v.source), confirmLabel: 'Verwerfen und zuordnen', cancelLabel: 'Abbrechen' })
+        if (!ok) return keepDraft
+        await dismissOpenLines(v)
+      }
+    }
+    return attach.attachExisting(c, file)
+  }
   async function release(card: ReceiptCard, c: CostItem) {
     const rules = rulesOf(properties.find((p) => p.id === c.propertyId))
     // Ist die Abrechnung des Zeitraums abgeschlossen, sagt es die Rückfrage (wie „Betrag prüfen“ beim Anhängen).
@@ -395,7 +411,7 @@ export default function BelegeOrdner({ stock, renderThumb = renderThumbnail, onO
                   {inboxFor(allCards, c, rulesOf(properties.find((p) => p.id === c.propertyId) ?? null)).length > 0 && (
                     <AttachPicker label={`Vorhandenen Beleg für ${c.description} zuordnen`} what={`Beleg für ${c.description}`}
                       placeholder="Aus dem Eingang …" scope={c.id} values={inboxFor(allCards, c, rulesOf(properties.find((p) => p.id === c.propertyId) ?? null)).map((u) => u.upload.file)}
-                      onSave={(file) => attach.attachExisting(c, file)}>
+                      onSave={(file) => attachFromInbox(c, file)}>
                       {inboxFor(allCards, c, rulesOf(properties.find((p) => p.id === c.propertyId) ?? null)).map((u) => <option key={u.upload.file} value={u.upload.file}>{receiptName(u.upload)}</option>)}
                     </AttachPicker>
                   )}

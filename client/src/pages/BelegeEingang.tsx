@@ -21,7 +21,7 @@ import { appFetch } from '../access'
 import { aiSummary } from '../aiForm'
 import { costMeterTypes, type KeyContext } from '../costForm'
 import { keepDraft } from '../useDraft'
-import { bookDecisions, greenDecisions, loadOpenAssessments, openBadgeClass, planDecisions } from '../assessment'
+import { bookDecisions, dismissOpenLines, greenDecisions, loadOpenAssessments, openBadgeClass, planDecisions } from '../assessment'
 import { assessmentOf, belongsTo, isBusy, storedNote, useEvaluationQueue, waitingLabel, type QueueEntry, type QueueTarget, type StoredPlaces } from '../evaluationQueue'
 import { initialCandidate, readingBody, scoreCandidate, type ReadingCandidate } from '../readingCandidate'
 import AssessmentReview from '../components/AssessmentReview'
@@ -40,7 +40,7 @@ import { useConfirm, useToast } from '../components/feedback'
 import { renderThumbnail } from '../pdfPreview'
 import { useFocusFirstNew } from '../focusNew'
 import { attachChoices, duplicateHints, inboxFilter, inboxOf, inboxPage, INBOX_STEP, receiptCards, receiptName, type FolderFilter, type ReceiptCard, type ReceiptUpload } from '../receipts'
-import { aiMode, BANK_FILE_NAME, discardQuestion, elsewhereGroups, periodKeyOfYear, type ElsewhereGroup, RECEIPT_ACCEPT, splitFiles, splitForStore, withoutPosition, isBankFileError, skippedText } from '../belegeView'
+import { aiMode, BANK_FILE_NAME, discardOnlyQuestion, discardQuestion, elsewhereGroups, periodKeyOfYear, type ElsewhereGroup, RECEIPT_ACCEPT, splitFiles, splitForStore, withoutPosition, isBankFileError, skippedText } from '../belegeView'
 import { hasEInvoice } from '../pdfIntake'
 import type { ReceiptStock } from '../receiptStock'
 import type { NavTarget } from '../nav'
@@ -826,16 +826,29 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
       cancelLabel: 'Abbrechen',
     })
     if (!ok) return keepDraft
-    const decisions: LineDecision[] = v.lines.filter((l) => l.state === 'open').map((l) => ({ idx: l.idx, action: 'dismiss' }))
-    if (decisions.length > 0) {
-      const preview = await planDecisions(v.id, decisions)
-      const result = await bookDecisions(v.id, decisions, preview.token)
-      if (result.kind !== 'done') throw new Error(result.message)
-    }
+    await dismissOpenLines(v)
     await attach.attachById(itemId, v.file)
     setAssessments((list) => list.filter((x) => x.id !== v.id))
     forgetFile(v.file)
     return undefined
+  }
+
+  // „Vorschläge verwerfen“ (#1106): an einer offenen Auswertung, deren Beleg schon an einer Position hängt (von Hand
+  // zugeordnet, etwa im Ordner). Löschen geht dort nicht, und je Zeile stand nur „Offen lassen“; ohne diesen Weg blieb sie
+  // im Eingang und in der Zahl daneben stehen. Der Beleg bleibt, wo er ist.
+  async function discardOnly(v: AssessmentView, holders: readonly string[]): Promise<void> {
+    const ok = await confirm({ ...discardOnlyQuestion(v.source, holders), confirmLabel: 'Vorschläge verwerfen', cancelLabel: 'Abbrechen' })
+    if (!ok) return
+    setError('')
+    try {
+      await dismissOpenLines(v)
+      setAssessments((list) => list.filter((x) => x.id !== v.id))
+      forgetFile(v.file)
+      toast(`Die Vorschläge zu „${v.originalName}“ sind verworfen.`)
+      void reloadAll()
+    } catch (e) {
+      setError(`Die Vorschläge wurden nicht verworfen: ${errorText(e)}`)
+    }
   }
 
   // `review`: die Karte steht an ihrer Auswertung unter „Zu prüfen“; dort braucht es weder „Weiter prüfen“ noch „Per KI
@@ -1008,6 +1021,8 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
     const placingOpen = placing.has(v.id) || highlighted === `f:${v.file}`
     // Der Beleg selbst, solange er an keiner Position hängt: löschen, Objekt und Jahr, zuordnen (Durchsicht M2)
     const own = v.open ? allCards.find((c) => c.upload.file === v.file && c.items.length === 0 && c.upload.kind !== 'meterPhoto') : undefined
+    // Hängt der Beleg schon an einer Position (#1106), gibt es keine Karte zum Löschen; dann „Vorschläge verwerfen“
+    const holders = v.open && !own ? allCards.find((c) => c.upload.file === v.file)?.items.map((i) => i.description) ?? [] : []
     return (
       <div className={`card no-print${jumpedHere ? ' bg-accent-soft border-accent' : ''}`} key={v.id} data-assessment={v.id} data-file={own ? v.file : undefined} tabIndex={-1}>
         <div className="row center" data-assessment-head>
@@ -1028,6 +1043,9 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
             {own && (
               <DisclosureButton open={placingOpen} onToggle={() => togglePlacing(v.id)} closedLabel="Beleg einordnen oder löschen" openLabel="Einordnen schließen"
                 controls={`einordnen-${v.id}`} className="btn small ghost" />
+            )}
+            {!own && (
+              <button type="button" className="btn small ghost" onClick={() => void discardOnly(v, holders)}>Vorschläge verwerfen</button>
             )}
           </div>
         )}

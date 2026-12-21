@@ -167,3 +167,81 @@ test('Ampelzählung im Kopf: jede Zahl mit ihrem Wort, die Punkte für Vorleser 
   expect(line.textContent?.replace(/\s+/g, ' ')).toMatch(/^1 Vorschlag erkannt: \d+ grün · \d+ gelb · \d+ rot$/)
   expect([...line.querySelectorAll('.ampel')].every((d) => d.getAttribute('aria-hidden') === 'true')).toBe(true)
 })
+
+// #1106: Ein Beleg mit offener Auswertung, der schon von Hand an einer Position hängt, stand im Eingang ohne Weg hinaus:
+// keine Karte zum Löschen (er hat eine Position), nur „Offen lassen“ je Zeile. „Vorschläge verwerfen“ an der Auswertung
+// verwirft die offenen Zeilen; der Beleg bleibt an seiner Position, nichts wird gelöscht.
+function stored(): void {
+  files = ['beleg-1.pdf']
+  fake.evaluate('beleg-1.pdf', EXTRACTION, { year: YEAR })
+}
+
+test('#1106: hängt der Beleg schon an einer Position, verwirft „Vorschläge verwerfen“ die Auswertung, der Beleg bleibt', async () => {
+  stored()
+  fake.patchItem('gs', { invoiceFile: 'beleg-1.pdf' })
+  render(
+    <PeriodProvider><PropertyProvider><UIProvider>
+      <Belege view="eingang" units={UNITS} settings={null} onNavigate={() => {}} renderThumb={() => Promise.resolve('')} />
+    </UIProvider></PropertyProvider></PeriodProvider>,
+  )
+  await screen.findByRole('combobox', { name: 'Was geschieht mit „Frischwasser“?' }, SLOW)
+  // Der Beleg hat eine Position: keine Karte zum Löschen an der Auswertung
+  expect(screen.queryByRole('button', { name: 'Beleg einordnen oder löschen' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Vorschläge verwerfen' }))
+  const dialog = await screen.findByRole('alertdialog')
+  expect(dialog.textContent).toMatch(/Der Beleg bleibt an „Grundsteuer B“/)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Vorschläge verwerfen' }))
+  await waitFor(() => expect(document.querySelector('[data-assessment]')).toBeNull(), SLOW)
+  expect(fake.assessments.find((a) => a.file === 'beleg-1.pdf')?.lines.map((l) => l.state)).toEqual(['dismissed'])
+  expect(fake.assessments.find((a) => a.file === 'beleg-1.pdf')?.open).toBe(false)
+  expect(sent.filter((r) => r.method === 'DELETE' || r.url.startsWith('/api/costItems'))).toEqual([])
+  expect(fake.items.find((i) => i.id === 'gs')?.invoiceFile).toBe('beleg-1.pdf')
+})
+
+test('#1106: „Abbrechen“ bei „Vorschläge verwerfen“ lässt die Auswertung offen', async () => {
+  stored()
+  fake.patchItem('gs', { invoiceFile: 'beleg-1.pdf' })
+  render(
+    <PeriodProvider><PropertyProvider><UIProvider>
+      <Belege view="eingang" units={UNITS} settings={null} onNavigate={() => {}} renderThumb={() => Promise.resolve('')} />
+    </UIProvider></PropertyProvider></PeriodProvider>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Vorschläge verwerfen' }, SLOW))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Abbrechen' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(fake.assessments.find((a) => a.file === 'beleg-1.pdf')?.open).toBe(true)
+  expect(sent.filter((r) => r.url.startsWith('/api/assessments/'))).toEqual([])
+})
+
+// #1106, Ursache: „Aus dem Eingang …“ im Ordner hängte einen Beleg mit offener Auswertung an eine Position, ohne die
+// Vorschläge zu verwerfen. Wie „Zuordnen“ im Eingang (K1) fragt es jetzt und verwirft sie.
+test('#1106: „Aus dem Eingang …“ im Ordner fragt bei offener Auswertung und verwirft die Vorschläge', async () => {
+  stored()
+  render(
+    <PeriodProvider><PropertyProvider><UIProvider>
+      <Belege view="ordner" units={UNITS} settings={null} onNavigate={() => {}} renderThumb={() => Promise.resolve('')} />
+    </UIProvider></PropertyProvider></PeriodProvider>,
+  )
+  fireEvent.change((await screen.findAllByRole('combobox', { name: 'Vorhandenen Beleg für Grundsteuer B zuordnen' }, SLOW))[0] ?? expect.fail('keine Auswahl'), { target: { value: 'beleg-1.pdf' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern (Beleg für Grundsteuer B)' }))
+  const dialog = await screen.findByRole('alertdialog')
+  expect(dialog.textContent).toMatch(/Die Vorschläge der KI zu diesem Beleg werden verworfen/)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Verwerfen und zuordnen' }))
+  await waitFor(() => expect(sent.some((r) => r.url === '/api/costItems/gs' && r.method === 'PUT')).toBe(true), SLOW)
+  expect(fake.assessments.find((a) => a.file === 'beleg-1.pdf')?.lines.map((l) => l.state)).toEqual(['dismissed'])
+})
+
+test('#1106: „Abbrechen“ im Ordner ordnet nichts zu und verwirft nichts', async () => {
+  stored()
+  render(
+    <PeriodProvider><PropertyProvider><UIProvider>
+      <Belege view="ordner" units={UNITS} settings={null} onNavigate={() => {}} renderThumb={() => Promise.resolve('')} />
+    </UIProvider></PropertyProvider></PeriodProvider>,
+  )
+  fireEvent.change((await screen.findAllByRole('combobox', { name: 'Vorhandenen Beleg für Grundsteuer B zuordnen' }, SLOW))[0] ?? expect.fail('keine Auswahl'), { target: { value: 'beleg-1.pdf' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern (Beleg für Grundsteuer B)' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Abbrechen' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(sent.filter((r) => r.url === '/api/costItems/gs' || r.url.startsWith('/api/assessments/'))).toEqual([])
+  expect(fake.assessments.find((a) => a.file === 'beleg-1.pdf')?.open).toBe(true)
+})
