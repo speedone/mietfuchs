@@ -1,6 +1,6 @@
 // Die übrigen Druckansichten für die Prüfung der Druckbreite (#647): Ableseformular, Kaution, Mieterhöhung, monatliche
 // Verbrauchsinformation, CO₂-Blatt, E-Rechnung, getrennte Heizkostenabrechnung, Ableseergebnis, Steuer, die Übersicht
-// „Ergebnis je Mieter“ (dieses Objekt und alle Objekte), der Überschuss je Jahr (#1100), Leerstand und Mietausfall (#1108), die Zahlungserinnerung (#763) und das Schreiben zu Forderungen (#1071). Die Seite
+// „Ergebnis je Mieter“ (dieses Objekt und alle Objekte), der Überschuss je Jahr (#1100), Leerstand und Mietausfall (#1108), die Zahlungserinnerung (#763), das Schreiben zu Forderungen (#1071) und die Liste der Meldungen und Schäden (#1125). Die Seite
 // Abrechnung prüft print-width-check.mjs selbst; hier stehen nur die Wege zu den anderen Blättern.
 //
 // Je Ansicht:
@@ -892,6 +892,33 @@ export const PRINT_VIEWS = [
       await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, 'Instandhaltung je Objekt')
       await attached(page.locator('.maintenance-history-print'), 'Blatt „Instandhaltung je Objekt“ im Dokument')
+    },
+  },
+  {
+    name: 'meldungen',
+    label: 'Meldungen, Schäden und Arbeiten, A4 quer (Ausstattung & Wartung)',
+    // #1125: das lange Wort als Titel, als Name der Wohnung und als „gemeldet von“, dazu eine Arbeit. Eigenes Objekt.
+    landscape: true,
+    async setup(api, ids) {
+      const house = await createHouse(api, {
+        name: 'Meldeweg 5', address: 'Meldeweg 5, 12345 Musterstadt', flats: [
+          { name: `Wohnung ${LONG_WORD}`, areaM2: 70, floor: 'EG', tenant: 'Familie Becker-Schmidt', start: '2020-01-01', prepay: 20000, rent: 70000 },
+        ],
+      })
+      const [flat] = await api.get(`/api/units${house.q}`)
+      const base = { equipmentId: null, tenancyId: null, description: null, insurance: null, status: 'open', doneOn: null, unitId: flat.id }
+      await api.post(`/api/damages${house.q}`, { ...base, kind: 'request', cause: 'unknown', title: `Klingel ${LONG_WORD}`, noticedOn: '2026-02-03', reportedBy: LONG_WORD })
+      await api.post(`/api/damages${house.q}`, { ...base, kind: null, cause: 'tenant', title: 'Balkontür beschädigt, Glas gesprungen und Rahmen verzogen', noticedOn: '2026-02-10', reportedBy: null })
+      await api.post(`/api/works${house.q}`, { unitId: flat.id, kind: 'repair', doneOn: '2026-02-12', contractor: 'Glaserei Muster', description: `Scheibe ${LONG_WORD}`, costItemIds: [] })
+      ids.meldungen = house.id
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.meldungen, 'Meldeweg 5')
+      await navigate(page, 'Ausstattung & Wartung')
+      await page.getByRole('tab', { name: 'Erledigt & Schäden' }).click()
+      await clickButton(page.getByRole('tabpanel', { name: 'Erledigt & Schäden' }), 'Liste drucken', 'Knopf „🖨 Liste drucken“')
+      await untilPrinted(page, 'Meldungen')
+      await attached(page.locator('.list-print'), 'Blatt „Meldungen“ im Dokument')
     },
   },
   {

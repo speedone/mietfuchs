@@ -216,3 +216,24 @@
   .maintenance-history-print tr { break-inside: avoid; page-break-inside: avoid; }
   .maintenance-history-print thead { display: table-header-group; }
 }
+
+/* Eine Liste drucken (#1125, ListPrint.tsx, etwa die Meldungen und Schäden): dasselbe Muster, eigenes Blatt
+   `print-list`, A4 quer. Spalten nach Inhalt; Text aus Eingaben bricht über `softBreak`, Beträge nie. */
+.list-print { display: none; }
+@media print {
+  body.print-list > #root, body.print-list dialog { display: none !important; }
+  body.print-list .list-print { display: block; font-size: 9.5pt; color: var(--text); }
+  .list-print h2 { font-size: 14pt; margin: 0 0 var(--space-1); }
+  .list-print .overview-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-3); }
+  .list-print .overview-head > div { display: flex; gap: var(--space-1); }
+  .list-print .overview-head dt { font-weight: var(--weight-strong); }
+  .list-print .overview-head dt::after { content: ':'; }
+  .list-print .overview-head dd { margin: 0; }
+  .list-print table { width: 100%; border-collapse: collapse; font-size: inherit; }
+  .list-print th, .list-print td { border: 1px solid var(--text); padding: 1mm 1.5mm; text-align: left; vertical-align: top; }
+  .list-print th.num, .list-print td.num { text-align: right; }
+  .list-print td.num { white-space: nowrap; }
+  .list-print th { background: none; color: var(--text); }
+  .list-print tr { break-inside: avoid; page-break-inside: avoid; }
+  .list-print thead { display: table-header-group; }
+}
