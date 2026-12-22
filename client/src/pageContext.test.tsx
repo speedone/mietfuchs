@@ -165,11 +165,25 @@ test('Kosten je Wohnung: Kontextzeile und Bericht im Kalenderjahr', async () => 
   await go(/Berichte$/, /^Berichte$/)
   fireEvent.click(await screen.findByRole('button', { name: 'Ansehen (Kosten je Wohnung)' }, SLOW))
   const calendarYear = await screen.findByRole('combobox', { name: 'Kalenderjahr' }, SLOW)
-  await waitFor(() => expect(context()).toBe(`Haus B · Kalenderjahr ${(calendarYear as HTMLSelectElement).value}`), SLOW)
+  // Vorgabe ist das Jahr aus Mietkonto und Steuer; die eigene Wahl (#1144) gilt nur für die Berichte
+  const preset = (calendarYear as HTMLSelectElement).selectedOptions[0]?.textContent ?? ''
+  expect(preset).toMatch(/^\d{4} \(Vorgabe\)$/)
+  await waitFor(() => expect(context()).toBe(`Haus B · Kalenderjahr ${preset.slice(0, 4)}`), SLOW)
   fireEvent.change(calendarYear, { target: { value: String(YEAR - 2) } })
   await waitFor(() => expect(context()).toBe(`Haus B · Kalenderjahr ${YEAR - 2}`), SLOW)
   expect(await screen.findByText(new RegExp(`^Im Jahr ${YEAR - 2} sind in diesem Objekt keine Kosten bezahlt worden`), {}, SLOW)).toBeTruthy()
   // Zurück bei den Kacheln gilt wieder der Abrechnungszeitraum.
   fireEvent.click(screen.getByRole('button', { name: '← Alle Berichte' }))
   await waitFor(() => expect(context()).toMatch(/^Haus B · Abrechnungszeitraum \d{4}\/\d{4}$/), SLOW)
+})
+
+test('im Kalenderobjekt sagt die Zeile über einem Bericht nach Kalenderjahr „Kalenderjahr“, nicht „Abrechnungsjahr“', async () => {
+  // Haus B hat hier die Wohnung, die die Kachel braucht
+  properties = [objekt('objekt-1', 'Haus A'), objekt('objekt-2', 'Haus B')]
+  render(<App />)
+  await screen.findByLabelText('Objekt wählen', {}, SLOW)
+  fireEvent.change(within(sidebar()).getByRole('combobox', { name: 'Objekt wählen' }), { target: { value: 'objekt-2' } })
+  await go(/Berichte$/, /^Berichte$/)
+  fireEvent.click(await screen.findByRole('button', { name: 'Ansehen (Kosten je Wohnung)' }, SLOW))
+  await waitFor(() => expect(context()).toMatch(/^Haus B · Kalenderjahr \d{4}$/), SLOW)
 })

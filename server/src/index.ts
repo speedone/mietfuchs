@@ -5348,7 +5348,7 @@ app.get('/api/costs-by-unit', async (req, res) => {
   })
   if (req.query.format === 'csv') {
     res.attachment(`Kosten je Wohnung ${year}.csv`)
-    return res.type('text/csv; charset=utf-8').send(costsByUnitCsv(result))
+    return res.type('text/csv; charset=utf-8').send(costsByUnitCsv([{ property: '', report: result }]))
   }
   res.json(result)
 })

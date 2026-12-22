@@ -345,4 +345,3 @@ export function costsChartOf(report: CostsByUnit): { categories: string[]; serie
     ],
   }
 }
-export const costsByUnitCsvPath = (year: number): string => `/api/costs-by-unit?year=${year}&format=csv`

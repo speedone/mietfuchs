@@ -742,8 +742,8 @@ test('S22: Navigationseinträge stehen nur in nav.ts', () => {
 // hatten fünf Seiten eine eigene Jahresauswahl und der Ordner der Seite Belege eine eigene für Objekt und Jahr. Verboten sind
 // deshalb außerhalb von App.tsx die Bausteine der Seitenleiste und jedes `<select>`, das Objekte oder Jahre bzw.
 // Zeiträume anbietet oder damit umschaltet. Erlaubt sind andere Größen, jede mit Grund in der Liste:
-// - das Kalenderjahr von Mietkonto, Steuer und „Kosten je Wohnung“ (#801, Jahr der Zahlung wie die Steuer) bei
-//   abweichendem Zeitraum, nur über `CalendarYearSelect`;
+// - das Kalenderjahr von Mietkonto und Steuer bei abweichendem Zeitraum, nur über `CalendarYearSelect`;
+// - die Leiste der Berichte (ReportBar, #1144): eine Wahl nur für die Berichte, die Seitenleiste ändert sie nie;
 // - die Heizperiode (HeatingPeriodSelect), eine Eigenschaft der Heizanlage und keine Wahl des Zeitraums;
 // - die Eigenschaften eines Belegs bzw. einer Position, die unten mit Beschriftung stehen.
 // Grenze: Erkannt wird am Quelltext, also an den üblichen Namen; ein `<select>` mit umbenannten Variablen ginge
@@ -754,7 +754,7 @@ const SIDEBAR_SWITCHERS: Array<[RegExp, Set<string>]> = [
   [/<(?:PeriodSelect|PeriodSelectView|PropertySwitcher)\b/, new Set(['./App.tsx', './components/PeriodSelect.tsx', './pages/Muster.tsx'])],
   // Die Musterseite zeigt den Baustein mit festen Wohnungen; sie wählt weder Objekt noch Zeitraum
   [/<Switcher\b/, new Set(['./components/PeriodSelect.tsx', './property.tsx', './pages/Muster.tsx'])],
-  [/<CalendarYearSelect\b/, new Set(['./pages/Mietkonto.tsx', './pages/Steuer.tsx', './components/CostsByUnitReport.tsx'])],
+  [/<CalendarYearSelect\b/, new Set(['./pages/Mietkonto.tsx', './pages/Steuer.tsx'])],
 ]
 const PERIOD_OR_PROPERTY = /\bproperties\.map\b|\bpropertyGroups\b|\bswitch(?:Period|Property|Year)\b|\bcalendarYearOptions\b|\byearOptions\b|\byears\.map\b|\b(?:view|period)\.options\b/
 const S18_EXCEPTIONS: Array<[file: string, label: string, reason: string]> = [
@@ -764,6 +764,7 @@ const S18_EXCEPTIONS: Array<[file: string, label: string, reason: string]> = [
   ['./components/TaxYearSelect.tsx', 'aria-label={label}', 'Jahr der Zahlung (Steuer) einer Kostenposition'],
   ['./components/CostPeriodFields.tsx', 'value={form.taxYear}', 'Jahr der Zahlung (Steuer) einer Kostenposition im Formular'],
   ['./pages/Unterlagen.tsx', 'value={year}', 'Sicht „Nach Jahr“ der Unterlagen (#802): Jahr des Dokuments als Filter des Archivs über alle Objekte, kein Abrechnungszeitraum'],
+  ['./components/ReportBar.tsx', 'YEAR_LABEL[scope.counts]', 'Jahr eines Berichts (#1144), Vorgabe ist das der Seitenleiste; die Wahl gilt nur für die Berichte'],
   ['./components/SpreadRestField.tsx', 'SPREAD_REST_NONE', 'Jahr des vorzeitigen Endes nach § 82b Abs. 2 EStDV, eine Angabe am Objekt (#262 PR 4), kein Filter'],
 ]
 const periodSelects = (src: string): string[] => [...src.matchAll(/<select\b[\s\S]*?<\/select>/g)].map((m) => m[0]).filter((s) => PERIOD_OR_PROPERTY.test(s))

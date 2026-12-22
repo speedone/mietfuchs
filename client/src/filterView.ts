@@ -4,7 +4,8 @@ import { boundsText, setBounds, type FilterGroup, type RangeText, type TableRang
 
 export type FilterRange = Omit<TableRange<never>, 'value'>
 export type FilterValue = { filters: readonly string[]; ranges?: Record<string, RangeText> }
-export type FilterMark = { kind: 'filter' | 'range'; id: string; label: string }
+// `note`: warum der Filter hier nicht gilt (Berichte, #1144); die Marke steht dann grau da, abwählbar bleibt sie
+export type FilterMark = { kind: 'filter' | 'range'; id: string; label: string; note?: string }
 
 export function filterMarks(groups: readonly FilterGroup[], ranges: readonly FilterRange[], value: FilterValue): FilterMark[] {
   return [

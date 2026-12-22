@@ -58,7 +58,7 @@ function Chips({ group: g, onToggle }: { group: FilterGroup; onToggle: (id: stri
         {g.chips.map((c) => (
           <button key={c.id} type="button" aria-pressed={c.pressed} onClick={() => onToggle(c.id)}
             className="btn secondary small rounded-full aria-pressed:bg-accent-soft aria-pressed:text-accent-strong aria-pressed:border-accent">
-            {c.label} <span className="muted">({c.count})</span>
+            {c.label}{c.count !== undefined && <>{' '}<span className="muted">({c.count})</span></>}
           </button>
         ))}
       </div>
@@ -78,7 +78,7 @@ function ManyValues({ group: g, onToggle }: { group: FilterGroup; onToggle: (id:
         {listed.map((c) => (
           <label key={c.id} className="checkline">
             <input type="checkbox" checked={c.pressed} onChange={() => onToggle(c.id)} />
-            <span>{c.label} <span className="muted">({c.count})</span></span>
+            <span>{c.label}{c.count !== undefined && <>{' '}<span className="muted">({c.count})</span></>}</span>
           </label>
         ))}
         {listed.length === 0 && <p className="muted m-0">Kein Eintrag passt.</p>}
@@ -124,44 +124,47 @@ export function FilterPanel({ panel, groups, ranges, value, onChange, children, 
 }) {
   if (!panel.open) return null
   const toggle = (id: string) => onChange(toggleFilter(value, id))
+  const rank = (g: FilterGroup): number => (g.first ? 0 : g.chips.length <= MAX_CHIPS ? 1 : 2)
   return (
     <div id={panel.id} role="group" aria-label="Filter" data-filter-panel className={`filter-panel no-print ${className}`.trim()}>
       {children}
       {/* Die langen Listen nach den Chips: Fünfzig Objekte schöben „Frei“ sonst am Handy aus dem Bild */}
-      {groups.filter((g) => g.chips.length <= MAX_CHIPS).map((g) => <Chips key={g.group} group={g} onToggle={toggle} />)}
-      {groups.filter((g) => g.chips.length > MAX_CHIPS).map((g) => <ManyValues key={g.group} group={g} onToggle={toggle} />)}
+      {[...groups].sort((a, b) => rank(a) - rank(b)).map((g) => (g.chips.length > MAX_CHIPS ? <ManyValues key={g.group} group={g} onToggle={toggle} /> : <Chips key={g.group} group={g} onToggle={toggle} />))}
       {ranges.map((r) => <RangeFields key={r.id} range={r} text={value.ranges?.[r.id] ?? { from: '', to: '' }} onChange={(t) => onChange(withRange(value, r.id, t))} />)}
     </div>
   )
 }
 
 // Die gesetzten Filter, immer zu sehen und einzeln abzuwählen. Ohne gesetzte steht nichts da. Verschwindet die Marke unter
-// dem Fokus, geht er an die nächste, sonst an den Knopf „Filter“.
-export function FilterMarks({ panel, marks, value, onChange, onReset }: {
+// dem Fokus, geht er an die nächste, sonst an den Knopf „Filter“. `resettable`: Es ist etwas gesetzt, das schon ein Feld darüber
+// zeigt (Jahr eines Berichts); dann steht auch ohne Marke „Alle zurücksetzen“ da.
+export function FilterMarks({ panel, marks, value, onChange, onReset, resettable = false }: {
   panel: FilterPanelState
   marks: readonly FilterMark[]
   value: FilterValue
   onChange: (value: FilterValue) => void
   onReset: () => void
+  resettable?: boolean
 }) {
   const box = useRef<HTMLDivElement>(null)
-  const removed = useRef<number | null>(null)
+  const removed = useRef<{ at: number; kind: FilterMark['kind']; id: string } | null>(null)
   useEffect(() => {
-    const at = removed.current
-    if (at === null) return
+    const gone = removed.current
+    // Beim Klick kann der Effekt des vorigen Renderns noch ausstehen; er sieht die Marke noch und holte den Fokus auf sie zurück.
+    if (gone === null || marks.some((m) => m.kind === gone.kind && m.id === gone.id)) return
     removed.current = null
     const list = [...(box.current?.querySelectorAll<HTMLButtonElement>('[data-filter-mark]') ?? [])]
-    const next = list[Math.min(at, list.length - 1)] ?? panel.button.current
+    const next = list[Math.min(gone.at, list.length - 1)] ?? panel.button.current
     next?.focus()
   }, [marks, panel.button])
-  if (marks.length === 0) return null
+  if (marks.length === 0 && !resettable) return null
   return (
     <div ref={box} role="group" aria-label="Gesetzte Filter" className="table-chips no-print">
       {marks.map((m, i) => (
-        <button key={`${m.kind}:${m.id}`} type="button" data-filter-mark aria-label={`${m.label}: Filter entfernen`}
-          className="btn secondary small rounded-full bg-accent-soft text-accent-strong border-accent"
-          onClick={() => { removed.current = i; onChange(withoutMark(value, m)) }}>
-          {m.label} <span aria-hidden="true">✕</span>
+        <button key={`${m.kind}:${m.id}`} type="button" data-filter-mark aria-label={`${m.note ? `${m.label} (${m.note})` : m.label}: Filter entfernen`}
+          className={`btn secondary small rounded-full ${m.note ? 'text-muted' : 'bg-accent-soft text-accent-strong border-accent'}`}
+          onClick={() => { removed.current = { at: i, kind: m.kind, id: m.id }; onChange(withoutMark(value, m)) }}>
+          {m.note ? `${m.label} (${m.note})` : m.label} <span aria-hidden="true">✕</span>
         </button>
       ))}
       <button type="button" className="btn small ghost" onClick={() => { onReset(); panel.button.current?.focus() }}>Alle zurücksetzen</button>

@@ -94,7 +94,8 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
   400), der Bezug in Worten nennt Gerät bzw. Art und Tag der Arbeit. `GET /api/documents` filtert mit `equipment=` und
   `work=`. Die Oberfläche bietet es an jeder Gerätezeile und Prüfung („Dokument anlegen“).
 - **Kosten je Wohnung** (PR 5, Entwurf 6.5, E11, E19; [costsByUnit.ts](../../server/src/costsByUnit.ts)):
-  `GET /api/costs-by-unit?year=&property=` und mit `format=csv` die Datei „Kosten je Wohnung JJJJ.csv“ (Kopfzeile in
+  `GET /api/costs-by-unit?year=&property=` und mit `format=csv` die Datei „Kosten je Wohnung JJJJ.csv“ (Funktion in
+  shared/costsByUnitCsv.ts, die Oberfläche schreibt damit seit #1144 dieselbe Datei auch über mehrere Objekte; Kopfzeile in
   der Kompatibilitätszusage, docs/daten-backup.md). **Keine eigene Regel**: Betrag und Jahr je Position aus
   `taxReportOf` (Jahr der Zahlung, `amountCents` vor Eigennutzung und § 82b EStDV), ohne Zuführung zur
   Erhaltungsrücklage und ohne abgeleitete Zeilen. Zugeordnet wird einer Wohnung nur, was allein sie betrifft

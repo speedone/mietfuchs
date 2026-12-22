@@ -14,6 +14,12 @@ import { reportView } from '../reportViews'
 import type { NavTarget } from '../nav'
 import { focusPageTitle, type JumpTarget } from '../focus'
 import { useViewJump } from '../viewJump'
+import { FilterMarks, useFilterPanel } from '../components/FilterTools'
+import { currentIfNone, fromFilterValue, EMPTY_REPORT_FILTER, placeText, reportMarks, reportReach, resetReportFilter, toFilterValue } from '../reportFilter'
+import { ReportFilterProvider, selectionOf, useStoredReportFilter, type ReportFilterState } from '../reportFilterState'
+import { REPORT_SOURCES } from '../reportSources'
+import { useOptionalPeriod } from '../period'
+import { localToday } from '../periodForm'
 import { PAGE_VIEWS } from '../nav'
 import type { Settings, Tenancy, Unit } from '../types'
 
@@ -35,7 +41,8 @@ type Props = {
 }
 
 export default function Berichte({ units, tenancies, settings = null, onNavigate }: Props) {
-  const { properties } = useProperty()
+  const { properties, property } = useProperty()
+  const period = useOptionalPeriod()
   // Der offene Bericht übersteht das neue Einhängen bei einem Wechsel von Objekt oder Zeitraum (Durchsicht M1), je
   // Sitzung gemerkt wie die Reiter (`useStoredTab`); „← Alle Berichte“ vergisst ihn. Gemerkt wird nur, was die Kachel
   // geöffnet hat: Ein Bericht aus einem Sprung (Knopf am alten Ort, Suche) bliebe sonst stehen, und ein späterer Klick
@@ -61,8 +68,11 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
   const back = useRef<ReportViewId | null>(null)
   const jump = useViewJump('berichte')
   const jumpSeq = jump?.seq
+  // Der gemeinsame Filter der Berichte (#1144); ein Sprung von außen fragt nach dem gewählten Objekt und setzt ihn zurück
+  const shared = useStoredReportFilter(jump !== null)
   useEffect(() => {
     if (!jump) return
+    shared.setFilter(EMPTY_REPORT_FILTER)
     if (Object.hasOwn(PAGE_VIEWS.berichte, jump.view)) {
       const view = jump.view as ReportViewId
       setOpen(fitsStock(view) ? view : null, false)
@@ -87,14 +97,19 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
   const sections = reportSections(stock, REPORTS.filter((e): e is ReportView => e.kind === 'report'))
   const links = reportSections(stock, REPORTS.filter((e): e is ReportLink => e.kind === 'link')).flatMap((s) => s.tiles)
   const View = open === null ? null : reportView(open)
+  // Die Kontextzeile folgt der Wahl im Bericht. „Ergebnis aller Objekte“ gilt nicht für das gewählte Objekt.
+  const scope = open === null ? undefined : REPORT_SOURCES[open]
+  const sel = open !== null && scope ? selectionOf(open, scope, shared, properties, property, period) : null
+  const place = open === 'tenantResultsAll' ? 'Alle Objekte' : sel && shared.filter.properties.kind !== 'current' ? placeText(shared.filter, sel.chosen) : undefined
+  // Ein Bericht nach Kalenderjahr sagt es immer, auch wo Kalender- und Abrechnungsjahr zusammenfallen (wie sein Feld)
+  const span = sel?.scope.counts === 'calendar' ? `Kalenderjahr ${sel.year}` : undefined
   return (
     <>
       {/* „Kosten je Wohnung“ zählt das Jahr der Zahlung wie die Steuer; die Kontextzeile nennt dann das Kalenderjahr (wie
           vorher der Reiter der Kosten, Durchsicht #1010 S2) */}
-      {/* „Ergebnis aller Objekte“ gilt nicht für das gewählte Objekt; die Kontextzeile sagt das (Integrationsdurchsicht) */}
-      <PageHeader context={open === 'costsByUnit' ? 'calendar' : 'period'} allProperties={open === 'tenantResultsAll'} title="Berichte"
+      <PageHeader context={sel?.scope.counts === 'day' ? 'property' : 'period'} place={place} span={span} own={open !== null} title="Berichte"
         subtitle="Die Berichte nach Fragen geordnet, darunter, wo weitere Zahlen in den Arbeitsseiten stehen." />
-      {View ? <View onClose={close} onNavigate={onNavigate} settings={settings} /> : <>{sections.map((s) => (
+      {View ? <ReportFilterProvider value={shared}><View onClose={close} onNavigate={onNavigate} settings={settings} /></ReportFilterProvider> : <><SetFilters {...shared} />{sections.map((s) => (
         <section key={s.id} aria-labelledby={`berichte-${s.id}`}>
           <h2 id={`berichte-${s.id}`} className="help-section">{s.title}</h2>
           <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 list-none m-0 p-0">
@@ -141,5 +156,29 @@ function LinkButton({ entry, onNavigate }: { entry: ReportLink; onNavigate: Prop
     <button type="button" className="btn small secondary" onClick={() => onNavigate(entry.target, entry.focus)}>
       Zu {whereOf(entry)} →{' '}<span className="sr-only">({entry.title})</span>
     </button>
+  )
+}
+
+// Gesetzte Filter schon auf den Kacheln, damit niemand gefiltert in einen Bericht geht, ohne es zu sehen. Genannt werden die
+// Berichte, in denen wenigstens einer wirkt; wirkt dort nicht jeder, sagt es der Satz.
+function SetFilters({ filter, setFilter }: ReportFilterState) {
+  const { properties } = useProperty()
+  const defaultYear = useOptionalPeriod()?.calendarYear ?? null
+  const panel = useFilterPanel()
+  const thisYear = Number(localToday().slice(0, 4))
+  const marksOf = (f: typeof filter) => reportMarks(f, null, properties, thisYear, defaultYear)
+  const marks = marksOf(filter)
+  if (marks.length === 0) return null
+  const { views, every } = reportReach(filter, properties, thisYear, defaultYear)
+  const titles = REPORTS.flatMap((e) => (e.kind === 'report' && views.includes(e.view) ? [`„${e.title}“`] : []))
+  const change = (next: typeof filter) => {
+    setFilter(next)
+    if (marksOf(next).length === 0) focusPageTitle()
+  }
+  return (
+    <div className="grid gap-1 mb-3 no-print">
+      <p className="muted text-s m-0">{`Gesetzte Filter, sie gelten in ${titles.join(' und ')}${every ? '' : ', soweit sie dort passen'}:`}</p>
+      <FilterMarks panel={panel} marks={marks} value={toFilterValue(filter)} onReset={() => change(resetReportFilter(filter))} onChange={(v) => change(currentIfNone(fromFilterValue(filter, v)))} />
+    </div>
   )
 }

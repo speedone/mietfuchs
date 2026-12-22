@@ -108,3 +108,18 @@ test('von/bis: „8,“ gilt als 8; der Fehler kommt erst nach einer Pause oder 
   // Vertauschte Grenzen filtern nicht, also auch keine Marke
   expect(screen.queryByRole('button', { name: /^Wohnfläche .*entfernen/ })).toBeNull()
 })
+
+test('solange die abgewählte Marke noch dasteht, bleibt der Fokus, wo die Seite ihn hingesetzt hat', () => {
+  const mark = (id: string) => ({ kind: 'filter' as const, id, label: id })
+  function Marks({ ids }: { ids: string[] }) {
+    const panel = useFilterPanel()
+    return <><h1 tabIndex={-1}>Titel</h1><FilterMarks panel={panel} marks={ids.map(mark)} value={{ filters: ids }} onChange={() => screen.getByRole('heading').focus()} onReset={() => {}} /></>
+  }
+  const { rerender } = render(<Marks ids={['a', 'b']} />)
+  fireEvent.click(screen.getByRole('button', { name: 'a: Filter entfernen' }))
+  // Ein Rendern mit dem alten Stand, wie ein noch ausstehender Effekt es sieht
+  rerender(<Marks ids={['a', 'b']} />)
+  expect(document.activeElement).toBe(screen.getByRole('heading'))
+  rerender(<Marks ids={['b']} />)
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'b: Filter entfernen' }))
+})

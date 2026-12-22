@@ -236,8 +236,25 @@ sonst beim ganzen Haus; nach Fläche wird nichts verteilt. Ohne Zuführung zur E
 
 `Erhaltung und Reparatur` sind die Kostenarten „Nicht umlagefähig“ und „Entnahme Erhaltungsrücklage“, `Betriebskosten`
 alles Übrige (auch Grundsteuer und Versicherung). `davon aus Arbeiten` zählt Positionen, die mit einer eingetragenen
-Arbeit verknüpft sind. Eine Zeile je Wohnung, dann `Ganzes Haus`, zuletzt `Summe <Jahr>`. Die Datei heißt
-`Kosten je Wohnung <Jahr>.csv`. Neue Spalten kommen nur am Ende dazu.
+Arbeit verknüpft sind. Eine Zeile je Wohnung, dann `Ganzes Haus`, zuletzt `Summe <Jahr>`. Bei mehreren Objekten kommt
+am Ende die Spalte `Objekt` dazu, und jedes Objekt hat seine eigene Zeile `Summe <Jahr>`. Ist der Bericht nach Kostenart
+gruppiert, kommt als letzte die Spalte `Kostenart` dazu: eine Zeile je Einheit und Kostenart, Einheiten ohne Kosten
+fehlen, in der Summenzeile ist sie leer. Mit nur einem Objekt heißt die Datei `Kosten je Wohnung <Jahr>.csv`, sonst
+`Kosten-je-Wohnung-<Objekt, Alle-Objekte oder 3-Objekte>-<Jahr>.csv`. Mit Filter enthält sie nur, was der Bericht zeigt,
+und endet auf `-gefiltert`; ließ sich ein Objekt nicht laden, auf `-unvollständig`. Neue Spalten kommen nur am Ende dazu.
+
+### Belegung als CSV (Seite „Berichte“, „Belegung“, „Als CSV exportieren“)
+
+Je Einheit eine Zeile mit dem Stand am Tag des Exports, wie der Bericht ihn zeigt. Die Spalten:
+
+`Objekt;Einheit;Zimmer;Art;Fläche (m²);Stand;Mieter;Kaltmiete (EUR);Hinweis`
+
+`Einheit` ist die Wohnung, `Zimmer` nur bei Zimmern gefüllt. `Stand` ist `vermietet`, `frei`, `selbst genutzt`,
+`über die Zimmer vermietet` (eine Wohnung, deren Zimmer einzeln vermietet sind) oder `mit der Wohnung vermietet`
+(ein Zimmer der als Ganzes vermieteten Wohnung). `Mieter` und `Kaltmiete (EUR)` nennen heute laufende
+Mietverhältnisse. Die Datei heißt `Belegung-<Objekt, Alle-Objekte oder 3-Objekte>-<JJJJ-MM-TT>.csv`, mit denselben
+Zusätzen `-gefiltert` und `-unvollständig`. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige
+und nicht Teil der Zusage.
 
 ### Leerstand und Mietausfall als CSV (Seite „Berichte“, „Leerstand und Mietausfall“, „Als CSV exportieren“)
 
