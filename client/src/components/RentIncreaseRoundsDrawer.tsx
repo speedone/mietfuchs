@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ROUND_NAME_MAX_LENGTH } from '../../../shared/rentIncreaseGroup.ts'
 import { foldSearch } from '../../../shared/search.ts'
+import { cleanFeature } from '../../../shared/unitFeatures.ts'
 import type { RentIncreaseRoundChange, RentIncreaseRounds } from '../../../shared/types.ts'
 import { api, errorText, fmtDate, fmtEuro } from '../api'
 import { toggleFile } from '../inboxSelection'
@@ -61,7 +62,7 @@ export default function RentIncreaseRoundsDrawer({ roundId, onRound, onOpen, onC
   const view = useTableView({ id: 'mieterhoehungRunde', rows, spec })
 
   const [query, setQuery] = useState('')
-  const [done, setDone] = useState<UndoableRun | null>(null)
+  const [done, setDone] = useState<{ run: UndoableRun; back: string | null } | null>(null)
   const result = useRef<HTMLDivElement>(null)
   // Der Knopf, der den Fokus hatte, ist nach dem Schritt weg
   useEffect(() => { if (done !== null) result.current?.focus() }, [done])
@@ -73,6 +74,19 @@ export default function RentIncreaseRoundsDrawer({ roundId, onRound, onOpen, onC
     field?.focus()
     if (mode === 'rename') field?.select()
   }, [mode])
+  // Ohne Meldung zu (abgebrochen oder nichts geändert): zurück an den Knopf, der das Formular geöffnet hat, erst nach dem
+  // Lauf, denn bis dahin sind die Knöpfe gesperrt. Fehlt er, bleibt der Fokus im Fenster.
+  const body = useRef<HTMLDivElement>(null)
+  const closed = useRef<Edit['mode'] | null>(null)
+  useEffect(() => {
+    if (mode !== undefined || saving.busy || closed.current === null) return
+    const button = body.current?.querySelector<HTMLElement>(`[data-edit="${closed.current}"]`)
+    closed.current = null
+    ;(button ?? body.current)?.focus()
+  }, [mode, saving.busy])
+  const cancel = () => { closed.current = edit?.mode ?? null; start(null) }
+  // Mit der Meldung verschwindet ihr Knopf unter dem Fokus
+  const dismiss = () => { setDone(null); body.current?.focus() }
   // Was beim Schließen verloren ginge: ein leeres Formular ist keine Änderung, und nach dem Speichern ist nichts mehr offen
   const unsaved = edit === null || (edit.mode === 'rename' ? edit.name === round?.name : edit.ids.length === 0 && (edit.mode === 'assign' || edit.name === '')) ? null : edit
   const start = (next: Edit | null) => { errors.clear(); setQuery(''); setDone(null); setEdit(next) }
@@ -83,9 +97,10 @@ export default function RentIncreaseRoundsDrawer({ roundId, onRound, onOpen, onC
   async function change(run: () => Promise<RentIncreaseRoundChange>, text: (r: RentIncreaseRoundChange) => string, field?: 'name') {
     try {
       const r = await run()
-      start(null)
+      // Ohne `groupId` hat der Server nichts geschrieben, zurückzunehmen gibt es dann nichts
+      if (r.groupId === null) cancel()
+      else { start(null); setDone({ run: { groupId: r.groupId, text: text(r) }, back: id }) }
       if (r.id !== id) choose(r.id)
-      if (r.groupId !== null) setDone({ groupId: r.groupId, text: text(r) })
       await reload()
     } catch (e) {
       errors.show(errorText(e), field)
@@ -94,7 +109,7 @@ export default function RentIncreaseRoundsDrawer({ roundId, onRound, onOpen, onC
   async function submit() {
     if (edit === null || (id === null && edit.mode !== 'new')) return
     errors.clear()
-    if (edit.mode !== 'assign' && edit.name.trim() === '') { errors.show('Bitte geben Sie der Runde einen Namen.', 'name'); return }
+    if (edit.mode !== 'assign' && cleanFeature(edit.name) === '') { errors.show('Bitte geben Sie der Runde einen Namen.', 'name'); return }
     if (edit.mode !== 'rename' && edit.ids.length === 0) { errors.show('Haken Sie mindestens ein Schreiben an.'); return }
     if (edit.mode === 'rename') await change(() => send(`/${id}`, 'PUT', { name: edit.name }), (r) => `Die Runde heißt jetzt „${r.name}“.`, 'name')
     else if (edit.mode === 'assign') await change(() => send(`/${id}/letters`, 'POST', { add: edit.ids }), (r) => `${lettersText(r.count)} der Runde „${r.name}“ zugeordnet.`)
@@ -149,16 +164,16 @@ export default function RentIncreaseRoundsDrawer({ roundId, onRound, onOpen, onC
         <button type="button" className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>
           {edit.mode === 'rename' ? 'Speichern' : edit.mode === 'assign' ? `${lettersText(edit.ids.length)} zuordnen` : `Runde aus ${lettersText(edit.ids.length)} bilden`}
         </button>
-        <button type="button" className="btn secondary" disabled={saving.busy} onClick={() => { if (round === null) onClose(); else start(null) }}>Abbrechen</button>
+        <button type="button" className="btn secondary" disabled={saving.busy} onClick={() => { if (round === null) onClose(); else cancel() }}>Abbrechen</button>
       </div>
     </div>
   )
 
   const row = (r: RoundRow) => (
     <tr key={r.id} {...view.rowProps(r.id)}>
+      <td data-label="Mieter">{r.tenantName}</td>
       {several && <td data-label="Objekt">{r.propertyName}</td>}
       <td data-label="Wohnung">{r.unitName}</td>
-      <td data-label="Mieter">{r.tenantName}</td>
       <td data-label="Stand" className="whitespace-normal">
         <strong>{r.statusLabel}</strong>
         {r.notes.map((n) => <div key={n} className="muted cell-sub">{n}</div>)}
@@ -182,11 +197,12 @@ export default function RentIncreaseRoundsDrawer({ roundId, onRound, onOpen, onC
 
   return (
     <Drawer open title="Runden der Mieterhöhung" subtitle="Alle Objekte, Stand heute." width={1180} cancelLabel="Schließen" {...(edit === null ? { hint: 'Esc schließt' } : {})} onClose={onClose} value={unsaved} busy={saving.busy} errors={errors} onSubmit={() => void saving.run(submit)}>
+      <div ref={body} tabIndex={-1} role="group" aria-label="Runde der Mieterhöhung" className="outline-none">
       <LoadGate state={state} retry={retry} what="die Runden der Mieterhöhung">
         <div className="stack">
           {done !== null && (
             <div ref={result} tabIndex={-1} className="outline-none">
-              <UndoRun key={done.groupId} run={done} onClose={() => setDone(null)} onUndone={async () => { setDone(null); await reload() }} />
+              <UndoRun key={done.run.groupId} run={done.run} onClose={dismiss} onUndone={async () => { dismiss(); await reload(); choose(done.back) }} />
             </div>
           )}
           {data !== null && round === null && edit !== null && (
@@ -211,9 +227,9 @@ export default function RentIncreaseRoundsDrawer({ roundId, onRound, onOpen, onC
               </div>
               {edit === null ? (
                 <div className="flex gap-2 flex-wrap items-center no-print">
-                  <button type="button" className="btn secondary" disabled={saving.busy} onClick={() => start({ mode: 'rename', name: round.name })}>Runde umbenennen …</button>
-                  <button type="button" className="btn secondary" disabled={saving.busy} onClick={() => start({ mode: 'assign', ids: [] })}>Schreiben zuordnen …</button>
-                  <button type="button" className="btn secondary" disabled={saving.busy} onClick={() => start({ mode: 'new', name: '', ids: [] })}>Neue Runde …</button>
+                  <button type="button" className="btn secondary" disabled={saving.busy} data-edit="rename" onClick={() => start({ mode: 'rename', name: round.name })}>Runde umbenennen …</button>
+                  <button type="button" className="btn secondary" disabled={saving.busy} data-edit="assign" onClick={() => start({ mode: 'assign', ids: [] })}>Schreiben zuordnen …</button>
+                  <button type="button" className="btn secondary" disabled={saving.busy} data-edit="new" onClick={() => start({ mode: 'new', name: '', ids: [] })}>Neue Runde …</button>
                   <button type="button" className="btn ghost danger-ghost ml-auto" disabled={saving.busy} onClick={() => void saving.run(dissolve)}>Runde auflösen …</button>
                 </div>
               ) : (
@@ -226,9 +242,9 @@ export default function RentIncreaseRoundsDrawer({ roundId, onRound, onOpen, onC
                 <Table className="stacked" aria-label="Schreiben der Runde">
                   <thead>
                     <tr>
+                      <SortHeader view={view} column="tenant">Mieter</SortHeader>
                       {several && <SortHeader view={view} column="property">Objekt</SortHeader>}
                       <SortHeader view={view} column="unit">Wohnung</SortHeader>
-                      <SortHeader view={view} column="tenant">Mieter</SortHeader>
                       <SortHeader view={view} column="status">Stand</SortHeader>
                       <SortHeader view={view} column="before" className="num">Bisherige Miete</SortHeader>
                       <SortHeader view={view} column="wanted" className="num">Verlangte Miete</SortHeader>
@@ -245,6 +261,7 @@ export default function RentIncreaseRoundsDrawer({ roundId, onRound, onOpen, onC
           )}
         </div>
       </LoadGate>
+      </div>
     </Drawer>
   )
 }

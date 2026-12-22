@@ -199,7 +199,7 @@ export function roundLetters(stock: { properties: readonly Property[]; units: re
       fromCents: x.fromCents, toCents: x.toCents, status: x.status, agreedCents: x.agreedCents, decidedOn: x.decidedOn,
       roundId: roundOf.get(x.id) ?? null, tenantName: t.tenantName, unitName: unit.name, propertyId: property.id, propertyName: property.name,
       tenancyEnd: t.end, archivedOn: property.archivedOn ?? null,
-      consent: consent ? { consentEndOnWorkday: consent.consentEndOnWorkday, suitEnd: consent.suitEnd } : null,
+      consent: consent ? { consentEnd: consent.consentEnd, consentEndOnWorkday: consent.consentEndOnWorkday, suitEnd: consent.suitEnd } : null,
     }]
   })
 }

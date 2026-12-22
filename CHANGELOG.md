@@ -12,9 +12,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   „Mieterhöhung Dezember 2026“. „Runden ansehen …“ unter „Mieterhöhungen im Überblick“ zeigt je Mieter die bisherige, verlangte und
   vereinbarte Miete, Zugang und Stand, auch für inzwischen Ausgezogene, und darüber, wie viele zugestimmt haben, wie viele offen
   sind und welcher Mehrbetrag im Monat vereinbart ist, zum Drucken und als CSV-Datei. Sie können die Runde umbenennen, ältere und
-  einzelne Schreiben zuordnen oder herausnehmen und sie auflösen, jeweils mit „Rückgängig“; ein Schreiben löscht das nie. Haben Sie schon Schreiben, aber noch keine
-  Runde, bilden Sie die erste mit „Schreiben zu einer Runde zusammenfassen …“ an derselben Stelle. Den
-  Überblick filtern und gruppieren Sie auch nach Runden, seine CSV-Datei nennt sie in der letzten Spalte `Runde`. Wer einzeln
+  einzelne Schreiben zuordnen oder herausnehmen und sie auflösen, jeweils mit „Rückgängig“; ein Schreiben löscht das nie. Haben Sie schon
+  mindestens zwei Schreiben, aber noch keine Runde, bilden Sie die erste an derselben Stelle mit „Schreiben zu einer Runde
+  zusammenfassen …“. Den Überblick filtern und gruppieren Sie auch nach Runden, seine CSV-Datei nennt sie in der letzten Spalte `Runde`. Wer einzeln
   erhöht, für den ändert sich nichts ([#1154](https://github.com/speedone/mietfuchs/issues/1154)).
 - Merkmale der Wohnung: Tragen Sie an einer Wohnung kurze Begriffe ein, etwa „Balkon“, „Badewanne“ oder „Einbauküche“, und finden
   Sie damit in der Liste „Wohnungen“ alle, die etwas Bestimmtes haben. Beim Tippen schlägt Mietfuchs die schon benutzten Begriffe
@@ -185,6 +185,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Geändert
 
+- Mieterhöhung: „Antwort eintragen“ im Cockpit springt im Fenster „Mieterhöhung“ gleich zu dem Schreiben, um das es geht, statt
+  zum leeren Formular darüber. Ist die Zustimmungsfrist vorbei, steht das am Schreiben, mit dem letzten Tag für eine Klage
+  ([#1154](https://github.com/speedone/mietfuchs/issues/1154)).
 - Mietkonto: Oben stehen jetzt, wer im Rückstand ist, und die Mietkonten je Mieter; „Nachzahlungen und Guthaben aus
   Abrechnungen“ folgt darunter. „Alle öffnen“ und „Alle schließen“ stehen direkt über den Karten, die Erklärung der Farben
   ist zugeklappt ([#1139](https://github.com/speedone/mietfuchs/issues/1139)).

@@ -14,7 +14,7 @@ const letter = (id: string, over: Partial<RentIncreaseRoundLetter> = {}): RentIn
 const LETTERS = [
   letter('1', { status: 'agreed', decidedOn: '2027-01-10' }),
   letter('2', { status: 'partial', agreedCents: 52000, tenancyEnd: '2027-04-30' }),
-  letter('3', { consent: { consentEndOnWorkday: '2027-02-28', suitEnd: '2027-05-31' } }),
+  letter('3', { consent: { consentEnd: '2027-02-28', consentEndOnWorkday: '2027-03-01', suitEnd: '2027-05-31' } }),
   letter('4', { status: 'draft', receivedOn: null }),
   letter('5', { status: 'refused' }),
   letter('6', { status: 'withdrawn' }),
@@ -37,8 +37,19 @@ test('Zeilen: vereinbart ist nur, was zugestimmt ist; eine Ablehnung hat keine n
   expect(rows[2]?.notes).toEqual(['Zustimmungsfrist am 28.02.2027 abgelaufen, Klage möglich bis 31.05.2027'])
   expect(rows[6]?.notes).toEqual(['Indexmiete: wirkt ohne Zustimmung, 15,00 € mehr im Monat', 'Objekt archiviert zum 01.04.2027'])
   const at = (today: string) => roundRows(LETTERS, 'r', today)[2]?.notes
-  expect(at('2027-02-28')).toEqual(['Zustimmungsfrist bis 28.02.2027'])
+  // Während der Frist der verschobene Werktag, danach das Monatsende, wie in „Demnächst fällig“
+  expect(at('2027-03-01')).toEqual(['Zustimmungsfrist bis 01.03.2027'])
+  expect(at('2027-03-02')).toEqual(['Zustimmungsfrist am 28.02.2027 abgelaufen, Klage möglich bis 31.05.2027'])
+  expect(at('2027-05-31')).toEqual(['Zustimmungsfrist am 28.02.2027 abgelaufen, Klage möglich bis 31.05.2027'])
   expect(at('2027-06-01')).toEqual(['Klagefrist am 31.05.2027 abgelaufen'])
+})
+
+test('Beendet ist ein Mietverhältnis erst nach seinem letzten Tag, ein archiviertes Objekt zählt dazu', () => {
+  const over = (o: Partial<RentIncreaseRoundLetter>) => roundRows([letter('1', { status: 'agreed', ...o })], 'r', TODAY)[0]
+  expect(over({ tenancyEnd: TODAY })).toMatchObject({ over: false, notes: ['Auszug zum 10.05.2027'] })
+  expect(over({ tenancyEnd: '2027-05-09' })).toMatchObject({ over: true, notes: ['Ausgezogen zum 09.05.2027'] })
+  expect(over({ archivedOn: '2027-04-01' })?.over).toBe(true)
+  expect(over({})?.over).toBe(false)
 })
 
 test('Zusammenfassung: zugestimmt, offen, vereinbarter Mehrbetrag; Indexmiete getrennt, Beendetes genannt', () => {
@@ -56,7 +67,7 @@ test('Blatt, Datei und Zusammenfassung nennen denselben Mehrbetrag; Objekt nur b
   const view = { spec, state: EMPTY_TABLE_STATE, result: applyTable(rows, spec, EMPTY_TABLE_STATE) }
   const plan = plain(listPlan(view))
   expect(plan.total).toBe('Vereinbarter Mehrbetrag 80,00 €')
-  expect(plan.columns.map((c) => c.label)).toEqual(['Objekt', 'Wohnung', 'Mieter', 'Stand', 'Bisherige Miete', 'Verlangte Miete', 'Vereinbarte Miete', 'Mehrbetrag', 'Zugang', 'Neue Miete ab', 'Hinweis'])
+  expect(plan.columns.map((c) => c.label)).toEqual(['Mieter', 'Objekt', 'Wohnung', 'Stand', 'Bisherige Miete', 'Verlangte Miete', 'Vereinbarte Miete', 'Mehrbetrag', 'Zugang', 'Neue Miete ab', 'Hinweis'])
   const csv = plain(listCsv(view)).split('\r\n')
   expect(csv).toHaveLength(9)
   expect(csv[2]).toContain('Teilweise zugestimmt;500,00;560,00;520,00;20,00;22.12.2026;März 2027')

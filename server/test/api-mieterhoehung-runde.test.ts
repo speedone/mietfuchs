@@ -5,14 +5,16 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import type { Property, RentIncreaseGroupPlan, RentIncreaseOverview, RentIncreaseRound, RentIncreaseRounds, RentIncreaseView, Tenancy, Unit } from '../../shared/types.ts'
+import { roundLetters } from '../src/rentIncreaseOverview.ts'
 import { archive, databaseOfV080, errorFrom, jsonOf, postJson, putJson, restore, startServerIn, type Server } from '../testing/api.ts'
 import { journalOf, newest, revert } from '../testing/revert.ts'
 
 const CONFIRMED = { allStepsEntered: true, residential: true, noThirdPartyFunds: true }
 const COMPARABLES = [1, 2, 3].map((i) => ({ address: `Vergleichsweg ${i}`, location: 'EG', areaM2: 60, centsPerM2: 1100 }))
 type Created = { created: RentIncreaseView[]; round: RentIncreaseRound }
-type World = { s: Server; a: Property; b: Property; tenants: { t: Tenancy; p: Property; u: Unit }[]; group: (members: number[]) => Promise<Created>; single: (i: number) => Promise<RentIncreaseView>; rounds: () => Promise<RentIncreaseRounds> }
+type World = { s: Server; stored: () => number; a: Property; b: Property; tenants: { t: Tenancy; p: Property; u: Unit }[]; group: (members: number[]) => Promise<Created>; single: (i: number) => Promise<RentIncreaseView>; rounds: () => Promise<RentIncreaseRounds> }
 
 async function withWorld(run: (w: World) => Promise<void>): Promise<void> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
@@ -37,6 +39,11 @@ async function withWorld(run: (w: World) => Promise<void>): Promise<void> {
     const at = (i: number) => tenants[i] ?? assert.fail('Mieter fehlt')
     await run({
       s, a, b, tenants,
+      // Zeilen in der Tabelle: Eine leere Runde liest niemand, sie soll aber auch nicht liegen bleiben
+      stored: () => {
+        const db = new DatabaseSync(path.join(dataDir, 'mietfuchs.sqlite'), { readOnly: true })
+        try { return Number(db.prepare('SELECT count(*) AS n FROM rent_increase_rounds').get()?.n) } finally { db.close() }
+      },
       rounds: () => s.api<RentIncreaseRounds>('/api/rent-increase-rounds'),
       group: async (list) => {
         const shared = { receivedOn: null, ...CONFIRMED, rentCaps: {}, comparisonCentsPerM2: 1100 }
@@ -101,8 +108,13 @@ test('Runde: Stand, Beträge und Fristen kommen aus dem Schreiben; Ausgezogene, 
     const [x, y] = [created[0] ?? assert.fail(), created[1] ?? assert.fail()]
     const sent = await jsonOf<RentIncreaseView>(await postJson(s, `/api/rent-increases/${x.id}/send`, { receivedOn: '2026-12-20', token: x.token }))
     const letter = async (id: string) => (await rounds()).letters.find((l) => l.id === id) ?? assert.fail('Schreiben fehlt')
-    assert.deepEqual((await letter(x.id)).consent, { consentEndOnWorkday: sent.basis.sentPlan?.consent?.consentEndOnWorkday, suitEnd: sent.basis.sentPlan?.consent?.suitEnd })
+    const consent = sent.basis.sentPlan?.consent ?? assert.fail('Frist fehlt')
+    assert.deepEqual((await letter(x.id)).consent, { consentEnd: consent.consentEnd, consentEndOnWorkday: consent.consentEndOnWorkday, suitEnd: consent.suitEnd })
     assert.equal((await letter(y.id)).consent, null, 'ein Entwurf hat keine Frist')
+    // Es gilt die versandte Fassung, nicht der Entwurf (über die Route sind beide gleich, der Versand verlangt es)
+    const later = { ...sent, basis: { ...sent.basis, sentPlan: { ...(sent.basis.sentPlan ?? assert.fail()), consent: { ...consent, consentEnd: '2027-03-31' } } } }
+    const [own] = tenants
+    assert.equal(roundLetters({ properties: [a], units: own ? [own.u] : [], tenancies: own ? [own.t] : [] }, [later], new Map())[0]?.consent?.consentEnd, '2027-03-31')
     const partial = await postJson(s, `/api/rent-increases/${x.id}/status`, { status: 'partial', agreedCents: 52000, decidedOn: '2026-12-20', token: sent.token })
     assert.equal(partial.status, 200, await partial.clone().text())
     const l = await letter(x.id)
@@ -119,6 +131,29 @@ test('Runde: Stand, Beträge und Fristen kommen aus dem Schreiben; Ausgezogene, 
     const after = await rounds()
     assert.deepEqual(inRound(after, round.id), ['Anna Roth', 'Ben Kurz', 'Cem Ay'])
     assert.equal(after.letters.find((q) => q.id === y.id)?.archivedOn, '2026-12-01')
+  })
+})
+
+test('Runde: ohne Änderung keine Nummer für „Rückgängig“; unsichtbare Zeichen im Namen fallen weg; leer bleibt keine Zeile liegen', async () => {
+  await withWorld(async ({ s, stored, group, rounds }) => {
+    type Change = { id: string | null; name: string; count: number; groupId: number | null }
+    const { created, round } = await group([0, 1])
+    const url = `/api/rent-increase-rounds/${round.id}`
+    const before = (await journalOf(s)).length
+    for (const res of [await putJson(s, url, { name: round.name }), await putJson(s, url, { name: ` ${round.name}\u200B ` }), await postJson(s, `${url}/letters`, { add: [created[0]?.id] }), await postJson(s, `${url}/letters`, { remove: ['gibt-es-nicht'] })]) {
+      assert.equal(res.status, 200, await res.clone().text())
+      const change = await jsonOf<Change>(res)
+      assert.deepEqual([change.name, change.groupId], [round.name, null])
+    }
+    assert.equal((await journalOf(s)).length, before)
+    assert.equal((await putJson(s, url, { name: '\u200B\u00AD' })).status, 400)
+    assert.equal((await postJson(s, '/api/rent-increase-rounds', { name: `Mieterhöhung\u00AD Dezember 2026`, increaseIds: [created[0]?.id] })).status, 409)
+    // Alle Schreiben wechseln: Die alte Runde ist weg, nicht nur unsichtbar
+    assert.equal((await postJson(s, '/api/rent-increase-rounds', { name: 'Neu', increaseIds: created.map((x) => x.id) })).status, 201)
+    assert.deepEqual((await rounds()).rounds.map((r) => r.name), ['Neu'])
+    assert.equal(stored(), 1)
+    for (const x of created) assert.equal((await del(s, `/api/rent-increases/${x.id}`, { token: x.token })).status, 200)
+    assert.equal(stored(), 0)
   })
 })
 

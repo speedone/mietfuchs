@@ -182,7 +182,7 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
     case 'rentConsent': {
       const received = fmtDate(item.receivedOn)
       const suitEnd = fmtDate(item.suitEnd)
-      const action = rentIncreaseAction('Antwort eintragen', item.tenancyId)
+      const action = rentIncreaseAction('Antwort eintragen', item.tenancyId, item.increaseId)
       if (item.stage === 'running') {
         // Bis zum nach § 193 BGB verschobenen Werktag (Durchsicht S4), wie die Stufe auf dem Server.
         const shifted = item.consentEndOnWorkday !== item.consentEnd
@@ -327,7 +327,7 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
 }
 
 // Das Seitenfenster „Mieterhöhung“ des Mietverhältnisses in den Stammdaten.
-const rentIncreaseAction = (label: string, tenancyId: string): UpcomingAction => ({ label, tab: 'stammdaten', focus: { kind: 'rentIncrease', tenancyId } })
+const rentIncreaseAction = (label: string, tenancyId: string, increaseId?: string): UpcomingAction => ({ label, tab: 'stammdaten', focus: { kind: 'rentIncrease', tenancyId, ...(increaseId !== undefined ? { increaseId } : {}) } })
 
 const doneAction = (ids: string[]): UpcomingAction => ({ label: 'Erledigt eintragen', tab: 'wartung', focus: { kind: 'dutyDone', ids } })
 

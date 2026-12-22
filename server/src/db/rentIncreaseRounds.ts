@@ -6,6 +6,7 @@ import { eq, inArray } from 'drizzle-orm'
 import { randomUUID } from 'node:crypto'
 import { monthName } from '../../../shared/monthlyInfo.ts'
 import { ROUND_NAME_MAX_LENGTH } from '../../../shared/rentIncreaseGroup.ts'
+import { cleanFeature } from '../../../shared/unitFeatures.ts'
 import type { RentIncreaseRound, RentIncreaseRoundChange } from '../../../shared/types.ts'
 import { compareText } from '../apportion.ts'
 import type { Executor } from './client.ts'
@@ -33,7 +34,8 @@ export async function readRentIncreaseRounds(db: Executor): Promise<RoundsOfLett
   return { rounds: rows.filter((r) => used.has(r.id)).reverse().sort((a, b) => compareText(b.createdOn, a.createdOn)), roundOf }
 }
 
-const cleanName = (v: unknown): string => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : '')
+// Wie bei den Merkmalen: Unsichtbare Zeichen ergäben zwei gleich aussehende Namen oder einen, den niemand sieht
+const cleanName = (v: unknown): string => (typeof v === 'string' ? cleanFeature(v) : '')
 const nameKey = (name: string): string => name.toLowerCase()
 function nameOf(v: unknown, rounds: readonly RentIncreaseRound[], self: string | null): string {
   const name = cleanName(v)

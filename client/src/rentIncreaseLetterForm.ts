@@ -3,6 +3,7 @@
 // sperren. Geprüft wird mit derselben Funktion wie auf dem Server (shared/rentIncreaseLetter.ts); ihre Sätze stehen am Feld,
 // dessen Schlüssel der Pfad im Rumpf ist („survey.name“, „comparables.1.address“).
 import type { RentComparableCandidate, RentComparableUse, RentIncrease, RentIncreaseBasis, RentIncreaseDecision, RentIncreaseKind, RentIncreaseLetterInput, RentIncreasePlan, RentIncreaseStatus, RentJustification, RentQualifiedSurveyAnswer, Tenancy } from './types'
+import type { RentIncreaseConsent } from '../../shared/types.ts'
 import type { Checked, Problem } from './formProblems'
 import { fmtDate, fmtEuro, parseEuro } from './api'
 import { parseNumberDe } from './numbers'
@@ -358,6 +359,14 @@ export function senderNote(frozen: { name: string; address: string }, current: {
   if (same(frozen.name, current.landlordName) && same(frozen.address, current.landlordAddress)) return null
   const show = (name: string, address: string) => `„${name.trim() || 'ohne Namen'}“${address.trim() !== '' ? ` (${address.trim()})` : ''}`
   return `Das Schreiben nennt als Absender ${show(frozen.name, frozen.address)}, heute stünde dort ${show(current.landlordName, current.landlordAddress)}. Ein Nachdruck bleibt beim Absender des Schreibens. Prüfen Sie, ob das Verlangen noch vom richtigen Vermieter ausgeht; sonst nehmen Sie es zurück und legen ein neues an.`
+}
+
+// Wie weit die Zustimmungsfrist eines versandten Verlangens ist: dieselben drei Abschnitte wie „Demnächst fällig“ (`stage`).
+// Solange sie läuft, zählt der nach § 193 BGB verschobene Werktag; abgelaufen ist sie zum Monatsende (`consentEnd`).
+export function consentNote(c: Pick<RentIncreaseConsent, 'consentEnd' | 'consentEndOnWorkday' | 'suitEnd'>, today: string): string {
+  if (today <= c.consentEndOnWorkday) return `Zustimmungsfrist bis ${fmtDate(c.consentEndOnWorkday)}`
+  if (today <= c.suitEnd) return `Zustimmungsfrist am ${fmtDate(c.consentEnd)} abgelaufen, Klage möglich bis ${fmtDate(c.suitEnd)}`
+  return `Klagefrist am ${fmtDate(c.suitEnd)} abgelaufen`
 }
 
 export const RENT_INCREASE_STATUS_LABELS: Record<RentIncreaseStatus, string> = {

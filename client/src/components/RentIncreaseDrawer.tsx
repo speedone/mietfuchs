@@ -8,7 +8,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import type { Property, RentComparableOffer, RentComparableUse, RentIncreaseDecision, RentIncreaseKind, RentIncreasePlan, RentIncreasePlanView as PlanWithToken, RentIncreaseView, Settings, Tenancy, Unit } from '../types'
 import { api, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { localToday } from '../periodForm'
-import { BREAKDOWN_HINT, breakdownLabel, editComparable, COMPARABLES_EQUIPMENT_HINT, comparableUseNote, draftFrozenNote, COMPARABLES_RENT_HINT, earliestReceivedText, COMPARABLES_STOCK_HINT, comparableUnitOptions, takeComparable, DECISION_LABELS, extraParagraphHint, PAPER_BROWSER_NOTE, PARTIES_HINT, RENT_INCREASE_STATUS_LABELS, SEVERAL_LANDLORDS_LABEL, comparablesSourceLine, comparisonFromComparables, decisionQuestion, draftUnavailable, followComparables, followPlanRange, justificationOptions, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, sendQuestion, senderNote, undoStep, UNDO_INTRO, type RentLetterValue, type RentSurveyValue } from '../rentIncreaseLetterForm'
+import { BREAKDOWN_HINT, breakdownLabel, editComparable, COMPARABLES_EQUIPMENT_HINT, comparableUseNote, draftFrozenNote, COMPARABLES_RENT_HINT, earliestReceivedText, COMPARABLES_STOCK_HINT, comparableUnitOptions, takeComparable, DECISION_LABELS, extraParagraphHint, PAPER_BROWSER_NOTE, PARTIES_HINT, consentNote, RENT_INCREASE_STATUS_LABELS, SEVERAL_LANDLORDS_LABEL, comparablesSourceLine, comparisonFromComparables, decisionQuestion, draftUnavailable, followComparables, followPlanRange, justificationOptions, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, sendQuestion, senderNote, undoStep, UNDO_INTRO, type RentLetterValue, type RentSurveyValue } from '../rentIncreaseLetterForm'
 import { SENDER_MISSING_DRAFT, SENDER_ON_PAPER_ONLY, rentIncreaseBasisProblem, rentSenderWarning } from '../../../shared/rentIncreaseLetter.ts'
 import { asLetterDesigns, browserLinesNote, canPagePaper, logoPrintNote, pageEdges, printDesign, type LogoSpace } from '../letterDesignView'
 import { withProperty } from '../property'
@@ -53,7 +53,7 @@ const NOT_CALCULATED = 'Mit den geänderten Angaben gibt es noch keine Rechnung;
 // `startKind`: die Vorgabe der Art beim Öffnen; beim Wiederöffnen folgt eine unveränderte Art der neuen Art der Miete (`keptValue`).
 export type RentIncreaseKept = { value: RentIncreaseValue; letter: RentLetterValue; startKind: RentIncreaseKind }
 
-export default function RentIncreaseDrawer({ tenancy, unit, units = [], property, settings = null, onClose, onChanged, onEditTenancy, initial }: {
+export default function RentIncreaseDrawer({ tenancy, unit, units = [], property, settings = null, onClose, onChanged, onEditTenancy, initial, jumpTo = null }: {
   tenancy: Tenancy
   unit: Unit | undefined
   // Durchsicht M1: die Einheiten des Objekts, damit ein Zimmer die Anschrift seiner Wohnung bekommt
@@ -71,6 +71,9 @@ export default function RentIncreaseDrawer({ tenancy, unit, units = [], property
   onEditTenancy?: (kept: RentIncreaseKept, field: RentTenancyField) => void
   // Die beim Sprung mitgenommenen Eingaben, zurück aus dem Mietverhältnis (#793). Sie gelten als ungespeichert.
   initial?: RentIncreaseKept | null
+  // #1154: das Schreiben, um das es geht („Öffnen“ in der Runde, „Antwort eintragen“ im Cockpit). Es liegt weit unter dem
+  // leeren Formular; sobald die Liste da ist, springt das Fenster einmal dorthin.
+  jumpTo?: string | null
 }) {
   // Der Stand eines frischen Fensters; mit mitgenommenen Eingaben weicht der gezeigte davon ab, und „Schließen“ fragt.
   const [opened] = useState<RentIncreaseKept>(() => {
@@ -197,6 +200,28 @@ export default function RentIncreaseDrawer({ tenancy, unit, units = [], property
     api<RentIncreaseView[]>(withProperty(`/api/tenancies/${tenancy.id}/rent-increases`, propertyId)).then(setIncreases).catch((e: unknown) => toast(errorText(e), 'error'))
   }, [tenancy.id, propertyId])
   useEffect(loadIncreases, [loadIncreases])
+  const list = useRef<HTMLElement>(null)
+  // Rechnung und Formular darüber laden nach und schöben das Schreiben wieder aus dem Bild: Es bleibt oben stehen, bis der
+  // Nutzer selbst etwas tut. Gerollt wird nur der Körper, `scrollIntoView` schob auch den Dialog weg (leeres Fenster).
+  const jumpDone = useRef(jumpTo === null)
+  useEffect(() => {
+    if (jumpDone.current || increases === null) return
+    const target = [...(list.current?.querySelectorAll<HTMLElement>('[data-increase]') ?? [])].find((e) => e.dataset.increase === jumpTo)
+    const box = target?.closest('.drawer-body')
+    if (!target || !box) return
+    target.focus({ preventScroll: true })
+    const align = () => { if (!jumpDone.current) box.scrollTop += target.getBoundingClientRect().top - box.getBoundingClientRect().top - 16 }
+    align()
+    const stop = () => { jumpDone.current = true }
+    const events = ['pointerdown', 'wheel', 'touchstart', 'keydown'] as const
+    for (const e of events) window.addEventListener(e, stop, { capture: true, passive: true })
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(align)
+    for (const child of box.children) observer?.observe(child)
+    return () => {
+      observer?.disconnect()
+      for (const e of events) window.removeEventListener(e, stop, { capture: true })
+    }
+  }, [increases, jumpTo])
 
   // Die heute geltende Stufe, nach dem Tag des Servers, solange keiner bekannt ist nach dem des Rechners (Durchsicht S4).
   const todayMonth = (serverToday ?? todayIso()).slice(0, 7)
@@ -530,7 +555,7 @@ export default function RentIncreaseDrawer({ tenancy, unit, units = [], property
           )} />
       )}
 
-      <section aria-label="Verlangen und Erklärungen" className="grid gap-2">
+      <section ref={list} aria-label="Verlangen und Erklärungen" className="grid gap-2">
         <h3>Verlangen und Erklärungen</h3>
         {increases === null && <p className="muted">Mietfuchs lädt …</p>}
         {increases?.length === 0 && <p className="muted">Für dieses Mietverhältnis ist noch kein Schreiben angelegt.</p>}
@@ -539,7 +564,7 @@ export default function RentIncreaseDrawer({ tenancy, unit, units = [], property
         {paperSkipped && (increases?.length ?? 0) > 0 && <NoticeBox level="info" title="Briefpapier druckt dieser Browser nicht">{PAPER_BROWSER_NOTE}</NoticeBox>}
         {logoNote && (increases?.length ?? 0) > 0 && <NoticeBox level="info" title={logoNote.title} action={logoNote.text} />}
         {increases?.map((x) => (
-          <IncreaseItem key={x.id} x={x} busy={busy} landlord={landlord} onPrint={(output) => void print(x, output)}
+          <IncreaseItem key={x.id} x={x} today={serverToday ?? todayIso()} busy={busy} landlord={landlord} onPrint={(output) => void print(x, output)}
             onSend={(receivedOn) => void saving.run(() => send(x, receivedOn))}
             onDecide={(decision, agreedCents, decidedOn) => void saving.run(() => decide(x, decision, agreedCents, decidedOn))}
             onDelete={() => void saving.run(() => remove(x))}
@@ -837,8 +862,9 @@ function LetterInputs({ kind, letter, setL, setLetter, errors, plan, sourceLine,
 
 // Ein Verlangen der Liste: Stand, Beträge, Fristen, Schreiben zum Ansehen und Drucken (aus `basis`), Versand mit Zugang,
 // Antwort des Mieters mit Tag und bei teilweiser Zustimmung dem Betrag.
-function IncreaseItem({ x, busy, landlord, onPrint, onSend, onDecide, onDelete, onUndo }: {
+function IncreaseItem({ x, today, busy, landlord, onPrint, onSend, onDecide, onDelete, onUndo }: {
   x: RentIncreaseView
+  today: string
   busy: boolean
   landlord: Pick<EffectiveLandlord, 'landlordName' | 'landlordAddress'> | null
   onPrint: (output: PrintOutput) => void
@@ -865,7 +891,7 @@ function IncreaseItem({ x, busy, landlord, onPrint, onSend, onDecide, onDelete, 
   const foreign = rentIncreaseBasisProblem(x.basis)
   if (foreign) {
     return (
-      <article className="card grid gap-2" aria-label={`Verlangen ab ${monthLabel(x.effectiveFrom)}`}>
+      <article data-increase={x.id} tabIndex={-1} className="card grid gap-2" aria-label={`Verlangen ab ${monthLabel(x.effectiveFrom)}`}>
         {head}
         <NoticeBox level="warning">{foreign}</NoticeBox>
         {x.status === 'draft' && <div className="flex gap-2"><button type="button" className="btn ghost danger-ghost ml-auto" disabled={busy} onClick={onDelete}>Entwurf löschen …</button></div>}
@@ -878,9 +904,9 @@ function IncreaseItem({ x, busy, landlord, onPrint, onSend, onDecide, onDelete, 
   const early = notYetNote(x)
   const otherSender = x.status !== 'withdrawn' ? senderNote(x.basis.sender, landlord) : null
   return (
-    <article className="card grid gap-2" aria-label={`${x.kind === 'index' ? 'Indexanpassung' : 'Verlangen'} ab ${monthLabel(x.effectiveFrom)}`}>
+    <article data-increase={x.id} tabIndex={-1} className="card grid gap-2" aria-label={`${x.kind === 'index' ? 'Indexanpassung' : 'Verlangen'} ab ${monthLabel(x.effectiveFrom)}`}>
       {head}
-      {x.status === 'sent' && x.kind === 'comparison' && consent && <p className="m-0">Zustimmungsfrist bis {fmtDate(consent.consentEndOnWorkday)}</p>}
+      {x.status === 'sent' && x.kind === 'comparison' && consent && <p className="m-0">{consentNote(consent, today)}</p>}
       {x.receivedOn && x.receivedOn !== plannedOn && x.kind === 'comparison' && (
         <p className="m-0 muted">Das Schreiben rechnet mit dem Zugang am {fmtDate(plannedOn)}; Ende der Zustimmungsfrist und Monat der neuen Miete sind beim tatsächlichen Zugang dieselben.</p>
       )}

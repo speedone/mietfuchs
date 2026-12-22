@@ -5,7 +5,7 @@ import { isArchived } from '../../shared/archive.ts'
 import { foldSearch } from '../../shared/search.ts'
 import { fmtDate, fmtEuro } from './api'
 import { monthLabel } from './monthText'
-import { RENT_INCREASE_STATUS_LABELS } from './rentIncreaseLetterForm'
+import { consentNote, RENT_INCREASE_STATUS_LABELS } from './rentIncreaseLetterForm'
 import { compareLabel, type TableFilter, type TableSpec } from './tableView'
 import type { RentIncreaseRound, RentIncreaseRoundLetter, RentIncreaseRounds } from '../../shared/types.ts'
 
@@ -31,15 +31,6 @@ const isIndexSent = (l: Pick<RentIncreaseRoundLetter, 'kind' | 'status'>): boole
 const isAgreed = (l: Pick<RentIncreaseRoundLetter, 'status'>): boolean => l.status === 'agreed' || l.status === 'partial'
 const isOpen = (l: Pick<RentIncreaseRoundLetter, 'kind' | 'status'>): boolean => l.status === 'draft' || (l.status === 'sent' && l.kind !== 'index')
 
-// Dieselben drei Abschnitte wie „Demnächst fällig“ (upcomingDeadlines.ts, `stage`)
-function deadline(l: RentIncreaseRoundLetter, today: string): string[] {
-  const c = l.consent
-  if (!c) return []
-  if (today <= c.consentEndOnWorkday) return [`Zustimmungsfrist bis ${fmtDate(c.consentEndOnWorkday)}`]
-  if (today <= c.suitEnd) return [`Zustimmungsfrist am ${fmtDate(c.consentEndOnWorkday)} abgelaufen, Klage möglich bis ${fmtDate(c.suitEnd)}`]
-  return [`Klagefrist am ${fmtDate(c.suitEnd)} abgelaufen`]
-}
-
 export function roundRows(letters: readonly RentIncreaseRoundLetter[], roundId: string, today: string): RoundRow[] {
   return letters.filter((l) => l.roundId === roundId).map((l) => {
     const agreedRentCents = l.status === 'agreed' ? l.toCents : l.status === 'partial' ? l.agreedCents : null
@@ -54,7 +45,7 @@ export function roundRows(letters: readonly RentIncreaseRoundLetter[], roundId: 
       from: l.status === 'refused' || l.status === 'withdrawn' ? null : l.effectiveFrom,
       over: ended || isArchived(l),
       notes: [
-        ...deadline(l, today),
+        ...(l.consent ? [consentNote(l.consent, today)] : []),
         ...(indexCents !== null ? [`Indexmiete: wirkt ohne Zustimmung, ${fmtEuro(indexCents)} mehr im Monat`] : l.kind === 'index' ? ['Indexmiete'] : []),
         ...(l.tenancyEnd !== null ? [`${ended ? 'Ausgezogen' : 'Auszug'} zum ${fmtDate(l.tenancyEnd)}`] : []),
         ...(isArchived(l) ? [`Objekt archiviert zum ${fmtDate(l.archivedOn ?? '')}`] : []),
@@ -99,9 +90,9 @@ export function roundSpec(rows: readonly RoundRow[]): TableSpec<RoundRow> {
     key: (r) => r.id,
     text: (r) => [r.tenantName, r.unitName, r.propertyName].join(' '),
     columns: [
+      { id: 'tenant', label: 'Mieter', value: (r) => r.tenantName },
       ...(several ? [{ id: 'property', label: 'Objekt', value: (r: RoundRow) => r.propertyName, then: (r: RoundRow) => r.unitName }] : []),
       { id: 'unit', label: 'Wohnung', value: (r) => r.unitName },
-      { id: 'tenant', label: 'Mieter', value: (r) => r.tenantName },
       { id: 'status', label: 'Stand', value: (r) => STATUS_ORDER[r.status], then: (r) => r.tenantName, show: (r) => r.statusLabel },
       { id: 'before', label: 'Bisherige Miete', value: (r) => r.fromCents, format: 'cents' },
       { id: 'wanted', label: 'Verlangte Miete', value: (r) => r.toCents, format: 'cents' },

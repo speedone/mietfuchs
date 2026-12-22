@@ -14,6 +14,7 @@ const letter = (id: string, over: Partial<RentIncreaseRoundLetter> = {}): RentIn
 })
 let data: RentIncreaseRounds
 let sent: { url: string; method: string; body: unknown }[] = []
+let undone: RentIncreaseRounds
 let answer: { status: number; body: unknown }
 const opened = vi.fn()
 const changedRound = vi.fn()
@@ -31,6 +32,8 @@ beforeEach(() => {
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
     if ((init?.method ?? 'GET') === 'GET') return json(url.startsWith('/api/rent-increase-rounds') ? data : [])
     sent.push({ url: url.split('?')[0] ?? url, method: init?.method ?? '', body: init?.body ? JSON.parse(String(init.body)) as unknown : null })
+    if (url.endsWith('/revert/preview')) return json({ kind: 'journal', mode: 'including', entry: { id: 7, firstId: 7, at: '2026-12-22T10:00:00Z', title: 'Runde aufgelöst' }, startId: 7, entries: [{ id: 7, at: '2026-12-22T10:00:00Z', title: 'Runde aufgelöst', rows: 2, reverted: false }], changes: 2, refusals: [], files: { restore: 0, trash: 0 }, notes: [], frozen: [], token: 'v' })
+    if (url.endsWith('/revert')) { data = undone; return json({}) }
     return json(answer.body, answer.status)
   })
 })
@@ -150,4 +153,41 @@ test('ohne Runde führt das Fenster gleich zum Bilden der ersten; Abbrechen füh
   closed.mockClear()
   click('Abbrechen')
   expect(closed).toHaveBeenCalled()
+})
+
+test('Fokus (Durchsicht S4): Abbrechen und ein unveränderter Name zurück an den Knopf; ohne Änderung kein „Rückgängig“ (S5)', async () => {
+  await open('r')
+  for (const name of ['Runde umbenennen …', 'Schreiben zuordnen …', 'Neue Runde …']) {
+    click(name)
+    click('Abbrechen')
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name })))
+  }
+  answer = { status: 200, body: { id: 'r', name: 'Dezember', count: 0, groupId: null } }
+  click('Runde umbenennen …')
+  click('Speichern')
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Runde umbenennen …' })))
+  expect(sent).toHaveLength(1)
+  expect(screen.queryByRole('button', { name: 'Rückgängig …' })).toBeNull()
+})
+
+test('Auflösen und Rückgängig: die wiederhergestellte Runde ist gewählt, der Fokus bleibt im Fenster (Durchsicht S4, K1)', async () => {
+  await open('q')
+  undone = data
+  answer = { status: 200, body: { id: null, name: 'Alt', count: 1, groupId: 7 } }
+  data = { ...data, rounds: data.rounds.slice(0, 1), letters: data.letters.map((l) => (l.roundId === 'q' ? { ...l, roundId: null } : l)) }
+  click('Runde auflösen …')
+  fireEvent.click(ask().getByRole('button', { name: 'Auflösen' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Rückgängig …' }))
+  const again = await screen.findByRole('alertdialog')
+  fireEvent.click(within(again).getByRole('button', { name: 'Rückgängig machen' }))
+  await waitFor(() => expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Runde' }).value).toBe('q'))
+  expect(changedRound).toHaveBeenLastCalledWith('q')
+  expect(screen.getByRole('dialog', { name: /Runden der Mieterhöhung/ }).contains(document.activeElement)).toBe(true)
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Runde der Mieterhöhung')
+})
+
+test('der Mieter steht in jeder Zeile zuerst: schmal ist er die Überschrift der Karte (Durchsicht K4)', async () => {
+  await open('r')
+  const cells = screen.getAllByRole('row').slice(1).map((r) => r.querySelector('td')?.textContent)
+  expect(cells).toEqual(['Mieter 1', 'Mieter 2'])
 })

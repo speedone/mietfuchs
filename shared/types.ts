@@ -731,7 +731,7 @@ export type RentIncreaseRoundLetter = Pick<RentIncrease, 'id' | 'tenancyId' | 'k
   tenancyEnd: string | null
   archivedOn: string | null
   // Die Fristen des versandten Verlangens nach § 558 BGB, wie das Schreiben sie eingefroren hat; sonst `null`
-  consent: Pick<RentIncreaseConsent, 'consentEndOnWorkday' | 'suitEnd'> | null
+  consent: Pick<RentIncreaseConsent, 'consentEnd' | 'consentEndOnWorkday' | 'suitEnd'> | null
 }
 // Die Antwort jeder Änderung an einer Runde: `id` ist `null`, wenn es sie danach nicht mehr gibt, `count` die betroffenen
 // Schreiben, `groupId` der Schritt im Verlauf für „Rückgängig“.
