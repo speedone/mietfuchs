@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" translate="no">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -7,10 +7,21 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/png" href="/icon-192.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- Keine Übersetzung durch den Browser (#1134): Sie ersetzt Textknoten, die React danach nicht mehr findet. Beträge blieben
+         auf dem alten Stand stehen, und die Seite stürzte ab. -->
+    <meta name="google" content="notranslate" />
     <title>Mietfuchs - Nebenkosten im Griff</title>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Steht nur, bis React startet, und erscheint erst nach zehn Sekunden: Der Browser ist zu alt für das Programm, oder es
+         ließ sich nicht laden (#1134). Ohne Skript, denn eingebettete verbietet die Content-Security-Policy. -->
+    <div id="root">
+      <style>@keyframes start-hint { to { visibility: visible } }</style>
+      <p style="visibility: hidden; animation: start-hint 0s 10s forwards; max-width: 34rem; margin: auto; padding: 1.5rem">
+        Mietfuchs ist noch nicht gestartet. Laden Sie die Seite neu. Hilft das nicht, aktualisieren Sie Ihren Browser oder öffnen
+        Sie Mietfuchs in einem anderen; JavaScript muss eingeschaltet sein. Ihre gespeicherten Daten sind davon nicht betroffen.
+      </p>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

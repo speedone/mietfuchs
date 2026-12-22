@@ -158,6 +158,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Eine Seite, die sich nicht anzeigen lässt, hinterlässt keinen leeren weißen Bildschirm mehr: Die Seitenleiste bleibt
+  bedienbar, und es steht da, was zu tun ist, mit „Neu laden“, „Erneut versuchen“ und einer Fehlermeldung zum Kopieren samt
+  Version; verschickt wird nichts. Wurde Mietfuchs bei offener Seite aktualisiert und fehlt deshalb ein Programmteil, steht
+  jetzt „Laden Sie die Seite neu“ da statt „nicht erreichbar“. Mietfuchs startet auch, wenn der Browser das Speichern von
+  Websitedaten sperrt; bisher blieb es dann weiß. Die Übersetzungsfunktion des Browsers ist für Mietfuchs abgeschaltet, weil
+  sie angezeigte Beträge veralten und Seiten abstürzen lassen konnte. Startet Mietfuchs in einem zu alten Browser gar nicht,
+  erscheint nach zehn Sekunden ein Hinweis ([#1134](https://github.com/speedone/mietfuchs/issues/1134)).
 - Mietkonto: Nach dem Abschluss einer Abrechnung ragten die Monate mit „über die Abrechnung“ am Rechner rechts aus der Karte
   ([#1139](https://github.com/speedone/mietfuchs/issues/1139)).
 - Die Auswahl „Wo“ und die Listen zu Ausstattung und Schäden schrieben „Wohnung Wohnung 5“, wenn die Wohnung schon so heißt
