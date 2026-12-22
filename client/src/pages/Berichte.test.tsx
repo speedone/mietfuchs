@@ -3,7 +3,7 @@
 // vorhandene Ansicht springt. Was nicht zum Bestand passt, fehlt oder nennt den Grund statt des Knopfs.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import type { Property, Tenancy, Unit } from '../types'
+import type { CostsByUnit, Property, Tenancy, Unit } from '../types'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
@@ -31,6 +31,11 @@ beforeEach(() => {
     if (String(url).split('?')[0] === '/api/waste-report') {
       const q = new URLSearchParams(String(url).split('?')[1] ?? '')
       return json({ propertyId: 'p1', propertyName: 'Lindenweg', year: Number(q.get('year')), countDay: Number(q.get('countDay') ?? 1), includeSelf: q.get('includeSelf') !== '0', days: [], groups: [], sums: Array(12).fill(0), personMonths: 0 })
+    }
+    if (String(url).split('?')[0] === '/api/costs-by-unit') {
+      const q = new URLSearchParams(String(url).split('?')[1] ?? '')
+      const empty: CostsByUnit = { year: Number(q.get('year')), rows: [], totalCents: 0 }
+      return json(empty)
     }
     // Das Ergebnis je Mieter prüft TenantOverviewReport.test.tsx; hier genügt, dass der Bericht ohne Daten steht
     if (String(url).split('?')[0] === '/api/settlement-overview') return new Response(JSON.stringify({ error: 'Nicht in diesem Test.' }), { status: 503, headers: { 'content-type': 'application/json' } })
@@ -245,4 +250,6 @@ test.each([
   const report = await screen.findByRole('region', { name: title })
   expect(within(report).getByRole('heading', { level: 2, name: title })).toBeTruthy()
   expect(screen.queryByRole('dialog')).toBeNull()
+  // Erst geladen endet der Test, sonst fällt die Antwort in den nächsten (Kosten je Wohnung zeichnete sie in der CI)
+  if (view === 'costsByUnit') await within(report).findByText(/keine Kosten bezahlt worden/)
 })
