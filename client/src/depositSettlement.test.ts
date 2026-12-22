@@ -216,3 +216,14 @@ test('Praxistest 5: der Grund einer Verrechnung steht auch im Druck, andere Noti
   expect(s?.rows.find((r) => r.note === 'Zinsen 2022 bis 2025')?.printNote).toBeUndefined()
   expect(s?.pending).toEqual(['Abrechnung für 2025 ist noch nicht abgeschlossen'])
 })
+
+// Durchsicht #1036, S2: Aufrechnen lässt sich nur mit einer fälligen Forderung (§ 387 BGB); was in Raten gestundet ist,
+// zählt nicht gegen die Kaution.
+test('in Raten gestundete Forderung: gegen die Kaution zählt nur der überfällige Teil', () => {
+  const rates = { label: 'Schaden: Tür vom 10.01.2026', openCents: 500000, installmentPlanId: 'r1' }
+  const none = depositSettlement(TENANCY, ENTRIES, INFO, TODAY, [{ ...rates, installmentOverdueCents: 0 }]) ?? expect.unreachable()
+  expect(none.beyondDeposit).toBeNull()
+  expect(none.claims.map((l) => l.replace(/\u00a0/g, ' '))).toEqual(['Schaden: Tür vom 10.01.2026: offen 5.000,00 €, davon fällig 0,00 € (Rest in Raten gestundet, noch nicht verrechenbar)'])
+  const all = depositSettlement(TENANCY, ENTRIES, INFO, TODAY, [{ ...rates, installmentOverdueCents: 500000 }]) ?? expect.unreachable()
+  expect(all.beyondDeposit).not.toBeNull()
+})

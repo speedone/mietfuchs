@@ -779,14 +779,17 @@ export type DepositEntry = {
 // des Postens wie `Payment.designatedSettlement`) oder ein Mietrückstand bestimmter Monate (`arrears`, mit den Monaten und
 // dem beim Anlegen offenen Betrag je Monat). Eine Stundung: Jede Rate wird an ihrem Tag fällig (Entwurf
 // docs/superpowers/specs/2026-12-18-ratenzahlung-design.md).
-export type InstallmentSubject = 'settlement' | 'arrears'
+// Seit #1036 auch eine sonstige Forderung gegen den Mieter (`claim`, Schaden, Schlüssel, Sonstiges, Kleinreparatur), mit
+// ihrer Bestimmung wie `Payment.designatedClaim` (`forderung:<id>`, `kleinreparatur:<Position>`) in `designation`.
+export type InstallmentSubject = 'settlement' | 'arrears' | 'claim'
 export type InstallmentRate = { dueOn: string; cents: number }
 export type InstallmentMonth = { month: string; cents: number }
 export type InstallmentPlan = {
   id: string
   tenancyId: string
   subject: InstallmentSubject
-  // Nur bei `settlement`: der Schlüssel des Postens ohne Mietverhältnis (`SettlementClaim.designation`).
+  // Nur bei `settlement`: der Schlüssel des Postens ohne Mietverhältnis (`SettlementClaim.designation`); bei `claim` die
+  // Bestimmung der Forderung (`TenantClaimView.designation`).
   designation?: string
   // Tag der Vereinbarung ('JJJJ-MM-TT'), wie er im Ausdruck steht; darf vor dem Anlegen liegen.
   agreedOn: string
@@ -835,6 +838,9 @@ export type RatePaymentProposal = { rate: number; payments: { designatedMonth?: 
 export type InstallmentOptions = {
   settlements: { designation: string; label: string; openCents: number }[]
   months: InstallmentMonth[]
+  // #1036: offene Forderungen (`TenantClaimView` mit offen über 0, nicht abgelöst, kein Mietrückstand aus einem anderen
+  // Programm) ohne Vereinbarung.
+  claims: { designation: string; label: string; openCents: number }[]
 }
 
 // „Demnächst fällig“ im Cockpit (#190): Fristen und Erinnerungen eines Objekts, aus den Daten gerechnet
@@ -895,6 +901,14 @@ export type UpcomingDeadline =
   // Forderung den Zustand der Wohnung betrifft, entscheidet der Einzelfall (Kleinreparatur, Sonstiges). `label` nennt Art,
   // Grund und Tag, wie im Mietkonto; im Kalender nur mit Namen.
   | { kind: 'claimLimitation'; id: string; date: string; tenancyId: string; unitName: string; tenantName: string; label: string; designation: string; openCents: number; rule: 'return' | 'either'; returnBasis: 'returned' | 'end' }
+  // Rate einer Ratenvereinbarung (#1036) mit offenem Betrag (`openCents`, nur dieser Rate), überfällig oder im Fenster;
+  // `date` ist ihr Fälligkeitstag, `rate` ihre Stelle (ab 0) unter `count` Raten. `label` nennt den Gegenstand wie das
+  // Fenster „Ratenvereinbarung“; im Kalender nur mit Namen. `lastDay` nur, wenn der Tag kein Werktag ist: bis dahin ist die
+  // Zahlung pünktlich (§ 193 BGB).
+  | { kind: 'installment'; id: string; date: string; tenancyId: string; unitName: string; tenantName: string; planId: string; label: string; rate: number; count: number; openCents: number; lastDay?: string; lapsedOn?: string; capped?: true }
+  // Rate der Kaution (#1036, shared/depositRates.ts) mit offenem Betrag; `expectedBy` ist der letzte Tag, an dem eine
+  // pünktlich beauftragte Überweisung ankommt, überfällig ist sie erst danach. `termination`: § 569 Abs. 2a BGB erreicht.
+  | { kind: 'depositRate'; id: string; date: string; tenancyId: string; unitName: string; tenantName: string; rate: number; count: number; openCents: number; expectedBy: string; termination?: true }
 export type UpcomingDeadlineKind = UpcomingDeadline['kind']
 // `today` ist der Tag des Servers (NKA_TEST_TODAY in Tests), `until` das Ende des Fensters für Abrechnungs- und
 // Einwendungsfrist; die Oberfläche rechnet „in N Tagen“ gegen `today`, damit Server und Anzeige denselben Tag meinen.
@@ -1064,6 +1078,12 @@ export type TenantClaimView = {
   superseded?: true
   // Verjährung (#1071, shared/claimLimitation.ts): nur, solange etwas offen ist und die Forderung zählt.
   limitation?: ClaimLimitation
+  // #1036: Die Forderung ist in Raten vereinbart (`InstallmentPlan.id`); einzufordern ist nur, was an überfälligen Raten
+  // offen ist (`installmentOverdueCents`), der Rest ist gestundet. Beide fehlen ohne Vereinbarung.
+  installmentPlanId?: string
+  installmentOverdueCents?: number
+  // Was eine Zahlung zur Forderung einsetzt, wie an der Nachzahlung.
+  installmentSuggestedCents?: number
 }
 // Wann eine Forderung gegen den Mieter verjährt (#1071), gerechnet in shared/claimLimitation.ts. `return`: Ersatzanspruch
 // wegen Veränderung oder Verschlechterung der Mietsache, sechs Monate ab Rückgabe (§ 548 Abs. 1 BGB). `regular`: drei Jahre

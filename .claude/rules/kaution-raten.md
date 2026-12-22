@@ -4,6 +4,7 @@ paths:
   - "server/src/db/deposits.ts"
   - "server/src/db/installments.ts"
   - "shared/deposit.ts"
+  - "shared/depositRates.ts"
   - "shared/installments.ts"
   - "client/src/deposit*.ts"
   - "client/src/installment*.ts"
@@ -28,14 +29,17 @@ Hintergrund: `docs/entwicklung/kaution-raten.md` (vor größeren Änderungen den
 - **`{Kaution}` schweigt**, wenn die Kaution auf einen Erwerber übergegangen sein kann (`depositMayPassToAcquirer`), bei `pledged` und `guarantee` und ohne übergebene Buchungen. Werte in `values` nur speichern, wo sie vom Druck ohne Angabe abweichen (`storedValues`).
 - **Sparbuch und Bürgschaft** (`depositReleaseForm`): Freigabe erst ab dem Mietende, mit Einbehalt nur darüber hinaus.
 - **Höchstgrenze** (`depositLimit`) ist ein Hinweis, keine Sperre; ein Stellplatz als eigener Posten zählt zur Monatsmiete.
+- **Raten der Kaution** (`depositRates`) folgen nur aus Mietverhältnis und Buchungen, nichts wird gespeichert, keine `installment_plans`. Ohne Buchung nur ein halbes Jahr ab Mietbeginn, sonst stünde jeder alte Bestand als überfällig da.
 - **Kein Vorschlag und keine Frist für den Einbehalt**, bewusst: Mietfuchs behauptet dazu keine Rechtslage.
 
 ## Ratenvereinbarung
-- **Grenzen** in db/installments.ts: Summe der Raten = Betrag; eine Nachzahlung und ein Monat gehören höchstens einer Vereinbarung; beim Anlegen nie mehr als offen. `PUT` ändert nie Gegenstand, Betrag oder Monate.
+- **Grenzen** in db/installments.ts: Summe der Raten = Betrag; eine Nachzahlung und ein Monat gehören höchstens einer Vereinbarung; beim Anlegen genau der offene Rest (Monate: höchstens). Ein Mietrückstand aus einem anderen Programm (`arrears`) nie: Er ist nicht zahlbar und wird abgelöst. `PUT` ändert nie Gegenstand, Betrag oder Monate.
 - **Gezahlt** heißt vereinbart minus noch offen (`paidOf`, `openLimitOf`), nicht die Summe von Zahlungen. Raten gelten der Gesamtsumme, keinem Monat.
 - **Stundung in der Tilgung** (`deferredRent`, gesetzt in `snapshotFor`): Eine Zahlung ohne Bestimmung tilgt vom vereinbarten Rückstand nur fällige Raten. Ohne Vereinbarung bleibt das Feld ungesetzt und jede Zahlung tilgt wie vorher.
 - **Rückstand**: Mit Stichtag zählt nur, was über den noch nicht überfälligen Raten liegt (`deferredCents`), ohne Stichtag (Steuer) unverändert. Zahlungserinnerungen fordern nur Überfälliges (`installmentOverdueCents`).
-- **Gestundetes ist nicht aufrechenbar** (§ 387 BGB): `baseRentArrears` nimmt höchstens überfällige Raten.
+- **Gestundetes ist nicht aufrechenbar** (§ 387 BGB): `baseRentArrears` nimmt höchstens überfällige Raten, die Aufstellung zum Auszug nur `demandCents`.
+- **Wächst eine Forderung nachträglich**, ist der Teil über dem vereinbarten Betrag fällig und zählt in `installmentOverdueCents` mit.
+- **Überfällig** erst nach `lastPaymentDay` (§ 193 BGB), in `planStatus`, im Rückstand (calc.ts) und im Cockpit gleich.
 - **Verfallklausel** nennt nur `lapsedOn`; Mietfuchs stellt den Rest nie von selbst fällig.
 - **Zahlungsvorschlag** (`rateProposalOf`): mit dem ganzen Objekt nachrechnen, nie eingegrenzt, denn der Beginn der Erfassung hängt an allen Mietern. Geht die Summe nicht genau auf oder ändert sich ein fremder Monat, leerer Vorschlag. Nur auf Anfrage rechnen, nicht in der Liste (teuer).
 - **`designatedComponent`** ist das Kennzeichen der Aufrechnung in calc.ts, nie für etwas anderes setzen.

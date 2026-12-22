@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest'
 import {
   ACCELERATION_HINT, differenceText, installmentBody, installmentFormOf, lapsedText, newInstallmentForm, planSummary, removeQuestion,
-  suggestRates, targetCents, withDesignation,
+  suggestRates, targetCents, withDesignation, withSubject,
 } from './installmentForm'
 import type { InstallmentOptions, InstallmentPlan } from './types'
 
@@ -13,6 +13,7 @@ const OPTIONS: InstallmentOptions = {
     { designation: 'settlement:2024', label: 'Abrechnung 2024', openCents: 10000 },
   ],
   months: [{ month: '2026-10', cents: 80000 }, { month: '2026-11', cents: 50000 }],
+  claims: [],
 }
 
 test('neu: Nachzahlung vorgewählt, Betrag der offene Rest, alle Monate angekreuzt, Verfallklausel nie vorgewählt', () => {
@@ -25,8 +26,8 @@ test('neu: Nachzahlung vorgewählt, Betrag der offene Rest, alle Monate angekreu
   expect(f.firstDue).toBe('2027-01-01')
   expect(f.acceleration).toBe(false)
   expect(f.rates).toEqual([])
-  expect(newInstallmentForm({ settlements: [], months: OPTIONS.months }, '2026-12-18').subject).toBe('arrears')
-  expect(newInstallmentForm({ settlements: [], months: [] }, '2026-12-18').subject).toBe('')
+  expect(newInstallmentForm({ settlements: [], months: OPTIONS.months, claims: [] }, '2026-12-18').subject).toBe('arrears')
+  expect(newInstallmentForm({ settlements: [], months: [], claims: [] }, '2026-12-18').subject).toBe('')
 })
 
 test('Wechsel der Abrechnung übernimmt deren offenen Rest', () => {
@@ -116,7 +117,7 @@ test('Bearbeiten: Formular aus der Vereinbarung, Rumpf nur mit Tag, Raten, Klaus
   expect(f.rates).toEqual([{ dueOn: '2027-01-01', amount: '250,00' }, { dueOn: '2027-02-01', amount: '250,00' }])
   expect(f.months).toEqual(['2026-11'])
   // Der Monat steht nicht mehr in den Optionen (er ist schon vereinbart); geprüft wird gegen den vereinbarten Betrag.
-  const r = installmentBody({ ...f, note: '' }, { tenancyId: 't', options: { settlements: [], months: [] }, plan: PLAN })
+  const r = installmentBody({ ...f, note: '' }, { tenancyId: 't', options: { settlements: [], months: [], claims: [] }, plan: PLAN })
   expect(r).toEqual({ body: { agreedOn: '2026-12-01', rates: [{ dueOn: '2027-01-01', cents: 25000 }, { dueOn: '2027-02-01', cents: 25000 }], acceleration: true, note: '' } })
 })
 
@@ -141,4 +142,36 @@ test('Durchsicht S1 (#1093): Zeile der Vereinbarung im Mietkonto mit Gesamtbetra
   // Integrationsdurchsicht C1: In einem vergangenen Jahr zeigen die Kacheln das Jahresende, die Zeile den Stand heute
   expect(nb(arrearsPlanLine(v, { today: true }))).toBe('Ratenvereinbarung: Mietrückstand März 2026, gesamt 600,00 €, gezahlt 200,00 €, Rest 400,00 € (Stand heute)')
   expect(nb(arrearsPlanLine({ ...v, paidCents: 60000, openCents: 0 }, { today: true }))).toBe('Ratenvereinbarung: Mietrückstand März 2026, gesamt 600,00 €, alles bezahlt (Stand heute)')
+})
+
+// #1036: Raten über eine sonstige Forderung (Schaden, Schlüssel, Sonstiges, Kleinreparatur).
+const CLAIMS: InstallmentOptions = { settlements: [], months: [], claims: [
+  { designation: 'forderung:c1', label: 'Schaden: Brandfleck vom 10.05.2026', openCents: 30000 },
+  { designation: 'forderung:c2', label: 'Schlüssel: verloren vom 01.06.2026', openCents: 5000 },
+] }
+
+test('Forderung: vorgewählt, wenn es nur sie gibt; Wechsel des Gegenstands nimmt den Betrag des ersten Postens', () => {
+  const f = newInstallmentForm(CLAIMS, '2026-06-20')
+  expect(f.subject).toBe('claim')
+  expect(f.designation).toBe('forderung:c1')
+  expect(f.amount).toBe('300,00')
+  expect(withDesignation(f, CLAIMS, 'forderung:c2').amount).toBe('50,00')
+  const both: InstallmentOptions = { ...OPTIONS, claims: CLAIMS.claims }
+  const start = newInstallmentForm(both, '2026-06-20')
+  expect(start.subject).toBe('settlement')
+  const switched = withSubject(start, both, 'claim')
+  expect(switched.designation).toBe('forderung:c1')
+  expect(switched.amount).toBe('300,00')
+  expect(withSubject(switched, both, 'settlement').designation).toBe('settlement:2025')
+  expect(targetCents(switched, both)).toBe(30000)
+})
+
+test('Forderung: Prüfung wie der Server, Rumpf mit Bestimmung der Forderung', () => {
+  const f = { ...newInstallmentForm(CLAIMS, '2026-06-20'), rates: [{ dueOn: '2026-07-01', amount: '150,00' }, { dueOn: '2026-08-01', amount: '150,00' }] }
+  const ok = installmentBody(f, { tenancyId: 't', options: CLAIMS })
+  expect(ok).toEqual({ body: { tenancyId: 't', subject: 'claim', designation: 'forderung:c1', agreedOn: '2026-06-20', rates: [{ dueOn: '2026-07-01', cents: 15000 }, { dueOn: '2026-08-01', cents: 15000 }], acceleration: false } })
+  const tooMuch = installmentBody({ ...f, amount: '400,00' }, { tenancyId: 't', options: CLAIMS })
+  expect('problems' in tooMuch && tooMuch.problems.map((p) => p.field)).toContain('amount')
+  const gone = installmentBody({ ...f, designation: 'forderung:weg' }, { tenancyId: 't', options: CLAIMS })
+  expect('problems' in gone && gone.problems.map((p) => p.field)).toContain('designation')
 })

@@ -13,6 +13,7 @@ test('Sprung in die Stammdaten: jedes Ziel liegt in seinem Reiter', () => {
   expect(stammdatenTabOf({ kind: 'new', what: 'tenancy' })).toBe('mietverhaeltnisse')
   expect(stammdatenTabOf({ kind: 'deposit', tenancyId: 't1' })).toBe('mietverhaeltnisse')
   expect(stammdatenTabOf({ kind: 'rentIncrease', tenancyId: 't1' })).toBe('mietverhaeltnisse')
+  expect(stammdatenTabOf({ kind: 'installments', tenancyId: 't1' })).toBe('mietverhaeltnisse')
   expect(stammdatenTabOf({ kind: 'heatingPlant', id: '' })).toBe('heizung')
   expect(stammdatenTabOf({ kind: 'costItem', id: 'k1' })).toBeNull()
   expect(stammdatenTabOf(null)).toBeNull()

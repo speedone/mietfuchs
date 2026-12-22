@@ -9,7 +9,9 @@
 // Tag, den der Vermieter wählt: keine Norm, kein Verzug (§ 286 BGB prüft Mietfuchs nicht), keine Zinsen, keine Kündigung,
 // keine Mahnstufe, kein Gericht; kein „ich“ oder „wir“. Ob die Forderung besteht und in welcher Höhe, entscheidet der
 // Vermieter; Mietfuchs schreibt nur auf, was eingetragen ist. Nichts wird gespeichert, der Zusatz gilt nur für den Druck.
-// Raum für Raten (#1036): eine Ratenvereinbarung über eine Forderung gibt es noch nicht, der Brief kennt deshalb keine.
+// Raten (#1036): Ist eine Forderung in Raten vereinbart, ist nur die überfällige Rate einzufordern, der Rest gestundet
+// (`installmentOverdueCents` vom Server, wie bei der Nachzahlung in settlementReminder.ts); ohne überfällige Rate steht sie
+// nicht zur Wahl.
 import { formatIban, normalizeIban } from '../../shared/iban.ts'
 import { fmtDate, fmtEuro } from './api'
 import { frameOf, reminderQr, whereOf, type Frame, type LetterInput } from './rentLetter'
@@ -18,12 +20,18 @@ import type { TenantClaimView } from './types'
 
 const LETTER_NO_SUSPENSION = 'Ein Schreiben oder eine Zahlungserinnerung hemmt die Verjährung nicht (§ 204 BGB).'
 
+// Bei einer Vereinbarung ist der genannte Tag nur der früheste (S7); §§ 205, 212 BGB rechnet Mietfuchs nicht.
+export const LIMITATION_IN_RATES = 'Das ist der früheste Tag: Die Ratenvereinbarung hemmt die Verjährung oder lässt sie in der Regel neu beginnen (§§ 205, 212 BGB).'
+
 export type ClaimLetterMode = 'statement' | 'reminder'
 export type ClaimLetter = Frame & {
   subject: string
   intro: string
   rows: { key: string; label: string; amount: string; paid: string | null; open: string }[]
   total: string
+  // Eine Forderung ist in Raten gestundet: Spalte, Summe und Bitte heißen „fällig“ statt „offen“, sonst geht Betrag minus
+  // Gezahltes für den Mieter nicht auf (Bedienprüfung #1036, S6).
+  dueOnly: boolean
   payment: string
   qr: PaymentQrData | null
   extra: string[]
@@ -39,8 +47,10 @@ type ClaimLetterInput = Pick<LetterInput, 'tenancy' | 'property' | 'unit' | 'uni
 
 // Was ein Brief fordern kann: offen über 0 und nicht durch eine Abrechnung abgelöst, nur dieses Mietverhältnis; die
 // Forderung, an deren Zeile der Knopf stand, zuerst.
+export const demandCents = (c: Pick<TenantClaimView, 'openCents' | 'installmentPlanId' | 'installmentOverdueCents'>): number =>
+  c.installmentPlanId === undefined ? c.openCents : Math.min(c.openCents, Math.max(0, c.installmentOverdueCents ?? 0))
 export function claimLetterChoices(claims: readonly TenantClaimView[], tenancyId: string, first: string): TenantClaimView[] {
-  const open = claims.filter((c) => c.tenancyId === tenancyId && c.openCents > 0 && !c.superseded)
+  const open = claims.filter((c) => c.tenancyId === tenancyId && demandCents(c) > 0 && !c.superseded)
   return [...open.filter((c) => c.designation === first), ...open.filter((c) => c.designation !== first)]
 }
 
@@ -48,8 +58,10 @@ export function claimLetter(i: ClaimLetterInput): ClaimLetter {
   const unitName = i.claims[0]?.unitName ?? ''
   const where = whereOf(unitName, i.property, i.unit, i.units)
   const one = i.claims.length === 1
-  const totalCents = i.claims.reduce((s, c) => s + c.openCents, 0)
+  const totalCents = i.claims.reduce((s, c) => s + demandCents(c), 0)
   const total = fmtEuro(totalCents)
+  const dueOnly = i.claims.some((c) => demandCents(c) < c.openCents)
+  const open = dueOnly ? 'fälligen' : 'offenen'
   const name = i.landlord.landlordName.trim()
   const iban = normalizeIban(i.landlord.iban)
   // Derselbe Zweck im Satz und im QR-Code.
@@ -65,15 +77,16 @@ export function claimLetter(i: ClaimLetterInput): ClaimLetter {
       : `aus dem Mietverhältnis${forWhere} ${one ? `ist ${stand} die folgende Forderung offen:` : `sind ${stand} die folgenden Forderungen offen:`}`,
     rows: i.claims.map((c) => ({
       key: c.designation,
-      label: c.label,
+      label: c.installmentPlanId !== undefined ? `${c.label} (in Raten vereinbart${demandCents(c) < c.openCents ? `; weitere ${fmtEuro(c.openCents - demandCents(c))} sind gestundet und noch nicht fällig` : ''})` : c.label,
       amount: fmtEuro(c.amountCents),
       paid: c.payments.length === 0 ? null : c.payments.map((p) => `${fmtEuro(p.cents)} am ${fmtDate(p.date)}${p.fromDeposit ? ' (mit der Kaution verrechnet)' : ''}`).join(', '),
-      open: fmtEuro(c.openCents),
+      open: fmtEuro(demandCents(c)),
     })),
     total,
+    dueOnly,
     payment: iban !== ''
-      ? `Bitte überweisen Sie den offenen Betrag von ${total} bis zum ${fmtDate(i.payBy)} auf das Konto mit der IBAN ${formatIban(iban)}${name ? ` (${name})` : ''}. Geben Sie als Verwendungszweck bitte „${purpose}“ an.`
-      : `Bitte zahlen Sie den offenen Betrag von ${total} bis zum ${fmtDate(i.payBy)}. Geben Sie dabei bitte „${purpose}“ an.`,
+      ? `Bitte überweisen Sie den ${open} Betrag von ${total} bis zum ${fmtDate(i.payBy)} auf das Konto mit der IBAN ${formatIban(iban)}${name ? ` (${name})` : ''}. Geben Sie als Verwendungszweck bitte „${purpose}“ an.`
+      : `Bitte zahlen Sie den ${open} Betrag von ${total} bis zum ${fmtDate(i.payBy)}. Geben Sie dabei bitte „${purpose}“ an.`,
     qr: i.qr ? reminderQr(i.landlord, totalCents, purpose) : null,
     extra: i.extra.split(/\n\s*\n/).map((p) => p.trim()).filter((p) => p !== ''),
     closing: i.mode === 'reminder'
@@ -99,5 +112,6 @@ export function claimLimitationNotice(claims: readonly TenantClaimView[]): strin
     return quoted.length === 1 ? quoted[0] : `${quoted.slice(0, -1).join(', ')} und ${quoted[quoted.length - 1]}`
   }
   const parts = groups.map((g) => `für ${named(g.labels)} mit Ablauf des ${fmtDate(g.until)}${g.either ? ', wenn die Forderung den Zustand der Wohnung betrifft' : ''}`)
-  return `Die Verjährung nach § 548 Abs. 1 BGB endet ${parts.join(', ')}. ${LETTER_NO_SUSPENSION}`
+  const rates = dated.some((d) => d.c.installmentPlanId !== undefined) ? ` ${LIMITATION_IN_RATES}` : ''
+  return `Die Verjährung nach § 548 Abs. 1 BGB endet ${parts.join(', ')}.${rates} ${LETTER_NO_SUSPENSION}`
 }

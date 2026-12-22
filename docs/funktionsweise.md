@@ -427,14 +427,18 @@ Kurzfassung steht im [README](../README.md#funktionen).
    beim Abschließen und vor dem Druck nach, bis das Versanddatum gesetzt ist.
    Kann ein Mieter eine Nachzahlung oder offene Miete nicht auf einmal zahlen, legst du in den Stammdaten beim
    Mietverhältnis unter „Mehr“ eine **Ratenvereinbarung** an ([#988](https://github.com/speedone/mietfuchs/issues/988)):
-   über die Nachzahlung aus einer Abrechnung oder die offenen Monate eines Rückstands. „Raten vorschlagen“ teilt den
+   über die Nachzahlung aus einer Abrechnung, die offenen Monate eines Rückstands oder eine sonstige Forderung (Schaden,
+   Schlüssel, Kleinreparatur, Sonstiges; [#1036](https://github.com/speedone/mietfuchs/issues/1036)). „Raten vorschlagen“ teilt den
    Betrag in n gleiche Raten ab einem Tag (der Rest-Cent auf die letzte), jede Rate lässt sich in Tag und Betrag ändern.
    Das Fenster zeigt je Rate, ob sie bezahlt, teilweise bezahlt, offen oder überfällig ist, und „Vereinbarung drucken“
    druckt sie mit Platz für beide Unterschriften. Eine Verfallklausel („Geraten Sie mit einer Rate ganz oder teilweise in
    Verzug (§ 286 BGB), wird der gesamte noch offene Betrag sofort fällig.“) ist wählbar, nie vorgewählt; Mietfuchs nennt
    dann bei einer überfälligen Rate den ganzen offenen Rest, rechnet aber mit den einzelnen Raten weiter. Bis zu ihrem
    Tag ist jede Rate gestundet und kein Rückstand: Mietkonto („gestundet (Ratenvereinbarung)“), offene Posten und
-   Zahlungserinnerung nennen nur, was überfällig ist. Eine Mietzahlung nach dem Tag des Anlegens tilgt zuerst, was am Tag
+   Zahlungserinnerung nennen nur, was überfällig ist; ebenso eine Forderung in Raten unter „Sonstige Forderungen“ und ihr
+   Schreiben. Jede Rate mit offenem Betrag steht ab 90 Tagen vorher in
+   „Demnächst fällig“ (eine überfällige, bis sie bezahlt ist) und an ihrem Tag im Kalender, dort ohne Betrag
+   ([#1036](https://github.com/speedone/mietfuchs/issues/1036)). Eine Mietzahlung nach dem Tag des Anlegens tilgt zuerst, was am Tag
    der Zahlung fällig ist, eine Rate erst ab ihrem Tag; für die Steuer folgt der Monat der Tilgung, um den Jahreswechsel
    kann eine Zahlung deshalb einem anderen Monat zufallen als ohne Vereinbarung. Eine Aufrechnung im Anschreiben nimmt
    gestundete Grundmiete nicht mit. Zinsen, Verjährung und die Wirkung auf eine Kündigung prüft Mietfuchs nicht; ohne
@@ -454,7 +458,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Die Kaution lässt sich am Mietverhältnis führen (unter „Mehr“ bei „Kaution führen“): Eingänge auch in Raten, Zinsen,
    Verrechnungen und Rückzahlungen ergeben den Stand; jede Buchung lässt sich dort ändern. Eine Verrechnung mit Mietrückstand oder Nachzahlung
    legt eine Zahlung im Mietkonto an; Eingang, Zinsen und Rückzahlung stehen weder im Mietkonto noch in der
-   Steuerübersicht. Eine als Miete erfasste Kaution buchst du auf der Seite Steuer mit „Als Kaution umbuchen“ um.
+   Steuerübersicht. Solange sie nicht ganz da ist, zeigt das Fenster die drei gesetzlichen Raten mit Fälligkeit und
+   Stand; Überfälliges und die nächste Rate stehen in „Demnächst fällig“, jede offene im Kalender ([#1036](https://github.com/speedone/mietfuchs/issues/1036)).
+   Eine als Miete erfasste Kaution buchst du auf der Seite Steuer mit „Als Kaution umbuchen“ um.
    Der Reiter **„Kautionen“** des Mietkontos (bei mehreren Objekten mit der Wahl „Alle Objekte“) zeigt alle Kautionen mit vereinbarter Höhe, Form, Eingängen, Erträgen, Verrechnungen und Rückzahlungen und dem
    Stand laut den Kautionsbuchungen, mit Summe je Objekt; ausgezogene Mieter, deren Kaution noch nicht abgerechnet ist,
    stehen vorn.

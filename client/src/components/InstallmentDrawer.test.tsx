@@ -11,6 +11,7 @@ const TENANCY = { id: 't', tenantName: 'Erika Mustermann' }
 const OPTIONS: InstallmentOptions = {
   settlements: [{ designation: 'nk:2025', label: 'Betriebskostenabrechnung 2025', openCents: 30000 }],
   months: [{ month: '2026-10', cents: 80000 }, { month: '2026-11', cents: 80000 }],
+  claims: [],
 }
 const PLAN: InstallmentPlanView = {
   id: 'p1', tenancyId: 't', subject: 'settlement', designation: 'nk:2025', agreedOn: '2026-11-15', createdOn: '2026-11-15', totalCents: 30000, acceleration: false,
@@ -107,7 +108,7 @@ test('Raten, die nicht aufgehen, melden sich am Feld und gehen nicht hinaus', as
 })
 
 test('Mietrückstand: alle Monate vorgewählt, abgewählte gehen nicht mit', async () => {
-  options = { settlements: [], months: OPTIONS.months }
+  options = { settlements: [], months: OPTIONS.months, claims: [] }
   await open()
   fireEvent.click(screen.getByRole('button', { name: '+ Ratenvereinbarung anlegen' }))
   const form = screen.getByRole('dialog', { name: 'Neue Ratenvereinbarung: Erika Mustermann' })
@@ -147,7 +148,7 @@ test('zeigt den Stand je Rate; Bearbeiten speichert über PUT, Löschen fragt vo
 })
 
 test('ohne offene Nachzahlung und ohne Rückstand kein Knopf zum Anlegen, sondern ein Satz', async () => {
-  options = { settlements: [], months: [] }
+  options = { settlements: [], months: [], claims: [] }
   render(<UIProvider><InstallmentDrawer tenancy={TENANCY} onClose={vi.fn()} /></UIProvider>)
   await screen.findByText(/noch keine Ratenvereinbarung angelegt/)
   expect(screen.queryByRole('button', { name: '+ Ratenvereinbarung anlegen' })).toBeNull()
@@ -159,10 +160,13 @@ test('Pflicht sind die Felder, deren Fehlen die Prüfung meldet: Tag und Betrag 
   const form = screen.getByRole('dialog', { name: 'Neue Ratenvereinbarung: Erika Mustermann' })
   fireEvent.change(within(form).getByLabelText('Anzahl der Raten'), { target: { value: '2' } })
   fireEvent.click(within(form).getByRole('button', { name: 'Raten vorschlagen' }))
-  for (const label of [/^1\. Rate fällig am/, /^1\. Rate €/, /^2\. Rate fällig am/, /^2\. Rate €/, /^Vereinbart am/, /^Betrag €/]) {
+  for (const label of [/^1\. Rate fällig am/, /^1\. Rate €/, /^2\. Rate fällig am/, /^2\. Rate €/, /^Vereinbart am/]) {
     expect((within(form).getByLabelText(label) as HTMLInputElement).required).toBe(true)
   }
   expect((within(form).getByLabelText('Anzahl der Raten') as HTMLInputElement).required).toBe(false)
+  // Der Betrag ist der ganze offene Rest: nur zu lesen, also auch keine Pflichtangabe (#1036)
+  const amount = within(form).getByLabelText(/^Betrag €/) as HTMLInputElement
+  expect([amount.readOnly, amount.required]).toEqual([true, false])
 })
 
 test('vereinbart mehr als noch offen: das Fenster sagt es und meldet nicht „Alles bezahlt“ (Durchsicht S1)', async () => {
@@ -233,4 +237,26 @@ test('#1094, Integrationsdurchsicht S1: lehnt der Server den Vorschlag ab, zeigt
   // Der Nachbau antwortet ohne Vorschlag mit 404 und dem Satz „unbekannt“
   expect(await screen.findByText('unbekannt')).toBeTruthy()
   expect(onPayRate).not.toHaveBeenCalled()
+})
+
+test('#1036: Forderung in Raten; der Wechsel von der Nachzahlung zur Forderung nimmt deren offenen Rest', async () => {
+  options = { ...OPTIONS, claims: [{ designation: 'forderung:c1', label: 'Schaden: Brandfleck vom 10.05.2026', openCents: 24000 }] }
+  await open()
+  fireEvent.click(screen.getByRole('button', { name: '+ Ratenvereinbarung anlegen' }))
+  const form = screen.getByRole('dialog', { name: 'Neue Ratenvereinbarung: Erika Mustermann' })
+  fireEvent.click(within(form).getByRole('radio', { name: 'Sonstige Forderung (Schaden, Schlüssel …)' }))
+  const select = within(form).getByLabelText(/^Forderung/) as HTMLSelectElement
+  expect(select.value).toBe('forderung:c1')
+  expect(select.selectedOptions[0]?.textContent).toMatch(/Brandfleck/)
+  expect((within(form).getByLabelText(/^Betrag €/) as HTMLInputElement).value).toBe('240,00')
+  fireEvent.change(within(form).getByLabelText('Anzahl der Raten'), { target: { value: '2' } })
+  fireEvent.click(within(form).getByRole('button', { name: 'Raten vorschlagen' }))
+  fireEvent.click(within(form).getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0]?.body).toMatchObject({ subject: 'claim', designation: 'forderung:c1' })
+})
+
+test('#1036: nur eine offene Forderung genügt zum Anlegen', async () => {
+  options = { settlements: [], months: [], claims: [{ designation: 'forderung:c1', label: 'Schaden: Brandfleck vom 10.05.2026', openCents: 24000 }] }
+  await open()
 })

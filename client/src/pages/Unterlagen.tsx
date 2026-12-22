@@ -419,7 +419,7 @@ function ClaimsPanel({ node, path, damageTitle, onSelect, onOpenRecord, onOpenLe
                   {c.label}
                   {v.paid && <><br /><span className="muted">{v.paid}</span></>}
                   {c.superseded && <><br /><span className="muted">{SUPERSEDED_TEXT}</span></>}
-                  <ClaimLimitationNote limitation={c.limitation} today={today} />
+                  <ClaimLimitationNote limitation={c.limitation} inRates={c.installmentPlanId !== undefined} today={today} />
                   {c.note && <><br /><span className="muted">Notiz: {c.note}</span></>}
                   {damage !== null && (
                     <>

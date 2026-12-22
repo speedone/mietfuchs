@@ -2,8 +2,9 @@
 // (depositForm.test.ts). Das Fenster rendert nur. Der Stand selbst kommt aus shared/deposit.ts.
 import type { DepositState } from '../../shared/deposit.ts'
 import { fmtEuro, parseEuro } from './api'
+import { demandCents } from './claimLetter'
 import type { Checked, Problem } from './formProblems'
-import { DEPOSIT_STATUS_LABELS, type DepositEntry, type DepositEntryKind, type DepositPurpose, type Tenancy } from './types'
+import { DEPOSIT_STATUS_LABELS, type DepositEntry, type DepositEntryKind, type DepositPurpose, type Tenancy, type TenantClaimView } from './types'
 
 // `claim` (#900): bei Schaden und Sonstigem wahlweise die Forderung (`designatedClaim`), leer heißt keine.
 export type DepositFormState = { date: string; kind: DepositEntryKind; purpose: DepositPurpose | ''; amount: string; note: string; claim: string }
@@ -47,6 +48,14 @@ export function depositPurposeHint(purpose: DepositPurpose | '', claim = ''): st
   }
 }
 
+// Kaution in Raten (#1036): der Hinweis nach § 569 Abs. 2a BGB. Verzug setzt voraus, dass der Mieter die Verspätung zu
+// vertreten hat (§ 286 Abs. 4 BGB); das prüft Mietfuchs nicht.
+export const DEPOSIT_TERMINATION_TEXT = 'Der überfällige Teil der Kaution erreicht zwei Monatsmieten ohne Betriebskosten: Ist der Mieter damit in Verzug, kann das ein Grund zur fristlosen Kündigung sein, ohne vorherige Abmahnung (§ 569 Abs. 2a BGB). Zahlt er vorher alles, ist sie ausgeschlossen. Lassen Sie sich vor einer Kündigung beraten.'
+export const DEPOSIT_RATES_TEXT = 'Eine Geldsumme darf der Mieter in drei gleichen Monatsraten zahlen, auch wenn im Vertrag nichts davon steht (§ 551 Abs. 2 BGB). Überfällig ist eine Rate hier erst, wenn auch eine am Fälligkeitstag beauftragte Überweisung da sein müsste.'
+// „Eingang erfassen“ an einer Rate: der offene Rest dieser Rate, heute.
+export const rateDepositForm = (rate: { cents: number; paidCents: number }, index: number, today: string): DepositFormState =>
+  ({ ...emptyDepositForm(today), amount: ((rate.cents - rate.paidCents) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 }), note: `${index + 1}. Rate` })
+
 export const emptyDepositForm = (today: string): DepositFormState => ({ date: today, kind: 'received', purpose: '', amount: '', note: '', claim: '' })
 
 // Der Wechsel der Art: Eine Verrechnung bekommt sofort den ersten Zweck, damit das Auswahlfeld zeigt, was gesendet
@@ -77,6 +86,17 @@ export function rentBeyondOpen(
   if (openCents === undefined || body.kind !== 'applied' || body.purpose !== 'rent') return null
   const open = Math.max(0, openCents) + (before && before.kind === 'applied' && before.purpose === 'rent' ? before.amountCents : 0)
   return body.amountCents > open ? { openCents: open, beyondCents: body.amountCents - open } : null
+}
+
+// Verrechnung mit einer Forderung in Raten über ihren fälligen Teil hinaus (Bedienprüfung #1036, S1): Mit Gestundetem lässt
+// sich nicht aufrechnen (§ 387 BGB); einvernehmlich geht es, deshalb eine Rückfrage und keine Sperre.
+export function claimBeyondDue(body: Pick<DepositEntryBody, 'kind' | 'amountCents' | 'designatedClaim'>, claims: readonly Pick<TenantClaimView, 'designation' | 'openCents' | 'installmentPlanId' | 'installmentOverdueCents'>[], before: Pick<DepositEntry, 'kind' | 'amountCents' | 'designatedClaim'> | null = null): { dueCents: number } | null {
+  if (body.kind !== 'applied' || body.designatedClaim === null) return null
+  const claim = claims.find((c) => c.designation === body.designatedClaim)
+  if (!claim || claim.installmentPlanId === undefined) return null
+  // Beim Ändern zählt der bisherige Betrag derselben Verrechnung zum fälligen Teil.
+  const dueCents = demandCents(claim) + (before?.kind === 'applied' && before.designatedClaim === body.designatedClaim ? before.amountCents : 0)
+  return body.amountCents > dueCents ? { dueCents } : null
 }
 
 export type DepositEntryBody = { tenancyId: string; date: string; kind: DepositEntryKind; amountCents: number; purpose: DepositPurpose | null; note: string; designatedClaim: string | null }

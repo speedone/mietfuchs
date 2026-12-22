@@ -360,6 +360,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0159_kaution_forderung': '11b0c07e74c1737541d1464a2bdc75f95357bad43169c06aaf3c36b8c727acc4',
   // Tag der Rückgabe der Wohnung (#1071): Beginn der Verjährung nach § 548 BGB.
   '0160_rueckgabe_wohnung': 'e934e6ce000338f5fd40883a1d3d919c288f91829b1c184e14c929615b69560f',
+  // Ratenvereinbarung über eine sonstige Forderung (#1036): Gegenstand `claim` mit Bestimmung.
+  '0161_raten_forderung': '8c1e3296889c9aea7269d5beabc1b8101cf92bacd2d299928f883ae3878eb284',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

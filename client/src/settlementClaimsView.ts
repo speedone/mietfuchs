@@ -81,7 +81,7 @@ const vatPart = (c: Pick<SettlementClaim, 'dueCents' | 'dueVatCents'>): string =
 // #988: Der Rest einer Nachzahlung in Raten ist bis zu den Terminen gestundet; erinnert wird nur an Überfälliges.
 export const installmentText = (overdueCents: number): string => overdueCents > 0
   ? `In Raten vereinbart, überfällig: ${fmtEuro(overdueCents)}.`
-  : 'In Raten vereinbart, überfällig: nichts. Eine Zahlungserinnerung gibt es erst, wenn eine Rate nicht gezahlt ist.'
+  : 'In Raten vereinbart, nichts überfällig. Ein Schreiben dazu gibt es erst, wenn eine Rate nicht gezahlt ist.'
 
 export function claimView(c: SettlementClaim): ClaimView {
   // #790: Was die Abrechnung an gezahlten Vorauszahlungen nicht anrechnet, gehört zum Posten, nicht zu den Zahlungen.

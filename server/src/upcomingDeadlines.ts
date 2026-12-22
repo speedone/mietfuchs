@@ -44,6 +44,8 @@
 import { depositMayPassToAcquirer, endsWithTransfer } from '../../shared/archive.ts'
 import { createHash } from 'node:crypto'
 import { depositsAfterMoveOut } from '../../shared/deposit.ts'
+import { depositRates } from '../../shared/depositRates.ts'
+import { lastPaymentDay } from '../../shared/rentDue.ts'
 import { dutyBundleKey } from '../../shared/dutyBundle.ts'
 import { hasHeatingCost, mayGetSettlementIn } from '../../shared/heatingModel.ts'
 import { plantRules, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
@@ -53,7 +55,7 @@ import { objectionDeadline, periodLabel, periodOfKey, periodsBetween, settlement
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import { isDamageClosed, isRequest } from '../../shared/damages.ts'
 import { limitationReminderDay } from '../../shared/claimLimitation.ts'
-import type { ArchiveReason, BillingPeriod, CostItem, CustomReminder, Damage, DepositEntry, FederalState, HeatingPlant, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, Tenancy, TenantClaimView, Unit, UnitKind, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
+import type { ArchiveReason, InstallmentPlanView, BillingPeriod, CostItem, CustomReminder, Damage, DepositEntry, FederalState, HeatingPlant, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, Tenancy, TenantClaimView, Unit, UnitKind, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
 import { compareText } from './apportion.ts'
 import { nextRentEvents } from './rentIncrease.ts'
 import { isNonResidential, kindAt, type KindUnit } from '../../shared/unitKind.ts'
@@ -66,7 +68,7 @@ export const CALIBRATION_LEAD_MONTHS = 12
 const SETTLEMENT_LOOKBACK_MONTHS = 36
 const CALIBRATION_GRACE_MONTHS = 12
 
-export type UpcomingTenancy = Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end' | 'costModel' | 'heatingModel' | 'depositCents' | 'depositStatus' | 'baseRents' | 'rentKind' | 'rentIncreaseExcluded' | 'prepayments' | 'heatingPrepayments' | 'prepaymentOverrides' | 'parking' | 'parkingRents' | 'vat'>
+export type UpcomingTenancy = Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end' | 'costModel' | 'heatingModel' | 'depositCents' | 'depositStatus' | 'depositForm' | 'contractDate' | 'rentDue' | 'rentDueDay' | 'firstRentAtStart' | 'baseRents' | 'rentKind' | 'rentIncreaseExcluded' | 'prepayments' | 'heatingPrepayments' | 'prepaymentOverrides' | 'parking' | 'parkingRents' | 'vat'>
 // `noConnection`/`parentUnitId` nur für die Frage, ob eine Anlage die Wohnung versorgt (`servesUnit`, R4).
 export type UpcomingUnit = Pick<Unit, 'id' | 'name' | 'areaM2'> & KindUnit & Partial<Pick<Unit, 'noConnection' | 'parentUnitId'>>
 export type UpcomingRentIncrease = Pick<RentIncrease, 'id' | 'tenancyId' | 'kind' | 'status' | 'receivedOn' | 'effectiveFrom'>
@@ -107,6 +109,8 @@ export type UpcomingInput = {
   heatingPlants?: readonly UpcomingPlant[]
   // Forderungen gegen die Mieter des Objekts (#1071, `tenantClaimsView`) mit ihrer Verjährung; ohne Angabe keine.
   claims?: readonly TenantClaimView[]
+  // Ratenvereinbarungen der Mietverhältnisse des Objekts mit ihrem Stand heute (#1036, `planViews`); ohne Angabe keine.
+  installments?: readonly InstallmentPlanView[]
 }
 export type UpcomingPlant = Pick<HeatingPlant, 'id' | 'name' | 'periodStartMonth' | 'periodChanges' | 'separateSpans' | 'units'>
 
@@ -243,6 +247,8 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
   dutyItems(input.duties ?? [], today, until, calendar, items)
   reminderItems(input, until, items)
   claimLimitationItems(input.claims ?? [], today, until, items)
+  installmentItems(input.installments ?? [], until, items)
+  depositRateItems(input, today, until, items)
   if (!calendar) requestItems(input, today, items)
 
   items.sort((a, b) => compareText(a.date, b.date) || compareText(a.kind, b.kind) || compareText(a.id, b.id))
@@ -379,6 +385,47 @@ function claimLimitationItems(claims: readonly TenantClaimView[], today: string,
     items.push({
       kind: 'claimLimitation', id: `claimLimitation:${c.tenancyId}|${c.designation}`, date, tenancyId: c.tenancyId, unitName: c.unitName,
       tenantName: c.tenantName, label: c.label, designation: c.designation, openCents: c.openCents, rule: l.rule, returnBasis: l.returnBasis,
+    })
+  }
+}
+
+// Raten einer Ratenvereinbarung (#1036, Entwurf docs/superpowers/specs/2026-12-18-ratenzahlung-design.md, Schritt 2): je
+// Rate, die nicht ganz bezahlt ist, überfällig ohne Fenster nach hinten (eine Schuld erledigt sich nicht von selbst) oder
+// fällig bis `until`. Offen ist der Rest dieser Rate laut Stand (`planStatus`, das Gezahlte der Reihe nach auf die Raten).
+// Nicht unterdrückt nach dem Übergang eines archivierten Objekts: Die Forderung bleibt die des Veräußerers.
+function installmentItems(plans: readonly InstallmentPlanView[], until: string, items: UpcomingDeadline[]): void {
+  for (const p of plans) {
+    p.rates.forEach((r, k) => {
+      const openCents = r.cents - r.paidCents
+      if (openCents <= 0 || compareText(r.dueOn, until) > 0) return
+      items.push({
+        kind: 'installment', id: `installment:${p.id}:${k}`, date: r.dueOn, tenancyId: p.tenancyId, unitName: p.unitName, tenantName: p.tenantName,
+        planId: p.id, label: p.label, rate: k, count: p.rates.length, openCents,
+        ...(lastPaymentDay(r.dueOn) !== r.dueOn ? { lastDay: lastPaymentDay(r.dueOn) } : {}),
+        // Durchsicht S1, S3: Verfallklausel ausgelöst bzw. Vereinbarung zu prüfen, wie im Fenster „Ratenvereinbarung“.
+        ...(p.lapsedOn !== undefined ? { lapsedOn: p.lapsedOn } : {}), ...(p.capped ? { capped: true as const } : {}),
+      })
+    })
+  }
+}
+
+// Raten der Kaution (#1036, § 551 Abs. 2 BGB): je Rate mit offenem Betrag, überfällig oder fällig bis `until`. Nach dem
+// Übergang eines archivierten Objekts keine: Den Anspruch auf die Kaution hat dann der Erwerber, auch auf schon fällige
+// Raten (§ 566 Abs. 1 BGB; BGH, Urteil vom 25.07.2012, XII ZR 22/11, dort zu Gewerberaum).
+function depositRateItems(input: UpcomingInput, today: string, until: string, items: UpcomingDeadline[]): void {
+  const entriesOf = new Map<string, DepositEntry[]>()
+  for (const e of input.deposits) entriesOf.set(e.tenancyId, [...(entriesOf.get(e.tenancyId) ?? []), e])
+  for (const t of input.tenancies) {
+    if (!t.depositCents) continue
+    const unit = input.units.find((u) => u.id === t.unitId)
+    const parent = unit?.parentUnitId ? input.units.find((u) => u.id === unit.parentUnitId) : undefined
+    const view = depositRates(t, entriesOf.get(t.id) ?? [], unit ? kindAt(unit, t.start, parent) : null, input.state, today, input.archivedOn)
+    view?.rates.forEach((r, k) => {
+      if (r.state === 'paid' || compareText(r.dueOn, until) > 0 || endsWithTransfer(r.dueOn, input.archivedOn)) return
+      items.push({
+        kind: 'depositRate', id: `depositRate:${t.id}:${k}`, date: r.dueOn, tenancyId: t.id, unitName: unit?.name ?? '-', tenantName: t.tenantName,
+        rate: k, count: view.rates.length, openCents: r.cents - r.paidCents, expectedBy: r.expectedBy, ...(view.termination ? { termination: true as const } : {}),
+      })
     })
   }
 }

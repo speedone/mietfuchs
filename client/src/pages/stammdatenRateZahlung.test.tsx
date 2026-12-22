@@ -32,7 +32,7 @@ beforeEach(() => {
     const path = url.split('?')[0] ?? url
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
     if (path === '/api/properties') return json([{ id: 'objekt-1', name: 'A', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }])
-    if (path === '/api/installment-plans/options') return json({ settlements: [], months: [] })
+    if (path === '/api/installment-plans/options') return json({ settlements: [], months: [], claims: [] })
     if (path === '/api/installment-plans') return json([PLAN])
     if (/^\/api\/installment-plans\/p\/rates\/\d\/proposal$/.test(path)) return json({ rate: 0, payments: [{ designatedMonth: '2019-10', cents: 15000 }] })
     if (path === '/api/letter-design') return json({})
@@ -63,4 +63,16 @@ test('„Zahlung erfassen“ springt mit der vorbelegten Zahlung ins Mietkonto u
   }))
   expect(screen.queryByRole('dialog', { name: 'Ratenvereinbarung: Mieter a' })).toBeNull()
   expect(sent).toEqual([])
+})
+
+// #1036: Eine Rate in „Demnächst fällig“ springt mit `{ kind: 'installments' }` und öffnet das Fenster des Mietverhältnisses.
+test('Sprung aus „Demnächst fällig“ öffnet das Fenster „Ratenvereinbarung“', async () => {
+  const onFocusDone = vi.fn()
+  render(
+    <PeriodProvider><PropertyProvider><UIProvider>
+      <Stammdaten units={UNITS} tenancies={[TENANCY]} settings={null} reload={async () => {}} focus={{ kind: 'installments', tenancyId: 'a' }} onFocusDone={onFocusDone} />
+    </UIProvider></PropertyProvider></PeriodProvider>,
+  )
+  await screen.findByRole('dialog', { name: 'Ratenvereinbarung: Mieter a' })
+  expect(onFocusDone).toHaveBeenCalled()
 })

@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { eq } from 'drizzle-orm'
-import type { InstallmentOptions, InstallmentPlan, InstallmentPlanView, RatePaymentProposal, RentLedger, RentStatement, SettlementClaims, Tenancy, Unit } from '../../shared/types.ts'
+import type { InstallmentOptions, InstallmentPlan, InstallmentPlanView, RatePaymentProposal, RentLedger, RentStatement, SettlementClaims, Tenancy, TenantClaims, Unit, UpcomingDeadlines } from '../../shared/types.ts'
 import { errorFrom, inDatabase, jsonOf, withEnv, type Server } from '../testing/api.ts'
 import { installmentPlans } from '../src/db/schema.ts'
 import { journalOf } from '../testing/revert.ts'
@@ -411,4 +411,114 @@ test('#1094: eigene Zahlungen erst nach den Monaten der Vereinbarung; die überf
   const proposal = await proposalOf(s, view, 0, '2026-03-20')
   assert.equal(proposal.payments.reduce((x, p) => x + p.cents, 0), 200000)
   assert.equal(proposal.payments[0]?.designatedMonth, view.openMonths?.[0]?.month)
+}))
+
+// #1036: Die Raten stehen in „Demnächst fällig“ und in der Kalenderdatei, bezahlte nicht.
+test('Raten in „Demnächst fällig“ und im Kalender', () => withEnv({ NKA_TEST_TODAY: '2026-03-20' }, async (s) => {
+  const t = await tenancyOf(s)
+  await rent(s, t.id, '2025-10-02', 95000)
+  await post(s, '/api/payments', { tenancyId: t.id, date: '2026-01-03', amountCents: 95000, kind: 'rent', designatedMonth: '2026-01' })
+  await post(s, '/api/payments', { tenancyId: t.id, date: '2026-02-03', amountCents: 95000, kind: 'rent', designatedMonth: '2026-02' })
+  await post(s, '/api/payments', { tenancyId: t.id, date: '2026-03-03', amountCents: 95000, kind: 'rent', designatedMonth: '2026-03' })
+  const none = await s.api<UpcomingDeadlines>('/api/upcoming')
+  assert.equal(none.items.filter((i) => i.kind === 'installment').length, 0)
+  const plan = await post<InstallmentPlan>(s, '/api/installment-plans', {
+    tenancyId: t.id, subject: 'arrears', agreedOn: '2026-03-01', months: [{ month: '2025-11', cents: 95000 }],
+    rates: [{ dueOn: '2026-03-15', cents: 45000 }, { dueOn: '2026-04-15', cents: 50000 }],
+  })
+  const items = (await s.api<UpcomingDeadlines>('/api/upcoming')).items.filter((i) => i.kind === 'installment')
+  assert.deepEqual(items.map((i) => [i.date, i.kind === 'installment' ? i.openCents : 0]), [['2026-03-15', 45000], ['2026-04-15', 50000]])
+  assert.ok(items.every((i) => i.kind === 'installment' && i.planId === plan.id && i.unitName === 'EG'))
+  const ics = await (await send(s, 'GET', '/api/calendar.ics')).text()
+  assert.match(ics, /Rate 1 von 2 fällig\\, EG/)
+  assert.doesNotMatch(ics, /Mustermann/)
+
+  // Durchsicht S4: mit einem zweiten Objekt stehen die Raten nur unter ihrem Objekt, die UID trägt dessen Kennung.
+  const [home] = await s.api<{ id: string }[]>('/api/properties')
+  const other = await post<{ id: string }>(s, '/api/properties', { name: 'Gartenweg 3' })
+  const of = async (id: string) => (await s.api<UpcomingDeadlines>(`/api/upcoming?property=${id}`)).items.filter((i) => i.kind === 'installment').length
+  assert.equal(await of(home?.id ?? assert.fail('Objekt fehlt')), 2)
+  assert.equal(await of(other.id), 0)
+  const both = await (await send(s, 'GET', '/api/calendar.ics')).text()
+  assert.match(both, new RegExp(`UID:${home.id}:installment:${plan.id}:0:2026-03-15@mietfuchs`))
+  assert.equal(both.match(/:installment:/g)?.length, 2)
+}))
+
+// #1036: Raten über eine sonstige Forderung (Schaden, Schlüssel, Sonstiges, Kleinreparatur). Gezahlt wird mit der Art
+// „Forderung“ auf die Forderung; offen und gezahlt kommen aus derselben Stelle wie die Karte im Mietkonto.
+test('Forderung in Raten: angeboten, angelegt, Stand aus den Zahlungen auf die Forderung, Zahlungserinnerung nur über Überfälliges', () => withEnv({ NKA_TEST_TODAY: '2026-06-20' }, async (s) => {
+  const t = await tenancyOf(s)
+  const claim = await post<{ id: string }>(s, '/api/tenant-claims', { tenancyId: t.id, kind: 'damage', date: '2026-05-10', amountCents: 30000, reason: 'Brandfleck im Parkett' })
+  const designation = `forderung:${claim.id}`
+  const options = await s.api<InstallmentOptions>(`/api/installment-plans/options?tenancyId=${t.id}`)
+  assert.deepEqual(options.claims, [{ designation, label: 'Schaden: Brandfleck im Parkett vom 10.05.2026', openCents: 30000 }])
+
+  // Mehr als offen: 400
+  const tooMuch = await send(s, 'POST', '/api/installment-plans', { tenancyId: t.id, subject: 'claim', designation, agreedOn: '2026-06-01', rates: [{ dueOn: '2026-06-15', cents: 40000 }] })
+  assert.equal(tooMuch.status, 400)
+  assert.match(await errorFrom(tooMuch), /offen/)
+  // Ohne Forderung: 400
+  const none = await send(s, 'POST', '/api/installment-plans', { tenancyId: t.id, subject: 'claim', agreedOn: '2026-06-01', rates: [{ dueOn: '2026-06-15', cents: 100 }] })
+  assert.equal(none.status, 400)
+
+  const body = { tenancyId: t.id, subject: 'claim', designation, agreedOn: '2026-06-01', rates: [{ dueOn: '2026-06-15', cents: 10000 }, { dueOn: '2026-07-15', cents: 10000 }, { dueOn: '2026-08-15', cents: 10000 }] }
+  const res = await send(s, 'POST', '/api/installment-plans', body)
+  assert.equal(res.status, 201, await res.clone().text())
+  const plan = await res.json() as InstallmentPlan
+  assert.equal(plan.subject, 'claim')
+  assert.equal(plan.designation, designation)
+  assert.equal((await send(s, 'POST', '/api/installment-plans', body)).status, 409, 'eine Forderung höchstens in einer Vereinbarung')
+  assert.deepEqual((await s.api<InstallmentOptions>(`/api/installment-plans/options?tenancyId=${t.id}`)).claims, [])
+  // Durchsicht S4: Mit Vereinbarung lässt sich die Forderung weder löschen noch zum Mietrückstand machen
+  const removed = await send(s, 'DELETE', `/api/tenant-claims/${claim.id}`)
+  assert.equal(removed.status, 409)
+  assert.match(await errorFrom(removed), /Ratenvereinbarung/)
+  assert.equal((await send(s, 'PUT', `/api/tenant-claims/${claim.id}`, { kind: 'arrears' })).status, 409)
+  assert.equal((await send(s, 'PUT', `/api/tenant-claims/${claim.id}`, { amountCents: 20000 })).status, 409, 'weniger sähe wie eine gezahlte Rate aus')
+  assert.equal((await send(s, 'PUT', `/api/tenant-claims/${claim.id}`, { amountCents: 40000 })).status, 409, 'mehr stünde in keiner Rate')
+  assert.equal((await send(s, 'PUT', `/api/tenant-claims/${claim.id}`, { note: 'Foto liegt bei' })).status, 200)
+
+  const viewOf = async () => (await s.api<InstallmentPlanView[]>('/api/installment-plans')).find((v) => v.id === plan.id) ?? assert.fail('Vereinbarung fehlt')
+  let view = await viewOf()
+  assert.equal(view.label, 'Schaden: Brandfleck im Parkett vom 10.05.2026')
+  assert.deepEqual(view.rates.map((r) => r.state), ['overdue', 'open', 'open'])
+  assert.equal(view.overdueCents, 10000)
+  let claims = (await s.api<TenantClaims>('/api/tenant-claims')).claims
+  const marked = claims.find((c) => c.designation === designation) ?? assert.fail('Forderung fehlt')
+  assert.equal(marked.installmentPlanId, plan.id)
+  assert.equal(marked.installmentOverdueCents, 10000)
+
+  // Zahlung auf die Forderung: die erste Rate ist bezahlt.
+  await post(s, '/api/payments', { tenancyId: t.id, date: '2026-06-18', amountCents: 10000, kind: 'tenantClaim', designatedClaim: designation })
+  view = await viewOf()
+  assert.deepEqual(view.rates.map((r) => r.state), ['paid', 'open', 'open'])
+  assert.equal(view.paidCents, 10000)
+  assert.equal(view.capped, undefined)
+  claims = (await s.api<TenantClaims>('/api/tenant-claims')).claims
+  assert.equal(claims.find((c) => c.designation === designation)?.installmentOverdueCents, 0)
+  const items = (await s.api<UpcomingDeadlines>('/api/upcoming')).items.filter((i) => i.kind === 'installment')
+  assert.deepEqual(items.map((i) => i.date), ['2026-07-15', '2026-08-15'])
+
+  // Eine Forderung mit Vereinbarung lässt sich nicht löschen, solange Zahlungen darauf stehen (wie bisher); die Vereinbarung
+  // fällt mit dem Mietverhältnis, nicht mit der Forderung.
+  assert.equal((await send(s, 'DELETE', `/api/installment-plans/${plan.id}`)).status, 200)
+  claims = (await s.api<TenantClaims>('/api/tenant-claims')).claims
+  assert.equal(claims.find((c) => c.designation === designation)?.installmentPlanId, undefined)
+}))
+
+test('Forderung in Raten: Beglichenes steht nicht zur Wahl', () => withEnv({ NKA_TEST_TODAY: '2026-06-20' }, async (s) => {
+  const t = await tenancyOf(s)
+  const paid = await post<{ id: string }>(s, '/api/tenant-claims', { tenancyId: t.id, kind: 'key', date: '2026-05-01', amountCents: 5000, reason: 'Schlüssel verloren' })
+  await post(s, '/api/payments', { tenancyId: t.id, date: '2026-05-20', amountCents: 5000, kind: 'tenantClaim', designatedClaim: `forderung:${paid.id}` })
+  assert.deepEqual((await s.api<InstallmentOptions>(`/api/installment-plans/options?tenancyId=${t.id}`)).claims, [])
+}))
+
+// Durchsicht #1036, M1: Auf einen Mietrückstand aus einem anderen Programm bucht Mietfuchs keine Zahlung, und mit der ersten
+// Mietzahlung des Objekts ist er abgelöst. Eine Vereinbarung darüber zeigte dann alles als bezahlt.
+test('Mietrückstand aus einem anderen Programm: nicht in Raten vereinbar', () => withEnv({ NKA_TEST_TODAY: '2026-06-20' }, async (s) => {
+  const t = await tenancyOf(s)
+  const claim = await post<{ id: string }>(s, '/api/tenant-claims', { tenancyId: t.id, kind: 'arrears', date: '2026-05-31', amountCents: 30000, reason: 'Stand laut Tabelle' })
+  assert.deepEqual((await s.api<InstallmentOptions>(`/api/installment-plans/options?tenancyId=${t.id}`)).claims, [])
+  const res = await send(s, 'POST', '/api/installment-plans', { tenancyId: t.id, subject: 'claim', designation: `forderung:${claim.id}`, agreedOn: '2026-06-01', rates: [{ dueOn: '2026-07-15', cents: 30000 }] })
+  assert.equal(res.status, 400)
 }))
