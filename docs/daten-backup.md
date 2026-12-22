@@ -411,7 +411,7 @@ hat je offener Rate eine Zeile mit ihrem Tag; zusammen ergeben sie ihn. `Fällig
 versandt eingetragen ist. Ein Guthaben steht nur in seiner eigenen Spalte und ist mit nichts verrechnet. Die Datei heißt
 `offene-posten-<Objekt, Alle-Objekte oder 3-Objekte>-<Tag>.csv`.
 
-Ohne „Einzelne Posten zeigen“ (Vorgabe ab fünf Objekten) hat die Datei je Mieter eine Zeile:
+Ohne „Einzelne Posten zeigen“ (Vorgabe ab fünf Objekten) heißt die Datei `offene-posten-je-mieter-…` und hat je Mieter eine Zeile:
 `Mieter;Wohnung;Ausgezogen am;Bis 30 Tage (EUR);31 bis 90 Tage (EUR);Über 90 Tage (EUR);Fällig zusammen (EUR);Noch nicht fällig (EUR);Guthaben des Mieters (EUR)`.
 `Fällig zusammen` ist leer, wo Mietfuchs die Mieten nicht kennt.
 
