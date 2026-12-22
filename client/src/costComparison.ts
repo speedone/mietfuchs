@@ -2,13 +2,15 @@
 // „Kosten im Überblick und zum Vorjahr“.
 
 import { periodLabel, periodMismatch, periodMonths, type PeriodMismatch } from '../../shared/period.ts'
+import { heatingMismatchText, type HeatingMismatch } from '../../shared/heatingPeriod.ts'
 import type { BillingPeriod } from './types'
 
 // Ab dieser Abweichung zum Vorjahr gilt eine Kostenart als auffällig.
 // Mieter dürfen Belege einsehen - größere Sprünge sollte man erklären können.
 export const NOTABLE_CHANGE_PCT = 25
 
-export type ComparedCategory = { category: string; currentCents: number; previousCents: number; change: string; notable: boolean }
+// `mismatch`: Nur diese Kostenart lässt sich nicht vergleichen, weil ihre Heizperioden nicht zusammenpassen (#1174)
+export type ComparedCategory = { category: string; currentCents: number; previousCents: number; change: string; notable: boolean; mismatch?: HeatingMismatch }
 export type CostComparison = {
   // Ohne Kosten im Jahr gibt es nichts zu vergleichen (#142): Jede Kostenart des Vorjahres stünde sonst mit „−100 %“ da, und das
   // hieße nur, dass noch nichts erfasst ist. `lines` ist dann leer.
@@ -35,6 +37,14 @@ export function mismatchText(previous: BillingPeriod, current: BillingPeriod): s
 export const mismatchReason = (kind: PeriodMismatch): string => (kind === 'length' ? 'verschieden lang sind' : 'nicht im selben Monat beginnen')
 // Beträge ohne Veränderung und ohne Auffälligkeit: für Zeiträume, die sich nicht vergleichen lassen
 export const withoutChange = (c: CostComparison): CostComparison => ({ ...c, lines: c.lines.map((l) => ({ ...l, change: '', notable: false })) })
+// Nur einzelne Kostenarten ohne Veränderung (`heatingMismatches`, #1174); die Summe hat dann auch keine (`sumChange`)
+export const withoutHeatingChange = (c: CostComparison, mismatches: ReadonlyMap<string, HeatingMismatch>): CostComparison => ({
+  ...c, lines: c.lines.map((l) => { const mismatch = mismatches.get(l.category); return mismatch === undefined ? l : { ...l, change: '', notable: false, mismatch } }),
+})
+export const sumChange = (c: CostComparison): string => (c.lines.some((l) => l.mismatch !== undefined) ? '' : changeText(c.previousCents, c.currentCents))
+// `sum`: ob daneben eine Summe mit Veränderung stünde (im Bericht, nicht auf der Seite Kosten)
+export const heatingMismatchNotes = (c: CostComparison, sum: boolean): string[] =>
+  c.lines.flatMap((l) => (l.mismatch === undefined ? [] : [`Keine Veränderung in Prozent bei „${l.category}“${sum ? ' und in der Summe' : ''}, weil ${heatingMismatchText(l.mismatch)}.`]))
 // `keep`: der Filter des Berichts. Ob es im Jahr überhaupt Kosten gibt, entscheidet der ganze Bestand.
 export function compareCosts(current: ReadonlyMap<string, number>, previous: ReadonlyMap<string, number>, keep: (category: string) => boolean = () => true): CostComparison {
   const hasCosts = current.size > 0

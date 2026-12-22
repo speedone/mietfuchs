@@ -620,6 +620,9 @@ const noticeKinds = {
   'heating.estimate-stale-unused': { level: 'warning', title: 'Veraltete Schätzung nicht verwendet', rule: 'heating-estimate', terms: ['heatingEstimate'] },
   'heating.estimate-no-device': { level: 'warning', title: 'Schätzung ohne Gerät', rule: 'heating-estimate', terms: ['heatingEstimate'] },
   'heating.estimate-below-measured': { level: 'hint', title: 'Schätzung unter dem abgelesenen Verbrauch', rule: 'heating-estimate', terms: ['heatingEstimate'] },
+  // #1174: nach einer vorigen Heizperiode geschätzt, die nicht vergleichbar ist; vor #1173 schlug Mietfuchs den Wert noch vor.
+  // Gerechnet wird unverändert.
+  'heating.estimate-period-differs': { level: 'hint', title: 'Schätzung nach einer anders liegenden Heizperiode', rule: 'heating-estimate', terms: ['heatingEstimate'] },
   'heating.estimate-same-day': { level: 'warning', title: 'Schätzung neben zwei Ständen am selben Tag', rule: 'heating-estimate', terms: ['heatingEstimate'] },
   // Heizung PR 15 (#212): Betriebsstrom, der auch im Allgemeinstrom steckt, ohne Abzug in gleicher Höhe.
   // Durchsicht von #252, G-K3: ein Abzug, der anders verteilt ist als seine Stromrechnung.
@@ -1008,7 +1011,7 @@ export function consumptionInPeriod(readings: SnapshotReading[], from: string, t
 // eingefrorene Liste, und dieselbe Frage kommt dort für Schlüssel, Hinweise und Leerstand mehrfach. Eine offene
 // Liste wird jedes Mal neu gerechnet.
 const COVERED_DAYS = new WeakMap<readonly SnapshotReading[], Map<string, number>>()
-function coveredDays(readings: SnapshotReading[], from: string, to: string): number {
+export function coveredDays(readings: SnapshotReading[], from: string, to: string): number {
   if (!Object.isFrozen(readings)) return coveredDaysOf(readings, from, to)
   let byRange = COVERED_DAYS.get(readings)
   if (!byRange) COVERED_DAYS.set(readings, (byRange = new Map()))
@@ -1056,7 +1059,7 @@ function futureReadingsUsed(readings: readonly SnapshotReading[], period: { from
 // Monaten wären 14 Tage 11,7 %, erlaubt sind dort 4). Beides sind Schwellen zum Hinsehen, keine Regel: An den Zahlen
 // hängt kein Betrag und kein Hinweis der Abrechnung, deshalb stehen sie hier und nicht im Register.
 // `READING_EDGE_DAYS` ist auch die Frist, in der ein neu angelegter Zähler an seinen Vorgänger anschließt.
-const READING_EDGE_DAYS = 14
+export const READING_EDGE_DAYS = 14
 const READING_EDGE_SHARE = 0.04
 export const readingSlackDays = (periodDays: number): number => Math.min(READING_EDGE_DAYS, Math.floor(periodDays * READING_EDGE_SHARE))
 
@@ -1096,7 +1099,7 @@ function uncoveredSpan(readings: SnapshotReading[], start: string, end: string, 
 // jede muss das Jahr abdecken, es zählt also die kürzeste Kette (zweite Integrationsdurchsicht).
 // Ein Zähler, der vor dem Jahr endete, ist Geschichte und fällt weg; ein Zähler ohne jede Ablesung
 // zählt als Messstelle ohne Abdeckung, sonst gälte ein vergessenes Bad als gemessen.
-function unitCoveredDays(readingsPerMeter: SnapshotReading[][], from: string, to: string): number {
+export function unitCoveredDays(readingsPerMeter: SnapshotReading[][], from: string, to: string): number {
   const spans: { from: string, to: string, days: number }[] = []
   for (const readings of readingsPerMeter) {
     const segs = meterSegments(readings).segments
@@ -6708,6 +6711,15 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const wa = inPot('water')
     return h + wa > 0 ? { heating: (relief * h) / (h + wa), water: (relief * wa) / (h + wa) } : { heating: 0, water: 0 }
   }
+  // #1174: Der Wert ist der unveränderte Verbrauch einer vorigen Heizperiode, die anders lang ist oder in einem anderen Monat beginnt
+  // (vor #1173 schlug Mietfuchs ihn vor). Hat der Vermieter ihn umgerechnet, stimmt der Wert nicht überein. Die Karte rundet auf
+  // drei Stellen (estimateForm.ts).
+  const fromUnlikePeriod = (sp: SelfPlantPlan, e: HeatingEstimate): boolean => {
+    if (e.method !== 'previousPeriod' || sp.prevMismatch === null) return false
+    const pot = POT_OF_PART[e.part]
+    const before = sp.prev?.units.find((u) => u.unit.id === e.unitId)
+    return before !== undefined && before.captured[pot] && Math.round(before.consumption[pot] * 1000) === Math.round(e.value * 1000)
+  }
   // Für den Dialog der Schätzung (Heizung PR 13): je Wohnung und Topf mit Gerät, mit Schätzung oder mit fehlenden
   // Werten des Ablesedienstes, was fehlt, und die Vorschläge der drei Wege. Eine Wohnung ohne Gerät bekommt
   // keine (Abweichung 4 des Plans).
@@ -6889,6 +6901,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         }),
       })),
       // Schätzungen nach § 9a (Heizung PR 13, Entwurf 8.8 „Schätzungen mit Methode“).
+      // `periodDiffers` (#1174): Der Brief nennt den Zeitraum dann nicht „vergleichbar“.
       estimates: [...sp.estimates, ...sp.staleEstimates].map((e): SelfEstimateView => {
         const u = sp.plan.units.find((x) => x.unit.id === e.unitId)
         const pot = POT_OF_PART[e.part]
@@ -6901,6 +6914,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           complete: stale ? false : u?.estimateComplete[pot] ?? false,
           replacesMeasured: stale ? false : u?.replacesMeasured[pot] ?? false,
           ...(stale ? { stale: true } : {}),
+          ...(!stale && fromUnlikePeriod(sp, e) ? { periodDiffers: true as const } : {}),
         }
       }),
       estimateOptions: estimateOptionsOf(sp),
@@ -11134,8 +11148,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const line = (code: string) => firstInLine(`${root}|${code}|${e.plantId}|${e.unitId}|${e.part}`)
       const unitOfPot = potShownUnit(sp, pot)
       const name = unit.unit.name
+      const unlike = fromUnlikePeriod(sp, e)
       const why = `${CAUSE_TEXT[e.cause]}; Begründung: „${e.reason}“`
-      const headOf = (withWhy: boolean) => `${where}: Der Verbrauch ${potWord(pot)} von ${name} ist nach § 9a HeizkostenV geschätzt: ${amount(e.value, unitOfPot)} für die ganze Heizperiode nach ${basisUnitOf(sp, pot) === 'm³' ? METHOD_TEXT[e.method].replace('je m²', 'je m³') : METHOD_TEXT[e.method]}${withWhy ? ` (${why})` : ''}.`
+      const headOf = (withWhy: boolean) => `${where}: Der Verbrauch ${potWord(pot)} von ${name} ist nach § 9a HeizkostenV geschätzt: ${amount(e.value, unitOfPot)} für die ganze Heizperiode nach ${unlike ? 'dem Verbrauch derselben Wohnung in der vorigen Heizperiode' : basisUnitOf(sp, pot) === 'm³' ? METHOD_TEXT[e.method].replace('je m²', 'je m³') : METHOD_TEXT[e.method]}${withWhy ? ` (${why})` : ''}.`
       const head = headOf(true)
       // Prüfbericht A5 (Abweichung 3 des Plans): Nutzer mit gültiger Ablesung behalten ihren Verbrauch; die
       // übrigen tragen ihren Anteil an der Schätzung, mehrere unter sich wie nach § 9b Abs. 3.
@@ -11170,6 +11185,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         warn('heating.estimate-below-measured',
           `${where}: Die Schätzung ${potWord(pot)} von ${name} (${amount(e.value, unitOfPot)} für die ganze Heizperiode) ist kleiner als der Verbrauch, den ${andList(kept.map(userName))} bis zum Wechsel abgelesen ${kept.length === 1 ? 'hat' : 'haben'} (${amount(keptSum, unitOfPot)}). ` +
             `${TODO}Prüfen Sie die Schätzung; für die ganze Heizperiode der Wohnung ist sie wahrscheinlich zu niedrig.`,
+          subject)
+      }
+      if (unlike && line('period-differs')) {
+        warn('heating.estimate-period-differs',
+          `${where}: Die Schätzung ${potWord(pot)} von ${name} ist der Verbrauch der vorigen Heizperiode (${fmtDay(sp.prevPeriod.from)} bis ${fmtDay(sp.prevPeriod.to)}). ${sp.prevMismatch === 'length' ? 'Beide Heizperioden sind verschieden lang' : 'Beide Heizperioden beginnen nicht im selben Monat'}, der Verbrauch ist deshalb nicht ohne Weiteres vergleichbar. Mietfuchs rechnet weiter mit der Schätzung. ` +
+            `${TODO}Prüfen Sie den Wert auf der Seite Heizkosten unter „Schätzung (§ 9a)“ bei ${name} mit „✎ Bearbeiten“, und wählen Sie dort bei Bedarf einen anderen Weg.`,
           subject)
       }
       if (!line('estimate')) continue

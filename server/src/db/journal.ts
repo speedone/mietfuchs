@@ -572,6 +572,7 @@ const LABEL: Record<string, (row: Image) => string | null> = {
   document_folders: (r) => text(r.name),
   equipment: (r) => text(r.label),
   custom_reminders: (r) => text(r.title),
+  report_views: (r) => text(r.name),
   // Ohne Beschreibung die Art und der Tag, deutsch wie überall in der Oberfläche
   works: (r) => text(r.description) ?? workDayLabel(r.kind, r.done_on),
   damages: (r) => text(r.title),
@@ -663,7 +664,7 @@ const PAGE_SCAN = 200
 // Der Bereich einer Gruppe für den Filter des Verlaufs, abgeleitet aus ihren Tabellen. Jede erfasste Tabelle hat einen
 // (Wächter in journal.test.ts), sonst fiele sie aus jedem Filter heraus.
 export const TABLE_KINDS: Readonly<Record<string, JournalKind>> = {
-  properties: 'settings', period_changes: 'settings', settings: 'settings', ai_slots: 'settings', law_overrides: 'settings',
+  properties: 'settings', period_changes: 'settings', settings: 'settings', ai_slots: 'settings', law_overrides: 'settings', report_views: 'settings',
   // Umsatzsteuer (#316, S1-4): Status in den Einstellungen und am Objekt, die Angaben am Mietverhältnis, das Archiv der
   // ausgestellten Rechnungen (entsteht mit dem Abschluss).
   vat_status: 'settings', property_vat_status: 'settings',

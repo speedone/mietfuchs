@@ -3,7 +3,8 @@
 Alles liegt in einem Datenordner (`mietfuchs.sqlite`, hochgeladene Belege in `uploads/`, Logo
 und Briefpapier für den Druck in `briefpapier/`, abgelegte Dokumente (Seite „Unterlagen“, Akte eines
 Mietverhältnisses) in `dokumente/`; Angaben zu den Belegen und gespeicherte
-KI-Auswertungen stehen in der Datenbank und kommen mit ins Backup).
+KI-Auswertungen stehen in der Datenbank und kommen mit ins Backup, ebenso die gespeicherten
+Ansichten der Berichte).
 Der Verlauf der Änderungen (Einstellungen, Reiter „Verlauf“) kommt nur mit, wenn du beim Backup „Verlauf der
 Änderungen mitsichern“ anhakst: Er enthält bis zu zwölf Monate lang auch gelöschte Angaben
 früherer Mieter.
@@ -432,6 +433,19 @@ Ohne „Monate zeigen“ (Vorgabe ab fünf Objekten und über mehrere Jahre) hat
 `mieteinnahmen-je-jahr-…`. Die Spalten:
 `Mieter;Wohnung;Jahr;Vereinbart (EUR);Gezahlt im Jahr (EUR);Rückstand (EUR);Stand;Hinweis`, über mehrere Jahre
 `Rückstand am Jahresende (EUR)`. Den Rückstand mehrerer Jahre zähle nicht zusammen, er enthält die Jahre davor.
+
+### Verbrauch je Wohnung als CSV (Seite „Berichte“, „Verbrauch je Wohnung“, „Als CSV exportieren“)
+
+Je Wohnung und Zählerart eine Zeile, danach je Mieter seine, wo im Zeitraum jemand ein- oder auszog, und eine für den Verbrauch, der
+in keine Mietzeit fällt. Die Spalten:
+`Objekt;Zeitraum;Zeitraum davor;Art;Wohnung oder Zähler;Mieter;Von;Bis;Zählerart;Zähler;Einheit;Verbrauch davor;Verbrauch;Veränderung;Ganz gemessen;Hinweise`.
+
+`Art` ist `Wohnung`, `Haus (Hauptzähler)`, `Haus (Teil des Hauses)`, `Heizanlage`, `Teil des Mieters` oder `Ohne Mietverhältnis`. Zeilen mit
+`Teil des Mieters` und `Ohne Mietverhältnis` stecken schon in der Zeile der Wohnung; zähle sie nicht dazu. `Ohne Mietverhältnis` hat kein
+`Von` und `Bis`, weil es mehrere Zeiten sein können. Ohne Ablesung ist `Verbrauch` leer, nie 0. Steht in `Ganz gemessen` `nein`, ist der
+Wert nur, was gemessen ist, oder ein Stand ist zu prüfen; was es ist, steht in `Hinweise`. `Veränderung` steht in der Einheit der Zeile
+und nur, wo beide Zeiträume gleich lang sind, im selben Monat beginnen und ganz gemessen sind.
+Die Datei heißt `verbrauch-je-wohnung-<Objekt, Alle-Objekte oder 3-Objekte>-<Zeitraum>.csv`.
 
 ### Objektvergleich als CSV (Seite „Berichte“, „Objektvergleich“, „Als CSV exportieren“)
 

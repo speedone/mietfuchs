@@ -1,6 +1,6 @@
 // Die Bereitschafts-Checkliste des Cockpits (cockpitChecklist.ts), ohne DOM.
 import { assert, expect, test } from 'vitest'
-import type { CostItem, Notice, PeriodKey, Property, Settings, Settlement, Statement, Tenancy, TenancyVatStep, Unit } from './types'
+import type { CostItem, HeatingPlant, Notice, PeriodKey, Property, Settings, Settlement, Statement, Tenancy, TenancyVatStep, Unit } from './types'
 import { cockpitChecklist } from './cockpitChecklist'
 import { periodView } from './periodForm'
 import { STAFFEL_CONVERT_CHECK } from './vatConvert'
@@ -15,7 +15,7 @@ const shop: Tenancy = {
   prepayments: [{ from: '2020-01', monthlyCents: 20000 }], prepaymentOverrides: {}, baseRents: [], vat: [step],
 }
 
-function checklist(notices: Notice[], tenancies: Tenancy[] = [shop], closed = false, costs?: { changes: PeriodKey[]; year: number; items: (at: PeriodContext) => CostItem[] }) {
+function checklist(notices: Notice[], tenancies: Tenancy[] = [shop], closed = false, costs?: { changes: PeriodKey[]; year: number; items: (at: PeriodContext) => CostItem[]; plants?: HeatingPlant[] }) {
   const view = periodView(costs ? { startMonth: 1, changes: costs.changes } : rulesOf(property), { anchor: null, calendarYear: costs?.year ?? null }, TODAY)
   const statement: Statement = {
     tenancyId: 't1', unitId: 'u1', tenantName: shop.tenantName, unitName: 'Laden', persons: 1, days: 365, personDays: 365,
@@ -28,7 +28,7 @@ function checklist(notices: Notice[], tenancies: Tenancy[] = [shop], closed = fa
   }
   return cockpitChecklist({
     settings: { landlordName: 'Erika Beispiel', landlordAddress: '', iban: '', paymentDeadlineDays: 30 } as Settings, property, view, settlement,
-    units: [unit], tenancies, costItems: costs?.items(view.at) ?? [], meters: [], consumption: [], heatingList: [], plants: [], uploadFiles: null, bookedFiles: new Map(),
+    units: [unit], tenancies, costItems: costs?.items(view.at) ?? [], meters: [], consumption: [], heatingList: [], plants: costs?.plants ?? [], uploadFiles: null, bookedFiles: new Map(),
     steps: null, claims: null, today: TODAY, nowMs: Date.parse(`${TODAY}T10:00:00Z`),
   })
 }
@@ -94,4 +94,25 @@ test('Plausibilität zum Vorjahr: Zeiträume, die nicht zusammenpassen, vergleic
   expect(lacking).toMatchObject({ level: 'gelb', hint: true })
   expect(lacking.detail).toContain('Hausmeister')
   expect(lacking.detail).not.toContain('%')
+})
+
+// #1174: Haus im Kalenderjahr, Heizanlage seit Mai 2025 von Mai bis April; 2025 endet nur die kurze Heizperiode
+test('Plausibilität zum Vorjahr: eine umgestellte Heizperiode vergleicht das Cockpit nicht, die übrigen Kosten schon', () => {
+  const cost = (category: string, period: string, amountCents: number, heatingPlantId?: string): CostItem =>
+    ({ id: `${category}-${period}`, propertyId: 'haus', period: periodKey(period), category, description: category, amountCents, key: 'area', ...(heatingPlantId ? { heatingPlantId } : {}) })
+  const row = (periodChanges: PeriodKey[], tax: number | null) => {
+    const plant = { id: 'h', name: '', periodStartMonth: periodChanges.length > 0 ? 1 : null, periodChanges, separateSpans: [], replacesPlantId: null, endsOn: null } as unknown as HeatingPlant
+    const list = checklist([], [shop], false, { changes: [], year: 2025, plants: [plant], items: () => [
+      cost('Heizung und Warmwasser', '2024-01', 300000, 'h'), cost('Heizung und Warmwasser', '2025-01', 100000, 'h'),
+      ...(tax === null ? [] : [cost('Grundsteuer', '2024-01', 10000), cost('Grundsteuer', '2025-01', tax)])] })
+    return list.find((c) => c.title === 'Plausibilität zum Vorjahr') ?? assert.fail('Zeile fehlt')
+  }
+  expect(row([], 10000)).toMatchObject({ level: 'gelb', detail: expect.stringContaining('Heizung und Warmwasser (-67 %)') })
+  const changed = [periodKey('2025-05')]
+  expect(row(changed, 10000)).toMatchObject({ level: 'gruen', detail: expect.stringContaining('Ohne Vergleich: Heizung und Warmwasser, weil die Heizperioden verschieden lang sind: Januar bis Dezember 2024 und Januar bis April 2025.') })
+  const jump = row(changed, 20000)
+  expect(jump).toMatchObject({ level: 'gelb', detail: expect.stringContaining('Grundsteuer (+100 %)') })
+  expect(jump.detail).not.toContain('-67')
+  // Nur Heizkosten erfasst: Es gibt nichts zu vergleichen, also kein Grün
+  expect(row(changed, null)).toMatchObject({ level: 'leer', detail: expect.stringContaining('verschieden lang') })
 })

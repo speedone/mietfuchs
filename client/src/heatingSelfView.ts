@@ -318,7 +318,8 @@ export function estimateLines(
     const notUsed = pot?.overThreshold
       ? ` Für die Verteilung ist der Verbrauch nicht maßgeblich: ${raum ? 'Der geschätzte umbaute Raum' : 'Die geschätzte Fläche'} des Hauses überschreitet die Grenze des § 9a Abs. 2 HeizkostenV, verteilt wird nur nach ${raum ? 'umbautem Raum' : 'Fläche'}.`
       : ''
-    const method = raum ? METHOD_TEXT[e.method].replace('je m²', 'je m³') : METHOD_TEXT[e.method]
+    // #1174: Ein Zeitraum, den Mietfuchs nicht für vergleichbar hält, heißt im Brief auch nicht so
+    const method = e.periodDiffers ? 'dem Verbrauch der Wohnung in der vorigen Heizperiode' : raum ? METHOD_TEXT[e.method].replace('je m²', 'je m³') : METHOD_TEXT[e.method]
     return `${e.part === 'heat' ? 'Heizung' : 'Warmwasser'}: Der Verbrauch Ihrer Wohnung konnte nicht ordnungsgemäß erfasst werden (${what}) und ist nach § 9a HeizkostenV ermittelt, nach ${method}: ${quantity(e.value)} ${unit} für die ganze Heizperiode der Wohnung.${split}${notUsed}`
   })
 }
