@@ -9,9 +9,10 @@ import type { DepositLetterView } from '../depositLetter'
 import type { DepositReleaseView } from '../depositRelease'
 import type { DepositSettlement } from '../depositSettlement'
 import { PAPER_PAGE_CSS, paperVars, type PrintedDesign } from '../letterDesignView'
-import { startPrint } from '../printJob'
+import { startPrint, type PrintOutput } from '../printJob'
 import { softBreak } from '../softBreak'
-import { LetterHead, PrintPages } from './Letter'
+import { LetterClose, LetterHead, PrintPages } from './Letter'
+import { useSheetPdf } from './PrintButtons'
 import { useLetterDesign } from './RentIncreaseLetter'
 import Table from './Table'
 
@@ -58,8 +59,7 @@ export function DepositLetterSheet({ view: v, settlement, design = null }: { vie
         <p>{v.intro}</p>
         <div className="deposit-letter-settlement"><SettlementView settlement={settlement} printed /></div>
         <p>{v.result}</p>
-        <p className="letter-greeting">{v.greeting}</p>
-        <p className="letter-signature">{v.signature}</p>
+        <LetterClose greeting={v.greeting} signature={v.signature} />
       </div>
     </section>
   )
@@ -77,8 +77,7 @@ export function DepositReleaseSheet({ view: v, design = null }: { view: DepositR
         <p className="letter-subject">{v.subject}</p>
         <p>{v.salutation}</p>
         {v.body.map((text, i) => <p key={i}>{text}</p>)}
-        <p className="letter-greeting">{v.greeting}</p>
-        <p className="letter-signature">{v.signature}</p>
+        <LetterClose greeting={v.greeting} signature={v.signature} />
       </div>
     </section>
   )
@@ -86,22 +85,26 @@ export function DepositReleaseSheet({ view: v, design = null }: { view: DepositR
 }
 
 // Druckt den Brief, sobald Logo und Briefpapier geladen sind, wie `RentIncreasePrint`: über `startPrint` (Dateiname aus
-// `title`, aufgeräumt erst bei der nächsten Bedienung, nicht bei `afterprint`; printJob.ts), danach `onDone`.
-export function DepositLetterPrint({ title, view, settlement, propertyId, onDone }: { title: string; view: DepositLetterView; settlement: DepositSettlement; propertyId: string | null | undefined; onDone: () => void }) {
-  return <DepositPrint title={title} propertyId={propertyId} onDone={onDone} sheet={(design) => <DepositLetterSheet view={view} settlement={settlement} design={design} />} />
+// `title`, aufgeräumt erst bei der nächsten Bedienung, nicht bei `afterprint`; printJob.ts), danach `onDone`. Mit
+// `output` „pdf“ schreibt derselbe Auftrag im Programmfenster die Datei `pdfName` (#1017).
+type PrintProps = { title: string; output: PrintOutput; pdfName: string; propertyId: string | null | undefined; onDone: () => void }
+export function DepositLetterPrint({ view, settlement, ...print }: PrintProps & { view: DepositLetterView; settlement: DepositSettlement }) {
+  return <DepositPrint {...print} sheet={(design) => <DepositLetterSheet view={view} settlement={settlement} design={design} />} />
 }
-export function DepositReleasePrint({ title, view, propertyId, onDone }: { title: string; view: DepositReleaseView; propertyId: string | null | undefined; onDone: () => void }) {
-  return <DepositPrint title={title} propertyId={propertyId} onDone={onDone} sheet={(design) => <DepositReleaseSheet view={view} design={design} />} />
+export function DepositReleasePrint({ view, ...print }: PrintProps & { view: DepositReleaseView }) {
+  return <DepositPrint {...print} sheet={(design) => <DepositReleaseSheet view={view} design={design} />} />
 }
 
 // Gemeinsam für beide Briefe der Kaution: dasselbe Blatt am Ende von body (`print-deposit`, letter.css).
-function DepositPrint({ title, propertyId, onDone, sheet }: { title: string; propertyId: string | null | undefined; onDone: () => void; sheet: (design: PrintedDesign) => ReactNode }) {
+function DepositPrint({ title, output, pdfName, propertyId, onDone, sheet }: PrintProps & { sheet: (design: PrintedDesign) => ReactNode }) {
   const design = useLetterDesign(propertyId)
+  const pdf = useSheetPdf(output, pdfName, 'body > .deposit-print')
   useEffect(() => {
     if (!design.ready) return
     document.body.classList.add('print-deposit')
     const job = startPrint({
       title,
+      pdf,
       onDone: () => {
         document.body.classList.remove('print-deposit')
         onDone()
@@ -111,7 +114,8 @@ function DepositPrint({ title, propertyId, onDone, sheet }: { title: string; pro
       job.cancel()
       document.body.classList.remove('print-deposit')
     }
-  }, [design.ready])
+    // `output`: Wer nach dem Drucken speichert, bekommt einen neuen Auftrag, auch wenn das Blatt noch steht.
+  }, [design.ready, output])
   return createPortal(
     <div className={design.paper ? 'deposit-print paper-print' : 'deposit-print'} style={design.margins ? paperVars(design.margins) : undefined}>
       {design.paper && <style>{PAPER_PAGE_CSS}</style>}

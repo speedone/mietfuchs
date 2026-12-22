@@ -71,7 +71,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   „Abbrechen“ stellt die Häkchen von vorher her; nach „Speichern“ im Fenster gilt der gespeicherte Stand als der von
   vorher (Fenster über `key` neu eingehängt), „Abbrechen“ fragt dann nicht. Erst danach fragen die Rückfragen vor dem Druck (Fehler, Monat der
   Anpassung); „Nicht drucken“ lässt das Fenster offen. **Im Programmfenster** (#967, [pdfExport.ts](../../client/src/pdfExport.ts),
-  nur mit `pdfBridge()` und nur für die Betriebskostenabrechnung) dazu „Alle als PDF speichern …“ und bei einem gewählten
+  nur mit `pdfBridge()`, seit #1017 auch für die getrennte Heizkostenabrechnung) dazu „Alle als PDF speichern …“ und bei einem gewählten
   Mieter „Als PDF speichern …“ (je Mieter eine Datei, `pdfFileName`; Ablauf `runPdfExport`, Fortschritt als `status`
   und „Speichern abbrechen“; dieselben Rückfragen wie vor dem Druck; Fenster und Regeln: scripts/CLAUDE.md,
   Programmfenster). Bleibt nach dem Druck ein Entwurf der Häkchen, steht er mit
@@ -144,7 +144,8 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   Liste (gedruckt wird erst, wenn jedes `ready` ist; `useLetterDesign` gilt erst nach der Antwort zu `/api/letter-design`
   als bereit, vorher druckten alle Briefe sonst ohne Briefpapier); Briefpapier nur, wenn alle Objekte dasselbe haben (`groupPrintDesigns`, sonst `MIXED_PAPER_NOTE`, das Logo
   bleibt), dazu `PAPER_BROWSER_NOTE` und `logoPrintNote` wie im Fenster. Ein Dokument ist auch das PDF aus dem
-  Druckdialog; die Ausfuhr je Datei des Programmfensters (`pdfExport.ts`) gibt es hier nicht.
+  Druckdialog. Im Programmfenster (#1017) speichert „Alle N als PDF speichern …“ je Mieter eine Datei: `RentIncreaseGroupPrint`
+  zeigt mit `pdf` nur das Schreiben der Datei, mit Seitenzahl und dem Briefpapier seines Objekts (`MIXED_PAPER_PDF_NOTE`).
 - **Müllmeldung** (#964, Bericht [WasteReport.tsx](../../client/src/components/WasteReport.tsx) der Seite „Berichte“ seit #1128, Texte in
   [wasteReportView.ts](../../client/src/wasteReportView.ts)): „Müllmeldung ansehen“ neben der Belegung im Reiter „Wohnungen“ führt
   hinein. Der Bericht lädt `GET /api/waste-report` (Jahr als `YearField`, Vorjahr vorbelegt, keine Pflichtangabe; „Gezählt am“ aus `wasteDayOptions`, 1 bis 31;

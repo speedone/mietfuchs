@@ -26,7 +26,7 @@ export const NOTICE_SYMBOLS: Record<NoticeLevel, string> = {
   info: 'ℹ︎',
 }
 
-type Fix = { label: string, onClick: () => void }
+type Fix = { label: string, onClick: () => void, disabled?: boolean }
 
 export function NoticeBox({ level, title, context, action, children, more, fix, className }: {
   level: NoticeLevel
@@ -59,7 +59,7 @@ export function NoticeBox({ level, title, context, action, children, more, fix, 
       {(fix || more) && (
         <div className="flex flex-wrap items-center gap-2 print:hidden">
           {fix && (
-            <button type="button" className="btn secondary notice-action" aria-describedby={title ? titleId : undefined} onClick={fix.onClick}>{fix.label}</button>
+            <button type="button" className="btn secondary notice-action" aria-describedby={title ? titleId : undefined} disabled={fix.disabled} onClick={fix.onClick}>{fix.label}</button>
           )}
           {more && (
             <DisclosureButton open={open} onToggle={() => setOpen((o) => !o)} closedLabel="Mehr dazu" openLabel="Weniger" controls={moreId} describedBy={title ? titleId : undefined} className="btn ghost notice-action" />
@@ -141,7 +141,7 @@ export function CalcNoticeGroup({ item, fixOf }: { item: Extract<NoticeItem, { k
                   {' '}
                   {/* Gleich lautende Knöpfe unterscheidet der Name im Knopf (für Vorleser), der Titel beschreibt sie wie bei
                       `NoticeBox` (Durchsicht K2). */}
-                  <button type="button" className="btn secondary small notice-action print:hidden" aria-describedby={notice.title ? titleId : undefined} onClick={fix.onClick}>
+                  <button type="button" className="btn secondary small notice-action print:hidden" aria-describedby={notice.title ? titleId : undefined} disabled={fix.disabled} onClick={fix.onClick}>
                     {fix.label}{' '}<span className="sr-only">{line.label}</span>
                   </button>
                 </>

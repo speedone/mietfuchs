@@ -153,3 +153,12 @@ test('Briefpapier: das Papier der ersten Seite druckt seinen Grund immer', () =>
   expect(paper).toContain('print-color-adjust: exact;')
   expect(paper).toContain('background: var(--card);')
 })
+
+// Durchsicht #1017: Bei manchen Längen stand auf der letzten Seite nur der Name des Unterzeichners. Der Schluss jedes Briefs
+// (`LetterClose`) wechselt deshalb als Ganzes; ein Brief, der Gruß oder Unterschrift selbst setzt, verlöre das.
+test('Gruß und Unterschrift jedes Briefs stehen im Schlussblock, den der Druck nicht trennt', async () => {
+  expect(rules(print).some((r) => /(^|,)\s*\.letter-close\s*(,|$)/.test(r.selector) && /break-inside:\s*avoid/.test(r.body) && /page-break-inside:\s*avoid/.test(r.body))).toBe(true)
+  const sources = import.meta.glob('./components/*.tsx', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+  const own = Object.entries(sources).filter(([path, text]) => !path.includes('.test.') && /className="letter-(greeting|signature)"/.test(text)).map(([path]) => path)
+  expect(own).toEqual(['./components/Letter.tsx'])
+})

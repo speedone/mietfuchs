@@ -29,6 +29,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   und überfällig, bis sie bezahlt ist; „Ratenvereinbarung öffnen“ führt in das Fenster des Mietverhältnisses. In der
   Kalenderdatei und im Abo steht jede Rate an ihrem Tag, ohne Betrag und ohne Namen
   ([#1036](https://github.com/speedone/mietfuchs/issues/1036)).
+- Programmfenster (Windows, macOS): „Als PDF speichern …“ ohne Druckdialog auch für die getrennte Heizkostenabrechnung
+  (alle Mieter in einen Ordner, je Mieter eine Datei), das Schreiben zur Mieterhöhung (nach „Gruppe bilden“ alle auf
+  einmal, je Mieter eine Datei mit dem Briefpapier seines Objekts), die Aufstellung zum Auszug und das Schreiben zur
+  Freigabe der Kaution. Vor dem Speichern gelten dieselben Rückfragen und Sperren wie vor dem Druck. Im Browser bleibt es
+  beim Druckdialog ([#1017](https://github.com/speedone/mietfuchs/issues/1017)).
 - Forderungen gegen den Mieter: „Schreiben drucken …“ an jeder offenen Forderung im Mietkonto druckt ein Schreiben zur
   Forderung oder eine Zahlungserinnerung, für eine oder mehrere Forderungen desselben Mieters, mit Zahlungsziel,
   Bankverbindung und QR-Code, im Briefkopf und auf dem Briefpapier des Objekts. Forderungen wegen eines Schadens oder
@@ -110,6 +115,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Briefe: Auf der letzten Seite steht nicht mehr allein der Name des Unterzeichners. Gruß und Unterschrift wechseln
+  zusammen auf die nächste Seite, im Anschreiben der Abrechnung, bei Kaution, Mieterhöhung, Ratenvereinbarung und
+  Zahlungserinnerung ([#1017](https://github.com/speedone/mietfuchs/issues/1017)).
+- Programmfenster, „Als PDF speichern …“ der Abrechnungen: Wer die Seite genau während des Schreibens einer Datei verließ,
+  konnte darin den Inhalt der nächsten Seite statt der Abrechnung bekommen, und die Datei galt als gespeichert. Jetzt kommt
+  nur noch die Abrechnung selbst in die Datei; wird sie unterbrochen, meldet Mietfuchs einen Fehler
+  ([#1017](https://github.com/speedone/mietfuchs/issues/1017)).
+- Programmfenster: In den Angaben der als PDF gespeicherten Abrechnungen steht je Datei ihr Name als Titel statt des
+  Seitentitels ([#1017](https://github.com/speedone/mietfuchs/issues/1017)).
 - Globale Suche: Jedes Objekt stand dreimal und jede Wohnung zweimal unter den Treffern, und die Zahl der Treffer war
   entsprechend zu hoch. Jetzt steht jedes genau einmal da
   ([#1120](https://github.com/speedone/mietfuchs/issues/1120)).

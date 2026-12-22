@@ -1475,7 +1475,7 @@ test('Positionen zusammenfassen: eine Zeile mit Summe, der Rechenweg je Position
 
 // #967: Im Programmfenster speichert das Fenster „Drucken“ die Abrechnungen als PDF, je Mieter eine Datei. Die Seite nennt
 // nur Dateinamen und setzt je Mieter die Auswahl des Drucks, bevor das Fenster schreibt.
-type PdfCall = { names?: string[]; mode?: string; index?: number; target?: string | null; one?: boolean; numbers?: boolean }
+type PdfCall = { names?: string[]; mode?: string; index?: number; target?: string | null; one?: boolean; numbers?: boolean; title?: string }
 function stubPdfBridge(options: { hold?: Promise<void>; skip?: number[]; failAt?: number } = {}) {
   const calls: PdfCall[] = []
   const pdf = {
@@ -1484,7 +1484,7 @@ function stubPdfBridge(options: { hold?: Promise<void>; skip?: number[]; failAt?
       return { run: 'lauf', files: request.names.map((name, i) => ({ name, skip: options.skip?.includes(i) ?? false })) }
     }),
     write: vi.fn(async (_run: string, index: number) => {
-      calls.push({ index, one: printing(), target: document.querySelector('.card.statement.print-target')?.textContent ?? null, numbers: document.querySelector('style[data-page-numbers]') !== null })
+      calls.push({ index, one: printing(), target: document.querySelector('.card.statement.print-target')?.textContent ?? null, numbers: document.querySelector('style[data-page-numbers]') !== null, title: document.title })
       if (index === 0 && options.hold) await options.hold
       if (index === options.failAt) throw new Error("Error invoking remote method 'mietfuchs:save-pdf': Error: Die Datei „b.pdf“ ließ sich nicht speichern.")
       return { saved: true }
@@ -1509,10 +1509,14 @@ test('PDF: „Alle als PDF speichern …“ schreibt je Mieter eine Datei mit Se
   const { pdf, calls } = stubPdfBridge()
   show()
   await openPrintSettings()
+  const before = document.title
   fireEvent.click(within(await printDrawer()).getByRole('button', { name: 'Alle als PDF speichern …' }))
   await screen.findAllByText('2 Abrechnungen als PDF gespeichert.', undefined, SLOW)
   expect(calls[0]).toEqual({ mode: 'folder', names: [`${YEAR}_Betriebskosten_EG_Meier.pdf`, `${YEAR}_Betriebskosten_OG_Schulz.pdf`] })
   expect(calls.slice(1).map((c) => [c.index, c.one, c.numbers])).toEqual([[0, true, true], [1, true, true]])
+  // #1017: Der Titel steht in den Angaben der PDF, je Datei ihr Name; danach wieder der der Seite
+  expect(calls.slice(1).map((c) => c.title)).toEqual([`${YEAR}_Betriebskosten_EG_Meier`, `${YEAR}_Betriebskosten_OG_Schulz`])
+  expect(document.title).toBe(before)
   expect(calls[1]?.target).toContain('Meier')
   expect(calls[2]?.target).toContain('Schulz')
   expect(pdf.end).toHaveBeenCalledWith('lauf')
@@ -1661,4 +1665,51 @@ test('#1013: Versanddatum mit veränderter Aufrechnung fragt nach und sendet bes
   fireEvent.click(within(dialog).getByRole('button', { name: 'Nur das Offene aufrechnen' }))
   await waitFor(() => expect(puts).toHaveLength(3), SLOW)
   expect(puts[2]).toEqual({ sentAt: `${YEAR + 1}-03-10`, confirmOffset: true })
+})
+
+// #1017: die getrennte Heizkostenabrechnung wie die Betriebskostenabrechnung, je Mieter eine Datei.
+test('PDF: getrennte Heizkostenabrechnung, je Mieter eine Datei mit „Heizkosten“ im Namen', async () => {
+  settlement.statements = [STATEMENT, SECOND]
+  const h = { plantId: 'hp1', plantName: '', deadline: `${YEAR + 1}-04-30`, closed: null,
+    period: { key: `${YEAR - 1}-05`, from: `${YEAR - 1}-05-01`, to: `${YEAR}-04-30`, short: false, label: `${YEAR - 1}/${YEAR}` } }
+  const base = globalThis.fetch
+  const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const path = url.split('?')[0] ?? url
+    if (path === '/api/heating-settlements') return json([h])
+    if (path === `/api/heating-settlement/hp1/${YEAR - 1}-05`) return json({ ...settlement, closed: null, period: h.period, scope: { kind: 'heating', plantId: 'hp1', plantName: '' } })
+    if (path === `/api/heating-settlement/hp1/${YEAR - 1}-05/history`) return json([])
+    return base(url, init)
+  })
+  const { calls } = stubPdfBridge()
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: /^Heizkosten / }, SLOW))
+  await screen.findByRole('button', { name: `🔒 Heizkostenabrechnung ${YEAR - 1}/${YEAR} abschließen` }, SLOW)
+  await openPrintSettings()
+  const drawer = await printDrawer()
+  expect(drawer.textContent).toContain('Heizkostenabrechnung drucken oder als PDF speichern')
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Alle als PDF speichern …' }))
+  await screen.findAllByText('2 Abrechnungen als PDF gespeichert.', undefined, SLOW)
+  expect(calls[0]).toEqual({ mode: 'folder', names: [`${YEAR - 1}-${YEAR}_Heizkosten_EG_Meier.pdf`, `${YEAR - 1}-${YEAR}_Heizkosten_OG_Schulz.pdf`] })
+  expect(calls[1]?.target).toContain('Meier')
+  expect(calls[2]?.target).toContain('Schulz')
+})
+
+// Durchsicht #1017, M1: auch hier; verlässt jemand die Seite, während das Fenster schreibt, ist die Datei nicht gespeichert.
+test('PDF: Seite verlassen, während geschrieben wird: Schutzregel bis zum Ende, dann ein Fehler statt „gespeichert“', async () => {
+  settlement.statements = [STATEMENT, SECOND]
+  let release = () => {}
+  const { pdf } = stubPdfBridge({ hold: new Promise<void>((resolve) => { release = resolve }) })
+  const view = (on: boolean) => <PeriodProvider><PropertyProvider><UIProvider>{on ? <Abrechnung settings={null} units={[]} tenancies={TENANCIES} reload={async () => {}} /> : <p>Andere Seite</p>}</UIProvider></PropertyProvider></PeriodProvider>
+  const { rerender } = render(view(true))
+  await openPrintSettings()
+  fireEvent.click(within(await printDrawer()).getByRole('button', { name: 'Alle als PDF speichern …' }))
+  await waitFor(() => expect(pdf.write).toHaveBeenCalledTimes(1), SLOW)
+  expect(document.querySelector('.card.statement.print-target')?.hasAttribute('data-pdf-sheet')).toBe(true)
+  rerender(view(false))
+  expect(document.head.querySelector('style[data-pdf-guard]')).not.toBeNull()
+  await act(async () => { release() })
+  await screen.findAllByText(`Die Datei „${YEAR}_Betriebskosten_EG_Meier.pdf“ ist unvollständig: Das Schreiben wurde beim Speichern geschlossen. Löschen Sie die Datei und speichern Sie noch einmal. Bis dahin keine Abrechnung gespeichert.`, undefined, SLOW)
+  expect(pdf.write).toHaveBeenCalledTimes(1)
+  expect(document.head.querySelector('style[data-pdf-guard]')).toBeNull()
 })
