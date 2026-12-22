@@ -81,7 +81,7 @@ import Tabs, { TabPanel, useStoredTab, type TabDef } from '../components/Tabs'
 import { TabActionsSlot } from '../components/TabActions'
 import { PAGE_VIEWS } from '../nav'
 import { STAMMDATEN_TABS, stammdatenTabOf, type StammdatenTab } from '../stammdatenTabs'
-import { NAME_CHANGE_WARNING, nameChanged, prepaymentNow, scheduleDay, scheduleText } from '../tenancyModel'
+import { NAME_CHANGE_WARNING, nameChanged, prepaymentNow, RETURNED_ON_HINT, scheduleDay, scheduleText } from '../tenancyModel'
 
 type Props = {
   units: Unit[]
@@ -119,6 +119,8 @@ type TenancyForm = ParkingForm & {
   letterSalutation: string // Anrede im Brief (#415, Teil 2)
   iban: string
   contractDate: string
+  // Tag der Rückgabe der Wohnung (#1071, § 548 BGB); '' keine Angabe
+  returnedOn: string
   // An Angehörige vermietet, für die Steuer (#96 PR 2, Anlage V Zeile 10)
   relative: boolean
   // Fälligkeit der Miete laut Vertrag (#334)
@@ -165,7 +167,7 @@ const DEPOSIT_FORM_OPTIONS: readonly { value: DepositForm | ''; label: string }[
 const EMPTY_TENANCY_EXTRA = {
   tenantNumber: '',
   paymentMethod: 'ueberweisung' as PaymentMethod,
-  email: '', phone: '', correspondenceAddress: '', letterSalutation: '', iban: '', contractDate: '', relative: false, deposit: '', depositStatus: 'offen' as DepositStatus, depositForm: '' as DepositForm | '', notes: '',
+  email: '', phone: '', correspondenceAddress: '', letterSalutation: '', iban: '', contractDate: '', returnedOn: '', relative: false, deposit: '', depositStatus: 'offen' as DepositStatus, depositForm: '' as DepositForm | '', notes: '',
   costModel: 'settlement' as CostModel, heatingModel: 'settlement' as HeatingModel, selfSupplyKind: '' as SelfSupplyKind | '',
   flatRates: [] as { from: string; amount: string }[],
   heatingPrepayments: [] as { from: string; amount: string }[],
@@ -217,6 +219,7 @@ function tenancyToForm(t: Tenancy): TenancyForm {
     letterSalutation: t.letterSalutation ?? '',
     iban: ibanToInput(t.iban),
     contractDate: t.contractDate ?? '',
+    returnedOn: t.returnedOn ?? '',
     relative: t.relative === true,
     rentDue: rentDueFormOf(t),
     rentKind: t.rentKind ?? '',
@@ -740,6 +743,11 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
       tenErrors.report([{ field: 'contractDate', short: 'Kein Datum', text: 'Vertragsdatum bitte als gültiges Datum angeben.' }])
       return
     }
+    // #1071: Die Rückgabe vor dem Einzug lehnt auch der Server ab; hier steht der Satz am Feld.
+    if (tenForm.returnedOn && tenForm.start && tenForm.returnedOn < tenForm.start) {
+      tenErrors.report([{ field: 'returnedOn', short: 'Vor dem Einzug', text: 'Wohnung zurückerhalten am: Der Tag liegt vor dem Einzug.' }])
+      return
+    }
     // Eine neue ungültige IBAN wird nicht gespeichert (#279); eine gespeicherte ungültige geht
     // unverändert mit, damit die übrigen Angaben trotzdem gespeichert werden.
     const storedIban = tenancies.find((t) => t.id === tenForm.id)?.iban
@@ -769,6 +777,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
       letterSalutation: tenForm.letterSalutation.trim() || null,
       iban: iban.value || null,
       contractDate: tenForm.contractDate || null,
+      // #1071: geleert als null, sonst bliebe der alte Tag stehen.
+      returnedOn: tenForm.returnedOn || null,
       // #96 PR 2: gespeichert nur „ja“; „nein“ ist das bisherige Verhalten.
       relative: tenForm.relative,
       // #334: nur, was sich an der Fälligkeit geändert hat.
@@ -1224,6 +1234,12 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
             <Field label="Auszug" hint="Leer lassen, solange das Mietverhältnis läuft." {...tenErrors.field('end')}>
               <input type="date" value={tenForm.end} onChange={(e) => setTenForm({ ...tenForm, end: e.target.value })} />
             </Field>
+            {/* #1071: erst mit Auszug (oder gespeichertem Tag), sonst fragt das Formular nach etwas, das noch nicht ansteht. */}
+            {(tenForm.end !== '' || tenForm.returnedOn !== '') && (
+              <Field label="Wohnung zurückerhalten am" hint={RETURNED_ON_HINT} {...tenErrors.field('returnedOn')}>
+                <input type="date" value={tenForm.returnedOn} onChange={(e) => setTenForm({ ...tenForm, returnedOn: e.target.value })} />
+              </Field>
+            )}
 
             <div className="field-group">
               <div className="field-group-label">Personenzahl - Staffel</div>

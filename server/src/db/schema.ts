@@ -420,6 +420,10 @@ export const tenancies = sqliteTable(
     start: text('start').notNull(),
     // Offenes Mietverhältnis: kein Ende.
     end: text('end'),
+    // Tag, an dem der Vermieter die Wohnung zurückerhalten hat (#1071): Beginn der Verjährung nach § 548 Abs. 1 Satz 2 BGB.
+    // NULL heißt keine Angabe, dann rechnet Mietfuchs ab dem Mietende. Ohne Bedingung (kein Neubau der Tabelle): Form und
+    // „nicht vor dem Einzug“ prüft das Repository, read.ts liest nur ein gültiges Datum.
+    returnedOn: text('returned_on'),
     email: text('email'),
     phone: text('phone'),
     correspondenceAddress: text('correspondence_address'),

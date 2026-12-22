@@ -348,3 +348,30 @@ test('Einleitung: offene Meldungen heißen Meldungen', () => {
   expect(upcomingIntro([{ id: 'requestsOpen' }, { id: 'dutiesMissingDate' }], '2027-03-05')).toBe('Abgelaufenes und was bis zum 05.03.2027 endet, Eichfristen ein Jahr vorher, dazu Prüfungen und eigene Termine und offene Meldungen.')
   expect(upcomingIntro([{ id: 'dutiesMissingDate' }], '2027-03-05')).toBe('Abgelaufenes und was bis zum 05.03.2027 endet, Eichfristen ein Jahr vorher, dazu Prüfungen und eigene Termine.')
 })
+
+// #1071: Verjährung einer Forderung nach § 548 BGB
+test('Verjährung einer Forderung: offen davor, abgelaufen danach, Titel mit Wohnung ohne Mieter, Sprung zur Karte im Mietkonto', () => {
+  const item: UpcomingDeadline = {
+    kind: 'claimLimitation', id: 'claimLimitation:t1|forderung:c1', date: '2026-09-30', tenancyId: 't1', unitName: 'EG links', tenantName: 'Erika Mustermann',
+    label: 'Schaden: Brandfleck vom 01.03.2026', designation: 'forderung:c1', openCents: 25000, rule: 'return', returnBasis: 'end',
+  }
+  const data = (today: string): UpcomingDeadlines => ({ today, until: '2026-12-31', items: [item] })
+  const [open] = upcomingRows(data('2026-08-01'))
+  expect(open?.level).toBe('open')
+  expect(open?.title).toBe('Forderung verjährt, EG links')
+  expect(open?.title).not.toMatch(/Mustermann/)
+  expect(open?.when).toBe('Ende am 30.09.2026 (in 60 Tagen)')
+  expect(open?.detail).toMatch(/Erika Mustermann/)
+  expect(open?.detail).toMatch(/250,00/)
+  expect(open?.detail).toMatch(/§ 548 Abs\. 1 BGB/)
+  expect(open?.detail).toMatch(/ab dem Mietende/)
+  expect(open?.detail).toMatch(/hemmt die Verjährung nicht \(§ 204 BGB\)/)
+  expect(open?.action).toEqual({ label: 'Forderung öffnen', tab: 'mietkonto', focus: { kind: 'section', section: 'tenantClaims' } })
+  const [late] = upcomingRows(data('2026-10-05'))
+  expect(late?.level).toBe('overdue')
+  expect(late?.when).toBe('am 30.09.2026 abgelaufen')
+  const [either] = upcomingRows({ today: '2026-08-01', until: '2026-12-31', items: [{ ...item, rule: 'either', returnBasis: 'returned' }] })
+  expect(either?.detail).toMatch(/Betrifft die Forderung den Zustand der Wohnung/)
+  expect(either?.detail).toMatch(/§§ 195, 199 BGB/)
+  expect(either?.detail).toMatch(/Tag der Rückgabe/)
+})

@@ -229,7 +229,7 @@ const dayInput = (what: string) => (v: unknown): string | null => {
   return v
 }
 const DAY_LABELS = {
-  start: 'Der Einzug', end: 'Der Auszug', contractDate: 'Das Vertragsdatum', paymentDate: 'Das Datum der Zahlung',
+  start: 'Der Einzug', end: 'Der Auszug', contractDate: 'Das Vertragsdatum', returnedOn: 'Der Tag der Rückgabe der Wohnung', paymentDate: 'Das Datum der Zahlung',
   readingDate: 'Das Datum der Ablesung', installedOn: 'Der Tag, an dem der Zähler eingebaut wurde,',
 } as const
 
@@ -778,6 +778,8 @@ function mergeTenancy(current: Tenancy, body: unknown): Tenancy {
     // Geprüft nur, wenn sie neu gesetzt oder geändert wird (#279, siehe iban.ts).
     iban: merged(body, 'iban', current.iban, (v) => acceptIban(v, current.iban, IBAN_LABELS.tenancy) ?? undefined),
     contractDate: merged(body, 'contractDate', current.contractDate, (v) => dayInput(DAY_LABELS.contractDate)(v) ?? undefined),
+    // Tag der Rückgabe der Wohnung (#1071, § 548 Abs. 1 Satz 2 BGB); leer heißt keine Angabe.
+    returnedOn: merged(body, 'returnedOn', current.returnedOn, (v) => dayInput(DAY_LABELS.returnedOn)(v) || undefined),
     depositCents: merged(body, 'depositCents', current.depositCents, asOptionalNumber),
     depositStatus: merged(body, 'depositStatus', current.depositStatus, (v) => oneOfOrUndefined(DEPOSIT_STATUS, v)),
     // Form der Sicherheit (#228): null oder ein unbekannter Wert heißt keine Angabe.
@@ -3081,6 +3083,12 @@ async function guardTenancy(db: Executor, before: Tenancy | null, after: Tenancy
   requireDay(before?.start, after.start, DAY_LABELS.start, true)
   requireDay(before?.end, after.end, DAY_LABELS.end, false)
   requireDay(before === null ? undefined : before.contractDate ?? null, after.contractDate, DAY_LABELS.contractDate, false)
+  requireDay(before === null ? undefined : before.returnedOn ?? null, after.returnedOn, DAY_LABELS.returnedOn, false)
+  // Rückgabe vor dem Einzug (#1071): Die Verjährung nach § 548 BGB begänne vor dem Mietverhältnis.
+  if ((before === null || before.returnedOn !== after.returnedOn || before.start !== after.start) && after.returnedOn !== undefined
+    && isCalendarDay(after.returnedOn) && isCalendarDay(after.start) && compareText(after.returnedOn, after.start) < 0) {
+    throw new HeatingError(400, `Die Rückgabe der Wohnung (${isoToGerman(after.returnedOn)}) liegt vor dem Einzug (${isoToGerman(after.start)}). Bitte prüfen Sie beide Daten; gespeichert wurde nichts.`)
+  }
   // Auszug vor Einzug: Der Mieter stünde in keiner Abrechnung, und sein Anteil liefe still als Leerstand zum Vermieter.
   // Geprüft wie die Tage selbst nur, wenn eines der beiden Daten neu oder geändert ist.
   const moved = before === null || before.start !== after.start || before.end !== after.end
@@ -3741,7 +3749,7 @@ const tenancyRow = (t: Tenancy) => ({
   id: t.id, unitId: t.unitId, tenantName: t.tenantName, tenantNumber: orNull(t.tenantNumber), paymentMethod: t.paymentMethod === 'lastschrift' ? 'lastschrift' as const : null, persons: t.persons, start: t.start, end: t.end,
   email: orNull(t.email), phone: orNull(t.phone), correspondenceAddress: orNull(t.correspondenceAddress),
   letterSalutation: orNull(t.letterSalutation),
-  iban: orNull(t.iban), contractDate: orNull(t.contractDate), depositCents: orNull(t.depositCents),
+  iban: orNull(t.iban), contractDate: orNull(t.contractDate), returnedOn: orNull(t.returnedOn), depositCents: orNull(t.depositCents),
   depositStatus: orNull(t.depositStatus), depositForm: orNull(t.depositForm), notes: orNull(t.notes),
   depositHoldCents: orNull(t.depositHoldCents), depositHoldNote: orNull(t.depositHoldNote),
   costModel: orNull(t.costModel), heatingModel: orNull(t.heatingModel),

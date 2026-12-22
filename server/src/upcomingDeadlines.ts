@@ -52,7 +52,8 @@ import { ustgInvoiceDueMonths } from '../../shared/law/ustg.ts'
 import { objectionDeadline, periodLabel, periodOfKey, periodsBetween, settlementDeadline } from '../../shared/period.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import { isDamageClosed, isRequest } from '../../shared/damages.ts'
-import type { ArchiveReason, BillingPeriod, CostItem, CustomReminder, Damage, DepositEntry, FederalState, HeatingPlant, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, Tenancy, Unit, UnitKind, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
+import { limitationReminderDay } from '../../shared/claimLimitation.ts'
+import type { ArchiveReason, BillingPeriod, CostItem, CustomReminder, Damage, DepositEntry, FederalState, HeatingPlant, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, Tenancy, TenantClaimView, Unit, UnitKind, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
 import { compareText } from './apportion.ts'
 import { nextRentEvents } from './rentIncrease.ts'
 import { isNonResidential, kindAt, type KindUnit } from '../../shared/unitKind.ts'
@@ -104,6 +105,8 @@ export type UpcomingInput = {
   issuedInvoices?: readonly { tenancyId: string; period: PeriodKey; plantId?: string | null }[]
   // Heizanlagen des Objekts (R4: Frist der Rechnung H je getrennt abgerechneter Heizperiode); ohne Angabe keine.
   heatingPlants?: readonly UpcomingPlant[]
+  // Forderungen gegen die Mieter des Objekts (#1071, `tenantClaimsView`) mit ihrer Verjährung; ohne Angabe keine.
+  claims?: readonly TenantClaimView[]
 }
 export type UpcomingPlant = Pick<HeatingPlant, 'id' | 'name' | 'periodStartMonth' | 'periodChanges' | 'separateSpans' | 'units'>
 
@@ -239,6 +242,7 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
   rentItems(input, today, until, items)
   dutyItems(input.duties ?? [], today, until, calendar, items)
   reminderItems(input, until, items)
+  claimLimitationItems(input.claims ?? [], today, until, items)
   if (!calendar) requestItems(input, today, items)
 
   items.sort((a, b) => compareText(a.date, b.date) || compareText(a.kind, b.kind) || compareText(a.id, b.id))
@@ -357,6 +361,26 @@ function requestItems(input: UpcomingInput, today: string, items: UpcomingDeadli
   if (open.length === 0) return
   const oldest = open.map((d) => d.noticedOn).reduce((a, b) => (compareText(b, a) < 0 ? b : a))
   items.push({ kind: 'requestsOpen', id: 'requestsOpen', date: today, count: open.length, oldest })
+}
+
+// Verjährung von Forderungen gegen den Mieter (#1071): je offener Forderung, die § 548 Abs. 1 BGB betreffen kann, das Ende
+// der sechs Monate ab Rückgabe (shared/claimLimitation.ts), im Fenster oder seit höchstens `CLAIM_LIMITATION_LOOKBACK_DAYS`
+// abgelaufen. Danach bleibt der Satz an der Forderung; eine Zeile im Cockpit wäre Lärm, ändern lässt sich nichts mehr.
+// Nicht unterdrückt nach dem Übergang eines archivierten Objekts: Die Forderung bleibt die des Veräußerers.
+export const CLAIM_LIMITATION_LOOKBACK_DAYS = 90
+function claimLimitationItems(claims: readonly TenantClaimView[], today: string, until: string, items: UpcomingDeadline[]): void {
+  let from = today
+  for (let i = 0; i < CLAIM_LIMITATION_LOOKBACK_DAYS; i++) from = dayBefore(from)
+  for (const c of claims) {
+    const l = c.limitation
+    if (!l || l.rule === 'regular' || l.returnBasis === null || c.openCents <= 0 || c.superseded) continue
+    const date = limitationReminderDay(l)
+    if (date === null || compareText(date, until) > 0 || compareText(date, from) < 0) continue
+    items.push({
+      kind: 'claimLimitation', id: `claimLimitation:${c.tenancyId}|${c.designation}`, date, tenancyId: c.tenancyId, unitName: c.unitName,
+      tenantName: c.tenantName, label: c.label, designation: c.designation, openCents: c.openCents, rule: l.rule, returnBasis: l.returnBasis,
+    })
+  }
 }
 
 // Eigene Termine (Entwurf 9.2): solange nicht erledigt, überfällig oder im Fenster.

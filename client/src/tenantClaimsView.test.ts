@@ -1,7 +1,7 @@
 // Karte „Sonstige Forderungen“ im Mietkonto (#1035, #900): Auswahl je Jahr, Stand und das vorbelegte Formular.
 import { describe, expect, it } from 'vitest'
 import { claimDesignationOptions, paymentBody, paymentChangeBody, PAYMENT_KIND_OPTIONS, rowKindOptions, savedText } from './paymentForm'
-import { arrearsOffsetHint, claimLabelOf, claimsLedgerYear, claimsTotalText, claimTargetText, claimPaymentFormOf, claimRowView, depositClaimOptions, otherClaimsForYear, tenantClaimsOf } from './tenantClaimsView'
+import { arrearsOffsetHint, claimLabelOf, claimsLedgerYear, claimsTotalText, claimTargetText, claimPaymentFormOf, claimRowView, depositClaimOptions, otherClaimsForYear, tenantClaimsOf, limitationText } from './tenantClaimsView'
 import type { TenantClaimView } from './types'
 
 const plain = (s: string): string => s.replace(/\u00a0/g, ' ')
@@ -149,4 +149,28 @@ describe('Gespeicherte Forderungen (#900)', () => {
     expect(depositClaimOptions([claim({ designation: 'forderung:f3', kind: 'key', openCents: 9000, label: 'Schlüssel: Haustür vom 01.06.2026' })], 't1', '').map((o) => plain(o.label)))
       .toEqual(['keine Forderung', 'Schlüssel: Haustür vom 01.06.2026 (offen 90,00 €)'])
   })
+})
+
+// #1071: Verjährung an der Forderung
+it('limitationText: § 548 mit Tag und Grundlage, vor der Rückgabe, beide Wege, Rückstand, abgelaufen', () => {
+  expect(limitationText(undefined, '2026-08-01')).toBeNull()
+  expect(limitationText({ rule: 'return', returnFrom: '2026-06-20', returnBasis: 'returned', returnUntil: '2026-12-20', regularUntil: null }, '2026-08-01'))
+    .toEqual({ text: 'Verjährt mit Ablauf des 20.12.2026: sechs Monate nach der Rückgabe der Wohnung am 20.06.2026 (§ 548 Abs. 1 BGB).', soon: false })
+  expect(limitationText({ rule: 'return', returnFrom: '2026-06-30', returnBasis: 'end', returnUntil: '2026-12-30', regularUntil: null }, '2026-11-01'))
+    .toEqual({ text: 'Verjährt mit Ablauf des 30.12.2026: sechs Monate nach dem Mietende am 30.06.2026 (§ 548 Abs. 1 BGB). Ist die Wohnung an einem anderen Tag zurückgegeben worden, tragen Sie ihn am Mietverhältnis ein.', soon: true })
+  expect(limitationText({ rule: 'return', returnFrom: null, returnBasis: null, returnUntil: null, regularUntil: null }, '2026-08-01')?.text)
+    .toBe('Verjährt sechs Monate nach der Rückgabe der Wohnung (§ 548 Abs. 1 BGB); die Frist beginnt erst mit der Rückgabe.')
+  expect(limitationText({ rule: 'either', returnFrom: '2026-06-30', returnBasis: 'end', returnUntil: '2026-12-30', regularUntil: '2029-12-31' }, '2026-08-01')?.text)
+    .toMatch(/^Betrifft die Forderung den Zustand der Wohnung, verjährt sie mit Ablauf des 30\.12\.2026 \(§ 548 Abs\. 1 BGB\), sonst mit Ablauf des 31\.12\.2029 \(§§ 195, 199 BGB\)\./)
+  expect(limitationText({ rule: 'regular', returnFrom: null, returnBasis: null, returnUntil: null, regularUntil: null }, '2026-08-01')?.text)
+    .toBe('Verjährt je Monat drei Jahre nach Ende des Jahres, in dem die Miete fällig war (§§ 195, 199 BGB).')
+  const past = limitationText({ rule: 'return', returnFrom: '2026-01-31', returnBasis: 'returned', returnUntil: '2026-07-31', regularUntil: null }, '2026-08-01')
+  expect(past?.text).toMatch(/^Verjährungsfrist am 31\.07\.2026 abgelaufen, sofern sie nicht gehemmt war \(§§ 203, 204 BGB\)/)
+  expect(past?.soon).toBe(true)
+})
+
+// Durchsicht #1071: Mietende in der Zukunft, Rückgabe noch nicht eingetragen
+it('limitationText: künftiges Mietende ist nur der voraussichtliche Beginn', () => {
+  const l = { rule: 'return' as const, returnFrom: '2027-02-28', returnBasis: 'end' as const, returnUntil: '2027-08-28', regularUntil: null }
+  expect(limitationText(l, '2026-12-22')?.text).toBe('Verjährt voraussichtlich mit Ablauf des 28.08.2027: sechs Monate nach dem Mietende am 28.02.2027, wenn die Wohnung dann zurückgegeben wird (§ 548 Abs. 1 BGB). Ist die Wohnung an einem anderen Tag zurückgegeben worden, tragen Sie ihn am Mietverhältnis ein.')
 })

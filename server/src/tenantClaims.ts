@@ -10,6 +10,7 @@
 import { compareText } from '../../shared/apportion.ts'
 import { compareName } from '../../shared/compareName.ts'
 import { claimTargetOf, smallRepairDesignation, storedClaimDesignation } from '../../shared/claims.ts'
+import { claimLimitation } from '../../shared/claimLimitation.ts'
 import { smallRepairCommercialOn, smallRepairPaid, smallRepairYear, yearOfRepair, type SmallRepairPaid, type SmallRepairYear } from '../../shared/smallRepair.ts'
 import type { CostItem, Payment, StoredClaimKind, StoredTenantClaim, Tenancy, TenantClaims, TenantClaimView, Unit } from '../../shared/types.ts'
 
@@ -95,6 +96,11 @@ export function tenantClaimsView(stock: ClaimStock, propertyId: string): TenantC
       claimId: c.id, reason: c.reason, ...(c.damageId !== undefined ? { damageId: c.damageId } : {}), taxable: c.taxable,
       ...(c.note !== undefined ? { note: c.note } : {}), ...(superseded ? { superseded: true as const } : {}),
     })
+  }
+  // #1071: Verjährung je Forderung, die noch etwas fordert (offen über 0, nicht abgelöst).
+  for (const c of claims) {
+    const t = tenancyOf.get(c.tenancyId)
+    if (t && c.openCents > 0 && !c.superseded) c.limitation = claimLimitation(c.kind, c.date, t)
   }
   const known = new Set(claims.map((c) => `${c.tenancyId}|${c.designation}`))
   const stale = payments

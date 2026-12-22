@@ -1,0 +1,138 @@
+// Druckfenster zu Forderungen gegen einen Mieter (#1071): „Schreiben zur Forderung“ (Aufstellung mit Bitte um Zahlung) oder
+// „Zahlungserinnerung“, für eine oder mehrere offene Forderungen desselben Mietverhältnisses. Text in claimLetter.ts, Druck
+// über RentLetterPrint (Art `claims`) mit Briefkopf und Briefpapier wie die Erinnerung zur Miete (RentLetterDrawer.tsx).
+// Die Zahlen hat die Seite schon (`GET /api/tenant-claims`); das Fenster rechnet nichts und speichert nichts. `value` ist
+// die Wahl samt Tag und Zusatz: Wer etwas eingibt und schließt, wird gefragt.
+import { useEffect, useState } from 'react'
+import { api } from '../api'
+import { claimLetter, claimLetterChoices, claimLimitationNotice, type ClaimLetterMode } from '../claimLetter'
+import { DEPOSIT_SENDER_MISSING_TEXT, depositSenderMissing } from '../depositLetter'
+import { asLetterDesigns, browserLinesNote, canPagePaper, pageEdges, printDesign } from '../letterDesignView'
+import { IBAN_MISSING_TITLE } from '../letterView'
+import { localToday } from '../periodForm'
+import { withProperty } from '../property'
+import { PAPER_BROWSER_NOTE } from '../rentIncreaseLetterForm'
+import { reminderQrReason } from '../rentLetter'
+import { defaultPayBy, formerAddressText, payByProblem, REMINDER_IBAN_MISSING } from '../settlementReminder'
+import type { EffectiveLandlord, EntranceUnit } from '../../../shared/landlord.ts'
+import type { Property, Tenancy, TenantClaimView } from '../types'
+import Drawer from './Drawer'
+import { useFormError } from './ErrorSummary'
+import Field from './Field'
+import { NoticeBox } from './Notice'
+import { RentLetterBody, RentLetterPrint, type RentLetterView } from './RentLetter'
+
+const MODE_OPTIONS: { value: ClaimLetterMode; label: string }[] = [
+  { value: 'statement', label: 'Schreiben zur Forderung' },
+  { value: 'reminder', label: 'Zahlungserinnerung' },
+]
+
+export default function ClaimLetterDrawer({ tenancy, first, claims, property, unit = null, units = [], landlord, qrDefault, onClose }: {
+  tenancy: Pick<Tenancy, 'id' | 'tenantName' | 'correspondenceAddress' | 'letterSalutation' | 'end'>
+  // Die Forderung, an deren Zeile „Schreiben drucken …“ stand; sie ist vorgewählt.
+  first: string
+  claims: readonly TenantClaimView[]
+  property: Pick<Property, 'id' | 'name' | 'address'> | null
+  unit?: EntranceUnit | null
+  units?: readonly EntranceUnit[]
+  landlord: EffectiveLandlord
+  qrDefault: boolean
+  onClose: () => void
+}) {
+  const today = localToday()
+  const choices = claimLetterChoices(claims, tenancy.id, first)
+  const [choice, setChoice] = useState<{ mode: ClaimLetterMode; picked: string[]; payBy: string; extra: string; qr: boolean }>(
+    () => ({ mode: 'statement', picked: [first], payBy: defaultPayBy(today), extra: '', qr: qrDefault }))
+  const errors = useFormError<'payBy'>()
+  const [paper, setPaper] = useState<boolean | null>(null)
+  const [paperSkipped, setPaperSkipped] = useState(false)
+  const [printing, setPrinting] = useState<RentLetterView | null>(null)
+  const propertyId = property?.id
+  useEffect(() => {
+    let alive = true
+    api<unknown>(withProperty('/api/letter-design', propertyId))
+      .then((d) => {
+        if (!alive) return
+        const planned = printDesign(asLetterDesigns(d), { legacy: false, pagedPaper: canPagePaper() })
+        setPaper(planned.paper !== null)
+        setPaperSkipped(planned.paperSkipped)
+      })
+      .catch(() => { if (alive) setPaper(false) })
+    return () => { alive = false }
+  }, [propertyId])
+
+  const picked = choices.filter((c) => choice.picked.includes(c.designation))
+  const qrReason = reminderQrReason(landlord)
+  const problem = payByProblem(choice.payBy, today)
+  const letter: RentLetterView | null = picked.length === 0 ? null : {
+    kind: 'claims',
+    letter: claimLetter({ tenancy, property, unit, units, landlord, today, mode: choice.mode, claims: picked, payBy: problem === null ? choice.payBy : defaultPayBy(today), extra: choice.extra, qr: choice.qr && qrReason === null }),
+  }
+  const blocked = choices.length === 0 ? 'Keine offene Forderung; es gibt nichts zu fordern.'
+    : picked.length === 0 ? 'Wählen Sie mindestens eine Forderung.' : null
+  const limitation = claimLimitationNotice(picked)
+  const former = formerAddressText(tenancy, picked[0]?.unitName ?? '', today)
+  const linesNote = browserLinesNote(pageEdges())
+  function print() {
+    if (blocked !== null || letter === null) return
+    if (problem !== null) {
+      errors.report([{ field: 'payBy', short: 'Tag prüfen', text: `Bitte zahlen bis: ${problem}` }])
+      return
+    }
+    errors.clear()
+    setPrinting(letter)
+  }
+  const toggle = (designation: string, on: boolean) =>
+    setChoice({ ...choice, picked: on ? [...choice.picked, designation] : choice.picked.filter((d) => d !== designation) })
+  return (
+    <Drawer open title={`Schreiben zur Forderung: ${tenancy.tenantName}`} width={620} cancelLabel="Schließen" hint="Strg+S druckt · Esc schließt"
+      onClose={onClose} onSubmit={print} value={choice} errors={errors}
+      actions={<>
+        <button className="btn" disabled={blocked !== null} aria-describedby={blocked !== null ? 'claim-letter-blocked' : undefined} onClick={print}>Drucken</button>
+        {blocked !== null && <span id="claim-letter-blocked" className="muted">{blocked}</span>}
+      </>}>
+      <Field label="Was drucken?">
+        <select value={choice.mode} onChange={(e) => {
+          const mode = MODE_OPTIONS.find((o) => o.value === e.target.value)?.value
+          if (mode) setChoice({ ...choice, mode })
+        }}>
+          {MODE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      </Field>
+      {choices.length > 1 && (
+        <fieldset className="field-group">
+          <legend className="field-legend">Welche Forderungen?</legend>
+          {choices.map((c) => (
+            <label key={c.designation} className="checkline">
+              <input type="checkbox" checked={choice.picked.includes(c.designation)} onChange={(e) => toggle(c.designation, e.target.checked)} />
+              <span>{c.label}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <Field label="Bitte zahlen bis" required hint="Ein Tag Ihrer Wahl; vorgeschlagen sind zwei Wochen ab heute." {...errors.field('payBy')}>
+        <input type="date" value={choice.payBy} onChange={(e) => setChoice({ ...choice, payBy: e.target.value })} />
+      </Field>
+      <p className="muted m-0">Der Brief nennt je Forderung Betrag, Gezahltes und Offenes und bittet um Zahlung bis zu diesem Tag. Kosten, Zinsen oder Folgen nennt er nicht; ob und wann ein Mieter in Verzug ist (§ 286 BGB), prüft Mietfuchs nicht.</p>
+      <Field label="Zusätzlicher Absatz" hint="Etwa eine Beschreibung des Schadens. Er gilt nur für diesen Druck und wird nicht gespeichert.">
+        <textarea rows={4} value={choice.extra} onChange={(e) => setChoice({ ...choice, extra: e.target.value })} />
+      </Field>
+      <label className="checkline">
+        <input type="checkbox" checked={choice.qr && qrReason === null} disabled={qrReason !== null} aria-describedby={qrReason !== null ? 'claim-letter-qr-reason' : undefined}
+          onChange={(e) => setChoice({ ...choice, qr: e.target.checked })} />
+        <span>QR-Code zum Bezahlen mitdrucken{qrReason !== null && <span id="claim-letter-qr-reason" className="muted"> {qrReason}</span>}</span>
+      </label>
+      {limitation && <NoticeBox level="info" title="Verjährung" action={limitation} />}
+      {landlord.iban.trim() === '' && <NoticeBox level="warning" title={IBAN_MISSING_TITLE} action={REMINDER_IBAN_MISSING} />}
+      <p className="muted m-0">Der Brief zeigt den Stand von heute und wird nicht gespeichert.</p>
+      {former && <NoticeBox level="warning" title="Anschrift nach dem Auszug fehlt" action={former} />}
+      {paperSkipped && <NoticeBox level="info" title="Briefpapier druckt dieser Browser nicht">{PAPER_BROWSER_NOTE}</NoticeBox>}
+      {linesNote && <p className="muted m-0">{linesNote}</p>}
+      {letter && depositSenderMissing(letter.letter, paper ?? true) && <p className="muted">{DEPOSIT_SENDER_MISSING_TEXT}</p>}
+      {letter && blocked === null && (
+        <section aria-label="Vorschau" className="field-group"><h3>Vorschau</h3><div className="letter-body"><RentLetterBody view={letter} /></div></section>
+      )}
+      {printing && <RentLetterPrint title={`${choice.mode === 'reminder' ? 'Zahlungserinnerung' : 'Forderung'} ${tenancy.tenantName}`} view={printing} propertyId={propertyId} onDone={() => setPrinting(null)} />}
+    </Drawer>
+  )
+}

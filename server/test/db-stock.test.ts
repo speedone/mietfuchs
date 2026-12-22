@@ -366,6 +366,9 @@ const NOT_IN_DB_JSON = new Set(['period', 'propertyId', 'mea', 'externalMeasure'
   'kind',
   // Die Anrede im Brief (#415, Teil 2) kennt die db.json nicht; ihre Rundreise prüft db-repository.test.ts.
   'letterSalutation',
+  // Den Tag der Rückgabe der Wohnung (#1071) kennt die db.json nicht; seine Rundreise prüfen db-repository.test.ts
+  // und api-forderungen.test.ts (Backup).
+  'returnedOn',
   // Die Quelle einer aufgeteilten Rechnung (#455) kennt die db.json nicht (keine Leistungszeiträume); ihre Rundreise
   // prüft db-quelle.test.ts.
   'sourceId',

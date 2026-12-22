@@ -7,6 +7,7 @@ import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { PAPER_PAGE_CSS, paperVars, type PrintedDesign } from '../letterDesignView'
 import { startPrint } from '../printJob'
+import type { ClaimLetter } from '../claimLetter'
 import type { RentReminderLetter, RentStatementLetter } from '../rentLetter'
 import { softBreak } from '../softBreak'
 import { LetterHead, PrintPages } from './Letter'
@@ -14,7 +15,8 @@ import PaymentQr from './PaymentQr'
 import { useLetterDesign } from './RentIncreaseLetter'
 import Table from './Table'
 
-export type RentLetterView = { kind: 'statement'; letter: RentStatementLetter } | { kind: 'reminder'; letter: RentReminderLetter }
+// `claims` (#1071): Schreiben oder Zahlungserinnerung zu Forderungen gegen den Mieter (claimLetter.ts), derselbe Druckweg.
+export type RentLetterView = { kind: 'statement'; letter: RentStatementLetter } | { kind: 'reminder'; letter: RentReminderLetter } | { kind: 'claims'; letter: ClaimLetter }
 
 function StatementBody({ letter: v }: { letter: RentStatementLetter }) {
   return (
@@ -100,6 +102,28 @@ function ReminderBody({ letter: v }: { letter: RentReminderLetter }) {
   )
 }
 
+function ClaimsBody({ letter: v }: { letter: ClaimLetter }) {
+  return (
+    <>
+      <p>{v.intro}</p>
+      <div className="rent-letter-table">
+        <Table aria-label="Offene Forderungen">
+          <thead>
+            <tr><th>Forderung</th><th className="num">Betrag</th><th>Gezahlt</th><th className="num">Offen</th></tr>
+          </thead>
+          <tbody>
+            {v.rows.map((r) => <tr key={r.key}><td>{softBreak(r.label)}</td><td className="num">{r.amount}</td><td>{r.paid ?? 'nichts'}</td><td className="num">{r.open}</td></tr>)}
+            <tr className="rent-letter-total"><td><strong>Summe offen</strong></td><td></td><td></td><td className="num"><strong>{v.total}</strong></td></tr>
+          </tbody>
+        </Table>
+      </div>
+      <p>{v.payment}</p>
+      {v.qr && <PaymentQr data={v.qr} />}
+      {v.extra.map((p, k) => <p key={k}>{softBreak(p)}</p>)}
+    </>
+  )
+}
+
 // Betreff bis Unterschrift; dieselbe Fassung zeigt das Druckfenster als Vorschau.
 export function RentLetterBody({ view }: { view: RentLetterView }) {
   const v = view.letter
@@ -107,7 +131,7 @@ export function RentLetterBody({ view }: { view: RentLetterView }) {
     <>
       <p className="letter-subject">{v.subject}</p>
       <p>{v.salutation}</p>
-      {view.kind === 'statement' ? <StatementBody letter={view.letter} /> : <ReminderBody letter={view.letter} />}
+      {view.kind === 'statement' ? <StatementBody letter={view.letter} /> : view.kind === 'claims' ? <ClaimsBody letter={view.letter} /> : <ReminderBody letter={view.letter} />}
       {/* Der Schluss bleibt im Druck zusammen (letter.css): Passt er nicht mehr auf die Seite, wechselt er als Ganzes,
           beim Auszug also die Summen samt Gruß und Unterschrift; nie stehen Gruß oder Unterschrift allein. */}
       <div className="rent-letter-close">
