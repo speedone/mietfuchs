@@ -127,7 +127,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   ([ReportTable.tsx](../../client/src/components/ReportTable.tsx)) und Blatt (`printTable`). „Bearbeiten“ (`EditButton`) wechselt erst Objekt
   und Zeitraum, dann die Seite. Kosten: Ein Objekt ohne Kosten im Jahr zählt auch mit seinem Vorjahr nicht, fehlt einem das Vorjahr
   oder sind Zeitraum und Vorzeitraum verschieden lang (`even`), gibt es über alle keine Veränderung. Je Zeitraum, der im Jahr beginnt, ein
-  `CostsPart` (wie „Ergebnis je Mieter“), Zeilen heißen deshalb `Objekt|Zeitraum`; mit einem Filter nach Kosten entfallen die Anteile, denn die Abrechnung kennt sie nur für alle
+  `CostsPart` (wie „Ergebnis je Mieter“), Zeilen heißen deshalb `Objekt|Zeitraum`; ist einer davon zugleich der Vorzeitraum des anderen (`doubled`), entfällt die Summe „davor“; mit einem Filter nach Kosten entfallen die Anteile, denn die Abrechnung kennt sie nur für alle
   Kosten. Mieterhöhungen: ohne Vergleichsmiete und ohne den gemerkten Mindestbetrag, der sonst still den Stand änderte.
   Mietrückstände ([rentArrearsReportView.ts](../../client/src/rentArrearsReportView.ts)) und Zahlungen
   ([paymentsReportView.ts](../../client/src/paymentsReportView.ts)) lesen `ledgerTableRows` wie das Mietkonto. Gestundetes kommt aus den

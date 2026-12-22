@@ -8,7 +8,7 @@ export default function ReportTable({ table, action }: { table: TableData; actio
     const c = table.columns[i]
     const content = <>{strong && first !== '' ? <strong>{first}</strong> : first}{rest.map((l, n) => <div key={n} className="muted cell-sub whitespace-normal">{l}</div>)}{i === 0 && own}</>
     return i === 0
-      ? <th key={i} scope="row" data-label={c?.label} className="whitespace-normal align-top">{content}</th>
+      ? <th key={i} scope="row" data-label={c?.label} className="whitespace-normal">{content}</th>
       : <td key={i} data-label={c?.label} className={c?.num ? `num${c.wraps ? ' wraps' : ''}` : 'whitespace-normal'}>{content}</td>
   })
   return (

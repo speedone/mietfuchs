@@ -103,9 +103,21 @@ describe('Umstellung: zwei Zeiträume beginnen im selben Jahr', () => {
   test('je Zeitraum eine Zeile, die Summe zählt beide, das Objekt nur einmal', () => {
     const v = view([A, ...both])
     expect(rows(v.shares)?.map((r) => [r[0], r[1], r[3]])).toEqual([['Haus A', '2025', '150,00 €'], ['Haus B', '01.01.–30.04.2025', '700,00 €'], ['Haus B', '2025/2026', '1.600,00 €']])
-    expect(v.shares.foot?.map((c) => c.join(''))).toEqual(['Summe über 2 Objekte', '', '2.650,00 €', '2.450,00 €', '-', '2.340,00 €', '110,00 €', ''])
+    expect(v.shares.foot?.map((c) => c.join(''))).toEqual(['Summe über 2 Objekte', '', '-', '2.450,00 €', '-', '2.340,00 €', '110,00 €', ''])
     expect(new Set(v.shares.rows.map((r) => r.key)).size).toBe(3)
     expect(v.blocks.map((b) => [b.name, b.sum])).toEqual([['Haus A', '2025: 150,00 €'], ['Haus B, 01.01.–30.04.2025', '700,00 €'], ['Haus B, 2025/2026', '1.600,00 €']])
+  })
+
+  test('der kurze Zeitraum ist zugleich „davor“ des nächsten: keine Summe für davor, mit Grund, auch nicht je Kostenart', () => {
+    const v = view([A, ...both])
+    expect(v.notes).toContain('Eine Summe für den Zeitraum davor steht nicht da, weil er zum Teil schon im gewählten Jahr zählt: Haus B.')
+    expect(v.total?.foot?.map((c) => c.join(''))).toEqual(['Summe', '-', '2.450,00 €', '-'])
+    expect(v.total?.rows.every((r) => r.cells[1]?.join('') === '-')).toBe(true)
+    // Die Zeilen behalten ihr eigenes Vorjahr; ohne den zweiten Zeitraum gibt es die Summe
+    expect(rows(v.shares)?.map((r) => r[2])).toEqual(['150,00 €', '1.800,00 €', '700,00 €'])
+    const one = view([A, both[0] as CostsPart])
+    expect(one.shares.foot?.[2]).toEqual(['1.950,00 €'])
+    expect(one.notes.join(' ')).not.toContain('Summe für den Zeitraum davor')
   })
 
   test('verschieden lang: keine Prozentzahl, der Grund oben und am Zeitraum, nichts davon „auffällig“', () => {

@@ -595,7 +595,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    ([#1145](https://github.com/speedone/mietfuchs/issues/1145)) zeigen dieselben Zahlen wie Kosten, Mietkonto und Stammdaten.
    Ändern kannst du sie nur dort: „Bearbeiten“ führt hin, bei mehreren Objekten in der Zeile des Objekts. Fehlt einem Objekt das
    Vorjahr oder sind Zeitraum und Zeitraum davor verschieden lang, gibt es über alle keine Veränderung in Prozent. Beginnen in
-   einem Jahr zwei Zeiträume (nach einer Umstellung), hat jeder seine Zeile. Was erst nach dem gewählten Jahr versandt oder
+   einem Jahr zwei Zeiträume (nach einer Umstellung), hat jeder seine Zeile. Eine Summe für „davor“ gibt es dann nicht, denn der kurze
+   Zeitraum zählt schon im gewählten Jahr. Was erst nach dem gewählten Jahr versandt oder
    abgeschlossen wurde und noch offen ist, nennt der Bericht zu den Nachzahlungen mit Betrag. Die Mieterhöhungen rechnen im Bericht ohne Vergleichsmiete und ohne
    deinen Mindestbetrag; beides gibst du im Fenster der Stammdaten ein.
    Auch „Mietrückstände“, „Zahlungen je Monat“ und „Kautionen“ zeigen die Zahlen des Mietkontos. **Mietrückstände** gelten immer

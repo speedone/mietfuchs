@@ -134,7 +134,11 @@ export function costsOverviewView(parts: readonly CostsPart[], filter: ReportFil
   const counted = full.filter((f) => f.line.comparison.hasCosts)
   const comparable = counted.every((f) => f.line.comparison.hasPrevious && f.line.even)
   const any = counted.some((f) => f.line.comparison.hasPrevious)
-  const all = compareCosts(sumMaps(counted.map((f) => f.currentMap)), sumMaps(counted.map((f) => f.previousMap)), keep)
+  // Nach einer Umstellung ist der kurze Zeitraum zugleich gewählt und „davor“ des nächsten; über alle zusammen zählten seine Kosten
+  // auf beiden Seiten. Dann gibt es keine Summe für davor, die Zeilen behalten ihre.
+  const doubled = counted.filter((f) => counted.some((g) => g.line.part.id === f.line.part.id && g.line.part.period.key === previousPeriod(f.line.part.rules, f.line.part.period).key))
+  const summed = any && doubled.length === 0
+  const all = compareCosts(sumMaps(counted.map((f) => f.currentMap)), summed ? sumMaps(counted.map((f) => f.previousMap)) : new Map<string, number>(), keep)
   const names = <T extends keyof CostsLine>(key: T): string => { const set = new Set(lines.map((l) => l[key] as string)); return set.size === 1 ? [...set][0] ?? '' : '' }
   const labels = { previous: names('previousLabel') || 'Zeitraum davor', current: names('label') || `Zeitraum mit Beginn ${year}` }
 
@@ -168,7 +172,7 @@ export function costsOverviewView(parts: readonly CostsPart[], filter: ReportFil
     { label: 'Abrechnung', lines: (l) => [state(l)] },
   ]
   const shareFoot: ReportCell[] | null = !multi ? null : [
-    ...(several ? [[overallLabel(new Set(parts.map((p) => p.id)).size)], ['']] : [['Summe']]), [amount(any ? all.previousCents : null)], [amount(all.hasCosts ? all.currentCents : null)], [any && comparable ? changeText(all.previousCents, all.currentCents) : NO_AMOUNT],
+    ...(several ? [[overallLabel(new Set(parts.map((p) => p.id)).size)], ['']] : [['Summe']]), [amount(summed ? all.previousCents : null)], [amount(all.hasCosts ? all.currentCents : null)], [summed && comparable ? changeText(all.previousCents, all.currentCents) : NO_AMOUNT],
     ...(test ? [] : [[shareSum('tenantsCents')], [shareSum('landlordCents')]]), [''],
   ]
   const grouped = several ? grouping === 'property' : multi
@@ -211,6 +215,7 @@ export function costsOverviewView(parts: readonly CostsPart[], filter: ReportFil
       ...(without.length > 0 ? [`Noch keine Kosten erfasst und deshalb in keiner Summe, auch nicht mit dem Vorjahr: ${namesText(without)}.`] : []),
       ...(archived.length > 0 ? [`Archiviert und ohne Kosten im Zeitraum, deshalb in keiner Summe: ${namesText(archived)}.`] : []),
       ...(lacking.length > 0 && any ? [`Eine Veränderung über ${overall} steht nicht da, weil das Vorjahr fehlt: ${namesText(lacking)}.`] : lacking.length > 0 ? ['Für das Vorjahr sind keine Kosten erfasst, es gibt keinen Vergleich.'] : []),
+      ...(doubled.length > 0 ? [`Eine Summe für den Zeitraum davor steht nicht da, weil er zum Teil schon im gewählten Jahr zählt: ${namesText([...new Set(doubled.map((f) => f.line.part.name))])}.`] : []),
       ...(uneven.length > 0 ? [`Eine Veränderung über ${overall} steht nicht da, weil Zeitraum und Zeitraum davor verschieden lang sind: ${titles(uneven)}.`] : []),
       ...(running.length > 0 ? [`Der Zeitraum läuft noch, es können Kosten fehlen: ${namesText(running)}.`] : []),
       ...summaries,
