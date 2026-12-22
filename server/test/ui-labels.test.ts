@@ -220,9 +220,13 @@ test('Anleitung und Doku verorten Knöpfe dort, wo sie stehen (#991)', () => {
     /Knopf über der Liste/,
     /unter der Tabelle der Wohnungen/,
     /Unter den Wohnungen zeigt/,
+    // #1128, Schritt 3: „Kosten je Wohnung“, „Belegung“ und „Müllmeldung“ sind Berichte der Seite „Berichte“
+    /Reiter „Kosten je Wohnung“/,
+    /„Müllmeldung …“/,
   ]
   const found: string[] = []
-  for (const [file, raw] of [...userDocs(), ...sources('shared')]) {
+  const ui = sources('client/src').filter(([f]) => !/\.test\.|\/testing\//.test(f))
+  for (const [file, raw] of [...userDocs(), ...sources('shared'), ...ui]) {
     const text = raw.replace(/\s+/g, ' ')
     for (const re of wrong) if (re.test(text)) found.push(`${file}: ${re.source}`)
   }

@@ -1,8 +1,8 @@
 // Belegung der Einheiten (#886): welche Einheiten heute frei oder vermietet sind und ab wann, je Einheit die Mieter mit
 // Zeitraum und Kaltmiete. Zum Ansehen, rechnet nichts selbst (occupancy.ts); lädt Wohnungen und Mietverhältnisse über die
-// vorhandenen Routen, für „alle Objekte“ je nicht archiviertem Objekt. Einstieg: Karte „Wohnungen“ der Stammdaten.
-import { Fragment, useCallback, useMemo, useRef, useState } from 'react'
-import { focusOpener, useDrawerTarget, type FocusProps } from '../focus'
+// vorhandenen Routen, für „alle Objekte“ je nicht archiviertem Objekt. Seit #1128 der Bericht `occupancy` der Seite
+// „Berichte“ (vorher ein Seitenfenster aus dem Reiter „Wohnungen“ der Stammdaten, der jetzt hierher führt).
+import { Fragment, useCallback, useMemo, useState } from 'react'
 import { api, fmtEuro, loadErrorText } from '../api'
 import { filterOccupancy, occupancyRows, OCCUPANCY_KIND_OPTIONS, type OccupancyFilter, type OccupancyRow } from '../occupancy'
 import { localToday } from '../periodForm'
@@ -11,12 +11,12 @@ import { isArchived } from '../../../shared/archive.ts'
 import type { Tenancy, Unit, UnitKind } from '../types'
 import { useLoad } from '../useLoad'
 import DisclosureButton from './DisclosureButton'
-import Drawer from './Drawer'
+import ReportFrame from './ReportFrame'
+import type { ReportViewProps } from '../reportViews'
 import Field from './Field'
 import LoadGate from './LoadGate'
 import { NoticeBox } from './Notice'
 import Table from './Table'
-import { WasteReportLauncher } from './WasteReportDrawer'
 
 export type OccupancyScope = 'property' | 'all'
 // `error`: Das Objekt ließ sich nicht laden (Satz des Servers); die übrigen stehen trotzdem da.
@@ -83,11 +83,10 @@ function OccupancyTable({ part, filter }: { part: Part; filter: OccupancyFilter 
   )
 }
 
-export default function OccupancyDrawer({ scope: initialScope, onClose }: { scope: OccupancyScope; onClose: () => void }) {
+export default function OccupancyReport({ onClose }: ReportViewProps) {
   const { properties, property } = useProperty()
-  // #991 Schritt 3: „Alle Objekte“ ist eine Wahl im Fenster (ab zwei nicht archivierten Objekten), kein eigener Knopf.
-  // Eine Ansicht wie die Filter, deshalb nicht Teil von `value`.
-  const [scope, setScope] = useState<OccupancyScope>(initialScope)
+  // #991 Schritt 3: „Alle Objekte“ ist eine Wahl im Bericht (ab zwei nicht archivierten Objekten), kein eigener Knopf.
+  const [scope, setScope] = useState<OccupancyScope>('property')
   const several = properties.filter((p) => !isArchived(p)).length >= 2
   const sources = useMemo(() => (scope === 'all' ? properties.filter((p) => !isArchived(p)) : property ? [property] : []), [scope, properties, property])
   const [parts, setParts] = useState<Part[]>([])
@@ -112,8 +111,7 @@ export default function OccupancyDrawer({ scope: initialScope, onClose }: { scop
   }, [sources])
   const { state, retry } = useLoad(load)
   return (
-    <Drawer open title="Belegung" subtitle={scope === 'all' ? 'Alle Objekte, Stand heute.' : 'Dieses Objekt, Stand heute.'}
-      hint="Esc schließt" cancelLabel="Schließen" width={880} onClose={onClose} value={initialScope}>
+    <ReportFrame title="Belegung" subtitle={scope === 'all' ? 'Alle Objekte, Stand heute.' : 'Dieses Objekt, Stand heute.'} onClose={onClose}>
       <div className="field-grid" role="search" aria-label="Belegung filtern">
         {several && (
           <Field label="Objekte">
@@ -141,34 +139,6 @@ export default function OccupancyDrawer({ scope: initialScope, onClose }: { scop
           </section>
         ))}
       </LoadGate>
-    </Drawer>
-  )
-}
-
-// Ein Knopf, der die Belegung öffnet; „alle Objekte“ nur ab zwei nicht archivierten Objekten.
-// `focus`: ein Sprung aus der Seite „Berichte“ (#1099) öffnet die Belegung dieses Objekts wie der Knopf.
-export function OccupancyLauncher({ scope, label, className = 'btn small secondary', focus, onFocusDone }: { scope: OccupancyScope; label: string; className?: string } & FocusProps) {
-  const { properties } = useProperty()
-  const [open, setOpen] = useState(false)
-  const button = useRef<HTMLButtonElement>(null)
-  useDrawerTarget(scope === 'property' ? focus : null, 'occupancy', true, () => { focusOpener(button.current); setOpen(true) }, onFocusDone)
-  if (scope === 'all' && properties.filter((p) => !isArchived(p)).length < 2) return null
-  return (
-    <>
-      <button ref={button} type="button" className={className} onClick={() => setOpen(true)}>{label}</button>
-      {open && <OccupancyDrawer scope={scope} onClose={() => setOpen(false)} />}
-    </>
-  )
-}
-
-// Die Zeile unter der Tabelle der Wohnungen.
-// Im Seitenkopf des Reiters „Wohnungen“ (#991, siebte Durchsicht): beide gelten dem ganzen Reiter, sekundär neben
-// „+ Wohnung anlegen“. Ohne Erklärsatz; was die Belegung zeigt, sagt ihr Fenster, „Alle Objekte“ wählt man dort.
-export function OccupancyEntry({ focus, onFocusDone }: FocusProps = {}) {
-  return (
-    <>
-      <OccupancyLauncher scope="property" label="Belegung ansehen" className="btn secondary" focus={focus} onFocusDone={onFocusDone} />
-      <WasteReportLauncher className="btn secondary" focus={focus} onFocusDone={onFocusDone} />
-    </>
+    </ReportFrame>
   )
 }

@@ -73,7 +73,7 @@ test('getrennt abgerechnete Heizkosten: Kennzahl mit ihnen, Satz dazu, keine Sal
   PLANT.separateSpans = [{ from: `${YEAR}-05`, until: null }]
 })
 
-// #1010: „Kosten je Wohnung“ ist ein eigener Reiter der Kosten (KostenJeWohnung.test.tsx); der Überblick lädt sie nicht.
+// #1010: „Kosten je Wohnung“ ist seit #1128 ein Bericht der Seite „Berichte“ (CostsByUnitReport.test.tsx); der Überblick lädt sie nicht.
 test('der Überblick zeigt „Kosten je Wohnung“ nicht', async () => {
   items = []
   const fetchSpy = vi.mocked(fetch)

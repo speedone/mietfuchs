@@ -653,7 +653,7 @@ export const PRINT_VIEWS = [
   },
   {
     name: 'muellmeldung',
-    label: 'Müllmeldung, A4 quer (Stammdaten, unter den Wohnungen)',
+    label: 'Müllmeldung, A4 quer (Seite Berichte)',
     // #964: zwölf Monatsspalten, eine Wohnung mit dem langen Wort als Namen und als Anschrift des Eingangs (Kopf der
     // Gruppe), dazu eine freie Wohnung („0 frei“). Eigenes Objekt, damit Lindenweg bleibt, wie es ist.
     landscape: true,
@@ -671,12 +671,11 @@ export const PRINT_VIEWS = [
     },
     async open(page, ids) {
       await chooseProperty(page, ids.muell, 'Müllweg 3')
-      await navigate(page, 'Stammdaten')
-      await openTab(page, 'Wohnungen')
-      await clickButton(page, 'Müllmeldung …', 'Knopf „Müllmeldung …“')
-      const sheet = await drawer(page, 'Müllmeldung')
-      await shown(sheet.locator('table'), 'Tabelle im Fenster „Müllmeldung“')
-      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await navigate(page, 'Berichte')
+      await clickButton(page, /^Ansehen \(Müllmeldung\)/, 'Knopf „Ansehen“ der Kachel „Müllmeldung“')
+      const sheet = await report(page, 'Müllmeldung')
+      await shown(sheet.locator('table'), 'Tabelle im Bericht „Müllmeldung“')
+      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, 'Müllmeldung')
       await attached(page.locator('.waste-report-print'), 'Blatt „Müllmeldung“ im Dokument')
     },
@@ -869,7 +868,7 @@ export const PRINT_VIEWS = [
   },
   {
     name: 'ergebnis-je-mieter',
-    label: 'Ergebnis je Mieter, dieses Objekt (Seite Abrechnung, „Mehr“)',
+    label: 'Ergebnis je Mieter, dieses Objekt (Seite Berichte)',
     // Ein eigenes Objekt mit sehr langem Namen, langen Namen von Mieter und Wohnung (ein Wort ohne Trennstelle), einer
     // Nachzahlung, einem Guthaben und einem Mieter mit Pauschale (ohne Abrechnung): Die Tabelle hat neun Spalten, und
     // die Namen aus den Eingaben gehen durch `softBreak`. Es steht in einem eigenen Objekt, damit die Abrechnung von
@@ -891,34 +890,32 @@ export const PRINT_VIEWS = [
     },
     async open(page, ids) {
       await chooseProperty(page, ids.ergebnis, 'Objekt mit langem Namen')
-      await navigate(page, 'Abrechnung')
-      await clickButton(page, /^Mehr$/, 'Knopf „Mehr“ auf der Seite Abrechnung')
-      await clickButton(page, 'Ergebnis je Mieter ansehen', 'Knopf „Ergebnis je Mieter ansehen“')
-      const sheet = await drawer(page, 'Ergebnis je Mieter')
-      await shown(sheet.locator('table'), 'Tabelle im Fenster „Ergebnis je Mieter“')
-      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await navigate(page, 'Berichte')
+      await clickButton(page, /^Ansehen \(Ergebnis je Mieter\)/, 'Knopf „Ansehen“ der Kachel „Ergebnis je Mieter“')
+      const sheet = await report(page, 'Ergebnis je Mieter')
+      await shown(sheet.locator('table'), 'Tabelle im Bericht „Ergebnis je Mieter“')
+      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, 'Ergebnis je Mieter')
       await attached(page.locator('.tenant-overview-print'), 'Blatt „Ergebnis je Mieter“ im Dokument')
     },
   },
   {
     name: 'ergebnis-je-mieter-alle',
-    label: 'Ergebnis je Mieter, alle Objekte (Seite Abrechnung, „Mehr“)',
+    label: 'Ergebnis je Mieter, alle Objekte (Seite Berichte)',
     async open(page, ids) {
       await chooseProperty(page, ids.haus, 'Lindenweg 12')
-      await navigate(page, 'Abrechnung')
-      await clickButton(page, /^Mehr$/, 'Knopf „Mehr“ auf der Seite Abrechnung')
-      await clickButton(page, 'Ergebnis aller Objekte ansehen', 'Knopf „Ergebnis aller Objekte ansehen“')
-      const sheet = await drawer(page, 'Ergebnis je Mieter')
-      await shown(sheet.locator('table'), 'Tabelle im Fenster „Ergebnis je Mieter“')
-      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await navigate(page, 'Berichte')
+      await clickButton(page, /^Ansehen \(Ergebnis aller Objekte\)/, 'Knopf „Ansehen“ der Kachel „Ergebnis aller Objekte“')
+      const sheet = await report(page, 'Ergebnis aller Objekte')
+      await shown(sheet.locator('table').first(), 'Tabelle im Bericht „Ergebnis aller Objekte“')
+      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, 'Ergebnis je Mieter, alle Objekte')
       await attached(page.locator('.tenant-overview-print'), 'Blatt „Ergebnis je Mieter“ im Dokument')
     },
   },
   {
     name: 'ergebnis-je-mieter-viele',
-    label: 'Ergebnis je Mieter, 40 Mietverhältnisse über mehrere Seiten (Seite Abrechnung, „Mehr“)',
+    label: 'Ergebnis je Mieter, 40 Mietverhältnisse über mehrere Seiten (Seite Berichte)',
     // Ein Objekt mit 40 Mietverhältnissen: Die Tabelle läuft über mehrere Seiten. Überschrift und Zeitraum des Objekts
     // bleiben bei der ersten Zeile (kein Kopf allein am Seitenfuß), der Tabellenkopf wiederholt sich je Seite.
     async setup(api, ids, stock) {
@@ -931,12 +928,11 @@ export const PRINT_VIEWS = [
     },
     async open(page, ids) {
       await chooseProperty(page, ids.vielzahl, 'Hochhaus Vielzahl 40')
-      await navigate(page, 'Abrechnung')
-      await clickButton(page, /^Mehr$/, 'Knopf „Mehr“ auf der Seite Abrechnung')
-      await clickButton(page, 'Ergebnis je Mieter ansehen', 'Knopf „Ergebnis je Mieter ansehen“')
-      const sheet = await drawer(page, 'Ergebnis je Mieter')
-      await shown(sheet.locator('table'), 'Tabelle im Fenster „Ergebnis je Mieter“')
-      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await navigate(page, 'Berichte')
+      await clickButton(page, /^Ansehen \(Ergebnis je Mieter\)/, 'Knopf „Ansehen“ der Kachel „Ergebnis je Mieter“')
+      const sheet = await report(page, 'Ergebnis je Mieter')
+      await shown(sheet.locator('table'), 'Tabelle im Bericht „Ergebnis je Mieter“')
+      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, 'Ergebnis je Mieter, 40 Mietverhältnisse')
       await attached(page.locator('.tenant-overview-print'), 'Blatt „Ergebnis je Mieter“ im Dokument')
     },

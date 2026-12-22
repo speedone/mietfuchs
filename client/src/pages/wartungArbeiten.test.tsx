@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Arbeiten der Seite „Ausstattung & Wartung“ (#801, PR 5): „Arbeit anlegen“ und „Dokument anlegen“ an Gerät und
 // Prüfung (E27), die Liste „Erledigt & Schäden“ mit dem Fenster zum Bearbeiten (gesehener Stand mit). Die Auswahlfelder
-// zeigen den gespeicherten Wert. „Kosten je Wohnung“ ist ein Reiter der Kosten (KostenJeWohnung.test.tsx).
+// zeigen den gespeicherten Wert. „Kosten je Wohnung“ ist ein Bericht (CostsByUnitReport.test.tsx).
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { UIProvider } from '../components/feedback'

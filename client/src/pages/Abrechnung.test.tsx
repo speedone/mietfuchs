@@ -7,7 +7,7 @@ import { holdingFetch, type Held } from '../testing/heldFetch'
 import { PeriodProvider } from '../period'
 import type { CostItem, Notice, Settings, Settlement, Statement, Tenancy, UploadEntry } from '../types'
 import type { JumpTarget } from '../focus'
-import type { NoticeTab } from '../notices'
+import type { NavTarget } from '../nav'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
 import Abrechnung, { PRINT_DRAFT_NOTE } from './Abrechnung'
@@ -262,7 +262,7 @@ function stubClose(bodies: unknown[]) {
     return before(url, init)
   })
 }
-const showWithNav = (onNavigate: (tab: NoticeTab, focus?: JumpTarget) => void) => render(
+const showWithNav = (onNavigate: (tab: NavTarget, focus?: JumpTarget) => void) => render(
   <PeriodProvider>
     <PropertyProvider>
       <UIProvider><Abrechnung settings={null} units={[]} tenancies={TENANCIES} reload={async () => {}} onNavigate={onNavigate} /></UIProvider>
@@ -1614,10 +1614,15 @@ test('„Mehr“: direkt unter der Knopfzeile, Zeilen mit Überschrift in fester
 })
 
 // Bedienprüfung (#991): „Ergebnis je Mieter ansehen“ steht an der Karte „Abrechnungen je Mieter“, nicht noch einmal unter „Mehr“.
-test('„Ergebnis je Mieter ansehen“ steht einmal, auch mit offenem „Mehr“', async () => {
-  show()
+test('„Ergebnis je Mieter ansehen“ steht einmal, auch mit offenem „Mehr“, und führt in den Bericht (#1128)', async () => {
+  const navigate = vi.fn()
+  showWithNav(navigate)
   fireEvent.click(await screen.findByRole('button', { name: 'Mehr' }, SLOW))
-  expect(screen.getAllByRole('button', { name: 'Ergebnis je Mieter ansehen' })).toHaveLength(1)
+  const buttons = screen.getAllByRole('button', { name: 'Ergebnis je Mieter ansehen' })
+  expect(buttons).toHaveLength(1)
+  fireEvent.click(buttons[0] ?? expect.fail('Knopf fehlt'))
+  expect(navigate).toHaveBeenLastCalledWith('berichte:tenantResults')
+  expect(screen.queryByRole('dialog', { name: /Ergebnis je Mieter/ })).toBeNull()
 })
 
 // #1013: Ist Grundmiete, gegen die das Anschreiben aufrechnet, seitdem bezahlt, antwortet der Server beim Versanddatum mit

@@ -4,7 +4,7 @@
 // eingebaut ist, je Bereich eine Karte („Ganzes Haus“, dann jede Wohnung), mit „Seit“, Eigentum, Zustand und dem Verlauf
 // erneuerter Geräte; Ausgebaute erst auf Wunsch, unter jeder Wohnung die Zähler zur Ansicht (Logik in equipmentForm.ts).
 // „Erledigt & Schäden“ (WartungErledigt.tsx): Arbeiten und Schäden in einer Liste nach Datum. „Kosten je Wohnung“ ist
-// seitdem ein Reiter der Kosten (KostenJeWohnung.tsx, #1010). Alle Reiter bleiben eingehängt; der gewählte gilt je Sitzung, auch
+// seit #1128 ein Bericht der Seite „Berichte“ (CostsByUnitReport.tsx). Alle Reiter bleiben eingehängt; der gewählte gilt je Sitzung, auch
 // eine Kennung der früheren fünf Reiter (`maintenanceTabFor`). Die Seitenfenster (Gerät, Arbeit, Schaden, Dokument)
 // hält diese Seite für alle Wege; an jeder Gerätezeile und jeder Prüfung „Arbeit anlegen“ und „Dokument anlegen“.
 import { useCallback, useEffect, useState } from 'react'
@@ -43,7 +43,7 @@ import { flushSync } from 'react-dom'
 import type { JumpTarget } from '../focus'
 import { workInvoiceStart, type WorkInvoiceStart } from '../workInvoice'
 import { NEW_UNIT_TARGET } from '../jumpTargets'
-import type { Tab } from '../nav'
+import type { NavTarget } from '../nav'
 import { placeOfDamage } from '../damageForm'
 import { workPresetForDuties, type WorkPreset } from '../workForm'
 import { MAINTENANCE_TAB_LABELS, MAINTENANCE_TABS, maintenanceTabFor, type MaintenanceTab } from '../maintenanceView'
@@ -56,7 +56,7 @@ import { showInArchive } from '../unterlagenView'
 
 type View = MaintenanceTab
 // Die Reiter über den Baustein Tabs (#991); der gewählte gilt je Sitzung. Eine gemerkte Kennung der früheren Reiter leitet
-// weiter, „kosten“ führt auf „Anstehend“ (die Kosten je Wohnung sind ein Reiter der Kosten).
+// weiter, „kosten“ führt auf „Anstehend“ (die Kosten je Wohnung sind ein Bericht der Seite „Berichte“).
 const TAB_DEFS: TabDef<View>[] = MAINTENANCE_TABS.map((id) => ({ id, label: MAINTENANCE_TAB_LABELS[id] }))
 const migrateTab = (raw: string): View | null => {
   const target = maintenanceTabFor(raw)
@@ -81,7 +81,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   focus?: JumpTarget | null
   onFocusDone?: () => void
   // Sprung aus dem Fenster „Schaden“ in die Kaution (#801, PR 7)
-  onNavigate?: (tab: Tab, focus?: JumpTarget) => void
+  onNavigate?: (tab: NavTarget, focus?: JumpTarget) => void
   // „Kostenposition anlegen“ im Fenster der Arbeit (Praxisrunde B): App.tsx führt auf die Seite Kosten
   onInvoice?: (start: WorkInvoiceStart) => void
 }) {
@@ -296,7 +296,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
             onEditWork={(work) => setEditing({ kind: 'work', work })} onWorkDocument={(work) => setEditing({ kind: 'document', subject: `w:${work.id}` })}
             onEditDamage={(damage) => setEditing({ kind: 'damage', damage })} onDamageWork={workForDamage} onDamageDone={(d) => void markDone(d)}
             onDamageDocument={(d) => setEditing({ kind: 'document', subject: `d:${d.id}` })}
-            onCosts={onNavigate ? () => onNavigate('kosten', { kind: 'section', section: 'costsByUnit' }) : undefined} />
+            onCosts={onNavigate ? () => onNavigate('berichte:costsByUnit') : undefined} />
         </LoadGate>
       </TabPanel>
       <TabPanel idPrefix="wartung" id="geraete" value={view} keepMounted>

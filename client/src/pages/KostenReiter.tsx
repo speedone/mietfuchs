@@ -4,22 +4,20 @@ import Tabs, { TabPanel, useStoredTab, type TabDef } from '../components/Tabs'
 import { TabActionsSlot } from '../components/TabActions'
 import type { NavTarget } from '../nav'
 import type { JumpTarget } from '../focus'
-import { KOSTEN_TABS, kostenTabContext, kostenTabOf, type KostenTab } from '../mietkontoTabs'
+import { KOSTEN_TABS, kostenTabOf, type KostenTab } from '../mietkontoTabs'
 import Kosten, { COSTS_SUBTITLE } from './Kosten'
 import Uebersicht, { COMPARISON_SUBTITLE } from './Uebersicht'
-import KostenJeWohnung, { COSTS_BY_UNIT_SUBTITLE } from './KostenJeWohnung'
 
 // Seite Kosten in Reitern (#991, Schritt 4): Positionen (die bisherige Seite Kosten), Überblick & Vorjahr (vorher die
-// Seite „Kostenvergleich“: Stand der Abrechnung, Ergebnis je Mieter, Vergleich zum Vorjahr) und seit #1010 Kosten je
-// Wohnung (vorher eine Karte im Überblick). Die ersten beiden stehen im gewählten Zeitraum, „Kosten je Wohnung“ im
-// Kalenderjahr (`kostenTabContext`). Ein Sprung auf „Kosten je Wohnung“ öffnet deren Reiter, jeder andere die Positionen
-// (`kostenTabOf`).
+// Seite „Kostenvergleich“: Stand der Abrechnung, Ergebnis je Mieter, Vergleich zum Vorjahr), beide im gewählten
+// Zeitraum. „Kosten je Wohnung“ war von #1010 bis #1128 ein dritter Reiter und ist jetzt ein Bericht der Seite
+// „Berichte“; eine gemerkte Wahl „wohnungen“ gilt nicht mehr und führt in die Positionen. Jeder Sprung öffnet die
+// Positionen (`kostenTabOf`).
 const TAB_DEFS: readonly TabDef<KostenTab>[] = [
   { id: 'positionen', label: 'Positionen' },
   { id: 'vergleich', label: 'Überblick & Vorjahr' },
-  { id: 'wohnungen', label: 'Kosten je Wohnung' },
 ]
-const SUBTITLES: Record<KostenTab, string> = { positionen: COSTS_SUBTITLE, vergleich: COMPARISON_SUBTITLE, wohnungen: COSTS_BY_UNIT_SUBTITLE }
+const SUBTITLES: Record<KostenTab, string> = { positionen: COSTS_SUBTITLE, vergleich: COMPARISON_SUBTITLE }
 
 type Props = ComponentProps<typeof Kosten> & { onNavigate: (tab: NavTarget) => void }
 
@@ -42,7 +40,7 @@ export default function KostenReiter({ onNavigate, ...costs }: Props) {
   const open = tab === 'positionen'
   return (
     <>
-      <PageHeader context={kostenTabContext(tab)} title="Kosten" subtitle={SUBTITLES[tab]} actions={<div ref={setSlot} className="contents" />} />
+      <PageHeader title="Kosten" subtitle={SUBTITLES[tab]} actions={<div ref={setSlot} className="contents" />} />
       <Tabs label="Bereich der Kosten" idPrefix="kosten" tabs={TAB_DEFS} value={tab} onChange={setTab} />
       <TabPanel idPrefix="kosten" id="positionen" value={tab}>
         <TabActionsSlot element={slot} active={tab === 'positionen'}>
@@ -52,9 +50,6 @@ export default function KostenReiter({ onNavigate, ...costs }: Props) {
       <TabPanel idPrefix="kosten" id="vergleich" value={tab}>
         <Uebersicht embedded onNavigate={onNavigate}
           onCarryOver={(category) => setCarryJump({ kind: 'carryOver', category })} />
-      </TabPanel>
-      <TabPanel idPrefix="kosten" id="wohnungen" value={tab}>
-        <KostenJeWohnung focus={focusFor('wohnungen')} onFocusDone={onFocusDone} />
       </TabPanel>
     </>
   )

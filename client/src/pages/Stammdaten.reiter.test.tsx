@@ -42,12 +42,14 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+let navigated: unknown[][] = []
 const page = (units: Unit[], tenancies: Tenancy[] = [], focus: JumpTarget | null = null) =>
   render(
     <PeriodProvider>
       <PropertyProvider>
         <UIProvider>
-          <Stammdaten units={units} tenancies={tenancies} settings={null} reload={async () => {}} focus={focus} onFocusDone={() => {}} />
+          <Stammdaten units={units} tenancies={tenancies} settings={null} reload={async () => {}} focus={focus} onFocusDone={() => {}}
+            onNavigate={(...args) => { navigated.push(args) }} />
         </UIProvider>
       </PropertyProvider>
     </PeriodProvider>,
@@ -211,7 +213,7 @@ test('die Knöpfe zum Anlegen stehen je Reiter im Seitenkopf, der Primärknopf z
   page(UNITS, [tenancy('t1', 'Müller')])
   await screen.findAllByRole('tab', undefined, SLOW)
   // Belegung und Müllmeldung gelten dem ganzen Reiter (siebte Durchsicht): oben rechts, sekundär
-  expect(names()).toEqual(['P + Wohnung anlegen', 'S Belegung ansehen', 'S Müllmeldung …'])
+  expect(names()).toEqual(['P + Wohnung anlegen', 'S Belegung ansehen', 'S Müllmeldung ansehen'])
   expect(screen.getAllByRole('button', { name: '+ Wohnung anlegen' })).toHaveLength(1)
   fireEvent.click(screen.getByRole('tab', { name: /^Mietverhältnisse/ }))
   // #1067: die Übersicht der Mieterhöhungen gilt dem ganzen Reiter, sekundär nach dem Einlesen
@@ -222,21 +224,15 @@ test('die Knöpfe zum Anlegen stehen je Reiter im Seitenkopf, der Primärknopf z
   expect(names()).toEqual([])
 })
 
-// #1099: Die Seite „Berichte“ springt in die Fenster zum Ansehen; der Reiter folgt dem Fenster, der Fokus steht vorher
-// auf dem Knopf, der es öffnet, damit er beim Schließen dorthin zurückkehrt.
-test('Sprung zu „Belegung“ und „Müllmeldung“: Reiter Wohnungen, das Fenster ist offen, Schließen gibt den Fokus dem Knopf', async () => {
-  sessionStorage.setItem(KEY, 'objekt')
-  page(UNITS, [tenancy('t1', 'Müller')], { kind: 'drawer', drawer: 'occupancy' })
-  await screen.findByRole('dialog', { name: /Belegung/ }, SLOW)
-  expect(selected()).toBe('Wohnungen 2')
-  fireEvent.click(within(screen.getByRole('dialog', { name: /Belegung/ })).getAllByRole('button', { name: 'Schließen' })[0] ?? document.body)
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: /Belegung/ })).toBeNull())
-  expect(document.activeElement?.textContent).toBe('Belegung ansehen')
-  cleanup()
-
-  page(UNITS, [tenancy('t1', 'Müller')], { kind: 'drawer', drawer: 'wasteReport' })
-  await screen.findByRole('dialog', { name: /Müllmeldung/ }, SLOW)
-  expect(selected()).toBe('Wohnungen 2')
+// #1128, Schritt 3: „Belegung“ und „Müllmeldung“ sind Berichte der Seite „Berichte“; die Knöpfe im Reiter führen hinein.
+test('„Belegung ansehen“ und „Müllmeldung ansehen“ führen in die Berichte', async () => {
+  navigated = []
+  sessionStorage.setItem(KEY, 'wohnungen')
+  page(UNITS, [tenancy('t1', 'Müller')])
+  fireEvent.click(await screen.findByRole('button', { name: 'Belegung ansehen' }, SLOW))
+  fireEvent.click(screen.getByRole('button', { name: 'Müllmeldung ansehen' }))
+  expect(navigated).toEqual([['berichte:occupancy'], ['berichte:wasteReport']])
+  expect(screen.queryByRole('dialog')).toBeNull()
 })
 
 test('Sprung zu „Mieterhöhungen im Überblick“: Reiter Mietverhältnisse und das Fenster; ohne Mietverhältnis keins', async () => {
@@ -258,18 +254,3 @@ test('Sprung zu „Mieterhöhungen im Überblick“: Reiter Mietverhältnisse un
   await waitFor(() => expect(done).toHaveBeenCalled())
 })
 
-// #1099 C1: Ohne Wohnung fehlen „Belegung ansehen“ und „Müllmeldung …“; der Sprung wird verbraucht, kein Fenster öffnet sich.
-test('Sprung zu „Belegung“ oder „Müllmeldung“ ohne Wohnung: kein Fenster, der Sprung hängt nicht', async () => {
-  for (const drawer of ['occupancy', 'wasteReport'] as const) {
-    const done = vi.fn()
-    render(
-      <PeriodProvider><PropertyProvider><UIProvider>
-        <Stammdaten units={[]} tenancies={[]} settings={null} reload={async () => {}} focus={{ kind: 'drawer', drawer }} onFocusDone={done} />
-      </UIProvider></PropertyProvider></PeriodProvider>,
-    )
-    await screen.findAllByRole('tab', undefined, SLOW)
-    await waitFor(() => expect(done).toHaveBeenCalled())
-    expect(screen.queryByRole('dialog')).toBeNull()
-    cleanup()
-  }
-})

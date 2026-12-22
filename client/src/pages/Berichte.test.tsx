@@ -26,6 +26,11 @@ beforeEach(() => {
     calls.push(String(url))
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
     if (String(url).split('?')[0] === '/api/properties') return json(properties)
+    // Berichte, die in der Seite öffnen, bekommen eine leere, aber gültige Antwort (#1128)
+    if (String(url).split('?')[0] === '/api/waste-report') {
+      const q = new URLSearchParams(String(url).split('?')[1] ?? '')
+      return json({ propertyId: 'p1', propertyName: 'Lindenweg', year: Number(q.get('year')), countDay: Number(q.get('countDay') ?? 1), includeSelf: q.get('includeSelf') !== '0', days: [], groups: [], sums: Array(12).fill(0), personMonths: 0 })
+    }
     return json([])
   })
 })
@@ -41,35 +46,41 @@ const page = (units: Unit[] = UNITS, tenancies: Tenancy[] = TENANCIES, jump: Vie
   </ViewJumpProvider></UIProvider></PropertyProvider></PeriodProvider>)
   return navigate
 }
+const linkList = () => (screen.getByRole('heading', { name: 'Zahlen in den Arbeitsseiten', level: 2 }).closest('section')?.querySelector('ul') ?? expect.fail('Liste fehlt')) as HTMLElement
 const tile = (title: string) => (screen.getByRole('heading', { name: title, level: 3 }).closest('li') ?? expect.fail(`Kachel ${title} fehlt`)) as HTMLElement
 
-test('Fragen als Abschnitte, je Kachel ein Satz, der Ort und ein Knopf; die Seite lädt nichts außer den Objekten', async () => {
+test('Berichte als Kacheln nach Fragen, darunter die Zahlen in den Arbeitsseiten als Liste; die Seite lädt nichts außer den Objekten', async () => {
   page()
   await screen.findByRole('heading', { name: 'Berichte', level: 1 })
   expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
-    'Was kostet mein Haus?', 'Was ergibt die Abrechnung?', 'Zahlen die Mieter?', 'Wo ist Luft bei der Miete?', 'Wie ist belegt?', 'Steuer',
+    'Was kostet mein Haus?', 'Was ergibt die Abrechnung?', 'Wo ist Luft bei der Miete?', 'Wie ist belegt?', 'Steuer', 'Zahlen in den Arbeitsseiten',
   ])
-  const costs = within(tile('Kosten im Überblick und zum Vorjahr'))
-  expect(costs.getByText(/^Die Kosten des Zeitraums nach Kostenart/)).toBeTruthy()
-  expect(costs.getByRole('button', { name: 'Zu Kosten · Überblick & Vorjahr → (Kosten im Überblick und zum Vorjahr)' })).toBeTruthy()
+  // #1128, Schritt 3: Kacheln nur für Berichte, die in der Seite stehen; jede mit „Ansehen“
+  expect(within(tile('Kosten je Wohnung')).getByRole('button', { name: 'Ansehen (Kosten je Wohnung)' })).toBeTruthy()
+  expect(within(tile('Ergebnis je Mieter')).getByRole('button', { name: 'Ansehen (Ergebnis je Mieter)' })).toBeTruthy()
+  expect(within(tile('Belegung')).getByRole('button', { name: 'Ansehen (Belegung)' })).toBeTruthy()
+  expect(within(tile('Müllmeldung')).getByRole('button', { name: 'Ansehen (Müllmeldung)' })).toBeTruthy()
+  expect(screen.queryByRole('heading', { name: 'Kosten im Überblick und zum Vorjahr' })).toBeNull()
+  // Die Sprünge stehen kompakt in einer Liste, je Zeile Titel, Satz und Knopf
+  const links = within(linkList())
+  expect(links.getAllByRole('listitem').map((li) => li.querySelector('strong')?.textContent)).toEqual([
+    'Kosten im Überblick und zum Vorjahr', 'Zahlungen je Monat', 'Nachzahlungen und Guthaben aus Abrechnungen', 'Kautionen', 'Mieterhöhungen im Überblick', 'Anlage V',
+  ])
+  expect(links.getByText(/^Die Kosten des Zeitraums nach Kostenart/)).toBeTruthy()
+  expect(links.getByRole('button', { name: 'Zu Kosten · Überblick & Vorjahr → (Kosten im Überblick und zum Vorjahr)' })).toBeTruthy()
   // Ein Objekt: ohne „Ergebnis aller Objekte“ und ohne die Rückstände über alle Objekte
   expect(screen.queryByRole('heading', { name: 'Ergebnis aller Objekte' })).toBeNull()
-  expect(screen.queryByRole('heading', { name: 'Mietrückstände' })).toBeNull()
+  expect(screen.queryByText('Mietrückstände')).toBeNull()
   expect(calls.map((u) => u.split('?')[0])).toEqual(['/api/properties'])
 })
 
-test('der Knopf springt in Seite und Reiter bzw. öffnet das Fenster dort', async () => {
+test('die Knöpfe der Liste springen in Seite und Reiter', async () => {
   const navigate = page()
   await screen.findByRole('heading', { name: 'Berichte', level: 1 })
-  fireEvent.click(within(tile('Kosten je Wohnung')).getByRole('button'))
-  expect(navigate).toHaveBeenLastCalledWith('kosten:wohnungen', undefined)
-  fireEvent.click(within(tile('Ergebnis je Mieter')).getByRole('button'))
-  expect(navigate).toHaveBeenLastCalledWith('abrechnung', { kind: 'drawer', drawer: 'tenantOverview' })
-  fireEvent.click(within(tile('Belegung')).getByRole('button'))
-  expect(navigate).toHaveBeenLastCalledWith('stammdaten:wohnungen', { kind: 'drawer', drawer: 'occupancy' })
-  fireEvent.click(within(tile('Nachzahlungen und Guthaben aus Abrechnungen')).getByRole('button'))
+  const links = within(linkList())
+  fireEvent.click(links.getByRole('button', { name: /\(Nachzahlungen und Guthaben aus Abrechnungen\)$/ }))
   expect(navigate).toHaveBeenLastCalledWith('mietkonto:zahlungen', { kind: 'section', section: 'settlementClaims' })
-  fireEvent.click(within(tile('Anlage V')).getByRole('button'))
+  fireEvent.click(links.getByRole('button', { name: /\(Anlage V\)$/ }))
   expect(navigate).toHaveBeenLastCalledWith('steuer', undefined)
 })
 
@@ -77,7 +88,7 @@ test('zwei aktive Objekte: „Ergebnis aller Objekte“ und die Mietrückstände
   properties = [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei')]
   const navigate = page()
   await screen.findByRole('heading', { name: 'Ergebnis aller Objekte' })
-  fireEvent.click(within(tile('Mietrückstände')).getByRole('button', { name: /^Zu Cockpit · Alle Objekte →/ }))
+  fireEvent.click(within(linkList()).getByRole('button', { name: /^Zu Cockpit · Alle Objekte →/ }))
   expect(navigate).toHaveBeenLastCalledWith('cockpit', { kind: 'section', section: 'rentArrears' })
   cleanup()
 
@@ -93,7 +104,9 @@ test('ohne Wohnung und Mietverhältnis: der Grund statt des Knopfs, keine gesper
   const byUnit = within(tile('Kosten je Wohnung'))
   expect(byUnit.getByText('Erst mit einer Wohnung in den Stammdaten.')).toBeTruthy()
   expect(byUnit.queryByRole('button')).toBeNull()
-  expect(within(tile('Mieterhöhungen im Überblick')).getByText('Erst mit einem Mietverhältnis.')).toBeTruthy()
+  const increases = within(linkList()).getByText('Mieterhöhungen im Überblick').closest('li') as HTMLElement
+  expect(within(increases).getByText('Erst mit einem Mietverhältnis.')).toBeTruthy()
+  expect(within(increases).queryByRole('button')).toBeNull()
   expect(screen.getAllByRole('button').every((b) => !(b as HTMLButtonElement).disabled)).toBe(true)
 })
 
@@ -160,4 +173,17 @@ test('ein Sprung auf den offenen Bericht setzt den Fokus auf seinen Titel', asyn
   screen.getByRole('button', { name: '← Alle Berichte' }).focus()
   rerender(tree({ tab: 'berichte', view: 'vacancy', seq: 2 }))
   await waitFor(() => expect(document.activeElement).toBe(title))
+})
+
+// #1128, Schritt 3: Die Berichte, die vorher ein Reiter oder ein Fenster anderer Seiten waren, stehen hier; ihr früherer
+// Ort führt mit `berichte:<Kennung>` hinein.
+test.each([
+  ['costsByUnit', 'Kosten je Wohnung'], ['tenantResults', 'Ergebnis je Mieter'], ['tenantResultsAll', 'Ergebnis aller Objekte'],
+  ['occupancy', 'Belegung'], ['wasteReport', 'Müllmeldung'],
+])('ein Sprung „berichte:%s“ öffnet den Bericht „%s“ in der Seite', async (view, title) => {
+  properties = [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei')]
+  page(UNITS, TENANCIES, { tab: 'berichte', view, seq: 1 })
+  const report = await screen.findByRole('region', { name: title })
+  expect(within(report).getByRole('heading', { level: 2, name: title })).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeNull()
 })

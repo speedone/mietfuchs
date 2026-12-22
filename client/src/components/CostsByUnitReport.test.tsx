@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
 // #801 (Entwurf 2026-12-05 9.1): „Kosten je Wohnung“ mit Grafik, Tabelle derselben Zahlen, Positionen je Einheit und CSV;
-// seit #1010 ein eigener Reiter der Seite Kosten (vorher eine Karte im Vergleich zum Vorjahr). Ein Sprung aus dem Reiter
-// „Erledigt & Schäden“ hebt die Karte hervor.
+// seit #1128 ein Bericht der Seite „Berichte“ (vorher ein Reiter der Kosten, #1010).
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { CostsByUnit } from '../types'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
-import KostenJeWohnung from './KostenJeWohnung'
+import CostsByUnitReport from './CostsByUnitReport'
 
 const YEAR = new Date().getFullYear() - 1
 const SLOW = { timeout: 5000 }
@@ -36,9 +35,9 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-test('Kosten je Wohnung: Grafik mit Tabelle derselben Zahlen, Positionen und CSV; Sprung hebt die Karte hervor', async () => {
-  const done = vi.fn()
-  render(<PeriodProvider><PropertyProvider><KostenJeWohnung focus={{ kind: 'section', section: 'costsByUnit' }} onFocusDone={done} /></PropertyProvider></PeriodProvider>)
+test('Kosten je Wohnung: Grafik mit Tabelle derselben Zahlen, Positionen und CSV; „Alle Berichte“ schließt', async () => {
+  const close = vi.fn()
+  render(<PeriodProvider><PropertyProvider><CostsByUnitReport onClose={close} onNavigate={() => {}} /></PropertyProvider></PeriodProvider>)
   const title = /^Kosten je Wohnung \d{4}$/
   expect(await screen.findByRole('img', { name: /^Kosten je Wohnung \d{4}\./ }, SLOW)).toBeTruthy()
   const table = screen.getByRole('table', { name: title })
@@ -50,6 +49,7 @@ test('Kosten je Wohnung: Grafik mit Tabelle derselben Zahlen, Positionen und CSV
   expect(within(positions).getByText('Heizung Huber')).toBeTruthy()
   expect(within(positions).getByRole('link', { name: 'Beleg zu Wartung Therme' }).getAttribute('href')).toBe('/uploads/7_Wartung%20Therme.pdf')
   expect(screen.getByRole('link', { name: 'Als CSV exportieren' }).getAttribute('href')).toMatch(/^\/api\/costs-by-unit\?year=\d{4}&format=csv/)
-  expect(document.querySelector('[data-jump="costsByUnit"]')?.textContent).toContain('Kosten je Wohnung')
-  await vi.waitFor(() => expect(done).toHaveBeenCalled())
+  expect(screen.getByRole('region', { name: 'Kosten je Wohnung' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '← Alle Berichte' }))
+  expect(close).toHaveBeenCalled()
 })

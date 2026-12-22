@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-// Belegung der Einheiten (#886): der Knopf in den Stammdaten, das Seitenfenster mit Stand heute, Filter und den Mietern
-// je Einheit; „alle Objekte“ nur ab zwei Objekten, ohne archivierte.
+// Belegung der Einheiten (#886), seit #1128 der Bericht `occupancy` der Seite „Berichte“: Stand heute, Filter und die
+// Mieter je Einheit; „alle Objekte“ nur ab zwei Objekten, ohne archivierte.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { PropertyProvider } from '../property'
 import { UIProvider } from './feedback'
-import { OccupancyEntry } from './OccupancyDrawer'
+import OccupancyReport from './OccupancyReport'
 import type { Property, Tenancy, Unit } from '../types'
 
 const property = (id: string, name: string, extra: Partial<Property> = {}): Property => ({ id, name, kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null, ...extra })
@@ -57,14 +57,15 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const renderEntry = () => render(<UIProvider><PropertyProvider><OccupancyEntry /></PropertyProvider></UIProvider>)
+const close = vi.fn()
+const openReport = () => {
+  render(<UIProvider><PropertyProvider><OccupancyReport onClose={close} onNavigate={() => {}} /></PropertyProvider></UIProvider>)
+  return screen.findByRole('region', { name: 'Belegung' })
+}
 const text = (el: HTMLElement) => (el.textContent ?? '').replace(/ /g, ' ')
 
 test('ein Objekt: Stand heute je Einheit, Art nur, wo gewählt; Mieter je Einheit aufklappbar, neueste zuerst', async () => {
-  renderEntry()
-  expect(screen.queryByRole('button', { name: /aller Objekte/ })).toBeNull()
-  fireEvent.click(await screen.findByRole('button', { name: 'Belegung ansehen' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Belegung' })
+  const drawer = await openReport()
   const table = await within(drawer).findByRole('table', { name: 'Belegung, Haus Eins' })
   const rows = within(table).getAllByRole('row').slice(1)
   expect(text(rows[0] as HTMLElement)).toContain('Whg A')
@@ -90,9 +91,7 @@ test('ein Objekt: Stand heute je Einheit, Art nur, wo gewählt; Mieter je Einhei
 })
 
 test('Filter: nur freie, nach Art; das Auswahlfeld zeigt die gewählte Art; ohne Treffer ein Satz', async () => {
-  renderEntry()
-  fireEvent.click(await screen.findByRole('button', { name: 'Belegung ansehen' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Belegung' })
+  const drawer = await openReport()
   const table = await within(drawer).findByRole('table', { name: 'Belegung, Haus Eins' })
   fireEvent.click(within(drawer).getByRole('checkbox', { name: 'Nur freie Einheiten' }))
   expect(within(table).getAllByRole('row').slice(1).map((r) => text(r))).toEqual([expect.stringContaining('Garage 1'), expect.stringContaining('Whg B')])
@@ -105,18 +104,15 @@ test('Filter: nur freie, nach Art; das Auswahlfeld zeigt die gewählte Art; ohne
   expect(within(drawer).getByText('Keine Einheit passt zur Auswahl.')).toBeTruthy()
 })
 
-// #991 Schritt 3: Ein Knopf „Belegung ansehen“; ab zwei Objekten wählt das Fenster „Alle Objekte“ (Ansicht, kein Entwurf).
+// #991 Schritt 3: Ab zwei Objekten wählt der Bericht „Alle Objekte“ (Ansicht, kein Entwurf).
 const allObjects = async () => {
-  fireEvent.click(await screen.findByRole('button', { name: 'Belegung ansehen' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Belegung' })
+  const drawer = await openReport()
   fireEvent.change(within(drawer).getByRole('combobox', { name: 'Objekte' }), { target: { value: 'all' } })
   return drawer
 }
 
-test('ab zwei Objekten: „Alle Objekte“ im Fenster lädt jedes nicht archivierte Objekt, je Objekt eine Tabelle', async () => {
+test('ab zwei Objekten: „Alle Objekte“ im Bericht lädt jedes nicht archivierte Objekt, je Objekt eine Tabelle', async () => {
   properties = [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei'), property('p3', 'Altbau', { archivedOn: '2025-01-01' })]
-  renderEntry()
-  expect(screen.queryByRole('button', { name: 'Belegung aller Objekte ansehen' })).toBeNull()
   const drawer = await allObjects()
   expect(await within(drawer).findByRole('table', { name: 'Belegung, Haus Zwei' })).toBeTruthy()
   expect(within(drawer).getByRole('table', { name: 'Belegung, Haus Eins' })).toBeTruthy()
@@ -126,7 +122,6 @@ test('ab zwei Objekten: „Alle Objekte“ im Fenster lädt jedes nicht archivie
 
 test('Durchsicht: ein Objekt, das sich nicht laden lässt, steht mit Satz da; die übrigen bleiben', async () => {
   properties = [property('p1', 'Haus Eins'), property('kaputt', 'Haus Kaputt')]
-  renderEntry()
   const drawer = await allObjects()
   expect(await within(drawer).findByRole('table', { name: 'Belegung, Haus Eins' })).toBeTruthy()
   const broken = within(drawer).getByRole('region', { name: 'Haus Kaputt' })
@@ -134,17 +129,13 @@ test('Durchsicht: ein Objekt, das sich nicht laden lässt, steht mit Satz da; di
 })
 
 test('Durchsicht: „Mieter (n)“ nennt für Vorleser die Einheit', async () => {
-  renderEntry()
-  fireEvent.click(await screen.findByRole('button', { name: 'Belegung ansehen' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Belegung' })
+  const drawer = await openReport()
   await within(drawer).findByRole('table', { name: 'Belegung, Haus Eins' })
   const buttons = within(drawer).getAllByRole('button', { name: /^Mieter \(/ })
   expect(buttons.map((b) => b.getAttribute('aria-describedby') && document.getElementById(b.getAttribute('aria-describedby') ?? '')?.textContent)).toEqual(['Whg A', 'Garage 1'])
 })
 
-test('mit einem Objekt gibt es keine Wahl „Objekte“ im Fenster', async () => {
-  renderEntry()
-  fireEvent.click(await screen.findByRole('button', { name: 'Belegung ansehen' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Belegung' })
+test('mit einem Objekt gibt es keine Wahl „Objekte“ im Bericht', async () => {
+  const drawer = await openReport()
   expect(within(drawer).queryByRole('combobox', { name: 'Objekte' })).toBeNull()
 })

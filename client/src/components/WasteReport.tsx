@@ -1,10 +1,11 @@
-// Müllmeldung (#964): Personen je Einheit und Monat eines Objekts, Summe je Eingang und gesamt. Das Seitenfenster lädt
-// `GET /api/waste-report` und rechnet nichts selbst; Drucken hängt das Blatt als Portal an `body` (waste-report.css,
-// `print-waste-report`, A4 quer), „Als CSV exportieren“ holt die Datei vom Server. Einstieg unter der Tabelle der
-// Wohnungen in den Stammdaten (`WasteReportLauncher`), neben der Belegung.
+// Müllmeldung (#964): Personen je Einheit und Monat eines Objekts, Summe je Eingang und gesamt. Lädt
+// `GET /api/waste-report` und rechnet nichts selbst; Drucken hängt das Blatt als Portal an `body` (tenant-overview.css,
+// `print-waste-report`, A4 quer), „Als CSV exportieren“ holt die Datei vom Server. Seit #1128 der Bericht `wasteReport`
+// der Seite „Berichte“ (vorher ein Seitenfenster aus dem Reiter „Wohnungen“ der Stammdaten, der jetzt hierher führt).
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import Drawer from './Drawer'
+import ReportFrame from './ReportFrame'
+import type { ReportViewProps } from '../reportViews'
 import Field from './Field'
 import Table from './Table'
 import YearField from './YearField'
@@ -16,7 +17,6 @@ import { useToast } from './feedback'
 import { localToday } from '../periodForm'
 import { parseYearText } from '../yearText'
 import { startPrint } from '../printJob'
-import { focusOpener, useDrawerTarget, type FocusProps } from '../focus'
 import { WASTE_DAY_DEFAULT, WASTE_MONTHS, WASTE_SOURCE_NOTE, cellText, emptyMonthsText, wasteDayOptions, wasteHead, wasteIssues, wasteReportPath, type WasteChoice } from '../wasteReportView'
 import { wasteReportFilename, type WasteReport } from '../../../shared/wasteReport.ts'
 
@@ -99,14 +99,13 @@ function WastePrinter({ report, onDone }: { report: WasteReport; onDone: () => v
   return createPortal(<WasteReportSheet report={report} />, document.body)
 }
 
-export default function WasteReportDrawer({ propertyId, initialYear, onPrint, onClose }: {
-  propertyId: string | undefined
-  initialYear: number
-  onPrint: (r: WasteReport) => void
-  onClose: () => void
-}) {
+// Das Jahr beginnt beim Vorjahr (gemeldet wird meist rückwirkend); der Bericht gilt dem gewählten Objekt.
+export default function WasteReportView({ onClose }: ReportViewProps) {
   const toast = useToast()
-  const [yearText, setYearText] = useState(String(initialYear))
+  const { property } = useProperty()
+  const propertyId = property?.id
+  const [printing, setPrinting] = useState<WasteReport | null>(null)
+  const [yearText, setYearText] = useState(() => String(Number(localToday().slice(0, 4)) - 1))
   const [day, setDay] = useState(WASTE_DAY_DEFAULT)
   const [includeSelf, setIncludeSelf] = useState(true)
   const parsed = parseYearText(yearText)
@@ -135,24 +134,19 @@ export default function WasteReportDrawer({ propertyId, initialYear, onPrint, on
     }
   }
   return (
-    <Drawer
-      open
+    <>
+    <ReportFrame
       title="Müllmeldung"
       subtitle="Personen je Einheit und Monat, mit Summe je Eingang und für das Objekt."
-      hint="Esc schließt"
-      cancelLabel="Schließen"
-      width={1040}
       onClose={onClose}
-      // Nur Ansicht (Durchsicht S3): Jahr und Zähltag sind eine Auswahl, keine Eingabe, die verloren ginge. Der Stand ist der
-      // Umfang (das Objekt) wie bei Belegung und Ergebnis je Mieter, sonst fragte Schließen „Änderungen verwerfen?“.
-      value={propertyId}
       actions={<>
-        <button className="btn" disabled={!fresh || data.groups.length === 0} onClick={() => data && onPrint(data)}>Drucken</button>
-        <button className="btn secondary" disabled={!fresh} onClick={() => void csv()}>Als CSV exportieren</button>
+        <button type="button" className="btn" disabled={!fresh || data.groups.length === 0} onClick={() => data && setPrinting(data)}>Drucken</button>
+        <button type="button" className="btn secondary" disabled={!fresh} onClick={() => void csv()}>Als CSV exportieren</button>
       </>}
     >
       <div className="field-grid">
-        <YearField label="Jahr" value={yearText} onChange={setYearText} required
+        {/* Eine Wahl der Ansicht, keine Pflichtangabe (seit #1128 in der Seite, S25): leer lädt nichts */}
+        <YearField label="Jahr" value={yearText} onChange={setYearText}
           error={parsed.kind === 'invalid' ? parsed.short : undefined} />
         <Field label="Gezählt am" hint="Viele Satzungen zählen am Monatsersten; eine Änderung zählt dann ab dem Folgemonat.">
           <select value={day} onChange={(e) => setDay(Number(e.target.value))}>
@@ -176,23 +170,8 @@ export default function WasteReportDrawer({ propertyId, initialYear, onPrint, on
           <WasteReportTable report={data} />
         </div>
       )}
-    </Drawer>
-  )
-}
-
-// Der Knopf; das Fenster gilt dem gewählten Objekt, das Jahr beginnt beim Vorjahr (gemeldet wird meist rückwirkend).
-// `focus`: ein Sprung aus der Seite „Berichte“ (#1099) öffnet das Fenster wie der Knopf.
-export function WasteReportLauncher({ className = 'btn small secondary', focus, onFocusDone }: { className?: string } & FocusProps = {}) {
-  const { property } = useProperty()
-  const [open, setOpen] = useState(false)
-  const [printing, setPrinting] = useState<WasteReport | null>(null)
-  const button = useRef<HTMLButtonElement>(null)
-  useDrawerTarget(focus, 'wasteReport', true, () => { focusOpener(button.current); setOpen(true) }, onFocusDone)
-  return (
-    <>
-      <button ref={button} type="button" className={className} onClick={() => setOpen(true)}>Müllmeldung …</button>
-      {open && <WasteReportDrawer propertyId={property?.id} initialYear={Number(localToday().slice(0, 4)) - 1} onPrint={setPrinting} onClose={() => setOpen(false)} />}
-      {printing && <WastePrinter report={printing} onDone={() => setPrinting(null)} />}
+    </ReportFrame>
+    {printing && <WastePrinter report={printing} onDone={() => setPrinting(null)} />}
     </>
   )
 }

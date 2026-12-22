@@ -188,7 +188,7 @@ etwa `Umsatzsteuer 19 %`), `steuerfrei nach § 4 Nr. 12 UStG` (nur mit steuerfre
 `Geleistete Vorauszahlungen` die Zeilen `Vorauszahlungen netto` und `Umsatzsteuer auf Vorauszahlungen`. Hinweise (Entwurf, Verweis auf das JSON bei
 Heizungsangaben) stehen am Ende nach einer Leerzeile.
 
-### Ergebnis je Mieter als CSV (Seite Abrechnung, Karte „Abrechnungen je Mieter“, „Ergebnis je Mieter ansehen“, „Als CSV exportieren“)
+### Ergebnis je Mieter als CSV (Seite „Berichte“, „Ergebnis je Mieter“, „Als CSV exportieren“)
 
 Die Übersicht aller Mieter nach der Abrechnung, für ein Objekt oder (ab zwei Objekten, unter „Mehr“ mit „Ergebnis aller
 Objekte ansehen“) für alle Objekte eines Abrechnungsjahres, als flache Tabelle zum Filtern und Summieren: **eine Zeile je Mietverhältnis und Abrechnung**, ohne
@@ -226,7 +226,7 @@ Beträge sind Euro mit Komma ohne Tausenderpunkt, Datumsangaben `TT.MM.JJJJ`. Di
 `ergebnis-je-mieter-<Objekt oder alle-Objekte>-<Zeitraum oder Jahr>.csv`. **In 1.x kommen neue Spalten nur am Ende dazu**,
 vorhandene behalten Name, Bedeutung und feste Werte; das Changelog nennt jede Änderung.
 
-### Kosten je Wohnung als CSV (Seite „Kosten“, Reiter „Kosten je Wohnung“, „Als CSV exportieren“)
+### Kosten je Wohnung als CSV (Seite „Berichte“, „Kosten je Wohnung“, „Als CSV exportieren“)
 
 Je Wohnung und für das ganze Haus, was im Kalenderjahr bezahlt wurde, wie in der Steuerübersicht: Eine Position zählt
 bei einer Wohnung, wenn sie nur diese betrifft (direkt zugeordnet, nur sie beteiligt oder „Betrifft“ in der Steuer),
@@ -272,7 +272,7 @@ Obergrenze und keine Empfehlung für eine Rücklage; ein Jahr mit Fehler darin u
 `Hinweis` nennt sie. Die Datei heißt `instandhaltung-<Objekt>.csv`. Neue Spalten kommen nur
 am Ende dazu; der Wortlaut in `Arbeiten` und `Hinweis` ist Anzeige und nicht Teil der Zusage.
 
-### Müllmeldung als CSV (Seite Stammdaten, Reiter „Wohnungen“, oben rechts „Müllmeldung …“, „Als CSV exportieren“)
+### Müllmeldung als CSV (Seite „Berichte“, „Müllmeldung“, „Als CSV exportieren“)
 
 Je Objekt und Jahr die Personen jeder Einheit an zwölf Zähltagen, gruppiert nach Eingang. Die Spalten:
 

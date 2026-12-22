@@ -72,8 +72,9 @@ import { calendarPeriod } from '../../../shared/period.ts'
 import { offsetOffer, offsetYearEndHint } from '../letterForm'
 import { adjustFromFor, backPaymentTextUnused, creditTextUnused, debitDateOf, letterPrintDays, mergeLetterTexts, printFieldValues, printsLetter, renderLetterText, invoiceColumns, invoiceFooter, invoiceMark, invoiceNotes, invoiceSummary, INVOICE_COLUMN_LABELS, letterVatFieldsFor } from '../../../shared/letter.ts'
 import Card from '../components/Card'
-import TenantOverviewEntry, { TenantOverviewJump, TenantOverviewLauncher } from '../components/TenantOverviewEntry'
+import type { NavTarget } from '../nav'
 import MoreRow from '../components/MoreRow'
+import { isArchived } from '../../../shared/archive.ts'
 import ControlView from '../components/ControlView'
 import Letter, { PrintPages, StatementHead } from '../components/Letter'
 import LetterDesignDrawer, { designSummary, sendLetterDesign } from '../components/LetterDesignDrawer'
@@ -99,7 +100,7 @@ type Props = {
   tenancies: Tenancy[]
   reload: () => Promise<void>
   // Für „Hier beheben →“ an einem Hinweis (#112), mit dem betroffenen Eintrag (#142) oder Formular und Karte (#554)
-  onNavigate?: (tab: NoticeTab, focus?: JumpTarget) => void
+  onNavigate?: (tab: NavTarget, focus?: JumpTarget) => void
   // Sichtprüfung E45: aus dem Cockpit eine Heizkostenabrechnung („Anlage|Heizperiode“) vorwählen; seit #554 auch die
   // Karte „Zu prüfen“ oder das Feld „versendet am“.
   focus?: JumpTarget | null
@@ -1064,10 +1065,13 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
             </div>
   )
 
+  // „Ergebnis je Mieter“ und „Ergebnis aller Objekte“ sind seit #1128 Berichte der Seite „Berichte“; die Knöpfe hier führen
+  // hinein. „Alle Objekte“ erst ab zwei nicht archivierten, wie die Kachel.
+  const allResults = onNavigate && properties.filter((p) => !isArchived(p)).length >= 2
+    ? <button type="button" className="btn secondary" onClick={() => onNavigate('berichte:tenantResultsAll')}>Ergebnis aller Objekte ansehen</button>
+    : null
   return (
     <>
-      {/* #1099: „Ergebnis je Mieter“ aus der Seite „Berichte“, auch ohne den Knopf der Seite */}
-      <TenantOverviewJump settings={settings} focus={focus} onFocusDone={onFocusDone} />
       <div className="no-print">
         {/* Die Knöpfe der Seite stehen oben rechts wie überall (#991, ein Ort je Aktion): der eine Primärknopf des Zustands
             (abschließen, als versendet markieren, dort dann das Datum), „Drucken“, „Mehr“, „Wieder öffnen …“. Im leeren
@@ -1099,7 +1103,11 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
         // Direkt unter der Knopfzeile, vor den Hinweisen (#991, Rückmeldung nach Schritt 7). Reihenfolge nach Gebrauch: das
         // Ergebnis ansehen, dann wie der Brief aussieht, Rechnungen, zuletzt die Daten. Jede Zeile ist eine `MoreRow`.
         <div id={moreId} className="more-panel no-print">
-          {exportMore && <TenantOverviewEntry settings={settings} />}
+          {exportMore && allResults && (
+            <MoreRow title="Ergebnis aller Objekte" text="Guthaben, Nachzahlung und neue Vorauszahlung aller Mieter aller Objekte, zum Ansehen, Drucken und als Tabelle.">
+              {allResults}
+            </MoreRow>
+          )}
           {letterMore && (
             <MoreRow title="Anschreiben" text={<>
               {withLetter ? 'Die Vorlage aller Objekte steht in den Einstellungen; hier weichen Sie für dieses Objekt ab, je Mieter mit „Anschreiben bearbeiten“ in seiner Vorschau.' : 'Ohne Anschreiben stehen Ergebnis, Anpassung und Belegeinsicht unter der Tabelle; ob es mitgedruckt wird, steht in der Vorlage, für alle Objekte in den Einstellungen.'}
@@ -1291,7 +1299,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
               {empty ? (
                 <>
                   <EmptyState action={onNavigate ? { label: start.label, onClick: () => onNavigate(start.tab, start.focus ?? undefined) } : null}>{start.text}</EmptyState>
-                  <div className="mt-3"><TenantOverviewLauncher settings={settings} scope="all" label="Ergebnis aller Objekte ansehen" /></div>
+                  {allResults && <div className="mt-3">{allResults}</div>}
                 </>
               ) : (
                 <EmptyState action={onNavigate ? { label: 'Mietverhältnis anlegen', onClick: () => onNavigate('stammdaten', NEW_TENANCY_TARGET) } : null}>
@@ -1304,7 +1312,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
           {/* Mietverhältnisse mit Pauschale oder Inklusivmiete bekommen keine Abrechnung (#93); sie stehen als Zeile
               „Ohne Abrechnung“ mit ihrem Grund in derselben Tabelle, statt still zu fehlen. */}
           {!preview && rows.length > 0 && (
-            <Card title="Abrechnungen je Mieter" className="no-print" aside={<TenantOverviewLauncher settings={settings} scope="property" label="Ergebnis je Mieter ansehen" className="btn small secondary" />}>
+            <Card title="Abrechnungen je Mieter" className="no-print" aside={onNavigate && <button type="button" className="btn small secondary" onClick={() => onNavigate('berichte:tenantResults')}>Ergebnis je Mieter ansehen</button>}>
               <Table className="stacked" aria-label="Abrechnungen je Mieter">
                 <thead>
                   <tr>

@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
-// „Ergebnis je Mieter“ (#773) unter „Mehr“: die Knöpfe je nach Zahl der Objekte, das Seitenfenster mit den Zahlen des
-// Servers, der Druck als Blatt mit Kopf, die Datei über die Route.
+// „Ergebnis je Mieter“ (#773), seit #1128 die Berichte `tenantResults` und `tenantResultsAll` der Seite „Berichte“: die
+// Zahlen des Servers, der Druck als Blatt mit Kopf, die Datei über die Route.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from './feedback'
-import TenantOverviewEntry, { TenantOverviewJump, TenantOverviewLauncher } from './TenantOverviewEntry'
-import type { JumpTarget } from '../focus'
+import { TenantResultsAllReport, TenantResultsReport } from './TenantOverviewReport'
 import { announced, DRAFT, overview, part, settledRow } from '../testing/tenantOverview'
 import type { Property, Settings } from '../types'
 
@@ -46,18 +45,19 @@ afterEach(() => {
   document.body.classList.remove('print-tenant-overview')
 })
 
-const renderEntry = () => render(
-  <UIProvider><PeriodProvider><PropertyProvider>
-    <TenantOverviewLauncher settings={SETTINGS} scope="property" label="Ergebnis je Mieter ansehen" />
-    <TenantOverviewEntry settings={SETTINGS} />
-  </PropertyProvider></PeriodProvider></UIProvider>,
-)
+const close = vi.fn()
+const openReport = async (scope: 'property' | 'all' = 'property') => {
+  const Report = scope === 'all' ? TenantResultsAllReport : TenantResultsReport
+  render(
+    <UIProvider><PeriodProvider><PropertyProvider>
+      <Report settings={SETTINGS} onClose={close} onNavigate={() => {}} />
+    </PropertyProvider></PeriodProvider></UIProvider>,
+  )
+  return screen.findByRole('region', { name: scope === 'all' ? 'Ergebnis aller Objekte' : 'Ergebnis je Mieter' })
+}
 
-test('ein Objekt: nur „ansehen“ für dieses Objekt, das Fenster zeigt Ergebnis in Worten, bisherige und neue Vorauszahlung', async () => {
-  renderEntry()
-  expect(screen.queryByRole('button', { name: /aller Objekte/ })).toBeNull()
-  fireEvent.click(await screen.findByRole('button', { name: 'Ergebnis je Mieter ansehen' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Ergebnis je Mieter' })
+test('dieses Objekt: der Bericht zeigt Ergebnis in Worten, bisherige und neue Vorauszahlung', async () => {
+  const drawer = await openReport()
   const table = await within(drawer).findByRole('table', { name: 'Ergebnis je Mieter, Haus Eins' })
   const rows = within(table).getAllByRole('row').map((r) => (r.textContent ?? '').replace(/ /g, ' '))
   expect(rows[1]).toContain('Erika Mustermann')
@@ -86,9 +86,7 @@ test('eine Zeile ohne Ergebnis zeigt den Grund statt eines Guthabens und fehlt i
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => (String(url).includes('/api/settlement-overview')
     ? new Response(JSON.stringify(overview('property', [part('Haus Eins', rows)])), { status: 200, headers: { 'content-type': 'application/json' } })
     : before(url, init)))
-  renderEntry()
-  fireEvent.click(await screen.findByRole('button', { name: 'Ergebnis je Mieter ansehen' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Ergebnis je Mieter' })
+  const drawer = await openReport()
   const table = await within(drawer).findByRole('table', { name: 'Ergebnis je Mieter, Haus Eins' })
   const text = (table.textContent ?? '').replace(/\u00a0/g, ' ')
   expect(text).toContain('Zeitraum läuft noch')
@@ -97,11 +95,9 @@ test('eine Zeile ohne Ergebnis zeigt den Grund statt eines Guthabens und fehlt i
   expect(text).toContain('Nachzahlung 120,00 €')
 })
 
-test('mehrere Objekte: auch „alle Objekte“, gruppiert mit Zwischensumme und dem Satz für das Objekt ohne Zeitraum', async () => {
+test('alle Objekte: gruppiert mit Zwischensumme und dem Satz für das Objekt ohne Zeitraum', async () => {
   properties = [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei')]
-  renderEntry()
-  fireEvent.click(await screen.findByRole('button', { name: 'Ergebnis aller Objekte ansehen' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Ergebnis je Mieter' })
+  const drawer = await openReport('all')
   await within(drawer).findByRole('table', { name: 'Ergebnis je Mieter, Haus Eins' })
   expect(within(drawer).getByRole('heading', { name: 'Haus Zwei' })).toBeTruthy()
   expect(within(drawer).getByText(/Für „Haus Zwei“ beginnt im Jahr 2025 kein Abrechnungszeitraum/)).toBeTruthy()
@@ -116,9 +112,7 @@ test('mehrere Objekte: auch „alle Objekte“, gruppiert mit Zwischensumme und 
 })
 
 test('Drucken: das Blatt trägt Kopf mit Vermieter, Objekt, Abrechnungsjahr und Stand, die Oberfläche weicht dem Blatt, window.print wird gerufen', async () => {
-  renderEntry()
-  fireEvent.click(await screen.findByRole('button', { name: 'Ergebnis je Mieter ansehen' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Ergebnis je Mieter' })
+  const drawer = await openReport()
   await within(drawer).findByRole('table', { name: 'Ergebnis je Mieter, Haus Eins' })
   fireEvent.click(within(drawer).getByRole('button', { name: 'Drucken' }))
   await waitFor(() => expect(document.body.classList.contains('print-tenant-overview')).toBe(true))
@@ -143,36 +137,12 @@ test('„Als CSV exportieren“ holt die Datei über die Route mit format=csv', 
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => (String(url).includes('format=csv')
     ? (asked.push(String(url)), new Response('﻿Objekt;Mieter\r\n', { status: 200, headers: { 'content-disposition': 'attachment; filename="ergebnis-je-mieter-Haus-Eins-2025.csv"' } }))
     : fetchBefore(url, init)))
-  renderEntry()
-  fireEvent.click(await screen.findByRole('button', { name: 'Ergebnis je Mieter ansehen' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Ergebnis je Mieter' })
+  const drawer = await openReport()
   await within(drawer).findByRole('table', { name: 'Ergebnis je Mieter, Haus Eins' })
   fireEvent.click(within(drawer).getByRole('button', { name: 'Als CSV exportieren' }))
   await waitFor(() => expect(created).toHaveBeenCalled())
   expect(clicked).toHaveBeenCalled()
   expect(asked.at(-1)).toMatch(/scope=property&period=2025&format=csv&property=p1$/)
-})
-
-test('Knöpfe: der Knopf an der Karte „Abrechnungen je Mieter“ öffnet dasselbe Fenster', async () => {
-  properties = [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei')]
-  render(
-    <UIProvider><PeriodProvider><PropertyProvider>
-      <TenantOverviewLauncher settings={SETTINGS} scope="all" label="Ergebnis aller Objekte ansehen" />
-    </PropertyProvider></PeriodProvider></UIProvider>,
-  )
-  fireEvent.click(await screen.findByRole('button', { name: 'Ergebnis aller Objekte ansehen' }))
-  expect(await screen.findByRole('dialog', { name: 'Ergebnis je Mieter' })).toBeTruthy()
-})
-
-test('mit einem Objekt gibt es keinen Knopf „alle Objekte“', async () => {
-  render(
-    <UIProvider><PeriodProvider><PropertyProvider>
-      <TenantOverviewLauncher settings={SETTINGS} scope="all" label="Ergebnis aller Objekte ansehen" />
-      <TenantOverviewLauncher settings={SETTINGS} scope="property" label="Ergebnis je Mieter ansehen" />
-    </PropertyProvider></PeriodProvider></UIProvider>,
-  )
-  await screen.findByRole('button', { name: 'Ergebnis je Mieter ansehen' })
-  expect(screen.queryByRole('button', { name: 'Ergebnis aller Objekte ansehen' })).toBeNull()
 })
 
 test('Fehler an einem Objekt: ein Satz in seinem Teil, die übrigen Objekte stehen da', async () => {
@@ -181,9 +151,7 @@ test('Fehler an einem Objekt: ein Satz in seinem Teil, die übrigen Objekte steh
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => (String(url).includes('/api/settlement-overview')
     ? new Response(JSON.stringify(overview('all', [part('Haus Eins', rowsOf()), part('Haus Zwei', [], { problems: ['Abrechnung „Haus Zwei“ (2025): kaputt'] })])), { status: 200, headers: { 'content-type': 'application/json' } })
     : before(url, init)))
-  renderEntry()
-  fireEvent.click(await screen.findByRole('button', { name: 'Ergebnis aller Objekte ansehen' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Ergebnis je Mieter' })
+  const drawer = await openReport('all')
   expect(await within(drawer).findByText(/Abrechnung „Haus Zwei“ \(2025\): kaputt/)).toBeTruthy()
   expect(within(drawer).getByRole('table', { name: 'Ergebnis je Mieter, Haus Eins' })).toBeTruthy()
 })
@@ -205,9 +173,7 @@ test('#947: „Zeigen“ filtert auf Guthaben oder Nachzahlungen; angezeigter We
     }
     return fetchBefore(url, init)
   })
-  renderEntry()
-  fireEvent.click(await screen.findByRole('button', { name: 'Ergebnis je Mieter ansehen' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Ergebnis je Mieter' })
+  const drawer = await openReport()
   await within(drawer).findByRole('table', { name: 'Ergebnis je Mieter, Haus Eins' })
   const select = within(drawer).getByRole<HTMLSelectElement>('combobox', { name: 'Zeigen' })
   expect(select.value).toBe('all')
@@ -228,39 +194,14 @@ test('#947, S1: Zeile mit zurückgehaltenem Vorschlag nennt den Grund', async ()
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => (String(url).startsWith('/api/settlement-overview')
     ? new Response(JSON.stringify(overview('property', [part('Haus Eins', [settledRow({ tenantName: 'Erika Mustermann', withheld: 'raiseBelow' })], { state: DRAFT })])), { status: 200, headers: { 'content-type': 'application/json' } })
     : fetchBefore(url, init)))
-  renderEntry()
-  fireEvent.click(await screen.findByRole('button', { name: 'Ergebnis je Mieter ansehen' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Ergebnis je Mieter' })
+  const drawer = await openReport()
   const table = await within(drawer).findByRole('table', { name: 'Ergebnis je Mieter, Haus Eins' })
   expect(within(table).getAllByRole('row')[1]?.textContent).toContain('Brief kündigt keine Anpassung an: unter der Schwelle der Vorlage')
 })
 
-// #1099: Die Seite „Berichte“ springt in die Abrechnung und öffnet das Fenster, auch wenn die Seite den Knopf gerade
-// nicht zeigt (keine Abrechnung im Zeitraum, „Mehr“ zugeklappt). Für alle Objekte mit dem Umfang „all“.
-test('Sprung: das Fenster öffnet sich ohne Knopf, für dieses Objekt bzw. alle Objekte, und meldet den Sprung als erledigt', async () => {
-  properties = [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei')]
-  const jump = (focus: JumpTarget) => {
-    const done = vi.fn()
-    render(<UIProvider><PeriodProvider><PropertyProvider><TenantOverviewJump settings={SETTINGS} focus={focus} onFocusDone={done} /></PropertyProvider></PeriodProvider></UIProvider>)
-    return done
-  }
-  const one = jump({ kind: 'drawer', drawer: 'tenantOverview' })
-  const drawer = await screen.findByRole('dialog', { name: 'Ergebnis je Mieter' })
-  await within(drawer).findByRole('table', { name: 'Ergebnis je Mieter, Haus Eins' })
-  expect(one).toHaveBeenCalled()
-  expect(asked.every((u) => !u.includes('scope=all'))).toBe(true)
-  fireEvent.click(within(drawer).getAllByRole('button', { name: 'Schließen' })[0] ?? drawer)
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  cleanup()
-
-  jump({ kind: 'drawer', drawer: 'tenantOverviewAll' })
-  await screen.findByRole('dialog', { name: 'Ergebnis je Mieter' })
-  await waitFor(() => expect(asked.some((u) => u.includes('scope=all'))).toBe(true))
-  cleanup()
-
-  // Ein anderes Ziel lässt die Seite unberührt
-  const other = jump({ kind: 'drawer', drawer: 'occupancy' })
-  await new Promise((r) => setTimeout(r, 50))
-  expect(screen.queryByRole('dialog')).toBeNull()
-  expect(other).not.toHaveBeenCalled()
+test('„← Alle Berichte“ schließt den Bericht', async () => {
+  close.mockClear()
+  await openReport()
+  fireEvent.click(screen.getByRole('button', { name: '← Alle Berichte' }))
+  expect(close).toHaveBeenCalled()
 })
