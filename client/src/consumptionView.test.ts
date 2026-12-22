@@ -110,6 +110,51 @@ test('verschieden lange Zeiträume: keine Veränderung, mit Satz', () => {
   expect(v.blocks[0]?.notes[0]).toMatch(/verschieden lang sind: .* mit 4 Monaten, 2025 mit 12 Monaten/)
 })
 
+test('gleich lang, aber anderer Beginnmonat: Winter und Sommer werden nicht verglichen, mit eigenem Satz', () => {
+  const p = part([meter('za', 'a'), meter('zb', 'b')], [...full('za', 700, 300), ...full('zb', 70, 30)])
+  const halves = { ...p, report: { ...p.report,
+    previous: { key: '2025-01' as typeof p.report.previous.key, from: '2025-01-01', to: '2025-06-30', short: true },
+    period: { key: '2025-07' as typeof p.report.period.key, from: '2025-07-01', to: '2025-12-31', short: true } } }
+  const v = view([halves])
+  expect(cells(v, 'Kaltwasser').map((r) => r[3])).toEqual([['-'], ['-']])
+  expect(table(v, 'Kaltwasser').table.foot?.[3]).toEqual(['-'])
+  expect(v.blocks[0]?.notes[0]).toBe('Keine Veränderung, weil die Zeiträume nicht im selben Monat beginnen: 01.01.–30.06.2025 und 01.07.–31.12.2025.')
+})
+
+test('nur die Summe davor fehlt: auch dafür der Grund', () => {
+  const v = view([part([meter('za', 'a'), meter('zb', 'b')], [...full('za', 100, 80), ...read('zb', ['2024-12-31', 0], ['2025-12-31', 30])])])
+  expect(table(v, 'Kaltwasser').table.foot).toEqual([['Zusammen'], ['-'], ['110 m³'], ['-'], ['']])
+  expect(table(v, 'Kaltwasser').notes).toEqual(['Keine Summe für 2024, weil nicht der ganze Zeitraum gemessen ist: OG.'])
+})
+
+test('Rücklauf ohne fehlenden Tag: „bitte prüfen“ statt „unvollständig“, auch bei der Summe', () => {
+  const v = view([part([meter('za', 'a'), meter('zb', 'b')], [...full('za', 100, 80), ...read('zb', ['2023-12-31', 0], ['2024-12-31', 90], ['2025-12-29', 60])])])
+  expect(cells(v, 'Kaltwasser')[1]?.[2]).toEqual(['-30 m³', 'bitte prüfen'])
+  expect(v.lines[1]?.hints).toEqual(['2025: Stand niedriger als der davor; vom 30.12.2025 bis 31.12.2025 nicht gemessen.'])
+  expect(table(v, 'Kaltwasser').notes).toEqual(['Keine Summe für 2025, weil ein Stand zu prüfen ist: OG.'])
+  const both = view([part([meter('za', 'a'), meter('zb', 'b')], [...read('za', ['2025-06-30', 0], ['2025-12-31', 30]), ...read('zb', ['2023-12-31', 0], ['2024-12-31', 90], ['2025-12-31', 60])])])
+  expect(table(both, 'Kaltwasser').notes).toEqual(['Keine Summe für 2025, weil nicht der ganze Zeitraum gemessen ist: EG. Zu prüfen ist ein Stand bei: OG.'])
+})
+
+test('Tausch als eigener Zähler mit eigener Zeile: bis und ab dem Tausch statt nur einer Zahl von Tagen', () => {
+  const gas = { type: 'sonstig' }
+  const v = view([part([meter('alt', 'a', gas), meter('neu', 'a', gas)], [...read('alt', ['2023-12-31', 0], ['2024-12-31', 100], ['2025-06-30', 140]), ...read('neu', ['2025-06-30', 0], ['2025-12-31', 50])])])
+  expect(v.lines.map((l) => l.hints)).toEqual([
+    ['2025: gemessen an 181 von 365 Tagen, bis zum Tausch am 30.06.2025.'],
+    ['2025: gemessen an 184 von 365 Tagen, ab dem Tausch am 30.06.2025.', '2024: erst ab dem Tausch am 30.06.2025.'],
+  ])
+})
+
+test('Datei: der Rest ohne Mietverhältnis hat eine eigene Zeile, die Teile ergeben die Wohnung', () => {
+  const tenancies = [tenancy('Erika', 'a', { end: '2025-06-30' }), tenancy('Olaf', 'a', { start: '2025-08-01' })]
+  const v = view([part([meter('za', 'a')], read('za', ['2023-12-31', 0], ['2024-12-31', 100], ['2025-06-30', 160], ['2025-07-31', 165], ['2025-12-31', 180]), { units: [flat('a', 'EG')], tenancies })])
+  const rows = consumptionCsv(v).split('\r\n').slice(1, -1).map((r) => r.split(';'))
+  expect(rows.map((r) => [r[3], r[5], r[6], r[7], r[12]])).toEqual([
+    ['Wohnung', '', '01.01.2025', '31.12.2025', '80'], ['Teil des Mieters', 'Erika', '01.01.2025', '30.06.2025', '60'],
+    ['Teil des Mieters', 'Olaf', '01.08.2025', '31.12.2025', '15'], ['Ohne Mietverhältnis', '', '', '', '5'],
+  ])
+})
+
 test('Blatt und Datei nennen dieselben Zahlen wie der Bildschirm', () => {
   const v = view([part([meter('za', 'a'), meter('zb', 'b')], [...full('za', 100.5, 80.25), ...read('zb', ['2025-06-30', 0], ['2025-12-31', 30])])])
   const sheet = consumptionPrint(v, [])

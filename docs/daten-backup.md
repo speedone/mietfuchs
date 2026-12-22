@@ -435,13 +435,16 @@ Ohne „Monate zeigen“ (Vorgabe ab fünf Objekten und über mehrere Jahre) hat
 
 ### Verbrauch je Wohnung als CSV (Seite „Berichte“, „Verbrauch je Wohnung“, „Als CSV exportieren“)
 
-Je Wohnung und Zählerart eine Zeile, danach je Mieter seine, wo im Zeitraum jemand ein- oder auszog. Die Spalten:
+Je Wohnung und Zählerart eine Zeile, danach je Mieter seine, wo im Zeitraum jemand ein- oder auszog, und eine für den Verbrauch, der
+in keine Mietzeit fällt. Die Spalten:
 `Objekt;Zeitraum;Zeitraum davor;Art;Wohnung oder Zähler;Mieter;Von;Bis;Zählerart;Zähler;Einheit;Verbrauch davor;Verbrauch;Veränderung;Ganz gemessen;Hinweise`.
 
-`Art` ist `Wohnung`, `Haus (Hauptzähler)`, `Haus (Teil des Hauses)`, `Heizanlage` oder `Teil des Mieters`. Zeilen mit `Teil des Mieters` stecken
-schon in der Zeile der Wohnung; zähle sie nicht dazu. Ohne Ablesung ist `Verbrauch` leer, nie 0. Steht in `Ganz gemessen` `nein`, ist
-der Wert nur, was gemessen ist. `Veränderung` steht in der Einheit der Zeile und nur, wo beide Zeiträume gleich lang und ganz gemessen
-sind. Die Datei heißt `verbrauch-je-wohnung-<Objekt, Alle-Objekte oder 3-Objekte>-<Zeitraum>.csv`.
+`Art` ist `Wohnung`, `Haus (Hauptzähler)`, `Haus (Teil des Hauses)`, `Heizanlage`, `Teil des Mieters` oder `Ohne Mietverhältnis`. Zeilen mit
+`Teil des Mieters` und `Ohne Mietverhältnis` stecken schon in der Zeile der Wohnung; zähle sie nicht dazu. `Ohne Mietverhältnis` hat kein
+`Von` und `Bis`, weil es mehrere Zeiten sein können. Ohne Ablesung ist `Verbrauch` leer, nie 0. Steht in `Ganz gemessen` `nein`, ist der
+Wert nur, was gemessen ist, oder ein Stand ist zu prüfen; was es ist, steht in `Hinweise`. `Veränderung` steht in der Einheit der Zeile
+und nur, wo beide Zeiträume gleich lang sind, im selben Monat beginnen und ganz gemessen sind.
+Die Datei heißt `verbrauch-je-wohnung-<Objekt, Alle-Objekte oder 3-Objekte>-<Zeitraum>.csv`.
 
 ### Objektvergleich als CSV (Seite „Berichte“, „Objektvergleich“, „Als CSV exportieren“)
 

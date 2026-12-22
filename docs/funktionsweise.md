@@ -624,8 +624,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    **Verbrauch je Wohnung** ([#1147](https://github.com/speedone/mietfuchs/issues/1147)) zeigt Wasser, Wärme und Strom aus deinen
    Ablesungen im Abrechnungszeitraum, daneben den Zeitraum davor. Gerechnet wird wie auf der Seite „Zähler“ und beim Umlageschlüssel
    „nach Verbrauch“, zwischen zwei Ablesungen also gleichmäßig je Tag. Fehlen Ablesungen, steht nur da, was gemessen ist, mit
-   „unvollständig“ und dem Grund (nie abgelesen, nur ein Anfangsstand, Lücke, Stand niedriger als der davor); auf ein Jahr hochgerechnet
-   wird nichts. Eine Veränderung gibt es nur, wenn beide Zeiträume gleich lang und ganz gemessen sind; am Rand dürfen in einem Jahr
+   „unvollständig“ und dem Grund (nie abgelesen, nur ein Anfangsstand, Lücke); auf ein Jahr hochgerechnet
+   wird nichts. Fehlt kein Tag, ist aber ein Stand niedriger als der davor, steht „bitte prüfen“. Eine Veränderung gibt es nur, wenn beide
+   Zeiträume gleich lang sind, im selben Monat beginnen (sonst stünde Winter neben Sommer) und ganz gemessen sind; am Rand dürfen in einem Jahr
    zusammen 14 Tage fehlen. Addiert wird nur innerhalb eines Objekts, einer Zählerart und einer Einheit. Heizkostenverteiler zählen
    Einheiten je Heizkörper und haben deshalb keine Summe. Wärme steht auch je m², wenn die Wohnfläche erfasst ist. Haupt- und
    Allgemeinzähler stehen in einer eigenen Tabelle. Ohne einen Zähler nennt die Kachel, was fehlt.

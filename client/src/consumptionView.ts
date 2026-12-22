@@ -3,11 +3,11 @@
 // einer Zählerart und einer Einheit und nur, wo jede Wohnung ganz gemessen ist; Heizkostenverteiler und „Sonstiges“ nie. Ohne Wert
 // oder ohne Vergleich steht ein Strich, der Grund in „Hinweise“.
 import { knownUnit } from '../../shared/meterUnits.ts'
-import { periodLabel, periodMonths } from '../../shared/period.ts'
+import { periodDays, periodLabel, periodMismatch } from '../../shared/period.ts'
 import { METER_TYPE_LABELS } from '../../shared/wording.ts'
 import { csvField, textField } from '../../shared/csv.ts'
 import { fmtDate } from './api'
-import { changeText } from './costComparison'
+import { changeText, mismatchText } from './costComparison'
 import type { PrintList } from './printList'
 import { meterTest, unitTest, type GroupingId, type ReportFilter, type UnitFacts } from './reportFilter'
 import { hintText, NO_AMOUNT, printTable, reportTable, type ReportCell, type ReportColumn, type ReportTable } from './reportList'
@@ -30,7 +30,7 @@ export type ConsumptionLine = {
   place: string
   label: string
   previousLabel: string
-  // Beide Zeiträume gleich lang und ganz gemessen; sonst null
+  // Beide Zeiträume vergleichbar (`periodMismatch`) und ganz gemessen; sonst null
   change: { amount: number; text: string } | null
   perM2: number | null
   hints: string[]
@@ -47,20 +47,35 @@ const numberText = (n: number, places: number): string => rounded(n, places).toL
 // Mit geschütztem Leerzeichen, sonst bricht das Blatt die Einheit ab
 const withUnit = (text: string, unit: string): string => (unit === '' ? text : `${text}\u00a0${unit}`)
 const signed = (n: number, places: number): string => `${rounded(n, places) > 0 ? '+' : ''}${numberText(n, places)}`
-const monthsText = (n: number): string => (n === 1 ? 'einem Monat' : `${n} Monaten`)
 const dayRange = (s: { from: string; to: string }): string => (s.from === s.to ? `am ${fmtDate(s.from)}` : `vom ${fmtDate(s.from)} bis ${fmtDate(s.to)}`)
 const PLACES: Record<UnitConsumptionRow['place'], string> = { unit: 'Wohnung', house: 'Haus (Hauptzähler)', common: 'Haus (Teil des Hauses)', plant: 'Heizanlage' }
 const PROBLEM_TEXT: Record<ConsumptionProblem['kind'], string> = {
   negative: 'Stand niedriger als der davor', replacement: 'Zählerwechsel ohne Endstand des alten Zählers', sameDay: 'zwei Ablesungen am selben Tag', future: 'Ablesung mit Datum in der Zukunft',
 }
 
+// Nicht ganz gemessen, aber es fehlt kein Tag (bis auf den Spielraum am Rand): Dann ist ein Stand zu prüfen, etwa nach einem Rücklauf
+const toCheck = (v: ConsumptionValue): boolean => v.value !== null && !v.full && v.unread.length === 0 && v.gaps.length === 0 &&
+  v.periodDays - v.coveredDays <= v.slack.reduce((a, s) => a + periodDays(s), 0)
+
+// Ein getauschtes Gerät mit eigener Zeile: warum es nur einen Teil des Zeitraums gemessen hat oder gar nichts
+function exchangeHint(v: ConsumptionValue, p: { from: string; to: string }, row: Pick<UnitConsumptionRow, 'replacedOn' | 'replacesSince'>): string[] {
+  const parts = [
+    ...(row.replacesSince !== null && row.replacesSince >= p.from ? [`ab dem Tausch am ${fmtDate(row.replacesSince)}`] : []),
+    ...(row.replacedOn !== null && row.replacedOn < p.to ? [`bis zum Tausch am ${fmtDate(row.replacedOn)}`] : []),
+  ]
+  const [first] = parts
+  if (first === undefined || v.unread.length > 0) return []
+  return v.value === null ? [first.startsWith('ab') ? `erst ${first}` : `nur ${first}`] : parts
+}
+
 // Was an einem Wert fehlt oder gerechnet ist, je ein Satzteil. Der Zähler steht nur dabei, wo die Zeile mehrere hat.
-export function valueHints(v: ConsumptionValue, period: { from: string }, several: boolean): string[] {
+export function valueHints(v: ConsumptionValue, period: { from: string; to: string }, several: boolean, row: Pick<UnitConsumptionRow, 'replacedOn' | 'replacesSince'>): string[] {
+  const exchange = exchangeHint(v, period, row)
   const at = (meter: string): string => (several ? `${meter} ` : '')
   return [
     ...v.unread.map((u) => `${at(u.meter)}${u.readings === 0 ? 'noch nie abgelesen' : u.readings === 1 && u.last ? `nur ein Stand (${fmtDate(u.last)}), kein Verbrauch` : u.last !== null && u.last < period.from ? `seit ${fmtDate(u.last)} nicht abgelesen` : 'für diesen Zeitraum nicht abgelesen'}`),
     ...v.gaps.map((g) => `${at(g.meter)}ohne Ablesung ${dayRange(g)}`),
-    ...(v.value !== null && !v.full && v.unread.length === 0 && v.gaps.length === 0 && v.coveredDays < v.periodDays ? [`gemessen an ${v.coveredDays} von ${v.periodDays} Tagen`] : []),
+    ...(v.value !== null && !v.full && !toCheck(v) && v.unread.length === 0 && v.gaps.length === 0 ? [[`gemessen an ${v.coveredDays} von ${v.periodDays} Tagen`, ...exchange].join(', ')] : exchange),
     ...v.problems.map((p) => `${at(p.meter)}${PROBLEM_TEXT[p.kind]}`),
     ...(v.estimated.length > 0 ? [`geschätzter Stand vom ${namesText(v.estimated.map(fmtDate))}`] : []),
     ...v.interpolated.map((e) => `Stand am ${fmtDate(e.day)} gerechnet zwischen den Ablesungen vom ${fmtDate(e.before)} und ${fmtDate(e.after)}`),
@@ -74,16 +89,15 @@ function lineOf(part: ConsumptionPart, row: UnitConsumptionRow): ConsumptionLine
   const places = digits(row)
   const label = periodLabel(period)
   const previousLabel = periodLabel(previous)
-  const even = periodMonths(period).length === periodMonths(previous).length
   const { current, previous: before } = row
-  const comparable = even && current.full && before.full && current.value !== null && before.value !== null
+  const comparable = periodMismatch(previous, period) === null && current.full && before.full && current.value !== null && before.value !== null
   // Aus den gezeigten Zahlen, damit die Veränderung zu ihnen passt
   const now = rounded(current.value ?? 0, places)
   const then = rounded(before.value ?? 0, places)
   const facts = row.unitId === null ? undefined : part.units.find((u) => u.id === row.unitId)
   const area = facts?.areaM2 ?? null
   const known = row.type === 'waerme' && knownUnit(row.type, row.unit) !== null
-  const said = (v: ConsumptionValue, p: { from: string }, name: string): string[] => { const h = valueHints(v, p, several); return h.length > 0 ? [`${name}: ${h.join('; ')}.`] : [] }
+  const said = (v: ConsumptionValue, p: { from: string; to: string }, name: string): string[] => { const h = valueHints(v, p, several, row); return h.length > 0 ? [`${name}: ${h.join('; ')}.`] : [] }
   const split = splitOf(row)
   return {
     key: `${part.id}|${period.key}|${row.key}`, part, row, label, previousLabel,
@@ -98,15 +112,17 @@ function lineOf(part: ConsumptionPart, row: UnitConsumptionRow): ConsumptionLine
   }
 }
 // Wer welchen Teil verbraucht hat, nur wo im Zeitraum nicht dasselbe Mietverhältnis durchlief
-function splitOf(row: UnitConsumptionRow): { name: string; when: string; value: number | null }[] {
+const VACANT = 'Ohne Mietverhältnis'
+type Split = { name: string; from: string; to: string; value: number | null; measured: boolean }
+function splitOf(row: UnitConsumptionRow): Split[] {
   const [first] = row.tenants
   const { current } = row
   if (first === undefined || current.value === null || (row.tenants.length === 1 && Math.abs((first.value ?? 0) - current.value) < 0.005)) return []
   const rest = current.value - row.tenants.reduce((a, t) => a + (t.value ?? 0), 0)
-  return [...row.tenants.map((t) => ({ name: t.tenantName, when: `${fmtDate(t.from)} bis ${fmtDate(t.to)}`, value: t.value })), ...(Math.abs(rest) >= 0.005 ? [{ name: 'Ohne Mietverhältnis', when: '', value: rest }] : [])]
+  return [...row.tenants.map((t) => ({ name: t.tenantName, from: t.from, to: t.to, value: t.value, measured: t.measured })), ...(Math.abs(rest) >= 0.005 ? [{ name: VACANT, from: '', to: '', value: rest, measured: true }] : [])]
 }
 const valueText = (l: ConsumptionLine, v: number | null): string => (v === null ? NO_AMOUNT : withUnit(numberText(v, digits(l.row)), l.row.unit))
-const valueCell = (l: ConsumptionLine, v: ConsumptionValue): ReportCell => [valueText(l, v.value), v.value !== null && !v.full ? 'unvollständig' : '']
+const valueCell = (l: ConsumptionLine, v: ConsumptionValue): ReportCell => [valueText(l, v.value), v.value === null || v.full ? '' : toCheck(v) ? 'bitte prüfen' : 'unvollständig']
 const changeCell = (l: ConsumptionLine): ReportCell => {
   if (l.change === null) return [NO_AMOUNT]
   const amount = withUnit(signed(l.change.amount, digits(l.row)), l.row.unit)
@@ -127,6 +143,12 @@ function columnsFor(lines: readonly ConsumptionLine[], first: ReportColumn<Consu
     ...(lines.some((l) => l.hints.length > 0) ? [{ label: 'Hinweise', lines: (l: ConsumptionLine) => l.hints }] : []),
   ]
 }
+function noSumText(lines: readonly ConsumptionLine[], key: 'current' | 'previous', label: string): string {
+  const names = (check: boolean): string => namesText([...new Set(lines.filter((l) => !l.row[key].full && toCheck(l.row[key]) === check).map((l) => l.place))])
+  const [open, check] = [names(false), names(true)]
+  return open === '' ? `Keine Summe für ${label}, weil ein Stand zu prüfen ist: ${check}.`
+    : `Keine Summe für ${label}, weil nicht der ganze Zeitraum gemessen ist: ${open}.${check === '' ? '' : ` Zu prüfen ist ein Stand bei: ${check}.`}`
+}
 function footOf(lines: readonly ConsumptionLine[], columns: readonly { label: string }[]): { foot: ReportCell[] | null; note: string | null } {
   const [first] = lines
   if (first === undefined || lines.length < 2 || first.row.type === 'hkv' || first.row.type === 'sonstig') return { foot: null, note: null }
@@ -134,8 +156,7 @@ function footOf(lines: readonly ConsumptionLine[], columns: readonly { label: st
   const sum = (key: 'current' | 'previous'): number | null => (lines.every((l) => l.row[key].full) ? lines.reduce((a, l) => a + (l.row[key].value ?? 0), 0) : null)
   const current = sum('current')
   const previous = sum('previous')
-  const lacking = [...new Set(lines.filter((l) => !l.row.current.full).map((l) => l.place))]
-  const note = current === null ? `Keine Summe für ${first.label}, weil nicht der ganze Zeitraum gemessen ist: ${namesText(lacking)}.` : null
+  const note = current === null ? noSumText(lines, 'current', first.label) : previous === null ? noSumText(lines, 'previous', first.previousLabel) : null
   if (current === null && previous === null) return { foot: null, note }
   const comparable = current !== null && previous !== null && lines.every((l) => l.change !== null)
   const total: ConsumptionLine = { ...first, change: comparable ? { amount: rounded(rounded(current, 2) - rounded(previous, 2), 2), text: changeText(rounded(previous, 2), rounded(current, 2)) } : null }
@@ -160,7 +181,7 @@ export function consumptionView(parts: readonly ConsumptionPart[], filter: Repor
       if (list.length === 0) return []
       // Mehrere Zeilen derselben Wohnung sind einzelne Geräte
       const devices = new Set(list.map((l) => `${l.part.id}|${l.part.report.period.key}|${l.row.unitId}`)).size < list.length
-      const columns = columnsFor(list, [...objects, { label: 'Wohnung', lines: (l) => [l.place, ...(devices || t === 'sonstig' ? [l.row.meters.map((m) => m.name).join(', ')] : []), ...splitOf(l.row).map((p) => `${p.name}${p.when === '' ? '' : `, ${p.when}`}: ${valueText(l, p.value)}`)] }])
+      const columns = columnsFor(list, [...objects, { label: 'Wohnung', lines: (l) => [l.place, ...(devices || t === 'sonstig' ? [l.row.meters.map((m) => m.name).join(', ')] : []), ...splitOf(l.row).map((p) => `${p.name}${p.from === '' ? '' : `, ${fmtDate(p.from)} bis ${fmtDate(p.to)}`}: ${valueText(l, p.value)}`)] }])
       const { foot, note } = across ? { foot: null, note: null } : footOf(list, columns)
       const without = across || test !== null || t === 'sonstig' ? [] : withoutMeter(list)
       return [{
@@ -176,9 +197,9 @@ export function consumptionView(parts: readonly ConsumptionPart[], filter: Repor
   }
   const partNotes = (part: ConsumptionPart): string[] => {
     const { period, previous } = part.report
-    const months = [periodMonths(previous).length, periodMonths(period).length] as const
+    const mismatch = mismatchText(previous, period)
     return !lines.some((l) => l.part === part) ? [] : [
-      ...(months[0] !== months[1] ? [`Keine Veränderung, weil die Zeiträume verschieden lang sind: ${periodLabel(previous)} mit ${monthsText(months[0])}, ${periodLabel(period)} mit ${monthsText(months[1])}.`] : []),
+      ...(mismatch !== null ? [`Keine Veränderung, weil ${mismatch}.`] : []),
       ...(period.to >= today ? [`Der Zeitraum ${periodLabel(period)} läuft noch.`] : []),
       ...(part.archivedOn !== null ? [`Archiviert seit ${fmtDate(part.archivedOn)}.`] : []),
     ]
@@ -216,12 +237,13 @@ export function consumptionCsv(v: Pick<ConsumptionView, 'lines'>): string {
     const places = digits(row)
     const { period } = l.part.report
     const line = (art: string, tenant: string, from: string, to: string, before: number | null, now: number | null, change: number | null, full: string, hints: string): string => [
-      textField(l.part.name), csvField(l.label), csvField(l.previousLabel), art, textField(l.place), textField(tenant), fmtDate(from), fmtDate(to), csvField(METER_TYPE_LABELS[row.type]), textField(row.meters.map((m) => m.name).join(', ')), textField(row.unit),
+      textField(l.part.name), csvField(l.label), csvField(l.previousLabel), art, textField(l.place), textField(tenant), from && fmtDate(from), to && fmtDate(to), csvField(METER_TYPE_LABELS[row.type]), textField(row.meters.map((m) => m.name).join(', ')), textField(row.unit),
       cell(before, places), cell(now, places), cell(change, places), full, textField(hints),
     ].join(';')
     return [
       line(PLACES[row.place], '', period.from, period.to, row.previous.value, row.current.value, l.change?.amount ?? null, row.current.full ? 'ja' : 'nein', hintText(l.hints)),
-      ...(splitOf(row).length > 0 ? row.tenants.map((t) => line('Teil des Mieters', t.tenantName, t.from, t.to, null, t.value, null, '', t.measured ? '' : 'nach Tagen geteilt')) : []),
+      // Der Rest ohne Mietverhältnis kann mehrere Zeiten haben und nennt deshalb kein Datum
+      ...splitOf(row).map((t) => (t.from === '' ? line(VACANT, '', '', '', null, t.value, null, '', '') : line('Teil des Mieters', t.name, t.from, t.to, null, t.value, null, '', t.measured ? '' : 'nach Tagen geteilt'))),
     ]
   })
   return `\ufeff${[CONSUMPTION_CSV_HEADER, ...rows].join('\r\n')}\r\n`

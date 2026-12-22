@@ -150,7 +150,8 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
 - **Verbrauch je Wohnung** (#1147, `consumption`, [ConsumptionReport.tsx](../../client/src/components/ConsumptionReport.tsx), Logik in
   [consumptionView.ts](../../client/src/consumptionView.ts)): lädt `GET /api/unit-consumption/:period` je Objekt und Zeitraum wie
   `costsOverview`. Je Zählerart eine Tabelle, Hauszähler in einer eigenen und in keiner Summe. Eine Summe gibt es nur je Objekt, bei
-  gleicher Einheit und wenn jede Zeile `full` ist, nie bei `hkv` und `sonstig`; die Veränderung entsteht aus den gerundeten, gezeigten Zahlen.
+  gleicher Einheit und wenn jede Zeile `full` ist, nie bei `hkv` und `sonstig`; die Veränderung entsteht aus den gerundeten, gezeigten Zahlen
+  und braucht vergleichbare Zeiträume (`periodMismatch`).
   Die Kachel braucht einen Zähler (`useMeterStock`); bis zur Antwort und nach einem Fehler gilt einer als vorhanden. Ein Hinweis zum
   Datenschutz steht nicht auf dem Blatt: Der Bericht ist für den Vermieter, wie die übrigen Berichte mit Namen von Mietern.
 - **Betriebskosten je m² im Verlauf** (#1101, `costPerM2`, [CostPerAreaReport.tsx](../../client/src/components/CostPerAreaReport.tsx),

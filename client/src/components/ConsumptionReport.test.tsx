@@ -14,7 +14,7 @@ const house = (id: string, name: string): Property => ({ id, name, kind: 'mfh', 
 const UNITS: Record<string, Unit[]> = { p1: [{ id: 'u1', propertyId: 'p1', name: 'EG', areaM2: 80, participates: true }], p2: [{ id: 'u2', propertyId: 'p2', name: 'DG', areaM2: 60, participates: true }] }
 const value = (v: number): ConsumptionValue => ({ value: v, coveredDays: 365, periodDays: 365, full: true, gaps: [], unread: [], slack: [], interpolated: [], estimated: [], problems: [] })
 const row = (unitId: string, type: 'kaltwasser' | 'warmwasser', now: number, before: number): UnitConsumptionRow => ({
-  key: `unit|${unitId}|${type}`, place: 'unit', unitId, type, meters: [{ id: `${unitId}-${type}`, name: 'Uhr' }], unit: 'm³', rated: false, current: value(now), previous: value(before), tenants: [],
+  key: `unit|${unitId}|${type}`, place: 'unit', unitId, type, meters: [{ id: `${unitId}-${type}`, name: 'Uhr' }], unit: 'm³', rated: false, replacedOn: null, replacesSince: null, current: value(now), previous: value(before), tenants: [],
 })
 const report = (id: string, year: number): UnitConsumptionReport => {
   const period = (y: number) => ({ key: `${y}-01`, from: `${y}-01-01`, to: `${y}-12-31`, short: false }) as UnitConsumptionReport['period']

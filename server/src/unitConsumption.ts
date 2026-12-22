@@ -103,10 +103,21 @@ export function unitConsumption(snapshot: Snapshot, options: { asOf?: string } =
         const readOn = (day: string): boolean => own.every((m) => readingsOf(m).some((r) => r.date === day) || !measures(m, { from: day, to: day }) || !measures(m, { from: dayAfter(day), to: dayAfter(day) }))
         return { tenancyId: t.id, tenantName: t.tenantName, from, to, value: use({ from, to }), measured: (from === period.from || readOn(dayBefore(from))) && (to === period.to || readOn(to)) }
       })
+    // Ein Gerät mit eigener Zeile, dessen Nachfolger als neuer Zähler angelegt ist und am selben Tag anschließt: Der Bericht sagt „bis
+    // zum Tausch am …“. Strenger als die Übersicht, die einige Tage Abstand lässt.
+    const [device] = g.meters.length === 1 ? g.meters : []
+    const exchanged = (old: SnapshotMeter, next: SnapshotMeter): string | null => {
+      if (old.id === next.id || old.type !== next.type || placeOf(old) !== placeOf(next) || (old.unitId ?? null) !== (next.unitId ?? null) || (old.heatingPlantId ?? null) !== (next.heatingPlantId ?? null) || unitKey(old.type, old.unit) !== unitKey(next.type, next.unit)) return null
+      const end = readingsOf(old).map((r) => r.date).sort(compareText).at(-1)
+      const dates = readingsOf(next).map((r) => r.date).sort(compareText)
+      return end !== undefined && dates[0] === end && dates.at(-1) !== end ? end : null
+    }
+    const swap = (f: (m: SnapshotMeter, other: SnapshotMeter) => string | null): string | null => (device ? snapshot.meters.map((o) => f(device, o)).find((d) => d !== null) ?? null : null)
     const labelled = g.meters.find((m) => (m.unit ?? '').trim() !== '')
     const unit = g.type === 'hkv' ? 'Einheiten' : scale && scale.problem === null ? scale.unit : labelled ? unitLabel(labelled.type, labelled.unit) : ''
     return [{
-      key, place: g.place, unitId: g.unitId, type: g.type, meters: g.meters.map((m) => ({ id: m.id, name: nameOf(m) })), unit, rated, current, previous: before, tenants,
+      key, place: g.place, unitId: g.unitId, type: g.type, meters: g.meters.map((m) => ({ id: m.id, name: nameOf(m) })), unit, rated,
+      replacedOn: swap((m, o) => exchanged(m, o)), replacesSince: swap((m, o) => exchanged(o, m)), current, previous: before, tenants,
     }]
   })
   const unitAt = new Map(snapshot.units.map((u, i) => [u.id, i]))

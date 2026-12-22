@@ -1448,6 +1448,9 @@ export type UnitConsumptionRow = {
   // Leer, wo keine angegeben ist; beim Heizkostenverteiler `rated`: mit dem Bewertungsfaktor malgenommen
   unit: string
   rated: boolean
+  // Ein Gerät mit eigener Zeile, das getauscht wurde oder ein anderes ersetzt (als eigener Zähler angelegt): der Tag des Tauschs
+  replacedOn: string | null
+  replacesSince: string | null
   current: ConsumptionValue
   previous: ConsumptionValue
   // Wer im Zeitraum dort wohnte, mit seinem Teil

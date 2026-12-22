@@ -91,6 +91,7 @@ test('Nur ein Anfangsstand, gar keine Ablesung: Strich mit Grund, nie 0', () => 
 test('Einer von zwei Zählern nicht abgelesen: Teilwert, nicht ganz', () => {
   const r = only(report({ meters: [meter('za', 'a'), meter('bad', 'a', { name: 'Bad' })], readings: read('za', ...three) }))
   assert.deepEqual([r.current.value, r.current.full, r.current.unread.map((u) => u.meter)], [80, false, ['Bad']])
+  assert.equal(r.current.coveredDays, 0, 'nicht jede Messstelle hat gemessen')
 })
 
 test('Stand einige Tage neben dem Stichtag: zwischen zwei Ablesungen tagesanteilig, am Rand im Spielraum', () => {
@@ -138,6 +139,77 @@ test('Hauptzähler, Teil des Hauses und Anlage stehen nach den Wohnungen, ein Ge
   assert.deepEqual(withSuccessor.rows.map((r) => [r.place, r.unitId, r.current.unread.length]), [['unit', 'a', 0], ['unit', 'b', 0], ['house', null, 0], ['common', null, 0], ['plant', null, 0]])
 })
 
+test('Zwei Allgemein- oder Anlagenzähler derselben Art: je Gerät eine Zeile, nie eine Summe', () => {
+  const meters = [meter('t1', null, { scope: 'common' }), meter('t2', null, { scope: 'common' }), ...['p1', 'p2'].map((id) => meter(id, null, { type: 'waerme', unit: 'kWh', heatingPlantId: 'hp' }))]
+  const readings = [...read('t1', ...three), ...read('t2', ['2023-12-31', 0], ['2024-12-31', 1], ['2025-12-31', 3]), ...read('p1', ...three), ...read('p2', ['2023-12-31', 0], ['2024-12-31', 1], ['2025-12-31', 5])]
+  assert.deepEqual(report({ meters, readings }).rows.map((r) => [r.place, r.meters.length, r.current.value]), [['common', 1, 80], ['common', 1, 2], ['plant', 1, 80], ['plant', 1, 4]])
+})
+
+test('Hauptzähler in Litern neben Wohnungen in m³: beide in derselben Einheit', () => {
+  const r = report({ meters: [meter('za', 'a'), meter('haus', null, { unit: 'l' })], readings: [...read('za', ...three), ...read('haus', ['2023-12-31', 0], ['2024-12-31', 120000], ['2025-12-31', 210000])] })
+  assert.deepEqual(r.rows.map((x) => [x.place, x.unit]), [['unit', 'm³'], ['house', 'm³']])
+  near(r.rows[1]?.current.value, 90)
+  near(r.rows[1]?.previous.value, 120)
+})
+
+test('Ein Zähler mit anderer Einheit nur im Vorjahr zählt dort umgerechnet mit', () => {
+  const r = only(report({
+    meters: [meter('neu', 'a', { type: 'waerme', unit: 'kWh' }), meter('alt', 'a', { type: 'waerme', unit: 'MWh' })],
+    readings: [...read('alt', ['2023-12-31', 0], ['2024-12-31', 2]), ...read('neu', ['2024-12-31', 0], ['2025-12-31', 3000])],
+  }))
+  assert.equal(r.unit, 'kWh')
+  near(r.current.value, 3000)
+  near(r.previous.value, 2000)
+  assert.deepEqual([r.current.full, r.previous.full], [true, true])
+})
+
+test('Mieterwechsel mit zwei Zählern, nur einer zwischenabgelesen: der Teil gilt als geteilt, nicht als gemessen', () => {
+  const s = {
+    tenancies: [tenancy('alt', 'a', { end: '2025-06-30' }), tenancy('neu', 'a', { start: '2025-07-01' })], meters: [meter('za', 'a'), meter('bad', 'a')],
+    readings: [...read('za', ['2024-12-31', 0], ['2025-06-30', 60], ['2025-12-31', 80]), ...read('bad', ['2024-12-31', 0], ['2025-12-31', 40])],
+  }
+  assert.deepEqual(only(report(s)).tenants.map((t) => t.measured), [false, false])
+  assert.deepEqual(only(report({ ...s, readings: [...s.readings, ...read('bad', ['2025-06-30', 10])] })).tenants.map((t) => [t.value, t.measured]), [[70, true], [50, true]])
+})
+
+test('Eine alte Schätzung und ein alter Rücklauf stehen nicht im neuen Zeitraum', () => {
+  const r = only(report({ readings: read('za', ['2022-12-31', 50], ['2023-12-31', 0, { estimated: true, estimateReason: 'kein Zutritt' }], ['2024-12-31', 100], ['2025-12-31', 180]) }))
+  assert.deepEqual([r.current.estimated, r.previous.estimated], [[], ['2023-12-31']])
+  assert.deepEqual([r.current.problems, r.previous.problems], [[], []])
+})
+
+test('Ein altes Gerät mit eigener Zeile, dessen Nachfolger seit Jahren läuft, steht nicht mehr da', () => {
+  const meters = [meter('alt', 'a', { type: 'sonstig' }), meter('neu', 'a', { type: 'sonstig' })]
+  const r = only(report({ meters, readings: [...read('alt', ['2019-12-31', 0], ['2020-12-31', 5]), ...read('neu', ['2020-12-31', 0], ['2023-12-31', 20], ['2024-12-31', 30], ['2025-12-31', 50])] }))
+  assert.deepEqual([r.meters[0]?.id, r.current.value], ['neu', 20])
+})
+
+test('Tausch als eigener Zähler mit eigener Zeile: beide nennen den Tag; mit Abstand, anderer Einheit oder ohne neuen Stand nicht', () => {
+  const days = (next: Partial<SnapshotMeter>, ...values: [string, number][]) =>
+    report({ meters: [meter('alt', 'a', { type: 'sonstig' }), meter('neu', 'a', { type: 'sonstig', ...next })], readings: [...read('alt', ['2023-12-31', 0], ['2025-06-30', 40]), ...read('neu', ...values)] }).rows.map((r) => [r.replacedOn, r.replacesSince])
+  assert.deepEqual(days({}, ['2025-06-30', 0], ['2025-12-31', 50]), [['2025-06-30', null], [null, '2025-06-30']])
+  const none = [[null, null], [null, null]]
+  assert.deepEqual(days({}, ['2025-07-03', 0], ['2025-12-31', 50]), none)
+  assert.deepEqual(days({ unit: 'kWh' }, ['2025-06-30', 0], ['2025-12-31', 50]), none)
+  assert.deepEqual(days({ unitId: 'b' }, ['2025-06-30', 0], ['2025-12-31', 50]), none)
+  assert.deepEqual(days({}, ['2025-06-30', 0]), none)
+})
+
+test('Genau der Spielraum am Rand gilt als ganz gemessen, ein Tag mehr nicht; ein Zähler ohne Stand nie', () => {
+  const at = (day: string) => only(report({ readings: read('za', ['2023-12-31', 0], ['2024-12-31', 100], [day, 180]) })).current
+  assert.deepEqual([at('2025-12-17').full, at('2025-12-17').gaps.length], [true, 0])
+  assert.deepEqual([at('2025-12-16').full, at('2025-12-16').gaps.length], [false, 1])
+})
+
+test('Nicht ganz gemessen: Bad seit Jahren nicht abgelesen, Hauptzähler ohne Spielraum am Rand, Einzug knapp nach dem Spielraum', () => {
+  const old = only(report({ meters: [meter('za', 'a'), meter('bad', 'a')], readings: [...read('za', ...three), ...read('bad', ['2021-12-31', 0], ['2022-12-31', 5])] })).current
+  assert.deepEqual([old.value, old.full, old.unread.map((u) => u.meter)], [80, false, ['Wasser bad']])
+  const house = only(report({ meters: [meter('haus', null)], readings: read('haus', ['2023-12-31', 0], ['2024-12-31', 100], ['2025-12-28', 180]) })).current
+  assert.deepEqual([house.full, house.gaps.length], [false, 1])
+  const late = only(report({ tenancies: [tenancy('t-a', 'a', { start: '2025-01-21' })], readings: read('za', ['2025-01-20', 0], ['2025-12-31', 80]) })).current
+  assert.deepEqual([late.full, late.gaps, late.coveredDays], [false, [], 345])
+})
+
 // ---------- Invariante ----------
 
 const RUNS = Number(process.env.INV_RUNS ?? 200)
@@ -153,6 +225,7 @@ test(`Invariante #1147: Abrechnung und Zähler-Seite nennen denselben Verbrauch 
   const day = (from: string, n: number): string => new Date(Date.parse(`${from}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10)
   let shared = 0
   let changes = 0
+  let previousValues = 0
   for (let i = 0; i < RUNS; i++) {
     const units = Array.from({ length: int(1, 4) }, (_, k) => unit(`u${k}`))
     const type = (['kaltwasser', 'waerme', 'strom'] as const)[int(0, 2)] ?? 'kaltwasser'
@@ -179,8 +252,21 @@ test(`Invariante #1147: Abrechnung und Zähler-Seite nennen denselben Verbrauch 
         })
       }
     }
-    const stock = snapshotOf(source({ units, tenancies, meters, readings, costItems: [{ id: 'k', period: calendarPeriod(2025), category: 'Wasser', description: 'x', amountCents: 1_000_000, key: 'meter', meterType: type }] }), 2025)
+    const raw = source({ units, tenancies, meters, readings, costItems: [{ id: 'k', period: calendarPeriod(2025), category: 'Wasser', description: 'x', amountCents: 1_000_000, key: 'meter', meterType: type }] })
+    const stock = snapshotOf(raw, 2025)
     const rows = unitConsumption(stock, { asOf: ASOF }).rows
+    // Das Vorjahr ist dieselbe Rechnung wie der Bericht des Vorjahres selbst. Nur die gemeinsame Einheit darf eine andere sein.
+    const lastYear = unitConsumption(snapshotOf(raw, 2024), { asOf: ASOF }).rows
+    for (const r of rows) {
+      const { value, ...facts } = r.previous
+      const { value: own, ...ownFacts } = lastYear.find((x) => x.key === r.key)?.current ?? assert.fail(`Bestand ${i}, ${r.key}: fehlt im Vorjahr`)
+      const other = lastYear.find((x) => x.key === r.key)?.unit ?? ''
+      const factor = (name: string): number => { const k = knownUnit(type, name); return k ? k.num / k.den : assert.fail(name) }
+      assert.deepEqual(facts, ownFacts, `Bestand ${i}, ${r.key}: Vorjahr`)
+      assert.equal(value === null, own === null)
+      near((value ?? 0) * factor(r.unit), (own ?? 0) * factor(other), `Bestand ${i}, ${r.key}: Vorjahr`)
+      if (value !== null && value > 0) previousValues++
+    }
     // Zähler-Seite: je Zähler auf zwei Stellen gerundet, hier in die Einheit der Zeile gebracht
     const overview = new Map(consumptionOverview(stock, { asOf: ASOF }).map((r) => [r.meterId, r.consumption]))
     const base = (name: string): number => { const k = knownUnit(type, name); return k ? k.num / k.den : assert.fail(name) }
@@ -200,5 +286,5 @@ test(`Invariante #1147: Abrechnung und Zähler-Seite nennen denselben Verbrauch 
       shared++
     }
   }
-  assert.ok(shared > RUNS && changes > RUNS / 4, `nur ${shared} Anteile, ${changes} Wechsel`)
+  assert.ok(shared > RUNS && changes > RUNS / 4 && previousValues > RUNS, `nur ${shared} Anteile, ${changes} Wechsel, ${previousValues} Vorjahre`)
 })
