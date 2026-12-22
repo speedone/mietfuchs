@@ -72,6 +72,7 @@ import type {
   HeatingMethod,
   EquipmentCondition,
   EquipmentOwnership,
+  ReportViewSettings,
   WorkKind,
   DamageCause,
   DamageInsurance,
@@ -3839,5 +3840,23 @@ export const operatingPowerDevices = sqliteTable(
     check('operating_power_devices_watts_positive', sql.raw('"watts" > 0')),
     check('operating_power_devices_hours_valid', sql.raw('"hours_per_day" > 0 AND "hours_per_day" <= 24')),
     check('operating_power_devices_days_valid', sql.raw('"days" BETWEEN 1 AND 366')),
+  ],
+)
+
+// Gespeicherte Ansichten der Seite „Berichte“ (#1147), für alle Objekte zusammen. **Ohne Fremdschlüssel**: Die gewählten Objekte
+// stehen in `settings`; ein gelöschtes nennt die Ansicht beim Öffnen, statt mit ihm zu verschwinden. Dass ein Name nur einmal
+// vorkommt, prüft reportViews.ts (Groß und Klein auch bei Umlauten, das kann SQLite nicht).
+export const reportViews = sqliteTable(
+  'report_views',
+  {
+    id: text('id').primaryKey().notNull(),
+    name: text('name').notNull(),
+    report: text('report').notNull(),
+    settings: text('settings', { mode: 'json' }).$type<ReportViewSettings>().notNull(),
+  },
+  () => [
+    check('report_views_name_valid', sql.raw(`length(trim("name")) BETWEEN 1 AND 80`)),
+    check('report_views_report_valid', sql.raw(`length("report") BETWEEN 1 AND 60`)),
+    check('report_views_settings_valid', sql.raw(`json_valid("settings") AND json_type("settings") = 'object' AND length("settings") <= 100000`)),
   ],
 )

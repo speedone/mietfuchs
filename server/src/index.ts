@@ -41,7 +41,7 @@ import { warmExtracts } from './db/standText.ts'
 import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor, TenancyStartMissing, wayOf, type Snapshot } from './snapshot.ts'
 import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
-import { consumptionOfStock, laterPrepaymentsOfProperty, offsetOpenOfStock, propertySliceOf, rentIncreaseOverviewOfStock, rentLedgerOfStock, settlementOfStock, taxReportOfStock } from './propertyMemo.ts'
+import { consumptionOfStock, laterPrepaymentsOfProperty, offsetOpenOfStock, propertySliceOf, rentIncreaseOverviewOfStock, rentLedgerOfStock, settlementOfStock, taxReportOfStock, unitConsumptionOfStock } from './propertyMemo.ts'
 import { roundLetters, roundMembers, withIncreases } from './rentIncreaseOverview.ts'
 import { GROUP_QUALIFIED_SURVEY } from '../../shared/rentIncreaseGroup.ts'
 import { frozenGroupRequest, GROUP_MAX_MEMBERS, groupMemberLetter, groupMemberRequest, groupShapeProblem, ownComparableProblem, planGroupMember, rentIncreaseGroupBodyOf, type RentIncreaseGroupBody, type RentIncreaseGroupLetter } from './rentIncreaseGroup.ts'
@@ -151,6 +151,7 @@ import { readLandlordVatSteps, readTaxIdentifier, VAT_CONVERSION, VatDataError }
 import { conversionContext, planConversion, skippedReason, type ConvertPlan } from '../../shared/vatConvert.ts'
 import { requireSettingsStatusConfirmed } from './db/vatStatusGuard.ts'
 import { clearLockedPending, keepLockedPending, keepLockedRows, keptNotes, type LockedRows, lockedCount, lockedRows, NO_LOCKED_ROWS, readLockedPending } from './retention.ts'
+import { insertReportView, listReportViews, NO_REPORT_VIEW, removeReportView, ReportViewError, updateReportView } from './db/reportViews.ts'
 import { completeReminder, insertReminder, listReminders, NO_REMINDER, ReminderError, removeReminder, updateReminder } from './db/customReminders.ts'
 import { DutySettingError, lastDoneOfBody, listDutySettings, recordLastDone, saveDutySetting } from './db/dutySettings.ts'
 import { isEquipmentKind } from '../../shared/equipment.ts'
@@ -2736,6 +2737,25 @@ app.delete('/api/custom-reminders/:id', async (req, res) => {
   res.json({ ok: true })
 })
 
+// ---------- Gespeicherte Ansichten der Berichte (#1147) ----------
+// Regeln in db/reportViews.ts. Ohne `?property=`: Eine Ansicht gilt für alle Objekte und nennt ihre selbst.
+app.get('/api/report-views', async (_req, res) => {
+  res.json(await readData(listReportViews))
+})
+app.post('/api/report-views', async (req, res) => {
+  res.status(201).json(await writeData((db) => insertReportView(db, newId(), bodyObject(req))))
+})
+app.put('/api/report-views/:id', async (req, res) => {
+  const updated = await writeData((db) => updateReportView(db, req.params.id, bodyObject(req)))
+  if (!updated) return res.status(404).json({ error: NO_REPORT_VIEW })
+  res.json(updated)
+})
+app.delete('/api/report-views/:id', async (req, res) => {
+  const removed = await writeData((db) => removeReportView(db, req.params.id))
+  if (!removed) return res.status(404).json({ error: NO_REPORT_VIEW })
+  res.json({ ok: true })
+})
+
 // ---------- Erledigte Arbeiten (#801, PR 5) ----------
 // Regeln in db/works.ts. Geld steht nur an den verknüpften Kostenpositionen (Entwurf 6.2); eine Prüfung oder Wartung mit
 // Pflicht setzt deren letzte Prüfung (`workDoneOf` in `dutiesOfProperty`).
@@ -4982,6 +5002,15 @@ app.get('/api/consumption/:period', async (req, res) => {
     // Der Tag gehört in den Schlüssel: Der Hinweis auf eine Ablesung in der Zukunft hängt an heute.
     const day = today()
     return consumptionOfStock(stock, property, period, day)
+  }))
+})
+
+// Bericht „Verbrauch je Wohnung“ (#1147): derselbe Verbrauch je Wohnung und Zählerart, daneben der Zeitraum davor.
+app.get('/api/unit-consumption/:period', async (req, res) => {
+  res.json(await readData(async (db) => {
+    const property = await propertyOf(db, req)
+    const period = await periodOf(db, req, property)
+    return unitConsumptionOfStock(await readStock(db), property, period, today())
   }))
 })
 
@@ -8745,7 +8774,7 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   if (err instanceof RentRoundError) return res.status(err.status).json({ error: err.message })
   if (err instanceof UnitFeatureError) return res.status(err.status).json({ error: err.message, ...(err.question ? { question: err.question } : {}) })
   if (err instanceof CostBulkError) return res.status(err.status).json({ error: err.message })
-  if (err instanceof EquipmentError || err instanceof DutySettingError || err instanceof ReminderError || err instanceof WorkError || err instanceof DamageError) return res.status(err.status).json({ error: err.message })
+  if (err instanceof EquipmentError || err instanceof DutySettingError || err instanceof ReminderError || err instanceof ReportViewError || err instanceof WorkError || err instanceof DamageError) return res.status(err.status).json({ error: err.message })
   // Ablehnungen, deren Meldung schon für den Nutzer geschrieben ist (#92).
   if (err instanceof RouteProblem || err instanceof RentElsewhereError || err instanceof CrossPropertyError || err instanceof PeriodError || err instanceof PeriodConflict || err instanceof TenantChangeError || err instanceof BookingRefusal || err instanceof HeatingError || err instanceof DepositError || err instanceof InstallmentError || err instanceof TenantClaimError || err instanceof BankError || err instanceof DepositHoldError || err instanceof LetterInputError || err instanceof LetterDesignError || err instanceof StaleTenancyError || err instanceof LawOverrideError || err instanceof IbanRefusal || err instanceof PaymentError || err instanceof ContractError || err instanceof MeterRestError || err instanceof LocalRentError || err instanceof RentDataError || err instanceof RentIncreaseError || err instanceof TenancyStartMissing || err instanceof ClosedAtUnreadable || err instanceof NewerFrozenFormat) {
     return res.status(err.status).json({ error: err.message })

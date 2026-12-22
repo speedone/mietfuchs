@@ -5,8 +5,8 @@ import { REPORT_GROUPS, REPORTS, reportSections, whereOf, type ReportStock, type
 import { PAGE_VIEWS, splitTarget } from './nav'
 import { GLOSSARY } from '../../shared/glossary.ts'
 
-const STOCK: ReportStock = { units: 3, tenancies: 2, properties: 1 }
-const EMPTY: ReportStock = { units: 0, tenancies: 0, properties: 1 }
+const STOCK: ReportStock = { units: 3, tenancies: 2, properties: 1, meters: 1 }
+const EMPTY: ReportStock = { units: 0, tenancies: 0, properties: 1, meters: 0 }
 
 const ids = (stock: ReportStock) => reportSections(stock).map((s) => [s.id, s.tiles.map((t) => t.entry.id)])
 
@@ -15,7 +15,7 @@ test('Gruppen in der Reihenfolge der Fragen, „Neue Berichte“ zuletzt und ohn
     'Wie stehen meine Objekte da?', 'Was kostet mein Haus?', 'Was ergibt die Abrechnung?', 'Zahlen die Mieter?', 'Wo ist Luft bei der Miete?', 'Wie ist belegt?', 'Steuer', 'Neue Berichte',
   ])
   expect(ids(STOCK)).toEqual([
-    ['kosten', ['costsOverview', 'costsByUnit', 'maintenance', 'costPerM2']],
+    ['kosten', ['costsOverview', 'costsByUnit', 'consumption', 'maintenance', 'costPerM2']],
     ['abrechnung', ['tenantResults', 'resultHistory', 'settlementClaims']],
     ['zahlungen', ['openItems', 'rentIncome', 'deposits']],
     ['miete', ['rentIncreases', 'rentHistory']],
@@ -36,6 +36,7 @@ test('ohne Wohnung oder Mietverhältnis nennt die Kachel den Grund statt eines K
   expect(reasons).toEqual({
     costsOverview: null,
     costsByUnit: 'Erst mit einer Wohnung in den Stammdaten.',
+    consumption: 'Erst mit einem Zähler auf der Seite „Zähler“.',
     maintenance: 'Erst mit einer Wohnung in den Stammdaten.',
     tenantResults: 'Erst mit einem Mietverhältnis.',
     openItems: 'Erst mit einem Mietverhältnis.',

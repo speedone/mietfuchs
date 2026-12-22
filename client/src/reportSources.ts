@@ -7,7 +7,7 @@ import { localToday } from './periodForm'
 // `calendar` Kalenderjahr, `period` Abrechnungszeitraum, `day` Stand heute: genau eine Zählweise je Bericht, damit nie zwei
 // zusammen addiert werden. `each`: Ein Vergleich nennt sie je Spalte und addiert keine mit einer anderen.
 export type ReportCounts = 'calendar' | 'period' | 'day' | 'each'
-export type DimensionId = 'usage' | 'area' | 'cost' | 'alloc' | 'free' | 'result' | 'stage' | 'claim' | 'increase' | 'rent' | 'deposit' | 'item' | 'age'
+export type DimensionId = 'usage' | 'area' | 'cost' | 'alloc' | 'free' | 'result' | 'stage' | 'claim' | 'increase' | 'rent' | 'deposit' | 'item' | 'age' | 'meter'
 export type GroupingId = 'none' | 'property' | 'category' | 'status' | 'unit' | 'tenant' | 'kind'
 export type ReportScope = {
   counts: ReportCounts
@@ -79,6 +79,8 @@ export const REPORT_SOURCES: Record<ReportViewId, ReportScope> = {
     counts: 'calendar', time: 'years', oneYear: true, dims: ['rent', 'usage', 'area'], groupings: ['property', 'unit', 'tenant'], single: 'tenant',
     countsText: () => 'Zählt nach Kalenderjahr. Eine Zahlung steht bei dem Monat, für den sie zählt.',
   },
+  // #1147: aus den Ablesungen, je Objekt sein Abrechnungszeitraum
+  consumption: { counts: 'period', time: 'year', dims: ['meter', 'usage', 'area'], groupings: ['property'], filterFrom: 'meter' },
   // Kein Merkmal: Gefiltert wird im Bericht hinter jeder Spalte
   comparison: {
     counts: 'each', time: 'year', dims: [], groupings: [], compares: true, start: 'lastYear', span: { back: 20, ahead: 0 },

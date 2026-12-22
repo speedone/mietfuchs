@@ -84,6 +84,7 @@ let archiveTurn = 0
 let intakeTurn = 0
 let equipmentTurn = 0
 let reminderTurn = 0
+let viewTurn = 0
 let workTurn = 0
 let damageTurn = 0
 // Räumt offene Verlangen eines Mietverhältnisses weg (Entwurf löschen, versandtes ablehnen) und setzt freie Miete mit
@@ -663,6 +664,20 @@ export const STEPS: readonly Step[] = [
         await send(ctx.s, 'POST', `/api/custom-reminders/${all.id}/done`, {})
         if (reminderTurn % 2 === 0) await send(ctx.s, 'DELETE', `/api/custom-reminders/${all.id}`)
       }
+    },
+  },
+  // Gespeicherte Ansichten der Berichte (#1147): anlegen, umbenennen, jede zweite löschen. Nur im festen Teil wie die Ausstattung.
+  {
+    name: 'Ansicht eines Berichts speichern, umbenennen, löschen',
+    routes: ['POST /api/report-views', 'PUT /api/report-views/:id', 'DELETE /api/report-views/:id'],
+    fixedOnly: true,
+    run: async (ctx) => {
+      viewTurn += 1
+      const settings = { v: 1, properties: { kind: 'all' }, time: { kind: 'default' }, filters: [] }
+      const view = await json<Row>(await send(ctx.s, 'POST', '/api/report-views', { name: `Ansicht ${viewTurn}`, report: 'openItems', settings }))
+      if (!view) return
+      await send(ctx.s, 'PUT', `/api/report-views/${view.id}`, { name: `Umbenannt ${viewTurn}` })
+      if (viewTurn % 2 === 0) await send(ctx.s, 'DELETE', `/api/report-views/${view.id}`)
     },
   },
   // Erledigte Arbeiten (#801, PR 5): eine Wartung mit Pflicht am Gerät, verknüpft mit einer Kostenposition desselben

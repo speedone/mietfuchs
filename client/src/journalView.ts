@@ -18,6 +18,7 @@ import { DUTY_SPECS, EQUIPMENT_KINDS } from '../../shared/maintenance/catalog.ts
 import { WORK_KIND_LABELS } from '../../shared/works.ts'
 import { DAMAGE_CAUSE_LABELS, DAMAGE_INSURANCE_LABELS, DAMAGE_STATUS_LABELS } from '../../shared/damages.ts'
 import { repeatOptions } from './dutyForm'
+import { reportTitle, settingsWords } from './reportViewState'
 import { VAT_STATUS_OPTIONS } from './vatSettingsForm'
 import { PAYMENT_METHOD_OPTIONS } from './paymentMethod'
 
@@ -146,6 +147,7 @@ const TABLE_LABELS: Record<string, string> = {
   equipment: 'Gerät',
   equipment_duty_settings: 'Einstellung einer Prüfung',
   custom_reminders: 'Eigener Termin',
+  report_views: 'Gespeicherte Ansicht',
   works: 'Erledigte Arbeit',
   work_equipment: 'Gerät einer Arbeit',
   // Durchsicht S2: bisher ohne Namen (Wächter in journalView.test.ts).
@@ -271,6 +273,8 @@ const FIELD_LABELS: Record<string, string> = {
   responsible: 'Zuständig für Prüfung und Wartung',
   condition: 'Zustand',
   answers: 'Antworten zu Prüfpflichten',
+  report: 'Bericht',
+  settings: 'Auswahl',
   // Dokumentenablage (#802)
   subject_label: 'Bezug',
   title: 'Titel',
@@ -645,6 +649,8 @@ export function formatValue(column: string, value: unknown, table?: string, refs
   if (typeof value === 'number' && column === 'year_percent_tenths') return `${(value / 10).toLocaleString('de-DE')} %`
   // Die Wiederholung eines eigenen Termins wie in seinem Fenster (Durchsicht K2).
   if (typeof value === 'number' && column === 'repeat_months') return repeatOptions(String(value)).find((o) => o.value === String(value))?.label ?? String(value)
+  if (column === 'report' && table === 'report_views') return reportTitle(String(value))
+  if (column === 'settings' && table === 'report_views' && typeof value === 'string') return settingsWords(value)
   if (column === 'e_invoice_notes' && typeof value === 'string') return notesText(value)
   if (typeof value === 'string' && ISO_MONTH.test(value) && MONTH_COLUMNS.has(column)) return column === 'period' ? `ab ${monthLabel(value)}` : monthLabel(value)
   if (typeof value === 'string') {

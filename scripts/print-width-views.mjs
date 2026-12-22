@@ -1276,6 +1276,45 @@ export const PRINT_VIEWS = [
       await attached(page.locator('.list-print'), `Blatt „${title}“ im Dokument`)
     },
   })),
+  // #1147: Zähler mit langem Wort in Wohnung, Zähler und Mieter, ein Mieterwechsel, Lücken, große Zahlen, Heizkostenverteiler
+  {
+    name: 'verbrauch-je-wohnung',
+    label: 'Verbrauch je Wohnung, A4 quer (Seite Berichte)',
+    landscape: true,
+    async setup(api, ids, stock) {
+      const { YEAR } = stock
+      const house = await createHouse(api, {
+        name: `Zählerweg ${LONG_WORD}`, address: 'Zählerweg 5, 12345 Musterstadt', flats: [
+          { name: `EG ${LONG_WORD}`, areaM2: 70, floor: 'EG', tenant: `Familie ${LONG_WORD}`, start: '2019-01-01', prepay: 20000, rent: 61000 },
+          { name: 'OG', areaM2: 80, floor: '1. OG', tenant: 'Merve Aksoy-Richter', start: '2019-01-01', prepay: 15000, rent: 64000 },
+        ],
+      })
+      const [first, second] = house.flats
+      await api.put(`/api/tenancies/${first.tenancy.id}${house.q}`, { end: `${YEAR}-06-30` })
+      const add = async (body, readings) => {
+        const m = await api.post(`/api/meters${house.q}`, body)
+        for (const [date, value] of readings) await api.post(`/api/readings${house.q}`, { meterId: m.id, date, value })
+      }
+      const years = (a, b, c) => [[`${YEAR - 2}-12-31`, a], [`${YEAR - 1}-12-31`, b], [`${YEAR}-12-31`, c]]
+      await add({ name: `Küche ${LONG_WORD}`, unitId: first.unit.id, type: 'kaltwasser', unit: 'm³' }, years(1000, 1048.333, 1099.875))
+      await add({ name: 'Bad', unitId: first.unit.id, type: 'kaltwasser', unit: 'm³' }, [[`${YEAR}-04-30`, 12]])
+      await add({ name: 'Bad', unitId: second.unit.id, type: 'kaltwasser', unit: 'm³' }, years(0, 61, 118))
+      for (const f of [first, second]) await add({ name: 'Wärmezähler', unitId: f.unit.id, type: 'waerme', unit: 'kWh' }, years(100000, 118345, 131999))
+      await add({ name: 'Heizkörper Wohnzimmer', unitId: second.unit.id, type: 'hkv', unit: 'Einheiten', hcaScale: 'unit', ratingFactor: 1.234 }, years(0, 1234, 2100))
+      await add({ name: `Hauptzähler ${LONG_WORD}`, unitId: null, type: 'kaltwasser', unit: 'm³' }, years(20000, 20180, 20391))
+      ids.zaehlerhaus = house.id
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.zaehlerhaus, 'Zählerweg mit langem Namen')
+      await navigate(page, 'Berichte')
+      await clickButton(page, 'Ansehen (Verbrauch je Wohnung)', 'Knopf „Ansehen“ der Kachel „Verbrauch je Wohnung“')
+      const sheet = await report(page, 'Verbrauch je Wohnung')
+      await shown(sheet.getByRole('table', { name: 'Kaltwasser' }), 'Tabelle „Kaltwasser“')
+      await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
+      await untilPrinted(page, 'Verbrauch je Wohnung')
+      await attached(page.locator('.list-print'), 'Blatt „Verbrauch je Wohnung“ im Dokument')
+    },
+  },
   // Dasselbe zu Miete und Kaution: ein eigenes Haus mit Rückstand aus zwei Jahren, gestundeten Raten, einem Schaden und Kautionen im
   // Zehntausenderbereich, eine davon nach dem Auszug noch nicht abgerechnet.
   ...[

@@ -65,6 +65,22 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
     sind, stehen zuerst. Haben Sie das Objekt verkauft oder übertragen und der Mieter bleibt, steht eine Kaution, die noch bei Ihnen
     liegt, unter „etwas zu tun“ mit „dem Erwerber übergeben“, auch im Reiter „Kautionen“ des Mietkontos (§ 566a BGB).
   - „Mieterhöhungen im Überblick“: frühester Zugang, Kappungsgrenze und höchster Mehrbetrag, ohne Vergleichsmiete.
+- Ansichten der Berichte speichern: „Ansicht speichern“ im Bericht merkt sich Objekte, Zeitraum, Filter, Gruppen und Haken, bei der
+  Müllmeldung auch den Zähltag, unter einem Namen, den Sie vergeben, etwa „Offene Posten für die Steuerberatung“. Gespeicherte
+  Ansichten stehen oben auf der Seite „Berichte“ und sind im Backup ([#1147](https://github.com/speedone/mietfuchs/issues/1147)).
+  - Beim Speichern steht dabei, ob die Ansicht mitgeht, also das Jahr der Seitenleiste zeigt (Vorgabe), oder immer dasselbe Jahr. Haben Sie im
+    Bericht selbst ein Jahr gewählt, ist dieses vorgeschlagen. „Alle Objekte“ schließt
+    später angelegte ein.
+  - Ändern Sie die Auswahl, können Sie die Änderungen in der Ansicht speichern oder daraus eine neue machen. Umbenennen und löschen lässt
+    sie sich mit „✎ Bearbeiten“; gelöscht wird nur die gemerkte Auswahl.
+  - Gibt es ein Objekt nicht mehr oder ist es archiviert, oder gibt es zu einer Kostenart keine Kosten, sagt die Ansicht beim Öffnen, was fehlt.
+    Ein anderes Objekt zeigt sie nie.
+  - Ihre eigene Auswahl in den Berichten bleibt, wie sie war: Nach „← Alle Berichte“ gilt sie wieder.
+- Bericht „Verbrauch je Wohnung“: Wasser, Wärme und Strom je Wohnung aus Ihren Ablesungen, daneben der Zeitraum davor und die
+  Veränderung, über mehrere Objekte, mit Filter nach Zählerart, Druck und CSV-Datei. Es sind die Zahlen der Seite „Zähler“ und der
+  Abrechnung. Fehlen Ablesungen, steht da, welche; hochgerechnet wird nichts, und wo ein Vergleich nicht stimmt, steht ein Strich mit
+  dem Grund. Nach einem Mieterwechsel steht der Teil jedes Mieters dabei, die Zähler des Hauses haben eine eigene Tabelle
+  ([#1147](https://github.com/speedone/mietfuchs/issues/1147)).
 - Stand des Mietverhältnisses drucken: ein Blatt nur zu einem Mieter mit Mietkonto, Ergebnissen der Abrechnungen, offenen
   Forderungen samt Raten und Kaution zum heutigen Tag, etwa für den Mieter, Ihre Unterlagen oder eine Kanzlei. Beträge stehen
   getrennt und werden nicht verrechnet; Daten anderer Mieter und Ihre Notizen stehen nicht darauf. Sie finden es im

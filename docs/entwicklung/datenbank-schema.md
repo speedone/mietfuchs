@@ -175,6 +175,10 @@ Hintergrund und Entscheidungen zu `server/src/db/`. Verbindliche Regeln stehen i
   Gerät; nur Abweichungen, die Pflichten selbst rechnet `dutiesOf`) und `custom_reminders` (Objekt RESTRICT, leer heißt
   „für alle Objekte“; Wohnung CASCADE, Gerät SET NULL). Wandern mit Backup und Vorversion, stehen in Journal und
   Rücksprung; der eingefrorene Eingang, der Validator und der Umstieg kennen sie nicht.
+- **Gespeicherte Ansichten der Berichte** (#1147, Schritt 0164): `report_views`, installationsweit, die Auswahl als JSON (`settings`) und
+  bewusst ohne Fremdschlüssel auf die Objekte: Ein gelöschtes nennt die Ansicht beim Öffnen. Doppelte Namen prüft
+  [reportViews.ts](../../server/src/db/reportViews.ts) ohne Groß und Klein. Journal (Bereich `settings`), Rücksprung, Backup und Vorversion kennen
+  sie; der eingefrorene Eingang, der Validator und der Umstieg nicht.
 - **Arbeiten** (#801, Schritt 0120, [works.ts](../../server/src/db/works.ts)): `works` (Objekt RESTRICT, Wohnung CASCADE, `guardUnit`
   sperrt nur das Verschieben einer Wohnung mit Arbeiten; Gerät SET NULL; `duty_key` nur bei Prüfung und Wartung, CHECK) und
   `work_cost_items` (Arbeit und Kostenposition, je CASCADE; **kein Betrag an der Arbeit**, Geld nur über die Position).
@@ -474,7 +478,7 @@ Hintergrund und Entscheidungen zu `server/src/db/`. Verbindliche Regeln stehen i
   eine Wohnung trägt, die Startliste liegt nur im Client. Dieselben sind sie ohne Groß- und Kleinschreibung und überzählige
   Leerzeichen; das Repository setzt beim Schreiben die Schreibweise der ersten Verwendung über alle Objekte. Umbenennen und
   Löschen ist je eine Gruppe im Journal. Der eingefrorene Eingang (`SnapshotUnit`) kennt sie nicht.
-- **Runde einer Mieterhöhung** (#1154, Schritt 0164, [rentIncreaseRounds.ts](../../server/src/db/rentIncreaseRounds.ts)): zwei neue
+- **Runde einer Mieterhöhung** (#1154, Schritt 0165, [rentIncreaseRounds.ts](../../server/src/db/rentIncreaseRounds.ts)): zwei neue
   Tabellen, die Zugehörigkeit mit dem Schreiben als Schlüssel (beide Seiten CASCADE). Keine Spalte an `rent_increases`: Angehängt
   verlöre sie das `ON DELETE`. Siehe [mieterhoehung.md](mieterhoehung.md).
 - **Fehler der Datenbank werden übersetzt** ([errors.ts](../../server/src/db/errors.ts)): Drizzles Meldung enthält SQL

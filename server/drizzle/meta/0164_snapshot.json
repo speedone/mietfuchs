@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "c7adc0da-0b99-4624-99fe-25802c029060",
+  "id": "428a0293-9163-4833-8480-e52aa8f44faf",
   "prevId": "a10c4d7d-2af3-415f-8092-8f8bc3f7c6da",
   "tables": {
     "ai_slots": {
@@ -10137,105 +10137,6 @@
         }
       }
     },
-    "rent_increase_round_letters": {
-      "name": "rent_increase_round_letters",
-      "columns": {
-        "increase_id": {
-          "name": "increase_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "round_id": {
-          "name": "round_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "rent_increase_round_letters_round_idx": {
-          "name": "rent_increase_round_letters_round_idx",
-          "columns": [
-            "round_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "rent_increase_round_letters_increase_id_rent_increases_id_fk": {
-          "name": "rent_increase_round_letters_increase_id_rent_increases_id_fk",
-          "tableFrom": "rent_increase_round_letters",
-          "tableTo": "rent_increases",
-          "columnsFrom": [
-            "increase_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "rent_increase_round_letters_round_id_rent_increase_rounds_id_fk": {
-          "name": "rent_increase_round_letters_round_id_rent_increase_rounds_id_fk",
-          "tableFrom": "rent_increase_round_letters",
-          "tableTo": "rent_increase_rounds",
-          "columnsFrom": [
-            "round_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "rent_increase_rounds": {
-      "name": "rent_increase_rounds",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_on": {
-          "name": "created_on",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "rent_increase_rounds_name_valid": {
-          "name": "rent_increase_rounds_name_valid",
-          "value": "trim(\"name\") <> ''"
-        },
-        "rent_increase_rounds_created_on_valid": {
-          "name": "rent_increase_rounds_created_on_valid",
-          "value": "\"created_on\" IS NULL OR \"created_on\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'"
-        }
-      }
-    },
     "rent_increases": {
       "name": "rent_increases",
       "columns": {
@@ -10438,6 +10339,57 @@
         "rent_letter_texts_block_known": {
           "name": "rent_letter_texts_block_known",
           "value": "\"block\" IN ('subject', 'salutation', 'intro', 'closing', 'greeting')"
+        }
+      }
+    },
+    "report_views": {
+      "name": "report_views",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "report": {
+          "name": "report",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "settings": {
+          "name": "settings",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "report_views_name_valid": {
+          "name": "report_views_name_valid",
+          "value": "length(trim(\"name\")) BETWEEN 1 AND 80"
+        },
+        "report_views_report_valid": {
+          "name": "report_views_report_valid",
+          "value": "length(\"report\") BETWEEN 1 AND 60"
+        },
+        "report_views_settings_valid": {
+          "name": "report_views_settings_valid",
+          "value": "json_valid(\"settings\") AND json_type(\"settings\") = 'object' AND length(\"settings\") <= 100000"
         }
       }
     },
