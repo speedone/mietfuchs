@@ -120,6 +120,9 @@ const NO_BOOKED_FILES: BookedFiles = new Map()
 // Die Karten der Seite, zu denen ein Sprung führen kann (#554)
 const ABRECHNUNG_SECTIONS = ['checks', 'hints', 'sentAt', 'prepaymentSteps'] as const
 
+// #967: die Abrechnung, die gerade als PDF geschrieben wird
+const pdfSheet = () => document.querySelector('.card.statement.print-target')
+
 export default function Abrechnung({ settings, units, tenancies, reload, onNavigate, focus, onFocusDone }: Props) {
   const { key, label, param, calendar, period, rules } = usePeriod()
   const { properties, property } = useProperty()
@@ -691,7 +694,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
       document.head.append(style)
       pdfPageStyle.current = style
     }
-    await waitForPrintRender(document.querySelector('.card.statement.print-target') ?? document)
+    await waitForPrintRender(pdfSheet() ?? document)
     // Die Notbremse (#647) wie bei `beforeprint`; sie darf das Speichern nie verhindern
     try {
       fitForPrint(window)
@@ -784,7 +787,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
       const pageTitle = document.title
       try {
         const result = await runPdfExport({
-          bridge: pdf, mode, items, cancelled: () => pdfCancel.current,
+          bridge: pdf, mode, items, sheet: pdfSheet, cancelled: () => pdfCancel.current,
           show: async (id) => {
             // Der Titel steht in den Angaben der PDF; je Datei ihr Name, wie bei den Schreiben (printJob.ts)
             const name = items.find((i) => i.id === id)?.name

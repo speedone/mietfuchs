@@ -156,7 +156,7 @@ export function RentIncreaseGroupPrint({ increases, designs, propertyOf, paper: 
   paper: boolean
   title: string
   // Die Einträge tragen die Kennung ihres Schreibens
-  pdf?: Omit<PdfJob, 'root' | 'show'> | null
+  pdf?: Omit<PdfJob, 'sheet' | 'show'> | null
   onDone: () => void
 }) {
   const [current, setCurrent] = useState<string | null>(null)
@@ -172,7 +172,7 @@ export function RentIncreaseGroupPrint({ increases, designs, propertyOf, paper: 
     document.body.classList.add('print-rent-increase')
     const job = startPrint({
       title,
-      pdf: pdf && { ...pdf, root: () => document.querySelector('body > .rent-increase-print') ?? document, show: (id) => flushSync(() => setCurrent(id)) },
+      pdf: pdf && { ...pdf, sheet: () => document.querySelector('body > .rent-increase-print'), show: (id) => flushSync(() => setCurrent(id)) },
       onDone: () => {
         document.body.classList.remove('print-rent-increase')
         onDone()

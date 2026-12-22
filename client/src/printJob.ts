@@ -23,8 +23,8 @@ export type PdfJob = {
   mode: PdfMode
   items: { id: string; name: string }[]
   noun: PdfNoun
-  // Das Blatt, auf dessen Bilder gewartet wird
-  root: () => ParentNode
+  // Das Blatt: Auf seine Bilder wird gewartet, und nur mit ihm wird geschrieben (Schutz in pdfExport.ts)
+  sheet: () => Element | null
   show?: (id: string | null) => void
   onProgress?: (done: number, total: number) => void
   cancelled?: () => boolean
@@ -94,6 +94,7 @@ export function startPrint(options: {
     try {
       const result = await runPdfExport({
         bridge: job.bridge, mode: job.mode, items: job.items,
+        sheet: job.sheet,
         cancelled: () => finished || job.cancelled?.() === true,
         onProgress: (done, total) => job.onProgress?.(done, total),
         show: async (id) => {
@@ -102,7 +103,7 @@ export function startPrint(options: {
           // Der Titel steht in den Angaben der PDF; je Datei ihr Name
           const name = job.items.find((i) => i.id === id)?.name
           if (name) doc.title = name.replace(/\.pdf$/i, '')
-          await waitForPrintRender(job.root(), win)
+          await waitForPrintRender(job.sheet() ?? doc, win)
           // Die Notbremse (#647) wie bei `beforeprint`; sie darf das Speichern nie verhindern
           try {
             fitForPrint(win)

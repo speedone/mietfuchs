@@ -69,6 +69,8 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
   const [value, setValue] = useState<GroupValue>(start)
   const [created, setCreated] = useState<RentIncreaseView[] | null>(createdBefore)
   const [busy, setBusy] = useState(false)
+  // Solange die Schreiben als PDF gespeichert werden (#1017), bleibt das Fenster offen (Durchsicht M1)
+  const [savingPdf, setSavingPdf] = useState(false)
   const reasonId = useId()
   const [open, setOpen] = useState<string | null>(null) // die Zeile mit aufgeklappten Merkmalen
 
@@ -168,8 +170,8 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
   if (created !== null) {
     // Derselbe Drawer wie vor dem Anlegen (nicht neu eingehängt): Fokus und Lage bleiben
     return (
-      <Drawer open title="Mieterhöhung für mehrere Wohnungen" subtitle={`${created.length} Schreiben als Entwurf angelegt`} width={1040} cancelLabel="Schließen" onClose={onClose} value={shown} changedFrom={{ value: start }}>
-        <CreatedList created={created} rows={rows} onOpen={onOpen} />
+      <Drawer open title="Mieterhöhung für mehrere Wohnungen" subtitle={`${created.length} Schreiben als Entwurf angelegt`} width={1040} cancelLabel="Schließen" onClose={onClose} value={shown} changedFrom={{ value: start }} busy={savingPdf}>
+        <CreatedList created={created} rows={rows} onOpen={onOpen} onSaving={setSavingPdf} />
       </Drawer>
     )
   }
@@ -475,10 +477,11 @@ function FeaturesEditor({ index, features, errors, onChange, children }: {
 // Nach dem Anlegen (#1044): die angelegten Schreiben mit „Öffnen“; #1075: alle in einem Druck. Logo und Briefpapier je
 // Objekt lädt die Liste gleich (`LetterDesignLoader`), damit sie vor dem Druck sagt, was gedruckt wird (verschiedenes
 // Briefpapier, Briefpapier, das dieser Browser nicht druckt, wenig Platz für das Logo).
-function CreatedList({ created, rows, onOpen }: {
+function CreatedList({ created, rows, onOpen, onSaving }: {
   created: RentIncreaseView[]
   rows: readonly RentIncreaseOverviewRow[]
   onOpen: (row: RentIncreaseOverviewRow) => void
+  onSaving: (saving: boolean) => void
 }) {
   const toast = useToast()
   const confirm = useConfirm()
@@ -501,6 +504,7 @@ function CreatedList({ created, rows, onOpen }: {
   // #1017: im Programmfenster je Schreiben eine Datei
   const pdf = pdfBridge()
   const saving = printing?.output === 'pdf'
+  useEffect(() => { onSaving(saving) }, [saving, onSaving])
   const [progress, setProgress] = useState<PdfProgressState | null>(null)
   const pdfCancel = useRef(false)
   const [busy, setBusy] = useState(false)
@@ -552,7 +556,7 @@ function CreatedList({ created, rows, onOpen }: {
       {/* Mit verschiedenem Briefpapier druckt das Logo, nur die PDF trägt das Papier ohne Platz dafür */}
       {logoNote && pdf && plan.mixedPaper && <NoticeBox level="info" title={`Als PDF: ${logoNote.title}`} action={logoNote.text} />}
       {designProblems.length > 0 && (
-        <NoticeBox level="warning" title="Logo oder Briefpapier fehlt" fix={{ label: 'Erneut laden', onClick: reloadDesigns }}
+        <NoticeBox level="warning" title="Logo oder Briefpapier fehlt" fix={{ label: 'Erneut laden', onClick: reloadDesigns, disabled: saving }}
           action={`${designProblems.join('; ')}. Gedruckt wird ohne. Fehlt eine Datei im Datenordner (etwa nach der Rückkehr zu einer früheren Sicherung), wählen Sie sie im Fenster „Logo und Briefpapier“ neu: in den Einstellungen, für ein einzelnes Objekt auf der Seite Abrechnung unter „Mehr“. Danach laden Sie hier erneut.`} />
       )}
       <Table className="stacked" aria-label="Angelegte Schreiben">
@@ -567,7 +571,7 @@ function CreatedList({ created, rows, onOpen }: {
                 <td data-label="Zugang">{fmtDate(d.basis.plan.receivedOn)}</td>
                 <td data-label="Wirksam ab">{d.basis.plan.effectiveFrom ? monthLabel(d.basis.plan.effectiveFrom) : ''}</td>
                 <td className="actions no-print">
-                  {r && <button type="button" className="btn small secondary" aria-label={`Schreiben für ${r.tenantName} öffnen`} onClick={() => onOpen(r)}>Öffnen</button>}
+                  {r && <button type="button" className="btn small secondary" aria-label={`Schreiben für ${r.tenantName} öffnen`} disabled={saving} onClick={() => onOpen(r)}>Öffnen</button>}
                 </td>
               </tr>
             )

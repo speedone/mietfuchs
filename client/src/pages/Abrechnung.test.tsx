@@ -1694,3 +1694,22 @@ test('PDF: getrennte Heizkostenabrechnung, je Mieter eine Datei mit „Heizkoste
   expect(calls[1]?.target).toContain('Meier')
   expect(calls[2]?.target).toContain('Schulz')
 })
+
+// Durchsicht #1017, M1: auch hier; verlässt jemand die Seite, während das Fenster schreibt, ist die Datei nicht gespeichert.
+test('PDF: Seite verlassen, während geschrieben wird: Schutzregel bis zum Ende, dann ein Fehler statt „gespeichert“', async () => {
+  settlement.statements = [STATEMENT, SECOND]
+  let release = () => {}
+  const { pdf } = stubPdfBridge({ hold: new Promise<void>((resolve) => { release = resolve }) })
+  const view = (on: boolean) => <PeriodProvider><PropertyProvider><UIProvider>{on ? <Abrechnung settings={null} units={[]} tenancies={TENANCIES} reload={async () => {}} /> : <p>Andere Seite</p>}</UIProvider></PropertyProvider></PeriodProvider>
+  const { rerender } = render(view(true))
+  await openPrintSettings()
+  fireEvent.click(within(await printDrawer()).getByRole('button', { name: 'Alle als PDF speichern …' }))
+  await waitFor(() => expect(pdf.write).toHaveBeenCalledTimes(1), SLOW)
+  expect(document.querySelector('.card.statement.print-target')?.hasAttribute('data-pdf-sheet')).toBe(true)
+  rerender(view(false))
+  expect(document.head.querySelector('style[data-pdf-guard]')).not.toBeNull()
+  await act(async () => { release() })
+  await screen.findAllByText(`Die Datei „${YEAR}_Betriebskosten_EG_Meier.pdf“ ist unvollständig: Das Schreiben wurde beim Speichern geschlossen. Löschen Sie die Datei und speichern Sie noch einmal. Bis dahin keine Abrechnung gespeichert.`, undefined, SLOW)
+  expect(pdf.write).toHaveBeenCalledTimes(1)
+  expect(document.head.querySelector('style[data-pdf-guard]')).toBeNull()
+})

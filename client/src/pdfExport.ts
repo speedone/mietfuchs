@@ -1,6 +1,6 @@
 // Abrechnungen und Schreiben als PDF speichern im Programmfenster (#967, #1017). Die Brücke stellt das Fenster
-// bereit (desktop/src/preload.cjs, desktop/src/pdfExport.js); im Browser fehlt sie, dann bleibt es beim Druckdialog und die Knöpfe erscheinen nicht. Hier
-// steht, was ohne React entschieden wird: Dateinamen, Ablauf je Mieter, Texte. Die Seite Abrechnung setzt nur die
+// bereit (desktop/src/preload.cjs, desktop/src/pdfExport.js); im Browser fehlt sie, dann bleibt es beim Druckdialog und die
+// Knöpfe erscheinen nicht. Hier steht, was ohne React entschieden wird: Dateinamen, Ablauf je Mieter, Texte. Die Seite Abrechnung setzt nur die
 // Auswahl des Drucks und wartet, bis sie gezeichnet ist; die Schreiben gehen über `startPrint` (printJob.ts, `pdf`).
 //
 // Die Seite nennt dem Fenster nur Dateinamen, nie Pfade; Ordner bzw. Datei wählt der Nutzer im Dialog des Fensters, das
@@ -87,6 +87,36 @@ export function letterPdfName({ when, what, unit, tenant }: { when: string; what
   return `${head}${safeFilePart(tenant, room, roomBytes)}.pdf`
 }
 
+// ---------- Schutz des Blatts ----------
+
+// Das Fenster druckt mit `printToPDF` immer die Seite, wie sie gerade ist. Verschwindet das Blatt, während geschrieben wird
+// (Fenster geschlossen, Browser-Zurück), stünde sonst die Seite dahinter in der Datei, mit Namen und Beträgen der anderen
+// Mieter (Durchsicht #1017, M1). Solange `write` läuft, gilt deshalb diese Regel: Gedruckt wird nur das markierte Blatt, und
+// ohne eines gar nichts. Die Regel hängt am Dokument, nicht am Fenster der App, und bleibt bis zum Ende von `write`.
+const SHEET_MARK = 'data-pdf-sheet'
+const GUARD_CSS = `@media print {
+  html:not(:has([${SHEET_MARK}])) body > * { display: none !important; }
+  body:has(> [${SHEET_MARK}]) > :not([${SHEET_MARK}]) { display: none !important; }
+  [${SHEET_MARK}] { display: block !important; }
+}`
+
+async function writeGuarded(sheet: Element, write: () => Promise<unknown>): Promise<void> {
+  const doc = typeof document === 'undefined' ? null : document
+  const guard = doc?.createElement('style')
+  if (doc && guard) {
+    guard.dataset.pdfGuard = ''
+    guard.textContent = GUARD_CSS
+    doc.head.append(guard)
+  }
+  sheet.setAttribute(SHEET_MARK, '')
+  try {
+    await write()
+  } finally {
+    sheet.removeAttribute(SHEET_MARK)
+    guard?.remove()
+  }
+}
+
 // ---------- Ablauf ----------
 
 export type PdfResult = { saved: number; skipped: number; total: number; cancelled: boolean }
@@ -130,17 +160,20 @@ export function pdfDoneText(r: PdfResult, noun: PdfNoun = SETTLEMENT_PDF): strin
 /**
  * Der Lauf: Dialog im Fenster, dann je Mieter `show` (Auswahl des Drucks setzen und warten, bis gezeichnet ist) und
  * `write`. `null`, wenn der Dialog abgebrochen wurde. Ein Fehler beim Schreiben beendet den Lauf und wird als
- * `PdfRunError` mit dem Satz des Fensters und dem Teilergebnis geworfen; aufgeräumt (`show(null)`, `end`) wird immer.
+ * `PdfRunError` mit dem Satz des Fensters und dem Teilergebnis geworfen, ebenso, wenn das Blatt beim Schreiben verschwand
+ * (`writeGuarded`): Die Datei zählt dann nicht als gespeichert. Aufgeräumt (`show(null)`, `end`) wird immer.
  */
 export async function runPdfExport(options: {
   bridge: PdfBridge
   mode: PdfMode
   items: { id: string; name: string }[]
   show: (id: string | null) => Promise<void>
+  // Das Blatt, das gerade gedruckt würde; `null`, wenn keines steht
+  sheet: () => Element | null
   onProgress: (done: number, total: number) => void
   cancelled: () => boolean
 }): Promise<PdfResult | null> {
-  const { bridge, mode, items, show, onProgress, cancelled } = options
+  const { bridge, mode, items, show, sheet, onProgress, cancelled } = options
   let begun: PdfBegin
   try {
     begun = await bridge.begin({ mode, names: items.map((i) => i.name) })
@@ -166,11 +199,16 @@ export async function runPdfExport(options: {
           result.cancelled = true
           break
         }
+        const name = begun.files[index]?.name ?? item.name
+        const run = begun.run
+        const page = sheet()
+        if (!page) throw new PdfRunError(`Die Datei „${name}“ wurde nicht gespeichert: Das Schreiben ist nicht mehr geöffnet.`, { ...result })
         try {
-          await bridge.write(begun.run, index)
+          await writeGuarded(page, () => bridge.write(run, index))
         } catch (e) {
           throw new PdfRunError(remoteErrorText(e), { ...result })
         }
+        if (!page.isConnected) throw new PdfRunError(`Die Datei „${name}“ ist unvollständig: Das Schreiben wurde beim Speichern geschlossen. Löschen Sie die Datei und speichern Sie noch einmal.`, { ...result })
         result.saved++
       }
       onProgress(index + 1, total)

@@ -1014,3 +1014,26 @@ test('#1017 Mieterhöhung: im Browser kein „Als PDF speichern …“', async (
   await screen.findByRole('button', { name: 'Drucken' })
   expect(screen.queryByRole('button', { name: /Als PDF speichern/ })).toBeNull()
 })
+
+// Durchsicht #1017, M1
+test('#1017 Mieterhöhung: während des Speicherns schließt das Fenster nicht', async () => {
+  let release = () => {}
+  const hold = new Promise<void>((resolve) => { release = resolve })
+  const write = vi.fn(async () => { await hold })
+  vi.stubGlobal('mietfuchsDesktop', { print: async () => {}, pdf: { begin: async (r: { names: string[] }) => ({ run: 'r', files: r.names.map((name) => ({ name, skip: false })) }), write, end: async () => ({}) } })
+  increases = [DRAFT]
+  const onClose = vi.fn()
+  render(<UIProvider><RentIncreaseDrawer tenancy={TENANCY} unit={UNIT} property={PROPERTY} settings={null} onClose={onClose} /></UIProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: 'Als PDF speichern …' }))
+  const question = screen.queryByRole('alertdialog')
+  if (question) fireEvent.click(within(question).getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(write).toHaveBeenCalledTimes(1))
+  const drawer = screen.getByRole('dialog', { name: /^Mieterhöhung: / })
+  fireEvent.keyDown(drawer, { key: 'Escape' })
+  for (const b of within(drawer).getAllByRole('button', { name: 'Schließen' })) { expect((b as HTMLButtonElement).disabled).toBe(true); fireEvent.click(b) }
+  expect(onClose).not.toHaveBeenCalled()
+  expect(document.body.querySelector('.rent-increase-print')).not.toBeNull()
+  release()
+  await screen.findAllByText('Schreiben als PDF gespeichert.')
+  await waitFor(() => expect((within(drawer).getAllByRole('button', { name: 'Schließen' })[0] as HTMLButtonElement).disabled).toBe(false))
+})

@@ -114,6 +114,10 @@ describe('Texte', () => {
   })
 })
 
+// Das Blatt steht den ganzen Lauf
+const standing = { isConnected: true, setAttribute: () => {}, removeAttribute: () => {} } as unknown as Element
+const sheet = () => standing
+
 // Eine nachgebaute Brücke: merkt sich, was die Seite schickt, und was gerade gezeigt war, als geschrieben wurde
 function fakeBridge(answer: Awaited<ReturnType<PdfBridge['begin']>>, failAt?: number) {
   const calls: string[] = []
@@ -136,7 +140,7 @@ describe('runPdfExport', () => {
   test('je Mieter: zeigen, dann schreiben; übersprungene nicht; am Ende aufräumen', async () => {
     const f = fakeBridge({ run: 'r', files: [{ name: 'a.pdf', skip: false }, { name: 'b.pdf', skip: true }, { name: 'c.pdf', skip: false }] })
     const progress: string[] = []
-    const result = await runPdfExport({ bridge: f.bridge, mode: 'folder', items, show: f.show, onProgress: (done, total) => progress.push(pdfProgressText(done, total)), cancelled: () => false })
+    const result = await runPdfExport({ bridge: f.bridge, mode: 'folder', items, sheet, show: f.show, onProgress: (done, total) => progress.push(pdfProgressText(done, total)), cancelled: () => false })
     expect(result).toEqual({ saved: 2, skipped: 1, total: 3, cancelled: false })
     expect(f.calls).toEqual(['begin folder a.pdf|b.pdf|c.pdf', 'show t1', 'write r 0 t1', 'show t3', 'write r 2 t3', 'show -', 'end r'])
     expect(progress).toEqual(['0 von 3', '1 von 3', '2 von 3', '3 von 3'])
@@ -144,7 +148,7 @@ describe('runPdfExport', () => {
 
   test('Dialog abgebrochen: nichts gezeigt, nichts geschrieben', async () => {
     const f = fakeBridge({ cancelled: true })
-    const result = await runPdfExport({ bridge: f.bridge, mode: 'folder', items, show: f.show, onProgress: () => {}, cancelled: () => false })
+    const result = await runPdfExport({ bridge: f.bridge, mode: 'folder', items, sheet, show: f.show, onProgress: () => {}, cancelled: () => false })
     expect(result).toBeNull()
     expect(f.calls).toEqual(['begin folder a.pdf|b.pdf|c.pdf'])
   })
@@ -152,14 +156,14 @@ describe('runPdfExport', () => {
   test('„Abbrechen“ wirkt vor der nächsten Datei', async () => {
     const f = fakeBridge({ run: 'r', files: items.map((i) => ({ name: i.name, skip: false })) })
     let stop = false
-    const result = await runPdfExport({ bridge: f.bridge, mode: 'folder', items, show: f.show, onProgress: (done) => { if (done === 1) stop = true }, cancelled: () => stop })
+    const result = await runPdfExport({ bridge: f.bridge, mode: 'folder', items, sheet, show: f.show, onProgress: (done) => { if (done === 1) stop = true }, cancelled: () => stop })
     expect(result).toEqual({ saved: 1, skipped: 0, total: 3, cancelled: true })
     expect(f.calls).toEqual(['begin folder a.pdf|b.pdf|c.pdf', 'show t1', 'write r 0 t1', 'show -', 'end r'])
   })
 
   test('ein Fehler beim Schreiben beendet den Lauf, räumt auf und nennt den Satz ohne Vorspann samt Teilergebnis', async () => {
     const f = fakeBridge({ run: 'r', files: items.map((i) => ({ name: i.name, skip: false })) }, 1)
-    const failed = await runPdfExport({ bridge: f.bridge, mode: 'folder', items, show: f.show, onProgress: () => {}, cancelled: () => false }).catch((e: unknown) => e)
+    const failed = await runPdfExport({ bridge: f.bridge, mode: 'folder', items, sheet, show: f.show, onProgress: () => {}, cancelled: () => false }).catch((e: unknown) => e)
     expect(failed).toBeInstanceOf(PdfRunError)
     expect((failed as PdfRunError).message).toBe('Die Datei „b.pdf“ ließ sich nicht speichern.')
     expect((failed as PdfRunError).result).toEqual({ saved: 1, skipped: 0, total: 3, cancelled: false })
@@ -176,7 +180,7 @@ describe('runPdfExport', () => {
 
   test('eine Datei: Speichern-Dialog mit dem vorgeschlagenen Namen', async () => {
     const f = fakeBridge({ run: 'r', files: [{ name: 'Meine.pdf', skip: false }] })
-    const result = await runPdfExport({ bridge: f.bridge, mode: 'file', items: items.slice(1, 2), show: f.show, onProgress: () => {}, cancelled: () => false })
+    const result = await runPdfExport({ bridge: f.bridge, mode: 'file', items: items.slice(1, 2), sheet, show: f.show, onProgress: () => {}, cancelled: () => false })
     expect(result).toEqual({ saved: 1, skipped: 0, total: 1, cancelled: false })
     expect(f.calls).toEqual(['begin file b.pdf', 'show t2', 'write r 0 t2', 'show -', 'end r'])
   })
@@ -215,8 +219,46 @@ describe('Schreiben (#1017)', () => {
   test('abgebrochen, während gezeichnet wird (Fenster geschlossen): die Datei wird nicht mehr geschrieben', async () => {
     const f = fakeBridge({ run: 'r', files: [{ name: 'a.pdf', skip: false }] })
     let stop = false
-    const result = await runPdfExport({ bridge: f.bridge, mode: 'file', items: [{ id: 't1', name: 'a.pdf' }], show: async (id) => { await f.show(id); stop = true }, onProgress: () => {}, cancelled: () => stop })
+    const result = await runPdfExport({ bridge: f.bridge, mode: 'file', items: [{ id: 't1', name: 'a.pdf' }], sheet, show: async (id) => { await f.show(id); stop = true }, onProgress: () => {}, cancelled: () => stop })
     expect(result).toEqual({ saved: 0, skipped: 0, total: 1, cancelled: true })
     expect(f.calls).toEqual(['begin file a.pdf', 'show t1', 'show -', 'end r'])
+  })
+})
+
+// Durchsicht #1017, M1: Verschwindet das Blatt, während das Fenster schreibt, druckt `printToPDF` die Seite dahinter, mit den
+// Daten der anderen Mieter. Die Schutzregel macht daraus ein leeres Blatt, und die Datei zählt nicht als gespeichert.
+describe('Blatt weg, während geschrieben wird (M1)', () => {
+  // Ein Blatt, das verschwinden kann; `marks`: was die Schutzregel daran setzt
+  const vanishing = () => {
+    const marks: string[] = []
+    const el = { isConnected: true, setAttribute: (n: string) => { marks.push(`+${n}`) }, removeAttribute: (n: string) => { marks.push(`-${n}`) } }
+    return { marks, el, sheet: () => (el.isConnected ? el as unknown as Element : null) }
+  }
+  const answer = { run: 'r', files: [{ name: 'a.pdf', skip: false }, { name: 'b.pdf', skip: false }] }
+  const items = [{ id: 't1', name: 'a.pdf' }, { id: 't2', name: 'b.pdf' }]
+
+  test('die Datei gilt als nicht gespeichert, der Lauf endet mit einer Meldung, die sie nennt', async () => {
+    const v = vanishing()
+    const f = fakeBridge(answer)
+    const write = f.bridge.write
+    f.bridge.write = async (run, index) => { if (index === 1) v.el.isConnected = false; return write(run, index) }
+    const failed = await runPdfExport({ bridge: f.bridge, mode: 'folder', items, sheet: v.sheet, show: f.show, onProgress: () => {}, cancelled: () => false }).catch((e: unknown) => e)
+    expect(failed).toBeInstanceOf(PdfRunError)
+    expect(pdfFailedText(failed, LETTER_PDF)).toBe('Die Datei „b.pdf“ ist unvollständig: Das Schreiben wurde beim Speichern geschlossen. Löschen Sie die Datei und speichern Sie noch einmal. Bis dahin gespeichert: 1 von 2 Schreiben.')
+    expect(f.calls.slice(-2)).toEqual(['show -', 'end r'])
+  })
+
+  test('steht das Blatt schon vor dem Schreiben nicht mehr, wird nichts geschrieben', async () => {
+    const f = fakeBridge(answer)
+    const failed = await runPdfExport({ bridge: f.bridge, mode: 'folder', items, sheet: () => null, show: f.show, onProgress: () => {}, cancelled: () => false }).catch((e: unknown) => e)
+    expect(pdfFailedText(failed)).toBe('Die Datei „a.pdf“ wurde nicht gespeichert: Das Schreiben ist nicht mehr geöffnet. Bis dahin keine Abrechnung gespeichert.')
+    expect(f.calls.some((c) => c.startsWith('write'))).toBe(false)
+  })
+
+  test('das Blatt trägt die Marke der Schutzregel nur, solange geschrieben wird, auch nach einem Fehler', async () => {
+    const v = vanishing()
+    const f = fakeBridge(answer, 1)
+    await runPdfExport({ bridge: f.bridge, mode: 'folder', items, sheet: v.sheet, show: f.show, onProgress: () => {}, cancelled: () => false }).catch(() => {})
+    expect(v.marks).toEqual(['+data-pdf-sheet', '-data-pdf-sheet', '+data-pdf-sheet', '-data-pdf-sheet'])
   })
 })

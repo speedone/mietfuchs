@@ -336,16 +336,19 @@ export default function RentIncreaseDrawer({ tenancy, unit, units = [], property
   const gap = tenancyGap(tenancy)
 
   const comparison = value.kind === 'comparison'
+  // Solange als PDF gespeichert wird (#1017), bleibt das Fenster offen, sonst verschwände das Blatt (Durchsicht M1).
+  const savingPdf = printing?.output === 'pdf'
+  const busy = saving.busy || savingPdf
   return (
     <Drawer open title={`Mieterhöhung: ${tenancy.tenantName}`} width={640} cancelLabel="Schließen" hint="Esc schließt"
-      onClose={onClose} value={shown} changedFrom={{ value: opened }} errors={errors} busy={saving.busy}>
+      onClose={onClose} value={shown} changedFrom={{ value: opened }} errors={errors} busy={busy}>
       <p className="m-0">
         Art der Miete: {tenancy.rentKind ? RENT_KIND_LABELS[tenancy.rentKind] : 'nicht angegeben'}
         {current && <> · bisher {fmtEuro(current.monthlyCents)} ab {monthLabel(current.from)}</>}.
         {' '}Gespeichert wird erst ein Schreiben, als Entwurf.
       </p>
       {gap && (
-        <NoticeBox level="hint" title={gap.title} fix={onEditTenancy ? { label: 'Hier beheben → Mietverhältnis', onClick: () => onEditTenancy({ value, letter, startKind: opened.startKind }, gap.field) } : null}>
+        <NoticeBox level="hint" title={gap.title} fix={onEditTenancy ? { label: 'Hier beheben → Mietverhältnis', disabled: busy, onClick: () => onEditTenancy({ value, letter, startKind: opened.startKind }, gap.field) } : null}>
           {gap.text}
         </NoticeBox>
       )}
@@ -512,7 +515,7 @@ export default function RentIncreaseDrawer({ tenancy, unit, units = [], property
           stockOffer={stockOffer} stockError={stockError}
           unavailable={(plan ? draftUnavailable(plan) : pending ? RECALCULATING : NOT_CALCULATED) ?? (textsTemplates ? null : TEXTS_NOT_LOADED)}
           noSender={noSender} paperOnly={nameless && paper === true}
-          busy={saving.busy} onCreate={() => void saving.run(createDraft)}
+          busy={busy} onCreate={() => void saving.run(createDraft)}
           texts={(
             <RentLetterTextsSection kind={value.kind} own={letter.texts} templates={textsTemplates} loadError={rentTemplatesError} errors={errors}
               onRetry={() => void loadRentTemplates()} onRemoveProperty={(b) => void saving.run(() => removePropertyText(b))}
@@ -521,7 +524,7 @@ export default function RentIncreaseDrawer({ tenancy, unit, units = [], property
                 address: unitAddress(entranceOf(unit, units), property), propertyName: property?.name ?? '', currentCents: lastPlan.currentCents, newCents: lastPlan.newCents,
                 effectiveFrom: lastPlan.effectiveFrom, landlordName: landlord?.landlordName ?? '', today: localToday(),
               })}
-              canSaveProperty={propertyId !== undefined} busy={saving.busy}
+              canSaveProperty={propertyId !== undefined} busy={busy}
               onChange={(f) => setLetter((old) => ({ ...old, texts: f(old.texts) }))}
               onSaveProperty={() => void saving.run(saveTextsForProperty)} />
           )} />
@@ -536,7 +539,7 @@ export default function RentIncreaseDrawer({ tenancy, unit, units = [], property
         {paperSkipped && (increases?.length ?? 0) > 0 && <NoticeBox level="info" title="Briefpapier druckt dieser Browser nicht">{PAPER_BROWSER_NOTE}</NoticeBox>}
         {logoNote && (increases?.length ?? 0) > 0 && <NoticeBox level="info" title={logoNote.title} action={logoNote.text} />}
         {increases?.map((x) => (
-          <IncreaseItem key={x.id} x={x} busy={saving.busy || printing?.output === 'pdf'} landlord={landlord} onPrint={(output) => void print(x, output)}
+          <IncreaseItem key={x.id} x={x} busy={busy} landlord={landlord} onPrint={(output) => void print(x, output)}
             onSend={(receivedOn) => void saving.run(() => send(x, receivedOn))}
             onDecide={(decision, agreedCents, decidedOn) => void saving.run(() => decide(x, decision, agreedCents, decidedOn))}
             onDelete={() => void saving.run(() => remove(x))}

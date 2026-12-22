@@ -4,6 +4,7 @@
 //
 // Ein weiteres Schreiben braucht drei Dinge: `PrintButtons` statt des Druckknopfs, `useSheetPdf` im Blatt und den
 // Dateinamen aus `letterPdfName`. Sperre und Rückfrage vor dem Druck stehen beim Aufrufer und gelten für beide Knöpfe.
+import { useEffect, useRef } from 'react'
 import { LETTER_PDF, pdfBridge, pdfProgressText, type PdfProgressState } from '../pdfExport'
 import type { PdfJob, PrintOutput } from '../printJob'
 import { useToast } from './feedback'
@@ -18,11 +19,21 @@ export default function PrintButtons({ label = 'Drucken', pdfLabel = 'Als PDF sp
   describedBy?: string
   onPrint: (output: PrintOutput) => void
 }) {
+  // Gesperrt verliert der Knopf den Fokus an die Seite. Nach dem Speichern bekommt er ihn zurück, außer jemand hat
+  // inzwischen etwas anderes gewählt (Durchsicht #1017, K1).
+  const pdfButton = useRef<HTMLButtonElement>(null)
+  const saving = useRef<'asked' | 'running' | null>(null)
+  useEffect(() => {
+    if (disabled && saving.current === 'asked') saving.current = 'running'
+    if (disabled || saving.current !== 'running') return
+    saving.current = null
+    if (document.activeElement === null || document.activeElement === document.body || document.activeElement instanceof HTMLDialogElement) pdfButton.current?.focus()
+  }, [disabled])
   return (
     <>
       <button type="button" className={className} disabled={disabled} aria-describedby={describedBy} onClick={() => onPrint('print')}>{label}</button>
       {pdfBridge() && (
-        <button type="button" className="btn secondary" disabled={disabled} aria-describedby={describedBy} onClick={() => onPrint('pdf')}>
+        <button type="button" ref={pdfButton} className="btn secondary" disabled={disabled} aria-describedby={describedBy} onClick={() => { saving.current = 'asked'; onPrint('pdf') }}>
           {pdfLabel}{about && <span className="sr-only">{`: ${about}`}</span>}
         </button>
       )}
@@ -41,14 +52,15 @@ export function PdfProgress({ progress, onCancel }: { progress: PdfProgressState
   )
 }
 
-// Der Auftrag für ein Blatt, das eine Datei ergibt; `null` heißt drucken. `sheet`: das Blatt, auf dessen Bilder gewartet wird.
+// Der Auftrag für ein Blatt, das eine Datei ergibt; `null` heißt drucken. `sheet`: der Selektor des Blatts.
+// Das Fenster dazu bleibt `busy`, solange gespeichert wird, sonst schlösse jemand das Blatt mitten im Schreiben.
 export function useSheetPdf(output: PrintOutput, name: string, sheet: string): PdfJob | null {
   const toast = useToast()
   const bridge = pdfBridge()
   if (output !== 'pdf' || !bridge) return null
   return {
     bridge, mode: 'file', items: [{ id: name, name }], noun: LETTER_PDF,
-    root: () => document.querySelector(sheet) ?? document,
+    sheet: () => document.querySelector(sheet),
     onEnd: (text, ok) => toast(text, ok ? 'ok' : 'error'),
   }
 }

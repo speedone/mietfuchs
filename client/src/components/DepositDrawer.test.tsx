@@ -619,11 +619,11 @@ test('Beim Öffnen steht der Fokus an der nächsten Rate, beim Bearbeiten einer 
 })
 
 // #1017: Im Programmfenster speichert derselbe Druckweg eine Datei; im Browser fehlt der Knopf.
-function stubPdf() {
+function stubPdf(hold?: Promise<void>) {
   const written: string[] = []
   const pdf = {
     begin: vi.fn(async (request: { mode: string; names: string[] }) => ({ run: 'r', files: request.names.map((name) => ({ name, skip: false })) })),
-    write: vi.fn(async () => { written.push(flat(document.body.querySelector(':scope > .deposit-print') ?? expect.fail('kein Blatt'))) }),
+    write: vi.fn(async () => { written.push(flat(document.body.querySelector(':scope > .deposit-print') ?? expect.fail('kein Blatt'))); await hold }),
     end: vi.fn(async () => ({})),
   }
   vi.stubGlobal('mietfuchsDesktop', { print: async () => {}, pdf })
@@ -663,4 +663,44 @@ test('#1017: Freigabe der Kaution: ein ungespeicherter Einbehalt sperrt auch das
   fireEvent.click(save)
   await screen.findAllByText('Schreiben als PDF gespeichert.')
   expect(pdf.begin.mock.calls[0]?.[0].names[0]).toMatch(/_Freigabe der Kaution_.*\.pdf$/)
+})
+
+// Durchsicht #1017, M1 und S1: Solange die Datei geschrieben wird, bleibt das Fenster offen, und kein zweiter Brief kommt dazu.
+test('#1017: während des Speicherns schließt das Fenster nicht, Aufstellung und Freigabe sperren sich; danach steht der Fokus wieder am Knopf', async () => {
+  let release = () => {}
+  const { pdf } = stubPdf(new Promise<void>((resolve) => { release = resolve }))
+  const onClose = vi.fn()
+  render(<UIProvider><DepositDrawer tenancy={{ ...MOVED, depositForm: 'pledged' }} entries={MOVED_ENTRIES} info={INFO} {...LETTER} onChanged={vi.fn()} onClose={onClose} /></UIProvider>)
+  const drawer = screen.getByRole('dialog', { name: 'Kaution führen: Erika Mustermann' })
+  const button = (name: RegExp | string) => within(drawer).getAllByRole('button', { name })[0] as HTMLButtonElement
+  const save = button(/^Als PDF speichern …: Aufstellung/)
+  await new Promise((resolve) => setTimeout(resolve, 80)) // das Fenster setzt den Startfokus nach 60 ms noch einmal
+  save.focus()
+  fireEvent.click(save)
+  await waitFor(() => expect(pdf.write).toHaveBeenCalledTimes(1))
+  for (const name of [/^Als PDF speichern …: Aufstellung/, /^Als PDF speichern …: Schreiben zur Freigabe/, 'Aufstellung drucken', 'Schreiben zur Freigabe drucken', 'Als versendet markieren …', 'Anlegen', 'Einbehalt speichern']) expect([name, button(name).disabled]).toEqual([name, true])
+  fireEvent.keyDown(drawer, { key: 'Escape' })
+  for (const b of within(drawer).getAllByRole('button', { name: 'Schließen' })) { expect((b as HTMLButtonElement).disabled).toBe(true); fireEvent.click(b) }
+  expect(onClose).not.toHaveBeenCalled()
+  expect(document.body.querySelectorAll(':scope > .deposit-print')).toHaveLength(1)
+  save.blur() // der Browser nimmt einem gesperrten Knopf den Fokus
+  release()
+  await screen.findAllByText('Schreiben als PDF gespeichert.')
+  await waitFor(() => expect(document.activeElement).toBe(save))
+  expect(save.disabled).toBe(false)
+})
+
+test('#1017: das Fenster verschwindet, während geschrieben wird (etwa Browser-Zurück): Fehler statt „gespeichert“', async () => {
+  let release = () => {}
+  const { pdf } = stubPdf(new Promise<void>((resolve) => { release = resolve }))
+  const view = (shown: boolean) => <UIProvider>{shown ? <DepositDrawer tenancy={MOVED} entries={MOVED_ENTRIES} info={INFO} {...LETTER} onChanged={vi.fn()} onClose={vi.fn()} /> : <p>Andere Seite</p>}</UIProvider>
+  const { rerender } = render(view(true))
+  fireEvent.click(screen.getByRole('button', { name: /^Als PDF speichern …: Aufstellung/ }))
+  await waitFor(() => expect(pdf.write).toHaveBeenCalledTimes(1))
+  rerender(view(false))
+  expect(document.head.querySelector('style[data-pdf-guard]')).not.toBeNull()
+  release()
+  await screen.findAllByText(/ist unvollständig: Das Schreiben wurde beim Speichern geschlossen\./)
+  expect(screen.queryByText('Schreiben als PDF gespeichert.')).toBeNull()
+  expect(document.head.querySelector('style[data-pdf-guard]')).toBeNull()
 })

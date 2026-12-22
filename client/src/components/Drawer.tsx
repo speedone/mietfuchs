@@ -227,6 +227,8 @@ export default function Drawer({ open, title, subtitle, onClose, value, changedF
         // (Durchsicht M1).
         if (e.target !== e.currentTarget || closingByUs.current || e.currentTarget.open) return
         const box = e.currentTarget
+        // Solange gearbeitet wird, bleibt es offen (Durchsicht #1017, M1), wie bei Esc und „Schließen“
+        if (busyRef.current) { box.showModal(); return }
         const b = baseline.current
         if (b && !sameDraft(current.current, b.value)) { if (!box.open) box.showModal(); void requestClose() } else onCloseRef.current()
       }}
