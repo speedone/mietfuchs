@@ -1,6 +1,6 @@
 // Objekte archivieren (#802, Entwurf docs/superpowers/specs/2026-12-05-archiv-und-wartung-ui-design.md, Abschnitt 15):
 // Entscheidungslogik der Rückfrage, der Auswahllisten und des Banners. Die Sätze mit Rechtsbezug kommen aus
-// shared/archive.ts (Server und Oberfläche gleich). Archivieren ändert keine Zahl; es blendet nur aus.
+// shared/archive.ts (Server und Oberfläche gleich).
 import type { ArchiveReason, CostItem, Property } from './types'
 import { ARCHIVE_REASON_LABELS, isArchived } from '../../shared/archive.ts'
 import { fmtDate } from './api'
@@ -11,7 +11,7 @@ export type ArchiveField = 'archivedOn' | 'reason' | 'saleContractOn'
 export const emptyArchiveForm = (): ArchiveForm => ({ archivedOn: '', reason: '', saleContractOn: '' })
 
 // Die Prüfung im Fenster rechnet mit dem eingegebenen Übergang (abgelaufen ist, was bis dahin endete), solange keiner
-// eingegeben ist, mit heute. Der gewählte Grund entscheidet, ob sie laufende Mietverhältnisse nennt (verkauft, übertragen).
+// eingegeben ist, mit heute. Der gewählte Grund entscheidet, ob ein Erwerber eintritt (verkauft, übertragen).
 export function archiveCheckUrl(propertyId: string, archivedOn: string, reason: ArchiveReason | '' = ''): string {
   const query = [
     ...(/^\d{4}-\d{2}-\d{2}$/.test(archivedOn) ? [`archivedOn=${archivedOn}`] : []),

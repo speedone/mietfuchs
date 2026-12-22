@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { percentText, buildDirectCharges, buildLocalRents, directChargeToForm, emptyDirectChargeForm, emptyLocalRentForm, localRentToForm, rentedUnits, verdictText, withoutLocalRent } from './cheapRent'
+import { ownedText, percentText, buildDirectCharges, buildLocalRents, directChargeToForm, emptyDirectChargeForm, emptyLocalRentForm, localRentToForm, rentedUnits, verdictText, withoutLocalRent } from './cheapRent'
 import type { CheapRentTenancy, Tenancy, Unit } from './types'
 
 const unit = (over: Partial<Unit> = {}): Unit => ({ id: 'a', propertyId: 'p', name: 'DG', areaM2: 60, participates: true, ...over })
@@ -37,6 +37,9 @@ const law = { split: 50, paid: 66, cite: '§ 21 Abs. 2 EStG', text: '' }
 
 test('Quote: die Sätze nennen Zahlen und Grenzen aus dem Bericht', () => {
   expect(verdictText(t({}), law)).toMatch(/2\.400,00\s€.*10\.800,00\s€ = 22,22 %\. Unter 50 %: .*kürzt sie\./)
+  // Kauf oder Verkauf im Jahr (#1167): Der Betrag ist nur ein Teil der Umlagen aus der Abrechnung
+  expect(verdictText(t({ chargesSource: 'settlement' }), law)).toContain('Umlagen laut Abrechnung des Jahres')
+  expect(verdictText(t({ chargesSource: 'settlement' }), law, true)).toContain('Umlagen laut Abrechnung, davon in Ihrer Besitzzeit')
   expect(verdictText(t({ verdict: 'forecast', quotePercent: 61.11 }), law)).toMatch(/Zwischen 50 und unter 66 %: .*Totalüberschussprognose/)
   expect(verdictText(t({ verdict: 'paid', quotePercent: 70 }), law)).toMatch(/Ab 66 % gilt die Vermietung als entgeltlich/)
   expect(verdictText(t({ verdict: 'lowerBound' }), law)).toMatch(/heizt selbst/)
@@ -85,4 +88,12 @@ test('#829 Quote: ein Stellplatz als eigener Posten steht in der Aufstellung des
   const text = verdictText(t({ parkingRentCents: 60000, entgeltCents: 300000 }), law).replace(/\u00a0/g, ' ')
   expect(text).toMatch(/Entgelt 3\.000,00 € \(Kaltmiete 2\.400,00 €, Stellplatz 600,00 €, /)
   expect(verdictText(t({}), law)).not.toMatch(/Stellplatz/)
+})
+
+test('Kauf oder Verkauf: Der Bericht sagt, für welche Zeit oder aus welchem Jahr die Quote gilt', () => {
+  const report = { law: null, units: [] }
+  expect(ownedText(report, 2026)).toBeNull()
+  expect(ownedText({ ...report, owned: { from: '2026-07-01', to: '2026-12-31' } }, 2026)).toBe('Kauf oder Verkauf im Jahr: Quote und Kürzung gelten für die Zeit Ihres Besitzes, 01.07.2026 bis 31.12.2026.')
+  expect(ownedText({ ...report, quoteYear: 2025 }, 2026)).toMatch(/gilt die Quote aus 2025/)
+  expect(ownedText({ ...report, quoteYear: null }, 2026)).toMatch(/kürzt die Kosten 2026 deshalb nicht/)
 })

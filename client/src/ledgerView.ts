@@ -31,7 +31,8 @@ import { fmtDate, fmtEuro } from './api'
 // kein Monat fällig war. „bisher bezahlt“ nur, wenn mindestens ein Monat fällig war und gedeckt ist. `asOf` ist der
 // Stichtag des Servers (`RentLedger.asOf`).
 // `elsewhere` (#1119): nichts offen, aber Monate des Jahres führt ein anderes Programm; „vollständig bezahlt“ wäre geraten.
-export type RowStanding = { kind: 'elsewhere' | 'arrears' | 'credit' | 'paidSoFar' | 'paid' | 'viaSettlement' | 'dueAwaiting' | 'nothingDue', cents: number, since?: string }
+// `transferred` (#1161): Das Objekt ist verkauft oder übertragen, und im ganzen Jahr steht hier keine Miete mehr.
+export type RowStanding = { kind: 'elsewhere' | 'transferred' | 'arrears' | 'credit' | 'paidSoFar' | 'paid' | 'viaSettlement' | 'dueAwaiting' | 'nothingDue', cents: number, since?: string }
 
 // Ob ein Monat zum Stichtag fällig war: mit Auskunft des Servers ab dem Fälligkeitstag, sonst nach dem Status.
 const wasDue = (mo: RentMonth, asOf: string | undefined): boolean =>
@@ -43,6 +44,7 @@ export function rowStanding(row: RentLedgerRow, asOf?: string): RowStanding {
   const awaiting = asOf === undefined ? undefined : row.months.find((mo) => mo.status === 'notDue' && mo.sollCents > 0 && mo.dueOn !== undefined && mo.dueOn <= asOf)
   if (awaiting?.dueOn) return { kind: 'dueAwaiting', cents: awaiting.sollCents - awaiting.paidCents, since: awaiting.dueOn }
   if (row.rentElsewhere && row.closingBalanceCents === 0) return { kind: 'elsewhere', cents: 0 }
+  if (withoutRentAfterTransfer(row) && row.closingBalanceCents === 0) return { kind: 'transferred', cents: 0 }
   if (row.closingBalanceCents > 0) return { kind: 'credit', cents: row.closingBalanceCents }
   if (row.closingBalanceCents < 0) {
     if (!row.months.some((mo) => wasDue(mo, asOf)) && row.openingBalanceCents >= 0) return { kind: 'nothingDue', cents: 0 }
@@ -68,11 +70,38 @@ export function rentElsewhereText(row: Pick<RentLedgerRow, 'rentElsewhere'> & Pa
   }
   return `Die Mieten ab ${monthSpanText([from])} führen Sie in einem anderen Programm. Bis dahin gilt dieses Mietkonto.`
 }
+// ---------- Verkauftes oder übertragenes Objekt (#1161) ----------
+// Ab `rentTransfer.from` gebührt die Miete dem Erwerber; das Soll dieser Monate ist nur, was trotzdem hier einging.
+// Ein Jahr ganz danach ohne Eingang hat deshalb kein Soll; das ist keine fehlende Kaltmiete.
+export const withoutRentAfterTransfer = (row: Pick<RentLedgerRow, 'rentTransfer' | 'sollYearCents'>): boolean => row.rentTransfer?.whole === true && row.sollYearCents === 0
+export const isAfterTransfer = (row: Pick<RentLedgerRow, 'rentTransfer'>, year: number, month: number): boolean =>
+  row.rentTransfer !== undefined && `${year}-${String(month).padStart(2, '0')}` >= row.rentTransfer.from
+export function rentTransferText(row: Pick<RentLedgerRow, 'rentTransfer'>): string | null {
+  const t = row.rentTransfer
+  if (t === undefined) return null
+  const older = t.olderCents ?? 0
+  return `Ab ${monthSpanText([t.from])} gebührt die Miete dem Erwerber des Objekts. Für diese Monate steht hier nichts offen, nur Miete, die noch bei Ihnen eingegangen ist.${older > 0
+    ? ` ${fmtEuro(older)} aus Zahlungen ab ${monthSpanText([t.from])} haben ältere offene Monate getilgt. War das Geld für einen Monat nach dem Übergang, tragen Sie ihn bei der Zahlung unter „Für Monat“ ein, dann bleibt der Rückstand offen.` : ''}`
+}
+
 // Im Jahr gezahlt, aber keinem Monat zugeordnet: Was der Mieter dort schuldet, führt das andere Programm.
-export function rentUnclaimedText(row: Pick<RentLedgerRow, 'rentElsewhere'>): string | null {
+export function rentUnclaimedText(row: Pick<RentLedgerRow, 'rentElsewhere' | 'rentTransfer'>): string | null {
+  const late = row.rentTransfer?.unclaimedCents ?? 0
+  if (late > 0) return `${fmtEuro(late)} aus Zahlungen dieses Jahres sind keinem Monat zugeordnet, denn die Mieten nach dem Übergang gebühren dem Erwerber. Sie zählen hier nicht als Guthaben; klären Sie, wem das Geld zusteht.`
   const cents = row.rentElsewhere?.unclaimedCents ?? 0
   return cents > 0 ? `${fmtEuro(cents)} aus Zahlungen dieses Jahres sind keinem Monat zugeordnet, denn das Soll dieser Zeit führt das andere Programm. Sie zählen hier nicht als Guthaben.` : null
 }
+
+// Für den Mieter (Stand je Mieter, gedruckter Auszug): neutral, denn wem er zahlt, sagt Mietfuchs ihm nicht.
+// `null` ohne Übergang. Eine Miete, die danach noch einging, steht in der Übersicht; dann fehlen nur die übrigen.
+export function transferredText(row: Pick<RentLedgerRow, 'rentTransfer' | 'months'>, year: number): string | null {
+  if (row.rentTransfer === undefined) return null
+  const from = monthSpanText([row.rentTransfer.from])
+  return row.months.some((m) => isAfterTransfer(row, year, m.month) && m.sollCents > 0)
+    ? `Von den Mieten ab ${from} stehen hier nur die, die eingegangen sind.`
+    : `Die Mieten ab ${from} führt diese Übersicht nicht auf.`
+}
+export const unclaimedText = (cents: number, year: number): string => `${fmtEuro(cents)} aus Zahlungen des Jahres ${year} sind keinem Monat zugeordnet.`
 
 // Der Weg zum Häkchen am Objekt: nur, wenn etwas offen steht und entweder noch nie eine Miete erfasst ist oder seit drei
 // Monaten bei keinem laufenden Mietverhältnis. Zahlt einer von mehreren nicht, ist es ein gewöhnlicher Rückstand, und

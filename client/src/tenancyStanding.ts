@@ -19,7 +19,7 @@ import { monthSpanText } from '../../shared/heatingPeriod.ts'
 import { fmtDate, fmtEuro } from './api'
 import { depositStatusLabel, formWithoutMoney } from './depositForm'
 import { arrearsPlanLine, RATE_STATE_LABELS } from './installmentForm'
-import { fullyElsewhere } from './ledgerView'
+import { fullyElsewhere, transferredText, unclaimedText, withoutRentAfterTransfer } from './ledgerView'
 import { monthLabel } from './monthText'
 import { frameOf, whereOf, type Head, type LetterInput } from './rentLetter'
 import { claimsForYear, claimView } from './settlementClaimsView'
@@ -82,6 +82,10 @@ function rentSection(i: TenancyStandingInput): StandingSection {
     if (recording.rentReceivedCents <= 0) return only(from !== undefined && i.tenancy.start.slice(0, 7) >= from ? `${starts} Die Mieten werden in einem anderen Programm geführt.` : `${starts} Fällige Mieten gibt es noch nicht.`)
     return { title, tables: [{ table: lines('Stand des Mietkontos', [['Miete schon eingegangen', fmtEuro(recording.rentReceivedCents)]]) }], notes: [starts] }
   }
+  // #1161: Wem diese Mieten zu zahlen sind, bleibt offen: Der Vermieter wechselt erst mit der Eintragung im Grundbuch (§ 566 BGB).
+  const transferredNote = row ? transferredText(row, s.year) : null
+  const transferred = transferredNote === null ? [] : [transferredNote]
+  if (row && withoutRentAfterTransfer(row) && row.paidYearCents === 0 && s.openTotalCents === 0 && (account === null || account.closingBalanceCents === 0)) return only(transferred.join(' '))
   if (row && account && row.sollYearCents === 0 && row.paidYearCents === 0 && s.openTotalCents === 0 && account.closingBalanceCents === 0) return only('Für dieses Mietverhältnis ist keine Miete hinterlegt.')
   // Ohne jede Mietzahlung im Objekt ist „offen“ keine Auskunft: Erfasst hat sie niemand, und frühere Jahre zählt das Konto nicht.
   if (!recording.rentRecorded) return only('Für dieses Objekt sind keine Mietzahlungen erfasst. Ob Mieten offen sind, steht deshalb nicht auf diesem Blatt.')
@@ -122,8 +126,9 @@ function rentSection(i: TenancyStandingInput): StandingSection {
     const since = row?.rentElsewhere ? row.rentElsewhere.from : from ?? null
     notes.push(since === null ? 'Weitere Mieten werden in einem anderen Programm geführt und fehlen hier.' : `Die Mieten ab ${monthSpanText([since])} werden in einem anderen Programm geführt und fehlen hier.`)
   }
-  const unclaimed = row?.rentElsewhere?.unclaimedCents ?? 0
-  if (unclaimed > 0) notes.push(`${fmtEuro(unclaimed)} aus Zahlungen des Jahres ${s.year} sind keinem Monat zugeordnet.`)
+  notes.push(...transferred)
+  const unclaimed = row?.rentElsewhere?.unclaimedCents ?? row?.rentTransfer?.unclaimedCents ?? 0
+  if (unclaimed > 0) notes.push(unclaimedText(unclaimed, s.year))
   return { title, tables, notes }
 }
 

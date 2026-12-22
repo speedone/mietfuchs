@@ -40,7 +40,9 @@ const PLAN: InstallmentPlanView = {
 }
 const SETTLEMENT_PLAN: InstallmentPlanView = { ...PLAN, id: 'sp', subject: 'settlement', months: undefined, designation: 'x', label: 'Nachzahlung aus der Abrechnung' }
 
+let shown: RentLedgerRow = ROW
 beforeEach(() => {
+  shown = ROW
   vi.stubGlobal('fetch', async (url: string) => {
     const path = url.split('?')[0] ?? url
     const responses: Record<string, unknown> = {
@@ -50,7 +52,7 @@ beforeEach(() => {
       '/api/units': UNITS,
       '/api/installment-plans': [PLAN, SETTLEMENT_PLAN],
     }
-    return new Response(JSON.stringify(path.startsWith('/api/rentledger/') ? LEDGER : responses[path] ?? []), { status: 200, headers: { 'content-type': 'application/json' } })
+    return new Response(JSON.stringify(path.startsWith('/api/rentledger/') ? { ...LEDGER, rows: [shown] } : responses[path] ?? []), { status: 200, headers: { 'content-type': 'application/json' } })
   })
 })
 afterEach(() => {
@@ -114,4 +116,16 @@ test('Durchsicht S1: die Karte des Mieters nennt die Ratenvereinbarung über den
   expect(plain(line.textContent)).toBe('Ratenvereinbarung: Mietrückstand April und Mai, gesamt 950,00 €, gezahlt 200,00 €, Rest 750,00 €, davon überfällig 300,00 € (Stand heute)')
   // Die Vereinbarung über eine Nachzahlung steht an ihrer Abrechnung, nicht noch einmal hier
   expect(screen.queryByText(/Nachzahlung aus der Abrechnung/)).toBeNull()
+})
+
+// #1161: Ab Juli gebührt die Miete dem Erwerber.
+test('verkauftes Objekt: Monate nach dem Übergang heißen so, der Rückstand davor bleibt', async () => {
+  const none = (m: number): RentMonth => ({ ...paid(m), baseRentCents: 0, sollCents: 0, paidCents: 0 })
+  shown = { ...ROW, months: months.map((mo) => (mo.month < 7 ? mo : none(mo.month))), sollYearCents: 360000, baseRentYearCents: 360000, rentTransfer: { from: `${YEAR}-07`, unclaimedCents: 20000 } }
+  render(<PeriodProvider><PropertyProvider><UIProvider><Mietkonto focus={null} onFocusDone={() => {}} /></UIProvider></PropertyProvider></PeriodProvider>)
+  expect(plain((await tile('Aug')).textContent + ((await tile('Aug')).getAttribute('title') ?? ''))).toMatch(/nach dem Übergang/)
+  expect((await tile('Jun')).className).toContain('open')
+  expect(screen.getByText(new RegExp(`^Ab Juli ${YEAR} gebührt die Miete dem Erwerber`))).toBeTruthy()
+  expect(screen.getByText(/200,00.€ aus Zahlungen dieses Jahres sind keinem Monat zugeordnet/)).toBeTruthy()
+  expect(screen.queryByText(/keine Kaltmiete/i)).toBeNull()
 })

@@ -1,7 +1,7 @@
 // Rückfragen vor Druck und Abschluss (despiteErrors.ts).
 import { expect, test } from 'vitest'
 import type { Notice } from './types'
-import { closeErrorsQuestion, closeMessage, closeWarnings, completenessQuestion, exportQuestion, printQuestion } from './despiteErrors'
+import { closeErrorsQuestion, closeMessage, closeWarnings, completenessQuestion, exportQuestion, printQuestion, transferLead } from './despiteErrors'
 import { undistributedDeadlineNotice } from './undistributed'
 
 const FEHLER: Notice = { code: 'tenancy.overlap', level: 'error', title: 'Mietverhältnisse überschneiden sich', text: 'EG: zugleich.', subject: { kind: 'tenancy', id: 't1' } }
@@ -131,4 +131,12 @@ test('Knopf „Trotzdem abschließen“ fehlt bei der Steuersperre', () => {
   }
   // Ohne Sperre wie bisher
   expect(closeErrorsQuestion('Abrechnung 2025 abschließen?', [FEHLER], completenessQuestion('2025', 'mfh'))?.blocked).toBeUndefined()
+})
+
+test('Abschluss über den Übergang eines verkauften Objekts (#1161): erst klären, wer abrechnet', () => {
+  const notice: Notice = { code: 'prepayment.transfer', level: 'hint', text: 'x' } as Notice
+  const property = { archivedOn: '2026-06-30', archiveReason: 'verkauft' as const, state: null }
+  expect(transferLead([notice], property, '2026')).toBe('Das Objekt ist verkauft oder übertragen; die Mieten ab Juli 2026 gehen in der Regel an den Erwerber. Klären Sie zuerst, wer den Zeitraum 2026 abrechnet. ')
+  expect(transferLead([], property, '2025')).toBe('')
+  expect(transferLead([notice], undefined, '2026')).toBe('')
 })

@@ -1,7 +1,8 @@
-// Archivieren (#802, Entwurf 2026-12-05 Abschnitt 15, harte Regel): Der Schalter ändert keine Zahl. Über 50 Zufallsbestände
-// mit festem Startwert (Generator der Steuer, testing/taxStock.ts, zwei Objekte) sind Abrechnung, Mietkonto, Steuer und die
+// Archivieren (#802, Entwurf 2026-12-05 Abschnitt 15, harte Regel): Bleibt der Vermieter derselbe (selbst genutzt,
+// sonstiges, ohne Grund), ändert der Schalter keine Zahl; mit Übergang auf einen Erwerber endet nur das Mietkonto (#1161,
+// verkauftes-objekt.test.ts). Über 50 Zufallsbestände mit festem Startwert (Generator der Steuer, testing/taxStock.ts, zwei Objekte) sind Abrechnung, Mietkonto, Steuer und die
 // Gesamtsicht der Steuer je Jahr gleich, ob das Objekt archiviert ist oder nicht; nur die Gesamtsicht trägt die Kennzeichnung.
-// Dazu ein Wächter, dass Abrechnung, Mietkonto und Steuer die Felder nicht einmal lesen.
+// Dazu ein Wächter, dass die Rechnungen die Felder nicht selbst lesen: Den Übergang kennt nur `rentTransferMonth`.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -19,12 +20,12 @@ function archived(source: TaxSource, seed: number): TaxSource {
   return {
     ...source,
     properties: (source.properties ?? []).map((p) => (p.id === TAX_STOCK_PROPERTY
-      ? { ...p, archivedOn: `${year}-06-30`, archiveReason: 'verkauft', saleContractOn: `${year}-03-15` }
+      ? { ...p, archivedOn: `${year}-06-30`, archiveReason: ['selbstgenutzt', 'sonstiges', null][seed % 3] }
       : p)),
   } as TaxSource
 }
 
-test('Archivieren ändert keine Zahl: Abrechnung, Mietkonto, Steuer und Gesamtsicht über 50 Bestände', () => {
+test('Archivieren ohne Erwerber ändert keine Zahl: Abrechnung, Mietkonto, Steuer und Gesamtsicht über 50 Bestände', () => {
   for (let seed = 1; seed <= 50; seed++) {
     const plain = withSecondProperty(randomTaxStock(makeRng(seed)), makeRng(seed * 31 + 3)).source
     const marked = archived(plain, seed)
@@ -47,9 +48,9 @@ test('Archivieren ändert keine Zahl: Abrechnung, Mietkonto, Steuer und Gesamtsi
   }
 })
 
-test('Wächter: Abrechnung, Mietkonto, Steuer, Schnappschuss und Steuer-ZIP lesen archivedOn nie', () => {
+test('Wächter: Abrechnung, Mietkonto, Steuer und Steuer-ZIP lesen archivedOn nie, der Schnappschuss nur über rentTransferMonth', () => {
   for (const file of ['calc.ts', 'snapshot.ts', 'outflow.ts', 'taxReceipts.ts', 'taxDocuments.ts', 'settlementClaims.ts']) {
-    const text = fs.readFileSync(path.join(import.meta.dirname, '../src', file), 'utf8')
+    const text = fs.readFileSync(path.join(import.meta.dirname, '../src', file), 'utf8').replace(/^export type SnapshotProperty = .*$/m, '')
     assert.doesNotMatch(text, /archivedOn|archiveReason|saleContractOn/, file)
   }
 })

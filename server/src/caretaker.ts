@@ -57,7 +57,7 @@ export function fullyOffset(t: FeeTenancy, month: string): boolean {
   return claim > 0 && caretakerFeeInMonth(t, month).offsetCents >= claim
 }
 
-export function caretakerOffsets(t: Pick<SnapshotTenancy, 'id' | 'start' | 'end' | 'caretakerFees' | 'rentElsewhereFrom' | 'contractDate' | 'rentDue' | 'rentDueDay' | 'baseRents' | 'prepayments' | 'flatRates' | 'heatingPrepayments' | 'parking' | 'parkingRents'>, objectPayments: readonly SnapshotPayment[], untilMonth: string, objectTenancies: readonly SnapshotTenancy[]): SnapshotPayment[] {
+export function caretakerOffsets(t: Pick<SnapshotTenancy, 'id' | 'start' | 'end' | 'caretakerFees' | 'rentElsewhereFrom' | 'rentTransferFrom' | 'contractDate' | 'rentDue' | 'rentDueDay' | 'baseRents' | 'prepayments' | 'flatRates' | 'heatingPrepayments' | 'parking' | 'parkingRents'>, objectPayments: readonly SnapshotPayment[], untilMonth: string, objectTenancies: readonly SnapshotTenancy[]): SnapshotPayment[] {
   const fees = t.caretakerFees ?? []
   if (fees.length === 0) return []
   const recorded = objectPayments.filter((p) => !p.caretakerOffset)
@@ -82,6 +82,8 @@ export function caretakerOffsets(t: Pick<SnapshotTenancy, 'id' | 'start' | 'end'
   if (elsewhere?.from === null) return []
   let last = t.end !== null && compareText(t.end.slice(0, 7), until) < 0 ? t.end.slice(0, 7) : until
   if (elsewhere !== null && compareText(previousMonth(elsewhere.from), last) < 0) last = previousMonth(elsewhere.from)
+  // #1161: Nach dem Übergang eines verkauften Objekts schuldet der bisherige Vermieter keine Vergütung und bekommt keine Miete.
+  if (t.rentTransferFrom !== undefined && compareText(previousMonth(t.rentTransferFrom), last) < 0) last = previousMonth(t.rentTransferFrom)
   const out: SnapshotPayment[] = []
   for (let month = first; compareText(month, last) <= 0; month = nextMonth(month)) {
     const cents = caretakerFeeInMonth(t, month).offsetCents
@@ -121,13 +123,14 @@ export function caretakerOffsetsAsOf<P extends { caretakerOffset?: true, date: s
 // Gestalt wie `caretakerOffsets` (Monat bestimmt, Erster bzw. Einzug, `caretakerOffset: true`), eigene Kennung; mit
 // Stichtag nur bis zu ihm (Durchsicht M1).
 export const CARETAKER_TAX_OFFSET_PREFIX = 'hauswart-steuer:'
-export function caretakerOffsetsForTax(t: FeeTenancy & Pick<SnapshotTenancy, 'id'>, payments: readonly SnapshotPayment[], year: number, asOf?: string): SnapshotPayment[] {
+export function caretakerOffsetsForTax(t: FeeTenancy & Pick<SnapshotTenancy, 'id' | 'rentTransferFrom'>, payments: readonly SnapshotPayment[], year: number, asOf?: string): SnapshotPayment[] {
   if ((t.caretakerFees ?? []).length === 0) return []
   const have = new Set(payments.flatMap((p) => (p.caretakerOffset === true && p.tenancyId === t.id && p.designatedMonth !== undefined ? [p.designatedMonth] : [])))
   const out: SnapshotPayment[] = []
   for (let m = 1; m <= 12; m++) {
     const month = `${year}-${String(m).padStart(2, '0')}`
     if (compareText(month, t.start.slice(0, 7)) < 0 || (t.end !== null && compareText(month, t.end.slice(0, 7)) > 0) || have.has(month)) continue
+    if (t.rentTransferFrom !== undefined && compareText(month, t.rentTransferFrom) >= 0) continue
     const cents = caretakerFeeInMonth(t, month).offsetCents
     if (cents <= 0) continue
     const day = `${month}-01`

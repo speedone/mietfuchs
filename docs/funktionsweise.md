@@ -138,9 +138,11 @@ Kurzfassung steht im [README](../README.md#funktionen).
    über alle Objekte. Wer ein Objekt hat, sieht davon nichts.
    Ein verkauftes, übertragenes oder selbst bezogenes Objekt nimmst du in der Karte „Objekt“ unter „Mehr“ mit „Archivieren …“ aus
    dem Alltag: Das Fenster nennt vorher, was bis zum Übergang von Nutzen und Lasten offen ist (Abrechnungen mit Frist,
-   Kaution, offene Posten, laufende Mietverhältnisse ohne Ende). Danach fehlt das Objekt in den Auswahllisten (außer mit
-   „Archivierte anzeigen“), Erinnerungen nach dem Übergang entfallen, und keine Zahl ändert sich; „Wiederherstellen“
-   holt es zurück.
+   Kaution, offene Posten, Mietrückstände) und mit welchem Monat dein Mietkonto endet. Danach fehlt das Objekt in den Auswahllisten (außer mit
+   „Archivierte anzeigen“), Erinnerungen nach dem Übergang entfallen; „Wiederherstellen“
+   holt es zurück. Beim Grund „verkauft“ oder „übertragen“ stehen Mieten nach dem Übergang im Mietkonto nicht mehr offen, auch
+   wenn der Mieter bleibt; Rückstände von davor bleiben offen, und Miete, die danach noch bei dir eingeht, erfasst du wie
+   bisher. Bei „selbst genutzt“ und „sonstiges“ ändert sich keine Zahl.
 2. **Kosten** (Reiter Positionen und Überblick & Vorjahr; „Kosten je Wohnung“ steht auf der Seite „Berichte“): Rechnungen pro Abrechnungsjahr erfassen, manuell oder per
    KI-Belegauswertung. Eine Rechnung kann in mehrere Positionen mit unterschiedlichen
    Umlageschlüsseln zerlegt werden (z. B. Wasserrechnung: Grundgebühr + Verbrauch).

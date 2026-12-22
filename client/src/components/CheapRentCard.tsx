@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 import InfoTip from './InfoTip'
 import { api, errorText, fmtEuro } from '../api'
 import { withProperty } from '../property'
-import { buildDirectCharges, buildLocalRents, directChargeLine, directChargeToForm, emptyDirectChargeForm, emptyLocalRentForm, localRentLine, localRentToForm, rentedUnits, verdictText, withoutDirectCharge, withoutLocalRent, type DirectChargeField, type DirectChargeForm, type LocalRentField, type LocalRentForm } from '../cheapRent'
+import { buildDirectCharges, buildLocalRents, directChargeLine, directChargeToForm, emptyDirectChargeForm, emptyLocalRentForm, localRentLine, localRentToForm, ownedText, rentedUnits, verdictText, withoutDirectCharge, withoutLocalRent, type DirectChargeField, type DirectChargeForm, type LocalRentField, type LocalRentForm } from '../cheapRent'
 import type { CheapRentReport, Tenancy, Unit } from '../types'
 import Card, { CardHeader } from './Card'
 import Drawer from './Drawer'
@@ -124,6 +124,7 @@ export default function CheapRentCard({ propertyId, year, report, onSaved }: {
 
   if (units.length === 0 && loadErrors.state.problems.length === 0) return null
   const law = report?.law ?? null
+  const owned = report && law ? ownedText(report, year) : null
   const set = (patch: Partial<LocalRentForm>) => setForm((f) => (f ? { ...f, ...patch } : f))
   const resultOf = (unitId: string) => report?.units.find((u) => u.unitId === unitId)
 
@@ -143,6 +144,7 @@ export default function CheapRentCard({ propertyId, year, report, onSaved }: {
       {report && law === null && (
         <p className="muted">{`Für ${year} führt Mietfuchs die Grenzen von § 21 Abs. 2 EStG nicht; die Quote wird erst ab ${FIRST_YEAR} gerechnet.`}</p>
       )}
+      {owned && <p className="muted">{owned}</p>}
       {units.filter((u) => (u.localRents ?? []).length > 0).map((u) => {
         const result = resultOf(u.id)
         return (
@@ -163,7 +165,7 @@ export default function CheapRentCard({ propertyId, year, report, onSaved }: {
               const tenancy = tenancies.find((x) => x.id === t.tenancyId)
               return (
                 <div key={t.tenancyId}>
-                  <p>{verdictText(t, law)}</p>
+                  <p>{verdictText(t, law, report?.owned !== undefined)}</p>
                   {tenancy && (tenancy.directCharges ?? []).length > 0 && (
                     <ul>
                       {(tenancy.directCharges ?? []).map((e) => (

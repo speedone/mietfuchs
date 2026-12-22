@@ -171,6 +171,20 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Archivieren: War ein Objekt als verkauft oder übertragen archiviert, standen die Mieten nach dem Übergang im Mietkonto,
+  im Cockpit und in der Zahlungserinnerung weiter als offen, solange das Mietverhältnis lief. Jetzt endet das Mietkonto mit
+  dem Übergang; das Fenster „Archivieren …“ nennt den letzten Monat, und einen Auszug tragen Sie dafür nicht mehr ein.
+  Rückstände von davor bleiben offen, und Miete, die danach noch bei Ihnen eingeht, erfassen Sie wie bisher. Auch schon
+  archivierte Objekte stehen damit richtig da. Die Abrechnung des laufenden Zeitraums sagt, dass Vorauszahlungen nach dem
+  Übergang in der Regel an den Erwerber gehen und mitzählen. Bei „selbst genutzt“ und „sonstiges“ ändert sich nichts
+  ([#1161](https://github.com/speedone/mietfuchs/issues/1161)).
+- Steuer, verbilligte Vermietung: Im Jahr eines Kaufs oder Verkaufs zog Mietfuchs zu viele Werbungskosten ab, wenn das
+  Mietverhältnis erst ab dem Kauf oder nur bis zum Verkauf erfasst ist, denn die übrige Zeit zählte wie Leerstand. Jetzt zählt nur
+  die Zeit Ihres Besitzes; Kosten, die Sie erst nach dem Jahr des Verkaufs zahlen, folgen der Quote des letzten Jahres im
+  Besitz. Betroffen sind Sie, wenn Sie ein Objekt im Lauf eines Jahres gekauft oder verkauft haben, das Mietverhältnis so erfasst
+  ist und die Wohnung unter der Hälfte der ortsüblichen Miete vermietet war: Rechnen Sie das Jahr des Kaufs oder Verkaufs und
+  spätere Jahre mit Kosten auf der Seite Steuer nach, und klären Sie mit Ihrem Steuerberater, ob eine abgegebene Erklärung zu
+  berichtigen ist ([#1167](https://github.com/speedone/mietfuchs/issues/1167)).
 - Eine Seite, die sich nicht anzeigen lässt, hinterlässt keinen leeren weißen Bildschirm mehr: Die Seitenleiste bleibt
   bedienbar, und es steht da, was zu tun ist, mit „Neu laden“, „Erneut versuchen“ und einer Fehlermeldung zum Kopieren samt
   Version; verschickt wird nichts. Wurde Mietfuchs bei offener Seite aktualisiert und fehlt deshalb ein Programmteil, steht

@@ -1,6 +1,6 @@
 // Objekte archivieren (#802, Entwurf 2026-12-05 Abschnitt 15): Übergang von Nutzen und Lasten, Grund und beim Verkauf
 // freiwillig der Tag des Kaufvertrags, nur über `PUT /api/properties/:id/archive`. `archivedOn: null` stellt wieder her und
-// leert alle drei. Abrechnung, Mietkonto und Steuer lesen die Spalten nie (shared/archive.ts).
+// leert alle drei. Gelesen werden die Spalten von der Rechnung nur über `rentTransferMonth` (#1161, shared/archive.ts).
 import { eq } from 'drizzle-orm'
 import type { Executor } from './client.ts'
 import { isCalendarDay } from './repository.ts'
