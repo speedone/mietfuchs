@@ -1,7 +1,10 @@
 // Müllmeldung (#964): was das Seitenfenster und das Blatt zeigen, ohne DOM. Gerechnet wird im Server
 // (server/src/wasteReport.ts); hier stehen nur Adresse, Auswahl des Zähltags und die Texte der Zellen.
-import type { WasteCell, WasteReport } from '../../shared/wasteReport.ts'
+import { NOT_COUNTED_REASON } from '../../shared/countWindow.ts'
+import { dayText } from '../../shared/vacancy.ts'
+import { countedMonths, type WasteCell, type WasteReport } from '../../shared/wasteReport.ts'
 import { MONTH_SHORT } from './monthText'
+import type { PrintList, PrintSection } from './printList'
 import { withProperty } from './property'
 
 export const WASTE_DAY_DEFAULT = 1
@@ -17,11 +20,16 @@ export function wasteDayOptions(): { value: number; label: string }[] {
 export type WasteChoice = { year: number; day: number; includeSelf: boolean }
 
 // Die Adresse der Route; ohne Angaben, die der Vorgabe entsprechen, damit sie kurz bleibt.
-export function wasteReportPath(propertyId: string | undefined, c: WasteChoice, format?: 'csv'): string {
-  const query = [`year=${c.year}`, c.day === WASTE_DAY_DEFAULT ? null : `day=${c.day}`, c.includeSelf ? null : 'self=0', format ? `format=${format}` : null]
-    .filter((x): x is string => x !== null).join('&')
+export function wasteReportPath(propertyId: string | undefined, c: WasteChoice): string {
+  const query = [`year=${c.year}`, c.day === WASTE_DAY_DEFAULT ? null : `day=${c.day}`, c.includeSelf ? null : 'self=0'].filter((x): x is string => x !== null).join('&')
   return withProperty(`/api/waste-report?${query}`, propertyId)
 }
+
+// Ein Monat, der nicht zählt (vor dem Eigentumsübergang, nach dem Archivieren), auch in den Summen
+export const NOT_COUNTED = '-'
+export const sumTexts = (r: WasteReport, sums: readonly number[]): string[] => { const counted = countedMonths(r); return sums.map((n, i) => (counted[i] ? String(n) : NOT_COUNTED)) }
+// Warum in der Tabelle Striche stehen, oder `null`
+export const countedText = (r: Pick<WasteReport, 'counted'>): string | null => (r.counted ? `Gezählt ist nur vom ${dayText(r.counted.from)} bis ${dayText(r.counted.to)} (Eigentumsübergang oder Archivierung).` : null)
 
 // Was eine Zelle zeigt: die Zahl, bei 0 der Grund. Ohne Zahl nur, was nicht zählt (keine Wohnung).
 // Eine Überschneidung zweier Mietverhältnisse (Durchsicht S1) steht an der Zahl, denn gezählt sind beide.
@@ -38,6 +46,7 @@ function baseCellText(c: WasteCell): string {
     case 'vacant': return '0 frei'
     case 'selfExcluded': return '0 selbst, nicht gezählt'
     case 'notDwelling': return 'keine Wohnung'
+    case 'outside': return NOT_COUNTED
   }
 }
 
@@ -68,16 +77,51 @@ export function wasteIssues(r: WasteReport): string[] {
   }))
 }
 
-// Der Kopf des Blatts: Objekt, Jahr, Zähltag, Selbstnutzung, Erstellt am.
-export function wasteHead(r: WasteReport, today: string): { label: string; value: string }[] {
-  const [y, m, d] = today.split('-')
+// Die eigenen Angaben des Berichts im Kopf des Blatts, neben Objekt und Jahr
+export const wasteFacts = (c: Pick<WasteChoice, 'day' | 'includeSelf'>): { label: string; value: string }[] => [
+  { label: 'Gezählt am', value: c.day === 1 ? 'Monatsersten' : `${c.day}. jedes Monats` },
+  { label: 'Selbst genutzte Wohnungen', value: c.includeSelf ? 'mitgezählt' : 'nicht gezählt' },
+]
+
+export const WASTE_SOURCE_NOTE = 'Die Personen stammen aus den Mietverhältnissen (Personenzahl mit ihren Änderungen) und bei selbst genutzten Wohnungen aus den Angaben der Wohnung, nicht aus dem Melderegister. Eine freie Wohnung zählt 0; ob Ihre Gemeinde für sie eine Mindestzahl ansetzt, regelt deren Satzung.'
+
+// ---------- Mehrere Objekte und Blatt (#1144) ----------
+
+export type WastePart = { id: string; name: string; report: WasteReport }
+// Jedes Objekt ist eine Meldung für sich (Satzung, Entsorger), deshalb steht nirgends eine Summe über mehrere
+export const WASTE_SEPARATE_NOTE = 'Jedes Objekt ist eine eigene Meldung, deshalb gibt es keine Summe über alle.'
+
+// Die Objekte ohne Meldung und warum
+export function wasteMissing(parts: readonly WastePart[], year: number, several: boolean): string[] {
+  const out = parts.filter((p) => p.report.counted === null)
+  const bare = parts.filter((p) => p.report.counted !== null && p.report.groups.length === 0)
+  if (!several) return [...(out.length > 0 ? [`Im Jahr ${year} zählt in diesem Objekt kein Monat (${NOT_COUNTED_REASON}).`] : []), ...(bare.length > 0 ? ['In diesem Objekt gibt es keine Wohnung.'] : [])]
+  const names = (list: readonly WastePart[]): string => list.map((p) => p.name).join(', ')
   return [
-    { label: 'Objekt', value: r.propertyName },
-    { label: 'Jahr', value: String(r.year) },
-    { label: 'Gezählt am', value: r.countDay === 1 ? 'Monatsersten' : `${r.countDay}. jedes Monats` },
-    { label: 'Selbst genutzte Wohnungen', value: r.includeSelf ? 'mitgezählt' : 'nicht gezählt' },
-    { label: 'Erstellt am', value: `${d}.${m}.${y}` },
+    ...(out.length > 0 ? [`Im Jahr ${year} nicht gezählt (${NOT_COUNTED_REASON}): ${names(out)}.`] : []),
+    ...(bare.length > 0 ? [`Ohne Wohnung und deshalb nicht dabei: ${names(bare)}.`] : []),
   ]
 }
 
-export const WASTE_SOURCE_NOTE = 'Die Personen stammen aus den Mietverhältnissen (Personenzahl mit ihren Änderungen) und bei selbst genutzten Wohnungen aus den Angaben der Wohnung, nicht aus dem Melderegister. Eine freie Wohnung zählt 0; ob Ihre Gemeinde für sie eine Mindestzahl ansetzt, regelt deren Satzung.'
+// A4 quer (ListPrint): je Objekt ein Teil auf eigener Seite, darin je Eingang eine Gruppe mit Summe, zuletzt die Summe gesamt
+// `chosen`: wie viele Objekte gewählt sind, auch die nicht geladenen
+export function wastePrint(parts: readonly WastePart[], several: boolean, year: number, facts: PrintList['facts'], chosen = parts.length): PrintList {
+  const filled = parts.filter((p) => p.report.groups.length > 0)
+  const missing = wasteMissing(parts, year, several)
+  return {
+    title: `Müllmeldung ${year}`, facts: missing.length > 0 && several ? facts.map((f) => (f.label === 'Objekte' ? { ...f, value: `${filled.length} von ${chosen}` } : f)) : facts, rows: [],
+    columns: [{ label: 'Einheit' }, ...WASTE_MONTHS.map((label) => ({ label, num: true as const, wraps: true as const })), { label: 'Personen\u00admonate', num: true, wraps: true }],
+    sections: filled.map(({ name, report: r }): PrintSection => ({
+      // Steht im Tabellenkopf und damit auf jeder Seite: Jedes Blatt geht für sich an die Gemeinde
+      title: `${name} · Müllmeldung ${year} · Zähltag ${r.countDay}.`, ownPage: true, notes: [countedText(r), ...wasteIssues(r)].filter((n) => n !== null),
+      groups: [
+        ...r.groups.map((g) => ({
+          head: [`Eingang ${g.address}`, emptyMonthsText(g.empty)].filter((t) => t !== null).join(' · '),
+          rows: g.rows.map((row) => [row.unitName, ...row.cells.map(cellText), String(row.personMonths)]), foot: ['Summe Eingang', ...sumTexts(r, g.sums), String(g.personMonths)],
+        })),
+        { head: null, rows: [], foot: ['Summe gesamt', ...sumTexts(r, r.sums), String(r.personMonths)] },
+      ],
+    })),
+    notes: [...missing, ...(several ? [WASTE_SEPARATE_NOTE] : []), WASTE_SOURCE_NOTE],
+  }
+}

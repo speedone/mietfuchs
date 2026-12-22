@@ -9,13 +9,14 @@ import PageHeader from '../components/PageHeader'
 import Card from '../components/Card'
 import { useProperty } from '../property'
 import { isArchived } from '../../../shared/archive.ts'
+import { andList } from '../../../shared/wording.ts'
 import { REPORTS, reportSections, whereOf, type ReportLink, type ReportView, type ReportViewId } from '../reports'
-import { reportView } from '../reportViews'
+import { REPORT_VIEWS, reportView } from '../reportViews'
 import type { NavTarget } from '../nav'
 import { focusPageTitle, type JumpTarget } from '../focus'
 import { useViewJump } from '../viewJump'
 import { FilterMarks, useFilterPanel } from '../components/FilterTools'
-import { currentIfNone, fromFilterValue, EMPTY_REPORT_FILTER, placeText, reportMarks, reportReach, resetReportFilter, toFilterValue } from '../reportFilter'
+import { currentIfNone, fromFilterValue, EMPTY_REPORT_FILTER, placeText, reportMarks, reportReach, resetReportFilter, toFilterValue, type ReportFilter } from '../reportFilter'
 import { ReportFilterProvider, selectionOf, useStoredReportFilter, type ReportFilterState } from '../reportFilterState'
 import { REPORT_SOURCES } from '../reportSources'
 import { useOptionalPeriod } from '../period'
@@ -27,11 +28,16 @@ const REPORT_STORAGE_KEY = 'mietfuchs.berichte.bericht'
 function storedReport(): ReportViewId | null {
   try {
     const v = sessionStorage.getItem(REPORT_STORAGE_KEY)
-    return v !== null && Object.hasOwn(PAGE_VIEWS.berichte, v) ? (v as ReportViewId) : null
+    return v !== null && Object.hasOwn(REPORT_VIEWS, v) ? (v as ReportViewId) : null
   } catch {
     return null
   }
 }
+
+// „Ergebnis aller Objekte ansehen“ (Abrechnung) öffnet „Ergebnis je Mieter“ mit allen Objekten; jeder andere Sprung fragt nach
+// dem gewählten Objekt
+const ALL_RESULTS = 'tenantResultsAll'
+const jumpFilter = (view: string): ReportFilter => (view === ALL_RESULTS ? { ...EMPTY_REPORT_FILTER, properties: { kind: 'all' } } : EMPTY_REPORT_FILTER)
 
 type Props = {
   units: readonly Unit[]
@@ -69,12 +75,12 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
   const jump = useViewJump('berichte')
   const jumpSeq = jump?.seq
   // Der gemeinsame Filter der Berichte (#1144); ein Sprung von außen fragt nach dem gewählten Objekt und setzt ihn zurück
-  const shared = useStoredReportFilter(jump !== null)
+  const shared = useStoredReportFilter(jump === null ? null : jumpFilter(jump.view))
   useEffect(() => {
     if (!jump) return
-    shared.setFilter(EMPTY_REPORT_FILTER)
+    shared.setFilter(jumpFilter(jump.view))
     if (Object.hasOwn(PAGE_VIEWS.berichte, jump.view)) {
-      const view = jump.view as ReportViewId
+      const view = jump.view === ALL_RESULTS ? 'tenantResults' : jump.view as ReportViewId
       setOpen(fitsStock(view) ? view : null, false)
       // Schon offen: Der Rahmen hängt nicht neu ein, also den Fokus selbst auf seinen Titel (Durchsicht N4)
       if (view === open && fitsStock(view)) document.querySelector<HTMLElement>('[data-report-title]')?.focus()
@@ -97,12 +103,14 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
   const sections = reportSections(stock, REPORTS.filter((e): e is ReportView => e.kind === 'report'))
   const links = reportSections(stock, REPORTS.filter((e): e is ReportLink => e.kind === 'link')).flatMap((s) => s.tiles)
   const View = open === null ? null : reportView(open)
-  // Die Kontextzeile folgt der Wahl im Bericht. „Ergebnis aller Objekte“ gilt nicht für das gewählte Objekt.
+  // Die Kontextzeile folgt der Wahl im Bericht
   const scope = open === null ? undefined : REPORT_SOURCES[open]
   const sel = open !== null && scope ? selectionOf(open, scope, shared, properties, property, period) : null
-  const place = open === 'tenantResultsAll' ? 'Alle Objekte' : sel && shared.filter.properties.kind !== 'current' ? placeText(shared.filter, sel.chosen) : undefined
+  const place = sel && shared.filter.properties.kind !== 'current' ? placeText(shared.filter, sel.chosen) : undefined
   // Ein Bericht nach Kalenderjahr sagt es immer, auch wo Kalender- und Abrechnungsjahr zusammenfallen (wie sein Feld)
-  const span = sel?.scope.counts === 'calendar' ? `Kalenderjahr ${sel.year}` : undefined
+  // Nach Abrechnungszeitraum: der der Seitenleiste, solange weder Objekt noch Jahr gewählt sind, sonst das Jahr, in dem er beginnt
+  const chosenPeriod = sel?.scope.counts === 'period' && (shared.filter.properties.kind !== 'current' || shared.filter.time.kind !== 'default')
+  const span = sel?.scope.counts === 'calendar' ? `Kalenderjahr ${sel.year}` : sel && chosenPeriod ? `Abrechnungsjahr ${sel.year}` : undefined
   return (
     <>
       {/* „Kosten je Wohnung“ zählt das Jahr der Zahlung wie die Steuer; die Kontextzeile nennt dann das Kalenderjahr (wie
@@ -163,13 +171,14 @@ function LinkButton({ entry, onNavigate }: { entry: ReportLink; onNavigate: Prop
 // Berichte, in denen wenigstens einer wirkt; wirkt dort nicht jeder, sagt es der Satz.
 function SetFilters({ filter, setFilter }: ReportFilterState) {
   const { properties } = useProperty()
-  const defaultYear = useOptionalPeriod()?.calendarYear ?? null
+  const period = useOptionalPeriod()
+  const defaultYear = period?.calendarYear ?? null
   const panel = useFilterPanel()
   const thisYear = Number(localToday().slice(0, 4))
   const marksOf = (f: typeof filter) => reportMarks(f, null, properties, thisYear, defaultYear)
   const marks = marksOf(filter)
   if (marks.length === 0) return null
-  const { views, every } = reportReach(filter, properties, thisYear, defaultYear)
+  const { views, every } = reportReach(filter, properties, thisYear, period)
   const titles = REPORTS.flatMap((e) => (e.kind === 'report' && views.includes(e.view) ? [`„${e.title}“`] : []))
   const change = (next: typeof filter) => {
     setFilter(next)
@@ -177,7 +186,7 @@ function SetFilters({ filter, setFilter }: ReportFilterState) {
   }
   return (
     <div className="grid gap-1 mb-3 no-print">
-      <p className="muted text-s m-0">{`Gesetzte Filter, sie gelten in ${titles.join(' und ')}${every ? '' : ', soweit sie dort passen'}:`}</p>
+      <p className="muted text-s m-0">{`Gesetzte Filter, sie gelten in ${andList(titles)}${every ? '' : ', soweit sie dort passen'}:`}</p>
       <FilterMarks panel={panel} marks={marks} value={toFilterValue(filter)} onReset={() => change(resetReportFilter(filter))} onChange={(v) => change(currentIfNone(fromFilterValue(filter, v)))} />
     </div>
   )

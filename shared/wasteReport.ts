@@ -2,10 +2,13 @@
 // Nur Typen, die Rechnung steht in server/src/wasteReport.ts, die Ansicht in client/src/wasteReportView.ts. Hier, weil die
 // Antwort der Route über die Leitung geht und beide Seiten dieselbe Gestalt lesen.
 
+import type { DaySpan } from './countWindow.ts'
+
 // Was eine Zelle zeigt: bewohnt laut Mietverhältnis, bewohnt ohne eingetragene Personenzahl (`personsMissing`, Durchsicht
-// S2), frei, selbst genutzt (gezählt oder abgeschaltet) oder am Zähltag keine Wohnung (Gewerbe, Stellplatz, Lager). Nur
+// S2), frei, selbst genutzt (gezählt oder abgeschaltet) oder am Zähltag keine Wohnung (Gewerbe, Stellplatz, Lager) oder
+// nicht gezählt (`outside`: vor dem Eigentumsübergang oder nach dem Archivieren). Nur
 // `occupied` und `self` zählen in die Summe.
-export type WasteCellStatus = 'occupied' | 'personsMissing' | 'vacant' | 'self' | 'selfExcluded' | 'notDwelling'
+export type WasteCellStatus = 'occupied' | 'personsMissing' | 'vacant' | 'self' | 'selfExcluded' | 'notDwelling' | 'outside'
 
 // `overlap`: Am Zähltag laufen zwei Mietverhältnisse der Einheit (`tenancyOverlaps`, Durchsicht S1); gezählt sind beide,
 // was meist ein Tippfehler beim Datum ist.
@@ -32,6 +35,10 @@ export type WasteGroup = {
   personMonths: number
 }
 
+// Je Monat, ob sein Zähltag zählt
+export const countedMonths = (r: Pick<WasteReport, 'days' | 'counted'>): boolean[] =>
+  Array.from({ length: 12 }, (_, i) => { const w = r.counted; const d = r.days[i] ?? ''; return w === undefined || (w !== null && d >= w.from && d <= w.to) })
+
 export type WasteReport = {
   propertyId: string
   propertyName: string
@@ -41,6 +48,8 @@ export type WasteReport = {
   includeSelf: boolean
   // die zwölf Zähltage als 'JJJJ-MM-TT'
   days: string[]
+  // Nur, wenn nicht alle zwölf Zähltage zählen: der gezählte Zeitraum, `null` ohne einen (dann auch keine Gruppen)
+  counted?: DaySpan | null
   groups: WasteGroup[]
   sums: number[]
   personMonths: number

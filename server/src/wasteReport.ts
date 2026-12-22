@@ -19,7 +19,10 @@
 //   trägt `overlap`; ein Mietverhältnis einer Wohnung ohne Personenzahl heißt `personsMissing` (nicht „bewohnt mit 0“); ein
 //   Mietverhältnis ohne Einzugsdatum zählt ab jedem Zähltag und steht im Vermerk. Den Eingang vergleicht `addressKey`
 //   nach `splitAddress` (Komma, Umbruch oder kein Trennzeichen vor der Postleitzahl sind derselbe Eingang).
+// - **Vor dem Eigentumsübergang und nach dem Archivieren** (#1144) zählt kein Monat (`countWindow`, wie der Leerstand, aber
+//   nicht nur bis heute): Zelle `outside`, weder „frei“ noch „keine Bewohner“. Ohne gezählten Monat keine Zeilen (`counted: null`).
 import type { Property, Tenancy, Unit } from '../../shared/types.ts'
+import { countWindow } from '../../shared/countWindow.ts'
 import type { WasteCell, WasteGroup, WasteReport, WasteRow } from '../../shared/wasteReport.ts'
 import { entranceOf, unitAddress } from '../../shared/landlord.ts'
 import { splitAddress } from '../../shared/invoiceAddress.ts'
@@ -27,7 +30,6 @@ import { roomName } from '../../shared/rooms.ts'
 import { tenancyOverlaps } from '../../shared/tenancyOverlap.ts'
 import { isNonResidential, kindAt } from '../../shared/unitKind.ts'
 import { usageAt } from '../../shared/unitUsage.ts'
-import { csvField, textField } from './taxReceipts.ts'
 
 export const WASTE_COUNT_DAY_DEFAULT = 1
 
@@ -63,7 +65,7 @@ const addressKey = (address: string): string => {
 const oneLine = (address: string): string => address.split(/\r?\n/).map((s) => s.trim()).filter((s) => s !== '').join(', ')
 
 export type WasteInput = {
-  property: Pick<Property, 'id' | 'name' | 'address'>
+  property: Pick<Property, 'id' | 'name' | 'address' | 'ownershipTransferOn' | 'archivedOn'>
   units: readonly Unit[]
   tenancies: readonly Tenancy[]
   year: number
@@ -74,17 +76,21 @@ export type WasteInput = {
 export function wasteReport(input: WasteInput): WasteReport {
   const { property, year, countDay, includeSelf } = input
   const days = countDays(year, countDay)
+  const window = countWindow(property, year, null)
+  const inside = days.map((d) => window !== null && d >= window.from && d <= window.to)
+  const counted = inside.every(Boolean) ? {} : { counted: inside.some(Boolean) ? window : null }
   const units = input.units.filter((u) => u.propertyId === property.id)
   const byId = new Map(units.map((u) => [u.id, u]))
   const parents = new Set(units.map((u) => u.parentUnitId).filter((id): id is string => typeof id === 'string' && byId.has(id)))
   const groups: WasteGroup[] = []
   const groupOf = new Map<string, WasteGroup>()
-  for (const u of units) {
+  for (const u of inside.some(Boolean) ? units : []) {
     if (parents.has(u.id)) continue
     const parent = u.parentUnitId ? byId.get(u.parentUnitId) : undefined
     const tenancies = input.tenancies.filter((t) => t.unitId === u.id)
     const overlaps = tenancyOverlaps(tenancies)
-    const cells: WasteCell[] = days.map((day) => {
+    const cells: WasteCell[] = days.map((day, i) => {
+      if (!inside[i]) return { persons: 0, status: 'outside' }
       if (isNonResidential(kindAt(u, day, parent))) return { persons: 0, status: 'notDwelling' }
       const living = tenancies.filter((t) => t.start <= day && (t.end === null || t.end >= day))
       if (living.length > 0) {
@@ -95,7 +101,7 @@ export function wasteReport(input: WasteInput): WasteReport {
       if (usageAt(u, day) === 'eigen') return includeSelf ? { persons: u.selfPersons ?? 0, status: 'self' } : { persons: 0, status: 'selfExcluded' }
       return { persons: 0, status: 'vacant' }
     })
-    if (cells.every((c) => c.status === 'notDwelling')) continue
+    if (cells.every((c) => c.status === 'notDwelling' || c.status === 'outside')) continue
     const row: WasteRow = {
       unitId: u.id, unitName: parent ? roomName(u, parent) : u.name, cells, personMonths: cells.reduce((n, c) => n + c.persons, 0),
       ...(tenancies.some((t) => t.start.trim() === '') ? { missingStart: true as const } : {}),
@@ -111,63 +117,16 @@ export function wasteReport(input: WasteInput): WasteReport {
     group.rows.push(row)
     cells.forEach((c, i) => {
       group.sums[i] = (group.sums[i] ?? 0) + c.persons
-      if (c.status === 'occupied' || c.status === 'personsMissing' || c.status === 'self' || c.status === 'selfExcluded') group.empty[i] = false
+      if (c.status !== 'vacant' && c.status !== 'notDwelling') group.empty[i] = false
     })
     group.personMonths += row.personMonths
   }
   const sums = Array.from({ length: 12 }, (_, i) => groups.reduce((n, g) => n + (g.sums[i] ?? 0), 0))
   return {
-    propertyId: property.id, propertyName: property.name, year, countDay, includeSelf, days, groups, sums,
+    propertyId: property.id, propertyName: property.name, year, countDay, includeSelf, days, ...counted, groups, sums,
     personMonths: groups.reduce((n, g) => n + g.personMonths, 0),
   }
 }
 
-// Durchsicht K5: „keine Bewohner“ statt „ganz leer“, denn ein vermieteter Laden ohne Bewohner ist nicht leer.
-// Monate als „MM.JJJJ“, zusammenhängende als Spanne („02.2025 bis 12.2025“), getrennt mit Komma.
-export function monthSpans(year: number, months: readonly boolean[]): string {
-  const out: string[] = []
-  let start = -1
-  for (let i = 0; i <= months.length; i++) {
-    if (i < months.length && months[i]) { if (start < 0) start = i; continue }
-    if (start < 0) continue
-    const from = `${pad(start + 1)}.${year}`
-    out.push(i - 1 === start ? from : `${from} bis ${pad(i)}.${year}`)
-    start = -1
-  }
-  return out.join(', ')
-}
-
-const NOTE_LABELS: Record<Exclude<WasteCell['status'], 'occupied'>, string> = {
-  personsMissing: 'Personenzahl fehlt',
-  vacant: 'frei',
-  self: 'selbst genutzt',
-  selfExcluded: 'selbst genutzt, nicht gezählt',
-  notDwelling: 'keine Wohnung',
-}
-
-export function rowNote(year: number, row: Pick<WasteRow, 'cells' | 'missingStart'>): string {
-  const notes = (Object.keys(NOTE_LABELS) as (keyof typeof NOTE_LABELS)[])
-    .map((status) => ({ status, spans: monthSpans(year, row.cells.map((c) => c.status === status)) }))
-    .filter((x) => x.spans !== '')
-    .map((x) => `${NOTE_LABELS[x.status]}: ${x.spans}`)
-  const overlap = monthSpans(year, row.cells.map((c) => c.overlap === true))
-  if (overlap !== '') notes.push(`Mietverhältnisse überschneiden sich: ${overlap}`)
-  if (row.missingStart) notes.push('Einzugsdatum fehlt')
-  return notes.join('; ')
-}
-
-// Die Datei für eine Tabellenkalkulation, wie die übrigen CSV-Dateien (taxReceipts.ts): BOM, Semikolon, CRLF, Textfelder
-// gegen Formeln entschärft. Je Einheit eine Zeile mit den Personen als Zahl und dem Vermerk, darunter je Eingang seine
-// Summe, am Ende die Summe gesamt.
-export function wasteReportCsv(r: WasteReport): string {
-  const head = ['Eingang', 'Einheit', ...r.days.map((d) => `${d.slice(5, 7)}.${r.year}`), 'Personenmonate', 'Vermerk']
-  const lines = [head.join(';')]
-  for (const g of r.groups) {
-    const where = textField(g.address)
-    for (const row of g.rows) lines.push([where, textField(row.unitName), ...row.cells.map((c) => String(c.persons)), String(row.personMonths), csvField(rowNote(r.year, row))].join(';'))
-    const empty = monthSpans(r.year, g.empty)
-    lines.push([where, 'Summe Eingang', ...g.sums.map(String), String(g.personMonths), empty === '' ? '' : csvField(`keine Bewohner: ${empty}`)].join(';'))
-  }
-  lines.push(['Alle Eingänge', 'Summe gesamt', ...r.sums.map(String), String(r.personMonths), ''].join(';'))
-  return `\ufeff${lines.join('\r\n')}\r\n`
-}
+// Die Datei steht in shared/, weil seit #1144 auch die Seite „Berichte“ sie schreibt
+export { wasteReportCsv } from '../../shared/wasteReportCsv.ts'

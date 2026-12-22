@@ -15,10 +15,10 @@
 //   Mietkonto), je Mietverhältnis nach `ledgerArrears` (shared/rentArrears.ts, dieselbe Regel wie das Cockpit). Der
 //   Stichtag ist der des Mietkontos (`asOf`, heute), nicht genau der 31.12.; die Texte nennen ihn (Durchsicht C1).
 import type { Property, RentLedger, Tenancy, Unit } from '../../shared/types.ts'
+import { countWindow } from '../../shared/countWindow.ts'
 import { rentIn, statesOnGrouped, tenanciesByUnit, unitTree } from '../../shared/occupancy.ts'
-import { elsewhereArrearsNote, ledgerArrears } from '../../shared/rentArrears.ts'
-import { dayText, spansText, tenthsText, type VacancyBasis, type VacancyReport, type VacancySpan, type VacancyUnit } from '../../shared/vacancy.ts'
-import { csvField, euro, textField } from './taxReceipts.ts'
+import { ledgerArrears } from '../../shared/rentArrears.ts'
+import type { VacancyBasis, VacancyReport, VacancySpan, VacancyUnit } from '../../shared/vacancy.ts'
 
 const MS_DAY = 86400000
 const dayNumber = (iso: string): number => Math.round(Date.parse(`${iso}T00:00:00Z`) / MS_DAY)
@@ -29,20 +29,7 @@ const daysInMonth = (month: string): number => {
 }
 export const daysInYear = (year: number): number => dayNumber(`${year + 1}-01-01`) - dayNumber(`${year}-01-01`)
 
-const validDay = (d: string | null | undefined): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && isoOf(dayNumber(d)) === d
-
-// Der gezählte Zeitraum eines Jahres: im laufenden Jahr bis heute, ab dem Eigentumsübergang (Anlage V, Z. 7), bis vor den
-// Übergang beim Archivieren (`archivedOn`, Nutzen und Lasten gehen an diesem Tag über). `null`, wenn kein Tag zählt.
-export function countWindow(property: Pick<Property, 'ownershipTransferOn' | 'archivedOn'>, year: number, today: string): VacancySpan | null {
-  let from = `${year}-01-01`
-  let to = `${year}-12-31`
-  if (today < to) to = today
-  const owned = property.ownershipTransferOn
-  if (validDay(owned) && owned > from) from = owned
-  const gone = property.archivedOn
-  if (validDay(gone) && gone <= to) to = isoOf(dayNumber(gone) - 1)
-  return from <= to ? { from, to } : null
-}
+export { countWindow }
 
 type Basis = VacancyBasis & { key: string }
 
@@ -154,30 +141,5 @@ export function vacancyReport(input: VacancyInput): VacancyReport {
   }
 }
 
-// Die Datei zur Tabelle des Fensters: BOM, Semikolon, CRLF, deutsche Euro, Formelschutz wie „Kosten je Wohnung“. Je Einheit
-// eine Zeile „Leerstand“, je Mietverhältnis mit Rückstand eine Zeile „Rückstand“, am Ende „Summe“. Die Kopfzeile fällt ab
-// 1.0 unter die Zusage (#447, export-zusage.test.ts).
-export const VACANCY_CSV_HEADER = 'Jahr;Objekt;Art;Einheit;Mieter;Leerstand (Tage);Leerstand (Monate);Zeiträume;Zuletzt vereinbarte Kaltmiete (EUR);Entgangene Kaltmiete, Schätzung (EUR);Mietrückstand laut Mietkonto (EUR);Hinweis'
-
-export function vacancyCsv(r: VacancyReport): string {
-  const head = [String(r.year), textField(r.propertyName)]
-  const lines = r.units.map((u) => {
-    const notes = [
-      u.room ? `Zimmer von ${r.units.find((x) => x.unitId === u.parentId)?.name ?? ''}` : '',
-      u.withoutBasisDays > 0 ? `${u.withoutBasisDays} Tage ohne vereinbarte Miete, nicht geschätzt` : '',
-      u.coveredByFlatDays > 0 ? `${u.coveredByFlatDays} Tage mit der Wohnung geschätzt` : '',
-      u.bases.some((b) => b.inclusive) ? 'Schätzung mit Inklusivmiete (Nebenkosten eingeschlossen)' : '',
-    ].filter((x) => x !== '').join('; ')
-    return [
-      ...head, 'Leerstand', textField(u.name), '', String(u.vacantDays), tenthsText(u.vacantMonthsTenths), csvField(spansText(u.spans)),
-      csvField(u.bases.map((b) => euro(b.cents)).join(' / ')), euro(u.lostRentCents), '', textField(notes),
-    ].join(';')
-  })
-  const arrears = r.arrears.map((a) => [
-    ...head, 'Rückstand', textField(a.unitName), textField(a.tenantName), '', '', '', '', '', euro(a.cents),
-    textField(a.movedOut ? `ausgezogen am ${dayText(a.movedOut)}` : ''),
-  ].join(';'))
-  const sum = [...head, 'Summe', '', '', '', '', '', '', euro(r.totals.lostRentCents), r.arrearsError ? '' : euro(r.totals.arrearsCents),
-    textField(r.arrearsError ? `Mietkonto nicht berechnet: ${r.arrearsError}` : `Rückstand laut Mietkonto ${r.year}, Stand ${dayText(r.arrearsAsOf)}${r.rentElsewhere ? `. ${elsewhereArrearsNote()}` : ''}`)].join(';')
-  return `\ufeff${[VACANCY_CSV_HEADER, ...lines, ...arrears, sum].join('\r\n')}\r\n`
-}
+// Die Datei steht in shared/, weil seit #1144 auch die Seite „Berichte“ sie schreibt
+export { VACANCY_CSV_HEADER, vacancyCsv } from '../../shared/vacancyCsv.ts'

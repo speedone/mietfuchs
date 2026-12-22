@@ -197,3 +197,25 @@ test('Durchsicht K3: Dateiname mit dem Objekt, ohne Schrägstrich und Sonderzeic
   assert.equal(wasteReportFilename('Lindenstraße 3', 2025), 'muellmeldung-Lindenstraße-3-2025.csv')
   assert.equal(wasteReportFilename('///', 2025), 'muellmeldung-objekt-2025.csv')
 })
+
+// Durchsicht #1144 M1: dieselbe Regel wie der Leerstand (`countWindow`), aber ohne „bis heute“, gemeldet wird auch das nächste Jahr
+test('Eigentumsübergang: Monate davor und nach dem Archivieren sind nicht „frei“ und zählen nicht; ohne gezählten Tag keine Liste', () => {
+  const units = [unit('EG')]
+  const lived = [tenancy('Becker', 'EG', '2020-01-01', null, [{ from: '2020-01-01', persons: 2 }])]
+  const at = (over: Partial<Property>, year: number, day = 1) => wasteReport({ property: { ...property, ...over }, units, tenancies: lived, year, countDay: day, includeSelf: true })
+  const sold = at({ archivedOn: '2024-07-01' }, 2024)
+  assert.deepEqual(sold.counted, { from: '2024-01-01', to: '2024-06-30' })
+  assert.deepEqual(sold.groups[0]?.rows[0]?.cells.map((c) => c.status), [...Array<string>(6).fill('occupied'), ...Array<string>(6).fill('outside')])
+  assert.deepEqual([sold.groups[0]?.personMonths, sold.personMonths, sold.groups[0]?.empty.some(Boolean)], [12, 12, false])
+  const csv = wasteReportCsv(sold).split('\r\n')
+  assert.match(csv[1] ?? '', /;EG;2;2;2;2;2;2;;;;;;;12;"?nicht gezählt \(vor dem Eigentumsübergang oder nach dem Archivieren\): 07\.2024 bis 12\.2024/)
+  assert.match(csv[3] ?? '', /;Summe gesamt;2;2;2;2;2;2;;;;;;;12;/)
+
+  const after = at({ archivedOn: '2024-07-01' }, 2025)
+  assert.deepEqual([after.counted, after.groups, after.personMonths], [null, [], 0])
+  assert.match(wasteReportCsv(after).split('\r\n')[1] ?? '', /^Alle Eingänge;Summe gesamt;;;;;;;;;;;;;;.*nicht gezählt/)
+  assert.deepEqual(at({ ownershipTransferOn: '2025-07-10' }, 2025).groups[0]?.sums, [0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2])
+  assert.deepEqual(at({ ownershipTransferOn: '2025-07-10' }, 2025, 15).groups[0]?.sums, [0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2])
+  assert.equal('counted' in at({}, 2099), false, 'ganzes Jahr: keine Angabe, auch in der Zukunft')
+  assert.equal('counted' in at({ archivedOn: '2025-12-15' }, 2025), false, 'alle zwölf Zähltage liegen davor')
+})
