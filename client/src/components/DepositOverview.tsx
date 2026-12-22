@@ -13,7 +13,7 @@ import { useProperty, withProperty } from '../property'
 import { isArchived } from '../../../shared/archive.ts'
 import type { DepositEntry, DepositStatementInfo, Property, Settings, Tenancy, Unit } from '../types'
 import DepositDrawer from './DepositDrawer'
-import { useLoad } from '../useLoad'
+import { isFresh, useLoad } from '../useLoad'
 import DisclosureButton from './DisclosureButton'
 import EmptyState from './EmptyState'
 import Field from './Field'
@@ -21,6 +21,9 @@ import InfoTip from './InfoTip'
 import LoadGate from './LoadGate'
 import { NoticeBox } from './Notice'
 import Table from './Table'
+import TableTools, { groupedRows, SortHeader } from './TableTools'
+import { depositKey, depositSum, depositTableRows, depositTableSpec, type DepositTableRow } from '../depositTable'
+import { useTableView, type TableView } from '../useTableView'
 import { useSwitchTo } from '../period'
 import type { JumpTarget } from '../focus'
 import { TENANCIES_TARGET } from '../jumpTargets'
@@ -62,7 +65,7 @@ function MissingDeposits({ part, onOpen }: { part: Part; onOpen?: (propertyId: s
   )
 }
 
-function DepositTable({ part, onOpen, onTenancies }: { part: Part; onOpen?: (propertyId: string, tenancyId: string) => void; onTenancies?: (propertyId: string) => void }) {
+function DepositTable({ part, view, onOpen, onTenancies }: { part: Part; view: TableView<DepositTableRow>; onOpen?: (propertyId: string, tenancyId: string) => void; onTenancies?: (propertyId: string) => void }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   if (part.error !== null) return <NoticeBox level="error" action={`Nicht geladen: ${part.error}`} />
   if (part.rows.length === 0 || part.totals === null) {
@@ -76,24 +79,38 @@ function DepositTable({ part, onOpen, onTenancies }: { part: Part; onOpen?: (pro
     )
   }
   const totals = part.totals
+  // Eingegrenzt nennt der Fuß die Summe dessen, was dasteht; der Satz darunter gilt weiter dem ganzen Objekt.
+  const own = view.rows.filter((r) => r.partId === part.id)
+  const narrowed = view.result.narrowed
+  const visible = own.filter((r) => view.isShown(depositKey(r)))
+  const foot = narrowed ? {
+    receivedCents: depositSum(visible, (r) => r.receivedCents), interestCents: depositSum(visible, (r) => r.interestCents),
+    outCents: depositSum(visible, (r) => r.outCents), balanceCents: depositSum(visible, (r) => r.balanceCents), agreedOpenCents: 0,
+  } : totals
   const toggle = (id: string) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
   return (
     <>
       <Table aria-label={`Kautionen, ${part.name}`} className="stacked">
         <thead>
           <tr>
-            <th>Mieter</th><th>Vereinbart</th><th className="num">Eingegangen</th><th className="num">Erträge</th>
-            <th className="num">Verrechnet oder ausgezahlt</th><th className="num">Stand</th><th>Status</th><th><span className="sr-only">Aktionen</span></th>
+            <SortHeader view={view} column="tenant">Mieter</SortHeader>
+            <SortHeader view={view} column="agreed">Vereinbart</SortHeader>
+            <th className="num">Eingegangen</th>
+            <th className="num">Erträge</th>
+            <th className="num">Verrechnet oder ausgezahlt</th>
+            <SortHeader view={view} column="balance" className="num">Stand</SortHeader>
+            <SortHeader view={view} column="status">Status</SortHeader>
+            <th><span className="sr-only">Aktionen</span></th>
           </tr>
         </thead>
         <tbody>
-          {part.rows.map((r) => {
+          {groupedRows(view, 8, (r) => {
             const shown = open.has(r.tenancyId)
             const detailId = `kautionen-${part.id}-${r.tenancyId}`
             const nameId = `${detailId}-name`
             return (
               <Fragment key={r.tenancyId}>
-                <tr>
+                <tr {...view.rowProps(depositKey(r))}>
                   <td data-label="Mieter">
                     <span id={nameId}>{r.tenantName}</span>
                     <div className="muted cell-sub">{r.unitName}{r.unitName && ', '}{r.period}</div>
@@ -124,7 +141,7 @@ function DepositTable({ part, onOpen, onTenancies }: { part: Part; onOpen?: (pro
                   </td>
                 </tr>
                 {shown && (
-                  <tr id={detailId} className="row-notices">
+                  <tr id={detailId} {...view.rowProps(depositKey(r), 'row-notices')}>
                     <td colSpan={8}>
                       <Table aria-label={`Kautionsbuchungen von ${r.tenantName}`} className="stacked">
                         <thead><tr><th>Datum</th><th>Art</th><th className="num">Betrag</th><th>Notiz</th></tr></thead>
@@ -144,16 +161,16 @@ function DepositTable({ part, onOpen, onTenancies }: { part: Part; onOpen?: (pro
                 )}
               </Fragment>
             )
-          })}
+          }, own)}
         </tbody>
         <tfoot>
           <tr>
-            <td data-label="Mieter"><strong>Summe</strong> <span className="muted">laut Buchungen</span></td>
-            <td data-label="Vereinbart">{totals.agreedOpenCents > 0 && <><span className="muted">laufend:</span> {money(totals.agreedOpenCents)}</>}</td>
-            <td data-label="Eingegangen" className="num">{money(totals.receivedCents)}</td>
-            <td data-label="Erträge" className="num">{money(totals.interestCents)}</td>
-            <td data-label="Verrechnet oder ausgezahlt" className="num">{money(totals.outCents)}</td>
-            <td data-label="Stand laut Buchungen" className="num"><strong>{money(totals.balanceCents)}</strong></td>
+            <td data-label="Mieter"><strong>{narrowed ? 'Summe der gezeigten' : 'Summe'}</strong> <span className="muted">laut Buchungen</span></td>
+            <td data-label="Vereinbart">{foot.agreedOpenCents > 0 && <><span className="muted">laufend:</span> {money(foot.agreedOpenCents)}</>}</td>
+            <td data-label="Eingegangen" className="num">{money(foot.receivedCents)}</td>
+            <td data-label="Erträge" className="num">{money(foot.interestCents)}</td>
+            <td data-label="Verrechnet oder ausgezahlt" className="num">{money(foot.outCents)}</td>
+            <td data-label="Stand laut Buchungen" className="num"><strong>{money(foot.balanceCents)}</strong></td>
             <td colSpan={2} />
           </tr>
         </tfoot>
@@ -192,6 +209,8 @@ export default function DepositOverview({ scope, onScopeChange, onNavigate, sett
     void api<DepositStatementInfo[]>(withProperty('/api/deposit-entries/statements', propertyId)).then(setInfo, () => setInfo([]))
   }
   const open = (propertyId: string, tenancyId: string) => {
+    // Nach dem Buchen passt die Zeile vielleicht nicht mehr zum Filter; der Fokus kommt zu ihr zurück.
+    view.pin(depositKey({ partId: propertyId, tenancyId }))
     setInfo([])
     setEditing({ partId: propertyId, tenancyId })
     loadInfo(propertyId)
@@ -230,6 +249,18 @@ export default function DepositOverview({ scope, onScopeChange, onNavigate, sett
   const { state, retry, reload } = useLoad(load)
   // Als Reiter des Mietkontos: eine im Kontoauszug gebuchte Kaution steht beim Zurückkommen da (Durchsicht Schritt 4, M1)
   useTabRevisit(() => reload().catch(() => {}))
+  // Eine Werkzeugzeile über alle gezeigten Objekte (#1139); das Blatt hat je Objekt einen Teil.
+  const rows = useMemo(() => depositTableRows(parts), [parts])
+  const spec = useMemo(() => depositTableSpec(parts), [parts])
+  const view = useTableView({ id: 'kautionen', rows, spec })
+  const hits = new Set(view.rows.filter((r) => view.isShown(depositKey(r))).map((r) => r.partId))
+  const failed = parts.filter((p) => p.error !== null).map((p) => p.name)
+  const missing = parts.reduce((n, p) => n + p.withoutDeposit.length, 0)
+  const leftOut = [
+    failed.length > 0 && `nicht geladen: ${failed.join(', ')}`,
+    missing > 0 && `${missing} ${missing === 1 ? 'Mietverhältnis' : 'Mietverhältnisse'} ohne eingetragene Kaution`,
+  ].filter(Boolean).join('; ')
+  const wait = !isFresh(state) || (state.phase === 'ready' && state.loading) ? 'Drucken und CSV gibt es, sobald die Kautionen geladen sind.' : null
   const editPart = editing ? parts.find((p) => p.id === editing.partId) : undefined
   const editTenancy = editing ? editPart?.tenancies.find((t) => t.id === editing.tenancyId) : undefined
   return (
@@ -255,12 +286,22 @@ export default function DepositOverview({ scope, onScopeChange, onNavigate, sett
       </p>
       <LoadGate state={state} retry={retry} what="die Kautionen">
         {parts.length === 0 && <p className="muted">Noch keine Mietverhältnisse.</p>}
-        {parts.map((p) => (
-          <section key={p.id} aria-label={p.name} className="card mb-4">
-            {shown === 'all' && <h2>{p.name}</h2>}
-            <DepositTable part={p} onOpen={open} onTenancies={toTenancies} />
-          </section>
-        ))}
+        <TableTools view={view} noun={{ one: 'Kaution', many: 'Kautionen', none: 'Keine Kaution' }} searchIn="Mieter, Wohnung, Betrag"
+          list={{
+            title: 'Kautionen', wait, leftOut: leftOut || null, ...(shown === 'all' ? { place: 'Alle Objekte' } : {}),
+            sections: parts.map((p) => ({ title: shown === 'all' ? p.name : null, rows: view.rows.filter((r) => r.partId === p.id) })),
+          }} />
+        {/* Wer keine eingetragene Kaution hat, steht in keiner Zeile, also auch in keinem Filter: Der Hinweis bleibt stehen. */}
+        {parts.map((p) => {
+          const whole = !view.result.narrowed || p.error !== null || hits.has(p.id)
+          if (!whole && p.withoutDeposit.length === 0) return null
+          return (
+            <section key={p.id} aria-label={p.name} className="card mb-4">
+              {shown === 'all' && <h2>{p.name}</h2>}
+              {whole ? <DepositTable part={p} view={view} onOpen={open} onTenancies={toTenancies} /> : <MissingDeposits part={p} onOpen={open} />}
+            </section>
+          )
+        })}
       </LoadGate>
       {editPart && editTenancy && (
         <DepositDrawer key={editTenancy.id} tenancy={editTenancy} entries={editPart.entries.filter((e) => e.tenancyId === editTenancy.id)}

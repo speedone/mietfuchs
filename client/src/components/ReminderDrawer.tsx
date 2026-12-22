@@ -25,7 +25,8 @@ export default function ReminderDrawer({ propertyId, reminder, units, equipment,
   units: readonly Unit[]
   equipment: readonly Equipment[]
   multipleProperties: boolean
-  onSaved: () => void
+  // Mit der Kennung des Gespeicherten; nach dem Löschen ohne
+  onSaved: (id?: string) => void
   onClose: () => void
   // Nach einer Ablehnung, weil ein anderes Fenster gespeichert hat: Die Seite lädt ihre Liste neu.
   onStale?: () => void
@@ -51,9 +52,9 @@ export default function ReminderDrawer({ propertyId, reminder, units, equipment,
       return
     }
     try {
-      await api(withProperty(path, propertyId), { method: creating ? 'POST' : 'PUT', body: JSON.stringify(creating ? result.body : { ...result.body, ...ifUnchanged(seen.current) }) })
+      const saved = await api<CustomReminder>(withProperty(path, propertyId), { method: creating ? 'POST' : 'PUT', body: JSON.stringify(creating ? result.body : { ...result.body, ...ifUnchanged(seen.current) }) })
       toast(creating ? `Termin „${result.body.title}“ angelegt.` : `Termin „${result.body.title}“ gespeichert.`)
-      onSaved()
+      onSaved(saved.id)
     } catch (e) {
       errors.show(staleText(e, seen.current, REMINDER_STALE_FIELDS) ?? errorText(e))
       if (isStale(e)) onStale?.()
@@ -66,7 +67,7 @@ export default function ReminderDrawer({ propertyId, reminder, units, equipment,
       // Mit dem gesehenen Stand, sonst rückte ein zweiter Tab den Termin ein zweites Mal weiter (Durchsicht K5).
       const next = await api<CustomReminder>(withProperty(`${path}/done`, propertyId), { method: 'POST', body: JSON.stringify(ifUnchanged(seen.current)) })
       toast(next.doneOn ? `„${reminder.title}“ erledigt.` : `„${reminder.title}“ erledigt, nächster Termin am ${next.dueOn.split('-').reverse().join('.')}.`)
-      onSaved()
+      onSaved(next.id)
     } catch (e) {
       errors.show(staleText(e, seen.current, REMINDER_STALE_FIELDS) ?? errorText(e))
       if (isStale(e)) onStale?.()

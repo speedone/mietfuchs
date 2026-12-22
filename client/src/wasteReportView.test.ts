@@ -88,5 +88,5 @@ test('Blatt über mehrere Objekte: je Objekt eine neue Seite mit seinem Namen im
   expect(sheet.notes).toEqual(expect.arrayContaining(['Ohne Wohnung und deshalb nicht dabei: Garagen.']))
   expect(sheet.sections?.[0]?.groups[0]?.rows[0]?.slice(6, 9)).toEqual(['2', '-', '-'])
   expect(sheet.sections?.[0]?.groups[0]?.foot?.slice(6, 9)).toEqual(['2', '-', '-'])
-  expect(sheet.sections?.[0]?.note).toBe('Gezählt ist nur vom 01.01.2025 bis 30.06.2025 (Eigentumsübergang oder Archivierung).')
+  expect(sheet.sections?.[0]?.notes?.[0]).toBe('Gezählt ist nur vom 01.01.2025 bis 30.06.2025 (Eigentumsübergang oder Archivierung).')
 })

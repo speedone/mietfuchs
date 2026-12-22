@@ -8,7 +8,7 @@
 // Voreinstellung vor; „Alle öffnen“/„Alle schließen“ setzt jede Karte. Ein Sprung auf ein Mietverhältnis (Abrechnung,
 // Cockpit) öffnet es. Gedruckt wird alles (die Seite blendet nur am Bildschirm aus).
 import { fmtEuro } from './api'
-import { closingLines, dueLine, notDemandableNotes, ownSollCents, rentElsewhereText } from './ledgerView'
+import { closingLines, dueLine, notDemandableNotes, fullyElsewhere, ownSollCents, rentElsewhereText } from './ledgerView'
 import type { RentLedgerRow } from './types'
 
 export type FoldChoice = 'open' | 'closed'
@@ -27,7 +27,7 @@ export function needsAttention(row: RentLedgerRow, asOf: string | undefined): bo
 export function foldSummary(row: RentLedgerRow, year: number): string {
   const stand = closingLines(row, year)[0]
   const elsewhere = rentElsewhereText(row, year)
-  if (elsewhere !== null && ownSollCents(row) === 0 && row.paidYearCents === 0 && row.closingBalanceCents === 0) return elsewhere
+  if (elsewhere !== null && fullyElsewhere(row)) return elsewhere
   return `Soll ${fmtEuro(ownSollCents(row))} · gezahlt ${fmtEuro(row.paidYearCents)} · Stand 31.12.${year}: ${fmtEuro(stand?.cents ?? row.closingBalanceCents)}${elsewhere === null ? '' : `. ${elsewhere}`}`
 }
 

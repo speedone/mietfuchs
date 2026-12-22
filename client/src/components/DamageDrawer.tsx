@@ -41,7 +41,8 @@ export default function DamageDrawer({ propertyId, damage, kind = null, place, u
   // Die Arbeiten zu diesem Schaden: Liste im Fenster (Entwurf 10.4) und Zahl für die Löschfrage
   works: readonly Pick<WorkEntry, 'id' | 'kind' | 'doneOn' | 'contractor'>[]
   today: string
-  onSaved: () => void
+  // Mit der Kennung des Gespeicherten; nach dem Löschen ohne
+  onSaved: (id?: string) => void
   onClose: () => void
   onStale?: () => void
   // Sprung ins Fenster „Kaution“ des Mietverhältnisses
@@ -97,14 +98,16 @@ export default function DamageDrawer({ propertyId, damage, kind = null, place, u
   }
 
   async function submit() {
-    if (await store()) onSaved()
+    const saved = await store()
+    if (saved) onSaved(saved.id)
   }
 
   // In eine Arbeit wechseln: unverändert sofort, sonst erst speichern; ein gescheitertes Speichern bleibt im Fenster.
   async function toWork(go: () => void) {
     if (changed) {
-      if (!(await store())) return
-      onSaved()
+      const saved = await store()
+      if (!saved) return
+      onSaved(saved.id)
     }
     go()
   }

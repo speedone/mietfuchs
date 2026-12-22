@@ -96,7 +96,7 @@ test('ein Filter nennt, was er weglässt; das Zimmer nennt seine Wohnung auch da
   const v = vacancyView([A], filter({ filters: ['usage:stellplatz'] }), 'none')
   expect(v.blocks[0]?.units.map((u) => u.name)).toEqual(['Garage'])
   expect(plain(hiddenVacancyText(v))).toBe('Nicht enthalten: 3 Einheiten (entgangene Kaltmiete 3.600,00 €) und 1 Mietrückstand (650,00 €).')
-  expect(plain(vacancyPrint(v, []).sections?.[0]?.note)).toMatch(/^Nicht enthalten: 3 Einheiten/)
+  expect(plain(vacancyPrint(v, []).sections?.[0]?.notes?.[0])).toMatch(/^Nicht enthalten: 3 Einheiten/)
   const small = { ...A, units: new Map([...A.units].map(([id, f]) => [id, { ...f, areaM2: id === 'z' ? 15 : 80 }])) }
   const rooms = vacancyView([small], filter({ ranges: { area: { from: '', to: '20' } } }), 'none')
   expect(rooms.blocks[0]?.units.map((u) => [u.name, u.note])).toEqual([['Zimmer 1', 'Zimmer von WG. 90 Tage mit der Miete der Wohnung geschätzt']])

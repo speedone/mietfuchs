@@ -18,6 +18,9 @@ import EmptyState from '../components/EmptyState'
 import { NoticeBox } from '../components/Notice'
 import PageHeader from '../components/PageHeader'
 import Table from '../components/Table'
+import TableTools, { groupedRows, SortHeader } from '../components/TableTools'
+import { asideText, bankDoneSpec, bankPartyText } from '../bankTable'
+import { useTableView } from '../useTableView'
 import { useConfirm, useToast } from '../components/feedback'
 import { useOpenForm } from '../property'
 import Term from '../components/Term'
@@ -32,6 +35,8 @@ export function BankSubtitle() {
 }
 
 // Als Reiter des Mietkontos (#991, Schritt 4) stellt der Seitenkopf nur seinen Knopf in den Kopf der Seite (TabActions.tsx).
+const NO_ROWS: BankTransactionView[] = []
+
 export default function Kontoauszug() {
   const confirm = useConfirm()
   const toast = useToast()
@@ -45,6 +50,7 @@ export default function Kontoauszug() {
   const [rows, setRows] = useState<BankRow[]>([])
   const [done, setDone] = useState<BankTransactionView[] | null>(null)
   const [showDone, setShowDone] = useState(false)
+  const doneView = useTableView({ id: 'umsaetze', rows: done ?? NO_ROWS, spec: bankDoneSpec })
   const [problems, setProblems] = useState<Record<string, string>>({})
   const [bookError, setBookError] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -79,7 +85,8 @@ export default function Kontoauszug() {
   useTabRevisit(load)
   const loadDone = useCallback(async () => {
     try {
-      setDone(await api<BankTransactionView[]>('/api/bank/transactions?state=done'))
+      // Der Server nennt den ältesten zuerst (Reihenfolge der Tilgung); hier der jüngste, wie die Gruppen nach Monat
+      setDone((await api<BankTransactionView[]>('/api/bank/transactions?state=done')).reverse())
     } catch (e) {
       toast(errorText(e), 'error')
     }
@@ -213,14 +220,25 @@ export default function Kontoauszug() {
           {showDone && (
             <div id="bank-done">
               {done === null ? <p className="muted">Wird geladen …</p> : done.length === 0 ? <p>Noch keine erledigten Umsätze.</p> : (
+                <>
+                <TableTools view={doneView} noun={{ one: 'Umsatz', many: 'Umsätze', of: 'Umsätzen', none: 'Kein Umsatz' }} searchIn="Gegenseite, Zweck, Datum, Betrag" list={{ title: 'Erledigte Umsätze', place: 'Alle Objekte', wait: busy ? 'Drucken und CSV gibt es, sobald die Umsätze geladen sind.' : null }} />
+                <div hidden={doneView.noMatch}>
                 <Table className="stacked" aria-label="Erledigte Umsätze">
-                  <thead><tr><th>Datum</th><th className="num">Betrag</th><th>Gegenseite</th><th>Zweck</th><th>Erledigt durch</th></tr></thead>
+                  <thead>
+                    <tr>
+                      <SortHeader view={doneView} column="date">Datum</SortHeader>
+                      <SortHeader view={doneView} column="amount" className="num">Betrag</SortHeader>
+                      <SortHeader view={doneView} column="party">Gegenseite</SortHeader>
+                      <SortHeader view={doneView} column="purpose">Zweck</SortHeader>
+                      <th>Erledigt durch</th>
+                    </tr>
+                  </thead>
                   <tbody>
-                    {done.map((tx) => (
-                      <tr key={tx.id}>
+                    {groupedRows(doneView, 5, (tx) => (
+                      <tr key={tx.id} {...doneView.rowProps(tx.id)}>
                         <td data-label="Datum">{fmtDate(tx.bookingDate)}</td>
                         <td data-label="Betrag" className="num">{fmtEuro(tx.amountCents)}</td>
-                        <td data-label="Gegenseite">{tx.counterpartyName ?? tx.counterpartyIban ?? ''}</td>
+                        <td data-label="Gegenseite">{bankPartyText(tx)}</td>
                         <td data-label="Zweck">{tx.purpose}</td>
                         <td data-label="Erledigt durch">
                           {/* Beiseitegelegt mit Teilzuordnung (#644): beides steht da, die Zuordnung und der Rest. */}
@@ -232,7 +250,7 @@ export default function Kontoauszug() {
                           ))}
                           {tx.setAside !== null && (
                             <div className="flex flex-wrap items-baseline gap-2">
-                              {tx.links.length > 0 && <span>{`Rest ${fmtEuro(tx.amountCents - tx.links.reduce((a, l) => a + l.cents, 0))} beiseitegelegt`}</span>}
+                              <span>{asideText(tx)}</span>
                               <button type="button" className="btn small secondary" onClick={() => void restore(tx)}>Zurückholen<span className="sr-only">{` ${fmtDate(tx.bookingDate)}`}</span></button>
                             </div>
                           )}
@@ -241,6 +259,8 @@ export default function Kontoauszug() {
                     ))}
                   </tbody>
                 </Table>
+                </div>
+                </>
               )}
             </div>
           )}

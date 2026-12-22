@@ -389,3 +389,22 @@ test('„Weitere anzeigen“ statt „Ältere anzeigen“, wenn sortiert ist', a
   expect(await screen.findByRole('button', { name: 'Weitere anzeigen (5)' })).toBeTruthy()
   expect(screen.queryByRole('button', { name: /^Ältere anzeigen/ })).toBeNull()
 })
+
+test('Gruppiert nennt der Kopf alle Belege der Gruppe, nicht nur die ersten 20, und der Knopf heißt „Weitere anzeigen“', async () => {
+  uploads = Array.from({ length: 25 }, (_, i) => up(`s${String(i + 1).padStart(2, '0')}`))
+  localStorage.setItem('mietfuchs.tabelle.eingang', JSON.stringify({ v: 1, sort: null, filters: [], group: 'type' }))
+  renderInbox()
+  expect(await screen.findByRole('button', { name: 'Weitere anzeigen (5)' })).toBeTruthy()
+  expect([...document.querySelectorAll('.card-group')].map((h) => h.textContent)).toEqual(['PDF (25)'])
+  expect(document.querySelectorAll('li.receipt-card')).toHaveLength(20)
+})
+
+test('Hebt die Suche eine Auswahl auf, sagt es ein Satz neben „Alle auswählen“', async () => {
+  uploads = Array.from({ length: 12 }, (_, i) => up(`s${String(i + 1).padStart(2, '0')}`))
+  renderInbox()
+  const pick = async (n: string) => fireEvent.click(await screen.findByRole('checkbox', { name: new RegExp(`^${n}.* auswählen`) }))
+  await pick('s01')
+  await pick('s02')
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 's01' } })
+  expect(await screen.findByText(/1 ausgewählter Beleg passt nicht zu Suche oder Filter und ist nicht mehr ausgewählt/)).toBeTruthy()
+})

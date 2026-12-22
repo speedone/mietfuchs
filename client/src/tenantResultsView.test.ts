@@ -97,7 +97,7 @@ describe('was fehlt, steht da', () => {
     expect(plain(hiddenResultsText(v))).toBe('Nicht enthalten: 1 Abrechnung (Guthaben 0,00 €, Nachzahlungen 120,00 €) und 2 Mietverhältnisse ohne Ergebnis.')
     expect(v.blocks.map((b) => b.title)).toEqual(['Haus A'])
     // auf dem Blatt ebenso
-    expect(plain(resultsPrint(v, []).sections?.[0]?.note)).toMatch(/^Nicht enthalten: 1 Abrechnung/)
+    expect(plain(resultsPrint(v, []).sections?.[0]?.notes?.[0])).toMatch(/^Nicht enthalten: 1 Abrechnung/)
   })
   test('ein Mietverhältnis, das es nicht mehr gibt, fällt mit einem Filter auf die Einheit weg und steht unter „Nicht enthalten“', () => {
     const v = resultsView([{ ...A, tenancies: new Map() }], filter({ filters: ['usage:wohnung'] }), 'none', 2025)

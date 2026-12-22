@@ -1,7 +1,9 @@
 // Sortierung, Suche und Filter der Belege „Ohne Position“ im Eingang (#1051, Schritt 3) über den Baustein der Tabellen.
 import { expect, test } from 'vitest'
 import { applyTable, EMPTY_TABLE_STATE } from './tableView'
-import { inboxTableSpec } from './inboxTable'
+import { inboxListSpec, inboxTableSpec } from './inboxTable'
+import { listCsv } from './listExport'
+import { groupTable } from './tableView'
 import type { ReceiptCard } from './receipts'
 import type { UploadInfo } from '../../shared/types.ts'
 
@@ -25,7 +27,7 @@ test('Sortieren nach Name, Tag der Ablage und Rechnungsdatum; ohne Rechnungsdatu
   expect(shownFiles({ sort: { column: 'name', dir: 'asc' } })).toEqual(['b', 'a', 'c'])
   expect(shownFiles({ sort: { column: 'uploaded', dir: 'asc' } })).toEqual(['c', 'a', 'b'])
   expect(shownFiles({ sort: { column: 'invoiceDate', dir: 'desc' } })).toEqual(['b', 'c', 'a'])
-  expect(inboxTableSpec.columns.map((c) => c.label)).toEqual(['Name', 'Tag der Ablage', 'Rechnungsdatum'])
+  expect(inboxTableSpec.columns.filter((c) => !c.in || c.in.includes('sort')).map((c) => c.label)).toEqual(['Name', 'Tag der Ablage', 'Rechnungsdatum'])
 })
 
 test('Suche über Namen, Rechnungssteller und Rechnungsdatum, gefaltet wie die Tabellen', () => {
@@ -37,4 +39,20 @@ test('Suche über Namen, Rechnungssteller und Rechnungsdatum, gefaltet wie die T
 test('Chips nach Dateiart: PDF, Bild, E-Rechnung', () => {
   expect(shownFiles({ filters: ['type-image'] })).toEqual(['a'])
   expect(shownFiles({ filters: ['type-xml', 'type-pdf'] })).toEqual(['b', 'c'])
+})
+
+test('Druck und CSV: Tag statt Zeitstempel, Rechnungssteller, Dateiart und der Hinweis der Karte (#1140)', () => {
+  const spec = inboxListSpec((c) => (c.upload.file === 'a' ? 'Doppelt: gleicher Inhalt' : null))
+  const state = EMPTY_TABLE_STATE
+  const [head, first, second] = listCsv({ spec, state, result: applyTable(cards, spec, state) }).replace('\ufeff', '').split('\r\n')
+  expect(head).toBe('Name;Tag der Ablage;Rechnungsdatum;Rechnungssteller;Dateiart;Hinweis')
+  expect(first).toBe('b.pdf;01.03.2026;14.02.2026;Stadtwerke Süd;PDF;')
+  expect(second).toBe('Müllabfuhr.jpg;01.02.2026;;;Bild;Doppelt: gleicher Inhalt')
+})
+
+test('Gruppen: Dateiart, Monat der Ablage, Rechnungssteller', () => {
+  const groups = (group: string) => { const state = { ...EMPTY_TABLE_STATE, group }; return (groupTable(inboxTableSpec, state, applyTable(cards, inboxTableSpec, state)) ?? []).map((g) => g.label) }
+  expect(groups('type')).toEqual(['PDF', 'Bild', 'E-Rechnung'])
+  expect(groups('month')).toEqual(['März 2026', 'Februar 2026', 'Januar 2026'])
+  expect(groups('vendor')).toEqual(['Stadtwerke Süd', 'Rechnungssteller nicht bekannt'])
 })

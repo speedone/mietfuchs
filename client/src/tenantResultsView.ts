@@ -195,14 +195,14 @@ export function resultsPrint(v: ResultsView, facts: PrintList['facts']): PrintLi
   const sections: PrintSection[] = [
     ...v.summaries.map((s): PrintSection => ({ title: s.title, columns: [{ label: s.first }, ...RESULT_SUM_COLUMNS.map((label) => ({ label, num: true as const }))], groups: [{ head: null, rows: s.rows.map((r) => r.cells), foot: s.foot }] })),
     ...v.blocks.filter((b) => b.rows.length > 0).map((b): PrintSection => ({
-      title: [b.title, b.about].filter((t) => t !== null).join(' · ') || null, note: b.remarks.join(' ') || null,
+      title: [b.title, b.about].filter((t) => t !== null).join(' · ') || null, notes: b.remarks,
       groups: [{ head: null, rows: b.rows.map(printRow), foot: [blockFootLabel(v, b), '', ...blockFoot(b), ''] }],
     })),
   ]
   return {
     title: `Ergebnis je Mieter ${v.year}`, facts, columns: ROW_COLUMNS, rows: [],
     // Was fehlt, steht direkt unter der ersten Gesamtsumme
-    sections: sections.map((s, i) => (i === 0 && hidden !== null ? { ...s, note: hidden } : s)),
+    sections: sections.map((s, i) => (i === 0 && hidden !== null ? { ...s, notes: [hidden, ...(s.notes ?? [])] } : s)),
     notes: [...v.gaps, ...v.blocks.filter((b) => b.rows.length === 0).flatMap((b) => b.remarks.map((t) => (b.title !== null ? `${b.title}: ${t}` : t))), RESULTS_NOTE],
   }
 }

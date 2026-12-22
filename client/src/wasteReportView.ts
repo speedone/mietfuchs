@@ -112,7 +112,7 @@ export function wastePrint(parts: readonly WastePart[], several: boolean, year: 
     title: `Müllmeldung ${year}`, facts: missing.length > 0 && several ? facts.map((f) => (f.label === 'Objekte' ? { ...f, value: `${filled.length} von ${chosen}` } : f)) : facts, rows: [],
     columns: [{ label: 'Einheit' }, ...WASTE_MONTHS.map((label) => ({ label, num: true as const, wraps: true as const })), { label: 'Personen\u00admonate', num: true, wraps: true }],
     sections: filled.map(({ name, report: r }): PrintSection => ({
-      title: several ? name : null, ...(several ? { ownPage: true as const } : {}), note: [countedText(r), ...wasteIssues(r)].filter(Boolean).join(' ') || null,
+      title: several ? name : null, ...(several ? { ownPage: true as const } : {}), notes: [countedText(r), ...wasteIssues(r)].filter((n) => n !== null),
       groups: [
         ...r.groups.map((g) => ({
           head: [`Eingang ${g.address}`, emptyMonthsText(g.empty)].filter((t) => t !== null).join(' · '),

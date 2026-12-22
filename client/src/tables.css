@@ -42,6 +42,8 @@ th.num .th-sort { flex-direction: row-reverse; }
 .table-range-side input { width: 6rem; }
 /* Die Kopfzeile einer Gruppe als Überschrift der Zeilen darunter (`groupedRows`), gestaltet wie die der Belege in Kosten */
 tbody tr.group-head > th { font-size: inherit; font-weight: var(--weight-strong); background: var(--hover); color: var(--text); border-bottom: 1px solid var(--control-border); padding: var(--space-3); }
+/* Dieselbe Überschrift über Karten statt Zeilen (`groupedCards`) */
+.card-group { margin: var(--space-4) 0 var(--space-2); } .card-group h3 { margin: 0; }
 @media screen and (max-width: 640px) {
   /* Am Handy ist der Kopf einer gestapelten Tabelle nur weggeclippt; seine Knöpfe dürfen dort keinen unsichtbaren Fokus
      bekommen (WCAG 2.4.7), sortiert wird über „Sortieren nach“. */

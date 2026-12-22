@@ -14,7 +14,7 @@ import { usePeriod } from '../period'
 import { periodSpanText } from '../periodForm'
 import { CalendarYearSelect } from '../components/PeriodSelect'
 import { useOptionalProperty, useProperty, withProperty } from '../property'
-import { ownSollCents, rentElsewhereOffer, rentElsewhereText, rentUnclaimedText, parkingNotParkingNote, bookingDate, carriedText, carryText, ledgerStartText, closingLines, dueDetails, dueLine, monthDueText, deferredText, newPaymentDate, notDemandableNotes, openPartsText, paidLaterText, rowStanding, shareText, tileAmounts, tilePaidPart } from '../ledgerView'
+import { fullyElsewhere, ownSollCents, rentElsewhereOffer, rentElsewhereText, rentUnclaimedText, parkingNotParkingNote, bookingDate, carriedText, carryText, ledgerStartText, closingLines, dueDetails, dueLine, monthDueText, deferredText, newPaymentDate, notDemandableNotes, openPartsText, paidLaterText, rowStanding, shareText, tileAmounts, tilePaidPart } from '../ledgerView'
 import { holidaysCheckedOn } from '../../../shared/holidaysChecked.ts'
 import { claimDesignationOptions, withPaymentTenancy, rowKindOptions, DESIGNATED_MONTH_HINT, OFFSET_PAYMENT_NOTE, offsetMissedText, designationDirectionQuestion, SETTLEMENT_DESIGNATION_HINT, settlementDesignationOptions, STALE_DESIGNATION_TEXT, emptyPaymentForm, hasSettlementPayments, kindChangeQuestion, newPaymentForm, noRentYearText, PAYMENT_KIND_LABELS, PAYMENT_KIND_OPTIONS, paymentBody, paymentChangeBody, paymentEditNotes, paymentFormHints, PAYMENT_STALE_FIELDS, paymentTenancyOptions, paymentToForm, paymentUpdateBody, rentOutsideYear, editSavedText, rentWithoutRow, rentWithoutRowQuestion, savedText, type PaymentDraft, type PaymentField, type PaymentForm } from '../paymentForm'
 import { keepDraft, useDraft } from '../useDraft'
@@ -31,9 +31,10 @@ import PageHeader from '../components/PageHeader'
 import { useToast, useConfirm } from '../components/feedback'
 import UndoRun, { type UndoableRun } from '../components/UndoRun'
 import Table from '../components/Table'
-import TableTools, { groupedRows, SortHeader } from '../components/TableTools'
+import TableTools, { groupedCards, groupedRows, SortHeader } from '../components/TableTools'
 import { useTableView } from '../useTableView'
 import { paymentTableSpec } from '../paymentTable'
+import { claimKey, claimTableSpec, ledgerTableRows, ledgerTableSpec, loosePaymentsText, openWithoutRow, settlementClaimTableSpec } from '../ledgerTable'
 import { useFocusTarget, useScrollToFocus, useSectionJump, type FocusProps, type JumpTarget } from '../focus'
 import EmptyState from '../components/EmptyState'
 import { ledgerStep } from '../emptyStock'
@@ -59,6 +60,9 @@ import { affectedText, createdText, emptyPlanText, MARK_PAID_EXPLAIN, markPaidBl
 import { DEPOSIT_WAY } from '../../../shared/tenancyMenu.ts'
 
 const MONTHS = MONTH_SHORT
+// Zahlungen, die in keiner Zeile stehen, in Worten für „Nicht auf dieser Liste“
+const UNASSIGNED = 'der Art „Abrechnung“ ohne passende Abrechnung'
+const STALE = 'zu einer Forderung, die es nicht mehr gibt'
 
 // `onNavigate`: der Weg in die Stammdaten aus dem Leerzustand (emptyStock.ts). Als Reiter „Zahlungen“ der Seite
 // Mietkonto (#991, Schritt 4) stellt der Seitenkopf nur seine Knöpfe in den Kopf der Seite (TabActions.tsx).
@@ -97,7 +101,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   useEffect(() => { if (claimEdit) setClaimDone(null) }, [claimEdit])
   const claimErrors = useFormError<TenantClaimField>()
   const [damages, setDamages] = useState<Damage[]>([])
-  const [arrearsPlans, setArrearsPlans] = useState<InstallmentPlanView[]>([])
+  const [arrearsPlans, setArrearsPlans] = useState<InstallmentPlanView[] | null>([])
   const [settings, setSettings] = useState<Settings | null>(null)
   const [reminder, setReminder] = useState<SettlementClaim | null>(null)
   // Auszug des Mietkontos oder Zahlungserinnerung zur Miete für ein Mietverhältnis drucken (#696); die Zahlen holt das Fenster.
@@ -163,6 +167,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   useEffect(() => { setFoldState(readFold(foldStore)) }, [foldStore])
   const setFold = (next: (s: FoldState) => FoldState) => setFoldState((s) => { const n = next(s); writeFold(foldStore, n); return n })
   useFocusTarget(focus, 'rentLedger', ledger?.rows ?? null, (r) => r.tenancyId, (r) => {
+    accounts.show(r.tenancyId)
     setFold((st) => ({ ...st, [r.tenancyId]: 'open' }))
     setFocusedId(r.tenancyId)
     scrollToFocus()
@@ -189,8 +194,8 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       api<TenantClaims>(withProperty('/api/tenant-claims', propertyId), { signal }).then(tenantClaimsOf, () => null),
       // #900: Schäden des Objekts für „Schaden“ an der Forderung; ein Fehler lässt nur die Auswahl leer.
       api<Damage[]>(withProperty('/api/damages', propertyId), { signal }).then((d) => (Array.isArray(d) ? d.filter((x) => x.kind !== 'request') : []), () => []),
-      // #1093 (Durchsicht S1): Ratenvereinbarungen über den Rückstand für die Karte des Mieters; ein Fehler lässt nur die Zeile weg.
-      api<InstallmentPlanView[]>(withProperty('/api/installment-plans', propertyId), { signal }).then((v) => (Array.isArray(v) ? v.filter((x) => x.subject === 'arrears') : []), () => []),
+      // #1093 (Durchsicht S1): Ratenvereinbarungen über den Rückstand für die Karte des Mieters; ein Fehler lässt nur die Zeile weg, und das Blatt sagt es.
+      api<InstallmentPlanView[]>(withProperty('/api/installment-plans', propertyId), { signal }).then((v) => (Array.isArray(v) ? v.filter((x) => x.subject === 'arrears') : []), () => null),
     ])
       .then(([l, t, p, u, c, st, oc, dm, ip]) => { if (signal.aborted) return; setLedger(l); setTenancies(t); setPayments(p); setUnits(u); setClaims(c); setSettings(st); setOtherClaims(oc); setDamages(dm); setArrearsPlans(ip); setError('') })
   }, [year, propertyId])
@@ -232,6 +237,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     const said = claimSavedText(built.body, claimEdit.id === null)
     const from = claimEdit.from
     setClaimEdit(null)
+    otherClaimsView.pin(claimKey({ tenancyId: built.body.tenancyId, designation: storedClaimDesignation(saved.id) }))
     if (from && onNavigate) setClaimDone({ text: said, origin: from.origin, designation: storedClaimDesignation(saved.id) })
     else toast(said)
     await load()
@@ -470,14 +476,40 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   // Wer eine Zeile ändert, behält sie auch nach dem Speichern im Blick, bis sich Suche oder Filter ändern (Durchsicht
   // Schritt 2, M1): sonst fiele der Fokus nach dem Speichern in eine ausgeblendete Zeile.
   const pinPayment = paymentView.pin
+  const yearOtherClaims = useMemo(() => (ledger && otherClaims ? otherClaimsForYear(otherClaims.claims, ledger.year) : []), [ledger, otherClaims])
+  const yearSettlementClaims = useMemo(() => (ledger && claims ? claimsForYear(claims.claims, ledger.year, Number(localToday().slice(0, 4))) : []), [ledger, claims])
+  // Übersicht je Mieter, sonstige Forderungen und Posten aus Abrechnungen (#1139, #1140, ledgerTable.ts)
+  const accountRows = useMemo(() => (ledger ? ledgerTableRows(ledger, {
+    claims: claims?.claims ?? [], currentYear: Number(localToday().slice(0, 4)),
+    yearStatements: yearSettlementClaims, yearClaims: yearOtherClaims,
+    plans: (arrearsPlans ?? []).map((p) => ({ tenancyId: p.tenancyId, text: `${arrearsPlanLine(p, { today: ledger.year < Number(localToday().slice(0, 4)) })}.` })),
+  }) : []), [ledger, claims, arrearsPlans, yearSettlementClaims, yearOtherClaims])
+  const accountSpec = useMemo(() => ledgerTableSpec(ledger?.year ?? year, Number(localToday().slice(0, 4))), [ledger, year])
+  const accounts = useTableView({ id: 'mietkonto', rows: accountRows, spec: accountSpec })
+  const formerRows = accounts.rows.filter((r) => r.row === null)
+  const claimSpec = useMemo(() => claimTableSpec(localToday()), [])
+  const otherClaimsView = useTableView({ id: 'forderungen', rows: yearOtherClaims, spec: claimSpec })
+  const settlementView = useTableView({ id: 'posten', rows: yearSettlementClaims, spec: settlementClaimTableSpec })
+  // Was in keiner Zeile steht, nennt das Blatt mit Zahl und Betrag; sonst wäre „Wer schuldet mir wie viel?“ still unvollständig.
+  const looseStatements = ledger && claims ? unassignedForYear(claims.unassigned, ledger.year) : []
+  const staleClaims = ledger && otherClaims ? otherClaims.stale.filter((x) => x.date.startsWith(`${ledger.year}-`)) : []
+  const NOT_LOADED = '(ließen sich nicht laden)'
+  const accountsLeftOut = [
+    ...openWithoutRow(accountRows, yearSettlementClaims, yearOtherClaims),
+    loosePaymentsText(looseStatements, UNASSIGNED), loosePaymentsText(staleClaims, STALE),
+    claims === null && `Nachzahlungen und Guthaben aus Abrechnungen ${NOT_LOADED}`, otherClaims === null && `sonstige Forderungen ${NOT_LOADED}`,
+    arrearsPlans === null && `Ratenvereinbarungen ${NOT_LOADED}`,
+  ].filter(Boolean).join('; ')
+  // Solange das gewählte Jahr lädt, stünde das vorige auf dem Blatt.
+  const listWait = !fits || (loadState.phase === 'ready' && loadState.loading) ? 'Drucken und CSV gibt es, sobald das Mietkonto geladen ist.' : null
+  const yearInfo = { context: [{ label: 'Jahr', value: String(ledger?.year ?? year) }], tag: String(ledger?.year ?? year), wait: listWait }
   const onPaymentDirty = useCallback((id: string, dirty: boolean) => {
     markDirty(id, dirty)
     if (dirty) pinPayment(id)
   }, [markDirty, pinPayment])
   // Aus der globalen Suche (#1060): wie vom bezahlten Monat, Suche und Filter zurück, die Zeile hervorgehoben mit Fokus
   useFocusTarget(focus, 'payment', yearPayments, (p) => p.id, (p) => {
-    paymentView.reveal()
-    paymentView.pin(p.id)
+    paymentView.show(p.id)
     setShownPayments((s) => ({ ids: [p.id], seq: s.seq + 1 }))
   }, onFocusDone)
   // #1094: aus „Zahlung erfassen“ an einer Rate der Ratenvereinbarung das Formular vorbelegt öffnen, sobald das Jahr geladen ist.
@@ -511,7 +543,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   }, [focus, fits, claimErrors, onFocusDone])
   useEffect(() => { if (!form) { setFormNotice(null); setFormRate(null) } }, [form])
   const nextToday = localToday()
-  const nextPlan = nextRate ? arrearsPlans.find((p) => p.id === nextRate.planId) : undefined
+  const nextPlan = nextRate ? arrearsPlans?.find((p) => p.id === nextRate.planId) : undefined
   const offerNext = nextRate !== null && nextPlan !== undefined && form === null && payableRate(nextPlan, nextRate.index, nextToday)
   async function payNext() {
     if (!nextRate || !nextPlan) return
@@ -911,72 +943,6 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         </div>
       )}
 
-      {/* #763: Nachzahlung und Guthaben jeder abgeschlossenen Abrechnung mit Stand, auch für ausgezogene Mieter. Ohne
-          Posten im Jahr fehlt die Karte. Sie steht über den Karten je Mieter und klappt nicht ein (#765): Sie ist eine
-          Tabelle mit einer Zeile je Posten, also schon kurz, und sie fehlt, sobald im Jahr nichts dazu steht. */}
-      {/* Jahr und Posten aus den GELADENEN Daten (#758): Solange das gewählte Jahr noch lädt, zeigt die Karte das Jahr des
-          gezeigten Mietkontos und ist wie alles im Gate nicht bedienbar; die Knöpfe fragen zusätzlich `fits`. */}
-      {ledger && (() => {
-        const shown = claims ? claimsForYear(claims.claims, ledger.year, new Date().getFullYear()) : []
-        const loose = claims ? unassignedForYear(claims.unassigned, ledger.year) : []
-        if (shown.length === 0 && loose.length === 0) {
-          if (!claimsWanted && !claimsJumped) return null
-          return (
-            <Card title="Nachzahlungen und Guthaben aus Abrechnungen" {...jumpAt('settlementClaims')}>
-              {claims
-                ? <p className="muted">Im Jahr {ledger.year} keine offenen Posten aus abgeschlossenen Abrechnungen.</p>
-                : <p className="muted">Die Posten aus abgeschlossenen Abrechnungen ließen sich nicht laden. Bitte laden Sie die Seite neu.</p>}
-            </Card>
-          )
-        }
-        return (
-          <Card title="Nachzahlungen und Guthaben aus Abrechnungen" {...jumpAt('settlementClaims')}>
-            <p className="muted">Ergebnis jeder abgeschlossenen Abrechnung; ein <Term id="settlementClaim">Posten</Term> bleibt offen, bis Zahlungen der Art „Abrechnung“ ihn ausgleichen.</p>
-            <Table className="stacked" aria-label="Nachzahlungen und Guthaben aus Abrechnungen">
-              <thead>
-                <tr><th>Mietverhältnis</th><th>Abrechnung</th><th className="num">Ergebnis</th><th>Stand</th><th><span className="sr-only">Aktionen</span></th></tr>
-              </thead>
-              <tbody>
-                {shown.map((c) => {
-                  const v = claimView(c)
-                  // Heute, nicht der 31.12. des gezeigten Jahres: Eine Zahlung zählt für die Abrechnung erst nach dem Ende ihres
-                  // Zeitraums (Durchgang im Browser: am 31.12.2025 gebucht, glich sie die Abrechnung 2025 nicht aus).
-                  const form = claimPaymentForm(c, localToday())
-                  return (
-                    <tr key={c.key}>
-                      <td data-label="Mietverhältnis">{c.tenantName} <span className="muted">· {c.unitName}</span></td>
-                      <td data-label="Abrechnung">{v.meta}{v.later && <><br /><span className="muted">{v.later}</span></>}{v.paid && <><br /><span className="muted">{v.paid}</span></>}{v.offset && <><br /><span className="muted">{v.offset}</span></>}{v.installment && <><br /><span className="muted">{v.installment}</span></>}
-                        {/* K2 der Durchsicht: Jede Zahlung zum Posten öffnet ihr Fenster, auch wenn sie in einem anderen Jahr steht. */}
-                        {c.payments.map((cp) => {
-                          const pay = payments.find((x) => x.id === cp.paymentId)
-                          return pay ? (
-                            <div key={cp.paymentId}>
-                              <button type="button" className="btn small ghost" disabled={!fits} onClick={() => { editErrors.clear(); setEdit({ payment: pay, form: paymentToForm(pay) }) }}>
-                                {`Zahlung vom ${fmtDate(cp.date)} bearbeiten …`}<span className="sr-only">{` (${c.tenantName}, ${c.label})`}</span>
-                              </button>
-                            </div>
-                          ) : null
-                        })}
-                      </td>
-                      <td className="num" data-label="Ergebnis">{v.result}</td>
-                      <td data-label="Stand"><span className={`badge${v.badge.tone === 'red' ? ' red' : v.badge.tone === 'green' ? ' green' : ''}`}>{v.badge.text}</span></td>
-                      <td data-label={form || remindable(c) ? 'Aktionen' : undefined}>
-                        <div className="flex gap-2 flex-wrap">
-                          {form && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => { formErrors.clear(); setForm(form) }}>Zahlung anlegen<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>}
-                          {remindable(c) && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => setReminder(c)}>Zahlungserinnerung drucken …<span className="sr-only">{` an ${c.tenantName}`}</span></button>}
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </Table>
-            {loose.map((u) => <NoticeBox key={`${u.paymentId}-${u.cents}`} level="hint" action={unassignedText(u)} />)}
-            {offsetHints(shown).map((h) => <NoticeBox key={h} level="hint" action={h} />)}
-          </Card>
-        )
-      })()}
-
       {/* Sichtprüfung E34: einmal über den Karten statt in jeder */}
       {ledger && ledger.rows.some((r) => r.sollYearCents > 0) && (
         <>
@@ -985,6 +951,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
               <strong>Im Rückstand:</strong>
               {arrearsList(ledger.rows).map((a) => (
                 <button key={a.tenancyId} type="button" className="btn small ghost text-red" onClick={() => {
+                  accounts.show(a.tenancyId)
                   setFold((st) => ({ ...st, [a.tenancyId]: 'open' }))
                   setFocusedId(a.tenancyId)
                   scrollToFocus()
@@ -993,20 +960,32 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
               ))}
             </div>
           )}
-          {ledger.rows.length > 1 && (
-            <div className="row center no-print">
-              <button type="button" className="btn small ghost" onClick={() => setFold(() => toggleAll(ledger.rows.map((r) => r.tenancyId), 'open'))}>Alle öffnen</button>
-              <button type="button" className="btn small ghost" onClick={() => setFold(() => toggleAll(ledger.rows.map((r) => r.tenancyId), 'closed'))}>Alle schließen</button>
-            </div>
-          )}
-          <p className="muted">Grün heißt bezahlt, Gelb teilweise bezahlt, Rot offen; gestrichelte Monate zählen noch nicht als Rückstand, gelb gestrichelte sind schon teilweise bezahlt. Unter dem Soll steht, was gezahlt und was offen ist; „gestundet“ heißt: Eine Ratenvereinbarung schiebt diesen Teil auf eine spätere Rate. Klick auf einen roten oder gelben Monat öffnet die Zahlung für diesen Monat, vorbelegt mit dem offenen Rest, dem Fälligkeitstag und dem Monat laut Verwendungszweck. Eine Zahlung ohne Monat im Verwendungszweck tilgt die älteste offene Forderung, nicht unbedingt den angeklickten Monat (§ 366 BGB).</p>
+          <details className="muted no-print mt-2">
+            <summary>Farben und Klick auf einen Monat</summary>
+            <p>Grün heißt bezahlt, Gelb teilweise bezahlt, Rot offen; gestrichelte Monate zählen noch nicht als Rückstand, gelb gestrichelte sind schon teilweise bezahlt. Unter dem Soll steht, was gezahlt und was offen ist; „gestundet“ heißt: Eine Ratenvereinbarung schiebt diesen Teil auf eine spätere Rate. Klick auf einen roten oder gelben Monat öffnet die Zahlung für diesen Monat, vorbelegt mit dem offenen Rest, dem Fälligkeitstag und dem Monat laut Verwendungszweck. Eine Zahlung ohne Monat im Verwendungszweck tilgt die älteste offene Forderung, nicht unbedingt den angeklickten Monat (§ 366 BGB).</p>
+          </details>
           {/* #281: Das Konto läuft ab Beginn des Mietverhältnisses, verteilt nach § 366 BGB (Entwurf E4). */}
           <NoticeBox level="hint"
             action={<>Das Mietkonto rechnet ab Beginn des Mietverhältnisses: Ein Rückstand aus dem Vorjahr steht als Übertrag da, eine im Dezember gezahlte Januarmiete deckt den Januar. Zahlungen verteilt Mietfuchs nach der <Term id="paymentOrder">Tilgungsreihenfolge</Term>.</>}
             more={<p>Nennt der Mieter keinen Monat, tilgt eine Zahlung zuerst die offenen Vorauszahlungen, dann Kaltmiete und Pauschale, jeweils die ältesten zuerst. Beispiel: Offen sind 600 € Kaltmiete und 200 € Vorauszahlung, der Mieter zahlt 300 €. Dann sind 200 € auf die Vorauszahlung und 100 € auf die Kaltmiete angerechnet; offen bleiben 500 € Kaltmiete (BGH, Urteil vom 21.03.2018, VIII ZR 84/17, Rn. 56 und 57). Nennt er einen Monat, tragen Sie ihn an der Zahlung bei „Für Monat“ ein.</p>} />
         </>
       )}
-      {ledger?.rows.map((r) => {
+      {accountRows.length > 0 && (
+        <TableTools view={accounts} noun={{ one: 'Mietkonto', many: 'Mietkonten', none: 'Kein Mietkonto' }} searchIn="Mieter, Wohnung, Betrag" sortAlways
+          list={{
+            title: 'Mietkonto je Mieter', ...yearInfo,
+            sections: [{ title: formerRows.length > 0 ? `Mietverhältnisse im Jahr ${year}` : null, rows: accounts.rows.filter((r) => r.row !== null) }, { title: 'Frühere Mietverhältnisse', rows: formerRows }],
+            leftOut: accountsLeftOut || null,
+          }} />
+      )}
+      {ledger && ledger.rows.length > 1 && (
+        <div className="row center no-print">
+          <button type="button" className="btn small ghost" onClick={() => setFold(() => toggleAll(ledger.rows.map((r) => r.tenancyId), 'open'))}>Alle öffnen</button>
+          <button type="button" className="btn small ghost" onClick={() => setFold(() => toggleAll(ledger.rows.map((r) => r.tenancyId), 'closed'))}>Alle schließen</button>
+        </div>
+      )}
+      {ledger && groupedCards(accounts, ({ row: r }) => {
+        if (r === null) return null
         const noRent = r.sollYearCents === 0
         const standing = rowStanding(r, ledger.asOf)
         // Fälligkeit je Karte (#334), aus den Daten des Servers.
@@ -1023,7 +1002,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         const folded = isFolded(fold, r.tenancyId, needsAttention(r, ledger.asOf))
         const bodyId = `mietkonto-${r.tenancyId}`
         return (
-          <Card key={r.tenancyId} className={focusedId === r.tenancyId ? 'focus-target' : undefined}
+          <Card key={r.tenancyId} {...accounts.rowProps(r.tenancyId, focusedId === r.tenancyId ? 'focus-target' : undefined)}
             title={<>{r.tenantName} <span className="muted normal">· {r.unitName}</span></>}
             aside={standing.kind === 'arrears' ? (
               <span className="badge red">{fmtEuro(standing.cents)} offen</span>
@@ -1038,13 +1017,13 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
             ) : standing.kind === 'paidSoFar' ? (
               <span className="badge green">bisher bezahlt</span>
             ) : standing.kind === 'elsewhere' ? (
-              <span className="badge">nichts offen erfasst</span>
+              <span className="badge">{fullyElsewhere(r) ? 'in einem anderen Programm' : 'nichts offen erfasst'}</span>
             ) : !noRent ? (
               <span className="badge green">vollständig bezahlt</span>
             ) : null}>
 
             {/* #1093 (Durchsicht S1): Vereinbarung über den Rückstand mit Gesamtbetrag, gezahlt und Rest, auch zugeklappt */}
-            {arrearsPlans.filter((p) => p.tenancyId === r.tenancyId).map((p) => (
+            {(arrearsPlans ?? []).filter((p) => p.tenancyId === r.tenancyId).map((p) => (
               <p key={p.id} className={p.overdueCents > 0 ? 'text-red' : 'muted'}>{arrearsPlanLine(p, { today: year < Number(localToday().slice(0, 4)) })}</p>
             ))}
             {/* Zugeklappt eine Zeile mit dem, was man wissen muss; im Druck steht immer alles */}
@@ -1104,7 +1083,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                         {partial && mo.sollCents !== 0 && <span className="m">{partial}</span>}
                         {notRecorded && mo.sollCents !== 0 && (notRecordedText === 'nicht erfasst' ? <span className="m">nicht erfasst</span> : <span className="a">anderswo</span>)}
                         {later && <span className="m">{later}</span>}
-                        {via && !amounts.some((x) => x.label === 'über die Abrechnung') && <span className="m">über die Abrechnung</span>}
+                        {via && !amounts.some((x) => x.label === 'über die Abrechnung') && <span className="a">über die Abrechnung</span>}
                         {amounts.map((x) => <span key={x.label} className="a">{`${x.label} ${fmtEuro(x.cents)}`}</span>)}
                         {deferred && amounts.length === 0 && <span className="m">gestundet</span>}
                       </>
@@ -1245,14 +1224,14 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
             </div>
           </Card>
         )
-      })}
+      }, { rows: accounts.rows.filter((r) => r.row !== null) })}
 
-      {ledger && (ledger.settlementOnly?.length ?? 0) > 0 && (
+      {ledger && (ledger.settlementOnly ?? []).some((r) => accounts.isShown(r.tenancyId)) && (
         <Card title="Abrechnung früherer Mietverhältnisse">
           <p className="muted">Nachzahlungen und Guthaben aus der Abrechnung, gezahlt im Jahr {year}, für Mietverhältnisse, die in diesem Jahr nicht mehr bestanden.</p>
           <Table>
             <tbody>
-              {ledger.settlementOnly.map((r) => (
+              {ledger.settlementOnly.filter((r) => accounts.isShown(r.tenancyId)).map((r) => (
                 <tr key={r.tenancyId}>
                   <td>{r.tenantName} <span className="muted">· {r.unitName}</span></td>
                   <td className="num">{fmtEuro(r.settlementYearCents)}</td>
@@ -1264,10 +1243,10 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       )}
 
       {/* Ein Rückstand eines Ausgezogenen verschwindet nicht (#281, E2). */}
-      {ledger && (ledger.carriedOnly?.length ?? 0) > 0 && (
+      {ledger && (ledger.carriedOnly ?? []).some((r) => accounts.isShown(r.tenancyId)) && (
         <Card title="Offene Salden früherer Mietverhältnisse">
           <p className="muted">Mietverhältnisse, die vor {year} endeten und zum 31.12.{year} noch offen sind.</p>
-          {(ledger.carriedOnly ?? []).map((r) => (
+          {(ledger.carriedOnly ?? []).filter((r) => accounts.isShown(r.tenancyId)).map((r) => (
             <div key={r.tenancyId}>
               <p>{carriedText(r)} <span className="muted">· {r.unitName}</span></p>
               {r.openCents > 0 && (
@@ -1282,6 +1261,81 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
           ))}
         </Card>
       )}
+
+      {/* #763: Nachzahlung und Guthaben jeder abgeschlossenen Abrechnung mit Stand, auch für ausgezogene Mieter. Ohne
+          Posten im Jahr fehlt die Karte. Sie steht unter den Mietkonten (zuerst, wer im Rückstand ist) und klappt nicht ein (#765): Sie ist eine
+          Tabelle mit einer Zeile je Posten, also schon kurz, und sie fehlt, sobald im Jahr nichts dazu steht. */}
+      {/* Jahr und Posten aus den GELADENEN Daten (#758): Solange das gewählte Jahr noch lädt, zeigt die Karte das Jahr des
+          gezeigten Mietkontos und ist wie alles im Gate nicht bedienbar; die Knöpfe fragen zusätzlich `fits`. */}
+      {ledger && (() => {
+        const shown = yearSettlementClaims
+        const loose = looseStatements
+        if (shown.length === 0 && loose.length === 0) {
+          if (!claimsWanted && !claimsJumped) return null
+          return (
+            <Card title="Nachzahlungen und Guthaben aus Abrechnungen" {...jumpAt('settlementClaims')}>
+              {claims
+                ? <p className="muted">Im Jahr {ledger.year} keine offenen Posten aus abgeschlossenen Abrechnungen.</p>
+                : <p className="muted">Die Posten aus abgeschlossenen Abrechnungen ließen sich nicht laden. Bitte laden Sie die Seite neu.</p>}
+            </Card>
+          )
+        }
+        return (
+          <Card title="Nachzahlungen und Guthaben aus Abrechnungen" {...jumpAt('settlementClaims')}>
+            <p className="muted">Ergebnis jeder abgeschlossenen Abrechnung; ein <Term id="settlementClaim">Posten</Term> bleibt offen, bis Zahlungen der Art „Abrechnung“ ihn ausgleichen.</p>
+            <TableTools view={settlementView} noun={{ one: 'Posten', many: 'Posten', none: 'Kein Posten' }} searchIn="Mieter, Abrechnung, Betrag" list={{ title: 'Nachzahlungen und Guthaben aus Abrechnungen', ...yearInfo, leftOut: loosePaymentsText(looseStatements, UNASSIGNED) }} />
+            <div hidden={settlementView.noMatch}>
+              <Table className="stacked" aria-label="Nachzahlungen und Guthaben aus Abrechnungen">
+                <thead>
+                  <tr>
+                    <SortHeader view={settlementView} column="tenant">Mieter</SortHeader>
+                    <SortHeader view={settlementView} column="statement">Abrechnung</SortHeader>
+                    <SortHeader view={settlementView} column="due" className="num">Ergebnis</SortHeader>
+                    <SortHeader view={settlementView} column="status">Stand</SortHeader>
+                    <th><span className="sr-only">Aktionen</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {groupedRows(settlementView, 5, (c) => {
+                    const v = claimView(c)
+                    // Heute, nicht der 31.12. des gezeigten Jahres: Eine Zahlung zählt für die Abrechnung erst nach dem Ende ihres
+                    // Zeitraums (Durchgang im Browser: am 31.12.2025 gebucht, glich sie die Abrechnung 2025 nicht aus).
+                    const form = claimPaymentForm(c, localToday())
+                    return (
+                      <tr key={c.key} {...settlementView.rowProps(c.key)}>
+                        <td data-label="Mieter">{c.tenantName} <span className="muted">· {c.unitName}</span></td>
+                        <td data-label="Abrechnung">{v.meta}{v.later && <><br /><span className="muted">{v.later}</span></>}{v.paid && <><br /><span className="muted">{v.paid}</span></>}{v.offset && <><br /><span className="muted">{v.offset}</span></>}{v.installment && <><br /><span className="muted">{v.installment}</span></>}
+                          {/* K2 der Durchsicht: Jede Zahlung zum Posten öffnet ihr Fenster, auch wenn sie in einem anderen Jahr steht. */}
+                          {c.payments.map((cp) => {
+                            const pay = payments.find((x) => x.id === cp.paymentId)
+                            return pay ? (
+                              <div key={cp.paymentId}>
+                                <button type="button" className="btn small ghost" disabled={!fits} onClick={() => { editErrors.clear(); settlementView.pin(c.key); setEdit({ payment: pay, form: paymentToForm(pay) }) }}>
+                                  {`Zahlung vom ${fmtDate(cp.date)} bearbeiten …`}<span className="sr-only">{` (${c.tenantName}, ${c.label})`}</span>
+                                </button>
+                              </div>
+                            ) : null
+                          })}
+                        </td>
+                        <td className="num" data-label="Ergebnis">{v.result}</td>
+                        <td data-label="Stand"><span className={`badge${v.badge.tone === 'red' ? ' red' : v.badge.tone === 'green' ? ' green' : ''}`}>{v.badge.text}</span></td>
+                        <td data-label={form || remindable(c) ? 'Aktionen' : undefined}>
+                          <div className="flex gap-2 flex-wrap">
+                            {form && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => { formErrors.clear(); settlementView.pin(c.key); setForm(form) }}>Zahlung anlegen<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>}
+                            {remindable(c) && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => setReminder(c)}>Zahlungserinnerung drucken …<span className="sr-only">{` an ${c.tenantName}`}</span></button>}
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </Table>
+            </div>
+            {loose.map((u) => <NoticeBox key={`${u.paymentId}-${u.cents}`} level="hint" action={unassignedText(u)} />)}
+            {offsetHints(shown).map((h) => <NoticeBox key={h} level="hint" action={h} />)}
+          </Card>
+        )
+      })()}
 
       {letterFor && ledger && (() => {
         const t = tenancies.find((x) => x.id === letterFor.tenancyId)
@@ -1313,46 +1367,57 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
 
       {/* #1035, #900: sonstige Forderungen gegen den Mieter, auch ohne geführtes Mietkonto. Ohne Forderung im Jahr fehlt die Karte. */}
       {ledger && otherClaims && (() => {
-        const shown = otherClaimsForYear(otherClaims.claims, ledger.year)
-        const stale = otherClaims.stale.filter((x) => x.date.startsWith(`${ledger.year}-`))
+        const shown = yearOtherClaims
+        const stale = staleClaims
         if (shown.length === 0 && stale.length === 0) return null
         return (
           <Card title="Sonstige Forderungen" {...jumpAt('tenantClaims')}>
             <p className="muted">{OTHER_CLAIMS_INTRO}</p>
             {(!recordsRent || property?.rentElsewhereFrom !== undefined) && <p className="muted">{noLedgerText(elsewhereFrom)}</p>}
             {shown.length > 0 && (
-              <Table className="stacked" aria-label="Sonstige Forderungen">
-                <thead>
-                  <tr><th>Mietverhältnis</th><th>Forderung</th><th className="num">Betrag</th><th>Stand</th><th><span className="sr-only">Aktionen</span></th></tr>
-                </thead>
-                <tbody>
-                  {shown.map((c) => {
-                    const v = claimRowView(c)
-                    const pay = claimPaymentFormOf(c, localToday())
-                    return (
-                      <tr key={`${c.tenancyId}|${c.designation}`}>
-                        <td data-label="Mietverhältnis">{c.tenantName} <span className="muted">· {c.unitName}</span></td>
-                        <td data-label="Forderung">{c.label}{v.paid && <><br /><span className="muted">{v.paid}</span></>}{c.superseded && <><br /><span className="muted">{SUPERSEDED_TEXT}</span></>}{v.installment && <><br /><span className="muted">{v.installment}</span></>}<ClaimLimitationNote limitation={c.limitation} inRates={c.installmentPlanId !== undefined} today={localToday()} /></td>
-                        <td className="num" data-label="Betrag">{v.amount}</td>
-                        <td data-label="Stand"><span className={`badge${v.badge.tone === 'red' ? ' red' : v.badge.tone === 'green' ? ' green' : ''}`}>{v.badge.text}</span></td>
-                        <td data-label={pay || c.claimId || c.openCents > 0 ? 'Aktionen' : undefined}>
-                          {demandCents(c) > 0 && !c.superseded && <><button type="button" className="btn small secondary" onClick={() => setClaimLetterFor({ tenancyId: c.tenancyId, designation: c.designation })}>Schreiben drucken …<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>{' '}</>}
-                          {pay && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => { formErrors.clear(); setForm(pay) }}>{c.openCents < 0 ? 'Erstattung anlegen' : 'Zahlung anlegen'}<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>}
-                          {c.claimId !== undefined && (() => {
-                            const id = c.claimId
-                            return (
-                              <>
-                                {' '}<button type="button" className="btn small secondary" disabled={!fits} aria-label={`${c.label} bearbeiten`} onClick={() => { claimErrors.clear(); setClaimEdit({ id, form: claimFormOf(c) }) }}>✎ Bearbeiten</button>
-                                {' '}<button type="button" className="btn small ghost danger-ghost" disabled={!fits} aria-label={`${c.label} löschen`} onClick={() => void deleteClaim(id, c.label)}>Löschen …</button>
-                              </>
-                            )
-                          })()}
-                        </td>
+              <>
+                <TableTools view={otherClaimsView} noun={{ one: 'Forderung', many: 'Forderungen', none: 'Keine Forderung' }} searchIn="Mieter, Forderung, Betrag" list={{ title: 'Sonstige Forderungen', ...yearInfo, leftOut: loosePaymentsText(staleClaims, STALE) }} />
+                <div hidden={otherClaimsView.noMatch}>
+                  <Table className="stacked" aria-label="Sonstige Forderungen">
+                    <thead>
+                      <tr>
+                        <SortHeader view={otherClaimsView} column="tenant">Mieter</SortHeader>
+                        <SortHeader view={otherClaimsView} column="claim">Forderung</SortHeader>
+                        <SortHeader view={otherClaimsView} column="amount" className="num">Betrag</SortHeader>
+                        <SortHeader view={otherClaimsView} column="status">Stand</SortHeader>
+                        <th><span className="sr-only">Aktionen</span></th>
                       </tr>
-                    )
-                  })}
-                </tbody>
-              </Table>
+                    </thead>
+                    <tbody>
+                      {groupedRows(otherClaimsView, 5, (c) => {
+                        const v = claimRowView(c)
+                        const pay = claimPaymentFormOf(c, localToday())
+                        return (
+                          <tr key={claimKey(c)} {...otherClaimsView.rowProps(claimKey(c))}>
+                            <td data-label="Mieter">{c.tenantName} <span className="muted">· {c.unitName}</span></td>
+                            <td data-label="Forderung">{c.label}{v.paid && <><br /><span className="muted">{v.paid}</span></>}{c.superseded && <><br /><span className="muted">{SUPERSEDED_TEXT}</span></>}{v.installment && <><br /><span className="muted">{v.installment}</span></>}<ClaimLimitationNote limitation={c.limitation} inRates={c.installmentPlanId !== undefined} today={localToday()} /></td>
+                            <td className="num" data-label="Betrag">{v.amount}</td>
+                            <td data-label="Stand"><span className={`badge${v.badge.tone === 'red' ? ' red' : v.badge.tone === 'green' ? ' green' : ''}`}>{v.badge.text}</span></td>
+                            <td data-label={pay || c.claimId || c.openCents > 0 ? 'Aktionen' : undefined}>
+                              {demandCents(c) > 0 && !c.superseded && <><button type="button" className="btn small secondary" onClick={() => setClaimLetterFor({ tenancyId: c.tenancyId, designation: c.designation })}>Schreiben drucken …<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>{' '}</>}
+                              {pay && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => { formErrors.clear(); otherClaimsView.pin(claimKey(c)); setForm(pay) }}>{c.openCents < 0 ? 'Erstattung anlegen' : 'Zahlung anlegen'}<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>}
+                              {c.claimId !== undefined && (() => {
+                                const id = c.claimId
+                                return (
+                                  <>
+                                    {' '}<button type="button" className="btn small secondary" disabled={!fits} aria-label={`${c.label} bearbeiten`} onClick={() => { claimErrors.clear(); otherClaimsView.pin(claimKey(c)); setClaimEdit({ id, form: claimFormOf(c) }) }}>✎ Bearbeiten</button>
+                                    {' '}<button type="button" className="btn small ghost danger-ghost" disabled={!fits} aria-label={`${c.label} löschen`} onClick={() => void deleteClaim(id, c.label)}>Löschen …</button>
+                                  </>
+                                )
+                              })()}
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </Table>
+                </div>
+              </>
             )}
             {stale.map((x) => <NoticeBox key={x.paymentId} level="hint" title={`Zahlung vom ${fmtDate(x.date)} über ${fmtEuro(x.cents)} (${tenancyName(x.tenancyId)})`} action={STALE_CLAIM_TEXT} />)}
           </Card>
@@ -1374,7 +1439,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
             <thead>
               <tr>
                 <SortHeader view={paymentView} column="date">Datum</SortHeader>
-                <SortHeader view={paymentView} column="tenancy">Mietverhältnis</SortHeader>
+                <SortHeader view={paymentView} column="tenancy">Mieter</SortHeader>
                 <SortHeader view={paymentView} column="kind">Art</SortHeader>
                 <th>Für Monat</th>
                 <th>Notiz</th>
@@ -1457,7 +1522,7 @@ function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, 
     // (N6 aus #341)
     <tr className={`*:align-middle${shown ? ' focus-target' : ''}${hidden ? ' hidden' : ''}`} hidden={hidden || undefined} data-payment={p.id} tabIndex={-1}>
       <td data-label="Datum">{fmtDate(p.date)}</td>
-      <td data-label="Mietverhältnis">{tenancyName}</td>
+      <td data-label="Mieter">{tenancyName}</td>
       <td data-label="Art">
         {/* Der Wert ist der gezeigte; ein unbekannter stünde sonst als erster Eintrag da. */}
         {/* Eine Zahlung aus der Kaution (#228): Die Art ändert nur die Kautionsbuchung, hier steht sie als Text. */}

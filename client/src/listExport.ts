@@ -13,7 +13,9 @@ export type ListView<R> = { spec: TableSpec<R>; state: TableState; result: Table
 export type ListSection<R> = { title: string | null; rows: readonly R[] }
 export type ListPlan = {
   columns: { id: string; label: string; num: boolean }[]
-  sections: { title: string | null; groups: { key: string; head: string | null; rows: { key: string; cells: string[] }[] }[] }[]
+  sections: { title: string | null; groups: { key: string; head: string | null; rows: { key: string; cells: string[] }[] }[]; notes: string[] }[]
+  // Erläuterungen zu den gezeigten Zeilen (`TableSpec.footnotes`)
+  notes: string[]
   count: number
   // Die Summen über alles, was auf dem Blatt steht
   total: string | null
@@ -42,34 +44,53 @@ function csvText<R>(c: TableColumn<R>, r: R): string {
 const csvLabel = <R>(c: TableColumn<R>): string => `${c.label}${c.format === 'cents' ? ' (EUR)' : c.format === 'area' ? ' (m²)' : ''}`
 
 // Die Teile mit ihren Gruppen, nur Gezeigtes ohne die Wohnung, die nur als Rahmen ihrer Zimmer steht (sie zählt nirgends).
-function parts<R>({ spec, state, result }: ListView<R>, sections: readonly ListSection<R>[]) {
+type PartGroup<R> = { key: string; label: string; head: string | null; rows: readonly R[] }
+type Part<R> = { title: string | null; rows: readonly R[]; groups: readonly PartGroup<R>[] }
+function parts<R>({ spec, state, result }: ListView<R>, sections: readonly ListSection<R>[]): Part<R>[] {
   return sections.map((s) => {
     const rows = s.rows.filter((r) => result.counted.has(spec.key(r)))
-    const groups = groupTable(spec, state, result, rows)?.map((g) => ({ key: g.key, label: g.label, head: groupHead(g), rows: g.rows as readonly R[] }))
-      ?? [{ key: '', label: '', head: null, rows: rows as readonly R[] }]
+    const groups: PartGroup<R>[] = groupTable(spec, state, result, rows)?.map((g) => ({ key: g.key, label: g.label, head: groupHead(g), rows: g.rows }))
+      ?? [{ key: '', label: '', head: null, rows }]
     return { title: s.title, rows, groups }
   }).filter((s) => s.rows.length > 0)
 }
 // Ob eine Spalte in jeder Zeile wörtlich sagt, was im Kopf ihrer Gruppe steht („Objekt“). „vermietet seit …“ unter „Vermietet“
 // sagt mehr und bleibt.
-const saysGroup = <R>(c: TableColumn<R>, label: string, list: ReturnType<typeof parts<R>>): boolean =>
+const saysGroup = <R>(c: TableColumn<R>, label: string, list: readonly Part<R>[]): boolean =>
   c.label === label && list.every((s) => s.groups.every((g) => g.rows.every((r) => printText(c, r) === g.label)))
+// Dasselbe für die Überschrift eines Teils („Süd“ über den Kautionen des Objekts Süd); ohne Überschrift sagt keine etwas.
+const saysSection = <R>(c: TableColumn<R>, list: readonly Part<R>[]): boolean =>
+  list.every((s) => s.title !== null && s.rows.every((r) => printText(c, r) === s.title))
 const whole = <R>(view: ListView<R>): ListSection<R>[] => [{ title: null, rows: view.result.rows }]
 
-export function listPlan<R>(view: ListView<R>, sections: readonly ListSection<R>[] = whole(view)): ListPlan {
+// Sätze, die in jeder Zeile eines Teils stehen: Sie kommen einmal darunter statt in jede Zeile.
+const sharedParts = <R>(spec: TableSpec<R>, rows: readonly R[]): string[] => {
+  const [first, ...rest] = rows
+  if (first === undefined || rest.length === 0) return []
+  return spec.columns.flatMap((c) => (c.parts?.(first) ?? []).filter((s) => rest.every((r) => c.parts?.(r).includes(s))))
+}
+
+// `merge`: siehe `ListInfo.merge`; gezählt und summiert werden die einzelnen Zeilen.
+export function listPlan<R>(view: ListView<R>, sections: readonly ListSection<R>[] = whole(view), merge: (rows: readonly R[]) => readonly R[] = (rows) => rows): ListPlan {
   const { spec, state } = view
-  const list = parts(view, sections)
+  const list = parts(view, sections).map((s) => {
+    const groups = s.groups.map((g) => ({ ...g, printed: merge(g.rows) }))
+    return { ...s, groups, shared: sharedParts(spec, groups.flatMap((g) => g.printed)) }
+  })
+  const cell = (c: TableColumn<R>, r: R, shared: readonly string[]): string => (c.parts ? c.parts(r).filter((s) => !shared.includes(s)).join(' ') : printText(c, r))
   const all = list.flatMap((s) => s.rows)
   const grouping = groupingOf(spec, state)
-  // Auf dem Papier entfällt, was in keiner Zeile steht oder schon im Kopf der Gruppe („Objekt“); in der Datei bleibt die Spalte, damit ihre Form gleich bleibt.
-  const columns = spec.columns.filter((c) => columnIn(c, 'print') && !(grouping !== null && saysGroup(c, grouping.label, list)) && all.some((r) => printText(c, r) !== ''))
+  // Auf dem Papier entfällt, was in keiner Zeile steht oder schon im Kopf der Gruppe („Objekt“) oder des Teils; in der Datei bleibt die Spalte, damit ihre Form gleich bleibt.
+  const columns = spec.columns.filter((c) => columnIn(c, 'print') && !(grouping !== null && saysGroup(c, grouping.label, list)) && !saysSection(c, list) && list.some((s) => s.groups.some((g) => g.printed.some((r) => cell(c, r, s.shared) !== ''))))
   const sort = state.sort ? spec.columns.find((c) => c.id === state.sort?.column) : undefined
   return {
     columns: columns.map((c) => ({ id: c.id, label: c.label, num: c.format === 'number' || c.format === 'area' || c.format === 'cents' })),
     sections: list.map((s) => ({
       title: s.title,
-      groups: s.groups.map((g) => ({ key: g.key, head: g.head, rows: g.rows.map((r) => ({ key: spec.key(r), cells: columns.map((c) => printText(c, r)) })) })),
+      groups: s.groups.map((g) => ({ key: g.key, head: g.head, rows: g.printed.map((r) => ({ key: spec.key(r), cells: columns.map((c) => cell(c, r, s.shared)) })) })),
+      notes: s.shared.length > 0 ? [`Für alle Zeilen: ${s.shared.join(' ')}`] : [],
     })),
+    notes: [...(spec.footnotes?.(all) ?? [])],
     count: all.length,
     total: all.length > 0 ? sumsText(spec, all) : null,
     groupedBy: grouping?.label ?? null,
@@ -86,7 +107,8 @@ export function listPrint(title: string, plan: ListPlan, facts: PrintList['facts
     facts: split && plan.total !== null ? [...facts, { label: 'Gesamt', value: plan.total }] : facts,
     total: split ? null : plan.total,
     columns: plan.columns.map((c) => ({ label: c.label, ...(c.num ? { num: true as const } : {}) })),
-    sections: plan.sections.map((s) => ({ title: s.title, groups: s.groups.map((g) => ({ head: g.head, rows: g.rows.map((r) => r.cells) })) })),
+    sections: plan.sections.map((s) => ({ title: s.title, groups: s.groups.map((g) => ({ head: g.head, rows: g.rows.map((r) => r.cells) })), notes: s.notes })),
+    notes: plan.notes,
   }
 }
 

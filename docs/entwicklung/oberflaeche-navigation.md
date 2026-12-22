@@ -425,8 +425,8 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   für alle Objekte einmal („Alle Objekte“) und öffnet sich im gewählten Objekt. Tests: dutyView.test.ts, dutyForm.test.ts,
   pages/wartungPruefungen.test.tsx.
   **Reiter „Erledigt & Schäden“** (9.5, [WartungErledigt.tsx](../../client/src/pages/WartungErledigt.tsx), Reihenfolge `historyRows`):
-  Arbeiten und Schäden in einer Liste nach Datum (am selben Tag der Schaden zuerst), Filter „Nur Schäden“ und „Nur offene
-  Schäden“ (Ansicht, speichern nichts), im Kartenkopf „Kosten je Wohnung“, das in den Bericht der Seite „Berichte“ führt
+  Arbeiten und Schäden in einer Liste nach Datum (am selben Tag der Schaden zuerst), Art und Stand als Filter der Werkzeugzeile
+  ([maintenanceTable.ts](../../client/src/maintenanceTable.ts)), im Kartenkopf „Kosten je Wohnung“, das in den Bericht der Seite „Berichte“ führt
   (`berichte:costsByUnit`, [CostsByUnitReport.tsx](../../client/src/components/CostsByUnitReport.tsx)). Zeilen und Fenster der Arbeiten (PR 5, Logik in [workForm.ts](../../client/src/workForm.ts)): Arbeiten und
   Kostenpositionen lädt die Seite mit der Ausstattung; das Fenster „Arbeit“ ([WorkDrawer.tsx](../../client/src/components/WorkDrawer.tsx),
   frisch geholt, `ifUnchanged`) hält die Seite für alle Wege: „+ Arbeit anlegen“, ✎ in der Liste, „Arbeit anlegen“ im
@@ -473,7 +473,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   es nicht (`damageId` nimmt nur einen Schaden): Eine vorhandene Forderung erkennt `claimOffer` dort an Mieter und Grund.
   Eine Kleinreparatur zählt nur beim selben Mieter; deckt sie nicht alle Positionen, stehen beide Knöpfe da.
   „Liste drucken“ zeichnet [ListPrint.tsx](../../client/src/components/ListPrint.tsx) aus einer `PrintList`, ohne Wissen über
-  die Seite. Tests: claimStart.test.ts, maintenanceList.test.ts, pages/forderungAusMeldung.test.tsx.
+  die Seite. Tests: claimStart.test.ts, maintenanceTable.test.ts, pages/forderungAusMeldung.test.tsx.
   **Kalender** (PR 8, [CalendarCards.tsx](../../client/src/components/CalendarCards.tsx), Texte in [calendarView.ts](../../client/src/calendarView.ts)):
   im Reiter „Anstehend“ die Karte „Termine im Kalender“ (Knopf, der `/api/calendar.ics` über `appFetch` holt und erst dann speichert, damit keine Ablehnung als .ics landet; ausgelassene Objekte aus der Kopfzeile `X-Mietfuchs-Skipped` nennt `skippedText`; ab Werk alle Objekte ohne Namen;
   Wahl von Objekt und Namen nur für diesen Download, Ausnahme in openFormGuard.test.ts), in den Einstellungen „Termine

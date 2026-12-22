@@ -44,6 +44,12 @@ export function dateSearchText(iso: string | null | undefined): string {
   return [d ? `${d}.${mo}.${y}` : '', `${mo}.${y}`, `${mo}/${y}`, iso].filter(Boolean).join(' ')
 }
 
+// Eine bloße Zahl meint einen Betrag, eine Nummer oder einen Namen („Wohnung 12“), keinen Tag: Sonst träfe „12“ jede Zeile
+// aus dem Dezember. Ein Datum trifft nur, was danach aussieht (Punkt, Schrägstrich oder JJJJ-MM) oder ein Jahr ist („2025“).
+const DATES = /(?<![\d.,/-])(?:(?:0[1-9]|[12]\d|3[01])\.(?:0[1-9]|1[0-2])\.(?:19|20)\d\d|(?:0[1-9]|1[0-2])[./](?:19|20)\d\d|(?:19|20)\d\d-(?:0[1-9]|1[0-2])(?:-\d\d)?)(?![\d/-]|[.,]\d)/g
+export const withoutDates = (text: string): string => text.replace(DATES, ' ')
+export const isBareNumber = (word: string): boolean => /^\d+$/.test(word) && !/^(?:19|20)\d\d$/.test(word)
+
 // Die Wörter einer Anfrage in der Schreibweise der Suche.
 export function searchWords(query: string): string[] {
   return foldSearch(searchQuery(query)).split(/\s+/).filter((w) => w !== '')
@@ -116,3 +122,6 @@ export type SearchHit = {
 }
 export type SearchGroup = { kind: SearchDataKind; total: number; hits: SearchHit[] }
 export type SearchResponse = { query: string; groups: SearchGroup[] }
+// Ob ein gefalteter Text alle Wörter enthält; die Regel der Listen (eine bloße Zahl trifft kein Datum)
+export const matchesWords = (text: string, words: readonly string[]): boolean =>
+  words.every((w) => (isBareNumber(w) ? withoutDates(text) : text).includes(w))

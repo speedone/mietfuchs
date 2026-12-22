@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { Damage } from '../../shared/types.ts'
 import {
-  DAMAGE_CAUSE_OPTIONS, DAMAGE_INSURANCE_OPTIONS, damageStatusOptions, damageBody, damageDeleteQuestion, damageFormOf, damageRows,
+  DAMAGE_CAUSE_OPTIONS, DAMAGE_INSURANCE_OPTIONS, damageStatusOptions, damageBody, damageDeleteQuestion, damageFormOf, damagePlaceText, damageRows,
   DEPOSIT_DAMAGE_TEXT, INSURANCE_REFUND_TEXT, damageRecordLines, damageTenancyOptions, depositJumpOf, insuranceHint, withDamagePlace, withDamageStatus, workDamageOptions, clipLabel,
 } from './damageForm'
 import { DEPOSIT_PURPOSE_LABELS } from './depositForm'
 import { damageSubjectOptions } from './documentForm'
+import { workPlaceOptions } from './workForm'
 
 const damage = (patch: Partial<Damage> = {}): Damage => ({
   id: 's1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: null, noticedOn: '2026-11-02', reportedBy: 'Mieterin',
@@ -191,6 +192,12 @@ describe('Schaden: Liste', () => {
     expect(rows.map((r) => r.damage.id)).toEqual(['s2', 's1'])
     expect(rows[0]).toMatchObject({ where: 'Ganzes Haus', status: 'offen', works: 0, costCount: 0 })
     expect(rows[1]).toMatchObject({ where: 'Wohnung EG', status: 'erledigt am 10.11.2026', works: 2, costCents: 7_500, costCount: 2 })
+  })
+
+  it('„Wohnung“ steht nur davor, wo der Name nicht schon so beginnt', () => {
+    const names = [{ id: 'a', name: 'Wohnung 5' }, { id: 'b', name: 'EG links' }, { id: 'c', name: 'Einliegerwohnung' }]
+    expect(names.map((u) => damagePlaceText({ unitId: u.id, equipmentId: null }, names, []))).toEqual(['Wohnung 5', 'Wohnung EG links', 'Einliegerwohnung'])
+    expect(workPlaceOptions(names, [], 'house').map((o) => o.label)).toEqual(expect.arrayContaining(['Wohnung 5', 'Wohnung EG links']))
   })
 
   it('die Löschfrage nennt die Arbeiten', () => {

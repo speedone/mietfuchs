@@ -165,11 +165,11 @@ export function vacancyPrint(v: VacancyView, facts: PrintList['facts']): PrintLi
       const place = b.title !== null ? `${b.title}: ` : ''
       return [
         ...(b.units.length > 0 ? [{
-          title: `${place}Leerstand je Einheit`, note: v.several && b.counted !== null ? b.counted : null,
+          title: `${place}Leerstand je Einheit`, notes: v.several && b.counted !== null ? [b.counted] : [],
           groups: [{ head: null, rows: b.units.map((u) => [joined(u.name, u.note), joined(u.vacant, u.months), u.spans, u.basis, u.lost]), foot: ['Summe der Schätzung', '', '', '', b.lostText] }],
         }] : []),
         ...(b.arrears.length > 0 ? [{
-          title: `${place}Mietrückstand laut Mietkonto`, columns: ARREARS_COLUMNS, note: b.arrearsText,
+          title: `${place}Mietrückstand laut Mietkonto`, columns: ARREARS_COLUMNS, notes: b.arrearsText !== null ? [b.arrearsText] : [],
           groups: [{ head: null, rows: b.arrears.map((a) => [joined(a.tenant, a.note), a.unit, a.amount]), foot: ['Summe', '', fmtEuro(b.arrearsCents)] }],
         }] : []),
       ]
@@ -177,7 +177,7 @@ export function vacancyPrint(v: VacancyView, facts: PrintList['facts']): PrintLi
   ]
   return {
     title: `Leerstand und Mietausfall ${v.year ?? ''}`.trim(), facts, columns: UNIT_COLUMNS, rows: [],
-    sections: sections.map((s, i) => (i === 0 && hidden !== null ? { ...s, note: [hidden, s.note].filter(Boolean).join(' ') } : s)),
+    sections: sections.map((s, i) => (i === 0 && hidden !== null ? { ...s, notes: [hidden, ...(s.notes ?? [])] } : s)),
     notes: [...v.gaps, ...(v.several && v.grouping === 'property' ? [v.arrearsTotal] : []), ...v.blocks.flatMap((b) => (b.arrears.length > 0 || b.arrearsText === null ? [] : [b.arrearsText].map((t) => (b.title !== null ? `${b.title}: ${t}` : t)))), VACANCY_NOTE],
   }
 }
