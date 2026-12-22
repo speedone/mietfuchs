@@ -43,25 +43,30 @@ const TILES_UP_TO = 6
 export function SavedViewTiles({ saved, stock, properties, onOpen }: { saved: SavedViews; stock: ReportStock; properties: readonly Property[]; onOpen: (view: SavedReportView) => void }) {
   const [editing, setEditing] = useState<SavedReportView | null>(null)
   const { views, state, retry, put, refresh } = saved
-  // Der Knopf „Bearbeiten“ verschwindet mit der Ansicht. Als Effekt, also nach dem Schließen: Solange das Fenster offen ist, ist der
-  // Titel gesperrt und nimmt keinen Fokus.
-  const [removed, setRemoved] = useState(0)
-  useEffect(() => { if (removed > 0) focusPageTitle() }, [removed])
+  // Der Knopf „Bearbeiten“ verschwindet mit der Ansicht (`null`: dann der Titel) oder verliert den Fokus, wenn sie nach dem Umbenennen
+  // den Platz wechselt. Als Effekt, also nach dem Schließen: Solange das Fenster offen ist, nimmt die Seite keinen Fokus.
+  const [closed, setClosed] = useState<{ id: string | null } | null>(null)
+  const section = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (closed === null) return
+    if (closed.id === null) focusPageTitle()
+    else section.current?.querySelector<HTMLElement>(`[data-edit-view="${CSS.escape(closed.id)}"]`)?.focus()
+  }, [closed])
   if (state.phase === 'loading' || (state.phase === 'ready' && views.length === 0 && editing === null)) return null
   const done = (id: string, next: SavedReportView | null) => {
     setEditing(null)
     put(id, next)
-    if (next === null) setRemoved((n) => n + 1)
+    setClosed({ id: next?.id ?? null })
   }
   const standing = views.map((v) => ({ view: v, reason: viewStanding(v, stock).reason, text: v.settings.v === 1 ? summaryText(v.report, v.settings, properties) : '' }))
   const buttons = (v: SavedReportView, reason: string | null) => (
     <>
       {reason === null && <button type="button" className="btn small secondary" data-saved-view={v.id} onClick={() => onOpen(v)}>Ansehen{' '}<span className="sr-only">({v.name})</span></button>}
-      <button type="button" className="btn small secondary" onClick={() => setEditing(v)}>✎ Bearbeiten<span className="sr-only">: {v.name}</span></button>
+      <button type="button" className="btn small secondary" data-edit-view={v.id} onClick={() => setEditing(v)}>✎ Bearbeiten<span className="sr-only">: {v.name}</span></button>
     </>
   )
   return (
-    <section aria-labelledby="berichte-ansichten" className="no-print mb-4">
+    <section ref={section} aria-labelledby="berichte-ansichten" className="no-print mb-4">
       <h2 id="berichte-ansichten" className="help-section">Gespeicherte Ansichten</h2>
       <LoadGate state={state} retry={retry} what="Gespeicherte Ansichten">
         {views.length > TILES_UP_TO ? (
@@ -69,7 +74,7 @@ export function SavedViewTiles({ saved, stock, properties, onOpen }: { saved: Sa
             <ul className="list-none m-0 p-0 grid gap-3">
               {standing.map(({ view: v, reason, text }) => (
                 <li key={v.id} className="flex flex-wrap items-center gap-2">
-                  <div className="min-w-0 flex-1 basis-60 wrap-anywhere"><h3 className="m-0">{v.name}</h3><p className="muted text-s m-0">{[text, reason].filter(Boolean).join(' · ')}</p></div>
+                  <div className="min-w-0 flex-1 basis-60 wrap-anywhere"><h3 className="m-0 text-text">{v.name}</h3><p className="muted text-s m-0">{[text, reason].filter(Boolean).join(' · ')}</p></div>
                   {buttons(v, reason)}
                 </li>
               ))}

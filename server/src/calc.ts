@@ -1056,7 +1056,7 @@ function futureReadingsUsed(readings: readonly SnapshotReading[], period: { from
 // Monaten wären 14 Tage 11,7 %, erlaubt sind dort 4). Beides sind Schwellen zum Hinsehen, keine Regel: An den Zahlen
 // hängt kein Betrag und kein Hinweis der Abrechnung, deshalb stehen sie hier und nicht im Register.
 // `READING_EDGE_DAYS` ist auch die Frist, in der ein neu angelegter Zähler an seinen Vorgänger anschließt.
-const READING_EDGE_DAYS = 14
+export const READING_EDGE_DAYS = 14
 const READING_EDGE_SHARE = 0.04
 export const readingSlackDays = (periodDays: number): number => Math.min(READING_EDGE_DAYS, Math.floor(periodDays * READING_EDGE_SHARE))
 

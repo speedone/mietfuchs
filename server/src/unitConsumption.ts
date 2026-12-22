@@ -11,9 +11,9 @@
 import { dayAfter, dayBefore } from '../../shared/law/register.ts'
 import { unitKey, unitLabel, unitScale, type UnitScale } from '../../shared/meterUnits.ts'
 import { periodDays } from '../../shared/period.ts'
-import type { BillingPeriod, ConsumptionProblem, ConsumptionValue, MeterType, UnitConsumptionReport, UnitConsumptionRow, UnitConsumptionTenant } from '../../shared/types.ts'
+import type { BillingPeriod, ConsumptionProblem, ConsumptionValue, MeterExchange, MeterType, UnitConsumptionReport, UnitConsumptionRow, UnitConsumptionTenant } from '../../shared/types.ts'
 import { compareText } from './apportion.ts'
-import { consumptionInPeriod, consumptionOverview, coveredDays, meterSegments, readingSlackDays, unitCoveredDays, type ConsumptionOverviewRow } from './calc.ts'
+import { consumptionInPeriod, consumptionOverview, coveredDays, meterSegments, READING_EDGE_DAYS, readingSlackDays, unitCoveredDays, type ConsumptionOverviewRow } from './calc.ts'
 import { readingsUsedFor } from './calibration.ts'
 import { meterFactor, ratingOf } from './hca.ts'
 import type { Snapshot, SnapshotMeter, SnapshotReading } from './snapshot.ts'
@@ -103,21 +103,27 @@ export function unitConsumption(snapshot: Snapshot, options: { asOf?: string } =
         const readOn = (day: string): boolean => own.every((m) => readingsOf(m).some((r) => r.date === day) || !measures(m, { from: day, to: day }) || !measures(m, { from: dayAfter(day), to: dayAfter(day) }))
         return { tenancyId: t.id, tenantName: t.tenantName, from, to, value: use({ from, to }), measured: (from === period.from || readOn(dayBefore(from))) && (to === period.to || readOn(to)) }
       })
-    // Ein Gerät mit eigener Zeile, dessen Nachfolger als neuer Zähler angelegt ist und am selben Tag anschließt: Der Bericht sagt „bis
-    // zum Tausch am …“. Strenger als die Übersicht, die einige Tage Abstand lässt.
+    // Ein Gerät mit eigener Zeile, dessen Nachfolger als neuer Zähler angelegt ist und am selben Tag anschließt („bis
+    // zum Tausch am …“) oder mit dem Abstand, den auch die Übersicht lässt (`gap`: „bis zur letzten Ablesung am …“).
     const [device] = g.meters.length === 1 ? g.meters : []
-    const exchanged = (old: SnapshotMeter, next: SnapshotMeter): string | null => {
-      if (old.id === next.id || old.type !== next.type || placeOf(old) !== placeOf(next) || (old.unitId ?? null) !== (next.unitId ?? null) || (old.heatingPlantId ?? null) !== (next.heatingPlantId ?? null) || unitKey(old.type, old.unit) !== unitKey(next.type, next.unit)) return null
+    const exchanged = (old: SnapshotMeter, next: SnapshotMeter, side: 'end' | 'start'): MeterExchange | null => {
+      if (old.id === next.id || old.type !== next.type || placeOf(old) !== placeOf(next) || (old.unitId ?? null) !== (next.unitId ?? null) || (old.heatingPlantId ?? null) !== (next.heatingPlantId ?? null) || (old.heatingRole ?? null) !== (next.heatingRole ?? null) || unitKey(old.type, old.unit) !== unitKey(next.type, next.unit)) return null
       const end = readingsOf(old).map((r) => r.date).sort(compareText).at(-1)
       const dates = readingsOf(next).map((r) => r.date).sort(compareText)
-      return end !== undefined && dates[0] === end && dates.at(-1) !== end ? end : null
+      const first = dates[0]
+      if (end === undefined || first === undefined || compareText(first, end) < 0) return null
+      if (first === end) return dates.at(-1) !== end ? { day: end, gap: false } : null
+      return periodDays({ from: dayAfter(end), to: first }) <= READING_EDGE_DAYS ? { day: side === 'end' ? end : first, gap: true } : null
     }
-    const swap = (f: (m: SnapshotMeter, other: SnapshotMeter) => string | null): string | null => (device ? snapshot.meters.map((o) => f(device, o)).find((d) => d !== null) ?? null : null)
+    const swap = (f: (m: SnapshotMeter, other: SnapshotMeter) => MeterExchange | null): MeterExchange | null => {
+      const found = device ? snapshot.meters.flatMap((o) => f(device, o) ?? []) : []
+      return found.find((x) => !x.gap) ?? found[0] ?? null
+    }
     const labelled = g.meters.find((m) => (m.unit ?? '').trim() !== '')
     const unit = g.type === 'hkv' ? 'Einheiten' : scale && scale.problem === null ? scale.unit : labelled ? unitLabel(labelled.type, labelled.unit) : ''
     return [{
       key, place: g.place, unitId: g.unitId, type: g.type, meters: g.meters.map((m) => ({ id: m.id, name: nameOf(m) })), unit, rated,
-      replacedOn: swap((m, o) => exchanged(m, o)), replacesSince: swap((m, o) => exchanged(o, m)), current, previous: before, tenants,
+      replacedOn: swap((m, o) => exchanged(m, o, 'end')), replacesSince: swap((m, o) => exchanged(o, m, 'start')), current, previous: before, tenants,
     }]
   })
   const unitAt = new Map(snapshot.units.map((u, i) => [u.id, i]))

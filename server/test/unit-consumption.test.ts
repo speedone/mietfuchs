@@ -184,12 +184,13 @@ test('Ein altes Gerät mit eigener Zeile, dessen Nachfolger seit Jahren läuft, 
   assert.deepEqual([r.meters[0]?.id, r.current.value], ['neu', 20])
 })
 
-test('Tausch als eigener Zähler mit eigener Zeile: beide nennen den Tag; mit Abstand, anderer Einheit oder ohne neuen Stand nicht', () => {
+test('Tausch als eigener Zähler mit eigener Zeile: beide nennen den Tag; bis 14 Tage Abstand mit Lücke; danach, mit anderer Einheit oder ohne neuen Stand nicht', () => {
   const days = (next: Partial<SnapshotMeter>, ...values: [string, number][]) =>
     report({ meters: [meter('alt', 'a', { type: 'sonstig' }), meter('neu', 'a', { type: 'sonstig', ...next })], readings: [...read('alt', ['2023-12-31', 0], ['2025-06-30', 40]), ...read('neu', ...values)] }).rows.map((r) => [r.replacedOn, r.replacesSince])
-  assert.deepEqual(days({}, ['2025-06-30', 0], ['2025-12-31', 50]), [['2025-06-30', null], [null, '2025-06-30']])
+  assert.deepEqual(days({}, ['2025-06-30', 0], ['2025-12-31', 50]), [[{ day: '2025-06-30', gap: false }, null], [null, { day: '2025-06-30', gap: false }]])
   const none = [[null, null], [null, null]]
-  assert.deepEqual(days({}, ['2025-07-03', 0], ['2025-12-31', 50]), none)
+  assert.deepEqual(days({}, ['2025-07-14', 0], ['2025-12-31', 50]), [[{ day: '2025-06-30', gap: true }, null], [null, { day: '2025-07-14', gap: true }]])
+  assert.deepEqual(days({}, ['2025-07-15', 0], ['2025-12-31', 50]), none)
   assert.deepEqual(days({ unit: 'kWh' }, ['2025-06-30', 0], ['2025-12-31', 50]), none)
   assert.deepEqual(days({ unitId: 'b' }, ['2025-06-30', 0], ['2025-12-31', 50]), none)
   assert.deepEqual(days({}, ['2025-06-30', 0]), none)

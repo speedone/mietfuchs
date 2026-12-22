@@ -59,13 +59,13 @@ const toCheck = (v: ConsumptionValue): boolean => v.value !== null && !v.full &&
 
 // Ein getauschtes Gerät mit eigener Zeile: warum es nur einen Teil des Zeitraums gemessen hat oder gar nichts
 function exchangeHint(v: ConsumptionValue, p: { from: string; to: string }, row: Pick<UnitConsumptionRow, 'replacedOn' | 'replacesSince'>): string[] {
+  const { replacesSince: since, replacedOn: until } = row
+  const none = v.value === null
   const parts = [
-    ...(row.replacesSince !== null && row.replacesSince >= p.from ? [`ab dem Tausch am ${fmtDate(row.replacesSince)}`] : []),
-    ...(row.replacedOn !== null && row.replacedOn < p.to ? [`bis zum Tausch am ${fmtDate(row.replacedOn)}`] : []),
+    ...(since !== null && since.day >= p.from ? [`${none ? 'erst ' : ''}${since.gap ? `ab der ersten Ablesung am ${fmtDate(since.day)}, davor ein anderer Zähler` : `ab dem Tausch am ${fmtDate(since.day)}`}`] : []),
+    ...(until !== null && until.day < p.to ? [until.gap ? `bis zur letzten Ablesung am ${fmtDate(until.day)}, danach ein neuer Zähler` : `${none ? 'nur ' : ''}bis zum Tausch am ${fmtDate(until.day)}`] : []),
   ]
-  const [first] = parts
-  if (first === undefined || v.unread.length > 0) return []
-  return v.value === null ? [first.startsWith('ab') ? `erst ${first}` : `nur ${first}`] : parts
+  return v.unread.length > 0 ? [] : none ? parts.slice(0, 1) : parts
 }
 
 // Was an einem Wert fehlt oder gerechnet ist, je ein Satzteil. Der Zähler steht nur dabei, wo die Zeile mehrere hat.

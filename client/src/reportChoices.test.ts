@@ -21,8 +21,10 @@ test('jeder eigene Zustand eines Berichts ist harmlos oder gehört zu den gespei
     const source = read(`./components/${f}.tsx`)
     // Auch Speicher, Reducer und fremde Zustandshaken; die gespeicherten Angaben nennen ihre Konstante
     const states = [...source.matchAll(/const \[(\w+)[^\]]*\] = (use\w+)(?:<.*?>)?\(([A-Z_]*)/g)].filter((m) => !(/^useStored(Choice|Day)$/.test(m[2] ?? '') && /_CHOICE$/.test(m[3] ?? '')))
+    // Ein Zustand in anderer Schreibweise (ohne Zerlegung, über mehrere Zeilen) entginge dem Muster darüber
+    const [calls, found] = [source.matchAll(/\buseState\s*[<(]/g), source.matchAll(/const \[\w+[^\]]*\] = useState(?:<.*?>)?\(/g)].map((x) => [...x].length)
     const names = states.map((m) => m[1] ?? '').filter((n) => !HARMLESS[f]?.includes(n))
-    return [...names, ...(/sessionStorage|localStorage|useReducer/.test(source) ? ['Speicher'] : [])].map((n) => `${f}: ${n}`)
+    return [...names, ...(/sessionStorage|localStorage|useReducer/.test(source) ? ['Speicher'] : []), ...(calls === found ? [] : [`${found} von ${calls} useState erkannt`])].map((n) => `${f}: ${n}`)
   })
   expect(stray, 'Ändert der Zustand die Zahlen, gehört er in REPORT_CHOICES (storedChoice.ts), sonst hier in HARMLESS').toEqual([])
 })

@@ -329,6 +329,22 @@ test('nach dem Löschen steht der Fokus auf dem Titel der Seite', async () => {
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Berichte', level: 1 })))
 })
 
+test('nach dem Umbenennen steht der Fokus auf dem Knopf der Ansicht, auch wenn sie den Platz wechselt', async () => {
+  views = ['Anna', 'Berta', 'Clara'].map((name, i) => ({ ...VIEW, id: `v${i}`, name }))
+  for (const [from, to] of [['Anna', 'Zora'], ['Clara', 'Aaron']] as const) {
+    await page()
+    const edit = await screen.findByRole('button', { name: `✎ Bearbeiten: ${from}` })
+    edit.focus()
+    fireEvent.click(edit)
+    const box = await dialog()
+    typeName(box, to)
+    fireEvent.click(within(box).getByRole('button', { name: 'Speichern' }))
+    const now = await screen.findByRole('button', { name: `✎ Bearbeiten: ${to}` })
+    await waitFor(() => expect(document.activeElement).toBe(now))
+    cleanup()
+  }
+})
+
 test('ab sieben Ansichten eine schmale Liste statt Kacheln, mit denselben Knöpfen', async () => {
   views = Array.from({ length: 7 }, (_, i) => ({ ...VIEW, id: `v${i}`, name: `Büro ${i + 1}` }))
   await page()

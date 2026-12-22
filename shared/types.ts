@@ -1444,6 +1444,7 @@ export type UnitConsumptionTenant = {
   // An jedem Wechsel dieser Zeit liegt eine Ablesung; sonst ist tagesanteilig geteilt
   measured: boolean
 }
+export type MeterExchange = { day: string; gap: boolean }
 export type UnitConsumptionRow = {
   key: string
   // `house` Hauptzähler, `common` ein Teil des Hauses, `plant` die Heizanlage
@@ -1454,9 +1455,10 @@ export type UnitConsumptionRow = {
   // Leer, wo keine angegeben ist; beim Heizkostenverteiler `rated`: mit dem Bewertungsfaktor malgenommen
   unit: string
   rated: boolean
-  // Ein Gerät mit eigener Zeile, das getauscht wurde oder ein anderes ersetzt (als eigener Zähler angelegt): der Tag des Tauschs
-  replacedOn: string | null
-  replacesSince: string | null
+  // Ein Gerät mit eigener Zeile, das getauscht wurde oder ein anderes ersetzt (als eigener Zähler angelegt): der Tag des Tauschs;
+  // mit `gap` seine letzte bzw. erste Ablesung, wenn zwischen beiden Geräten einige Tage fehlen
+  replacedOn: MeterExchange | null
+  replacesSince: MeterExchange | null
   current: ConsumptionValue
   previous: ConsumptionValue
   // Wer im Zeitraum dort wohnte, mit seinem Teil
