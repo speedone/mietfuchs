@@ -11,10 +11,20 @@ import { isArchived } from '../../../shared/archive.ts'
 import { reportSections, whereOf, type ReportEntry, type ReportViewId } from '../reports'
 import { reportView } from '../reportViews'
 import type { NavTarget } from '../nav'
-import type { JumpTarget } from '../focus'
+import { focusPageTitle, type JumpTarget } from '../focus'
 import { useViewJump } from '../viewJump'
 import { PAGE_VIEWS } from '../nav'
 import type { Tenancy, Unit } from '../types'
+
+const REPORT_STORAGE_KEY = 'mietfuchs.berichte.bericht'
+function storedReport(): ReportViewId | null {
+  try {
+    const v = sessionStorage.getItem(REPORT_STORAGE_KEY)
+    return v !== null && Object.hasOwn(PAGE_VIEWS.berichte, v) ? (v as ReportViewId) : null
+  } catch {
+    return null
+  }
+}
 
 type Props = {
   units: readonly Unit[]
@@ -24,20 +34,36 @@ type Props = {
 
 export default function Berichte({ units, tenancies, onNavigate }: Props) {
   const { properties } = useProperty()
-  const [open, setOpen] = useState<ReportViewId | null>(null)
+  // Der offene Bericht übersteht das neue Einhängen bei einem Wechsel von Objekt oder Zeitraum (Durchsicht M1), je
+  // Sitzung gemerkt wie die Reiter (`useStoredTab`); „← Alle Berichte“ vergisst ihn.
+  const [open, setOpenState] = useState<ReportViewId | null>(storedReport)
+  const setOpen = (view: ReportViewId | null) => {
+    try {
+      if (view === null) sessionStorage.removeItem(REPORT_STORAGE_KEY)
+      else sessionStorage.setItem(REPORT_STORAGE_KEY, view)
+    } catch { /* ohne Speicher bleibt es bei der Wahl dieser Seite */ }
+    setOpenState(view)
+  }
   // Nach „Alle Berichte“ der Fokus auf den Knopf der Kachel, von der man kam
   const back = useRef<ReportViewId | null>(null)
   const jump = useViewJump('berichte')
   const jumpSeq = jump?.seq
   useEffect(() => {
     if (!jump) return
-    if (Object.hasOwn(PAGE_VIEWS.berichte, jump.view)) setOpen(jump.view as ReportViewId)
+    if (Object.hasOwn(PAGE_VIEWS.berichte, jump.view)) {
+      setOpen(jump.view as ReportViewId)
+      // Schon offen: Der Rahmen hängt nicht neu ein, also den Fokus selbst auf seinen Titel (Durchsicht N4)
+      if (jump.view === open) document.querySelector<HTMLElement>('[data-report-title]')?.focus()
+    }
     jump.done()
     // Nur ein neuer Sprung (Folgenummer) öffnet; `jump` selbst ist bei jedem Rendern ein neues Objekt
   }, [jumpSeq])
   useEffect(() => {
     if (open !== null || back.current === null) return
-    document.querySelector<HTMLElement>(`[data-report-view="${back.current}"]`)?.focus()
+    // Zeigt die Kachel statt des Knopfs einen Grund (geöffnet per Sprung), den Seitentitel (Durchsicht N2)
+    const button = document.querySelector<HTMLElement>(`[data-report-view="${back.current}"]`)
+    if (button) button.focus()
+    else focusPageTitle()
     back.current = null
   }, [open])
   const close = () => {

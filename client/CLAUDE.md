@@ -122,7 +122,9 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Baustein zeichnet [ReportFrame.tsx](src/components/ReportFrame.tsx) („← Alle Berichte“, Titel mit Fokus beim Öffnen,
   Drucken und CSV rechts, Inhalt in einer Karte), die Seite zeigt ihn statt der Kacheln über die ganze Breite; zurück
   bekommt der Knopf der Kachel den Fokus (`data-report-view`). `berichte:<Kennung>` springt hinein (`useViewJump`), auch
-  aus der Suche. Eine Wahl im Bericht (Jahr, Objekte) ist Ansicht, kein Pflichtfeld (S25) und kein offenes Formular.
+  aus der Suche (schon offen: Fokus auf den Titel). Der offene Bericht ist je Sitzung gemerkt (`mietfuchs.berichte.bericht`)
+  und übersteht den Wechsel von Objekt und Zeitraum; ohne Knopf an der Kachel geht der Fokus zurück auf den Seitentitel. Eine
+  Wahl im Bericht (Jahr, Objekte) ist Ansicht, kein Pflichtfeld (S25) und kein offenes Formular.
   **„Überschuss je Objekt über die Jahre“** (#1100, `surplus`, Gruppe `steuer`,
   [SurplusYearsReport.tsx](src/components/SurplusYearsReport.tsx), Logik in [surplusView.ts](src/surplusView.ts) und
   shared/surplusYears.ts): lädt `GET /api/tax/overview/years` einmal (installationsweit) und wählt nur aus, „Objekte“

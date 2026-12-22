@@ -28,7 +28,7 @@ export default function ReportFrame({ title, subtitle, actions, onClose, childre
       </div>
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0">
-          <h2 id={titleId} ref={heading} tabIndex={-1} className="m-0">{title}</h2>
+          <h2 id={titleId} ref={heading} tabIndex={-1} className="m-0" data-report-title>{title}</h2>
           {subtitle && <p className="muted m-0">{subtitle}</p>}
         </div>
         {actions && <div className="ml-auto flex flex-wrap gap-2">{actions}</div>}
