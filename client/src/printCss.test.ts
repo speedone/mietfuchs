@@ -87,5 +87,7 @@ test('#1144 eine Zahlenspalte mit Worten bricht auch am Bildschirm um, ihre Betr
   expect(read('./tables.css').replace(/@media[^{]*\{(?:[^{}]|\{[^{}]*\})*\}/g, '')).toMatch(/(?:^|\n)td\.num\.wraps \{ white-space: normal; \}/)
   const cells = ['CostPerAreaReport', 'RentHistoryReport', 'ResultHistoryReport'].flatMap((f) => [...read(`./components/${f}.tsx`).matchAll(/<td [^\n]*(?:wraps|amountClass)[^\n]*(?:\n[^\n]*){0,6}/g)].map((m) => m[0]))
   expect(cells.length).toBeGreaterThanOrEqual(5)
-  expect(cells.filter((c) => !c.includes('nowrap'))).toEqual([])
+  expect(cells.filter((c) => !/nowrap|keep\(/.test(c))).toEqual([])
+  // „Nachzahlung 232,70 €“ steht in einer Zeile
+  expect([...read('./components/TenantOverviewTable.tsx').matchAll(/data-label="Ergebnis"><strong( className="nowrap")?/g)].map((m) => m[1])).toEqual([' className="nowrap"', ' className="nowrap"'])
 })

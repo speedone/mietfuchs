@@ -1,5 +1,6 @@
 // Müllmeldung (#964): was das Seitenfenster und das Blatt zeigen, ohne DOM. Gerechnet wird im Server
 // (server/src/wasteReport.ts); hier stehen nur Adresse, Auswahl des Zähltags und die Texte der Zellen.
+import { namesText } from './tenantResultsView'
 import { NOT_COUNTED_REASON } from '../../shared/countWindow.ts'
 import { dayText } from '../../shared/vacancy.ts'
 import { countedMonths, type WasteCell, type WasteReport } from '../../shared/wasteReport.ts'
@@ -91,12 +92,12 @@ export type WastePart = { id: string; name: string; report: WasteReport }
 // Jedes Objekt ist eine Meldung für sich (Satzung, Entsorger), deshalb steht nirgends eine Summe über mehrere
 export const WASTE_SEPARATE_NOTE = 'Jedes Objekt ist eine eigene Meldung, deshalb gibt es keine Summe über alle.'
 
-// Die Objekte ohne Meldung und warum
-export function wasteMissing(parts: readonly WastePart[], year: number, several: boolean): string[] {
+// Die Objekte ohne Meldung und warum; `short` gekürzt für die Meldung zur Datei
+export function wasteMissing(parts: readonly WastePart[], year: number, several: boolean, short = false): string[] {
   const out = parts.filter((p) => p.report.counted === null)
   const bare = parts.filter((p) => p.report.counted !== null && p.report.groups.length === 0)
   if (!several) return [...(out.length > 0 ? [`Im Jahr ${year} zählt in diesem Objekt kein Monat (${NOT_COUNTED_REASON}).`] : []), ...(bare.length > 0 ? ['In diesem Objekt gibt es keine Wohnung.'] : [])]
-  const names = (list: readonly WastePart[]): string => list.map((p) => p.name).join(', ')
+  const names = (list: readonly WastePart[]): string => (short ? namesText(list.map((p) => p.name)) : list.map((p) => p.name).join(', '))
   return [
     ...(out.length > 0 ? [`Im Jahr ${year} nicht gezählt (${NOT_COUNTED_REASON}): ${names(out)}.`] : []),
     ...(bare.length > 0 ? [`Ohne Wohnung und deshalb nicht dabei: ${names(bare)}.`] : []),

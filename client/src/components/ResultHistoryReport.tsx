@@ -38,6 +38,8 @@ async function fetchHistory(propertyId: string, signal: AbortSignal): Promise<Pi
 }
 
 const amountClass = (column: string): string => (column === 'Ergebnis' ? 'num wraps' : 'num nowrap')
+// Ein Betrag bleibt in einer Zeile, „keine Abrechnung zu dieser Auswahl“ bricht um
+const keep = (text: string): string | undefined => (text.includes('€') ? 'nowrap' : undefined)
 
 /** Je Zeitraum Stand, Kosten, Vorauszahlungen, Deckung, Nachzahlungen, Guthaben und Ergebnis. */
 function PeriodTable({ name, first, lines }: { name: string; first: string; lines: readonly PeriodLine[] }) {
@@ -45,16 +47,18 @@ function PeriodTable({ name, first, lines }: { name: string; first: string; line
     <Table className="stacked" aria-label={name}>
       <thead><tr><th scope="col">{first}</th><th scope="col">Stand</th>{RESULT_COLUMNS.map((c) => <th key={c} scope="col" className="num">{c}</th>)}</tr></thead>
       <tbody>
-        {lines.map((l) => (
+        {lines.flatMap((l) => [
           <tr key={l.key}>
             <th scope="row">{l.label}</th>
             <td data-label="Stand">{l.stand}</td>
             {resultCells(l).map((c, i) => {
               const column = RESULT_COLUMNS[i] ?? ''
-              return <td key={column} className={amountClass(column)} data-label={column}><span className="nowrap">{c}</span>{column === 'Ergebnis' && l.problems.map((p) => <span key={p} className="cell-sub block">{p}</span>)}</td>
+              return <td key={column} className={amountClass(column)} data-label={column}><span className={keep(c)}>{c}</span></td>
             })}
-          </tr>
-        ))}
+          </tr>,
+          // Die Sätze zum Zeitraum in voller Breite darunter, wie in „Betriebskosten je m²“
+          ...(l.problems.length > 0 ? [<tr key={`${l.key}-notes`} className="row-notices report-note"><td colSpan={RESULT_COLUMNS.length + 2}>{l.problems.join(' ')}</td></tr>] : []),
+        ])}
       </tbody>
     </Table>
   )
@@ -64,7 +68,7 @@ function SumTable({ rows, foot }: { rows: readonly PropertySum[]; foot: Property
   const line = (s: PropertySum, strong: boolean) => (
     <tr key={s.key}>
       <th scope="row">{strong ? <strong>{s.name}</strong> : s.name}{s.note && <span className="cell-sub block whitespace-normal">{s.note}</span>}</th>
-      {s.cells.map((c, i) => { const column = RESULT_COLUMNS[i] ?? ''; return <td key={column} className={amountClass(column)} data-label={column}><span className="nowrap">{strong ? <strong>{c}</strong> : c}</span></td> })}
+      {s.cells.map((c, i) => { const column = RESULT_COLUMNS[i] ?? ''; return <td key={column} className={amountClass(column)} data-label={column}><span className={keep(c)}>{strong ? <strong>{c}</strong> : c}</span></td> })}
     </tr>
   )
   return (
@@ -114,7 +118,7 @@ function Body({ view }: { view: ResultHistoryView }) {
     <div className="stack">
       <p className="muted fine m-0">{RESULT_HISTORY_NOTE}</p>
       {chart ? <Chart kind="grouped" title={`Nachzahlungen und Guthaben je ${first}`} categories={chart.categories} series={chart.series} categoryHeader={first} table={periods} /> : periods}
-      {view.gaps.map((t) => <p key={t} className="m-0">{t}</p>)}
+      {[...view.gaps, ...view.remarks].map((t) => <p key={t} className="m-0">{t}</p>)}
       {view.perProperty && <SumTable {...view.perProperty} />}
       {view.blocks.length > 0
         ? <ReportSections count={view.blocks.length}>{view.blocks.map((b) => (

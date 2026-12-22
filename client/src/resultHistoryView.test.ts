@@ -156,14 +156,14 @@ test('gefiltert zählt der Stand nur Abrechnungen der Auswahl', () => {
 test('Eigentumsübergang: oben genannt, auf dem Blatt des Objekts und gezählt; die Summen bleiben', () => {
   const bought = { ...HOUSE, ownedFrom: '2024-01-01' }
   const text = 'Vor dem Eigentumsübergang am 01.01.2024 sind es die Ergebnisse des vorigen Eigentümers.'
-  expect(resultHistoryView([bought], EMPTY_REPORT_FILTER, null, false).gaps).toEqual([text])
+  expect(resultHistoryView([bought], EMPTY_REPORT_FILTER, null, false)).toMatchObject({ gaps: [], remarks: [text] })
   expect(resultHistoryView([bought], EMPTY_REPORT_FILTER, null, false).periods).toEqual(resultHistoryView([HOUSE], EMPTY_REPORT_FILTER, null, false).periods)
-  expect(resultHistoryView([bought], EMPTY_REPORT_FILTER, { from: 2024, to: 2024 }, false).gaps).toEqual([])
+  expect(resultHistoryView([bought], EMPTY_REPORT_FILTER, { from: 2024, to: 2024 }, false).remarks).toEqual([])
   const v = resultHistoryView([bought, { ...HOUSE, id: 'x', name: 'Zweites' }], EMPTY_REPORT_FILTER, null, true)
-  expect(v.gaps).toEqual([`Haus: ${text}`])
+  expect(v).toMatchObject({ gaps: [], remarks: ['Vor dem Eigentumsübergang sind es die Ergebnisse des vorigen Eigentümers: Haus (01.01.2024).'] })
   expect(v.blocks.map((b) => [b.notes, b.hints])).toEqual([[[text], 1], [[], 0]])
   expect(resultHistoryPrint(v, 'Alle', []).sections?.find((s) => s.title?.startsWith('Haus · Summe je Zeitraum'))?.notes).toEqual([text])
-  expect(resultHistoryView([{ ...HOUSE, ownedFrom: '2024-07-01' }], EMPTY_REPORT_FILTER, null, false).gaps[0]).toContain('Der Übergang fällt in den Zeitraum 2024.')
+  expect(resultHistoryView([{ ...HOUSE, ownedFrom: '2024-07-01' }], EMPTY_REPORT_FILTER, null, false).remarks[0]).toContain('Der Übergang fällt in den Zeitraum 2024.')
 })
 
 test('ein Zeitraum, der sich nicht lesen ließ, bleibt gefiltert genannt, mit Objekt', () => {
@@ -187,7 +187,7 @@ test('zwei Zeiträume in einem Jahr stehen beide in der Zelle, mit Bezeichnung; 
   const two = part('Hof', [tenant('Anna', [filled([entry(-1000)]), filled([entry(-2000)])])], [period(2024, 0, { label: '2024 (1)' }), period(2024, 0, { key: '2024-07', from: '2024-07-01', label: '2024/25' })])
   const v = resultHistoryView([two, HOUSE], EMPTY_REPORT_FILTER, { from: 2024, to: 2024 }, false)
   expect(v.table.lines[0]?.cells[0]?.map((c) => [plain(c.result), c.parts[0]])).toEqual([['Nachzahlung 10,00 €', '2024 (1)'], ['Nachzahlung 20,00 €', '2024/25']])
-  expect(v.gaps).toEqual(['Nicht nach dem Kalenderjahr rechnen ab: Hof.'])
+  expect(v.remarks).toEqual(['Nicht nach dem Kalenderjahr rechnen ab: Hof.'])
 })
 
 test('Blatt: jede Tabelle nennt Objekt und Inhalt, je Objekt eine neue Seite; Datei mit Spalte Objekt', () => {

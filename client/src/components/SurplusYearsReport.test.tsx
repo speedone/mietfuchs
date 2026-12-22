@@ -184,7 +184,7 @@ test('nach Objekt gruppiert: Summe je Objekt und je Objekt eine Tabelle; „Steu
   expect(rowTexts(within(drawer).getByRole('table', { name: 'Summe je Objekt, 2023 bis 2025' }))).toEqual([
     'Haus EinsOhne 2025: nicht berechnet.12.600,00 €2.100,00 €10.500,00 €',
     'Haus Zwei1.200,00 €200,00 €1.000,00 €',
-    'Summe über 2 ObjekteOhne Haus Eins 2025: dort nicht berechnet.13.800,00 €2.300,00 €11.500,00 €',
+    'Summe über 2 ObjekteOhne Haus Eins (2025): dort nicht berechnet.13.800,00 €2.300,00 €11.500,00 €',
   ])
   const second = within(drawer).getByRole('region', { name: 'Haus Zwei' })
   fireEvent.click(within(second).getByRole('button', { name: 'Steuer 2024 ansehen' }))

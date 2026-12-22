@@ -99,7 +99,7 @@ function Body({ view }: { view: RentView }) {
       {chart
         ? <Chart kind="line" title={view.several ? 'Durchschnittliche Kaltmiete je m²' : 'Kaltmiete je m²'} categories={chart.categories} series={chart.series} format={perM2Text} categoryHeader="Stichtag" table={own} />
         : own}
-      {view.gaps.map((t) => <p key={t} className="m-0">{t}</p>)}
+      {[...view.gaps, ...view.remarks].map((t) => <p key={t} className="m-0">{t}</p>)}
       {view.several && (view.blocks.length > 0
         ? <ReportSections count={view.blocks.length}>{view.blocks.map((b) => (
           <ReportSection key={b.id} name={b.name} sum={b.latest} hints={b.hints} count={view.blocks.length} className="stack">

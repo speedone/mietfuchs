@@ -11,7 +11,7 @@ import type { PrintColumn, PrintList, PrintSection } from './printList'
 import { inRange, settlementTest, spanText, unitTest, type ReportFilter, type SettlementFacts, type UnitFacts, type YearRange } from './reportFilter'
 import { countText, namesText } from './tenantResultsView'
 import { NO_VALUE } from './tenantOverviewView'
-import { ownershipNotes } from './ownershipNote'
+import { ownershipNotes, ownershipSummary, type ShownSpan } from './ownershipNote'
 import { addSplit, caveatHasResult, emptySums, resultSums } from '../../shared/tenantOverviewCsv.ts'
 import { UNDISTRIBUTED_NOTE, type OverviewSplitSums } from '../../shared/tenantOverview.ts'
 import { coverageOf, coverageText, noticeText, periodStand, RESULT_HISTORY_TITLE, type ResultHistoryCell, type ResultHistoryEntry, type ResultHistoryPeriod, type ResultHistoryReport, type ResultHistoryTenant } from '../../shared/resultHistory.ts'
@@ -206,6 +206,8 @@ export type ResultHistoryView = {
   notices: NoticeLine[]
   span: string
   gaps: string[]
+  // Was sonst zu sagen ist, nur Bildschirm und Blatt: Der Datei fehlt nichts davon
+  remarks: string[]
   empty: boolean
 }
 
@@ -233,7 +235,8 @@ export function resultHistoryView(given: readonly HistoryPart[], filter: ReportF
   const left = count(cut) - count(each)
   const without = narrowed ? NO_MATCH : NO_RESULT
   const sums = several ? sumYears(parts, narrowed) : parts.flatMap((p) => p.report.periods.map((q, i) => periodSum(q, !narrowed || hasCells(p.report, i))))
-  const bought = (p: Shown): string[] => ownershipNotes('Ergebnisse', p.ownedFrom ?? null, p.report.periods.filter((_, i) => hasCells(p.report, i)))
+  const spans = (p: Shown): ShownSpan[] => p.report.periods.filter((_, i) => hasCells(p.report, i))
+  const bought = (p: Shown): string[] => ownershipNotes('Ergebnisse', p.ownedFrom ?? null, spans(p))
   const total = (list: readonly Shown[]): OverviewSplitSums => list.reduce((s, p) => p.report.periods.reduce((x, q) => addSplit(x, q.sums), s), zero())
   const sumRow = (key: string, name: string, list: readonly Shown[]): PropertySum => {
     const labels = key === 'summe' ? [] : list.flatMap((p) => p.report.periods.filter((q) => q.problems.length > 0).map((q) => q.label))
@@ -256,7 +259,9 @@ export function resultHistoryView(given: readonly HistoryPart[], filter: ReportF
       left > 0 ? `Nicht enthalten: ${countText(left)}, die der Filter weglässt.` : '',
       several && quiet.length > 0 ? `Ohne Abrechnung mit Kosten${range ? ` ${spanText(range)}` : ''}: ${namesText(quiet.map((p) => p.name))}.` : '',
       several && unmatched.length > 0 ? `Ohne Abrechnung zu dieser Auswahl: ${namesText(unmatched.map((p) => p.name))}.` : '',
-      ...parts.flatMap((p) => bought(p).map((t) => (several ? `${p.name}: ${t}` : t))),
+    ].filter((t) => t !== ''),
+    remarks: [
+      ...(several ? ownershipSummary('Ergebnisse', parts.map((p) => ({ name: p.name, ownedFrom: p.ownedFrom ?? null, spans: spans(p) })), grouped) : parts.flatMap(bought)),
       several && offCalendar.length > 0 ? `Nicht nach dem Kalenderjahr rechnen ab: ${namesText(offCalendar)}.` : '',
     ].filter((t) => t !== ''),
   }
@@ -283,7 +288,7 @@ export function resultHistoryPrint(v: ResultHistoryView, place: string, facts: P
     title: RESULT_HISTORY_TITLE, facts, columns: [], rows: [],
     sections: [
       // Was gezählt ist, gleich auf der ersten Seite
-      byPeriod(place, v.span, v.several ? 'Abrechnungsjahr' : 'Zeitraum', v.periods, [...v.gaps, RESULT_HISTORY_NOTE], false),
+      byPeriod(place, v.span, v.several ? 'Abrechnungsjahr' : 'Zeitraum', v.periods, [...v.gaps, ...v.remarks, RESULT_HISTORY_NOTE], false),
       ...(v.perProperty ? [{ title: `Summe je Objekt · ${v.span}`, headed: true as const, columns: [{ label: 'Objekt' }, ...AMOUNTS.slice(0, -1).map(num), wide('Ergebnis'), ...(noted ? [{ label: 'Hinweis' }] : [])], groups: [{ head: null, rows: v.perProperty.rows.map(row), foot: row(v.perProperty.foot) }] }] : []),
       ...(v.blocks.length > 0
         ? v.blocks.flatMap((b) => [byPeriod(b.name, b.span, 'Zeitraum', b.periods, b.notes, true), byTenant(b.name, b.printTable, b.table.columns.length, b.notices)])

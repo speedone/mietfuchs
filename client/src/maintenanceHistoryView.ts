@@ -2,6 +2,7 @@
 // macht, ohne DOM (maintenanceHistoryView.test.ts). Gerechnet hat der Server; hier werden Positionen weggelassen, Cent addiert und
 // das Mittel aus den addierten Jahren gebildet (`averageOf`, dieselbe Funktion wie im Server). Ein Jahr, das sich nicht rechnen
 // ließ, hat einen Strich, nie 0. Ohne Filter und mit allen Jahren gilt die Antwort unverändert.
+import { namesText } from './tenantResultsView'
 import { fmtEuro } from './api'
 import { withProperty } from './property'
 import type { ChartSeries } from './components/Chart'
@@ -192,8 +193,8 @@ export function maintenanceView(parts: readonly MaintenancePart[], filter: Repor
       leftWorks === 0 ? '' : cost ? 'Arbeiten ohne Betrag gehören zu keiner Kostenart und fehlen mit diesem Filter.'
         : `Nicht enthalten: ${leftWorks} ${leftWorks === 1 ? 'Arbeit' : 'Arbeiten'} ohne Betrag an anderen Einheiten oder am ganzen Haus.`,
       ...(several ? [] : shown.map((p) => p.gap)),
-      several && quiet.length > 0 ? `Ohne Erhaltung und Arbeiten${range ? ` ${spanText(range)}` : ''}: ${quiet.join(', ')}.` : '',
-      several && unmatched.length > 0 ? `Ohne passende Einheit: ${unmatched.join(', ')}.` : '',
+      several && quiet.length > 0 ? `Ohne Erhaltung und Arbeiten${range ? ` ${spanText(range)}` : ''}: ${namesText(quiet)}.` : '',
+      several && unmatched.length > 0 ? `Ohne passende Einheit: ${namesText(unmatched)}.` : '',
       several && years.some((y) => y.totalCents !== null && y.perM2Cents === null) ? 'Je m² steht nur in Jahren, in denen jedes Objekt Zahlen und eine Fläche hat.' : '',
     ].filter((t) => t !== ''),
   }

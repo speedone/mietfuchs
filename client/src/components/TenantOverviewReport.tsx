@@ -13,7 +13,7 @@ import { areaRanges, effectiveText, filterGroups, type UnitFacts } from '../repo
 import { useReportSelection } from '../reportFilterState'
 import { exportedText, reportFacts, reportFilename } from '../reportOutput'
 import type { ReportViewProps } from '../reportViews'
-import { hiddenResultsText, RESULTS_NOTE, resultsCsv, resultsPrint, resultsView, settlementFacts, type ResultsPart } from '../tenantResultsView'
+import { hiddenResultsText, namesText, RESULTS_NOTE, resultsCsv, resultsPrint, resultsView, settlementFacts, type ResultsPart } from '../tenantResultsView'
 import type { Tenancy, Unit } from '../types'
 import { unitFactsOf } from '../unitFacts'
 import { useReportParts, useWhenFresh } from '../useReportParts'
@@ -63,7 +63,7 @@ export default function TenantResultsReport({ onClose, settings = null }: Report
   const csv = () => {
     const name = reportFilename('ergebnis-je-mieter', !several && periods.length === 1 && periods[0] ? periods[0] : String(year), sel, failed)
     saveBlob(new Blob([resultsCsv(view, new Map(loaded.flatMap((p) => p.data.numbers)))], { type: 'text/csv;charset=utf-8' }), name)
-    toast(`${exportedText('Ergebnis je Mieter', sel, failed)}${view.notInFile.length > 0 ? ` Ohne Abrechnung und deshalb nicht in der Datei: ${view.notInFile.join(', ')}.` : ''}`)
+    toast(`${exportedText('Ergebnis je Mieter', sel, failed)}${view.notInFile.length > 0 ? ` Ohne Abrechnung und deshalb nicht in der Datei: ${namesText(view.notInFile)}.` : ''}`)
   }
   const landlords = settings ? [...new Set(chosen.map((p) => effectiveLandlord(p, settings).landlordName.trim()).filter((n) => n !== ''))] : []
   const print = () => {

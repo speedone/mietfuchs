@@ -202,15 +202,17 @@ test('Eigentumsübergang: oben genannt, wenn ein gezeigter Zeitraum davor beginn
   const periods = [year(2024, 50_000), year(2025, 60_000)]
   const bought = areaPart('Hof', periods, '2025-07-01')
   const text = 'Vor dem Eigentumsübergang am 01.07.2025 sind es die Kosten des vorigen Eigentümers. Der Übergang fällt in den Zeitraum 2025.'
-  expect(view([bought]).gaps).toEqual([text])
+  expect(view([bought])).toMatchObject({ gaps: [], remarks: [text] })
   expect(plain(view([bought]).all.lines)).toEqual(plain(view([areaPart('Hof', periods)]).all.lines))
   const v = view([bought, BIG])
-  expect(v.gaps).toEqual([`Hof: ${text}`])
+  const all = 'Vor dem Eigentumsübergang sind es die Kosten des vorigen Eigentümers: Hof (01.07.2025).'
+  // Nicht in `gaps`: Die Meldung zur Datei nennt nur, was in ihr fehlt
+  expect(v).toMatchObject({ gaps: [], remarks: [all] })
   expect(v.blocks.map((b) => [b.notes, b.hints])).toEqual([[[text], 1], [[], 0]])
   const sheet = costPerAreaPrint(v, 'Alle', []).sections ?? []
-  expect([sheet[0]?.notes?.includes(`Hof: ${text}`), sheet.find((s) => s.title?.startsWith('Hof · Kosten'))?.notes?.includes(text)]).toEqual([true, true])
-  expect(view([areaPart('Hof', periods, '2024-01-01')]).gaps).toEqual([])
-  expect(view([areaPart('Hof', periods, '2025-01-01')], [], { from: 2025, to: 2025 }).gaps).toEqual([])
+  expect([sheet[0]?.notes?.includes(all), sheet.find((s) => s.title?.startsWith('Hof · Kosten'))?.notes?.includes(text)]).toEqual([true, true])
+  expect(view([areaPart('Hof', periods, '2024-01-01')]).remarks).toEqual([])
+  expect(view([areaPart('Hof', periods, '2025-01-01')], [], { from: 2025, to: 2025 }).remarks).toEqual([])
 })
 
 test('Diagramm ab fünf Objekten: ein Jahr ohne Betrag je m² ist genannt', () => {

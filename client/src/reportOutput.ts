@@ -4,6 +4,7 @@ import { listFilename } from './listExport'
 import type { PrintList } from './printList'
 import { effectiveText, GROUPING_LABELS, placeText, propertiesFact } from './reportFilter'
 import type { ReportSelection } from './reportFilterState'
+import { namesText } from './tenantResultsView'
 import type { FailedPart } from './useReportParts'
 
 // Kopf des Blatts: Objekte, was der Bericht dazu sagt (Jahr, Zählweise), Filter, Gruppe und was fehlt
@@ -25,7 +26,8 @@ export function reportFilename(title: string, tag: string, sel: Pick<ReportSelec
   const base = only !== undefined && sel.properties.length <= 1 ? only : listFilename(title, placeText(sel.filter, sel.chosen), tag).replace(/\.csv$/, '')
   return `${[base, ...(effectiveText(sel.filter, sel.scope) !== '' ? ['gefiltert'] : []), ...(failed.length > 0 ? ['unvollständig'] : [])].join('-')}.csv`
 }
+// Die Meldung nach „Als CSV“: gefiltert wonach und was in der Datei fehlt, bei vielen Objekten gekürzt, sonst ragt sie aus dem Bild
 export function exportedText(title: string, sel: ReportSelection, failed: readonly FailedPart[]): string {
   const narrowed = effectiveText(sel.filter, sel.scope)
-  return `${title} als CSV exportiert.${narrowed !== '' ? ` Gefiltert: ${narrowed}.` : ''}${failed.length > 0 ? ` Nicht dabei: ${failed.map((f) => f.name).join(', ')} (nicht geladen).` : ''}`
+  return `${title} als CSV exportiert.${narrowed !== '' ? ` Gefiltert: ${narrowed}.` : ''}${failed.length > 0 ? ` Nicht dabei: ${namesText(failed.map((f) => f.name))} (nicht geladen).` : ''}`
 }

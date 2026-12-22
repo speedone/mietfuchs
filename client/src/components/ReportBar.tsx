@@ -2,6 +2,7 @@
 // gesetzten Filter und wie gezählt wird. Gebaut wie die Werkzeugzeile der Listen (TableTools.tsx) aus denselben Teilen
 // (FilterTools.tsx) und Klassen. Der Zustand gilt für alle angeschlossenen Berichte (reportFilterState.tsx); was dieser nicht
 // kennt, steht grau da. Mit einem Haus und wenigen Zeilen bleiben Zeitraum, Drucken und CSV.
+import { namesText } from '../tenantResultsView'
 import { useEffect, useId, useRef } from 'react'
 import { fmtDate } from '../api'
 import type { FilterRange } from '../filterView'
@@ -159,11 +160,12 @@ export const NO_PROPERTY_TEXT = 'Wählen Sie oben in der Liste „Objekte“ (un
 
 // Was sich nicht laden ließ, vor den Zahlen und mit dem Weg zurück; die Summen nennen es ebenfalls (`missingText`).
 export function ReportFailures({ failed, retry }: { failed: readonly FailedPart[]; retry: () => void }) {
-  return failed.map((f) => (
-    <section key={f.id} aria-label={f.name}>
-      <NoticeBox level="error" title={`Nicht geladen: ${f.name}`} action={`${f.error} Alle Zahlen darunter sind ohne dieses Objekt.`} fix={{ label: 'Erneut versuchen', onClick: retry }} />
+  // Derselbe Grund einmal: Ist der Server fort, stünden sonst fünfundzwanzig gleiche Kästen über den Zahlen
+  return [...new Set(failed.map((f) => f.error))].map((error) => ({ error, names: failed.filter((f) => f.error === error).map((f) => f.name) })).map(({ error, names }) => (
+    <section key={error} aria-label={names.join(', ')}>
+      <NoticeBox level="error" title={`Nicht geladen: ${names.join(', ')}`} action={`${error} Alle Zahlen darunter sind ohne ${names.length === 1 ? 'dieses Objekt' : 'diese Objekte'}.`} fix={{ label: 'Erneut versuchen', onClick: retry }} />
     </section>
   ))
 }
-export const missingText = (failed: readonly FailedPart[]): string | null => (failed.length > 0 ? `ohne ${failed.map((f) => f.name).join(', ')} (nicht geladen)` : null)
+export const missingText = (failed: readonly FailedPart[]): string | null => (failed.length > 0 ? `ohne ${namesText(failed.map((f) => f.name))} (nicht geladen)` : null)
 export const WAIT_TEXT = 'Drucken und CSV gehen, sobald alles geladen ist.'

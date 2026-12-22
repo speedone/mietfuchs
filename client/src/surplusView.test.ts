@@ -82,7 +82,7 @@ test('nach Objekt: Summe je Objekt über die gezeigten Jahre ergibt die Gesamtsu
   const v = surplusView([...ALL(), quiet], { from: 2022, to: 2023 }, true)
   expect(v.blocks.map((b) => [b.name, b.rows.map((r) => r.year)])).toEqual([['Haus Eins', [2022, 2023]], ['Wohnung', [2022, 2023]]])
   expect(v.perProperty.map((p) => [p.name, p.sums?.surplusCents, p.note])).toEqual([['Haus Eins', 550_000, 'Ohne 2023: nicht berechnet.'], ['Wohnung', 100_000, '']])
-  expect(v.total).toMatchObject({ name: 'Summe über 2 Objekte', sums: sums(760_000, 110_000), note: 'Ohne Haus Eins 2023: dort nicht berechnet.' })
+  expect(v.total).toMatchObject({ name: 'Summe über 2 Objekte', sums: sums(760_000, 110_000), note: 'Ohne Haus Eins (2023): dort nicht berechnet.' })
   expect(silentText(v, { from: 2022, to: 2023 })).toBe('Ohne Einnahmen und Werbungskosten 2022 bis 2023: Garagen.')
   // Ohne Gruppen keine Übersicht, das stille Objekt bleibt genannt
   expect(surplusView([...ALL(), quiet], null, false)).toMatchObject({ blocks: [], total: null, silent: ['Garagen'] })

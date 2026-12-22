@@ -10,7 +10,7 @@ import type { PrintColumn, PrintList, PrintSection } from './printList'
 import { costTest, inRange, spanText, type ReportFilter, type YearRange } from './reportFilter'
 import { namesText } from './tenantResultsView'
 import { NO_VALUE } from './tenantOverviewView'
-import { ownershipNotes } from './ownershipNote'
+import { ownershipNotes, ownershipSummary, type ShownSpan } from './ownershipNote'
 import {
   COST_PER_AREA_NOTE, RUNNING_STATE, SELECTION_TOTAL, balanceNote, byCategory, categoryCents, comparisonOf, hasNoCosts, percentChange, perM2Cents, percentText, periodNotes, periodState, unitsWithoutAreaNote,
   type Comparison, type CostPerAreaCategory, type CostPerAreaGroup, type CostPerAreaPeriod, type CostPerAreaReport,
@@ -279,6 +279,8 @@ export type AreaView = {
   span: string
   // Je Satz, was fehlt oder wegfällt: Bildschirm, Blatt und Meldung zur Datei nennen dasselbe
   gaps: string[]
+  // Was sonst zu sagen ist, nur Bildschirm und Blatt: Der Datei fehlt nichts davon
+  remarks: string[]
   empty: boolean
 }
 
@@ -301,7 +303,8 @@ export function costPerAreaView(given: readonly AreaPart[], filter: ReportFilter
     const [first, last] = [years[0], years.at(-1)]
     return first !== undefined && last !== undefined ? spanText({ from: first, to: last }) : ''
   }
-  const bought = (p: AreaPart): string[] => ownershipNotes('Kosten', p.ownedFrom, inYears(p).filter(counts))
+  const spans = (p: AreaPart): ShownSpan[] => inYears(p).filter(counts)
+  const bought = (p: AreaPart): string[] => ownershipNotes('Kosten', p.ownedFrom, spans(p))
   const block = (id: string, name: string, periods: readonly Column[], of: readonly AreaPart[], notes: string[] = []): AreaBlock => {
     const lines = overviewLines(periods, narrowed, shows)
     return {
@@ -332,7 +335,9 @@ export function costPerAreaView(given: readonly AreaPart[], filter: ReportFilter
       narrowed && balance !== 0 ? 'Der Ausgleich zur Abrechnung gehört zu keiner Kostenart und fehlt mit diesem Filter.' : '',
       several && quiet.length > 0 ? `Ohne Abrechnungszeitraum mit Kosten${range ? ` ${spanText(range)}` : ''}: ${namesText(quiet.map((p) => p.name))}.` : '',
       several && unmatched.length > 0 ? `Ohne Kosten zu dieser Auswahl: ${namesText(unmatched.map((p) => p.name))}.` : '',
-      ...parts.flatMap((p) => bought(p).map((t) => (several ? `${p.name}: ${t}` : t))),
+    ].filter((t) => t !== ''),
+    remarks: [
+      ...(several ? ownershipSummary('Kosten', parts.map((p) => ({ name: p.name, ownedFrom: p.ownedFrom, spans: spans(p) })), grouped) : parts.flatMap(bought)),
       several && offCalendar.length > 0 ? `Nicht nach dem Kalenderjahr rechnen ab: ${namesText(offCalendar)}.` : '',
     ].filter((t) => t !== ''),
   }
@@ -378,7 +383,7 @@ export function costPerAreaPrint(v: AreaView, place: string, facts: PrintList['f
     title: COST_PER_AREA_TITLE, facts, columns: [], rows: [],
     sections: [
       // Was gezählt ist, gleich auf der ersten Seite
-      overview(v.all, place, first, [...v.gaps, areaNote(v)], false),
+      overview(v.all, place, first, [...v.gaps, ...v.remarks, areaNote(v)], false),
       ...(table ? [{
         title: `${table.title} · ${v.span}`, headed: true as const, columns: [{ label: 'Objekt' }, ...table.columns.map((c) => wide(c.label))],
         groups: [{ head: null, rows: table.rows.map((r) => [r.name, ...r.cells.map(joined)]), foot: ['Zusammen', ...table.foot.map(joined)] }], ...(cut === '' ? {} : { notes: [cut] }),

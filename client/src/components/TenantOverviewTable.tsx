@@ -25,7 +25,7 @@ function Row({ r }: { r: RowView }) {
       <td data-label="Zeitraum">{r.period}{r.periodNote !== null && <div className="cell-sub">{r.periodNote}</div>}</td>
       <td className="num" data-label="Kosten">{r.costs}</td>
       <td className="num wraps" data-label="Vorauszahlungen">{r.prepayments}{r.prepaymentNote !== null && <div className="cell-sub">{r.prepaymentNote}</div>}</td>
-      <td className="num wraps" data-label="Ergebnis"><strong>{r.result}</strong></td>
+      <td className="num wraps" data-label="Ergebnis"><strong className="nowrap">{r.result}</strong></td>
       <td data-label="Vorauszahlung je Monat">
         {prepaymentLines(r).map((l) => <div key={l}>{l}</div>)}
         {r.notes.map((n) => <div key={n} className="cell-sub">{n}</div>)}
@@ -57,7 +57,7 @@ function Block({ view, b }: { view: ResultsView; b: ResultsBlock }) {
               <td data-label="" />
               <td className="num" data-label="Kosten">{costs}</td>
               <td className="num" data-label="Vorauszahlungen">{prepayments}</td>
-              <td className="num wraps" data-label="Ergebnis"><strong>{result}</strong></td>
+              <td className="num wraps" data-label="Ergebnis"><strong className="nowrap">{result}</strong></td>
               <td data-label="" />
             </tr>
           </tbody>
@@ -70,7 +70,7 @@ function Block({ view, b }: { view: ResultsView; b: ResultsBlock }) {
 function Summary({ s }: { s: ResultsSummary }) {
   const line = (cells: readonly string[], key: string, strong: boolean) => (
     // Ohne eine Abrechnung mit Ergebnis steht die Zeile am Handy in einer (`no-values`, tables.css)
-    <tr key={key} className={cells.slice(1).every((c) => c === NO_VALUE) ? 'no-values' : undefined}>{cells.map((c, i) => <td key={i} className={i > 0 ? 'num wraps' : undefined} data-label={i === 0 ? s.first : RESULT_SUM_COLUMNS[i - 1]}>{strong ? <strong>{c}</strong> : c}</td>)}</tr>
+    <tr key={key} className={cells.slice(1).every((c) => c === NO_VALUE) ? 'no-values' : undefined}>{cells.map((c, i) => <td key={i} className={i > 0 ? 'num wraps' : undefined} data-label={i === 0 ? s.first : RESULT_SUM_COLUMNS[i - 1]}><span className={c.includes('€') ? 'nowrap' : undefined}>{strong ? <strong>{c}</strong> : c}</span></td>)}</tr>
   )
   return (
     <Table aria-label={s.title} className="stacked">

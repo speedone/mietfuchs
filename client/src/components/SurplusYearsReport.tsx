@@ -121,7 +121,7 @@ export default function SurplusYearsReport({ onClose, onNavigate }: ReportViewPr
   }
   const csv = () => {
     saveBlob(new Blob([surplusCsv(surplusFileBlocks(view, place))], { type: 'text/csv;charset=utf-8' }), listFilename('ueberschuss-je-jahr', place, range ? years.replace(' bis ', '-') : ''))
-    toast([exportedText('Überschuss je Jahr', sel, []), ...(silent ? [silent] : []), ...(view.gap ? [view.gap] : [])].join(' '))
+    toast([exportedText('Überschuss je Jahr', sel, []), ...(silent ? [silentText(view, range, true)] : []), ...(view.gap ? [view.gap] : [])].join(' '))
   }
   const print = () => surplusPrint(view, place, range, reportFacts(sel, [], [{ label: 'Jahre', value: years }]))
 

@@ -1,6 +1,7 @@
 // „Überschuss je Objekt über die Jahre“ (#1100, #1144): was der Bericht aus der Antwort von `GET /api/tax/overview/years` macht, ohne
 // DOM (surplusView.test.ts). Die Antwort enthält immer alle Objekte; hier werden Objekte und Jahre ausgewählt und Cent addiert
 // (shared/surplusYears.ts, dieselben Zeilen wie in der Datei), nie neu gerechnet.
+import { namesText } from './tenantResultsView'
 import { fmtEuro } from './api'
 import { addSurplus, elsewhereText, percentText, SURPLUS_NOTE, surplusRows, type SurplusProperty, type SurplusRow, type SurplusSums, type SurplusYears } from '../../shared/surplusYears.ts'
 import type { ChartSeries } from './components/Chart'
@@ -67,7 +68,8 @@ export function surplusView(properties: readonly SurplusProperty[], range: YearR
   })
   const blocks = several && grouped ? each.filter((b) => b.rows.length > 0) : []
   const only = several ? undefined : each[0]
-  const gaps = each.flatMap((b) => { const years = failedYears(b.rows); return years.length > 0 ? [`Ohne ${b.name} ${years.join(', ')}: dort nicht berechnet.`] : [] })
+  const broken = each.flatMap((b) => { const years = failedYears(b.rows); return years.length > 0 ? [`${b.name} (${years.join(', ')})`] : [] })
+  const gaps = broken.length > 0 ? [`Ohne ${broken.join(', ')}: dort nicht berechnet.`] : []
   const [first, last] = [rows[0], rows.at(-1)]
   return {
     several, blocks, rows, gap: only?.gap ?? '',
@@ -78,8 +80,9 @@ export function surplusView(properties: readonly SurplusProperty[], range: YearR
   }
 }
 
-export const silentText = (v: Pick<SurplusView, 'silent'>, range: YearRange | null): string | null =>
-  (v.silent.length > 0 ? `Ohne Einnahmen und Werbungskosten${range ? ` ${spanText(range)}` : ''}: ${v.silent.join(', ')}.` : null)
+// `short`: gekürzt für die Meldung zur Datei
+export const silentText = (v: Pick<SurplusView, 'silent'>, range: YearRange | null, short = false): string | null =>
+  (v.silent.length > 0 ? `Ohne Einnahmen und Werbungskosten${range ? ` ${spanText(range)}` : ''}: ${short ? namesText(v.silent) : v.silent.join(', ')}.` : null)
 
 // Das Diagramm: je gezeigtem Jahr Einnahmen, Werbungskosten und Überschuss nebeneinander; Jahre mit Fehler fehlen darin
 // (die Tabelle nennt sie).

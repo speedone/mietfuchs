@@ -13,8 +13,8 @@
 .waste-report-table .waste-sum th, .waste-report-table .waste-sum td { font-weight: var(--weight-strong); }
 .waste-report-table .waste-note td { color: var(--muted); }
 
-/* Betriebskosten je m² im Verlauf (#1101, CostPerAreaReport.tsx): Die Sätze je Zeitraum stehen gedämpft unter der Zeile. */
-.cost-per-area-table .cost-per-area-note td { color: var(--muted); }
+/* Betriebskosten je m² und Ergebnisse über die Jahre (#1101, #1144): Die Sätze je Zeitraum stehen gedämpft unter der Zeile. */
+tr.report-note td { color: var(--muted); }
 
 /* Miete im Verlauf (#1107, RentHistoryReport.tsx): Die Zeilen „Abstand je m²“ stehen abgesetzt unter den Wohnungen. */
 .rent-history-table .rent-history-spread th, .rent-history-table .rent-history-spread td { border-top: 2px solid var(--line); color: var(--muted); }
