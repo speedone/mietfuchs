@@ -2,7 +2,7 @@
 // Forderungen, Nachzahlungen und Guthaben aus Abrechnungen. Hier wird nichts gerechnet: Beträge und Texte kommen aus dem
 // Mietkonto des Servers und aus ledgerView.ts, tenantClaimsView.ts und settlementClaimsView.ts.
 import { fmtDate, fmtEuro } from './api'
-import { closingLines, deferredText, fullyElsewhere, isElsewhereMonth, ledgerStartText, notDemandableNotes, ownSollCents, rentElsewhereText, rentUnclaimedText, rowStanding } from './ledgerView'
+import { closingLines, deferredText, fullyElsewhere, isElsewhereMonth, ledgerStartText, notDemandableNotes, ownSollCents, rentElsewhereText, rentTransferText, rentUnclaimedText, rowStanding, withoutRentAfterTransfer } from './ledgerView'
 import { arrearsOffsetNote, claimView, payoutCents } from './settlementClaimsView'
 import { centsSearchText, type TableSpec } from './tableView'
 import { SUPERSEDED_TEXT } from './tenantClaimForm'
@@ -54,6 +54,7 @@ function statusOf(row: RentLedgerRow, asOf: string | undefined): { standing: Led
     case 'paidSoFar': return { standing: 'even', status: 'bisher bezahlt' }
     case 'paid': return { standing: 'even', status: 'vollständig bezahlt' }
     case 'elsewhere': return { standing: 'even', status: 'nichts offen erfasst' }
+    case 'transferred': return { standing: 'even', status: 'nach dem Übergang' }
   }
 }
 
@@ -97,12 +98,12 @@ export function ledgerTableRows(ledger: RentLedger, { claims, yearStatements = [
     const isAway = (m: { month: number }): boolean => isElsewhereMonth(row, ledger.year, m.month)
     const missing = due.filter((m) => m.status === 'notRecorded' && !isAway(m)).length
     const sollCents = ownSollCents(row)
-    const noRent = row.sollYearCents === 0
+    const noRent = row.sollYearCents === 0 && !withoutRentAfterTransfer(row)
     const unknown = !noRent && missing === due.length && missing > 0 && row.paidYearCents === 0 && row.arrearsCents === 0
     const deferred = row.months.reduce((a, m) => a + (m.deferredCents ?? 0), 0)
     const more = (row.designatedOutside?.length ?? 0) > 0 || (row.offsetMissed?.length ?? 0) > 0 || row.vatParkingNotParking !== undefined
     const notes = sentences([
-      rentElsewhereText(row, ledger.year), rentUnclaimedText(row),
+      rentElsewhereText(row, ledger.year), rentTransferText(row), rentUnclaimedText(row),
       ...plans.filter((p) => p.tenancyId === row.tenancyId).map((p) => p.text),
       missing > 0 && !unknown && `${missing} ${missing === 1 ? 'Monat' : 'Monate'} nicht erfasst.`,
       ledgerStartText(row),

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { CustomReminder, Property, TaxOverview, Tenancy, Unit, UpcomingDeadlines } from '../../shared/types.ts'
+import type { CustomReminder, Property, RentStatementView, TaxOverview, Tenancy, Unit, UpcomingDeadlines } from '../../shared/types.ts'
 import type { ArchiveOpenItem } from '../../shared/archive.ts'
 import { type Server, errorFrom, startServerIn } from '../testing/api.ts'
 
@@ -129,11 +129,10 @@ test('Archiviert 30.06.2026, heute 2028: Prüfung nennt nur den beim Übergang a
 })
 
 // Integrationsdurchsicht 0.22 (Geld, Muss): verkauft mit Übergang 31.12.2025, die Mietverhältnisse laufen ohne Ende
-// weiter (§ 566 Abs. 1 BGB: der Erwerber tritt ein), ab 2026 ist keine Zahlung erfasst, heute 15.09.2026. Ohne Mietende
-// führen Mietkonto und Steuer Miete und Hauswart-Verrechnung weiter; die Rückfrage muss das sagen, mit Betrag der Vergütung
-// und den bis zum Übergang offenen Monaten. Mit Mietende am Übergang verschwinden die gedachte Verrechnung und die Zeile
-// der Anlage V im Jahr danach.
-test('Verkauft mit laufenden Mietverhältnissen: Rückfrage nennt sie, Vergütung und offene Monate; mit Mietende am Übergang keine Miete 2026', async () => {
+// weiter (§ 566 Abs. 1 BGB: der Erwerber tritt ein), ab 2026 ist keine Zahlung erfasst, heute 15.09.2026. Die
+// Rückfrage nennt die bis zum Übergang offenen Monate. Seit #1161 endet das Mietkonto ohne Mietende mit dem Übergang, damit auch die
+// gedachte Verrechnung und die Zeile der Anlage V im Jahr danach.
+test('Verkauft mit laufenden Mietverhältnissen (#1161): Rückfrage nennt offene Monate; danach steht keine Miete mehr offen; Tag ändern und Wiederherstellen stellt den Stand her', async () => {
   const s = await startServerIn(fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-')), { NKA_TEST_TODAY: '2026-09-15' })
   try {
     const [p] = await s.api<Property[]>('/api/properties')
@@ -160,51 +159,51 @@ test('Verkauft mit laufenden Mietverhältnissen: Rückfrage nennt sie, Vergütun
     // Vor dem Archivieren mit dem Übergang aus dem Fenster
     const check = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check?archivedOn=2025-12-31&reason=verkauft`)
     const of = (kind: string) => check.items.filter((i) => i.kind === kind)
-    const running = of('tenancy')
-    assert.deepEqual(running.map((i) => i.tenancyId).sort(), [a.id, b.id].sort(), JSON.stringify(check.items))
-    for (const i of running) assert.match(i.text, /Mietkonto und Steuer/)
-    assert.match(running.find((i) => i.tenancyId === a.id)?.text ?? '', /Schulz/)
-    const fee = of('caretaker')
-    assert.equal(fee.length, 1, JSON.stringify(check.items))
-    assert.match(fee[0]?.text ?? '', /Weber/)
-    assert.match(fee[0]?.text ?? '', /100,00\s€/)
+    // Laufende Mietverhältnisse sind nichts Offenes: Das Mietkonto endet mit dem Übergang von selbst.
+    assert.deepEqual(of('tenancy'), [], JSON.stringify(check.items))
     const rent = of('rent')
     assert.equal(rent.length, 1, JSON.stringify(check.items))
     assert.match(rent[0]?.text ?? '', /Schulz/)
     assert.match(rent[0]?.text ?? '', /700,00\s€/)
-    assert.match(rent[0]?.text ?? '', /11\/2025/)
-    // Selbst genutzt: niemand tritt ein, kein Satz zu laufenden Mietverhältnissen
-    const own = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check?archivedOn=2025-12-31&reason=selbstgenutzt`)
-    assert.ok(!own.items.some((i) => i.kind === 'tenancy' || i.kind === 'caretaker'), JSON.stringify(own.items))
-    // Übertragen (Schenkung, Erbe) wie verkauft
-    const gift = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check?archivedOn=2025-12-31&reason=uebertragen`)
-    assert.equal(gift.items.filter((i) => i.kind === 'tenancy').length, 2)
+    assert.match(rent[0]?.text ?? '', /November bis Dezember 2025/)
+    type Ledger = { rows: { tenancyId: string, arrearsCents: number, rentTransfer?: { from: string, whole?: true } }[], totals: { openCents: number, sollYearCents: number } }
+    const ledger = (year: number) => s.api<Ledger>(`/api/rentledger/${year}?property=${p.id}`)
+    const archive = (body: object) => send(s, 'PUT', `/api/properties/${p.id}/archive`, body)
+    const plain = { 2025: await ledger(2025), 2026: await ledger(2026) }
+    assert.ok(plain[2026].totals.openCents > 70000)
+    // Selbst genutzt: derselbe Vermieter, dieselben Zahlen
+    await archive({ archivedOn: '2025-12-31', reason: 'selbstgenutzt' })
+    assert.deepEqual(await ledger(2026), plain[2026])
 
-    await send(s, 'PUT', `/api/properties/${p.id}/archive`, { archivedOn: '2025-12-31', reason: 'verkauft' })
-    // Ohne Mietende: neun Monate gedachte Verrechnung in der Steuer 2026, das Objekt zählt als Anlage V
-    const before = await s.api<{ income: { paidCents: number } }>(`/api/taxreport/2026?property=${p.id}`)
-    assert.equal(before.income.paidCents, 90000)
-    // Gespeicherter Grund gilt ohne Angabe in der Adresse
-    assert.equal((await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check`)).items.filter((i) => i.kind === 'tenancy').length, 2)
-
-    // Mietende am Übergang: Verrechnung und Soll enden dort, 2026 keine Anlage V
-    for (const t of [a, b]) await s.api(`/api/tenancies/${t.id}?property=${p.id}`, { method: 'PUT', body: JSON.stringify({ end: '2025-12-31' }) })
-    const after = await s.api<{ income: { paidCents: number, sollCents: number } }>(`/api/taxreport/2026?property=${p.id}`)
-    assert.equal(after.income.paidCents, 0)
-    assert.equal(after.income.sollCents, 0)
+    await archive({ archivedOn: '2025-12-31', reason: 'verkauft' })
+    const sold = await ledger(2026)
+    assert.equal(sold.totals.openCents, 70000, 'nur der November')
+    assert.ok(sold.rows.every((r) => r.rentTransfer?.from === '2026-01' && r.rentTransfer.whole === true))
+    assert.deepEqual((await ledger(2025)).rows, plain[2025].rows, 'das Jahr davor ist unverändert')
+    // Zahlungserinnerung: nichts nach dem Übergang (die Dezemberzahlung tilgte zuerst den November, § 366)
+    const letter = await s.api<RentStatementView>(`/api/rentledger/2026/statement/${a.id}?property=${p.id}`)
+    assert.deepEqual(letter.reminder.open.map((o) => o.month), ['2025-11', '2025-12'])
+    assert.equal(letter.reminder.totalCents, 70000)
+    // Steuer 2026: keine gedachte Verrechnung, kein Soll, keine Anlage V
+    const tax = await s.api<{ income: { paidCents: number, sollCents: number } }>(`/api/taxreport/2026?property=${p.id}`)
+    assert.deepEqual([tax.income.paidCents, tax.income.sollCents], [0, 0])
     const overview = await s.api<TaxOverview>('/api/tax/overview?year=2026')
     const row = overview.rows.find((r) => r.propertyId === p.id)
     if (!row || !row.ok) return assert.fail(JSON.stringify(row))
-    assert.equal(row.hasRental, false)
-    assert.equal(row.number, null)
-    assert.equal(overview.totals.sollCents, 0)
-    // 2025 bleibt Anlage V
+    assert.deepEqual([row.hasRental, row.number, overview.totals.sollCents], [false, null, 0])
     const y2025 = (await s.api<TaxOverview>('/api/tax/overview?year=2025')).rows.find((r) => r.propertyId === p.id)
     assert.ok(y2025 && y2025.ok && y2025.hasRental && y2025.number === 1, JSON.stringify(y2025))
+    // Der Rückstand bis zum Übergang bleibt genannt, sonst nichts zu Miete und Mietverhältnis
     const done = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check`)
-    assert.ok(!done.items.some((i) => i.kind === 'tenancy' || i.kind === 'caretaker'), JSON.stringify(done.items))
-    // Der Rückstand bis zum Übergang bleibt genannt
-    assert.equal(done.items.filter((i) => i.kind === 'rent').length, 1)
+    assert.deepEqual(done.items.filter((i) => ['rent', 'tenancy', 'installment'].includes(i.kind)).map((i) => i.kind), ['rent'])
+
+    // Anderer Tag: Januar bis März gehören wieder dem bisherigen Vermieter
+    await archive({ archivedOn: '2026-03-31', reason: 'verkauft' })
+    const moved = await ledger(2026)
+    assert.equal(moved.rows.find((r) => r.tenancyId === a.id)?.arrearsCents, 70000 + 3 * 70000)
+    // Wiederherstellen: der alte Stand
+    await archive({ archivedOn: null })
+    assert.deepEqual({ 2025: await ledger(2025), 2026: await ledger(2026) }, plain)
   } finally {
     s.stop()
   }
@@ -216,7 +215,6 @@ test('Rückfrage: ohne erfasste Mietzahlung kein Rückstand im Mietkonto', async
   const { s, p } = await setup()
   try {
     const check = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check?archivedOn=2026-06-30&reason=verkauft`)
-    assert.ok(check.items.some((i) => i.kind === 'tenancy'), JSON.stringify(check.items))
     assert.ok(!check.items.some((i) => i.kind === 'rent'), JSON.stringify(check.items))
   } finally {
     s.stop()
@@ -250,12 +248,12 @@ test('Verkauft, Mietende am Übergang: Kaution bleibt in Demnächst fällig, gek
     const beforeDeposit = before.items.find((i) => i.kind === 'deposit')
     if (beforeDeposit?.kind !== 'deposit') return assert.fail(JSON.stringify(before.items))
     assert.equal(beforeDeposit.acquirer, undefined)
-    // Der Satz zum Mietverhältnis nennt die Übergabe der Kaution
+    // Läuft das Mietverhältnis weiter, nennt die Rückfrage die Übergabe der Kaution
     await s.api(`/api/tenancies/${t.id}?property=${p.id}`, { method: 'PUT', body: JSON.stringify({ end: null }) })
     const check = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check`)
-    const running = check.items.find((i) => i.kind === 'tenancy')
-    assert.match(running?.text ?? '', /Kaution/, JSON.stringify(check.items))
-    assert.match(running?.norm ?? '', /§ 566a/)
+    const handover = check.items.find((i) => i.kind === 'deposit')
+    assert.match(handover?.text ?? '', /Übergeben Sie sie dem Erwerber/, JSON.stringify(check.items))
+    assert.match(handover?.norm ?? '', /§ 566a/)
   } finally {
     s.stop()
   }
@@ -298,13 +296,14 @@ test('Rückfrage: eine Zahlung nach dem Übergang mindert den Rückstand bis zum
     await post(s, '/api/payments', { tenancyId: t.id, date: '2025-07-10', amountCents: 65000, kind: 'rent', designatedMonth: '2025-06' })
     const check = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check?archivedOn=2025-06-30&reason=verkauft`)
     const rent = check.items.find((i) => i.kind === 'rent') ?? assert.fail(JSON.stringify(check.items))
-    assert.match(rent.text, /bis zum 30\.06\.2025 sind 650,00\s€ offen \(06\/2025\)/)
+    assert.match(rent.lead?.text ?? '', /bis zum 30\.06\.2025/)
+    assert.match(rent.text, /: 650,00\s€ \(Juni 2025\)$/)
   } finally {
     s.stop()
   }
 })
 
-// Durchsicht #802, Befund 4: Ein Mietverhältnis, das erst nach dem Übergang beginnt, läuft in Mietkonto und Steuer des
+// Durchsicht #802, Befund 4: Ein Mietverhältnis, das erst nach dem Übergang beginnt, gehört nicht in den Bestand des
 // Veräußerers; die Rückfrage nennt es mit eigenem Satz.
 test('Rückfrage: Mietverhältnis, das nach dem Übergang beginnt, mit eigenem Satz', async () => {
   const { s, p } = await setup()
@@ -324,6 +323,30 @@ test('Rückfrage: Mietverhältnis, das nach dem Übergang beginnt, mit eigenem S
   }
 })
 
+// #1161: Eine Ratenvereinbarung über Mieten, die nach dem Übergang dem Erwerber gebühren, bleibt stehen, die Rückfrage nennt sie.
+test('Rückfrage: Ratenvereinbarung mit Monaten nach dem Übergang', async () => {
+  const { s, p, t } = await setup('2026-04-15')
+  try {
+    for (let m = 1; m <= 12; m++) await post(s, '/api/payments', { tenancyId: t.id, date: `2025-${String(m).padStart(2, '0')}-03`, amountCents: 65000, kind: 'rent' })
+    const { months } = await s.api<{ months: { month: string, cents: number }[] }>(`/api/installment-plans/options?tenancyId=${t.id}&property=${p.id}`)
+    assert.ok(months.some((m) => m.month === '2026-02') && months.some((m) => m.month === '2026-01'), JSON.stringify(months))
+    const totalCents = months.reduce((a, m) => a + m.cents, 0)
+    const res = await send(s, 'POST', `/api/installment-plans?property=${p.id}`, { tenancyId: t.id, subject: 'arrears', agreedOn: '2026-04-15', months, rates: [{ dueOn: '2026-05-15', cents: totalCents }] })
+    assert.equal(res.status, 201, await res.clone().text())
+    const plans = async (query: string) => (await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check?${query}`)).items.filter((i) => i.kind === 'installment')
+    const found = await plans('archivedOn=2026-01-31&reason=verkauft')
+    assert.equal(found.length, 1)
+    assert.match(found[0]?.text ?? '', /Schulz.*ab Februar 2026/)
+    assert.deepEqual(await plans('archivedOn=2026-01-31&reason=selbstgenutzt'), [])
+    assert.deepEqual(await plans('archivedOn=2026-04-30&reason=verkauft'), [], 'alle Monate vor dem Übergang')
+    await send(s, 'PUT', `/api/properties/${p.id}/archive`, { archivedOn: '2026-01-31', reason: 'verkauft' })
+    const [view] = await s.api<{ capped?: boolean }[]>(`/api/installment-plans?property=${p.id}`)
+    assert.equal(view?.capped, true, JSON.stringify(view))
+  } finally {
+    s.stop()
+  }
+})
+
 // Durchsicht #802, Befunde 5 und 6: Liegt der Übergang in der Zukunft, nennt der Satz den Stichtag, bis zu dem gerechnet
 // ist; offene Monate des Vorjahrs stehen in der Aufzählung.
 test('Rückfrage: Rückstand mit Stichtag vor dem Übergang und offenen Monaten des Vorjahrs', async () => {
@@ -333,13 +356,13 @@ test('Rückfrage: Rückstand mit Stichtag vor dem Übergang und offenen Monaten 
     const future = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check?archivedOn=2026-12-31&reason=verkauft`)
     const rent = future.items.find((i) => i.kind === 'rent')
     if (!rent) return assert.fail(JSON.stringify(future.items))
-    assert.match(rent.text, /15\.09\.2026/)
-    assert.match(rent.text, /31\.12\.2026/)
+    assert.match(rent.lead?.text ?? '', /15\.09\.2026/)
+    assert.match(rent.lead?.text ?? '', /31\.12\.2026/)
     const january = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check?archivedOn=2026-01-15&reason=verkauft`)
     const jan = january.items.find((i) => i.kind === 'rent')
     if (!jan) return assert.fail(JSON.stringify(january.items))
-    assert.match(jan.text, /12\/2025/)
-    assert.match(jan.text, /15\.01\.2026/)
+    assert.match(jan.text, /Dezember 2025/)
+    assert.match(jan.lead?.text ?? '', /15\.01\.2026/)
   } finally {
     s.stop()
   }

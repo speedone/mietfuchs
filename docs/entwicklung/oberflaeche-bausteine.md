@@ -375,6 +375,21 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   früheren Karte „Automatische Vorversionen“ nur „Automatische Sicherungen und frühere Stände finden Sie im Verlauf.“
   mit Link, der in den Reiter „Verlauf“ wechselt; das ZIP-Backup bleibt dort.
 
+## Übersetzung durch den Browser ist aus
+
+Eine Übersetzung ersetzt die Textknoten der Seite. React schreibt danach in Knoten, die nicht mehr angezeigt werden: Beträge
+bleiben auf dem alten Stand, und beim Entfernen stürzt die Seite mit `removeChild` ab (#1134, beides nachgestellt).
+`client/index.html` trägt deshalb zwei Angaben, und beide sind nötig:
+
+- `<meta name="google" content="notranslate">`: Chrome bietet die Übersetzung nicht mehr von selbst an
+  ([Entwurf von Chromium](https://www.chromium.org/developers/design-documents/translate/)).
+- `translate="no"` an `<html>`: Von Hand lässt sich die Übersetzung in Chrome weiter starten (`CanManuallyTranslateInternal` in
+  translate_manager.cc prüft den Vermerk nicht). Das Skript von Google, das Chrome dafür lädt, überspringt aber Elemente mit
+  `translate="no"` samt Inhalt (im Quelltext gelesen im Dezember 2026, nicht im echten Chrome ausprobiert). Allgemein:
+  [MDN](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Global_attributes/translate).
+
+Übersetzt etwas trotzdem (Erweiterung), fängt die Fehlergrenze den Absturz (ErrorBoundary.tsx); veraltete Beträge sieht sie nicht.
+
 ## Aufklappen
 
 - **Ein Pfeil für alles, was aufklappt**, ▸ zu und ▾ offen, gedämpft, vor dem Text: zentral in index.css über

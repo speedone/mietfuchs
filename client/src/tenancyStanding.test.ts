@@ -320,3 +320,17 @@ test('Raten über Mietrückstand ohne erfasste Mieten verweisen nicht auf einen 
   expect(bare).toContain('keine weiteren Forderungen')
   expect(section(input({ plans: [arrears] }), 'Ratenvereinbarungen')).toContain('oben genannten')
 })
+
+// #1161: Wem die Miete nach dem Übergang zu zahlen ist, sagt das Blatt dem Mieter nicht: Der Vermieter wechselt erst mit dem Grundbuch.
+test('Verkauftes Objekt: Mieten nach dem Übergang fehlen mit Satz, Geld ohne Monat ist genannt, Rückstand von davor bleibt', () => {
+  const part = section(input({ view: view({ row: { ...ROW, rentTransfer: { from: '2026-07', unclaimedCents: 12300 } } }) }), 'Mietkonto')
+  expect(part).toContain('Die Mieten ab Juli 2026 führt diese Übersicht nicht auf.')
+  expect(part).toContain('123,00 € aus Zahlungen des Jahres 2026 sind keinem Monat zugeordnet.')
+  expect(part).toContain('600,00 €')
+  expect(part).not.toContain('Erwerber')
+  const gone: RentLedgerRow = { ...ROW, sollYearCents: 0, paidYearCents: 0, arrearsCents: 0, closingBalanceCents: 0, rentTransfer: { from: '2025-07', whole: true } }
+  const whole = section(input({ view: view({ row: gone, total: 0, account: { notDemandableCents: 0, deferredCents: 0, closingBalanceCents: 0 } }) }), 'Mietkonto')
+  expect(whole).toContain('Die Mieten ab Juli 2025 führt diese Übersicht nicht auf.')
+  expect(whole).not.toContain('keine Miete hinterlegt')
+  expect(whole).not.toContain('€')
+})

@@ -216,7 +216,7 @@ test('Mietkonto: nach „Gezahlte ansetzen“ und Versand zählt die offene Vora
 
     const check = await s.api<{ items: ArchiveOpenItem[] }>('/api/properties/objekt-1/archive-check?archivedOn=2025-12-31&reason=verkauft')
     const rent = check.items.find((i) => i.kind === 'rent' && i.tenancyId === t.id) ?? assert.fail(JSON.stringify(check.items))
-    assert.match(rent.text, /560,00\s€ offen \(06\/2025\)/)
+    assert.match(rent.text, /560,00\s€ \(Juni 2025\)$/)
   })
 })
 

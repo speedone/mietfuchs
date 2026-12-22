@@ -117,3 +117,39 @@ test('viele Objekte: die Sätze bleiben kurz', () => {
   const v = view(Array.from({ length: 25 }, (_, i) => part(String(i), ledger([LATE]), { archivedOn: '2026-05-01', ownedFrom: '2026-12-01', rentElsewhere: true })))
   for (const n of v.notes) expect(n.length, n).toBeLessThan(420)
 })
+
+test('verkauft: Monate nach dem Übergang in Worten, was dort noch einging mit Betrag, ein Satz je Objekt', () => {
+  const r = row('v', { months: months((m) => (m < 8 ? {} : m === 9 ? { sollCents: 40000, paidCents: 40000 } : { sollCents: 0, paidCents: 0 })), sollYearCents: 740000, paidYearCents: 740000, rentTransfer: { from: '2026-08' } })
+  expect(fact(r, 8)).toEqual({ agreed: null, paid: null, open: null, lines: ['nach dem Übergang'] })
+  expect(fact(r, 9)).toEqual({ agreed: 40000, paid: 40000, open: null, lines: ['nach dem Übergang, trotzdem hier eingegangen'] })
+  expect(r.months.reduce((a, mo) => a + (monthFacts(r, mo, 2026, TODAY).agreed ?? 0), 0)).toBe(ownSollCents(r))
+  const v = view([part('A', ledger([r]), { archivedOn: '2026-08-01' })])
+  expect(v.notes).toContain('Verkauft oder übertragen. Miete nach dem Übergang gebührt dem Erwerber und steht nicht als offen da.')
+  expect(v.notes.join(' ')).not.toContain('nicht alle Monate')
+  expect(v.blocks[0]?.tenants[0]?.notes.join(' ')).not.toContain('Erwerber')
+  // Hat eine Zahlung danach Älteres getilgt, bleibt der Hinweis beim Mieter
+  const older = view([part('A', ledger([{ ...r, rentTransfer: { from: '2026-08', olderCents: 5000 } }]))])
+  expect(older.blocks[0]?.tenants[0]?.notes.join(' ')).toContain('50,00 € aus Zahlungen ab August 2026 haben ältere offene Monate getilgt')
+  // Ein ganzes Jahr danach
+  const whole = row('w', { months: months(() => ({ sollCents: 0, paidCents: 0 })), sollYearCents: 0, paidYearCents: 0, rentTransfer: { from: '2026-01', whole: true } })
+  const after = view([part('A', ledger([whole]))])
+  expect(after.blocks[0]?.table.rows[0]?.cells[4]?.[0]).toBe('nach dem Übergang')
+  expect(after.blocks[0]?.tenants[0]?.months.rows.every((m) => m.cells[4]?.[0] === 'nach dem Übergang')).toBe(true)
+})
+
+test('Kurzfassung: dieselben Summen ohne Monate, die Hinweise beim Mieter, auf dem Blatt genannt, in der Datei eine Zeile je Mieter', () => {
+  const parts = [part('A', ledger([{ ...LATE, ledgerStart: '2026-01-01' }]), {}), part('B', ledger([row('b')]))]
+  const full = view(parts)
+  const v = plain(paymentsView(parts, EMPTY_REPORT_FILTER, 'property', true, TODAY, false))
+  expect([v.total, v.perProperty, v.blocks.map((b) => b.sum)]).toEqual([full.total, full.perProperty, full.blocks.map((b) => b.sum)])
+  expect(v.blocks.every((b) => b.tenants.length === 0)).toBe(true)
+  for (const n of full.rows[0]?.hints ?? expect.fail('Hinweis fehlt')) expect(v.blocks[0]?.table.rows[0]?.cells[4]).toContain(n)
+  const sheet = paymentsPrint(v, 2026, [])
+  expect(sheet.facts).toEqual([{ label: 'Umfang', value: 'nur Summen je Mieter, ohne einzelne Monate' }])
+  expect(sheet.sections?.map((s) => s.title)).toEqual(['Summe je Objekt', 'Je Mieter: Haus A', 'Je Mieter: Haus B'])
+  expect(paymentsPrint(full, 2026, []).facts).toEqual([])
+  const lines = plain(paymentsCsv(v)).replace('\ufeff', '').trimEnd().split('\r\n')
+  expect(lines[0]).toBe('Objekt;Mieter;Wohnung;Jahr;Vereinbart (EUR);Gezahlt im Jahr (EUR);Rückstand (EUR);Stand;Hinweis')
+  expect(lines[1]).toMatch(/^Haus A;Mieter a;W a;2026;12000,00;10400,00;1600,00;im Rückstand;/)
+  expect(lines).toHaveLength(3)
+})

@@ -131,7 +131,8 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   Mietrückstände ([rentArrearsReportView.ts](../../client/src/rentArrearsReportView.ts)) und Zahlungen
   ([paymentsReportView.ts](../../client/src/paymentsReportView.ts)) lesen `ledgerTableRows` wie das Mietkonto. Gestundetes kommt aus den
   Vereinbarungen (`openCents - overdueCents`), weil die Monate nur das laufende Jahr kennen. `monthFacts` ist die einzige Stelle, die einen
-  Monat in Worte fasst; `isElsewhereMonth` (ledgerView.ts) trennt „nicht erfasst“ von „in einem anderen Programm“. Kautionen
+  Monat in Worte fasst; `isElsewhereMonth` (ledgerView.ts) trennt „nicht erfasst“ von „in einem anderen Programm“,
+  `isAfterTransfer` die Monate nach einem Verkauf (Satz je Objekt: `rentTransferNote`). Ohne `withMonths` nur die Summen je Mieter. Kautionen
   ([depositsReportView.ts](../../client/src/depositsReportView.ts)) teilt Zeilen, `depositTotals` und `depositTotalsText` mit dem Reiter.
 - **Betriebskosten je m² im Verlauf** (#1101, `costPerM2`, [CostPerAreaReport.tsx](../../client/src/components/CostPerAreaReport.tsx),
   Logik in [costPerAreaView.ts](../../client/src/costPerAreaView.ts)): lädt `GET /api/cost-per-area` je Objekt. Diagramm der

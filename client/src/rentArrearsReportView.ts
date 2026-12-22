@@ -7,7 +7,7 @@ import { fmtDate, fmtEuro } from './api'
 import { overallLabel } from './costsByUnitView'
 import { arrearsPlanLine } from './installmentForm'
 import { claimKey, claimTableSpec, ledgerTableRows, ledgerTableSpec, loosePaymentsText, type LedgerTableRow } from './ledgerTable'
-import { deferredText } from './ledgerView'
+import { deferredText, rentTransferNote, rentTransferText } from './ledgerView'
 import { listCsv } from './listExport'
 import { arrearsTotalText } from './overviewExtras'
 import { ownershipNotes, ownershipSummary } from './ownershipNote'
@@ -63,6 +63,10 @@ function openDetail(r: LedgerTableRow, year: number): { detail: string[]; first:
   }
 }
 
+// Die Hinweise des Mietkontos zu einem Mieter. Den Übergang eines verkauften Objekts sagt ein Satz je Objekt; hier steht er nur, wenn
+// eine Zahlung danach ältere Monate getilgt hat.
+export const tenantHints = (spec: TableSpec<LedgerTableRow>, r: LedgerTableRow): string[] =>
+  hintParts(spec)(r).filter((n) => r.row === null || (r.row.rentTransfer?.olderCents ?? 0) > 0 || n !== rentTransferText(r.row))
 const hintParts = <R,>(spec: TableSpec<R>) => (r: R): readonly string[] => spec.columns.find((c) => c.parts !== undefined)?.parts?.(r) ?? []
 
 type Sums = { arrears: number; deferred: number; notDemandable: number; claims: number }
@@ -99,7 +103,6 @@ export function rentArrearsView(parts: readonly ArrearsPart[], filter: ReportFil
   const test = unitTest(filter)
   const year = Number(today.slice(0, 4))
   const accountSpec = ledgerTableSpec(year)
-  const accountHints = hintParts(accountSpec)
   const claimHints = hintParts(claimTableSpec(today))
   const list = parts.map((p) => {
     const kept = (tenancyId: string): boolean => { const facts = p.units.get(tenancyId); return !test || (facts !== undefined && test(facts)) }
@@ -118,7 +121,7 @@ export function rentArrearsView(parts: readonly ArrearsPart[], filter: ReportFil
       const inYear = deferredText({ deferredCents: (r.row?.months ?? []).reduce((a, m) => a + (m.deferredCents ?? 0), 0) })
       return [{
         ...person(r), arrearsCents: (r.arrearsCents ?? 0) > 0 ? r.arrearsCents : null, deferredCents: deferredCents || null, notDemandableCents: r.notDemandableCents,
-        detail, since: first ?? [tenancies.get(r.tenancyId)?.start ?? '', r.row?.ledgerStart ?? ''].sort().at(-1) ?? '', notes: accountHints(r).filter((n) => n !== `${inYear}.`),
+        detail, since: first ?? [tenancies.get(r.tenancyId)?.start ?? '', r.row?.ledgerStart ?? ''].sort().at(-1) ?? '', notes: tenantHints(accountSpec, r).filter((n) => n !== `${inYear}.`),
       }]
     }).sort((a, b) => (b.arrearsCents ?? 0) - (a.arrearsCents ?? 0))
     const allClaims = p.claims.claims.filter((c) => !c.superseded && c.openCents !== 0).map((c): OpenClaim => ({ ...c, propertyId: p.id, propertyName: p.name, movedOut: person(c).movedOut }))
@@ -168,12 +171,14 @@ export function rentArrearsView(parts: readonly ArrearsPart[], filter: ReportFil
   const names = (pick: (x: (typeof list)[number]) => boolean): string[] => shown.filter(pick).map((x) => x.p.name)
   const never = names((x) => !x.p.rentRecorded && x.rows.some((r) => r.arrearsCents !== null))
   const away = names((x) => x.p.rentElsewhere)
+  const sold = names((x) => x.account.some((r) => r.row?.rentTransfer !== undefined))
   const awaited = shown.flatMap((x) => x.awaited)
   const stale = loosePaymentsText(shown.flatMap((x) => x.stale), STALE)
   const older = rows.some((r) => r.arrearsCents !== null && r.since < `${year - 3}-01-01`)
   const notes = [
     ...(awaited.length > 0 ? [`Fällig, aber noch nicht als Rückstand gezählt, weil der Eingang noch erwartet wird: ${fmtEuro(awaited.reduce((a, c) => a + c, 0))} bei ${awaited.length} ${awaited.length === 1 ? 'Mieter' : 'Mietern'}.`] : []),
     ...(away.length > 0 ? [elsewhereArrearsNote(several ? [namesText(away)] : [])] : []),
+    ...(sold.length > 0 ? [rentTransferNote(several ? [namesText(sold)] : [])] : []),
     ...(never.length > 0 ? [`Noch keine Miete erfasst${several ? `: ${namesText(never)}` : ''}. Als Rückstand stehen dort alle fälligen Mieten des laufenden Jahres. Ziehen Sie die Mieten in einem anderen Programm ein, geben Sie das am Objekt unter „Mieteinzug“ an.`] : []),
     ...(stale !== null ? [`${stale}, in keiner Zahl enthalten.`] : []),
     ...(older ? ['Mietforderungen verjähren drei Jahre nach Ende des Jahres, in dem sie fällig waren (§§ 195, 199 BGB). Mietfuchs prüft das für die Monate im Mietkonto nicht.'] : []),

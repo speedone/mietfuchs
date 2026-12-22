@@ -6,12 +6,12 @@ import { fmtDate, fmtEuro } from './api'
 import { overallLabel } from './costsByUnitView'
 import { arrearsPlanLine } from './installmentForm'
 import { ledgerTableRows, ledgerTableSpec, type LedgerTableRow } from './ledgerTable'
-import { deferredText, isElsewhereMonth, paidLaterText, shareText } from './ledgerView'
+import { deferredText, isAfterTransfer, isElsewhereMonth, paidLaterText, rentTransferNote, shareText } from './ledgerView'
 import { listCsv } from './listExport'
 import { MONTH_NAMES } from './monthText'
 import { ownershipNotes, ownershipSummary } from './ownershipNote'
 import type { PrintList, PrintSection } from './printList'
-import { monthArrears } from './rentArrearsReportView'
+import { monthArrears, tenantHints } from './rentArrearsReportView'
 import { stateTest, unitTest, type GroupingId, type ReportFilter, type UnitFacts } from './reportFilter'
 import { amount, NO_AMOUNT, printTable, reportTable, type ReportColumn, type ReportTable } from './reportList'
 import { archivedNotes } from './reportNotes'
@@ -34,8 +34,10 @@ export type PaymentsPart = {
 // `null` heißt nicht bekannt oder nicht geführt. `open` ist nur, was Rückstand ist: Die Summe der Monate und der Teil aus früheren
 // Jahren ergeben den Rückstand der Zeile.
 export type MonthFacts = { agreed: number | null; paid: number | null; open: number | null; lines: string[] }
-export function monthFacts(row: Pick<RentLedgerRow, 'rentElsewhere'>, mo: RentMonth, year: number, asOf: string): MonthFacts {
+export function monthFacts(row: Pick<RentLedgerRow, 'rentElsewhere' | 'rentTransfer'>, mo: RentMonth, year: number, asOf: string): MonthFacts {
   const paid = mo.paidCents !== 0 ? mo.paidCents : null
+  // Vor allem anderen: Ohne Eingang hat der Monat kein Soll, und das ist keine fehlende Kaltmiete
+  if (isAfterTransfer(row, year, mo.month)) return { agreed: mo.sollCents > 0 ? mo.sollCents : null, paid, open: null, lines: [paid !== null ? 'nach dem Übergang, trotzdem hier eingegangen' : 'nach dem Übergang'] }
   if (mo.sollCents <= 0) return { agreed: null, paid, open: null, lines: ['keine Kaltmiete hinterlegt'] }
   if (mo.status === 'notRecorded') {
     if (isElsewhereMonth(row, year, mo.month)) return { agreed: paid, paid, open: null, lines: [paid !== null ? 'in einem anderen Programm, hier ein Teil gezahlt' : 'in einem anderen Programm'] }
@@ -53,12 +55,14 @@ export function monthFacts(row: Pick<RentLedgerRow, 'rentElsewhere'>, mo: RentMo
 }
 
 // `olderCents`: der Teil des Rückstands aus früheren Jahren
-export type PaymentsRow = LedgerTableRow & { propertyId: string; propertyName: string; olderCents: number; months: { month: number; facts: MonthFacts }[] }
+export type PaymentsRow = LedgerTableRow & { propertyId: string; propertyName: string; olderCents: number; hints: string[]; months: { month: number; facts: MonthFacts }[] }
 export type TenantMonths = { key: string; name: string; months: ReportTable; notes: string[] }
 export type PaymentsBlock = { key: string; title: string | null; table: ReportTable; tenants: TenantMonths[]; sum: string; notes: string[] }
 export type PaymentsView = {
   several: boolean
   year: number
+  // Falsch: nur die Summen je Mieter (Kurzfassung), auf Schirm, Blatt und in der Datei
+  withMonths: boolean
   rows: PaymentsRow[]
   blocks: PaymentsBlock[]
   perProperty: ReportTable | null
@@ -80,7 +84,7 @@ const monthColumns: ReportColumn<{ month: number; facts: MonthFacts }>[] = [
   { label: 'Stand', lines: (m) => m.facts.lines },
 ]
 
-export function paymentsView(parts: readonly PaymentsPart[], filter: ReportFilter, grouping: GroupingId, several: boolean, today: string): PaymentsView {
+export function paymentsView(parts: readonly PaymentsPart[], filter: ReportFilter, grouping: GroupingId, several: boolean, today: string, withMonths = true): PaymentsView {
   const byUnit = unitTest(filter)
   const byState = stateTest(filter, 'rent')
   const currentYear = Number(today.slice(0, 4))
@@ -88,7 +92,6 @@ export function paymentsView(parts: readonly PaymentsPart[], filter: ReportFilte
   const past = year < currentYear
   const arrearsWord = past ? `Rückstand zum 31.12.${year}` : 'Rückstand'
   const spec = ledgerTableSpec(year, currentYear)
-  const hints = (r: LedgerTableRow): readonly string[] => spec.columns.find((c) => c.parts !== undefined)?.parts?.(r) ?? []
   const line = (s: Sums): string => `Vereinbart ${amount(s.agreed)}, im Jahr ${year} gezahlt ${amount(s.paid)}, ${arrearsWord} ${amount(s.arrears)}`
   const list = parts.map((p) => {
     const tenancies = new Map(p.tenancies.map((t) => [t.id, t]))
@@ -102,7 +105,7 @@ export function paymentsView(parts: readonly PaymentsPart[], filter: ReportFilte
     })
     // Wer nur noch Zahlungen aus einer Abrechnung hat, zahlt keine Miete; der Hinweis nennt den Bericht dafür
     const all: PaymentsRow[] = account.filter((r) => r.row !== null || r.arrearsCents !== null).map((r): Omit<PaymentsRow, 'olderCents'> => ({
-      ...r, propertyId: p.id, propertyName: p.name,
+      ...r, hints: tenantHints(spec, r), propertyId: p.id, propertyName: p.name,
       months: (r.row?.months ?? []).filter((mo) => mo.sollCents > 0 || mo.paidCents !== 0 || inTenancy(r.tenancyId, mo.month)).map((mo) => ({ month: mo.month, facts: monthFacts(r.row ?? {}, mo, year, p.ledger.asOf ?? today) })),
     })).map((r) => ({ ...r, olderCents: Math.max(0, (r.arrearsCents ?? 0) - r.months.reduce((a, m) => a + (m.facts.open ?? 0), 0)) }))
     const rows = all.filter((r) => { const facts = p.units.get(r.tenancyId); return (!byUnit || (facts !== undefined && byUnit(facts))) && (!byState || byState(r.standing)) })
@@ -117,20 +120,20 @@ export function paymentsView(parts: readonly PaymentsPart[], filter: ReportFilte
     { label: 'Vereinbart', num: true, lines: (r) => [amount(r.sollCents)] },
     { label: `Gezahlt im Jahr ${year}`, num: true, lines: (r) => [amount(r.paidCents)] },
     { label: arrearsWord, num: true, lines: (r) => [amount(r.arrearsCents)] },
-    { label: 'Stand', lines: (r) => [r.status, r.openingCents !== null ? `Übertrag aus ${year - 1}: ${r.openingCents < 0 ? 'offen' : 'vorausbezahlt'} ${fmtEuro(Math.abs(r.openingCents))}` : ''] },
+    { label: 'Stand', lines: (r) => [r.status, r.openingCents !== null ? `Übertrag aus ${year - 1}: ${r.openingCents < 0 ? 'offen' : 'vorausbezahlt'} ${fmtEuro(Math.abs(r.openingCents))}` : '', ...(withMonths ? [] : r.hints)] },
   ]
   const tenantMonths = (r: PaymentsRow, withProperty: boolean): TenantMonths => {
     const name = [r.tenantName, r.unitName, withProperty ? r.propertyName : ''].filter((t) => t !== '').join(', ')
     const f = r.months.map((m) => m.facts)
     return {
-      key: `${r.propertyId}:${r.tenancyId}`, name, notes: [...(r.olderCents > 0 ? [`Dazu aus früheren Jahren offen: ${fmtEuro(r.olderCents)}.`] : []), ...hints(r)],
+      key: `${r.propertyId}:${r.tenancyId}`, name, notes: [...(r.olderCents > 0 ? [`Dazu aus früheren Jahren offen: ${fmtEuro(r.olderCents)}.`] : []), ...r.hints],
       months: reportTable(`${PAYMENTS_TITLE}: ${name}`, monthColumns, r.months, (m) => String(m.month), [['Summe'], [amount(add(f.map((x) => x.agreed)))], [amount(add(f.map((x) => x.paid)))], [amount(add(f.map((x) => x.open)))], ['']]),
     }
   }
   const block = (key: string, title: string | null, own: readonly PaymentsRow[], notes: string[], withProperty: boolean): PaymentsBlock => ({
     key, title, sum: line(sumsOf(own)), notes: [...(spec.footnotes?.(own) ?? []), ...notes],
     table: reportTable(`Je Mieter${title === null ? '' : `: ${title}`}`, columns(withProperty), own, (r) => `${r.propertyId}:${r.tenancyId}`),
-    tenants: own.filter((r) => r.months.length > 0).map((r) => tenantMonths(r, withProperty)),
+    tenants: !withMonths ? [] : own.filter((r) => r.months.length > 0).map((r) => tenantMonths(r, withProperty)),
   })
   const span = [{ label: String(year), from: `${year}-01-01`, to: `${year}-12-31` }]
   const spansOf = (x: (typeof list)[number]) => (x.rows.length > 0 ? span : [])
@@ -139,17 +142,19 @@ export function paymentsView(parts: readonly PaymentsPart[], filter: ReportFilte
     : rows.length > 0 ? [block('alle', null, rows, [], several)] : []
   const away = list.filter((x) => x.p.rentElsewhere).map((x) => x.p.name)
   const gaps = rows.filter((r) => r.gaps && r.standing !== 'elsewhere').length
+  const sold = list.filter((x) => x.rows.some((r) => r.row?.rentTransfer !== undefined)).map((x) => x.p.name)
   const settlementOnly = list.some((x) => x.p.ledger.settlementOnly.length > 0 || x.p.ledger.rows.some((r) => r.settlementYearCents !== 0))
   const notes = [
     ...(gaps > 0 ? [`Bei ${gaps} ${gaps === 1 ? 'Mieter sind' : 'Mietern sind'} nicht alle Monate hier erfasst; in den Summen fehlt, was dort gezahlt wurde.`] : []),
     ...(away.length > 0 ? [elsewhereArrearsNote(several ? [namesText(away)] : [])] : []),
+    ...(sold.length > 0 ? [rentTransferNote(several ? [namesText(sold)] : [])] : []),
     ...(settlementOnly ? ['Zahlungen aus Abrechnungen stehen nicht hier; in diesem Jahr gibt es welche.'] : []),
     ...(several ? ownershipSummary('Mieten', list.map((x) => ({ name: x.p.name, ownedFrom: x.p.ownedFrom, spans: spansOf(x) })), grouped) : list.flatMap((x) => ownershipNotes('Mieten', x.p.ownedFrom, spansOf(x)))),
     ...archivedNotes(list.filter((x) => x.rows.length > 0).map((x) => x.p), [], several).map((n) => n.replace(' Was noch offen ist, steht weiter hier.', '')),
   ]
   const cells = (s: Sums): string[] => [amount(s.agreed), amount(s.paid), amount(s.arrears)]
   return {
-    several, year, rows, blocks, notes, total: line(sumsOf(rows)), empty: rows.length === 0,
+    several, year, withMonths, rows, blocks, notes, total: line(sumsOf(rows)), empty: rows.length === 0,
     hidden: left.length > 0 ? `Nicht enthalten: ${left.length} Mieter (${line(sumsOf(left)).replace('Vereinbart', 'vereinbart')}).` : null,
     perProperty: !several ? null : reportTable('Summe je Objekt', [
       { label: 'Objekt', lines: (x) => [x.p.name, x.p.archivedOn !== null ? 'archiviert' : ''] },
@@ -162,7 +167,8 @@ export function paymentsView(parts: readonly PaymentsPart[], filter: ReportFilte
 // Je Mieter und Monat eine Zeile. Ein Rückstand aus früheren Jahren hat eine eigene („vor 2026“), sonst ergäbe die Spalte „Offen“ nicht
 // den Rückstand, und ein früher Ausgezogener fehlte.
 type CsvRow = { key: string; propertyName: string; tenantName: string; unitName: string; month: string; facts: MonthFacts }
-export function paymentsCsv(v: Pick<PaymentsView, 'rows' | 'several' | 'year'>): string {
+export function paymentsCsv(v: Pick<PaymentsView, 'rows' | 'several' | 'year' | 'withMonths'>): string {
+  if (!v.withMonths) return tenantsCsv(v)
   const rows = v.rows.flatMap((r): CsvRow[] => {
     const base = { propertyName: r.propertyName, tenantName: r.tenantName, unitName: r.unitName }
     return [
@@ -186,6 +192,25 @@ export function paymentsCsv(v: Pick<PaymentsView, 'rows' | 'several' | 'year'>):
   return listCsv({ spec, state: EMPTY_TABLE_STATE, result: applyTable(rows, spec, EMPTY_TABLE_STATE) })
 }
 
+// Die Kurzfassung: je Mieter eine Zeile
+function tenantsCsv(v: Pick<PaymentsView, 'rows' | 'several' | 'year'>): string {
+  const spec: TableSpec<PaymentsRow> = {
+    key: (r) => `${r.propertyId}:${r.tenancyId}`, text: (r) => r.tenantName,
+    columns: [
+      ...(v.several ? [{ id: 'property', label: 'Objekt', value: (r: PaymentsRow) => r.propertyName }] : []),
+      { id: 'tenant', label: 'Mieter', value: (r) => r.tenantName },
+      { id: 'unit', label: 'Wohnung', value: (r) => r.unitName },
+      { id: 'year', label: 'Jahr', value: () => String(v.year) },
+      { id: 'agreed', label: 'Vereinbart', value: (r) => r.sollCents, format: 'cents' },
+      { id: 'paid', label: 'Gezahlt im Jahr', value: (r) => r.paidCents, format: 'cents' },
+      { id: 'arrears', label: 'Rückstand', value: (r) => r.arrearsCents, format: 'cents' },
+      { id: 'status', label: 'Stand', value: (r) => r.status },
+      { id: 'hint', label: 'Hinweis', value: (r) => r.hints.join(' ') || null },
+    ],
+  }
+  return listCsv({ spec, state: EMPTY_TABLE_STATE, result: applyTable(v.rows, spec, EMPTY_TABLE_STATE) })
+}
+
 // Je Objekt die Tabelle der Mieter, darunter die Monate mit dem Mieter als Zwischenzeile
 export function paymentsPrint(v: PaymentsView, year: number, facts: PrintList['facts']): PrintList {
   const months = (b: PaymentsBlock): PrintSection[] => {
@@ -198,7 +223,7 @@ export function paymentsPrint(v: PaymentsView, year: number, facts: PrintList['f
     }]
   }
   return {
-    title: `${PAYMENTS_TITLE} ${year}`, facts, columns: [], rows: [],
+    title: `${PAYMENTS_TITLE} ${year}`, facts: v.withMonths ? facts : [...facts, { label: 'Umfang', value: 'nur Summen je Mieter, ohne einzelne Monate' }], columns: [], rows: [],
     sections: [
       ...(v.perProperty ? [printTable(v.perProperty, 'Summe je Objekt')] : []),
       ...v.blocks.flatMap((b) => [printTable(b.table, b.title === null ? 'Je Mieter' : `Je Mieter: ${b.title}`, b.notes), ...months(b)]),

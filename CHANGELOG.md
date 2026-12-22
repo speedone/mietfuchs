@@ -38,7 +38,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   - „Mietrückstände“, jetzt auch für ein einzelnes Haus: je Mieter, was heute offen ist und aus welchen Monaten. Was in Raten gestundet,
     nur noch über die Abrechnung einforderbar oder als sonstige Forderung offen ist, steht daneben und zählt nicht mit.
   - „Zahlungen je Monat“: je Mieter und Monat vereinbart, gezahlt und offen. Monate, die nicht erfasst sind oder die Sie in einem anderen
-    Programm einziehen, stehen mit Worten da, nicht mit 0,00 €.
+    Programm einziehen, stehen mit Worten da, nicht mit 0,00 €. Ab fünf Objekten zeigt der Bericht zuerst nur die Summen je Mieter;
+    „Monate zeigen“ holt die Monate dazu, auch auf Blatt und Datei.
   - „Nachzahlungen und Guthaben aus Abrechnungen“: jeder Posten mit dem, was heute offen ist.
   - „Kautionen“: vereinbart, eingegangen, Erträge, verrechnet und was bei Ihnen liegt; Kautionen ausgezogener Mieter, die noch abzurechnen
     sind, stehen zuerst.
@@ -183,6 +184,28 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Archivieren: War ein Objekt als verkauft oder übertragen archiviert, standen die Mieten nach dem Übergang im Mietkonto,
+  im Cockpit und in der Zahlungserinnerung weiter als offen, solange das Mietverhältnis lief. Jetzt endet das Mietkonto mit
+  dem Übergang; das Fenster „Archivieren …“ nennt den letzten Monat, und einen Auszug tragen Sie dafür nicht mehr ein.
+  Rückstände von davor bleiben offen, und Miete, die danach noch bei Ihnen eingeht, erfassen Sie wie bisher. Auch schon
+  archivierte Objekte stehen damit richtig da. Die Abrechnung des laufenden Zeitraums sagt, dass Vorauszahlungen nach dem
+  Übergang in der Regel an den Erwerber gehen und mitzählen. Bei „selbst genutzt“ und „sonstiges“ ändert sich nichts
+  ([#1161](https://github.com/speedone/mietfuchs/issues/1161)).
+- Steuer, verbilligte Vermietung: Im Jahr eines Kaufs oder Verkaufs zog Mietfuchs zu viele Werbungskosten ab, wenn das
+  Mietverhältnis erst ab dem Kauf oder nur bis zum Verkauf erfasst ist, denn die übrige Zeit zählte wie Leerstand. Jetzt zählt nur
+  die Zeit Ihres Besitzes; Kosten, die Sie erst nach dem Jahr des Verkaufs zahlen, folgen der Quote des letzten Jahres im
+  Besitz. Betroffen sind Sie, wenn Sie ein Objekt im Lauf eines Jahres gekauft oder verkauft haben, das Mietverhältnis so erfasst
+  ist und die Wohnung unter der Hälfte der ortsüblichen Miete vermietet war: Rechnen Sie das Jahr des Kaufs oder Verkaufs und
+  spätere Jahre mit Kosten auf der Seite Steuer nach, und klären Sie mit Ihrem Steuerberater, ob eine abgegebene Erklärung zu
+  berichtigen ist ([#1167](https://github.com/speedone/mietfuchs/issues/1167)).
+- Eine Seite, die sich nicht anzeigen lässt, hinterlässt keinen leeren weißen Bildschirm mehr: Die Seitenleiste bleibt
+  bedienbar, und es steht da, was zu tun ist, mit „Neu laden“, „Erneut versuchen“ und einer Fehlermeldung zum Kopieren samt
+  Version; verschickt wird nichts. Wurde Mietfuchs bei offener Seite aktualisiert und fehlt deshalb ein Programmteil, steht
+  jetzt „Laden Sie die Seite neu“ da statt „nicht erreichbar“; ohne Verbindung bleibt es bei „nicht erreichbar“.
+  Mietfuchs startet auch, wenn der Browser das Speichern von Websitedaten sperrt; bisher blieb es dann weiß. Die Übersetzungsfunktion des Browsers ist für Mietfuchs abgeschaltet, weil
+  sie angezeigte Beträge veralten und Seiten abstürzen lassen konnte. Startet Mietfuchs nicht, etwa in einem zu alten
+  Browser, oder antwortet es nicht, erscheint nach zehn Sekunden ein Hinweis. Und „Kopieren“ in einem Fenster kopiert jetzt auch
+  ohne https; bisher meldete es dort Erfolg, ohne etwas zu kopieren ([#1134](https://github.com/speedone/mietfuchs/issues/1134)).
 - Mietkonto: Nach dem Abschluss einer Abrechnung ragten die Monate mit „über die Abrechnung“ am Rechner rechts aus der Karte
   ([#1139](https://github.com/speedone/mietfuchs/issues/1139)).
 - Die Auswahl „Wo“ und die Listen zu Ausstattung und Schäden schrieben „Wohnung Wohnung 5“, wenn die Wohnung schon so heißt

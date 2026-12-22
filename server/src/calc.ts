@@ -81,7 +81,7 @@ import { monthShare, monthSoll, monthSollWithVat, overlapDays as rangeOverlapDay
 import { chargedBasis, inputVatAssumedNone, monthWeights, prepaymentInvoicedAt, roundHalfAway as roundVat, splitCharge, vatInPaid, vatStepAt } from '../../shared/vat.ts'
 import { CARETAKER_OFFSET_PREFIX, caretakerOffsetsAsOf, caretakerFeeInMonth, caretakerOffsetsForTax, fullyOffset } from './caretaker.ts'
 import { caretakerDays } from '../../shared/caretaker.ts'
-import { allocateRentPayments, isTracked, isTrackedMonth, ledgerStartOf, paymentsOfTenancy, ledgerTenancy, monthCoverage, recordingStart, rentElsewhereOf, isUnclaimedElsewhere, openingBalance, type AllocationSlice, type MonthCoverage } from './rentAllocation.ts'
+import { allocateRentPayments, isTracked, isTrackedMonth, ledgerStartOf, paymentsOfTenancy, ledgerTenancy, monthCoverage, recordingStart, rentElsewhereOf, isUnclaimedElsewhere, openingBalance, type AllocationSlice, type AllocationTenancy, type MonthCoverage } from './rentAllocation.ts'
 import { estgShortPeriodDays } from '../../shared/law/estg.ts'
 import { applicableRanges, blendedPermille, halfAmounts, halfSplitStatus, intersect as intersectRange, termsFromDeliveries, termsFromPieces, termsWeight, tightMarketIn, twoFamilyOf, type HalfDelivery, type HalfSplitStatus, type HalfSplitTerm, type Piece, type TwoFamily } from './halfSplit.ts'
 import { CO2_EMISSIONS_FIELD, CO2_RELIEF_LABEL, ENCLOSED_SELF_USED, enclosedCondition, includesWaterProbeText } from '../../shared/co2Probe.ts'
@@ -92,7 +92,8 @@ import { ausweisGaps, CO2_FUELS, co2Assessment, co2Required, NO_CO2_FUELS, co2De
 import { coversDate, createLawLog, dayAfter, dayBefore, germanDate, law, LAW_AS_OF, onlyVersion, recordVersionAt, VALUE_CHANGE_LABEL, valueAt, type LawLog, type Period } from '../../shared/law/register.ts'
 import { betrkvGenerationPower, betrkvTvSignal, bgbDeadlineMonths, bgbHeatDeliverySwitch, bgbMaxPeriodMonths } from '../../shared/law/bgb-betrkv.ts'
 import { switchFindings, switchText } from './heatDelivery.ts'
-import { cheapRentOf } from './cheapRent.ts'
+import { cheapRentOf, type LastOwned } from './cheapRent.ts'
+import { isEmptyWindow, ownedShares, ownedWindow, tenancyFactor } from './ownedWindow.ts'
 import { hkvConsumptionShare, hkvConsumptionShareForced, hkvCutInformation, hkvCutNotByConsumption, hkvCutRemoteReading, hkvDegreeDays, hkvEstimateThreshold, hkvExemptions, hkvGenerationPower, hkvInfoDistrict, hkvMonthlyInfo, hkvHeatPumpCapture, hkvRemoteReadingNewDevices, hkvRemoteReadingRetrofit, hkvRenewableExemption, hkvSettlementInfo, type DegreeDayTable } from '../../shared/law/heizkostenv.ts'
 import { plantDevices, remoteReadingVerdict, servedUnitIds } from './remoteReading.ts'
 import { monthlyInfoMonths, openMonths } from './monthlyInfo.ts'
@@ -657,6 +658,8 @@ const noticeKinds = {
   'prepayment.arrears': { level: 'warning', title: 'Rückstand im Mietkonto', terms: ['prepayment', 'paymentOrder'] },
   // #1119: Ein anderes Programm führt die Mieten, und aus ihm ist ein Rückstand übernommen.
   'prepayment.elsewhere-arrears': { level: 'warning', title: 'Übernommener Mietrückstand', terms: ['prepayment', 'rentElsewhere'] },
+  // #1161: Auskunft, nichts zu beheben (INFORMATIONAL).
+  'prepayment.transfer': { level: 'hint', title: 'Objekt im Zeitraum verkauft oder übertragen', terms: ['prepayment', 'archiving'] },
   'prepayment.override-below-paid': { level: 'warning', title: 'Angepasste Vorauszahlung unter dem Gezahlten', terms: ['prepayment', 'paymentOrder'] },
   // #311: ein Hinweis, denn nichts ist falsch erfasst; die Monatsregel ist eine Auslegung und der
   // Vermieter prüft sie am tatsächlich Gezahlten (INFORMATIONAL, färbt die Ampel nicht).
@@ -1540,7 +1543,8 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
     if (issued) {
       // Rechnet die erteilte Abrechnung höchstens das tatsächlich Gezahlte an, steckt die offene Vorauszahlung in ihrem
       // Saldo; rechnet sie mehr an (ohne Jahreskorrektur das Soll), fehlt die Differenz dort.
-      // Reicht der Zeitraum vor die Erfassung (`ledgerStart`) oder in Monate eines anderen Programms (#1119), gelten sie als gezahlt, wie vereinbart: Über sie
+      // Reicht der Zeitraum vor die Erfassung (`ledgerStart`), in Monate eines anderen Programms (#1119) oder nach dem
+      // Übergang eines verkauften Objekts (#1161), gelten sie als gezahlt, wie vereinbart: Über sie
       // weiß Mietfuchs nichts, und eine Jahreskorrektur rechnet sie mit (Durchsicht, Befund 3). Verglichen wird also
       // `credited` mit Soll(ganzer Zeitraum) − offene Vorauszahlungen der erfassten Monate.
       let paid = 0
@@ -1693,11 +1697,13 @@ export function ledgerRows(
       // Mietverhältnisses, denn die Steuer liest es.
       const year = Number(span.from.slice(0, 4))
       const startOf = ledgerStartOf(t, source.payments, year, source.tenancies)
-      const tracked = ledgerTenancy(t, source.payments, year, source.tenancies)
+      const tracked: SnapshotTenancy & Pick<AllocationTenancy, 'elsewhere'> = ledgerTenancy(t, source.payments, year, source.tenancies)
       const elsewhere = rentElsewhereOf(t, source.payments, year, source.tenancies)
-      const isElsewhere = (mm: string): boolean => elsewhere !== null && (elsewhere.from === null || compareText(mm, elsewhere.from) >= 0) && monthShare(t, mm).days > 0
-      // Ein Beginn hinter dem Ende (#1119) ist keiner: Dann ist nichts geführt.
-      const startsLater = recordingStart(source.payments, year).fromPayment && tracked.start !== t.start && (elsewhere === null || isTracked(tracked))
+      // #1161: Monate, deren Miete nach dem Übergang dem Erwerber gebührt. Ihr Soll ist, was trotzdem hier einging.
+      const isTransferred = (mm: string): boolean => t.rentTransferFrom !== undefined && compareText(mm, t.rentTransferFrom) >= 0
+      const isElsewhere = (mm: string): boolean => elsewhere !== null && (elsewhere.from === null || compareText(mm, elsewhere.from) >= 0) && monthShare(t, mm).days > 0 && !isTransferred(mm)
+      // Ein Beginn hinter dem Ende (#1119, #1161) ist keiner: Dann ist nichts geführt.
+      const startsLater = recordingStart(source.payments, year).fromPayment && tracked.start !== t.start && (tracked.elsewhere === undefined || isTracked(tracked))
       const account = tenancyAccount(tracked, t, own, span, options, due, paymentsOfTenancy(whole.payments, t.id))
       // Die Heizstaffel (Heizung PR 5, Entwurf 3.11): im Soll neben der übrigen Vorauszahlung. Die
       // Felder dazu stehen nur in Zeilen mit Heizstaffel, damit sich ohne sie nichts ändert.
@@ -1721,14 +1727,15 @@ export function ledgerRows(
       const rowMonths = months.map((mm, k): RentMonth => {
         // Dieselbe Monatsregel wie die Abrechnung (#311): im angebrochenen Monat anteilig. Das Soll je
         // Bestandteil kommt aus `monthSoll` (shared/monthRate.ts), derselben Stelle wie die Tilgung (#312).
-        const share = monthShare(t, mm)
-        const soll = monthSoll(t, mm)
+        const c = account.coverage.get(mm)
+        const transferred = isTransferred(mm)
+        const share = transferred ? { days: 0, of: 0 } : monthShare(t, mm)
+        const soll = transferred ? c?.paid ?? NO_SOLL : monthSoll(t, mm)
         const baseRentCents = soll.baseRent
         const prepaymentCents = soll.prepayment
         const flatRateCents = soll.flatRate
         const heatingPrepaymentCents = withHeating ? soll.heatingPrepayment : 0
         const parkingRentCents = soll.parkingRent
-        const c = account.coverage.get(mm)
         const paid = c ? c.paid.prepayment + c.paid.heatingPrepayment + c.paid.baseRent + c.paid.flatRate + c.paid.parkingRent : 0
         const covered = c?.covered ?? true
         // Vor dem Beginn der Erfassung (`ledgerStart`) oder von einem anderen Programm geführt (#1119), aber im
@@ -1766,7 +1773,7 @@ export function ledgerRows(
           ...(shown?.creditExpectedBy ? { creditExpectedBy: shown.creditExpectedBy } : {}),
           ...(shown ? { arrearsFrom: shown.arrearsFrom } : {}),
           ...(paidAfter ? { paidAfterExpected: paidAfter } : {}),
-          ...(vatOf ? { sollVatCents: vatOf.soll(mm, withHeating), paidVatCents: vatOf.paid(mm, withHeating) } : {}),
+          ...(vatOf ? { sollVatCents: transferred ? vatOf.paid(mm, withHeating) : vatOf.soll(mm, withHeating), paidVatCents: vatOf.paid(mm, withHeating) } : {}),
           ...(paymentIdsOf(mm).length > 0 ? { paymentIds: paymentIdsOf(mm) } : {}),
         }
       })
@@ -1781,6 +1788,10 @@ export function ledgerRows(
       const dueSollCents = rowMonths.filter((_, k) => arrearsMonths.has(k)).reduce((a, mo) => a + mo.sollCents, 0)
       // #1119: im Jahr gezahlt und keinem Monat zugeordnet; das Soll dieser Zeit führt das andere Programm (nicht im Saldo).
       const unclaimedCents = account.slices.filter((sl) => isUnclaimedElsewhere(tracked, sl) && compareText(sl.paidOn, span.from) >= 0 && compareText(sl.paidOn, span.to) <= 0).reduce((a, sl) => a + sl.cents, 0)
+      // #1161: was nach dem Übergang einging und ohne genannten Monat einen Rückstand davor getilgt hat
+      const transferFrom = t.rentTransferFrom
+      const olderCents = transferFrom === undefined ? 0 : inSpan.filter((p) => isRentPayment(p) && p.amountCents > 0 && !p.designatedMonth && compareText(p.date.slice(0, 7), transferFrom) >= 0)
+        .reduce((a, p) => a + account.slices.reduce((b, sl) => (sl.paymentId === p.id && sl.month !== null && compareText(sl.month, transferFrom) < 0 ? b + sl.cents : b), 0), 0)
       // #1013, Durchsicht S2: Buchungen der Aufrechnung im Anschreiben (nur sie tragen `designatedComponent`), die ihren
       // Monat nicht oder nicht ganz getilgt haben: Er war schon bezahlt, die Aufrechnung ging insoweit ins Leere.
       const offsetMissed = inSpan.flatMap((p) => {
@@ -1796,7 +1807,7 @@ export function ledgerRows(
         .filter((p) => {
           const month = p.designatedMonth
           if (!isRentPayment(p) || typeof month !== 'string' || !LEDGER_MONTH.test(month)) return false
-          const beforeLedger = compareText(month, tracked.start.slice(0, 7)) < 0 && compareText(month, elsewhere?.from ?? '9999') < 0
+          const beforeLedger = compareText(month, tracked.start.slice(0, 7)) < 0 && compareText(month, tracked.elsewhere?.from ?? '9999') < 0
           return monthShare(t, month).days === 0 || beforeLedger
         })
         .map((p) => p.id)
@@ -1831,6 +1842,9 @@ export function ledgerRows(
         closingBalanceCents: account.closingBalanceCents,
         ...(designatedOutside.length > 0 ? { designatedOutside } : {}),
         ...(elsewhere !== null && months.some(isElsewhere) ? { rentElsewhere: { from: elsewhere.from, sollCents: rowMonths.reduce((a, mo, k) => (isElsewhere(months[k] ?? '') ? a + mo.sollCents - mo.paidCents : a), 0), ...(unclaimedCents !== 0 ? { unclaimedCents } : {}) } } : {}),
+        // Was ohne Monat blieb, steht nur einmal: beim anderen Programm (#1119), sonst hier.
+        ...(t.rentTransferFrom !== undefined && months.some((mm) => isTransferred(mm) && monthShare(t, mm).days > 0)
+          ? { rentTransfer: { from: t.rentTransferFrom, ...(months.every((mm) => isTransferred(mm) || monthShare(t, mm).days === 0) ? { whole: true as const } : {}), ...(unclaimedCents !== 0 && !months.some(isElsewhere) ? { unclaimedCents } : {}), ...(olderCents > 0 ? { olderCents } : {}) } } : {}),
         ...(offsetMissed.length > 0 ? { offsetMissed } : {}),
         ...(startsLater ? { ledgerStart: tracked.start } : {}),
         // Dauerauftrag zum Monatsende (rentAllocation.ts, `recordingStart`): Die erste Zahlung gilt für den Folgemonat.
@@ -1843,7 +1857,7 @@ export function ledgerRows(
         ...(startsLater && startOf.objectPaidOn !== undefined ? { ledgerStartObjectPaidOn: startOf.objectPaidOn } : {}),
         ...(caretakerOffsetCents !== 0 ? { caretakerOffsetCents } : {}),
         ...(vatOf ? { sollVatCents: rowMonths.reduce((a, mo) => a + (mo.sollVatCents ?? 0), 0), paidVatCents: rowMonths.reduce((a, mo) => a + (mo.paidVatCents ?? 0), 0) } : {}),
-        ...parkingNotParkingOf(t, months, withHeating),
+        ...parkingNotParkingOf(t, months.filter((mm) => !isTransferred(mm)), withHeating),
       }
     })
     // Eine Liste, die ein Mensch liest: deutsche Sortierung, fest eingestellt (siehe compareName).
@@ -1887,6 +1901,7 @@ function vatLedgerOf(t: SnapshotTenancy, slices: readonly AllocationSlice[], unt
   }
 }
 const SOLL_COMPONENTS: readonly SollComponent[] = ['prepayment', 'heatingPrepayment', 'baseRent', 'flatRate', 'parkingRent']
+const NO_SOLL: MonthCoverage['paid'] = { prepayment: 0, heatingPrepayment: 0, baseRent: 0, flatRate: 0, parkingRent: 0 }
 
 // Die Steuer je Teil der Tilgung (`vatInPaid`), für Teile mit Monat und Bestandteil; `sollOf` liefert das Soll mit Steuer
 // des Monats (eine negative Forderung ist keine).
@@ -2295,7 +2310,8 @@ const shiftIsoDay = (iso: string, days: number): string => {
 // (Abs. 2) und die Anteile aus Vorjahren (`carriedRates`). Ohne sie rechnet die Übersicht nur die Verteilungen, die in
 // diesem Jahr beginnen (E-6).
 // `holidaysChecked` nur für Tests (#334): ersetzt `holidaysCheckedOn` bei der Zehn-Tage-Regel mit festem Tag.
-export type TaxReportOptions = { smallRepairCents?: number; claimCents?: number; claimsNotTaxedCents?: number; arrearsClaimCents?: number; arrearsClaimVatCents?: number; asOf?: string; linkable?: readonly SnapshotCostItem[]; foreignQuota?: ForeignHeatQuota; received?: boolean; restYear?: number | null; carriedRates?: readonly CarriedRate[]; holidaysChecked?: (date: string) => boolean; settlementVat?: ReadonlyMap<string, number> }
+// `lastOwned` (#1161): die Quoten des letzten Jahres im Besitz, wenn das Objekt im Jahr keinen Tag mehr dem Vermieter gehört.
+export type TaxReportOptions = { lastOwned?: LastOwned; smallRepairCents?: number; claimCents?: number; claimsNotTaxedCents?: number; arrearsClaimCents?: number; arrearsClaimVatCents?: number; asOf?: string; linkable?: readonly SnapshotCostItem[]; foreignQuota?: ForeignHeatQuota; received?: boolean; restYear?: number | null; carriedRates?: readonly CarriedRate[]; holidaysChecked?: (date: string) => boolean; settlementVat?: ReadonlyMap<string, number> }
 
 // Ein Anteil einer Verteilung aus dem Jahr ihres Abflusses (#262 PR 2, E-6): die Zeile der Position in der Übersicht
 // jenes Jahres (`from`, mit `spread`), die Position selbst (Schlüssel und Einheiten für die Kürzung bei verbilligter
@@ -2628,7 +2644,9 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
   // Die Zeilen des Mietkontos genau wie in `rentLedger` (ohne `asOf`), ohne dessen Listen der Ausgezogenen
   // (`carriedOnly`, `settlementOnly`): Die Steuer liest nur die Zeilen und ihr Soll, und die Konten der Ausgezogenen
   // kosteten auf dem Messbestand `xl` ein Fünftel der Steuer aller Objekte (#1084).
-  const ledger = { rows: ledgerRows(snapshot, calendarYearPeriod(snapshot.year), {}) }
+  // #1161: Ein Mietverhältnis, dessen Mieten im ganzen Jahr dem Erwerber gebühren und für das keine einging, ist für den
+  // bisherigen Vermieter keines des Jahres, wie eines, das vor dem Jahr endete.
+  const ledger = { rows: ledgerRows(snapshot, calendarYearPeriod(snapshot.year), {}).filter((r) => r.rentTransfer?.whole !== true || r.sollYearCents !== 0) }
   // Der Stellplatz als eigener Posten (#829) gehört zur Miete ohne Umlagen wie eine Kaltmiete, die ihn einschließt.
   const parkingRentSollCents = ledger.rows.reduce((a, r) => a + (r.parkingRentYearCents ?? 0), 0)
   const withParkingRows = ledger.rows.some((r) => r.parkingRentYearCents !== undefined)
@@ -2813,6 +2831,12 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
   // denn eine Jahreszahl auf zwölf Monate zu verteilen wäre erfunden. Alle drei Zahlen sind
   // richtig, und deshalb stehen sie jetzt nebeneinander statt jede für sich.
   const frozen = same?.part.snapshot.closedSettlement ?? null
+  // #1161: der Übergang eines verkauften Objekts, soweit er dieses Jahr betrifft, und was danach noch einging, ohne das, was
+  // Monate davor getilgt hat (das ist Miete des bisherigen Vermieters)
+  const transferredFrom = snapshot.tenancies.find((t) => t.rentTransferFrom !== undefined && compareText(t.rentTransferFrom, `${year}-12`) <= 0 && compareText(t.start, `${year}-12-31`) <= 0 && (t.end === null || compareText(t.end, `${year}-01-01`) >= 0))?.rentTransferFrom
+  const lateCents = transferredFrom === undefined ? 0 : snapshot.tenancies.filter((t) => t.rentTransferFrom !== undefined)
+    .flatMap((t) => allocateRentPayments(ledgerTenancy(t, snapshot.payments, year, snapshot.tenancies), paymentsOfTenancy(snapshot.payments, t.id)))
+    .filter((x) => x.paidOn.startsWith(`${year}-`) && compareText(x.paidOn.slice(0, 7), transferredFrom) >= 0 && (x.month === null || compareText(x.month, transferredFrom) >= 0)).reduce((a, x) => a + x.cents, 0)
   const prepaymentSettlementCents = same === undefined ? null : frozen
     ? frozen.prepaymentCents
     : same.settlement.statements.reduce((a, st) => a + st.prepaymentCents, 0)
@@ -2950,8 +2974,40 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
   // Aufteilung bei Eigennutzung herausgenommen, nie aus dem privaten. Ohne eingetragene ortsübliche Miete gibt es
   // nichts, und keine Zahl ändert sich. Die Umlagen kommen aus der Abrechnung des Kalenderjahres, heute gerechnet; der
   // eingefrorene Stand führt die Mieterzeilen nicht je Mietverhältnis.
+  // Bei Kauf oder Verkauf im Jahr zählt nur die Besitzzeit (#1161, #1167, Regeln in ownedWindow.ts), auf Grundlage derselben,
+  // unveränderten Abrechnung.
+  const wholeYear = { from: `${year}-01-01`, to: `${year}-12-31` }
+  const owned = ownedWindow(snapshot.ownership, year)
+  const ownedByItem = new Map<string, Map<string, number>>()
+  const settledShares = (item: SnapshotCostItem, settlement: ComputedSettlement, window: DayRange): Map<string, number> => {
+    const hit = ownedByItem.get(item.id)
+    if (hit) return hit
+    const shares = new Map<string, number>()
+    for (const st of settlement.statements) {
+      if (st.scope === 'heating') continue
+      for (const r of st.rows) if (r.costItemId === item.id) shares.set(st.tenancyId, (shares.get(st.tenancyId) ?? 0) + r.shareCents)
+    }
+    const value = ownedShares({
+      item, year: wholeYear, owned: window, units: snapshot.units, tenancies: snapshot.tenancies, equipment: snapshot.equipment ?? [], meters: snapshot.meters, readings: snapshot.readings, shares,
+      landlord: settlement.landlord.rows.filter((r) => r.costItemId === item.id).flatMap((r) => r.landlordParts ?? []),
+    })
+    ownedByItem.set(item.id, value)
+    return value
+  }
+  // Die Umlagen eines Mieters, die auf die Besitzzeit entfallen: je Zeile nach den Tagen seines Mietverhältnisses.
+  const ownedCharges = (st: Statement, window: DayRange): number => {
+    const t = tenancyById.get(st.tenancyId)
+    if (!t) return 0
+    const whole = tenancyFactor(t, {}, wholeYear, window)
+    return Math.round(recurringShareCents(st) * whole + st.rows.reduce((a, r) => {
+      const item = r.kind === 'co2Refund' ? undefined : same?.part.items.find((c) => c.id === r.costItemId)
+      return item ? a + r.shareCents * (tenancyFactor(t, item, wholeYear, window) - whole) : a
+    }, 0))
+  }
   const cheap = cheapRentOf({
     year,
+    ...(owned ? { owned } : {}),
+    ...(options.lastOwned ? { lastOwned: options.lastOwned } : {}),
     units: snapshot.units,
     tenancies: snapshot.tenancies,
     ledgerRows: ledger.rows,
@@ -2981,9 +3037,10 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
       const t = tenancyById.get(tenancyId)
       if (!item || !t || isNotAllocable(item.category) || modelFor(t, item) !== 'settlement') return null
       const st = same.settlement.statements.find((x) => x.tenancyId === tenancyId && x.scope !== 'heating')
+      if (st && owned) return settledShares(item, same.settlement, owned).get(tenancyId) ?? 0
       return st ? st.rows.filter((r) => r.costItemId === costItemId).reduce((a, r) => a + r.shareCents, 0) : null
     },
-    chargesOf: recurringShareCents,
+    chargesOf: (st) => (owned ? ownedCharges(st, owned) : recurringShareCents(st)),
   })
   for (const [id, cut] of cheap?.cuts ?? []) {
     const entry = split.items.get(id)
@@ -3238,6 +3295,7 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
       ...(withParkingRows ? { parkingRentSollCents } : {}),
       prepaymentSettlementCents,
       prepaymentOverridden,
+      ...(transferredFrom !== undefined ? { rentTransfer: { from: transferredFrom, lateCents } } : {}),
       ...(same !== undefined && frozen ? { prepaymentSettlementClosed: true as const } : {}),
       sollCents,
       paidCents,
@@ -3550,11 +3608,27 @@ export function taxReportFor(source: Parameters<typeof snapshotFor>[0], property
     const months = calendar.tenancies.find((x) => x.id === p.tenancyId)?.vatMonths ?? []
     return a + months.reduce((most, m) => (m.taxable && compareText(m.month, p.month) <= 0 ? Math.max(most, Math.round((p.cents * m.share * m.rate) / (100 + m.rate))) : most), 0)
   }, 0)
+  const lastOwned = lastOwnedOf(source, propertyId, calendar)
   return taxReport(calendar, parts, {
+    ...(lastOwned ? { lastOwned } : {}),
     ...(smallRepairCents !== 0 ? { smallRepairCents } : {}), ...(claimCents !== 0 ? { claimCents } : {}), ...(claimsNotTaxedCents !== 0 ? { claimsNotTaxedCents } : {}),
     ...(arrearsClaimCents !== 0 ? { arrearsClaimCents, arrearsClaimVatCents } : {}),
     linkable: all, foreignQuota: foreignHeatQuota(source, propertyId, year, all), restYear, ...(carriedRatesOf.length > 0 ? { carriedRates: carriedRatesOf } : {}), ...rest,
   })
+}
+
+// #1161: Kosten, die erst nach dem Jahr des Verkaufs abfließen (auch bei einem Verkauf am 01.01.), gehören zur Vermietung
+// davor. Gekürzt werden sie mit der Quote des letzten Jahres im Besitz: Im Jahr der Zahlung gibt es keine eigene, und
+// ungekürzt wäre mehr abgezogen als bei Zahlung vor dem Verkauf (Auslegung). Keine Rekursion: Jenes Jahr hat Tage im Besitz,
+// und liegt der Kauf nach dem Verkauf (Erfassungsfehler), ist es kein früheres.
+function lastOwnedOf(source: Parameters<typeof snapshotFor>[0], propertyId: string, calendar: Snapshot): LastOwned | null {
+  const window = ownedWindow(calendar.ownership, calendar.year)
+  if (!window || !isEmptyWindow(window) || !calendar.units.some((u) => (u.localRents ?? []).length > 0)) return null
+  const year = Number(window.to.slice(0, 4))
+  const before = ownedWindow(calendar.ownership, year)
+  if (year >= calendar.year || (before && isEmptyWindow(before))) return null
+  const cheap = taxReportFor(source, propertyId, year, undefined, { carried: false, received: false }).cheapRent
+  return cheap?.law ? { year, units: cheap.units } : null
 }
 
 // Die Anteile aus Vorjahren, die in diesem Jahr abgezogen werden (§ 82b EStDV, #262 PR 2, E-6). Gesucht wird unter den
@@ -5264,6 +5338,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Mietzahlung, `ledgerTenancy`), gezählt bis zum Stichtag, ohne ihn bis zur jüngsten Zahlung, mindestens bis zum Ende des
   // Zeitraums; dazu je Monat die Bestandteile, die diese Abrechnung anrechnet (`heatingMonthOwner`). Eine Stelle für den
   // Rückstand der Vorauszahlungen und das Vereinnahmte in `charge`.
+  // Ab wann Vorauszahlungen laut Staffel als gezahlt gelten, weil hier niemand sie bucht: die eines anderen Programms (#1119)
+  // oder nach dem Übergang die des Erwerbers (#1161), das Frühere von beiden.
+  const assumedFromOf = (t: TenancyWithUnit): { from: string | null, by: 'program' | 'acquirer' } | null => {
+    const elsewhere = rentElsewhereOf(t, snapshot.payments, snapshot.year, snapshot.tenancies)
+    const transfer = t.rentTransferFrom
+    if (transfer !== undefined && (elsewhere === null || (elsewhere.from !== null && compareText(transfer, elsewhere.from) <= 0))) return { from: transfer, by: 'acquirer' }
+    return elsewhere === null ? null : { from: elsewhere.from, by: 'program' }
+  }
   const prepaymentReceipts = (t: TenancyWithUnit): { tracked: TenancyWithUnit, slices: AllocationSlice[], until: string, components: (m: string) => SollComponent[] } => {
     const own = paymentsOfTenancy(snapshot.payments, t.id)
     const tracked = ledgerTenancy(t, snapshot.payments, snapshot.year, snapshot.tenancies)
@@ -12520,16 +12602,17 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // #790: Dieselben Mieter mit beiden Beträgen, für die Wahl beim Abschließen (closeQuestion.ts) und die Seite.
   const prepaymentArrears: PrepaymentArrear[] = []
   // #1119: die Vorauszahlungen des Zeitraums aus Monaten, die ein anderes Programm führt. Sie gelten laut Staffel als gezahlt.
-  const elsewhereIn = (t: TenancyWithUnit): { months: string[], cents: number } => {
-    const elsewhere = rentElsewhereOf(t, snapshot.payments, snapshot.year, snapshot.tenancies)
-    if (elsewhere === null) return { months: [], cents: 0 }
+  // #1161 (`by: 'acquirer'`): ebenso die ab dem Übergang eines verkauften Objekts; der Mieter zahlt sie dem Erwerber.
+  const elsewhereIn = (t: TenancyWithUnit): { months: string[], cents: number, by: 'program' | 'acquirer' } => {
+    const elsewhere = assumedFromOf(t)
+    if (elsewhere === null) return { months: [], cents: 0, by: 'program' }
     const { components, tracked, slices, until } = prepaymentReceipts(t)
     // Angenommen ist nur, was nicht hier gezahlt ist.
     const paidOf = new Map(monthCoverage(tracked, slices, periodMonths(period), until).map((c) => [c.month, c.paid]))
     const hit = periodMonths(period).filter((m) => elsewhere.from === null || compareText(m, elsewhere.from) >= 0)
       .map((month) => { const soll = monthSoll(t, month); return { month, cents: components(month).reduce((a, k) => a + Math.max(0, soll[k] - Math.max(0, paidOf.get(month)?.[k] ?? 0)), 0) } })
       .filter((x) => x.cents > 0)
-    return { months: hit.map((x) => x.month), cents: hit.reduce((a, x) => a + x.cents, 0) }
+    return { months: hit.map((x) => x.month), cents: hit.reduce((a, x) => a + x.cents, 0), by: elsewhere.by }
   }
   if (scope === 'all' && ledgerInUse && anyDue) {
     for (const st of statements.values()) {
@@ -12554,7 +12637,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
             `Bei ${st.tenantName} (${st.unitName}) ist als gezahlte Vorauszahlung ${label} ${fmtCents(st.prepaymentCents)} eingetragen, ` +
               `laut Mietkonto sind ${fmtCents(paidInLedger)} gezahlt. Die Abrechnung rechnet mit dem eingetragenen Betrag. ` +
               `${REASON}Anzusetzen sind die tatsächlich geleisteten Vorauszahlungen (BGH VIII ZR 240/10, Rn. 16). ` +
-              `${TODO}Tragen Sie bei „abzüglich geleisteter Vorauszahlungen“ mit „✎ anpassen“ ${fmtCents(paidInLedger)}${elsewhereIn(t).months.length > 0 ? ` zuzüglich der ab ${monthSpanText(elsewhereIn(t).months.slice(0, 1))} im anderen Programm eingegangenen Vorauszahlungen` : ''} ein, oder nehmen Sie die Anpassung zurück.`,
+              `${TODO}Tragen Sie bei „abzüglich geleisteter Vorauszahlungen“ mit „✎ anpassen“ ${fmtCents(paidInLedger)}${elsewhereIn(t).months.length > 0 ? ` zuzüglich der ab ${monthSpanText(elsewhereIn(t).months.slice(0, 1))} ${elsewhereIn(t).by === 'acquirer' ? 'an den Erwerber gezahlten' : 'im anderen Programm eingegangenen'} Vorauszahlungen` : ''} ein, oder nehmen Sie die Anpassung zurück.`,
             { kind: 'rentLedger', id: st.tenancyId })
         }
         continue
@@ -12580,7 +12663,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const elsewhere = elsewhereIn(t)
       const recordedCents = whole.reduce((a, c) => a + counted(c, 'paid'), 0)
       const assumedFrom = elsewhere.months[0]
-      const assumed = assumedFrom === undefined ? {} : { recordedCents, assumedCents: elsewhere.cents, assumedFrom }
+      const assumed = assumedFrom === undefined ? {} : { recordedCents, assumedCents: elsewhere.cents, assumedFrom, ...(elsewhere.by === 'acquirer' ? { assumedBy: elsewhere.by } : {}) }
       prepaymentArrears.push({ tenancyId: st.tenancyId, tenantName: st.tenantName, unitName: st.unitName, agreedCents: st.prepaymentCents, paidCents, openCents: st.prepaymentCents - paidCents, ...assumed })
       warn('prepayment.arrears',
         // Die Sätze ohne Betrag stehen für sich: Bei mehreren Mietern fasst „Zu prüfen“ sie zu einem Kasten zusammen
@@ -12588,7 +12671,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         `Von den Vorauszahlungen ${label} von ${st.tenantName} (${st.unitName}) sind ${fmtCents(openCents)} nicht gezahlt. ` +
           'Zahlungen werden nach § 366 BGB zuerst auf die Vorauszahlungen angerechnet, die ältesten zuerst. ' +
           `Die Abrechnung rechnet die Vorauszahlung laut Vertrag an (${fmtCents(st.prepaymentCents)}); maßgeblich ist, was tatsächlich gezahlt wurde. ` +
-          (assumedFrom === undefined ? '' : `Im Mietkonto erfasst sind ${fmtCents(recordedCents)}; ab ${monthSpanText([assumedFrom])} führt ein anderes Programm die Mieten, dafür nimmt die Abrechnung ${fmtCents(elsewhere.cents)} laut Vertrag als gezahlt an. `) +
+          (assumedFrom === undefined ? '' : `Im Mietkonto erfasst sind ${fmtCents(recordedCents)}; ab ${monthSpanText([assumedFrom])} ${elsewhere.by === 'acquirer' ? 'gehen die Vorauszahlungen in der Regel an den Erwerber' : 'führt ein anderes Programm die Mieten'}, dafür nimmt die Abrechnung ${fmtCents(elsewhere.cents)} laut Vertrag als gezahlt an. `) +
           `${TODO}Fehlt nur eine Buchung, tragen Sie die Zahlung im Mietkonto nach. ` +
           `${FINDING}Sonst tragen Sie bei „abzüglich geleisteter Vorauszahlungen“ mit „✎ anpassen“ ${fmtCents(paidCents)} ein. ` +
           // #790: Das Abschließen verlangt die Wahl (closeQuestion.ts). Zeitlos gesagt, denn der Hinweis wird mit
@@ -12598,6 +12681,15 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     }
   }
 
+  // #1161: Der Zeitraum reicht über den Übergang eines verkauften Objekts. Ein Satz für die Abrechnung, unabhängig vom
+  // Mietkonto; keine Zahl ändert sich.
+  const transferFrom = partTenancies.find((t) => t.rentTransferFrom !== undefined && compareText(t.rentTransferFrom, yTo.slice(0, 7)) <= 0 && (statements.get(t.id)?.prepaymentCents ?? 0) > 0)?.rentTransferFrom
+  if (transferFrom !== undefined) {
+    const firstMonth = maxText(transferFrom, yFrom.slice(0, 7))
+    warn('prepayment.transfer', `Die Vorauszahlungen ab ${monthSpanText([firstMonth])} gehen nach dem Übergang des Objekts in der Regel an den Erwerber. ` +
+      `Auch sie zählen in dieser Abrechnung. Wer diesen Zeitraum abrechnet, regelt der Kaufvertrag oder Ihre Vereinbarung mit dem Erwerber.`)
+  }
+
   // #1119 (Gegenprüfung S1): Aus dem anderen Programm ist ein Mietrückstand als Forderung übernommen, und die Abrechnung
   // nimmt dessen Monate als gezahlt an. Ob darin Vorauszahlungen offen sind, weiß Mietfuchs nicht; dann wären sie anzupassen.
   for (const st of statements.values()) {
@@ -12605,7 +12697,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const claims = (snapshot.arrearsClaims ?? []).filter((c) => c.tenancyId === st.tenancyId)
     if (!t || claims.length === 0) continue
     const elsewhere = elsewhereIn(t)
-    if (elsewhere.months.length === 0) continue
+    if (elsewhere.months.length === 0 || elsewhere.by === 'acquirer') continue
     // Durchsicht S2: Eine Anpassung kann älter sein als eine Zahlung auf den Rückstand; mit ihr stiege das Geleistete.
     const paidCents = claims.reduce((a, c) => a + (c.paidCents ?? 0), 0)
     if (st.prepaymentOverridden) {
@@ -13147,7 +13239,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Vermieter genannt, und die Annahme bleibt gesagt (Gegenprüfung M4).
   type Assumed = { months: string[], grossCents: number, vatCents: number }
   const assumedBeforeLedger = new Map<string, Assumed>()
-  const assumedElsewhere = new Map<string, Assumed>()
+  const assumedElsewhere = new Map<string, Assumed & { by: 'program' | 'acquirer' }>()
   const statementCharge = (st: Statement, t: TenancyWithUnit, receiptsUntil?: string): StatementCharge => {
     const months = chargeMonths(t)
     const split = splitCharge(chargeRows(st), months)
@@ -13209,7 +13301,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // nicht ab (§ 14 Abs. 5 Satz 2 UStG). Bei einer Jahreskorrektur zählen sie ebenso zu den Teilen, denen ihre Steuer folgt
     // (#935), ohne Hinweis `vat.prepayment-assumed`: Den Betrag nennt der Vermieter.
     const assumedMonths: string[] = []
-    const elsewhere = rentElsewhereOf(t, snapshot.payments, snapshot.year, snapshot.tenancies)
+    const elsewhere = assumedFromOf(t)
     const isElsewhere = (m: string): boolean => elsewhere !== null && (elsewhere.from === null || compareText(m, elsewhere.from) >= 0)
     const assumedParts = { before: { months: [], grossCents: 0, vatCents: 0 } as Assumed, elsewhere: { months: [], grossCents: 0, vatCents: 0 } as Assumed }
     let assumedGross = 0
@@ -13356,7 +13448,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const openGrossCents = st.prepaymentCents - prepaid.grossCents
     const openVatCents = st.prepaymentOverridden || assumedPaid ? 0 : sollVat - prepaid.vatCents
     if (!st.prepaymentOverridden && assumedParts.before.grossCents > 0) assumedBeforeLedger.set(st.tenancyId, assumedParts.before)
-    if (assumedParts.elsewhere.grossCents > 0 && (!st.prepaymentOverridden || st.prepaymentCents === paidGross)) assumedElsewhere.set(st.tenancyId, assumedParts.elsewhere)
+    if (assumedParts.elsewhere.grossCents > 0 && (!st.prepaymentOverridden || st.prepaymentCents === paidGross)) assumedElsewhere.set(st.tenancyId, { ...assumedParts.elsewhere, by: elsewhere?.by ?? 'program' })
     const balanceGross = st.prepaymentCents - split.costsCents
     const balanceVat = prepaid.vatCents + openVatCents - split.outputVatCents
     // Frage 10 je Abrechnung (E27): die Heizvorauszahlung der getrennten Heizkostenabrechnung eigens.
@@ -13405,7 +13497,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     }
     // Ohne geführtes Mietkonto gelten die Vorauszahlungen als vereinnahmt (`statementCharge`); die Rechnung setzt sie ab.
     if (c.prepayment.invoiced && !st.prepaymentOverridden && !ledgerInUse && c.prepayment.grossCents > 0) {
-      warn('vat.prepayment-assumed', `${st.tenantName}: Mietfuchs nimmt an, dass die Vorauszahlungen von ${fmtCents(c.prepayment.grossCents)} (darin ${fmtCents(c.prepayment.vatCents)} Umsatzsteuer) gezahlt sind, weil ${elsewhereIn(t).months.length > 0 ? 'ein anderes Programm die Mieten führt' : 'im Mietkonto des Objekts für dieses Jahr keine Mietzahlung erfasst ist'}, und setzt sie in der Rechnung ab (§ 14 Abs. 5 Satz 2 UStG). ${TODO}${elsewhereIn(t).months.length > 0 ? ADJUST_PAID : 'Sind sie nicht gezahlt, erfassen Sie die Zahlungen im Mietkonto.'}`, { kind: 'rentLedger', id: t.id })
+      warn('vat.prepayment-assumed', `${st.tenantName}: Mietfuchs nimmt an, dass die Vorauszahlungen von ${fmtCents(c.prepayment.grossCents)} (darin ${fmtCents(c.prepayment.vatCents)} Umsatzsteuer) gezahlt sind, weil ${elsewhereIn(t).months.length > 0 && elsewhereIn(t).by === 'program' ? 'ein anderes Programm die Mieten führt' : 'im Mietkonto des Objekts für dieses Jahr keine Mietzahlung erfasst ist'}, und setzt sie in der Rechnung ab (§ 14 Abs. 5 Satz 2 UStG). ${TODO}${elsewhereIn(t).months.length > 0 ? ADJUST_PAID : 'Sind sie nicht gezahlt, erfassen Sie die Zahlungen im Mietkonto.'}`, { kind: 'rentLedger', id: t.id })
     }
     // #929: Monate vor dem Beginn des Kontos dieses Mietverhältnisses, beziffert mit ihrem Teil.
     const before = assumedBeforeLedger.get(st.tenancyId)
@@ -13414,7 +13506,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     }
     const elsewhere = assumedElsewhere.get(st.tenancyId)
     if (c.prepayment.invoiced && ledgerInUse && elsewhere !== undefined) {
-      warn('vat.prepayment-assumed', `${st.tenantName}: Mietfuchs nimmt an, dass die Vorauszahlungen für ${monthSpanText(elsewhere.months)} über ${fmtCents(elsewhere.grossCents)} (darin ${fmtCents(elsewhere.vatCents)} Umsatzsteuer) gezahlt sind, weil ab ${monthSpanText(elsewhere.months.slice(0, 1))} ein anderes Programm die Mieten führt, und setzt sie in der Rechnung ab (§ 14 Abs. 5 Satz 2 UStG). ${TODO}${ADJUST_PAID}`, { kind: 'rentLedger', id: t.id })
+      warn('vat.prepayment-assumed', `${st.tenantName}: Mietfuchs nimmt an, dass die Vorauszahlungen für ${monthSpanText(elsewhere.months)} über ${fmtCents(elsewhere.grossCents)} (darin ${fmtCents(elsewhere.vatCents)} Umsatzsteuer) gezahlt sind, weil ab ${monthSpanText(elsewhere.months.slice(0, 1))} ${elsewhere.by === 'acquirer' ? 'die Mieten in der Regel an den Erwerber gehen' : 'ein anderes Programm die Mieten führt'}, und setzt sie in der Rechnung ab (§ 14 Abs. 5 Satz 2 UStG). ${TODO}${ADJUST_PAID}`, { kind: 'rentLedger', id: t.id })
     }
     fallbackNotices(st, t)
     treatmentNotices(st, t)

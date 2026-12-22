@@ -135,3 +135,20 @@ test('Kautionen: dieselben Beträge und derselbe Satz wie der Reiter, der Ausgez
   expect(work[0]?.[0]).toContain('Olaf')
   for (const i of [0, 1]) for (const c of shown[i]?.slice(1, 6) ?? []) if (c !== '-') expect(work[i]?.join('|')).toContain(c)
 })
+
+test('Zahlungen je Monat: ab fünf Objekten die Kurzfassung, „Monate zeigen“ schaltet sie zu; bei einem kleinen Haus gibt es die Wahl nicht', async () => {
+  const single = await open('Zahlungen je Monat')
+  await within(single.report).findByRole('table', { name: 'Zahlungen je Monat: Erika, EG' })
+  expect(within(single.report).queryByRole('checkbox', { name: /^Monate zeigen/ })).toBeNull()
+  cleanup()
+  sessionStorage.clear()
+  properties = [...HOUSES, house('p3', 'C'), house('p4', 'D'), house('p5', 'E')]
+  const { report } = await open('Zahlungen je Monat')
+  all(report)
+  await within(report).findByRole('table', { name: 'Summe je Objekt' })
+  const box = within(report).getByRole('checkbox', { name: /^Monate zeigen/ }) as HTMLInputElement
+  expect(box.checked).toBe(false)
+  expect(within(report).queryByText('Monate von Erika, EG')).toBeNull()
+  fireEvent.click(box)
+  expect(await within(report).findByText('Monate von Erika, EG')).toBeTruthy()
+})

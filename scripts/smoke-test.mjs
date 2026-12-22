@@ -281,6 +281,8 @@ async function userInterface() {
   // Ein Lesezeichen oder Neuladen auf einer Unterseite muss ebenfalls die Oberfläche liefern
   const deepLink = await request('/abrechnung/2025')
   assert(deepLink.status === 200 && deepLink.body.toString('utf8').includes('<div id="root">'), 'Direktaufruf einer Unterseite liefert die Oberfläche', deepLink.status)
+  const oldPart = await request('/assets/index-alt.js')
+  assert(oldPart.status === 404, 'Ein Programmteil von vor einem Update fehlt mit 404 statt mit der Oberfläche', oldPart.status)
   // Alle Skripte der Seite und die daraus nachgeladenen Teile. Vite verweist innerhalb von
   // assets/ relativ („./pdf-….js“), den Worker aber mit vollem Pfad.
   const seen = new Set()
@@ -295,7 +297,9 @@ async function userInterface() {
     const js = r.body.toString('utf8')
     if (js.includes('GlobalWorkerOptions')) pdfjsFound = true
     for (const m of js.matchAll(/assets\/[\w.-]+\.m?js/g)) queue.push(m[0])
-    for (const m of js.matchAll(/["'`]\.\/([\w.-]+\.m?js)["'`]/g)) queue.push(`assets/${m[1]}`)
+    // Nur was wirklich geladen wird. pdf.js nennt weitere Namen, die keine Dateien sind: „./qcms_bg.js“ (Importe seines
+    // WASM-Moduls) und „./pdf.worker.mjs“ (Voreinstellung nur für Node). Bis #1134 kam dafür die Oberfläche mit 200.
+    for (const m of js.matchAll(/(?:\bimport\s*\(?|\bfrom)\s*["'`]\.\/([\w.-]+\.m?js)["'`]/g)) queue.push(`assets/${m[1]}`)
   }
   const worker = [...seen].some((d) => /pdf\.worker/.test(d))
   assert(worker && pdfjsFound, `${seen.size} Skriptdateien geladen, pdf.js und sein Worker sind dabei`, [...seen])

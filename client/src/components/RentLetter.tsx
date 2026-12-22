@@ -45,6 +45,7 @@ function StatementBody({ letter: v }: { letter: RentStatementLetter }) {
       {v.notDueNote && <p className="rent-letter-note">{v.notDueNote}</p>}
       {v.deferredNote && <p className="rent-letter-note">{v.deferredNote}</p>}
       {v.notDemandableNote && <p className="rent-letter-note">{v.notDemandableNote}</p>}
+      {v.transferNotes.map((n) => <p key={n} className="rent-letter-note">{n}</p>)}
       {v.claims.length > 0 && (
         <div className="rent-letter-table">
           <Table aria-label="Nachzahlungen und Guthaben aus Abrechnungen">

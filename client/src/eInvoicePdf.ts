@@ -2,6 +2,7 @@
 // brauchen Seiten; eine XML-Datei hat keine. Gesetzt wird die Rechnungsansicht (eInvoiceView.ts) als einfaches A4-PDF
 // mit pdf-lib, in der Standardschrift (nur WinAnsi, `winAnsiSafe`). Danach geht es den Weg eines PDF-Belegs.
 // Die Datei selbst bleibt der Beleg; jede Seite sagt das in der Fußzeile.
+import { loadPart } from './loadPart'
 import type { PDFFont, PDFPage } from 'pdf-lib'
 import { api } from './api'
 import type { EInvoiceView } from './types'
@@ -43,7 +44,7 @@ export function wrapText(text: string, font: PDFFont, size: number, width: numbe
 
 // `footer`: der Satz unten auf jeder Seite; ohne Angabe der für eine fremde E-Rechnung im Belegordner.
 export async function eInvoicePdf(view: EInvoiceView, options: { footer?: string } = {}): Promise<Uint8Array> {
-  const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib')
+  const { PDFDocument, StandardFonts, rgb } = await loadPart(() => import('pdf-lib'))
   const d = eInvoiceDocument(view)
   const out = await PDFDocument.create()
   out.setTitle(winAnsiSafe(d.title))

@@ -10,6 +10,7 @@
 // Programmdateien, #21). Ein PDF, das pdf-lib nicht kopieren kann (verschlüsselt, beschädigt),
 // kommt als gerenderte Seitenbilder hinein; dafür ist pdf.js ohnehin eingebunden.
 // pdf-lib wird erst geladen, wenn jemand eine Mappe erzeugt; es ist größer als der Rest der Seite.
+import { loadPart } from './loadPart'
 import type { PDFDocument, PDFFont, PDFPage } from 'pdf-lib'
 import type { CostItem, Settlement, UploadInfo } from './types'
 import { isNotAllocable } from './types'
@@ -261,7 +262,7 @@ function drawCover(lib: PdfLib, pages: PDFPage[], rows: CoverRow[], fonts: { reg
 }
 
 export async function buildTenantFolderPdf(plan: TenantFolderPlan, source: FolderSource): Promise<Uint8Array> {
-  const lib = await import('pdf-lib')
+  const lib = await loadPart(() => import('pdf-lib'))
   const { PDFDocument, StandardFonts, rgb } = lib
   // Erst die Belege, damit ihre Seitenzahlen feststehen; das Deckblatt kommt danach nach vorn.
   const body = await PDFDocument.create()

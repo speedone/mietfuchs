@@ -23,7 +23,7 @@ import { formatIban, normalizeIban } from '../../shared/iban.ts'
 import { epcBlocked, epcPayload, epcText } from '../../shared/epcQr.ts'
 import { salutationOf } from '../../shared/letter.ts'
 import { fmtDate, fmtEuro } from './api'
-import { carryText, closingLines, ownSollCents, paidLaterText } from './ledgerView'
+import { carryText, closingLines, ownSollCents, paidLaterText, transferredText, unclaimedText } from './ledgerView'
 import { infoRows, type LabeledRow } from './letterView'
 import { MONTH_NAMES, monthLabel } from './monthText'
 import type { PaymentQrData } from './paymentQr'
@@ -54,6 +54,9 @@ export type RentStatementLetter = Frame & {
   deferredNote: string | null
   // Erklärt das „**“ der Spalte „Offen“ (Monat mit nicht mehr einzeln einforderbarer Vorauszahlung), nur wenn ein Monat es trägt.
   notDemandableNote: string | null
+  // Verkauftes oder übertragenes Objekt (#1161): welche Monate fehlen und welches Geld keinem Monat zugeordnet ist. Wem die
+  // Miete zu zahlen ist, sagt der Brief nicht.
+  transferNotes: string[]
   summary: { label: string; value: string }[]
   // Nachzahlungen und Guthaben aus Abrechnungen dieses Mieters, gesondert vom Soll der Monate.
   // `notes` (Integrationsdurchsicht 0.21 K1): nachgezahlte Vorauszahlungen und ihr Ausgleich mit dem Rückstand (#790).
@@ -161,6 +164,7 @@ export function rentStatementLetter(i: Input & { claims: readonly SettlementClai
     notDemandableNote: shown.some((mo) => mo.openCents > 0 && !(mo.deferredCents ?? 0) && mo.status !== 'notDue' && mo.status !== 'notRecorded' && notDemandable(mo.month))
       ? '** darin Vorauszahlung, die nicht mehr einzeln einforderbar ist (über die Abrechnung); sie zählt nicht zum Rückstand'
       : null,
+    transferNotes: r?.rentTransfer === undefined ? [] : [transferredText(r, s.year) ?? '', ...((r.rentTransfer.unclaimedCents ?? 0) > 0 ? [unclaimedText(r.rentTransfer.unclaimedCents ?? 0, s.year)] : [])],
     summary,
     claims: i.claims.filter((c) => c.tenancyId === s.tenancyId).map((c) => {
       const v = claimView(c)

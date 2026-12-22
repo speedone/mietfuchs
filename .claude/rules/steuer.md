@@ -3,6 +3,7 @@ paths:
   - "server/src/tax*.ts"
   - "server/src/outflow.ts"
   - "server/src/cheapRent.ts"
+  - "server/src/ownedWindow.ts"
   - "server/src/surplusYears.ts"
   - "shared/tax*.ts"
   - "shared/spread.ts"
@@ -40,6 +41,7 @@ Hintergrund: `docs/entwicklung/steuer.md` (vor größeren Änderungen den passen
 - **Quote** aus vereinbarter Kaltmiete plus Umlagen gegen die ortsübliche Warmmiete an der Wohnung, in ganzen Cent verglichen, nicht über die Gleitkommaquote.
 - **Nur unter der Grenze von Satz 1 kürzen**; bis Satz 2 nur nennen, vor 2012 nichts. `incomplete` und `lowerBound` ergeben keine Kürzung.
 - **Gekürzt wird der abziehbare Teil** und darauf geklemmt, der private bleibt (keine Doppelkürzung). Abgeleitete Zeilen bleiben ungekürzt, ausgenommen Raten nach § 82b (`spread:`).
+- **Kauf oder Verkauf im Jahr** (ownedWindow.ts): Es zählt nur die Besitzzeit, gelesen aus `Snapshot.ownership`, nie aus den Mietverhältnissen. Nie neu verteilen (kein gedachter Auszug): Anteile kommen aus der unveränderten Abrechnung, umgerechnet nach Tagen. Bekommt ein Schlüssel oder ein Grund beim Vermieter eine neue Zeit, `ownedShares` und invariant-besitzzeit.test.ts mitziehen.
 - **`directCharges`** gehen nur ins Entgelt, nie in Werbungskosten, Mietkonto oder Abrechnung.
 
 ## Verteilung nach § 82b EStDV

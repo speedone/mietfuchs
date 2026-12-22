@@ -138,9 +138,11 @@ Kurzfassung steht im [README](../README.md#funktionen).
    über alle Objekte. Wer ein Objekt hat, sieht davon nichts.
    Ein verkauftes, übertragenes oder selbst bezogenes Objekt nimmst du in der Karte „Objekt“ unter „Mehr“ mit „Archivieren …“ aus
    dem Alltag: Das Fenster nennt vorher, was bis zum Übergang von Nutzen und Lasten offen ist (Abrechnungen mit Frist,
-   Kaution, offene Posten, laufende Mietverhältnisse ohne Ende). Danach fehlt das Objekt in den Auswahllisten (außer mit
-   „Archivierte anzeigen“), Erinnerungen nach dem Übergang entfallen, und keine Zahl ändert sich; „Wiederherstellen“
-   holt es zurück.
+   Kaution, offene Posten, Mietrückstände) und mit welchem Monat dein Mietkonto endet. Danach fehlt das Objekt in den Auswahllisten (außer mit
+   „Archivierte anzeigen“), Erinnerungen nach dem Übergang entfallen; „Wiederherstellen“
+   holt es zurück. Beim Grund „verkauft“ oder „übertragen“ stehen Mieten nach dem Übergang im Mietkonto nicht mehr offen, auch
+   wenn der Mieter bleibt; Rückstände von davor bleiben offen, und Miete, die danach noch bei dir eingeht, erfasst du wie
+   bisher. Bei „selbst genutzt“ und „sonstiges“ ändert sich keine Zahl.
 2. **Kosten** (Reiter Positionen und Überblick & Vorjahr; „Kosten je Wohnung“ steht auf der Seite „Berichte“): Rechnungen pro Abrechnungsjahr erfassen, manuell oder per
    KI-Belegauswertung. Eine Rechnung kann in mehrere Positionen mit unterschiedlichen
    Umlageschlüsseln zerlegt werden (z. B. Wasserrechnung: Grundgebühr + Verbrauch).
@@ -599,7 +601,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    gestundet, nur noch über die Abrechnung einforderbar oder als sonstige Forderung offen ist (etwa ein Schaden), steht daneben und
    zählt nicht mit; offene Nachzahlungen haben ihren eigenen Bericht. **Zahlungen je Monat** gilt für ein Kalenderjahr: je Mieter die
    Summen und darunter jeder Monat mit vereinbart, gezahlt und offen. Monate vor der ersten erfassten Miete oder die du in einem anderen
-   Programm einziehst, heißen auch so und haben einen Strich statt 0,00 €. **Kautionen** beginnt mit denen, die nach einem Auszug noch
+   Programm einziehst, heißen auch so und haben einen Strich statt 0,00 €. Ebenso Monate nach dem Übergang eines
+   verkauften Objekts. Ab fünf Objekten stehen zuerst nur die Summen je Mieter da; „Monate zeigen“ holt die Monate dazu, auch auf Blatt
+   und Datei. **Kautionen** beginnt mit denen, die nach einem Auszug noch
    abzurechnen sind; ohne Kautionsbuchung steht der Status aus den Stammdaten und kein Betrag. Ein archiviertes Objekt bleibt in
    „Mietrückstände“ und „Kautionen“ stehen, solange dort etwas offen ist.
    Die Anlage V bleibt eine eigene Seite, ihre Kachel unter „Steuer“ führt hin. Fehlt eine Voraussetzung, steht statt des Knopfs, was

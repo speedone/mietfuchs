@@ -124,3 +124,10 @@ test('die Datei hat je Mieter eine Zeile mit getrennten Spalten, auch für den, 
   expect(sheet.sections?.[0]?.groups[0]?.rows).toEqual(v.blocks[0]?.table?.rows.map((r) => r.cells.map((c) => c.join('\n'))))
   expect(sheet.total).toContain('2 Mietverhältnisse mit Rückstand, zusammen 2.800,00 €.')
 })
+
+test('verkauft: Rückstand von davor bleibt, ein Satz sagt, dass danach nichts offen ist', () => {
+  const v = view([part('A', ledger([{ ...LATE, rentTransfer: { from: '2026-12' } }]), { archivedOn: '2026-12-01' }), HOUSE])
+  expect(v.rows[0]?.arrearsCents).toBe(250000)
+  expect(v.notes).toContain('Verkauft oder übertragen: Haus A. Miete nach dem Übergang gebührt dem Erwerber und steht nicht als offen da.')
+  expect(v.rows.flatMap((r) => r.notes).join(' ')).not.toContain('Erwerber')
+})

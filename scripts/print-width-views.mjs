@@ -1239,11 +1239,12 @@ export const PRINT_VIEWS = [
   // Zehntausenderbereich, eine davon nach dem Auszug noch nicht abgerechnet.
   ...[
     { name: 'mietrueckstaende', title: 'Mietrückstände' },
-    { name: 'zahlungen-je-monat', title: 'Zahlungen je Monat' },
+    { name: 'zahlungen-je-mieter', title: 'Zahlungen je Monat' },
+    { name: 'zahlungen-je-monat', title: 'Zahlungen je Monat', months: true },
     { name: 'kautionen-bericht', title: 'Kautionen' },
-  ].map(({ name, title }) => ({
+  ].map(({ name, title, months = false }) => ({
     name,
-    label: `${title}, A4 quer (Seite Berichte)`,
+    label: `${title}${name === 'zahlungen-je-mieter' ? ', Kurzfassung' : ''}, A4 quer (Seite Berichte)`,
     landscape: true,
     async setup(api, ids) {
       if (ids.zahlungshaus) return
@@ -1286,6 +1287,7 @@ export const PRINT_VIEWS = [
       await shown(sheet.locator('table').first(), `Tabelle im Bericht „${title}“`)
       await sheet.getByRole('combobox', { name: 'Objekte' }).selectOption('all')
       await shown(sheet.getByRole('table', { name: 'Summe je Objekt' }), `Tabelle „Summe je Objekt“ im Bericht „${title}“`)
+      if (months) await sheet.getByRole('checkbox', { name: /^Monate zeigen/ }).check()
       await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, title)
       await attached(page.locator('.list-print'), `Blatt „${title}“ im Dokument`)

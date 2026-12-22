@@ -39,6 +39,8 @@ import Stammdaten from './pages/Stammdaten'
 import KostenReiter from './pages/KostenReiter'
 import MietkontoReiter from './pages/MietkontoReiter'
 import LoadGate from './components/LoadGate'
+import { applyTheme, ensureTheme, storedTheme, storeTheme, type ThemeChoice } from './theme'
+import { AppErrorBoundary, PageErrorBoundary, WindowErrorBoundary } from './components/ErrorBoundary'
 import { useLoad } from './useLoad'
 import { watchReconnect } from './reconnect'
 import Zaehler from './pages/Zaehler'
@@ -95,20 +97,14 @@ function focusPageTitleIfLost(tries = 60) {
 }
 
 // ---------- Dark Mode ----------
-type ThemeChoice = 'system' | 'light' | 'dark'
 const THEME_LABELS: Record<ThemeChoice, string> = { system: 'System', light: 'Hell', dark: 'Dunkel' }
 
 function useTheme() {
-  const [choice, setChoice] = useState<ThemeChoice>(
-    () => (localStorage.getItem('nka-theme') as ThemeChoice) || 'system',
-  )
+  const [choice, setChoice] = useState<ThemeChoice>(storedTheme)
   useEffect(() => {
-    localStorage.setItem('nka-theme', choice)
+    storeTheme(choice)
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
-    const apply = () => {
-      const resolved = choice === 'system' ? (mq.matches ? 'dark' : 'light') : choice
-      document.documentElement.dataset.theme = resolved
-    }
+    const apply = () => applyTheme(choice, mq.matches)
     apply()
     mq.addEventListener('change', apply)
     return () => mq.removeEventListener('change', apply)
@@ -846,9 +842,11 @@ function Shell() {
       )}
       {/* Eingehängt nur, solange offen: Jedes Öffnen beginnt mit leerem Feld, und zu ist kein Dialog im Dokument */}
       {searchable && searchOpen && (
+        <WindowErrorBoundary open onClose={() => setSearchOpen(false)}>
         <SearchDialog open property={property ? { id: property.id, name: propertyName(property) } : null}
           multiProperty={properties.length > 1} hasHeatingPlant={hasHeatingPlant} periodLabelOf={periodLabelOf}
           onClose={() => setSearchOpen(false)} onOpen={(item) => void openSearchHit(item)} />
+        </WindowErrorBoundary>
       )}
       <main>
         {/* Was beim Start mit den Daten geschehen ist (#55). Auf jeder Seite, damit die Meldung
@@ -880,6 +878,8 @@ function Shell() {
           </nav>
         )}
         <Fragment key={`${propertyId ?? ''}:${periodKeyNow}:${remount}`}>
+        {/* Wirft die Seite beim Zeichnen (#1134), bleiben Seitenleiste und Kopf; Wechsel von Seite, Objekt und Zeitraum setzt zurück */}
+        <PageErrorBoundary resetKey={tab} place={tabLabel(tab)} onRetry={() => setLostFocus((n) => n + 1)}>
         <ViewJumpProvider value={viewJump} onDone={viewJumpDone}>
         {/* Solange der Umzug angeboten ist, auf jeder Seite (Durchsicht D4): Eine Eingabe dazwischen machte ihn unmöglich */}
         {relocation === 'offered' && <Umzug onFresh={() => setRelocation('none')} />}
@@ -931,6 +931,7 @@ function Shell() {
           openGuide={helpGuide} onOpenGuideDone={() => setHelpGuide(null)} stock={helpStock} />}
         </>}
         </ViewJumpProvider>
+        </PageErrorBoundary>
         </Fragment>
         {/* Außerhalb der je Objekt und Jahr neu aufgestellten Seite: Die Leiste bleibt zwischen zwei Schritten dieselbe
             und behält den Fokus auf „Nächster Schritt“. */}
@@ -960,13 +961,32 @@ function eInvoiceParam(): string | null {
 // während der Arbeit die Sitzung ab, meldet ein Abruf das Ereignis (access.ts), und die Anmeldung erscheint als Dialog
 // über der Seite; ihre Eingaben bleiben stehen. Verlangt der Server die Einrichtung, wird neu gefragt.
 
+const ACCESS_WAIT_MS = 10_000
+const ACCESS_WAIT_TEXT = 'Mietfuchs antwortet seit zehn Sekunden nicht. Prüfen Sie, ob Mietfuchs noch läuft und ob dieses Gerät mit dem Netz verbunden ist, und versuchen Sie es dann noch einmal.'
+
 function AccessGate({ children }: { children: ReactNode }) {
   // Der Code aus `#einrichtung=…` wird einmal gelesen und gleich aus der Adresse genommen
   const [setupCode, setSetupCode] = useState(() => takeSetupCode())
   const clearSetupCode = useCallback(() => setSetupCode(''), [])
   const [info, setInfo] = useState<AccessInfo | null | 'loading'>('loading')
   const reload = useCallback(async () => { setInfo(await loadAccess()) }, [])
-  useEffect(() => { void reload() }, [reload])
+  // Hängt die erste Frage (Verbindung ohne Antwort), blieb die Seite leer (#1134): nach zehn Sekunden sagen, was ist. Die
+  // Frage läuft weiter; „Erneut versuchen“ bricht sie ab und stellt sie neu.
+  const [firstTry, setFirstTry] = useState({ count: 0, slow: false })
+  useEffect(() => {
+    const stop = new AbortController()
+    const timer = setTimeout(() => setFirstTry((f) => ({ ...f, slow: true })), ACCESS_WAIT_MS)
+    void loadAccess(stop.signal).then((now) => {
+      if (stop.signal.aborted) return
+      clearTimeout(timer)
+      setInfo(now)
+    })
+    return () => {
+      clearTimeout(timer)
+      stop.abort()
+    }
+  }, [firstTry.count])
+  useLayoutEffect(() => { if (firstTry.slow) ensureTheme() }, [firstTry.slow])
   // Der Dialog merkt sich, wo der Fokus stand, als der Abruf scheiterte; dorthin geht er danach zurück
   const [dialog, setDialog] = useState<{ opener: HTMLElement | null } | null>(null)
   useEffect(() => onAccessDemand((demand) => {
@@ -1071,7 +1091,15 @@ function AccessGate({ children }: { children: ReactNode }) {
   }, [clearSetupCode, reload])
   const state = useMemo(() => ({ info: info === 'loading' ? null : info, reload, setupCode, clearSetupCode }), [info, reload, setupCode, clearSetupCode])
   // Bis zur Antwort bleibt die Seite leer, damit weder die App noch die Anmeldung kurz aufblitzt
-  if (info === 'loading') return null
+  if (info === 'loading') {
+    if (!firstTry.slow && firstTry.count === 0) return null
+    return (
+      <main>
+        <LoadGate what="Mietfuchs" retry={() => setFirstTry((f) => ({ count: f.count + 1, slow: false }))}
+          state={firstTry.slow ? { phase: 'failed', message: ACCESS_WAIT_TEXT } : { phase: 'loading' }}>{null}</LoadGate>
+      </main>
+    )
+  }
   const view = accessView(info)
   if (info && view === 'setup') return <Einrichtung info={info} code={setupCode} onDone={() => void setupDone()} />
   if (info && view === 'login') return <Anmeldung info={info} onSignedIn={(r) => void signedIn(r)} onStale={(m) => void stale(m)} />
@@ -1089,6 +1117,10 @@ function AccessGate({ children }: { children: ReactNode }) {
 }
 
 export default function App() {
+  return <AppErrorBoundary><AppRoot /></AppErrorBoundary>
+}
+
+function AppRoot() {
   const muster = musterTheme()
   useEffect(() => { if (muster) document.documentElement.dataset.theme = muster }, [muster])
   // Ohne Objekt- und Zeitraum-Provider: die fragen den Server, die Musterseite kommt ohne aus (Durchsicht)

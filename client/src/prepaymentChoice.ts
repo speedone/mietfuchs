@@ -19,8 +19,9 @@ export type PrepaymentChoiceQuestion = { title: string; message: string; confirm
 // #1119 (Gegenprüfung M4): Monate, deren Miete ein anderes Programm führt, sind laut Vertrag angenommen, nicht erfasst.
 const paidText = (a: PrepaymentArrear): string => (a.assumedCents === undefined || a.assumedFrom === undefined || a.recordedCents === undefined
   ? `gezahlt ${fmtEuro(a.paidCents)}`
-  : `erfasst ${fmtEuro(a.recordedCents)}, dazu ab ${monthSpanText([a.assumedFrom])} im anderen Programm angenommen ${fmtEuro(a.assumedCents)}`)
+  : `erfasst ${fmtEuro(a.recordedCents)}, dazu ab ${monthSpanText([a.assumedFrom])} ${a.assumedBy === 'acquirer' ? 'beim Erwerber' : 'im anderen Programm'} angenommen ${fmtEuro(a.assumedCents)}`)
 const assumedText = (a: PrepaymentArrear): string => (a.assumedCents === undefined ? ''
+  : a.assumedBy === 'acquirer' ? 'Hat der Mieter dem Erwerber weniger gezahlt, schließen Sie nicht ab und tragen Sie die gezahlte Summe als angepasste Vorauszahlung ein. '
   : 'Hat der Mieter im anderen Programm weniger gezahlt, schließen Sie nicht ab und tragen Sie die gezahlte Summe als angepasste Vorauszahlung ein. ')
 
 export function prepaymentChoiceQuestion(a: PrepaymentArrear, label: string): PrepaymentChoiceQuestion {

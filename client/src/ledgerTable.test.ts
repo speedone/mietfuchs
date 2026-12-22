@@ -70,6 +70,19 @@ test('Mieten ab Januar in einem anderen Programm, Januar im Dezember gezahlt: Ü
   expect(r?.['Hinweis']).toBe('Die Mieten führen Sie in einem anderen Programm. Hier stehen nur die 800,00 € Soll der Monate, die in diesem Mietkonto schon gezahlt sind.')
 })
 
+test('Verkauftes Objekt (#1161): Status und Hinweis nennen den Übergang, Geld ohne Monat wird gesagt', () => {
+  const gone = row('V', { sollYearCents: 0, paidYearCents: 0, months: months(() => ({ sollCents: 0, paidCents: 0 })), rentTransfer: { from: '2025-07', whole: true } })
+  const late = row('W', { sollYearCents: 600000, paidYearCents: 620000, rentTransfer: { from: '2026-07', unclaimedCents: 20000, olderCents: 30000 } })
+  const [v, w] = records(view(ledgerTableRows({ ...ledger, settlementOnly: [], carriedOnly: [], rows: [gone, late] }, { claims: [], plans: [], currentYear: 2026 }), ledgerTableSpec(2026)))
+  expect(v).toMatchObject({ 'Rückstand (EUR)': '0,00', Status: 'nach dem Übergang' })
+  expect(v?.['Hinweis']).toContain('Ab Juli 2025 gebührt die Miete dem Erwerber')
+  expect(w).toMatchObject({ 'Soll 2026 (EUR)': '6000,00', 'gezahlt (EUR)': '6200,00', 'Rückstand (EUR)': '0,00' })
+  expect(w?.['Hinweis']).toContain('200,00 € aus Zahlungen dieses Jahres sind keinem Monat zugeordnet, denn die Mieten nach dem Übergang gebühren dem Erwerber.')
+  expect(w?.['Hinweis']).toContain('300,00 € aus Zahlungen ab Juli 2026 haben ältere offene Monate getilgt.')
+  expect(w?.['Hinweis']).toContain('unter „Für Monat“')
+  expect(v?.['Hinweis']).not.toContain('getilgt')
+})
+
 test('Keine Kaltmiete hinterlegt, aber gezahlt: Das Guthaben steht da', () => {
   const rows = ledgerTableRows({ ...ledger, settlementOnly: [], carriedOnly: [], rows: [row('K', { sollYearCents: 0, months: [], paidYearCents: 50000, closingBalanceCents: 50000 })] }, { claims: [], plans: [], currentYear: 2026 })
   expect(rows[0]).toMatchObject({ standing: 'credit', closingCents: 50000, paidCents: 50000, status: 'vorausbezahlt, keine Kaltmiete hinterlegt' })

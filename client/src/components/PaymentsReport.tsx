@@ -18,6 +18,7 @@ import { useToast } from './feedback'
 import LoadGate from './LoadGate'
 import ReportBar, { missingText, NO_PROPERTY_TEXT, ReportFailures, retryFrom, WAIT_TEXT } from './ReportBar'
 import ReportFrame from './ReportFrame'
+import { TOOLS_FROM } from '../tableView'
 import ReportSection, { FOLD_FROM, ReportSections } from './ReportSection'
 import ReportTable, { EditButton } from './ReportTable'
 
@@ -51,13 +52,16 @@ export default function PaymentsReport({ onClose, onNavigate }: ReportViewProps)
     const property = chosen.find((c) => c.id === p.id)
     return { id: p.id, name: p.name, ...p.data, archivedOn: property?.archivedOn ?? null, ownedFrom: property?.ownershipTransferOn ?? null, rentElsewhere: property?.rentElsewhereFrom !== undefined }
   }), [loaded, chosen])
-  const view = useMemo(() => paymentsView(parts, applied, grouping, several, today), [parts, applied, grouping, several, today])
+  // Ab fünf Objekten zuerst die Kurzfassung: 26 Objekte wären mit den Monaten 68 Seiten. Wer selbst wählt, behält seine Wahl
+  const [wanted, setWanted] = useState<boolean | null>(null)
+  const withMonths = wanted ?? chosen.length < FOLD_FROM
+  const view = useMemo(() => paymentsView(parts, applied, grouping, several, today, withMonths), [parts, applied, grouping, several, today, withMonths])
   const all = useMemo(() => paymentsView(parts, EMPTY_REPORT_FILTER, 'none', several, today).rows, [parts, several, today])
   const facts = all.flatMap((r) => parts.find((p) => p.id === r.propertyId)?.units.get(r.tenancyId) ?? [])
   const groups = filterGroups(scope, { rent: all.map((r) => r.standing), usage: facts.map((f) => f.kind) }, filter)
   const csv = () => {
-    saveBlob(new Blob([paymentsCsv(view)], { type: 'text/csv;charset=utf-8' }), reportFilename('zahlungen-je-monat', String(year), sel, failed))
-    toast(exportedText(PAYMENTS_TITLE, sel, failed))
+    saveBlob(new Blob([paymentsCsv(view)], { type: 'text/csv;charset=utf-8' }), reportFilename(withMonths ? 'zahlungen-je-monat' : 'zahlungen-je-mieter', String(year), sel, failed))
+    toast(`${exportedText(PAYMENTS_TITLE, sel, failed)}${withMonths ? '' : ' Nur Summen je Mieter, ohne einzelne Monate.'}`)
   }
   const print = () => paymentsPrint(view, view.year, reportFacts(sel, failed, [{ label: 'Kalenderjahr', value: String(view.year) }]))
   const edit = async (id: string) => { if (await switchPropertyYear(id, year)) onNavigate('mietkonto:zahlungen') }
@@ -66,6 +70,12 @@ export default function PaymentsReport({ onClose, onNavigate }: ReportViewProps)
   return (
     <ReportFrame title={PAYMENTS_TITLE} subtitle="Vereinbarte, gezahlte und offene Miete je Mieter und Monat." onClose={onClose}>
       <ReportBar sel={sel} groups={groups} ranges={areaRanges(scope, facts.map((f) => f.areaM2), filter)} rows={all.length} print={view.empty ? null : print} csv={view.empty ? null : csv} wait={fresh ? null : WAIT_TEXT} />
+      {(several || all.length >= TOOLS_FROM || wanted !== null) && (
+        <label className="checkline">
+          <input type="checkbox" checked={withMonths} onChange={(e) => setWanted(e.target.checked)} />
+          <span>Monate zeigen (sonst nur die Summen je Mieter, auch beim Drucken und in der CSV-Datei)</span>
+        </label>
+      )}
       <p className="muted fine">{PAYMENTS_NOTE}</p>
       <LoadGate state={state} retry={retryFrom(retry)} what={`die Mietkonten${progress ? ` (${progress})` : ''}`}>
         <div className="stack">

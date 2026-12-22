@@ -35,6 +35,10 @@
 // Stromrechnung (#268), die mit ihrem Gewicht gekürzt wird; sonst wäre sie um den Ausschnitt zu wenig oder doppelt gekürzt
 // (Durchsicht).
 //
+// **Kauf oder Verkauf im Jahr** (#1161, #1167): Quote und Zeitanteile zählen nur die Besitzzeit, aus dem Objekt und ohne
+// neue Verteilung (ownedWindow.ts). Kosten nach einem Verkauf in einem früheren Jahr folgen der Quote des letzten Jahres im
+// Besitz (`afterSale`).
+//
 // **Keine Doppelkürzung**: Die Wohnung ist vermietet und nicht selbstgenutzt, ihr Anteil am Betrag ist also nicht im
 // privaten Teil. Die Kürzung wird trotzdem auf den abziehbaren Rest geklemmt, damit privat + unentgeltlich + abziehbar
 // immer genau den Betrag ergeben (Invariante in invariant-steuer-verbilligt.test.ts).
@@ -42,7 +46,9 @@
 // Rechtszahlen stehen hier nicht (law-literals.test.ts), sie kommen aus shared/law/estg.ts.
 import type { CalcStep, CheapRentReport, CheapRentTenancy, CheapRentUnit, CheapRentVerdict, CostKey, LocalRentEntry, RentLedgerRow, Statement, Unit } from '../../shared/types.ts'
 import { estgCheapRent } from '../../shared/law/estg.ts'
-import { coversDate, createLawLog, law, yearStart } from '../../shared/law/register.ts'
+import type { DayRange } from '../../shared/degreeDays.ts'
+import { isEmptyWindow } from './ownedWindow.ts'
+import { coversDate, createLawLog, germanDate, law, yearStart } from '../../shared/law/register.ts'
 import { monthShare, overlapDays, rateInMonth } from '../../shared/monthRate.ts'
 import { selfUsedThroughout, usageDays } from '../../shared/unitUsage.ts'
 
@@ -50,11 +56,18 @@ type CheapUnit = { id: string; name: string; areaM2: number; participates: boole
 type CheapTenancy = { id: string; unitId: string; tenantName: string; start: string; end: string | null; heatingModel?: string; directCharges?: readonly { from: string; monthlyCents: number }[] }
 type CheapItem = { id: string; description: string; key: CostKey; directUnitId?: string | null; participantUnitIds?: string[] | null; amountCents: number }
 
+// Die Quoten des letzten Jahres im Besitz, für Kosten nach dem Verkauf.
+export type LastOwned = { year: number; units: readonly CheapRentUnit[] }
+
 export type CheapRentInput = {
   year: number
   units: readonly CheapUnit[]
   tenancies: readonly CheapTenancy[]
   ledgerRows: readonly RentLedgerRow[]
+  // Bei Kauf oder Verkauf im Jahr (#1161, #1167): die Besitzzeit (ownedWindow.ts). Quote und Zeitanteile zählen nur ihre Tage,
+  // die übrigen sind kein Leerstand. `to` vor `from`: kein Tag im Besitz, dann gilt `lastOwned`.
+  owned?: DayRange
+  lastOwned?: LastOwned
   // Die Mieterzeilen der Abrechnung über genau das Kalenderjahr, sonst `null`.
   statements: readonly Statement[] | null
   items: readonly CheapItem[]
@@ -64,9 +77,11 @@ export type CheapRentInput = {
   // wenn die Abrechnung ihn nicht zubucht (nicht umlagefähig, Pauschale, Inklusivmiete, keine Abrechnung über genau das
   // Kalenderjahr, Position aus einem anderen Teil). Dann gilt die Fläche (Durchsicht von PR #422, S1).
   settledShare?: (tenancyId: string, costItemId: string) => number | null
-  // Die Umlagen einer Mieterzeile ohne verrechnete CO₂-Erstattung (`recurringShareCents` in calc.ts, K4).
+  // Die Umlagen einer Mieterzeile ohne verrechnete CO₂-Erstattung (`recurringShareCents` in calc.ts, K4); mit `owned` der
+  // Teil, der auf die Besitzzeit entfällt.
   chargesOf?: (statement: Statement) => number
 }
+type WorkUnit = CheapRentUnit & { unpaid: number; splits: { tenancyId: string; tenantName: string; rate: number; days: number }[] }
 export type CheapRentCut = { cents: number; steps: CalcStep[] }
 
 const pad = (n: number): string => String(n).padStart(2, '0')
@@ -77,6 +92,21 @@ const roundHalfAway = (x: number): number => (Math.sign(x) * Math.round(Math.abs
 // Die Quote in Prozent auf zwei Stellen **abgeschnitten** (Durchsicht S3): 49,999 % ist unter 50 % und soll nicht als
 // „50 %“ dastehen. Die kleine Zugabe fängt Gleitkommareste wie 0,66 × 10.000 = 6.600,000…1 ab, nach unten wie oben.
 const floor2 = (q: number): number => Math.floor(q * 10000 + 1e-9) / 100
+
+// Das Soll der Zeile in der Besitzzeit: ihre Monate, ein angebrochener nach Tagen.
+type SollFields = Pick<RentLedgerRow, 'baseRentYearCents' | 'parkingRentYearCents' | 'prepaymentYearCents' | 'heatingPrepaymentYearCents' | 'flatRateYearCents'>
+function sollWithin(row: RentLedgerRow, t: CheapTenancy, own: { start: string; end: string | null }, year: number): SollFields {
+  const sum = (of: (m: RentLedgerRow['months'][number]) => number): number => row.months.reduce((a, m) => {
+    const month = `${year}-${pad(m.month)}`
+    const [all, inside] = [monthShare(t, month).days, monthShare(own, month).days]
+    return inside === 0 || all === 0 ? a : a + (inside === all ? of(m) : roundHalfAway((of(m) * inside) / all))
+  }, 0)
+  return {
+    baseRentYearCents: sum((m) => m.baseRentCents), prepaymentYearCents: sum((m) => m.prepaymentCents), flatRateYearCents: sum((m) => m.flatRateCents),
+    ...(row.parkingRentYearCents !== undefined ? { parkingRentYearCents: sum((m) => m.parkingRentCents ?? 0) } : {}),
+    ...(row.heatingPrepaymentYearCents !== undefined ? { heatingPrepaymentYearCents: sum((m) => m.heatingPrepaymentCents ?? 0) } : {}),
+  }
+}
 
 export function cheapRentOf(input: CheapRentInput): { report: CheapRentReport; cuts: Map<string, CheapRentCut> } | null {
   const { year } = input
@@ -91,11 +121,14 @@ export function cheapRentOf(input: CheapRentInput): { report: CheapRentReport; c
   if (!coversDate(estgCheapRent, yearStart(year))) return { report: { law: null, units: [] }, cuts }
   const version = estgCheapRent.versions.find((v) => (v.validFrom ?? '') <= from && (v.validTo ?? '9999') >= from)
   const limits = law(estgCheapRent, { period: { from, to } }, createLawLog())
-  const yearDays = overlapDays(from, to, from, to)
+  // Die Tage des Jahres, bei Kauf oder Verkauf nur die der Besitzzeit
+  const owned = input.owned ?? { from, to }
+  if (isEmptyWindow(owned)) return afterSale(input, checked, { split: limits.split, paid: limits.paid, cite: version?.source.cite ?? estgCheapRent.norm, text: estgCheapRent.describe(limits) })
+  const ownedDays = overlapDays(owned.from, owned.to, owned.from, owned.to)
   const rowOf = new Map(input.ledgerRows.map((r) => [r.tenancyId, r]))
 
   // Je Wohnung die Mietverhältnisse des Jahres und daraus der entgeltliche Anteil.
-  const units: (CheapRentUnit & { unpaid: number; splits: { tenancyId: string; tenantName: string; rate: number; days: number }[] })[] = checked.map((u) => {
+  const units: WorkUnit[] = checked.map((u) => {
     const schedule = u.localRents ?? []
     const tenancies: CheapRentTenancy[] = []
     const splits: { tenancyId: string; tenantName: string; rate: number; days: number }[] = []
@@ -103,27 +136,31 @@ export function cheapRentOf(input: CheapRentInput): { report: CheapRentReport; c
     for (const t of input.tenancies.filter((x) => x.unitId === u.id)) {
       const row = rowOf.get(t.id)
       if (!row) continue
+      // Das Mietverhältnis in der Besitzzeit: Ein Beginn am Kauftag und einer davor ergeben dasselbe.
+      const own = input.owned ? { start: t.start > owned.from ? t.start : owned.from, end: t.end !== null && t.end < owned.to ? t.end : owned.to } : t
+      if (own.end !== null && own.end < own.start) continue
+      const soll = input.owned ? sollWithin(row, t, own, year) : row
       const missingMonths: number[] = []
       let comparisonCents = 0
       // Vom Mieter unmittelbar an Dritte gezahlte Kosten (#257): dieselbe Monatsregel wie die Staffeln.
       let directChargesCents = 0
       for (let m = 1; m <= 12; m++) {
         const mm = `${year}-${pad(m)}`
-        if (monthShare(t, mm).days === 0) continue
+        if (monthShare(own, mm).days === 0) continue
         if (!schedule.some((e) => e.from <= mm)) missingMonths.push(m)
-        comparisonCents += rateInMonth(schedule, t, mm)
-        directChargesCents += rateInMonth(t.directCharges ?? [], t, mm)
+        comparisonCents += rateInMonth(schedule, own, mm)
+        directChargesCents += rateInMonth(t.directCharges ?? [], own, mm)
       }
       const statement = input.statements?.find((s) => s.tenancyId === t.id && s.scope !== 'heating')
       const chargesSource = statement ? 'settlement' as const : 'soll' as const
-      const chargesCents = (statement ? (input.chargesOf ? input.chargesOf(statement) : statement.totalShareCents) : row.prepaymentYearCents + (row.heatingPrepaymentYearCents ?? 0)) + row.flatRateYearCents
+      const chargesCents = (statement ? (input.chargesOf ? input.chargesOf(statement) : statement.totalShareCents) : soll.prepaymentYearCents + (soll.heatingPrepaymentYearCents ?? 0)) + soll.flatRateYearCents
       // Der Stellplatz als eigener Posten (#829) gehört zum Entgelt wie in einer Kaltmiete, die ihn einschließt; die
       // ortsübliche Miete ist dann die einer Wohnung mit Stellplatz (Auslegung, im Lexikon genannt).
-      const entgeltCents = row.baseRentYearCents + (row.parkingRentYearCents ?? 0) + chargesCents + directChargesCents
+      const entgeltCents = soll.baseRentYearCents + (soll.parkingRentYearCents ?? 0) + chargesCents + directChargesCents
       // Tage in einer Zeit der Eigennutzung zählen nicht (#259): Dort ist die Wohnung privat und nicht vermietet.
-      const tFrom = t.start > from ? t.start : from
-      const tTo = t.end !== null && t.end < to ? t.end : to
-      const days = overlapDays(t.start, t.end, from, to) - (tFrom <= tTo ? usageDays(u, tFrom, tTo).eigen : 0)
+      const tFrom = own.start > from ? own.start : from
+      const tTo = own.end !== null && own.end < to ? own.end : to
+      const days = overlapDays(own.start, own.end, from, to) - (tFrom <= tTo ? usageDays(u, tFrom, tTo).eigen : 0)
       const complete = missingMonths.length === 0 && comparisonCents > 0
       const quote = complete ? entgeltCents / comparisonCents : null
       // In ganzen Cent verglichen, nicht über die Gleitkommaquote: 594 € von 900 € sind genau die Grenze.
@@ -138,12 +175,12 @@ export function cheapRentOf(input: CheapRentInput): { report: CheapRentReport; c
       else verdict = 'paid'
       if (verdict === 'split' && quote !== null) {
         const rate = 1 - Math.max(0, quote)
-        unpaid += rate * days / yearDays
+        unpaid += rate * days / ownedDays
         splits.push({ tenancyId: t.id, tenantName: t.tenantName, rate, days })
       }
       tenancies.push({
-        tenancyId: t.id, tenantName: t.tenantName, days, baseRentCents: row.baseRentYearCents,
-        ...(row.parkingRentYearCents !== undefined ? { parkingRentCents: row.parkingRentYearCents } : {}), chargesCents, chargesSource,
+        tenancyId: t.id, tenantName: t.tenantName, days, baseRentCents: soll.baseRentYearCents,
+        ...(soll.parkingRentYearCents !== undefined ? { parkingRentCents: soll.parkingRentYearCents } : {}), chargesCents, chargesSource,
         directChargesCents, entgeltCents, comparisonCents, quotePercent: quote === null ? null : floor2(quote), verdict, missingMonths,
       })
     }
@@ -154,12 +191,27 @@ export function cheapRentOf(input: CheapRentInput): { report: CheapRentReport; c
     return { unitId: u.id, unitName: u.name, paidFactor: 1 - unpaid, gratuitousCents: 0, unallocated: [], tenancies, sources, unpaid, splits }
   })
 
+  cutItems(input, units, ownedDays, cuts, (item) => (input.owned
+    ? [{ label: 'Besitzzeit', value: `Kauf oder Verkauf im Jahr: Gerechnet ist mit der Zeit vom ${germanDate(owned.from)} bis ${germanDate(owned.to)}.${item.key === 'amounts' ? ' Die Einzelbeträge gelten dabei für den Leistungszeitraum der Position, ohne Angabe für das ganze Jahr.' : ''}`, term: 'cheapRent' }]
+    : []))
+
+  return {
+    report: {
+      law: { split: limits.split, paid: limits.paid, cite: version?.source.cite ?? estgCheapRent.norm, text: estgCheapRent.describe(limits) },
+      units: units.map(({ unpaid: _, splits: __, ...u }) => u),
+      ...(input.owned ? { owned } : {}),
+    },
+    cuts,
+  }
+}
+
+function cutItems(input: CheapRentInput, units: readonly WorkUnit[], ownedDays: number, cuts: Map<string, CheapRentCut>, notes: (item: CheapItem) => CalcStep[]): void {
   // Die Kürzung je Position. Umlagefähiges, das die Abrechnung dem Mietverhältnis zubucht: sein Anteil laut Abrechnung ×
   // (1 − Quote); der Anteil deckt schon nur seine Tage (Durchsicht S1: Einzelbeträge, Verbrauch, Personen folgen so ihrem
   // Schlüssel). Sonst: Betrag × Gewicht der Wohnung (direkt 1, sonst Fläche) × (1 − Quote) × Tage / Tage des Jahres.
   const reduced = units.filter((u) => u.unpaid > 0)
   for (const item of input.items) {
-    const raws: { unit: (typeof units)[number]; raw: number; why: string; leer: boolean }[] = []
+    const raws: { unit: WorkUnit; raw: number; why: string; leer: boolean }[] = []
     for (const u of reduced) {
       const unit = input.units.find((x) => x.id === u.unitId)
       if (!unit) continue
@@ -169,8 +221,8 @@ export function cheapRentOf(input: CheapRentInput): { report: CheapRentReport; c
         if (share !== null && share !== 0) raws.push({ unit: u, raw: share * t.rate, why: `${fmtCents(share)} Anteil ${t.tenantName} laut Abrechnung × ${fmtPct(t.rate)}`, leer: false })
       }
       if (unsettled.length === 0) continue
-      const rate = Math.min(1, unsettled.reduce((a, x) => a + x.t.rate * x.t.days / yearDays, 0))
-      const leer = unsettled.reduce((a, x) => a + x.t.days, 0) < yearDays
+      const rate = Math.min(1, unsettled.reduce((a, x) => a + x.t.rate * x.t.days / ownedDays, 0))
+      const leer = unsettled.reduce((a, x) => a + x.t.days, 0) < ownedDays
       if (item.key === 'direct' && item.directUnitId) {
         if (item.directUnitId === unit.id) raws.push({ unit: u, raw: item.amountCents * rate, why: `${fmtCents(item.amountCents)} direkt ${unit.name} × ${fmtPct(rate)}`, leer })
         continue
@@ -202,16 +254,26 @@ export function cheapRentOf(input: CheapRentInput): { report: CheapRentReport; c
       steps: [
         ...raws.map((r) => ({ label: 'Verbilligte Vermietung', value: `${r.why} = ${fmtCents(roundHalfAway(r.raw))} unentgeltlich (§ 21 Abs. 2 EStG)`, term: 'cheapRent' as const })),
         ...(raws.some((r) => r.leer) ? [{ label: 'Hinweis', value: 'Tage ohne verbilligtes Mietverhältnis, auch Leerstand, zählen als entgeltlich; das ist eine Auslegung von Mietfuchs.', term: 'cheapRent' as const }] : []),
+        ...notes(item),
         { label: 'unentgeltlicher Teil, nicht abziehbar', value: fmtCents(cents), term: 'cheapRent' as const },
       ],
     })
   }
+}
 
-  return {
-    report: {
-      law: { split: limits.split, paid: limits.paid, cite: version?.source.cite ?? estgCheapRent.norm, text: estgCheapRent.describe(limits) },
-      units: units.map(({ unpaid: _, splits: __, ...u }) => u),
-    },
-    cuts,
-  }
+// Kein Tag im Besitz (verkauft am 01.01. oder früher, #1161): Die Kosten gehören zur Vermietung davor und werden mit dem
+// entgeltlichen Anteil jenes Jahres gekürzt. Fehlt er, bleibt es ungekürzt, und der Bericht sagt es (`quoteYear: null`).
+function afterSale(input: CheapRentInput, checked: readonly CheapUnit[], law: NonNullable<CheapRentReport['law']>): { report: CheapRentReport; cuts: Map<string, CheapRentCut> } {
+  const cuts = new Map<string, CheapRentCut>()
+  const last = input.lastOwned
+  const units = checked.map((u): WorkUnit => {
+    const before = last?.units.find((x) => x.unitId === u.id)
+    const unpaid = before ? 1 - before.paidFactor : 0
+    return {
+      unitId: u.id, unitName: u.name, paidFactor: 1 - unpaid, gratuitousCents: 0, unallocated: [], tenancies: before?.tenancies ?? [], sources: before?.sources ?? [],
+      unpaid, splits: unpaid > 0 ? [{ tenancyId: '', tenantName: '', rate: unpaid, days: 1 }] : [],
+    }
+  })
+  cutItems(input, units, 1, cuts, () => [{ label: 'Besitzzeit', value: `Das Objekt war schon verkauft oder übertragen: Gekürzt ist mit der Quote aus ${last?.year}, dem letzten Jahr Ihres Besitzes. Das ist eine Auslegung von Mietfuchs.`, term: 'cheapRent' }])
+  return { report: { law, units: units.map(({ unpaid: _, splits: __, ...u }) => u), quoteYear: last?.year ?? null }, cuts }
 }

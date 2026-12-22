@@ -417,6 +417,9 @@ in `Stand`. `Offen` ist nur der Rückstand; Gestundetes und was nur noch über d
 Jahren hat eine eigene Zeile (`vor 2026` in der Spalte `Monat`). Die Datei heißt
 `zahlungen-je-monat-<Objekt, Alle-Objekte oder 3-Objekte>-<Jahr>.csv`.
 
+Ohne „Monate zeigen“ (Vorgabe ab fünf Objekten) hat die Datei je Mieter eine Zeile und heißt `zahlungen-je-mieter-…`. Die Spalten:
+`Mieter;Wohnung;Jahr;Vereinbart (EUR);Gezahlt im Jahr (EUR);Rückstand (EUR);Stand;Hinweis`.
+
 ### Kautionen als CSV (Seite „Berichte“, „Kautionen“, „Als CSV exportieren“)
 
 Je Kaution eine Zeile mit denselben Spalten wie „Als CSV“ im Reiter „Kautionen“ des Mietkontos, bei mehreren Objekten mit der Spalte

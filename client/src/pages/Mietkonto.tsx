@@ -14,7 +14,7 @@ import { usePeriod } from '../period'
 import { periodSpanText } from '../periodForm'
 import { CalendarYearSelect } from '../components/PeriodSelect'
 import { useOptionalProperty, useProperty, withProperty } from '../property'
-import { fullyElsewhere, ownSollCents, rentElsewhereOffer, rentElsewhereText, rentUnclaimedText, parkingNotParkingNote, bookingDate, carriedText, carryText, ledgerStartText, closingLines, dueDetails, dueLine, monthDueText, deferredText, newPaymentDate, notDemandableNotes, openPartsText, paidLaterText, rowStanding, shareText, tileAmounts, tilePaidPart } from '../ledgerView'
+import { fullyElsewhere, isAfterTransfer, rentTransferText, withoutRentAfterTransfer, ownSollCents, rentElsewhereOffer, rentElsewhereText, rentUnclaimedText, parkingNotParkingNote, bookingDate, carriedText, carryText, ledgerStartText, closingLines, dueDetails, dueLine, monthDueText, deferredText, newPaymentDate, notDemandableNotes, openPartsText, paidLaterText, rowStanding, shareText, tileAmounts, tilePaidPart } from '../ledgerView'
 import { holidaysCheckedOn } from '../../../shared/holidaysChecked.ts'
 import { claimDesignationOptions, paymentKindOptions, withPaymentTenancy, rowKindOptions, DESIGNATED_MONTH_HINT, OFFSET_PAYMENT_NOTE, offsetMissedText, designationDirectionQuestion, SETTLEMENT_DESIGNATION_HINT, settlementDesignationOptions, STALE_DESIGNATION_TEXT, emptyPaymentForm, hasSettlementPayments, kindChangeQuestion, newPaymentForm, noRentYearText, PAYMENT_KIND_LABELS, PAYMENT_KIND_OPTIONS, paymentBody, paymentChangeBody, paymentEditNotes, paymentFormHints, PAYMENT_STALE_FIELDS, paymentTenancyOptions, paymentToForm, paymentUpdateBody, rentOutsideYear, editSavedText, rentWithoutRow, rentWithoutRowQuestion, savedText, type PaymentDraft, type PaymentField, type PaymentForm } from '../paymentForm'
 import { keepDraft, useDraft } from '../useDraft'
@@ -87,7 +87,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   const recordsRent = payments.some((p) => p.kind === 'rent' && p.amountCents > 0 && !p.fromDeposit)
   // #1119: ab wann ein anderes Programm die Mieten führt, wenn davor ein Mietkonto geführt ist
   const elsewhereFrom = recordsRent && !ledger?.rows.some((r) => r.rentElsewhere?.from === null) ? property?.rentElsewhereFrom : undefined
-  const elsewhereOffer = ledger === null ? null : rentElsewhereOffer(property?.rentElsewhereFrom !== undefined, ledger.totals.openCents, payments, tenancies, localToday())
+  const elsewhereOffer = ledger === null ? null : rentElsewhereOffer(property?.rentElsewhereFrom !== undefined || ledger.rows.some((r) => r.rentTransfer !== undefined), ledger.totals.openCents, payments, tenancies, localToday())
   // Ergebnis der abgeschlossenen Abrechnungen als offener Posten (#763), aus der einen Stelle des Servers.
   const [claims, setClaims] = useState<SettlementClaims | null>(null)
   // Sonstige Forderungen gegen den Mieter (#1035, #900), aus der einen Stelle des Servers (tenantClaims.ts).
@@ -987,7 +987,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       )}
       {ledger && groupedCards(accounts, ({ row: r }) => {
         if (r === null) return null
-        const noRent = r.sollYearCents === 0
+        const noRent = r.sollYearCents === 0 && !withoutRentAfterTransfer(r)
         const standing = rowStanding(r, ledger.asOf)
         // Fälligkeit je Karte (#334), aus den Daten des Servers.
         const due = dueLine(r, ledger.asOf)
@@ -1019,6 +1019,8 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
               <span className="badge green">bisher bezahlt</span>
             ) : standing.kind === 'elsewhere' ? (
               <span className="badge">{fullyElsewhere(r) ? 'in einem anderen Programm' : 'nichts offen erfasst'}</span>
+            ) : standing.kind === 'transferred' ? (
+              <span className="badge">nach dem Übergang</span>
             ) : !noRent ? (
               <span className="badge green">vollständig bezahlt</span>
             ) : null}>
@@ -1049,6 +1051,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                 {carry && <p className={r.openingBalanceCents < 0 ? 'text-red' : 'muted'}><strong>{carry}</strong></p>}
                 {ledgerStartText(r) && <p className="muted">{ledgerStartText(r)}</p>}
                 {rentElsewhereText(r, year) && <p className="muted">{rentElsewhereText(r, year)}</p>}
+                {rentTransferText(r) && <p className="muted">{rentTransferText(r)}</p>}
                 {rentUnclaimedText(r) && <p className="muted">{rentUnclaimedText(r)}</p>}
                 {due && (
                   <details className={`no-print rent-due ${due.tone === 'red' ? 'text-red' : 'muted'}`}>
@@ -1076,7 +1079,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                     // Umsatzsteuer (#316, S1-5): nur bei einem Mietverhältnis mit Steuerstaffel und Steuer im Monat.
                     const vatText = (mo.sollVatCents ?? 0) !== 0 ? `davon USt ${fmtEuro(mo.sollVatCents ?? 0)}` : null
                     const extra = [vatText, parts, deferred, later, via, dueText].filter((x) => x !== null).join(' · ')
-                    const detail = mo.sollCents === 0 ? 'kein Mietverhältnis' : notRecorded ? `Soll ${fmtEuro(mo.sollCents)} · ${mo.paidCents > 0 ? `gezahlt ${fmtEuro(mo.paidCents)}, der Rest ` : ''}${notRecordedText}` : `Soll ${fmtEuro(mo.sollCents)}${partial ? ` (${partial})` : ''} · gezahlt ${fmtEuro(mo.paidCents)}${mo.status === 'notDue' ? ' · zählt noch nicht als Rückstand' : ''}${extra ? ` · ${extra}` : ''}`
+                    const detail = mo.sollCents === 0 ? (isAfterTransfer(r, year, mo.month) ? 'nach dem Übergang' : 'kein Mietverhältnis') : notRecorded ? `Soll ${fmtEuro(mo.sollCents)} · ${mo.paidCents > 0 ? `gezahlt ${fmtEuro(mo.paidCents)}, der Rest ` : ''}${notRecordedText}` : `Soll ${fmtEuro(mo.sollCents)}${partial ? ` (${partial})` : ''} · gezahlt ${fmtEuro(mo.paidCents)}${mo.status === 'notDue' ? ' · zählt noch nicht als Rückstand' : ''}${extra ? ` · ${extra}` : ''}`
                     const content = (
                       <>
                         <span className="m">{MONTHS[mo.month - 1]}</span>

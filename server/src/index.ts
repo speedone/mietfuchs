@@ -85,8 +85,7 @@ import { acknowledgeNotice, clearNotice, NOTICE_NAME, noticeKey, readNotice, rec
 import { connect, loadMigrations, type Database, type Executor } from './db/client.ts'
 import { databaseProblem } from './db/errors.ts'
 import { archiveChangeOf, ArchiveError, archiveProperty } from './db/archive.ts'
-import { archiveOpenItems, isArchived, passesToAcquirer } from '../../shared/archive.ts'
-import { rateInMonth } from '../../shared/monthRate.ts'
+import { archiveOpenItems, isArchived, passesToAcquirer, rentTransferMonth } from '../../shared/archive.ts'
 import { ARCHIVE_REASONS } from './db/schema.ts'
 import type { ArchiveReason, StoredTenantClaim, TenantClaimView, TenantNumberEntry } from '../../shared/types.ts'
 import { mayBeDiscardedFrom } from '../../shared/discard.ts'
@@ -236,6 +235,7 @@ import { cleanTrash, FILE_STORES, moveToTrash, trashDir } from './trash.ts'
 import { DRY_RUN_ROUTES, routeSentence } from './journalRoutes.ts'
 import { IN_BUNDLE } from './bundle.ts'
 import { openClientPack } from './clientPack.ts'
+import { spaFallback, SPA_PATHS } from './spaFallback.ts'
 import { forgetUpload, placeUpload, recordIfMissing, recordUpload, rowOf, uploadRows, type Placement, type UploadRow } from './db/uploads.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -1321,7 +1321,8 @@ app.delete('/api/law-overrides/:paramId/:year', async (req, res) => {
 
 // Objekte archivieren (#802, Entwurf 15, shared/archive.ts): Übergang von Nutzen und Lasten, Grund, beim Verkauf freiwillig
 // der Kaufvertrag; `archivedOn: null` stellt wieder her. PUT statt PATCH, weil Verlauf und Wächter die Verben POST, PUT und
-// DELETE kennen. Verhindert nichts und ändert keine Zahl.
+// DELETE kennen. Verhindert nichts; bei „verkauft“ und „übertragen“ endet das Mietkonto mit dem Übergang (#1161), sonst
+// ändert sich keine Zahl.
 app.put('/api/properties/:id/archive', async (req, res) => {
   const change = archiveChangeOf(bodyObject(req))
   const found = await writeData((db) => archiveProperty(db, String(req.params.id), change))
@@ -1361,39 +1362,29 @@ app.get('/api/properties/:id/archive-check', async (req, res) => {
     const rows = [...(await uploadRows(db)).values()].filter((r) => r.propertyId === propertyId && r.kind === 'receipt')
     const inUse = await invoiceFilesInUse(db, rows.map((r) => r.file))
     const openClaims = claimsViewOf(stock, propertyId, day).claims.filter((c) => c.openCents !== 0).map((c) => ({ tenancyId: c.tenancyId, tenantName: c.tenantName, cents: c.openCents }))
-    // Integrationsdurchsicht 0.22 (Geld): Tritt ein anderer ein (verkauft, übertragen; gespeichert, sonst `?reason=` aus dem
-    // Fenster), nennt die Rückfrage jedes Mietverhältnis ohne Ende bis zum Übergang und eine laufende Vergütung für
-    // Hauswarttätigkeiten: Ohne Mietende führen Mietkonto und Steuer sie weiter. Gelesen wird der Grund nur hier, nie in
-    // der Rechnung (harte Regel, shared/archive.ts).
+    // Tritt ein anderer ein (verkauft, übertragen; gespeichert, sonst `?reason=` aus dem Fenster), endet das Mietkonto mit dem
+    // Übergang (#1161, `rentTransferMonth`); die Rückfrage nennt dann Mietverhältnisse, die erst danach beginnen, und
+    // Ratenvereinbarungen über Mieten, die dem Erwerber gebühren.
     const askedReason = typeof req.query.reason === 'string' && (ARCHIVE_REASONS as readonly string[]).includes(req.query.reason) ? req.query.reason as ArchiveReason : null
     const transfer = passesToAcquirer(property.archiveReason ?? askedReason)
     const unitName = new Map((stock.units as readonly Unit[]).map((u) => [u.id, u.name]))
-    const open = (stock.tenancies as readonly Tenancy[]).filter((t) => unitIds.has(t.unitId) && t.start <= asOf && (t.end === null || t.end > asOf))
-    const running = transfer ? open.map((t) => ({ tenancyId: t.id, tenantName: t.tenantName, unitName: unitName.get(t.unitId) ?? '' })) : []
-    // Durchsicht #802, Befund 4: Was erst nach dem Übergang beginnt, läuft ebenso in Mietkonto und Steuer, eigener Satz
+    // Durchsicht #802, Befund 4: Was erst nach dem Übergang beginnt, gehört nicht in den Bestand
     const following = transfer
       ? (stock.tenancies as readonly Tenancy[]).filter((t) => unitIds.has(t.unitId) && t.start > asOf).map((t) => ({ tenancyId: t.id, tenantName: t.tenantName, unitName: unitName.get(t.unitId) ?? '', start: t.start }))
       : []
-    const nextMonth = calendarMonthAfter(asOf)
-    const caretakerFees = transfer
-      ? open.flatMap((t) => {
-        const monthlyCents = rateInMonth(t.caretakerFees ?? [], { start: t.start, end: null }, nextMonth)
-        return monthlyCents > 0 ? [{ tenancyId: t.id, tenantName: t.tenantName, monthlyCents }] : []
-      })
-      : []
+    const transferMonth = rentTransferMonth({ archivedOn: asOf, archiveReason: property.archiveReason ?? askedReason, state: property.state ?? null })
+    const installments = transferMonth === null ? [] : (stock.tenancies as readonly Tenancy[]).filter((t) => unitIds.has(t.unitId)).flatMap((t) => {
+      const first = (stock.installmentPlans ?? []).filter((p) => p.tenancyId === t.id && p.subject === 'arrears')
+        .flatMap((p) => (p.months ?? []).map((m) => m.month)).filter((m) => compareText(m, transferMonth) >= 0).sort(compareText)[0]
+      return first === undefined ? [] : [{ tenancyId: t.id, tenantName: t.tenantName, from: first }]
+    })
     const cut = asOf < day ? asOf : day
     const rentArrears = rentArrearsUntil(stock, propertyId, cut, day)
-    return { items: archiveOpenItems({ openSettlements, deposits, inboxCount: rows.filter((r) => !inUse.has(r.file)).length, openClaims, transferOn: asOf, cut, reason: property.archiveReason ?? askedReason, running, following, caretakerFees, rentArrears }) }
+    return { items: archiveOpenItems({ openSettlements, deposits, inboxCount: rows.filter((r) => !inUse.has(r.file)).length, openClaims, transferOn: asOf, cut, reason: property.archiveReason ?? askedReason, following, installments, rentArrears }) }
   })
   if (!result) return res.status(404).json({ error: 'Dieses Objekt gibt es nicht (mehr).' })
   res.json(result)
 })
-
-const calendarMonthAfter = (day: string): string => {
-  const y = Number(day.slice(0, 4))
-  const m = Number(day.slice(5, 7))
-  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
-}
 
 // Offene Posten im Mietkonto bis zum Stichtag `cut` (Entwurf 15, Rückfrage): der mahnfähige Rückstand wie die Seite
 // Mietkonto des Jahres (`currentArrearsOf`, mit den Abrechnungen bis zum 31.12.), dazu seine offenen Monate über alle Jahre
@@ -4643,7 +4634,7 @@ function prepaymentQuestionText(list: readonly PrepaymentArrear[]): string {
   // #1119 (Gegenprüfung M4): Aus Monaten, die ein anderes Programm führt, ist nichts erfasst; der Satz nennt sie angenommen.
   const paidText = (a: PrepaymentArrear): string => (a.assumedCents === undefined || a.assumedFrom === undefined || a.recordedCents === undefined
     ? `gezahlt ${euro(a.paidCents)}`
-    : `erfasst ${euro(a.recordedCents)}, ab ${monthSpanText([a.assumedFrom])} im anderen Programm angenommen ${euro(a.assumedCents)}`)
+    : `erfasst ${euro(a.recordedCents)}, ab ${monthSpanText([a.assumedFrom])} ${a.assumedBy === 'acquirer' ? 'beim Erwerber' : 'im anderen Programm'} angenommen ${euro(a.assumedCents)}`)
   const who = list.map((a) => `${a.tenantName} (${a.unitName}): vereinbart ${euro(a.agreedCents)}, ${paidText(a)}`).join('; ')
   const invoiced = list.filter((a) => a.vatInvoice === true)
   return `Vorauszahlungen dieses Zeitraums sind laut Mietkonto nicht ganz gezahlt: ${who}. ` +
@@ -8736,16 +8727,22 @@ if (PACKAGED) {
     res.type(mimeFor(urlPath)).send(fs.readFileSync(embedded))
     return true
   }
-  app.get(/^(?!\/api|\/uploads).*/, (req, res) => {
+  const fallback = spaFallback((res) => { sendEmbedded(res, '/index.html') || res.status(404).send('Nicht gefunden') })
+  app.get(SPA_PATHS, (req, res) => {
     // exakter Treffer, sonst SPA-Fallback auf index.html
     if (sendEmbedded(res, req.path === '/' ? '/index.html' : req.path)) return
-    sendEmbedded(res, '/index.html') || res.status(404).send('Nicht gefunden')
+    fallback(req, res)
   })
 } else if (IN_BUNDLE) {
   // Bündel des Programmfensters (#517): das Frontend als eine Datei neben dem Bündel (server/src/clientPack.ts).
   // Dieselben Regeln wie oben, der Inhaltstyp wie bei express.static nach der Endung.
   const pack = openClientPack(path.join(__dirname, '..', '..', 'client', 'dist.pack'))
-  app.get(/^(?!\/api|\/uploads).*/, (req, res) => {
+  const fallback = spaFallback((res) => {
+    const index = pack.read('/index.html')
+    if (index) return void res.type('html').send(index)
+    res.status(404).send('Nicht gefunden')
+  })
+  app.get(SPA_PATHS, (req, res) => {
     let urlPath = req.path === '/' ? '/index.html' : req.path
     try {
       urlPath = decodeURIComponent(urlPath)
@@ -8754,9 +8751,7 @@ if (PACKAGED) {
     }
     const hit = pack.read(urlPath)
     if (hit) return void res.type(path.extname(urlPath) || 'application/octet-stream').send(hit)
-    const index = pack.read('/index.html')
-    if (index) return void res.type('html').send(index)
-    res.status(404).send('Nicht gefunden')
+    fallback(req, res)
   })
 } else {
   const clientDist = path.join(__dirname, '..', '..', 'client', 'dist')
@@ -8764,7 +8759,7 @@ if (PACKAGED) {
     app.use(express.static(clientDist))
     // Mit `root` statt absolutem Pfad: Express 5 lehnt sonst Pfade ab, in denen irgendein Ordner
     // mit einem Punkt beginnt (etwa eine Installation unter ~/.apps/mietfuchs).
-    app.get(/^(?!\/api|\/uploads).*/, (req, res) => res.sendFile('index.html', { root: clientDist }))
+    app.get(SPA_PATHS, spaFallback((res) => res.sendFile('index.html', { root: clientDist })))
   }
 }
 
