@@ -44,12 +44,13 @@ test('Blatt: je Objekt ein Teil, je Eingang eine Gruppe mit Summe, zuletzt die S
   })
   const parts = [{ id: 'a', name: 'Haus A', report: report(2) }, { id: 'b', name: 'Haus B', report: report(3) }]
   const sheet = wastePrint(parts, true, 2025, [])
-  expect(sheet.sections?.map((x) => x.title)).toEqual(['Haus A', 'Haus B'])
+  expect(sheet.sections?.map((x) => x.title)).toEqual(['Haus A · Müllmeldung 2025 · Zähltag 1.', 'Haus B · Müllmeldung 2025 · Zähltag 1.'])
   expect(sheet.sections?.[1]?.groups.map((g) => [g.head, g.rows.length, g.foot?.[0], g.foot?.at(-1)])).toEqual([['Eingang Weg 1', 1, 'Summe Eingang', '36'], [null, 0, 'Summe gesamt', '36']])
   expect(sheet.columns).toHaveLength(14)
   expect(sheet.notes?.[0]).toMatch(/^Jedes Objekt ist eine eigene Meldung/)
   expect(JSON.stringify(sheet)).not.toContain('"60"')
-  expect(wastePrint(parts.slice(0, 1), false, 2025, []).sections?.[0]?.title).toBeNull()
+  // Auch ein einzelnes Objekt nennt sich, Jahr und Zähltag auf jeder Seite (Gegenprüfung #1144)
+  expect(wastePrint(parts.slice(0, 1), false, 2025, []).sections?.[0]).toMatchObject({ title: 'Haus A · Müllmeldung 2025 · Zähltag 1.', ownPage: true })
 })
 
 test('Durchsicht S1, S2, K4: Hinweise im Fenster nennen Einheit und Monate', () => {
@@ -84,7 +85,7 @@ test('Blatt über mehrere Objekte: je Objekt eine neue Seite mit seinem Namen im
   expect(wasteMissing(parts.slice(2, 3), 2025, false)).toEqual(['Im Jahr 2025 zählt in diesem Objekt kein Monat (vor dem Eigentumsübergang oder nach dem Archivieren).'])
   const sheet = wastePrint(parts, true, 2025, [{ label: 'Objekte', value: 'alle 4' }, { label: 'Kalenderjahr', value: '2025' }])
   expect(sheet.facts).toEqual([{ label: 'Objekte', value: '2 von 4' }, { label: 'Kalenderjahr', value: '2025' }])
-  expect(sheet.sections?.map((x) => [x.title, x.ownPage])).toEqual([['Haus A', true], ['Haus B', true]])
+  expect(sheet.sections?.map((x) => [x.title, x.ownPage])).toEqual([['Haus A · Müllmeldung 2025 · Zähltag 1.', true], ['Haus B · Müllmeldung 2025 · Zähltag 1.', true]])
   expect(sheet.notes).toEqual(expect.arrayContaining(['Ohne Wohnung und deshalb nicht dabei: Garagen.']))
   expect(sheet.sections?.[0]?.groups[0]?.rows[0]?.slice(6, 9)).toEqual(['2', '-', '-'])
   expect(sheet.sections?.[0]?.groups[0]?.foot?.slice(6, 9)).toEqual(['2', '-', '-'])
