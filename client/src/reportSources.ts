@@ -49,5 +49,8 @@ export const REPORT_SOURCES: Partial<Record<ReportViewId, ReportScope>> = {
   // Die Zeiträume gehören zu dem Jahr, in dem sie beginnen
   costPerM2: { counts: 'period', time: 'years', dims: ['cost', 'alloc'], groupings: ['property'], missing: { usage: 'zählt das ganze Haus', area: 'zählt das ganze Haus' } },
   resultHistory: { counts: 'period', time: 'years', dims: ['result', 'stage', 'usage', 'area'], groupings: ['property'], filterFrom: 'result' },
+  rentHistory: {
+    counts: 'day', time: 'years', dims: ['area'], groupings: ['property'], countsText: 'Zählt je Jahr den Stand am 1. Januar, dazu heute.', missing: { usage: 'zeigt nur Wohnraum' },
+  },
   occupancy: { counts: 'day', time: 'none', dims: ['usage', 'area', 'free'], groupings: ['property', 'status'] },
 }
