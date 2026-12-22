@@ -18,7 +18,7 @@
 // ihn enthält. Die Regel steht hier und nur hier (`separateOwner`); P und die Heizkostenabrechnung
 // fragen beide.
 
-import { periodContaining, periodOfKey, periodsBetween, settlementDeadline } from './period.ts'
+import { periodContaining, periodMismatch, periodOfKey, periodsBetween, settlementDeadline, type PeriodMismatch } from './period.ts'
 import type { BillingPeriod, CaptureMethod, HeatingPlant, HeatingPlantUnit, HotWater, PeriodKey, PeriodRules, SelfSpanRange, SeparateSpan, Unit } from './types.ts'
 import { roomShares, type RoomView } from './rooms.ts'
 
@@ -103,6 +103,55 @@ export function settlementKeyOf(
   const h = periodOfKey(plantRules(plant, objectRules), item.period)
   if (h === null) return { key: item.period, separate: false }
   return { key: periodContaining(objectRules, h.to).key, separate: settledSeparately(plant, objectRules, h) }
+}
+
+// ---------- Lässt sich eine Kostenart mit dem Vorzeitraum vergleichen? (#1174) ----------
+
+type ComparedItem = { period: PeriodKey; category: string; heatingPlantId?: string | null }
+export type ComparedPlant = PlantWay & { id: string; replacesPlantId?: string | null }
+
+// Zwei Mengen von Zeiträumen, je Jahr die Heizperioden, deren Kosten zusammen dastehen
+function spansMismatch(a: readonly BillingPeriod[], b: readonly BillingPeriod[]): PeriodMismatch | null {
+  const sorted = (list: readonly BillingPeriod[]) => [...new Map(list.map((p) => [`${p.from}|${p.to}`, p])).values()].sort((x, y) => (x.from.slice(5) < y.from.slice(5) ? -1 : x.from.slice(5) > y.from.slice(5) ? 1 : 0))
+  const [left, right] = [sorted(a), sorted(b)]
+  if (left.length !== right.length) return 'length'
+  const found = left.flatMap((p, i) => { const other = right[i]; const m = other ? periodMismatch(p, other) : null; return m === null ? [] : [m] })
+  return found.includes('length') ? 'length' : found[0] ?? null
+}
+
+// **Die eine Regel** für alle Vergleiche der Kosten mit dem Vorzeitraum: je Kostenart, warum sich ihre Beträge nicht vergleichen
+// lassen; was fehlt, ist vergleichbar. Bei Heizkosten zählt nicht der Zeitraum des Objekts, sondern die Heizperiode der Anlage:
+// Nach ihrer Umstellung stehen vier Monate neben zwölf, obwohl das Haus gleich weiterrechnet. Ob die Zeiträume des Objekts selbst
+// zusammenpassen, prüft `periodMismatch` vorher.
+// Verglichen wird je Anlage (nach einem Tausch je Linie), Positionen ohne Anlage für sich: Kommt eine Anlage oder eine Position ohne
+// Anlage dazu, ist das keine Umstellung. Haben beide Seiten nichts gemeinsam, zählt alles zusammen (Anlage neu angelegt).
+export function heatingMismatches(items: readonly ComparedItem[], key: PeriodKey, previous: PeriodKey, objectRules: PeriodRules, plants: readonly ComparedPlant[]): Map<string, PeriodMismatch> {
+  const out = new Map<string, PeriodMismatch>()
+  if (!plants.some(hasOwnRhythm)) return out
+  type Side = Map<string, BillingPeriod[]>
+  const byCategory = new Map<string, { now: Side; before: Side }>()
+  for (const item of items) {
+    const at = settlementKeyOf(item, objectRules, plants).key
+    if (at !== key && at !== previous) continue
+    const plant = item.heatingPlantId ? plants.find((p) => p.id === item.heatingPlantId) : undefined
+    const span = (plant ? periodOfKey(plantRules(plant, objectRules), item.period) : null) ?? periodOfKey(objectRules, at)
+    if (span === null) continue
+    const sides = byCategory.get(item.category) ?? { now: new Map(), before: new Map() }
+    byCategory.set(item.category, sides)
+    const side = at === key ? sides.now : sides.before
+    const line = plant ? lineRoot(plant, plants) : ''
+    side.set(line, [...(side.get(line) ?? []), span])
+  }
+  for (const [category, { now, before }] of byCategory) {
+    if (now.size === 0 || before.size === 0) continue
+    const common = [...now.keys()].filter((line) => before.has(line))
+    const found = common.length === 0
+      ? [spansMismatch([...before.values()].flat(), [...now.values()].flat())]
+      : common.map((line) => spansMismatch(before.get(line) ?? [], now.get(line) ?? []))
+    const mismatch = found.includes('length') ? 'length' : found.find((m) => m !== null) ?? null
+    if (mismatch !== null) out.set(category, mismatch)
+  }
+  return out
 }
 
 // #322: Die Werte einer Wohnung für die Grundkosten der Heizung (beheizte Fläche, umbauter Raum), mit Liste an deren

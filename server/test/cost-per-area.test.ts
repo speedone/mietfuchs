@@ -215,3 +215,21 @@ test('Veränderung: nur zum unmittelbar vorigen, gleich langen Zeitraum, je m² 
   assert.deepEqual([percentText(4.5), percentText(-2), percentText(0), percentText(null)], ['+4,5 %', '-2,0 %', '0,0 %', ''])
   assert.deepEqual([perM2Cents(96000, 160), perM2Cents(100, null), perM2Cents(100, 0)], [600, null, null])
 })
+
+// #1174: Haus im Kalenderjahr, Heizanlage seit Mai 2025 von Mai bis April; 2025 endet nur die Heizperiode Januar bis April
+test('Heizperiode umgestellt: keine Veränderung bei Heizung und Gesamtkosten, die Betriebskosten vergleichen wie bisher', () => {
+  const HEATING = 'Heizung und Warmwasser'
+  const reportOf = (periodChanges: string[]) => costPerAreaReport({
+    property: { name: 'Haus' },
+    costItems: ['2024-01', '2025-01'].flatMap((period) => [{ period, category: 'Grundsteuer' }, { period, category: HEATING, heatingPlantId: 'h' }]),
+    plants: [{ id: 'h', periodStartMonth: periodChanges.length > 0 ? 1 : null, periodChanges, separateSpans: [] }],
+    closed: [], today: '2030-01-01',
+    compute: (p) => ({ totalCostsCents: p.key === '2024-01' ? 4000 : 2100, areaBasisM2: 100, landlord: { totalCents: 0, rows: [] },
+      statements: [{ rows: [{ category: 'Grundsteuer', shareCents: p.key === '2024-01' ? 1000 : 1100 }, { category: HEATING, shareCents: p.key === '2024-01' ? 3000 : 1000 }] }] }),
+  })
+  const changes = (periodChanges: string[]) => Object.fromEntries(costPerAreaCsv(reportOf(periodChanges)).split('\r\n').filter((l) => l.startsWith('2025')).map((l) => l.split(';')).map((c) => [`${c[4] ?? ''}|${c[5] ?? ''}`, c[9]]))
+  assert.deepEqual(changes(['2025-05']), { 'Betriebskosten|Grundsteuer': '10,0', [`${HEATING}|${HEATING}`]: '', 'Betriebskosten|Summe': '10,0', [`${HEATING}|Summe`]: '', 'Gesamtkosten|': '' })
+  assert.match(costPerAreaCsv(reportOf(['2025-05'])), /weil die Heizperioden verschieden lang sind/)
+  assert.equal(changes([])['Gesamtkosten|'], '-47,5')
+  assert.doesNotMatch(costPerAreaCsv(reportOf([])), /Heizperioden/)
+})

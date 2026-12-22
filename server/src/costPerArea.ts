@@ -15,8 +15,8 @@
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { isNotAllocable } from '../../shared/categories.ts'
 import { isCarry, settlementTotals } from '../../shared/settlementTotals.ts'
-import { parsePeriodKey, periodMonths, periodOfKey, rulesOf, settlementPeriod } from '../../shared/period.ts'
-import type { PlantWay } from '../../shared/heatingPeriod.ts'
+import { parsePeriodKey, periodMonths, periodOfKey, previousPeriod, rulesOf, settlementPeriod } from '../../shared/period.ts'
+import { heatingMismatches, settlementKeyOf, type ComparedPlant } from '../../shared/heatingPeriod.ts'
 import { settlementPeriodKeysOf } from './settlementPeriodKeys.ts'
 import type { BillingPeriod, LandlordPart, LandlordReason, PeriodKey, PeriodRules } from '../../shared/types.ts'
 import { byCategory, type CostPerAreaCategory, type CostPerAreaGroup, type CostPerAreaPeriod, type CostPerAreaReport } from '../../shared/costPerArea.ts'
@@ -123,8 +123,8 @@ export type CostPerAreaInput = {
   // Die Kostenpositionen des Objekts (Zeitraum bzw. Heizperiode und Anlage) und die Heizanlagen mit ihrem Rhythmus: Eine
   // Position mit dem Schlüssel ihrer Heizperiode zählt im Zeitraum, in dem die Heizperiode endet (`settlementKeyOf`, wie die
   // Abrechnung sie einsammelt; Durchsicht #1101, 3).
-  costItems: readonly { period: string; heatingPlantId?: string | null }[]
-  plants: readonly (PlantWay & { id: string })[]
+  costItems: readonly { period: string; heatingPlantId?: string | null; category?: string }[]
+  plants: readonly ComparedPlant[]
   closed: readonly { period: string; settlement: unknown }[]
   // Heute ('JJJJ-MM-TT'): Ein Zeitraum, der erst heute oder später endet, läuft noch.
   today: string
@@ -136,6 +136,12 @@ export type CostPerAreaInput = {
 export function costPerAreaReport(input: CostPerAreaInput): CostPerAreaReport {
   const rules = rulesOf(input.property)
   const keys = settlementPeriodKeysOf(input)
+  // Die Heizkosten dieser Abrechnungen, ohne getrennte Heizkostenabrechnungen (Weg d): Sie stehen hier nicht
+  const heating = input.costItems.flatMap((c) => {
+    const period = parsePeriodKey(c.period)
+    const item = period && c.category !== undefined && groupOf(c.category) === 'heating' ? { period, category: HEATING_CATEGORY, heatingPlantId: c.heatingPlantId ?? null } : null
+    return item && !settlementKeyOf(item, rules, input.plants).separate ? [item] : []
+  })
   const periods = keys.flatMap((key): CostPerAreaPeriod[] => {
     const period = periodOfKey(rules, key)
     if (!period) return []
@@ -152,7 +158,8 @@ export function costPerAreaReport(input: CostPerAreaInput): CostPerAreaReport {
       return [{ ...frame, ...costsOf(NO_COSTS), areaMissing: null, problem: err.message }]
     }
     if (costs.totalCents === 0 && costs.categories.length === 0) return []
-    return [{ ...frame, ...costs }]
+    const mismatch = heatingMismatches(heating, period.key, previousPeriod(rules, period).key, rules, input.plants).get(HEATING_CATEGORY)
+    return [{ ...frame, ...costs, ...(mismatch !== undefined ? { heatingMismatch: mismatch } : {}) }]
   })
   return { propertyName: input.property.name, periods }
 }

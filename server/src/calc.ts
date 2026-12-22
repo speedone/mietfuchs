@@ -620,6 +620,9 @@ const noticeKinds = {
   'heating.estimate-stale-unused': { level: 'warning', title: 'Veraltete Schätzung nicht verwendet', rule: 'heating-estimate', terms: ['heatingEstimate'] },
   'heating.estimate-no-device': { level: 'warning', title: 'Schätzung ohne Gerät', rule: 'heating-estimate', terms: ['heatingEstimate'] },
   'heating.estimate-below-measured': { level: 'hint', title: 'Schätzung unter dem abgelesenen Verbrauch', rule: 'heating-estimate', terms: ['heatingEstimate'] },
+  // #1174: nach einer vorigen Heizperiode geschätzt, die nicht vergleichbar ist; vor #1173 schlug Mietfuchs den Wert noch vor.
+  // Gerechnet wird unverändert.
+  'heating.estimate-period-differs': { level: 'hint', title: 'Schätzung nach einer anders liegenden Heizperiode', rule: 'heating-estimate', terms: ['heatingEstimate'] },
   'heating.estimate-same-day': { level: 'warning', title: 'Schätzung neben zwei Ständen am selben Tag', rule: 'heating-estimate', terms: ['heatingEstimate'] },
   // Heizung PR 15 (#212): Betriebsstrom, der auch im Allgemeinstrom steckt, ohne Abzug in gleicher Höhe.
   // Durchsicht von #252, G-K3: ein Abzug, der anders verteilt ist als seine Stromrechnung.
@@ -11170,6 +11173,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         warn('heating.estimate-below-measured',
           `${where}: Die Schätzung ${potWord(pot)} von ${name} (${amount(e.value, unitOfPot)} für die ganze Heizperiode) ist kleiner als der Verbrauch, den ${andList(kept.map(userName))} bis zum Wechsel abgelesen ${kept.length === 1 ? 'hat' : 'haben'} (${amount(keptSum, unitOfPot)}). ` +
             `${TODO}Prüfen Sie die Schätzung; für die ganze Heizperiode der Wohnung ist sie wahrscheinlich zu niedrig.`,
+          subject)
+      }
+      if (e.method === 'previousPeriod' && sp.prevMismatch !== null && line('period-differs')) {
+        warn('heating.estimate-period-differs',
+          `${where}: Die Schätzung ${potWord(pot)} von ${name} beruht auf dem Verbrauch der vorigen Heizperiode (${fmtDay(sp.prevPeriod.from)} bis ${fmtDay(sp.prevPeriod.to)}). ${sp.prevMismatch === 'length' ? 'Beide Heizperioden sind verschieden lang' : 'Beide Heizperioden beginnen nicht im selben Monat'}, der Verbrauch ist deshalb nicht ohne Weiteres vergleichbar. Mietfuchs rechnet weiter mit der Schätzung. ` +
+            `${TODO}Prüfen Sie den Wert auf der Seite Heizkosten unter „Schätzung (§ 9a)“ bei ${name} mit „✎ Bearbeiten“, und wählen Sie dort bei Bedarf einen anderen Weg.`,
           subject)
       }
       if (!line('estimate')) continue

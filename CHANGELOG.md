@@ -209,6 +209,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mietfuchs vergleicht jetzt nur Zeiträume, die gleich lang sind und im selben Monat beginnen, und nennt in den Kosten und im Cockpit
   sonst den Grund. Ebenso schlägt die Schätzung der Heizkosten keinen Verbrauch einer vorigen Heizperiode mehr vor, die in einer
   anderen Jahreszeit lag ([#1173](https://github.com/speedone/mietfuchs/issues/1173)).
+  - Haben Sie nur die Heizperiode der Heizanlage umgestellt, gilt das für die Heizkosten: Bei ihnen und in der Summe steht dann keine
+    Veränderung, mit Grund, auch in den Berichten; die übrigen Kostenarten vergleichen wie bisher. Beruht eine gespeicherte Schätzung
+    auf einer solchen vorigen Heizperiode, bittet ein Hinweis, sie zu prüfen; gerechnet wird unverändert
+    ([#1174](https://github.com/speedone/mietfuchs/issues/1174)).
 - Eine Seite, die sich nicht anzeigen lässt, hinterlässt keinen leeren weißen Bildschirm mehr: Die Seitenleiste bleibt
   bedienbar, und es steht da, was zu tun ist, mit „Neu laden“, „Erneut versuchen“ und einer Fehlermeldung zum Kopieren samt
   Version; verschickt wird nichts. Wurde Mietfuchs bei offener Seite aktualisiert und fehlt deshalb ein Programmteil, steht

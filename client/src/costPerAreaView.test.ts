@@ -249,3 +249,17 @@ test('Invariante: Summe der Objekte = Gesamt, die Teile eines Filters ergeben al
   expect(parts.reduce((a, list) => a + totalCents(sumYears(list)), 0) + balance).toBe(totalCents(all))
   for (const p of parts.flat()) for (const x of p.report.periods) if (x.problem === undefined) expect(x.operatingCents + x.heatingCents + x.notAllocableCents).toBe(x.totalCents)
 })
+
+// #1174: Heizperiode der Anlage umgestellt, der Zeitraum des Hauses nicht
+test('umgestellte Heizperiode: Heizkosten und Gesamtkosten ohne Veränderung, mit Grund; mit Filter ohne Heizung wie bisher', () => {
+  const periods = REPORT.periods.map((p) => (p.key === '2025-01' ? { ...p, heatingMismatch: 'length' as const } : p))
+  const last = overviewLines(periods).at(-1)
+  expect(last).toMatchObject({ perM2Change: '0,0 %', heatingChange: '', totalChange: '' })
+  expect(last?.notes.join(' ')).toContain('weil die Heizperioden verschieden lang sind')
+  const narrowed = overviewLines(narrowCosts({ ...REPORT, periods }, (c) => c.group === 'operating').periods, true).at(-1)
+  expect(narrowed?.totalChange).toBe('+6,7 %')
+  expect(narrowed?.notes.join(' ')).not.toContain('Heizperioden')
+  const years = overviewLines(sumYears([{ id: 'a', name: 'Lindenweg', report: { ...REPORT, periods } } as AreaPart])).at(-1)
+  expect(years).toMatchObject({ heatingChange: '', totalChange: '' })
+  expect(years?.notes.join(' ')).toContain('weil die Heizperioden nicht zusammenpassen: Lindenweg.')
+})

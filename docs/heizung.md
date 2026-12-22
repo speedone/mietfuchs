@@ -811,7 +811,8 @@ Speichern). Karte [EstimateCard.tsx](../client/src/components/EstimateCard.tsx),
 - **Passt sie nicht mehr** zu Erfassung oder Einheit (`estimateFits`), rechnet sie nicht
   (`heating.estimate-stale` bzw. `-stale-unused`); die Karte zeigt sie mit „Entfernen“. Einheit beim
   Ablesedienst ohne Werte wählbar, sonst die der Werte. Weitere Hinweise: `-same-day`, `-no-device`,
-  `-below-measured`, `-base-unit`.
+  `-below-measured`, `-base-unit`, `-period-differs` (Weg „vorige Heizperiode“, obwohl sie anders lang ist oder in einem
+  anderen Monat beginnt, #1174; gerechnet wird unverändert).
 - **Über `hkv.estimate-threshold`** geschätzter Fläche je Topf (streng größer; die Fläche einer
   Wohnung zählt ganz; **Auslegung**) geht der Topf nur nach Fläche, ohne Kürzung (VIII ZR 373/04).
 - **Geschätzte Ablesungen** (#98, `readings.estimated`, docs/entwicklung/verteilung.md „Zähler“) an den Geräten eines Topfs zählen

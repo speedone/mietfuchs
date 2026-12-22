@@ -5,6 +5,7 @@
 import type { BillingPeriod, CostItem, ExternalMeasure, Meter, PeriodKey, PeriodRules, PropertyKind, StoredAssessment, TrafficLight, Unit } from './types.ts'
 import { calendarContext, calendarPeriod, calendarYearPeriod, formatDayRange, isCalendarRules, periodContaining, periodLabel, periodOfKey, periodOfService, periodsBetween, periodsOfService, parsePeriodKey, periodStartingIn, spansTwoYears, startYearOf, type PeriodContext, paymentYear } from './period.ts'
 import { HEATING_CATEGORY } from './heating.ts'
+import { heatingMismatches, heatingPeriodsEndingIn, plantRules, plantSpan, sameLine, type ComparedPlant } from './heatingPeriod.ts'
 import { allocationOf, previousAllocation, type Allocation } from './allocation.ts'
 import { defaultKeyFor, isNotAllocable } from './categories.ts'
 import { sameCostCandidates } from './duplicates.ts'
@@ -102,14 +103,30 @@ export function aiRowPreselected(r: { category: string; preselect: boolean; prob
   return !isNotAllocable(r.category) && r.preselect && r.problem === null && r.level !== 'rot' && r.candidates.length === 0
 }
 
+// Die Heizanlagen des Objekts: Nach einer Umstellung ihrer Heizperiode vergleicht die Ampel die Heizkosten nicht (#1174). Die neue
+// Rechnung hat noch keine Anlage; es zählen deshalb auch die Heizperioden, die im Zeitraum enden, von jeder Anlage, zu der es
+// Kosten gibt, und von der, die sie ersetzt.
+export type HeatingContext = { rules: PeriodRules; plants: readonly (ComparedPlant & { endsOn?: string | null })[] }
+function heatingDiffers(items: readonly CostItem[], category: string, at: PeriodContext, { rules, plants }: HeatingContext): boolean {
+  const period = periodOfKey(rules, at.key)
+  const own = items.filter((i) => i.category === category)
+  if (period === null) return false
+  const used = plants.filter((p) => own.some((i) => i.heatingPlantId === p.id))
+  const expected = plants.filter((p) => {
+    const span = plantSpan(p, plants)
+    return (span.from === null || span.from <= period.to) && (span.to === null || span.to >= period.from) && used.some((u) => u.id === p.id || sameLine(u, p, plants))
+  }).flatMap((p) => heatingPeriodsEndingIn(plantRules(p, rules), period).map((h) => ({ period: h.key, category, heatingPlantId: p.id })))
+  return heatingMismatches([...own, ...expected], at.key, at.previous, rules, plants).size > 0
+}
+
 // Weicht die Summe der Kostenart im Zeitraum, mit diesem Betrag, um wie viel Prozent vom Vorzeitraum
 // ab? `null` ohne Vorzeitraum oder wenn er sich nicht vergleichen lässt (`at.mismatch`, #1173). `replacedCents` ist der Betrag, den die Zeile beim Verknüpfen
 // ersetzt (eine übernommene Schätzung, server/src/assessment.ts `replacedByLinking`): Er fällt aus
 // der Summe, sonst stünde die Rechnung neben der Schätzung, die sie ablöst, und der Vergleich
 // meldete rund das Doppelte des Vorjahres.
-export function categoryDeviationPct(items: readonly CostItem[], category: string, at: PeriodContext, amountCents: number, replacedCents = 0): number | null {
+export function categoryDeviationPct(items: readonly CostItem[], category: string, at: PeriodContext, amountCents: number, replacedCents = 0, heating?: HeatingContext): number | null {
   const sum = (key: PeriodKey) => items.filter((i) => i.period === key && i.category === category).reduce((a, i) => a + i.amountCents, 0)
-  if (at.mismatch !== null) return null
+  if (at.mismatch !== null || (heating && heatingDiffers(items, category, at, heating))) return null
   const prior = sum(at.previous)
   return prior > 0 ? ((sum(at.key) - replacedCents + amountCents - prior) / prior) * 100 : null
 }

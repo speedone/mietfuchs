@@ -6,8 +6,8 @@ import { settlementTotals } from '../../shared/settlementTotals.ts'
 import { isMaintenanceCategory } from '../../shared/works.ts'
 import { csvField, euro, textField } from '../../shared/csv.ts'
 import { fmtDate, fmtEuro } from './api'
-import { changeText, compareCosts, mismatchText, NOTABLE_CHANGE_PCT, withoutChange, type ComparedCategory, type CostComparison } from './costComparison'
-import { periodCosts, type PlantPeriods } from './costPeriods'
+import { compareCosts, heatingMismatchNotes, mismatchText, NOTABLE_CHANGE_PCT, sumChange, withoutChange, withoutHeatingChange, type ComparedCategory, type CostComparison } from './costComparison'
+import { heatingMismatches, periodCosts, type PlantPeriods } from './costPeriods'
 import { overallLabel } from './costsByUnitView'
 import { ownershipNotes, ownershipSummary } from './ownershipNote'
 import type { PrintList } from './printList'
@@ -95,7 +95,7 @@ export function costsOverviewView(parts: readonly CostsPart[], filter: ReportFil
     const even = mismatch === null
     const compared = compareCosts(currentMap, previousMap, keep)
     // Vier Monate neben zwölf ergäben „-67 %“, ohne dass sich etwas geändert hat
-    const comparison = even ? compared : withoutChange(compared)
+    const comparison = even ? withoutHeatingChange(compared, heatingMismatches(part.items, part.period.key, before.key, part.rules, part.plants)) : withoutChange(compared)
     const totals = settlementTotals(part.settlement)
     const separate = own?.separateCents ?? 0
     const label = periodLabel(part.period)
@@ -107,7 +107,7 @@ export function costsOverviewView(parts: readonly CostsPart[], filter: ReportFil
     // Die Kostenarten zählen heute, die Anteile den Abschluss: Was danach erfasst oder geändert wurde, steht nur in den einen
     const billed = (own?.totalCents ?? 0) - separate
     const facts = {
-      length: comparison.hasCosts && comparison.hasPrevious && mismatch === 'length', startMonth: comparison.hasCosts && comparison.hasPrevious && mismatch === 'startMonth', carry: shares && totals.carryCents !== 0, separate: shares && separate > 0,
+      length: comparison.hasCosts && comparison.hasPrevious && mismatch === 'length', startMonth: comparison.hasCosts && comparison.hasPrevious && mismatch === 'startMonth', heating: comparison.lines.some((l) => l.mismatch !== undefined), carry: shares && totals.carryCents !== 0, separate: shares && separate > 0,
       undistributed: shares && undistributed !== null, changed: shares && part.settlement.closed !== null && billed !== totals.invoicesCents,
     }
     // Über mehrere Objekte zusammengefasst (`notes` unten); `details` gelten nur für dieses eine
@@ -118,6 +118,7 @@ export function costsOverviewView(parts: readonly CostsPart[], filter: ReportFil
     ]
     const details = [
       ...(facts.length || facts.startMonth ? [`Keine Veränderung in Prozent, weil ${mismatchText(before, part.period) ?? ''}.`] : []),
+      ...heatingMismatchNotes(comparison),
       ...(facts.carry ? [`Die Abrechnung verteilt ${fmtEuro(totals.totalCents)}, nicht die ${fmtEuro(totals.invoicesCents)} der Rechnungen: ${plain(carryParts(totals))}.`] : []),
       ...(facts.separate ? [`Darin ${fmtEuro(separate)} Heizkosten mit eigener Heizkostenabrechnung; sie stehen in keinem der beiden Anteile.`] : []),
       ...(shares && undistributed ? [`${fmtEuro(undistributed.cents)} sind wegen eines Fehlers der Abrechnung nicht verteilt und stehen beim Vermieter.`] : []),
@@ -137,7 +138,8 @@ export function costsOverviewView(parts: readonly CostsPart[], filter: ReportFil
   // auf beiden Seiten. Dann gibt es keine Summe für davor, die Zeilen behalten ihre.
   const doubled = counted.filter((f) => counted.some((g) => g.line.part.id === f.line.part.id && g.line.part.period.key === previousPeriod(f.line.part.rules, f.line.part.period).key))
   const summed = any && doubled.length === 0
-  const all = compareCosts(sumMaps(counted.map((f) => f.currentMap)), summed ? sumMaps(counted.map((f) => f.previousMap)) : new Map<string, number>(), keep)
+  const all = withoutHeatingChange(compareCosts(sumMaps(counted.map((f) => f.currentMap)), summed ? sumMaps(counted.map((f) => f.previousMap)) : new Map<string, number>(), keep),
+    new Map(counted.flatMap((f) => f.line.comparison.lines.flatMap((l) => (l.mismatch === undefined ? [] : [[l.category, l.mismatch] as const])))))
   const names = <T extends keyof CostsLine>(key: T): string => { const set = new Set(lines.map((l) => l[key] as string)); return set.size === 1 ? [...set][0] ?? '' : '' }
   const labels = { previous: names('previousLabel') || 'Zeitraum davor', current: names('label') || `Zeitraum mit Beginn ${year}` }
 
@@ -149,7 +151,7 @@ export function costsOverviewView(parts: readonly CostsPart[], filter: ReportFil
   ]
   const categories = (label: string, c: CostComparison, previous: string, current: string, withChange: boolean): ReportTable =>
     reportTable(label, columns(previous, current, c.hasPrevious, withChange), c.lines, (l) => l.category, [
-      ['Summe'], [amount(c.hasPrevious ? c.previousCents : null)], [fmtEuro(c.currentCents)], [c.hasPrevious && withChange ? changeText(c.previousCents, c.currentCents) || NO_AMOUNT : NO_AMOUNT],
+      ['Summe'], [amount(c.hasPrevious ? c.previousCents : null)], [fmtEuro(c.currentCents)], [c.hasPrevious && withChange ? sumChange(c) || NO_AMOUNT : NO_AMOUNT],
     ])
   const tableOf = (l: CostsLine): ReportTable | null => (l.comparison.lines.length > 0 ? categories(`Kosten je Kostenart: ${l.title}`, l.comparison, l.previousLabel, l.label, l.even) : null)
 
@@ -162,7 +164,7 @@ export function costsOverviewView(parts: readonly CostsPart[], filter: ReportFil
     ...(multi ? [
       { label: names('previousLabel') ? 'Vorjahr' : 'Zeitraum davor', num: true as const, lines: (l: CostsLine) => [amount(l.comparison.hasCosts && l.comparison.hasPrevious ? l.comparison.previousCents : null)] },
       { label: 'Kosten', num: true as const, lines: (l: CostsLine) => [amount(l.comparison.hasCosts ? l.comparison.currentCents : null)] },
-      { label: 'Veränderung', num: true as const, lines: (l: CostsLine) => [l.comparison.hasCosts && l.comparison.hasPrevious && l.even ? changeText(l.comparison.previousCents, l.comparison.currentCents) : ''] },
+      { label: 'Veränderung', num: true as const, lines: (l: CostsLine) => [l.comparison.hasCosts && l.comparison.hasPrevious && l.even ? sumChange(l.comparison) : ''] },
     ] : []),
     ...(test ? [] : [
       { label: 'Auf Mieter umgelegt', num: true as const, lines: (l: CostsLine) => [amount(l.tenantsCents)] },
@@ -171,7 +173,7 @@ export function costsOverviewView(parts: readonly CostsPart[], filter: ReportFil
     { label: 'Abrechnung', lines: (l) => [state(l)] },
   ]
   const shareFoot: ReportCell[] | null = !multi ? null : [
-    ...(several ? [[overallLabel(new Set(parts.map((p) => p.id)).size)], ['']] : [['Summe']]), [amount(summed ? all.previousCents : null)], [amount(all.hasCosts ? all.currentCents : null)], [summed && comparable ? changeText(all.previousCents, all.currentCents) : NO_AMOUNT],
+    ...(several ? [[overallLabel(new Set(parts.map((p) => p.id)).size)], ['']] : [['Summe']]), [amount(summed ? all.previousCents : null)], [amount(all.hasCosts ? all.currentCents : null)], [summed && comparable ? sumChange(all) || NO_AMOUNT : NO_AMOUNT],
     ...(test ? [] : [[shareSum('tenantsCents')], [shareSum('landlordCents')]]), [''],
   ]
   const grouped = several ? grouping === 'property' : multi
@@ -188,6 +190,7 @@ export function costsOverviewView(parts: readonly CostsPart[], filter: ReportFil
   const titles = (list: typeof full): string => namesText(list.map((f) => f.line.listed))
   const uneven = having('length')
   const shifted = having('startMonth')
+  const heating = having('heating')
   const separate = having('separate')
   const undistributed = having('undistributed')
   const running = counted.filter((f) => f.line.part.period.to >= today).map((f) => f.line.listed)
@@ -218,6 +221,7 @@ export function costsOverviewView(parts: readonly CostsPart[], filter: ReportFil
       ...(doubled.length > 0 ? [`Eine Summe für den Zeitraum davor steht nicht da, weil er zum Teil schon im gewählten Jahr zählt: ${namesText([...new Set(doubled.map((f) => f.line.part.name))])}.`] : []),
       ...(uneven.length > 0 ? [`Eine Veränderung über ${overall} steht nicht da, weil Zeitraum und Zeitraum davor verschieden lang sind: ${titles(uneven)}.`] : []),
       ...(shifted.length > 0 ? [`Eine Veränderung über ${overall} steht nicht da, weil Zeitraum und Zeitraum davor nicht im selben Monat beginnen: ${titles(shifted)}.`] : []),
+      ...(heating.length > 0 && comparable && summed ? [`Eine Veränderung über ${overall} steht bei den Heizkosten und in der Summe nicht da, weil die Heizperioden nicht zusammenpassen: ${titles(heating)}.`] : []),
       ...(running.length > 0 ? [`Der Zeitraum läuft noch, es können Kosten fehlen: ${namesText(running)}.`] : []),
       ...summaries,
       ...ownNotes,
@@ -246,12 +250,12 @@ function spansOf(l: CostsLine): { label: string; from: string; to: string }[] {
 export const COSTS_OVERVIEW_CSV_HEADER = 'Objekt;Zeitraum;Zeitraum davor;Art;Bezeichnung;Vorjahr (EUR);Betrag (EUR);Veränderung (EUR);Abrechnung'
 export function costsOverviewCsv(v: Pick<CostsOverview, 'lines'>): string {
   const rows = v.lines.flatMap((l) => {
-    const row = (art: string, name: string, previous: number | null, current: number | null): string => [
+    const row = (art: string, name: string, previous: number | null, current: number | null, comparable = l.even): string => [
       textField(l.part.name), csvField(l.label), csvField(l.previousLabel), art, textField(name), previous === null ? '' : euro(previous), current === null ? '' : euro(current),
-      previous === null || current === null || !l.even ? '' : euro(current - previous), l.part.settlement.closed ? 'abgeschlossen' : 'Entwurf',
+      previous === null || current === null || !comparable ? '' : euro(current - previous), l.part.settlement.closed ? 'abgeschlossen' : 'Entwurf',
     ].join(';')
     return [
-      ...l.comparison.lines.map((c) => row('Kostenart', c.category, l.comparison.hasPrevious ? c.previousCents : null, c.currentCents)),
+      ...l.comparison.lines.map((c) => row('Kostenart', c.category, l.comparison.hasPrevious ? c.previousCents : null, c.currentCents, l.even && c.mismatch === undefined)),
       ...(l.tenantsCents !== null ? [row('Anteil', 'Auf Mieter umgelegt', null, l.tenantsCents)] : []),
       ...(l.landlordCents !== null ? [row('Anteil', 'Vermieteranteil', null, l.landlordCents)] : []),
     ]

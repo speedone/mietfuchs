@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
-import { closedCheckPath, filedUnderSettlement, heatingRowTarget, invoiceFileOf, itemsOfFile, itemsOfSettlement, periodCosts, settledInvoiceFiles, settlementKeyOf, statementInvoiceFiles } from './costPeriods'
+import { closedCheckPath, filedUnderSettlement, heatingMismatches, heatingRowTarget, invoiceFileOf, itemsOfFile, itemsOfSettlement, periodCosts, settledInvoiceFiles, settlementKeyOf, statementInvoiceFiles } from './costPeriods'
 import { filesByItem, type ReceiptUpload } from './receipts'
-import { CALENDAR_RULES, periodKey as k } from '../../shared/period.ts'
+import { CALENDAR_RULES, periodKey, periodKey as k } from '../../shared/period.ts'
 import type { CostItem, HeatingPlant, HeatingSettlementInfo, PeriodRules } from './types'
 
 // Der Bestand der Sichtprüfung (E32, E48): Kalenderobjekt, Heizanlage mit eigener Heizperiode Mai bis
@@ -169,5 +169,54 @@ describe('Belegkopien mit gebuchten Zeilen (#470)', () => {
     expect(statementInvoiceFiles([row(teil.id)], parts, b)).toEqual(['4_gebucht.pdf', 'eigen.pdf'])
     expect(statementInvoiceFiles([row(eigen.id)], parts, b)).toEqual(['eigen.pdf'])
     expect(invoiceFileOf(teil, parts)).toBe('eigen.pdf')
+  })
+})
+
+// #1174: je Kostenart, ob sich zwei Abrechnungen vergleichen lassen; Haus im Kalenderjahr
+describe('heatingMismatches', () => {
+  type P = Parameters<typeof heatingMismatches>[4][number]
+  const HEAT = 'Heizung und Warmwasser'
+  const plant = (id: string, periodStartMonth: number | null, changes: string[] = [], patch: Partial<P> = {}): P => ({ id, periodStartMonth, periodChanges: changes.map((k) => periodKey(k)), separateSpans: [], ...patch })
+  const item = (period: string, heatingPlantId: string | null = 'a', category = HEAT) => ({ period: periodKey(period), category, heatingPlantId })
+  const of = (year: number, plants: P[], ...items: ReturnType<typeof item>[]) => Object.fromEntries(heatingMismatches(items, periodKey(`${year}-01`), periodKey(`${year - 1}-01`), CALENDAR_RULES, plants))
+  // Bis April 2025 im Kalenderjahr, danach Mai bis April
+  const may = plant('a', 1, ['2025-05'])
+
+  test('Umstellung auf Mai: der Rumpf passt weder zum Jahr davor noch danach, danach ist alles wie sonst', () => {
+    const all = [item('2024-01'), item('2025-01'), item('2025-05'), item('2026-05'), item('2024-01', null, 'Grundsteuer'), item('2025-01', null, 'Grundsteuer')]
+    expect(of(2025, [may], ...all)).toEqual({ [HEAT]: 'length' })
+    expect(of(2026, [may], ...all)).toEqual({ [HEAT]: 'length' })
+    expect(of(2027, [may], ...all)).toEqual({})
+  })
+  test('getrennte Heizkostenabrechnung (Weg d): dieselbe Regel', () => {
+    expect(of(2026, [{ ...may, separateSpans: [{ from: '2025-05', until: null }] }], item('2025-01'), item('2025-05'))).toEqual({ [HEAT]: 'length' })
+  })
+  test('ohne Umstellung nie: ohne Anlage, zwei Anlagen mit verschiedenen Perioden, eine davon erst später, eine Position ohne Anlage dazu', () => {
+    const two = [plant('a', 5), plant('b', null)]
+    expect(of(2025, [], item('2024-01', null), item('2025-01', null))).toEqual({})
+    expect(of(2025, two, item('2023-05'), item('2024-05'), item('2024-01', 'b'), item('2025-01', 'b'))).toEqual({})
+    expect(of(2025, two, item('2023-05'), item('2024-05'), item('2025-01', 'b'))).toEqual({})
+    expect(of(2025, two, item('2023-05'), item('2024-05'), item('2025-01', null))).toEqual({})
+    expect(of(2025, two, item('2023-05'), item('2025-01', null, 'Grundsteuer'))).toEqual({})
+  })
+  test('zwei Anlagen, eine umgestellt', () => {
+    expect(of(2025, [may, plant('b', null)], item('2024-01'), item('2025-01'), item('2024-01', 'b'), item('2025-01', 'b'))).toEqual({ [HEAT]: 'length' })
+  })
+  test('Anlagentausch: gleicher Rhythmus vergleicht, ein anderer nicht', () => {
+    const next = (start: number | null) => [plant('a', 5), plant('b', start, [], { replacesPlantId: 'a' })]
+    expect(of(2025, next(5), item('2023-05'), item('2024-05'), item('2024-05', 'b'))).toEqual({})
+    expect(of(2025, next(null), item('2023-05'), item('2024-05'), item('2025-01', 'b'))).toEqual({ [HEAT]: 'length' })
+    expect(of(2025, next(null), item('2023-05'), item('2025-01', 'b'))).toEqual({ [HEAT]: 'startMonth' })
+  })
+  test('Invariante: ohne Umstellung und Tausch ist jede Kostenart in jedem Jahr vergleichbar, in dem dieselben Anlagen Kosten haben', () => {
+    for (let start = 1; start <= 12; start++) for (const other of [null, 1, 7, start]) {
+      const plants = [plant('a', start), plant('b', other)]
+      const years = [2022, 2023, 2024, 2025]
+      const all = years.flatMap((y) => [item(`${y}-${String(start).padStart(2, '0')}`), item(`${y}-${String(other ?? 1).padStart(2, '0')}`, 'b'), item(`${y}-01`, null)])
+      for (const y of [2024, 2025]) expect(of(y, plants, ...all)).toEqual({})
+    }
+  })
+  test('Heizkosten davor noch ohne Anlage erfasst', () => {
+    expect(of(2025, [may], item('2024-01', null), item('2025-01'))).toEqual({ [HEAT]: 'length' })
   })
 })

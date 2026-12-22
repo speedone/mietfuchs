@@ -395,6 +395,22 @@ test('X10b: beginnt die vorige, gleich lange Heizperiode in einem anderen Monat,
   assert.deepEqual(prev, { method: 'previousPeriod', value: null, perM2: null, why: 'startMonthDiffers' })
 })
 
+// #1174: Vor #1173 schlug Mietfuchs einen solchen Wert noch vor; gespeichert gilt er weiter
+test('X10c: eine gespeicherte Schätzung nach einer unvergleichbaren vorigen Heizperiode gilt weiter, mit Hinweis zum Prüfen', () => {
+  const plant = { periodStartMonth: 7, periodChanges: ['2025-01', '2025-07'] }
+  const of = (method: HeatingEstimate['method'], own: SelfSnapshotOptions['plant'] = plant) => run({ plant: own, readings: OHNE_ENDE_C, estimates: [estimate({ method })] })
+  const s = of('previousPeriod')
+  const n = noticeOf(s, 'heating.estimate-period-differs')
+  assert.equal(n.level, 'hint')
+  assert.match(n.text, /nicht im selben Monat/)
+  assert.match(n.text, /Bearbeiten/)
+  assert.equal(codes(s).filter((c) => c === 'heating.estimate-period-differs').length, 1)
+  const other = of('buildingAverage')
+  assert.ok(!codes(other).includes('heating.estimate-period-differs'))
+  assert.deepEqual(s.statements.map((st) => st.totalShareCents), other.statements.map((st) => st.totalShareCents), 'keine Zahl ändert sich')
+  assert.ok(!codes(of('previousPeriod', {})).includes('heating.estimate-period-differs'), 'ohne Umstellung kein Hinweis')
+})
+
 test('X14: mit beheizter Fläche rechnen die Vorschläge je m² beheizter Fläche', () => {
   const plant = { areaBasisHeat: 'heatedArea' as const, units: [{ unitId: 'a', heatedAreaM2: 50 }, { unitId: 'b', heatedAreaM2: 75 }, { unitId: 'c', heatedAreaM2: 40 }] }
   const s = run({ plant, readings: OHNE_ENDE_C })

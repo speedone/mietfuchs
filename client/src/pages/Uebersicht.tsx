@@ -7,8 +7,8 @@ import { api, fmtEuro } from '../api'
 import { isFresh, useLoad } from '../useLoad'
 import LoadGate from '../components/LoadGate'
 import { usePeriod } from '../period'
-import { periodCosts } from '../costPeriods'
-import { compareCosts, mismatchReason, withoutChange } from '../costComparison'
+import { heatingMismatches, periodCosts } from '../costPeriods'
+import { compareCosts, heatingMismatchNotes, mismatchReason, withoutChange, withoutHeatingChange } from '../costComparison'
 import { settlementTotals } from '../../../shared/settlementTotals.ts'
 import CarryNote, { NoteText } from '../components/CarryNote'
 import { carryParts, tenantResult } from '../settlementOverview'
@@ -63,7 +63,10 @@ export default function Uebersicht({ onNavigate, embedded = false, onCarryOver }
   // Die Salden gehören zur Betriebskostenabrechnung; ohne deren Kosten sind sie kein Ergebnis (#142).
   const settledCosts = (periods.find((p) => p.key === key)?.totalCents ?? 0) - separateCents !== 0
   // Ein kurzer Zeitraum nach einer Umstellung ergäbe „-50 %“, ohne dass sich etwas geändert hat (#1173)
-  const comparison = useMemo(() => (at.mismatch === null ? compareCosts(cur, prev) : withoutChange(compareCosts(cur, prev))), [cur, prev, at.mismatch])
+  // Ebenso eine umgestellte Heizperiode, dann aber nur bei den Heizkosten (#1174)
+  const comparison = useMemo(() => (at.mismatch === null
+    ? withoutHeatingChange(compareCosts(cur, prev), heatingMismatches(costItems, key, at.previous, rules, plants))
+    : withoutChange(compareCosts(cur, prev))), [cur, prev, at.mismatch, at.previous, costItems, key, rules, plants])
   const { hasCosts, hasPrevious: hasPrev, lines } = comparison
   const maxCents = Math.max(1, ...lines.map((c) => Math.max(c.currentCents, c.previousCents)))
   // Auffällige Abweichungen zum Vorjahr (nur wenn es Vorjahresdaten gibt)
@@ -153,6 +156,7 @@ export default function Uebersicht({ onNavigate, embedded = false, onCarryOver }
         {hasCosts && hasPrev && at.mismatch !== null && (
           <p className="muted">Keine Veränderung in Prozent, weil {at.previousLabel} und {label} {mismatchReason(at.mismatch)}.</p>
         )}
+        {heatingMismatchNotes(comparison).map((t) => <p className="muted" key={t}>{t}</p>)}
         {lines.length === 0 ? (
           // Leerzustand mit Knopf statt Textlink (#991, zweite Durchsicht der Einheitlichkeit)
           <EmptyState action={{ label: 'Zum Eingang', onClick: () => onNavigate('eingang') }}>
@@ -170,7 +174,7 @@ export default function Uebersicht({ onNavigate, embedded = false, onCarryOver }
               </tr>
             </thead>
             <tbody>
-              {lines.map(({ category: c, previousCents: p, currentCents: k, change, notable: warn }) => {
+              {lines.map(({ category: c, previousCents: p, currentCents: k, change, notable: warn, mismatch }) => {
                 return (
                   <tr key={c}>
                     <td>
@@ -190,7 +194,7 @@ export default function Uebersicht({ onNavigate, embedded = false, onCarryOver }
                     <td className="num muted">{hasPrev ? (p ? fmtEuro(p) : '-') : '-'}</td>
                     <td className="num">{k ? fmtEuro(k) : '-'}</td>
                     <td className="num">
-                      {warn ? <span className="badge red">{change}</span> : <span className="muted">{hasPrev ? change : ''}</span>}
+                      {warn ? <span className="badge red">{change}</span> : <span className="muted">{mismatch !== undefined ? '-' : hasPrev ? change : ''}</span>}
                     </td>
                   </tr>
                 )
