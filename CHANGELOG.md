@@ -17,6 +17,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Die CSV-Datei „Kosten je Wohnung“ hat über mehrere Objekte am Ende eine Spalte `Objekt`, nach Kostenart gruppiert eine
   Spalte `Kostenart`, sonst ist sie unverändert; gibt es mehr als ein Objekt, nennt ihr Name das Objekt
   ([#1144](https://github.com/speedone/mietfuchs/issues/1144)).
+- Stand des Mietverhältnisses drucken: ein Blatt nur zu einem Mieter mit Mietkonto, Ergebnissen der Abrechnungen, offenen
+  Forderungen samt Raten und Kaution zum heutigen Tag, etwa für den Mieter, Ihre Unterlagen oder eine Kanzlei. Beträge stehen
+  getrennt und werden nicht verrechnet; Daten anderer Mieter und Ihre Notizen stehen nicht darauf. Sie finden es im
+  Mietkonto beim Mieter, der Knopf heißt jetzt „Auszug, Stand oder Erinnerung drucken …“
+  ([#1140](https://github.com/speedone/mietfuchs/issues/1140)).
 - Mieten in einem anderen Programm: Ziehen Sie die Mieten nicht in Mietfuchs ein, setzen Sie am Objekt unter „Mieteinzug“
   ein Häkchen. Ab dem Monat nach der letzten erfassten Miete stehen die Mieten dann nicht mehr als offen da, weder im
   Mietkonto noch im Cockpit noch in einer Zahlungserinnerung, und der Kontoauszug schlägt keine Miete mehr vor. Ein

@@ -56,9 +56,9 @@ test('Karte eines Mietverhältnisses: Der Knopf steht auch an der zugeklappten K
   shell()
   // Ohne Rückstand ist die Karte zugeklappt; der Knopf steht trotzdem in ihrer Kopfzeile.
   expect(await screen.findByRole('button', { name: 'Monate und Beträge' })).toBeTruthy()
-  fireEvent.click(await screen.findByRole('button', { name: /^Auszug oder Zahlungserinnerung drucken …, Becker$/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Auszug, Stand oder Erinnerung drucken …, Becker$/ }))
   const dialog = await screen.findByRole('dialog')
-  expect(within(dialog).getByText('Auszug oder Zahlungserinnerung: Becker')).toBeTruthy()
+  expect(within(dialog).getByText('Auszug, Stand oder Erinnerung: Becker')).toBeTruthy()
   expect(within(dialog).getByLabelText('Was drucken?')).toHaveProperty('value', 'statement')
   expect(asked.some((u) => /^\/api\/rentledger\/\d{4}\/statement\/t1\?/.test(u))).toBe(true)
 })

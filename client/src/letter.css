@@ -375,10 +375,21 @@
 .rent-letter-print { display: none; }
 .rent-letter-table { margin: 0 0 var(--space-3); }
 .rent-letter-note { margin: 0 0 var(--space-3); }
+/* Stand des Mietverhältnisses (#1140): Überschrift und einleitender Satz bleiben bei ihrer Tabelle. */
+.rent-standing-section h3 { margin: var(--space-4) 0 var(--space-2); }
+.rent-standing-before { margin: 0 0 var(--space-2); break-inside: avoid; page-break-inside: avoid; break-after: avoid; page-break-after: avoid; }
+.rent-standing .letter-subject { font-weight: var(--weight-bold); white-space: pre-line; }
 @media print {
   body.print-rent-letter > #root { display: none !important; }
   body.print-rent-letter .rent-letter-print { display: block; }
   .rent-letter-table, .rent-letter-note { margin: 0 0 4.2mm; }
+  .rent-standing-section h3 { margin: 6mm 0 2mm; break-after: avoid; page-break-after: avoid; }
+  .rent-standing { font-size: 10pt; line-height: 1.35; color: var(--text); }
+  .rent-standing h3 { color: var(--text); }
+  .rent-standing :is(th, td) { font-size: inherit; }
+  .rent-standing .letter-subject { font-size: 11pt; margin: 0 0 4.2mm; }
+  .rent-standing .rent-letter-note, .rent-standing .letter-close p { margin: 0 0 2mm; }
+  .rent-standing-lines { break-inside: avoid; page-break-inside: avoid; }
   /* Zwölf Monate und die Summen sollen mit dem Briefkopf möglichst auf eine Seite: flachere Zeilen als am Bildschirm. */
   .rent-letter-table :is(th, td) { padding-block: 0.9mm; }
   /* Die Summe bleibt bei der letzten Zeile: Allein auf der Folgeseite stünde sie unter einem wiederholten Tabellenkopf. */

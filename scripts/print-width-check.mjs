@@ -426,8 +426,23 @@ function rentLetterPaperCases(views, images, base) {
   if (!view) throw new Error('Ansicht „mietkonto-erinnerung“ fehlt in print-width-views.mjs')
   const statement = views.find((v) => v.name === 'mietkonto-auszug-laufend')
   if (!statement) throw new Error('Ansicht „mietkonto-auszug-laufend“ fehlt in print-width-views.mjs')
+  const standing = views.find((v) => v.name === 'stand-mieter')
+  if (!standing) throw new Error('Ansicht „stand-mieter“ fehlt in print-width-views.mjs')
   const margins = { top: 45, right: 20, bottom: 30, left: 25 }
   return [{
+    // Der Stand des Mietverhältnisses (#1140) mit Briefpapier: Kopf wie die Abrechnung ohne Anschreiben, jede Seite in den Rändern
+    name: 'stand-mieter-briefpapier', label: 'Mietkonto, Stand des Mietverhältnisses mit Logo und Briefpapier über mehrere Seiten (Ränder je Seite)', property: 'haus', paper: true, band: { top: margins.top, bottom: margins.bottom }, noLogo: true,
+    before: async () => {
+      await putDesign(base, { logo: 'new', paper: 'new', paperNextFile: 'keep', paperNext: 'same', margins }, images)
+    },
+    after: async () => {
+      await putDesign(base, { logo: 'remove', paper: 'remove', paperNextFile: 'keep', paperNext: 'none', margins })
+    },
+    open: async (page, ids) => {
+      await standing.open(page, ids)
+      await page.waitForFunction(() => [.../** @type {any} */ (globalThis).document.images].every((img) => img.complete))
+    },
+  }, {
     name: 'mietkonto-erinnerung-briefpapier', label: 'Mietkonto, Zahlungserinnerung mit Logo und Briefpapier über mehrere Seiten (Ränder je Seite)', property: 'haus', paper: true, band: { top: margins.top, bottom: margins.bottom }, noLogo: true,
     before: async () => {
       await putDesign(base, { logo: 'new', paper: 'new', paperNextFile: 'keep', paperNext: 'same', margins }, images)

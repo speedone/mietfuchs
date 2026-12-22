@@ -1,10 +1,11 @@
-// Druckfenster des Mietkontos für ein Mietverhältnis (#696): Auszug des Jahres oder Zahlungserinnerung zur Miete. Das
+// Druckfenster des Mietkontos für ein Mietverhältnis (#696): Auszug des Jahres, Stand des Mietverhältnisses (#1140) oder
+// Zahlungserinnerung zur Miete. Das
 // Fenster holt die Zahlen beim Öffnen vom Server (`GET /api/rentledger/:year/statement/:tenancyId`) und das Briefpapier;
 // Absender und Bankverbindung (`landlord`) und die Posten aus Abrechnungen (`claims`, aus `GET /api/settlement-claims`)
 // reicht die Seite herein, die sie ohnehin geladen hat. Es rechnet nichts und speichert nichts. `value` ist die Wahl
 // samt Tag und freiem Zusatz: Wer etwas eingibt und schließt, wird gefragt (wie bei jedem Fenster).
 import { useEffect, useState } from 'react'
-import { api, errorText, fmtEuro } from '../api'
+import { api, errorText, fmtDate, fmtEuro } from '../api'
 import { DEPOSIT_SENDER_MISSING_TEXT, depositSenderMissing } from '../depositLetter'
 import { asLetterDesigns, browserLinesNote, canPagePaper, pageEdges, printDesign } from '../letterDesignView'
 import { IBAN_MISSING_TITLE } from '../letterView'
@@ -12,25 +13,28 @@ import { localToday } from '../periodForm'
 import { withProperty } from '../property'
 import { PAPER_BROWSER_NOTE } from '../rentIncreaseLetterForm'
 import { reminderQrReason, rentReminderLetter, rentStatementLetter } from '../rentLetter'
+import { tenancyStanding, tenancyStandingTitle, type StandingData } from '../tenancyStanding'
+import { tenantClaimsOf } from '../tenantClaimsView'
 import { defaultPayBy, formerAddressText, payByProblem, remindable, REMINDER_IBAN_MISSING } from '../settlementReminder'
 import type { EffectiveLandlord, EntranceUnit } from '../../../shared/landlord.ts'
-import type { Property, RentStatementView, SettlementClaim, Tenancy } from '../types'
+import type { DepositEntry, InstallmentPlanView, Property, RentStatementView, SettlementClaim, SettlementClaims, Tenancy, TenantClaims } from '../types'
 import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import Field from './Field'
 import { NoticeBox } from './Notice'
 import { RentLetterBody, RentLetterPrint, type RentLetterView } from './RentLetter'
 
-type Kind = 'statement' | 'reminder'
-const kindOptions = (year: number): { value: Kind; label: string }[] => [
+type Kind = 'statement' | 'standing' | 'reminder'
+const kindOptions = (year: number, today: string): { value: Kind; label: string }[] => [
   { value: 'statement', label: `Auszug des Mietkontos ${year}` },
+  { value: 'standing', label: `Stand des Mietverhältnisses, heute (${fmtDate(today)})` },
   { value: 'reminder', label: 'Zahlungserinnerung' },
 ]
 
 export default function RentLetterDrawer({ tenancy, year, property, unit = null, units = [], landlord, qrDefault, claims, start = 'statement', onClose }: {
-  tenancy: Pick<Tenancy, 'id' | 'tenantName' | 'correspondenceAddress' | 'letterSalutation' | 'end'>
+  tenancy: Tenancy
   year: number
-  property: Pick<Property, 'id' | 'name' | 'address'> | null
+  property: Pick<Property, 'id' | 'name' | 'address' | 'rentElsewhereFrom'> | null
   // #964: die Wohnung des Mietverhältnisses, für die Briefanschrift ohne abweichende Anschrift
   unit?: EntranceUnit | null
   // Durchsicht M1: die Einheiten des Objekts, damit ein Zimmer die Anschrift seiner Wohnung bekommt
@@ -41,7 +45,7 @@ export default function RentLetterDrawer({ tenancy, year, property, unit = null,
   // Posten aus Abrechnungen, die das Mietkonto für dieses Jahr zeigt (`claimsForYear`); der Brief nimmt die des Mieters.
   claims: readonly SettlementClaim[]
   // Vorbelegt: aus der Liste der Ausgezogenen die Erinnerung, sonst der Auszug.
-  start?: Kind
+  start?: 'statement' | 'reminder'
   onClose: () => void
 }) {
   const today = localToday()
@@ -69,22 +73,47 @@ export default function RentLetterDrawer({ tenancy, year, property, unit = null,
       .catch(() => { if (alive) setPaper(false) })
     return () => { alive = false }
   }, [year, tenancy.id, propertyId])
+  // #1140: Der Stand holt alles selbst und erst, wenn er gewählt ist, immer für heute, gleich welches Jahr die Seite zeigt.
+  // Fehlt ein Teil, druckt nichts: Ein Blatt ohne die Forderungen sähe aus, als gäbe es keine.
+  const [standing, setStanding] = useState<StandingData | null>(null)
+  const [standingError, setStandingError] = useState('')
+  const wanted = choice.kind === 'standing'
+  useEffect(() => {
+    if (!wanted) return
+    let alive = true
+    setStandingError('')
+    const get = <T,>(path: string): Promise<T> => api<T>(withProperty(path, propertyId))
+    Promise.all([
+      get<RentStatementView>(`/api/rentledger/${today.slice(0, 4)}/statement/${tenancy.id}`), get<SettlementClaims>('/api/settlement-claims'), get<TenantClaims>('/api/tenant-claims'),
+      get<InstallmentPlanView[]>('/api/installment-plans'), get<DepositEntry[]>('/api/deposit-entries'),
+    ]).then(([v, settlements, answer, plans, deposits]) => {
+      const claims = tenantClaimsOf(answer)
+      const whole = v.statement.account !== undefined && [settlements.claims, settlements.unassigned, plans, deposits].every((x) => Array.isArray(x))
+      if (claims === null || !whole) throw new Error('Die Antwort des Servers ist unvollständig. Bitte laden Sie die Seite neu.')
+      if (alive) setStanding({ view: v, settlements, claims, plans, deposits })
+    }).catch((e: unknown) => { if (alive) setStandingError(errorText(e)) })
+    return () => { alive = false }
+  }, [wanted, today, tenancy.id, propertyId])
 
   const qrReason = reminderQrReason(landlord)
   const problem = payByProblem(choice.payBy, today)
   const ownClaims = claims.filter((c) => c.tenancyId === tenancy.id)
-  const letter: RentLetterView | null = view === null ? null
+  const letter: RentLetterView | null = choice.kind === 'standing'
+    ? (standing === null ? null : { kind: 'standing', letter: tenancyStanding({ tenancy, property, unit, units, landlord, today, ...standing }) })
+    : view === null ? null
     : choice.kind === 'statement'
       ? { kind: 'statement', letter: rentStatementLetter({ tenancy, property, unit, units, landlord, view, today, claims: ownClaims }) }
       : { kind: 'reminder', letter: rentReminderLetter({ tenancy, property, unit, units, landlord, view, today, payBy: problem === null ? choice.payBy : defaultPayBy(today), extra: choice.extra, qr: choice.qr && qrReason === null }) }
-  const unitName = view?.statement.unitName ?? ''
+  const unitName = (view ?? standing?.view)?.statement.unitName ?? ''
   const former = formerAddressText(tenancy, unitName, today)
   const openClaim = ownClaims.find(remindable)
   const linesNote = browserLinesNote(pageEdges())
   const offset = view?.reminder.arrearsOffset
   const offsetSources = offset ? offset.labels.map((l) => `der ${l}`).join(' und ') : ''
   // Was den Druck verhindert, steht als Satz am Knopf.
-  const blocked = error !== '' ? 'Das Mietkonto ließ sich nicht laden.'
+  const blocked = choice.kind === 'standing'
+    ? (standingError !== '' ? 'Der Stand ließ sich nicht vollständig laden.' : standing === null ? 'Der Stand wird geladen …' : null)
+    : error !== '' ? 'Das Mietkonto ließ sich nicht laden.'
     : view === null ? 'Das Mietkonto wird geladen …'
       : choice.kind === 'statement' && view.statement.row === null ? `Im Jahr ${year} bestand dieses Mietverhältnis nicht; einen Auszug gibt es nur für Jahre mit Mietverhältnis.`
         : choice.kind === 'reminder' && view.reminder.totalCents <= 0 ? 'Aus fälligen Monaten ist nichts offen; es gibt nichts zu erinnern.'
@@ -101,23 +130,25 @@ export default function RentLetterDrawer({ tenancy, year, property, unit = null,
     setPrinting(letter)
   }
   return (
-    <Drawer open title={start === 'reminder' ? `Zahlungserinnerung an ${tenancy.tenantName}` : `Auszug oder Zahlungserinnerung: ${tenancy.tenantName}`} width={620} cancelLabel="Schließen" hint="Strg+S druckt · Esc schließt"
+    <Drawer open title={start === 'reminder' ? `Zahlungserinnerung an ${tenancy.tenantName}` : `Auszug, Stand oder Erinnerung: ${tenancy.tenantName}`} width={620} cancelLabel="Schließen" hint="Strg+S druckt · Esc schließt"
       onClose={onClose} onSubmit={print} value={choice} errors={errors}
       actions={<>
         <button className="btn" disabled={blocked !== null} aria-describedby={blocked !== null ? 'rent-letter-blocked' : undefined} onClick={print}>Drucken</button>
         {blocked !== null && <span id="rent-letter-blocked" className="muted">{blocked}</span>}
       </>}>
-      {error && <NoticeBox level="error" action={error} />}
+      {(choice.kind === 'standing' ? standingError : error) && <NoticeBox level="error" action={choice.kind === 'standing' ? standingError : error} />}
       <Field label="Was drucken?">
         <select value={choice.kind} onChange={(e) => {
-          const kind = kindOptions(year).find((o) => o.value === e.target.value)?.value
+          const kind = kindOptions(year, today).find((o) => o.value === e.target.value)?.value
           if (kind) setChoice({ ...choice, kind })
         }}>
-          {kindOptions(year).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          {kindOptions(year, today).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       </Field>
       {choice.kind === 'statement' ? (
         <p className="muted m-0">Ein Brief an diesen Mieter mit Soll, angerechneten Zahlungen und offenem Betrag je Monat, ohne die Daten anderer Mieter. Im laufenden Jahr zeigt er den Stand von heute, ein vergangenes Jahr den Stand zum 31.12. wie das Mietkonto. Nachzahlungen und Guthaben aus Abrechnungen stehen gesondert darunter.</p>
+      ) : choice.kind === 'standing' ? (
+        <p className="muted m-0">Eine Übersicht nur zu diesem Mietverhältnis: Mietkonto, Ergebnisse der Abrechnungen, offene Forderungen mit Raten und Kaution, ohne die Daten anderer Mieter. Ihre Notizen und ein vorgemerkter Einbehalt stehen nicht darauf. Beträge werden nicht miteinander verrechnet. Für einen früheren Tag gibt es das Blatt nicht, denn Forderungen, Raten und Kaution kennt Mietfuchs nur mit dem Stand von heute.</p>
       ) : (
         <>
           {view && view.reminder.totalCents > 0 && (
@@ -140,7 +171,7 @@ export default function RentLetterDrawer({ tenancy, year, property, unit = null,
           {openClaim && <p className="muted m-0">{`${openClaim.dueCents > 0 ? 'Die offene Nachzahlung' : `Der zurückzufordernde Betrag`} aus der ${openClaim.label}${openClaim.dueCents < 0 ? ' (zu viel ausgezahltes Guthaben)' : openClaim.dueCents === 0 ? ' (zu viel ausgezahlt)' : ''} steht nicht in diesem Brief; dafür gibt es „Zahlungserinnerung drucken …“ in der Karte „Nachzahlungen und Guthaben aus Abrechnungen“.`}</p>}
         </>
       )}
-      <p className="muted m-0">Der Brief zeigt den Stand von heute und wird nicht gespeichert; ein späterer Druck kann anders ausfallen.</p>
+      <p className="muted m-0">{choice.kind === 'standing' ? 'Das Blatt' : 'Der Brief'} zeigt den Stand von heute und wird nicht gespeichert; ein späterer Druck kann anders ausfallen.</p>
       {former && <NoticeBox level="warning" title="Anschrift nach dem Auszug fehlt" action={former} />}
       {paperSkipped && <NoticeBox level="info" title="Briefpapier druckt dieser Browser nicht">{PAPER_BROWSER_NOTE}</NoticeBox>}
       {linesNote && <p className="muted m-0">{linesNote}</p>}
@@ -148,7 +179,7 @@ export default function RentLetterDrawer({ tenancy, year, property, unit = null,
       {letter && blocked === null && (
         <section aria-label="Vorschau" className="field-group"><h3>Vorschau</h3><div className="letter-body"><RentLetterBody view={letter} /></div></section>
       )}
-      {printing && <RentLetterPrint title={`${printing.kind === 'statement' ? `Mietkonto ${year}` : 'Zahlungserinnerung'} ${tenancy.tenantName}`} view={printing} propertyId={propertyId} onDone={() => setPrinting(null)} />}
+      {printing && <RentLetterPrint title={printing.kind === 'standing' && standing ? tenancyStandingTitle({ tenancy, view: standing.view }) : `${printing.kind === 'statement' ? `Mietkonto ${year}` : 'Zahlungserinnerung'} ${tenancy.tenantName}`} view={printing} propertyId={propertyId} onDone={() => setPrinting(null)} />}
     </Drawer>
   )
 }

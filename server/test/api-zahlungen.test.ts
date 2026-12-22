@@ -407,6 +407,8 @@ test('Mietkonto-Auszug: Zeile wie im Mietkonto, Erinnerung aus dem laufenden Jah
     assert.equal(left.reminder.totalCents, ledger2026.carriedOnly.find((r) => r.tenancyId === gone.id)?.openCents)
     assert.equal(left.reminder.totalCents, 120000)
     assert.deepEqual(left.reminder.open.map((o) => o.month), ['2025-09', '2025-10'])
+    // #1140: auch ohne Zeile im Jahr sagt der Auszug, was das Konto führt
+    assert.deepEqual(left.statement.account, { notDemandableCents: 0, deferredCents: 0, closingBalanceCents: -120000 })
 
     const missing = await fetch(`${s.base}/api/rentledger/2026/statement/fremd`)
     assert.equal(missing.status, 404)

@@ -59,6 +59,9 @@ test('Zufallsbestände: Zeile, offene Monate und Zahlungen je Monat des Auszugs 
         assert.equal(statement.open.reduce((a, o) => a + o.openCents, 0), expected, `${at}: Summe der Monate`)
         assert.ok(statement.open.every((o) => o.openCents > 0), `${at}: nur offene Monate`)
         assert.deepEqual(statement.open.map((o) => o.month), statement.open.map((o) => o.month).sort(), `${at}: Reihenfolge`)
+        // #1140: das Konto neben dem Rückstand, auch für einen Ausgezogenen ohne Zeile
+        assert.equal(statement.account?.notDemandableCents ?? 0, row?.notDemandableCents ?? gone?.notDemandableCents ?? 0, `${at}: nicht mehr einzeln einforderbar`)
+        if (row) assert.equal(statement.account?.closingBalanceCents, row.closingBalanceCents, `${at}: Endsaldo`)
         if (expected > 0) withArrears++
         if (gone) carried++
         if (row === null) {

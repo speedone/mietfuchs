@@ -18,7 +18,7 @@ const row = (over: Partial<RentLedgerRow> = {}): RentLedgerRow => ({
   openingBalanceCents: -60000, closingBalanceCents: -700000, ...over,
 })
 const statement = (over: Partial<RentStatement> = {}): RentStatement => ({
-  year: 2026, asOf: '2026-03-20', tenancyId: 't', tenantName: 'Erika Mustermann', unitName: 'EG links', row: row(),
+  year: 2026, asOf: '2026-03-20', tenancyId: 't', tenantName: 'Erika Mustermann', unitName: 'EG links', row: row(), account: { notDemandableCents: 0, deferredCents: 0, closingBalanceCents: -700000 },
   months: [
     { month: '2026-01', sollCents: 60000, paidCents: 20000, openCents: 40000, status: 'partial', dueOn: '2026-01-05', payments: [{ date: '2026-01-05', cents: 30000, paymentId: 'z1' }, { date: '2026-01-20', cents: -10000, paymentId: 'z2' }], laterPayments: [] },
     { month: '2026-02', sollCents: 60000, paidCents: 60000, openCents: 0, status: 'paid', dueOn: '2026-02-04', payments: [{ date: '2026-02-03', cents: 60000, paymentId: 'z3' }], laterPayments: [] },

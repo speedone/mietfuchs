@@ -1303,6 +1303,10 @@ export type RentStatement = {
   // Die Summanden von `arrearsCents` (bzw. `openCents` eines Ausgezogenen) je Monat, über alle Jahre, aufsteigend.
   open: RentStatementOpenMonth[]
   openTotalCents: number
+  // #1140, „Stand des Mietverhältnisses“: was dasselbe Konto außer dem Rückstand sagt, auch ohne Zeile im Jahr (vor dem Jahr
+  // ausgezogen): nicht mehr einzeln einforderbar, laut Ratenvereinbarung gestundet, Endsaldo zum 31.12. (positiv: mehr gezahlt
+  // als Soll). `null`: kein geführtes Konto, dann ist auch „kein Rückstand“ keine Auskunft.
+  account: { notDemandableCents: number; deferredCents: number; closingBalanceCents: number } | null
 }
 // Antwort von `GET /api/rentledger/:year/statement/:tenancyId`: der Auszug des Jahres und, für die Zahlungserinnerung,
 // die offenen Monate aus der Ansicht des laufenden Jahres (nur sie zählt jede Zahlung bis heute).

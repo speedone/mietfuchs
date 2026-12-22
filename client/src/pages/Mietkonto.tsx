@@ -1034,7 +1034,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                 onToggle={() => setFold((st) => ({ ...st, [r.tenancyId]: folded ? 'open' : 'closed' }))} />
               {/* #696: nur dieser eine Mieter, als Brief; die Seite selbst druckt alle hintereinander. */}
               <button type="button" className="btn small secondary" onClick={() => setLetterFor({ tenancyId: r.tenancyId, start: 'statement' })}>
-                Auszug oder Zahlungserinnerung drucken …<span className="sr-only">{`, ${r.tenantName}`}</span>
+                Auszug, Stand oder Erinnerung drucken …<span className="sr-only">{`, ${r.tenantName}`}</span>
               </button>
             </div>
             <div id={bodyId} className={folded ? 'hidden print:block' : undefined}>

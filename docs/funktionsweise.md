@@ -425,7 +425,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Überweisungen getilgt haben, lässt es aus; wurde die Miete damals bar oder über ein anderes Konto bezahlt und nur
    nicht erfasst, nimmt das Häkchen „Auch Monate vor der ersten erfassten Zahlung anlegen“ sie mit. Ein Klick auf einen offenen Monat belegt die einzelne Zahlung
    ebenso vor; ein Klick auf einen bezahlten Monat hebt seine Zahlungen in „Zahlungseingänge“ hervor. Die Zahlungseingänge sortierst du über die Spaltenköpfe, ab zehn Zahlungen mit Suche und Filter nach Art; eine Zahlung mit ungespeicherter Änderung bleibt bei jeder Suche zu sehen.
-   „Auszug oder Zahlungserinnerung drucken …“ an der Karte eines Mieters druckt einen Brief nur an ihn,
+   „Auszug, Stand oder Erinnerung drucken …“ an der Karte eines Mieters druckt einen Brief nur an ihn,
    mit Absender, Logo und Briefpapier wie die Abrechnung: den **Auszug** des Jahres (je Monat Soll, angerechnete
    Zahlungen mit Datum und offener Betrag, darunter Nachzahlungen und Guthaben aus Abrechnungen) oder eine
    **Zahlungserinnerung** mit den offenen Monaten, ihrer Fälligkeit, der Summe, deiner Bankverbindung, einem Tag, bis
@@ -435,6 +435,12 @@ Kurzfassung steht im [README](../README.md#funktionen).
    „aus der Kaution“. Gespeichert wird nichts. Die Erinnerung bittet sachlich um Zahlung, mit einem freien Absatz von dir; sie nennt
    keine Folgen (Verzug, Zinsen, Kündigung), denn ob ein Mieter in Verzug ist, prüft Mietfuchs nicht. Mahnstufen und
    einen Versand gibt es nicht.
+   Der dritte Eintrag im selben Fenster ist der **Stand des Mietverhältnisses**: eine Übersicht nur zu diesem Mietverhältnis
+   mit Mietkonto, Ergebnissen der Abrechnungen, offenen Forderungen samt Raten und Kaution, etwa für den Mieter, deine Akte
+   oder eine Kanzlei. Er gilt immer für heute, denn Forderungen, Raten und Kaution kennt Mietfuchs nur mit dem heutigen Stand.
+   Die Beträge stehen getrennt und werden nicht miteinander verrechnet, die Kaution steht als Sicherheit da und nicht als Guthaben.
+   Daten anderer Mieter, deine Notizen und ein vorgemerkter Einbehalt fehlen. Führst du die Mieten in einem anderen Programm,
+   sagt das Blatt es an der Stelle des Mietkontos. Für einen ausgezogenen Mieter wählst du ein Jahr, in dem er noch wohnte.
    Eine erfasste Zahlung berichtigst du mit „✎ Bearbeiten“: Datum, Betrag, Notiz, Art und Monat laut Verwendungszweck lassen sich ändern, das Mietverhältnis nicht
    (falsch zugeordnet heißt löschen und neu anlegen). Ist die Zahlung einem Kontoumsatz zugeordnet, gelten Datum und
    Betrag der Bank; sie ändern sich erst, wenn du im Reiter „Kontoauszug“ die Zuordnung mit „Lösen …“ aufhebst. Eine

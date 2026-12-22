@@ -204,8 +204,8 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   eines Kontoauszugs bauen `importPreviewText`/`importDoneText` (bankView.ts) aus `summary`, nie aus dem Satz des
   Servers: eingelesen, nichts gebucht, weiter unter „Offene Umsätze“.
 - **Auszug des Mietkontos und Zahlungserinnerung zur Miete als Brief** (#696, [RentLetterDrawer.tsx](../../client/src/components/RentLetterDrawer.tsx),
-  [RentLetter.tsx](../../client/src/components/RentLetter.tsx), Text in [rentLetter.ts](../../client/src/rentLetter.ts)): „Auszug oder
-  Zahlungserinnerung drucken …“ in der Kopfzeile jeder Karte des Mietkontos (auch zugeklappt, `no-print`) und
+  [RentLetter.tsx](../../client/src/components/RentLetter.tsx), Text in [rentLetter.ts](../../client/src/rentLetter.ts)): „Auszug, Stand
+  oder Erinnerung drucken …“ in der Kopfzeile jeder Karte des Mietkontos (auch zugeklappt, `no-print`) und
   „Zahlungserinnerung drucken …“ unter „Offene Salden früherer Mietverhältnisse“ öffnen ein Druckfenster (Primärknopf
   „Drucken“) für **ein** Mietverhältnis. Es holt `RentStatementView` vom Server (server/src/CLAUDE.md,
   Mietkonto) und das Briefpapier; Absender (`effectiveLandlord`), Vorgabe des QR-Codes (`printPaymentQr`) und die Posten
@@ -224,6 +224,14 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   Erinnerung zur Miete; das Fenster nennt den Weg. Ein gesperrtes „Drucken“ nennt seinen Grund (nichts offen; kein
   Mietverhältnis im Jahr). Druckbreite: Fälle `mietkonto-auszug`, `mietkonto-auszug-laufend`, `mietkonto-erinnerung` und
   die beiden mit Briefpapier. Tests: rentLetter.test.ts, RentLetterDrawer.test.tsx, mietkontoDrucken.test.tsx.
+- **Stand des Mietverhältnisses** (#1140, [tenancyStanding.ts](../../client/src/tenancyStanding.ts)): dritter Eintrag in „Was
+  drucken?“ desselben Fensters, kein Teil des Auszugs, denn der zeigt ein Jahr (ein vergangenes zum 31.12.), Posten,
+  Forderungen, Raten und Kaution gibt es aber nur mit dem Stand von heute. Das Fenster lädt die fünf Antworten erst bei der Wahl
+  und druckt nur, wenn alle da sind; gefiltert wird nach `tenancyId` im Modul. Ohne Anrede, Bitte und Unterschrift (weder
+  Mahnung noch Anerkenntnis), ohne Gesamtsumme (keine Aufrechnung, § 388 BGB); ein Guthaben steht in voller Höhe, auch wenn
+  die Seite es mit dem Rückstand ausgleicht. Notizen und `depositHoldCents` stehen nie darauf. `RentStatement.account` trägt, was
+  das Konto außer dem Rückstand sagt, auch ohne Zeile im Jahr; `null` heißt kein geführtes Konto. Kopf und Hülle wie die Abrechnung
+  ohne Anschreiben (`StatementHead`, `PrintPages` mit Fußvermerk). Druckbreite: `stand-mieter`, `stand-mieter-briefpapier`.
 - **Gespeichert wird über `useSaving`** ([useSaving.ts](../../client/src/useSaving.ts)): `run(save)` lässt einen
   zweiten Aufruf fallen, `busy` sperrt im Drawer alle Wege zum Schließen und Strg+S.
 - **Ein Formular, das einen Datensatz ganz schickt, schickt den Stand mit, den es zeigt** ([staleRecord.ts](../../client/src/staleRecord.ts),
@@ -486,8 +494,8 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   die eine Aktion dort statt im Kopf. „✎ anpassen“ an der Vorauszahlung der Abrechnung ist eine Aktion an einem Feld und
   heißt so, weil Rechentexte und eingefrorene Stände sie nennen. Versand heißt überall „Als versendet markieren“.
   Dateien in den Eingang heißen überall „Dateien ablegen …“, der Sprung vom Beleg zur Position „Position öffnen“, das
-  Lösen „Zuordnung lösen“; ein Fenster heißt wie sein Knopf (Druck des Mietkontos je nach Einstieg „Auszug oder
-  Zahlungserinnerung: …“ bzw. „Zahlungserinnerung an …“). Sprünge zum Versand heißen wie der Knopf („Als versendet markieren“), Fenster einer Aktion aus „Mehr“ tragen ihren Namen
+  Lösen „Zuordnung lösen“; ein Fenster heißt wie sein Knopf (Druck des Mietkontos je nach Einstieg „Auszug, Stand oder
+  Erinnerung: …“ bzw. „Zahlungserinnerung an …“). Sprünge zum Versand heißen wie der Knopf („Als versendet markieren“), Fenster einer Aktion aus „Mehr“ tragen ihren Namen
   („Kaution führen: …“). S48 prüft auch Template-Literale: Ein `aria-label`, das nur ein Gattungswort einsetzt, nennt
   keinen Datensatz. Texte zitieren keine Knöpfe von vor #991 (RETIRED in ui-labels.test.ts: „Ändern“, „Entfernen …“). **Einzige bewusste Doppelung**: „Mieterhöhung“ an der
   Kaltmiete (#793, nur solange sie möglich ist) und im Menü „Mehr“ der Zeile, das nach dem Auszug den Grund nennt.

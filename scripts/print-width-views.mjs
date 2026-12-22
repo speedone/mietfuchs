@@ -370,8 +370,8 @@ export const PRINT_VIEWS = [
       await chooseProperty(page, ids.haus, 'Lindenweg 12')
       await navigate(page, 'Mietkonto')
       const card = await shown(page.locator('section.card', { has: page.locator('h2', { hasText: 'Anna Becker' }) }), 'Karte „Anna Becker“')
-      await clickButton(card, 'Auszug oder Zahlungserinnerung drucken', 'Knopf „Auszug oder Zahlungserinnerung drucken …“')
-      const window = await drawer(page, 'Auszug oder Zahlungserinnerung: Anna Becker')
+      await clickButton(card, 'Auszug, Stand oder Erinnerung drucken', 'Knopf „Auszug, Stand oder Erinnerung drucken …“')
+      const window = await drawer(page, 'Auszug, Stand oder Erinnerung: Anna Becker')
       await clickButton(window, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
       await untilPrinted(page, 'Auszug des Mietkontos')
       await attached(page.locator('.rent-letter-print .letter'), 'Brief des Mietkontos im Dokument')
@@ -394,8 +394,8 @@ export const PRINT_VIEWS = [
       await page.waitForLoadState('networkidle')
       await navigate(page, 'Mietkonto')
       const card = await shown(page.locator('section.card', { has: page.locator('h2', { hasText: 'Anna Becker' }) }), 'Karte „Anna Becker“')
-      await clickButton(card, 'Auszug oder Zahlungserinnerung drucken', 'Knopf „Auszug oder Zahlungserinnerung drucken …“')
-      const window = await drawer(page, 'Auszug oder Zahlungserinnerung: Anna Becker')
+      await clickButton(card, 'Auszug, Stand oder Erinnerung drucken', 'Knopf „Auszug, Stand oder Erinnerung drucken …“')
+      const window = await drawer(page, 'Auszug, Stand oder Erinnerung: Anna Becker')
       await clickButton(window, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
       await untilPrinted(page, 'Auszug des Mietkontos')
       await attached(page.locator('.rent-letter-print .letter'), 'Brief des Mietkontos im Dokument')
@@ -412,8 +412,8 @@ export const PRINT_VIEWS = [
       await chooseProperty(page, ids.haus, 'Lindenweg 12')
       await navigate(page, 'Mietkonto')
       const card = await shown(page.locator('section.card', { has: page.locator('h2', { hasText: 'Anna Becker' }) }), 'Karte „Anna Becker“')
-      await clickButton(card, 'Auszug oder Zahlungserinnerung drucken', 'Knopf „Auszug oder Zahlungserinnerung drucken …“')
-      const window = await drawer(page, 'Auszug oder Zahlungserinnerung: Anna Becker')
+      await clickButton(card, 'Auszug, Stand oder Erinnerung drucken', 'Knopf „Auszug, Stand oder Erinnerung drucken …“')
+      const window = await drawer(page, 'Auszug, Stand oder Erinnerung: Anna Becker')
       await window.getByLabel('Was drucken?').selectOption('reminder')
       // Erst wenn Mietkonto und Einstellungen geladen sind, ist der Schalter des QR-Codes entschieden.
       await shown(window.getByText(/Offen aus fälligen Monaten:/), 'Summe der Erinnerung im Fenster')
@@ -424,6 +424,53 @@ export const PRINT_VIEWS = [
       await clickButton(window, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
       await untilPrinted(page, 'Zahlungserinnerung')
       await attached(page.locator('.rent-letter-print .letter'), 'Brief der Zahlungserinnerung im Dokument')
+    },
+  },
+  {
+    name: 'stand-mieter',
+    label: 'Mietkonto, Stand des Mietverhältnisses über mehrere Seiten (#1140)',
+    // Alles, was das Blatt zeigen kann, in Millionenhöhe und mit dem langen Wort in Mieter, Wohnung, Forderung und
+    // Fußzeile: viele offene Monate, Nachzahlung, zwei Forderungen (eine in 24 Raten), Kaution mit Verrechnung. Der
+    // Nachbar hat auch Daten; von ihm steht nichts auf dem Blatt.
+    async setup(api, ids, stock) {
+      const now = new Date().getFullYear()
+      const house = await createHouse(api, {
+        name: 'Standweg 5', address: 'Standweg 5, 12345 Musterstadt', flats: [
+          { name: `Wohnung ${LONG_WORD}`, areaM2: 70, floor: 'EG', tenant: `Familie ${LONG_WORD}`, start: `${stock.YEAR}-01-01`, prepay: 20000, rent: 1170000 },
+          { name: 'OG', areaM2: 60, floor: 'OG', tenant: 'Nora Nachbarin', start: `${stock.YEAR}-01-01`, prepay: 15000, rent: 90000 },
+        ],
+      })
+      await api.post(`/api/costItems${house.q}`, { year: stock.YEAR, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 199000000, key: 'area' })
+      await api.post(`/api/settlement/${stock.YEAR}/close${house.q}`, {})
+      await api.put(`/api/settlement/${stock.YEAR}/close${house.q}`, { sentAt: `${stock.YEAR}-12-31` })
+      for (const { tenancy } of house.flats) {
+        await api.put(`/api/tenancies/${tenancy.id}${house.q}`, { depositCents: 351000000, depositForm: 'account' })
+        await api.post(`/api/payments${house.q}`, { tenancyId: tenancy.id, date: `${stock.YEAR}-01-03`, amountCents: 1190000, kind: 'rent', note: null })
+        for (const [i, reason] of [`Brandfleck ${LONG_WORD}`, 'Haustürschlüssel verloren'].entries()) {
+          await api.post(`/api/tenant-claims${house.q}`, { tenancyId: tenancy.id, kind: i === 0 ? 'damage' : 'key', date: `${now}-01-15`, amountCents: 123456700, reason, note: 'Interner Vermerk' })
+        }
+        await api.post(`/api/deposit-entries${house.q}`, { tenancyId: tenancy.id, date: `${stock.YEAR}-01-05`, kind: 'received', amountCents: 351000000, note: 'Interner Vermerk' })
+        await api.post(`/api/deposit-entries${house.q}`, { tenancyId: tenancy.id, date: `${stock.YEAR}-12-31`, kind: 'interest', amountCents: 1234567 })
+        const { claims } = await api.get(`/api/tenant-claims${house.q}`)
+        const claim = claims.find((c) => c.tenancyId === tenancy.id && c.kind === 'damage')
+        const today = new Date().toISOString().slice(0, 10)
+        const rates = Array.from({ length: 24 }, (_, i) => ({ dueOn: `${now + 1 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}-01`, cents: i === 23 ? 123456700 - 23 * 5000000 : 5000000 }))
+        await api.post(`/api/installment-plans${house.q}`, { tenancyId: tenancy.id, subject: 'claim', designation: claim.designation, agreedOn: today, rates })
+      }
+      ids.stand = house.id
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.stand, 'Standweg 5')
+      await navigate(page, 'Mietkonto')
+      const card = await shown(page.locator('section.card', { has: page.locator('h2', { hasText: `Familie ${LONG_WORD}` }) }), 'Karte des Mieters')
+      await clickButton(card, 'Auszug, Stand oder Erinnerung drucken', 'Knopf „Auszug, Stand oder Erinnerung drucken …“')
+      const window = await drawer(page, `Auszug, Stand oder Erinnerung: Familie ${LONG_WORD}`)
+      await window.getByLabel('Was drucken?').selectOption('standing')
+      await shown(window.getByRole('region', { name: 'Vorschau' }), 'Vorschau des Stands')
+      await clickButton(window, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await untilPrinted(page, 'Stand des Mietverhältnisses')
+      await attached(page.locator('.rent-letter-print .print-pages'), 'Stand des Mietverhältnisses im Dokument')
+      if ((await page.locator('.rent-letter-print').textContent() ?? '').match(/Nachbarin|Interner Vermerk/)) throw new Error('Auf dem Stand steht etwas von einem anderen Mieter oder ein interner Vermerk')
     },
   },
   {

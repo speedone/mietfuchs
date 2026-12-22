@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { periodKey } from '../../../shared/period.ts'
 import type { EffectiveLandlord } from '../../../shared/landlord.ts'
-import type { RentLedgerRow, RentStatementView, SettlementClaim } from '../types'
+import type { RentLedgerRow, RentStatementView, SettlementClaim, Tenancy } from '../types'
 import { defaultPayBy } from '../settlementReminder'
 import { localToday } from '../periodForm'
 import { UIProvider } from './feedback'
@@ -26,11 +26,11 @@ const view = (totalCents = 123456): RentStatementView => ({
   statement: {
     year: YEAR, asOf: localToday(), tenancyId: 't1', tenantName: 'Erika Mustermann', unitName: 'EG links', row: ROW,
     months: [{ month: `${YEAR}-01`, sollCents: 60000, paidCents: 60000, openCents: 0, status: 'paid', dueOn: `${YEAR}-01-05`, payments: [{ date: `${YEAR}-01-03`, cents: 60000, paymentId: 'p1' }], laterPayments: [] }],
-    open: [], openTotalCents: totalCents,
+    open: [], openTotalCents: totalCents, account: { notDemandableCents: 0, deferredCents: 0, closingBalanceCents: -660000 },
   },
   reminder: { asOf: localToday(), totalCents, open: totalCents > 0 ? [{ month: `${YEAR}-02`, dueOn: `${YEAR}-02-04`, openCents: 60000 }, { month: `${YEAR}-03`, dueOn: `${YEAR}-03-04`, openCents: 63456 }] : [] },
 })
-const TENANCY = { id: 't1', tenantName: 'Erika Mustermann', end: null }
+const TENANCY: Tenancy = { id: 't1', unitId: 'u1', tenantName: 'Erika Mustermann', persons: 1, personHistory: [], start: '2020-01-01', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [] }
 const PROPERTY = { id: 'objekt-1', name: 'Haus Birke', address: 'Lindenweg 12, 12345 Musterstadt' }
 const LANDLORD: EffectiveLandlord = { landlordName: 'Petra Vermieterin', iban: 'DE02120300000000202051', paymentDeadlineDays: 30, landlordAddress: 'Gartenweg 3, 54321 Beispielstadt', landlordContact: '' }
 const CLAIM: SettlementClaim = {
@@ -40,14 +40,18 @@ const CLAIM: SettlementClaim = {
 }
 let statement: RentStatementView
 let asked: string[]
+// Antworten für den Stand (#1140); fehlt eine, antwortet der Server mit einem Fehler
+let parts: Record<string, unknown>
 
 beforeEach(() => {
   statement = view()
   asked = []
+  parts = { '/api/settlement-claims': { claims: [CLAIM, { ...CLAIM, tenancyId: 't2', tenantName: 'Fremder Nachbar', label: 'Fremdabrechnung' }], unassigned: [], staleDesignations: [] }, '/api/tenant-claims': { claims: [], stale: [] }, '/api/installment-plans': [], '/api/deposit-entries': [] }
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     asked.push(`${init?.method ?? 'GET'} ${url}`)
     const path = url.split('?')[0] ?? url
     const body = path.startsWith('/api/rentledger/') ? statement : path === '/api/letter-design' ? { global: { logo: null, paper: null }, own: null } : {}
+    if (/claims$|plans$|entries$/.test(path)) return parts[path] === undefined ? new Response(JSON.stringify({ error: 'kaputt' }), { status: 500 }) : new Response(JSON.stringify(parts[path]), { status: 200, headers: { 'content-type': 'application/json' } })
     return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
   })
   vi.stubGlobal('print', () => {})
@@ -58,7 +62,6 @@ afterEach(() => {
   document.body.classList.remove('print-rent-letter')
 })
 
-type Tenancy = { id: string; tenantName: string; end: string | null; correspondenceAddress?: string }
 const open = (start: 'statement' | 'reminder' = 'reminder', tenancy: Tenancy = TENANCY, over: { landlord?: EffectiveLandlord; claims?: SettlementClaim[] } = {}) =>
   render(<UIProvider><RentLetterDrawer tenancy={tenancy} year={YEAR} property={PROPERTY} landlord={over.landlord ?? LANDLORD} qrDefault={false} claims={over.claims ?? []} start={start} onClose={() => {}} /></UIProvider>)
 const sheet = () => document.querySelector('.rent-letter-print') ?? expect.fail('kein Blatt im Dokument')
@@ -215,4 +218,39 @@ test('mit Briefpapier steht der Brief im Rahmen mit den Rändern je Seite, ohne 
   cleanup()
   const plain = render(<RentLetterSheet view={{ kind: 'reminder', letter: LETTER() }} design={{ logo: null, paper: null, follow: null, margins: null, ready: true, failed: [] }} />)
   expect(plain.container.querySelector('.print-pages-frame, .print-pages, .letter-paged')).toBeNull()
+})
+
+// #1140: Stand des Mietverhältnisses, immer für heute, auch wenn die Seite ein anderes Jahr zeigt
+const openStanding = async (year = YEAR) => {
+  render(<UIProvider><RentLetterDrawer tenancy={TENANCY} year={year} property={PROPERTY} landlord={LANDLORD} qrDefault={false} claims={[]} onClose={() => {}} /></UIProvider>)
+  const dialog = await screen.findByRole('dialog')
+  expect(asked.some((a) => a.includes('/api/deposit-entries'))).toBe(false)
+  fireEvent.change(within(dialog).getByLabelText('Was drucken?'), { target: { value: 'standing' } })
+  return dialog
+}
+
+test('Stand: druckt ohne Anrede und Gruß, mit Fußzeile auf jeder Seite, eigenem Dateinamen und ohne fremde Mieter', async () => {
+  const dialog = await openStanding(YEAR - 1)
+  await within(dialog).findByText(/Vorschau/)
+  expect(asked).toContain(`GET /api/rentledger/${YEAR}/statement/t1?property=objekt-1`)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Drucken' }))
+  await waitFor(() => expect(document.body.classList.contains('print-rent-letter')).toBe(true))
+  const today = localToday().split('-').reverse().join('.')
+  const text = flat(sheet().textContent)
+  expect(text).toContain(`Stand des Mietverhältnisses zum ${today}`)
+  expect(text).toContain('Rückstand aus fälligen Monaten1.234,56 €')
+  expect(text).toContain('200,00 € offen')
+  expect(text).not.toMatch(/Fremd|Sehr geehrte|Mit freundlichen/)
+  expect(sheet().querySelector('tfoot')?.textContent).toBe(`Erika Mustermann, EG links, Lindenweg 12, 12345 Musterstadt, Stand ${today}`)
+  await waitFor(() => expect(document.title).toBe(`Stand Mietverhältnis Erika Mustermann ${today}`))
+  expect(asked.every((a) => a.startsWith('GET '))).toBe(true)
+})
+
+test('Stand: Fehlt ein Teil, ist „Drucken“ gesperrt und sagt es; der Auszug druckt weiter', async () => {
+  delete parts['/api/deposit-entries']
+  const dialog = await openStanding()
+  expect(await within(dialog).findByText('Der Stand ließ sich nicht vollständig laden.')).toBeTruthy()
+  expect(within(dialog).getByRole('button', { name: 'Drucken' })).toHaveProperty('disabled', true)
+  fireEvent.change(within(dialog).getByLabelText('Was drucken?'), { target: { value: 'statement' } })
+  expect(within(dialog).getByRole('button', { name: 'Drucken' })).toHaveProperty('disabled', false)
 })
