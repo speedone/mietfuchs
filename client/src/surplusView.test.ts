@@ -1,10 +1,14 @@
-// „Überschuss je Objekt über die Jahre“ (#1100): Auswahl der Zeilen, Veränderung zum Vorjahr, Texte, Diagramm und Pfade.
+// „Überschuss je Objekt über die Jahre“ (#1100): Auswahl der Zeilen, Veränderung zum Vorjahr, Texte,
+// Diagramm, Jahre, Gruppen, Blatt und Datei.
 // Die Zahlen selbst kommen vom Server (Gleichheit mit der Steuer in server/test/api-steuer-gesamt.test.ts).
 import { expect, test } from 'vitest'
-import { changeOf, percentText, surplusRows, type SurplusYears } from '../../shared/surplusYears.ts'
-import { signedEuro, surplusChartOf, surplusCsvPath, surplusHead, surplusViewRows, yearsText } from './surplusView'
+import { addSurplus, changeOf, percentText, surplusRows, type SurplusProperty, type SurplusSums, type SurplusYears } from '../../shared/surplusYears.ts'
+import { surplusCsv } from '../../shared/surplusCsv.ts'
+import { silentText, signedEuro, surplusChartOf, surplusChosen, surplusFileBlocks, surplusPrint, surplusView } from './surplusView'
 
 // fmtEuro setzt ein geschütztes Leerzeichen vor €
+const ALL = (): readonly SurplusProperty[] => DATA.properties
+const one = (id: string): SurplusProperty[] => DATA.properties.filter((p) => p.propertyId === id)
 const plain = (t: string) => t.replace(/\u00a0/g, ' ')
 const sums = (income: number, deductible: number) => ({ incomeCents: income, deductibleCents: deductible, surplusCents: income - deductible })
 const DATA: SurplusYears = {
@@ -39,36 +43,63 @@ test('Veränderung: Betrag immer, Prozent nur bei einem Vorjahr ungleich 0, bezo
 })
 
 test('ein Objekt: seine Jahre; Veränderung nur gegen ein gezeigtes Vorjahr, nicht über eine Lücke oder einen Fehler', () => {
-  const rows = surplusRows(DATA, { kind: 'property', propertyId: 'p1' })
+  const rows = surplusRows(one('p1'))
   expect(rows.map((r) => r.year)).toEqual([2021, 2022, 2023, 2024, 2026])
   expect(rows.map((r) => (r.ok ? r.change : 'Fehler'))).toEqual([null, { cents: 50_000, percentTenths: 100 }, 'Fehler', null, null])
-  expect(surplusRows(DATA, { kind: 'property', propertyId: 'fehlt' })).toEqual([])
+  expect(surplusRows([])).toEqual([])
 })
 
-test('alle Objekte: die Summen, mit den Objekten, die darin fehlen', () => {
-  const rows = surplusViewRows(DATA, { kind: 'all' })
-  expect(rows.map((r) => [r.year, plain(r.changeAmount), r.changePercent, r.note])).toEqual([
-    [2021, '', '', ''],
-    [2022, '+500,00 €', '+10,0 %', ''],
-    [2023, '-4.500,00 €', '-81,8 %', 'Ohne Haus Eins: dort nicht berechnet.'],
+test('mehrere Objekte: die Summen wie `totals`; fehlt eins, nennt die Zeile es und hat keine Veränderung, auch nicht im Jahr danach', () => {
+  const rows = surplusView(ALL(), null, false).rows
+  expect(rows.map((r) => [r.year, r.ok && r.sums.surplusCents, plain(r.changeAmount), r.changePercent, r.note])).toEqual([
+    [2021, 500_000, '', '', ''],
+    [2022, 550_000, '+500,00 €', '+10,0 %', ''],
+    [2023, 100_000, '', '', 'Ohne Haus Eins: dort nicht berechnet.'],
+    [2024, 500_000, '', '', ''],
+    [2026, -50_000, '', '', ''],
   ])
+  for (const t of DATA.totals) expect(rows.find((r) => r.year === t.year)).toMatchObject({ sums: t.sums, failed: t.failed })
 })
 
-test('Texte: Fehlerzeile mit Grund, Vorzeichen am Betrag, Jahre und Kopf des Blatts', () => {
-  const rows = surplusViewRows(DATA, { kind: 'property', propertyId: 'p1' })
-  expect(rows[2]).toMatchObject({ ok: false, changeAmount: '', changePercent: '', note: 'Nicht berechnet: Teilbetrag abgeflossen.' })
+test('ein Jahr, in dem sich kein gewähltes Objekt rechnen ließ: der Grund statt 0,00', () => {
+  const failed: SurplusProperty = { propertyId: 'x', name: 'Haus Drei', cells: [{ year: 2023, ok: false, error: 'Datum fehlt.' }] }
+  const rows = surplusView([...one('p1'), failed], { from: 2023, to: 2023 }, false).rows
+  expect(rows).toEqual([expect.objectContaining({ year: 2023, ok: false, note: 'Nicht berechnet: Haus Eins: Teilbetrag abgeflossen. Haus Drei: Datum fehlt.' })])
+  const print = surplusPrint(surplusView([...one('p1'), failed], { from: 2023, to: 2023 }, false), '2 Objekte', null, [])
+  expect(print.sections?.[0]?.groups[0]?.rows[0]?.slice(0, 5)).toEqual(['2023', '-', '-', '-', '-'])
+})
+
+test('gewählte Jahre: Das erste gezeigte behält seine Veränderung zum Jahr davor', () => {
+  const v = surplusView(one('p1'), { from: 2022, to: 2024 }, false)
+  expect(v.rows.map((r) => r.year)).toEqual([2022, 2023, 2024])
+  expect(plain(v.rows[0]?.changeAmount ?? '')).toBe('+500,00 €')
+  expect(v.years).toBe('2022 bis 2024')
+  expect(surplusView(one('p1'), { from: 2025, to: 2025 }, false)).toMatchObject({ rows: [], years: '' })
+})
+
+test('nach Objekt: Summe je Objekt über die gezeigten Jahre ergibt die Gesamtsumme; ein Jahr mit Fehler und ein Objekt ohne Zahlen sind genannt', () => {
+  const quiet: SurplusProperty = { propertyId: 'q', name: 'Garagen', cells: [] }
+  const v = surplusView([...ALL(), quiet], { from: 2022, to: 2023 }, true)
+  expect(v.blocks.map((b) => [b.name, b.rows.map((r) => r.year)])).toEqual([['Haus Eins', [2022, 2023]], ['Wohnung', [2022, 2023]]])
+  expect(v.perProperty.map((p) => [p.name, p.sums?.surplusCents, p.note])).toEqual([['Haus Eins', 550_000, 'Ohne 2023: nicht berechnet.'], ['Wohnung', 100_000, '']])
+  expect(v.total).toMatchObject({ name: 'Summe über 2 Objekte', sums: sums(760_000, 110_000), note: 'Ohne Haus Eins 2023: dort nicht berechnet.' })
+  expect(silentText(v, { from: 2022, to: 2023 })).toBe('Ohne Einnahmen und Werbungskosten 2022 bis 2023: Garagen.')
+  // Ohne Gruppen keine Übersicht, das stille Objekt bleibt genannt
+  expect(surplusView([...ALL(), quiet], null, false)).toMatchObject({ blocks: [], total: null, silent: ['Garagen'] })
+})
+
+test('eine weitere wahlfreie Zahl der Antwort geht in jeder Summe auf (#1119), 0 bleibt weg', () => {
+  const extra = (cents: number) => ({ ...sums(100, 0), arrearsClaimVatCents: cents }) as SurplusSums
+  expect(addSurplus([extra(19), sums(1, 0), extra(1)])).toEqual({ ...sums(201, 0), arrearsClaimVatCents: 20 })
+  expect(addSurplus([{ ...sums(1, 0), rentElsewhereCents: 0 }])).toEqual(sums(1, 0))
+})
+
+test('Texte: Vorzeichen am Betrag', () => {
   expect([signedEuro(100), signedEuro(-100), signedEuro(0)].map(plain)).toEqual(['+1,00 €', '-1,00 €', '0,00 €'])
-  expect(yearsText(rows)).toBe('2021 bis 2026')
-  expect(yearsText(rows.slice(0, 1))).toBe('2021')
-  expect(yearsText([])).toBe('')
-  expect(surplusHead(DATA, { kind: 'property', propertyId: 'p1' }, rows, '2026-12-21')).toEqual([
-    { label: 'Objekt', value: 'Haus Eins' }, { label: 'Jahre', value: '2021 bis 2026' }, { label: 'Stand', value: '21.12.2026' },
-  ])
-  expect(surplusHead(DATA, { kind: 'all' }, rows, '2026-12-21')[0]).toEqual({ label: 'Objekte', value: 'Alle Objekte' })
 })
 
 test('Diagramm: Jahre mit Zahlen, drei Reihen; ein Jahr mit Fehler fehlt darin', () => {
-  const chart = surplusChartOf(surplusRows(DATA, { kind: 'property', propertyId: 'p1' }))
+  const chart = surplusChartOf(surplusRows(one('p1')))
   expect(chart.categories).toEqual(['2021', '2022', '2024', '2026'])
   expect(chart.series.map((s) => [s.label, s.values])).toEqual([
     ['Einnahmen', [600_000, 660_000, 660_000, 0]],
@@ -77,7 +108,21 @@ test('Diagramm: Jahre mit Zahlen, drei Reihen; ein Jahr mit Fehler fehlt darin',
   ])
 })
 
-test('CSV: ein Objekt mit ?property=, alle ohne', () => {
-  expect(surplusCsvPath({ kind: 'property', propertyId: 'p 1' })).toBe('/api/tax/overview/years?format=csv&scope=property&property=p%201')
-  expect(surplusCsvPath({ kind: 'all' })).toBe('/api/tax/overview/years?format=csv&scope=all')
+test('Blatt und Datei: jede Tabelle nennt im wiederholten Kopf Objekt, Bericht und Jahre; die Datei hat gruppiert keine Summenzeile', () => {
+  const v = surplusView(ALL(), null, true)
+  const sheet = surplusPrint(v, 'Alle Objekte', null, [])
+  expect(sheet.sections?.map((s) => [s.title, s.headed])).toEqual([
+    ['Alle Objekte · Überschuss nach Anlage V je Kalenderjahr · 2021 bis 2026', true],
+    ['Summe je Objekt · 2021 bis 2026', true],
+    ['Haus Eins · Überschuss nach Anlage V je Kalenderjahr · 2021 bis 2026', true],
+    ['Wohnung · Überschuss nach Anlage V je Kalenderjahr · 2021 bis 2026', true],
+  ])
+  const names = (blocks: Parameters<typeof surplusCsv>[0]) => surplusCsv(blocks).trimEnd().split('\r\n').slice(1).map((l) => l.split(';').slice(0, 2).join(' '))
+  expect(names(surplusFileBlocks(v, 'Alle Objekte'))).toEqual(['2021 Haus Eins', '2022 Haus Eins', '2023 Haus Eins', '2024 Haus Eins', '2026 Haus Eins', '2022 Wohnung', '2023 Wohnung'])
+  expect(names(surplusFileBlocks(surplusView(ALL(), { from: 2022, to: 2022 }, false), 'Alle Objekte'))).toEqual(['2022 Alle Objekte'])
+})
+
+test('ohne gewähltes Objekt alle, sonst die gewählten in ihrer Reihenfolge', () => {
+  expect(surplusChosen(DATA, [], true)).toEqual(DATA.properties)
+  expect(surplusChosen(DATA, [{ id: 'p2' }, { id: 'weg' }], false).map((p) => p.name)).toEqual(['Wohnung'])
 })

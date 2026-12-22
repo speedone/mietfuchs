@@ -563,10 +563,11 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Ein Bericht ist, was du nur liest, druckst oder als Datei speicherst (Kosten je Wohnung, Ergebnis je Mieter,
    Belegung, Müllmeldung, Leerstand, die Verläufe über die Jahre); jede Kachel sagt in einem Satz, was er zeigt, und
    „Ansehen“ öffnet ihn in der Seite, „← Alle Berichte“ führt zurück ([#1128](https://github.com/speedone/mietfuchs/issues/1128)).
-   „Kosten je Wohnung“, „Ergebnis je Mieter“, „Leerstand und Mietausfall“, „Belegung“ und „Müllmeldung“ haben oben eine
+   „Kosten je Wohnung“, „Ergebnis je Mieter“, „Leerstand und Mietausfall“, „Belegung“, „Müllmeldung“, „Überschuss je Objekt über die
+   Jahre“ und „Instandhaltung je Objekt“ haben oben eine
    gemeinsame Leiste
    ([#1144](https://github.com/speedone/mietfuchs/issues/1144)): Bei mehreren Objekten wählst du eines, mehrere oder alle,
-   dazu das Jahr, je nach Bericht Filter (Nutzungsart, Wohnfläche, Kostenart, Betriebskosten oder Erhaltung, nur freie,
+   dazu das Jahr (in den beiden Berichten über mehrere Jahre alle, die letzten fünf, eins oder „Von … bis …“), je nach Bericht Filter (Nutzungsart, Wohnfläche, Kostenart, Betriebskosten oder Erhaltung, nur freie,
    Guthaben oder Nachzahlung, Stand der Abrechnung) und „Gruppieren nach“.
    „Drucken“ und „Als CSV“ nehmen genau das mit. Mit einem Haus unter zehn Einheiten bleiben Jahr, Drucken und CSV,
    in „Ergebnis je Mieter“ dazu „Filter“, sobald es Guthaben und Nachzahlungen gibt. Was

@@ -6,8 +6,9 @@ export type PrintColumn = { label: string; num?: true; wraps?: true }
 export type PrintRows = readonly (readonly string[])[]
 // Ein Teil mit eigener Überschrift, darin Gruppen mit Kopfzeile (`head`, null: ohne). Berichte (#1144): `columns` eigene
 // Spalten dieses Teils statt der des Blatts, `foot` eine Summenzeile unter der Gruppe, je Spalte eine Zelle; `notes` Sätze
-// unter der Tabelle; `ownPage`: beginnt auf einer neuen Seite und nennt seinen Titel im Tabellenkopf, der sich je Seite wiederholt.
-export type PrintSection = { title: string | null; ownPage?: true; notes?: readonly string[]; columns?: readonly PrintColumn[]; groups: readonly { head: string | null; rows: PrintRows; foot?: readonly string[] }[] }
+// unter der Tabelle; `headed`: Der Titel steht im Tabellenkopf, der sich je Seite wiederholt, statt darüber (Tabellen, die über eine
+// Seite reichen können); `ownPage`: beginnt dazu auf einer neuen Seite.
+export type PrintSection = { title: string | null; ownPage?: true; headed?: true; notes?: readonly string[]; columns?: readonly PrintColumn[]; groups: readonly { head: string | null; rows: PrintRows; foot?: readonly string[] }[] }
 export type PrintList = {
   title: string
   facts: readonly { label: string; value: string }[]
@@ -22,6 +23,7 @@ export type PrintList = {
 }
 
 export const printSections = (list: PrintList): readonly PrintSection[] => list.sections ?? [{ title: null, groups: [{ head: null, rows: list.rows }] }]
+export const isHeaded = (s: PrintSection): boolean => s.title !== null && (s.ownPage === true || s.headed === true)
 export const isPrintListEmpty = (list: PrintList): boolean => printSections(list).every((s) => s.groups.every((g) => g.rows.length === 0))
 // Ab so vielen Spalten die kleinere Schrift, sonst schiebt sich A4 quer zu
 const DENSE_FROM = 9

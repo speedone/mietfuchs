@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Bericht „Instandhaltung je Objekt“ (#1110): aus der Kachel unter „Was kostet mein Haus?“ geöffnet, lädt das Fenster
 // die Zahlen des Servers für das gewählte Objekt, zeigt Diagramm, die Tabellen je Jahr und je Einheit, das Mittel ohne
-// Empfehlung und die Arbeiten; druckt ein Blatt und holt die CSV.
+// Empfehlung und die Arbeiten; druckt ein Blatt und speichert die CSV. Seit #1144 über mehrere Objekte und Jahre, mit Filter.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { Property, Tenancy, Unit } from '../types'
@@ -33,30 +33,34 @@ const HISTORY: MaintenanceHistory = {
 
 let calls: string[] = []
 let history: MaintenanceHistory = HISTORY
+let properties: Property[] = [PROPERTY]
+let saved: { blob: Blob; name: string }[] = []
 beforeEach(() => {
   calls = []
+  saved = []
+  properties = [PROPERTY]
   history = HISTORY
   vi.stubGlobal('print', vi.fn())
   vi.stubGlobal('fetch', async (url: string) => {
     calls.push(String(url))
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
     const u = new URL(String(url), 'http://x')
-    if (u.pathname === '/api/properties') return json([PROPERTY])
-    if (u.pathname === '/api/maintenance-history' && u.searchParams.get('format') === 'csv') {
-      return new Response('\ufeffJahr', { status: 200, headers: { 'content-type': 'text/csv', 'content-disposition': 'attachment; filename="Instandhaltung Lindenweg.csv"' } })
-    }
-    if (u.pathname === '/api/maintenance-history') return json(history)
+    if (u.pathname === '/api/properties') return json(properties)
+    if (u.pathname === '/api/maintenance-history') return u.searchParams.get('property') === 'kaputt' ? new Response(JSON.stringify({ error: 'Lesefehler.' }), { status: 500, headers: { 'content-type': 'application/json' } }) : json(history)
+    if (u.pathname === '/api/units') return json(UNITS)
     return json([])
   })
-  URL.createObjectURL = vi.fn(() => 'blob:x')
+  let last: Blob | null = null
+  URL.createObjectURL = vi.fn((b: Blob) => { last = b; return 'blob:x' }) as typeof URL.createObjectURL
   URL.revokeObjectURL = vi.fn()
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { if (last) saved.push({ blob: last, name: this.download }) })
 })
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
-  document.body.classList.remove('print-maintenance-history')
+  sessionStorage.clear()
+  localStorage.clear()
 })
 
 async function open() {
@@ -91,26 +95,26 @@ test('Kachel öffnet das Fenster: Diagramm, je Jahr mit Werbungskosten und Grund
   expect(text(drawer)).toContain('ohne Betrag: ohne Kostenposition')
 })
 
-test('Drucken hängt das Blatt an body, CSV kommt vom Server', async () => {
+test('Drucken hängt das Blatt an body, die CSV entsteht in der Seite', async () => {
   const drawer = await open()
   await within(drawer).findByRole('table', { name: /je Jahr/ })
   const print = within(drawer).getByRole('button', { name: 'Drucken' }) as HTMLButtonElement
   await waitFor(() => expect(print.disabled).toBe(false))
   fireEvent.click(print)
-  await waitFor(() => expect(document.body.classList.contains('print-maintenance-history')).toBe(true))
-  const sheet = document.querySelector('.maintenance-history-print') ?? expect.fail('Blatt fehlt')
+  const sheet = await waitFor(() => document.querySelector('.list-print') ?? expect.fail('Blatt fehlt'))
   expect(text(sheet)).toContain('Lindenweg')
   expect(text(sheet)).toContain('Reparatur am 10.05.2025')
   fireEvent.click(within(drawer).getByRole('button', { name: 'Als CSV exportieren' }))
-  await waitFor(() => expect(calls).toContain('/api/maintenance-history?format=csv&property=p1'))
+  expect(saved[0]?.name).toBe('instandhaltung-Lindenweg.csv')
+  expect((await saved[0]?.blob.text())?.split('\r\n')[1]).toBe('2025;EG;80;800,00;800,00;10,00;;Reparatur am 10.05.2025 Sanitär Muster;')
 })
 
-test('ohne Erhaltung und Arbeit ein Satz statt Tabelle, Drucken und CSV gesperrt', async () => {
+test('ohne Erhaltung und Arbeit ein Satz statt Tabelle, kein Drucken und keine CSV', async () => {
   history = { ...HISTORY, years: [], average: null }
   const drawer = await open()
   expect(await within(drawer).findByText(/noch keine Erhaltung bezahlt/)).toBeTruthy()
-  expect((within(drawer).getByRole('button', { name: 'Drucken' }) as HTMLButtonElement).disabled).toBe(true)
-  expect((within(drawer).getByRole('button', { name: 'Als CSV exportieren' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(within(drawer).queryByRole('button', { name: 'Drucken' })).toBeNull()
+  expect(within(drawer).queryByRole('button', { name: 'Als CSV exportieren' })).toBeNull()
 })
 
 test('Druckbreite: Text aus Eingaben in den Arbeiten bricht um, „ohne Betrag“ in der Spalte Betrag ebenso', async () => {
@@ -125,10 +129,42 @@ test('Druckbreite: Text aus Eingaben in den Arbeiten bricht um, „ohne Betrag�
   const print = within(drawer).getByRole('button', { name: 'Drucken' }) as HTMLButtonElement
   await waitFor(() => expect(print.disabled).toBe(false))
   fireEvent.click(print)
-  const sheet = await waitFor(() => document.querySelector('.maintenance-history-print') ?? expect.fail('Blatt fehlt'))
-  const items = [...sheet.querySelectorAll('td[data-label="Positionen"]')].find((c) => text(c).includes('Bad')) ?? expect.fail('Zelle fehlt')
+  const sheet = await waitFor(() => document.querySelector('.list-print') ?? expect.fail('Blatt fehlt'))
+  const items = [...sheet.querySelectorAll('td')].find((c) => text(c).includes('Bad')) ?? expect.fail('Zelle fehlt')
   expect(items.textContent).toContain('\u200b')
   expect(text(items).replace(/\u200b/g, '')).toBe(`Bad ${long}`)
-  const unpriced = [...sheet.querySelectorAll('td[data-label="Betrag"]')].find((c) => text(c).startsWith('ohne Betrag')) ?? expect.fail('Zelle fehlt')
+  const unpriced = [...sheet.querySelectorAll('td')].find((c) => text(c).startsWith('ohne Betrag')) ?? expect.fail('Zelle fehlt')
   expect(unpriced.classList.contains('wraps')).toBe(true)
+})
+
+test('alle Objekte: Summe je Objekt, je Objekt ein Abschnitt; ein Objekt, das nicht lädt, nennen Seite, Blatt, Dateiname und Meldung', async () => {
+  properties = [PROPERTY, { ...PROPERTY, id: 'p2', name: 'Hafen' }, { ...PROPERTY, id: 'kaputt', name: 'Garagen' }]
+  const drawer = await open()
+  await within(drawer).findByRole('table', { name: 'Instandhaltung je Objekt: je Jahr' })
+  fireEvent.change(within(drawer).getByRole('combobox', { name: 'Objekte' }), { target: { value: 'all' } })
+  const summary = await within(drawer).findByRole('table', { name: /Summe je Objekt/ })
+  expect(within(summary).getAllByRole('row').slice(1).map(text)).toEqual([
+    'LindenwegMittel 2025.80 m²1.400,00 €1.400,00 €17,50 €/m²', 'HafenMittel 2025.80 m²1.400,00 €1.400,00 €17,50 €/m²', 'Summe über 2 Objekte160 m²2.800,00 €2.800,00 €17,50 €/m²',
+  ])
+  expect(within(drawer).getByText('Alle Summen ohne Garagen (nicht geladen).')).toBeTruthy()
+  // Die Arbeiten je Objekt erst beim Aufklappen
+  const second = within(drawer).getByRole('region', { name: 'Hafen' })
+  expect(within(second).queryByRole('table', { name: /Arbeiten und Positionen/ })).toBeNull()
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Drucken' }))
+  const sheet = await waitFor(() => document.querySelector('.list-print') ?? expect.fail('Blatt fehlt'))
+  expect(text(sheet.querySelector('.overview-head') ?? sheet)).toContain('Nicht geladenGaragen')
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Als CSV exportieren' }))
+  expect(saved[0]?.name).toBe('instandhaltung-Alle-Objekte-unvollständig.csv')
+  expect(screen.getByText(/Nicht dabei: Garagen \(nicht geladen\)/)).toBeTruthy()
+})
+
+test('Jahre wählen und zurück: nur Auswahl, kein neuer Abruf; ein Jahr ohne Zahlen nennt es', async () => {
+  const drawer = await open()
+  await within(drawer).findByRole('table', { name: /je Jahr/ })
+  const loads = calls.length
+  fireEvent.change(within(drawer).getByRole('combobox', { name: 'Kalenderjahr' }), { target: { value: '2025' } })
+  expect(within(within(drawer).getByRole('table', { name: /je Jahr/ })).getAllByRole('row')).toHaveLength(2)
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Als CSV exportieren' }))
+  expect(saved[0]?.name).toBe('instandhaltung-Lindenweg-2025.csv')
+  expect(calls.length).toBe(loads)
 })

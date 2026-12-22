@@ -1,50 +1,53 @@
-// Bericht „Instandhaltung je Objekt“ (#1110), geöffnet aus der Kachel der Seite „Berichte“ (reportViews.tsx). Der
-// Bericht lädt `GET /api/maintenance-history` für das gewählte Objekt und rechnet nichts selbst (Texte und Zeilen in
-// maintenanceHistoryView.ts): je Jahr die Erhaltung mit Abgleich zu den Werbungskosten, je Einheit über die Jahre mit
-// Mittel und je m², je Jahr die Arbeiten. Drucken hängt das Blatt als Portal an `body` (`print-maintenance-history` in
-// tenant-overview.css, A4 quer), „Als CSV exportieren“ holt die Datei vom Server.
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import ReportFrame from './ReportFrame'
-import Chart from './Chart'
-import LoadGate from './LoadGate'
-import Table from './Table'
-import { useToast } from './feedback'
-import { api, errorText } from '../api'
-import { saveDownload } from '../download'
-import { useProperty } from '../property'
-import { startPrint } from '../printJob'
-import { softBreak } from '../softBreak'
-import { useLoad } from '../useLoad'
+// Bericht „Instandhaltung je Objekt“ (#1110), geöffnet auf der Seite „Berichte“. Lädt `GET /api/maintenance-history` je gewähltem
+// Objekt (#1144) und rechnet nichts neu: Filter, Jahre, Summen und Texte in maintenanceHistoryView.ts. Je Jahr die Erhaltung mit
+// Abgleich zu den Werbungskosten, je Einheit über die Jahre mit Mittel und je m², je Jahr die Arbeiten; bei mehreren Objekten davor
+// die Summe je Objekt. Blatt (`ListPrint`, A4 quer) und Datei (shared/maintenanceHistoryCsv.ts) entstehen in der Seite.
+import { useMemo, useState } from 'react'
+import { api } from '../api'
+import { saveBlob } from '../download'
+import { MAINTENANCE_NOTE, type MaintenanceHistory } from '../../../shared/maintenanceHistory.ts'
+import { maintenanceHistoriesCsv } from '../../../shared/maintenanceHistoryCsv.ts'
+import type { Unit } from '../../../shared/types.ts'
+import {
+  averageText, breakdownLines, cappedText, EMPTY_SEVERAL_TEXT, EMPTY_TEXT, maintenanceChart, maintenancePath, maintenancePrint, maintenanceView, maintenanceYears, MAINTENANCE_TITLE, SUMMARY_COLUMNS, summaryCells,
+  sumYears, totalOf, unitTable, viewAverageText, YEAR_COLUMNS, yearCells, type BreakdownLine, type MaintenancePart, type MaintenanceSummary, type MaintenanceSumYear, type MaintenanceUnitLine, type MaintenanceView,
+} from '../maintenanceHistoryView'
+import { localToday } from '../periodForm'
+import { withProperty } from '../property'
+import { areaRanges, effectiveText, filterGroups, placeText, spanText } from '../reportFilter'
+import { useReportSelection } from '../reportFilterState'
+import { exportedText, reportFacts, reportFilename } from '../reportOutput'
 import type { ReportViewProps } from '../reportViews'
-import { EMPTY_TEXT, MAINTENANCE_TITLE, averageText, breakdownLines, cappedText, maintenanceChart, maintenancePath, PRINTED_YEARS, printedUnitNote, unitTable, yearLines } from '../maintenanceHistoryView'
-import { MAINTENANCE_NOTE, maintenanceFilename, type MaintenanceHistory } from '../../../shared/maintenanceHistory.ts'
+import { softBreak } from '../softBreak'
+import { unitFactsOf } from '../unitFacts'
+import { useReportParts, useWhenFresh } from '../useReportParts'
+import Chart from './Chart'
+import { useToast } from './feedback'
+import LoadGate from './LoadGate'
+import ReportBar, { missingText, NO_PROPERTY_TEXT, ReportFailures, retryFrom, WAIT_TEXT } from './ReportBar'
+import ReportFrame from './ReportFrame'
+import Table from './Table'
 
-// A4 quer: je Jahr eine Spalte in der Tabelle je Einheit
-export const MAINTENANCE_PRINT_CSS = '@page { size: A4 landscape; }'
+async function fetchHistory(propertyId: string, signal: AbortSignal): Promise<Pick<MaintenancePart, 'history' | 'units'>> {
+  const [history, units] = await Promise.all([
+    api<MaintenanceHistory>(maintenancePath(propertyId), { signal }),
+    api<Unit[]>(withProperty('/api/units', propertyId), { signal }),
+  ])
+  return { history, units: [...unitFactsOf(units, localToday())].map(([id, facts]) => ({ id, ...facts })) }
+}
 
-export function MaintenanceYearTable({ history }: { history: MaintenanceHistory }) {
+function YearTable({ name, years }: { name: string; years: readonly MaintenanceSumYear[] }) {
   return (
-    <Table className="stacked" aria-label={`${MAINTENANCE_TITLE}: je Jahr`}>
+    <Table className="stacked" aria-label={name}>
       <thead>
-        <tr>
-          <th scope="col">Jahr</th>
-          <th scope="col" className="num">Erhaltung</th>
-          <th scope="col" className="num">je m²</th>
-          <th scope="col" className="num">davon aus Arbeiten</th>
-          <th scope="col" className="num">Werbungskosten (Steuer)</th>
-          <th scope="col">Hinweis</th>
-        </tr>
+        <tr><th scope="col">Jahr</th>{YEAR_COLUMNS.map((c) => <th key={c} scope="col" className="num">{c}</th>)}<th scope="col">Hinweis</th></tr>
       </thead>
       <tbody>
-        {yearLines(history).map((l) => (
-          <tr key={l.key}>
-            <th scope="row">{l.year}</th>
-            <td className="num" data-label="Erhaltung">{l.total}</td>
-            <td className="num" data-label="je m²">{l.perM2}</td>
-            <td className="num" data-label="davon aus Arbeiten">{l.fromWorks}</td>
-            <td className="num" data-label="Werbungskosten (Steuer)">{l.tax}</td>
-            <td data-label="Hinweis">{l.note}</td>
+        {years.map((y) => (
+          <tr key={y.year}>
+            <th scope="row">{y.year}</th>
+            {yearCells(y).map((c, i) => <td key={YEAR_COLUMNS[i]} className="num" data-label={YEAR_COLUMNS[i]}>{c}</td>)}
+            <td data-label="Hinweis">{y.note}</td>
           </tr>
         ))}
       </tbody>
@@ -52,10 +55,19 @@ export function MaintenanceYearTable({ history }: { history: MaintenanceHistory 
   )
 }
 
-export function MaintenanceUnitTable({ history, last }: { history: MaintenanceHistory; last?: number }) {
-  const { years, lines } = unitTable(history, last)
+function UnitTable({ name, parts }: { name: string; parts: MaintenanceView['parts'] }) {
+  const { years, lines, sum } = unitTable(parts)
+  const row = (l: MaintenanceUnitLine) => (
+    <tr key={l.key} className={l.key === 'summe' ? 'maintenance-sum' : undefined}>
+      <th scope="row">{l.name}</th>
+      <td className="num" data-label="Fläche">{l.area}</td>
+      {l.cells.map((c, i) => <td key={years[i] ?? i} className="num nowrap" data-label={String(years[i] ?? '')}>{c}</td>)}
+      <td className="num nowrap" data-label="Mittel je Jahr">{l.avg}</td>
+      <td className="num nowrap" data-label="je m² und Jahr">{l.perM2}</td>
+    </tr>
+  )
   return (
-    <Table className="stacked maintenance-unit-table" aria-label={`${MAINTENANCE_TITLE}: je Einheit`}>
+    <Table className="stacked maintenance-unit-table" aria-label={name}>
       <thead>
         <tr>
           <th scope="col">Einheit</th>
@@ -65,24 +77,29 @@ export function MaintenanceUnitTable({ history, last }: { history: MaintenanceHi
           <th scope="col" className="num">je m² und Jahr</th>
         </tr>
       </thead>
-      <tbody>
-        {lines.map((l) => (
-          <tr key={l.key} className={l.key === 'summe' ? 'maintenance-sum' : undefined}>
-            <th scope="row">{l.name}</th>
-            <td className="num" data-label="Fläche">{l.area}</td>
-            {l.cells.map((c, i) => <td key={years[i] ?? i} className="num nowrap" data-label={String(years[i] ?? '')}>{c}</td>)}
-            <td className="num nowrap" data-label="Mittel je Jahr">{l.avg}</td>
-            <td className="num nowrap" data-label="je m² und Jahr">{l.perM2}</td>
-          </tr>
-        ))}
-      </tbody>
+      <tbody>{lines.map(row)}{row(sum)}</tbody>
     </Table>
   )
 }
 
-function BreakdownTable({ year, lines }: ReturnType<typeof breakdownLines>[number]) {
+function SummaryTable({ view }: { view: MaintenanceView }) {
+  const line = (s: MaintenanceSummary, strong: boolean) => (
+    <tr key={s.id} className={strong ? 'maintenance-sum' : undefined}>
+      <th scope="row">{s.name}{s.note && <div className="muted cell-sub whitespace-normal">{s.note}</div>}</th>
+      {summaryCells(s).map((c, i) => <td key={SUMMARY_COLUMNS[i]} className="num" data-label={SUMMARY_COLUMNS[i]}>{c}</td>)}
+    </tr>
+  )
   return (
-    <Table className="stacked" aria-label={`Arbeiten und Positionen ${year}`}>
+    <Table className="stacked maintenance-unit-table" aria-label={`${MAINTENANCE_TITLE}: Summe je Objekt`}>
+      <thead><tr><th scope="col">Objekt</th>{SUMMARY_COLUMNS.map((c) => <th key={c} scope="col" className="num">{c}</th>)}</tr></thead>
+      <tbody>{view.perProperty.map((s) => line(s, false))}{line(totalOf(view), true)}</tbody>
+    </Table>
+  )
+}
+
+function BreakdownTable({ name, lines }: { name: string; lines: readonly BreakdownLine[] }) {
+  return (
+    <Table className="stacked" aria-label={name}>
       <thead>
         <tr><th scope="col">Einheit</th><th scope="col">Arbeit</th><th scope="col">Positionen</th><th scope="col" className="num">Betrag</th></tr>
       </thead>
@@ -100,102 +117,88 @@ function BreakdownTable({ year, lines }: ReturnType<typeof breakdownLines>[numbe
   )
 }
 
-/** Das Blatt zum Drucken: beide Tabellen, das Mittel und je Jahr die Arbeiten. Am Bildschirm unsichtbar. */
-export function MaintenanceSheet({ history }: { history: MaintenanceHistory }) {
+// `place`: ein Abschnitt je Objekt. Dort zugeklappt und erst beim Öffnen gezeichnet, sonst hielten Hunderte Tabellen jeden Klick auf
+function YearDetails({ year, lines, place, first }: { year: number; lines: readonly BreakdownLine[]; place: string | null; first: boolean }) {
+  const [open, setOpen] = useState(first)
   return (
-    <div className="maintenance-history-print">
-      <h2>{MAINTENANCE_TITLE}</h2>
-      <dl className="overview-head">
-        <div><dt>Objekt</dt><dd>{history.propertyName}</dd></div>
-        <div><dt>Bis</dt><dd>{history.toYear}</dd></div>
-      </dl>
-      <MaintenanceYearTable history={history} />
-      <MaintenanceUnitTable history={history} last={PRINTED_YEARS} />
-      <p className="fine">{[averageText(history), printedUnitNote(history), MAINTENANCE_NOTE, cappedText(history)].filter((t) => t !== '').join(' ')}</p>
-      {breakdownLines(history).filter((b) => b.lines.length > 0).map((b) => (
-        <section key={b.year}>
-          <h3>{`Arbeiten und Positionen ${b.year}`}</h3>
-          <BreakdownTable {...b} />
-        </section>
-      ))}
+    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>{`${year}: ${lines.length === 0 ? 'keine Erhaltung, keine Arbeit' : `${lines.length} ${lines.length === 1 ? 'Eintrag' : 'Einträge'}`}`}</summary>
+      {(open || !place) && lines.length > 0 && <BreakdownTable name={`Arbeiten und Positionen ${year}${place ? `, ${place}` : ''}`} lines={lines} />}
+    </details>
+  )
+}
+
+// Je Einheit und die Arbeiten: für ein Objekt, oder ohne Gruppen für alle zusammen (dann steht das Objekt vor der Einheit)
+function Details({ parts, place, heading: Heading, unfold }: { parts: MaintenanceView['parts']; place: string | null; heading: 'h3' | 'h4'; unfold: boolean }) {
+  const breakdown = breakdownLines(parts)
+  return (
+    <>
+      <UnitTable name={`${place ?? MAINTENANCE_TITLE}: je Einheit`} parts={parts} />
+      <Heading className="m-0">Arbeiten und Positionen je Jahr</Heading>
+      <div className="grid gap-2">{breakdown.map((b, i) => <YearDetails key={b.year} {...b} place={place} first={unfold && i === 0} />)}</div>
+    </>
+  )
+}
+
+function Body({ view, capped }: { view: MaintenanceView; capped: string }) {
+  const chart = maintenanceChart(view.years)
+  return (
+    <div className="stack">
+      <p className="muted fine m-0">{[MAINTENANCE_NOTE, capped].filter((t) => t !== '').join(' ')}</p>
+      {chart.categories.length > 0 && <Chart kind="stacked" title="Erhaltung im Verlauf" categories={chart.categories} series={chart.series} categoryHeader="Jahr" />}
+      <YearTable name={`${MAINTENANCE_TITLE}: je Jahr`} years={view.years} />
+      {view.gaps.map((t) => <p key={t} className="m-0">{t}</p>)}
+      <p className="m-0">{viewAverageText(view)}</p>
+      {view.several && <SummaryTable view={view} />}
+      {view.grouped
+        ? view.parts.map((p) => (
+          <section key={p.id} aria-label={p.name} className="stack">
+            <h3 className="m-0">{p.name}</h3>
+            <YearTable name={`${p.name}: je Jahr`} years={sumYears([p])} />
+            <p className="m-0">{averageText(p.history)}</p>
+            <Details parts={[p]} place={p.name} heading="h4" unfold={false} />
+          </section>
+        ))
+        : <Details parts={view.parts} place={null} heading="h3" unfold={!view.several} />}
     </div>
   )
 }
 
-function MaintenancePrinter({ history, onDone }: { history: MaintenanceHistory; onDone: () => void }) {
-  const doneRef = useRef(onDone)
-  doneRef.current = onDone
-  useEffect(() => {
-    const clear = () => document.body.classList.remove('print-maintenance-history')
-    document.body.classList.add('print-maintenance-history')
-    window.addEventListener('afterprint', clear)
-    const job = startPrint({ title: `${MAINTENANCE_TITLE} ${history.propertyName}`, pageCss: MAINTENANCE_PRINT_CSS, onDone: () => { clear(); doneRef.current() } })
-    return () => {
-      job.cancel()
-      window.removeEventListener('afterprint', clear)
-      clear()
-    }
-  }, [history])
-  return createPortal(<MaintenanceSheet history={history} />, document.body)
-}
-
 export default function MaintenanceHistoryReport({ onClose }: ReportViewProps) {
+  const sel = useReportSelection('maintenance')
+  const { filter, scope, range, grouping, several, chosen } = sel
+  const { parts: loaded, failed, state, retry, fresh, progress } = useReportParts(chosen, '', fetchHistory)
   const toast = useToast()
-  const { property } = useProperty()
-  const propertyId = property?.id
-  const [history, setHistory] = useState<MaintenanceHistory | null>(null)
-  const [printing, setPrinting] = useState<MaintenanceHistory | null>(null)
-  const fetchHistory = useCallback(async (signal: AbortSignal) => {
-    const r = await api<MaintenanceHistory>(maintenancePath(propertyId), { signal })
-    if (signal.aborted) return
-    setHistory(r)
-  }, [propertyId])
-  const { state, retry } = useLoad(fetchHistory)
-  const ready = history !== null && state.phase === 'ready' && !state.loading
-  const empty = history !== null && history.years.length === 0
-  const chart = history && !empty ? maintenanceChart(history) : null
-  async function csv() {
-    try {
-      await saveDownload(maintenancePath(propertyId, 'csv'), maintenanceFilename(history?.propertyName ?? ''))
-    } catch (e) {
-      toast(errorText(e), 'error')
-    }
+  const parts = useMemo((): MaintenancePart[] => loaded.map((p) => ({ id: p.id, name: p.name, ...p.data })), [loaded])
+  const view = useMemo(() => maintenanceView(parts, filter, range, grouping === 'property', several), [parts, filter, range, grouping, several])
+  const units = useMemo(() => parts.flatMap((p) => p.units), [parts])
+  const categories = useMemo(() => parts.flatMap((p) => p.history.years.flatMap((y) => (y.ok ? y.groups.flatMap((g) => g.items.map((i) => i.category)) : []))), [parts])
+  const groups = filterGroups(scope, { usage: units.map((u) => u.kind), cost: categories }, filter)
+  const capped = cappedText(parts, range)
+  const narrowed = effectiveText(filter, scope)
+  const hasData = !view.empty
+  const shown = useWhenFresh({ view, capped, failed, range, several, narrowed: narrowed !== '', any: parts.some((p) => p.history.years.length > 0), loaded: parts.length > 0, none: chosen.length === 0 }, fresh)
+  const csv = () => {
+    const tag = range ? view.span.replace(' bis ', '-') : ''
+    saveBlob(new Blob([maintenanceHistoriesCsv(view.parts.map((p) => ({ property: p.name, history: p.history })), several, narrowed !== '' ? `Nur gefiltert: ${narrowed}` : '')], { type: 'text/csv;charset=utf-8' }),
+      reportFilename('instandhaltung', tag, sel, failed))
+    toast([exportedText('Instandhaltung', sel, failed), ...view.gaps].join(' '))
   }
+  const print = () => maintenancePrint(view, placeText(filter, chosen), reportFacts(sel, failed, [{ label: 'Kalenderjahre', value: `${view.span} (Jahr der Zahlung, wie in der Steuer)` }]), capped)
   return (
-    <>
-      <ReportFrame title={MAINTENANCE_TITLE} subtitle="Je Jahr und Wohnung die nicht umlagefähigen Kosten (Reparatur, Erneuerung, auch Verwaltung) mit den Arbeiten und dem Mittel je m²." onClose={onClose}
-        actions={<>
-          <button className="btn" disabled={!ready || empty} onClick={() => history && setPrinting(history)}>Drucken</button>
-          <button className="btn secondary" disabled={!ready || empty} onClick={() => void csv()}>Als CSV exportieren</button>
-        </>}
-      >
-        <LoadGate state={state} retry={retry} what={`den Bericht „${MAINTENANCE_TITLE}“`}>
-          <div className="stack">
-            {empty && <p className="muted m-0">{EMPTY_TEXT}</p>}
-            {history && !empty && (
-              <>
-                <p className="muted fine m-0">{[MAINTENANCE_NOTE, cappedText(history)].filter((t) => t !== '').join(' ')}</p>
-                {chart && chart.categories.length > 0 && (
-                  <Chart kind="stacked" title="Erhaltung im Verlauf" categories={chart.categories} series={chart.series} categoryHeader="Jahr" />
-                )}
-                <MaintenanceYearTable history={history} />
-                <p className="m-0">{averageText(history)}</p>
-                <MaintenanceUnitTable history={history} />
-                <h3 className="m-0">Arbeiten und Positionen je Jahr</h3>
-                <div className="grid gap-2">
-                  {breakdownLines(history).map((b) => (
-                    <details key={b.year} open={b.year === history.years[history.years.length - 1]?.year}>
-                      <summary>{`${b.year}: ${b.lines.length === 0 ? 'keine Erhaltung, keine Arbeit' : `${b.lines.length} ${b.lines.length === 1 ? 'Eintrag' : 'Einträge'}`}`}</summary>
-                      {b.lines.length > 0 && <BreakdownTable {...b} />}
-                    </details>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        </LoadGate>
-      </ReportFrame>
-      {printing && <MaintenancePrinter history={printing} onDone={() => setPrinting(null)} />}
-    </>
+    <ReportFrame title={MAINTENANCE_TITLE} subtitle="Je Jahr und Wohnung die nicht umlagefähigen Kosten (Reparatur, Erneuerung, auch Verwaltung) mit den Arbeiten und dem Mittel je m²." onClose={onClose}>
+      <ReportBar sel={sel} groups={groups} ranges={areaRanges(scope, units.map((u) => u.areaM2), filter)} rows={units.length} dataYears={maintenanceYears(parts)}
+        print={hasData ? print : null} csv={hasData ? csv : null} wait={fresh ? null : WAIT_TEXT} />
+      <LoadGate state={state} retry={retryFrom(retry)} what={`den Bericht „${MAINTENANCE_TITLE}“${progress ? ` (${progress})` : ''}`}>
+        {shown.none && <p className="empty m-0">{NO_PROPERTY_TEXT}</p>}
+        <ReportFailures failed={shown.failed} retry={retryFrom(retry)} />
+        {shown.failed.length > 0 && !shown.view.empty && <p className="m-0">{`Alle Summen ${missingText(shown.failed)}.`}</p>}
+        {shown.loaded && (!shown.view.empty
+          ? <Body view={shown.view} capped={shown.capped} />
+          : shown.any
+            ? <div><p className="empty m-0">{shown.range && !shown.narrowed ? `Für ${spanText(shown.range)} gibt es zu dieser Auswahl keine Zahlen.` : 'Zu dieser Auswahl gibt es keine Zahlen.'}</p>{shown.view.gaps.map((t) => <p key={t} className="m-0">{t}</p>)}</div>
+            : <p className="muted m-0">{shown.several ? EMPTY_SEVERAL_TEXT : EMPTY_TEXT}</p>)}
+      </LoadGate>
+    </ReportFrame>
   )
 }

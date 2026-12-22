@@ -57,6 +57,7 @@ test('#1110 Instandhaltung: je Jahr gleich „Kosten je Wohnung“ (Erhaltung) u
       const tax = await s.api<TaxReport>(`/api/taxreport/${y.year}`)
       const cats = tax.expenses.groups.flatMap((g) => g.categories).filter((c) => MAINTENANCE_CATEGORIES.includes(c.category))
       const deductible = cats.reduce((a, c) => a + c.deductibleCents, 0)
+      if (!y.tax) return assert.fail('die Antwort nennt die Werbungskosten immer')
       assert.equal(y.tax.deductibleCents, deductible, `${y.year}: Werbungskosten der Erhaltung`)
       assert.equal(y.tax.amountCents, y.totalCents, `${y.year}: Betrag der Steuer gleich Erhaltung`)
       assert.equal(y.tax.amountCents - y.tax.privateCents - y.tax.gratuitousCents - y.tax.deferredOutCents + y.tax.carriedInCents, deductible,
@@ -65,7 +66,7 @@ test('#1110 Instandhaltung: je Jahr gleich „Kosten je Wohnung“ (Erhaltung) u
     }
     assert.ok(reasons >= 3, 'die Beispiele weichen mit Grund ab')
     const [y2023, y2024, y2025, y2026] = h.years
-    if (!y2023?.ok || !y2024?.ok || !y2025?.ok || !y2026?.ok) return assert.fail('vier gerechnete Jahre erwartet')
+    if (!y2023?.ok || !y2024?.ok || !y2025?.ok || !y2026?.ok || !y2024.tax || !y2025.tax || !y2026.tax) return assert.fail('vier gerechnete Jahre erwartet')
     assert.ok(y2025.tax.deferredOutCents > 0 && y2026.tax.carriedInCents > 0, '§ 82b EStDV: verschoben und aus Vorjahren')
     assert.ok(y2024.tax.privateCents > 0, 'selbst genutzter Teil der Dachrinne')
     assert.equal(y2023.fromWorksCents, 80000)

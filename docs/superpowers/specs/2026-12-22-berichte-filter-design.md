@@ -107,8 +107,11 @@ Abrechnungsjahr.
 - Grundlast rund 3 bis 4 ms je Abruf (gemessen zu #1079, `docs/entwicklung/zeitraum-fristen.md`). 50 Objekte mit Wohnungen und
   Mietverhältnissen sind 150 Abrufe, geschätzt gut eine halbe Sekunde plus Rechnung beim ersten Mal. Die Übersicht des Cockpits macht es
   mit rund zehn Abrufen je Objekt ebenso. Zwischen den Abrufen kommen andere Anfragen dran.
-- **Offen bis zur Messung**: `result-history` und `maintenance-history` über 50 Objekte und viele Jahre, kalt. PR 3 und PR 4 messen sie
-  auf `perf-stock xl`. Liegt der erste Aufruf über 5 s, wird die Rechnung der Route am Objekt gemerkt, nicht der Vertrag geändert.
+- **Gemessen in Teil 3** (`perf-stock xl`: 50 Objekte, 500 Einheiten, 10 Jahre, 13.010 Positionen, ohne Abschlüsse, sechs Abrufe
+  zugleich, Server frisch gestartet): `result-history` 11 s, `maintenance-history` 15 s, `tax/overview/years` (ein Abruf) 16 s; beim
+  zweiten Mal 0,4, 0,4 und 0,2 s. Das liegt über den 5 s. Die Rechnung der Route zu merken hülfe aber nicht: 13 der 15 s sind
+  `taxReport` (550 Jahre zu gut 25 ms), und der ist schon je Objekt gemerkt. Schneller wird der erste Aufruf nur mit einer
+  schnelleren Steuerberechnung. Während `tax/overview/years` rechnet, wartet jede andere Anfrage (so schon vor #1144).
 - Höchstens sechs Abrufe zugleich. Solange nicht alles da ist, steht „12 von 50 Objekten geladen“ statt einer Teilsumme, und Drucken und
   CSV sind gesperrt. Scheitert ein Objekt, nennt die Summe es: „ohne Hafenstraße 3 (nicht geladen)“.
 

@@ -2,7 +2,7 @@
 // schreiben, welche Objekte und welches Jahr gelten, und die Marken samt der grauen, die ein Bericht nicht kennt.
 import { describe, expect, test } from 'vitest'
 import {
-  defaultYearOf, isReportFilterSet, reportReach, settlementTest, yearsOf,
+  defaultYearOf, inRange, isReportFilterSet, movedRange, rangeOf, reportReach, settlementTest, yearsOf,
   chosenProperties, effectiveText, EMPTY_REPORT_FILTER, filterGroups, fromFilterValue, groupingOf, listedProperties, placeText, readReportFilter,
   reportMarks, toFilterValue, costTest, unitTest, yearOf, type ReportFilter,
 } from './reportFilter'
@@ -54,6 +54,12 @@ describe('Objekte und Jahr', () => {
     expect(yearOf(filter({ time: { kind: 'years', from: 2020, to: 2023 } }), 2025, 2026)).toBe(2023)
     expect(yearOf(filter({ time: { kind: 'last', years: 5 } }), 2025, 2026)).toBe(2026)
   })
+  test('mehrere Jahre: alle, die letzten fünf samt dem laufenden, eins, von bis; die andere Grenze zieht mit', () => {
+    const range = (time: ReportFilter['time']) => rangeOf(filter({ time }), 2026)
+    expect([range({ kind: 'default' }), range({ kind: 'last', years: 5 }), range({ kind: 'year', year: 2024 }), range({ kind: 'years', from: 2020, to: 2022 })]).toEqual([null, { from: 2022, to: 2026 }, { from: 2024, to: 2024 }, { from: 2020, to: 2022 }])
+    expect([inRange(2019, null), inRange(2022, { from: 2022, to: 2026 }), inRange(2021, { from: 2022, to: 2026 })]).toEqual([true, true, false])
+    expect([movedRange({ from: 2020, to: 2022 }, 'from', 2024), movedRange({ from: 2020, to: 2022 }, 'to', 2018), movedRange({ from: 2020, to: 2022 }, 'to', 2021)]).toEqual([{ from: 2024, to: 2024 }, { from: 2018, to: 2018 }, { from: 2020, to: 2021 }])
+  })
   test('der Umfang in Worten', () => {
     expect(placeText(EMPTY_REPORT_FILTER, [A])).toBe('Lindenweg 12')
     expect(placeText(filter({ properties: { kind: 'all' } }), PROPERTIES)).toBe('Alle Objekte')
@@ -85,13 +91,20 @@ describe('Marken', () => {
     // Das Jahr der Vorgabe grenzt nichts ein
     expect(reportMarks(y, null, PROPERTIES, 2026, 2024).map((m) => m.label)).toEqual(['Alle Objekte'])
   })
+  test('im Bericht über mehrere Jahre zeigt das Feld die Jahre, eine Marke wäre doppelt; im Bericht über ein Jahr sagt die Marke, welches gilt', () => {
+    const f = filter({ time: { kind: 'years', from: 2021, to: 2024 } })
+    const labels = (view: 'surplus' | 'costsByUnit') => reportMarks(f, REPORT_SOURCES[view] ?? null, PROPERTIES, 2026).map((m) => m.label)
+    expect([labels('surplus'), labels('costsByUnit')]).toEqual([[], ['2021 bis 2024, hier nur 2024']])
+  })
   test('auf den Kacheln: in welchen Berichten die gesetzten Filter wirken, und ob jeder in jedem', () => {
     const reach = (patch: Partial<ReportFilter>) => reportReach(filter(patch), PROPERTIES, 2026)
-    expect(reach({ filters: ['cost:Grundsteuer'] })).toEqual({ views: ['costsByUnit'], every: true })
+    expect(reach({ filters: ['cost:Grundsteuer'] })).toEqual({ views: ['costsByUnit', 'maintenance'], every: true })
     expect(reach({ filters: ['free:yes'] })).toEqual({ views: ['occupancy'], every: true })
-    expect(reach({ filters: ['usage:lager'] })).toEqual({ views: ['costsByUnit', 'tenantResults', 'vacancy', 'occupancy'], every: true })
-    expect(reach({ filters: ['cost:Grundsteuer', 'free:yes'] })).toEqual({ views: ['costsByUnit', 'occupancy'], every: false })
-    expect(reach({ time: { kind: 'year', year: 2024 } })).toEqual({ views: ['costsByUnit', 'tenantResults', 'vacancy', 'wasteReport'], every: true })
+    expect(reach({ filters: ['usage:lager'] })).toEqual({ views: ['costsByUnit', 'tenantResults', 'vacancy', 'maintenance', 'occupancy'], every: true })
+    expect(reach({ filters: ['cost:Grundsteuer', 'free:yes'] })).toEqual({ views: ['costsByUnit', 'maintenance', 'occupancy'], every: false })
+    expect(reach({ time: { kind: 'year', year: 2024 } })).toEqual({ views: ['costsByUnit', 'tenantResults', 'vacancy', 'wasteReport', 'surplus', 'maintenance'], every: true })
+    // Das Jahr der Vorgabe grenzt einen Bericht über ein Jahr nicht ein, einen über alle Jahre schon
+    expect(reportReach(filter({ time: { kind: 'year', year: 2026 } }), PROPERTIES, 2026, { year: 2026, calendarYear: 2026 }).views).toContain('surplus')
   })
   test('Druckkopf und Meldung nennen nur, was wirkt', () => {
     expect(effectiveText(f, COSTS)).toBe('Kostenart: Grundsteuer, Lager oder Keller, Wohnfläche ab 50 m²')
@@ -151,6 +164,8 @@ test('Chips: Werte mit Anzahl, ein einziger Wert entfällt, Gewähltes bleibt mi
 test('Gruppen: Vorgabe „Objekt“ bei mehreren Objekten, sonst keine; je Bericht gemerkt; Unpassendes gilt nicht', () => {
   expect(groupingOf(EMPTY_REPORT_FILTER, 'costsByUnit', COSTS, true)).toBe('property')
   expect(groupingOf(EMPTY_REPORT_FILTER, 'costsByUnit', COSTS, false)).toBe('none')
+  // Der Überschuss beginnt mit der Summe, wie vor der Leiste
+  expect(groupingOf(EMPTY_REPORT_FILTER, 'surplus', { ...COSTS, ungrouped: true }, true)).toBe('none')
   const f = filter({ groups: { costsByUnit: 'category', occupancy: 'none' } })
   expect(groupingOf(f, 'costsByUnit', COSTS, false)).toBe('category')
   expect(groupingOf(f, 'occupancy', OCCUPANCY, true)).toBe('none')

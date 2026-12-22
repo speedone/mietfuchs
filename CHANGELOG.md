@@ -9,19 +9,22 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 ### Hinzugefügt
 
 - Berichte über mehrere Objekte, mit Filter und Gruppen: „Kosten je Wohnung“, „Ergebnis je Mieter“, „Leerstand und
-  Mietausfall“, „Belegung“ und „Müllmeldung“ zeigen auf Wunsch ausgewählte oder alle Objekte, mit Summe je Objekt und
-  gesamt (die Müllmeldung ohne Gesamtsumme, denn jedes Objekt ist eine eigene Meldung). Je nach Bericht filtern Sie nach
+  Mietausfall“, „Belegung“, „Müllmeldung“, „Überschuss je Objekt über die Jahre“ und „Instandhaltung je Objekt“ zeigen
+  auf Wunsch ausgewählte oder alle Objekte, mit Summe je Objekt und gesamt (die Müllmeldung ohne Gesamtsumme, denn jedes Objekt ist eine eigene Meldung). Je nach Bericht filtern Sie nach
   Nutzungsart, Wohnfläche, Kostenart, Betriebskosten oder Erhaltung, „Nur freie Einheiten“, Guthaben oder Nachzahlung und
   Stand der Abrechnung und gruppieren nach Objekt, Kostenart oder Stand. Was ein Filter weglässt, steht mit Anzahl oder
-  Betrag da. Alle fünf lassen sich drucken und als CSV speichern; Blatt und Datei enthalten genau die Auswahl. Lässt sich
+  Betrag da. Alle sieben lassen sich drucken und als CSV speichern; Blatt und Datei enthalten genau die Auswahl. Lässt sich
   ein Objekt nicht laden, sagt das jede Summe. „Filter“ und „Gruppieren nach“ gibt es bei einem Haus ab zehn Einheiten,
   in „Ergebnis je Mieter“ den „Filter“ schon, sobald es Guthaben und Nachzahlungen gibt; darunter entfallen in der
   Belegung auch die bisherigen Felder „Art“ und „Nur freie“, dort steht alles auf einen Blick.
+  In „Überschuss je Objekt über die Jahre“ und „Instandhaltung je Objekt“ wählen Sie außerdem die Jahre: alle, die letzten
+  fünf, ein einzelnes oder „Von … bis …“. Das Mittel der Instandhaltung zählt dann die vollen Jahre Ihrer Wahl, nie Jahre vor dem
+  Eigentumsübergang oder nach dem Archivieren. Fehlt der Summe mehrerer Objekte eines, steht dort keine Veränderung zum Vorjahr.
   „Ergebnis aller Objekte“ ist jetzt „Ergebnis je Mieter“ mit der Auswahl „Alle Objekte“. Die CSV-Dateien eines Objekts
   behalten ihre Spalten. Beim Leerstand nennt der Hinweis der Zeile `Summe` jetzt auch Einheiten ohne vereinbarte Miete und
   ein Jahr, in dem kein Tag zählt. Die Müllmeldung zählt Monate vor dem Eigentumsübergang und nach dem Archivieren nicht
   mehr (bisher standen sie als „frei“ oder mit den Bewohnern da): In der CSV sind sie leer, und `Vermerk` nennt den Grund.
-  „Kosten je Wohnung“ und „Müllmeldung“ haben über mehrere Objekte am Ende eine Spalte `Objekt`, „Kosten je Wohnung“ nach
+  „Kosten je Wohnung“, „Müllmeldung“ und „Instandhaltung“ haben über mehrere Objekte am Ende eine Spalte `Objekt`, „Kosten je Wohnung“ nach
   Kostenart gruppiert eine Spalte `Kostenart`. Gibt es mehr als ein Objekt, nennt auch der Name der Datei „Kosten je
   Wohnung“ das Objekt ([#1144](https://github.com/speedone/mietfuchs/issues/1144)).
 - Mieten in einem anderen Programm: Ziehen Sie die Mieten nicht in Mietfuchs ein, setzen Sie am Objekt unter „Mieteinzug“
@@ -127,8 +130,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   wurden, zeigen die Beträge ohne €/m², denn ihre Fläche wurde nicht gespeichert
   ([#1101](https://github.com/speedone/mietfuchs/issues/1101)).
 - Bericht „Überschuss je Objekt über die Jahre“ (Seite „Berichte“, unter „Steuer“): je Kalenderjahr Einnahmen,
-  Werbungskosten und Überschuss nach Anlage V mit der Veränderung zum Vorjahr, für das gewählte Objekt oder ab zwei
-  Objekten für alle zusammen, als Diagramm und Tabelle, zum Drucken und als CSV-Datei, je Jahr mit dem Weg zur Seite
+  Werbungskosten und Überschuss nach Anlage V mit der Veränderung zum Vorjahr, für ein Objekt oder ab zwei
+  Objekten für mehrere oder alle zusammen, als Diagramm und Tabelle, zum Drucken und als CSV-Datei, je Jahr mit dem Weg zur Seite
   Steuer dieses Jahres. Die Zahlen sind genau die der
   Seite Steuer im jeweiligen Jahr; Kaufpreis und Finanzierung fließen nicht ein, es ist keine Rendite
   ([#1100](https://github.com/speedone/mietfuchs/issues/1100)).

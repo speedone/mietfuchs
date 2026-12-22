@@ -97,7 +97,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   Objekte gewählt, nennt sie die Kontextzeile (`place` am `PageHeader`). Eine
   Wahl im Bericht (Jahr, Objekte) ist Ansicht, kein Pflichtfeld (S25) und kein offenes Formular.
   **Gemeinsame Leiste** (#1144, Entwurf docs/superpowers/specs/2026-12-22-berichte-filter-design.md; bisher „Kosten je Wohnung“,
-  „Ergebnis je Mieter“, „Leerstand“, „Belegung“ und „Müllmeldung“): Ein Eintrag in [reportSources.ts](../../client/src/reportSources.ts) schließt einen Bericht an (Zählweise, Zeitraum,
+  „Ergebnis je Mieter“, „Leerstand“, „Belegung“, „Müllmeldung“, „Überschuss“ und „Instandhaltung“): Ein Eintrag in [reportSources.ts](../../client/src/reportSources.ts) schließt einen Bericht an (Zählweise, Zeitraum,
   Filter, Gruppen, `filterFrom` für „Filter“ schon unter zehn Zeilen); ohne Eintrag zeigt er keine Leiste. Der Bericht nimmt `useReportSelection(<Kennung>)`, lädt mit
   `useReportParts` je Objekt die vorhandene Route, engt in einem reinen Modul ein (Muster costsByUnitView.ts, occupancyView.ts,
   tenantResultsView.ts, vacancyReportView.ts)
@@ -108,16 +108,18 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   Am Handy nennt der angeheftete Kopf im offenen Bericht dessen Kontextzeile (`own` am `PageHeader`, pageContext.tsx),
   der Knopf „wechseln“ weiter die Seitenleiste. Was ein Feld der Leiste schon zeigt (Jahr, „Alle Objekte“), hat keine Marke.
   Die Dateien bauen `shared/tenantOverviewCsv.ts`, `vacancyCsv.ts` und `wasteReportCsv.ts`, für Seite und Route dieselbe Funktion;
-  client/src/reportCsv.test.ts hält die Bytes der Datei eines Objekts von vor dem Umzug fest.
+  client/src/reportCsv.test.ts und historyCsv.test.ts halten die Bytes der Datei eines Objekts von vor dem Umzug fest.
+  **Mehrere Jahre** (`time: 'years'`): `sel.range` (null = alle), das Feld bekommt die Jahre mit Zahlen vom Bericht (`dataYears`) und
+  zeigt die Wahl selbst, also ohne Marke. Reihenfolge: erst Objekte zusammenlegen, dann vergleichen oder das Mittel bilden, zuletzt
+  auf die Jahre kürzen. Eine Tabelle, die über eine Seite reichen kann, trägt ihren Titel im Kopf (`headed` an `PrintSection`).
   **„Überschuss je Objekt über die Jahre“** (#1100, `surplus`, Gruppe `steuer`,
   [SurplusYearsReport.tsx](../../client/src/components/SurplusYearsReport.tsx), Logik in [surplusView.ts](../../client/src/surplusView.ts) und
-  shared/surplusYears.ts): lädt `GET /api/tax/overview/years` einmal (installationsweit) und wählt nur aus, „Objekte“
-  ab zwei nicht archivierten; je Jahr Einnahmen, Werbungskosten, Überschuss, Veränderung zum gezeigten Vorjahr (Betrag,
-  darunter Prozent nur bei einem Vorjahr ungleich 0), ein Jahr mit Fehler als Satz; führende Jahre ohne Betrag lässt der
-  Server weg. Je Jahr „Steuer {Jahr} ansehen“ (`useSwitchCalendarYear`, dann Seite Steuer; bei allen Objekten mit
-  Sprungziel `section`/`taxOverview` auf die Karte „Alle Objekte {Jahr}“, Steuer.tsx nimmt dafür `focus`). `Chart` gruppiert mit eigener Tabelle
-  (`table`), Druck als Blatt `print-surplus` (tenant-overview.css, Fall `ueberschuss-je-jahr` in
-  scripts/print-width-views.mjs), CSV vom Server.
+  shared/surplusYears.ts): lädt `GET /api/tax/overview/years` einmal (installationsweit) und wählt nur aus. Mehrere Objekte
+  addiert `surplusRows` aus ihren Zellen, über alle Schlüssel von `SurplusSums` (eine neue wahlfreie Zahl geht so in jeder Summe
+  auf); über alle Objekte gleich `totals` (Invariante). Vorgabe ohne Gruppen (`ungrouped`). Fehlt der Summe ein Objekt, hat das Jahr
+  und das folgende keine Veränderung; ließ sich keins rechnen, stehen Striche. Je Jahr „Steuer {Jahr} ansehen“
+  (`useSwitchCalendarYear`, bei einem anderen Objekt `useSwitchPropertyYear`; aus einer Summe mit Sprungziel
+  `section`/`taxOverview` auf die Karte „Alle Objekte {Jahr}“, Steuer.tsx nimmt dafür `focus`). Datei: shared/surplusCsv.ts.
 - **Betriebskosten je m² im Verlauf** (#1101, [CostPerAreaReport.tsx](../../client/src/components/CostPerAreaReport.tsx), Zeilen und
   Texte in [costPerAreaView.ts](../../client/src/costPerAreaView.ts)): Baustein `costPerM2` in `REPORT_VIEWS`, Kachel unter „Was kostet
   mein Haus?“ (ab einer Wohnung). Lädt `GET /api/cost-per-area` (Server: server/src/CLAUDE.md), rechnet nichts: Diagramm
@@ -153,13 +155,13 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   Primärknopf „Drucken“.
 - **Instandhaltung je Objekt** (#1110, [MaintenanceHistoryReport.tsx](../../client/src/components/MaintenanceHistoryReport.tsx), Texte
   und Zeilen in [maintenanceHistoryView.ts](../../client/src/maintenanceHistoryView.ts)): Baustein `maintenance` in `REPORT_VIEWS`,
-  Kachel unter „Was kostet mein Haus?“ (ab einer Wohnung). Lädt `GET /api/maintenance-history` (Server: server/src/CLAUDE.md),
-  rechnet nichts: `Chart` gestapelt je Jahr (einer Wohnung zugeordnet, ganzes Haus), Tabelle je Jahr mit Werbungskosten
-  und Satz zur Abweichung (`taxNote`), das Mittel als Satz (Obergrenze, auch Verwaltung; übersprungene Jahre, Archivierung, heutige Fläche) ohne Empfehlung einer Höhe, Tabelle je Einheit (Spalte je Jahr,
-  Mittel, je m²), je Jahr ein `<details>` mit Arbeiten und Positionen, Arbeiten ohne Betrag mit Grund. Ein Jahr mit Fehler
-  bleibt leer, nie 0. Drucken als Portal (`print-maintenance-history` in tenant-overview.css, A4 quer, je Einheit die
-  letzten acht Jahre mit Satz, Fall `instandhaltung` in scripts/print-width-views.mjs), CSV vom Server. Primärknopf
-  „Drucken“.
+  Kachel unter „Was kostet mein Haus?“ (ab einer Wohnung). Lädt `GET /api/maintenance-history` je Objekt (Server:
+  server/src/CLAUDE.md), rechnet nichts neu: `Chart` gestapelt je Jahr, Tabelle je Jahr mit Werbungskosten und Satz zur Abweichung
+  (`taxNote`), das Mittel als Satz ohne Empfehlung einer Höhe, Tabelle je Einheit, je Jahr ein `<details>` mit Arbeiten und
+  Positionen. Ein Jahr mit Fehler hat Striche, nie 0. Ein Filter lässt Positionen weg (`narrowHistory`), aber nie Jahre: Sie sind der
+  Nenner des Mittels. Werbungskosten gibt es nur für das ganze Objekt, gefiltert ein Strich mit Satz. Über mehrere Objekte je m²
+  nur in Jahren, die jedes hat, und ein Mittel nur bei gleichen Jahren. Im Druck je Einheit die letzten acht Jahre mit Satz (Fall
+  `instandhaltung` in scripts/print-width-views.mjs). Datei: shared/maintenanceHistoryCsv.ts.
 - **Text-Regeln** (#991, Schritt 7, Konzept Abschnitt 4): Der Satz direkt unter der Überschrift einer Karte ist eine
   Zeile, höchstens 140 Zeichen Text (Wächter S37 in uiRules.test.ts, gemessen ohne `{…}` und ohne den Inhalt eines ⓘ).
   Was darüber hinaus erklärt, steht hinter ⓘ ([InfoTip.tsx](../../client/src/components/InfoTip.tsx)), darunter in der Karte oder im

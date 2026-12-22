@@ -14,12 +14,13 @@
 // wie #1100). Führende Jahre ohne Betrag und ohne Arbeit fallen weg. Rein, ohne Uhr und Datenzugriff.
 import type { CostItem, Property, TaxExpenseItem, Unit, WorkEntry } from '../../shared/types.ts'
 import {
-  MAINTENANCE_AVERAGE_YEARS, MAINTENANCE_MAX_YEARS, taxNote, UNPRICED_LABELS, workLabel, type MaintenanceAverage, type MaintenanceGroup, type MaintenanceHistory,
-  type MaintenanceRow, type MaintenanceTax, type MaintenanceWork, type MaintenanceYear,
+  averageOf, MAINTENANCE_MAX_YEARS, type MaintenanceGroup, type MaintenanceHistory, type MaintenanceRow, type MaintenanceTax, type MaintenanceWork, type MaintenanceYear,
 } from '../../shared/maintenanceHistory.ts'
 import { isMaintenanceCategory } from '../../shared/works.ts'
 import { costsByUnit, WHOLE_HOUSE } from './costsByUnit.ts'
-import { euro, textField } from './taxReceipts.ts'
+
+// Die Datei schreibt seit #1144 shared/maintenanceHistoryCsv.ts, für Route und Seite „Berichte“ dieselbe Funktion
+export { MAINTENANCE_CSV_HEADER, maintenanceHistoryCsv } from '../../shared/maintenanceHistoryCsv.ts'
 
 export const PLAUSIBLE_FROM = 1950
 // Arbeiten, die ohne Betrag genannt werden: Prüfungen und Sonstiges nur, wenn sie an Erhaltung hängen
@@ -27,7 +28,7 @@ const UNPRICED_KINDS: readonly WorkEntry['kind'][] = ['maintenance', 'repair', '
 
 type Input<S> = {
   source: S
-  property: Pick<Property, 'id' | 'name'> & { archivedOn?: string | null }
+  property: Pick<Property, 'id' | 'name'> & { archivedOn?: string | null; ownershipTransferOn?: string | null }
   units: readonly Pick<Unit, 'id' | 'name' | 'areaM2' | 'parentUnitId'>[]
   costItems: readonly CostItem[]
   works: readonly WorkEntry[]
@@ -126,12 +127,17 @@ export function maintenanceHistory<S>(input: Input<S>): MaintenanceHistory {
   for (const y of computed) y.unpriced.sort((a, b) => byDay(a.work, b.work))
 
   // Ein Jahr zählt ab einem Betrag, einer Arbeit, einem Fehler oder einem Anteil verteilter Erhaltung aus Vorjahren
-  const first = computed.findIndex((y) => !y.ok || y.totalCents !== 0 || y.unpriced.length > 0 || y.tax.carriedInCents !== 0 || y.tax.deductibleCents !== 0)
-  const shown = first === -1 ? [] : computed.slice(first)
-  return {
-    propertyId: property.id, propertyName: property.name, toYear, cappedFrom, areaM2: houseArea, rows: shownRows, years: shown,
-    average: averageOf(shown, shownRows, houseArea, toYear, yearOf(property.archivedOn)),
+  const counts = (y: MaintenanceYear): boolean => !y.ok || y.totalCents !== 0 || y.unpriced.length > 0 || !!y.tax && (y.tax.carriedInCents !== 0 || y.tax.deductibleCents !== 0)
+  const first = computed.findIndex(counts)
+  // Nach dem Jahr der Archivierung (etwa verkauft) stünden sonst leere Jahre bis heute; eine Rechnung danach zählt (§ 11 EStG)
+  const endedIn = yearOf(property.archivedOn)
+  const shown = first === -1 ? [] : computed.slice(first).filter((y) => endedIn === null || y.year <= endedIn || counts(y))
+  const ownedFrom = yearOf(property.ownershipTransferOn)
+  const history = {
+    propertyId: property.id, propertyName: property.name, toYear, cappedFrom, areaM2: houseArea, ...(ownedFrom !== null ? { ownedFrom } : {}), ...(endedIn !== null ? { endedIn } : {}),
+    rows: shownRows, years: shown,
   }
+  return { ...history, average: averageOf(history) }
 }
 
 function taxOf(report: YearReport): MaintenanceTax {
@@ -149,77 +155,4 @@ function taxOf(report: YearReport): MaintenanceTax {
     tax.deductibleCents += item.deductibleCents
   }
   return tax
-}
-
-const perM2 = (cents: number, area: number): number | null => (area > 0 ? Math.round(cents / area) : null)
-
-// Das Mittel über die letzten `MAINTENANCE_AVERAGE_YEARS` Kalenderjahre vor dem laufenden, ab dem ersten gezeigten Jahr und
-// höchstens bis zum Jahr der Archivierung; Jahre mit Fehler darin zählen nicht und werden genannt
-function averageOf(years: readonly MaintenanceYear[], rows: readonly MaintenanceRow[], houseArea: number, toYear: number, endedIn: number | null): MaintenanceAverage | null {
-  const firstShown = years[0]?.year
-  if (firstShown === undefined) return null
-  const last = Math.min(toYear - 1, endedIn ?? toYear - 1)
-  const from = Math.max(firstShown, toYear - MAINTENANCE_AVERAGE_YEARS)
-  const window = years.filter((y) => y.year >= from && y.year <= last)
-  const full = window.filter((y): y is Extract<MaintenanceYear, { ok: true }> => y.ok)
-  const firstYear = full[0]
-  const lastYear = full[full.length - 1]
-  if (!firstYear || !lastYear) return null
-  const n = full.length
-  const cells = rows.map((row, i) => {
-    const sum = full.reduce((a, y) => a + (y.cells[i] ?? 0), 0)
-    return { avgCents: Math.round(sum / n), perM2Cents: perM2(sum / n, row.areaM2) }
-  })
-  const total = full.reduce((a, y) => a + y.totalCents, 0)
-  return {
-    fromYear: Math.min(firstYear.year, window[0]?.year ?? firstYear.year), toYear: Math.max(lastYear.year, window[window.length - 1]?.year ?? lastYear.year), years: n,
-    skipped: window.filter((y) => !y.ok).map((y) => y.year), endedIn: endedIn !== null && endedIn < toYear ? endedIn : null,
-    cells, total: { avgCents: Math.round(total / n), perM2Cents: perM2(total / n, houseArea) },
-  }
-}
-
-const area = (m2: number): string => String(Math.round(m2 * 100) / 100).replace('.', ',')
-const cut = (cents: number | null): string => (cents === null ? '' : euro(cents))
-
-// Die Datei zum Fenster: BOM, Semikolon, deutsche Euro, Formelschutz wie „Kosten je Wohnung“. Je Jahr eine Zeile je
-// Einheit und „Summe“ (mit den Werbungskosten der Erhaltung und dem Satz zum Abgleich), am Ende das Mittel. Die Kopfzeile
-// fällt ab 1.0 unter die Zusage (#447, export-zusage.test.ts).
-export const MAINTENANCE_CSV_HEADER = 'Jahr;Einheit;Fläche (m²);Erhaltung (EUR);davon aus Arbeiten (EUR);je m² (EUR);Werbungskosten Erhaltung (EUR);Arbeiten;Hinweis'
-
-const averageNote = (a: MaintenanceAverage): string => [
-  'Obergrenze (auch Verwaltung), keine Empfehlung für eine Rücklage',
-  a.skipped.length > 0 ? `ohne ${a.skipped.join(', ')} (nicht berechnet)` : '',
-  a.endedIn !== null ? `bis zur Archivierung ${a.endedIn}` : '',
-].filter((t) => t !== '').join(', ')
-
-export function maintenanceHistoryCsv(h: MaintenanceHistory): string {
-  const lines: string[] = []
-  for (const y of h.years) {
-    const unpriced = (unitId: string | null) => y.unpriced.filter((u) => u.unitId === unitId || (unitId === null && !h.rows.some((r) => r.unitId === u.unitId)))
-      .map((u) => `${workLabel(u.work)} (ohne Betrag: ${UNPRICED_LABELS[u.reason]})`)
-    if (!y.ok) {
-      const named = y.unpriced.map((u) => `${workLabel(u.work)} (ohne Betrag: ${UNPRICED_LABELS[u.reason]})`)
-      lines.push([String(y.year), 'Summe', area(h.areaM2), '', '', '', '', textField(named.join(', ')), textField(`Nicht berechnet: ${y.error}`)].join(';'))
-      continue
-    }
-    h.rows.forEach((row, i) => {
-      const groups = y.groups.filter((g) => g.unitId === row.unitId)
-      const fromWorks = groups.filter((g) => g.works.length > 0).reduce((a, g) => a + g.amountCents, 0)
-      const cents = y.cells[i] ?? 0
-      const named = [...groups.flatMap((g) => g.works.map(workLabel)), ...unpriced(row.unitId)]
-      lines.push([String(y.year), textField(row.name), area(row.areaM2), euro(cents), euro(fromWorks), cut(perM2(cents, row.areaM2)), '', textField(named.join(', ')), ''].join(';'))
-    })
-    lines.push([String(y.year), 'Summe', area(h.areaM2), euro(y.totalCents), euro(y.fromWorksCents), cut(perM2(y.totalCents, h.areaM2)), euro(y.tax.deductibleCents), '',
-      textField(taxNote(y.tax, (c) => `${euro(c)} EUR`))].join(';'))
-  }
-  const avg = h.average
-  if (avg) {
-    const label = `Mittel ${avg.fromYear}-${avg.toYear}`
-    h.rows.forEach((row, i) => {
-      const c = avg.cells[i]
-      lines.push([label, textField(row.name), area(row.areaM2), c ? euro(c.avgCents) : '', '', cut(c?.perM2Cents ?? null), '', '', ''].join(';'))
-    })
-    lines.push([label, 'Summe', area(h.areaM2), euro(avg.total.avgCents), '', cut(avg.total.perM2Cents), '', '', textField(averageNote(avg))].join(';'))
-  }
-  return `\ufeff${[MAINTENANCE_CSV_HEADER, ...lines].join('\r\n')}\r\n`
 }

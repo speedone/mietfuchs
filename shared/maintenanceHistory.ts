@@ -45,20 +45,23 @@ export type MaintenanceYear =
     fromWorksCents: number
     groups: MaintenanceGroup[]
     unpriced: MaintenanceUnpriced[]
-    tax: MaintenanceTax
+    // `null` nur in einer gefilterten Sicht (#1144): Die Werbungskosten gibt es nur für das ganze Objekt
+    tax: MaintenanceTax | null
   }
   | { year: number; ok: false; error: string; unpriced: MaintenanceUnpriced[] }
 
 // Das Mittel über die letzten `MAINTENANCE_AVERAGE_YEARS` Kalenderjahre vor dem laufenden (ab dem ersten gezeigten), je
 // Einheit und gesamt, je Jahr und je m² und Jahr; `null` je m² ohne Fläche. Ein Jahr darin, das sich nicht rechnen ließ,
 // zählt nicht und steht in `skipped` (es wird nicht durch ein älteres ersetzt). Ist das Objekt archiviert (etwa verkauft),
-// endet das Fenster mit dem Jahr der Archivierung (`endedIn`); spätere Jahre zählen nicht als 0.
+// endet das Fenster mit dem Jahr der Archivierung (`endedIn`); spätere Jahre zählen nicht als 0. Ebenso beginnt es nicht vor dem
+// Jahr des Eigentumsübergangs (`startedIn`, nur gesetzt, wenn er das Fenster verkürzt).
 export type MaintenanceAverage = {
   fromYear: number
   toYear: number
   years: number
   skipped: number[]
   endedIn: number | null
+  startedIn?: number
   cells: { avgCents: number; perM2Cents: number | null }[]
   total: { avgCents: number; perM2Cents: number | null }
 }
@@ -71,10 +74,40 @@ export type MaintenanceHistory = {
   // Gesetzt, wenn ältere Jahre wegen der Obergrenze fehlen: das erste gezeigte Jahr
   cappedFrom: number | null
   areaM2: number
+  // Jahr des Eigentumsübergangs und der Archivierung, soweit angegeben: Grenzen des Mittels
+  ownedFrom?: number
+  endedIn?: number
   rows: MaintenanceRow[]
   // Aufsteigend, ab dem ersten Jahr mit Erhaltung oder Arbeit
   years: MaintenanceYear[]
   average: MaintenanceAverage | null
+}
+
+export const perM2 = (cents: number, area: number): number | null => (area > 0 ? Math.round(cents / area) : null)
+
+// Das Mittel über die letzten `MAINTENANCE_AVERAGE_YEARS` Kalenderjahre vor dem laufenden, ab dem ersten Jahr des Objekts und
+// höchstens bis zum Jahr der Archivierung; Jahre mit Fehler darin zählen nicht und werden genannt. `range` (#1144): stattdessen
+// die gewählten vollen Jahre. In shared/, weil die Seite „Berichte“ es für gewählte Jahre und gefilterte Zeilen neu bildet, immer
+// aus den addierten Jahren und nie aus gerundeten Mitteln.
+export function averageOf(h: Pick<MaintenanceHistory, 'years' | 'rows' | 'areaM2' | 'toYear' | 'ownedFrom' | 'endedIn'>, range: { from: number; to: number } | null = null): MaintenanceAverage | null {
+  const firstShown = h.years[0]?.year
+  if (firstShown === undefined) return null
+  const endedIn = h.endedIn ?? null
+  const last = Math.min(h.toYear - 1, endedIn ?? h.toYear - 1, range?.to ?? h.toYear - 1)
+  const start = Math.max(firstShown, range?.from ?? h.toYear - MAINTENANCE_AVERAGE_YEARS)
+  const from = Math.max(start, h.ownedFrom ?? start)
+  const window = h.years.filter((y) => y.year >= from && y.year <= last)
+  const full = window.filter((y): y is Extract<MaintenanceYear, { ok: true }> => y.ok)
+  const [firstYear, lastYear] = [window[0], window[window.length - 1]]
+  if (full.length === 0 || !firstYear || !lastYear) return null
+  const n = full.length
+  const mean = (sum: number, area: number) => ({ avgCents: Math.round(sum / n), perM2Cents: perM2(sum / n, area) })
+  return {
+    fromYear: firstYear.year, toYear: lastYear.year, years: n,
+    skipped: window.filter((y) => !y.ok).map((y) => y.year), endedIn: endedIn !== null && endedIn < h.toYear ? endedIn : null, ...(from > start ? { startedIn: from } : {}),
+    cells: h.rows.map((row, i) => mean(full.reduce((a, y) => a + (y.cells[i] ?? 0), 0), row.areaM2)),
+    total: mean(full.reduce((a, y) => a + y.totalCents, 0), h.areaM2),
+  }
 }
 
 // Der Satz zum Abgleich mit der Steuer (Fenster und CSV); leer, wenn beide gleich sind

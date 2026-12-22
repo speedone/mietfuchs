@@ -16,6 +16,8 @@ export type ReportScope = {
   dims: readonly DimensionId[]
   // Außer „Keine Gruppen“
   groupings: readonly Exclude<GroupingId, 'none'>[]
+  // Mehrere Objekte zuerst zusammen statt nach Objekt gruppiert
+  ungrouped?: true
   // „Filter“ auch bei einem Haus mit wenigen Zeilen, sobald es von diesem Merkmal zwei Werte gibt
   filterFrom?: Exclude<DimensionId, 'area'>
   // Wie gezählt wird, unter der Leiste; ohne Angabe der Satz zur Zählweise
@@ -41,5 +43,8 @@ export const REPORT_SOURCES: Partial<Record<ReportViewId, ReportScope>> = {
     counts: 'calendar', time: 'year', dims: [], groupings: [], start: 'lastYear', span: { back: 20, ahead: 1 },
     countsText: 'Zählt an einem Tag je Monat des Kalenderjahres.', missing: { usage: 'gemeldet werden alle Wohnungen', area: 'gemeldet werden alle Wohnungen', free: 'freie Wohnungen stehen mit 0 da' },
   },
+  // Zuerst die Summe je Jahr, wie der Bericht sie für alle Objekte immer zeigte
+  surplus: { counts: 'calendar', time: 'years', dims: [], groupings: ['property'], ungrouped: true, missing: { usage: 'die Anlage V gilt dem ganzen Objekt', area: 'die Anlage V gilt dem ganzen Objekt', cost: 'die Anlage V gilt dem ganzen Objekt', alloc: 'die Anlage V gilt dem ganzen Objekt' } },
+  maintenance: { counts: 'calendar', time: 'years', dims: ['usage', 'area', 'cost'], groupings: ['property'], missing: { alloc: 'zählt nur Erhaltung' } },
   occupancy: { counts: 'day', time: 'none', dims: ['usage', 'area', 'free'], groupings: ['property', 'status'] },
 }

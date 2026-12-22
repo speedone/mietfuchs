@@ -33,6 +33,7 @@ export type SurplusRow = { year: number } & (
   | { ok: false; error: string }
 )
 
+// Der Umfang der Datei an der Route
 export type SurplusScope = { kind: 'property'; propertyId: string } | { kind: 'all' }
 
 // Der Name der CSV-Datei (Integrationsdurchsicht 0.28): wie die übrigen klein mit Bindestrichen,
@@ -49,20 +50,41 @@ export function changeOf(current: number, previous: number): SurplusChange {
   return { cents, percentTenths: previous === 0 ? null : Math.sign(tenths) * Math.round(Math.abs(tenths)) || 0 }
 }
 
-// Die Zeilen in der Reihenfolge der Jahre. Die Veränderung nur gegen das unmittelbar vorige Kalenderjahr, wenn es mit
-// Zahlen dasteht; fehlt es (keine Vermietung) oder scheiterte es, bleibt sie leer.
-export function surplusRows(data: SurplusYears, scope: SurplusScope): SurplusRow[] {
-  const cells: (SurplusCell & { failed?: string[] })[] = scope.kind === 'all'
-    ? data.totals.map((t) => ({ year: t.year, ok: true as const, sums: t.sums, failed: t.failed }))
-    : data.properties.find((p) => p.propertyId === scope.propertyId)?.cells ?? []
+// Summen generisch über jeden Schlüssel: Kommt an `SurplusSums` eine wahlfreie Zahl dazu, geht sie in jeder Summe auf. Eine
+// wahlfreie Zahl steht nur da, wenn sie nicht 0 ist, wie in der Antwort des Servers.
+export function addSurplus(list: readonly SurplusSums[]): SurplusSums {
+  const sums: SurplusSums = { incomeCents: 0, deductibleCents: 0, surplusCents: 0 }
+  for (const s of list) for (const key of Object.keys(s) as (keyof SurplusSums)[]) {
+    const cents = s[key] ?? 0
+    if (cents !== 0) sums[key] = (sums[key] ?? 0) + cents
+  }
+  return sums
+}
+
+// Mehrere Objekte je Jahr zusammen (#1144), aus ihren Zellen addiert; über alle Objekte gleich `totals` (Invariante). Ein Jahr,
+// in dem sich kein Objekt rechnen ließ, hat keine Beträge statt 0,00.
+type YearCell = SurplusCell & { failed?: string[] }
+function combined(properties: readonly SurplusProperty[]): YearCell[] {
+  const years = [...new Set(properties.flatMap((p) => p.cells.map((c) => c.year)))].sort((a, b) => a - b)
+  return years.map((year): YearCell => {
+    const cells = properties.flatMap((p) => p.cells.filter((c) => c.year === year).map((cell) => ({ name: p.name, cell })))
+    const sums = cells.flatMap(({ cell }) => (cell.ok ? [cell.sums] : []))
+    if (sums.length === 0) return { year, ok: false, error: cells.flatMap(({ name, cell }) => (cell.ok ? [] : [`${name}: ${cell.error}`])).join(' ') }
+    return { year, ok: true, sums: addSurplus(sums), failed: cells.flatMap(({ name, cell }) => (cell.ok ? [] : [name])) }
+  })
+}
+
+// Die Zeilen in der Reihenfolge der Jahre, für ein Objekt oder die Summe mehrerer. Die Veränderung nur gegen das unmittelbar
+// vorige Kalenderjahr, wenn beide mit Zahlen dastehen und keinem ein Objekt fehlt: Sonst wäre das fehlende Objekt die
+// Veränderung. Erst danach wird auf Jahre gekürzt, damit das erste gezeigte seine Veränderung behält.
+export function surplusRows(properties: readonly SurplusProperty[]): SurplusRow[] {
+  const cells: YearCell[] = properties.length > 1 ? combined(properties) : properties[0]?.cells ?? []
   const byYear = new Map(cells.map((c) => [c.year, c]))
   return cells.map((c): SurplusRow => {
     if (!c.ok) return { year: c.year, ok: false, error: c.error }
     const before = byYear.get(c.year - 1)
-    return {
-      year: c.year, ok: true, sums: c.sums, failed: c.failed ?? [],
-      change: before?.ok ? changeOf(c.sums.surplusCents, before.sums.surplusCents) : null,
-    }
+    const failed = c.failed ?? []
+    return { year: c.year, ok: true, sums: c.sums, failed, change: before?.ok && failed.length === 0 && !before.failed?.length ? changeOf(c.sums.surplusCents, before.sums.surplusCents) : null }
   })
 }
 

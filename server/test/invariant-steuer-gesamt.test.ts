@@ -19,6 +19,7 @@ import assert from 'node:assert/strict'
 import { taxReportFor } from '../src/calc.ts'
 import { taxOverview } from '../src/taxOverview.ts'
 import { surplusYears } from '../src/surplusYears.ts'
+import { surplusRows } from '../../shared/surplusYears.ts'
 import { allowsSpread } from '../../shared/spread.ts'
 import { incomeLines } from '../../shared/taxIncomeLines.ts'
 import type { PropertyKind, SpreadYears, TaxOverviewSums, TaxReport } from '../../shared/types.ts'
@@ -243,6 +244,14 @@ test('Überschuss über die Jahre (#1100): je Jahr die Zeilen und die Summe der 
       }, `${seed} ${year}: Summe`)
     }
     if (broken) assert.deepEqual(data.totals.find((t) => t.year === 2025)?.failed.length, 1)
+    // #1144: Die Seite addiert gewählte Objekte aus ihren Zellen; über alle ergibt das die Summe der Gesamtsicht
+    const combined = surplusRows(data.properties)
+    for (const t of data.totals) {
+      const row = combined.find((r) => r.year === t.year) ?? assert.fail(`${seed} ${t.year}: Zeile fehlt`)
+      if (row.ok) assert.deepEqual({ sums: row.sums, failed: row.failed }, { sums: t.sums, failed: t.failed }, `${seed} ${t.year}: addiert`)
+      else assert.ok(t.failed.length > 0 && t.sums.surplusCents === 0, `${seed} ${t.year}: kein Objekt gerechnet`)
+    }
+    assert.deepEqual(combined.map((r) => r.year).filter((y) => y >= (data.totals[0]?.year ?? 0)), data.totals.map((t) => t.year), `${seed}: Jahre`)
   }
 })
 
@@ -283,4 +292,16 @@ test('Überschuss über die Jahre (#1100): Angaben vor 1950 bestimmen die Jahre 
   const data = surplusYears(source, properties, 2029, counting)
   assert.ok((data.fromYear ?? 0) >= 1950, `ab ${data.fromYear}`)
   assert.ok(Math.min(...years) >= 1950)
+})
+
+// #1144: verkauft und archiviert, das Mietverhältnis steht noch offen da. Der Geldfluss zählt, wann er fließt (§ 11 EStG).
+test('Überschuss über die Jahre (#1144): nach der Archivierung fallen nur Jahre ohne Betrag weg, eine späte Zahlung bleibt', () => {
+  const { source: base, properties } = stock(1)
+  const own = properties[0] ?? assert.fail('kein Objekt')
+  const tenancy = base.tenancies.find((t) => base.units.some((u) => u.id === t.unitId && u.propertyId === own.id)) ?? assert.fail('kein Mietverhältnis')
+  const payment = base.payments[0] ?? assert.fail('keine Zahlung')
+  const source = { ...base, costItems: [], tenancies: [{ ...tenancy, start: '2022-01-01', end: null }], payments: ['2023-05-03', '2027-02-03'].map((date, i) => ({ ...payment, id: `z${i}`, tenancyId: tenancy.id, date, amountCents: 50000 })) } as TaxSource
+  const years = (archivedOn: string | null) => surplusYears(source, [{ ...own, archivedOn }], 2029, taxReportFor).properties[0]?.cells.map((c) => c.year)
+  assert.deepEqual(years(null), [2023, 2024, 2025, 2026, 2027, 2028, 2029])
+  assert.deepEqual(years('2024-06-30'), [2023, 2024, 2027])
 })

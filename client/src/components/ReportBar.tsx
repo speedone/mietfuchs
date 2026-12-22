@@ -8,7 +8,7 @@ import type { FilterRange } from '../filterView'
 import { localToday } from '../periodForm'
 import type { PrintList } from '../printList'
 import { propertyName } from '../propertyView'
-import { currentIfNone, effectiveCount, isReportFilterSet, fromFilterValue, GROUPING_LABELS, groupingsFor, offersEarly, propertyFilterId, reportMarks, resetReportFilter, toFilterValue, type GroupingId, type ReportFilter } from '../reportFilter'
+import { currentIfNone, effectiveCount, isReportFilterSet, fromFilterValue, GROUPING_LABELS, groupingsFor, movedRange, offersEarly, propertyFilterId, reportMarks, resetReportFilter, toFilterValue, type GroupingId, type ReportFilter, type ReportTime } from '../reportFilter'
 import type { ReportSelection } from '../reportFilterState'
 import { compareLabel, TOOLS_FROM, type FilterGroup } from '../tableView'
 import { isArchived } from '../../../shared/archive.ts'
@@ -26,7 +26,7 @@ const COUNTS_TEXT = {
 }
 const YEAR_LABEL = { calendar: 'Kalenderjahr', period: 'Abrechnungsjahr', day: 'Jahr' }
 
-export default function ReportBar({ sel, groups, ranges, rows, print, csv, wait }: {
+export default function ReportBar({ sel, groups, ranges, rows, dataYears = [], print, csv, wait }: {
   sel: ReportSelection
   // Chips und Grenzen der Merkmale, die der Bericht kennt (`filterGroups`, `areaRanges`)
   groups: readonly FilterGroup[]
@@ -34,6 +34,8 @@ export default function ReportBar({ sel, groups, ranges, rows, print, csv, wait 
   // Zeilen ohne Filter: „Filter“ und „Gruppieren nach“ erst ab `TOOLS_FROM`, bei mehreren Objekten oder solange ein Merkmal
   // wirkt (Jahr und graue Marken haben ihr „×“ schon in der Marke)
   rows: number
+  // Jahre mit Zahlen, die ein Bericht über mehrere Jahre zur Wahl stellt
+  dataYears?: readonly number[]
   // Fehlen beide, gibt es nichts auszugeben
   print: (() => PrintList) | null
   csv: (() => void) | null
@@ -43,7 +45,7 @@ export default function ReportBar({ sel, groups, ranges, rows, print, csv, wait 
   const { filter, setFilter, scope, view, several, canChoose, current, listed, properties, thisYear, grouping } = sel
   const panel = useFilterPanel()
   const reasonId = useId()
-  const marks = reportMarks(filter, scope, properties, thisYear, sel.defaultYear)
+  const marks = reportMarks(filter, scope, properties, thisYear, scope.time === 'years' ? null : sel.defaultYear)
   const isSet = isReportFilterSet(filter)
   const chosen = filter.properties
   const picking = canChoose && chosen.kind === 'some'
@@ -93,6 +95,7 @@ export default function ReportBar({ sel, groups, ranges, rows, print, csv, wait 
             </select>
           </Field>
         )}
+        {scope.time === 'years' && <YearsField sel={sel} dataYears={dataYears} />}
         {tools && (shown.length > 0 || ranges.length > 0) && <FilterButton panel={panel} count={effectiveCount(filter, scope)} />}
         {(large || (filtering && !early)) && groupings.length > 0 && (
           <Field label="Gruppieren nach">
@@ -115,6 +118,37 @@ export default function ReportBar({ sel, groups, ranges, rows, print, csv, wait 
         onChange={(v) => setFilter(currentIfNone(fromFilterValue(filter, v)))} />
       <p className="muted text-s m-0">{scope.countsText ?? COUNTS_TEXT[scope.counts]()}</p>
     </div>
+  )
+}
+
+// „Alle Jahre“, die letzten fünf, ein Jahr oder „Von … bis …“ mit zwei Feldern daneben. Mit nur einem Jahr gibt es nichts zu wählen.
+function YearsField({ sel, dataYears }: { sel: ReportSelection; dataYears: readonly number[] }) {
+  const { filter, setFilter, scope, range } = sel
+  const time = filter.time
+  const years = [...new Set([...dataYears, ...(time.kind === 'last' ? [] : [range?.from, range?.to])])].filter((y) => y !== undefined).sort((a, b) => b - a)
+  const [newest, oldest] = [years[0], years.at(-1)]
+  if (newest === undefined || oldest === undefined || (years.length < 2 && time.kind === 'default')) return null
+  const set = (next: ReportTime) => setFilter({ ...filter, time: next })
+  const pick = (value: string) => set(value === 'all' ? { kind: 'default' } : value === 'last' ? { kind: 'last', years: 5 } : value === 'span' ? { kind: 'years', from: oldest, to: newest } : { kind: 'year', year: Number(value) })
+  const label = YEAR_LABEL[scope.counts]
+  return (
+    <>
+      <Field label={label}>
+        <select value={time.kind === 'default' ? 'all' : time.kind === 'last' ? 'last' : time.kind === 'years' ? 'span' : String(time.year)} onChange={(e) => pick(e.target.value)}>
+          <option value="all">Alle Jahre</option>
+          <option value="last">Letzte 5 Jahre</option>
+          <option value="span">Von … bis …</option>
+          {years.map((y) => <option key={y} value={y}>{y}</option>)}
+        </select>
+      </Field>
+      {time.kind === 'years' && (['from', 'to'] as const).map((side) => (
+        <Field key={side} label={side === 'from' ? 'Von' : 'Bis'}>
+          <select value={time[side]} onChange={(e) => set({ kind: 'years', ...movedRange(time, side, Number(e.target.value)) })}>
+            {years.map((y) => <option key={y} value={y}>{y}</option>)}
+          </select>
+        </Field>
+      ))}
+    </>
   )
 }
 

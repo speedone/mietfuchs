@@ -291,8 +291,13 @@ Werbungskosten der Erhaltung laut Seite Steuer; weichen sie ab, nennt `Hinweis` 
 Vermietung, nach § 82b EStDV verteilt). `Arbeiten` nennt die eingetragenen Arbeiten (Art, Tag, Ausführender), eine ohne
 Betrag mit dem Grund. Ein Jahr, das sich nicht rechnen lässt, steht nur als `Summe` mit dem Grund in `Hinweis`. Am Ende
 das Mittel der letzten fünf Kalenderjahre vor dem laufenden (`Mittel <von>-<bis>`) je Einheit und `Summe`, eine
-Obergrenze und keine Empfehlung für eine Rücklage; ein Jahr mit Fehler darin und Jahre nach der Archivierung zählen nicht,
-`Hinweis` nennt sie. Die Datei heißt `instandhaltung-<Objekt>.csv`. Neue Spalten kommen nur
+Obergrenze und keine Empfehlung für eine Rücklage; ein Jahr mit Fehler darin, Jahre vor dem Eigentumsübergang und nach der
+Archivierung zählen nicht, `Hinweis` nennt sie. Nach dem Jahr der Archivierung stehen nur Jahre mit einem Betrag oder einer Arbeit da.
+Hast du Jahre gewählt, stehen nur diese da, und das Mittel zählt die vollen darunter. Über mehrere Objekte kommt als letzte die Spalte
+`Objekt` dazu, mit `Summe` und `Mittel` je Objekt und keiner Zeile über alle. Ist gefiltert, sagt es `Hinweis` in jeder Zeile `Summe`,
+und `Werbungskosten Erhaltung` bleibt leer, denn die gibt es nur für das ganze Objekt. Die Datei heißt
+`instandhaltung-<Objekt, Alle-Objekte oder 3-Objekte>.csv`, mit gewählten Jahren dahinter (`-2021-2025`) und den Zusätzen
+`-gefiltert` und `-unvollständig` wie oben. Neue Spalten kommen nur
 am Ende dazu; der Wortlaut in `Arbeiten` und `Hinweis` ist Anzeige und nicht Teil der Zusage.
 
 ### Müllmeldung als CSV (Seite „Berichte“, „Müllmeldung“, „Als CSV exportieren“)
@@ -311,16 +316,18 @@ Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Vermerk` ist Anzeige und 
 
 ### Überschuss je Jahr als CSV (Seite „Berichte“, „Überschuss je Objekt über die Jahre“, „Als CSV exportieren“)
 
-Je Kalenderjahr mit Vermietung die Zahlen der Seite Steuer (Anlage V) für ein Objekt oder die Summe aller Objekte, wie das
-Fenster sie zeigt, ab dem ersten Jahr mit einem Betrag. Die Spalten:
+Je Kalenderjahr mit Vermietung die Zahlen der Seite Steuer (Anlage V) für ein Objekt oder die Summe der gewählten, wie der
+Bericht sie zeigt, ab dem ersten Jahr mit einem Betrag. Die Spalten:
 
 `Jahr;Objekt;Einnahmen (EUR);Werbungskosten (EUR);Überschuss (EUR);Veränderung zum Vorjahr (EUR);Veränderung zum Vorjahr (%);Hinweis`
 
 `Einnahmen` nach Zeile 32, `Werbungskosten` die abziehbaren, `Überschuss` die Differenz. Die Veränderung steht nur, wenn
 das unmittelbar vorige Jahr eine Zeile hat; die Prozentangabe mit einer Nachkommastelle, bezogen auf den Betrag des
-Vorjahres, und nur, wenn er nicht 0 ist. `Objekt` ist der Name des Objekts oder `Alle Objekte`. Ein Jahr, dessen Bericht
-nicht zu rechnen ist, steht ohne Beträge mit dem Grund in `Hinweis`; in der Summe aller Objekte nennt `Hinweis` die
-Objekte, die darin fehlen. Die Datei heißt `ueberschuss-je-jahr-<Objekt oder alle-Objekte>.csv`. Neue Spalten kommen nur
+Vorjahres, und nur, wenn er nicht 0 ist. `Objekt` ist der Name des Objekts, `Alle Objekte` oder etwa `3 Objekte`. Ein Jahr, dessen Bericht
+nicht zu rechnen ist, steht ohne Beträge mit dem Grund in `Hinweis`; in der Summe mehrerer Objekte nennt `Hinweis` die
+Objekte, die darin fehlen, und die Veränderung bleibt in diesem und im nächsten Jahr leer. Nach Objekt gruppiert hat jedes Objekt seine
+Zeilen, ohne Summe über alle. Die Datei heißt `ueberschuss-je-jahr-<Objekt, Alle-Objekte oder 3-Objekte>.csv`, mit gewählten
+Jahren dahinter (`-2021-2025`). Neue Spalten kommen nur
 am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige und nicht Teil der Zusage.
 
 ### Betriebskosten je m² als CSV (Seite „Berichte“, „Betriebskosten je m² im Verlauf“, „Als CSV exportieren“)

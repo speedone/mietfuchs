@@ -22,9 +22,9 @@ const work = (id: string, doneOn: string, costItemIds: string[], kind: WorkEntry
 })
 const UNITS = [{ id: 'u1', name: 'EG', areaM2: 50 }, { id: 'r1', name: 'Zimmer', areaM2: 12, parentUnitId: 'u1' }]
 
-function history(costItems: CostItem[], works: WorkEntry[], toYear: number, fails: number[] = [], archivedOn: string | null = null) {
+function history(costItems: CostItem[], works: WorkEntry[], toYear: number, fails: number[] = [], archivedOn: string | null = null, ownershipTransferOn: string | null = null) {
   return maintenanceHistory({
-    source: null, property: { id: 'p', name: 'Haus', archivedOn }, units: UNITS, costItems, works, toYear,
+    source: null, property: { id: 'p', name: 'Haus', archivedOn, ownershipTransferOn }, units: UNITS, costItems, works, toYear,
     reportOf: (_s, _p, year) => {
       if (fails.includes(year)) throw new Error('Zahlungsdatum fehlt')
       return { expenses: { items: costItems.filter((c) => c.period.startsWith(String(year))).map((c) => item(c)) } }
@@ -86,6 +86,21 @@ test('Mittel: höchstens fünf Kalenderjahre, ein Jahr mit Fehler darin wird üb
 test('Mittel: Jahre nach der Archivierung (Verkauf) zählen nicht als 0', () => {
   const h = history([cost('a', '2021'), cost('b', '2022')], [], 2026, [], '2023-06-30')
   assert.deepEqual([h.average?.fromYear, h.average?.toYear, h.average?.years, h.average?.total.avgCents, h.average?.endedIn], [2021, 2023, 3, 6667, 2023])
+})
+
+test('nach dem Jahr der Archivierung fallen leere Jahre weg, eine Rechnung danach bleibt (#1144)', () => {
+  const h = history([cost('a', '2021'), cost('spät', '2025')], [], 2026, [], '2023-06-30')
+  assert.deepEqual(h.years.map((y) => y.year), [2021, 2022, 2023, 2025])
+  // Eine Archivierung im laufenden Jahr oder ohne Angabe ändert nichts
+  assert.deepEqual(history([cost('a', '2024')], [], 2026, [], '2026-06-30').years.map((y) => y.year), [2024, 2025, 2026])
+})
+
+test('Mittel: nicht vor dem Jahr des Eigentumsübergangs, und nur dann genannt (#1144)', () => {
+  const h = history([cost('verkäufer', '2022'), cost('b', '2024', { amountCents: 30000 })], [], 2026, [], null, '2024-03-01')
+  assert.deepEqual([h.average?.fromYear, h.average?.years, h.average?.total.avgCents, h.average?.startedIn], [2024, 2, 15000, 2024])
+  assert.deepEqual(h.years.map((y) => y.year), [2022, 2023, 2024, 2025, 2026], 'die Beträge davor bleiben stehen')
+  assert.match(maintenanceHistoryCsv(h), /ab dem Eigentumsübergang 2024/)
+  assert.equal(history([cost('b', '2024')], [], 2026, [], null, '2010-03-01').average?.startedIn, undefined)
 })
 
 test('führende Jahre: ein Jahr nur mit Anteilen verteilter Erhaltung aus Vorjahren bleibt', () => {

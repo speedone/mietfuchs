@@ -13,9 +13,9 @@
 // jedes Jahr dazwischen wäre eine volle Rechnung.
 import type { Property, TaxReport } from '../../shared/types.ts'
 import type { SurplusCell, SurplusProperty, SurplusScope, SurplusSums, SurplusTotal, SurplusYears } from '../../shared/surplusYears.ts'
-import { percentText, SURPLUS_ELSEWHERE, surplusRows } from '../../shared/surplusYears.ts'
+import { surplusRows } from '../../shared/surplusYears.ts'
+import { SURPLUS_CSV_HEADER, surplusCsv } from '../../shared/surplusCsv.ts'
 import { taxOverview } from './taxOverview.ts'
-import { euro, textField } from './taxReceipts.ts'
 import type { taxReportFor } from './calc.ts'
 
 type Source = Parameters<typeof taxReportFor>[0]
@@ -75,13 +75,19 @@ export function surplusYears<S extends Source>(
   // Führende Jahre ohne Betrag (nur ein Mietverhältnis, 0 € Einnahmen und 0 € Werbungskosten) fehlen, je Objekt und in
   // der Summe: Die Tabelle beginnt mit dem ersten Jahr mit einem Betrag. Ein Nulljahr danach bleibt, ein Fehler auch.
   for (const row of rows) row.cells = row.cells.slice(firstAmount(row.cells, (c) => !c.ok || !isZero(c.sums)))
+  // Nach dem Jahr der Archivierung (etwa verkauft) fallen nur Jahre ohne jeden Betrag weg. Eine Zahlung danach zählt, wann sie
+  // zufließt, eine Kostenposition, wann sie abfließt (§ 11 EStG): Hier wird nichts am Tag des Übergangs abgeschnitten.
+  for (const row of rows) {
+    const gone = yearOf(row.archivedOn)
+    if (gone !== null) row.cells = row.cells.filter((c) => c.year <= gone || !c.ok || !isZero(c.sums))
+  }
   const listed = new Set(rows.flatMap((r) => r.cells.map((c) => c.year)))
   const kept = totals.filter((t) => listed.has(t.year))
   return { fromYear: from, toYear, properties: rows, totals: kept.slice(firstAmount(kept, (t) => t.failed.length > 0 || !isZero(t.sums))) }
 }
 
 function isZero(s: SurplusSums): boolean {
-  return s.incomeCents === 0 && s.deductibleCents === 0 && !s.rentElsewhereCents
+  return Object.values(s).every((cents) => !cents)
 }
 
 // Der Index des ersten Eintrags, der zählt; ohne einen die Länge (dann bleibt nichts)
@@ -90,19 +96,9 @@ function firstAmount<T>(list: readonly T[], counts: (x: T) => boolean): number {
   return i === -1 ? list.length : i
 }
 
-// Die Datei zur Tabelle des Fensters, für den gewählten Umfang: BOM, Semikolon, deutsche Euro, Formelschutz wie
-// `Kosten je Wohnung`. Die Kopfzeile fällt ab 1.0 unter die Zusage (#447, export-zusage.test.ts).
-export const SURPLUS_CSV_HEADER = 'Jahr;Objekt;Einnahmen (EUR);Werbungskosten (EUR);Überschuss (EUR);Veränderung zum Vorjahr (EUR);Veränderung zum Vorjahr (%);Hinweis'
-
+// Die Datei der Route, für ein Objekt oder die Summe aller; die Zeilen schreibt shared/surplusCsv.ts (#1144).
+export { SURPLUS_CSV_HEADER }
 export function surplusYearsCsv(data: SurplusYears, scope: SurplusScope): string {
-  const name = scope.kind === 'all' ? 'Alle Objekte' : data.properties.find((p) => p.propertyId === scope.propertyId)?.name ?? ''
-  const lines = surplusRows(data, scope).map((r) => {
-    if (!r.ok) return [String(r.year), textField(name), '', '', '', '', '', textField(`Nicht berechnet: ${r.error}`)].join(';')
-    const note = [...(r.failed.length > 0 ? [`Ohne ${r.failed.join(', ')}: nicht berechnet`] : []), ...(r.sums.rentElsewhereCents ? [SURPLUS_ELSEWHERE] : [])].join('. ')
-    return [
-      String(r.year), textField(name), euro(r.sums.incomeCents), euro(r.sums.deductibleCents), euro(r.sums.surplusCents),
-      r.change ? euro(r.change.cents) : '', r.change ? percentText(r.change.percentTenths).replace(/ %$/, '').replace(/^\+/, '') : '', textField(note),
-    ].join(';')
-  })
-  return `\ufeff${[SURPLUS_CSV_HEADER, ...lines].join('\r\n')}\r\n`
+  const properties = scope.kind === 'all' ? data.properties : data.properties.filter((p) => p.propertyId === scope.propertyId)
+  return surplusCsv([{ name: scope.kind === 'all' ? 'Alle Objekte' : properties[0]?.name ?? '', rows: surplusRows(properties) }])
 }
