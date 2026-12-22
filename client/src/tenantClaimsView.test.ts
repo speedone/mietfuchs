@@ -136,6 +136,17 @@ describe('Gespeicherte Forderungen (#900)', () => {
     expect(claimDesignationOptions([arrears], 't1', '').map((o) => o.value)).toEqual([''])
     expect(depositClaimOptions([arrears], 't1', '').map((o) => o.value)).toEqual([''])
   })
+  it('mit der Angabe am Objekt (payable) lässt er sich zahlen und mit der Kaution verrechnen, dort nur unter „Mietrückstand“ (#1119)', () => {
+    const payable = { ...arrears, payable: true as const, openCents: 90000 }
+    const damage = claim({ designation: 'forderung:f2', kind: 'damage', openCents: 5000 })
+    expect(claimPaymentFormOf(payable, '2026-05-01')).toMatchObject({ kind: 'tenantClaim', designatedClaim: 'forderung:f1', amount: '900,00' })
+    expect(claimDesignationOptions([payable], 't1', '').map((o) => o.value)).toEqual(['', 'forderung:f1'])
+    expect(depositClaimOptions([payable, damage], 't1', '', 'rent').map((o) => o.value)).toEqual(['', 'forderung:f1'])
+    expect(depositClaimOptions([payable, damage], 't1', '', 'damage').map((o) => o.value)).toEqual(['', 'forderung:f2'])
+    expect(depositClaimOptions([arrears, damage], 't1', '', 'rent').map((o) => o.value)).toEqual([''])
+    expect(arrearsOffsetHint([payable], 't1')).toMatch(/wählen Sie ihn bei „Für Forderung“/)
+    expect(arrearsOffsetHint([payable], 't1', 'forderung:f1')).toBeNull()
+  })
   it('ein abgelöster Mietrückstand heißt „abgelöst“, nicht „beglichen“ (Durchsicht S1)', () => {
     expect(claimRowView({ ...arrears, openCents: 0, superseded: true }).badge).toEqual({ text: 'abgelöst', tone: 'neutral' })
   })

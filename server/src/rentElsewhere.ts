@@ -8,9 +8,12 @@ import { calendarYearPeriod } from '../../shared/period.ts'
 import { euro } from '../../shared/operatingPower.ts'
 import { compareText } from './apportion.ts'
 import { CARETAKER_OFFSET_PREFIX } from './caretaker.ts'
-import { rentStatement } from './calc.ts'
+import { rentOpenByMonth, rentStatement } from './calc.ts'
 import { ledgerStatementsOfYear, type LedgerClosedSource } from './ledgerStatements.ts'
 import { allocateRentPayments, ledgerTenancy, paymentsOfTenancy } from './rentAllocation.ts'
+import { andList } from '../../shared/wording.ts'
+import { storedClaimDesignation } from '../../shared/claims.ts'
+import type { Payment, StoredTenantClaim } from '../../shared/types.ts'
 import { snapshotFor } from './snapshot.ts'
 import { keepsLedgerIn } from './tenantClaims.ts'
 
@@ -71,6 +74,40 @@ function openRent(source: QuestionSource, propertyId: string, today: string, onl
     return s === null || s.openTotalCents <= 0 ? [] : [{ cents: s.openTotalCents, text: `${t.tenantName}: ${euro(s.openTotalCents)} (${monthSpanText(s.open.map((o) => o.month))})` }]
   })
   return { cents: open.reduce((a, o) => a + o.cents, 0), list: open.map((o) => o.text) }
+}
+
+// Was laut Mietkonto am Tag aus geführten Monaten offen ist, auch das Gestundete: so viel tilgt eine Verrechnung mit
+// „Mietrückstand“ ohne gewählte Forderung höchstens (S2). Mehr stünde als Guthaben im Mietkonto, das nichts tilgt.
+// `except`: die eigene bisherige Zahlung einer Buchung, die geändert wird.
+export function openBeforeElsewhere(source: QuestionSource, propertyId: string, tenancyId: string, today: string, except?: string): number {
+  const own = except === undefined ? source : { ...source, payments: source.payments.filter((p) => p.id !== except) }
+  const span = calendarYearPeriod(Number(today.slice(0, 4)))
+  const snapshot = snapshotFor(own, propertyId, span)
+  const open = rentOpenByMonth(snapshot, tenancyId, { asOf: today, statements: ledgerStatementsOfYear(own, snapshot, propertyId, span) })
+  return [...open.values()].reduce((a, c) => a + Math.max(0, c), 0)
+}
+
+// Mietrückstände aus dem anderen Programm, auf die hier gezahlt, verrechnet oder in Raten vereinbart ist (Teil 2, M3): Ohne
+// die Angabe nähme die Forderung nichts mehr an, und die Buchungen stünden ohne sie da. Der Satz nennt sie und den Weg.
+export type HeldSource = {
+  tenancies: readonly { id: string; tenantName: string }[]; tenantClaims?: readonly StoredTenantClaim[]; claimPayments: readonly Payment[]
+  depositPaymentIds?: readonly string[]; installmentPlans?: readonly { tenancyId: string; subject: string; designation?: string }[]
+}
+export function heldArrearsText(source: HeldSource, holds: (c: StoredTenantClaim) => boolean, consequence: string): string | null {
+  const fromDeposit = new Set(source.depositPaymentIds ?? [])
+  const held = (source.tenantClaims ?? []).filter((c) => c.kind === 'arrears' && holds(c)).flatMap((c) => {
+    const designation = storedClaimDesignation(c.id)
+    const paid = source.claimPayments.filter((p) => p.designatedClaim === designation)
+    const days = (list: readonly Payment[]) => andList([...new Set(list.map((p) => p.date))].sort(compareText).map(germanDay))
+    const [direct, offset] = [paid.filter((p) => !fromDeposit.has(p.id)), paid.filter((p) => fromDeposit.has(p.id))]
+    const ways = [
+      ...(direct.length > 0 ? [`die Zahlung${direct.length > 1 ? 'en' : ''} vom ${days(direct)} im Mietkonto unter „Zahlungseingänge“`] : []),
+      ...(offset.length > 0 ? [`die Verrechnung${offset.length > 1 ? 'en' : ''} mit der Kaution vom ${days(offset)} in den Stammdaten beim Mietverhältnis unter „Mehr“ bei „Kaution führen“`] : []),
+      ...((source.installmentPlans ?? []).some((p) => p.subject === 'claim' && p.designation === designation) ? ['die Ratenvereinbarung in den Stammdaten beim Mietverhältnis unter „Mehr“ bei „Ratenvereinbarung …“'] : []),
+    ]
+    return ways.length === 0 ? [] : [`${source.tenancies.find((t) => t.id === c.tenancyId)?.tenantName ?? 'Mietverhältnis'} (${euro(c.amountCents)}): ${andList(ways)}`]
+  })
+  return held.length === 0 ? null : `${consequence} Löschen Sie zuerst, was am Mietrückstand aus einem anderen Programm hängt: ${held.join('; ')}. Gespeichert wurde nichts.`
 }
 
 // Eine Wohnung wechselt in ein Objekt mit anderer Angabe: Ihre Mieten folgen dem neuen Objekt, und Monate stehen auf einmal

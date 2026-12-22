@@ -1,6 +1,6 @@
 // Formular „Forderung anlegen“ (#900): Prüfung, Rumpf, Auswahl der Art und Hinweise.
 import { describe, expect, it } from 'vitest'
-import { ARREARS_ENDS_HINT, ARREARS_HINT, CLAIM_TAX_HINT, claimBody, claimFormHints, claimFormOf, claimKindOptions, claimSavedText, emptyClaimForm } from './tenantClaimForm'
+import { ARREARS_ENDS_HINT, ARREARS_HINT, ARREARS_PAYABLE_HINT, CLAIM_TAX_HINT, claimBody, claimFormHints, claimFormOf, claimKindOptions, claimSavedText, emptyClaimForm } from './tenantClaimForm'
 
 const plain = (s: string): string => s.replace(/\u00a0/g, ' ')
 
@@ -32,7 +32,8 @@ describe('Forderung anlegen (#900)', () => {
     expect(claimKindOptions(true, 'arrears').map((o) => o.value)).toContain('arrears')
     expect(claimFormHints({ kind: 'arrears' })).toEqual([`${ARREARS_HINT} ${ARREARS_ENDS_HINT}`])
     // #1119: Mit der Angabe am Objekt löst eine erfasste Miete die Forderung nicht ab
-    expect(claimFormHints({ kind: 'arrears' }, undefined, true)).toEqual([ARREARS_HINT])
+    expect(claimFormHints({ kind: 'arrears' }, undefined, true)).toEqual([ARREARS_PAYABLE_HINT])
+    expect(ARREARS_PAYABLE_HINT).toMatch(/nur an einer Stelle/)
   })
   it('Schlüssel: die Schließanlage erst nach dem Austausch, kein Kostenvoranschlag', () => {
     const [hint] = claimFormHints({ kind: 'key' })

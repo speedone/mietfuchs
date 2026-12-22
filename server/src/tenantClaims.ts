@@ -110,6 +110,7 @@ export function tenantClaimsView(stock: ClaimStock, propertyId: string): TenantC
       payments: mine.map(paymentOf),
       claimId: c.id, reason: c.reason, ...(c.damageId !== undefined ? { damageId: c.damageId } : {}), taxable: c.taxable,
       ...(c.note !== undefined ? { note: c.note } : {}), ...(superseded ? { superseded: true as const } : {}),
+      ...(c.kind === 'arrears' && elsewhereFrom !== undefined && !superseded ? { payable: true as const } : {}),
     })
   }
   // #1071: Verjährung je Forderung, die noch etwas fordert (offen über 0, nicht abgelöst).

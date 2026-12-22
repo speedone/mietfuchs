@@ -101,3 +101,11 @@ test('Mieten in einem anderen Programm (#1119): der Hinweis steht unter der Summ
   expect(overviewView(o, 'soll', undefined).rentElsewhere).toBeNull()
   expect(overviewView(OVERVIEW, 'ist', undefined).rentElsewhere).toBeNull()
 })
+
+test('Gezahlte Mietrückstände aus einem anderen Programm (#1119): Hinweis auch unter allen Objekten, nur nach Zufluss', () => {
+  const lines = { ...OVERVIEW.totals.incomeLines, arrearsClaims: 60000 }
+  const o = { ...OVERVIEW, totals: { ...OVERVIEW.totals, incomeLines: lines } }
+  expect(overviewView(o, 'ist', undefined).arrearsClaims).toMatch(/600,00.*nur einmal/)
+  expect(overviewView(o, 'soll', undefined).arrearsClaims).toBeNull()
+  expect(overviewView(OVERVIEW, 'ist', undefined).arrearsClaims).toBeNull()
+})

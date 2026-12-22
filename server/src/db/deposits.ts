@@ -13,9 +13,9 @@ import { eq } from 'drizzle-orm'
 import type { Database, Executor } from './client.ts'
 import { retitleCurrentGroup } from './journal.ts'
 import { linkedTargetRefusal, signedDeposit } from './bankGuard.ts'
-import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readTenancies } from './read.ts'
-import { insertEntityIn, isCalendarDay, replaceBoundPaymentIn, rulesForProperty } from './repository.ts'
-import { bankTransactionLinks, DEPOSIT_ENTRY_KINDS, DEPOSIT_PURPOSES, depositEntries, payments, tenancies, unitNoConnection, units } from './schema.ts'
+import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readStock, readTenancies } from './read.ts'
+import { claimDesignationProblem, insertEntityIn, isCalendarDay, replaceBoundPaymentIn, rulesForProperty } from './repository.ts'
+import { bankTransactionLinks, DEPOSIT_ENTRY_KINDS, DEPOSIT_PURPOSES, depositEntries, payments, properties, tenancies, unitNoConnection, units } from './schema.ts'
 import { plantRules, servesUnit, settledSeparately } from '../../../shared/heatingPeriod.ts'
 import { depositProblem } from '../../../shared/deposit.ts'
 import { hasHeatingCost, itemReaches, mayGetSettlementIn, settlesHeating } from '../../../shared/heatingModel.ts'
@@ -23,6 +23,10 @@ import { HEATING_CATEGORY } from '../../../shared/heating.ts'
 import { periodLabel, periodsBetween, settlementDeadline } from '../../../shared/period.ts'
 import { germanDate } from '../../../shared/law/register.ts'
 import type { DepositEntry, DepositEntryKind, DepositPurpose, DepositStatementInfo, DepositStatementLast, TaxReport } from '../../../shared/types.ts'
+import { claimPurposeProblem } from './tenantClaims.ts'
+import { monthSpanText } from '../../../shared/heatingPeriod.ts'
+import { retentionToday } from '../retention.ts'
+import { openBeforeElsewhere } from '../rentElsewhere.ts'
 import { openFrozen } from '../frozenStand.ts'
 
 // Eine Ablehnung, deren Satz schon für den Nutzer geschrieben ist; die Fehlerbehandlung in index.ts gibt Status und
@@ -80,14 +84,18 @@ function mergeEntry(current: DepositEntry | null, id: string, body: unknown): De
     throw new DepositError(400, 'Einen Zweck gibt es nur bei einer Verrechnung. Bitte wählen Sie die Art „Verrechnung“ oder lassen Sie den Zweck leer.')
   }
 
-  // #900: Bei Schaden und Sonstigem wahlweise die Forderung, mit der verrechnet wird. Ob es sie beim Mietverhältnis gibt,
+  // #900: Bei Schaden und Sonstigem wahlweise die Forderung, mit der verrechnet wird; bei Mietrückstand der aus einem anderen
+  // Programm (#1119, `claimPurposeProblem`). Ob es sie beim Mietverhältnis gibt,
   // prüft die gebundene Zahlung (repository.ts, `claimDesignationProblem`), auf demselben Weg wie eine Zahlung.
   const claimField = fieldOf(body, 'designatedClaim')
   const claimRaw = claimField.given ? claimField.value : current?.designatedClaim
   if (claimRaw !== undefined && claimRaw !== null && typeof claimRaw !== 'string') throw new DepositError(400, 'Die Forderung ist unbekannt. Bitte wählen Sie sie neu.')
-  const designatedClaim = typeof claimRaw === 'string' && claimRaw !== '' ? claimRaw : undefined
-  if (designatedClaim !== undefined && !(kind === 'applied' && (purpose === 'damage' || purpose === 'other'))) {
-    if (claimField.given) throw new DepositError(400, 'Eine Forderung gibt es nur bei einer Verrechnung mit Schaden oder Sonstigem.')
+  const claimable = kind === 'applied' && purpose !== undefined && purpose !== 'settlement'
+  // Wechselt der Zweck zwischen Mietrückstand und Schaden oder Sonstigem, passt die bisherige Forderung nicht mehr (#1119).
+  const staleClaim = !claimField.given && (current?.purpose === 'rent') !== (purpose === 'rent')
+  const designatedClaim = typeof claimRaw === 'string' && claimRaw !== '' && !staleClaim ? claimRaw : undefined
+  if (designatedClaim !== undefined && !claimable && claimField.given) {
+    throw new DepositError(400, 'Eine Forderung gibt es nur bei einer Verrechnung mit Mietrückstand, Schaden oder Sonstigem.')
   }
 
   const noteField = fieldOf(body, 'note')
@@ -98,7 +106,7 @@ function mergeEntry(current: DepositEntry | null, id: string, body: unknown): De
   return {
     id, tenancyId, date, kind, amountCents,
     ...(purpose ? { purpose } : {}),
-    ...(designatedClaim !== undefined && kind === 'applied' && (purpose === 'damage' || purpose === 'other') ? { designatedClaim } : {}),
+    ...(designatedClaim !== undefined && claimable ? { designatedClaim } : {}),
     ...(note ? { note } : {}),
   }
 }
@@ -144,13 +152,31 @@ export async function listDepositEntries(db: Executor, propertyId: string): Prom
 }
 
 // Legt eine Verrechnung eine Zahlung an? Dann mit welcher Art: mit Miete oder Abrechnung immer, mit Schaden oder Sonstigem
-// nur, wenn sie einer Forderung gilt (#900; Art „Forderung“, sie mindert deren offenen Betrag und zählt in der Steuer wie
+// nur, wenn sie einer Forderung gilt; mit einer Forderung nie als Miete (#1119: sonst zählte sie zweimal) (#900; Art „Forderung“, sie mindert deren offenen Betrag und zählt in der Steuer wie
 // eine Zahlung darauf, BFH IX R 48/96).
 type BoundKind = 'rent' | 'settlement' | 'tenantClaim'
 const boundKind = (e: Pick<DepositEntry, 'kind' | 'purpose' | 'designatedClaim'>): BoundKind | null =>
   e.kind !== 'applied' ? null
-    : e.purpose === 'rent' || e.purpose === 'settlement' ? e.purpose
-      : (e.purpose === 'damage' || e.purpose === 'other') && e.designatedClaim !== undefined ? 'tenantClaim' : null
+    : e.designatedClaim !== undefined ? 'tenantClaim'
+      : e.purpose === 'rent' || e.purpose === 'settlement' ? e.purpose : null
+
+// Forderung und Zweck passen zusammen, und eine Verrechnung mit „Mietrückstand“ ohne Forderung tilgt etwas (#1119, S2): Führt
+// ein anderes Programm die Mieten, höchstens das, was hier aus der Zeit davor offen ist. Beim Ändern nur, wenn sie neu
+// Miete wird oder steigt.
+async function guardApplied(db: Executor, before: DepositEntry | null, after: DepositEntry): Promise<void> {
+  if (after.designatedClaim !== undefined && after.purpose !== undefined && (after.designatedClaim !== before?.designatedClaim || after.purpose !== before.purpose)) {
+    const problem = (await claimDesignationProblem(db, after.tenancyId, after.designatedClaim)) ?? (await claimPurposeProblem(db, after.designatedClaim, after.purpose))
+    if (problem !== null) throw new DepositError(400, problem)
+  }
+  if (boundKind(after) !== 'rent' || (before && boundKind(before) === 'rent' && after.amountCents <= before.amountCents)) return
+  const propertyId = await propertyOfTenancy(db, after.tenancyId)
+  const [property] = propertyId === null ? [] : await db.select({ from: properties.rentElsewhereFrom }).from(properties).where(eq(properties.id, propertyId))
+  if (propertyId === null || !property || property.from === null) return
+  const open = openBeforeElsewhere(await readStock(db), propertyId, after.tenancyId, retentionToday(), before?.paymentId)
+  if (after.amountCents <= open) return
+  throw new DepositError(400, `Die Mieten ziehen Sie ab ${monthSpanText([property.from])} in einem anderen Programm ein. Im Mietkonto sind aus der Zeit davor ${euro(open)} offen; mehr lässt sich so nicht verrechnen. ` +
+    'Für einen Mietrückstand aus dem anderen Programm legen Sie im Mietkonto eine Forderung „Mietrückstand aus einem anderen Programm“ an und wählen sie hier bei „Für Forderung“.')
+}
 export const BOUND_PAYMENT_NOTE = 'Aus der Kaution verrechnet'
 
 // Die gebundene Zahlung anlegen, durch denselben Weg wie POST /api/payments.
@@ -167,6 +193,7 @@ async function insertIn(db: Executor, id: string, body: unknown, pending: Deposi
   }
   pending.push(merged)
   guardBalance(pending.filter((e) => e.tenancyId === merged.tenancyId))
+  await guardApplied(db, null, merged)
   const kind = boundKind(merged)
   const after = kind ? { ...merged, paymentId: await insertBoundPayment(db, merged, kind, newId) } : merged
   await db.insert(depositEntries).values(rowOf(after))
@@ -208,6 +235,7 @@ export async function updateDepositEntry(db: Database, id: string, body: unknown
     // Einem Kontoumsatz zugeordnet (#188): senken ja, über den Umsatz heben, die Richtung wechseln oder umhängen nicht.
     const refusal = await linkedTargetRefusal(tx, { depositEntryId: id }, before, { tenancyId: merged.tenancyId, kind: merged.kind, cents: signedDeposit(merged.kind, merged.amountCents) })
     if (refusal) throw new DepositError(409, refusal)
+    await guardApplied(tx, before, merged)
     const kind = boundKind(merged)
     let after: DepositEntry = merged
     if (before.paymentId && kind) {

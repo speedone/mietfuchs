@@ -2275,7 +2275,7 @@ const shiftIsoDay = (iso: string, days: number): string => {
 // (Abs. 2) und die Anteile aus Vorjahren (`carriedRates`). Ohne sie rechnet die Übersicht nur die Verteilungen, die in
 // diesem Jahr beginnen (E-6).
 // `holidaysChecked` nur für Tests (#334): ersetzt `holidaysCheckedOn` bei der Zehn-Tage-Regel mit festem Tag.
-export type TaxReportOptions = { smallRepairCents?: number; claimCents?: number; claimsNotTaxedCents?: number; asOf?: string; linkable?: readonly SnapshotCostItem[]; foreignQuota?: ForeignHeatQuota; received?: boolean; restYear?: number | null; carriedRates?: readonly CarriedRate[]; holidaysChecked?: (date: string) => boolean; settlementVat?: ReadonlyMap<string, number> }
+export type TaxReportOptions = { smallRepairCents?: number; claimCents?: number; claimsNotTaxedCents?: number; arrearsClaimCents?: number; arrearsClaimVatCents?: number; asOf?: string; linkable?: readonly SnapshotCostItem[]; foreignQuota?: ForeignHeatQuota; received?: boolean; restYear?: number | null; carriedRates?: readonly CarriedRate[]; holidaysChecked?: (date: string) => boolean; settlementVat?: ReadonlyMap<string, number> }
 
 // Ein Anteil einer Verteilung aus dem Jahr ihres Abflusses (#262 PR 2, E-6): die Zeile der Position in der Übersicht
 // jenes Jahres (`from`, mit `spread`), die Position selbst (Schlüssel und Einheiten für die Kürzung bei verbilligter
@@ -2739,6 +2739,13 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
     if (options.claimCents) {
       received.claimCents = options.claimCents
       received.totalCents += options.claimCents
+    }
+    // #1119: Mietrückstände aus einem anderen Programm, als Forderung gezahlt oder mit der Kaution verrechnet: Einnahme im Jahr
+    // der Zahlung (§ 11 Abs. 1 Satz 1 EStG), nur in der Summe des Jahres.
+    if (options.arrearsClaimCents) {
+      received.arrearsClaimCents = options.arrearsClaimCents
+      received.totalCents += options.arrearsClaimCents
+      if (options.arrearsClaimVatCents) received.arrearsClaimVatCents = options.arrearsClaimVatCents
     }
     if (options.claimsNotTaxedCents) received.claimsNotTaxedCents = options.claimsNotTaxedCents
   }
@@ -3516,8 +3523,16 @@ export function taxReportFor(source: Parameters<typeof snapshotFor>[0], property
   // #900: ebenso die Zahlungen auf gespeicherte Forderungen, steuerbar oder nicht (`claimIncome`, ein Topf je Zahlung).
   const income = claimIncome(new Set(ownTenancies.map((t) => t.id)), source.claimPayments ?? [], source.tenantClaims ?? [], year, new Set(source.depositPaymentIds ?? []))
   const { smallRepairCents, claimCents, notTaxedCents: claimsNotTaxedCents } = income
+  const arrearsClaimCents = (income.arrears ?? []).reduce((a, p) => a + p.cents, 0)
+  // Die enthaltene Umsatzsteuer nur als Obergrenze: Woraus der Rückstand besteht, weiß allein das andere Programm.
+  const arrearsClaimVatCents = (income.arrears ?? []).reduce((a, p) => {
+    const t = calendar.tenancies.find((x) => x.id === p.tenancyId)
+    const vat = t && p.month !== '' ? vatMonthOf(t, p.month) : null
+    return a + (vat?.taxable ? Math.round((p.cents * vat.share * vat.rate) / (100 + vat.rate)) : 0)
+  }, 0)
   return taxReport(calendar, parts, {
     ...(smallRepairCents !== 0 ? { smallRepairCents } : {}), ...(claimCents !== 0 ? { claimCents } : {}), ...(claimsNotTaxedCents !== 0 ? { claimsNotTaxedCents } : {}),
+    ...(arrearsClaimCents !== 0 ? { arrearsClaimCents, arrearsClaimVatCents } : {}),
     linkable: all, foreignQuota: foreignHeatQuota(source, propertyId, year, all), restYear, ...(carriedRatesOf.length > 0 ? { carriedRates: carriedRatesOf } : {}), ...rest,
   })
 }

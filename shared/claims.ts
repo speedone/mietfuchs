@@ -9,6 +9,10 @@ export const STORED_CLAIM_PREFIX = 'forderung:'
 export const smallRepairDesignation = (costItemId: string): string => `${SMALL_REPAIR_CLAIM_PREFIX}${costItemId}`
 export const storedClaimDesignation = (claimId: string): string => `${STORED_CLAIM_PREFIX}${claimId}`
 
+// Nimmt die Forderung hier eine Zahlung, eine Ratenvereinbarung oder eine Verrechnung an? Ein Mietrückstand aus einem anderen
+// Programm nur, wenn der Server es sagt (`payable`, server/src/tenantClaims.ts): mit der Angabe am Objekt (#1119).
+export const takesPayment = (c: { kind?: string; payable?: true }): boolean => c.kind !== 'arrears' || c.payable === true
+
 export type ClaimTarget = { kind: 'smallRepair'; costItemId: string } | { kind: 'stored'; claimId: string }
 
 // Die Bestimmung gelesen, oder null bei anderer Form (die Datenbank lässt nur diese beiden zu).
@@ -30,21 +34,25 @@ export function claimTargetOf(designation: string): ClaimTarget | null {
 //   ob sie für die Reparatur verwendet wird (Rn. 15);
 // - `forderung:` sonst Einnahme, wenn die Forderung steuerbar ist oder fehlt (im Zweifel zählt sie, Steuerberatung
 //   entscheidet), bei nicht steuerbar markierter nur als Hinweis (`notTaxedCents`: Ersatz eines nicht beseitigten
-//   Wertverlusts ohne Absetzung für außergewöhnliche Abnutzung; Entwurf docs/superpowers/specs/2026-12-19-forderungen-design.md).
-export type ClaimIncome = { smallRepairCents: number; claimCents: number; notTaxedCents: number }
+//   Wertverlusts ohne Absetzung für außergewöhnliche Abnutzung; Entwurf docs/superpowers/specs/2026-12-19-forderungen-design.md);
+// - ein Mietrückstand aus einem anderen Programm (#1119) in einen eigenen Topf (`arrears`), immer Einnahme und je Zahlung mit dem
+//   Monat der Forderung: Es ist Miete, und die Steuerseite warnt, dass das andere Programm sie auch führen kann.
+export type ClaimIncome = { smallRepairCents: number; claimCents: number; notTaxedCents: number; arrears?: { tenancyId: string; month: string; cents: number }[] }
 export function claimIncome(
   tenancyIds: ReadonlySet<string>,
   claimPayments: readonly { id?: string; tenancyId: string; date: string; amountCents: number; designatedClaim?: string | null }[],
-  storedClaims: readonly { id: string; taxable: boolean }[],
+  storedClaims: readonly { id: string; taxable: boolean; kind?: string; date?: string }[],
   year: number,
   fromDeposit: ReadonlySet<string> = new Set(),
 ): ClaimIncome {
   const taxable = new Map(storedClaims.map((c) => [c.id, c.taxable]))
+  const arrears = new Map(storedClaims.flatMap((c) => (c.kind === 'arrears' ? [[c.id, (c.date ?? '').slice(0, 7)] as const] : [])))
   const out: ClaimIncome = { smallRepairCents: 0, claimCents: 0, notTaxedCents: 0 }
   for (const p of claimPayments) {
     if (!tenancyIds.has(p.tenancyId) || Number(p.date.slice(0, 4)) !== year) continue
     const target = p.designatedClaim ? claimTargetOf(p.designatedClaim) : null
     if (target?.kind === 'smallRepair') out.smallRepairCents += p.amountCents
+    else if (target?.kind === 'stored' && arrears.has(target.claimId)) (out.arrears ??= []).push({ tenancyId: p.tenancyId, month: arrears.get(target.claimId) ?? '', cents: p.amountCents })
     else if (target?.kind === 'stored' && taxable.get(target.claimId) === false && !(p.id !== undefined && fromDeposit.has(p.id))) out.notTaxedCents += p.amountCents
     else out.claimCents += p.amountCents
   }

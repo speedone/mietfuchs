@@ -38,6 +38,8 @@ export function depositPurposeHint(purpose: DepositPurpose | '', claim = ''): st
   // #900: Mit gewählter Forderung legt die Verrechnung eine Zahlung der Art „Forderung“ an; die Steuer zählt sie wie eine
   // Zahlung darauf (BFH IX R 48/96, wie oben).
   if ((purpose === 'damage' || purpose === 'other') && claim !== '') return 'Mietfuchs legt dazu im Mietkonto eine Zahlung der Art „Forderung“ auf die gewählte Forderung an; sie mindert, was offen ist. Zählt die Forderung in der Steuer als Einnahme, zählt auch diese Verrechnung im Jahr der Buchung.'
+  // #1119: ebenso ein Mietrückstand aus einem anderen Programm.
+  if (purpose === 'rent' && claim !== '') return 'Mietfuchs legt dazu im Mietkonto eine Zahlung der Art „Forderung“ auf den gewählten Mietrückstand an; sie mindert, was offen ist, und ist keine Mietzahlung. In der Steuer zählt sie als Einnahme im Jahr der Buchung. Gleichen Sie den Rückstand auch in dem anderen Programm aus, zählen Sie ihn in der Steuer nur einmal.'
   switch (purpose) {
     // Ohne Bestimmung verteilt rentAllocation.ts nach § 366 Abs. 2 BGB, zuerst Vorauszahlungen (Abschlussdurchsicht G1).
     case 'rent': return 'Mietfuchs legt dazu im Mietkonto eine Mietzahlung an diesem Tag an; sie wird wie jede Mietzahlung auf die offenen Monate verteilt. Den Monat können Sie im Mietkonto bestimmen.'
@@ -62,8 +64,13 @@ export const emptyDepositForm = (today: string): DepositFormState => ({ date: to
 // wird; jede andere Art hat keinen.
 export function withKind(form: DepositFormState, kind: DepositEntryKind): DepositFormState {
   const first = DEPOSIT_PURPOSE_OPTIONS[0]?.value ?? ''
-  return { ...form, kind, purpose: kind === 'applied' ? (form.purpose === '' ? first : form.purpose) : '' }
+  return { ...form, kind, purpose: kind === 'applied' ? (form.purpose === '' ? first : form.purpose) : '', claim: kind === 'applied' ? form.claim : '' }
 }
+
+// Der Zweck wechselt: Zu „Mietrückstand“ gehört nur ein Mietrückstand aus einem anderen Programm, zu Schaden und Sonstigem
+// jede andere Forderung (#1119, der Server lehnt sonst ab). Eine gewählte, die nicht passt, fällt weg.
+export const withPurpose = (form: DepositFormState, purpose: DepositPurpose): DepositFormState =>
+  ({ ...form, purpose, claim: (form.purpose === 'rent') === (purpose === 'rent') ? form.claim : '' })
 
 // Eine gespeicherte Buchung als Formular, zum Ändern im Seitenfenster.
 export const depositFormOf = (entry: DepositEntry): DepositFormState => ({
@@ -79,12 +86,12 @@ export const depositFormOf = (entry: DepositEntry): DepositFormState => ({
 // Ändern einer solchen Verrechnung ist ihr bisheriger Betrag schon als Zahlung gebucht und zählt zum Offenen. Darüber
 // hinaus wird die gebundene Zahlung eine Mietzahlung ohne offene Forderung, also eine Überzahlung im Mietkonto.
 export function rentBeyondOpen(
-  body: Pick<DepositEntryBody, 'kind' | 'purpose' | 'amountCents'>,
+  body: Pick<DepositEntryBody, 'kind' | 'purpose' | 'amountCents'> & Partial<Pick<DepositEntryBody, 'designatedClaim'>>,
   openCents: number | undefined,
-  before: Pick<DepositEntry, 'kind' | 'purpose' | 'amountCents'> | null,
+  before: (Pick<DepositEntry, 'kind' | 'purpose' | 'amountCents'> & { designatedClaim?: string | null }) | null,
 ): { openCents: number; beyondCents: number } | null {
-  if (openCents === undefined || body.kind !== 'applied' || body.purpose !== 'rent') return null
-  const open = Math.max(0, openCents) + (before && before.kind === 'applied' && before.purpose === 'rent' ? before.amountCents : 0)
+  if (openCents === undefined || body.kind !== 'applied' || body.purpose !== 'rent' || body.designatedClaim) return null
+  const open = Math.max(0, openCents) + (before && before.kind === 'applied' && before.purpose === 'rent' && !before.designatedClaim ? before.amountCents : 0)
   return body.amountCents > open ? { openCents: open, beyondCents: body.amountCents - open } : null
 }
 
@@ -109,7 +116,7 @@ export function depositEntryBody(form: DepositFormState, tenancyId: string): Che
   else if (cents === null || cents <= 0) problems.push({ field: 'amount', short: 'Betrag größer als 0', text: 'Kautionsbuchung: Der Betrag ist größer als 0. Die Richtung ergibt die Art, etwa „Rückzahlung an den Mieter“.' })
   if (form.kind === 'applied' && form.purpose === '') problems.push({ field: 'purpose', short: 'Bitte wählen', text: 'Kautionsbuchung: Geben Sie an, womit Sie verrechnen.' })
   if (problems.length > 0 || cents === null) return { problems }
-  const withClaim = form.kind === 'applied' && (form.purpose === 'damage' || form.purpose === 'other') && form.claim !== ''
+  const withClaim = form.kind === 'applied' && form.purpose !== '' && form.purpose !== 'settlement' && form.claim !== ''
   return { body: { tenancyId, date: form.date, kind: form.kind, amountCents: cents, purpose: form.kind === 'applied' && form.purpose !== '' ? form.purpose : null, note: form.note.trim(), designatedClaim: withClaim ? form.claim : null } }
 }
 

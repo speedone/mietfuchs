@@ -28,7 +28,7 @@ export const OLD_LEASE_UNTIL = germanDate(bgbRentDueAtStart.versions.find((v) =>
 
 export type IncomeRowKey =
   | 'homes' | 'inclusive' | 'unallocated' | 'parking' | 'relatives' | 'allocations' | 'flatRate'
-  | 'settlement' | 'relativesAllocations' | 'relativesSettlement' | 'formerYears' | 'formerYearsAllocations' | 'vat' | 'smallRepair' | 'claims'
+  | 'settlement' | 'relativesAllocations' | 'relativesSettlement' | 'formerYears' | 'formerYearsAllocations' | 'vat' | 'smallRepair' | 'claims' | 'arrearsClaims'
 
 export type IncomeRow = {
   key: IncomeRowKey
@@ -109,6 +109,9 @@ export function incomeTable(report: TaxReport, basis: 'ist' | 'soll' = 'ist'): I
     make('smallRepair', 'Erstattungen der Mieter für Kleinreparaturen (sonstige Einnahmen)', L ? L.smallRepair ?? 0 : null, null, false),
     // #900: Zahlungen auf Forderungen aus Schaden, Schlüssel und Sonstigem, die als Einnahme zählen (sonstige Einnahmen).
     make('claims', 'Erstattungen und Schadensersatz von Mietern (sonstige Einnahmen)', L ? L.claims ?? 0 : null, null, false),
+    // #1119: Mietrückstände aus einem anderen Programm. In welcher Zeile des Vordrucks sie stehen (Miete, Umlagen, frühere Jahre),
+    // hängt davon ab, woraus der Rückstand besteht; das weiß nur jenes Programm.
+    make('arrearsClaims', 'Mietrückstände, als Forderung gezahlt', L ? L.arrearsClaims ?? 0 : null, null, false),
   )
   // Zeilen mit 0 € (oder ohne Wert) in beiden Spalten entfallen, außer 15/18 und 20; mit Angehörigen bleiben 19 und 22.
   // Zeile 21 steht, sobald es eine Nachzahlung oder Erstattung gibt, auch wenn sie sich zu 0 aufheben (K5).
@@ -223,6 +226,13 @@ export function incomeMore(year: number): string[] {
 
 // #900: Zahlungen auf Forderungen, die der Vermieter als nicht steuerbar markiert hat (Ersatz eines Wertverlusts, der nicht
 // beseitigt wird). Die Steuer zählt sie nicht; der Satz nennt den Betrag, damit er bewusst entschieden bleibt.
+// Gezahlte Mietrückstände aus einem anderen Programm (#1119). `vatCents`: wie viel Umsatzsteuer höchstens darin steckt.
+export function arrearsClaimsText(cents: number | undefined, vatCents: number | undefined): string | null {
+  if (!cents) return null
+  return `Auf Mietrückstände aus einem anderen Programm gezahlt oder mit der Kaution verrechnet: ${fmtEuro(cents)}. Das ist Miete und zählt als Einnahme im Jahr der Zahlung (§ 11 Abs. 1 EStG). Steht dieselbe Zahlung auch in dem anderen Programm, zählen Sie sie nur einmal.` +
+    (vatCents ? ` Darin stecken bis zu ${fmtEuro(vatCents)} Umsatzsteuer, wenn der Rückstand ganz aus Miete mit Umsatzsteuer besteht; bei der vereinnahmten Umsatzsteuer steht sie nicht.` : '')
+}
+
 export function claimsNotTaxedText(cents: number | undefined): string | null {
   if (!cents) return null
   return `Auf Forderungen gezahlt, als nicht steuerbar markiert: ${fmtEuro(cents)}. Ersatz für einen Wertverlust, den Sie nicht beseitigen lassen, ist in der Regel keine Einnahme, außer der Schaden hat zu einer Absetzung für außergewöhnliche Abnutzung (AfaA) geführt. Ersetzt die Zahlung Kosten, die Sie absetzen (Reparatur, neues Schloss), oder gab es eine solche Absetzung, markieren Sie die Forderung als steuerbar. Aus der Kaution verrechnet zählt immer.`

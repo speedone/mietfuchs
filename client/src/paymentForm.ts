@@ -1,6 +1,7 @@
 // Das Formular „Zahlung anlegen“ im Mietkonto (#280), ohne DOM, damit es prüfbar bleibt
 // (paymentForm.test.ts). Die Seite rendert nur.
 
+import { takesPayment } from '../../shared/claims.ts'
 import type { Payment, PaymentKind, RentLedgerRow, SettlementClaim, Tenancy, TenantClaimView } from './types'
 import type { Checked, Problem } from './formProblems'
 import { fmtEuro, parseEuro } from './api'
@@ -320,14 +321,14 @@ export function withPaymentTenancy<F extends { tenancyId: string; designatedClai
 // `direction` (Kontoauszug, Integrationsdurchsicht 0.27.0, K4 und S1): Ein Eingang zahlt nur auf eine offene Forderung, ein
 // Ausgang erstattet nur eine zu viel gezahlte. Ohne Angabe (Zahlungsfenster, Vorzeichen frei) beide.
 export function claimDesignationOptions(
-  claims: readonly (Pick<TenantClaimView, 'tenancyId' | 'designation' | 'label' | 'openCents'> & Partial<Pick<TenantClaimView, 'kind'>>)[],
+  claims: readonly (Pick<TenantClaimView, 'tenancyId' | 'designation' | 'label' | 'openCents'> & Partial<Pick<TenantClaimView, 'kind' | 'payable'>>)[],
   tenancyId: string,
   selected: string,
   direction?: 'in' | 'out',
 ): { value: string; label: string }[] {
   const fits = (openCents: number): boolean => (direction === 'in' ? openCents > 0 : direction === 'out' ? openCents < 0 : openCents !== 0)
-  // Auf einen Mietrückstand aus einem anderen Programm wird hier nichts gezahlt (#900; der Server lehnt ab).
-  const own = claims.filter((c) => c.tenancyId === tenancyId && (c.designation === selected || (fits(c.openCents) && c.kind !== 'arrears')))
+  // Auf einen Mietrückstand aus einem anderen Programm nur mit der Angabe am Objekt (#900, #1119; der Server lehnt sonst ab).
+  const own = claims.filter((c) => c.tenancyId === tenancyId && (c.designation === selected || (fits(c.openCents) && takesPayment(c))))
     .map((c) => ({ value: c.designation, label: `${c.label} (${c.openCents > 0 ? `offen ${fmtEuro(c.openCents)}` : c.openCents < 0 ? `zu viel gezahlt, zu erstatten ${fmtEuro(-c.openCents)}` : 'beglichen'})` }))
   const missing = selected !== '' && !own.some((o) => o.value === selected) ? [{ value: selected, label: 'eine Forderung, die es so nicht mehr gibt' }] : []
   return [{ value: '', label: NO_CLAIM_CHOSEN }, ...own, ...missing]
