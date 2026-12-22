@@ -385,12 +385,14 @@ nicht Teil der Zusage.
 
 ### Kosten zum Vorjahr als CSV (Seite „Berichte“, „Kosten im Überblick und zum Vorjahr“, „Als CSV exportieren“)
 
-Je Objekt und Kostenart eine Zeile, dazu je Objekt zwei Zeilen mit dem Anteil von Mietern und Vermieter; ohne Summenzeilen. Die
+Je Objekt, Abrechnungszeitraum und Kostenart eine Zeile, dazu zwei Zeilen mit dem Anteil von Mietern und Vermieter; ohne
+Summenzeilen. Beginnen im Jahr zwei Zeiträume (nach einer Umstellung), stehen beide in der Datei. Die
 Spalten: `Objekt;Zeitraum;Zeitraum davor;Art;Bezeichnung;Vorjahr (EUR);Betrag (EUR);Veränderung (EUR);Abrechnung`.
 
 `Art` ist `Kostenart` oder `Anteil`; wer die Kosten summiert, nimmt nur die Zeilen `Kostenart`. `Bezeichnung` ist die Kostenart
 oder `Auf Mieter umgelegt` und `Vermieteranteil`. Die Anteile kommen aus der Abrechnung und haben kein Vorjahr; mit einem Filter
-nach Kosten fehlen sie. Sind für den Zeitraum davor keine Kosten erfasst, bleiben `Vorjahr` und `Veränderung` leer. Ein Objekt ohne
+nach Kosten fehlen sie. Sind für den Zeitraum davor keine Kosten erfasst, bleiben `Vorjahr` und `Veränderung` leer; ist er
+nur verschieden lang, bleibt `Veränderung` leer. Ein Objekt ohne
 Kosten im Zeitraum hat keine Zeile. `Abrechnung` ist `Entwurf` oder `abgeschlossen`. Die Datei heißt
 `kosten-zum-vorjahr-<Objekt, Alle-Objekte oder 3-Objekte>-<Zeitraum>.csv`.
 

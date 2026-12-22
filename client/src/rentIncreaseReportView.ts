@@ -33,9 +33,9 @@ export const increaseRows = (p: Pick<IncreasePart, 'data' | 'name'>): OverviewVi
 
 const columnsFor = (withProperty: boolean): ReportColumn<OverviewViewRow>[] => [
   // Wer und wo in einer Spalte, je m² unter der Miete: Mit eigenen Spalten rollte die Tabelle bei 1280 px seitlich
-  { label: 'Wohnung und Mieter', lines: (r) => [[r.unitName, r.areaM2 > 0 ? fmtArea(r.areaM2) : ''].filter((t) => t !== '').join(', '), r.tenantName, withProperty ? r.propertyName : ''] },
+  { label: 'Wohnung und Mieter', lines: (r) => [[r.unitName, r.areaM2 > 0 ? fmtArea(r.areaM2).replace(/ /g, '\u00a0') : ''].filter((t) => t !== '').join(', '), r.tenantName, withProperty ? r.propertyName : ''] },
   { label: 'Stand', lines: (r) => [r.statusLabel, ...(hasResult(r) ? r.statusNotes : whyText(r))] },
-  { label: 'Kaltmiete', num: true, wraps: true, lines: (r) => [r.rentTodayCents !== null ? fmtEuro(r.rentTodayCents) : 'nicht erfasst', r.perM2Cents !== null ? `${perM2Text(r.perM2Cents)} je m²` : '', r.inclusive ? INCLUSIVE_NOTE : ''] },
+  { label: 'Kaltmiete', num: true, wraps: true, lines: (r) => [r.rentTodayCents !== null ? fmtEuro(r.rentTodayCents) : 'nicht erfasst', r.perM2Cents !== null ? `${perM2Text(r.perM2Cents)}\u00a0je\u00a0m²` : '', r.inclusive ? INCLUSIVE_NOTE : ''] },
   { label: 'Unverändert seit', lines: (r) => [r.currentSince ? fmtDate(r.currentSince) : ''] },
   { label: 'Frühester Zugang', lines: (r) => (hasResult(r) ? earliestLines(r) : []) },
   { label: 'Kappungsgrenze', num: true, wraps: true, lines: (r) => (hasResult(r) ? capLines(r, false) : []) },
@@ -44,9 +44,18 @@ const columnsFor = (withProperty: boolean): ReportColumn<OverviewViewRow>[] => [
 const count = (rows: readonly OverviewViewRow[], state: IncreaseState): number => rows.filter((r) => increaseState(r) === state).length
 // Ohne eine Zeile mit Betrag keiner, statt 0
 const moreCents = (rows: readonly OverviewViewRow[]): number | null => { const list = rows.flatMap((r) => shownIncrease(r) ?? []); return list.length === 0 ? null : list.reduce((a, b) => a + b, 0) }
-const moreOf = (rows: readonly OverviewViewRow[]): string => { const c = moreCents(rows); return c === null ? '' : `Mehrbetrag höchstens ${fmtEuro(c)} im Monat` }
 const tenancies = (n: number): string => `${n} ${n === 1 ? 'Mietverhältnis' : 'Mietverhältnisse'}`
-const sumText = (rows: readonly OverviewViewRow[]): string => [tenancies(rows.length), `${count(rows, 'now')} jetzt möglich`, moreOf(rows)].filter((t) => t !== '').join(', ')
+// Jetzt und später je mit eigenem Betrag: zusammen gälte er erst mit dem letzten Termin
+const stateText = (rows: readonly OverviewViewRow[], state: IncreaseState, word: string, before: string, after: string): string => {
+  const c = moreCents(rows.filter((r) => increaseState(r) === state))
+  return `${count(rows, state)} ${word}${c === null ? '' : ` (${before}${fmtEuro(c)}${after})`}`
+}
+const sumText = (rows: readonly OverviewViewRow[]): string => [
+  tenancies(rows.length), stateText(rows, 'now', 'jetzt möglich', 'höchstens ', ' im Monat'),
+  count(rows, 'later') > 0 ? count(rows, 'now') > 0 ? stateText(rows, 'later', 'später', '', '') : stateText(rows, 'later', 'später', 'höchstens ', ' im Monat') : '',
+].filter((t) => t !== '').join(', ')
+// Der Mindestbetrag des Fensters bleibt gemerkt; wer ihn dort gesetzt hat, vermisst ihn hier
+export const minimumNote = (cents: number | null): string | null => (cents === null ? null : `Ihr Mindestbetrag von ${fmtEuro(cents)} aus dem Fenster gilt hier nicht.`)
 
 export function rentIncreaseView(parts: readonly IncreasePart[], filter: ReportFilter, grouping: GroupingId, several: boolean): IncreaseView {
   const byUnit = unitTest(filter)

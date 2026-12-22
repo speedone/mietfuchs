@@ -64,5 +64,7 @@ tr.report-note td { color: var(--muted); }
   .list-print tr.list-foot > td { font-weight: var(--weight-strong); }
   .list-print tr.list-foot { break-before: avoid; page-break-before: avoid; }
   .list-print .list-note { margin: var(--space-1) 0 0; }
+  /* Summe und Sätze nicht ohne ihre Tabelle auf einer neuen Seite */
+  .list-print .table-scroll + .list-note, .list-print .list-total { break-before: avoid; page-break-before: avoid; }
   .list-print .list-total { margin: var(--space-2) 0 0; font-weight: var(--weight-strong); }
 }

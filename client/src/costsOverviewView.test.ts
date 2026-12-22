@@ -1,10 +1,10 @@
 // „Kosten im Überblick und zum Vorjahr“ (#1145): Vergleich wie die Seite Kosten, Summen über mehrere Objekte, Filter, Lücken, Blatt und Datei.
 import { describe, expect, test } from 'vitest'
-import { calendarYearPeriod, CALENDAR_RULES, periodStartingIn, settlementPeriod } from '../../shared/period.ts'
+import { calendarYearPeriod, CALENDAR_RULES, periodsBetween, periodStartingIn, settlementPeriod } from '../../shared/period.ts'
 import { changeText, compareCosts } from './costComparison'
 import { costsOverviewCsv, costsOverviewPrint, costsOverviewView, type CostsPart } from './costsOverviewView'
 import { EMPTY_REPORT_FILTER, type ReportFilter } from './reportFilter'
-import type { PeriodRules, Settlement } from './types'
+import type { BillingPeriod, PeriodRules, Settlement } from './types'
 import { periodKey } from '../../shared/period.ts'
 
 const plain = <T,>(v: T): T => JSON.parse(JSON.stringify(v).replace(/\u00a0|\u202f/g, ' ')) as T
@@ -22,7 +22,7 @@ const part = (id: string, costs: Costs, patch: Partial<CostsPart> = {}): CostsPa
 const A = part('A', { 2024: { Grundsteuer: 10000, Gartenpflege: 5000 }, 2025: { Grundsteuer: 13000, 'Nicht umlagefähig': 2000 } })
 const B = part('B', { 2024: { Grundsteuer: 20000 }, 2025: { Grundsteuer: 20000 } })
 const NEW = part('C', { 2025: { Grundsteuer: 7000 } })
-const view = (parts: CostsPart[], filter: Partial<ReportFilter> = {}, grouping: 'none' | 'property' = 'property') => plain(costsOverviewView(parts, { ...EMPTY_REPORT_FILTER, ...filter }, grouping, parts.length > 1, 2025, TODAY))
+const view = (parts: CostsPart[], filter: Partial<ReportFilter> = {}, grouping: 'none' | 'property' = 'property') => plain(costsOverviewView(parts, { ...EMPTY_REPORT_FILTER, ...filter }, grouping, new Set(parts.map((p) => p.id)).size > 1, 2025, TODAY))
 const rows = (t: { rows: readonly { cells: readonly (readonly string[])[] }[] } | null) => t?.rows.map((r) => r.cells.map((c) => c.join(' / ')))
 
 describe('Vergleich', () => {
@@ -88,8 +88,57 @@ test('verschiedene Zeiträume: jedes Haus in seinem eigenen, die Spalten heißen
   const rules: PeriodRules = { startMonth: 5, changes: [] }
   const may = part('M', {}, { rules, period: periodStartingIn(rules, 2025), items: [{ period: periodKey('2025-05'), heatingPlantId: null, category: 'Grundsteuer', amountCents: 5000 }] })
   const v = view([B, may])
-  expect(v.labels).toEqual({ previous: 'Vorjahr', current: 'Beginn 2025' })
+  expect(v.labels).toEqual({ previous: 'Zeitraum davor', current: 'Zeitraum mit Beginn 2025' })
   expect(rows(v.shares)?.[1]?.[3]).toBe('50,00 €')
+})
+
+describe('Umstellung: zwei Zeiträume beginnen im selben Jahr', () => {
+  // Bis April 2025 Kalenderjahr, ab Mai 2025 von Mai bis April
+  const rules: PeriodRules = { startMonth: 1, changes: [periodKey('2025-05')] }
+  const [short, long] = periodsBetween(rules, '2025-01-01', '2025-12-31') as [BillingPeriod, BillingPeriod]
+  const item = (period: string, amountCents: number) => ({ period: periodKey(period), heatingPlantId: null, category: 'Grundsteuer', amountCents })
+  const items = [item('2024-01', 180000), item('2025-01', 70000), item('2025-05', 160000)]
+  const both = [part('B', {}, { rules, period: short, items, settlement: settlement(70000, 0) }), part('B', {}, { rules, period: long, items, settlement: settlement(160000, 10000) })]
+
+  test('je Zeitraum eine Zeile, die Summe zählt beide, das Objekt nur einmal', () => {
+    const v = view([A, ...both])
+    expect(rows(v.shares)?.map((r) => [r[0], r[1], r[3]])).toEqual([['Haus A', '2025', '150,00 €'], ['Haus B', '01.01.–30.04.2025', '700,00 €'], ['Haus B', '2025/2026', '1.600,00 €']])
+    expect(v.shares.foot?.map((c) => c.join(''))).toEqual(['Summe über 2 Objekte', '', '2.650,00 €', '2.450,00 €', '-', '2.340,00 €', '110,00 €', ''])
+    expect(new Set(v.shares.rows.map((r) => r.key)).size).toBe(3)
+    expect(v.blocks.map((b) => [b.name, b.sum])).toEqual([['Haus A', '2025: 150,00 €'], ['Haus B, 01.01.–30.04.2025', '700,00 €'], ['Haus B, 2025/2026', '1.600,00 €']])
+  })
+
+  test('verschieden lang: keine Prozentzahl, der Grund oben und am Zeitraum, nichts davon „auffällig“', () => {
+    const v = view(both)
+    expect(v).toMatchObject({ multi: true, several: false, totalTitle: 'Kosten je Kostenart über alle Zeiträume', notable: null })
+    expect(rows(v.shares)).toEqual([['01.01.–30.04.2025', '1.800,00 €', '700,00 €', '-', '700,00 €', '0,00 €', 'Entwurf'], ['2025/2026', '700,00 €', '1.600,00 €', '-', '1.500,00 €', '100,00 €', 'Entwurf']])
+    expect(v.shares.foot).toHaveLength(v.shares.columns.length)
+    expect(v.notes.join(' ')).toContain('weil Zeitraum und Zeitraum davor verschieden lang sind: Haus B (01.01.–30.04.2025), Haus B (2025/2026).')
+    expect(v.blocks[0]?.notes.join(' ')).toContain('2024 mit 12 Monaten, 01.01.–30.04.2025 mit 4 Monaten')
+    expect(v.blocks[0]?.table?.rows[0]?.cells[3]).toEqual(['-'])
+    expect(costsOverviewCsv(v)).toContain('Haus B;01.01.–30.04.2025;2024;Kostenart;Grundsteuer;1800,00;700,00;;Entwurf')
+  })
+})
+
+test('Getrennte Heizkosten und Nicht-Verteiltes stehen oben mit Betrag, eine Änderung nach dem Abschluss am Objekt und oben', () => {
+  const closed = part('G', { 2025: { Grundsteuer: 30000 } }, { settlement: settlement(20000, 0, true) })
+  const v = view([A, closed])
+  expect(v.notes.join(' ')).toContain('Nach dem Abschluss wurden Kosten geändert, die beiden Anteile gelten für den abgeschlossenen Stand: Haus G.')
+  expect(v.blocks[1]?.notes.join(' ')).toContain('Die Abrechnung 2025 enthält Rechnungen über 200,00 €, erfasst sind heute 300,00 €.')
+  expect(view([A, part('G', { 2025: { Grundsteuer: 30000 } }, { settlement: settlement(30000, 0, true) })]).notes.join(' ')).not.toContain('Nach dem Abschluss')
+  const plant = { id: 'p', name: 'Kessel', periodStartMonth: 5, periodChanges: [], separateSpans: [{ from: '2020-05', until: null }] } as unknown as CostsPart['plants'][number]
+  const heated = part('H', { 2025: { Grundsteuer: 30000 } }, { plants: [plant], items: [{ period: periodKey('2025-01'), heatingPlantId: null, category: 'Grundsteuer', amountCents: 30000 }, { period: periodKey('2024-05'), heatingPlantId: 'p', category: 'Heizung', amountCents: 5000 }] })
+  expect(view([A, heated]).notes.join(' ')).toContain('Darin 50,00 € Heizkosten mit eigener Heizkostenabrechnung, in keinem der beiden Anteile: Haus H.')
+  // Ohne Abschnitte steht der Satz des Objekts da, nicht beides
+  expect(view([A, heated], {}, 'none').notes.filter((n) => n.includes('Heizkostenabrechnung'))).toHaveLength(1)
+})
+
+test('archiviert und ohne Kosten: kein „noch“ und kein „Entwurf“', () => {
+  const v = view([A, part('D', {}, { archivedOn: '2024-06-30' })])
+  expect(rows(v.shares)?.[1]).toEqual(['Haus D / archiviert', '2025', '-', '-', '-', '-', '-', '-'])
+  expect(v.notes.join(' ')).toContain('Archiviert und ohne Kosten im Zeitraum, deshalb in keiner Summe: Haus D (30.06.2024).')
+  expect(v.notes.join(' ')).not.toContain('Noch keine')
+  expect(view([part('D', {}, { archivedOn: '2024-06-30' })]).notes[0]).toBe('Für 2025 sind keine Kosten erfasst.')
 })
 
 test('laufend, archiviert, gekauft, zweiter Zeitraum im Jahr und eigene Heizkostenabrechnung sind genannt', () => {

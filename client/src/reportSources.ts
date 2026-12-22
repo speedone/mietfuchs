@@ -60,7 +60,7 @@ export const REPORT_SOURCES: Record<ReportViewId, ReportScope> = {
   costsOverview: { counts: 'period', time: 'year', dims: ['cost', 'alloc'], groupings: ['property'], missing: { usage: 'zählt das ganze Haus', area: 'zählt das ganze Haus' } },
   settlementClaims: {
     counts: 'calendar', time: 'year', dims: ['result', 'claim', 'usage', 'area'], groupings: ['property', 'status'], filterFrom: 'claim',
-    countsText: () => 'Zeigt Abrechnungen, deren Zeitraum im Kalenderjahr endet oder die darin versandt, abgeschlossen oder bezahlt wurden, bis zum laufenden Jahr auch ältere, die noch offen sind. Was offen ist: Stand heute.',
+    countsText: () => 'Zeigt Abrechnungen, deren Zeitraum im Kalenderjahr endet oder die darin versandt, abgeschlossen oder bezahlt wurden, bis zum laufenden Jahr auch früher versandte oder abgeschlossene, die noch offen sind. Was offen ist: Stand heute.',
     missing: { stage: 'zählt nur abgeschlossene' },
   },
   rentIncreases: { counts: 'day', time: 'none', dims: ['increase', 'area'], groupings: ['property', 'status'], filterFrom: 'increase', missing: { usage: 'zeigt nur Wohnraum' } },

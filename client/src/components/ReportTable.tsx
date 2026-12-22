@@ -12,7 +12,7 @@ export default function ReportTable({ table, action }: { table: TableData; actio
       : <td key={i} data-label={c?.label} className={c?.num ? `num${c.wraps ? ' wraps' : ''}` : 'whitespace-normal'}>{content}</td>
   })
   return (
-    <Table className="stacked" aria-label={table.label}>
+    <Table className="stacked report-rows" aria-label={table.label}>
       <thead><tr>{table.columns.map((c) => <th key={c.label} scope="col" className={c.num ? 'num' : undefined}>{c.label}</th>)}</tr></thead>
       <tbody>
         {table.rows.map((r) => <tr key={r.key}>{cells(r.cells, false, action?.(r.key))}</tr>)}
