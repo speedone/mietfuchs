@@ -30,18 +30,21 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
     nach Kostenart gruppiert eine Spalte `Kostenart`. In „Ergebnisse der Abrechnungen über die Jahre“ bleibt die Zeile `Summe` eines
     Zeitraums ohne Ergebnis leer statt 0,00, und beim Leerstand nennt ihr Hinweis auch Einheiten ohne vereinbarte Miete.
     Gibt es mehr als ein Objekt, nennt auch der Name der Datei „Kosten je Wohnung“ das Objekt.
-- Sechs weitere Berichte in der Seite, die bisher nur Links auf andere Seiten waren
-  ([#1145](https://github.com/speedone/mietfuchs/issues/1145)). Alle gehen über mehrere Objekte, mit Filter, Druck und CSV-Datei.
-  „Bearbeiten“ führt zur Arbeitsseite, dort gleich zum richtigen Objekt; die Arbeitsseiten bleiben, wie sie sind. „Filter“ erscheint auch
+- Sieben weitere Berichte in der Seite; sechs davon waren bisher nur Links auf andere Seiten
+  ([#1145](https://github.com/speedone/mietfuchs/issues/1145), [#1146](https://github.com/speedone/mietfuchs/issues/1146)).
+  Alle gehen über mehrere Objekte, mit Filter, Druck und CSV-Datei. „Bearbeiten“ führt zur Arbeitsseite, dort gleich zum richtigen Objekt; die Arbeitsseiten bleiben, wie sie sind. „Filter“ erscheint auch
   bei einem kleinen Haus, sobald es verschiedene Stände gibt.
   - „Kosten im Überblick und zum Vorjahr“: je Kostenart mit Vorjahr, dazu der Anteil von Mietern und Vermieter. Beginnen in
     einem Jahr zwei Abrechnungszeiträume (nach einer Umstellung), hat jeder seine Zeile und beide zählen.
-  - „Mietrückstände“, jetzt auch für ein einzelnes Haus: je Mieter, was heute offen ist und aus welchen Monaten. Was in Raten gestundet,
-    nur noch über die Abrechnung einforderbar oder als sonstige Forderung offen ist, steht daneben und zählt nicht mit.
-  - „Zahlungen je Monat“: je Mieter und Monat vereinbart, gezahlt und offen. Monate, die nicht erfasst sind oder die Sie in einem anderen
-    Programm einziehen, stehen mit Worten da, nicht mit 0,00 €. Ab fünf Objekten zeigt der Bericht zuerst nur die Summen je Mieter;
-    „Monate zeigen“ holt die Monate dazu, auch auf Blatt und Datei.
-  - „Nachzahlungen und Guthaben aus Abrechnungen“: jeder Posten mit dem, was heute offen ist.
+  - „Offene Posten“, auch für ein einzelnes Haus: was Mieter heute schulden, also Miete, Nachzahlungen, Forderungen und Raten, je Mieter
+    mit Fälligkeit und Alter (bis 30, 31 bis 90, über 90 Tage). Guthaben der Mieter stehen getrennt und sind mit nichts verrechnet.
+  - „Mieteinnahmen“: vereinbarte, gezahlte und offene Miete je Monat oder Jahr, nach Objekt, Wohnung oder Mieter, auch über mehrere Jahre.
+    Monate, die nicht erfasst sind oder die Sie in einem anderen Programm einziehen, stehen mit Worten da, nicht mit 0,00 €. Ab fünf
+    Objekten oder über mehrere Jahre zeigt der Bericht zuerst nur die Summen; „Monate zeigen“ holt die Monate dazu, auch auf Blatt und
+    Datei. Es sind die Zahlen des Mietkontos, nicht die der Steuer.
+  - „Objektvergleich“, ab zwei Objekten: Kaltmiete und Betriebskosten je m², Leerstand, Instandhaltung und Überschuss nebeneinander, für
+    ein Jahr. Jede Spalte nennt, wie sie zählt, und führt zu ihrem Bericht mit derselben Auswahl.
+  - „Nachzahlungen und Guthaben je Jahr“: jedes Ergebnis der abgeschlossenen Abrechnungen eines Jahres, auch schon Beglichenes.
   - „Kautionen“: vereinbart, eingegangen, Erträge, verrechnet und was bei Ihnen liegt; Kautionen ausgezogener Mieter, die noch abzurechnen
     sind, stehen zuerst.
   - „Mieterhöhungen im Überblick“: frühester Zugang, Kappungsgrenze und höchster Mehrbetrag, ohne Vergleichsmiete.
@@ -137,7 +140,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mieter“ sie zeigt; abgeschlossene Abrechnungen wie abgeschlossen, offene als vorläufig. Je Zeitraum die Summe und welcher
   Anteil der Kosten durch Vorauszahlungen gedeckt war, dazu ein Hinweis, wenn ein Mieter in den letzten abgeschlossenen
   Abrechnungen mehrmals in Folge mehr als eine monatliche Vorauszahlung nachzahlt (§ 560 Abs. 4 BGB). Als Diagramm und Tabelle, zum Drucken und als CSV. Der
-  Bericht „Nachzahlungen und Guthaben aus Abrechnungen“ (was davon noch offen ist) steht daneben
+  Bericht „Nachzahlungen und Guthaben je Jahr“ (was davon beglichen ist) steht daneben
   ([#1109](https://github.com/speedone/mietfuchs/issues/1109)).
 - Bericht „Leerstand und Mietausfall“ (Seite „Berichte“, „Wie ist belegt?“): je Objekt und Kalenderjahr die
   freien Tage und Monate jeder Einheit mit Zeiträumen, die entgangene Kaltmiete als Schätzung zur zuletzt vereinbarten

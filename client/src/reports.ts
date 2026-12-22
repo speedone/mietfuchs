@@ -8,11 +8,13 @@
 // Berichte“, mit Gruppe unter seiner Frage. Sonst ändert sich nichts.
 import { splitTarget, tabLabel, viewLabel, type NavTarget, type PAGE_VIEWS } from './nav'
 
-// Was die Seite vom Bestand weiß: Wohnungen und Mietverhältnisse des gewählten Objekts.
-export type ReportStock = { units: number; tenancies: number }
+// Was die Seite vom Bestand weiß: Wohnungen und Mietverhältnisse des gewählten Objekts, und wie viele Objekte es ohne archivierte gibt.
+export type ReportStock = { units: number; tenancies: number; properties: number }
 
-export type ReportGroupId = 'kosten' | 'abrechnung' | 'zahlungen' | 'miete' | 'belegung' | 'steuer' | 'neu'
+export type ReportGroupId = 'vergleich' | 'kosten' | 'abrechnung' | 'zahlungen' | 'miete' | 'belegung' | 'steuer' | 'neu'
 export const REPORT_GROUPS: readonly { id: ReportGroupId; title: string }[] = [
+  // Erst ab zwei Objekten zu sehen
+  { id: 'vergleich', title: 'Wie stehen meine Objekte da?' },
   { id: 'kosten', title: 'Was kostet mein Haus?' },
   { id: 'abrechnung', title: 'Was ergibt die Abrechnung?' },
   { id: 'zahlungen', title: 'Zahlen die Mieter?' },
@@ -23,8 +25,9 @@ export const REPORT_GROUPS: readonly { id: ReportGroupId; title: string }[] = [
   { id: 'neu', title: 'Neue Berichte' },
 ]
 
-// Ob die Ansicht zum Bestand passt: zeigen oder mit Grund statt Knopf (es fehlt eine Voraussetzung, die man anlegen kann).
-export type ReportFit = 'show' | { reason: string }
+// Ob die Ansicht zum Bestand passt: zeigen, mit Grund statt Knopf (es fehlt eine Voraussetzung, die man anlegen kann) oder gar nicht,
+// wenn sie für diesen Bestand keine Frage beantwortet.
+export type ReportFit = 'show' | 'hide' | { reason: string }
 
 type ReportBase = {
   id: string
@@ -50,6 +53,11 @@ const needsTenancy = (s: ReportStock): ReportFit => (s.tenancies > 0 ? 'show' : 
 
 export const REPORTS: readonly ReportEntry[] = [
   {
+    kind: 'report', id: 'comparison', group: 'vergleich', title: 'Objektvergleich',
+    text: 'Miete und Betriebskosten je m², Leerstand, Instandhaltung und Überschuss Ihrer Objekte nebeneinander, für ein Jahr.',
+    view: 'comparison', fits: (s) => (s.properties >= 2 ? 'show' : 'hide'),
+  },
+  {
     kind: 'report', id: 'costsOverview', group: 'kosten', title: 'Kosten im Überblick und zum Vorjahr',
     text: 'Die Kosten des Zeitraums nach Kostenart, daneben das Vorjahr und was sich geändert hat, mit dem Anteil der Mieter.',
     view: 'costsOverview',
@@ -70,25 +78,26 @@ export const REPORTS: readonly ReportEntry[] = [
     view: 'tenantResults', fits: needsTenancy,
   },
   {
-    // #1109: neben „Nachzahlungen und Guthaben aus Abrechnungen“ (was davon offen ist) die Ergebnisse selbst über die Jahre
+    // #1109: neben „Nachzahlungen und Guthaben je Jahr“ (was davon beglichen ist) die Ergebnisse selbst über die Jahre
     kind: 'report', id: 'resultHistory', group: 'abrechnung', title: 'Ergebnisse der Abrechnungen über die Jahre',
     text: 'Nachzahlung oder Guthaben jedes Mieters in allen Abrechnungszeiträumen, Betriebs- und Heizkosten getrennt, mit Summe je Zeitraum.',
     view: 'resultHistory', fits: needsTenancy,
   },
   {
-    kind: 'report', id: 'rentArrears', group: 'zahlungen', title: 'Mietrückstände',
-    text: 'Welche Miete heute fällig und noch offen ist, je Mieter, getrennt davon Gestundetes und sonstige Forderungen.',
-    view: 'rentArrears', fits: needsTenancy,
-  },
-  {
-    kind: 'report', id: 'payments', group: 'zahlungen', title: 'Zahlungen je Monat',
-    text: 'Vereinbarte, gezahlte und offene Miete je Mieter und Monat im Kalenderjahr.',
-    view: 'payments', fits: needsTenancy,
-  },
-  {
-    kind: 'report', id: 'settlementClaims', group: 'zahlungen', title: 'Nachzahlungen und Guthaben aus Abrechnungen',
-    text: 'Nachzahlungen und Guthaben je Mieter aus den abgeschlossenen Abrechnungen eines Kalenderjahrs, und was davon heute noch offen ist.',
+    // #1146: Was herauskam und ob es beglichen ist, auch Erledigtes; was heute offen ist, steht mit der Miete unter „Offene Posten“
+    kind: 'report', id: 'settlementClaims', group: 'abrechnung', title: 'Nachzahlungen und Guthaben je Jahr',
+    text: 'Aus den abgeschlossenen Abrechnungen eines Kalenderjahrs, auch schon Beglichenes: wer wann was gezahlt oder zurückbekommen hat.',
     view: 'settlementClaims', fits: needsTenancy,
+  },
+  {
+    kind: 'report', id: 'openItems', group: 'zahlungen', title: 'Offene Posten',
+    text: 'Was Mieter heute schulden: Miete, Nachzahlungen, Forderungen und Raten, mit Fälligkeit und Alter. Guthaben stehen getrennt.',
+    view: 'openItems', fits: needsTenancy,
+  },
+  {
+    kind: 'report', id: 'rentIncome', group: 'zahlungen', title: 'Mieteinnahmen',
+    text: 'Vereinbarte, gezahlte und offene Miete je Monat oder Jahr, nach Objekt, Wohnung oder Mieter.',
+    view: 'rentIncome', fits: needsTenancy,
   },
   {
     kind: 'report', id: 'deposits', group: 'zahlungen', title: 'Kautionen',
@@ -151,7 +160,7 @@ export function reportSections(stock: ReportStock, entries: readonly (ReportLink
   return REPORT_GROUPS.flatMap((g) => {
     const tiles = entries.filter((e) => e.group === g.id).flatMap((entry) => {
       const fit = entry.fits?.(stock) ?? 'show'
-      return [{ entry, reason: fit === 'show' ? null : fit.reason }]
+      return fit === 'hide' ? [] : [{ entry, reason: fit === 'show' ? null : fit.reason }]
     })
     return tiles.length > 0 ? [{ id: g.id, title: g.title, tiles }] : []
   })

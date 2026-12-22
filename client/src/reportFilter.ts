@@ -35,6 +35,17 @@ export type UnitFacts = { kind: UnitKind; areaM2: number | null }
 
 // ---------- Merkmale ----------
 
+// Art und Alter eines offenen Postens (#1146), für Chips, Spalten und Datei gleich
+export type ItemKind = 'rent' | 'settlement' | 'claim' | 'otherRent'
+export const ITEM_KINDS: readonly { id: ItemKind; label: string }[] = [
+  { id: 'rent', label: 'Miete' }, { id: 'settlement', label: 'Nachzahlung aus Abrechnung' }, { id: 'claim', label: 'Sonstige Forderung' }, { id: 'otherRent', label: 'Mietrückstand aus einem anderen Programm' },
+]
+export type ItemAge = 'd30' | 'd90' | 'older' | 'notDue'
+export const ITEM_AGES: readonly { id: ItemAge; label: string; short: string }[] = [
+  { id: 'd30', label: 'bis 30 Tage fällig', short: 'Bis 30 Tage' }, { id: 'd90', label: '31 bis 90 Tage fällig', short: '31 bis 90 Tage' }, { id: 'older', label: 'über 90 Tage fällig', short: 'Über 90 Tage' }, { id: 'notDue', label: 'noch nicht fällig', short: 'Noch nicht fällig' },
+]
+const labelsOf = (list: readonly { id: string; label: string }[]): Record<string, string> => Object.fromEntries(list.map((x) => [x.id, x.label]))
+
 // `label` ergibt null für einen Wert, den es nicht gibt; `mark`: der Text der Marke, wo der Wert allein nicht sagt, was er ist.
 // `missing`: warum ein Bericht das Merkmal nicht kennt.
 type ValueDim = Exclude<DimensionId, 'area'>
@@ -52,6 +63,8 @@ const DIMENSIONS: Record<ValueDim, { group: string; label: (value: string) => st
   claim: { group: 'Stand des Postens', label: oneOf({ open: 'Nachzahlung offen', owed: 'zu erstatten', settled: 'ausgeglichen' }), mark: (l) => `Posten: ${l}`, missing: 'ohne offene Posten' },
   increase: { group: 'Stand der Mieterhöhung', label: oneOf({ now: 'Jetzt möglich', later: 'Später möglich', missing: 'Angaben fehlen', open: 'Verlangen offen', not: 'Nicht möglich oder ausgeschlossen' }), mark: (l) => `Mieterhöhung: ${l}`, missing: 'ohne Mieterhöhungen' },
   rent: { group: 'Stand der Miete', label: (v) => (Object.hasOwn(LEDGER_STANDING, v) ? LEDGER_STANDING[v as keyof typeof LEDGER_STANDING].label : null), mark: (l) => `Miete: ${l}`, missing: 'ohne Mietzahlungen' },
+  item: { group: 'Art', label: oneOf(labelsOf(ITEM_KINDS)), mark: (l) => `Art: ${l}`, missing: 'ohne offene Posten' },
+  age: { group: 'Alter', label: oneOf(labelsOf(ITEM_AGES)), missing: 'ohne offene Posten' },
   deposit: { group: 'Zu tun', label: oneOf({ todo: 'etwas zu tun', quiet: 'nichts zu tun' }), mark: (l) => `Kaution: ${l}`, missing: 'ohne Kautionen' },
 }
 const AREA_MISSING = 'ohne einzelne Einheiten'
@@ -96,14 +109,14 @@ export function settlementTest(filter: Pick<ReportFilter, 'filters'>): ((s: Sett
   return (s) => (results.length === 0 || (s.result !== null && results.includes(s.result))) && (stages.length === 0 || stages.includes(s.stage))
 }
 // Ein Merkmal mit genau einem Wert je Zeile, hier der Stand eines Postens, einer Mieterhöhung, der Miete oder einer Kaution
-export function stateTest(filter: Pick<ReportFilter, 'filters'>, dim: 'claim' | 'increase' | 'rent' | 'deposit'): ((state: string) => boolean) | null {
+export function stateTest(filter: Pick<ReportFilter, 'filters'>, dim: 'claim' | 'increase' | 'rent' | 'deposit' | 'item' | 'age'): ((state: string) => boolean) | null {
   const states = valuesOf(filter, dim)
   return states.length === 0 ? null : (state) => states.includes(state)
 }
 export const onlyFree = (filter: Pick<ReportFilter, 'filters'>): boolean => valuesOf(filter, 'free').includes('yes')
 
 // Nachzahlung vor Guthaben, der Stand wie der Weg der Abrechnung
-const FIXED_ORDER = ['backPayment', 'credit', 'draft', 'closed', 'sent', 'now', 'later', 'missing', 'open', 'owed', 'settled', 'not', 'arrears', 'even', 'unknown', 'elsewhere', 'todo', 'quiet']
+const FIXED_ORDER = ['backPayment', 'credit', 'draft', 'closed', 'sent', 'now', 'later', 'missing', 'open', 'owed', 'settled', 'not', 'arrears', 'even', 'unknown', 'elsewhere', 'todo', 'quiet', 'rent', 'settlement', 'claim', 'otherRent', 'd30', 'd90', 'older', 'notDue']
 // Die Chips je Merkmal, das der Bericht kennt; `values`: je Zeile ein Wert, daraus die Anzahl. Wie bei den Listen entfällt eine
 // Gruppe mit nur einem Wert (sie ließe alles stehen oder nichts), Gewähltes bleibt stehen.
 export function filterGroups(scope: ReportScope, values: Partial<Record<ValueDim, readonly string[]>>, filter: ReportFilter): FilterGroup[] {
@@ -138,16 +151,17 @@ export function listedProperties<P extends ReportProperty>(properties: readonly 
   const active = properties.filter((p) => !isArchived(p))
   return scope.time === 'none' && !scope.archived ? active : [...active, ...properties.filter((p) => isArchived(p))]
 }
-export function chosenProperties<P extends ReportProperty>(filter: ReportFilter, properties: readonly P[], current: P | null, scope: Pick<ReportScope, 'time' | 'archived'>): P[] {
+export function chosenProperties<P extends ReportProperty>(filter: ReportFilter, properties: readonly P[], current: P | null, scope: Pick<ReportScope, 'time' | 'archived' | 'compares'>): P[] {
   const own = current ? [current] : []
   const chosen = filter.properties
-  if (chosen.kind === 'current' || !canChooseProperties(properties)) return own
+  if ((chosen.kind === 'current' && !scope.compares) || !canChooseProperties(properties)) return own
   const listed = listedProperties(properties, scope)
-  return chosen.kind === 'all' ? listed : listed.filter((p) => chosen.ids.includes(p.id))
+  return chosen.kind !== 'some' ? listed : listed.filter((p) => chosen.ids.includes(p.id))
 }
 // Für die Kontextzeile und den Kopf: „Alle Objekte“, „3 Objekte“ oder der Name
 export function placeText(filter: ReportFilter, chosen: readonly ReportProperty[]): string {
-  if (filter.properties.kind === 'all' && chosen.length > 1) return 'Alle Objekte'
+  // Mehrere ohne Wahl gibt es nur im Vergleich, und dort sind es alle
+  if (filter.properties.kind !== 'some' && chosen.length > 1) return 'Alle Objekte'
   const [first] = chosen
   return first === undefined ? 'Kein Objekt gewählt' : chosen.length === 1 ? propertyName(first) : `${chosen.length} Objekte`
 }
@@ -261,7 +275,7 @@ export const isReportFilterSet = (filter: ReportFilter): boolean => filter.prope
 // Für die Kacheln: in welchen Berichten wenigstens einer der gesetzten Filter wirkt, und ob dort jeder wirkt
 export function reportReach(filter: ReportFilter, properties: readonly ReportProperty[], thisYear: number, period: Parameters<typeof defaultYearOf>[1] = null): { views: ReportViewId[]; every: boolean } {
   const hits = Object.entries(REPORT_SOURCES).flatMap(([view, scope]) => {
-    const marks = scope ? allMarks(filter, scope, properties, thisYear, scope.time === 'years' ? null : period && defaultYearOf(scope, period, thisYear)) : []
+    const marks = scope ? allMarks(filter, scope, properties, thisYear, scope.time === 'years' && !scope.oneYear ? null : period && defaultYearOf(scope, period, thisYear)) : []
     const works = marks.filter((m) => m.note === undefined).length
     return works > 0 ? [{ view: view as ReportViewId, all: works === marks.length }] : []
   })
@@ -296,12 +310,12 @@ export const resetReportFilter = (filter: ReportFilter): ReportFilter => ({ ...E
 
 // ---------- Gruppen ----------
 
-export const GROUPING_LABELS: Record<GroupingId, string> = { none: 'Keine Gruppen', property: 'Objekt', category: 'Kostenart', status: 'Stand' }
+export const GROUPING_LABELS: Record<GroupingId, string> = { none: 'Keine Gruppen', property: 'Objekt', category: 'Kostenart', status: 'Stand', unit: 'Wohnung', tenant: 'Mieter', kind: 'Art' }
 export const groupingsFor = (scope: ReportScope, several: boolean): GroupingId[] => scope.groupings.filter((g) => g !== 'property' || several)
 export function groupingOf(filter: ReportFilter, view: ReportViewId, scope: ReportScope, several: boolean): GroupingId {
   const wanted = filter.groups?.[view]
   if (wanted === 'none' || (wanted !== undefined && groupingsFor(scope, several).includes(wanted))) return wanted
-  return several && !scope.ungrouped && scope.groupings.includes('property') ? 'property' : 'none'
+  return several && !scope.ungrouped && scope.groupings.includes('property') ? 'property' : !several && scope.single ? scope.single : 'none'
 }
 
 // ---------- Merken ----------

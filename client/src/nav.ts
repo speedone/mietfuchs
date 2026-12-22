@@ -100,8 +100,10 @@ export const PAGE_VIEWS = {
     // #1128, Schritt 3: vorher ein Reiter der Kosten bzw. Fenster in Abrechnung und Stammdaten
     costsByUnit: 'Kosten je Wohnung', tenantResults: 'Ergebnis je Mieter', occupancy: 'Belegung', wasteReport: 'Müllmeldung',
     // #1145: vorher nur Links auf die Arbeitsseiten
-    costsOverview: 'Kosten im Überblick und zum Vorjahr', settlementClaims: 'Nachzahlungen und Guthaben aus Abrechnungen', rentIncreases: 'Mieterhöhungen im Überblick',
-    rentArrears: 'Mietrückstände', payments: 'Zahlungen je Monat', deposits: 'Kautionen',
+    costsOverview: 'Kosten im Überblick und zum Vorjahr', settlementClaims: 'Nachzahlungen und Guthaben je Jahr', rentIncreases: 'Mieterhöhungen im Überblick',
+    deposits: 'Kautionen',
+    // #1146
+    openItems: 'Offene Posten', rentIncome: 'Mieteinnahmen', comparison: 'Objektvergleich',
     // #1144: kein eigener Bericht mehr, öffnet „Ergebnis je Mieter“ mit allen Objekten (Knopf unter „Mehr“ der Abrechnung)
     tenantResultsAll: 'Ergebnis aller Objekte',
   },

@@ -50,10 +50,10 @@ const UNKNOWN = { error: 'nicht berechnet', elsewhere: 'anderes Programm' } as c
 // Warum der Rückstand eines Objekts nicht bekannt ist; `null`: Er ist es. Was vor dem Wechsel offen blieb, bleibt ein Betrag.
 const unknownOf = (r: VacancyReport): keyof typeof UNKNOWN | null => (r.arrearsError !== null ? 'error' : r.rentElsewhere && r.totals.arrearsCents === 0 ? 'elsewhere' : null)
 export const VACANCY_SUM_COLUMNS = ['Einheiten mit Leerstand', 'Entgangene Kaltmiete (Schätzung)', 'Mietrückstand'] as const
-const vacantUnits = (r: VacancyReport): number => r.units.filter((u) => u.vacantDays > 0).length
+export const vacantUnits = (r: VacancyReport): number => r.units.filter((u) => u.vacantDays > 0).length
 
 // Eine Summe, zu der sich nichts schätzen ließ, ist kein „0,00 €“ (wie die Zeile, vacancyView.ts)
-function lostText(units: VacancyReport['units']): string {
+export function lostText(units: VacancyReport['units']): string {
   const free = units.filter((u) => u.vacantDays > 0)
   return free.length > 0 && free.every((u) => u.withoutBasisDays >= u.vacantDays) ? NOT_ESTIMATED : fmtEuro(units.reduce((sum, u) => sum + u.lostRentCents, 0))
 }

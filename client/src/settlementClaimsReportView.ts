@@ -1,4 +1,4 @@
-// „Nachzahlungen und Guthaben aus Abrechnungen“ über mehrere Objekte (#1145), als reine Regel. Welche Posten ein Jahr zeigt, was an
+// „Nachzahlungen und Guthaben je Jahr“ (#1146: vorher „aus Abrechnungen“) über mehrere Objekte (#1145), als reine Regel. Welche Posten ein Jahr zeigt, was an
 // ihnen offen ist und wie sie heißen, sagen dieselben Funktionen wie auf der Karte des Mietkontos (settlementClaimsView.ts,
 // ledgerTable.ts); hier werden nur Zeilen weggelassen und Cent addiert.
 import { fmtDate, fmtEuro } from './api'
@@ -14,8 +14,8 @@ import { applyTable, EMPTY_TABLE_STATE, type TableSpec } from './tableView'
 import { namesText } from './tenantResultsView'
 import type { SettlementClaim, SettlementClaims, UnassignedSettlementPayment } from './types'
 
-export const CLAIMS_TITLE = 'Nachzahlungen und Guthaben aus Abrechnungen'
-export const CLAIMS_NOTE = 'Ergebnis jeder abgeschlossenen Abrechnung. Offen ist, was Zahlungen der Art „Abrechnung“ noch nicht ausgeglichen haben. Abrechnungen im Entwurf stehen nicht hier.'
+export const CLAIMS_TITLE = 'Nachzahlungen und Guthaben je Jahr'
+export const CLAIMS_NOTE = 'Ergebnis jeder abgeschlossenen Abrechnung. Offen ist, was Zahlungen der Art „Abrechnung“ noch nicht ausgeglichen haben. Abrechnungen im Entwurf stehen nicht hier. Was heute insgesamt offen ist, auch Miete, steht im Bericht „Offene Posten“.'
 
 export type ClaimsPart = {
   id: string; name: string; claims: SettlementClaims

@@ -577,7 +577,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
 11. **Berichte** (eigener Eintrag in der Seitenleiste, mit einer Linie unter „Haus & Verträge“ abgesetzt, [#1099](https://github.com/speedone/mietfuchs/issues/1099)): Die Seite
    ordnet die Berichte nach Fragen, etwa „Was kostet mein Haus?“, „Was ergibt die Abrechnung?“ oder „Wie ist belegt?“.
    Ein Bericht ist, was du nur liest, druckst oder als Datei speicherst (Kosten zum Vorjahr, Kosten je Wohnung, Ergebnis je Mieter,
-   Mietrückstände, Zahlungen je Monat, offene Nachzahlungen und Guthaben, Kautionen, Mieterhöhungen, Belegung, Müllmeldung, Leerstand, die Verläufe über die Jahre); jede Kachel sagt in einem Satz, was er zeigt, und
+   offene Posten, Mieteinnahmen, Nachzahlungen und Guthaben, Kautionen, Mieterhöhungen, Belegung, Müllmeldung, Leerstand, die Verläufe über die Jahre); jede Kachel sagt in einem Satz, was er zeigt, und
    „Ansehen“ öffnet ihn in der Seite, „← Alle Berichte“ führt zurück ([#1128](https://github.com/speedone/mietfuchs/issues/1128)).
    Oben hat jeder Bericht dieselbe Leiste ([#1144](https://github.com/speedone/mietfuchs/issues/1144)): Bei mehreren Objekten
    wählst du eines, mehrere oder alle, dazu das Jahr (in den Berichten über mehrere Jahre alle, die letzten fünf, eins oder „Von … bis
@@ -591,7 +591,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    („Nicht enthalten: …“), und lässt sich ein Objekt nicht laden, steht es mit Grund da und jede Summe sagt, dass es fehlt. Über
    mehrere Objekte ist ein Betrag je m² immer die Summe der Beträge geteilt durch die Summe der Flächen. Die Müllmeldung hat
    keinen Filter und keine Summe über mehrere Objekte: Jedes Objekt ist eine eigene, vollständige Meldung.
-   „Kosten im Überblick und zum Vorjahr“, „Nachzahlungen und Guthaben aus Abrechnungen“ und „Mieterhöhungen im Überblick“
+   „Kosten im Überblick und zum Vorjahr“, „Nachzahlungen und Guthaben je Jahr“ und „Mieterhöhungen im Überblick“
    ([#1145](https://github.com/speedone/mietfuchs/issues/1145)) zeigen dieselben Zahlen wie Kosten, Mietkonto und Stammdaten.
    Ändern kannst du sie nur dort: „Bearbeiten“ führt hin, bei mehreren Objekten in der Zeile des Objekts. Fehlt einem Objekt das
    Vorjahr oder sind Zeitraum und Zeitraum davor verschieden lang, gibt es über alle keine Veränderung in Prozent. Beginnen in
@@ -599,16 +599,26 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Zeitraum zählt schon im gewählten Jahr. Was erst nach dem gewählten Jahr versandt oder
    abgeschlossen wurde und noch offen ist, nennt der Bericht zu den Nachzahlungen mit Betrag. Die Mieterhöhungen rechnen im Bericht ohne Vergleichsmiete und ohne
    deinen Mindestbetrag; beides gibst du im Fenster der Stammdaten ein.
-   Auch „Mietrückstände“, „Zahlungen je Monat“ und „Kautionen“ zeigen die Zahlen des Mietkontos. **Mietrückstände** gelten immer
-   heute: Im Rückstand steht die Miete samt Vorauszahlungen, deren Eingang bis heute zu erwarten war, über alle Jahre. Was in Raten
-   gestundet, nur noch über die Abrechnung einforderbar oder als sonstige Forderung offen ist (etwa ein Schaden), steht daneben und
-   zählt nicht mit; offene Nachzahlungen haben ihren eigenen Bericht. **Zahlungen je Monat** gilt für ein Kalenderjahr: je Mieter die
-   Summen und darunter jeder Monat mit vereinbart, gezahlt und offen. Monate vor der ersten erfassten Miete oder die du in einem anderen
+   Auch „Offene Posten“, „Mieteinnahmen“ ([#1146](https://github.com/speedone/mietfuchs/issues/1146)) und „Kautionen“ zeigen die Zahlen
+   des Mietkontos. **Offene Posten** gelten immer heute: Miete, Nachzahlungen aus Abrechnungen und Forderungen (etwa ein Schaden) je
+   Mieter in einer Liste, mit dem Tag der Fälligkeit und dem Alter (bis 30, 31 bis 90, über 90 Tage). Miete zählt, sobald ihr Eingang zu
+   erwarten war, eine Nachzahlung nach der Zahlungsfrist ab dem Versand; ohne eingetragenen Versand gilt sie als noch nicht fällig. Ist
+   etwas in Raten vereinbart, steht der überfällige Teil mit dem Tag der Rate da und der Rest als noch nicht fällig, zusammen genau der
+   Posten. Guthaben des Mieters stehen in einer eigenen Tabelle und sind mit nichts verrechnet. Willst du nur die Miete sehen, wählst du
+   unter „Filter“ die Art „Miete“. Was aus den Abrechnungen eines Jahres schon beglichen ist, zeigt „Nachzahlungen und Guthaben je Jahr“.
+   **Mieteinnahmen** zeigt für ein oder mehrere Kalenderjahre, was vereinbart, gezahlt und offen ist, je Monat oder Jahr und nach Objekt,
+   Wohnung oder Mieter. Über mehrere Jahre wird der Rückstand nicht zusammengezählt, denn er enthält die Jahre davor. Es sind die Zahlen
+   des Mietkontos, nicht die der Steuer: Dort zählt in der Regel, wann das Geld einging, dafür gibt es „Überschuss je Objekt über die
+   Jahre“. Monate vor der ersten erfassten Miete oder die du in einem anderen
    Programm einziehst, heißen auch so und haben einen Strich statt 0,00 €. Ebenso Monate nach dem Übergang eines
-   verkauften Objekts. Ab fünf Objekten stehen zuerst nur die Summen je Mieter da; „Monate zeigen“ holt die Monate dazu, auch auf Blatt
-   und Datei. **Kautionen** beginnt mit denen, die nach einem Auszug noch
+   verkauften Objekts. Ab fünf Objekten oder über mehrere Jahre stehen zuerst nur die Summen da; „Monate zeigen“ holt die Monate dazu,
+   auch auf Blatt und Datei. **Kautionen** beginnt mit denen, die nach einem Auszug noch
    abzurechnen sind; ohne Kautionsbuchung steht der Status aus den Stammdaten und kein Betrag. Ein archiviertes Objekt bleibt in
-   „Mietrückstände“ und „Kautionen“ stehen, solange dort etwas offen ist.
+   „Offene Posten“ und „Kautionen“ stehen, solange dort etwas offen ist.
+   **Objektvergleich** erscheint ab zwei Objekten und stellt sie für ein Jahr nebeneinander: Kaltmiete und Betriebskosten je m²,
+   Leerstand, Instandhaltung und Überschuss. Jede Spalte sagt, ob sie einen Tag, ein Abrechnungsjahr oder ein Kalenderjahr zählt; gibt es
+   keine Zahl, steht ein Strich mit dem Grund. Unter der Tabelle öffnest du den Bericht zu einer Spalte mit denselben Objekten und
+   demselben Jahr. Die Betriebskosten kommen bei vielen Objekten einige Sekunden später.
    Die Anlage V bleibt eine eigene Seite, ihre Kachel unter „Steuer“ führt hin. Fehlt eine Voraussetzung, steht statt des Knopfs, was
    anzulegen ist. Die Seite selbst ändert keine Daten.
 

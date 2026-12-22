@@ -5,10 +5,10 @@ import type { ReportViewId } from './reports'
 import { localToday } from './periodForm'
 
 // `calendar` Kalenderjahr, `period` Abrechnungszeitraum, `day` Stand heute: genau eine Zählweise je Bericht, damit nie zwei
-// zusammen addiert werden.
-export type ReportCounts = 'calendar' | 'period' | 'day'
-export type DimensionId = 'usage' | 'area' | 'cost' | 'alloc' | 'free' | 'result' | 'stage' | 'claim' | 'increase' | 'rent' | 'deposit'
-export type GroupingId = 'none' | 'property' | 'category' | 'status'
+// zusammen addiert werden. `each`: Ein Vergleich nennt sie je Spalte und addiert keine mit einer anderen.
+export type ReportCounts = 'calendar' | 'period' | 'day' | 'each'
+export type DimensionId = 'usage' | 'area' | 'cost' | 'alloc' | 'free' | 'result' | 'stage' | 'claim' | 'increase' | 'rent' | 'deposit' | 'item' | 'age'
+export type GroupingId = 'none' | 'property' | 'category' | 'status' | 'unit' | 'tenant' | 'kind'
 export type ReportScope = {
   counts: ReportCounts
   // Was er vom Zeitraum versteht: nichts, ein Jahr oder mehrere
@@ -18,6 +18,12 @@ export type ReportScope = {
   groupings: readonly Exclude<GroupingId, 'none'>[]
   // Mehrere Objekte zuerst zusammen statt nach Objekt gruppiert
   ungrouped?: true
+  // Die Gruppe ohne Wahl bei einem Objekt, wo „Keine Gruppen“ zu wenig zeigte
+  single?: Exclude<GroupingId, 'none' | 'property'>
+  // Mehrere Jahre zur Wahl, ohne Wahl aber nur das eine wie bei `year`: Jedes weitere lädt nach
+  oneYear?: true
+  // Ein Vergleich: Ohne Wahl gelten alle Objekte, eines allein ist keine Auswahl
+  compares?: true
   // „Filter“ auch bei einem Haus mit wenigen Zeilen, sobald es von diesem Merkmal zwei Werte gibt
   filterFrom?: Exclude<DimensionId, 'area'>
   // Wie gezählt wird, unter der Leiste; ohne Angabe der Satz zur Zählweise
@@ -64,14 +70,20 @@ export const REPORT_SOURCES: Record<ReportViewId, ReportScope> = {
     missing: { stage: 'zählt nur abgeschlossene' },
   },
   rentIncreases: { counts: 'day', time: 'none', dims: ['increase', 'area'], groupings: ['property', 'status'], filterFrom: 'increase', missing: { usage: 'zeigt nur Wohnraum' } },
-  // Was heute offen ist: feste Auswahl, deshalb wenige Merkmale. Archivierte zählen mit, solange dort etwas offen ist
-  rentArrears: {
-    counts: 'day', time: 'none', dims: ['usage', 'area'], groupings: ['property'], archived: true,
+  // Was heute offen ist, gleich welcher Art. Archivierte zählen mit, solange dort etwas offen ist
+  openItems: {
+    counts: 'day', time: 'none', dims: ['item', 'age', 'usage', 'area'], groupings: ['property', 'kind'], filterFrom: 'item', archived: true,
     missing: { rent: 'zeigt nur, was offen ist', claim: 'zeigt nur, was offen ist' },
   },
-  payments: {
-    counts: 'calendar', time: 'year', dims: ['rent', 'usage', 'area'], groupings: ['property'],
+  rentIncome: {
+    counts: 'calendar', time: 'years', oneYear: true, dims: ['rent', 'usage', 'area'], groupings: ['property', 'unit', 'tenant'], single: 'tenant',
     countsText: () => 'Zählt nach Kalenderjahr. Eine Zahlung steht bei dem Monat, für den sie zählt, auch wenn sie früher oder später kam.',
+  },
+  // Kein Merkmal: Gefiltert wird im Bericht hinter jeder Spalte
+  comparison: {
+    counts: 'each', time: 'year', dims: [], groupings: [], compares: true, start: 'lastYear', span: { back: 20, ahead: 0 },
+    countsText: () => 'Jede Spalte nennt, was sie zählt: ein Kalenderjahr, einen Abrechnungszeitraum oder einen Tag.',
+    missing: { usage: 'vergleicht ganze Objekte', area: 'vergleicht ganze Objekte', cost: 'vergleicht ganze Objekte', alloc: 'vergleicht ganze Objekte' },
   },
   deposits: { counts: 'day', time: 'none', dims: ['deposit', 'usage', 'area'], groupings: ['property', 'status'], archived: true },
   occupancy: { counts: 'day', time: 'none', dims: ['usage', 'area', 'free'], groupings: ['property', 'status'] },

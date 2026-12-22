@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import PageHeader from '../components/PageHeader'
 import Card from '../components/Card'
 import { useProperty } from '../property'
+import { isArchived } from '../../../shared/archive.ts'
 import { andList } from '../../../shared/wording.ts'
 import { REPORTS, reportSections, whereOf, type ReportView, type ReportViewId } from '../reports'
 import { REPORT_VIEWS, reportView } from '../reportViews'
@@ -53,7 +54,7 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
   // auf „Berichte“ in der Seitenleiste landete in ihm statt bei den Kacheln (Integrationsdurchsicht #1128).
   // Ein Bericht, dessen Kachel zum Bestand einen Grund zeigt (etwa ein Objekt ohne Wohnung), öffnet weder gemerkt noch per Sprung (Durchsicht #1128 Schritt 3, Integrationsdurchsicht); die Kacheln nennen
   // den Grund. Die Seite hängt erst mit geladenem Bestand ein.
-  const stock = { units: units.length, tenancies: tenancies.length }
+  const stock = { units: units.length, tenancies: tenancies.length, properties: properties.filter((p) => !isArchived(p)).length }
   const fitsStock = (view: ReportViewId) =>
     (REPORTS.find((e): e is ReportView => e.kind === 'report' && e.view === view)?.fits?.(stock) ?? 'show') === 'show'
   const [open, setOpenState] = useState<ReportViewId | null>(() => {
@@ -97,26 +98,33 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
     back.current = open
     setOpen(null)
   }
+  // Aus dem Vergleich in den Bericht hinter einer Spalte: mit denselben Objekten und demselben Jahr, sonst stünde dort eine andere Zahl
+  const openReport = (view: ReportViewId, year?: number) => {
+    const { filter, setFilter } = shared
+    const everything = open !== null && REPORT_SOURCES[open].compares === true && filter.properties.kind === 'current'
+    setFilter({ ...filter, ...(everything ? { properties: { kind: 'all' as const } } : {}), ...(year !== undefined ? { time: { kind: 'year' as const, year } } : {}) })
+    setOpen(view)
+  }
   const sections = reportSections(stock)
   const View = open === null ? null : reportView(open)
   // Die Kontextzeile folgt der Wahl im Bericht
   const scope = open === null ? undefined : REPORT_SOURCES[open]
   const sel = open !== null && scope ? selectionOf(open, scope, shared, properties, property, period) : null
-  const place = sel && shared.filter.properties.kind !== 'current' ? placeText(shared.filter, sel.chosen) : undefined
+  const place = sel && (shared.filter.properties.kind !== 'current' || sel.scope.compares) ? placeText(shared.filter, sel.chosen) : undefined
   // Ein Bericht nach Kalenderjahr sagt es immer, auch wo Kalender- und Abrechnungsjahr zusammenfallen (wie sein Feld)
   // Nach Abrechnungszeitraum: der der Seitenleiste, solange weder Objekt noch Jahr gewählt sind, sonst das Jahr, in dem er beginnt
   const chosenPeriod = sel?.scope.counts === 'period' && (shared.filter.properties.kind !== 'current' || shared.filter.time.kind !== 'default')
   // Über mehrere Jahre die gewählten, benannt nach der Zählweise
-  const yearWord = sel ? { calendar: 'Kalenderjahr', period: 'Abrechnungsjahr', day: 'Jahr' }[sel.scope.counts] : ''
+  const yearWord = sel ? { calendar: 'Kalenderjahr', period: 'Abrechnungsjahr', day: 'Jahr', each: 'Jahr' }[sel.scope.counts] : ''
   const years = sel?.scope.time === 'years' ? (sel.range ? `${yearWord}${sel.range.from === sel.range.to ? '' : 'e'} ${spanText(sel.range)}` : `Alle ${yearWord}e`) : null
-  const span = years !== null ? years : sel?.scope.counts === 'calendar' ? `Kalenderjahr ${sel.year}` : sel && chosenPeriod ? `Abrechnungsjahr ${sel.year}` : undefined
+  const span = years !== null ? years : sel?.scope.counts === 'each' ? `Jahr ${sel.year}` : sel?.scope.counts === 'calendar' ? `Kalenderjahr ${sel.year}` : sel && chosenPeriod ? `Abrechnungsjahr ${sel.year}` : undefined
   return (
     <>
       {/* „Kosten je Wohnung“ zählt das Jahr der Zahlung wie die Steuer; die Kontextzeile nennt dann das Kalenderjahr (wie
           vorher der Reiter der Kosten, Durchsicht #1010 S2) */}
       <PageHeader context={sel?.scope.counts === 'day' ? 'property' : 'period'} place={place} span={span} own={open !== null} title="Berichte"
         subtitle="Die Berichte nach Fragen geordnet, zum Ansehen, Drucken und Speichern." />
-      {View ? <ReportFilterProvider value={shared}><View onClose={close} onNavigate={onNavigate} settings={settings} /></ReportFilterProvider> : <><SetFilters {...shared} />{sections.map((s) => (
+      {View ? <ReportFilterProvider value={shared}><View onClose={close} onNavigate={onNavigate} onOpenReport={openReport} settings={settings} /></ReportFilterProvider> : <><SetFilters {...shared} />{sections.map((s) => (
         <section key={s.id} aria-labelledby={`berichte-${s.id}`}>
           <h2 id={`berichte-${s.id}`} className="help-section">{s.title}</h2>
           <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 list-none m-0 p-0">

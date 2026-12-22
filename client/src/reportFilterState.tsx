@@ -49,7 +49,7 @@ export type ReportSelection = ReportFilterState & {
   // Das Jahr ohne eigene Wahl (`defaultYearOf`)
   defaultYear: number
   years: number[]
-  // Die gewählten Jahre eines Berichts über mehrere (`time: 'years'`); `null` alle
+  // Die gewählten Jahre eines Berichts über mehrere (`time: 'years'`); `null` alle, mit `oneYear` nie `null`
   range: YearRange | null
   thisYear: number
   grouping: GroupingId
@@ -63,12 +63,12 @@ export function selectionOf(view: ReportViewId, scope: ReportScope, state: Repor
   const defaultYear = defaultYearOf(scope, period, thisYear)
   const wanted = yearOf(filter, defaultYear, thisYear)
   // Ein künftiges Jahr aus einem anderen Bericht hat hier keine Zahlen
-  const year = scope.start === 'past' && wanted > thisYear ? defaultYear : wanted
+  const year = (scope.start === 'past' || scope.span?.ahead === 0) && wanted > thisYear ? defaultYear : wanted
   return {
     ...state, view, scope, applied: appliedFilter(filter, scope), properties, current, chosen, several, year, defaultYear, thisYear,
     canChoose: canChooseProperties(properties),
     listed: listedProperties(properties, scope),
-    range: scope.time === 'years' ? rangeOf(filter, thisYear) : null,
+    range: scope.time !== 'years' ? null : rangeOf(filter, thisYear) ?? (scope.oneYear ? { from: defaultYear, to: defaultYear } : null),
     years: yearsOf(scope, period?.calendarYearOptions ?? [thisYear], thisYear, [defaultYear, year]),
     grouping: groupingOf(filter, view, scope, several),
   }

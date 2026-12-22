@@ -1,9 +1,9 @@
-// „Zahlungen je Monat“ (#1145): je Mieter dieselben Beträge wie die Liste des Mietkontos, je Monat vereinbart, gezahlt und offen; ein
+// „Mieteinnahmen“ (#1146): je Mieter dieselben Beträge wie die Liste des Mietkontos, je Monat vereinbart, gezahlt und offen; ein
 // Monat, den Mietfuchs nicht führt, hat Worte und einen Strich, nie 0,00 €.
 import { expect, test } from 'vitest'
 import { ledgerTableRows } from './ledgerTable'
 import { ownSollCents } from './ledgerView'
-import { paymentsCsv, paymentsPrint, paymentsView, monthFacts, type PaymentsPart } from './paymentsReportView'
+import { INCOME_TAX_NOTE, monthFacts, rentIncomeCsv, rentIncomePrint, rentIncomeView, type IncomePart } from './rentIncomeView'
 import { EMPTY_REPORT_FILTER, type GroupingId } from './reportFilter'
 import type { RentLedger, RentLedgerRow, RentMonth } from './types'
 
@@ -19,11 +19,11 @@ const row = (id: string, patch: Partial<RentLedgerRow> = {}): RentLedgerRow => (
 const ledger = (rows: RentLedgerRow[], patch: Partial<RentLedger> = {}): RentLedger => ({
   year: 2026, asOf: TODAY, rows, settlementOnly: [], carriedOnly: [], totals: { sollYearCents: 0, paidYearCents: 0, settlementYearCents: 0, openCents: 0, notDemandableCents: 0 }, ...patch,
 })
-const part = (id: string, l: RentLedger, patch: Partial<PaymentsPart> = {}): PaymentsPart => ({
-  id, name: `Haus ${id}`, ledger: l, settlements: [], plans: [], archivedOn: null, ownedFrom: null, rentElsewhere: false,
-  tenancies: l.rows.map((r) => ({ id: r.tenancyId, start: '2020-01-01', end: null })), units: new Map(l.rows.map((r) => [r.tenancyId, { kind: 'wohnung' as const, areaM2: 50 }])), ...patch,
+const part = (id: string, l: RentLedger, patch: Partial<IncomePart> = {}): IncomePart => ({
+  id, name: `Haus ${id}`, ledgers: [l], settlements: [], plans: [], archivedOn: null, ownedFrom: null, rentElsewhere: false,
+  tenancies: l.rows.map((r) => ({ id: r.tenancyId, unitId: `u-${r.tenancyId}`, start: '2020-01-01', end: null })), units: new Map(l.rows.map((r) => [r.tenancyId, { kind: 'wohnung' as const, areaM2: 50 }])), ...patch,
 })
-const view = (parts: PaymentsPart[], filters: string[] = [], grouping: GroupingId = 'property', today = TODAY) => plain(paymentsView(parts, { ...EMPTY_REPORT_FILTER, filters }, grouping, parts.length > 1, today))
+const view = (parts: IncomePart[], filters: string[] = [], grouping: GroupingId = parts.length > 1 ? 'property' : 'tenant', today = TODAY) => plain(rentIncomeView(parts, { ...EMPTY_REPORT_FILTER, filters }, grouping, parts.length > 1, today))
 const fact = (r: RentLedgerRow, m: number) => plain(monthFacts(r, r.months[m - 1] as RentMonth, 2026, TODAY))
 
 const LATE = row('a', { paidYearCents: 1040000, arrearsCents: 160000, closingBalanceCents: -160000, months: months((m) => (m === 10 ? { paidCents: 40000, status: 'partial', openRentCents: 60000 } : m === 12 ? { paidCents: 0, status: 'open', openRentCents: 90000, openPrepaymentCents: 10000 } : {})) })
@@ -32,10 +32,10 @@ test('je Mieter dieselben Beträge wie die Liste des Mietkontos; die Monate erge
   const l = ledger([LATE, row('b')])
   const v = view([part('A', l)])
   const account = ledgerTableRows(l, { claims: [], plans: [], currentYear: 2026 })
-  expect(v.rows.map((r) => [r.sollCents, r.paidCents, r.arrearsCents])).toEqual(account.map((r) => [r.sollCents, r.paidCents, r.arrearsCents]))
-  expect(v.blocks[0]?.tenants[0]?.months.rows).toHaveLength(12)
-  expect(v.blocks[0]?.tenants[0]?.months.rows[9]?.cells).toEqual([['Oktober'], ['1.000,00 €'], ['400,00 €'], ['600,00 €'], ['teilweise bezahlt']])
-  expect(v.blocks[0]?.tenants[0]?.months.foot).toEqual([['Summe'], ['12.000,00 €'], ['10.400,00 €'], ['1.600,00 €'], ['']])
+  expect(v.rows.map((r) => [r.agreed, r.paid, r.arrears])).toEqual(account.map((r) => [r.sollCents, r.paidCents, r.arrearsCents]))
+  expect(v.blocks[0]?.details[0]?.tables[0]?.rows).toHaveLength(12)
+  expect(v.blocks[0]?.details[0]?.tables[0]?.rows[9]?.cells).toEqual([['Oktober'], ['1.000,00 €'], ['400,00 €'], ['600,00 €'], ['teilweise bezahlt']])
+  expect(v.blocks[0]?.details[0]?.tables[0]?.foot).toEqual([['Summe'], ['12.000,00 €'], ['10.400,00 €'], ['1.600,00 €'], ['']])
   expect(v.total).toBe('Vereinbart 24.000,00 €, im Jahr 2026 gezahlt 22.400,00 €, Rückstand 1.600,00 €')
 })
 
@@ -65,15 +65,15 @@ test('nicht geführte Monate: vor der ersten erfassten Miete und in einem andere
   expect(r.months.reduce((a, mo) => a + (monthFacts(r, mo, 2026, TODAY).agreed ?? 0), 0)).toBe(ownSollCents(r))
   const v = view([part('A', ledger([r]), { rentElsewhere: true })])
   expect(v.notes.join(' ')).toContain('Ohne die Mieten, die Sie in einem anderen Programm einziehen.')
-  expect(v.blocks[0]?.tenants[0]?.notes.join(' ')).toMatch(/2 Monate nicht erfasst\..*Mietkonto geführt ab März 2026/)
+  expect(v.blocks[0]?.details[0]?.notes.join(' ')).toMatch(/2 Monate nicht erfasst\..*Mietkonto geführt ab März 2026/)
 })
 
 test('nur Monate mit Mietverhältnis; ohne Miete steht das da; wer vor dem Jahr auszog und noch schuldet, fehlt nicht', () => {
   const l = ledger([row('a', { months: months((m) => (m > 3 ? { sollCents: 0, paidCents: 0 } : {})), sollYearCents: 300000 }), row('k', { months: months(() => ({ sollCents: 0, paidCents: 0 })), sollYearCents: 0, paidYearCents: 0 })],
     { carriedOnly: [{ tenancyId: 'weg', tenantName: 'Weg', unitName: 'OG', end: '2025-06-30', openCents: 30000, notDemandableCents: 0, notDemandable: [] }], settlementOnly: [{ tenancyId: 's', tenantName: 'Nur', unitName: 'DG', settlementYearCents: 5000 }] })
-  const v = view([part('A', l, { tenancies: [{ id: 'a', start: '2020-01-01', end: '2026-03-31' }, { id: 'k', start: '2020-01-01', end: null }] })])
-  expect(v.blocks[0]?.tenants.map((t) => [t.name, t.months.rows.length])).toEqual([['Mieter a, W a', 3], ['Mieter k, W k', 12]])
-  expect(v.blocks[0]?.tenants[1]?.months.rows[0]?.cells).toEqual([['Januar'], ['-'], ['-'], ['-'], ['keine Kaltmiete hinterlegt']])
+  const v = view([part('A', l, { tenancies: [{ id: 'a', unitId: 'ua', start: '2020-01-01', end: '2026-03-31' }, { id: 'k', unitId: 'uk', start: '2020-01-01', end: null }] })])
+  expect(v.blocks[0]?.details.map((t) => [t.name, t.tables[0]?.rows.length])).toEqual([['Mieter a, W a', 3], ['Mieter k, W k', 12]])
+  expect(v.blocks[0]?.details[1]?.tables[0]?.rows[0]?.cells).toEqual([['Januar'], ['-'], ['-'], ['-'], ['keine Kaltmiete hinterlegt']])
   expect(v.blocks[0]?.table.rows.map((r) => [r.cells[0]?.[0], r.cells[3]?.[0]])).toEqual([['Mieter a', '0,00 €'], ['Mieter k', '-'], ['Weg', '300,00 €']])
   expect(v.notes.join(' ')).toContain('Zahlungen aus Abrechnungen stehen nicht hier')
 })
@@ -84,33 +84,33 @@ test('ein früheres Jahr nennt den 31.12., mehrere Objekte haben je eine Summe, 
   expect(v.blocks.map((b) => b.title)).toEqual(['Haus A', 'Haus C'])
   expect(v.notes.join(' ')).toMatch(/Mieten des vorigen Eigentümers: Haus C \(01\.04\.2026\)/)
   expect(v.notes.join(' ')).toContain('Archiviert: Haus C (01.08.2026).')
-  const past = view([part('A', ledger([LATE], { asOf: '2026-12-31' }))], [], 'property', '2027-02-01')
+  const past = view([part('A', ledger([LATE], { asOf: '2026-12-31' }))], [], 'tenant', '2027-02-01')
   expect(past.total).toContain('Rückstand zum 31.12.2026 1.600,00 €')
 })
 
-test('Filter nach Stand und Nutzung: was fehlt, steht mit Betrag da; ohne Gruppen steht das Objekt beim Mieter', () => {
+test('Filter nach Stand und Nutzung: was fehlt, steht mit Betrag da; nach Mieter gruppiert steht das Objekt beim Mieter', () => {
   const v = view([part('A', ledger([LATE, row('b')]))], ['rent:arrears'])
-  expect(v.rows.map((r) => r.tenancyId)).toEqual(['a'])
+  expect(v.rows.map((r) => r.cells[0]?.tenancyId)).toEqual(['a'])
   expect(v.hidden).toBe('Nicht enthalten: 1 Mieter (vereinbart 12.000,00 €, im Jahr 2026 gezahlt 12.000,00 €, Rückstand 0,00 €).')
-  const flat = view([part('A', ledger([LATE])), part('B', ledger([row('b')]))], [], 'none')
+  const flat = view([part('A', ledger([LATE])), part('B', ledger([row('b')]))], [], 'tenant')
   expect(flat.blocks).toHaveLength(1)
-  expect(flat.blocks[0]?.tenants.map((t) => t.name)).toEqual(['Mieter a, W a, Haus A', 'Mieter b, W b, Haus B'])
+  expect(flat.blocks[0]?.details.map((t) => t.name)).toEqual(['Mieter a, W a, Haus A', 'Mieter b, W b, Haus B'])
 })
 
 test('Datei je Monat eine Zeile, leer statt 0; das Blatt hat je Mieter eine Gruppe mit denselben Zellen', () => {
   const v = view([part('A', ledger([LATE], { carriedOnly: [{ tenancyId: 'weg', tenantName: 'Weg', unitName: 'OG', end: '2025-06-30', openCents: 30000, notDemandableCents: 0, notDemandable: [] }] }))])
-  const lines = plain(paymentsCsv(v)).replace('\ufeff', '').trimEnd().split('\r\n')
+  const lines = plain(rentIncomeCsv(v)).replace('\ufeff', '').trimEnd().split('\r\n')
   expect(lines[0]).toBe('Mieter;Wohnung;Monat;Vereinbart (EUR);Gezahlt (EUR);Offen (EUR);Stand')
   expect(lines[10]).toBe('Mieter a;W a;2026-10;1000,00;400,00;600,00;teilweise bezahlt')
   expect(lines[12]).toBe('Mieter a;W a;2026-12;1000,00;;1000,00;offen')
   // Der Rückstand aus früheren Jahren hat seine eigene Zeile, sonst fehlte der Ausgezogene
   expect(lines[13]).toBe('Weg;OG;vor 2026;;;300,00;im Rückstand, ausgezogen am 30.06.2025')
   expect(lines).toHaveLength(14)
-  const sheet = plain(paymentsPrint(v, 2026, []))
-  const group = sheet.sections?.[1]?.groups[0]
+  const sheet = plain(rentIncomePrint(v, []))
+  const group = sheet.sections?.find((s) => s.title === 'Je Monat')?.groups[0]
   expect(group?.head).toBe('Mieter a, W a')
-  expect(group?.rows).toEqual(v.blocks[0]?.tenants[0]?.months.rows.map((r) => r.cells.map((c) => c.join('\n'))))
-  expect(paymentsCsv(view([part('A', ledger([LATE])), part('B', ledger([]))])).replace('\ufeff', '')).toMatch(/^Objekt;Mieter;/)
+  expect(group?.rows).toEqual(v.blocks[0]?.details[0]?.tables[0]?.rows.map((r) => r.cells.map((c) => c.join('\n'))))
+  expect(rentIncomeCsv(view([part('A', ledger([LATE])), part('B', ledger([]))])).replace('\ufeff', '')).toMatch(/^Objekt;Mieter;/)
 })
 
 test('viele Objekte: die Sätze bleiben kurz', () => {
@@ -126,30 +126,83 @@ test('verkauft: Monate nach dem Übergang in Worten, was dort noch einging mit B
   const v = view([part('A', ledger([r]), { archivedOn: '2026-08-01' })])
   expect(v.notes).toContain('Verkauft oder übertragen. Miete nach dem Übergang gebührt dem Erwerber und steht nicht als offen da.')
   expect(v.notes.join(' ')).not.toContain('nicht alle Monate')
-  expect(v.blocks[0]?.tenants[0]?.notes.join(' ')).not.toContain('Erwerber')
+  expect(v.blocks[0]?.details[0]?.notes.join(' ')).not.toContain('Erwerber')
   // Hat eine Zahlung danach Älteres getilgt, bleibt der Hinweis beim Mieter
   const older = view([part('A', ledger([{ ...r, rentTransfer: { from: '2026-08', olderCents: 5000 } }]))])
-  expect(older.blocks[0]?.tenants[0]?.notes.join(' ')).toContain('50,00 € aus Zahlungen ab August 2026 haben ältere offene Monate getilgt')
+  expect(older.blocks[0]?.details[0]?.notes.join(' ')).toContain('50,00 € aus Zahlungen ab August 2026 haben ältere offene Monate getilgt')
   // Ein ganzes Jahr danach
   const whole = row('w', { months: months(() => ({ sollCents: 0, paidCents: 0 })), sollYearCents: 0, paidYearCents: 0, rentTransfer: { from: '2026-01', whole: true } })
   const after = view([part('A', ledger([whole]))])
   expect(after.blocks[0]?.table.rows[0]?.cells[4]?.[0]).toBe('nach dem Übergang')
-  expect(after.blocks[0]?.tenants[0]?.months.rows.every((m) => m.cells[4]?.[0] === 'nach dem Übergang')).toBe(true)
+  expect(after.blocks[0]?.details[0]?.tables[0]?.rows.every((m) => m.cells[4]?.[0] === 'nach dem Übergang')).toBe(true)
 })
 
 test('Kurzfassung: dieselben Summen ohne Monate, die Hinweise beim Mieter, auf dem Blatt genannt, in der Datei eine Zeile je Mieter', () => {
   const parts = [part('A', ledger([{ ...LATE, ledgerStart: '2026-01-01' }]), {}), part('B', ledger([row('b')]))]
   const full = view(parts)
-  const v = plain(paymentsView(parts, EMPTY_REPORT_FILTER, 'property', true, TODAY, false))
+  const v = plain(rentIncomeView(parts, EMPTY_REPORT_FILTER, 'property', true, TODAY, false))
   expect([v.total, v.perProperty, v.blocks.map((b) => b.sum)]).toEqual([full.total, full.perProperty, full.blocks.map((b) => b.sum)])
-  expect(v.blocks.every((b) => b.tenants.length === 0)).toBe(true)
-  for (const n of full.rows[0]?.hints ?? expect.fail('Hinweis fehlt')) expect(v.blocks[0]?.table.rows[0]?.cells[4]).toContain(n)
-  const sheet = paymentsPrint(v, 2026, [])
-  expect(sheet.facts).toEqual([{ label: 'Umfang', value: 'nur Summen je Mieter, ohne einzelne Monate' }])
+  expect(v.blocks.every((b) => b.details.length === 0)).toBe(true)
+  for (const n of full.rows[0]?.cells[0]?.hints ?? expect.fail('Hinweis fehlt')) expect(v.blocks[0]?.table.rows[0]?.cells[4]).toContain(n)
+  const sheet = rentIncomePrint(v, [])
+  expect(sheet.facts).toEqual([{ label: 'Umfang', value: 'nur Summen je Jahr, ohne einzelne Monate' }])
   expect(sheet.sections?.map((s) => s.title)).toEqual(['Summe je Objekt', 'Je Mieter: Haus A', 'Je Mieter: Haus B'])
-  expect(paymentsPrint(full, 2026, []).facts).toEqual([])
-  const lines = plain(paymentsCsv(v)).replace('\ufeff', '').trimEnd().split('\r\n')
+  expect(rentIncomePrint(full, []).facts).toEqual([])
+  const lines = plain(rentIncomeCsv(v)).replace('\ufeff', '').trimEnd().split('\r\n')
   expect(lines[0]).toBe('Objekt;Mieter;Wohnung;Jahr;Vereinbart (EUR);Gezahlt im Jahr (EUR);Rückstand (EUR);Stand;Hinweis')
   expect(lines[1]).toMatch(/^Haus A;Mieter a;W a;2026;12000,00;10400,00;1600,00;im Rückstand;/)
   expect(lines).toHaveLength(3)
+})
+
+// Drei Jahre: Der Rückstand von 2025 steht 2026 als Übertrag noch einmal im Mietkonto
+const Y25 = ledger([row('a', { paidYearCents: 1100000, arrearsCents: 100000, closingBalanceCents: -100000, months: months((m) => (m === 12 ? { paidCents: 0, status: 'open', openRentCents: 90000, openPrepaymentCents: 10000 } : {})) }), row('alt', { unitName: 'W b', months: months((m) => (m > 6 ? { sollCents: 0, paidCents: 0 } : {})), sollYearCents: 600000, paidYearCents: 600000 })], { year: 2025, asOf: '2025-12-31' })
+const Y26 = ledger([row('a', { arrearsCents: 100000, openingBalanceCents: -100000, closingBalanceCents: -100000 }), row('b', { months: months((m) => (m < 4 ? { status: 'notRecorded', paidCents: 0 } : {})), paidYearCents: 900000, ledgerStart: '2026-04-01' })])
+const TWO = part('A', Y26, { ledgers: [Y25, Y26], tenancies: [{ id: 'a', unitId: 'ua', start: '2020-01-01', end: null }, { id: 'alt', unitId: 'ub', start: '2020-01-01', end: '2025-06-30' }, { id: 'b', unitId: 'ub', start: '2026-01-01', end: null }] })
+
+test('mehrere Jahre: Vereinbartes und Gezahltes addiert, der Rückstand nie; die Jahre ergeben die Summe', () => {
+  const v = view([TWO], [], 'tenant')
+  expect(v.total).toBe('Vereinbart 42.000,00 €, 2025 bis 2026 gezahlt 38.000,00 €, Rückstand heute 1.000,00 €')
+  expect(v.periods.map((t) => t.label)).toEqual(['Je Jahr', 'Je Monat'])
+  expect(v.periods[0]?.rows.map((r) => r.cells.slice(0, 4).map((c) => c[0]))).toEqual([['2025', '18.000,00 €', '17.000,00 €', '1.000,00 €'], ['2026', '24.000,00 €', '21.000,00 €', '1.000,00 €']])
+  expect(v.periods[0]?.foot).toEqual([['Summe'], ['42.000,00 €'], ['38.000,00 €'], ['nicht addiert'], ['']])
+  expect(v.periods[1]?.rows).toHaveLength(24)
+  expect(v.notes.join(' ')).toContain('Er wird deshalb nicht zusammengezählt.')
+  const own = v.blocks[0]?.details.find((d) => d.name.startsWith('Mieter a,'))
+  expect(own?.tables.map((t) => t.label)).toEqual(['Mieteinnahmen je Jahr: Mieter a, W a', 'Mieteinnahmen je Monat: Mieter a, W a'])
+  expect(own?.tables[1]?.rows[11]?.cells[0]).toEqual(['Dezember 2025'])
+})
+
+test('nach Wohnung: alle Mieter nacheinander in einer Zeile, dieselbe Gesamtsumme', () => {
+  const v = view([TWO], [], 'unit')
+  expect(v.blocks[0]?.table.label).toBe('Je Wohnung')
+  expect(v.blocks[0]?.table.rows.map((r) => r.cells.slice(0, 4))).toEqual([
+    [['W a', 'Mieter a'], ['24.000,00 €'], ['23.000,00 €'], ['1.000,00 €']], [['W b', 'Mieter alt, Mieter b'], ['18.000,00 €'], ['15.000,00 €'], ['0,00 €']],
+  ])
+  expect(v.total).toBe(view([TWO], [], 'tenant').total)
+})
+
+test('ohne Gruppen nur die Summen je Monat; nicht Erfasstes ist gezählt und kein Rückstand', () => {
+  const v = view([part('A', Y26)], [], 'none')
+  expect(v.blocks).toEqual([])
+  const january = v.periods.find((t) => t.label === 'Je Monat')?.rows[0]?.cells
+  expect(january?.[3]).toEqual(['-'])
+  expect(january?.[4]).toEqual(['1 nicht erfasst'])
+  expect(v.notes.join(' ')).toContain('Bei 1 Mieter sind nicht alle Monate hier erfasst')
+})
+
+test('Datei und Blatt über mehrere Jahre: je Mieter und Jahr eine Zeile, „am Jahresende“ im Kopf, der Satz zur Steuer dabei', () => {
+  const v = plain(rentIncomeView([TWO], EMPTY_REPORT_FILTER, 'tenant', false, TODAY, false))
+  const lines = plain(rentIncomeCsv(v)).replace('\ufeff', '').trimEnd().split('\r\n')
+  expect(lines[0]).toContain('Rückstand am Jahresende (EUR)')
+  expect(lines.slice(1).map((l) => l.split(';').slice(0, 3).join(';'))).toEqual(['Mieter a;W a;2025', 'Mieter a;W a;2026', 'Mieter alt;W b;2025', 'Mieter b;W b;2026'])
+  expect(plain(rentIncomeCsv(view([TWO], [], 'tenant'))).split('\r\n')[0]).toContain('Offen am Jahresende (EUR)')
+  expect(rentIncomePrint(v, []).notes).toContain(INCOME_TAX_NOTE)
+  expect(INCOME_TAX_NOTE).toContain('nicht die der Steuer')
+})
+
+test('derselbe Hinweis in mehreren Jahren steht einmal da, mit den Jahren', () => {
+  const since = (year: number) => ledger([row('a', { ledgerStart: '2025-04-01', months: months((m) => (year === 2025 && m < 4 ? { status: 'notRecorded', paidCents: 0 } : {})) })], { year })
+  const v = view([part('A', since(2026), { ledgers: [since(2025), since(2026)] })], [], 'tenant')
+  const said = (v.blocks[0]?.details[0]?.notes ?? []).filter((n) => n.includes('Mietkonto geführt ab'))
+  expect(said).toEqual([expect.stringMatching(/^2025 bis 2026: Mietkonto geführt ab April 2025/)])
 })
