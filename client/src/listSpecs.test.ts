@@ -51,10 +51,14 @@ describe('Wohnungen', () => {
     expect(heads(view(rows, spec, { group: 'rooms' })).map((h) => h.split(')')[0])).toEqual(['2 Zimmer (3', '2,5 Zimmer (1', 'Ohne Zimmerzahl (2'])
     expect(heads(view(rows, spec, { group: 'size' })).map((h) => h.split(' (')[0])).toEqual(['40 bis unter 60 m²', '60 bis unter 80 m²', '80 bis unter 100 m²', 'Ohne Größenklasse'])
   })
+  test('Blatt: was im Kopf der Gruppe steht, wiederholt keine Spalte', () => {
+    expect(listPlan(view(rows, spec)).columns[0]?.label).toBe('Objekt')
+    expect(listPlan(view(rows, spec, { group: 'property' })).columns.map((c) => c.label)).not.toContain('Objekt')
+  })
   test('Datei: Stand als Wort, die Inklusivmiete gekennzeichnet, das Zimmer mit seiner Wohnung', () => {
     const lines = csvLines(view(rows, spec))
     expect(lines[0]).toBe('Objekt;Name;Art;Zimmer;Wohnfläche (m²);Mieter;Kaltmiete heute (EUR);Kaltmiete je m² (EUR);Stand;Hinweis;Notiz')
-    expect(lines[1]).toBe('Süd;A;;2;50;Mieter 1;500,00;10,00;vermietet seit 01.01.2020;;')
+    expect(lines[1]).toBe('Süd;A;Wohnung;2;50;Mieter 1;500,00;10,00;vermietet seit 01.01.2020;;')
     expect(lines.find((l) => l.includes('Z1'))).toMatch(/^Süd;Z1 \(Zimmer in WG\);[^;]*;;20;Mieter 2;500,00;;vermietet seit 01\.01\.2020;Miete inkl\. Nebenkosten;$/)
   })
 })

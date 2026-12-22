@@ -37,7 +37,7 @@ th.num .th-sort { flex-direction: row-reverse; }
 .table-ranges[data-open] { display: flex; }
 .table-range { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
 .table-range-side { display: inline-flex; align-items: center; gap: var(--space-1); }
-.table-range-side input { width: 9ch; box-sizing: content-box; }
+.table-range-side input { width: 6rem; }
 /* Die Kopfzeile einer Gruppe als Überschrift der Zeilen darunter (`groupedRows`), gestaltet wie die der Belege in Kosten */
 tbody tr.group-head > th { font-size: inherit; font-weight: var(--weight-strong); background: var(--hover); color: var(--text); border-bottom: 1px solid var(--control-border); padding: var(--space-3); }
 @media screen and (max-width: 640px) {
@@ -55,30 +55,4 @@ tbody tr.group-head > th { font-size: inherit; font-weight: var(--weight-strong)
 }
 @media print {
   .th-sort-arrow { display: none; }
-}
-/* Eine Liste als Blatt (#1139, ListSheet.tsx): hängt am Ende von body, erscheint nur im Druck (Klasse `print-list`), die
-   Oberfläche bleibt dann weg. Spalten nach Inhalt: Beträge brechen nie um, Text an Wortgrenzen; lange Wörter trennt `softBreak`.
-   Ab sieben Spalten A4 quer (`listPageCss`). */
-.list-print { display: none; }
-@media print {
-  body.print-list > #root, body.print-list dialog { display: none !important; }
-  body.print-list .list-print { display: block; font-size: 9pt; color: var(--text); }
-  .list-print.wide { font-size: 8pt; }
-  .list-print h2 { font-size: 14pt; margin: 0 0 var(--space-1); }
-  .list-print h3 { font-size: 11pt; margin: var(--space-3) 0 var(--space-1); color: var(--text); break-after: avoid; }
-  .list-print .overview-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-3); }
-  .list-print .overview-head > div { display: flex; gap: var(--space-1); }
-  .list-print .overview-head dt { font-weight: var(--weight-strong); white-space: nowrap; }
-  .list-print .overview-head dt::after { content: ':'; }
-  .list-print .overview-head dd { margin: 0; }
-  .list-print table { width: 100%; border-collapse: collapse; font-size: inherit; }
-  .list-print th, .list-print td { border: 1px solid var(--text); padding: 0.8mm 1mm; font-size: inherit; text-align: left; vertical-align: top; }
-  .list-print th { font-weight: var(--weight-strong); background: none; color: var(--text); }
-  .list-print th.num, .list-print td.num { text-align: right; }
-  .list-print td.num { white-space: nowrap; }
-  .list-print tbody tr.group-head > th { padding: 1.2mm 1mm; background: var(--hover); break-after: avoid; }
-  .list-print tr.group-head { break-after: avoid; page-break-after: avoid; }
-  .list-print tr { break-inside: avoid; page-break-inside: avoid; }
-  .list-print thead { display: table-header-group; }
-  .list-print .list-total { margin: var(--space-2) 0 0; font-weight: var(--weight-strong); }
 }

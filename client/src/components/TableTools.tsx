@@ -11,12 +11,10 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import DisclosureButton from './DisclosureButton'
 import Field, { FieldMessage } from './Field'
-import ListPrinter from './ListSheet'
+import ListPrint from './ListPrint'
 import { useToast } from './feedback'
-import { fmtDate } from '../api'
 import { saveBlob } from '../download'
-import { listCsv, listFilename, listPlan, narrowedText, type ListPlan, type ListSection } from '../listExport'
-import { localToday } from '../periodForm'
+import { listCsv, listFilename, listPlan, listPrint, narrowedText, type ListSection } from '../listExport'
 import { useOptionalProperty } from '../property'
 import { activeRanges, columnIn, parseSortValue, rangeProblem, sortOptions, sortValue, visibleFilters, visibleRanges, type FilterGroup, type TableRange } from '../tableView'
 import type { TableView } from '../useTableView'
@@ -108,30 +106,22 @@ export type ListInfo<R> = {
   sections?: ListSection<R>[]
   leftOut?: string | null
 }
-export type PrintedList = { title: string; head: { label: string; value: string }[]; plan: ListPlan; noun: TableNoun }
 
 function ListActions<R>({ view, list, noun, narrowed }: { view: TableView<R>; list: ListInfo<R>; noun: TableNoun; narrowed: string }) {
   const toast = useToast()
   const property = useOptionalProperty()?.property?.name ?? ''
   const place = list.place ?? property
-  const [printing, setPrinting] = useState<PrintedList | null>(null)
   const shown = { spec: view.spec, state: view.state, result: view.result }
   const print = () => {
     const plan = listPlan(shown, list.sections)
-    setPrinting({
-      title: list.title,
-      noun,
-      plan,
-      head: [
-        ...(place !== '' ? [{ label: 'Objekt', value: place }] : []),
-        ...(list.context ?? []),
-        { label: 'Stand', value: fmtDate(localToday()) },
-        ...(narrowed !== '' ? [{ label: 'Gezeigt', value: `${plan.count} von ${countText(view.result.total, noun)} (${narrowed})` }] : [{ label: 'Anzahl', value: String(plan.count) }]),
-        ...(plan.groupedBy !== null ? [{ label: 'Gruppiert nach', value: plan.groupedBy }] : []),
-        ...(plan.sortedBy !== null ? [{ label: 'Sortiert nach', value: plan.sortedBy }] : []),
-        ...(list.leftOut ? [{ label: 'Nicht auf dieser Liste', value: list.leftOut }] : []),
-      ],
-    })
+    return listPrint(list.title, plan, [
+      ...(place !== '' ? [{ label: 'Objekt', value: place }] : []),
+      ...(list.context ?? []),
+      narrowed !== '' ? { label: 'Gezeigt', value: `${plan.count} von ${countText(view.result.total, noun)} (${narrowed})` } : { label: 'Anzahl', value: String(plan.count) },
+      ...(plan.groupedBy !== null ? [{ label: 'Gruppiert nach', value: plan.groupedBy }] : []),
+      ...(plan.sortedBy !== null ? [{ label: 'Sortiert nach', value: plan.sortedBy }] : []),
+      ...(list.leftOut ? [{ label: 'Nicht auf dieser Liste', value: list.leftOut }] : []),
+    ])
   }
   const csv = () => {
     saveBlob(new Blob([listCsv(shown, list.sections)], { type: 'text/csv;charset=utf-8' }), listFilename(list.title, place, list.tag))
@@ -139,13 +129,10 @@ function ListActions<R>({ view, list, noun, narrowed }: { view: TableView<R>; li
     toast(`${count} ${count === 1 ? noun.one : noun.many} als CSV exportiert.${list.leftOut ? ` Nicht dabei: ${list.leftOut}.` : ''}`)
   }
   return (
-    <>
-      <span className="table-list-actions">
-        <button type="button" className="btn small ghost" onClick={print}>Liste drucken</button>
-        <button type="button" className="btn small ghost" onClick={csv}>Als CSV exportieren</button>
-      </span>
-      {printing && <ListPrinter printed={printing} onDone={() => setPrinting(null)} />}
-    </>
+    <span className="table-list-actions">
+      <ListPrint list={print} quiet />
+      <button type="button" className="btn small ghost" onClick={csv}>Als CSV exportieren</button>
+    </span>
   )
 }
 

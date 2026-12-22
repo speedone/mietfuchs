@@ -227,7 +227,7 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onF
     )
   }
   const { rowProps, groups } = view
-  const span = 7 + (all ? 1 : 0) + (floor ? 1 : 0) + (mea ? 1 : 0)
+  const span = 8 + (all ? 1 : 0) + (floor ? 1 : 0) + (mea ? 1 : 0)
   const ownPropertyId = property?.id
   // Der Zeilenbaum hängt nur an Daten und Ansicht; `row` liest sonst nur Konstanten und `actions` (siehe oben).
   const body = useMemo(() => groupedRows({ groups, rows: view.rows }, span, row), [view.rows, groups, span, rowProps, all, floor, mea, sorted, unitsOf, flatsOf, ownPropertyId, today])

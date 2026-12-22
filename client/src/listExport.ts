@@ -1,11 +1,12 @@
 // „Liste drucken“ und „Als CSV exportieren“ (#1139, Entwurf 2026-12-19-tabellen-design.md, Schritt 4): genau die gezeigte,
 // sortierte und gruppierte Liste, erzeugt aus den Spalten der Liste (tableView.ts). Rein: Das Blatt zeichnet
-// components/ListSheet.tsx, gespeichert wird über download.ts. Die Datei folgt der Form aller CSV-Dateien von Mietfuchs
+// components/ListPrint.tsx, gespeichert wird über download.ts. Die Datei folgt der Form aller CSV-Dateien von Mietfuchs
 // (docs/daten-backup.md): BOM, Semikolon, CRLF, deutsche Zahlen, Formelschutz.
 import { csvField, euro, textField } from '../../shared/csv.ts'
 import { fileNamePart } from '../../shared/exportNames.ts'
 import { fmtArea, fmtDate, fmtEuro } from './api'
 import { activeRanges, columnIn, groupHead, groupingOf, groupTable, sumsText, type TableColumn, type TableResult, type TableSpec, type TableState } from './tableView'
+import type { PrintList } from './printList'
 
 export type ListView<R> = { spec: TableSpec<R>; state: TableState; result: TableResult<R> }
 // Ein Teil der Liste mit eigener Überschrift (laufende und frühere Mietverhältnisse); `rows` in der gezeigten Reihenfolge
@@ -55,8 +56,9 @@ export function listPlan<R>(view: ListView<R>, sections: readonly ListSection<R>
   const { spec, state } = view
   const list = parts(view, sections)
   const all = list.flatMap((s) => s.rows)
-  // Auf dem Papier entfällt, was in keiner Zeile steht; in der Datei bleibt die Spalte, damit ihre Form gleich bleibt.
-  const columns = spec.columns.filter((c) => columnIn(c, 'print') && all.some((r) => printText(c, r) !== ''))
+  const grouping = groupingOf(spec, state)
+  // Auf dem Papier entfällt, was in keiner Zeile steht oder schon im Kopf der Gruppe („Objekt“); in der Datei bleibt die Spalte, damit ihre Form gleich bleibt.
+  const columns = spec.columns.filter((c) => columnIn(c, 'print') && c.label !== grouping?.label && all.some((r) => printText(c, r) !== ''))
   const sort = state.sort ? spec.columns.find((c) => c.id === state.sort?.column) : undefined
   return {
     columns: columns.map((c) => ({ id: c.id, label: c.label, num: c.format === 'number' || c.format === 'area' || c.format === 'cents' })),
@@ -66,8 +68,17 @@ export function listPlan<R>(view: ListView<R>, sections: readonly ListSection<R>
     })),
     count: all.length,
     total: all.length > 0 ? sumsText(spec, all) : null,
-    groupedBy: groupingOf(spec, state)?.label ?? null,
+    groupedBy: grouping?.label ?? null,
     sortedBy: sort ? `${sort.label} ${state.sort?.dir === 'asc' ? 'aufsteigend' : 'absteigend'}` : null,
+  }
+}
+
+// Das Blatt dazu für components/ListPrint.tsx; `facts`: was im Kopf steht
+export function listPrint(title: string, plan: ListPlan, facts: PrintList['facts']): PrintList {
+  return {
+    title, facts, rows: [], total: plan.total,
+    columns: plan.columns.map((c) => ({ label: c.label, ...(c.num ? { num: true as const } : {}) })),
+    sections: plan.sections.map((s) => ({ title: s.title, groups: s.groups.map((g) => ({ head: g.head, rows: g.rows.map((r) => r.cells) })) })),
   }
 }
 
