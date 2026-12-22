@@ -206,6 +206,10 @@ test('Veränderung: nur zum unmittelbar vorigen, gleich langen Zeitraum, je m² 
   assert.equal(changeOf(a, gap, (p) => p.totalCents), null)
   const short = { ...b, to: '2025-06-30', months: 6 }
   assert.match((comparisonOf(a, short) as { reason: string }).reason, /6 statt 12 Monate/)
+  // Zwei halbe Jahre sind gleich lang, stellten aber Winter neben Sommer
+  const [first, second] = [row({ to: '2024-06-30', months: 6, totalCents: 700 }), row({ key: '2024-07', from: '2024-07-01', months: 6, totalCents: 300 })]
+  assert.match((comparisonOf(first, second) as { reason: string }).reason, /anderen Monat/)
+  assert.equal(changeOf(first, second, (p) => p.totalCents), null)
   assert.equal(percentChange(0, 5), null)
   assert.equal(percentChange(300, 299), -0.3)
   assert.deepEqual([percentText(4.5), percentText(-2), percentText(0), percentText(null)], ['+4,5 %', '-2,0 %', '0,0 %', ''])

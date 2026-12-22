@@ -221,6 +221,14 @@ export function periodMonths(p: Pick<BillingPeriod, 'from' | 'to'>): string[] {
 
 // ---------- Ein Zeitraum und sein Vorzeitraum ----------
 
+// Ob sich die Summen zweier Zeiträume vergleichen lassen (#1147): gleich lang **und** im selben Monat begonnen. Zwei halbe Jahre
+// nach einer Umstellung sind gleich lang, stellten aber Winter neben Sommer („-57 %“ Wärme). `null`: vergleichbar.
+export type PeriodMismatch = 'length' | 'startMonth'
+export function periodMismatch(a: Pick<BillingPeriod, 'from' | 'to'>, b: Pick<BillingPeriod, 'from' | 'to'>): PeriodMismatch | null {
+  if (periodMonths(a).length !== periodMonths(b).length) return 'length'
+  return a.from.slice(5, 7) === b.from.slice(5, 7) ? null : 'startMonth'
+}
+
 // Was der Vergleich mit dem Vorzeitraum braucht (gemerkter Schlüssel, Doppelungen, #141): beide
 // Schlüssel, ihre Bezeichnungen und die Kalenderjahre des Beginns für Beschreibungen wie
 // „Grundsteuer 2025“.

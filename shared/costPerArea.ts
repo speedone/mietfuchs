@@ -5,6 +5,7 @@
 
 import { CATEGORIES } from './categories.ts'
 import { compareName } from './compareName.ts'
+import { periodMismatch } from './period.ts'
 
 // Teil der Kosten: umlagefähige Betriebskosten (in €/m²), Heizung und Warmwasser (nach HeizkostenV verteilt, oft mit
 // eigener Fläche, deshalb ohne €/m²), nicht umlagefähig (Rücklage, „Nicht umlagefähig“; keine Betriebskosten). `balance` ist
@@ -116,16 +117,17 @@ const nextDay = (iso: string): string => {
 }
 
 // Ob ein Zeitraum mit dem davor gelisteten vergleichbar ist: Er schließt unmittelbar an (sonst hatte der dazwischen keine
-// Kosten) und ist gleich lang (sonst wechselte der Rhythmus, ein Rumpf ist kein Jahr), und er läuft nicht mehr (Durchsicht
+// Kosten), ist gleich lang (sonst wechselte der Rhythmus, ein Rumpf ist kein Jahr) und beginnt im selben Monat (`periodMismatch`), und er läuft nicht mehr (Durchsicht
 // #1101, 2: ein halb erfasster Zeitraum gegen ein ganzes Jahr). `reason: null` beim ersten Zeitraum.
 export type Comparison = { ok: true } | { ok: false; reason: string | null }
-export function comparisonOf(prev: Pick<CostPerAreaPeriod, 'to' | 'months'> & { problem?: string } | undefined, cur: Pick<CostPerAreaPeriod, 'from' | 'months'> & { running?: boolean; problem?: string }): Comparison {
+export function comparisonOf(prev: Pick<CostPerAreaPeriod, 'from' | 'to' | 'months'> & { problem?: string } | undefined, cur: Pick<CostPerAreaPeriod, 'from' | 'to' | 'months'> & { running?: boolean; problem?: string }): Comparison {
   if (cur.problem !== undefined) return { ok: false, reason: null }
   if (cur.running) return { ok: false, reason: RUNNING_NOTE }
   if (!prev) return { ok: false, reason: null }
   if (prev.problem !== undefined) return { ok: false, reason: 'Der Zeitraum davor ist nicht berechnet, deshalb keine Veränderung in Prozent.' }
   if (nextDay(prev.to) !== cur.from) return { ok: false, reason: 'Der Zeitraum davor hatte keine Kosten.' }
   if (prev.months !== cur.months) return { ok: false, reason: `Anders lang als der Zeitraum davor (${cur.months} statt ${prev.months} Monate), deshalb keine Veränderung in Prozent.` }
+  if (periodMismatch(prev, cur) === 'startMonth') return { ok: false, reason: 'Beginnt in einem anderen Monat als der Zeitraum davor, deshalb keine Veränderung in Prozent.' }
   return { ok: true }
 }
 
