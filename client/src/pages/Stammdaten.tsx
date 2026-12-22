@@ -39,7 +39,6 @@ import PeriodCard from '../components/PeriodCard'
 import Card from '../components/Card'
 import DepositDrawer from '../components/DepositDrawer'
 import InstallmentDrawer from '../components/InstallmentDrawer'
-import { OccupancyEntry } from '../components/OccupancyDrawer'
 import NoteReader from '../components/NoteReader'
 import TenancyFileDrawer from '../components/TenancyFileDrawer'
 import RentIncreaseDrawer, { type RentIncreaseKept } from '../components/RentIncreaseDrawer'
@@ -253,6 +252,17 @@ function tenancyToForm(t: Tenancy): TenancyForm {
 
 // Die Karten der Seite, zu denen ein Sprung führen kann (#554)
 const STAMMDATEN_SECTIONS = ['units', 'tenancies'] as const
+
+// #1128, Schritt 3: „Belegung“ und „Müllmeldung“ sind Berichte der Seite „Berichte“ (vorher Fenster dieses Reiters); die
+// Knöpfe führen hinein.
+function UnitReportButtons({ onNavigate }: { onNavigate: (tab: NavTarget) => void }) {
+  return (
+    <>
+      <button type="button" className="btn secondary" onClick={() => onNavigate('berichte:occupancy')}>Belegung ansehen</button>
+      <button type="button" className="btn secondary" onClick={() => onNavigate('berichte:wasteReport')}>Müllmeldung ansehen</button>
+    </>
+  )
+}
 
 export default function Stammdaten({ units, tenancies, settings, reload, onNavigate, focus: jumpFocus, onFocusDone }: Props) {
   // Reiter (#991, Schritt 3). Ohne Wohnung beginnt die Seite beim Objekt, sonst bei den Mietverhältnissen. Ein Sprung
@@ -545,11 +555,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
   }, [focus, tenancies, onFocusDone])
   // #1099: „Mieterhöhungen im Überblick“ aus der Seite „Berichte“, nur mit einem Mietverhältnis wie der Knopf
   const overviewButton = useRef<HTMLButtonElement>(null)
-  // #1099 C1: Ohne Mietverhältnis bzw. ohne Wohnung fehlt der Knopf; der Sprung wird dann ohne Fenster verbraucht und hängt
-  // nicht. Mit Wohnung öffnen „Belegung“ und „Müllmeldung“ ihre Knöpfe selbst (OccupancyEntry).
+  // #1099 C1: Ohne Mietverhältnis fehlt der Knopf; der Sprung wird dann ohne Fenster verbraucht und hängt nicht.
   useDrawerTarget(focus, 'rentIncreaseOverview', true, () => { if (tenancies.length > 0) { focusOpener(overviewButton.current); setOverviewOpen(true) } }, onFocusDone)
-  useDrawerTarget(focus, 'occupancy', units.length === 0, () => {}, onFocusDone)
-  useDrawerTarget(focus, 'wasteReport', units.length === 0, () => {}, onFocusDone)
   useNewTarget(focus, 'unit', true, () => { focusOpener(newUnitButton.current); newUnit() }, onFocusDone)
   useNewTarget(focus, 'tenancy', true, () => { if (units.length > 0) { focusOpener(newTenancyButton.current); newTenancy() } }, onFocusDone)
   // „Nutzung prüfen“, „Anteile eintragen“ (mehrere Wohnungen) und „Stammdaten prüfen“, „Anschrift eintragen“ (mehrere
@@ -1093,7 +1100,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
           <>
             {tab === 'wohnungen' && <button ref={newUnitButton} className="btn" onClick={newUnit}>+ Wohnung anlegen</button>}
             {/* Belegung (#886) und Müllmeldung (#964) gelten dem ganzen Reiter: oben rechts, sekundär (siebte Durchsicht) */}
-            {tab === 'wohnungen' && units.length > 0 && <OccupancyEntry focus={focus} onFocusDone={onFocusDone} />}
+            {tab === 'wohnungen' && units.length > 0 && onNavigate && <UnitReportButtons onNavigate={onNavigate} />}
             {/* Ohne Wohnung fehlt die Voraussetzung ganz: kein gesperrter Knopf, der Leerzustand führt hin (#991, wie Mietkonto) */}
             {tab === 'mietverhaeltnisse' && units.length > 0 && (
               <>

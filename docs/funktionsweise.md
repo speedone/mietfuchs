@@ -16,10 +16,11 @@ Kurzfassung steht im [README](../README.md#funktionen).
    („Stellplatz oder Garage“): mit der Wohnung vermietet (in der Kaltmiete enthalten) oder als eigener Posten mit eigener
    Staffel. Der eigene Posten steht im Mietkonto im Soll, in der Steuer bei der Miete ohne Umlagen und nie in der
    Betriebskostenabrechnung; eine Mieterhöhung der Wohnung lässt ihn unverändert, zählt aber seine Erhöhungen bei
-   Wartefrist und Kappungsgrenze mit (Wohnung und Stellplatz sind ein Mietverhältnis, BGH VIII ZR 249/23). Oben rechts im
-   Reiter „Wohnungen“ zeigt **„Belegung ansehen“** (bei mehreren Objekten wählst du im Fenster auch „Alle Objekte“), welche Einheiten
+   Wartefrist und Kappungsgrenze mit (Wohnung und Stellplatz sind ein Mietverhältnis, BGH VIII ZR 249/23). Der Bericht
+   **„Belegung“** (Seite „Berichte“, oben rechts im Reiter „Wohnungen“ führt „Belegung ansehen“ hin; bei mehreren Objekten
+   wählst du darin auch „Alle Objekte“) zeigt, welche Einheiten
    heute frei oder vermietet sind und seit oder ab wann, mit Filter nach Art und „Nur freie Einheiten“, und je Einheit
-   aufklappbar alle Mieter mit Zeitraum und Kaltmiete. Daneben öffnet **„Müllmeldung …“** die Liste, die viele Gemeinden
+   aufklappbar alle Mieter mit Zeitraum und Kaltmiete. Daneben steht der Bericht **„Müllmeldung“** („Müllmeldung ansehen“), die Liste, die viele Gemeinden
    für die Abfallgebühr verlangen: je Wohnung und Monat eines Jahres die Personen, Summe je Eingang und für das Objekt,
    zum Drucken (A4 quer) und als CSV-Datei. Gezählt wird an einem Tag je Monat (Vorgabe der Monatserste, wählbar ist jeder
    Tag bis zum 31., in kürzeren Monaten zählt der letzte Tag), die Personen kommen aus der Personenstaffel der Mietverhältnisse, eine freie Wohnung steht mit 0 und „frei“
@@ -127,7 +128,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Kaution, offene Posten, laufende Mietverhältnisse ohne Ende). Danach fehlt das Objekt in den Auswahllisten (außer mit
    „Archivierte anzeigen“), Erinnerungen nach dem Übergang entfallen, und keine Zahl ändert sich; „Wiederherstellen“
    holt es zurück.
-2. **Kosten** (Reiter Positionen, Überblick & Vorjahr und Kosten je Wohnung): Rechnungen pro Abrechnungsjahr erfassen, manuell oder per
+2. **Kosten** (Reiter Positionen und Überblick & Vorjahr; „Kosten je Wohnung“ steht auf der Seite „Berichte“): Rechnungen pro Abrechnungsjahr erfassen, manuell oder per
    KI-Belegauswertung. Eine Rechnung kann in mehrere Positionen mit unterschiedlichen
    Umlageschlüsseln zerlegt werden (z. B. Wasserrechnung: Grundgebühr + Verbrauch).
    Optional pro Position: **Lohnanteil nach §35a EStG** (wird dem Mieter bescheinigt). Eine
@@ -330,7 +331,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Während des Laufs steht der Fortschritt da („3 von 12“), „Speichern abbrechen“ hält vor der nächsten Datei an. An die
    Unterlagen des Mietverhältnisses legt das die Dateien nicht; dafür gibt es dort „PDF dazulegen …“. Im Browser bleibt
    es beim Druckdialog. Heizkostenabrechnung, Mieterhöhung und Kaution gehen noch über den Druckdialog.
-   An der Karte „Abrechnungen je Mieter“ steht **„Ergebnis je Mieter ansehen“** (bei mehreren Objekten unter „Mehr“ auch „Ergebnis aller Objekte ansehen“):
+   Der Bericht **„Ergebnis je Mieter“** (Seite „Berichte“; an der Karte „Abrechnungen je Mieter“ führt „Ergebnis je Mieter
+   ansehen“ hin, bei mehreren Objekten unter „Mehr“ auch „Ergebnis aller Objekte ansehen“) ist
    eine Liste, je Mietverhältnis mit Guthaben oder Nachzahlung, bisheriger und neuer Vorauszahlung je Monat laut
    Anschreiben, mit Summen am Ende (je Objekt und insgesamt). Sie zeigt die Zahlen der Abrechnung, bei einer
    abgeschlossenen den eingefrorenen Stand, und nennt je Objekt, ob sie Entwurf, abgeschlossen oder versendet ist. Du
@@ -519,14 +521,18 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Versicherung und Stand. Anliegen der Mieter, etwa ein verstopfter Abfluss, legst du mit „+ Meldung anlegen“ an: Offene
    Meldungen stehen im Reiter „Anstehend“ und im Cockpit, die älteste zuerst, bis du sie mit einer Arbeit („Meldung damit
    erledigt“) oder direkt mit „Heute erledigt“ abschließt; ein abgelehnter Wunsch bekommt den Stand „abgelehnt oder
-   zurückgezogen“. Der Reiter „Kosten je Wohnung“ der Seite Kosten zeigt, was je Wohnung im Jahr
+   zurückgezogen“. Der Bericht „Kosten je Wohnung“ (Seite „Berichte“, Knopf „Kosten je Wohnung“ im Reiter „Erledigt &
+   Schäden“) zeigt, was je Wohnung im Jahr
    bezahlt wurde, getrennt nach Betriebskosten und Erhaltung. Positionen wie die Wartung der Rauchwarnmelder lassen
    sich nach der Anzahl der Geräte umlegen (siehe [Umlageschlüssel](#umlageschlüssel)).
 11. **Berichte** (eigener Eintrag in der Seitenleiste, mit einer Linie unter „Haus & Verträge“ abgesetzt, [#1099](https://github.com/speedone/mietfuchs/issues/1099)): Die Seite
-   ordnet die Übersichten nach Fragen, etwa „Was kostet mein Haus?“, „Was ergibt die Abrechnung?“ oder „Zahlen die
-   Mieter?“. Jede Kachel sagt in einem Satz, was sie zeigt; ihr Knopf nennt den Ort und springt dorthin (Seite, Reiter
-   oder Fenster), ein Bericht ohne eigenen Ort öffnet „Ansehen“ direkt. Was zu deinem Bestand nicht passt, fehlt
-   (etwa „alle Objekte“ bei nur einem); fehlt eine Voraussetzung, steht statt des Knopfs, was anzulegen ist. Die Seite
+   ordnet die Berichte nach Fragen, etwa „Was kostet mein Haus?“, „Was ergibt die Abrechnung?“ oder „Wie ist belegt?“.
+   Ein Bericht ist, was du nur liest, druckst oder als Datei speicherst (Kosten je Wohnung, Ergebnis je Mieter,
+   Belegung, Müllmeldung, Leerstand, die Verläufe über die Jahre); jede Kachel sagt in einem Satz, was er zeigt, und
+   „Ansehen“ öffnet ihn in der Seite, „← Alle Berichte“ führt zurück ([#1128](https://github.com/speedone/mietfuchs/issues/1128)).
+   Zahlen, mit denen du auf einer Arbeitsseite etwas tust (Zahlungen, Kautionen, Mieterhöhungen, Anlage V), bleiben
+   dort; die Liste „Zahlen in den Arbeitsseiten“ darunter führt hin. Was zu deinem Bestand nicht passt, fehlt (etwa
+   „alle Objekte“ bei nur einem); fehlt eine Voraussetzung, steht statt des Knopfs, was anzulegen ist. Die Seite
    selbst ändert keine Daten.
 
 **Gewerbe und Umsatzsteuer**: An jeder Einheit gibst du an, ob sie Wohnung, Gewerbe (Laden, Praxis, Büro),

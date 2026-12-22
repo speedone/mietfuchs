@@ -90,15 +90,15 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Popover über `usePopover`, Name = Frage). Seitentests wählen den Reiter vorher über sessionStorage.
 - **Mietkonto und Kosten in Reitern** (#991, Schritt 4, [mietkontoTabs.ts](src/mietkontoTabs.ts)): Gastseiten
   [MietkontoReiter.tsx](src/pages/MietkontoReiter.tsx) (Zahlungen, Kontoauszug, Kautionen) und
-  [KostenReiter.tsx](src/pages/KostenReiter.tsx) (Positionen, Überblick & Vorjahr, seit #1010 Kosten je Wohnung als eigener Reiter,
-  [KostenJeWohnung.tsx](src/pages/KostenJeWohnung.tsx), Kontextzeile im Kalenderjahr über `kostenTabContext`); die bisherigen Seiten Mietkonto,
+  [KostenReiter.tsx](src/pages/KostenReiter.tsx) (Positionen, Überblick & Vorjahr; „Kosten je Wohnung“ war von #1010 bis
+  #1128 ein dritter Reiter und ist jetzt ein Bericht, `kosten:wohnungen` leitet über `RENAMED` dorthin, eine gemerkte
+  Wahl `wohnungen` fällt auf die Positionen); die bisherigen Seiten Mietkonto,
   Kontoauszug, Kosten und Uebersicht sind der Inhalt ihres Reiters und rendern mit `embedded` keinen Seitenkopf. Titel,
   Untertitel und Kontextzeile setzt die Gastseite je Reiter (Zahlungen `calendar`, Kontoauszug `none`, Kautionen
   `property` bzw. bei „Alle Objekte“ `none`); die Knöpfe behält die eingebettete Seite samt Zustand und stellt sie mit
   [TabActions.tsx](src/components/TabActions.tsx) (Portal) in den Kopf, nur solange ihr Reiter offen ist. Alte Ziele
-  `kontoauszug` und `uebersicht` leiten über `RENAMED` weiter. Ein Sprung ins Mietkonto öffnet „Zahlungen“, einer auf
-  „Kosten je Wohnung“ deren Reiter, jeder andere Sprung auf die Seite Kosten (auch `receiptStart`, `workStart`) die
-  Positionen (`kostenTabOf`); nur der Reiter, in dem das Ziel liegt, bekommt `focus`. Gemerkt je Sitzung
+  `kontoauszug` und `uebersicht` leiten über `RENAMED` weiter. Ein Sprung ins Mietkonto öffnet „Zahlungen“, jeder Sprung auf die Seite
+  Kosten (auch `receiptStart`, `workStart`) die Positionen (`kostenTabOf`); nur der Reiter, in dem das Ziel liegt, bekommt `focus`. Gemerkt je Sitzung
   (`mietfuchs.mietkonto.reiter`, `mietfuchs.kosten.reiter`).
 - **Seitenleiste** (#991, Schritt 5, `NAV` in nav.ts): Cockpit, dann „Laufend“, „Jahresabschluss“, „Haus & Verträge“, „Berichte“ (ohne Überschrift, mit Linie abgesetzt: `divider`, `.nav-divider` in tw.css, #1128);
   Einstellungen und Hilfe in der Gruppe `foot` (`nav-foot`, abgesetzt über dem Fuß). Liniensymbole als Kennung
@@ -111,19 +111,30 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   und Müllmeldung braucht man das ganze Jahr), alte Kennung `auswertungen` über `RENAMED`; rechnet und lädt nichts.
   **Regel (#1128):** Ein Bericht wird nur gelesen, gedruckt oder exportiert und gehört hierher; eine Arbeitsansicht (man
   ändert dort etwas) bleibt auf ihrer Seite.
-  Kacheln aus dem Verzeichnis [reports.ts](src/reports.ts) (`REPORT_GROUPS`, `REPORTS`, `reportSections`): `link` springt
-  mit `target` und `focus` in die vorhandene Ansicht (Knopf „Zu {Seite · Reiter} →“, `whereOf`), `fits` lässt eine Kachel
-  weg oder nennt den Grund statt des Knopfs. Fenster öffnet das Sprungziel `{ kind: 'drawer', drawer }` (`useDrawerTarget`
-  in focus.ts; Stammdaten über die Knöpfe, Abrechnung über `TenantOverviewJump`), die Mietrückstände
+  Verzeichnis [reports.ts](src/reports.ts) (`REPORT_GROUPS`, `REPORTS`, `reportSections`): Einträge `report` stehen als
+  Kacheln nach Fragen mit „Ansehen“; Einträge `link` (Zahlen, mit denen man in einer Arbeitsseite arbeitet: Kosten im
+  Überblick, Zahlungen, offene Posten, Kautionen, Mietrückstände, Mieterhöhungen, Anlage V) stehen darunter als Liste
+  „Zahlen in den Arbeitsseiten“ und springen mit `target` und `focus` dorthin (Knopf „Zu {Seite · Reiter} →“, `whereOf`).
+  `fits` lässt einen Eintrag weg oder nennt den Grund statt des Knopfs. Ein Fenster öffnet das Sprungziel
+  `{ kind: 'drawer', drawer }` (`useDrawerTarget` in focus.ts, nur noch „Mieterhöhungen im Überblick“), die Mietrückstände
   `{ kind: 'section', section: 'rentArrears' }` (Cockpit zeigt „Alle Objekte“ über `showAll`, ohne die gemerkte Wahl).
+  **Seit #1128 Schritt 3 hier**: „Kosten je Wohnung“ (`costsByUnit`, vorher Reiter der Kosten), „Ergebnis je Mieter“ und
+  „Ergebnis aller Objekte“ (`tenantResults`, `tenantResultsAll`, vorher Fenster der Abrechnung), „Belegung“ und
+  „Müllmeldung“ (`occupancy`, `wasteReport`, vorher Fenster im Reiter „Wohnungen“). Ihre Knöpfe an den alten Orten
+  rufen `navigate('berichte:<Kennung>')`; die früheren Sprungziele (`drawer` `tenantOverview`, `tenantOverviewAll`,
+  `occupancy`, `wasteReport`, `section` `costsByUnit`) gibt es nicht mehr. Einstellungen (Vermieter im Kopf des Blatts
+  „Ergebnis je Mieter“) bekommt ein Bericht als `settings` in `ReportViewProps`.
   Ein neuer Bericht ist ein Eintrag `report` plus Baustein in `REPORT_VIEWS` ([reportViews.tsx](src/reportViews.tsx))
   und eine Ansicht in `PAGE_VIEWS.berichte` (nav.ts, Kennung = `ReportViewId`, Beschriftung = Titel der Kachel,
   reports.test.ts); ohne Gruppe unter „Neue Berichte“, das ohne Eintrag fehlt. **Seit #1128 kein Seitenfenster**: Der
   Baustein zeichnet [ReportFrame.tsx](src/components/ReportFrame.tsx) („← Alle Berichte“, Titel mit Fokus beim Öffnen,
   Drucken und CSV rechts, Inhalt in einer Karte), die Seite zeigt ihn statt der Kacheln über die ganze Breite; zurück
   bekommt der Knopf der Kachel den Fokus (`data-report-view`). `berichte:<Kennung>` springt hinein (`useViewJump`), auch
-  aus der Suche (schon offen: Fokus auf den Titel). Der offene Bericht ist je Sitzung gemerkt (`mietfuchs.berichte.bericht`)
-  und übersteht den Wechsel von Objekt und Zeitraum; ohne Knopf an der Kachel geht der Fokus zurück auf den Seitentitel. Eine
+  aus der Suche (schon offen: Fokus auf den Titel); passt der Bericht nicht zum Bestand (`fits`), zeigt der Sprung die
+  Kacheln mit dem Grund. Der aus der Kachel geöffnete Bericht ist je Sitzung gemerkt (`mietfuchs.berichte.bericht`) und
+  übersteht den Wechsel von Objekt und Zeitraum; einer aus einem Sprung nicht, sonst landete ein späterer Klick auf
+  „Berichte“ in ihm. Ohne Knopf an der Kachel geht der Fokus zurück auf den Seitentitel. Im „Ergebnis aller Objekte“
+  nennt die Kontextzeile „Alle Objekte“ (`allProperties` am `PageHeader`). Eine
   Wahl im Bericht (Jahr, Objekte) ist Ansicht, kein Pflichtfeld (S25) und kein offenes Formular.
   **„Überschuss je Objekt über die Jahre“** (#1100, `surplus`, Gruppe `steuer`,
   [SurplusYearsReport.tsx](src/components/SurplusYearsReport.tsx), Logik in [surplusView.ts](src/surplusView.ts) und
@@ -394,7 +405,8 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   **Drei Reiter** (Entwurf 2026-12-05 9.1, [maintenanceView.ts](src/maintenanceView.ts)): „Anstehend“ (Voreinstellung),
   „Geräte“ (die Karten je Bereich oben), „Erledigt & Schäden“; über den Baustein Tabs mit `keepMounted` (alle
   eingehängt), Wahl je Sitzung (`mietfuchs.wartung.reiter`), Sprung `wartung:<Reiter>`. Alte Kennungen leiten über `maintenanceTabFor` weiter (pruefungen → anstehend, ausstattung →
-  geraete, arbeiten und schaeden → erledigt, kosten → Reiter „Kosten je Wohnung“ der Kosten). **Steckbrief je Wohnung** (9.4,
+  geraete, arbeiten und schaeden → erledigt, kosten → bisher „Kosten je Wohnung“, `maintenanceTabFor` nennt dafür das Ziel
+  `berichte:costsByUnit`, die gemerkte Wahl fällt auf „Anstehend“). **Steckbrief je Wohnung** (9.4,
   [unitProfile.ts](src/unitProfile.ts), [UnitProfile.tsx](src/components/UnitProfile.tsx)): in der Karte jeder Wohnung
   „Steckbrief: <Wohnung>“ (`DisclosureButton`, kein Seitenfenster: nur Anzeige) mit Ausstattung samt Stückzahl, als
   Nächstes (Termine der Pflichten der Wohnung samt Eichfrist ihrer Zähler, nach den Regeln des Plans; lädt
@@ -441,9 +453,8 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   pages/wartungPruefungen.test.tsx.
   **Reiter „Erledigt & Schäden“** (9.5, [WartungErledigt.tsx](src/pages/WartungErledigt.tsx), Reihenfolge `historyRows`):
   Arbeiten und Schäden in einer Liste nach Datum (am selben Tag der Schaden zuerst), Filter „Nur Schäden“ und „Nur offene
-  Schäden“ (Ansicht, speichern nichts), im Kartenkopf „Kosten je Wohnung“ in deren Reiter der Kosten. **„Kosten je Wohnung“**
-  ist dort eine Karte ([CostsByUnitCard.tsx](src/components/CostsByUnitCard.tsx), im `LoadGate` der Seite, Sprungziel
-  `section`/`costsByUnit`). Zeilen und Fenster der Arbeiten (PR 5, Logik in [workForm.ts](src/workForm.ts)): Arbeiten und
+  Schäden“ (Ansicht, speichern nichts), im Kartenkopf „Kosten je Wohnung“, das in den Bericht der Seite „Berichte“ führt
+  (`berichte:costsByUnit`, [CostsByUnitReport.tsx](src/components/CostsByUnitReport.tsx)). Zeilen und Fenster der Arbeiten (PR 5, Logik in [workForm.ts](src/workForm.ts)): Arbeiten und
   Kostenpositionen lädt die Seite mit der Ausstattung; das Fenster „Arbeit“ ([WorkDrawer.tsx](src/components/WorkDrawer.tsx),
   frisch geholt, `ifUnchanged`) hält die Seite für alle Wege: „+ Arbeit anlegen“, ✎ in der Liste, „Arbeit anlegen“ im
   Menü „Mehr“ jeder Gerätezeile (Ort vorbelegt) und jeder Prüfung (`DutyGroupCard` mit `onWork`/`onDocument`; Gerät,
@@ -470,7 +481,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   „Speichern und Arbeit öffnen“ bzw. „Speichern und Arbeit anlegen“ und speichern vorher (wie im Fenster der Arbeit). Tests: workInvoice.test.ts, pages/kostenAusArbeit.test.tsx,
   pages/wartungSchaeden.test.tsx, Brückentest in formBodies.server.test.ts. „Dokument
   ablegen“ öffnet DocumentDrawer mit dem Gerät als Bezug (`equipmentSubjectOptions`, Wert `e:<Gerät>`). „Kosten je
-  Wohnung“ (Reiter „Kosten je Wohnung“ der Kosten, #1010) lädt `GET /api/costs-by-unit` für das Kalenderjahr (`CalendarYearSelect`, Ausnahme in S18 wie Mietkonto und
+  Wohnung“ (Bericht der Seite „Berichte“, #1128; vorher Reiter der Kosten, #1010) lädt `GET /api/costs-by-unit` für das Kalenderjahr (`CalendarYearSelect`, Ausnahme in S18 wie Mietkonto und
   Steuer), zeigt `Chart` gestapelt (Betriebskosten, Erhaltung) mit seiner Tabelle, die Positionen je Einheit unter
   `<details>` und „Als CSV exportieren“; gerechnet wird nichts. Eine Jahresauswahl in der Liste der Arbeiten gibt es
   nicht (S18). Tests: workForm.test.ts, pages/wartungArbeiten.test.tsx, pages/Uebersicht.test.tsx.
@@ -719,20 +730,21 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   „Speichern“ in der Kopfzeile. Nachweis, dass sich der Druck nicht ändert: PDFs des Beispielbestands (alle, einer, ohne
   Anschreiben, mit Anlagen) vorher und nachher, Seitenzahl, Text und Lage jedes Textstücks gleich. Ein Wächter in printCss.test.ts
   verlangt `.statement-hidden` nur in `@media screen`.
-- **Ergebnis je Mieter** (#773, [TenantOverviewEntry.tsx](src/components/TenantOverviewEntry.tsx), Seitenfenster
-  [TenantOverviewDrawer.tsx](src/components/TenantOverviewDrawer.tsx), Tabelle [TenantOverviewTable.tsx](src/components/TenantOverviewTable.tsx),
-  Texte in [tenantOverviewView.ts](src/tenantOverviewView.ts)): Der Knopf „Ergebnis je Mieter ansehen“ steht an der Karte
-  „Abrechnungen je Mieter“ (nicht noch einmal unter „Mehr“, #991), „Ergebnis aller Objekte ansehen“ unter „Mehr“ und im Leerzustand (ab zwei Objekten).
-  Das Fenster lädt `GET /api/settlement-overview` (Server: server/src/CLAUDE.md), rechnet nichts und nennt das Ergebnis über
+- **Ergebnis je Mieter** (#773, Bericht [TenantOverviewReport.tsx](src/components/TenantOverviewReport.tsx) der Seite
+  „Berichte“ seit #1128, Tabelle [TenantOverviewTable.tsx](src/components/TenantOverviewTable.tsx),
+  Texte in [tenantOverviewView.ts](src/tenantOverviewView.ts)): Der Knopf „Ergebnis je Mieter ansehen“ an der Karte
+  „Abrechnungen je Mieter“ führt in den Bericht (`berichte:tenantResults`), „Ergebnis aller Objekte ansehen“ unter „Mehr“
+  und im Leerzustand (ab zwei nicht archivierten Objekten) in `tenantResultsAll`.
+  Der Bericht lädt `GET /api/settlement-overview` (Server: server/src/CLAUDE.md), rechnet nichts und nennt das Ergebnis über
   `resultText`; „Drucken“ hängt ein Blatt als Portal an `body` (`print-tenant-overview`, tenant-overview.css, Kopf mit Vermieter,
   Objekt, Abrechnungsjahr und „Erstellt am“), „Als CSV exportieren“ holt die Datei vom Server. Sechs Spalten, Betriebskosten- und
   Heizkostenzeilen getrennt und mit eigener Summe, ein Fehler am Objekt als Satz im Teil. Druckbreite: Fälle `ergebnis-je-mieter`
   in scripts/print-width-views.mjs.
-- **Belegung der Einheiten** (#886, [OccupancyDrawer.tsx](src/components/OccupancyDrawer.tsx), Logik in
-  [occupancy.ts](src/occupancy.ts)): „Belegung ansehen“ steht mit „Müllmeldung …“ sekundär oben rechts im
-  Reiter „Wohnungen“ der Stammdaten, hinter „+ Wohnung anlegen“ (`OccupancyEntry`, #991: beide gelten dem ganzen Reiter; ab
-  zwei nicht archivierten Objekten wählt das Feld „Objekte“ im Fenster „Alle Objekte“, eine Ansicht, nicht Teil von `value`). Das Seitenfenster lädt `/api/units` und
-  `/api/tenancies` je Objekt (`useLoad`/`LoadGate`, kein eigener Endpunkt), `value` ist der Umfang (Filter sind Ansicht).
+- **Belegung der Einheiten** (#886, Bericht [OccupancyReport.tsx](src/components/OccupancyReport.tsx) der Seite
+  „Berichte“ seit #1128, Logik in [occupancy.ts](src/occupancy.ts)): „Belegung ansehen“ und „Müllmeldung ansehen“ stehen
+  sekundär oben rechts im Reiter „Wohnungen“ der Stammdaten, hinter „+ Wohnung anlegen“ (`UnitReportButtons`), und
+  führen in die Berichte. Ab zwei nicht archivierten Objekten wählt das Feld „Objekte“ im Bericht „Alle Objekte“ (eine
+  Ansicht). Der Bericht lädt `/api/units` und `/api/tenancies` je Objekt (`useLoad`/`LoadGate`, kein eigener Endpunkt).
   Regeln in occupancy.ts: ein Mietverhältnis heute geht vor der Nutzung, sonst `usageAt` (selbst genutzt) oder frei seit
   dem Tag nach dem letzten Ende; ein künftiges zählt als heute frei („vermietet ab …“); ein Stellplatz am Mietverhältnis
   (#829) ist Freitext ohne Einheit und steht bei der Wohnung; Zimmer unter der Wohnung, deren Zeile „n von m Zimmern
@@ -785,12 +797,12 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   als bereit, vorher druckten alle Briefe sonst ohne Briefpapier); Briefpapier nur, wenn alle Objekte dasselbe haben (`groupPrintDesigns`, sonst `MIXED_PAPER_NOTE`, das Logo
   bleibt), dazu `PAPER_BROWSER_NOTE` und `logoPrintNote` wie im Fenster. Ein Dokument ist auch das PDF aus dem
   Druckdialog; die Ausfuhr je Datei des Programmfensters (`pdfExport.ts`) gibt es hier nicht.
-- **Müllmeldung** (#964, [WasteReportDrawer.tsx](src/components/WasteReportDrawer.tsx), Texte in
-  [wasteReportView.ts](src/wasteReportView.ts)): „Müllmeldung …“ in `OccupancyEntry` neben der Belegung, oben rechts im Reiter „Wohnungen“. Das Fenster
-  lädt `GET /api/waste-report` (Jahr als `YearField`, Vorjahr vorbelegt; „Gezählt am“ aus `wasteDayOptions`, 1 bis 31;
+- **Müllmeldung** (#964, Bericht [WasteReport.tsx](src/components/WasteReport.tsx) der Seite „Berichte“ seit #1128, Texte in
+  [wasteReportView.ts](src/wasteReportView.ts)): „Müllmeldung ansehen“ neben der Belegung im Reiter „Wohnungen“ führt
+  hinein. Der Bericht lädt `GET /api/waste-report` (Jahr als `YearField`, Vorjahr vorbelegt, keine Pflichtangabe; „Gezählt am“ aus `wasteDayOptions`, 1 bis 31;
   Häkchen für selbst genutzte Wohnungen), rechnet nichts; Drucken und CSV nur, wenn die Antwort zur Auswahl passt
   (`fresh`). Das Blatt hängt als Portal an `body` (`print-waste-report` in tenant-overview.css), A4 quer über `pageCss`
-  (`WASTE_PRINT_CSS`). `value` ist das Objekt (nur Ansicht, Durchsicht S3). Was vor dem Melden zu prüfen ist (Überschneidung,
+  (`WASTE_PRINT_CSS`). Was vor dem Melden zu prüfen ist (Überschneidung,
   Personenzahl fehlt, Einzugsdatum fehlt), nennt `wasteIssues` über der Tabelle und im Blatt. Druckbreite: Fall
   `muellmeldung` in scripts/print-width-views.mjs. Das Feld „Anschrift des
   Eingangs“ im Formular der Wohnung (`UNIT_ADDRESS_HINT`, unitForm.ts) speist Gruppen und Briefanschrift; die Prüfung der

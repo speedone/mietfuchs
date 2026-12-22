@@ -21,7 +21,7 @@ Jeder Server, den ein Skript für eine Prüfung startet, bekommt `NKA_DATA_DIR`,
   Heizanlage, jede Seite der Navigation in Chromium, Firefox und WebKit, bei 1440 × 900 und
   390 × 844, hell und dunkel. Jeder weitere Reiter einer Seite (#991) wird als eigene Seite `<seite>:<reiter>`
   gemessen (`ausstattung-wartung:geraete`, `einstellungen:verlauf`; `--pages` nimmt diese Kennungen, das Foto heißt mit
-  „-“ statt „:“, weil upload-artifact keinen Doppelpunkt annimmt), danach steht wieder der Reiter von vorher. Je Seite: keine Konsolenfehler, keine sichtbare Fehlermeldung, kein
+  „-“ statt „:“, weil upload-artifact keinen Doppelpunkt annimmt), danach steht wieder der Reiter von vorher. Ebenso jeder Bericht der Seite „Berichte“ (#1128) als `berichte:<Kennung>` (`berichte:costsByUnit`), geöffnet über „Ansehen“ an seiner Kachel und danach mit „← Alle Berichte“ geschlossen; ohne Knopf im Bestand (etwa „alle Objekte“ bei einem) wird er übersprungen, allein verlangt ist das ein Befund. Je Seite: keine Konsolenfehler, keine sichtbare Fehlermeldung, kein
   seitliches Scrollen, kein abgeschnittenes Feld (auch in Seitenfenstern, siehe client/CLAUDE.md),
   axe-core ohne serious/critical. Dazu Bedienproben per Tastatur (Seitenfenster, Monatsfeld,
   Begriff, Sammelmeldung, Beleg zuordnen ohne springenden Knopf, Menüblatt am Handy), axe auch auf

@@ -1,6 +1,6 @@
 // Die Seite „Berichte“ (#1099, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md; bis #1128 „Auswertungen“): ein Wegweiser zu
 // den Ansichten, die verstreut auf Kosten, Abrechnung, Mietkonto, Stammdaten, Steuer und Cockpit liegen, nach Fragen
-// geordnet. Die Seite rechnet nichts; jede Kachel springt in die vorhandene Ansicht (Seite, Reiter oder Fenster), die
+// geordnet. Die Seite rechnet nichts; ein Eintrag `report` öffnet seinen Bericht in der Seite, ein Eintrag `link` springt in die vorhandene Ansicht einer Arbeitsseite (Seite, Reiter oder Fenster), die
 // bleibt, wo sie ist. Ohne DOM prüfbar (reports.test.ts).
 //
 // **Ein Verzeichnis, das wächst** (#1100, #1101): Ein neuer Bericht ist ein Eintrag der Art `report` in `REPORTS`, seine
@@ -59,9 +59,9 @@ export const REPORTS: readonly ReportEntry[] = [
     target: 'kosten:vergleich',
   },
   {
-    kind: 'link', id: 'costsByUnit', group: 'kosten', title: 'Kosten je Wohnung',
+    kind: 'report', id: 'costsByUnit', group: 'kosten', title: 'Kosten je Wohnung',
     text: 'Betriebskosten und Erhaltung je Wohnung im Kalenderjahr, als Diagramm und Tabelle.',
-    target: 'kosten:wohnungen', fits: needsUnit,
+    view: 'costsByUnit', fits: needsUnit,
   },
   {
     kind: 'report', id: 'maintenance', group: 'kosten', title: 'Instandhaltung je Objekt',
@@ -69,14 +69,14 @@ export const REPORTS: readonly ReportEntry[] = [
     view: 'maintenance', fits: needsUnit,
   },
   {
-    kind: 'link', id: 'tenantResults', group: 'abrechnung', title: 'Ergebnis je Mieter',
+    kind: 'report', id: 'tenantResults', group: 'abrechnung', title: 'Ergebnis je Mieter',
     text: 'Nachzahlung oder Guthaben und neue Vorauszahlung jedes Mieters im gewählten Zeitraum, zum Ansehen und Drucken.',
-    target: 'abrechnung', focus: drawerTarget('tenantOverview'), fits: needsTenancy,
+    view: 'tenantResults', fits: needsTenancy,
   },
   {
-    kind: 'link', id: 'tenantResultsAll', group: 'abrechnung', title: 'Ergebnis aller Objekte',
+    kind: 'report', id: 'tenantResultsAll', group: 'abrechnung', title: 'Ergebnis aller Objekte',
     text: 'Nachzahlungen, Guthaben und neue Vorauszahlungen der Mieter aller Objekte auf einem Blatt.',
-    target: 'abrechnung', focus: drawerTarget('tenantOverviewAll'), fits: needsMany,
+    view: 'tenantResultsAll', fits: needsMany,
   },
   {
     // #1109: neben „Nachzahlungen und Guthaben aus Abrechnungen“ (offene Posten im Mietkonto) die Ergebnisse selbst über die Jahre
@@ -115,14 +115,14 @@ export const REPORTS: readonly ReportEntry[] = [
     view: 'rentHistory', fits: needsTenancy,
   },
   {
-    kind: 'link', id: 'occupancy', group: 'belegung', title: 'Belegung',
+    kind: 'report', id: 'occupancy', group: 'belegung', title: 'Belegung',
     text: 'Welche Wohnungen frei oder vermietet sind und ab wann, je Wohnung die Mieter mit Zeitraum und Kaltmiete.',
-    target: 'stammdaten:wohnungen', focus: drawerTarget('occupancy'), fits: needsUnit,
+    view: 'occupancy', fits: needsUnit,
   },
   {
-    kind: 'link', id: 'wasteReport', group: 'belegung', title: 'Müllmeldung',
+    kind: 'report', id: 'wasteReport', group: 'belegung', title: 'Müllmeldung',
     text: 'Personen je Wohnung und Monat, mit Summe je Eingang und für das Objekt.',
-    target: 'stammdaten:wohnungen', focus: drawerTarget('wasteReport'), fits: needsUnit,
+    view: 'wasteReport', fits: needsUnit,
   },
   // #1108: Leerstand nach der Regel der Belegung, Schätzung der entgangenen Miete, Rückstand aus dem Mietkonto
   {

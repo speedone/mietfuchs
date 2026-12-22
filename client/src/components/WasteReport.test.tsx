@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-// Müllmeldung (#964): das Seitenfenster unter der Tabelle der Wohnungen. Es zeigt die Zahlen des Servers je Eingang, der
-// Zähltag zeigt den gewählten Wert und fragt neu, Drucken hängt das Blatt an body.
+// Müllmeldung (#964), seit #1128 der Bericht `wasteReport` der Seite „Berichte“. Er zeigt die Zahlen des Servers je
+// Eingang, der Zähltag zeigt den gewählten Wert und fragt neu, Drucken hängt das Blatt an body.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from './feedback'
-import { WasteReportLauncher } from './WasteReportDrawer'
+import WasteReportView from './WasteReport'
 import type { Property } from '../types'
 import type { WasteReport } from '../../../shared/wasteReport.ts'
 
@@ -45,10 +45,14 @@ afterEach(() => {
   document.body.classList.remove('print-waste-report')
 })
 
-test('Fenster: Eingang, Personen je Monat, frei und leer; der Zähltag zeigt den gewählten Wert und fragt neu', async () => {
-  render(<UIProvider><PeriodProvider><PropertyProvider><WasteReportLauncher /></PropertyProvider></PeriodProvider></UIProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: 'Müllmeldung …' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Müllmeldung' })
+const close = vi.fn()
+const openReport = () => {
+  render(<UIProvider><PeriodProvider><PropertyProvider><WasteReportView onClose={close} onNavigate={() => {}} /></PropertyProvider></PeriodProvider></UIProvider>)
+  return screen.findByRole('region', { name: 'Müllmeldung' })
+}
+
+test('Bericht: Eingang, Personen je Monat, frei und leer; der Zähltag zeigt den gewählten Wert und fragt neu', async () => {
+  const drawer = await openReport()
   const table = await within(drawer).findByRole('table')
   expect(table.textContent).toContain('Eingang Lindenweg 12a, 12345 Musterstadt')
   expect(table.textContent).toContain('0 frei')
@@ -73,16 +77,19 @@ test('Fenster: Eingang, Personen je Monat, frei und leer; der Zähltag zeigt den
   expect(sheet?.textContent).toContain('15. jedes Monats')
 })
 
-test('Durchsicht S3: Zähltag und Jahr sind keine Eingabe; Schließen fragt nicht nach Änderungen', async () => {
-  render(<UIProvider><PeriodProvider><PropertyProvider><WasteReportLauncher /></PropertyProvider></PeriodProvider></UIProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: 'Müllmeldung …' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Müllmeldung' })
+// #1128: Ein Bericht speichert nichts; „← Alle Berichte“ fragt nie nach Änderungen. Das Jahr ist eine Wahl der Ansicht,
+// leer lädt es nichts und meldet keinen Pflichtfehler.
+test('„← Alle Berichte“ schließt ohne Rückfrage; ein leeres Jahr lädt nichts', async () => {
+  close.mockClear()
+  const drawer = await openReport()
   await within(drawer).findByRole('table')
-  fireEvent.change(within(drawer).getByRole('combobox', { name: /Gezählt am/ }), { target: { value: '15' } })
-  fireEvent.click(within(drawer).getByRole('checkbox', { name: /Selbst genutzte Wohnungen mitzählen/ }))
-  await waitFor(() => expect(asked.at(-1)).toContain('self=0'))
-  const close = within(drawer).getAllByRole('button', { name: 'Schließen' }).at(-1) ?? expect.unreachable('kein Knopf')
-  fireEvent.click(close)
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Müllmeldung' })).toBeNull())
+  const year = within(drawer).getByRole('textbox', { name: /Jahr/ })
+  expect(year.hasAttribute('required')).toBe(false)
+  const before = asked.length
+  fireEvent.change(year, { target: { value: '' } })
+  await new Promise((r) => setTimeout(r, 30))
+  expect(asked.length).toBe(before)
+  fireEvent.click(screen.getByRole('button', { name: '← Alle Berichte' }))
+  expect(close).toHaveBeenCalled()
   expect(screen.queryByText('Änderungen verwerfen?')).toBeNull()
 })

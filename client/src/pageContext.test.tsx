@@ -3,7 +3,7 @@
 // zeigen beides im Seitenkopf an („Haus A · Abrechnungsjahr 2025“) und haben keine zweite Auswahl. Ein Wechsel in
 // der Seitenleiste stellt die Seite auf den neuen Stand. Mietkonto und Steuer wählen bei einem Zeitraum, der vom
 // Kalenderjahr abweicht, das Kalenderjahr (eine andere Größe) auf der Seite; beim Kalenderobjekt nicht. Ebenso der
-// Reiter „Kosten je Wohnung“ der Kosten (#1010).
+// Bericht „Kosten je Wohnung“ der Seite „Berichte“ (#1010, #1128).
 // Geprüft über die ganze App, wie propertyCreate.test.tsx.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -36,6 +36,8 @@ beforeEach(() => {
     if (path === '/api/update') return json({ current: '0.9.0' })
     // Berechnungen antworten nicht: Geprüft wird der Seitenkopf, nicht der Inhalt.
     if (/^\/api\/(?:settlement|rentledger|taxreport|consumption)\//.test(path)) return new Promise<Response>(() => {})
+    // Haus B hat eine Wohnung: Die Kachel „Kosten je Wohnung“ der Seite „Berichte“ steht erst ab einer (#1128)
+    if (path === '/api/units' && url.includes('property=objekt-2')) return json([{ id: 'u-b', propertyId: 'objekt-2', name: 'EG', areaM2: 60, participates: true }])
     if (path === '/api/costs-by-unit') return json({ year: Number(new URLSearchParams(url.split('?')[1] ?? '').get('year')), totalCents: 0, rows: [] })
     return json([])
   })
@@ -154,20 +156,20 @@ test('Kontextzeile ohne DOM: je Art der Seite', () => {
   expect(pageContextLine('period', null, null)).toBeNull()
 })
 
-// Durchsicht #1010, S2: Der Reiter „Kosten je Wohnung“ zählt das Kalenderjahr der Zahlung wie die Steuer. Seine
-// Kontextzeile nennt es, und die Auswahl des Kalenderjahrs stellt Zeile und Karte um.
-test('Kosten je Wohnung: Kontextzeile und Karte im Kalenderjahr', async () => {
+// Durchsicht #1010, S2: „Kosten je Wohnung“ zählt das Kalenderjahr der Zahlung wie die Steuer. Die Kontextzeile nennt es,
+// und die Auswahl des Kalenderjahrs stellt Zeile und Bericht um. Seit #1128 ein Bericht der Seite „Berichte“.
+test('Kosten je Wohnung: Kontextzeile und Bericht im Kalenderjahr', async () => {
   render(<App />)
   await screen.findByLabelText('Objekt wählen', {}, SLOW)
   fireEvent.change(within(sidebar()).getByRole('combobox', { name: 'Objekt wählen' }), { target: { value: 'objekt-2' } })
-  await go(/Kosten$/, /^Kosten$/)
-  fireEvent.click(await screen.findByRole('tab', { name: 'Kosten je Wohnung' }, SLOW))
+  await go(/Berichte$/, /^Berichte$/)
+  fireEvent.click(await screen.findByRole('button', { name: 'Ansehen (Kosten je Wohnung)' }, SLOW))
   const calendarYear = await screen.findByRole('combobox', { name: 'Kalenderjahr' }, SLOW)
   await waitFor(() => expect(context()).toBe(`Haus B · Kalenderjahr ${(calendarYear as HTMLSelectElement).value}`), SLOW)
   fireEvent.change(calendarYear, { target: { value: String(YEAR - 2) } })
   await waitFor(() => expect(context()).toBe(`Haus B · Kalenderjahr ${YEAR - 2}`), SLOW)
-  expect(await screen.findByRole('heading', { name: `Kosten je Wohnung ${YEAR - 2}` }, SLOW)).toBeTruthy()
-  // Zurück im Überblick gilt wieder der Abrechnungszeitraum.
-  fireEvent.click(screen.getByRole('tab', { name: 'Überblick & Vorjahr' }))
+  expect(await screen.findByText(new RegExp(`^Im Jahr ${YEAR - 2} sind in diesem Objekt keine Kosten bezahlt worden`), {}, SLOW)).toBeTruthy()
+  // Zurück bei den Kacheln gilt wieder der Abrechnungszeitraum.
+  fireEvent.click(screen.getByRole('button', { name: '← Alle Berichte' }))
   await waitFor(() => expect(context()).toMatch(/^Haus B · Abrechnungszeitraum \d{4}\/\d{4}$/), SLOW)
 })

@@ -21,12 +21,12 @@ test('drei Reiter in fester Reihenfolge mit ihren Namen', () => {
   expect(MAINTENANCE_TABS.map((t) => MAINTENANCE_TAB_LABELS[t])).toEqual(['Anstehend', 'Geräte', 'Erledigt & Schäden'])
 })
 
-test('alte Reiter leiten weiter, „Kosten je Wohnung“ in deren Reiter der Kosten', () => {
+test('alte Reiter leiten weiter, „Kosten je Wohnung“ in den Bericht', () => {
   expect(maintenanceTabFor('pruefungen')).toEqual({ tab: 'anstehend' })
   expect(maintenanceTabFor('ausstattung')).toEqual({ tab: 'geraete' })
   expect(maintenanceTabFor('arbeiten')).toEqual({ tab: 'erledigt' })
   expect(maintenanceTabFor('schaeden')).toEqual({ tab: 'erledigt' })
-  expect(maintenanceTabFor('kosten')).toEqual({ page: 'kosten', section: 'costsByUnit' })
+  expect(maintenanceTabFor('kosten')).toEqual({ target: 'berichte:costsByUnit' })
   expect(maintenanceTabFor('geraete')).toEqual({ tab: 'geraete' })
   expect(maintenanceTabFor('quatsch')).toBeNull()
 })

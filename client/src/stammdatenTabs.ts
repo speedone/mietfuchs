@@ -16,9 +16,8 @@ export function stammdatenTabOf(focus: JumpTarget | null | undefined): Stammdate
     case 'tenancy': case 'deposit': case 'rentIncrease': return 'mietverhaeltnisse'
     case 'heatingPlant': return 'heizung'
     case 'new': return focus.what === 'unit' ? 'wohnungen' : focus.what === 'tenancy' ? 'mietverhaeltnisse' : null
-    // #1099: „Belegung“ und „Müllmeldung“ stehen im Kopf des Reiters „Wohnungen“, die Übersicht der Mieterhöhungen in dem
-    // der Mietverhältnisse; die übrigen Fenster gehören anderen Seiten.
-    case 'drawer': return focus.drawer === 'occupancy' || focus.drawer === 'wasteReport' ? 'wohnungen' : focus.drawer === 'rentIncreaseOverview' ? 'mietverhaeltnisse' : null
+    // #1099: die Übersicht der Mieterhöhungen steht im Kopf des Reiters „Mietverhältnisse“
+    case 'drawer': return 'mietverhaeltnisse'
     case 'section': return focus.section === 'units' ? 'wohnungen' : focus.section === 'tenancies' ? 'mietverhaeltnisse' : null
     default: return null
   }

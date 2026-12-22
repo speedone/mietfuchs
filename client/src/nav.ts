@@ -91,12 +91,14 @@ export const PAGE_VIEWS = {
   mietkonto: { zahlungen: 'Zahlungen', kontoauszug: 'Kontoauszug', kautionen: 'Kautionen' },
   // #1010: „vergleich“ hieß „Vergleich zum Vorjahr“ und trug auch „Kosten je Wohnung“; die Kennung bleibt für gemerkte
   // Wahl und Sprünge.
-  kosten: { positionen: 'Positionen', vergleich: 'Überblick & Vorjahr', wohnungen: 'Kosten je Wohnung' },
+  kosten: { positionen: 'Positionen', vergleich: 'Überblick & Vorjahr' },
   // Die Berichte mit eigenem Baustein (#1128, Schritt 2): je einer eine Ansicht der Seite, Kennung wie `ReportViewId`
   // (reports.ts), Beschriftung wie der Titel der Kachel (reports.test.ts prüft beides).
   berichte: {
     surplus: 'Überschuss je Objekt über die Jahre', costPerM2: 'Betriebskosten je m² im Verlauf', rentHistory: 'Miete im Verlauf',
     vacancy: 'Leerstand und Mietausfall', resultHistory: 'Ergebnisse der Abrechnungen über die Jahre', maintenance: 'Instandhaltung je Objekt',
+    // #1128, Schritt 3: vorher ein Reiter der Kosten bzw. Fenster in Abrechnung und Stammdaten
+    costsByUnit: 'Kosten je Wohnung', tenantResults: 'Ergebnis je Mieter', tenantResultsAll: 'Ergebnis aller Objekte', occupancy: 'Belegung', wasteReport: 'Müllmeldung',
   },
   // Die Stammdaten in Reitern (#991, Schritt 3)
   stammdaten: { objekt: 'Objekt', wohnungen: 'Wohnungen', mietverhaeltnisse: 'Mietverhältnisse', heizung: 'Heizung' },
@@ -117,6 +119,8 @@ export const RENAMED: Readonly<Record<string, NavTarget>> = {
   verlauf: 'einstellungen:verlauf', kontoauszug: 'mietkonto:kontoauszug', uebersicht: 'kosten:vergleich',
   // #1128: die frühere Seite „Auswertungen“
   auswertungen: 'berichte',
+  // #1128, Schritt 3: der frühere dritte Reiter der Kosten (#1010), jetzt ein Bericht
+  'kosten:wohnungen': 'berichte:costsByUnit',
 }
 
 const viewsOf = (tab: string): Readonly<Record<string, string>> | undefined =>

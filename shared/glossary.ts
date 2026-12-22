@@ -730,14 +730,15 @@ export const GLOSSARY = {
     ],
   },
   // #801, PR 5 (Entwurf 2026-12-04-wartung-design.md, 6): Arbeiten (seit Entwurf 2026-12-05 9.5 im Reiter „Erledigt & Schäden“)
-  // und „Kosten je Wohnung“ (seither eine Karte im Kostenvergleich, seit #1010 ein Reiter der Kosten).
+  // und „Kosten je Wohnung“ (seither eine Karte im Kostenvergleich, seit #1010 ein Reiter der Kosten, seit #1128 ein
+  // Bericht der Seite „Berichte“).
   work: {
     topic: 'operation',
     title: 'Erledigte Arbeit',
     short: 'Eine Prüfung, Wartung, Reparatur oder Erneuerung, die erledigt ist: Tag, Ort, Ausführender und die Rechnung als verknüpfte Kostenposition. Der Betrag steht nur an der Kostenposition, so zählt er einmal.',
     points: [
       'Erledigt eine Prüfung oder Wartung eine Prüfpflicht, gilt ihr Tag als letzte Prüfung.',
-      'Verknüpfte Kosten stehen auf der Seite Kosten im Reiter „Kosten je Wohnung“ als Kosten aus Arbeiten.',
+      'Verknüpfte Kosten stehen im Bericht „Kosten je Wohnung“ (Seite „Berichte“) als Kosten aus Arbeiten.',
     ],
     example: 'Wartung der Gastherme in Wohnung EG am 04.03.2026, die Rechnung über 189,00 € als Kostenposition verknüpft. Die Wartung gilt als erledigt, und die 189,00 € stehen unter „Kosten je Wohnung“ bei EG.',
     needed: 'Wenn Sie festhalten wollen, was wann an Haus und Geräten gemacht wurde. Für die Abrechnung brauchen Sie es nicht.',
@@ -2340,11 +2341,11 @@ export const GLOSSARY = {
     ],
     example: 'Familie Becker, zwei Personen, bekommt am 10.03. ein Kind. Gezählt am Monatsersten stehen Januar bis März 2, ab April 3. Gezählt am 15. steht schon im März 3.',
     more: [
-      'Vor dem Melden prüfen: Überschneiden sich zwei Mietverhältnisse einer Wohnung (Auszug am 30.09., Nachmieter ab 01.09.), zählen beide, und die Zelle trägt „überschneidend“. Fehlt an einem Mietverhältnis die Personenzahl, steht „Personenzahl fehlt“ statt einer 0. Ein Mietverhältnis ohne Einzugsdatum zählt in jedem Monat. Alle drei nennt das Fenster über der Tabelle und die CSV-Datei im Vermerk.',
+      'Vor dem Melden prüfen: Überschneiden sich zwei Mietverhältnisse einer Wohnung (Auszug am 30.09., Nachmieter ab 01.09.), zählen beide, und die Zelle trägt „überschneidend“. Fehlt an einem Mietverhältnis die Personenzahl, steht „Personenzahl fehlt“ statt einer 0. Ein Mietverhältnis ohne Einzugsdatum zählt in jedem Monat. Alle drei nennt der Bericht über der Tabelle und die CSV-Datei im Vermerk.',
       'Je Eingang vermerkt die Liste die Monate ohne Bewohner. Eine Einheit, die das ganze Jahr als Gewerbe vermietet ist, hat keine Bewohner und steht nicht in der Liste; der Eingang kann dann „keine Bewohner“ tragen, obwohl dort vermietet ist. Ein Zimmer einer Wohnung steht mit seinem Namen und dem der Wohnung unter deren Eingang.',
     ],
     norm: 'Abfallgebührensatzung Ihrer Gemeinde (nach dem Kommunalabgabengesetz und dem Abfallgesetz Ihres Landes)',
-    needed: 'Wenn Ihre Gemeinde oder der Entsorger die Abfallgebühr nach Personen berechnet und vom Eigentümer eine Meldung verlangt. Stichtag, Form und Frist stehen in der Satzung; wählen Sie den Zähltag danach. Ob eine freie Wohnung mit einer Mindestzahl zählt, regelt ebenfalls die Satzung, Mietfuchs rechnet sie nicht ein. Die Liste öffnen Sie in den Stammdaten oben rechts im Reiter „Wohnungen“ mit „Müllmeldung …“; sie lässt sich drucken und als CSV-Datei speichern.',
+    needed: 'Wenn Ihre Gemeinde oder der Entsorger die Abfallgebühr nach Personen berechnet und vom Eigentümer eine Meldung verlangt. Stichtag, Form und Frist stehen in der Satzung; wählen Sie den Zähltag danach. Ob eine freie Wohnung mit einer Mindestzahl zählt, regelt ebenfalls die Satzung, Mietfuchs rechnet sie nicht ein. Die Liste öffnen Sie auf der Seite „Berichte“ unter „Wie ist belegt?“ (oder im Reiter „Wohnungen“ der Stammdaten mit „Müllmeldung ansehen“); sie lässt sich drucken und als CSV-Datei speichern.',
   },
   // Datensicherung: das Backup als ZIP-Datei, im Unterschied zu den automatischen Sicherungen im Verlauf
   backup: {
@@ -2422,8 +2423,8 @@ export const GLOSSARY = {
   reports: {
     topic: 'operation',
     title: 'Berichte',
-    short: 'Die Seite „Berichte“ (Seitenleiste, unter „Haus & Verträge“) ordnet die Übersichten von Mietfuchs nach Fragen, etwa „Was kostet mein Haus?“ oder „Zahlen die Mieter?“. Jede Kachel sagt in einem Satz, was sie zeigt, und öffnet den Bericht oder führt zu der Seite, wo er liegt. Was zum Bestand nicht passt, fehlt oder nennt, was noch anzulegen ist.',
-    example: 'Sie fragen sich, ob alle Mieter 2026 pünktlich gezahlt haben: Unter „Zahlen die Mieter?“ führt „Zahlungen je Monat“ ins Mietkonto zu Soll und Ist je Mieter und Monat.',
+    short: 'Die Seite „Berichte“ (Seitenleiste, unter „Haus & Verträge“) ordnet die Berichte von Mietfuchs nach Fragen, etwa „Was kostet mein Haus?“ oder „Wie ist belegt?“. Jede Kachel sagt in einem Satz, was der Bericht zeigt, und öffnet ihn; darunter führt eine Liste zu Zahlen in den Arbeitsseiten. Was zum Bestand nicht passt, fehlt oder nennt, was noch anzulegen ist.',
+    example: 'Sie fragen sich, welche Wohnung 2026 wie viel gekostet hat: Unter „Was kostet mein Haus?“ zeigt „Kosten je Wohnung“ Betriebskosten und Erhaltung je Wohnung, zum Drucken und als CSV-Datei.',
     needed: 'Wenn Sie eine Übersicht suchen, ohne zu wissen, auf welcher Seite sie steht. Die Seite selbst ändert keine Daten.',
   },
 } satisfies Record<string, Term>

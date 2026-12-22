@@ -76,7 +76,8 @@ const text = (el: Element) => (el.textContent ?? '').replace(/\u00a0/g, ' ').rep
 
 test('beide Kacheln: offene Posten im Mietkonto und die Ergebnisse über die Jahre', async () => {
   render(<PeriodProvider><PropertyProvider><UIProvider><Berichte units={UNITS} tenancies={TENANCIES} onNavigate={vi.fn()} /></UIProvider></PropertyProvider></PeriodProvider>)
-  expect(await screen.findByRole('heading', { name: 'Nachzahlungen und Guthaben aus Abrechnungen', level: 3 })).toBeTruthy()
+  // Die offenen Posten stehen im Mietkonto; seit #1128 in der Liste „Zahlen in den Arbeitsseiten“
+  expect(await screen.findByRole('button', { name: /\(Nachzahlungen und Guthaben aus Abrechnungen\)$/ })).toBeTruthy()
   expect(screen.getByRole('heading', { name: TITLE, level: 3 })).toBeTruthy()
 })
 

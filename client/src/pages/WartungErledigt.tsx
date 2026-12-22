@@ -30,7 +30,7 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
   onDamageWork: (damage: Damage) => void
   onDamageDone: (damage: Damage) => void
   onDamageDocument: (damage: Damage) => void
-  // „Kosten je Wohnung“ ist ein Reiter der Kosten (#1010); ohne Navigation (Seitentests) fehlt der Knopf.
+  // „Kosten je Wohnung“ ist seit #1128 ein Bericht der Seite „Berichte“; ohne Navigation (Seitentests) fehlt der Knopf.
   onCosts?: () => void
 }) {
   const [onlyDamages, setOnlyDamages] = useState(false)
@@ -40,7 +40,7 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
       <EmptyState>
         Noch keine erledigten Arbeiten, keine Schäden und keine Meldungen. Tragen Sie Prüfungen, Wartungen und Reparaturen oben
         rechts mit „+ Arbeit anlegen“ ein, Schäden mit „+ Schaden anlegen“ und Anliegen der Mieter mit „+ Meldung anlegen“; mit der
-        Rechnung als Kostenposition verknüpft, erscheinen sie auf der Seite Kosten im Reiter „Kosten je Wohnung“.
+        Rechnung als Kostenposition verknüpft, erscheinen sie im Bericht „Kosten je Wohnung“ der Seite „Berichte“.
       </EmptyState>
     )
   }

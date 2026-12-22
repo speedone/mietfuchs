@@ -16,8 +16,6 @@ export type NewForm = 'unit' | 'tenancy' | 'costItem'
 // Die Karten, zu denen gesprungen wird, je Seite: Stammdaten (`units`, `tenancies`), Abrechnung (`checks` = „Zu
 // prüfen“, `sentAt` = Kopfzeile mit „Als versendet markieren“ bzw. „versendet am“), Einstellungen (`landlord`, `ai`, `about`).
 export type SectionId = 'units' | 'tenancies' | 'checks' | 'hints' | 'sentAt' | 'prepaymentSteps' | 'landlord' | 'vat' | 'ai' | 'about' | 'access' | 'backup'
-  // „Kosten je Wohnung“, ein Reiter der Kosten (#801, Entwurf 2026-12-05 9.1; #1010), aus dem Reiter „Erledigt & Schäden“
-  | 'costsByUnit'
   // „Nachzahlungen und Guthaben aus Abrechnungen“ im Mietkonto, aus Cockpit und Abrechnung (Bedienwege #991)
   | 'settlementClaims'
   // Die Karte „Mietrückstände“ im Cockpit „Alle Objekte“, aus der Seite „Berichte“ (#1099); das Cockpit wechselt
@@ -27,10 +25,10 @@ export type SectionId = 'units' | 'tenancies' | 'checks' | 'hints' | 'sentAt' | 
   | 'taxOverview'
   // Die Karte „Sonstige Forderungen“ im Mietkonto, aus der Verjährung in „Demnächst fällig“ (#1071)
   | 'tenantClaims'
-// Die Fenster zum Ansehen, die ein Sprung öffnet (#1099, aus der Seite „Berichte“): „Ergebnis je Mieter“ der Seite
-// Abrechnung für dieses Objekt bzw. alle Objekte, „Belegung“ und „Müllmeldung“ im Reiter „Wohnungen“ der Stammdaten,
-// „Mieterhöhungen im Überblick“ im Reiter „Mietverhältnisse“.
-export type DrawerId = 'tenantOverview' | 'tenantOverviewAll' | 'occupancy' | 'wasteReport' | 'rentIncreaseOverview'
+// Die Fenster zum Ansehen, die ein Sprung öffnet (#1099, aus der Seite „Berichte“): „Mieterhöhungen im Überblick“ im
+// Reiter „Mietverhältnisse“. „Ergebnis je Mieter“, „Belegung“ und „Müllmeldung“ sind seit #1128 Berichte der Seite
+// „Berichte“ (`berichte:<Kennung>`), keine Fenster mehr.
+export type DrawerId = 'rentIncreaseOverview'
 // `name`: das Formular von oben, Fokus in „Bezeichnung“ (erster Start, #1001)
 export type PropertyPart = 'name' | 'tax' | 'landlord' | 'vat'
 export type JumpTarget =

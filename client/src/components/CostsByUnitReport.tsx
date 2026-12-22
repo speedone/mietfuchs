@@ -1,27 +1,30 @@
-// „Kosten je Wohnung“ (#801, PR 5, Entwurf 6.5, E11, E19, E29; nach dem Entwurf 2026-12-05 9.1 im Kostenvergleich statt
-// als Reiter der Seite „Ausstattung & Wartung“, seit #1010 der Reiter „Kosten je Wohnung“ der Kosten): je Wohnung und „Ganzes Haus“ die im Kalenderjahr abgeflossenen
-// Kosten, getrennt nach Betriebskosten und Erhaltung, davon aus Arbeiten.
-// Die Zahlen rechnet allein der Server (`GET /api/costs-by-unit`, aus dem Bericht der Steuer); die Seite zeigt sie als
+// „Kosten je Wohnung“ (#801, PR 5, Entwurf 6.5, E11, E19, E29): je Wohnung und „Ganzes Haus“ die im Kalenderjahr
+// abgeflossenen Kosten, getrennt nach Betriebskosten und Erhaltung, davon aus Arbeiten. Seit #1128 ein Bericht der Seite
+// „Berichte“ (`costsByUnit`); vorher ein Reiter der Kosten (#1010), davor eine Karte im Kostenvergleich bzw. ein Reiter der
+// Wartung. Die Zahlen rechnet allein der Server (`GET /api/costs-by-unit`, aus dem Bericht der Steuer); die Seite zeigt sie als
 // Grafik mit Tabelle (Baustein Chart), nennt die Positionen je Einheit mit Rechnungssteller und Beleg und bietet die CSV-Datei an.
 import { useCallback, useState } from 'react'
 import { api, fmtDate, fmtEuro } from '../api'
-import Card from './Card'
 import Chart from './Chart'
 import LoadGate from './LoadGate'
-import { useTabRevisit } from './Tabs'
 import { CalendarYearSelect } from './PeriodSelect'
 import Table from './Table'
 import { useOptionalPeriod } from '../period'
 import { localToday } from '../periodForm'
-import { withProperty } from '../property'
-import type { JumpProps } from '../focus'
+import { useProperty, withProperty } from '../property'
+import type { ReportViewProps } from '../reportViews'
+import ReportFrame from './ReportFrame'
 import type { CostsByUnit } from '../../../shared/types.ts'
 import { useLoad } from '../useLoad'
 import { costsByUnitCsvPath, costsChartOf, workKindLabel } from '../workForm'
 
 export const COSTS_BY_UNIT_INTRO = 'Was im Kalenderjahr bezahlt wurde, wie in der Steuerübersicht: einer Wohnung zugeordnet, wenn die Position nur sie betrifft (direkt zugeordnet, nur sie beteiligt oder „Betrifft“ in der Steuer), sonst beim ganzen Haus. Nichts wird nach Fläche verteilt.'
 
-export default function CostsByUnitCard({ propertyId, jump }: { propertyId: string | null; jump?: JumpProps }) {
+export const COSTS_BY_UNIT_SUBTITLE = 'Was je Wohnung im Kalenderjahr bezahlt wurde, mit den Kosten aus eingetragenen Arbeiten.'
+
+export default function CostsByUnitReport({ onClose }: ReportViewProps) {
+  const { property } = useProperty()
+  const propertyId = property?.id ?? null
   const period = useOptionalPeriod()
   const year = period?.calendarYear ?? Number(localToday().slice(0, 4))
   const [report, setReport] = useState<CostsByUnit | null>(null)
@@ -30,18 +33,16 @@ export default function CostsByUnitCard({ propertyId, jump }: { propertyId: stri
     if (signal.aborted) return
     setReport(r)
   }, [propertyId, year])
-  const { state, retry, reload } = useLoad(fetchReport)
-  // Als Reiter der Kosten (#1010): zurück aus den Positionen mit deren neuem Stand (Durchsicht #1010, M1)
-  useTabRevisit(() => reload().catch(() => {}))
+  const { state, retry } = useLoad(fetchReport)
 
   const chart = report ? costsChartOf(report) : null
   const fromWorks = report?.rows.reduce((sum, r) => sum + r.fromWorksCents, 0) ?? 0
   const empty = report !== null && report.totalCents === 0 && report.rows.every((r) => r.items.length === 0)
-  // Eine Karte mit dem Kalenderjahr im Titel; die Grafik zählt das Jahr der Zahlung wie die Steuer, nicht den
-  // Abrechnungszeitraum der übrigen Reiter (deshalb bei abweichendem Zeitraum die eigene Wahl des Kalenderjahrs).
+  // Die Grafik zählt das Jahr der Zahlung wie die Steuer, nicht den Abrechnungszeitraum (deshalb bei abweichendem
+  // Zeitraum die eigene Wahl des Kalenderjahrs).
   return (
-    <Card title={`Kosten je Wohnung ${year}`} {...jump}
-      aside={report && !empty && <a className="btn small secondary" href={withProperty(costsByUnitCsvPath(year), propertyId)} download>Als CSV exportieren</a>}>
+    <ReportFrame title="Kosten je Wohnung" subtitle={COSTS_BY_UNIT_SUBTITLE} onClose={onClose}
+      actions={report && report.year === year && !empty && <a className="btn secondary" href={withProperty(costsByUnitCsvPath(year), propertyId)} download>Als CSV exportieren</a>}>
       {period && <CalendarYearSelect />}
       <LoadGate state={state} retry={retry} what="die Kosten je Wohnung">
         {report && chart && (empty
@@ -88,6 +89,6 @@ export default function CostsByUnitCard({ propertyId, jump }: { propertyId: stri
             </>
           ))}
       </LoadGate>
-    </Card>
+    </ReportFrame>
   )
 }

@@ -568,8 +568,6 @@ const DRAWER_VERB_EXCEPTIONS = new Map<string, { verb: string | readonly string[
   ['./components/AccessCard.tsx', { verb: ['Abmelden', 'Ausschalten'], why: 'die Fenster „Auf allen Geräten abmelden“ und „Anmeldung ausschalten“ (#528) speichern nichts, sie bestätigen mit dem bisherigen Passwort eine Handlung' }],
   ['./components/ArchiveDrawer.tsx', { verb: 'Archivieren', why: 'das Fenster archiviert ein Objekt (#802, Entwurf 15): eine Handlung mit Rückfrage im Fenster, keine Angabe, die gespeichert und weiter bearbeitet wird' }],
   ['./components/ReadingSheetDrawer.tsx', { verb: 'Drucken', why: 'das Fenster speichert nichts, es druckt das Ableseformular (#320)' }],
-  ['./components/TenantOverviewDrawer.tsx', { verb: 'Drucken', why: 'das Fenster zeigt die Übersicht „Ergebnis je Mieter“ und druckt sie (#773); gespeichert wird nichts' }],
-  ['./components/WasteReportDrawer.tsx', { verb: 'Drucken', why: 'das Fenster zeigt die Müllmeldung und druckt sie (#964); gespeichert wird nichts' }],
   ['./components/BankImportDrawer.tsx', { verb: 'Einlesen', why: 'das Fenster liest einen Kontoauszug ein (#188); angelegt wird dabei nichts von Hand' }],
   ['./components/ClaimLetterDrawer.tsx', { verb: 'Drucken', why: 'das Fenster druckt ein Schreiben oder eine Zahlungserinnerung zu Forderungen gegen den Mieter (#1071); gespeichert wird nichts' }],
   ['./components/RentLetterDrawer.tsx', { verb: 'Drucken', why: 'das Fenster druckt den Auszug des Mietkontos oder die Zahlungserinnerung zur Miete (#696); gespeichert wird nichts' }],
@@ -819,7 +817,7 @@ const SIDEBAR_SWITCHERS: Array<[RegExp, Set<string>]> = [
   [/<(?:PeriodSelect|PeriodSelectView|PropertySwitcher)\b/, new Set(['./App.tsx', './components/PeriodSelect.tsx', './pages/Muster.tsx'])],
   // Die Musterseite zeigt den Baustein mit festen Wohnungen; sie wählt weder Objekt noch Zeitraum
   [/<Switcher\b/, new Set(['./components/PeriodSelect.tsx', './property.tsx', './pages/Muster.tsx'])],
-  [/<CalendarYearSelect\b/, new Set(['./pages/Mietkonto.tsx', './pages/Steuer.tsx', './components/CostsByUnitCard.tsx'])],
+  [/<CalendarYearSelect\b/, new Set(['./pages/Mietkonto.tsx', './pages/Steuer.tsx', './components/CostsByUnitReport.tsx'])],
 ]
 const PERIOD_OR_PROPERTY = /\bproperties\.map\b|\bpropertyGroups\b|\bswitch(?:Period|Property|Year)\b|\bcalendarYearOptions\b|\byearOptions\b|\byears\.map\b|\b(?:view|period)\.options\b/
 const S18_EXCEPTIONS: Array<[file: string, label: string, reason: string]> = [
@@ -1450,7 +1448,6 @@ test('Legenden in Mieterhöhung, Kleinreparatur und Ratenvereinbarung sind wie F
 // gehört; im Fenster der Ratenvereinbarung klebten Absätze und Feldgruppen deshalb aneinander. Stehen in einem
 // Seitenfenster mehrere Blöcke im `LoadGate`, stapelt sie ein `div.stack`. Ausnahmen mit Grund.
 const LOADGATE_IN_DRAWER_UNSTACKED: Record<string, string> = {
-  './components/OccupancyDrawer.tsx': 'je Objekt ein Abschnitt mit eigenem Abstand (`mb-4`)',
   './components/TenancyFileDrawer.tsx': 'genau ein Block: der Leerzustand oder die Liste',
 }
 // Der Anfang eines `<LoadGate …>` bis zum schließenden `>` außerhalb von `{…}` (ein Prop mit Pfeilfunktion enthält

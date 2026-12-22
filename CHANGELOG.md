@@ -22,14 +22,17 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   führt dorthin, wo Forderungen angelegt und bezahlt werden. Auch die Karte „Sonstige Forderungen“ im Mietkonto sagt
   jetzt, was mit der Kaution verrechnet ist. Ohne Forderung ändert sich nichts
   ([#1083](https://github.com/speedone/mietfuchs/issues/1083)).
-- Seite „Berichte“ (eigener Eintrag in der Seitenleiste nach „Haus & Verträge“): Die Berichte stehen als Kacheln nach Fragen geordnet („Was
-  kostet mein Haus?“, „Was ergibt die Abrechnung?“, „Zahlen die Mieter?“, „Wo ist Luft bei der Miete?“, „Wie ist
-  belegt?“, „Steuer“), jede mit einem Satz und einem Knopf, der in die Ansicht springt und ein Fenster wie „Ergebnis je
-  Mieter“, „Belegung“ oder „Mieterhöhungen im Überblick“ gleich öffnet. Was für Ihren Bestand nichts ergibt, fehlt
-  („Ergebnis aller Objekte“ bei einem Objekt) oder nennt, was noch fehlt
+- Seite „Berichte“ (eigener Eintrag in der Seitenleiste nach „Haus & Verträge“): ein Ort für alles, was man nur
+  liest, druckt oder als Datei speichert. Die Berichte stehen als Kacheln nach Fragen geordnet („Was kostet mein
+  Haus?“, „Was ergibt die Abrechnung?“, „Wo ist Luft bei der Miete?“, „Wie ist belegt?“, „Steuer“), jede mit einem Satz
+  und „Ansehen“; ein Bericht öffnet sich in der Seite über die ganze Breite, mit „← Alle Berichte“ zurück, und die Suche
+  findet ihn unter seinem Namen. Hierher umgezogen sind „Kosten je Wohnung“ (vorher ein Reiter der Kosten), „Ergebnis je
+  Mieter“ und „Ergebnis aller Objekte“ (vorher Fenster der Abrechnung), „Belegung“ und „Müllmeldung“ (vorher Fenster im
+  Reiter „Wohnungen“ der Stammdaten); ihre Knöpfe an den alten Stellen führen in den Bericht, Zahlen, Druck und
+  CSV-Datei bleiben gleich. Was in einer Arbeitsseite steht, weil man dort damit arbeitet (Zahlungen, Kautionen,
+  Mieterhöhungen, Anlage V), nennt die Liste „Zahlen in den Arbeitsseiten“ darunter mit einem Knopf dorthin. Was für
+  Ihren Bestand nichts ergibt, fehlt („Ergebnis aller Objekte“ bei einem Objekt) oder nennt, was noch fehlt
   ([#1099](https://github.com/speedone/mietfuchs/issues/1099), [#1128](https://github.com/speedone/mietfuchs/issues/1128)).
-  Ein Bericht öffnet sich in der Seite über die ganze Breite statt in einem Seitenfenster, mit „← Alle Berichte“ zurück
-  zu den Kacheln; die Suche findet jeden Bericht auch unter seinem Namen.
 - Bericht „Instandhaltung je Objekt“ (Seite „Berichte“, unter „Was kostet mein Haus?“): je Jahr und je Wohnung
   sowie für das ganze Haus die nicht umlagefähigen Kosten (Reparatur, Erneuerung, auch Verwaltung und Zinsen) wie die
   Erhaltung in „Kosten je Wohnung“, aufgeschlüsselt nach den Arbeiten aus „Ausstattung & Wartung“; eine als Betriebskosten

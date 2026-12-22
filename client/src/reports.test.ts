@@ -3,6 +3,7 @@
 import { expect, test } from 'vitest'
 import { REPORT_GROUPS, REPORTS, reportSections, whereOf, type ReportStock, type ReportView } from './reports'
 import { PAGE_VIEWS, splitTarget } from './nav'
+import { GLOSSARY } from '../../shared/glossary.ts'
 
 const ONE: ReportStock = { activeProperties: 1, units: 3, tenancies: 2 }
 const MANY: ReportStock = { activeProperties: 3, units: 3, tenancies: 2 }
@@ -59,7 +60,7 @@ test('ohne Wohnung oder Mietverhältnis nennt die Kachel den Grund statt eines K
   expect(reportSections(ONE).flatMap((s) => s.tiles).every((t) => t.reason === null)).toBe(true)
 })
 
-test('jedes Ziel ist gültig, die Fenster haben ihr Sprungziel, und der Ort steht als „Seite · Reiter“', () => {
+test('jedes Ziel ist gültig, und der Ort steht als „Seite · Reiter“', () => {
   for (const r of REPORTS) if (r.kind === 'link') expect(() => splitTarget(r.target), r.id).not.toThrow()
   const link = (id: string) => {
     const r = REPORTS.find((x) => x.id === id)
@@ -67,17 +68,24 @@ test('jedes Ziel ist gültig, die Fenster haben ihr Sprungziel, und der Ort steh
     return r
   }
   expect(whereOf(link('costsOverview'))).toBe('Kosten · Überblick & Vorjahr')
-  expect(whereOf(link('costsByUnit'))).toBe('Kosten · Kosten je Wohnung')
   expect(whereOf(link('rentArrears'))).toBe('Cockpit · Alle Objekte')
   expect(whereOf(link('deposits'))).toBe('Mietkonto · Kautionen')
   expect(whereOf(link('anlageV'))).toBe('Steuer (Anlage V)')
-  expect(link('tenantResults').focus).toEqual({ kind: 'drawer', drawer: 'tenantOverview' })
-  expect(link('tenantResultsAll').focus).toEqual({ kind: 'drawer', drawer: 'tenantOverviewAll' })
   expect(link('rentIncreases')).toMatchObject({ target: 'stammdaten:mietverhaeltnisse', focus: { kind: 'drawer', drawer: 'rentIncreaseOverview' } })
-  expect(link('occupancy')).toMatchObject({ target: 'stammdaten:wohnungen', focus: { kind: 'drawer', drawer: 'occupancy' } })
-  expect(link('wasteReport')).toMatchObject({ target: 'stammdaten:wohnungen', focus: { kind: 'drawer', drawer: 'wasteReport' } })
   expect(link('settlementClaims').focus).toEqual({ kind: 'section', section: 'settlementClaims' })
   expect(link('rentArrears')).toMatchObject({ target: 'cockpit', focus: { kind: 'section', section: 'rentArrears' } })
+})
+
+// #1128, Schritt 3: Was nur gelesen, gedruckt oder ausgeführt wird, steht als Bericht in der Seite; die früheren Orte
+// (Reiter der Kosten, Fenster in Abrechnung und Stammdaten) führen hierher.
+test('Kosten je Wohnung, Ergebnis je Mieter und aller Objekte, Belegung und Müllmeldung sind Berichte der Seite', () => {
+  const kinds = Object.fromEntries(REPORTS.map((r) => [r.id, r.kind === 'report' ? r.view : r.kind]))
+  expect(kinds).toMatchObject({
+    costsByUnit: 'costsByUnit', tenantResults: 'tenantResults', tenantResultsAll: 'tenantResultsAll', occupancy: 'occupancy', wasteReport: 'wasteReport',
+  })
+  // Der frühere Reiter „Kosten je Wohnung“ führt in den Bericht
+  expect(splitTarget('kosten:wohnungen')).toEqual({ tab: 'berichte', view: 'costsByUnit' })
+  expect(Object.keys(PAGE_VIEWS.kosten)).toEqual(['positionen', 'vergleich'])
 })
 
 test('S37: ein Satz je Kachel, höchstens 140 Zeichen, ohne Geviertstrich; Kennungen eindeutig', () => {
@@ -100,4 +108,13 @@ test('ein neuer Bericht (Art „report“) erscheint unter „Neue Berichte“, 
 test('jeder Bericht ist eine Ansicht der Seite „Berichte“ mit seinem Titel', () => {
   const views = REPORTS.flatMap((e) => (e.kind === 'report' ? [[e.view, e.title]] : []))
   expect(Object.entries(PAGE_VIEWS.berichte).sort()).toEqual(views.sort())
+})
+
+// Integrationsdurchsicht #1128: Die Fragen, die das Lexikon als Beispiel nennt, stehen auf der Seite als Überschrift über
+// Kacheln. Eine Gruppe nur aus Einträgen `link` steht ohne Überschrift in der Liste „Zahlen in den Arbeitsseiten“.
+test('das Lexikon nennt als Beispiel nur Fragen, die als Überschrift über Kacheln stehen', () => {
+  const headed = new Set(reportSections(MANY, REPORTS.filter((e): e is ReportView => e.kind === 'report')).map((s) => s.title))
+  const named = REPORT_GROUPS.map((g) => g.title).filter((t) => GLOSSARY.reports.short.includes(`„${t}“`))
+  expect(named.length).toBeGreaterThan(0)
+  expect(named.filter((t) => !headed.has(t))).toEqual([])
 })

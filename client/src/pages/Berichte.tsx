@@ -1,20 +1,21 @@
 // Seite „Berichte“ (#1099, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md; bis #1128 „Auswertungen“): die
-// Berichte als Kacheln nach Fragen, jede mit einem Satz und einem Knopf, der ihren Ort nennt und dorthin springt (Seite, Reiter
-// oder Fenster). Die Seite rechnet und lädt nichts; was sie zeigt, steht in reports.ts. Ein Bericht mit eigenem Baustein
-// (Art `report`, reportViews.tsx) steht seit #1128 in der Seite statt der Kacheln, über die ganze Breite (seine Tabellen
-// sind bis 1180 px breit, neben einer Liste wären sie zu eng); `berichte:<Kennung>` springt hinein (`useViewJump`).
+// Berichte als Kacheln nach Fragen, jede mit einem Satz und „Ansehen“. Ein Bericht (Art `report`, reportViews.tsx) steht
+// seit #1128 in der Seite statt der Kacheln, über die ganze Breite (seine Tabellen sind bis 1180 px breit, neben einer
+// Liste wären sie zu eng); `berichte:<Kennung>` springt hinein (`useViewJump`). Zahlen, die in einer Arbeitsseite stehen,
+// weil man dort mit ihnen arbeitet (Art `link`), stehen darunter als kurze Liste „Zahlen in den Arbeitsseiten“ mit einem
+// Knopf zu ihrem Ort. Die Seite selbst rechnet und lädt nichts; was sie zeigt, steht in reports.ts.
 import { useEffect, useRef, useState } from 'react'
 import PageHeader from '../components/PageHeader'
 import Card from '../components/Card'
 import { useProperty } from '../property'
 import { isArchived } from '../../../shared/archive.ts'
-import { reportSections, whereOf, type ReportEntry, type ReportViewId } from '../reports'
+import { REPORTS, reportSections, whereOf, type ReportLink, type ReportView, type ReportViewId } from '../reports'
 import { reportView } from '../reportViews'
 import type { NavTarget } from '../nav'
 import { focusPageTitle, type JumpTarget } from '../focus'
 import { useViewJump } from '../viewJump'
 import { PAGE_VIEWS } from '../nav'
-import type { Tenancy, Unit } from '../types'
+import type { Settings, Tenancy, Unit } from '../types'
 
 const REPORT_STORAGE_KEY = 'mietfuchs.berichte.bericht'
 function storedReport(): ReportViewId | null {
@@ -29,17 +30,29 @@ function storedReport(): ReportViewId | null {
 type Props = {
   units: readonly Unit[]
   tenancies: readonly Tenancy[]
+  settings?: Settings | null
   onNavigate: (target: NavTarget, focus?: JumpTarget) => void
 }
 
-export default function Berichte({ units, tenancies, onNavigate }: Props) {
+export default function Berichte({ units, tenancies, settings = null, onNavigate }: Props) {
   const { properties } = useProperty()
   // Der offene Bericht übersteht das neue Einhängen bei einem Wechsel von Objekt oder Zeitraum (Durchsicht M1), je
-  // Sitzung gemerkt wie die Reiter (`useStoredTab`); „← Alle Berichte“ vergisst ihn.
-  const [open, setOpenState] = useState<ReportViewId | null>(storedReport)
-  const setOpen = (view: ReportViewId | null) => {
+  // Sitzung gemerkt wie die Reiter (`useStoredTab`); „← Alle Berichte“ vergisst ihn. Gemerkt wird nur, was die Kachel
+  // geöffnet hat: Ein Bericht aus einem Sprung (Knopf am alten Ort, Suche) bliebe sonst stehen, und ein späterer Klick
+  // auf „Berichte“ in der Seitenleiste landete in ihm statt bei den Kacheln (Integrationsdurchsicht #1128).
+  // Ein Bericht, dessen Kachel zum Bestand einen Grund zeigt oder fehlt (etwa ein Objekt ohne Wohnung, „alle Objekte“ bei
+  // einem), öffnet weder gemerkt noch per Sprung (Durchsicht #1128 Schritt 3, Integrationsdurchsicht); die Kacheln nennen
+  // den Grund. Die Seite hängt erst mit geladenem Bestand ein.
+  const stock = { activeProperties: properties.filter((p) => !isArchived(p)).length, units: units.length, tenancies: tenancies.length }
+  const fitsStock = (view: ReportViewId) =>
+    (REPORTS.find((e): e is ReportView => e.kind === 'report' && e.view === view)?.fits?.(stock) ?? 'show') === 'show'
+  const [open, setOpenState] = useState<ReportViewId | null>(() => {
+    const stored = storedReport()
+    return stored !== null && fitsStock(stored) ? stored : null
+  })
+  const setOpen = (view: ReportViewId | null, remember = true) => {
     try {
-      if (view === null) sessionStorage.removeItem(REPORT_STORAGE_KEY)
+      if (view === null || !remember) sessionStorage.removeItem(REPORT_STORAGE_KEY)
       else sessionStorage.setItem(REPORT_STORAGE_KEY, view)
     } catch { /* ohne Speicher bleibt es bei der Wahl dieser Seite */ }
     setOpenState(view)
@@ -51,9 +64,10 @@ export default function Berichte({ units, tenancies, onNavigate }: Props) {
   useEffect(() => {
     if (!jump) return
     if (Object.hasOwn(PAGE_VIEWS.berichte, jump.view)) {
-      setOpen(jump.view as ReportViewId)
+      const view = jump.view as ReportViewId
+      setOpen(fitsStock(view) ? view : null, false)
       // Schon offen: Der Rahmen hängt nicht neu ein, also den Fokus selbst auf seinen Titel (Durchsicht N4)
-      if (jump.view === open) document.querySelector<HTMLElement>('[data-report-title]')?.focus()
+      if (view === open && fitsStock(view)) document.querySelector<HTMLElement>('[data-report-title]')?.focus()
     }
     jump.done()
     // Nur ein neuer Sprung (Folgenummer) öffnet; `jump` selbst ist bei jedem Rendern ein neues Objekt
@@ -70,12 +84,17 @@ export default function Berichte({ units, tenancies, onNavigate }: Props) {
     back.current = open
     setOpen(null)
   }
-  const sections = reportSections({ activeProperties: properties.filter((p) => !isArchived(p)).length, units: units.length, tenancies: tenancies.length })
+  const sections = reportSections(stock, REPORTS.filter((e): e is ReportView => e.kind === 'report'))
+  const links = reportSections(stock, REPORTS.filter((e): e is ReportLink => e.kind === 'link')).flatMap((s) => s.tiles)
   const View = open === null ? null : reportView(open)
   return (
     <>
-      <PageHeader title="Berichte" subtitle="Die Berichte nach Fragen geordnet. Jeder Knopf öffnet den Bericht oder führt dorthin, wo er liegt." />
-      {View ? <View onClose={close} onNavigate={onNavigate} /> : sections.map((s) => (
+      {/* „Kosten je Wohnung“ zählt das Jahr der Zahlung wie die Steuer; die Kontextzeile nennt dann das Kalenderjahr (wie
+          vorher der Reiter der Kosten, Durchsicht #1010 S2) */}
+      {/* „Ergebnis aller Objekte“ gilt nicht für das gewählte Objekt; die Kontextzeile sagt das (Integrationsdurchsicht) */}
+      <PageHeader context={open === 'costsByUnit' ? 'calendar' : 'period'} allProperties={open === 'tenantResultsAll'} title="Berichte"
+        subtitle="Die Berichte nach Fragen geordnet, darunter, wo weitere Zahlen in den Arbeitsseiten stehen." />
+      {View ? <View onClose={close} onNavigate={onNavigate} settings={settings} /> : <>{sections.map((s) => (
         <section key={s.id} aria-labelledby={`berichte-${s.id}`}>
           <h2 id={`berichte-${s.id}`} className="help-section">{s.title}</h2>
           <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 list-none m-0 p-0">
@@ -84,7 +103,9 @@ export default function Berichte({ units, tenancies, onNavigate }: Props) {
                 <Card level={3} title={entry.title} className="flex flex-1 flex-col gap-2 m-0">
                   <p className="muted m-0">{entry.text}</p>
                   <div className="mt-auto pt-1">
-                    {reason !== null ? <p className="text-s m-0">{reason}</p> : <TileButton entry={entry} onNavigate={onNavigate} onOpen={setOpen} />}
+                    {reason !== null
+                      ? <p className="text-s m-0">{reason}</p>
+                      : <button type="button" className="btn small secondary" data-report-view={entry.view} onClick={() => setOpen(entry.view)}>Ansehen{' '}<span className="sr-only">({entry.title})</span></button>}
                   </div>
                 </Card>
               </li>
@@ -92,16 +113,30 @@ export default function Berichte({ units, tenancies, onNavigate }: Props) {
           </ul>
         </section>
       ))}
+      {links.length > 0 && (
+        <section aria-labelledby="berichte-links">
+          <h2 id="berichte-links" className="help-section">Zahlen in den Arbeitsseiten</h2>
+          <ul className="card list-none m-0 grid gap-3">
+            {links.map(({ entry, reason }) => (
+              <li key={entry.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <div className="min-w-0 flex-1">
+                  <strong>{entry.title}</strong>
+                  <p className="muted text-s m-0">{entry.text}</p>
+                </div>
+                {reason !== null ? <p className="text-s m-0">{reason}</p> : <LinkButton entry={entry} onNavigate={onNavigate} />}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      </>}
     </>
   )
 }
 
-// Der Knopf beginnt mit dem sichtbaren Wort, der Titel der Kachel steht für Vorleser dahinter (WCAG 2.5.3): Zwei Kacheln
-// können an denselben Ort führen (Belegung und Müllmeldung).
-function TileButton({ entry, onNavigate, onOpen }: { entry: ReportEntry; onNavigate: Props['onNavigate']; onOpen: (view: ReportViewId) => void }) {
-  if (entry.kind === 'report') {
-    return <button type="button" className="btn small secondary" data-report-view={entry.view} onClick={() => onOpen(entry.view)}>Ansehen{' '}<span className="sr-only">({entry.title})</span></button>
-  }
+// Der Knopf beginnt mit dem sichtbaren Wort, der Titel steht für Vorleser dahinter (WCAG 2.5.3): Zwei Zeilen können an
+// denselben Ort führen (Zahlungen je Monat und Nachzahlungen und Guthaben aus Abrechnungen).
+function LinkButton({ entry, onNavigate }: { entry: ReportLink; onNavigate: Props['onNavigate'] }) {
   return (
     <button type="button" className="btn small secondary" onClick={() => onNavigate(entry.target, entry.focus)}>
       Zu {whereOf(entry)} →{' '}<span className="sr-only">({entry.title})</span>
