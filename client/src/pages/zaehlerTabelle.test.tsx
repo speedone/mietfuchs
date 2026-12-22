@@ -73,6 +73,7 @@ test('ab zehn: Suche blendet einen Zähler samt aufgeklappten Ablesungen aus; Ch
   // Nach „von“ im Dativ (#1051, Durchsicht Schritt 3)
   await waitFor(() => expect(screen.getByText('1 von 11 Zählern')).toBeTruthy())
   fireEvent.change(screen.getByRole('searchbox', { name: 'Suchen' }), { target: { value: '' } })
+  fireEvent.click(screen.getByRole('button', { name: /^Filter/ }))
   fireEvent.click(screen.getByRole('button', { name: /^Strom \(Allgemein\)/ }))
   await waitFor(() => expect(firstCells()).toEqual(['Strom Haus']))
 })

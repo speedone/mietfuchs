@@ -343,3 +343,33 @@ Nicht übernommen: K6 (Karten, die Suche oder Filter ausblenden, werden ausgehä
 und Jahr, hält sie über `keep` sichtbar), K8 (die frühere Sortierung lebte nur je Sitzung und fällt auf „neueste zuerst“
 zurück, die Voreinstellung von damals), K9 (die Treffer haben denselben Aufbau wie die Sichten, Platz als Knopf in den Ordner).
 
+
+## Schritt 4 (Zweig `feat/listen-werkzeuge`, 22.12.): Gruppieren, von … bis, drucken, CSV
+
+Grundsatz: Jede Liste wird gleich bedient, und was man sieht, kann man mitnehmen. Alles steht in der Beschreibung der Liste
+(`TableSpec`), die Seite zeichnet nur (#1139, #1140).
+
+- **Gruppen** (`groupings`, `sums`): Voreinstellung keine, gemerkt wie die übrige Ansicht (Fassung 1 bleibt, fehlende Felder
+  heißen „nichts gewählt“). Sortiert wird innerhalb der Gruppen. Alles bleibt in **einem** `tbody` unter denselben
+  Schlüsseln (`groupedRows`), sonst gingen beim Gruppieren Entwürfe in den Zeilen verloren; der Kopf ist `th scope="colgroup"`.
+  Kosten: Die Gruppen je Beleg bleiben ohne Sortierung, Filter und Gruppe wie bisher.
+- **Summen sagen, was fehlt**: Ein Zimmer zählt nicht noch einmal zur Fläche seiner Wohnung, eine Inklusivmiete nicht zur
+  Kaltmiete, die laufende Heizperiode nicht zu den Kosten, ein beendetes Mietverhältnis nicht zur Miete von heute. Zähler
+  haben keine Summe (Hauptzähler, verschiedene Einheiten).
+- **Eine Zeile, auf jeder Breite dieselbe**: Umfang, Suchen, „Filter (2)“, „Gruppieren nach“, rechts Drucken und CSV. Offen
+  liegende Chips füllten am Desktop fast den halben Schirm; sie stehen jetzt im Bereich hinter „Filter“, zu Beginn zu. Was
+  gesetzt ist, steht als Marke darunter, sonst wäre ein gemerkter Filter unsichtbar. Am Handy kommt „Sortieren nach“ in den Bereich.
+- **Filterbereich und Marken** (`FilterTools.tsx`, `filterView.ts`) hängen nicht an `useTableView`: Zustand hinein, Änderung
+  heraus. Die Berichte (#1144) nutzen sie mit gemeinsamem Zustand.
+- **Von … bis** (`ranges`): leere Grenze offen, Unbekanntes fällt heraus, Vertauschtes und Unlesbares filtert nicht; der Fehler
+  steht nach einer Pause oder beim Verlassen am Feld. Zimmerzahlen und Objekte kommen aus dem Bestand; mehr als neun Werte
+  stehen als Liste mit Suche und Mehrfachauswahl statt als Chips.
+- **Drucken und CSV** im Client aus den Spalten (listExport.ts): `format` für Zahl, Fläche, Geld und Datum, `show`, wenn der Text
+  nicht der Sortierwert ist, `in` für Spalten nur auf Papier oder in der Datei. Papier lässt leere Spalten weg, die Datei
+  nicht. Ein Blatt für alle: ListPrint.tsx aus #1125, erweitert um Teile, Gruppen und Summe. Knöpfe blass rechts in der
+  Zeile, auch unter zehn Zeilen; ohne die Angabe `list` gibt es sie nicht.
+
+**Eine weitere Liste anschließen**: in ihrer Beschreibung `format` an den Spalten, dazu `groupings`, `sums` und `ranges`, soweit
+sinnvoll; an `TableTools` die Angabe `list={{ title }}`; im `tbody` `groupedRows(view, Spaltenzahl, zeile)`.
+
+Offen: Eingang, Unterlagen und die übrigen Listen anschließen.

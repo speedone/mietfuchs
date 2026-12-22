@@ -15,6 +15,7 @@
 // (`taxReport(...).expenses.items`) und nicht hier ein zweites Mal gerechnet: Die Summen der
 // beiden Spalten sind deshalb genau die der Übersicht. Die Zuführung zur Rücklage steht dort nicht
 // in den Werbungskosten und hat hier leere Felder.
+import { csvField, euro, textField } from '../../shared/csv.ts'
 import type { CostItem, TaxExpenseItem, TaxReport } from '../../shared/types.ts'
 import { tenancyIncome, unassignedIncome, type TenancyIncome } from '../../shared/taxIncomeLines.ts'
 import { ANLAGE_V_GROUP, ANLAGE_V_GROUP_ORDER, validLabor35aCents, type TaxPart } from './calc.ts'
@@ -34,15 +35,8 @@ export function taxGroupOf(category: string): string {
 // Doppelpunkte und keine Zeichen, die Windows ablehnt.
 const safeName = (name: string): string => name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '-').replace(/\s+/g, ' ').trim()
 
-export const euro = (cents: number): string => (cents / 100).toFixed(2).replace('.', ',')
-
-export const csvField = (value: string): string => (/[;"\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value)
-
-// Ein Textfeld, das mit = + - @ (oder Tab, Wagenrücklauf) beginnt, liest eine Tabellenkalkulation
-// als Formel. Rechnungssteller und Beschreibung können aus der KI-Auswertung eines fremden Belegs
-// stammen, deshalb wird entschärft: ein Apostroph davor, wie es die OWASP-Empfehlung zur
-// CSV-Einschleusung vorsieht. Beträge sind keine Textfelder; eine Gutschrift bleibt „-5,00“.
-export const textField = (value: string): string => csvField(/^[=+\-@]/.test(value.replace(/^[\s\u00a0\ufeff]+/, '')) || /^[\t\r]/.test(value) ? `'${value}` : value)
+// Die Zellen der CSV-Dateien stehen in shared/csv.ts, weil auch die Oberfläche Listen so schreibt (#1139).
+export { csvField, euro, textField }
 
 // Welche Positionen ins Archiv eines Steuerjahres gehören: **genau die der Steuerübersicht**, also die Positionen der
 // Teile aus `taxPartsFor` (das Jahr der Zahlung aus `outflowShares`, outflow.ts, #255), in der Reihenfolge des

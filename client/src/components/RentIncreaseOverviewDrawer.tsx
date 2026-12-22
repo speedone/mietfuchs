@@ -15,7 +15,7 @@ import type { RentIncreaseOverview, RentIncreaseOverviewRow } from '../types'
 import { monthLabel } from '../monthText'
 import { perM2Text, INCLUSIVE_NOTE } from '../unitTable'
 import {
-  capNote, comparisonCents, hasResult, repeatsStatus, whyText, groupSelectable, groupSelectionProblem, increaseText, MINIMUM_STORAGE_KEY, minimumCents, minimumProblem, overviewSpec, overviewViewRows, readMinimum, type OverviewViewRow,
+  capNote, comparisonCents, hasResult, repeatsStatus, whyText, groupSelectable, groupSelectionProblem, increaseText, MINIMUM_STORAGE_KEY, minimumCents, minimumProblem, overviewProperties, overviewSpec, overviewViewRows, readMinimum, type OverviewViewRow,
 } from '../rentIncreaseOverview'
 import { useTableView } from '../useTableView'
 import { keepPresent, selectionState, toggleAll, toggleFile } from '../inboxSelection'
@@ -25,23 +25,14 @@ import Drawer from './Drawer'
 import Field from './Field'
 import LoadGate from './LoadGate'
 import Table from './Table'
-import TableTools, { SortHeader } from './TableTools'
+import { useSettled } from '../useSettled'
+import TableTools, { groupedRows, SortHeader } from './TableTools'
 import Term from './Term'
 
 const SCOPES = ['property', 'all'] as const
 
 function storedMinimum(): string {
   try { return readMinimum(localStorage.getItem(MINIMUM_STORAGE_KEY)) } catch { return '' }
-}
-
-// Die Eingabe erst nach einer Pause, damit nicht jeder Tastendruck neu rechnet
-function useSettled<T>(value: T, ms = 400): T {
-  const [shown, setShown] = useState(value)
-  useEffect(() => {
-    const t = setTimeout(() => setShown(value), ms)
-    return () => clearTimeout(t)
-  }, [value, ms])
-  return shown
 }
 
 // Nur Ansicht: nichts zu verwerfen, der Stand des Fensters ändert sich nicht (wie `initialScope` der Belegung)
@@ -84,7 +75,7 @@ export default function RentIncreaseOverviewDrawer({ comparisonText, onCompariso
   // Der Tag der Rechnung des Servers: Ob die letzte Stufe einer Staffel vorbei ist, misst die Auswahl an ihm (Integrationsdurchsicht S2)
   const today = data?.today ?? ''
   const rows = useMemo(() => overviewViewRows(data?.rows ?? [], minimum, withComparison), [data, minimum, withComparison])
-  const spec = useMemo(() => overviewSpec({ all }), [all])
+  const spec = useMemo(() => overviewSpec({ all, properties: overviewProperties(data?.rows ?? []) }), [all, data])
   const view = useTableView({ id: 'mieterhoehungen', rows, spec, scopes: several ? SCOPES : [], defaultScope: 'property' })
   useEffect(() => { setScopeState(view.state.scope ?? 'property') }, [view.state.scope])
 
@@ -210,7 +201,14 @@ export default function RentIncreaseOverviewDrawer({ comparisonText, onCompariso
         {empty && <div className="empty">{all ? 'In keinem Objekt läuft ein Mietverhältnis über Wohnraum.' : 'In diesem Objekt läuft kein Mietverhältnis über Wohnraum.'}</div>}
         {!empty && (
           <>
-            <TableTools view={view} noun={{ one: 'Mietverhältnis', many: 'Mietverhältnisse', none: 'Kein Mietverhältnis' }} searchIn="Mieter, Wohnung, Objekt" />
+            <TableTools view={view} noun={{ one: 'Mietverhältnis', many: 'Mietverhältnisse', of: 'Mietverhältnissen', none: 'Kein Mietverhältnis' }} searchIn="Mieter, Wohnung, Objekt"
+              list={{
+                title: 'Mieterhöhungen im Überblick', ...(all ? { place: 'Alle Objekte' } : {}),
+                context: [
+                  { label: 'Vergleichsmiete je m²', value: data?.comparisonCentsPerM2 != null ? fmtEuro(data.comparisonCentsPerM2) : 'nicht angegeben' },
+                  ...(minimum !== null ? [{ label: 'Mehrbetrag ab', value: fmtEuro(minimum) }] : []),
+                ],
+              }} />
             {selecting && (
               <div className="row center no-print" data-group-select>
                 <SelectAllRow count={selectable.length} state={selectionState(chosen, selectable)} selected={chosen.size} note=""
@@ -240,7 +238,7 @@ export default function RentIncreaseOverviewDrawer({ comparisonText, onCompariso
                     <th className="no-print"><span className="sr-only">Aktion</span></th>
                   </tr>
                 </thead>
-                <tbody>{view.rows.map(row)}</tbody>
+                <tbody>{groupedRows(view, all ? 11 : 10, row)}</tbody>
               </Table>
             </div>
           </>

@@ -19,18 +19,38 @@ th.num .th-sort { flex-direction: row-reverse; }
 .th-sort-arrow { color: var(--text); }
 .th-sort-arrow.idle { color: var(--muted); opacity: 0.5; }
 .th-sort:is(:hover, :focus-visible) .th-sort-arrow.idle { opacity: 1; }
-/* Das Feld „Sortieren nach“ nur, wo die Köpfe versteckt sind: dieselbe Grenze wie `table.stacked` in index.css. */
+/* Die Werkzeugzeile (#1139, TableTools.tsx): eine Zeile, Felder und Knöpfe auf einer Linie, Drucken und CSV rechts. Die Suche
+   nimmt den Platz, der übrig ist. */
+.table-tools { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0; }
+.table-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); margin: 0 0 var(--space-2); }
+.table-tools > .table-bar { margin: 0; }
+.table-bar > .table-search { flex: 1 1 10rem; max-width: var(--field-l); --field-w: 100%; }
+.table-list-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-left: auto; }
+/* Was es nur gibt, wo die Köpfe versteckt sind („Sortieren nach“): dieselbe Grenze wie `table.stacked` in index.css. */
 .table-sort-narrow { display: none; }
-.table-tools { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-2); }
-.table-tools > div:first-child { margin: 0; }
 .table-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
-.table-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.table-status:has(> p:empty):not(:has(> button)) { display: none; }
+.table-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); margin-bottom: var(--space-2); }
+.table-status:has(> p:empty):not(:has(> :is(button, div))) { display: none; }
+/* Der Filterbereich (FilterTools.tsx): Gruppen nebeneinander, so viele, wie passen */
+.filter-panel { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-3) var(--space-6); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-m); }
+.filter-group { display: flex; flex-direction: column; gap: var(--space-1); max-width: 100%; }
+.filter-group > small { max-width: var(--field-hint); }
+.filter-title { font-size: var(--text-s); font-weight: var(--weight-strong); }
+.filter-options { display: flex; flex-direction: column; gap: var(--space-1); width: var(--field-l); max-width: 100%; max-height: 11rem; overflow-y: auto; padding: var(--space-1); }
+.table-range { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.table-range-side { display: inline-flex; align-items: center; gap: var(--space-1); }
+.table-range-side input { width: 6rem; }
+/* Die Kopfzeile einer Gruppe als Überschrift der Zeilen darunter (`groupedRows`), gestaltet wie die der Belege in Kosten */
+tbody tr.group-head > th { font-size: inherit; font-weight: var(--weight-strong); background: var(--hover); color: var(--text); border-bottom: 1px solid var(--control-border); padding: var(--space-3); }
 @media screen and (max-width: 640px) {
   /* Am Handy ist der Kopf einer gestapelten Tabelle nur weggeclippt; seine Knöpfe dürfen dort keinen unsichtbaren Fokus
      bekommen (WCAG 2.4.7), sortiert wird über „Sortieren nach“. */
   table.stacked > thead .th-sort { visibility: hidden; }
   .table-sort-narrow { display: flex; }
+  .filter-panel, .filter-group, .filter-options { width: 100%; }
+  /* Je zwei nebeneinander, statt jedes Feld in voller Breite (fields.css): Umfang und Suche, Filter und Gruppen */
+  .table-bar > .field:not(.checkline) { width: auto; flex: 1 1 8rem; }
+  table.stacked > tbody > tr.group-head > th { grid-column: 1 / -1; padding: 0; border: none; background: none; }
 }
 @media print {
   .th-sort-arrow { display: none; }

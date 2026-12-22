@@ -8,6 +8,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Listen filtern und gruppieren, überall gleich: Über Wohnungen, Mietverhältnissen, Kosten, Zahlungen, Zählern und
+  „Mieterhöhungen im Überblick“ steht eine Zeile mit „Suchen“, „Filter“ und „Gruppieren nach“ (etwa Objekt, Stand,
+  Zimmerzahl, Kostenart, Monat; mit Anzahl und Summe je Gruppe). Gesetzte Filter stehen darunter als Marken und lassen sich
+  einzeln abwählen. Neu sind Filter nach Zimmerzahl und Objekt, von … bis nach Wohnfläche, Kaltmiete je m² und Zimmern sowie
+  bei den Mietverhältnissen nach Stand: Alle freien 2-Zimmer-Wohnungen über alle Objekte sind in wenigen Klicks da
+  ([#1139](https://github.com/speedone/mietfuchs/issues/1139)).
+- Listen drucken und als CSV speichern: „Drucken“ und „Als CSV“ über denselben Listen nehmen genau das mit, was gerade zu
+  sehen ist, gesucht, gefiltert, sortiert und gruppiert ([#1140](https://github.com/speedone/mietfuchs/issues/1140)).
 - „Forderung anlegen“ direkt aus einer Meldung, einem Schaden „durch den Mieter“ oder der Arbeit dazu: Das Formular im
   Mietkonto öffnet sich mit Mieter, Grund und Verknüpfung zum Schaden; als Betrag schlägt Mietfuchs die Summe der
   verknüpften Rechnungen vor, Gutschriften der Versicherung abgezogen. Gibt es die Forderung schon, führt der Knopf zu

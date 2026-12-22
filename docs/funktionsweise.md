@@ -116,9 +116,18 @@ Kurzfassung steht im [README](../README.md#funktionen).
    **Wohnungen und Mietverhältnisse** stehen in Tabellen, die du über die Spaltenköpfe sortierst (aufsteigend,
    absteigend, zurück zur gewohnten Reihenfolge; leere Werte immer unten). Die Wohnungen zeigen dazu Mieter, Kaltmiete
    heute, Kaltmiete je m² und den Stand. Ab zehn Einträgen kommen eine Suche (auch ohne Umlaute und nach Beträgen) und
-   Filter nach Stand, Größe und Art dazu; ab zwei Objekten zeigt „Alle Objekte“ die Wohnungen aller Objekte in einer
+   der Knopf „Filter“ mit Stand, Zimmerzahl, Größe und Art dazu; ab zwei Objekten zeigt „Alle Objekte“ die Wohnungen aller Objekte in einer
    Tabelle, etwa um Wohnungen einer Größe nach Kaltmiete je m² zu vergleichen. Sortierung und Filter merkt sich der
    Browser je Seite ([#1051](https://github.com/speedone/mietfuchs/issues/1051)).
+   **Jede dieser Listen bedienst du gleich** (Wohnungen, Mietverhältnisse, Kosten, Zahlungen, Zähler, Mieterhöhungen), am
+   Rechner wie am Handy: eine Zeile mit „Suchen“, „Filter“, „Gruppieren nach“, „Drucken“ und „Als CSV“. „Filter“ klappt auf,
+   was zu dieser Liste passt, bei Wohnungen und Mieterhöhungen auch Wohnfläche und Kaltmiete je m² von … bis (was keinen
+   Wert hat, fällt dabei heraus). Was du gesetzt hast, steht darunter als Marke, die du mit einem Klick wieder abwählst. Alle
+   freien 2-Zimmer-Wohnungen findest du mit „Alle Objekte“, „Filter“, „Frei“ und „2 Zimmer“. „Gruppieren nach“ fasst die
+   Zeilen zusammen, etwa nach Objekt, Stand oder Kostenart, mit Anzahl und Summe je Gruppe; sortiert wird dann innerhalb der
+   Gruppen ([#1139](https://github.com/speedone/mietfuchs/issues/1139)). „Drucken“ und „Als CSV“ gibt es auch unter zehn
+   Einträgen und nehmen genau das mit, was du siehst: gesucht, gefiltert, sortiert und gruppiert; das Blatt nennt Objekt,
+   Druckdatum und Filter ([#1140](https://github.com/speedone/mietfuchs/issues/1140)).
    Ab dem zweiten Objekt hat das **Cockpit** zwei Reiter, „Alle Objekte“ und das gewählte Objekt: je
    Objekt Zeitraum, Stand der Abrechnung, offene Punkte und nächste Frist, das Dringendste zuerst (was
    nichts offen hat, eingeklappt), darunter „Demnächst fällig“, „Mietrückstände“ und „Belege im Eingang“

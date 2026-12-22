@@ -1,11 +1,23 @@
-// Werkzeuge einer Tabelle (#1051, Entwurf docs/superpowers/specs/2026-12-19-tabellen-design.md): über der Tabelle
-// Umfang, Suche, Filter als Chips, am Handy „Sortieren nach“ (die Köpfe sind dort versteckt) und der Stand der Auswahl;
-// im Kopf `SortHeader`. Bei kleinen Beständen steht oben nichts (`TOOLS_FROM`), sortiert wird dann nur über die Köpfe.
-// Zeilen, die nicht passen, blendet die Seite über `view.rowProps` aus; passt keine, blendet sie die Tabelle aus
-// (`view.noMatch`), und hier steht der Satz dazu.
-import { useEffect, useState, type ReactNode } from 'react'
+// Werkzeuge einer Tabelle (#1051, Entwurf docs/superpowers/specs/2026-12-19-tabellen-design.md), für jede Liste und jede Breite
+// gleich. Eine Zeile: Umfang, Suchen, „Filter (2)“, „Gruppieren nach“, rechts Drucken und CSV. „Filter“ klappt den Bereich mit
+// Chips und Grenzen auf (FilterTools.tsx); was gesetzt ist, steht darunter als Marke zum Abwählen, daneben die Trefferzahl.
+// Am Handy steht im Filterbereich dazu „Sortieren nach“, denn die Köpfe sind dort versteckt.
+//
+// Bei kleinen Beständen (`TOOLS_FROM`) stehen nur Drucken und CSV da, sortiert wird über die Köpfe (`SortHeader`). Zeilen, die
+// nicht passen, blendet die Seite über `view.rowProps` aus; passt keine, blendet sie die Tabelle aus (`view.noMatch`), und hier
+// steht der Satz dazu. Gruppen, Summen, Grenzen und Spalten nennt die Beschreibung der Liste (TableSpec), `list` ihren Titel;
+// die Zeilen je Gruppe zeichnet die Seite über `groupedRows` (#1139, #1140).
+import { useId, type ReactNode } from 'react'
 import Field from './Field'
-import { parseSortValue, sortOptions, sortValue, visibleFilters } from '../tableView'
+import { FilterButton, FilterMarks, FilterPanel, useFilterPanel } from './FilterTools'
+import ListPrint from './ListPrint'
+import { useToast } from './feedback'
+import { saveBlob } from '../download'
+import { listCsv, listFilename, listPlan, listPrint, narrowedText, type ListSection } from '../listExport'
+import { filterMarks } from '../filterView'
+import { useOptionalProperty } from '../property'
+import { useSettled } from '../useSettled'
+import { columnIn, parseSortValue, sortOptions, sortValue, visibleFilters, visibleRanges } from '../tableView'
 import type { TableView } from '../useTableView'
 
 // `none`: der Satz, wenn nichts passt („Keine Wohnung“, „Kein Zähler“); `of`: die Mehrzahl nach „von“, wo der Dativ anders
@@ -26,15 +38,63 @@ export function SortHeader<R>({ view, column, className, children }: { view: Tab
   )
 }
 
-// Der Text erst nach einer Pause von 400 ms; leer sofort.
-function useSettled(text: string): string {
-  const [shown, setShown] = useState(text)
-  useEffect(() => {
-    if (text === '') { setShown(''); return }
-    const t = setTimeout(() => setShown(text), 400)
-    return () => clearTimeout(t)
-  }, [text])
-  return shown
+// Die Zeilen einer Tabelle, mit Kopfzeile je Gruppe, sobald „Gruppieren nach“ gewählt ist. Alles bleibt in einem `tbody` unter
+// denselben Schlüsseln: Eigene `tbody` je Gruppe hängten die Zeilen beim Gruppieren neu ein, und Entwürfe je Zeile wären weg.
+// Der Kopf gilt für die Zeilen darunter (`scope="colgroup"`, Muster „Tables with multi-level headers“ der WAI). `span`: Zahl
+// der Spalten; `rows`: ein Teil der Liste, den die Seite für sich zeigt.
+export function groupedRows<R>(view: Pick<TableView<R>, 'groups' | 'rows'>, span: number, row: (r: R) => ReactNode, rows: readonly R[] = view.rows): ReactNode[] {
+  const groups = view.groups(rows)
+  if (groups === null) return rows.map(row)
+  return groups.flatMap((g) => [
+    <tr key={`gruppe:${g.key}`} className={g.count === 0 ? 'group-head hidden' : 'group-head'} hidden={g.count === 0 || undefined}>
+      <th scope="colgroup" colSpan={span}>{g.label} <span className="muted font-normal">{`(${g.count})${g.sums !== null ? ` · ${g.sums}` : ''}`}</span></th>
+    </tr>,
+    ...g.rows.map(row),
+  ])
+}
+
+// Was „Liste drucken“ und „Als CSV exportieren“ über die Liste wissen müssen. `place`: das Objekt im Kopf des Blatts und im Dateinamen,
+// Vorgabe das gewählte; `context`: weitere Angaben im Kopf (Zeitraum, Vergleichsmiete); `tag`: Zusatz im Dateinamen;
+// `sections`: Teile mit eigener Überschrift, wo die Seite die Liste teilt; `leftOut`: was dabei fehlt, als Satz;
+// `wait`: warum beides gerade noch nicht geht (es wird geladen), dann sind die Knöpfe gesperrt und der Satz steht da.
+export type ListInfo<R> = {
+  title: string
+  place?: string
+  context?: { label: string; value: string }[]
+  tag?: string
+  sections?: ListSection<R>[]
+  leftOut?: string | null
+  wait?: string | null
+}
+
+function ListActions<R>({ view, list, noun, narrowed, reasonId }: { view: TableView<R>; list: ListInfo<R>; noun: TableNoun; narrowed: string; reasonId: string }) {
+  const waiting = !!list.wait
+  const toast = useToast()
+  const property = useOptionalProperty()?.property?.name ?? ''
+  const place = list.place ?? property
+  const shown = { spec: view.spec, state: view.state, result: view.result }
+  const print = () => {
+    const plan = listPlan(shown, list.sections)
+    return listPrint(list.title, plan, [
+      ...(place !== '' ? [{ label: 'Objekt', value: place }] : []),
+      ...(list.context ?? []),
+      narrowed !== '' ? { label: 'Gezeigt', value: `${plan.count} von ${countText(view.result.total, noun)} (${narrowed})` } : { label: 'Anzahl', value: String(plan.count) },
+      ...(plan.groupedBy !== null ? [{ label: 'Gruppiert nach', value: plan.groupedBy }] : []),
+      ...(plan.sortedBy !== null ? [{ label: 'Sortiert nach', value: plan.sortedBy }] : []),
+      ...(list.leftOut ? [{ label: 'Nicht auf dieser Liste', value: list.leftOut }] : []),
+    ])
+  }
+  const csv = () => {
+    saveBlob(new Blob([listCsv(shown, list.sections)], { type: 'text/csv;charset=utf-8' }), listFilename(list.title, place, list.tag))
+    const count = listPlan(shown, list.sections).count
+    toast(`${count} ${count === 1 ? noun.one : noun.many} als CSV exportiert.${list.leftOut ? ` Nicht dabei: ${list.leftOut}.` : ''}`)
+  }
+  return (
+    <span className="table-list-actions">
+      <ListPrint list={print} quiet disabled={waiting} describedBy={waiting ? reasonId : undefined} />
+      <button type="button" className="btn ghost" aria-label="Als CSV exportieren" disabled={waiting} aria-describedby={waiting ? reasonId : undefined} onClick={csv}>Als CSV</button>
+    </span>
+  )
 }
 
 // Nach „von“: „von 1 Beleg“, „von 12 Belegen“
@@ -44,11 +104,11 @@ const countText = (n: number, noun: TableNoun): string => `${n} ${n === 1 ? noun
 // eine zweite stünde daneben. Dann gibt es nur Chips, Sortierfeld und Stand, und Knopf und Satz nennen nur den Filter.
 type SearchProps = { search?: true; searchIn: string } | { search: false; searchIn?: never }
 
-export default function TableTools<R>({ view, noun, searchIn, search = true, sortAlways = false, sortFew = false, scope, label }: SearchProps & {
+export default function TableTools<R>({ view, noun, searchIn, search = true, sortAlways = false, sortFew = false, scope, label, list }: SearchProps & {
   view: TableView<R>
   noun: TableNoun
-  // Worin gesucht wird („Wohnung, Mieter, Objekt“), als Hinweis unter dem Feld: Als Platzhalter würde die Aufzählung
-  // im Feld abgeschnitten (Browserlauf).
+  // `searchIn`: worin gesucht wird („Wohnung, Mieter, Objekt“), als Platzhalter und als Beschreibung für Vorleser; ein
+  // Hinweis über dem Feld machte die Zeile höher.
   // `sortAlways`: Karten statt Tabelle (Eingang) haben keine Köpfe; „Sortieren nach“ steht dann bei jeder Breite.
   sortAlways?: boolean
   // `sortFew`: „Sortieren nach“ für schmale Fenster auch unter zehn Zeilen (Unterlagen: Sie hatten ein Feld „Sortieren“ bei
@@ -58,18 +118,28 @@ export default function TableTools<R>({ view, noun, searchIn, search = true, sor
   scope?: ReactNode
   // Name der Suchgruppe für Vorleser; Vorgabe „<Mehrzahl> durchsuchen und filtern“
   label?: string
+  // Titel und Angaben für „Liste drucken“ und „Als CSV exportieren“; ohne gibt es beides nicht
+  list?: ListInfo<R>
 }) {
   const { state, result } = view
   // Gezählt wird, was zu sehen ist, festgehaltene Zeilen eingeschlossen (Integrationsdurchsicht S2): „n von m“, der
   // Druckvermerk und die Summen der Seiten nennen dieselbe Zahl.
   const visible = result.visible
-  const what = search ? 'Suche und Filter' : 'Filter'
   const statusText = !result.narrowed ? '' : view.noMatch ? `${noun.none} passt ${search ? 'zu Suche und Filter' : 'zum Filter'}.` : `${visible} von ${countText(result.total, noun)}`
-  const announced = useSettled(statusText)
+  // Leer sofort, sonst erst nach einer Pause im Tippen: Der Vorleser sagte sonst jeden Zwischenstand an.
+  const settled = useSettled(statusText)
+  const announced = statusText === '' ? '' : settled
   const groups = visibleFilters(view.source, view.spec.filters ?? [], state.filters)
-  const chosenLabels = (view.spec.filters ?? []).filter((f) => state.filters.includes(f.id)).map((f) => f.label)
-  const query = state.query.trim()
-  const printNote = [query !== '' ? `Suche „${query}“` : '', chosenLabels.length > 0 ? `Filter: ${chosenLabels.join(', ')}` : ''].filter(Boolean).join(', ')
+  const ranges = visibleRanges(view.source, view.spec, state)
+  const marks = filterMarks(groups, ranges, state)
+  const groupings = view.spec.groupings ?? []
+  const sorts = view.spec.columns.some((c) => columnIn(c, 'sort'))
+  const printNote = narrowedText(view.spec, state)
+  const panel = useFilterPanel()
+  const own = useId()
+  const reasonId = `${own}-grund`
+  const searchId = `${own}-sucht`
+  const hasFilters = groups.length > 0 || ranges.length > 0
   const sortField = (
     <Field label="Sortieren nach" className={sortAlways ? undefined : 'table-sort-narrow'}>
       <select value={sortValue(state.sort)} onChange={(e) => view.setSort(parseSortValue(e.target.value))}>
@@ -77,41 +147,49 @@ export default function TableTools<R>({ view, noun, searchIn, search = true, sor
       </select>
     </Field>
   )
+  // Ohne Filter gibt es am Handy trotzdem etwas aufzuklappen: „Sortieren nach“.
+  const onlySort = !hasFilters && sorts && !sortAlways
+  const actions = list && result.visible > 0 && <ListActions view={view} list={list} noun={noun} narrowed={result.narrowed ? printNote : ''} reasonId={reasonId} />
   return (
     <>
-      {!view.tools && sortFew && <div className="no-print">{sortField}</div>}
+      {!view.tools && (sortFew || actions) && <div className="table-bar no-print">{sortFew && sortField}{actions}</div>}
       {view.tools && (
-        <div role={search ? 'search' : 'group'} aria-label={label ?? (search ? `${noun.many} durchsuchen und filtern` : `${noun.many} filtern und sortieren`)} className="table-tools no-print">
-          <div className="field-grid">
+        <div role={search ? 'search' : 'group'} aria-label={label ?? (search ? `${noun.many} durchsuchen und filtern` : `${noun.many} filtern und sortieren`)} className="table-tools no-print" onKeyDown={panel.onKeyDown}>
+          <div className="table-bar">
             {scope}
             {search && (
-              <Field label="Suchen" width="m" hint={`Sucht in: ${searchIn ?? ''}`}>
-                <input type="search" value={state.query} onChange={(e) => view.setQuery(e.target.value)} />
+              <Field label="Suchen" width="m" className="table-search">
+                <input type="search" value={state.query} placeholder={searchIn} aria-describedby={searchId} onChange={(e) => view.setQuery(e.target.value)} />
               </Field>
             )}
-            {sortField}
+            {search && <span id={searchId} className="sr-only">{`Sucht in: ${searchIn ?? ''}`}</span>}
+            {(hasFilters || onlySort) && <FilterButton panel={panel} count={marks.length} label={onlySort ? 'Sortieren' : 'Filter'} className={onlySort ? 'table-sort-narrow' : ''} />}
+            {sortAlways && sorts && sortField}
+            {groupings.length > 0 && (
+              <Field label="Gruppieren nach">
+                <select value={state.group ?? ''} onChange={(e) => view.setGroup(e.target.value === '' ? null : e.target.value)}>
+                  <option value="">Keine Gruppen</option>
+                  {groupings.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
+                </select>
+              </Field>
+            )}
+            {actions}
           </div>
-          {groups.map((g) => (
-            <div key={g.group} role="group" aria-label={g.group} className="table-chips">
-              <span className="muted text-s">{g.group}:</span>
-              {g.chips.map((c) => (
-                <button key={c.id} type="button" aria-pressed={c.pressed} onClick={() => view.toggleFilter(c.id)}
-                  className="btn secondary small rounded-full aria-pressed:bg-accent-soft aria-pressed:text-accent-strong aria-pressed:border-accent">
-                  {c.label} <span className="muted">({c.count})</span>
-                </button>
-              ))}
-            </div>
-          ))}
+          <FilterPanel panel={panel} groups={groups} ranges={ranges} value={state} onChange={view.setFilter} className={onlySort ? 'table-sort-narrow' : ''}>
+            {!sortAlways && sorts && sortField}
+          </FilterPanel>
         </div>
       )}
-      {/* Immer im Baum, damit Vorleser die Änderung hören; der Text kommt erst nach einer Pause im Tippen, sonst sagte
-          der Vorleser jeden Zwischenstand an. Passt nichts, ersetzt der Satz die Zahl; der Knopf steht nur einmal da. */}
+      {list?.wait && result.visible > 0 && <p id={reasonId} className="muted text-s m-0 no-print">{list.wait}</p>}
+      {/* Immer im Baum, damit Vorleser die Änderung hören; der Text kommt erst nach einer Pause im Tippen. */}
       <div className="table-status no-print">
         {/* Passt nichts, steht der Satz sofort sichtbar da (die Tabelle ist schon weg, Durchsicht K2); die Ansage bleibt
             verzögert und dann nur für Vorleser. */}
         {view.noMatch && <p aria-hidden="true" className="empty m-0">{statusText}</p>}
         <p role="status" className={view.noMatch ? 'sr-only' : 'muted text-s m-0'}>{announced}</p>
-        {result.narrowed && <button type="button" className="btn small ghost" onClick={view.reveal}>{`${what} zurücksetzen`}</button>}
+        <FilterMarks panel={panel} marks={marks} value={state} onChange={view.setFilter} onReset={view.reveal} />
+        {/* Nur gesucht, und nichts passt: Das Feld steht darüber, der Weg zurück auch hier */}
+        {view.noMatch && marks.length === 0 && <button type="button" className="btn small ghost" onClick={view.reveal}>Suche zurücksetzen</button>}
       </div>
       {result.narrowed && <p className="print-only muted">{`Gezeigt: ${visible} von ${countText(result.total, noun)} (${printNote})`}</p>}
     </>

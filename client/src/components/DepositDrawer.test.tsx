@@ -97,8 +97,8 @@ test('Anlegen ruft POST, meldet die Änderung und leert das Formular', async () 
   fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
   await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
   expect(sent.at(-1)).toMatchObject({ url: '/api/deposit-entries', method: 'POST', body: { tenancyId: 't', date: '2025-02-01', kind: 'received', amountCents: 80000 } })
-  const amount = screen.getByLabelText(/^Betrag/)
-  expect(amount instanceof HTMLInputElement && amount.value).toBe('')
+  // Geleert wird erst nach der Meldung, einen Schritt später
+  await waitFor(() => expect((screen.getByLabelText(/^Betrag/) as HTMLInputElement).value).toBe(''))
 })
 
 test('ohne Betrag wird nichts gesendet, die Meldung steht am Feld', async () => {
@@ -348,6 +348,8 @@ test('ein angefangener Einbehalt bleibt nach dem Anlegen einer Buchung eine offe
   fireEvent.change(select('Art'), { target: { value: 'refunded' } })
   fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
   await waitFor(() => expect(sent.filter((s) => s.method === 'POST')).toHaveLength(1))
+  // Bis die Antwort da ist, sperrt das Fenster „Schließen“; ein Klick davor ginge ins Leere.
+  await waitFor(() => expect(screen.getAllByRole('button', { name: 'Schließen' }).every((b) => !(b as HTMLButtonElement).disabled)).toBe(true))
   const footerClose = screen.getAllByRole('button', { name: 'Schließen' }).find((b) => b.textContent === 'Schließen') ?? expect.fail('kein Schließen')
   fireEvent.click(footerClose)
   expect(await screen.findByRole('alertdialog')).toBeTruthy()

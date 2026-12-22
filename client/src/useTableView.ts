@@ -3,9 +3,10 @@
 // `rowProps`; ausgeblendet wird, nicht ausgehängt, damit Entwürfe und Aufgeklapptes je Zeile erhalten bleiben.
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import {
-  applyPrepared, effectiveTable, nextSort, prepareTable, readStoredTable, serializeTable, showsTools,
-  type TableResult, type TableSort, type TableSpec, type TableState,
+  applyPrepared, effectiveTable, groupTable, nextSort, prepareTable, readStoredTable, serializeTable, showsTools,
+  type RangeText, type TableGroup, type TableResult, type TableSort, type TableSpec, type TableState,
 } from './tableView'
+import type { FilterValue } from './filterView'
 
 export const tableStorageKey = (id: string): string => `mietfuchs.tabelle.${id}`
 
@@ -30,9 +31,15 @@ export type TableView<R> = {
   tools: boolean
   setQuery: (query: string) => void
   toggleFilter: (id: string) => void
+  // Chips und Grenzen auf einmal, wie FilterTools.tsx sie herausreicht
+  setFilter: (value: FilterValue) => void
   setSort: (sort: TableSort | null) => void
   clickSort: (column: string) => void
   setScope: (scope: string) => void
+  setGroup: (group: string | null) => void
+  setRange: (id: string, range: RangeText) => void
+  // Die Zeilen je Gruppe, `null` ohne „Gruppieren nach“; `rows`: ein Teil der Liste, den die Seite für sich zeigt
+  groups: (rows?: readonly R[]) => TableGroup<R>[] | null
   // Suche und Filter zurück, die Sortierung bleibt (Knopf und Sprung auf eine ausgefilterte Zeile)
   reveal: () => void
   // Eine Zeile bleibt zu sehen, bis Suche oder Filter sich ändern (nach dem Speichern aus ihrem Fenster)
@@ -71,17 +78,28 @@ export function useTableView<R>({ id, rows, spec, scopes = [], defaultScope, kee
   const [pinned, setPinned] = useState<ReadonlySet<string>>(new Set())
   // Nur Sortierung, Filter und nachlaufende Suche zählen: Jeder Tastendruck ändert `state`, das Ergebnis (und damit
   // `rowProps`) bleibt bis zur Pause dasselbe Objekt, und gemerkte Zeilenbäume der Seiten bleiben gültig (Durchsicht S5).
-  const { sort, filters, scope } = state
+  const { sort, filters, scope, group } = state
+  const ranges = useDeferredValue(state.ranges)
   const held = useMemo(() => (keep === undefined || keep.size === 0 ? pinned : new Set([...pinned, ...keep])), [pinned, keep])
-  const result = useMemo(() => applyPrepared(prepared, { sort, filters, scope, query }, held), [prepared, sort, filters, scope, query, held])
+  const result = useMemo(() => applyPrepared(prepared, { sort, filters, scope, query, group, ranges }, held), [prepared, sort, filters, scope, query, group, ranges, held])
   const unpin = () => setPinned((p) => (p.size === 0 ? p : new Set()))
   const setQuery = useCallback((q: string) => { unpin(); setState((s) => ({ ...s, query: q })) }, [])
   const toggleFilter = useCallback((f: string) => { unpin(); setState((s) => ({ ...s, filters: s.filters.includes(f) ? s.filters.filter((x) => x !== f) : [...s.filters, f] })) }, [])
+  // Dieselben Chips bleiben dasselbe Feld: Sonst rechnete jeder Tastendruck in einer Grenze sofort statt nachlaufend.
+  const setFilter = useCallback((v: FilterValue) => { unpin(); setState(({ ranges: _drop, ...s }) => ({ ...s, filters: v.filters === s.filters ? s.filters : [...v.filters], ...(v.ranges ? { ranges: v.ranges } : {}) })) }, [])
   const pin = useCallback((key: string) => setPinned((p) => (p.has(key) ? p : new Set([...p, key]))), [])
   const setSort = useCallback((sort: TableSort | null) => setState((s) => ({ ...s, sort })), [])
   const clickSort = useCallback((column: string) => setState((s) => ({ ...s, sort: nextSort(s.sort, column) })), [])
   const setScope = useCallback((scope: string) => setState((s) => ({ ...s, scope })), [])
-  const reveal = useCallback(() => setState((s) => (s.query === '' && s.filters.length === 0 ? s : { ...s, query: '', filters: [] })), [])
+  const setGroup = useCallback((next: string | null) => setState(({ group: _drop, ...s }) => (next === null ? s : { ...s, group: next })), [])
+  const setRange = useCallback((id: string, range: RangeText) => { unpin(); setState((s) => ({ ...s, ranges: { ...s.ranges, [id]: range } })) }, [])
+  const groups = useCallback((list?: readonly R[]) => groupTable(spec, { group }, result, list), [spec, group, result])
+  // Suche, Chips und Grenzen; Sortierung und Gruppen blenden nichts aus und bleiben
+  const reveal = useCallback(() => setState((s) => {
+    if (s.query === '' && s.filters.length === 0 && s.ranges === undefined) return s
+    const { ranges: _drop, ...rest } = s
+    return { ...rest, query: '', filters: [] }
+  }), [])
   const isShown = useCallback((key: string) => result.shown.has(key), [result])
   const rowProps = useCallback((key: string, className?: string) => (
     result.shown.has(key) ? (className ? { className } : {}) : { hidden: true as const, className: className ? `${className} hidden` : 'hidden' }
@@ -95,6 +113,6 @@ export function useTableView<R>({ id, rows, spec, scopes = [], defaultScope, kee
     // Festgehaltene Zeilen zählen als sichtbar, nicht als Treffer (Durchsicht M1)
     noMatch: result.narrowed && result.shown.size === 0 && result.total > 0,
     tools: showsTools(rows.length, state, scopes.length > 1),
-    setQuery, toggleFilter, setSort, clickSort, setScope, reveal, pin, isShown, rowProps,
+    setQuery, toggleFilter, setFilter, setSort, clickSort, setScope, setGroup, setRange, groups, reveal, pin, isShown, rowProps,
   }
 }

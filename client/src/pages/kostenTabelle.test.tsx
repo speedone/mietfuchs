@@ -79,6 +79,7 @@ test('ab zehn: Chip „ohne Beleg“, Summe der gezeigten über der Summe aller'
   page()
   const section = await card()
   await waitFor(() => expect(shownItems(section)).toHaveLength(11))
+  fireEvent.click(within(section).getByRole('button', { name: /^Filter/ }))
   fireEvent.click(within(section).getByRole('button', { name: /^ohne Beleg/ }))
   await waitFor(() => expect(shownItems(section)).toEqual(['o1', 'o2']))
   const foot = section.querySelector('tfoot') as HTMLElement
@@ -135,6 +136,7 @@ test('gespeichert und nicht mehr passend: bleibt zu sehen und zählt in Summe un
   page()
   const section = await card()
   await waitFor(() => expect(shownItems(section)).toHaveLength(11))
+  fireEvent.click(within(section).getByRole('button', { name: /^Filter/ }))
   fireEvent.click(within(section).getByRole('button', { name: /^ohne Beleg/ }))
   await waitFor(() => expect(shownItems(section)).toEqual(['o1', 'o2']))
   fireEvent.click(editButton(section, 'o1') as HTMLElement)

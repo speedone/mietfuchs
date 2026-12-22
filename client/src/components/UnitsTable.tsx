@@ -12,7 +12,7 @@ import { isArchived } from '../../../shared/archive.ts'
 import { usageOf, type Tenancy, type Unit, type UnitUsage } from '../types'
 import { connectionSummary, flatIdsWithRooms, roomCountOf } from '../unitForm'
 import { unitWordAt } from '../unitWord'
-import { INCLUSIVE_NOTE, perM2Text, unitTableRows, unitTableSpec, type UnitTablePart, type UnitTableRow } from '../unitTable'
+import { INCLUSIVE_NOTE, perM2Text, unitChoices, unitTableRows, unitTableSpec, type UnitChoices, type UnitTablePart, type UnitTableRow } from '../unitTable'
 import { useTableView } from '../useTableView'
 import type { NavTarget } from '../nav'
 import type { JumpTarget } from '../focus'
@@ -23,7 +23,7 @@ import { useAfterDelay } from './LoadGate'
 import { useTabRevisit } from './Tabs'
 import { useLoad } from '../useLoad'
 import Table from './Table'
-import TableTools, { SortHeader } from './TableTools'
+import TableTools, { groupedRows, SortHeader } from './TableTools'
 import Term from './Term'
 import { useToast } from './feedback'
 
@@ -68,7 +68,9 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onF
   const rows = useMemo(() => unitTableRows(parts, today), [parts, today])
   const floor = rows.some((r) => (r.unit.floor ?? '').trim() !== '')
   const mea = showsMeaHere || (all && rows.some((r) => r.unit.mea != null))
-  const spec = useMemo(() => unitTableSpec({ all, floor }), [all, floor])
+  // Als Text verglichen: Neu geladene Zeilen mit denselben Zimmerzahlen und Objekten bauen die Beschreibung nicht neu.
+  const choiceText = useMemo(() => JSON.stringify(unitChoices(rows)), [rows])
+  const spec = useMemo(() => unitTableSpec({ all, floor, mea, choices: JSON.parse(choiceText) as UnitChoices }), [all, floor, mea, choiceText])
   const view = useTableView({ id: 'wohnungen', rows, spec, scopes: several ? SCOPES : [], defaultScope: 'property' })
   // Der Umfang lebt im gemerkten Zustand der Tabelle; die Zeilen hängen an ihm, deshalb hier gespiegelt.
   useEffect(() => { setScopeState(view.state.scope ?? 'property') }, [view.state.scope])
@@ -131,7 +133,9 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onF
   // Zimmer und ihre Wohnung je Objekt, für die Kostenverteilung
   const unitsOf = useMemo(() => new Map(parts.map((p) => [p.propertyId, p.units])), [parts])
   const flatsOf = useMemo(() => new Map(parts.map((p) => [p.propertyId, flatIdsWithRooms(p.units)])), [parts])
-  const sorted = view.state.sort !== null
+  // Eingerückt unter der Wohnung steht ein Zimmer nur, solange sie sicher darüber steht: unsortiert und nicht nach etwas
+  // gruppiert, das beide trennt.
+  const sorted = view.state.sort !== null || (view.state.group !== undefined && view.state.group !== 'property')
 
   // Die Handgriffe der Zeilen über eine Referenz, damit der Zeilenbaum nur von den Daten abhängt (Durchsicht S5: eine
   // Suche im Reiter Mietverhältnisse rendert Stammdaten neu, die Wohnungszeilen aber nicht)
@@ -222,10 +226,11 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onF
       </tr>
     )
   }
-  const { rowProps } = view
+  const { rowProps, groups } = view
+  const span = 8 + (all ? 1 : 0) + (floor ? 1 : 0) + (mea ? 1 : 0)
   const ownPropertyId = property?.id
   // Der Zeilenbaum hängt nur an Daten und Ansicht; `row` liest sonst nur Konstanten und `actions` (siehe oben).
-  const body = useMemo(() => view.rows.map(row), [view.rows, rowProps, all, floor, mea, sorted, unitsOf, flatsOf, ownPropertyId, today])
+  const body = useMemo(() => groupedRows({ groups, rows: view.rows }, span, row), [view.rows, groups, span, rowProps, all, floor, mea, sorted, unitsOf, flatsOf, ownPropertyId, today])
 
   const scopeField = several ? (
     <Field label="Objekte">
@@ -240,7 +245,9 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onF
     <Card title={all ? 'Wohnungen aller Objekte' : 'Wohnungen'} {...cardProps}>
       {units.length === 0 && !all ? empty : (
         <>
-          <TableTools view={view} noun={{ one: 'Einheit', many: 'Einheiten', none: 'Keine Einheit' }} searchIn="Wohnung, Mieter, Lage, Objekt" scope={scopeField} />
+          <TableTools view={view} noun={{ one: 'Einheit', many: 'Einheiten', none: 'Keine Einheit' }} searchIn="Wohnung, Mieter, Lage, Objekt" scope={scopeField}
+            // Mitten im Laden stünden nur die Wohnungen dieses Objekts auf dem Blatt (Durchsicht M1)
+            list={{ title: 'Wohnungen', wait: all && loading ? 'Drucken und CSV gibt es, sobald alle Objekte geladen sind.' : null, ...(all ? { place: 'Alle Objekte' } : {}), leftOut: loaded.errors.length > 0 && all ? `nicht geladen: ${loaded.errors.map((e) => e.name).join(', ')}` : null }} />
           {/* Im Baum, solange „Alle Objekte“ gilt (Vorleser); der Satz erst nach der Verzögerung wie in LoadGate */}
           {all && <p className="muted m-0" role="status">{loading && late ? <><span className="spinner" />Lade die übrigen Objekte …</> : null}</p>}
           {all && !loading && loaded.errors.map((e) => <NoticeBox key={e.name} level="error" title={`Nicht geladen: ${e.name}`} action={e.error} fix={{ label: 'Erneut versuchen', onClick: retry }} />)}

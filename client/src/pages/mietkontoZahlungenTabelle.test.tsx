@@ -105,6 +105,7 @@ test('ab zehn: Suche nach Mieter und Chip Art; Zeile mit offenem Entwurf bleibt 
   fireEvent.change(within(section).getByRole('searchbox', { name: 'Suchen' }), { target: { value: 'brandt' } })
   await waitFor(() => expect(shownIds(section)).toEqual(['s1', 'a3', 'b1']))
   fireEvent.change(within(section).getByRole('searchbox', { name: 'Suchen' }), { target: { value: '' } })
+  fireEvent.click(within(section).getByRole('button', { name: /^Filter/ }))
   fireEvent.click(within(section).getByRole('button', { name: /^Abrechnung/ }))
   await waitFor(() => expect(shownIds(section)).toEqual(['s1', 'a3']))
 })

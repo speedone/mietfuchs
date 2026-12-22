@@ -1,6 +1,6 @@
 // Die übrigen Druckansichten für die Prüfung der Druckbreite (#647): Ableseformular, Kaution, Mieterhöhung, monatliche
 // Verbrauchsinformation, CO₂-Blatt, E-Rechnung, getrennte Heizkostenabrechnung, Ableseergebnis, Steuer, die Übersicht
-// „Ergebnis je Mieter“ (dieses Objekt und alle Objekte), der Überschuss je Jahr (#1100), Leerstand und Mietausfall (#1108), die Zahlungserinnerung (#763), das Schreiben zu Forderungen (#1071) und die Liste der Meldungen und Schäden (#1125). Die Seite
+// „Ergebnis je Mieter“ (dieses Objekt und alle Objekte), der Überschuss je Jahr (#1100), Leerstand und Mietausfall (#1108), die Zahlungserinnerung (#763), das Schreiben zu Forderungen (#1071), die Liste der Meldungen und Schäden (#1125) und die Listen aus der Werkzeugzeile (#1140). Die Seite
 // Abrechnung prüft print-width-check.mjs selbst; hier stehen nur die Wege zu den anderen Blättern.
 //
 // Je Ansicht:
@@ -919,6 +919,33 @@ export const PRINT_VIEWS = [
       await clickButton(page.getByRole('tabpanel', { name: 'Erledigt & Schäden' }), 'Liste drucken', 'Knopf „🖨 Liste drucken“')
       await untilPrinted(page, 'Meldungen')
       await attached(page.locator('.list-print'), 'Blatt „Meldungen“ im Dokument')
+    },
+  },
+  {
+    name: 'liste-wohnungen',
+    label: 'Liste „Wohnungen“ aus der Werkzeugzeile, A4 quer, nach Stand gruppiert (Stammdaten)',
+    // #1140: die breiteste der Listen, mit langem Wort in Wohnung, Mieter und Notiz und zehn Zeilen, damit gruppiert wird.
+    // Alle anderen Listen druckt dasselbe Blatt (ListPrint.tsx). Eigenes Objekt.
+    landscape: true,
+    async setup(api, ids) {
+      const house = await createHouse(api, {
+        name: 'Listenweg 9', address: 'Listenweg 9, 12345 Musterstadt', flats: [
+          { name: `Wohnung ${LONG_WORD}`, areaM2: 104.25, floor: '1. Obergeschoss', tenant: `Familie ${LONG_WORD}`, start: '2020-01-01', prepay: 20000, rent: 170000 },
+        ],
+      })
+      for (let i = 2; i <= 10; i++) await api.post(`/api/units${house.q}`, { name: `Wohnung ${i}`, areaM2: 40 + i, rooms: 2.5, floor: '2. Obergeschoss', participates: true, notes: i === 2 ? LONG_WORD : null })
+      ids.liste = house.id
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.liste, 'Listenweg 9')
+      await navigate(page, 'Stammdaten')
+      await page.getByRole('tab', { name: /^Wohnungen/ }).click()
+      const panel = page.getByRole('tabpanel', { name: /^Wohnungen/ })
+      await panel.getByLabel('Gruppieren nach').selectOption('status')
+      // Sichtbar heißt der Knopf in der Werkzeugzeile „Drucken“, zugänglich „Liste drucken“
+      await panel.getByRole('button', { name: 'Liste drucken' }).click()
+      await untilPrinted(page, 'Wohnungen')
+      await attached(page.locator('.list-print .group-head').first(), 'Blatt „Wohnungen“ mit Gruppen im Dokument')
     },
   },
   {

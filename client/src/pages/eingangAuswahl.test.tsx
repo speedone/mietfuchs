@@ -337,7 +337,7 @@ test('ab zehn Belegen: Suche mit Hinweis, „Alle auswählen“ nimmt nur die ge
   expect(bar()).toBeNull()
   fireEvent.click(all())
   expect(within(bar() ?? expect.fail('keine Leiste')).getByText('1 Beleg ausgewählt')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Suche und Filter zurücksetzen' }))
+  fireEvent.change(search, { target: { value: '' } })
   await waitFor(() => expect(cardFiles()).toHaveLength(12))
   expect(box('r03.pdf auswählen').checked).toBe(true)
   expect(box('r01.pdf auswählen').checked).toBe(false)
