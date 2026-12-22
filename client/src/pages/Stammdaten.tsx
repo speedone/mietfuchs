@@ -540,7 +540,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
     if (focus.back) { setOverviewReturn(true); setOverviewComparison(focus.back.comparison) }
     onFocusDone?.()
   }, [focus, tenancies, onFocusDone])
-  // #1099: „Mieterhöhungen im Überblick“ aus der Seite „Auswertungen“, nur mit einem Mietverhältnis wie der Knopf
+  // #1099: „Mieterhöhungen im Überblick“ aus der Seite „Berichte“, nur mit einem Mietverhältnis wie der Knopf
   const overviewButton = useRef<HTMLButtonElement>(null)
   // #1099 C1: Ohne Mietverhältnis bzw. ohne Wohnung fehlt der Knopf; der Sprung wird dann ohne Fenster verbraucht und hängt
   // nicht. Mit Wohnung öffnen „Belegung“ und „Müllmeldung“ ihre Knöpfe selbst (OccupancyEntry).

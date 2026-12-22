@@ -1,6 +1,6 @@
 // Die Seiten der Oberfläche und ihre Navigation (#991, Schritt 5; Konzept 2026-12-16 Abschnitt 1): erst der Überblick,
-// dann Abschnitte nach dem, was man tut: „Laufend“ (übers Jahr), „Jahresabschluss“ und „Haus & Verträge“;
-// Einstellungen und Hilfe stehen abgesetzt am Fuß (`foot`), denn sie sind keine Arbeitsphase. Was früher eigene Einträge
+// dann Abschnitte nach dem, was man tut: „Laufend“ (übers Jahr), „Jahresabschluss“ und „Haus & Verträge“,
+// danach „Berichte“ für sich (#1128); Einstellungen und Hilfe stehen abgesetzt am Fuß (`foot`), denn sie sind keine Arbeitsphase. Was früher eigene Einträge
 // waren (Kontoauszug, Kostenvergleich, Verlauf), sind Reiter ihrer Seite (`PAGE_VIEWS`). Eigene Datei, damit die
 // Anleitungen der Hilfe (#164) ihre Sprünge gegen dieselben Kennungen prüfen können.
 
@@ -8,7 +8,7 @@ import type { GuidePage } from '../../shared/guides.ts'
 
 export type Tab =
   | 'cockpit' | 'zaehler' | 'kosten' | 'mietkonto'
-  | 'heizkosten' | 'abrechnung' | 'steuer' | 'auswertungen'
+  | 'heizkosten' | 'abrechnung' | 'steuer' | 'berichte'
   | 'stammdaten' | 'unterlagen' | 'wartung' | 'eingang' | 'einstellungen' | 'hilfe'
 
 // Die Liniensymbole der Navigation: Kennung hier, die Grafik in components/NavIcon.tsx (eigene Zeichnung, kein Paket).
@@ -22,7 +22,8 @@ export type NavIconName = (typeof NAV_ICONS)[number]
 // `short` ist die Beschriftung in der unteren Leiste am Handy (#346, Schritt 9), wo fünf Einträge
 // nebeneinander stehen; fehlt sie, gilt `label`.
 export type NavItem = { id: Tab; label: string; icon: NavIconName; short?: string }
-export type NavGroup = { section?: string; foot?: boolean; items: NavItem[] }
+// `divider`: eine Gruppe ohne Überschrift mitten in der Liste, mit einer Linie abgesetzt (#1128, „Berichte“).
+export type NavGroup = { section?: string; foot?: boolean; divider?: boolean; items: NavItem[] }
 export const NAV: NavGroup[] = [
   { items: [{ id: 'cockpit', label: 'Cockpit', icon: 'gauge' }] },
   {
@@ -47,10 +48,6 @@ export const NAV: NavGroup[] = [
       { id: 'heizkosten', label: 'Heizkosten', icon: 'flame' },
       { id: 'abrechnung', label: 'Abrechnung', icon: 'letter' },
       { id: 'steuer', label: 'Steuer (Anlage V)', icon: 'calculator' },
-      // Die Auswertungen (#1099): ein Wegweiser zu den Ansichten, die verstreut auf Kosten, Abrechnung, Mietkonto,
-      // Stammdaten, Steuer und Cockpit liegen. Im Jahresabschluss, weil man dort Bilanz zieht (Ergebnis, Steuer); die Seite
-      // rechnet nichts und ändert nichts, deshalb zuletzt, nach den Seiten, die etwas abschließen.
-      { id: 'auswertungen', label: 'Auswertungen', icon: 'chart' },
     ],
   },
   {
@@ -65,6 +62,10 @@ export const NAV: NavGroup[] = [
       { id: 'wartung', label: 'Ausstattung & Wartung', icon: 'wrench' },
     ],
   },
+  // Die Berichte (#1099, bis #1128 „Auswertungen“ im Jahresabschluss): der Ort für alles, was man nur liest, druckt oder
+  // exportiert. Für sich nach den Arbeitsphasen, denn Belegung, Müllmeldung und Leerstand braucht man das ganze Jahr,
+  // nicht nur zum Abschluss; die Seite ändert nichts.
+  { divider: true, items: [{ id: 'berichte', label: 'Berichte', icon: 'chart' }] },
   {
     foot: true,
     items: [
@@ -108,6 +109,8 @@ export type NavTarget = Tab | { [P in ViewPage]: `${P}:${keyof (typeof PAGE_VIEW
 export const RENAMED: Readonly<Record<string, NavTarget>> = {
   dokumente: 'unterlagen', belege: 'eingang', 'belege:eingang': 'eingang', 'belege:ordner': 'unterlagen:ordner',
   verlauf: 'einstellungen:verlauf', kontoauszug: 'mietkonto:kontoauszug', uebersicht: 'kosten:vergleich',
+  // #1128: die frühere Seite „Auswertungen“
+  auswertungen: 'berichte',
 }
 
 const viewsOf = (tab: string): Readonly<Record<string, string>> | undefined =>

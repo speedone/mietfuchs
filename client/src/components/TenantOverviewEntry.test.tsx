@@ -235,7 +235,7 @@ test('#947, S1: Zeile mit zurückgehaltenem Vorschlag nennt den Grund', async ()
   expect(within(table).getAllByRole('row')[1]?.textContent).toContain('Brief kündigt keine Anpassung an: unter der Schwelle der Vorlage')
 })
 
-// #1099: Die Seite „Auswertungen“ springt in die Abrechnung und öffnet das Fenster, auch wenn die Seite den Knopf gerade
+// #1099: Die Seite „Berichte“ springt in die Abrechnung und öffnet das Fenster, auch wenn die Seite den Knopf gerade
 // nicht zeigt (keine Abrechnung im Zeitraum, „Mehr“ zugeklappt). Für alle Objekte mit dem Umfang „all“.
 test('Sprung: das Fenster öffnet sich ohne Knopf, für dieses Objekt bzw. alle Objekte, und meldet den Sprung als erledigt', async () => {
   properties = [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei')]

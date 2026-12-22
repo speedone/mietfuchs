@@ -1,4 +1,4 @@
-// Auswertung „Miete im Verlauf“ (#1107), geöffnet aus der Kachel der Seite „Auswertungen“ (reportViews.tsx). Das
+// Bericht „Miete im Verlauf“ (#1107), geöffnet aus der Kachel der Seite „Berichte“ (reportViews.tsx). Das
 // Seitenfenster lädt `GET /api/rent-history` für das gewählte Objekt und rechnet nichts selbst (Texte und Zeilen in
 // rentHistoryView.ts). Das Diagramm nimmt die Tabelle des Fensters als seine Tabelle (`table` an `Chart`), denn sie nennt
 // jede seiner Zahlen. Drucken hängt das Blatt als Portal an `body` (`print-rent-history` in tenant-overview.css, A4 quer),
@@ -146,7 +146,7 @@ export default function RentHistoryDrawer({ onClose }: ReportViewProps) {
           <button className="btn secondary" disabled={!ready || empty} onClick={() => void csv()}>Als CSV exportieren</button>
         </>}
       >
-        <LoadGate state={state} retry={retry} what={`die Auswertung „${RENT_HISTORY_TITLE}“`}>
+        <LoadGate state={state} retry={retry} what={`den Bericht „${RENT_HISTORY_TITLE}“`}>
           <div className="stack">
             {empty && <p className="muted m-0">{EMPTY_TEXT}</p>}
             {report && !empty && <p className="muted fine m-0">{rentHistoryNotes(report).join(' ')}</p>}

@@ -181,7 +181,7 @@ export default function WasteReportDrawer({ propertyId, initialYear, onPrint, on
 }
 
 // Der Knopf; das Fenster gilt dem gewählten Objekt, das Jahr beginnt beim Vorjahr (gemeldet wird meist rückwirkend).
-// `focus`: ein Sprung aus der Seite „Auswertungen“ (#1099) öffnet das Fenster wie der Knopf.
+// `focus`: ein Sprung aus der Seite „Berichte“ (#1099) öffnet das Fenster wie der Knopf.
 export function WasteReportLauncher({ className = 'btn small secondary', focus, onFocusDone }: { className?: string } & FocusProps = {}) {
   const { property } = useProperty()
   const [open, setOpen] = useState(false)

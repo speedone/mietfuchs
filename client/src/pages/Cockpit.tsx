@@ -62,7 +62,7 @@ type Props = {
   // Ab dem zweiten Objekt (#700): die Wahl zwischen dem Cockpit des gewählten Objekts und der Übersicht über alle.
   // Hält App.tsx, weil die Seiten je Objekt neu aufgestellt werden; ohne die Angabe (Seitentest) gibt es keine Wahl.
   overview?: CockpitViewChoice
-  // Ein Sprung zur Karte „Mietrückstände“ der Übersicht (#1099, aus der Seite „Auswertungen“)
+  // Ein Sprung zur Karte „Mietrückstände“ der Übersicht (#1099, aus der Seite „Berichte“)
   focus?: JumpTarget | null
   onFocusDone?: () => void
 }

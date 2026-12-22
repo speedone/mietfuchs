@@ -1,4 +1,4 @@
-// Auswertung „Miete im Verlauf“ (#1107, Seite „Auswertungen“): je Wohnung des Objekts die Kaltmiete und die Kaltmiete je
+// Bericht „Miete im Verlauf“ (#1107, Seite „Berichte“): je Wohnung des Objekts die Kaltmiete und die Kaltmiete je
 // m² am 1. Januar jedes Jahres und heute, Tag und Art der letzten Änderung, der Abstand der Wohnungen untereinander je m².
 // Gerechnet wird im Server (server/src/rentHistory.ts); hier stehen die Form der Antwort und was Route, Seitenfenster und
 // CSV gleich nennen müssen.

@@ -1,4 +1,4 @@
-// Ergebnisse der Abrechnungen über die Jahre (#1109, Seite „Auswertungen“, Entwurf
+// Ergebnisse der Abrechnungen über die Jahre (#1109, Seite „Berichte“, Entwurf
 // docs/superpowers/specs/2026-12-21-auswertungen-design.md): je Objekt, Mietverhältnis und Abrechnungszeitraum das Ergebnis,
 // Betriebs- und Heizkosten getrennt, je Zeitraum die Summen und die Deckung der Kosten durch die Vorauszahlungen.
 //

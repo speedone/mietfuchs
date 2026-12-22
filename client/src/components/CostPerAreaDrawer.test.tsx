@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Auswertung „Betriebskosten je m² im Verlauf“ (#1101): aus der Kachel der Seite „Auswertungen“ geöffnet, lädt das Fenster die
+// Bericht „Betriebskosten je m² im Verlauf“ (#1101): aus der Kachel der Seite „Berichte“ geöffnet, lädt das Fenster die
 // Zahlen des Servers für das gewählte Objekt, zeigt Diagramm und Tabellen mit den Gründen, druckt ein Blatt und holt die CSV.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -7,7 +7,7 @@ import type { Property, Tenancy, Unit } from '../types'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from './feedback'
-import Auswertungen from '../pages/Auswertungen'
+import Berichte from '../pages/Berichte'
 import type { CostPerAreaReport } from '../../../shared/costPerArea.ts'
 
 const PROPERTY: Property = { id: 'p1', name: 'Lindenweg', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }
@@ -58,7 +58,7 @@ afterEach(() => {
 })
 
 async function open() {
-  render(<PeriodProvider><PropertyProvider><UIProvider><Auswertungen units={UNITS} tenancies={TENANCIES} onNavigate={vi.fn()} /></UIProvider></PropertyProvider></PeriodProvider>)
+  render(<PeriodProvider><PropertyProvider><UIProvider><Berichte units={UNITS} tenancies={TENANCIES} onNavigate={vi.fn()} /></UIProvider></PropertyProvider></PeriodProvider>)
   const tile = (await screen.findByRole('heading', { name: 'Betriebskosten je m² im Verlauf', level: 3 })).closest('li') ?? expect.fail('Kachel fehlt')
   fireEvent.click(within(tile as HTMLElement).getByRole('button', { name: /^Ansehen/ }))
   return screen.findByRole('dialog', { name: 'Betriebskosten je m² im Verlauf' })

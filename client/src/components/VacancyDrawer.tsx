@@ -1,5 +1,5 @@
 // „Leerstand und Mietausfall“ (#1108, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md): das Seitenfenster
-// der Seite „Auswertungen“ für das gewählte Objekt und ein Kalenderjahr. Lädt `GET /api/vacancy/:year` und rechnet nichts
+// der Seite „Berichte“ für das gewählte Objekt und ein Kalenderjahr. Lädt `GET /api/vacancy/:year` und rechnet nichts
 // selbst: Leerstand je Einheit nach der Regel der Belegung, entgangene Kaltmiete als Schätzung, Rückstand laut Mietkonto aus
 // dem Mietkonto. Druck als Blatt am Ende von body (tenant-overview.css, `print-vacancy`), die CSV-Datei vom Server.
 import { useCallback, useEffect, useRef, useState } from 'react'

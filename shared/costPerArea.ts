@@ -1,4 +1,4 @@
-// Auswertung „Betriebskosten je m² im Verlauf“ (#1101, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md):
+// Bericht „Betriebskosten je m² im Verlauf“ (#1101, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md):
 // je Abrechnungszeitraum eines Objekts die Kosten der Abrechnung je Kostenart, die Betriebskosten je m² der Verteilbasis
 // nach Wohnfläche und die Veränderung zum vorigen Zeitraum. Der Server rechnet die Zeiträume (server/src/costPerArea.ts),
 // Ansicht und CSV nehmen von hier dieselbe Regel für die Veränderung und dieselben Sätze.

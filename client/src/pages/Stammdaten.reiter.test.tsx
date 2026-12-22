@@ -222,7 +222,7 @@ test('die Knöpfe zum Anlegen stehen je Reiter im Seitenkopf, der Primärknopf z
   expect(names()).toEqual([])
 })
 
-// #1099: Die Seite „Auswertungen“ springt in die Fenster zum Ansehen; der Reiter folgt dem Fenster, der Fokus steht vorher
+// #1099: Die Seite „Berichte“ springt in die Fenster zum Ansehen; der Reiter folgt dem Fenster, der Fokus steht vorher
 // auf dem Knopf, der es öffnet, damit er beim Schließen dorthin zurückkehrt.
 test('Sprung zu „Belegung“ und „Müllmeldung“: Reiter Wohnungen, das Fenster ist offen, Schließen gibt den Fokus dem Knopf', async () => {
   sessionStorage.setItem(KEY, 'objekt')

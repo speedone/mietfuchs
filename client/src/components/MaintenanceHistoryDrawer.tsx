@@ -1,4 +1,4 @@
-// Auswertung „Instandhaltung je Objekt“ (#1110), geöffnet aus der Kachel der Seite „Auswertungen“ (reportViews.tsx). Das
+// Bericht „Instandhaltung je Objekt“ (#1110), geöffnet aus der Kachel der Seite „Berichte“ (reportViews.tsx). Das
 // Seitenfenster lädt `GET /api/maintenance-history` für das gewählte Objekt und rechnet nichts selbst (Texte und Zeilen in
 // maintenanceHistoryView.ts): je Jahr die Erhaltung mit Abgleich zu den Werbungskosten, je Einheit über die Jahre mit
 // Mittel und je m², je Jahr die Arbeiten. Drucken hängt das Blatt als Portal an `body` (`print-maintenance-history` in
@@ -178,7 +178,7 @@ export default function MaintenanceHistoryDrawer({ onClose }: ReportViewProps) {
           <button className="btn secondary" disabled={!ready || empty} onClick={() => void csv()}>Als CSV exportieren</button>
         </>}
       >
-        <LoadGate state={state} retry={retry} what={`die Auswertung „${MAINTENANCE_TITLE}“`}>
+        <LoadGate state={state} retry={retry} what={`den Bericht „${MAINTENANCE_TITLE}“`}>
           <div className="stack">
             {empty && <p className="muted m-0">{EMPTY_TEXT}</p>}
             {history && !empty && (

@@ -1,7 +1,7 @@
-// Seite „Auswertungen“ (#1099, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md): die vorhandenen
-// Ansichten als Kacheln nach Fragen, jede mit einem Satz und einem Knopf, der ihren Ort nennt und dorthin springt (Seite, Reiter
-// oder Fenster). Die Seite rechnet und lädt nichts; was sie zeigt, steht in reports.ts. Eine neue Auswertung (Art
-// `report`) öffnet ihren Baustein aus reportViews.tsx.
+// Seite „Berichte“ (#1099, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md; bis #1128 „Auswertungen“): die
+// Berichte als Kacheln nach Fragen, jede mit einem Satz und einem Knopf, der ihren Ort nennt und dorthin springt (Seite, Reiter
+// oder Fenster). Die Seite rechnet und lädt nichts; was sie zeigt, steht in reports.ts. Ein neuer Bericht (Art
+// `report`) öffnet seinen Baustein aus reportViews.tsx.
 import { useState } from 'react'
 import PageHeader from '../components/PageHeader'
 import Card from '../components/Card'
@@ -19,17 +19,17 @@ type Props = {
   onNavigate: (target: NavTarget, focus?: JumpTarget) => void
 }
 
-export default function Auswertungen({ units, tenancies, onNavigate }: Props) {
+export default function Berichte({ units, tenancies, onNavigate }: Props) {
   const { properties } = useProperty()
   const [open, setOpen] = useState<ReportViewId | null>(null)
   const sections = reportSections({ activeProperties: properties.filter((p) => !isArchived(p)).length, units: units.length, tenancies: tenancies.length })
   const View = open === null ? null : reportView(open)
   return (
     <>
-      <PageHeader title="Auswertungen" subtitle="Die vorhandenen Auswertungen nach Fragen geordnet. Jeder Knopf führt dorthin, wo die Ansicht liegt." />
+      <PageHeader title="Berichte" subtitle="Die Berichte nach Fragen geordnet. Jeder Knopf öffnet den Bericht oder führt dorthin, wo er liegt." />
       {sections.map((s) => (
-        <section key={s.id} aria-labelledby={`auswertungen-${s.id}`}>
-          <h2 id={`auswertungen-${s.id}`} className="help-section">{s.title}</h2>
+        <section key={s.id} aria-labelledby={`berichte-${s.id}`}>
+          <h2 id={`berichte-${s.id}`} className="help-section">{s.title}</h2>
           <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 list-none m-0 p-0">
             {s.tiles.map(({ entry, reason }) => (
               <li key={entry.id} className="flex">

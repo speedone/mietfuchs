@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// „Leerstand und Mietausfall“ (#1108): aus der Kachel der Seite „Auswertungen“ geöffnet, lädt das Jahr des gewählten
+// „Leerstand und Mietausfall“ (#1108): aus der Kachel der Seite „Berichte“ geöffnet, lädt das Jahr des gewählten
 // Objekts, zeigt Leerstand je Einheit und Rückstand laut Mietkonto, wechselt das Jahr, druckt als Blatt und holt die CSV-Datei
 // vom Server.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from './feedback'
-import Auswertungen from '../pages/Auswertungen'
+import Berichte from '../pages/Berichte'
 import type { Property, Unit } from '../types'
 import type { VacancyReport } from '../../../shared/vacancy.ts'
 
@@ -48,7 +48,7 @@ afterEach(() => {
 })
 
 async function open() {
-  render(<PeriodProvider><PropertyProvider><UIProvider><Auswertungen units={units} tenancies={[]} onNavigate={vi.fn()} /></UIProvider></PropertyProvider></PeriodProvider>)
+  render(<PeriodProvider><PropertyProvider><UIProvider><Berichte units={units} tenancies={[]} onNavigate={vi.fn()} /></UIProvider></PropertyProvider></PeriodProvider>)
   const tile = (await screen.findByRole('heading', { name: 'Leerstand und Mietausfall', level: 3 })).closest('li') ?? expect.fail('Kachel fehlt')
   fireEvent.click(within(tile as HTMLElement).getByRole('button', { name: 'Ansehen (Leerstand und Mietausfall)' }))
   return screen.findByRole('dialog', { name: 'Leerstand und Mietausfall' })

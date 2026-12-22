@@ -100,21 +100,24 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   „Kosten je Wohnung“ deren Reiter, jeder andere Sprung auf die Seite Kosten (auch `receiptStart`, `workStart`) die
   Positionen (`kostenTabOf`); nur der Reiter, in dem das Ziel liegt, bekommt `focus`. Gemerkt je Sitzung
   (`mietfuchs.mietkonto.reiter`, `mietfuchs.kosten.reiter`).
-- **Seitenleiste** (#991, Schritt 5, `NAV` in nav.ts): Cockpit, dann „Laufend“, „Jahresabschluss“, „Haus & Verträge“;
+- **Seitenleiste** (#991, Schritt 5, `NAV` in nav.ts): Cockpit, dann „Laufend“, „Jahresabschluss“, „Haus & Verträge“, „Berichte“ (ohne Überschrift, mit Linie abgesetzt: `divider`, `.nav-divider` in tw.css, #1128);
   Einstellungen und Hilfe in der Gruppe `foot` (`nav-foot`, abgesetzt über dem Fuß). Liniensymbole als Kennung
   (`NAV_ICONS`), gezeichnet in [NavIcon.tsx](src/components/NavIcon.tsx) (eigene Zeichnung, kein Paket), auch in der
   unteren Leiste am Handy. Am Eingang die Zahl aus `useInboxCounts` ([useInboxCounts.ts](src/useInboxCounts.ts), dieselbe
   wie im Verweis der Seite Kosten und am Eingang, `inboxOpen`), in App.tsx außerhalb des Fragments, neu gefragt bei jedem
   Seitenwechsel und sobald ein Eintrag der Warteschlange fertig ist; Name für Vorleser „Eingang, 2 offen“.
-- **Seite „Auswertungen“** (#1099, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md,
-  [pages/Auswertungen.tsx](src/pages/Auswertungen.tsx)): ein Wegweiser im Jahresabschluss, rechnet und lädt nichts.
+- **Seite „Berichte“** (#1099, bis #1128 „Auswertungen“, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md,
+  [pages/Berichte.tsx](src/pages/Berichte.tsx)): eigener Eintrag nach „Haus & Verträge“ (nicht im Jahresabschluss, Belegung
+  und Müllmeldung braucht man das ganze Jahr), alte Kennung `auswertungen` über `RENAMED`; rechnet und lädt nichts.
+  **Regel (#1128):** Ein Bericht wird nur gelesen, gedruckt oder exportiert und gehört hierher; eine Arbeitsansicht (man
+  ändert dort etwas) bleibt auf ihrer Seite.
   Kacheln aus dem Verzeichnis [reports.ts](src/reports.ts) (`REPORT_GROUPS`, `REPORTS`, `reportSections`): `link` springt
   mit `target` und `focus` in die vorhandene Ansicht (Knopf „Zu {Seite · Reiter} →“, `whereOf`), `fits` lässt eine Kachel
   weg oder nennt den Grund statt des Knopfs. Fenster öffnet das Sprungziel `{ kind: 'drawer', drawer }` (`useDrawerTarget`
   in focus.ts; Stammdaten über die Knöpfe, Abrechnung über `TenantOverviewJump`), die Mietrückstände
   `{ kind: 'section', section: 'rentArrears' }` (Cockpit zeigt „Alle Objekte“ über `showAll`, ohne die gemerkte Wahl).
-  Eine neue Auswertung ist ein Eintrag `report` plus Baustein in `REPORT_VIEWS` ([reportViews.tsx](src/reportViews.tsx)),
-  der sein eigenes Seitenfenster zeichnet; ohne Gruppe unter „Neue Auswertungen“, das ohne Eintrag fehlt.
+  Ein neuer Bericht ist ein Eintrag `report` plus Baustein in `REPORT_VIEWS` ([reportViews.tsx](src/reportViews.tsx)),
+  der sein eigenes Seitenfenster zeichnet; ohne Gruppe unter „Neue Berichte“, das ohne Eintrag fehlt.
   **„Überschuss je Objekt über die Jahre“** (#1100, `surplus`, Gruppe `steuer`,
   [SurplusYearsDrawer.tsx](src/components/SurplusYearsDrawer.tsx), Logik in [surplusView.ts](src/surplusView.ts) und
   shared/surplusYears.ts): lädt `GET /api/tax/overview/years` einmal (installationsweit) und wählt nur aus, „Objekte“
@@ -733,7 +736,7 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   `rentIn` stehen in shared/occupancy.ts; occupancy.ts liest sie, server/src/vacancy.ts zählt damit je Tag. Wer die Regel
   ändert, ändert beide. Ein Zimmer ohne eigenes Mietverhältnis ist mit seiner Wohnung belegt, wenn sie als Ganze vermietet
   (`withFlat`, „mit der Wohnung vermietet“) oder selbst genutzt ist (`roomStateOn`).
-- **„Leerstand und Mietausfall“** (#1108, Seite „Auswertungen“, `vacancy`, Gruppe `belegung`, ab einer Wohnung;
+- **„Leerstand und Mietausfall“** (#1108, Seite „Berichte“, `vacancy`, Gruppe `belegung`, ab einer Wohnung;
   [VacancyDrawer.tsx](src/components/VacancyDrawer.tsx), Texte in [vacancyView.ts](src/vacancyView.ts), Typen in
   shared/vacancy.ts): lädt `GET /api/vacancy/{Jahr}?property=` für das gewählte Objekt, Jahr im Fenster (`YearField`,
   Start beim gewählten Kalenderjahr, sonst Vorjahr; ein künftiges lädt nicht). Tabelle je Einheit (Zimmer eingerückt

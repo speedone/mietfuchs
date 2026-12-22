@@ -1,4 +1,4 @@
-// Auswertung „Ergebnisse der Abrechnungen über die Jahre“ (#1109, Seite „Auswertungen“): je Objekt, Mietverhältnis und
+// Bericht „Ergebnisse der Abrechnungen über die Jahre“ (#1109, Seite „Berichte“): je Objekt, Mietverhältnis und
 // Abrechnungszeitraum das Ergebnis, Betriebs- und Heizkosten getrennt, je Zeitraum die Summen und welcher Anteil der Kosten
 // durch Vorauszahlungen gedeckt war. Gerechnet wird nichts Neues: Jede Zahl stammt aus der Übersicht „Ergebnis je Mieter“
 // desselben Zeitraums (server/src/resultHistory.ts). Hier stehen die Form der Antwort und was Route, Seitenfenster und CSV

@@ -12,7 +12,7 @@ const PATHS: Record<NavIconName, string[]> = {
   flame: ['M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-4 2.5-5 0 2 1 3 2 3 0-3-1-5 .5-8z'],
   letter: ['M6 3h8l4 4v14H6z', 'M14 3v4h4', 'M9 12h6', 'M9 16h6'],
   calculator: ['M6 3h12v18H6z', 'M9 6.5h6v3H9z', 'M9 13h.01', 'M12 13h.01', 'M15 13h.01', 'M9 17h.01', 'M12 17h.01', 'M15 17h.01'],
-  // Auswertungen (#1099): drei Balken auf einer Grundlinie
+  // Berichte (#1099): drei Balken auf einer Grundlinie
   chart: ['M4 20h16', 'M7 20v-6', 'M12 20V8', 'M17 20v-10'],
   house: ['M4 11l8-7 8 7', 'M6 9.5V20h12V9.5', 'M10 20v-6h4v6'],
   folder: ['M3 6h6l2 2h10v11H3z'],

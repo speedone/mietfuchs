@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Seitenleiste (#991, Schritt 5; Konzept 2026-12-16 Abschnitt 1): Abschnitte „Laufend“, „Jahresabschluss“, „Haus &
-// Verträge“, Einstellungen und Hilfe abgesetzt am Fuß, Liniensymbole statt Emoji, und am Eingang die Zahl dessen, was
+// Verträge“, „Berichte“ für sich (#1128), Einstellungen und Hilfe abgesetzt am Fuß, Liniensymbole statt Emoji, und am Eingang die Zahl dessen, was
 // dort für Objekt und Zeitraum ansteht (dieselbe wie auf der Seite Eingang).
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -49,6 +49,10 @@ test('Abschnitte nach dem, was man tut; Einstellungen und Hilfe abgesetzt am Fu�
   const foot = nav.querySelector('.nav-foot') ?? expect.fail('Fuß der Navigation fehlt')
   expect(within(foot as HTMLElement).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Einstellungen', 'Hilfe & Begriffe'])
   expect(within(nav).getByRole('button', { name: /^Zähler$/ })).toBeTruthy()
+  // #1128: „Berichte“ steht ohne Überschrift für sich, mit einer Linie abgesetzt; sonst läse es sich als vierter Eintrag
+  // von „Haus & Verträge“
+  const reports = nav.querySelector('.nav-divider') ?? expect.fail('„Berichte“ ist nicht abgesetzt')
+  expect(within(reports as HTMLElement).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Berichte'])
   // Jeder Eintrag trägt ein Symbol als SVG, für Vorleser verborgen; kein Emoji mehr
   for (const button of nav.querySelectorAll('.nav-group button')) {
     expect(button.querySelector('svg.nav-icon')?.getAttribute('aria-hidden'), button.textContent ?? '').toBe('true')

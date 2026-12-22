@@ -90,7 +90,7 @@ test('ein Sprung auf „settlementClaims“ hebt die Karte der Posten hervor und
   expect(done).toHaveBeenCalled()
 })
 
-// #1099 S1: Die Kachel der Auswertungen springt auch ohne Posten im Jahr; die Karte steht dann mit einem Satz da.
+// #1099 S1: Die Kachel der Berichte springt auch ohne Posten im Jahr; die Karte steht dann mit einem Satz da.
 test('#1099: ein Sprung auf „settlementClaims“ ohne Posten im Jahr zeigt die Karte mit Satz und hebt sie hervor', async () => {
   claims = { claims: [], unassigned: [], staleDesignations: [] }
   const done = vi.fn()

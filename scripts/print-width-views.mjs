@@ -678,12 +678,12 @@ export const PRINT_VIEWS = [
   },
   {
     name: 'ueberschuss-je-jahr',
-    label: 'Überschuss je Objekt über die Jahre, alle Objekte (Seite Auswertungen, #1100)',
+    label: 'Überschuss je Objekt über die Jahre, alle Objekte (Seite Berichte, #1100)',
     // Alle Objekte des Beispielbestands und der übrigen Fälle, je Jahr mit Vermietung eine Zeile; ein Hinweis unter dem
     // Jahr, wenn ein Objekt nicht zu rechnen ist. Liest nur, legt nichts an.
     async open(page, ids) {
       await chooseProperty(page, ids.haus, 'Lindenweg 12')
-      await navigate(page, 'Auswertungen')
+      await navigate(page, 'Berichte')
       await clickButton(page, /^Ansehen \(Überschuss je Objekt/, 'Knopf „Ansehen“ der Kachel „Überschuss je Objekt über die Jahre“')
       const sheet = await drawer(page, 'Überschuss je Objekt über die Jahre')
       await shown(sheet.locator('table'), 'Tabelle im Fenster „Überschuss je Objekt über die Jahre“')
@@ -695,7 +695,7 @@ export const PRINT_VIEWS = [
   },
   {
     name: 'betriebskosten-je-m2',
-    label: 'Betriebskosten je m² im Verlauf, A4 quer (Seite Auswertungen)',
+    label: 'Betriebskosten je m² im Verlauf, A4 quer (Seite Berichte)',
     // #1101: zwölf Zeiträume mit Kosten (Durchsicht 6: die Tabelle je Kostenart zeigt im Druck die letzten sechs, je Zeitraum
     // eine Spalte, Beträge im Zehntausenderbereich; die Übersicht hat zwölf Zeilen), das lange Wort im Namen des Objekts
     // (Kopf des Blatts), Heizung und Nicht umlagefähig als eigene Spalten. Eigenes Objekt, damit Lindenweg bleibt, wie es ist.
@@ -718,7 +718,7 @@ export const PRINT_VIEWS = [
     },
     async open(page, ids) {
       await chooseProperty(page, ids.kostenJeM2, 'Flächenweg mit langem Namen')
-      await navigate(page, 'Auswertungen')
+      await navigate(page, 'Berichte')
       const tile = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Betriebskosten je m² im Verlauf', level: 3 }) })
       await clickButton(tile, /^Ansehen/, 'Knopf „Ansehen“ an der Kachel „Betriebskosten je m² im Verlauf“')
       const sheet = await drawer(page, 'Betriebskosten je m² im Verlauf')
@@ -730,7 +730,7 @@ export const PRINT_VIEWS = [
   },
   {
     name: 'miete-im-verlauf',
-    label: 'Miete im Verlauf, A4 quer (Seite Auswertungen)',
+    label: 'Miete im Verlauf, A4 quer (Seite Berichte)',
     // #1107: je Stichtag eine Spalte, im Druck die letzten fünf Jahre und heute (angelegt ab 2016, gekürzt mit Satz), Beträge im Tausenderbereich mit €/m², Mieter
     // und dem langen Wort als Name einer Wohnung, dazu die Zeile „Abstand je m²“ mit ihrem Satz. Eigenes Objekt, damit
     // Lindenweg bleibt, wie es ist.
@@ -747,7 +747,7 @@ export const PRINT_VIEWS = [
     },
     async open(page, ids) {
       await chooseProperty(page, ids.mieteVerlauf, 'Mietweg 9')
-      await navigate(page, 'Auswertungen')
+      await navigate(page, 'Berichte')
       const tile = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Miete im Verlauf', level: 3 }) })
       await clickButton(tile, /^Ansehen/, 'Knopf „Ansehen“ an der Kachel „Miete im Verlauf“')
       const sheet = await drawer(page, 'Miete im Verlauf')
@@ -759,7 +759,7 @@ export const PRINT_VIEWS = [
   },
   {
     name: 'leerstand',
-    label: 'Leerstand und Mietausfall (Seite Auswertungen, #1108)',
+    label: 'Leerstand und Mietausfall (Seite Berichte, #1108)',
     // Eine Wohnung mit dem langen Wort als Namen, vermietet, und eine freie mit früherem Mieter (Zeiträume, Miete der
     // Schätzung, Hinweis). Eigenes Objekt, damit Lindenweg bleibt, wie es ist.
     async setup(api, ids) {
@@ -777,7 +777,7 @@ export const PRINT_VIEWS = [
     },
     async open(page, ids) {
       await chooseProperty(page, ids.leer, 'Leerweg 5')
-      await navigate(page, 'Auswertungen')
+      await navigate(page, 'Berichte')
       await clickButton(page, /^Ansehen \(Leerstand und Mietausfall/, 'Knopf „Ansehen“ der Kachel „Leerstand und Mietausfall“')
       const sheet = await drawer(page, 'Leerstand und Mietausfall')
       await shown(sheet.locator('table').first(), 'Tabelle im Fenster „Leerstand und Mietausfall“')
@@ -788,7 +788,7 @@ export const PRINT_VIEWS = [
   },
   {
     name: 'ergebnisse-ueber-die-jahre',
-    label: 'Ergebnisse der Abrechnungen über die Jahre, A4 quer (Seite Auswertungen)',
+    label: 'Ergebnisse der Abrechnungen über die Jahre, A4 quer (Seite Berichte)',
     // #1109: sieben Jahre Grundsteuer, im Druck die letzten fünf als Spalten je Mieter (gekürzt mit Satz), Beträge im
     // Tausenderbereich in Worten („Nachzahlung 1.234,56 €“), lange Namen von Mieter und Wohnung (ein Wort ohne Trennstelle)
     // und ein Mieter mit Pauschale; darüber die Summen je Zeitraum und der Hinweis nach § 560 Abs. 4 BGB. Eigenes Objekt,
@@ -814,7 +814,7 @@ export const PRINT_VIEWS = [
     },
     async open(page, ids) {
       await chooseProperty(page, ids.ergebnisVerlauf, 'Ergebnisweg 3')
-      await navigate(page, 'Auswertungen')
+      await navigate(page, 'Berichte')
       const tile = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Ergebnisse der Abrechnungen über die Jahre', level: 3 }) })
       await clickButton(tile, /^Ansehen/, 'Knopf „Ansehen“ an der Kachel „Ergebnisse der Abrechnungen über die Jahre“')
       const sheet = await drawer(page, 'Ergebnisse der Abrechnungen über die Jahre')
@@ -826,7 +826,7 @@ export const PRINT_VIEWS = [
   },
   {
     name: 'instandhaltung',
-    label: 'Instandhaltung je Objekt, A4 quer (Seite Auswertungen)',
+    label: 'Instandhaltung je Objekt, A4 quer (Seite Berichte)',
     // #1110: Erhaltung über neun Jahre (im Druck je Einheit die letzten acht, mit Satz), Beträge im Tausenderbereich, eine
     // Position mit zwei Arbeiten und langem Ausführenden, eine Arbeit ohne Kostenposition, das lange Wort als Name einer
     // Wohnung. Eigenes Objekt, damit Lindenweg bleibt, wie es ist.
@@ -852,7 +852,7 @@ export const PRINT_VIEWS = [
     },
     async open(page, ids) {
       await chooseProperty(page, ids.instandhaltung, 'Erhaltweg 4')
-      await navigate(page, 'Auswertungen')
+      await navigate(page, 'Berichte')
       const tile = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Instandhaltung je Objekt', level: 3 }) })
       await clickButton(tile, /^Ansehen/, 'Knopf „Ansehen“ an der Kachel „Instandhaltung je Objekt“')
       const sheet = await drawer(page, 'Instandhaltung je Objekt')

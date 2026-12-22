@@ -1,4 +1,4 @@
-// Auswertung „Instandhaltung je Objekt“ (#1110, Seite „Auswertungen“, Entwurf
+// Bericht „Instandhaltung je Objekt“ (#1110, Seite „Berichte“, Entwurf
 // docs/superpowers/specs/2026-12-21-auswertungen-design.md): je Kalenderjahr und je Wohnung (dazu „Ganzes Haus“) die
 // Erhaltung aus „Kosten je Wohnung“, aufgeschlüsselt nach den Arbeiten aus „Ausstattung & Wartung“, dazu das Mittel der
 // letzten vollen Jahre je m². Gerechnet wird im Server (server/src/maintenanceHistory.ts); hier stehen die Form der

@@ -1,4 +1,4 @@
-// Auswertung „Kosten je Wohnung“ (#801, PR 5, Entwurf 2026-12-04-wartung-design.md, 6.5). Rein, ohne Uhr und
+// Bericht „Kosten je Wohnung“ (#801, PR 5, Entwurf 2026-12-04-wartung-design.md, 6.5). Rein, ohne Uhr und
 // Datenzugriff: Die Route reicht den Bericht der Steuer (`taxReportOf`), die Kostenpositionen, Wohnungen und Arbeiten.
 //
 // **Keine eigene Regel**: Welche Position in welchem Steuerjahr mit welchem Betrag steht, sagt allein der Bericht der

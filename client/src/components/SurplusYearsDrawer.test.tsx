@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// „Überschuss je Objekt über die Jahre“ (#1100): aus der Kachel der Seite „Auswertungen“ geöffnet, lädt die Zahlen der
+// „Überschuss je Objekt über die Jahre“ (#1100): aus der Kachel der Seite „Berichte“ geöffnet, lädt die Zahlen der
 // Steuer einmal, zeigt je Jahr Einnahmen, Werbungskosten, Überschuss und Veränderung, wählt „alle Objekte“ ab zwei, druckt
 // als Blatt und holt die CSV-Datei vom Server.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { PeriodProvider, usePeriod } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from './feedback'
-import Auswertungen from '../pages/Auswertungen'
+import Berichte from '../pages/Berichte'
 import type { Property } from '../types'
 import type { SurplusYears } from '../../../shared/surplusYears.ts'
 
@@ -62,7 +62,7 @@ function YearProbe() {
 }
 
 async function open(onNavigate = vi.fn()) {
-  render(<PeriodProvider><PropertyProvider><UIProvider><YearProbe /><Auswertungen units={[]} tenancies={[]} onNavigate={onNavigate} /></UIProvider></PropertyProvider></PeriodProvider>)
+  render(<PeriodProvider><PropertyProvider><UIProvider><YearProbe /><Berichte units={[]} tenancies={[]} onNavigate={onNavigate} /></UIProvider></PropertyProvider></PeriodProvider>)
   const tile = (await screen.findByRole('heading', { name: 'Überschuss je Objekt über die Jahre', level: 3 })).closest('li') ?? expect.fail('Kachel fehlt')
   fireEvent.click(within(tile as HTMLElement).getByRole('button', { name: 'Ansehen (Überschuss je Objekt über die Jahre)' }))
   return screen.findByRole('dialog', { name: 'Überschuss je Objekt über die Jahre' })

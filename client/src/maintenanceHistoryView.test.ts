@@ -1,4 +1,4 @@
-// Auswertung „Instandhaltung je Objekt“ (#1110): Texte, Zeilen und Diagramm aus der Antwort des Servers, ohne DOM.
+// Bericht „Instandhaltung je Objekt“ (#1110): Texte, Zeilen und Diagramm aus der Antwort des Servers, ohne DOM.
 import { expect, test } from 'vitest'
 import type { MaintenanceHistory } from '../../shared/maintenanceHistory.ts'
 import { averageText, breakdownLines, maintenanceChart, maintenancePath, printedUnitNote, unitTable, yearLines } from './maintenanceHistoryView'

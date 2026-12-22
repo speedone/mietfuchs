@@ -82,7 +82,7 @@ export function TenantOverviewLauncher({ settings, scope, label, className = 'bt
   )
 }
 
-// Der Sprung aus der Seite „Auswertungen“ (#1099): Die Seite Abrechnung zeigt den Knopf nicht immer (nur mit Abrechnungen
+// Der Sprung aus der Seite „Berichte“ (#1099): Die Seite Abrechnung zeigt den Knopf nicht immer (nur mit Abrechnungen
 // im Zeitraum, „alle Objekte“ unter „Mehr“), deshalb öffnet der Sprung das Fenster selbst. Der Fokus steht vorher auf dem
 // Titel der Seite, dorthin kehrt er beim Schließen zurück. Die Kachel steht erst ab zwei nicht archivierten Objekten.
 export function TenantOverviewJump({ settings, focus, onFocusDone }: { settings: Settings | null } & FocusProps) {

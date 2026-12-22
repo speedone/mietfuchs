@@ -32,7 +32,7 @@ export type CockpitViewChoice = {
   choose: (view: CockpitView) => void
   // Das Cockpit des Objekts zeigen, ohne die gemerkte Wahl zu ändern (Sprung aus einer Zeile)
   showOwn: () => void
-  // Die Übersicht zeigen, ohne die gemerkte Wahl zu ändern (Sprung aus der Seite „Auswertungen“, #1099)
+  // Die Übersicht zeigen, ohne die gemerkte Wahl zu ändern (Sprung aus der Seite „Berichte“, #1099)
   showAll: () => void
 }
 

@@ -1,4 +1,4 @@
-// Auswertung „Betriebskosten je m² im Verlauf“ (#1101), geöffnet aus der Kachel der Seite „Auswertungen“ (reportViews.tsx).
+// Bericht „Betriebskosten je m² im Verlauf“ (#1101), geöffnet aus der Kachel der Seite „Berichte“ (reportViews.tsx).
 // Das Seitenfenster lädt `GET /api/cost-per-area` für das gewählte Objekt und rechnet nichts selbst (Zeilen und Texte in
 // costPerAreaView.ts). Drucken hängt das Blatt als Portal an `body` (`print-cost-per-area` in tenant-overview.css, A4 quer),
 // „Als CSV exportieren“ holt die Datei vom Server.

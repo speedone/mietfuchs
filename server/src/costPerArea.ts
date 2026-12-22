@@ -1,4 +1,4 @@
-// Auswertung „Betriebskosten je m² im Verlauf“ (#1101, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md):
+// Bericht „Betriebskosten je m² im Verlauf“ (#1101, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md):
 // je Abrechnungszeitraum eines Objekts die Kosten der Abrechnung je Kostenart und die Fläche der Verteilbasis nach
 // Wohnfläche. **Keine zweite Rechnung**: Ein offener Zeitraum nimmt die Abrechnung, wie die Seite Abrechnung sie rechnet
 // (`settlementOf` in index.ts), ein abgeschlossener seinen eingefrorenen Stand. Die Summe eines Zeitraums ist

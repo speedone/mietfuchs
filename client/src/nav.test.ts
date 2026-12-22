@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { NAV, NAV_ICONS, PAGE_VIEWS, guideStepLabel, guideStepTarget, navFor, pageLabel, splitTarget, viewLabel } from './nav'
+import { NAV, NAV_ICONS, PAGE_VIEWS, guideStepLabel, guideStepTarget, navFor, pageLabel, splitTarget, tabLabel, viewLabel } from './nav'
 import { GUIDES } from '../../shared/guides.ts'
 
 test('Die Seite Heizkosten erscheint erst mit einer Heizanlage (Heizung PR 6, Entwurf 11.4)', () => {
@@ -95,18 +95,27 @@ test('Anleitungen: ein Schritt auf eine Seite mit Reitern nennt den Reiter', () 
 
 // #991, Schritt 5 (Konzept Abschnitt 1): Abschnitte nach dem, was man tut; Einstellungen und Hilfe abgesetzt am Fuß;
 // Liniensymbole statt Emoji, die Kennung steht hier, die Grafik in components/NavIcon.tsx.
-test('Seitenleiste: Laufend, Jahresabschluss, Haus & Verträge, Einstellungen und Hilfe am Fuß', () => {
-  expect(NAV.map((g) => g.section ?? (g.foot ? 'Fuß' : ''))).toEqual(['', 'Laufend', 'Jahresabschluss', 'Haus & Verträge', 'Fuß'])
+// #1128: „Berichte“ steht für sich nach „Haus & Verträge“, nicht im Jahresabschluss: Belegung und Müllmeldung braucht
+// man das ganze Jahr.
+test('Seitenleiste: Laufend, Jahresabschluss, Haus & Verträge, Berichte, Einstellungen und Hilfe am Fuß', () => {
+  expect(NAV.map((g) => g.section ?? (g.foot ? 'Fuß' : ''))).toEqual(['', 'Laufend', 'Jahresabschluss', 'Haus & Verträge', '', 'Fuß'])
   expect(NAV.map((g) => g.items.map((i) => i.id))).toEqual([
     ['cockpit'],
     ['eingang', 'zaehler', 'kosten', 'mietkonto'],
-    ['heizkosten', 'abrechnung', 'steuer', 'auswertungen'],
+    ['heizkosten', 'abrechnung', 'steuer'],
     ['stammdaten', 'unterlagen', 'wartung'],
+    ['berichte'],
     ['einstellungen', 'hilfe'],
   ])
   expect(pageLabel('zaehler')).toBe('Zähler')
-  // Dreizehn Einträge (seit #1099 mit „Auswertungen“), mit Heizkosten vierzehn
+  // Dreizehn Einträge (seit #1099 mit „Berichte“, damals „Auswertungen“), mit Heizkosten vierzehn
   expect(navFor(false).flatMap((g) => g.items)).toHaveLength(13)
   for (const item of NAV.flatMap((g) => g.items)) expect(NAV_ICONS, item.id).toContain(item.icon)
   expect(new Set(NAV.flatMap((g) => g.items.map((i) => i.icon))).size).toBe(14)
+})
+
+// #1128: Die Seite „Auswertungen“ heißt „Berichte“; ein gemerkter Sprung auf die alte Kennung landet dort.
+test('Berichte: Beschriftung und Weiterleitung der alten Kennung', () => {
+  expect(tabLabel('berichte')).toBe('Berichte')
+  expect(splitTarget('auswertungen')).toEqual({ tab: 'berichte', view: null })
 })

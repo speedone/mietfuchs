@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Seite „Auswertungen“ (#1099): Kacheln nach Fragen, je Kachel Titel, ein Satz, der Ort und ein Knopf, der in die
+// Seite „Berichte“ (#1099, bis #1128 „Auswertungen“): Kacheln nach Fragen, je Kachel Titel, ein Satz, der Ort und ein Knopf, der in die
 // vorhandene Ansicht springt. Was nicht zum Bestand passt, fehlt oder nennt den Grund statt des Knopfs.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
@@ -7,7 +7,7 @@ import type { Property, Tenancy, Unit } from '../types'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
-import Auswertungen from './Auswertungen'
+import Berichte from './Berichte'
 
 const property = (id: string, name: string, patch: Partial<Property> = {}): Property => ({ id, name, kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null, ...patch })
 const UNITS: Unit[] = [{ id: 'u1', propertyId: 'p1', name: 'EG', areaM2: 80, participates: true }]
@@ -35,14 +35,14 @@ afterEach(() => {
 
 const page = (units: Unit[] = UNITS, tenancies: Tenancy[] = TENANCIES) => {
   const navigate = vi.fn()
-  render(<PeriodProvider><PropertyProvider><UIProvider><Auswertungen units={units} tenancies={tenancies} onNavigate={navigate} /></UIProvider></PropertyProvider></PeriodProvider>)
+  render(<PeriodProvider><PropertyProvider><UIProvider><Berichte units={units} tenancies={tenancies} onNavigate={navigate} /></UIProvider></PropertyProvider></PeriodProvider>)
   return navigate
 }
 const tile = (title: string) => (screen.getByRole('heading', { name: title, level: 3 }).closest('li') ?? expect.fail(`Kachel ${title} fehlt`)) as HTMLElement
 
 test('Fragen als Abschnitte, je Kachel ein Satz, der Ort und ein Knopf; die Seite lädt nichts außer den Objekten', async () => {
   page()
-  await screen.findByRole('heading', { name: 'Auswertungen', level: 1 })
+  await screen.findByRole('heading', { name: 'Berichte', level: 1 })
   expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
     'Was kostet mein Haus?', 'Was ergibt die Abrechnung?', 'Zahlen die Mieter?', 'Wo ist Luft bei der Miete?', 'Wie ist belegt?', 'Steuer',
   ])
@@ -57,7 +57,7 @@ test('Fragen als Abschnitte, je Kachel ein Satz, der Ort und ein Knopf; die Seit
 
 test('der Knopf springt in Seite und Reiter bzw. öffnet das Fenster dort', async () => {
   const navigate = page()
-  await screen.findByRole('heading', { name: 'Auswertungen', level: 1 })
+  await screen.findByRole('heading', { name: 'Berichte', level: 1 })
   fireEvent.click(within(tile('Kosten je Wohnung')).getByRole('button'))
   expect(navigate).toHaveBeenLastCalledWith('kosten:wohnungen', undefined)
   fireEvent.click(within(tile('Ergebnis je Mieter')).getByRole('button'))
@@ -80,13 +80,13 @@ test('zwei aktive Objekte: „Ergebnis aller Objekte“ und die Mietrückstände
 
   properties = [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei', { archivedOn: '2026-01-01' })]
   page()
-  await screen.findByRole('heading', { name: 'Auswertungen', level: 1 })
+  await screen.findByRole('heading', { name: 'Berichte', level: 1 })
   expect(screen.queryByRole('heading', { name: 'Ergebnis aller Objekte' })).toBeNull()
 })
 
 test('ohne Wohnung und Mietverhältnis: der Grund statt des Knopfs, keine gesperrten Knöpfe', async () => {
   page([], [])
-  await screen.findByRole('heading', { name: 'Auswertungen', level: 1 })
+  await screen.findByRole('heading', { name: 'Berichte', level: 1 })
   const byUnit = within(tile('Kosten je Wohnung'))
   expect(byUnit.getByText('Erst mit einer Wohnung in den Stammdaten.')).toBeTruthy()
   expect(byUnit.queryByRole('button')).toBeNull()
