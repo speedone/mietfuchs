@@ -1,6 +1,7 @@
 // Die Karte „Sonstige Forderungen“ im Mietkonto (#1035, #900): was der Mieter außer Miete und Abrechnung schuldet
 // (Kleinreparatur, Schaden …), mit Zahlungen und offenem Rest. Gerechnet hat der Server (server/src/tenantClaims.ts); hier
 // stehen Auswahl, Texte und das vorbelegte Formular. Die Seite rendert nur.
+import { monthSpanText } from '../../shared/heatingPeriod.ts'
 import { demandCents } from './claimLetter'
 import { fmtDate, fmtEuro } from './api'
 import { installmentText } from './settlementClaimsView'
@@ -81,6 +82,9 @@ export function claimsTotalText(claims: readonly Pick<TenantClaimView, 'openCent
   return parts.length > 0 ? parts.join('. ') : null
 }
 // Ohne erfasste Miete (#900, Durchsicht S7): Die Karte steht trotzdem da, der Rückstand der Miete fehlt in ihr.
+// #1119: Führt ein anderes Programm die Mieten erst ab einem Monat, gilt die Art nur für Rückstände ab dort.
+export const noLedgerText = (from: string | undefined): string => (from === undefined ? NO_LEDGER_TEXT
+  : `Die Mieten ab ${monthSpanText([from])} führen Sie in einem anderen Programm. Einen Rückstand daraus sehen Sie hier nur, wenn Sie ihn als Forderung der Art „Mietrückstand aus einem anderen Programm“ anlegen.`)
 export const NO_LEDGER_TEXT = 'Sie erfassen in diesem Objekt keine Mieten. Einen Mietrückstand sehen Sie hier deshalb nur, wenn Sie ihn als Forderung der Art „Mietrückstand aus einem anderen Programm“ anlegen.'
 
 // Die Beschriftung der bestimmten Forderung an einer Zahlung, oder `null`, wenn es sie nicht (mehr) gibt.

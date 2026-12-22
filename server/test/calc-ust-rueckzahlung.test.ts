@@ -101,3 +101,25 @@ test('#929 Durchsicht M1: Stufe unter 0 vor dem Beginn, steuerfrei vor der Optio
   const c = s.statements.find((x) => x.tenancyId === 't')?.charge ?? assert.fail('charge fehlt')
   assert.deepEqual([c.prepayment.grossCents, c.prepayment.vatCents, c.prepayment.openGrossCents, c.prepayment.openVatCents], [323700, 43700, 0, 0])
 })
+
+// #1119 (Gegenprüfung M4): Ab Juli führt ein anderes Programm die Mieten. Die Monate ab dort nimmt die Rechnung als gezahlt
+// an und sagt es, auch wenn die Vermieterin die gezahlte Summe beim Abschluss als Korrektur eingetragen hat.
+const elsewhere = (payments: SnapshotPayment[], paidCents?: number) => {
+  const source = caseCOption()
+  const from = `${VAT_CASE_YEAR}-07`
+  const base = snapshotOf({ ...source, payments, tenancies: source.tenancies.map((t) => (t.id === 't-laden' && paidCents !== undefined ? { ...t, prepaymentOverrides: { [calendarPeriod(VAT_CASE_YEAR)]: paidCents } } : t)) }, VAT_CASE_YEAR)
+  return computeSettlement({ ...base, tenancies: base.tenancies.map((t) => ({ ...t, rentElsewhereFrom: from })), property: { kind: 'mfh', cableBuiltBeforeDec2021: null, ...base.property, rentElsewhereFrom: from } })
+}
+test('#1119: Monate im anderen Programm gelten in der Rechnung als gezahlt, mit eigenem Satz; auch neben einer Korrektur', () => {
+  // Im März nichts gezahlt: fünf Monate erfasst, sechs angenommen
+  const paid: SnapshotPayment[] = ['01', '02', '04', '05', '06'].map((m) => ({ id: m, tenancyId: 't-laden', date: `${VAT_CASE_YEAR}-${m}-03`, amountCents: 23800, kind: 'rent', designatedMonth: `${VAT_CASE_YEAR}-${m}` }))
+  for (const s of [elsewhere(paid), elsewhere(paid, 11 * 23800)]) {
+    assert.equal(shop(s).prepayment.grossCents, 11 * 23800)
+    const text = s.notices.find((n) => n.code === 'vat.prepayment-assumed' && n.text.includes('anderes Programm'))?.text ?? assert.fail('Hinweis fehlt')
+    assert.match(text, /Juli bis Dezember 2025 über 1\.428,00 €/)
+    assert.match(text, /„✎ anpassen“/)
+    assert.doesNotMatch(text, /erfassen Sie die Zahlungen im Mietkonto/)
+  }
+  // Eine eigene Korrektur mit anderem Betrag ist keine Annahme mehr
+  assert.ok(!elsewhere(paid, 200000).notices.some((n) => n.code === 'vat.prepayment-assumed' && n.text.includes('anderes Programm')))
+})

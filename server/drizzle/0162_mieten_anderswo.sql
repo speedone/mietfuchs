@@ -1,0 +1,1 @@
+ALTER TABLE `properties` ADD `rent_elsewhere_from` text;

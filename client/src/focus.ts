@@ -31,7 +31,7 @@ export type SectionId = 'units' | 'tenancies' | 'checks' | 'hints' | 'sentAt' | 
 // „Berichte“ (`berichte:<Kennung>`), keine Fenster mehr.
 export type DrawerId = 'rentIncreaseOverview'
 // `name`: das Formular von oben, Fokus in „Bezeichnung“ (erster Start, #1001)
-export type PropertyPart = 'name' | 'tax' | 'landlord' | 'vat'
+export type PropertyPart = 'name' | 'tax' | 'landlord' | 'vat' | 'rentElsewhere'
 export type JumpTarget =
   | NoticeSubject
   | { kind: 'new'; what: NewForm }

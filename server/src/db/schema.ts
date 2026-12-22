@@ -301,6 +301,9 @@ export const properties = sqliteTable(
     vatId: text('vat_id'),
     ownVatEntity: integer('own_vat_entity', { mode: 'boolean' }),
     code: text('code'),
+    // Mieteinzug in einem anderen Programm ab diesem Monat 'JJJJ-MM' (#1119, Schritt 0162); NULL: Mietfuchs führt die Mieten.
+    // Ohne Bedingung: read.ts übergeht einen Wert, der kein Monat ist.
+    rentElsewhereFrom: text('rent_elsewhere_from'),
   },
   (t) => [
     uniqueIndex('properties_code_unique').on(t.code),

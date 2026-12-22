@@ -1159,6 +1159,29 @@ export const GLOSSARY = {
     norm: '§ 366 BGB; BGH, Urteil vom 21.03.2018, VIII ZR 84/17, Rn. 53 bis 57 (Vorauszahlung ist die unsicherere Forderung, Anrechnung auf die ältesten Rückstände). Dass die Pauschale wie die Kaltmiete zur sichereren Klasse zählt, ist eine Auslegung von Mietfuchs, denn über sie wird nie abgerechnet.',
     needed: 'Ja, sobald Sie Zahlungen im Mietkonto erfassen. Nennt der Mieter in der Überweisung einen Monat, tragen Sie ihn an der Zahlung bei „Für Monat (laut Verwendungszweck)“ ein; einen Dauerauftrag über genau die Monatsmiete wertet Mietfuchs nicht als solche Angabe. Ist die Abrechnung eines Zeitraums erteilt oder ihre Frist abgelaufen, lassen sich offene Vorauszahlungen daraus nicht mehr einzeln verlangen, nur noch der Saldo der Abrechnung; das Mietkonto zeigt sie dann gesondert. Haben Sie Zahlungen erst ab einem bestimmten Monat erfasst, beginnt das Mietkonto im Monat der ersten im Objekt erfassten Mietzahlung; frühere Monate gelten als nicht erfasst und nicht als offen, danach zählt jeder Monat. Nach derselben Reihenfolge teilt die Steuerübersicht das Zugeflossene auf die Zeilen der Anlage V auf: Mieten ohne Umlagen, Umlagen und Mieten für frühere Jahre.',
   },
+  // #1119: Häkchen am Objekt, gerechnet in server/src/rentElsewhere.ts und rentAllocation.ts.
+  rentElsewhere: {
+    topic: 'tenants',
+    title: 'Mieteinzug in einem anderen Programm',
+    short: 'Ziehen Sie die Mieten in einem anderen Programm ein, haken Sie das am Objekt an. Mietfuchs meldet dann keinen Rückstand und keine Zahlungserinnerung mehr.',
+    points: [
+      'Es gilt ab dem Monat nach der letzten erfassten Miete; früher Offenes bleibt offen.',
+      'Im Voraus Gezahltes bleibt in seinem Monat, der Rest ist nicht offen.',
+      'Ohne erfasste Miete führt Mietfuchs für das Haus kein Mietkonto.',
+      'In der Abrechnung gelten diese Vorauszahlungen laut Vertrag als gezahlt.',
+    ],
+    more: [
+      { heading: 'Abrechnung', text: 'Hat ein Mieter Vorauszahlungen nicht oder nicht ganz gezahlt, tragen Sie in der Abrechnung bei „abzüglich geleisteter Vorauszahlungen“ mit „✎ anpassen“ den gezahlten Betrag ein. Mietfuchs sieht die Zahlungen im anderen Programm nicht.' },
+      { heading: 'Steuer', text: 'Die Mieten dieser Monate fehlen in der Steuerübersicht, soweit Sie sie nicht hier erfasst haben, und sie sagt es. Rechnen Sie die eingegangenen Mieten aus dem anderen Programm dazu.' },
+      { heading: 'Rückstand aus dem anderen Programm', text: 'Einen Mietrückstand von dort tragen Sie im Mietkonto unter „Sonstige Forderungen“ mit „+ Forderung anlegen“ ein. Haben Sie die Mieten vorher hier erfasst, geht das nur für Rückstände ab dem Monat des Wechsels, denn frühere stehen schon im Mietkonto.' },
+      { heading: 'Weitere Zahlung hier erfasst', text: 'Nennt sie einen Monat ab dem Wechsel, gilt sie nur für ihn. Sonst tilgt sie zuerst ältere Rückstände, dann den Monat ihres Datums. Was übrig bleibt, zählt hier nicht als Guthaben, denn was der Mieter dort schuldet, weiß Mietfuchs nicht.' },
+      { heading: 'Wohnung verschieben', text: 'Eine Wohnung folgt der Angabe ihres Objekts. Führt dort Mietfuchs die Mieten und bisher ein anderes Programm oder umgekehrt, nennt Mietfuchs vorher, was danach offen steht.' },
+      { heading: 'Wieder zurück', text: 'Nehmen Sie das Häkchen weg, führt Mietfuchs die Mieten wieder selbst, und Monate ohne erfasste Zahlung stehen offen, bis Sie sie erfassen.' },
+    ],
+    example: 'Sie haben die Mieten bis Juni 2026 im Mietkonto erfasst und ziehen sie seither in einem anderen Programm ein. Mit dem Häkchen endet das Mietkonto mit dem Juni. Fehlen aus dem März noch 500 €, bleiben sie offen; ab Juli meldet Mietfuchs nichts mehr.',
+    norm: 'Anzusetzen sind in der Abrechnung die tatsächlich geleisteten Vorauszahlungen (BGH, Urteil vom 18.05.2011, VIII ZR 240/10, Rn. 16).',
+    needed: 'Nur wenn Sie Mieteingänge in einem anderen Programm verfolgen und Mietfuchs für Abrechnung und Unterlagen nutzen. Wer hier keine Zahlungen erfasst und auch nirgends sonst, braucht die Angabe nicht.',
+  },
   // #763: Karte „Nachzahlungen und Guthaben aus Abrechnungen“ im Mietkonto, gerechnet in server/src/settlementClaims.ts.
   // #1035, #900: sonstige Forderungen gegen den Mieter im Mietkonto.
   tenantClaim: {

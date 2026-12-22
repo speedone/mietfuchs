@@ -16,7 +16,7 @@
 // nichts zu erfassen (`fullyOffset`, unten). Gebildet bis zum Ende des Kalenderjahres, in dem der Zeitraum endet.
 import { monthSoll, rateInMonth } from '../../shared/monthRate.ts'
 import { compareText } from './apportion.ts'
-import { ledgerStartOf, recordingStart } from './rentAllocation.ts'
+import { ledgerStartOf, recordingStart, rentElsewhereOf } from './rentAllocation.ts'
 import type { SnapshotPayment, SnapshotTenancy } from './snapshot.ts'
 
 export const CARETAKER_OFFSET_PREFIX = 'hauswart:'
@@ -57,7 +57,7 @@ export function fullyOffset(t: FeeTenancy, month: string): boolean {
   return claim > 0 && caretakerFeeInMonth(t, month).offsetCents >= claim
 }
 
-export function caretakerOffsets(t: Pick<SnapshotTenancy, 'id' | 'start' | 'end' | 'caretakerFees' | 'contractDate' | 'rentDue' | 'rentDueDay' | 'baseRents' | 'prepayments' | 'flatRates' | 'heatingPrepayments' | 'parking' | 'parkingRents'>, objectPayments: readonly SnapshotPayment[], untilMonth: string, objectTenancies: readonly SnapshotTenancy[]): SnapshotPayment[] {
+export function caretakerOffsets(t: Pick<SnapshotTenancy, 'id' | 'start' | 'end' | 'caretakerFees' | 'rentElsewhereFrom' | 'contractDate' | 'rentDue' | 'rentDueDay' | 'baseRents' | 'prepayments' | 'flatRates' | 'heatingPrepayments' | 'parking' | 'parkingRents'>, objectPayments: readonly SnapshotPayment[], untilMonth: string, objectTenancies: readonly SnapshotTenancy[]): SnapshotPayment[] {
   const fees = t.caretakerFees ?? []
   if (fees.length === 0) return []
   const recorded = objectPayments.filter((p) => !p.caretakerOffset)
@@ -77,7 +77,11 @@ export function caretakerOffsets(t: Pick<SnapshotTenancy, 'id' | 'start' | 'end'
   // früheren Jahres am Dezember ab: Dort begann das Konto erst mit der Überweisung, und dieselbe Verrechnung tilgte andere
   // Monate als im Schnappschuss des späteren Jahres (Endsaldo ≠ Anfangssaldo).
   const until = first !== fromPayments && compareText(previousMonth(fromPayments), untilMonth) > 0 ? previousMonth(fromPayments) : untilMonth
-  const last = t.end !== null && compareText(t.end.slice(0, 7), until) < 0 ? t.end.slice(0, 7) : until
+  // #1119: keine Verrechnung in Monaten, die ein anderes Programm führt; die Steuer zählt sie weiter (`caretakerOffsetsForTax`).
+  const elsewhere = rentElsewhereOf(t, recorded, year, objectTenancies)
+  if (elsewhere?.from === null) return []
+  let last = t.end !== null && compareText(t.end.slice(0, 7), until) < 0 ? t.end.slice(0, 7) : until
+  if (elsewhere !== null && compareText(previousMonth(elsewhere.from), last) < 0) last = previousMonth(elsewhere.from)
   const out: SnapshotPayment[] = []
   for (let month = first; compareText(month, last) <= 0; month = nextMonth(month)) {
     const cents = caretakerFeeInMonth(t, month).offsetCents

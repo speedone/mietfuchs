@@ -5,7 +5,7 @@ import { periodKey } from '../../shared/period.ts'
 import { EMPTY_PROPERTY_FORM, inheritedFieldHint, inheritQuestion, fileNumberDigits, SPREAD_REST_LABEL, showsSpreadRest, spreadRestChange, spreadRestOptions, hasTaxHeader, headerDateText, propertyBody, propertySummary, propertyRentRows, propertyToForm, rentExtraOpen, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, STATE_OPTIONS, STATE_UNKNOWN_LABEL, stateFromSelect, stateNote, type PropertyForm } from './propertyForm'
 
 const form = (over: Partial<PropertyForm>): PropertyForm => ({
-  name: 'Haus', address: 'Weg 1', kind: 'mfh', own: false, landlordName: '', iban: '', paymentDeadlineDays: '', landlordAddress: '', landlordContact: '', cable: 'unbekannt', tightMarket: 'unbekannt', tightMarketFrom: '', tightMarketTo: '', state: '', rentCap: 'unbekannt', combine: false,
+  name: 'Haus', address: 'Weg 1', kind: 'mfh', own: false, landlordName: '', iban: '', paymentDeadlineDays: '', landlordAddress: '', landlordContact: '', cable: 'unbekannt', tightMarket: 'unbekannt', tightMarketFrom: '', tightMarketTo: '', state: '', rentCap: 'unbekannt', combine: false, rentElsewhere: false, rentElsewhereSaved: false,
   groundTaxFileNumber: '', purchaseContractOn: '', ownershipTransferOn: '', buildingApplicationOn: '', completedOn: '', taxSaved: EMPTY_PROPERTY_FORM.taxSaved, spreadRestYear: '', spreadRestSaved: '', acquisitionCost: '', acquisitionCostSaved: '', acquisitionWarn: '', acquisitionWarnSaved: '', vat: EMPTY_PROPERTY_FORM.vat, vatSaved: {}, ...over,
 })
 
@@ -353,4 +353,16 @@ test('Positionen zusammenfassen: aus dem Objekt ins Formular und zurück, die Ü
   const label = 'Abrechnung'
   expect(propertySummary(base).some((r) => r.label === label)).toBe(false)
   expect(propertySummary({ ...base, combineSameCategory: true })).toContainEqual({ label, value: 'Positionen gleicher Kostenart zusammengefasst' })
+})
+
+test('Mieteinzug in einem anderen Programm (#1119): gesendet nur bei einer Änderung, die Übersicht nennt den Monat', () => {
+  const base = { id: 'o', name: 'Haus', address: 'Weg 1', kind: 'mfh' as const, landlordName: null, iban: null, paymentDeadlineDays: null }
+  expect(propertyBody(form({}))).not.toHaveProperty('rentElsewhere')
+  expect(propertyBody({ ...form({}), rentElsewhere: true })).toMatchObject({ rentElsewhere: true })
+  const stored = propertyToForm({ ...base, rentElsewhereFrom: '2026-07' })
+  expect(stored.rentElsewhere).toBe(true)
+  expect(propertyBody(stored)).not.toHaveProperty('rentElsewhere')
+  expect(propertyBody({ ...stored, rentElsewhere: false })).toMatchObject({ rentElsewhere: false })
+  expect(propertySummary({ ...base, rentElsewhereFrom: '2026-07' })).toContainEqual({ label: 'Mieteinzug', value: 'in einem anderen Programm, ab Juli 2026' })
+  expect(propertySummary(base).some((r) => r.label === 'Mieteinzug')).toBe(false)
 })

@@ -3,6 +3,7 @@
 // zugeklappt eine Zeile mit Soll, gezahlt und Stand. Die Wahl gilt je Sitzung, Sprünge öffnen ihr Ziel.
 import { beforeEach, expect, test } from 'vitest'
 import type { RentLedgerRow, RentMonth } from './types'
+import { rowStanding } from './ledgerView'
 import { arrearsList, foldKey, foldSummary, isFolded, needsAttention, readFold, toggleAll, writeFold } from './ledgerFold'
 
 const month = (m: number, soll: number, status: RentMonth['status'] = 'paid'): RentMonth => ({
@@ -69,4 +70,14 @@ test('wer im Rückstand ist, in der Reihenfolge der Karten, mit Wohnung und Betr
   const rows = [row({ tenancyId: 'a', tenantName: 'Becker' }), row({ tenancyId: 'b', tenantName: 'Yilmaz', unitName: 'OG', arrearsCents: 25000 }), row({ tenancyId: 'c', tenantName: 'Klein', unitName: 'DG', arrearsCents: 6000 })]
   expect(arrearsList(rows).map((x) => [x.tenancyId, plain(x.label)])).toEqual([['b', 'Yilmaz (OG): 250,00 €'], ['c', 'Klein (DG): 60,00 €']])
   expect(arrearsList([row()])).toEqual([])
+})
+
+test('Mieten in einem anderen Programm (#1119, Gegenprüfung S3): das Soll zählt nur Monate des Mietkontos', () => {
+  const part = row({ rentElsewhere: { from: '2026-07', sollCents: 558000 }, paidYearCents: 558000 })
+  expect(plain(foldSummary(part, 2026))).toBe('Soll 5.580,00 € · gezahlt 5.580,00 € · Stand 31.12.2026: 0,00 €. Die Mieten ab Juli 2026 führen Sie in einem anderen Programm. Bis dahin gilt dieses Mietkonto.')
+  const all = row({ rentElsewhere: { from: null, sollCents: 1116000 }, paidYearCents: 0 })
+  expect(foldSummary(all, 2026)).toBe('Die Mieten führen Sie in einem anderen Programm.')
+  expect(needsAttention(all, '2026-11-30')).toBe(false)
+  expect(rowStanding(all, '2026-11-30').kind).toBe('elsewhere')
+  expect(rowStanding(row({ ...part, arrearsCents: 100, closingBalanceCents: -100 }), '2026-11-30').kind).toBe('arrears')
 })

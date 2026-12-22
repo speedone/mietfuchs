@@ -94,3 +94,10 @@ test('Nicht steuerbare Forderungen (#900, K6): der Hinweis steht auch unter alle
   expect(overviewView({ ...OVERVIEW, totals: SUMS({ claimsNotTaxedCents: 2000 }) }, 'ist', undefined).claimsNotTaxed).toMatch(/^Auf Forderungen gezahlt, als nicht steuerbar markiert: 20,00/)
   expect(overviewView(OVERVIEW, 'ist', undefined).claimsNotTaxed).toBeNull()
 })
+
+test('Mieten in einem anderen Programm (#1119): der Hinweis steht unter der Summe, nicht beim Soll und nicht ohne solche Mieten', () => {
+  const o = { ...OVERVIEW, totals: SUMS({ rentElsewhereCents: 240000 }) }
+  expect(overviewView(o, 'ist', undefined).rentElsewhere).toMatch(/^Einnahmen unvollständig: .*2\.400,00/)
+  expect(overviewView(o, 'soll', undefined).rentElsewhere).toBeNull()
+  expect(overviewView(OVERVIEW, 'ist', undefined).rentElsewhere).toBeNull()
+})

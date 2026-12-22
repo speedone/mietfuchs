@@ -708,6 +708,10 @@
   "text": "„Gutschrift Wasser 2026-01“ hat keinen Leistungszeitraum. Für den Vorschlag der Vorauszahlung im Rumpfzeitraum 01.01.–30.04.2026 nimmt Mietfuchs den Betrag als Kosten eines ganzen Jahres und rechnet ihn nicht hoch. Deckt die Rechnung nur einen Teil des Jahres ab, tragen Sie ihren Leistungszeitraum unter „Weitere Angaben“ ein."
  },
  {
+  "code": "prepayment.elsewhere-arrears",
+  "text": "Für u3 (W3) ist ein Mietrückstand von 500,00 € aus einem anderen Programm als Forderung eingetragen. Die Abrechnung nimmt die Vorauszahlungen für Januar bis Dezember 2025 von 2.400,00 € laut Vertrag als gezahlt an. Anzusetzen sind die tatsächlich geleisteten Vorauszahlungen (BGH VIII ZR 240/10, Rn. 16). Stecken im Rückstand Vorauszahlungen dieses Zeitraums, tragen Sie bei „abzüglich geleisteter Vorauszahlungen“ mit „✎ anpassen“ den gezahlten Betrag ein."
+ },
+ {
   "code": "prepayment.arrears",
   "text": "Von den Vorauszahlungen 2025 von u3 (W3) sind 140,00 € nicht gezahlt. Zahlungen werden nach § 366 BGB zuerst auf die Vorauszahlungen angerechnet, die ältesten zuerst. Die Abrechnung rechnet die Vorauszahlung laut Vertrag an (800,00 €); maßgeblich ist, was tatsächlich gezahlt wurde. Fehlt nur eine Buchung, tragen Sie die Zahlung im Mietkonto nach. Sonst tragen Sie bei „abzüglich geleisteter Vorauszahlungen“ mit „✎ anpassen“ 660,00 € ein. Ob die Abrechnung die gezahlten oder die vereinbarten Vorauszahlungen ansetzt, wird beim Abschließen festgelegt."
  },

@@ -876,3 +876,26 @@ test('Integrationsdurchsicht S1, Durchsicht S-b: Kaution geht der Erstattung ein
   const received: DepositEntry = { id: 'd', tenancyId: 't1', date: '2025-01-05', kind: 'received', amountCents: 3000 }
   assert.deepEqual(suggest(tx('2025-08-01', -3000), ctx({ ...claims, tenancies: [ended], depositEntries: [received] }))?.target, { type: 'deposit', kind: 'refunded' })
 })
+
+// #1119: Ab Juli führt ein anderes Programm die Mieten.
+test('Vorschlag: keine Miete, die ein anderes Programm führt; davor, Kaution und Forderung wie bisher', () => {
+  const elsewhere = (over: Partial<MatchContext> = {}) => ctx({ rentElsewhere: (_id, month) => month >= '2025-07', ...over })
+  assert.equal(suggest(tx('2025-06-03', 80000), elsewhere())?.light, 'green')
+  for (const t of [tx('2025-07-03', 80000), tx('2025-08-03', 12345), tx('2025-06-28', 80000, { purpose: 'Miete Juli 2025' })]) {
+    assert.deepEqual(suggestWithSettlement(t, elsewhere()), { suggestion: null, settlementKey: null, noSuggestion: { reason: 'rentElsewhere', tenancyIds: ['t1'] } }, t.bookingDate)
+  }
+  // Der Juni ist bezahlt: Der Eingang Ende Juni ist die Julimiete.
+  const paid = { arrearsCents: 0, uncertain: false, month: { sollCents: 80000, paidCents: 80000, overdue: false } }
+  assert.equal(suggest(tx('2025-06-28', 80000, { purpose: '' }), elsewhere({ rentAccount: () => paid })), null)
+  // Ein Rückstand von vorher wird im Juli nachgezahlt.
+  assert.equal(suggest(tx('2025-07-10', 50000), elsewhere({ rentAccount: () => ({ arrearsCents: 50000, uncertain: false, month: null }) }))?.target.type, 'newPayment')
+  const claim = suggest(tx('2025-08-03', 7000), elsewhere({ openTenantClaims: () => [{ designation: 'forderung:1', label: 'Schlüssel', openCents: 7000 }] }))
+  assert.deepEqual(claim?.target, { type: 'newPayment', kind: 'tenantClaim', designatedClaim: 'forderung:1' })
+})
+
+test('Rücklastschrift ab dem Monat nur, wenn die zurückgegebene Miete hier erfasst ist (#1119, Gegenprüfung S4)', () => {
+  const back = tx('2025-07-08', -80000, { reversal: true })
+  const elsewhere = (payments: Payment[]) => ctx({ payments, rentElsewhere: (_id, month) => month >= '2025-07' })
+  assert.equal(suggest(back, elsewhere([])), null)
+  assert.equal(suggest(back, elsewhere([payment('p', '2025-06-03', 80000)]))?.reason, 'Rücklastschrift einer Miete')
+})
