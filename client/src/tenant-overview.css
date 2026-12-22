@@ -1,69 +1,19 @@
-/* Die Übersicht „Ergebnis je Mieter“ zum Ausdrucken (#773). Eigene Datei in der Schicht `components` (wie reading-sheet.css),
-   weil index.css nur noch kleiner wird (Wächter S20). Das Blatt hängt am Ende von body und erscheint nur im Druck; die
-   Oberfläche bleibt dann weg. A4 hoch mit dem Seitenrand von 12 mm aus letter.css; die Breite hält print-width-check.mjs. */
-.tenant-overview-print { display: none; }
+/* Die Berichte der Seite „Berichte“ (#773, #1144): was am Bildschirm eigene Formen braucht, und die Blätter für den Druck. Eigene
+   Datei in der Schicht `components` (wie reading-sheet.css), weil index.css nur noch kleiner wird (Wächter S20). Ein Blatt hängt
+   am Ende von body und erscheint nur im Druck; die Oberfläche bleibt dann weg. Berichte an der gemeinsamen Leiste drucken über
+   `print-list` (unten), die übrigen haben ihr eigenes Blatt. Die Breite hält print-width-check.mjs. */
 .overview-part h3 { margin: var(--space-4) 0 var(--space-1); }
 .overview-sums { display: grid; gap: var(--space-1); margin: var(--space-4) 0 0; }
 .overview-sums-block { display: grid; gap: var(--space-1); margin-bottom: var(--space-3); }
 .overview-sum-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); border-top: 1px solid var(--line); padding-top: var(--space-1); }
 .overview-sums dt, .overview-sums dd { margin: 0; }
-@media print {
-  body.print-tenant-overview > #root, body.print-tenant-overview dialog { display: none !important; }
-  body.print-tenant-overview .tenant-overview-print { display: block; font-size: 10pt; color: var(--text); }
-  .tenant-overview-print h2 { font-size: 14pt; margin: 0 0 var(--space-1); }
-  .tenant-overview-print h3 { font-size: 11pt; margin: var(--space-4) 0 var(--space-1); color: var(--text); break-after: avoid; }
-  .tenant-overview-print .overview-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-3); }
-  .tenant-overview-print .overview-head > div { display: flex; gap: var(--space-1); }
-  .tenant-overview-print .overview-head dt { font-weight: var(--weight-strong); }
-  .tenant-overview-print .overview-head dt::after { content: ':'; }
-  .tenant-overview-print .overview-head dd { margin: 0; }
-  .tenant-overview-print table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-  .tenant-overview-print th:nth-child(1) { width: 19%; }
-  .tenant-overview-print th:nth-child(2) { width: 13%; }
-  .tenant-overview-print th:nth-child(3), .tenant-overview-print th:nth-child(4) { width: 14%; }
-  .tenant-overview-print th:nth-child(5) { width: 17%; }
-  .tenant-overview-print th:nth-child(6) { width: 23%; }
-  /* #791: Die Spalten sind fest (table-layout: fixed), ein langes Wort verschiebt hier keine Spalte; ohne Umbruch ragte ein
-     langer Objektname in „Zwischensumme …“ in die nächste Spalte. */
-  .tenant-overview-print td.num, .tenant-overview-print td:first-child { overflow-wrap: anywhere; }
-  .tenant-overview-print th, .tenant-overview-print td { border: 1px solid var(--text); padding: 1mm 1.5mm; text-align: left; vertical-align: top; }
-  .tenant-overview-print th.num, .tenant-overview-print td.num { text-align: right; }
-  .tenant-overview-print th { font-weight: var(--weight-strong); background: none; color: var(--text); }
-  .tenant-overview-print tr { break-inside: avoid; page-break-inside: avoid; }
-  .tenant-overview-print thead { display: table-header-group; }
-  .tenant-overview-print .cell-sub { font-weight: var(--weight-normal); }
-  .tenant-overview-print .overview-sums { margin-top: var(--space-3); break-inside: avoid; }
-  /* Überschrift, Zeitraum und Sätze eines Objekts bleiben bei der ersten Zeile seiner Tabelle, kein Kopf allein am Seitenfuß (#773). */
-  .tenant-overview-print .overview-part > :is(h3, p) { break-after: avoid; }
-  .tenant-overview-print .overview-part { break-inside: auto; }
-}
 
-/* Müllmeldung (#964, WasteReport.tsx): dasselbe Muster, eigenes Blatt `print-waste-report`, A4 quer (`WASTE_PRINT_CSS`).
-   Am Bildschirm stehen Kopf eines Eingangs und Summen hervorgehoben; zwölf Monatsspalten rollen seitlich (`sticky-first`). */
-.waste-report-print { display: none; }
+/* Müllmeldung (#964, WasteReport.tsx): Am Bildschirm stehen Kopf eines Eingangs und Summen hervorgehoben; zwölf Monatsspalten rollen seitlich (`sticky-first`). */
 .waste-report-table .waste-group-head th { text-align: left; padding-top: var(--space-3); }
 .waste-report-table .waste-sum th, .waste-report-table .waste-sum td { font-weight: var(--weight-strong); }
 .waste-report-table .waste-note td { color: var(--muted); }
-@media print {
-  body.print-waste-report > #root, body.print-waste-report dialog { display: none !important; }
-  body.print-waste-report .waste-report-print { display: block; font-size: 9pt; color: var(--text); }
-  .waste-report-print h2 { font-size: 14pt; margin: 0 0 var(--space-1); }
-  .waste-report-print .overview-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-3); }
-  .waste-report-print .overview-head > div { display: flex; gap: var(--space-1); }
-  .waste-report-print .overview-head dt { font-weight: var(--weight-strong); }
-  .waste-report-print .overview-head dt::after { content: ':'; }
-  .waste-report-print .overview-head dd { margin: 0; }
-  .waste-report-print table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-  .waste-report-print th:first-child { width: 16%; }
-  .waste-report-print th, .waste-report-print td { border: 1px solid var(--text); padding: 0.8mm 1mm; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-  .waste-report-print th.num, .waste-report-print td.num { text-align: right; }
-  .waste-report-print th { background: none; color: var(--text); }
-  .waste-report-print tr { break-inside: avoid; page-break-inside: avoid; }
-  .waste-report-print thead { display: table-header-group; }
-  .waste-report-print tbody { break-inside: avoid; }
-}
 
-/* Überschuss je Objekt über die Jahre (#1100, SurplusYearsReport.tsx): dasselbe Muster, eigenes Blatt `print-surplus`,
+/* Überschuss je Objekt über die Jahre (#1100, SurplusYearsReport.tsx): eigenes Blatt `print-surplus`,
    A4 hoch. Fünf Spalten, das Jahr schmal; ein Hinweis unter dem Jahr bricht um. */
 .surplus-print { display: none; }
 @media print {
@@ -138,30 +88,8 @@
   .rent-history-print .rent-history-spread th, .rent-history-print .rent-history-spread td { color: var(--text); }
 }
 
-/* Leerstand und Mietausfall (#1108, VacancyReport.tsx): Zimmer eingerückt unter ihrer Wohnung; Druck als eigenes Blatt
-   `print-vacancy`, A4 hoch, fünf Spalten, Zeiträume und Hinweise brechen um. */
+/* Leerstand und Mietausfall (#1108, VacancyReport.tsx): Zimmer eingerückt unter ihrer Wohnung. */
 .vacancy-room { padding-left: var(--space-4); }
-.vacancy-print { display: none; }
-@media print {
-  body.print-vacancy > #root, body.print-vacancy dialog { display: none !important; }
-  body.print-vacancy .vacancy-print { display: block; font-size: 10pt; color: var(--text); }
-  .vacancy-print h2 { font-size: 14pt; margin: 0 0 var(--space-1); }
-  .vacancy-print h3 { font-size: 11pt; margin: var(--space-3) 0 var(--space-1); }
-  .vacancy-print .overview-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-3); }
-  .vacancy-print .overview-head > div { display: flex; gap: var(--space-1); }
-  .vacancy-print .overview-head dt { font-weight: var(--weight-strong); }
-  .vacancy-print .overview-head dt::after { content: ':'; }
-  .vacancy-print .overview-head dd { margin: 0; }
-  .vacancy-print caption { display: none; }
-  .vacancy-print table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-  .vacancy-print th, .vacancy-print td { border: 1px solid var(--text); padding: 1mm 1.5mm; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-  .vacancy-print th.num, .vacancy-print td.num { text-align: right; }
-  .vacancy-print th { font-weight: var(--weight-strong); background: none; color: var(--text); }
-  .vacancy-print tbody th { font-weight: var(--weight-normal); }
-  .vacancy-print .cell-sub { font-weight: var(--weight-normal); }
-  .vacancy-print tr { break-inside: avoid; page-break-inside: avoid; }
-  .vacancy-print thead { display: table-header-group; }
-}
 
 /* Ergebnisse der Abrechnungen über die Jahre (#1109, ResultHistoryReport.tsx): dasselbe Muster, eigenes Blatt
    `print-result-history`, A4 quer (`RESULT_HISTORY_PRINT_CSS`). Oben je Zeitraum Summen und Deckung, darunter je Mieter
@@ -233,6 +161,7 @@
   .list-print th, .list-print td { border: 1px solid var(--text); padding: 1mm 1.5mm; font-size: inherit; text-align: left; vertical-align: top; }
   .list-print th.num, .list-print td.num { text-align: right; }
   .list-print td.num { white-space: nowrap; }
+  .list-print td.num.wraps { white-space: normal; }
   .list-print th { background: none; color: var(--text); }
   .list-print tr { break-inside: avoid; page-break-inside: avoid; }
   .list-print thead { display: table-header-group; }

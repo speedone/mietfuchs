@@ -1,0 +1,2569 @@
+{
+ "overview": [
+  {
+   "overview": {
+    "scope": "property",
+    "year": 2025,
+    "parts": [
+     {
+      "propertyId": "p1",
+      "propertyName": "=Haus; \"Eins\"",
+      "period": {
+       "key": "2025-01",
+       "from": "2025-01-01",
+       "to": "2025-12-31",
+       "label": "2025"
+      },
+      "state": {
+       "kind": "sent",
+       "closedAt": "2026-03-01T10:00:00.000Z",
+       "sentAt": "2026-03-05"
+      },
+      "rows": [
+       {
+        "settled": true,
+        "kind": "operating",
+        "tenancyId": "a",
+        "tenantName": "Erika; Muster",
+        "unitName": "EG",
+        "plantName": null,
+        "caveat": null,
+        "periodLabel": "2025",
+        "periodFrom": "2025-01-01",
+        "periodTo": "2025-12-31",
+        "state": {
+         "kind": "sent",
+         "closedAt": "2026-03-01T10:00:00.000Z",
+         "sentAt": "2026-03-05"
+        },
+        "costsCents": 60000,
+        "prepaymentCents": 48000,
+        "balanceCents": -12000,
+        "prepaymentScope": "all",
+        "adjustment": "announced",
+        "ended": false,
+        "beforeMonthlyCents": 4000,
+        "beforeMissing": false,
+        "newMonthlyCents": 6500,
+        "changeMonthlyCents": 2500,
+        "fromMonth": "2026-05",
+        "heatingBeforeCents": 1000,
+        "heatingNewCents": 2000,
+        "heatingLabel": "Heizung",
+        "tenantNumber": "4711"
+       },
+       {
+        "settled": true,
+        "kind": "heating",
+        "tenancyId": "a",
+        "tenantName": "Erika; Muster",
+        "unitName": "EG",
+        "plantName": "Gas",
+        "caveat": null,
+        "periodLabel": "2024/2025",
+        "periodFrom": "2025-01-01",
+        "periodTo": "2025-12-31",
+        "state": {
+         "kind": "closed",
+         "closedAt": "2026-03-01T10:00:00.000Z"
+        },
+        "costsCents": 60000,
+        "prepaymentCents": 48000,
+        "balanceCents": 4500,
+        "prepaymentScope": "heating",
+        "adjustment": "noLetter",
+        "ended": false,
+        "beforeMonthlyCents": null,
+        "beforeMissing": false,
+        "newMonthlyCents": null,
+        "changeMonthlyCents": null,
+        "fromMonth": null,
+        "heatingBeforeCents": null,
+        "heatingNewCents": null,
+        "heatingLabel": null
+       },
+       {
+        "settled": true,
+        "kind": "operating",
+        "tenancyId": "b",
+        "tenantName": "=Formel",
+        "unitName": "EG",
+        "plantName": null,
+        "caveat": null,
+        "periodLabel": "2025",
+        "periodFrom": "2025-01-01",
+        "periodTo": "2025-12-31",
+        "state": {
+         "kind": "draft"
+        },
+        "costsCents": 48000,
+        "prepaymentCents": 48000,
+        "balanceCents": 0,
+        "prepaymentScope": "all",
+        "adjustment": "none",
+        "ended": false,
+        "beforeMonthlyCents": null,
+        "beforeMissing": false,
+        "newMonthlyCents": null,
+        "changeMonthlyCents": null,
+        "fromMonth": null,
+        "heatingBeforeCents": null,
+        "heatingNewCents": null,
+        "heatingLabel": null,
+        "withheld": "raiseBelow"
+       },
+       {
+        "settled": true,
+        "kind": "operating",
+        "tenancyId": "c",
+        "tenantName": "Offene Olga",
+        "unitName": "OG; links",
+        "plantName": null,
+        "caveat": "running",
+        "periodLabel": "2025",
+        "periodFrom": "2025-01-01",
+        "periodTo": "2025-12-31",
+        "state": {
+         "kind": "draft"
+        },
+        "costsCents": 0,
+        "prepaymentCents": 48000,
+        "balanceCents": 48000,
+        "prepaymentScope": "all",
+        "adjustment": "none",
+        "ended": false,
+        "beforeMonthlyCents": null,
+        "beforeMissing": false,
+        "newMonthlyCents": null,
+        "changeMonthlyCents": null,
+        "fromMonth": null,
+        "heatingBeforeCents": null,
+        "heatingNewCents": null,
+        "heatingLabel": null
+       },
+       {
+        "settled": true,
+        "kind": "operating",
+        "tenancyId": "d",
+        "tenantName": "Ohne Kosten",
+        "unitName": "Zimmer 1",
+        "plantName": null,
+        "caveat": "noCosts",
+        "periodLabel": "2025",
+        "periodFrom": "2025-01-01",
+        "periodTo": "2025-12-31",
+        "state": {
+         "kind": "draft"
+        },
+        "costsCents": 0,
+        "prepaymentCents": 48000,
+        "balanceCents": 48000,
+        "prepaymentScope": "all",
+        "adjustment": "none",
+        "ended": false,
+        "beforeMonthlyCents": null,
+        "beforeMissing": false,
+        "newMonthlyCents": null,
+        "changeMonthlyCents": null,
+        "fromMonth": null,
+        "heatingBeforeCents": null,
+        "heatingNewCents": null,
+        "heatingLabel": null
+       },
+       {
+        "settled": true,
+        "kind": "operating",
+        "tenancyId": "e",
+        "tenantName": "Laden GmbH",
+        "unitName": "Garage",
+        "plantName": null,
+        "caveat": null,
+        "periodLabel": "2025",
+        "periodFrom": "2025-01-01",
+        "periodTo": "2025-12-31",
+        "state": {
+         "kind": "draft"
+        },
+        "costsCents": 60000,
+        "prepaymentCents": 48000,
+        "balanceCents": 8000,
+        "prepaymentScope": "all",
+        "adjustment": "none",
+        "ended": true,
+        "beforeMonthlyCents": null,
+        "beforeMissing": false,
+        "newMonthlyCents": null,
+        "changeMonthlyCents": null,
+        "fromMonth": null,
+        "heatingBeforeCents": null,
+        "heatingNewCents": null,
+        "heatingLabel": null,
+        "vat": {
+         "netCents": 50000,
+         "exemptCents": 0,
+         "outputVatCents": 9500,
+         "prepaymentNetCents": 40000,
+         "prepaymentVatCents": 7600,
+         "balanceNetCents": 6723,
+         "balanceVatCents": 1277,
+         "invoiceNumber": "R-1",
+         "eInvoice": true
+        }
+       },
+       {
+        "settled": true,
+        "kind": "operating",
+        "tenancyId": "f",
+        "tenantName": "Unverteilt",
+        "unitName": "OG; links",
+        "plantName": null,
+        "caveat": "undistributed",
+        "periodLabel": "2025",
+        "periodFrom": "2025-01-01",
+        "periodTo": "2025-12-31",
+        "state": {
+         "kind": "draft"
+        },
+        "costsCents": 60000,
+        "prepaymentCents": 48000,
+        "balanceCents": 48000,
+        "prepaymentScope": "all",
+        "adjustment": "none",
+        "ended": false,
+        "beforeMonthlyCents": null,
+        "beforeMissing": false,
+        "newMonthlyCents": null,
+        "changeMonthlyCents": null,
+        "fromMonth": null,
+        "heatingBeforeCents": null,
+        "heatingNewCents": null,
+        "heatingLabel": null
+       },
+       {
+        "settled": false,
+        "tenancyId": "w",
+        "tenantName": "Pauschal Paula",
+        "unitName": "WG",
+        "reasonCode": "Pauschale",
+        "reason": "Nebenkosten als Pauschale"
+       }
+      ],
+      "sums": {
+       "operating": {
+        "count": 3,
+        "costsCents": 168000,
+        "prepaymentCents": 144000,
+        "creditCents": 8000,
+        "backPaymentCents": 12000,
+        "balanceCents": -4000
+       },
+       "heating": {
+        "count": 1,
+        "costsCents": 60000,
+        "prepaymentCents": 48000,
+        "creditCents": 4500,
+        "backPaymentCents": 0,
+        "balanceCents": 4500
+       },
+       "total": {
+        "count": 4,
+        "costsCents": 228000,
+        "prepaymentCents": 192000,
+        "creditCents": 12500,
+        "backPaymentCents": 12000,
+        "balanceCents": 500
+       }
+      },
+      "problems": [
+       "Heizkostenabrechnung „Gas“: kaputt; neu"
+      ],
+      "deviation": "Die heutige Rechnung ergäbe andere Beträge."
+     }
+    ],
+    "sums": {
+     "operating": {
+      "count": 3,
+      "costsCents": 168000,
+      "prepaymentCents": 144000,
+      "creditCents": 8000,
+      "backPaymentCents": 12000,
+      "balanceCents": -4000
+     },
+     "heating": {
+      "count": 1,
+      "costsCents": 60000,
+      "prepaymentCents": 48000,
+      "creditCents": 4500,
+      "backPaymentCents": 0,
+      "balanceCents": 4500
+     },
+     "total": {
+      "count": 4,
+      "costsCents": 228000,
+      "prepaymentCents": 192000,
+      "creditCents": 12500,
+      "backPaymentCents": 12000,
+      "balanceCents": 500
+     }
+    }
+   },
+   "numbers": [
+    [
+     "b",
+     "N-2"
+    ],
+    [
+     "a",
+     "N-1"
+    ]
+   ],
+   "csv": "﻿Objekt;Objekt-Kennung;Mietverhältnis-Kennung;Mieter;Wohnung;Abrechnung;Abrechnungszeitraum;Zeitraum von;Zeitraum bis;Stand;abgeschlossen am;versendet am;Kosten (EUR);Vorauszahlungen (EUR);Ergebnis (EUR);Guthaben (EUR);Nachzahlung (EUR);Anpassung;Vorauszahlung umfasst;Vorauszahlung bisher je Monat (EUR);Vorauszahlung neu je Monat (EUR);Änderung je Monat (EUR);neu ab;davon Heizung bisher je Monat (EUR);davon Heizung neu je Monat (EUR);Bezeichnung des Heizteils;Hinweis;Kosten netto (EUR);steuerfrei (EUR);Umsatzsteuer auf Kosten (EUR);Vorauszahlungen netto (EUR);Umsatzsteuer auf Vorauszahlungen (EUR);Ergebnis netto (EUR);Umsatzsteuer im Ergebnis (EUR);Rechnungsnummer;E-Rechnung;Mieternummer\r\n\"'=Haus; \"\"Eins\"\"\";p1;a;\"Erika; Muster\";EG;Betriebskosten;2025;01.01.2025;31.12.2025;versendet;01.03.2026;05.03.2026;600,00;480,00;-120,00;0,00;120,00;angekündigt;alle Nebenkosten;40,00;65,00;25,00;01.05.2026;10,00;20,00;Heizung;;;;;;;;;;;4711\r\n\"'=Haus; \"\"Eins\"\"\";p1;a;\"Erika; Muster\";EG;Heizkosten;2024/2025;01.01.2025;31.12.2025;abgeschlossen;01.03.2026;;600,00;480,00;45,00;45,00;0,00;kein Anschreiben;Heizung;;;;;;;;Heizanlage Gas;;;;;;;;;;\r\n\"'=Haus; \"\"Eins\"\"\";p1;b;'=Formel;EG;Betriebskosten;2025;01.01.2025;31.12.2025;Entwurf;;;480,00;480,00;0,00;0,00;0,00;keine;alle Nebenkosten;;;;;;;;Brief kündigt keine Anpassung an: unter der Schwelle der Vorlage;;;;;;;;;;N-2\r\n\"'=Haus; \"\"Eins\"\"\";p1;c;Offene Olga;\"OG; links\";Betriebskosten;2025;01.01.2025;31.12.2025;Entwurf;;;;;;;;;alle Nebenkosten;;;;;;;;Zeitraum läuft noch, noch kein Ergebnis;;;;;;;;;;\r\n\"'=Haus; \"\"Eins\"\"\";p1;d;Ohne Kosten;Zimmer 1;Betriebskosten;2025;01.01.2025;31.12.2025;Entwurf;;;;;;;;;alle Nebenkosten;;;;;;;;noch keine Kosten erfasst, noch kein Ergebnis;;;;;;;;;;\r\n\"'=Haus; \"\"Eins\"\"\";p1;e;Laden GmbH;Garage;Betriebskosten;2025;01.01.2025;31.12.2025;Entwurf;;;600,00;480,00;80,00;80,00;0,00;keine;alle Nebenkosten;;;;;;;;Mieter ausgezogen, keine Anpassung angekündigt;500,00;0,00;95,00;400,00;76,00;67,23;12,77;R-1;ja;\r\n\"'=Haus; \"\"Eins\"\"\";p1;f;Unverteilt;\"OG; links\";Betriebskosten;2025;01.01.2025;31.12.2025;Entwurf;;;;;;;;;alle Nebenkosten;;;;;;;;unvollständig: Kosten noch nicht verteilt, noch kein Ergebnis;;;;;;;;;;\r\n\"'=Haus; \"\"Eins\"\"\";p1;w;Pauschal Paula;WG;Pauschale;2025;01.01.2025;31.12.2025;versendet;01.03.2026;05.03.2026;;;;;;;;;;;;;;;ohne Abrechnung: Nebenkosten als Pauschale;;;;;;;;;;\r\n\"'=Haus; \"\"Eins\"\"\";p1;;;;;;;;;;;;;;;;;;;;;;;;;\"Heizkostenabrechnung „Gas“: kaputt; neu\";;;;;;;;;;\r\n",
+   "credit": {
+    "operating": {
+     "count": 1,
+     "costsCents": 60000,
+     "prepaymentCents": 48000,
+     "creditCents": 8000,
+     "backPaymentCents": 0,
+     "balanceCents": 8000
+    },
+    "heating": {
+     "count": 1,
+     "costsCents": 60000,
+     "prepaymentCents": 48000,
+     "creditCents": 4500,
+     "backPaymentCents": 0,
+     "balanceCents": 4500
+    },
+    "total": {
+     "count": 2,
+     "costsCents": 120000,
+     "prepaymentCents": 96000,
+     "creditCents": 12500,
+     "backPaymentCents": 0,
+     "balanceCents": 12500
+    }
+   },
+   "backPayment": {
+    "operating": {
+     "count": 1,
+     "costsCents": 60000,
+     "prepaymentCents": 48000,
+     "creditCents": 0,
+     "backPaymentCents": 12000,
+     "balanceCents": -12000
+    },
+    "heating": {
+     "count": 0,
+     "costsCents": 0,
+     "prepaymentCents": 0,
+     "creditCents": 0,
+     "backPaymentCents": 0,
+     "balanceCents": 0
+    },
+    "total": {
+     "count": 1,
+     "costsCents": 60000,
+     "prepaymentCents": 48000,
+     "creditCents": 0,
+     "backPaymentCents": 12000,
+     "balanceCents": -12000
+    }
+   },
+   "filename": "ergebnis-je-mieter-Haus-Eins-2025.csv"
+  },
+  {
+   "overview": {
+    "scope": "property",
+    "year": 2025,
+    "parts": [
+     {
+      "propertyId": "p1",
+      "propertyName": "",
+      "period": {
+       "key": "2025-05",
+       "from": "2025-05-01",
+       "to": "2026-04-30",
+       "label": "2025/2026"
+      },
+      "state": {
+       "kind": "draft"
+      },
+      "rows": [
+       {
+        "settled": true,
+        "kind": "operating",
+        "tenancyId": "b",
+        "tenantName": "=Formel",
+        "unitName": "EG",
+        "plantName": null,
+        "caveat": null,
+        "periodLabel": "2025",
+        "periodFrom": "2025-01-01",
+        "periodTo": "2025-12-31",
+        "state": {
+         "kind": "draft"
+        },
+        "costsCents": 48000,
+        "prepaymentCents": 48000,
+        "balanceCents": 0,
+        "prepaymentScope": "all",
+        "adjustment": "none",
+        "ended": false,
+        "beforeMonthlyCents": null,
+        "beforeMissing": false,
+        "newMonthlyCents": null,
+        "changeMonthlyCents": null,
+        "fromMonth": null,
+        "heatingBeforeCents": null,
+        "heatingNewCents": null,
+        "heatingLabel": null,
+        "withheld": "raiseBelow"
+       },
+       {
+        "settled": true,
+        "kind": "operating",
+        "tenancyId": "c",
+        "tenantName": "Offene Olga",
+        "unitName": "OG; links",
+        "plantName": null,
+        "caveat": "running",
+        "periodLabel": "2025",
+        "periodFrom": "2025-01-01",
+        "periodTo": "2025-12-31",
+        "state": {
+         "kind": "draft"
+        },
+        "costsCents": 0,
+        "prepaymentCents": 48000,
+        "balanceCents": 48000,
+        "prepaymentScope": "all",
+        "adjustment": "none",
+        "ended": false,
+        "beforeMonthlyCents": null,
+        "beforeMissing": false,
+        "newMonthlyCents": null,
+        "changeMonthlyCents": null,
+        "fromMonth": null,
+        "heatingBeforeCents": null,
+        "heatingNewCents": null,
+        "heatingLabel": null
+       },
+       {
+        "settled": true,
+        "kind": "operating",
+        "tenancyId": "d",
+        "tenantName": "Ohne Kosten",
+        "unitName": "Zimmer 1",
+        "plantName": null,
+        "caveat": "noCosts",
+        "periodLabel": "2025",
+        "periodFrom": "2025-01-01",
+        "periodTo": "2025-12-31",
+        "state": {
+         "kind": "draft"
+        },
+        "costsCents": 0,
+        "prepaymentCents": 48000,
+        "balanceCents": 48000,
+        "prepaymentScope": "all",
+        "adjustment": "none",
+        "ended": false,
+        "beforeMonthlyCents": null,
+        "beforeMissing": false,
+        "newMonthlyCents": null,
+        "changeMonthlyCents": null,
+        "fromMonth": null,
+        "heatingBeforeCents": null,
+        "heatingNewCents": null,
+        "heatingLabel": null
+       }
+      ],
+      "sums": {
+       "operating": {
+        "count": 1,
+        "costsCents": 48000,
+        "prepaymentCents": 48000,
+        "creditCents": 0,
+        "backPaymentCents": 0,
+        "balanceCents": 0
+       },
+       "heating": {
+        "count": 0,
+        "costsCents": 0,
+        "prepaymentCents": 0,
+        "creditCents": 0,
+        "backPaymentCents": 0,
+        "balanceCents": 0
+       },
+       "total": {
+        "count": 1,
+        "costsCents": 48000,
+        "prepaymentCents": 48000,
+        "creditCents": 0,
+        "backPaymentCents": 0,
+        "balanceCents": 0
+       }
+      },
+      "problems": [],
+      "deviation": null
+     }
+    ],
+    "sums": {
+     "operating": {
+      "count": 1,
+      "costsCents": 48000,
+      "prepaymentCents": 48000,
+      "creditCents": 0,
+      "backPaymentCents": 0,
+      "balanceCents": 0
+     },
+     "heating": {
+      "count": 0,
+      "costsCents": 0,
+      "prepaymentCents": 0,
+      "creditCents": 0,
+      "backPaymentCents": 0,
+      "balanceCents": 0
+     },
+     "total": {
+      "count": 1,
+      "costsCents": 48000,
+      "prepaymentCents": 48000,
+      "creditCents": 0,
+      "backPaymentCents": 0,
+      "balanceCents": 0
+     }
+    }
+   },
+   "numbers": [],
+   "csv": "﻿Objekt;Objekt-Kennung;Mietverhältnis-Kennung;Mieter;Wohnung;Abrechnung;Abrechnungszeitraum;Zeitraum von;Zeitraum bis;Stand;abgeschlossen am;versendet am;Kosten (EUR);Vorauszahlungen (EUR);Ergebnis (EUR);Guthaben (EUR);Nachzahlung (EUR);Anpassung;Vorauszahlung umfasst;Vorauszahlung bisher je Monat (EUR);Vorauszahlung neu je Monat (EUR);Änderung je Monat (EUR);neu ab;davon Heizung bisher je Monat (EUR);davon Heizung neu je Monat (EUR);Bezeichnung des Heizteils;Hinweis;Kosten netto (EUR);steuerfrei (EUR);Umsatzsteuer auf Kosten (EUR);Vorauszahlungen netto (EUR);Umsatzsteuer auf Vorauszahlungen (EUR);Ergebnis netto (EUR);Umsatzsteuer im Ergebnis (EUR);Rechnungsnummer;E-Rechnung\r\n;p1;b;'=Formel;EG;Betriebskosten;2025;01.01.2025;31.12.2025;Entwurf;;;480,00;480,00;0,00;0,00;0,00;keine;alle Nebenkosten;;;;;;;;Brief kündigt keine Anpassung an: unter der Schwelle der Vorlage;;;;;;;;;\r\n;p1;c;Offene Olga;\"OG; links\";Betriebskosten;2025;01.01.2025;31.12.2025;Entwurf;;;;;;;;;alle Nebenkosten;;;;;;;;Zeitraum läuft noch, noch kein Ergebnis;;;;;;;;;\r\n;p1;d;Ohne Kosten;Zimmer 1;Betriebskosten;2025;01.01.2025;31.12.2025;Entwurf;;;;;;;;;alle Nebenkosten;;;;;;;;noch keine Kosten erfasst, noch kein Ergebnis;;;;;;;;;\r\n",
+   "credit": {
+    "operating": {
+     "count": 0,
+     "costsCents": 0,
+     "prepaymentCents": 0,
+     "creditCents": 0,
+     "backPaymentCents": 0,
+     "balanceCents": 0
+    },
+    "heating": {
+     "count": 0,
+     "costsCents": 0,
+     "prepaymentCents": 0,
+     "creditCents": 0,
+     "backPaymentCents": 0,
+     "balanceCents": 0
+    },
+    "total": {
+     "count": 0,
+     "costsCents": 0,
+     "prepaymentCents": 0,
+     "creditCents": 0,
+     "backPaymentCents": 0,
+     "balanceCents": 0
+    }
+   },
+   "backPayment": {
+    "operating": {
+     "count": 0,
+     "costsCents": 0,
+     "prepaymentCents": 0,
+     "creditCents": 0,
+     "backPaymentCents": 0,
+     "balanceCents": 0
+    },
+    "heating": {
+     "count": 0,
+     "costsCents": 0,
+     "prepaymentCents": 0,
+     "creditCents": 0,
+     "backPaymentCents": 0,
+     "balanceCents": 0
+    },
+    "total": {
+     "count": 0,
+     "costsCents": 0,
+     "prepaymentCents": 0,
+     "creditCents": 0,
+     "backPaymentCents": 0,
+     "balanceCents": 0
+    }
+   },
+   "filename": "ergebnis-je-mieter-objekt-2025-2026.csv"
+  },
+  {
+   "overview": {
+    "scope": "all",
+    "year": 2025,
+    "parts": [
+     {
+      "propertyId": "p1",
+      "propertyName": "Haus Eins",
+      "period": {
+       "key": "2025-01",
+       "from": "2025-01-01",
+       "to": "2025-12-31",
+       "label": "2025"
+      },
+      "state": {
+       "kind": "sent",
+       "closedAt": "2026-03-01T10:00:00.000Z",
+       "sentAt": "2026-03-05"
+      },
+      "rows": [
+       {
+        "settled": true,
+        "kind": "operating",
+        "tenancyId": "a",
+        "tenantName": "Erika; Muster",
+        "unitName": "EG",
+        "plantName": null,
+        "caveat": null,
+        "periodLabel": "2025",
+        "periodFrom": "2025-01-01",
+        "periodTo": "2025-12-31",
+        "state": {
+         "kind": "sent",
+         "closedAt": "2026-03-01T10:00:00.000Z",
+         "sentAt": "2026-03-05"
+        },
+        "costsCents": 60000,
+        "prepaymentCents": 48000,
+        "balanceCents": -12000,
+        "prepaymentScope": "all",
+        "adjustment": "announced",
+        "ended": false,
+        "beforeMonthlyCents": 4000,
+        "beforeMissing": false,
+        "newMonthlyCents": 6500,
+        "changeMonthlyCents": 2500,
+        "fromMonth": "2026-05",
+        "heatingBeforeCents": 1000,
+        "heatingNewCents": 2000,
+        "heatingLabel": "Heizung",
+        "tenantNumber": "4711"
+       },
+       {
+        "settled": true,
+        "kind": "heating",
+        "tenancyId": "a",
+        "tenantName": "Erika; Muster",
+        "unitName": "EG",
+        "plantName": "Gas",
+        "caveat": null,
+        "periodLabel": "2024/2025",
+        "periodFrom": "2025-01-01",
+        "periodTo": "2025-12-31",
+        "state": {
+         "kind": "closed",
+         "closedAt": "2026-03-01T10:00:00.000Z"
+        },
+        "costsCents": 60000,
+        "prepaymentCents": 48000,
+        "balanceCents": 4500,
+        "prepaymentScope": "heating",
+        "adjustment": "noLetter",
+        "ended": false,
+        "beforeMonthlyCents": null,
+        "beforeMissing": false,
+        "newMonthlyCents": null,
+        "changeMonthlyCents": null,
+        "fromMonth": null,
+        "heatingBeforeCents": null,
+        "heatingNewCents": null,
+        "heatingLabel": null
+       },
+       {
+        "settled": true,
+        "kind": "operating",
+        "tenancyId": "b",
+        "tenantName": "=Formel",
+        "unitName": "EG",
+        "plantName": null,
+        "caveat": null,
+        "periodLabel": "2025",
+        "periodFrom": "2025-01-01",
+        "periodTo": "2025-12-31",
+        "state": {
+         "kind": "draft"
+        },
+        "costsCents": 48000,
+        "prepaymentCents": 48000,
+        "balanceCents": 0,
+        "prepaymentScope": "all",
+        "adjustment": "none",
+        "ended": false,
+        "beforeMonthlyCents": null,
+        "beforeMissing": false,
+        "newMonthlyCents": null,
+        "changeMonthlyCents": null,
+        "fromMonth": null,
+        "heatingBeforeCents": null,
+        "heatingNewCents": null,
+        "heatingLabel": null,
+        "withheld": "raiseBelow"
+       },
+       {
+        "settled": true,
+        "kind": "operating",
+        "tenancyId": "c",
+        "tenantName": "Offene Olga",
+        "unitName": "OG; links",
+        "plantName": null,
+        "caveat": "running",
+        "periodLabel": "2025",
+        "periodFrom": "2025-01-01",
+        "periodTo": "2025-12-31",
+        "state": {
+         "kind": "draft"
+        },
+        "costsCents": 0,
+        "prepaymentCents": 48000,
+        "balanceCents": 48000,
+        "prepaymentScope": "all",
+        "adjustment": "none",
+        "ended": false,
+        "beforeMonthlyCents": null,
+        "beforeMissing": false,
+        "newMonthlyCents": null,
+        "changeMonthlyCents": null,
+        "fromMonth": null,
+        "heatingBeforeCents": null,
+        "heatingNewCents": null,
+        "heatingLabel": null
+       },
+       {
+        "settled": true,
+        "kind": "operating",
+        "tenancyId": "d",
+        "tenantName": "Ohne Kosten",
+        "unitName": "Zimmer 1",
+        "plantName": null,
+        "caveat": "noCosts",
+        "periodLabel": "2025",
+        "periodFrom": "2025-01-01",
+        "periodTo": "2025-12-31",
+        "state": {
+         "kind": "draft"
+        },
+        "costsCents": 0,
+        "prepaymentCents": 48000,
+        "balanceCents": 48000,
+        "prepaymentScope": "all",
+        "adjustment": "none",
+        "ended": false,
+        "beforeMonthlyCents": null,
+        "beforeMissing": false,
+        "newMonthlyCents": null,
+        "changeMonthlyCents": null,
+        "fromMonth": null,
+        "heatingBeforeCents": null,
+        "heatingNewCents": null,
+        "heatingLabel": null
+       },
+       {
+        "settled": true,
+        "kind": "operating",
+        "tenancyId": "e",
+        "tenantName": "Laden GmbH",
+        "unitName": "Garage",
+        "plantName": null,
+        "caveat": null,
+        "periodLabel": "2025",
+        "periodFrom": "2025-01-01",
+        "periodTo": "2025-12-31",
+        "state": {
+         "kind": "draft"
+        },
+        "costsCents": 60000,
+        "prepaymentCents": 48000,
+        "balanceCents": 8000,
+        "prepaymentScope": "all",
+        "adjustment": "none",
+        "ended": true,
+        "beforeMonthlyCents": null,
+        "beforeMissing": false,
+        "newMonthlyCents": null,
+        "changeMonthlyCents": null,
+        "fromMonth": null,
+        "heatingBeforeCents": null,
+        "heatingNewCents": null,
+        "heatingLabel": null,
+        "vat": {
+         "netCents": 50000,
+         "exemptCents": 0,
+         "outputVatCents": 9500,
+         "prepaymentNetCents": 40000,
+         "prepaymentVatCents": 7600,
+         "balanceNetCents": 6723,
+         "balanceVatCents": 1277,
+         "invoiceNumber": "R-1",
+         "eInvoice": true
+        }
+       },
+       {
+        "settled": true,
+        "kind": "operating",
+        "tenancyId": "f",
+        "tenantName": "Unverteilt",
+        "unitName": "OG; links",
+        "plantName": null,
+        "caveat": "undistributed",
+        "periodLabel": "2025",
+        "periodFrom": "2025-01-01",
+        "periodTo": "2025-12-31",
+        "state": {
+         "kind": "draft"
+        },
+        "costsCents": 60000,
+        "prepaymentCents": 48000,
+        "balanceCents": 48000,
+        "prepaymentScope": "all",
+        "adjustment": "none",
+        "ended": false,
+        "beforeMonthlyCents": null,
+        "beforeMissing": false,
+        "newMonthlyCents": null,
+        "changeMonthlyCents": null,
+        "fromMonth": null,
+        "heatingBeforeCents": null,
+        "heatingNewCents": null,
+        "heatingLabel": null
+       },
+       {
+        "settled": false,
+        "tenancyId": "w",
+        "tenantName": "Pauschal Paula",
+        "unitName": "WG",
+        "reasonCode": "Pauschale",
+        "reason": "Nebenkosten als Pauschale"
+       }
+      ],
+      "sums": {
+       "operating": {
+        "count": 3,
+        "costsCents": 168000,
+        "prepaymentCents": 144000,
+        "creditCents": 8000,
+        "backPaymentCents": 12000,
+        "balanceCents": -4000
+       },
+       "heating": {
+        "count": 1,
+        "costsCents": 60000,
+        "prepaymentCents": 48000,
+        "creditCents": 4500,
+        "backPaymentCents": 0,
+        "balanceCents": 4500
+       },
+       "total": {
+        "count": 4,
+        "costsCents": 228000,
+        "prepaymentCents": 192000,
+        "creditCents": 12500,
+        "backPaymentCents": 12000,
+        "balanceCents": 500
+       }
+      },
+      "problems": [],
+      "deviation": null
+     },
+     {
+      "propertyId": "p2",
+      "propertyName": "Haus Zwei",
+      "period": null,
+      "state": {
+       "kind": "draft"
+      },
+      "rows": [],
+      "sums": {
+       "operating": {
+        "count": 0,
+        "costsCents": 0,
+        "prepaymentCents": 0,
+        "creditCents": 0,
+        "backPaymentCents": 0,
+        "balanceCents": 0
+       },
+       "heating": {
+        "count": 0,
+        "costsCents": 0,
+        "prepaymentCents": 0,
+        "creditCents": 0,
+        "backPaymentCents": 0,
+        "balanceCents": 0
+       },
+       "total": {
+        "count": 0,
+        "costsCents": 0,
+        "prepaymentCents": 0,
+        "creditCents": 0,
+        "backPaymentCents": 0,
+        "balanceCents": 0
+       }
+      },
+      "problems": [],
+      "deviation": null
+     },
+     {
+      "propertyId": "p3",
+      "propertyName": "Haus Drei",
+      "period": {
+       "key": "2025-01",
+       "from": "2025-01-01",
+       "to": "2025-12-31",
+       "label": "2025"
+      },
+      "state": {
+       "kind": "draft"
+      },
+      "rows": [],
+      "sums": {
+       "operating": {
+        "count": 0,
+        "costsCents": 0,
+        "prepaymentCents": 0,
+        "creditCents": 0,
+        "backPaymentCents": 0,
+        "balanceCents": 0
+       },
+       "heating": {
+        "count": 0,
+        "costsCents": 0,
+        "prepaymentCents": 0,
+        "creditCents": 0,
+        "backPaymentCents": 0,
+        "balanceCents": 0
+       },
+       "total": {
+        "count": 0,
+        "costsCents": 0,
+        "prepaymentCents": 0,
+        "creditCents": 0,
+        "backPaymentCents": 0,
+        "balanceCents": 0
+       }
+      },
+      "problems": [
+       "nicht lesbar"
+      ],
+      "deviation": null
+     }
+    ],
+    "sums": {
+     "operating": {
+      "count": 3,
+      "costsCents": 168000,
+      "prepaymentCents": 144000,
+      "creditCents": 8000,
+      "backPaymentCents": 12000,
+      "balanceCents": -4000
+     },
+     "heating": {
+      "count": 1,
+      "costsCents": 60000,
+      "prepaymentCents": 48000,
+      "creditCents": 4500,
+      "backPaymentCents": 0,
+      "balanceCents": 4500
+     },
+     "total": {
+      "count": 4,
+      "costsCents": 228000,
+      "prepaymentCents": 192000,
+      "creditCents": 12500,
+      "backPaymentCents": 12000,
+      "balanceCents": 500
+     }
+    }
+   },
+   "numbers": [],
+   "csv": "﻿Objekt;Objekt-Kennung;Mietverhältnis-Kennung;Mieter;Wohnung;Abrechnung;Abrechnungszeitraum;Zeitraum von;Zeitraum bis;Stand;abgeschlossen am;versendet am;Kosten (EUR);Vorauszahlungen (EUR);Ergebnis (EUR);Guthaben (EUR);Nachzahlung (EUR);Anpassung;Vorauszahlung umfasst;Vorauszahlung bisher je Monat (EUR);Vorauszahlung neu je Monat (EUR);Änderung je Monat (EUR);neu ab;davon Heizung bisher je Monat (EUR);davon Heizung neu je Monat (EUR);Bezeichnung des Heizteils;Hinweis;Kosten netto (EUR);steuerfrei (EUR);Umsatzsteuer auf Kosten (EUR);Vorauszahlungen netto (EUR);Umsatzsteuer auf Vorauszahlungen (EUR);Ergebnis netto (EUR);Umsatzsteuer im Ergebnis (EUR);Rechnungsnummer;E-Rechnung;Mieternummer\r\nHaus Eins;p1;a;\"Erika; Muster\";EG;Betriebskosten;2025;01.01.2025;31.12.2025;versendet;01.03.2026;05.03.2026;600,00;480,00;-120,00;0,00;120,00;angekündigt;alle Nebenkosten;40,00;65,00;25,00;01.05.2026;10,00;20,00;Heizung;;;;;;;;;;;4711\r\nHaus Eins;p1;a;\"Erika; Muster\";EG;Heizkosten;2024/2025;01.01.2025;31.12.2025;abgeschlossen;01.03.2026;;600,00;480,00;45,00;45,00;0,00;kein Anschreiben;Heizung;;;;;;;;Heizanlage Gas;;;;;;;;;;\r\nHaus Eins;p1;b;'=Formel;EG;Betriebskosten;2025;01.01.2025;31.12.2025;Entwurf;;;480,00;480,00;0,00;0,00;0,00;keine;alle Nebenkosten;;;;;;;;Brief kündigt keine Anpassung an: unter der Schwelle der Vorlage;;;;;;;;;;\r\nHaus Eins;p1;c;Offene Olga;\"OG; links\";Betriebskosten;2025;01.01.2025;31.12.2025;Entwurf;;;;;;;;;alle Nebenkosten;;;;;;;;Zeitraum läuft noch, noch kein Ergebnis;;;;;;;;;;\r\nHaus Eins;p1;d;Ohne Kosten;Zimmer 1;Betriebskosten;2025;01.01.2025;31.12.2025;Entwurf;;;;;;;;;alle Nebenkosten;;;;;;;;noch keine Kosten erfasst, noch kein Ergebnis;;;;;;;;;;\r\nHaus Eins;p1;e;Laden GmbH;Garage;Betriebskosten;2025;01.01.2025;31.12.2025;Entwurf;;;600,00;480,00;80,00;80,00;0,00;keine;alle Nebenkosten;;;;;;;;Mieter ausgezogen, keine Anpassung angekündigt;500,00;0,00;95,00;400,00;76,00;67,23;12,77;R-1;ja;\r\nHaus Eins;p1;f;Unverteilt;\"OG; links\";Betriebskosten;2025;01.01.2025;31.12.2025;Entwurf;;;;;;;;;alle Nebenkosten;;;;;;;;unvollständig: Kosten noch nicht verteilt, noch kein Ergebnis;;;;;;;;;;\r\nHaus Eins;p1;w;Pauschal Paula;WG;Pauschale;2025;01.01.2025;31.12.2025;versendet;01.03.2026;05.03.2026;;;;;;;;;;;;;;;ohne Abrechnung: Nebenkosten als Pauschale;;;;;;;;;;\r\nHaus Drei;p3;;;;;;;;;;;;;;;;;;;;;;;;;nicht lesbar;;;;;;;;;;\r\n",
+   "credit": {
+    "operating": {
+     "count": 1,
+     "costsCents": 60000,
+     "prepaymentCents": 48000,
+     "creditCents": 8000,
+     "backPaymentCents": 0,
+     "balanceCents": 8000
+    },
+    "heating": {
+     "count": 1,
+     "costsCents": 60000,
+     "prepaymentCents": 48000,
+     "creditCents": 4500,
+     "backPaymentCents": 0,
+     "balanceCents": 4500
+    },
+    "total": {
+     "count": 2,
+     "costsCents": 120000,
+     "prepaymentCents": 96000,
+     "creditCents": 12500,
+     "backPaymentCents": 0,
+     "balanceCents": 12500
+    }
+   },
+   "backPayment": {
+    "operating": {
+     "count": 1,
+     "costsCents": 60000,
+     "prepaymentCents": 48000,
+     "creditCents": 0,
+     "backPaymentCents": 12000,
+     "balanceCents": -12000
+    },
+    "heating": {
+     "count": 0,
+     "costsCents": 0,
+     "prepaymentCents": 0,
+     "creditCents": 0,
+     "backPaymentCents": 0,
+     "balanceCents": 0
+    },
+    "total": {
+     "count": 1,
+     "costsCents": 60000,
+     "prepaymentCents": 48000,
+     "creditCents": 0,
+     "backPaymentCents": 12000,
+     "balanceCents": -12000
+    }
+   },
+   "filename": "ergebnis-je-mieter-alle-Objekte-2025.csv"
+  }
+ ],
+ "vacancy": [
+  {
+   "report": {
+    "propertyId": "p1",
+    "propertyName": "=Haus; \"Eins\"",
+    "year": 2025,
+    "window": {
+     "from": "2025-01-01",
+     "to": "2025-12-31"
+    },
+    "daysInYear": 365,
+    "units": [
+     {
+      "unitId": "eg",
+      "name": "EG",
+      "room": false,
+      "parentId": null,
+      "rentedDays": 288,
+      "selfDays": 0,
+      "vacantDays": 77,
+      "vacantMonthsTenths": 25,
+      "spans": [
+       {
+        "from": "2025-03-16",
+        "to": "2025-05-31"
+       }
+      ],
+      "lostRentCents": 150968,
+      "bases": [
+       {
+        "cents": 60000,
+        "tenantName": "Mieter a",
+        "inclusive": false
+       }
+      ],
+      "withoutBasisDays": 0,
+      "coveredByFlatDays": 0
+     },
+     {
+      "unitId": "og",
+      "name": "OG; links",
+      "room": false,
+      "parentId": null,
+      "rentedDays": 365,
+      "selfDays": 0,
+      "vacantDays": 0,
+      "vacantMonthsTenths": 0,
+      "spans": [],
+      "lostRentCents": 0,
+      "bases": [],
+      "withoutBasisDays": 0,
+      "coveredByFlatDays": 0
+     },
+     {
+      "unitId": "wg",
+      "name": "WG",
+      "room": false,
+      "parentId": null,
+      "rentedDays": 275,
+      "selfDays": 0,
+      "vacantDays": 90,
+      "vacantMonthsTenths": 30,
+      "spans": [
+       {
+        "from": "2025-01-01",
+        "to": "2025-03-31"
+       }
+      ],
+      "lostRentCents": 360000,
+      "bases": [
+       {
+        "cents": 120000,
+        "tenantName": "Mieter w",
+        "inclusive": false
+       }
+      ],
+      "withoutBasisDays": 0,
+      "coveredByFlatDays": 0
+     },
+     {
+      "unitId": "z1",
+      "name": "Zimmer 1",
+      "room": true,
+      "parentId": "wg",
+      "rentedDays": 275,
+      "selfDays": 0,
+      "vacantDays": 90,
+      "vacantMonthsTenths": 30,
+      "spans": [
+       {
+        "from": "2025-01-01",
+        "to": "2025-03-31"
+       }
+      ],
+      "lostRentCents": 0,
+      "bases": [],
+      "withoutBasisDays": 0,
+      "coveredByFlatDays": 90
+     },
+     {
+      "unitId": "z2",
+      "name": "Zimmer 2",
+      "room": true,
+      "parentId": "wg",
+      "rentedDays": 0,
+      "selfDays": 0,
+      "vacantDays": 365,
+      "vacantMonthsTenths": 120,
+      "spans": [
+       {
+        "from": "2025-01-01",
+        "to": "2025-12-31"
+       }
+      ],
+      "lostRentCents": 0,
+      "bases": [],
+      "withoutBasisDays": 275,
+      "coveredByFlatDays": 90
+     },
+     {
+      "unitId": "se",
+      "name": "DG",
+      "room": false,
+      "parentId": null,
+      "rentedDays": 0,
+      "selfDays": 0,
+      "vacantDays": 365,
+      "vacantMonthsTenths": 120,
+      "spans": [
+       {
+        "from": "2025-01-01",
+        "to": "2025-12-31"
+       }
+      ],
+      "lostRentCents": 0,
+      "bases": [],
+      "withoutBasisDays": 365,
+      "coveredByFlatDays": 0
+     },
+     {
+      "unitId": "gar",
+      "name": "Garage",
+      "room": false,
+      "parentId": null,
+      "rentedDays": 304,
+      "selfDays": 0,
+      "vacantDays": 61,
+      "vacantMonthsTenths": 20,
+      "spans": [
+       {
+        "from": "2025-11-01",
+        "to": "2025-12-31"
+       }
+      ],
+      "lostRentCents": 10000,
+      "bases": [
+       {
+        "cents": 5000,
+        "tenantName": "Mieter e",
+        "inclusive": false
+       }
+      ],
+      "withoutBasisDays": 0,
+      "coveredByFlatDays": 0
+     },
+     {
+      "unitId": "neu",
+      "name": "Anbau",
+      "room": false,
+      "parentId": null,
+      "rentedDays": 0,
+      "selfDays": 0,
+      "vacantDays": 365,
+      "vacantMonthsTenths": 120,
+      "spans": [
+       {
+        "from": "2025-01-01",
+        "to": "2025-12-31"
+       }
+      ],
+      "lostRentCents": 0,
+      "bases": [],
+      "withoutBasisDays": 365,
+      "coveredByFlatDays": 0
+     }
+    ],
+    "arrears": [
+     {
+      "tenancyId": "b",
+      "tenantName": "Mieter b",
+      "unitName": "EG",
+      "cents": 65000,
+      "movedOut": null
+     },
+     {
+      "tenancyId": "a",
+      "tenantName": "Mieter a",
+      "unitName": "EG",
+      "cents": 12345
+     }
+    ],
+    "arrearsAsOf": "2026-02-03",
+    "arrearsError": null,
+    "totals": {
+     "lostRentCents": 520968,
+     "arrearsCents": 77345
+    }
+   },
+   "csv": "﻿Jahr;Objekt;Art;Einheit;Mieter;Leerstand (Tage);Leerstand (Monate);Zeiträume;Zuletzt vereinbarte Kaltmiete (EUR);Entgangene Kaltmiete, Schätzung (EUR);Mietrückstand laut Mietkonto (EUR);Hinweis\r\n2025;\"'=Haus; \"\"Eins\"\"\";Leerstand;EG;;77;2,5;16.03.2025 bis 31.05.2025;600,00;1509,68;;\r\n2025;\"'=Haus; \"\"Eins\"\"\";Leerstand;\"OG; links\";;0;0,0;;;0,00;;\r\n2025;\"'=Haus; \"\"Eins\"\"\";Leerstand;WG;;90;3,0;01.01.2025 bis 31.03.2025;1200,00;3600,00;;\r\n2025;\"'=Haus; \"\"Eins\"\"\";Leerstand;Zimmer 1;;90;3,0;01.01.2025 bis 31.03.2025;;0,00;;\"Zimmer von WG; 90 Tage mit der Wohnung geschätzt\"\r\n2025;\"'=Haus; \"\"Eins\"\"\";Leerstand;Zimmer 2;;365;12,0;01.01.2025 bis 31.12.2025;;0,00;;\"Zimmer von WG; 275 Tage ohne vereinbarte Miete, nicht geschätzt; 90 Tage mit der Wohnung geschätzt\"\r\n2025;\"'=Haus; \"\"Eins\"\"\";Leerstand;DG;;365;12,0;01.01.2025 bis 31.12.2025;;0,00;;365 Tage ohne vereinbarte Miete, nicht geschätzt\r\n2025;\"'=Haus; \"\"Eins\"\"\";Leerstand;Garage;;61;2,0;01.11.2025 bis 31.12.2025;50,00;100,00;;\r\n2025;\"'=Haus; \"\"Eins\"\"\";Leerstand;Anbau;;365;12,0;01.01.2025 bis 31.12.2025;;0,00;;365 Tage ohne vereinbarte Miete, nicht geschätzt\r\n2025;\"'=Haus; \"\"Eins\"\"\";Rückstand;EG;Mieter b;;;;;;650,00;\r\n2025;\"'=Haus; \"\"Eins\"\"\";Rückstand;EG;Mieter a;;;;;;123,45;\r\n2025;\"'=Haus; \"\"Eins\"\"\";Summe;;;;;;;5209,68;773,45;Rückstand laut Mietkonto 2025, Stand 03.02.2026\r\n"
+  },
+  {
+   "report": {
+    "propertyId": "p1",
+    "propertyName": "=Haus; \"Eins\"",
+    "year": 2025,
+    "window": {
+     "from": "2025-01-01",
+     "to": "2025-12-31"
+    },
+    "daysInYear": 365,
+    "units": [
+     {
+      "unitId": "eg",
+      "name": "EG",
+      "room": false,
+      "parentId": null,
+      "rentedDays": 288,
+      "selfDays": 0,
+      "vacantDays": 77,
+      "vacantMonthsTenths": 25,
+      "spans": [
+       {
+        "from": "2025-03-16",
+        "to": "2025-05-31"
+       }
+      ],
+      "lostRentCents": 150968,
+      "bases": [
+       {
+        "cents": 60000,
+        "tenantName": "Mieter a",
+        "inclusive": false
+       }
+      ],
+      "withoutBasisDays": 0,
+      "coveredByFlatDays": 0
+     },
+     {
+      "unitId": "og",
+      "name": "OG; links",
+      "room": false,
+      "parentId": null,
+      "rentedDays": 365,
+      "selfDays": 0,
+      "vacantDays": 0,
+      "vacantMonthsTenths": 0,
+      "spans": [],
+      "lostRentCents": 0,
+      "bases": [],
+      "withoutBasisDays": 0,
+      "coveredByFlatDays": 0
+     },
+     {
+      "unitId": "wg",
+      "name": "WG",
+      "room": false,
+      "parentId": null,
+      "rentedDays": 275,
+      "selfDays": 0,
+      "vacantDays": 90,
+      "vacantMonthsTenths": 30,
+      "spans": [
+       {
+        "from": "2025-01-01",
+        "to": "2025-03-31"
+       }
+      ],
+      "lostRentCents": 360000,
+      "bases": [
+       {
+        "cents": 120000,
+        "tenantName": "Mieter w",
+        "inclusive": false
+       }
+      ],
+      "withoutBasisDays": 0,
+      "coveredByFlatDays": 0
+     },
+     {
+      "unitId": "z1",
+      "name": "Zimmer 1",
+      "room": true,
+      "parentId": "wg",
+      "rentedDays": 275,
+      "selfDays": 0,
+      "vacantDays": 90,
+      "vacantMonthsTenths": 30,
+      "spans": [
+       {
+        "from": "2025-01-01",
+        "to": "2025-03-31"
+       }
+      ],
+      "lostRentCents": 0,
+      "bases": [],
+      "withoutBasisDays": 0,
+      "coveredByFlatDays": 90
+     },
+     {
+      "unitId": "z2",
+      "name": "Zimmer 2",
+      "room": true,
+      "parentId": "wg",
+      "rentedDays": 0,
+      "selfDays": 0,
+      "vacantDays": 365,
+      "vacantMonthsTenths": 120,
+      "spans": [
+       {
+        "from": "2025-01-01",
+        "to": "2025-12-31"
+       }
+      ],
+      "lostRentCents": 0,
+      "bases": [],
+      "withoutBasisDays": 275,
+      "coveredByFlatDays": 90
+     },
+     {
+      "unitId": "se",
+      "name": "DG",
+      "room": false,
+      "parentId": null,
+      "rentedDays": 0,
+      "selfDays": 0,
+      "vacantDays": 365,
+      "vacantMonthsTenths": 120,
+      "spans": [
+       {
+        "from": "2025-01-01",
+        "to": "2025-12-31"
+       }
+      ],
+      "lostRentCents": 0,
+      "bases": [],
+      "withoutBasisDays": 365,
+      "coveredByFlatDays": 0
+     },
+     {
+      "unitId": "gar",
+      "name": "Garage",
+      "room": false,
+      "parentId": null,
+      "rentedDays": 304,
+      "selfDays": 0,
+      "vacantDays": 61,
+      "vacantMonthsTenths": 20,
+      "spans": [
+       {
+        "from": "2025-11-01",
+        "to": "2025-12-31"
+       }
+      ],
+      "lostRentCents": 10000,
+      "bases": [
+       {
+        "cents": 5000,
+        "tenantName": "Mieter e",
+        "inclusive": false
+       }
+      ],
+      "withoutBasisDays": 0,
+      "coveredByFlatDays": 0
+     },
+     {
+      "unitId": "neu",
+      "name": "Anbau",
+      "room": false,
+      "parentId": null,
+      "rentedDays": 0,
+      "selfDays": 0,
+      "vacantDays": 365,
+      "vacantMonthsTenths": 120,
+      "spans": [
+       {
+        "from": "2025-01-01",
+        "to": "2025-12-31"
+       }
+      ],
+      "lostRentCents": 0,
+      "bases": [],
+      "withoutBasisDays": 365,
+      "coveredByFlatDays": 0
+     }
+    ],
+    "arrears": [
+     {
+      "tenancyId": "b",
+      "tenantName": "Mieter b",
+      "unitName": "EG",
+      "cents": 65000,
+      "movedOut": null
+     },
+     {
+      "tenancyId": "a",
+      "tenantName": "Mieter a",
+      "unitName": "EG",
+      "cents": 12345
+     }
+    ],
+    "arrearsAsOf": "2026-02-03",
+    "arrearsError": null,
+    "rentElsewhere": true,
+    "totals": {
+     "lostRentCents": 520968,
+     "arrearsCents": 77345
+    }
+   },
+   "csv": "﻿Jahr;Objekt;Art;Einheit;Mieter;Leerstand (Tage);Leerstand (Monate);Zeiträume;Zuletzt vereinbarte Kaltmiete (EUR);Entgangene Kaltmiete, Schätzung (EUR);Mietrückstand laut Mietkonto (EUR);Hinweis\r\n2025;\"'=Haus; \"\"Eins\"\"\";Leerstand;EG;;77;2,5;16.03.2025 bis 31.05.2025;600,00;1509,68;;\r\n2025;\"'=Haus; \"\"Eins\"\"\";Leerstand;\"OG; links\";;0;0,0;;;0,00;;\r\n2025;\"'=Haus; \"\"Eins\"\"\";Leerstand;WG;;90;3,0;01.01.2025 bis 31.03.2025;1200,00;3600,00;;\r\n2025;\"'=Haus; \"\"Eins\"\"\";Leerstand;Zimmer 1;;90;3,0;01.01.2025 bis 31.03.2025;;0,00;;\"Zimmer von WG; 90 Tage mit der Wohnung geschätzt\"\r\n2025;\"'=Haus; \"\"Eins\"\"\";Leerstand;Zimmer 2;;365;12,0;01.01.2025 bis 31.12.2025;;0,00;;\"Zimmer von WG; 275 Tage ohne vereinbarte Miete, nicht geschätzt; 90 Tage mit der Wohnung geschätzt\"\r\n2025;\"'=Haus; \"\"Eins\"\"\";Leerstand;DG;;365;12,0;01.01.2025 bis 31.12.2025;;0,00;;365 Tage ohne vereinbarte Miete, nicht geschätzt\r\n2025;\"'=Haus; \"\"Eins\"\"\";Leerstand;Garage;;61;2,0;01.11.2025 bis 31.12.2025;50,00;100,00;;\r\n2025;\"'=Haus; \"\"Eins\"\"\";Leerstand;Anbau;;365;12,0;01.01.2025 bis 31.12.2025;;0,00;;365 Tage ohne vereinbarte Miete, nicht geschätzt\r\n2025;\"'=Haus; \"\"Eins\"\"\";Rückstand;EG;Mieter b;;;;;;650,00;\r\n2025;\"'=Haus; \"\"Eins\"\"\";Rückstand;EG;Mieter a;;;;;;123,45;\r\n2025;\"'=Haus; \"\"Eins\"\"\";Summe;;;;;;;5209,68;773,45;Rückstand laut Mietkonto 2025, Stand 03.02.2026. Ohne die Mieten, die Sie in einem anderen Programm einziehen.\r\n"
+  },
+  {
+   "report": {
+    "propertyId": "p1",
+    "propertyName": "=Haus; \"Eins\"",
+    "year": 2025,
+    "window": {
+     "from": "2025-01-01",
+     "to": "2025-12-31"
+    },
+    "daysInYear": 365,
+    "units": [
+     {
+      "unitId": "eg",
+      "name": "EG",
+      "room": false,
+      "parentId": null,
+      "rentedDays": 288,
+      "selfDays": 0,
+      "vacantDays": 77,
+      "vacantMonthsTenths": 25,
+      "spans": [
+       {
+        "from": "2025-03-16",
+        "to": "2025-05-31"
+       }
+      ],
+      "lostRentCents": 150968,
+      "bases": [
+       {
+        "cents": 60000,
+        "tenantName": "Mieter a",
+        "inclusive": false
+       }
+      ],
+      "withoutBasisDays": 0,
+      "coveredByFlatDays": 0
+     },
+     {
+      "unitId": "og",
+      "name": "OG; links",
+      "room": false,
+      "parentId": null,
+      "rentedDays": 365,
+      "selfDays": 0,
+      "vacantDays": 0,
+      "vacantMonthsTenths": 0,
+      "spans": [],
+      "lostRentCents": 0,
+      "bases": [],
+      "withoutBasisDays": 0,
+      "coveredByFlatDays": 0
+     },
+     {
+      "unitId": "wg",
+      "name": "WG",
+      "room": false,
+      "parentId": null,
+      "rentedDays": 275,
+      "selfDays": 0,
+      "vacantDays": 90,
+      "vacantMonthsTenths": 30,
+      "spans": [
+       {
+        "from": "2025-01-01",
+        "to": "2025-03-31"
+       }
+      ],
+      "lostRentCents": 360000,
+      "bases": [
+       {
+        "cents": 120000,
+        "tenantName": "Mieter w",
+        "inclusive": false
+       }
+      ],
+      "withoutBasisDays": 0,
+      "coveredByFlatDays": 0
+     },
+     {
+      "unitId": "z1",
+      "name": "Zimmer 1",
+      "room": true,
+      "parentId": "wg",
+      "rentedDays": 275,
+      "selfDays": 0,
+      "vacantDays": 90,
+      "vacantMonthsTenths": 30,
+      "spans": [
+       {
+        "from": "2025-01-01",
+        "to": "2025-03-31"
+       }
+      ],
+      "lostRentCents": 0,
+      "bases": [],
+      "withoutBasisDays": 0,
+      "coveredByFlatDays": 90
+     },
+     {
+      "unitId": "z2",
+      "name": "Zimmer 2",
+      "room": true,
+      "parentId": "wg",
+      "rentedDays": 0,
+      "selfDays": 0,
+      "vacantDays": 365,
+      "vacantMonthsTenths": 120,
+      "spans": [
+       {
+        "from": "2025-01-01",
+        "to": "2025-12-31"
+       }
+      ],
+      "lostRentCents": 0,
+      "bases": [],
+      "withoutBasisDays": 275,
+      "coveredByFlatDays": 90
+     },
+     {
+      "unitId": "se",
+      "name": "DG",
+      "room": false,
+      "parentId": null,
+      "rentedDays": 0,
+      "selfDays": 0,
+      "vacantDays": 365,
+      "vacantMonthsTenths": 120,
+      "spans": [
+       {
+        "from": "2025-01-01",
+        "to": "2025-12-31"
+       }
+      ],
+      "lostRentCents": 0,
+      "bases": [],
+      "withoutBasisDays": 365,
+      "coveredByFlatDays": 0
+     },
+     {
+      "unitId": "gar",
+      "name": "Garage",
+      "room": false,
+      "parentId": null,
+      "rentedDays": 304,
+      "selfDays": 0,
+      "vacantDays": 61,
+      "vacantMonthsTenths": 20,
+      "spans": [
+       {
+        "from": "2025-11-01",
+        "to": "2025-12-31"
+       }
+      ],
+      "lostRentCents": 10000,
+      "bases": [
+       {
+        "cents": 5000,
+        "tenantName": "Mieter e",
+        "inclusive": false
+       }
+      ],
+      "withoutBasisDays": 0,
+      "coveredByFlatDays": 0
+     },
+     {
+      "unitId": "neu",
+      "name": "Anbau",
+      "room": false,
+      "parentId": null,
+      "rentedDays": 0,
+      "selfDays": 0,
+      "vacantDays": 365,
+      "vacantMonthsTenths": 120,
+      "spans": [
+       {
+        "from": "2025-01-01",
+        "to": "2025-12-31"
+       }
+      ],
+      "lostRentCents": 0,
+      "bases": [],
+      "withoutBasisDays": 365,
+      "coveredByFlatDays": 0
+     }
+    ],
+    "arrears": [],
+    "arrearsAsOf": "2026-02-03",
+    "arrearsError": "Einzug ohne Tag.",
+    "totals": {
+     "lostRentCents": 520968,
+     "arrearsCents": 0
+    }
+   },
+   "csv": "﻿Jahr;Objekt;Art;Einheit;Mieter;Leerstand (Tage);Leerstand (Monate);Zeiträume;Zuletzt vereinbarte Kaltmiete (EUR);Entgangene Kaltmiete, Schätzung (EUR);Mietrückstand laut Mietkonto (EUR);Hinweis\r\n2025;\"'=Haus; \"\"Eins\"\"\";Leerstand;EG;;77;2,5;16.03.2025 bis 31.05.2025;600,00;1509,68;;\r\n2025;\"'=Haus; \"\"Eins\"\"\";Leerstand;\"OG; links\";;0;0,0;;;0,00;;\r\n2025;\"'=Haus; \"\"Eins\"\"\";Leerstand;WG;;90;3,0;01.01.2025 bis 31.03.2025;1200,00;3600,00;;\r\n2025;\"'=Haus; \"\"Eins\"\"\";Leerstand;Zimmer 1;;90;3,0;01.01.2025 bis 31.03.2025;;0,00;;\"Zimmer von WG; 90 Tage mit der Wohnung geschätzt\"\r\n2025;\"'=Haus; \"\"Eins\"\"\";Leerstand;Zimmer 2;;365;12,0;01.01.2025 bis 31.12.2025;;0,00;;\"Zimmer von WG; 275 Tage ohne vereinbarte Miete, nicht geschätzt; 90 Tage mit der Wohnung geschätzt\"\r\n2025;\"'=Haus; \"\"Eins\"\"\";Leerstand;DG;;365;12,0;01.01.2025 bis 31.12.2025;;0,00;;365 Tage ohne vereinbarte Miete, nicht geschätzt\r\n2025;\"'=Haus; \"\"Eins\"\"\";Leerstand;Garage;;61;2,0;01.11.2025 bis 31.12.2025;50,00;100,00;;\r\n2025;\"'=Haus; \"\"Eins\"\"\";Leerstand;Anbau;;365;12,0;01.01.2025 bis 31.12.2025;;0,00;;365 Tage ohne vereinbarte Miete, nicht geschätzt\r\n2025;\"'=Haus; \"\"Eins\"\"\";Summe;;;;;;;5209,68;;Mietkonto nicht berechnet: Einzug ohne Tag.\r\n"
+  }
+ ],
+ "waste": [
+  {
+   "report": {
+    "propertyId": "p1",
+    "propertyName": "=Haus; \"Eins\"",
+    "year": 2025,
+    "countDay": 1,
+    "includeSelf": true,
+    "days": [
+     "2025-01-01",
+     "2025-02-01",
+     "2025-03-01",
+     "2025-04-01",
+     "2025-05-01",
+     "2025-06-01",
+     "2025-07-01",
+     "2025-08-01",
+     "2025-09-01",
+     "2025-10-01",
+     "2025-11-01",
+     "2025-12-01"
+    ],
+    "groups": [
+     {
+      "address": "Lindenweg 12, 12345 Musterstadt",
+      "rows": [
+       {
+        "unitId": "eg",
+        "unitName": "EG",
+        "cells": [
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         }
+        ],
+        "personMonths": 20
+       },
+       {
+        "unitId": "og",
+        "unitName": "OG; links",
+        "cells": [
+         {
+          "persons": 0,
+          "status": "personsMissing"
+         },
+         {
+          "persons": 0,
+          "status": "personsMissing"
+         },
+         {
+          "persons": 0,
+          "status": "personsMissing"
+         },
+         {
+          "persons": 0,
+          "status": "personsMissing"
+         },
+         {
+          "persons": 0,
+          "status": "personsMissing"
+         },
+         {
+          "persons": 0,
+          "status": "personsMissing"
+         },
+         {
+          "persons": 0,
+          "status": "personsMissing"
+         },
+         {
+          "persons": 0,
+          "status": "personsMissing"
+         },
+         {
+          "persons": 0,
+          "status": "personsMissing"
+         },
+         {
+          "persons": 0,
+          "status": "personsMissing"
+         },
+         {
+          "persons": 2,
+          "status": "occupied",
+          "overlap": true
+         },
+         {
+          "persons": 2,
+          "status": "occupied",
+          "overlap": true
+         }
+        ],
+        "personMonths": 4
+       },
+       {
+        "unitId": "z1",
+        "unitName": "Zimmer 1 in der Wohnung WG",
+        "cells": [
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         }
+        ],
+        "personMonths": 18
+       },
+       {
+        "unitId": "z2",
+        "unitName": "Zimmer 2 in der Wohnung WG",
+        "cells": [
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         }
+        ],
+        "personMonths": 0
+       },
+       {
+        "unitId": "se",
+        "unitName": "DG",
+        "cells": [
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         }
+        ],
+        "personMonths": 0
+       },
+       {
+        "unitId": "neu",
+        "unitName": "Anbau",
+        "cells": [
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         }
+        ],
+        "personMonths": 0
+       }
+      ],
+      "sums": [
+       2,
+       2,
+       2,
+       2,
+       2,
+       4,
+       4,
+       4,
+       4,
+       4,
+       6,
+       6
+      ],
+      "empty": [
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false
+      ],
+      "personMonths": 42
+     }
+    ],
+    "sums": [
+     2,
+     2,
+     2,
+     2,
+     2,
+     4,
+     4,
+     4,
+     4,
+     4,
+     6,
+     6
+    ],
+    "personMonths": 42
+   },
+   "csv": "﻿Eingang;Einheit;01.2025;02.2025;03.2025;04.2025;05.2025;06.2025;07.2025;08.2025;09.2025;10.2025;11.2025;12.2025;Personenmonate;Vermerk\r\nLindenweg 12, 12345 Musterstadt;EG;2;2;2;0;0;2;2;2;2;2;2;2;20;frei: 04.2025 bis 05.2025\r\nLindenweg 12, 12345 Musterstadt;\"OG; links\";0;0;0;0;0;0;0;0;0;0;2;2;4;\"Personenzahl fehlt: 01.2025 bis 10.2025; Mietverhältnisse überschneiden sich: 11.2025 bis 12.2025\"\r\nLindenweg 12, 12345 Musterstadt;Zimmer 1 in der Wohnung WG;0;0;0;2;2;2;2;2;2;2;2;2;18;frei: 01.2025 bis 03.2025\r\nLindenweg 12, 12345 Musterstadt;Zimmer 2 in der Wohnung WG;0;0;0;0;0;0;0;0;0;0;0;0;0;frei: 01.2025 bis 12.2025\r\nLindenweg 12, 12345 Musterstadt;DG;0;0;0;0;0;0;0;0;0;0;0;0;0;frei: 01.2025 bis 12.2025\r\nLindenweg 12, 12345 Musterstadt;Anbau;0;0;0;0;0;0;0;0;0;0;0;0;0;frei: 01.2025 bis 12.2025\r\nLindenweg 12, 12345 Musterstadt;Summe Eingang;2;2;2;2;2;4;4;4;4;4;6;6;42;\r\nAlle Eingänge;Summe gesamt;2;2;2;2;2;4;4;4;4;4;6;6;42;\r\n"
+  },
+  {
+   "report": {
+    "propertyId": "p1",
+    "propertyName": "=Haus; \"Eins\"",
+    "year": 2025,
+    "countDay": 31,
+    "includeSelf": false,
+    "days": [
+     "2025-01-31",
+     "2025-02-28",
+     "2025-03-31",
+     "2025-04-30",
+     "2025-05-31",
+     "2025-06-30",
+     "2025-07-31",
+     "2025-08-31",
+     "2025-09-30",
+     "2025-10-31",
+     "2025-11-30",
+     "2025-12-31"
+    ],
+    "groups": [
+     {
+      "address": "Lindenweg 12, 12345 Musterstadt",
+      "rows": [
+       {
+        "unitId": "eg",
+        "unitName": "EG",
+        "cells": [
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         }
+        ],
+        "personMonths": 18
+       },
+       {
+        "unitId": "og",
+        "unitName": "OG; links",
+        "cells": [
+         {
+          "persons": 0,
+          "status": "personsMissing"
+         },
+         {
+          "persons": 0,
+          "status": "personsMissing"
+         },
+         {
+          "persons": 0,
+          "status": "personsMissing"
+         },
+         {
+          "persons": 0,
+          "status": "personsMissing"
+         },
+         {
+          "persons": 0,
+          "status": "personsMissing"
+         },
+         {
+          "persons": 0,
+          "status": "personsMissing"
+         },
+         {
+          "persons": 0,
+          "status": "personsMissing"
+         },
+         {
+          "persons": 0,
+          "status": "personsMissing"
+         },
+         {
+          "persons": 0,
+          "status": "personsMissing"
+         },
+         {
+          "persons": 0,
+          "status": "personsMissing"
+         },
+         {
+          "persons": 2,
+          "status": "occupied",
+          "overlap": true
+         },
+         {
+          "persons": 2,
+          "status": "occupied",
+          "overlap": true
+         }
+        ],
+        "personMonths": 4
+       },
+       {
+        "unitId": "z1",
+        "unitName": "Zimmer 1 in der Wohnung WG",
+        "cells": [
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         },
+         {
+          "persons": 2,
+          "status": "occupied"
+         }
+        ],
+        "personMonths": 18
+       },
+       {
+        "unitId": "z2",
+        "unitName": "Zimmer 2 in der Wohnung WG",
+        "cells": [
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         }
+        ],
+        "personMonths": 0
+       },
+       {
+        "unitId": "se",
+        "unitName": "DG",
+        "cells": [
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         }
+        ],
+        "personMonths": 0
+       },
+       {
+        "unitId": "neu",
+        "unitName": "Anbau",
+        "cells": [
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         },
+         {
+          "persons": 0,
+          "status": "vacant"
+         }
+        ],
+        "personMonths": 0
+       }
+      ],
+      "sums": [
+       2,
+       2,
+       0,
+       2,
+       2,
+       4,
+       4,
+       4,
+       4,
+       4,
+       6,
+       6
+      ],
+      "empty": [
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false,
+       false
+      ],
+      "personMonths": 40
+     }
+    ],
+    "sums": [
+     2,
+     2,
+     0,
+     2,
+     2,
+     4,
+     4,
+     4,
+     4,
+     4,
+     6,
+     6
+    ],
+    "personMonths": 40
+   },
+   "csv": "﻿Eingang;Einheit;01.2025;02.2025;03.2025;04.2025;05.2025;06.2025;07.2025;08.2025;09.2025;10.2025;11.2025;12.2025;Personenmonate;Vermerk\r\nLindenweg 12, 12345 Musterstadt;EG;2;2;0;0;0;2;2;2;2;2;2;2;18;frei: 03.2025 bis 05.2025\r\nLindenweg 12, 12345 Musterstadt;\"OG; links\";0;0;0;0;0;0;0;0;0;0;2;2;4;\"Personenzahl fehlt: 01.2025 bis 10.2025; Mietverhältnisse überschneiden sich: 11.2025 bis 12.2025\"\r\nLindenweg 12, 12345 Musterstadt;Zimmer 1 in der Wohnung WG;0;0;0;2;2;2;2;2;2;2;2;2;18;frei: 01.2025 bis 03.2025\r\nLindenweg 12, 12345 Musterstadt;Zimmer 2 in der Wohnung WG;0;0;0;0;0;0;0;0;0;0;0;0;0;frei: 01.2025 bis 12.2025\r\nLindenweg 12, 12345 Musterstadt;DG;0;0;0;0;0;0;0;0;0;0;0;0;0;frei: 01.2025 bis 12.2025\r\nLindenweg 12, 12345 Musterstadt;Anbau;0;0;0;0;0;0;0;0;0;0;0;0;0;frei: 01.2025 bis 12.2025\r\nLindenweg 12, 12345 Musterstadt;Summe Eingang;2;2;0;2;2;4;4;4;4;4;6;6;40;\r\nAlle Eingänge;Summe gesamt;2;2;0;2;2;4;4;4;4;4;6;6;40;\r\n"
+  }
+ ],
+ "units": [
+  {
+   "id": "eg",
+   "propertyId": "p1",
+   "name": "EG",
+   "areaM2": 60,
+   "participates": true
+  },
+  {
+   "id": "og",
+   "propertyId": "p1",
+   "name": "OG; links",
+   "areaM2": 60,
+   "participates": true
+  },
+  {
+   "id": "wg",
+   "propertyId": "p1",
+   "name": "WG",
+   "areaM2": 60,
+   "participates": true
+  },
+  {
+   "id": "z1",
+   "propertyId": "p1",
+   "name": "Zimmer 1",
+   "areaM2": 15,
+   "participates": true,
+   "parentUnitId": "wg"
+  },
+  {
+   "id": "z2",
+   "propertyId": "p1",
+   "name": "Zimmer 2",
+   "areaM2": 0,
+   "participates": true,
+   "parentUnitId": "wg"
+  },
+  {
+   "id": "se",
+   "propertyId": "p1",
+   "name": "DG",
+   "areaM2": 60,
+   "participates": true,
+   "usageHistory": [
+    {
+     "from": "2000-01-01",
+     "usage": "eigen"
+    }
+   ],
+   "usage": "eigen",
+   "selfPersons": 3
+  },
+  {
+   "id": "gar",
+   "propertyId": "p1",
+   "name": "Garage",
+   "areaM2": 0,
+   "participates": true,
+   "kind": "stellplatz"
+  },
+  {
+   "id": "neu",
+   "propertyId": "p1",
+   "name": "Anbau",
+   "areaM2": 60,
+   "participates": true
+  }
+ ],
+ "tenancies": [
+  {
+   "id": "a",
+   "unitId": "eg"
+  },
+  {
+   "id": "b",
+   "unitId": "eg"
+  },
+  {
+   "id": "c",
+   "unitId": "og"
+  },
+  {
+   "id": "w",
+   "unitId": "wg"
+  },
+  {
+   "id": "d",
+   "unitId": "z1"
+  },
+  {
+   "id": "e",
+   "unitId": "gar"
+  },
+  {
+   "id": "f",
+   "unitId": "og"
+  }
+ ]
+}

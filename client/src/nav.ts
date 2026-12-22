@@ -98,7 +98,9 @@ export const PAGE_VIEWS = {
     surplus: 'Überschuss je Objekt über die Jahre', costPerM2: 'Betriebskosten je m² im Verlauf', rentHistory: 'Miete im Verlauf',
     vacancy: 'Leerstand und Mietausfall', resultHistory: 'Ergebnisse der Abrechnungen über die Jahre', maintenance: 'Instandhaltung je Objekt',
     // #1128, Schritt 3: vorher ein Reiter der Kosten bzw. Fenster in Abrechnung und Stammdaten
-    costsByUnit: 'Kosten je Wohnung', tenantResults: 'Ergebnis je Mieter', tenantResultsAll: 'Ergebnis aller Objekte', occupancy: 'Belegung', wasteReport: 'Müllmeldung',
+    costsByUnit: 'Kosten je Wohnung', tenantResults: 'Ergebnis je Mieter', occupancy: 'Belegung', wasteReport: 'Müllmeldung',
+    // #1144: kein eigener Bericht mehr, öffnet „Ergebnis je Mieter“ mit allen Objekten (Knopf unter „Mehr“ der Abrechnung)
+    tenantResultsAll: 'Ergebnis aller Objekte',
   },
   // Die Stammdaten in Reitern (#991, Schritt 3)
   stammdaten: { objekt: 'Objekt', wohnungen: 'Wohnungen', mietverhaeltnisse: 'Mietverhältnisse', heizung: 'Heizung' },

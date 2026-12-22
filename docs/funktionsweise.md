@@ -353,13 +353,13 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Schreiben zur Freigabe der Kaution; der Knopf steht dort neben „Drucken“
    ([#1017](https://github.com/speedone/mietfuchs/issues/1017)).
    Der Bericht **„Ergebnis je Mieter“** (Seite „Berichte“; an der Karte „Abrechnungen je Mieter“ führt „Ergebnis je Mieter
-   ansehen“ hin, bei mehreren Objekten unter „Mehr“ auch „Ergebnis aller Objekte ansehen“) ist
+   ansehen“ hin, bei mehreren Objekten öffnet „Ergebnis aller Objekte ansehen“ unter „Mehr“ ihn gleich für alle) ist
    eine Liste, je Mietverhältnis mit Guthaben oder Nachzahlung, bisheriger und neuer Vorauszahlung je Monat laut
    Anschreiben, mit Summen am Ende (je Objekt und insgesamt). Sie zeigt die Zahlen der Abrechnung, bei einer
    abgeschlossenen den eingefrorenen Stand, und nennt je Objekt, ob sie Entwurf, abgeschlossen oder versendet ist. Du
    druckst sie auf A4 (Kopf mit Vermieter, Objekt, Abrechnungsjahr und Stand) oder lädst sie als CSV für eine
-   Tabellenkalkulation. Mit **„Zeigen“** beschränkst du sie auf „Nur Guthaben“ oder „Nur Nachzahlungen“, mit eigener
-   Summe; Druck und Datei zeigen dann dasselbe; die Spalten der Datei stehen in [Daten & Backup](daten-backup.md#exporte-und-ihre-form).
+   Tabellenkalkulation. Mit **„Filter“** beschränkst du sie etwa auf Guthaben, auf Nachzahlungen oder auf
+   Entwürfe, mit eigener Summe und dem Betrag, der fehlt; Druck und Datei zeigen dann dasselbe; die Spalten der Datei stehen in [Daten & Backup](daten-backup.md#exporte-und-ihre-form).
    Oben auf der Seite steht unter „Zu prüfen“, was die Abrechnung falsch machen würde (Fehler und Warnungen), darunter das
    Ergebnis je Mieter und danach die Hinweise. Jeder Hinweis nennt offen den Befund und was zu tun ist; die Begründung mit
    ihren Fundstellen steht eingeklappt unter „Mehr dazu“. Ebenso gegliedert sind die Hinweise zur Umsatzsteuer und die
@@ -558,13 +558,16 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Ein Bericht ist, was du nur liest, druckst oder als Datei speicherst (Kosten je Wohnung, Ergebnis je Mieter,
    Belegung, Müllmeldung, Leerstand, die Verläufe über die Jahre); jede Kachel sagt in einem Satz, was er zeigt, und
    „Ansehen“ öffnet ihn in der Seite, „← Alle Berichte“ führt zurück ([#1128](https://github.com/speedone/mietfuchs/issues/1128)).
-   „Kosten je Wohnung“ und „Belegung“ haben oben eine gemeinsame Leiste
+   „Kosten je Wohnung“, „Ergebnis je Mieter“, „Leerstand und Mietausfall“, „Belegung“ und „Müllmeldung“ haben oben eine
+   gemeinsame Leiste
    ([#1144](https://github.com/speedone/mietfuchs/issues/1144)): Bei mehreren Objekten wählst du eines, mehrere oder alle,
-   dazu das Jahr, Filter (Nutzungsart, Wohnfläche, Kostenart, Betriebskosten oder Erhaltung, nur freie) und „Gruppieren nach“.
+   dazu das Jahr, je nach Bericht Filter (Nutzungsart, Wohnfläche, Kostenart, Betriebskosten oder Erhaltung, nur freie,
+   Guthaben oder Nachzahlung, Stand der Abrechnung) und „Gruppieren nach“.
    „Drucken“ und „Als CSV“ nehmen genau das mit. Mit einem Haus unter zehn Einheiten bleiben Jahr, Drucken und CSV. Was
-   du wählst, gilt für beide Berichte, bis du die App schließt oder es abwählst, und ändert die Seitenleiste nicht; was
+   du wählst, gilt für alle diese Berichte, bis du die App schließt oder es abwählst, und ändert die Seitenleiste nicht; was
    ein Bericht nicht kennt, steht grau da und wirkt dort nicht. Filterst du die Kosten nach Einheiten, fehlt das ganze
-   Haus, und der Bericht nennt den Betrag („Nicht enthalten: …“). Lässt sich ein Objekt nicht laden, steht es mit Grund da, und jede Summe
+   Haus, und der Bericht nennt den Betrag („Nicht enthalten: …“). Die Müllmeldung kennt keinen Filter und
+   keine Summe über mehrere Objekte: Jedes Objekt ist eine eigene, vollständige Meldung. Lässt sich ein Objekt nicht laden, steht es mit Grund da, und jede Summe
    sagt, dass es fehlt.
    Zahlen, mit denen du auf einer Arbeitsseite etwas tust (Zahlungen, Kautionen, Mieterhöhungen, Anlage V), bleiben
    dort; die Liste „Zahlen in den Arbeitsseiten“ darunter führt hin. Was zu deinem Bestand nicht passt, fehlt (etwa

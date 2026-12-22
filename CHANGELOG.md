@@ -8,15 +8,18 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
-- Berichte über mehrere Objekte, mit Filter und Gruppen: „Kosten je Wohnung“ und „Belegung“ zeigen auf Wunsch ausgewählte
-  oder alle Objekte mit Summe je Objekt und gesamt, gefiltert nach Nutzungsart, Wohnfläche, Kostenart, Betriebskosten
-  oder Erhaltung und „Nur freie Einheiten“, gruppiert nach Objekt, Kostenart oder Stand. Beide lassen sich jetzt drucken, die
-  Belegung auch als CSV speichern; Blatt und Datei enthalten genau die Auswahl. Lässt sich ein Objekt nicht laden, sagt
-  das jede Summe. „Filter“ und „Gruppieren nach“ gibt es bei einem Haus ab zehn Einheiten;
+- Berichte über mehrere Objekte, mit Filter und Gruppen: „Kosten je Wohnung“, „Ergebnis je Mieter“, „Leerstand und
+  Mietausfall“, „Belegung“ und „Müllmeldung“ zeigen auf Wunsch ausgewählte oder alle Objekte, mit Summe je Objekt und
+  gesamt (die Müllmeldung ohne Gesamtsumme, denn jedes Objekt ist eine eigene Meldung). Je nach Bericht filtern Sie nach
+  Nutzungsart, Wohnfläche, Kostenart, Betriebskosten oder Erhaltung, „Nur freie Einheiten“, Guthaben oder Nachzahlung und
+  Stand der Abrechnung und gruppieren nach Objekt, Kostenart oder Stand. Was ein Filter weglässt, steht mit Anzahl oder
+  Betrag da. Alle fünf lassen sich drucken und als CSV speichern; Blatt und Datei enthalten genau die Auswahl. Lässt sich
+  ein Objekt nicht laden, sagt das jede Summe. „Filter“ und „Gruppieren nach“ gibt es bei einem Haus ab zehn Einheiten;
   darunter entfallen in der Belegung auch die bisherigen Felder „Art“ und „Nur freie“, dort steht alles auf einen Blick.
-  Die CSV-Datei „Kosten je Wohnung“ hat über mehrere Objekte am Ende eine Spalte `Objekt`, nach Kostenart gruppiert eine
-  Spalte `Kostenart`, sonst ist sie unverändert; gibt es mehr als ein Objekt, nennt ihr Name das Objekt
-  ([#1144](https://github.com/speedone/mietfuchs/issues/1144)).
+  „Ergebnis aller Objekte“ ist jetzt „Ergebnis je Mieter“ mit der Auswahl „Alle Objekte“. Die CSV-Dateien eines Objekts
+  sind unverändert; „Kosten je Wohnung“ und „Müllmeldung“ haben über mehrere Objekte am Ende eine Spalte `Objekt`, „Kosten je Wohnung“ nach
+  Kostenart gruppiert eine Spalte `Kostenart`. Gibt es mehr als ein Objekt, nennt auch der Name der Datei „Kosten je
+  Wohnung“ das Objekt ([#1144](https://github.com/speedone/mietfuchs/issues/1144)).
 - Mieten in einem anderen Programm: Ziehen Sie die Mieten nicht in Mietfuchs ein, setzen Sie am Objekt unter „Mieteinzug“
   ein Häkchen. Ab dem Monat nach der letzten erfassten Miete stehen die Mieten dann nicht mehr als offen da, weder im
   Mietkonto noch im Cockpit noch in einer Zahlungserinnerung, und der Kontoauszug schlägt keine Miete mehr vor. Ein
@@ -78,11 +81,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Haus?“, „Was ergibt die Abrechnung?“, „Wo ist Luft bei der Miete?“, „Wie ist belegt?“, „Steuer“), jede mit einem Satz
   und „Ansehen“; ein Bericht öffnet sich in der Seite über die ganze Breite, mit „← Alle Berichte“ zurück, und die Suche
   findet ihn unter seinem Namen. Hierher umgezogen sind „Kosten je Wohnung“ (vorher ein Reiter der Kosten), „Ergebnis je
-  Mieter“ und „Ergebnis aller Objekte“ (vorher Fenster der Abrechnung), „Belegung“ und „Müllmeldung“ (vorher Fenster im
+  Mieter“ (vorher zwei Fenster der Abrechnung, eines je Objekt und eines für alle), „Belegung“ und „Müllmeldung“ (vorher Fenster im
   Reiter „Wohnungen“ der Stammdaten); ihre Knöpfe an den alten Stellen führen in den Bericht, Zahlen, Druck und
   CSV-Datei bleiben gleich. Was in einer Arbeitsseite steht, weil man dort damit arbeitet (Zahlungen, Kautionen,
   Mieterhöhungen, Anlage V), nennt die Liste „Zahlen in den Arbeitsseiten“ darunter mit einem Knopf dorthin. Was für
-  Ihren Bestand nichts ergibt, fehlt („Ergebnis aller Objekte“ bei einem Objekt) oder nennt, was noch fehlt
+  Ihren Bestand nichts ergibt, fehlt (die Mietrückstände aller Objekte bei nur einem) oder nennt, was noch fehlt
   ([#1099](https://github.com/speedone/mietfuchs/issues/1099), [#1128](https://github.com/speedone/mietfuchs/issues/1128)).
 - Bericht „Instandhaltung je Objekt“ (Seite „Berichte“, unter „Was kostet mein Haus?“): je Jahr und je Wohnung
   sowie für das ganze Haus die nicht umlagefähigen Kosten (Reparatur, Erneuerung, auch Verwaltung und Zinsen) wie die

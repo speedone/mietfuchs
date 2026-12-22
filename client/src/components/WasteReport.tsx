@@ -1,32 +1,31 @@
-// Müllmeldung (#964): Personen je Einheit und Monat eines Objekts, Summe je Eingang und gesamt. Lädt
-// `GET /api/waste-report` und rechnet nichts selbst; Drucken hängt das Blatt als Portal an `body` (tenant-overview.css,
-// `print-waste-report`, A4 quer), „Als CSV exportieren“ holt die Datei vom Server. Seit #1128 der Bericht `wasteReport`
-// der Seite „Berichte“ (vorher ein Seitenfenster aus dem Reiter „Wohnungen“ der Stammdaten, der jetzt hierher führt).
-import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import ReportFrame from './ReportFrame'
+// Müllmeldung (#964): Personen je Einheit und Monat, Summe je Eingang und je Objekt. Seit #1144 auch für mehrere Objekte, jedes als
+// eigene Meldung (Satzung und Entsorger können verschieden sein), deshalb ohne Summe über alle. Lädt `GET /api/waste-report` je
+// Objekt und rechnet nichts selbst; Blatt (wasteReportView.ts) und Datei (shared/wasteReportCsv.ts) entstehen in der Seite.
+// Zähltag und Selbstnutzung sind Angaben dieses Berichts und stehen deshalb nicht in der gemeinsamen Leiste.
+import { useMemo, useState } from 'react'
+import { api } from '../api'
+import { saveBlob } from '../download'
+import { useReportSelection } from '../reportFilterState'
+import { exportedText, reportFacts, reportFilename } from '../reportOutput'
 import type { ReportViewProps } from '../reportViews'
+import { useReportParts, useWhenFresh } from '../useReportParts'
+import {
+  cellText, emptyMonthsText, WASTE_DAY_DEFAULT, WASTE_MONTHS, WASTE_SEPARATE_NOTE, WASTE_SOURCE_NOTE, wasteDayOptions, wasteFacts, wasteIssues, wastePrint, wasteReportPath, type WastePart,
+} from '../wasteReportView'
+import type { WasteReport } from '../../../shared/wasteReport.ts'
+import { wasteReportsCsv } from '../../../shared/wasteReportCsv.ts'
 import Field from './Field'
-import Table from './Table'
-import YearField from './YearField'
-import { NoticeBox } from './Notice'
-import { api, errorText } from '../api'
-import { saveDownload } from '../download'
-import { useProperty } from '../property'
 import { useToast } from './feedback'
-import { localToday } from '../periodForm'
-import { parseYearText } from '../yearText'
-import { startPrint } from '../printJob'
-import { WASTE_DAY_DEFAULT, WASTE_MONTHS, WASTE_SOURCE_NOTE, cellText, emptyMonthsText, wasteDayOptions, wasteHead, wasteIssues, wasteReportPath, type WasteChoice } from '../wasteReportView'
-import { wasteReportFilename, type WasteReport } from '../../../shared/wasteReport.ts'
-
-// A4 quer nur für diesen Druck (wie der Jahresplan, #801): zwölf Monate passen hochkant nicht lesbar.
-export const WASTE_PRINT_CSS = '@page { size: A4 landscape; }'
+import LoadGate from './LoadGate'
+import { NoticeBox } from './Notice'
+import ReportBar, { NO_PROPERTY_TEXT, ReportFailures, retryFrom, WAIT_TEXT } from './ReportBar'
+import ReportFrame from './ReportFrame'
+import Table from './Table'
 
 /** Die Tabelle: je Eingang die Einheiten, ihre Summe und die leeren Monate, am Ende die Summe gesamt. */
-export function WasteReportTable({ report: r }: { report: WasteReport }) {
+function WasteReportTable({ report: r, place }: { report: WasteReport; place: string | null }) {
   return (
-    <Table className="sticky-first waste-report-table" aria-label={`Müllmeldung ${r.year}: Personen je Einheit und Monat`}>
+    <Table className="sticky-first waste-report-table" aria-label={`Müllmeldung ${r.year}: Personen je Einheit und Monat${place !== null ? `, ${place}` : ''}`}>
       <thead>
         <tr>
           <th scope="col">Einheit</th>
@@ -67,87 +66,27 @@ export function WasteReportTable({ report: r }: { report: WasteReport }) {
   )
 }
 
-/** Das Blatt: Kopf, Tabelle, Satz zur Herkunft. Am Bildschirm unsichtbar. */
-export function WasteReportSheet({ report }: { report: WasteReport }) {
-  return (
-    <div className="waste-report-print">
-      <h2>Müllmeldung {report.year}</h2>
-      <dl className="overview-head">
-        {wasteHead(report, localToday()).map((h) => <div key={h.label}><dt>{h.label}</dt><dd>{h.value}</dd></div>)}
-      </dl>
-      <WasteReportTable report={report} />
-      {wasteIssues(report).map((t) => <p key={t} className="fine">{t}</p>)}
-      <p className="fine">{WASTE_SOURCE_NOTE}</p>
-    </div>
-  )
-}
-
-function WastePrinter({ report, onDone }: { report: WasteReport; onDone: () => void }) {
-  const doneRef = useRef(onDone)
-  doneRef.current = onDone
-  useEffect(() => {
-    const clear = () => document.body.classList.remove('print-waste-report')
-    document.body.classList.add('print-waste-report')
-    window.addEventListener('afterprint', clear)
-    const job = startPrint({ title: `Müllmeldung ${report.propertyName} ${report.year}`, pageCss: WASTE_PRINT_CSS, onDone: () => { clear(); doneRef.current() } })
-    return () => {
-      job.cancel()
-      window.removeEventListener('afterprint', clear)
-      clear()
-    }
-  }, [report])
-  return createPortal(<WasteReportSheet report={report} />, document.body)
-}
-
-// Das Jahr beginnt beim Vorjahr (gemeldet wird meist rückwirkend); der Bericht gilt dem gewählten Objekt.
 export default function WasteReportView({ onClose }: ReportViewProps) {
-  const toast = useToast()
-  const { property } = useProperty()
-  const propertyId = property?.id
-  const [printing, setPrinting] = useState<WasteReport | null>(null)
-  const [yearText, setYearText] = useState(() => String(Number(localToday().slice(0, 4)) - 1))
+  const sel = useReportSelection('wasteReport')
+  const { year, several, chosen } = sel
   const [day, setDay] = useState(WASTE_DAY_DEFAULT)
   const [includeSelf, setIncludeSelf] = useState(true)
-  const parsed = parseYearText(yearText)
-  const choice: WasteChoice | null = parsed.kind === 'year' ? { year: parsed.year, day, includeSelf } : null
-  const path = choice ? wasteReportPath(propertyId, choice) : null
-  const [data, setData] = useState<WasteReport | null>(null)
-  const [error, setError] = useState('')
-  useEffect(() => {
-    if (path === null) return
-    const ctrl = new AbortController()
-    setError('')
-    api<WasteReport>(path, { signal: ctrl.signal }).then(
-      (d) => { if (!ctrl.signal.aborted) setData(d) },
-      (e: unknown) => { if (!ctrl.signal.aborted) setError(errorText(e)) },
-    )
-    return () => ctrl.abort()
-  }, [path])
-  // Nur was zur Auswahl passt, ist bedienbar (Drucken und Datei zeigen dasselbe wie die Tabelle).
-  const fresh = data !== null && choice !== null && data.year === choice.year && data.countDay === choice.day && data.includeSelf === choice.includeSelf
-  async function csv() {
-    if (!choice) return
-    try {
-      await saveDownload(wasteReportPath(propertyId, choice, 'csv'), wasteReportFilename(data?.propertyName ?? '', choice.year))
-    } catch (e) {
-      toast(errorText(e), 'error')
-    }
+  const { parts: loaded, failed, state, retry, fresh, progress } = useReportParts(chosen, `${year} ${day} ${includeSelf}`,
+    (id, signal) => api<WasteReport>(wasteReportPath(id, { year, day, includeSelf }), { signal }))
+  const toast = useToast()
+  const parts = useMemo((): WastePart[] => loaded.map((p) => ({ id: p.id, name: p.name, report: p.data })), [loaded])
+  const filled = parts.filter((p) => p.report.groups.length > 0)
+  const csv = () => {
+    saveBlob(new Blob([wasteReportsCsv(filled.map((p) => ({ property: p.name, report: p.report })), several)], { type: 'text/csv;charset=utf-8' }), reportFilename('muellmeldung', String(year), sel, failed))
+    toast(exportedText('Müllmeldung', sel, failed))
   }
+  const print = () => wastePrint(filled, several, year, reportFacts(sel, failed, [{ label: 'Kalenderjahr', value: String(year) }, ...wasteFacts({ day, includeSelf })]))
+  const shown = useWhenFresh({ filled, several, failed, none: chosen.length === 0, empty: parts.filter((p) => p.report.groups.length === 0).map((p) => p.name) }, fresh)
+  const issues = shown.filled.flatMap((p) => wasteIssues(p.report).map((t) => (shown.several ? `${p.name}, ${t}` : t)))
   return (
-    <>
-    <ReportFrame
-      title="Müllmeldung"
-      subtitle="Personen je Einheit und Monat, mit Summe je Eingang und für das Objekt."
-      onClose={onClose}
-      actions={<>
-        <button type="button" className="btn" disabled={!fresh || data.groups.length === 0} onClick={() => data && setPrinting(data)}>Drucken</button>
-        <button type="button" className="btn secondary" disabled={!fresh} onClick={() => void csv()}>Als CSV exportieren</button>
-      </>}
-    >
+    <ReportFrame title="Müllmeldung" subtitle="Personen je Einheit und Monat, mit Summe je Eingang und für das Objekt." onClose={onClose}>
+      <ReportBar sel={sel} groups={[]} ranges={[]} rows={0} print={filled.length > 0 ? print : null} csv={filled.length > 0 ? csv : null} wait={fresh ? null : WAIT_TEXT} />
       <div className="field-grid">
-        {/* Eine Wahl der Ansicht, keine Pflichtangabe (seit #1128 in der Seite, S25): leer lädt nichts */}
-        <YearField label="Jahr" value={yearText} onChange={setYearText}
-          error={parsed.kind === 'invalid' ? parsed.short : undefined} />
         <Field label="Gezählt am" hint="Viele Satzungen zählen am Monatsersten; eine Änderung zählt dann ab dem Folgemonat.">
           <select value={day} onChange={(e) => setDay(Number(e.target.value))}>
             {wasteDayOptions().map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -159,19 +98,21 @@ export default function WasteReportView({ onClose }: ReportViewProps) {
         <span>Selbst genutzte Wohnungen mitzählen (Personen laut Angabe an der Wohnung)</span>
       </label>
       <p className="muted fine">{WASTE_SOURCE_NOTE}</p>
-      {error !== '' && <NoticeBox level="error" action={error} />}
-      {error === '' && data === null && <p className="muted" role="status">Wird geladen …</p>}
-      {data && data.groups.length === 0 && <p className="muted">In diesem Objekt gibt es keine Wohnung.</p>}
-      {data && fresh && wasteIssues(data).length > 0 && (
-        <NoticeBox level="warning" title="Vor dem Melden prüfen" action={<><ul>{wasteIssues(data).map((t) => <li key={t}>{t}</li>)}</ul></>} />
-      )}
-      {data && data.groups.length > 0 && (
-        <div aria-busy={!fresh}>
-          <WasteReportTable report={data} />
+      <LoadGate state={state} retry={retryFrom(retry)} what={`die Müllmeldung${progress ? ` (${progress})` : ''}`}>
+        <div className="stack">
+          {shown.none && <p className="empty m-0">{NO_PROPERTY_TEXT}</p>}
+          <ReportFailures failed={shown.failed} retry={retryFrom(retry)} />
+          {issues.length > 0 && <NoticeBox level="warning" title="Vor dem Melden prüfen" action={<><ul>{issues.map((t) => <li key={t}>{t}</li>)}</ul></>} />}
+          {shown.several && shown.filled.length > 0 && <p className="m-0">{WASTE_SEPARATE_NOTE}</p>}
+          {shown.filled.map((p) => (
+            <section key={p.id} aria-label={p.name}>
+              {shown.several && <h3>{p.name}</h3>}
+              <WasteReportTable report={p.report} place={shown.several ? p.name : null} />
+            </section>
+          ))}
+          {shown.empty.length > 0 && <p className="muted m-0">{shown.several ? `Ohne Wohnung und deshalb nicht dabei: ${shown.empty.join(', ')}.` : 'In diesem Objekt gibt es keine Wohnung.'}</p>}
         </div>
-      )}
+      </LoadGate>
     </ReportFrame>
-    {printing && <WastePrinter report={printing} onDone={() => setPrinting(null)} />}
-    </>
   )
 }

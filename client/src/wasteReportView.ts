@@ -2,6 +2,7 @@
 // (server/src/wasteReport.ts); hier stehen nur Adresse, Auswahl des Zähltags und die Texte der Zellen.
 import type { WasteCell, WasteReport } from '../../shared/wasteReport.ts'
 import { MONTH_SHORT } from './monthText'
+import type { PrintList, PrintSection } from './printList'
 import { withProperty } from './property'
 
 export const WASTE_DAY_DEFAULT = 1
@@ -17,9 +18,8 @@ export function wasteDayOptions(): { value: number; label: string }[] {
 export type WasteChoice = { year: number; day: number; includeSelf: boolean }
 
 // Die Adresse der Route; ohne Angaben, die der Vorgabe entsprechen, damit sie kurz bleibt.
-export function wasteReportPath(propertyId: string | undefined, c: WasteChoice, format?: 'csv'): string {
-  const query = [`year=${c.year}`, c.day === WASTE_DAY_DEFAULT ? null : `day=${c.day}`, c.includeSelf ? null : 'self=0', format ? `format=${format}` : null]
-    .filter((x): x is string => x !== null).join('&')
+export function wasteReportPath(propertyId: string | undefined, c: WasteChoice): string {
+  const query = [`year=${c.year}`, c.day === WASTE_DAY_DEFAULT ? null : `day=${c.day}`, c.includeSelf ? null : 'self=0'].filter((x): x is string => x !== null).join('&')
   return withProperty(`/api/waste-report?${query}`, propertyId)
 }
 
@@ -68,16 +68,36 @@ export function wasteIssues(r: WasteReport): string[] {
   }))
 }
 
-// Der Kopf des Blatts: Objekt, Jahr, Zähltag, Selbstnutzung, Erstellt am.
-export function wasteHead(r: WasteReport, today: string): { label: string; value: string }[] {
-  const [y, m, d] = today.split('-')
-  return [
-    { label: 'Objekt', value: r.propertyName },
-    { label: 'Jahr', value: String(r.year) },
-    { label: 'Gezählt am', value: r.countDay === 1 ? 'Monatsersten' : `${r.countDay}. jedes Monats` },
-    { label: 'Selbst genutzte Wohnungen', value: r.includeSelf ? 'mitgezählt' : 'nicht gezählt' },
-    { label: 'Erstellt am', value: `${d}.${m}.${y}` },
-  ]
-}
+// Die eigenen Angaben des Berichts im Kopf des Blatts, neben Objekt und Jahr
+export const wasteFacts = (c: Pick<WasteChoice, 'day' | 'includeSelf'>): { label: string; value: string }[] => [
+  { label: 'Gezählt am', value: c.day === 1 ? 'Monatsersten' : `${c.day}. jedes Monats` },
+  { label: 'Selbst genutzte Wohnungen', value: c.includeSelf ? 'mitgezählt' : 'nicht gezählt' },
+]
 
 export const WASTE_SOURCE_NOTE = 'Die Personen stammen aus den Mietverhältnissen (Personenzahl mit ihren Änderungen) und bei selbst genutzten Wohnungen aus den Angaben der Wohnung, nicht aus dem Melderegister. Eine freie Wohnung zählt 0; ob Ihre Gemeinde für sie eine Mindestzahl ansetzt, regelt deren Satzung.'
+
+// ---------- Mehrere Objekte und Blatt (#1144) ----------
+
+export type WastePart = { id: string; name: string; report: WasteReport }
+// Jedes Objekt ist eine Meldung für sich (Satzung, Entsorger), deshalb steht nirgends eine Summe über mehrere
+export const WASTE_SEPARATE_NOTE = 'Jedes Objekt ist eine eigene Meldung, deshalb gibt es keine Summe über alle.'
+
+// A4 quer (ListPrint): je Objekt ein Teil, darin je Eingang eine Gruppe mit Summe, zuletzt die Summe gesamt
+export function wastePrint(parts: readonly WastePart[], several: boolean, year: number, facts: PrintList['facts']): PrintList {
+  const cells = (sums: readonly number[], total: number): string[] => [...sums, total].map(String)
+  return {
+    title: `Müllmeldung ${year}`, facts, rows: [],
+    columns: [{ label: 'Einheit' }, ...WASTE_MONTHS.map((label) => ({ label, num: true as const, wraps: true as const })), { label: 'Personen\u00admonate', num: true, wraps: true }],
+    sections: parts.filter((p) => p.report.groups.length > 0).map(({ name, report: r }): PrintSection => ({
+      title: several ? name : null, note: wasteIssues(r).join(' ') || null,
+      groups: [
+        ...r.groups.map((g) => ({
+          head: [`Eingang ${g.address}`, emptyMonthsText(g.empty)].filter((t) => t !== null).join(' · '),
+          rows: g.rows.map((row) => [row.unitName, ...row.cells.map(cellText), String(row.personMonths)]), foot: ['Summe Eingang', ...cells(g.sums, g.personMonths)],
+        })),
+        { head: null, rows: [], foot: ['Summe gesamt', ...cells(r.sums, r.personMonths)] },
+      ],
+    })),
+    notes: [...(several ? [WASTE_SEPARATE_NOTE] : []), WASTE_SOURCE_NOTE],
+  }
+}

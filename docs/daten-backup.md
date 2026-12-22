@@ -190,9 +190,9 @@ Heizungsangaben) stehen am Ende nach einer Leerzeile.
 
 ### Ergebnis je Mieter als CSV (Seite „Berichte“, „Ergebnis je Mieter“, „Als CSV exportieren“)
 
-Die Übersicht aller Mieter nach der Abrechnung, für ein Objekt oder (ab zwei Objekten, unter „Mehr“ mit „Ergebnis aller
-Objekte ansehen“) für alle Objekte eines Abrechnungsjahres, als flache Tabelle zum Filtern und Summieren: **eine Zeile je Mietverhältnis und Abrechnung**, ohne
-Summenzeilen (die Summen stehen im Fenster und im Druck). Die Spalten:
+Die Übersicht aller Mieter nach der Abrechnung, für ein Objekt oder (ab zwei Objekten, mit
+„Objekte“ oben im Bericht) für mehrere oder alle eines Abrechnungsjahres, als flache Tabelle zum Filtern und Summieren: **eine Zeile je Mietverhältnis und Abrechnung**, ohne
+Summenzeilen (die Summen stehen im Bericht und im Druck). Die Spalten:
 
 `Objekt;Objekt-Kennung;Mietverhältnis-Kennung;Mieter;Wohnung;Abrechnung;Abrechnungszeitraum;Zeitraum von;Zeitraum bis;Stand;abgeschlossen am;versendet am;Kosten (EUR);Vorauszahlungen (EUR);Ergebnis (EUR);Guthaben (EUR);Nachzahlung (EUR);Anpassung;Vorauszahlung umfasst;Vorauszahlung bisher je Monat (EUR);Vorauszahlung neu je Monat (EUR);Änderung je Monat (EUR);neu ab;davon Heizung bisher je Monat (EUR);davon Heizung neu je Monat (EUR);Bezeichnung des Heizteils;Hinweis;Kosten netto (EUR);steuerfrei (EUR);Umsatzsteuer auf Kosten (EUR);Vorauszahlungen netto (EUR);Umsatzsteuer auf Vorauszahlungen (EUR);Ergebnis netto (EUR);Umsatzsteuer im Ergebnis (EUR);Rechnungsnummer;E-Rechnung`
 
@@ -223,7 +223,8 @@ Für die Spalten gilt:
 | `Kosten netto (EUR)` … `E-Rechnung` | **Nur bei einem Mieter mit Umsatzsteuer** (ab 0.22.0), sonst leer. `Kosten netto (EUR)`, `steuerfrei (EUR)` und `Umsatzsteuer auf Kosten (EUR)` ergeben zusammen `Kosten (EUR)`; `Vorauszahlungen netto (EUR)` und `Umsatzsteuer auf Vorauszahlungen (EUR)` zusammen `Vorauszahlungen (EUR)`; `Ergebnis netto (EUR)` und `Umsatzsteuer im Ergebnis (EUR)` zusammen `Ergebnis (EUR)`, mit demselben Vorzeichen. Ohne Ergebnis (Stand `Entwurf` ohne Ergebnisreife) bleiben die Beträge leer. `Rechnungsnummer` nennt die Nummer der Rechnung, `E-Rechnung` hat die festen Werte `ja`, `nein` und leer ohne Rechnung. |
 
 Beträge sind Euro mit Komma ohne Tausenderpunkt, Datumsangaben `TT.MM.JJJJ`. Die Datei heißt
-`ergebnis-je-mieter-<Objekt oder alle-Objekte>-<Zeitraum oder Jahr>.csv`. **In 1.x kommen neue Spalten nur am Ende dazu**,
+`ergebnis-je-mieter-<Objekt, Alle-Objekte oder 3-Objekte>-<Zeitraum oder Jahr>.csv`. Mit Filter enthält sie nur, was der
+Bericht zeigt, und endet auf `-gefiltert`; ließ sich ein Objekt nicht laden, auf `-unvollständig`. **In 1.x kommen neue Spalten nur am Ende dazu**,
 vorhandene behalten Name, Bedeutung und feste Werte; das Changelog nennt jede Änderung.
 
 ### Kosten je Wohnung als CSV (Seite „Berichte“, „Kosten je Wohnung“, „Als CSV exportieren“)
@@ -258,7 +259,8 @@ und nicht Teil der Zusage.
 
 ### Leerstand und Mietausfall als CSV (Seite „Berichte“, „Leerstand und Mietausfall“, „Als CSV exportieren“)
 
-Je Objekt und Kalenderjahr, wie das Fenster es zeigt. Die Spalten:
+Je Objekt und Kalenderjahr, wie der Bericht es zeigt; über mehrere Objekte nacheinander, mit den Zeilen `Summe` am Ende
+je Objekt und ohne eine über alle. Die Spalten:
 
 `Jahr;Objekt;Art;Einheit;Mieter;Leerstand (Tage);Leerstand (Monate);Zeiträume;Zuletzt vereinbarte Kaltmiete (EUR);Entgangene Kaltmiete, Schätzung (EUR);Mietrückstand laut Mietkonto (EUR);Hinweis`
 
@@ -266,7 +268,8 @@ Je Objekt und Kalenderjahr, wie das Fenster es zeigt. Die Spalten:
 Rückstand laut Mietkonto des Jahres, Stand am Tag des Exports, wie die Seite Mietkonto) oder `Summe` (am Ende). `Leerstand (Monate)` mit einer Nachkommastelle, Tage mal 12
 durch die Tage des Jahres; `Zeiträume` die freien Tage als `TT.MM.JJJJ bis TT.MM.JJJJ`, durch Komma getrennt. Die
 entgangene Kaltmiete ist eine Schätzung zur zuletzt vereinbarten Kaltmiete und keine Zahl der Steuer. Die Datei heißt
-`leerstand-und-mietausfall-<Objekt>-<Jahr>.csv`. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` ist
+`leerstand-und-mietausfall-<Objekt, Alle-Objekte oder 3-Objekte>-<Jahr>.csv`, mit denselben Zusätzen `-gefiltert` und
+`-unvollständig` wie oben. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` ist
 Anzeige und nicht Teil der Zusage.
 
 ### Instandhaltung als CSV (Seite „Berichte“, „Instandhaltung je Objekt“, „Als CSV exportieren“)
@@ -297,7 +300,9 @@ Je Objekt und Jahr die Personen jeder Einheit an zwölf Zähltagen, gruppiert na
 
 Eine Zeile je Einheit mit der Personenzahl als ganzer Zahl je Monat (0, wenn niemand dort wohnt) und in `Vermerk`
 dem Grund, etwa `frei: 01.2025 bis 03.2025` oder `Personenzahl fehlt: 05.2025`. Unter den Einheiten eines Eingangs steht eine Zeile
-`Summe Eingang`, am Ende `Alle Eingänge` mit `Summe gesamt`. Die Datei heißt `muellmeldung-<Objekt>-<Jahr>.csv`.
+`Summe Eingang`, am Ende `Alle Eingänge` mit `Summe gesamt`. Über mehrere Objekte kommt als letzte die Spalte `Objekt` dazu, und jedes
+Objekt hat seine eigene Zeile `Summe gesamt`, denn jedes ist eine eigene Meldung. Die Datei heißt
+`muellmeldung-<Objekt, Alle-Objekte oder 3-Objekte>-<Jahr>.csv`, mit dem Zusatz `-unvollständig` wie oben.
 Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Vermerk` ist Anzeige und nicht Teil der Zusage.
 
 ### Überschuss je Jahr als CSV (Seite „Berichte“, „Überschuss je Objekt über die Jahre“, „Als CSV exportieren“)

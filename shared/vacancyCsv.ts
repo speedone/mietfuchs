@@ -1,0 +1,37 @@
+// Die Datei zur Tabelle des Fensters: BOM, Semikolon, CRLF, deutsche Euro, Formelschutz wie „Kosten je Wohnung“. Je Einheit
+// eine Zeile „Leerstand“, je Mietverhältnis mit Rückstand eine Zeile „Rückstand“, am Ende „Summe“. Die Kopfzeile fällt ab
+// 1.0 unter die Zusage (#447, export-zusage.test.ts). In shared/, weil seit #1144 auch die Seite „Berichte“ sie schreibt, für
+// mehrere Objekte und gefiltert; Jahr und Objekt stehen in jeder Zeile, jedes Objekt hat seine Summe.
+import { csvField, euro, textField } from './csv.ts'
+import { elsewhereArrearsNote } from './rentArrears.ts'
+import { dayText, spansText, tenthsText, type VacancyReport } from './vacancy.ts'
+
+export const VACANCY_CSV_HEADER = 'Jahr;Objekt;Art;Einheit;Mieter;Leerstand (Tage);Leerstand (Monate);Zeiträume;Zuletzt vereinbarte Kaltmiete (EUR);Entgangene Kaltmiete, Schätzung (EUR);Mietrückstand laut Mietkonto (EUR);Hinweis'
+
+// `flats`: alle Einheiten des Objekts, damit ein Zimmer seine Wohnung nennt, auch wenn ein Filter sie weglässt
+export type VacancyCsvPart = { report: VacancyReport; flats?: VacancyReport['units'] }
+function linesOf({ report: r, flats = r.units }: VacancyCsvPart): string[] {
+  const head = [String(r.year), textField(r.propertyName)]
+  const lines = r.units.map((u) => {
+    const notes = [
+      u.room ? `Zimmer von ${flats.find((x) => x.unitId === u.parentId)?.name ?? ''}` : '',
+      u.withoutBasisDays > 0 ? `${u.withoutBasisDays} Tage ohne vereinbarte Miete, nicht geschätzt` : '',
+      u.coveredByFlatDays > 0 ? `${u.coveredByFlatDays} Tage mit der Wohnung geschätzt` : '',
+      u.bases.some((b) => b.inclusive) ? 'Schätzung mit Inklusivmiete (Nebenkosten eingeschlossen)' : '',
+    ].filter((x) => x !== '').join('; ')
+    return [
+      ...head, 'Leerstand', textField(u.name), '', String(u.vacantDays), tenthsText(u.vacantMonthsTenths), csvField(spansText(u.spans)),
+      csvField(u.bases.map((b) => euro(b.cents)).join(' / ')), euro(u.lostRentCents), '', textField(notes),
+    ].join(';')
+  })
+  const arrears = r.arrears.map((a) => [
+    ...head, 'Rückstand', textField(a.unitName), textField(a.tenantName), '', '', '', '', '', euro(a.cents),
+    textField(a.movedOut ? `ausgezogen am ${dayText(a.movedOut)}` : ''),
+  ].join(';'))
+  const sum = [...head, 'Summe', '', '', '', '', '', '', euro(r.totals.lostRentCents), r.arrearsError ? '' : euro(r.totals.arrearsCents),
+    textField(r.arrearsError ? `Mietkonto nicht berechnet: ${r.arrearsError}` : `Rückstand laut Mietkonto ${r.year}, Stand ${dayText(r.arrearsAsOf)}${r.rentElsewhere ? `. ${elsewhereArrearsNote()}` : ''}`)].join(';')
+  return [...lines, ...arrears, sum]
+}
+
+export const vacanciesCsv = (parts: readonly VacancyCsvPart[]): string => `\ufeff${[VACANCY_CSV_HEADER, ...parts.flatMap(linesOf)].join('\r\n')}\r\n`
+export const vacancyCsv = (r: VacancyReport): string => vacanciesCsv([{ report: r }])

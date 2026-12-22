@@ -44,6 +44,8 @@ const DIMENSIONS: Record<ValueDim, { group: string; label: (value: string) => st
   // Dieselbe Trennung wie die Spalten des Berichts (`maintenance`, isMaintenanceCategory) und deshalb dieselben Wörter; „Nicht
   // umlagefähig“ hieße hier wie die Kostenart, die nur ein Teil davon ist.
   alloc: { group: 'Kosten', label: oneOf({ yes: 'Betriebskosten', no: 'Erhaltung und Reparatur' }), missing: 'ohne Kosten' },
+  result: { group: 'Ergebnis', label: oneOf({ credit: 'Guthaben', backPayment: 'Nachzahlung' }), missing: 'ohne Abrechnungen' },
+  stage: { group: 'Stand der Abrechnung', label: oneOf({ draft: 'Entwurf', closed: 'Abgeschlossen', sent: 'Versendet' }), mark: (l) => `Abrechnung: ${l}`, missing: 'ohne Abrechnungen' },
   free: { group: 'Stand', label: oneOf({ yes: 'Nur freie Einheiten' }), missing: 'ohne Belegung' },
 }
 const AREA_MISSING = 'ohne einzelne Einheiten'
@@ -73,8 +75,18 @@ export function costTest(filter: Pick<ReportFilter, 'filters'>): ((c: { category
   if (categories.length === 0 && alloc.length === 0) return null
   return (c) => (categories.length === 0 || categories.includes(c.category)) && (alloc.length === 0 || alloc.includes(c.maintenance ? 'no' : 'yes'))
 }
+// Ergebnis und Stand der Abrechnung (`OverviewState`), je Zeile; `result` null: Die Zeile hat keins von beiden
+export type SettlementFacts = { result: 'credit' | 'backPayment' | null; stage: 'draft' | 'closed' | 'sent' }
+export function settlementTest(filter: Pick<ReportFilter, 'filters'>): ((s: SettlementFacts) => boolean) | null {
+  const results = valuesOf(filter, 'result')
+  const stages = valuesOf(filter, 'stage')
+  if (results.length === 0 && stages.length === 0) return null
+  return (s) => (results.length === 0 || (s.result !== null && results.includes(s.result))) && (stages.length === 0 || stages.includes(s.stage))
+}
 export const onlyFree = (filter: Pick<ReportFilter, 'filters'>): boolean => valuesOf(filter, 'free').includes('yes')
 
+// Nachzahlung vor Guthaben, der Stand wie der Weg der Abrechnung
+const FIXED_ORDER = ['backPayment', 'credit', 'draft', 'closed', 'sent']
 // Die Chips je Merkmal, das der Bericht kennt; `values`: je Zeile ein Wert, daraus die Anzahl. Wie bei den Listen entfällt eine
 // Gruppe mit nur einem Wert (sie ließe alles stehen oder nichts), Gewähltes bleibt stehen.
 export function filterGroups(scope: ReportScope, values: Partial<Record<ValueDim, readonly string[]>>, filter: ReportFilter): FilterGroup[] {
@@ -84,7 +96,7 @@ export function filterGroups(scope: ReportScope, values: Partial<Record<ValueDim
     const counts = new Map<string, number>()
     for (const v of values[dim] ?? []) counts.set(v, (counts.get(v) ?? 0) + 1)
     for (const v of chosen) if (!counts.has(v)) counts.set(v, 0)
-    const order = (v: string): number => (dim === 'usage' ? UNIT_KINDS.indexOf(v as UnitKind) : dim === 'alloc' ? (v === 'yes' ? 0 : 1) : 0)
+    const order = (v: string): number => (dim === 'usage' ? UNIT_KINDS.indexOf(v as UnitKind) : dim === 'alloc' ? (v === 'yes' ? 0 : 1) : Math.max(0, FIXED_ORDER.indexOf(v)))
     const chips = [...counts].flatMap(([v, count]) => { const label = DIMENSIONS[dim].label(v); return label === null ? [] : [{ id: `${dim}:${v}`, label, count, pressed: chosen.includes(v), at: order(v) }] })
       .sort((a, b) => a.at - b.at || compareLabel(a.label, b.label)).map(({ at: _at, ...c }) => c)
     return chips.length > (dim === 'free' ? 0 : 1) || chosen.length > 0 ? [{ group: DIMENSIONS[dim].group, chips }] : []
@@ -133,6 +145,19 @@ export function yearOf(filter: Pick<ReportFilter, 'time'>, fallback: number, thi
   const t = filter.time
   return t.kind === 'default' ? fallback : t.kind === 'year' ? t.year : t.kind === 'years' ? t.to : thisYear
 }
+// Das Jahr ohne eigene Wahl: das der Seitenleiste (Beginn des Abrechnungszeitraums oder Kalenderjahr aus Mietkonto und Steuer),
+// wo der Bericht kein anderes braucht
+export function defaultYearOf(scope: Pick<ReportScope, 'counts' | 'start'>, period: { year: number; calendarYear: number } | null, thisYear: number): number {
+  if (scope.start === 'lastYear') return thisYear - 1
+  const year = (scope.counts === 'period' ? period?.year : period?.calendarYear) ?? null
+  if (scope.start === 'past') return year === null || year > thisYear ? thisYear - 1 : year
+  return year ?? thisYear
+}
+export function yearsOf(scope: Pick<ReportScope, 'span'>, offered: readonly number[], thisYear: number, needed: readonly number[]): number[] {
+  const { span } = scope
+  const list = span ? Array.from({ length: span.back + span.ahead + 1 }, (_, i) => thisYear + span.ahead - i) : offered
+  return [...new Set([...list, ...needed])].sort((a, b) => b - a)
+}
 function timeMark(t: ReportTime, scope: ReportScope | null, thisYear: number, defaultYear: number | null): FilterMark | null {
   if (t.kind === 'default' || (t.kind === 'year' && t.year === defaultYear)) return null
   const label = t.kind === 'year' ? `Jahr ${t.year}` : t.kind === 'years' ? `${t.from} bis ${t.to}` : `Letzte ${t.years} Jahre`
@@ -159,9 +184,9 @@ function valueMarks(filter: ReportFilter, scope: ReportScope | null): FilterMark
       const p = splitId(id)
       if (!p) return []
       const d = DIMENSIONS[p.dim]
-      return [{ kind: 'filter', id, label: d.mark ? d.mark(p.label) : p.label, ...(known(p.dim) ? {} : { note: here(d.missing) }) }]
+      return [{ kind: 'filter', id, label: d.mark ? d.mark(p.label) : p.label, ...(known(p.dim) ? {} : { note: here(scope?.missing?.[p.dim] ?? d.missing) }) }]
     }),
-    ...(area ? [{ kind: 'range' as const, id: AREA_RANGE.id, label: boundsText(AREA_RANGE, area), ...(known('area') ? {} : { note: here(AREA_MISSING) }) }] : []),
+    ...(area ? [{ kind: 'range' as const, id: AREA_RANGE.id, label: boundsText(AREA_RANGE, area), ...(known('area') ? {} : { note: here(scope?.missing?.area ?? AREA_MISSING) }) }] : []),
   ]
 }
 function allMarks(filter: ReportFilter, scope: ReportScope | null, properties: readonly ReportProperty[], thisYear: number, defaultYear: number | null): FilterMark[] {
@@ -191,9 +216,9 @@ export function reportMarks(filter: ReportFilter, scope: ReportScope | null, pro
 // Ist irgendetwas gewählt, auch ohne Marke? Dann braucht es „Alle zurücksetzen“.
 export const isReportFilterSet = (filter: ReportFilter): boolean => filter.properties.kind !== 'current' || filter.time.kind !== 'default' || filter.filters.length > 0 || setBounds(AREA_RANGE, filter.ranges?.area) !== null
 // Für die Kacheln: in welchen Berichten wenigstens einer der gesetzten Filter wirkt, und ob dort jeder wirkt
-export function reportReach(filter: ReportFilter, properties: readonly ReportProperty[], thisYear: number, defaultYear: number | null = null): { views: ReportViewId[]; every: boolean } {
+export function reportReach(filter: ReportFilter, properties: readonly ReportProperty[], thisYear: number, period: Parameters<typeof defaultYearOf>[1] = null): { views: ReportViewId[]; every: boolean } {
   const hits = Object.entries(REPORT_SOURCES).flatMap(([view, scope]) => {
-    const marks = scope ? allMarks(filter, scope, properties, thisYear, defaultYear) : []
+    const marks = scope ? allMarks(filter, scope, properties, thisYear, period && defaultYearOf(scope, period, thisYear)) : []
     const works = marks.filter((m) => m.note === undefined).length
     return works > 0 ? [{ view: view as ReportViewId, all: works === marks.length }] : []
   })

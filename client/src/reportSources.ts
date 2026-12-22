@@ -7,7 +7,7 @@ import type { ReportViewId } from './reports'
 // `calendar` Kalenderjahr, `period` Abrechnungszeitraum, `day` Stand heute: genau eine Zählweise je Bericht, damit nie zwei
 // zusammen addiert werden.
 export type ReportCounts = 'calendar' | 'period' | 'day'
-export type DimensionId = 'usage' | 'area' | 'cost' | 'alloc' | 'free'
+export type DimensionId = 'usage' | 'area' | 'cost' | 'alloc' | 'free' | 'result' | 'stage'
 export type GroupingId = 'none' | 'property' | 'category' | 'status'
 export type ReportScope = {
   counts: ReportCounts
@@ -16,9 +16,28 @@ export type ReportScope = {
   dims: readonly DimensionId[]
   // Außer „Keine Gruppen“
   groupings: readonly Exclude<GroupingId, 'none'>[]
+  // Wie gezählt wird, unter der Leiste; ohne Angabe der Satz zur Zählweise
+  countsText?: string
+  // Das Jahr ohne eigene Wahl, wo es nicht das der Seitenleiste ist: `lastYear` das Vorjahr (gemeldet wird rückwirkend),
+  // `past` das der Seitenleiste, aber nie ein künftiges
+  start?: 'lastYear' | 'past'
+  // Jahre vor und nach heute zur Wahl; ohne Angabe die der Seitenleiste
+  span?: { back: number; ahead: number }
+  // Warum ein Merkmal hier nicht gilt, wo der übliche Grund nicht passt
+  missing?: Partial<Record<DimensionId, string>>
 }
 
 export const REPORT_SOURCES: Partial<Record<ReportViewId, ReportScope>> = {
   costsByUnit: { counts: 'calendar', time: 'year', dims: ['usage', 'area', 'cost', 'alloc'], groupings: ['property', 'category'] },
+  tenantResults: { counts: 'period', time: 'year', dims: ['result', 'stage', 'usage', 'area'], groupings: ['property', 'status'] },
+  vacancy: {
+    counts: 'calendar', time: 'year', dims: ['usage', 'area'], groupings: ['property'], start: 'past', span: { back: 20, ahead: 0 },
+    countsText: 'Zählt die Tage im Kalenderjahr, im laufenden bis heute.', missing: { free: 'zählt freie Tage im ganzen Jahr' },
+  },
+  // Je Objekt eine eigene Meldung mit allen Wohnungen: nichts zu filtern oder zu gruppieren
+  wasteReport: {
+    counts: 'calendar', time: 'year', dims: [], groupings: [], start: 'lastYear', span: { back: 20, ahead: 1 },
+    countsText: 'Zählt an einem Tag je Monat des Kalenderjahres.', missing: { usage: 'gemeldet werden alle Wohnungen', area: 'gemeldet werden alle Wohnungen', free: 'freie Wohnungen stehen mit 0 da' },
+  },
   occupancy: { counts: 'day', time: 'none', dims: ['usage', 'area', 'free'], groupings: ['property', 'status'] },
 }

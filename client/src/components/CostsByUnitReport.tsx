@@ -8,7 +8,6 @@ import { api, fmtDate, fmtEuro } from '../api'
 import { saveBlob } from '../download'
 import { costsByUnitCsv } from '../../../shared/costsByUnitCsv.ts'
 import type { CostsByUnit, CostsByUnitRow, Unit } from '../../../shared/types.ts'
-import { kindAt } from '../../../shared/unitKind.ts'
 import { blockSumLabel, COSTS_COLUMNS, costCells, costsPrint, costsSummaries, costsView, houseText, totalLabel, type CostsBlock, type CostsPart, type CostsView } from '../costsByUnitView'
 import { localToday } from '../periodForm'
 import { withProperty } from '../property'
@@ -16,6 +15,7 @@ import { areaRanges, effectiveText, filterGroups } from '../reportFilter'
 import { useReportSelection } from '../reportFilterState'
 import { exportedText, reportFacts, reportFilename } from '../reportOutput'
 import type { ReportViewProps } from '../reportViews'
+import { unitFactsOf } from '../unitFacts'
 import { useReportParts, useWhenFresh } from '../useReportParts'
 import { costsChartOf, workKindLabel } from '../workForm'
 import Chart from './Chart'
@@ -37,9 +37,7 @@ async function fetchCosts(propertyId: string, year: number, signal: AbortSignal)
     api<CostsByUnit>(withProperty(`/api/costs-by-unit?year=${year}`, propertyId), { signal }),
     api<Unit[]>(withProperty('/api/units', propertyId), { signal }),
   ])
-  const byId = new Map(units.map((u) => [u.id, u]))
-  const today = localToday()
-  return { report, units: units.map((u) => ({ id: u.id, kind: kindAt(u, today, u.parentUnitId ? byId.get(u.parentUnitId) : undefined) ?? 'wohnung', areaM2: u.areaM2 > 0 ? u.areaM2 : null })) }
+  return { report, units: [...unitFactsOf(units, localToday())].map(([id, facts]) => ({ id, ...facts })) }
 }
 
 function Positions({ label, row, lazy }: { label: string; row: CostsByUnitRow; lazy: boolean }) {

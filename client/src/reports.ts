@@ -40,7 +40,8 @@ type ReportBase = {
 // Ein Sprung in eine vorhandene Ansicht. `where` nur, wenn sich der Ort nicht aus dem Ziel ergibt (Cockpit „Alle Objekte“).
 export type ReportLink = ReportBase & { kind: 'link'; target: NavTarget; focus?: JumpTarget; where?: string }
 // Die Kennungen der Berichte mit eigenem Baustein, je eine in REPORT_VIEWS (reportViews.tsx).
-export type ReportViewId = keyof typeof PAGE_VIEWS.berichte
+// `tenantResultsAll` ist seit #1144 nur noch ein Sprungziel: „Ergebnis je Mieter“ mit allen Objekten (Berichte.tsx)
+export type ReportViewId = Exclude<keyof typeof PAGE_VIEWS.berichte, 'tenantResultsAll'>
 // Ein Bericht mit eigenem Baustein (reportViews.tsx), geöffnet aus seiner Kachel.
 export type ReportView<V extends string = ReportViewId> = ReportBase & { kind: 'report'; view: V }
 export type ReportEntry = ReportLink | ReportView
@@ -70,13 +71,8 @@ export const REPORTS: readonly ReportEntry[] = [
   },
   {
     kind: 'report', id: 'tenantResults', group: 'abrechnung', title: 'Ergebnis je Mieter',
-    text: 'Nachzahlung oder Guthaben und neue Vorauszahlung jedes Mieters im gewählten Zeitraum, zum Ansehen und Drucken.',
+    text: 'Nachzahlung oder Guthaben und neue Vorauszahlung jedes Mieters im Abrechnungsjahr, für ein Objekt oder alle.',
     view: 'tenantResults', fits: needsTenancy,
-  },
-  {
-    kind: 'report', id: 'tenantResultsAll', group: 'abrechnung', title: 'Ergebnis aller Objekte',
-    text: 'Nachzahlungen, Guthaben und neue Vorauszahlungen der Mieter aller Objekte auf einem Blatt.',
-    view: 'tenantResultsAll', fits: needsMany,
   },
   {
     // #1109: neben „Nachzahlungen und Guthaben aus Abrechnungen“ (offene Posten im Mietkonto) die Ergebnisse selbst über die Jahre

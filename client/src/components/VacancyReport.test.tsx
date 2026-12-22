@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // „Leerstand und Mietausfall“ (#1108): aus der Kachel der Seite „Berichte“ geöffnet, lädt das Jahr des gewählten
-// Objekts, zeigt Leerstand je Einheit und Rückstand laut Mietkonto, wechselt das Jahr, druckt als Blatt und holt die CSV-Datei
-// vom Server.
+// Objekts, zeigt Leerstand je Einheit und Rückstand laut Mietkonto, wechselt das Jahr, druckt als Blatt und speichert die CSV-Datei;
+// seit #1144 über mehrere Objekte und gefiltert.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { PeriodProvider } from '../period'
@@ -12,7 +12,7 @@ import type { Property, Unit } from '../types'
 import type { VacancyReport } from '../../../shared/vacancy.ts'
 
 const property: Property = { id: 'p1', name: 'Haus Eins', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }
-const units: Unit[] = [{ id: 'og', propertyId: 'p1', name: 'OG', areaM2: 60, participates: true }]
+const units: Unit[] = [{ id: 'eg', propertyId: 'p1', name: 'EG', areaM2: 90, participates: true, kind: 'gewerbe' }, { id: 'og', propertyId: 'p1', name: 'OG', areaM2: 60, participates: true }]
 const reportOf = (year: number): VacancyReport => ({
   propertyId: 'p1', propertyName: 'Haus Eins', year, window: { from: `${year}-01-01`, to: `${year}-12-31` }, daysInYear: 365,
   units: [{
@@ -26,17 +26,33 @@ const reportOf = (year: number): VacancyReport => ({
 const plain = (t: string | null | undefined) => (t ?? '').replace(/\u00a0/g, ' ')
 
 let asked: string[]
+let properties: Property[]
+let answers: Record<string, Partial<VacancyReport>>
+let saved: { name: string; text: string }[]
 beforeEach(() => {
   asked = []
+  properties = [property]
+  answers = {}
+  saved = []
+  sessionStorage.clear()
+  let blob: Blob | null = null
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: (b: Blob) => { blob = b; return 'blob:x' }, revokeObjectURL: () => {} }))
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    const entry = { name: this.download, text: '' }
+    saved.push(entry)
+    void blob?.arrayBuffer().then((b) => { entry.text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(b) })
+  })
   vi.stubGlobal('print', vi.fn())
   vi.stubGlobal('fetch', async (url: string) => {
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
     const path = String(url).split('?')[0] ?? ''
     asked.push(String(url))
-    if (path === '/api/properties') return json([property])
-    if (String(url).includes('format=csv')) return new Response('\ufeffJahr\r\n', { status: 200, headers: { 'content-disposition': 'attachment; filename="x.csv"' } })
+    if (path === '/api/properties') return json(properties)
     const m = /^\/api\/vacancy\/(\d{4})$/.exec(path)
-    if (m) return json(reportOf(Number(m[1])))
+    const id = new URLSearchParams(String(url).split('?')[1]).get('property') ?? ''
+    if (m) return json({ ...reportOf(Number(m[1])), propertyId: id, ...answers[id] })
+    if (path === '/api/units') return json(id === 'p1' ? units : [])
+    if (path === '/api/tenancies') return json(id === 'p1' ? [{ id: 't1', unitId: 'eg' }] : [])
     return json([])
   })
 })
@@ -44,7 +60,7 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
-  document.body.classList.remove('print-vacancy')
+  document.body.classList.remove('print-list')
 })
 
 async function open() {
@@ -69,33 +85,49 @@ test('Vorjahr des gewählten Objekts: Leerstand je Einheit, Schätzung mit Satz,
   for (const cell of within(table).getAllByRole('cell')) expect(cell.getAttribute('data-label')).toBeTruthy()
 })
 
-test('anderes Jahr lädt neu; ein künftiges Jahr lädt nicht und sperrt Drucken', async () => {
-  const drawer = await open()
+test('anderes Jahr lädt neu; ein künftiges gibt es nicht zur Wahl, ein älteres als acht Jahre schon', async () => {
+  const report = await open()
   const year = new Date().getFullYear() - 1
-  await within(drawer).findByRole('table', { name: `Leerstand je Einheit ${year}: Haus Eins` })
-  fireEvent.change(within(drawer).getByLabelText(/^Jahr/), { target: { value: String(year - 1) } })
-  await within(drawer).findByRole('table', { name: `Leerstand je Einheit ${year - 1}: Haus Eins` })
-  fireEvent.change(within(drawer).getByLabelText(/^Jahr/), { target: { value: String(year + 5) } })
-  await waitFor(() => expect((within(drawer).getByRole('button', { name: 'Drucken' }) as HTMLButtonElement).disabled).toBe(true))
-  // Kein altes Ergebnis unter einem Jahr, zu dem es nicht gehört (Durchsicht C6)
-  expect(within(drawer).queryByRole('table', { name: /Leerstand je Einheit/ })).toBeNull()
-  fireEvent.change(within(drawer).getByLabelText(/^Jahr/), { target: { value: '20x' } })
-  expect(within(drawer).queryByRole('table', { name: /Leerstand je Einheit/ })).toBeNull()
-  expect(asked.some((u) => u.includes(`/api/vacancy/${year + 5}`))).toBe(false)
+  await within(report).findByRole('table', { name: `Leerstand je Einheit ${year}: Haus Eins` })
+  const field = within(report).getByRole<HTMLSelectElement>('combobox', { name: 'Kalenderjahr' })
+  expect(field.value).toBe(String(year))
+  expect([...field.options].map((o) => Number(o.value)).at(0)).toBe(year + 1)
+  expect([...field.options].some((o) => Number(o.value) === year - 12)).toBe(true)
+  fireEvent.change(field, { target: { value: String(year - 1) } })
+  await within(report).findByRole('table', { name: `Leerstand je Einheit ${year - 1}: Haus Eins` })
+  // Der Satz zur Zählweise ist der des Leerstands, nicht der der Zahlungen
+  expect(within(report).getByText('Zählt die Tage im Kalenderjahr, im laufenden bis heute.')).toBeTruthy()
+  expect(within(report).queryByText(/Jahr der Zahlung/)).toBeNull()
 })
 
-test('Drucken legt das Blatt an, die CSV-Datei kommt vom Server', async () => {
-  const drawer = await open()
+test('Blatt und Datei aus der Seite: Kopf mit Objekt, Jahr und Stand, dieselben Zeilen', async () => {
+  const report = await open()
   const year = new Date().getFullYear() - 1
-  await within(drawer).findByRole('table', { name: `Leerstand je Einheit ${year}: Haus Eins` })
-  fireEvent.click(within(drawer).getByRole('button', { name: 'Drucken' }))
-  await waitFor(() => expect(document.querySelector('.vacancy-print')).toBeTruthy())
-  expect(document.body.classList.contains('print-vacancy')).toBe(true)
-  expect(plain(document.querySelector('.vacancy-print')?.textContent)).toMatch(/Leerstand und Mietausfall.*Objekt:?Haus Eins/)
-  // Druckbreite: Betrag und Mieter der Schätzung stehen in einer Zelle `num`; ohne `wraps` bricht sie im Druck nicht um und
-  // ragt aus ihrer Spalte (print-width-check, Fall `leerstand`: „450,00 € (Ehemals Krause)“)
-  const basis = document.querySelector('.vacancy-print td[data-label="Zuletzt vereinbarte Kaltmiete"]') ?? expect.fail('Zelle fehlt')
-  expect(basis.classList.contains('wraps')).toBe(true)
-  fireEvent.click(within(drawer).getByRole('button', { name: 'Als CSV exportieren' }))
-  await waitFor(() => expect(asked).toContain(`/api/vacancy/${year}?format=csv&property=p1`))
+  await within(report).findByRole('table', { name: `Leerstand je Einheit ${year}: Haus Eins` })
+  fireEvent.click(within(report).getByRole('button', { name: 'Drucken' }))
+  await waitFor(() => expect(document.querySelector('.list-print')).toBeTruthy())
+  const sheet = plain(document.querySelector('.list-print')?.textContent)
+  expect(sheet).toMatch(new RegExp(`^Leerstand und Mietausfall ${year}ObjektHaus EinsKalenderjahr${year}Gezählt01.01.${year} bis 31.12.${year}Gedruckt am`))
+  expect(sheet).toContain('Mietrückstand laut Mietkonto')
+  expect(sheet).toContain('Meier')
+  // Betrag und Mieter der Schätzung brechen um, sonst ragen sie aus der Spalte (Druckbreite)
+  expect([...document.querySelectorAll('.list-print td.wraps')].some((c) => c.textContent?.includes('(Kaya)'))).toBe(true)
+  fireEvent.click(within(report).getByRole('button', { name: 'Als CSV exportieren' }))
+  await waitFor(() => expect(saved[0]?.text).toContain('Rückstand;EG;Meier'))
+  expect(saved[0]?.name).toBe(`leerstand-und-mietausfall-Haus-Eins-${year}.csv`)
+  expect(asked.some((u) => u.includes('format=csv'))).toBe(false)
+})
+
+// #1119: Was ein anderes Programm führt oder das Mietkonto nicht rechnen kann, ist kein „0,00 €“
+test('alle Objekte: Summe je Objekt; Rückstand eines anderen Programms oder ohne Mietkonto steht nicht als 0 da', async () => {
+  properties = [property, { ...property, id: 'p2', name: 'Haus Zwei' }, { ...property, id: 'p3', name: 'Haus Drei' }]
+  const none = { units: [], arrears: [], totals: { lostRentCents: 0, arrearsCents: 0 } }
+  answers = { p2: { ...none, rentElsewhere: true }, p3: { ...none, arrearsError: 'Einzug ohne Tag.' } }
+  const report = await open()
+  fireEvent.change(await within(report).findByRole('combobox', { name: 'Objekte' }), { target: { value: 'all' } })
+  const sums = await within(report).findByRole('table', { name: 'Summe je Objekt' })
+  expect(within(sums).getAllByRole('row').slice(1).map((r) => plain(within(r).getAllByRole('cell').at(-1)?.textContent))).toEqual(['1.000,00 €', 'anderes Programm', 'nicht berechnet', '1.000,00 €'])
+  expect(within(report).getByText('Ohne die Mieten von Haus Zwei, die Sie in einem anderen Programm einziehen.')).toBeTruthy()
+  expect(within(report).getByText(/Der Mietrückstand fehlt für Haus Drei/)).toBeTruthy()
+  expect(within(report).getByText('Noch keine Einheiten angelegt: Haus Zwei, Haus Drei.')).toBeTruthy()
 })

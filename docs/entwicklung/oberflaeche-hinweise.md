@@ -80,13 +80,15 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   verlangt `.statement-hidden` nur in `@media screen`.
 - **Ergebnis je Mieter** (#773, Bericht [TenantOverviewReport.tsx](../../client/src/components/TenantOverviewReport.tsx) der Seite
   „Berichte“ seit #1128, Tabelle [TenantOverviewTable.tsx](../../client/src/components/TenantOverviewTable.tsx),
-  Texte in [tenantOverviewView.ts](../../client/src/tenantOverviewView.ts)): Der Knopf „Ergebnis je Mieter ansehen“ an der Karte
+  Texte einer Zeile in [tenantOverviewView.ts](../../client/src/tenantOverviewView.ts), Filter, Gruppen, Summen und Blatt in
+  [tenantResultsView.ts](../../client/src/tenantResultsView.ts)): Der Knopf „Ergebnis je Mieter ansehen“ an der Karte
   „Abrechnungen je Mieter“ führt in den Bericht (`berichte:tenantResults`), „Ergebnis aller Objekte ansehen“ unter „Mehr“
-  und im Leerzustand (ab zwei nicht archivierten Objekten) in `tenantResultsAll`.
-  Der Bericht lädt `GET /api/settlement-overview` (Server: server/src/CLAUDE.md), rechnet nichts und nennt das Ergebnis über
-  `resultText`; „Drucken“ hängt ein Blatt als Portal an `body` (`print-tenant-overview`, tenant-overview.css, Kopf mit Vermieter,
-  Objekt, Abrechnungsjahr und „Erstellt am“), „Als CSV exportieren“ holt die Datei vom Server. Sechs Spalten, Betriebskosten- und
-  Heizkostenzeilen getrennt und mit eigener Summe, ein Fehler am Objekt als Satz im Teil. Druckbreite: Fälle `ergebnis-je-mieter`
+  und im Leerzustand (ab zwei nicht archivierten Objekten) in `tenantResultsAll` (derselbe Bericht mit „Alle Objekte“).
+  Der Bericht lädt `GET /api/settlement-overview` (Server: server/src/CLAUDE.md): ohne Wahl den Zeitraum der Seitenleiste
+  (`scope=property`), sonst einmal `scope=all&year=` und wählt daraus. Beginnen in einem Jahr zwei Zeiträume (Umstellung), nennt
+  er den nicht gezeigten. Er rechnet nichts und nennt das Ergebnis über `resultText`. Betriebskosten- und Heizkostenzeilen stehen
+  getrennt und mit eigener Summe, ein Fehler am Objekt als Satz im Teil, ein Objekt ohne Zeitraum mit Namen statt mit 0. Leiste,
+  Blatt und Datei: oberflaeche-navigation.md, „Gemeinsame Leiste“. Druckbreite: Fälle `ergebnis-je-mieter`
   in scripts/print-width-views.mjs.
 - **Belegung der Einheiten** (#886, Bericht [OccupancyReport.tsx](../../client/src/components/OccupancyReport.tsx) der Seite
   „Berichte“ seit #1128, Logik in [occupancy.ts](../../client/src/occupancy.ts)): „Belegung ansehen“ und „Müllmeldung ansehen“ stehen
@@ -107,12 +109,13 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   (`withFlat`, „mit der Wohnung vermietet“) oder selbst genutzt ist (`roomStateOn`).
 - **„Leerstand und Mietausfall“** (#1108, Seite „Berichte“, `vacancy`, Gruppe `belegung`, ab einer Wohnung;
   [VacancyReport.tsx](../../client/src/components/VacancyReport.tsx), Texte in [vacancyView.ts](../../client/src/vacancyView.ts), Typen in
-  shared/vacancy.ts): lädt `GET /api/vacancy/{Jahr}?property=` für das gewählte Objekt, Jahr im Fenster (`YearField`,
-  Start beim gewählten Kalenderjahr, sonst Vorjahr; ein künftiges lädt nicht). Tabelle je Einheit (Zimmer eingerückt
-  unter ihrer Wohnung) mit freien Tagen und Monaten, Zeiträumen, zuletzt vereinbarter Kaltmiete und der Schätzung, dazu
-  der Rückstand laut Mietkonto des Jahres (Stand heute) je Mietverhältnis; eine Inklusivmiete als Grundlage heißt so.
-  Ein Ergebnis steht nur, solange es zum Jahr im Feld passt. Rechnet nichts; Druck als Blatt `print-vacancy` (tenant-overview.css,
-  Fall `leerstand` in scripts/print-width-views.mjs), CSV vom Server.
+  shared/vacancy.ts; Filter, Gruppen, Summen und Blatt in [vacancyReportView.ts](../../client/src/vacancyReportView.ts)): lädt
+  `GET /api/vacancy/{Jahr}?property=` je gewähltem Objekt (Vorgabe das gewählte Kalenderjahr, liegt es in der Zukunft das Vorjahr).
+  Tabelle je Einheit (Zimmer eingerückt unter ihrer Wohnung) mit freien Tagen und Monaten, Zeiträumen, zuletzt vereinbarter
+  Kaltmiete und der Schätzung, dazu der Rückstand laut Mietkonto des Jahres (Stand heute) je Mietverhältnis; eine Inklusivmiete
+  als Grundlage heißt so. Über mehrere Objekte „Summe je Objekt“ ohne Summe der Tage (Zimmer und Wohnung zählten doppelt). Ein
+  Rückstand, den das Mietkonto nicht rechnen kann oder den ein anderes Programm führt (#1119), steht als Wort da, nie als 0.
+  Rechnet nichts neu. Fall `leerstand` in scripts/print-width-views.mjs.
 - **Mieterhöhungen im Überblick** (#1067, [RentIncreaseOverviewDrawer.tsx](../../client/src/components/RentIncreaseOverviewDrawer.tsx), Texte
   und Filter in [rentIncreaseOverview.ts](../../client/src/rentIncreaseOverview.ts)): sekundär oben rechts im Reiter „Mietverhältnisse“
   (nur mit Mietverhältnis), Seitenfenster 1180 px mit Tabelle aus #1051 (`useTableView` `mieterhoehungen`; „Stand“ nach dem Mieter, ohne Ergebnis der Grund über drei Spalten nach `hasResult`/`whyText`, #1098; Umfang
@@ -150,10 +153,11 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   zeigt mit `pdf` nur das Schreiben der Datei, mit Seitenzahl und dem Briefpapier seines Objekts (`MIXED_PAPER_PDF_NOTE`).
 - **Müllmeldung** (#964, Bericht [WasteReport.tsx](../../client/src/components/WasteReport.tsx) der Seite „Berichte“ seit #1128, Texte in
   [wasteReportView.ts](../../client/src/wasteReportView.ts)): „Müllmeldung ansehen“ neben der Belegung im Reiter „Wohnungen“ führt
-  hinein. Der Bericht lädt `GET /api/waste-report` (Jahr als `YearField`, Vorjahr vorbelegt, keine Pflichtangabe; „Gezählt am“ aus `wasteDayOptions`, 1 bis 31;
-  Häkchen für selbst genutzte Wohnungen), rechnet nichts; Drucken und CSV nur, wenn die Antwort zur Auswahl passt
-  (`fresh`). Das Blatt hängt als Portal an `body` (`print-waste-report` in tenant-overview.css), A4 quer über `pageCss`
-  (`WASTE_PRINT_CSS`). Was vor dem Melden zu prüfen ist (Überschneidung,
+  hinein. Der Bericht lädt `GET /api/waste-report` je gewähltem Objekt (Jahr in der gemeinsamen Leiste, Vorgabe Vorjahr;
+  „Gezählt am“ aus `wasteDayOptions`, 1 bis 31, und das Häkchen für selbst genutzte Wohnungen darunter, denn sie sind Angaben und
+  keine Filter), rechnet nichts. Es gibt keinen Filter auf Einheiten (weggelassene Wohnungen wären eine falsche Meldung) und keine Summe über
+  mehrere Objekte (jedes ist eine eigene Meldung). Blatt über `wastePrint`; Monatsspalten tragen `wraps`, weil Zellen auch Worte
+  enthalten. Was vor dem Melden zu prüfen ist (Überschneidung,
   Personenzahl fehlt, Einzugsdatum fehlt), nennt `wasteIssues` über der Tabelle und im Blatt. Druckbreite: Fall
   `muellmeldung` in scripts/print-width-views.mjs. Das Feld „Anschrift des
   Eingangs“ im Formular der Wohnung (`UNIT_ADDRESS_HINT`, unitForm.ts) speist Gruppen und Briefanschrift; die Prüfung der

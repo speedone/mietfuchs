@@ -1,131 +1,95 @@
-// „Ergebnis je Mieter“ (#773): die Übersicht eines Objekts oder aller Objekte, zum Ansehen, Drucken und als Datei für eine
-// Tabellenkalkulation. Seit #1128 die Berichte `tenantResults` und `tenantResultsAll` der Seite „Berichte“ (vorher ein
-// Seitenfenster der Seite Abrechnung). Lädt vom Server (`/api/settlement-overview`), rechnet nichts selbst. Gedruckt wird
-// allein das Blatt (tenant-overview.css, `print-tenant-overview`), als Portal an `body`; erst nach dem Rendern.
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import ReportFrame from './ReportFrame'
-import Field from './Field'
-import TenantOverviewTable from './TenantOverviewTable'
-import { NoticeBox } from './Notice'
-import { api, errorText } from '../api'
-import { saveDownload } from '../download'
-import { useProperty, withProperty } from '../property'
-import { usePeriod } from '../period'
+// „Ergebnis je Mieter“ (#773): die Übersicht eines Objekts, seit #1144 auch mehrerer oder aller (vorher ein eigener Bericht
+// „Ergebnis aller Objekte“), mit Filter, Gruppen, Druck und Datei aus der Seite. Lädt `GET /api/settlement-overview` und rechnet
+// nichts selbst; weggelassen und addiert wird in tenantResultsView.ts. Ohne Wahl steht genau der Abrechnungszeitraum der
+// Seitenleiste da, sonst alle, die im gewählten Jahr beginnen.
+import { useMemo, useRef } from 'react'
+import { api, fmtDate } from '../api'
+import { saveBlob } from '../download'
 import { effectiveLandlord } from '../landlord'
-import { startPrint } from '../printJob'
-import { startYearOf } from '../../../shared/period.ts'
-import type { ReportViewProps } from '../reportViews'
-import { useToast } from './feedback'
-import { overviewResultOptions, overviewView, type OverviewResultChoice, type OverviewView } from '../tenantOverviewView'
+import { usePeriod } from '../period'
 import { localToday } from '../periodForm'
+import { withProperty } from '../property'
+import { areaRanges, effectiveText, filterGroups, type UnitFacts } from '../reportFilter'
+import { useReportSelection } from '../reportFilterState'
+import { exportedText, reportFacts, reportFilename } from '../reportOutput'
+import type { ReportViewProps } from '../reportViews'
+import { hiddenResultsText, RESULTS_NOTE, resultsCsv, resultsPrint, resultsView, settlementFacts, type ResultsPart } from '../tenantResultsView'
+import type { Tenancy, Unit } from '../types'
+import { unitFactsOf } from '../unitFacts'
+import { useReportParts, useWhenFresh } from '../useReportParts'
+import { periodsBetween, rulesOf } from '../../../shared/period.ts'
 import type { SettlementOverview } from '../../../shared/tenantOverview.ts'
+import { useToast } from './feedback'
+import LoadGate from './LoadGate'
+import ReportBar, { missingText, NO_PROPERTY_TEXT, ReportFailures, retryFrom, WAIT_TEXT } from './ReportBar'
+import ReportFrame from './ReportFrame'
+import TenantOverviewTable from './TenantOverviewTable'
 
-export type OverviewScope = 'property' | 'all'
+type Loaded = Pick<ResultsPart, 'parts' | 'tenancies'> & { numbers: [string, string][] }
 
-// Die Adresse der Route: dieses Objekt im gewählten Zeitraum, alle Objekte im Jahr, in dem er beginnt.
-// #947: `result` filtert auf Guthaben bzw. Nachzahlungen; ohne ihn alle Mieter, wie bisher.
-export const overviewPath = (scope: OverviewScope, args: { propertyId: string | undefined; periodParam: string; year: number }, format?: 'csv', result: OverviewResultChoice = 'all'): string => {
-  const query = scope === 'all' ? `scope=all&year=${args.year}` : `scope=property&period=${encodeURIComponent(args.periodParam)}`
-  return withProperty(`/api/settlement-overview?${query}${format ? `&format=${format}` : ''}${result === 'all' ? '' : `&result=${result}`}`, scope === 'all' ? undefined : args.propertyId)
+// Zeiträume des Objekts, die im Jahr beginnen, außer dem gezeigten: Nach einer Umstellung sind es zwei
+export function otherPeriods(property: Parameters<typeof rulesOf>[0], year: number, shownKey: string): string[] {
+  return periodsBetween(rulesOf(property), `${year}-01-01`, `${year}-12-31`).filter((p) => p.from.startsWith(`${year}-`) && p.key !== shownKey).map((p) => `${fmtDate(p.from)} bis ${fmtDate(p.to)}`)
 }
 
-/** Das Blatt: Kopf mit Vermieter, Objekt, Abrechnungsjahr und Erstellungsdatum, darunter die Tabelle. Am Bildschirm unsichtbar. */
-export function OverviewSheet({ view }: { view: OverviewView }) {
-  return (
-    <div className="tenant-overview-print">
-      <h2>Ergebnis je Mieter</h2>
-      <dl className="overview-head">
-        {view.head.map((h) => <div key={h.label}><dt>{h.label}</dt><dd>{h.value}</dd></div>)}
-      </dl>
-      <TenantOverviewTable view={view} />
-    </div>
-  )
-}
-
-function OverviewPrinter({ view, onDone }: { view: OverviewView; onDone: () => void }) {
-  const doneRef = useRef(onDone)
-  doneRef.current = onDone
-  useEffect(() => {
-    const clear = () => document.body.classList.remove('print-tenant-overview')
-    document.body.classList.add('print-tenant-overview')
-    // Das Blatt verdrängt die Oberfläche nur für den Druck: Nach dem Druckdialog ist sie sofort wieder da (`afterprint`),
-    // der Titel des Dokuments und der Druckauftrag räumen sich bei der nächsten Bedienung auf (`startPrint`).
-    window.addEventListener('afterprint', clear)
-    const job = startPrint({ title: view.title, onDone: () => { clear(); doneRef.current() } })
-    return () => {
-      job.cancel()
-      window.removeEventListener('afterprint', clear)
-      clear()
-    }
-  }, [view])
-  return createPortal(<OverviewSheet view={view} />, document.body)
-}
-
-// Dieses Objekt im gewählten Zeitraum bzw. alle Objekte im Jahr, in dem er beginnt.
-function TenantOverviewReport({ scope, settings, onClose }: { scope: OverviewScope; onClose: () => void } & Pick<ReportViewProps, 'settings'>) {
-  const toast = useToast()
-  const { property } = useProperty()
+export default function TenantResultsReport({ onClose, settings = null }: ReportViewProps) {
+  const sel = useReportSelection('tenantResults')
+  const { filter, scope, year, grouping, several, chosen, current } = sel
   const { key, param } = usePeriod()
-  const args = { propertyId: property?.id, periodParam: param, year: startYearOf(key) }
-  const landlord = settings ? effectiveLandlord(property, settings).landlordName : ''
-  const propertyName = property?.name ?? ''
-  const [printing, setPrinting] = useState<OverviewView | null>(null)
-  const [result, setResult] = useState<OverviewResultChoice>('all')
-  const path = overviewPath(scope, args, undefined, result)
-  const csvPath = overviewPath(scope, args, 'csv', result)
-  const [data, setData] = useState<SettlementOverview | null>(null)
-  const [error, setError] = useState('')
-  useEffect(() => {
-    let alive = true
-    setData(null)
-    setError('')
-    api<SettlementOverview>(path).then((d) => { if (alive) setData(d) }, (e: unknown) => { if (alive) setError(errorText(e)) })
-    return () => { alive = false }
-  }, [path])
-  const today = localToday()
-  const view = useMemo(() => (data ? overviewView(data, { landlord, propertyName, today }) : null), [data, landlord, propertyName, today])
-  const empty = view === null || view.parts.every((p) => p.rows.length === 0)
-  async function csv() {
-    try {
-      await saveDownload(csvPath, 'ergebnis-je-mieter.csv')
-    } catch (e) {
-      toast(errorText(e), 'error')
+  // Der Zeitraum der Seitenleiste, solange weder Objekt noch Jahr gewählt sind
+  const own = filter.properties.kind === 'current' && filter.time.kind === 'default'
+  // Alle Objekte kommen mit einem Abruf; gleichzeitige Teile desselben Ladens teilen ihn sich
+  const shared = useRef<{ signal: AbortSignal; all: Promise<SettlementOverview> } | null>(null)
+  const { parts: loaded, failed, state, retry, fresh, progress } = useReportParts(chosen, own ? `zeitraum ${param}` : `jahr ${year}`, async (id, signal): Promise<Loaded> => {
+    const overview = own
+      ? api<SettlementOverview>(withProperty(`/api/settlement-overview?scope=property&period=${encodeURIComponent(param)}`, id), { signal })
+      : (shared.current?.signal === signal ? shared.current : (shared.current = { signal, all: api<SettlementOverview>(`/api/settlement-overview?scope=all&year=${year}`, { signal }) })).all
+    const [all, units, tenancies] = await Promise.all([overview, api<Unit[]>(withProperty('/api/units', id), { signal }), api<Tenancy[]>(withProperty('/api/tenancies', id), { signal })])
+    const facts = unitFactsOf(units, localToday())
+    return {
+      parts: all.parts.filter((p) => p.propertyId === id),
+      tenancies: new Map(tenancies.flatMap((t): [string, UnitFacts][] => { const f = facts.get(t.unitId); return f ? [[t.id, f]] : [] })),
+      numbers: tenancies.flatMap((t): [string, string][] => (t.tenantNumber ? [[t.id, t.tenantNumber]] : [])),
     }
+  })
+  const toast = useToast()
+  const parts = useMemo((): ResultsPart[] => loaded.map((p) => ({ id: p.id, name: p.name, parts: p.data.parts, tenancies: p.data.tenancies })), [loaded])
+  const view = useMemo(() => resultsView(parts, filter, grouping, year, several), [parts, filter, grouping, year, several])
+  const rows = useMemo(() => parts.flatMap((p) => p.parts.flatMap((x) => x.rows.map((r) => ({ ...settlementFacts(r, x), unit: p.tenancies.get(r.tenancyId) })))), [parts])
+  const groups = filterGroups(scope, { result: rows.flatMap((r) => r.result ?? []), stage: rows.map((r) => r.stage), usage: rows.flatMap((r) => r.unit?.kind ?? []) }, filter)
+  const others = own && current ? otherPeriods(current, year, key) : []
+  const othersText = others.length > 0 ? `Im Jahr ${year} beginnt noch ein Abrechnungszeitraum (${others.join(', ')}); er ist hier nicht enthalten. Wählen Sie ihn in der Seitenleiste.` : null
+  const periods = [...new Set(parts.flatMap((p) => p.parts.flatMap((x) => (x.period ? [x.period.label] : []))))]
+  const csv = () => {
+    const name = reportFilename('ergebnis-je-mieter', !several && periods.length === 1 && periods[0] ? periods[0] : String(year), sel, failed)
+    saveBlob(new Blob([resultsCsv(view, new Map(loaded.flatMap((p) => p.data.numbers)))], { type: 'text/csv;charset=utf-8' }), name)
+    toast(exportedText('Ergebnis je Mieter', sel, failed))
   }
+  const landlords = settings ? [...new Set(chosen.map((p) => effectiveLandlord(p, settings).landlordName.trim()).filter((n) => n !== ''))] : []
+  const print = () => {
+    const sheet = resultsPrint(view, reportFacts(sel, failed, [
+      { label: 'Abrechnungsjahr', value: String(year) }, ...(landlords.length > 0 ? [{ label: 'Vermieter', value: landlords.join(', ') }] : []),
+    ]))
+    return othersText ? { ...sheet, notes: [othersText, ...(sheet.notes ?? [])] } : sheet
+  }
+  const shown = useWhenFresh({ view, failed, othersText, none: chosen.length === 0, loaded: parts.length > 0, narrowed: rows.length > 0 && effectiveText(filter, scope) !== '' }, fresh)
+  const hidden = hiddenResultsText(shown.view)
   return (
-    <>
-      <ReportFrame
-        title={scope === 'all' ? 'Ergebnis aller Objekte' : 'Ergebnis je Mieter'}
-        subtitle={scope === 'all' ? 'Alle Objekte, nach Objekten gruppiert.' : 'Dieses Objekt im gewählten Zeitraum.'}
-        onClose={onClose}
-        actions={<>
-          <button type="button" className="btn" disabled={empty} onClick={() => view && setPrinting(view)}>Drucken</button>
-          <button type="button" className="btn secondary" disabled={view === null} onClick={() => void csv()}>Als CSV exportieren</button>
-        </>}
-      >
-        {error !== '' && <NoticeBox level="error" action={error} />}
-        {error === '' && view === null && <p className="muted" role="status">Wird geladen …</p>}
-        {view && (
-          <>
-            <Field label="Zeigen" hint="Guthaben und Nachzahlungen getrennt, mit eigener Summe; Druck und Datei zeigen dasselbe.">
-              <select value={result} onChange={(e) => setResult(e.target.value as OverviewResultChoice)}>
-                {overviewResultOptions().map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </Field>
-            <p className="muted fine">Die Zahlen sind die der Abrechnungen; bei abgeschlossenen Abrechnungen der eingefrorene Stand. Die neue Vorauszahlung steht, wie der Brief sie nennt.</p>
-            <TenantOverviewTable view={view} />
-          </>
-        )}
-      </ReportFrame>
-      {printing && <OverviewPrinter view={printing} onDone={() => setPrinting(null)} />}
-    </>
+    <ReportFrame title="Ergebnis je Mieter" subtitle="Nachzahlung oder Guthaben und neue Vorauszahlung je Mieter." onClose={onClose}>
+      <ReportBar sel={sel} groups={groups} ranges={areaRanges(scope, rows.map((r) => r.unit?.areaM2 ?? null), filter)} rows={rows.length}
+        print={view.empty ? null : print} csv={view.empty ? null : csv} wait={fresh ? null : WAIT_TEXT} />
+      <p className="muted fine">{RESULTS_NOTE}</p>
+      <LoadGate state={state} retry={retryFrom(retry)} what={`das Ergebnis je Mieter${progress ? ` (${progress})` : ''}`}>
+        {shown.none && <p className="empty m-0">{NO_PROPERTY_TEXT}</p>}
+        <ReportFailures failed={shown.failed} retry={retryFrom(retry)} />
+        {shown.failed.length > 0 && !shown.view.empty && <p className="m-0">{`Alle Summen ${missingText(shown.failed)}.`}</p>}
+        {hidden !== null && <p className="m-0">{hidden}</p>}
+        {shown.othersText !== null && <p className="m-0">{shown.othersText}</p>}
+        {shown.view.gaps.length > 0 && <ul className="m-0">{shown.view.gaps.map((g) => <li key={g}>{g}</li>)}</ul>}
+        {shown.loaded && (shown.view.empty && shown.narrowed
+          ? <p className="empty m-0">Zu dieser Auswahl gibt es keine Abrechnung.</p>
+          : <TenantOverviewTable view={shown.view} />)}
+      </LoadGate>
+    </ReportFrame>
   )
-}
-
-export function TenantResultsReport({ onClose, settings }: ReportViewProps) {
-  return <TenantOverviewReport scope="property" settings={settings} onClose={onClose} />
-}
-export function TenantResultsAllReport({ onClose, settings }: ReportViewProps) {
-  return <TenantOverviewReport scope="all" settings={settings} onClose={onClose} />
 }

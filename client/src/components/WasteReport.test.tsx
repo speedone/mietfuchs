@@ -2,10 +2,8 @@
 // Müllmeldung (#964), seit #1128 der Bericht `wasteReport` der Seite „Berichte“. Er zeigt die Zahlen des Servers je
 // Eingang, der Zähltag zeigt den gewählten Wert und fragt neu, Drucken hängt das Blatt an body.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { PeriodProvider } from '../period'
-import { PropertyProvider } from '../property'
-import { UIProvider } from './feedback'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { renderReport } from '../testing/reportPage'
 import WasteReportView from './WasteReport'
 import type { Property } from '../types'
 import type { WasteReport } from '../../../shared/wasteReport.ts'
@@ -13,7 +11,7 @@ import type { WasteReport } from '../../../shared/wasteReport.ts'
 const PROPERTY: Property = { id: 'p1', name: 'Lindenweg', kind: 'mfh', address: 'Lindenweg 12, 12345 Musterstadt', landlordName: null, iban: null, paymentDeadlineDays: null }
 const report = (countDay: number, includeSelf: boolean, year: number): WasteReport => ({
   propertyId: 'p1', propertyName: 'Lindenweg', year, countDay, includeSelf,
-  days: [],
+  days: Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}-01`),
   groups: [{
     address: 'Lindenweg 12a, 12345 Musterstadt',
     rows: [
@@ -25,13 +23,25 @@ const report = (countDay: number, includeSelf: boolean, year: number): WasteRepo
 })
 
 let asked: string[]
+let properties: Property[]
+let saved: { name: string; text: string }[]
 beforeEach(() => {
   asked = []
+  properties = [PROPERTY]
+  saved = []
+  sessionStorage.clear()
+  let blob: Blob | null = null
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    const entry = { name: this.download, text: '' }
+    saved.push(entry)
+    void blob?.arrayBuffer().then((b) => { entry.text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(b) })
+  })
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: (b: Blob) => { blob = b; return 'blob:x' }, revokeObjectURL: () => {} }))
   vi.stubGlobal('print', vi.fn())
   vi.stubGlobal('fetch', async (url: string) => {
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
     const u = new URL(String(url), 'http://x')
-    if (u.pathname === '/api/properties') return json([PROPERTY])
+    if (u.pathname === '/api/properties') return json(properties)
     if (u.pathname === '/api/waste-report') {
       asked.push(String(url))
       return json(report(Number(u.searchParams.get('day') ?? 1), u.searchParams.get('self') !== '0', Number(u.searchParams.get('year'))))
@@ -42,12 +52,13 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
-  document.body.classList.remove('print-waste-report')
+  vi.restoreAllMocks()
+  document.body.classList.remove('print-list')
 })
 
 const close = vi.fn()
 const openReport = () => {
-  render(<UIProvider><PeriodProvider><PropertyProvider><WasteReportView onClose={close} onNavigate={() => {}} /></PropertyProvider></PeriodProvider></UIProvider>)
+  renderReport(WasteReportView, { onClose: close })
   return screen.findByRole('region', { name: 'Müllmeldung' })
 }
 
@@ -71,24 +82,39 @@ test('Bericht: Eingang, Personen je Monat, frei und leer; der Zähltag zeigt den
   await waitFor(() => expect(asked.at(-1)).toContain('self=0'))
   await waitFor(() => expect((within(drawer).getByRole('button', { name: 'Drucken' }) as HTMLButtonElement).disabled).toBe(false))
   fireEvent.click(within(drawer).getByRole('button', { name: 'Drucken' }))
-  await waitFor(() => expect(document.body.classList.contains('print-waste-report')).toBe(true))
-  const sheet = document.querySelector('.waste-report-print')
+  await waitFor(() => expect(document.body.classList.contains('print-list')).toBe(true))
+  const sheet = document.querySelector('.list-print')
   expect(sheet?.textContent).toContain('Gezählt am')
   expect(sheet?.textContent).toContain('15. jedes Monats')
 })
 
-// #1128: Ein Bericht speichert nichts; „← Alle Berichte“ fragt nie nach Änderungen. Das Jahr ist eine Wahl der Ansicht,
-// leer lädt es nichts und meldet keinen Pflichtfehler.
-test('„← Alle Berichte“ schließt ohne Rückfrage; ein leeres Jahr lädt nichts', async () => {
+test('Vorgabe ist das Vorjahr; das Jahr steht in der Leiste, Zähltag und Selbstnutzung beim Bericht', async () => {
+  const report = await openReport()
+  await within(report).findByRole('table')
+  const year = new Date().getFullYear() - 1
+  expect(within(report).getByRole<HTMLSelectElement>('combobox', { name: 'Kalenderjahr' }).value).toBe(String(year))
+  expect(asked).toEqual([`/api/waste-report?year=${year}&property=p1`])
+  const bar = within(report).getByRole('group', { name: 'Auswahl für den Bericht' })
+  expect(within(bar).queryByRole('combobox', { name: /Gezählt am/ })).toBeNull()
+  expect(within(bar).queryByRole('button', { name: /^Filter/ })).toBeNull()
+})
+
+test('alle Objekte: je Objekt eine Tabelle und keine Summe über alle; die Datei nennt das Objekt in der letzten Spalte', async () => {
+  properties = [PROPERTY, { ...PROPERTY, id: 'p2', name: 'Hafenstraße' }]
+  const report = await openReport()
+  fireEvent.change(await within(report).findByRole('combobox', { name: 'Objekte' }), { target: { value: 'all' } })
+  await within(report).findByRole('table', { name: /, Hafenstraße$/ })
+  expect(within(report).getAllByRole('table')).toHaveLength(2)
+  expect(within(report).getByText(/^Jedes Objekt ist eine eigene Meldung/)).toBeTruthy()
+  fireEvent.click(within(report).getByRole('button', { name: 'Als CSV exportieren' }))
+  await waitFor(() => expect(saved[0]?.text).toContain(';Objekt\r\n'))
+  expect(saved[0]?.name).toBe(`muellmeldung-Alle-Objekte-${new Date().getFullYear() - 1}.csv`)
+  expect(saved[0]?.text).toMatch(/Alle Eingänge;Summe gesamt;.*;Hafenstraße\r\n$/)
+})
+
+test('„← Alle Berichte“ schließt ohne Rückfrage', async () => {
   close.mockClear()
-  const drawer = await openReport()
-  await within(drawer).findByRole('table')
-  const year = within(drawer).getByRole('textbox', { name: /Jahr/ })
-  expect(year.hasAttribute('required')).toBe(false)
-  const before = asked.length
-  fireEvent.change(year, { target: { value: '' } })
-  await new Promise((r) => setTimeout(r, 30))
-  expect(asked.length).toBe(before)
+  await within(await openReport()).findByRole('table')
   fireEvent.click(screen.getByRole('button', { name: '← Alle Berichte' }))
   expect(close).toHaveBeenCalled()
   expect(screen.queryByText('Änderungen verwerfen?')).toBeNull()

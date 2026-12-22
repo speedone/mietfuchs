@@ -46,6 +46,8 @@ tbody tr.group-head > th { font-size: inherit; font-weight: var(--weight-strong)
   /* Am Handy ist der Kopf einer gestapelten Tabelle nur weggeclippt; seine Knöpfe dürfen dort keinen unsichtbaren Fokus
      bekommen (WCAG 2.4.7), sortiert wird über „Sortieren nach“. */
   table.stacked > thead .th-sort { visibility: hidden; }
+  /* Neben Blöcken schrumpfte die Beschriftung auf ihr längstes Wort (#1144) */
+  table.stacked > caption { display: block; }
   .table-sort-narrow { display: flex; }
   .filter-panel, .filter-group, .filter-options { width: 100%; }
   /* Je zwei nebeneinander, statt jedes Feld in voller Breite (fields.css): Umfang und Suche, Filter und Gruppen */

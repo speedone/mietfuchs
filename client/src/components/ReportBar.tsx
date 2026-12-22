@@ -110,7 +110,7 @@ export default function ReportBar({ sel, groups, ranges, rows, print, csv, wait 
       {wait !== null && (print || csv) && <p id={reasonId} className={slow ? 'muted text-s m-0' : 'sr-only'}>{wait}</p>}
       <FilterMarks panel={panel} marks={marks} value={value} resettable={isSet} onReset={() => setFilter(resetReportFilter(filter))}
         onChange={(v) => setFilter(currentIfNone(fromFilterValue(filter, v)))} />
-      <p className="muted text-s m-0">{COUNTS_TEXT[scope.counts]()}</p>
+      <p className="muted text-s m-0">{scope.countsText ?? COUNTS_TEXT[scope.counts]()}</p>
     </div>
   )
 }

@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { euro } from '../../shared/costItem.ts'
-import { changeText, overviewView, partView, rowView, standText } from './tenantOverviewView'
+import { changeText, rowView, standText } from './tenantOverviewView'
 import { resultText } from './settlementOverview'
-import { announced, DRAFT, overview, part, settledRow } from './testing/tenantOverview'
+import { announced, DRAFT, settledRow } from './testing/tenantOverview'
 
 describe('Ergebnis je Mieter, Ansicht', () => {
   test('Stand in Worten: Entwurf, abgeschlossen, versendet', () => {
@@ -57,39 +57,6 @@ describe('Ergebnis je Mieter, Ansicht', () => {
   test('Zeile ohne Abrechnung nennt den Grund', () => {
     expect(rowView({ settled: false, tenancyId: 'u', tenantName: 'Pauschal Paula', unitName: 'DG', reasonCode: 'Pauschale', reason: 'Nebenkosten als Pauschale' }, 'k'))
       .toEqual({ settled: false, key: 'k', kind: 'none', tenant: 'Pauschal Paula', unit: 'DG', reason: 'ohne Abrechnung: Nebenkosten als Pauschale' })
-  })
-
-  test('Teil ohne Zeitraum im Jahr oder ohne Mietverhältnisse: ein Satz; ein Fehler am Objekt ist ein Satz, kein leerer Teil', () => {
-    expect(partView(part('Haus Mai', [], { period: null }), 2030).empty).toBe('Für „Haus Mai“ beginnt im Jahr 2030 kein Abrechnungszeitraum, deshalb gibt es hier keine Abrechnung.')
-    expect(partView(part('Haus', []), 2025).empty).toBe('Für „Haus“ gibt es im Zeitraum 2025 keine Mietverhältnisse und damit keine Abrechnung.')
-    const kaputt = partView(part('Haus', [], { problems: ['Abrechnung „Haus“ (2025): kaputt'] }), 2025)
-    expect(kaputt.empty).toBeNull()
-    expect(kaputt.problems).toEqual(['Abrechnung „Haus“ (2025): kaputt'])
-    expect(partView(part('Haus', [settledRow()], { deviation: 'Die heutige Rechnung ergäbe andere Beträge.' }), 2025).deviation).toBe('Die heutige Rechnung ergäbe andere Beträge.')
-  })
-
-  test('Summen: Betriebskosten und Heizkosten getrennt nur mit Heizkostenabrechnungen', () => {
-    const op = settledRow({ balanceCents: -12000 })
-    const heiz = settledRow({ kind: 'heating', balanceCents: 5000, plantName: 'Gas' })
-    const nur = partView(part('A', [op]), 2025).sums
-    expect([nur.operating, nur.heating]).toEqual([null, null])
-    const beide = partView(part('A', [op, heiz]), 2025).sums
-    expect(beide.balance).toBe(resultText(-7000))
-    expect(beide.operating?.balance).toBe(resultText(-12000))
-    expect(beide.heating?.balance).toBe(resultText(5000))
-  })
-
-  test('Kopf des Drucks: Vermieter, Objekt oder „alle Objekte“, Abrechnungsjahr, „Erstellt am“; Zwischensummen nur über mehrere Objekte', () => {
-    const rows = [settledRow({ balanceCents: -12000 }), settledRow({ tenancyId: 't2', balanceCents: 5000 })]
-    const one = overviewView(overview('property', [part('Haus Eins', rows)]), { landlord: 'Max Vermieter', propertyName: 'Haus Eins', today: '2026-03-10' })
-    expect(one.head).toEqual([{ label: 'Vermieter', value: 'Max Vermieter' }, { label: 'Objekt', value: 'Haus Eins' }, { label: 'Abrechnungsjahr', value: '2025' }, { label: 'Erstellt am', value: '10.03.2026' }])
-    expect(one.grouped).toBe(false)
-    expect(one.sums).toMatchObject({ count: 2, credit: euro(5000), backPayment: euro(12000), balance: resultText(-7000) })
-    const all = overviewView(overview('all', [part('Haus Eins', rows), part('Haus Zwei', rows)]), { landlord: '', propertyName: 'Haus Eins', today: '2026-03-10' })
-    expect(all.head.map((h) => h.label)).toEqual(['Objekt', 'Abrechnungsjahr', 'Erstellt am'])
-    expect(all.head[0]?.value).toBe('alle Objekte')
-    expect(all.grouped).toBe(true)
-    expect(all.title).toBe('Ergebnis je Mieter, alle Objekte 2025')
   })
 })
 

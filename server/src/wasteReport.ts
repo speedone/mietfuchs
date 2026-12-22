@@ -27,7 +27,6 @@ import { roomName } from '../../shared/rooms.ts'
 import { tenancyOverlaps } from '../../shared/tenancyOverlap.ts'
 import { isNonResidential, kindAt } from '../../shared/unitKind.ts'
 import { usageAt } from '../../shared/unitUsage.ts'
-import { csvField, textField } from './taxReceipts.ts'
 
 export const WASTE_COUNT_DAY_DEFAULT = 1
 
@@ -122,52 +121,5 @@ export function wasteReport(input: WasteInput): WasteReport {
   }
 }
 
-// Durchsicht K5: „keine Bewohner“ statt „ganz leer“, denn ein vermieteter Laden ohne Bewohner ist nicht leer.
-// Monate als „MM.JJJJ“, zusammenhängende als Spanne („02.2025 bis 12.2025“), getrennt mit Komma.
-export function monthSpans(year: number, months: readonly boolean[]): string {
-  const out: string[] = []
-  let start = -1
-  for (let i = 0; i <= months.length; i++) {
-    if (i < months.length && months[i]) { if (start < 0) start = i; continue }
-    if (start < 0) continue
-    const from = `${pad(start + 1)}.${year}`
-    out.push(i - 1 === start ? from : `${from} bis ${pad(i)}.${year}`)
-    start = -1
-  }
-  return out.join(', ')
-}
-
-const NOTE_LABELS: Record<Exclude<WasteCell['status'], 'occupied'>, string> = {
-  personsMissing: 'Personenzahl fehlt',
-  vacant: 'frei',
-  self: 'selbst genutzt',
-  selfExcluded: 'selbst genutzt, nicht gezählt',
-  notDwelling: 'keine Wohnung',
-}
-
-export function rowNote(year: number, row: Pick<WasteRow, 'cells' | 'missingStart'>): string {
-  const notes = (Object.keys(NOTE_LABELS) as (keyof typeof NOTE_LABELS)[])
-    .map((status) => ({ status, spans: monthSpans(year, row.cells.map((c) => c.status === status)) }))
-    .filter((x) => x.spans !== '')
-    .map((x) => `${NOTE_LABELS[x.status]}: ${x.spans}`)
-  const overlap = monthSpans(year, row.cells.map((c) => c.overlap === true))
-  if (overlap !== '') notes.push(`Mietverhältnisse überschneiden sich: ${overlap}`)
-  if (row.missingStart) notes.push('Einzugsdatum fehlt')
-  return notes.join('; ')
-}
-
-// Die Datei für eine Tabellenkalkulation, wie die übrigen CSV-Dateien (taxReceipts.ts): BOM, Semikolon, CRLF, Textfelder
-// gegen Formeln entschärft. Je Einheit eine Zeile mit den Personen als Zahl und dem Vermerk, darunter je Eingang seine
-// Summe, am Ende die Summe gesamt.
-export function wasteReportCsv(r: WasteReport): string {
-  const head = ['Eingang', 'Einheit', ...r.days.map((d) => `${d.slice(5, 7)}.${r.year}`), 'Personenmonate', 'Vermerk']
-  const lines = [head.join(';')]
-  for (const g of r.groups) {
-    const where = textField(g.address)
-    for (const row of g.rows) lines.push([where, textField(row.unitName), ...row.cells.map((c) => String(c.persons)), String(row.personMonths), csvField(rowNote(r.year, row))].join(';'))
-    const empty = monthSpans(r.year, g.empty)
-    lines.push([where, 'Summe Eingang', ...g.sums.map(String), String(g.personMonths), empty === '' ? '' : csvField(`keine Bewohner: ${empty}`)].join(';'))
-  }
-  lines.push(['Alle Eingänge', 'Summe gesamt', ...r.sums.map(String), String(r.personMonths), ''].join(';'))
-  return `\ufeff${lines.join('\r\n')}\r\n`
-}
+// Die Datei steht in shared/, weil seit #1144 auch die Seite „Berichte“ sie schreibt
+export { wasteReportCsv } from '../../shared/wasteReportCsv.ts'

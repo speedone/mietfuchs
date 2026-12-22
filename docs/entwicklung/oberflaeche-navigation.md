@@ -77,8 +77,9 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   `fits` lässt einen Eintrag weg oder nennt den Grund statt des Knopfs. Ein Fenster öffnet das Sprungziel
   `{ kind: 'drawer', drawer }` (`useDrawerTarget` in focus.ts, nur noch „Mieterhöhungen im Überblick“), die Mietrückstände
   `{ kind: 'section', section: 'rentArrears' }` (Cockpit zeigt „Alle Objekte“ über `showAll`, ohne die gemerkte Wahl).
-  **Seit #1128 Schritt 3 hier**: „Kosten je Wohnung“ (`costsByUnit`, vorher Reiter der Kosten), „Ergebnis je Mieter“ und
-  „Ergebnis aller Objekte“ (`tenantResults`, `tenantResultsAll`, vorher Fenster der Abrechnung), „Belegung“ und
+  **Seit #1128 Schritt 3 hier**: „Kosten je Wohnung“ (`costsByUnit`, vorher Reiter der Kosten), „Ergebnis je Mieter“
+  (`tenantResults`, vorher Fenster der Abrechnung; `tenantResultsAll` ist seit #1144 nur noch ein Sprungziel, das es mit „Alle
+  Objekte“ öffnet), „Belegung“ und
   „Müllmeldung“ (`occupancy`, `wasteReport`, vorher Fenster im Reiter „Wohnungen“). Ihre Knöpfe an den alten Orten
   rufen `navigate('berichte:<Kennung>')`; die früheren Sprungziele (`drawer` `tenantOverview`, `tenantOverviewAll`,
   `occupancy`, `wasteReport`, `section` `costsByUnit`) gibt es nicht mehr. Einstellungen (Vermieter im Kopf des Blatts
@@ -92,19 +93,22 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   aus der Suche (schon offen: Fokus auf den Titel); passt der Bericht nicht zum Bestand (`fits`), zeigt der Sprung die
   Kacheln mit dem Grund. Der aus der Kachel geöffnete Bericht ist je Sitzung gemerkt (`mietfuchs.berichte.bericht`) und
   übersteht den Wechsel von Objekt und Zeitraum; einer aus einem Sprung nicht, sonst landete ein späterer Klick auf
-  „Berichte“ in ihm. Ohne Knopf an der Kachel geht der Fokus zurück auf den Seitentitel. Im „Ergebnis aller Objekte“
-  nennt die Kontextzeile „Alle Objekte“ (`place` am `PageHeader`). Eine
+  „Berichte“ in ihm. Ohne Knopf an der Kachel geht der Fokus zurück auf den Seitentitel. Sind im Bericht
+  Objekte gewählt, nennt sie die Kontextzeile (`place` am `PageHeader`). Eine
   Wahl im Bericht (Jahr, Objekte) ist Ansicht, kein Pflichtfeld (S25) und kein offenes Formular.
-  **Gemeinsame Leiste** (#1144, Entwurf docs/superpowers/specs/2026-12-22-berichte-filter-design.md; bisher „Kosten je Wohnung“ und
-  „Belegung“): Ein Eintrag in [reportSources.ts](../../client/src/reportSources.ts) schließt einen Bericht an (Zählweise, Zeitraum,
+  **Gemeinsame Leiste** (#1144, Entwurf docs/superpowers/specs/2026-12-22-berichte-filter-design.md; bisher „Kosten je Wohnung“,
+  „Ergebnis je Mieter“, „Leerstand“, „Belegung“ und „Müllmeldung“): Ein Eintrag in [reportSources.ts](../../client/src/reportSources.ts) schließt einen Bericht an (Zählweise, Zeitraum,
   Filter, Gruppen); ohne Eintrag zeigt er keine Leiste. Der Bericht nimmt `useReportSelection(<Kennung>)`, lädt mit
-  `useReportParts` je Objekt die vorhandene Route, engt in einem reinen Modul ein (Muster costsByUnitView.ts, occupancyView.ts)
+  `useReportParts` je Objekt die vorhandene Route, engt in einem reinen Modul ein (Muster costsByUnitView.ts, occupancyView.ts,
+  tenantResultsView.ts, vacancyReportView.ts)
   und zeichnet `ReportBar` und `ReportFailures`; Kopf des Blatts, Dateiname und Meldung kommen aus
   reportOutput.ts. Was gezeigt wird, geht durch `useWhenFresh`: Sonst stünde beim Wechsel der Objekte kurz die Summe der
   alten Auswahl unter der neuen Überschrift. Drucken und CSV sind gesperrt, bis alles da ist. Den Zustand hält die Seite
   (`useStoredReportFilter`, `mietfuchs.berichte.filter`, je Sitzung); ein Sprung von außen setzt ihn zurück.
   Am Handy nennt der angeheftete Kopf im offenen Bericht dessen Kontextzeile (`own` am `PageHeader`, pageContext.tsx),
   der Knopf „wechseln“ weiter die Seitenleiste. Was ein Feld der Leiste schon zeigt (Jahr, „Alle Objekte“), hat keine Marke.
+  Die Dateien bauen `shared/tenantOverviewCsv.ts`, `vacancyCsv.ts` und `wasteReportCsv.ts`, für Seite und Route dieselbe Funktion;
+  client/src/reportCsv.test.ts hält die Bytes der Datei eines Objekts von vor dem Umzug fest.
   **„Überschuss je Objekt über die Jahre“** (#1100, `surplus`, Gruppe `steuer`,
   [SurplusYearsReport.tsx](../../client/src/components/SurplusYearsReport.tsx), Logik in [surplusView.ts](../../client/src/surplusView.ts) und
   shared/surplusYears.ts): lädt `GET /api/tax/overview/years` einmal (installationsweit) und wählt nur aus, „Objekte“
