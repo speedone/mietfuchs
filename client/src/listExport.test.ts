@@ -62,6 +62,16 @@ test('Abschnitte: eigene Überschriften, nur ihre gezeigten Zeilen, leere entfal
   expect(plan.count).toBe(1)
   expect(listCsv(v, [{ title: 'Laufende', rows: [rows[0] as Row] }]).split('\r\n')).toHaveLength(3)
 })
+test('Abschnitte: eine Spalte, die nur die Überschrift ihres Teils wiederholt, entfällt auf dem Blatt und bleibt in der Datei', () => {
+  const own: TableSpec<Row> = { ...spec, columns: [{ id: 'house', label: 'Haus', value: (r) => r.house, in: ['print', 'csv'] }, ...spec.columns] }
+  const v = { ...view(), spec: own }
+  const south = rows.filter((r) => r.house === 'Süd')
+  const north = rows.filter((r) => r.house === 'Nord')
+  const byHouse = [{ title: 'Süd', rows: south }, { title: 'Nord', rows: north }]
+  expect(listPlan(v, byHouse).columns.map((c) => c.label)).not.toContain('Haus')
+  expect(listPlan(v, [{ title: 'Alle', rows }]).columns.map((c) => c.label)).toContain('Haus')
+  expect(listCsv(v, byHouse).split('\r\n')[1]?.split(';')[0]).toBe('Süd')
+})
 test('der Vermerk nennt Suche, Chips und Grenzen', () => {
   expect(narrowedText(spec, view({ query: ' laden ', filters: ['big'], ranges: { area: { from: '40', to: '' } } }).state)).toBe('Suche „laden“, Filter: groß, Fläche ab 40 m²')
   expect(narrowedText(spec, view({ ranges: { area: { from: '40', to: '60,5' } } }).state)).toBe('Filter: Fläche 40 bis 60,5 m²')

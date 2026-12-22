@@ -53,6 +53,19 @@ export function groupedRows<R>(view: Pick<TableView<R>, 'groups' | 'rows'>, span
   ])
 }
 
+// Dasselbe für Karten (Mietkonto je Mieter, Eingang): eine Überschrift über den Karten jeder Gruppe, alles unter denselben
+// Schlüsseln in einem Elternteil. `item`: in einer Aufzählung steht auch die Überschrift in einem `li`.
+export function groupedCards<R>(view: Pick<TableView<R>, 'groups' | 'rows'>, card: (r: R) => ReactNode, { rows = view.rows, item = false }: { rows?: readonly R[]; item?: boolean } = {}): ReactNode[] {
+  const groups = view.groups(rows)
+  if (groups === null) return rows.map(card)
+  return groups.flatMap((g) => {
+    const key = `gruppe:${g.key}`
+    const text = <>{g.label} <span className="muted font-normal">{`(${g.count})${g.sums !== null ? ` · ${g.sums}` : ''}`}</span></>
+    const head = g.count === 0 ? null : item ? <li key={key} className="card-group"><h3>{text}</h3></li> : <h2 key={key} className="card-group">{text}</h2>
+    return [head, ...g.rows.map(card)]
+  })
+}
+
 // Was „Liste drucken“ und „Als CSV exportieren“ über die Liste wissen müssen. `place`: das Objekt im Kopf des Blatts und im Dateinamen,
 // Vorgabe das gewählte; `context`: weitere Angaben im Kopf (Zeitraum, Vergleichsmiete); `tag`: Zusatz im Dateinamen;
 // `sections`: Teile mit eigener Überschrift, wo die Seite die Liste teilt; `leftOut`: was dabei fehlt, als Satz;

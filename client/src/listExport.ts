@@ -54,6 +54,9 @@ function parts<R>({ spec, state, result }: ListView<R>, sections: readonly ListS
 // sagt mehr und bleibt.
 const saysGroup = <R>(c: TableColumn<R>, label: string, list: ReturnType<typeof parts<R>>): boolean =>
   c.label === label && list.every((s) => s.groups.every((g) => g.rows.every((r) => printText(c, r) === g.label)))
+// Dasselbe für die Überschrift eines Teils („Süd“ über den Kautionen des Objekts Süd); ohne Überschrift sagt keine etwas.
+const saysSection = <R>(c: TableColumn<R>, list: ReturnType<typeof parts<R>>): boolean =>
+  list.every((s) => s.title !== null && s.rows.every((r) => printText(c, r) === s.title))
 const whole = <R>(view: ListView<R>): ListSection<R>[] => [{ title: null, rows: view.result.rows }]
 
 export function listPlan<R>(view: ListView<R>, sections: readonly ListSection<R>[] = whole(view)): ListPlan {
@@ -61,8 +64,8 @@ export function listPlan<R>(view: ListView<R>, sections: readonly ListSection<R>
   const list = parts(view, sections)
   const all = list.flatMap((s) => s.rows)
   const grouping = groupingOf(spec, state)
-  // Auf dem Papier entfällt, was in keiner Zeile steht oder schon im Kopf der Gruppe („Objekt“); in der Datei bleibt die Spalte, damit ihre Form gleich bleibt.
-  const columns = spec.columns.filter((c) => columnIn(c, 'print') && !(grouping !== null && saysGroup(c, grouping.label, list)) && all.some((r) => printText(c, r) !== ''))
+  // Auf dem Papier entfällt, was in keiner Zeile steht oder schon im Kopf der Gruppe („Objekt“) oder des Teils; in der Datei bleibt die Spalte, damit ihre Form gleich bleibt.
+  const columns = spec.columns.filter((c) => columnIn(c, 'print') && !(grouping !== null && saysGroup(c, grouping.label, list)) && !saysSection(c, list) && all.some((r) => printText(c, r) !== ''))
   const sort = state.sort ? spec.columns.find((c) => c.id === state.sort?.column) : undefined
   return {
     columns: columns.map((c) => ({ id: c.id, label: c.label, num: c.format === 'number' || c.format === 'area' || c.format === 'cents' })),

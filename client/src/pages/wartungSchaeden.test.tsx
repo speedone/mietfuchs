@@ -65,8 +65,6 @@ test('Liste mit Kosten der Arbeiten; Bearbeiten zeigt den gespeicherten Stand un
   expect(within(row).getByText('420,00 €')).toBeTruthy()
   expect(within(row).getByText('beauftragt')).toBeTruthy()
   expect(table.querySelector('tr[data-work="w1"]')).toBeTruthy()
-  fireEvent.click(screen.getByLabelText('Nur Schäden und Meldungen'))
-  expect(table.querySelector('tr[data-work="w1"]')).toBeNull()
   fireEvent.click(within(table).getByRole('button', { name: /Bearbeiten: Balkontür beschädigt/ }))
   const drawer = await screen.findByRole('dialog', { name: 'Schaden bearbeiten' })
   for (const s of within(drawer).getAllByRole('combobox') as HTMLSelectElement[]) expect(s.selectedOptions[0]?.value).toBe(s.value)

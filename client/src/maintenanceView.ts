@@ -3,7 +3,6 @@
 // Schäden, Kosten je Wohnung) leiten weiter; „Kosten je Wohnung“ ist seit #1128 ein Bericht der Seite „Berichte“.
 import type { DamageRow } from './damageForm'
 import { PAGE_VIEWS, type NavTarget } from './nav'
-import { isDamageClosed } from '../../shared/damages.ts'
 import type { DutyGroup, DutyGroupKey } from './dutyView'
 import type { WorkRow } from './workForm'
 
@@ -52,15 +51,14 @@ export function splitDutyGroups(groups: readonly DutyGroup[]): { top: DutyGroup[
 
 // ---------- Erledigt & Schäden ----------
 
-export type HistoryFilter = { onlyDamages: boolean; onlyOpen: boolean }
 export type HistoryRow = { kind: 'work'; on: string; row: WorkRow } | { kind: 'damage'; on: string; row: DamageRow }
 
 // Arbeiten (Tag der Arbeit) und Schäden (bemerkt am) in einer Liste, die jüngste zuerst; am selben Tag der Schaden vor
-// der Arbeit, sonst nach Kennung. „Nur offen“ zeigt die Schäden, die noch nicht erledigt sind (eine Arbeit ist erledigt).
-export function historyRows(works: readonly WorkRow[], damages: readonly DamageRow[], filter: HistoryFilter): HistoryRow[] {
+// der Arbeit, sonst nach Kennung. Gefiltert wird über die Werkzeugzeile (maintenanceTable.ts).
+export function historyRows(works: readonly WorkRow[], damages: readonly DamageRow[]): HistoryRow[] {
   const rows: HistoryRow[] = [
-    ...(filter.onlyDamages || filter.onlyOpen ? [] : works.map((row): HistoryRow => ({ kind: 'work', on: row.work.doneOn, row }))),
-    ...damages.filter((d) => !filter.onlyOpen || !isDamageClosed(d.damage.status)).map((row): HistoryRow => ({ kind: 'damage', on: row.damage.noticedOn, row })),
+    ...works.map((row): HistoryRow => ({ kind: 'work', on: row.work.doneOn, row })),
+    ...damages.map((row): HistoryRow => ({ kind: 'damage', on: row.damage.noticedOn, row })),
   ]
   const id = (r: HistoryRow) => (r.kind === 'work' ? r.row.work.id : r.row.damage.id)
   return rows.sort((a, b) => (a.on !== b.on ? (a.on < b.on ? 1 : -1) : a.kind !== b.kind ? (a.kind === 'damage' ? -1 : 1) : id(a) < id(b) ? -1 : 1))

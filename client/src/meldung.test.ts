@@ -6,7 +6,9 @@ import {
   damageBody, damageFormOf, damageKindOptions, damageRows, damageStaleFields, damageStatusOptions, openRequests, withDamageKind, workDamageOptions,
 } from './damageForm'
 import { damageSubjectOptions, documentKindFor } from './documentForm'
+import { historyTableSpec } from './maintenanceTable'
 import { historyRows } from './maintenanceView'
+import { applyTable, EMPTY_TABLE_STATE } from './tableView'
 import { renewableEquipment, workBody, workFormOf, workRows } from './workForm'
 import { GUIDES } from '../../shared/guides.ts'
 
@@ -47,7 +49,8 @@ describe('Meldung: Listen', () => {
     expect(rows.map((r) => [r.damage.id, r.kindLabel, r.status])).toEqual([
       ['b', 'Meldung', 'offen'], ['c', 'Schaden', 'offen'], ['a', 'Meldung', 'abgelehnt oder zurückgezogen'],
     ])
-    expect(historyRows([], rows, { onlyDamages: false, onlyOpen: true }).map((h) => (h.kind === 'damage' ? h.row.damage.id : ''))).toEqual(['b', 'c'])
+    const spec = historyTableSpec({ works: [], costs: [], tenancies: [] })
+    expect([...applyTable(historyRows([], rows), spec, { ...EMPTY_TABLE_STATE, filters: ['open'] }).shown]).toEqual(['d:b', 'd:c'])
   })
   it('offene Meldungen: nur Meldungen, nicht erledigt oder abgelehnt, die älteste zuerst', () => {
     const list = openRequests([
@@ -109,7 +112,7 @@ describe('Meldung: Anleitung gegen die Liste', () => {
     const request = entry({ status: 'done', doneOn: '2026-11-05' })
     const w: WorkEntry = { id: 'w1', propertyId: 'p1', unitId: 'u1', equipmentId: null, dutyKey: null, kind: 'repair', doneOn: '2026-11-05', contractor: null,
       byCommunity: false, description: null, note: null, damageId: 'm1', costItemIds: [], dutyEquipmentIds: [] }
-    const rows = historyRows(workRows([w], [{ id: 'u1', name: 'EG' }], [], []), damageRows([request], [{ id: 'u1', name: 'EG' }], [], [w], []), { onlyDamages: false, onlyOpen: false })
+    const rows = historyRows(workRows([w], [{ id: 'u1', name: 'EG' }], [], []), damageRows([request], [{ id: 'u1', name: 'EG' }], [], [w], []))
     expect(rows.map((r) => r.kind)).toEqual(['work', 'damage'])
     const step = GUIDES.tenantRequests.steps.find((s) => s.view === 'erledigt')?.text ?? ''
     expect(step).toMatch(/die Arbeit darüber/)

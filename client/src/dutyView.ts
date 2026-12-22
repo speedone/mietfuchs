@@ -169,7 +169,7 @@ export function dutyGroups(items: readonly DutyListItem[], today: string): DutyG
 // dort ist er aus dem Einbau gerechnet und steht nicht da. In jeder anderen Gruppe trennt ein gesetzter Termin (Durchsicht
 // S3: in „Trifft das zu?“ stand sonst der Termin des ersten Geräts für alle). Die Eichfrist und Einzelgeräte bleiben je
 // eine Zeile. Reihenfolge: die des ersten Eintrags.
-function dutyBundles(rows: readonly DutyRow[], group: DutyGroupKey): DutyBundle[] {
+export function dutyBundles(rows: readonly DutyRow[], group: DutyGroupKey): DutyBundle[] {
   const dated = group !== 'missingDate'
   const keyOf = (r: DutyRow) => (r.item.meterId ? r.id : [r.item.dutyKey, r.item.kindLabel, dated ? r.item.nextDue ?? '' : '', r.level, r.item.lastDoneOn ?? ''].join('|'))
   const bundles = new Map<string, DutyRow[]>()
