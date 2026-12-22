@@ -144,6 +144,13 @@ test('Steuer: Gesamtsicht, Überschuss je Jahr und beide Dateien sagen, dass die
   }
 })
 
+test('Überschuss je Jahr: Ein führendes Jahr nur mit Mieten eines anderen Programms fällt weg, solange ein späteres den Hinweis trägt', () => {
+  const years = (s: TaxSource) => surplusYears(s, [{ id: H, name: 'Haus', kind: 'mfh' as const }], 2026, taxReportFor).properties[0]?.cells.map((c) => c.year)
+  assert.deepEqual(years(stock('2026-07', [])), [2026])
+  // Der einzige Hinweis bleibt
+  assert.equal(years(stock('2026-07', [], [tenancy('A', { end: '2025-12-31' })]))?.[0], 2025)
+})
+
 test('Frühester Monat: nach dem letzten getilgten, nach dem Beginn des Kontos, mit der Zahlung, die ihn bestimmt', () => {
   const of = (payments: Payment[], tenancies?: Tenancy[]) => earliestElsewhere(stock(null, payments, tenancies), H, '2026-12-22')
   assert.deepEqual(of([]), { month: '2024-01' })

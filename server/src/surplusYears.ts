@@ -74,7 +74,12 @@ export function surplusYears<S extends Source>(
   }
   // Führende Jahre ohne Betrag (nur ein Mietverhältnis, 0 € Einnahmen und 0 € Werbungskosten) fehlen, je Objekt und in
   // der Summe: Die Tabelle beginnt mit dem ersten Jahr mit einem Betrag. Ein Nulljahr danach bleibt, ein Fehler auch.
-  for (const row of rows) row.cells = row.cells.slice(firstAmount(row.cells, (c) => !c.ok || !isZero(c.sums)))
+  // Ein führendes Jahr, in dem nur ein anderes Programm Mieten führt, fällt ebenso weg, solange ein späteres den Hinweis darauf trägt.
+  for (const row of rows) {
+    const from = firstAmount(row.cells, (c) => !c.ok || hasAmount(c.sums))
+    const told = row.cells.slice(from).some((c) => c.ok && c.sums.rentElsewhereCents)
+    row.cells = row.cells.slice(told ? from : firstAmount(row.cells, (c) => !c.ok || !isZero(c.sums)))
+  }
   // Nach dem Jahr der Archivierung (etwa verkauft) fallen nur Jahre ohne jeden Betrag weg. Eine Zahlung danach zählt, wann sie
   // zufließt, eine Kostenposition, wann sie abfließt (§ 11 EStG): Hier wird nichts am Tag des Übergangs abgeschnitten.
   for (const row of rows) {
@@ -85,6 +90,8 @@ export function surplusYears<S extends Source>(
   const kept = totals.filter((t) => listed.has(t.year))
   return { fromYear: from, toYear, properties: rows, totals: kept.slice(firstAmount(kept, (t) => t.failed.length > 0 || !isZero(t.sums))) }
 }
+
+const hasAmount = (s: SurplusSums): boolean => !isZero({ ...s, rentElsewhereCents: 0 })
 
 function isZero(s: SurplusSums): boolean {
   return Object.values(s).every((cents) => !cents)

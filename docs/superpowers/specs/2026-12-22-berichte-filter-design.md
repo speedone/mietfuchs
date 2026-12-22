@@ -86,7 +86,7 @@ der Abstand der Mieten, `averageOf` der Instandhaltung und die CSV-Funktionen (A
 | Betrag je m² | addierte Cent durch addierte Fläche (`perM2Cents`). Über Objekte nur, wenn alle eine Fläche haben, gleich lange und keine laufenden Zeiträume; sonst leer mit Grund |
 | Deckung in Prozent | `coverageOf` aus addierten Vorauszahlungen und Kosten |
 | Veränderung zum Vorjahr | erst zusammenlegen, dann vergleichen (`changeOf`), **zuletzt** auf die gewählten Jahre kürzen. Sonst verlöre das erste gezeigte Jahr seinen Vergleich |
-| Mittel der Instandhaltung | `averageOf` aus den addierten Jahren; über Objekte nur bei gleichem Fenster (`fromYear`, `toYear`, `skipped`, `endedIn`), sonst nur je Objekt |
+| Mittel der Instandhaltung | `averageOf` aus den addierten Jahren; über Objekte nur, wenn dieselben Jahre zählen, sonst nur je Objekt |
 | Abstand der Mieten | niedrigste und höchste aus den gezeigten Wohnungen, nur je Objekt |
 | Werbungskosten in der Instandhaltung | gibt es nur für das ganze Objekt; mit einem Filter auf Einheit oder Kostenart leer, mit Satz |
 | Ausgleich zur Abrechnung (`balance`) | gehört zu keiner Kostenart; mit einem solchen Filter fehlt er, mit Satz |
@@ -207,7 +207,7 @@ Zeile. „Gruppieren nach“ steht wie bei den Listen (`TableTools`) in der Zeil
 - Objekte: „{Name}“ (das gewählte), „Alle Objekte“, „Mehrere auswählen …“. Letzteres öffnet den Filterbereich bei der Liste der Objekte
   (ab zehn mit Suche, `ManyValues`).
 - Zeitraum: Das Feld heißt nach der Zählweise „Kalenderjahr“ bzw. „Abrechnungsjahr“, Vorgabe „{Jahr} (Vorgabe)“
-  bzw. „Alle Jahre“; wer das Jahr der Vorgabe wählt, setzt nichts; die Jahre einzeln, „Letzte 5 Jahre“, „Von … bis …“ (zwei
+  bzw. „Alle Jahre“; wer das Jahr der Vorgabe wählt, setzt nichts; die Jahre einzeln, „Letzte 5 Jahre (mit 2026)“, „Von … bis …“ (zwei
   Jahresfelder daneben). Ein Bericht über ein Jahr bietet nur Jahre an.
 - Zählweise: „Zählt nach Kalenderjahr: Jahr der Zahlung, wie in der Steuer.“ / „Zählt nach Abrechnungszeitraum; er gehört zu dem Jahr, in
   dem er beginnt.“ / „Stand heute, {Datum}.“

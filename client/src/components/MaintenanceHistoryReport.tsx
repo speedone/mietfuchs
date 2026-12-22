@@ -26,6 +26,7 @@ import { useToast } from './feedback'
 import LoadGate from './LoadGate'
 import ReportBar, { missingText, NO_PROPERTY_TEXT, ReportFailures, retryFrom, WAIT_TEXT } from './ReportBar'
 import ReportFrame from './ReportFrame'
+import ReportSection from './ReportSection'
 import Table from './Table'
 
 async function fetchHistory(propertyId: string, signal: AbortSignal): Promise<Pick<MaintenancePart, 'history' | 'units'>> {
@@ -151,13 +152,13 @@ function Body({ view, capped }: { view: MaintenanceView; capped: string }) {
       <p className="m-0">{viewAverageText(view)}</p>
       {view.several && <SummaryTable view={view} />}
       {view.grouped
-        ? view.parts.map((p) => (
-          <section key={p.id} aria-label={p.name} className="stack">
-            <h3 className="m-0">{p.name}</h3>
+        ? view.parts.map((p, i) => (
+          <ReportSection key={p.id} name={p.name} sum={`Erhaltung ${summaryCells(view.perProperty[i] ?? totalOf(view))[1] ?? ''}`} count={view.parts.length} className="stack">
             <YearTable name={`${p.name}: je Jahr`} years={sumYears([p])} />
-            <p className="m-0">{averageText(p.history)}</p>
+            <p className="m-0">{averageText(p.history, p.noAverage)}</p>
+            {p.gap && <p className="m-0">{p.gap}</p>}
             <Details parts={[p]} place={p.name} heading="h4" unfold={false} />
-          </section>
+          </ReportSection>
         ))
         : <Details parts={view.parts} place={null} heading="h3" unfold={!view.several} />}
     </div>

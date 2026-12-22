@@ -6,8 +6,8 @@ import { fmtEuro } from './api'
 import { withProperty } from './property'
 import type { ChartSeries } from './components/Chart'
 import type { PrintColumn, PrintList, PrintSection } from './printList'
-import { costTest, inRange, spanText, unitTest, type ReportFilter, type UnitFacts, type YearRange } from './reportFilter'
-import { averageOf, MAINTENANCE_NOTE, perM2, taxNote, UNPRICED_LABELS, workLabel, type MaintenanceAverage, type MaintenanceHistory, type MaintenanceTax, type MaintenanceYear } from '../../shared/maintenanceHistory.ts'
+import { archiveGapText, costTest, inRange, spanText, unitTest, type ReportFilter, type UnitFacts, type YearRange } from './reportFilter'
+import { averageEdges, averageOf, fullYears, MAINTENANCE_AVERAGE_YEARS, MAINTENANCE_NOTE, perM2, taxNote, UNPRICED_LABELS, workLabel, type MaintenanceAverage, type MaintenanceHistory, type MaintenanceTax, type MaintenanceYear } from '../../shared/maintenanceHistory.ts'
 
 export const MAINTENANCE_TITLE = 'Instandhaltung je Objekt'
 export const EMPTY_TEXT = 'In diesem Objekt ist noch keine Erhaltung bezahlt und keine Reparatur, Erneuerung oder Wartung eingetragen.'
@@ -46,6 +46,23 @@ export function cutYears(h: MaintenanceHistory, range: YearRange | null): Mainte
   return range === null ? h : { ...h, average: averageOf(h, range), years: h.years.filter((y) => inRange(y.year, range)) }
 }
 
+// Warum es kein Mittel gibt; `h` vor dem Kürzen, denn das nimmt die Jahre heraus, um die es geht
+export function noAverageText(h: Pick<MaintenanceHistory, 'years' | 'toYear' | 'ownedFrom' | 'endedOn'>, range: YearRange | null): string {
+  const owned = fullYears(h)
+  const to = Math.min(h.toYear - 1, range?.to ?? h.toYear - 1)
+  const from = Math.max(h.years[0]?.year ?? h.toYear, range?.from ?? h.toYear - MAINTENANCE_AVERAGE_YEARS)
+  const [bought, gone] = [h.ownedFrom, h.endedOn].map((day) => (day === undefined ? null : Number(day.slice(0, 4))))
+  if (from > to) return 'Ein Mittel gibt es erst mit einem vollen Kalenderjahr.'
+  const years = from === to ? `${from} liegt` : `${spanText({ from, to })} liegen`
+  if (gone && from > gone) return `Kein Mittel: ${years} nach der Archivierung ${gone}.`
+  if (bought && to < bought) return `Kein Mittel: ${years} vor dem Eigentumsübergang ${bought}.`
+  if (Math.max(from, owned.from) > Math.min(to, owned.to)) {
+    const cut = [bought && owned.from > bought && owned.from > from ? `das Jahr des Eigentumsübergangs ${bought}` : '', gone && owned.to < gone && owned.to < to ? `das Jahr der Archivierung ${gone}` : ''].filter((t) => t !== '')
+    return `Kein Mittel: ${cut.join(' und ')} ${cut.length === 1 ? 'ist angebrochen' : 'sind angebrochen'}, ein volles Kalenderjahr bleibt nicht.`
+  }
+  return 'Kein Mittel: Kein volles Kalenderjahr ließ sich rechnen.'
+}
+
 // ---------- Zusammen über Objekte ----------
 
 export type MaintenanceSumYear = {
@@ -58,7 +75,8 @@ export type MaintenanceSumYear = {
   tax: MaintenanceTax | null
   note: string
 }
-type Shown = { id: string; name: string; history: MaintenanceHistory }
+// `noAverage`: warum ohne Mittel. `gap`: welche Jahre nach der Archivierung fehlen, weil dort nichts war
+type Shown = { id: string; name: string; history: MaintenanceHistory; noAverage?: string; gap?: string }
 
 function addTax(list: readonly (MaintenanceTax | null)[]): MaintenanceTax | null {
   const sum: MaintenanceTax = { amountCents: 0, privateCents: 0, gratuitousCents: 0, deferredOutCents: 0, carriedInCents: 0, deductibleCents: 0 }
@@ -93,13 +111,18 @@ export function sumYears(parts: readonly Shown[]): MaintenanceSumYear[] {
   })
 }
 
-// Das Mittel über alle nur, wenn überall dieselben Jahre zählen, sonst mischte es Häuser mit zwei und mit fünf Jahren
+// Das Mittel über alle nur, wenn überall dieselben Jahre zählen, sonst mischte es Häuser mit zwei und mit fünf Jahren. Verglichen
+// werden die gezählten Jahre, nicht, warum andere fehlen: Das steht je Objekt.
+const countedYears = (a: MaintenanceAverage): number[] => Array.from({ length: a.toYear - a.fromYear + 1 }, (_, i) => a.fromYear + i).filter((y) => !a.skipped.includes(y))
 function averageOver(parts: readonly Shown[]): MaintenanceAverage | null {
   const [first, ...rest] = parts.map((p) => p.history.average)
-  const window = (a: MaintenanceAverage) => JSON.stringify([a.fromYear, a.toYear, a.years, a.skipped, a.endedIn, a.startedIn])
-  if (!first || rest.some((a) => !a || window(a) !== window(first))) return null
-  const counted = parts.flatMap((p) => p.history.years.flatMap((y) => (y.ok && y.year >= first.fromYear && y.year <= first.toYear ? [y.totalCents] : []))).reduce((a, c) => a + c, 0)
-  return { ...first, cells: [], total: { avgCents: Math.round(counted / first.years), perM2Cents: parts.every((p) => p.history.areaM2 > 0) ? perM2(counted / first.years, areaOf(parts)) : null } }
+  if (!first) return null
+  const years = countedYears(first)
+  if (rest.some((a) => !a || countedYears(a).join() !== years.join())) return null
+  const [fromYear = first.fromYear, toYear = first.toYear] = [years[0], years.at(-1)]
+  const counted = parts.flatMap((p) => p.history.years.flatMap((y) => (y.ok && years.includes(y.year) ? [y.totalCents] : []))).reduce((a, c) => a + c, 0)
+  const window: MaintenanceAverage = rest.length === 0 ? first : { fromYear, toYear, years: years.length, skipped: first.skipped.filter((y) => y > fromYear && y < toYear), endedIn: null, cells: [], total: first.total }
+  return { ...window, cells: [], total: { avgCents: Math.round(counted / first.years), perM2Cents: parts.every((p) => p.history.areaM2 > 0) ? perM2(counted / first.years, areaOf(parts)) : null } }
 }
 
 export type MaintenanceSummary = { id: string; name: string; areaM2: number; totalCents: number | null; average: MaintenanceAverage | null; note: string }
@@ -130,7 +153,8 @@ function summaryOf(p: Shown): MaintenanceSummary {
     id: p.id, name: p.name, areaM2: h.areaM2, average: a, totalCents: ok.length > 0 ? ok.reduce((s, y) => s + y.totalCents, 0) : null,
     note: [
       failed.length > 0 ? `Ohne ${failed.join(', ')}: nicht berechnet.` : '',
-      a ? `Mittel ${averageSpan(a)}${a.startedIn !== undefined ? ', ab dem Eigentumsübergang' : ''}${a.endedIn !== null ? ', bis zur Archivierung' : ''}.` : 'Kein volles Kalenderjahr für ein Mittel.',
+      a ? `Mittel ${[averageSpan(a), ...averageEdges(a)].join(', ')}.` : p.noAverage ?? '',
+      p.gap ?? '',
     ].filter((t) => t !== '').join(' '),
   }
 }
@@ -141,14 +165,19 @@ export function maintenanceView(parts: readonly MaintenancePart[], filter: Repor
   const cost = category && ((c: string) => category({ category: c, maintenance: true }))
   const each = parts.map((p) => {
     const kept = unit ? new Set(p.units.filter(unit).map((u) => u.id)) : null
-    return { id: p.id, name: p.name, all: cutYears(p.history, range), history: cutYears(narrowHistory(p.history, { unit: kept && ((id) => kept.has(id)), cost }), range) }
+    const full = narrowHistory(p.history, { unit: kept && ((id) => kept.has(id)), cost })
+    const history = cutYears(full, range)
+    const gap = archiveGapText(p.history.endedOn, history.years.map((y) => y.year), range, 'Erhaltung und Arbeiten')
+    return { id: p.id, name: p.name, all: cutYears(p.history, range), history, noAverage: history.average ? '' : noAverageText(full, range), gap }
   })
-  const shown = each.filter((p) => p.history.years.length > 0 && p.history.rows.length > 0).map(({ id, name, history }) => ({ id, name, history }))
+  const shown = each.filter((p) => p.history.years.length > 0 && p.history.rows.length > 0).map(({ all: _all, ...part }) => part)
   const years = sumYears(shown)
   const before = sumYears(each.map(({ id, name, all }) => ({ id, name, history: all })))
   const total = (list: readonly MaintenanceSumYear[], value: (y: MaintenanceSumYear) => number | null): number => list.reduce((a, y) => a + (value(y) ?? 0), 0)
   const left = total(before, (y) => y.totalCents) - total(years, (y) => y.totalCents)
   const leftHouse = total(before, (y) => y.houseCents) - total(years, (y) => y.houseCents)
+  const unpriced = (list: readonly MaintenanceHistory[]): number => list.reduce((a, h) => a + h.years.reduce((n, y) => n + y.unpriced.length, 0), 0)
+  const leftWorks = unpriced(each.map((p) => p.all)) - unpriced(each.map((p) => p.history))
   const quiet = each.filter((p) => p.history.years.length === 0).map((p) => p.name)
   const unmatched = each.filter((p) => p.history.years.length > 0 && p.history.rows.length === 0).map((p) => p.name)
   const [first, last] = [years[0], years.at(-1)]
@@ -160,7 +189,9 @@ export function maintenanceView(parts: readonly MaintenancePart[], filter: Repor
     gaps: [
       left !== 0 ? `Nicht enthalten: ${fmtEuro(left)}, die der Filter weglässt${leftHouse !== 0 ? `, davon ${fmtEuro(leftHouse)} für das ganze Haus` : ''}.` : '',
       unit || cost ? 'Die Werbungskosten gibt es nur für das ganze Objekt, mit diesem Filter stehen sie deshalb nicht da.' : '',
-      cost && each.some((p) => p.all.years.some((y) => y.unpriced.length > 0)) ? 'Arbeiten ohne Betrag gehören zu keiner Kostenart und fehlen mit diesem Filter.' : '',
+      leftWorks === 0 ? '' : cost ? 'Arbeiten ohne Betrag gehören zu keiner Kostenart und fehlen mit diesem Filter.'
+        : `Nicht enthalten: ${leftWorks} ${leftWorks === 1 ? 'Arbeit' : 'Arbeiten'} ohne Betrag an anderen Einheiten oder am ganzen Haus.`,
+      ...(several ? [] : shown.map((p) => p.gap)),
       several && quiet.length > 0 ? `Ohne Erhaltung und Arbeiten${range ? ` ${spanText(range)}` : ''}: ${quiet.join(', ')}.` : '',
       several && unmatched.length > 0 ? `Ohne passende Einheit: ${unmatched.join(', ')}.` : '',
       several && years.some((y) => y.totalCents !== null && y.perM2Cents === null) ? 'Je m² steht nur in Jahren, in denen jedes Objekt Zahlen und eine Fläche hat.' : '',
@@ -243,15 +274,18 @@ export function breakdownLines(parts: readonly Shown[]): { year: number; lines: 
   return [...byYear].sort((a, b) => b[0] - a[0]).map(([year, lines]) => ({ year, lines }))
 }
 
-export function averageText({ average: a, areaM2 }: Pick<MaintenanceHistory, 'average' | 'areaM2'>): string {
-  if (!a) return 'Ein Mittel gibt es erst mit einem vollen Kalenderjahr.'
+export function averageText({ average: a, areaM2 }: Pick<MaintenanceHistory, 'average' | 'areaM2'>, none = 'Ein Mittel gibt es erst mit einem vollen Kalenderjahr.'): string {
+  if (!a) return none
   const skipped = a.skipped.length === 0 ? '' : `; ${a.skipped.join(', ')} ${a.skipped.length === 1 ? 'ließ' : 'ließen'} sich nicht rechnen und ${a.skipped.length === 1 ? 'zählt' : 'zählen'} nicht`
-  const started = a.startedIn === undefined ? '' : `; ab dem Eigentumsübergang ${a.startedIn}`
-  const ended = a.endedIn === null ? '' : `; bis zur Archivierung ${a.endedIn}`
+  const edges = averageEdges(a).map((t) => `; ${t}`).join('')
   const area = a.total.perM2Cents === null ? '' : `, ${fmtEuro(a.total.perM2Cents)} je m² und Jahr bei ${AREA_FORMAT.format(areaM2)} m² Fläche (heutige Fläche)`
-  return `Mittel ${averageSpan(a)} (${a.years} ${a.years === 1 ? 'Jahr' : 'Jahre'}${skipped}${started}${ended}): ${fmtEuro(a.total.avgCents)} je Jahr${area}. Eine Obergrenze, keine Empfehlung für die Höhe einer Rücklage.`
+  return `Mittel ${averageSpan(a)} (${a.years} ${a.years === 1 ? 'Jahr' : 'Jahre'}${skipped}${edges}): ${fmtEuro(a.total.avgCents)} je Jahr${area}. Eine Obergrenze, keine Empfehlung für die Höhe einer Rücklage.`
 }
-export const viewAverageText = (v: MaintenanceView): string => (v.average === null && v.parts.length > 1 ? 'Ein Mittel über alle Objekte gibt es nur, wenn überall dieselben Jahre zählen; je Objekt steht es in „Summe je Objekt“.' : averageText(v))
+export function viewAverageText(v: MaintenanceView): string {
+  if (v.average !== null || v.parts.length < 2) return averageText(v, v.parts[0]?.noAverage)
+  return v.parts.some((p) => p.history.average) ? 'Ein Mittel über alle Objekte gibt es nur, wenn überall dieselben Jahre zählen; je Objekt steht es in „Summe je Objekt“.'
+    : 'Ein Mittel gibt es für keins dieser Objekte; den Grund nennt „Summe je Objekt“.'
+}
 
 export function cappedText(parts: readonly Pick<MaintenancePart, 'history'>[], range: YearRange | null): string {
   const from = Math.max(0, ...parts.map((p) => p.history.cappedFrom ?? 0))
@@ -297,7 +331,7 @@ export function maintenancePrint(v: MaintenanceView, place: string, facts: Print
       // Was gezählt ist, gleich auf der ersten Seite
       byYear(place, v.years, [...v.gaps, viewAverageText(v), MAINTENANCE_NOTE, ...(capped !== '' ? [capped] : [])], false),
       ...(v.several ? [{ title: `Summe je Objekt · ${v.span}`, headed: true as const, columns: [{ label: 'Objekt' }, ...SUMMARY_COLUMNS.map(num), { label: 'Hinweis' }], groups: [{ head: null, rows: v.perProperty.map(summary), foot: summary(totalOf(v)) }] }] : []),
-      ...(v.grouped ? v.parts.flatMap((p) => [byYear(p.name, sumYears([p]), [averageText(p.history)], true), ...details(p.name, [p])]) : details(place, v.parts)),
+      ...(v.grouped ? v.parts.flatMap((p) => [byYear(p.name, sumYears([p]), [averageText(p.history, p.noAverage), ...(p.gap ? [p.gap] : [])], true), ...details(p.name, [p])]) : details(place, v.parts)),
     ],
   }
 }

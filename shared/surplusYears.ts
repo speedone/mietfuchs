@@ -11,6 +11,8 @@ import { fileNamePart } from './exportNames.ts'
 // `rentElsewhereCents` (#1119): Soll der Mieten, die ein anderes Programm führt und die in den Einnahmen fehlen.
 export type SurplusSums = { incomeCents: number; deductibleCents: number; surplusCents: number; rentElsewhereCents?: number }
 export const SURPLUS_ELSEWHERE = 'Einnahmen unvollständig: Mieten in einem anderen Programm'
+// In einer Summe mit den Objekten, um die es geht
+export const elsewhereText = (names: readonly string[]): string => `${SURPLUS_ELSEWHERE}${names.length > 0 ? ` (${names.join(', ')})` : ''}`
 
 // Ein Jahr eines Objekts. Nur Jahre mit Vermietung (`hasRental` der Gesamtsicht) oder mit Fehler stehen da.
 export type SurplusCell = { year: number } & ({ ok: true; sums: SurplusSums } | { ok: false; error: string })
@@ -29,7 +31,8 @@ export type SurplusYears = { fromYear: number | null; toYear: number; properties
 export type SurplusChange = { cents: number; percentTenths: number | null }
 
 export type SurplusRow = { year: number } & (
-  | { ok: true; sums: SurplusSums; change: SurplusChange | null; failed: string[] }
+  // `elsewhere`: in einer Summe die Objekte, deren Mieten ein anderes Programm führt
+  | { ok: true; sums: SurplusSums; change: SurplusChange | null; failed: string[]; elsewhere?: string[] }
   | { ok: false; error: string }
 )
 
@@ -63,14 +66,14 @@ export function addSurplus(list: readonly SurplusSums[]): SurplusSums {
 
 // Mehrere Objekte je Jahr zusammen (#1144), aus ihren Zellen addiert; über alle Objekte gleich `totals` (Invariante). Ein Jahr,
 // in dem sich kein Objekt rechnen ließ, hat keine Beträge statt 0,00.
-type YearCell = SurplusCell & { failed?: string[] }
+type YearCell = SurplusCell & { failed?: string[]; elsewhere?: string[] }
 function combined(properties: readonly SurplusProperty[]): YearCell[] {
   const years = [...new Set(properties.flatMap((p) => p.cells.map((c) => c.year)))].sort((a, b) => a - b)
   return years.map((year): YearCell => {
     const cells = properties.flatMap((p) => p.cells.filter((c) => c.year === year).map((cell) => ({ name: p.name, cell })))
     const sums = cells.flatMap(({ cell }) => (cell.ok ? [cell.sums] : []))
     if (sums.length === 0) return { year, ok: false, error: cells.flatMap(({ name, cell }) => (cell.ok ? [] : [`${name}: ${cell.error}`])).join(' ') }
-    return { year, ok: true, sums: addSurplus(sums), failed: cells.flatMap(({ name, cell }) => (cell.ok ? [] : [name])) }
+    return { year, ok: true, sums: addSurplus(sums), failed: cells.flatMap(({ name, cell }) => (cell.ok ? [] : [name])), elsewhere: cells.flatMap(({ name, cell }) => (cell.ok && cell.sums.rentElsewhereCents ? [name] : [])) }
   })
 }
 
@@ -84,7 +87,7 @@ export function surplusRows(properties: readonly SurplusProperty[]): SurplusRow[
     if (!c.ok) return { year: c.year, ok: false, error: c.error }
     const before = byYear.get(c.year - 1)
     const failed = c.failed ?? []
-    return { year: c.year, ok: true, sums: c.sums, failed, change: before?.ok && failed.length === 0 && !before.failed?.length ? changeOf(c.sums.surplusCents, before.sums.surplusCents) : null }
+    return { year: c.year, ok: true, sums: c.sums, failed, ...(c.elsewhere?.length ? { elsewhere: c.elsewhere } : {}), change: before?.ok && failed.length === 0 && !before.failed?.length ? changeOf(c.sums.surplusCents, before.sums.surplusCents) : null }
   })
 }
 

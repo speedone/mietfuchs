@@ -157,6 +157,17 @@ export function rangeOf(filter: Pick<ReportFilter, 'time'>, thisYear: number): Y
 export const inRange = (year: number, range: YearRange | null): boolean => range === null || (year >= range.from && year <= range.to)
 // „2021 bis 2026“, ein Jahr allein
 export const spanText = (r: YearRange): string => (r.from === r.to ? String(r.from) : `${r.from} bis ${r.to}`)
+// „Letzte 5 Jahre (mit 2026)“: Das laufende zählt mit, sonst suchte man das fünfte
+export const lastYearsText = (years: number, thisYear: number): string => `Letzte ${years} Jahre (mit ${thisYear})`
+// Nach der Archivierung lässt der Server Jahre weg, in denen nichts war. Steht danach noch eins da, klafft eine Lücke: der Satz dazu,
+// sonst leer.
+export function archiveGapText(archivedOn: string | null | undefined, shown: readonly number[], range: YearRange | null, what: string): string {
+  if (!archivedOn) return ''
+  const gone = Number(archivedOn.slice(0, 4))
+  const missing: number[] = []
+  for (let year = Math.max(gone + 1, range?.from ?? 0); year < Math.max(gone, ...shown); year++) if (!shown.includes(year)) missing.push(year)
+  return missing.length === 0 ? '' : `Archiviert ${gone}; danach ohne ${what} und deshalb nicht gezeigt: ${missing.join(', ')}.`
+}
 // „Von … bis …“: Die Grenze, die man nicht anfasst, zieht mit, damit nie „2024 bis 2020“ dasteht
 export const movedRange = (range: YearRange, side: 'from' | 'to', year: number): YearRange =>
   (side === 'from' ? { from: year, to: Math.max(year, range.to) } : { from: Math.min(range.from, year), to: year })
@@ -175,7 +186,7 @@ export function yearsOf(scope: Pick<ReportScope, 'span'>, offered: readonly numb
 }
 function timeMark(t: ReportTime, scope: ReportScope | null, thisYear: number, defaultYear: number | null): FilterMark | null {
   if (t.kind === 'default' || (t.kind === 'year' && t.year === defaultYear)) return null
-  const label = t.kind === 'year' ? `Jahr ${t.year}` : t.kind === 'years' ? spanText(t) : `Letzte ${t.years} Jahre`
+  const label = t.kind === 'year' ? `Jahr ${t.year}` : t.kind === 'years' ? spanText(t) : lastYearsText(t.years, thisYear)
   const mark: FilterMark = { kind: 'filter', id: TIME_ID, label }
   if (scope?.time === 'none') return { ...mark, note: `gilt hier nicht: Stand heute` }
   return scope?.time === 'year' && t.kind !== 'year' ? { ...mark, label: `${label}, hier nur ${yearOf({ time: t }, thisYear, thisYear)}` } : mark

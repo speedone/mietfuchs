@@ -107,6 +107,7 @@ test('Filter auf Einheiten: Das ganze Haus fällt heraus und ist beziffert, die 
   expect(v.gaps.map(nb)).toEqual([
     'Nicht enthalten: 600,00 €, die der Filter weglässt, davon 600,00 € für das ganze Haus.',
     'Die Werbungskosten gibt es nur für das ganze Objekt, mit diesem Filter stehen sie deshalb nicht da.',
+    'Nicht enthalten: 2 Arbeiten ohne Betrag an anderen Einheiten oder am ganzen Haus.',
   ])
   // Die Arbeit an der anderen Wohnung fällt mit weg
   expect(breakdownLines(v.parts).find((b) => b.year === 2026)?.lines).toEqual([])
@@ -135,7 +136,7 @@ test('mehrere Objekte: ein Jahr ohne Zahlen in einem Objekt hat kein je m², ein
   expect(v.gaps).toEqual(['Ohne Erhaltung und Arbeiten: Garagen.', 'Je m² steht nur in Jahren, in denen jedes Objekt Zahlen und eine Fläche hat.'])
   expect(v.perProperty.map((p) => [p.name, ...summaryCells(p).map(nb), p.note])).toEqual([
     ['Lindenweg', '140 m²', '1.400,00 €', '1.400,00 €', '10,00 €/m²', 'Ohne 2025: nicht berechnet. Mittel 2024 bis 2025.'],
-    ['Hafen', '140 m²', '0,00 €', '-', '-', 'Kein volles Kalenderjahr für ein Mittel.'],
+    ['Hafen', '140 m²', '0,00 €', '-', '-', 'Ein Mittel gibt es erst mit einem vollen Kalenderjahr.'],
   ])
   expect([totalOf(v).name, ...summaryCells(totalOf(v)).map(nb)]).toEqual(['Summe über 2 Objekte', '280 m²', '1.400,00 €', '-', '-'])
   // Gleiche Jahre: das Mittel aus den addierten Jahren
@@ -170,6 +171,51 @@ test('ältere Jahre fehlen: nur gesagt, wenn die gewählten sie berühren', () =
   const capped = [{ history: { ...HISTORY, cappedFrom: 1997 } }]
   expect(cappedText(capped, null)).toBe('Gezeigt ab 1997; ältere Jahre fehlen hier.')
   expect([cappedText(capped, { from: 2020, to: 2022 }), cappedText(ONE, null)]).toEqual(['', ''])
+})
+
+const YEAR = (year: number, totalCents: number): MaintenanceYear => ({ year, ok: true, cells: [0, 0, totalCents], totalCents, fromWorksCents: 0, groups: [], unpriced: [], tax: null })
+const lived = (id: string, years: MaintenanceYear[], more: Partial<MaintenanceHistory> = {}): MaintenancePart => {
+  const h = { ...HISTORY, areaM2: 75, years, ...more }
+  return part(id, id, { ...h, average: averageOf(h) })
+}
+
+test('Mittel über Objekte: Es zählt, welche Jahre zählen, nicht warum andere fehlen (Dauerhaus und Verkauftes, 2021 bis 2022)', () => {
+  const house = lived('Dauerhaus', [2021, 2022, 2023, 2024, 2025].map((y) => YEAR(y, 300_000)))
+  const sold = lived('Verkauft', [2021, 2022, 2023].map((y) => YEAR(y, 310_000)), { endedOn: '2023-06-30' })
+  const v = maintenanceView([house, sold], EMPTY_REPORT_FILTER, { from: 2021, to: 2022 }, true)
+  expect(v.average).toMatchObject({ fromYear: 2021, toYear: 2022, years: 2, endedIn: null, total: { avgCents: 610_000, perM2Cents: 4067 } })
+  // Auch wenn die Archivierung das Fenster des einen verkürzt, die gezählten Jahre aber dieselben sind
+  const short = lived('Kurz', [2021, 2022].map((y) => YEAR(y, 300_000)), { toYear: 2023 })
+  expect(maintenanceView([short, sold], EMPTY_REPORT_FILTER, null, true).average).toMatchObject({ years: 2, total: { avgCents: 610_000 } })
+  expect(v.perProperty.map((p) => p.note)).toEqual(['Mittel 2021 bis 2022.', 'Mittel 2021 bis 2022.'])
+})
+
+test('ohne Mittel steht der Grund: danach archiviert, davor nicht Eigentümer, nur angebrochene Jahre, nichts gerechnet', () => {
+  const sold = { ...HISTORY, years: [YEAR(2021, 1), YEAR(2023, 1), YEAR(2025, 1)], endedOn: '2023-06-30' }
+  const why = (h: MaintenanceHistory, range: { from: number; to: number } | null) => averageText(maintenanceView([part('p', 'P', h)], EMPTY_REPORT_FILTER, range, false).average ? { ...HISTORY } : { average: null, areaM2: 1 }, maintenanceView([part('p', 'P', h)], EMPTY_REPORT_FILTER, range, false).parts[0]?.noAverage)
+  expect(why(sold, { from: 2024, to: 2025 })).toBe('Kein Mittel: 2024 bis 2025 liegen nach der Archivierung 2023.')
+  expect(why(sold, { from: 2023, to: 2023 })).toBe('Kein Mittel: das Jahr der Archivierung 2023 ist angebrochen, ein volles Kalenderjahr bleibt nicht.')
+  const bought = { ...HISTORY, years: [YEAR(2021, 1), YEAR(2022, 1), YEAR(2023, 1), YEAR(2024, 1)], ownedFrom: '2023-12-01' }
+  expect(why(bought, { from: 2021, to: 2022 })).toBe('Kein Mittel: 2021 bis 2022 liegen vor dem Eigentumsübergang 2023.')
+  expect(why(bought, { from: 2022, to: 2023 })).toBe('Kein Mittel: das Jahr des Eigentumsübergangs 2023 ist angebrochen, ein volles Kalenderjahr bleibt nicht.')
+  expect(why(HISTORY, { from: 2025, to: 2026 })).toBe('Kein Mittel: Kein volles Kalenderjahr ließ sich rechnen.')
+  expect(why(HISTORY, { from: 2026, to: 2026 })).toBe('Ein Mittel gibt es erst mit einem vollen Kalenderjahr.')
+  // Der Satz zum Mittel nennt das angebrochene Jahr
+  expect(viewAverageText(maintenanceView([part('p', 'P', bought)], EMPTY_REPORT_FILTER, { from: 2023, to: 2024 }, false))).toContain('Mittel 2024 (1 Jahr; ohne das angebrochene Jahr des Eigentumsübergangs 2023)')
+})
+
+test('Lücke nach der Archivierung und weggelassene Arbeiten ohne Betrag sind genannt', () => {
+  const sold = { ...HISTORY, years: [YEAR(2021, 1), YEAR(2023, 1), YEAR(2025, 1)], endedOn: '2023-06-30' }
+  const gap = 'Archiviert 2023; danach ohne Erhaltung und Arbeiten und deshalb nicht gezeigt: 2024.'
+  const alone = maintenanceView([part('p', 'P', sold)], EMPTY_REPORT_FILTER, null, false)
+  expect(alone.gaps).toEqual([gap])
+  const two = maintenanceView([part('p', 'P', sold), part('q', 'Q')], EMPTY_REPORT_FILTER, null, true)
+  expect(two.perProperty[0]?.note).toContain(gap)
+  expect(maintenancePrint(two, 'Alle', [], '').sections?.find((s) => s.ownPage)?.notes).toContain(gap)
+  const works = HISTORY.years.reduce((a, y) => a + y.unpriced.length, 0)
+  expect(works).toBeGreaterThan(0)
+  const v = maintenanceView([part('p1', 'Lindenweg')], filter({ filters: ['usage:wohnung'] }), null, false)
+  expect(v.gaps.some((g) => /^Nicht enthalten: \d+ Arbeit(en)? ohne Betrag an anderen Einheiten oder am ganzen Haus\.$/.test(g))).toBe(true)
 })
 
 // Zufällige Bestände: Zahlen, Jahre und Fehler von einer festen Folge, damit ein Fehler wiederkommt
