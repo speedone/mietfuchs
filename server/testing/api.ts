@@ -28,6 +28,8 @@ import { applyMigrations, connect, loadMigrations, type Connection, type Databas
 import { migrateLegacy, straightenForDatabase } from '../src/legacy/migrate.ts'
 import { writeStock } from '../src/legacy/write.ts'
 import { readStock } from '../src/db/read.ts'
+import { databaseFile } from '../src/db/open.ts'
+import { templateFile } from './freshDatabase.ts'
 import type { JsonSchema } from '../src/ai/ollama.ts'
 import type {
   AiKeyInfo, AiSettings, AiSlot, AiSlotName, AssessmentView, BookingPreview, Extraction, LineDecision, MeterReadingExtraction, Property, Settings,
@@ -254,9 +256,26 @@ export const removeDataDir = (dir: string): void => {
 }
 
 // Startet eine Server-Instanz auf einem eigenen Datenordner und wartet auf Bereitschaft.
-export async function startServer() {
+export async function startServer(options: StartOptions = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
-  return startServerIn(dataDir)
+  return startServerIn(dataDir, {}, options)
+}
+
+// **Ein leerer Ordner bekommt vor dem Start die migrierte Vorlage** (#866, freshDatabase.ts). Sonst fuhr jeder Test beim
+// Start die ganze Migrationskette, gemessen knapp zwei von vier Sekunden je Start. Der Server öffnet die Kopie wie jeden
+// Bestand, mit allen Prüfungen. Liegt schon etwas im Ordner, bleibt er, wie er ist: Dann prüft der Test eben diesen Stand.
+// `realFirstStart` lässt den Ordner leer, für Tests, die den Erststart selbst prüfen; `startServerRaw` tut es immer.
+//
+// **Ebenso leer bleibt er, sobald ein Test Netz, Anmeldung oder Betriebsart setzt** (`FIRST_START_ENV`): Der Server
+// entscheidet daran, ob schon eine Datenbank im Ordner liegt (`hasStock`), zwischen Einrichtung und Übergang ohne
+// Passwort. Mit der Vorlage prüften die Tests der Anmeldung still den falschen der beiden Wege.
+export type StartOptions = { realFirstStart?: boolean }
+const FIRST_START_ENV = /^NKA_(HOST|AUTH|PASSWORD|RUNTIME|DESKTOP|WINDOW|TRUST_PROXY|STORE|TEST_(HOME|SWITCH|COPY|EXIT))/
+
+async function seedEmptyDir(dataDir: string): Promise<void> {
+  if (fs.existsSync(dataDir) && fs.readdirSync(dataDir).length > 0) return
+  fs.mkdirSync(dataDir, { recursive: true })
+  fs.copyFileSync(await templateFile(), databaseFile(dataDir), fs.constants.COPYFILE_EXCL)
 }
 
 // Startet den Server neben einem nachgebauten Dienst (Ollama, OpenAI, GitHub). Scheitert der Start, etwa unter Last
@@ -305,7 +324,8 @@ export function readStartUrl(child: ChildProcess & { stdout: Readable }, timeout
 // Den Port vergibt das System (NKA_PORT=0). Ein selbst gewählter Zufallsport lag im Bereich,
 // aus dem Linux auch den nachgebauten Diensten der Tests Ports gibt, und traf gelegentlich einen
 // belegten.
-export async function startServerIn(dataDir: string, env: NodeJS.ProcessEnv = {}) {
+export async function startServerIn(dataDir: string, env: NodeJS.ProcessEnv = {}, { realFirstStart = false }: StartOptions = {}) {
+  if (!realFirstStart && !Object.keys(env).some((key) => FIRST_START_ENV.test(key))) await seedEmptyDir(dataDir)
   const child = spawn(process.execPath, ['src/index.ts'], {
     cwd: serverRoot,
     env: {

@@ -28,7 +28,8 @@ import {
 let srv: Awaited<ReturnType<typeof startServerIn>>
 
 before(async () => {
-  srv = await startServer()
+  // Der echte Erststart: leerer Ordner, ganze Migrationskette (api.ts, `StartOptions`)
+  srv = await startServer({ realFirstStart: true })
 })
 
 after(() => srv?.stop())
