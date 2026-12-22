@@ -364,6 +364,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0161_raten_forderung': '8c1e3296889c9aea7269d5beabc1b8101cf92bacd2d299928f883ae3878eb284',
   // Mieteinzug in einem anderen Programm (#1119): Monat am Objekt.
   '0162_mieten_anderswo': 'fd418fe7f1b58bc842e31bdf87379ea3605cecac39b947c051a24b83e9d8a1c9',
+  // Merkmale der Wohnung (#1156): eigene Tabelle.
+  '0163_wohnung_merkmale': '8f0f06af50bd4ea6bd876317b37ae1851d52e0134e773293a10b461db0e6cf75',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

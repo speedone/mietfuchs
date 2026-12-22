@@ -1061,7 +1061,7 @@ export const PRINT_VIEWS = [
   {
     name: 'liste-wohnungen',
     label: 'Liste „Wohnungen“ aus der Werkzeugzeile, A4 quer, nach Stand gruppiert (Stammdaten)',
-    // #1140: die breiteste der Listen, mit langem Wort in Wohnung, Mieter und Notiz und zehn Zeilen, damit gruppiert wird.
+    // #1140: die breiteste der Listen, mit langem Wort in Wohnung, Mieter, Notiz und Merkmal und zehn Zeilen, damit gruppiert wird.
     // Alle anderen Listen druckt dasselbe Blatt (ListPrint.tsx). Eigenes Objekt.
     landscape: true,
     async setup(api, ids) {
@@ -1070,7 +1070,7 @@ export const PRINT_VIEWS = [
           { name: `Wohnung ${LONG_WORD}`, areaM2: 104.25, floor: '1. Obergeschoss', tenant: `Familie ${LONG_WORD}`, start: '2020-01-01', prepay: 20000, rent: 170000 },
         ],
       })
-      for (let i = 2; i <= 10; i++) await api.post(`/api/units${house.q}`, { name: `Wohnung ${i}`, areaM2: 40 + i, rooms: 2.5, floor: '2. Obergeschoss', participates: true, notes: i === 2 ? LONG_WORD : null })
+      for (let i = 2; i <= 10; i++) await api.post(`/api/units${house.q}`, { name: `Wohnung ${i}`, areaM2: 40 + i, rooms: 2.5, floor: '2. Obergeschoss', participates: true, notes: i === 2 ? LONG_WORD : null, features: i === 3 ? ['Balkon', 'Einbauküche', LONG_WORD.slice(0, 40)] : ['Balkon'] })
       ids.liste = house.id
     },
     async open(page, ids) {

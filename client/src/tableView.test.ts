@@ -243,3 +243,14 @@ test('Ohne Zeilen grenzt ein gemerkter Filter nichts ein und gruppiert nichts', 
   expect(result.narrowed).toBe(false)
   expect(groupTable(spec, state, result)).toBeNull()
 })
+
+describe('Gruppe, in der alles zutreffen muss (#1156)', () => {
+  type T = { id: string; tags: string[] }
+  const list: T[] = [{ id: '1', tags: ['a', 'b'] }, { id: '2', tags: ['a'] }, { id: '3', tags: [] }]
+  const filters = ['a', 'b'].map((t) => ({ id: t, label: t, group: 'Merkmale', match: 'all' as const, test: (r: T) => r.tags.includes(t) }))
+  test('ein einzelner Chip bleibt, solange er etwas ausblendet; die Gruppe trägt ihr Kennzeichen', () => {
+    expect(visibleFilters(list, filters.slice(0, 1), [])).toEqual([{ group: 'Merkmale', all: true, chips: [{ id: 'a', label: 'a', count: 2, pressed: false }] }])
+    expect(visibleFilters(list.slice(0, 2), filters.slice(0, 1), [])).toEqual([])
+    expect(visibleFilters(list, filters, []).map((g) => g.all)).toEqual([true])
+  })
+})

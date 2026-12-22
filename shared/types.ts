@@ -150,6 +150,8 @@ export type Unit = {
   // nach der abweichenden Anschrift am Mietverhältnis, Mietsache im Kopf der Schreiben, Eingänge der Müllmeldung.
   address?: string
   notes?: string // freie Notiz zur Wohnung
+  // Merkmale (#1156, shared/unitFeatures.ts): freie Begriffe zum Suchen und Filtern, nach Namen; fehlend heißt keine.
+  features?: string[]
   // Ortsübliche Warmmiete für die Steuer (§ 21 Abs. 2 EStG, #257), als Staffel „ab Monat gilt Wert“. An der Wohnung
   // und nicht am Mietverhältnis: Sie hängt an Art, Lage und Ausstattung der Wohnung und an der Zeit, nicht am Mieter,
   // und gilt über einen Mieterwechsel hinweg weiter. Die vereinbarte Miete steht dagegen am Mietverhältnis. Ohne
@@ -350,6 +352,10 @@ export type TenantNumberEntry = {
   propertyName: string
   unitName: string
 }
+
+// Ein benutztes Merkmal (#1156) mit der Zahl seiner Einheiten über alle Objekte (`GET /api/unit-features`): Vorschläge im
+// Formular der Wohnung und die Liste in „Merkmale verwalten“.
+export type UnitFeatureCount = { name: string; units: number }
 
 // Was ein Mieter als Hauswarttätigkeit übernehmen kann (#830): die Kostenart der Arbeit (§ 2 Nr. 8, 9, 10 BetrKV),
 // gespeichert als ihr Name. Die Liste steht in shared/caretaker.ts.

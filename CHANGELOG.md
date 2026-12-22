@@ -8,6 +8,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Merkmale der Wohnung: Tragen Sie an einer Wohnung kurze Begriffe ein, etwa „Balkon“, „Badewanne“ oder „Einbauküche“, und finden
+  Sie damit in der Liste „Wohnungen“ alle, die etwas Bestimmtes haben. Beim Tippen schlägt Mietfuchs die schon benutzten Begriffe
+  vor, einen neuen legen Sie mit Enter oder Komma an. Unter „Filter“ müssen mehrere gewählte Merkmale alle zutreffen, auch zusammen
+  mit „Frei“, Zimmerzahl und Größe und über alle Objekte. Suche, Ausdruck und CSV-Datei (letzte Spalte `Merkmale`) kennen sie
+  ebenfalls. „Merkmale verwalten …“ in der Karte „Wohnungen“ zeigt, wie oft jeder Begriff vorkommt, und benennt ihn an allen
+  Wohnungen um, führt zwei zusammen oder löscht ihn, mit „Rückgängig“. Das Feld ist freiwillig und ändert weder Abrechnung noch
+  Mieterhöhung ([#1156](https://github.com/speedone/mietfuchs/issues/1156)).
 - Berichte über mehrere Objekte, mit Filter und Gruppen: Über jedem Bericht steht dieselbe Leiste. Bei mehreren Objekten wählen
   Sie eines, mehrere oder alle, dazu das Jahr, in den Berichten über mehrere Jahre alle, die letzten fünf, eines oder „Von … bis …“.
   Je nach Bericht filtern Sie nach Nutzungsart, Wohnfläche, Kostenart, Betriebskosten oder Erhaltung, „Nur freie Einheiten“,

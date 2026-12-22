@@ -1195,6 +1195,7 @@ const DISCLOSURE_OWNERS = new Map<string, { count: number, why: string }>([
   ['./components/MobileNav.tsx', { count: 3, why: 'Menüblatt am Handy, ein <dialog> und kein Aufklapper' }],
   ['./pages/Hilfe.tsx', { count: 1, why: 'Suchfeld als combobox (#488): aria-expanded sagt, ob die Trefferliste offen ist' }],
   ['./components/SearchDialog.tsx', { count: 1, why: 'Feld der globalen Suche als combobox (#1060): aria-expanded sagt, ob die Trefferliste offen ist' }],
+  ['./components/FeatureField.tsx', { count: 1, why: 'Feld „Merkmale“ als combobox (#1156): aria-expanded sagt, ob die Vorschläge offen sind' }],
   ['./components/ArchiveTree.tsx', { count: 1, why: 'Baum der Unterlagen (#802) nach dem W3C-Muster treeview: aria-expanded gehört an den treeitem; den Pfeil zeichnet .disclosure' }],
 ])
 // Ohne Kommentare: Dort darf vom Pfeil die Rede sein.

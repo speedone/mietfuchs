@@ -82,3 +82,9 @@ test('Dateiname', () => {
   expect(listFilename('Wohnungen', 'Lindenweg 12', '2025')).toBe('Wohnungen-Lindenweg-12-2025.csv')
   expect(listFilename('Mieterhöhungen im Überblick', '')).toBe('Mieterhöhungen-im-Überblick.csv')
 })
+
+test('Merkmale stehen im Druckvermerk mit „und“, weil alle zutreffen müssen (#1156)', () => {
+  const tags = ['Balkon', 'Dusche'].map((t) => ({ id: t, label: t, group: 'Merkmale', match: 'all' as const, test: () => true }))
+  const both = { ...spec, filters: [...(spec.filters ?? []), ...tags] }
+  expect(narrowedText(both, view({ filters: ['big', 'Balkon', 'Dusche'] }).state)).toBe('Filter: groß, Balkon und Dusche')
+})

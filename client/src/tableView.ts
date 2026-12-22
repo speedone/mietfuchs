@@ -29,8 +29,9 @@ export type TableColumn<R> = {
   parts?: (r: R) => readonly string[]
 }
 export const columnIn = <R>(c: TableColumn<R>, place: ColumnPlace): boolean => c.in === undefined || c.in.includes(place)
-// Chips derselben Gruppe gelten mit „oder“, Gruppen untereinander mit „und“.
-export type TableFilter<R> = { id: string; label: string; group: string; test: (r: R) => boolean }
+// Chips derselben Gruppe gelten mit „oder“, Gruppen untereinander mit „und“. `match: 'all'` an allen Chips einer Gruppe: Sie
+// gelten auch untereinander mit „und“ (Merkmale, #1156: Balkon und Dusche).
+export type TableFilter<R> = { id: string; label: string; group: string; match?: 'all'; test: (r: R) => boolean }
 // „Gruppieren nach“ (#1139): wohin eine Zeile gehört. `order` ordnet die Gruppen (Vorgabe: die Beschriftung); `null` heißt
 // ohne Angabe und steht zuletzt, unter `none`.
 export type TableGrouping<R> = { id: string; label: string; of: (r: R) => { key: string; label: string; order?: string | number } | null; none?: string }
@@ -139,7 +140,7 @@ export function applyPrepared<R>(prepared: PreparedTable<R>, state: TableState, 
   const shown = new Set<string>()
   rows.forEach((r, i) => {
     if (!words.every((x) => (x.texts[i] ?? '').includes(x.w))) return
-    for (const list of groups.values()) if (!list.some((f) => f.test(r))) return
+    for (const list of groups.values()) if (!(list[0]?.match === 'all' ? list.every((f) => f.test(r)) : list.some((f) => f.test(r)))) return
     for (const b of bounds) if (!inRange(b.range, b, r)) return
     shown.add(keys[i] ?? '')
   })
@@ -302,17 +303,19 @@ export const groupHead = (g: Pick<TableGroup<unknown>, 'label' | 'count' | 'sums
 // nur einem Chip auch (sie ließe alles stehen oder nichts); was gewählt ist, bleibt stehen, damit man es abwählen kann.
 // Ohne `count`, wo sich nicht zählen lässt, was noch nicht geladen ist (Objekte eines Berichts, #1144).
 // `first`: im Bereich vor allen anderen, auch als lange Liste (Objekte eines Berichts)
-export type FilterGroup = { group: string; first?: true; chips: { id: string; label: string; count?: number; pressed: boolean }[] }
+// `all`: Mehrere gewählte müssen alle zutreffen; der Bereich sagt es.
+export type FilterGroup = { group: string; first?: true; all?: true; chips: { id: string; label: string; count?: number; pressed: boolean }[] }
 export function visibleFilters<R>(rows: readonly R[], filters: readonly TableFilter<R>[], chosen: readonly string[]): FilterGroup[] {
   const groups: FilterGroup[] = []
   for (const f of filters) {
     const count = rows.filter(f.test).length
     const pressed = chosen.includes(f.id)
     let g = groups.find((x) => x.group === f.group)
-    if (!g) { g = { group: f.group, chips: [] }; groups.push(g) }
+    if (!g) { g = { group: f.group, ...(f.match === 'all' ? { all: true as const } : {}), chips: [] }; groups.push(g) }
     if (count > 0 || pressed) g.chips.push({ id: f.id, label: f.label, count, pressed })
   }
-  return groups.filter((g) => g.chips.length > 1 || g.chips.some((c) => c.pressed))
+  // Wo alle zutreffen müssen, blendet auch ein einzelner Chip aus, wenn ihn nicht jede Zeile hat.
+  return groups.filter((g) => g.chips.length > 1 || g.chips.some((c) => c.pressed || (g.all && (c.count ?? 0) < rows.length)))
 }
 
 // Das Feld „Sortieren nach“ am Handy (die Köpfe sind dort versteckt): jeder mögliche Zustand ist eine Option, auch der

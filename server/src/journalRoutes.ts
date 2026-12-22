@@ -27,6 +27,9 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
       [`DELETE /api/${coll}/:id`, s(`${noun} gelöscht`, table)],
     ]),
   ),
+  // #1156: Der Satz nennt danach Begriff und Zahl der Einheiten (`retitleCurrentGroup` in db/unitFeatures.ts).
+  'POST /api/unit-features/rename': s('Merkmal umbenannt'),
+  'POST /api/unit-features/delete': s('Merkmal gelöscht'),
   'PUT /api/settings': s('Einstellungen geändert'),
   'POST /api/ai/consent': s('Übermittlung an einen KI-Dienst bestätigt'),
   'DELETE /api/ai/consent/:slot': s('Bestätigung für einen KI-Dienst zurückgenommen'),

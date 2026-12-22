@@ -6,6 +6,7 @@ import { csvField, euro, textField } from '../../shared/csv.ts'
 import { fileNamePart } from '../../shared/exportNames.ts'
 import { fmtArea, fmtDate, fmtEuro } from './api'
 import { activeRanges, boundsText, columnIn, groupHead, groupingOf, groupTable, sumsText, type TableColumn, type TableResult, type TableSpec, type TableState } from './tableView'
+import { andList } from '../../shared/wording.ts'
 import type { PrintList } from './printList'
 
 export type ListView<R> = { spec: TableSpec<R>; state: TableState; result: TableResult<R> }
@@ -136,7 +137,10 @@ export function listFilename(title: string, place: string, tag = ''): string {
 // Was die Liste eingrenzt, in Worten: „Suche „laden“, Filter: Frei, Wohnfläche ab 40 m²“; leer, wenn nichts.
 export function narrowedText<R>(spec: TableSpec<R>, state: TableState): string {
   const query = state.query.trim()
-  const chips = (spec.filters ?? []).filter((f) => state.filters.includes(f.id)).map((f) => f.label)
+  const chosen = (spec.filters ?? []).filter((f) => state.filters.includes(f.id))
+  // Merkmale (#1156) stehen als ein Eintrag mit „und“ da: Sonst läse sich „Balkon, Dusche“ als das eine oder das andere.
+  const all = chosen.filter((f) => f.match === 'all').map((f) => f.label)
+  const chips = [...chosen.filter((f) => f.match !== 'all').map((f) => f.label), ...(all.length > 0 ? [andList(all)] : [])]
   const ranges = activeRanges(spec, state).map((b) => boundsText(b.range, b))
   const filters = [...chips, ...ranges]
   return [query !== '' ? `Suche „${query}“` : '', filters.length > 0 ? `Filter: ${filters.join(', ')}` : ''].filter(Boolean).join(', ')

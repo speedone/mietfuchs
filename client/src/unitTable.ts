@@ -7,6 +7,7 @@ import { compareLabel } from './tableView'
 import { occupancyRows, type OccupancyRow, type OccupancyStatus } from './occupancy'
 import { UNIT_KIND_LABELS } from '../../shared/unitKind.ts'
 import type { Tenancy, Unit, UnitKind } from '../../shared/types.ts'
+import { featureKey, uniqueFeatures } from '../../shared/unitFeatures.ts'
 import { centsSearchText, type TableFilter, type TableSpec } from './tableView'
 
 export type UnitTableRow = {
@@ -143,13 +144,14 @@ const STATUS_GROUPS: Record<OccupancyStatus, { label: string; order: number }> =
   self: { label: 'Selbst genutzt', order: 2 }, upcoming: { label: 'Frei', order: 3 }, free: { label: 'Frei', order: 3 },
 }
 
-// Was die Tabelle aus ihren Zeilen anbietet: Zimmerzahlen und, über mehrere Objekte, diese. Als Text, damit die Seite die
+// Was die Tabelle aus ihren Zeilen anbietet: Zimmerzahlen, Merkmale (#1156) und, über mehrere Objekte, diese. Als Text, damit die Seite die
 // Beschreibung nur neu baut, wenn sich daran etwas ändert (sonst rechnete jede Eingabe alles neu).
-export type UnitChoices = { rooms: readonly number[]; properties: readonly { id: string; name: string }[] }
+export type UnitChoices = { rooms: readonly number[]; features: readonly string[]; properties: readonly { id: string; name: string }[] }
 export function unitChoices(rows: readonly UnitTableRow[]): UnitChoices {
   const names = new Map(rows.map((r) => [r.propertyId, r.propertyName]))
   return {
     rooms: [...new Set(rows.flatMap((r) => (r.unit.rooms != null && r.unit.rooms > 0 ? [r.unit.rooms] : [])))].sort((a, b) => a - b),
+    features: uniqueFeatures(rows.flatMap((r) => r.unit.features ?? [])).sort(compareLabel),
     properties: names.size < 2 ? [] : [...names].map(([id, name]) => ({ id, name })).sort((a, b) => compareLabel(a.name, b.name)),
   }
 }
@@ -177,16 +179,19 @@ export function rentNote(inclusive: number, missing: number): string | null {
 }
 const netRent = (r: UnitTableRow): number | null => (r.rentInclusive ? null : r.rentCents)
 
+// Merkmale einer Einheit als Text, wie sie in Zeile, Druck und Datei stehen (#1156)
+export const featuresText = (r: Pick<UnitTableRow, 'unit'>): string | null => ((r.unit.features ?? []).length > 0 ? (r.unit.features ?? []).join(', ') : null)
+
 // Die Spalten zum Sortieren, nur die gezeigten: „Objekt“ über alle Objekte, „Lage“ mit einem Geschoss. MEA (sein Kopf ist
 // der Begriff des Lexikons, ein Knopf) und die Kostenverteilung sortieren nicht.
-export function unitTableSpec({ all, floor, mea = false, choices = { rooms: [], properties: [] } }: { all: boolean; floor: boolean; mea?: boolean; choices?: UnitChoices }): TableSpec<UnitTableRow> {
+export function unitTableSpec({ all, floor, mea = false, choices = { rooms: [], features: [], properties: [] } }: { all: boolean; floor: boolean; mea?: boolean; choices?: UnitChoices }): TableSpec<UnitTableRow> {
   return {
     key: (r) => r.key,
     parent: (r) => r.parentKey,
     text: (r) => [
       r.propertyName, r.unit.name, r.unit.floor ?? '', r.unit.notes ?? '', r.kind ? UNIT_KIND_LABELS[r.kind] : '',
       ...r.tenants, r.upcoming ?? '', r.statusText, r.rentCents !== null ? centsSearchText(r.rentCents) : '',
-      r.rentInclusive ? INCLUSIVE_NOTE : '',
+      r.rentInclusive ? INCLUSIVE_NOTE : '', featuresText(r) ?? '',
     ].join(' '),
     columns: [
       ...(all ? [{ id: 'property', label: 'Objekt', value: (r: UnitTableRow) => r.propertyName }] : []),
@@ -205,11 +210,17 @@ export function unitTableSpec({ all, floor, mea = false, choices = { rooms: [], 
       // Was unter Miete und Stand in der Zeile steht: Ohne den Vermerk gälte eine Inklusivmiete auf dem Papier als Kaltmiete.
       { id: 'hint', label: 'Hinweis', value: (r) => [...(r.rentInclusive && r.rentCents !== null ? [`Miete ${INCLUSIVE_NOTE}`] : []), ...(r.rentMissing ? ['Miete nicht erfasst'] : []), ...r.statusNotes].join('; ') || null, in: ['print', 'csv'] },
       { id: 'notes', label: 'Notiz', value: (r) => r.unit.notes ?? null, in: ['print', 'csv'] },
+      // Am Schirm steht es unter dem Namen; hinten, damit die übrigen Spalten der Datei an ihrem Platz bleiben
+      ...(choices.features.length > 0 ? [{ id: 'features', label: 'Merkmale', value: featuresText, in: ['print', 'csv'] } as const] : []),
     ],
     filters: [
       ...choices.properties.map((p): TableFilter<UnitTableRow> => ({ id: `property-${p.id}`, label: p.name, group: 'Objekt', test: (r) => r.propertyId === p.id })),
       ...FILTERS.filter((f) => f.group === 'Stand'),
       ...choices.rooms.map((n): TableFilter<UnitTableRow> => ({ id: `rooms-${n}`, label: roomsLabel(n), group: 'Zimmer', test: (r) => r.unit.rooms === n })),
+      ...choices.features.map((name): TableFilter<UnitTableRow> => {
+        const key = featureKey(name)
+        return { id: `feature-${key}`, label: name, group: 'Merkmale', match: 'all', test: (r) => (r.unit.features ?? []).some((x) => featureKey(x) === key) }
+      }),
       ...FILTERS.filter((f) => f.group !== 'Stand'),
     ],
     ranges: [

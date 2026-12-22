@@ -12,8 +12,9 @@ import { isArchived } from '../../../shared/archive.ts'
 import { usageOf, type Tenancy, type Unit, type UnitUsage } from '../types'
 import { connectionSummary, flatIdsWithRooms, roomCountOf } from '../unitForm'
 import { unitWordAt } from '../unitWord'
-import { INCLUSIVE_NOTE, perM2Text, unitChoices, unitTableRows, unitTableSpec, type UnitChoices, type UnitTablePart, type UnitTableRow } from '../unitTable'
+import { featuresText, INCLUSIVE_NOTE, perM2Text, unitChoices, unitTableRows, unitTableSpec, type UnitChoices, type UnitTablePart, type UnitTableRow } from '../unitTable'
 import { useTableView } from '../useTableView'
+import type { UnitFeatureCount } from '../../../shared/types.ts'
 import type { NavTarget } from '../nav'
 import type { JumpTarget } from '../focus'
 import Card from './Card'
@@ -25,6 +26,7 @@ import { useLoad } from '../useLoad'
 import Table from './Table'
 import TableTools, { groupedRows, SortHeader } from './TableTools'
 import Term from './Term'
+import UnitFeaturesDrawer from './UnitFeaturesDrawer'
 import { useToast } from './feedback'
 
 // Der Tag davor, für „bis …“ (#259)
@@ -37,7 +39,7 @@ const SCOPES = ['property', 'all'] as const
 type Loaded = { parts: UnitTablePart[]; errors: { name: string; error: string }[] }
 const NOTHING_LOADED: Loaded = { parts: [], errors: [] }
 
-export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onFocused, onEdit, onNavigate, empty, after, cardProps }: {
+export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onFocused, onEdit, onNavigate, features, onFeaturesChanged, empty, after, cardProps }: {
   units: readonly Unit[]
   tenancies: readonly Tenancy[]
   // Bei einer Eigentumswohnung immer, sonst sobald eine Wohnung Anteile hat (wie bisher)
@@ -49,6 +51,9 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onF
   onFocused?: (id: string) => void
   onEdit: (u: Unit) => void
   onNavigate?: (tab: NavTarget, focus?: JumpTarget) => void
+  // Die benutzten Merkmale aller Objekte (#1156); leer: kein „Merkmale verwalten“
+  features: readonly UnitFeatureCount[]
+  onFeaturesChanged: () => void | Promise<void>
   // Ohne Einheit im gewählten Objekt: der Leerzustand der Seite
   empty: ReactNode
   after?: ReactNode
@@ -102,6 +107,7 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onF
   useTabRevisit(() => reload().catch(() => {}))
   const loading = loadState.phase === 'loading' || (loadState.phase === 'ready' && loadState.loading)
   const late = useAfterDelay(all && loading)
+  const [managing, setManaging] = useState(false)
 
   // Ein neues Objekt je Sprung oder Öffnen, damit dieselbe Wohnung ein zweites Mal festgehalten wird
   const { pin, reveal } = view
@@ -167,6 +173,8 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onF
           {r.hasRooms && <span className="badge gray badge-next">{roomCountOf(list, u.id)} Zimmer</span>}
           {r.room && !indent && r.parentName !== null && <div className="muted cell-sub">{`Zimmer in ${r.parentName}`}</div>}
           {sub !== '' && <div className="muted cell-sub">{sub}</div>}
+          {/* Unter dem Namen statt als Spalte: Die Tabelle ist schon breit, und die meisten Bestände haben keine (#1156) */}
+          {featuresText(r) !== null && <div className="muted cell-sub"><span className="sr-only">Merkmale: </span>{featuresText(r)}</div>}
         </td>
         {floor && <td data-label="Lage">{u.floor ?? ''}</td>}
         <td className="num" data-label="Wohnfläche">{u.areaM2.toLocaleString('de-DE')} m²</td>
@@ -242,10 +250,11 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onF
   ) : undefined
 
   return (
-    <Card title={all ? 'Wohnungen aller Objekte' : 'Wohnungen'} {...cardProps}>
+    <Card title={all ? 'Wohnungen aller Objekte' : 'Wohnungen'} {...cardProps}
+      aside={features.length > 0 && <button type="button" className="btn small secondary" onClick={() => setManaging(true)}>Merkmale verwalten …</button>}>
       {units.length === 0 && !all ? empty : (
         <>
-          <TableTools view={view} noun={{ one: 'Einheit', many: 'Einheiten', none: 'Keine Einheit' }} searchIn="Wohnung, Mieter, Lage, Objekt" scope={scopeField}
+          <TableTools view={view} noun={{ one: 'Einheit', many: 'Einheiten', none: 'Keine Einheit' }} searchIn={rows.some((r) => featuresText(r) !== null) ? 'Wohnung, Mieter, Lage, Merkmal, Objekt' : 'Wohnung, Mieter, Lage, Objekt'} scope={scopeField}
             // Mitten im Laden stünden nur die Wohnungen dieses Objekts auf dem Blatt (Durchsicht M1)
             list={{ title: 'Wohnungen', wait: all && loading ? 'Drucken und CSV gibt es, sobald alle Objekte geladen sind.' : null, ...(all ? { place: 'Alle Objekte' } : {}), leftOut: loaded.errors.length > 0 && all ? `nicht geladen: ${loaded.errors.map((e) => e.name).join(', ')}` : null }} />
           {/* Im Baum, solange „Alle Objekte“ gilt (Vorleser); der Satz erst nach der Verzögerung wie in LoadGate */}
@@ -277,6 +286,7 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onF
         </>
       )}
       {after}
+      {managing && <UnitFeaturesDrawer features={features} onClose={() => setManaging(false)} onChanged={async () => { await Promise.all([onFeaturesChanged(), reload().catch(() => { /* die Karte zeigt den Ladefehler */ })]) }} />}
     </Card>
   )
 }
