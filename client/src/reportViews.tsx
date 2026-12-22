@@ -13,7 +13,7 @@ import VacancyReport from './components/VacancyReport'
 import ResultHistoryReport from './components/ResultHistoryReport'
 import MaintenanceHistoryReport from './components/MaintenanceHistoryReport'
 import CostsByUnitReport from './components/CostsByUnitReport'
-import { TenantResultsAllReport, TenantResultsReport } from './components/TenantOverviewReport'
+import TenantResultsReport from './components/TenantOverviewReport'
 import OccupancyReport from './components/OccupancyReport'
 import WasteReportView from './components/WasteReport'
 
@@ -34,7 +34,6 @@ export const REPORT_VIEWS: Record<ReportViewId, ComponentType<ReportViewProps>> 
   // #1128, Schritt 3: vorher Reiter der Kosten bzw. Fenster in Abrechnung und Stammdaten
   costsByUnit: CostsByUnitReport,
   tenantResults: TenantResultsReport,
-  tenantResultsAll: TenantResultsAllReport,
   occupancy: OccupancyReport,
   wasteReport: WasteReportView,
 }

@@ -2,7 +2,7 @@
 // schreiben, welche Objekte und welches Jahr gelten, und die Marken samt der grauen, die ein Bericht nicht kennt.
 import { describe, expect, test } from 'vitest'
 import {
-  isReportFilterSet, reportReach,
+  defaultYearOf, isReportFilterSet, reportReach, settlementTest, yearsOf,
   chosenProperties, effectiveText, EMPTY_REPORT_FILTER, filterGroups, fromFilterValue, groupingOf, listedProperties, placeText, readReportFilter,
   reportMarks, toFilterValue, costTest, unitTest, yearOf, type ReportFilter,
 } from './reportFilter'
@@ -89,9 +89,9 @@ describe('Marken', () => {
     const reach = (patch: Partial<ReportFilter>) => reportReach(filter(patch), PROPERTIES, 2026)
     expect(reach({ filters: ['cost:Grundsteuer'] })).toEqual({ views: ['costsByUnit'], every: true })
     expect(reach({ filters: ['free:yes'] })).toEqual({ views: ['occupancy'], every: true })
-    expect(reach({ filters: ['usage:lager'] })).toEqual({ views: ['costsByUnit', 'occupancy'], every: true })
+    expect(reach({ filters: ['usage:lager'] })).toEqual({ views: ['costsByUnit', 'tenantResults', 'vacancy', 'occupancy'], every: true })
     expect(reach({ filters: ['cost:Grundsteuer', 'free:yes'] })).toEqual({ views: ['costsByUnit', 'occupancy'], every: false })
-    expect(reach({ time: { kind: 'year', year: 2024 } })).toEqual({ views: ['costsByUnit'], every: true })
+    expect(reach({ time: { kind: 'year', year: 2024 } })).toEqual({ views: ['costsByUnit', 'tenantResults', 'vacancy', 'wasteReport'], every: true })
   })
   test('Druckkopf und Meldung nennen nur, was wirkt', () => {
     expect(effectiveText(f, COSTS)).toBe('Kostenart: Grundsteuer, Lager oder Keller, Wohnfläche ab 50 m²')
@@ -156,4 +156,33 @@ test('Gruppen: Vorgabe „Objekt“ bei mehreren Objekten, sonst keine; je Beric
   expect(groupingOf(f, 'occupancy', OCCUPANCY, true)).toBe('none')
   expect(groupingOf(filter({ groups: { costsByUnit: 'property' } }), 'costsByUnit', COSTS, false)).toBe('none')
   expect(groupingOf(filter({ groups: { occupancy: 'category' } }), 'occupancy', OCCUPANCY, true)).toBe('property')
+})
+
+// ---------- Berichte mit eigenem Vorgabejahr und eigenen Gründen (#1144, Teil 2) ----------
+
+test('Vorgabejahr je Bericht: Beginn des Abrechnungszeitraums, Kalenderjahr, Vorjahr; der Leerstand nie in der Zukunft', () => {
+  const { tenantResults, vacancy, wasteReport } = REPORT_SOURCES
+  if (!tenantResults || !vacancy || !wasteReport) return expect.fail('nicht angeschlossen')
+  // Zeitraum Mai 2024 bis April 2025, Mietkonto und Steuer im Jahr 2025
+  const period = { year: 2024, calendarYear: 2025 }
+  expect(defaultYearOf(tenantResults, period, 2026)).toBe(2024)
+  expect(defaultYearOf(vacancy, period, 2026)).toBe(2025)
+  expect(defaultYearOf(vacancy, { year: 2027, calendarYear: 2027 }, 2026)).toBe(2025)
+  expect(defaultYearOf(vacancy, null, 2026)).toBe(2025)
+  expect(defaultYearOf(wasteReport, period, 2026)).toBe(2025)
+  expect(yearsOf(vacancy, [], 2026, [2025]).slice(0, 2)).toEqual([2026, 2025])
+  expect(yearsOf(vacancy, [], 2026, [1998]).at(-1)).toBe(1998)
+  expect(yearsOf(wasteReport, [], 2026, [])[0]).toBe(2027)
+  expect(yearsOf(tenantResults, [2025, 2024], 2026, [2024])).toEqual([2025, 2024])
+})
+
+test('Ergebnis und Stand der Abrechnung; ohne Ergebnis passt eine Zeile zu keinem von beiden', () => {
+  expect(settlementTest(filter({ filters: ['usage:wohnung'] }))).toBeNull()
+  const both = settlementTest(filter({ filters: ['result:credit', 'stage:sent'] })) ?? expect.fail('kein Filter')
+  expect([both({ result: 'credit', stage: 'sent' }), both({ result: 'credit', stage: 'draft' }), both({ result: 'backPayment', stage: 'sent' }), both({ result: null, stage: 'sent' })]).toEqual([true, false, false, false])
+  expect(marks(filter({ filters: ['stage:draft', 'result:backPayment'] }), REPORT_SOURCES.tenantResults ?? null)).toEqual(['Abrechnung: Entwurf', 'Nachzahlung'])
+})
+
+test('in der Müllmeldung wirkt kein Filter auf Einheiten, mit einem Grund, der stimmt', () => {
+  expect(marks(filter({ filters: ['usage:lager'] }), REPORT_SOURCES.wasteReport ?? null)).toEqual(['Lager oder Keller (gilt hier nicht: gemeldet werden alle Wohnungen)'])
 })

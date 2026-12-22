@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { fmtDate } from '../api'
-import { isDense, isPrintListEmpty, printSections, type PrintList } from '../printList'
+import { isDense, isPrintListEmpty, printSections, type PrintColumn, type PrintList } from '../printList'
 import { localToday } from '../periodForm'
 import { startPrint } from '../printJob'
 import { softBreak } from '../softBreak'
@@ -11,6 +11,7 @@ import Table from './Table'
 
 const PAGE_CSS = '@page { size: A4 landscape; }'
 const BODY_CLASS = 'print-list'
+const numClass = (c: PrintColumn | undefined): string | undefined => (c?.num ? (c.wraps ? 'num wraps' : 'num') : undefined)
 
 function Printer({ list, onDone }: { list: PrintList; onDone: () => void }) {
   const doneRef = useRef(onDone)
@@ -36,16 +37,16 @@ function Printer({ list, onDone }: { list: PrintList; onDone: () => void }) {
       {printSections(list).map((part, p) => {
         const columns = part.columns ?? list.columns
         return (
-        <section key={p}>
-          {part.title !== null && <h3>{softBreak(part.title)}</h3>}
+        <section key={p} className={part.ownPage && p > 0 ? 'own-page' : undefined}>
+          {part.title !== null && !part.ownPage && <h3>{softBreak(part.title)}</h3>}
           <Table aria-label={part.title ?? list.title}>
-            <thead><tr>{columns.map((c) => <th key={c.label} scope="col" className={c.num && 'num'}>{c.label}</th>)}</tr></thead>
+            <thead>{part.ownPage && part.title !== null && <tr className="list-title"><th scope="colgroup" colSpan={columns.length}>{softBreak(part.title)}</th></tr>}<tr>{columns.map((c) => <th key={c.label} scope="col" className={c.num && 'num'}>{c.label}</th>)}</tr></thead>
             <tbody>
               {part.groups.flatMap((g, k) => [
                 ...(g.head !== null ? [<tr key={`kopf ${k}`} className="group-head"><th scope="colgroup" colSpan={columns.length}>{softBreak(g.head)}</th></tr>] : []),
                 ...g.rows.map((row, i) => (
                   <tr key={`${k} ${i}`}>
-                    {row.map((cell, j) => <td key={j} className={columns[j]?.num && 'num'}>{cell.split('\n').map((line, n) => <div key={n}>{softBreak(line)}</div>)}</td>)}
+                    {row.map((cell, j) => <td key={j} className={numClass(columns[j])}>{cell.split('\n').map((line, n) => <div key={n}>{softBreak(line)}</div>)}</td>)}
                   </tr>
                 )),
                 ...(g.foot ? [<tr key={`summe ${k}`} className="list-foot">{g.foot.map((cell, j) => <td key={j} className={columns[j]?.num && 'num'}>{softBreak(cell)}</td>)}</tr>] : []),

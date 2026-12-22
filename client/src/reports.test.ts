@@ -17,7 +17,7 @@ test('Gruppen in der Reihenfolge der Fragen, „Neue Berichte“ zuletzt und ohn
   ])
   expect(ids(MANY)).toEqual([
     ['kosten', ['costsOverview', 'costsByUnit', 'maintenance', 'costPerM2']],
-    ['abrechnung', ['tenantResults', 'tenantResultsAll', 'resultHistory']],
+    ['abrechnung', ['tenantResults', 'resultHistory']],
     ['zahlungen', ['rentArrears', 'payments', 'settlementClaims', 'deposits']],
     ['miete', ['rentIncreases', 'rentHistory']],
     ['belegung', ['occupancy', 'wasteReport', 'vacancy']],
@@ -25,9 +25,8 @@ test('Gruppen in der Reihenfolge der Fragen, „Neue Berichte“ zuletzt und ohn
   ])
 })
 
-test('ein Objekt: ohne „Ergebnis aller Objekte“ und ohne die Rückstände aller Objekte; das Mietkonto zeigt sie', () => {
+test('ein Objekt: ohne die Rückstände aller Objekte; das Mietkonto zeigt sie', () => {
   const tiles = reportSections(ONE).flatMap((s) => s.tiles.map((t) => t.entry.id))
-  expect(tiles).not.toContain('tenantResultsAll')
   expect(tiles).not.toContain('rentArrears')
   const payments = REPORTS.find((r) => r.id === 'payments')
   expect(payments?.text).toMatch(/Rückst/)
@@ -78,10 +77,10 @@ test('jedes Ziel ist gültig, und der Ort steht als „Seite · Reiter“', () =
 
 // #1128, Schritt 3: Was nur gelesen, gedruckt oder ausgeführt wird, steht als Bericht in der Seite; die früheren Orte
 // (Reiter der Kosten, Fenster in Abrechnung und Stammdaten) führen hierher.
-test('Kosten je Wohnung, Ergebnis je Mieter und aller Objekte, Belegung und Müllmeldung sind Berichte der Seite', () => {
+test('Kosten je Wohnung, Ergebnis je Mieter, Belegung und Müllmeldung sind Berichte der Seite', () => {
   const kinds = Object.fromEntries(REPORTS.map((r) => [r.id, r.kind === 'report' ? r.view : r.kind]))
   expect(kinds).toMatchObject({
-    costsByUnit: 'costsByUnit', tenantResults: 'tenantResults', tenantResultsAll: 'tenantResultsAll', occupancy: 'occupancy', wasteReport: 'wasteReport',
+    costsByUnit: 'costsByUnit', tenantResults: 'tenantResults', occupancy: 'occupancy', wasteReport: 'wasteReport',
   })
   // Der frühere Reiter „Kosten je Wohnung“ führt in den Bericht
   expect(splitTarget('kosten:wohnungen')).toEqual({ tab: 'berichte', view: 'costsByUnit' })
@@ -107,7 +106,8 @@ test('ein neuer Bericht (Art „report“) erscheint unter „Neue Berichte“, 
 // Sprung und Rückweg ihn finden. nav.ts lädt nichts aus dem Client, deshalb stehen die Titel dort noch einmal.
 test('jeder Bericht ist eine Ansicht der Seite „Berichte“ mit seinem Titel', () => {
   const views = REPORTS.flatMap((e) => (e.kind === 'report' ? [[e.view, e.title]] : []))
-  expect(Object.entries(PAGE_VIEWS.berichte).sort()).toEqual(views.sort())
+  // #1144: „Ergebnis aller Objekte“ ist nur noch ein Sprungziel in „Ergebnis je Mieter“
+  expect(Object.entries(PAGE_VIEWS.berichte).filter(([v]) => v !== 'tenantResultsAll').sort()).toEqual(views.sort())
 })
 
 // Integrationsdurchsicht #1128: Die Fragen, die das Lexikon als Beispiel nennt, stehen auf der Seite als Überschrift über

@@ -1,6 +1,6 @@
 // „Leerstand und Mietausfall“ (#1108): Texte des Fensters aus der Antwort des Servers, ohne DOM.
 import { expect, test } from 'vitest'
-import { arrearsLine, vacancyArrearsRows, vacancyHead, vacancyPath, vacancyStartYear, vacancyUnitRows } from './vacancyView'
+import { arrearsLine, vacancyArrearsRows, vacancyUnitRows } from './vacancyView'
 import type { VacancyReport, VacancyUnit } from '../../shared/vacancy.ts'
 
 const plain = (t: string) => t.replace(/\u00a0/g, ' ')
@@ -34,13 +34,8 @@ test('Rückstände je Mietverhältnis und Satz darüber; ohne Mietkonto der Grun
   expect(arrearsLine({ ...REPORT, arrears: [], arrearsError: 'Einzug ohne Tag.' })).toBe('Das Mietkonto 2025 lässt sich nicht rechnen: Einzug ohne Tag.')
 })
 
-test('Pfad, Kopf des Blatts und Startjahr', () => {
-  expect(vacancyPath('p1', 2025)).toBe('/api/vacancy/2025?property=p1')
-  expect(vacancyPath('p1', 2025, 'csv')).toBe('/api/vacancy/2025?format=csv&property=p1')
-  expect(vacancyHead(REPORT, '2026-01-05')).toEqual([
-    { label: 'Objekt', value: 'Haus Eins' }, { label: 'Jahr', value: '2025' }, { label: 'Gezählt', value: '01.01.2025 bis 31.12.2025' }, { label: 'Stand', value: '05.01.2026' },
-  ])
-  expect(vacancyStartYear(null, '2026-03-01')).toBe(2025)
-  expect(vacancyStartYear(2024, '2026-03-01')).toBe(2024)
-  expect(vacancyStartYear(2027, '2026-03-01')).toBe(2025)
+test('ließ sich kein freier Tag schätzen, steht das Wort da und kein „0,00 €“; teilweise geschätzt bleibt der Betrag', () => {
+  const free = { rentedDays: 0, vacantDays: 10, vacantMonthsTenths: 3 }
+  const rows = vacancyUnitRows({ ...REPORT, units: [unit({ unitId: 'a', name: 'A', ...free, withoutBasisDays: 10 }), unit({ unitId: 'b', name: 'B', ...free, withoutBasisDays: 4, lostRentCents: 5000 })] })
+  expect(rows.map((r) => plain(r.lost))).toEqual(['nicht geschätzt', '50,00 €'])
 })

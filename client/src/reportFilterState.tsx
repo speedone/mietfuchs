@@ -7,17 +7,17 @@ import { localToday } from './periodForm'
 import { useProperty } from './property'
 import type { Property } from './types'
 import type { ReportViewId } from './reports'
-import { canChooseProperties, chosenProperties, EMPTY_REPORT_FILTER, groupingOf, listedProperties, readReportFilter, yearOf, type ReportFilter } from './reportFilter'
+import { canChooseProperties, chosenProperties, defaultYearOf, EMPTY_REPORT_FILTER, groupingOf, listedProperties, readReportFilter, yearOf, yearsOf, type ReportFilter } from './reportFilter'
 import { REPORT_SOURCES, type GroupingId, type ReportScope } from './reportSources'
 
 export const REPORT_FILTER_KEY = 'mietfuchs.berichte.filter'
 export type ReportFilterState = { filter: ReportFilter; setFilter: (filter: ReportFilter) => void }
 
 // `reset`: Die Seite öffnet mit einem Sprung („Belegung ansehen“); wer von einer Wohnung kommt, fragt nach diesem Objekt.
-export function useStoredReportFilter(reset = false): ReportFilterState {
+export function useStoredReportFilter(reset: ReportFilter | null = null): ReportFilterState {
   const { properties } = useProperty()
   const [filter, setState] = useState<ReportFilter>(() => {
-    if (reset) return EMPTY_REPORT_FILTER
+    if (reset) return reset
     try { return readReportFilter(sessionStorage.getItem(REPORT_FILTER_KEY), properties.map((p) => p.id)) } catch { return EMPTY_REPORT_FILTER }
   })
   const setFilter = useCallback((next: ReportFilter) => {
@@ -44,7 +44,7 @@ export type ReportSelection = ReportFilterState & {
   // Mehrere gewählt, auch wenn sich eines nicht laden lässt
   several: boolean
   year: number
-  // Das Jahr ohne eigene Wahl: das der Seitenleiste, bei abweichendem Zeitraum das aus Mietkonto und Steuer
+  // Das Jahr ohne eigene Wahl (`defaultYearOf`)
   defaultYear: number
   years: number[]
   thisYear: number
@@ -56,13 +56,15 @@ export function selectionOf(view: ReportViewId, scope: ReportScope, state: Repor
   const thisYear = Number(localToday().slice(0, 4))
   const chosen = chosenProperties(filter, properties, current, scope)
   const several = chosen.length > 1
-  const defaultYear = period?.calendarYear ?? thisYear
-  const year = yearOf(filter, defaultYear, thisYear)
+  const defaultYear = defaultYearOf(scope, period, thisYear)
+  const wanted = yearOf(filter, defaultYear, thisYear)
+  // Ein künftiges Jahr aus einem anderen Bericht hat hier keine Zahlen
+  const year = scope.start === 'past' && wanted > thisYear ? defaultYear : wanted
   return {
     ...state, view, scope, properties, current, chosen, several, year, defaultYear, thisYear,
     canChoose: canChooseProperties(properties),
     listed: listedProperties(properties, scope),
-    years: [...new Set([...(period?.calendarYearOptions ?? [thisYear]), defaultYear, year])].sort((a, b) => b - a),
+    years: yearsOf(scope, period?.calendarYearOptions ?? [thisYear], thisYear, [defaultYear, year]),
     grouping: groupingOf(filter, view, scope, several),
   }
 }

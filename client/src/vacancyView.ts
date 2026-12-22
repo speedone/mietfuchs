@@ -3,14 +3,7 @@
 // hier nur Texte für Tabelle, Blatt und Kopf.
 import { elsewhereArrearsNote } from '../../shared/rentArrears.ts'
 import { fmtEuro } from './api'
-import { withProperty } from './property'
-import { dayText, spansText, tenthsText, vacancyFilename, type VacancyReport } from '../../shared/vacancy.ts'
-
-export const vacancyPath = (propertyId: string | undefined, year: number, format: 'json' | 'csv' = 'json'): string =>
-  withProperty(`/api/vacancy/${year}${format === 'csv' ? '?format=csv' : ''}`, propertyId)
-
-// Der Name der Datei steht in shared/vacancy.ts, weil die Route denselben nennt
-export { vacancyFilename }
+import { dayText, spansText, tenthsText, type VacancyReport } from '../../shared/vacancy.ts'
 
 export type VacancyUnitRow = {
   key: string
@@ -24,10 +17,12 @@ export type VacancyUnitRow = {
   note: string
 }
 
+export const NOT_ESTIMATED = 'nicht geschätzt'
 const days = (n: number): string => (n === 1 ? '1 Tag' : `${n} Tage`)
 
-export function vacancyUnitRows(r: VacancyReport): VacancyUnitRow[] {
-  const nameOf = (id: string | null): string => r.units.find((u) => u.unitId === id)?.name ?? ''
+// `flats`: alle Einheiten, damit ein Zimmer seine Wohnung nennt, auch wenn ein Filter sie weglässt (#1144)
+export function vacancyUnitRows(r: VacancyReport, flats = r.units): VacancyUnitRow[] {
+  const nameOf = (id: string | null): string => flats.find((u) => u.unitId === id)?.name ?? ''
   return r.units.map((u) => {
     const notes = [
       u.room ? `Zimmer von ${nameOf(u.parentId)}` : '',
@@ -43,7 +38,8 @@ export function vacancyUnitRows(r: VacancyReport): VacancyUnitRow[] {
       months: u.vacantDays === 0 ? '' : `${tenthsText(u.vacantMonthsTenths)} Monate`,
       spans: spansText(u.spans),
       basis: u.bases.map((b) => `${fmtEuro(b.cents)}${b.inclusive ? ' Inklusivmiete' : ''} (${b.tenantName})`).join(', '),
-      lost: u.vacantDays === 0 ? '' : fmtEuro(u.lostRentCents),
+      // Kein Tag davon ließ sich schätzen: kein „0,00 €“, sonst liest es sich als kein Ausfall
+      lost: u.vacantDays === 0 ? '' : u.withoutBasisDays >= u.vacantDays ? NOT_ESTIMATED : fmtEuro(u.lostRentCents),
       note: notes.join('. '),
     }
   })
@@ -67,20 +63,4 @@ export function arrearsLine(r: VacancyReport): string {
 export function windowText(r: VacancyReport): string {
   if (r.window === null) return `Im Jahr ${r.year} zählt kein Tag (vor dem Eigentumsübergang oder nach dem Archivieren).`
   return `${dayText(r.window.from)} bis ${dayText(r.window.to)}`
-}
-
-// Der Kopf des Blatts: Objekt, Jahr, gezählter Zeitraum, Stand (Tag des Drucks)
-export function vacancyHead(r: VacancyReport, today: string): { label: string; value: string }[] {
-  return [
-    { label: 'Objekt', value: r.propertyName },
-    { label: 'Jahr', value: String(r.year) },
-    { label: 'Gezählt', value: windowText(r) },
-    { label: 'Stand', value: dayText(today) },
-  ]
-}
-
-// Die Jahre zur Auswahl: vom gewählten Kalenderjahr, höchstens bis zum laufenden
-export const vacancyStartYear = (calendarYear: number | null, today: string): number => {
-  const current = Number(today.slice(0, 4))
-  return calendarYear === null || calendarYear > current ? current - 1 : calendarYear
 }

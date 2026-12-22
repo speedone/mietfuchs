@@ -8,12 +8,13 @@ import { ReportFilterProvider, REPORT_FILTER_KEY, useStoredReportFilter } from '
 import type { ReportFilter } from '../reportFilter'
 import type { ReportViewProps } from '../reportViews'
 
-function Page({ View, onClose }: { View: ComponentType<ReportViewProps>; onClose: () => void }) {
+type Extra = Pick<ReportViewProps, 'settings'>
+function Page({ View, onClose, ...extra }: { View: ComponentType<ReportViewProps>; onClose: () => void } & Extra) {
   const state = useStoredReportFilter()
-  return <ReportFilterProvider value={state}><View onClose={onClose} onNavigate={() => {}} /></ReportFilterProvider>
+  return <ReportFilterProvider value={state}><View {...extra} onClose={onClose} onNavigate={() => {}} /></ReportFilterProvider>
 }
-export function renderReport(View: ComponentType<ReportViewProps>, { onClose = () => {}, filter }: { onClose?: () => void; filter?: Partial<ReportFilter> } = {}) {
+export function renderReport(View: ComponentType<ReportViewProps>, { onClose = () => {}, filter, ...extra }: { onClose?: () => void; filter?: Partial<ReportFilter> } & Extra = {}) {
   if (filter) sessionStorage.setItem(REPORT_FILTER_KEY, JSON.stringify({ v: 1, properties: { kind: 'current' }, time: { kind: 'default' }, filters: [], ...filter }))
-  return render(<PeriodProvider><PropertyProvider><UIProvider><Page View={View} onClose={onClose} /></UIProvider></PropertyProvider></PeriodProvider>)
+  return render(<PeriodProvider><PropertyProvider><UIProvider><Page View={View} onClose={onClose} {...extra} /></UIProvider></PropertyProvider></PeriodProvider>)
 }
 export const storedFilter = (): ReportFilter => JSON.parse(sessionStorage.getItem(REPORT_FILTER_KEY) ?? 'null') as ReportFilter

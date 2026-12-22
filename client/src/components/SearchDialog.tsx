@@ -84,7 +84,7 @@ export default function SearchDialog({ open, property, multiProperty, hasHeating
     return () => { clearTimeout(timer); ctl.abort() }
   }, [open, serverWanted, q, scopeId, propertyId, key])
 
-  const local = useMemo(() => (scopeId ? [] : localSearch(q, { hasHeatingPlant })), [q, scopeId, hasHeatingPlant])
+  const local = useMemo(() => (scopeId ? [] : localSearch(q, { hasHeatingPlant, multiProperty })), [q, scopeId, hasHeatingPlant, multiProperty])
   const sections = useMemo(() => searchSections(result?.key === key ? result.response : null, local), [result, key, local])
   const groups = useMemo(() => listEntries(sections, expanded), [sections, expanded])
   const flat: ListEntry[] = groups.flat()

@@ -8,6 +8,7 @@ import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
 import Berichte from './Berichte'
+import type { VacancyReport } from '../../../shared/vacancy.ts'
 import { ViewJumpProvider, type ViewJump } from '../viewJump'
 
 const property = (id: string, name: string, patch: Partial<Property> = {}): Property => ({ id, name, kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null, ...patch })
@@ -37,8 +38,12 @@ beforeEach(() => {
       const empty: CostsByUnit = { year: Number(q.get('year')), rows: [], totalCents: 0 }
       return json(empty)
     }
+    if (String(url).startsWith('/api/vacancy/')) {
+      const year = Number(String(url).slice(13, 17))
+      return json({ propertyId: 'p1', propertyName: 'Haus Eins', year, window: { from: `${year}-01-01`, to: `${year}-12-31` }, daysInYear: 365, units: [], arrears: [], arrearsAsOf: `${year}-12-31`, arrearsError: null, totals: { lostRentCents: 0, arrearsCents: 0 } } satisfies VacancyReport)
+    }
     // Das Ergebnis je Mieter prüft TenantOverviewReport.test.tsx; hier genügt, dass der Bericht ohne Daten steht
-    if (String(url).split('?')[0] === '/api/settlement-overview') return new Response(JSON.stringify({ error: 'Nicht in diesem Test.' }), { status: 503, headers: { 'content-type': 'application/json' } })
+    if (/^\/api\/(settlement-overview|rent-history)/.test(String(url))) return new Response(JSON.stringify({ error: 'Nicht in diesem Test.' }), { status: 503, headers: { 'content-type': 'application/json' } })
     return json([])
   })
 })
@@ -92,10 +97,12 @@ test('die Knöpfe der Liste springen in Seite und Reiter', async () => {
   expect(navigate).toHaveBeenLastCalledWith('steuer', undefined)
 })
 
-test('zwei aktive Objekte: „Ergebnis aller Objekte“ und die Mietrückstände im Cockpit; ein archiviertes zählt nicht', async () => {
+test('zwei aktive Objekte: die Mietrückstände im Cockpit; ein archiviertes zählt nicht', async () => {
   properties = [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei')]
   const navigate = page()
-  await screen.findByRole('heading', { name: 'Ergebnis aller Objekte' })
+  await screen.findByRole('heading', { name: 'Ergebnis je Mieter' })
+  // #1144: ein Bericht statt zweier Kacheln
+  expect(screen.queryByRole('heading', { name: 'Ergebnis aller Objekte' })).toBeNull()
   fireEvent.click(within(linkList()).getByRole('button', { name: /^Zu Cockpit · Alle Objekte →/ }))
   expect(navigate).toHaveBeenLastCalledWith('cockpit', { kind: 'section', section: 'rentArrears' })
   cleanup()
@@ -103,7 +110,7 @@ test('zwei aktive Objekte: „Ergebnis aller Objekte“ und die Mietrückstände
   properties = [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei', { archivedOn: '2026-01-01' })]
   page()
   await screen.findByRole('heading', { name: 'Berichte', level: 1 })
-  expect(screen.queryByRole('heading', { name: 'Ergebnis aller Objekte' })).toBeNull()
+  expect(within(linkList()).queryByRole('button', { name: /^Zu Cockpit · Alle Objekte →/ })).toBeNull()
 })
 
 test('ohne Wohnung und Mietverhältnis: der Grund statt des Knopfs, keine gesperrten Knöpfe', async () => {
@@ -213,15 +220,23 @@ test.each([
   if (units.length === 0) expect(within(tile(title)).getByText('Erst mit einer Wohnung in den Stammdaten.')).toBeTruthy()
 })
 
-// Integrationsdurchsicht #1128: Im „Ergebnis aller Objekte“ nennt die Kontextzeile nicht das gewählte Objekt.
-test('die Kontextzeile nennt im „Ergebnis aller Objekte“ alle Objekte', async () => {
+// #1144: Der Knopf „Ergebnis aller Objekte ansehen“ der Abrechnung öffnet „Ergebnis je Mieter“ mit allen Objekten.
+test('der Sprung „berichte:tenantResultsAll“ öffnet „Ergebnis je Mieter“ mit „Alle Objekte“, die Kontextzeile sagt es', async () => {
   properties = [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei')]
-  page()
-  fireEvent.click(within(await screen.findByRole('heading', { name: 'Ergebnis aller Objekte' }).then((h) => h.closest('li') as HTMLElement)).getByRole('button'))
-  await screen.findByRole('region', { name: 'Ergebnis aller Objekte' })
-  expect(screen.getByTestId('page-context').textContent).toMatch(/^Alle Objekte · /)
+  page(UNITS, TENANCIES, { tab: 'berichte', view: 'tenantResultsAll', seq: 1 })
+  const report = within(await screen.findByRole('region', { name: 'Ergebnis je Mieter' }))
+  await waitFor(() => expect((report.getByRole('combobox', { name: 'Objekte' }) as HTMLSelectElement).value).toBe('all'))
+  expect(screen.getByTestId('page-context').textContent).toMatch(/^Alle Objekte · Abrechnungsjahr \d{4}$/)
+  await waitFor(() => expect(calls.some((c) => c.includes('scope=all'))).toBe(true))
+  expect(calls.some((c) => c.includes('scope=property'))).toBe(false)
   fireEvent.click(screen.getByRole('button', { name: '← Alle Berichte' }))
   await waitFor(() => expect(screen.getByTestId('page-context').textContent).toMatch(/^Haus Eins · /))
+})
+test('ein gemerktes „Ergebnis aller Objekte“ aus einer früheren Version öffnet nichts', async () => {
+  sessionStorage.setItem('mietfuchs.berichte.bericht', 'tenantResultsAll')
+  page()
+  await screen.findByRole('heading', { name: 'Was kostet mein Haus?' })
+  expect(screen.queryByRole('button', { name: '← Alle Berichte' })).toBeNull()
 })
 
 // Durchsicht zu #1128 N4: Ein Sprung auf den schon offenen Bericht setzt den Fokus wieder auf seinen Titel.
@@ -242,8 +257,8 @@ test('ein Sprung auf den offenen Bericht setzt den Fokus auf seinen Titel', asyn
 // #1128, Schritt 3: Die Berichte, die vorher ein Reiter oder ein Fenster anderer Seiten waren, stehen hier; ihr früherer
 // Ort führt mit `berichte:<Kennung>` hinein.
 test.each([
-  ['costsByUnit', 'Kosten je Wohnung'], ['tenantResults', 'Ergebnis je Mieter'], ['tenantResultsAll', 'Ergebnis aller Objekte'],
-  ['occupancy', 'Belegung'], ['wasteReport', 'Müllmeldung'],
+  ['costsByUnit', 'Kosten je Wohnung'], ['tenantResults', 'Ergebnis je Mieter'], ['tenantResultsAll', 'Ergebnis je Mieter'],
+  ['occupancy', 'Belegung'], ['vacancy', 'Leerstand und Mietausfall'], ['wasteReport', 'Müllmeldung'],
 ])('ein Sprung „berichte:%s“ öffnet den Bericht „%s“ in der Seite', async (view, title) => {
   properties = [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei')]
   page(UNITS, TENANCIES, { tab: 'berichte', view, seq: 1 })
@@ -262,7 +277,7 @@ const stored = () => JSON.parse(sessionStorage.getItem('mietfuchs.berichte.filte
 test('gesetzte Filter stehen schon auf den Kacheln, mit den Berichten, in denen sie gelten, und lassen sich dort abwählen', async () => {
   setFilter({ filters: ['usage:lager'] })
   page()
-  expect(await screen.findByText('Gesetzte Filter, sie gelten in „Kosten je Wohnung“ und „Belegung“:')).toBeTruthy()
+  expect(await screen.findByText('Gesetzte Filter, sie gelten in „Kosten je Wohnung“, „Ergebnis je Mieter“, „Belegung“ und „Leerstand und Mietausfall“:')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Lager oder Keller: Filter entfernen' }))
   expect(screen.queryByText(/^Gesetzte Filter/)).toBeNull()
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Berichte', level: 1 }))
@@ -272,8 +287,8 @@ test('gesetzte Filter stehen schon auf den Kacheln, mit den Berichten, in denen 
 test('ein Bericht ohne Anschluss zeigt keine Leiste und keine Marken', async () => {
   setFilter({ filters: ['usage:lager'] })
   page()
-  fireEvent.click(within(await screen.findByRole('heading', { name: 'Leerstand und Mietausfall' }).then((h) => h.closest('li') as HTMLElement)).getByRole('button'))
-  await screen.findByRole('region', { name: 'Leerstand und Mietausfall' })
+  fireEvent.click(within(await screen.findByRole('heading', { name: 'Miete im Verlauf' }).then((h) => h.closest('li') as HTMLElement)).getByRole('button'))
+  await screen.findByRole('region', { name: 'Miete im Verlauf' })
   expect(screen.queryByRole('group', { name: 'Auswahl für den Bericht' })).toBeNull()
   expect(screen.queryByRole('group', { name: 'Gesetzte Filter' })).toBeNull()
 })
