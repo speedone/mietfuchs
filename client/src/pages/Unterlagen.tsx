@@ -6,6 +6,7 @@
 // Inhalt untereinander, die Liste als Karten (`stacked`). Die Listen (Ordner, Sichten, Treffer) sortieren und filtern über
 // den Baustein der Tabellen (#1051 Schritt 3), gemerkt je Liste; gesucht wird nur oben links, über alle Ordner.
 // Ersetzt die Seite „Dokumente“; ein Dokument ist weiter nie ein Beleg, Belege erscheinen hier nur an ihrem Platz.
+import { ClaimLimitationNote } from '../components/ClaimLimitationNote'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, ApiError, errorText, fmtDate, fmtEuro } from '../api'
 import { buildArchiveTree, entriesBelow, type ArchiveEntry, type ArchiveInput, type ArchiveNode } from '../../../shared/archiveTree.ts'
@@ -303,7 +304,7 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
                   : state.view === 'year' || state.view === 'kind'
                     ? <ViewPanel key={state.view} tree={tree} input={input} state={state} set={set} onShow={show} />
                     : node?.kind === 'claims'
-                      ? <ClaimsPanel node={node} path={path} damageTitle={damageTitle} onSelect={(id) => set({ selected: id })} onOpenRecord={onOpenRecord} onOpenLedger={onOpenLedger} />
+                      ? <ClaimsPanel node={node} path={path} damageTitle={damageTitle} onSelect={(id) => set({ selected: id })} onOpenRecord={onOpenRecord} onOpenLedger={onOpenLedger} today={today} />
                     : node
                       ? (
                         <FolderPanel node={node} path={path} jump={jumpedEntry} onSelect={(id) => set({ selected: id })}
@@ -382,7 +383,8 @@ function PathLine({ path, onSelect }: { path: ArchiveNode[]; onSelect: (id: stri
 // Die Gruppe „Forderungen“ im Ordner des Mieters (#1083): jede Forderung mit Betrag, Grund, Stand und dem verknüpften
 // Schaden, gerechnet vom Server (tenantClaims.ts, wie im Mietkonto). Nur zum Ansehen; angelegt, bezahlt und verrechnet wird
 // im Mietkonto, ein Schreiben dazu liegt im Ordner des Mieters.
-function ClaimsPanel({ node, path, damageTitle, onSelect, onOpenRecord, onOpenLedger }: {
+function ClaimsPanel({ node, path, damageTitle, onSelect, onOpenRecord, onOpenLedger, today }: {
+  today: string
   node: ArchiveNode
   path: ArchiveNode[]
   damageTitle: ReadonlyMap<string, string>
@@ -417,6 +419,7 @@ function ClaimsPanel({ node, path, damageTitle, onSelect, onOpenRecord, onOpenLe
                   {c.label}
                   {v.paid && <><br /><span className="muted">{v.paid}</span></>}
                   {c.superseded && <><br /><span className="muted">{SUPERSEDED_TEXT}</span></>}
+                  <ClaimLimitationNote limitation={c.limitation} today={today} />
                   {c.note && <><br /><span className="muted">Notiz: {c.note}</span></>}
                   {damage !== null && (
                     <>

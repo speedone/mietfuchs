@@ -30,8 +30,9 @@ import type { PaymentQrData } from './paymentQr'
 import { claimView } from './settlementClaimsView'
 import type { Property, RentStatementPayment, RentStatementView, SettlementClaim, Tenancy } from './types'
 
-type Head = { sender: string; senderAddress: string; returnLine: string; recipient: string[]; info: LabeledRow[] }
-type Frame = { head: Head; salutation: string; greeting: string; signature: string }
+export type Head = { sender: string; senderAddress: string; returnLine: string; recipient: string[]; info: LabeledRow[] }
+export type Frame = { head: Head; salutation: string; greeting: string; signature: string }
+export type LetterInput = Input
 type Input = {
   tenancy: Pick<Tenancy, 'tenantName' | 'correspondenceAddress' | 'letterSalutation'>
   property: Pick<Property, 'name' | 'address'> | null
@@ -72,7 +73,7 @@ export type RentReminderLetter = Frame & {
   closing: string
 }
 
-function frameOf(i: Pick<Input, 'tenancy' | 'property' | 'unit' | 'units' | 'landlord' | 'today'>): Frame {
+export function frameOf(i: Pick<Input, 'tenancy' | 'property' | 'unit' | 'units' | 'landlord' | 'today'>): Frame {
   const name = i.landlord.landlordName.trim()
   const back = returnLine(i.landlord, i.property)
   return {
@@ -88,7 +89,7 @@ function frameOf(i: Pick<Input, 'tenancy' | 'property' | 'unit' | 'units' | 'lan
     signature: name,
   }
 }
-const whereOf = (unitName: string, property: Input['property'], unit?: Input['unit'], units: Input['units'] = []): string =>
+export const whereOf = (unitName: string, property: Input['property'], unit?: Input['unit'], units: Input['units'] = []): string =>
   [unitName.trim(), unitAddress(entranceOf(unit, units), property) || (property?.name ?? '').trim()].filter((x) => x !== '' && x !== '-').join(', ')
 
 // Der Stand eines Saldos in Worten (positiv vorausbezahlt, negativ Rückstand), wie im Übertrag des Mietkontos.
@@ -217,7 +218,7 @@ export function rentReminderLetter(i: Input & { payBy: string; extra: string; qr
 }
 
 // Der Zahlungs-QR-Code (#624, shared/epcQr.ts): Empfänger und IBAN des Vermieters, der Betrag ist die Summe des Servers.
-function reminderQr(landlord: Pick<EffectiveLandlord, 'landlordName' | 'iban'>, amountCents: number, purpose: string): PaymentQrData | null {
+export function reminderQr(landlord: Pick<EffectiveLandlord, 'landlordName' | 'iban'>, amountCents: number, purpose: string): PaymentQrData | null {
   const payload = epcPayload({ name: landlord.landlordName, iban: landlord.iban, amountCents, purpose: epcText(purpose) })
   if (payload === null) return null
   // Neben dem Code steht, was im Code steht (gekürzt und bereinigt), wie in paymentQr.ts.

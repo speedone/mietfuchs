@@ -311,6 +311,7 @@ const FIELD_LABELS: Record<string, string> = {
   persons: 'Personen',
   start: 'Einzug',
   end: 'Auszug',
+  returned_on: 'Wohnung zurückerhalten am',
   email: 'E-Mail',
   phone: 'Telefon',
   correspondence_address: 'Anschrift für den Schriftverkehr',

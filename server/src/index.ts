@@ -2946,6 +2946,8 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
     // getrennten Heizkostenabrechnung und ihre Berichtigungen (R4), je Anlage und Heizperiode.
     issuedInvoices: (await readIssuedInvoices(db)).filter((r) => r.propertyId === propertyId && r.kind !== 'D').flatMap((r) => { const period = parsePeriodKey(r.period); return period ? [{ tenancyId: r.tenancyId, period, plantId: r.plantId }] : [] }),
     heatingPlants: stock.heatingPlants.filter((p) => p.propertyId === propertyId),
+    // #1071: Verjährung der Forderungen, aus derselben Stelle wie das Mietkonto (gemerkt am Bestand)
+    claims: onStock(stock, `tenantClaims:${propertyId}`, () => tenantClaimsView(stock, propertyId)).claims,
   }, today(), horizonDays)
 }
 
