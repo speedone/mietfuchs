@@ -777,7 +777,7 @@ function Shell() {
       <PeriodSelect className="px-2.5 pb-3" />
 
       {navFor(hasHeatingPlant).map((group, gi) => (
-        <div key={gi} className={group.foot ? 'nav-group nav-foot' : 'nav-group'}>
+        <div key={gi} className={group.foot ? 'nav-group nav-foot' : group.divider ? 'nav-group nav-divider' : 'nav-group'}>
           {group.section && <div className="nav-section">{group.section}</div>}
           {group.items.map((it) => (
             <button key={it.id} className={tab === it.id ? 'active' : ''} aria-current={tab === it.id ? 'page' : undefined}

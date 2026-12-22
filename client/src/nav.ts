@@ -1,6 +1,6 @@
 // Die Seiten der Oberfläche und ihre Navigation (#991, Schritt 5; Konzept 2026-12-16 Abschnitt 1): erst der Überblick,
-// dann Abschnitte nach dem, was man tut: „Laufend“ (übers Jahr), „Jahresabschluss“ und „Haus & Verträge“;
-// Einstellungen und Hilfe stehen abgesetzt am Fuß (`foot`), denn sie sind keine Arbeitsphase. Was früher eigene Einträge
+// dann Abschnitte nach dem, was man tut: „Laufend“ (übers Jahr), „Jahresabschluss“ und „Haus & Verträge“,
+// danach „Berichte“ für sich (#1128); Einstellungen und Hilfe stehen abgesetzt am Fuß (`foot`), denn sie sind keine Arbeitsphase. Was früher eigene Einträge
 // waren (Kontoauszug, Kostenvergleich, Verlauf), sind Reiter ihrer Seite (`PAGE_VIEWS`). Eigene Datei, damit die
 // Anleitungen der Hilfe (#164) ihre Sprünge gegen dieselben Kennungen prüfen können.
 
@@ -22,7 +22,8 @@ export type NavIconName = (typeof NAV_ICONS)[number]
 // `short` ist die Beschriftung in der unteren Leiste am Handy (#346, Schritt 9), wo fünf Einträge
 // nebeneinander stehen; fehlt sie, gilt `label`.
 export type NavItem = { id: Tab; label: string; icon: NavIconName; short?: string }
-export type NavGroup = { section?: string; foot?: boolean; items: NavItem[] }
+// `divider`: eine Gruppe ohne Überschrift mitten in der Liste, mit einer Linie abgesetzt (#1128, „Berichte“).
+export type NavGroup = { section?: string; foot?: boolean; divider?: boolean; items: NavItem[] }
 export const NAV: NavGroup[] = [
   { items: [{ id: 'cockpit', label: 'Cockpit', icon: 'gauge' }] },
   {
@@ -64,7 +65,7 @@ export const NAV: NavGroup[] = [
   // Die Berichte (#1099, bis #1128 „Auswertungen“ im Jahresabschluss): der Ort für alles, was man nur liest, druckt oder
   // exportiert. Für sich nach den Arbeitsphasen, denn Belegung, Müllmeldung und Leerstand braucht man das ganze Jahr,
   // nicht nur zum Abschluss; die Seite ändert nichts.
-  { items: [{ id: 'berichte', label: 'Berichte', icon: 'chart' }] },
+  { divider: true, items: [{ id: 'berichte', label: 'Berichte', icon: 'chart' }] },
   {
     foot: true,
     items: [
@@ -108,7 +109,7 @@ export type NavTarget = Tab | { [P in ViewPage]: `${P}:${keyof (typeof PAGE_VIEW
 export const RENAMED: Readonly<Record<string, NavTarget>> = {
   dokumente: 'unterlagen', belege: 'eingang', 'belege:eingang': 'eingang', 'belege:ordner': 'unterlagen:ordner',
   verlauf: 'einstellungen:verlauf', kontoauszug: 'mietkonto:kontoauszug', uebersicht: 'kosten:vergleich',
-  // #1128: die Seite „Berichte“ heißt „Berichte“
+  // #1128: die frühere Seite „Auswertungen“
   auswertungen: 'berichte',
 }
 

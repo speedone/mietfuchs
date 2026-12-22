@@ -100,7 +100,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   „Kosten je Wohnung“ deren Reiter, jeder andere Sprung auf die Seite Kosten (auch `receiptStart`, `workStart`) die
   Positionen (`kostenTabOf`); nur der Reiter, in dem das Ziel liegt, bekommt `focus`. Gemerkt je Sitzung
   (`mietfuchs.mietkonto.reiter`, `mietfuchs.kosten.reiter`).
-- **Seitenleiste** (#991, Schritt 5, `NAV` in nav.ts): Cockpit, dann „Laufend“, „Jahresabschluss“, „Haus & Verträge“, „Berichte“ (ohne Abschnitt, #1128);
+- **Seitenleiste** (#991, Schritt 5, `NAV` in nav.ts): Cockpit, dann „Laufend“, „Jahresabschluss“, „Haus & Verträge“, „Berichte“ (ohne Überschrift, mit Linie abgesetzt: `divider`, `.nav-divider` in tw.css, #1128);
   Einstellungen und Hilfe in der Gruppe `foot` (`nav-foot`, abgesetzt über dem Fuß). Liniensymbole als Kennung
   (`NAV_ICONS`), gezeichnet in [NavIcon.tsx](src/components/NavIcon.tsx) (eigene Zeichnung, kein Paket), auch in der
   unteren Leiste am Handy. Am Eingang die Zahl aus `useInboxCounts` ([useInboxCounts.ts](src/useInboxCounts.ts), dieselbe
@@ -116,7 +116,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   weg oder nennt den Grund statt des Knopfs. Fenster öffnet das Sprungziel `{ kind: 'drawer', drawer }` (`useDrawerTarget`
   in focus.ts; Stammdaten über die Knöpfe, Abrechnung über `TenantOverviewJump`), die Mietrückstände
   `{ kind: 'section', section: 'rentArrears' }` (Cockpit zeigt „Alle Objekte“ über `showAll`, ohne die gemerkte Wahl).
-  Eine neue Auswertung ist ein Eintrag `report` plus Baustein in `REPORT_VIEWS` ([reportViews.tsx](src/reportViews.tsx)),
+  Ein neuer Bericht ist ein Eintrag `report` plus Baustein in `REPORT_VIEWS` ([reportViews.tsx](src/reportViews.tsx)),
   der sein eigenes Seitenfenster zeichnet; ohne Gruppe unter „Neue Berichte“, das ohne Eintrag fehlt.
   **„Überschuss je Objekt über die Jahre“** (#1100, `surplus`, Gruppe `steuer`,
   [SurplusYearsDrawer.tsx](src/components/SurplusYearsDrawer.tsx), Logik in [surplusView.ts](src/surplusView.ts) und

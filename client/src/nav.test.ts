@@ -114,7 +114,7 @@ test('Seitenleiste: Laufend, Jahresabschluss, Haus & Verträge, Berichte, Einste
   expect(new Set(NAV.flatMap((g) => g.items.map((i) => i.icon))).size).toBe(14)
 })
 
-// #1128: Die Seite „Berichte“ heißt „Berichte“; ein gemerkter Sprung auf die alte Kennung landet dort.
+// #1128: Die Seite „Auswertungen“ heißt „Berichte“; ein gemerkter Sprung auf die alte Kennung landet dort.
 test('Berichte: Beschriftung und Weiterleitung der alten Kennung', () => {
   expect(tabLabel('berichte')).toBe('Berichte')
   expect(splitTarget('auswertungen')).toEqual({ tab: 'berichte', view: null })

@@ -39,9 +39,9 @@ type ReportBase = {
 }
 // Ein Sprung in eine vorhandene Ansicht. `where` nur, wenn sich der Ort nicht aus dem Ziel ergibt (Cockpit „Alle Objekte“).
 export type ReportLink = ReportBase & { kind: 'link'; target: NavTarget; focus?: JumpTarget; where?: string }
-// Die Kennungen der Berichte mit eigenem Baustein, je eine mit Baustein in REPORT_VIEWS (reportViews.tsx).
+// Die Kennungen der Berichte mit eigenem Baustein, je eine in REPORT_VIEWS (reportViews.tsx).
 export type ReportViewId = 'surplus' | 'costPerM2' | 'rentHistory' | 'vacancy' | 'resultHistory' | 'maintenance'
-// Ein Bericht mit eigenem Baustein (reportViews.tsx), geöffnet aus ihrer Kachel.
+// Ein Bericht mit eigenem Baustein (reportViews.tsx), geöffnet aus seiner Kachel.
 export type ReportView<V extends string = ReportViewId> = ReportBase & { kind: 'report'; view: V }
 export type ReportEntry = ReportLink | ReportView
 

@@ -2421,7 +2421,7 @@ export const GLOSSARY = {
   reports: {
     topic: 'operation',
     title: 'Berichte',
-    short: 'Die Seite „Berichte“ in der Seitenleiste nach „Haus & Verträge“ ordnet die Übersichten von Mietfuchs nach Fragen, etwa „Was kostet mein Haus?“ oder „Zahlen die Mieter?“. Jede Kachel sagt in einem Satz, was sie zeigt, und öffnet den Bericht oder führt zu der Seite, wo er liegt. Was zum Bestand nicht passt, fehlt oder nennt, was noch anzulegen ist.',
+    short: 'Die Seite „Berichte“ (Seitenleiste, unter „Haus & Verträge“) ordnet die Übersichten von Mietfuchs nach Fragen, etwa „Was kostet mein Haus?“ oder „Zahlen die Mieter?“. Jede Kachel sagt in einem Satz, was sie zeigt, und öffnet den Bericht oder führt zu der Seite, wo er liegt. Was zum Bestand nicht passt, fehlt oder nennt, was noch anzulegen ist.',
     example: 'Sie fragen sich, ob alle Mieter 2026 pünktlich gezahlt haben: Unter „Zahlen die Mieter?“ führt „Zahlungen je Monat“ ins Mietkonto zu Soll und Ist je Mieter und Monat.',
     needed: 'Wenn Sie eine Übersicht suchen, ohne zu wissen, auf welcher Seite sie steht. Die Seite selbst ändert keine Daten.',
   },
