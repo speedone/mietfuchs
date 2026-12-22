@@ -1,7 +1,10 @@
 // Bericht „Betriebskosten je m²“ (#1101): Zeilen, Texte und Diagramm aus der Antwort des Servers, ohne DOM.
 import { expect, test } from 'vitest'
-import { PRINT_CATEGORY_PERIODS, categoryLines, costPerAreaChart, costPerAreaPath, overviewLines, printCategoryNote } from './costPerAreaView'
+import { PRINT_CATEGORY_PERIODS, categoryTable, costPerAreaChart, costPerAreaPath, costPerAreaPrint, costPerAreaView, narrowCosts, overviewLines, printColumnsNote, sumYears, type AreaPart } from './costPerAreaView'
+import { EMPTY_REPORT_FILTER, type ReportFilter } from './reportFilter'
+import { costsPerAreaCsv } from '../../shared/costPerAreaCsv.ts'
 import type { CostPerAreaPeriod, CostPerAreaReport } from '../../shared/costPerArea.ts'
+import frozenRaw from './testing/periodCsv.json?raw'
 
 const period = (key: string, over: Partial<CostPerAreaPeriod>): CostPerAreaPeriod => ({
   key, label: key.slice(0, 4), from: `${key.slice(0, 4)}-01-01`, to: `${key.slice(0, 4)}-12-31`, months: 12, closed: false, running: false, areaM2: 150, areaMissing: null,
@@ -31,10 +34,10 @@ const REPORT: CostPerAreaReport = {
 }
 
 test('Übersicht: je Zeitraum Fläche, je m², Veränderung nur zum unmittelbar vorigen, Gründe als Satz', () => {
-  const lines = overviewLines(REPORT)
+  const lines = overviewLines(REPORT.periods)
   expect(plain(lines.map((l) => [l.label, l.state, l.area, l.operating, l.perM2, l.perM2Change, l.heating, l.heatingChange, l.notAllocable, l.total, l.totalChange]))).toEqual([
-    ['2022', 'abgeschlossen', '', '500,00 €', '', '', '', '', '', '500,00 €', ''],
-    ['2024', 'abgeschlossen', '150 m²', '900,00 €', '6,00 €/m²', '', '900,00 €', '', '', '1.800,00 €', ''],
+    ['2022', 'abgeschlossen', '-', '500,00 €', '-', '', '-', '', '-', '500,00 €', ''],
+    ['2024', 'abgeschlossen', '150 m²', '900,00 €', '6,00 €/m²', '', '900,00 €', '', '-', '1.800,00 €', ''],
     ['2025', 'offen', '160 m²', '960,00 €', '6,00 €/m²', '0,0 %', '990,00 €', '+10,0 %', '50,00 €', '2.000,00 €', '+11,1 %'],
   ])
   expect(lines[0]?.notes.join(' ')).toMatch(/Fläche im Abschluss nicht gespeichert/)
@@ -42,29 +45,28 @@ test('Übersicht: je Zeitraum Fläche, je m², Veränderung nur zum unmittelbar 
   expect(lines[2]?.notes.join(' ')).toMatch(/getrennten Heizkostenabrechnung/)
 })
 
-test('Kostenarten: nur Betriebskosten, in der Reihenfolge des ersten Vorkommens, leere Zelle wo die Kostenart fehlt', () => {
-  const lines = categoryLines(REPORT)
+test('Kostenarten: nur Betriebskosten, in der Reihenfolge des ersten Vorkommens, ein Strich wo die Kostenart fehlt', () => {
+  const lines = categoryTable(REPORT.periods).lines
   expect(lines.map((l) => l.category)).toEqual(['Grundsteuer', 'Müllabfuhr', 'Gartenpflege'])
   expect(plain(lines[0]?.cells)).toEqual([
     { amount: '500,00 €', perM2: '', change: '' },
     { amount: '600,00 €', perM2: '4,00 €/m²', change: '' },
     { amount: '660,00 €', perM2: '4,13 €/m²', change: '+10,0 %' },
   ])
-  expect(lines[1]?.cells[2]).toEqual({ amount: '', perM2: '', change: '' })
+  expect(lines[1]?.cells[2]).toEqual({ amount: '-', perM2: '', change: '' })
 })
 
 test('Diagramm: Betriebskosten je m² in Cent, Zeiträume ohne Fläche fehlen; ohne jede Fläche keins', () => {
-  expect(costPerAreaChart(REPORT)).toEqual({
+  expect(costPerAreaChart(REPORT.periods)).toEqual({
     categories: ['2024', '2025'], series: [{ key: 'operatingPerM2', label: 'Betriebskosten je m²', values: [600, 600] }],
     notes: ['Ab 2025 rechnet die Heizung getrennt ab; die Heizkosten stehen dann nicht in diesen Zeiträumen.'],
   })
   const first = REPORT.periods[0]
-  expect(costPerAreaChart({ ...REPORT, periods: first ? [first] : [] })).toBeNull()
+  expect(costPerAreaChart(first ? [first] : [])).toBeNull()
 })
 
-test('Pfad mit Objekt und auf Wunsch als CSV', () => {
+test('Pfad mit Objekt', () => {
   expect(costPerAreaPath('p1')).toBe('/api/cost-per-area?property=p1')
-  expect(costPerAreaPath('p1', 'csv')).toBe('/api/cost-per-area?format=csv&property=p1')
 })
 
 // Durchsicht #1101
@@ -84,28 +86,28 @@ const MORE: CostPerAreaReport = {
 }
 
 test('Durchsicht: Ausgleich sichtbar mit Satz, Einheit ohne Fläche, laufender Zeitraum ohne Veränderung', () => {
-  const lines = plain(overviewLines(MORE))
-  expect(lines[1]?.notAllocable).toBe('')
+  const lines = plain(overviewLines(MORE.periods))
+  expect(lines[1]?.notAllocable).toBe('-')
   expect(lines[1]?.notes.join(' ')).toMatch(/Die Kostenarten ergeben 10,00 € weniger als die Gesamtkosten/)
   expect(lines[1]?.notes.join(' ')).toMatch(/Ohne Wohnfläche: DG/)
   expect([lines[2]?.state, lines[2]?.perM2Change, lines[2]?.totalChange]).toEqual(['läuft noch', '', ''])
   expect(lines[2]?.notes.join(' ')).toMatch(/läuft noch/)
-  expect(categoryLines(MORE).map((l) => l.category)).toEqual(['Grundsteuer'])
+  expect(categoryTable(MORE.periods).lines.map((l) => l.category)).toEqual(['Grundsteuer'])
 })
 
 test('Diagramm (Durchsicht 4): Rumpf und laufender Zeitraum in der Beschriftung, Satz dazu', () => {
-  const chart = costPerAreaChart(MORE)
+  const chart = costPerAreaChart(MORE.periods)
   expect(chart?.categories).toEqual(['2024', '2025 (Januar bis Juni) (Rumpf)', '2025/26 (läuft noch)'])
   expect(chart?.notes.join(' ')).toMatch(/Rumpf: kürzer als zwölf Monate/)
 })
 
 test('Druck (Durchsicht 6): die Tabelle der Kostenarten zeigt höchstens die letzten Zeiträume, mit Satz', () => {
   const many: CostPerAreaReport = { propertyName: 'X', periods: Array.from({ length: 12 }, (_, i) => period(`${2014 + i}-01`, { categories: [{ category: 'Grundsteuer', group: 'operating', cents: 1000 + i }], operatingCents: 1000 + i, totalCents: 1000 + i })) }
-  const lines = categoryLines(many, PRINT_CATEGORY_PERIODS)
+  const lines = categoryTable(many.periods, PRINT_CATEGORY_PERIODS).lines
   expect(lines[0]?.cells).toHaveLength(PRINT_CATEGORY_PERIODS)
   expect(plain(lines[0]?.cells.at(-1)?.amount)).toBe('10,11 €')
-  expect(printCategoryNote(many)).toMatch(new RegExp(`letzten ${PRINT_CATEGORY_PERIODS} Zeiträume`))
-  expect(printCategoryNote(MORE)).toBe('')
+  expect(printColumnsNote(12)).toBe(`Im Druck die letzten ${PRINT_CATEGORY_PERIODS} von 12 Zeiträumen; alle enthält die CSV-Datei.`)
+  expect(printColumnsNote(3)).toBe('')
 })
 
 test('Integrationsdurchsicht 0.28 (S3): ein Zeitraum ohne Rechnung steht ohne Beträge mit seinem Grund, kein Vergleich über ihn hinweg', () => {
@@ -117,12 +119,109 @@ test('Integrationsdurchsicht 0.28 (S3): ein Zeitraum ohne Rechnung steht ohne Be
       period('2026-01', { categories: [{ category: 'Grundsteuer', group: 'operating', cents: 66000 }], operatingCents: 66000, totalCents: 66000 }),
     ],
   }
-  const lines = overviewLines(report)
+  const lines = overviewLines(report.periods)
   const [, broken, after] = lines
-  expect(broken && [broken.area, broken.operating, broken.perM2, broken.total, broken.totalChange]).toEqual(['', '', '', '', ''])
+  expect(broken && [broken.area, broken.operating, broken.perM2, broken.total, broken.totalChange]).toEqual(['-', '-', '-', '-', ''])
   expect(broken?.notes).toEqual(['Nicht berechnet: Beim Mietverhältnis „Berger“ fehlt der Einzug.'])
   expect(after?.totalChange).toBe('')
   expect(after?.notes.join(' ')).toMatch(/davor ist nicht berechnet/)
-  expect(categoryLines(report)[0]?.cells[1]).toEqual({ amount: '', perM2: '', change: '' })
-  expect(costPerAreaChart(report)?.categories).toEqual(['2024', '2026'])
+  expect(categoryTable(report.periods).lines[0]?.cells[1]).toEqual({ amount: '-', perM2: '', change: '' })
+  expect(costPerAreaChart(report.periods)?.categories).toEqual(['2024', '2026'])
+})
+
+// ---------- Leiste (#1144) ----------
+
+const filter = (filters: string[]): ReportFilter => ({ ...EMPTY_REPORT_FILTER, filters })
+const year = (y: number, operating: number, over: Partial<CostPerAreaPeriod> = {}): CostPerAreaPeriod =>
+  period(`${y}-01`, { categories: [{ category: 'Grundsteuer', group: 'operating', cents: operating }], operatingCents: operating, totalCents: operating, ...over })
+const areaPart = (id: string, periods: CostPerAreaPeriod[]): AreaPart => ({ id, name: id, report: { propertyName: id, periods } })
+const SMALL = areaPart('Klein', [year(2024, 50_000, { areaM2: 50 }), year(2025, 60_000, { areaM2: 50 })])
+const BIG = areaPart('Groß', [year(2024, 100_000, { areaM2: 450 }), year(2025, 140_000, { areaM2: 450 })])
+const view = (parts: AreaPart[], filters: string[] = [], range: { from: number; to: number } | null = null, grouped = true) => costPerAreaView(parts, filter(filters), range, grouped)
+
+test('über Objekte: je m² ist Summe der Kosten durch Summe der Flächen, nie das Mittel der Werte je Objekt', () => {
+  const [y2024, y2025] = plain(view([SMALL, BIG]).all.lines)
+  // Mittel der Quotienten wäre (10,00 + 2,22) / 2 = 6,11
+  expect([y2024?.area, y2024?.operating, y2024?.perM2]).toEqual(['500 m²', '1.500,00 €', '3,00 €/m²'])
+  expect([y2025?.perM2, y2025?.perM2Change, y2025?.totalChange]).toEqual(['4,00 €/m²', '+33,3 %', '+33,3 %'])
+  const table = plain(view([SMALL, BIG]).perProperty)
+  expect(table?.rows.map((r) => [r.name, ...r.cells.map((c) => c.join(' | '))])).toEqual([['Klein', '10,00 €/m² | 500,00 €', '12,00 €/m² | 600,00 €'], ['Groß', '2,22 €/m² | 1.000,00 €', '3,11 €/m² | 1.400,00 €']])
+  expect(table?.foot.map((c) => c[0])).toEqual(['3,00 €/m²', '4,00 €/m²'])
+})
+
+test('über Objekte: fehlt eine Fläche, läuft ein Zeitraum noch, ist er kürzer oder nicht gerechnet, steht ein Strich mit Grund und Objekt', () => {
+  const line = (p: CostPerAreaPeriod) => plain(view([SMALL, areaPart('Hof', [year(2024, 10_000), p])]).all.lines).find((l) => l.label === '2025')
+  const noArea = line(year(2025, 10_000, { areaM2: null, areaMissing: 'noArea' }))
+  expect([noArea?.perM2, noArea?.operating, noArea?.perM2Change, noArea?.totalChange]).toEqual(['-', '700,00 €', '', '+16,7 %'])
+  expect(noArea?.notes).toEqual(['Ohne Fläche: Hof.', 'Deshalb kein Betrag je m².'])
+  const running = line(year(2025, 10_000, { running: true }))
+  expect([running?.perM2, running?.totalChange, running?.state]).toEqual(['-', '', '1 offen, 1 läuft noch'])
+  expect(running?.notes).toEqual(['Läuft noch, es fehlen Kosten: Hof.', 'Deshalb kein Betrag je m² und keine Veränderung in Prozent.'])
+  const short = line(year(2025, 10_000, { months: 6, to: '2025-06-30' }))
+  expect(short?.notes[0]).toBe('Verschieden lange Zeiträume: Klein 12 Monate, Hof 6 Monate.')
+  expect([short?.perM2, short?.totalChange]).toEqual(['-', ''])
+  // Nicht gerechnet: die Summe steht ohne das Objekt da und nennt es
+  const failed = line(period('2025-01', { problem: 'Der Einzug fehlt.' }))
+  expect([failed?.operating, failed?.perM2, failed?.totalChange]).toEqual(['600,00 €', '12,00 €/m²', ''])
+  expect(failed?.notes).toEqual(['Ohne Hof, dort nicht berechnet: Der Einzug fehlt.', 'Nicht dieselben Objekte wie im Jahr davor, deshalb keine Veränderung in Prozent.'])
+  // In keinem gerechnet: nie 0,00
+  const none = plain(view([areaPart('A', [period('2025-01', { problem: 'x.' })]), areaPart('B', [period('2025-01', { problem: 'y.' })])]).all.lines)[0]
+  expect([none?.operating, none?.total, none?.notes]).toEqual(['-', '-', ['Nicht berechnet: A: x. B: y.']])
+})
+
+test('zwei Zeiträume eines Objekts in einem Jahr und ein Jahr ohne ein Objekt sind genannt', () => {
+  const twice = areaPart('Hof', [year(2024, 1_000), year(2025, 1_000, { to: '2025-06-30', months: 6, label: '2025 (1)' }), year(2025, 1_000, { key: '2025-07', from: '2025-07-01', months: 6, label: '2025 (2)' })])
+  expect(view([SMALL, twice]).all.lines[1]?.notes[0]).toBe('Mehrere Zeiträume in diesem Jahr: Hof (2025 (1)), Hof (2025 (2)).')
+  const later = view([SMALL, areaPart('Neu', [year(2025, 1_000)])]).all.lines
+  expect(later[0]?.notes).toEqual(['Ohne Abrechnungszeitraum mit Kosten: Neu.'])
+  expect(later[1]?.notes).toEqual(['Nicht dieselben Objekte wie im Jahr davor, deshalb keine Veränderung in Prozent.'])
+})
+
+test('Filter auf eine Kostenart: Summe der Auswahl, Ausgleich genannt, ein Zeitraum ohne sie hat Striche und bleibt für den Vergleich', () => {
+  const v = view([{ id: 'p', name: 'Lindenweg', report: MORE }], ['cost:Grundsteuer'])
+  expect(plain(v.gaps)).toEqual(['Nicht enthalten: 10,00 €, die der Filter weglässt.', 'Der Ausgleich zur Abrechnung gehört zu keiner Kostenart und fehlt mit diesem Filter.'])
+  const garden = view([{ id: 'p', name: 'Lindenweg', report: REPORT }], ['cost:Gartenpflege'])
+  expect(plain(garden.all.lines.map((l) => [l.operating, l.perM2, l.total]))).toEqual([['-', '-', '-'], ['-', '-', '-'], ['300,00 €', '1,88 €/m²', '300,00 €']])
+  expect(garden.all.lines[0]?.notes).toEqual(['Keine Kosten zu dieser Auswahl.'])
+  // Nur nicht Umlagefähiges: kein Betrag je m²
+  const own = view([{ id: 'p', name: 'Lindenweg', report: REPORT }], ['alloc:no'])
+  expect(plain(own.all.lines.at(-1))).toMatchObject({ operating: '-', perM2: '-', notAllocable: '50,00 €', total: '50,00 €' })
+  expect(view([SMALL, BIG], ['cost:Aufzug'])).toMatchObject({ empty: true })
+})
+
+test('gewählte Jahre: Das erste gezeigte behält seine Veränderung; ein Zeitraum gehört zu dem Jahr, in dem er beginnt', () => {
+  const v = view([SMALL], [], { from: 2025, to: 2025 })
+  expect(v.all.lines.map((l) => [l.label, l.perM2Change])).toEqual([['2025', '+20,0 %']])
+  expect(v.span).toBe('2025')
+  expect(view([{ id: 'p', name: 'P', report: MORE }], [], { from: 2026, to: 2026 }).empty).toBe(true)
+  // Dieselbe Veränderung in der Datei
+  expect(costsPerAreaCsv(v.parts.map((p) => ({ property: p.name, report: p.report, shown: v.shows })), false)).toContain('20,0')
+})
+
+test('Blatt: jede Tabelle nennt Objekt und Inhalt, je Objekt eine neue Seite; Gründe stehen einmal mit ihren Zeiträumen', () => {
+  const sheet = costPerAreaPrint(view([SMALL, BIG]), 'Alle Objekte', [])
+  expect(sheet.sections?.map((s) => [s.title, s.headed, s.ownPage])).toEqual([
+    ['Alle Objekte · Kosten je Abrechnungsjahr · 2024 bis 2025', true, undefined], ['Betriebskosten je m² je Objekt · 2024 bis 2025', true, undefined],
+    ['Klein · Kosten je Zeitraum · 2024 bis 2025', true, true], ['Klein · Betriebskosten je Kostenart', true, undefined],
+    ['Groß · Kosten je Zeitraum · 2024 bis 2025', true, true], ['Groß · Betriebskosten je Kostenart', true, undefined],
+  ])
+  const old = (y: number) => year(y, 1_000, { areaM2: null, areaMissing: 'notFrozen' })
+  const notes = costPerAreaPrint(view([areaPart('Alt', [old(2023), old(2024)])]), 'Alt', []).sections?.[0]?.notes ?? []
+  expect(notes.filter((n) => n.includes('Fläche im Abschluss nicht gespeichert'))).toEqual([expect.stringMatching(/^2023, 2024: /)])
+})
+
+// Die drei Bestände der CSV-Vorlage: Rumpf, Ausgleich, Fehler, fehlende Fläche
+const FROZEN = (JSON.parse(frozenRaw) as { cost: { report: CostPerAreaReport }[] }).cost.map(({ report }, i): AreaPart => ({ id: `o${i}`, name: `o${i}`, report }))
+const totalCents = (periods: readonly { problem?: string; totalCents: number }[]): number => periods.reduce((a, p) => a + (p.problem === undefined ? p.totalCents : 0), 0)
+
+test('Invariante: Summe der Objekte = Gesamt, die Teile eines Filters ergeben alles, ohne Filter die Antwort selbst', () => {
+  const all = FROZEN.flatMap((p) => p.report.periods)
+  expect(totalCents(sumYears(FROZEN))).toBe(totalCents(all))
+  for (const p of FROZEN) expect(narrowCosts(p.report, null)).toBe(p.report)
+  const balance = all.reduce((a, p) => a + (p.problem === undefined ? p.balanceCents : 0), 0)
+  const names = [...new Set(all.flatMap((p) => p.categories.filter((c) => c.group !== 'balance').map((c) => c.category)))]
+  expect(names.length).toBeGreaterThan(3)
+  const parts = names.map((name) => FROZEN.map((p) => ({ ...p, report: narrowCosts(p.report, (c) => c.category === name) })))
+  expect(parts.reduce((a, list) => a + totalCents(sumYears(list)), 0) + balance).toBe(totalCents(all))
+  for (const p of parts.flat()) for (const x of p.report.periods) if (x.problem === undefined) expect(x.operatingCents + x.heatingCents + x.notAllocableCents).toBe(x.totalCents)
 })
