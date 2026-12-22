@@ -70,7 +70,7 @@ test('Wohnung löschen: die Antwort zählt, was mitgelöscht wird, und die Zahle
 // ---------- Objekte (#92) ----------
 
 test('Objekt: ein frischer Server hat genau ein Objekt, und ohne Angabe gilt es', async () => {
-  const s = await startServer()
+  const s = await startServer({ realFirstStart: true })
   try {
     const objekte = await s.api<Property[]>('/api/properties')
     assert.deepEqual(objekte.map((p) => p.id), ['objekt-1'])
