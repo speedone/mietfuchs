@@ -46,6 +46,20 @@ export function overlapDays(aStart: string, aEnd: string | null, bStart: string,
 // (bei 150 € und Einzug am 15. sind es 2,74 € im März 2025 und 5,00 € im Februar 2025). Maßgeblich bleibt, was der Mieter für den Zeitraum
 // tatsächlich geleistet hat (BGH VIII ZR 240/10 vom 18.05.2011, Rn. 16); dafür ist die Jahreskorrektur
 // da, und `prepayment.partial-month` weist darauf hin.
+// Wie `overlapDays(Tag nach aAfter, aEnd, bStart, bEnd)` ohne den Umweg über einen Text für den Tag danach (#1084: die
+// Tagesabdeckung der Zähler fragt das je Segment und Zeitraum). Nur für Tage in der Form JJJJ-MM-TT; sonst `null`, und
+// der Aufrufer rechnet wie bisher.
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
+export function overlapDaysAfter(aAfter: string, aEnd: string, bStart: string, bEnd: string): number | null {
+  if (!ISO_DAY.test(aAfter) || !ISO_DAY.test(aEnd) || !ISO_DAY.test(bStart) || !ISO_DAY.test(bEnd)) return null
+  const after = toUTC(aAfter)
+  if (Number.isNaN(after)) return null
+  const s = Math.max(after + MS_DAY, toUTC(bStart))
+  const e = Math.min(toUTC(aEnd), toUTC(bEnd))
+  if (e < s) return 0
+  return Math.round((e - s) / MS_DAY) + 1
+}
+
 export function monthShare(t: { start: string, end: string | null }, month: string): { days: number, of: number } {
   // Wie `overlapDays(t.start, t.end, 'JJJJ-MM-01', 'JJJJ-MM-<letzter>')`, die Grenzen des Monats gemerkt (#651): Mietkonto,
   // Tilgung und Steuer fragen dieselben Monate zehntausendfach.
@@ -74,11 +88,11 @@ function monthBounds(month: string): { from: number, to: number, of: number } {
 // Aufruf neu sortiert, sonst gälte nach einer Änderung die alte Rate (calc-gemerkt.test.ts).
 const SORTED_SCHEDULES = new WeakMap<readonly MonthlySchedule[], readonly MonthlySchedule[]>()
 const sortedSchedule = (schedule: readonly MonthlySchedule[]): readonly MonthlySchedule[] => {
+  // Gemerkt ist nur eine eingefrorene Staffel (samt Einträgen); sie ändert sich nicht mehr, also zuerst nachsehen (#1084:
+  // die Prüfung über alle Einträge vorweg kostete bei jedem Monat mehr als das Nachsehen).
+  const hit = SORTED_SCHEDULES.get(schedule)
+  if (hit) return hit
   const frozen = Object.isFrozen(schedule) && schedule.every((e) => Object.isFrozen(e))
-  if (frozen) {
-    const hit = SORTED_SCHEDULES.get(schedule)
-    if (hit) return hit
-  }
   const sorted = schedule.slice().sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))
   if (frozen) SORTED_SCHEDULES.set(schedule, sorted)
   return sorted
@@ -165,6 +179,17 @@ export function monthSoll(t: SollTenancy, month: string, vat?: MonthVat | null):
   const v = vat === undefined ? vatMonthOf(t, month) : vat
   if (v) return monthSollWithVat(t, month, v).gross
   return baseSoll(t, month)
+}
+// Ein Bestandteil von `monthSoll`, ohne die übrigen vier zu rechnen (#1084: die Tilgung abgeschlossener Abrechnungen fragt
+// je Monat nur die Vorauszahlung und die Heizvorauszahlung). Mit Umsatzsteuer über `monthSoll`, damit es dieselbe Zahl ist.
+const SCHEDULE_OF: Record<SollComponent, 'prepayments' | 'heatingPrepayments' | 'baseRents' | 'flatRates' | 'parkingRents'> = {
+  prepayment: 'prepayments', heatingPrepayment: 'heatingPrepayments', baseRent: 'baseRents', flatRate: 'flatRates', parkingRent: 'parkingRents',
+}
+export function monthSollOf(t: SollTenancy, month: string, component: SollComponent): number {
+  if (vatMonthOf(t, month)) return monthSoll(t, month)[component]
+  if (component === 'parkingRent' && t.parking !== 'separate') return 0
+  const schedule = t[SCHEDULE_OF[component]]
+  return Array.isArray(schedule) ? rateInShare(schedule, monthShare(t, month), month) : 0
 }
 function baseSoll(t: SollTenancy, month: string): MonthSoll {
   const share = monthShare(t, month)

@@ -24,7 +24,7 @@
 import { monthSoll } from '../../shared/monthRate.ts'
 import { compareText } from './apportion.ts'
 import type { LedgerStatement, PrepaymentComponent } from './calc.ts'
-import { allocateRentPayments, ledgerTenancy, monthCoverage } from './rentAllocation.ts'
+import { allocateRentPayments, ledgerTenancy, monthCoverage, paymentsOfTenancy, type AllocationSlice } from './rentAllocation.ts'
 import type { Snapshot } from './snapshot.ts'
 
 const COMPONENTS: readonly PrepaymentComponent[] = ['prepayment', 'heatingPrepayment']
@@ -32,6 +32,10 @@ const COMPONENTS: readonly PrepaymentComponent[] = ['prepayment', 'heatingPrepay
 // Schlüssel des Postens (`<owner>|<Mietverhältnis>`, wie in settlementClaims.ts) → Cent.
 export function laterPrepayments(snapshot: Pick<Snapshot, 'tenancies' | 'payments'>, statements: readonly LedgerStatement[], asOf: string): Map<string, number> {
   const out = new Map<string, number>()
+  // #1084: Die Tilgung eines Mietverhältnisses hängt nur an ihm, seinen Zahlungen und dem Beginn des Kontos; sie ist für
+  // jede abgeschlossene Abrechnung dieselbe, solange der Beginn gleich bleibt, und wird hier je Beginn einmal gerechnet
+  // (vorher je Abrechnung, auf dem Messbestand `xl` gut die Hälfte aller Tilgungen nach dem Start).
+  const allocated = new Map<string, AllocationSlice[]>()
   for (const s of statements) {
     if (!s.closed || s.credited === null || s.owner === undefined) continue
     const firstMonth = s.months[0]
@@ -39,7 +43,7 @@ export function laterPrepayments(snapshot: Pick<Snapshot, 'tenancies' | 'payment
     for (const [tenancyId, credited] of s.credited) {
       const t = snapshot.tenancies.find((x) => x.id === tenancyId)
       if (!t) continue
-      const own = snapshot.payments.filter((p) => p.tenancyId === t.id)
+      const own = paymentsOfTenancy(snapshot.payments, t.id)
       const tracked = ledgerTenancy(t, snapshot.payments, Number(firstMonth.slice(0, 4)), snapshot.tenancies)
       const first = tracked.start.slice(0, 7)
       let sollBefore = 0
@@ -50,7 +54,10 @@ export function laterPrepayments(snapshot: Pick<Snapshot, 'tenancies' | 'payment
       }
       let paidRecorded = 0
       const recorded = s.months.filter((m) => compareText(m, first) >= 0)
-      for (const c of monthCoverage(tracked, allocateRentPayments(tracked, own), recorded, asOf)) {
+      const key = `${t.id}|${tracked.start}`
+      const slices = allocated.get(key) ?? allocateRentPayments(tracked, own)
+      allocated.set(key, slices)
+      for (const c of monthCoverage(tracked, slices, recorded, asOf)) {
         for (const comp of COMPONENTS) if (s.covers(t.id, c.month, comp)) paidRecorded += c.paid[comp]
       }
       const later = paidRecorded - Math.max(0, credited - sollBefore)

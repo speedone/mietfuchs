@@ -77,6 +77,14 @@ einen für jedes Feld von `Stock`. **Der Bestand ist tief
 eingefroren**, auf jedem Weg: Wer darin sortieren, anhängen oder Felder setzen will, kopiert vorher
 (`structuredClone`, `slice`, Spread), sonst wirft es (`TypeError`). Darauf baut die gemerkte sortierte Staffel
 in `rateAtMonth` (shared/monthRate.ts): nur für eine eingefrorene Staffel, eine offene wird jedes Mal neu sortiert.
+**Die Stände der Abschlüsse kommen als Text** (#1084, `withFrozenStand` in read.ts): `settlement` und die Felder des
+Übertrags sind Zugriffsfunktionen am eingefrorenen Eintrag, entpackt beim ersten Zugriff (der ganze Stand danach tief
+eingefroren und behalten, der Übertrag als Auszug, server/src/CLAUDE.md, „Erste Anfrage nach dem Start“). Aufgeschoben
+wird nur, wenn das Ende des Textes ein bekanntes Format nennt (`knownFormatAtEnd`); sonst wird sofort entpackt, und ein
+Stand aus einer neueren Version wirft wie bisher beim Lesen. Der Text steht nur in `UNOPENED` (standText.ts) und wird nach
+dem ersten erfolgreichen Entpacken freigegeben; scheitert es, bleibt er, und jeder Zugriff meldet den Fehler. `sameValue`
+(propertyMemo.ts) vergleicht zwei Einträge, deren Stand noch Text ist, über Text und Felder, ohne zu entpacken. Ablesungen und Zahlungen liest read.ts ohne Drizzle je
+Zeile (`plainRows`), gleich im Ergebnis (stock-zeilen-ohne-drizzle.test.ts).
 `coveredDays` in calc.ts merkt sich Werte für die Listen, die `readingsOf` je Aufruf von `computeSettlement` selbst
 gruppiert und einfriert; der Speicher lebt also nur innerhalb eines Aufrufs.
 **Ergebnisse je Bestand** merkt [stockMemo.ts](../stockMemo.ts) (`onStock(stock, key, compute)`): offene Abrechnung

@@ -78,6 +78,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Die Steuer aller Objekte und die Übersicht „Alle Objekte“ im Cockpit rechnen nach einem Speichern nur noch das
   geänderte Objekt neu (bei 50 Objekten Steuer 0,3 statt 2 Sekunden, Übersicht 3,4 statt 8,7 Sekunden)
   ([#1079](https://github.com/speedone/mietfuchs/issues/1079)).
+- Schneller beim ersten Öffnen nach dem Start: Abgeschlossene Abrechnungen liest Mietfuchs erst, wenn sie gebraucht
+  werden, und nur den Teil, der gebraucht wird. Bei 50 Objekten öffnen offene Posten, Steuer aller Objekte, Abrechnung
+  und Ergebnisse aller Objekte jeweils in unter 2 Sekunden statt bis zu 9 Sekunden
+  ([#1084](https://github.com/speedone/mietfuchs/issues/1084)).
 
 ### Behoben
 

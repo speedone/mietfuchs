@@ -77,11 +77,11 @@ import { co2ApplicableFrom, co2CostsBefore, co2CostsCountedFrom, co2CostsExclude
 import { gmodgHeating43 } from '../../shared/law/gmodg.ts'
 // rangeOverlapDays: Überlappung zweier Zeiträume in Tagen, eine Stelle mit der Monatsregel.
 import { compareText, largestRemainder } from './apportion.ts'
-import { monthShare, monthSoll, monthSollWithVat, overlapDays as rangeOverlapDays, rateAtMonth, rateInMonth, vatMonthOf, vatOfRate, type MonthlySchedule, type MonthSollVat, type SollComponent } from '../../shared/monthRate.ts'
+import { monthShare, monthSoll, monthSollWithVat, overlapDays as rangeOverlapDays, overlapDaysAfter, rateAtMonth, rateInMonth, vatMonthOf, vatOfRate, type MonthlySchedule, type MonthSollVat, type SollComponent } from '../../shared/monthRate.ts'
 import { chargedBasis, inputVatAssumedNone, monthWeights, prepaymentInvoicedAt, roundHalfAway as roundVat, splitCharge, vatInPaid, vatStepAt } from '../../shared/vat.ts'
 import { CARETAKER_OFFSET_PREFIX, caretakerOffsetsAsOf, caretakerFeeInMonth, caretakerOffsetsForTax, fullyOffset } from './caretaker.ts'
 import { caretakerDays } from '../../shared/caretaker.ts'
-import { allocateRentPayments, ledgerStartOf, ledgerTenancy, monthCoverage, recordingStart, openingBalance, type AllocationSlice, type MonthCoverage } from './rentAllocation.ts'
+import { allocateRentPayments, ledgerStartOf, paymentsOfTenancy, ledgerTenancy, monthCoverage, recordingStart, openingBalance, type AllocationSlice, type MonthCoverage } from './rentAllocation.ts'
 import { estgShortPeriodDays } from '../../shared/law/estg.ts'
 import { applicableRanges, blendedPermille, halfAmounts, halfSplitStatus, intersect as intersectRange, termsFromDeliveries, termsFromPieces, termsWeight, tightMarketIn, twoFamilyOf, type HalfDelivery, type HalfSplitStatus, type HalfSplitTerm, type Piece, type TwoFamily } from './halfSplit.ts'
 import { CO2_EMISSIONS_FIELD, CO2_RELIEF_LABEL, ENCLOSED_SELF_USED, enclosedCondition, includesWaterProbeText } from '../../shared/co2Probe.ts'
@@ -1028,7 +1028,7 @@ function segmentsOf(readings: SnapshotReading[]): readonly MeterSegment[] {
 }
 function coveredDaysOf(readings: SnapshotReading[], from: string, to: string): number {
   return segmentsOf(readings).reduce(
-    (a, seg) => a + rangeOverlapDays(new Date(toUTC(seg.from) + MS_DAY).toISOString().slice(0, 10), seg.to, from, to),
+    (a, seg) => a + (overlapDaysAfter(seg.from, seg.to, from, to) ?? rangeOverlapDays(new Date(toUTC(seg.from) + MS_DAY).toISOString().slice(0, 10), seg.to, from, to)),
     0,
   )
 }
@@ -1684,14 +1684,14 @@ export function ledgerRows(
   return source.tenancies
     .filter((t) => rangeOverlapDays(t.start, t.end, span.from, span.to) > 0)
     .map((t) => {
-      const own = source.payments.filter((p) => p.tenancyId === t.id)
+      const own = paymentsOfTenancy(source.payments, t.id)
       // Geführt ab der ersten erfassten Mietzahlung (rentAllocation.ts, `ledgerStart`); das Soll der Zeile bleibt das des
       // Mietverhältnisses, denn die Steuer liest es.
       const year = Number(span.from.slice(0, 4))
       const startOf = ledgerStartOf(t, source.payments, year, source.tenancies)
       const tracked = startOf.start === t.start ? t : { ...t, start: startOf.start }
       const recorded = recordingStart(source.payments, year)
-      const account = tenancyAccount(tracked, t, own, span, options, due, whole.payments.filter((p) => p.tenancyId === t.id))
+      const account = tenancyAccount(tracked, t, own, span, options, due, paymentsOfTenancy(whole.payments, t.id))
       // Die Heizstaffel (Heizung PR 5, Entwurf 3.11): im Soll neben der übrigen Vorauszahlung. Die
       // Felder dazu stehen nur in Zeilen mit Heizstaffel, damit sich ohne sie nichts ändert.
       const withHeating = Array.isArray(t.heatingPrepayments) && t.heatingPrepayments.length > 0
@@ -1953,11 +1953,11 @@ export function rentLedger(snapshot: Snapshot, options: LedgerOptions = {}): Ren
     .flatMap((t) => {
       const end = t.end
       if (end === null) return []
-      const own = snapshot.payments.filter((p) => p.tenancyId === t.id)
+      const own = paymentsOfTenancy(snapshot.payments, t.id)
       const tracked = ledgerTenancy(t, snapshot.payments, snapshot.year, snapshot.tenancies)
       // Endete das Mietverhältnis vor dem Beginn der Erfassung im Objekt, gibt es kein geführtes Konto, also keinen Übertrag.
       if (compareText(tracked.start, end) > 0) return []
-      const account = tenancyAccount(tracked, t, own, span, options, dueContextOf(snapshot, options), whole.payments.filter((p) => p.tenancyId === t.id))
+      const account = tenancyAccount(tracked, t, own, span, options, dueContextOf(snapshot, options), paymentsOfTenancy(whole.payments, t.id))
       if (account.arrearsCents <= 0 && account.notDemandableCents <= 0) return []
       return [{
         tenancyId: t.id,
@@ -2006,7 +2006,7 @@ function statementAccountOf(whole: Snapshot, tenancyId: string, options: LedgerO
   const tracked = ledgerTenancy(t, snapshot.payments, snapshot.year, snapshot.tenancies)
   // Ohne Zeile ein Konto nur wie in `carriedOnly`: vor dem Jahr beendet und geführt.
   const kept = row !== null || (t.end !== null && compareText(t.end, span.from) < 0 && compareText(tracked.start, t.end) <= 0)
-  const account = kept ? tenancyAccount(tracked, t, snapshot.payments.filter((p) => p.tenancyId === t.id), span, options, due, whole.payments.filter((p) => p.tenancyId === t.id)) : null
+  const account = kept ? tenancyAccount(tracked, t, paymentsOfTenancy(snapshot.payments, t.id), span, options, due, paymentsOfTenancy(whole.payments, t.id)) : null
   return { snapshot, t, span, due, row, account }
 }
 
@@ -2082,7 +2082,7 @@ export function rentSlicesOf(snapshot: Snapshot, tenancyId: string): AllocationS
   const t = snapshot.tenancies.find((x) => x.id === tenancyId)
   if (!t) return []
   const tracked = ledgerTenancy(t, snapshot.payments, snapshot.year, snapshot.tenancies)
-  return allocateRentPayments(tracked, snapshot.payments.filter((p) => p.tenancyId === t.id))
+  return allocateRentPayments(tracked, paymentsOfTenancy(snapshot.payments, t.id))
 }
 
 // #1013: Die offene Grundmiete (Kaltmiete) fälliger Monate eines Mietverhältnisses zum Stand von `options.asOf`, älteste
@@ -2099,7 +2099,7 @@ export function baseRentArrears(snapshot: Snapshot, tenancyId: string, options: 
   const due = dueContextOf(snapshot, options)
   const tracked = ledgerTenancy(t, snapshot.payments, snapshot.year, snapshot.tenancies)
   if (t.end !== null && compareText(tracked.start, t.end) > 0) return []
-  const account = tenancyAccount(tracked, t, snapshot.payments.filter((p) => p.tenancyId === t.id), span, options, due, whole.payments.filter((p) => p.tenancyId === t.id))
+  const account = tenancyAccount(tracked, t, paymentsOfTenancy(snapshot.payments, t.id), span, options, due, paymentsOfTenancy(whole.payments, t.id))
   const spanLast = periodMonths(span).at(-1) ?? span.to.slice(0, 7)
   return [...account.coverage.values()]
     .filter((c) => compareText(c.month, spanLast) <= 0 && monthIsArrears(t, c.month, due))
@@ -2397,7 +2397,7 @@ function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked 
   const unitById = new Map(snapshot.units.map((u) => [u.id, u]))
   const known = new Set(snapshot.tenancies.map((t) => t.id))
   for (const t of snapshot.tenancies) {
-    const own = snapshot.payments.filter((p) => p.tenancyId === t.id)
+    const own = paymentsOfTenancy(snapshot.payments, t.id)
     // #924: Die Verrechnung der Monate, die das Mietkonto vor dem Beginn der Erfassung nicht führt, zählt trotzdem; ein
     // Mietverhältnis nur mit ihr hat eine Zeile. Getilgt gegen das ganze Mietverhältnis, nicht gegen das geführte Konto:
     // Sie ist für ihren Monat bestimmt und höchstens dessen Soll, landet also genau dort.
@@ -2588,7 +2588,10 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
   }
   const given: readonly TaxPart[] = parts ?? [{ snapshot, items: snapshot.costItems.filter((c) => c.period === snapshot.period.key) }]
   const used = given.filter((p) => !p.carryOnly)
-  const ledger = rentLedger(snapshot)
+  // Die Zeilen des Mietkontos genau wie in `rentLedger` (ohne `asOf`), ohne dessen Listen der Ausgezogenen
+  // (`carriedOnly`, `settlementOnly`): Die Steuer liest nur die Zeilen und ihr Soll, und die Konten der Ausgezogenen
+  // kosteten auf dem Messbestand `xl` ein Fünftel der Steuer aller Objekte (#1084).
+  const ledger = { rows: ledgerRows(snapshot, calendarYearPeriod(snapshot.year), {}) }
   // Der Stellplatz als eigener Posten (#829) gehört zur Miete ohne Umlagen wie eine Kaltmiete, die ihn einschließt.
   const parkingRentSollCents = ledger.rows.reduce((a, r) => a + (r.parkingRentYearCents ?? 0), 0)
   const withParkingRows = ledger.rows.some((r) => r.parkingRentYearCents !== undefined)
@@ -2598,7 +2601,7 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
   // Die Pauschale (#93) gehört zum Soll wie Kaltmiete und Vorauszahlung und bekommt ihre eigene
   // Zeile; sonst stünde sie in der Summe, ohne dass die Aufstellung sie nennt.
   const flatRateSollCents = ledger.rows.reduce((a, r) => a + r.flatRateYearCents, 0)
-  const sollCents = ledger.totals.sollYearCents
+  const sollCents = ledger.rows.reduce((a, r) => a + r.sollYearCents, 0)
 
   // **Zugeflossen ist, was da ist, und nicht, was eine Zeile hat** (§ 11 Abs. 1 Satz 1 EStG).
   // Deshalb wird hier nach Datum summiert und nicht `ledger.totals.paidYearCents` genommen.
@@ -5205,7 +5208,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Zeitraums; dazu je Monat die Bestandteile, die diese Abrechnung anrechnet (`heatingMonthOwner`). Eine Stelle für den
   // Rückstand der Vorauszahlungen und das Vereinnahmte in `charge`.
   const prepaymentReceipts = (t: TenancyWithUnit): { tracked: TenancyWithUnit, slices: AllocationSlice[], until: string, components: (m: string) => SollComponent[] } => {
-    const own = snapshot.payments.filter((p) => p.tenancyId === t.id)
+    const own = paymentsOfTenancy(snapshot.payments, t.id)
     const tracked = ledgerTenancy(t, snapshot.payments, snapshot.year, snapshot.tenancies)
     const heatingMonths = heatingMonthOwner(t)
     return {

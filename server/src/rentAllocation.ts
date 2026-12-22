@@ -185,7 +185,7 @@ export type RecordingStart = { start: string; fromPayment: boolean }
 // alle Monate bis zur ersten Miete standen offen. Sie bleibt im Saldo (`unallocated`), wie `ledgerStartOf` es je
 // Mietverhältnis schon hielt.
 export function recordingStart(objectPayments: readonly (Pick<AllocationPayment, 'date' | 'kind' | 'caretakerOffset'> & Partial<Pick<AllocationPayment, 'amountCents'>>)[], year: number): RecordingStart {
-  const first = objectPayments.filter((p) => isRecordedRent(p) && (p.amountCents ?? 1) > 0).reduce<string | null>((a, p) => (a === null || compareText(p.date, a) < 0 ? p.date : a), null)
+  const first = paymentIndexOf(objectPayments).first
   return first === null ? { start: `${String(year).padStart(4, '0')}-01-01`, fromPayment: false } : { start: `${first.slice(0, 7)}-01`, fromPayment: true }
 }
 
@@ -230,8 +230,8 @@ export type LedgerStartOf = { start: string; paidOn?: string; named?: true; offs
 export function ledgerStartOf(t: StartTenancy, objectPayments: readonly StartPayment[], year: number, objectTenancies: readonly StartTenancy[]): LedgerStartOf {
   const found = recordedLedgerStartOf(t, objectPayments, year, objectTenancies)
   if (t.id === undefined) return found
-  const offsetMonths = new Set(objectPayments.flatMap((p) => (p.caretakerOffset === true && p.tenancyId === t.id && p.designatedMonth ? [p.designatedMonth] : [])))
-  if (offsetMonths.size === 0) return found
+  const offsetMonths = paymentIndexOf(objectPayments).offsetMonths.get(t.id)
+  if (offsetMonths === undefined || offsetMonths.size === 0) return found
   const first = monthIndex(t.start)
   let k = monthIndex(found.start)
   while (k > first && offsetMonths.has(monthAt(k - 1))) k--
@@ -240,8 +240,78 @@ export function ledgerStartOf(t: StartTenancy, objectPayments: readonly StartPay
   return k === first ? { start: t.start } : { start: `${monthAt(k)}-01`, offset: true }
 }
 
-const ownRentPayments = (t: StartTenancy, objectPayments: readonly StartPayment[]): StartPayment[] =>
-  objectPayments.filter((p) => isRecordedRent(p) && (p.tenancyId === undefined || t.id === undefined || p.tenancyId === t.id) && (p.amountCents ?? 1) > 0)
+// Die positiven Mietzahlungen des Mietverhältnisses (ohne Mietverhältnis: jede). Aus dem Verzeichnis, also nicht in der
+// Reihenfolge der Zahlungen; jeder Leser fragt nur Mengen (früheste, an einem Tag, genannte Monate, #70).
+const ownRentPayments = (t: StartTenancy, objectPayments: readonly StartPayment[]): readonly StartPayment[] => {
+  const index = paymentIndexOf(objectPayments)
+  if (t.id === undefined) return index.rent
+  const own = index.rentOf.get(t.id) ?? []
+  return index.rentWithoutTenancy.length === 0 ? own : [...own, ...index.rentWithoutTenancy]
+}
+
+// Die Zahlungen eines Mietverhältnisses in ihrer Reihenfolge, wie `payments.filter((p) => p.tenancyId === id)`, als
+// eigene Liste (#1084). Aus einer eingefrorenen Liste je Mietverhältnis einmal gesammelt: Mietkonto, Steuer und offene
+// Posten fragten sie für jedes Mietverhältnis neu über alle Zahlungen des Objekts.
+const BY_TENANCY = new WeakMap<object, ReadonlyMap<string, readonly unknown[]>>()
+export function paymentsOfTenancy<P extends { tenancyId: string }>(payments: readonly P[], tenancyId: string): P[] {
+  if (!Object.isFrozen(payments)) return payments.filter((p) => p.tenancyId === tenancyId)
+  let index = BY_TENANCY.get(payments)
+  if (index === undefined) {
+    const built = new Map<string, P[]>()
+    for (const p of payments) {
+      const list = built.get(p.tenancyId)
+      if (list === undefined) built.set(p.tenancyId, [p])
+      else list.push(p)
+    }
+    BY_TENANCY.set(payments, (index = built))
+  }
+  // Die Liste stammt aus `payments` und hat dessen Typ; die WeakMap kennt ihn nicht.
+  return [...(index.get(tenancyId) ?? [])] as P[]
+}
+
+// #1084: Was der Beginn der Erfassung und des Kontos aus den Zahlungen des Objekts liest, einmal je Liste (an einer
+// eingefrorenen gemerkt, die des Bestands und der Ausschnitte daraus). Vorher ging jede Frage je Mietverhältnis, Jahr und
+// Rechnung durch alle Zahlungen des Objekts; auf dem Messbestand `xl` ein guter Teil der ersten Anfrage nach dem Start.
+type PaymentIndex = {
+  first: string | null // früheste positive Mietzahlung (`recordingStart`)
+  rent: readonly StartPayment[] // alle positiven Mietzahlungen
+  rentOf: ReadonlyMap<string, readonly StartPayment[]> // je Mietverhältnis
+  rentWithoutTenancy: readonly StartPayment[]
+  rentInMonth: ReadonlyMap<string, readonly StartPayment[]> // je Monat des Datums
+  offsetMonths: ReadonlyMap<string | undefined, ReadonlySet<string>> // genannte Monate der Verrechnungen je Mietverhältnis (#915)
+}
+const PAYMENT_INDEXES = new WeakMap<object, PaymentIndex>()
+function paymentIndexOf(payments: readonly StartPayment[]): PaymentIndex {
+  const known = PAYMENT_INDEXES.get(payments)
+  if (known !== undefined) return known
+  const rent: StartPayment[] = []
+  const rentOf = new Map<string, StartPayment[]>()
+  const rentWithoutTenancy: StartPayment[] = []
+  const rentInMonth = new Map<string, StartPayment[]>()
+  const offsetMonths = new Map<string | undefined, Set<string>>()
+  let first: string | null = null
+  const push = <K>(map: Map<K, StartPayment[]>, key: K, p: StartPayment): void => {
+    const list = map.get(key)
+    if (list === undefined) map.set(key, [p])
+    else list.push(p)
+  }
+  for (const p of payments) {
+    if (p.caretakerOffset === true && p.designatedMonth) {
+      let months = offsetMonths.get(p.tenancyId)
+      if (months === undefined) offsetMonths.set(p.tenancyId, (months = new Set()))
+      months.add(p.designatedMonth)
+    }
+    if (!isRecordedRent(p) || (p.amountCents ?? 1) <= 0) continue
+    rent.push(p)
+    if (p.tenancyId === undefined) rentWithoutTenancy.push(p)
+    else push(rentOf, p.tenancyId, p)
+    push(rentInMonth, p.date.slice(0, 7), p)
+    if (first === null || compareText(p.date, first) < 0) first = p.date
+  }
+  const index: PaymentIndex = { first, rent, rentOf, rentWithoutTenancy, rentInMonth, offsetMonths }
+  if (Object.isFrozen(payments)) PAYMENT_INDEXES.set(payments, index)
+  return index
+}
 
 function recordedLedgerStartOf(t: StartTenancy, objectPayments: readonly StartPayment[], year: number, objectTenancies: readonly StartTenancy[]): LedgerStartOf {
   const own = ownRentPayments(t, objectPayments)
@@ -313,8 +383,7 @@ function objectStartsLater(t: StartTenancy, objectPayments: readonly StartPaymen
   if (!dueEarlyInMonth(t, days)) return null
   const payers = new Set<string>()
   let firstPaid: string | null = null
-  for (const p of objectPayments) {
-    if (!isRecordedRent(p) || (p.amountCents ?? 1) <= 0 || p.date.slice(0, 7) !== month) continue
+  for (const p of paymentIndexOf(objectPayments).rentInMonth.get(month) ?? []) {
     if (p.tenancyId === undefined) return null
     payers.add(p.tenancyId)
     if (firstPaid === null || compareText(p.date, firstPaid) < 0) firstPaid = p.date
@@ -394,9 +463,16 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
   // `fixed`: Tilgung einer gebundenen Buchung der Aufrechnung (#1013); eine Rücklastschrift nimmt sie nicht zurück.
   const stack: { month: number | null, components: RentComponent[], parts: number[], paidOn: string, fixed?: true }[] = []
   const fixedOf = (p: AllocationPayment): { fixed?: true } => (p.designatedComponent === 'baseRent' ? { fixed: true } : {})
+  // #1084: Je Klasse der erste Monat, vor dem jeder Monat dieser Klasse ganz getilgt ist (`openOf` ≤ 0 für jeden
+  // Bestandteil). Schritt 2 beginnt dort statt beim ersten Monat des Kontos: `payClass` gäbe für diese Monate `rest`
+  // unverändert zurück, ohne etwas zu buchen. Getilgtes bleibt getilgt, nur eine Rücknahme öffnet einen Monat wieder,
+  // dann rückt die Grenze auf ihn zurück. Vorher ging jede Zahlung alle Monate seit dem Beginn des Kontos durch, bei
+  // langen Mietverhältnissen der größte Teil der ersten Anfrage nach dem Start.
+  const paidBelow = [first, first]
   const emit = (p: AllocationPayment, k: number | null, component: RentComponent, cents: number, reversesPaidOn?: string): void => {
     if (cents === 0) return
     if (k !== null && component !== 'unallocated') allocatedOf(k)[component] += cents
+    if (k !== null && cents < 0) for (let i = 0; i < paidBelow.length; i++) paidBelow[i] = Math.min(paidBelow[i] ?? first, k)
     const month = k === null ? null : monthAt(k)
     // Folgen in einer Zahlung zwei Teile derselben Forderung aufeinander (Rücknahme über zwei Einträge derselben
     // zurückgenommenen Zahlung), ein Teil.
@@ -485,8 +561,11 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
     const dueLast = last === null ? paidMonth : Math.min(paidMonth, last)
     //    #988: Von einem gestundeten Monat nur, was mit einer Rate bis zum Tag der Zahlung fällig ist. Der Deckel gilt
     //    für beide Klassen zusammen; was A nimmt, fehlt B.
-    for (const comps of [CLASS_A, CLASS_B]) {
-      for (let k = first; k <= dueLast && rest > 0; k++) rest = payClass(p, k, comps, rest, false, capOf(deferred, k, p.date))
+    for (const [i, comps] of [CLASS_A, CLASS_B].entries()) {
+      let k = Math.max(first, paidBelow[i] ?? first)
+      while (k <= dueLast && comps.every((c) => openOf(k, c) <= 0)) k++
+      paidBelow[i] = k
+      for (; k <= dueLast && rest > 0; k++) rest = payClass(p, k, comps, rest, false, capOf(deferred, k, p.date))
     }
     // 3. Noch nicht fällige Monate, je Monat A vor B; die Grenze nur bei offenem Ende. #988: Im Monat einer Rate zuerst
     //    die gestundeten Teile, die mit ihr fällig werden (ältere Forderung), dann die Miete des Monats; Raten später im

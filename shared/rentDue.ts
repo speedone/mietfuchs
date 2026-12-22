@@ -40,9 +40,9 @@
 // sind, und ihre Fassungen stehen im Register.
 //
 // Daten sind 'JJJJ-MM-TT', Monate 'JJJJ-MM'.
-import type { FederalState, RentDueRule } from './types.ts'
+import type { AppliedValue, FederalState, RentDueRule } from './types.ts'
 import { addDays, FIRST_YEAR, holidaysOf, localHolidaysOf, STATE_CODES, weekdayOf } from './holidays.ts'
-import { createLawLog, dayAfter, law, type LawLog } from './law/register.ts'
+import { createLawLog, dayAfter, law, replayLawValues, type LawLog } from './law/register.ts'
 import { holidaysCheckedOn } from './holidaysChecked.ts'
 import { bgbDeadlineOnWorkday, bgbRentDueAtStart, bgbRentDueSaturday, bgbRentDueWorkday, bgbTransferExecutionDays } from './law/bgb-betrkv.ts'
 import { practiceBankClosedDays, practiceCreditBookingDays } from './law/practice.ts'
@@ -169,8 +169,7 @@ function checkTenancyMonth(t: RentDueTerms, month: string): void {
   if (monthShare(t, month).days === 0) throw new RangeError(`Im Monat ${month} besteht das Mietverhältnis nicht.`)
 }
 
-function dueInState(t: RentDueTerms, month: string, state: FederalState, log: LawLog): string {
-  const rule = effectiveRentDue(t, log)
+function dueInState(t: RentDueTerms, month: string, state: FederalState, log: LawLog, rule: RentDueRule = effectiveRentDue(t, log)): string {
   const day = rule === 'dayOfMonth' ? agreedDay(t) : 0
   if (isFirstMonth(t, month) && t.firstRentAtStart === true) return onWorkday(t.start, state, log)
   const from = sectionStart(t, month)
@@ -188,9 +187,11 @@ function dueInState(t: RentDueTerms, month: string, state: FederalState, log: La
 // Mietverhältnis haben, und gerechnet wird ab 1995 (`FIRST_YEAR` der Feiertage).
 export function rentDueOn(t: RentDueTerms, month: string, state: FederalState | null, options: RentDueOptions = {}): string {
   checkTenancyMonth(t, month)
-  const log = options.log ?? createLawLog()
+  return dueOnWith(t, month, state, options.log ?? createLawLog())
+}
+function dueOnWith(t: RentDueTerms, month: string, state: FederalState | null, log: LawLog, rule?: RentDueRule): string {
   const states = state === null ? STATE_CODES : [state]
-  return states.map((s) => dueInState(t, month, s, log)).reduce(maxText)
+  return states.map((s) => dueInState(t, month, s, log, rule)).reduce(maxText)
 }
 
 // Das Datum, mit dem eine pünktlich gezahlte Miete des Monats erfasst wird (#608: Klick auf einen Monat im Mietkonto und
@@ -238,7 +239,9 @@ export function creditExpectedBy(dueOn: string, options: Pick<RentDueOptions, 'l
 export const EARLY_DAY_LIMIT = 14
 export function safeArrearsFrom(t: RentDueTerms, month: string, log: LawLog = createLawLog()): string {
   checkTenancyMonth(t, month)
-  const rule = effectiveRentDue(t, log)
+  return safeWith(t, month, effectiveRentDue(t, log))
+}
+function safeWith(t: RentDueTerms, month: string, rule: RentDueRule): string {
   // Ein fester Tag bis zum 14. ist nach § 193 BGB und vier Bankgeschäftstagen noch im Monat erledigt (Invariante in
   // rent-due.test.ts über alle Länder 1995 bis 2100), wie der dritte Werktag (Integrationsdurchsicht S2).
   const early = rule === 'startWorkday' || (rule === 'dayOfMonth' && agreedDay(t) <= EARLY_DAY_LIMIT)
@@ -254,15 +257,44 @@ export type MonthDue = { dueOn: string | null; creditExpectedBy: string | null; 
 export function monthDue(t: RentDueTerms, month: string, state: FederalState | null, asOf: string, options: RentDueOptions = {}): MonthDue {
   checkTenancyMonth(t, month)
   const log = options.log ?? createLawLog()
-  const safe = safeArrearsFrom(t, month, log)
-  if (Number(month.slice(0, 4)) < FIRST_YEAR) return { dueOn: null, creditExpectedBy: null, arrearsFrom: safe, arrears: asOf >= safe }
-  const dueOn = rentDueOn(t, month, state, { log })
-  const expected = creditExpectedBy(dueOn, { log })
+  const rule = effectiveRentDue(t, log)
   const checked = options.holidaysChecked ?? holidaysCheckedOn
+  if (checked !== holidaysCheckedOn) return withAsOf(dueOfTerms(t, month, state, rule, log, checked), asOf)
+  // Gemerkt (#1084) ist nur die Rechnung mit den Feiertagen, wie sie gelten (ohne `holidaysChecked`). Der Schlüssel
+  // nennt alles, wovon sie am Mietverhältnis abhängt (`dueOfTerms`): die Regel und den Tag, den Beginn des Abschnitts im
+  // Monat, die erste Miete bei Beginn und bei Fälligkeit nach Ablauf das Ende des Abschnitts. Die Regel selbst wird je
+  // Mietverhältnis gefragt, ihr Rechtswert hängt am Tag des Vertrags. Was die Rechnung ins Protokoll schrieb, wird bei
+  // jedem Treffer eingetragen (`replayLawValues`), so ergibt sich dasselbe Protokoll wie ohne Merken
+  // (rent-due-gemerkt.test.ts).
+  const from = sectionStart(t, month)
+  const last = `${month}-${String(lastDayOf(month)).padStart(2, '0')}`
+  const key = [state ?? '', month, rule, rule === 'dayOfMonth' ? agreedDay(t) : '', from,
+    isFirstMonth(t, month) && t.firstRentAtStart === true ? 'erste' : '', rule === 'inArrears' && t.end !== null && t.end < last ? t.end : ''].join('|')
+  let known = dueMemo.get(key)
+  if (known === undefined) {
+    const own = createLawLog(log.overrides)
+    known = { due: dueOfTerms(t, month, state, rule, own, checked), values: own.values }
+    if (dueMemo.size >= DUE_MEMO_LIMIT) dueMemo.clear()
+    dueMemo.set(key, known)
+  }
+  replayLawValues(log, known.values)
+  return withAsOf(known.due, asOf)
+}
+type DueOfMonth = Omit<MonthDue, 'arrears'>
+const dueMemo = new Map<string, { due: DueOfMonth; values: readonly AppliedValue[] }>()
+// Je Land, Monat und Art der Regel eine Handvoll Einträge; die Grenze hält nur einen Lauf über Jahrhunderte im Zaum.
+const DUE_MEMO_LIMIT = 100_000
+const withAsOf = (due: DueOfMonth, asOf: string): MonthDue => ({ ...due, arrears: asOf >= due.arrearsFrom })
+
+function dueOfTerms(t: RentDueTerms, month: string, state: FederalState | null, rule: RentDueRule, log: LawLog, checked: (date: string) => boolean): DueOfMonth {
+  const safe = safeWith(t, month, rule)
+  if (Number(month.slice(0, 4)) < FIRST_YEAR) return { dueOn: null, creditExpectedBy: null, arrearsFrom: safe }
+  const dueOn = dueOnWith(t, month, state, log, rule)
+  const expected = creditExpectedBy(dueOn, { log })
   let all = true
   for (let d = sectionStart(t, month); all && d <= expected; d = addDays(d, 1)) all = checked(d)
   const from = all ? dayAfter(expected) : safe
-  return { dueOn, creditExpectedBy: expected, arrearsFrom: from, arrears: asOf >= from }
+  return { dueOn, creditExpectedBy: expected, arrearsFrom: from }
 }
 
 // Ab diesem Tag zählt die Miete des Monats als Rückstand.

@@ -215,6 +215,20 @@ function record<T extends LawValue>(log: LawLog, param: LawParam<T>, version: Ve
   })
 }
 
+// Trägt Einträge, die eine Rechnung in ein eigenes Protokoll geschrieben hat, in `log` ein, als hätte sie dorthin
+// geschrieben (#1084, gemerkte Fälligkeit in shared/rentDue.ts): dieselbe Fassung einmal, ein gerechneter Eintrag nimmt
+// einem nur geprüften das Kennzeichen, neue Einträge in ihrer Reihenfolge, je als eigene Kopie.
+export function replayLawValues(log: LawLog, values: readonly AppliedValue[]): void {
+  for (const value of values) {
+    const seen = log.values.find((a) => a.id === value.id && a.validFrom === value.validFrom)
+    if (seen) {
+      if (value.checkOnly !== true && seen.checkOnly === true) seen.checkOnly = false
+      continue
+    }
+    log.values.push({ ...value })
+  }
+}
+
 export type OverlapAnswer<T extends LawValue> = { coverage: Coverage; value: T; validFrom?: string; validTo?: string }
 
 // Ein Teil eines Zeitraums mit der Fassung, die darin gilt, und seinem Gewicht am Ganzen (Summe 1).

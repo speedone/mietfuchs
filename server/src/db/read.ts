@@ -18,7 +18,7 @@
 // die Abfrage bedient, kann es anders kommen.
 
 import { isSpreadYears } from '../../../shared/spread.ts'
-import { and, asc, eq, getTableColumns, inArray, ne, sql, type SQL } from 'drizzle-orm'
+import { and, asc, Column, eq, getTableColumns, inArray, is, ne, sql, type SQL, type SQLWrapper } from 'drizzle-orm'
 import type { LandlordVatStep, PrepaymentInvoicedStep, TenancyVatStep, VatByRate, VatConfirmation, AiConsent, AiSettings, AiSlot, Co2Refund, Co2Statement, CostItem, DegreeDayValue, DepositEntry, FrozenFuelCarry, FuelDelivery, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InstallmentPlan, InterimGap, StoredTenantClaim, LawOverride, Meter, MeterRest, MeterRestTarget, MonthlyInfoRow, ParkingMode, Payment, PeriodKey, Property, Reading, RentEntry, Settings, Tenancy, Unit } from '../../../shared/types.ts'
 import { readLawOverrides } from './lawOverrides.ts'
 import { readInstallmentPlans } from './installments.ts'
@@ -28,11 +28,14 @@ import { asBrowserId } from '../browser.ts'
 import { periodKey } from '../../../shared/period.ts'
 import { migrateAi, type MigratedSettings } from '../ai/settings.ts'
 import { DEFAULT_SETTINGS } from '../defaults.ts'
-import { frozenSettlementOf, type FrozenItemSelfUse, type SnapshotEquipment, type SnapshotSource } from '../snapshot.ts'
+import { frozenSettlementOf, type FrozenCarry, type FrozenItemSelfUse, type SnapshotEquipment, type SnapshotSource } from '../snapshot.ts'
 import { isDeviceKeyKind } from '../../../shared/deviceKey.ts'
 import { isEquipmentKind } from '../../../shared/equipment.ts'
-import { deepFreeze, stockChangedRowsOf, stockCountsOf, stockRowLogSeqOf, stockStateOf } from './stockCache.ts'
+import { standExtract, UNOPENED } from './standText.ts'
+import { deepFreeze, freezeTree, markFrozenThrough, stockChangedRowsOf, stockCountsOf, stockRowLogSeqOf, stockStateOf } from './stockCache.ts'
 import { listeningToSql, type Executor } from './client.ts'
+import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
+import { FROZEN_FORMAT, FROZEN_FORMAT_FIELD, FROZEN_VERSION_FIELD } from '../frozenStand.ts'
 import {
   aiSlots, baseRents, closedHeatingSettlements, co2Refunds, co2Statements, co2TenantReliefs, degreeDayValues, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, heatingPeriods, closedSettlements, costItemAmounts, costItemCaretaker, costItemSmallRepair, tenancySmallRepair, costItemContract, costItemCommercialShare, costItemDevice, costItemKeyAgreed, equipment, costItemMeterRest, costItemMeterRestBehind, costItemMeterRestSubs, costItemMeterRestUnits, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, depositEntries, unitLocalRents, unitNoConnection, unitKindChanges, unitUsageChanges, meters, payments,
   flatRates, tenancyDirectCharges, tenancyParking, parkingRents, tenancyCaretakerTasks, tenancyCaretakerFees, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingPrepaymentOverrides, heatingPrepayments, heatingSelfSpans, heatingSeparateSpans, heatingServiceValues, periodChanges, personHistory, prepaymentOverrides, prepayments, properties, readings, settings, tenancies, units,
@@ -139,6 +142,28 @@ const INSERTION_ORDER = sql`rowid`
 // Die rowid als Spalte einer Abfrage (#1079): Die großen Sammlungen merken sich, welche Zeile welcher Eintrag ist.
 const ROWID = sql<number>`rowid`.mapWith(Number)
 type Rowed<T> = { rowid: number; value: T }
+
+// Die Zeilen einer Abfrage ohne die Abbildung von Drizzle je Zeile (#1084): Sie fragt je Zeile und Spalte nach der Art
+// des Feldes und kostete bei Ablesungen und Zahlungen des Messbestands `xl` (250.000 Zeilen) beim ersten Lesen rund
+// 0,3 s. Hier wird je Spalte einmal entschieden; eine Spalte wandelt ihren Wert wie in Drizzle (`mapFromDriverValue`,
+// etwa 0/1 zu `false`/`true`), `null` bleibt `null`, ein anderes Feld (die rowid) bleibt, wie SQLite es liefert. `T` ist
+// der Typ, den `db.select(fields)` hätte; dass die Zeilen ihn haben, prüft stock-zeilen-ohne-drizzle.test.ts.
+async function plainRows<T>(db: Executor, query: SQLWrapper, fields: Record<string, unknown>): Promise<T[]> {
+  const decoders = Object.entries(fields).map(([key, field]) => [key, is(field, Column) ? (v: unknown) => field.mapFromDriverValue(v) : (v: unknown) => v] as const)
+  const rows: unknown[] = await db.all(query.getSQL())
+  return rows.map((row) => {
+    const values = Array.isArray(row) ? row : []
+    const out: Record<string, unknown> = {}
+    for (let i = 0; i < decoders.length; i++) {
+      const decoder = decoders[i]
+      if (decoder === undefined) continue
+      const value: unknown = values[i]
+      out[decoder[0]] = value === null || value === undefined ? null : decoder[1](value)
+    }
+    // Die Felder sind die der Abfrage, in ihrer Reihenfolge; ihren Typ beschreibt der Aufrufer (siehe oben).
+    return out as T
+  })
+}
 
 // ---------- Je Sammlung ein Leser ----------
 //
@@ -706,7 +731,8 @@ export async function readReadings(db: Executor): Promise<Reading[]> {
 
 // Die Ablesungen mit ihrer rowid, auf Wunsch nur die genannten Zeilen (#1079, Nachlesen im Bestand).
 async function readReadingRows(db: Executor, rowids: readonly number[] | null): Promise<Rowed<Reading>[]> {
-  const rows = await db.select({ ...getTableColumns(readings), rowid: ROWID }).from(readings).where(rowids === null ? undefined : inArray(ROWID, [...rowids])).orderBy(INSERTION_ORDER)
+  const fields = { ...getTableColumns(readings), rowid: ROWID }
+  const rows = await plainRows<typeof readings.$inferSelect & { rowid: number }>(db, db.select(fields).from(readings).where(rowids === null ? undefined : inArray(ROWID, [...rowids])).orderBy(INSERTION_ORDER), fields)
   return rows.map((r) => ({ rowid: r.rowid, value: readingOf(r) }))
 }
 
@@ -768,8 +794,9 @@ async function readClaimPayments(db: Executor): Promise<Payment[]> {
 
 // Dieselben mit ihrer rowid, auf Wunsch nur die genannten Zeilen (#1079).
 async function readPaymentRows(db: Executor, kind: SQL, rowids: readonly number[] | null): Promise<Rowed<Payment>[]> {
-  const rows = await db.select({ ...getTableColumns(payments), rowid: ROWID }).from(payments)
-    .where(rowids === null ? kind : and(kind, inArray(ROWID, [...rowids]))).orderBy(INSERTION_ORDER)
+  const fields = { ...getTableColumns(payments), rowid: ROWID }
+  const rows = await plainRows<typeof payments.$inferSelect & { rowid: number }>(db, db.select(fields).from(payments)
+    .where(rowids === null ? kind : and(kind, inArray(ROWID, [...rowids]))).orderBy(INSERTION_ORDER), fields)
   const values = paymentsOf(rows)
   return rows.map((r, i) => ({ rowid: r.rowid, value: values[i] as Payment }))
 }
@@ -794,19 +821,11 @@ function paymentsOf(rows: (typeof payments.$inferSelect)[]): Payment[] {
 }
 
 export async function readClosedSettlements(db: Executor): Promise<StoredClosedSettlement[]> {
-  const rows = await db.select().from(closedSettlements).orderBy(INSERTION_ORDER)
-  return rows.map((c) => ({
-    id: c.id,
-    propertyId: c.propertyId,
-    period: c.period,
-    closedAt: c.closedAt,
-    sentAt: c.sentAt,
-    // Derselbe Auszug wie auf dem Weg über die Datei (snapshot.ts). Zwei Leser desselben
-    // Archivstücks, die sich bei krummem Inhalt uneinig sind, wären genau die Sorte Unterschied,
-    // die beim Umstieg als „Abrechnung weicht ab“ auffällt und die dann niemand erklären kann.
-    ...frozenSettlementOf(c.settlement),
-    settlement: c.settlement,
-  }))
+  const rows = await db.select({ ...getTableColumns(closedSettlements), settlement: SETTLEMENT_TEXT(closedSettlements.settlement) }).from(closedSettlements).orderBy(INSERTION_ORDER)
+  // Derselbe Auszug wie auf dem Weg über die Datei (snapshot.ts). Zwei Leser desselben
+  // Archivstücks, die sich bei krummem Inhalt uneinig sind, wären genau die Sorte Unterschied,
+  // die beim Umstieg als „Abrechnung weicht ab“ auffällt und die dann niemand erklären kann.
+  return rows.map((c) => withFrozenStand({ id: c.id, propertyId: c.propertyId, period: c.period, closedAt: c.closedAt, sentAt: c.sentAt }, c.settlement))
 }
 
 // Die abgeschlossenen Heizkostenabrechnungen nach Weg d (Heizung PR 5), mit demselben Auszug aus dem
@@ -814,17 +833,71 @@ export async function readClosedSettlements(db: Executor): Promise<StoredClosedS
 export type StoredClosedHeatingSettlement = Omit<StoredClosedSettlement, 'propertyId'> & { plantId: string }
 
 export async function readClosedHeatingSettlements(db: Executor): Promise<StoredClosedHeatingSettlement[]> {
-  const rows = await db.select().from(closedHeatingSettlements).orderBy(INSERTION_ORDER)
-  return rows.map((c) => ({
-    id: c.id,
-    plantId: c.plantId,
-    period: c.period,
-    closedAt: c.closedAt,
-    sentAt: c.sentAt,
-    ...frozenSettlementOf(c.settlement),
-    settlement: c.settlement,
-  }))
+  const rows = await db.select({ ...getTableColumns(closedHeatingSettlements), settlement: SETTLEMENT_TEXT(closedHeatingSettlements.settlement) }).from(closedHeatingSettlements).orderBy(INSERTION_ORDER)
+  return rows.map((c) => withFrozenStand({ id: c.id, plantId: c.plantId, period: c.period, closedAt: c.closedAt, sentAt: c.sentAt }, c.settlement))
 }
+
+// Der eingefrorene Stand als Text, wie er in der Spalte steht (#1084): Drizzle entpackte ihn sonst beim Lesen.
+const SETTLEMENT_TEXT = (column: SQLiteColumn) => sql<string>`${column}`
+
+// Ein Abschluss mit seinem Stand und dem Auszug daraus (`frozenSettlementOf`), **entpackt erst beim ersten Zugriff**
+// (#1084): Auf dem Messbestand `xl` sind es 450 Stände mit zusammen gut 110 MB JSON, und sie beim ersten Lesen des
+// Bestands alle zu entpacken und einzufrieren kostete rund 2 s, auch für eine Seite, die nur ein Objekt braucht. Der
+// Eintrag hat dieselben Felder in derselben Reihenfolge wie vorher, ist eingefroren, und der Stand darin tief.
+//
+// Aufgeschoben wird nur, wenn das Ende des Textes das Format als bekannt ausweist (`knownFormatAtEnd`); sonst wird
+// sofort entpackt, und ein Stand aus einer neueren Version wirft wie bisher schon beim Lesen (`openFrozen`).
+function withFrozenStand<T extends object>(fields: T, text: string): T & FrozenCarry & { settlement: unknown } {
+  if (!knownFormatAtEnd(text)) {
+    const settlement: unknown = JSON.parse(text)
+    return { ...fields, ...frozenSettlementOf(settlement), settlement }
+  }
+  // Der Auszug (`frozenSettlementOf`) ist klein und wird je Zeitraum gelesen; für ihn wird der Stand entpackt, aber nicht
+  // behalten, solange niemand den ganzen Stand verlangt (#1084).
+  const entry: object = { ...fields }
+  UNOPENED.set(entry, { text })
+  for (const key of CARRY_KEYS) Object.defineProperty(entry, key, { enumerable: true, get: () => Reflect.get(carryOf(entry), key) })
+  Object.defineProperty(entry, 'settlement', { enumerable: true, get: openingGetter(entry) })
+  // Die Felder liest der Übersetzer aus den Zugriffen oben; der Eintrag hat genau sie.
+  return markFrozenThrough(entry) as T & FrozenCarry & { settlement: unknown }
+}
+// Der Text steht nur in `UNOPENED` (der Getter fasst ihn nicht selbst): Nach dem ersten erfolgreichen Entpacken hält der
+// Eintrag den Stand, und der Text wird freigegeben (Integrationsdurchsicht #1084, auf `xl` sonst gut 110 MB zusätzlich).
+// Scheitert das Entpacken, bleibt er, und jeder weitere Zugriff meldet den Fehler wie der erste.
+function openingGetter(entry: object): () => unknown {
+  let opened: { settlement: unknown } | null = null
+  return () => {
+    if (opened !== null) return opened.settlement
+    const lazy = UNOPENED.get(entry)
+    if (lazy === undefined) throw new Error('Der Stand des Abschlusses liegt nicht mehr als Text vor.')
+    opened = { settlement: freezeTree(JSON.parse(lazy.text)) }
+    UNOPENED.delete(entry)
+    return opened.settlement
+  }
+}
+const CARRY_KEYS: readonly string[] = Object.keys(frozenSettlementOf(null))
+// Der Auszug für den Übertrag ist einer der Auszüge aus standText.ts: Mit den übrigen aus einem Entpacken gezogen und in
+// Pausen vorab (`warmExtracts`), statt je Abschluss ein zweites Mal entpackt zu werden (#1084).
+const carryOf = standExtract((stand): FrozenCarry => deepFreeze(frozenSettlementOf(stand)))
+
+// Wer von frisch gelesenen Abschlüssen erfahren will (#1084): der Server, der daraus in Pausen die angerechneten
+// Auszüge vorab zieht (`warmExtracts`, standText.ts). Ohne Hörer (Tests, Skripte) geschieht nichts.
+let closedListener: ((entries: readonly object[]) => void) | null = null
+export function onFreshClosed(listener: ((entries: readonly object[]) => void) | null): void {
+  closedListener = listener
+}
+
+// Ob der Text eines Stands mit einer Kennung des Formats endet, die dieser Server kennt. `stampFrozen` setzt Format und
+// Version zuletzt, und das letzte `}` schließt das äußere Objekt; was unmittelbar davor steht, gehört also zu ihm (und
+// gilt bei doppelten Namen, wie in `JSON.parse`). Passt das Ende nicht (ältere Stände ohne Kennung, ein von Hand oder von
+// SQLite umgeschriebener Text), entscheidet das Entpacken wie bisher.
+function knownFormatAtEnd(text: string): boolean {
+  const match = KNOWN_FORMAT_END.exec(text.slice(-200))
+  if (match === null) return false
+  const format = Number(match[1])
+  return Number.isSafeInteger(format) && format >= 1 && format <= FROZEN_FORMAT
+}
+const KNOWN_FORMAT_END = new RegExp(`[,{]"${FROZEN_FORMAT_FIELD}":([1-9][0-9]{0,5}),"${FROZEN_VERSION_FIELD}":"(?:[^"\\\\]|\\\\.)*"\\}$`)
 
 // Monatliche Verbrauchsinformation (Heizung PR 22): Vergleichswert und Tag der Mitteilung je Anlage und
 // Monat, in der Reihenfolge des Anlegens.
@@ -895,7 +968,7 @@ export async function readStock(db: Executor): Promise<Stock> {
       }
       const { result, statements } = await listeningToSql(db, () => rowReader.read(db, null))
       parts.set(name, {
-        value: Object.freeze(result.map((r) => deepFreeze(r.value))),
+        value: Object.freeze(result.map((r) => freezeTree(r.value))),
         tables: statements === null ? null : tablesIn(statements, counts),
         rows: { rowids: result.map((r) => r.rowid), seq },
       })
@@ -906,6 +979,7 @@ export async function readStock(db: Executor): Promise<Stock> {
   }
   const stock = !changed && reusable !== null ? reusable.stock : Object.freeze(stockOf(parts))
   keptStocks.set(db, { key: state.key, foreign: state.foreign, counts, stock, parts })
+  if (closedListener !== null && stock !== reusable?.stock) closedListener([...stock.closedSettlements, ...stock.closedHeatingSettlements])
   return stock
 }
 

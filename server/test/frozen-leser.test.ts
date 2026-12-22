@@ -244,7 +244,9 @@ test('Kein Zugriff auf einen gespeicherten Stand geht an openFrozen vorbei (#759
     ['db/repository.ts', 'typeof closedSettlements.settlement | typeof closedHeatingSettlements.settlement', 'guardMoveSettlements sucht nur eine Kennung als Text (LIKE), liest keinen Wert'],
     ['db/repository.ts', 'names(closedSettlements.settlement)', 'guardMoveSettlements sucht nur eine Kennung als Text (LIKE)'],
     ['db/repository.ts', 'names(closedHeatingSettlements.settlement)', 'guardMoveSettlements sucht nur eine Kennung als Text (LIKE)'],
-    ['db/read.ts', 'settlement: c.settlement', 'der Bestand reicht den Stand roh an die Leser weiter; den Auszug nimmt frozenSettlementOf'],
+    ['db/read.ts', 'SETTLEMENT_TEXT(closedSettlements.settlement)', 'der Bestand liest den Stand als Text, damit er ihn erst bei Bedarf öffnet (#1084)'],
+    ['db/read.ts', 'SETTLEMENT_TEXT(closedHeatingSettlements.settlement)', 'wie oben, für die Heizkostenabrechnungen'],
+    ['db/read.ts', 'c.closedAt, sentAt: c.sentAt }, c.settlement))', 'withFrozenStand reicht den Stand roh an die Leser weiter; den Auszug nimmt frozenSettlementOf'],
     ['legacy/read.ts', 'settlement: c.settlement', 'wie db/read.ts, für den Umstieg aus der db.json'],
     ['legacy/write.ts', 'settlement: c.settlement', 'der eingefrorene Eingang schreibt Stände aus der db.json (Format 0)'],
     ['legacy/schema.ts', 'json_valid(${t.settlement})', 'Bedingung des eingefrorenen Schemas'],
@@ -256,6 +258,8 @@ test('Kein Zugriff auf einen gespeicherten Stand geht an openFrozen vorbei (#759
     ['db/journal.ts', "closed_settlement_history: ['settlement']", 'wie oben'],
     ['db/journal.ts', "closed_heating_settlements: ['settlement']", 'wie oben'],
     ['db/journal.ts', "closed_heating_settlement_history: ['settlement']", 'wie oben'],
+    ['db/read.ts', 'return opened.settlement', 'der beim ersten Zugriff entpackte Stand (#1084), gelesen von den Lesern über openFrozen'],
+    ['db/standText.ts', "Reflect.get(entry, 'settlement')", 'der ganze Stand für die Auszüge (#1084), die ihn über openFrozen lesen'],
   ]
   const files = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name)) : e.name.endsWith('.ts') ? [path.join(dir, e.name)] : []))
   const used = new Set<number>()

@@ -28,6 +28,7 @@ import { laterPrepayments } from './laterPrepayments.ts'
 import { claimTargetOf } from '../../shared/claims.ts'
 import { narrowToProperty, snapshotFor } from './snapshot.ts'
 import { onStock } from './stockMemo.ts'
+import { UNOPENED } from './db/standText.ts'
 import { openBaseRentReader } from './letterOffset.ts'
 import { rentIncreaseOverviewRows } from './rentIncreaseOverview.ts'
 
@@ -109,9 +110,27 @@ export function sameValue(a: unknown, b: unknown): boolean {
   const keysA = Object.keys(a)
   const keysB = Object.keys(b)
   if (keysA.length !== keysB.length) return false
+  if (bothUnopened(a, b)) return sameUnopened(a, b, keysA, keysB)
   for (let i = 0; i < keysA.length; i++) {
     const key = keysA[i]
     if (key === undefined || key !== keysB[i] || !sameValue(Reflect.get(a, key), Reflect.get(b, key))) return false
+  }
+  return true
+}
+// Zwei Abschlüsse, deren Stand noch Text ist (db/read.ts, `withFrozenStand`): Was die Getter liefern (Stand und Übertrag),
+// folgt allein aus dem Text, also genügen der Text und die übrigen Felder. Über die Getter verglichen öffnete jedes neue
+// Lesen der Abschlüsse (Schließen, Wiederöffnen) alle Stände (Integrationsdurchsicht #1084). Ungleicher Text heißt
+// ungleich, auch bei gleichem Inhalt; das kostet nur einen neu gebauten Ausschnitt.
+const bothUnopened = (a: object, b: object): boolean => UNOPENED.has(a) && UNOPENED.has(b)
+function sameUnopened(a: object, b: object, keysA: string[], keysB: string[]): boolean {
+  if (UNOPENED.get(a)?.text !== UNOPENED.get(b)?.text) return false
+  for (let i = 0; i < keysA.length; i++) {
+    const key = keysA[i]
+    if (key === undefined || key !== keysB[i]) return false
+    const own = Object.getOwnPropertyDescriptor(a, key)
+    const other = Object.getOwnPropertyDescriptor(b, key)
+    if (own === undefined || other === undefined || ('get' in own) !== ('get' in other)) return false
+    if ('value' in own && !sameValue(own.value, other.value)) return false
   }
   return true
 }
