@@ -174,3 +174,9 @@ it('limitationText: künftiges Mietende ist nur der voraussichtliche Beginn', ()
   const l = { rule: 'return' as const, returnFrom: '2027-02-28', returnBasis: 'end' as const, returnUntil: '2027-08-28', regularUntil: null }
   expect(limitationText(l, '2026-12-22')?.text).toBe('Verjährt voraussichtlich mit Ablauf des 28.08.2027: sechs Monate nach dem Mietende am 28.02.2027, wenn die Wohnung dann zurückgegeben wird (§ 548 Abs. 1 BGB). Ist die Wohnung an einem anderen Tag zurückgegeben worden, tragen Sie ihn am Mietverhältnis ein.')
 })
+
+it('#1036: eine Forderung in Raten nennt ihre Vereinbarung und den überfälligen Teil', () => {
+  expect(plain(claimRowView(claim({ installmentPlanId: 'ip', installmentOverdueCents: 2000 })).installment ?? '')).toBe('In Raten vereinbart, überfällig: 20,00 €.')
+  expect(claimRowView(claim()).installment).toBeUndefined()
+  expect(claimRowView(claim({ installmentPlanId: 'ip', installmentOverdueCents: 0, openCents: 0 })).installment).toBeUndefined()
+})

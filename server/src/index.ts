@@ -170,7 +170,7 @@ import { allDocuments, attachGeneratedFile, DocumentError, fileGenerated, type D
 import { contentDisposition, DOCUMENT_MAX_BYTES, DOCUMENT_SCRIPT_REFUSAL, documentFileName, documentFilesOnDisk, documentPath, documentResponseType, documentsDir, isDocumentFileName, refusesDocumentType } from './documents.ts'
 import { mergeTenantClaim, NO_TENANT_CLAIM, readStoredTenantClaims, removeTenantClaim, TenantClaimError, writeTenantClaim } from './db/tenantClaims.ts'
 import { InstallmentError, mergeInstallmentPlan, NO_INSTALLMENT_PLAN, readInstallmentPlans, removeInstallmentPlan, writeInstallmentPlan } from './db/installments.ts'
-import { planViews, rateProposalOf, withInstallments } from './installments.ts'
+import { planViews, rateProposalOf, withClaimInstallments, withInstallments } from './installments.ts'
 import { createDepositEntry, DepositError, depositStatements, listDepositEntries, type OpenClaimInfo, moveToDeposit, removeDepositEntry, updateDepositEntry, withoutBoundDeposits } from './db/deposits.ts'
 import { heatingPeriodViews, removeCo2Statement, saveCo2Statement, saveDhwTemperature, saveHotWater } from './db/co2.ts'
 import { saveServiceValues } from './db/serviceValues.ts'
@@ -5042,14 +5042,16 @@ const claimsViewOf = (stock: Stock, property: string, asOf: string): SettlementC
 // ---------- Ratenvereinbarung (#988) ----------
 // Je Mietverhältnis eine Stundung über eine Nachzahlung oder einen Mietrückstand (db/installments.ts prüft, installments.ts
 // rechnet den Stand). Gelistet je Objekt, Stand heute.
-type InstallmentContext = { stock: Stock; property: string; asOf: string; snapshot: Snapshot; claims: SettlementClaims; plans: InstallmentPlan[] }
+type InstallmentContext = { stock: Stock; property: string; asOf: string; snapshot: Snapshot; claims: SettlementClaims; tenantClaims: readonly TenantClaimView[]; plans: InstallmentPlan[] }
 async function installmentContextOf(db: Database, req: Request, asOf: string = today()): Promise<InstallmentContext> {
   return installmentContextFor(await readStock(db), await propertyOf(db, req), asOf)
 }
 function installmentContextFor(stock: Stock, property: string, asOf: string): InstallmentContext {
   const snapshot = snapshotFor(stock, property, calendarYearPeriod(Number(asOf.slice(0, 4))))
   const ids = new Set(snapshot.tenancies.map((t) => t.id))
-  return { stock, property, asOf, snapshot, claims: claimsViewOf(stock, property, asOf), plans: (stock.installmentPlans ?? []).filter((p) => ids.has(p.tenancyId)) }
+  // #1036: die sonstigen Forderungen, dieselbe gemerkte Ansicht wie GET /api/tenant-claims.
+  const tenantClaims = onStock(stock, `tenantClaims:${property}`, () => tenantClaimsView(stock, property)).claims
+  return { stock, property, asOf, snapshot, claims: claimsViewOf(stock, property, asOf), tenantClaims, plans: (stock.installmentPlans ?? []).filter((p) => ids.has(p.tenancyId)) }
 }
 function installmentViewsFor(ctx: InstallmentContext): InstallmentPlanView[] {
   const ledger = ledgerInputFor(ctx.stock, ctx.property, Number(ctx.asOf.slice(0, 4)), ctx.asOf)
@@ -5057,6 +5059,7 @@ function installmentViewsFor(ctx: InstallmentContext): InstallmentPlanView[] {
   return planViews(ctx.plans, {
     today: ctx.asOf,
     claims: ctx.claims.claims,
+    tenantClaims: ctx.tenantClaims,
     slicesOf: (id) => rentSlicesOf(ctx.snapshot, id),
     openOf: (id) => {
       let m = openCache.get(id)
@@ -5070,7 +5073,8 @@ function installmentViewsFor(ctx: InstallmentContext): InstallmentPlanView[] {
   })
 }
 // Was sich für ein Mietverhältnis vereinbaren lässt: offene Nachzahlungen ohne Vereinbarung, Monate mit mahnfähigem
-// Rückstand heute, die in keiner Vereinbarung stehen (dieselbe Zahl wie die Zahlungserinnerung, `rentStatement`).
+// Rückstand heute, die in keiner Vereinbarung stehen (dieselbe Zahl wie die Zahlungserinnerung, `rentStatement`), und
+// seit #1036 offene sonstige Forderungen ohne Vereinbarung (nicht abgelöst).
 async function installmentOptionsOf(db: Database, req: Request, tenancyId: string, exceptId: string | null): Promise<InstallmentOptions> {
   const ctx = await installmentContextOf(db, req)
   if (!ctx.snapshot.tenancies.some((t) => t.id === tenancyId)) throw new RouteProblem(404, 'Dieses Mietverhältnis gibt es in diesem Objekt nicht (mehr). Bitte laden Sie die Seite neu.')
@@ -5080,9 +5084,12 @@ async function installmentOptionsOf(db: Database, req: Request, tenancyId: strin
   const taken = new Set(own.flatMap((p) => (p.months ?? []).map((m) => m.month)))
   return {
     settlements: ctx.claims.claims
-      .filter((c) => c.tenancyId === tenancyId && c.openCents > 0 && !own.some((p) => p.designation === c.designation))
+      .filter((c) => c.tenancyId === tenancyId && c.openCents > 0 && !own.some((p) => p.subject === 'settlement' && p.designation === c.designation))
       .map((c) => ({ designation: c.designation, label: c.label, openCents: c.openCents })),
     months: (statement?.open ?? []).filter((m) => m.openCents > 0 && !taken.has(m.month)).map((m) => ({ month: m.month, cents: m.openCents })),
+    claims: ctx.tenantClaims
+      .filter((c) => c.tenancyId === tenancyId && c.openCents > 0 && !c.superseded && !own.some((p) => p.subject === 'claim' && p.designation === c.designation))
+      .map((c) => ({ designation: c.designation, label: c.label, openCents: c.openCents })),
   }
 }
 app.get('/api/installment-plans', async (req, res) => {
@@ -5140,7 +5147,11 @@ app.post('/api/installment-plans', async (req, res) => {
     await requireReferenceInProperty(db, req, 'tenancies', body.tenancyId)
     const tenancyId = typeof body.tenancyId === 'string' ? body.tenancyId : ''
     const options = await installmentOptionsOf(db, req, tenancyId, null)
-    const limits = { settlements: new Map(options.settlements.map((x) => [x.designation, x.openCents])), months: new Map(options.months.map((x) => [x.month, x.cents])) }
+    const limits = {
+      settlements: new Map(options.settlements.map((x) => [x.designation, x.openCents])),
+      months: new Map(options.months.map((x) => [x.month, x.cents])),
+      claims: new Map(options.claims.map((x) => [x.designation, x.openCents])),
+    }
     const plan = mergeInstallmentPlan(null, newId(), body, await readInstallmentPlans(db), limits, today())
     await writeInstallmentPlan(db, plan, true)
     return plan
@@ -5378,7 +5389,9 @@ app.get('/api/tenant-claims', async (req, res) => {
   res.json(await readData(async (db) => {
     const propertyId = await propertyOf(db, req)
     const stock = await readStock(db)
-    return onStock(stock, `tenantClaims:${propertyId}`, () => tenantClaimsView(stock, propertyId))
+    const view = onStock(stock, `tenantClaims:${propertyId}`, () => tenantClaimsView(stock, propertyId))
+    // #1036: Forderungen in Raten tragen ihre Vereinbarung und den überfälligen Teil (Stand heute, nicht gemerkt).
+    return { ...view, claims: withClaimInstallments(view.claims, stock.installmentPlans ?? [], today()) }
   }))
 })
 // Gespeicherte Forderungen (#900): Schaden, Schlüssel, Mietrückstand aus einem anderen Programm, Sonstiges. Prüfungen in

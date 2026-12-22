@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, errorText, fmtDate, fmtEuro } from '../api'
 import {
   ACCELERATION_HINT, ACCELERATION_LABEL, ARREARS_HINT, CAPPED_TEXT, NOTHING_TO_AGREE, RATE_STATE_LABELS, SUBJECT_LABELS, differenceText, installmentBody,
-  installmentFormOf, lapsedText, newInstallmentForm, planSummary, rateStateTone, removeQuestion, suggestRates, targetCents, withDesignation,
+  installmentFormOf, lapsedText, newInstallmentForm, planSummary, rateStateTone, removeQuestion, suggestRates, targetCents, withDesignation, withSubject,
   type InstallmentField, type InstallmentFormState,
 } from '../installmentForm'
 import { installmentLetterView } from '../installmentLetter'
@@ -173,7 +173,7 @@ export default function InstallmentDrawer({ tenancy, unit, units = [], property 
         <LoadGate state={loaded.state} retry={loaded.retry} what="die Ratenvereinbarungen">
           <div className="stack">
             {data && mode.kind === 'list' && (
-              <PlanList plans={data.plans} canCreate={data.options.settlements.length > 0 || data.options.months.length > 0}
+              <PlanList plans={data.plans} canCreate={data.options.settlements.length > 0 || data.options.months.length > 0 || data.options.claims.length > 0}
                 onNew={openNew} onEdit={openEdit} onPrint={setPrinting} today={today} onPay={onPayRate} propertyId={propertyId} />
             )}
             {data && form && mode.kind !== 'list' && (
@@ -301,14 +301,20 @@ export function PlanForm({ form, setForm, options, plan, errors, onSuggest }: {
             {errors.field('subject').error && <FieldMessage error={errors.field('subject').error ?? ''} />}
             {options.settlements.length > 0 && (
               <label className="checkline">
-                <input type="radio" name="installment-subject" checked={form.subject === 'settlement'} onChange={() => setForm({ ...form, subject: 'settlement' })} />{' '}
+                <input type="radio" name="installment-subject" checked={form.subject === 'settlement'} onChange={() => setForm(withSubject(form, options, 'settlement'))} />{' '}
                 {SUBJECT_LABELS.settlement}
               </label>
             )}
             {options.months.length > 0 && (
               <label className="checkline">
-                <input type="radio" name="installment-subject" checked={form.subject === 'arrears'} onChange={() => setForm({ ...form, subject: 'arrears' })} />{' '}
+                <input type="radio" name="installment-subject" checked={form.subject === 'arrears'} onChange={() => setForm(withSubject(form, options, 'arrears'))} />{' '}
                 {SUBJECT_LABELS.arrears}
+              </label>
+            )}
+            {options.claims.length > 0 && (
+              <label className="checkline">
+                <input type="radio" name="installment-subject" checked={form.subject === 'claim'} onChange={() => setForm(withSubject(form, options, 'claim'))} />{' '}
+                {SUBJECT_LABELS.claim}
               </label>
             )}
           </fieldset>
@@ -318,6 +324,19 @@ export function PlanForm({ form, setForm, options, plan, errors, onSuggest }: {
                 <select value={form.designation} onChange={(e) => setForm(withDesignation(form, options, e.target.value))}>
                   {options.settlements.every((s) => s.designation !== form.designation) && <option value={form.designation}>Bitte wählen</option>}
                   {options.settlements.map((s) => <option key={s.designation} value={s.designation}>{`${s.label} (offen ${fmtEuro(s.openCents)})`}</option>)}
+                </select>
+              </Field>
+              <Field label="Betrag €" required width="s" hint="Vorgabe ist der offene Rest" {...errors.field('amount')}>
+                <input value={form.amount} inputMode="decimal" onChange={(e) => setForm({ ...form, amount: e.target.value })} />
+              </Field>
+            </div>
+          )}
+          {form.subject === 'claim' && (
+            <div className="field-grid">
+              <Field label="Forderung" required {...errors.field('designation')}>
+                <select value={form.designation} onChange={(e) => setForm(withDesignation(form, options, e.target.value))}>
+                  {options.claims.every((s) => s.designation !== form.designation) && <option value={form.designation}>Bitte wählen</option>}
+                  {options.claims.map((s) => <option key={s.designation} value={s.designation}>{`${s.label} (offen ${fmtEuro(s.openCents)})`}</option>)}
                 </select>
               </Field>
               <Field label="Betrag €" required width="s" hint="Vorgabe ist der offene Rest" {...errors.field('amount')}>

@@ -657,10 +657,10 @@ const GUIDE_DATA = {
   installments: {
     group: 'year',
     title: 'Ratenzahlung vereinbaren',
-    applies: 'Ein Mieter kann eine Nachzahlung aus einer Abrechnung oder offene Miete nicht auf einmal zahlen, und Sie vereinbaren mit ihm Raten.',
+    applies: 'Ein Mieter kann eine Nachzahlung aus einer Abrechnung, offene Miete oder eine sonstige Forderung (Schaden, Schlüssel) nicht auf einmal zahlen, und Sie vereinbaren mit ihm Raten.',
     steps: [
       { page: 'stammdaten', view: 'mietverhaeltnisse', text: 'Klicken Sie in der Liste der Mietverhältnisse beim Mieter auf „Mehr“ und dann auf „Ratenvereinbarung …“. Das Fenster zeigt die Vereinbarungen dieses Mietverhältnisses; mit „+ Ratenvereinbarung anlegen“ legen Sie eine neue an.' },
-      { page: 'stammdaten', view: 'mietverhaeltnisse', text: 'Wählen Sie unter „Worüber?“ die Nachzahlung aus einer Abrechnung oder den Mietrückstand. Bei der Nachzahlung ist der offene Rest als Betrag vorbelegt, beim Rückstand sind alle offenen Monate angehakt; nehmen Sie heraus, was nicht dazugehört.' },
+      { page: 'stammdaten', view: 'mietverhaeltnisse', text: 'Wählen Sie unter „Worüber?“ die Nachzahlung aus einer Abrechnung, den Mietrückstand oder eine sonstige Forderung. Bei der Nachzahlung und der Forderung ist der offene Rest als Betrag vorbelegt, beim Rückstand sind alle offenen Monate angehakt; nehmen Sie heraus, was nicht dazugehört.' },
       { page: 'stammdaten', view: 'mietverhaeltnisse', text: 'Tragen Sie „Anzahl der Raten“ und „Erste Rate fällig am“ ein und klicken Sie auf „Raten vorschlagen“. Die Raten stehen danach einzeln da und lassen sich in Tag und Betrag ändern; ein Satz darunter sagt, ob sie den Betrag ergeben.' },
       { page: 'stammdaten', view: 'mietverhaeltnisse', text: 'Soll der Ausdruck eine Verfallklausel enthalten, haken Sie „Verfallklausel in den Ausdruck aufnehmen“ an; vorgewählt ist sie nie. Klicken Sie auf „Anlegen“.' },
       { page: 'stammdaten', view: 'mietverhaeltnisse', text: '„Vereinbarung drucken“ druckt die Ratenzahlungsvereinbarung mit Platz für Ihre Unterschrift und die des Mieters. Mit „✎ Bearbeiten“ ändern Sie Tag der Vereinbarung, Raten, Klausel und Notiz; dort steht auch „Löschen …“.' },
@@ -669,6 +669,7 @@ const GUIDE_DATA = {
     result: [
       'Bis zu ihrem Tag ist jede Rate gestundet. Im Mietkonto steht ein gestundeter Monat mit „gestundet (Ratenvereinbarung)“ und zählt nicht als Rückstand; eine Zahlung ohne Angabe tilgt zuerst die fällige Miete.',
       'Das Fenster nennt je Rate, ob sie bezahlt, teilweise bezahlt, offen oder überfällig ist. Eine Nachzahlung in Raten trägt in der Karte „Nachzahlungen und Guthaben aus Abrechnungen“ den überfälligen Betrag; ist keine Rate überfällig, gibt es keine Zahlungserinnerung.',
+      'Eine Forderung in Raten trägt in der Karte „Sonstige Forderungen“ den überfälligen Betrag; „Schreiben drucken …“ fordert nur ihn, und ohne überfällige Rate steht sie dort nicht zur Wahl. „Zahlung erfassen“ an einer Rate legt eine Zahlung der Art „Forderung“ an.',
       'Mit Verfallklausel und überfälliger Rate nennt das Fenster den ganzen offenen Rest, den Sie nach der Klausel verlangen können. Mietfuchs rechnet trotzdem mit den einzelnen Raten weiter.',
       'Jede Rate mit offenem Betrag steht ab 90 Tagen vor ihrem Tag im Cockpit unter „Demnächst fällig“, eine überfällige, bis sie bezahlt ist; „Ratenvereinbarung öffnen“ führt in das Fenster. Im Kalender steht sie an ihrem Tag, ohne Betrag.',
     ],
@@ -679,7 +680,7 @@ const GUIDE_DATA = {
       { text: 'Eine Verfallklausel darf nichts aufschlagen, eine Vertragsstrafe zugunsten des Vermieters ist unwirksam. Wer verspätete Raten ohne Widerspruch annimmt, kann sich womöglich nicht mehr auf die Klausel berufen.', norm: '§ 555 BGB' },
     ],
     gaps: [
-      { text: 'Raten für die Kaution, Zinsen und eine Prüfung der Verjährung bietet Mietfuchs nicht an.' },
+      { text: 'Raten für die Kaution, Zinsen und eine Prüfung der Verjährung bietet Mietfuchs nicht an. Den Tag der Verjährung einer Forderung nennt es auch mit Ratenvereinbarung ohne Hemmung und Neubeginn, also den frühesten.' },
     ],
     terms: ['installmentPlan', 'settlementClaim', 'paymentOrder'],
   },

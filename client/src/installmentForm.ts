@@ -13,7 +13,8 @@ import type { InstallmentMonth, InstallmentOptions, InstallmentPlan, Installment
 export type InstallmentRateRow = { dueOn: string; amount: string }
 export type InstallmentFormState = {
   subject: InstallmentSubject | ''
-  // Nur bei `settlement`: der Schlüssel des Postens und der vereinbarte Betrag (Vorgabe: der offene Rest).
+  // Nur bei `settlement` und `claim` (#1036): der Schlüssel des Postens bzw. der Forderung und der vereinbarte Betrag
+  // (Vorgabe: der offene Rest).
   designation: string
   amount: string
   // Nur bei `arrears`: die gewählten Monate ('JJJJ-MM').
@@ -45,13 +46,19 @@ export const nextFirst = (today: string): string => monthAfter(`${today.slice(0,
 export const SUBJECT_LABELS: Record<InstallmentSubject, string> = {
   settlement: 'Nachzahlung aus einer Abrechnung',
   arrears: 'Mietrückstand',
+  claim: 'Sonstige Forderung (Schaden, Schlüssel …)',
 }
 
-// Neu: Gegenstand vorgewählt, wenn es ihn gibt (Nachzahlung vor Mietrückstand), alle offenen Monate angekreuzt, Tag der
-// Vereinbarung heute, erste Fälligkeit der Erste des Folgemonats. Keine Raten, bis der Vorschlag sie setzt.
+// Die Posten, aus denen ein Betrag gewählt wird: Abrechnungen bzw. sonstige Forderungen (#1036); beim Mietrückstand keine.
+const postsOf = (options: InstallmentOptions, subject: InstallmentSubject | ''): InstallmentOptions['settlements'] =>
+  subject === 'settlement' ? options.settlements : subject === 'claim' ? options.claims : []
+const byPost = (subject: InstallmentSubject | ''): boolean => subject === 'settlement' || subject === 'claim'
+
+// Neu: Gegenstand vorgewählt, wenn es ihn gibt (Nachzahlung vor Mietrückstand vor Forderung), alle offenen Monate
+// angekreuzt, Tag der Vereinbarung heute, erste Fälligkeit der Erste des Folgemonats. Keine Raten, bis der Vorschlag sie setzt.
 export function newInstallmentForm(options: InstallmentOptions, today: string): InstallmentFormState {
-  const first = options.settlements[0]
-  const subject: InstallmentSubject | '' = first ? 'settlement' : options.months.length > 0 ? 'arrears' : ''
+  const subject: InstallmentSubject | '' = options.settlements.length > 0 ? 'settlement' : options.months.length > 0 ? 'arrears' : options.claims.length > 0 ? 'claim' : ''
+  const first = postsOf(options, subject)[0]
   return {
     subject,
     designation: first?.designation ?? '',
@@ -83,10 +90,18 @@ export function installmentFormOf(plan: Pick<InstallmentPlan, 'subject' | 'desig
   }
 }
 
-// Wechsel der Abrechnung: Der Betrag folgt dem offenen Rest der neuen.
+// Wechsel der Abrechnung bzw. Forderung: Der Betrag folgt dem offenen Rest der neuen.
 export function withDesignation(form: InstallmentFormState, options: InstallmentOptions, designation: string): InstallmentFormState {
-  const s = options.settlements.find((x) => x.designation === designation)
+  const s = postsOf(options, form.subject).find((x) => x.designation === designation)
   return { ...form, designation, amount: s ? centsInput(s.openCents) : form.amount }
+}
+
+// Wechsel des Gegenstands (#1036): Abrechnung und Forderung teilen das Feld `designation`; der neue Gegenstand beginnt mit
+// seinem ersten Posten und dessen offenem Rest. Die angekreuzten Monate bleiben.
+export function withSubject(form: InstallmentFormState, options: InstallmentOptions, subject: InstallmentSubject): InstallmentFormState {
+  if (subject === form.subject) return form
+  const first = postsOf(options, subject)[0]
+  return { ...form, subject, designation: first?.designation ?? '', amount: first ? centsInput(first.openCents) : '' }
 }
 
 // Die gewählten Monate mit ihrem offenen Betrag, älteste zuerst.
@@ -96,7 +111,7 @@ export const chosenMonths = (form: Pick<InstallmentFormState, 'months'>, options
 // Der Betrag, den die Raten ergeben müssen; `null`, solange er sich nicht lesen lässt. Beim Bearbeiten der vereinbarte.
 export function targetCents(form: InstallmentFormState, options: InstallmentOptions, plan?: Pick<InstallmentPlan, 'totalCents'> | null): number | null {
   if (plan) return plan.totalCents
-  if (form.subject === 'settlement') {
+  if (byPost(form.subject)) {
     const c = parseEuro(form.amount)
     return c !== null && c > 0 ? c : null
   }
@@ -138,7 +153,7 @@ export function suggestRates(form: InstallmentFormState, target: number | null):
   }
   if (!isDay(form.firstDue)) problems.push({ field: 'firstDue', short: 'Datum fehlt', text: 'Erste Rate fällig am: Geben Sie den Tag ein, an dem die erste Rate fällig ist.' })
   else if (isDay(form.agreedOn) && form.firstDue < form.agreedOn) problems.push({ field: 'firstDue', short: 'Vor der Vereinbarung', text: 'Erste Rate fällig am: Die erste Rate kann nicht vor dem Tag der Vereinbarung fällig sein.' })
-  if (target === null) problems.push({ field: form.subject === 'arrears' ? 'months' : form.subject === 'settlement' ? 'amount' : 'subject', short: 'Betrag fehlt', text: 'Für den Vorschlag fehlt der Betrag: Wählen Sie, worüber die Raten vereinbart werden.' })
+  if (target === null) problems.push({ field: form.subject === 'arrears' ? 'months' : byPost(form.subject) ? 'amount' : 'subject', short: 'Betrag fehlt', text: 'Für den Vorschlag fehlt der Betrag: Wählen Sie, worüber die Raten vereinbart werden.' })
   if (problems.length > 0) return { problems }
   try {
     return { body: equalRates(target ?? 0, count, form.firstDue).map((r) => ({ dueOn: r.dueOn, amount: centsInput(r.cents) })) }
@@ -165,13 +180,14 @@ export function installmentBody(form: InstallmentFormState, i: { tenancyId: stri
   const problems: Problem<InstallmentField>[] = []
   const plan = i.plan ?? null
   if (!plan) {
-    if (form.subject === '') problems.push({ field: 'subject', short: 'Bitte wählen', text: 'Worüber: Wählen Sie die Nachzahlung oder den Mietrückstand.' })
-    if (form.subject === 'settlement') {
-      const open = i.options.settlements.find((s) => s.designation === form.designation)
-      if (!open) problems.push({ field: 'designation', short: 'Bitte wählen', text: 'Abrechnung: Wählen Sie die Abrechnung, deren Nachzahlung in Raten gezahlt wird.' })
+    if (form.subject === '') problems.push({ field: 'subject', short: 'Bitte wählen', text: 'Worüber: Wählen Sie die Nachzahlung, den Mietrückstand oder die Forderung.' })
+    if (byPost(form.subject)) {
+      const claim = form.subject === 'claim'
+      const open = postsOf(i.options, form.subject).find((s) => s.designation === form.designation)
+      if (!open) problems.push({ field: 'designation', short: 'Bitte wählen', text: claim ? 'Forderung: Wählen Sie die Forderung, die in Raten gezahlt wird.' : 'Abrechnung: Wählen Sie die Abrechnung, deren Nachzahlung in Raten gezahlt wird.' })
       const c = parseEuro(form.amount)
       if (c === null || c <= 0) problems.push({ field: 'amount', short: 'Kein Betrag', text: 'Betrag: Geben Sie den Betrag ein, der in Raten gezahlt wird.' })
-      else if (open && c > open.openCents) problems.push({ field: 'amount', short: 'Mehr als offen', text: `Betrag: Offen sind aus dieser Abrechnung ${fmtEuro(open.openCents)}; mehr lässt sich nicht vereinbaren.` })
+      else if (open && c > open.openCents) problems.push({ field: 'amount', short: 'Mehr als offen', text: `Betrag: Offen sind ${claim ? 'aus dieser Forderung' : 'aus dieser Abrechnung'} ${fmtEuro(open.openCents)}; mehr lässt sich nicht vereinbaren.` })
     }
     if (form.subject === 'arrears' && chosenMonths(form, i.options).length === 0) {
       problems.push({ field: 'months', short: 'Kein Monat', text: 'Monate: Kreuzen Sie mindestens einen Monat mit offener Miete an.' })
@@ -202,12 +218,12 @@ export function installmentBody(form: InstallmentFormState, i: { tenancyId: stri
   if (note.length > NOTE_MAX) problems.push({ field: 'note', short: 'Zu lang', text: `Notiz: höchstens ${NOTE_MAX} Zeichen.` })
   if (problems.length > 0) return { problems }
   if (plan) return { body: { agreedOn: form.agreedOn, rates, acceleration: form.acceleration, note } }
-  const subject = form.subject === 'settlement' ? 'settlement' : 'arrears'
+  const subject: InstallmentSubject = form.subject === '' ? 'arrears' : form.subject
   return {
     body: {
       tenancyId: i.tenancyId,
       subject,
-      ...(subject === 'settlement' ? { designation: form.designation } : { months: chosenMonths(form, i.options) }),
+      ...(byPost(subject) ? { designation: form.designation } : { months: chosenMonths(form, i.options) }),
       agreedOn: form.agreedOn,
       rates,
       acceleration: form.acceleration,
@@ -276,7 +292,7 @@ export const ARREARS_HINT =
   'ob sie ein schon entstandenes Recht zur Kündigung entfallen lässt, hängt vom Einzelfall ab. Mietfuchs prüft das nicht.'
 
 export const NOTHING_TO_AGREE =
-  'Für dieses Mietverhältnis ist weder eine Nachzahlung aus einer abgeschlossenen Abrechnung offen noch Miete im Rückstand, die nicht schon in einer Ratenvereinbarung steht. Eine neue Vereinbarung lässt sich deshalb nicht anlegen.'
+  'Für dieses Mietverhältnis ist weder eine Nachzahlung aus einer abgeschlossenen Abrechnung noch eine sonstige Forderung offen noch Miete im Rückstand, die nicht schon in einer Ratenvereinbarung steht. Eine neue Vereinbarung lässt sich deshalb nicht anlegen.'
 
 // Rückfrage vor dem Löschen.
 export function removeQuestion(v: Pick<InstallmentPlanView, 'label' | 'agreedOn' | 'totalCents'>): { title: string; message: string } {

@@ -2,6 +2,7 @@
 // (Kleinreparatur, Schaden …), mit Zahlungen und offenem Rest. Gerechnet hat der Server (server/src/tenantClaims.ts); hier
 // stehen Auswahl, Texte und das vorbelegte Formular. Die Seite rendert nur.
 import { fmtDate, fmtEuro } from './api'
+import { installmentText } from './settlementClaimsView'
 import type { PaymentForm } from './paymentForm'
 import type { ClaimLimitation, TenantClaimView, TenantClaims } from './types'
 
@@ -12,9 +13,10 @@ export function otherClaimsForYear(claims: readonly TenantClaimView[], year: num
   return claims.filter((c) => c.openCents !== 0 || inYear(c.date) || c.payments.some((p) => inYear(p.date)))
 }
 
-export type ClaimRowView = { amount: string; paid: string | null; badge: { text: string; tone: 'red' | 'green' | 'neutral' } }
+// `installment` (#1036): die Forderung ist in Raten vereinbart, mit dem überfälligen Teil (wie an der Nachzahlung).
+export type ClaimRowView = { amount: string; paid: string | null; badge: { text: string; tone: 'red' | 'green' | 'neutral' }; installment?: string }
 
-export function claimRowView(c: Pick<TenantClaimView, 'amountCents' | 'paidCents' | 'openCents' | 'payments'> & Partial<Pick<TenantClaimView, 'superseded'>>): ClaimRowView {
+export function claimRowView(c: Pick<TenantClaimView, 'amountCents' | 'paidCents' | 'openCents' | 'payments'> & Partial<Pick<TenantClaimView, 'superseded' | 'installmentPlanId' | 'installmentOverdueCents'>>): ClaimRowView {
   // #1083: Eine Verrechnung mit der Kaution heißt so, nicht „gezahlt“.
   const paid = c.payments.length === 0 ? null
     : c.payments.map((p, i) => {
@@ -32,7 +34,8 @@ export function claimRowView(c: Pick<TenantClaimView, 'amountCents' | 'paidCents
   const badge = c.superseded ? { text: 'abgelöst', tone: 'neutral' as const } : c.openCents > 0
     ? { text: `offen ${fmtEuro(c.openCents)}`, tone: 'red' as const }
     : c.openCents < 0 ? { text: `zu viel gezahlt, zu erstatten ${fmtEuro(-c.openCents)}`, tone: 'neutral' as const } : { text: settled, tone: 'green' as const }
-  return { amount: fmtEuro(c.amountCents), paid, badge }
+  const installment = c.installmentPlanId !== undefined && c.openCents > 0 ? { installment: installmentText(c.installmentOverdueCents ?? 0) } : {}
+  return { amount: fmtEuro(c.amountCents), paid, badge, ...installment }
 }
 
 // „Zahlung anlegen“ in der Zeile: Art „Forderung“, diese Forderung, der offene Rest, heute. Ohne offenen Rest keins.

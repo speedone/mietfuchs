@@ -83,3 +83,13 @@ test('Hinweis zur Verjährung im Fenster: nennt jede gewählte Forderung, gleich
   expect(claimLimitationNotice([d])).toBe('Die Verjährung nach § 548 Abs. 1 BGB endet für „Sonstiges: Reinigung vom 01.05.2026“ mit Ablauf des 30.12.2026, wenn die Forderung den Zustand der Wohnung betrifft. Ein Schreiben oder eine Zahlungserinnerung hemmt die Verjährung nicht (§ 204 BGB).')
   expect(claimLimitationNotice([a, d])).toBe('Die Verjährung nach § 548 Abs. 1 BGB endet für „Schaden: Brandfleck vom 01.03.2026“ mit Ablauf des 30.12.2026, für „Sonstiges: Reinigung vom 01.05.2026“ mit Ablauf des 30.12.2026, wenn die Forderung den Zustand der Wohnung betrifft. Ein Schreiben oder eine Zahlungserinnerung hemmt die Verjährung nicht (§ 204 BGB).')
 })
+
+test('#1036: Forderung in Raten: gefordert wird nur die überfällige Rate; ohne überfällige Rate steht sie nicht zur Wahl', () => {
+  const inRates = claim({ installmentPlanId: 'ip1', installmentOverdueCents: 7500 })
+  const l = claimLetter({ ...base, mode: 'reminder', claims: [inRates] })
+  expect(flat(l.rows[0]?.open ?? '')).toBe('75,00 €')
+  expect(l.rows[0]?.label).toMatch(/in Raten vereinbart/)
+  expect(flat(l.total)).toBe('75,00 €')
+  const notDue = claim({ designation: 'forderung:c2', installmentPlanId: 'ip2', installmentOverdueCents: 0 })
+  expect(claimLetterChoices([notDue, inRates], 't1', 'forderung:c2').map((c) => c.designation)).toEqual(['forderung:c1'])
+})

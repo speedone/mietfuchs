@@ -9,7 +9,9 @@
 // Tag, den der Vermieter wählt: keine Norm, kein Verzug (§ 286 BGB prüft Mietfuchs nicht), keine Zinsen, keine Kündigung,
 // keine Mahnstufe, kein Gericht; kein „ich“ oder „wir“. Ob die Forderung besteht und in welcher Höhe, entscheidet der
 // Vermieter; Mietfuchs schreibt nur auf, was eingetragen ist. Nichts wird gespeichert, der Zusatz gilt nur für den Druck.
-// Raum für Raten (#1036): eine Ratenvereinbarung über eine Forderung gibt es noch nicht, der Brief kennt deshalb keine.
+// Raten (#1036): Ist eine Forderung in Raten vereinbart, ist nur die überfällige Rate einzufordern, der Rest gestundet
+// (`installmentOverdueCents` vom Server, wie bei der Nachzahlung in settlementReminder.ts); ohne überfällige Rate steht sie
+// nicht zur Wahl.
 import { formatIban, normalizeIban } from '../../shared/iban.ts'
 import { fmtDate, fmtEuro } from './api'
 import { frameOf, reminderQr, whereOf, type Frame, type LetterInput } from './rentLetter'
@@ -39,8 +41,10 @@ type ClaimLetterInput = Pick<LetterInput, 'tenancy' | 'property' | 'unit' | 'uni
 
 // Was ein Brief fordern kann: offen über 0 und nicht durch eine Abrechnung abgelöst, nur dieses Mietverhältnis; die
 // Forderung, an deren Zeile der Knopf stand, zuerst.
+export const demandCents = (c: Pick<TenantClaimView, 'openCents' | 'installmentPlanId' | 'installmentOverdueCents'>): number =>
+  c.installmentPlanId === undefined ? c.openCents : Math.min(c.openCents, Math.max(0, c.installmentOverdueCents ?? 0))
 export function claimLetterChoices(claims: readonly TenantClaimView[], tenancyId: string, first: string): TenantClaimView[] {
-  const open = claims.filter((c) => c.tenancyId === tenancyId && c.openCents > 0 && !c.superseded)
+  const open = claims.filter((c) => c.tenancyId === tenancyId && demandCents(c) > 0 && !c.superseded)
   return [...open.filter((c) => c.designation === first), ...open.filter((c) => c.designation !== first)]
 }
 
@@ -48,7 +52,7 @@ export function claimLetter(i: ClaimLetterInput): ClaimLetter {
   const unitName = i.claims[0]?.unitName ?? ''
   const where = whereOf(unitName, i.property, i.unit, i.units)
   const one = i.claims.length === 1
-  const totalCents = i.claims.reduce((s, c) => s + c.openCents, 0)
+  const totalCents = i.claims.reduce((s, c) => s + demandCents(c), 0)
   const total = fmtEuro(totalCents)
   const name = i.landlord.landlordName.trim()
   const iban = normalizeIban(i.landlord.iban)
@@ -65,10 +69,10 @@ export function claimLetter(i: ClaimLetterInput): ClaimLetter {
       : `aus dem Mietverhältnis${forWhere} ${one ? `ist ${stand} die folgende Forderung offen:` : `sind ${stand} die folgenden Forderungen offen:`}`,
     rows: i.claims.map((c) => ({
       key: c.designation,
-      label: c.label,
+      label: c.installmentPlanId !== undefined ? `${c.label} (in Raten vereinbart; offen ist die überfällige Rate)` : c.label,
       amount: fmtEuro(c.amountCents),
       paid: c.payments.length === 0 ? null : c.payments.map((p) => `${fmtEuro(p.cents)} am ${fmtDate(p.date)}${p.fromDeposit ? ' (mit der Kaution verrechnet)' : ''}`).join(', '),
-      open: fmtEuro(c.openCents),
+      open: fmtEuro(demandCents(c)),
     })),
     total,
     payment: iban !== ''

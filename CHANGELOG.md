@@ -8,6 +8,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Ratenvereinbarung über eine sonstige Forderung: Schaden, Schlüssel, Kleinreparatur oder eine andere Forderung gegen
+  den Mieter lässt sich wie eine Nachzahlung in Raten vereinbaren. Die Forderung nennt in „Sonstige Forderungen“ den
+  überfälligen Betrag, das Schreiben zur Forderung fordert nur ihn, und „Zahlung erfassen“ an einer Rate legt eine
+  Zahlung der Art „Forderung“ an ([#1036](https://github.com/speedone/mietfuchs/issues/1036)).
 - Ratenvereinbarung: Jede Rate mit offenem Betrag steht in „Demnächst fällig“ im Cockpit, ab 90 Tagen vor ihrem Tag
   und überfällig, bis sie bezahlt ist; „Ratenvereinbarung öffnen“ führt in das Fenster des Mietverhältnisses. In der
   Kalenderdatei und im Abo steht jede Rate an ihrem Tag, ohne Betrag und ohne Namen

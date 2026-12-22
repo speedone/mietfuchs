@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { equalRates, monthAfter } from '../../shared/installments.ts'
 import { deferralParts, planStatus } from '../src/installments.ts'
-import type { InstallmentPlan } from '../../shared/types.ts'
+import type { InstallmentPlan, TenantClaimView } from '../../shared/types.ts'
 
 const plan = (over: Partial<InstallmentPlan> = {}): InstallmentPlan => ({
   id: 'r1', tenancyId: 't1', subject: 'settlement', designation: 'objekt:o1|2025', agreedOn: '2026-01-10', createdOn: '2026-01-10', totalCents: 90000,
@@ -139,4 +139,35 @@ test('Stand: gezahlt ist der vereinbarte Betrag minus dem noch Offenen; eine Zah
   // Danach gezahlte 250 € tilgen die erste Rate fast ganz.
   const later = { ...c, openCents: 65000, payments: [...c.payments, { paymentId: 'y', date: '2026-01-20', cents: 25000 }] }
   assert.equal(withInstallments([later], [plan()], '2026-03-02')[0]?.installmentOverdueCents, 35000)
+})
+
+test('#1036: Forderung in Raten: Stand aus dem offenen Rest der Forderung, gelöscht heißt prüfen; Liste der Forderungen mit Vereinbarung', async () => {
+  const { planViews, withClaimInstallments } = await import('../src/installments.ts')
+  const { mergeInstallmentPlan } = await import('../src/db/installments.ts')
+  const p = plan({ subject: 'claim', designation: 'forderung:c1' })
+  const claim: TenantClaimView = {
+    designation: 'forderung:c1', tenancyId: 't1', tenantName: 'M', unitName: 'EG', kind: 'damage', label: 'Schaden: Fleck vom 01.01.2026', date: '2026-01-01',
+    amountCents: 90000, paidCents: 30000, openCents: 60000, payments: [{ paymentId: 'z', date: '2026-02-01', cents: 30000 }], claimId: 'c1',
+  }
+  const ctx = { today: '2026-03-10', claims: [], tenantClaims: [claim], slicesOf: () => [], openOf: () => new Map<string, number>(), names: () => ({ tenantName: 'M', unitName: 'EG' }) }
+  const [view] = planViews([p], ctx)
+  assert.equal(view?.label, 'Schaden: Fleck vom 01.01.2026')
+  assert.deepEqual(view?.rates.map((r) => r.state), ['paid', 'overdue', 'open'])
+  assert.equal(view?.capped, undefined)
+  const [gone] = planViews([p], { ...ctx, tenantClaims: [] })
+  assert.equal(gone?.label, 'Forderung, die es nicht mehr gibt')
+  assert.equal(gone?.capped, true)
+  const [marked] = withClaimInstallments([claim], [p], '2026-03-10')
+  assert.equal(marked?.installmentPlanId, 'r1')
+  assert.equal(marked?.installmentOverdueCents, 30000)
+  // Eine abgelöste Forderung trägt keine Vereinbarung
+  assert.equal(withClaimInstallments([{ ...claim, superseded: true, openCents: 0 }], [p], '2026-03-10')[0]?.installmentPlanId, undefined)
+  // Schreiben: ohne Grenze für Forderungen keine Vereinbarung, mit Grenze höchstens der offene Rest
+  const body = { tenancyId: 't1', subject: 'claim', designation: 'forderung:c1', agreedOn: '2026-03-01', rates: [{ dueOn: '2026-04-01', cents: 60000 }] }
+  assert.throws(() => mergeInstallmentPlan(null, 'n', body, [], { settlements: new Map(), months: new Map() }, '2026-03-10'), /nicht offen/)
+  assert.throws(() => mergeInstallmentPlan(null, 'n', body, [], { settlements: new Map(), months: new Map(), claims: new Map([['forderung:c1', 50000]]) }, '2026-03-10'), /offen sind aus dieser Forderung/)
+  assert.equal(mergeInstallmentPlan(null, 'n', body, [], { settlements: new Map(), months: new Map(), claims: new Map([['forderung:c1', 60000]]) }, '2026-03-10').subject, 'claim')
+  // Eine Nachzahlung mit derselben Bestimmung sperrt die Forderung nicht (anderer Gegenstand)
+  const other = plan({ id: 'x', subject: 'settlement', designation: 'forderung:c1' })
+  assert.equal(mergeInstallmentPlan(null, 'n', body, [other], { settlements: new Map(), months: new Map(), claims: new Map([['forderung:c1', 60000]]) }, '2026-03-10').designation, 'forderung:c1')
 })

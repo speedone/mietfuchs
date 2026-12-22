@@ -32,7 +32,7 @@ beforeEach(() => {
     const path = url.split('?')[0] ?? url
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
     if (path === '/api/properties') return json([{ id: 'objekt-1', name: 'A', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }])
-    if (path === '/api/installment-plans/options') return json({ settlements: [], months: [] })
+    if (path === '/api/installment-plans/options') return json({ settlements: [], months: [], claims: [] })
     if (path === '/api/installment-plans') return json([PLAN])
     if (/^\/api\/installment-plans\/p\/rates\/\d\/proposal$/.test(path)) return json({ rate: 0, payments: [{ designatedMonth: '2019-10', cents: 15000 }] })
     if (path === '/api/letter-design') return json({})

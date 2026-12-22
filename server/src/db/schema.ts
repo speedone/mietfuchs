@@ -2172,9 +2172,10 @@ export const tenantClaims = sqliteTable('tenant_claims', {
 // ---------- Ratenvereinbarung (#988) ----------
 // Eine Stundung über die Nachzahlung einer Abrechnung (`settlement`, `designation` ist der Schlüssel des Postens wie
 // `payments.designated_settlement`, kein Fremdschlüssel: der Abschluss kann wieder geöffnet werden) oder einen Mietrückstand
-// bestimmter Monate (`arrears`, Monate in `installment_plan_months`). Raten in `installment_plan_rates`. Ohne Zeile gilt das
+// bestimmter Monate (`arrears`, Monate in `installment_plan_months`), seit #1036 (Schritt 0161) eine sonstige Forderung
+// (`claim`, Bestimmung wie `payments.designated_claim` in `designation`). Raten in `installment_plan_rates`. Ohne Zeile gilt das
 // bisherige Verhalten. Regeln (Summen, Reihenfolge, offen beim Anlegen) prüft db/installments.ts vor dem Schreiben.
-export const INSTALLMENT_SUBJECTS = exactly<InstallmentSubject>()(['settlement', 'arrears'] as const)
+export const INSTALLMENT_SUBJECTS = exactly<InstallmentSubject>()(['settlement', 'arrears', 'claim'] as const)
 export const installmentPlans = sqliteTable('installment_plans', {
   id: text('id').primaryKey().notNull(),
   tenancyId: text('tenancy_id').notNull().references(() => tenancies.id, { onDelete: 'cascade' }),
@@ -2190,7 +2191,7 @@ export const installmentPlans = sqliteTable('installment_plans', {
 }, (t) => [
   index('installment_plans_tenancy_idx').on(t.tenancyId),
   oneOf('installment_plans_subject_known', 'subject', INSTALLMENT_SUBJECTS),
-  check('installment_plans_designation_valid', sql.raw(`("subject" = 'settlement') = ("designation" IS NOT NULL AND length("designation") > 0)`)),
+  check('installment_plans_designation_valid', sql.raw(`("subject" IN ('settlement', 'claim')) = ("designation" IS NOT NULL AND length("designation") > 0)`)),
   check('installment_plans_total_positive', sql.raw('"total_cents" > 0')),
   isoDate('installment_plans_agreed_on_valid', 'agreed_on'),
   isoDate('installment_plans_created_on_valid', 'created_on'),
