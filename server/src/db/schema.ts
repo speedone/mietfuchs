@@ -1919,7 +1919,7 @@ export const unitFeatures = sqliteTable(
   },
   (t) => [
     primaryKey({ columns: [t.unitId, t.feature] }),
-    check('unit_features_feature_filled', sql.raw(`trim("feature") <> ''`)),
+    check('unit_features_feature_valid', sql.raw(`trim("feature") <> ''`)),
   ],
 )
 

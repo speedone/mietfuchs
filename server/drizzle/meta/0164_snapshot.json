@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "0e246290-f255-4f46-9b4b-919d588122da",
+  "id": "428a0293-9163-4833-8480-e52aa8f44faf",
   "prevId": "a10c4d7d-2af3-415f-8092-8f8bc3f7c6da",
   "tables": {
     "ai_slots": {
@@ -12158,8 +12158,8 @@
       },
       "uniqueConstraints": {},
       "checkConstraints": {
-        "unit_features_feature_filled": {
-          "name": "unit_features_feature_filled",
+        "unit_features_feature_valid": {
+          "name": "unit_features_feature_valid",
           "value": "trim(\"feature\") <> ''"
         }
       }
