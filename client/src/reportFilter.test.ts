@@ -107,10 +107,11 @@ describe('Marken', () => {
   test('auf den Kacheln: in welchen Berichten die gesetzten Filter wirken, und ob jeder in jedem', () => {
     const reach = (patch: Partial<ReportFilter>) => reportReach(filter(patch), PROPERTIES, 2026)
     expect(reach({ filters: ['cost:Grundsteuer'] })).toEqual({ views: ['costsByUnit', 'maintenance', 'costPerM2', 'costsOverview'], every: true })
+    expect(reach({ filters: ['meter:waerme'] })).toEqual({ views: ['consumption'], every: true })
     expect(reach({ filters: ['free:yes'] })).toEqual({ views: ['occupancy'], every: true })
-    expect(reach({ filters: ['usage:lager'] })).toEqual({ views: ['costsByUnit', 'tenantResults', 'vacancy', 'maintenance', 'resultHistory', 'settlementClaims', 'openItems', 'rentIncome', 'deposits', 'occupancy'], every: true })
+    expect(reach({ filters: ['usage:lager'] })).toEqual({ views: ['costsByUnit', 'tenantResults', 'vacancy', 'maintenance', 'resultHistory', 'settlementClaims', 'openItems', 'rentIncome', 'consumption', 'deposits', 'occupancy'], every: true })
     expect(reach({ filters: ['cost:Grundsteuer', 'free:yes'] })).toEqual({ views: ['costsByUnit', 'maintenance', 'costPerM2', 'costsOverview', 'occupancy'], every: false })
-    expect(reach({ time: { kind: 'year', year: 2024 } })).toEqual({ views: ['costsByUnit', 'tenantResults', 'vacancy', 'wasteReport', 'surplus', 'maintenance', 'costPerM2', 'resultHistory', 'rentHistory', 'costsOverview', 'settlementClaims', 'rentIncome', 'comparison'], every: true })
+    expect(reach({ time: { kind: 'year', year: 2024 } })).toEqual({ views: ['costsByUnit', 'tenantResults', 'vacancy', 'wasteReport', 'surplus', 'maintenance', 'costPerM2', 'resultHistory', 'rentHistory', 'costsOverview', 'settlementClaims', 'rentIncome', 'consumption', 'comparison'], every: true })
     // Das Jahr der Vorgabe grenzt einen Bericht über ein Jahr nicht ein, einen über alle Jahre schon
     expect(reportReach(filter({ time: { kind: 'year', year: 2026 } }), PROPERTIES, 2026, { year: 2026, calendarYear: 2026 }).views).toContain('surplus')
   })

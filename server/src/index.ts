@@ -41,7 +41,7 @@ import { warmExtracts } from './db/standText.ts'
 import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor, TenancyStartMissing, wayOf, type Snapshot } from './snapshot.ts'
 import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
-import { consumptionOfStock, laterPrepaymentsOfProperty, offsetOpenOfStock, propertySliceOf, rentIncreaseOverviewOfStock, rentLedgerOfStock, settlementOfStock, taxReportOfStock } from './propertyMemo.ts'
+import { consumptionOfStock, laterPrepaymentsOfProperty, offsetOpenOfStock, propertySliceOf, rentIncreaseOverviewOfStock, rentLedgerOfStock, settlementOfStock, taxReportOfStock, unitConsumptionOfStock } from './propertyMemo.ts'
 import { withIncreases } from './rentIncreaseOverview.ts'
 import { GROUP_QUALIFIED_SURVEY } from '../../shared/rentIncreaseGroup.ts'
 import { frozenGroupRequest, GROUP_MAX_MEMBERS, groupMemberLetter, groupMemberRequest, groupShapeProblem, ownComparableProblem, planGroupMember, rentIncreaseGroupBodyOf, type RentIncreaseGroupBody, type RentIncreaseGroupLetter } from './rentIncreaseGroup.ts'
@@ -4955,6 +4955,15 @@ app.get('/api/consumption/:period', async (req, res) => {
     // Der Tag gehört in den Schlüssel: Der Hinweis auf eine Ablesung in der Zukunft hängt an heute.
     const day = today()
     return consumptionOfStock(stock, property, period, day)
+  }))
+})
+
+// Bericht „Verbrauch je Wohnung“ (#1147): derselbe Verbrauch je Wohnung und Zählerart, daneben der Zeitraum davor.
+app.get('/api/unit-consumption/:period', async (req, res) => {
+  res.json(await readData(async (db) => {
+    const property = await propertyOf(db, req)
+    const period = await periodOf(db, req, property)
+    return unitConsumptionOfStock(await readStock(db), property, period, today())
   }))
 })
 

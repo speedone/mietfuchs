@@ -344,7 +344,7 @@ Je Zeitraum eine Zeile je Kostenart, dann die Summen der Teile (`Kostenart` ist 
 Abrechnung` oder `Gesamtkosten`. `Fläche (m²)` ist die Fläche, nach der die Abrechnung nach Wohnfläche verteilt, bei einem
 abgeschlossenen Zeitraum die mit dem Abschluss gespeicherte; ohne sie (Abschluss vor dieser Auswertung, keine Wohnfläche)
 bleibt sie leer. `je m² (EUR)` steht nur bei den Betriebskosten. Die Veränderung mit einer Nachkommastelle steht nur
-gegenüber dem unmittelbar vorigen, gleich langen Zeitraum und nicht bei einem, der noch läuft; bei der Summe der
+gegenüber dem unmittelbar vorigen, gleich langen Zeitraum mit demselben Beginnmonat und nicht bei einem, der noch läuft; bei der Summe der
 Betriebskosten ist es die des Betrags je m². Ein Zeitraum, der sich nicht rechnen lässt, steht in einer Zeile ohne Beträge mit
 dem Grund in `Hinweis`. Mehrere Objekte stehen in einer Datei: Am Ende kommt die Spalte `Objekt` dazu, eine Summe über alle gibt es nicht. Nach Kostenart gefiltert
 heißt die letzte Zeile je Zeitraum `Summe der Auswahl` statt `Gesamtkosten`, und der `Hinweis` der Summen nennt den Filter. Die Datei heißt
@@ -393,7 +393,7 @@ Spalten: `Objekt;Zeitraum;Zeitraum davor;Art;Bezeichnung;Vorjahr (EUR);Betrag (E
 `Art` ist `Kostenart` oder `Anteil`; wer die Kosten summiert, nimmt nur die Zeilen `Kostenart`. `Bezeichnung` ist die Kostenart
 oder `Auf Mieter umgelegt` und `Vermieteranteil`. Die Anteile kommen aus der Abrechnung und haben kein Vorjahr; mit einem Filter
 nach Kosten fehlen sie. Sind für den Zeitraum davor keine Kosten erfasst, bleiben `Vorjahr` und `Veränderung` leer; ist er
-nur verschieden lang, bleibt `Veränderung` leer. Ein Objekt ohne
+nur verschieden lang oder beginnt er in einem anderen Monat, bleibt `Veränderung` leer. Ein Objekt ohne
 Kosten im Zeitraum hat keine Zeile. `Abrechnung` ist `Entwurf` oder `abgeschlossen`. Die Datei heißt
 `kosten-zum-vorjahr-<Objekt, Alle-Objekte oder 3-Objekte>-<Zeitraum>.csv`.
 
@@ -412,7 +412,7 @@ hat je offener Rate eine Zeile mit ihrem Tag; zusammen ergeben sie ihn. `Fällig
 versandt eingetragen ist. Ein Guthaben steht nur in seiner eigenen Spalte und ist mit nichts verrechnet. Die Datei heißt
 `offene-posten-<Objekt, Alle-Objekte oder 3-Objekte>-<Tag>.csv`.
 
-Ohne „Einzelne Posten zeigen“ (Vorgabe ab fünf Objekten) hat die Datei je Mieter eine Zeile:
+Ohne „Einzelne Posten zeigen“ (Vorgabe ab fünf Objekten) heißt die Datei `offene-posten-je-mieter-…` und hat je Mieter eine Zeile:
 `Mieter;Wohnung;Ausgezogen am;Bis 30 Tage (EUR);31 bis 90 Tage (EUR);Über 90 Tage (EUR);Fällig zusammen (EUR);Noch nicht fällig (EUR);Guthaben des Mieters (EUR)`.
 `Fällig zusammen` ist leer, wo Mietfuchs die Mieten nicht kennt.
 
@@ -433,6 +433,19 @@ Ohne „Monate zeigen“ (Vorgabe ab fünf Objekten und über mehrere Jahre) hat
 `mieteinnahmen-je-jahr-…`. Die Spalten:
 `Mieter;Wohnung;Jahr;Vereinbart (EUR);Gezahlt im Jahr (EUR);Rückstand (EUR);Stand;Hinweis`, über mehrere Jahre
 `Rückstand am Jahresende (EUR)`. Den Rückstand mehrerer Jahre zähle nicht zusammen, er enthält die Jahre davor.
+
+### Verbrauch je Wohnung als CSV (Seite „Berichte“, „Verbrauch je Wohnung“, „Als CSV exportieren“)
+
+Je Wohnung und Zählerart eine Zeile, danach je Mieter seine, wo im Zeitraum jemand ein- oder auszog, und eine für den Verbrauch, der
+in keine Mietzeit fällt. Die Spalten:
+`Objekt;Zeitraum;Zeitraum davor;Art;Wohnung oder Zähler;Mieter;Von;Bis;Zählerart;Zähler;Einheit;Verbrauch davor;Verbrauch;Veränderung;Ganz gemessen;Hinweise`.
+
+`Art` ist `Wohnung`, `Haus (Hauptzähler)`, `Haus (Teil des Hauses)`, `Heizanlage`, `Teil des Mieters` oder `Ohne Mietverhältnis`. Zeilen mit
+`Teil des Mieters` und `Ohne Mietverhältnis` stecken schon in der Zeile der Wohnung; zähle sie nicht dazu. `Ohne Mietverhältnis` hat kein
+`Von` und `Bis`, weil es mehrere Zeiten sein können. Ohne Ablesung ist `Verbrauch` leer, nie 0. Steht in `Ganz gemessen` `nein`, ist der
+Wert nur, was gemessen ist, oder ein Stand ist zu prüfen; was es ist, steht in `Hinweise`. `Veränderung` steht in der Einheit der Zeile
+und nur, wo beide Zeiträume gleich lang sind, im selben Monat beginnen und ganz gemessen sind.
+Die Datei heißt `verbrauch-je-wohnung-<Objekt, Alle-Objekte oder 3-Objekte>-<Zeitraum>.csv`.
 
 ### Objektvergleich als CSV (Seite „Berichte“, „Objektvergleich“, „Als CSV exportieren“)
 

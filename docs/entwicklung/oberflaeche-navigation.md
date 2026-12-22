@@ -134,7 +134,8 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   die Dateien der letzten beiden entstehen aus der `TableSpec` der Arbeitsseite. Tabellen beschreibt reportList.ts einmal für Bildschirm
   ([ReportTable.tsx](../../client/src/components/ReportTable.tsx)) und Blatt (`printTable`). „Bearbeiten“ (`EditButton`) wechselt erst Objekt
   und Zeitraum, dann die Seite. Kosten: Ein Objekt ohne Kosten im Jahr zählt auch mit seinem Vorjahr nicht, fehlt einem das Vorjahr
-  oder sind Zeitraum und Vorzeitraum verschieden lang (`even`), gibt es über alle keine Veränderung. Je Zeitraum, der im Jahr beginnt, ein
+  oder sind Zeitraum und Vorzeitraum nicht vergleichbar (`periodMismatch` in shared/period.ts: gleich lang und gleicher Beginnmonat, die eine Regel für alle Berichte),
+  gibt es über alle keine Veränderung. Je Zeitraum, der im Jahr beginnt, ein
   `CostsPart` (wie „Ergebnis je Mieter“), Zeilen heißen deshalb `Objekt|Zeitraum`; ist einer davon zugleich der Vorzeitraum des anderen (`doubled`), entfällt die Summe „davor“; mit einem Filter nach Kosten entfallen die Anteile, denn die Abrechnung kennt sie nur für alle
   Kosten. Mieterhöhungen: ohne Vergleichsmiete und ohne den gemerkten Mindestbetrag, der sonst still den Stand änderte.
   Offene Posten ([openItemsView.ts](../../client/src/openItemsView.ts)) und Mieteinnahmen
@@ -154,6 +155,13 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   verschieden (Tag, Abrechnungsjahr, Kalenderjahr) und sagen es im Kopf (`counts: 'each'`). Erst ab zwei nicht archivierten Objekten
   (`ReportFit` `'hide'`), ohne Wahl gelten alle (`compares`). Jede Spalte lädt für sich; `cost-per-area` zuletzt, weil es am längsten
   rechnet. `onOpenReport` öffnet den Bericht hinter einer Spalte mit denselben Objekten und demselben Jahr und leert den übrigen Filter.
+- **Verbrauch je Wohnung** (#1147, `consumption`, [ConsumptionReport.tsx](../../client/src/components/ConsumptionReport.tsx), Logik in
+  [consumptionView.ts](../../client/src/consumptionView.ts)): lädt `GET /api/unit-consumption/:period` je Objekt und Zeitraum wie
+  `costsOverview`. Je Zählerart eine Tabelle, Hauszähler in einer eigenen und in keiner Summe. Eine Summe gibt es nur je Objekt, bei
+  gleicher Einheit und wenn jede Zeile `full` ist, nie bei `hkv` und `sonstig`; die Veränderung entsteht aus den gerundeten, gezeigten Zahlen
+  und braucht vergleichbare Zeiträume (`periodMismatch`).
+  Die Kachel braucht einen Zähler (`useMeterStock`); bis zur Antwort und nach einem Fehler gilt einer als vorhanden. Ein Hinweis zum
+  Datenschutz steht nicht auf dem Blatt: Der Bericht ist für den Vermieter, wie die übrigen Berichte mit Namen von Mietern.
 - **Betriebskosten je m² im Verlauf** (#1101, `costPerM2`, [CostPerAreaReport.tsx](../../client/src/components/CostPerAreaReport.tsx),
   Logik in [costPerAreaView.ts](../../client/src/costPerAreaView.ts)): lädt `GET /api/cost-per-area` je Objekt. Diagramm der
   Betriebskosten je m² (nur Zeiträume mit Fläche), Tabelle je Zeitraum mit der Veränderung als zweiter Zeile (als eigene Spalten

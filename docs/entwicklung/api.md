@@ -75,6 +75,13 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   nie aus heutigen Stammdaten nachgerechnet. `format=csv` die Datei (BOM, `;`, CRLF, je Zeitraum Zeilen je Kostenart,
   Summen je Teil, „Gesamtkosten“ mit Hinweis). Neuer Schlüssel `areaBasisM2` steht in `LATER_KEYS` von vat-neutral.
   Tests api-kosten-je-m2.test.ts, cost-per-area.test.ts.
+- **`GET /api/unit-consumption/:period`** (#1147, [unitConsumption.ts](../../server/src/unitConsumption.ts), Typen in shared/types.ts):
+  je Wohnung und Zählerart der Verbrauch im Zeitraum und im Zeitraum davor, nur lesend, gemerkt je Objekt (`unitConsumptionOfStock`).
+  **Keine zweite Rechnung**: `consumptionInPeriod`, `unitScale(…, 'relative')` und `meterFactor` wie Abrechnung und Heizkosten; was gedeckt
+  ist, sagt `consumptionOverview`. `full` heißt gemessen bis auf den Spielraum am Rand und ohne Rücklauf oder Wechsel ohne Endstand;
+  nur dann vergleicht oder addiert der Bericht. `replacedOn` und `replacesSince` nennen den Tausch eines Geräts mit eigener Zeile.
+  Werte ungerundet. `/api/consumption` bleibt daneben unverändert, seine Antwort ist in den
+  Beständen der Releases festgehalten. Invariante gegen die Abrechnung in unit-consumption.test.ts.
 - **`GET /api/rent-history`** (#1107, [rentHistory.ts](../../server/src/rentHistory.ts), Typen in shared/rentHistory.ts): je Wohnung des
   Objekts (`?property=`) die Kaltmiete am 1. Januar jedes Jahres und heute (`columns`, führende Stichtage ohne Miete
   weggelassen), je m², letzte Änderung und Abstand je m², nur lesend. **Keine zweite Rechnung**: die Stufe der Staffel über

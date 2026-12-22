@@ -20,7 +20,7 @@ import type { PrintList, PrintSection } from './printList'
 import { monthArrears, tenantHints } from './openItemsView'
 import { spanText, stateTest, unitTest, type GroupingId, type ReportFilter, type UnitFacts } from './reportFilter'
 import { amount, NO_AMOUNT, printTable, reportTable, type ReportColumn, type ReportTable } from './reportList'
-import { archivedNotes, neverRecordedNote } from './reportNotes'
+import { archivedNotes, neverRecordedNote, unknownArrearsNote } from './reportNotes'
 import { applyTable, EMPTY_TABLE_STATE, type TableSpec } from './tableView'
 import { namesText } from './tenantResultsView'
 import type { InstallmentPlanView, RentLedger, RentLedgerRow, RentMonth, SettlementClaim, Tenancy } from './types'
@@ -156,9 +156,9 @@ export function rentIncomeView(parts: readonly IncomePart[], filter: ReportFilte
       // Wer nur noch Zahlungen aus einer Abrechnung hat, zahlt keine Miete; der Hinweis sagt es
       return account.filter((r) => r.row !== null || r.arrearsCents !== null).map((r): IncomeCell => {
         const months = (r.row?.months ?? []).filter((mo) => mo.sollCents > 0 || mo.paidCents !== 0 || inTenancy(r.tenancyId, mo.month)).map((mo) => ({ year: ledger.year, month: mo.month, facts: monthFacts(r.row ?? {}, mo, ledger.year, ledger.asOf ?? today) }))
-        // Ein ganzes Jahr nach dem Übergang: der Strich der Monate auch beim Mieter
+        // Ein ganzes Jahr nach dem Übergang: der Strich der Monate auch beim Mieter, beim Rückstand nur, wenn nie eine Miete erfasst ist
         const gone = r.row?.rentTransfer !== undefined && months.every((m) => m.facts.agreed === null && m.facts.paid === null)
-        return { ...r, ...(gone ? { sollCents: null, paidCents: r.paidCents || null } : {}), year: ledger.year, hints: tenantHints(spec, r), months, olderCents: Math.max(0, (r.arrearsCents ?? 0) - months.reduce((a, m) => a + (m.facts.open ?? 0), 0)), otherCents: r.paidCents === null ? 0 : r.paidCents - months.reduce((a, m) => a + (m.facts.paid ?? 0), 0) }
+        return { ...r, ...(gone ? { sollCents: null, paidCents: r.paidCents || null, arrearsCents: p.rentRecorded ? r.arrearsCents : r.arrearsCents || null } : {}), year: ledger.year, hints: tenantHints(spec, r), months, olderCents: Math.max(0, (r.arrearsCents ?? 0) - months.reduce((a, m) => a + (m.facts.open ?? 0), 0)), otherCents: r.paidCents === null ? 0 : r.paidCents - months.reduce((a, m) => a + (m.facts.paid ?? 0), 0) }
       })
     }
     const byTenancy = new Map<string, IncomeCell[]>()
@@ -265,11 +265,13 @@ export function rentIncomeView(parts: readonly IncomePart[], filter: ReportFilte
   ]
   const away = list.filter((x) => x.p.rentElsewhere).map((x) => x.p.name)
   const never = list.filter((x) => !x.p.rentRecorded && cellsOfAll(x.rows).some((c) => (c.arrearsCents ?? 0) > 0)).map((x) => x.p.name)
+  const unsure = list.filter((x) => !x.p.rentRecorded && !x.p.rentElsewhere && cellsOfAll(x.rows).some((c) => c.year === year && c.row?.rentTransfer !== undefined && c.arrearsCents === null)).map((x) => x.p.name)
   const gaps = rows.filter((r) => r.cells.some((c) => c.gaps && c.standing !== 'elsewhere')).length
   const sold = list.filter((x) => cellsOfAll(x.rows).some((c) => c.row?.rentTransfer !== undefined)).map((x) => x.p.name)
   const settlementOnly = list.some((x) => x.p.ledgers.some((l) => l.settlementOnly.length > 0 || l.rows.some((r) => r.settlementYearCents !== 0)))
   const notes = [
     ...(never.length > 0 ? [neverRecordedNote(several ? never : [], multi ? 'des jeweiligen Jahres' : past ? `des Jahres ${year}` : undefined)] : []),
+    ...(unsure.length > 0 ? [unknownArrearsNote(several ? unsure : [])] : []),
     ...(multi ? [`Der Rückstand ist je Jahr der Stand am 31.12.${past ? '' : ', im laufenden Jahr der von heute'}, und er enthält die Jahre davor. Er wird deshalb nicht zusammengezählt.`] : []),
     ...(gaps > 0 ? [`Bei ${gaps} ${gaps === 1 ? 'Mieter sind' : 'Mietern sind'} nicht alle Monate hier erfasst; in den Summen fehlt, was dort gezahlt wurde.`] : []),
     ...(away.length > 0 ? [elsewhereArrearsNote(several ? [namesText(away)] : [])] : []),

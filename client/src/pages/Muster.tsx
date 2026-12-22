@@ -558,7 +558,7 @@ function SavedViewsSample() {
   const sel = selectionOf('costsByUnit', SAMPLE_SCOPE, { filter, setFilter }, SAMPLE_PLACES, SAMPLE_PLACES[0] ?? null, null)
   return (
     <>
-      <SavedViewTiles saved={SAMPLE_SAVED} stock={{ units: 2, tenancies: 2, properties: 2 }} properties={SAMPLE_PLACES} onOpen={() => {}} />
+      <SavedViewTiles saved={SAMPLE_SAVED} stock={{ units: 2, tenancies: 2, meters: 1, properties: 2 }} properties={SAMPLE_PLACES} onOpen={() => {}} />
       <Card title="Leiste mit offener Ansicht">
         <SavedViewsProvider value={SAMPLE_SAVED}>
           <ReportBar sel={sel} groups={[]} ranges={[]} rows={12} print={() => ({ title: 'Muster', facts: [], columns: [], rows: [] })} csv={() => {}} wait={null} />

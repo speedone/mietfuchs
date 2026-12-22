@@ -222,6 +222,22 @@ test('ein ganzes Jahr nach dem Übergang: beim Mieter ein Strich wie in seinen M
   expect(view([part('A', ledger([whole]))]).blocks[0]?.table.rows[0]?.cells.slice(1, 3)).toEqual([['-'], ['-']])
 })
 
+// Gegenprüfung #1146, S1: „Offene Posten“ sagt dort, dass Mietfuchs es nicht weiß
+test('verkauft und nie eine Miete erfasst: kein Rückstand von 0,00 €, sondern ein Strich mit Satz', () => {
+  const whole = row('w', { months: months(() => ({ sollCents: 0, paidCents: 0 })), sollYearCents: 0, paidYearCents: 0, rentTransfer: { from: '2026-01', whole: true } })
+  const before = ledger([row('w', { months: months(() => ({ paidCents: 0, status: 'open', openRentCents: 90000, openPrepaymentCents: 10000 })), paidYearCents: 0, arrearsCents: 1200000 })], { year: 2025, asOf: '2025-12-31' })
+  const v = view([part('A', ledger([whole]), { rentRecorded: false })])
+  expect(v.blocks[0]?.table.rows[0]?.cells[3]).toEqual(['-'])
+  expect(v.total).toMatch(/Rückstand -$/)
+  expect(v.notes).toContain('Keine Miete erfasst, ob etwas offen ist, weiß Mietfuchs nicht.')
+  const years = view([part('A', before, { rentRecorded: false, ledgers: [before, ledger([whole])] })])
+  expect(years.total).toMatch(/Rückstand heute -$/)
+  // Mit einer erfassten Miete ist 0,00 € belegt
+  const known = view([part('A', ledger([whole]))])
+  expect(known.total).toMatch(/Rückstand 0,00 €$/)
+  expect(known.notes.join(' ')).not.toContain('weiß Mietfuchs nicht')
+})
+
 test('Blatt: die Monate eines Mieters bleiben zusammen, ein Satz für alle Mieter steht einmal', () => {
   const start = { ledgerStart: '2026-01-01', months: months((m) => (m === 1 ? { status: 'notRecorded' as const, paidCents: 0 } : {})) }
   const v = view([part('A', ledger([row('a', start), row('b', start)]))])

@@ -55,7 +55,7 @@ export default function OpenItemsReport({ onClose, onNavigate, settings }: Repor
   const facts = [...people.values()].flatMap((r) => parts.find((p) => p.id === r.propertyId)?.units.get(r.tenancyId) ?? [])
   const groups = filterGroups(scope, { item: all.items.map((i) => i.kind), age: all.items.map((i) => i.age), usage: facts.map((f) => f.kind) }, filter, { item: all.credits.map((c) => c.kind) })
   const csv = () => {
-    saveBlob(new Blob([openItemsCsv(view)], { type: 'text/csv;charset=utf-8' }), reportFilename('offene-posten', today, sel, failed))
+    saveBlob(new Blob([openItemsCsv(view)], { type: 'text/csv;charset=utf-8' }), reportFilename(withItems ? 'offene-posten' : 'offene-posten-je-mieter', today, sel, failed))
     toast(`${exportedText(OPEN_ITEMS_TITLE, sel, failed)}${withItems ? '' : ' Nur Summen je Mieter, ohne einzelne Posten.'}`)
   }
   const print = () => openItemsPrint(view, reportFacts(sel, failed, [{ label: 'Stand', value: `heute, ${fmtDate(today)}` }]))

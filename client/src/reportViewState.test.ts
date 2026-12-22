@@ -119,7 +119,7 @@ test('die Zeile an der Ansicht: Bericht, Objekte, Zeitraum und Filter in Worten'
 })
 
 test('ob sie sich öffnen lässt: unbekannter Bericht, andere Fassung und fehlender Bestand nennen den Grund', () => {
-  const stock = { units: 1, tenancies: 1, properties: 2 }
+  const stock = { units: 1, tenancies: 1, meters: 1, properties: 2 }
   const view = (report: string, s: unknown = settings()) => ({ id: 'v', name: 'X', report, settings: s as ReportViewSettings })
   expect(viewStanding(view('openItems'), stock)).toEqual({ report: 'openItems', reason: null })
   expect(viewStanding(view('marsbericht'), stock)).toEqual({ report: null, reason: 'Diesen Bericht kennt diese Fassung von Mietfuchs nicht. Die Ansicht stammt vermutlich aus einer neueren.' })

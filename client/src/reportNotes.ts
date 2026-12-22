@@ -11,6 +11,8 @@ export const archivedLeftNote = (why: string, left: readonly Stock[]): string[] 
 // Ohne eine erfasste Miete steht das ganze laufende Jahr offen; `names` leer bei einem Objekt, `when` in einem früheren Jahr dieses
 export const neverRecordedNote = (names: readonly string[], when = 'des laufenden Jahres'): string =>
   `Noch keine Miete erfasst${names.length > 0 ? `: ${namesText(names)}` : ''}. Als Rückstand stehen dort alle fälligen Mieten ${when}. Ziehen Sie die Mieten in einem anderen Programm ein, geben Sie das am Objekt unter „Mieteinzug“ an.`
+// Dasselbe, wo nichts offen steht: Ob das stimmt, weiß Mietfuchs dort nicht
+export const unknownArrearsNote = (names: readonly string[]): string => `Keine Miete erfasst, ob etwas offen ist, weiß Mietfuchs nicht${names.length > 0 ? `: ${namesText(names)}` : ''}.`
 export function archivedNotes(shown: readonly Stock[], left: readonly Stock[], several: boolean): string[] {
   const archived = shown.filter((p) => p.archivedOn !== null && p.unknown !== true)
   const [only] = shown
