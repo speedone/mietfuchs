@@ -37,7 +37,8 @@ import { paymentTableSpec } from '../paymentTable'
 import { useFocusTarget, useScrollToFocus, useSectionJump, type FocusProps, type JumpTarget } from '../focus'
 import EmptyState from '../components/EmptyState'
 import { ledgerStep } from '../emptyStock'
-import type { NoticeTab } from '../notices'
+import type { NavTarget } from '../nav'
+import type { ClaimOrigin, ClaimStart } from '../claimStart'
 import { MONTH_SHORT, parseMonthText } from '../monthText'
 import { NoticeBox } from '../components/Notice'
 import Card from '../components/Card'
@@ -60,7 +61,7 @@ const MONTHS = MONTH_SHORT
 // `onNavigate`: der Weg in die Stammdaten aus dem Leerzustand (emptyStock.ts). Als Reiter „Zahlungen“ der Seite
 // Mietkonto (#991, Schritt 4) stellt der Seitenkopf nur seine Knöpfe in den Kopf der Seite (TabActions.tsx).
 export const PAYMENTS_SUBTITLE = 'Welche Monate sind bezahlt? Soll (Bruttomiete) gegen tatsächliche Eingänge - pro Mietverhältnis.'
-export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps & { onNavigate?: (tab: NoticeTab, focus?: JumpTarget) => void } = {}) {
+export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps & { onNavigate?: (tab: NavTarget, focus?: JumpTarget) => void } = {}) {
   // Das Mietkonto rechnet im Kalenderjahr (#208, Entwurf 3.11).
   const { calendarYear: year, calendar, label, period } = usePeriod()
   const { property } = useProperty()
@@ -80,7 +81,12 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   // Sonstige Forderungen gegen den Mieter (#1035, #900), aus der einen Stelle des Servers (tenantClaims.ts).
   const [otherClaims, setOtherClaims] = useState<TenantClaims | null>(null)
   // #900: „Forderung anlegen“/„Bearbeiten“ im Seitenfenster; `id` null heißt neu. Schäden des Objekts für die Auswahl.
-  const [claimEdit, setClaimEdit] = useState<{ id: string | null; form: TenantClaimForm } | null>(null)
+  const [claimEdit, setClaimEdit] = useState<{ id: string | null; form: TenantClaimForm; from?: ClaimStart } | null>(null)
+  // #1125: angelegt aus Meldung, Schaden oder Arbeit, mit dem Weg zurück dorthin
+  const [claimDone, setClaimDone] = useState<{ text: string; origin: ClaimOrigin } | null>(null)
+  const claimDoneRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (claimDone) claimDoneRef.current?.querySelector('button')?.focus() }, [claimDone])
+  useEffect(() => { if (claimEdit) setClaimDone(null) }, [claimEdit])
   const claimErrors = useFormError<TenantClaimField>()
   const [damages, setDamages] = useState<Damage[]>([])
   const [arrearsPlans, setArrearsPlans] = useState<InstallmentPlanView[]>([])
@@ -214,8 +220,11 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       claimErrors.show(errorText(e))
       return
     }
-    toast(claimSavedText(built.body, claimEdit.id === null))
+    const said = claimSavedText(built.body, claimEdit.id === null)
+    const from = claimEdit.from
     setClaimEdit(null)
+    if (from && onNavigate) setClaimDone({ text: said, origin: from.origin })
+    else toast(said)
     await load()
   }
   async function deleteClaim(id: string, label: string) {
@@ -479,6 +488,14 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     setNextRate(null)
     onFocusDone?.()
   }, [focus, fits, formErrors, onFocusDone])
+  // #1125: „Forderung anlegen“ aus Meldung, Schaden oder Arbeit, ebenso je Ziel einmal
+  useEffect(() => {
+    if (focus?.kind !== 'newClaim' || !fits || consumedJump.current === focus) return
+    consumedJump.current = focus
+    claimErrors.clear()
+    setClaimEdit({ id: null, form: focus.start.form, from: focus.start })
+    onFocusDone?.()
+  }, [focus, fits, claimErrors, onFocusDone])
   useEffect(() => { if (!form) { setFormNotice(null); setFormRate(null) } }, [form])
   const nextToday = localToday()
   const nextPlan = nextRate ? arrearsPlans.find((p) => p.id === nextRate.planId) : undefined
@@ -546,6 +563,12 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
           </>
         } />
       {error && <NoticeBox level="error" action={error} />}
+      {claimDone && (
+        <div ref={claimDoneRef} className="ok no-print flex flex-wrap items-center gap-2" role="status">
+          <span>{`✓ ${claimDone.text}`}</span>
+          <button type="button" className="btn small secondary" onClick={() => onNavigate?.('wartung', { kind: claimDone.origin.kind, id: claimDone.origin.id })}>{claimDone.origin.label}</button>
+        </div>
+      )}
       {offerNext && nextPlan && nextRate && (
         <NoticeBox level="info" title="Rate noch nicht ganz bezahlt"
           action={`Die Rate vom ${fmtDate(nextPlan.rates[nextRate.index]?.dueOn ?? '')} (${nextPlan.tenantName}, ${nextPlan.label}) ist noch offen.`}>
@@ -686,6 +709,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
             errors={claimErrors}
             actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(saveClaim)}>{claimEdit.id ? 'Speichern' : 'Anlegen'}</button>}
           >
+            {claimEdit.from && <div className="info">{claimEdit.from.notice}</div>}
             <div className="row">
               <Field label="Mietverhältnis" required {...claimErrors.field('tenancyId')}>
                 <select value={f.tenancyId} disabled={claimEdit.id !== null} onChange={(e) => set({ tenancyId: e.target.value })}>

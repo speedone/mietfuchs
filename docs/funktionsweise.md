@@ -153,12 +153,15 @@ Kurzfassung steht im [README](../README.md#funktionen).
    **Kleinreparaturklausel** ([#982](https://github.com/speedone/mietfuchs/issues/982)): Enthält ein Mietvertrag eine,
    trägst du am Mietverhältnis unter „Kleinreparaturklausel (optional)“ die Grenze je Reparatur und wahlweise die
    Jahresgrenze ein, als Betrag oder Anteil der Jahresmiete, wie sie im Vertrag stehen. An einer Reparatur („Nicht
-   umlagefähig“) ordnest du sie unter „Kleinreparatur des Mieters“ dem Mieter zu, mit dem Tag der Reparatur. Sein Anteil steht
+   umlagefähig“) ordnest du sie unter „Kleinreparatur des Mieters“ dem Mieter zu, mit dem Tag der Reparatur; legst du die
+   Kostenposition aus der Arbeit an, sind beide vorgewählt. Sein Anteil steht
    als Forderung im Mietkonto unter „Sonstige Forderungen“ ([#1035](https://github.com/speedone/mietfuchs/issues/1035)); was
    er zahlt, erfasst du dort als Zahlung der Art „Forderung“ oder ordnest die Überweisung im Kontoauszug so zu. Diese
    Zahlung zählt nicht als Miete und nicht als Vorauszahlung. Andere Forderungen (Schaden, verlorener Schlüssel,
    Sonstiges) legst du dort mit „+ Forderung anlegen“ an ([#900](https://github.com/speedone/mietfuchs/issues/900)); beim
-   Verrechnen der Kaution wählst du sie bei „Für Forderung (optional)“. Führst du die Miete woanders, trägst du einen
+   Verrechnen der Kaution wählst du sie bei „Für Forderung (optional)“. Aus einer Meldung, einem Schaden „durch den Mieter“
+   oder der Arbeit dazu öffnet „Forderung anlegen“ dasselbe Formular mit Mieter, Grund und dem Betrag der Rechnung als
+   Vorschlag ([#1125](https://github.com/speedone/mietfuchs/issues/1125)). Führst du die Miete woanders, trägst du einen
    Rückstand als „Mietrückstand aus einem anderen Programm“ ein; er zählt nur, solange das Objekt hier keine Mieten führt.
    **Schreiben und Verjährung** ([#1071](https://github.com/speedone/mietfuchs/issues/1071)): „Schreiben drucken …“ an einer
    offenen Forderung druckt ein Schreiben zur Forderung (Betrag, Gezahltes, Offenes) oder eine Zahlungserinnerung, für eine
@@ -527,7 +530,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Versicherung und Stand. Anliegen der Mieter, etwa ein verstopfter Abfluss, legst du mit „+ Meldung anlegen“ an: Offene
    Meldungen stehen im Reiter „Anstehend“ und im Cockpit, die älteste zuerst, bis du sie mit einer Arbeit („Meldung damit
    erledigt“) oder direkt mit „Heute erledigt“ abschließt; ein abgelehnter Wunsch bekommt den Stand „abgelehnt oder
-   zurückgezogen“. Der Bericht „Kosten je Wohnung“ (Seite „Berichte“, Knopf „Kosten je Wohnung“ im Reiter „Erledigt &
+   zurückgezogen“. „Liste drucken“ druckt die offenen Meldungen bzw. die gefilterte Liste aus „Erledigt & Schäden“.
+   Der Bericht „Kosten je Wohnung“ (Seite „Berichte“, Knopf „Kosten je Wohnung“ im Reiter „Erledigt &
    Schäden“) zeigt, was je Wohnung im Jahr
    bezahlt wurde, getrennt nach Betriebskosten und Erhaltung. Positionen wie die Wartung der Rauchwarnmelder lassen
    sich nach der Anzahl der Geräte umlegen (siehe [Umlageschlüssel](#umlageschlüssel)).

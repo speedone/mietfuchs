@@ -31,7 +31,7 @@ import { localToday } from '../periodForm'
 import { useOptionalProperty, withProperty } from '../property'
 import { isRemoved } from '../../../shared/equipment.ts'
 import { kindSpec } from '../../../shared/maintenance/catalog.ts'
-import type { CostItem, Damage, DamageKind, Equipment, HeatingPlant, Meter, WorkEntry } from '../../../shared/types.ts'
+import type { CostItem, Damage, DamageKind, Equipment, HeatingPlant, Meter, TenantClaims, TenantClaimView, WorkEntry } from '../../../shared/types.ts'
 import OpenRequestsCard from '../components/OpenRequestsCard'
 import { ifUnchanged } from '../staleRecord'
 import type { DamageAction } from '../damageForm'
@@ -44,6 +44,8 @@ import type { JumpTarget } from '../focus'
 import { workInvoiceStart, type WorkInvoiceStart } from '../workInvoice'
 import { NEW_UNIT_TARGET } from '../jumpTargets'
 import type { NavTarget } from '../nav'
+import { claimsLedgerYear, tenantClaimsOf } from '../tenantClaimsView'
+import type { ClaimWay } from '../components/ClaimOfferBlock'
 import { placeOfDamage } from '../damageForm'
 import { workPresetForDuties, type WorkPreset } from '../workForm'
 import { MAINTENANCE_TAB_LABELS, MAINTENANCE_TABS, maintenanceTabFor, type MaintenanceTab } from '../maintenanceView'
@@ -74,7 +76,7 @@ type Editing =
 
 type RowAction = 'work' | 'document' | 'renew' | 'remove'
 
-export default function Wartung({ units, tenancies, plants, focus, onFocusDone, onNavigate, onInvoice }: {
+export default function Wartung({ units, tenancies, plants, focus, onFocusDone, onNavigate, onInvoice, onOpenClaim }: {
   units: Unit[] | null
   tenancies: Tenancy[] | null
   plants?: readonly HeatingPlant[]
@@ -84,6 +86,8 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   onNavigate?: (tab: NavTarget, focus?: JumpTarget) => void
   // „Kostenposition anlegen“ im Fenster der Arbeit (Praxisrunde B): App.tsx führt auf die Seite Kosten
   onInvoice?: (start: WorkInvoiceStart) => void
+  // Zu einer vorhandenen Forderung im Mietkonto (#1125), im Jahr, in dem sie dort steht
+  onOpenClaim?: (propertyId: string, year: number) => void
 }) {
   const propertyCtx = useOptionalProperty()
   const property = propertyCtx?.property ?? null
@@ -112,6 +116,8 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   const [works, setWorks] = useState<WorkEntry[]>([])
   const [costItems, setCostItems] = useState<CostItem[]>([])
   const [damages, setDamages] = useState<Damage[]>([])
+  // Forderungen des Objekts (#1125), damit keine zweite angeboten wird; `null`, wenn sie sich nicht laden lassen
+  const [claims, setClaims] = useState<TenantClaimView[] | null>(null)
   const [editing, setEditing] = useState<Editing | null>(null)
   const [withRemoved, setWithRemoved] = useState(false)
   // Steckbrief je Wohnung (Entwurf 9.4): aufgeklappt in der Karte der Wohnung, je Wohnung für sich.
@@ -128,12 +134,13 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   const today = localToday()
 
   const fetchAll = useCallback(async (signal: AbortSignal) => {
-    const [eqs, ms, ws, cs, ds] = await Promise.all([
+    const [eqs, ms, ws, cs, ds, tc] = await Promise.all([
       api<Equipment[]>(withProperty('/api/equipment', propertyId), { signal }),
       api<Meter[]>(withProperty('/api/meters', propertyId), { signal }),
       api<WorkEntry[]>(withProperty('/api/works', propertyId), { signal }),
       api<CostItem[]>(withProperty('/api/costItems', propertyId), { signal }),
       api<Damage[]>(withProperty('/api/damages', propertyId), { signal }),
+      api<TenantClaims>(withProperty('/api/tenant-claims', propertyId), { signal }).then((c) => tenantClaimsOf(c)?.claims ?? null, () => null),
     ])
     if (signal.aborted) return
     setAll(eqs)
@@ -141,6 +148,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
     setWorks(ws)
     setCostItems(cs)
     setDamages(ds)
+    setClaims(tc)
   }, [propertyId])
   const { state, retry, reload } = useLoad(fetchAll)
 
@@ -255,6 +263,20 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
     else if (action === 'done') void markDone(d)
     else setEditing({ kind: 'document', subject: `d:${d.id}` })
   }
+  // „Forderung anlegen“ aus Meldung, Schaden und Arbeit (#1125): Gespeichert ist schon, also erst schließen, sonst fragte der
+  // Sprung nach ungespeicherten Änderungen (wie „Kostenposition anlegen“).
+  const claimWay: ClaimWay | undefined = onNavigate && {
+    stock: { works, costItems, damages, equipment: all, tenancies: ownTenancies, claims },
+    onNew: (start) => {
+      flushSync(() => setEditing(null))
+      onNavigate('mietkonto:zahlungen', { kind: 'newClaim', start })
+    },
+    onShow: (claim) => {
+      flushSync(() => setEditing(null))
+      const year = claimsLedgerYear([claim])
+      if (propertyId !== null && year !== null) onOpenClaim?.(propertyId, year)
+    },
+  }
   const toDeposit = (tenancyId: string) => {
     setEditing(null)
     onNavigate?.('stammdaten', { kind: 'deposit', tenancyId })
@@ -283,7 +305,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
         )} />
       <Tabs label="Ansicht von Ausstattung und Wartung" idPrefix="wartung" tabs={TAB_DEFS} value={view} onChange={setView} />
       <TabPanel idPrefix="wartung" id="anstehend" value={view} keepMounted>
-        <OpenRequestsCard damages={damages} units={ownUnits} equipment={all} tenancies={ownTenancies}
+        <OpenRequestsCard propertyName={property?.name ?? ''} damages={damages} units={ownUnits} equipment={all} tenancies={ownTenancies}
           onEdit={(damage) => setEditing({ kind: 'damage', damage })} onAction={damageAction}
           jump={requestsJump} onJumped={() => setRequestsJump(false)} />
         <WartungPruefungen propertyId={propertyId} units={ownUnits} equipment={all} multipleProperties={multipleProperties}
@@ -292,7 +314,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
       </TabPanel>
       <TabPanel idPrefix="wartung" id="erledigt" value={view} keepMounted>
         <LoadGate state={state} retry={retry} what="die Arbeiten und Schäden">
-          <WartungErledigt works={works} damages={damages} units={ownUnits} equipment={all} costItems={costItems} onNewWork={addWork} onNewDamage={addDamage}
+          <WartungErledigt propertyName={property?.name ?? ''} works={works} damages={damages} units={ownUnits} equipment={all} costItems={costItems} onNewWork={addWork} onNewDamage={addDamage}
             onEditWork={(work) => setEditing({ kind: 'work', work })} onWorkDocument={(work) => setEditing({ kind: 'document', subject: `w:${work.id}` })}
             onEditDamage={(damage) => setEditing({ kind: 'damage', damage })} onDamageWork={workForDamage} onDamageDone={(d) => void markDone(d)}
             onDamageDocument={(d) => setEditing({ kind: 'document', subject: `d:${d.id}` })}
@@ -417,12 +439,13 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
             void reload()
             onInvoice(workInvoiceStart(work, damages.find((d) => d.id === work.damageId) ?? null, refund))
           } : undefined}
+          claim={claimWay}
           onRenew={(eq) => { setStamp((n) => n + 1); void reload(); setEditing({ kind: 'renew', eq }) }} />
       )}
       {editing?.kind === 'damage' && (
         <DamageDrawer key={editing.damage?.id ?? `new-${editing.as ?? 'damage'}`} propertyId={propertyId} damage={editing.damage} kind={editing.as ?? null} units={ownUnits} equipment={all}
           tenancies={ownTenancies} works={editing.damage ? works.filter((w) => w.damageId === editing.damage?.id) : []} today={today}
-          onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} onDeposit={onNavigate ? toDeposit : undefined}
+          onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} onDeposit={onNavigate ? toDeposit : undefined} claim={claimWay}
           onOpenWork={(id) => { const work = works.find((w) => w.id === id); if (work) setEditing({ kind: 'work', work }) }}
           onNewWork={editing.damage ? () => { if (editing.damage) workForDamage(editing.damage) } : undefined} />
       )}

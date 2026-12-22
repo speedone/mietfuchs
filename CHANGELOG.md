@@ -8,6 +8,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- „Forderung anlegen“ direkt aus einer Meldung, einem Schaden „durch den Mieter“ oder der Arbeit dazu: Das Formular im
+  Mietkonto öffnet sich mit Mieter, Grund und Verknüpfung zum Schaden; als Betrag schlägt Mietfuchs die Summe der
+  verknüpften Rechnungen vor, Gutschriften der Versicherung abgezogen. Gibt es die Forderung schon, führt der Knopf zu
+  ihr. Legen Sie die Rechnung einer Reparatur aus der Arbeit an, ist bei der Kleinreparatur der Mieter mit Klausel
+  vorgewählt, und ein Hinweis steht da, wenn der gewählte Mieter nicht in der Wohnung wohnt oder am Tag der Reparatur
+  nicht dort wohnte. „Liste drucken“ druckt auf „Ausstattung & Wartung“ die offenen Meldungen und die gefilterte Liste
+  „Erledigt & Schäden“ ([#1125](https://github.com/speedone/mietfuchs/issues/1125)).
 - Kaution in drei Raten: Solange die vereinbarte Kaution nicht ganz eingegangen ist, zeigt das Fenster „Kaution führen“
   die drei gesetzlichen Raten (§ 551 Abs. 2 BGB) mit Fälligkeit, Eingegangenem und Stand; „Eingang erfassen“ belegt die
   Buchung vor. „Demnächst fällig“ nennt je Mieter, was überfällig ist, und die nächste Rate, der Kalender jede. Erreicht der überfällige Teil zwei
