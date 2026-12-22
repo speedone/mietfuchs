@@ -61,6 +61,12 @@ function splitId(id: string): { dim: ValueDim; value: string; label: string } | 
 }
 const valuesOf = (filter: Pick<ReportFilter, 'filters'>, dim: ValueDim): string[] => filter.filters.flatMap((id) => { const p = splitId(id); return p?.dim === dim ? [p.value] : [] })
 
+// Nur, was der Bericht kennt: Die übrigen Merkmale stehen als graue Marke da und dürfen nichts weglassen
+export function appliedFilter(filter: ReportFilter, scope: Pick<ReportScope, 'dims'>): ReportFilter {
+  const { ranges, ...rest } = filter
+  return { ...rest, filters: filter.filters.filter((id) => { const p = splitId(id); return p !== null && scope.dims.includes(p.dim) }), ...(ranges && scope.dims.includes('area') ? { ranges } : {}) }
+}
+
 // `null`: Der Filter grenzt nichts ein, der Bericht nimmt seine Antwort unverändert.
 export function unitTest(filter: Pick<ReportFilter, 'filters' | 'ranges'>): ((u: UnitFacts) => boolean) | null {
   const kinds = valuesOf(filter, 'usage')
@@ -117,11 +123,11 @@ export function areaRanges(scope: ReportScope, areas: readonly (number | null)[]
 export const canChooseProperties = (properties: readonly ReportProperty[]): boolean => properties.filter((p) => !isArchived(p)).length >= 2
 // Was der Bericht anbietet und unter „Alle“ versteht: Der Rückblick zählt archivierte mit (ein verkauftes Haus fehlte sonst in
 // alten Jahren), der Stand heute nicht. Archivierte zuletzt.
-export function listedProperties<P extends ReportProperty>(properties: readonly P[], scope: Pick<ReportScope, 'counts'>): P[] {
+export function listedProperties<P extends ReportProperty>(properties: readonly P[], scope: Pick<ReportScope, 'time'>): P[] {
   const active = properties.filter((p) => !isArchived(p))
-  return scope.counts === 'day' ? active : [...active, ...properties.filter((p) => isArchived(p))]
+  return scope.time === 'none' ? active : [...active, ...properties.filter((p) => isArchived(p))]
 }
-export function chosenProperties<P extends ReportProperty>(filter: ReportFilter, properties: readonly P[], current: P | null, scope: Pick<ReportScope, 'counts'>): P[] {
+export function chosenProperties<P extends ReportProperty>(filter: ReportFilter, properties: readonly P[], current: P | null, scope: Pick<ReportScope, 'time'>): P[] {
   const own = current ? [current] : []
   const chosen = filter.properties
   if (chosen.kind === 'current' || !canChooseProperties(properties)) return own
@@ -148,6 +154,29 @@ export function yearOf(filter: Pick<ReportFilter, 'time'>, fallback: number, thi
   const t = filter.time
   return t.kind === 'default' ? fallback : t.kind === 'year' ? t.year : t.kind === 'years' ? t.to : thisYear
 }
+// Ein Bericht über mehrere Jahre: die gewählten, einschließlich; `null` alle. „Letzte 5 Jahre“ samt dem laufenden.
+export type YearRange = { from: number; to: number }
+export function rangeOf(filter: Pick<ReportFilter, 'time'>, thisYear: number): YearRange | null {
+  const t = filter.time
+  return t.kind === 'default' ? null : t.kind === 'year' ? { from: t.year, to: t.year } : t.kind === 'years' ? { from: t.from, to: t.to } : { from: thisYear - t.years + 1, to: thisYear }
+}
+export const inRange = (year: number, range: YearRange | null): boolean => range === null || (year >= range.from && year <= range.to)
+// „2021 bis 2026“, ein Jahr allein
+export const spanText = (r: YearRange): string => (r.from === r.to ? String(r.from) : `${r.from} bis ${r.to}`)
+// „Letzte 5 Jahre (mit 2026)“: Das laufende zählt mit, sonst suchte man das fünfte
+export const lastYearsText = (years: number, thisYear: number): string => `Letzte ${years} Jahre (mit ${thisYear})`
+// Nach der Archivierung lässt der Server Jahre weg, in denen nichts war. Steht danach noch eins da, klafft eine Lücke: der Satz dazu,
+// sonst leer.
+export function archiveGapText(archivedOn: string | null | undefined, shown: readonly number[], range: YearRange | null, what: string): string {
+  if (!archivedOn) return ''
+  const gone = Number(archivedOn.slice(0, 4))
+  const missing: number[] = []
+  for (let year = Math.max(gone + 1, range?.from ?? 0); year < Math.max(gone, ...shown); year++) if (!shown.includes(year)) missing.push(year)
+  return missing.length === 0 ? '' : `Archiviert ${gone}; danach ohne ${what} und deshalb nicht gezeigt: ${missing.join(', ')}.`
+}
+// „Von … bis …“: Die Grenze, die man nicht anfasst, zieht mit, damit nie „2024 bis 2020“ dasteht
+export const movedRange = (range: YearRange, side: 'from' | 'to', year: number): YearRange =>
+  (side === 'from' ? { from: year, to: Math.max(year, range.to) } : { from: Math.min(range.from, year), to: year })
 // Das Jahr ohne eigene Wahl: das der Seitenleiste (Beginn des Abrechnungszeitraums oder Kalenderjahr aus Mietkonto und Steuer),
 // wo der Bericht kein anderes braucht
 export function defaultYearOf(scope: Pick<ReportScope, 'counts' | 'start'>, period: { year: number; calendarYear: number } | null, thisYear: number): number {
@@ -163,7 +192,7 @@ export function yearsOf(scope: Pick<ReportScope, 'span'>, offered: readonly numb
 }
 function timeMark(t: ReportTime, scope: ReportScope | null, thisYear: number, defaultYear: number | null): FilterMark | null {
   if (t.kind === 'default' || (t.kind === 'year' && t.year === defaultYear)) return null
-  const label = t.kind === 'year' ? `Jahr ${t.year}` : t.kind === 'years' ? `${t.from} bis ${t.to}` : `Letzte ${t.years} Jahre`
+  const label = t.kind === 'year' ? `Jahr ${t.year}` : t.kind === 'years' ? spanText(t) : lastYearsText(t.years, thisYear)
   const mark: FilterMark = { kind: 'filter', id: TIME_ID, label }
   if (scope?.time === 'none') return { ...mark, note: `gilt hier nicht: Stand heute` }
   return scope?.time === 'year' && t.kind !== 'year' ? { ...mark, label: `${label}, hier nur ${yearOf({ time: t }, thisYear, thisYear)}` } : mark
@@ -194,7 +223,7 @@ function valueMarks(filter: ReportFilter, scope: ReportScope | null): FilterMark
 }
 function allMarks(filter: ReportFilter, scope: ReportScope | null, properties: readonly ReportProperty[], thisYear: number, defaultYear: number | null): FilterMark[] {
   const chosen = filter.properties
-  const listed = listedProperties(properties, scope ?? { counts: 'calendar' })
+  const listed = listedProperties(properties, scope ?? { time: 'years' })
   const time = timeMark(filter.time, scope, thisYear, defaultYear)
   let places: FilterMark[] = []
   if (canChooseProperties(properties)) {
@@ -209,11 +238,11 @@ function allMarks(filter: ReportFilter, scope: ReportScope | null, properties: r
   return [...places, ...(time ? [time] : []), ...valueMarks(filter, scope)]
 }
 // Die Marken. `scope` null: auf den Kacheln, noch ohne Bericht. Im Bericht fehlt, was das Feld darüber wörtlich zeigt („Alle
-// Objekte“, das eine Jahr); grau bleibt es stehen, denn dann gibt es das Feld nicht. `defaultYear`: das Jahr der Vorgabe grenzt
+// Objekte“, das eine Jahr oder die Jahre); grau bleibt es stehen, denn dann gibt es das Feld nicht. `defaultYear`: das Jahr der Vorgabe grenzt
 // nichts ein und hat keine Marke.
 export function reportMarks(filter: ReportFilter, scope: ReportScope | null, properties: readonly ReportProperty[], thisYear: number, defaultYear: number | null = null): FilterMark[] {
   const shownAbove = (m: FilterMark): boolean => scope !== null && m.note === undefined
-    && ((m.id === ALL_ID && filter.properties.kind === 'all') || (m.id === TIME_ID && filter.time.kind === 'year'))
+    && ((m.id === ALL_ID && filter.properties.kind === 'all') || (m.id === TIME_ID && (filter.time.kind === 'year' || scope.time === 'years')))
   return allMarks(filter, scope, properties, thisYear, defaultYear).filter((m) => !shownAbove(m))
 }
 // Ist irgendetwas gewählt, auch ohne Marke? Dann braucht es „Alle zurücksetzen“.
@@ -221,7 +250,7 @@ export const isReportFilterSet = (filter: ReportFilter): boolean => filter.prope
 // Für die Kacheln: in welchen Berichten wenigstens einer der gesetzten Filter wirkt, und ob dort jeder wirkt
 export function reportReach(filter: ReportFilter, properties: readonly ReportProperty[], thisYear: number, period: Parameters<typeof defaultYearOf>[1] = null): { views: ReportViewId[]; every: boolean } {
   const hits = Object.entries(REPORT_SOURCES).flatMap(([view, scope]) => {
-    const marks = scope ? allMarks(filter, scope, properties, thisYear, period && defaultYearOf(scope, period, thisYear)) : []
+    const marks = scope ? allMarks(filter, scope, properties, thisYear, scope.time === 'years' ? null : period && defaultYearOf(scope, period, thisYear)) : []
     const works = marks.filter((m) => m.note === undefined).length
     return works > 0 ? [{ view: view as ReportViewId, all: works === marks.length }] : []
   })
@@ -261,7 +290,7 @@ export const groupingsFor = (scope: ReportScope, several: boolean): GroupingId[]
 export function groupingOf(filter: ReportFilter, view: ReportViewId, scope: ReportScope, several: boolean): GroupingId {
   const wanted = filter.groups?.[view]
   if (wanted === 'none' || (wanted !== undefined && groupingsFor(scope, several).includes(wanted))) return wanted
-  return several && scope.groupings.includes('property') ? 'property' : 'none'
+  return several && !scope.ungrouped && scope.groupings.includes('property') ? 'property' : 'none'
 }
 
 // ---------- Merken ----------

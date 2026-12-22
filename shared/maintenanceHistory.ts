@@ -45,20 +45,22 @@ export type MaintenanceYear =
     fromWorksCents: number
     groups: MaintenanceGroup[]
     unpriced: MaintenanceUnpriced[]
-    tax: MaintenanceTax
+    // `null` nur in einer gefilterten Sicht (#1144): Die Werbungskosten gibt es nur für das ganze Objekt
+    tax: MaintenanceTax | null
   }
   | { year: number; ok: false; error: string; unpriced: MaintenanceUnpriced[] }
 
 // Das Mittel über die letzten `MAINTENANCE_AVERAGE_YEARS` Kalenderjahre vor dem laufenden (ab dem ersten gezeigten), je
 // Einheit und gesamt, je Jahr und je m² und Jahr; `null` je m² ohne Fläche. Ein Jahr darin, das sich nicht rechnen ließ,
-// zählt nicht und steht in `skipped` (es wird nicht durch ein älteres ersetzt). Ist das Objekt archiviert (etwa verkauft),
-// endet das Fenster mit dem Jahr der Archivierung (`endedIn`); spätere Jahre zählen nicht als 0.
+// zählt nicht und steht in `skipped` (es wird nicht durch ein älteres ersetzt). Es zählen nur volle Jahre zwischen Eigentumsübergang
+// und Archivierung (`fullYears`); `startedIn` und `endedIn` nennen deren Jahr, wenn es das Fenster verkürzt (`averageEdges`).
 export type MaintenanceAverage = {
   fromYear: number
   toYear: number
   years: number
   skipped: number[]
   endedIn: number | null
+  startedIn?: number
   cells: { avgCents: number; perM2Cents: number | null }[]
   total: { avgCents: number; perM2Cents: number | null }
 }
@@ -71,10 +73,59 @@ export type MaintenanceHistory = {
   // Gesetzt, wenn ältere Jahre wegen der Obergrenze fehlen: das erste gezeigte Jahr
   cappedFrom: number | null
   areaM2: number
+  // Tag des Eigentumsübergangs und der Archivierung (ISO), soweit angegeben: Grenzen des Mittels
+  ownedFrom?: string
+  endedOn?: string
   rows: MaintenanceRow[]
   // Aufsteigend, ab dem ersten Jahr mit Erhaltung oder Arbeit
   years: MaintenanceYear[]
   average: MaintenanceAverage | null
+}
+
+export const perM2 = (cents: number, area: number): number | null => (area > 0 ? Math.round(cents / area) : null)
+
+const yearOf = (day: string): number => Number(day.slice(0, 4))
+// Das erste und das letzte Kalenderjahr, das ganz dem Vermieter gehört; ohne Angabe unbegrenzt
+export function fullYears(h: Pick<MaintenanceHistory, 'ownedFrom' | 'endedOn'>): { from: number; to: number } {
+  return {
+    from: h.ownedFrom === undefined ? -Infinity : yearOf(h.ownedFrom) + (h.ownedFrom.endsWith('-01-01') ? 0 : 1),
+    to: h.endedOn === undefined ? Infinity : yearOf(h.endedOn) - (h.endedOn.endsWith('-12-31') ? 0 : 1),
+  }
+}
+
+// Das Mittel über die letzten `MAINTENANCE_AVERAGE_YEARS` vollen Kalenderjahre vor dem laufenden, ab dem ersten Jahr des Objekts.
+// Das angebrochene Jahr des Eigentumsübergangs oder der Archivierung ist kein volles und zählt nicht; Jahre mit Fehler auch nicht.
+// Beides wird genannt, `startedIn` und `endedIn` nur, wenn sie das Fenster wirklich verkürzen. `range` (#1144): stattdessen die
+// gewählten vollen Jahre. In shared/, weil die Seite „Berichte“ es für gewählte Jahre und gefilterte Zeilen neu bildet, immer aus
+// den addierten Jahren und nie aus gerundeten Mitteln.
+export function averageOf(h: Pick<MaintenanceHistory, 'years' | 'rows' | 'areaM2' | 'toYear' | 'ownedFrom' | 'endedOn'>, range: { from: number; to: number } | null = null): MaintenanceAverage | null {
+  const firstShown = h.years[0]?.year
+  if (firstShown === undefined) return null
+  const owned = fullYears(h)
+  const end = Math.min(h.toYear - 1, range?.to ?? h.toYear - 1)
+  const last = Math.min(end, owned.to)
+  const start = Math.max(firstShown, range?.from ?? h.toYear - MAINTENANCE_AVERAGE_YEARS)
+  const from = Math.max(start, owned.from)
+  const window = h.years.filter((y) => y.year >= from && y.year <= last)
+  const full = window.filter((y): y is Extract<MaintenanceYear, { ok: true }> => y.ok)
+  const [firstYear, lastYear] = [window[0], window[window.length - 1]]
+  if (full.length === 0 || !firstYear || !lastYear) return null
+  const n = full.length
+  const mean = (sum: number, area: number) => ({ avgCents: Math.round(sum / n), perM2Cents: perM2(sum / n, area) })
+  return {
+    fromYear: firstYear.year, toYear: lastYear.year, years: n,
+    skipped: window.filter((y) => !y.ok).map((y) => y.year), endedIn: h.endedOn !== undefined && last < end ? yearOf(h.endedOn) : null, ...(h.ownedFrom !== undefined && from > start ? { startedIn: yearOf(h.ownedFrom) } : {}),
+    cells: h.rows.map((row, i) => mean(full.reduce((a, y) => a + (y.cells[i] ?? 0), 0), row.areaM2)),
+    total: mean(full.reduce((a, y) => a + y.totalCents, 0), h.areaM2),
+  }
+}
+
+// Welche Jahre am Rand warum fehlen, für Satz, Übersicht und Datei gleich
+export function averageEdges(a: Pick<MaintenanceAverage, 'fromYear' | 'toYear' | 'startedIn' | 'endedIn'>): string[] {
+  return [
+    a.startedIn === undefined ? '' : a.startedIn < a.fromYear ? `ohne das angebrochene Jahr des Eigentumsübergangs ${a.startedIn}` : `ab dem Eigentumsübergang ${a.startedIn}`,
+    a.endedIn === null ? '' : a.endedIn > a.toYear ? `ohne das angebrochene Jahr der Archivierung ${a.endedIn}` : `bis zur Archivierung ${a.endedIn}`,
+  ].filter((t) => t !== '')
 }
 
 // Der Satz zum Abgleich mit der Steuer (Fenster und CSV); leer, wenn beide gleich sind

@@ -3,6 +3,9 @@
 // nach Wohnfläche und die Veränderung zum vorigen Zeitraum. Der Server rechnet die Zeiträume (server/src/costPerArea.ts),
 // Ansicht und CSV nehmen von hier dieselbe Regel für die Veränderung und dieselben Sätze.
 
+import { CATEGORIES } from './categories.ts'
+import { compareName } from './compareName.ts'
+
 // Teil der Kosten: umlagefähige Betriebskosten (in €/m²), Heizung und Warmwasser (nach HeizkostenV verteilt, oft mit
 // eigener Fläche, deshalb ohne €/m²), nicht umlagefähig (Rücklage, „Nicht umlagefähig“; keine Betriebskosten). `balance` ist
 // keine Kostenart: Ergeben die Anteile je Kostenart nicht die Gesamtkosten (ein Stand, der die Regel verletzt), steht der
@@ -53,6 +56,12 @@ export const GROUP_LABEL: Record<CostPerAreaGroup, string> = {
   balance: 'Ausgleich zur Abrechnung',
 }
 
+const ORDER = new Map<string, number>(CATEGORIES.map((c, i) => [c, i]))
+const GROUP_ORDER: Record<CostPerAreaGroup, number> = { operating: 0, heating: 1, notAllocable: 2, balance: 3 }
+// Reihenfolge der Kostenarten: nach Teil, darin wie im Formular, eigene nach Namen
+export const byCategory = (a: CostPerAreaCategory, b: CostPerAreaCategory): number =>
+  GROUP_ORDER[a.group] - GROUP_ORDER[b.group] || (ORDER.get(a.category) ?? CATEGORIES.length) - (ORDER.get(b.category) ?? CATEGORIES.length) || compareName(a.category, b.category)
+
 export const AREA_MISSING_TEXT: Record<AreaMissing, string> = {
   notFrozen: 'Fläche im Abschluss nicht gespeichert: Der Zeitraum wurde mit einer älteren Version abgeschlossen. Mietfuchs rechnet sie nicht aus den heutigen Stammdaten nach, die seitdem geändert sein können.',
   noArea: 'Keine Wohnfläche hinterlegt: Tragen Sie die Wohnfläche der Wohnungen in den Stammdaten ein.',
@@ -62,6 +71,11 @@ export const COST_PER_AREA_NOTE = 'Die Beträge sind die Gesamtkosten der Abrech
 export const SEPARATE_HEATING_NOTE = 'Heizkosten einer getrennten Heizkostenabrechnung fehlen in diesem Zeitraum wie auf der Seite Abrechnung.'
 
 export const RUNNING_STATE = 'läuft noch'
+export const periodState = (p: Pick<CostPerAreaPeriod, 'closed' | 'running'>): string => (p.closed ? 'abgeschlossen' : p.running ? RUNNING_STATE : 'offen')
+// Gefiltert ist die Summe nicht die der Abrechnung und heißt deshalb nicht „Gesamtkosten“ (#1144)
+export const SELECTION_TOTAL = 'Summe der Auswahl'
+// Gefiltert bleibt ein Zeitraum ohne eine der Kostenarten stehen, damit der Vergleich zum Zeitraum davor stimmt
+export const hasNoCosts = (p: Pick<CostPerAreaPeriod, 'categories'>): boolean => p.categories.length === 0
 export const RUNNING_NOTE = 'Der Zeitraum läuft noch, es fehlen noch Kosten; deshalb keine Veränderung in Prozent.'
 
 const EURO = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })

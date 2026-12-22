@@ -78,7 +78,7 @@ export default function WasteReportView({ onClose }: ReportViewProps) {
   const filled = parts.filter((p) => p.report.groups.length > 0)
   const csv = () => {
     saveBlob(new Blob([wasteReportsCsv(filled.map((p) => ({ property: p.name, report: p.report })), several)], { type: 'text/csv;charset=utf-8' }), reportFilename('muellmeldung', String(year), sel, failed))
-    toast([exportedText('Müllmeldung', sel, failed), ...wasteMissing(parts, year, several)].join(' '))
+    toast([exportedText('Müllmeldung', sel, failed), ...wasteMissing(parts, year, several, true)].join(' '))
   }
   const print = () => wastePrint(parts, several, year, reportFacts(sel, failed, [{ label: 'Kalenderjahr', value: String(year) }, ...wasteFacts({ day, includeSelf })]), chosen.length)
   const shown = useWhenFresh({ filled, several, failed, none: chosen.length === 0, missing: wasteMissing(parts, year, several) }, fresh)

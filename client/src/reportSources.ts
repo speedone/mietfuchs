@@ -1,8 +1,8 @@
 // Was ein Bericht vom gemeinsamen Filter versteht (#1144, Entwurf docs/superpowers/specs/2026-12-22-berichte-filter-design.md).
-// Ein Eintrag hier schließt den Bericht an: Er zeigt die Leiste (ReportBar), die Seite „Berichte“ nennt ihn bei den gesetzten
-// Filtern, und die Kontextzeile folgt seiner Wahl. Ein Bericht ohne Eintrag zeigt keine Leiste und bleibt beim Objekt und
-// Zeitraum der Seitenleiste.
+// Jeder Bericht hat hier seinen Eintrag: Daraus entsteht seine Leiste (ReportBar), die Seite „Berichte“ nennt ihn bei den gesetzten
+// Filtern, und die Kontextzeile folgt seiner Wahl.
 import type { ReportViewId } from './reports'
+import { localToday } from './periodForm'
 
 // `calendar` Kalenderjahr, `period` Abrechnungszeitraum, `day` Stand heute: genau eine Zählweise je Bericht, damit nie zwei
 // zusammen addiert werden.
@@ -16,10 +16,12 @@ export type ReportScope = {
   dims: readonly DimensionId[]
   // Außer „Keine Gruppen“
   groupings: readonly Exclude<GroupingId, 'none'>[]
+  // Mehrere Objekte zuerst zusammen statt nach Objekt gruppiert
+  ungrouped?: true
   // „Filter“ auch bei einem Haus mit wenigen Zeilen, sobald es von diesem Merkmal zwei Werte gibt
   filterFrom?: Exclude<DimensionId, 'area'>
   // Wie gezählt wird, unter der Leiste; ohne Angabe der Satz zur Zählweise
-  countsText?: string
+  countsText?: (range: { from: number; to: number } | null) => string
   // Das Jahr ohne eigene Wahl, wo es nicht das der Seitenleiste ist: `lastYear` das Vorjahr (gemeldet wird rückwirkend),
   // `past` das der Seitenleiste, aber nie ein künftiges
   start?: 'lastYear' | 'past'
@@ -29,17 +31,28 @@ export type ReportScope = {
   missing?: Partial<Record<DimensionId, string>>
 }
 
-export const REPORT_SOURCES: Partial<Record<ReportViewId, ReportScope>> = {
+export const REPORT_SOURCES: Record<ReportViewId, ReportScope> = {
   costsByUnit: { counts: 'calendar', time: 'year', dims: ['usage', 'area', 'cost', 'alloc'], groupings: ['property', 'category'] },
   tenantResults: { counts: 'period', time: 'year', dims: ['result', 'stage', 'usage', 'area'], groupings: ['property', 'status'], filterFrom: 'result' },
   vacancy: {
     counts: 'calendar', time: 'year', dims: ['usage', 'area'], groupings: ['property'], start: 'past', span: { back: 20, ahead: 0 },
-    countsText: 'Zählt die Tage im Kalenderjahr, im laufenden bis heute.', missing: { free: 'zählt freie Tage im ganzen Jahr' },
+    countsText: () => 'Zählt die Tage im Kalenderjahr, im laufenden bis heute.', missing: { free: 'zählt freie Tage im ganzen Jahr' },
   },
   // Je Objekt eine eigene Meldung mit allen Wohnungen: nichts zu filtern oder zu gruppieren
   wasteReport: {
     counts: 'calendar', time: 'year', dims: [], groupings: [], start: 'lastYear', span: { back: 20, ahead: 1 },
-    countsText: 'Zählt an einem Tag je Monat des Kalenderjahres.', missing: { usage: 'gemeldet werden alle Wohnungen', area: 'gemeldet werden alle Wohnungen', free: 'freie Wohnungen stehen mit 0 da' },
+    countsText: () => 'Zählt an einem Tag je Monat des Kalenderjahres.', missing: { usage: 'gemeldet werden alle Wohnungen', area: 'gemeldet werden alle Wohnungen', free: 'freie Wohnungen stehen mit 0 da' },
+  },
+  // Zuerst die Summe je Jahr, wie der Bericht sie für alle Objekte immer zeigte
+  surplus: { counts: 'calendar', time: 'years', dims: [], groupings: ['property'], ungrouped: true, missing: { usage: 'die Anlage V gilt dem ganzen Objekt', area: 'die Anlage V gilt dem ganzen Objekt', cost: 'die Anlage V gilt dem ganzen Objekt', alloc: 'die Anlage V gilt dem ganzen Objekt' } },
+  maintenance: { counts: 'calendar', time: 'years', dims: ['usage', 'area', 'cost'], groupings: ['property'], missing: { alloc: 'zählt nur Erhaltung' } },
+  // Die Zeiträume gehören zu dem Jahr, in dem sie beginnen
+  costPerM2: { counts: 'period', time: 'years', dims: ['cost', 'alloc'], groupings: ['property'], missing: { usage: 'zählt das ganze Haus', area: 'zählt das ganze Haus' } },
+  resultHistory: { counts: 'period', time: 'years', dims: ['result', 'stage', 'usage', 'area'], groupings: ['property'], filterFrom: 'result' },
+  rentHistory: {
+    counts: 'day', time: 'years', dims: ['area'], groupings: ['property'], missing: { usage: 'zeigt nur Wohnraum' },
+    // Ohne das laufende Jahr gibt es keine Spalte „heute“
+    countsText: (range) => { const year = Number(localToday().slice(0, 4)); return `Zählt je Jahr den Stand am 1. Januar${range === null || (range.from <= year && year <= range.to) ? ', dazu heute' : ''}.` },
   },
   occupancy: { counts: 'day', time: 'none', dims: ['usage', 'area', 'free'], groupings: ['property', 'status'] },
 }

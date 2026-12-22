@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import { useConfirm } from './components/feedback'
 import { anchorOf, localToday, periodView, type PeriodChoice, type PeriodView } from './periodForm'
 import { useHasOpenForm, useOptionalProperty, useProperty } from './property'
-import { rulesOf } from '../../shared/period.ts'
+import { calendarPeriod, isCalendarRules, rulesOf } from '../../shared/period.ts'
 
 // Der Abrechnungszeitraum ist der rote Faden der App (#208): die ganze Oberfläche ist immer „in“
 // einem Zeitraum des gewählten Objekts. Statt auf jeder Seite einen eigenen zu führen, liegt die
@@ -135,4 +135,18 @@ export function useSwitchTo(): (propertyId: string | undefined, periodKey: strin
     if (anchor !== null) setAnchor(anchor)
     return true
   }, [view.key, setAnchor, properties, property, setPropertyId, hasOpenForm, confirm])
+}
+
+// In ein anderes Objekt und dort in das Kalenderjahr (#1144, „Steuer {Jahr} ansehen“): beim Kalenderobjekt ist das Jahr der
+// Zeitraum selbst, sonst bleibt der Abrechnungszeitraum stehen.
+export function useSwitchPropertyYear(): (propertyId: string, year: number) => Promise<boolean> {
+  const switchTo = useSwitchTo()
+  const { setCalendarYear } = useChoice()
+  const { properties } = useProperty()
+  return useCallback(async (propertyId: string, year: number) => {
+    const target = properties.find((p) => p.id === propertyId)
+    if (!target || !(await switchTo(propertyId, isCalendarRules(rulesOf(target)) ? calendarPeriod(year) : undefined))) return false
+    setCalendarYear(year)
+    return true
+  }, [switchTo, setCalendarYear, properties])
 }

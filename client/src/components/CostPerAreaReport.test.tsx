@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Bericht „Betriebskosten je m² im Verlauf“ (#1101): aus der Kachel der Seite „Berichte“ geöffnet, lädt das Fenster die
-// Zahlen des Servers für das gewählte Objekt, zeigt Diagramm und Tabellen mit den Gründen, druckt ein Blatt und holt die CSV.
+// Zahlen des Servers je gewähltem Objekt, zeigt Diagramm und Tabellen mit den Gründen, druckt ein Blatt und speichert die CSV.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { Property, Tenancy, Unit } from '../types'
@@ -30,31 +30,39 @@ const REPORT: CostPerAreaReport = {
 }
 
 let calls: string[] = []
+let saved: { name: string; blob: Blob }[] = []
+let properties: Property[] = []
+// Objekte, deren Antwort scheitert
+let broken: string[] = []
 let report: CostPerAreaReport = REPORT
 beforeEach(() => {
   calls = []
+  saved = []
+  broken = []
+  properties = [PROPERTY]
   report = REPORT
   vi.stubGlobal('print', vi.fn())
   vi.stubGlobal('fetch', async (url: string) => {
     calls.push(String(url))
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
     const u = new URL(String(url), 'http://x')
-    if (u.pathname === '/api/properties') return json([PROPERTY])
-    if (u.pathname === '/api/cost-per-area' && u.searchParams.get('format') === 'csv') {
-      return new Response('\ufeffZeitraum', { status: 200, headers: { 'content-type': 'text/csv', 'content-disposition': 'attachment; filename="betriebskosten-je-m2-Lindenweg.csv"' } })
-    }
+    if (u.pathname === '/api/properties') return json(properties)
+    const id = u.searchParams.get('property') ?? ''
+    if (u.pathname === '/api/cost-per-area' && broken.includes(id)) return new Response(JSON.stringify({ error: 'Der Einzug fehlt.' }), { status: 400, headers: { 'content-type': 'application/json' } })
     if (u.pathname === '/api/cost-per-area') return json(report)
     return json([])
   })
-  URL.createObjectURL = vi.fn(() => 'blob:x')
+  let blob: Blob | null = null
+  URL.createObjectURL = vi.fn((b: Blob | MediaSource) => { blob = b as Blob; return 'blob:x' })
   URL.revokeObjectURL = vi.fn()
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { if (blob) saved.push({ name: this.download, blob }) })
 })
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
-  document.body.classList.remove('print-cost-per-area')
+  sessionStorage.clear()
+  localStorage.clear()
 })
 
 async function open() {
@@ -82,26 +90,54 @@ test('Kachel unter „Was kostet mein Haus?“ öffnet das Fenster: Zeiträume, 
   expect(within(categories).getAllByRole('row').map((r) => r.querySelector('th')?.textContent)).toEqual(['Kostenart', 'Grundsteuer'])
 })
 
-test('Drucken hängt das Blatt an body, CSV kommt vom Server', async () => {
-  const drawer = await open()
-  await within(drawer).findByRole('table', { name: /je Abrechnungszeitraum/ })
+const plain = (t: string | null | undefined) => (t ?? '').replace(/\u00a0/g, ' ').replace(/\u00ad/g, '')
+async function printed(drawer: HTMLElement): Promise<string> {
   const print = within(drawer).getByRole('button', { name: 'Drucken' }) as HTMLButtonElement
   await waitFor(() => expect(print.disabled).toBe(false))
   fireEvent.click(print)
-  await waitFor(() => expect(document.body.classList.contains('print-cost-per-area')).toBe(true))
-  const sheet = document.querySelector('.cost-per-area-print')
-  expect(sheet?.textContent).toContain('Lindenweg')
-  expect(sheet?.textContent).toContain('Betriebskosten je Kostenart')
+  return plain((await waitFor(() => document.querySelector('.list-print') ?? expect.fail('Blatt fehlt'))).textContent)
+}
+
+test('Drucken hängt das Blatt an body, die CSV entsteht in der Seite', async () => {
+  const drawer = await open()
+  await within(drawer).findByRole('table', { name: /je Abrechnungszeitraum/ })
+  const sheet = await printed(drawer)
+  expect(sheet).toContain('Lindenweg · Kosten je Zeitraum · 2024 bis 2025')
+  expect(sheet).toContain('Betriebskosten je Kostenart')
   fireEvent.click(within(drawer).getByRole('button', { name: 'Als CSV exportieren' }))
-  await waitFor(() => expect(calls).toContain('/api/cost-per-area?format=csv&property=p1'))
+  expect(saved[0]?.name).toBe('betriebskosten-je-m2-Lindenweg.csv')
+  expect((await saved[0]?.blob.text())?.split('\r\n')[0]).not.toContain('Objekt')
+  // Ein Haus mit wenigen Einheiten: kein Filter, keine Objekte, keine Gruppen
+  expect(within(drawer).queryByRole('button', { name: /^Filter/ })).toBeNull()
+  expect(within(drawer).queryByLabelText('Gruppieren nach')).toBeNull()
 })
 
-test('ohne Zeitraum mit Kosten ein Satz statt Tabelle, Drucken und CSV gesperrt; Schließen fragt nicht', async () => {
+test('alle Objekte: je Abrechnungsjahr zusammen, je Objekt darunter; ein gescheitertes ist mit Grund genannt, auch auf dem Blatt und im Dateinamen', async () => {
+  properties = [PROPERTY, { ...PROPERTY, id: 'p2', name: 'Hafen' }, { ...PROPERTY, id: 'p3', name: 'Turm' }]
+  broken = ['p3']
+  const drawer = await open()
+  await within(drawer).findByRole('table', { name: /je Abrechnungszeitraum/ })
+  fireEvent.change(within(drawer).getByLabelText('Objekte'), { target: { value: 'all' } })
+  const years = await within(drawer).findByRole('table', { name: /je Abrechnungsjahr/ })
+  // 2 mal 660 € durch 2 mal 150 m²
+  expect(plain(within(years).getAllByRole('row').find((r) => plain(r.textContent).startsWith('2025'))?.textContent)).toContain('300 m²1.320,00 €4,40 €/m²')
+  expect(within(drawer).getByRole('table', { name: 'Betriebskosten je m² je Objekt' })).toBeTruthy()
+  expect(within(drawer).getByRole('region', { name: 'Hafen' })).toBeTruthy()
+  expect(plain(drawer.textContent)).toContain('Der Einzug fehlt.')
+  expect(await printed(drawer)).toMatch(/Nicht geladen.*Turm/)
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Als CSV exportieren' }))
+  expect(saved[0]?.name).toBe('betriebskosten-je-m2-Alle-Objekte-unvollständig.csv')
+  const lines = (await saved[0]?.blob.text() ?? '').trim().split('\r\n')
+  expect(lines[0]?.endsWith(';Objekt')).toBe(true)
+  expect(new Set(lines.slice(1).map((l) => l.split(';').at(-1)))).toEqual(new Set(['Lindenweg', 'Hafen']))
+})
+
+test('ohne Zeitraum mit Kosten ein Satz statt Tabelle, kein Drucken und keine CSV; Schließen fragt nicht', async () => {
   report = { propertyName: 'Lindenweg', periods: [] }
   const drawer = await open()
   expect(await within(drawer).findByText(/noch keinen Abrechnungszeitraum mit Kosten/)).toBeTruthy()
-  expect((within(drawer).getByRole('button', { name: 'Drucken' }) as HTMLButtonElement).disabled).toBe(true)
-  expect((within(drawer).getByRole('button', { name: 'Als CSV exportieren' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(within(drawer).queryByRole('button', { name: 'Drucken' })).toBeNull()
+  expect(within(drawer).queryByRole('button', { name: 'Als CSV exportieren' })).toBeNull()
   const close = within(drawer).getByRole('button', { name: '← Alle Berichte' })
   fireEvent.click(close)
   await waitFor(() => expect(screen.queryByRole('region', { name: 'Betriebskosten je m² im Verlauf' })).toBeNull())
@@ -124,8 +160,5 @@ test('Durchsicht #1101: Ausgleich zur Abrechnung und laufender Zeitraum stehen s
   expect(text).toContain('läuft noch')
   expect(text).not.toContain('+10,0 %')
   expect(within(drawer).getByText(/läuft noch: Es fehlen noch Kosten/)).toBeTruthy()
-  const print = within(drawer).getByRole('button', { name: 'Drucken' }) as HTMLButtonElement
-  await waitFor(() => expect(print.disabled).toBe(false))
-  fireEvent.click(print)
-  await waitFor(() => expect(document.querySelector('.cost-per-area-print')?.textContent?.replace(/\u00a0/g, ' ')).toContain('Die Kostenarten ergeben 10,00 € weniger'))
+  expect(await printed(drawer)).toContain('Die Kostenarten ergeben 10,00 € weniger')
 })

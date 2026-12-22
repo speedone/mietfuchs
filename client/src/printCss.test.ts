@@ -79,3 +79,15 @@ test('#1075 im Druck aller Schreiben einer Gruppe beginnt jedes auf einer neuen 
   const print = [...letterCss.matchAll(/@media print \{([\s\S]*?)\n\}/g)].map((m) => m[1] ?? '').join('\n')
   expect(print).toMatch(/\.rent-increase-print-item \+ \.rent-increase-print-item \{[^}]*break-before: page/)
 })
+
+// #1144: `wraps` galt nur im Druck, am Bildschirm hielt `td.num` jede Zelle in einer Zeile und schob „Ergebnis“ aus dem Bild. Die
+// Regel steht außerhalb von @media print und in einer Schicht über index.css; die Zellen der Berichte halten ihre Beträge selbst.
+test('#1144 eine Zahlenspalte mit Worten bricht auch am Bildschirm um, ihre Beträge bleiben zusammen', () => {
+  const read = (f: string) => fs.readFileSync(new URL(f, import.meta.url), 'utf8')
+  expect(read('./tables.css').replace(/@media[^{]*\{(?:[^{}]|\{[^{}]*\})*\}/g, '')).toMatch(/(?:^|\n)td\.num\.wraps \{ white-space: normal; \}/)
+  const cells = ['CostPerAreaReport', 'RentHistoryReport', 'ResultHistoryReport'].flatMap((f) => [...read(`./components/${f}.tsx`).matchAll(/<td [^\n]*(?:wraps|amountClass)[^\n]*(?:\n[^\n]*){0,6}/g)].map((m) => m[0]))
+  expect(cells.length).toBeGreaterThanOrEqual(5)
+  expect(cells.filter((c) => !/nowrap|keep\(/.test(c))).toEqual([])
+  // „Nachzahlung 232,70 €“ steht in einer Zeile
+  expect([...read('./components/TenantOverviewTable.tsx').matchAll(/data-label="Ergebnis"><strong( className="nowrap")?/g)].map((m) => m[1])).toEqual([' className="nowrap"', ' className="nowrap"'])
+})
