@@ -8,8 +8,8 @@
 // Berichte“, mit Gruppe unter seiner Frage. Sonst ändert sich nichts.
 import { splitTarget, tabLabel, viewLabel, type NavTarget, type PAGE_VIEWS } from './nav'
 
-// Was die Seite vom Bestand weiß: Wohnungen und Mietverhältnisse des gewählten Objekts, und wie viele Objekte es ohne archivierte gibt.
-export type ReportStock = { units: number; tenancies: number; properties: number }
+// Was die Seite vom Bestand weiß: Wohnungen, Mietverhältnisse und Zähler des gewählten Objekts, und wie viele Objekte es ohne archivierte gibt.
+export type ReportStock = { units: number; tenancies: number; properties: number; meters: number }
 
 export type ReportGroupId = 'vergleich' | 'kosten' | 'abrechnung' | 'zahlungen' | 'miete' | 'belegung' | 'steuer' | 'neu'
 export const REPORT_GROUPS: readonly { id: ReportGroupId; title: string }[] = [
@@ -50,6 +50,7 @@ const NO_UNIT = 'Erst mit einer Wohnung in den Stammdaten.'
 const NO_TENANCY = 'Erst mit einem Mietverhältnis.'
 const needsUnit = (s: ReportStock): ReportFit => (s.units > 0 ? 'show' : { reason: NO_UNIT })
 const needsTenancy = (s: ReportStock): ReportFit => (s.tenancies > 0 ? 'show' : { reason: NO_TENANCY })
+const needsMeter = (s: ReportStock): ReportFit => (s.meters > 0 ? 'show' : { reason: 'Erst mit einem Zähler auf der Seite „Zähler“.' })
 
 export const REPORTS: readonly ReportEntry[] = [
   {
@@ -66,6 +67,12 @@ export const REPORTS: readonly ReportEntry[] = [
     kind: 'report', id: 'costsByUnit', group: 'kosten', title: 'Kosten je Wohnung',
     text: 'Betriebskosten und Erhaltung je Wohnung im Kalenderjahr, als Diagramm und Tabelle.',
     view: 'costsByUnit', fits: needsUnit,
+  },
+  {
+    // #1147
+    kind: 'report', id: 'consumption', group: 'kosten', title: 'Verbrauch je Wohnung',
+    text: 'Wasser, Wärme und Strom je Wohnung aus den Ablesungen, mit Veränderung zum Vorjahr und den Lücken in den Ablesungen.',
+    view: 'consumption', fits: needsMeter,
   },
   {
     kind: 'report', id: 'maintenance', group: 'kosten', title: 'Instandhaltung je Objekt',

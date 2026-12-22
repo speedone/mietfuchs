@@ -1409,6 +1409,52 @@ export type Meter = {
   scope?: 'property' | 'common'
 }
 
+// Bericht „Verbrauch je Wohnung“ (#1147), `GET /api/unit-consumption/:period`: je Wohnung und Zählerart der Verbrauch im
+// Abrechnungszeitraum und im Zeitraum davor (server/src/unitConsumption.ts). Der Name des Zählers steht bei jeder Lücke.
+export type ConsumptionProblem = { kind: 'negative' | 'replacement' | 'sameDay' | 'future'; meter: string }
+export type ConsumptionValue = {
+  // null: An keinem Tag gemessen. Sonst, was die Ablesungen hergeben; nie auf den Zeitraum hochgerechnet
+  value: number | null
+  // An wie vielen Tagen jede Messstelle gemessen hat, und wie lang der Zeitraum ist
+  coveredDays: number
+  periodDays: number
+  // Gemessen über den ganzen Zeitraum (mit dem Spielraum am Rand, den auch das Cockpit lässt) und ohne Widerspruch: Nur dann
+  // taugt der Wert für einen Vergleich
+  full: boolean
+  gaps: { meter: string; from: string; to: string }[]
+  // Zähler ohne einen gemessenen Tag; `last` die jüngste Ablesung, `readings` wie viele es überhaupt gibt
+  unread: { meter: string; last: string | null; readings: number }[]
+  // Tage am Rand ohne Ablesung, im Spielraum
+  slack: { from: string; to: string }[]
+  // Der Stand an einer Grenze des Zeitraums ist zwischen zwei Ablesungen tagesanteilig gerechnet
+  interpolated: { day: string; before: string; after: string }[]
+  // Geschätzte Stände, aus denen der Wert entsteht
+  estimated: string[]
+  problems: ConsumptionProblem[]
+}
+export type UnitConsumptionTenant = {
+  tenancyId: string; tenantName: string; from: string; to: string
+  value: number | null
+  // An jedem Wechsel dieser Zeit liegt eine Ablesung; sonst ist tagesanteilig geteilt
+  measured: boolean
+}
+export type UnitConsumptionRow = {
+  key: string
+  // `house` Hauptzähler, `common` ein Teil des Hauses, `plant` die Heizanlage
+  place: 'unit' | 'house' | 'common' | 'plant'
+  unitId: string | null
+  type: MeterType
+  meters: { id: string; name: string }[]
+  // Leer, wo keine angegeben ist; beim Heizkostenverteiler `rated`: mit dem Bewertungsfaktor malgenommen
+  unit: string
+  rated: boolean
+  current: ConsumptionValue
+  previous: ConsumptionValue
+  // Wer im Zeitraum dort wohnte, mit seinem Teil
+  tenants: UnitConsumptionTenant[]
+}
+export type UnitConsumptionReport = { period: BillingPeriod; previous: BillingPeriod; rows: UnitConsumptionRow[] }
+
 // Bezugszähler und verteilter Rest einer Position nach Verbrauch (#98, Entwurf 2026-11-04-virtuelle-zaehler-design.md).
 export type MeterRestKey = 'area' | 'persons' | 'units'
 export type MeterRestTarget = 'landlord' | 'selfUse' | 'excluded' | { key: MeterRestKey | 'direct'; unitIds: string[] }

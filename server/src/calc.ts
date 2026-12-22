@@ -1008,7 +1008,7 @@ export function consumptionInPeriod(readings: SnapshotReading[], from: string, t
 // eingefrorene Liste, und dieselbe Frage kommt dort für Schlüssel, Hinweise und Leerstand mehrfach. Eine offene
 // Liste wird jedes Mal neu gerechnet.
 const COVERED_DAYS = new WeakMap<readonly SnapshotReading[], Map<string, number>>()
-function coveredDays(readings: SnapshotReading[], from: string, to: string): number {
+export function coveredDays(readings: SnapshotReading[], from: string, to: string): number {
   if (!Object.isFrozen(readings)) return coveredDaysOf(readings, from, to)
   let byRange = COVERED_DAYS.get(readings)
   if (!byRange) COVERED_DAYS.set(readings, (byRange = new Map()))
@@ -1096,7 +1096,7 @@ function uncoveredSpan(readings: SnapshotReading[], start: string, end: string, 
 // jede muss das Jahr abdecken, es zählt also die kürzeste Kette (zweite Integrationsdurchsicht).
 // Ein Zähler, der vor dem Jahr endete, ist Geschichte und fällt weg; ein Zähler ohne jede Ablesung
 // zählt als Messstelle ohne Abdeckung, sonst gälte ein vergessenes Bad als gemessen.
-function unitCoveredDays(readingsPerMeter: SnapshotReading[][], from: string, to: string): number {
+export function unitCoveredDays(readingsPerMeter: SnapshotReading[][], from: string, to: string): number {
   const spans: { from: string, to: string, days: number }[] = []
   for (const readings of readingsPerMeter) {
     const segs = meterSegments(readings).segments

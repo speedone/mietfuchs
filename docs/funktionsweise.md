@@ -577,7 +577,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    sich nach der Anzahl der Geräte umlegen (siehe [Umlageschlüssel](#umlageschlüssel)).
 11. **Berichte** (eigener Eintrag in der Seitenleiste, mit einer Linie unter „Haus & Verträge“ abgesetzt, [#1099](https://github.com/speedone/mietfuchs/issues/1099)): Die Seite
    ordnet die Berichte nach Fragen, etwa „Was kostet mein Haus?“, „Was ergibt die Abrechnung?“ oder „Wie ist belegt?“.
-   Ein Bericht ist, was du nur liest, druckst oder als Datei speicherst (Kosten zum Vorjahr, Kosten je Wohnung, Ergebnis je Mieter,
+   Ein Bericht ist, was du nur liest, druckst oder als Datei speicherst (Kosten zum Vorjahr, Kosten je Wohnung, Verbrauch je Wohnung, Ergebnis je Mieter,
    offene Posten, Mieteinnahmen, Nachzahlungen und Guthaben, Kautionen, Mieterhöhungen, Belegung, Müllmeldung, Leerstand, die Verläufe über die Jahre); jede Kachel sagt in einem Satz, was er zeigt, und
    „Ansehen“ öffnet ihn in der Seite, „← Alle Berichte“ führt zurück ([#1128](https://github.com/speedone/mietfuchs/issues/1128)).
    Oben hat jeder Bericht dieselbe Leiste ([#1144](https://github.com/speedone/mietfuchs/issues/1144)): Bei mehreren Objekten
@@ -620,6 +620,14 @@ Kurzfassung steht im [README](../README.md#funktionen).
    abzurechnen sind; ohne Kautionsbuchung steht der Status aus den Stammdaten und kein Betrag. Ein archiviertes Objekt bleibt in
    „Offene Posten“ und „Kautionen“ stehen, solange dort etwas offen ist oder
    Mietfuchs es nicht weiß, weil dort keine Miete erfasst ist.
+   **Verbrauch je Wohnung** ([#1147](https://github.com/speedone/mietfuchs/issues/1147)) zeigt Wasser, Wärme und Strom aus deinen
+   Ablesungen im Abrechnungszeitraum, daneben den Zeitraum davor. Gerechnet wird wie auf der Seite „Zähler“ und beim Umlageschlüssel
+   „nach Verbrauch“, zwischen zwei Ablesungen also gleichmäßig je Tag. Fehlen Ablesungen, steht nur da, was gemessen ist, mit
+   „unvollständig“ und dem Grund (nie abgelesen, nur ein Anfangsstand, Lücke, Stand niedriger als der davor); auf ein Jahr hochgerechnet
+   wird nichts. Eine Veränderung gibt es nur, wenn beide Zeiträume gleich lang und ganz gemessen sind; am Rand dürfen in einem Jahr
+   zusammen 14 Tage fehlen. Addiert wird nur innerhalb eines Objekts, einer Zählerart und einer Einheit. Heizkostenverteiler zählen
+   Einheiten je Heizkörper und haben deshalb keine Summe. Wärme steht auch je m², wenn die Wohnfläche erfasst ist. Haupt- und
+   Allgemeinzähler stehen in einer eigenen Tabelle. Ohne einen Zähler nennt die Kachel, was fehlt.
    **Objektvergleich** erscheint ab zwei Objekten und stellt sie für ein Jahr nebeneinander: Kaltmiete und Betriebskosten je m²,
    Leerstand, Instandhaltung und Überschuss. Jede Spalte sagt, ob sie einen Tag, ein Abrechnungsjahr oder ein Kalenderjahr zählt; gibt es
    keine Zahl, steht ein Strich mit dem Grund. Unter der Tabelle öffnest du den Bericht zu einer Spalte mit denselben Objekten und

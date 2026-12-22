@@ -2,14 +2,14 @@
 // Berichte als Kacheln nach Fragen, jede mit einem Satz und „Ansehen“. Ein Bericht (Art `report`, reportViews.tsx) steht
 // seit #1128 in der Seite statt der Kacheln, über die ganze Breite (seine Tabellen sind bis 1180 px breit, neben einer
 // Liste wären sie zu eng); `berichte:<Kennung>` springt hinein (`useViewJump`). Die Anlage V (Art `link`) bleibt
-// eine Arbeitsseite; ihre Kachel steht unter „Steuer“ und führt mit „Zu …“ dorthin. Die Seite selbst rechnet nichts und lädt nur bei leerem Objekt (`useReportStock`); was sie zeigt, steht in reports.ts.
+// eine Arbeitsseite; ihre Kachel steht unter „Steuer“ und führt mit „Zu …“ dorthin. Die Seite selbst rechnet nichts und lädt nur die Zähler und bei leerem Objekt die übrigen (reportStock.ts); was sie zeigt, steht in reports.ts.
 import { useEffect, useRef, useState } from 'react'
 import PageHeader from '../components/PageHeader'
 import Card from '../components/Card'
 import { useProperty } from '../property'
 import { isArchived } from '../../../shared/archive.ts'
 import { andList } from '../../../shared/wording.ts'
-import { useReportStock } from '../reportStock'
+import { useMeterStock, useReportStock } from '../reportStock'
 import { REPORTS, reportSections, whereOf, type ReportView, type ReportViewId } from '../reports'
 import { REPORT_VIEWS, reportView } from '../reportViews'
 import type { NavTarget } from '../nav'
@@ -55,7 +55,7 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
   // auf „Berichte“ in der Seitenleiste landete in ihm statt bei den Kacheln (Integrationsdurchsicht #1128).
   // Ein Bericht, dessen Kachel zum Bestand einen Grund zeigt (etwa ein Objekt ohne Wohnung), öffnet weder gemerkt noch per Sprung (Durchsicht #1128 Schritt 3, Integrationsdurchsicht); die Kacheln nennen
   // den Grund. Die Seite hängt erst mit geladenem Bestand ein.
-  const stock = { ...useReportStock(units.length, tenancies.length), properties: properties.filter((p) => !isArchived(p)).length }
+  const stock = { ...useReportStock(units.length, tenancies.length), meters: useMeterStock(), properties: properties.filter((p) => !isArchived(p)).length }
   const fitsStock = (view: ReportViewId) =>
     (REPORTS.find((e): e is ReportView => e.kind === 'report' && e.view === view)?.fits?.(stock) ?? 'show') === 'show'
   const [open, setOpenState] = useState<ReportViewId | null>(() => {

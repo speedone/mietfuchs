@@ -6,6 +6,7 @@
 // Der Zustand ist reines JSON mit Fassung und bleibt relativ (`current`, `default`, `last`), damit ihn #1147 speichern kann.
 import { UNIT_KIND_LABELS, UNIT_KINDS, isUnitKind } from '../../shared/unitKind.ts'
 import { isArchived } from '../../shared/archive.ts'
+import { METER_TYPE_LABELS } from '../../shared/wording.ts'
 import type { Property, UnitKind } from '../../shared/types.ts'
 import type { FilterMark, FilterRange, FilterValue } from './filterView'
 import { boundsText, compareLabel, setBounds, type FilterGroup, type RangeText } from './tableView'
@@ -66,6 +67,8 @@ const DIMENSIONS: Record<ValueDim, { group: string; label: (value: string) => st
   item: { group: 'Art', label: oneOf(labelsOf(ITEM_KINDS)), mark: (l) => `Art: ${l}`, missing: 'ohne offene Posten' },
   age: { group: 'Alter', label: oneOf(labelsOf(ITEM_AGES)), missing: 'ohne offene Posten' },
   deposit: { group: 'Zu tun', label: oneOf({ todo: 'etwas zu tun', quiet: 'nichts zu tun' }), mark: (l) => `Kaution: ${l}`, missing: 'ohne Kautionen' },
+  // #1147
+  meter: { group: 'Zählerart', label: oneOf(METER_TYPE_LABELS), missing: 'ohne Zähler' },
 }
 const AREA_MISSING = 'ohne einzelne Einheiten'
 export const AREA_RANGE: FilterRange = { id: 'area', label: 'Wohnfläche', unit: 'm²', kind: 'number', hint: 'Nutzungsart und Wohnfläche nach den Angaben von heute. Ohne Wohnfläche fällt eine Einheit heraus.' }
@@ -113,10 +116,11 @@ export function stateTest(filter: Pick<ReportFilter, 'filters'>, dim: 'claim' | 
   const states = valuesOf(filter, dim)
   return states.length === 0 ? null : (state) => states.includes(state)
 }
+export const meterTest = (filter: Pick<ReportFilter, 'filters'>): ((type: string) => boolean) | null => { const types = valuesOf(filter, 'meter'); return types.length === 0 ? null : (t) => types.includes(t) }
 export const onlyFree = (filter: Pick<ReportFilter, 'filters'>): boolean => valuesOf(filter, 'free').includes('yes')
 
 // Nachzahlung vor Guthaben, der Stand wie der Weg der Abrechnung
-const FIXED_ORDER = ['backPayment', 'credit', 'draft', 'closed', 'sent', 'now', 'later', 'missing', 'open', 'owed', 'settled', 'not', 'arrears', 'even', 'unknown', 'elsewhere', 'todo', 'quiet', 'rent', 'settlement', 'claim', 'otherRent', 'd30', 'd90', 'older', 'notDue']
+const FIXED_ORDER = ['backPayment', 'credit', 'draft', 'closed', 'sent', 'now', 'later', 'missing', 'open', 'owed', 'settled', 'not', 'arrears', 'even', 'unknown', 'elsewhere', 'todo', 'quiet', 'rent', 'settlement', 'claim', 'otherRent', 'd30', 'd90', 'older', 'notDue', ...Object.keys(METER_TYPE_LABELS)]
 // Die Chips je Merkmal, das der Bericht kennt; `values`: je Zeile ein Wert, daraus die Anzahl. Wie bei den Listen entfällt eine
 // Gruppe mit nur einem Wert (sie ließe alles stehen oder nichts), Gewähltes bleibt stehen.
 // `also`: Werte, die zur Wahl stehen, ohne gezählt zu werden

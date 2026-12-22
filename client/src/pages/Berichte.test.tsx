@@ -20,17 +20,20 @@ const TENANCIES: Tenancy[] = [{
 
 let properties: Property[] = []
 let calls: string[] = []
+let meters = 0
 // Wohnungen und Mietverhältnisse je Objekt, für die Seite nur gefragt, wenn das gewählte leer ist
 let stock: Record<string, [Unit[], Tenancy[]]> = {}
 beforeEach(() => {
   properties = [property('p1', 'Haus Eins')]
   calls = []
+  meters = 0
   stock = {}
   sessionStorage.clear()
   vi.stubGlobal('fetch', async (url: string) => {
     calls.push(String(url))
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
     if (String(url).split('?')[0] === '/api/properties') return json(properties)
+    if (String(url).startsWith('/api/meters')) return json(Array.from({ length: meters }, (_, i) => ({ id: `m${i}` })))
     const own = stock[new URLSearchParams(String(url).split('?')[1] ?? '').get('property') ?? '']
     if (own && String(url).startsWith('/api/units')) return json(own[0])
     if (own && String(url).startsWith('/api/tenancies')) return json(own[1])
@@ -68,7 +71,7 @@ const page = (units: Unit[] = UNITS, tenancies: Tenancy[] = TENANCIES, jump: Vie
 }
 const tile = (title: string) => (screen.getByRole('heading', { name: title, level: 3 }).closest('li') ?? expect.fail(`Kachel ${title} fehlt`)) as HTMLElement
 
-test('Berichte als Kacheln nach Fragen, auch die Anlage V, die eine Arbeitsseite bleibt; die Seite lädt nichts außer den Objekten', async () => {
+test('Berichte als Kacheln nach Fragen, auch die Anlage V, die eine Arbeitsseite bleibt; die Seite lädt nur Objekte und Zähler', async () => {
   page()
   await screen.findByRole('heading', { name: 'Berichte', level: 1 })
   expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
@@ -82,7 +85,19 @@ test('Berichte als Kacheln nach Fragen, auch die Anlage V, die eine Arbeitsseite
   // #1145: vorher Links auf die Arbeitsseiten
   for (const title of ['Kosten im Überblick und zum Vorjahr', 'Nachzahlungen und Guthaben je Jahr', 'Mieterhöhungen im Überblick', 'Offene Posten', 'Mieteinnahmen', 'Kautionen']) expect(within(tile(title)).getByRole('button', { name: `Ansehen (${title})` })).toBeTruthy()
   expect(screen.queryByRole('heading', { name: 'Ergebnis aller Objekte' })).toBeNull()
-  expect(calls.map((u) => u.split('?')[0])).toEqual(['/api/properties'])
+  await waitFor(() => expect(calls.map((u) => u.split('?')[0])).toEqual(['/api/properties', '/api/meters']))
+})
+
+// #1147: Ein Haus ohne Zähler sieht den Grund, keinen leeren Bericht; ein Fehler beim Laden heißt nicht „kein Zähler“
+test('ohne Zähler nennt „Verbrauch je Wohnung“ den Grund, mit Zähler öffnet er', async () => {
+  page()
+  await waitFor(() => expect(within(tile('Verbrauch je Wohnung')).getByText('Erst mit einem Zähler auf der Seite „Zähler“.')).toBeTruthy())
+  expect(within(tile('Verbrauch je Wohnung')).queryByRole('button')).toBeNull()
+  cleanup()
+  meters = 1
+  page()
+  await waitFor(() => expect(calls.filter((u) => u.startsWith('/api/meters')).length).toBe(2))
+  expect(await within(await waitFor(() => tile('Verbrauch je Wohnung'))).findByRole('button', { name: 'Ansehen (Verbrauch je Wohnung)' })).toBeTruthy()
 })
 
 test('die Kachel „Anlage V“ führt auf ihre Seite', async () => {
@@ -256,7 +271,7 @@ const stored = () => JSON.parse(sessionStorage.getItem('mietfuchs.berichte.filte
 test('gesetzte Filter stehen schon auf den Kacheln, mit den Berichten, in denen sie gelten, und lassen sich dort abwählen', async () => {
   setFilter({ filters: ['usage:lager'] })
   page()
-  expect(await screen.findByText('Gesetzte Filter, sie gelten in „Kosten je Wohnung“, „Instandhaltung je Objekt“, „Ergebnis je Mieter“, „Ergebnisse der Abrechnungen über die Jahre“, „Nachzahlungen und Guthaben je Jahr“, „Offene Posten“, „Mieteinnahmen“, „Kautionen“, „Belegung“ und „Leerstand und Mietausfall“:')).toBeTruthy()
+  expect(await screen.findByText('Gesetzte Filter, sie gelten in „Kosten je Wohnung“, „Verbrauch je Wohnung“, „Instandhaltung je Objekt“, „Ergebnis je Mieter“, „Ergebnisse der Abrechnungen über die Jahre“, „Nachzahlungen und Guthaben je Jahr“, „Offene Posten“, „Mieteinnahmen“, „Kautionen“, „Belegung“ und „Leerstand und Mietausfall“:')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Lager oder Keller: Filter entfernen' }))
   expect(screen.queryByText(/^Gesetzte Filter/)).toBeNull()
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Berichte', level: 1 }))

@@ -433,6 +433,16 @@ Ohne „Monate zeigen“ (Vorgabe ab fünf Objekten und über mehrere Jahre) hat
 `Mieter;Wohnung;Jahr;Vereinbart (EUR);Gezahlt im Jahr (EUR);Rückstand (EUR);Stand;Hinweis`, über mehrere Jahre
 `Rückstand am Jahresende (EUR)`. Den Rückstand mehrerer Jahre zähle nicht zusammen, er enthält die Jahre davor.
 
+### Verbrauch je Wohnung als CSV (Seite „Berichte“, „Verbrauch je Wohnung“, „Als CSV exportieren“)
+
+Je Wohnung und Zählerart eine Zeile, danach je Mieter seine, wo im Zeitraum jemand ein- oder auszog. Die Spalten:
+`Objekt;Zeitraum;Zeitraum davor;Art;Wohnung oder Zähler;Mieter;Von;Bis;Zählerart;Zähler;Einheit;Verbrauch davor;Verbrauch;Veränderung;Ganz gemessen;Hinweise`.
+
+`Art` ist `Wohnung`, `Haus (Hauptzähler)`, `Haus (Teil des Hauses)`, `Heizanlage` oder `Teil des Mieters`. Zeilen mit `Teil des Mieters` stecken
+schon in der Zeile der Wohnung; zähle sie nicht dazu. Ohne Ablesung ist `Verbrauch` leer, nie 0. Steht in `Ganz gemessen` `nein`, ist
+der Wert nur, was gemessen ist. `Veränderung` steht in der Einheit der Zeile und nur, wo beide Zeiträume gleich lang und ganz gemessen
+sind. Die Datei heißt `verbrauch-je-wohnung-<Objekt, Alle-Objekte oder 3-Objekte>-<Zeitraum>.csv`.
+
 ### Objektvergleich als CSV (Seite „Berichte“, „Objektvergleich“, „Als CSV exportieren“)
 
 Je Objekt eine Zeile, ohne Summe. Die Spalten:
