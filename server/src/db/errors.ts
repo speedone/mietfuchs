@@ -212,6 +212,8 @@ const OWN_CHECK_MESSAGES: Readonly<Record<string, string>> = {
   operating_power_devices_watts_positive: 'Die Leistung eines Geräts muss größer als 0 Watt sein.',
   operating_power_devices_hours_valid: 'Die Laufzeit eines Geräts liegt zwischen 0 und 24 Stunden am Tag.',
   operating_power_devices_days_valid: 'Die Tage eines Geräts sind eine ganze Zahl von 1 bis 366.',
+  // Merkmale der Wohnung (#1156): die Route bereinigt und lehnt Leeres vorher ab, die Bedingung ist das Netz.
+  unit_features_feature_valid: 'Ein Merkmal der Wohnung darf nicht leer sein. Bitte tragen Sie einen Begriff ein, etwa „Balkon“.',
   // Ortsübliche Miete (#257). Die Route lehnt dasselbe vorher mit eigenem Satz ab (LocalRentError).
   unit_local_rents_source_valid: 'Zur ortsüblichen Miete gehört eine Quelle, etwa der Mietspiegel mit Jahr und Spanne.',
   unit_local_rents_source_date_valid: 'Zur ortsüblichen Miete gehört das Datum der Quelle in der Form JJJJ-MM-TT.',

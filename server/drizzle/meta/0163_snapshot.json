@@ -12107,8 +12107,8 @@
       },
       "uniqueConstraints": {},
       "checkConstraints": {
-        "unit_features_feature_filled": {
-          "name": "unit_features_feature_filled",
+        "unit_features_feature_valid": {
+          "name": "unit_features_feature_valid",
           "value": "trim(\"feature\") <> ''"
         }
       }
