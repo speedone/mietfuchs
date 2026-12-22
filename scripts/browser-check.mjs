@@ -815,6 +815,25 @@ async function checkCombination(browser, base, combo, AxeBuilder, navLabels, pas
         await page.keyboard.press('Escape')
         await box.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => add('muster', 'Bedienprobe', `Esc schließt „${state}“ nicht.`))
       }
+      // Kopieren in einem Fenster ohne `navigator.clipboard`, wie über http im Heimnetz (#1134): Alles außerhalb des Fensters ist
+      // inert, und ein Hilfsfeld dort kopierte nichts. Geprüft an dem, was sich danach einfügen lässt.
+      await page.evaluate(() => Object.defineProperty((/** @type {any} */ (globalThis)).navigator, 'clipboard', { value: undefined, configurable: true }))
+      await page.getByRole('button', { name: 'Fehler im Fenster zeigen' }).click()
+      const crash = page.getByRole('dialog', { name: 'Dieses Fenster lässt sich gerade nicht anzeigen' })
+      await crash.getByRole('button', { name: 'Fehlermeldung kopieren' }).click()
+      await crash.getByText('Kopiert.').waitFor({ timeout: 3000 }).catch(() => add('muster', 'Bedienprobe', 'Kopieren im Fenster meldet ohne https keinen Erfolg.'))
+      await crash.evaluate((box) => {
+        const field = (/** @type {any} */ (globalThis)).document.createElement('textarea')
+        field.id = 'einfuegen'
+        box.append(field)
+        field.focus()
+      })
+      await page.keyboard.press('ControlOrMeta+V')
+      const pasted = await page.locator('#einfuegen').inputValue()
+      if (!pasted.startsWith('Mietfuchs ')) add('muster', 'Bedienprobe', `Kopieren im Fenster legt ohne https nichts in die Zwischenablage („${pasted.slice(0, 40)}“).`)
+      await page.locator('#einfuegen').evaluate((field) => field.remove())
+      await crash.getByRole('button', { name: 'Schließen' }).first().click()
+      await crash.waitFor({ state: 'detached', timeout: 3000 })
       const term = page.locator('main .term[role="button"]').first()
       await term.click()
       await page.locator('.term-pop:visible').first().waitFor({ timeout: 3000 })

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" translate="no">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -7,10 +7,28 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/png" href="/icon-192.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- Keine Übersetzung durch den Browser (#1134): Sie ersetzt Textknoten, die React danach nicht mehr findet. Beträge blieben
+         auf dem alten Stand stehen, und die Seite stürzte ab. -->
+    <meta name="google" content="notranslate" />
     <title>Mietfuchs - Nebenkosten im Griff</title>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Steht nur, bis React startet, und erscheint erst nach zehn Sekunden: Die Verbindung ist langsam, der Browser zu alt,
+         oder das Programm ließ sich nicht laden (#1134). Ohne Skript, denn eingebettete verbietet die Content-Security-Policy. -->
+    <div id="root">
+      <style>
+        /* Eigene Fläche statt der Farbe der Seite: So blitzt beim gewöhnlichen Start nichts auf */
+        #start-hint { position: fixed; inset: 0; display: flex; padding: 1.5rem; visibility: hidden; animation: start-hint 0s 10s forwards; background: #fafafa; color: #09090b }
+        #start-hint p { max-width: 34rem; margin: auto }
+        @keyframes start-hint { to { visibility: visible } }
+        @media (prefers-color-scheme: dark) { #start-hint { background: #09090b; color: #fafafa } }
+      </style>
+      <div id="start-hint"><p>
+        Mietfuchs startet noch. Bei langsamer Verbindung kann das eine Weile dauern. Erscheint nach einer Minute nichts, laden Sie
+        die Seite neu. Hilft das nicht, aktualisieren Sie Ihren Browser oder öffnen Sie Mietfuchs in einem anderen; JavaScript muss
+        eingeschaltet sein. Ihre gespeicherten Daten sind davon nicht betroffen.
+      </p></div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

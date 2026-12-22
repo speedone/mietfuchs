@@ -99,9 +99,9 @@ test('kein Auswahlfeld im Inhalt bietet Jahre, Zeiträume oder Objekte an', asyn
   // Der Ordner der Belege (seit #802 die Ansicht „Nach Kostenart“ der Unterlagen): ebenso kein Auswahlfeld für Objekt
   // oder Jahr (vorher hatte der Ordner der Seite Belege eines); Objekt und Jahr nennt er selbst.
   await go(/Unterlagen$/, /^Unterlagen$/)
-  fireEvent.change(screen.getByLabelText('Ansicht'), { target: { value: 'category' } })
+  fireEvent.change(await screen.findByLabelText('Ansicht', {}, SLOW), { target: { value: 'category' } })
   const main = screen.getByRole('main')
-  await waitFor(() => expect(main.querySelector('[data-view="ordner"]')).not.toBeNull())
+  await waitFor(() => expect(main.querySelector('[data-view="ordner"]')).not.toBeNull(), SLOW)
   expect(within(main).queryAllByRole('combobox').filter((s) => [...(s as HTMLSelectElement).options].some((o) => names.includes(o.text.trim())))).toEqual([])
   expect(screen.getByTestId('belege-context').textContent).toBe(`Haus A · Abrechnungsjahr ${YEAR} · aus der Seitenleiste`)
 })
