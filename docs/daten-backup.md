@@ -239,7 +239,7 @@ alles Übrige (auch Grundsteuer und Versicherung). `davon aus Arbeiten` zählt P
 Arbeit verknüpft sind. Eine Zeile je Wohnung, dann `Ganzes Haus`, zuletzt `Summe <Jahr>`. Die Datei heißt
 `Kosten je Wohnung <Jahr>.csv`. Neue Spalten kommen nur am Ende dazu.
 
-### Leerstand und Mietausfall als CSV (Seite „Auswertungen“, „Leerstand und Mietausfall“, „Als CSV exportieren“)
+### Leerstand und Mietausfall als CSV (Seite „Berichte“, „Leerstand und Mietausfall“, „Als CSV exportieren“)
 
 Je Objekt und Kalenderjahr, wie das Fenster es zeigt. Die Spalten:
 
@@ -252,7 +252,7 @@ entgangene Kaltmiete ist eine Schätzung zur zuletzt vereinbarten Kaltmiete und 
 `leerstand-und-mietausfall-<Objekt>-<Jahr>.csv`. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` ist
 Anzeige und nicht Teil der Zusage.
 
-### Instandhaltung als CSV (Seite „Auswertungen“, „Instandhaltung je Objekt“, „Als CSV exportieren“)
+### Instandhaltung als CSV (Seite „Berichte“, „Instandhaltung je Objekt“, „Als CSV exportieren“)
 
 Für das gewählte Objekt je Kalenderjahr die Erhaltung aus „Kosten je Wohnung“ (Spalte `Erhaltung und Reparatur`, im Jahr
 der Zahlung, nach Fläche wird nichts verteilt), je Einheit und zusammen. Die Spalten:
@@ -283,7 +283,7 @@ dem Grund, etwa `frei: 01.2025 bis 03.2025` oder `Personenzahl fehlt: 05.2025`. 
 `Summe Eingang`, am Ende `Alle Eingänge` mit `Summe gesamt`. Die Datei heißt `muellmeldung-<Objekt>-<Jahr>.csv`.
 Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Vermerk` ist Anzeige und nicht Teil der Zusage.
 
-### Überschuss je Jahr als CSV (Seite „Auswertungen“, „Überschuss je Objekt über die Jahre“, „Als CSV exportieren“)
+### Überschuss je Jahr als CSV (Seite „Berichte“, „Überschuss je Objekt über die Jahre“, „Als CSV exportieren“)
 
 Je Kalenderjahr mit Vermietung die Zahlen der Seite Steuer (Anlage V) für ein Objekt oder die Summe aller Objekte, wie das
 Fenster sie zeigt, ab dem ersten Jahr mit einem Betrag. Die Spalten:
@@ -297,7 +297,7 @@ nicht zu rechnen ist, steht ohne Beträge mit dem Grund in `Hinweis`; in der Sum
 Objekte, die darin fehlen. Die Datei heißt `ueberschuss-je-jahr-<Objekt oder alle-Objekte>.csv`. Neue Spalten kommen nur
 am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige und nicht Teil der Zusage.
 
-### Betriebskosten je m² als CSV (Seite „Auswertungen“, „Betriebskosten je m² im Verlauf“, „Als CSV exportieren“)
+### Betriebskosten je m² als CSV (Seite „Berichte“, „Betriebskosten je m² im Verlauf“, „Als CSV exportieren“)
 
 Je Abrechnungszeitraum des gewählten Objekts die Kosten der Abrechnung, wie das Fenster sie zeigt, ältester Zeitraum
 zuerst. Die Spalten:
@@ -315,7 +315,7 @@ Betriebskosten ist es die des Betrags je m². Ein Zeitraum, der sich nicht rechn
 dem Grund in `Hinweis`. Die Datei heißt `betriebskosten-je-m2-<Objekt>.csv`. Neue Spalten kommen nur am Ende dazu; der
 Wortlaut in `Hinweis` ist Anzeige und nicht Teil der Zusage.
 
-### Miete im Verlauf als CSV (Seite Auswertungen, Kachel „Miete im Verlauf“, „Als CSV exportieren“)
+### Miete im Verlauf als CSV (Seite „Berichte“, Kachel „Miete im Verlauf“, „Als CSV exportieren“)
 
 Je Objekt die Kaltmiete jeder Wohnung am 1. Januar jedes Jahres und heute. Die Spalten:
 
@@ -327,7 +327,7 @@ eingetragene Stufe der Kaltmiete bleiben die beiden Beträge leer. `Letzte Ände
 von heute. Bei einem archivierten Objekt endet die Datei am Tag des Übergangs: Er ist der letzte Stichtag, statt heute. Der Abstand der Wohnungen je m² steht nur in der Ansicht. Die Datei heißt `miete-im-verlauf-<Objekt>.csv`.
 Neue Spalten kommen nur am Ende dazu; der Wortlaut der Art ist Anzeige und nicht Teil der Zusage.
 
-### Ergebnisse der Abrechnungen über die Jahre als CSV (Seite Auswertungen, Kachel „Ergebnisse der Abrechnungen über die Jahre“, „Als CSV exportieren“)
+### Ergebnisse der Abrechnungen über die Jahre als CSV (Seite „Berichte“, Kachel „Ergebnisse der Abrechnungen über die Jahre“, „Als CSV exportieren“)
 
 Je Objekt und Abrechnungszeitraum das Ergebnis jedes Mietverhältnisses, wie es die Übersicht „Ergebnis je Mieter“ des
 Zeitraums zeigt. Die Spalten:

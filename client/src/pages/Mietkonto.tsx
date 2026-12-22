@@ -148,7 +148,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     setFocusedId(r.tenancyId)
     scrollToFocus()
   }, onFocusDone)
-  // #1099: Ein Sprung zur Karte der Posten (Auswertungen, Cockpit) zeigt sie auch ohne Posten im Jahr, mit einem Satz, und
+  // #1099: Ein Sprung zur Karte der Posten (Berichte, Cockpit) zeigt sie auch ohne Posten im Jahr, mit einem Satz, und
   // behält sie, solange die Seite offen ist. Bereit ist der Sprung mit dem Mietkonto: Scheitert nur das Laden der Posten
   // (`claims` null), nennt die Karte das, statt den Sprung hängen zu lassen (C1).
   const claimsWanted = focus?.kind === 'section' && focus.section === 'settlementClaims'

@@ -50,7 +50,7 @@ import { keepIfEqual, type HelpStock } from './helpSuggestions'
 import Unterlagen from './pages/Unterlagen'
 import Wartung from './pages/Wartung'
 import Steuer from './pages/Steuer'
-import Auswertungen from './pages/Auswertungen'
+import Berichte from './pages/Berichte'
 import Einstellungen from './pages/Einstellungen'
 import { guideStepTarget, navFor, splitTarget, tabLabel, type NavTarget, type Tab } from './nav'
 import { nextViewJump, ViewJumpProvider, type ViewJump } from './viewJump'
@@ -905,7 +905,7 @@ function Shell() {
         {tab === 'heizkosten' && <Heizkosten units={units} tenancies={tenancies} onTenanciesChanged={reload} onOpenReceipt={openReceipt} onOpenAiSettings={openAiSettings}
           focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
         {tab === 'steuer' && <Steuer settings={settings} units={units} tenancies={tenancies} onNavigate={(t, f) => void navigate(t, f ?? null)} focus={focus} onFocusDone={clearFocus} />}
-        {tab === 'auswertungen' && <Auswertungen units={units} tenancies={tenancies} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
+        {tab === 'berichte' && <Berichte units={units} tenancies={tenancies} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
         {tab === 'wartung' && <Wartung units={units} tenancies={tenancies} plants={heatingPlants} focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)}
           onInvoice={(start) => void openWorkInvoice(start)} />}
         {tab === 'unterlagen' && <Unterlagen onOpenInbox={() => void navigate('eingang')} onOpenItem={(item) => void openCostItem(item)}

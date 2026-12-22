@@ -1,4 +1,4 @@
-// Miete im Verlauf (#1107, Seite „Auswertungen“, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md): je
+// Miete im Verlauf (#1107, Seite „Berichte“, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md): je
 // Wohnung eines Objekts die Kaltmiete am 1. Januar jedes Jahres und heute, je m², die letzte Änderung und der Abstand der
 // Wohnungen untereinander. Rein und ohne Datenbank.
 //

@@ -1066,7 +1066,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
 
   return (
     <>
-      {/* #1099: „Ergebnis je Mieter“ aus der Seite „Auswertungen“, auch ohne den Knopf der Seite */}
+      {/* #1099: „Ergebnis je Mieter“ aus der Seite „Berichte“, auch ohne den Knopf der Seite */}
       <TenantOverviewJump settings={settings} focus={focus} onFocusDone={onFocusDone} />
       <div className="no-print">
         {/* Die Knöpfe der Seite stehen oben rechts wie überall (#991, ein Ort je Aktion): der eine Primärknopf des Zustands

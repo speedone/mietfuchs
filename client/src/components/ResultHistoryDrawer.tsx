@@ -1,4 +1,4 @@
-// Auswertung „Ergebnisse der Abrechnungen über die Jahre“ (#1109), geöffnet aus der Kachel der Seite „Auswertungen“
+// Bericht „Ergebnisse der Abrechnungen über die Jahre“ (#1109), geöffnet aus der Kachel der Seite „Berichte“
 // (reportViews.tsx). Das Seitenfenster lädt `GET /api/result-history` für das gewählte Objekt und rechnet nichts selbst
 // (Texte und Zeilen in resultHistoryView.ts). Oben je Zeitraum Summen und Deckung (zugleich die Tabelle des Diagramms),
 // darunter je Mieter das Ergebnis jedes Zeitraums. Drucken hängt das Blatt als Portal an `body` (`print-result-history` in
@@ -169,7 +169,7 @@ export default function ResultHistoryDrawer({ onClose }: ReportViewProps) {
           <button className="btn secondary" disabled={!ready || empty} onClick={() => void csv()}>Als CSV exportieren</button>
         </>}
       >
-        <LoadGate state={state} retry={retry} what={`die Auswertung „${RESULT_HISTORY_TITLE}“`}>
+        <LoadGate state={state} retry={retry} what={`den Bericht „${RESULT_HISTORY_TITLE}“`}>
           <div className="stack">
             {empty && <p className="muted m-0">{EMPTY_TEXT}</p>}
             {report && !empty && <p className="muted fine m-0">{RESULT_HISTORY_NOTE}</p>}

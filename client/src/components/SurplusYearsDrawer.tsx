@@ -1,5 +1,5 @@
 // „Überschuss je Objekt über die Jahre“ (#1100, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md): das
-// Seitenfenster der Seite „Auswertungen“. Lädt `GET /api/tax/overview/years` einmal (installationsweit, dieselbe Rechnung
+// Seitenfenster der Seite „Berichte“. Lädt `GET /api/tax/overview/years` einmal (installationsweit, dieselbe Rechnung
 // wie die Steuer) und rechnet nichts selbst; Umfang „dieses Objekt“ oder „alle Objekte“ (ab zwei nicht archivierten) wählt
 // nur aus. Diagramm über `Chart` mit eigener Tabelle (Veränderung zum Vorjahr, Jahre mit Fehler), Druck als Blatt am Ende
 // von body (tenant-overview.css, `print-surplus`), die CSV-Datei vom Server. „Steuer {Jahr} ansehen“ je Jahr stellt das

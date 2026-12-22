@@ -286,7 +286,7 @@ test('Mietrückstände: ein Objekt nicht lesbar, die anderen bleiben mit Satz', 
   expect(screen.getByText(/Das Mietkonto von „Lindenweg 12“ ließ sich nicht laden/)).toBeTruthy()
 })
 
-// #1099: „Mietrückstände“ auf der Seite „Auswertungen“ springt in die Übersicht aller Objekte zur Karte, ohne die gemerkte
+// #1099: „Mietrückstände“ auf der Seite „Berichte“ springt in die Übersicht aller Objekte zur Karte, ohne die gemerkte
 // Wahl zu ändern; mit einem Objekt gibt es die Kachel nicht, ein Sprung bleibt dann folgenlos und gilt als erledigt.
 test('Sprung zu den Mietrückständen: „Alle Objekte“ mit hervorgehobener Karte, die gemerkte Wahl bleibt', async () => {
   serve([HAUS, HOF], {}, (path) => (path.startsWith('/api/rentledger/') ? ledgerOf([kayaRow]) : undefined))

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Auswertung „Instandhaltung je Objekt“ (#1110): aus der Kachel unter „Was kostet mein Haus?“ geöffnet, lädt das Fenster
+// Bericht „Instandhaltung je Objekt“ (#1110): aus der Kachel unter „Was kostet mein Haus?“ geöffnet, lädt das Fenster
 // die Zahlen des Servers für das gewählte Objekt, zeigt Diagramm, die Tabellen je Jahr und je Einheit, das Mittel ohne
 // Empfehlung und die Arbeiten; druckt ein Blatt und holt die CSV.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -8,7 +8,7 @@ import type { Property, Tenancy, Unit } from '../types'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from './feedback'
-import Auswertungen from '../pages/Auswertungen'
+import Berichte from '../pages/Berichte'
 import type { MaintenanceHistory } from '../../../shared/maintenanceHistory.ts'
 
 const PROPERTY: Property = { id: 'p1', name: 'Lindenweg', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }
@@ -60,7 +60,7 @@ afterEach(() => {
 })
 
 async function open() {
-  render(<PeriodProvider><PropertyProvider><UIProvider><Auswertungen units={UNITS} tenancies={TENANCIES} onNavigate={vi.fn()} /></UIProvider></PropertyProvider></PeriodProvider>)
+  render(<PeriodProvider><PropertyProvider><UIProvider><Berichte units={UNITS} tenancies={TENANCIES} onNavigate={vi.fn()} /></UIProvider></PropertyProvider></PeriodProvider>)
   const section = (await screen.findByRole('heading', { name: 'Was kostet mein Haus?' })).closest('section') ?? expect.fail('Abschnitt fehlt')
   const tile = within(section as HTMLElement).getByRole('heading', { name: 'Instandhaltung je Objekt', level: 3 }).closest('li') ?? expect.fail('Kachel fehlt')
   fireEvent.click(within(tile as HTMLElement).getByRole('button', { name: /^Ansehen/ }))

@@ -37,7 +37,7 @@ type Props = {
   // Das Cockpit des gewählten Objekts zeigen (nach dem Sprung aus einer Zeile)
   onShowOwn: () => void
   onNavigate: (tab: NavTarget, focus?: JumpTarget) => void
-  // Ein Sprung zur Karte „Mietrückstände“ (#1099, aus der Seite „Auswertungen“)
+  // Ein Sprung zur Karte „Mietrückstände“ (#1099, aus der Seite „Berichte“)
   focus?: JumpTarget | null
   onFocusDone?: () => void
   // Was auf jeder Ansicht des Cockpits steht (Frage zu Updates, Hinweis aufs Programmfenster)

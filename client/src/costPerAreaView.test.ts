@@ -1,4 +1,4 @@
-// Auswertung „Betriebskosten je m²“ (#1101): Zeilen, Texte und Diagramm aus der Antwort des Servers, ohne DOM.
+// Bericht „Betriebskosten je m²“ (#1101): Zeilen, Texte und Diagramm aus der Antwort des Servers, ohne DOM.
 import { expect, test } from 'vitest'
 import { PRINT_CATEGORY_PERIODS, categoryLines, costPerAreaChart, costPerAreaPath, overviewLines, printCategoryNote } from './costPerAreaView'
 import type { CostPerAreaPeriod, CostPerAreaReport } from '../../shared/costPerArea.ts'

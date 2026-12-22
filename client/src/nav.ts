@@ -8,7 +8,7 @@ import type { GuidePage } from '../../shared/guides.ts'
 
 export type Tab =
   | 'cockpit' | 'zaehler' | 'kosten' | 'mietkonto'
-  | 'heizkosten' | 'abrechnung' | 'steuer' | 'auswertungen'
+  | 'heizkosten' | 'abrechnung' | 'steuer' | 'berichte'
   | 'stammdaten' | 'unterlagen' | 'wartung' | 'eingang' | 'einstellungen' | 'hilfe'
 
 // Die Liniensymbole der Navigation: Kennung hier, die Grafik in components/NavIcon.tsx (eigene Zeichnung, kein Paket).
@@ -47,10 +47,6 @@ export const NAV: NavGroup[] = [
       { id: 'heizkosten', label: 'Heizkosten', icon: 'flame' },
       { id: 'abrechnung', label: 'Abrechnung', icon: 'letter' },
       { id: 'steuer', label: 'Steuer (Anlage V)', icon: 'calculator' },
-      // Die Auswertungen (#1099): ein Wegweiser zu den Ansichten, die verstreut auf Kosten, Abrechnung, Mietkonto,
-      // Stammdaten, Steuer und Cockpit liegen. Im Jahresabschluss, weil man dort Bilanz zieht (Ergebnis, Steuer); die Seite
-      // rechnet nichts und ändert nichts, deshalb zuletzt, nach den Seiten, die etwas abschließen.
-      { id: 'auswertungen', label: 'Auswertungen', icon: 'chart' },
     ],
   },
   {
@@ -65,6 +61,10 @@ export const NAV: NavGroup[] = [
       { id: 'wartung', label: 'Ausstattung & Wartung', icon: 'wrench' },
     ],
   },
+  // Die Berichte (#1099, bis #1128 „Auswertungen“ im Jahresabschluss): der Ort für alles, was man nur liest, druckt oder
+  // exportiert. Für sich nach den Arbeitsphasen, denn Belegung, Müllmeldung und Leerstand braucht man das ganze Jahr,
+  // nicht nur zum Abschluss; die Seite ändert nichts.
+  { items: [{ id: 'berichte', label: 'Berichte', icon: 'chart' }] },
   {
     foot: true,
     items: [
@@ -108,6 +108,8 @@ export type NavTarget = Tab | { [P in ViewPage]: `${P}:${keyof (typeof PAGE_VIEW
 export const RENAMED: Readonly<Record<string, NavTarget>> = {
   dokumente: 'unterlagen', belege: 'eingang', 'belege:eingang': 'eingang', 'belege:ordner': 'unterlagen:ordner',
   verlauf: 'einstellungen:verlauf', kontoauszug: 'mietkonto:kontoauszug', uebersicht: 'kosten:vergleich',
+  // #1128: die Seite „Berichte“ heißt „Berichte“
+  auswertungen: 'berichte',
 }
 
 const viewsOf = (tab: string): Readonly<Record<string, string>> | undefined =>

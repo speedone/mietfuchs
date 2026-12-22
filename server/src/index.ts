@@ -3453,7 +3453,7 @@ app.get('/api/settlement-overview', async (req, res) => {
   res.json(result)
 })
 
-// Ergebnisse der Abrechnungen über die Jahre (#1109, Auswertungen, resultHistory.ts): je Abrechnungszeitraum des Objekts
+// Ergebnisse der Abrechnungen über die Jahre (#1109, Berichte, resultHistory.ts): je Abrechnungszeitraum des Objekts
 // (`?property=`) der Teil der Übersicht „Ergebnis je Mieter“ (`overviewPartFor`, dieselbe Stelle wie die Route oben, ohne
 // Anschreiben und offene Posten), daraus je Mietverhältnis das Ergebnis, Betriebs- und Heizkosten getrennt, und je Zeitraum
 // Summe und Deckung. `format=csv` die Datei. In der Schlange wird nur gelesen; gerechnet wird danach, damit die Zeiträume
@@ -5301,7 +5301,7 @@ app.get('/api/costs-by-unit', async (req, res) => {
   res.json(result)
 })
 
-// Betriebskosten je m² im Verlauf (#1101, Auswertungen): je Abrechnungszeitraum des Objekts die Kosten der Abrechnung je
+// Betriebskosten je m² im Verlauf (#1101, Berichte): je Abrechnungszeitraum des Objekts die Kosten der Abrechnung je
 // Kostenart und die Fläche der Verteilbasis nach Wohnfläche (costPerArea.ts); `format=csv` die Datei. Nur lesend; ein
 // offener Zeitraum rechnet wie die Seite Abrechnung (`settlementOf`, gemerkt), ein abgeschlossener liest seinen Stand.
 app.get('/api/cost-per-area', async (req, res) => {
@@ -5464,7 +5464,7 @@ app.get('/api/waste-report', async (req, res) => {
   res.json(report)
 })
 
-// Miete im Verlauf (#1107, Auswertungen): je Wohnung des Objekts die Kaltmiete am 1. Januar jedes Jahres und heute, je m²,
+// Miete im Verlauf (#1107, Berichte): je Wohnung des Objekts die Kaltmiete am 1. Januar jedes Jahres und heute, je m²,
 // letzte Änderung und Abstand (rentHistory.ts); `format=csv` die Datei. Nur lesend; die Miete ist die Stufe der Staffel,
 // aus der das Mietkonto sein Soll nimmt.
 app.get('/api/rent-history', async (req, res) => {

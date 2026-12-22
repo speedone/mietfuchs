@@ -513,10 +513,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    zurückgezogen“. Der Reiter „Kosten je Wohnung“ der Seite Kosten zeigt, was je Wohnung im Jahr
    bezahlt wurde, getrennt nach Betriebskosten und Erhaltung. Positionen wie die Wartung der Rauchwarnmelder lassen
    sich nach der Anzahl der Geräte umlegen (siehe [Umlageschlüssel](#umlageschlüssel)).
-11. **Auswertungen** (im Bereich Jahresabschluss, [#1099](https://github.com/speedone/mietfuchs/issues/1099)): Die Seite
+11. **Berichte** (eigener Eintrag in der Seitenleiste nach „Haus & Verträge“, [#1099](https://github.com/speedone/mietfuchs/issues/1099)): Die Seite
    ordnet die Übersichten nach Fragen, etwa „Was kostet mein Haus?“, „Was ergibt die Abrechnung?“ oder „Zahlen die
    Mieter?“. Jede Kachel sagt in einem Satz, was sie zeigt; ihr Knopf nennt den Ort und springt dorthin (Seite, Reiter
-   oder Fenster), eine Auswertung ohne eigenen Ort öffnet „Ansehen“ direkt. Was zu deinem Bestand nicht passt, fehlt
+   oder Fenster), ein Bericht ohne eigenen Ort öffnet „Ansehen“ direkt. Was zu deinem Bestand nicht passt, fehlt
    (etwa „alle Objekte“ bei nur einem); fehlt eine Voraussetzung, steht statt des Knopfs, was anzulegen ist. Die Seite
    selbst ändert keine Daten.
 

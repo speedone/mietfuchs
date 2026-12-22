@@ -1,4 +1,4 @@
-// Auswertung „Betriebskosten je m²“ (#1101), ohne Server: Kosten je Kostenart aus einer Abrechnung, Leser des Stands,
+// Bericht „Betriebskosten je m²“ (#1101), ohne Server: Kosten je Kostenart aus einer Abrechnung, Leser des Stands,
 // Zeiträume und Veränderung. Die Gleichheit mit der Seite Abrechnung über die API prüft api-kosten-je-m2.test.ts.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

@@ -63,4 +63,4 @@ export function surplusHead(data: SurplusYears, scope: SurplusScope, rows: reado
   ]
 }
 
-export const SURPLUS_EMPTY = 'Noch kein Jahr mit Einnahmen oder Werbungskosten. Die Auswertung füllt sich, sobald Mieten oder Kosten erfasst sind.'
+export const SURPLUS_EMPTY = 'Noch kein Jahr mit Einnahmen oder Werbungskosten. Der Bericht füllt sich, sobald Mieten oder Kosten erfasst sind.'

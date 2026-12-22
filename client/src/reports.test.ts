@@ -1,4 +1,4 @@
-// Die Seite „Auswertungen“ (#1099): Kacheln nach Fragen, jede springt in eine vorhandene Ansicht. Geprüft wird die
+// Die Seite „Berichte“ (#1099): Kacheln nach Fragen, jede springt in eine vorhandene Ansicht. Geprüft wird die
 // Liste ohne DOM: Gruppen, Ziele, Sätze und was zum Bestand passt.
 import { expect, test } from 'vitest'
 import { REPORT_GROUPS, REPORTS, reportSections, whereOf, type ReportStock, type ReportView } from './reports'
@@ -10,9 +10,9 @@ const EMPTY: ReportStock = { activeProperties: 1, units: 0, tenancies: 0 }
 
 const ids = (stock: ReportStock) => reportSections(stock).map((s) => [s.id, s.tiles.map((t) => t.entry.id)])
 
-test('Gruppen in der Reihenfolge der Fragen, „Neue Auswertungen“ zuletzt und ohne Eintrag nicht zu sehen', () => {
+test('Gruppen in der Reihenfolge der Fragen, „Neue Berichte“ zuletzt und ohne Eintrag nicht zu sehen', () => {
   expect(REPORT_GROUPS.map((g) => g.title)).toEqual([
-    'Was kostet mein Haus?', 'Was ergibt die Abrechnung?', 'Zahlen die Mieter?', 'Wo ist Luft bei der Miete?', 'Wie ist belegt?', 'Steuer', 'Neue Auswertungen',
+    'Was kostet mein Haus?', 'Was ergibt die Abrechnung?', 'Zahlen die Mieter?', 'Wo ist Luft bei der Miete?', 'Wie ist belegt?', 'Steuer', 'Neue Berichte',
   ])
   expect(ids(MANY)).toEqual([
     ['kosten', ['costsOverview', 'costsByUnit', 'maintenance', 'costPerM2']],
@@ -89,8 +89,8 @@ test('S37: ein Satz je Kachel, höchstens 140 Zeichen, ohne Geviertstrich; Kennu
   expect(new Set(REPORTS.map((r) => r.id)).size).toBe(REPORTS.length)
 })
 
-test('eine neue Auswertung (Art „report“) erscheint unter „Neue Auswertungen“, eine Gruppe ohne Eintrag fehlt', () => {
-  const extra: ReportView<'probe'> = { kind: 'report', id: 'probe', group: 'neu', title: 'Probe', text: 'Eine Auswertung zum Ausprobieren.', view: 'probe' }
+test('ein neuer Bericht (Art „report“) erscheint unter „Neue Berichte“, eine Gruppe ohne Eintrag fehlt', () => {
+  const extra: ReportView<'probe'> = { kind: 'report', id: 'probe', group: 'neu', title: 'Probe', text: 'Ein Bericht zum Ausprobieren.', view: 'probe' }
   const sections = reportSections(ONE, [...REPORTS, extra])
-  expect(sections.at(-1)).toMatchObject({ id: 'neu', title: 'Neue Auswertungen', tiles: [{ entry: { id: 'probe' }, reason: null }] })
+  expect(sections.at(-1)).toMatchObject({ id: 'neu', title: 'Neue Berichte', tiles: [{ entry: { id: 'probe' }, reason: null }] })
 })

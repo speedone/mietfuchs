@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Auswertung „Ergebnisse der Abrechnungen über die Jahre“ (#1109): aus der Kachel unter „Was ergibt die Abrechnung?“
+// Bericht „Ergebnisse der Abrechnungen über die Jahre“ (#1109): aus der Kachel unter „Was ergibt die Abrechnung?“
 // geöffnet, lädt das Fenster die Zahlen des Servers für das gewählte Objekt, zeigt Diagramm, Summen je Zeitraum, den
 // Hinweis nach § 560 Abs. 4 BGB und je Mieter das Ergebnis, druckt ein Blatt und holt die CSV. Die Kachel der offenen
 // Posten („Nachzahlungen und Guthaben aus Abrechnungen“) bleibt daneben.
@@ -9,7 +9,7 @@ import type { Property, Tenancy, Unit } from '../types'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from './feedback'
-import Auswertungen from '../pages/Auswertungen'
+import Berichte from '../pages/Berichte'
 import type { ResultHistoryCell, ResultHistoryPeriod, ResultHistoryReport } from '../../../shared/resultHistory.ts'
 import type { OverviewSums } from '../../../shared/tenantOverview.ts'
 
@@ -65,7 +65,7 @@ afterEach(() => {
 
 const TITLE = 'Ergebnisse der Abrechnungen über die Jahre'
 async function open() {
-  render(<PeriodProvider><PropertyProvider><UIProvider><Auswertungen units={UNITS} tenancies={TENANCIES} onNavigate={vi.fn()} /></UIProvider></PropertyProvider></PeriodProvider>)
+  render(<PeriodProvider><PropertyProvider><UIProvider><Berichte units={UNITS} tenancies={TENANCIES} onNavigate={vi.fn()} /></UIProvider></PropertyProvider></PeriodProvider>)
   const section = (await screen.findByRole('heading', { name: 'Was ergibt die Abrechnung?' })).closest('section') ?? expect.fail('Abschnitt fehlt')
   const tile = within(section as HTMLElement).getByRole('heading', { name: TITLE, level: 3 }).closest('li') ?? expect.fail('Kachel fehlt')
   fireEvent.click(within(tile as HTMLElement).getByRole('button', { name: /^Ansehen/ }))
@@ -75,7 +75,7 @@ async function open() {
 const text = (el: Element) => (el.textContent ?? '').replace(/\u00a0/g, ' ').replace(/\u00ad/g, '')
 
 test('beide Kacheln: offene Posten im Mietkonto und die Ergebnisse über die Jahre', async () => {
-  render(<PeriodProvider><PropertyProvider><UIProvider><Auswertungen units={UNITS} tenancies={TENANCIES} onNavigate={vi.fn()} /></UIProvider></PropertyProvider></PeriodProvider>)
+  render(<PeriodProvider><PropertyProvider><UIProvider><Berichte units={UNITS} tenancies={TENANCIES} onNavigate={vi.fn()} /></UIProvider></PropertyProvider></PeriodProvider>)
   expect(await screen.findByRole('heading', { name: 'Nachzahlungen und Guthaben aus Abrechnungen', level: 3 })).toBeTruthy()
   expect(screen.getByRole('heading', { name: TITLE, level: 3 })).toBeTruthy()
 })

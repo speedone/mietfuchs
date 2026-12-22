@@ -1,11 +1,11 @@
-// Die Seite „Auswertungen“ (#1099, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md): ein Wegweiser zu
+// Die Seite „Berichte“ (#1099, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md; bis #1128 „Auswertungen“): ein Wegweiser zu
 // den Ansichten, die verstreut auf Kosten, Abrechnung, Mietkonto, Stammdaten, Steuer und Cockpit liegen, nach Fragen
 // geordnet. Die Seite rechnet nichts; jede Kachel springt in die vorhandene Ansicht (Seite, Reiter oder Fenster), die
 // bleibt, wo sie ist. Ohne DOM prüfbar (reports.test.ts).
 //
-// **Ein Verzeichnis, das wächst** (#1100, #1101): Eine neue Auswertung ist ein Eintrag der Art `report` in `REPORTS`, ihre
-// Kennung kommt in `ReportViewId`, ihr Baustein in `REPORT_VIEWS` (reportViews.tsx). Ohne Gruppe steht sie unter „Neue
-// Auswertungen“, mit Gruppe unter ihrer Frage. Sonst ändert sich nichts.
+// **Ein Verzeichnis, das wächst** (#1100, #1101): Ein neuer Bericht ist ein Eintrag der Art `report` in `REPORTS`, seine
+// Kennung kommt in `ReportViewId`, sein Baustein in `REPORT_VIEWS` (reportViews.tsx). Ohne Gruppe steht er unter „Neue
+// Berichte“, mit Gruppe unter seiner Frage. Sonst ändert sich nichts.
 import { splitTarget, tabLabel, viewLabel, type NavTarget } from './nav'
 import { drawerTarget, RENT_ARREARS_TARGET, SETTLEMENT_CLAIMS_TARGET } from './jumpTargets'
 import type { JumpTarget } from './focus'
@@ -21,8 +21,8 @@ export const REPORT_GROUPS: readonly { id: ReportGroupId; title: string }[] = [
   { id: 'miete', title: 'Wo ist Luft bei der Miete?' },
   { id: 'belegung', title: 'Wie ist belegt?' },
   { id: 'steuer', title: 'Steuer' },
-  // Platz für die neuen Auswertungen (#1100 Überschuss je Objekt, #1101 Betriebskosten je m²); ohne Eintrag unsichtbar
-  { id: 'neu', title: 'Neue Auswertungen' },
+  // Platz für neue Berichte (#1100 Überschuss je Objekt, #1101 Betriebskosten je m²); ohne Eintrag unsichtbar
+  { id: 'neu', title: 'Neue Berichte' },
 ]
 
 // Ob die Ansicht zum Bestand passt: zeigen, weglassen (sie ergäbe nichts, etwa „alle Objekte“ bei einem) oder mit Grund
@@ -39,9 +39,9 @@ type ReportBase = {
 }
 // Ein Sprung in eine vorhandene Ansicht. `where` nur, wenn sich der Ort nicht aus dem Ziel ergibt (Cockpit „Alle Objekte“).
 export type ReportLink = ReportBase & { kind: 'link'; target: NavTarget; focus?: JumpTarget; where?: string }
-// Die Kennungen der neuen Auswertungen, je eine mit Baustein in REPORT_VIEWS (reportViews.tsx).
+// Die Kennungen der Berichte mit eigenem Baustein, je eine mit Baustein in REPORT_VIEWS (reportViews.tsx).
 export type ReportViewId = 'surplus' | 'costPerM2' | 'rentHistory' | 'vacancy' | 'resultHistory' | 'maintenance'
-// Eine neue Auswertung mit eigenem Baustein (reportViews.tsx), geöffnet aus ihrer Kachel.
+// Ein Bericht mit eigenem Baustein (reportViews.tsx), geöffnet aus ihrer Kachel.
 export type ReportView<V extends string = ReportViewId> = ReportBase & { kind: 'report'; view: V }
 export type ReportEntry = ReportLink | ReportView
 

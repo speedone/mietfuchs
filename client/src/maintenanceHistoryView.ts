@@ -1,4 +1,4 @@
-// Auswertung „Instandhaltung je Objekt“ (#1110): was das Seitenfenster aus der Antwort von `GET /api/maintenance-history`
+// Bericht „Instandhaltung je Objekt“ (#1110): was das Seitenfenster aus der Antwort von `GET /api/maintenance-history`
 // macht, ohne DOM (maintenanceHistoryView.test.ts). Gerechnet hat der Server (server/src/maintenanceHistory.ts); hier
 // entstehen nur Texte, Zeilen und das Diagramm. Ein Jahr, das sich nicht rechnen ließ, bleibt leer, nie 0.
 import { fmtEuro } from './api'

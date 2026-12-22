@@ -146,7 +146,7 @@ export default function OccupancyDrawer({ scope: initialScope, onClose }: { scop
 }
 
 // Ein Knopf, der die Belegung öffnet; „alle Objekte“ nur ab zwei nicht archivierten Objekten.
-// `focus`: ein Sprung aus der Seite „Auswertungen“ (#1099) öffnet die Belegung dieses Objekts wie der Knopf.
+// `focus`: ein Sprung aus der Seite „Berichte“ (#1099) öffnet die Belegung dieses Objekts wie der Knopf.
 export function OccupancyLauncher({ scope, label, className = 'btn small secondary', focus, onFocusDone }: { scope: OccupancyScope; label: string; className?: string } & FocusProps) {
   const { properties } = useProperty()
   const [open, setOpen] = useState(false)
