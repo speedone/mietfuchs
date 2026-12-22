@@ -112,6 +112,8 @@ Abrechnungsjahr.
   zweiten Mal 0,4, 0,4 und 0,2 s. Das liegt über den 5 s. Die Rechnung der Route zu merken hülfe aber nicht: 13 der 15 s sind
   `taxReport` (550 Jahre zu gut 25 ms), und der ist schon je Objekt gemerkt. Schneller wird der erste Aufruf nur mit einer
   schnelleren Steuerberechnung. Während `tax/overview/years` rechnet, wartet jede andere Anfrage (so schon vor #1144).
+- **Gemessen in Teil 4** (derselbe Bestand): `cost-per-area` 11 s, beim zweiten Mal 0,3 s; `rent-history` 2 s, beim zweiten Mal ebenso
+  (nicht gemerkt, je Objekt unter 0,7 s).
 - Höchstens sechs Abrufe zugleich. Solange nicht alles da ist, steht „12 von 50 Objekten geladen“ statt einer Teilsumme, und Drucken und
   CSV sind gesperrt. Scheitert ein Objekt, nennt die Summe es: „ohne Hafenstraße 3 (nicht geladen)“.
 

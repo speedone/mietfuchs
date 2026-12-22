@@ -267,7 +267,7 @@ export function rentHistoryView(given: readonly RentPart[], filter: ReportFilter
       several && unmatched.length > 0 ? `Ohne passende Wohnung: ${namesText(unmatched.map((p) => p.name))}.` : '',
       several && gone.length > 0 ? `Archiviert und deshalb ohne Stand heute: ${namesText(gone.map((p) => `${p.name} (${fmtDate(p.report.archivedOn ?? '')})`))}.${grouped ? '' : ' Der Stand an diesem Tag steht nach Objekt gruppiert und in der CSV-Datei.'}` : '',
       ...(several && !grouped ? parts.flatMap((p) => propertyNotes({ ...p, report: { ...p.report, archivedOn: null } }).map((t) => `${p.name}: ${t}`)) : []),
-      several && !grouped ? 'Der Abstand der Wohnungen untereinander steht je Objekt: Gruppieren Sie dafür nach Objekt.' : '',
+      several && !grouped ? 'Der Abstand der Wohnungen untereinander steht je Objekt, wenn nach Objekt gruppiert ist.' : '',
     ].filter((t) => t !== ''),
   }
 }

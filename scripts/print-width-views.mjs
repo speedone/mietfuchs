@@ -757,7 +757,7 @@ export const PRINT_VIEWS = [
       await clickButton(tile, /^Ansehen/, 'Knopf „Ansehen“ an der Kachel „Betriebskosten je m² im Verlauf“')
       const sheet = await report(page, 'Betriebskosten je m² im Verlauf')
       await shown(sheet.locator('table').first(), 'Tabelle im Bericht „Betriebskosten je m² im Verlauf“')
-      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Bericht')
+      await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, 'Betriebskosten je m² im Verlauf')
       await attached(page.locator('.list-print'), 'Blatt „Betriebskosten je m² im Verlauf“ im Dokument')
     },
@@ -786,7 +786,7 @@ export const PRINT_VIEWS = [
       await clickButton(tile, /^Ansehen/, 'Knopf „Ansehen“ an der Kachel „Miete im Verlauf“')
       const sheet = await report(page, 'Miete im Verlauf')
       await shown(sheet.locator('table').first(), 'Tabelle im Bericht „Miete im Verlauf“')
-      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Bericht')
+      await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, 'Miete im Verlauf')
       await attached(page.locator('.list-print'), 'Blatt „Miete im Verlauf“ im Dokument')
     },
@@ -854,7 +854,7 @@ export const PRINT_VIEWS = [
       await clickButton(tile, /^Ansehen/, 'Knopf „Ansehen“ an der Kachel „Ergebnisse der Abrechnungen über die Jahre“')
       const sheet = await report(page, 'Ergebnisse der Abrechnungen über die Jahre')
       await shown(sheet.locator('table').first(), 'Tabelle im Bericht „Ergebnisse der Abrechnungen über die Jahre“')
-      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Bericht')
+      await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, 'Ergebnisse der Abrechnungen über die Jahre')
       await attached(page.locator('.list-print'), 'Blatt „Ergebnisse der Abrechnungen über die Jahre“ im Dokument')
     },
