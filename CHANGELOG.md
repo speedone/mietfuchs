@@ -118,6 +118,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Briefe: Auf der letzten Seite steht nicht mehr allein der Name des Unterzeichners. Gruß und Unterschrift wechseln
   zusammen auf die nächste Seite, im Anschreiben der Abrechnung, bei Kaution, Mieterhöhung, Ratenvereinbarung und
   Zahlungserinnerung ([#1017](https://github.com/speedone/mietfuchs/issues/1017)).
+- Programmfenster, „Als PDF speichern …“ der Abrechnungen: Wer die Seite genau während des Schreibens einer Datei verließ,
+  konnte darin den Inhalt der nächsten Seite statt der Abrechnung bekommen, und die Datei galt als gespeichert. Jetzt kommt
+  nur noch die Abrechnung selbst in die Datei; wird sie unterbrochen, meldet Mietfuchs einen Fehler
+  ([#1017](https://github.com/speedone/mietfuchs/issues/1017)).
 - Programmfenster: In den Angaben der als PDF gespeicherten Abrechnungen steht je Datei ihr Name als Titel statt des
   Seitentitels ([#1017](https://github.com/speedone/mietfuchs/issues/1017)).
 - Globale Suche: Jedes Objekt stand dreimal und jede Wohnung zweimal unter den Treffern, und die Zahl der Treffer war
