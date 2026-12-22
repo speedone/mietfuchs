@@ -1,0 +1,256 @@
+# Steuer (Anlage V)
+
+Hintergrund und Entscheidungen zu `server/src/`. Verbindliche Regeln stehen in `server/src/CLAUDE.md` und `.claude/rules/`.
+
+## Steuer (Anlage V)
+
+`taxReport`: Einnahmen (Soll aus `rentLedger`, Ist aus den Zahlungen), Werbungskosten nach
+`ANLAGE_V_GROUP`, §35a-Summe, Gesamt- und selbstgenutzte Fläche (#68: **das Private wird gemessen**,
+Grundmenge ist das ganze Gebäude), Überschuss. Beschreibende Gruppen statt fester Zeilennummern.
+
+- **Maßgeblich ist das Ist** (#70, § 11 Abs. 1 EStG); das Soll bleibt umschaltbar zum Abgleich
+  (Logik in [client/src/taxView.ts](../../client/src/taxView.ts)). Ein Soll als Vorgabe wäre unsichtbar
+  falsch, 0 € dagegen sichtbar. **Die Summe zählt jede Zahlung nach Datum** (sonst fielen die im Januar
+  eingehende Dezembermiete nach Auszug und der vorgezogene Dauerauftrag aus beiden Jahren); **ihre Aufteilung
+  kommt aus derselben Tilgung wie das Mietkonto** (rentAllocation.ts, #312, Entwurf
+  docs/superpowers/specs/2026-10-30-steuer-zufluss-design.md). Beide Arten zählen; `settlementBackPaymentsCents`
+  und `settlementRefundsCents` stehen daneben.
+- **Zugeflossenes nach Zeilen** (`income.received`, `receivedIncome` in calc.ts): jeder Teil einer Mietzahlung im Jahr
+  seines Datums; Monat im Jahr oder später: Kaltmiete Zeile 15/18, Vorauszahlungen und Pauschale Zeile 20; Monat davor:
+  Zeile 25 brutto (Auslegung); ohne Forderung Zeile 15/18 (`unallocatedCents`). Zeile 21 wie bisher aus den Zahlungen
+  der Abrechnung. Es gilt Zeile 15/18 + 20 + 25 + 21 = `paidCents` − `forwardCents` + `fromPreviousCents`. Je Mietverhältnis (`byTenancy`, auch ohne Zeile im
+  Mietkonto) und Wohnung (`byUnit`); `relatives` sind die Teilsummen der Mietverhältnisse an Angehörige (Zeilen 19, 22,
+  23), die Summen umfassen alle. Inklusivmiete nach demselben Modell wie `costModels` (`tenancyCostModel`).
+  `possibleDeposits`: Mietzahlung gleich der Kaution bis 31 Tage um den Beginn, nicht gleich dem Soll des ersten vollen
+  Monats, ohne Rückstand zu tilgen. Option `received: false` (Rückgriffe nur auf Werbungskosten) lässt die Tilgung weg,
+  alle übrigen Felder bleiben. `received` steht nicht in tax-golden.json (`incomeFingerprint`), sondern in
+  tax-received-golden.json (Generator `withPaymentVariety`).
+  **Oberfläche** (#312 PR 3, [client/src/taxIncome.ts](../../client/src/taxIncome.ts)): `incomeTable` ordnet `received` den
+  Zeilen aus `anlageVLines` zu (mit Angehörigen 19, 22, 23 eigens, das Soll bei 15/18 und 20 mit Vermerk; Inklusivmiete
+  als „davon“ bei 15/18, beide Spalten; Soll der Angehörigen aus `received.relatives`), Summe = Zeile 32. **Eine Quelle für
+  die maßgebliche Summe** (Durchsicht S1): `received.totalCents` (Zeile 32) und `surplusReceivedCents` rechnet nur calc.ts,
+  die Beträge der Zeilen nur [shared/taxIncomeLines.ts](../../shared/taxIncomeLines.ts) (`incomeLines`, `tenancyIncome`)
+  für Seite, Einnahmen.csv und Gesamtsicht; `paidCents`/`surplusPaidCents` bleiben nach Datum (tax-golden.json).
+  Hinweise nur mit Betrag (`turnOfYear`, `turnOfYearOldLease`, `lateDecember` als Satz ohne Titel, `unallocatedPayment`,
+  `possibleDeposit`, `formerYears`). Das Steuer-ZIP trägt `Einnahmen.csv` (`incomeCsv` in taxReceipts.ts, je `byTenancy`, eine Zahlung ohne Mietverhältnis als eigene Zeile, Zehn-Tage-Regel in beide Richtungen und „gezahlt“ nach Datum).
+- **Zehn-Tage-Regel** (§ 11 Abs. 1 Satz 2 EStG, zwingend): Zahlung **und** Fälligkeit müssen in den zehn Tagen um den
+  Jahreswechsel liegen (H 11 EStH; BFH IV R 309/84; tragend BFH X R 2/21). Mietfuchs kennt die Fälligkeit nur aus dem
+  Gesetz (`bgb.rent-due-at-start`): **Mietverhältnis, das am 01.09.2001 nicht bestand** (§ 556b Abs. 1 BGB, die
+  Januarmiete ist in jedem Land spätestens am 07.01. fällig): Am 22.12. bis 31.12. für Januar Gezahltes **zählt im
+  Folgejahr** (`forwardCents`, dort `fromPreviousCents`, in Zeile 15/20), sofern der Januar-Abschnitt in der Frist fällig
+  ist (Mietverhältnis spätestens ab 01.01.; bei Beginn im Januar nicht, solange der Server nicht mit Feiertagen rechnen darf, #290); eine Rücklastschrift folgt der
+  zurückgenommenen Zahlung (`reversesPaidOn`); die Dezembermiete war Anfang Dezember fällig,
+  Anfang Januar gezahlt bleibt sie im neuen Jahr (Zeile 25), `lateDecemberCents` = 0. **Mietverhältnis, das am
+  01.09.2001 bestand** (Art. 229 § 3 Abs. 1 Nr. 7 EGBGB, § 551 BGB a. F.: Monatsende; Vertragsdatum, sonst Beginn):
+  nichts verschoben, nur beziffert (`forwardOldLeaseCents`, `lateDecemberCents`) mit dem Vorbehalt „nur wenn laut Vertrag
+  am Monatsende fällig“. **Vereinbarte Fälligkeit** (#334, `Tenancy.rentDue`): „zu Beginn“ wie § 556b, „nach Ablauf“
+  verschiebt nichts und wird nicht beziffert (die Texte der Bezifferung sprechen vom Altvertrag), ein fester Tag
+  bis zum 8. verschiebt wie „zu Beginn“ (der verschobene Tag ist in jedem Land spätestens der 10.01., Test über alle
+  Länder), sonst nur, wenn der nach § 193 verschobene Tag im Januar in der kurzen Zeit liegt und jeder Tag bis dahin
+  `holidaysCheckedOn` ist (vor 1995 nie). Rückwärts wird bei vereinbarter Fälligkeit nichts beziffert (bekannte Grenze). Die Zahl der Tage steht im Register (`estg.short-period-days`, gefragt für das Jahr, zu dem die
+  Zahlung gehört), auch für den Hinweis am Zahlungsdatum der Kostenposition (`tenDayWindow`). Das Mietkonto verschiebt
+  nie, es bleibt beim Datum.
+- **Vorauszahlungen**: `taxReport` führt `prepaymentSollCents` und `prepaymentSettlementCents`
+  (aus der Abrechnung, bei Abschluss eingefroren, nie ein zweites Mal ausgelegt). Die Oberfläche
+  erklärt einen Abstand, **ohne ihm eine Ursache zuzuschreiben** (Jahreskorrektur und
+  unterschiedliche Grundmengen tragen beide bei).
+- **Zeilen**: Nummern nur, wo der amtliche Vordruck sie belegt (2025: 11, 12, 33/34, 87/88; Zeile 21
+  für 2023 bis 2025). **Die eine Tabelle ist `anlageVLines(year)`** ([client/src/anlageV.ts](../../client/src/anlageV.ts),
+  #96, Durchsicht X5): Kopf, Einnahmen, Erhaltungsaufwand (55/56, verteilt 57 bis 72), 76 bis 78, je Jahr mit
+  Fundstelle; ein nicht gelesenes Jahr ist `null`, ein nicht nachgesehener Block fehlt. `settlementLine` in taxView.ts
+  liest daraus. Die Seite zeigt den Zufluss in
+  zwei Teilen, die zusammen den Zufluss ergeben (`paidWithoutSettlementCents`,
+  `settlementBalanceCents`), sonst zählte mancher den Saldo doppelt. Kopfzeilen am Mietmodell (#96):
+  `costModels` zählt ganz/teilweise inklusiv und Pauschale; die Pauschale bei Zeile 20 ist Auslegung.
+- **Erhaltungsrücklage** (#143, #96, Entwurf
+  [2026-10-30-steuer-objekt-ruecklage-design.md](../superpowers/specs/2026-10-30-steuer-objekt-ruecklage-design.md)):
+  Die Zuführung ist keine Werbungskosten (`ANLAGE_V_GROUP` = `null`, daneben `reserveContributionCents`); die
+  **Entnahme** („Entnahme Erhaltungsrücklage“) ist Erhaltungsaufwand im Jahr der Ausgabe durch die Gemeinschaft (BFH
+  IX R 19/24), eigene Gruppe „Erhaltungsaufwand“ vor „Verwaltung & Instandhaltung“ (deren Name steht in den
+  Prüfsummen), sonst in allem wie „Nicht umlagefähig“ (Abrechnung, Zuordnung für die Steuer, Kürzung, lose Kostenart).
+  An beiden gibt es kein Zahlungsdatum (`allowsPaidOn`, 400 am Server, außer beim Zeitraumwechsel eines alten Datums);
+  ihr Jahr ist das angegebene Jahr der Zahlung, sonst das der Abrechnung (`outflowShares` ohne Sonderfall). Das
+  Formular überträgt beim Umstellen auf die Entnahme das Jahr eines Datums vor `costItemBody` (`keepPaidOnYear`).
+  Hinweise ohne Rechnung: `reserveSuspects`, `reserveWithdrawalSuspects`, `specialLevySuspects`.
+- **Kopf der Anlage V** (#96 PR 2, Entwurf B): am Objekt `groundTaxFileNumber` (wie eingegeben, ≤ 40 Zeichen, angezeigt
+  ohne Sonderzeichen) und vier Tage zu Kauf und Bau (Z. 7 ab 2025), am Mietverhältnis `relative` (gespeichert nur `true`,
+  die Abrechnung liest es nicht); Schritte 0080/0081. `costModels.relativeTenancies` ist eine **Anzahl** und fehlt ohne
+  Kennzeichen (Z. 10, Kz. 62); gezählt wird nur, wo im Jahr jemand wohnt (Wohnzwecke, keine Garage nach #135). Kopfzeilen und der gemeinsame Hinweis `acquisitionRelated` (§ 6 Abs. 1 Nr. 1a EStG, mit
+  #262) rechnet client/src/taxView.ts aus Bericht und Objekt (`headerRows`, `acquisitionRelated`), kein Feld im Bericht.
+  **Summe zur 15-%-Grenze** (#801 PR 7, [taxAcquisition.ts](../../server/src/taxAcquisition.ts)): Nur mit `buildingAcquisitionCostCents`
+  am Objekt und in einem Jahr, das die Frist berührt, setzt die Route `/api/taxreport/:year` `acquisitionSum` an den
+  Bericht; sonst fehlt das Feld und der Bericht ist byte-gleich (Vergleichstest in api-schaeden.test.ts). Gezählt werden
+  `MAINTENANCE_CATEGORIES` brutto mit Vorzeichen (Gutschriften mindern, Rn. 67) **nach Leistung** (Tag der Arbeiten,
+  sonst Leistungszeitraum, Zahlungsdatum, Abrechnungszeitraum; Rn. 63), ohne Positionen, die nur an Prüfung oder
+  Wartung hängen (Rn. 60). Aus Schäden mit Ursache Dritter, Mieter oder Zufall `exemptCents` (Rn. 61, nur bei Nachweis;
+  der Mieter als Dritter ist Auslegung), nie abgezogen; `installationCents` für Arbeiten der Art Einbau. Stufe `warn` ab
+  `acquisitionWarnPercent` (Vorgabe 80) der Grenze, `over` darüber; der Hinweis nennt dann § 175 Abs. 1 Satz 1 Nr. 2 AO
+  (Rn. 68). Die Berechnung der Steuer liest nichts davon.
+  Die Frist läuft allein ab dem Eigentumsübergang (BMF-Schreiben vom 26.01.2026, Rn. 62) und endet nach §§ 187 Abs. 1,
+  188 Abs. 2 BGB am Tag gleicher Zahl drei Jahre später; der Hinweis steht auch im Kalenderjahr danach, weil später
+  bezahlte Arbeiten mitzählen (Rn. 63). Ist nur der Kaufvertrag eingetragen, rechnet er großzügig vier Jahre ab ihm,
+  denn der Übergang liegt danach; ohne Datum kein Hinweis. Grenze und Zeitraum stehen im Register
+  (`estg.acquisition-related`, Zeitregel `eventDate`: Beginn der Baumaßnahme), gelesen zum `LAW_AS_OF`.
+- **Teilweise Eigennutzung** (#163, `splitForTax`, Entwurf
+  [docs/superpowers/specs/2026-10-02-steuer-eigennutzung-design.md](../superpowers/specs/2026-10-02-steuer-eigennutzung-design.md)):
+  jede Position in privat und abziehbar. Direkt zugeordnet ganz zu ihrer Einheit; nicht umlagefähig
+  nach der Fläche der betroffenen Einheiten (BFH IX R 26/06); **umlagefähig mit dem Eigenanteil der
+  Abrechnung**, damit beide dasselbe sagen, **außer** eine betroffene Einheit liegt außerhalb der
+  Abrechnungseinheit: dann bei Schlüsseln über Wohnungen die Gebäudefläche, Hinweis mit Richtung des
+  Abstands (`excludedAreaDifference`, Auslegung; `areaPrivateCents` zum Vergleich). Leerstand
+  (`vacancy`) ist nicht privat. Nicht verteilt (`noBasis`): Fläche. Bei Abschluss kommen die
+  Eigenanteile aus dem eingefrorenen Stand, nur für Positionen mit unverändertem Betrag
+  (`closedItemsChanged`). `abziehbar = Betrag − privat`; **der Überschuss rechnet mit
+  `deductibleCents`**. Ohne Eigennutzung ändert sich keine Zahl (Invariante). „Nicht umlagefähig“
+  lässt sich für die Steuer Einheiten zuordnen (`key: 'direct'`, `participantUnitIds`); die
+  Abrechnung liest das nicht. AfA und Schuldzinsen werden nur genannt (§ 82b EStDV unten); einen Nutzungswechsel (#259)
+  rechnet die Übersicht nach Tagen (`taxUsage`, siehe Verteilen).
+- **Verbilligte Vermietung** (#257, [cheapRent.ts](../../server/src/cheapRent.ts), Grenzen in `estg.cheap-rent`,
+  [shared/law/estg.ts](../../shared/law/estg.ts)): Die ortsübliche Warmmiete steht **an der Wohnung**
+  (`Unit.localRents`, Tabelle `unit_local_rents`, Staffel ab Monat mit Quelle und Datum), weil sie an Wohnung und
+  Zeit hängt und über einen Mieterwechsel weitergilt; die vereinbarte Miete steht am Mietverhältnis. Quote je
+  Mietverhältnis und Kalenderjahr = Entgelt / ortsübliche Miete derselben Monate (im angebrochenen Monat nach Tagen,
+  `rateInMonth`). **Entgelt** = vereinbarte Kaltmiete (Soll; BFH IX R 7/20, Rz. 11) + gezahlte Umlagen (BMF-Schreiben
+  vom 08.10.2004, BStBl I S. 933, Rz. 11; OFD Frankfurt, Rundvfg. vom 17.06.2025, Tz. 3): der Anteil des Mieters an
+  den Kosten laut Abrechnung über genau das Kalenderjahr (heute gerechnet, der eingefrorene Stand führt keine
+  Mieterzeilen), sonst das Soll der Vorauszahlungen; die Pauschale mit ihrem Soll. Verglichen wird in ganzen Cent,
+  nicht über die Gleitkommaquote. Unter der Grenze von Satz 1 (`split`) wird gekürzt, darunter bis Satz 2 (`paid`)
+  nur genannt (Totalüberschussprognose nach Verwaltungsauffassung), vor 2012 gar nicht (keine Fassung). „Mieter
+  heizt selbst“ ohne Eintrag macht die Quote zur Untergrenze (`lowerBound`, keine Kürzung). **Was der Mieter direkt an
+  Dritte zahlt** (IX R 7/20, Rz. 21; OFD Frankfurt, Tz. 3), steht am Mietverhältnis als Staffel je Monat
+  (`Tenancy.directCharges`, Tabelle `tenancy_direct_charges`, derselbe Schritt 0066; Staffel, weil die Quote je Monat
+  des Mietverhältnisses rechnet), geht nur ins Entgelt (`directChargesCents`), nie in Werbungskosten, Mietkonto oder
+  Abrechnung, und hebt `lowerBound` auf. Eingetragen in derselben Karte wie die ortsübliche Miete. Fehlt für einen Monat der Wert, `incomplete`. **Kürzung je
+  Position**: Umlagefähiges, das die Abrechnung über genau das Kalenderjahr dem Mietverhältnis zubucht, mit seinem
+  Anteil laut Abrechnung × (1 − Quote) (`settledShare`; der Anteil deckt schon seine Tage und folgt dem Schlüssel,
+  Durchsicht von PR #422, S1); sonst (nicht umlagefähig, Pauschale, Inklusivmiete, kein Kalenderzeitraum) Betrag ×
+  Gewicht (direkt 1, sonst Fläche über die betroffenen Einheiten, IX R 26/06, Auslegung) × Σ (1 − Quote) × Tage /
+  Tage des Jahres. Entgeltlicher Anteil der Wohnung = 1 − min(1, Σ (1 − Quote) × Tage / Tage des Jahres); Leerstand
+  zählt als entgeltlich (Auslegung, im Rechenweg genannt). Die Quote ist auf zwei Stellen abgeschnitten (S3); die Umlagen
+  zählen ohne verrechnete CO₂-Erstattung (`recurringShareCents`, K4). Geprüft wird jede nicht selbstgenutzte Wohnung,
+  auch eine vermietete außerhalb der Abrechnungseinheit (K3). Sie steht als `gratuitousCents` an Position, Kostenart, Gruppe und Summe, wird aus dem **abziehbaren** Teil
+  genommen und darauf geklemmt, der private bleibt (keine Doppelkürzung); `deductibleCents` = Brutto − privat −
+  unentgeltlich. Abgeleitete Zeilen (Betriebsstrom, CO₂-Erstattung), ein Abzug des Betriebsstroms, den die Ausgleichszeile aufhebt
+  (selbst getragen oder verknüpft), und eine Heizposition `included` (Ausschnitte der Stromrechnung, die mit ihrem
+  Gewicht gekürzt wird, #268) und Positionen ohne Fläche (`unallocated`) bleiben ungekürzt; die Ausnahme ist der Anteil einer
+  Verteilung nach § 82b EStDV (`spread:`, unten), denn er ist der Werbungskostenanteil einer gewöhnlichen Position. Ein Abzug, der als dem
+  Messdienst gemeldet gilt (`balance.reported`, Regel `deductionReported`), steht als eigene negative Position in der
+  Steuer und wird wie jede Position gekürzt (Integrationsdurchsicht 0.13.0, M1). Die Übersicht.csv des Steuer-ZIP bekommt die Spalte „unentgeltlich“ nur mit
+  einem unentgeltlichen Teil. Ohne Eintrag fehlt `cheapRent`, und keine Zahl ändert sich (Prüfsummen tax-golden.json).
+  Invariante: invariant-steuer-verbilligt.test.ts.
+- **Jahr des Abflusses** (#255): Allein `outflowShares` ([outflow.ts](../../server/src/outflow.ts)) bestimmt es,
+  Rangfolge `paidOn` (Datum der ganzen Zahlung), dann `taxYear`, dann Beginn des Zeitraums
+  (`statedOutflowYear` in [shared/paidOn.ts](../../shared/paidOn.ts) für Formular und Schreibwege). Keine
+  andere Stelle leitet ein Steuerjahr ab. **Ohne Datum gilt das Abrechnungsjahr** (bewusst, damit
+  keine veröffentlichte Zahl wandert; Prüfsummen in outflow.test.ts). Ein Datum, das das wirksame
+  Jahr ändert, `taxYear` widerspricht oder außerhalb Beginn − 1 bis Ende + 3 liegt, braucht
+  `confirmPaidOn` (409 `question: 'paidOn'`), beim Aufteilen je Teil (`splitPaidOnQuestions`).
+  Datierte Positionen und solche mit angegebenem Jahr behalten beim Zeitraumwechsel ihr Jahr (`keepsTaxYear`, #478).
+  Die Jahre des **Abzugs** einer verteilten Position (§ 82b EStDV) nennt `deductionPlan` in derselben Datei, aufbauend
+  auf diesem einen Jahr des Abflusses. Kein Datum bei
+  `external`, an Zuführung und Entnahme der Erhaltungsrücklage (#96) und am Abzug beim Betriebsstrom (er folgt seiner
+  Stromrechnung, Quelle `bill`, #267).
+  Die Belegbuchung belegt es nie vor (Rechnungsdatum ≠ Zahlungsdatum). Teilzahlungen kommen mit
+  #292 über dieselbe Funktion. Über alle Jahre ändert ein Datum weder Summe noch privaten Teil
+  (invariant-steuer-summe-zahlungsdatum.test.ts).
+- **Verteilung nach § 82b EStDV** (#262, Entwurf `2026-10-30-erhaltungsaufwand-verteilen-design.md`): Die Wahl steht
+  an der Position (`spreadYears`, 2 bis 5, fehlend = nicht verteilen), das vorzeitige Ende (Abs. 2) am Objekt
+  (`spreadRestYear`). **Die Jahre des Abzugs rechnet allein outflow.ts** (`deductionPlan`, Raten mit `planRates`),
+  aufbauend auf `outflowShares`, das unverändert bleibt: Die Position fließt genau einmal ab, nur ihr Abzug reicht über
+  bis zu fünf Jahre. `taxReport` verteilt **D = Betrag − privat** (Eigennutzung im Jahr des Abflusses Y0): Rate 1 in Y0,
+  der Rest als `deferredCents`; in jedem Folgejahr eine abgeleitete Zeile `spread:<Position>:<Y0>` mit Betrag 0,
+  `deferredCents` = −Rate, Kostenart, Gruppe und Einheiten der Position (`spreadFrom`). Je Zeile, Kategorie, Gruppe und
+  Summe gilt Betrag = privat + unentgeltlich + verschoben + abziehbar. Raten nach `spreadRates` (Rest-Cent vorn), dazu
+  der Bruttoanteil (`grossCents`, Zeile 57/59); mit Ende am Objekt trägt das Jahr des Endes den Rest, liegt es in Y0,
+  wird nicht verteilt, liegt es davor, wirkt es nicht. **Verbilligte Vermietung**: jede Rate im Jahr ihres Abzugs mit der Quote dieses Jahres,
+  gerechnet wie eine Position dieses Jahres über den Bruttoanteil, geklemmt auf die Rate (Anleitung zur Anlage V: Kürzung
+  nur in 87/88). Die Folgejahre holt `taxReportFor` (`carriedRates`): je Y0 einmal der Bericht jenes Jahres mit
+  `carried: false, received: false`, ohne verteilte Position gar nichts; eine Rate von 0 ergibt keine Zeile. Der Block
+  `expenses.spread` (Zeilen 57 bis 72: `started`, `carried`, `thisYearCents`) und `spreadIgnored` (Wahl, wo nicht
+  verteilt werden kann) sind Auskunft für die Seite. Die Übersicht.csv des Steuer-ZIP hat dann die
+  Spalte „verteilt § 82b EStDV“ und die Raten aus Vorjahren als Zeilen ohne eigenen Beleg (`derivedTaxLines`), der Beleg
+  liegt nur im Archiv des Jahres der Zahlung. **Oberfläche** (#262 PR 3, [client/src/taxSpread.ts](../../client/src/taxSpread.ts)):
+  Spalte „verteilt“ (`showsDeferred`, der Betrag mit Wort statt Vorzeichen: „… in Folgejahre“, „… aus 2025“, die Übersicht.csv behält das Vorzeichen; die Tabelle ist am Handy gestapelt; die Kennzahl nennt „in Folgejahre verschoben“ und „aus Vorjahren“ getrennt, `deferredParts`), Satz an der Zeile, Block „Zu verteilender Erhaltungsaufwand“ mit den Zeilen 57 bis 72
+  aus `anlageVLines` (ein Ursprungsjahr, das der Vordruck nicht mehr führt, ohne Nummer; D = 0 steht nicht darin), Hinweise `spreadConditions`
+  (Warnung), `spreadCarried`, `spreadNothingDeductible`, `spreadIgnored`, und `acquisitionRelated` auch ohne Datum, wenn eine
+  Verteilung beginnt; Lexikon `spread82b` (die Schritte tragen `term`). D = 0 ergibt in den Folgejahren bewusst keine Zeile.
+  Im Kostenformular das Feld nur bei `allowsSpread` (`showsSpread` in costForm.ts), sonst schickt der Rumpf `null`; ein
+  Wechsel der Kostenart leert die Wahl (`keepSpread`) und sagt es. Invarianten: invariant-steuer-verteilung.test.ts. Wo verteilt werden
+  kann, sagt `allowsSpread` ([shared/spread.ts](../../shared/spread.ts)): „Nicht umlagefähig“ oder „Entnahme
+  Erhaltungsrücklage“, Betrag über 0, kein Abzug beim Betriebsstrom, `external` erlaubt; sonst 400 (`requireSpread`),
+  außer eine so gespeicherte Wahl bleibt unverändert stehen (krumm, nicht kaputt) oder der Wechsel des Zeitraums trägt
+  sie weiter. Setzen, Ändern, Entfernen an einer gespeicherten Position und ein anderes Jahr an einer verteilten fragen
+  nach (`spreadQuestions`, 409 `question: 'spread'`, bestätigt mit `confirmSpread`), nicht beim Anlegen und beim Wechsel
+  des Zeitraums; beim Aufteilen einer gespeicherten Position einmal. Zahlungsdatum, Jahr der Zahlung und Verteilung
+  fragen **in einer** Rückfrage (`askOnce`, `joinQuestions` in shared/paidOn.ts: alle Sätze, der Rat einmal am Ende,
+  `question` das erste noch fehlende Kennzeichen); bestätigt wird jedes Kennzeichen für sich, das Formular schickt nach
+  einer Rückfrage alle mit. Abgelehnt wird vor jeder Rückfrage, auch wenn ein anderer Teil der Rechnung die Wahl nicht
+  tragen kann (`requireSiblingsSpread`). **Eine Wahl je Rechnung**: An einem Teil geändert,
+  schreibt `syncSourceSpread` sie an alle Teile der Quelle, in derselben Transaktion (`afterReplace` der Sammlung).
+  **Ein Jahr des Beginns je Rechnung** (Integrationsdurchsicht 0.14, S1): Flössen die Teile einer Quelle ohne Datum in
+  verschiedenen Kalenderjahren ab (`partOutflowYears`), lehnt der Server eine Wahl ab (400, `spreadPartsRefusal` in
+  shared/spread.ts: „Bitte tragen Sie das Datum der Zahlung an allen Teilen dieser Rechnung ein …, oder an allen dasselbe
+  Jahr der Zahlung“), beim Aufteilen (`saveCostItemSplit`) und am Teil, wenn sich Wahl, Zahlungsdatum oder Jahr der
+  Zahlung ändern (`requireSourceOneYear`); das Formular zeigt denselben Satz am Feld (`SpreadField`, `problem`, nur nach
+  einer Änderung dieser Angaben) und vor der Rückfrage zum Aufteilen. Mit Verteilung und Jahr der Zahlung trägt beim
+  Aufteilen jeder Teil dieses Jahr, auch einer in einem Kalenderjahr (`partTaxYear`). Beim Wechsel des Rhythmus bekommt
+  jeder neue Teil einer verteilten Position ohne Zahlungsdatum ihr bisheriges Jahr der Zahlung als `taxYear`, ohne Frage
+  (`spreadPinned`/`keptTaxYear` in db/periodChange.ts); die Vorschau nennt es, wo ein Teil dadurch als verschoben steht. Bewusste Grenze: Jeder Teil wird für sich auf
+  den Cent verteilt, die Raten eines Jahres können deshalb um bis zu (Zahl der Teile − 1) Cent von denen der ganzen
+  Rechnung abweichen; Summe und Jahre stimmen.
+  Die Übernahme aus dem Vorjahr leert sie (carryOver.ts). Die Abrechnung liest beide Felder nie.
+  **Ende am Objekt** (#262 PR 4): `spreadRestYear` (1900 bis 2200, sonst 400) fragt beim Setzen, Ändern und Entfernen
+  nach, wenn sich der Abzug einer verteilten Position dadurch ändert (`spreadRestQuestions` in shared/spread.ts,
+  `requireSpreadRest` in repository.ts, 409 `question: 'spread'`, bestätigt mit `confirmSpread`); das Formular
+  (Stammdaten, „Objekt bearbeiten“ unter „Für die Steuer (Anlage V)“, `SpreadRestField`) zeigt das Feld nur mit einer
+  verteilten Position oder einem gespeicherten Jahr und stellt dieselbe Rückfrage. Liegt das Ende im Jahr der Zahlung, nennt der
+  Bericht die Position in `spreadRestBeforeStart`; ein Ende davor wirkt auf die Position nicht (Durchsicht S2). Hinweise `spreadRest`, `spreadRestBeforeStart`;
+  bei einem Wechsel weg von der Vermietung (`usageLeftRentalUnits`) während einer Verteilung ohne Ende in diesem Jahr ein
+  Satz im Hinweis `usageChangedInYear` (`spreadUsageChangedText`, Durchsicht K2). Erbfall nach BFH IX R 31/19
+  (Rest beim Erblasser); R 21.1 Abs. 6 Sätze 2 und 3 EStR 2012 gelten danach als überholt. Schenkung als Auslegung
+  gekennzeichnet (wie Abs. 2; FG Münster 4 K 422/15 E lehnt die Übertragung auf einen Einzelrechtsnachfolger ab).
+- **Gesamtsicht über alle Objekte** (#96 PR 3, Entwurf Teil C, [taxOverview.ts](../../server/src/taxOverview.ts)): `GET
+  /api/tax/overview?year=`, installationsweit wie Belege und Backup. Je Objekt **ein** `taxReportFor` (derselbe Bericht
+  wie `/api/taxreport`, die Rückgriffe der Verteilung mit `received: false`) und daraus dieselben Felder: Einnahmen =
+  Zeile 32 (`received.totalCents`, Zeilen aus `incomeLines`), Werbungskosten nach Raten (`deductibleCents`, dazu privat,
+  unentgeltlich, `deferredCents`), Rücklage, Überschuss `surplusReceivedCents`, Soll zum Abgleich; nie `paidCents` oder
+  `surplusPaidCents`. Typ `TaxOverview` in shared/types.ts (Auslegung gegen den Entwurf: beide Seiten brauchen genau
+  diesen Typ, wie `TaxReport`). `hasRental` = Mietverhältnis im Jahr, Einnahmen nach Zeile 32 oder abziehbare
+  Werbungskosten (Leerstand, R-C); eine Zahlung, die nach der Zehn-Tage-Regel ins andere Jahr gehört, zählt nicht
+  (§ 11 Abs. 1 Satz 2 EStG). Nur dann eine laufende Nummer, in der Reihenfolge der Objekte, und nur diese Objekte zählen
+  in `totals` (Summe der sichtbaren Beträge). Ein Objekt ohne steht neutral da, ohne Aussage über die Pflicht zur
+  Anlage V. Scheitert ein Bericht, trägt die Zeile die Meldung und zählt nicht in die Summe; ab ihr bekommt kein Objekt
+  mehr eine Nummer, bis der Fehler behoben ist. Oberfläche: Karte „Alle Objekte {Jahr}“ zuletzt auf der Steuerseite, erst ab zwei
+  Objekten, nicht im Druck ([client/src/taxOverview.ts](../../client/src/taxOverview.ts)). Invariante I4:
+  invariant-steuer-gesamt.test.ts (auch die Schranke von einer Sekunde bei zehn Objekten mit Verteilung).
+- **Überschuss über die Jahre** (#1100, [surplusYears.ts](../../server/src/surplusYears.ts), Typen in shared/surplusYears.ts): `GET
+  /api/tax/overview/years`, installationsweit wie die Gesamtsicht. Je Kalenderjahr von `firstYearOf` (frühestes Jahr aus
+  Zahlungen, Zahlungen auf Forderungen, Zeitraum, Jahr der Zahlung und Zahlungsdatum der Kostenpositionen, ein Jahr Luft
+  davor; nicht der Beginn eines Mietverhältnisses, das trüge nur führende Nulljahre; Angaben vor `PLAUSIBLE_FROM` 1950
+  zählen nicht) bis zum laufenden **genau `taxOverview`**, gerechnet nach `readData` (in der Schlange nur gelesen); daraus je Objekt `cells` nur für Jahre mit `hasRental` oder
+  Fehler (`incomeCents`, `deductibleCents`, `surplusCents`) und `totals` nur für Jahre, in denen eines davon dasteht
+  (Summe wie `totals` der Gesamtsicht, `failed` nennt Objekte mit Fehler). Führende Jahre ohne Betrag (0 € Einnahmen und
+  0 € Werbungskosten, nur ein Mietverhältnis) fallen je Objekt und in der Summe weg; ein Nulljahr danach und ein Jahr mit
+  Fehler bleiben. Nichts wird neu gerechnet. `format=csv` mit
+  `scope=property` (`?property=`) oder `scope=all` (JSON ist installationsweit und übergeht `scope`), Kopfzeile `SURPLUS_CSV_HEADER` in der Zusage
+  (export-zusage.test.ts, docs/daten-backup.md); Veränderung zum Vorjahr aus `surplusRows` (shared, dieselbe wie im
+  Fenster). Tests: api-steuer-gesamt.test.ts (centgenau gegen `/api/taxreport/:year` und `/api/tax/overview?year=`),
+  invariant-steuer-gesamt.test.ts (Zufallsbestände, Objekt mit Fehler).
+- **Verschiebung anzeigen** (`shiftNotes`, nur Auskunft): Jede Position trägt `outflow`; liegt das
+  Jahr außerhalb der Kalenderjahre ihres Zeitraums, heißt sie verschoben (`settlementPeriod`,
+  `movedOut`), und jede Verschiebung steht auf jeder Seite genau einmal. `unstatedCount` nur, wo das
+  Formular ein Datum anbietet (`allowsPaidOn`). Eine Heizposition unter eigener Heizperiode nimmt
+  ihren Zeitraum aus der Heizperiode (`plantRules`), nie aus dem Schlüssel.
+- **Betriebsstrom: die Stromrechnung zählt genau einmal** (#268): Heizposition `included` und Abzug
+  sind Ausschnitte derselben Rechnung. `operatingPowerBalance` rechnet je Steuerjahr **C = Σ Abzüge −
+  Σ Heizpositionen `included`**, mit Vorzeichen und ohne Klemme, als abgeleitete Zeile
+  `operating-power-balance:<Jahr>` beim Allgemeinstrom. Der Abzug steht im Jahr seiner Stromrechnung
+  (#267); ein verknüpfter Abzug nimmt den Heizanteil aus dem Teil seiner Heizposition
+  (`foreignHeatQuota`, dafür löst `taxReportFor` Verweise über alle Positionen des Objekts auf). Der
+  private Teil folgt dem Heizanteil, ohne zuordenbare Anlage der Gebäudefläche (Auslegung). Ein Abzug
+  ohne Verweis bei einer Anlage mit Messdienst gilt als dem Messdienst gemeldet und zählt nicht, außer der
+  Vermieter hat am Abzug „nicht gemeldet, selbst getragen“ angegeben (#270, `operatingPowerReported`,
+  Regel in `deductionReported`); dann zählt er wie ohne Messdienst. Ohne Angabe bei Kesseltausch mit
+  beiden Anlagen: `operatingPowerAmbiguous`, mit Angabe nie. Negativer Allgemeinstrom ohne Kennzeichnung bleibt
+  (`unmarkedPowerCredits`). Invariante S1: privater Teil über alle Jahre gleich, wo immer Rechnung,
+  Abzug und Heizposition stehen.

@@ -1,0 +1,363 @@
+# Berechnungs-Engine: Verteilung und Zähler
+
+Hintergrund und Entscheidungen zu `server/src/`. Verbindliche Regeln stehen in `server/src/CLAUDE.md` und `.claude/rules/`.
+
+## Berechnungs-Engine
+
+[calc.ts](../../server/src/calc.ts), das Herzstück. Heizungsregeln (Betriebsstrom, Contracting, § 5a, Mieter heizt
+selbst) stehen in [docs/heizung.md](../heizung.md).
+
+## Nicht vereinbart (#258)
+
+`CostItem.notAgreedTenancyIds` (Mieter, die die Kosten laut Vertrag nicht tragen) und `namedTenancyIds`
+(bei „Sonstige“: im Vertrag genannt) liegen in `cost_item_contract`. Der Anteil eines nicht
+vereinbarten Mietverhältnisses geht als `LandlordReason` `notAgreed` an den Vermieter; die Einheit
+bleibt im Verteilschlüssel, **der Anteil fällt nie auf die anderen Mieter** (Zufallsinvariante in
+calc.test.ts). Der Server lehnt beide Listen bei Heizung, Nicht umlagefähig und Rücklage ab.
+Hinweise: `allocation.not-agreed` (nur Info), `allocation.other-unanswered` (färbt das Cockpit).
+
+## Kleinreparaturklausel (#982)
+
+Entwurf mit Fundstellen: docs/superpowers/specs/2026-12-18-kleinreparatur-design.md. Am Mietverhältnis `smallRepair`
+(`SmallRepairClause`, wie im Vertrag), an einer Position „Nicht umlagefähig“ `smallRepair` (`SmallRepairAssignment`:
+Mietverhältnis und Tag der Reparatur; was der Mieter gezahlt hat, steht seit #1035 als Zahlung der Art `tenantClaim` im
+Mietkonto, siehe „Sonstige Forderungen“). Die Betriebskostenabrechnung liest beides nicht (Reparaturen
+sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich nichts.
+
+- **Rechnung** ([shared/smallRepair.ts](../../shared/smallRepair.ts), `smallRepairYear`): je Mietverhältnis und
+  Kalenderjahr des Tags der Reparatur, Reihenfolge Tag, kleinerer Betrag, Kennung (wie die Vorschau vor dem Speichern). Der
+  Nettobetrag zählt nur, wenn das zugeordnete Mietverhältnis am Tag der Reparatur steuerpflichtig vermietet ist (Stufe mit
+  Option oder Stellplatz mit Umsatzsteuer im Monat, `smallRepairTaxedOn`), sonst brutto, auch wenn die Position ihre Steuer
+  nennt (`smallRepairBase`; § 15 Abs. 2 Satz 1 Nr. 1 UStG). Gewerbe am Tag der Reparatur (steuerpflichtig oder Einheit
+  Gewerbe, Stellplatz, Lager, `smallRepairCommercialOn`; die Hinweise zur Klausel fragen `smallRepairCommercial` über das
+  ganze Mietverhältnis) rechnet nach dem Vertrag, ohne Jahresgrenze der volle Betrag bis zur Grenze je
+  Reparatur (Grund `commercial`). Über der Grenze je Reparatur trägt der Mieter nichts
+  (BGH VIII ZR 91/88, keine Beteiligung an teureren Reparaturen), sonst bis zur Jahresgrenze; ohne Jahresgrenze nichts
+  (unwirksam); Betrag und Anteil zusammen: der kleinere. Die Jahresmiete zählt nur die Monate des Mietverhältnisses
+  (`rateInMonth`), bei `gross` samt Vorauszahlungen.
+- **Wächter** (`guardSmallRepair` in repository.ts): nur „Nicht umlagefähig“, keine aufgeteilte Rechnung (`sourceId`),
+  Mietverhältnis im selben Objekt; eine neue oder geänderte Zuordnung braucht die Klausel und einen Tag innerhalb des
+  Mietverhältnisses (eine gespeicherte bleibt, auch wenn die Klausel später fällt, und trägt dann `noClause`). Eine Wohnung
+  oder ein Mietverhältnis mit zugeordneter Kleinreparatur wechselt das Objekt nicht (`guardUnit`, `guardTenancyMove`);
+  `crossPropertyViolations` prüft es beim Wiederherstellen und Rücksprung.
+- **Warnungen** (`smallRepairClauseNotes`): über `practice.small-repair-per-repair` (100 €) bzw.
+  `practice.small-repair-year-percent` (über 8 %: keine gesicherte Obergrenze, gehalten bis 8 %) mit gelesenen Fundstellen,
+  ohne Jahresgrenze unwirksam, je mit dem Zusatz zum vorformulierten Vertrag; bei Gewerbe nur der Hinweis, dass die Urteile
+  Wohnraum betreffen, bei Option zur Umsatzsteuer § 10 Abs. 1 Satz 2 UStG. Mietfuchs rechnet nach dem Vertrag und berät nicht.
+- **Doppelzählung** (`smallRepairDoubleCount`, Durchsicht M2): Auch mit dem Ziel „Forderung“ im Kontoabgleich (#1035) kann
+  dieselbe Überweisung zusätzlich als Miete erfasst sein; eine
+  Mietzahlung desselben Mietverhältnisses in Höhe des gezahlten Betrags (Summe der Zahlungen auf die Reparatur) bis 14 Tage
+  um die letzte dieser Zahlungen, in deren Monat
+  mehr Miete einging als geschuldet (`monthSoll`), steht als Verdacht an Position und Übersicht (`doubleCount`); der Satz
+  rät zu prüfen, nicht zu löschen.
+- **Wechsel des Abrechnungszeitraums** (Integrationsdurchsicht S1, db/periodChange.ts): Eine Position mit Zuordnung wird
+  nie nach Tagen geteilt und steht in keiner Gruppe; sie geht ganz in den Zeitraum ihres Rechnungsdatums (ohne Datum: Tag
+  der Reparatur, außerhalb des bisherigen Zeitraums an dessen Rand), mit Zuordnung und Zahlung, geschrieben wie `regrows`.
+  Die Vorschau nennt sie unter `moves` mit `note` (`smallRepairMoveText`), die Oberfläche zeigt den Satz statt des Teilens.
+- **Kostenart wechseln**: Mit dem Wechsel fällt die Zuordnung weg; eine unbezahlte nennt `notes` in der Antwort von
+  `PUT /api/costItems/:id`. Solange Zahlungen auf die Reparatur zeigen, sind Kostenart wechseln, Zuordnung entfernen,
+  anderem Mietverhältnis zuordnen (`guardSmallRepair`) und Löschen (`costItemCollection.remove`, also auch gemeinsames
+  Löschen und Zusammenführen) 409 mit Satz (`SmallRepairPaidError`).
+
+- **Route** `GET /api/small-repairs?property=&year=`: je Mietverhältnis mit Klausel oder Reparatur im Jahr die Zeilen,
+  angerechnet, verbleibend, bezahlt und offen, mit Warnungen; die Stammdaten zeigen sie je Jahr beim Mietverhältnis.
+  `GET /api/tenancies/:id/dependents` zählt die Zuordnungen (`smallRepairs`, `smallRepairsPaid`) für die Löschfrage.
+- **Steuer** (`smallRepairIncome`, `taxReportFor`): Die Erstattung ist Einnahme in Höhe der Zahlungen auf die Reparatur
+  im Jahr ihres Datums, nie der gerechnete Anteil (§ 8 Abs. 1 Satz 2, § 11 Abs. 1 EStG), `received.smallRepairCents`, in
+  `totalCents` (Zeile 32) enthalten (Invariante in invariant-steuer-zufluss.test.ts); die Reparatur bleibt Werbungskosten.
+  Gesamtsicht, Einnahmen.csv und Steuerseite zeigen eine eigene Zeile ohne Nummer des Vordrucks.
+- **Seit #1035** steht der Anteil als Forderung im Mietkonto (Abschnitt „Sonstige Forderungen“); `paidOn`/`paidCents`
+  gibt es nicht mehr (Schritte 0155 bis 0157).
+
+## Verteilen
+
+- **Alle Beträge in Cent (Integer)**, niemals Euro-Floats.
+- **Eine Rundungsregel für jede Verteilung** (#202, `distributeCents`): Jede Position wird genau
+  einmal nach Hare/largest-remainder verteilt, über alle Empfänger zugleich, also die Mieter **und
+  je Grund eine Zeile des Vermieters** (Eigennutzung, Pauschale, Inklusivmiete, nicht vereinbart, außerhalb, Rest der
+  Vereinbarung, Rest des Hauptzählers, zuletzt Leerstand bzw. Rest der Einzelbeträge;
+  `landlordRecipients`). Jede Zeile ist ihr exakter Wert ab- oder aufgerundet, keine wechselt das
+  Vorzeichen, exakt 0 bekommt nie einen Cent. Gleichstand: erst der Vermieter, dann die Kennung per
+  `compareText`. Gutschriften spiegelbildlich. Der Eigenanteil ist genau die Zeile `selfUse`.
+- **§35a-Lohn wird innerhalb der Kostenanteile verteilt** (`distributeLaborCents`, allgemein `distributeWithinShares`,
+  das auch die enthaltene Umsatzsteuer verteilt, #316; Gutschriften spiegelbildlich): je Zeile nie
+  über dem Kostenanteil, zusammen genau L. Nicht Lohn und Rest getrennt verteilen (zwei Rundungen
+  weichen bis fast 2 Cent ab). Zufallstest über `onAllocation`.
+- **Umlageschlüssel** (`item.key`): `area`, `persons` (personentagesgenau), `units`, `meter`
+  (Verbrauch nach Zählertyp), `direct`, `custom` (vereinbarte Prozente absolut, was unter 100 %
+  fehlt, trägt der Vermieter), `external` (laut Gemeinschaftsabrechnung), `amounts`
+  (Einzelbeträge je Mietverhältnis) und `devices` (Anzahl der Geräte einer Art, #801, Abschnitt „Ausstattung“). An einer Position „Heizung und Warmwasser“ mit `amounts` sagt `includesWater`
+  (#704), dass der Betrag auch Kaltwasser und Abwasser enthält: keine andere Zahl, nur die Bezeichnung der Zeile
+  (`categoryLabelOf`, shared/includesWater.ts) und die Hinweise `amounts.water-twice` und der Zusatz in `co2.sum-check`
+  (docs/heizung.md, „CO₂ beim Messdienst“).
+- **Nicht vereinbart** (#258): Ein Mietverhältnis in `notAgreedTenancyIds` bleibt in der Verteilbasis, sein Anteil
+  geht als `notAgreed` an den Vermieter (`bookable`), bei jedem Schlüssel. Nicht bei Heizung, nicht Umlagefähigem und
+  an Übertragszeilen (`contractTenancyIds`; das Wiederherstellen prüft die Kostenart nicht). Hinweise
+  `allocation.not-agreed` je Mietverhältnis und `allocation.other-unanswered` bei „Sonstige Betriebskosten“ ohne
+  Antwort (`namedTenancyIds`). Invariante in calc.test.ts: Die Summe der übrigen Mieter ändert sich nicht.
+- **Verteilbasis je Position** (#94): `participantUnitIds` grenzt auf Teilnehmer ein; ohne
+  Teilnehmer ist sie **dasselbe Objekt** wie zuvor (`fullBasis`), damit keine Zahl wandert. Bei
+  `external` **trägt die Position den eigenen Anteil** laut Hausgeldabrechnung, nicht die Summe der
+  Anlage; `externalBasis` (Maßstab, Summe, Gesamtkosten) dient Rechenweg und Plausibilität,
+  verteilt wird nach `mea`, Fläche oder 1 je Wohnung. Bei `amounts` ist der Anteil genau der Betrag
+  ohne Tagesanteil, der Rest beim Vermieter; eine Summe über dem Rechnungsbetrag wird nicht
+  verteilt. Tests: calc-verteilbasis.test.ts.
+- **Beteiligung je Wohnung** (`UnitUsage`): `participates` = vermietet; `selfUsed` = selbstgenutzt,
+  zählt in die Basis von `area`/`units`/`persons` (mit `selfPersons`), Anteil beim Vermieter (als
+  `selfUsedShareCents` gesondert, für die Steuer privat); beides `false` = außerhalb, ganz außen
+  vor. Ein Datenschritt setzt das Kennzeichen nie automatisch, weil es abgerechnete Jahre änderte.
+- **Nutzungswechsel** (#259, Entwurf
+  [docs/superpowers/specs/2026-10-23-nutzungswechsel-design.md](../superpowers/specs/2026-10-23-nutzungswechsel-design.md)):
+  Die Nutzung ist eine Staffel „ab Tag“. Die erste Stufe ist die Angabe an der Einheit, jede Zeile in
+  `unit_usage_changes` (`Unit.usageChanges`) gilt ab ihrem Tag; dasselbe Muster wie `period_start_month` mit
+  `period_changes`, deshalb keine Datenanweisung. „Nutzung am Tag t“ steht nur in
+  [shared/unitUsage.ts](../../shared/unitUsage.ts), auch die Fragen der Oberfläche (`rentedWithin`, `selfUsedWithin`
+  …). computeSettlement zählt je Einheit die Tage je Nutzung (`usageIn`); **ohne Wechsel im Zeitraum ist jeder
+  Faktor genau 1 oder 0**, halte das ein, wenn du eine Formel anfasst. Wechselt eine Einheit zwischen drinnen und
+  außerhalb, verteilen Fläche, Einheiten und Gemeinschaft **je Abschnitt** (`segmentsOf`, `segmented`; eine Rundung
+  je Position); vereinbart, direkt, Verbrauch und Personen brauchen das nicht (Begründung im Entwurf). Für die
+  Kosten zählt ein Mietverhältnis nur in seinem ersten vermieteten Abschnitt (`costTenancies`; Abrechnung und
+  Vorauszahlungen am ganzen, `partTenancies`), sonst `usage.tenancy-conflict` (`error`). Liegt ein Mietverhältnis ganz in
+  einer Zeit ohne Vermietung, hat es keine Abrechnung; es steht dann in `notSettled` mit `usageConflict` (seine
+  Vorauszahlungen, die keine Abrechnung anrechnet), und der Hinweis nennt den Betrag, auch in der
+  Heizkostenabrechnung nach Weg d (dort mit deren Anrechnung, `prepaymentOf`). Eine CO₂-Erstattung lässt sich dort nicht
+  verrechnen (eigener Satz in db/co2Refunds.ts). Der Vorschlag nach § 560 rechnet
+  bei einem Widerspruch je Zeile hoch: die Zeilen der eigenen Heizkostenabrechnung (Schlüssel `heatingSystem` samt
+  Abzugszeilen ihres Topfs, `wholeTime`) auf die Tage des Mietverhältnisses, denn dort bleibt es Nutzer für seine ganze
+  Zeit, die übrigen auf die Tage mit Kosten (`costDays`); sonst halbierte bzw. verdoppelte er sich bei einem Wechsel zur
+  Jahresmitte. Ohne Widerspruch rechnet er unverändert über die Summe. Der Rest des Hauptzählers
+  ist je Tag Eigenanteil, an dem alle Einheiten ohne Zähler selbstgenutzt sind (`daysAllSelf`, Auslegung). „Selbst bewohnt“ (§ 2 HeizkostenV, § 5d) nur an jedem Tag (`dwellerUnits`). In der eigenen
+  Heizkostenabrechnung teilt `usersOf` an den Grenzen der Staffel (§ 9b). Bei „nur Heizung“ nach Gradtagen werden
+  Eigenanteil und außerhalb nach demselben Maß gewichtet (`itemSelfShare`). Die Steuer rechnet tagesgenau über
+  `taxUsage`, und zwar über den **ganzen Zeitraum des Teils**, nicht nur seinen Schnitt mit dem Steuerjahr (Fläche ×
+  Tage der Eigennutzung, Kopf der Anlage V, Ausgleich beim Betriebsstrom, verbilligte Vermietung in cheapRent.ts). Hinweis
+  `usage.changed` (`hint`) nennt die Abschnitte und dass gleichmäßiger Anfall eine Auslegung ist. Eine Invariante über alle Funktionen von 0.13.0 zugleich
+  (Nutzungswechsel, verbilligte Vermietung, Betriebsstrom, Kalenderjahr und Mai bis April) steht in
+  invariant-0-13-zusammenspiel.test.ts, Bestände in server/testing/integration013.ts.
+- **Verbrauchsschlüssel**: Die Basis bilden **alle** Wohnungszähler, unabhängig vom Kennzeichen.
+  **Fehlt einer bewohnten Einheit der Verteilbasis ein Zähler, wird der Hauptzähler zur Basis**
+  (#116, Vorwegabzug): ihr Verbrauch ist der Rest; bei Eigennutzung als Eigenanteil, bei einer
+  vermieteten Wohnung beim Vermieter mit Warnung. Gefragt wird ohne Teilnehmer nach allen Einheiten
+  des Objekts (auch außerhalb), nur nach **bewohnten**; ein Zähler ohne Ablesung im Zeitraum zählt
+  nicht (`coveredDays`); ein Hauptzähler, der nicht den ganzen Zeitraum deckt, wird nicht zur Basis,
+  sondern ergibt eine Warnung. Mit Teilnehmern gilt der Hauptzähler nie. `noConnection` je Zählertyp
+  (#117, `unit_no_connection`): der Einheit fehlt dann kein Zähler. **Sind alle bewohnten Einheiten gemessen**, geht die
+  Differenz zum Hauptzähler ohne Angabe im Verhältnis der Wohnungszähler an die Wohnungen; das sagt `meter.main-rest-shared`
+  (hint, mit Mengen, #761; ab 20 % weiter `meter.main-gap`), bis eine Verteilung des Rests gewählt ist; auch „wie bisher“
+  lässt sich ausdrücklich wählen (Haken „So gewollt“, gespeichert als `standard` ohne Zwischenzähler, Zahl für Zahl gleich;
+  über 20 % meldet dann wie bei jeder gewählten Verteilung `meter.rest-high`). Die Antwort heißt
+  „wie bisher: nach den Wohnungszählern“ (vorher „tragen Sie (wie bisher)“, das las sich wie „trägt der Vermieter“).
+- **Bezugszähler und verteilter Rest** (#98, `server/src/meterRest.ts`, `planMeterRest`): `CostItem.meterRest`
+  wählt den Bezugszähler (Voreinstellung der Hauptzähler, sonst jeder Zähler), die Zähler dahinter und den
+  Restschlüssel: tragen (wie bisher, #116; mit Zwischenzähler gespeichert als `standard`, Abschlussdurchsicht I2: ganz gemessen nach
+  den Zählern samt der Zähler außerhalb, sonst Vermieter oder Eigenanteil nach `selfRestShare`, kurzer Hauptzähler nach den
+  Zählern; nur am Hauptzähler, ohne Empfänger und ohne Teilnehmer, `standardMisplaced` in shared/meterRest.ts: sonst 400 beim
+  Speichern, Meldung im Formular und in der Berechnung `meter.rest-unavailable`), im Verhältnis der Zähler, nach Fläche, Personen oder Einheiten,
+  wahlweise nur für bestimmte Einheiten. Zwischenzähler haben als Ziel Vermieter, `selfUse` (Eigenanteil, privat),
+  ausgeschlossen, eine Einheit oder eine Gruppe von Einheiten nach Fläche, Personen oder Einheiten.
+  `Meter.scope: 'common'` („Zähler für einen Teil des Hauses“) zählt nie als Hauptzähler; gefragt wird nur bei
+  kaltwasser, strom und sonstig ohne Einheit. Hinweise: `meter.rest-mixed`, `meter.rest-unavailable`,
+  `meter.sub-incomplete` (Fehler: Position nicht verteilt, der Vermieter trägt sichtbar), `meter.rest-high`
+  (Warnung über 20 % des Bezugsverbrauchs bei ganz gemessener Gruppe, Parameter `practice.meter-rest-high`),
+  `meter.rest-not-self` (`selfUse` gewählt, Eigenanteil aber nicht erlaubt: absetzbar). Der Eigenanteil über
+  `selfUse` folgt den Regeln von #116 (`selfRestShare`); der Rest des Hauptzählers aus #116 läuft jetzt über
+  `planMeterRest`, ohne dass sich eine Zahl ändert. **Im Verhältnis der Zähler** nehmen Zähler von Einheiten
+  außerhalb der Abrechnung keinen Teil der Differenz mehr auf (nur für neue `meterRest`-Positionen).
+  **Misst der Bezugszähler nur einen Teil des Hauses**, sind die Teilnehmer („nur bestimmte Wohnungen
+  beteiligen“) auf die Einheiten dahinter einzuschränken; Mietfuchs tut das nicht selbst. Heizung bleibt
+  ausgenommen (HeizkostenV, docs/heizung.md).
+- **Zimmer einer Wohnung** (#573, Entwurf `2026-11-05-wohnung-zimmer-design.md`; Speichern und Prüfungen in [db/rooms.ts](../../server/src/db/CLAUDE.md),
+  Sicht der Rechnung in [shared/rooms.ts](../../shared/rooms.ts)): Eine Einheit, auf die andere mit `parentUnitId` verweisen, ist eine
+  Wohnung mit Zimmern; **für die Rechnung gilt die Sicht `roomView`**, gesetzt beim Bilden des Schnappschusses, damit jeder Leser von
+  Fläche und Name sie bekommt. Die Zimmer tragen ihre **wirksame Fläche** (Fläche der Wohnung × Zimmerfläche / Summe der
+  Zimmerflächen, die ganze Wohnung mit Küche, Bad und Flur zählt so genau einmal) und den Namen „<Zimmer> in der Wohnung <Wohnung>“
+  (`roomName`); die Wohnung selbst steht in keiner Verteilbasis (Fläche 0, `participates` und `selfUsed` false), nur ihre Kennung bleibt
+  für die Zähler. Ohne `parentUnitId` ist die Sicht der Bestand selbst, keine Zahl wandert. **Der Schlüssel „Einheiten“ zählt die Wohnung
+  einmal**, nicht je Zimmer; ebenso „laut Gemeinschaftsabrechnung“ nach Wohneinheiten, und ihre MEA gehen nach dem Verhältnis
+  der Zimmerflächen auf die Zimmer (`roomShares`, die Wohnung trägt 0). **Der Zähler der Wohnung** (Kaltwasser, Strom, Sonstiges) misst den Verbrauch der Wohnung, nicht des
+  Zimmers (§ 556a Abs. 1 Satz 2 BGB): Er geht beim Schlüssel `meter` zuerst auf die Wohnung und innerhalb auf **alle** Zimmer nach
+  `CostItem.roomSplit` (`area`, Voreinstellung: wirksame Fläche mal Tage; `persons`: Personentage mit Leerstand nach #177), in Mengen,
+  das Geld entsteht danach einmal gerundet (#202). Der Teil leerer Tage, ausgenommener Zimmer und Zimmer außerhalb der Basis steht beim
+  Vermieter und geht nie an die übrigen Zimmer. Hat ein Zimmer einen eigenen Zähler **derselben Art**, misst der der Wohnung ihn mit:
+  die Position wird nicht verteilt (Fehler, Betrag beim Vermieter). Ein Warmwasserzähler im Zimmer neben dem Kaltwasserzähler der
+  Wohnung misst eine eigene Leitung (wie `measures` bei jeder Wohnung): Das Zimmer zahlt seinen Teil der Wohnung und sein Warmwasser,
+  in beiden Zweigen (mit und ohne Bezugszähler). Beheizte Fläche und umbauter Raum einer Heizanlage, die nur für die Wohnung
+  eingetragen sind, gehen wie die Fläche nach `roomShares` auf die Zimmer; ein eigener Wert des Zimmers geht vor (`unitBasisValue` in
+  shared/heatingPeriod.ts, in calc.ts und `guardBasisValues`). Wärme, Warmwasser und Heizkostenverteiler hängen am Zimmer; ein
+  Wärmezähler der ganzen Wohnung wäre keine Verbrauchserfassung je Nutzer (§ 12 Abs. 1 HeizkostenV, 15 % Kürzung), Auslegung und
+  Festlegungen im Lexikon `roomOfFlat`. Hinweise: `unit.rooms-area` (Wohnung ohne Fläche, es gelten die Zimmerflächen),
+  `rooms.outside-basis` (ein Zimmer außerhalb der Basis, sein Teil bleibt beim Vermieter), `rooms.household-cost` (Kosten nur
+  der Wohnung, etwa Strom oder Internet der WG, sind keine Betriebskosten: § 556 Abs. 1 und 4 BGB, § 1 BetrKV; Wasser, Entwässerung
+  und Heizung ausgenommen), `rooms.zero-area` (Zimmer mit 0 m² neben Zimmern mit Fläche: bei „laut Gemeinschaftsabrechnung“
+  geht sein Anteil an die übrigen Zimmer). Die Oberfläche bietet nur an, was der Server annimmt (`parentUnitOptions` in client/src/unitForm.ts,
+  `showsRoomSplit` in costForm.ts, `meterTypeChoices` in meterForm.ts); **der Wechsel einer im Ganzen vermieteten Wohnung zur WG
+  ist kein Merkmal**, das Lexikon beschreibt den Weg (alte Wohnung ab dem Umbau per Nutzungswechsel herausnehmen, neue Wohnung mit
+  Zimmern anlegen).
+- **Leerstand beim Personenschlüssel** (#177): Jede vermietbare Wohnung der Basis zählt je Tag ohne
+  Mietverhältnis mit `VACANCY_PERSONS` (1) Personen; der Anteil bleibt als `vacancy` beim Vermieter.
+  **Das ist eine Auslegung an genau einer Stelle** (höchstrichterlich nicht geklärt; VIII ZR 159/05,
+  VIII ZR 180/12), Hinweis `basis.vacancy-persons` und Lexikon sagen das. `item.no-basis` hängt an
+  den Personentagen der Bewohner (`occupantPersonDays`). **Wohnung ist, was Fläche hat oder bewohnt
+  ist** (`isDwelling`, wie bei § 2 HeizkostenV): eine leere Garage ohne Fläche ist kein Leerstand
+  (eine ganz leere meldet `basis.vacancy-no-area`).
+- **Überschneidende Mietverhältnisse einer Wohnung** (#204): Die Regel (ein gemeinsamer Tag) steht
+  einmal in [shared/tenancyOverlap.ts](../../shared/tenancyOverlap.ts). Gerechnet wird wie erfasst,
+  mit `tenancy.overlap` (`error`) und beziffertem Mehrbetrag (`overlapExtra`): je Position, was die
+  Wohnung ohne die doppelten Tage **eines** der beiden weniger trüge, beide Lesarten, Kosten und
+  Gutschriften getrennt, je Position zur Seite „zu viel“ geklemmt. Beim Personenschlüssel wird neu
+  geteilt. Der Server lehnt nicht ab, Validator, Umstieg und Backup rücken nichts gerade; die
+  Stammdaten fragen beim Speichern nach.
+
+## Mietmodell und Staffeln
+
+- **Nebenkostenmodell am Mietverhältnis** (#93): `costModel` (kalt) und `heatingModel` (Kostenart
+  „Heizung und Warmwasser“, `HEATING_CATEGORY`), je `settlement | flatRate | inclusive`, fehlend
+  `settlement`; beim Heizmodell zusätzlich `selfSupply` (wird über `allocationModel` als
+  `settlement` gelesen). Pauschale und Inklusivmiete **bleiben in der Verteilbasis**; ihr Anteil
+  fällt dem Vermieter zu, **nicht als Eigenanteil** (abziehbar). Bleibt die Abrechnung leer und gibt
+  es keine Vorauszahlung, steht das Mietverhältnis in `notSettled`. **Die Pauschale hat eine eigene
+  Staffel** (`flat_rates`): das Mietkonto führt sie im Soll, die Abrechnung rechnet sie nie an.
+  Warnung nach § 2 HeizkostenV außerhalb des selbstbewohnten Zweifamilienhauses. Die drei Listen
+  der Kostenarten (Oberfläche, KI-Schema, Anlage V) hält categories.test.ts zusammen.
+- **Staffeln statt Neuanlage**: Personenzahl (`personHistory`, ab Datum; die erste gilt ab Einzug),
+  Vorauszahlung (`prepayments`, ab Monat), Kaltmiete (`baseRents`). Die tatsächlich gezahlten
+  Vorauszahlungen je Zeitraum (`prepaymentOverrides`) haben Vorrang, denn anzusetzen ist das
+  Geleistete (VIII ZR 240/10, Rn. 16); ohne Eintrag rechnet Mietfuchs mit dem Soll, und
+  `prepayment.arrears` weist darauf hin.
+- **Die Monatsregel steht an einer Stelle** (#311, `monthShare`, `rateInMonth` in shared/monthRate.ts) für Abrechnung und
+  Mietkonto: Ein Monat zählt, sobald das Mietverhältnis an einem seiner Tage besteht; im
+  angebrochenen Monat `round(Rate × Tage / Tage des Monats)`, bei getrennter Heizstaffel je Staffel
+  gerundet. **Das ist eine Auslegung** (Kalendertage wie auf der Kostenseite; 1/30 wäre ebenso
+  vertretbar), `prepayment.partial-month` (`hint`) nennt sie. Eine Invariante hält Abrechnung und
+  Mietkonto je Mietverhältnis gleich.
+- **Stellplatz am Mietverhältnis** (#829): `parking` (`included | separate`, fehlend = keiner), `parkingLabel`,
+  `parkingRents` (Staffel, nur bei `separate`) in eigenen Tabellen `tenancy_parking` und `parking_rents` (Migration
+  0115). `monthSoll` liest die Staffel nur bei `separate` (eine übrig gebliebene zählte doppelt) als Bestandteil
+  `parkingRent`, Klasse B der Tilgung wie Kaltmiete und Pauschale. Mietkonto: `parkingRentCents`/`parkingRentYearCents`
+  nur in Zeilen mit Staffel, im Soll und in `openRentCents`. Steuer: zählt zu `rentCents` (Zeile 15/18), dazu
+  `parkingCents` und `parkingRentSollCents` (in `baseRentSollCents` enthalten), nur wenn es ihn gibt; Zeile 26 (Garagen)
+  trennt Mietfuchs nicht ab. Verbilligte Vermietung: im Entgelt. Die Verteilung der Abrechnung liest keines der Felder (Invariante in
+  calc-stellplatz.test.ts); nur der Hinweis `caretaker.fee` nimmt den Stellplatz in die Obergrenze der Verrechnung
+  (`caretakerFeeInMonth`) und nennt deshalb mit ihm weniger als getrennt ausgezahlt, Anteile und Beträge bleiben gleich. Mieterhöhung: `countingReferenceDay` zählt jede Änderung der Stellplatzstaffel als Bezugstag,
+  `capOf` rechnet die Kappungsgrenze auf Kaltmiete plus Stellplatz am Stichtag und zieht den Stellplatz im Monat vor dem
+  Wirksamwerden ab (BGH VIII ZR 249/23 Rn. 42, 44: Grenze über die Nettokaltmiete von Wohnung und Stellplatz zusammen;
+  Rn. 43 lässt nur die Methode der Vergleichsmiete offen). Vergleichswohnungen mit `included` werden
+  mit Grund weggelassen. Für die Umsatzsteuer (#316) ist die Angabe nur Datengrundlage.
+- **Zeiträume** sind ISO-Strings mit inklusiven Grenzen in UTC; `end: null` = offen.
+
+## Zähler
+
+- Ablesungen → Segmente (`meterSegments`), tagesanteilig interpoliert (`consumptionInPeriod`).
+  Zählerwechsel über `replacement: true` + `oldEndValue`. Warnungen bei negativem Verbrauch, bei
+  **Wechsel ohne `oldEndValue`** (#83; gefragt wird nach `null`, denn 0 ist eine Angabe; es entsteht
+  kein Segment) und bei **zwei Ablesungen am selben Tag** (#69; die Differenz wird nicht verteilt,
+  welche stimmt, weiß nur der Vermieter). In allen drei Fällen zahlt die Lücke nicht der Vermieter,
+  sondern ein anderer Mieter, weil Zähler und Nenner gemeinsam schrumpfen; die Warnung ist das
+  Einzige, was darauf stößt. Validator und Schema lehnen solche Bestände bewusst nicht ab.
+- **Diese Warnungen erscheinen nie auf der Abrechnung**, nur über `consumptionOverview` auf der
+  Zähler-Seite und im Cockpit (Ampel „Zählerstände“ rot): Die Abrechnung ist das Dokument für den
+  Mieter. **Ausnahme, mit eigenen Codes** (die Stufe hängt am Code), sobald der Zähler in den Verbrauchsschlüssel
+  einer Position eingeht (Schlüssel `meter`, mit und ohne Bezugszähler; `negativeInKey`, `futureInKey`):
+  `meter.negative-in-key` (`error`), **gefragt je Empfänger, nicht je Segment** (`recipientSpans`): Empfänger eines
+  Wohnungszählers sind jedes Mietverhältnis der Einheit über seine Zeit im Zeitraum und jede Spanne dazwischen
+  (Leerstand, Eigennutzung, außerhalb; geteilt, wo die Nutzung wechselt), und ein Empfänger mit negativem Verbrauch
+  dieses Zählers ist der Fehler; der gemeinsame Abschnitt einer Überschneidung zählt nicht für sich (dort steht
+  `tenancy.overlap`). Ein Zwischenzähler geht nur als Summe des Zeitraums ein. Verglichen wird ungerundet gegen
+  `NEGATIVE_NOISE` (nur Gleitkommarest): 12,345 auf 12,344 MWh ergibt sonst negative Cent ohne Hinweis. Der Fehler wird
+  vor dem Plan des Rests geprüft und kann deshalb `meter.rest-mixed`, `meter.sub-incomplete` und
+  `meter.rest-unavailable` derselben Position verdrängen; die Zahlen sind dieselben (nicht verteilt). Ein Rücksprung, der sich
+  beim selben Empfänger ausgleicht (Schätzwert mitten im Jahr), bleibt die Warnung `meter.negative` der Übersicht und
+  ändert keine Abrechnung. Haupt- und Bezugszähler lösen nie aus: Sie gehen nur als Summe ein, und eine Summe, die nicht
+  trägt, behandelt wie bisher der Plan des Rests (`meter.sub-exceeds-main`, `meter.rest-unavailable`). **Die Position
+  wird beim Fehler nicht verteilt**, der Vermieter trägt sichtbar (wie `meter.sub-incomplete`, nicht wie
+  `tenancy.overlap`): Wie erfasst gerechnet wäre ein Anteil negativ und die übrigen entsprechend zu hoch, das heilt
+  keine Kürzung. `meter.reading-future` (`warning`) bei einer benutzten Ablesung (`readingsUsedFor`) mit Datum mehr als
+  einen Tag nach dem Stichtag `asOf`; verteilt wird wie erfasst, denn tagesanteilig zwischen zwei Ablesungen zu rechnen
+  ist die Regel, und ob das Datum falsch ist, weiß nur der Vermieter. Derselbe Code steht in `consumptionOverview` (dort
+  mit `asOf` der Route; ohne Stichtag kein Hinweis). Die eigene Heizkostenabrechnung (`heatingSystem`) hat dafür ihre
+  eigene Prüfung: Ein rückwärts laufender Wärmezähler und ein Endstand weit in der Zukunft ergeben dort
+  `heating.self-incomplete` (`error`, nicht verteilt; docs/heizung.md). Hinweise der Abrechnung stehen nur in der Zone
+  „Zu prüfen“ (`no-print`), nie auf dem Blatt des Mieters.
+- **Zeitraum gedeckt** (`ConsumptionOverviewRow.periodCovered`, `periodGap`, `periodSlack`, `lastReadingOn`,
+  `longUnread`; `uncoveredSpan`): Die Ampel „Zählerstände“ fragt nicht mehr nach `readingCount` (alle Ablesungen aller
+  Jahre, ab dem zweiten Jahr immer mindestens zwei; das Feld bleibt für die Zähler-Seite), sondern ob jeder Tag in einem
+  Segment liegt (wie `coveredDays`, die Regel des Hauptzählers und von `meter.unit-partial`). **Beide Enden gleich**:
+  Die Spanne ist der Zeitraum. Sie beginnt später nur, wenn der Zähler nachweislich erst im Zeitraum eingebaut ist
+  (`installedOn`, oder er ist Nachfolger) oder wenn in der Wohnung vorher niemand wohnte (erstes Mietverhältnis im
+  Zeitraum, keine Eigennutzung, kein Nutzungswechsel; wie `neededDays`: neu angelegter Bestand mit Anfangsstand beim
+  Einzug). Sie endet früher nur, wenn ein Nachfolger anschließt. Eine späte erste Ablesung allein verschiebt nichts.
+  **Nachfolger** ist nach der Regel von `inUseAt` (monthlyInfo.ts) ein Zähler am selben Platz (dieselbe Wohnung; ohne
+  Wohnung dieselbe Sparte, derselbe `scope`, dieselbe Anlage, also Hauptzähler durch Hauptzähler), dessen Ablesungen
+  alle nicht vor der letzten des alten liegen, und der anschließt (erste Ablesung höchstens `READING_EDGE_DAYS`, 14
+  Tage, danach): Ein Monate später eingebauter zweiter Heizkostenverteiler verdeckt keinen fehlenden Endstand.
+  **Spielraum am Rand** (`readingSlackDays`): Einem Wohnungszähler dürfen am Anfang und Ende zusammen höchstens 14
+  Tage und höchstens 4 % der Tage des Zeitraums fehlen (Rumpf von vier Monaten: 4 Tage). Die Abrechnung rechnet solche
+  Tage ohne Hinweis nicht mit (hochgerechnet wird nichts); das Cockpit bleibt grün und nennt sie als Zusatz
+  (`periodSlack`, `slackDetail`). Der Zähler ohne Wohnung hat an keinem Ende Spielraum: Das Cockpit ist nie grün, wo
+  die Abrechnung `meter.main-partial` meldet. Die Zahlen stehen als Konstanten in calc.ts, nicht im Register: An ihnen
+  hängt kein Betrag und kein Hinweis der Abrechnung. Die rote Zeile nennt die fehlenden Tage (`incompleteDetail` in
+  client/src/meterCheck.ts) und bei `longUnread` (letzte Ablesung weiter als der Spielraum vor dem Zeitraum) den Tag
+  und den Weg für einen getauschten Zähler. **Zum Löschen rät sie nie**: Mit dem Zähler gingen seine Ablesungen, und
+  eine offene Abrechnung früherer Jahre rechnete die Wohnung ohne Zähler. **Einbaudatum bei jedem Zähler**: Das
+  Feld „Eingebaut am“ (`installedOn`) steht im Zählerformular für jede Sparte (`meterBody` schickt es immer, der Server
+  nahm es schon für jeden Zähler an), und fehlt einem Zähler der Anfang, nennt die Zeile es als Ausweg. Die Regeln der
+  Fernablesbarkeit lesen es weiter nur bei Geräten der Heizanlage mit Antwort „nicht fernablesbar“ (remoteReading.ts,
+  monthlyInfo.ts); für andere Zähler ändert es dort nichts. Bekannte Grenze: Ein ausgebauter Wohnungszähler ohne
+  Nachfolger bleibt in jedem Folgejahr rot (ein Feld „ausgebaut am“ kennt das Modell nicht).
+- **Zähler vorhanden, aber nicht abgelesen** (`meter.unit-not-read`, `warning`, Ziel der Zähler): Hat eine Einheit einen
+  Zähler der Sparte, dessen Ablesungen den Zeitraum gar nicht decken, rechnet der Schlüssel `meter` (ohne
+  Bezugszähler) wie ohne Zähler, sagt es aber mit eigenem Text; `meter.unit-without-meter` nennt nur noch Einheiten
+  ohne Zähler, Wortlaut unverändert. Je Zähler einmal (der Zähler einer Wohnung mit Zimmern nennt seine Zimmer, dann
+  mit dem Rat zum fehlenden Anschluss). Neben „Kein Verbrauch erfasst“ steht er zusätzlich. Im Zweig mit Bezugszähler
+  (`meterRest`) bleibt es beim bisherigen Text.
+- **Einheiten** (#342, [shared/meterUnits.ts](../../shared/meterUnits.ts)): Text am Zähler, beim Lesen
+  normiert (`unitKey`), keine Migration. Wärme kWh/MWh/GJ, Wasser m³/l, Strom kWh/MWh als exakte
+  Brüche; Heizkostenverteiler und „Sonstiges“ (auch Gas) ohne Umrechnung. **Leitsatz: Ein Bestand,
+  der vorher richtig rechnete, ändert sich nicht.** Wer Verbräuche mehrerer Zähler addiert, fragt
+  `unitScale`, **nur mit den Zählern, die im Zeitraum beitragen**. `relative` (Verbrauchsschlüssel,
+  eigene Heizkostenabrechnung): einheitlich heißt Faktor 1, auch bei MWh oder unbekannter Einheit;
+  nur gemischt bekannte Einheiten werden umgerechnet (dann `heating.estimate-base-unit` bei einer
+  Schätzung im Topf). `base` (absolute Vergleiche: α, Volumenvorschlag, monatliche Information, § 6a
+  in kWh) rechnet bekannte Einheiten immer um. Ohne Einheit gilt der Zähler wie die übrigen; eine
+  für die Sparte unbekannte sperrt nicht (`meter.unit-unknown`, warning); `meter.units-mixed`
+  (error) nur bei verschiedenen bekannten Größen ohne Umrechnung. Der Server prüft nur eine neue
+  oder geänderte Einheit (`acceptMeterUnit`, Muster der IBAN) und nimmt bei Sparten mit Auswahl keine
+  neue leere an.
+- **Eichfrist** (#98) ist eine Warnung, keine Sperre: `meters.calibrated_until` (Jahr, mit dessen
+  Ende die Frist endet, § 34 Abs. 2 MessEV) ergibt `meter.calibration-overdue` nur in
+  `consumptionOverview`, nie auf der Abrechnung (die Regel hat `scope: 'meters'`, `rulesFor` lässt
+  sie aus dem Rechtsstand). Geprüft wird die jüngste Ablesung, die der Zeitraum benutzt
+  (`readingsUsedFor` in calibration.ts); nach einem Wechsel am letzten Tag kein Hinweis. Cockpit:
+  eigene gelbe Zeile, nicht in der Ampel „Zählerstände“. Heizkostenverteiler haben kein Eichjahr
+  (gesendet: 400). Fristen im Register (`messev.calibration-years`): ab 2015 Kaltwasser 6,
+  Warmwasser und Wärme 5 Jahre, ab 03.11.2021 je 6. Die Änderungsverordnung vom 26.10.2021 enthält
+  keine Übergangsregel. Mietfuchs wendet die Frist von 6 Jahren auch auf Fristen an, die am
+  03.11.2021 noch liefen; eine schon abgelaufene Frist lebt nicht wieder auf. Das ist eine
+  Auslegung. Gerechnet wird sie in `calibrationEnd` (shared/calibration.ts). Keiner Behörde oder keinem Messdienst
+  zugeschrieben; Hinweis, Regel und Lexikon zitieren VIII ZR 112/10 nur mit dem Wortlaut von
+  Leitsatz c (calibration.test.ts hält beides fest). Gas- und Stromzähler: Feld ohne Vorschlag.
+  **Beim Zählerwechsel** nimmt `POST /api/readings` mit `replacement: true` ein `newCalibratedUntil` mit
+  (`createReading` in db/repository.ts): das Jahr des neuen Geräts, in einer Transaktion mit der Ablesung an den
+  Zähler geschrieben und geprüft wie dort (`guardMeter`); ohne Wechsel 400, `null` wie nicht gesendet, im `PUT` einer
+  Ablesung 400. Gefragt wird nur im Fenster der Seite Zähler, nicht im Eingang. Das bisherige Jahr wird ersetzt, nicht
+  aufbewahrt: Für einen Zeitraum, in dem das ausgebaute Gerät schon abgelaufen war, entfällt dessen Warnung
+  (bekannte Grenze; das Jahr je Gerät hieße eine Spalte an der Ablesung).
+- **Geschätzte Ablesung** (#98, [readingEstimate.ts](../../server/src/readingEstimate.ts)): `readings.estimated` (nur `1` oder `NULL`) mit
+  `estimate_reason` (Pflicht bei einer Schätzung, sonst `NULL`; Bedingungen in Schritt 0091, Spalten in 0090, getrennt wie
+  0085/0086). Das Repository rückt `estimated: false` samt Begründung zu „abgelesen“ gerade und lehnt eine Schätzung ohne
+  Begründung mit einem Satz ab (400). **Keine Zahl ändert sich**: gerechnet wird mit dem Stand wie mit einem abgelesenen.
+  Benutzt ist eine Ablesung nach `readingsUsedFor` (wie die Eichfrist). Die Zähler-Seite zeigt `meter.reading-estimated`
+  (hint, Regel `meter-estimate` mit `scope: 'meters'`, nie im Rechtsstand einer Abrechnung); beim Mieter hängt
+  `estimatedSuffix` „; geschätzt: „Zähler“ Stand vom … („Begründung“)“ an den Text seiner Zeile (Verbrauchsschlüssel samt
+  Hauptzähler, Bezugszähler, eigene Heizkostenabrechnung ohne Ablesedienst). Ohne Kennzeichnung im Bestand sind alle Texte
+  wortgleich. **§ 9a Abs. 2**: Überschreitet die Fläche der Wohnungen mit geschätzter Ablesung (ohne Schätzung nach § 9a)
+  zusammen mit den Schätzungen die Grenze, warnt `heating.reading-estimate-over-25` mit Quote und verweist auf die
+  Schätzung nach § 9a; umgestellt wird nicht. BGH VIII ZR 112/14 (Leitsatz, Rn. 18): Für die formelle Ordnungsmäßigkeit
+  ist eine Schätzung ohne Bedeutung, eine Kennzeichnung verlangt das Urteil nicht; Mietfuchs nennt sie trotzdem.
+- **Wasser nicht nach Zählern** (#98, `key.water-not-by-meter`, hint): Wasser/Abwasser nach Personen oder Fläche, obwohl jede
+  genutzte Einheit der Position (mit Mietverhältnis **oder selbstgenutzt**: sonst trüge nach Verbrauch ein Mieter den
+  Verbrauch des Vermieters) einen Kaltwasserzähler mit Ständen für den Zeitraum hat, auch geschätzten, oder keinen
+  Anschluss (§ 556a Abs. 1 Satz 2 BGB). Nicht bei nur einer genutzten Einheit und nicht bei einer Eigentumswohnung
+  (`etw`: ohne Vereinbarung gilt der Maßstab der Gemeinschaft, § 556a Abs. 3 BGB). Das Modell kennt keinen vereinbarten
+  Schlüssel je Mietverhältnis (#258 nur, ob umgelegt wird), der Hinweis sagt deshalb, dass eine abweichende Vereinbarung
+  vorgeht. Ein Zähler der Wohnung zählt nicht für ihre Zimmer.
