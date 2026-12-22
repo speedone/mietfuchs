@@ -17,6 +17,7 @@ import { perM2Text, INCLUSIVE_NOTE } from '../unitTable'
 import {
   capLines, comparisonCents, earliestLines, increaseLines, notResidentialText, hasResult, repeatsStatus, whyText, groupSelectable, groupSelectionProblem, MINIMUM_STORAGE_KEY, minimumCents, minimumProblem, overviewProperties, overviewSpec, overviewViewRows, storedMinimum, type OverviewViewRow,
 } from '../rentIncreaseOverview'
+import { FORM_ROUND_LABEL } from '../rentIncreaseRoundsView'
 import { useTableView } from '../useTableView'
 import { keepPresent, selectionState, toggleAll, toggleFile } from '../inboxSelection'
 import { SelectAllRow } from './InboxBulk'
@@ -48,7 +49,7 @@ export default function RentIncreaseOverviewDrawer({ comparisonText, onCompariso
   onOpen: (row: RentIncreaseOverviewRow) => void
   // „Gruppe bilden“ (#1044): die gewählten Zeilen und der Mindestbetrag; die Seite schließt die Übersicht
   onGroup: (rows: RentIncreaseOverviewRow[], minimum: number | null) => void
-  // „Runden ansehen …“ (#1154), nur wenn es eine gibt
+  // „Runden ansehen …“ (#1154), ohne Runde ab zwei Schreiben „Schreiben zu einer Runde zusammenfassen …“
   onRounds: () => void
   onClose: () => void
 }) {
@@ -186,10 +187,10 @@ export default function RentIncreaseOverviewDrawer({ comparisonText, onCompariso
       <LoadGate state={state} retry={retry} what="die Übersicht der Mieterhöhungen">
         <div className="stack">
         {/* #1154: auch ohne laufendes Mietverhältnis, denn eine Runde zeigt auch Ausgezogene */}
-        {(data?.rounds ?? []).length > 0 && (
+        {((data?.rounds ?? []).length > 0 || data?.canFormRound) && (
           <div className="flex gap-2 flex-wrap items-center no-print">
-            <button type="button" className="btn secondary" onClick={onRounds}>Runden ansehen …</button>
-            <span className="muted fine whitespace-normal">Wer zugestimmt hat und was vereinbart ist, je Runde der Mieterhöhung.</span>
+            <button type="button" className="btn secondary" onClick={onRounds}>{data?.canFormRound ? FORM_ROUND_LABEL : 'Runden ansehen …'}</button>
+            <span className="muted fine whitespace-normal">{data?.canFormRound ? 'Dann sehen Sie auf einen Blick, wer zugestimmt hat und was vereinbart ist.' : 'Wer zugestimmt hat und was vereinbart ist, je Runde der Mieterhöhung.'}</span>
           </div>
         )}
         {empty && <div className="empty">{all ? 'In keinem Objekt läuft ein Mietverhältnis über Wohnraum.' : 'In diesem Objekt läuft kein Mietverhältnis über Wohnraum.'}</div>}

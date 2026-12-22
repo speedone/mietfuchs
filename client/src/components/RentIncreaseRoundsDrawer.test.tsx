@@ -36,8 +36,10 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
+const closed = vi.fn()
+const show = (roundId: string | null = null) => render(<PropertyProvider><UIProvider><RentIncreaseRoundsDrawer roundId={roundId} onRound={changedRound} onOpen={opened} onClose={closed} /></UIProvider></PropertyProvider>)
 const open = async (roundId: string | null = null) => {
-  render(<PropertyProvider><UIProvider><RentIncreaseRoundsDrawer roundId={roundId} onRound={changedRound} onOpen={opened} onClose={() => {}} /></UIProvider></PropertyProvider>)
+  show(roundId)
   await screen.findByRole('table', { name: 'Schreiben der Runde' })
 }
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
@@ -108,5 +110,44 @@ test('auflösen fragt und sagt, dass die Schreiben bleiben; ohne Runde steht das
   fireEvent.click(ask().getByRole('button', { name: 'Auflösen' }))
   expect(await screen.findByText(/„Dezember“ ist aufgelöst/)).toBeTruthy()
   expect(sent.at(-1)).toMatchObject({ url: '/api/rent-increase-rounds/r', method: 'DELETE' })
+  // Noch vier Schreiben: der Weg zu einer neuen; ohne Schreiben nur der Satz
+  expect(await screen.findByRole('button', { name: 'Schreiben zu einer Runde zusammenfassen …' })).toBeTruthy()
+  cleanup()
+  data = { ...data, letters: [] }
+  show()
   expect(await screen.findByText(/Es gibt keine Runde/)).toBeTruthy()
+})
+
+test('ohne Runde führt das Fenster gleich zum Bilden der ersten; Abbrechen führt zurück, nach dem Auflösen fragt ein Knopf', async () => {
+  data = { ...data, rounds: [], letters: data.letters.map((l) => ({ ...l, roundId: null })) }
+  show()
+  const name = await screen.findByRole('textbox', { name: /Name der neuen Runde/ })
+  // Wie im Browser: Der erste Klick im Fenster merkt sich den Stand, gegen den „Schließen“ vergleicht
+  fireEvent.pointerDown(name)
+  fireEvent.click(name)
+  expect(document.activeElement).toBe(name)
+  expect(screen.getAllByRole('checkbox')).toHaveLength(4)
+  fireEvent.change(name, { target: { value: 'Winter 2026' } })
+  fireEvent.click(screen.getByRole('checkbox', { name: /Mieter 1/ }))
+  fireEvent.click(screen.getByRole('checkbox', { name: /Mieter 3/ }))
+  answer = { status: 201, body: { id: 'n', name: 'Winter 2026', count: 2, groupId: 12 } }
+  data = { ...data, rounds: [{ id: 'n', name: 'Winter 2026', createdOn: '2026-12-22' }], letters: data.letters.map((l) => ({ ...l, roundId: l.id === '1' || l.id === '3' ? 'n' : null })) }
+  click('Runde aus 2 Schreiben bilden')
+  expect(await screen.findByText(/^2 Schreiben: /)).toBeTruthy()
+  expect(sent.at(-1)).toEqual({ url: '/api/rent-increase-rounds', method: 'POST', body: { name: 'Winter 2026', increaseIds: ['1', '3'] } })
+  // Gebildet ist gespeichert: „Schließen“ fragt nicht nach verworfenen Änderungen
+  closed.mockClear()
+  fireEvent.click(screen.getAllByRole('button', { name: 'Schließen' }).at(-1) ?? expect.fail('Schließen'))
+  await waitFor(() => expect(closed).toHaveBeenCalled())
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  // Aufgelöst: die Bestätigung bleibt stehen, gebildet wird erst auf Klick
+  answer = { status: 200, body: { id: null, name: 'Winter 2026', count: 2, groupId: 13 } }
+  data = { ...data, rounds: [], letters: data.letters.map((l) => ({ ...l, roundId: null })) }
+  click('Runde auflösen …')
+  fireEvent.click(ask().getByRole('button', { name: 'Auflösen' }))
+  expect(await screen.findByText(/ist aufgelöst/)).toBeTruthy()
+  fireEvent.click(await screen.findByRole('button', { name: 'Schreiben zu einer Runde zusammenfassen …' }))
+  closed.mockClear()
+  click('Abbrechen')
+  expect(closed).toHaveBeenCalled()
 })

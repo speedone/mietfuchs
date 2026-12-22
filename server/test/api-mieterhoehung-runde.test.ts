@@ -176,6 +176,24 @@ test('Runde: umbenennen, herausnehmen, zuordnen, neu bilden, auflösen, jeder Sc
   })
 })
 
+test('Runde: Aus älteren einzelnen Schreiben lässt sich die erste bilden, ab zweien und nur, solange es keine gibt', async () => {
+  await withWorld(async ({ s, single, rounds }) => {
+    const overview = () => s.api<RentIncreaseOverview>('/api/rent-increase-overview?scope=all')
+    assert.equal('canFormRound' in await overview(), false)
+    const one = await single(0)
+    assert.equal('canFormRound' in await overview(), false, 'ein Schreiben ist keine Runde')
+    const two = await single(2)
+    const ready = await overview()
+    assert.equal(ready.canFormRound, true)
+    assert.equal('rounds' in ready, false)
+    assert.equal((await postJson(s, '/api/rent-increase-rounds', { name: 'Winter 2026', increaseIds: [one.id, two.id] })).status, 201)
+    assert.deepEqual((await rounds()).rounds.map((r) => r.name), ['Winter 2026'])
+    const formed = await overview()
+    assert.equal(formed.rounds?.length, 1)
+    assert.equal('canFormRound' in formed, false)
+  })
+})
+
 test('Runde: im Backup erhalten, ein älteres kommt ohne an; mit dem Mietverhältnis geht seine Zugehörigkeit', async () => {
   await withWorld(async ({ s, a, tenants, group, rounds }) => {
     const { round } = await group([0, 1])

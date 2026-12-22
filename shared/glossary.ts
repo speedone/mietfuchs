@@ -2363,12 +2363,12 @@ export const GLOSSARY = {
     title: 'Runde der Mieterhöhung',
     short: 'Die Schreiben, mit denen Sie mehrere Mieten zusammen erhöhen. Mietfuchs merkt sie sich mit Tag und Namen und zeigt später, wer zugestimmt hat.',
     points: [
-      'Sie entsteht von selbst, wenn Sie Schreiben für eine Gruppe anlegen.',
+      'Sie entsteht von selbst mit einer Gruppe oder aus älteren Schreiben.',
       'Stand und Beträge kommen aus dem einzelnen Schreiben.',
       'Eine Runde aufzulösen löscht keine Schreiben.',
     ],
     more: [
-      { heading: 'Wo sie steht', text: '„Mieterhöhungen im Überblick“ im Reiter „Mietverhältnisse“ hat den Knopf „Runden ansehen …“, sobald es eine Runde gibt. Ab zehn Mietverhältnissen filtern und gruppieren Sie den Überblick auch nach ihr.' },
+      { heading: 'Wo sie steht', text: '„Mieterhöhungen im Überblick“ im Reiter „Mietverhältnisse“ hat den Knopf „Runden ansehen …“, sobald es eine Runde gibt. Gibt es noch keine, aber mindestens zwei Schreiben, bilden Sie die erste dort mit „Schreiben zu einer Runde zusammenfassen …“. Ab zehn Mietverhältnissen filtern und gruppieren Sie den Überblick auch nach ihr.' },
       { heading: 'Vereinbarter Mehrbetrag', text: 'Er zählt nur, wo der Mieter zugestimmt hat, bei teilweiser Zustimmung mit dem zugestimmten Betrag. Wer nicht antwortet, hat nicht zugestimmt. Eine Anpassung der Indexmiete wirkt ohne Zustimmung und steht für sich.' },
       { heading: 'Schreiben zuordnen', text: 'Auch einzelne und ältere Schreiben lassen sich zuordnen oder herausnehmen. Ein Schreiben gehört zu höchstens einer Runde, ein Mieter kann mit verschiedenen Schreiben in mehreren stehen. Ausgezogene Mieter und archivierte Objekte bleiben in der Runde.' },
     ],

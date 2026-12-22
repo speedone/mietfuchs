@@ -12,7 +12,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   „Mieterhöhung Dezember 2026“. „Runden ansehen …“ unter „Mieterhöhungen im Überblick“ zeigt je Mieter die bisherige, verlangte und
   vereinbarte Miete, Zugang und Stand, auch für inzwischen Ausgezogene, und darüber, wie viele zugestimmt haben, wie viele offen
   sind und welcher Mehrbetrag im Monat vereinbart ist, zum Drucken und als CSV-Datei. Sie können die Runde umbenennen, ältere und
-  einzelne Schreiben zuordnen oder herausnehmen und sie auflösen, jeweils mit „Rückgängig“; ein Schreiben löscht das nie. Den
+  einzelne Schreiben zuordnen oder herausnehmen und sie auflösen, jeweils mit „Rückgängig“; ein Schreiben löscht das nie. Haben Sie schon Schreiben, aber noch keine
+  Runde, bilden Sie die erste mit „Schreiben zu einer Runde zusammenfassen …“ an derselben Stelle. Den
   Überblick filtern und gruppieren Sie auch nach Runden, seine CSV-Datei nennt sie in der letzten Spalte `Runde`. Wer einzeln
   erhöht, für den ändert sich nichts ([#1154](https://github.com/speedone/mietfuchs/issues/1154)).
 - Merkmale der Wohnung: Tragen Sie an einer Wohnung kurze Begriffe ein, etwa „Balkon“, „Badewanne“ oder „Einbauküche“, und finden

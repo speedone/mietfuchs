@@ -292,7 +292,7 @@ const OWN_CHECK_MESSAGES: Readonly<Record<string, string>> = {
   rent_increases_decided_on_valid: 'Der Tag der Antwort des Mieters ist kein Datum in der Form JJJJ-MM-TT. Bitte wählen Sie ihn im Kalender.',
   rent_increases_agreed_valid: 'Einen zugestimmten Betrag gibt es genau dann, wenn der Mieter teilweise zugestimmt hat. Bitte geben Sie ihn dort an und sonst nicht.',
   rent_increases_basis_is_json: 'Die Grundlage der Mieterhöhung ließ sich nicht speichern, weil sie unvollständig ist. Das ist ein Fehler in Mietfuchs und keiner in Ihren Daten. Bitte melden Sie ihn.',
-  rent_increase_rounds_name_filled: 'Bitte geben Sie der Runde einen Namen.',
+  rent_increase_rounds_name_valid: 'Bitte geben Sie der Runde einen Namen.',
   rent_increase_rounds_created_on_valid: 'Der Tag, an dem die Runde entstanden ist, ist kein Datum in der Form JJJJ-MM-TT. Das ist ein Fehler in Mietfuchs und keiner in Ihren Daten. Bitte melden Sie ihn.',
   // Rechtswerte des Vermieters (Heizung PR 17); die Route prüft vorher, die Bedingungen sind das Netz darunter.
   law_overrides_valid_from_valid: 'Ein eingetragener Rechtswert gilt immer ab dem 1. Januar eines Jahres. Bitte laden Sie die Seite neu.',

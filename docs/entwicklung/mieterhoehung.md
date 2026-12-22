@@ -211,6 +211,7 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   Ausgezogene, verschobene Wohnungen (das heutige Objekt) und archivierte Objekte. Vereinbart ist nur, was zugestimmt ist; eine
   versandte Indexanpassung wirkt ohne Zustimmung und zählt für sich (`roundSummary` im Client). Wer das letzte Schreiben herausnimmt
   oder löscht, löst die Runde auf. Geht es mit seinem Mietverhältnis, bleibt nur die ungelesene Zeile, damit ein Rücksprung beides
-  wiederfindet. **Ort**: im Überblick und in seinem Fenster „Runden der Mieterhöhung“, nicht als Bericht: Der Bericht fragt, was als
+  wiederfindet. Der Einstieg erscheint mit der ersten Runde oder ab zwei Schreiben (`canFormRound`), sonst ließe sich aus älteren
+  keine bilden; Filter, Gruppe und Spalte erst mit einer Runde. **Ort**: im Überblick und in seinem Fenster „Runden der Mieterhöhung“, nicht als Bericht: Der Bericht fragt, was als
   Nächstes möglich ist, die Runde, was aus einem Vorgang geworden ist, und sie wird dort auch bearbeitet. Der Bericht trägt nur die
   Spalte in der Datei, weil sie dieselbe ist wie die des Überblicks.

@@ -10,6 +10,6 @@ CREATE TABLE `rent_increase_rounds` (
 	`id` text PRIMARY KEY NOT NULL,
 	`name` text NOT NULL,
 	`created_on` text NOT NULL,
-	CONSTRAINT "rent_increase_rounds_name_filled" CHECK(trim("name") <> ''),
+	CONSTRAINT "rent_increase_rounds_name_valid" CHECK(trim("name") <> ''),
 	CONSTRAINT "rent_increase_rounds_created_on_valid" CHECK("created_on" IS NULL OR "created_on" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')
 );

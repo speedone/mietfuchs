@@ -2280,7 +2280,7 @@ export const rentIncreaseRounds = sqliteTable('rent_increase_rounds', {
   name: text('name').notNull(),
   createdOn: text('created_on').notNull(),
 }, () => [
-  check('rent_increase_rounds_name_filled', sql.raw(`trim("name") <> ''`)),
+  check('rent_increase_rounds_name_valid', sql.raw(`trim("name") <> ''`)),
   isoDate('rent_increase_rounds_created_on_valid', 'created_on'),
 ])
 export const rentIncreaseRoundLetters = sqliteTable('rent_increase_round_letters', {

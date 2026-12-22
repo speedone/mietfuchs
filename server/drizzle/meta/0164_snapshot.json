@@ -10226,8 +10226,8 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {
-        "rent_increase_rounds_name_filled": {
-          "name": "rent_increase_rounds_name_filled",
+        "rent_increase_rounds_name_valid": {
+          "name": "rent_increase_rounds_name_valid",
           "value": "trim(\"name\") <> ''"
         },
         "rent_increase_rounds_created_on_valid": {

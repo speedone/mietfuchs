@@ -7,7 +7,11 @@ import { fmtDate, fmtEuro } from './api'
 import { monthLabel } from './monthText'
 import { RENT_INCREASE_STATUS_LABELS } from './rentIncreaseLetterForm'
 import { compareLabel, type TableFilter, type TableSpec } from './tableView'
-import type { RentIncreaseRound, RentIncreaseRoundLetter } from '../../shared/types.ts'
+import type { RentIncreaseRound, RentIncreaseRoundLetter, RentIncreaseRounds } from '../../shared/types.ts'
+
+// Der Weg zur ersten Runde (#1154), im Überblick und im Fenster der Runden: ab zwei Schreiben, denn eines allein ist keine.
+export const FORM_ROUND_LABEL = 'Schreiben zu einer Runde zusammenfassen …'
+export const canFormRound = (data: Pick<RentIncreaseRounds, 'rounds' | 'letters'>): boolean => data.rounds.length === 0 && data.letters.length >= 2
 
 export type RoundRow = RentIncreaseRoundLetter & {
   statusLabel: string

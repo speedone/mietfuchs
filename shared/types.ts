@@ -747,6 +747,8 @@ export type RentIncreaseOverview = {
   notResidential: number
   // #1154: die Runden aller Objekte, die jüngste zuerst; fehlt ohne Runde
   rounds?: RentIncreaseRoundMembers[]
+  // Noch keine Runde, aber mindestens zwei Schreiben über alle Objekte: Aus ihnen lässt sich die erste bilden
+  canFormRound?: true
 }
 // Für das Cockpit (PR 4): nächste Stufe, frühester Zugang einer Erhöhung, Fristen offener Verlangen.
 export type RentEvents = {

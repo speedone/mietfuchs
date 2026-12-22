@@ -59,6 +59,7 @@ let rows: RentIncreaseOverviewRow[] = []
 let posted: { path: string; body: unknown }[] = []
 let urls: string[] = []
 let rounds: RentIncreaseRounds | null = null
+let canFormRound = false
 // Durchsicht S1: die Antwort auf /api/letter-design erst, wenn der Test sie freigibt (`null`: sofort)
 let designGate: Promise<void> | null = null
 // Durchsicht C1, C4, C5: Logo und Briefpapier je Objekt (`null`: keines) und die Dateien, die fehlen (HEAD mit 404)
@@ -72,6 +73,7 @@ beforeEach(() => {
   posted = []
   urls = []
   rounds = null
+  canFormRound = false
   designGate = null
   designOf = {}
   missingFiles = []
@@ -85,7 +87,7 @@ beforeEach(() => {
     const path = url.split('?')[0] ?? url
     urls.push(url)
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
-    if (path === '/api/rent-increase-overview') return json({ today: '2026-11-20', comparisonCentsPerM2: null, rows, notResidential: 0, ...(rounds ? { rounds: rounds.rounds.map((r) => ({ ...r, letters: rounds?.letters.map((l) => ({ tenancyId: l.tenancyId, status: l.status })) ?? [] })) } : {}) } satisfies RentIncreaseOverview)
+    if (path === '/api/rent-increase-overview') return json({ today: '2026-11-20', comparisonCentsPerM2: null, rows, notResidential: 0, ...(canFormRound ? { canFormRound: true as const } : {}), ...(rounds ? { rounds: rounds.rounds.map((r) => ({ ...r, letters: rounds?.letters.map((l) => ({ tenancyId: l.tenancyId, status: l.status })) ?? [] })) } : {}) } satisfies RentIncreaseOverview)
     if (path === '/api/rent-increase-rounds') return json(rounds)
     if (path === '/api/rent-increase-group/comparables') {
       // #1044: Die Wohnungen der Gruppe sind angeboten und gekennzeichnet
@@ -573,8 +575,16 @@ test('#1154 Runden: Einstieg im Überblick erst, wenn es eine gibt; „Öffnen�
     await within(overview).findByText('Anna Alt', undefined, SLOW)
     return overview
   }
-  expect(within(await open()).queryByRole('button', { name: 'Runden ansehen …' })).toBeNull()
+  expect(within(await open()).queryByRole('button', { name: /Runde/ })).toBeNull()
   view.unmount()
+  // Mindestens zwei Schreiben, noch keine Runde: derselbe Platz, ein anderer Name; Filter und Gruppe fehlen weiter
+  canFormRound = true
+  const forming = renderPage()
+  const overview = await open()
+  expect(within(overview).getByRole('button', { name: 'Schreiben zu einer Runde zusammenfassen …' })).toBeTruthy()
+  expect(within(overview).queryByRole('button', { name: 'Runden ansehen …' })).toBeNull()
+  forming.unmount()
+  canFormRound = false
   const letter = (id: string, tenancyId: string, tenantName: string, roundId: string) => ({ id, tenancyId, tenantName, roundId, kind: 'comparison' as const, createdOn: '2026-11-20', receivedOn: null, effectiveFrom: '2027-02', fromCents: 50000, toCents: 55000, status: 'draft' as const, agreedCents: null, decidedOn: null, unitName: 'W', propertyId: 'objekt-1', propertyName: 'A', tenancyEnd: null, archivedOn: null, consent: null })
   rounds = { today: '2026-11-20', rounds: [{ id: 'neu', name: 'Runde neu', createdOn: '2026-11-20' }, { id: 'alt', name: 'Runde alt', createdOn: '2023-01-01' }], letters: [letter('x1', 't1', 'Anna Alt', 'neu'), letter('x2', 't2', 'Ben Kurz', 'alt')] }
   renderPage()

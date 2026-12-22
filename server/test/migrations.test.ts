@@ -367,7 +367,7 @@ const VEROEFFENTLICHT: Record<string, string> = {
   // Merkmale der Wohnung (#1156): eigene Tabelle.
   '0163_wohnung_merkmale': '8f0f06af50bd4ea6bd876317b37ae1851d52e0134e773293a10b461db0e6cf75',
   // Runde einer Mieterhöhung (#1154): zwei neue Tabellen, `rent_increases` bleibt, wie sie ist.
-  '0164_mieterhoehung_runde': 'f631312ba0c2ec97b6f254a4e53f9723b333d3de54bc1ae9475dbdf52243d362',
+  '0164_mieterhoehung_runde': '3c65ebdd937aab8887e744b5b7a346de397ebf73e5565f5b9ba01d93fcace222',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

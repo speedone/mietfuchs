@@ -4107,7 +4107,8 @@ app.get('/api/rent-increase-overview', async (req, res) => {
     return {
       today: day, comparisonCentsPerM2: comparison, rows: withIncreases(rows, increases),
       notResidential: parts.reduce((a, x) => a + x.notResidential, 0),
-      ...(members ? { rounds: members } : {}),
+      // Aus älteren und einzelnen Schreiben lässt sich die erste Runde bilden; ein Schreiben allein ist keine
+      ...(members ? { rounds: members } : increases.length >= 2 ? { canFormRound: true as const } : {}),
     } satisfies RentIncreaseOverview
   })
   res.json(overview)

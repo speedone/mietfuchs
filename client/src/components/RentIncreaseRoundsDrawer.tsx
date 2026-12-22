@@ -9,7 +9,7 @@ import type { RentIncreaseRoundChange, RentIncreaseRounds } from '../../../share
 import { api, errorText, fmtDate, fmtEuro } from '../api'
 import { toggleFile } from '../inboxSelection'
 import { monthLabel } from '../monthText'
-import { assignable, roundOptions, roundRows, roundSpec, roundSummary, severalProperties, type RoundRow } from '../rentIncreaseRoundsView'
+import { assignable, canFormRound, FORM_ROUND_LABEL, roundOptions, roundRows, roundSpec, roundSummary, severalProperties, type RoundRow } from '../rentIncreaseRoundsView'
 import { TOOLS_FROM } from '../tableView'
 import { useLoad } from '../useLoad'
 import { useSaving } from '../useSaving'
@@ -40,9 +40,13 @@ export default function RentIncreaseRoundsDrawer({ roundId, onRound, onOpen, onC
   const errors = useFormError<'name'>()
   const saving = useSaving()
   const [data, setData] = useState<RentIncreaseRounds | null>(null)
+  const [edit, setEdit] = useState<Edit | null>(null)
   const load = useCallback(async (signal: AbortSignal) => {
     const next = await api<RentIncreaseRounds>(URL, { signal })
-    if (!signal.aborted) setData(next)
+    if (signal.aborted) return
+    setData(next)
+    // Noch keine Runde: Wer hierher kommt, will die erste bilden
+    if (canFormRound(next)) setEdit((e) => e ?? { mode: 'new', name: '', ids: [] })
   }, [])
   const { state, retry } = useLoad(load)
   const [chosen, setChosen] = useState(roundId)
@@ -56,7 +60,6 @@ export default function RentIncreaseRoundsDrawer({ roundId, onRound, onOpen, onC
   const summary = useMemo(() => roundSummary(rows), [rows])
   const view = useTableView({ id: 'mieterhoehungRunde', rows, spec })
 
-  const [edit, setEdit] = useState<Edit | null>(null)
   const [query, setQuery] = useState('')
   const [done, setDone] = useState<UndoableRun | null>(null)
   const result = useRef<HTMLDivElement>(null)
@@ -70,6 +73,8 @@ export default function RentIncreaseRoundsDrawer({ roundId, onRound, onOpen, onC
     field?.focus()
     if (mode === 'rename') field?.select()
   }, [mode])
+  // Was beim Schließen verloren ginge: ein leeres Formular ist keine Änderung, und nach dem Speichern ist nichts mehr offen
+  const unsaved = edit === null || (edit.mode === 'rename' ? edit.name === round?.name : edit.ids.length === 0 && (edit.mode === 'assign' || edit.name === '')) ? null : edit
   const start = (next: Edit | null) => { errors.clear(); setQuery(''); setDone(null); setEdit(next) }
 
   async function reload() {
@@ -87,7 +92,7 @@ export default function RentIncreaseRoundsDrawer({ roundId, onRound, onOpen, onC
     }
   }
   async function submit() {
-    if (edit === null || id === null) return
+    if (edit === null || (id === null && edit.mode !== 'new')) return
     errors.clear()
     if (edit.mode !== 'assign' && edit.name.trim() === '') { errors.show('Bitte geben Sie der Runde einen Namen.', 'name'); return }
     if (edit.mode !== 'rename' && edit.ids.length === 0) { errors.show('Haken Sie mindestens ein Schreiben an.'); return }
@@ -133,6 +138,22 @@ export default function RentIncreaseRoundsDrawer({ roundId, onRound, onOpen, onC
     </fieldset>
   )
 
+  // Ohne Runde (die erste wird gebildet) führt „Abbrechen“ dorthin zurück, woher das Fenster kam
+  const editPanel = (edit: Edit) => (
+    <div ref={panel} className="card grid gap-3 no-print">
+      {edit.mode === 'rename' && nameField(`Neuer Name für „${round?.name ?? ''}“`, edit)}
+      {edit.mode === 'new' && nameField('Name der neuen Runde', edit)}
+      {edit.mode !== 'rename' && <p className="muted m-0">{edit.mode === 'assign' ? `Welche Schreiben gehören zur Runde „${round?.name ?? ''}“?` : 'Welche Schreiben gehören zusammen?'} Ein Schreiben steht in einer Runde; aus einer anderen wechselt es.</p>}
+      {edit.mode !== 'rename' && letterChoice(edit)}
+      <div className="flex gap-2 flex-wrap">
+        <button type="button" className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>
+          {edit.mode === 'rename' ? 'Speichern' : edit.mode === 'assign' ? `${lettersText(edit.ids.length)} zuordnen` : `Runde aus ${lettersText(edit.ids.length)} bilden`}
+        </button>
+        <button type="button" className="btn secondary" disabled={saving.busy} onClick={() => { if (round === null) onClose(); else start(null) }}>Abbrechen</button>
+      </div>
+    </div>
+  )
+
   const row = (r: RoundRow) => (
     <tr key={r.id} {...view.rowProps(r.id)}>
       {several && <td data-label="Objekt">{r.propertyName}</td>}
@@ -160,7 +181,7 @@ export default function RentIncreaseRoundsDrawer({ roundId, onRound, onOpen, onC
   )
 
   return (
-    <Drawer open title="Runden der Mieterhöhung" subtitle="Alle Objekte, Stand heute." width={1180} cancelLabel="Schließen" {...(edit === null ? { hint: 'Esc schließt' } : {})} onClose={onClose} value={edit} busy={saving.busy} errors={errors} onSubmit={() => void saving.run(submit)}>
+    <Drawer open title="Runden der Mieterhöhung" subtitle="Alle Objekte, Stand heute." width={1180} cancelLabel="Schließen" {...(edit === null ? { hint: 'Esc schließt' } : {})} onClose={onClose} value={unsaved} busy={saving.busy} errors={errors} onSubmit={() => void saving.run(submit)}>
       <LoadGate state={state} retry={retry} what="die Runden der Mieterhöhung">
         <div className="stack">
           {done !== null && (
@@ -168,7 +189,16 @@ export default function RentIncreaseRoundsDrawer({ roundId, onRound, onOpen, onC
               <UndoRun key={done.groupId} run={done} onClose={() => setDone(null)} onUndone={async () => { setDone(null); await reload() }} />
             </div>
           )}
-          {data !== null && round === null && <div className="empty">Es gibt keine Runde. Sie entsteht, wenn Sie im Überblick der Mieterhöhungen eine Gruppe bilden und die Schreiben anlegen.</div>}
+          {data !== null && round === null && edit !== null && (
+            <>
+              <p className="muted m-0">Eine <Term id="rentIncreaseRound">Runde</Term> fasst Schreiben zusammen, die zusammengehören. Stand und Beträge stehen am Schreiben und ändern sich hier nicht.</p>
+              {editPanel(edit)}
+            </>
+          )}
+          {data !== null && edit === null && canFormRound(data) && (
+            <div><button type="button" className="btn secondary" onClick={() => start({ mode: 'new', name: '', ids: [] })}>{FORM_ROUND_LABEL}</button></div>
+          )}
+          {data !== null && round === null && edit === null && !canFormRound(data) && <div className="empty">Es gibt keine Runde. Sie entsteht, wenn Sie im Überblick der Mieterhöhungen eine Gruppe bilden und die Schreiben anlegen.</div>}
           {data !== null && round !== null && (
             <>
               <p className="muted m-0">Eine <Term id="rentIncreaseRound">Runde</Term> fasst Schreiben zusammen, die zusammengehören. Stand und Beträge stehen am Schreiben und ändern sich hier nicht.</p>
@@ -187,18 +217,7 @@ export default function RentIncreaseRoundsDrawer({ roundId, onRound, onOpen, onC
                   <button type="button" className="btn ghost danger-ghost ml-auto" disabled={saving.busy} onClick={() => void saving.run(dissolve)}>Runde auflösen …</button>
                 </div>
               ) : (
-                <div ref={panel} className="card grid gap-3 no-print">
-                  {edit.mode === 'rename' && nameField(`Neuer Name für „${round.name}“`, edit)}
-                  {edit.mode === 'new' && nameField('Name der neuen Runde', edit)}
-                  {edit.mode !== 'rename' && <p className="muted m-0">{edit.mode === 'assign' ? `Welche Schreiben gehören zur Runde „${round.name}“?` : 'Welche Schreiben gehören zusammen?'} Ein Schreiben steht in einer Runde; aus einer anderen wechselt es.</p>}
-                  {edit.mode !== 'rename' && letterChoice(edit)}
-                  <div className="flex gap-2 flex-wrap">
-                    <button type="button" className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>
-                      {edit.mode === 'rename' ? 'Speichern' : edit.mode === 'assign' ? `${lettersText(edit.ids.length)} zuordnen` : `Runde aus ${lettersText(edit.ids.length)} bilden`}
-                    </button>
-                    <button type="button" className="btn secondary" disabled={saving.busy} onClick={() => start(null)}>Abbrechen</button>
-                  </div>
-                </div>
+                editPanel(edit)
               )}
               <div>{summary.map((s, i) => <p key={s} className="m-0">{i === 0 ? <strong>{s}</strong> : s}</p>)}</div>
               <TableTools view={view} noun={{ one: 'Schreiben', many: 'Schreiben', none: 'Kein Schreiben' }} searchIn="Mieter, Wohnung, Objekt"
