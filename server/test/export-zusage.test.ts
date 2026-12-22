@@ -268,7 +268,7 @@ test('CSV „Ergebnis je Mieter“ (#773): Kopfzeile wortgleich, neue Spalten nu
 })
 
 const COSTS_BY_UNIT_HEAD = 'Einheit;Betriebskosten (EUR);Erhaltung und Reparatur (EUR);davon aus Arbeiten (EUR);Summe (EUR)'
-const costsByUnitFile = (): string => costsByUnitCsv({ year: 2025, totalCents: 0, rows: [] })
+const costsByUnitFile = (): string => costsByUnitCsv([{ property: '', report: { year: 2025, totalCents: 0, rows: [] } }])
 test('CSV „Kosten je Wohnung“ (#801): Kopfzeile wortgleich, neue Spalten nur am Ende', () => {
   assert.equal(firstLine(costsByUnitFile()), COSTS_BY_UNIT_HEAD, CHANGED)
   assert.equal(COSTS_BY_UNIT_HEADER, COSTS_BY_UNIT_HEAD, CHANGED)

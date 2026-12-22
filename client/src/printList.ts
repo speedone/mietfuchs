@@ -3,8 +3,10 @@
 // listExport.ts, #1140). Ein Zeilenumbruch in einer Zelle beginnt eine neue Zeile.
 export type PrintColumn = { label: string; num?: true }
 export type PrintRows = readonly (readonly string[])[]
-// Ein Teil mit eigener Überschrift, darin Gruppen mit Kopfzeile (`head`, null: ohne)
-export type PrintSection = { title: string | null; groups: readonly { head: string | null; rows: PrintRows }[] }
+// Ein Teil mit eigener Überschrift, darin Gruppen mit Kopfzeile (`head`, null: ohne). Berichte (#1144): `columns` eigene
+// Spalten dieses Teils statt der des Blatts, `foot` eine Summenzeile unter der Gruppe, je Spalte eine Zelle, `note` ein Satz
+// unter der Tabelle.
+export type PrintSection = { title: string | null; note?: string | null; columns?: readonly PrintColumn[]; groups: readonly { head: string | null; rows: PrintRows; foot?: readonly string[] }[] }
 export type PrintList = {
   title: string
   facts: readonly { label: string; value: string }[]
@@ -14,10 +16,12 @@ export type PrintList = {
   sections?: readonly PrintSection[]
   // Unter der Tabelle: „Gesamt: …“
   total?: string | null
+  // Sätze unter allem (#1144): was gezählt ist und was fehlt
+  notes?: readonly string[]
 }
 
 export const printSections = (list: PrintList): readonly PrintSection[] => list.sections ?? [{ title: null, groups: [{ head: null, rows: list.rows }] }]
 export const isPrintListEmpty = (list: PrintList): boolean => printSections(list).every((s) => s.groups.every((g) => g.rows.length === 0))
 // Ab so vielen Spalten die kleinere Schrift, sonst schiebt sich A4 quer zu
 const DENSE_FROM = 9
-export const isDense = (list: PrintList): boolean => list.columns.length >= DENSE_FROM
+export const isDense = (list: PrintList): boolean => Math.max(list.columns.length, ...(list.sections ?? []).map((s) => s.columns?.length ?? 0)) >= DENSE_FROM

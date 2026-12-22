@@ -51,6 +51,7 @@ import Unterlagen from './pages/Unterlagen'
 import Wartung from './pages/Wartung'
 import Steuer from './pages/Steuer'
 import Berichte from './pages/Berichte'
+import { MobileContextSetter } from './pageContext'
 import Einstellungen from './pages/Einstellungen'
 import { guideStepTarget, navFor, splitTarget, tabLabel, type NavTarget, type Tab } from './nav'
 import { nextViewJump, ViewJumpProvider, type ViewJump } from './viewJump'
@@ -708,6 +709,8 @@ function Shell() {
     return per ? periodLabel(per) : key
   }, [properties, property])
 
+  // Ein Bericht nennt im Kopf am Handy, was er zeigt (pageContext.tsx)
+  const [viewContext, setViewContext] = useState<string | null>(null)
   const contextLine = [property ? propertyName(property) : null, periodLabelNow].filter(Boolean).join(' · ')
 
   const clearNoticeFocus = useCallback(() => setFocusNoticeFor(null), [setFocusNoticeFor])
@@ -837,7 +840,7 @@ function Shell() {
           </div>
         </aside>
       )) : mobile ? (
-        <MobileNav tab={tab} context={contextLine} onNavigate={(t) => void navigateFromNav(t)} onSearch={() => setSearchOpen(true)} sheet={(close) => <nav className="sidebar" aria-label="Hauptnavigation">{sidebar(close)}</nav>} />
+        <MobileNav tab={tab} context={contextLine} shown={viewContext ?? contextLine} onNavigate={(t) => void navigateFromNav(t)} onSearch={() => setSearchOpen(true)} sheet={(close) => <nav className="sidebar" aria-label="Hauptnavigation">{sidebar(close)}</nav>} />
       ) : (
         <nav className="sidebar" aria-label="Hauptnavigation">{sidebar(null)}</nav>
       )}
@@ -905,7 +908,7 @@ function Shell() {
         {tab === 'heizkosten' && <Heizkosten units={units} tenancies={tenancies} onTenanciesChanged={reload} onOpenReceipt={openReceipt} onOpenAiSettings={openAiSettings}
           focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
         {tab === 'steuer' && <Steuer settings={settings} units={units} tenancies={tenancies} onNavigate={(t, f) => void navigate(t, f ?? null)} focus={focus} onFocusDone={clearFocus} />}
-        {tab === 'berichte' && <Berichte units={units} tenancies={tenancies} settings={settings} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
+        {tab === 'berichte' && <MobileContextSetter value={setViewContext}><Berichte units={units} tenancies={tenancies} settings={settings} onNavigate={(t, f) => void navigate(t, f ?? null)} /></MobileContextSetter>}
         {tab === 'wartung' && <Wartung units={units} tenancies={tenancies} plants={heatingPlants} focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)}
           onInvoice={(start) => void openWorkInvoice(start)} onOpenClaim={(propertyId, year) => void openLedger(propertyId, year, TENANT_CLAIMS_TARGET)} />}
         {tab === 'unterlagen' && <Unterlagen onOpenInbox={() => void navigate('eingang')} onOpenItem={(item) => void openCostItem(item)}

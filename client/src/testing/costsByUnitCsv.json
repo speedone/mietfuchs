@@ -1,0 +1,112 @@
+{
+  "report": {
+    "year": 2025,
+    "rows": [
+      {
+        "unitId": "u1",
+        "name": "EG; links \"Hof\"",
+        "runningCents": 18900,
+        "maintenanceCents": 45007,
+        "fromWorksCents": 18900,
+        "totalCents": 63907,
+        "items": [
+          {
+            "costItemId": "c1",
+            "category": "Heizung und Warmwasser",
+            "description": "c1",
+            "vendor": null,
+            "invoiceFile": null,
+            "amountCents": 18900,
+            "maintenance": false,
+            "works": [
+              {
+                "id": "w1",
+                "doneOn": "2025-03-04",
+                "kind": "maintenance",
+                "contractor": null
+              }
+            ]
+          },
+          {
+            "costItemId": "c2",
+            "category": "Nicht umlagefähig",
+            "description": "c2",
+            "vendor": null,
+            "invoiceFile": null,
+            "amountCents": 45007,
+            "maintenance": true,
+            "works": []
+          }
+        ]
+      },
+      {
+        "unitId": "u2",
+        "name": "=OG",
+        "runningCents": 0,
+        "maintenanceCents": 0,
+        "fromWorksCents": 0,
+        "totalCents": 0,
+        "items": []
+      },
+      {
+        "unitId": "u3",
+        "name": "Garage",
+        "runningCents": 0,
+        "maintenanceCents": -1250,
+        "fromWorksCents": -1250,
+        "totalCents": -1250,
+        "items": [
+          {
+            "costItemId": "c3",
+            "category": "Nicht umlagefähig",
+            "description": "c3",
+            "vendor": null,
+            "invoiceFile": null,
+            "amountCents": -1250,
+            "maintenance": true,
+            "works": [
+              {
+                "id": "w1",
+                "doneOn": "2025-03-04",
+                "kind": "maintenance",
+                "contractor": null
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "unitId": null,
+        "name": "Ganzes Haus",
+        "runningCents": 123456,
+        "maintenanceCents": 300000,
+        "fromWorksCents": 0,
+        "totalCents": 423456,
+        "items": [
+          {
+            "costItemId": "c4",
+            "category": "Grundsteuer",
+            "description": "c4",
+            "vendor": null,
+            "invoiceFile": null,
+            "amountCents": 123456,
+            "maintenance": false,
+            "works": []
+          },
+          {
+            "costItemId": "c5",
+            "category": "Entnahme Erhaltungsrücklage",
+            "description": "c5",
+            "vendor": null,
+            "invoiceFile": null,
+            "amountCents": 300000,
+            "maintenance": true,
+            "works": []
+          }
+        ]
+      }
+    ],
+    "totalCents": 486113
+  },
+  "csv": "﻿Einheit;Betriebskosten (EUR);Erhaltung und Reparatur (EUR);davon aus Arbeiten (EUR);Summe (EUR)\r\n\"EG; links \"\"Hof\"\"\";189,00;450,07;189,00;639,07\r\n'=OG;0,00;0,00;0,00;0,00\r\nGarage;0,00;-12,50;-12,50;-12,50\r\nGanzes Haus;1234,56;3000,00;0,00;4234,56\r\nSumme 2025;1423,56;3437,57;176,50;4861,13\r\n"
+}

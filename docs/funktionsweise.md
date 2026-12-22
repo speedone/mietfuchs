@@ -17,9 +17,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Staffel. Der eigene Posten steht im Mietkonto im Soll, in der Steuer bei der Miete ohne Umlagen und nie in der
    Betriebskostenabrechnung; eine Mieterhöhung der Wohnung lässt ihn unverändert, zählt aber seine Erhöhungen bei
    Wartefrist und Kappungsgrenze mit (Wohnung und Stellplatz sind ein Mietverhältnis, BGH VIII ZR 249/23). Der Bericht
-   **„Belegung“** (Seite „Berichte“, oben rechts im Reiter „Wohnungen“ führt „Belegung ansehen“ hin; bei mehreren Objekten
-   wählst du darin auch „Alle Objekte“) zeigt, welche Einheiten
-   heute frei oder vermietet sind und seit oder ab wann, mit Filter nach Art und „Nur freie Einheiten“, und je Einheit
+   **„Belegung“** (Seite „Berichte“, oben rechts im Reiter „Wohnungen“ führt „Belegung ansehen“ hin) zeigt, welche Einheiten
+   heute frei oder vermietet sind und seit oder ab wann, auch über mehrere Objekte und nur die freien, und je Einheit
    aufklappbar alle Mieter mit Zeitraum und Kaltmiete. Daneben steht der Bericht **„Müllmeldung“** („Müllmeldung ansehen“), die Liste, die viele Gemeinden
    für die Abfallgebühr verlangen: je Wohnung und Monat eines Jahres die Personen, Summe je Eingang und für das Objekt,
    zum Drucken (A4 quer) und als CSV-Datei. Gezählt wird an einem Tag je Monat (Vorgabe der Monatserste, wählbar ist jeder
@@ -559,6 +558,14 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Ein Bericht ist, was du nur liest, druckst oder als Datei speicherst (Kosten je Wohnung, Ergebnis je Mieter,
    Belegung, Müllmeldung, Leerstand, die Verläufe über die Jahre); jede Kachel sagt in einem Satz, was er zeigt, und
    „Ansehen“ öffnet ihn in der Seite, „← Alle Berichte“ führt zurück ([#1128](https://github.com/speedone/mietfuchs/issues/1128)).
+   „Kosten je Wohnung“ und „Belegung“ haben oben eine gemeinsame Leiste
+   ([#1144](https://github.com/speedone/mietfuchs/issues/1144)): Bei mehreren Objekten wählst du eines, mehrere oder alle,
+   dazu das Jahr, Filter (Nutzungsart, Wohnfläche, Kostenart, Betriebskosten oder Erhaltung, nur freie) und „Gruppieren nach“.
+   „Drucken“ und „Als CSV“ nehmen genau das mit. Mit einem Haus unter zehn Einheiten bleiben Jahr, Drucken und CSV. Was
+   du wählst, gilt für beide Berichte, bis du die App schließt oder es abwählst, und ändert die Seitenleiste nicht; was
+   ein Bericht nicht kennt, steht grau da und wirkt dort nicht. Filterst du die Kosten nach Einheiten, fehlt das ganze
+   Haus, und der Bericht nennt den Betrag („Nicht enthalten: …“). Lässt sich ein Objekt nicht laden, steht es mit Grund da, und jede Summe
+   sagt, dass es fehlt.
    Zahlen, mit denen du auf einer Arbeitsseite etwas tust (Zahlungen, Kautionen, Mieterhöhungen, Anlage V), bleiben
    dort; die Liste „Zahlen in den Arbeitsseiten“ darunter führt hin. Was zu deinem Bestand nicht passt, fehlt (etwa
    „alle Objekte“ bei nur einem); fehlt eine Voraussetzung, steht statt des Knopfs, was anzulegen ist. Die Seite

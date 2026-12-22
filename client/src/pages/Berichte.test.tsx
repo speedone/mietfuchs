@@ -253,3 +253,41 @@ test.each([
   // Erst geladen endet der Test, sonst fällt die Antwort in den nächsten (Kosten je Wohnung zeichnete sie in der CI)
   if (view === 'costsByUnit') await within(report).findByText(/keine Kosten bezahlt worden/)
 })
+
+// ---------- Der gemeinsame Filter (#1144) ----------
+
+const setFilter = (patch: object) => sessionStorage.setItem('mietfuchs.berichte.filter', JSON.stringify({ v: 1, properties: { kind: 'current' }, time: { kind: 'default' }, filters: [], ...patch }))
+const stored = () => JSON.parse(sessionStorage.getItem('mietfuchs.berichte.filter') ?? 'null') as { properties: { kind: string }; filters: string[] }
+
+test('gesetzte Filter stehen schon auf den Kacheln, mit den Berichten, in denen sie gelten, und lassen sich dort abwählen', async () => {
+  setFilter({ filters: ['usage:lager'] })
+  page()
+  expect(await screen.findByText('Gesetzte Filter, sie gelten in „Kosten je Wohnung“ und „Belegung“:')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Lager oder Keller: Filter entfernen' }))
+  expect(screen.queryByText(/^Gesetzte Filter/)).toBeNull()
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Berichte', level: 1 }))
+  expect(stored().filters).toEqual([])
+})
+
+test('ein Bericht ohne Anschluss zeigt keine Leiste und keine Marken', async () => {
+  setFilter({ filters: ['usage:lager'] })
+  page()
+  fireEvent.click(within(await screen.findByRole('heading', { name: 'Leerstand und Mietausfall' }).then((h) => h.closest('li') as HTMLElement)).getByRole('button'))
+  await screen.findByRole('region', { name: 'Leerstand und Mietausfall' })
+  expect(screen.queryByRole('group', { name: 'Auswahl für den Bericht' })).toBeNull()
+  expect(screen.queryByRole('group', { name: 'Gesetzte Filter' })).toBeNull()
+})
+
+test('ein Sprung setzt den Filter zurück; die Kontextzeile folgt der Wahl im Bericht, die Seitenleiste nicht', async () => {
+  properties = [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei')]
+  setFilter({ properties: { kind: 'all' }, filters: ['free:yes'] })
+  page(UNITS, TENANCIES, { tab: 'berichte', view: 'occupancy', seq: 1 })
+  const report = within(await screen.findByRole('region', { name: 'Belegung' }))
+  await waitFor(() => expect(stored()).toMatchObject({ properties: { kind: 'current' }, filters: [] }))
+  expect((report.getByRole('combobox', { name: 'Objekte' }) as HTMLSelectElement).value).toBe('current')
+  expect(screen.getByTestId('page-context').textContent).toBe('Haus Eins')
+  const before = localStorage.getItem('mietfuchs.property')
+  fireEvent.change(report.getByRole('combobox', { name: 'Objekte' }), { target: { value: 'all' } })
+  expect(screen.getByTestId('page-context').textContent).toBe('Alle Objekte')
+  expect(localStorage.getItem('mietfuchs.property')).toBe(before)
+})

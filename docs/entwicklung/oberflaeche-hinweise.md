@@ -91,8 +91,10 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
 - **Belegung der Einheiten** (#886, Bericht [OccupancyReport.tsx](../../client/src/components/OccupancyReport.tsx) der Seite
   „Berichte“ seit #1128, Logik in [occupancy.ts](../../client/src/occupancy.ts)): „Belegung ansehen“ und „Müllmeldung ansehen“ stehen
   sekundär oben rechts im Reiter „Wohnungen“ der Stammdaten, hinter „+ Wohnung anlegen“ (`UnitReportButtons`), und
-  führen in die Berichte. Ab zwei nicht archivierten Objekten wählt das Feld „Objekte“ im Bericht „Alle Objekte“ (eine
-  Ansicht). Der Bericht lädt `/api/units` und `/api/tenancies` je Objekt (`useLoad`/`LoadGate`, kein eigener Endpunkt).
+  führen in die Berichte. Objekte, Filter, Gruppen, Blatt und Datei kommen aus der gemeinsamen Leiste der Berichte (#1144,
+  [occupancyView.ts](../../client/src/occupancyView.ts); siehe oberflaeche-navigation.md). Der Bericht lädt `/api/units` und
+  `/api/tenancies` je Objekt (kein eigener Endpunkt). Passt eine Wohnung nicht zum Filter, aber eines ihrer Zimmer, steht sie
+  als Rahmen da und zählt nicht (`frame`).
   Regeln in occupancy.ts: ein Mietverhältnis heute geht vor der Nutzung, sonst `usageAt` (selbst genutzt) oder frei seit
   dem Tag nach dem letzten Ende; ein künftiges zählt als heute frei („vermietet ab …“); ein Stellplatz am Mietverhältnis
   (#829) ist Freitext ohne Einheit und steht bei der Wohnung; Zimmer unter der Wohnung, deren Zeile „n von m Zimmern
