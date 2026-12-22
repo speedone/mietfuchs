@@ -6,7 +6,7 @@ import type { MaintenanceHistory } from '../../shared/maintenanceHistory.ts'
 import type { RentHistoryReport } from '../../shared/rentHistory.ts'
 import type { SurplusProperty } from '../../shared/surplusYears.ts'
 import type { VacancyReport, VacancyUnit } from '../../shared/vacancy.ts'
-import { COMPARISON_COLUMNS, comparisonCsv, comparisonPrint, comparisonView, type ComparisonProperty, type ComparisonSources, type Source } from './comparisonView'
+import { COMPARISON_COLUMNS, COMPARISON_NOTE, comparisonCsv, comparisonPrint, comparisonView, type ComparisonProperty, type ComparisonSources, type Source } from './comparisonView'
 import { propertyTable, sumYears as sumCosts } from './costPerAreaView'
 import { sumYears as sumMaintenance } from './maintenanceHistoryView'
 import { averageTable } from './rentHistoryView'
@@ -68,7 +68,7 @@ test('Leerstand: ein Zimmer zählt nicht noch einmal, solange die ganze Wohnung 
 })
 
 test('jede Spalte nennt, wie sie zählt; im laufenden Jahr gilt die Miete von heute', () => {
-  expect(view().table.columns.map((c) => c.label)).toEqual(['Objekt', 'Kaltmiete je m² und Monat, 01.01.2025', 'Betriebskosten je m², Abrechnungsjahr 2025', 'Leerstand, Kalenderjahr 2025', 'Instandhaltung, Kalenderjahr 2025', 'Überschuss, Kalenderjahr 2025'])
+  expect(view().table.columns.map((c) => c.label)).toEqual(['Objekt', 'Kaltmiete je m² und Monat, 01.01.2025', 'Betriebskosten je m², ohne Heizkosten, Abrechnungsjahr 2025', 'Leerstand, Kalenderjahr 2025', 'Instandhaltung, Kalenderjahr 2025', 'Überschuss, Kalenderjahr 2025'])
   const now = view({}, 2026)
   expect(now.table.columns[1]?.label).toBe('Kaltmiete je m² und Monat, heute')
   expect(now.table.columns[3]?.label).toBe('Leerstand, Kalenderjahr 2026 bis heute')
@@ -97,7 +97,7 @@ test('abweichender, laufender und doppelter Zeitraum sind benannt', () => {
 
 test('was noch lädt, sagt es; was scheiterte, ist ein Strich und kein „keine Angaben“', () => {
   const v = view({ costs: { ready: false, data: new Map(), failed: new Set() }, vacancy: src({ a: vacancy([unit('w')]) }, { failed: new Set(['b']) }) })
-  expect(v.pending).toEqual(['Betriebskosten je m²'])
+  expect(v.pending).toEqual(['Betriebskosten je m², ohne Heizkosten'])
   expect(column(v, 2)).toEqual([['wird geladen'], ['wird geladen'], ['wird geladen']])
   expect(v.table.rows[1]?.cells[3]).toEqual(['-', 'nicht geladen'])
   expect(view().pending).toEqual([])
@@ -114,4 +114,46 @@ test('Datei mit eigenen Spalten je Zahl, leer statt 0, Grund im Hinweis; das Bla
 
 test('jede Spalte führt zu einem Bericht, den es gibt und der ein Jahr annimmt', () => {
   for (const c of COMPARISON_COLUMNS) expect(REPORT_SOURCES[c.view].time, c.view).not.toBe('none')
+})
+
+test('eine fehlende Wohnfläche ist an der Zahl, an der Summe und im Hinweis genannt', () => {
+  const v = view({ costs: src({ a: costs(period('2025-01', { unitsWithoutArea: ['EG'] })), b: costs(period('2025-01')) }) })
+  expect(v.table.rows[0]?.cells[2]).toEqual(['24,00 €/m²', '2.400,00 €', 'ohne Fläche: EG'])
+  expect(v.table.foot?.[2]).toContain('bei 1 Einheit fehlt die Fläche')
+  expect(v.notes.join(' ')).toContain('Ohne Wohnfläche: Haus a · EG. Sie fehlt in der Fläche der Verteilbasis, der Betrag je m² ist deshalb zu hoch.')
+  expect(plain(comparisonCsv(comparisonView(PROPS, { ...FULL, costs: src({ a: costs(period('2025-01', { unitsWithoutArea: ['EG'] })) }) }, 2025, TODAY)))).toContain('ohne Fläche: EG')
+  expect(view().notes).toEqual([])
+})
+
+test('viele freie Tage mit Tausenderpunkt', () => {
+  expect(view({ vacancy: src({ a: vacancy([unit('w', { vacantDays: 1825 })]) }) }).table.rows[0]?.cells[3]).toContain('zusammen 1.825 Tage')
+})
+
+test('ein Strich in der Summe nennt seinen Grund, auch neben einem Betrag', () => {
+  const foot = (a: CostPerAreaReport, b: CostPerAreaReport) => view({ costs: src({ a, b }) }).table.foot?.[2]
+  expect(foot(costs(period('2025-01')), costs(period('2025-01', { months: 6 })))).toEqual(['-', '4.800,00 €', 'Zeiträume verschieden lang'])
+  expect(foot(costs(period('2025-01', { running: true })), costs(period('2024-01')))).toEqual(['-', '2.400,00 €', 'ein Zeitraum läuft noch', 'ohne 1 Objekt'])
+  expect(foot(costs(period('2024-01')), costs(period('2024-01')))).toEqual(['-', 'für kein Objekt eine Zahl'])
+  const none = view({ maintenance: src({ a: history(2025, null), b: history(2025, null) }), surplus: src({}) })
+  expect(none.table.foot?.[4]).toEqual(['-', 'für kein Objekt eine Zahl'])
+  expect(none.table.foot?.[5]).toEqual(['-', 'für kein Objekt eine Zahl'])
+})
+
+test('Mieten und Kosten des vorigen Eigentümers zählen mit und sind genannt', () => {
+  const v = view({}, 2025, [prop('a'), prop('b', { ownedFrom: '2026-04-01' })])
+  expect(v.notes).toEqual(['Vor dem Eigentumsübergang sind es die Mieten des vorigen Eigentümers: Haus b (01.04.2026).', 'Vor dem Eigentumsübergang sind es die Kosten des vorigen Eigentümers: Haus b (01.04.2026).'])
+  expect(view({}, 2025, [prop('a'), prop('b', { ownedFrom: '2025-01-01' })]).notes).toEqual([])
+})
+
+test('Betriebskosten ohne Heizkosten steht dabei, der Hinweis nennt die Heizung nicht als Grund; auf dem Blatt steht er vor der Tabelle', () => {
+  expect(view().table.columns[2]?.label).toBe('Betriebskosten je m², ohne Heizkosten, Abrechnungsjahr 2025')
+  expect(COMPARISON_NOTE).not.toContain('Heizung')
+  expect(COMPARISON_NOTE).toContain('ohne Heizkosten')
+  const sheet = comparisonPrint(comparisonView(PROPS, FULL, 2025, TODAY), [])
+  expect(sheet.intro).toEqual([COMPARISON_NOTE])
+  expect(sheet.notes).toEqual([])
+})
+
+test('ohne eine Zahl in der Steuer: nichts erfasst, nicht „keine Einnahmen“', () => {
+  expect(view({ surplus: src({ a: { propertyId: 'a', name: 'a', cells: [] }, b: surplus('b', 100) }) }).table.rows[0]?.cells[5]).toEqual(['-', 'keine Einnahmen oder Werbungskosten erfasst'])
 })

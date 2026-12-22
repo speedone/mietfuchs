@@ -184,6 +184,30 @@ test('Mieteinnahmen sagen, dass es nicht die Zahlen der Steuer sind, und führen
   expect(await screen.findByRole('region', { name: 'Überschuss je Objekt über die Jahre' })).toBeTruthy()
 })
 
+test('Offene Posten: ab fünf Objekten zuerst je Mieter, „Einzelne Posten zeigen“ holt sie und bleibt nach „← Alle Berichte“', async () => {
+  properties = [...HOUSES, house('p3', 'C'), house('p4', 'D'), house('p5', 'E')]
+  const { report } = await open('Offene Posten')
+  all(report)
+  const box = await within(report).findByRole('checkbox', { name: /^Einzelne Posten zeigen/ }) as HTMLInputElement
+  expect(box.checked).toBe(false)
+  expect(within(report).queryByRole('table', { name: /^Offene Posten/ })).toBeNull()
+  fireEvent.click(box)
+  fireEvent.click(screen.getByRole('button', { name: '← Alle Berichte' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Ansehen (Offene Posten)' }))
+  expect((await screen.findByRole('checkbox', { name: /^Einzelne Posten zeigen/ }) as HTMLInputElement).checked).toBe(true)
+})
+
+test('Offene Posten: die Zahl am Filter „Art“ zählt Offenes, kein Guthaben', async () => {
+  claims = [
+    { designation: 'forderung:x', tenancyId: 't1', tenantName: 'Erika', unitName: 'EG', kind: 'damage', label: 'Schaden Tür', date: `${YEAR}-01-01`, amountCents: 20000, paidCents: 0, openCents: 20000, payments: [] },
+    { designation: 'forderung:y', tenancyId: 't1', tenantName: 'Erika', unitName: 'EG', kind: 'damage', label: 'Schaden Fenster', date: `${YEAR}-01-01`, amountCents: 20000, paidCents: 25000, openCents: -5000, payments: [] },
+  ]
+  const { report } = await open('Offene Posten')
+  await within(report).findByRole('table', { name: 'Offene Posten' })
+  fireEvent.click(within(report).getByRole('button', { name: /^Filter/ }))
+  expect(within(report).getByRole('button', { name: /^Sonstige Forderung/ }).textContent).toMatch(/\b1$|\(1\)/)
+})
+
 test('Offene Posten: „nur Miete“ ist ein Klick im Filter, sobald es mehr als eine Art gibt', async () => {
   claims = [{ designation: 'forderung:x', tenancyId: 't1', tenantName: 'Erika', unitName: 'EG', kind: 'damage', label: 'Schaden Tür', date: `${YEAR}-01-01`, amountCents: 20000, paidCents: 0, openCents: 20000, payments: [] }]
   const { report } = await open('Offene Posten')

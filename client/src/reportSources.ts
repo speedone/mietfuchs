@@ -77,7 +77,7 @@ export const REPORT_SOURCES: Record<ReportViewId, ReportScope> = {
   },
   rentIncome: {
     counts: 'calendar', time: 'years', oneYear: true, dims: ['rent', 'usage', 'area'], groupings: ['property', 'unit', 'tenant'], single: 'tenant',
-    countsText: () => 'Zählt nach Kalenderjahr. Eine Zahlung steht bei dem Monat, für den sie zählt, auch wenn sie früher oder später kam.',
+    countsText: () => 'Zählt nach Kalenderjahr. Eine Zahlung steht bei dem Monat, für den sie zählt.',
   },
   // Kein Merkmal: Gefiltert wird im Bericht hinter jeder Spalte
   comparison: {

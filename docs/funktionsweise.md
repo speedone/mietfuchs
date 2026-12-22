@@ -604,8 +604,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    des Mietkontos. **Offene Posten** gelten immer heute: Miete, Nachzahlungen aus Abrechnungen und Forderungen (etwa ein Schaden) je
    Mieter in einer Liste, mit dem Tag der Fälligkeit und dem Alter (bis 30, 31 bis 90, über 90 Tage). Miete zählt, sobald ihr Eingang zu
    erwarten war, eine Nachzahlung nach der Zahlungsfrist ab dem Versand; ohne eingetragenen Versand gilt sie als noch nicht fällig. Ist
-   etwas in Raten vereinbart, steht der überfällige Teil mit dem Tag der Rate da und der Rest als noch nicht fällig, zusammen genau der
-   Posten. Guthaben des Mieters stehen in einer eigenen Tabelle und sind mit nichts verrechnet. Willst du nur die Miete sehen, wählst du
+   etwas in Raten vereinbart, steht jede offene Rate mit ihrem Tag da, zusammen genau der Posten. Ab fünf Objekten stehen zuerst nur die
+   Summen je Mieter da; „Einzelne Posten zeigen“ holt sie dazu. Guthaben des Mieters stehen in einer eigenen Tabelle und sind mit nichts verrechnet. Willst du nur die Miete sehen, wählst du
    unter „Filter“ die Art „Miete“. Was aus den Abrechnungen eines Jahres schon beglichen ist, zeigt „Nachzahlungen und Guthaben je Jahr“.
    **Mieteinnahmen** zeigt für ein oder mehrere Kalenderjahre, was vereinbart, gezahlt und offen ist, je Monat oder Jahr und nach Objekt,
    Wohnung oder Mieter. Über mehrere Jahre wird der Rückstand nicht zusammengezählt, denn er enthält die Jahre davor. Es sind die Zahlen
@@ -613,7 +613,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Jahre“. Monate vor der ersten erfassten Miete oder die du in einem anderen
    Programm einziehst, heißen auch so und haben einen Strich statt 0,00 €. Ebenso Monate nach dem Übergang eines
    verkauften Objekts. Ab fünf Objekten oder über mehrere Jahre stehen zuerst nur die Summen da; „Monate zeigen“ holt die Monate dazu,
-   auch auf Blatt und Datei. **Kautionen** beginnt mit denen, die nach einem Auszug noch
+   auch auf Blatt und Datei. Bei den Monaten steht, was bis zum Jahresende einging; was für andere Jahre kam, hat darunter eine
+   eigene Zeile. **Kautionen** beginnt mit denen, die nach einem Auszug noch
    abzurechnen sind; ohne Kautionsbuchung steht der Status aus den Stammdaten und kein Betrag. Ein archiviertes Objekt bleibt in
    „Offene Posten“ und „Kautionen“ stehen, solange dort etwas offen ist oder
    Mietfuchs es nicht weiß, weil dort keine Miete erfasst ist.

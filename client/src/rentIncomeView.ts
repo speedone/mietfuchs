@@ -2,6 +2,9 @@
 // Zeile der Liste im Mietkonto (`ledgerTableRows`), je Monat, was der Server ihm zuordnet; gerechnet wird nichts außer Summen.
 // `monthFacts` ist die eine Stelle, die einen Monat in Worte fasst: Was Mietfuchs nicht führt, hat Worte und keinen Betrag.
 //
+// Die Monate eines Jahres kommen aus dem Mietkonto dieses Jahres, das am 31.12. endet: Eine spätere Zahlung steht nicht bei ihrem Monat,
+// sondern beim Jahr des Eingangs in der Zeile „Für andere Jahre“ (`otherCents`). So ergeben die Monate das Gezahlte des Jahres.
+//
 // Vereinbartes und Gezahltes lassen sich über Jahre addieren, ein Rückstand nicht: Er ist je Jahr der Stand am 31.12. und enthält die
 // Jahre davor. Über mehrere Jahre gilt deshalb der des letzten.
 import { elsewhereArrearsNote } from '../../shared/rentArrears.ts'
@@ -23,7 +26,7 @@ import { namesText } from './tenantResultsView'
 import type { InstallmentPlanView, RentLedger, RentLedgerRow, RentMonth, SettlementClaim, Tenancy } from './types'
 
 export const INCOME_TITLE = 'Mieteinnahmen'
-export const INCOME_NOTE = 'Vereinbart ist die Miete samt Vorauszahlungen. Zahlungen stehen bei dem Monat, für den sie zählen; „gezahlt“ je Jahr ist dagegen, was im Kalenderjahr einging. Beides kann sich deshalb unterscheiden, etwa wenn die Januarmiete im Dezember kam. Zahlungen aus Abrechnungen und auf sonstige Forderungen stehen nicht hier.'
+export const INCOME_NOTE = 'Vereinbart ist die Miete samt Vorauszahlungen. „Gezahlt“ je Jahr ist, was im Kalenderjahr einging. In den Monaten steht eine Zahlung bei dem Monat, für den sie zählt, soweit sie bis zum Jahresende einging, im laufenden Jahr bis heute. Was für Monate eines anderen Jahres kam, steht darunter in einer eigenen Zeile. Zahlungen aus Abrechnungen und auf sonstige Forderungen stehen nicht hier.'
 export const INCOME_TAX_NOTE = 'Das sind die Zahlen des Mietkontos, nicht die der Steuer. Dort zählen auch Zahlungen aus Abrechnungen und andere Einnahmen, in der Regel in dem Jahr, in dem das Geld eingeht (§ 11 EStG). Für die Steuer gilt der Bericht „Überschuss je Objekt über die Jahre“.'
 
 export type IncomePart = {
@@ -61,9 +64,10 @@ export function monthFacts(row: Pick<RentLedgerRow, 'rentElsewhere' | 'rentTrans
   }
 }
 
-// Ein Mieter in einem Jahr. `olderCents`: der Teil des Rückstands aus früheren Jahren
+// Ein Mieter in einem Jahr. `olderCents`: der Teil des Rückstands aus früheren Jahren; `otherCents`: was im Jahr einging, aber für Monate
+// anderer Jahre zählt, abzüglich dessen, was für Monate dieses Jahres schon vorher da war
 type MonthRow = { year: number; month: number; facts: MonthFacts }
-export type IncomeCell = LedgerTableRow & { year: number; olderCents: number; hints: string[]; months: MonthRow[] }
+export type IncomeCell = LedgerTableRow & { year: number; olderCents: number; otherCents: number; hints: string[]; months: MonthRow[] }
 // Ein Mieter oder eine Wohnung über die gewählten Jahre; `cells` nach Jahr, bei einer Wohnung auch mehrere Mieter je Jahr
 export type IncomeRow = Sums & { key: string; propertyId: string; propertyName: string; tenantName: string; unitName: string; unitKey: string; under: string[]; cells: IncomeCell[] }
 export type IncomeDetail = { key: string; name: string; tables: ReportTable[]; notes: string[] }
@@ -75,6 +79,8 @@ export type IncomeView = {
   multi: boolean
   // Falsch: nur Summen je Jahr (Kurzfassung), auf Schirm, Blatt und in der Datei
   withMonths: boolean
+  // Die Monate enden am Jahresende, nicht heute
+  closed: boolean
   // Je Mieter, unabhängig von der Gruppierung
   rows: IncomeRow[]
   blocks: IncomeBlock[]
@@ -106,6 +112,21 @@ function mergedFacts(list: readonly { tenantName: string; facts: MonthFacts }[],
   }
 }
 
+const OTHER_LABEL = 'für andere Jahre'
+// Die Zeile unter den Monaten eines Jahres; `null`, wo beides dasselbe ergibt
+function otherFacts(year: number, list: readonly number[]): MonthFacts | null {
+  const later = list.filter((c) => c > 0).reduce((a, c) => a + c, 0)
+  const before = list.filter((c) => c < 0).reduce((a, c) => a + c, 0)
+  if (later === 0 && before === 0) return null
+  const both = later > 0 && before < 0
+  return {
+    agreed: null, paid: later + before, open: null,
+    lines: [...(later > 0 ? [`${year} eingegangen für Monate davor oder danach${both ? `: ${fmtEuro(later)}` : ''}`] : []), ...(before < 0 ? [`vor ${year} eingegangen, oben schon bei den Monaten${both ? `: ${fmtEuro(-before)}` : ''}`] : [])],
+  }
+}
+// Der Stichtag der Monate, gleich bei einem und mehreren Jahren
+const monthHeads = (closed: boolean): { paid: string; open: string } => (closed ? { paid: 'Gezahlt bis Jahresende', open: 'Offen am Jahresende' } : { paid: 'Gezahlt bis heute', open: 'Offen heute' })
+
 export function rentIncomeView(parts: readonly IncomePart[], filter: ReportFilter, grouping: GroupingId, several: boolean, today: string, withMonths = true): IncomeView {
   const byUnit = unitTest(filter)
   const byState = stateTest(filter, 'rent')
@@ -116,6 +137,7 @@ export function rentIncomeView(parts: readonly IncomePart[], filter: ReportFilte
   const multi = years.length > 1
   const span = spanText({ from: firstYear, to: year })
   const past = year < currentYear
+  const closed = multi || past
   const arrearsWord = past ? `Rückstand zum 31.12.${year}` : multi ? 'Rückstand heute' : 'Rückstand'
   const paidWord = multi ? `Gezahlt ${span}` : `Gezahlt im Jahr ${year}`
   const line = (s: Sums): string => `Vereinbart ${amount(s.agreed)}, ${multi ? `${span}` : `im Jahr ${year}`} gezahlt ${amount(s.paid)}, ${arrearsWord} ${amount(s.arrears)}`
@@ -136,7 +158,7 @@ export function rentIncomeView(parts: readonly IncomePart[], filter: ReportFilte
         const months = (r.row?.months ?? []).filter((mo) => mo.sollCents > 0 || mo.paidCents !== 0 || inTenancy(r.tenancyId, mo.month)).map((mo) => ({ year: ledger.year, month: mo.month, facts: monthFacts(r.row ?? {}, mo, ledger.year, ledger.asOf ?? today) }))
         // Ein ganzes Jahr nach dem Übergang: der Strich der Monate auch beim Mieter
         const gone = r.row?.rentTransfer !== undefined && months.every((m) => m.facts.agreed === null && m.facts.paid === null)
-        return { ...r, ...(gone ? { sollCents: null, paidCents: r.paidCents || null } : {}), year: ledger.year, hints: tenantHints(spec, r), months, olderCents: Math.max(0, (r.arrearsCents ?? 0) - months.reduce((a, m) => a + (m.facts.open ?? 0), 0)) }
+        return { ...r, ...(gone ? { sollCents: null, paidCents: r.paidCents || null } : {}), year: ledger.year, hints: tenantHints(spec, r), months, olderCents: Math.max(0, (r.arrearsCents ?? 0) - months.reduce((a, m) => a + (m.facts.open ?? 0), 0)), otherCents: r.paidCents === null ? 0 : r.paidCents - months.reduce((a, m) => a + (m.facts.paid ?? 0), 0) }
       })
     }
     const byTenancy = new Map<string, IncomeCell[]>()
@@ -200,13 +222,15 @@ export function rentIncomeView(parts: readonly IncomePart[], filter: ReportFilte
   const monthTable = (label: string, cells: readonly IncomeCell[], named: boolean): ReportTable => {
     const byMonth = new Map<string, { tenantName: string; facts: MonthFacts }[]>()
     for (const c of cells) for (const m of c.months) { const key = `${m.year}-${String(m.month).padStart(2, '0')}`; byMonth.set(key, [...(byMonth.get(key) ?? []), { tenantName: c.tenantName, facts: m.facts }]) }
-    const own = [...byMonth].sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, facts]) => ({ key, facts: mergedFacts(facts, named) }))
+    const other = unique(cells.map((c) => c.year)).flatMap((y) => { const facts = otherFacts(y, cells.filter((c) => c.year === y).map((c) => c.otherCents)); return facts ? [{ key: `${y}-13`, facts }] : [] })
+    const own = [...[...byMonth].map(([key, facts]) => ({ key, facts: mergedFacts(facts, named) })), ...other].sort((a, b) => (a.key < b.key ? -1 : 1))
+    const heads = monthHeads(closed)
     const sum = (pick: (f: MonthFacts) => number | null): string => amount(add(own.map((m) => pick(m.facts))))
     return reportTable(label, [
-      { label: 'Monat', lines: (m: (typeof own)[number]) => [`${MONTH_NAMES[Number(m.key.slice(5)) - 1] ?? ''}${multi ? ` ${m.key.slice(0, 4)}` : ''}`] },
+      { label: 'Monat', lines: (m: (typeof own)[number]) => [`${MONTH_NAMES[Number(m.key.slice(5)) - 1] ?? 'Für andere Jahre'}${multi ? ` ${m.key.slice(0, 4)}` : ''}`] },
       { label: 'Vereinbart', num: true, lines: (m) => [amount(m.facts.agreed)] },
-      { label: 'Gezahlt', num: true, lines: (m) => [amount(m.facts.paid)] },
-      { label: multi ? 'Offen am Jahresende' : 'Offen', num: true, lines: (m) => [amount(m.facts.open)] },
+      { label: heads.paid, num: true, lines: (m) => [amount(m.facts.paid)] },
+      { label: heads.open, num: true, lines: (m) => [amount(m.facts.open)] },
       { label: 'Stand', lines: (m) => m.facts.lines },
     ], own, (m) => m.key, [['Summe'], [sum((f) => f.agreed)], [sum((f) => f.paid)], [multi ? 'nicht addiert' : sum((f) => f.open)], ['']])
   }
@@ -257,7 +281,7 @@ export function rentIncomeView(parts: readonly IncomePart[], filter: ReportFilte
   const sumCells = (s: Sums): string[] => [amount(s.agreed), amount(s.paid), amount(s.arrears)]
   const leftSums = sumsOf(cellsOfAll(left), year)
   return {
-    several, year, multi, withMonths, rows, blocks, periods, notes, total: line(sumsOf(cells, year)), empty: rows.length === 0,
+    several, year, multi, withMonths, closed, rows, blocks, periods, notes, total: line(sumsOf(cells, year)), empty: rows.length === 0,
     hidden: left.length > 0 ? `Nicht enthalten: ${left.length} Mieter (${line(leftSums).replace('Vereinbart', 'vereinbart')}).` : null,
     perProperty: !several ? null : reportTable('Summe je Objekt', [
       { label: 'Objekt', lines: (x) => [x.p.name, x.p.archivedOn !== null ? 'archiviert' : ''] },
@@ -270,13 +294,14 @@ export function rentIncomeView(parts: readonly IncomePart[], filter: ReportFilte
 // Je Mieter und Monat eine Zeile, Gruppen ändern sie nicht. Ein Rückstand aus der Zeit vor dem ersten Jahr hat eine eigene („vor 2026“),
 // sonst ergäbe die Spalte „Offen“ eines Jahres nicht den Rückstand, und ein früher Ausgezogener fehlte.
 type CsvRow = { key: string; propertyName: string; tenantName: string; unitName: string; month: string; facts: MonthFacts }
-export function rentIncomeCsv(v: Pick<IncomeView, 'rows' | 'several' | 'multi' | 'withMonths'>): string {
+export function rentIncomeCsv(v: Pick<IncomeView, 'rows' | 'several' | 'multi' | 'withMonths' | 'closed'>): string {
   if (!v.withMonths) return yearsCsv(v)
   const firstYear = Math.min(...v.rows.flatMap((r) => r.cells.map((c) => c.year)))
   const rows = v.rows.flatMap((r) => r.cells.flatMap((c): CsvRow[] => {
     const base = { propertyName: r.propertyName, tenantName: r.tenantName, unitName: r.unitName }
     return [
       ...c.months.map((m) => { const month = `${c.year}-${String(m.month).padStart(2, '0')}`; return { ...base, key: `${r.key}:${month}`, month, facts: m.facts } }),
+      ...[otherFacts(c.year, [c.otherCents])].flatMap((facts) => (facts ? [{ ...base, key: `${r.key}:${c.year}:andere`, month: `${c.year} ${OTHER_LABEL}`, facts }] : [])),
       ...(c.olderCents > 0 && c.year === firstYear ? [{ ...base, key: `${r.key}:alt`, month: `vor ${c.year}`, facts: { agreed: null, paid: null, open: c.olderCents, lines: [c.row === null ? c.status : 'aus früheren Jahren offen'] } }] : []),
     ]
   }))
@@ -288,8 +313,8 @@ export function rentIncomeCsv(v: Pick<IncomeView, 'rows' | 'several' | 'multi' |
       { id: 'unit', label: 'Wohnung', value: (r) => r.unitName },
       { id: 'month', label: 'Monat', value: (r) => r.month },
       { id: 'agreed', label: 'Vereinbart', value: (r) => r.facts.agreed, format: 'cents' },
-      { id: 'paid', label: 'Gezahlt', value: (r) => r.facts.paid, format: 'cents' },
-      { id: 'open', label: v.multi ? 'Offen am Jahresende' : 'Offen', value: (r) => r.facts.open, format: 'cents' },
+      { id: 'paid', label: monthHeads(v.closed).paid, value: (r) => r.facts.paid, format: 'cents' },
+      { id: 'open', label: monthHeads(v.closed).open, value: (r) => r.facts.open, format: 'cents' },
       { id: 'status', label: 'Stand', value: (r) => r.facts.lines.join(', ') || null },
     ],
   }

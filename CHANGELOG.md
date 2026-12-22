@@ -37,11 +37,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   - „Kosten im Überblick und zum Vorjahr“: je Kostenart mit Vorjahr, dazu der Anteil von Mietern und Vermieter. Beginnen in
     einem Jahr zwei Abrechnungszeiträume (nach einer Umstellung), hat jeder seine Zeile und beide zählen.
   - „Offene Posten“, auch für ein einzelnes Haus: was Mieter heute schulden, also Miete, Nachzahlungen, Forderungen und Raten, je Mieter
-    mit Fälligkeit und Alter (bis 30, 31 bis 90, über 90 Tage). Guthaben der Mieter stehen getrennt und sind mit nichts verrechnet.
+    mit Fälligkeit und Alter (bis 30, 31 bis 90, über 90 Tage), jede Rate mit ihrem eigenen Tag. Guthaben der Mieter stehen getrennt und
+    sind mit nichts verrechnet. Ab fünf Objekten stehen zuerst nur die Summen je Mieter da; „Einzelne Posten zeigen“ holt die Posten dazu.
   - „Mieteinnahmen“: vereinbarte, gezahlte und offene Miete je Monat oder Jahr, nach Objekt, Wohnung oder Mieter, auch über mehrere Jahre.
     Monate, die nicht erfasst sind oder die Sie in einem anderen Programm einziehen, stehen mit Worten da, nicht mit 0,00 €. Ab fünf
     Objekten oder über mehrere Jahre zeigt der Bericht zuerst nur die Summen; „Monate zeigen“ holt die Monate dazu, auch auf Blatt und
-    Datei. Es sind die Zahlen des Mietkontos, nicht die der Steuer.
+    Datei. Was für Monate eines anderen Jahres einging, hat eine eigene Zeile. Es sind die Zahlen des Mietkontos, nicht die der Steuer.
   - „Objektvergleich“, ab zwei Objekten: Kaltmiete und Betriebskosten je m², Leerstand, Instandhaltung und Überschuss nebeneinander, für
     ein Jahr. Jede Spalte nennt, wie sie zählt, und führt zu ihrem Bericht mit derselben Auswahl.
   - „Nachzahlungen und Guthaben je Jahr“: jedes Ergebnis der abgeschlossenen Abrechnungen eines Jahres, auch schon Beglichenes.

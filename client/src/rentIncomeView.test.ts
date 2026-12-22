@@ -3,8 +3,9 @@
 import { expect, test } from 'vitest'
 import { ledgerTableRows } from './ledgerTable'
 import { ownSollCents } from './ledgerView'
-import { INCOME_TAX_NOTE, monthFacts, rentIncomeCsv, rentIncomePrint, rentIncomeView, type IncomePart } from './rentIncomeView'
+import { INCOME_NOTE, INCOME_TAX_NOTE, monthFacts, rentIncomeCsv, rentIncomePrint, rentIncomeView, type IncomePart } from './rentIncomeView'
 import { EMPTY_REPORT_FILTER, type GroupingId } from './reportFilter'
+import { REPORT_SOURCES } from './reportSources'
 import type { RentLedger, RentLedgerRow, RentMonth } from './types'
 
 const TODAY = '2026-12-22'
@@ -69,7 +70,7 @@ test('nicht geführte Monate: vor der ersten erfassten Miete und in einem andere
 })
 
 test('nur Monate mit Mietverhältnis; ohne Miete steht das da; wer vor dem Jahr auszog und noch schuldet, fehlt nicht', () => {
-  const l = ledger([row('a', { months: months((m) => (m > 3 ? { sollCents: 0, paidCents: 0 } : {})), sollYearCents: 300000 }), row('k', { months: months(() => ({ sollCents: 0, paidCents: 0 })), sollYearCents: 0, paidYearCents: 0 })],
+  const l = ledger([row('a', { months: months((m) => (m > 3 ? { sollCents: 0, paidCents: 0 } : {})), sollYearCents: 300000, paidYearCents: 300000 }), row('k', { months: months(() => ({ sollCents: 0, paidCents: 0 })), sollYearCents: 0, paidYearCents: 0 })],
     { carriedOnly: [{ tenancyId: 'weg', tenantName: 'Weg', unitName: 'OG', end: '2025-06-30', openCents: 30000, notDemandableCents: 0, notDemandable: [] }], settlementOnly: [{ tenancyId: 's', tenantName: 'Nur', unitName: 'DG', settlementYearCents: 5000 }] })
   const v = view([part('A', l, { tenancies: [{ id: 'a', unitId: 'ua', start: '2020-01-01', end: '2026-03-31' }, { id: 'k', unitId: 'uk', start: '2020-01-01', end: null }] })])
   expect(v.blocks[0]?.details.map((t) => [t.name, t.tables[0]?.rows.length])).toEqual([['Mieter a, W a', 3], ['Mieter k, W k', 12]])
@@ -100,7 +101,7 @@ test('Filter nach Stand und Nutzung: was fehlt, steht mit Betrag da; nach Mieter
 test('Datei je Monat eine Zeile, leer statt 0; das Blatt hat je Mieter eine Gruppe mit denselben Zellen', () => {
   const v = view([part('A', ledger([LATE], { carriedOnly: [{ tenancyId: 'weg', tenantName: 'Weg', unitName: 'OG', end: '2025-06-30', openCents: 30000, notDemandableCents: 0, notDemandable: [] }] }))])
   const lines = plain(rentIncomeCsv(v)).replace('\ufeff', '').trimEnd().split('\r\n')
-  expect(lines[0]).toBe('Mieter;Wohnung;Monat;Vereinbart (EUR);Gezahlt (EUR);Offen (EUR);Stand')
+  expect(lines[0]).toBe('Mieter;Wohnung;Monat;Vereinbart (EUR);Gezahlt bis heute (EUR);Offen heute (EUR);Stand')
   expect(lines[10]).toBe('Mieter a;W a;2026-10;1000,00;400,00;600,00;teilweise bezahlt')
   expect(lines[12]).toBe('Mieter a;W a;2026-12;1000,00;;1000,00;offen')
   // Der Rückstand aus früheren Jahren hat seine eigene Zeile, sonst fehlte der Ausgezogene
@@ -229,4 +230,54 @@ test('Blatt: die Monate eines Mieters bleiben zusammen, ein Satz für alle Miete
   const section = plain(rentIncomePrint(v, [])).sections?.find((s) => s.title === 'Je Monat')
   expect(section?.keepGroups).toBe(true)
   expect(section?.notes?.filter((n) => n.includes(shared))).toEqual([`Alle Mieter: ${shared}`])
+})
+
+// Durchsicht #1146, M2: Je Jahr steht eine Zahlung bei ihrem Monat, soweit sie bis zum Jahresende einging. Die Novembermiete 2025 kam
+// erst im Juni 2026, die Januarmiete 2027 schon im Dezember 2026, die Januarmiete 2025 im Dezember 2024.
+const LATE25 = ledger([row('a', { paidYearCents: 1000000, arrearsCents: 100000, closingBalanceCents: -100000, months: months((m) => (m === 11 ? { paidCents: 0, status: 'open', openRentCents: 90000, openPrepaymentCents: 10000, paidLaterOn: '2026-06-01' } : {})) })], { year: 2025, asOf: '2025-12-31' })
+const LATE26 = ledger([row('a', { paidYearCents: 1400000, openingBalanceCents: -100000, closingBalanceCents: 100000 }), row('b')])
+const SPAN = part('A', LATE26, { ledgers: [LATE25, LATE26] })
+const paidOf = (t: { rows: readonly { cells: readonly (readonly string[])[] }[]; foot: readonly (readonly string[])[] | null } | undefined) => [...(t?.rows.map((r) => [r.cells[0]?.[0], r.cells[2]?.[0]]) ?? []), t?.foot?.[2]?.[0]]
+const cents = (text: string | undefined): number => (text === undefined || text === '-' ? 0 : Math.round(Number(text.replace(/[^\d,-]/g, '').replace(',', '.')) * 100))
+
+test('mehrere Jahre: Die Monate ergeben das Gezahlte des Jahres; was für andere Jahre kam oder schon da war, hat seine Zeile', () => {
+  const v = view([SPAN])
+  const tables = v.blocks[0]?.details.find((d) => d.name.startsWith('Mieter a,'))?.tables ?? []
+  const own = paidOf(tables[1])
+  expect(own.at(-1)).toBe('24.000,00 €')
+  expect(tables[0]?.foot?.[2]).toEqual(['24.000,00 €'])
+  expect(own.slice(0, -1).filter((r) => r?.[0]?.startsWith('Für andere'))).toEqual([['Für andere Jahre 2025', '-1.000,00 €'], ['Für andere Jahre 2026', '2.000,00 €']])
+  expect(own[10]).toEqual(['November 2025', '-'])
+  expect(tables[1]?.columns.map((c) => c.label)).toEqual(['Monat', 'Vereinbart', 'Gezahlt bis Jahresende', 'Offen am Jahresende', 'Stand'])
+  const rows = tables[1]?.rows ?? []
+  expect(rows[12]?.cells[4]).toEqual(['vor 2025 eingegangen, oben schon bei den Monaten'])
+  expect(rows.at(-1)?.cells[4]).toEqual(['2026 eingegangen für Monate davor oder danach'])
+  // Auch zusammen über alle Mieter und auf dem Blatt
+  expect(v.periods.find((t) => t.label === 'Je Monat')?.foot?.[2]).toEqual(['36.000,00 €'])
+  expect(plain(rentIncomePrint(v, [])).sections?.find((s) => s.title === 'Je Monat')?.groups[0]?.foot?.[2]).toBe('24.000,00 €')
+  // Der Hinweis sagt den Stichtag, und der Satz der Leiste widerspricht ihm nicht
+  expect(REPORT_SOURCES.rentIncome.countsText?.(null)).not.toContain('später')
+  expect(INCOME_NOTE).toContain('soweit sie bis zum Jahresende einging')
+})
+
+test('ein Jahr zählt genauso: vergangen bis Jahresende, das laufende bis heute, dieselbe Zeile', () => {
+  const past = view([part('A', LATE25)], [], 'tenant').blocks[0]?.details[0]?.tables[0]
+  expect(past?.columns.map((c) => c.label)).toEqual(['Monat', 'Vereinbart', 'Gezahlt bis Jahresende', 'Offen am Jahresende', 'Stand'])
+  expect(paidOf(past).slice(-2)).toEqual([['Für andere Jahre', '-1.000,00 €'], '10.000,00 €'])
+  const now = view([part('A', LATE26)], [], 'tenant').blocks[0]?.details[0]?.tables[0]
+  expect(now?.columns.map((c) => c.label)).toEqual(['Monat', 'Vereinbart', 'Gezahlt bis heute', 'Offen heute', 'Stand'])
+  expect(paidOf(now).slice(-2)).toEqual([['Für andere Jahre', '2.000,00 €'], '14.000,00 €'])
+})
+
+test('Datei: die Spalte „Gezahlt“ ergibt je Mieter und Jahr das Gezahlte des Mietkontos', () => {
+  for (const parts of [[SPAN], [part('A', LATE25)], [part('A', LATE26)]]) {
+    const v = view(parts, [], 'tenant')
+    const [head = '', ...lines] = plain(rentIncomeCsv(v)).replace('\ufeff', '').trimEnd().split('\r\n')
+    const at = head.split(';').findIndex((h) => h.startsWith('Gezahlt'))
+    for (const r of v.rows) for (const c of r.cells) {
+      const own = lines.map((l) => l.split(';')).filter((l) => l[0] === r.tenantName && l[2]?.includes(String(c.year)))
+      expect(own.reduce((a, l) => a + cents(l[at]), 0), `${r.tenantName} ${c.year}`).toBe(c.paidCents)
+    }
+  }
+  expect(plain(rentIncomeCsv(view([SPAN], [], 'tenant')))).toContain('Mieter a;W a;2026 für andere Jahre;;2000,00;;2026 eingegangen für Monate davor oder danach')
 })

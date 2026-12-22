@@ -38,7 +38,7 @@ export type UnitFacts = { kind: UnitKind; areaM2: number | null }
 // Art und Alter eines offenen Postens (#1146), für Chips, Spalten und Datei gleich
 export type ItemKind = 'rent' | 'settlement' | 'claim' | 'otherRent'
 export const ITEM_KINDS: readonly { id: ItemKind; label: string }[] = [
-  { id: 'rent', label: 'Miete' }, { id: 'settlement', label: 'Nachzahlung aus Abrechnung' }, { id: 'claim', label: 'Sonstige Forderung' }, { id: 'otherRent', label: 'Mietrückstand aus einem anderen Programm' },
+  { id: 'rent', label: 'Miete' }, { id: 'settlement', label: 'Abrechnung' }, { id: 'claim', label: 'Sonstige Forderung' }, { id: 'otherRent', label: 'Mietrückstand aus einem anderen Programm' },
 ]
 export type ItemAge = 'd30' | 'd90' | 'older' | 'notDue'
 export const ITEM_AGES: readonly { id: ItemAge; label: string; short: string }[] = [
@@ -119,13 +119,14 @@ export const onlyFree = (filter: Pick<ReportFilter, 'filters'>): boolean => valu
 const FIXED_ORDER = ['backPayment', 'credit', 'draft', 'closed', 'sent', 'now', 'later', 'missing', 'open', 'owed', 'settled', 'not', 'arrears', 'even', 'unknown', 'elsewhere', 'todo', 'quiet', 'rent', 'settlement', 'claim', 'otherRent', 'd30', 'd90', 'older', 'notDue']
 // Die Chips je Merkmal, das der Bericht kennt; `values`: je Zeile ein Wert, daraus die Anzahl. Wie bei den Listen entfällt eine
 // Gruppe mit nur einem Wert (sie ließe alles stehen oder nichts), Gewähltes bleibt stehen.
-export function filterGroups(scope: ReportScope, values: Partial<Record<ValueDim, readonly string[]>>, filter: ReportFilter): FilterGroup[] {
+// `also`: Werte, die zur Wahl stehen, ohne gezählt zu werden
+export function filterGroups(scope: ReportScope, values: Partial<Record<ValueDim, readonly string[]>>, filter: ReportFilter, also: typeof values = {}): FilterGroup[] {
   return scope.dims.flatMap((dim): FilterGroup[] => {
     if (dim === 'area') return []
     const chosen = valuesOf(filter, dim)
     const counts = new Map<string, number>()
     for (const v of values[dim] ?? []) counts.set(v, (counts.get(v) ?? 0) + 1)
-    for (const v of chosen) if (!counts.has(v)) counts.set(v, 0)
+    for (const v of [...(also[dim] ?? []), ...chosen]) if (!counts.has(v)) counts.set(v, 0)
     const order = (v: string): number => (dim === 'usage' ? UNIT_KINDS.indexOf(v as UnitKind) : dim === 'alloc' ? (v === 'yes' ? 0 : 1) : Math.max(0, FIXED_ORDER.indexOf(v)))
     const chips = [...counts].flatMap(([v, count]) => { const label = DIMENSIONS[dim].label(v); return label === null ? [] : [{ id: `${dim}:${v}`, label, count, pressed: chosen.includes(v), at: order(v) }] })
       .sort((a, b) => a.at - b.at || compareLabel(a.label, b.label)).map(({ at: _at, ...c }) => c)

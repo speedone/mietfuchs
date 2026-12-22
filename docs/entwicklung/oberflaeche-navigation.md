@@ -132,10 +132,10 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   Offene Posten ([openItemsView.ts](../../client/src/openItemsView.ts)) und Mieteinnahmen
   ([rentIncomeView.ts](../../client/src/rentIncomeView.ts)) lesen `ledgerTableRows` wie das Mietkonto. Offene Posten: Die Miete zerlegt
   `RentStatement.open` (je Mieter im Rückstand ein Abruf), denn die Monate des Mietkontos kennen nur das laufende Jahr; die Summe bleibt
-  der Rückstand. Eine Ratenvereinbarung ist kein eigener Posten, sie teilt ihren nur in Überfälliges und den Rest (`slices`, `restOf`).
-  Guthaben stehen in einer eigenen Tabelle und mindern nichts (§ 388 BGB). Mieteinnahmen: ohne Wahl nur das Jahr der Seitenleiste
+  der Rückstand. Eine Ratenvereinbarung ist kein eigener Posten, je offener Rate steht eine Zeile mit ihrem Tag (`rateSlices`).
+  Guthaben stehen in einer eigenen Tabelle und mindern nichts (§ 388 BGB). Kennt Mietfuchs die Mieten eines Objekts nicht (`RentState`), steht ein Strich. Mieteinnahmen: ohne Wahl nur das Jahr der Seitenleiste
   (`oneYear`), jedes weitere lädt sein Mietkonto nach. Über Jahre addiert werden Vereinbartes und Gezahltes, nie der Rückstand, denn er
-  enthält die Jahre davor. `monthFacts` ist die einzige Stelle, die einen
+  enthält die Jahre davor. Die Monate zählen bis zum 31.12. ihres Jahres, der Unterschied zum Gezahlten des Jahres steht als `otherCents` in einer eigenen Zeile. `monthFacts` ist die einzige Stelle, die einen
   Monat in Worte fasst; `isElsewhereMonth` (ledgerView.ts) trennt „nicht erfasst“ von „in einem anderen Programm“,
   `isAfterTransfer` die Monate nach einem Verkauf (Satz je Objekt: `rentTransferNote`). Ohne `withMonths` nur die Summen je Mieter. Kautionen
   ([depositsReportView.ts](../../client/src/depositsReportView.ts)) teilt Zeilen, `depositTotals` und `depositTotalsText` mit dem Reiter.
@@ -144,7 +144,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   Funktionen (`sumAt`, `propertyTable`, `vacantUnits`, `sumYears`, `addSurplus`), nie mit einer eigenen Rechnung. Die Spalten zählen
   verschieden (Tag, Abrechnungsjahr, Kalenderjahr) und sagen es im Kopf (`counts: 'each'`). Erst ab zwei nicht archivierten Objekten
   (`ReportFit` `'hide'`), ohne Wahl gelten alle (`compares`). Jede Spalte lädt für sich; `cost-per-area` zuletzt, weil es am längsten
-  rechnet. `onOpenReport` öffnet den Bericht hinter einer Spalte mit denselben Objekten und demselben Jahr.
+  rechnet. `onOpenReport` öffnet den Bericht hinter einer Spalte mit denselben Objekten und demselben Jahr und leert den übrigen Filter.
 - **Betriebskosten je m² im Verlauf** (#1101, `costPerM2`, [CostPerAreaReport.tsx](../../client/src/components/CostPerAreaReport.tsx),
   Logik in [costPerAreaView.ts](../../client/src/costPerAreaView.ts)): lädt `GET /api/cost-per-area` je Objekt. Diagramm der
   Betriebskosten je m² (nur Zeiträume mit Fläche), Tabelle je Zeitraum mit der Veränderung als zweiter Zeile (als eigene Spalten

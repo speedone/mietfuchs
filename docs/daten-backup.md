@@ -406,20 +406,26 @@ davor. Die Datei heißt `nachzahlungen-und-guthaben-<Objekt, Alle-Objekte oder 3
 Je Posten eine Zeile, danach je Guthaben eine. Die Spalten (bei mehreren Objekten `Objekt` davor):
 `Mieter;Wohnung;Ausgezogen am;Art;Wofür;Fällig am;Alter;Offen (EUR);Guthaben des Mieters (EUR);Hinweis`.
 
-`Art` ist `Miete`, `Nachzahlung aus Abrechnung`, `Sonstige Forderung` oder `Mietrückstand aus einem anderen Programm`. Ein Posten in Raten
-hat bis zu zwei Zeilen, den überfälligen Teil und den Rest; zusammen ergeben sie ihn. `Fällig am` ist leer, wenn die Abrechnung nicht als
+`Art` ist `Miete`, `Abrechnung`, `Sonstige Forderung` oder `Mietrückstand aus einem anderen Programm`. Ein Posten in Raten
+hat je offener Rate eine Zeile mit ihrem Tag; zusammen ergeben sie ihn. `Fällig am` ist leer, wenn die Abrechnung nicht als
 versandt eingetragen ist. Ein Guthaben steht nur in seiner eigenen Spalte und ist mit nichts verrechnet. Die Datei heißt
 `offene-posten-<Objekt, Alle-Objekte oder 3-Objekte>-<Tag>.csv`.
+
+Ohne „Einzelne Posten zeigen“ (Vorgabe ab fünf Objekten) hat die Datei je Mieter eine Zeile:
+`Mieter;Wohnung;Ausgezogen am;Bis 30 Tage (EUR);31 bis 90 Tage (EUR);Über 90 Tage (EUR);Fällig zusammen (EUR);Noch nicht fällig (EUR);Guthaben des Mieters (EUR)`.
+`Fällig zusammen` ist leer, wo Mietfuchs die Mieten nicht kennt.
 
 ### Mieteinnahmen als CSV (Seite „Berichte“, „Mieteinnahmen“, „Als CSV exportieren“)
 
 Je Mieter und Monat eine Zeile, „Gruppieren nach“ ändert sie nicht. Die Spalten (bei mehreren Objekten `Objekt` davor):
-`Mieter;Wohnung;Monat;Vereinbart (EUR);Gezahlt (EUR);Offen (EUR);Stand`.
+`Mieter;Wohnung;Monat;Vereinbart (EUR);Gezahlt bis heute (EUR);Offen heute (EUR);Stand`.
 
-`Gezahlt` ist, was für den Monat zählt, auch wenn es früher oder später einging. Ein nicht geführter Monat hat leere Beträge und den Grund
+In einem vergangenen Jahr und über mehrere Jahre heißen die beiden Spalten `Gezahlt bis Jahresende (EUR)` und `Offen am Jahresende (EUR)`:
+Sie nennen den Stand am 31.12. des Jahres, im laufenden den von heute. `Gezahlt` ist, was für den Monat zählt und bis dahin einging. Kam
+Geld für Monate eines anderen Jahres oder war es schon vorher da, steht der Unterschied in einer eigenen Zeile (`2026 für andere Jahre`
+in der Spalte `Monat`); so ergibt die Spalte je Jahr, was in ihm einging. Ein nicht geführter Monat hat leere Beträge und den Grund
 in `Stand`. `Offen` ist nur der Rückstand; Gestundetes und was nur noch über die Abrechnung geht, nennt `Stand`. Offenes aus der Zeit vor
-dem ersten Jahr hat eine eigene Zeile (`vor 2026` in der Spalte `Monat`). Über mehrere Jahre heißt die Spalte `Offen am Jahresende (EUR)`:
-Sie nennt den Stand am 31.12. des Jahres, im laufenden den von heute. Die Datei heißt
+dem ersten Jahr hat eine eigene Zeile (`vor 2026` in der Spalte `Monat`). Die Datei heißt
 `mieteinnahmen-je-monat-<Objekt, Alle-Objekte oder 3-Objekte>-<Jahr oder 2024-2026>.csv`.
 
 Ohne „Monate zeigen“ (Vorgabe ab fünf Objekten und über mehrere Jahre) hat die Datei je Mieter und Jahr eine Zeile und heißt

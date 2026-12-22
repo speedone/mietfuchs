@@ -87,3 +87,12 @@ test('der Weg zum Bericht nimmt Objekte und Jahr mit', async () => {
   expect(await screen.findByRole('region', { name: 'Leerstand und Mietausfall' })).toBeTruthy()
   await waitFor(() => expect(storedFilter()).toMatchObject({ properties: { kind: 'all' }, time: { kind: 'year', year: LAST } }))
 })
+
+test('ein alter Filter bleibt beim Sprung nicht stehen, sonst zeigte der Bericht eine andere Zahl als der Vergleich', async () => {
+  sessionStorage.setItem('mietfuchs.berichte.filter', JSON.stringify({ v: 1, properties: { kind: 'all' }, time: { kind: 'default' }, filters: ['usage:gewerbe'], ranges: { area: { from: 20, to: null } }, groups: { vacancy: 'none' } }))
+  release?.()
+  const report = await open()
+  fireEvent.click(await within(report).findByRole('button', { name: 'Leerstand und Mietausfall' }))
+  await waitFor(() => expect(storedFilter()).toMatchObject({ properties: { kind: 'all' }, time: { kind: 'year', year: LAST }, filters: [] }))
+  expect(storedFilter()).not.toHaveProperty('ranges.area')
+})

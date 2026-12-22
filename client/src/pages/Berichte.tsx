@@ -99,11 +99,13 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
     back.current = open
     setOpen(null)
   }
-  // Aus dem Vergleich in den Bericht hinter einer Spalte: mit denselben Objekten und demselben Jahr, sonst stünde dort eine andere Zahl
+  // Aus dem Vergleich in den Bericht hinter einer Spalte: mit denselben Objekten und demselben Jahr und ohne einen alten Filter, den der
+  // Vergleich nicht kennt; sonst stünde dort eine andere Zahl
   const openReport = (view: ReportViewId, year?: number) => {
     const { filter, setFilter } = shared
-    const everything = open !== null && REPORT_SOURCES[open].compares === true && filter.properties.kind === 'current'
-    setFilter({ ...filter, ...(everything ? { properties: { kind: 'all' as const } } : {}), ...(year !== undefined ? { time: { kind: 'year' as const, year } } : {}) })
+    const compares = open !== null && REPORT_SOURCES[open].compares === true
+    const everything = compares && filter.properties.kind === 'current'
+    setFilter({ ...(compares ? { ...resetReportFilter(filter), properties: filter.properties } : filter), ...(everything ? { properties: { kind: 'all' as const } } : {}), ...(year !== undefined ? { time: { kind: 'year' as const, year } } : {}) })
     setOpen(view)
   }
   const sections = reportSections(stock)

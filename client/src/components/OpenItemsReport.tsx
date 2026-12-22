@@ -12,6 +12,8 @@ import { areaRanges, effectiveText, EMPTY_REPORT_FILTER, filterGroups } from '..
 import { useReportSelection } from '../reportFilterState'
 import { exportedText, reportFacts, reportFilename } from '../reportOutput'
 import type { ReportViewProps } from '../reportViews'
+import { useStoredChoice } from '../storedChoice'
+import { TOOLS_FROM } from '../tableView'
 import type { InstallmentPlanView, PaymentListItem, RentLedger, RentStatementView, SettlementClaims, Tenancy, TenantClaims, Unit } from '../types'
 import { tenancyFactsOf } from '../unitFacts'
 import { useReportParts, useWhenFresh } from '../useReportParts'
@@ -44,14 +46,17 @@ export default function OpenItemsReport({ onClose, onNavigate, settings }: Repor
     const property = chosen.find((c) => c.id === p.id)
     return { id: p.id, name: p.name, ...p.data, deadlineDays: property?.paymentDeadlineDays ?? settings?.paymentDeadlineDays ?? null, archivedOn: property?.archivedOn ?? null, ownedFrom: property?.ownershipTransferOn ?? null, rentElsewhere: property?.rentElsewhereFrom !== undefined }
   }), [loaded, chosen, settings])
-  const view = useMemo(() => openItemsView(parts, applied, grouping, several, today), [parts, applied, grouping, several, today])
+  // Ab fünf Objekten zuerst die Kurzfassung: 26 Objekte wären mit jedem Posten 37 Seiten. Wer selbst wählt, behält seine Wahl
+  const [wanted, choose] = useStoredChoice('mietfuchs.berichte.posten')
+  const withItems = wanted ?? chosen.length < FOLD_FROM
+  const view = useMemo(() => openItemsView(parts, applied, grouping, several, today, withItems), [parts, applied, grouping, several, today, withItems])
   const all = useMemo(() => openItemsView(parts, EMPTY_REPORT_FILTER, 'none', several, today), [parts, several, today])
   const people = new Map([...all.items, ...all.credits].map((r) => [`${r.propertyId}:${r.tenancyId}`, r]))
   const facts = [...people.values()].flatMap((r) => parts.find((p) => p.id === r.propertyId)?.units.get(r.tenancyId) ?? [])
-  const groups = filterGroups(scope, { item: [...all.items, ...all.credits].map((i) => i.kind), age: all.items.map((i) => i.age), usage: facts.map((f) => f.kind) }, filter)
+  const groups = filterGroups(scope, { item: all.items.map((i) => i.kind), age: all.items.map((i) => i.age), usage: facts.map((f) => f.kind) }, filter, { item: all.credits.map((c) => c.kind) })
   const csv = () => {
     saveBlob(new Blob([openItemsCsv(view)], { type: 'text/csv;charset=utf-8' }), reportFilename('offene-posten', today, sel, failed))
-    toast(exportedText(OPEN_ITEMS_TITLE, sel, failed))
+    toast(`${exportedText(OPEN_ITEMS_TITLE, sel, failed)}${withItems ? '' : ' Nur Summen je Mieter, ohne einzelne Posten.'}`)
   }
   const print = () => openItemsPrint(view, reportFacts(sel, failed, [{ label: 'Stand', value: `heute, ${fmtDate(today)}` }]))
   // Der Rückstand zählt bis heute; das Mietkonto steht deshalb danach im laufenden Jahr
@@ -61,6 +66,12 @@ export default function OpenItemsReport({ onClose, onNavigate, settings }: Repor
   return (
     <ReportFrame title={OPEN_ITEMS_TITLE} subtitle="Was Mieter heute schulden, mit Fälligkeit und Alter." onClose={onClose}>
       <ReportBar sel={sel} groups={groups} ranges={areaRanges(scope, facts.map((f) => f.areaM2), filter)} rows={all.items.length + all.credits.length} print={view.empty ? null : print} csv={view.empty ? null : csv} wait={fresh ? null : WAIT_TEXT} />
+      {(several || all.items.length + all.credits.length >= TOOLS_FROM || wanted !== null) && (
+        <label className="checkline">
+          <input type="checkbox" checked={withItems} onChange={(e) => choose(e.target.checked)} />
+          <span>Einzelne Posten zeigen (sonst nur Summen je Mieter, auch beim Drucken und in der CSV-Datei)</span>
+        </label>
+      )}
       <p className="muted fine">{OPEN_ITEMS_NOTE}</p>
       <LoadGate state={state} retry={retryFrom(retry)} what={`die Mietkonten${progress ? ` (${progress})` : ''}`}>
         <div className="stack">

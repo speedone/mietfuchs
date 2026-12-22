@@ -13,6 +13,8 @@ export type ReportTable = {
   foot: readonly ReportCell[] | null
 }
 export const NO_AMOUNT = '-'
+// Hinweise einer Zeile in einer Zelle der Datei: nach einem ganzen Satz kein Komma
+export const hintText = (lines: readonly string[]): string => lines.filter((l) => l !== '').reduce((a, l) => (a === '' ? l : a.endsWith('.') ? `${a} ${l}` : `${a}, ${l}`), '')
 // Ohne Wert ein Strich, nie 0,00 €
 export const amount = (cents: number | null): string => (cents === null ? NO_AMOUNT : fmtEuro(cents))
 

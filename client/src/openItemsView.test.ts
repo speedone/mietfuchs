@@ -31,9 +31,9 @@ const plan = (id: string, patch: Partial<InstallmentPlanView> = {}): Installment
 } as unknown as InstallmentPlanView)
 const part = (id: string, l: RentLedger, patch: Partial<OpenItemsPart> = {}): OpenItemsPart => ({
   id, name: `Haus ${id}`, ledger: l, openMonths: new Map(), claims: { claims: [], stale: [] }, settlements: [], plans: [], rentRecorded: true, deadlineDays: null, archivedOn: null, ownedFrom: null, rentElsewhere: false,
-  tenancies: l.rows.map((r) => ({ id: r.tenancyId, end: null })), units: new Map(l.rows.map((r) => [r.tenancyId, { kind: 'wohnung' as const, areaM2: 50 }])), ...patch,
+  tenancies: l.rows.map((r) => ({ id: r.tenancyId, start: '2020-01-01', end: null })), units: new Map(l.rows.map((r) => [r.tenancyId, { kind: 'wohnung' as const, areaM2: 50 }])), ...patch,
 })
-const view = (parts: OpenItemsPart[], filters: string[] = [], grouping: GroupingId = parts.length > 1 ? 'property' : 'none') => plain(openItemsView(parts, { ...EMPTY_REPORT_FILTER, filters }, grouping, parts.length > 1, TODAY))
+const view = (parts: OpenItemsPart[], filters: string[] = [], grouping: GroupingId = parts.length > 1 ? 'property' : 'none', today = TODAY, withItems = true) => plain(openItemsView(parts, { ...EMPTY_REPORT_FILTER, filters }, grouping, parts.length > 1, today, withItems))
 const cells = (t: { rows: readonly { cells: readonly (readonly string[])[] }[] } | null | undefined) => t?.rows.map((r) => r.cells.map((c) => c[0]))
 
 const LATE = row('a', { arrearsCents: 250000 })
@@ -66,17 +66,83 @@ test('fehlen die Monate, verschwindet der Rückstand nicht', () => {
 test('Raten sind kein eigener Posten: überfälliger Teil und Rest ergeben Miete, Nachzahlung und Forderung genau einmal', () => {
   const v = view([part('A', ledger([row('a', { arrearsCents: 20000 }), row('b'), row('c')]), {
     openMonths: new Map([['a', [{ month: '2026-08', dueOn: '2026-08-05', openCents: 20000 }]]]),
-    plans: [plan('a', { months: [{ month: '2026-08', cents: 60000 }] } as unknown as Partial<InstallmentPlanView>), plan('b', { subject: 'settlement' } as Partial<InstallmentPlanView>), plan('c', { subject: 'claim', overdueCents: 0 } as Partial<InstallmentPlanView>)],
+    plans: [plan('a', { months: [{ month: '2026-08', cents: 60000 }] } as unknown as Partial<InstallmentPlanView>), plan('b', { subject: 'settlement' } as Partial<InstallmentPlanView>), plan('c', { subject: 'claim', overdueCents: 0, rates: [{ dueOn: '2027-01-01', cents: 40000, paidCents: 0, state: 'open' }, { dueOn: '2027-02-01', cents: 20000, paidCents: 0, state: 'open' }] } as Partial<InstallmentPlanView>)],
     settlements: [settlement('b', { openCents: 60000, dueCents: 60000, installmentPlanId: 'p-b', installmentOverdueCents: 20000 })],
     claims: { claims: [claim('c', { openCents: 60000, amountCents: 60000, installmentPlanId: 'p-c', installmentOverdueCents: 0 })], stale: [] },
   })])
   const of = (id: string) => v.items.filter((i) => i.tenancyId === id).map((i) => [i.kind, i.dueOn, i.age, i.openCents])
-  expect(of('a')).toEqual([['rent', '2026-12-01', 'd30', 20000], ['rent', '2027-01-01', 'notDue', 40000]])
-  expect(of('b')).toEqual([['settlement', '2026-12-01', 'd30', 20000], ['settlement', '2027-01-01', 'notDue', 40000]])
-  expect(of('c')).toEqual([['claim', '2027-01-01', 'notDue', 60000]])
+  const ahead = (kind: string) => [[kind, '2027-01-01', 'notDue', 20000], [kind, '2027-02-01', 'notDue', 20000]]
+  expect(of('a')).toEqual([['rent', '2026-12-01', 'd30', 20000], ...ahead('rent')])
+  expect(of('b')).toEqual([['settlement', '2026-12-01', 'd30', 20000], ...ahead('settlement')])
+  expect(of('c')).toEqual([['claim', '2027-01-01', 'notDue', 40000], ['claim', '2027-02-01', 'notDue', 20000]])
   expect(v.items.reduce((a, i) => a + i.openCents, 0)).toBe(180000)
   expect(v.total).toBe('Fällig und offen: 400,00 € bei 2 Mietern.')
   expect(v.beside).toBe('Noch nicht fällig: 1.400,00 €.')
+})
+
+// Durchsicht #1146, M1: Jede Rate hat ihren eigenen Tag, gleich ob sie auf Miete, eine Nachzahlung oder eine Forderung geht
+const SUBJECTS = ['arrears', 'settlement', 'claim'] as const
+type Rate = { dueOn: string; cents: number; paidCents: number }
+// `outside`: was über die Vereinbarung hinaus offen ist
+const inRates = (subject: (typeof SUBJECTS)[number], rates: readonly Rate[], today: string, outside = 0): OpenItemsPart => {
+  const rest = rates.reduce((a, r) => a + r.cents - r.paidCents, 0)
+  const views = rates.map((r) => ({ ...r, state: r.paidCents === r.cents ? 'paid' : r.dueOn < today ? 'overdue' : r.paidCents > 0 ? 'partial' : 'open' }))
+  const overdue = views.filter((r) => r.state === 'overdue').reduce((a, r) => a + r.cents - r.paidCents, 0)
+  const p = plan('a', { subject, rates: views, totalCents: rates.reduce((a, r) => a + r.cents, 0), openCents: rest, overdueCents: overdue, months: [{ month: '2026-05', cents: rest }], openMonths: [{ month: '2026-05', cents: rest }] } as Partial<InstallmentPlanView>)
+  const linked = { openCents: rest + outside, installmentPlanId: 'p-a', installmentOverdueCents: overdue + outside }
+  const due = overdue + outside
+  return part('A', ledger([row('a', subject === 'arrears' ? { arrearsCents: due } : {})]), {
+    plans: [p], openMonths: new Map(subject === 'arrears' && due > 0 ? [['a', [{ month: '2026-05', dueOn: '2026-05-06', openCents: due }]]] : []),
+    settlements: subject === 'settlement' ? [settlement('a', linked)] : [], claims: { claims: subject === 'claim' ? [claim('a', linked)] : [], stale: [] },
+  })
+}
+const days = (v: ReturnType<typeof view>) => v.items.map((i) => [i.dueOn, i.age, i.openCents])
+
+test('zwei überfällige Raten: jede mit ihrem Tag und Alter, eine Teilzahlung mindert nur ihre Rate', () => {
+  const rates = [{ dueOn: '2026-11-01', cents: 60000, paidCents: 40000 }, { dueOn: '2026-12-01', cents: 60000, paidCents: 0 }, { dueOn: '2027-01-01', cents: 60000, paidCents: 0 }]
+  for (const subject of SUBJECTS) {
+    const v = view([inRates(subject, rates, TODAY)])
+    expect(days(v), subject).toEqual([['2026-11-01', 'd90', 20000], ['2026-12-01', 'd30', 60000], ['2027-01-01', 'notDue', 60000]])
+    expect(v.items.map((i) => i.lines[0]), subject).toEqual(['Rate 1 von 3, zum Teil gezahlt', 'Rate 2 von 3, nicht gezahlt', 'Rate 3 von 3'])
+  }
+})
+
+test('am Tag einer Rate ist nur sie fällig, die weiteren nicht', () => {
+  const rates = [{ dueOn: '2026-12-01', cents: 60000, paidCents: 0 }, { dueOn: '2027-01-01', cents: 60000, paidCents: 0 }]
+  for (const subject of SUBJECTS) {
+    const v = view([inRates(subject, rates, '2026-12-01')], [], 'none', '2026-12-01')
+    expect(cells(v.blocks[0]?.items)?.map((r) => r.slice(2)), subject).toEqual([['01.12.2026', 'heute fällig', '600,00 €'], ['01.01.2027', 'noch nicht fällig', '600,00 €']])
+    expect(v.total).toBe('Fällig und offen: 600,00 € bei einem Mieter.')
+  }
+})
+
+test('was in keiner Rate steht, behält seinen eigenen Tag', () => {
+  const rates = [{ dueOn: '2027-01-01', cents: 60000, paidCents: 0 }]
+  const own = { arrears: '2026-05-06', settlement: '2026-10-31', claim: '2026-12-01' }
+  for (const subject of SUBJECTS) expect(view([inRates(subject, rates, TODAY, 5000)]).items.map((i) => [i.dueOn, i.openCents]), subject).toEqual([[own[subject], 5000], ['2027-01-01', 60000]])
+})
+
+test('Zufallsraten: die Zeilen ergeben den offenen Betrag, „Fällig“ die Raten bis heute', () => {
+  let seed = 7
+  const pick = (n: number): number => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n }
+  for (let run = 0; run < 300; run++) {
+    const first = pick(9)
+    let paid = pick(5) * 7001
+    const rates = Array.from({ length: 1 + pick(6) }, (_, i): Rate => {
+      const at = first + i
+      const cents = 10000 + pick(9) * 1111
+      const got = Math.min(cents, paid)
+      paid -= got
+      return { dueOn: `${2026 + Math.floor((7 + at) / 12)}-${String(((7 + at) % 12) + 1).padStart(2, '0')}-22`, cents, paidCents: got }
+    })
+    const outside = pick(3) * 500
+    for (const subject of SUBJECTS) {
+      const v = view([inRates(subject, rates, TODAY, outside)])
+      const sum = (list: { openCents: number }[]): number => list.reduce((a, i) => a + i.openCents, 0)
+      expect(sum(v.items)).toBe(rates.reduce((a, r) => a + r.cents - r.paidCents, outside))
+      expect(sum(v.items.filter((i) => i.age !== 'notDue'))).toBe(rates.filter((r) => r.dueOn <= TODAY).reduce((a, r) => a + r.cents - r.paidCents, outside))
+    }
+  }
 })
 
 test('Nachzahlung: fällig nach der Zahlungsfrist des Objekts, ohne Versand noch nicht; eine ersetzte Forderung zählt nicht', () => {
@@ -88,7 +154,7 @@ test('Nachzahlung: fällig nach der Zahlungsfrist des Objekts, ohne Versand noch
 
 test('Guthaben stehen getrennt und mindern nichts, auch beim selben Mieter', () => {
   const v = view([part('A', ledger([row('a', { closingBalanceCents: 7000 }), row('z', { closingBalanceCents: 9000 })]), {
-    tenancies: [{ id: 'a', end: null }, { id: 'z', end: '2026-06-30' }],
+    tenancies: [{ id: 'a', start: '2020-01-01', end: null }, { id: 'z', start: '2020-01-01', end: '2026-06-30' }],
     settlements: [settlement('a', { openCents: -8000, dueCents: -8000 })], claims: { claims: [claim('a'), claim('a', { designation: 'x', openCents: -500, paidCents: 20500 })], stale: [] },
   })])
   expect(v.total).toBe('Fällig und offen: 200,00 € bei einem Mieter.')
@@ -157,6 +223,80 @@ test('archiviert und unbekannt: kein „nichts mehr offen“, wo Mietfuchs die M
   expect(cells(v.perProperty)?.map((r) => [r[0], r[4]])).toEqual([['Haus A', '2.800,00 €'], ['Haus B', '-']])
 })
 
+// Durchsicht #1145 Teil 2, M1, und #1146, M3: „nichts offen“ und 0,00 € nur, wo Mieten erfasst sind
+test('archiviert ohne erfasste Miete oder mit einem anderen Programm: genannt, auch einzeln und auf dem Blatt', () => {
+  const never = part('N', ledger([row('n', { paidYearCents: 0, rentTransfer: { from: '2026-01', whole: true } })]), { archivedOn: '2025-12-31', rentRecorded: false })
+  const away = part('W', ledger([row('w', { months: months(() => ({ status: 'notRecorded', paidCents: 0 })), paidYearCents: 0, rentElsewhere: { from: null, sollCents: 1200000 } })]), { archivedOn: '2026-06-30', rentElsewhere: true })
+  const done = part('F', ledger([row('f', { rentTransfer: { from: '2025-01', whole: true } })]), { archivedOn: '2025-01-01' })
+  const v = view([HOUSE, never, away, done])
+  const notes = v.notes.join(' ')
+  expect(notes).toContain('Keine Miete erfasst, ob etwas offen ist, weiß Mietfuchs nicht: Haus N.')
+  expect(notes).toContain('Ohne die Mieten von Haus W, die')
+  expect(notes).toContain('Archiviert und nichts mehr offen, deshalb nicht gezeigt: Haus F (01.01.2025).')
+  // „Was noch offen ist, steht weiter hier“ sagt es nur, wo Mietfuchs es weiß
+  expect(notes).not.toContain('steht weiter hier')
+  expect(notes).toContain('Verkauft oder übertragen: Haus N, Haus F.')
+  expect(cells(v.perProperty)?.map((r) => [r[0], r[4]])).toEqual([['Haus A', '2.800,00 €'], ['Haus N', '-'], ['Haus W', '-']])
+  expect(view([HOUSE, never], ['usage:lager']).notes.join(' ')).not.toContain('nichts mehr offen')
+  const single = view([never])
+  expect(single.total).toBe('Ob Miete offen ist, weiß Mietfuchs hier nicht.')
+  expect(single.notes).toContain('Keine Miete erfasst, ob etwas offen ist, weiß Mietfuchs nicht.')
+  expect(single.notes).toContain('Archiviert seit 31.12.2025.')
+  expect(plain(openItemsPrint(single, [])).notes).toContain('Keine Miete erfasst, ob etwas offen ist, weiß Mietfuchs nicht.')
+})
+
+test('nie eine Miete erfasst und kein Rückstand: weder „nichts offen“ noch 0,00 €, auch neben bekannten Objekten und unter einem Guthaben', () => {
+  const never = part('O', ledger([row('o', { months: months(() => ({ status: 'notDue', paidCents: 0 })), paidYearCents: 0 })]), { rentRecorded: false, settlements: [settlement('o', { openCents: -8000, dueCents: -8000 })] })
+  const v = view([never, part('B', ledger([row('b')]))])
+  expect(cells(v.perProperty)).toEqual([['Haus O', '-', '-', '-', '-', '-', '80,00 €'], ['Haus B', '-', '-', '-', '0,00 €', '-', '-']])
+  expect(v.perProperty?.rows[0]?.cells[0]).toContain('Mieten hier nicht bekannt')
+  expect(v.perProperty?.foot?.[0]).toContain('ohne die Mieten von 1 Objekt')
+  expect(v.total).toBe('Soweit Mietfuchs es weiß, hat kein Mieter etwas offen, das fällig ist.')
+  expect(v.blocks[0]?.sum).toBe('Miete nicht bekannt, Guthaben 80,00 €')
+  expect(JSON.stringify(openItemsPrint(v, []))).not.toContain('Fällig 0,00')
+  expect(view([never]).total).toBe('Ob Miete offen ist, weiß Mietfuchs hier nicht.')
+  // Nach Alter gefiltert weiß es Mietfuchs ebenso wenig
+  expect(view([never], ['age:older']).total).toBe('Ob Miete offen ist, weiß Mietfuchs hier nicht.')
+})
+
+test('ohne Mietverhältnis: das steht da, nicht „weiß Mietfuchs nicht“; ebenso, wenn der Filter keinen Mieter zeigt', () => {
+  const empty = part('Z', ledger([]), { rentRecorded: false })
+  expect(view([empty]).total).toBe('Dieses Objekt hat kein Mietverhältnis.')
+  expect(view([empty]).notes).toEqual([])
+  const v = view([HOUSE, empty])
+  expect(v.perProperty?.rows[1]?.cells.slice(0, 5)).toEqual([['Haus Z', 'kein Mietverhältnis'], ['-'], ['-'], ['-'], ['-']])
+  expect(v.perProperty?.foot?.[0]?.join(' ')).not.toContain('ohne die Mieten')
+  expect(view([part('Z', ledger([]), { tenancies: [{ id: 'x', start: '2027-02-01', end: null }] })]).total).toBe('In diesem Objekt hat noch kein Mietverhältnis begonnen.')
+  expect(view([HOUSE, part('B', ledger([row('b')]))], ['usage:lager']).perProperty?.rows[1]?.cells[0]).toEqual(['Haus B', 'kein Mieter in dieser Auswahl'])
+  // Wer vor Jahren auszog und nichts schuldet, schuldet nichts
+  expect(view([part('E', ledger([]), { tenancies: [{ id: 'x', start: '2015-01-01', end: '2019-12-31' }] })]).total).toBe('Kein Mieter hat etwas offen, das fällig ist.')
+})
+
+test('ohne einzelne Posten: je Mieter eine Zeile mit Guthaben, dieselben Summen, auch auf Blatt und in der Datei', () => {
+  const p = { ...HOUSE, settlements: [settlement('b', { openCents: -3000, dueCents: -3000 })] }
+  const v = view([p], [], 'none', TODAY, false)
+  expect(v.total).toBe(view([p]).total)
+  expect(v.blocks[0]).toMatchObject({ items: null, credits: null })
+  expect(cells(v.blocks[0]?.tenants)?.map((r) => [r[0], r[4], r[6]])).toEqual([['Mieter a', '2.500,00 €', '-'], ['Weg', '300,00 €', '-'], ['Mieter b', '0,00 €', '30,00 €']])
+  const sheet = plain(openItemsPrint(v, []))
+  expect(sheet.sections?.map((s) => s.title)).toEqual(['Nach Art und Alter', 'Je Mieter'])
+  expect(sheet.facts).toEqual([{ label: 'Umfang', value: 'nur Summen je Mieter, ohne einzelne Posten' }])
+  const lines = plain(openItemsCsv(v)).replace('\ufeff', '').trimEnd().split('\r\n')
+  expect(lines[0]).toBe('Mieter;Wohnung;Ausgezogen am;Bis 30 Tage (EUR);31 bis 90 Tage (EUR);Über 90 Tage (EUR);Fällig zusammen (EUR);Noch nicht fällig (EUR);Guthaben des Mieters (EUR)')
+  expect(lines).toHaveLength(4)
+  expect(lines[1]).toBe('Mieter a;W a;;1000,00;1000,00;500,00;2500,00;;')
+})
+
+test('Kleinigkeiten: Tausenderpunkt bei den Tagen, Ende der Zahlungsfrist, Alter ab dem Stand, Art „Abrechnung“, Hinweise ohne „., “', () => {
+  const v = view([part('A', ledger([row('a')]), { settlements: [settlement('a')], claims: { claims: [claim('a', { kind: 'arrears', label: 'Mietrückstand', date: '2023-11-06' })], stale: [] } })])
+  const rows = v.blocks[0]?.items?.rows.map((r) => r.cells) ?? []
+  expect(rows[0]?.[3]?.[0]).toBe('1.142 Tage')
+  expect(rows[0]?.[3]?.[1]).toBe('ab dem Tag des Stands, die Mieten können älter sein')
+  expect(rows[1]?.[2]).toEqual(['31.10.2026', 'Ende der Zahlungsfrist'])
+  expect(cells(v.perKind)?.map((r) => r[0])).toContain('Abrechnung')
+  expect(openItemsCsv(v)).not.toContain('., ')
+})
+
 test('viele Objekte: die Sätze bleiben kurz', () => {
   const v = view(Array.from({ length: 25 }, (_, i) => ({ ...HOUSE, id: String(i), name: `Haus ${i}`, archivedOn: '2026-05-01', ownedFrom: '2026-12-01', rentElsewhere: true, rentRecorded: false })))
   for (const n of v.notes) expect(n.length, n).toBeLessThan(480)
@@ -167,7 +307,7 @@ test('Datei: je Posten eine Zeile, Guthaben in eigener Spalte; das Blatt hat die
   const lines = plain(openItemsCsv(v)).replace('\ufeff', '').trimEnd().split('\r\n')
   expect(lines[0]).toBe('Mieter;Wohnung;Ausgezogen am;Art;Wofür;Fällig am;Alter;Offen (EUR);Guthaben des Mieters (EUR);Hinweis')
   expect(lines[1]).toMatch(/^Mieter a;W a;;Miete;Miete Dezember 2025;[^;]+;über 90 Tage fällig;500,00;;/)
-  expect(lines.at(-1)).toMatch(/^Mieter b;W b;;Nachzahlung aus Abrechnung;Abrechnung 2025;;;;30,00;/)
+  expect(lines.at(-1)).toMatch(/^Mieter b;W b;;Abrechnung;Abrechnung 2025;;;;30,00;/)
   expect(lines).toHaveLength(6)
   const sheet = plain(openItemsPrint(v, []))
   expect(sheet.sections?.find((s) => s.title === 'Offene Posten')?.groups[0]?.rows).toEqual(v.blocks[0]?.items?.rows.map((r) => r.cells.map((c) => c.join('\n'))))

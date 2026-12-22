@@ -6,12 +6,13 @@ import { perM2, type MaintenanceHistory } from '../../shared/maintenanceHistory.
 import type { RentHistoryReport } from '../../shared/rentHistory.ts'
 import { addSurplus, type SurplusProperty } from '../../shared/surplusYears.ts'
 import type { VacancyReport } from '../../shared/vacancy.ts'
-import { perM2Cents } from '../../shared/costPerArea.ts'
+import { perM2Cents, unitsWithoutAreaNote } from '../../shared/costPerArea.ts'
 import { fmtDate, fmtEuro } from './api'
 import { propertyTable, startYear, sumYears as sumCosts, type AreaPart } from './costPerAreaView'
 import { overallLabel } from './costsByUnitView'
 import { listCsv } from './listExport'
 import { sumYears as sumMaintenance } from './maintenanceHistoryView'
+import { ownershipSummary } from './ownershipNote'
 import type { PrintList } from './printList'
 import { averageCents, sumAt } from './rentHistoryView'
 import { NO_AMOUNT, printTable, reportTable, type ReportColumn, type ReportTable } from './reportList'
@@ -21,7 +22,7 @@ import { lostText, vacantUnits } from './vacancyReportView'
 import { NOT_ESTIMATED, windowText } from './vacancyView'
 
 export const COMPARISON_TITLE = 'Objektvergleich'
-export const COMPARISON_NOTE = 'Die Zahlen sind dieselben wie in den Berichten zu jeder Spalte. Die Kaltmiete gilt für einen Monat, alles andere für das ganze Jahr. Ein Strich heißt, dass es für dieses Jahr keine gibt; der Grund steht darunter. Ein Objekt mit hohen Kosten je m² ist nicht unbedingt teuer: Heizung, Aufzug oder Hausmeister machen viel aus.'
+export const COMPARISON_NOTE = 'Die Zahlen sind dieselben wie in den Berichten zu jeder Spalte. Die Kaltmiete gilt für einen Monat, alles andere für das ganze Jahr. Die Betriebskosten stehen ohne Heizkosten da. Ein Strich heißt, dass es für dieses Jahr keine gibt; der Grund steht darunter. Ein Objekt mit hohen Kosten je m² ist nicht unbedingt teuer: Aufzug oder Hausmeister machen viel aus.'
 
 // `ready` falsch: wird noch geladen. `failed`: Objekte, deren Antwort fehlt
 export type Source<T> = { ready: boolean; data: ReadonlyMap<string, T>; failed: ReadonlySet<string> }
@@ -36,7 +37,7 @@ export type ComparisonColumnId = keyof ComparisonSources
 // In dieser Reihenfolge; `view`: der Bericht hinter der Spalte
 export const COMPARISON_COLUMNS: readonly { id: ComparisonColumnId; label: string; view: ReportViewId }[] = [
   { id: 'rent', label: 'Kaltmiete je m² und Monat', view: 'rentHistory' },
-  { id: 'costs', label: 'Betriebskosten je m²', view: 'costPerM2' },
+  { id: 'costs', label: 'Betriebskosten je m², ohne Heizkosten', view: 'costPerM2' },
   { id: 'vacancy', label: 'Leerstand', view: 'vacancy' },
   { id: 'maintenance', label: 'Instandhaltung', view: 'maintenance' },
   { id: 'surplus', label: 'Überschuss', view: 'surplus' },
@@ -46,7 +47,7 @@ export type ComparisonProperty = { id: string; name: string; archivedOn: string 
 type Cell = { lines: string[]; values: (number | null)[]; reason: string }
 const VALUES: Record<ComparisonColumnId, number> = { rent: 1, costs: 2, vacancy: 3, maintenance: 2, surplus: 1 }
 export type ComparisonRow = ComparisonProperty & { cells: Record<ComparisonColumnId, Cell> }
-export type ComparisonView = { year: number; rentOn: string; rows: ComparisonRow[]; table: ReportTable; pending: string[]; empty: boolean }
+export type ComparisonView = { year: number; rentOn: string; rows: ComparisonRow[]; table: ReportTable; notes: string[]; pending: string[]; empty: boolean }
 
 const perM2Text = (cents: number): string => `${fmtEuro(cents)}/m²`
 const cell = (values: (number | null)[], lines: string[], reason = ''): Cell => ({ values, lines: [...lines, reason].filter((l) => l !== ''), reason })
@@ -79,14 +80,17 @@ export function comparisonView(properties: readonly ComparisonProperty[], source
     const lines = [...(costs.rows.find((r) => r.id === part.id)?.cells[at] ?? [])]
     if (!operating) return none('costs', 'keine Betriebskosten')
     if (own.length > 1) return { values: [null, null], lines, reason: 'mehrere Zeiträume in diesem Jahr' }
+    if (only.unitsWithoutArea.length > 0) lines.push(`ohne Fläche: ${only.unitsWithoutArea.join(', ')}`)
     const label = only.label === String(year) ? '' : `Zeitraum ${only.label}`
     return { values: only.problem !== undefined ? [null, null] : [perM2Cents(only.operatingCents, only.areaM2), only.operatingCents], lines: [...lines, label].filter((l) => l !== ''), reason: [...lines.slice(only.problem !== undefined ? 1 : 2), label].filter((l) => l !== '').join(', ') }
   }
+  const counted = areaParts.flatMap((part) => part.report.periods.filter((p) => startYear(p) === year && p.problem === undefined).map((p) => ({ part, p })))
+  const bare = counted.flatMap(({ part, p }) => p.unitsWithoutArea.map((u) => `${part.name} · ${u}`))
   const costFoot = (): Cell => {
     const sum = sums.find((s) => s.key === String(year))
     if (!sum || at < 0 || !operating) return none('costs', '')
     const value = perM2Cents(sum.operatingCents, sum.areaM2)
-    return { values: [value, sum.operatingCents], lines: [...(costs.foot[at] ?? [])], reason: '' }
+    return { values: [value, sum.operatingCents], lines: [...(costs.foot[at] ?? []), ...(value === null ? sum.sum?.why ?? [] : []), bare.length > 0 ? `bei ${bare.length} ${bare.length === 1 ? 'Einheit' : 'Einheiten'} fehlt die Fläche` : ''].filter((l) => l !== ''), reason: '' }
   }
   const vacancyCell = (reports: readonly VacancyReport[]): Cell => {
     const counted = reports.filter((r) => r.window !== null)
@@ -99,7 +103,7 @@ export function comparisonView(properties: readonly ComparisonProperty[], source
     const lost = units.reduce((a, u) => a + u.lostRentCents, 0)
     if (free === 0) return cell([0, 0, 0], ['kein Leerstand'])
     const text = lostText(units)
-    return cell([free, days, text === NOT_ESTIMATED ? null : lost], [`${free} von ${units.length} ${units.length === 1 ? 'Einheit' : 'Einheiten'}`, `zusammen ${days} ${days === 1 ? 'Tag' : 'Tage'}`, text === NOT_ESTIMATED ? 'entgangene Kaltmiete nicht geschätzt' : `entgangene Kaltmiete (Schätzung) ${text}`])
+    return cell([free, days, text === NOT_ESTIMATED ? null : lost], [`${free} von ${units.length} ${units.length === 1 ? 'Einheit' : 'Einheiten'}`, `zusammen ${days.toLocaleString('de-DE')} ${days === 1 ? 'Tag' : 'Tage'}`, text === NOT_ESTIMATED ? 'entgangene Kaltmiete nicht geschätzt' : `entgangene Kaltmiete (Schätzung) ${text}`])
   }
   const maintenanceCell = (h: MaintenanceHistory): Cell => {
     const y = h.years.find((x) => x.year === year)
@@ -116,7 +120,7 @@ export function comparisonView(properties: readonly ComparisonProperty[], source
     const cells = list.flatMap((p) => p.cells.filter((c) => c.year === year))
     const ok = cells.flatMap((c) => (c.ok ? [c.sums] : []))
     const [failed] = cells.flatMap((c) => (c.ok ? [] : [c.error]))
-    if (ok.length === 0) return none('surplus', list.length > 1 ? '' : failed !== undefined ? `nicht berechnet: ${failed}` : 'keine Einnahmen oder Werbungskosten')
+    if (ok.length === 0) return none('surplus', list.length > 1 ? '' : failed !== undefined ? `nicht berechnet: ${failed}` : 'keine Einnahmen oder Werbungskosten erfasst')
     const total = addSurplus(ok)
     return cell([total.surplusCents], [fmtEuro(total.surplusCents)], total.rentElsewhereCents ? 'ohne Mieten in einem anderen Programm' : '')
   }
@@ -144,8 +148,10 @@ export function comparisonView(properties: readonly ComparisonProperty[], source
     if (!source.ready) return { values: none(id, '').values, lines: ['wird geladen'], reason: '' }
     const c = id === 'rent' ? rentCell(own(sources.rent).map((x) => x.data), true) : id === 'costs' ? costFoot() : id === 'vacancy' ? vacancyCell(own(sources.vacancy).map((x) => x.data))
       : id === 'maintenance' ? maintenanceFoot(own(sources.maintenance).map((x) => ({ id: x.p.id, name: x.p.name, history: x.data }))) : surplusCell(own(sources.surplus).map((x) => x.data))
-    const without = rows.filter((r) => r.cells[id].values[0] === null).length
-    return c.values[0] === null || without === 0 ? c : { ...c, lines: [...c.lines, `ohne ${without} ${without === 1 ? 'Objekt' : 'Objekte'}`] }
+    // Bei den Betriebskosten zählt auch, wer einen Betrag, aber keinen je m² hat
+    const without = rows.filter((r) => (id === 'costs' ? !counted.some((x) => x.part.id === r.id) : r.cells[id].values[0] === null)).length
+    if (without === rows.length) return none(id, 'für kein Objekt eine Zahl')
+    return without === 0 ? c : { ...c, lines: [...c.lines, `ohne ${without} ${without === 1 ? 'Objekt' : 'Objekte'}`] }
   }
   const calendar = `Kalenderjahr ${year}${running ? ' bis heute' : ''}`
   const rentOn = running ? today : `${year}-01-01`
@@ -154,8 +160,15 @@ export function comparisonView(properties: readonly ComparisonProperty[], source
     { label: 'Objekt', lines: (r) => [r.name, r.archivedOn !== null ? `archiviert ${fmtDate(r.archivedOn)}` : '', r.ownedFrom !== null && r.ownedFrom > `${year}-01-01` ? `Ihr Eigentum ab ${fmtDate(r.ownedFrom)}` : ''] },
     ...COMPARISON_COLUMNS.map((c): ReportColumn<ComparisonRow> => ({ label: `${c.label}, ${heads[c.id]}`, num: true, wraps: true, lines: (r) => r.cells[c.id].lines })),
   ]
+  const bought = (what: 'Mieten' | 'Kosten', spans: (p: ComparisonProperty) => { from: string; to: string }[]): string[] =>
+    ownershipSummary(what, properties.map((p) => ({ name: p.name, ownedFrom: p.ownedFrom, spans: spans(p).map((s) => ({ ...s, label: '' })) })), true)
+  const notes = [
+    ...(bare.length > 0 && operating ? [unitsWithoutAreaNote(bare)] : []),
+    ...bought('Mieten', (p) => (rows.find((r) => r.id === p.id)?.cells.rent.values[0] == null ? [] : [{ from: rentOn, to: rentOn }])),
+    ...bought('Kosten', (p) => (operating ? counted.filter((x) => x.part.id === p.id).map((x) => ({ from: x.p.from, to: x.p.to })) : [])),
+  ]
   return {
-    year, rentOn, rows, empty: rows.length === 0, pending: COMPARISON_COLUMNS.filter((c) => !sources[c.id].ready).map((c) => c.label),
+    year, rentOn, rows, notes, empty: rows.length === 0, pending: COMPARISON_COLUMNS.filter((c) => !sources[c.id].ready).map((c) => c.label),
     table: reportTable(COMPARISON_TITLE, columns, rows, (r) => r.id, rows.length > 1 ? [[overallLabel(rows.length)], ...COMPARISON_COLUMNS.map((c) => footOf(c.id).lines)] : null),
   }
 }
@@ -184,5 +197,5 @@ export function comparisonCsv(v: Pick<ComparisonView, 'rows' | 'year' | 'rentOn'
 }
 
 export const comparisonPrint = (v: ComparisonView, facts: PrintList['facts']): PrintList => ({
-  title: `${COMPARISON_TITLE} ${v.year}`, facts, columns: [], rows: [], sections: [printTable(v.table, null)], notes: [COMPARISON_NOTE],
+  title: `${COMPARISON_TITLE} ${v.year}`, facts, columns: [], rows: [], intro: [COMPARISON_NOTE, ...v.notes], sections: [printTable(v.table, null)], notes: [],
 })

@@ -682,6 +682,8 @@ function Shell() {
   // Die globale Suche (#1060, components/SearchDialog.tsx, globalSearch.ts): Strg+K bzw. ⌘K und „/“ öffnen das Fenster,
   // solange kein Dialog offen ist; nicht, solange der Umzug angeboten ist (dann gibt es nichts zu finden).
   const [searchOpen, setSearchOpen] = useState(false)
+  // Hatte vor dem Öffnen mit der Taste nichts den Fokus, stünde er danach auf <body>
+  const closeSearch = () => { setSearchOpen(false); requestAnimationFrame(() => focusPageTitleIfLost()) }
   const [documentJump, setDocumentJump] = useState<string | null>(null)
   const documentJumpDone = useCallback(() => setDocumentJump(null), [])
   const setCalendarYear = useSetCalendarYear()
@@ -849,7 +851,7 @@ function Shell() {
         <WindowErrorBoundary open onClose={() => setSearchOpen(false)}>
         <SearchDialog open property={property ? { id: property.id, name: propertyName(property) } : null}
           multiProperty={properties.length > 1} hasHeatingPlant={hasHeatingPlant} periodLabelOf={periodLabelOf}
-          onClose={() => setSearchOpen(false)} onOpen={(item) => void openSearchHit(item)} />
+          onClose={closeSearch} onOpen={(item) => void openSearchHit(item)} />
         </WindowErrorBoundary>
       )}
       <main>

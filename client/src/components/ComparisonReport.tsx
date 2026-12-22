@@ -91,6 +91,7 @@ export default function ComparisonReport({ onClose, onOpenReport }: ReportViewPr
         {/* Steht immer da, sonst liest ein Bildschirmleser die Änderung nicht vor */}
         <p className="muted m-0" role="status">{view.empty || ready ? '' : `Wird noch geladen: ${view.pending.join(', ')}${started.current && costs.progress ? ` (${costs.progress})` : ''}.`}</p>
         {!view.empty && <ReportTable table={view.table} />}
+        {view.notes.length > 0 && <ul className="m-0">{view.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
         {!view.empty && (
           <div className="no-print">
             <h3 className="m-0">Mehr zu einer Spalte</h3>
