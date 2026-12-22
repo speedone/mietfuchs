@@ -624,6 +624,7 @@ const GUIDE_DATA = {
     ],
     result: [
       'Den Stand rechnet Mietfuchs aus den Buchungen: Eingänge und Erträge erhöhen ihn, Verrechnungen und Rückzahlungen mindern ihn. Ist weniger eingegangen als vereinbart, steht die Kaution als „teilweise erhalten“ da. Ohne Buchungen gilt weiter der Stand, den Sie am Mietverhältnis gewählt haben.',
+      'Solange die Kaution nicht ganz eingegangen ist, zeigt das Fenster unter „Raten der Kaution“ die drei gesetzlichen Raten mit Fälligkeit und Stand; „Eingang erfassen“ belegt die Buchung vor. Überfälliges und die nächste Rate stehen auch im Cockpit unter „Demnächst fällig“, jede offene Rate im Kalender. Haben Sie noch nichts gebucht, gilt das nur im ersten halben Jahr nach dem Einzug.',
       'Mehr verrechnen oder auszahlen, als bis zu dem Tag eingegangen ist, lässt sich nicht buchen. Vor einem Datum nach heute und vor einer Verrechnung über den offenen Mietrückstand hinaus fragt das Fenster nach.',
       'Eingang, Ertrag und Rückzahlung stehen weder im Mietkonto noch in der Steuerübersicht. Eine Verrechnung mit Mietrückstand oder Nachzahlung legt im Mietkonto eine Zahlung an diesem Tag an, die wie jede Zahlung zählt; ändern lässt sie sich nur an der Kaution. Was Sie für einen Schaden oder Sonstiges einbehalten, ist eine Einnahme aus Vermietung; die Steuerübersicht nennt es nur mit dem Betrag, eintragen tun Sie es selbst.',
       'Die Aufstellung zum Auszug nennt jede Buchung, den Einbehalt mit Grund und was auszuzahlen bleibt; der gedruckte Brief fragt dann nach dem Konto für die Auszahlung oder nennt die letzten vier Stellen der beim Mietverhältnis hinterlegten IBAN. Der Brief zeigt den Stand von heute und wird nicht gespeichert. Fehlt Ihr Name in den Einstellungen und am Objekt, weist das Fenster darauf hin, denn der Brief hat dann weder Absender noch Unterschrift. Darunter steht, nur für Sie und nicht im Druck, das Ergebnis der letzten Betriebskostenabrechnung, auch einer getrennten Heizkostenabrechnung, und welche Abrechnung noch aussteht.',
@@ -657,10 +658,10 @@ const GUIDE_DATA = {
   installments: {
     group: 'year',
     title: 'Ratenzahlung vereinbaren',
-    applies: 'Ein Mieter kann eine Nachzahlung aus einer Abrechnung oder offene Miete nicht auf einmal zahlen, und Sie vereinbaren mit ihm Raten.',
+    applies: 'Ein Mieter kann eine Nachzahlung aus einer Abrechnung, offene Miete oder eine sonstige Forderung (Schaden, Schlüssel) nicht auf einmal zahlen, und Sie vereinbaren mit ihm Raten.',
     steps: [
       { page: 'stammdaten', view: 'mietverhaeltnisse', text: 'Klicken Sie in der Liste der Mietverhältnisse beim Mieter auf „Mehr“ und dann auf „Ratenvereinbarung …“. Das Fenster zeigt die Vereinbarungen dieses Mietverhältnisses; mit „+ Ratenvereinbarung anlegen“ legen Sie eine neue an.' },
-      { page: 'stammdaten', view: 'mietverhaeltnisse', text: 'Wählen Sie unter „Worüber?“ die Nachzahlung aus einer Abrechnung oder den Mietrückstand. Bei der Nachzahlung ist der offene Rest als Betrag vorbelegt, beim Rückstand sind alle offenen Monate angehakt; nehmen Sie heraus, was nicht dazugehört.' },
+      { page: 'stammdaten', view: 'mietverhaeltnisse', text: 'Wählen Sie unter „Worüber?“ die Nachzahlung aus einer Abrechnung, den Mietrückstand oder eine sonstige Forderung. Bei der Nachzahlung und der Forderung wird der ganze offene Rest vereinbart (zahlt der Mieter einen Teil sofort, ist das die erste Rate), beim Rückstand sind alle offenen Monate angehakt; nehmen Sie heraus, was nicht dazugehört.' },
       { page: 'stammdaten', view: 'mietverhaeltnisse', text: 'Tragen Sie „Anzahl der Raten“ und „Erste Rate fällig am“ ein und klicken Sie auf „Raten vorschlagen“. Die Raten stehen danach einzeln da und lassen sich in Tag und Betrag ändern; ein Satz darunter sagt, ob sie den Betrag ergeben.' },
       { page: 'stammdaten', view: 'mietverhaeltnisse', text: 'Soll der Ausdruck eine Verfallklausel enthalten, haken Sie „Verfallklausel in den Ausdruck aufnehmen“ an; vorgewählt ist sie nie. Klicken Sie auf „Anlegen“.' },
       { page: 'stammdaten', view: 'mietverhaeltnisse', text: '„Vereinbarung drucken“ druckt die Ratenzahlungsvereinbarung mit Platz für Ihre Unterschrift und die des Mieters. Mit „✎ Bearbeiten“ ändern Sie Tag der Vereinbarung, Raten, Klausel und Notiz; dort steht auch „Löschen …“.' },
@@ -669,7 +670,9 @@ const GUIDE_DATA = {
     result: [
       'Bis zu ihrem Tag ist jede Rate gestundet. Im Mietkonto steht ein gestundeter Monat mit „gestundet (Ratenvereinbarung)“ und zählt nicht als Rückstand; eine Zahlung ohne Angabe tilgt zuerst die fällige Miete.',
       'Das Fenster nennt je Rate, ob sie bezahlt, teilweise bezahlt, offen oder überfällig ist. Eine Nachzahlung in Raten trägt in der Karte „Nachzahlungen und Guthaben aus Abrechnungen“ den überfälligen Betrag; ist keine Rate überfällig, gibt es keine Zahlungserinnerung.',
+      'Eine Forderung in Raten trägt in der Karte „Sonstige Forderungen“ den überfälligen Betrag; „Schreiben drucken …“ fordert nur ihn, und ohne überfällige Rate steht sie dort nicht zur Wahl. Eine Zahlung, die Sie an einer Rate erfassen, hat die Art „Forderung“.',
       'Mit Verfallklausel und überfälliger Rate nennt das Fenster den ganzen offenen Rest, den Sie nach der Klausel verlangen können. Mietfuchs rechnet trotzdem mit den einzelnen Raten weiter.',
+      'Jede Rate mit offenem Betrag steht ab 90 Tagen vor ihrem Tag im Cockpit unter „Demnächst fällig“, eine überfällige, bis sie bezahlt ist; „Ratenvereinbarung öffnen“ führt in das Fenster. Im Kalender steht sie an ihrem Tag, ohne Betrag.',
     ],
     example: 'Nachzahlung 350 € aus der Abrechnung 2026, drei Raten ab dem 01.02.2027. „Raten vorschlagen“ ergibt 116,66 €, 116,66 € und 116,68 €. Am 10.03.2027 ist nur die erste gezahlt: überfällig sind 116,66 €, offen insgesamt 233,34 €.',
     caveats: [
@@ -678,8 +681,7 @@ const GUIDE_DATA = {
       { text: 'Eine Verfallklausel darf nichts aufschlagen, eine Vertragsstrafe zugunsten des Vermieters ist unwirksam. Wer verspätete Raten ohne Widerspruch annimmt, kann sich womöglich nicht mehr auf die Klausel berufen.', norm: '§ 555 BGB' },
     ],
     gaps: [
-      { text: 'Die Raten stehen noch nicht in „Demnächst fällig“ und nicht im Kalender.' },
-      { text: 'Raten für die Kaution, Zinsen und eine Prüfung der Verjährung bietet Mietfuchs nicht an.' },
+      { text: 'Zinsen und eine Prüfung der Verjährung bietet Mietfuchs nicht an. Die Raten der Kaution brauchen keine Vereinbarung; sie stehen im Fenster „Kaution führen“. Den Tag der Verjährung einer Forderung nennt es auch mit Ratenvereinbarung ohne Hemmung und Neubeginn, also den frühesten.' },
     ],
     terms: ['installmentPlan', 'settlementClaim', 'paymentOrder'],
   },
@@ -1050,7 +1052,8 @@ const GUIDE_DATA = {
       { page: 'wartung', view: 'anstehend', text: 'Die Meldung steht nun oben in der Karte „Offene Meldungen“, die älteste zuerst, und im Cockpit unter „Demnächst fällig“. Haben Sie einen Handwerker beauftragt, setzen Sie unter „Bearbeiten“ den Stand auf „beauftragt“ und notieren ihn in der Beschreibung.' },
       { page: 'wartung', view: 'anstehend', text: 'Ist die Arbeit getan, wählen Sie im Menü „Mehr“ der Meldung „Erledigte Arbeit eintragen“. Das Fenster „Arbeit“ ist vorbelegt, „Meldung damit erledigt“ ist angehakt. Tragen Sie Tag und Ausführenden ein und klicken Sie auf „Anlegen“. Liegt eine Rechnung vor, klicken Sie stattdessen auf „Speichern und Kostenposition anlegen“.' },
       { page: 'wartung', view: 'anstehend', text: 'Eine Kleinigkeit ohne Rechnung, etwa einen übergebenen Schlüssel, tragen Sie mit „Heute erledigt“ im Menü „Mehr“ ein: Die Meldung gilt ab heute als erledigt.' },
-      { page: 'wartung', view: 'erledigt', text: 'Erledigte Meldungen stehen im Reiter „Erledigt & Schäden“ mit der Art „Meldung“, die Arbeit darüber (die neueste steht oben). Lehnen Sie ein Anliegen ab, setzen Sie den Stand dort unter „Bearbeiten“ auf „abgelehnt oder zurückgezogen“.' },
+      { page: 'wartung', view: 'erledigt', text: 'Erledigte Meldungen stehen im Reiter „Erledigt & Schäden“ mit der Art „Meldung“, die Arbeit darüber (die neueste steht oben). Lehnen Sie ein Anliegen ab, setzen Sie den Stand dort unter „Bearbeiten“ auf „abgelehnt oder zurückgezogen“. Mit „Liste drucken“ drucken Sie die Liste, wie sie gerade gefiltert ist.' },
+      { page: 'wartung', view: 'erledigt', text: 'Soll der Mieter die Kosten ersetzen, etwa für einen verlorenen Schlüssel, öffnen Sie die Meldung unter „Bearbeiten“ und klicken auf „Forderung anlegen“. Das Formular im Mietkonto ist mit Mieter, Grund und dem Betrag der Rechnung vorbelegt; prüfen Sie den Betrag, wählen Sie die Art und klicken Sie auf „Anlegen“. „Zurück zur Meldung“ führt wieder hierher.' },
     ],
     result: [
       'Im Reiter „Anstehend“ die Karte „Offene Meldungen“ mit Tag, Ort, Mieter und Stand; ohne offene Meldung fehlt sie.',
@@ -1060,7 +1063,8 @@ const GUIDE_DATA = {
     example: 'Am 02.11.2026 meldet die Mieterin, dass der Abfluss im Bad verstopft ist. Der Installateur kommt am 05.11.2026; Sie tragen seine Arbeit mit „Meldung damit erledigt“ ein. Ergebnis: Die Meldung steht auf erledigt am 05.11.2026, nach 3 Tagen.',
     caveats: [
       { text: 'Ist die Meldung ein Mangel, ist die Miete gemindert, solange er besteht; kommen Sie mit der Beseitigung in Verzug, darf der Mieter ihn selbst beheben lassen und die Kosten verlangen. Ein Wunsch wie ein Nachschlüssel ist kein Mangel.', norm: '§§ 536, 536a Abs. 2 BGB' },
-      { text: 'Verlangen Sie vom Mieter Ersatz oder zahlt eine Versicherung, führen Sie das Anliegen als Schaden: Unter „Art“ im Fenster der Meldung wählen Sie „Schaden“ und tragen dann die Ursache ein.' },
+      { text: 'Der Mieter schuldet Ersatz nur, wenn er den Schaden zu vertreten hat, nicht für Abnutzung durch vertragsgemäßen Gebrauch.', norm: '§ 280 Abs. 1, § 538 BGB' },
+      { text: 'Hat der Mieter etwas beschädigt oder zahlt eine Versicherung, führen Sie das Anliegen als Schaden: Unter „Art“ im Fenster der Meldung wählen Sie „Schaden“ und tragen dann die Ursache ein.' },
     ],
     gaps: [
       { text: 'Einen künftigen Termin mit dem Handwerker kennt die Meldung nicht; einen eigenen Termin legen Sie mit „+ Termin anlegen“ an.' },

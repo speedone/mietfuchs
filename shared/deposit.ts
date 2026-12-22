@@ -79,13 +79,18 @@ const atStart = (schedule: readonly { from: string; monthlyCents: number }[], st
   }
   return cents
 }
-export function depositLimit(tenancy: DepositLimitTenancy, at?: string): number | null {
+// Diese Monatsmiete, `null` wie oben; auch das Maß für § 569 Abs. 2a BGB (depositRates.ts, dieselbe Bemessung nach Satz 2).
+export function depositMonthlyRent(tenancy: DepositLimitTenancy): number | null {
   if ((tenancy.costModel === 'inclusive') !== (tenancy.heatingModel === 'inclusive')) return null
   const startMonth = tenancy.start.slice(0, 7)
   const rent = atStart(tenancy.baseRents, startMonth)
   if (rent === null || rent <= 0) return null
   const parking = tenancy.parking === 'separate' ? atStart(tenancy.parkingRents ?? [], startMonth) ?? 0 : 0
-  return valueAt(bgbDepositMaxMonths, at ?? tenancy.start) * (rent + parking)
+  return rent + parking
+}
+export function depositLimit(tenancy: DepositLimitTenancy, at?: string): number | null {
+  const rent = depositMonthlyRent(tenancy)
+  return rent === null ? null : valueAt(bgbDepositMaxMonths, at ?? tenancy.start) * rent
 }
 
 // Die Kautionen nach Auszug (#228, seit #190 in „Demnächst fällig“ im Cockpit, server/src/upcomingDeadlines.ts): Mietverhältnisse, deren Ende erreicht ist und bei denen laut den

@@ -37,7 +37,8 @@ import { paymentTableSpec } from '../paymentTable'
 import { useFocusTarget, useScrollToFocus, useSectionJump, type FocusProps, type JumpTarget } from '../focus'
 import EmptyState from '../components/EmptyState'
 import { ledgerStep } from '../emptyStock'
-import type { NoticeTab } from '../notices'
+import type { NavTarget } from '../nav'
+import type { ClaimOrigin, ClaimStart } from '../claimStart'
 import { MONTH_SHORT, parseMonthText } from '../monthText'
 import { NoticeBox } from '../components/Notice'
 import Card from '../components/Card'
@@ -50,6 +51,7 @@ import { fetchRatePayment, payableRate, type RateOrigin } from '../installmentPa
 import SettlementReminderDrawer from '../components/SettlementReminder'
 import RentLetterDrawer from '../components/RentLetterDrawer'
 import ClaimLetterDrawer from '../components/ClaimLetterDrawer'
+import { demandCents } from '../claimLetter'
 import { effectiveLandlord } from '../landlord'
 import { affectedText, createdText, emptyPlanText, MARK_PAID_EXPLAIN, markPaidBlocked as markPaidBlockedReason, markPaidRequest, markPaidStart, markPaidTenancyOptions, PAID_LATER_EXPLAIN, paidLaterLabel, unresolvedText, withPaidLater, type MarkPaidField, type MarkPaidValue } from '../markPaidForm'
 import { DEPOSIT_WAY } from '../../../shared/tenancyMenu.ts'
@@ -59,7 +61,7 @@ const MONTHS = MONTH_SHORT
 // `onNavigate`: der Weg in die Stammdaten aus dem Leerzustand (emptyStock.ts). Als Reiter „Zahlungen“ der Seite
 // Mietkonto (#991, Schritt 4) stellt der Seitenkopf nur seine Knöpfe in den Kopf der Seite (TabActions.tsx).
 export const PAYMENTS_SUBTITLE = 'Welche Monate sind bezahlt? Soll (Bruttomiete) gegen tatsächliche Eingänge - pro Mietverhältnis.'
-export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps & { onNavigate?: (tab: NoticeTab, focus?: JumpTarget) => void } = {}) {
+export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps & { onNavigate?: (tab: NavTarget, focus?: JumpTarget) => void } = {}) {
   // Das Mietkonto rechnet im Kalenderjahr (#208, Entwurf 3.11).
   const { calendarYear: year, calendar, label, period } = usePeriod()
   const { property } = useProperty()
@@ -79,7 +81,12 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   // Sonstige Forderungen gegen den Mieter (#1035, #900), aus der einen Stelle des Servers (tenantClaims.ts).
   const [otherClaims, setOtherClaims] = useState<TenantClaims | null>(null)
   // #900: „Forderung anlegen“/„Bearbeiten“ im Seitenfenster; `id` null heißt neu. Schäden des Objekts für die Auswahl.
-  const [claimEdit, setClaimEdit] = useState<{ id: string | null; form: TenantClaimForm } | null>(null)
+  const [claimEdit, setClaimEdit] = useState<{ id: string | null; form: TenantClaimForm; from?: ClaimStart } | null>(null)
+  // #1125: angelegt aus Meldung, Schaden oder Arbeit, mit dem Weg zurück dorthin
+  const [claimDone, setClaimDone] = useState<{ text: string; origin: ClaimOrigin } | null>(null)
+  const claimDoneRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (claimDone) claimDoneRef.current?.querySelector('button')?.focus() }, [claimDone])
+  useEffect(() => { if (claimEdit) setClaimDone(null) }, [claimEdit])
   const claimErrors = useFormError<TenantClaimField>()
   const [damages, setDamages] = useState<Damage[]>([])
   const [arrearsPlans, setArrearsPlans] = useState<InstallmentPlanView[]>([])
@@ -213,8 +220,11 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       claimErrors.show(errorText(e))
       return
     }
-    toast(claimSavedText(built.body, claimEdit.id === null))
+    const said = claimSavedText(built.body, claimEdit.id === null)
+    const from = claimEdit.from
     setClaimEdit(null)
+    if (from && onNavigate) setClaimDone({ text: said, origin: from.origin })
+    else toast(said)
     await load()
   }
   async function deleteClaim(id: string, label: string) {
@@ -478,6 +488,14 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     setNextRate(null)
     onFocusDone?.()
   }, [focus, fits, formErrors, onFocusDone])
+  // #1125: „Forderung anlegen“ aus Meldung, Schaden oder Arbeit, ebenso je Ziel einmal
+  useEffect(() => {
+    if (focus?.kind !== 'newClaim' || !fits || consumedJump.current === focus) return
+    consumedJump.current = focus
+    claimErrors.clear()
+    setClaimEdit({ id: null, form: focus.start.form, from: focus.start })
+    onFocusDone?.()
+  }, [focus, fits, claimErrors, onFocusDone])
   useEffect(() => { if (!form) { setFormNotice(null); setFormRate(null) } }, [form])
   const nextToday = localToday()
   const nextPlan = nextRate ? arrearsPlans.find((p) => p.id === nextRate.planId) : undefined
@@ -545,6 +563,12 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
           </>
         } />
       {error && <NoticeBox level="error" action={error} />}
+      {claimDone && (
+        <div ref={claimDoneRef} className="ok no-print flex flex-wrap items-center gap-2" role="status">
+          <span>{`✓ ${claimDone.text}`}</span>
+          <button type="button" className="btn small secondary" onClick={() => onNavigate?.('wartung', { kind: claimDone.origin.kind, id: claimDone.origin.id })}>{claimDone.origin.label}</button>
+        </div>
+      )}
       {offerNext && nextPlan && nextRate && (
         <NoticeBox level="info" title="Rate noch nicht ganz bezahlt"
           action={`Die Rate vom ${fmtDate(nextPlan.rates[nextRate.index]?.dueOn ?? '')} (${nextPlan.tenantName}, ${nextPlan.label}) ist noch offen.`}>
@@ -685,6 +709,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
             errors={claimErrors}
             actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(saveClaim)}>{claimEdit.id ? 'Speichern' : 'Anlegen'}</button>}
           >
+            {claimEdit.from && <div className="info">{claimEdit.from.notice}</div>}
             <div className="row">
               <Field label="Mietverhältnis" required {...claimErrors.field('tenancyId')}>
                 <select value={f.tenancyId} disabled={claimEdit.id !== null} onChange={(e) => set({ tenancyId: e.target.value })}>
@@ -1272,11 +1297,11 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                     return (
                       <tr key={`${c.tenancyId}|${c.designation}`}>
                         <td data-label="Mietverhältnis">{c.tenantName} <span className="muted">· {c.unitName}</span></td>
-                        <td data-label="Forderung">{c.label}{v.paid && <><br /><span className="muted">{v.paid}</span></>}{c.superseded && <><br /><span className="muted">{SUPERSEDED_TEXT}</span></>}<ClaimLimitationNote limitation={c.limitation} today={localToday()} /></td>
+                        <td data-label="Forderung">{c.label}{v.paid && <><br /><span className="muted">{v.paid}</span></>}{c.superseded && <><br /><span className="muted">{SUPERSEDED_TEXT}</span></>}{v.installment && <><br /><span className="muted">{v.installment}</span></>}<ClaimLimitationNote limitation={c.limitation} inRates={c.installmentPlanId !== undefined} today={localToday()} /></td>
                         <td className="num" data-label="Betrag">{v.amount}</td>
                         <td data-label="Stand"><span className={`badge${v.badge.tone === 'red' ? ' red' : v.badge.tone === 'green' ? ' green' : ''}`}>{v.badge.text}</span></td>
                         <td data-label={pay || c.claimId || c.openCents > 0 ? 'Aktionen' : undefined}>
-                          {c.openCents > 0 && !c.superseded && <><button type="button" className="btn small secondary" onClick={() => setClaimLetterFor({ tenancyId: c.tenancyId, designation: c.designation })}>Schreiben drucken …<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>{' '}</>}
+                          {demandCents(c) > 0 && !c.superseded && <><button type="button" className="btn small secondary" onClick={() => setClaimLetterFor({ tenancyId: c.tenancyId, designation: c.designation })}>Schreiben drucken …<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>{' '}</>}
                           {pay && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => { formErrors.clear(); setForm(pay) }}>{c.openCents < 0 ? 'Erstattung anlegen' : 'Zahlung anlegen'}<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>}
                           {c.claimId !== undefined && (() => {
                             const id = c.claimId

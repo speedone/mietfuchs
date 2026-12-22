@@ -4,6 +4,7 @@
 // Prozentsatz für den Einbehalt: Die Rechtsprechung dazu ist nicht gelesen (Entwurf, Abschnitt Recht).
 import { depositState } from '../../shared/deposit.ts'
 import { fmtEuro } from './api'
+import { demandCents } from './claimLetter'
 import { depositKindText, signedCents } from './depositForm'
 import type { DepositEntry, DepositStatementInfo, DepositStatementLast, Tenancy, TenantClaimView } from './types'
 
@@ -36,7 +37,7 @@ export function depositSettlement(
   entries: readonly DepositEntry[],
   info: DepositStatementInfo | undefined,
   today: string,
-  claims: readonly Pick<TenantClaimView, 'label' | 'openCents' | 'superseded'>[] = [],
+  claims: readonly (Pick<TenantClaimView, 'label' | 'openCents'> & Partial<Pick<TenantClaimView, 'superseded' | 'installmentPlanId' | 'installmentOverdueCents'>>)[] = [],
 ): DepositSettlement | null {
   if (tenancy.end === null || tenancy.end > today || entries.length === 0) return null
   const state = depositState(tenancy, entries)
@@ -49,7 +50,8 @@ export function depositSettlement(
   const hold = holdCents > 0 ? { cents: holdCents, note: tenancy.depositHoldNote ?? '' } : null
   const last = info?.last
   const open = claims.filter((c) => !c.superseded && c.openCents > 0)
-  const openCents = open.reduce((sum, c) => sum + c.openCents, 0)
+  // Nur der fällige Teil: Mit einer gestundeten Rate lässt sich nicht aufrechnen (§ 387 BGB, Durchsicht #1036, S2).
+  const openCents = open.reduce((sum, c) => sum + demandCents(c), 0)
   const over = claims.filter((c) => !c.superseded && c.openCents < 0)
   const creditCents = over.reduce((sum, c) => sum - c.openCents, 0)
   const beyondCents = openCents - creditCents - balanceCents
@@ -84,9 +86,9 @@ export function depositSettlement(
     lastStatement: last ? `Betriebskostenabrechnung ${last.label}: ${saldo(last)}` : null,
     lastHeatingStatement: info?.lastHeating ? `Heizkostenabrechnung ${info.lastHeating.label}: ${saldo(info.lastHeating)}` : null,
     pending: (info?.pending ?? []).map((label) => `Abrechnung für ${label} ist noch nicht abgeschlossen`),
-    claims: open.map((c) => `${c.label}: offen ${fmtEuro(c.openCents)}`),
+    claims: open.map((c) => `${c.label}: offen ${fmtEuro(c.openCents)}${demandCents(c) < c.openCents ? `, davon fällig ${fmtEuro(demandCents(c))} (Rest in Raten gestundet, noch nicht verrechenbar)` : ''}`),
     beyondDeposit: beyondCents > 0
-      ? `Die offenen Forderungen (${fmtEuro(openCents)})${creditCents > 0 ? ` abzüglich der zu viel gezahlten Beträge (${fmtEuro(creditCents)})` : ''} übersteigen, was von der Kaution bleibt (${fmtEuro(balanceCents)}). Verrechnen Sie, dann bleiben ${fmtEuro(beyondCents)} als Forderung gegen den Mieter offen.`
+      ? `Die ${open.some((c) => demandCents(c) < c.openCents) ? 'fälligen' : 'offenen'} Forderungen (${fmtEuro(openCents)})${creditCents > 0 ? ` abzüglich der zu viel gezahlten Beträge (${fmtEuro(creditCents)})` : ''} übersteigen, was von der Kaution bleibt (${fmtEuro(balanceCents)}). Verrechnen Sie, dann bleiben ${fmtEuro(beyondCents)} als Forderung gegen den Mieter offen.`
       : null,
     credits: over.map((c) => `${c.label}: zu viel gezahlt, zu erstatten ${fmtEuro(-c.openCents)}`),
     creditCents,

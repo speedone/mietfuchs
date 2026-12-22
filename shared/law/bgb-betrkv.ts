@@ -241,6 +241,40 @@ export const bgbDepositMaxMonths: LawParam<number, 'eventDate'> = {
   checkOnly: true,
 }
 
+// Eine Geldsumme darf der Mieter in drei gleichen monatlichen Teilzahlungen leisten; die erste ist zu Beginn des
+// Mietverhältnisses fällig, die weiteren mit den unmittelbar folgenden Mietzahlungen (§ 551 Abs. 2 BGB; #1036,
+// shared/depositRates.ts).
+export const bgbDepositRates: LawParam<number, 'eventDate'> = {
+  id: 'bgb.deposit-rates',
+  title: 'Zahl der Raten einer Geldkaution',
+  norm: '§ 551 Abs. 2 BGB',
+  timing: 'eventDate',
+  versions: [{
+    value: 3,
+    source: { rank: 'law', cite: '§ 551 Abs. 2 BGB', url: 'https://www.gesetze-im-internet.de/bgb/__551.html', retrieved: '2026-12-22', checked: 'checked' },
+    enacted: '§ 551 BGB',
+  }],
+  describe: (v) => `${v} gleiche monatliche Raten`,
+  checkOnly: true,
+}
+
+// Verzug mit der Sicherheit in Höhe von zwei Monatsmieten ohne Betriebskosten ist ein wichtiger Grund zur Kündigung
+// (§ 569 Abs. 2a BGB); nicht für ein vor dem 01.05.2013 entstandenes Mietverhältnis (Art. 229 § 29 Abs. 2 EGBGB).
+export const bgbDepositTerminationMonths: LawParam<number, 'eventDate'> = {
+  id: 'bgb.deposit-termination-months',
+  title: 'Rückstand der Mietkaution, ab dem eine Kündigung möglich ist, in Monatsmieten',
+  norm: '§ 569 Abs. 2a BGB',
+  timing: 'eventDate',
+  versions: [{
+    validFrom: '2013-05-01',
+    value: 2,
+    source: { rank: 'law', cite: '§ 569 Abs. 2a BGB, Art. 229 § 29 Abs. 2 EGBGB', url: 'https://www.gesetze-im-internet.de/bgb/__569.html', retrieved: '2026-12-22', checked: 'checked' },
+    enacted: '§ 569 Abs. 2a BGB; Übergang in Art. 229 § 29 Abs. 2 EGBGB',
+  }],
+  describe: (v) => `${v} Monatsmieten ohne Betriebskosten`,
+  checkOnly: true,
+}
+
 // ---------- Mieterhöhung (#191, Entwurf docs/superpowers/specs/2026-11-20-mieterhoehung-design.md) ----------
 // Wortlaut der §§ 557a, 557b, 558, 558b BGB am 20.11.2026 auf gesetze-im-internet.de gelesen. Gerechnet wird mit diesen
 // Werten ab PR 2 (server/src/rentIncrease.ts); `eventDate` heißt je nach Wert der Tag des Wirksamwerdens oder des Zugangs.

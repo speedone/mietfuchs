@@ -2,6 +2,7 @@
 // gewohnte Formular „Zahlung anlegen“ des Mietkontos, vorbelegt so, wie die Vereinbarung eine Zahlung heute erkennt:
 // - Nachzahlung (`settlement`): Art „Abrechnung“ mit Bestimmung auf die Abrechnung (`designatedSettlement` gleich
 //   `designation` der Vereinbarung), wie „Zahlung anlegen“ in der Zeile der Abrechnung (`claimPaymentForm`).
+// - Forderung (`claim`, #1036): Art „Forderung“ mit Bestimmung auf die Forderung (`designatedClaim`).
 // - Rückstand (`arrears`): Was eine Mietzahlung tilgt, entscheidet die Tilgung (rentAllocation.ts), und sie kennt mehr
 //   als die Monate der Vereinbarung (Vorauszahlungen im Saldo einer Abrechnung, offene Monate außerhalb). Deshalb rechnet
 //   hier nichts nach: Der Server schlägt je fälliger Rate die Zahlungen vor und prüft sie mit derselben Tilgung
@@ -47,6 +48,10 @@ export function ratePayment(plan: InstallmentPlanView, k: number, today: string,
   const base = { tenancyId: plan.tenancyId, date: today, note: `Rate vom ${fmtDate(r.dueOn)}: ${plan.label}` }
   if (plan.subject === 'settlement') {
     return { form: { ...base, amount: centsText(rateOpenCents(plan, k)), kind: 'settlement', designatedMonth: '', designatedSettlement: plan.designation ?? '' } }
+  }
+  // #1036: Forderung: Art „Forderung“ mit ihrer Bestimmung, wie „Zahlung anlegen“ an der Forderung im Mietkonto.
+  if (plan.subject === 'claim') {
+    return { form: { ...base, amount: centsText(rateOpenCents(plan, k)), kind: 'tenantClaim', designatedMonth: '', designatedClaim: plan.designation ?? '' } }
   }
   const rate = { planId: plan.id, index: k }
   const [first, ...more] = payments

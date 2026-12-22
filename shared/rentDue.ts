@@ -135,6 +135,22 @@ function onWorkday(date: string, state: FederalState, log: LawLog): string {
   return day
 }
 
+// Der letzte Tag, an dem eine an einem festen Tag fällige Zahlung noch pünktlich ist (§ 193 BGB), ohne Kenntnis des Orts:
+// der späteste aller Länder, also nie zu früh überfällig. Für die Raten einer Ratenvereinbarung (#1036); vor 1995 kennt
+// Mietfuchs keine Feiertage, dann der Tag selbst.
+const lastPaymentMemo = new Map<string, string>()
+export function lastPaymentDay(dueOn: string): string {
+  if (Number(dueOn.slice(0, 4)) < FIRST_YEAR) return dueOn
+  let day = lastPaymentMemo.get(dueOn)
+  if (day === undefined) {
+    const log = createLawLog()
+    day = STATE_CODES.map((s) => onWorkday(dueOn, s, log)).reduce(maxText)
+    if (lastPaymentMemo.size >= 10_000) lastPaymentMemo.clear()
+    lastPaymentMemo.set(dueOn, day)
+  }
+  return day
+}
+
 // ---------- Regel und Fälligkeitstag ----------
 
 // Die Regel, die für das Mietverhältnis gilt: eingestellt oder gesetzlich (E1).

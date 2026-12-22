@@ -16,6 +16,8 @@ import type { JumpTarget } from './focus'
 import type { NavTarget } from './nav'
 import type { PeriodKey, UpcomingDeadline, UpcomingDeadlines } from './types'
 import { SENT_AT_TARGET } from './jumpTargets'
+import { DEPOSIT_TERMINATION_TEXT } from './depositForm'
+import { CAPPED_TEXT } from './installmentForm'
 import { INVOICE_DUE_SENTENCE } from '../../shared/invoiceNumber.ts'
 import { dutyLevelAt } from './dutyView'
 import { dutyDoneByWork } from '../../shared/works.ts'
@@ -35,6 +37,9 @@ export const CLAIM_REMINDER_NO_SUSPENSION = 'Eine Zahlungserinnerung hemmt die V
 
 export type UpcomingLevel = 'overdue' | 'open' | 'info'
 const LEVEL_TEXT: Record<UpcomingLevel, string> = { overdue: 'abgelaufen', open: 'offen', info: 'zur Information' }
+
+// Eine Rate läuft nicht ab (Bedienprüfung #1036, K1); dasselbe Wort wie im Fenster.
+const RATE_LATE = 'überfällig'
 
 // `period`: erst in diesen Zeitraum wechseln, dann springen (die Abrechnung gehört zu ihrem Zeitraum).
 export type UpcomingAction = { label: string; tab: NavTarget; focus?: JumpTarget; period?: PeriodKey }
@@ -60,7 +65,7 @@ export const COMMERCIAL_SETTLEMENT_RULE = 'Abrechnung in angemessener Frist, in 
 function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
   const date = fmtDate(item.date)
   const overdue = item.date < today
-  const row = (level: UpcomingLevel, rest: Omit<UpcomingRow, 'id' | 'level' | 'levelText'>): UpcomingRow =>
+  const row = (level: UpcomingLevel, rest: Omit<UpcomingRow, 'id' | 'level' | 'levelText'> & Partial<Pick<UpcomingRow, 'levelText'>>): UpcomingRow =>
     ({ id: item.id, level, levelText: LEVEL_TEXT[level], ...rest })
   switch (item.kind) {
     case 'settlement': {
@@ -270,6 +275,44 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
         action: { label: 'Forderung öffnen', tab: 'mietkonto', focus: { kind: 'section', section: 'tenantClaims' } },
       })
     }
+    case 'installment': {
+      // #1036: Rate einer Ratenvereinbarung. Vereinbart ist ein Kalendertag; Verzug ohne Mahnung nur, wenn der Mieter die
+      // Verspätung zu vertreten hat (§ 286 Abs. 2 Nr. 1, Abs. 4 BGB, Entwurf 2026-12-18-ratenzahlung-design.md).
+      // Mit ausgelöster Verfallklausel (`lapsedOn`, Durchsicht S1) ist auch eine spätere Rate nicht mehr gestundet; Mietfuchs
+      // rechnet weiter mit den einzelnen Raten (Entwurf, Punkt 4) und nennt nur, was die Klausel erlaubt, wie lapsedText.
+      const late = today > (item.lastDay ?? item.date)
+      const passed = overdue && !late
+      const rule = late
+        ? 'Vereinbart ist ein Kalendertag: Mit seinem Ablauf ist der Mieter ohne Mahnung in Verzug, sofern er die Verspätung zu vertreten hat (§ 286 Abs. 2 Nr. 1, Abs. 4 BGB).'
+        : item.lapsedOn
+          ? `Die Rate vom ${fmtDate(item.lapsedOn)} ist überfällig: Nach der Verfallklausel kann der ganze offene Rest verlangt werden, den das Fenster nennt.`
+          : passed && item.lastDay ? `Der Tag ist kein Werktag: Zahlt der Mieter bis ${fmtDate(item.lastDay)}, ist das pünktlich (§ 193 BGB).`
+          : 'Bis zu ihrem Tag ist die Rate gestundet und nicht anzumahnen.'
+      const check = item.capped ? ` ${CAPPED_TEXT}` : ''
+      return row(late ? 'overdue' : 'open', {
+        ...(late ? { levelText: RATE_LATE } : {}),
+        title: `Rate ${item.rate + 1} von ${item.count}, ${item.unitName}`,
+        when: late ? `seit ${date} überfällig` : passed ? `war fällig am ${date}` : `fällig am ${date} (${dueText(item.date, today)})`,
+        detail: `${item.label}, ${item.tenantName}: offen ${fmtEuro(item.openCents)}. ${rule}${check}`,
+        action: { label: 'Ratenvereinbarung öffnen', tab: 'stammdaten', focus: { kind: 'installments', tenancyId: item.tenancyId } },
+      })
+    }
+    case 'depositRate': {
+      // Überfällig erst nach dem erwarteten Eingang, wie bei der Miete (shared/depositRates.ts); bis dahin „fällig“.
+      const late = today > item.expectedBy
+      const passed = overdue && !late
+      const rule = late
+        ? 'Laut den Kautionsbuchungen ist das nicht eingegangen; buchen Sie den Eingang im Fenster, wenn das Geld da ist.'
+        : passed ? `Eine Überweisung vom Fälligkeitstag kann bis ${fmtDate(item.expectedBy)} dauern.`
+        : 'Der Mieter darf die Kaution in drei Raten zahlen (§ 551 Abs. 2 BGB).'
+      return row(late ? 'overdue' : 'open', {
+        ...(late ? { levelText: RATE_LATE } : {}),
+        title: `Kaution, Rate ${item.rate + 1} von ${item.count}, ${item.unitName}`,
+        when: late ? `seit ${date} überfällig` : passed ? `war fällig am ${date}` : `fällig am ${date} (${dueText(item.date, today)})`,
+        detail: `${item.tenantName}: offen ${fmtEuro(item.openCents)}. ${rule}${late && item.termination ? ` ${DEPOSIT_TERMINATION_TEXT}` : ''}`,
+        action: { label: 'Kaution öffnen', tab: 'stammdaten', focus: { kind: 'deposit', tenancyId: item.tenancyId } },
+      })
+    }
     case 'custom': {
       const repeat = item.repeatMonths ? `, wiederholt sich ${item.repeatMonths === 1 ? 'jeden Monat' : `alle ${item.repeatMonths} Monate`}` : ''
       const scope = item.allProperties ? ' für alle Objekte' : ''
@@ -294,6 +337,7 @@ export function upcomingRows(list: UpcomingDeadlines): UpcomingRow[] {
   return upcomingEntries(list).map((e) => e.row)
 }
 
+type DepositRateItem = Extract<UpcomingDeadline, { kind: 'depositRate' }>
 // Jede Zeile mit dem Eintrag, für den sie steht (bei einer Zusammenfassung der erste). Die Übersicht über alle Objekte
 // ordnet nach Tag und Art des Eintrags; nach Stelle gepaart verrutschte das, sobald Prüfungen zusammengefasst waren.
 export function upcomingEntries(list: UpcomingDeadlines): { row: UpcomingRow; item: UpcomingDeadline }[] {
@@ -301,7 +345,20 @@ export function upcomingEntries(list: UpcomingDeadlines): { row: UpcomingRow; it
   const keyOf = dutyBundleKey
   for (const item of list.items) if (item.kind === 'duty') bundles.set(keyOf(item), [...(bundles.get(keyOf(item)) ?? []), item])
   const rows: { row: UpcomingRow; item: UpcomingDeadline }[] = []
+  // Raten der Kaution (Bedienprüfung #1036, S2, S3): je Mieter eine Zeile für alles Überfällige mit seiner Summe und eine für
+  // die nächste Rate. Die übrigen stehen im Fenster und im Kalender.
+  const seenRates = new Set<string>()
   for (const item of list.items) {
+    if (item.kind === 'depositRate') {
+      const isLate = (d: DepositRateItem): boolean => list.today > d.expectedBy
+      const key = `${item.tenancyId}:${isLate(item)}`
+      if (seenRates.has(key)) continue
+      seenRates.add(key)
+      const late = isLate(item) ? list.items.filter((d): d is DepositRateItem => d.kind === 'depositRate' && d.tenancyId === item.tenancyId && isLate(d)) : [item]
+      const first = rowOf({ ...item, openCents: late.reduce((a, d) => a + d.openCents, 0) }, list.today)
+      rows.push({ item, row: late.length > 1 ? { ...first, title: `Kaution, ${late.length} Raten, ${item.unitName}` } : first })
+      continue
+    }
     if (item.kind !== 'duty') { rows.push({ row: rowOf(item, list.today), item }); continue }
     const group = bundles.get(keyOf(item)) ?? [item]
     if (group.length === 1) { rows.push({ row: rowOf(item, list.today), item }); continue }

@@ -166,6 +166,19 @@ function wordingOf(item: UpcomingDeadline): Wording | null {
         ],
         personal: [`Mieter: ${item.tenantName}`, `Forderung: ${item.label}`],
       }
+    // #1036: Titel mit Rate und Wohnung, nie ein Betrag; Mieter und Gegenstand nur mit Namen.
+    case 'installment':
+      return {
+        title: `Rate ${item.rate + 1} von ${item.count} fällig, ${item.unitName}`,
+        details: ['Fälligkeitstag einer Rate aus einer Ratenvereinbarung. Den Stand je Rate zeigt Mietfuchs im Fenster „Ratenvereinbarung“ beim Mietverhältnis.'],
+        personal: [`Mieter: ${item.tenantName}`, `Vereinbarung: ${item.label}`],
+      }
+    case 'depositRate':
+      return {
+        title: `Kaution: Rate ${item.rate + 1} von ${item.count} fällig, ${item.unitName}`,
+        details: ['Eine Geldsumme als Kaution darf der Mieter in drei gleichen Monatsraten zahlen (§ 551 Abs. 2 BGB). Was eingegangen ist, zeigt Mietfuchs im Fenster „Kaution führen“ beim Mietverhältnis.'],
+        personal: [`Mieter: ${item.tenantName}`],
+      }
     // Kein Termin, nur die Bitte um das Datum der letzten Prüfung (Durchsicht S1); die Route schickt sie nicht einmal.
     case 'dutiesMissingDate':
     // Offene Meldungen haben keinen Termin (#893, E9); die Route schickt sie nicht.

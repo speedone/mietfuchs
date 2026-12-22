@@ -96,3 +96,12 @@ test('der Vorschlag kommt erst auf Anfrage, mit dem Tag dieses Rechners; eine Ab
   expect(await fetchRatePayment(ARREARS, 2, '2026-07-15', 'obj')).toBeNull()
   expect(urls).toEqual([])
 })
+
+test('#1036: Rate einer Forderung belegt Art „Forderung“ mit ihrer Bestimmung vor', () => {
+  const plan: InstallmentPlanView = { ...SETTLEMENT, subject: 'claim', designation: 'forderung:c1', label: 'Schaden: Brandfleck vom 10.05.2026' }
+  const got = ratePayment(plan, 1, '2027-01-02')
+  expect(got?.form).toEqual({
+    tenancyId: 't', date: '2027-01-02', amount: '150,00', note: 'Rate vom 01.01.2027: Schaden: Brandfleck vom 10.05.2026',
+    kind: 'tenantClaim', designatedMonth: '', designatedClaim: 'forderung:c1',
+  })
+})

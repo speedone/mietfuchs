@@ -4,7 +4,7 @@
 // die bestehende Route an und verknüpft danach über `PUT /api/works/:id` mit dem frisch gelesenen Stand der Arbeit.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import type { CostItem, Unit } from '../types'
+import type { CostItem, Tenancy, Unit } from '../types'
 import type { WorkEntry } from '../../../shared/types.ts'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
@@ -59,7 +59,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function renderPage(refund = false, periodNote: string | null = null) {
+function renderPage(refund = false, periodNote: string | null = null, tenancies: Tenancy[] = []) {
   const onDone = vi.fn()
   const onBack = vi.fn()
   const start = { ...workInvoiceStart(work, { title: 'Wasserfleck an der Decke Bad' }, refund), periodNote }
@@ -67,7 +67,7 @@ function renderPage(refund = false, periodNote: string | null = null) {
     <PeriodProvider>
       <PropertyProvider>
         <UIProvider>
-          <Kosten units={UNITS} settings={null} workStart={start} onWorkStartDone={onDone} onBackToWork={onBack} onOpenInbox={() => {}}
+          <Kosten units={UNITS} settings={null} tenancies={tenancies} workStart={start} onWorkStartDone={onDone} onBackToWork={onBack} onOpenInbox={() => {}}
             renderThumb={() => Promise.resolve('')} readReceiptText={async () => ''} />
         </UIProvider>
       </PropertyProvider>
@@ -138,4 +138,23 @@ test('Durchsicht S2: „Stattdessen … bearbeiten“ aus der Arbeit verknüpft 
   await waitFor(() => expect(sent.some((r) => r.method === 'PUT' && r.url.startsWith('/api/works/w1'))).toBe(true))
   expect(sent.find((r) => r.method === 'PUT' && r.url.startsWith('/api/works/'))?.body).toMatchObject({ costItemIds: ['alt', 'da'] })
   expect((await screen.findByRole('button', { name: 'Zurück zum Schaden' })).closest('[role="status"]')?.textContent).toContain('ist gespeichert und mit der Arbeit verknüpft.')
+})
+
+test('#1125: Mieter mit Klausel vorgewählt und gesagt; ein Mieter einer anderen Wohnung bekommt einen Hinweis, keine Sperre', async () => {
+  const tenancy = (id: string, unitId: string, tenantName: string): Tenancy => ({
+    id, unitId, tenantName, persons: 1, personHistory: [], start: `${YEAR - 2}-01-01`, end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [],
+    smallRepair: { perRepairCents: 10000, yearCents: 15000 },
+  })
+  renderPage(false, null, [tenancy('t1', 'u1', 'Becker'), tenancy('t2', 'u2', 'Aksoy')])
+  const box = await screen.findByRole('dialog', { name: 'Kostenposition anlegen' })
+  expect(select(box, /^Mieter/).value).toBe('t1')
+  expect((within(box).getByLabelText(/^Tag der Reparatur/) as HTMLInputElement).value).toBe(`${YEAR}-06-18`)
+  expect(within(box).getByText(/ist Becker vorgewählt/)).toBeTruthy()
+  expect(within(box).queryByText(/wohnt in „/)).toBeNull()
+  fireEvent.change(select(box, /^Mieter/), { target: { value: 't2' } })
+  expect(within(box).getByText(/Aksoy wohnt in „EG“, die Position gehört zu „1\. OG links“/)).toBeTruthy()
+  fireEvent.change(within(box).getByLabelText(/^Betrag/), { target: { value: '80,00' } })
+  fireEvent.click(within(box).getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(sent.some((s) => s.url.startsWith('/api/costItems') && s.method === 'POST')).toBe(true))
+  expect(sent.find((s) => s.url.startsWith('/api/costItems'))?.body.smallRepair).toEqual({ tenancyId: 't2', repairedOn: `${YEAR}-06-18` })
 })

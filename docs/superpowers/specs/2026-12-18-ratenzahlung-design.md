@@ -177,7 +177,7 @@ Eine Stelle, rein: `server/src/installments.ts`.
   der Raten, Konto und Verwendungszweck, ohne Zinsen, Verfallklausel nur wenn gewählt, Unterschriften beider Seiten.
 - Offene Posten tragen die Vereinbarung (`installmentPlanId`, `installmentOverdueCents`); die Zahlungserinnerung zum Posten fordert
   nur überfällige Raten und wird ohne überfällige Rate nicht angeboten.
-- „Demnächst fällig“: Schritt 2 (siehe Zuschnitt).
+- „Demnächst fällig“ und Kalender: umgesetzt mit #1036 (docs/entwicklung/kaution-raten.md, Ratenvereinbarung; dort auch, was seither anders ist).
 
 ## Belege
 

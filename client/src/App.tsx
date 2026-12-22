@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import type { CostItem, HeatingPlant, Settings, Tenancy, Unit } from './types'
 import { focusPageTitle, type JumpTarget } from './focus'
 import type { GeneratedTarget } from './documentForm'
-import { ACCESS_TARGET, AI_SETTINGS_TARGET, NEW_UNIT_TARGET, UPDATE_GUIDE_TARGET } from './jumpTargets'
+import { ACCESS_TARGET, AI_SETTINGS_TARGET, NEW_UNIT_TARGET, TENANT_CLAIMS_TARGET, UPDATE_GUIDE_TARGET } from './jumpTargets'
 import { api, errorText } from './api'
 import { AccessContext, announceDemand, announceSignedIn, broadcastAccess, loadAccess, onAccessBroadcast, onAccessDemand, onOffline, onSignedInAgain, useAccess, type AccessInfo } from './access'
 import { accessView, failedAttemptsText, showsSignOut, showsTransitionHint, takeSetupCode } from './accessView'
@@ -440,10 +440,10 @@ function Shell() {
   // „Im Mietkonto öffnen“ an den Forderungen im Ordner des Mieters (#1083): im Objekt des Mietverhältnisses die Ansicht
   // „Zahlungen“ im Jahr der Forderungen (Durchsicht S1), wo die Karte „Sonstige Forderungen“ steht. Wie ein Treffer der
   // Suche: beim Kalenderobjekt ist das Jahr der Zeitraum, sonst das Kalenderjahr des Mietkontos.
-  const openLedger = (propertyId: string, year: number) => {
+  const openLedger = (propertyId: string, year: number, target: JumpTarget | null = null) => {
     const dest = properties.find((p) => p.id === propertyId)
     const calendar = dest !== undefined && isCalendarRules(rulesOf(dest))
-    return jumpToPage({ via: 'page', propertyId, ...(calendar ? { period: calendarPeriod(year) } : {}), calendarYear: year, target: 'mietkonto:zahlungen', focus: null })
+    return jumpToPage({ via: 'page', propertyId, ...(calendar ? { period: calendarPeriod(year) } : {}), calendarYear: year, target: 'mietkonto:zahlungen', focus: target })
   }
   const openReceipt = (file: string) => {
     void navigate('eingang').then((done) => { if (done) setReceiptFocus(file) })
@@ -907,7 +907,7 @@ function Shell() {
         {tab === 'steuer' && <Steuer settings={settings} units={units} tenancies={tenancies} onNavigate={(t, f) => void navigate(t, f ?? null)} focus={focus} onFocusDone={clearFocus} />}
         {tab === 'berichte' && <Berichte units={units} tenancies={tenancies} settings={settings} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
         {tab === 'wartung' && <Wartung units={units} tenancies={tenancies} plants={heatingPlants} focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)}
-          onInvoice={(start) => void openWorkInvoice(start)} />}
+          onInvoice={(start) => void openWorkInvoice(start)} onOpenClaim={(propertyId, year) => void openLedger(propertyId, year, TENANT_CLAIMS_TARGET)} />}
         {tab === 'unterlagen' && <Unterlagen onOpenInbox={() => void navigate('eingang')} onOpenItem={(item) => void openCostItem(item)}
           categoryJump={categoryJump} onCategoryJumpDone={categoryJumpDone} onOpenPack={(id) => void openTenantPack(id)}
           onOpenGenerated={(g) => void openGenerated(g)}

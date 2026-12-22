@@ -118,7 +118,7 @@ import { heatingUnitWordsOf, perUnitContractQuestion, perUnitHeatingLabel } from
 import { baseUsage, leavesRentalWithin, unitAsOf, usageChangesWithin, usageDays, usageFlags, usageSpans, type UsageSpan } from '../../shared/unitUsage.ts'
 import type { EquipmentKind, FederalState, MeterRest, MeterRestKey, MeterRestTarget, PrepaymentArrear, StatementCharge, MonthVat, VatFallback, RentDueInfo, RentDueRule, TaxSpread, TenancyVatStep, UndistributedItem, UnitKind, UnitUsage } from '../../shared/types.ts'
 import { countsForDeviceKey, deviceDative, devicePlural, deviceSpan } from '../../shared/deviceKey.ts'
-import { effectiveRentDue, FIRST_YEAR, holidaysCheckedOn, monthDue, rentDueOn, type MonthDue } from '../../shared/rentDue.ts'
+import { effectiveRentDue, FIRST_YEAR, holidaysCheckedOn, lastPaymentDay, monthDue, rentDueOn, type MonthDue } from '../../shared/rentDue.ts'
 import { knownUnit, metersByUnitText, unitLabel, unitScale, type UnitScale } from '../../shared/meterUnits.ts'
 import { CALENDAR_RULES, calendarYearPeriod, contextOf, formatDayRange, periodContaining, periodDays, periodLabel, periodMonths, periodOfKey, periodsBetween, previousPeriod, rulesOf, settlementDeadline, settlementPeriod, spansTwoYears, startYearOf, type PeriodContext } from '../../shared/period.ts'
 import { allowsPaidOn, paidOnSpan, paidOnYear, statedOutflowYear } from '../../shared/paidOn.ts'
@@ -1621,7 +1621,7 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
       const agreed = new Map<string, number>()
       for (const x of d.parts) agreed.set(x.month, (agreed.get(x.month) ?? 0) + x.cents)
       const openOfPlan = (m: string): number => Math.min(agreed.get(m) ?? 0, left.get(m) ?? 0)
-      const notDue = d.parts.filter((x) => compareText(asOf, x.dueOn) <= 0).reduce((a, x) => a + x.cents, 0)
+      const notDue = d.parts.filter((x) => compareText(asOf, lastPaymentDay(x.dueOn)) <= 0).reduce((a, x) => a + x.cents, 0)
       let hold = Math.min(notDue, [...agreed.keys()].reduce((a, m) => a + openOfPlan(m), 0))
       for (const m of [...agreed.keys()].sort((a, b) => compareText(b, a))) {
         const h = Math.min(hold, openOfPlan(m))

@@ -90,9 +90,11 @@ function monthsOf(raw: unknown): InstallmentMonth[] {
   return out
 }
 
-// Was beim Anlegen bzw. Ändern höchstens vereinbart werden kann (von der Route gerechnet, ohne die Vereinbarung selbst):
-// je Abrechnung der offene Rest der Nachzahlung, je Monat der mahnfähige Rückstand am Tag der Vereinbarung.
-export type InstallmentLimits = { settlements: ReadonlyMap<string, number>; months: ReadonlyMap<string, number> }
+// Was sich beim Anlegen vereinbaren lässt (von der Route gerechnet, ohne die Vereinbarung selbst; bei Abrechnung und
+// Forderung genau dieser Betrag, je Monat höchstens):
+// je Abrechnung der offene Rest der Nachzahlung, je Monat der mahnfähige Rückstand am Tag der Vereinbarung, je Forderung
+// (#1036) ihr offener Rest (`TenantClaimView.openCents`; ohne Mietrückstand aus einem anderen Programm).
+export type InstallmentLimits = { settlements: ReadonlyMap<string, number>; months: ReadonlyMap<string, number>; claims?: ReadonlyMap<string, number> }
 
 // Der Rumpf über den bisherigen Stand gelegt und geprüft. Mietverhältnis und Gegenstand wechseln nicht. `today` wird beim
 // Anlegen der Tag des Anlegens (`createdOn`); ein `createdOn` im Rumpf zählt nie, beim Ändern bleibt der gespeicherte.
@@ -105,7 +107,7 @@ export function mergeInstallmentPlan(current: InstallmentPlan | null, id: string
 
   const subjectRaw = fieldOf(body, 'subject')
   const subject: InstallmentSubject | undefined = current?.subject ?? INSTALLMENT_SUBJECTS.find((s) => s === subjectRaw.value)
-  if (!subject) throw new InstallmentError(400, 'Bitte wählen Sie, worüber die Raten vereinbart sind: Nachzahlung aus einer Abrechnung oder Mietrückstand.')
+  if (!subject) throw new InstallmentError(400, 'Bitte wählen Sie, worüber die Raten vereinbart sind: Nachzahlung aus einer Abrechnung, Mietrückstand oder sonstige Forderung.')
   if (current && subjectRaw.given && subjectRaw.value !== current.subject) throw new InstallmentError(400, 'Der Gegenstand einer Ratenvereinbarung ändert sich nicht. Legen Sie bitte eine neue an.')
 
   const agreed = fieldOf(body, 'agreedOn')
@@ -132,15 +134,19 @@ export function mergeInstallmentPlan(current: InstallmentPlan | null, id: string
 
   let designation: string | undefined
   let months: InstallmentMonth[] | undefined
-  if (subject === 'settlement') {
+  if (subject === 'settlement' || subject === 'claim') {
+    const claim = subject === 'claim'
     const s = fieldOf(body, 'designation')
     designation = current?.designation ?? (typeof s.value === 'string' && s.value !== '' ? s.value : undefined)
-    if (designation === undefined) throw new InstallmentError(400, 'Bitte wählen Sie die Abrechnung, deren Nachzahlung in Raten gezahlt wird.')
-    if (current && s.given && s.value !== current.designation) throw new InstallmentError(400, 'Die Abrechnung einer Ratenvereinbarung ändert sich nicht. Legen Sie bitte eine neue an.')
-    if (sameTenancy.some((p) => p.designation === designation)) throw new InstallmentError(409, 'Für diese Nachzahlung gibt es schon eine Ratenvereinbarung. Bitte ändern Sie diese.')
-    const open = current ? Infinity : limits.settlements.get(designation)
-    if (open === undefined) throw new InstallmentError(400, 'Für diese Abrechnung ist keine Nachzahlung offen.')
-    if (totalCents > open) throw new InstallmentError(400, `Die Raten ergeben ${euro(totalCents)}, offen sind aus dieser Abrechnung ${euro(open)}.`)
+    if (designation === undefined) throw new InstallmentError(400, claim ? 'Bitte wählen Sie die Forderung, die in Raten gezahlt wird.' : 'Bitte wählen Sie die Abrechnung, deren Nachzahlung in Raten gezahlt wird.')
+    if (current && s.given && s.value !== current.designation) throw new InstallmentError(400, `${claim ? 'Die Forderung' : 'Die Abrechnung'} einer Ratenvereinbarung ändert sich nicht. Legen Sie bitte eine neue an.`)
+    if (sameTenancy.some((p) => p.subject === subject && p.designation === designation)) throw new InstallmentError(409, `Für diese ${claim ? 'Forderung' : 'Nachzahlung'} gibt es schon eine Ratenvereinbarung. Bitte ändern Sie diese.`)
+    const open = current ? Infinity : (claim ? limits.claims : limits.settlements)?.get(designation)
+    if (open === undefined) throw new InstallmentError(400, claim ? 'Diese Forderung ist nicht offen oder gehört nicht zu diesem Mietverhältnis.' : 'Für diese Abrechnung ist keine Nachzahlung offen.')
+    if (totalCents > open) throw new InstallmentError(400, `Die Raten ergeben ${euro(totalCents)}, offen sind ${claim ? 'aus dieser Forderung' : 'aus dieser Abrechnung'} ${euro(open)}.`)
+    // Durchsicht #1036, S1: immer der ganze offene Rest. Bliebe ein Teil außerhalb, tilgte jede Zahlung zuerst ihn, und die
+    // Rate, für die der Mieter zahlt, stünde weiter als offen da.
+    if (!current && totalCents < open) throw new InstallmentError(400, `Die Raten ergeben ${euro(totalCents)}, offen sind ${claim ? 'aus dieser Forderung' : 'aus dieser Abrechnung'} ${euro(open)}. Vereinbart wird der ganze offene Rest; zahlt der Mieter einen Teil sofort, legen Sie ihn als erste Rate an.`)
   } else {
     const m = fieldOf(body, 'months')
     months = m.given ? monthsOf(m.value) : (current?.months ?? monthsOf(undefined))

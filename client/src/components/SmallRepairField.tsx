@@ -11,7 +11,7 @@ import type { SmallRepairOverviewRow } from '../../../shared/smallRepair.ts'
 import { yearOfRepair } from '../../../shared/smallRepair.ts'
 import { parseEuro } from '../api'
 import {
-  SMALL_REPAIR_LABEL, showsSmallRepair, smallRepairDoubleNote, smallRepairPaidNote, smallRepairPreview, smallRepairPreviewText, smallRepairTenancyOptions, SMALL_REPAIR_PAID_HINT,
+  SMALL_REPAIR_LABEL, showsSmallRepair, smallRepairDoubleNote, smallRepairPaidNote, smallRepairPlaceNotes, smallRepairPreview, smallRepairPreviewText, smallRepairTenancyOptions, SMALL_REPAIR_PAID_HINT,
   type SmallRepairAssignForm,
 } from '../smallRepairForm'
 import type { Tenancy, Unit } from '../types'
@@ -28,12 +28,14 @@ type Props = {
   // Steuer aus dem Formular und alle Einheiten des Objekts (Art am Tag, Wohnung eines Zimmers): Vorschau wie der Server.
   inputVatCents?: number | null
   allUnits?: readonly Unit[]
+  // Die Wohnungen, zu denen die Position oder ihre Arbeit gehört (#1125); leer heißt das ganze Haus
+  places?: readonly string[]
   description: string
   error?: string
   onFix?: () => void
 }
 
-export default function SmallRepairField({ category, value, onChange, units, tenancies, propertyId, itemId, amount, inputVatCents, allUnits, description, error, onFix }: Props) {
+export default function SmallRepairField({ category, value, onChange, units, tenancies, propertyId, itemId, amount, inputVatCents, allUnits, places = [], description, error, onFix }: Props) {
   const options = smallRepairTenancyOptions(units, tenancies, value.tenancyId)
   const year = /^\d{4}-\d{2}-\d{2}$/.test(value.repairedOn) ? yearOfRepair(value.repairedOn) : null
   const [rows, setRows] = useState<{ year: number; rows: SmallRepairOverviewRow[] } | null>(null)
@@ -74,6 +76,7 @@ export default function SmallRepairField({ category, value, onChange, units, ten
           </>
         )}
       </div>
+      {smallRepairPlaceNotes(value, tenancies, allUnits ?? units, places).map((n) => <NoticeBox key={n} level="hint" action={n} />)}
       {preview !== null && year !== null && <div className="muted">{smallRepairPreviewText(preview, year)}</div>}
       {value.tenancyId !== '' && <div className="muted">{SMALL_REPAIR_PAID_HINT}</div>}
       {paidNote !== null && <NoticeBox level="hint" action={paidNote} />}

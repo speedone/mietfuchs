@@ -63,6 +63,8 @@ describe('Sonstige Forderungen (#1035)', () => {
       tenancyId: 't1', date: '2026-01-10', amount: '30,00', note: 'Kleinreparatur: Hahn vom 01.03.2025', kind: 'tenantClaim', designatedMonth: '', designatedClaim: 'kleinreparatur:k1',
     })
     expect(claimPaymentFormOf(claim({ openCents: 0 }), '2026-01-10')).toBeNull()
+    // In Raten vereinbart: der fällige Teil, nicht der ganze Rest
+    expect(claimPaymentFormOf(claim({ installmentPlanId: 'r', installmentSuggestedCents: 2000 }), '2026-01-10')?.amount).toBe('20,00')
   })
   it('zu viel gezahlt: „Erstattung anlegen“ belegt den negativen Betrag vor, gespeichert als Erstattung', () => {
     const refund = claimPaymentFormOf(claim({ openCents: -3000 }), '2026-01-10') ?? expect.unreachable()
@@ -173,4 +175,10 @@ it('limitationText: § 548 mit Tag und Grundlage, vor der Rückgabe, beide Wege,
 it('limitationText: künftiges Mietende ist nur der voraussichtliche Beginn', () => {
   const l = { rule: 'return' as const, returnFrom: '2027-02-28', returnBasis: 'end' as const, returnUntil: '2027-08-28', regularUntil: null }
   expect(limitationText(l, '2026-12-22')?.text).toBe('Verjährt voraussichtlich mit Ablauf des 28.08.2027: sechs Monate nach dem Mietende am 28.02.2027, wenn die Wohnung dann zurückgegeben wird (§ 548 Abs. 1 BGB). Ist die Wohnung an einem anderen Tag zurückgegeben worden, tragen Sie ihn am Mietverhältnis ein.')
+})
+
+it('#1036: eine Forderung in Raten nennt ihre Vereinbarung und den überfälligen Teil', () => {
+  expect(plain(claimRowView(claim({ installmentPlanId: 'ip', installmentOverdueCents: 2000 })).installment ?? '')).toBe('In Raten vereinbart, überfällig: 20,00 €.')
+  expect(claimRowView(claim()).installment).toBeUndefined()
+  expect(claimRowView(claim({ installmentPlanId: 'ip', installmentOverdueCents: 0, openCents: 0 })).installment).toBeUndefined()
 })

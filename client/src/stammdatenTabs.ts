@@ -13,7 +13,7 @@ export function stammdatenTabOf(focus: JumpTarget | null | undefined): Stammdate
   switch (focus.kind) {
     case 'property': return 'objekt'
     case 'unit': return 'wohnungen'
-    case 'tenancy': case 'deposit': case 'rentIncrease': return 'mietverhaeltnisse'
+    case 'tenancy': case 'deposit': case 'rentIncrease': case 'installments': return 'mietverhaeltnisse'
     case 'heatingPlant': return 'heizung'
     case 'new': return focus.what === 'unit' ? 'wohnungen' : focus.what === 'tenancy' ? 'mietverhaeltnisse' : null
     // #1099: die Übersicht der Mieterhöhungen steht im Kopf des Reiters „Mietverhältnisse“

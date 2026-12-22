@@ -445,9 +445,9 @@ export default function Muster() {
 
       <Card title="Ratenvereinbarung">
         <InstallmentPlanList plans={[SAMPLE_INSTALLMENT]} canCreate onNew={() => undefined} onEdit={() => undefined} onPrint={() => undefined} />
-        <InstallmentPlanForm form={installment} setForm={setInstallment} options={{ settlements: [], months: [] }} plan={SAMPLE_INSTALLMENT} errors={installmentErrors}
+        <InstallmentPlanForm form={installment} setForm={setInstallment} options={{ settlements: [], months: [], claims: [] }} plan={SAMPLE_INSTALLMENT} errors={installmentErrors}
           onSuggest={() => {
-            const r = suggestRates(installment, targetCents(installment, { settlements: [], months: [] }, SAMPLE_INSTALLMENT))
+            const r = suggestRates(installment, targetCents(installment, { settlements: [], months: [], claims: [] }, SAMPLE_INSTALLMENT))
             if ('problems' in r) installmentErrors.report(r.problems)
             else setInstallment({ ...installment, rates: r.body })
           }} />

@@ -545,6 +545,12 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
     setDepositFor(focus.tenancyId)
     onFocusDone?.()
   }, [focus, tenancies, onFocusDone])
+  // Ebenso das Fenster „Ratenvereinbarung“ (#1036).
+  useEffect(() => {
+    if (focus?.kind !== 'installments' || !tenancies.some((t) => t.id === focus.tenancyId)) return
+    setInstallmentsFor(focus.tenancyId)
+    onFocusDone?.()
+  }, [focus, tenancies, onFocusDone])
   // Ebenso das Fenster „Mieterhöhung“ (#191, PR 4).
   useEffect(() => {
     if (focus?.kind !== 'rentIncrease' || !tenancies.some((t) => t.id === focus.tenancyId)) return
@@ -631,6 +637,14 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
     return false
   }
   const depositsReady = () => stockReady('Die Kautionsbuchungen', () => depositStockRef.current, () => { setDepositStock('loading'); setDepositVersion((v) => v + 1) })
+  // Das Fenster „Kaution führen“ öffnet nur mit geladenen Buchungen: Ohne sie stünden alle Raten als überfällig da, und
+  // „Eingang erfassen“ lüde zur zweiten Buchung ein (Gegenprüfung #1142).
+  useEffect(() => {
+    if (depositFor === null || depositStock !== 'failed') return
+    let again = false
+    void stockReady('Die Kautionsbuchungen', () => depositStockRef.current, () => { again = true; setDepositStock('loading'); setDepositVersion((v) => v + 1) })
+      .then(() => { if (!again) setDepositFor(null) })
+  }, [depositFor, depositStock])
   const plantsReady = () => stockReady('Die Heizanlagen', () => plantsStockRef.current, () => { setPlantsStock('loading'); setPlantsVersion((v) => v + 1) })
 
   // Gelöscht wird im Fenster „Wohnung bearbeiten“ (#991): Sperre und Fehler stehen in dessen Sammelmeldung
@@ -1870,7 +1884,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
           onEditNote={() => { setFileFor(null); setNoteJump(true); openTenancy(fileTenancy) }} onClose={() => setFileFor(null)} />
       )}
 
-      {depositTenancy && (
+      {/* Erst mit den Buchungen: Sonst zeigte das Fenster nach einem Sprung kurz alle Raten als offen und verlor den Fokus (#1036). */}
+      {depositTenancy && depositStock === 'ok' && (
         <DepositDrawer tenancy={depositTenancy} entries={entriesOf(depositTenancy.id)} info={depositInfo.find((i) => i.tenancyId === depositTenancy.id)}
           unit={units.find((u) => u.id === depositTenancy.unitId)} units={units} property={property} settings={settings}
           onChanged={() => { setDepositVersion((v) => v + 1); void reload() }} onClose={() => setDepositFor(null)} />
