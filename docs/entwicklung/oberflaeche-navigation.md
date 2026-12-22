@@ -96,22 +96,23 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   „Berichte“ in ihm. Ohne Knopf an der Kachel geht der Fokus zurück auf den Seitentitel. Sind im Bericht
   Objekte gewählt, nennt sie die Kontextzeile (`place` am `PageHeader`). Eine
   Wahl im Bericht (Jahr, Objekte) ist Ansicht, kein Pflichtfeld (S25) und kein offenes Formular.
-  **Gemeinsame Leiste** (#1144, Entwurf docs/superpowers/specs/2026-12-22-berichte-filter-design.md; bisher „Kosten je Wohnung“,
-  „Ergebnis je Mieter“, „Leerstand“, „Belegung“, „Müllmeldung“, „Überschuss“ und „Instandhaltung“): Ein Eintrag in [reportSources.ts](../../client/src/reportSources.ts) schließt einen Bericht an (Zählweise, Zeitraum,
-  Filter, Gruppen, `filterFrom` für „Filter“ schon unter zehn Zeilen); ohne Eintrag zeigt er keine Leiste. Der Bericht nimmt `useReportSelection(<Kennung>)`, lädt mit
+  **Gemeinsame Leiste** (#1144, Entwurf docs/superpowers/specs/2026-12-22-berichte-filter-design.md): Jeder Bericht hat einen
+  Eintrag in [reportSources.ts](../../client/src/reportSources.ts) (Zählweise, Zeitraum, Filter, Gruppen, `filterFrom` für „Filter“
+  schon unter zehn Zeilen); der Wächter listGuard.test.ts verlangt die Leiste mit Drucken und CSV und keinen eigenen Druckweg. Der Bericht nimmt `useReportSelection(<Kennung>)`, lädt mit
   `useReportParts` je Objekt die vorhandene Route, engt in einem reinen Modul ein (Muster costsByUnitView.ts, occupancyView.ts,
-  tenantResultsView.ts, vacancyReportView.ts)
+  tenantResultsView.ts, vacancyReportView.ts) mit `sel.applied`, nie `sel.filter` (sonst wirkte eine graue Marke),
   und zeichnet `ReportBar` und `ReportFailures`; Kopf des Blatts, Dateiname und Meldung kommen aus
   reportOutput.ts. Was gezeigt wird, geht durch `useWhenFresh`: Sonst stünde beim Wechsel der Objekte kurz die Summe der
   alten Auswahl unter der neuen Überschrift. Drucken und CSV sind gesperrt, bis alles da ist. Den Zustand hält die Seite
   (`useStoredReportFilter`, `mietfuchs.berichte.filter`, je Sitzung); ein Sprung von außen setzt ihn zurück.
   Am Handy nennt der angeheftete Kopf im offenen Bericht dessen Kontextzeile (`own` am `PageHeader`, pageContext.tsx),
   der Knopf „wechseln“ weiter die Seitenleiste. Was ein Feld der Leiste schon zeigt (Jahr, „Alle Objekte“), hat keine Marke.
-  Die Dateien bauen `shared/tenantOverviewCsv.ts`, `vacancyCsv.ts` und `wasteReportCsv.ts`, für Seite und Route dieselbe Funktion;
-  client/src/reportCsv.test.ts und historyCsv.test.ts halten die Bytes der Datei eines Objekts von vor dem Umzug fest.
+  Die Dateien bauen die Module `shared/*Csv.ts`, für Seite und Route dieselbe Funktion;
+  client/src/reportCsv.test.ts, historyCsv.test.ts und periodCsv.test.ts halten die Bytes der Datei eines Objekts von vor dem Umzug fest.
   **Mehrere Jahre** (`time: 'years'`): `sel.range` (null = alle), das Feld bekommt die Jahre mit Zahlen vom Bericht (`dataYears`) und
   zeigt die Wahl selbst, also ohne Marke. Reihenfolge: erst Objekte zusammenlegen, dann vergleichen oder das Mittel bilden, zuletzt
   auf die Jahre kürzen. Eine Tabelle, die über eine Seite reichen kann, trägt ihren Titel im Kopf (`headed` an `PrintSection`).
+  Je Objekt ein `ReportSection`, ab fünf Objekten zugeklappt mit einer Zahl; Blatt und Datei sind immer vollständig.
   **„Überschuss je Objekt über die Jahre“** (#1100, `surplus`, Gruppe `steuer`,
   [SurplusYearsReport.tsx](../../client/src/components/SurplusYearsReport.tsx), Logik in [surplusView.ts](../../client/src/surplusView.ts) und
   shared/surplusYears.ts): lädt `GET /api/tax/overview/years` einmal (installationsweit) und wählt nur aus. Mehrere Objekte
@@ -120,39 +121,30 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   und das folgende keine Veränderung; ließ sich keins rechnen, stehen Striche. Je Jahr „Steuer {Jahr} ansehen“
   (`useSwitchCalendarYear`, bei einem anderen Objekt `useSwitchPropertyYear`; aus einer Summe mit Sprungziel
   `section`/`taxOverview` auf die Karte „Alle Objekte {Jahr}“, Steuer.tsx nimmt dafür `focus`). Datei: shared/surplusCsv.ts.
-- **Betriebskosten je m² im Verlauf** (#1101, [CostPerAreaReport.tsx](../../client/src/components/CostPerAreaReport.tsx), Zeilen und
-  Texte in [costPerAreaView.ts](../../client/src/costPerAreaView.ts)): Baustein `costPerM2` in `REPORT_VIEWS`, Kachel unter „Was kostet
-  mein Haus?“ (ab einer Wohnung). Lädt `GET /api/cost-per-area` (Server: server/src/CLAUDE.md), rechnet nichts: Diagramm
-  der Betriebskosten je m² (`Chart`, nur Zeiträume mit Fläche), Tabelle je Zeitraum (Veränderung als zweite Zeile unter
-  dem Betrag, als eigene Spalten passte das Blatt nicht), Tabelle je Kostenart, Gründe je Zeitraum als Zeile darunter
-  (`periodNotes` in shared/costPerArea.ts, dieselben wie in der CSV: ohne Fläche, Einheiten ohne Wohnfläche, ohne Vergleich,
-  getrennte Heizung, „Ausgleich zur Abrechnung“). Ein laufender Zeitraum heißt „läuft noch“ und hat keine Veränderung in
-  Prozent; Rumpf und laufender Zeitraum stehen in der Beschriftung des Diagramms, der Wechsel zur getrennten Heizung als Satz
-  darunter. Im Druck zeigt die Tabelle je Kostenart die letzten `PRINT_CATEGORY_PERIODS` (6) Zeiträume mit Satz.
-  Drucken als Portal (`print-cost-per-area` in tenant-overview.css, A4 quer, Fall `betriebskosten-je-m2` in
-  scripts/print-width-views.mjs), CSV vom Server. Primärknopf „Drucken“.
-- **Miete im Verlauf** (#1107, [RentHistoryReport.tsx](../../client/src/components/RentHistoryReport.tsx), Texte und Zeilen in
-  [rentHistoryView.ts](../../client/src/rentHistoryView.ts)): Baustein `rentHistory` in `REPORT_VIEWS`, Kachel unter „Wo ist Luft bei
-  der Miete?“ (ab einem Mietverhältnis). Lädt `GET /api/rent-history` (Server: server/src/CLAUDE.md), rechnet nichts:
-  Linien je Wohnung der Kaltmiete je m² (`Chart` `line`; eine Lücke ist `null`, die Linie bricht ab, kein Punkt, keine
-  Zahl), darunter eine Tabelle (`stacked`, je Stichtag Miete, je m², Mieter; Lücke leer, nie 0; letzte Änderung; Zeilen
-  „Abstand je m²“ für Wohnungen und Zimmer getrennt). Sie ist zugleich die Tabelle des Diagramms (`table` an `Chart`, wie
-  #1100), damit keine zweite dasteht. Spaltenkopf das Jahr (`columnHead`), Beschriftung der Zelle der Tag (`columnLabel`).
-  Im Druck nur die letzten fünf Jahre und heute (`printedReport`, mit Satz): Die Prüfung der Druckbreite misst auch ein
-  Blatt quer an 186 mm, zehn Jahre ragten hinaus. Drucken als Portal (`print-rent-history` in tenant-overview.css, A4 quer, Fall
-  `miete-im-verlauf` in scripts/print-width-views.mjs), CSV vom Server. Primärknopf „Drucken“.
-- **Ergebnisse der Abrechnungen über die Jahre** (#1109, [ResultHistoryReport.tsx](../../client/src/components/ResultHistoryReport.tsx),
-  Texte und Zeilen in [resultHistoryView.ts](../../client/src/resultHistoryView.ts)): Baustein `resultHistory` in `REPORT_VIEWS`, Kachel
-  unter „Was ergibt die Abrechnung?“ (ab einem Mietverhältnis), bewusst anders benannt als „Nachzahlungen und Guthaben aus
-  Abrechnungen“ (offene Posten im Mietkonto, bleibt). Lädt `GET /api/result-history` (Server: server/src/CLAUDE.md),
-  rechnet nichts: Balken Nachzahlungen und Guthaben je Zeitraum mit Ergebnis (`Chart` `grouped`), dessen Tabelle die
-  Summen je Zeitraum mit Stand („vorläufig“, „läuft noch“) und Deckung ist (`table` an `Chart`, wie #1100); darunter je
-  Mieter mit Hinweis (`TextNotice`, Tatsache und § 560 Abs. 4 BGB bzw. bei Gewerbe „nach Ihrem Vertrag“, kein Rat) und die Tabelle je Mieter (`stacked`, je
-  Zeitraum das Ergebnis in Worten über `resultText`, Betriebs- und Heizkosten darunter nur mit Heizkostenzeile, ohne Ergebnis
-  der Grund, Lücke leer; Nachzahlung über einer Monatsvorauszahlung fett und in Worten). Im Druck die Tabelle je Mieter nur
-  mit den letzten fünf Zeiträumen (`printedReport`, mit Satz). Drucken als Portal (`print-result-history` in
-  tenant-overview.css, A4 quer, Fall `ergebnisse-ueber-die-jahre` in scripts/print-width-views.mjs), CSV vom Server.
-  Primärknopf „Drucken“.
+- **Betriebskosten je m² im Verlauf** (#1101, `costPerM2`, [CostPerAreaReport.tsx](../../client/src/components/CostPerAreaReport.tsx),
+  Logik in [costPerAreaView.ts](../../client/src/costPerAreaView.ts)): lädt `GET /api/cost-per-area` je Objekt. Diagramm der
+  Betriebskosten je m² (nur Zeiträume mit Fläche), Tabelle je Zeitraum mit der Veränderung als zweiter Zeile (als eigene Spalten
+  passte das Blatt nicht), Tabelle je Kostenart, Gründe je Zeitraum als Zeile darunter (`periodNotes` in shared/costPerArea.ts, dieselben
+  wie in der CSV). Ein laufender Zeitraum heißt „läuft noch“ und hat keine Veränderung in Prozent. Mehrere Objekte: je Abrechnungsjahr
+  Summe der Kosten durch Summe der Flächen, nie das Mittel der €/m²; fehlt einem Objekt die Fläche, ein Strich mit Grund. Im Druck je
+  Kostenart die letzten sechs Zeiträume (Fall `betriebskosten-je-m2`). Datei: shared/costPerAreaCsv.ts.
+- **Miete im Verlauf** (#1107, `rentHistory`, [RentHistoryReport.tsx](../../client/src/components/RentHistoryReport.tsx), Logik in
+  [rentHistoryView.ts](../../client/src/rentHistoryView.ts)): lädt `GET /api/rent-history` je Objekt. Linien je Wohnung der Kaltmiete
+  je m² (eine Lücke ist `null`, die Linie bricht ab), darunter die Tabelle, zugleich die des Diagramms (`table` an `Chart`, damit keine
+  zweite dasteht); Spaltenkopf das Jahr (`columnHead`), Beschriftung der Zelle der Tag (`columnLabel`). Nach Wohnfläche gefiltert
+  entsteht der Abstand neu (`spreadsOf`). Mehrere Objekte: Durchschnitt je Stichtag aus Summe der Mieten und Summe der Flächen, nur
+  Zellen mit `inSpread`, Zimmer getrennt; der Tag des Übergangs eines archivierten Objekts ist kein gemeinsamer Stichtag und steht nur
+  in seinem Abschnitt. Mieten vor dem Eigentumsübergang bleiben, mit Satz. Im Druck die letzten fünf Jahre und heute (Fall
+  `miete-im-verlauf`). Datei: shared/rentHistoryCsv.ts.
+- **Ergebnisse der Abrechnungen über die Jahre** (#1109, `resultHistory`,
+  [ResultHistoryReport.tsx](../../client/src/components/ResultHistoryReport.tsx), Logik in
+  [resultHistoryView.ts](../../client/src/resultHistoryView.ts)): bewusst anders benannt als „Nachzahlungen und Guthaben aus
+  Abrechnungen“ (offene Posten im Mietkonto, bleibt). Lädt `GET /api/result-history` je Objekt. Balken Nachzahlungen und Guthaben,
+  Summen je Zeitraum mit Stand und Deckung, je Mieter das Ergebnis in Worten (`resultText`), ohne Ergebnis der Grund. Ein Filter lässt
+  einzelne Abrechnungen einer Zelle weg (`narrowResults`); dann gilt auch der Vergleich mit der Monatsrate nicht mehr. Die Deckung
+  entsteht immer aus den addierten Beträgen. Der Hinweis nach § 560 Abs. 4 BGB (bei Gewerbe „nach Ihrem Vertrag“, kein Rat) steht nur,
+  wo sein jüngster Zeitraum gezeigt ist. Mehrere Objekte: je Jahr, in dem der Zeitraum beginnt; ein abweichendes Abrechnungsjahr ist
+  genannt. Im Druck je Mieter die letzten fünf Zeiträume (Fall `ergebnisse-ueber-die-jahre`). Datei: shared/resultHistoryCsv.ts.
 - **Instandhaltung je Objekt** (#1110, [MaintenanceHistoryReport.tsx](../../client/src/components/MaintenanceHistoryReport.tsx), Texte
   und Zeilen in [maintenanceHistoryView.ts](../../client/src/maintenanceHistoryView.ts)): Baustein `maintenance` in `REPORT_VIEWS`,
   Kachel unter „Was kostet mein Haus?“ (ab einer Wohnung). Lädt `GET /api/maintenance-history` je Objekt (Server:
@@ -161,7 +153,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   Positionen. Ein Jahr mit Fehler hat Striche, nie 0. Ein Filter lässt Positionen weg (`narrowHistory`), aber nie Jahre: Sie sind der
   Nenner des Mittels. Werbungskosten gibt es nur für das ganze Objekt, gefiltert ein Strich mit Satz. Über mehrere Objekte je m²
   nur in Jahren, die jedes hat, und ein Mittel nur, wenn dieselben Jahre zählen (`averageOver`; angebrochene Jahre an Eigentumsübergang und Archivierung zählen nie, `fullYears`).
-  Je Objekt ein `ReportSection`: ab fünf Objekten zugeklappt mit Summe, Blatt und Datei vollständig. Im Druck je Einheit die letzten acht Jahre mit Satz (Fall
+  Im Druck je Einheit die letzten acht Jahre mit Satz (Fall
   `instandhaltung` in scripts/print-width-views.mjs). Datei: shared/maintenanceHistoryCsv.ts.
 - **Text-Regeln** (#991, Schritt 7, Konzept Abschnitt 4): Der Satz direkt unter der Überschrift einer Karte ist eine
   Zeile, höchstens 140 Zeichen Text (Wächter S37 in uiRules.test.ts, gemessen ohne `{…}` und ohne den Inhalt eines ⓘ).

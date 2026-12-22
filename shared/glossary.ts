@@ -2456,7 +2456,7 @@ export const GLOSSARY = {
     example: 'Sie fragen sich, welche Wohnung 2026 wie viel gekostet hat: Unter „Was kostet mein Haus?“ zeigt „Kosten je Wohnung“ Betriebskosten und Erhaltung je Wohnung, zum Drucken und als CSV-Datei.',
     needed: 'Wenn Sie eine Übersicht suchen, ohne zu wissen, auf welcher Seite sie steht. Die Seite selbst ändert keine Daten.',
     more: [
-      { heading: 'Mehrere Objekte und Filter', text: 'Wo ein Bericht oben eine Leiste zeigt, wählen Sie dort bei mehreren Objekten eines, mehrere oder alle, dazu Jahr, Filter und Gruppen. „Drucken“ und „Als CSV“ nehmen genau das mit. Die Wahl gilt für alle Berichte mit Leiste, bis Sie die App schließen oder sie abwählen; Objekt und Zeitraum der Seitenleiste ändert sie nicht. Ein Filter, den ein Bericht nicht kennt, steht grau da und wirkt dort nicht.' },
+      { heading: 'Mehrere Objekte und Filter', text: 'Oben in jedem Bericht wählen Sie bei mehreren Objekten eines, mehrere oder alle, dazu je nach Bericht Jahr, Filter und Gruppen. „Drucken“ und „Als CSV“ nehmen genau das mit. Die Wahl gilt für alle Berichte, bis Sie die App schließen oder sie abwählen; Objekt und Zeitraum der Seitenleiste ändert sie nicht. Ein Filter, den ein Bericht nicht kennt, steht grau da und wirkt dort nicht.' },
     ],
   },
 } satisfies Record<string, Term>

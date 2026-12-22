@@ -332,7 +332,7 @@ am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige und nicht Teil der Zusage.
 
 ### Betriebskosten je m² als CSV (Seite „Berichte“, „Betriebskosten je m² im Verlauf“, „Als CSV exportieren“)
 
-Je Abrechnungszeitraum des gewählten Objekts die Kosten der Abrechnung, wie das Fenster sie zeigt, ältester Zeitraum
+Je Abrechnungszeitraum die Kosten der Abrechnung, wie der Bericht sie zeigt, ältester Zeitraum
 zuerst. Die Spalten:
 
 `Zeitraum;von;bis;Stand;Teil;Kostenart;Betrag (EUR);Fläche (m²);je m² (EUR);Veränderung zum vorigen Zeitraum (%);Hinweis`
@@ -345,10 +345,13 @@ abgeschlossenen Zeitraum die mit dem Abschluss gespeicherte; ohne sie (Abschluss
 bleibt sie leer. `je m² (EUR)` steht nur bei den Betriebskosten. Die Veränderung mit einer Nachkommastelle steht nur
 gegenüber dem unmittelbar vorigen, gleich langen Zeitraum und nicht bei einem, der noch läuft; bei der Summe der
 Betriebskosten ist es die des Betrags je m². Ein Zeitraum, der sich nicht rechnen lässt, steht in einer Zeile ohne Beträge mit
-dem Grund in `Hinweis`. Die Datei heißt `betriebskosten-je-m2-<Objekt>.csv`. Neue Spalten kommen nur am Ende dazu; der
+dem Grund in `Hinweis`. Mehrere Objekte stehen in einer Datei: Am Ende kommt die Spalte `Objekt` dazu, eine Summe über alle gibt es nicht. Nach Kostenart gefiltert
+heißt die letzte Zeile je Zeitraum `Summe der Auswahl` statt `Gesamtkosten`, und der `Hinweis` der Summen nennt den Filter. Die Datei heißt
+`betriebskosten-je-m2-<Objekt, Alle-Objekte oder 3-Objekte>.csv`, mit gewählten Jahren (`-2021-2025`), `-gefiltert`
+und `-unvollständig` dahinter. Neue Spalten kommen nur am Ende dazu; der
 Wortlaut in `Hinweis` ist Anzeige und nicht Teil der Zusage.
 
-### Miete im Verlauf als CSV (Seite „Berichte“, Kachel „Miete im Verlauf“, „Als CSV exportieren“)
+### Miete im Verlauf als CSV (Seite „Berichte“, „Miete im Verlauf“, „Als CSV exportieren“)
 
 Je Objekt die Kaltmiete jeder Wohnung am 1. Januar jedes Jahres und heute. Die Spalten:
 
@@ -357,10 +360,11 @@ Je Objekt die Kaltmiete jeder Wohnung am 1. Januar jedes Jahres und heute. Die S
 Eine Zeile je Wohnung und Stichtag, an dem sie vermietet war (Stichtag als `TT.MM.JJJJ`); an einem Tag ohne
 Mietverhältnis fehlt die Zeile, es gibt keine Zeile mit 0. `Zimmer` und `Inklusivmiete` sind `ja` oder `nein`. Ohne
 eingetragene Stufe der Kaltmiete bleiben die beiden Beträge leer. `Letzte Änderung` und ihre Art stehen nur in der Zeile
-von heute. Bei einem archivierten Objekt endet die Datei am Tag des Übergangs: Er ist der letzte Stichtag, statt heute. Der Abstand der Wohnungen je m² steht nur in der Ansicht. Die Datei heißt `miete-im-verlauf-<Objekt>.csv`.
+von heute. Bei einem archivierten Objekt endet die Datei am Tag des Übergangs: Er ist der letzte Stichtag, statt heute. Der Abstand der Wohnungen je m² steht nur in der Ansicht. Mehrere Objekte stehen in einer Datei: Am Ende kommt die Spalte `Objekt` dazu, eine Summe über alle gibt es nicht.
+Die Datei heißt `miete-im-verlauf-<Objekt, Alle-Objekte oder 3-Objekte>.csv`, mit denselben Zusätzen.
 Neue Spalten kommen nur am Ende dazu; der Wortlaut der Art ist Anzeige und nicht Teil der Zusage.
 
-### Ergebnisse der Abrechnungen über die Jahre als CSV (Seite „Berichte“, Kachel „Ergebnisse der Abrechnungen über die Jahre“, „Als CSV exportieren“)
+### Ergebnisse der Abrechnungen über die Jahre als CSV (Seite „Berichte“, „Ergebnisse der Abrechnungen über die Jahre“, „Als CSV exportieren“)
 
 Je Objekt und Abrechnungszeitraum das Ergebnis jedes Mietverhältnisses, wie es die Übersicht „Ergebnis je Mieter“ des
 Zeitraums zeigt. Die Spalten:
@@ -370,11 +374,13 @@ Zeitraums zeigt. Die Spalten:
 Je Zeitraum eine Zeile je Mietverhältnis, dann eine Zeile `Summe` ohne Kennung mit der Deckung (Vorauszahlungen geteilt
 durch Kosten, eine Nachkommastelle). Das Ergebnis trägt das Vorzeichen der Abrechnung: positiv ein Guthaben, negativ eine
 Nachzahlung. `Stand` ist `versendet`, `abgeschlossen`, `vorläufig` (nicht abgeschlossen) oder `läuft noch`. Ohne Ergebnis
-(Zeitraum läuft, keine Kosten, ohne Abrechnung) bleiben die Beträge leer, der Grund steht im `Hinweis`. Ergäbe die heutige Rechnung
+(Zeitraum läuft, keine Kosten, ohne Abrechnung) bleiben die Beträge leer, auch in der Zeile `Summe`, wenn kein Mieter eines
+hat; der Grund steht im `Hinweis`. Ergäbe die heutige Rechnung
 für einen Abschluss andere Beträge, sagt es der `Hinweis` der Zeile `Summe` wie die Übersicht „Ergebnis je Mieter“. `Vorauszahlung je
 Monat` ist bei einer abgeschlossenen Abrechnung die bisherige Rate laut Anschreiben, wenn es eine Anpassung ankündigte, sonst
-die Rate laut heutiger Staffel (Betriebs- und Heizkosten zusammen) im letzten Monat des Zeitraums. Die Datei heißt
-`ergebnisse-ueber-die-jahre-<Objekt>.csv`. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige und
+die Rate laut heutiger Staffel (Betriebs- und Heizkosten zusammen) im letzten Monat des Zeitraums. Mehrere Objekte stehen in einer Datei: Am Ende kommt die Spalte `Objekt` dazu, eine Summe über alle gibt es nicht. Nach Ergebnis, Stand, Nutzungsart oder Wohnfläche gefiltert
+zählt `Summe` nur die gezeigten Zeilen, und ihr `Hinweis` nennt den Filter. Die Datei heißt
+`ergebnisse-ueber-die-jahre-<Objekt, Alle-Objekte oder 3-Objekte>.csv`, mit denselben Zusätzen. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige und
 nicht Teil der Zusage.
 
 ### Listen als CSV (über jeder Liste, etwa Wohnungen, Kosten, Mietkonto, Kautionen oder Unterlagen, „Als CSV“)
