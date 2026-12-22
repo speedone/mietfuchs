@@ -46,5 +46,7 @@ export const REPORT_SOURCES: Partial<Record<ReportViewId, ReportScope>> = {
   // Zuerst die Summe je Jahr, wie der Bericht sie für alle Objekte immer zeigte
   surplus: { counts: 'calendar', time: 'years', dims: [], groupings: ['property'], ungrouped: true, missing: { usage: 'die Anlage V gilt dem ganzen Objekt', area: 'die Anlage V gilt dem ganzen Objekt', cost: 'die Anlage V gilt dem ganzen Objekt', alloc: 'die Anlage V gilt dem ganzen Objekt' } },
   maintenance: { counts: 'calendar', time: 'years', dims: ['usage', 'area', 'cost'], groupings: ['property'], missing: { alloc: 'zählt nur Erhaltung' } },
+  // Die Zeiträume gehören zu dem Jahr, in dem sie beginnen
+  costPerM2: { counts: 'period', time: 'years', dims: ['cost', 'alloc'], groupings: ['property'], missing: { usage: 'zählt das ganze Haus', area: 'zählt das ganze Haus' } },
   occupancy: { counts: 'day', time: 'none', dims: ['usage', 'area', 'free'], groupings: ['property', 'status'] },
 }

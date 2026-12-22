@@ -138,7 +138,7 @@ export function overviewLines(periods: readonly Column[], narrowed = false, show
     const frame = { key: p.key, label: p.label, state: p.sum?.state ?? periodState(p), notes: notesOf(prev, p) }
     // Ohne Rechnung (Integrationsdurchsicht 0.28, S3): keine Beträge, nur der Grund
     if (p.problem !== undefined) return [{ ...frame, ...none }]
-    if (narrowed && hasNoCosts(p)) return [{ ...frame, ...none, area: areaText(p.areaM2) }]
+    if (narrowed && hasNoCosts(p)) return [{ ...frame, ...none, area: areaText(p.areaM2), notes: ['Keine Kosten zu dieser Auswahl.'] }]
     const operating = !narrowed || p.categories.some((c) => c.group === 'operating')
     return [{
       ...frame,
@@ -252,7 +252,8 @@ function chartOf(parts: readonly AreaPart[], sums: readonly Column[]): AreaChart
 
 // ---------- Ansicht ----------
 
-export type AreaBlock = { id: string; name: string; lines: OverviewLine[]; categories: CategoryTable; printCategories: CategoryTable; chartNotes: string[] }
+// `latest`: der letzte gezeigte Zeitraum in einem Satz, für den zugeklappten Abschnitt
+export type AreaBlock = { id: string; name: string; latest: string; lines: OverviewLine[]; categories: CategoryTable; printCategories: CategoryTable; chartNotes: string[] }
 export type AreaView = {
   several: boolean
   narrowed: boolean
@@ -273,6 +274,8 @@ export type AreaView = {
   empty: boolean
 }
 
+const latestText = (l: OverviewLine | undefined): string => (l ? `${l.label}: ${l.perM2 === NO_VALUE ? l.total : l.perM2}` : '')
+
 export function costPerAreaView(given: readonly AreaPart[], filter: ReportFilter, range: YearRange | null, grouped: boolean, several = given.length > 1): AreaView {
   const test = costTest(filter)
   const narrowed = test !== null
@@ -286,7 +289,7 @@ export function costPerAreaView(given: readonly AreaPart[], filter: ReportFilter
   const unmatched = each.filter((p) => !inYears(p).some(counts))
   const parts = several ? each.filter((p) => inYears(p).some(counts)) : each
   const block = (id: string, name: string, periods: readonly Column[]): AreaBlock => ({
-    id, name, lines: overviewLines(periods, narrowed, shows), categories: categoryTable(periods, undefined, shows), printCategories: categoryTable(periods, PRINT_CATEGORY_PERIODS, shows),
+    id, name, lines: overviewLines(periods, narrowed, shows), latest: latestText(overviewLines(periods, narrowed, shows).at(-1)), categories: categoryTable(periods, undefined, shows), printCategories: categoryTable(periods, PRINT_CATEGORY_PERIODS, shows),
     chartNotes: costPerAreaChart(periods.filter(shows))?.notes ?? [],
   })
   const sums = several ? sumYears(parts) : []
