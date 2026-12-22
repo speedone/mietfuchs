@@ -8,7 +8,9 @@
 //   Vermieter die Vorsteuer (Mieter steuerpflichtig vermietet), ohne Umsatzsteuer: Sie ist dann kein Schaden.
 // - **Schon vorhanden**: Am Schaden steht die Verknüpfung (`damageId`), an der Kleinreparatur die Kostenposition. Eine Meldung
 //   nimmt der Server nicht als `damageId`, und eine Arbeit kennt die Forderung nicht; dort zählt derselbe Grund beim selben
-//   Mieter. Wer den Grund umschreibt, bekommt die Forderung also noch einmal angeboten.
+//   Mieter, ebenso am Schaden, der erst eine Meldung war. Wer den Grund umschreibt, bekommt die Forderung noch einmal angeboten.
+// - **Kleinreparatur**: nur die desselben Mieters, denn eine Rechnung kann mehreren Wohnungen gelten. Deckt sie nicht alle
+//   Positionen, steht beides zur Wahl, und die zugeordnete zählt nicht in den Betrag.
 import { fmtDate, fmtEuro } from './api'
 import { soleTenancyOf } from './damageForm'
 import { emptyClaimForm, type TenantClaimForm } from './tenantClaimForm'
@@ -41,7 +43,7 @@ export type ClaimCase = {
   since: string
   works: readonly WorkEntry[]
 }
-export type ClaimOffer = { existing: TenantClaimView | null; text: string }
+export type ClaimOffer = { existing: TenantClaimView | null; canCreate: boolean; text: string }
 export type ClaimStart = { form: TenantClaimForm; notice: string; origin: ClaimOrigin }
 
 export const LIABILITY_TEXT = 'Der Mieter haftet nur, wenn er den Schaden zu vertreten hat (§ 280 Abs. 1 BGB), nicht für Abnutzung durch vertragsgemäßen Gebrauch (§ 538 BGB).'
@@ -75,29 +77,47 @@ export function claimCaseOfWork(w: WorkEntry, stock: Omit<ClaimStock, 'claims' |
 
 const sameReason = (a: string | undefined, b: string): boolean => a !== undefined && a.trim().toLocaleLowerCase('de') === b.trim().toLocaleLowerCase('de')
 
-export function claimOffer(c: ClaimCase, stock: Pick<ClaimStock, 'claims'>): ClaimOffer {
-  if (stock.claims === null) return { existing: null, text: 'Ob es dazu schon eine Forderung gibt, ließ sich nicht prüfen; sehen Sie im Mietkonto nach.' }
+// Kostenpositionen, die demselben Mieter schon als Kleinreparatur zugeordnet sind und als Forderung im Mietkonto stehen
+const smallRepairsOf = (c: ClaimCase, claims: ClaimStock['claims']): TenantClaimView[] => {
   const items = new Set(c.works.flatMap((w) => w.costItemIds))
-  const existing = stock.claims.find((x) =>
-    (x.costItemId !== undefined && items.has(x.costItemId))
-    || (c.damageId !== null
-      ? x.damageId === c.damageId
-      : x.claimId !== undefined && x.kind !== 'arrears' && x.tenancyId === c.tenancyId && x.date >= c.since && sameReason(x.reason, c.reason))) ?? null
-  if (!existing) return { existing, text: 'Soll der Mieter die Kosten ersetzen, legen Sie hier die Forderung an; sie steht dann im Mietkonto.' }
-  const state = existing.openCents > 0 ? `davon offen ${fmtEuro(existing.openCents)}` : 'beglichen'
-  return { existing, text: `Dazu steht schon eine Forderung im Mietkonto: ${existing.label}, ${fmtEuro(existing.amountCents)}, ${state}.` }
+  return (claims ?? []).filter((x) => x.tenancyId === c.tenancyId && x.costItemId !== undefined && items.has(x.costItemId))
 }
 
-function suggestedAmount(c: ClaimCase, stock: Pick<ClaimStock, 'costItems' | 'tenancies'>): { cents: number; text: string } {
+// Wer gemeint ist. Ohne Meldung hat Mietfuchs den Mieter nur aus dem Tag der Arbeit; der Schaden kann vom Vormieter sein.
+function tenantText(c: ClaimCase, tenancies: ClaimStock['tenancies']): string {
+  const name = tenancies.find((t) => t.id === c.tenancyId)?.tenantName
+  if (name === undefined) return ''
+  return c.origin.kind === 'work' ? `Mieter: ${name}, wohnte am ${fmtDate(c.since)} dort. ` : `Mieter: ${name}. `
+}
+
+export function claimOffer(c: ClaimCase, stock: Pick<ClaimStock, 'claims' | 'costItems' | 'tenancies'>): ClaimOffer {
+  const who = tenantText(c, stock.tenancies)
+  const former = c.origin.kind === 'work' ? ' Hat ein Vormieter den Schaden verursacht, wählen Sie im Formular ihn.' : ''
+  if (stock.claims === null) return { existing: null, canCreate: true, text: `${who}Ob es dazu schon eine Forderung gibt, ließ sich nicht prüfen; sehen Sie im Mietkonto nach.${former}` }
+  const stored = stock.claims.find((x) => c.damageId !== null && x.damageId === c.damageId)
+    ?? stock.claims.find((x) => (c.damageId === null || x.damageId === undefined)
+      && x.claimId !== undefined && x.kind !== 'arrears' && x.tenancyId === c.tenancyId && x.date >= c.since && sameReason(x.reason, c.reason))
+  const small = smallRepairsOf(c, stock.claims)
+  const existing = stored ?? small[0] ?? null
+  if (!existing) return { existing, canCreate: true, text: `${who}Soll der Mieter die Kosten ersetzen, legen Sie hier die Forderung an; sie steht dann im Mietkonto.${former}` }
+  const covered = new Set(small.map((x) => x.costItemId))
+  const canCreate = !stored && c.works.some((w) => w.costItemIds.some((id) => !covered.has(id) && stock.costItems.some((i) => i.id === id && i.amountCents > 0)))
+  const state = existing.openCents > 0 ? `davon offen ${fmtEuro(existing.openCents)}` : 'beglichen'
+  return { existing, canCreate, text: `${who}Dazu steht schon eine Forderung im Mietkonto: ${existing.label}, ${fmtEuro(existing.amountCents)}, ${state}.${canCreate ? ' Sie deckt nicht alle Kosten; soll der Mieter auch die übrigen ersetzen, legen Sie dafür eine eigene Forderung an.' : ''}` }
+}
+
+function suggestedAmount(c: ClaimCase, stock: Pick<ClaimStock, 'works' | 'costItems' | 'tenancies' | 'claims'>): { cents: number; text: string } {
   const tenancy = stock.tenancies.find((t) => t.id === c.tenancyId)
   const seen = new Set<string>()
+  const assigned = new Set(smallRepairsOf(c, stock.claims).map((x) => x.costItemId))
+  const caseWorks = new Set(c.works.map((w) => w.id))
   let costs = 0
   let credits = 0
   let withoutVat = false
   let allocated = false
   let works = 0
   for (const w of c.works) {
-    const own = stock.costItems.filter((i) => w.costItemIds.includes(i.id))
+    const own = stock.costItems.filter((i) => w.costItemIds.includes(i.id) && !assigned.has(i.id))
     if (own.length > 0) works += 1
     for (const i of own) {
       if (seen.has(i.id)) continue
@@ -111,17 +131,20 @@ function suggestedAmount(c: ClaimCase, stock: Pick<ClaimStock, 'costItems' | 'te
     }
   }
   if (seen.size === 0) return { cents: 0, text: 'Es ist noch keine Rechnung als Kostenposition verknüpft; tragen Sie den Betrag selbst ein.' }
+  const shared = stock.works.some((w) => !caseWorks.has(w.id) && w.costItemIds.some((id) => seen.has(id)))
   const cents = Math.max(0, costs - credits)
   if (cents === 0) return { cents, text: 'Die Gutschriften decken die verknüpften Kosten; ein Betrag ist deshalb nicht vorgeschlagen.' }
   const from = seen.size === 1 ? 'aus der verknüpften Kostenposition' : `aus ${seen.size} verknüpften Kostenpositionen${works > 1 ? ` von ${works} Arbeiten` : ''}`
   return {
     cents,
     text: `Der Betrag ist ein Vorschlag ${from}: ${fmtEuro(costs)}${credits > 0 ? ` abzüglich ${fmtEuro(credits)} Gutschriften` : ''}${withoutVat ? ', ohne die Umsatzsteuer, die Sie als Vorsteuer abziehen' : ''}.${
-      allocated ? ' Mindestens eine Position tragen die Mieter schon über die Betriebskosten; verlangen Sie sie nicht zweimal.' : ''}`,
+      allocated ? ' Mindestens eine Position tragen die Mieter schon über die Betriebskosten; verlangen Sie sie nicht zweimal.' : ''}${
+      assigned.size > 0 ? ' Die Kleinreparatur ist nicht enthalten.' : ''}${
+      shared ? ' Die Rechnung gehört auch zu einer anderen Arbeit; verlangen Sie nur den Anteil dieses Mieters.' : ''}`,
   }
 }
 
-export function claimStart(c: ClaimCase, stock: Pick<ClaimStock, 'costItems' | 'tenancies'>, today: string): ClaimStart {
+export function claimStart(c: ClaimCase, stock: Pick<ClaimStock, 'works' | 'costItems' | 'tenancies' | 'claims'>, today: string): ClaimStart {
   const { cents, text } = suggestedAmount(c, stock)
   return {
     form: {

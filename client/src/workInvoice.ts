@@ -12,7 +12,7 @@
 import { fmtDate } from './api'
 import { newItemForm, withCategory, type ItemForm, type KeyContext } from './costForm'
 import { soleTenancyOf } from './damageForm'
-import { EMPTY_SMALL_REPAIR_ASSIGN, SMALL_REPAIR_LABEL, type SmallRepairAssignForm } from './smallRepairForm'
+import { EMPTY_SMALL_REPAIR_ASSIGN, sameHome, SMALL_REPAIR_LABEL, type SmallRepairAssignForm } from './smallRepairForm'
 import { REPAIR_WORK_KINDS, workKindLabel } from './workForm'
 import { isFullDay } from '../../shared/equipment.ts'
 import { periodLabel, periodsBetween } from '../../shared/period.ts'
@@ -61,22 +61,26 @@ const workName = (s: Pick<WorkInvoiceStart, 'kind' | 'doneOn'>): string => `${wo
 
 // Der Mieter, dem die Reparatur nach seiner Klausel zuzuordnen wäre (#1125): der Mieter der Meldung oder des Schadens, ohne
 // ihn, wer am Tag der Arbeit allein in der Wohnung wohnt. Wer an dem Tag nicht (mehr) dort wohnte, wird nicht vorgewählt:
-// Der Server lehnt die Zuordnung ab, und der Nachmieter hat mit der Meldung nichts zu tun.
-export function smallRepairStart(start: WorkInvoiceStart, tenancies: readonly Tenancy[]): SmallRepairAssignForm {
+// Der Server lehnt die Zuordnung ab, und der Nachmieter hat mit der Meldung nichts zu tun. Nur an seiner Wohnung: Meldet er
+// die Haustür, ist das keine Reparatur nach seiner Klausel. `units` sind alle Einheiten samt Zimmern.
+export function smallRepairStart(start: WorkInvoiceStart, tenancies: readonly Tenancy[], units: readonly Pick<Unit, 'id' | 'parentUnitId'>[]): SmallRepairAssignForm {
   if (start.kind !== 'repair' || start.refund || start.byCommunity || start.damageCause === 'tenant') return EMPTY_SMALL_REPAIR_ASSIGN
   const id = start.damageTenancyId ?? soleTenancyOf(tenancies, start.unitId, start.doneOn)
   const tenancy = tenancies.find((t) => t.id === id)
   if (tenancy?.smallRepair === undefined || tenancy.start > start.doneOn || (tenancy.end !== null && tenancy.end < start.doneOn)) return EMPTY_SMALL_REPAIR_ASSIGN
+  const place = units.find((u) => u.id === start.unitId)
+  const home = units.find((u) => u.id === tenancy.unitId)
+  if (!place || !home || !sameHome(place, home)) return EMPTY_SMALL_REPAIR_ASSIGN
   return { tenancyId: tenancy.id, repairedOn: start.doneOn }
 }
 // Der Satz über dem Formular zur Vorwahl, denn das Feld steht weiter unten.
-export function smallRepairStartNote(start: WorkInvoiceStart, tenancies: readonly Tenancy[]): string | null {
-  const { tenancyId } = smallRepairStart(start, tenancies)
+export function smallRepairStartNote(start: WorkInvoiceStart, tenancies: readonly Tenancy[], units: readonly Pick<Unit, 'id' | 'parentUnitId'>[]): string | null {
+  const { tenancyId } = smallRepairStart(start, tenancies, units)
   const name = tenancies.find((t) => t.id === tenancyId)?.tenantName
-  return name === undefined ? null : `Unter „${SMALL_REPAIR_LABEL}“ ist ${name} vorgewählt, weil der Mietvertrag eine Kleinreparaturklausel hat. Tragen Sie die Reparatur selbst, wählen Sie dort „keinem Mieter zugeordnet“.`
+  return name === undefined ? null : `Unter „${SMALL_REPAIR_LABEL}“ ist ${name} vorgewählt, weil der Mietvertrag eine Kleinreparaturklausel hat. Tragen Sie die Reparatur selbst, wählen Sie dort „keinem Mieter zugeordnet“. Hat er sie zu vertreten, etwa einen Schlüssel verloren, wählen Sie das ebenfalls und legen danach die Forderung an.`
 }
 
-export function workInvoiceForm(start: WorkInvoiceStart, units: Unit[], meters: Meter[], ctx?: KeyContext, tenancies: readonly Tenancy[] = []): ItemForm {
+export function workInvoiceForm(start: WorkInvoiceStart, units: Unit[], meters: Meter[], ctx?: KeyContext, tenancies: readonly Tenancy[] = [], allUnits: readonly Unit[] = units): ItemForm {
   const base = newItemForm(units, meters, ctx)
   const repair = start.refund || REPAIR_WORK_KINDS.includes(start.kind)
   const description = start.refund
@@ -86,7 +90,7 @@ export function workInvoiceForm(start: WorkInvoiceStart, units: Unit[], meters: 
   if (!repair || (start.byCommunity && !start.refund)) return { ...base, category: '', description, vendor, proposed: null }
   const form = withCategory(base, NOT_ALLOCABLE, units, meters, ctx)
   const unit = start.unitId !== null && units.some((u) => u.id === start.unitId) ? start.unitId : null
-  return { ...form, description, vendor, ...(unit ? { key: 'direct' as const, directUnitId: unit } : {}), smallRepair: smallRepairStart(start, tenancies), proposed: null }
+  return { ...form, description, vendor, ...(unit ? { key: 'direct' as const, directUnitId: unit } : {}), smallRepair: smallRepairStart(start, tenancies, allUnits), proposed: null }
 }
 
 // Der Satz über dem Formular: woher es kommt und was nach dem Anlegen geschieht.

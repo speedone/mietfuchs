@@ -52,6 +52,7 @@ import SettlementReminderDrawer from '../components/SettlementReminder'
 import RentLetterDrawer from '../components/RentLetterDrawer'
 import ClaimLetterDrawer from '../components/ClaimLetterDrawer'
 import { demandCents } from '../claimLetter'
+import { storedClaimDesignation } from '../../../shared/claims.ts'
 import { effectiveLandlord } from '../landlord'
 import { affectedText, createdText, emptyPlanText, MARK_PAID_EXPLAIN, markPaidBlocked as markPaidBlockedReason, markPaidRequest, markPaidStart, markPaidTenancyOptions, PAID_LATER_EXPLAIN, paidLaterLabel, unresolvedText, withPaidLater, type MarkPaidField, type MarkPaidValue } from '../markPaidForm'
 import { DEPOSIT_WAY } from '../../../shared/tenancyMenu.ts'
@@ -83,7 +84,8 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   // #900: „Forderung anlegen“/„Bearbeiten“ im Seitenfenster; `id` null heißt neu. Schäden des Objekts für die Auswahl.
   const [claimEdit, setClaimEdit] = useState<{ id: string | null; form: TenantClaimForm; from?: ClaimStart } | null>(null)
   // #1125: angelegt aus Meldung, Schaden oder Arbeit, mit dem Weg zurück dorthin
-  const [claimDone, setClaimDone] = useState<{ text: string; origin: ClaimOrigin } | null>(null)
+  const [claimDone, setClaimDone] = useState<{ text: string; origin: ClaimOrigin; designation: string } | null>(null)
+  const doneClaim = claimDone ? otherClaims?.claims.find((c) => c.designation === claimDone.designation) : undefined
   const claimDoneRef = useRef<HTMLDivElement>(null)
   useEffect(() => { if (claimDone) claimDoneRef.current?.querySelector('button')?.focus() }, [claimDone])
   useEffect(() => { if (claimEdit) setClaimDone(null) }, [claimEdit])
@@ -211,8 +213,9 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       return
     }
     claimErrors.clear()
+    let saved: { id: string }
     try {
-      await api<unknown>(withProperty(claimEdit.id ? `/api/tenant-claims/${encodeURIComponent(claimEdit.id)}` : '/api/tenant-claims', propertyId), {
+      saved = await api<{ id: string }>(withProperty(claimEdit.id ? `/api/tenant-claims/${encodeURIComponent(claimEdit.id)}` : '/api/tenant-claims', propertyId), {
         method: claimEdit.id ? 'PUT' : 'POST',
         body: JSON.stringify(built.body),
       })
@@ -223,7 +226,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     const said = claimSavedText(built.body, claimEdit.id === null)
     const from = claimEdit.from
     setClaimEdit(null)
-    if (from && onNavigate) setClaimDone({ text: said, origin: from.origin })
+    if (from && onNavigate) setClaimDone({ text: said, origin: from.origin, designation: storedClaimDesignation(saved.id) })
     else toast(said)
     await load()
   }
@@ -567,6 +570,11 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         <div ref={claimDoneRef} className="ok no-print flex flex-wrap items-center gap-2" role="status">
           <span>{`✓ ${claimDone.text}`}</span>
           <button type="button" className="btn small secondary" onClick={() => onNavigate?.('wartung', { kind: claimDone.origin.kind, id: claimDone.origin.id })}>{claimDone.origin.label}</button>
+          {doneClaim && demandCents(doneClaim) > 0 && !doneClaim.superseded && (
+            <button type="button" className="btn small secondary" onClick={() => setClaimLetterFor({ tenancyId: doneClaim.tenancyId, designation: doneClaim.designation })}>
+              Schreiben drucken …<span className="sr-only">{` für ${doneClaim.tenantName}, ${doneClaim.label}`}</span>
+            </button>
+          )}
         </div>
       )}
       {offerNext && nextPlan && nextRate && (

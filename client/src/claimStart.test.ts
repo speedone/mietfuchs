@@ -84,6 +84,12 @@ describe('Vorbelegung', () => {
     expect(start(damage(), stock({ costItems: [item('c1', 18000, { category: 'Hauswart' })] })).notice).toContain('schon über die Betriebskosten')
     expect(start(damage(), stock()).notice).not.toContain('Betriebskosten')
   })
+  it('eine Rechnung, die auch zu einer Arbeit außerhalb des Vorgangs gehört, wird genannt (S1)', () => {
+    const sentence = 'Die Rechnung gehört auch zu einer anderen Arbeit; verlangen Sie nur den Anteil dieses Mieters.'
+    expect(start(damage(), stock({ works: [work(), work({ id: 'w2', damageId: 'anderer' })] })).notice).toContain(sentence)
+    expect(start(damage(), stock({ works: [work(), work({ id: 'w2', damageId: 'anderer', costItemIds: ['c9'] })] })).notice).not.toContain(sentence)
+    expect(start(damage(), stock({ works: [work(), work({ id: 'w2' })] })).notice).not.toContain(sentence)
+  })
   it('Arbeit ohne Meldung: Grund aus der Beschreibung, sonst Art und Tag; langer Grund passt in das Feld', () => {
     const of = (w: WorkEntry) => claimStart(claimCaseOfWork(w, stock()) ?? expect.fail('kein Angebot'), stock({ works: [w] }), '2026-04-20')
     expect(of(work({ damageId: null })).form).toMatchObject({ kind: '', damageId: '', reason: 'Zylinder getauscht' })
@@ -109,12 +115,52 @@ describe('gibt es schon', () => {
     expect(offer(damage(), [claim({ damageId: 'anderer' })]).existing).toBeNull()
     const hit = offer(damage(), [claim({ damageId: 'd1' })])
     expect(hit.existing?.claimId).toBe('f1')
-    expect(plain(hit.text)).toBe('Dazu steht schon eine Forderung im Mietkonto: Schaden: Balkontür, 200,00 €, davon offen 150,00 €.')
+    expect(plain(hit.text)).toBe('Mieter: Becker. Dazu steht schon eine Forderung im Mietkonto: Schaden: Balkontür, 200,00 €, davon offen 150,00 €.')
     expect(plain(offer(damage(), [claim({ damageId: 'd1', openCents: 0 })]).text)).toContain('200,00 €, beglichen.')
   })
   it('Kleinreparatur an einer verknüpften Position zählt als Forderung', () => {
     expect(offer(request(), [claim({ kind: 'smallRepair', costItemId: 'c1', claimId: undefined, reason: undefined })]).existing).not.toBeNull()
     expect(offer(request(), [claim({ kind: 'smallRepair', costItemId: 'c9', claimId: undefined, reason: undefined })]).existing).toBeNull()
+  })
+  const small = (costItemId: string, patch: Partial<TenantClaimView> = {}) =>
+    claim({ designation: `kleinreparatur:${costItemId}`, kind: 'smallRepair', costItemId, claimId: undefined, reason: undefined, label: 'Kleinreparatur: Zylinder', ...patch })
+  it('Kleinreparatur eines anderen Mieters an derselben Rechnung sperrt nicht (M1)', () => {
+    const o = offer(request(), [small('c1', { tenancyId: 't2', tenantName: 'Nachbar' })])
+    expect(o).toMatchObject({ existing: null, canCreate: true })
+  })
+  it('Kleinreparatur über nur eine von mehreren Positionen: beides angeboten, die zugeordnete nicht im Betrag (M1)', () => {
+    const s = stock({ works: [work({ costItemIds: ['c1', 'c2'] })], costItems: [item('c1', 8000), item('c2', 30000)], claims: [small('c1')] })
+    const c = claimCaseOfDamage(damage(), s) ?? expect.fail('kein Angebot')
+    const o = claimOffer(c, s)
+    expect(o.existing?.costItemId).toBe('c1')
+    expect(o.canCreate).toBe(true)
+    expect(o.text).toContain('deckt nicht alle Kosten')
+    const started = claimStart(c, s, '2026-04-20')
+    expect(started.form.amount).toBe('300,00')
+    expect(plain(started.notice)).toContain('Die Kleinreparatur ist nicht enthalten.')
+    // Alles zugeordnet, oder der Rest ist nur eine Gutschrift: kein zweites Angebot
+    expect(claimOffer(c, { ...s, claims: [small('c1'), small('c2')] }).canCreate).toBe(false)
+    expect(claimOffer(c, { ...s, costItems: [item('c1', 8000), item('c2', -100)] }).canCreate).toBe(false)
+    // Steht die Forderung selbst schon da, gilt sie
+    const both = claimOffer(c, { ...s, claims: [small('c1'), claim({ damageId: 'd1' })] })
+    expect(both.existing?.claimId).toBe('f1')
+    expect(both.canCreate).toBe(false)
+  })
+  it('Meldung mit Forderung wird zum Schaden: an Mieter, Grund und Datum erkannt, solange keine Verknüpfung steht (S3)', () => {
+    const own = { kind: 'key' as const, reason: 'Balkontür beschädigt' }
+    expect(offer(damage(), [claim(own)]).existing?.claimId).toBe('f1')
+    expect(offer(damage(), [claim({ ...own, damageId: 'anderer' })]).existing).toBeNull()
+    expect(offer(damage(), [claim({ ...own, tenancyId: 't2' })]).existing).toBeNull()
+    expect(offer(damage(), [claim({ ...own, date: '2026-02-28' })]).existing).toBeNull()
+  })
+  it('nennt den Mieter; an einer Arbeit ohne Meldung auch, warum er und was bei einem Schaden des Vormieters gilt (S5)', () => {
+    for (const claims of [[], null, [claim({ damageId: 'd1' })]]) expect(offer(damage(), claims).text).toMatch(/^Mieter: Becker\./)
+    const w = work({ damageId: null })
+    const c = claimCaseOfWork(w, stock()) ?? expect.fail('kein Angebot')
+    const o = claimOffer(c, stock({ works: [w] }))
+    expect(o.text).toMatch(/^Mieter: Becker, wohnte am 10\.03\.2026 dort\./)
+    expect(o.text).toContain('Vormieter')
+    expect(offer(damage(), []).text).not.toContain('Vormieter')
   })
   it('Meldung: am selben Grund beim selben Mieter, nicht älter als die Meldung', () => {
     const own = { kind: 'key' as const, reason: 'Schlüssel verloren' }

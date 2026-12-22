@@ -555,7 +555,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
     workDone.current = workStart
     setError('')
     setBookedNote(null)
-    setForm(workInvoiceForm(workStart, units, meters, keyCtx, tenancies))
+    setForm(workInvoiceForm(workStart, units, meters, keyCtx, tenancies, allUnits))
     setFromWork(workStart)
     onWorkStartDone?.()
   })
@@ -1541,7 +1541,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
           {fromWork && !form.id && (
             <div className="field-group">
               <p className="m-0">{workInvoiceIntro(fromWork)}</p>
-              {smallRepairStartNote(fromWork, tenancies) && <p className="m-0">{smallRepairStartNote(fromWork, tenancies)}</p>}
+              {smallRepairStartNote(fromWork, tenancies, allUnits) && <p className="m-0">{smallRepairStartNote(fromWork, tenancies, allUnits)}</p>}
               {fromWork.periodNote && <p className="m-0 muted">{fromWork.periodNote}</p>}
             </div>
           )}

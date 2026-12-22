@@ -29,13 +29,17 @@ const claim: TenantClaimView = {
   designation: 'forderung:f1', tenancyId: 't1', tenantName: 'Becker', unitName: 'EG', kind: 'damage', label: 'Schaden: Balkontür beschädigt', date: '2026-03-12',
   amountCents: 20000, paidCents: 0, openCents: 20000, payments: [], claimId: 'f1', reason: 'Balkontür beschädigt', damageId: 's1',
 }
+let works: WorkEntry[]
 let claims: TenantClaimView[]
 let sent: { url: string; method: string; body: Record<string, unknown> }[]
 let rejectSave: boolean
+let claimLoads: number
 beforeEach(() => {
+  works = [work]
   claims = []
   sent = []
   rejectSave = false
+  claimLoads = 0
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } })
@@ -44,11 +48,18 @@ beforeEach(() => {
       const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
       sent.push({ url, method, body })
       if (rejectSave) return json({ error: 'Abgelehnt.' }, 400)
+      if (path === '/api/tenant-claims') {
+        const view: TenantClaimView = { ...claim, designation: 'forderung:neu', claimId: 'neu', label: 'Schlüssel: Schlüssel verloren', reason: String(body.reason), amountCents: Number(body.amountCents), openCents: Number(body.amountCents), damageId: undefined }
+        claims = [claim, view]
+        return json({ ...body, id: 'neu' }, 201)
+      }
       return json({ ...(path.endsWith('/s1') ? damage : request), ...body, id: path.split('/').at(-1) })
     }
     if (path.startsWith('/api/rentledger/')) return json({ year: Number(path.split('/').at(-1)), rows: [], carriedOnly: [], settlementOnly: [], totals: { sollYearCents: 0, paidYearCents: 0, settlementYearCents: 0, openCents: 0, notDemandableCents: 0 } })
+    if (path === '/api/tenant-claims') claimLoads += 1
     const answers: Record<string, unknown> = {
-      '/api/duties': { today: '2026-04-20', items: [] }, '/api/damages': [request, damage, worn], '/api/works': [work], '/api/costItems': [item],
+      '/api/settings': { landlordName: 'Muster', iban: '', paymentDeadlineDays: 30, landlordAddress: '', landlordContact: '' },
+      '/api/duties': { today: '2026-04-20', items: [] }, '/api/damages': [request, damage, worn], '/api/works': works, '/api/costItems': [item, { ...item, id: 'c2', amountCents: 5000 }],
       '/api/tenant-claims': { claims, stale: [] }, '/api/tenancies': tenancies, '/api/units': units, '/api/settlement-claims': { claims: [], unassigned: [] },
       '/api/properties': [{ id: 'p1', name: 'Haus', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }],
     }
@@ -84,6 +95,26 @@ test('Meldung: springt vorbelegt ins Mietkonto, das Fenster ist zu, gespeichert 
   expect(startOf(onNavigate).form).toMatchObject({ tenancyId: 't1', kind: '', damageId: '', amount: '180,00', reason: 'Schlüssel verloren' })
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(sent).toEqual([])
+  // Der Stand der Seite wird nachgeladen, wie bei „Kostenposition anlegen“.
+  await waitFor(() => expect(claimLoads).toBeGreaterThan(1))
+})
+
+test('Schaden mit unbekannter Ursache: ein Satz sagt, wann das Angebot erscheint', async () => {
+  page()
+  const box = await openRow(/Bearbeiten: Fuge gerissen/)
+  expect(within(box).queryByText(/dann können Sie hier die Forderung anlegen/)).toBeNull()
+  fireEvent.change(within(box).getByLabelText(/^Ursache/), { target: { value: 'unknown' } })
+  expect(within(box).getByText(/dann können Sie hier die Forderung anlegen/)).toBeTruthy()
+})
+
+test('Kleinreparatur nur über eine Position: beide Wege', async () => {
+  works = [{ ...work, costItemIds: ['c1', 'c2'] }]
+  claims = [{ ...claim, designation: 'kleinreparatur:c1', kind: 'smallRepair', claimId: undefined, damageId: undefined, reason: undefined, costItemId: 'c1' }]
+  const { onNavigate } = page()
+  const box = await openRow(/Bearbeiten: Schlüssel verloren/)
+  expect(await within(box).findByRole('button', { name: 'Im Mietkonto öffnen' })).toBeTruthy()
+  fireEvent.click(within(box).getByRole('button', { name: 'Forderung anlegen' }))
+  await waitFor(() => expect(startOf(onNavigate).form.amount).toBe('50,00'))
 })
 
 test('Schaden: nur bei „durch den Mieter“; geändert wird zuerst gespeichert, eine Ablehnung bleibt im Fenster', async () => {
@@ -138,6 +169,12 @@ test('Mietkonto: Formular vorbelegt mit Herkunft, angelegt erst mit „Anlegen�
   expect(sent).toHaveLength(1)
   expect(sent[0]?.body).toMatchObject({ kind: 'key', amountCents: 18000, tenancyId: 't1', damageId: null })
   expect(document.activeElement).toBe(back)
+  // „Schreiben drucken …“ gilt der eben angelegten Forderung, nicht der ersten des Mieters.
+  fireEvent.click(await within(back.parentElement ?? expect.fail('Kasten')).findByRole('button', { name: /^Schreiben drucken …/ }))
+  const letter = await screen.findByRole('dialog', { name: /Schreiben/ })
+  expect((within(letter).getByLabelText(/Schlüssel verloren/) as HTMLInputElement).checked).toBe(true)
+  expect((within(letter).getByLabelText(/Balkontür beschädigt/) as HTMLInputElement).checked).toBe(false)
+  fireEvent.keyDown(letter, { key: 'Escape' })
   fireEvent.click(back)
   expect(onNavigate).toHaveBeenCalledWith('wartung', { kind: 'damage', id: 'm1' })
 })

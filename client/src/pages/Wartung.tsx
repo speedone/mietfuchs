@@ -269,10 +269,12 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
     stock: { works, costItems, damages, equipment: all, tenancies: ownTenancies, claims },
     onNew: (start) => {
       flushSync(() => setEditing(null))
+      void reload()
       onNavigate('mietkonto:zahlungen', { kind: 'newClaim', start })
     },
     onShow: (claim) => {
       flushSync(() => setEditing(null))
+      void reload()
       const year = claimsLedgerYear([claim])
       if (propertyId !== null && year !== null) onOpenClaim?.(propertyId, year)
     },
@@ -314,7 +316,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
       </TabPanel>
       <TabPanel idPrefix="wartung" id="erledigt" value={view} keepMounted>
         <LoadGate state={state} retry={retry} what="die Arbeiten und Schäden">
-          <WartungErledigt propertyName={property?.name ?? ''} works={works} damages={damages} units={ownUnits} equipment={all} costItems={costItems} onNewWork={addWork} onNewDamage={addDamage}
+          <WartungErledigt tenancies={ownTenancies} propertyName={property?.name ?? ''} works={works} damages={damages} units={ownUnits} equipment={all} costItems={costItems} onNewWork={addWork} onNewDamage={addDamage}
             onEditWork={(work) => setEditing({ kind: 'work', work })} onWorkDocument={(work) => setEditing({ kind: 'document', subject: `w:${work.id}` })}
             onEditDamage={(damage) => setEditing({ kind: 'damage', damage })} onDamageWork={workForDamage} onDamageDone={(d) => void markDone(d)}
             onDamageDocument={(d) => setEditing({ kind: 'document', subject: `d:${d.id}` })}

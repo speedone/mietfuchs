@@ -11,19 +11,20 @@ import EmptyState from '../components/EmptyState'
 import ListPrint from '../components/ListPrint'
 import { historyList } from '../maintenanceList'
 import Table from '../components/Table'
-import type { CostItem, Damage, Equipment, Unit, WorkEntry } from '../../../shared/types.ts'
+import type { CostItem, Damage, Equipment, Tenancy, Unit, WorkEntry } from '../../../shared/types.ts'
 import { damageMenu, damageRows, type DamageAction } from '../damageForm'
 import { historyRows } from '../maintenanceView'
 import { isRequest } from '../../../shared/damages.ts'
 import { workRows } from '../workForm'
 
-export default function WartungErledigt({ works, damages, units, equipment, costItems, propertyName = '', onNewWork, onNewDamage, onEditWork, onWorkDocument, onEditDamage, onDamageWork, onDamageDone, onDamageDocument, onCosts }: {
+export default function WartungErledigt({ works, damages, units, equipment, costItems, tenancies = [], propertyName = '', onNewWork, onNewDamage, onEditWork, onWorkDocument, onEditDamage, onDamageWork, onDamageDone, onDamageDocument, onCosts }: {
   works: readonly WorkEntry[]
   damages: readonly Damage[]
   units: readonly Pick<Unit, 'id' | 'name'>[]
   equipment: readonly Pick<Equipment, 'id' | 'label'>[]
   costItems: readonly Pick<CostItem, 'id' | 'amountCents' | 'vendor'>[]
-  // Für den Kopf der gedruckten Liste (#1125)
+  // Mieter und Objekt für die gedruckte Liste (#1125)
+  tenancies?: readonly Pick<Tenancy, 'id' | 'tenantName'>[]
   propertyName?: string
   onNewWork: () => void
   onNewDamage: () => void
@@ -58,7 +59,7 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
         <label className="checkline">
           <input type="checkbox" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} />{' '}Nur offene
         </label>
-        <ListPrint list={historyList(rows, { onlyDamages, onlyOpen }, propertyName)} className="ml-auto" />
+        <ListPrint list={historyList(rows, { onlyDamages, onlyOpen }, tenancies, propertyName)} className="ml-auto" />
       </div>
       {rows.length === 0
         ? <p className="muted m-0">Keine Einträge zu dieser Auswahl.</p>
