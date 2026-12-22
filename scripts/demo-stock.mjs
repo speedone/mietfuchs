@@ -146,7 +146,7 @@ export function invoiceHtml({ vendor, vendorAddress, title, date, recipient, lin
 const RECIPIENT = ['Herrn', 'Klaus Wegener', 'Lindenweg 12', '12345 Musterstadt']
 
 // ---------- Der Beispielbestand ----------
-export async function seed(api, pdf, now = new Date()) {
+export async function seed(api, pdf) {
   await api.put('/api/settings', {
     landlordName: 'Klaus Wegener',
     // Eine gültige IBAN, denn seit #279 lehnt der Server eine ungültige ab. Es ist die veröffentlichte
@@ -198,10 +198,10 @@ export async function seed(api, pdf, now = new Date()) {
   })
 
   // Zahlungen: alle pünktlich, nur Familie Yilmaz hat im November zu wenig überwiesen
-  const pay = async (t, months, cents, short = {}, year = YEAR) => {
+  const pay = async (t, months, cents, short = {}) => {
     for (const m of months) {
       const amount = short[m] ?? cents
-      if (amount > 0) await api.post(`/api/payments${q(P)}`, { tenancyId: t.id, date: `${year}-${String(m).padStart(2, '0')}-03`, amountCents: amount })
+      if (amount > 0) await api.post(`/api/payments${q(P)}`, { tenancyId: t.id, date: `${YEAR}-${String(m).padStart(2, '0')}-03`, amountCents: amount })
     }
   }
   const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i)
@@ -210,9 +210,6 @@ export async function seed(api, pdf, now = new Date()) {
   await pay(schneider, range(8, 12), 79000)
   await pay(yilmaz, range(1, 12), 128000, { 11: 103000 })
   await pay(klein, range(1, 12), 6000)
-  // Das laufende Jahr bis heute, sonst fragt das Mietkonto, ob die Mieten in einem anderen Programm eingehen (#1119)
-  const current = range(1, now.getDate() >= 3 ? now.getMonth() + 1 : now.getMonth())
-  for (const [t, cents] of /** @type {[any, number][]} */ ([[becker, 93000], [schneider, 79000], [yilmaz, 128000], [klein, 6000]])) await pay(t, current, cents, {}, YEAR + 1)
 
   // Zähler: Hauptwasserzähler, je Wohnung Kaltwasser und Wärme, Zwischenablesung beim Auszug
   const meter = (body) => api.post(`/api/meters${q(P)}`, body)
@@ -316,9 +313,6 @@ export async function seed(api, pdf, now = new Date()) {
   })
   for (const m of range(1, 12)) {
     await api.post(`/api/payments?property=${E}`, { tenancyId: wagner.id, date: `${YEAR}-${String(m).padStart(2, '0')}-01`, amountCents: 95000 })
-  }
-  for (const m of current) {
-    await api.post(`/api/payments?property=${E}`, { tenancyId: wagner.id, date: `${YEAR + 1}-${String(m).padStart(2, '0')}-01`, amountCents: 95000 })
   }
   const hausgeld = await upload(`Hausgeldabrechnung ${YEAR} WE 7.pdf`, invoice('Hausverwaltung Beispiel GmbH', 'Verwalterstraße 10 · 12345 Musterstadt', `Hausgeldabrechnung ${YEAR}, WE 7`, `${YEAR + 1}-03-10`, [
     { text: 'Hauswart (Anteil 85/1.000)', amount: 612 }, { text: 'Gebäudeversicherung (Anteil)', amount: 297.5 },

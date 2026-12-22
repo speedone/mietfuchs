@@ -146,7 +146,7 @@ try {
     extra = heating.extra
     for (const note of heating.notes) console.log(`Rückfrage beim Abschluss: ${note}`)
   } else {
-    await demo.seed(api, async (/** @type {string} */ html) => demo.textPdf(html), new Date(`${today}T12:00:00`))
+    await demo.seed(api, async (/** @type {string} */ html) => demo.textPdf(html))
   }
 
   // 3. Ein eingefrorener Stand: die Abrechnung des ersten Objekts abschließen, wie die Seite es tut
