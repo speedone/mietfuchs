@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest'
 import type { Tenancy, Unit } from '../../shared/types.ts'
 import { applyTable, columnIn, EMPTY_TABLE_STATE, sortOptions } from './tableView'
-import { perM2Text, unitTableRows, unitTableSpec } from './unitTable'
+import { perM2Text, unitChoices, unitTableRows, unitTableSpec } from './unitTable'
 
 const TODAY = '2026-12-19'
 const unit = (id: string, patch: Partial<Unit> = {}): Unit => ({ id, propertyId: 'p1', name: id, areaM2: 50, participates: true, ...patch })
@@ -178,4 +178,33 @@ test('zwei laufende Mietverhältnisse: beide Mieten, zusammen und einzeln', () =
   expect(r.perM2Cents).toBe(950)
   expect(r.tenants).toEqual(['Mieter t2', 'Mieter t1'])
   expect(r.rentParts).toEqual([36000, 40000])
+})
+
+describe('Merkmale (#1156)', () => {
+  const rows = unitTableRows([
+    { propertyId: 'p1', propertyName: 'Haus A', units: [unit('w1', { features: ['Balkon', 'Dusche'], rooms: 2 }), unit('w2', { features: ['Balkon'], rooms: 2 }), unit('w3', { rooms: 2 })], tenancies: [tenancy('t1', 'w1')] },
+    { propertyId: 'p2', propertyName: 'Haus B', units: [unit('w4', { propertyId: 'p2', features: ['Balkon', 'Dusche', 'Große Küche'], rooms: 3 })], tenancies: [] },
+  ], TODAY)
+  const all = unitTableSpec({ all: true, floor: false, choices: unitChoices(rows) })
+  const ids = (filters: string[], query = '') => { const r = applyTable(rows, all, { ...EMPTY_TABLE_STATE, filters, query }); return r.rows.filter((x) => r.shown.has(x.key)).map((x) => x.unit.id) }
+  const chip = (label: string) => all.filters?.find((f) => f.group === 'Merkmale' && f.label === label)?.id ?? expect.fail(label)
+  test('mehrere Merkmale müssen alle zutreffen, zusammen mit Stand, Zimmern und Objekt', () => {
+    expect(ids([chip('Balkon')])).toEqual(['w1', 'w2', 'w4'])
+    expect(ids([chip('Balkon'), chip('Dusche')])).toEqual(['w1', 'w4'])
+    expect(ids([chip('Balkon'), chip('Dusche'), 'free'])).toEqual(['w4'])
+    expect(ids([chip('Balkon'), 'rooms-2', 'free'])).toEqual(['w2'])
+    expect(ids([chip('Dusche'), 'property-p1'])).toEqual(['w1'])
+    expect(ids([chip('Dusche'), 'rooms-2', 'rooms-3'])).toEqual(['w1', 'w4'])
+  })
+  test('die Suche findet Merkmale, auch ohne Umlaut', () => {
+    expect(ids([], 'grosse kuche')).toEqual(['w4'])
+  })
+  test('Druck und CSV haben die Spalte nur, wenn es Merkmale gibt; ohne gibt es auch keinen Filter', () => {
+    const column = all.columns.find((c) => c.id === 'features') ?? expect.fail('keine Spalte')
+    expect(columnIn(column, 'print') && columnIn(column, 'csv')).toBe(true)
+    expect(columnIn(column, 'sort')).toBe(false)
+    expect(rows.map((r) => column.value(r))).toEqual(['Balkon, Dusche', 'Balkon', null, 'Balkon, Dusche, Große Küche'])
+    expect(spec.columns.some((c) => c.id === 'features')).toBe(false)
+    expect(spec.filters?.some((f) => f.group === 'Merkmale')).toBe(false)
+  })
 })

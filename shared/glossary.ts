@@ -2357,6 +2357,24 @@ export const GLOSSARY = {
     example: 'Objekt „Lindenweg 12, 12345 Musterstadt“, Wohnung EG mit Eingang „Lindenweg 12a“: Das Anschreiben an Frau Becker trägt im Anschriftfeld „Lindenweg 12a“ und „12345 Musterstadt“.',
     needed: 'Nur, wenn ein Objekt mehrere Hausnummern hat, etwa ein Doppelhaus oder zwei Gebäude, die gemeinsam abrechnen. Ein Zimmer einer Wohnung übernimmt die Anschrift seiner Wohnung. Abrechnungen, die schon abgeschlossen sind, behalten die eingefrorene Anschrift; ist sie noch nicht versandt, sagt die Seite Abrechnung, dass die Anschrift heute anders lautet.',
   },
+  // #1156: freie Begriffe an der Einheit (shared/unitFeatures.ts), nicht die Zu- und Abschläge der Mieterhöhung
+  unitFeatures: {
+    topic: 'tenants',
+    title: 'Merkmale zum Suchen und Filtern',
+    short: 'Kurze Begriffe an einer Wohnung, etwa Balkon oder Einbauküche. Damit finden Sie in der Liste „Wohnungen“ alle, die etwas Bestimmtes haben.',
+    points: [
+      'Vorschlag anklicken oder einen neuen Begriff mit Enter oder Komma anlegen.',
+      'Unter „Filter“ (ab zwei Einheiten) müssen mehrere gewählte Merkmale alle zutreffen.',
+      'Begriffe gelten über alle Objekte.',
+    ],
+    more: [
+      { heading: 'Schreibweise', text: 'Vorgeschlagen werden zuerst die Begriffe, die Sie schon benutzen. Groß- und Kleinschreibung und überzählige Leerzeichen machen keinen zweiten Begriff; es gilt die Schreibweise, die Sie zuerst benutzt haben.' },
+      { heading: 'Merkmale verwalten', text: '„Merkmale verwalten …“ in der Karte „Wohnungen“ zeigt, wie oft jeder Begriff vorkommt, benennt ihn um, führt zwei zusammen oder löscht ihn, an allen Einheiten zugleich, auch in archivierten Objekten.' },
+      { heading: 'Zimmer', text: 'Ein Zimmer hat eigene Merkmale und übernimmt nicht die seiner Wohnung.' },
+    ],
+    example: 'Eine Interessentin sucht zwei Zimmer mit Balkon und Dusche: „Alle Objekte“, dann unter „Filter“ „Frei“, „2 Zimmer“, „Balkon“ und „Dusche“.',
+    needed: 'Nein, das Feld ist freiwillig. Merkmale ändern weder Abrechnung noch Mieterhöhung; Zu- und Abschläge zur Vergleichsmiete tragen Sie in der Mieterhöhung ein. Geräte mit Baujahr und Wartung gehören unter „Ausstattung & Wartung“, Angaben mit Nummer wie „Bodenkammer 4“ in die Notiz.',
+  },
   // #964: Müllmeldung je Objekt und Jahr (server/src/wasteReport.ts)
   wasteReport: {
     topic: 'operation',

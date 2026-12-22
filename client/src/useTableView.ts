@@ -33,6 +33,8 @@ export type TableView<R> = {
   toggleFilter: (id: string) => void
   // Chips und Grenzen auf einmal, wie FilterTools.tsx sie herausreicht
   setFilter: (value: FilterValue) => void
+  // Ein Filter heißt jetzt anders (umbenanntes Merkmal): Ist er gewählt, gilt der neue an seiner Stelle
+  renameFilter: (from: string, to: string) => void
   setSort: (sort: TableSort | null) => void
   clickSort: (column: string) => void
   setScope: (scope: string) => void
@@ -50,7 +52,7 @@ export type TableView<R> = {
   rowProps: (key: string, className?: string) => { hidden?: true; className?: string }
 }
 
-export function useTableView<R>({ id, rows, spec, scopes = [], defaultScope, keep }: {
+export function useTableView<R>({ id, rows, spec, scopes = [], defaultScope, keep, toolsFrom }: {
   id: string
   // Zeilen, die die Seite selbst sichtbar hält, solange sie es sagt (Zahlungen: ein offener Entwurf in der Zeile); anders
   // als `pin` bleiben sie auch über neue Suche und Filter hinweg stehen.
@@ -60,6 +62,8 @@ export function useTableView<R>({ id, rows, spec, scopes = [], defaultScope, kee
   // Ein Umfang, den die Seite anbietet (Wohnungen: dieses Objekt oder alle); gemerkt wie die Filter.
   scopes?: readonly string[]
   defaultScope?: string
+  // Suche und Filter schon ab so vielen Zeilen statt ab `TOOLS_FROM` (Wohnungen mit Merkmalen, #1156)
+  toolsFrom?: number
 }): TableView<R> {
   // `raw`: wie gemerkt und gewählt; `state`: was davon gilt (Spalten, Filter, Umfang der Seite gerade). Gemerkt wird
   // `raw`, damit eine Spalte, die erst nach dem Laden erscheint, ihre Sortierung behält (Durchsicht S1).
@@ -89,6 +93,7 @@ export function useTableView<R>({ id, rows, spec, scopes = [], defaultScope, kee
   const toggleFilter = useCallback((f: string) => { unpin(); setState((s) => ({ ...s, filters: s.filters.includes(f) ? s.filters.filter((x) => x !== f) : [...s.filters, f] })) }, [])
   // Dieselben Chips bleiben dasselbe Feld: Sonst rechnete jeder Tastendruck in einer Grenze sofort statt nachlaufend.
   const setFilter = useCallback((v: FilterValue) => { unpin(); setState(({ ranges: _drop, ...s }) => ({ ...s, filters: v.filters === s.filters ? s.filters : [...v.filters], ...(v.ranges ? { ranges: v.ranges } : {}) })) }, [])
+  const renameFilter = useCallback((from: string, to: string) => setState((s) => (from === to || !s.filters.includes(from) ? s : { ...s, filters: [...new Set(s.filters.map((f) => (f === from ? to : f)))] })), [])
   const pin = useCallback((key: string) => setPinned((p) => (p.has(key) ? p : new Set([...p, key]))), [])
   const setSort = useCallback((sort: TableSort | null) => setState((s) => ({ ...s, sort })), [])
   const clickSort = useCallback((column: string) => setState((s) => ({ ...s, sort: nextSort(s.sort, column) })), [])
@@ -115,8 +120,8 @@ export function useTableView<R>({ id, rows, spec, scopes = [], defaultScope, kee
     rows: result.rows,
     // Festgehaltene Zeilen zählen als sichtbar, nicht als Treffer (Durchsicht M1)
     noMatch: result.narrowed && result.shown.size === 0 && result.total > 0,
-    tools: showsTools(rows.length, state, scopes.length > 1),
-    setQuery, toggleFilter, setFilter, setSort, clickSort, setScope, setGroup, setRange, groups, reveal, pin, show, isShown, rowProps,
+    tools: showsTools(rows.length, state, scopes.length > 1, toolsFrom),
+    setQuery, toggleFilter, setFilter, renameFilter, setSort, clickSort, setScope, setGroup, setRange, groups, reveal, pin, show, isShown, rowProps,
   }
 }
 

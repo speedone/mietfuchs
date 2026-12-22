@@ -62,6 +62,7 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - 📡 **Baujahr der Kabel- oder Antennenanlage** am Objekt, denn davon hängt ab, ob ihre Kosten nach 2024 noch umlagefähig sind
 - 🗃️ **Erweiterte Stammdaten** (Kontakt, Kaution, Vertragsdatum, Zimmer/Etage, eigene Mieternummer) optional je Mieter und Wohnung; die Mieternummer auf Wunsch auf Brief, Aufstellung und in den Exporten
 - 📊 **Tabellen zum Sortieren und Filtern:** Wohnungen, Mietverhältnisse, Kosten, Zahlungen, Mietkonto, Kautionen, Zähler, Unterlagen und Meldungen über die Spaltenköpfe sortieren, ab zehn Einträgen durchsuchen, filtern und gruppieren, die gezeigte Liste drucken oder als CSV mitnehmen; ab zwei Objekten die Wohnungen aller Objekte in einer Tabelle, etwa nach Kaltmiete je m²
+- 🏷️ **Merkmale an der Wohnung:** freie Begriffe wie Balkon oder Einbauküche, nach denen du über alle Objekte suchst und filterst, etwa alle freien 2-Zimmer-Wohnungen mit Balkon und Dusche
 - 🗓️ **Belegung auf einen Blick:** welche Einheit heute frei oder vermietet ist, an wen und seit wann, je Einheit mit allen früheren Mietern
 - 🗑️ **Müllmeldung** je Objekt und Jahr für die Abfallgebühr: Personen je Wohnung und Monat aus den Mietverhältnissen, Summe je Eingang, zum Drucken und als CSV; bei Häusern mit mehreren Hausnummern trägst du an der Wohnung die „Anschrift des Eingangs“ ein
 - 🚗 **Stellplatz oder Garage am Mietverhältnis:** im selben Vertrag, in der Kaltmiete enthalten oder als eigener Posten mit eigener Staffel

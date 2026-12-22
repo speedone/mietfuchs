@@ -3,6 +3,8 @@ import type { CaretakerTask, CostItem, CostModel, HeatingModel, PaymentMethod, S
 import { tenantNumberBody, tenantNumberClash, tenantNumberLine } from '../tenantNumber'
 import { asPaymentMethod, debitWithoutIban, PAYMENT_METHOD_HINT, PAYMENT_METHOD_NO_IBAN, PAYMENT_METHOD_OPTIONS, paymentMethodOf } from '../paymentMethod'
 import { useTenantNumbers } from '../useTenantNumbers'
+import { useUnitFeatures } from '../useUnitFeatures'
+import { createdFeaturesText } from '../unitFeaturesForm'
 import { servesUnit } from '../../../shared/heatingPeriod.ts'
 import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS, METER_TYPE_LABELS, UNIT_USAGE_LABELS, usageOf } from '../types'
 import { everRented } from '../../../shared/unitUsage.ts'
@@ -64,6 +66,7 @@ import { useToast, useConfirm } from '../components/feedback'
 import MonthField from '../components/MonthField'
 import Table from '../components/Table'
 import UnitsTable from '../components/UnitsTable'
+import FeatureField from '../components/FeatureField'
 import TableTools, { groupedRows, SortHeader } from '../components/TableTools'
 import { useTableView } from '../useTableView'
 import { tenancyTableSpec } from '../tenancyTable'
@@ -154,7 +157,7 @@ const formUnitWord = (units: readonly Unit[], f: Pick<UnitForm, 'kind' | 'kindCh
 const newUnitTitle = (w: UnitWord): string => `${w.noun} anlegen`
 
 // Was die Meldung „inzwischen an anderer Stelle geändert“ an der Wohnung beim Namen nennt (staleRecord.ts).
-const UNIT_STALE_FIELDS: StaleFields = { name: 'Name', areaM2: 'Wohnfläche', rooms: 'Zimmer', floor: 'Etage', address: 'Anschrift des Eingangs', propertyId: 'Objekt', kind: 'Art der Einheit' }
+const UNIT_STALE_FIELDS: StaleFields = { name: 'Name', areaM2: 'Wohnfläche', rooms: 'Zimmer', floor: 'Etage', address: 'Anschrift des Eingangs', propertyId: 'Objekt', kind: 'Art der Einheit', features: 'Merkmale' }
 
 // Form der Sicherheit (#228) als Auswahl: jeder Wert, den das Formular halten kann, steht in der Liste.
 const DEPOSIT_FORM_OPTIONS: readonly { value: DepositForm | ''; label: string }[] = [
@@ -293,6 +296,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
   const [tenForm, setTenForm] = useState<TenancyForm | null>(null)
   // Die vergebenen Mieternummern aller Objekte (#902), geladen, sobald das Formular aufgeht.
   const tenantNumbers = useTenantNumbers(tenForm !== null)
+  const { features: usedFeatures, reload: reloadFeatures } = useUnitFeatures(units)
   // Die geltenden Rechnungen des bearbeiteten Mietverhältnisses (#316, Durchsicht Recht S1-7, R1): Mit einer Rechnung mit
   // Steuer für Monate ab dem Ende fragt das Formular nach dem Grund (Frage 11, `issuedAfterOf`).
   const [tenInvoices, setTenInvoices] = useState<{ id: string; invoices: TenancyInvoiceInfo[] } | null>(null)
@@ -613,14 +617,17 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
       if (isStale(e)) reload().catch(() => { /* die Meldung im Fenster steht schon */ })
       return
     }
+    // Vor dem Neuladen verglichen, danach gäbe es den Begriff schon
+    const created = createdFeaturesText(unitForm, [...usedFeatures.map((f) => f.name), ...units.flatMap((u) => u.features ?? [])])
+    const also = created === null ? '' : ` ${created}`
     setUnitForm(null)
     await reload()
     if (move) {
       const target = unitPropertyOptions(properties, unitForm.propertyId).find((o) => o.id === unitForm.propertyId)?.name ?? ''
-      toast(`${unitWord.noun} „${unitForm.name.trim()}“ steht jetzt im Objekt „${target}“. Dort finden Sie ${unitWord.gender === 'f' ? 'sie' : unitWord.gender === 'm' ? 'ihn' : 'es'}, wenn Sie das Objekt in der Seitenleiste wählen.`)
+      toast(`${unitWord.noun} „${unitForm.name.trim()}“ steht jetzt im Objekt „${target}“. Dort finden Sie ${unitWord.gender === 'f' ? 'sie' : unitWord.gender === 'm' ? 'ihn' : 'es'}, wenn Sie das Objekt in der Seitenleiste wählen.${also}`)
       return
     }
-    toast(editing ? `${unitWord.noun} „${unitForm.name.trim()}“ gespeichert.` : `${unitWord.noun} „${unitForm.name.trim()}“ angelegt.`)
+    toast(`${unitWord.noun} „${unitForm.name.trim()}“ ${editing ? 'gespeichert' : 'angelegt'}.${also}`)
   }
 
   // Die zuletzt abgeschlossenen Abrechnungen (Betriebskosten, getrennte Heizkosten), die eines der Mietverhältnisse
@@ -1150,6 +1157,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
       <TabPanel idPrefix="stammdaten" id="wohnungen" value={tab}>
       {/* #1051: Tabelle mit Mieter, Kaltmiete und je m², Sortierung, Suche und Filter, ab zwei Objekten über alle */}
       <UnitsTable units={units} tenancies={tenancies} showsMeaHere={showsMea} pinned={pinnedUnit} onFocused={openJumpedUnit} onNavigate={onNavigate}
+        features={usedFeatures} onFeaturesChanged={() => { reloadFeatures(); return reload() }}
         onEdit={(u) => { setPinnedUnit({ id: u.id }); unitErrors.clear(); setUnitForm(unitToForm(u)) }}
         cardProps={jumpAt('units')}
         empty={<div className="empty">{emptyUnitsText(property?.kind ?? 'mfh')} Oben rechts mit „+ Wohnung anlegen“.</div>}
@@ -1850,8 +1858,10 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
                 <button className="btn small secondary field-add" onClick={() => setUnitForm({ ...unitForm, kindChanges: [...unitForm.kindChanges, { from: '', kind: unitForm.kind === 'wohnung' ? 'gewerbe' : 'wohnung' }] })}>+ Umbau ab Datum …</button>
               </div>
             )}
+            <FeatureField value={{ features: unitForm.features, text: unitForm.featureText }} used={usedFeatures} {...unitErrors.field('features')}
+              onChange={(v) => setUnitForm({ ...unitForm, features: v.features, featureText: v.text })} />
             <Field label="Notiz">
-              <input value={unitForm.notes} onChange={(e) => setUnitForm({ ...unitForm, notes: e.target.value })} placeholder="z. B. Balkon, Stellplatz Nr. 2" />
+              <input value={unitForm.notes} onChange={(e) => setUnitForm({ ...unitForm, notes: e.target.value })} placeholder="z. B. Bodenkammer Nr. 4" />
             </Field>
             {/* Anschlüsse (#117, #142): positiv gefragt, gespeichert wird nur die Ausnahme. Nur
                 Zählerarten des Objekts, Warmwasser auch an einer selbst abgerechneten Anlage mit Warmwasser (#690),

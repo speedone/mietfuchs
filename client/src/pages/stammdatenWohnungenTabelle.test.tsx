@@ -27,6 +27,8 @@ let other: { units: Unit[]; tenancies: Tenancy[] } = { units: [], tenancies: [] 
 let fetched: string[] = []
 let failOther = false
 let created: Unit | null = null
+let features: { name: string; units: number }[] = []
+let featureAnswer: () => unknown = () => ({})
 
 beforeEach(() => {
   properties = [property('objekt-1', 'Haus A')]
@@ -34,12 +36,17 @@ beforeEach(() => {
   fetched = []
   failOther = false
   created = null
+  features = []
+  featureAnswer = () => ({})
   sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'wohnungen')
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     fetched.push(url)
     const path = url.split('?')[0] ?? url
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
     if (path === '/api/properties') return json(properties)
+    if (path === '/api/unit-features') return json(features)
+    if (path.startsWith('/api/unit-features/')) return json(featureAnswer())
+    if (path.startsWith('/api/units/') && init?.method === 'PUT') return json({})
     if (path === '/api/units' && init?.method === 'POST') {
       const body = JSON.parse(String(init.body)) as Partial<Unit>
       created = unit('W-neu', { ...body, propertyId: 'objekt-1' })
@@ -273,4 +280,101 @@ test('nach einem Sprung: Objektwechsel lässt die eigene Suche stehen', async ()
   fireEvent.click(screen.getByRole('button', { name: 'Wechseln' }))
   await new Promise((r) => setTimeout(r, 300))
   expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('W1')
+})
+
+test('Merkmale (#1156): ohne eines kein „Merkmale verwalten“ und kein Filter, im Fenster nur ein leeres, freiwilliges Feld', async () => {
+  page([unit('EG'), unit('OG')], [])
+  await screen.findByText('EG', undefined, SLOW)
+  await waitFor(() => expect(fetched.some((u) => u.startsWith('/api/unit-features'))).toBe(true))
+  expect(screen.queryByRole('button', { name: /Merkmale verwalten/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Wohnung bearbeiten: EG' }))
+  const field = await screen.findByRole<HTMLInputElement>('combobox', { name: 'Merkmale' })
+  expect(field.value).toBe('')
+  expect(field.required).toBe(false)
+  expect(screen.getByText(/Freiwillig, zum Suchen und Filtern/)).toBeTruthy()
+  expect(screen.queryByRole('list', { name: 'Gewählte Merkmale' })).toBeNull()
+})
+
+test('Merkmale (#1156): stehen unter dem Namen, der Filter verlangt alle gewählten und gilt zusammen mit „Frei“', async () => {
+  features = [{ name: 'Balkon', units: 10 }, { name: 'Dusche', units: 6 }]
+  const units = Array.from({ length: 12 }, (_, i) => unit(`W${i}`, { features: [...(i < 10 ? ['Balkon'] : []), ...(i % 2 === 0 ? ['Dusche'] : [])] }))
+  page(units, units.filter((_, i) => i !== 4 && i !== 5).map((u) => tenancy(`t-${u.id}`, u.id, 50000)))
+  await screen.findByText('W0', undefined, SLOW)
+  expect(within(screen.getByText('W0').closest('tr') as HTMLElement).getByText('Balkon, Dusche')).toBeTruthy()
+  expect(await screen.findByRole('button', { name: 'Merkmale verwalten …' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /^Filter/ }))
+  expect(screen.getByText('Mehrere gewählte müssen alle zutreffen.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /^Balkon/ }))
+  fireEvent.click(screen.getByRole('button', { name: /^Dusche/ }))
+  const shown = () => screen.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0]?.firstChild?.textContent)
+  await waitFor(() => expect(shown()).toEqual(['W0', 'W2', 'W4', 'W6', 'W8']))
+  fireEvent.click(screen.getByRole('button', { name: /^Frei/ }))
+  await waitFor(() => expect(shown()).toEqual(['W4']))
+})
+
+test('Merkmale (#1156): ab zwei Einheiten Suche und Filter, sobald eine ein Merkmal hat', async () => {
+  features = [{ name: 'Balkon', units: 1 }]
+  page([unit('EG', { features: ['Balkon'] }), unit('OG')], [])
+  await screen.findByText('EG', undefined, SLOW)
+  expect(screen.getByRole('searchbox')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /^Filter/ }))
+  fireEvent.click(screen.getByRole('button', { name: /^Balkon/ }))
+  await waitFor(() => expect(names().some((n) => n.startsWith('OG'))).toBe(false))
+})
+
+test('Merkmale (#1156): eine einzige Einheit mit Merkmal braucht keine Suche', async () => {
+  page([unit('EG', { features: ['Balkon'] })], [])
+  await screen.findByText('EG', undefined, SLOW)
+  expect(screen.queryByRole('searchbox')).toBeNull()
+})
+
+test('Merkmale (#1156): beim Speichern noch getippt und neu: Die Meldung nennt es', async () => {
+  features = [{ name: 'Keller', units: 1 }]
+  page([unit('EG'), unit('OG', { features: ['Keller'] })], [])
+  await screen.findByText('EG', undefined, SLOW)
+  fireEvent.click(screen.getByRole('button', { name: 'Wohnung bearbeiten: EG' }))
+  fireEvent.change(await screen.findByRole('combobox', { name: 'Merkmale' }), { target: { value: 'Kel' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+  expect(await screen.findByText(/„EG“ gespeichert\. Merkmal „Kel“ neu angelegt\./, undefined, SLOW)).toBeTruthy()
+})
+
+// Der Bestand, wie App.tsx ihn nach dem Neuladen hereinreicht
+function Stock({ first, next }: { first: Unit[]; next: () => Unit[] }) {
+  const [units, setUnits] = useState(first)
+  return <PeriodProvider><PropertyProvider><UIProvider><Stammdaten units={units} tenancies={[]} settings={null} reload={async () => setUnits(next())} focus={null} onFocusDone={() => {}} /></UIProvider></PropertyProvider></PeriodProvider>
+}
+const manage = async () => {
+  await screen.findByText('EG', undefined, SLOW)
+  const trigger = await screen.findByRole('button', { name: 'Merkmale verwalten …' })
+  trigger.focus()
+  fireEvent.click(trigger)
+  return within(await screen.findByRole('dialog', { name: 'Merkmale verwalten' }))
+}
+
+test('Merkmale (#1156): Der gewählte Filter geht beim Umbenennen mit', async () => {
+  features = [{ name: 'Aufzug', units: 1 }]
+  localStorage.setItem('mietfuchs.tabelle.wohnungen', JSON.stringify({ v: 1, filters: ['feature-aufzug'] }))
+  featureAnswer = () => { features = [{ name: 'Lift', units: 1 }]; return { name: 'Lift', units: 1, merged: false, groupId: 9 } }
+  render(<Stock first={[unit('EG', { features: ['Aufzug'] }), unit('OG')]} next={() => [unit('EG', { features: ['Lift'] }), unit('OG')]} />)
+  const drawer = await manage()
+  fireEvent.click(drawer.getByRole('button', { name: 'Umbenennen: Aufzug' }))
+  fireEvent.change(drawer.getByRole('textbox'), { target: { value: 'Lift' } })
+  fireEvent.click(drawer.getByRole('button', { name: 'Speichern' }))
+  await drawer.findByText(/heißt jetzt „Lift“/)
+  await waitFor(() => expect(JSON.parse(localStorage.getItem('mietfuchs.tabelle.wohnungen') ?? '{}')).toMatchObject({ filters: ['feature-lift'] }))
+  expect(names().some((n) => n.startsWith('OG'))).toBe(false)
+})
+
+test('Merkmale (#1156): Ist das letzte gelöscht, steht der Fokus nach dem Schließen auf der Überschrift der Karte', async () => {
+  features = [{ name: 'Aufzug', units: 1 }]
+  featureAnswer = () => { features = []; return { name: 'Aufzug', units: 1, merged: false, groupId: 9 } }
+  render(<Stock first={[unit('EG', { features: ['Aufzug'] }), unit('OG')]} next={() => [unit('EG'), unit('OG')]} />)
+  const drawer = await manage()
+  fireEvent.click(drawer.getByRole('button', { name: 'Löschen: Aufzug' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Löschen' }))
+  await drawer.findByText(/Keine Wohnung hat ein Merkmal/)
+  // ✕, die Meldung und der Fuß heißen alle „Schließen“
+  fireEvent.click(drawer.getAllByRole('button', { name: 'Schließen' }).at(-1) ?? expect.fail('Schließen'))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Wohnungen' }))
 })
