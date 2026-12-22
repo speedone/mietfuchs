@@ -12,19 +12,21 @@ const facts = (propertyName: string, choice: string): PrintList['facts'] => [...
 const columns = (...labels: string[]): PrintList['columns'] => labels.map((label) => ({ label }))
 const lines = (...parts: (string | null | false | undefined)[]): string => parts.filter(Boolean).join('\n')
 
-export function historyList(rows: readonly HistoryRow[], filter: HistoryFilter, propertyName: string): PrintList {
+const tenantName = (d: Damage, tenancies: readonly Pick<Tenancy, 'id' | 'tenantName'>[]): string => tenancies.find((t) => t.id === d.tenancyId)?.tenantName ?? '-'
+
+export function historyList(rows: readonly HistoryRow[], filter: HistoryFilter, tenancies: readonly Pick<Tenancy, 'id' | 'tenantName'>[], propertyName: string): PrintList {
   const set = [...(filter.onlyDamages ? ['nur Schäden und Meldungen'] : []), ...(filter.onlyOpen ? ['nur offene'] : [])]
   return {
     title: filter.onlyDamages || filter.onlyOpen ? 'Meldungen und Schäden' : 'Arbeiten, Meldungen und Schäden',
     facts: facts(propertyName, set.length > 0 ? set.join(', ') : 'alle Einträge'),
-    columns: [...columns('Am', 'Art', 'Was', 'Wo', 'Stand'), { label: 'Kosten', num: true }],
+    columns: [...columns('Am', 'Art', 'Was', 'Wo', 'Mieter', 'Stand'), { label: 'Kosten', num: true }],
     rows: rows.map((h) => {
       const cost = h.row.costCount === 0 ? '-' : fmtEuro(h.row.costCents)
-      if (h.kind === 'work') return [h.row.date, h.row.kind, lines(h.row.what || '-', h.row.work.note), h.row.where, 'erledigt', cost]
+      if (h.kind === 'work') return [h.row.date, h.row.kind, lines(h.row.what || '-', h.row.work.note), h.row.where, '-', 'erledigt', cost]
       const d = h.row.damage
       return [
         h.row.date, h.row.kindLabel, lines(d.title, d.reportedBy && `gemeldet von ${d.reportedBy}`, !isRequest(d) && `Ursache: ${h.row.cause}`),
-        h.row.where, h.row.status, cost,
+        h.row.where, tenantName(d, tenancies), h.row.status, cost,
       ]
     }),
   }
@@ -38,7 +40,7 @@ export function openRequestsList(
     facts: facts(propertyName, 'nur offene, die älteste zuerst'),
     columns: columns('Gemeldet am', 'Was', 'Wo', 'Mieter', 'Stand'),
     rows: openRequests(damages).map((d) => [
-      fmtDate(d.noticedOn), lines(d.title, d.description), damagePlaceText(d, units, equipment), tenancies.find((t) => t.id === d.tenancyId)?.tenantName ?? '-', DAMAGE_STATUS_LABELS[d.status],
+      fmtDate(d.noticedOn), lines(d.title, d.description), damagePlaceText(d, units, equipment), tenantName(d, tenancies), DAMAGE_STATUS_LABELS[d.status],
     ]),
   }
 }

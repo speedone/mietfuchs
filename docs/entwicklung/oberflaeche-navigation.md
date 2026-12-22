@@ -457,6 +457,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   [ClaimOfferBlock.tsx](../../client/src/components/ClaimOfferBlock.tsx)): `JumpTarget` `newClaim` öffnet das Formular des
   Mietkontos vorbelegt, die Bestätigung führt zurück (`ClaimOrigin`). Einen gespeicherten Bezug zu Meldung oder Arbeit gibt
   es nicht (`damageId` nimmt nur einen Schaden): Eine vorhandene Forderung erkennt `claimOffer` dort an Mieter und Grund.
+  Eine Kleinreparatur zählt nur beim selben Mieter; deckt sie nicht alle Positionen, stehen beide Knöpfe da.
   „Liste drucken“ zeichnet [ListPrint.tsx](../../client/src/components/ListPrint.tsx) aus einer `PrintList`, ohne Wissen über
   die Seite. Tests: claimStart.test.ts, maintenanceList.test.ts, pages/forderungAusMeldung.test.tsx.
   **Kalender** (PR 8, [CalendarCards.tsx](../../client/src/components/CalendarCards.tsx), Texte in [calendarView.ts](../../client/src/calendarView.ts)):

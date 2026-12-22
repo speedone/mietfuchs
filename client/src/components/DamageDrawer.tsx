@@ -185,6 +185,9 @@ export default function DamageDrawer({ propertyId, damage, kind = null, place, u
             {DAMAGE_CAUSE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </Field>
+        {claim && damage && form.cause === 'unknown' && (
+          <p className="muted m-0">Hat der Mieter den Schaden verursacht, wählen Sie „durch den Mieter“; dann können Sie hier die Forderung anlegen.</p>
+        )}
         {deposit && (
           <div className="flex flex-wrap gap-2 items-baseline">
             <p className="muted m-0">{DEPOSIT_DAMAGE_TEXT}</p>

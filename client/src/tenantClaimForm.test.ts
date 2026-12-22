@@ -32,6 +32,12 @@ describe('Forderung anlegen (#900)', () => {
     expect(claimKindOptions(true, 'arrears').map((o) => o.value)).toContain('arrears')
     expect(claimFormHints({ kind: 'arrears' })).toEqual([ARREARS_HINT])
   })
+  it('Schlüssel: die Schließanlage erst nach dem Austausch, kein Kostenvoranschlag', () => {
+    const [hint] = claimFormHints({ kind: 'key' })
+    expect(hint).toContain('VIII ZR 205/13')
+    expect(hint).toContain('tatsächlich ausgetauscht')
+    expect(claimFormHints({ kind: 'damage' })[0]).toContain('oder Kostenvoranschlag')
+  })
   it('eine gespeicherte Forderung wird zum Formular, Betrag in deutscher Schreibweise', () => {
     const f = claimFormOf({ tenancyId: 't1', kind: 'other', date: '2026-05-10', amountCents: 700050, reason: 'Wertminderung', taxable: false })
     expect(f).toEqual({ tenancyId: 't1', kind: 'other', date: '2026-05-10', amount: '7.000,50', reason: 'Wertminderung', damageId: '', taxable: false, note: '' })
