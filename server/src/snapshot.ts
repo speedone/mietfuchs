@@ -856,14 +856,15 @@ function withRentElsewhere<T extends SnapshotTenancy>(found: { rentElsewhereFrom
 
 // #1119: die übernommenen Mietrückstände der eigenen Mietverhältnisse, die nicht vom Mietkonto abgelöst sind.
 function arrearsClaimsOf(
-  source: Pick<SnapshotSource, 'tenantClaims' | 'depositPaymentIds'>, found: { rentElsewhereFrom?: string } | undefined, payments: readonly SnapshotPayment[], own: ReadonlySet<string>,
+  source: Pick<SnapshotSource, 'tenantClaims' | 'depositPaymentIds'>, found: { rentElsewhereFrom?: string } | undefined, payments: readonly SnapshotPayment[], tenancies: readonly SnapshotTenancy[],
 ): Pick<Snapshot, 'arrearsClaims'> {
   const from = found?.rentElsewhereFrom
   if (from === undefined) return {}
+  const own = new Set(tenancies.map((t) => t.id))
   const rent = payments.map((p) => ({ ...p, kind: p.kind ?? ('rent' as const) }))
   const fromDeposit = new Set(source.depositPaymentIds ?? [])
   const claims = (source.tenantClaims ?? []).flatMap((c) => (c.kind === 'arrears' && c.tenancyId !== undefined && c.amountCents !== undefined && own.has(c.tenancyId) &&
-    !arrearsSuperseded(c.date ?? '', from, rent, own, fromDeposit) ? [{ tenancyId: c.tenancyId, amountCents: c.amountCents }] : []))
+    !arrearsSuperseded(c.date ?? '', from, rent, tenancies, fromDeposit) ? [{ tenancyId: c.tenancyId, amountCents: c.amountCents }] : []))
   return claims.length > 0 ? { arrearsClaims: claims } : {}
 }
 
@@ -1438,7 +1439,7 @@ export function snapshotFor(
     ...snapshotOfPeriod(general, period, previousPeriod(objectRules, period)),
     propertyId,
     property: found ? { kind: found.kind, cableBuiltBeforeDec2021: found.cableBuiltBeforeDec2021 ?? null, tightMarket: found.tightMarket ?? null, tightMarketFrom: found.tightMarketFrom ?? null, tightMarketTo: found.tightMarketTo ?? null, state: found.state ?? null, ...(found.combineSameCategory === true ? { combineSameCategory: true } : {}), ...(found.rentElsewhereFrom !== undefined ? { rentElsewhereFrom: found.rentElsewhereFrom } : {}) } : null,
-    ...arrearsClaimsOf(source, found, narrowed.payments, tenancyIds),
+    ...arrearsClaimsOf(source, found, narrowed.payments, narrowed.tenancies),
     // Die Anlagen tragen ihr Objekt wie die Wurzeln in `narrowToProperty`; eingegrenzt wird hier.
     heatingPlants: plants,
     co2Statements: (source.co2Statements ?? []).filter((c) => plants.some((p) => p.id === c.plantId)),

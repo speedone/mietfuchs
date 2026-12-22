@@ -9,6 +9,7 @@ import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
 import MietkontoReiter from './MietkontoReiter'
+import { PROPERTY_RENT_ELSEWHERE_TARGET } from '../jumpTargets'
 
 vi.setConfig({ testTimeout: 20000 })
 const SLOW = { timeout: 5000 }
@@ -20,13 +21,15 @@ const LEDGER: RentLedger = { year: YEAR, rows: [], carriedOnly: [], settlementOn
 const PROPERTIES = [{ id: 'objekt-1', name: 'Lindenweg 12', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }]
 
 let fetched: string[] = []
+let openCents = 0
 beforeEach(() => {
   fetched = []
+  openCents = 0
   vi.stubGlobal('fetch', async (url: string) => {
     fetched.push(url)
     const path = url.split('?')[0] ?? url
     const responses: Record<string, unknown> = { '/api/properties': PROPERTIES, '/api/tenancies': [TENANCY], '/api/units': UNITS, '/api/payments': [] }
-    return new Response(JSON.stringify(path.startsWith('/api/rentledger/') ? LEDGER : responses[path] ?? []), { status: 200, headers: { 'content-type': 'application/json' } })
+    return new Response(JSON.stringify(path.startsWith('/api/rentledger/') ? { ...LEDGER, totals: { ...LEDGER.totals, openCents } } : responses[path] ?? []), { status: 200, headers: { 'content-type': 'application/json' } })
   })
 })
 afterEach(() => {
@@ -101,4 +104,19 @@ test('zurück in einem Reiter lädt er seine Daten neu (Zahlungen, Kontoauszug, 
   await waitFor(() => expect(count('/api/bank')).toBeGreaterThan(bank), SLOW)
   tab('Kautionen')
   await waitFor(() => expect(count('/api/deposit-entries')).toBeGreaterThan(deposits), SLOW)
+})
+
+test('noch nie eine Miete erfasst (#1119): ein Satz führt zum Häkchen am Objekt; ohne Offenes steht er nicht da', async () => {
+  openCents = 600000
+  const onNavigate = vi.fn()
+  const view = render(
+    <PeriodProvider><PropertyProvider><UIProvider><MietkontoReiter focus={null} onFocusDone={() => {}} onNavigate={onNavigate} /></UIProvider></PropertyProvider></PeriodProvider>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Am Objekt einstellen' }, SLOW))
+  expect(onNavigate).toHaveBeenCalledWith('stammdaten', PROPERTY_RENT_ELSEWHERE_TARGET)
+  view.unmount()
+  openCents = 0
+  page()
+  await waitFor(() => expect(headActions().textContent).toContain('+ Zahlung anlegen'), SLOW)
+  expect(screen.queryByRole('button', { name: 'Am Objekt einstellen' })).toBeNull()
 })

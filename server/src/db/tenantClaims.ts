@@ -5,13 +5,14 @@
 // Rechtlich ist die Forderung aus einem Schaden ein Anspruch auf Schadensersatz (§ 280 Abs. 1, § 535 BGB, Obhutspflicht
 // des Mieters), kein Posten der Betriebskostenabrechnung (§ 1 Abs. 2 Nr. 2 BetrKV: Instandsetzung ist keine
 // Betriebskostenart). Den Betrag setzt der Vermieter; einen Abzug „neu für alt“ rechnet Mietfuchs nicht.
-import { and, asc, eq, gt, lt, notExists } from 'drizzle-orm'
+import { and, asc, eq, gt, notExists } from 'drizzle-orm'
 import type { Executor } from './client.ts'
+import { readStock } from './read.ts'
+import { arrearsSuperseded } from '../tenantClaims.ts'
 import { damages, depositEntries, installmentPlans, payments, properties, STORED_CLAIM_KINDS, tenancies, tenantClaims, units } from './schema.ts'
-import { compareText } from '../../../shared/apportion.ts'
 import { storedClaimDesignation } from '../../../shared/claims.ts'
 import { monthSpanText } from '../../../shared/heatingPeriod.ts'
-import type { StoredClaimKind, StoredTenantClaim } from '../../../shared/types.ts'
+import type { StoredClaimKind, StoredTenantClaim, Unit } from '../../../shared/types.ts'
 
 export class TenantClaimError extends Error {
   status: 400 | 404 | 409
@@ -53,10 +54,10 @@ async function propertyOfTenancy(db: Executor, tenancyId: string): Promise<strin
 
 // Führt das Objekt ein Mietkonto? Ja, sobald ein Mietverhältnis eine Mietzahlung über 0 hat (dieselbe Regel wie der Beginn
 // der Erfassung im Mietkonto, rentAllocation.ts: vor der ersten Zahlung gilt nichts als offen).
-export async function keepsRentLedger(db: Executor, propertyId: string, before?: string): Promise<boolean> {
+export async function keepsRentLedger(db: Executor, propertyId: string): Promise<boolean> {
   // Eine Zahlung aus einer Verrechnung der Kaution zählt nicht (Durchsicht M1, wie `keepsLedgerIn`).
   const [row] = await db.select({ id: payments.id }).from(payments).innerJoin(tenancies, eq(tenancies.id, payments.tenancyId)).innerJoin(units, eq(units.id, tenancies.unitId))
-    .where(and(eq(units.propertyId, propertyId), eq(payments.kind, 'rent'), gt(payments.amountCents, 0), ...(before === undefined ? [] : [lt(payments.date, `${before}-01`)]), notExists(db.select({ id: depositEntries.id }).from(depositEntries).where(eq(depositEntries.paymentId, payments.id))))).limit(1)
+    .where(and(eq(units.propertyId, propertyId), eq(payments.kind, 'rent'), gt(payments.amountCents, 0), notExists(db.select({ id: depositEntries.id }).from(depositEntries).where(eq(depositEntries.paymentId, payments.id))))).limit(1)
   return row !== undefined
 }
 
@@ -66,7 +67,10 @@ async function arrearsRefusal(db: Executor, propertyId: string, date: string): P
   const [property] = await db.select({ from: properties.rentElsewhereFrom }).from(properties).where(eq(properties.id, propertyId))
   const from = property?.from ?? undefined
   if (from === undefined) return (await keepsRentLedger(db, propertyId)) ? ARREARS_FROM_LEDGER : null
-  if (compareText(date.slice(0, 7), from) >= 0 || !(await keepsRentLedger(db, propertyId, from))) return null
+  const stock = await readStock(db)
+  const all: readonly Pick<Unit, 'id' | 'propertyId'>[] = stock.units
+  const own = new Set(all.filter((u) => u.propertyId === propertyId).map((u) => u.id))
+  if (!arrearsSuperseded(date, from, stock.payments, stock.tenancies.filter((t) => own.has(t.unitId)), new Set(stock.depositPaymentIds ?? []))) return null
   return `Bis ${monthSpanText([previousMonth(from)])} führt Mietfuchs die Mieten dieses Objekts im Mietkonto; ein Rückstand aus dieser Zeit steht dort. Als Forderung tragen Sie nur Rückstände ab ${monthSpanText([from])} ein, dem Monat, ab dem Sie die Mieten in einem anderen Programm einziehen.`
 }
 const previousMonth = (month: string): string => {

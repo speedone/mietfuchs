@@ -64,7 +64,7 @@ export function laterPrepayments(snapshot: Pick<Snapshot, 'tenancies' | 'payment
         for (const comp of COMPONENTS) if (s.covers(t.id, c.month, comp)) paidRecorded += c.paid[comp]
       }
       let later = paidRecorded - Math.max(0, credited - sollBefore)
-      const elsewhere = rentElsewhereOf(t, snapshot.payments, Number(firstMonth.slice(0, 4)))
+      const elsewhere = rentElsewhereOf(t, snapshot.payments, Number(firstMonth.slice(0, 4)), snapshot.tenancies)
       if (later > 0 && elsewhere !== null && s.months.some((m) => (elsewhere.from === null || compareText(m, elsewhere.from) >= 0) && !isTrackedMonth(tracked, m) && monthShare(t, m).days > 0)) {
         const closedOn = s.closedAt?.slice(0, 10) ?? asOf
         const since = slices.reduce((a, x) => {

@@ -78,7 +78,7 @@ export function caretakerOffsets(t: Pick<SnapshotTenancy, 'id' | 'start' | 'end'
   // Monate als im Schnappschuss des späteren Jahres (Endsaldo ≠ Anfangssaldo).
   const until = first !== fromPayments && compareText(previousMonth(fromPayments), untilMonth) > 0 ? previousMonth(fromPayments) : untilMonth
   // #1119: keine Verrechnung in Monaten, die ein anderes Programm führt; die Steuer zählt sie weiter (`caretakerOffsetsForTax`).
-  const elsewhere = rentElsewhereOf(t, recorded, year)
+  const elsewhere = rentElsewhereOf(t, recorded, year, objectTenancies)
   if (elsewhere?.from === null) return []
   let last = t.end !== null && compareText(t.end.slice(0, 7), until) < 0 ? t.end.slice(0, 7) : until
   if (elsewhere !== null && compareText(previousMonth(elsewhere.from), last) < 0) last = previousMonth(elsewhere.from)

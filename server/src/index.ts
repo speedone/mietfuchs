@@ -93,7 +93,7 @@ import { mayBeDiscardedFrom } from '../../shared/discard.ts'
 import { depositReleaseForm, depositReleaseTitle, depositState } from '../../shared/deposit.ts'
 import { costPerAreaCsv, costPerAreaReport } from './costPerArea.ts'
 import { costPerAreaFilename } from '../../shared/costPerArea.ts'
-import { RentElsewhereError, RentElsewhereQuestion, rentElsewhereChange } from './db/rentElsewhere.ts'
+import { RentElsewhereError, RentElsewhereQuestion, rentElsewhereChange, wantsRentElsewhere } from './db/rentElsewhere.ts'
 import { onFreshClosed, readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, readLandlordVatStatus, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
 import { lettersFor, letterDoc } from './letter.ts'
 import { readInstallationRentLetterTexts, readPropertyRentLetterTexts, saveInstallationRentLetterTexts, savePropertyRentLetterTexts } from './db/rentLetterTexts.ts'
@@ -1281,6 +1281,7 @@ app.get('/api/properties', async (req, res) => {
 })
 app.post('/api/properties', async (req, res) => {
   res.status(201).json(await writeData(async (db) => {
+    wantsRentElsewhere(bodyObject(req))
     const created = await createProperty(db, newId(), bodyObject(req))
     const elsewhere = await rentElsewhereChange(db, created.id, bodyObject(req), today())
     return elsewhere === undefined ? created : updateProperty(db, created.id, {}, { rentElsewhereFrom: elsewhere })
@@ -2064,7 +2065,7 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
       const snapshot = snapshotFor(stock, property.id, span)
       for (const t of snapshot.tenancies) {
         allocationOf.set(`${t.id}|${year}`, { tenancy: t, payments: snapshot.payments, tenancies: snapshot.tenancies })
-        const other = rentElsewhereOf(t, snapshot.payments, year)
+        const other = rentElsewhereOf(t, snapshot.payments, year, snapshot.tenancies)
         if (other !== null) elsewhere.set(t.id, other)
       }
       // #830, Durchsicht S2: Mit der Vergütung verrechnet überweist der Mieter nur den Rest; der Vorschlag am Betrag

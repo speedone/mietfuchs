@@ -33,6 +33,7 @@
 // nächste, der eine Spalte hinzufügt.
 
 import { storedClaimProblemIn } from './tenantClaims.ts'
+import { askMovedUnit } from './rentElsewhere.ts'
 import { countDocumentsAttachedElsewhere, countDocumentsOf, countDocumentsOfUnit, documentViolations, moveDocumentsWithUnit } from './documents.ts'
 import { serialViolations } from './serials.ts'
 import { folderViolations, foldersOfProperty, moveFoldersWithUnit, unitDocumentsKeptAnyway } from './folders.ts'
@@ -3985,12 +3986,13 @@ const unitCollection: Collection<Unit> = {
   // #180: Netz unter dem Wächter beim Objektwechsel. Dieselben Prüfungen wie beim Wiederherstellen und beim Rücksprung;
   // findet eine etwas, das `guardUnit` nicht kennt, rollt die Transaktion zurück, statt einen Bestand zu hinterlassen,
   // den das eigene Backup nicht mehr einspielt.
-  afterReplace: async (db, before, after) => {
+  afterReplace: async (db, before, after, body) => {
     if (before.propertyId === after.propertyId) return
     const [befund] = [...(await crossPropertyViolations(db)), ...(await orphanPeriodKeys(db))]
     if (befund !== undefined) {
       throw new CrossPropertyError(`Die Wohnung „${after.name}“ kann nicht in ein anderes Objekt wechseln: ${befund} Gespeichert wurde nichts.`)
     }
+    await askMovedUnit(db, before, body)
     await retitleCurrentGroup(db, 'Wohnung in ein anderes Objekt verschoben')
   },
   // Die Rechnungen einer Etagenheizung hängen an der Wohnung (`fuel_deliveries.unit_id`, CASCADE). Mit ihr

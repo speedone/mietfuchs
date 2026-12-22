@@ -590,7 +590,17 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
     if (move && !(await confirm(move))) return
     // Lehnt der Server ab (#146), bleibt der Dialog offen und zeigt seinen Satz.
     try {
-      if (editing) await api(withProperty(`/api/units/${unitForm.id}`, propertyId), { method: 'PUT', body })
+      if (editing) {
+        const put = (sent: string) => api(withProperty(`/api/units/${unitForm.id}`, propertyId), { method: 'PUT', body: sent })
+        try {
+          await put(body)
+        } catch (e) {
+          // #1119: Am neuen Objekt steht ein anderer Mieteinzug; der Server nennt, was danach offen steht.
+          if (!(e instanceof ApiError && e.status === 409 && e.data.question === 'rentElsewhere')) throw e
+          if (!(await confirm({ title: 'Mieteinzug am neuen Objekt', message: e.message, confirmLabel: 'Trotzdem verschieben', cancelLabel: 'Abbrechen' }))) return
+          await put(JSON.stringify({ ...built.body, ...ifUnchanged(seenUnit.current), confirmRentElsewhere: true }))
+        }
+      }
       else {
         // #1051, Integrationsdurchsicht S3: Die neue Wohnung bleibt zu sehen, auch unter Suche oder Filter.
         const created = await api<{ id?: unknown } | null>(withProperty('/api/units', propertyId), { method: 'POST', body })

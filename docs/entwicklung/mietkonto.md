@@ -166,8 +166,11 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   docs/superpowers/specs/2026-12-22-mieten-anderswo-design.md): Der Schnappschuss hängt den Monat M an jedes Mietverhältnis
   (`rentElsewhereFrom`), `ledgerTenancy` beendet das Konto mit M − 1. **Wer fragt, ob ein Monat geführt ist, nimmt
   `isTrackedMonth`/`isTracked`, nie nur „vor dem Beginn“**; `rentElsewhereOf` sagt, ab wann (`from: null`: nie eine Miete
-  erfasst, dann ist kein Monat geführt). M setzt nur der Server (rentElsewhere.ts, nach dem letzten getilgten Monat), damit
-  das Setzen keine Zuordnung und keine Zahl der Steuer ändert; Mietsoll und `sollYearCents` bleiben. Eine `arrears` mit
+  erfasst, dann ist kein Monat geführt). **Ein Monat ab M ist nie offen**; er zählt nur, soweit
+  eine eigene Zahlung ihn tilgt (`AllocationTenancy.elsewhere`). Eine Zahlung mit Datum ab M und genanntem Monat ab M tilgt nur
+  diesen, ohne Monat erst Rückstände vor M, dann den Monat ihres Datums; der Rest ist kein Guthaben (`isUnclaimedElsewhere`).
+  M setzt nur der Server (rentElsewhere.ts: nach dem letzten getilgten Monat, je Zahlung höchstens der ihres Datums), damit
+  das Setzen keine Zuordnung und keine Summe der Einnahmen ändert; Mietsoll und `sollYearCents` bleiben. Eine `arrears` mit
   Datum vor M bleibt bei geführtem Konto abgelöst (`arrearsSuperseded`). Invariante: mieten-anderswo.test.ts.
 - **Geführt ab** (`recordingStart`/`ledgerStart`/`ledgerTenancy` in rentAllocation.ts, eine Stelle für Mietkonto und
   Steuer): Monatserster der frühesten erfassten Mietzahlung des **Objekts** (nur positive; eine Rückzahlung an den Mieter

@@ -86,8 +86,34 @@ test('Ohne erfasste Miete: kein Monat geführt, ein früherer Rückstand zählt;
     assert.equal(await open(s), 0)
     await make(s, '/api/tenant-claims', arrears(tenancyId, `${YEAR}-01-31`))
     assert.equal((await s.api<TenantClaims>('/api/tenant-claims')).claims[0]?.openCents, 50000)
+    assert.equal((await send(s, '/api/properties', 'POST', { name: 'Haus X', kind: 'mfh', rentElsewhere: 'ja' })).status, 400)
+    assert.equal((await s.api<Property[]>('/api/properties')).length, 1)
     const fresh = await make<Property>(s, '/api/properties', { name: 'Haus 2', kind: 'mfh', rentElsewhere: true })
     assert.match(fresh.rentElsewhereFrom ?? '', /^\d{4}-\d{2}$/)
+  } finally {
+    s.stop()
+  }
+})
+
+test('Wohnung in ein Objekt mit anderer Angabe verschieben: Rückfrage mit den Beträgen, erst bestätigt gespeichert', async () => {
+  const s = await startServer()
+  try {
+    const { id, tenancyId } = await setUp(s, [1, 2, 3])
+    assert.equal((await send(s, `/api/properties/${id}`, 'PUT', { rentElsewhere: true, confirmRentElsewhere: true })).status, 200)
+    const other = await make<Property>(s, '/api/properties', { name: 'Haus 2', kind: 'mfh' })
+    const [unit] = await s.api<Unit[]>(`/api/units?property=${id}`)
+    const move = (extra: object = {}) => send(s, `/api/units/${unit?.id}?property=${id}`, 'PUT', { propertyId: other.id, ...extra })
+    const asked = await move()
+    assert.equal(asked.status, 409)
+    const body = await asked.json() as { question: string; error: string }
+    assert.equal(body.question, 'rentElsewhere')
+    assert.match(body.error, /\(bisher 0,00 €\), Mia Muster: [\d.]+,00 € \(April /)
+    assert.equal((await s.api<Unit[]>(`/api/units?property=${id}`))[0]?.propertyId, id, 'ohne Bestätigung nicht verschoben')
+    assert.equal((await move({ confirmRentElsewhere: true })).status, 200)
+    assert.ok(tenancyId)
+    // Ohne Unterschied keine Frage
+    const third = await make<Property>(s, '/api/properties', { name: 'Haus 3', kind: 'mfh' })
+    assert.equal((await send(s, `/api/units/${unit?.id}?property=${other.id}`, 'PUT', { propertyId: third.id })).status, 200)
   } finally {
     s.stop()
   }

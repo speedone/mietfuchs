@@ -91,7 +91,7 @@ export function ledgerStatementsFor(
         months: periodMonths(h),
         deadline: settlementDeadline(h),
         closed: c !== undefined,
-      ...(c?.closedAt !== undefined ? { closedAt: c.closedAt } : {}),
+        ...(c?.closedAt !== undefined ? { closedAt: c.closedAt } : {}),
         sentAt: c?.sentAt ?? null,
         credited: c ? creditedOf(c, true) : null,
         ...(c !== undefined && propertyId !== undefined ? { owner: `anlage:${plant.id}|${h.key}` } : {}),

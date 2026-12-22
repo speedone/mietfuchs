@@ -61,6 +61,28 @@ export function rentElsewhereText(row: Pick<RentLedgerRow, 'rentElsewhere'>, yea
   if (from === null || from <= `${year}-01`) return 'Die Mieten führen Sie in einem anderen Programm.'
   return `Die Mieten ab ${monthSpanText([from])} führen Sie in einem anderen Programm. Bis dahin gilt dieses Mietkonto.`
 }
+// Im Jahr gezahlt, aber keinem Monat zugeordnet: Was der Mieter dort schuldet, führt das andere Programm.
+export function rentUnclaimedText(row: Pick<RentLedgerRow, 'rentElsewhere'>): string | null {
+  const cents = row.rentElsewhere?.unclaimedCents ?? 0
+  return cents > 0 ? `${fmtEuro(cents)} aus Zahlungen dieses Jahres sind keinem Monat zugeordnet, denn das Soll dieser Zeit führt das andere Programm. Sie zählen hier nicht als Guthaben.` : null
+}
+
+// Der Weg zum Häkchen am Objekt: nur, wenn etwas offen steht und entweder noch nie eine Miete erfasst ist oder seit drei
+// Monaten bei keinem laufenden Mietverhältnis. Zahlt nur einer nicht, ist es ein gewöhnlicher Rückstand, und es kommt kein Satz.
+const OFFER_MONTHS = 3
+export function rentElsewhereOffer(
+  elsewhere: boolean, openCents: number, payments: readonly { tenancyId: string; date: string; kind: string; amountCents: number; fromDeposit?: boolean }[],
+  tenancies: readonly { id: string; start: string; end: string | null }[], today: string,
+): string | null {
+  if (elsewhere || openCents <= 0) return null
+  const rent = payments.filter((p) => p.kind === 'rent' && p.amountCents > 0 && p.fromDeposit !== true)
+  if (rent.length === 0) return 'In diesem Objekt ist noch keine Miete erfasst. Ziehen Sie die Mieten in einem anderen Programm ein?'
+  const day = new Date(`${today}T00:00:00Z`)
+  const since = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() - OFFER_MONTHS, day.getUTCDate())).toISOString().slice(0, 10)
+  const running = new Set(tenancies.filter((t) => t.end === null || t.end >= today).filter((t) => t.start <= today).map((t) => t.id))
+  if (!tenancies.some((t) => running.has(t.id) && t.start <= since) || rent.some((p) => running.has(p.tenancyId) && p.date > since)) return null
+  return 'Seit mindestens drei Monaten ist in diesem Objekt keine Miete erfasst. Ziehen Sie die Mieten jetzt in einem anderen Programm ein?'
+}
 
 // „Übertrag aus {Y−1}“ oben in der Karte, oder `null` bei 0.
 export function carryText(row: Pick<RentLedgerRow, 'openingBalanceCents'>, year: number): string | null {
@@ -130,6 +152,8 @@ export const deferredText = (mo: Pick<RentMonth, 'deferredCents'>): string | nul
 export type TileAmount = { label: 'gezahlt' | 'offen' | 'über die Abrechnung' | 'gestundet', cents: number }
 
 export function tileAmounts(mo: RentMonth): TileAmount[] {
+  // #1119: ein Teil eines Monats, den sonst ein anderes Programm führt
+  if (mo.status === 'notRecorded' && mo.paidCents > 0) return [{ label: 'gezahlt', cents: mo.paidCents }]
   if (mo.sollCents <= 0 || mo.status === 'paid' || mo.status === 'notRecorded' || mo.paidLaterOn) return []
   const open = mo.openPrepaymentCents + mo.openRentCents
   const deferred = Math.min(mo.deferredCents ?? 0, Math.max(open, 0))

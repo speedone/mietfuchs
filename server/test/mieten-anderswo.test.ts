@@ -11,7 +11,7 @@ import { taxOverview } from '../src/taxOverview.ts'
 import { surplusYears, surplusYearsCsv } from '../src/surplusYears.ts'
 import { incomeCsv } from '../src/taxReceipts.ts'
 import { planMarkPaid } from '../src/markPaid.ts'
-import { earliestElsewhere } from '../src/rentElsewhere.ts'
+import { earliestElsewhere, elsewhereQuestion } from '../src/rentElsewhere.ts'
 import { calendarPeriod, calendarYearPeriod } from '../../shared/period.ts'
 import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, TAX_STOCK_YEARS, withPaymentVariety, type TaxSource } from '../testing/taxStock.ts'
 import type { RentLedgerRow, TaxReport } from '../../shared/types.ts'
@@ -148,8 +148,81 @@ test('Frühester Monat: nach dem letzten getilgten, nach dem Beginn des Kontos, 
   const of = (payments: Payment[], tenancies?: Tenancy[]) => earliestElsewhere(stock(null, payments, tenancies), H, '2026-12-22')
   assert.deepEqual(of([]), { month: '2024-01' })
   assert.deepEqual(of(half), { month: '2026-07', because: { tenantName: 'A', paidOn: '2026-06-02', month: '2026-06' } })
-  assert.equal(of([...half, pay('A', '2026-06-20', 200000)]).month, '2026-09', 'zwei Monate im Voraus')
+  assert.equal(of([...half, pay('A', '2026-06-20', 200000)]).month, '2026-07', 'zwei Monate im Voraus halten die übrigen nicht auf')
   assert.equal(of([], []).month, '2026-12')
+})
+
+const DAY = '2026-12-22'
+const NAMED = (tenancyId: string, date: string, month: string, amountCents = 100000) => pay(tenancyId, date, amountCents, { designatedMonth: month })
+
+test('Eine Zahlung für einen Monat des anderen Programms tilgt nur diesen, nie einen Rückstand davor (§ 366 Abs. 1 BGB)', () => {
+  const before = [...months('A', [1, 2, 3, 4, 5, 6]), ...months('B', [1, 2, 3, 4, 5]), pay('B', '2026-06-02', 50000)]
+  const s = stock('2026-07', [...before, NAMED('B', '2026-08-03', '2026-08')])
+  const b = rowOf(s, 'B')
+  assert.equal(b.arrearsCents, 50000)
+  assert.deepEqual([b.months[5]?.status, b.months[7]?.status, b.months[7]?.paidCents, b.months[8]?.status], ['partial', 'paid', 100000, 'notRecorded'])
+  assert.equal(b.closingBalanceCents, -50000, 'nichts vorausbezahlt')
+  assert.equal(b.designatedOutside, undefined, 'der Monat liegt im Mietverhältnis')
+  assert.deepEqual(b.rentElsewhere, { from: '2026-07', sollCents: 500000 }, 'der August fehlt der Steuer nicht')
+  // Mehr als das Soll des Monats: ohne Forderung, nicht vorausbezahlt und nicht auf den Juni
+  const more = rowOf(stock('2026-07', [...before, NAMED('B', '2026-08-03', '2026-08', 120000)]), 'B')
+  assert.deepEqual([more.arrearsCents, more.closingBalanceCents, more.rentElsewhere?.unclaimedCents], [50000, -50000, 20000])
+  // Ein Teil des Monats: nicht offen, der Rest bleibt „anderswo“
+  const part = rowOf(stock('2026-07', [...before, NAMED('B', '2026-08-03', '2026-08', 30000)]), 'B')
+  assert.deepEqual([part.months[7]?.status, part.months[7]?.paidCents, part.rentElsewhere?.sollCents, part.arrearsCents], ['notRecorded', 30000, 570000, 50000])
+})
+
+test('Eine Zahlung ohne Monat tilgt zuerst den Rückstand davor, dann den Monat ihres Datums; mehr bleibt ohne Forderung', () => {
+  const before = [...months('A', [1, 2, 3, 4, 5, 6]), ...months('B', [1, 2, 3, 4, 5]), pay('B', '2026-06-02', 50000)]
+  const b = rowOf(stock('2026-07', [...before, pay('B', '2026-09-10', 180000)]), 'B')
+  assert.deepEqual([b.arrearsCents, b.months[8]?.status, b.months[8]?.paidCents, b.months[9]?.paidCents], [0, 'paid', 100000, 0])
+  assert.deepEqual([b.closingBalanceCents, b.rentElsewhere?.unclaimedCents], [0, 30000])
+  const next = rowOf(stock('2026-07', [...before, pay('B', '2026-09-10', 180000)]), 'B', 2027, { asOf: '2027-06-01' })
+  assert.deepEqual([next.openingBalanceCents, next.closingBalanceCents], [0, 0])
+})
+
+test('Vorauszahlungen eines Mieters verschieben den Monat für die übrigen nicht und bleiben in ihrem Monat', () => {
+  const y2025 = [...months('A', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], 2025), ...months('B', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], 2025)]
+  for (const [paid, own] of [[NAMED('A', '2025-12-28', '2026-01'), 1], [pay('A', '2025-12-28', 1200000), 12]] as const) {
+    const payments = [...y2025, paid]
+    const { month } = earliestElsewhere(stock(null, payments), H, DAY)
+    assert.equal(month, '2026-01')
+    const s = stock(month, payments)
+    assert.equal(rentLedger(at(s), TODAY).totals.openCents, 0)
+    const a = rowOf(s, 'A')
+    assert.equal(a.months.filter((m) => m.status === 'paid').length, own)
+    assert.deepEqual([a.openingBalanceCents, a.closingBalanceCents, a.rentElsewhere?.sollCents], [own * 100000, 0, (12 - own) * 100000])
+    assert.ok(rowOf(s, 'B').months.every((m) => m.status === 'notRecorded'))
+    for (const year of [2025, 2026]) assert.deepEqual(taxReportFor(s, H, year).income.received, taxReportFor(stock(null, payments), H, year).income.received)
+  }
+  // 03.07. für Juni ergibt Juli
+  assert.equal(earliestElsewhere(stock(null, [...months('A', [1, 2, 3, 4, 5]), NAMED('A', '2026-07-03', '2026-06')]), H, DAY).month, '2026-07')
+})
+
+test('Einzige Zahlung am 03.07. für Juni: Der Juni ist geführt und bezahlt, kein Guthaben', () => {
+  const only = [NAMED('A', '2026-07-03', '2026-06')]
+  const earliest = earliestElsewhere(stock(null, only), H, DAY)
+  assert.equal(earliest.month, '2026-07')
+  const a = rowOf(stock('2026-07', only), 'A')
+  assert.deepEqual([a.months[5]?.status, a.closingBalanceCents, a.rentElsewhere?.from], ['paid', 0, '2026-07'])
+})
+
+// Der Bestand der Rückfrage trägt auch die Versanddaten der Abschlüsse.
+type Asked = Parameters<typeof elsewhereQuestion>[0]
+const asked = (from: string | null, payments: Payment[]): Asked => stock(from, payments) as Asked
+
+test('Rückfrage: je Mieter Betrag und Monate, die offen bleiben, mit dem Weg; Beträge wie im Mietkonto', () => {
+  const s = asked(null, [...months('A', [1, 2, 3, 4, 5, 6]), NAMED('A', '2026-11-02', '2026-11'), ...months('B', [1, 2, 3, 4, 5, 6])])
+  const text = elsewhereQuestion(s, H, DAY, earliestElsewhere(s, H, DAY)) ?? assert.fail('keine Rückfrage')
+  assert.match(text, /nur bis November 2026/)
+  assert.match(text, /A: 4\.000,00 € \(Juli bis Oktober 2026\); B: 5\.000,00 € \(Juli bis November 2026\)/)
+  assert.match(text, /„Monate als bezahlt erfassen …“/)
+  // Abgeschlossene Abrechnung 2025: Die offene Vorauszahlung vom März (200 €) ist nicht mehr einzeln einforderbar
+  const gap = [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => { const k = String(m).padStart(2, '0'); return NAMED('B', `2025-${k}-02`, `2025-${k}`) })
+  const base = stock(null, gap, [tenancy('B')])
+  const settlement = computeSettlement(snapshotFor(base, H, calendarYearPeriod(2025)), { asOf: '2026-02-01' })
+  const closed = { ...base, closedSettlements: [{ propertyId: H, period: calendarPeriod(2025), closedAt: '2026-02-01T10:00:00.000Z', sentAt: '2026-02-02', settlement }] } as unknown as Asked
+  assert.match(elsewhereQuestion(closed, H, DAY, earliestElsewhere(closed, H, DAY)) ?? '', /beträgt danach 800,00 €/)
 })
 
 const SEEDS = Array.from({ length: Number(process.env.INV_TO ?? 25) }, (_, k) => k + 1)
@@ -158,6 +231,7 @@ test('Invariante: Setzen ändert keinen Monat davor und keine Einnahme der Steue
   for (const seed of SEEDS) {
     const source = withPaymentVariety(randomTaxStock(makeRng(seed)).source, seed, { extras: seed % 2 === 0 })
     const cut = { ...source, payments: seed % 5 === 0 ? [] : source.payments.filter((p) => p.date < `${2024 + (seed % 4)}-0${1 + (seed % 9)}-01`) }
+    const recorded = cut.payments.some((p) => (p.kind ?? 'rent') === 'rent' && p.amountCents > 0)
     const { month } = earliestElsewhere(cut, TAX_STOCK_PROPERTY, '2027-12-31')
     const on: TaxSource = { ...cut, properties: (cut.properties ?? []).map((p) => ({ ...p, rentElsewhereFrom: month })) }
     // Liegt der Monat hinter allem Gezeigten, ändert die Angabe keine Zahl (kein Zweig wirkt über sein Ende hinaus).
@@ -167,19 +241,24 @@ test('Invariante: Setzen ändert keinen Monat davor und keine Einnahme der Steue
       const options = { asOf: `${year}-12-31` }
       const before = rentLedger(snapshotFor(cut, TAX_STOCK_PROPERTY, calendarYearPeriod(year)), options)
       const after = rentLedger(snapshotFor(on, TAX_STOCK_PROPERTY, calendarYearPeriod(year)), options)
-      if (cut.payments.length > 0) assert.deepEqual(rentLedger(snapshotFor(far, TAX_STOCK_PROPERTY, calendarYearPeriod(year)), options), before)
+      if (recorded) assert.deepEqual(rentLedger(snapshotFor(far, TAX_STOCK_PROPERTY, calendarYearPeriod(year)), options), before)
       const where = `Startwert ${seed}, ${year}, ab ${month}`
       for (const r of after.rows) {
         const b = before.rows.find((x) => x.tenancyId === r.tenancyId) ?? assert.fail(where)
         r.months.forEach((m, i) => {
           const key = `${year}-${String(m.month).padStart(2, '0')}`
           const was = b.months[i] ?? assert.fail(where)
-          if (cut.payments.length > 0 && key < month) assert.deepEqual([m.status, m.paidCents], [was.status, was.paidCents], `${where}: ${r.tenancyId} ${key}`)
-          else assert.ok(m.sollCents === 0 || m.status === 'notRecorded', `${where}: ${r.tenancyId} ${key} ${m.status}`)
+          if (recorded && key < month) assert.deepEqual([m.status, m.paidCents], [was.status, was.paidCents], `${where}: ${r.tenancyId} ${key}`)
+          else {
+            assert.ok(m.sollCents <= 0 || m.status === 'notRecorded' || m.status === 'paid', `${where}: ${r.tenancyId} ${key} ${m.status}`)
+            assert.deepEqual([m.openPrepaymentCents, m.openRentCents], [0, 0], `${where}: ${r.tenancyId} ${key} offen`)
+          }
         })
-        assert.ok(r.arrearsCents <= b.arrearsCents, `${where}: Rückstand`)
+        // Offen bleibt genau, was vor dem Monat offen war.
+        const openOf = (source: TaxSource) => rentStatement(snapshotFor(source, TAX_STOCK_PROPERTY, calendarYearPeriod(year)), r.tenancyId, options)?.open ?? []
+        assert.deepEqual(openOf(on), !recorded ? [] : openOf(cut).filter((o) => o.month < month), `${where}: offene Monate ${r.tenancyId}`)
         const last = closing.get(r.tenancyId)
-        if (last !== undefined && cut.payments.length > 0) assert.equal(r.openingBalanceCents, last, `${where}: Anfangssaldo ${r.tenancyId}`)
+        if (last !== undefined && recorded) assert.equal(r.openingBalanceCents, last, `${where}: Anfangssaldo ${r.tenancyId}`)
         closing.set(r.tenancyId, r.closingBalanceCents)
         cases++
       }
@@ -189,6 +268,35 @@ test('Invariante: Setzen ändert keinen Monat davor und keine Einnahme der Steue
       if (seed % 2 === 0) assert.equal(y.income.received?.totalCents, x.income.received?.totalCents, `${where}: Einnahmen`)
       else assert.deepEqual(y.income.received, x.income.received, `${where}: Einnahmen`)
       assert.equal(y.surplusReceivedCents, x.surplusReceivedCents, `${where}: Überschuss`)
+    }
+  }
+  assert.ok(cases > SEEDS.length)
+})
+
+test('Invariante: Zahlungen eines Mieters ab dem Monat ändern keinen anderen; mit genanntem Monat ab dort bleibt auch sein Rückstand', () => {
+  let cases = 0
+  for (const seed of SEEDS) {
+    const source = withPaymentVariety(randomTaxStock(makeRng(seed)).source, seed, { extras: seed % 2 === 0 })
+    const cut = { ...source, payments: source.payments.filter((p) => p.date < `${2024 + (seed % 3)}-0${1 + (seed % 9)}-01`) }
+    if (cut.payments.length === 0) continue
+    const { month } = earliestElsewhere(cut, TAX_STOCK_PROPERTY, '2027-12-31')
+    const on: TaxSource = { ...cut, properties: (cut.properties ?? []).map((p) => ({ ...p, rentElsewhereFrom: month })) }
+    const rng = makeRng(seed + 1000)
+    const payer = on.tenancies[Math.floor(rng() * on.tenancies.length)] ?? assert.fail('kein Mietverhältnis')
+    for (const named of [true, false]) {
+      const paid: TaxSource = { ...on, payments: [...on.payments, { ...pay(payer.id, `${month}-15`, 1 + Math.floor(rng() * 300000)), ...(named ? { designatedMonth: month } : {}) }] }
+      for (const year of TAX_STOCK_YEARS) {
+        const rows = (s: TaxSource) => rentLedger(snapshotFor(s, TAX_STOCK_PROPERTY, calendarYearPeriod(year)), { asOf: `${year}-12-31` }).rows
+        const before = rows(on)
+        for (const r of rows(paid)) {
+          const b = before.find((x) => x.tenancyId === r.tenancyId) ?? assert.fail('Zeile fehlt')
+          const where = `Startwert ${seed}, ${year}, ab ${month}, ${r.tenancyId}`
+          if (r.tenancyId !== payer.id) assert.deepEqual(r, b, where)
+          else if (named && r.designatedOutside === undefined) assert.equal(r.arrearsCents, b.arrearsCents, where)
+          else assert.ok(r.arrearsCents <= b.arrearsCents, where)
+          cases++
+        }
+      }
     }
   }
   assert.ok(cases > SEEDS.length)

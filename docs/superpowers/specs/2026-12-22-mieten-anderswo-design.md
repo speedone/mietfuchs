@@ -1,6 +1,6 @@
 # Mieteinzug in einem anderen Programm (#1119) - Entwurf
 
-Stand 22.12.2026, nach der Gegenprüfung; PR 1 ist danach gebaut. Wer die Mieten anderswo einzieht, sah bisher jede Miete als
+Stand 22.12.2026, nach der Gegenprüfung; PR 1 ist danach gebaut und nach der Durchsicht geändert (Abschnitt 1, Regel 1). Wer die Mieten anderswo einzieht, sah bisher jede Miete als
 offen, denn ohne erfasste Mietzahlung beginnt das Konto am 01.01. des gezeigten Jahres (`recordingStart`). Wunsch aus #1091:
 Monatsmieten nirgends offen, einzelne Rückstände aber als Forderung, in Raten und gegen die Kaution.
 
@@ -9,7 +9,7 @@ Monatsmieten nirgends offen, einzelne Rückstände aber als Forderung, in Raten 
 - **Ein Häkchen je Objekt, gespeichert als Monat M** (`properties.rent_elsewhere_from`). Ab M führt Mietfuchs keine Mieten.
   Den Monat setzt immer der Server, es gibt kein Feld dafür; Objekt und Rückfrage nennen ihn.
 - **Eine Stelle**: Der Schnappschuss hängt M an jedes Mietverhältnis, `ledgerTenancy` beendet das geführte Konto mit M - 1.
-  Monate ab M haben den vorhandenen Status `notRecorded`. Alle Leser fragen `isTrackedMonth`, keiner mehr nur „vor dem Beginn“.
+  Monate ab M haben den vorhandenen Status `notRecorded`, ganz hier bezahlte `paid`. Alle Leser fragen `isTrackedMonth`, keiner mehr nur „vor dem Beginn“.
 - **Nie eine Miete erfasst**: Dann ist kein Monat geführt (`rentElsewhereOf` liefert `from: null`). Keine eigene Ausprägung in
   den Daten, sondern dieselbe Frage nach erfassten Zahlungen wie bisher.
 - Ohne Häkchen fehlt jedes neue Feld, jede Zahl bleibt (Invariante, Golden-Tests).
@@ -17,14 +17,21 @@ Monatsmieten nirgends offen, einzelne Rückstände aber als Forderung, in Raten 
 **Warum ein Monat und nicht nur an/aus?** An/aus nähme bei einer Umstellung im Januar für das offene Vorjahr auch nachweislich nicht
 gezahlte Vorauszahlungen als gezahlt an, ein echter Rückstand von vorher verschwände, und alte Zahlungen verlören ihren Monat.
 
-**M ist der früheste zulässige Monat**: nach dem letzten Monat, den eine erfasste Mietzahlung im Objekt tilgt, und nach dem letzten
-Monat einer Ratenvereinbarung über Monatsmieten; ohne geführtes Konto der älteste Mietbeginn, ohne Mietverhältnis der laufende
-Monat. Damit ändert das Setzen keine Zuordnung und keine Zahl der Steuer. Die Rückfrage nennt Mieter und Zahlung, die M bestimmen.
+**Ein Monat ab M ist nie offen.** Er zählt nur, soweit eigene Zahlungen des Mieters ihn tilgen (Soll = Getilgtes). So bleibt eine
+Vorauszahlung in ihrem Monat und Steuerjahr, und die Zahlung des einen Mieters ändert keinen anderen, außer über M selbst.
+
+**M ist der Monat nach dem spätesten, den eine erfasste Mietzahlung im Objekt tilgt, je Zahlung höchstens der Monat ihres Datums**, und
+nach dem letzten Monat einer Ratenvereinbarung über Monatsmieten; ohne geführtes Konto der älteste Mietbeginn, ohne Mietverhältnis der
+laufende Monat. Am 28.12. für Januar gezahlt ergibt Januar, ein Jahr im Voraus den Monat nach der Zahlung, am 03.07. für Juni den Juli.
+Das Setzen ändert damit keine Zuordnung und keine Summe der Einnahmen. Zahlt ein Mieter noch im November und die übrigen nur bis Juni,
+bleibt M der Dezember, denn sie können wirklich schulden: Die Rückfrage nennt je Mieter Betrag und Monate, die offen bleiben, und
+„Monate als bezahlt erfassen“. Ohne genannten Monat tilgt eine Zahlung vom 03.07. nach § 366 Abs. 2 BGB auch Teile des Juli; M ist dann August.
 
 ## 2. Regeln
 
-1. **Erfasste Zahlungen bleiben.** Eine später erfasste Mietzahlung tilgt Schulden vor M; ein Rest steht „ohne Forderung“. Nennt sie
-   einen Monat ab M, ist sie erlaubt und wird als „Monat nicht im Mietkonto“ gemeldet.
+1. **Erfasste Zahlungen bleiben.** Mit Datum vor M tilgen sie wie ohne die Angabe. Mit Datum ab M: Nennt die Zahlung einen Monat ab
+   M, tilgt sie nur ihn, nie einen älteren (§ 366 Abs. 1 BGB). Ohne Monat tilgt sie zuerst Rückstände vor M, dann den Monat ihres
+   Datums. Ein Rest bleibt ohne Forderung, zählt nicht im Saldo und heißt nie „vorausbezahlt“ (`rentElsewhere.unclaimedCents`).
 2. **Abrechnung**: Monate vor M nach Zahlungen, ab M laut Staffel gezahlt, wie die Monate vor der Erfassung (#929). Rückfrage beim
    Abschluss und `prepayment.arrears` nennen „erfasst“ und „ab M angenommen“ getrennt; `vat.prepayment-assumed` bleibt, auch wenn
    die gezahlte Summe als Korrektur eingetragen ist.
@@ -38,6 +45,7 @@ Monat. Damit ändert das Setzen keine Zuordnung und keine Zahl der Steuer. Die R
    Ist eine solche Forderung offen, weist die Abrechnung mit angenommenen Monaten darauf hin (`prepayment.elsewhere-arrears`).
 7. **Abschalten** leert M. Die Rückfrage nennt den Rückstand, der danach dasteht. Eine zweite Grenze („wieder ab“) gibt es nicht.
 8. **Abgeschlossene Abrechnungen** bleiben eingefroren.
+9. **Wohnung verschieben**: Weicht die Angabe am neuen Objekt ab, fragt der Server mit den offenen Beträgen vorher und nachher (409).
 
 Archivieren braucht keine eigene Regel. Wo Mietfuchs „kein Rückstand“ sagt (Cockpit, Alle Objekte, Leerstand samt CSV), steht ein Satz,
 dass die Mieten aus dem anderen Programm fehlen.

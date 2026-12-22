@@ -166,9 +166,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    **Mieten in einem anderen Programm** ([#1119](https://github.com/speedone/mietfuchs/issues/1119)): Am Objekt setzt du unter
    „Mieteinzug“ das Häkchen „Die Mieten ziehe ich in einem anderen Programm ein“. Ab dem Monat nach der letzten hier
    erfassten Miete endet das Mietkonto: kein Rückstand, keine Zahlungserinnerung, kein Vorschlag „Miete“ im Kontoauszug.
-   Was davor offen ist, bleibt offen; einen späteren Rückstand trägst du als Forderung ein. In der Abrechnung gelten die
+   Was davor offen ist, bleibt offen, und im Voraus Gezahltes bleibt in seinem Monat; einen späteren Rückstand trägst du als Forderung ein. In der Abrechnung gelten die
    Vorauszahlungen dieser Monate laut Vertrag als gezahlt; hat ein Mieter weniger gezahlt, passt du sie dort an. In der
-   Steuerübersicht fehlen diese Mieten, und sie sagt es: Rechne dazu, was dort eingegangen ist.
+   Steuerübersicht fehlen diese Mieten, soweit du sie nicht hier erfasst hast, und sie sagt es: Rechne dazu, was dort
+   eingegangen ist. Verschiebst du eine Wohnung in ein Objekt mit anderer Angabe, fragt Mietfuchs vorher nach.
    **Schreiben und Verjährung** ([#1071](https://github.com/speedone/mietfuchs/issues/1071)): „Schreiben drucken …“ an einer
    offenen Forderung druckt ein Schreiben zur Forderung (Betrag, Gezahltes, Offenes) oder eine Zahlungserinnerung, für eine
    oder mehrere Forderungen desselben Mieters, mit Zahlungsziel, Bankverbindung und auf Wunsch QR-Code; Folgen wie Verzug

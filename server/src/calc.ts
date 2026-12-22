@@ -81,7 +81,7 @@ import { monthShare, monthSoll, monthSollWithVat, overlapDays as rangeOverlapDay
 import { chargedBasis, inputVatAssumedNone, monthWeights, prepaymentInvoicedAt, roundHalfAway as roundVat, splitCharge, vatInPaid, vatStepAt } from '../../shared/vat.ts'
 import { CARETAKER_OFFSET_PREFIX, caretakerOffsetsAsOf, caretakerFeeInMonth, caretakerOffsetsForTax, fullyOffset } from './caretaker.ts'
 import { caretakerDays } from '../../shared/caretaker.ts'
-import { allocateRentPayments, isTracked, isTrackedMonth, ledgerStartOf, paymentsOfTenancy, ledgerTenancy, monthCoverage, recordingStart, rentElsewhereOf, openingBalance, type AllocationSlice, type MonthCoverage } from './rentAllocation.ts'
+import { allocateRentPayments, isTracked, isTrackedMonth, ledgerStartOf, paymentsOfTenancy, ledgerTenancy, monthCoverage, recordingStart, rentElsewhereOf, isUnclaimedElsewhere, openingBalance, type AllocationSlice, type MonthCoverage } from './rentAllocation.ts'
 import { estgShortPeriodDays } from '../../shared/law/estg.ts'
 import { applicableRanges, blendedPermille, halfAmounts, halfSplitStatus, intersect as intersectRange, termsFromDeliveries, termsFromPieces, termsWeight, tightMarketIn, twoFamilyOf, type HalfDelivery, type HalfSplitStatus, type HalfSplitTerm, type Piece, type TwoFamily } from './halfSplit.ts'
 import { CO2_EMISSIONS_FIELD, CO2_RELIEF_LABEL, ENCLOSED_SELF_USED, enclosedCondition, includesWaterProbeText } from '../../shared/co2Probe.ts'
@@ -1694,7 +1694,7 @@ export function ledgerRows(
       const year = Number(span.from.slice(0, 4))
       const startOf = ledgerStartOf(t, source.payments, year, source.tenancies)
       const tracked = ledgerTenancy(t, source.payments, year, source.tenancies)
-      const elsewhere = rentElsewhereOf(t, source.payments, year)
+      const elsewhere = rentElsewhereOf(t, source.payments, year, source.tenancies)
       const isElsewhere = (mm: string): boolean => elsewhere !== null && (elsewhere.from === null || compareText(mm, elsewhere.from) >= 0) && monthShare(t, mm).days > 0
       // Ein Beginn hinter dem Ende (#1119) ist keiner: Dann ist nichts geführt.
       const startsLater = recordingStart(source.payments, year).fromPayment && tracked.start !== t.start && (elsewhere === null || isTracked(tracked))
@@ -1732,11 +1732,12 @@ export function ledgerRows(
         const paid = c ? c.paid.prepayment + c.paid.heatingPrepayment + c.paid.baseRent + c.paid.flatRate + c.paid.parkingRent : 0
         const covered = c?.covered ?? true
         // Vor dem Beginn der Erfassung (`ledgerStart`) oder von einem anderen Programm geführt (#1119), aber im
-        // Mietverhältnis: nicht erfasst, weder bezahlt noch offen.
-        const notRecorded = share.days > 0 && !isTrackedMonth(tracked, mm)
+        // Mietverhältnis: nicht erfasst, weder bezahlt noch offen. Einen Monat des anderen Programms, den eine eigene
+        // Zahlung ganz tilgt, führt das Konto als bezahlt; tilgt sie einen Teil, steht der Teil in `paidCents`.
         const notDemandable = account.notDemandableByMonth.get(mm) ?? 0
-        const deferred = notRecorded ? 0 : account.deferredByMonth.get(mm) ?? 0
         const sollCents = baseRentCents + prepaymentCents + heatingPrepaymentCents + flatRateCents + parkingRentCents
+        const notRecorded = share.days > 0 && !isTrackedMonth(tracked, mm) && (paid <= 0 || paid < sollCents)
+        const deferred = notRecorded ? 0 : account.deferredByMonth.get(mm) ?? 0
         // Fälligkeit nur als Auskunft am Monat mit Soll und Erfassung (#334); ob er Rückstand ist, sagt `monthIsArrears`.
         const shown = !notRecorded && sollCents > 0 ? dueOfMonth(t, mm, due) : null
         const arrears = shown !== null ? shown.arrears : monthIsArrears(t, mm, due)
@@ -1753,7 +1754,7 @@ export function ledgerRows(
           flatRateCents,
           ...(withParking ? { parkingRentCents } : {}),
           sollCents,
-          paidCents: notRecorded ? 0 : paid,
+          paidCents: paid,
           // #988: ganz gestundet (Ratenvereinbarung) ist der Monat noch nicht fällig.
           status: notRecorded ? 'notRecorded' : covered ? 'paid' : !arrears || (deferred > 0 && (account.arrearsByMonth.get(mm) ?? 0) <= 0) ? 'notDue' : paid > 0 ? 'partial' : 'open',
           ...(deferred > 0 ? { deferredCents: deferred } : {}),
@@ -1765,8 +1766,8 @@ export function ledgerRows(
           ...(shown?.creditExpectedBy ? { creditExpectedBy: shown.creditExpectedBy } : {}),
           ...(shown ? { arrearsFrom: shown.arrearsFrom } : {}),
           ...(paidAfter ? { paidAfterExpected: paidAfter } : {}),
-          ...(vatOf ? { sollVatCents: vatOf.soll(mm, withHeating), paidVatCents: notRecorded ? 0 : vatOf.paid(mm, withHeating) } : {}),
-          ...(!notRecorded && paymentIdsOf(mm).length > 0 ? { paymentIds: paymentIdsOf(mm) } : {}),
+          ...(vatOf ? { sollVatCents: vatOf.soll(mm, withHeating), paidVatCents: vatOf.paid(mm, withHeating) } : {}),
+          ...(paymentIdsOf(mm).length > 0 ? { paymentIds: paymentIdsOf(mm) } : {}),
         }
       })
       // Nur die Miete wird getilgt (#280). Eine Nachzahlung aus der Abrechnung deckt kein Monats-Soll, und ein
@@ -1778,6 +1779,8 @@ export function ledgerRows(
       const settlementYearCents = inSpan.filter((p) => !isRentPayment(p)).reduce((a, p) => a + p.amountCents, 0)
       const sollYearCents = rowMonths.reduce((a, mo) => a + mo.sollCents, 0)
       const dueSollCents = rowMonths.filter((_, k) => arrearsMonths.has(k)).reduce((a, mo) => a + mo.sollCents, 0)
+      // #1119: im Jahr gezahlt und keinem Monat zugeordnet; das Soll dieser Zeit führt das andere Programm (nicht im Saldo).
+      const unclaimedCents = account.slices.filter((sl) => isUnclaimedElsewhere(tracked, sl) && compareText(sl.paidOn, span.from) >= 0 && compareText(sl.paidOn, span.to) <= 0).reduce((a, sl) => a + sl.cents, 0)
       // #1013, Durchsicht S2: Buchungen der Aufrechnung im Anschreiben (nur sie tragen `designatedComponent`), die ihren
       // Monat nicht oder nicht ganz getilgt haben: Er war schon bezahlt, die Aufrechnung ging insoweit ins Leere.
       const offsetMissed = inSpan.flatMap((p) => {
@@ -1790,7 +1793,12 @@ export function ledgerRows(
       // liegt (`ledgerStart`), wirkt wie keine Bestimmung (#312 E2);
       // das Mietkonto nennt die Zahlung (krumm, nicht kaputt: Beginn oder Ende können sich später geändert haben).
       const designatedOutside = inSpan
-        .filter((p) => isRentPayment(p) && typeof p.designatedMonth === 'string' && LEDGER_MONTH.test(p.designatedMonth) && monthShare(tracked, p.designatedMonth).days === 0)
+        .filter((p) => {
+          const month = p.designatedMonth
+          if (!isRentPayment(p) || typeof month !== 'string' || !LEDGER_MONTH.test(month)) return false
+          const beforeLedger = compareText(month, tracked.start.slice(0, 7)) < 0 && compareText(month, elsewhere?.from ?? '9999') < 0
+          return monthShare(t, month).days === 0 || beforeLedger
+        })
         .map((p) => p.id)
       // Die Regel für die Auskunft im Mietkonto (#334), nur mit Stichtag.
       const rule = effectiveRentDue(t)
@@ -1822,7 +1830,7 @@ export function ledgerRows(
         openingBalanceCents: account.openingBalanceCents,
         closingBalanceCents: account.closingBalanceCents,
         ...(designatedOutside.length > 0 ? { designatedOutside } : {}),
-        ...(elsewhere !== null && months.some(isElsewhere) ? { rentElsewhere: { from: elsewhere.from, sollCents: rowMonths.reduce((a, mo, k) => (isElsewhere(months[k] ?? '') ? a + mo.sollCents : a), 0) } } : {}),
+        ...(elsewhere !== null && months.some(isElsewhere) ? { rentElsewhere: { from: elsewhere.from, sollCents: rowMonths.reduce((a, mo, k) => (isElsewhere(months[k] ?? '') ? a + mo.sollCents - mo.paidCents : a), 0), ...(unclaimedCents !== 0 ? { unclaimedCents } : {}) } } : {}),
         ...(offsetMissed.length > 0 ? { offsetMissed } : {}),
         ...(startsLater ? { ledgerStart: tracked.start } : {}),
         // Dauerauftrag zum Monatsende (rentAllocation.ts, `recordingStart`): Die erste Zahlung gilt für den Folgemonat.
@@ -2051,7 +2059,7 @@ export function rentStatement(snapshot: Snapshot, tenancyId: string, options: Le
     // Stand der Ansicht zum 31.12. (Durchsicht S1).
     const within = new Map<string, StatementPayment>()
     const after = new Map<string, StatementPayment>()
-    if (mo.status !== 'notRecorded') {
+    if (mo.status !== 'notRecorded' || mo.paidCents > 0) {
       for (const s of account?.slices ?? []) {
         if (s.month !== month || s.component === 'unallocated') continue
         const into = compareText(s.paidOn, span.to) > 0 ? after : within
@@ -12468,8 +12476,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   const recording = recordingStart(snapshot.payments, Number(yFrom.slice(0, 4)))
   // #1119: Führt ab einem Monat ein anderes Programm die Mieten, wird das Konto nur geführt, wenn der Zeitraum davor beginnt.
   const elsewhereFrom = snapshot.property?.rentElsewhereFrom
+  const anyTracked = elsewhereFrom === undefined || rentElsewhereOf({ rentElsewhereFrom: elsewhereFrom }, snapshot.payments, snapshot.year, snapshot.tenancies)?.from !== null
   const ledgerInUse = recording.fromPayment && recording.start <= yTo &&
-    (elsewhereFrom === undefined || (compareText(yFrom.slice(0, 7), elsewhereFrom) < 0 && compareText(recording.start.slice(0, 7), elsewhereFrom) < 0)) &&
+    (elsewhereFrom === undefined || (compareText(yFrom.slice(0, 7), elsewhereFrom) < 0 && anyTracked)) &&
     snapshot.payments.some((p) => isRentPayment(p) && p.caretakerOffset !== true && p.date >= yFrom && p.date <= yTo)
   // Ohne Stichtag alle Monate.
   const anyDue = options.asOf === undefined || periodMonths(period).some((m) => compareText(`${m}-01`, options.asOf ?? '') < 0)
@@ -12477,11 +12486,13 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   const prepaymentArrears: PrepaymentArrear[] = []
   // #1119: die Vorauszahlungen des Zeitraums aus Monaten, die ein anderes Programm führt. Sie gelten laut Staffel als gezahlt.
   const elsewhereIn = (t: TenancyWithUnit): { months: string[], cents: number } => {
-    const elsewhere = rentElsewhereOf(t, snapshot.payments, snapshot.year)
+    const elsewhere = rentElsewhereOf(t, snapshot.payments, snapshot.year, snapshot.tenancies)
     if (elsewhere === null) return { months: [], cents: 0 }
-    const { components } = prepaymentReceipts(t)
+    const { components, tracked, slices, until } = prepaymentReceipts(t)
+    // Angenommen ist nur, was nicht hier gezahlt ist.
+    const paidOf = new Map(monthCoverage(tracked, slices, periodMonths(period), until).map((c) => [c.month, c.paid]))
     const hit = periodMonths(period).filter((m) => elsewhere.from === null || compareText(m, elsewhere.from) >= 0)
-      .map((month) => { const soll = monthSoll(t, month); return { month, cents: components(month).reduce((a, k) => a + Math.max(0, soll[k]), 0) } })
+      .map((month) => { const soll = monthSoll(t, month); return { month, cents: components(month).reduce((a, k) => a + Math.max(0, soll[k] - Math.max(0, paidOf.get(month)?.[k] ?? 0)), 0) } })
       .filter((x) => x.cents > 0)
     return { months: hit.map((x) => x.month), cents: hit.reduce((a, x) => a + x.cents, 0) }
   }
@@ -13149,11 +13160,18 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // nicht ab (§ 14 Abs. 5 Satz 2 UStG). Bei einer Jahreskorrektur zählen sie ebenso zu den Teilen, denen ihre Steuer folgt
     // (#935), ohne Hinweis `vat.prepayment-assumed`: Den Betrag nennt der Vermieter.
     const assumedMonths: string[] = []
-    const elsewhereMonths = new Set(elsewhereIn(t).months)
+    const elsewhere = rentElsewhereOf(t, snapshot.payments, snapshot.year, snapshot.tenancies)
+    const isElsewhere = (m: string): boolean => elsewhere !== null && (elsewhere.from === null || compareText(m, elsewhere.from) >= 0)
     const assumedParts = { before: { months: [], grossCents: 0, vatCents: 0 } as Assumed, elsewhere: { months: [], grossCents: 0, vatCents: 0 } as Assumed }
     let assumedGross = 0
     let assumedVat = 0
     if (!assumedPaid) {
+      const until = receiptsUntil === undefined ? receipts.until : minText(receipts.until, receiptsUntil)
+      const inPeriod = new Set(periodMonths(period))
+      const slices = receipts.slices.filter((x): x is AllocationSlice & { month: string } =>
+        x.month !== null && inPeriod.has(x.month) && x.paidOn <= until && (components(x.month) as string[]).includes(x.component))
+      // Die Steuer je Teil wie im Mietkonto (`sliceVatsOf` über alle Teile der Tilgung, kumulativ je Monat und Bestandteil).
+      const vats = sliceVatsOf(t, receipts.slices)
       for (const m of periodMonths(period)) {
         if (isRecorded(m)) continue
         const sv = monthSollWithVat(t, m, vatMonthOf(t, m))
@@ -13163,9 +13181,15 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           gross += sv.gross[c]
           if (taxed(m)) vat += sv.vat[c]
         }
+        // #1119: Was in einem Monat des anderen Programms hier gezahlt ist, zählt unten als gezahlt, nicht als angenommen.
+        for (const x of slices) {
+          if (x.month !== m) continue
+          gross -= x.cents
+          if (taxed(m)) vat -= vats.get(x) ?? 0
+        }
         if (gross === 0 && vat === 0) continue
         assumedMonths.push(m)
-        const part = elsewhereMonths.has(m) ? assumedParts.elsewhere : assumedParts.before
+        const part = isElsewhere(m) ? assumedParts.elsewhere : assumedParts.before
         part.months.push(m)
         part.grossCents += gross
         part.vatCents += vat
@@ -13174,12 +13198,6 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         paidGross += gross
         paidVat += vat
       }
-      const until = receiptsUntil === undefined ? receipts.until : minText(receipts.until, receiptsUntil)
-      const inPeriod = new Set(periodMonths(period))
-      const slices = receipts.slices.filter((x): x is AllocationSlice & { month: string } =>
-        x.month !== null && inPeriod.has(x.month) && x.paidOn <= until && (components(x.month) as string[]).includes(x.component))
-      // Die Steuer je Teil wie im Mietkonto (`sliceVatsOf` über alle Teile der Tilgung, kumulativ je Monat und Bestandteil).
-      const vats = sliceVatsOf(t, receipts.slices)
       for (const x of [...slices].sort((a, b) => compareText(a.month, b.month) || compareText(a.paidOn, b.paidOn))) {
         const vat = taxed(x.month) ? vats.get(x) ?? 0 : 0
         paidGross += x.cents

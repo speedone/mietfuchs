@@ -106,6 +106,9 @@ export type AllocationTenancy = {
   // #1119: Ab diesem Monat ('JJJJ-MM', `Property.rentElsewhereFrom`, gesetzt in `snapshotFor`) führt ein anderes Programm
   // die Mieten des Objekts; das Konto endet mit dem Monat davor (`ledgerTenancy`).
   rentElsewhereFrom?: string
+  // #1119, nur am geführten Mietverhältnis (`ledgerTenancy`): die Monate ab `from` bis zum Ende laut Vertrag. Sie haben
+  // keine offene Forderung; eine eigene Zahlung tilgt sie höchstens bis zum Soll.
+  elsewhere?: { from: string; end: string | null }
 }
 
 // #988, Ratenvereinbarung über einen Mietrückstand: eine Stundung. Ab dem Tag, an dem die Vereinbarung in Mietfuchs
@@ -422,32 +425,49 @@ export function ledgerStart(t: StartTenancy, objectPayments: readonly StartPayme
 // noch als offen.
 export function ledgerTenancy<T extends AllocationTenancy & { id?: string }>(t: T, objectPayments: readonly StartPayment[], year: number, objectTenancies: readonly StartTenancy[]): T {
   const start = ledgerStart(t, objectPayments, year, objectTenancies)
-  const end = ledgerEnd(t, objectPayments, year)
-  return start === t.start && end === t.end ? t : { ...t, start, end }
+  if (t.rentElsewhereFrom === undefined) return start === t.start ? t : { ...t, start }
+  return { ...t, start, end: ledgerEnd(t, t.rentElsewhereFrom, objectPayments, year, objectTenancies), elsewhere: { from: t.rentElsewhereFrom, end: t.end } }
 }
 
 // **Mieteinzug in einem anderen Programm** (#1119): Das Konto endet mit dem Monat vor `rentElsewhereFrom`, wie es vor der
-// Erfassung nicht beginnt; fehlende Erfassung ist keine Nichtzahlung. Eine Zahlung tilgt keinen Monat danach, Soll und
-// Saldo enden dort. Ohne erfasste Mietzahlung im Objekt ist mit der Angabe kein Monat geführt (das Ende liegt vor dem
-// Mietbeginn), sonst stünden die Monate davor offen. Eine Zahlung erst ab diesem Monat ändert daran nichts.
-function ledgerEnd(t: Pick<AllocationTenancy, 'start' | 'end' | 'rentElsewhereFrom'>, objectPayments: readonly StartPayment[], year: number): string | null {
-  if (t.rentElsewhereFrom === undefined) return t.end
+// Erfassung nicht beginnt; fehlende Erfassung ist keine Nichtzahlung. Ein Monat ab dort ist nie offen: Er zählt nur, soweit
+// eine eigene Zahlung ihn tilgt (`elsewhere`), damit eine Vorauszahlung in ihrem Monat und Steuerjahr bleibt. Ist vor dem
+// Monat nichts geführt (`rentElsewhereOf`), liegt das Ende vor dem Mietbeginn, sonst stünden die Monate davor offen.
+function ledgerEnd(t: Pick<AllocationTenancy, 'start' | 'end'>, from: string, objectPayments: readonly StartPayment[], year: number, objectTenancies: readonly StartTenancy[]): string {
   const dayBefore = (month: string): string => {
     const last = monthAt(monthIndex(month) - 1)
     return `${last}-${String(lastDayOf(last)).padStart(2, '0')}`
   }
-  const end = dayBefore(rentElsewhereOf(t, objectPayments, year)?.from ?? t.start.slice(0, 7))
+  const end = dayBefore(rentElsewhereOf({ rentElsewhereFrom: from }, objectPayments, year, objectTenancies)?.from ?? t.start.slice(0, 7))
   return t.end !== null && compareText(t.end, end) < 0 ? t.end : end
 }
 
 // Was ein anderes Programm führt, aus Sicht eines Mietverhältnisses (#1119): `null` ohne Angabe, sonst der Monat, ab dem
-// Monate angenommen sind; `from: null`, wenn davor im Objekt keine Miete erfasst ist und deshalb gar nichts geführt wird.
-export function rentElsewhereOf(t: Pick<AllocationTenancy, 'rentElsewhereFrom'>, objectPayments: readonly StartPayment[], year: number): { from: string | null } | null {
+// Monate angenommen sind; `from: null`, wenn davor im Objekt kein Konto beginnt und deshalb gar nichts geführt wird. Gefragt
+// ist der früheste Beginn eines Kontos (`ledgerStartOf`), nicht das Datum der ersten Zahlung: Am 03.07. „für Juni“ gezahlt,
+// ist der Juni geführt; ein Dauerauftrag vom 28.12. gilt für den Januar.
+export function rentElsewhereOf(t: Pick<AllocationTenancy, 'rentElsewhereFrom'>, objectPayments: readonly StartPayment[], year: number, objectTenancies: readonly StartTenancy[]): { from: string | null } | null {
   const from = t.rentElsewhereFrom
   if (from === undefined) return null
   const recorded = recordingStart(objectPayments, year)
-  return { from: recorded.fromPayment && compareText(recorded.start.slice(0, 7), from) < 0 ? from : null }
+  if (!recorded.fromPayment) return { from: null }
+  // Ein Konto beginnt höchstens einen Monat nach der ersten Zahlung; nur nahe am Monat zählt jedes Mietverhältnis.
+  if (monthIndex(recorded.start) + 1 < monthIndex(from)) return { from }
+  const led = objectTenancies.some((x) => {
+    const start = ledgerStart(x, objectPayments, year, objectTenancies)
+    return compareText(start.slice(0, 7), from) < 0 && (x.end == null || compareText(start, x.end) <= 0)
+  })
+  return { from: led ? from : null }
 }
+
+// Gehört der Monat zu denen eines anderen Programms (`elsewhere`)? `k` als Monatsindex.
+const inElsewhere = (t: AllocationTenancy, k: number): boolean =>
+  t.elsewhere !== undefined && k >= Math.max(monthIndex(t.elsewhere.from), monthIndex(t.start)) && (t.elsewhere.end === null || k <= monthIndex(t.elsewhere.end))
+// Teil ohne Forderung einer Zahlung aus dieser Zeit (#1119): Was der Mieter dort schuldet, weiß Mietfuchs nicht; es ist weder
+// Guthaben noch vorausbezahlt und zählt nicht im Saldo. Nach dem Ende des Mietverhältnisses bleibt es Guthaben wie sonst.
+export const isUnclaimedElsewhere = (t: AllocationTenancy, s: AllocationSlice): boolean =>
+  s.month === null && t.elsewhere !== undefined && monthIndex(s.reversesPaidOn ?? s.paidOn) >= monthIndex(t.elsewhere.from) &&
+  inElsewhere(t, Math.max(monthIndex(s.reversesPaidOn ?? s.paidOn), monthIndex(t.start)))
 
 // Führt das Konto (`ledgerTenancy`) diesen Monat ('JJJJ-MM')? Die eine Frage nach „nicht erfasst“, vor dem Beginn und ab
 // dem Monat, den ein anderes Programm führt (#1119). Nach dem Auszug ebenfalls nicht; dort gibt es kein Soll.
@@ -460,10 +480,12 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
   const first = monthIndex(t.start)
   const last = t.end === null ? null : monthIndex(t.end)
   const tracks = (k: number): boolean => k >= first && (last === null || k <= last)
+  // #1119: das Mietverhältnis mit seinem Ende laut Vertrag, für die Monate eines anderen Programms.
+  const contract = t.elsewhere === undefined ? t : { ...t, end: t.elsewhere.end }
   const sollCache = new Map<number, MonthSoll>()
   const sollOf = (k: number): MonthSoll => {
     let s = sollCache.get(k)
-    if (!s) { s = claimOf(t, monthAt(k)); sollCache.set(k, s) }
+    if (!s) { s = claimOf(inElsewhere(t, k) ? contract : t, monthAt(k)); sollCache.set(k, s) }
     return s
   }
   const allocated = new Map<number, MonthSoll>()
@@ -566,6 +588,12 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
     return payClass(p, k, CLASS_B, rest, false, cap - (before - rest))
   }
 
+  const unclaimed = (p: AllocationPayment, rest: number): void => {
+    if (rest <= 0) return
+    emit(p, null, 'unallocated', rest)
+    stack.push({ month: null, components: ['unallocated'], parts: [rest], paidOn: p.date, ...fixedOf(p) })
+  }
+
   const allocate = (p: AllocationPayment): void => {
     let rest = p.amountCents
     const paidMonth = monthIndex(p.date)
@@ -573,24 +601,26 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
     // 1. Bestimmung des Mieters (§ 366 Abs. 1 BGB; VIII ZR 84/17 Rn. 56). Ein Monat außerhalb des Mietverhältnisses
     //    wirkt wie keine Bestimmung (krumm, nicht kaputt; #281 nennt ihn).
     const designated = p.designatedMonth
-    if (designated && /^\d{4}-(0[1-9]|1[0-2])$/.test(designated) && monthShare(t, designated).days > 0) {
+    // #1119: Ab dem Monat des anderen Programms gezahlt, gilt eigene Reihenfolge: Ein genannter Monat von dort bekommt seine
+    //    Zahlung und nie ein Rückstand davor; ohne Bestimmung zuerst der Rückstand, dann der Monat des Datums. Was
+    //    darüber hinausgeht, bleibt ohne Forderung: Das Soll dort kann inzwischen ein anderes sein. Davor gezahlt, tilgt
+    //    eine Zahlung wie ohne die Angabe, auch im Voraus.
+    const late = t.elsewhere !== undefined && paidMonth >= monthIndex(t.elsewhere.from)
+    if (designated && MONTH_KEY.test(designated) && (monthShare(t, designated).days > 0 || inElsewhere(t, monthIndex(designated)))) {
       const k = monthIndex(designated)
       if (p.designatedComponent === 'baseRent') rest = payClass(p, k, ['baseRent'], rest, true)
       else {
         rest = payClass(p, k, CLASS_A, rest, true)
         rest = payClass(p, k, CLASS_B, rest, true)
       }
+      if (late && inElsewhere(t, k)) return unclaimed(p, rest)
     }
     // #1013, Durchsicht S2: Eine Buchung, die nur die Grundmiete tilgt (Aufrechnung im Anschreiben), tilgt auch mit ihrem
     //    Rest nie eine Vorauszahlung: nur die Grundmiete fälliger Monate, älteste zuerst, sonst bleibt sie ohne Forderung.
     if (p.designatedComponent === 'baseRent') {
       const dueUntil = last === null ? paidMonth : Math.min(paidMonth, last)
       for (let k = first; k <= dueUntil && rest > 0; k++) rest = payClass(p, k, ['baseRent'], rest, false, capOf(deferred, k, p.date))
-      if (rest > 0) {
-        emit(p, null, 'unallocated', rest)
-        stack.push({ month: null, components: ['unallocated'], parts: [rest], paidOn: p.date, ...fixedOf(p) })
-      }
-      return
+      return unclaimed(p, rest)
     }
     // 2. Fällige Monate: zuerst alle offenen A-Teile, ältester zuerst, dann alle B-Teile (Rn. 57).
     const dueLast = last === null ? paidMonth : Math.min(paidMonth, last)
@@ -605,7 +635,9 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
     // 3. Noch nicht fällige Monate, je Monat A vor B; die Grenze nur bei offenem Ende. #988: Im Monat einer Rate zuerst
     //    die gestundeten Teile, die mit ihr fällig werden (ältere Forderung), dann die Miete des Monats; Raten später im
     //    Monat der Zahlung kommen vor der Miete des Folgemonats.
-    const futureLast = last ?? paidMonth + FUTURE_MONTHS
+    //    #1119: Von einer Zahlung ab dem Monat des anderen Programms nur der Monat ihres Datums (vor dem Einzug der erste).
+    const own = late ? Math.max(paidMonth, first) : null
+    const futureLast = own ?? (contract.end === null ? paidMonth + FUTURE_MONTHS : monthIndex(contract.end))
     const rateMonths = new Set(deferred.map((x) => x.rateMonth))
     for (let k = paidMonth; k <= futureLast && rest > 0; k++) {
       if (rateMonths.has(k)) {
@@ -614,7 +646,7 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
           rest = payCapped(p, j, rest, capOf(deferred, j, monthEnd))
         }
       }
-      if (k <= paidMonth || k < first) continue
+      if (own === null ? k <= paidMonth || k < first : k !== own || !inElsewhere(t, k)) continue
       rest = payClass(p, k, CLASS_A, rest)
       rest = payClass(p, k, CLASS_B, rest)
     }
@@ -627,15 +659,13 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
     // 3b. Bleibt danach etwas, tilgt es die Vorauszahlungen im Saldo einer Abrechnung doch, älteste zuerst: Sie sind die
     //    einzige Forderung, die es noch gibt (sonst stünde Geld des Mieters ohne Forderung da). Was so gezahlt ist, zählt
     //    als nachgezahlt und steht ihm am Posten der Abrechnung zu (#790, P6: Auszug zum Jahresende, Dezember nachgezahlt).
-    for (const [k, c] of absorbedKeys) {
+    //    Nicht mit laufenden Monaten in einem anderen Programm (#1119): Dort gibt es weitere Forderungen.
+    if (own === null || !inElsewhere(t, own)) for (const [k, c] of absorbedKeys) {
       if (rest <= 0) break
       rest = payClass(p, k, [c], rest, true)
     }
     // 4. Ohne Forderung.
-    if (rest > 0) {
-      emit(p, null, 'unallocated', rest)
-      stack.push({ month: null, components: ['unallocated'], parts: [rest], paidOn: p.date, ...fixedOf(p) })
-    }
+    unclaimed(p, rest)
   }
 
   // 5. Rücknahme: die zuletzt vorgenommenen Zuordnungen, zuletzt zuerst. #1013 (Gegenprüfung): ohne die Tilgung einer
@@ -696,10 +726,11 @@ export function monthCoverage(t: AllocationTenancy, slices: readonly AllocationS
     else byMonth.set(s.month, [s])
   }
   return months.map((month) => {
-    const soll = claimOf(t, month)
     const own = byMonth.get(month) ?? []
     const paid = zero()
     for (const s of own) if (s.paidOn <= until && s.component !== 'unallocated') paid[s.component] += s.cents
+    // #1119: In einem anderen Programm geführt, ist nur das hier Getilgte Forderung; offen ist nie etwas.
+    const soll = inElsewhere(t, monthIndex(month)) ? { ...paid } : claimOf(t, month)
     const sollTotal = total(soll)
     let sum = total(paid)
     const covered = sum >= sollTotal
@@ -733,7 +764,8 @@ export function monthCoverage(t: AllocationTenancy, slices: readonly AllocationS
 // Saldo zu Beginn des Tages `on`: Σ Mietzahlungen mit Datum < on − Σ Forderungen (Soll, negatives als 0) aller Monate des Mietverhältnisses vor dem
 // Monat von `on`. Positiv = Guthaben (vorausbezahlt), negativ = Rückstand. Gleich der Summe der vorausbezahlten Teile
 // (Monat ab dem von `on`) und der Teile ohne Forderung, abzüglich der offenen Teile früherer Monate (Invariante in
-// invariant-tilgung.test.ts). Zahlungen aus der Abrechnung zählen nicht.
+// invariant-tilgung.test.ts). Zahlungen aus der Abrechnung zählen nicht. #1119: In den Monaten eines anderen Programms ist die
+// Forderung das vor `on` Getilgte, und was von Zahlungen aus dieser Zeit ohne Forderung blieb, zählt nicht.
 export function openingBalance(t: AllocationTenancy, payments: readonly AllocationPayment[], on: string): number {
   const paid = payments.filter((p) => isRent(p) && p.date < on).reduce((a, p) => a + p.amountCents, 0)
   const first = monthIndex(t.start)
@@ -741,5 +773,11 @@ export function openingBalance(t: AllocationTenancy, payments: readonly Allocati
   const lastMonth = t.end === null ? before : Math.min(before, monthIndex(t.end))
   let soll = 0
   for (let k = first; k <= lastMonth; k++) soll += total(claimOf(t, monthAt(k)))
+  if (t.elsewhere !== undefined) {
+    for (const s of allocateRentPayments(t, payments)) {
+      if (compareText(s.paidOn, on) >= 0) continue
+      if (s.month === null ? isUnclaimedElsewhere(t, s) : monthIndex(s.month) <= before && inElsewhere(t, monthIndex(s.month))) soll += s.cents
+    }
+  }
   return paid - soll
 }

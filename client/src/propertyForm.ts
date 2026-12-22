@@ -117,8 +117,8 @@ const taxHeaderOf = (p: Property): TaxHeaderForm => ({
 // #946: Schalter am Objekt, mit dem Satz und der Fundstelle, die das Formular darunter zeigt.
 // ---------- Mieteinzug in einem anderen Programm (#1119) ----------
 export const RENT_ELSEWHERE_LABEL = 'Die Mieten ziehe ich in einem anderen Programm ein'
-export const RENT_ELSEWHERE_HINT = 'Mietfuchs meldet dann keinen Rückstand und keine Zahlungserinnerung mehr. In der Abrechnung gelten die Vorauszahlungen laut Vertrag als gezahlt.'
-export const rentElsewhereSinceText = (month: string): string => `Gilt ab ${monthSpanText([month])}. Frühere Monate führt weiter das Mietkonto.`
+export const RENT_ELSEWHERE_HINT = 'Dann kein Rückstand und keine Zahlungserinnerung; in der Abrechnung gelten die Vorauszahlungen laut Vertrag als gezahlt.'
+export const rentElsewhereSinceText = (month: string): string => `Gilt ab ${monthSpanText([month])}; was davor erfasst ist, bleibt im Mietkonto.`
 
 export const COMBINE_LABEL = 'Positionen gleicher Kostenart in der Abrechnung zusammenfassen'
 export const COMBINE_HINT = 'Mehrere Rechnungen derselben Kostenart mit demselben Umlageschlüssel und derselben Verteilung (dieselben Wohnungen, Mengen und Tage des Mieters im Zeitraum, derselbe Leistungszeitraum) stehen dann in der Aufstellung Ihrer Mieter als eine Zeile mit ihrer Summe, etwa drei Rechnungen des Schornsteinfegers. Das ist zulässig: Die Abrechnung muss je Kostenart nur den Gesamtbetrag nennen, nicht jede einzelne Rechnung (BGH, Urteil vom 20.01.2016, VIII ZR 93/15, Rn. 17 und 21). Nie zusammengefasst werden „Sonstige Betriebskosten“, „Sonstige, nur Gewerbe laut Vertrag“, Heizung und Warmwasser, Abzüge und Gutschriften sowie Rechnungen, deren Leistungszeitraum über den Abrechnungszeitraum hinausgeht. Rechenweg, Kontrollansicht, Belegmappe und die Tabelle nach § 35a EStG bleiben je Rechnung, die Beträge centgenau gleich. Abgeschlossene Abrechnungen drucken weiter so, wie sie beim Abschluss standen.'

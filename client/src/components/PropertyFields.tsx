@@ -69,7 +69,7 @@ export default function PropertyFields({ form, setForm, errors, storedIban, spre
       </label>
       <p className="muted">{COMBINE_HINT}</p>
       {/* #1119: zugeklappt, denn die meisten führen die Mieten hier; den Monat bestimmt der Server. */}
-      <details className="extra-details" open={form.rentElsewhereSaved || undefined}>
+      <details className="extra-details" open={part === 'rentElsewhere' || form.rentElsewhereSaved || undefined} data-autofocus={part === 'rentElsewhere' || undefined}>
         <summary>Mieteinzug</summary>
         <label className="checkline">
           <input type="checkbox" checked={form.rentElsewhere} onChange={(e) => setForm({ ...form, rentElsewhere: e.target.checked })} />

@@ -1201,10 +1201,12 @@ export type RentLedgerRow = {
   // #1013, Durchsicht S2: Aufrechnungen im Anschreiben, die ihren Monat nicht getilgt haben (er war beim Versand schon
   // bezahlt), je Buchung mit dem Betrag, der dort ins Leere ging.
   offsetMissed?: { month: string; cents: number }[]
-  // #1119: Monate der Zeile, deren Mieten ein anderes Programm führt (Status `notRecorded`), mit ihrem Soll; es steckt in
+  // #1119: Monate der Zeile, deren Mieten ein anderes Programm führt (Status `notRecorded`, ganz hier bezahlte `paid`), mit ihrem Soll; es steckt in
   // `sollYearCents` (die Steuer liest das vereinbarte Soll), nicht in Saldo und Rückstand. `from: null`: Im Objekt ist
-  // keine Miete erfasst, dann führt Mietfuchs keinen Monat. Fehlt ohne solche Monate.
-  rentElsewhere?: { from: string | null; sollCents: number }
+  // keine Miete erfasst, dann führt Mietfuchs keinen Monat. Fehlt ohne solche Monate. Was eine hier erfasste Zahlung davon
+  // tilgt, steht in `paidCents` des Monats und nicht in `sollCents`. `unclaimedCents`: im Jahr gezahlt, aber keinem Monat
+  // zugeordnet; es zählt nicht im Saldo. Nur ≠ 0.
+  rentElsewhere?: { from: string | null; sollCents: number; unclaimedCents?: number }
   // Geführt ab (#281): Beginn des Kontos, wenn er nach dem Mietbeginn liegt. In der Regel der Monatserste der frühesten
   // erfassten Mietzahlung des Objekts; je Mietverhältnis der Folgemonat (Dauerauftrag zum Monatsende, `ledgerStartPaidOn`)
   // oder ein Monat, den eine eigene Zahlung laut Verwendungszweck nennt (`ledgerStartNamed`). Frühere Monate sind
