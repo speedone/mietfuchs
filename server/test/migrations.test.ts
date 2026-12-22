@@ -362,6 +362,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0160_rueckgabe_wohnung': 'e934e6ce000338f5fd40883a1d3d919c288f91829b1c184e14c929615b69560f',
   // Ratenvereinbarung über eine sonstige Forderung (#1036): Gegenstand `claim` mit Bestimmung.
   '0161_raten_forderung': '8c1e3296889c9aea7269d5beabc1b8101cf92bacd2d299928f883ae3878eb284',
+  // Mieteinzug in einem anderen Programm (#1119): Monat am Objekt.
+  '0162_mieten_anderswo': 'fd418fe7f1b58bc842e31bdf87379ea3605cecac39b947c051a24b83e9d8a1c9',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

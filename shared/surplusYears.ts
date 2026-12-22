@@ -8,7 +8,9 @@ import { fileNamePart } from './exportNames.ts'
 
 // Die drei Zahlen der Anlage V eines Jahres: Einnahmen nach Zeile 32, abziehbare Werbungskosten, Überschuss
 // (`surplusReceivedCents`), genau die Felder `incomeCents`, `deductibleCents`, `surplusCents` von `TaxOverviewSums`.
-export type SurplusSums = { incomeCents: number; deductibleCents: number; surplusCents: number }
+// `rentElsewhereCents` (#1119): Soll der Mieten, die ein anderes Programm führt und die in den Einnahmen fehlen.
+export type SurplusSums = { incomeCents: number; deductibleCents: number; surplusCents: number; rentElsewhereCents?: number }
+export const SURPLUS_ELSEWHERE = 'Einnahmen unvollständig: Mieten in einem anderen Programm'
 
 // Ein Jahr eines Objekts. Nur Jahre mit Vermietung (`hasRental` der Gesamtsicht) oder mit Fehler stehen da.
 export type SurplusCell = { year: number } & ({ ok: true; sums: SurplusSums } | { ok: false; error: string })

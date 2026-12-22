@@ -1,0 +1,121 @@
+// Mieteinzug in einem anderen Programm (#1119): welcher Monat an das Objekt kommt (`Property.rentElsewhereFrom`), und was
+// die Rückfrage dazu sagt. Rein. Den Monat wählt niemand. Ohne erfasste Miete ist es der Beginn des ältesten Mietverhältnisses
+// (dann war nie etwas geführt), sonst der Monat nach dem spätesten, den eine erfasste Mietzahlung tilgt, je Zahlung höchstens
+// der Monat ihres Datums: Eine Vorauszahlung eines Mieters bleibt auch danach in ihrem Monat (rentAllocation.ts) und darf
+// die übrigen nicht länger führen, sonst stünden deren Monate offen.
+import { monthSpanText } from '../../shared/heatingPeriod.ts'
+import { calendarYearPeriod } from '../../shared/period.ts'
+import { euro } from '../../shared/operatingPower.ts'
+import { compareText } from './apportion.ts'
+import { CARETAKER_OFFSET_PREFIX } from './caretaker.ts'
+import { rentStatement } from './calc.ts'
+import { ledgerStatementsOfYear, type LedgerClosedSource } from './ledgerStatements.ts'
+import { allocateRentPayments, ledgerTenancy, paymentsOfTenancy } from './rentAllocation.ts'
+import { snapshotFor } from './snapshot.ts'
+import { keepsLedgerIn } from './tenantClaims.ts'
+
+type Source = Parameters<typeof snapshotFor>[0]
+type QuestionSource = Source & LedgerClosedSource
+// `guessed`: Die Zahlung nennt keinen Monat, die Tilgung hat ihn bestimmt.
+export type EarliestElsewhere = { month: string; because?: { tenantName: string; month: string; paidOn?: string; guessed?: true } }
+
+const nextMonth = (month: string): string => {
+  const k = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7))
+  return `${String(Math.floor(k / 12)).padStart(4, '0')}-${String((k % 12) + 1).padStart(2, '0')}`
+}
+const previousMonth = (month: string): string => {
+  const k = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 2
+  return `${String(Math.floor(k / 12)).padStart(4, '0')}-${String((k % 12) + 1).padStart(2, '0')}`
+}
+const later = (a: string, b: string): string => (compareText(a, b) >= 0 ? a : b)
+
+const without = <S extends Source>(source: S, propertyId: string): S =>
+  ({ ...source, properties: (source.properties ?? []).map((p) => (p.id === propertyId ? { ...p, rentElsewhereFrom: undefined } : p)) })
+
+export function earliestElsewhere(source: Source, propertyId: string, today: string): EarliestElsewhere {
+  const year = Number(today.slice(0, 4))
+  const snapshot = snapshotFor(without(source, propertyId), propertyId, calendarYearPeriod(year))
+  const starts = snapshot.tenancies.map((t) => t.start.slice(0, 7))
+  const first = starts.reduce<string | null>((a, m) => (a === null || compareText(m, a) < 0 ? m : a), null)
+  if (first === null) return { month: today.slice(0, 7) }
+  const payments = snapshot.payments.filter((p) => p.caretakerOffset !== true).map((p) => ({ ...p, kind: p.kind ?? ('rent' as const) }))
+  if (!keepsLedgerIn(payments, new Set(snapshot.tenancies.map((t) => t.id)), new Set(source.depositPaymentIds ?? []))) return { month: first }
+  const named = new Set(snapshot.payments.filter((p) => p.designatedMonth).map((p) => p.id))
+  let last: { until: string; month: string; tenantName: string; paidOn?: string; guessed?: true } | null = null
+  for (const t of snapshot.tenancies) {
+    for (const s of allocateRentPayments(ledgerTenancy(t, snapshot.payments, year, snapshot.tenancies), paymentsOfTenancy(snapshot.payments, t.id))) {
+      // Auch eine Zahlung, die später zurückging: Ihr Monat war gezahlt und steht danach zu Recht offen.
+      if (s.month === null || s.cents <= 0 || s.paymentId.startsWith(CARETAKER_OFFSET_PREFIX)) continue
+      const paidIn = s.paidOn.slice(0, 7)
+      const until = compareText(s.month, paidIn) < 0 ? s.month : paidIn
+      if (last === null || compareText(until, last.until) > 0 || (until === last.until && compareText(s.paidOn, last.paidOn ?? '') > 0)) last = { until, month: s.month, tenantName: t.tenantName, paidOn: s.paidOn, ...(named.has(s.paymentId) ? {} : { guessed: true as const }) }
+    }
+    // Eine Ratenvereinbarung über Monatsmieten bleibt im Mietkonto; ihre Monate müssen geführt sein.
+    for (const month of (t.deferredRent ?? []).flatMap((d) => d.parts.map((x) => x.month))) {
+      if (last === null || compareText(month, last.until) > 0) last = { until: month, month, tenantName: t.tenantName }
+    }
+  }
+  if (last === null) return { month: nextMonth(payments.filter((p) => p.kind === 'rent' && p.amountCents > 0).reduce((a, p) => later(a, p.date.slice(0, 7)), first)) }
+  return { month: nextMonth(last.until), because: { tenantName: last.tenantName, month: last.month, ...(last.paidOn !== undefined ? { paidOn: last.paidOn } : {}), ...(last.guessed ? { guessed: true as const } : {}) } }
+}
+
+const germanDay = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
+const month = (m: string): string => monthSpanText([m])
+
+// Der offene Rückstand des Objekts zum Tag, wie das Mietkonto ihn zeigt: mit den Abrechnungen, nach denen eine offene
+// Vorauszahlung nicht mehr einzeln einforderbar ist. Dazu je Mietverhältnis Betrag und Monate.
+function openRent(source: QuestionSource, propertyId: string, today: string, only?: ReadonlySet<string>): { cents: number; list: string[] } {
+  const span = calendarYearPeriod(Number(today.slice(0, 4)))
+  const snapshot = snapshotFor(source, propertyId, span)
+  const options = { asOf: today, statements: ledgerStatementsOfYear(source, snapshot, propertyId, span) }
+  const open = snapshot.tenancies.filter((t) => only === undefined || only.has(t.id)).flatMap((t) => {
+    const s = rentStatement(snapshot, t.id, options)
+    return s === null || s.openTotalCents <= 0 ? [] : [{ cents: s.openTotalCents, text: `${t.tenantName}: ${euro(s.openTotalCents)} (${monthSpanText(s.open.map((o) => o.month))})` }]
+  })
+  return { cents: open.reduce((a, o) => a + o.cents, 0), list: open.map((o) => o.text) }
+}
+
+// Eine Wohnung wechselt in ein Objekt mit anderer Angabe: Ihre Mieten folgen dem neuen Objekt, und Monate stehen auf einmal
+// offen oder nicht mehr. Der Satz dazu mit den Beträgen vorher und nachher; `null` ohne Mietverhältnis oder Unterschied.
+export function movedUnitQuestion(before: QuestionSource, after: QuestionSource, unitId: string, today: string): string | null {
+  const homeIn = (s: QuestionSource) => {
+    const id = s.units.find((u) => u.id === unitId)?.propertyId
+    return s.properties?.find((p) => p.id === id)
+  }
+  const [from, to] = [homeIn(before), homeIn(after)]
+  if (!from || !to || from.id === to.id || from.rentElsewhereFrom === to.rentElsewhereFrom) return null
+  const tenancyIds = new Set(after.tenancies.filter((t) => t.unitId === unitId).map((t) => t.id))
+  if (tenancyIds.size === 0) return null
+  const then = openRent(after, to.id, today, tenancyIds)
+  const kept = (p: { rentElsewhereFrom?: string }): string => (p.rentElsewhereFrom === undefined ? 'führt Mietfuchs die Mieten' : `ziehen Sie die Mieten ab ${month(p.rentElsewhereFrom)} in einem anderen Programm ein`)
+  return `Im bisherigen Objekt ${kept(from)}, im neuen ${kept(to)}. Die Wohnung folgt der Angabe am neuen Objekt: ` +
+    `Offen sind im Mietkonto danach ${euro(then.cents)} (bisher ${euro(openRent(before, from.id, today, tenancyIds).cents)})${then.list.length > 0 ? `, ${then.list.join('; ')}` : ''}.` +
+    (to.rentElsewhereFrom === undefined && then.cents > 0 ? ' Sind diese Mieten eingegangen, erfassen Sie sie danach im Mietkonto des neuen Objekts über „Monate als bezahlt erfassen …“.' : '')
+}
+
+// Der Satz der Rückfrage, bevor die Angabe gesetzt (`from`) oder zurückgenommen (`null`) wird. `null`: Es ändert sich nichts,
+// was jemand wissen müsste (kein Mietverhältnis).
+export function elsewhereQuestion(source: QuestionSource, propertyId: string, today: string, earliest: EarliestElsewhere | null): string | null {
+  const units = new Set(source.units.filter((u) => u.propertyId === propertyId).map((u) => u.id))
+  if (!source.tenancies.some((t) => units.has(t.unitId))) return null
+  const base = without(source, propertyId)
+  if (earliest === null) {
+    const now = openRent(source, propertyId, today).cents
+    const then = openRent(base, propertyId, today).cents
+    return 'Mietfuchs führt die Mieten dann wieder selbst. Monate ohne erfasste Zahlung stehen wieder offen: ' +
+      `Der offene Betrag im Mietkonto beträgt danach ${euro(then)} (bisher ${euro(now)}). ` +
+      'Sind diese Mieten eingegangen, erfassen Sie sie über „Monate als bezahlt erfassen …“ im Mietkonto oder über den Kontoauszug.'
+  }
+  const on = { ...base, properties: (base.properties ?? []).map((p) => (p.id === propertyId ? { ...p, rentElsewhereFrom: earliest.month } : p)) }
+  const rest = openRent(on, propertyId, today)
+  const because = earliest.because
+  const open = `Der offene Betrag im Mietkonto beträgt danach ${euro(rest.cents)} (bisher ${euro(openRent(base, propertyId, today).cents)}).` +
+    (rest.list.length === 0 ? '' : ` Offen bleiben ${rest.list.join('; ')}. Sind diese Mieten eingegangen, erfassen Sie sie im Mietkonto über „Monate als bezahlt erfassen …“.${because?.guessed && because.paidOn ? ` War die Zahlung vom ${germanDay(because.paidOn)} für einen früheren Monat, tragen Sie ihn zuerst an der Zahlung ein.` : ''}`)
+  if (because === undefined) return `Mietfuchs führt dann keine Mieten dieses Objekts: kein Rückstand, keine Zahlungserinnerung. ${open} In der Abrechnung gelten die Vorauszahlungen laut Vertrag als gezahlt, und in der Steuerübersicht fehlen die Mieten.`
+  const ahead = compareText(because.month, earliest.month) >= 0
+  const why = because.paidOn === undefined
+    ? `der letzte Monat der Ratenvereinbarung mit ${because.tenantName} ist ${month(because.month)}`
+    : `die letzte erfasste Miete ist die für ${month(because.month)} von ${because.tenantName}, gezahlt am ${germanDay(because.paidOn)}`
+  return `Mietfuchs führt die Mieten dieses Objekts dann nur bis ${month(previousMonth(earliest.month))}: ${why}. ${ahead ? 'Im Voraus Gezahltes bleibt in seinem Monat. ' : ''}Ab ${month(earliest.month)} gibt es keinen Rückstand und keine Zahlungserinnerung. ${open} ` +
+    `In der Abrechnung gelten die Vorauszahlungen ab ${month(earliest.month)} laut Vertrag als gezahlt, und in der Steuerübersicht fehlen die Mieten ab diesem Monat${ahead ? ', soweit sie nicht hier erfasst sind' : ''}.`
+}

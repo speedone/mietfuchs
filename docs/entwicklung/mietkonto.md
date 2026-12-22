@@ -36,7 +36,7 @@ Mieteinnahmen der Steuer sehen sie deshalb nicht; `readPayments` im Repository l
   (Pflicht), wahlweise ein Schaden desselben Objekts, `taxable` (Vorgabe ja), Notiz; Bestimmung `forderung:<id>`. Routen
   `POST /api/tenant-claims`, `PUT`/`DELETE /api/tenant-claims/:id` (Mietverhältnis bleibt; Löschen mit Zahlungen 409).
 - **Mietrückstand aus einem anderen Programm** (`arrears`): nur, solange das Objekt kein Mietkonto führt (keine positive
-  Mietzahlung, `keepsRentLedger`), sonst 409; fängt das Mietkonto später an, trägt die Forderung `superseded`, ihr offener
+  Mietzahlung, `keepsRentLedger`) oder mit Datum ab dem Monat aus #1119, sonst 409; fängt das Mietkonto später an, trägt die Forderung `superseded`, ihr offener
   Betrag ist 0, sie zählt nirgends. Keine Zahlung darauf (400), kein Ziel im Kontoauszug, keine Auswahl im Zahlungsfenster.
 - **Kaution**: eine Verrechnung mit Zweck „Schaden“ oder „Sonstiges“ und `designatedClaim` legt eine gebundene Zahlung der
   Art `tenantClaim` an (db/deposits.ts, wie Miete und Abrechnung); `readDepositEntries` liest die Bestimmung von dort.
@@ -162,6 +162,16 @@ Salden nur über `monthCoverage` und `openingBalance` (`tenancyAccount`), keine 
 importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die Steuer liest dieselben Teile mit demselben
 `ledgerTenancy` (`income.received`, siehe Steuer; Kreuz-Invariante X9 a in invariant-steuer-zufluss.test.ts).
 
+- **Mieten in einem anderen Programm** (#1119, `properties.rent_elsewhere_from`, Entwurf
+  docs/superpowers/specs/2026-12-22-mieten-anderswo-design.md): Der Schnappschuss hängt den Monat M an jedes Mietverhältnis
+  (`rentElsewhereFrom`), `ledgerTenancy` beendet das Konto mit M − 1. **Wer fragt, ob ein Monat geführt ist, nimmt
+  `isTrackedMonth`/`isTracked`, nie nur „vor dem Beginn“**; `rentElsewhereOf` sagt, ab wann (`from: null`: nie eine Miete
+  erfasst, dann ist kein Monat geführt). **Ein Monat ab M ist nie offen**; er zählt nur, soweit
+  eine eigene Zahlung ihn tilgt (`AllocationTenancy.elsewhere`). Eine Zahlung mit Datum ab M und genanntem Monat ab M tilgt nur
+  diesen, ohne Monat erst Rückstände vor M, dann den Monat ihres Datums; der Rest ist kein Guthaben (`isUnclaimedElsewhere`).
+  M setzt nur der Server (rentElsewhere.ts: nach dem letzten getilgten Monat, je Zahlung höchstens der ihres Datums), damit
+  das Setzen keine Zuordnung und keine Summe der Einnahmen ändert; Mietsoll und `sollYearCents` bleiben. Eine `arrears` mit
+  Datum vor M bleibt bei geführtem Konto abgelöst (`arrearsSuperseded`). Invariante: mieten-anderswo.test.ts.
 - **Geführt ab** (`recordingStart`/`ledgerStart`/`ledgerTenancy` in rentAllocation.ts, eine Stelle für Mietkonto und
   Steuer): Monatserster der frühesten erfassten Mietzahlung des **Objekts** (nur positive; eine Rückzahlung an den Mieter
   legt den Beginn nicht fest, #914), frühestens der Mietbeginn; hat das Objekt

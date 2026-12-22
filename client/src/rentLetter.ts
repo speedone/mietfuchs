@@ -23,7 +23,7 @@ import { formatIban, normalizeIban } from '../../shared/iban.ts'
 import { epcBlocked, epcPayload, epcText } from '../../shared/epcQr.ts'
 import { salutationOf } from '../../shared/letter.ts'
 import { fmtDate, fmtEuro } from './api'
-import { carryText, closingLines, paidLaterText } from './ledgerView'
+import { carryText, closingLines, ownSollCents, paidLaterText } from './ledgerView'
 import { infoRows, type LabeledRow } from './letterView'
 import { MONTH_NAMES, monthLabel } from './monthText'
 import type { PaymentQrData } from './paymentQr'
@@ -132,7 +132,8 @@ export function rentStatementLetter(i: Input & { claims: readonly SettlementClai
   const r = s.row
   if (r) {
     if (carryText(r, s.year)) summary.push({ label: `Übertrag aus ${s.year - 1}`, value: balanceText(r.openingBalanceCents) })
-    summary.push({ label: `Soll ${s.year}`, value: fmtEuro(r.sollYearCents) })
+    // #1119: ohne die Monate, die ein anderes Programm führt; ihre Zahlungen stehen hier nicht.
+    summary.push({ label: `Soll ${s.year}${r.rentElsewhere ? ', soweit hier erfasst' : ''}`, value: fmtEuro(ownSollCents(r)) })
     summary.push({ label: `Miete eingegangen ${s.year}`, value: fmtEuro(r.paidYearCents) })
     if (past) {
       // Wie das Zeilenende im Mietkonto: Stand 31.12., davon Rückstand, davon nicht mehr einzeln einforderbar.

@@ -53,6 +53,10 @@ describe('Monate als bezahlt erfassen (#608): Formularlogik', () => {
   })
   it('Sätze: leerer Plan, betroffene Mietverhältnisse, nicht gedeckte Monate, Mitteilung', () => {
     expect(emptyPlanText('2026-03')).toBe('Bis März 2026 ist nichts offen.')
+    // #1119: Über Monate eines anderen Programms weiß Mietfuchs nichts
+    expect(emptyPlanText('2026-03', 0, '2026-07')).toBe('Bis März 2026 ist nichts offen.')
+    expect(emptyPlanText('2026-08', 0, '2026-07')).toMatch(/Vor Juli 2026 ist nichts offen.*Ob sie bezahlt sind, weiß Mietfuchs nicht\./)
+    expect(emptyPlanText('2026-08', 0, null)).not.toContain('nichts offen')
     expect(affectedText(plan())).toBeNull()
     expect(affectedText(plan({ othersAffected: [
       { tenancyId: 't2', tenantName: 'Brandt', unitName: 'OG', year: 2026, reason: 'recordingStart', beforeCents: 0, afterCents: 160000 },

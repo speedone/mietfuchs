@@ -16,6 +16,7 @@ Hintergrund: `docs/entwicklung/mietkonto.md`, Kleinreparatur in `docs/entwicklun
 - **Eine Tilgung** (§ 366 BGB): rentAllocation.ts, gelesen über `monthCoverage` und `openingBalance`. Mietkonto, Steuer, Abrechnung und Kontoauszug bekommen dieselben Teile; keine zweite Regel, kein Import aus calc.ts (Zyklus).
 - **Reihenfolge**: genannter Monat, sonst offene Vorauszahlungen vor Kaltmiete und Pauschale, je die ältesten zuerst. Eine Rücklastschrift nimmt die jüngste Zuordnung zurück. Die Tilgung fragt nie nach Abrechnungsfrist oder Versand.
 - **Beginn der Erfassung** nur über `recordingStart`/`ledgerStartOf`/`ledgerTenancy`: Er hängt an den Zahlungen des ganzen Objekts, also nie mit eingegrenzten Mietverhältnissen oder Zahlungen rechnen. Monate davor sind `notRecorded`, weder Soll noch Rückstand.
+- **Mieten in einem anderen Programm** (`rentElsewhereFrom`): Ein Monat ab dort ist nie offen und zählt nur, soweit eine eigene Zahlung ihn tilgt. Ob ein Monat geführt ist, sagt nur `isTrackedMonth`/`isTracked`, nie „vor dem Beginn“.
 - **Salden**: Endsaldo(Y) = Anfangssaldo(Y+1) ab dem Jahr von `ledgerStart`. `paidYearCents` und `balanceCents` gelten nur dem Jahr, `arrearsCents` ist der mahnfähige Rückstand über alle Jahre.
 - **Rückstand** entscheidet nur `monthIsArrears`; `paidAfterExpected` ist Auskunft, nie Verzug.
 - **Abrechnungsreife ist nur Anzeige**: Offene Vorauszahlungen eines abgerechneten Zeitraums stehen in `notDemandableCents`, nicht in `arrearsCents`; Kaltmiete und Pauschale nie. Stichtag der Reife ist immer heute, auch in einer alten Jahresansicht.
@@ -32,7 +33,7 @@ Hintergrund: `docs/entwicklung/mietkonto.md`, Kleinreparatur in `docs/entwicklun
 
 ## Sonstige Forderungen
 - **Getrennter Bestand**: `Stock.payments` enthält `tenantClaim` nie, `Stock.claimPayments` nur diese. Wer sie mischt, tilgt damit Miete.
-- **Mietrückstand aus einem anderen Programm** (`arrears`) nur ohne Mietkonto (`keepsRentLedger`), danach `superseded` und überall 0.
+- **Mietrückstand aus einem anderen Programm** (`arrears`) nur ohne Mietkonto oder mit Datum ab `rentElsewhereFrom` (`arrearsSuperseded`), sonst `superseded` und überall 0.
 - **Verjährung** nennt das früheste denkbare Ende; Hemmung und Neubeginn kennt Mietfuchs nicht, die Sätze müssen es sagen.
 - **Leerstand** (vacancy.ts): Entgangene Miete ist eine Schätzung und geht in keine Steuer oder Abrechnung.
 

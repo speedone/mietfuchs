@@ -1,6 +1,7 @@
 // „Leerstand und Mietausfall“ (#1108): was der Bericht aus der Antwort von `GET /api/vacancy/:year` macht, ohne DOM
 // (vacancyView.test.ts). Gerechnet wird nichts; Tage, Schätzung und Rückstand kommen vom Server (server/src/vacancy.ts),
 // hier nur Texte für Tabelle, Blatt und Kopf.
+import { elsewhereArrearsNote } from '../../shared/rentArrears.ts'
 import { fmtEuro } from './api'
 import { withProperty } from './property'
 import { dayText, spansText, tenthsText, vacancyFilename, type VacancyReport } from '../../shared/vacancy.ts'
@@ -58,8 +59,9 @@ export const vacancyArrearsRows = (r: VacancyReport): VacancyArrearsRow[] => r.a
 export function arrearsLine(r: VacancyReport): string {
   if (r.arrearsError) return `Das Mietkonto ${r.year} lässt sich nicht rechnen: ${r.arrearsError}`
   const stand = `laut Mietkonto ${r.year}, Stand ${dayText(r.arrearsAsOf)}`
-  if (r.arrears.length === 0) return `Kein Mieter ist mit der Miete im Rückstand (${stand}).`
-  return `Mietrückstand ${stand}: ${fmtEuro(r.totals.arrearsCents)}.`
+  const note = r.rentElsewhere ? ` ${elsewhereArrearsNote()}` : ''
+  if (r.arrears.length === 0) return `Kein Mieter ist mit der Miete im Rückstand (${stand}).${note}`
+  return `Mietrückstand ${stand}: ${fmtEuro(r.totals.arrearsCents)}.${note}`
 }
 
 export function windowText(r: VacancyReport): string {

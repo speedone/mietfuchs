@@ -195,6 +195,8 @@ export async function readProperties(db: Executor): Promise<Property[]> {
     printLetter: p.printLetter,
     // #946: nur mit Haken; ohne bleibt das Objekt, wie es war.
     ...(p.combineSameCategory === true ? { combineSameCategory: true } : {}),
+    // #1119: nur mit Angabe.
+    ...(p.rentElsewhereFrom !== null && /^\d{4}-(0[1-9]|1[0-2])$/.test(p.rentElsewhereFrom) ? { rentElsewhereFrom: p.rentElsewhereFrom } : {}),
     cableBuiltBeforeDec2021: p.cableBuiltBeforeDec2021,
     // Angespannter Wohnungsmarkt (§ 5d CO2KostAufG, Heizung PR 18); `null` heißt unbekannt.
     tightMarket: p.tightMarket,

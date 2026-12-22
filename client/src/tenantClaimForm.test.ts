@@ -1,6 +1,6 @@
 // Formular „Forderung anlegen“ (#900): Prüfung, Rumpf, Auswahl der Art und Hinweise.
 import { describe, expect, it } from 'vitest'
-import { ARREARS_HINT, CLAIM_TAX_HINT, claimBody, claimFormHints, claimFormOf, claimKindOptions, claimSavedText, emptyClaimForm } from './tenantClaimForm'
+import { ARREARS_ENDS_HINT, ARREARS_HINT, CLAIM_TAX_HINT, claimBody, claimFormHints, claimFormOf, claimKindOptions, claimSavedText, emptyClaimForm } from './tenantClaimForm'
 
 const plain = (s: string): string => s.replace(/\u00a0/g, ' ')
 
@@ -30,7 +30,9 @@ describe('Forderung anlegen (#900)', () => {
     expect(claimKindOptions(false, '').map((o) => o.value)).toEqual(['', 'damage', 'key', 'other', 'arrears'])
     expect(claimKindOptions(true, '').map((o) => o.value)).toEqual(['', 'damage', 'key', 'other'])
     expect(claimKindOptions(true, 'arrears').map((o) => o.value)).toContain('arrears')
-    expect(claimFormHints({ kind: 'arrears' })).toEqual([ARREARS_HINT])
+    expect(claimFormHints({ kind: 'arrears' })).toEqual([`${ARREARS_HINT} ${ARREARS_ENDS_HINT}`])
+    // #1119: Mit der Angabe am Objekt löst eine erfasste Miete die Forderung nicht ab
+    expect(claimFormHints({ kind: 'arrears' }, undefined, true)).toEqual([ARREARS_HINT])
   })
   it('Schlüssel: die Schließanlage erst nach dem Austausch, kein Kostenvoranschlag', () => {
     const [hint] = claimFormHints({ kind: 'key' })
@@ -49,4 +51,9 @@ describe('Hinweis zur Steuer (#900, Integrationsdurchsicht S1)', () => {
     expect(CLAIM_TAX_HINT).toMatch(/AfaA/)
     expect(CLAIM_TAX_HINT).toMatch(/Kaution ein, zählt die Verrechnung immer/)
   })
+})
+
+it('Übernommener Mietrückstand neben einem Mietkonto: nur ab dem Monat (#1119, Gegenprüfung M2)', () => {
+  expect(claimFormHints({ kind: 'arrears' }, '2026-07').at(-1)).toMatch(/^Tragen Sie nur Rückstände ab Juli 2026 ein\./)
+  expect(claimFormHints({ kind: 'damage' }, '2026-07')).toHaveLength(1)
 })

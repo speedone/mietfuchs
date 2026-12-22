@@ -1135,6 +1135,13 @@
       "when": 1797917400810,
       "tag": "0161_raten_forderung",
       "breakpoints": true
+    },
+    {
+      "idx": 162,
+      "version": "6",
+      "when": 1797936895579,
+      "tag": "0162_mieten_anderswo",
+      "breakpoints": true
     }
   ]
 }

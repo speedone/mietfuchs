@@ -32,6 +32,8 @@ export const PROPERTY_LANDLORD_TARGET: JumpTarget = { kind: 'property', part: 'l
 // Die Karte „Umsatzsteuer“ der Einstellungen bzw. die eigenen Angaben zur Umsatzsteuer am Objekt (Steuernummer, Praxistest 0.22)
 export const VAT_SETTINGS_TARGET: JumpTarget = { kind: 'section', section: 'vat' }
 export const PROPERTY_VAT_TARGET: JumpTarget = { kind: 'property', part: 'vat' }
+// Das Häkchen „Die Mieten ziehe ich in einem anderen Programm ein“ am Objekt (#1119)
+export const PROPERTY_RENT_ELSEWHERE_TARGET: JumpTarget = { kind: 'property', part: 'rentElsewhere' }
 export const AI_SETTINGS_TARGET: JumpTarget = { kind: 'section', section: 'ai' }
 // „So aktualisieren Sie“: die Anleitung steht in der Karte „Über Mietfuchs“
 export const UPDATE_GUIDE_TARGET: JumpTarget = { kind: 'section', section: 'about' }
