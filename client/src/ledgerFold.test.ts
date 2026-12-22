@@ -81,3 +81,16 @@ test('Mieten in einem anderen Programm (#1119, Gegenprüfung S3): das Soll zähl
   expect(rowStanding(all, '2026-11-30').kind).toBe('elsewhere')
   expect(rowStanding(row({ ...part, arrearsCents: 100, closingBalanceCents: -100 }), '2026-11-30').kind).toBe('arrears')
 })
+
+test('Verkauftes Objekt (#1161): ein Jahr nach dem Übergang ist weder Rückstand noch fehlende Kaltmiete', () => {
+  const gone = row({ rentTransfer: { from: '2026-01', whole: true }, sollYearCents: 0, paidYearCents: 0 })
+  expect(foldSummary(gone, 2026)).toBe('Ab Januar 2026 gebührt die Miete dem Erwerber des Objekts. Für diese Monate steht hier nichts offen, nur Miete, die noch bei Ihnen eingegangen ist.')
+  expect(needsAttention(gone, '2026-11-30')).toBe(false)
+  expect(rowStanding(gone, '2026-11-30').kind).toBe('transferred')
+  // Ein Rückstand von davor bleibt offen und die Karte auf
+  const debt = row({ ...gone, arrearsCents: 70000, openingBalanceCents: -70000, closingBalanceCents: -70000 })
+  expect(needsAttention(debt, '2026-11-30')).toBe(true)
+  expect(rowStanding(debt, '2026-11-30').kind).toBe('arrears')
+  // Ohne Soll und ohne Übergang fehlt weiter die Kaltmiete
+  expect(needsAttention(row({ sollYearCents: 0, paidYearCents: 0 }), '2026-11-30')).toBe(true)
+})

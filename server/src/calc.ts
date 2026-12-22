@@ -81,7 +81,7 @@ import { monthShare, monthSoll, monthSollWithVat, overlapDays as rangeOverlapDay
 import { chargedBasis, inputVatAssumedNone, monthWeights, prepaymentInvoicedAt, roundHalfAway as roundVat, splitCharge, vatInPaid, vatStepAt } from '../../shared/vat.ts'
 import { CARETAKER_OFFSET_PREFIX, caretakerOffsetsAsOf, caretakerFeeInMonth, caretakerOffsetsForTax, fullyOffset } from './caretaker.ts'
 import { caretakerDays } from '../../shared/caretaker.ts'
-import { allocateRentPayments, isTracked, isTrackedMonth, ledgerStartOf, paymentsOfTenancy, ledgerTenancy, monthCoverage, recordingStart, rentElsewhereOf, isUnclaimedElsewhere, openingBalance, type AllocationSlice, type MonthCoverage } from './rentAllocation.ts'
+import { allocateRentPayments, asIfKept, isTracked, isTrackedMonth, ledgerStartOf, paymentsOfTenancy, ledgerTenancy, monthCoverage, recordingStart, rentElsewhereOf, isUnclaimedElsewhere, openingBalance, type AllocationSlice, type AllocationTenancy, type MonthCoverage } from './rentAllocation.ts'
 import { estgShortPeriodDays } from '../../shared/law/estg.ts'
 import { applicableRanges, blendedPermille, halfAmounts, halfSplitStatus, intersect as intersectRange, termsFromDeliveries, termsFromPieces, termsWeight, tightMarketIn, twoFamilyOf, type HalfDelivery, type HalfSplitStatus, type HalfSplitTerm, type Piece, type TwoFamily } from './halfSplit.ts'
 import { CO2_EMISSIONS_FIELD, CO2_RELIEF_LABEL, ENCLOSED_SELF_USED, enclosedCondition, includesWaterProbeText } from '../../shared/co2Probe.ts'
@@ -1531,6 +1531,9 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
   // Abrechnung mit „Gezahlte ansetzen“ eine Vorauszahlung an, die erst nach dem 31.12. einging, ist sie gezahlt, nicht
   // „als gezahlt angerechnet“.
   const paidCoverage = compareText(cutoff, coveredUntil) > 0 ? new Map(monthCoverage(t, slices, months, cutoff).map((c) => [c.month, c])) : coverage
+  // #1161: Monate nach dem Übergang eines verkauften Objekts gelten nicht als gezahlt; dort zählt, was getilgt ist.
+  const kept = asIfKept(t)
+  const paidIn = (m: string): MonthCoverage | undefined => paidCoverage.get(m) ?? (isTrackedMonth(t, m) ? undefined : monthCoverage(kept, slices, [m], maxText(cutoff, coveredUntil))[0])
   const verdicts = new Map<LedgerStatement, NotDemandableVerdict | null>()
   const verdictOf = (s: LedgerStatement): NotDemandableVerdict | null => {
     const known = verdicts.get(s)
@@ -1545,12 +1548,12 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
       // `credited` mit Soll(ganzer Zeitraum) − offene Vorauszahlungen der erfassten Monate.
       let paid = 0
       for (const m of s.months) {
-        if (!isTrackedMonth(t, m)) {
+        if (!isTrackedMonth(kept, m)) {
           const soll = monthSoll(contract, m)
           for (const comp of A_COMPONENTS) if (s.covers(t.id, m, comp)) paid += Math.max(0, soll[comp])
           continue
         }
-        const c = paidCoverage.get(m)
+        const c = paidIn(m)
         if (!c) continue
         for (const comp of A_COMPONENTS) if (s.covers(t.id, m, comp)) paid += c.paid[comp]
       }
@@ -1693,11 +1696,13 @@ export function ledgerRows(
       // Mietverhältnisses, denn die Steuer liest es.
       const year = Number(span.from.slice(0, 4))
       const startOf = ledgerStartOf(t, source.payments, year, source.tenancies)
-      const tracked = ledgerTenancy(t, source.payments, year, source.tenancies)
+      const tracked: SnapshotTenancy & Pick<AllocationTenancy, 'elsewhere'> = ledgerTenancy(t, source.payments, year, source.tenancies)
       const elsewhere = rentElsewhereOf(t, source.payments, year, source.tenancies)
-      const isElsewhere = (mm: string): boolean => elsewhere !== null && (elsewhere.from === null || compareText(mm, elsewhere.from) >= 0) && monthShare(t, mm).days > 0
-      // Ein Beginn hinter dem Ende (#1119) ist keiner: Dann ist nichts geführt.
-      const startsLater = recordingStart(source.payments, year).fromPayment && tracked.start !== t.start && (elsewhere === null || isTracked(tracked))
+      // #1161: Monate, deren Miete nach dem Übergang dem Erwerber gebührt. Ihr Soll ist, was trotzdem hier einging.
+      const isTransferred = (mm: string): boolean => t.rentTransferFrom !== undefined && compareText(mm, t.rentTransferFrom) >= 0
+      const isElsewhere = (mm: string): boolean => elsewhere !== null && (elsewhere.from === null || compareText(mm, elsewhere.from) >= 0) && monthShare(t, mm).days > 0 && !isTransferred(mm)
+      // Ein Beginn hinter dem Ende (#1119, #1161) ist keiner: Dann ist nichts geführt.
+      const startsLater = recordingStart(source.payments, year).fromPayment && tracked.start !== t.start && (tracked.elsewhere === undefined || isTracked(tracked))
       const account = tenancyAccount(tracked, t, own, span, options, due, paymentsOfTenancy(whole.payments, t.id))
       // Die Heizstaffel (Heizung PR 5, Entwurf 3.11): im Soll neben der übrigen Vorauszahlung. Die
       // Felder dazu stehen nur in Zeilen mit Heizstaffel, damit sich ohne sie nichts ändert.
@@ -1721,14 +1726,15 @@ export function ledgerRows(
       const rowMonths = months.map((mm, k): RentMonth => {
         // Dieselbe Monatsregel wie die Abrechnung (#311): im angebrochenen Monat anteilig. Das Soll je
         // Bestandteil kommt aus `monthSoll` (shared/monthRate.ts), derselben Stelle wie die Tilgung (#312).
-        const share = monthShare(t, mm)
-        const soll = monthSoll(t, mm)
+        const c = account.coverage.get(mm)
+        const transferred = isTransferred(mm)
+        const share = transferred ? { days: 0, of: 0 } : monthShare(t, mm)
+        const soll = transferred ? c?.paid ?? NO_SOLL : monthSoll(t, mm)
         const baseRentCents = soll.baseRent
         const prepaymentCents = soll.prepayment
         const flatRateCents = soll.flatRate
         const heatingPrepaymentCents = withHeating ? soll.heatingPrepayment : 0
         const parkingRentCents = soll.parkingRent
-        const c = account.coverage.get(mm)
         const paid = c ? c.paid.prepayment + c.paid.heatingPrepayment + c.paid.baseRent + c.paid.flatRate + c.paid.parkingRent : 0
         const covered = c?.covered ?? true
         // Vor dem Beginn der Erfassung (`ledgerStart`) oder von einem anderen Programm geführt (#1119), aber im
@@ -1766,7 +1772,7 @@ export function ledgerRows(
           ...(shown?.creditExpectedBy ? { creditExpectedBy: shown.creditExpectedBy } : {}),
           ...(shown ? { arrearsFrom: shown.arrearsFrom } : {}),
           ...(paidAfter ? { paidAfterExpected: paidAfter } : {}),
-          ...(vatOf ? { sollVatCents: vatOf.soll(mm, withHeating), paidVatCents: vatOf.paid(mm, withHeating) } : {}),
+          ...(vatOf ? { sollVatCents: transferred ? vatOf.paid(mm, withHeating) : vatOf.soll(mm, withHeating), paidVatCents: vatOf.paid(mm, withHeating) } : {}),
           ...(paymentIdsOf(mm).length > 0 ? { paymentIds: paymentIdsOf(mm) } : {}),
         }
       })
@@ -1796,7 +1802,7 @@ export function ledgerRows(
         .filter((p) => {
           const month = p.designatedMonth
           if (!isRentPayment(p) || typeof month !== 'string' || !LEDGER_MONTH.test(month)) return false
-          const beforeLedger = compareText(month, tracked.start.slice(0, 7)) < 0 && compareText(month, elsewhere?.from ?? '9999') < 0
+          const beforeLedger = compareText(month, tracked.start.slice(0, 7)) < 0 && compareText(month, tracked.elsewhere?.from ?? '9999') < 0
           return monthShare(t, month).days === 0 || beforeLedger
         })
         .map((p) => p.id)
@@ -1831,6 +1837,9 @@ export function ledgerRows(
         closingBalanceCents: account.closingBalanceCents,
         ...(designatedOutside.length > 0 ? { designatedOutside } : {}),
         ...(elsewhere !== null && months.some(isElsewhere) ? { rentElsewhere: { from: elsewhere.from, sollCents: rowMonths.reduce((a, mo, k) => (isElsewhere(months[k] ?? '') ? a + mo.sollCents - mo.paidCents : a), 0), ...(unclaimedCents !== 0 ? { unclaimedCents } : {}) } } : {}),
+        // Was ohne Monat blieb, steht nur einmal: beim anderen Programm (#1119), sonst hier.
+        ...(t.rentTransferFrom !== undefined && months.some((mm) => isTransferred(mm) && monthShare(t, mm).days > 0)
+          ? { rentTransfer: { from: t.rentTransferFrom, ...(months.every((mm) => isTransferred(mm) || monthShare(t, mm).days === 0) ? { whole: true as const } : {}), ...(unclaimedCents !== 0 && !months.some(isElsewhere) ? { unclaimedCents } : {}) } } : {}),
         ...(offsetMissed.length > 0 ? { offsetMissed } : {}),
         ...(startsLater ? { ledgerStart: tracked.start } : {}),
         // Dauerauftrag zum Monatsende (rentAllocation.ts, `recordingStart`): Die erste Zahlung gilt für den Folgemonat.
@@ -1843,7 +1852,7 @@ export function ledgerRows(
         ...(startsLater && startOf.objectPaidOn !== undefined ? { ledgerStartObjectPaidOn: startOf.objectPaidOn } : {}),
         ...(caretakerOffsetCents !== 0 ? { caretakerOffsetCents } : {}),
         ...(vatOf ? { sollVatCents: rowMonths.reduce((a, mo) => a + (mo.sollVatCents ?? 0), 0), paidVatCents: rowMonths.reduce((a, mo) => a + (mo.paidVatCents ?? 0), 0) } : {}),
-        ...parkingNotParkingOf(t, months, withHeating),
+        ...parkingNotParkingOf(t, months.filter((mm) => !isTransferred(mm)), withHeating),
       }
     })
     // Eine Liste, die ein Mensch liest: deutsche Sortierung, fest eingestellt (siehe compareName).
@@ -1887,6 +1896,7 @@ function vatLedgerOf(t: SnapshotTenancy, slices: readonly AllocationSlice[], unt
   }
 }
 const SOLL_COMPONENTS: readonly SollComponent[] = ['prepayment', 'heatingPrepayment', 'baseRent', 'flatRate', 'parkingRent']
+const NO_SOLL: MonthCoverage['paid'] = { prepayment: 0, heatingPrepayment: 0, baseRent: 0, flatRate: 0, parkingRent: 0 }
 
 // Die Steuer je Teil der Tilgung (`vatInPaid`), für Teile mit Monat und Bestandteil; `sollOf` liefert das Soll mit Steuer
 // des Monats (eine negative Forderung ist keine).
@@ -2608,7 +2618,9 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
   // Die Zeilen des Mietkontos genau wie in `rentLedger` (ohne `asOf`), ohne dessen Listen der Ausgezogenen
   // (`carriedOnly`, `settlementOnly`): Die Steuer liest nur die Zeilen und ihr Soll, und die Konten der Ausgezogenen
   // kosteten auf dem Messbestand `xl` ein Fünftel der Steuer aller Objekte (#1084).
-  const ledger = { rows: ledgerRows(snapshot, calendarYearPeriod(snapshot.year), {}) }
+  // #1161: Ein Mietverhältnis, dessen Mieten im ganzen Jahr dem Erwerber gebühren und für das keine einging, ist für den
+  // bisherigen Vermieter keines des Jahres, wie eines, das vor dem Jahr endete.
+  const ledger = { rows: ledgerRows(snapshot, calendarYearPeriod(snapshot.year), {}).filter((r) => r.rentTransfer?.whole !== true || r.sollYearCents !== 0) }
   // Der Stellplatz als eigener Posten (#829) gehört zur Miete ohne Umlagen wie eine Kaltmiete, die ihn einschließt.
   const parkingRentSollCents = ledger.rows.reduce((a, r) => a + (r.parkingRentYearCents ?? 0), 0)
   const withParkingRows = ledger.rows.some((r) => r.parkingRentYearCents !== undefined)
@@ -5246,11 +5258,13 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Rückstand der Vorauszahlungen und das Vereinnahmte in `charge`.
   const prepaymentReceipts = (t: TenancyWithUnit): { tracked: TenancyWithUnit, slices: AllocationSlice[], until: string, components: (m: string) => SollComponent[] } => {
     const own = paymentsOfTenancy(snapshot.payments, t.id)
-    const tracked = ledgerTenancy(t, snapshot.payments, snapshot.year, snapshot.tenancies)
+    // #1161: Die Abrechnung nennt auch nach dem Übergang eines verkauften Objekts, was laut Vertrag offen ist (wer den
+    // laufenden Zeitraum abrechnet, regelt der Kaufvertrag); getilgt ist, was das Mietkonto tilgt.
+    const ledger = ledgerTenancy(t, snapshot.payments, snapshot.year, snapshot.tenancies)
     const heatingMonths = heatingMonthOwner(t)
     return {
-      tracked,
-      slices: allocateRentPayments(tracked, own),
+      tracked: asIfKept(ledger),
+      slices: allocateRentPayments(ledger, own),
       until: options.asOf ?? own.reduce((a, p) => maxText(a, p.date), period.to),
       components: (m) => {
         const here = heatingMonths(m).here

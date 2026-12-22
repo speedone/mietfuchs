@@ -109,6 +109,11 @@ export type AllocationTenancy = {
   // #1119, nur am geführten Mietverhältnis (`ledgerTenancy`): die Monate ab `from` bis zum Ende laut Vertrag. Sie haben
   // keine offene Forderung; eine eigene Zahlung tilgt sie höchstens bis zum Soll.
   elsewhere?: { from: string; end: string | null }
+  // #1161: Ab diesem Monat ('JJJJ-MM') gebührt die Miete dem Erwerber eines verkauften oder übertragenen Objekts
+  // (`rentTransferMonth` in shared/archive.ts, gesetzt in `snapshotFor`, nur wenn das Mietverhältnis dann noch läuft).
+  rentTransferFrom?: string
+  // #1161, nur am geführten Mietverhältnis: Ende und `elsewhere` ohne den Übergang (`asIfKept`).
+  kept?: { end: string | null; elsewhere?: { from: string; end: string | null } }
 }
 
 // #988, Ratenvereinbarung über einen Mietrückstand: eine Stundung. Ab dem Tag, an dem die Vereinbarung in Mietfuchs
@@ -425,8 +430,35 @@ export function ledgerStart(t: StartTenancy, objectPayments: readonly StartPayme
 // noch als offen.
 export function ledgerTenancy<T extends AllocationTenancy & { id?: string }>(t: T, objectPayments: readonly StartPayment[], year: number, objectTenancies: readonly StartTenancy[]): T {
   const start = ledgerStart(t, objectPayments, year, objectTenancies)
-  if (t.rentElsewhereFrom === undefined) return start === t.start ? t : { ...t, start }
-  return { ...t, start, end: ledgerEnd(t, t.rentElsewhereFrom, objectPayments, year, objectTenancies), elsewhere: { from: t.rentElsewhereFrom, end: t.end } }
+  const own = t.rentElsewhereFrom === undefined ? (start === t.start ? t : { ...t, start })
+    : { ...t, start, end: ledgerEnd(t, t.rentElsewhereFrom, objectPayments, year, objectTenancies), elsewhere: { from: t.rentElsewhereFrom, end: t.end } }
+  return t.rentTransferFrom === undefined ? own : untilTransfer(own, t.rentTransferFrom, t.end)
+}
+
+// **Verkauft oder übertragen** (#1161): dieselbe Regel wie beim Mieteinzug in einem anderen Programm. Das Konto endet mit
+// dem Monat vor dem Übergang; danach ist nie etwas offen, und eine Zahlung, die noch eingeht, tilgt zuerst den Rückstand,
+// dann den Monat ihres Datums. Der Unterschied: Was der Mieter dort nicht hierher gezahlt hat, gilt nicht als gezahlt.
+// Wer das wissen muss (Abrechnungsreife, Abrechnung), fragt das Konto ohne den Übergang (`asIfKept`).
+function untilTransfer<T extends AllocationTenancy>(t: T, from: string, contractEnd: string | null): T {
+  const last = dayBefore(from)
+  return {
+    ...t, end: t.end !== null && compareText(t.end, last) < 0 ? t.end : last,
+    elsewhere: { from: t.elsewhere !== undefined && compareText(t.elsewhere.from, from) < 0 ? t.elsewhere.from : from, end: contractEnd },
+    kept: { end: t.end, ...(t.elsewhere !== undefined ? { elsewhere: t.elsewhere } : {}) },
+  }
+}
+
+// Das geführte Mietverhältnis ohne den Übergang (#1161); ohne Übergang dasselbe.
+export function asIfKept<T extends AllocationTenancy>(tracked: T): T {
+  if (tracked.kept === undefined) return tracked
+  const { kept, elsewhere: _, ...rest } = tracked
+  return { ...rest, ...kept } as T
+}
+
+// Der letzte Tag vor einem Monat ('JJJJ-MM').
+const dayBefore = (month: string): string => {
+  const last = monthAt(monthIndex(month) - 1)
+  return `${last}-${String(lastDayOf(last)).padStart(2, '0')}`
 }
 
 // **Mieteinzug in einem anderen Programm** (#1119): Das Konto endet mit dem Monat vor `rentElsewhereFrom`, wie es vor der
@@ -434,10 +466,6 @@ export function ledgerTenancy<T extends AllocationTenancy & { id?: string }>(t: 
 // eine eigene Zahlung ihn tilgt (`elsewhere`), damit eine Vorauszahlung in ihrem Monat und Steuerjahr bleibt. Ist vor dem
 // Monat nichts geführt (`rentElsewhereOf`), liegt das Ende vor dem Mietbeginn, sonst stünden die Monate davor offen.
 function ledgerEnd(t: Pick<AllocationTenancy, 'start' | 'end'>, from: string, objectPayments: readonly StartPayment[], year: number, objectTenancies: readonly StartTenancy[]): string {
-  const dayBefore = (month: string): string => {
-    const last = monthAt(monthIndex(month) - 1)
-    return `${last}-${String(lastDayOf(last)).padStart(2, '0')}`
-  }
   const end = dayBefore(rentElsewhereOf({ rentElsewhereFrom: from }, objectPayments, year, objectTenancies)?.from ?? t.start.slice(0, 7))
   return t.end !== null && compareText(t.end, end) < 0 ? t.end : end
 }
@@ -486,7 +514,9 @@ export const isTracked = (tracked: Pick<AllocationTenancy, 'start' | 'end'>): bo
 export function allocateRentPayments(t: AllocationTenancy, payments: readonly AllocationPayment[]): AllocationSlice[] {
   const first = monthIndex(t.start)
   const last = t.end === null ? null : monthIndex(t.end)
-  const tracks = (k: number): boolean => k >= first && (last === null || k <= last)
+  // #1161: Monate nach dem Übergang gelten hier nicht als gezahlt, also wie ohne ihn.
+  const kept = asIfKept(t)
+  const recorded = (month: string): boolean => isTrackedMonth(kept, month)
   // #1119: das Mietverhältnis mit seinem Ende laut Vertrag, für die Monate eines anderen Programms.
   const contract = t.elsewhere === undefined ? t : { ...t, end: t.elsewhere.end }
   const sollCache = new Map<number, MonthSoll>()
@@ -508,8 +538,8 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
   // Soll aus dem Vertrag (`sollCents`): `t` beginnt hier schon mit dem Konto und kennt für sie kein Soll.
   const groups = (t.absorbedPrepayments ?? []).map((g) => {
     const keys = g.parts.map((x) => [monthIndex(x.month), x.component] as const)
-    const before = g.parts.reduce((sum, x) => (tracks(monthIndex(x.month)) ? sum : sum + Math.max(0, x.sollCents)), 0)
-    return { keys: keys.filter(([k]) => tracks(k)), creditedCents: g.creditedCents - before, after: g.after }
+    const before = g.parts.reduce((sum, x) => (recorded(x.month) ? sum : sum + Math.max(0, x.sollCents)), 0)
+    return { keys: keys.filter(([k]) => recorded(monthAt(k))), creditedCents: g.creditedCents - before, after: g.after }
   })
   const groupOf = new Map<string, (typeof groups)[number]>()
   for (const g of groups) for (const [k, c] of g.keys) if (!groupOf.has(`${k}|${c}`)) groupOf.set(`${k}|${c}`, g)

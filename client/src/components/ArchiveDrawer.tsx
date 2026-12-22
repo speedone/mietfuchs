@@ -1,7 +1,8 @@
 // Objekt archivieren (#802, Entwurf docs/superpowers/specs/2026-12-05-archiv-und-wartung-ui-design.md, Abschnitt 15). Ein
 // Seitenfenster aus der Karte „Objekt“: Übergang von Nutzen und Lasten, Grund, beim Verkauf freiwillig der Kaufvertrag;
 // darunter, was endet, was offen bleibt (aus `GET /api/properties/:id/archive-check`) und was für Steuer und Abrechnung
-// gilt. Archivieren ändert keine Zahl und verhindert nichts; die Sätze mit Rechtsbezug stehen in shared/archive.ts.
+// gilt. Archivieren verhindert nichts; bei „verkauft“ und „übertragen“ endet das Mietkonto mit dem Übergang (#1161), und das
+// Fenster sagt, ab welchem Monat. Die Sätze mit Rechtsbezug stehen in shared/archive.ts.
 import { useEffect, useState } from 'react'
 import type { CostItem, Property } from '../types'
 import { api, errorText } from '../api'
@@ -13,8 +14,8 @@ import Field from './Field'
 import { useFormError } from './ErrorSummary'
 import { useSaving } from '../useSaving'
 
-// `onOpenTenancy` (Integrationsdurchsicht 0.22): Ein laufendes Mietverhältnis beim Verkauf öffnet sich zum Eintragen des
-// Mietendes; das Fenster schließt dabei, archiviert wird danach. Die Eingaben gehen dabei mit (Durchsicht #802, Befund 9):
+// `onOpenTenancy` (Integrationsdurchsicht 0.22): Ein Mietverhältnis, das erst nach dem Übergang beginnt, öffnet sich zum
+// Prüfen oder Löschen; das Fenster schließt dabei, archiviert wird danach. Die Eingaben gehen dabei mit (Durchsicht #802, Befund 9):
 // PropertyCard hebt sie auf und reicht sie beim erneuten Öffnen als `initial` herein.
 export default function ArchiveDrawer({ property, initial, onClose, onArchived, onOpenTenancy }: {
   property: Property
@@ -43,7 +44,7 @@ export default function ArchiveDrawer({ property, initial, onClose, onArchived, 
   }, [checkUrl])
 
   const question = form.archivedOn && form.reason
-    ? archiveQuestion({ archivedOn: form.archivedOn, archiveReason: form.reason, spreadOpen: spreadOpenAfter(items, form.archivedOn) })
+    ? archiveQuestion({ archivedOn: form.archivedOn, archiveReason: form.reason, spreadOpen: spreadOpenAfter(items, form.archivedOn), state: property.state ?? null })
     : null
   const saleHint = form.reason
     ? privateSaleHint({ purchaseContractOn: property.purchaseContractOn ?? null, ownershipTransferOn: property.ownershipTransferOn ?? null, archiveReason: form.reason, archivedOn: form.archivedOn || null, saleContractOn: form.saleContractOn || null })
@@ -76,7 +77,7 @@ export default function ArchiveDrawer({ property, initial, onClose, onArchived, 
       errors={errors}
       actions={<button className="btn" onClick={() => void save()}>Archivieren</button>}
     >
-      <p className="muted m-0">Archivieren nimmt das Objekt aus dem Alltag: aus den Auswahllisten und aus Erinnerungen nach dem Übergang. Keine Zahl ändert sich, und Sie können es jederzeit wiederherstellen.</p>
+      <p className="muted m-0">Archivieren nimmt das Objekt aus dem Alltag: aus den Auswahllisten und aus Erinnerungen nach dem Übergang. Zahlungen, Abrechnungen und Belege bleiben, wie sie sind, und Sie können es jederzeit wiederherstellen.</p>
       <Field label="Übergang von Nutzen und Lasten am" required {...errors.field('archivedOn')}>
         <input type="date" value={form.archivedOn} onChange={(e) => setForm({ ...form, archivedOn: e.target.value })} />
       </Field>
@@ -95,6 +96,8 @@ export default function ArchiveDrawer({ property, initial, onClose, onArchived, 
         <section aria-label="Was das Archivieren bedeutet" className="grid gap-2">
           <h3 className="m-0">Was endet</h3>
           {question.ends.map((t) => <p key={t} className="m-0">{t}</p>)}
+          <h3 className="m-0">Mietkonto</h3>
+          {question.ledger.map((t) => <p key={t} className="m-0">{t}</p>)}
           <h3 className="m-0">Steuer</h3>
           {question.tax.map((t) => <p key={t} className="m-0">{t}</p>)}
           {saleHint && <p className="m-0">{saleHint.text} <small className="muted">({saleHint.norm})</small></p>}

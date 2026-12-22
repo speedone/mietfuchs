@@ -67,7 +67,7 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - 🚗 **Stellplatz oder Garage am Mietverhältnis:** im selben Vertrag, in der Kaltmiete enthalten oder als eigener Posten mit eigener Staffel
 - 🔩 **Kleinreparaturklausel:** Grenzen wie im Vertrag am Mietverhältnis, eine Reparatur dem Mieter zuordnen; Mietfuchs zeigt seinen Anteil bis zur Jahresgrenze, was er erstattet hat, und warnt mit Fundstelle bei Grenzen über dem, was Gerichte gehalten haben
 - 🧹 **Mieter mit Hauswarttätigkeiten:** Kosten für das, was er selbst erledigt, trägt er nicht mit, eine Vergütung wird mit der Miete verrechnet
-- 📦 **Objekte archivieren:** ein verkauftes oder selbst bezogenes Objekt aus dem Alltag nehmen, mit Prüfung, was vor dem Übergang offen ist; Abrechnung und Steuer bleiben unverändert
+- 📦 **Objekte archivieren:** ein verkauftes oder selbst bezogenes Objekt aus dem Alltag nehmen, mit Prüfung, was vor dem Übergang offen ist; nach einem Verkauf stehen spätere Mieten nicht mehr offen
 - 🔐 **Kaution führen:** Eingänge auch in Raten, Zinsen, Verrechnung und Rückzahlung je Mietverhältnis, alle Kautionen in einer Übersicht; nach dem Auszug eine druckbare Aufstellung mit dem, was auszuzahlen bleibt, bei verpfändetem Sparbuch oder Bürgschaft ein Schreiben zur Freigabe
 
 **Kosten und Verteilung**

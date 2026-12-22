@@ -99,7 +99,8 @@ export type Property = {
   // Wechsel des Vermieters, der kommt erst mit dem Grundbuch), Grund und beim Verkauf freiwillig der Tag des
   // Kaufvertrags. `null` oder fehlend heißt nicht archiviert. Wirkt auf Auswahllisten und Erinnerungen nach dem
   // Übergang und begrenzt den gezählten Zeitraum der Auswertung „Leerstand und Mietausfall“ (#1108, `countWindow` in
-  // server/src/vacancy.ts: gezählt bis vor dem Übergang); Abrechnung, Mietkonto und Steuer lesen es nie.
+  // server/src/vacancy.ts: gezählt bis vor dem Übergang). Bei „verkauft“ und „übertragen“ endet damit das Mietkonto
+  // (#1161, `rentTransferMonth` in shared/archive.ts); Abrechnung und Steuer lesen es nie selbst.
   archivedOn?: string | null
   archiveReason?: ArchiveReason | null
   saleContractOn?: string | null
@@ -1210,6 +1211,11 @@ export type RentLedgerRow = {
   // tilgt, steht in `paidCents` des Monats und nicht in `sollCents`. `unclaimedCents`: im Jahr gezahlt, aber keinem Monat
   // zugeordnet; es zählt nicht im Saldo. Nur ≠ 0.
   rentElsewhere?: { from: string | null; sollCents: number; unclaimedCents?: number }
+  // #1161: Monate der Zeile ab `from`, deren Miete nach dem Übergang eines verkauften oder übertragenen Objekts dem
+  // Erwerber gebührt. Ihr Soll ist, was trotzdem noch hier einging, sonst 0; offen ist dort nie etwas. `unclaimedCents` wie
+  // bei `rentElsewhere` (steht dort, wenn die Zeile beides hat). `whole`: Das gilt für jeden Monat des Mietverhältnisses im
+  // Jahr. Fehlt ohne solche Monate.
+  rentTransfer?: { from: string; whole?: true; unclaimedCents?: number }
   // Geführt ab (#281): Beginn des Kontos, wenn er nach dem Mietbeginn liegt. In der Regel der Monatserste der frühesten
   // erfassten Mietzahlung des Objekts; je Mietverhältnis der Folgemonat (Dauerauftrag zum Monatsende, `ledgerStartPaidOn`)
   // oder ein Monat, den eine eigene Zahlung laut Verwendungszweck nennt (`ledgerStartNamed`). Frühere Monate sind

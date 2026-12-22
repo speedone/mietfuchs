@@ -28,7 +28,7 @@
 import { monthShare, monthSoll } from '../../shared/monthRate.ts'
 import { compareText } from './apportion.ts'
 import type { LedgerStatement, PrepaymentComponent } from './calc.ts'
-import { allocateRentPayments, isTrackedMonth, ledgerTenancy, monthCoverage, paymentsOfTenancy, rentElsewhereOf, type AllocationSlice } from './rentAllocation.ts'
+import { allocateRentPayments, asIfKept, isTrackedMonth, ledgerTenancy, monthCoverage, paymentsOfTenancy, rentElsewhereOf, type AllocationSlice } from './rentAllocation.ts'
 import type { Snapshot } from './snapshot.ts'
 
 const COMPONENTS: readonly PrepaymentComponent[] = ['prepayment', 'heatingPrepayment']
@@ -48,7 +48,9 @@ export function laterPrepayments(snapshot: Pick<Snapshot, 'tenancies' | 'payment
       const t = snapshot.tenancies.find((x) => x.id === tenancyId)
       if (!t) continue
       const own = paymentsOfTenancy(snapshot.payments, t.id)
-      const tracked = ledgerTenancy(t, snapshot.payments, Number(firstMonth.slice(0, 4)), snapshot.tenancies)
+      const ledger = ledgerTenancy(t, snapshot.payments, Number(firstMonth.slice(0, 4)), snapshot.tenancies)
+      // #1161: Monate nach dem Übergang eines verkauften Objekts gelten nicht als gezahlt; dort zählt, was getilgt ist.
+      const tracked = asIfKept(ledger)
       let sollBefore = 0
       for (const m of s.months) {
         if (isTrackedMonth(tracked, m)) continue
@@ -58,7 +60,7 @@ export function laterPrepayments(snapshot: Pick<Snapshot, 'tenancies' | 'payment
       let paidRecorded = 0
       const recorded = s.months.filter((m) => isTrackedMonth(tracked, m))
       const key = `${t.id}|${tracked.start}|${tracked.end ?? ''}`
-      const slices = allocated.get(key) ?? allocateRentPayments(tracked, own)
+      const slices = allocated.get(key) ?? allocateRentPayments(ledger, own)
       allocated.set(key, slices)
       for (const c of monthCoverage(tracked, slices, recorded, asOf)) {
         for (const comp of COMPONENTS) if (s.covers(t.id, c.month, comp)) paidRecorded += c.paid[comp]

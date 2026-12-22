@@ -158,6 +158,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Archivieren: War ein Objekt als verkauft oder übertragen archiviert, standen die Mieten nach dem Übergang im Mietkonto,
+  im Cockpit und in der Zahlungserinnerung weiter als offen, solange das Mietverhältnis lief. Jetzt endet das Mietkonto mit
+  dem Übergang; das Fenster „Archivieren …“ nennt den letzten Monat, und einen Auszug tragen Sie dafür nicht mehr ein.
+  Rückstände von davor bleiben offen, und Miete, die danach noch bei Ihnen eingeht, erfassen Sie wie bisher. Auch schon
+  archivierte Objekte stehen damit richtig da. Bei „selbst genutzt“ und „sonstiges“ ändert sich nichts
+  ([#1161](https://github.com/speedone/mietfuchs/issues/1161)).
 - Mietkonto: Nach dem Abschluss einer Abrechnung ragten die Monate mit „über die Abrechnung“ am Rechner rechts aus der Karte
   ([#1139](https://github.com/speedone/mietfuchs/issues/1139)).
 - Die Auswahl „Wo“ und die Listen zu Ausstattung und Schäden schrieben „Wohnung Wohnung 5“, wenn die Wohnung schon so heißt

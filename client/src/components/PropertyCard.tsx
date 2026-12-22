@@ -11,6 +11,7 @@ import Card from './Card'
 import PropertyFields from './PropertyFields'
 import ArchiveDrawer from './ArchiveDrawer'
 import { archivedBanner, type ArchiveForm } from '../archiveForm'
+import { passesToAcquirer } from '../../../shared/archive.ts'
 import { useFormError } from './ErrorSummary'
 import { useSaving } from '../useSaving'
 import { useLandlordSettings } from '../useLandlordSettings'
@@ -184,12 +185,13 @@ export default function PropertyCard({ focus, onFocusDone, onEditTenancy }: Focu
     toast('Objekt gelöscht.')
   }
 
-  // Wiederherstellen (#802): leert Übergang, Grund und Kaufvertrag; keine Zahl ändert sich.
+  // Wiederherstellen (#802): leert Übergang, Grund und Kaufvertrag. Bei „verkauft“ und „übertragen“ läuft das
+  // Mietkonto danach wieder weiter (#1161), und die Rückfrage sagt es.
   async function restore() {
     if (!property) return
     const ok = await confirm({
       title: `Objekt „${property.name || 'ohne Namen'}“ wiederherstellen?`,
-      message: 'Das Objekt steht wieder in den Auswahllisten, und Erinnerungen nach dem Übergang erscheinen wieder. Übergang und Grund werden geleert.',
+      message: `Das Objekt steht wieder in den Auswahllisten, und Erinnerungen nach dem Übergang erscheinen wieder. Übergang und Grund werden geleert.${passesToAcquirer(property.archiveReason) ? ' Im Mietkonto stehen auch die Mieten nach dem Übergang wieder offen, soweit keine Zahlung erfasst ist.' : ''}`,
       confirmLabel: 'Wiederherstellen',
     })
     if (!ok) return
@@ -218,7 +220,7 @@ export default function PropertyCard({ focus, onFocusDone, onEditTenancy }: Focu
     )}>
       {banner && (
         <NoticeBox level="info" title={banner}
-          action="Steuer, Abrechnung und Mietkonto zeigen das Objekt weiter mit allen Zahlen." fix={{ label: 'Wiederherstellen', onClick: () => void restore() }} />
+          action="Steuer, Abrechnung und Mietkonto zeigen das Objekt weiter." fix={{ label: 'Wiederherstellen', onClick: () => void restore() }} />
       )}
       <SummaryList rows={propertySummary(property, landlordSettings)} />
       {/* #765: Was nur Mieterhöhung und § 43 GModG brauchen, zugeklappt wie im Formular. */}

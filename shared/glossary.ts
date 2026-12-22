@@ -2413,17 +2413,19 @@ export const GLOSSARY = {
   archiving: {
     topic: 'operation',
     title: 'Archivieren',
-    short: 'Ein verkauftes, übertragenes oder selbst bezogenes Objekt verschwindet aus den Auswahllisten und aus Erinnerungen nach dem Übergang. Keine Zahl ändert sich: Steuer, Abrechnung und Mietkonto zeigen es weiter, gekennzeichnet als archiviert.',
+    short: 'Ein verkauftes, übertragenes oder selbst bezogenes Objekt verschwindet aus den Auswahllisten und aus Erinnerungen nach dem Übergang. Steuer, Abrechnung und Mietkonto zeigen es weiter. Nach Verkauf oder Übertragung endet das Mietkonto mit dem Übergang, sonst ändert sich keine Zahl.',
     points: [
       'Was vor dem Übergang fällig war und offen ist, bleibt im Cockpit.',
-      '„Archivierte anzeigen“ unter der Objektauswahl zeigt es; „Wiederherstellen“ holt es zurück.',
+      '„Archivierte anzeigen“ unter der Objektauswahl zeigt es; „Wiederherstellen“ stellt den alten Stand her.',
     ],
     more: [
+      { heading: 'Mietkonto nach dem Verkauf', text: 'Beim Grund „verkauft“ oder „übertragen“ stehen Mieten nach dem Übergang nicht mehr offen, auch wenn der Mieter bleibt. Einen Auszug tragen Sie dafür nicht ein. Das Mietkonto rechnet in ganzen Monaten: Ein Monat gehört noch Ihnen, wenn seine Miete am Tag des Übergangs gesetzlich schon fällig war (dritter Werktag). Eine Teilung des Monats nach Tagen regeln Sie mit dem Erwerber. Mietrückstände von davor bleiben offen. Zahlt der Mieter danach noch an Sie, erfassen Sie die Zahlung wie bisher; sie tilgt zuerst den Rückstand und zählt in der Steuer als Einnahme.' },
+      { heading: 'Nießbrauch vorbehalten', text: 'Haben Sie das Objekt übertragen und sich den Nießbrauch vorbehalten, gebühren die Mieten weiter Ihnen. Archivieren Sie es dann nicht.' },
       { heading: 'Abrechnung nach dem Verkauf', text: 'Zeiträume, die beim Wechsel abgelaufen sind, rechnen Sie selbst ab, fordern Nachzahlungen und zahlen Guthaben aus, auch wenn die Abrechnung erst danach fällig wird. Den laufenden Zeitraum bei bleibenden Mietern regeln Sie im Kaufvertrag.' },
       { heading: 'Kaution', text: 'Übergeben Sie die Kaution dem Erwerber und belegen Sie die Übergabe; erhält der Mieter sie von ihm nicht, haften Sie weiter (§ 566a BGB).' },
     ],
-    example: 'Übergang am 30.06.2026: Die Wartung der Heizung im September erscheint nicht mehr; die Abrechnung 2025 mit Frist bis 31.12.2026 bleibt im Cockpit, und eine Erstattung, die 2027 eingeht, steht in der Steuer 2027.',
-    norm: '§ 566 Abs. 1, § 566a BGB; BGH, Urteil vom 03.12.2003, VIII ZR 168/03; BGH, Urteil vom 04.04.2007, VIII ZR 219/06, Rn. 13',
+    example: 'Übergang am 30.06.2026: Die Wartung der Heizung im September erscheint nicht mehr; die Abrechnung 2025 mit Frist bis 31.12.2026 bleibt im Cockpit, und eine Erstattung, die 2027 eingeht, steht in der Steuer 2027. Die Miete für Juni 2026 ist die letzte in Ihrem Mietkonto.',
+    norm: '§ 446 Satz 2, § 566 Abs. 1, § 566a, § 1030 Abs. 1 BGB; BGH, Urteil vom 03.12.2003, VIII ZR 168/03; BGH, Urteil vom 04.04.2007, VIII ZR 219/06, Rn. 13',
     needed: 'Nur wenn ein Objekt aus dem Alltag verschwinden soll. Löschen ginge nur bei einem leeren Objekt und nähme Steuer und Unterlagen mit.',
   },
   transferOfBenefits: {
