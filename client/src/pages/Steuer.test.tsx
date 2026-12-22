@@ -216,6 +216,10 @@ const LAGEN: Record<TaxHint, Lage> = {
     basis: 'soll',
     text: /Diese Ansicht rechnet mit dem vereinbarten Soll/i,
   },
+  rentElsewhere: {
+    report: { ...REPORT({}, { paidCents: 0, tenanciesWithSoll: 1, tenanciesWithoutPayment: 0 }), rentElsewhere: { from: null, sollCents: 1200000 } },
+    text: /ziehen Sie in einem anderen Programm ein; sie fehlen hier/,
+  },
   paymentsMissing: {
     report: REPORT({}, { paidCents: 0, tenanciesWithSoll: 2, tenanciesWithoutPayment: 2 }),
     text: /keine einzige Mietzahlung erfasst/i,

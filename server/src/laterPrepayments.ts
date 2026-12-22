@@ -21,10 +21,14 @@
 // Mieter ein Guthaben (Abrechnung 2023 mit Korrektur von Hand, Mietkonto ab 2024). Deshalb geht die Anrechnung zuerst auf
 // sie, bis zu ihrem Soll (so setzt „Gezahlte ansetzen“ sie an: Soll davor plus erfasst Gezahltes), und nur der Rest steht
 // den erfassten Zahlungen gegenüber.
-import { monthSoll } from '../../shared/monthRate.ts'
+// **Monate, die ein anderes Programm führt** (#1119), gelten ebenso als laut Staffel gezahlt; tatsächlich kann dort weniger
+// eingegangen sein, und die Anrechnung („2 von 6 Monaten gezahlt“) sagt es dann richtig. Ihr Soll abzuziehen ergäbe ein
+// „nachgezahlt“, das niemand gezahlt hat. In einem Zeitraum mit solchen Monaten zählt deshalb höchstens, was nach dem Tag
+// des Abschlusses auf die erfassten Monate eingegangen ist.
+import { monthShare, monthSoll } from '../../shared/monthRate.ts'
 import { compareText } from './apportion.ts'
 import type { LedgerStatement, PrepaymentComponent } from './calc.ts'
-import { allocateRentPayments, ledgerTenancy, monthCoverage, paymentsOfTenancy, type AllocationSlice } from './rentAllocation.ts'
+import { allocateRentPayments, isTrackedMonth, ledgerTenancy, monthCoverage, paymentsOfTenancy, rentElsewhereOf, type AllocationSlice } from './rentAllocation.ts'
 import type { Snapshot } from './snapshot.ts'
 
 const COMPONENTS: readonly PrepaymentComponent[] = ['prepayment', 'heatingPrepayment']
@@ -45,22 +49,31 @@ export function laterPrepayments(snapshot: Pick<Snapshot, 'tenancies' | 'payment
       if (!t) continue
       const own = paymentsOfTenancy(snapshot.payments, t.id)
       const tracked = ledgerTenancy(t, snapshot.payments, Number(firstMonth.slice(0, 4)), snapshot.tenancies)
-      const first = tracked.start.slice(0, 7)
       let sollBefore = 0
       for (const m of s.months) {
-        if (compareText(m, first) >= 0) continue
+        if (isTrackedMonth(tracked, m)) continue
         const soll = monthSoll(t, m)
         for (const comp of COMPONENTS) if (s.covers(t.id, m, comp)) sollBefore += Math.max(0, soll[comp])
       }
       let paidRecorded = 0
-      const recorded = s.months.filter((m) => compareText(m, first) >= 0)
-      const key = `${t.id}|${tracked.start}`
+      const recorded = s.months.filter((m) => isTrackedMonth(tracked, m))
+      const key = `${t.id}|${tracked.start}|${tracked.end ?? ''}`
       const slices = allocated.get(key) ?? allocateRentPayments(tracked, own)
       allocated.set(key, slices)
       for (const c of monthCoverage(tracked, slices, recorded, asOf)) {
         for (const comp of COMPONENTS) if (s.covers(t.id, c.month, comp)) paidRecorded += c.paid[comp]
       }
-      const later = paidRecorded - Math.max(0, credited - sollBefore)
+      let later = paidRecorded - Math.max(0, credited - sollBefore)
+      const elsewhere = rentElsewhereOf(t, snapshot.payments, Number(firstMonth.slice(0, 4)), snapshot.tenancies)
+      if (later > 0 && elsewhere !== null && s.months.some((m) => (elsewhere.from === null || compareText(m, elsewhere.from) >= 0) && !isTrackedMonth(tracked, m) && monthShare(t, m).days > 0)) {
+        const closedOn = s.closedAt?.slice(0, 10) ?? asOf
+        const since = slices.reduce((a, x) => {
+          const c = x.component
+          if (x.month === null || !recorded.includes(x.month) || (c !== 'prepayment' && c !== 'heatingPrepayment') || !s.covers(t.id, x.month, c)) return a
+          return compareText(x.paidOn, closedOn) > 0 && compareText(x.paidOn, asOf) <= 0 ? a + x.cents : a
+        }, 0)
+        later = Math.min(later, since)
+      }
       if (later > 0) out.set(`${s.owner}|${tenancyId}`, later)
     }
   }

@@ -424,6 +424,8 @@ const FIELD_LABELS: Record<string, string> = {
   plant_id: 'Heizanlage',
   // #946: Schalter am Objekt.
   combine_same_category: 'Positionen gleicher Kostenart zusammenfassen',
+  // #1119: am Objekt.
+  rent_elsewhere_from: 'Mieten in einem anderen Programm ab',
   // #891: Schätzung des Betriebsstroms und ihre Geräte.
   general_item_id: 'Stromrechnung',
   deduction_id: 'Abzug vom Allgemeinstrom',

@@ -63,3 +63,10 @@ test('Wahl und Fehler in einer Antwort: erst die Wahl, dann die Rückfrage zu de
   expect(await closeWithQuestions(post, async () => 'despite', async () => ({ t1: 'agreed' }))).toBe(true)
   expect(bodies[1]).toEqual({ despiteErrors: 'e1', prepaymentChoice: { token: 'm1', choices: { t1: 'agreed' } } })
 })
+
+test('Rückfrage trennt erfasst und im anderen Programm angenommen (#1119, Gegenprüfung M4)', () => {
+  const m = plain(prepaymentChoiceQuestion({ ...ERIKA, recordedCents: 50000, assumedCents: 60000, assumedFrom: '2025-07' }, '2025').message)
+  expect(m).toContain('vereinbart 1.200,00 €, erfasst 500,00 €, dazu ab Juli 2025 im anderen Programm angenommen 600,00 €, offen 100,00 €')
+  expect(m).toContain('Hat der Mieter im anderen Programm weniger gezahlt')
+  expect(plain(prepaymentChoiceQuestion(ERIKA, '2025').message)).not.toContain('anderen Programm')
+})

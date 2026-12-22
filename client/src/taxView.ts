@@ -18,6 +18,7 @@
 // der Seite, etwa der Kasten zur gemischten Nutzung: Dort entscheidet der Server mit
 // `selfOccupiedExists`, die Seite zeigt ihn nur an.
 
+import { monthSpanText } from '../../shared/heatingPeriod.ts'
 import type { AcquisitionSum, NoticeLevel, Property, PropertyKind, TaxExpenseItem, TaxMovedOut, TaxOutflow, TaxReport } from './types'
 import { andList } from '../../shared/wording.ts'
 import { fmtDate, fmtEuro } from './api'
@@ -47,7 +48,7 @@ export const DEFAULT_BASIS: Basis = 'ist'
 // er erscheint; wer hier einen hinzufügt, bekommt dort einen Übersetzungsfehler, solange er ihn
 // nicht einträgt.
 export const TAX_HINTS = [
-  'sollIsNotTaxBasis', 'paymentsMissing', 'turnOfYear', 'turnOfYearOldLease', 'lateDecember', 'unallocatedPayment', 'possibleDeposit',
+  'sollIsNotTaxBasis', 'rentElsewhere', 'paymentsMissing', 'turnOfYear', 'turnOfYearOldLease', 'lateDecember', 'unallocatedPayment', 'possibleDeposit',
   'formerYears', 'inclusiveLine24', 'inclusiveLine24Mixed', 'flatRateLine20',
   'reserveContribution', 'reserveSuspected', 'etwHousingMoney', 'maintenanceLines', 'reserveWithdrawalSuspected', 'specialLevy',
   'acquisitionRelated',
@@ -64,6 +65,9 @@ export type TaxHint = (typeof TAX_HINTS)[number]
 // Was sie bedeuten:
 //
 //   `sollIsNotTaxBasis`  Es ist das Soll angesetzt, und das ist keine steuerliche Grundlage.
+//
+//   `rentElsewhere`      Auf Ist-Basis: Mieten des Jahres führt ein anderes Programm (#1119); sie fehlen in den
+//                        Einnahmen und sind dazuzurechnen.
 //
 //   `paymentsMissing`    Auf Ist-Basis, und für mindestens ein Mietverhältnis mit Soll ist im
 //                        Jahr **überhaupt keine** Mietzahlung erfasst (eine Nachzahlung aus der
@@ -247,6 +251,7 @@ export function taxHints(report: TaxReport, basis: Basis, propertyKind?: Propert
   // Nur wenn es überhaupt ein Mietverhältnis mit Soll gibt. Ein Jahr ohne ist kein Versäumnis,
   // und eine Ermahnung für etwas, das es nicht gibt, lehrt nur, Hinweise zu übersehen.
   const { tenanciesWithSoll, tenanciesWithoutPayment } = report.income
+  if (report.rentElsewhere) hints.push('rentElsewhere')
   if (tenanciesWithSoll > 0 && tenanciesWithoutPayment > 0) hints.push('paymentsMissing')
   const received = report.income.received
   if (received) {
@@ -316,6 +321,15 @@ export function settlementSourcesText(report: TaxReport): string | null {
 // berichtigt (§ 11 Abs. 1 Satz 2 EStG ist zwingend). Gerechnet nur vom Server (`received.totalCents`, `surplusReceivedCents`,
 // Durchsicht S1); `paidCents` und `surplusPaidCents` bleiben nach Datum (Prüfsummen in tax-golden.json) und gelten nur ohne
 // `received`.
+// #1119. Einnahme ist, was dem Vermieter im Jahr zugeflossen ist (§ 11 Abs. 1 EStG), gleich in welchem Programm es steht.
+export function rentElsewhereTaxText(report: Pick<TaxReport, 'year' | 'rentElsewhere' | 'vatNotYet'>): string | null {
+  const e = report.rentElsewhere
+  if (!e) return null
+  const which = e.from === null || e.from <= `${report.year}-01` ? `Die Mieten für ${report.year}` : `Die Mieten ab ${monthSpanText([e.from])}`
+  const vat = (report.vatNotYet ?? []).some((v) => v.sollVatCents !== 0) ? ' samt der vereinnahmten Umsatzsteuer' : ''
+  return `${which} ziehen Sie in einem anderen Programm ein; sie fehlen hier. Rechnen Sie dazu, was dort ${report.year} eingegangen ist${vat}. Vereinbart sind für diese Monate ${fmtEuro(e.sollCents)}.`
+}
+
 export function incomeCentsFor(report: TaxReport, basis: Basis): number {
   return basis === 'soll' ? report.income.sollCents : report.income.received?.totalCents ?? report.income.paidCents
 }

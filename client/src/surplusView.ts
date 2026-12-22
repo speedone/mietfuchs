@@ -3,7 +3,7 @@
 // CSV-Datei), hier nur Texte, Diagramm und der Kopf des Blatts.
 import { fmtEuro } from './api'
 import { withProperty } from './property'
-import { percentText, surplusRows, type SurplusRow, type SurplusScope, type SurplusYears } from '../../shared/surplusYears.ts'
+import { percentText, SURPLUS_ELSEWHERE, surplusRows, type SurplusRow, type SurplusScope, type SurplusYears } from '../../shared/surplusYears.ts'
 import type { ChartSeries } from './components/Chart'
 
 export const SURPLUS_PATH = '/api/tax/overview/years'
@@ -24,7 +24,7 @@ export type SurplusViewRow = SurplusRow & { changeAmount: string; changePercent:
 
 export function surplusViewRows(data: SurplusYears, scope: SurplusScope): SurplusViewRow[] {
   return surplusRows(data, scope).map((r) => (r.ok
-    ? { ...r, changeAmount: r.change ? signedEuro(r.change.cents) : '', changePercent: r.change ? percentText(r.change.percentTenths) : '', note: r.failed.length > 0 ? `Ohne ${r.failed.join(', ')}: dort nicht berechnet.` : '' }
+    ? { ...r, changeAmount: r.change ? signedEuro(r.change.cents) : '', changePercent: r.change ? percentText(r.change.percentTenths) : '', note: [...(r.failed.length > 0 ? [`Ohne ${r.failed.join(', ')}: dort nicht berechnet.`] : []), ...(r.sums.rentElsewhereCents ? [`${SURPLUS_ELSEWHERE}.`] : [])].join(' ') }
     : { ...r, changeAmount: '', changePercent: '', note: `Nicht berechnet: ${r.error}` }))
 }
 

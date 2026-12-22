@@ -44,3 +44,15 @@ test('Forderungen (#1083): eine Zahlung aus der Kaution ist gekennzeichnet, eine
   const c = view.claims[0] ?? assert.fail('Forderung fehlt')
   assert.deepEqual(c.payments, [{ paymentId: 'kaution-1', date: '2026-07-02', cents: 4000, fromDeposit: true }, { paymentId: 'z2', date: '2026-07-03', cents: 5000 }])
 })
+
+test('Übernommener Mietrückstand (#1119, Gegenprüfung M2): neben einem früheren Mietkonto zählt er erst ab dem Monat', () => {
+  const claim = (id: string, date: string) => ({ id, tenancyId: 't1', kind: 'arrears' as const, date, amountCents: 50000, reason: 'Stand', taxable: true })
+  const rent = (date: string): Payment => ({ id: date, tenancyId: 't1', date, amountCents: 80000, kind: 'rent' })
+  const open = (payments: Payment[], from?: string) => tenantClaimsView({
+    units: [unit], tenancies: [tenancy], costItems: [], claimPayments: [], payments, tenantClaims: [claim('alt', '2026-03-31'), claim('neu', '2026-08-31')],
+    properties: [{ id: 'p1', ...(from ? { rentElsewhereFrom: from } : {}) }],
+  }, 'p1').claims.map((c) => [c.designation, c.openCents]).sort()
+  assert.deepEqual(open([rent('2026-06-02')]), [['forderung:alt', 0], ['forderung:neu', 0]], 'ohne Angabe wie bisher abgelöst')
+  assert.deepEqual(open([rent('2026-06-02')], '2026-07'), [['forderung:alt', 0], ['forderung:neu', 50000]])
+  assert.deepEqual(open([], '2024-01'), [['forderung:alt', 50000], ['forderung:neu', 50000]])
+})

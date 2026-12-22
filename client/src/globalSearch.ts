@@ -39,7 +39,7 @@ const PAGE_WORDS: Partial<Record<Tab, string>> = {
   heizkosten: 'Heizung HeizkostenV CO2 Brennstoff',
   abrechnung: 'Nebenkostenabrechnung Betriebskostenabrechnung Anschreiben drucken PDF',
   steuer: 'Anlage V Werbungskosten Einkommensteuer',
-  stammdaten: 'Objekt Wohnungen Mieter Mietverhältnisse',
+  stammdaten: 'Objekt Wohnungen Mieter Mietverhältnisse Mieteinzug anderes Programm',
   unterlagen: 'Dokumente Verträge Ordner Archiv',
   wartung: 'Geräte Prüfungen Rauchwarnmelder Schäden Reparatur',
   hilfe: 'Anleitung Lexikon Begriffe Fragen',

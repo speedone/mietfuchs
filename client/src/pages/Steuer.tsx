@@ -23,7 +23,7 @@ import { OVERVIEW_NOTE, overviewMore, overviewView, showsOverview } from '../tax
 import { effectiveLandlord, letterhead } from '../landlord'
 import PageHeader from '../components/PageHeader'
 import Table from '../components/Table'
-import { costModelLineTexts, acquisitionRelated, acquisitionRelatedText, acquisitionSumLevel, acquisitionSumText, ACQUISITION_RELATED_MORE, ACQUISITION_RELATED_TITLE, ACQUISITION_SUM_MORE, headerRows, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, operatingPowerBalanceText, prepaymentNote, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, vatIncomeText, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, type Basis, movedInLines, movedInText, movedOutLabels, movedOutLines, unstatedText, type ShiftLine } from '../taxView'
+import { rentElsewhereTaxText, costModelLineTexts, acquisitionRelated, acquisitionRelatedText, acquisitionSumLevel, acquisitionSumText, ACQUISITION_RELATED_MORE, ACQUISITION_RELATED_TITLE, ACQUISITION_SUM_MORE, headerRows, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, operatingPowerBalanceText, prepaymentNote, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, vatIncomeText, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, type Basis, movedInLines, movedInText, movedOutLabels, movedOutLines, unstatedText, type ShiftLine } from '../taxView'
 import { StepList } from '../components/CalcSteps'
 import DisclosureButton from '../components/DisclosureButton'
 import Term from '../components/Term'
@@ -323,6 +323,8 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
                 action={formerYearsText(data)}
               />
             )}
+
+            {hints.includes('rentElsewhere') && <NoticeBox level="warning" title="Einnahmen unvollständig" action={rentElsewhereTaxText(data)} />}
 
             {hints.includes('paymentsMissing') && (
               <NoticeBox
@@ -1305,6 +1307,7 @@ function OverviewCard({ year, basis, refresh, jumpProps }: { year: number; basis
             </tfoot>
           </Table>
           {v.failedText && <p className="fine">{v.failedText}</p>}
+          {v.rentElsewhere && <p className="fine">{v.rentElsewhere}</p>}
           {v.claimsNotTaxed && <p className="muted fine">{v.claimsNotTaxed}</p>}
           <div id={moreId} hidden={!open}>
             {overviewMore(year).map((m) => <p key={m} className="muted fine">{m}</p>)}

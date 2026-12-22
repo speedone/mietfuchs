@@ -1,6 +1,6 @@
 import type { PropertyKind, Settings } from '../types'
 import { PROPERTY_KIND_LABELS } from '../types'
-import { ACQUISITION_COST_LABEL, ACQUISITION_WARN_LABEL, inheritedFieldHint, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, rentExtraOpen, CABLE_LABELS, COMBINE_HINT, COMBINE_LABEL, GROUND_TAX_FILE_NUMBER_MAX, showsSpreadRest, TAX_HEADER_FIELDS, TAX_HEADER_LABELS, type CableAnswer, type PropertyField, type PropertyForm, type SpreadRestItem } from '../propertyForm'
+import { ACQUISITION_COST_LABEL, ACQUISITION_WARN_LABEL, inheritedFieldHint, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, rentExtraOpen, CABLE_LABELS, COMBINE_HINT, COMBINE_LABEL, RENT_ELSEWHERE_HINT, RENT_ELSEWHERE_LABEL, rentElsewhereSinceText, GROUND_TAX_FILE_NUMBER_MAX, showsSpreadRest, TAX_HEADER_FIELDS, TAX_HEADER_LABELS, type CableAnswer, type PropertyField, type PropertyForm, type SpreadRestItem } from '../propertyForm'
 import SpreadRestField from './SpreadRestField'
 import Term from './Term'
 import TightMarketField from './TightMarketField'
@@ -21,12 +21,14 @@ import type { PropertyPart } from '../focus'
 // Die Felder eines Objekts, dieselben im Seitenfenster „Objekt anlegen“ (NewPropertyDrawer) und „Objekt bearbeiten“
 // (PropertyCard), wie bei Wohnungen und Mietverhältnissen ein Formular für beides. Vorher legte ein schmales
 // Fenster nur Name, Art und Adresse an, in anderer Reihenfolge und mit „Name“ statt „Bezeichnung“.
-export default function PropertyFields({ form, setForm, errors, storedIban, spreadItems = [], part = null, settings = null }: {
+export default function PropertyFields({ form, setForm, errors, storedIban, spreadItems = [], part = null, settings = null, rentElsewhereFrom }: {
   form: PropertyForm
   setForm: (form: PropertyForm) => void
   errors: FormErrors<PropertyField>
   // Die gespeicherte IBAN des Objekts; ein neues hat keine.
   storedIban: string | null
+  // Der gespeicherte Monat zu „Mieten in einem anderen Programm“ (#1119), nur zur Anzeige.
+  rentElsewhereFrom?: string
   // Die Kosten des Objekts, für das Ende der Verteilung (#262 PR 4); ein neues Objekt hat keine.
   spreadItems?: readonly SpreadRestItem[]
   // Der Teil, zu dem ein Sprung führt (#554): aufgeklappt, und das Fenster setzt den Fokus in sein erstes Feld
@@ -66,6 +68,15 @@ export default function PropertyFields({ form, setForm, errors, storedIban, spre
         <Term id="combinedPositions">{COMBINE_LABEL}</Term>
       </label>
       <p className="muted">{COMBINE_HINT}</p>
+      {/* #1119: zugeklappt, denn die meisten führen die Mieten hier; den Monat bestimmt der Server. */}
+      <details className="extra-details" open={part === 'rentElsewhere' || form.rentElsewhereSaved || undefined} data-autofocus={part === 'rentElsewhere' || undefined}>
+        <summary>Mieteinzug</summary>
+        <label className="checkline">
+          <input type="checkbox" checked={form.rentElsewhere} onChange={(e) => setForm({ ...form, rentElsewhere: e.target.checked })} />
+          <Term id="rentElsewhere">{RENT_ELSEWHERE_LABEL}</Term>
+        </label>
+        <p className="muted">{RENT_ELSEWHERE_HINT}{form.rentElsewhere && form.rentElsewhereSaved && rentElsewhereFrom ? ` ${rentElsewhereSinceText(rentElsewhereFrom)}` : ''}</p>
+      </details>
       {/* #765: Was nur Mieterhöhung und § 43 GModG brauchen, zugeklappt. */}
       <details className="extra-details" open={rentExtraOpen(form) || undefined}>
         <summary>{RENT_EXTRA_SUMMARY}</summary>

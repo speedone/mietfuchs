@@ -110,10 +110,11 @@ export default function PropertyCard({ focus, onFocusDone, onEditTenancy }: Focu
     const title = 'Verteilung für die Steuer ändert sich'
     const questions = spreadRestChange(form.spreadRestSaved, body, items)
     if (questions.length > 0 && !(await confirm({ title, message: questions.join(' '), confirmLabel: 'So speichern', cancelLabel: 'Abbrechen' }))) return
-    const send = (flags: { spread: boolean; vat: boolean }) => api(`/api/properties/${property.id}`, { method: 'PUT', body: JSON.stringify({ ...body, ...(flags.spread ? { confirmSpread: true } : {}), ...(flags.vat ? { confirmVatStatus: true } : {}), ...ifUnchanged(seen.current) }) })
+    const send = (flags: { spread: boolean; vat: boolean; rentElsewhere: boolean }) => api(`/api/properties/${property.id}`, { method: 'PUT', body: JSON.stringify({ ...body, ...(flags.spread ? { confirmSpread: true } : {}), ...(flags.rentElsewhere ? { confirmRentElsewhere: true } : {}), ...(flags.vat ? { confirmVatStatus: true } : {}), ...ifUnchanged(seen.current) }) })
     try {
-      const flags = { spread: questions.length > 0, vat: false }
-      // Höchstens je eine Rückfrage des Servers: zur Verteilung und zum Status der Umsatzsteuer (#316, `vatStatusTouches`).
+      const flags = { spread: questions.length > 0, vat: false, rentElsewhere: false }
+      // Höchstens je eine Rückfrage des Servers: zur Verteilung, zum Mieteinzug (#1119) und zum Status der Umsatzsteuer
+      // (#316, `vatStatusTouches`).
       for (;;) {
         try {
           await send(flags)
@@ -124,6 +125,12 @@ export default function PropertyCard({ focus, onFocusDone, onEditTenancy }: Focu
           if (e.data.question === 'spread' && !flags.spread) {
             if (!(await confirm({ title, message: e.message, confirmLabel: 'So speichern', cancelLabel: 'Abbrechen' }))) return
             flags.spread = true
+            continue
+          }
+          // #1119: Der Server nennt den Monat, die Zahlung, die ihn bestimmt, und den Rückstand vorher und danach.
+          if (e.data.question === 'rentElsewhere' && !flags.rentElsewhere) {
+            if (!(await confirm({ title: body.rentElsewhere ? 'Mieten in einem anderen Programm' : 'Mieten wieder in Mietfuchs', message: e.message, confirmLabel: 'So speichern', cancelLabel: 'Abbrechen' }))) return
+            flags.rentElsewhere = true
             continue
           }
           const vatQuestion = flags.vat ? null : statusTouchQuestion(e.message, e.data)
@@ -239,7 +246,7 @@ export default function PropertyCard({ focus, onFocusDone, onEditTenancy }: Focu
           remove={properties.length > 1 ? { onRemove: () => void remove() } : undefined}
           actions={<button className="btn" onClick={() => void save()}>Speichern</button>}
         >
-          <PropertyFields form={form} setForm={setForm} errors={errors} storedIban={property.iban} spreadItems={items} part={part} settings={landlordSettings} />
+          <PropertyFields rentElsewhereFrom={property.rentElsewhereFrom} form={form} setForm={setForm} errors={errors} storedIban={property.iban} spreadItems={items} part={part} settings={landlordSettings} />
         </Drawer>
       )}
     </Card>

@@ -339,6 +339,15 @@ test('Mietkonto je Objekt: ein Schreiben an einem anderen Objekt lässt das Geme
 
 // Durchsicht: Ein Abschluss, dessen Versanddatum oder Wegfall das Mietkonto ändert, rechnet das Gemerkte neu. Gesucht
 // wird ein Fall, in dem es das frisch gerechnete Mietkonto wirklich ändert; sonst prüfte der Test nichts.
+test('Mietkonto je Objekt: „Mieten in einem anderen Programm“ rechnet das Gemerkte neu (#1119)', () => {
+  const before = withClosed(threeProperties(5), makeRng(5))
+  const plain = rentLedgerOfStock(before, TAX_STOCK_PROPERTY, 2026, DAY)
+  const after = deepFreeze({ ...before, properties: structuredClone(before.properties ?? []).map((p) => (p.id === TAX_STOCK_PROPERTY ? { ...p, rentElsewhereFrom: '2024-01' } : p)) })
+  const again = rentLedgerOfStock(after, TAX_STOCK_PROPERTY, 2026, DAY)
+  assert.equal(JSON.stringify(again), JSON.stringify(freshLedger(after, TAX_STOCK_PROPERTY, 2026)))
+  assert.notEqual(JSON.stringify(again), JSON.stringify(plain))
+})
+
 test('Mietkonto je Objekt: Versanddatum und Aufheben eines Abschlusses rechnen das Gemerkte neu', () => {
   let found = 0
   for (let seed = 40; seed < 60 && found < 2; seed++) {

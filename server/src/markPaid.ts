@@ -139,6 +139,8 @@ export function planMarkPaid(snapshot: Snapshot, options: LedgerOptions & { asOf
       // Noch nicht fällig (Durchsicht S2): nicht eingegangen, nur weil der Monat begonnen hat.
       if (mo.month > last || mo.sollCents <= 0 || mo.status === 'notDue') continue
       const month = monthOf(before.year, mo.month)
+      // #1119: ein Monat, den ein anderes Programm führt, wird hier nie als bezahlt gebucht.
+      if (row.rentElsewhere && (row.rentElsewhere.from === null || month >= row.rentElsewhere.from)) continue
       // Vor dem Beginn der Erfassung (Durchsicht S1): das Soll abzüglich der Mietzahlungen, die diesen Monat laut
       // Verwendungszweck nennen (bisher in `designatedOutside`); sie gelten danach für ihn.
       const designated = snapshot.payments

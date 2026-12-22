@@ -352,3 +352,9 @@ test('#1035 Durchsicht S2: ein anderes Mietverhältnis am Teil lässt die gewäh
   expect(changePart(row, 0, { tenancyId: 't2' }).parts[0]?.claim).toBeUndefined()
   expect(changePart(row, 0, { tenancyId: 't1' }).parts[0]?.claim).toBe('kleinreparatur:k1')
 })
+
+test('Miete in einem anderen Programm (#1119): der Grund nennt den Weg', () => {
+  const list = [{ id: 't1', label: 'Muster (EG)' }]
+  expect(noSuggestionText({ amountCents: 80000, noSuggestion: { reason: 'rentElsewhere', tenancyIds: ['t1'] } }, list)).toMatch(/^Vermutlich eine Miete von Muster \(EG\)\. .*Beiseitelegen/)
+  expect(noSuggestionText({ amountCents: -80000, noSuggestion: { reason: 'rentElsewhere', tenancyIds: ['t1'] } }, list)).toMatch(/^Vermutlich eine Rücklastschrift/)
+})

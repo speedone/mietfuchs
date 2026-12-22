@@ -21,17 +21,20 @@ let properties: Property[] = TWO
 let refusal: string | null = null
 let sent: { url: string; method: string; body: Record<string, unknown> }[] = []
 
+let elsewhereAsk = false
 beforeEach(() => {
   // #991 Schritt 3: die Wohnungen stehen im Reiter „Wohnungen“
   sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'wohnungen')
   properties = TWO
   refusal = null
   sent = []
+  elsewhereAsk = false
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const path = url.split('?')[0] ?? url
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
     if ((init?.method ?? 'GET') !== 'GET') {
       sent.push({ url, method: init?.method ?? '', body: JSON.parse(String(init?.body ?? '{}')) })
+      if (elsewhereAsk && !JSON.parse(String(init?.body ?? '{}')).confirmRentElsewhere) return json({ error: 'Offen sind im Mietkonto danach 12.000,00 €.', question: 'rentElsewhere' }, 409)
       return refusal === null ? json({ ok: true }) : json({ error: refusal }, 400)
     }
     if (path === '/api/properties') return json(properties)
@@ -151,4 +154,25 @@ test('ein Zimmer kann das Objekt nicht wechseln: das Feld ist gesperrt und sagt 
   expect(select.disabled).toBe(true)
   expect(select.value).toBe('objekt-1')
   expect(within(dialog).getByText(/Ein Zimmer bleibt im Objekt seiner Wohnung/)).toBeTruthy()
+})
+
+test('anderer Mieteinzug am neuen Objekt (#1119): die Beträge des Servers als zweite Rückfrage, erst bestätigt verschoben', async () => {
+  elsewhereAsk = true
+  page([unit('eg', 'EG')], [TENANCY])
+  const dialog = await edit('eg')
+  fireEvent.change(objectSelect(dialog), { target: { value: 'objekt-2' } })
+  const save = async (answer: string) => {
+    await vi.waitFor(() => expect((within(dialog).getByRole('button', { name: /^Speichern$/ }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Speichern$/ }))
+    fireEvent.click(within(await screen.findByRole('alertdialog', undefined, SLOW)).getByRole('button', { name: 'Verschieben' }))
+    await screen.findByText(/danach 12\.000,00 €/, undefined, SLOW)
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: answer }))
+    await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  }
+  await save('Abbrechen')
+  expect(sent).toHaveLength(1)
+  expect(screen.getByRole('dialog')).toBe(dialog)
+  await save('Trotzdem verschieben')
+  await vi.waitFor(() => expect(sent).toHaveLength(3))
+  expect(sent[2]?.body).toMatchObject({ propertyId: 'objekt-2', confirmRentElsewhere: true })
 })

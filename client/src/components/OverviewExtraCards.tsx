@@ -16,6 +16,7 @@ import { withProperty } from '../property'
 import { useInboxStock } from '../receiptStock'
 import { inboxFilter } from '../receipts'
 import { isCalendarRules, rulesOf } from '../../../shared/period.ts'
+import { elsewhereArrearsNote } from '../../../shared/rentArrears.ts'
 import { useLoad } from '../useLoad'
 import { softBreak } from '../softBreak'
 import Card from './Card'
@@ -55,10 +56,11 @@ export function ArrearsCard({ properties, currentId, onGo, jump }: { properties:
     onGo(r.propertyId, r.propertyName, 'mietkonto', p && calendar ? periodKeyOfYear(rulesOf(p), year) : undefined, year)
   }
   const { state, retry } = useLoad(load)
+  const elsewhere = properties.filter((p) => p.rentElsewhereFrom !== undefined).map(nameOf)
   return (
     <Card title="Mietrückstände" {...jump}>
       <LoadGate state={state} retry={retry} what="die Mietkonten">
-        <p className="muted">{arrearsTotalText(rows)} Gezählt ist, was heute fällig und noch offen ist, wie im Mietkonto {year}.</p>
+        <p className="muted">{arrearsTotalText(rows)} Gezählt ist, was heute fällig und noch offen ist, wie im Mietkonto {year}.{elsewhere.length > 0 && ` ${elsewhereArrearsNote(elsewhere)}`}</p>
         {failed.map((name) => <NoticeBox key={name} level="error" action={`Das Mietkonto von „${name}“ ließ sich nicht laden. Sein Rückstand fehlt hier.`} />)}
         {rows.length > 0 && (
           <Table className="stacked" aria-label="Mietrückstände">

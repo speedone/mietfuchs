@@ -16,7 +16,7 @@
 //   Stichtag ist der des Mietkontos (`asOf`, heute), nicht genau der 31.12.; die Texte nennen ihn (Durchsicht C1).
 import type { Property, RentLedger, Tenancy, Unit } from '../../shared/types.ts'
 import { rentIn, statesOnGrouped, tenanciesByUnit, unitTree } from '../../shared/occupancy.ts'
-import { ledgerArrears } from '../../shared/rentArrears.ts'
+import { elsewhereArrearsNote, ledgerArrears } from '../../shared/rentArrears.ts'
 import { dayText, spansText, tenthsText, type VacancyBasis, type VacancyReport, type VacancySpan, type VacancyUnit } from '../../shared/vacancy.ts'
 import { csvField, euro, textField } from './taxReceipts.ts'
 
@@ -149,6 +149,7 @@ export function vacancyReport(input: VacancyInput): VacancyReport {
     propertyId: property.id, propertyName: property.name, year, window, daysInYear: yearDays, units: rows,
     arrears, arrearsAsOf: 'error' in ledger ? today : ledger.asOf ?? today,
     arrearsError: 'error' in ledger ? ledger.error : null,
+    ...(!('error' in ledger) && ledger.rows.some((r) => r.rentElsewhere) ? { rentElsewhere: true as const } : {}),
     totals: { lostRentCents: rows.reduce((s, r) => s + r.lostRentCents, 0), arrearsCents: arrears.reduce((s, a) => s + a.cents, 0) },
   }
 }
@@ -177,6 +178,6 @@ export function vacancyCsv(r: VacancyReport): string {
     textField(a.movedOut ? `ausgezogen am ${dayText(a.movedOut)}` : ''),
   ].join(';'))
   const sum = [...head, 'Summe', '', '', '', '', '', '', euro(r.totals.lostRentCents), r.arrearsError ? '' : euro(r.totals.arrearsCents),
-    textField(r.arrearsError ? `Mietkonto nicht berechnet: ${r.arrearsError}` : `Rückstand laut Mietkonto ${r.year}, Stand ${dayText(r.arrearsAsOf)}`)].join(';')
+    textField(r.arrearsError ? `Mietkonto nicht berechnet: ${r.arrearsError}` : `Rückstand laut Mietkonto ${r.year}, Stand ${dayText(r.arrearsAsOf)}${r.rentElsewhere ? `. ${elsewhereArrearsNote()}` : ''}`)].join(';')
   return `\ufeff${[VACANCY_CSV_HEADER, ...lines, ...arrears, sum].join('\r\n')}\r\n`
 }

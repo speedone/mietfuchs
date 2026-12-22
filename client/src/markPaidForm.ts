@@ -64,9 +64,16 @@ export const MARK_PAID_EXPLAIN =
 
 // „Bis Monat“ wie eingegeben („3.2026“ oder „2026-03“). `paidLater`: Monate vor der ersten erfassten Mietzahlung, die
 // spätere Überweisungen getilgt haben (#888); dann nennt der Satz den Weg über das Häkchen.
-export function emptyPlanText(through: string, paidLater = 0): string {
+// `elsewhere` (#1119): der Monat, ab dem ein anderes Programm die Mieten führt (`null`: alle); reicht „Bis Monat“ hinein, legt der
+// Plan dort nichts an, und ob etwas offen ist, weiß Mietfuchs nicht.
+export function emptyPlanText(through: string, paidLater = 0, elsewhere?: string | null): string {
   const month = parseMonthText(through)
-  const empty = `Bis ${month.kind === 'month' ? monthLabel(month.key) : through} ist nichts offen.`
+  const reaches = elsewhere !== undefined && month.kind === 'month' && (elsewhere === null || month.key >= elsewhere)
+  const empty = reaches
+    ? elsewhere === null
+      ? 'Hier ist nichts anzulegen: Die Mieten ziehen Sie in einem anderen Programm ein. Ob sie bezahlt sind, weiß Mietfuchs nicht.'
+      : `Hier ist nichts anzulegen: Vor ${monthLabel(elsewhere)} ist nichts offen, und die Mieten ab dann ziehen Sie in einem anderen Programm ein. Ob sie bezahlt sind, weiß Mietfuchs nicht.`
+    : `Bis ${month.kind === 'month' ? monthLabel(month.key) : through} ist nichts offen.`
   if (paidLater === 0) return empty
   const which = paidLater === 1 ? 'liegt ein Monat, den' : `liegen ${paidLater} Monate, die`
   return `${empty} Vor der ersten erfassten Zahlung ${which} spätere Überweisungen getilgt haben (§ 366 BGB); wurde die Miete damals bezahlt und nur nicht erfasst, setzen Sie unten das Häkchen.`

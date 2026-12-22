@@ -20,7 +20,7 @@ import { compareText } from './apportion.ts'
 import type { LedgerStatement } from './calc.ts'
 import { wayOf, type Snapshot } from './snapshot.ts'
 
-export type ClosedForLedger = { period: PeriodKey; sentAt: string | null; settlement: unknown }
+export type ClosedForLedger = { period: PeriodKey; sentAt: string | null; settlement: unknown; closedAt?: string }
 
 // Die Abschlüsse, wie der Bestand sie führt (db/read.ts): kalt je Objekt, Heizkosten je Anlage.
 export type LedgerClosedSource = {
@@ -74,6 +74,7 @@ export function ledgerStatementsFor(
       months: periodMonths(p),
       deadline: settlementDeadline(p),
       closed: c !== undefined,
+      ...(c?.closedAt !== undefined ? { closedAt: c.closedAt } : {}),
       sentAt: c?.sentAt ?? null,
       credited: c ? creditedOf(c, false) : null,
       covers: (tenancyId, month, component) => component === 'prepayment' || (separateOf(tenancyId, month)?.period ?? null) === null,
@@ -90,6 +91,7 @@ export function ledgerStatementsFor(
         months: periodMonths(h),
         deadline: settlementDeadline(h),
         closed: c !== undefined,
+        ...(c?.closedAt !== undefined ? { closedAt: c.closedAt } : {}),
         sentAt: c?.sentAt ?? null,
         credited: c ? creditedOf(c, true) : null,
         ...(c !== undefined && propertyId !== undefined ? { owner: `anlage:${plant.id}|${h.key}` } : {}),
