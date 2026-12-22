@@ -35,6 +35,8 @@ test('ein Haus: Zellen mit Grund, ohne Betrag ein Strich, Summe wie im Fenster',
 test('mehrere Häuser: Summe je Objekt, ohne Betrag ein Strich; gruppiert nach Stand', () => {
   const v = view([part('A', ROWS), part('B', [row('6', { status: 'excluded', cap: null, increaseCents: null })])])
   expect(v.perProperty?.rows.map((r) => r.cells.map((c) => c[0]))).toEqual([['Haus A', '5', '1', '1', '200,00 €'], ['Haus B', '1', '0', '0', '-']])
+  // Der Betrag umfasst jetzt und später mögliche
+  expect(v.perProperty?.columns.at(-1)?.label).toBe('Mehrbetrag höchstens im Monat, jetzt und später')
   expect(v.perProperty?.foot?.map((c) => c[0])).toEqual(['Summe über 2 Objekte', '6', '1', '1', '200,00 €'])
   expect(view([part('A', ROWS)], {}, 'status').blocks.map((b) => b.title)).toEqual(['Jetzt möglich', 'Später möglich', 'Angaben fehlen', 'Verlangen offen', 'Nicht möglich oder ausgeschlossen'])
 })

@@ -177,7 +177,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   nicht in der Tabelle, aber darunter unter „Ohne eingetragene Kaution:“ mit demselben Knopf (`withoutDeposit`). **Keine zweite Regel**: Stand und Beträge aus `depositState`, Marke aus `depositStatusLabel`,
   Einbehalt und Auszahlung aus `depositSettlement`, „abrechnen“ aus `depositsAfterMoveOut` (wie „Demnächst fällig“), bei
   `depositMayPassToAcquirer` „abrechnen oder dem Erwerber übergeben“ mit `DEPOSIT_ACQUIRER_TEXT` (upcomingView.ts, auch
-  im Cockpit), „mehr als vereinbart“ mit `DEPOSIT_OVER_TEXT` (depositForm.ts, auch im Fenster „Kaution“). Ohne Buchung
+  im Cockpit), bei bleibendem Mieter eines verkauften oder übertragenen Objekts „dem Erwerber übergeben“ (`handOver`, #1145, zählt nicht in `unsettled`), „mehr als vereinbart“ mit `DEPOSIT_OVER_TEXT` (depositForm.ts, auch im Fenster „Kaution“). Ohne Buchung
   keine Beträge; Summe und Satz sagen „laut den Kautionsbuchungen“, Kautionen ohne Buchung mit Stand „erhalten“ oder
   „teilweise erhalten“ nennt ein eigener Satz, ausgezogene davon tragen „prüfen“ mit dem Weg („Kautionsstatus“ auf
   „zurückgezahlt“) und stehen hinter „abrechnen“. Abflüsse ohne Vorzeichen (der Spaltenkopf sagt die Richtung), die

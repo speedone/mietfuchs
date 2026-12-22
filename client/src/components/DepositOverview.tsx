@@ -7,7 +7,7 @@ import { Fragment, useCallback, useMemo, useState } from 'react'
 import { useTabRevisit } from './Tabs'
 import { api, fmtDate, fmtEuro, loadErrorText } from '../api'
 import { DEPOSIT_DEADLINE_TEXT } from '../depositForm'
-import { DEPOSIT_ATTENTION_LABELS, depositOverview, depositScopeShown, depositTotalsText, type DepositMissingRow, type DepositOverviewRow, type DepositOverviewScope, type DepositOverviewTotals } from '../depositOverview'
+import { DEPOSIT_ATTENTION_LABELS, depositOverview, depositScopeShown, depositTotalsText, hasOpenDeposit, type DepositMissingRow, type DepositOverviewRow, type DepositOverviewScope, type DepositOverviewTotals } from '../depositOverview'
 import { localToday } from '../periodForm'
 import { useProperty, withProperty } from '../property'
 import { isArchived } from '../../../shared/archive.ts'
@@ -238,7 +238,7 @@ export default function DepositOverview({ scope, onScopeChange, onNavigate, sett
       }
     }))
     if (signal.aborted) return
-    setParts(loaded.filter((part) => !part.archived || part.rows.some((r) => (r.balanceCents ?? 0) > 0 || r.attention !== null)))
+    setParts(loaded.filter((part) => !part.archived || hasOpenDeposit(part.rows)))
   }, [sources])
   const { state, retry, reload } = useLoad(load)
   // Als Reiter des Mietkontos: eine im Kontoauszug gebuchte Kaution steht beim Zurückkommen da (Durchsicht Schritt 4, M1)

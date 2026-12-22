@@ -44,7 +44,7 @@ test('mehrere Häuser: Summe je Objekt, ohne Buchung ein Strich, Archiviertes nu
   const v = view([HOUSE, part('B', [TENANTS[2] as Tenancy], []), part('C', [tenancy('x', '2015-01-01', '2020-12-31', { depositCents: 50000, depositStatus: 'zurückgezahlt' })], [], { archivedOn: '2021-01-01' }), part('D', [TENANTS[1] as Tenancy], [ENTRIES[1] as DepositEntry], { archivedOn: '2026-08-01' })])
   expect(v.perProperty?.rows.map((r) => r.cells.map((c) => c[0]))).toEqual([['Haus A', '3', '1.900,00 €', '900,00 €'], ['Haus B', '1', '-', '-'], ['Haus D', '1', '900,00 €', '900,00 €']])
   expect(v.perProperty?.foot?.map((c) => c[0])).toEqual(['Summe über 3 Objekte', '5', '2.800,00 €', '1.800,00 €'])
-  expect(v.notes.join(' ')).toContain('Archiviert und nichts mehr offen, deshalb nicht gezeigt: Haus C (01.01.2021).')
+  expect(v.notes.join(' ')).toContain('Archiviert, laut Mietfuchs liegt dort keine Kaution mehr: Haus C (01.01.2021).')
   expect(v.notes.join(' ')).toContain('Archiviert: Haus D (01.08.2026).')
   expect(view([HOUSE, part('B', [TENANTS[2] as Tenancy], [])]).blocks.map((b) => b.sum)).toEqual(['Stand laut Buchungen 1.900,00 €', 'Ohne Kautionsbuchung'])
   expect(view([HOUSE, part('B', [TENANTS[2] as Tenancy], [])], [], 'status').blocks.map((b) => [b.title, b.table.rows.length])).toEqual([['erhalten', 3], ['teilweise erhalten', 1]])
@@ -77,4 +77,21 @@ test('die Datei ist die des Reiters, mit mehreren Objekten auch deren Namen; das
 test('viele Objekte: die Sätze bleiben kurz', () => {
   const v = view(Array.from({ length: 25 }, (_, i) => part(String(i), TENANTS, ENTRIES, { archivedOn: '2026-05-01', ownedFrom: '2021-06-01' })))
   for (const n of v.notes) expect(n.length, n).toBeLessThan(520)
+})
+
+test('archiviert und nicht gezeigt: „keine Kaution mehr“ nur, wo eine erfasst war; laut Stammdaten erhalten bleibt stehen', () => {
+  const back = part('C', [tenancy('x', '2015-01-01', '2020-12-31', { depositCents: 50000, depositStatus: 'zurückgezahlt' })], [], { archivedOn: '2021-01-01' })
+  const none = part('E', [tenancy('y', '2015-01-01', null)], [], { archivedOn: '2026-02-01' })
+  const held = part('G', [TENANTS[2] as Tenancy], [], { archivedOn: '2026-03-01' })
+  const v = view([HOUSE, back, none, held])
+  expect(v.notes.join(' ')).toContain('Archiviert, laut Mietfuchs liegt dort keine Kaution mehr: Haus C (01.01.2021).')
+  expect(v.notes.join(' ')).toContain('Archiviert, keine erhaltene Kaution erfasst: Haus E (01.02.2026).')
+  expect(v.notes.join(' ')).not.toContain('nichts mehr offen')
+  expect(v.perProperty?.rows.map((r) => r.cells[0]?.[0])).toEqual(['Haus A', 'Haus G'])
+})
+
+test('verkauft mit laufendem Mietverhältnis: „etwas zu tun“ zählt die Kaution, die dem Erwerber zu übergeben ist', () => {
+  const t = tenancy('v', '2020-01-01', null, { depositCents: 150000 })
+  const sold = part('S', [t], [], { archivedOn: '2026-06-30', overview: depositOverview([t], [{ id: 'u-v', name: 'W v' }], [entry('v', '2020-01-05', 'received', 150000)], TODAY, { archivedOn: '2026-06-30', archiveReason: 'verkauft' }) })
+  expect(view([sold], ['deposit:todo']).blocks[0]?.table.rows[0]?.cells.at(-1)?.slice(0, 2)).toEqual(['erhalten', 'dem Erwerber übergeben'])
 })

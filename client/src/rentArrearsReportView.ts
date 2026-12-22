@@ -14,7 +14,7 @@ import { ownershipNotes, ownershipSummary } from './ownershipNote'
 import type { PrintList } from './printList'
 import { unitTest, type GroupingId, type ReportFilter, type UnitFacts } from './reportFilter'
 import { amount, NO_AMOUNT, printTable, reportTable, type ReportColumn, type ReportTable } from './reportList'
-import { archivedNotes } from './reportNotes'
+import { archivedNotes, neverRecordedNote } from './reportNotes'
 import { applyTable, EMPTY_TABLE_STATE, type TableSpec } from './tableView'
 import { claimRowView } from './tenantClaimsView'
 import { namesText } from './tenantResultsView'
@@ -126,16 +126,19 @@ export function rentArrearsView(parts: readonly ArrearsPart[], filter: ReportFil
     }).sort((a, b) => (b.arrearsCents ?? 0) - (a.arrearsCents ?? 0))
     const allClaims = p.claims.claims.filter((c) => !c.superseded && c.openCents !== 0).map((c): OpenClaim => ({ ...c, propertyId: p.id, propertyName: p.name, movedOut: person(c).movedOut }))
       .sort((a, b) => Number(b.kind === 'arrears') - Number(a.kind === 'arrears') || Number(b.openCents > 0) - Number(a.openCents > 0))
+    // Nie eine Miete erfasst und auch kein Rückstand daraus (etwa verkauft, bevor Mietfuchs etwas führte): Dann ist nichts bekannt
+    const blind = !p.rentRecorded && !p.rentElsewhere && !allRows.some((r) => r.arrearsCents !== null) && p.tenancies.some((t) => t.start <= today)
+    const unsure = blind && p.tenancies.some((t) => t.start <= today && kept(t.id))
     return {
-      p, allRows, allClaims, rows: allRows.filter((r) => kept(r.tenancyId)), claims: allClaims.filter((c) => kept(c.tenancyId)),
+      p, blind, unsure, allRows, allClaims, rows: allRows.filter((r) => kept(r.tenancyId)), claims: allClaims.filter((c) => kept(c.tenancyId)),
       account: account.filter((r) => kept(r.tenancyId)),
       // Ob das Mietkonto überhaupt etwas weiß: Sonst wäre „kein Rückstand“ geraten
-      known: account.some((r) => kept(r.tenancyId) && r.arrearsCents !== null), stale: p.claims.stale.filter((s) => kept(s.tenancyId)),
+      known: !unsure && account.some((r) => kept(r.tenancyId) && r.arrearsCents !== null), stale: p.claims.stale.filter((s) => kept(s.tenancyId)),
       awaited: p.ledger.rows.filter((r) => kept(r.tenancyId)).map((r) => r.months.filter((m) => isAwaited(m, p.ledger.asOf ?? today)).reduce((a, m) => a + m.sollCents - m.paidCents - (m.deferredCents ?? 0), 0)).filter((c) => c > 0),
     }
   })
-  // „Alle Objekte“ nimmt archivierte mit; ohne Offenes stehen sie nur als Name da
-  const quiet = (x: (typeof list)[number]): boolean => several && x.p.archivedOn !== null && x.allRows.length + x.allClaims.length === 0
+  // „Alle Objekte“ nimmt archivierte mit; ohne Offenes stehen sie nur als Name da, aber nur, wo die Mieten hier erfasst sind
+  const quiet = (x: (typeof list)[number]): boolean => several && x.p.archivedOn !== null && !x.blind && !x.p.rentElsewhere && x.allRows.length + x.allClaims.length === 0
   const shown = list.filter((x) => !quiet(x))
   const byAmount = (a: ArrearsRow, b: ArrearsRow): number => (b.arrearsCents ?? 0) - (a.arrearsCents ?? 0)
   const rows = shown.flatMap((x) => x.rows)
@@ -168,8 +171,9 @@ export function rentArrearsView(parts: readonly ArrearsPart[], filter: ReportFil
   const blocks = grouped
     ? shown.filter((x) => x.rows.length + x.claims.length > 0).map((x) => block(x.p.id, x.p.name, x.rows, x.claims, x.account, [], false))
     : rows.length + claims.length > 0 ? [block('alle', null, [...rows].sort(byAmount), claims, shown.flatMap((x) => x.account), [], several)] : []
-  const names = (pick: (x: (typeof list)[number]) => boolean): string[] => shown.filter(pick).map((x) => x.p.name)
+  const names = (pick: (x: (typeof list)[number]) => boolean): string[] => list.filter(pick).map((x) => x.p.name)
   const never = names((x) => !x.p.rentRecorded && x.rows.some((r) => r.arrearsCents !== null))
+  const unsure = names((x) => x.unsure)
   const away = names((x) => x.p.rentElsewhere)
   const sold = names((x) => x.account.some((r) => r.row?.rentTransfer !== undefined))
   const awaited = shown.flatMap((x) => x.awaited)
@@ -179,7 +183,8 @@ export function rentArrearsView(parts: readonly ArrearsPart[], filter: ReportFil
     ...(awaited.length > 0 ? [`Fällig, aber noch nicht als Rückstand gezählt, weil der Eingang noch erwartet wird: ${fmtEuro(awaited.reduce((a, c) => a + c, 0))} bei ${awaited.length} ${awaited.length === 1 ? 'Mieter' : 'Mietern'}.`] : []),
     ...(away.length > 0 ? [elsewhereArrearsNote(several ? [namesText(away)] : [])] : []),
     ...(sold.length > 0 ? [rentTransferNote(several ? [namesText(sold)] : [])] : []),
-    ...(never.length > 0 ? [`Noch keine Miete erfasst${several ? `: ${namesText(never)}` : ''}. Als Rückstand stehen dort alle fälligen Mieten des laufenden Jahres. Ziehen Sie die Mieten in einem anderen Programm ein, geben Sie das am Objekt unter „Mieteinzug“ an.`] : []),
+    ...(never.length > 0 ? [neverRecordedNote(several ? never : [])] : []),
+    ...(unsure.length > 0 ? [`Keine Miete erfasst, ob etwas offen ist, weiß Mietfuchs nicht${several ? `: ${namesText(unsure)}` : ''}.`] : []),
     ...(stale !== null ? [`${stale}, in keiner Zahl enthalten.`] : []),
     ...(older ? ['Mietforderungen verjähren drei Jahre nach Ende des Jahres, in dem sie fällig waren (§§ 195, 199 BGB). Mietfuchs prüft das für die Monate im Mietkonto nicht.'] : []),
     ...(several ? ownershipSummary('Mieten', shown.map((x) => ({ name: x.p.name, ownedFrom: x.p.ownedFrom, spans: spans(x.rows) })), true) : shown.flatMap((x) => ownershipNotes('Mieten', x.p.ownedFrom, spans(x.rows)))),

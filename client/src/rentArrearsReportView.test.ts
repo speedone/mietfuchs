@@ -131,3 +131,26 @@ test('verkauft: Rückstand von davor bleibt, ein Satz sagt, dass danach nichts o
   expect(v.notes).toContain('Verkauft oder übertragen: Haus A. Miete nach dem Übergang gebührt dem Erwerber und steht nicht als offen da.')
   expect(v.rows.flatMap((r) => r.notes).join(' ')).not.toContain('Erwerber')
 })
+
+// Durchsicht #1145 Teil 2, M1: „nichts mehr offen“ und „kein Rückstand“ nur, wo Mieten erfasst sind
+test('archiviert ohne erfasste Miete oder mit einem anderen Programm: nicht „nichts mehr offen“, sondern genannt, auch einzeln und auf dem Blatt', () => {
+  const never = part('N', ledger([row('n', { paidYearCents: 0, rentTransfer: { from: '2026-01', whole: true } })]), { archivedOn: '2025-12-31', rentRecorded: false })
+  const away = part('W', ledger([row('w', { rentElsewhere: { from: '2026-01', sollCents: 1200000 } })]), { archivedOn: '2026-06-30', rentElsewhere: true })
+  const done = part('F', ledger([row('f', { rentTransfer: { from: '2025-01', whole: true } })]), { archivedOn: '2025-01-01' })
+  const v = view([HOUSE, never, away, done])
+  const notes = v.notes.join(' ')
+  expect(notes).toContain('Keine Miete erfasst, ob etwas offen ist, weiß Mietfuchs nicht: Haus N.')
+  expect(notes).toContain('Ohne die Mieten von Haus W, die')
+  expect(notes).toContain('Archiviert und nichts mehr offen, deshalb nicht gezeigt: Haus F (01.01.2025).')
+  // Der Satz zum Übergang nennt auch Objekte, die nicht gezeigt sind
+  expect(notes).toContain('Verkauft oder übertragen: Haus N, Haus F.')
+  expect(cells(v.perProperty)?.map((r) => r.slice(0, 3))).toEqual([['Haus A', '2', '2.800,00 €'], ['Haus N', '-', '-'], ['Haus W', '0', '0,00 €']])
+  // Auch wenn der Filter keinen ihrer Mieter zeigt
+  expect(view([HOUSE, never], ['usage:lager']).notes.join(' ')).not.toContain('nichts mehr offen')
+  const single = view([never])
+  expect(single.total).toBe('Ob Miete offen ist, weiß Mietfuchs hier nicht.')
+  expect(single.notes).toContain('Keine Miete erfasst, ob etwas offen ist, weiß Mietfuchs nicht.')
+  expect(plain(rentArrearsPrint(single, [])).notes).toContain('Keine Miete erfasst, ob etwas offen ist, weiß Mietfuchs nicht.')
+  // Ein archiviertes Haus ohne ein Mietverhältnis hatte nie etwas offen
+  expect(view([HOUSE, part('L', ledger([]), { archivedOn: '2025-01-01', rentRecorded: false })]).notes.join(' ')).not.toContain('Keine Miete erfasst')
+})

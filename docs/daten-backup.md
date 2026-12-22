@@ -432,7 +432,7 @@ Je Kaution eine Zeile mit denselben Spalten wie „Als CSV“ im Reiter „Kauti
 Je Mietverhältnis eine Zeile mit denselben Spalten wie „Als CSV“ im Fenster der Stammdaten, bei mehreren Objekten mit der Spalte
 `Objekt` davor, immer ohne Vergleichsmiete. Die Datei heißt `mieterhoehungen-<Objekt, Alle-Objekte oder 3-Objekte>-<Tag>.csv`.
 
-Alle drei Dateien enden mit Filter auf `-gefiltert` und, wenn sich ein Objekt nicht laden ließ, auf `-unvollständig`; „Gruppieren
+Alle sechs Dateien enden mit Filter auf `-gefiltert` und, wenn sich ein Objekt nicht laden ließ, auf `-unvollständig`; „Gruppieren
 nach“ ändert sie nicht.
 
 ### Listen als CSV (über jeder Liste, etwa Wohnungen, Kosten, Mietkonto, Kautionen oder Unterlagen, „Als CSV“)

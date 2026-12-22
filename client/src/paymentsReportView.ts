@@ -14,7 +14,7 @@ import type { PrintList, PrintSection } from './printList'
 import { monthArrears, tenantHints } from './rentArrearsReportView'
 import { stateTest, unitTest, type GroupingId, type ReportFilter, type UnitFacts } from './reportFilter'
 import { amount, NO_AMOUNT, printTable, reportTable, type ReportColumn, type ReportTable } from './reportList'
-import { archivedNotes } from './reportNotes'
+import { archivedNotes, neverRecordedNote } from './reportNotes'
 import { applyTable, EMPTY_TABLE_STATE, type TableSpec } from './tableView'
 import { namesText } from './tenantResultsView'
 import type { InstallmentPlanView, RentLedger, RentLedgerRow, RentMonth, SettlementClaim, Tenancy } from './types'
@@ -29,6 +29,8 @@ export type PaymentsPart = {
   // Nutzungsart und Fläche je Mietverhältnis
   units: ReadonlyMap<string, UnitFacts>
   archivedOn: string | null; ownedFrom: string | null; rentElsewhere: boolean
+  // Im Objekt ist je eine Mietzahlung erfasst; ohne sie steht das ganze laufende Jahr offen
+  rentRecorded: boolean
 }
 
 // `null` heißt nicht bekannt oder nicht geführt. `open` ist nur, was Rückstand ist: Die Summe der Monate und der Teil aus früheren
@@ -107,7 +109,10 @@ export function paymentsView(parts: readonly PaymentsPart[], filter: ReportFilte
     const all: PaymentsRow[] = account.filter((r) => r.row !== null || r.arrearsCents !== null).map((r): Omit<PaymentsRow, 'olderCents'> => ({
       ...r, hints: tenantHints(spec, r), propertyId: p.id, propertyName: p.name,
       months: (r.row?.months ?? []).filter((mo) => mo.sollCents > 0 || mo.paidCents !== 0 || inTenancy(r.tenancyId, mo.month)).map((mo) => ({ month: mo.month, facts: monthFacts(r.row ?? {}, mo, year, p.ledger.asOf ?? today) })),
-    })).map((r) => ({ ...r, olderCents: Math.max(0, (r.arrearsCents ?? 0) - r.months.reduce((a, m) => a + (m.facts.open ?? 0), 0)) }))
+    }))
+      // Ein ganzes Jahr nach dem Übergang: der Strich der Monate auch beim Mieter
+      .map((r) => (r.row?.rentTransfer !== undefined && r.months.every((m) => m.facts.agreed === null && m.facts.paid === null) ? { ...r, sollCents: null, paidCents: r.paidCents || null } : r))
+      .map((r) => ({ ...r, olderCents: Math.max(0, (r.arrearsCents ?? 0) - r.months.reduce((a, m) => a + (m.facts.open ?? 0), 0)) }))
     const rows = all.filter((r) => { const facts = p.units.get(r.tenancyId); return (!byUnit || (facts !== undefined && byUnit(facts))) && (!byState || byState(r.standing)) })
     return { p, all, rows }
   })
@@ -141,10 +146,12 @@ export function paymentsView(parts: readonly PaymentsPart[], filter: ReportFilte
     ? list.filter((x) => x.rows.length > 0).map((x) => block(x.p.id, x.p.name, x.rows, ownershipNotes('Mieten', x.p.ownedFrom, spansOf(x)), false))
     : rows.length > 0 ? [block('alle', null, rows, [], several)] : []
   const away = list.filter((x) => x.p.rentElsewhere).map((x) => x.p.name)
+  const never = list.filter((x) => !x.p.rentRecorded && x.rows.some((r) => (r.arrearsCents ?? 0) > 0)).map((x) => x.p.name)
   const gaps = rows.filter((r) => r.gaps && r.standing !== 'elsewhere').length
   const sold = list.filter((x) => x.rows.some((r) => r.row?.rentTransfer !== undefined)).map((x) => x.p.name)
   const settlementOnly = list.some((x) => x.p.ledger.settlementOnly.length > 0 || x.p.ledger.rows.some((r) => r.settlementYearCents !== 0))
   const notes = [
+    ...(never.length > 0 ? [neverRecordedNote(several ? never : [], past ? `des Jahres ${year}` : undefined)] : []),
     ...(gaps > 0 ? [`Bei ${gaps} ${gaps === 1 ? 'Mieter sind' : 'Mietern sind'} nicht alle Monate hier erfasst; in den Summen fehlt, was dort gezahlt wurde.`] : []),
     ...(away.length > 0 ? [elsewhereArrearsNote(several ? [namesText(away)] : [])] : []),
     ...(sold.length > 0 ? [rentTransferNote(several ? [namesText(sold)] : [])] : []),
@@ -216,10 +223,15 @@ export function paymentsPrint(v: PaymentsView, year: number, facts: PrintList['f
   const months = (b: PaymentsBlock): PrintSection[] => {
     const first = b.tenants[0]
     if (first === undefined) return []
+    // Was bei allen gleich ist („Mietkonto geführt ab …“), steht einmal
+    const shared = b.tenants.length > 1 ? first.notes.filter((n) => b.tenants.every((t) => t.notes.includes(n))) : []
     return [{
-      title: `Je Monat${b.title === null ? '' : `: ${b.title}`}`, headed: true, columns: first.months.columns,
+      title: `Je Monat${b.title === null ? '' : `: ${b.title}`}`, headed: true, keepGroups: true, columns: first.months.columns,
       groups: b.tenants.map((t) => { const g = printTable(t.months, null).groups[0]; return { head: t.name, rows: g?.rows ?? [], ...(g?.foot ? { foot: g.foot } : {}) } }),
-      notes: b.tenants.flatMap((t) => (t.notes.length > 0 ? [`${t.name}: ${t.notes.join(' ')}`] : [])),
+      notes: [
+        ...shared.map((n) => `Alle Mieter: ${n}`),
+        ...b.tenants.flatMap((t) => { const own = t.notes.filter((n) => !shared.includes(n)); return own.length > 0 ? [`${t.name}: ${own.join(' ')}`] : [] }),
+      ],
     }]
   }
   return {

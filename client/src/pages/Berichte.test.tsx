@@ -20,14 +20,20 @@ const TENANCIES: Tenancy[] = [{
 
 let properties: Property[] = []
 let calls: string[] = []
+// Wohnungen und Mietverhältnisse je Objekt, für die Seite nur gefragt, wenn das gewählte leer ist
+let stock: Record<string, [Unit[], Tenancy[]]> = {}
 beforeEach(() => {
   properties = [property('p1', 'Haus Eins')]
   calls = []
+  stock = {}
   sessionStorage.clear()
   vi.stubGlobal('fetch', async (url: string) => {
     calls.push(String(url))
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
     if (String(url).split('?')[0] === '/api/properties') return json(properties)
+    const own = stock[new URLSearchParams(String(url).split('?')[1] ?? '').get('property') ?? '']
+    if (own && String(url).startsWith('/api/units')) return json(own[0])
+    if (own && String(url).startsWith('/api/tenancies')) return json(own[1])
     // Berichte, die in der Seite öffnen, bekommen eine leere, aber gültige Antwort (#1128)
     if (String(url).split('?')[0] === '/api/waste-report') {
       const q = new URLSearchParams(String(url).split('?')[1] ?? '')
@@ -255,6 +261,28 @@ test('gesetzte Filter stehen schon auf den Kacheln, mit den Berichten, in denen 
   expect(screen.queryByText(/^Gesetzte Filter/)).toBeNull()
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Berichte', level: 1 }))
   expect(stored().filters).toEqual([])
+})
+
+test('gilt ein Filter fast überall, stehen nur die Ausnahmen da', async () => {
+  properties = [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei')]
+  setFilter({ properties: { kind: 'all' } })
+  page()
+  expect(await screen.findByText(/^Gesetzte Filter, sie gelten in allen Berichten außer „Anlage V“/)).toBeTruthy()
+})
+
+// Durchsicht #1145 Teil 2, S4: Ein leeres Haus links sperrte acht Berichte, die über alle Objekte gehen
+test('leeres Objekt gewählt, ein anderes hat Mieter: die Berichte öffnen, sonst nennt die Kachel den Grund', async () => {
+  properties = [property('p1', 'Leer'), property('p2', 'Voll')]
+  stock = { p2: [UNITS, TENANCIES] }
+  page([], [])
+  await screen.findByRole('heading', { name: 'Berichte', level: 1 })
+  await waitFor(() => expect(calls.some((c) => c.startsWith('/api/tenancies') && c.includes('p2'))).toBe(true))
+  expect(await within(tile('Kautionen')).findByRole('button', { name: 'Ansehen (Kautionen)' })).toBeTruthy()
+  expect(screen.queryByText('Erst mit einem Mietverhältnis.')).toBeNull()
+  cleanup()
+  stock = {}
+  page([], [])
+  expect((await screen.findAllByText('Erst mit einem Mietverhältnis.')).length).toBeGreaterThan(5)
 })
 
 test('über mehrere Jahre nennt die Kontextzeile sie nach der Zählweise des Berichts', async () => {

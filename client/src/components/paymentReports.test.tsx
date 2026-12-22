@@ -152,3 +152,13 @@ test('Zahlungen je Monat: ab fünf Objekten die Kurzfassung, „Monate zeigen“
   fireEvent.click(box)
   expect(await within(report).findByText('Monate von Erika, EG')).toBeTruthy()
 })
+
+test('Zahlungen je Monat: „Monate zeigen“ bleibt nach „← Alle Berichte“ wie die Filter', async () => {
+  properties = [...HOUSES, house('p3', 'C'), house('p4', 'D'), house('p5', 'E')]
+  const { report } = await open('Zahlungen je Monat')
+  all(report)
+  fireEvent.click(await within(report).findByRole('checkbox', { name: /^Monate zeigen/ }))
+  fireEvent.click(screen.getByRole('button', { name: '← Alle Berichte' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Ansehen (Zahlungen je Monat)' }))
+  expect((await screen.findByRole('checkbox', { name: /^Monate zeigen/ }) as HTMLInputElement).checked).toBe(true)
+})

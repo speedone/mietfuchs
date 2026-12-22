@@ -87,7 +87,7 @@ export function rentIncreaseView(parts: readonly IncreasePart[], filter: ReportF
     ],
     perProperty: !several ? null : reportTable('Summe je Objekt', [
       { label: 'Objekt', lines: (x) => [x.p.name] },
-      ...['Mietverhältnisse', 'Jetzt möglich', 'Später möglich', 'Mehrbetrag höchstens im Monat'].map((label, i) => ({ label, num: true as const, lines: (x: (typeof list)[number]) => cells(x.rows)[i] ?? [] })),
+      ...['Mietverhältnisse', 'Jetzt möglich', 'Später möglich', 'Mehrbetrag höchstens im Monat, jetzt und später'].map((label, i) => ({ label, num: true as const, lines: (x: (typeof list)[number]) => cells(x.rows)[i] ?? [] })),
     ], list, (x) => x.p.id, [[overallLabel(parts.length)], ...cells(rows)]),
   }
 }
