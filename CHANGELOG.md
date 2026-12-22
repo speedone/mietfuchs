@@ -211,6 +211,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ist und die Wohnung unter der Hälfte der ortsüblichen Miete vermietet war: Rechnen Sie das Jahr des Kaufs oder Verkaufs und
   spätere Jahre mit Kosten auf der Seite Steuer nach, und klären Sie mit Ihrem Steuerberater, ob eine abgegebene Erklärung zu
   berichtigen ist ([#1167](https://github.com/speedone/mietfuchs/issues/1167)).
+- Vergleich mit dem Vorjahr nach einer Umstellung des Abrechnungszeitraums: Ein halbes Jahr neben einem ganzen ergab in „Überblick &
+  Vorjahr“ der Kosten, im Cockpit und an Belegen im Eingang eine auffällige Abweichung wie „-50 %“, obwohl sich nichts geändert hatte.
+  Mietfuchs vergleicht jetzt nur Zeiträume, die gleich lang sind und im selben Monat beginnen, und nennt in den Kosten und im Cockpit
+  sonst den Grund. Ebenso schlägt die Schätzung der Heizkosten keinen Verbrauch einer vorigen Heizperiode mehr vor, die in einer
+  anderen Jahreszeit lag ([#1173](https://github.com/speedone/mietfuchs/issues/1173)).
 - Eine Seite, die sich nicht anzeigen lässt, hinterlässt keinen leeren weißen Bildschirm mehr: Die Seitenleiste bleibt
   bedienbar, und es steht da, was zu tun ist, mit „Neu laden“, „Erneut versuchen“ und einer Fehlermeldung zum Kopieren samt
   Version; verschickt wird nichts. Wurde Mietfuchs bei offener Seite aktualisiert und fehlt deshalb ein Programmteil, steht

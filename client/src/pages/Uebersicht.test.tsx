@@ -4,7 +4,7 @@
 // und die Heizkosten fehlten im Jahr ihrer Abrechnung.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import type { CostItem, CostsByUnit, Settlement } from '../types'
+import type { CostItem, CostsByUnit, PeriodRules, Settlement } from '../types'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import Uebersicht from './Uebersicht'
@@ -17,11 +17,13 @@ const item = (id: string, period: string, category: string, amountCents: number,
   ({ id, propertyId: 'objekt-1', period: periodKey(period), category, description: id, amountCents, key: 'area', ...(heatingPlantId ? { heatingPlantId } : {}) })
 
 let items: CostItem[]
+let rules: { periodRules?: PeriodRules } = {}
 const EMPTY_REPORT: CostsByUnit = { year: YEAR, totalCents: 0, rows: [] }
 let report: CostsByUnit = EMPTY_REPORT
 let settlement: Settlement
 
 beforeEach(() => {
+  rules = {}
   report = EMPTY_REPORT
   settlement = {
     year: YEAR, daysInYear: 365, period: settlementPeriod(calendarYearPeriod(YEAR)), deadline: `${YEAR + 1}-12-31`,
@@ -32,7 +34,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
     const path = url.split('?')[0] ?? url
-    if (path === '/api/properties') return json([{ id: 'objekt-1', name: 'A', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }])
+    if (path === '/api/properties') return json([{ id: 'objekt-1', name: 'A', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null, ...rules }])
     if (path === '/api/costItems') return json(items)
     if (path === '/api/heating-plants') return json([PLANT])
     if (path.startsWith('/api/settlement/')) return json(settlement)
@@ -103,4 +105,19 @@ test('Kostenart nur im Vorjahr: „Aus … übernehmen …“ in ihrer Zeile mel
   render(<PeriodProvider><PropertyProvider><Uebersicht onNavigate={() => {}} onCarryOver={(c) => carried.push(c)} /></PropertyProvider></PeriodProvider>)
   const closedRow = (await screen.findByRole('cell', { name: /^Schornsteinfeger/ }, SLOW)).closest('tr') as HTMLElement
   expect(within(closedRow).queryByRole('button')).toBeNull()
+})
+
+// #1173: 6 neben 12 Monaten sind keine Einsparung; die Beträge bleiben, die Veränderung und die Warnung nicht
+test('nach einer Umstellung des Zeitraums keine Veränderung in Prozent und keine Warnung, sondern der Grund', async () => {
+  items = [item('g1', `${YEAR - 1}-01`, 'Grundsteuer', 100000), item('g2', `${YEAR}-01`, 'Grundsteuer', 50000), item('g3', `${YEAR}-07`, 'Grundsteuer', 120000)]
+  const first = show()
+  expect(await screen.findByText(/Auffällige Abweichung zum Vorjahr/, {}, SLOW)).toBeTruthy()
+  first.unmount()
+  // Gewählt ist je nach Datum des Laufs Januar bis Juni oder der Zeitraum danach; beide haben einen anders langen davor
+  rules = { periodRules: { startMonth: 1, changes: [periodKey(`${YEAR}-07`)] } }
+  show()
+  expect(await screen.findByText(/Keine Veränderung in Prozent, weil .* verschieden lang sind/, {}, SLOW)).toBeTruthy()
+  expect(screen.queryByText(/Auffällige Abweichung zum Vorjahr/)).toBeNull()
+  expect(screen.queryByText(/^[+-]\d+ %$/)).toBeNull()
+  expect(screen.getAllByText('500,00 €').length).toBeGreaterThan(0)
 })

@@ -1,7 +1,7 @@
 // Der Vergleich der Kosten je Kostenart mit dem Vorjahr (#1145): eine Rechnung für „Überblick & Vorjahr“ der Kosten und den Bericht
 // „Kosten im Überblick und zum Vorjahr“.
 
-import { periodLabel, periodMismatch, periodMonths } from '../../shared/period.ts'
+import { periodLabel, periodMismatch, periodMonths, type PeriodMismatch } from '../../shared/period.ts'
 import type { BillingPeriod } from './types'
 
 // Ab dieser Abweichung zum Vorjahr gilt eine Kostenart als auffällig.
@@ -31,6 +31,10 @@ export function mismatchText(previous: BillingPeriod, current: BillingPeriod): s
   return kind === null ? null : kind === 'length' ? `die Zeiträume verschieden lang sind: ${monthsText(previous)}, ${monthsText(current)}`
     : `die Zeiträume nicht im selben Monat beginnen: ${periodLabel(previous)} und ${periodLabel(current)}`
 }
+// Dieselbe Aussage, wo die Zeiträume schon danebenstehen (Seite Kosten, Cockpit)
+export const mismatchReason = (kind: PeriodMismatch): string => (kind === 'length' ? 'verschieden lang sind' : 'nicht im selben Monat beginnen')
+// Beträge ohne Veränderung und ohne Auffälligkeit: für Zeiträume, die sich nicht vergleichen lassen
+export const withoutChange = (c: CostComparison): CostComparison => ({ ...c, lines: c.lines.map((l) => ({ ...l, change: '', notable: false })) })
 // `keep`: der Filter des Berichts. Ob es im Jahr überhaupt Kosten gibt, entscheidet der ganze Bestand.
 export function compareCosts(current: ReadonlyMap<string, number>, previous: ReadonlyMap<string, number>, keep: (category: string) => boolean = () => true): CostComparison {
   const hasCosts = current.size > 0

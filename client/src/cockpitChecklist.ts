@@ -6,6 +6,7 @@ import type { CostItem, HeatingPlant, HeatingSettlementInfo, Meter, PeriodKey, P
 import type { NavTarget } from './nav'
 import type { JumpTarget } from './focus'
 import type { PeriodView } from './periodForm'
+import { mismatchReason } from './costComparison'
 import { cockpitHeatingRows } from './heatingSettlementView'
 import { heatingRowTarget, itemsOfSettlement } from './costPeriods'
 import { sentAtRefusal } from './sentAtStep'
@@ -122,7 +123,7 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
   const itemsSum = yearItems.reduce((a, c) => a + c.amountCents, 0)
   const invoiceFileCount = new Set(yearItems.filter((c) => c.invoiceFile).map((c) => c.invoiceFile)).size
   const participating = participatingUnits(units)
-  const notable = notableChanges(yearItems, itemsOfSettlement(costItems, at.previous, rules, plants))
+  const notable = notableChanges(yearItems, itemsOfSettlement(costItems, at.previous, rules, plants), at.mismatch === null)
   const daysLeft = daysUntil(settlement.deadline ?? null, nowMs)
   const list: Check[] = []
 
@@ -304,6 +305,8 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
       cta: carry !== undefined ? `Aus ${at.previousLabel} übernehmen` : 'Vergleich ansehen', detail: settlement.closed ? `${parts.join(' ')} Die abgeschlossene Abrechnung bleibt, wie sie ist; ändern lässt sie sich nur mit „Wieder öffnen“.` : parts.join(' '),
       // #762: abgeschlossen nur eine Hilfe, sie macht den Zeitraum nicht unfertig
       ...(notable.list.length === 0 || settlement.closed ? { hint: true as const } : {}) })
+  } else if (at.mismatch !== null) {
+    list.push({ title: 'Plausibilität zum Vorjahr', level: 'leer', detail: `Kein Vergleich, weil ${at.previousLabel} und ${label} ${mismatchReason(at.mismatch)}.` })
   } else {
     list.push({ title: 'Plausibilität zum Vorjahr', level: 'gruen', detail: `Keine auffälligen Sprünge gegenüber ${at.previousLabel}.` })
   }
@@ -390,8 +393,9 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
   return list
 }
 
-// Vorjahresvergleich je Kostenart (wie in der Übersicht)
-function notableChanges(items: CostItem[], previous: CostItem[]): { hasPrev: boolean; list: { cat: string; pct: number }[]; missing: string[] } {
+// Vorjahresvergleich je Kostenart (wie in der Übersicht). `comparable` falsch: nur, was fehlt, denn die Beträge verschieden
+// langer Zeiträume weichen immer ab (#1173).
+function notableChanges(items: CostItem[], previous: CostItem[], comparable: boolean): { hasPrev: boolean; list: { cat: string; pct: number }[]; missing: string[] } {
   const sumByCat = (list: CostItem[]) => {
     const m = new Map<string, number>()
     for (const c of list) m.set(c.category, (m.get(c.category) ?? 0) + c.amountCents)
@@ -401,7 +405,7 @@ function notableChanges(items: CostItem[], previous: CostItem[]): { hasPrev: boo
   const prev = sumByCat(previous)
   if (prev.size === 0) return { hasPrev: false, list: [], missing: [] }
   const list: { cat: string; pct: number }[] = []
-  for (const [cat, k] of cur) {
+  if (comparable) for (const [cat, k] of cur) {
     const p = prev.get(cat) ?? 0
     if (p === 0 || k === 0) continue
     const pct = ((k - p) / p) * 100

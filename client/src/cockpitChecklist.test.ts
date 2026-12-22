@@ -1,10 +1,10 @@
 // Die Bereitschafts-Checkliste des Cockpits (cockpitChecklist.ts), ohne DOM.
 import { assert, expect, test } from 'vitest'
-import type { Notice, Property, Settings, Settlement, Statement, Tenancy, TenancyVatStep, Unit } from './types'
+import type { CostItem, Notice, PeriodKey, Property, Settings, Settlement, Statement, Tenancy, TenancyVatStep, Unit } from './types'
 import { cockpitChecklist } from './cockpitChecklist'
 import { periodView } from './periodForm'
 import { STAFFEL_CONVERT_CHECK } from './vatConvert'
-import { rulesOf, settlementDeadline, settlementPeriod } from '../../shared/period.ts'
+import { periodKey, rulesOf, settlementDeadline, settlementPeriod, type PeriodContext } from '../../shared/period.ts'
 
 const TODAY = '2026-11-21'
 const property: Property = { id: 'haus', name: 'Lindenweg 12', kind: 'mfh', address: 'Lindenweg 12, 12345 Musterstadt', landlordName: null, iban: null, paymentDeadlineDays: null }
@@ -15,8 +15,8 @@ const shop: Tenancy = {
   prepayments: [{ from: '2020-01', monthlyCents: 20000 }], prepaymentOverrides: {}, baseRents: [], vat: [step],
 }
 
-function checklist(notices: Notice[], tenancies: Tenancy[] = [shop], closed = false) {
-  const view = periodView(rulesOf(property), { anchor: null, calendarYear: null }, TODAY)
+function checklist(notices: Notice[], tenancies: Tenancy[] = [shop], closed = false, costs?: { changes: PeriodKey[]; year: number; items: (at: PeriodContext) => CostItem[] }) {
+  const view = periodView(costs ? { startMonth: 1, changes: costs.changes } : rulesOf(property), { anchor: null, calendarYear: costs?.year ?? null }, TODAY)
   const statement: Statement = {
     tenancyId: 't1', unitId: 'u1', tenantName: shop.tenantName, unitName: 'Laden', persons: 1, days: 365, personDays: 365,
     periodStart: view.period.from, periodEnd: view.period.to, rows: [], totalShareCents: 0, total35aCents: 0, prepaymentCents: 0,
@@ -28,7 +28,7 @@ function checklist(notices: Notice[], tenancies: Tenancy[] = [shop], closed = fa
   }
   return cockpitChecklist({
     settings: { landlordName: 'Erika Beispiel', landlordAddress: '', iban: '', paymentDeadlineDays: 30 } as Settings, property, view, settlement,
-    units: [unit], tenancies, costItems: [], meters: [], consumption: [], heatingList: [], plants: [], uploadFiles: null, bookedFiles: new Map(),
+    units: [unit], tenancies, costItems: costs?.items(view.at) ?? [], meters: [], consumption: [], heatingList: [], plants: [], uploadFiles: null, bookedFiles: new Map(),
     steps: null, claims: null, today: TODAY, nowMs: Date.parse(`${TODAY}T10:00:00Z`),
   })
 }
@@ -76,4 +76,22 @@ test('K3: Zeile zum Umstieg zählt offen zum Fortschritt, abgeschlossen nur als 
   expect(open.changesNumbers).toBe(true)
   const closed = checklist([convert], [shop], true).find((c) => c.title === STAFFEL_CONVERT_CHECK) ?? assert.fail('Zeile fehlt')
   expect(closed.hint).toBe(true)
+})
+
+// #1173: Ein kurzer Zeitraum neben einem Jahr ergibt „-50 %“, ohne dass sich etwas geändert hat
+test('Plausibilität zum Vorjahr: Zeiträume, die nicht zusammenpassen, vergleicht das Cockpit nicht', () => {
+  const cost = (category: string, period: PeriodKey, amountCents: number): CostItem => ({ id: `${category}-${period}`, propertyId: 'haus', period, category, description: category, amountCents, key: 'area' })
+  const row = (changes: PeriodKey[], missing = false) => {
+    const list = checklist([], [shop], false, { changes, year: 2025, items: (at) => [cost('Grundsteuer', at.previous, 100000), cost('Grundsteuer', at.key, 50000), ...(missing ? [cost('Hausmeister', at.previous, 30000)] : [])] })
+    return list.find((c) => c.title === 'Plausibilität zum Vorjahr') ?? assert.fail('Zeile fehlt')
+  }
+  expect(row([])).toMatchObject({ level: 'gelb', detail: expect.stringContaining('Grundsteuer (-50 %)') })
+  const short = row([periodKey('2025-07')])
+  expect(short.level).toBe('leer')
+  expect(short.detail).toContain('verschieden lang')
+  // Die Frage nach einer fehlenden Rechnung bleibt, als Hilfe
+  const lacking = row([periodKey('2025-07')], true)
+  expect(lacking).toMatchObject({ level: 'gelb', hint: true })
+  expect(lacking.detail).toContain('Hausmeister')
+  expect(lacking.detail).not.toContain('%')
 })
