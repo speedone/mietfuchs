@@ -125,7 +125,7 @@ function wordingOf(item: UpcomingDeadline): Wording | null {
     case 'rentConsent':
       if (item.answer) return {
         title: `Klagefrist zur Mieterhöhung endet, ${item.unitName}`,
-        details: [`Eingetragen ist: ${item.answer.status === 'refused' ? 'abgelehnt' : 'teilweise zugestimmt'}. Soweit die Zustimmung fehlt, kann ab dem ${germanDate(item.answer.suitFrom)} und bis zu diesem Tag auf Zustimmung geklagt werden (§ 558b Abs. 2 BGB). Wollen Sie nicht klagen, ist nichts zu tun.`],
+        details: [`Verlangen mit Zugang am ${germanDate(item.receivedOn)}, eingetragen ist: ${item.answer.status === 'refused' ? 'abgelehnt' : 'teilweise zugestimmt'}. Soweit die Zustimmung fehlt, kann ab dem ${germanDate(item.answer.suitFrom)} und bis zu diesem Tag auf Zustimmung geklagt werden (§ 558b Abs. 2 BGB). Wollen Sie nicht klagen, ist nichts zu tun.`],
         personal: [`Mieter: ${item.tenantName}`],
       }
       return {

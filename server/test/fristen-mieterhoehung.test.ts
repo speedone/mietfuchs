@@ -264,6 +264,28 @@ test('Klagefrist (#1178): abgelehnt oder teilweise zugestimmt bleibt bis zu ihre
   }
 })
 
+test('Klagefrist (#1178): nach dem Auszug nur, wenn die Erhöhung vorher gewirkt hätte; ohne Antwort und die übrigen Einträge wie bisher', () => {
+  const at = (end: string, today: string, status: 'refused' | 'partial' | 'sent') => upcomingDeadlines(input({ tenancies: [tenancy({ end })], rentIncreases: [increase({ status, agreedCents: status === 'partial' ? 65000 : null })] }), today).items.map((i) => i.kind)
+  for (const status of ['refused', 'partial'] as const) {
+    assert.deepEqual(at('2027-02-28', '2027-03-15', status), ['rentConsent'], status)
+    assert.deepEqual(at('2027-02-28', '2027-05-01', status), [], status)
+    // Auszug vor der neuen Miete ab Februar: auch vor dem Auszug schon kein Eintrag
+    assert.deepEqual(at('2027-01-31', '2027-03-15', status), [], status)
+    assert.deepEqual(at('2027-01-31', TODAY, status), [], status)
+  }
+  assert.deepEqual(at('2027-02-28', '2027-03-15', 'sent'), [])
+  assert.deepEqual(at('2027-01-31', TODAY, 'sent'), ['rentConsent'])
+})
+
+test('Klagefrist (#1178): verkauft oder übertragen bis zum Übergang, danach nicht mehr; ohne Antwort wie bisher', () => {
+  const count = (archiveReason: 'verkauft' | 'sonstiges', today: string, status: 'refused' | 'sent' = 'refused') =>
+    of(input({ archivedOn: '2027-02-28', archiveReason, rentIncreases: [increase({ status })] }), 'rentConsent', today).length
+  assert.equal(count('verkauft', '2027-02-28'), 1)
+  assert.equal(count('verkauft', '2027-03-01'), 0)
+  assert.equal(count('sonstiges', '2027-03-01'), 1)
+  assert.equal(count('verkauft', '2027-03-01', 'sent'), 1)
+})
+
 test('Klagefrist (#1178): „möglich“ und seine Sperre bleiben, wie sie waren', () => {
   const only = (x: UpcomingRentIncrease) => of(input({ rentIncreases: [x] }), 'rentIncrease').length
   assert.equal(only(increase({ status: 'refused' })), 1)

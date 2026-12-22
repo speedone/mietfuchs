@@ -189,11 +189,11 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
         const partial = status === 'partial'
         const state = partial
           ? `${item.tenantName} hat ${agreedCents === null ? 'nur teilweise' : `nur bis ${fmtEuro(agreedCents)}`} zugestimmt, verlangt waren ${fmtEuro(toCents)} (Zugang am ${received}).`
-          : `${item.tenantName} hat das Verlangen abgelehnt, das am ${received} zugegangen ist.`
-        // BGH, Urteil vom 29.04.2020, VIII ZR 355/18: Rn. 24 (derzeit unbegründet), Rn. 26 (Überlegungsfrist als
-        // Voraussetzung der Begründetheit); zu einer endgültigen Ablehnung vor Fristende sagt es nichts.
+          : `${item.tenantName} hat das Verlangen über ${fmtEuro(toCents)} (Zugang am ${received}) abgelehnt.`
+        // Ob nach einer endgültigen Ablehnung schon früher geklagt werden darf, ist offen; Quelle und Stand im Lexikon
+        // (`consentPeriod`), hier nur der sichere Weg.
         const law = item.stage === 'running'
-          ? `Die Zustimmungsfrist läuft noch bis ${fmtDate(item.consentEndOnWorkday)}. Soweit die Zustimmung dann fehlt, kann danach auf Zustimmung geklagt werden, bis zum ${suitEnd} (§ 558b Abs. 2 BGB). Eine Klage vor dem Ende der Zustimmungsfrist weist das Gericht als derzeit unbegründet ab (BGH, Urteil vom 29.04.2020, VIII ZR 355/18, Rn. 24); ob nach einer endgültigen Ablehnung etwas anderes gilt, ist dort nicht entschieden. Sicher ist, das Ende der Frist abzuwarten.`
+          ? `Die Zustimmungsfrist läuft noch bis ${fmtDate(item.consentEndOnWorkday)}. Sicher ist, erst danach zu klagen, bis zum ${suitEnd} (§ 558b Abs. 2 BGB).`
           : `Soweit die Zustimmung fehlt, kann auf Zustimmung geklagt werden, bis zum ${suitEnd} (§ 558b Abs. 2 BGB).`
         const close = partial
           ? 'Ziehen Sie das Verlangen dafür nicht zurück: Mietfuchs nähme dann auch die zugestimmte Miete aus der Staffel.'

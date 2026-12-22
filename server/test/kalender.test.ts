@@ -98,6 +98,7 @@ test('Kalenderdatei: Klagefrist nach Ablehnung oder teilweiser Zustimmung (#1178
     const text = field(event, 'DESCRIPTION') ?? ''
     assert.ok(text.includes(word), text)
     assert.ok(text.includes('02.02.2027'), text)
+    assert.ok(text.includes('Zugang am 25.11.2026'), text)
     for (const no of ['Mustermann', '650', '700', '€']) assert.equal(text.includes(no), false, no)
   }
 })

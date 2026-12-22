@@ -2,8 +2,9 @@
 // Hier stehen der Zustand als Texte, Vorgaben, Auswahllisten, das Lesen der Beträge und Monate und die Hinweise, die nichts
 // sperren. Geprüft wird mit derselben Funktion wie auf dem Server (shared/rentIncreaseLetter.ts); ihre Sätze stehen am Feld,
 // dessen Schlüssel der Pfad im Rumpf ist („survey.name“, „comparables.1.address“).
-import type { RentComparableCandidate, RentComparableUse, RentIncrease, RentIncreaseBasis, RentIncreaseDecision, RentIncreaseKind, RentIncreaseLetterInput, RentIncreasePlan, RentIncreaseStatus, RentJustification, RentQualifiedSurveyAnswer, Tenancy } from './types'
+import type { RentComparableCandidate, RentComparableUse, RentIncrease, RentIncreaseBasis, RentIncreaseConsent, RentIncreaseDecision, RentIncreaseKind, RentIncreaseLetterInput, RentIncreasePlan, RentIncreaseStatus, RentJustification, RentQualifiedSurveyAnswer, Tenancy } from './types'
 import type { Checked, Problem } from './formProblems'
+import { consentMissing, consentStage } from '../../shared/rentConsent.ts'
 import { fmtDate, fmtEuro, parseEuro } from './api'
 import { parseNumberDe } from './numbers'
 import { monthLabel, parseMonthText } from './monthText'
@@ -417,6 +418,20 @@ export function decisionQuestion(x: Pick<RentIncrease, 'kind' | 'toCents' | 'eff
 // abgeschlossene Abrechnungen). Kein freies Bearbeiten eines versendeten Schreibens. Ein zurückgezogenes Verlangen und ein
 // Entwurf haben keinen Schritt davor.
 export const UNDO_INTRO = 'Falsch eingetragen?'
+
+// Die Frist am versandten Verlangen (#1178): ohne Antwort wie bisher die Zustimmungsfrist, nach einer Ablehnung oder teilweisen
+// Zustimmung die Klagefrist, bis sie abgelaufen ist (dieselben Abschnitte wie „Demnächst fällig“).
+export function consentNote(x: Pick<RentIncrease, 'kind' | 'status' | 'receivedOn' | 'toCents' | 'agreedCents'>, c: RentIncreaseConsent | null, today: string): string | null {
+  const missing = consentMissing(x)
+  if (missing === null || c === null) return null
+  const consent = `Zustimmungsfrist bis ${fmtDate(c.consentEndOnWorkday)}`
+  if (missing === 'unanswered') return consent
+  const stage = consentStage(c, today)
+  if (stage === 'lapsed') return `Klagefrist am ${fmtDate(c.suitEnd)} abgelaufen`
+  const suit = `Klage ab ${fmtDate(c.suitFrom)} bis ${fmtDate(c.suitEnd)}`
+  return stage === 'running' ? `${consent}, ${suit}` : suit
+}
+export const FULL_CONSENT_LATER = 'Stimmt der Mieter später ganz zu: erst „Eingetragene Antwort löschen …“, dann „Zugestimmt …“ eintragen.'
 
 export function undoStep(x: Pick<RentIncrease, 'kind' | 'status' | 'fromCents' | 'toCents' | 'agreedCents' | 'effectiveFrom' | 'receivedOn'>): { label: string; question: RentQuestion } | null {
   const month = monthLabel(x.effectiveFrom)

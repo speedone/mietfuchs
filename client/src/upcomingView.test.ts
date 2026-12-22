@@ -166,11 +166,10 @@ test('Klagefrist nach Ablehnung oder teilweiser Zustimmung (#1178): zur Informat
     expect(r?.detail).toMatch(/Ob eine Klage sinnvoll ist, prüft Mietfuchs nicht\. Wollen Sie nicht klagen, ist nichts zu tun/)
   }
   expect(early?.when).toBe('Klage ab 02.02.2027 bis 30.04.2027')
-  expect(early?.detail).toMatch(/^Erika Mustermann hat das Verlangen abgelehnt, das am 10\.11\.2026 zugegangen ist\. Die Zustimmungsfrist läuft noch bis 01\.02\.2027/)
-  expect(early?.detail).toMatch(/VIII ZR 355\/18, Rn\. 24\).*nicht entschieden\. Sicher ist, das Ende der Frist abzuwarten/)
+  expect(early?.detail).toMatch(/^Erika Mustermann hat das Verlangen über 700,00\s€ \(Zugang am 10\.11\.2026\) abgelehnt\. Die Zustimmungsfrist läuft noch bis 01\.02\.2027\. Sicher ist, erst danach zu klagen, bis zum 30\.04\.2027 \(§ 558b Abs\. 2 BGB\)\. Ob/)
   expect(early?.detail).toMatch(/früher, wenn Sie das Verlangen zurückziehen/)
   expect(late?.when).toMatch(/^bis 30\.04\.2027 \(in \d+ Tagen\)$/)
-  expect(late?.detail).not.toMatch(/VIII ZR 355/)
+  for (const r of [early, late]) expect(r?.detail).not.toMatch(/VIII ZR|unbegründet/)
   expect(some?.detail).toMatch(/hat nur bis 650,00\s€ zugestimmt, verlangt waren 700,00\s€/)
   // Zurückziehen nähme die zugestimmte Stufe aus der Staffel
   expect(some?.detail).toMatch(/Ziehen Sie das Verlangen dafür nicht zurück/)
