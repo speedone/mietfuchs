@@ -373,7 +373,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Schreiben zur Freigabe der Kaution; der Knopf steht dort neben „Drucken“
    ([#1017](https://github.com/speedone/mietfuchs/issues/1017)).
    Der Bericht **„Ergebnis je Mieter“** (Seite „Berichte“; an der Karte „Abrechnungen je Mieter“ führt „Ergebnis je Mieter
-   ansehen“ hin, bei mehreren Objekten öffnet „Ergebnis aller Objekte ansehen“ unter „Mehr“ ihn gleich für alle) ist
+   ansehen“ hin, bei mehreren Objekten öffnet „Ergebnis aller Objekte ansehen“ unter „Mehr“ denselben Bericht gleich für alle) ist
    eine Liste, je Mietverhältnis mit Guthaben oder Nachzahlung, bisheriger und neuer Vorauszahlung je Monat laut
    Anschreiben, mit Summen am Ende (je Objekt und insgesamt). Sie zeigt die Zahlen der Abrechnung, bei einer
    abgeschlossenen den eingefrorenen Stand, und nennt je Objekt, ob sie Entwurf, abgeschlossen oder versendet ist. Du

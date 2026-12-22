@@ -135,6 +135,10 @@ Abrechnung die Abweichung je Mieter.
 Version 0.28 behebt Fehler, die eine schon abgegebene Erklärung oder Meldung betreffen können. Prüfen Sie nur, was auf
 Sie zutrifft:
 
+- **Zuerst: Kennt Mietfuchs den Tag des Kaufs oder Verkaufs?** Ohne ihn rechnen Steuer und Müllmeldung wie bisher, und
+  der Fehler bleibt unbemerkt. Beim Kauf tragen Sie den Tag in den Stammdaten am Objekt ein, im Abschnitt „Für die
+  Steuer (Anlage V)“ unter „Eigentumsübergang am“. Ein verkauftes oder übertragenes Objekt archivieren Sie mit dem Tag
+  des Übergangs und dem Grund „verkauft“ oder „übertragen“. Vergleichen Sie erst danach.
 - **Steuerübersicht, verbilligte Vermietung**: Seit Version 0.13 zog Mietfuchs im Jahr eines Kaufs oder Verkaufs zu
   viele Werbungskosten ab, wenn das Mietverhältnis erst ab dem Kauf oder nur bis zum Verkauf erfasst ist. Betroffen
   sind nur Wohnungen, die unter der Hälfte der ortsüblichen Miete vermietet waren. Öffnen Sie die Seite Steuer für
@@ -142,13 +146,12 @@ Sie zutrifft:
   klären Sie mit Ihrem Steuerberater, ob sie zu berichtigen ist.
 - **Müllmeldung**: Seit Version 0.24 zählten Monate vor dem Eigentumsübergang und nach dem Archivieren mit, sobald ein
   Mietverhältnis für sie erfasst war. Haben Sie ein Objekt im Lauf eines gemeldeten Jahres gekauft oder verkauft,
-  vergleichen Sie Ihre Meldung mit dem Bericht „Müllmeldung“ auf der Seite „Berichte“. Er richtet sich nach dem Tag
-  unter „Eigentumsübergang am“ am Objekt und nach dem Tag, an dem Sie es archiviert haben.
+  vergleichen Sie Ihre Meldung mit dem Bericht „Müllmeldung“ auf der Seite „Berichte“.
 - **Mieterhöhung**: Haben Sie seit Version 0.19 eine Ablehnung oder nur eine teilweise Zustimmung eingetragen, fehlte
   danach die Frist für eine Klage auf Zustimmung. Läuft noch eine, steht sie jetzt im Cockpit unter „Demnächst fällig“
   als „Klagefrist zur Mieterhöhung“ mit dem Namen der Wohnung. Wollen Sie nicht klagen, ist nichts zu tun.
-- **Verkaufte oder übertragene Objekte**: Mieten nach dem Übergang stehen im Mietkonto nicht mehr offen. Rückstände von
-  davor bleiben.
+- **Verkaufte oder übertragene Objekte**: Haben Sie ein Objekt als verkauft oder übertragen archiviert, stehen Mieten
+  nach dem Übergang im Mietkonto nicht mehr offen. Rückstände von davor bleiben.
 
 ---
 

@@ -126,7 +126,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   und der Kontoauszug schlägt keine Miete mehr vor. Ein Rückstand von vorher bleibt. In der Abrechnung gelten die
   Vorauszahlungen dieser Monate laut Vertrag als gezahlt; hat ein Mieter weniger gezahlt, passen Sie den Betrag dort an.
   Steuerübersicht und Überschuss je Jahr sagen, dass diese Mieten fehlen: Rechnen Sie sie für die Steuer dazu. Einen
-  Rückstand aus dem anderen Programm legen Sie als Forderung an. Mehr steht im Lexikon unter „Mieteinzug in einem
+  Rückstand aus dem anderen Programm legen Sie als Forderung an; was der Mieter darauf zahlt, zeigt die Steuerübersicht
+  in einer eigenen Zeile und nennt die Zeilen der Anlage V dafür. Mehr steht im Lexikon unter „Mieteinzug in einem
   anderen Programm“ ([#1119](https://github.com/speedone/mietfuchs/issues/1119)).
 - Programmfenster (Windows, macOS): „Als PDF speichern …“ ohne Druckdialog auch für die getrennte Heizkostenabrechnung
   (alle Mieter in einen Ordner, je Mieter eine Datei), das Schreiben zur Mieterhöhung (nach „Gruppe bilden“ alle auf
@@ -164,8 +165,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   zählte wie Leerstand. Jetzt zählt nur die Zeit Ihres Besitzes; Kosten, die Sie erst nach dem Jahr des Verkaufs zahlen,
   folgen der Quote des letzten Jahres im Besitz. Betroffen sind Sie, wenn Sie ein Objekt im Lauf eines Jahres gekauft
   oder verkauft haben, das Mietverhältnis so erfasst ist und die Wohnung unter der Hälfte der ortsüblichen Miete
-  vermietet war: Rechnen Sie das Jahr des Kaufs oder Verkaufs und spätere Jahre mit Kosten auf der Seite Steuer nach,
-  und klären Sie mit Ihrem Steuerberater, ob eine abgegebene Erklärung zu berichtigen ist
+  vermietet war. Mietfuchs rechnet nur richtig, wenn es den Tag kennt: Tragen Sie beim Kauf am Objekt „Eigentumsübergang
+  am“ ein, und archivieren Sie ein verkauftes oder übertragenes Objekt mit dem Tag des Übergangs. Rechnen Sie dann das
+  Jahr des Kaufs oder Verkaufs und spätere Jahre mit Kosten auf der Seite Steuer nach, und klären Sie mit Ihrem Steuerberater, ob eine abgegebene Erklärung zu berichtigen ist
   ([#1167](https://github.com/speedone/mietfuchs/issues/1167)).
 - Mieterhöhung, Klagefrist: Hatte der Mieter abgelehnt oder nur teilweise zugestimmt und Sie das eingetragen, verschwand
   das Verlangen seit Version 0.19.0 aus „Demnächst fällig“ und aus dem Kalender, obwohl die Frist für eine Klage auf
@@ -175,7 +177,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   läuft ([#1178](https://github.com/speedone/mietfuchs/issues/1178)).
 - Müllmeldung: Monate vor dem Eigentumsübergang und nach dem Archivieren zählen nicht mehr; seit Version 0.24.0 standen
   sie als „frei“ oder mit den Bewohnern da. Haben Sie ein Objekt im Lauf eines gemeldeten Jahres gekauft oder verkauft,
-  prüfen Sie die Meldung ([#1144](https://github.com/speedone/mietfuchs/issues/1144)).
+  tragen Sie den Tag wie bei der Steuer ein, falls er fehlt, und prüfen Sie dann die Meldung ([#1144](https://github.com/speedone/mietfuchs/issues/1144)).
 - Archivieren: War ein Objekt als verkauft oder übertragen archiviert, standen die Mieten nach dem Übergang im Mietkonto,
   im Cockpit und in der Zahlungserinnerung weiter als offen, solange das Mietverhältnis lief. Jetzt endet das Mietkonto mit
   dem Übergang; das Fenster „Archivieren …“ nennt den letzten Monat, und einen Auszug tragen Sie dafür nicht mehr ein.

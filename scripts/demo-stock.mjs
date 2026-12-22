@@ -146,7 +146,7 @@ export function invoiceHtml({ vendor, vendorAddress, title, date, recipient, lin
 const RECIPIENT = ['Herrn', 'Klaus Wegener', 'Lindenweg 12', '12345 Musterstadt']
 
 // ---------- Der Beispielbestand ----------
-export async function seed(api, pdf) {
+export async function seed(api, pdf, now = new Date()) {
   await api.put('/api/settings', {
     landlordName: 'Klaus Wegener',
     // Eine gültige IBAN, denn seit #279 lehnt der Server eine ungültige ab. Es ist die veröffentlichte
@@ -211,7 +211,6 @@ export async function seed(api, pdf) {
   await pay(yilmaz, range(1, 12), 128000, { 11: 103000 })
   await pay(klein, range(1, 12), 6000)
   // Das laufende Jahr bis heute, sonst fragt das Mietkonto, ob die Mieten in einem anderen Programm eingehen (#1119)
-  const now = new Date()
   const current = range(1, now.getDate() >= 3 ? now.getMonth() + 1 : now.getMonth())
   for (const [t, cents] of /** @type {[any, number][]} */ ([[becker, 93000], [schneider, 79000], [yilmaz, 128000], [klein, 6000]])) await pay(t, current, cents, {}, YEAR + 1)
 
