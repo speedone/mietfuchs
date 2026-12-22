@@ -98,6 +98,12 @@ describe('Wer schuldet mir gerade wie viel?', () => {
     expect(plain(loosePaymentsText([{ cents: 5000 }, { cents: -2000 }], 'ohne Abrechnung'))).toBe('2 Zahlungen ohne Abrechnung (50,00 € eingegangen, 20,00 € ausgezahlt)')
     expect(loosePaymentsText([], 'x')).toBeNull()
   })
+  test('Blatt eines früheren Jahres sagt, von wann die Beträge sind; Mieter und Wohnung teilen sich eine Spalte', () => {
+    const plan = listPlan(view(rows, ledgerTableSpec(2026, 2027)))
+    expect(plan.notes[0]).toBe('Rückstand zum 31.12.2026; offene Nachzahlungen und Forderungen nach dem heutigen Stand.')
+    expect(plan.columns.map((c) => c.label)).not.toContain('Wohnung')
+    expect(plan.sections[0]?.groups[0]?.rows[0]?.cells[0]).toBe('Mieter A\nWohnung A')
+  })
   test('Blatt: die Warnung kurz in der Zeile, die Erläuterung einmal darunter; kein Betrag im Status', () => {
     const plan = listPlan(view(rows, ledgerTableSpec(2026)))
     const labels = plan.columns.map((c) => c.label)

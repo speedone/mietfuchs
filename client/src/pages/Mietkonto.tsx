@@ -484,7 +484,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     yearStatements: yearSettlementClaims, yearClaims: yearOtherClaims,
     plans: (arrearsPlans ?? []).map((p) => ({ tenancyId: p.tenancyId, text: `${arrearsPlanLine(p, { today: ledger.year < Number(localToday().slice(0, 4)) })}.` })),
   }) : []), [ledger, claims, arrearsPlans, yearSettlementClaims, yearOtherClaims])
-  const accountSpec = useMemo(() => ledgerTableSpec(ledger?.year ?? year), [ledger, year])
+  const accountSpec = useMemo(() => ledgerTableSpec(ledger?.year ?? year, Number(localToday().slice(0, 4))), [ledger, year])
   const accounts = useTableView({ id: 'mietkonto', rows: accountRows, spec: accountSpec })
   const formerRows = accounts.rows.filter((r) => r.row === null)
   const claimSpec = useMemo(() => claimTableSpec(localToday()), [])

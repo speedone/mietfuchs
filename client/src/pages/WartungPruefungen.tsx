@@ -227,7 +227,7 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
         )}
         {shownView === 'list' && top.map(dutyCard)}
         {shownView === 'list' && plain && folded.map(({ group: { key }, label }) => (
-          <details key={key} data-duty-fold={key} className="mb-4"
+          <details key={key} data-duty-fold={key} className="mb-4" open={unfolded.has(key)}
             onToggle={(e) => { const { open } = e.currentTarget; setUnfolded((s) => { if (s.has(key) === open) return s; const n = new Set(s); if (open) n.add(key); else n.delete(key); return n }) }}>
             <summary>{label}</summary>
             {cards.filter((c) => c.key === key).map(dutyCard)}

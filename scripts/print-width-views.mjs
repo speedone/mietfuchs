@@ -1005,13 +1005,17 @@ export const PRINT_VIEWS = [
     // #1140: die Liste mit den meisten Spalten: Übertrag, Rückstand, Nachzahlung und Forderung nebeneinander, dazu das lange
     // Wort in Mieter und Wohnung. Eigenes Objekt.
     landscape: true,
-    async setup(api, ids) {
+    async setup(api, ids, stock) {
       const house = await createHouse(api, {
         name: 'Kontoweg 3', address: 'Kontoweg 3, 12345 Musterstadt', flats: [
           { name: `Wohnung ${LONG_WORD}`, areaM2: 70, floor: 'EG', tenant: `Familie ${LONG_WORD}`, start: '2024-01-01', prepay: 20000, rent: 1170000 },
           { name: 'OG', areaM2: 60, floor: 'OG', tenant: 'Familie Becker-Schmidt', start: '2024-01-01', prepay: 15000, rent: 1070000 },
         ],
       })
+      // Eine versandte Abrechnung mit Nachzahlung, sonst fehlt die Spalte „Nachzahlungen offen“
+      await api.post(`/api/costItems${house.q}`, { year: stock.YEAR, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 9900000, key: 'area' })
+      await api.post(`/api/settlement/${stock.YEAR}/close${house.q}`, {})
+      await api.put(`/api/settlement/${stock.YEAR}/close${house.q}`, { sentAt: `${stock.YEAR}-12-31` })
       const tenancies = await api.get(`/api/tenancies${house.q}`)
       for (const [i, t] of tenancies.entries()) {
         await api.post(`/api/payments${house.q}`, { tenancyId: t.id, date: '2024-01-03', amountCents: 1190000, kind: 'rent', note: null })

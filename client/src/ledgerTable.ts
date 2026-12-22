@@ -135,7 +135,7 @@ export function ledgerTableRows(ledger: RentLedger, { claims, yearStatements = [
     ...empty, ...openParts(c.tenancyId), tenancyId: c.tenancyId, tenantName: c.tenantName, unitName: c.unitName,
     arrearsCents: c.openCents, notDemandableCents: c.notDemandableCents || null, settlementCents: settled.get(c.tenancyId)?.settlementYearCents ?? null,
     standing: c.openCents > 0 ? 'arrears' : 'even', status: `${c.openCents > 0 ? 'im Rückstand' : 'über die Abrechnung'}, ausgezogen am ${fmtDate(c.end)}`,
-    notes: sentences([owedNote(c.tenancyId)]), notDemandable: c.notDemandable ?? [],
+    notes: sentences([c.openCents > 0 && arrearsOffsetNote(claims, c.tenancyId, ledger.year, currentYear), owedNote(c.tenancyId)]), notDemandable: c.notDemandable ?? [],
   }))
   const known = new Set([...inYear, ...carried].map((r) => r.tenancyId))
   const former = [...settled.values()].filter((s) => !known.has(s.tenancyId)).map((s): LedgerTableRow => ({
@@ -170,17 +170,22 @@ const notDemandableShort = (r: LedgerTableRow): string[] => r.notDemandable.filt
 const CREDITED_FOOTNOTE = 'Als gezahlt angerechnete Vorauszahlungen lassen sich nicht mehr einzeln verlangen. Ob eine berichtigte Abrechnung den Betrag noch einfordern kann, hängt an der Abrechnungsfrist (§ 556 Abs. 3 Satz 3 BGB); besprechen Sie das im Zweifel mit einer Beratung.'
 const IN_STATEMENT_FOOTNOTE = 'Nicht mehr einzeln einforderbar: Eine nicht gezahlte Vorauszahlung steckt im Saldo der Abrechnung ihres Zeitraums; fordern Sie diesen, nicht die Vorauszahlung.'
 const DEADLINE_FOOTNOTE = 'Nach Ablauf der Abrechnungsfrist lässt sich eine nicht gezahlte Vorauszahlung nicht mehr einzeln verlangen, nur noch über die Abrechnung.'
-const footnotes = (rows: readonly LedgerTableRow[]): string[] => {
+// Ein früheres Jahr: Der Rückstand ist der vom Jahresende, die übrigen offenen Beträge kommen vom heutigen Stand.
+const PAST_YEAR_FOOTNOTE = (year: number): string => `Rückstand zum 31.12.${year}; offene Nachzahlungen und Forderungen nach dem heutigen Stand.`
+const footnotes = (year: number, currentYear: number) => (rows: readonly LedgerTableRow[]): string[] => {
   const has = (reason: NotDemandable['reason']) => rows.some((r) => r.notDemandable.some((n) => n.reason === reason))
-  return [...(has('inStatement') ? [IN_STATEMENT_FOOTNOTE] : []), ...(has('creditedAsPaid') ? [CREDITED_FOOTNOTE] : []), ...(has('deadlinePassed') ? [DEADLINE_FOOTNOTE] : [])]
+  const past = year < currentYear && rows.some((r) => r.statementOpenCents !== null || r.claimsOpenCents !== null)
+  return [...(past ? [PAST_YEAR_FOOTNOTE(year)] : []), ...(has('inStatement') ? [IN_STATEMENT_FOOTNOTE] : []), ...(has('creditedAsPaid') ? [CREDITED_FOOTNOTE] : []), ...(has('deadlinePassed') ? [DEADLINE_FOOTNOTE] : [])]
 }
 
-export const ledgerTableSpec = (year: number): TableSpec<LedgerTableRow> => ({
+export const ledgerTableSpec = (year: number, currentYear: number = year): TableSpec<LedgerTableRow> => ({
   key: (r) => r.tenancyId,
   text: (r) => [r.tenantName, r.unitName, r.status, cents(r.arrearsCents, r.sollCents, r.paidCents, r.closingCents, r.openingCents, r.settlementCents, r.statementOpenCents, r.claimsOpenCents)].join(' '),
   columns: [
-    { id: 'tenant', label: 'Mieter', value: (r) => r.tenantName },
-    { id: 'unit', label: 'Wohnung', value: (r) => r.unitName, then: (r) => r.tenantName },
+    // Auf dem Blatt in einer Spalte, sonst wird es breiter als A4 quer
+    { id: 'tenant', label: 'Mieter', value: (r) => r.tenantName, show: (r) => `${r.tenantName}\n${r.unitName}`, in: ['sort', 'print'] },
+    { id: 'tenantName', label: 'Mieter', value: (r) => r.tenantName, in: ['csv'] },
+    { id: 'unit', label: 'Wohnung', value: (r) => r.unitName, then: (r) => r.tenantName, in: ['sort', 'csv'] },
     { id: 'opening', label: `Übertrag aus ${year - 1}`, value: (r) => r.openingCents, format: 'cents', in: ['print', 'csv'] },
     { id: 'soll', label: `Soll ${year}`, value: (r) => r.sollCents, format: 'cents' },
     { id: 'paid', label: 'gezahlt', value: (r) => r.paidCents, format: 'cents' },
@@ -190,13 +195,14 @@ export const ledgerTableSpec = (year: number): TableSpec<LedgerTableRow> => ({
     { id: 'credit', label: 'vorausbezahlt', value: (r) => (r.standing === 'credit' ? r.closingCents : null), format: 'cents', in: ['csv'] },
     { id: 'statementOpen', label: 'Nachzahlungen offen', value: (r) => r.statementOpenCents, format: 'cents', in: ['print', 'csv'] },
     { id: 'claimsOpen', label: 'Forderungen offen', value: (r) => r.claimsOpenCents, format: 'cents', in: ['print', 'csv'] },
-    { id: 'settlement', label: 'gezahlt aus Abrechnungen', value: (r) => r.settlementCents, format: 'cents', in: ['print', 'csv'] },
+    // Nur in der Datei: Mit ihr wäre das Blatt breiter als A4 quer, und der Browser verkleinerte alles
+    { id: 'settlement', label: 'gezahlt aus Abrechnungen', value: (r) => r.settlementCents, format: 'cents', in: ['csv'] },
     { id: 'status', label: 'Status', value: (r) => r.status, in: ['print', 'csv'] },
     { id: 'hint', label: 'Hinweis', value: (r) => r.notes.join(' ') || null, parts: (r) => [...r.notes, ...notDemandableShort(r)], in: ['print'] },
     { id: 'hintFull', label: 'Hinweis', value: (r) => joined([...r.notes, ...notDemandableNotes(r.notDemandable).map((n) => n.text)]), in: ['csv'] },
   ],
   groupings: [{ id: 'standing', label: 'Status', of: (r) => ({ key: r.standing, ...STANDING[r.standing] }) }],
-  footnotes,
+  footnotes: footnotes(year, currentYear),
   sums: [
     { label: 'Soll', format: 'cents', of: (rows) => sum(rows, (r) => r.sollCents) },
     {

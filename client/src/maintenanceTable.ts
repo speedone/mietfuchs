@@ -188,9 +188,15 @@ export const dutyTableSpec: TableSpec<DutyTableRow> = {
 }
 
 // Auf dem Blatt wie in der Karte: gleiche Prüfungen mit gleichem Termin in einer Zeile („6 Wohnungen“)
+// Verschiedene Hinweise (etwa der Grund einer ausgeschalteten Prüfung) trennen: Sonst stünde der erste für alle.
 export const mergeDuties = (rows: readonly DutyTableRow[]): DutyTableRow[] => {
   const first = rows[0]
-  return first === undefined ? [] : dutyBundles(rows, first.group).map((b) => ({ ...(b.rows[0] as DutyTableRow), where: b.where, when: b.when }))
+  if (first === undefined) return []
+  return dutyBundles(rows, first.group).flatMap((b) => {
+    const byNotes = new Map<string, DutyTableRow[]>()
+    for (const r of b.rows as DutyTableRow[]) byNotes.set(r.sheetNotes.join('\n'), [...(byNotes.get(r.sheetNotes.join('\n')) ?? []), r])
+    return [...byNotes.values()].flatMap((same) => dutyBundles(same, first.group)).map((x) => ({ ...(x.rows[0] as DutyTableRow), where: x.where, when: x.when }))
+  })
 }
 
 // Die Karten der Liste: nur, was zu sehen ist, in der gewählten Reihenfolge; `grouped` (Gruppieren nach) ersetzt die Karten

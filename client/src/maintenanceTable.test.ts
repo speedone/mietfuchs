@@ -145,6 +145,14 @@ describe('Prüfungen', () => {
     expect(plan.sections[2]?.notes[0]).toMatch(/^Für alle Zeilen: Zuständig: .*Verwaltung an\.$/)
     expect(plan.columns.map((c) => c.label)).not.toContain('Hinweis')
   })
+  test('Blatt: Prüfungen mit verschiedenen Hinweisen stehen getrennt, jeder Hinweis bleibt', () => {
+    const [a, b, c] = dutyTableRows(dutyGroups([duty({ id: '1' }), duty({ id: '2', unitName: 'OG' }), duty({ id: '3', unitName: 'DG' })], TODAY)).map((r) => ({ ...r, sheetNotes: r.id === '2' ? ['Grund B'] : [] }))
+    if (!a || !b || !c) throw new Error('Zeilen fehlen')
+    const merged = mergeDuties([a, b, c])
+    expect(merged.map((r) => r.sheetNotes)).toEqual([[], ['Grund B']])
+    expect(merged[0]?.where).toBe('Rauchwarnmelder: 2 Wohnungen')
+    expect(merged[1]?.where).toContain('OG')
+  })
   test('nach Wohnung gruppiert: eine Karte je Wohnung, jede Prüfung einzeln', () => {
     const v = view(rows, dutyTableSpec, { group: 'where' })
     const cards = shownDutyGroups(groups, v.result.rows, (k) => v.result.shown.has(k), groupTable(dutyTableSpec, v.state, v.result))
