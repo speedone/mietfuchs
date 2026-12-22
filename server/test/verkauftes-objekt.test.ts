@@ -154,6 +154,10 @@ test('Hauswart: keine Verrechnung nach dem Übergang, auch nicht in der Steuer; 
   assert.deepEqual(balances(at(marked)), balances(at(plain)))
 })
 
+// Miete, ortsübliche Miete und Tage wie bei einem Auszug am Übergang. Die Umlagen nicht: Sie kommen aus der unveränderten
+// Abrechnung, und die verteilt bei einem Auszug anders (Prüfung in invariant-besitzzeit.test.ts).
+type CheapUnit = NonNullable<ReturnType<typeof taxReportFor>['cheapRent']>['units'][number]
+const quoteParts = (u: CheapUnit) => [u.unitId, u.tenancies.map((t) => [t.tenancyId, t.days, t.baseRentCents, t.directChargesCents, t.comparisonCents, t.missingMonths])]
 const SEEDS = Array.from({ length: Number(process.env.INV_TO ?? 25) }, (_, k) => k + 1)
 test('Invariante: jede Zahlung bleibt, ab dem Übergang ist nichts offen, davor alles wie ohne Archivieren; Abrechnung gleich, Salden schließen an', () => {
   let cases = 0
@@ -219,18 +223,21 @@ test('Invariante: jede Zahlung bleibt, ab dem Übergang ist nichts offen, davor 
       if (seed % 2 !== 0 && early) assert.deepEqual({ ...ty.income.received, relatives: null }, { ...tx.income.received, relatives: null }, `${where}: Zeilen der Einnahmen`)
       assert.ok(ty.income.sollCents <= tx.income.sollCents, `${where}: Soll`)
       const tm = taxReportFor(moved, TAX_STOCK_PROPERTY, year)
-      assert.deepEqual(ty.cheapRent?.units.map((u) => [u.unitId, u.tenancies]), tm.cheapRent?.units.map((u) => [u.unitId, u.tenancies]), `${where}: Quote`)
+      if (ty.cheapRent?.quoteYear === undefined) assert.deepEqual(ty.cheapRent?.units.map(quoteParts), tm.cheapRent?.units.map(quoteParts), `${where}: Quote`)
       // Der entgeltliche Anteil teilt durch die Tage des Besitzes, nicht des Jahres
       const ownDays = Math.min(12, Math.max(0, (Number(from.slice(0, 4)) - year) * 12 + Number(from.slice(5, 7)) - 1))
       const owned = (Date.UTC(year, ownDays, 1) - Date.UTC(year, 0, 1)) / 86400000
-      for (const u of ty.cheapRent?.units ?? []) {
+      if (ty.cheapRent?.quoteYear === undefined) for (const u of ty.cheapRent?.units ?? []) {
         const unpaid = u.tenancies.filter((t) => t.verdict === 'split').reduce((a, t) => a + (1 - Math.max(0, t.entgeltCents / t.comparisonCents)) * t.days / owned, 0)
         assert.ok(Math.abs(u.paidFactor - (1 - Math.min(1, unpaid))) < 1e-9, `${where} ${u.unitId}: entgeltlicher Anteil`)
       }
       // Der private Teil folgt der Abrechnung, die gleich bleibt; bei einem Auszug verschöbe der Leerstand dort Rest-Cents.
       const e = ty.expenses
       assert.deepEqual([e.totalCents, e.privateCents, e.deferredCents], [tx.expenses.totalCents, tx.expenses.privateCents, tx.expenses.deferredCents], `${where}: Werbungskosten wie ohne Archivieren`)
-      assert.equal((e.gratuitousCents ?? 0) !== 0, (tm.expenses.gratuitousCents ?? 0) !== 0, `${where}: gekürzt wie bei Auszug`)
+      // Gekürzt nur mit einer Quote unter der Grenze; in den Jahren vor dem Verkauf genau wie ohne Archivieren. Ein Auszug ist
+      // hier kein Maßstab: Er verteilt die Kosten neu und verschiebt so die Quote.
+      if ((e.gratuitousCents ?? 0) !== 0) assert.ok(ty.cheapRent?.units.some((u) => u.tenancies.some((t) => t.verdict === 'split')), `${where}: gekürzt ohne Quote unter der Grenze`)
+      if (`${year}-12` < from) assert.deepEqual(ty.cheapRent, tx.cheapRent, `${where}: vor dem Verkauf`)
       assert.equal(e.deductibleCents, e.totalCents - e.privateCents - (e.gratuitousCents ?? 0) - (e.deferredCents ?? 0), `${where}: abziehbar`)
       if (ty.cheapRent?.units.some((u) => u.gratuitousCents > 0)) reduced++
     }
@@ -271,7 +278,7 @@ test('Verbilligte Vermietung: die Quote zählt auf beiden Seiten nur die Monate 
     const moved = taxReportFor(cheapStock(null, '2026-06-30', own, base), H, 2026)
     for (const payments of [own, [...own, pay('A', '2026-08-02'), pay('A', '2026-09-02', 150000)]]) {
       const r = taxReportFor(cheapStock(sold('2026-06-30'), null, payments, base), H, 2026)
-      assert.deepEqual(r.cheapRent?.units.map((u) => u.tenancies), moved.cheapRent?.units.map((u) => u.tenancies), `${base}: Quote`)
+      assert.deepEqual(r.cheapRent?.units.map(quoteParts), moved.cheapRent?.units.map(quoteParts), `${base}: Quote`)
     }
     assert.equal(moved.cheapRent?.units[0]?.tenancies[0]?.verdict, base === 80000 ? 'paid' : 'split')
   }
@@ -361,36 +368,4 @@ test('Verbilligte Vermietung, Verkauf im Jahr: gekürzt wird mit der Quote über
   const vacant = cut(sold('2026-06-30'), { start: '2026-04-01' })
   assert.ok(Math.abs(vacant.u.gratuitousCents - 1500000 * vacant.unpaid * 91 / 181) <= 4, String(vacant.u.gratuitousCents))
   assert.ok(JSON.stringify(vacant.items).includes('auch Leerstand'))
-})
-
-test('Invariante: Bei gleichbleibenden Mietern hängt die Kürzung je Position nur an der Quote, nie am Tag des Verkaufs', () => {
-  let seen = 0
-  for (const seed of SEEDS) {
-    const r = makeRng(seed + 5000)
-    const n = 1 + Math.floor(r() * 3)
-    const list = Array.from({ length: n }, (_, i) => tenancy(`T${i}`, { persons: 1 + Math.floor(r() * 3), baseRents: [{ from: '2024-01', monthlyCents: 5000 + Math.floor(r() * 40000) }], prepayments: [] }))
-    const base = stock(null, [pay('T0', '2026-01-02')], list)
-    const units = base.units.map((u, i) => ({ ...u, areaM2: 30 + Math.floor(r() * 60), localRents: i === 0 ? RENTS : [] }))
-    if (r() < 0.5) units.push({ id: 'eigen', propertyId: H, name: 'eigen', areaM2: 70, participates: false, selfUsed: true, selfPersons: 2, localRents: [] })
-    if (r() < 0.5) units.push({ id: 'leer', propertyId: H, name: 'leer', areaM2: 45, participates: true, localRents: [] })
-    const keys = ['area', 'units', 'persons', 'direct'] as const
-    const s: TaxSource = { ...base, units, costItems: Array.from({ length: 4 }, (_, i) => ({ id: `c${i}`, propertyId: H, period: calendarPeriod(2026), category: i % 2 === 0 ? 'Grundsteuer' : 'Nicht umlagefähig', description: `c${i}`, amountCents: 10000 + Math.floor(r() * 300000), key: keys[Math.floor(r() * 4)] ?? 'area', directUnitId: 'uT0' })) }
-    const report = (archive: Archive) => taxReportFor(withArchive(s, H, archive), H, 2026)
-    // Kürzung geteilt durch (1 − Quote): der Anteil der einen Wohnung mit ortsüblicher Miete
-    const shares = (x: ReturnType<typeof report>) => {
-      const t = x.cheapRent?.units[0]?.tenancies[0] ?? assert.fail('keine Quote')
-      return t.verdict !== 'split' ? null : new Map(x.expenses.items.map((i) => [i.costItemId, { share: (i.gratuitousCents ?? 0) / (1 - t.entgeltCents / t.comparisonCents), slack: 8 / (1 - t.entgeltCents / t.comparisonCents) }]))
-    }
-    const plain = shares(report(null))
-    for (const day of ['2026-01-31', '2026-03-31', '2026-06-30', '2026-11-30']) {
-      const sale = shares(report(sold(day)))
-      if (plain === null || sale === null) continue
-      for (const [id, g] of sale) {
-        const p = plain.get(id) ?? assert.fail('Position fehlt')
-        assert.ok(Math.abs(g.share - p.share) <= g.slack + p.slack, `Startwert ${seed}, ${day}, ${id}: ${g.share} statt ${p.share}`)
-        if (g.share > 0) seen++
-      }
-    }
-  }
-  assert.ok(seen > 0)
 })

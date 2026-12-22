@@ -172,6 +172,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   archivierte Objekte stehen damit richtig da. Die Abrechnung des laufenden Zeitraums sagt, dass Vorauszahlungen nach dem
   Übergang in der Regel an den Erwerber gehen und mitzählen. Bei „selbst genutzt“ und „sonstiges“ ändert sich nichts
   ([#1161](https://github.com/speedone/mietfuchs/issues/1161)).
+- Steuer, verbilligte Vermietung: Im Jahr eines Kaufs zog Mietfuchs zu viele Werbungskosten ab, wenn das Mietverhältnis erst
+  ab dem Kauftag erfasst ist, denn die Zeit vor dem Kauf zählte wie Leerstand. Jetzt zählt nur die Zeit Ihres Besitzes,
+  ebenso bei einem Verkauf im Jahr; Kosten, die Sie erst nach dem Jahr des Verkaufs zahlen, folgen der Quote des letzten Jahres im
+  Besitz. Betroffen sind Sie, wenn am Objekt „Eigentumsübergang am“ innerhalb eines Jahres liegt und eine Wohnung damals unter
+  der Hälfte der ortsüblichen Miete vermietet war: Rechnen Sie das Jahr des Kaufs auf der Seite Steuer nach, und klären Sie mit
+  Ihrem Steuerberater, ob eine abgegebene Erklärung zu berichtigen ist
+  ([#1167](https://github.com/speedone/mietfuchs/issues/1167)).
 - Mietkonto: Nach dem Abschluss einer Abrechnung ragten die Monate mit „über die Abrechnung“ am Rechner rechts aus der Karte
   ([#1139](https://github.com/speedone/mietfuchs/issues/1139)).
 - Die Auswahl „Wo“ und die Listen zu Ausstattung und Schäden schrieben „Wohnung Wohnung 5“, wenn die Wohnung schon so heißt

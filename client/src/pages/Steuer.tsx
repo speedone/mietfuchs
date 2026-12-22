@@ -29,7 +29,7 @@ import DisclosureButton from '../components/DisclosureButton'
 import Term from '../components/Term'
 import { NoticeBox, TextNotice } from '../components/Notice'
 import CheapRentCard from '../components/CheapRentCard'
-import { percentText, verdictText } from '../cheapRent'
+import { ownedText, percentText, verdictText } from '../cheapRent'
 import { andList } from '../../../shared/wording.ts'
 import { monthSpanText } from '../../../shared/heatingPeriod.ts'
 import { OPERATING_POWER_KEPT, OPERATING_POWER_REPORTED } from '../../../shared/operatingPower.ts'
@@ -495,12 +495,17 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
             {/* #257: Auch im Druck, denn der Steuerberater braucht Quote und Vergleichsmiete; je Wohnung alle Urteile, auch
                 Prognose, Untergrenze und fehlende Vergleichsmiete (Durchsicht von PR #422, S2). */}
             {(() => {
-              const law = data.cheapRent?.law
-              if (!law) return null
-              return (data.cheapRent?.units ?? []).filter((u) => u.tenancies.length > 0).map((u) => (
+              const cheap = data.cheapRent
+              const law = cheap?.law
+              if (!cheap || !law) return null
+              const owned = ownedText(cheap, year)
+              // Nicht mehr im Besitz und keine Quote davor: Der Hinweis steht dann allein, damit nichts still ungekürzt bleibt.
+              if (cheap.quoteYear === null) return data.expenses.items.length > 0 && owned ? <NoticeBox level="hint" title="Verbilligte Vermietung" action={owned} /> : null
+              return cheap.units.filter((u) => u.tenancies.length > 0).map((u) => (
                 <NoticeBox key={u.unitId} level="hint"
                   title={<>Verbilligte Vermietung: {u.unitName}</>}
                   action={<>
+                    {owned && <span className="block">{owned}</span>}
                     {u.tenancies.map((t) => <span key={t.tenancyId} className="block">{verdictText(t, law)}</span>)}
                     {u.gratuitousCents !== 0 && (
                       <span className="block">

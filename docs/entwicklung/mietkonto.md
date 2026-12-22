@@ -207,9 +207,8 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   - **Tilgung danach**: ohne genannten Monat zuerst der Rückstand (§ 366 Abs. 2 BGB); die Karte nennt den Betrag (`olderCents`)
     und den Weg über „Für Monat“.
   - **Steuer**: Zufluss wie bisher. Eine Zahlung Ende Dezember ohne genannten Monat zählt im Jahr des Eingangs: Die
-    Zehn-Tage-Regel braucht den Januar als Monat, und den kennt das Konto dann nur aus „Für Monat“. Die Quote bei verbilligter
-    Vermietung rechnet auf beiden Seiten nur bis zum Übergang (`endedAtTransfer`); gekürzt wird über die
-    Tage des Besitzes, denn danach ist kein Leerstand (`ownedUntil`, `ownedFactor`). Jahre ganz nach dem Übergang ohne Eingang zählen nicht als Vermietung, und die Vergütung
+    Zehn-Tage-Regel braucht den Januar als Monat, und den kennt das Konto dann nur aus „Für Monat“. Die Kürzung bei
+    verbilligter Vermietung zählt nur die Besitzzeit (steuer.md). Jahre ganz nach dem Übergang ohne Eingang zählen nicht als Vermietung, und die Vergütung
     des Hauswarts wird danach nicht mehr verrechnet.
   - Invariante: verkauftes-objekt.test.ts (Summe der Zahlungen, danach nichts offen, davor wie ohne Archivierung).
 - **Geführt ab** (`recordingStart`/`ledgerStart`/`ledgerTenancy` in rentAllocation.ts, eine Stelle für Mietkonto und

@@ -3423,7 +3423,7 @@ export type CheapRentVerdict = 'split' | 'forecast' | 'paid' | 'lowerBound' | 'i
 export type CheapRentTenancy = {
   tenancyId: string
   tenantName: string
-  days: number // Tage des Mietverhältnisses im Jahr
+  days: number // Tage des Mietverhältnisses im Jahr, bei Kauf oder Verkauf in der Besitzzeit
   baseRentCents: number // vereinbarte Kaltmiete im Jahr (Soll)
   // Umlagen: laut Abrechnung des Kalenderjahres der Anteil des Mieters an den Kosten (`settlement`), sonst das Soll
   // der Vorauszahlungen (`soll`); dazu immer die Pauschale.
@@ -3443,7 +3443,7 @@ export type CheapRentUnit = {
   unitId: string
   unitName: string
   // Der entgeltliche Anteil der Werbungskosten dieser Wohnung im Jahr (1 = ungekürzt): 1 − Σ (1 − Quote) × Tage /
-  // Tage des Jahres, nur über Mietverhältnisse mit `split`.
+  // Tage des Jahres (bzw. der Besitzzeit), nur über Mietverhältnisse mit `split`.
   paidFactor: number
   gratuitousCents: number
   // Positionen, die Mietfuchs der Wohnung nicht zuordnen kann, weil eine Fläche fehlt; sie bleiben ungekürzt.
@@ -3455,6 +3455,10 @@ export type CheapRentReport = {
   // Die Grenzen des Jahres aus dem Rechtsregister; `null`, wenn das Register für das Jahr keine Fassung führt (vor 2012).
   law: { split: number; paid: number; cite: string; text: string } | null
   units: CheapRentUnit[]
+  // Kauf oder Verkauf im Jahr (#1161, #1167): die Zeit des Besitzes, für die Quote und Kürzung gelten; sonst fehlt es.
+  owned?: { from: string; to: string }
+  // Im ganzen Jahr nicht mehr im Besitz (verkauft oder übertragen): das Jahr, aus dem die Quoten stammen; `null`: keines, ungekürzt.
+  quoteYear?: number | null
 }
 
 // Ein Beleg im Belegordner (#170). `mtime` ist die Zeit der Datei und nur noch für ältere Tabs

@@ -88,6 +88,15 @@ export const directChargeLine = (e: PrepaymentEntry): string => `ab ${monthLabel
 export const localRentLine = (e: LocalRentEntry): string =>
   `ab ${monthLabel(e.from)}: ${fmtEuro(e.monthlyCents)} im Monat, ${e.source}, Stand ${fmtDate(e.sourceDate)}`
 
+// Kauf oder Verkauf (#1161, #1167): für welche Zeit Quote und Kürzung gelten; `null` im gewöhnlichen Jahr.
+export function ownedText(r: CheapRentReport, year: number): string | null {
+  if (r.owned) return `Kauf oder Verkauf im Jahr: Quote und Kürzung gelten für die Zeit Ihres Besitzes, ${fmtDate(r.owned.from)} bis ${fmtDate(r.owned.to)}.`
+  if (r.quoteYear === undefined) return null
+  return r.quoteYear === null
+    ? `Das Objekt gehört Ihnen ${year} nicht mehr, und eine Quote aus dem letzten Jahr Ihres Besitzes gibt es nicht. Mietfuchs kürzt die Kosten ${year} deshalb nicht; war die Wohnung verbilligt vermietet, klären Sie die Kürzung mit Ihrem Steuerberater.`
+    : `Das Objekt gehört Ihnen ${year} nicht mehr. Für Kosten, die Sie noch zahlen, gilt die Quote aus ${r.quoteYear}, dem letzten Jahr Ihres Besitzes.`
+}
+
 // Was die Quote eines Mietverhältnisses bedeutet, in einem Satz.
 export function verdictText(t: CheapRentTenancy, law: NonNullable<CheapRentReport['law']>): string {
   const charges = t.chargesSource === 'settlement' ? 'Umlagen laut Abrechnung des Jahres' : 'Umlagen laut vereinbarten Vorauszahlungen'

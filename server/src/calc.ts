@@ -92,7 +92,8 @@ import { ausweisGaps, CO2_FUELS, co2Assessment, co2Required, NO_CO2_FUELS, co2De
 import { coversDate, createLawLog, dayAfter, dayBefore, germanDate, law, LAW_AS_OF, onlyVersion, recordVersionAt, VALUE_CHANGE_LABEL, valueAt, type LawLog, type Period } from '../../shared/law/register.ts'
 import { betrkvGenerationPower, betrkvTvSignal, bgbDeadlineMonths, bgbHeatDeliverySwitch, bgbMaxPeriodMonths } from '../../shared/law/bgb-betrkv.ts'
 import { switchFindings, switchText } from './heatDelivery.ts'
-import { cheapRentOf } from './cheapRent.ts'
+import { cheapRentOf, type LastOwned } from './cheapRent.ts'
+import { isEmptyWindow, ownedShares, ownedWindow, tenancyFactor } from './ownedWindow.ts'
 import { hkvConsumptionShare, hkvConsumptionShareForced, hkvCutInformation, hkvCutNotByConsumption, hkvCutRemoteReading, hkvDegreeDays, hkvEstimateThreshold, hkvExemptions, hkvGenerationPower, hkvInfoDistrict, hkvMonthlyInfo, hkvHeatPumpCapture, hkvRemoteReadingNewDevices, hkvRemoteReadingRetrofit, hkvRenewableExemption, hkvSettlementInfo, type DegreeDayTable } from '../../shared/law/heizkostenv.ts'
 import { plantDevices, remoteReadingVerdict, servedUnitIds } from './remoteReading.ts'
 import { monthlyInfoMonths, openMonths } from './monthlyInfo.ts'
@@ -2309,7 +2310,8 @@ const shiftIsoDay = (iso: string, days: number): string => {
 // (Abs. 2) und die Anteile aus Vorjahren (`carriedRates`). Ohne sie rechnet die Übersicht nur die Verteilungen, die in
 // diesem Jahr beginnen (E-6).
 // `holidaysChecked` nur für Tests (#334): ersetzt `holidaysCheckedOn` bei der Zehn-Tage-Regel mit festem Tag.
-export type TaxReportOptions = { smallRepairCents?: number; claimCents?: number; claimsNotTaxedCents?: number; arrearsClaimCents?: number; arrearsClaimVatCents?: number; asOf?: string; linkable?: readonly SnapshotCostItem[]; foreignQuota?: ForeignHeatQuota; received?: boolean; restYear?: number | null; carriedRates?: readonly CarriedRate[]; holidaysChecked?: (date: string) => boolean; settlementVat?: ReadonlyMap<string, number> }
+// `lastOwned` (#1161): die Quoten des letzten Jahres im Besitz, wenn das Objekt im Jahr keinen Tag mehr dem Vermieter gehört.
+export type TaxReportOptions = { lastOwned?: LastOwned; smallRepairCents?: number; claimCents?: number; claimsNotTaxedCents?: number; arrearsClaimCents?: number; arrearsClaimVatCents?: number; asOf?: string; linkable?: readonly SnapshotCostItem[]; foreignQuota?: ForeignHeatQuota; received?: boolean; restYear?: number | null; carriedRates?: readonly CarriedRate[]; holidaysChecked?: (date: string) => boolean; settlementVat?: ReadonlyMap<string, number> }
 
 // Ein Anteil einer Verteilung aus dem Jahr ihres Abflusses (#262 PR 2, E-6): die Zeile der Position in der Übersicht
 // jenes Jahres (`from`, mit `spread`), die Position selbst (Schlüssel und Einheiten für die Kürzung bei verbilligter
@@ -2625,27 +2627,6 @@ function possibleDepositsOf(t: SnapshotTenancy, own: readonly SnapshotPayment[],
 const nextMonthKey = (month: string): string => {
   const k = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7))
   return `${Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, '0')}`
-}
-
-// #1161: das Mietverhältnis und seine Zeile bis zum Übergang eines verkauften Objekts, für die Quote bei verbilligter
-// Vermietung.
-const endedAtTransfer = (tenancies: readonly SnapshotTenancy[]): SnapshotTenancy[] => tenancies.flatMap((t) => {
-  if (t.rentTransferFrom === undefined) return [t]
-  const last = shiftIsoDay(`${t.rentTransferFrom}-01`, -1)
-  return compareText(t.start, last) > 0 ? [] : [{ ...t, end: t.end === null ? last : minText(t.end, last) }]
-})
-const rowBeforeTransfer = (year: number) => (r: RentLedgerRow): RentLedgerRow => {
-  const from = r.rentTransfer?.from
-  if (from === undefined) return r
-  return r.months.reduce((row, m) => {
-    if (compareText(`${year}-${String(m.month).padStart(2, '0')}`, from) < 0) return row
-    return {
-      ...row, baseRentYearCents: row.baseRentYearCents - m.baseRentCents, prepaymentYearCents: row.prepaymentYearCents - m.prepaymentCents,
-      flatRateYearCents: row.flatRateYearCents - m.flatRateCents,
-      ...(row.heatingPrepaymentYearCents !== undefined ? { heatingPrepaymentYearCents: row.heatingPrepaymentYearCents - (m.heatingPrepaymentCents ?? 0) } : {}),
-      ...(row.parkingRentYearCents !== undefined ? { parkingRentYearCents: row.parkingRentYearCents - (m.parkingRentCents ?? 0) } : {}),
-    }
-  }, r)
 }
 
 export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], options: TaxReportOptions = {}): TaxReport {
@@ -2993,37 +2974,44 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
   // Aufteilung bei Eigennutzung herausgenommen, nie aus dem privaten. Ohne eingetragene ortsübliche Miete gibt es
   // nichts, und keine Zahl ändert sich. Die Umlagen kommen aus der Abrechnung des Kalenderjahres, heute gerechnet; der
   // eingefrorene Stand führt die Mieterzeilen nicht je Mietverhältnis.
-  // #1161 (Durchsicht M1): Endet das Mietkonto mit dem Übergang, zählen Entgelt, Umlagen, ortsübliche Miete und Tage der Quote nur bis
-  // dahin, wie bei einem Auszug am Ende des letzten eigenen Monats. Miete, die danach noch einging, zählt auf keiner Seite:
-  // Entgelt ist die vereinbarte Miete, und für diese Monate hat der bisherige Vermieter keine mehr zu fordern.
-  const transferred = ledger.rows.some((r) => r.rentTransfer !== undefined) && snapshot.units.some((u) => (u.localRents ?? []).length > 0)
-  const transferMonth = snapshot.tenancies.find((t) => t.rentTransferFrom !== undefined)?.rentTransferFrom
-  const cheapSettlement = same === undefined ? undefined : transferred ? computeSettlement({ ...same.part.snapshot, tenancies: endedAtTransfer(same.part.snapshot.tenancies) }) : same.settlement
-  // Der Anteil einer Wohnung an einer Position gilt dagegen für die ganze Besitzzeit: Die Kosten trägt der bisherige
-  // Vermieter ganz, und die Zeit nach dem Übergang ist kein Leerstand. Deshalb gehört dort keine Einheit mehr zur Verteilung,
-  // und ihr Teil wird herausgerechnet (`ownedFactor`).
-  const shareSettlement = same === undefined ? undefined : !transferred || transferMonth === undefined ? same.settlement
-    : computeSettlement({
-      ...same.part.snapshot, tenancies: endedAtTransfer(same.part.snapshot.tenancies),
-      units: same.part.snapshot.units.map((u) => ({ ...u, usageChanges: [...(u.usageChanges ?? []).filter((c) => compareText(c.from.slice(0, 7), transferMonth) < 0), { from: `${transferMonth}-01`, usage: 'ausgenommen' as const }] })),
+  // Bei Kauf oder Verkauf im Jahr zählt nur die Besitzzeit (#1161, #1167, Regeln in ownedWindow.ts), auf Grundlage derselben,
+  // unveränderten Abrechnung.
+  const wholeYear = { from: `${year}-01-01`, to: `${year}-12-31` }
+  const owned = ownedWindow(snapshot.ownership, year)
+  const ownedByItem = new Map<string, Map<string, number>>()
+  const settledShares = (item: SnapshotCostItem, settlement: ComputedSettlement, window: DayRange): Map<string, number> => {
+    const hit = ownedByItem.get(item.id)
+    if (hit) return hit
+    const shares = new Map<string, number>()
+    for (const st of settlement.statements) {
+      if (st.scope === 'heating') continue
+      for (const r of st.rows) if (r.costItemId === item.id) shares.set(st.tenancyId, (shares.get(st.tenancyId) ?? 0) + r.shareCents)
+    }
+    const value = ownedShares({
+      item, year: wholeYear, owned: window, units: snapshot.units, tenancies: snapshot.tenancies, equipment: snapshot.equipment ?? [], meters: snapshot.meters, readings: snapshot.readings, shares,
+      landlord: settlement.landlord.rows.filter((r) => r.costItemId === item.id).flatMap((r) => r.landlordParts ?? []),
     })
-  const ownedUntil = transferred && transferMonth !== undefined && compareText(transferMonth, `${year}-12`) <= 0 ? shiftIsoDay(`${transferMonth}-01`, -1) : undefined
-  // Personentage gibt es nach dem Übergang keine, dort ist nichts herauszurechnen. Fläche, Einheiten und die Gemeinschaft teilen nach Tagen;
-  // bei den übrigen Schlüsseln steht der Teil als „nicht in der Abrechnungseinheit“ beim Vermieter.
-  const ownedFactor = (item: SnapshotCostItem): number => {
-    if (ownedUntil === undefined || item.key === 'persons') return 1
-    if (item.key === 'area' || item.key === 'units' || item.key === 'external') return periodDays(snapshot.period) / Math.max(1, rangeOverlapDays(`${year}-01-01`, ownedUntil, `${year}-01-01`, `${year}-12-31`))
-    const outside = (x: ComputedSettlement | undefined): number => (x?.landlord.rows ?? []).filter((r) => r.costItemId === item.id).flatMap((r) => r.landlordParts ?? []).reduce((a, p) => (p.reason === 'outsideUnit' ? a + p.cents : a), 0)
-    const kept = item.amountCents - (outside(shareSettlement) - outside(same?.settlement))
-    return kept === 0 ? 1 : item.amountCents / kept
+    ownedByItem.set(item.id, value)
+    return value
+  }
+  // Die Umlagen eines Mieters, die auf die Besitzzeit entfallen: je Zeile nach den Tagen seines Mietverhältnisses.
+  const ownedCharges = (st: Statement, window: DayRange): number => {
+    const t = tenancyById.get(st.tenancyId)
+    if (!t) return 0
+    const whole = tenancyFactor(t, {}, wholeYear, window)
+    return Math.round(recurringShareCents(st) * whole + st.rows.reduce((a, r) => {
+      const item = r.kind === 'co2Refund' ? undefined : same?.part.items.find((c) => c.id === r.costItemId)
+      return item ? a + r.shareCents * (tenancyFactor(t, item, wholeYear, window) - whole) : a
+    }, 0))
   }
   const cheap = cheapRentOf({
     year,
-    ...(ownedUntil !== undefined ? { ownedUntil } : {}),
+    ...(owned ? { owned } : {}),
+    ...(options.lastOwned ? { lastOwned: options.lastOwned } : {}),
     units: snapshot.units,
-    tenancies: transferred ? endedAtTransfer(snapshot.tenancies) : snapshot.tenancies,
-    ledgerRows: transferred ? ledger.rows.filter((r) => r.rentTransfer?.whole !== true).map(rowBeforeTransfer(year)) : ledger.rows,
-    statements: cheapSettlement === undefined ? null : cheapSettlement.statements,
+    tenancies: snapshot.tenancies,
+    ledgerRows: ledger.rows,
+    statements: same === undefined ? null : same.settlement.statements,
     // Betriebsstrom (Integrationsdurchsicht 0.13.0, M1): Heizpositionen `included` und Abzüge, die in der Ausgleichszeile
     // C stecken, sind keine eigene Zahlung und zählen nicht. Ein Abzug, der als dem Messdienst gemeldet gilt
     // (`balance.reported`, dieselbe Regel `deductionReported` wie die Steuer), steht dagegen als eigene negative Position
@@ -3048,10 +3036,11 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
       const item = same.part.items.find((c) => c.id === costItemId)
       const t = tenancyById.get(tenancyId)
       if (!item || !t || isNotAllocable(item.category) || modelFor(t, item) !== 'settlement') return null
-      const st = shareSettlement?.statements.find((x) => x.tenancyId === tenancyId && x.scope !== 'heating')
-      return st ? st.rows.filter((r) => r.costItemId === costItemId).reduce((a, r) => a + r.shareCents, 0) * ownedFactor(item) : null
+      const st = same.settlement.statements.find((x) => x.tenancyId === tenancyId && x.scope !== 'heating')
+      if (st && owned) return settledShares(item, same.settlement, owned).get(tenancyId) ?? 0
+      return st ? st.rows.filter((r) => r.costItemId === costItemId).reduce((a, r) => a + r.shareCents, 0) : null
     },
-    chargesOf: recurringShareCents,
+    chargesOf: (st) => (owned ? ownedCharges(st, owned) : recurringShareCents(st)),
   })
   for (const [id, cut] of cheap?.cuts ?? []) {
     const entry = split.items.get(id)
@@ -3619,11 +3608,27 @@ export function taxReportFor(source: Parameters<typeof snapshotFor>[0], property
     const months = calendar.tenancies.find((x) => x.id === p.tenancyId)?.vatMonths ?? []
     return a + months.reduce((most, m) => (m.taxable && compareText(m.month, p.month) <= 0 ? Math.max(most, Math.round((p.cents * m.share * m.rate) / (100 + m.rate))) : most), 0)
   }, 0)
+  const lastOwned = lastOwnedOf(source, propertyId, calendar)
   return taxReport(calendar, parts, {
+    ...(lastOwned ? { lastOwned } : {}),
     ...(smallRepairCents !== 0 ? { smallRepairCents } : {}), ...(claimCents !== 0 ? { claimCents } : {}), ...(claimsNotTaxedCents !== 0 ? { claimsNotTaxedCents } : {}),
     ...(arrearsClaimCents !== 0 ? { arrearsClaimCents, arrearsClaimVatCents } : {}),
     linkable: all, foreignQuota: foreignHeatQuota(source, propertyId, year, all), restYear, ...(carriedRatesOf.length > 0 ? { carriedRates: carriedRatesOf } : {}), ...rest,
   })
+}
+
+// #1161: Kosten, die erst nach dem Jahr des Verkaufs abfließen (auch bei einem Verkauf am 01.01.), gehören zur Vermietung
+// davor. Gekürzt werden sie mit der Quote des letzten Jahres im Besitz: Im Jahr der Zahlung gibt es keine eigene, und
+// ungekürzt wäre mehr abgezogen als bei Zahlung vor dem Verkauf (Auslegung). Keine Rekursion: Jenes Jahr hat Tage im Besitz,
+// und liegt der Kauf nach dem Verkauf (Erfassungsfehler), ist es kein früheres.
+function lastOwnedOf(source: Parameters<typeof snapshotFor>[0], propertyId: string, calendar: Snapshot): LastOwned | null {
+  const window = ownedWindow(calendar.ownership, calendar.year)
+  if (!window || !isEmptyWindow(window) || !calendar.units.some((u) => (u.localRents ?? []).length > 0)) return null
+  const year = Number(window.to.slice(0, 4))
+  const before = ownedWindow(calendar.ownership, year)
+  if (year >= calendar.year || (before && isEmptyWindow(before))) return null
+  const cheap = taxReportFor(source, propertyId, year, undefined, { carried: false, received: false }).cheapRent
+  return cheap?.law ? { year, units: cheap.units } : null
 }
 
 // Die Anteile aus Vorjahren, die in diesem Jahr abgezogen werden (§ 82b EStDV, #262 PR 2, E-6). Gesucht wird unter den

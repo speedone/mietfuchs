@@ -597,6 +597,9 @@ export type Snapshot = {
   // Was die Berechnung vom Objekt wissen muss (#121). Fehlt es, etwa beim Umstieg aus einer
   // db.json, rechnet sie wie ohne die Angabe.
   property?: SnapshotProperty | null
+  // #1161, #1167: die Besitzzeit des Objekts, nur für die Kürzung bei verbilligter Vermietung (ownedWindow.ts): der Tag des
+  // Eigentumsübergangs auf den Vermieter und der Monat, ab dem die Mieten dem Erwerber gebühren. Nur `snapshotFor` setzt sie.
+  ownership?: { from?: string; transferMonth?: string }
   // #1119: übernommene Mietrückstände (`arrears`), die noch zählen: der offene Rest und, was darauf gezahlt ist (nur > 0);
   // nur, wenn ein anderes Programm die Mieten führt.
   arrearsClaims?: readonly { tenancyId: string; amountCents: number; paidCents?: number }[]
@@ -753,7 +756,7 @@ function fuelSnapshotOf(
 // ist er unbekannt.
 // `state` (#334): das Land des Objekts, für den Fälligkeitstag der Miete und den Rückstand im Mietkonto; fehlt es, rechnet
 // das Mietkonto mit dem spätesten Tag aller Länder.
-export type SnapshotProperty = Pick<Property, 'kind' | 'cableBuiltBeforeDec2021'> & Partial<Pick<Property, 'tightMarket' | 'tightMarketFrom' | 'tightMarketTo' | 'state' | 'ownVatEntity' | 'vatStatus' | 'combineSameCategory' | 'rentElsewhereFrom' | 'archivedOn' | 'archiveReason'>>
+export type SnapshotProperty = Pick<Property, 'kind' | 'cableBuiltBeforeDec2021'> & Partial<Pick<Property, 'tightMarket' | 'tightMarketFrom' | 'tightMarketTo' | 'state' | 'ownVatEntity' | 'vatStatus' | 'combineSameCategory' | 'rentElsewhereFrom' | 'archivedOn' | 'archiveReason' | 'ownershipTransferOn'>>
 
 // Die Sammlungen, aus denen ein Schnappschuss entsteht, ohne die Frage, woher sie kommen. Die
 // JSON-Datei füllt sie über `snapshotFromDb` unten, die Datenbank über `snapshotFromStock` in
@@ -866,6 +869,13 @@ function withRentElsewhere<T extends SnapshotTenancy>(found: { rentElsewhereFrom
 function withRentTransfer<T extends SnapshotTenancy>(found: Parameters<typeof rentTransferMonth>[0] | undefined, tenancies: T[]): T[] {
   const from = found === undefined ? null : rentTransferMonth(found)
   return from === null ? tenancies : tenancies.map((t) => (t.end !== null && compareText(t.end.slice(0, 7), from) < 0 ? t : { ...t, rentTransferFrom: from }))
+}
+
+// #1161, #1167: Kauf und Verkauf, unabhängig davon, ob Mietverhältnisse laufen. Ohne beides fehlt das Feld.
+function ownershipOf(found: (Parameters<typeof rentTransferMonth>[0] & { ownershipTransferOn?: string | null }) | undefined): Pick<Snapshot, 'ownership'> {
+  const from = found?.ownershipTransferOn ?? undefined
+  const transferMonth = found === undefined ? undefined : rentTransferMonth(found) ?? undefined
+  return from === undefined && transferMonth === undefined ? {} : { ownership: { ...(from ? { from } : {}), ...(transferMonth !== undefined ? { transferMonth } : {}) } }
 }
 
 // #1119: die übernommenen Mietrückstände der eigenen Mietverhältnisse, die nicht vom Mietkonto abgelöst sind.
@@ -1462,6 +1472,7 @@ export function snapshotFor(
     ...snapshotOfPeriod(general, period, previousPeriod(objectRules, period)),
     propertyId,
     property: found ? { kind: found.kind, cableBuiltBeforeDec2021: found.cableBuiltBeforeDec2021 ?? null, tightMarket: found.tightMarket ?? null, tightMarketFrom: found.tightMarketFrom ?? null, tightMarketTo: found.tightMarketTo ?? null, state: found.state ?? null, ...(found.combineSameCategory === true ? { combineSameCategory: true } : {}), ...(found.rentElsewhereFrom !== undefined ? { rentElsewhereFrom: found.rentElsewhereFrom } : {}) } : null,
+    ...ownershipOf(found),
     ...arrearsClaimsOf(source, found, narrowed.payments, narrowed.tenancies),
     // Die Anlagen tragen ihr Objekt wie die Wurzeln in `narrowToProperty`; eingegrenzt wird hier.
     heatingPlants: plants,
