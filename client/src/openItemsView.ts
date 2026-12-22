@@ -19,7 +19,7 @@ import { ownershipNotes, ownershipSummary } from './ownershipNote'
 import type { PrintList } from './printList'
 import { ITEM_AGES, ITEM_KINDS, stateTest, unitTest, type GroupingId, type ItemAge, type ItemKind, type ReportFilter, type UnitFacts } from './reportFilter'
 import { hintText, NO_AMOUNT, printTable, reportTable, type ReportColumn, type ReportTable } from './reportList'
-import { archivedNotes, neverRecordedNote } from './reportNotes'
+import { archivedNotes, neverRecordedNote, unknownArrearsNote } from './reportNotes'
 import { claimView } from './settlementClaimsView'
 import { applyTable, EMPTY_TABLE_STATE, type TableSpec } from './tableView'
 import { claimRowView } from './tenantClaimsView'
@@ -355,7 +355,7 @@ export function openItemsView(parts: readonly OpenItemsPart[], filter: ReportFil
     ...(away.length > 0 ? [elsewhereArrearsNote(several ? [namesText(away)] : [])] : []),
     ...(sold.length > 0 ? [rentTransferNote(several ? [namesText(sold)] : [])] : []),
     ...(never.length > 0 ? [neverRecordedNote(several ? never : [])] : []),
-    ...(unsure.length > 0 ? [`Keine Miete erfasst, ob etwas offen ist, weiß Mietfuchs nicht${several ? `: ${namesText(unsure)}` : ''}.`] : []),
+    ...(unsure.length > 0 ? [unknownArrearsNote(several ? unsure : [])] : []),
     ...(stale !== null ? [`${stale}, in keiner Zahl enthalten.`] : []),
     ...(old ? ['Mietforderungen verjähren drei Jahre nach Ende des Jahres, in dem sie fällig waren (§§ 195, 199 BGB). Mietfuchs prüft das für die Monate im Mietkonto nicht.'] : []),
     ...(several ? ownershipSummary('Mieten', shown.map((x) => ({ name: x.p.name, ownedFrom: x.p.ownedFrom, spans: spans(x.items) })), true) : shown.flatMap((x) => ownershipNotes('Mieten', x.p.ownedFrom, spans(x.items)))),
