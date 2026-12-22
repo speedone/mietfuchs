@@ -3,7 +3,7 @@
 // nichts verrechnet, fehlende Angaben nie als 0,00 €.
 import { expect, test } from 'vitest'
 import { periodKey } from '../../shared/period.ts'
-import { tenancyStanding, tenancyStandingTitle, type TenancyStandingInput } from './tenancyStanding'
+import { tenancyStanding, tenancyStandingTitle, unsentLabels, type TenancyStandingInput } from './tenancyStanding'
 import type { DepositEntry, InstallmentPlanView, RentLedgerRow, RentStatementView, SettlementClaim, TenantClaimView, Tenancy } from './types'
 
 const TODAY = '2026-12-22'
@@ -19,14 +19,16 @@ const ROW: RentLedgerRow = {
   openingBalanceCents: 0, closingBalanceCents: -120000,
 }
 type Account = RentStatementView['statement']['account']
-const view = (o: { row?: RentLedgerRow | null; account?: Account; total?: number; months?: RentStatementView['statement']['months'] } = {}): RentStatementView => {
+const view = (o: { row?: RentLedgerRow | null; account?: Account; total?: number; months?: RentStatementView['statement']['months']; recording?: Partial<RentStatementView['statement']['recording']>; deposit?: number } = {}): RentStatementView => {
   const total = o.total ?? 60000
   const open = total > 0 ? [{ month: '2026-11', dueOn: '2026-11-04', openCents: total }] : []
   return {
     statement: {
       year: 2026, asOf: TODAY, tenancyId: 't1', tenantName: 'Erika Mustermann', unitName: 'EG links', row: o.row === undefined ? ROW : o.row, months: o.months ?? [], open, openTotalCents: total,
       account: o.account === undefined ? { notDemandableCents: 0, deferredCents: 0, closingBalanceCents: -120000 } : o.account,
+      recording: { rentRecorded: true, from: null, rentReceivedCents: 600000, afterAsOf: false, prepaid: [], ...o.recording },
     },
+    depositRentCents: o.deposit ?? 0,
     reminder: { asOf: TODAY, open, totalCents: total },
   }
 }
@@ -81,8 +83,8 @@ test('interne Notizen und der vorgemerkte Einbehalt stehen nicht auf dem Blatt',
   expect(text).not.toContain('77,77')
 })
 
-test('Fußzeile: Mieter, Wohnung und Stichtag', () => {
-  expect(tenancyStanding(input()).footnote).toBe('Erika Mustermann, EG links, Lindenweg 12, 12345 Musterstadt, Stand 22.12.2026')
+test('Fußzeile: was das Blatt ist, Stichtag, Mieter und Wohnung', () => {
+  expect(tenancyStanding(input()).footnote).toBe('Stand des Mietverhältnisses zum 22.12.2026, Erika Mustermann, EG links, Lindenweg 12, 12345 Musterstadt')
 })
 
 test('Mietkonto: Rückstand und offene Monate vom Server, gestundet und nicht mehr einforderbar getrennt', () => {
@@ -98,7 +100,10 @@ test('Mietkonto: Vorausbezahltes, nach dem Auszug zu viel Gezahltes, auch ohne Z
   const account = { notDemandableCents: 0, deferredCents: 0, closingBalanceCents: 60000 }
   expect(section(input({ view: view({ total: 0, account }) }), 'Mietkonto')).toContain('["Vorausbezahlt über den 31.12.2026 hinaus","600,00 €"]')
   const gone = section(input({ tenancy: { ...TENANCY, end: '2025-06-30' }, view: view({ total: 0, row: null, account }) }), 'Mietkonto')
-  expect(gone).toContain('["Mehr gezahlt als vereinbart, bis zum Mietende","600,00 €"]')
+  expect(gone).toContain('["Mehr gezahlt als bis zum Mietende vereinbart","600,00 €"]')
+  // Endet es erst noch, aber in diesem Jahr, gibt es danach nichts vorauszubezahlen
+  expect(section(input({ tenancy: { ...TENANCY, end: '2026-12-31' }, view: view({ total: 0, account }) }), 'Mietkonto')).toContain('["Mehr gezahlt als bis zum Mietende vereinbart","600,00 €"]')
+  expect(section(input({ tenancy: { ...TENANCY, end: '2027-03-31' }, view: view({ total: 0, account }) }), 'Mietkonto')).toContain('Vorausbezahlt über den 31.12.2026 hinaus')
   expect(gone).not.toContain('Miete eingegangen')
 })
 
@@ -130,7 +135,9 @@ test('Ohne geführtes Konto oder ohne hinterlegte Miete steht ein Satz, nie „0
 })
 
 test('Mietkonto ab einem späteren Beginn sagt, dass frühere Monate fehlen', () => {
-  expect(section(input({ view: view({ row: { ...ROW, ledgerStart: '2025-03' } }) }), 'Mietkonto')).toContain('Monate vor März 2025 sind nicht erfasst und fehlen hier.')
+  expect(section(input({ view: view({ recording: { from: '2025-03' } }) }), 'Mietkonto')).toContain('Monate vor März 2025 sind nicht erfasst und fehlen hier.')
+  // auch nach dem Auszug, ohne Zeile im Jahr
+  expect(section(input({ tenancy: { ...TENANCY, end: '2025-06-30' }, view: view({ row: null, recording: { from: '2025-03' } }) }), 'Mietkonto')).toContain('Monate vor März 2025 sind nicht erfasst')
 })
 
 test('Abrechnungen: Ergebnis und offener Rest, ein Guthaben in voller Höhe neben dem Rückstand', () => {
@@ -195,6 +202,9 @@ test('Kaution: Stand laut Buchungen als Sicherheit, nicht als Guthaben; ohne Buc
   expect(stored).toContain('["Vereinbart","-"]')
   expect(stored).toContain('["Stand laut Buchungen","-"]')
   expect(stored).toContain('["Status","erhalten"]')
+  // Nie gepflegt ist nicht „offen“: Das hieße, der Mieter schuldet sie noch
+  const never = section(input(), 'Kaution')
+  expect(never).toContain('["Status","nicht angegeben"]')
   const none = section(input({ tenancy: { ...TENANCY, depositCents: undefined, depositForm: undefined, depositStatus: 'offen' } }), 'Kaution')
   expect(none).toContain('Eine Kaution ist nicht erfasst.')
   expect(none).not.toContain('€')
@@ -218,4 +228,78 @@ test('Schluss: nichts verrechnet, keine Mahnung, kein Anerkenntnis; keine Rechts
 test('Schon erfasste Buchungen nach dem Stichtag werden genannt', () => {
   expect(tenancyStanding(input()).closing.join(' ')).not.toContain('nach dem 22.12.2026')
   expect(tenancyStanding(input({ deposits: [entry({ date: '2027-01-05' })] })).closing.join(' ')).toContain('nach dem 22.12.2026')
+})
+
+const SECURITY = 'kein Guthaben zur Zahlung'
+const SETTLED_APART = 'Über die Kaution wird gesondert abgerechnet.'
+
+test('Kaution: Sicherheit nur im laufenden Mietverhältnis; nach dem Ende gesonderte Abrechnung, solange etwas da ist', () => {
+  const gone = { ...TENANCY, end: '2026-12-21' }
+  const held = section(input({ tenancy: gone, deposits: [entry()] }), 'Kaution')
+  expect(held).toContain(SETTLED_APART)
+  expect(held).not.toContain(SECURITY)
+  // Am letzten Tag läuft das Mietverhältnis noch
+  expect(section(input({ tenancy: { ...TENANCY, end: TODAY }, deposits: [entry()] }), 'Kaution')).toContain(SECURITY)
+  expect(section(input({ tenancy: { ...gone, depositStatus: 'erhalten' } }), 'Kaution')).toContain(SETTLED_APART)
+  // Nichts mehr da, zurückgezahlt oder eine Form ohne Geld: kein Satz
+  const back = entry({ id: 'r', kind: 'refunded', amountCents: 100000 })
+  for (const t of [TENANCY, gone]) {
+    for (const i of [input({ tenancy: t, deposits: [entry(), back] }), input({ tenancy: { ...t, depositStatus: 'zurückgezahlt' } }), input({ tenancy: { ...t, depositForm: 'guarantee' } }), input({ tenancy: { ...t, depositStatus: 'offen' } })]) {
+      const text = section(i, 'Kaution')
+      expect(text).not.toContain(SECURITY)
+      expect(text).not.toContain(SETTLED_APART)
+    }
+  }
+})
+
+test('Abrechnung ohne Versand: „noch nicht versandt“ statt offen; ein Hinweis nennt sie, außer sie ist in Raten vereinbart', () => {
+  const unsent = settlement({ sentAt: null, openCents: 30000, payments: [] })
+  const of = (c: SettlementClaim) => input({ settlements: { claims: [c], unassigned: [], staleDesignations: [] } })
+  const text = section(of(unsent), 'Abrechnungen')
+  expect(text).toContain('Nachzahlung 300,00 €')
+  expect(text).toContain('"noch nicht versandt"]')
+  expect(text).not.toMatch(/offen|zu erstatten/)
+  expect(section(of({ ...unsent, dueCents: -30000, openCents: -30000 }), 'Abrechnungen')).not.toContain('zu erstatten')
+  expect(section(of({ ...unsent, installmentPlanId: 'r1' }), 'Abrechnungen')).toContain('300,00 € offen')
+  expect(unsentLabels(of(unsent))).toEqual(['Abrechnung 2025'])
+  expect(unsentLabels(of(settlement()))).toEqual([])
+  expect(unsentLabels(of({ ...unsent, tenancyId: 't2' }))).toEqual([])
+})
+
+test('Objekt ohne jede Mietzahlung: ein Satz statt eines Rückstands, auch nicht auf dem Umweg über die Abrechnung', () => {
+  const i = input({ view: view({ recording: { rentRecorded: false, rentReceivedCents: 0 } }), settlements: { claims: [settlement({ openCents: -5000, dueCents: -5000, payments: [], rentArrearsOffsetCents: 5000 })], unassigned: [], staleDesignations: [] } })
+  const text = section(i, 'Mietkonto')
+  expect(text).toContain('Für dieses Objekt sind keine Mietzahlungen erfasst.')
+  expect(text).not.toContain('€')
+  expect(section(i, 'Abrechnungen')).not.toContain('Rückstand')
+})
+
+test('Miete aus der Kaution steht als Teil des Gezahlten da; eine Miete nach dem Stichtag zählt für den Hinweis', () => {
+  expect(section(input({ view: view({ deposit: 25000 }) }), 'Mietkonto')).toContain('["Miete eingegangen 2026","6.000,00 €"],["davon aus der Kaution","250,00 €"]')
+  expect(section(input(), 'Mietkonto')).not.toContain('Kaution')
+  expect(tenancyStanding(input({ view: view({ recording: { afterAsOf: true } }) })).closing.join(' ')).toContain('nach dem 22.12.2026')
+})
+
+test('Bestimmte Vorauszahlung bei offenem Vormonat: Beides steht da, der Endsaldo nicht daneben', () => {
+  const prepaid = [{ month: '2027-01', cents: 60000 }, { month: '2027-02', cents: 60000 }]
+  const account = { notDemandableCents: 0, deferredCents: 0, closingBalanceCents: 60000 }
+  const text = section(input({ view: view({ account, recording: { prepaid } }) }), 'Mietkonto')
+  expect(text).toContain('["Rückstand aus fälligen Monaten","600,00 €"]')
+  expect(text).toContain('["Schon gezahlt für Januar bis Februar 2027","1.200,00 €"]')
+  expect(text).not.toContain('Vorausbezahlt')
+  // Mit einer Lücke dazwischen einzeln
+  expect(section(input({ view: view({ account, recording: { prepaid: [prepaid[0]!, { month: '2027-03', cents: 100 }] } }) }), 'Mietkonto')).toContain('["Schon gezahlt für März 2027","1,00 €"]')
+  // Ohne offenen Monat bleibt es beim Vorausbezahlten
+  expect(section(input({ view: view({ total: 0, account, recording: { prepaid } }) }), 'Mietkonto')).not.toContain('Schon gezahlt')
+})
+
+test('Künftiges Mietverhältnis: Beginn und schon Gezahltes statt „keine Mieten erfasst“', () => {
+  const tenancy = { ...TENANCY, start: '2027-02-01' }
+  const paid = section(input({ tenancy, view: view({ row: null, account: null, total: 0, recording: { rentReceivedCents: 60000 } }) }), 'Mietkonto')
+  expect(paid).toContain('["Miete schon eingegangen","600,00 €"]')
+  expect(paid).toContain('Das Mietverhältnis beginnt am 01.02.2027.')
+  expect(paid).not.toContain('keine Mieten')
+  const none = section(input({ tenancy, view: view({ row: null, account: null, total: 0, recording: { rentReceivedCents: 0 } }) }), 'Mietkonto')
+  expect(none).toContain('Das Mietverhältnis beginnt am 01.02.2027.')
+  expect(none).not.toContain('€')
 })

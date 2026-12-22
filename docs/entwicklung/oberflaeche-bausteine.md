@@ -230,8 +230,10 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   und druckt nur, wenn alle da sind; gefiltert wird nach `tenancyId` im Modul. Ohne Anrede, Bitte und Unterschrift (weder
   Mahnung noch Anerkenntnis), ohne Gesamtsumme (keine Aufrechnung, § 388 BGB); ein Guthaben steht in voller Höhe, auch wenn
   die Seite es mit dem Rückstand ausgleicht. Notizen und `depositHoldCents` stehen nie darauf. `RentStatement.account` trägt, was
-  das Konto außer dem Rückstand sagt, auch ohne Zeile im Jahr; `null` heißt kein geführtes Konto. Kopf und Hülle wie die Abrechnung
-  ohne Anschreiben (`StatementHead`, `PrintPages` mit Fußvermerk). Druckbreite: `stand-mieter`, `stand-mieter-briefpapier`.
+  das Konto außer dem Rückstand sagt, auch ohne Zeile im Jahr; `null` heißt kein geführtes Konto. `RentStatement.recording` sagt, was erfasst
+  ist: ohne jede Mietzahlung im Objekt steht ein Satz statt eines Rückstands. Kopf und Hülle wie die Abrechnung
+  ohne Anschreiben (`StatementHead`, `PrintPages` mit Fußvermerk). Druckbreite: `stand-mieter`,
+  `stand-mieter-briefpapier`, `stand-ausgezogen`.
 - **Gespeichert wird über `useSaving`** ([useSaving.ts](../../client/src/useSaving.ts)): `run(save)` lässt einen
   zweiten Aufruf fallen, `busy` sperrt im Drawer alle Wege zum Schließen und Strg+S.
 - **Ein Formular, das einen Datensatz ganz schickt, schickt den Stand mit, den es zeigt** ([staleRecord.ts](../../client/src/staleRecord.ts),

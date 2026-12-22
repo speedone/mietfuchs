@@ -4,7 +4,8 @@
 // Zahlungserinnerung.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import type { RentLedger, RentLedgerRow, Tenancy, Unit } from '../types'
+import { periodKey } from '../../../shared/period.ts'
+import type { RentLedger, RentLedgerRow, SettlementClaim, Tenancy, Unit } from '../types'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
@@ -26,9 +27,15 @@ const LEDGER: RentLedger = {
   totals: { sollYearCents: 960000, paidYearCents: 0, settlementYearCents: 0, openCents: 80000, notDemandableCents: 0 },
 }
 let asked: string[]
+let claims: SettlementClaim[]
+const claim = (tenancyId: string, tenantName: string): SettlementClaim => ({
+  key: tenancyId, designation: `objekt:h|${YEAR - 1}-01`, tenancyId, tenantName, unitName: 'EG', tenancyEnd: null, label: `Abrechnung ${YEAR - 1}`,
+  source: { kind: 'property', propertyId: 'h', period: periodKey(`${YEAR - 1}-01`) }, periodTo: `${YEAR - 1}-12-31`, sentAt: `${YEAR}-01-02`, closedOn: `${YEAR}-01-02`, dueCents: 30000, openCents: 30000, payments: [],
+})
 
 beforeEach(() => {
   asked = []
+  claims = []
   vi.stubGlobal('fetch', async (url: string) => {
     asked.push(url)
     const path = url.split('?')[0] ?? url
@@ -37,7 +44,7 @@ beforeEach(() => {
       '/api/tenancies': TENANCIES,
       '/api/payments': [],
       '/api/units': UNITS,
-      '/api/settlement-claims': { claims: [], unassigned: [], staleDesignations: [] },
+      '/api/settlement-claims': { claims, unassigned: [], staleDesignations: [] },
       '/api/settings': { landlordName: 'Petra Vermieterin', iban: '', paymentDeadlineDays: 30, landlordAddress: '', landlordContact: '' },
     }
     // Die Auskunft des Druckfensters bleibt hier aus (404): Geprüft wird nur, welches Fenster sich öffnet.
@@ -70,4 +77,22 @@ test('Ausgezogener mit offenem Saldo: Der Knopf öffnet die Zahlungserinnerung',
   expect(within(dialog).getByText('Zahlungserinnerung an Altmann')).toBeTruthy()
   expect(within(dialog).getByLabelText('Was drucken?')).toHaveProperty('value', 'reminder')
   expect(asked.some((u) => /^\/api\/rentledger\/\d{4}\/statement\/t0\?/.test(u))).toBe(true)
+})
+
+// #1140, Durchsicht: Wer vor dem Jahr auszog, hat keine Karte; der Stand öffnet sich dort, wo sein Posten steht.
+test('Ausgezogener: Der Stand öffnet sich aus den offenen Salden und aus dem Menü an seinem Abrechnungsposten', async () => {
+  claims = [claim('t0', 'Altmann'), claim('t1', 'Becker')]
+  shell()
+  fireEvent.click(await screen.findByRole('button', { name: /^Stand drucken …, Altmann$/ }))
+  const dialog = await screen.findByRole('dialog')
+  expect(within(dialog).getByText('Stand des Mietverhältnisses: Altmann')).toBeTruthy()
+  expect(within(dialog).getByLabelText('Was drucken?')).toHaveProperty('value', 'standing')
+  cleanup()
+  shell()
+  // Nur er: Wer eine Karte hat, druckt dort
+  const more = await screen.findAllByRole('button', { name: /^Mehr zu / })
+  expect(more.map((b) => b.textContent)).toEqual([`Mehr zu Altmann, Abrechnung ${YEAR - 1}`])
+  fireEvent.click(more[0] ?? expect.fail('kein Menü'))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Stand drucken …' }))
+  expect(within(await screen.findByRole('dialog')).getByLabelText('Was drucken?')).toHaveProperty('value', 'standing')
 })

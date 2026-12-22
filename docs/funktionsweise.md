@@ -435,12 +435,16 @@ Kurzfassung steht im [README](../README.md#funktionen).
    „aus der Kaution“. Gespeichert wird nichts. Die Erinnerung bittet sachlich um Zahlung, mit einem freien Absatz von dir; sie nennt
    keine Folgen (Verzug, Zinsen, Kündigung), denn ob ein Mieter in Verzug ist, prüft Mietfuchs nicht. Mahnstufen und
    einen Versand gibt es nicht.
-   Der dritte Eintrag im selben Fenster ist der **Stand des Mietverhältnisses**: eine Übersicht nur zu diesem Mietverhältnis
+   Der Eintrag „Stand heute“ im selben Fenster druckt den **Stand des Mietverhältnisses**: eine Übersicht nur zu diesem Mietverhältnis
    mit Mietkonto, Ergebnissen der Abrechnungen, offenen Forderungen samt Raten und Kaution, etwa für den Mieter, deine Akte
    oder eine Kanzlei. Er gilt immer für heute, denn Forderungen, Raten und Kaution kennt Mietfuchs nur mit dem heutigen Stand.
-   Die Beträge stehen getrennt und werden nicht miteinander verrechnet, die Kaution steht als Sicherheit da und nicht als Guthaben.
+   Die Beträge stehen getrennt und werden nicht miteinander verrechnet, die Kaution steht als Sicherheit da und nicht als Guthaben;
+   nach dem Mietende sagt das Blatt, dass über sie gesondert abgerechnet wird. Eine Abrechnung, die du noch nicht als versendet
+   markiert hast, steht als „noch nicht versandt“ da und nicht als offen.
    Daten anderer Mieter, deine Notizen und ein vorgemerkter Einbehalt fehlen. Führst du die Mieten in einem anderen Programm,
-   sagt das Blatt es an der Stelle des Mietkontos. Für einen ausgezogenen Mieter wählst du ein Jahr, in dem er noch wohnte.
+   sagt das Blatt es an der Stelle des Mietkontos; hast du im Objekt keine Miete erfasst, nennt es keinen Rückstand. Für einen
+   früher ausgezogenen Mieter findest du „Stand drucken …“ unter „Mehr“ an seinem Eintrag in „Nachzahlungen und Guthaben aus
+   Abrechnungen“ und an „Offene Salden früherer Mietverhältnisse“.
    Eine erfasste Zahlung berichtigst du mit „✎ Bearbeiten“: Datum, Betrag, Notiz, Art und Monat laut Verwendungszweck lassen sich ändern, das Mietverhältnis nicht
    (falsch zugeordnet heißt löschen und neu anlegen). Ist die Zahlung einem Kontoumsatz zugeordnet, gelten Datum und
    Betrag der Bank; sie ändern sich erst, wenn du im Reiter „Kontoauszug“ die Zuordnung mit „Lösen …“ aufhebst. Eine

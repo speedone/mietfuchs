@@ -2024,7 +2024,7 @@ function statementAccountOf(whole: Snapshot, tenancyId: string, options: LedgerO
   // Ohne Zeile ein Konto nur wie in `carriedOnly`: vor dem Jahr beendet und geführt.
   const kept = row !== null || (t.end !== null && compareText(t.end, span.from) < 0 && isTracked(tracked))
   const account = kept ? tenancyAccount(tracked, t, paymentsOfTenancy(snapshot.payments, t.id), span, options, due, paymentsOfTenancy(whole.payments, t.id)) : null
-  return { snapshot, t, span, due, row, account }
+  return { snapshot, t, span, due, row, account, tracked }
 }
 
 // #988, Durchsicht S1: Was von einem Monat am Stichtag tatsächlich noch offen ist, mahnfähig oder gestundet (die
@@ -2043,8 +2043,16 @@ export function rentStatement(snapshot: Snapshot, tenancyId: string, options: Le
   const whole = snapshot
   const base = statementAccountOf(whole, tenancyId, options)
   if (!base) return null
-  const { t, span, due, row, account } = base
+  const { t, span, due, row, account, tracked } = base
   snapshot = base.snapshot
+  const rentRecorded = recordingStart(snapshot.payments, snapshot.year).fromPayment
+  const rentUntilEnd = paymentsOfTenancy(snapshot.payments, t.id).filter((p) => isRentPayment(p) && compareText(p.date, span.to) <= 0)
+  const thisMonth = (options.asOf ?? span.to).slice(0, 7)
+  const prepaid = new Map<string, number>()
+  for (const s of account?.slices ?? []) {
+    if (s.month === null || compareText(s.month, thisMonth) <= 0 || compareText(s.paidOn, span.to) > 0) continue
+    prepaid.set(s.month, (prepaid.get(s.month) ?? 0) + s.cents)
+  }
   const open = account === null ? [] : [...account.arrearsByMonth]
     .filter(([, cents]) => cents > 0)
     .sort(([a], [b]) => compareText(a, b))
@@ -2094,6 +2102,13 @@ export function rentStatement(snapshot: Snapshot, tenancyId: string, options: Le
       notDemandableCents: account.notDemandableCents,
       deferredCents: [...account.deferredByMonth.values()].reduce((a, c) => a + c, 0),
       closingBalanceCents: account.closingBalanceCents,
+    },
+    recording: {
+      rentRecorded,
+      from: account !== null && rentRecorded && tracked.start !== t.start ? tracked.start.slice(0, 7) : null,
+      rentReceivedCents: rentUntilEnd.reduce((a, p) => a + p.amountCents, 0),
+      afterAsOf: options.asOf !== undefined && rentUntilEnd.some((p) => compareText(p.date, options.asOf ?? '') > 0),
+      prepaid: [...prepaid].filter(([, cents]) => cents > 0).sort(([a], [b]) => compareText(a, b)).map(([month, cents]) => ({ month, cents })),
     },
   }
 }

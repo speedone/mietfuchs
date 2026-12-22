@@ -389,6 +389,10 @@
   .rent-standing :is(th, td) { font-size: inherit; }
   .rent-standing .letter-subject { font-size: 11pt; margin: 0 0 4.2mm; }
   .rent-standing .rent-letter-note, .rent-standing .letter-close p { margin: 0 0 2mm; }
+  /* Der Schluss gilt für das ganze Blatt und soll nicht allein auf der letzten Seite stehen: Er bleibt beim letzten
+     Abschnitt, der (kurze Zeilen der Kaution samt Satz) seinerseits zusammenbleibt. */
+  .rent-standing .letter-close { break-before: avoid; page-break-before: avoid; }
+  .rent-standing-section:nth-last-child(2) { break-inside: avoid; page-break-inside: avoid; }
   .rent-standing-lines { break-inside: avoid; page-break-inside: avoid; }
   /* Zwölf Monate und die Summen sollen mit dem Briefkopf möglichst auf eine Seite: flachere Zeilen als am Bildschirm. */
   .rent-letter-table :is(th, td) { padding-block: 0.9mm; }

@@ -13,7 +13,7 @@ import { localToday } from '../periodForm'
 import { withProperty } from '../property'
 import { PAPER_BROWSER_NOTE } from '../rentIncreaseLetterForm'
 import { reminderQrReason, rentReminderLetter, rentStatementLetter } from '../rentLetter'
-import { tenancyStanding, tenancyStandingTitle, type StandingData } from '../tenancyStanding'
+import { unsentLabels, tenancyStanding, tenancyStandingTitle, type StandingData } from '../tenancyStanding'
 import { tenantClaimsOf } from '../tenantClaimsView'
 import { defaultPayBy, formerAddressText, payByProblem, remindable, REMINDER_IBAN_MISSING } from '../settlementReminder'
 import type { EffectiveLandlord, EntranceUnit } from '../../../shared/landlord.ts'
@@ -27,11 +27,11 @@ import { RentLetterBody, RentLetterPrint, type RentLetterView } from './RentLett
 type Kind = 'statement' | 'standing' | 'reminder'
 const kindOptions = (year: number, today: string): { value: Kind; label: string }[] => [
   { value: 'statement', label: `Auszug des Mietkontos ${year}` },
-  { value: 'standing', label: `Stand des Mietverhältnisses, heute (${fmtDate(today)})` },
+  { value: 'standing', label: `Stand heute (${fmtDate(today)})` },
   { value: 'reminder', label: 'Zahlungserinnerung' },
 ]
 
-export default function RentLetterDrawer({ tenancy, year, property, unit = null, units = [], landlord, qrDefault, claims, start = 'statement', onClose }: {
+export default function RentLetterDrawer({ tenancy, year, property, unit = null, units = [], landlord, qrDefault, claims, start = 'statement', onRentElsewhere, onClose }: {
   tenancy: Tenancy
   year: number
   property: Pick<Property, 'id' | 'name' | 'address' | 'rentElsewhereFrom'> | null
@@ -44,8 +44,10 @@ export default function RentLetterDrawer({ tenancy, year, property, unit = null,
   qrDefault: boolean
   // Posten aus Abrechnungen, die das Mietkonto für dieses Jahr zeigt (`claimsForYear`); der Brief nimmt die des Mieters.
   claims: readonly SettlementClaim[]
-  // Vorbelegt: aus der Liste der Ausgezogenen die Erinnerung, sonst der Auszug.
-  start?: 'statement' | 'reminder'
+  // Vorbelegt: aus der Liste der Ausgezogenen die Erinnerung oder der Stand, sonst der Auszug.
+  start?: Kind
+  // Führt zum Häkchen „Mieteinzug“ am Objekt; der Stand nennt den Weg, wenn im Objekt keine Miete erfasst ist.
+  onRentElsewhere?: () => void
   onClose: () => void
 }) {
   const today = localToday()
@@ -88,13 +90,18 @@ export default function RentLetterDrawer({ tenancy, year, property, unit = null,
       get<InstallmentPlanView[]>('/api/installment-plans'), get<DepositEntry[]>('/api/deposit-entries'),
     ]).then(([v, settlements, answer, plans, deposits]) => {
       const claims = tenantClaimsOf(answer)
-      const whole = v.statement.account !== undefined && [settlements.claims, settlements.unassigned, plans, deposits].every((x) => Array.isArray(x))
+      const whole = v.statement.account !== undefined && v.statement.recording !== undefined && [settlements.claims, settlements.unassigned, plans, deposits].every((x) => Array.isArray(x))
       if (claims === null || !whole) throw new Error('Die Antwort des Servers ist unvollständig. Bitte laden Sie die Seite neu.')
       if (alive) setStanding({ view: v, settlements, claims, plans, deposits })
     }).catch((e: unknown) => { if (alive) setStandingError(errorText(e)) })
     return () => { alive = false }
   }, [wanted, today, tenancy.id, propertyId])
 
+  // Verglichen wird, was eingegeben ist: Die Wahl der Art allein ist nichts, das beim Schließen verloren geht.
+  const { kind: _kind, ...entered } = choice
+  // Was auf dem Blatt anders steht, als der Vermieter es auf der Seite sieht, und was er dafür tun kann.
+  const notSent = standing === null ? [] : unsentLabels({ tenancy, ...standing })
+  const noRent = standing !== null && !standing.view.statement.recording.rentRecorded && property?.rentElsewhereFrom === undefined && tenancy.start <= today
   const qrReason = reminderQrReason(landlord)
   const problem = payByProblem(choice.payBy, today)
   const ownClaims = claims.filter((c) => c.tenancyId === tenancy.id)
@@ -130,8 +137,8 @@ export default function RentLetterDrawer({ tenancy, year, property, unit = null,
     setPrinting(letter)
   }
   return (
-    <Drawer open title={start === 'reminder' ? `Zahlungserinnerung an ${tenancy.tenantName}` : `Auszug, Stand oder Erinnerung: ${tenancy.tenantName}`} width={620} cancelLabel="Schließen" hint="Strg+S druckt · Esc schließt"
-      onClose={onClose} onSubmit={print} value={choice} errors={errors}
+    <Drawer open title={start === 'reminder' ? `Zahlungserinnerung an ${tenancy.tenantName}` : start === 'standing' ? `Stand des Mietverhältnisses: ${tenancy.tenantName}` : `Auszug, Stand oder Erinnerung: ${tenancy.tenantName}`} width={620} cancelLabel="Schließen" hint="Strg+S druckt · Esc schließt"
+      onClose={onClose} onSubmit={print} value={entered} errors={errors}
       actions={<>
         <button className="btn" disabled={blocked !== null} aria-describedby={blocked !== null ? 'rent-letter-blocked' : undefined} onClick={print}>Drucken</button>
         {blocked !== null && <span id="rent-letter-blocked" className="muted">{blocked}</span>}
@@ -148,7 +155,17 @@ export default function RentLetterDrawer({ tenancy, year, property, unit = null,
       {choice.kind === 'statement' ? (
         <p className="muted m-0">Ein Brief an diesen Mieter mit Soll, angerechneten Zahlungen und offenem Betrag je Monat, ohne die Daten anderer Mieter. Im laufenden Jahr zeigt er den Stand von heute, ein vergangenes Jahr den Stand zum 31.12. wie das Mietkonto. Nachzahlungen und Guthaben aus Abrechnungen stehen gesondert darunter.</p>
       ) : choice.kind === 'standing' ? (
-        <p className="muted m-0">Eine Übersicht nur zu diesem Mietverhältnis: Mietkonto, Ergebnisse der Abrechnungen, offene Forderungen mit Raten und Kaution, ohne die Daten anderer Mieter. Ihre Notizen und ein vorgemerkter Einbehalt stehen nicht darauf. Beträge werden nicht miteinander verrechnet. Für einen früheren Tag gibt es das Blatt nicht, denn Forderungen, Raten und Kaution kennt Mietfuchs nur mit dem Stand von heute.</p>
+        <>
+        <p className="muted m-0">Eine Übersicht nur zu diesem Mietverhältnis: Mietkonto, Ergebnisse der Abrechnungen, offene Forderungen mit Raten und Kaution, ohne die Daten anderer Mieter. Ihre Notizen und ein vorgemerkter Einbehalt stehen nicht darauf, Bezeichnung und Grund einer Forderung schon. Beträge werden nicht miteinander verrechnet. Für einen früheren Tag gibt es das Blatt nicht, denn Forderungen, Raten und Kaution kennt Mietfuchs nur mit dem Stand von heute.</p>
+        {noRent && (
+          <NoticeBox level="hint" title="In diesem Objekt ist keine Miete erfasst" fix={onRentElsewhere ? { label: 'Am Objekt einstellen', onClick: onRentElsewhere } : null}
+            action="Das Blatt nennt deshalb keinen Rückstand. Erfassen Sie die eingegangenen Mieten im Mietkonto mit „+ Zahlung anlegen“ oder „Monate als bezahlt erfassen …“. Ziehen Sie die Mieten in einem anderen Programm ein, setzen Sie das Häkchen dafür am Objekt unter „Mieteinzug“; dann sagt das Blatt es." />
+        )}
+        {notSent.length > 0 && (
+          <NoticeBox level="hint" title="Abrechnung noch nicht als versendet markiert"
+            action={`${notSent.join(', ')}: Das Blatt nennt das Ergebnis mit „noch nicht versandt“ und nicht als offen. Ist die Abrechnung schon beim Mieter, klicken Sie dort auf „Als versendet markieren“.`} />
+        )}
+        </>
       ) : (
         <>
           {view && view.reminder.totalCents > 0 && (

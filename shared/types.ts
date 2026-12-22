@@ -1307,11 +1307,22 @@ export type RentStatement = {
   // ausgezogen): nicht mehr einzeln einforderbar, laut Ratenvereinbarung gestundet, Endsaldo zum 31.12. (positiv: mehr gezahlt
   // als Soll). `null`: kein geführtes Konto, dann ist auch „kein Rückstand“ keine Auskunft.
   account: { notDemandableCents: number; deferredCents: number; closingBalanceCents: number } | null
+  // #1140, was dasselbe Blatt über die Erfassung sagt, auch ohne geführtes Konto. Gezählt sind wie im Konto Buchungen bis zum
+  // 31.12. des Jahres.
+  recording: {
+    rentRecorded: boolean // eine Mietzahlung im Objekt; ohne sie zählt nur das gezeigte Jahr, und offen ist, was niemand erfasst hat
+    from: string | null // erster geführter Monat, wenn er nach dem Mietbeginn liegt ('JJJJ-MM'); sonst und ohne Konto `null`
+    rentReceivedCents: number // alle Mietzahlungen dieses Mietverhältnisses, auch vor seinem Beginn
+    afterAsOf: boolean // darunter eine mit einem Tag nach dem Stichtag
+    prepaid: { month: string; cents: number }[] // je Monat nach dem des Stichtags, was dafür schon gezahlt ist
+  }
 }
 // Antwort von `GET /api/rentledger/:year/statement/:tenancyId`: der Auszug des Jahres und, für die Zahlungserinnerung,
 // die offenen Monate aus der Ansicht des laufenden Jahres (nur sie zählt jede Zahlung bis heute).
 export type RentStatementView = {
   statement: RentStatement
+  // #1140: der Teil von `row.paidYearCents`, der aus einer Verrechnung der Kaution stammt.
+  depositRentCents: number
   // `arrearsOffset` (Integrationsdurchsicht 0.21 S1): Teil von `totalCents`, der sich mit nachgezahlten Vorauszahlungen aus
   // Abrechnungen ausgleicht (`SettlementClaim.rentArrearsOffsetCents` der Posten des Mieters, `labels` ihre Bezeichnungen);
   // die Erinnerung verrechnet ihn und fordert `remainingCents`. `creditCents`: das ganze offene Guthaben dieser Posten

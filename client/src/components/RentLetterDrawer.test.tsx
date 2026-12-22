@@ -27,7 +27,9 @@ const view = (totalCents = 123456): RentStatementView => ({
     year: YEAR, asOf: localToday(), tenancyId: 't1', tenantName: 'Erika Mustermann', unitName: 'EG links', row: ROW,
     months: [{ month: `${YEAR}-01`, sollCents: 60000, paidCents: 60000, openCents: 0, status: 'paid', dueOn: `${YEAR}-01-05`, payments: [{ date: `${YEAR}-01-03`, cents: 60000, paymentId: 'p1' }], laterPayments: [] }],
     open: [], openTotalCents: totalCents, account: { notDemandableCents: 0, deferredCents: 0, closingBalanceCents: -660000 },
+    recording: { rentRecorded: true, from: null, rentReceivedCents: 60000, afterAsOf: false, prepaid: [] },
   },
+  depositRentCents: 0,
   reminder: { asOf: localToday(), totalCents, open: totalCents > 0 ? [{ month: `${YEAR}-02`, dueOn: `${YEAR}-02-04`, openCents: 60000 }, { month: `${YEAR}-03`, dueOn: `${YEAR}-03-04`, openCents: 63456 }] : [] },
 })
 const TENANCY: Tenancy = { id: 't1', unitId: 'u1', tenantName: 'Erika Mustermann', persons: 1, personHistory: [], start: '2020-01-01', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [] }
@@ -62,7 +64,7 @@ afterEach(() => {
   document.body.classList.remove('print-rent-letter')
 })
 
-const open = (start: 'statement' | 'reminder' = 'reminder', tenancy: Tenancy = TENANCY, over: { landlord?: EffectiveLandlord; claims?: SettlementClaim[] } = {}) =>
+const open = (start: 'statement' | 'standing' | 'reminder' = 'reminder', tenancy: Tenancy = TENANCY, over: { landlord?: EffectiveLandlord; claims?: SettlementClaim[] } = {}) =>
   render(<UIProvider><RentLetterDrawer tenancy={tenancy} year={YEAR} property={PROPERTY} landlord={over.landlord ?? LANDLORD} qrDefault={false} claims={over.claims ?? []} start={start} onClose={() => {}} /></UIProvider>)
 const sheet = () => document.querySelector('.rent-letter-print') ?? expect.fail('kein Blatt im Dokument')
 const ready = async () => {
@@ -241,7 +243,7 @@ test('Stand: druckt ohne Anrede und Gruß, mit Fußzeile auf jeder Seite, eigene
   expect(text).toContain('Rückstand aus fälligen Monaten1.234,56 €')
   expect(text).toContain('200,00 € offen')
   expect(text).not.toMatch(/Fremd|Sehr geehrte|Mit freundlichen/)
-  expect(sheet().querySelector('tfoot')?.textContent).toBe(`Erika Mustermann, EG links, Lindenweg 12, 12345 Musterstadt, Stand ${today}`)
+  expect(sheet().querySelector('tfoot')?.textContent).toBe(`Stand des Mietverhältnisses zum ${today}, Erika Mustermann, EG links, Lindenweg 12, 12345 Musterstadt`)
   await waitFor(() => expect(document.title).toBe(`Stand Mietverhältnis Erika Mustermann ${today}`))
   expect(asked.every((a) => a.startsWith('GET '))).toBe(true)
 })
@@ -253,4 +255,52 @@ test('Stand: Fehlt ein Teil, ist „Drucken“ gesperrt und sagt es; der Auszug 
   expect(within(dialog).getByRole('button', { name: 'Drucken' })).toHaveProperty('disabled', true)
   fireEvent.change(within(dialog).getByLabelText('Was drucken?'), { target: { value: 'statement' } })
   expect(within(dialog).getByRole('button', { name: 'Drucken' })).toHaveProperty('disabled', false)
+})
+
+test('Die Wahl der Art allein fragt beim Schließen nicht nach, ein eingegebener Absatz schon', async () => {
+  let closed = 0
+  const show = () => render(<UIProvider><RentLetterDrawer tenancy={TENANCY} year={YEAR} property={PROPERTY} landlord={LANDLORD} qrDefault={false} claims={[]} onClose={() => { closed++ }} /></UIProvider>)
+  const choose = (dialog: HTMLElement, value: string) => {
+    fireEvent.pointerDown(within(dialog).getByLabelText('Was drucken?'))
+    fireEvent.focusIn(within(dialog).getByLabelText('Was drucken?'))
+    fireEvent.change(within(dialog).getByLabelText('Was drucken?'), { target: { value } })
+  }
+  show()
+  const dialog = await ready()
+  choose(dialog, 'standing')
+  fireEvent.click(within(dialog).getAllByRole('button', { name: 'Schließen' })[1]!)
+  await waitFor(() => expect(closed).toBe(1))
+  cleanup()
+  show()
+  const again = await ready()
+  choose(again, 'reminder')
+  fireEvent.change(within(again).getByLabelText(/Zusätzlicher Absatz/), { target: { value: 'Bitte melden.' } })
+  fireEvent.click(within(again).getAllByRole('button', { name: 'Schließen' })[1]!)
+  expect(await screen.findByText('Änderungen verwerfen?')).toBeTruthy()
+  expect(closed).toBe(1)
+})
+
+test('Stand: Das Fenster öffnet auf Wunsch gleich damit, nennt die nicht versandte Abrechnung und sagt, dass der Grund einer Forderung gedruckt wird', async () => {
+  parts['/api/settlement-claims'] = { claims: [{ ...CLAIM, sentAt: null }], unassigned: [], staleDesignations: [] }
+  open('standing')
+  const dialog = await ready()
+  expect(within(dialog).getByText('Stand des Mietverhältnisses: Erika Mustermann')).toBeTruthy()
+  expect(within(dialog).getByRole('option', { name: `Stand heute (${localToday().split('-').reverse().join('.')})` })).toHaveProperty('selected', true)
+  expect(within(dialog).getByText(/^Abrechnung 2025: Das Blatt nennt das Ergebnis mit „noch nicht versandt“/)).toBeTruthy()
+  expect(within(dialog).getByRole('region', { name: 'Vorschau' }).textContent).toContain('noch nicht versandt')
+  expect(within(dialog).getByText(/Bezeichnung und Grund einer Forderung schon/)).toBeTruthy()
+  expect(within(dialog).queryByText('In diesem Objekt ist keine Miete erfasst')).toBeNull()
+})
+
+test('Stand ohne Mietzahlung im Objekt: Grund und Weg zum Häkchen am Objekt; der Auszug zeigt den Hinweis nicht', async () => {
+  statement = { ...view(), statement: { ...view().statement, recording: { ...view().statement.recording, rentRecorded: false } } }
+  let went = 0
+  render(<UIProvider><RentLetterDrawer tenancy={TENANCY} year={YEAR} property={PROPERTY} landlord={LANDLORD} qrDefault={false} claims={[]} start="standing" onRentElsewhere={() => { went++ }} onClose={() => {}} /></UIProvider>)
+  const dialog = await ready()
+  expect(within(dialog).getByText('In diesem Objekt ist keine Miete erfasst')).toBeTruthy()
+  expect(within(dialog).getByRole('region', { name: 'Vorschau' }).textContent).not.toContain('Rückstand aus fälligen')
+  fireEvent.click(within(dialog).getByRole('button', { name: /Am Objekt einstellen/ }))
+  expect(went).toBe(1)
+  fireEvent.change(within(dialog).getByLabelText('Was drucken?'), { target: { value: 'statement' } })
+  expect(within(dialog).queryByText('In diesem Objekt ist keine Miete erfasst')).toBeNull()
 })

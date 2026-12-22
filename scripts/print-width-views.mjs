@@ -474,6 +474,42 @@ export const PRINT_VIEWS = [
     },
   },
   {
+    name: 'stand-ausgezogen',
+    label: 'Mietkonto, Stand eines ausgezogenen Mieters mit nicht versandter Abrechnung (#1140)',
+    // Vor dem laufenden Jahr ausgezogen und ohne Mietrückstand: keine Karte, der Weg führt über das Menü am Abrechnungsposten.
+    async setup(api, ids, stock) {
+      const now = new Date().getFullYear()
+      const house = await createHouse(api, {
+        name: 'Auszugsweg 6', address: 'Auszugsweg 6, 12345 Musterstadt', flats: [
+          { name: `Wohnung ${LONG_WORD}`, areaM2: 70, floor: 'EG', tenant: `Altmieter ${LONG_WORD}`, start: `${stock.YEAR}-01-01`, prepay: 20000, rent: 1170000 },
+        ],
+      })
+      const tenancy = house.flats[0]?.tenancy
+      await api.put(`/api/tenancies/${tenancy.id}${house.q}`, { end: `${stock.YEAR}-11-30`, depositCents: 351000000, depositForm: 'account' })
+      await api.post(`/api/payments${house.q}`, { tenancyId: tenancy.id, date: `${stock.YEAR}-01-02`, amountCents: 11 * 1190000, kind: 'rent', note: null })
+      await api.post(`/api/deposit-entries${house.q}`, { tenancyId: tenancy.id, date: `${stock.YEAR}-01-02`, kind: 'received', amountCents: 351000000 })
+      await api.post(`/api/tenant-claims${house.q}`, { tenancyId: tenancy.id, kind: 'damage', date: `${now}-01-15`, amountCents: 123456700, reason: `Brandfleck ${LONG_WORD}`, note: 'Interner Vermerk' })
+      await api.post(`/api/costItems${house.q}`, { year: stock.YEAR, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 199000000, key: 'area' })
+      await api.post(`/api/settlement/${stock.YEAR}/close${house.q}`, {})
+      ids.standGone = house.id
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.standGone, 'Auszugsweg 6')
+      await navigate(page, 'Mietkonto')
+      const year = await shown(page.locator('nav.sidebar').getByLabel('Abrechnungsjahr'), 'Umschalter „Abrechnungsjahr“ in der Seitenleiste')
+      await year.selectOption(String(new Date().getFullYear()))
+      const card = await shown(page.locator('section.card', { has: page.locator('h2', { hasText: 'Nachzahlungen und Guthaben aus Abrechnungen' }) }), 'Karte der Abrechnungsposten')
+      await menuAction(page, card.locator('tr', { hasText: 'Altmieter' }), 'Stand drucken', 'Eintrag „Stand drucken …“')
+      const window = await drawer(page, `Stand des Mietverhältnisses: Altmieter ${LONG_WORD}`)
+      await shown(window.getByRole('region', { name: 'Vorschau' }), 'Vorschau des Stands')
+      await clickButton(window, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await untilPrinted(page, 'Stand des Mietverhältnisses')
+      await attached(page.locator('.rent-letter-print .print-pages'), 'Stand des Mietverhältnisses im Dokument')
+      const text = await page.locator('.rent-letter-print').textContent() ?? ''
+      if (!text.includes('noch nicht versandt') || !text.includes('Über die Kaution wird gesondert abgerechnet')) throw new Error('Auf dem Stand des Ausgezogenen fehlt „noch nicht versandt“ oder der Satz zur Kaution')
+    },
+  },
+  {
     name: 'forderung-schreiben',
     label: 'Mietkonto, Schreiben zu Forderungen gegen den Mieter (#1071)',
     // Zwei Forderungen gegen Anna Becker, der Grund der ersten mit dem langen Wort (Text aus einer Eingabe in der

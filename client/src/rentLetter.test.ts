@@ -26,10 +26,10 @@ const statement = (over: Partial<RentStatement> = {}): RentStatement => ({
     { month: '2026-04', sollCents: 60000, paidCents: 0, openCents: 60000, status: 'notDue', dueOn: '2026-04-07', payments: [], laterPayments: [] },
     { month: '2026-05', sollCents: 0, paidCents: 0, openCents: 0, status: 'paid', payments: [], laterPayments: [] },
   ],
-  open: [], openTotalCents: 160000, ...over,
+  open: [], openTotalCents: 160000, recording: { rentRecorded: true, from: null, rentReceivedCents: 0, afterAsOf: false, prepaid: [] }, ...over,
 })
 const VIEW: RentStatementView = {
-  statement: statement(),
+  statement: statement(), depositRentCents: 0,
   reminder: { asOf: '2026-03-20', totalCents: 160000, open: [{ month: '2025-12', dueOn: '2025-12-03', openCents: 60000 }, { month: '2026-01', dueOn: '2026-01-05', openCents: 40000 }, { month: '2026-03', openCents: 60000 }] },
 }
 const base = { tenancy: TENANCY, property: PROPERTY, landlord: LANDLORD, today: '2026-03-20' }
