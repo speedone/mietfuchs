@@ -4,7 +4,7 @@
 // und die Heizkosten fehlten im Jahr ihrer Abrechnung.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import type { CostItem, CostsByUnit, PeriodRules, Settlement } from '../types'
+import type { CostItem, CostsByUnit, PeriodKey, PeriodRules, Settlement } from '../types'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import Uebersicht from './Uebersicht'
@@ -12,7 +12,7 @@ import { calendarYearPeriod, periodKey, settlementPeriod } from '../../../shared
 
 const YEAR = new Date().getFullYear() - 1
 const SLOW = { timeout: 5000 }
-const PLANT = { id: 'hp1', periodStartMonth: 5, periodChanges: [], separateSpans: [{ from: `${YEAR}-05`, until: null }] }
+const PLANT: { id: string; periodStartMonth: number; periodChanges: PeriodKey[]; separateSpans: { from: string; until: null }[] } = { id: 'hp1', periodStartMonth: 5, periodChanges: [], separateSpans: [{ from: `${YEAR}-05`, until: null }] }
 const item = (id: string, period: string, category: string, amountCents: number, heatingPlantId?: string): CostItem =>
   ({ id, propertyId: 'objekt-1', period: periodKey(period), category, description: id, amountCents, key: 'area', ...(heatingPlantId ? { heatingPlantId } : {}) })
 
@@ -120,4 +120,21 @@ test('nach einer Umstellung des Zeitraums keine Veränderung in Prozent und kein
   expect(screen.queryByText(/Auffällige Abweichung zum Vorjahr/)).toBeNull()
   expect(screen.queryByText(/^[+-]\d+ %$/)).toBeNull()
   expect(screen.getAllByText('500,00 €').length).toBeGreaterThan(0)
+})
+
+// #1174: Haus im Kalenderjahr, Heizanlage seit Mai umgestellt: vier Monate Heizung neben zwölf
+test('nach einer Umstellung der Heizperiode steht nur bei der Heizung ein Strich mit Grund', async () => {
+  const before = { ...PLANT }
+  Object.assign(PLANT, { periodStartMonth: 1, periodChanges: [periodKey(`${YEAR}-05`)] })
+  items = [
+    item('g1', `${YEAR - 1}-01`, 'Grundsteuer', 50000), item('g2', `${YEAR}-01`, 'Grundsteuer', 60000),
+    item('h1', `${YEAR - 1}-01`, 'Heizung und Warmwasser', 300000, 'hp1'), item('h2', `${YEAR}-01`, 'Heizung und Warmwasser', 100000, 'hp1'),
+  ]
+  show()
+  const row = (await screen.findByRole('cell', { name: 'Heizung und Warmwasser' }, SLOW)).closest('tr') as HTMLElement
+  expect(within(row).getAllByRole('cell').at(-1)?.textContent).toBe('-')
+  expect(within(screen.getByRole('cell', { name: 'Grundsteuer' }).closest('tr') as HTMLElement).getByText('+20 %')).toBeTruthy()
+  expect(screen.getByText(/Keine Veränderung in Prozent bei „Heizung und Warmwasser“, weil die Heizperioden verschieden lang sind/)).toBeTruthy()
+  expect(screen.queryByText(/Auffällige Abweichung zum Vorjahr/)).toBeNull()
+  Object.assign(PLANT, before)
 })

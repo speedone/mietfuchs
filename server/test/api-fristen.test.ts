@@ -92,10 +92,24 @@ test('Demnächst fällig: Staffelstufe, Mieterhöhung möglich, nach dem Versand
     assert.deepEqual((await rentOnly()).map((i) => i.kind), ['rentStep'])
     const sent = await send(s, 'POST', `/api/rent-increases/${draft.id}/send`, { receivedOn: '2026-11-20', token: draft.token })
     assert.equal(sent.status, 200, await sent.clone().text())
+    const token = ((await sent.clone().json()) as { token: string }).token
     assert.deepEqual((await rentOnly()).find((i) => i.kind === 'rentConsent'), {
       kind: 'rentConsent', id: `rentConsent:${draft.id}`, date: '2027-02-01', tenancyId: free.id, unitName: 'EG', tenantName: 'Erika Mustermann',
       increaseId: draft.id, stage: 'running', receivedOn: '2026-11-20', consentEnd: '2027-01-31', consentEndOnWorkday: '2027-02-01', suitEnd: '2027-04-30',
     })
+
+    // Teilweise zugestimmt (#1178): Die Klagefrist bleibt stehen. Zurückziehen nähme die zugestimmte Stufe mit heraus
+    const partial = await send(s, 'POST', `/api/rent-increases/${draft.id}/status`, { status: 'partial', agreedCents: 52000, decidedOn: '2026-11-20', token })
+    assert.equal(partial.status, 200, await partial.clone().text())
+    const suit = (await rentOnly()).find((i) => i.kind === 'rentConsent')
+    assert.equal(suit?.date, '2027-04-30')
+    assert.equal(suit?.kind === 'rentConsent' ? suit.answer?.agreedCents : null, 52000)
+    const stepsOf = async () => (await s.api<Tenancy[]>('/api/tenancies')).find((t) => t.id === free.id)?.baseRents?.length
+    assert.equal(await stepsOf(), 2)
+    const back = await send(s, 'POST', `/api/rent-increases/${draft.id}/status`, { status: 'withdrawn', decidedOn: '2026-11-20', token: ((await partial.json()) as { token: string }).token })
+    assert.equal(back.status, 200, await back.clone().text())
+    assert.equal(await stepsOf(), 1)
+    assert.equal((await rentOnly()).some((i) => i.kind === 'rentConsent'), false)
 
     // Ein anderes Objekt sieht nichts davon.
     const other = await post<Property>(s, '/api/properties', { name: 'Gartenweg 3' })

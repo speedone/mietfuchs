@@ -7,8 +7,9 @@ import type { NavTarget } from './nav'
 import type { JumpTarget } from './focus'
 import type { PeriodView } from './periodForm'
 import { mismatchReason } from './costComparison'
+import { heatingMismatchText, type HeatingMismatch } from '../../shared/heatingPeriod.ts'
 import { cockpitHeatingRows } from './heatingSettlementView'
-import { heatingRowTarget, itemsOfSettlement } from './costPeriods'
+import { heatingMismatches, heatingRowTarget, itemsOfSettlement } from './costPeriods'
 import { sentAtRefusal } from './sentAtStep'
 import { isNotAllocable, usageOf } from './types'
 import { afterCloseChecks, openClaimsOf, participatingUnits, itemsDetail, landlordCheck, LANDLORD_CHECK, noCostsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep, nothingToSettle, SENT_CHECK, vatOptionUnconfirmed, VAT_UNCONFIRMED_CHECK } from './cockpitChecks'
@@ -123,7 +124,7 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
   const itemsSum = yearItems.reduce((a, c) => a + c.amountCents, 0)
   const invoiceFileCount = new Set(yearItems.filter((c) => c.invoiceFile).map((c) => c.invoiceFile)).size
   const participating = participatingUnits(units)
-  const notable = notableChanges(yearItems, itemsOfSettlement(costItems, at.previous, rules, plants), at.mismatch === null)
+  const notable = notableChanges(yearItems, itemsOfSettlement(costItems, at.previous, rules, plants), at.mismatch === null, heatingMismatches(costItems, at.key, at.previous, rules, plants))
   const daysLeft = daysUntil(settlement.deadline ?? null, nowMs)
   const list: Check[] = []
 
@@ -296,6 +297,7 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
     const parts = [
       ...(notable.missing.length > 0 ? [`In ${at.previousLabel} erfasst, jetzt noch nicht: ${andList(notable.missing)} - fehlt noch eine Rechnung? Fällt eine Kostenart weg, darf sie fehlen.`] : []),
       ...(notable.list.length > 0 ? [`Auffällige Abweichung: ${txt} - Beleg prüfen, Mieter ggf. erklären.`] : []),
+      ...(notable.skipped !== '' ? [notable.skipped] : []),
     ]
     // #1004: in die Liste „Aus {Vorjahr} übernehmen …“ mit dem Fokus auf der ersten fehlenden Kostenart; abgeschlossen
     // nicht, wie der Knopf im Vergleich (Durchsicht, Befund 2), denn ändern lässt sich die Abrechnung nur nach „Wieder öffnen“
@@ -307,8 +309,10 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
       ...(notable.list.length === 0 || settlement.closed ? { hint: true as const } : {}) })
   } else if (at.mismatch !== null) {
     list.push({ title: 'Plausibilität zum Vorjahr', level: 'leer', detail: `Kein Vergleich, weil ${at.previousLabel} und ${label} ${mismatchReason(at.mismatch)}.` })
+  } else if (!notable.compared) {
+    list.push({ title: 'Plausibilität zum Vorjahr', level: 'leer', detail: notable.skipped })
   } else {
-    list.push({ title: 'Plausibilität zum Vorjahr', level: 'gruen', detail: `Keine auffälligen Sprünge gegenüber ${at.previousLabel}.` })
+    list.push({ title: 'Plausibilität zum Vorjahr', level: 'gruen', detail: `Keine auffälligen Sprünge gegenüber ${at.previousLabel}.${notable.skipped === '' ? '' : ` ${notable.skipped}`}` })
   }
 
   // 6. Hinweise der Berechnung (z. B. negativer Verbrauch)
@@ -394,8 +398,9 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
 }
 
 // Vorjahresvergleich je Kostenart (wie in der Übersicht). `comparable` falsch: nur, was fehlt, denn die Beträge verschieden
-// langer Zeiträume weichen immer ab (#1173).
-function notableChanges(items: CostItem[], previous: CostItem[], comparable: boolean): { hasPrev: boolean; list: { cat: string; pct: number }[]; missing: string[] } {
+// langer Zeiträume weichen immer ab (#1173). `heating`: Kostenarten, deren Heizperioden nicht zusammenpassen (#1174); `skipped` nennt sie
+// mit Grund, `compared` sagt, ob daneben etwas verglichen wurde.
+function notableChanges(items: CostItem[], previous: CostItem[], comparable: boolean, heating: ReadonlyMap<string, HeatingMismatch>): { hasPrev: boolean; list: { cat: string; pct: number }[]; missing: string[]; skipped: string; compared: boolean } {
   const sumByCat = (list: CostItem[]) => {
     const m = new Map<string, number>()
     for (const c of list) m.set(c.category, (m.get(c.category) ?? 0) + c.amountCents)
@@ -403,9 +408,10 @@ function notableChanges(items: CostItem[], previous: CostItem[], comparable: boo
   }
   const cur = sumByCat(items)
   const prev = sumByCat(previous)
-  if (prev.size === 0) return { hasPrev: false, list: [], missing: [] }
+  if (prev.size === 0) return { hasPrev: false, list: [], missing: [], skipped: '', compared: false }
   const list: { cat: string; pct: number }[] = []
   if (comparable) for (const [cat, k] of cur) {
+    if (heating.has(cat)) continue
     const p = prev.get(cat) ?? 0
     if (p === 0 || k === 0) continue
     const pct = ((k - p) / p) * 100
@@ -413,7 +419,8 @@ function notableChanges(items: CostItem[], previous: CostItem[], comparable: boo
   }
   // Kostenarten des Vorjahres, die im Jahr fehlen (#409): Eine ausstehende Rechnung hat keinen Betrag und
   // fiele im Vergleich oben nie auf.
-  return { hasPrev: true, list, missing: missingSincePrevious(items, previous) }
+  const skipped = comparable ? [...heating].map(([cat, m]) => `Ohne Vergleich: ${cat}, weil ${heatingMismatchText(m)}.`).join(' ') : ''
+  return { hasPrev: true, list, missing: missingSincePrevious(items, previous), skipped, compared: [...cur.keys()].some((cat) => !heating.has(cat)) }
 }
 
 // Was das Cockpit aus den Zeilen liest: Fortschritt, der nächste Schritt und die offenen Punkte beim Namen. Hilfen

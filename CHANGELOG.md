@@ -213,6 +213,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Mieterhöhung, Klagefrist: Hatte der Mieter abgelehnt oder nur teilweise zugestimmt und Sie das eingetragen, verschwand das
+  Verlangen aus „Demnächst fällig“ und aus dem Kalender, obwohl die Frist für eine Klage auf Zustimmung gerade dann läuft (§ 558b
+  Abs. 2 BGB). Jetzt bleibt sie bis zu ihrem Ende zur Information stehen, mit dem eingetragenen Stand und dem Tag, ab dem eine Klage
+  möglich ist. Wollen Sie nicht klagen, ist nichts zu tun. Haben Sie vor dem Update eine Ablehnung oder teilweise Zustimmung
+  eingetragen, sehen Sie im Cockpit nach, ob noch eine Frist läuft ([#1178](https://github.com/speedone/mietfuchs/issues/1178)).
 - Archivieren: War ein Objekt als verkauft oder übertragen archiviert, standen die Mieten nach dem Übergang im Mietkonto,
   im Cockpit und in der Zahlungserinnerung weiter als offen, solange das Mietverhältnis lief. Jetzt endet das Mietkonto mit
   dem Übergang; das Fenster „Archivieren …“ nennt den letzten Monat, und einen Auszug tragen Sie dafür nicht mehr ein.
@@ -232,6 +237,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mietfuchs vergleicht jetzt nur Zeiträume, die gleich lang sind und im selben Monat beginnen, und nennt in den Kosten und im Cockpit
   sonst den Grund. Ebenso schlägt die Schätzung der Heizkosten keinen Verbrauch einer vorigen Heizperiode mehr vor, die in einer
   anderen Jahreszeit lag ([#1173](https://github.com/speedone/mietfuchs/issues/1173)).
+  - Haben Sie nur die Heizperiode der Heizanlage umgestellt, auch bei einem Tausch der Anlage, gilt das für die Heizkosten: Bei ihnen
+    und in der Summe steht dann keine Veränderung, mit Grund, auch in den Berichten; die übrigen Kostenarten vergleichen wie bisher.
+    Ist eine gespeicherte Schätzung der Verbrauch einer solchen vorigen Heizperiode, bittet ein Hinweis, sie zu prüfen, und die
+    Abrechnung nennt den Zeitraum nicht mehr „vergleichbar“; gerechnet wird unverändert
+    ([#1174](https://github.com/speedone/mietfuchs/issues/1174)).
 - Eine Seite, die sich nicht anzeigen lässt, hinterlässt keinen leeren weißen Bildschirm mehr: Die Seitenleiste bleibt
   bedienbar, und es steht da, was zu tun ist, mit „Neu laden“, „Erneut versuchen“ und einer Fehlermeldung zum Kopieren samt
   Version; verschickt wird nichts. Wurde Mietfuchs bei offener Seite aktualisiert und fehlt deshalb ein Programmteil, steht

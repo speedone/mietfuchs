@@ -88,6 +88,21 @@ test('Kalenderdatei: ohne Namen kein Mieter, kein Betrag und keine Notiz; mit Na
   assert.equal(linesOf(named).join('\n').includes('€'), false)
 })
 
+test('Kalenderdatei: Klagefrist nach Ablehnung oder teilweiser Zustimmung (#1178) am letzten Tag, ohne Betrag und Namen', () => {
+  const base = { kind: 'rentConsent' as const, id: 'rentConsent:x1', date: '2027-04-30', tenancyId: 't2', unitName: 'EG', tenantName: 'Erika Mustermann', increaseId: 'x1', stage: 'running' as const, receivedOn: '2026-11-25', consentEnd: '2027-01-31', consentEndOnWorkday: '2027-02-01', suitEnd: '2027-04-30' }
+  for (const [answer, word] of [[{ status: 'refused' as const, agreedCents: null, toCents: 70000, suitFrom: '2027-02-02' }, 'abgelehnt'], [{ status: 'partial' as const, agreedCents: 65000, toCents: 70000, suitFrom: '2027-02-02' }, 'teilweise zugestimmt']] as const) {
+    const [event] = eventsOf(calendarText([entry({ ...base, answer })], { stamp: STAMP, names: false }))
+    if (!event) return assert.fail('kein Ereignis')
+    assert.equal(field(event, 'SUMMARY'), 'SUMMARY:Lindenstraße 5: Klagefrist zur Mieterhöhung endet\\, EG')
+    assert.equal(field(event, 'DTSTART'), 'DTSTART;VALUE=DATE:20270430')
+    const text = field(event, 'DESCRIPTION') ?? ''
+    assert.ok(text.includes(word), text)
+    assert.ok(text.includes('02.02.2027'), text)
+    assert.ok(text.includes('Zugang am 25.11.2026'), text)
+    for (const no of ['Mustermann', '650', '700', '€']) assert.equal(text.includes(no), false, no)
+  }
+})
+
 test('Kalenderdatei: Maskierung von Backslash, Semikolon, Komma und Zeilenumbruch', () => {
   assert.equal(escapeText('a\\b;c,d\ne\r\nf'), 'a\\\\b\\;c\\,d\\ne\\nf')
   // Steuerzeichen haben in TEXT keinen Platz (RFC 5545, 3.3.11)
