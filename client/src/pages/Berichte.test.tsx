@@ -31,6 +31,8 @@ beforeEach(() => {
       const q = new URLSearchParams(String(url).split('?')[1] ?? '')
       return json({ propertyId: 'p1', propertyName: 'Lindenweg', year: Number(q.get('year')), countDay: Number(q.get('countDay') ?? 1), includeSelf: q.get('includeSelf') !== '0', days: [], groups: [], sums: Array(12).fill(0), personMonths: 0 })
     }
+    // Das Ergebnis je Mieter prüft TenantOverviewReport.test.tsx; hier genügt, dass der Bericht ohne Daten steht
+    if (String(url).split('?')[0] === '/api/settlement-overview') return new Response(JSON.stringify({ error: 'Nicht in diesem Test.' }), { status: 503, headers: { 'content-type': 'application/json' } })
     return json([])
   })
 })
@@ -152,6 +154,16 @@ test('der offene Bericht übersteht das neue Einhängen der Seite, „Alle Beric
 
 // Durchsicht zu #1128 N2: Ein Sprung (Suche) öffnet einen Bericht auch, wenn seine Kachel statt des Knopfs einen Grund
 // zeigt; zurück steht der Fokus dann auf dem Seitentitel, nicht im Nichts.
+// Durchsicht #1128 Schritt 3: Ein gemerkter Bericht, der zum Bestand nicht mehr passt (anderes Objekt ohne Wohnung),
+// öffnet nicht von selbst; die Kacheln nennen den Grund. Ein Sprung öffnet weiter.
+test('ein gemerkter Bericht, dessen Kachel einen Grund zeigt, öffnet nicht von selbst', async () => {
+  sessionStorage.setItem('mietfuchs.berichte.bericht', 'occupancy')
+  page([], [])
+  await screen.findByRole('heading', { name: 'Berichte', level: 1 })
+  expect(screen.queryByRole('button', { name: '← Alle Berichte' })).toBeNull()
+  expect(screen.getByRole('heading', { name: 'Wie ist belegt?', level: 2 })).toBeTruthy()
+})
+
 test('ohne Knopf an der Kachel geht der Fokus nach „Alle Berichte“ auf den Seitentitel', async () => {
   page([], [], { tab: 'berichte', view: 'vacancy', seq: 1 })
   await screen.findByRole('region', { name: 'Leerstand und Mietausfall' })

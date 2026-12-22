@@ -38,7 +38,7 @@
   .tenant-overview-print .overview-part { break-inside: auto; }
 }
 
-/* Müllmeldung (#964, WasteReportDrawer.tsx): dasselbe Muster, eigenes Blatt `print-waste-report`, A4 quer (`WASTE_PRINT_CSS`).
+/* Müllmeldung (#964, WasteReport.tsx): dasselbe Muster, eigenes Blatt `print-waste-report`, A4 quer (`WASTE_PRINT_CSS`).
    Am Bildschirm stehen Kopf eines Eingangs und Summen hervorgehoben; zwölf Monatsspalten rollen seitlich (`sticky-first`). */
 .waste-report-print { display: none; }
 .waste-report-table .waste-group-head th { text-align: left; padding-top: var(--space-3); }

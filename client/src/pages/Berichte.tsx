@@ -38,7 +38,14 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
   const { properties } = useProperty()
   // Der offene Bericht übersteht das neue Einhängen bei einem Wechsel von Objekt oder Zeitraum (Durchsicht M1), je
   // Sitzung gemerkt wie die Reiter (`useStoredTab`); „← Alle Berichte“ vergisst ihn.
-  const [open, setOpenState] = useState<ReportViewId | null>(storedReport)
+  // Ein gemerkter Bericht, dessen Kachel zum Bestand jetzt einen Grund zeigt (etwa ein Objekt ohne Wohnung), öffnet nicht
+  // von selbst (Durchsicht #1128 Schritt 3); ein Sprung öffnet ihn weiter. Die Seite hängt erst mit geladenem Bestand ein.
+  const stock = { activeProperties: properties.filter((p) => !isArchived(p)).length, units: units.length, tenancies: tenancies.length }
+  const [open, setOpenState] = useState<ReportViewId | null>(() => {
+    const stored = storedReport()
+    const entry = REPORTS.find((e): e is ReportView => e.kind === 'report' && e.view === stored)
+    return stored !== null && (entry?.fits?.(stock) ?? 'show') === 'show' ? stored : null
+  })
   const setOpen = (view: ReportViewId | null) => {
     try {
       if (view === null) sessionStorage.removeItem(REPORT_STORAGE_KEY)
@@ -72,7 +79,6 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
     back.current = open
     setOpen(null)
   }
-  const stock = { activeProperties: properties.filter((p) => !isArchived(p)).length, units: units.length, tenancies: tenancies.length }
   const sections = reportSections(stock, REPORTS.filter((e): e is ReportView => e.kind === 'report'))
   const links = reportSections(stock, REPORTS.filter((e): e is ReportLink => e.kind === 'link')).flatMap((s) => s.tiles)
   const View = open === null ? null : reportView(open)
