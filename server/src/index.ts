@@ -2951,6 +2951,11 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
     heatingPlants: stock.heatingPlants.filter((p) => p.propertyId === propertyId),
     // #1071: Verjährung der Forderungen, aus derselben Stelle wie das Mietkonto (gemerkt am Bestand)
     claims: onStock(stock, `tenantClaims:${propertyId}`, () => tenantClaimsView(stock, propertyId)).claims,
+    // #1036: Raten der Vereinbarungen mit ihrem Stand heute; gerechnet nur, wenn das Objekt eine hat (das Mietkonto dafür
+    // kostet), gemerkt am Bestand wie die Forderungen.
+    installments: tenancies.some((t) => (stock.installmentPlans ?? []).some((p) => p.tenancyId === t.id))
+      ? onStock(stock, `installmentViews:${propertyId}:${today()}`, () => installmentViewsFor(installmentContextFor(stock, propertyId, today())))
+      : [],
   }, today(), horizonDays)
 }
 
@@ -4921,8 +4926,10 @@ app.get('/api/consumption/:period', async (req, res) => {
 // (#281 E5, ledgerStatements.ts); calc.ts liest den Speicher nicht selbst.
 // Schnappschuss und Optionen des Mietkontos eines Kalenderjahrs, eine Stelle für die Ansicht und „als bezahlt erfassen“.
 async function ledgerInputOf(db: Database, req: Request, year: number, asOf: string = today()): Promise<{ snapshot: Snapshot, options: LedgerOptions & { asOf: string }, stock: Stock, property: string }> {
-  const stock = await readStock(db)
-  const property = await propertyOf(db, req)
+  return ledgerInputFor(await readStock(db), await propertyOf(db, req), year, asOf)
+}
+// Dasselbe ohne Anfrage, für „Demnächst fällig“ und die Kalenderdatei je Objekt (#1036).
+function ledgerInputFor(stock: Stock, property: string, year: number, asOf: string): { snapshot: Snapshot, options: LedgerOptions & { asOf: string }, stock: Stock, property: string } {
   const span = calendarYearPeriod(year)
   // #651: aus dem Ausschnitt des Objekts (propertyMemo.ts), derselbe Schnappschuss wie aus dem ganzen Bestand, ohne je
   // Anfrage alle Ablesungen und Zahlungen der Installation zu durchsuchen.
@@ -5033,15 +5040,17 @@ const claimsViewOf = (stock: Stock, property: string, asOf: string): SettlementC
 // ---------- Ratenvereinbarung (#988) ----------
 // Je Mietverhältnis eine Stundung über eine Nachzahlung oder einen Mietrückstand (db/installments.ts prüft, installments.ts
 // rechnet den Stand). Gelistet je Objekt, Stand heute.
-async function installmentContextOf(db: Database, req: Request, asOf: string = today()): Promise<{ stock: Stock; property: string; asOf: string; snapshot: Snapshot; claims: SettlementClaims; plans: InstallmentPlan[] }> {
-  const stock = await readStock(db)
-  const property = await propertyOf(db, req)
+type InstallmentContext = { stock: Stock; property: string; asOf: string; snapshot: Snapshot; claims: SettlementClaims; plans: InstallmentPlan[] }
+async function installmentContextOf(db: Database, req: Request, asOf: string = today()): Promise<InstallmentContext> {
+  return installmentContextFor(await readStock(db), await propertyOf(db, req), asOf)
+}
+function installmentContextFor(stock: Stock, property: string, asOf: string): InstallmentContext {
   const snapshot = snapshotFor(stock, property, calendarYearPeriod(Number(asOf.slice(0, 4))))
   const ids = new Set(snapshot.tenancies.map((t) => t.id))
   return { stock, property, asOf, snapshot, claims: claimsViewOf(stock, property, asOf), plans: (stock.installmentPlans ?? []).filter((p) => ids.has(p.tenancyId)) }
 }
-async function installmentViewsOf(db: Database, req: Request, ctx: Awaited<ReturnType<typeof installmentContextOf>>): Promise<InstallmentPlanView[]> {
-  const ledger = await ledgerInputOf(db, req, Number(ctx.asOf.slice(0, 4)))
+function installmentViewsFor(ctx: InstallmentContext): InstallmentPlanView[] {
+  const ledger = ledgerInputFor(ctx.stock, ctx.property, Number(ctx.asOf.slice(0, 4)), ctx.asOf)
   const openCache = new Map<string, Map<string, number>>()
   return planViews(ctx.plans, {
     today: ctx.asOf,
@@ -5075,7 +5084,7 @@ async function installmentOptionsOf(db: Database, req: Request, tenancyId: strin
   }
 }
 app.get('/api/installment-plans', async (req, res) => {
-  res.json(await readData(async (db) => installmentViewsOf(db, req, await installmentContextOf(db, req))))
+  res.json(await readData(async (db) => installmentViewsFor(await installmentContextOf(db, req))))
 })
 // #1094 (Durchsicht Leistung, Datum): Vorschlag für „Zahlung erfassen“ einer fälligen Rate, auf Anfrage. Der Tag kommt
 // vom Browser (`localToday`), denn dort entscheidet die Oberfläche „fällig“ und belegt das Datum der Zahlung vor; der

@@ -895,6 +895,10 @@ export type UpcomingDeadline =
   // Forderung den Zustand der Wohnung betrifft, entscheidet der Einzelfall (Kleinreparatur, Sonstiges). `label` nennt Art,
   // Grund und Tag, wie im Mietkonto; im Kalender nur mit Namen.
   | { kind: 'claimLimitation'; id: string; date: string; tenancyId: string; unitName: string; tenantName: string; label: string; designation: string; openCents: number; rule: 'return' | 'either'; returnBasis: 'returned' | 'end' }
+  // Rate einer Ratenvereinbarung (#1036) mit offenem Betrag (`openCents`, nur dieser Rate), überfällig oder im Fenster;
+  // `date` ist ihr Fälligkeitstag, `rate` ihre Stelle (ab 0) unter `count` Raten. `label` nennt den Gegenstand wie das
+  // Fenster „Ratenvereinbarung“; im Kalender nur mit Namen.
+  | { kind: 'installment'; id: string; date: string; tenancyId: string; unitName: string; tenantName: string; planId: string; label: string; rate: number; count: number; openCents: number }
 export type UpcomingDeadlineKind = UpcomingDeadline['kind']
 // `today` ist der Tag des Servers (NKA_TEST_TODAY in Tests), `until` das Ende des Fensters für Abrechnungs- und
 // Einwendungsfrist; die Oberfläche rechnet „in N Tagen“ gegen `today`, damit Server und Anzeige denselben Tag meinen.

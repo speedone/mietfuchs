@@ -670,6 +670,7 @@ const GUIDE_DATA = {
       'Bis zu ihrem Tag ist jede Rate gestundet. Im Mietkonto steht ein gestundeter Monat mit „gestundet (Ratenvereinbarung)“ und zählt nicht als Rückstand; eine Zahlung ohne Angabe tilgt zuerst die fällige Miete.',
       'Das Fenster nennt je Rate, ob sie bezahlt, teilweise bezahlt, offen oder überfällig ist. Eine Nachzahlung in Raten trägt in der Karte „Nachzahlungen und Guthaben aus Abrechnungen“ den überfälligen Betrag; ist keine Rate überfällig, gibt es keine Zahlungserinnerung.',
       'Mit Verfallklausel und überfälliger Rate nennt das Fenster den ganzen offenen Rest, den Sie nach der Klausel verlangen können. Mietfuchs rechnet trotzdem mit den einzelnen Raten weiter.',
+      'Jede Rate mit offenem Betrag steht ab 90 Tagen vor ihrem Tag im Cockpit unter „Demnächst fällig“, eine überfällige, bis sie bezahlt ist; „Ratenvereinbarung öffnen“ führt in das Fenster. Im Kalender steht sie an ihrem Tag, ohne Betrag.',
     ],
     example: 'Nachzahlung 350 € aus der Abrechnung 2026, drei Raten ab dem 01.02.2027. „Raten vorschlagen“ ergibt 116,66 €, 116,66 € und 116,68 €. Am 10.03.2027 ist nur die erste gezahlt: überfällig sind 116,66 €, offen insgesamt 233,34 €.',
     caveats: [
@@ -678,7 +679,6 @@ const GUIDE_DATA = {
       { text: 'Eine Verfallklausel darf nichts aufschlagen, eine Vertragsstrafe zugunsten des Vermieters ist unwirksam. Wer verspätete Raten ohne Widerspruch annimmt, kann sich womöglich nicht mehr auf die Klausel berufen.', norm: '§ 555 BGB' },
     ],
     gaps: [
-      { text: 'Die Raten stehen noch nicht in „Demnächst fällig“ und nicht im Kalender.' },
       { text: 'Raten für die Kaution, Zinsen und eine Prüfung der Verjährung bietet Mietfuchs nicht an.' },
     ],
     terms: ['installmentPlan', 'settlementClaim', 'paymentOrder'],

@@ -8,6 +8,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Ratenvereinbarung: Jede Rate mit offenem Betrag steht in „Demnächst fällig“ im Cockpit, ab 90 Tagen vor ihrem Tag
+  und überfällig, bis sie bezahlt ist; „Ratenvereinbarung öffnen“ führt in das Fenster des Mietverhältnisses. In der
+  Kalenderdatei und im Abo steht jede Rate an ihrem Tag, ohne Betrag und ohne Namen
+  ([#1036](https://github.com/speedone/mietfuchs/issues/1036)).
 - Forderungen gegen den Mieter: „Schreiben drucken …“ an jeder offenen Forderung im Mietkonto druckt ein Schreiben zur
   Forderung oder eine Zahlungserinnerung, für eine oder mehrere Forderungen desselben Mieters, mit Zahlungsziel,
   Bankverbindung und QR-Code, im Briefkopf und auf dem Briefpapier des Objekts. Forderungen wegen eines Schadens oder

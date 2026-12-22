@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { eq } from 'drizzle-orm'
-import type { InstallmentOptions, InstallmentPlan, InstallmentPlanView, RatePaymentProposal, RentLedger, RentStatement, SettlementClaims, Tenancy, Unit } from '../../shared/types.ts'
+import type { InstallmentOptions, InstallmentPlan, InstallmentPlanView, RatePaymentProposal, RentLedger, RentStatement, SettlementClaims, Tenancy, Unit, UpcomingDeadlines } from '../../shared/types.ts'
 import { errorFrom, inDatabase, jsonOf, withEnv, type Server } from '../testing/api.ts'
 import { installmentPlans } from '../src/db/schema.ts'
 import { journalOf } from '../testing/revert.ts'
@@ -411,4 +411,25 @@ test('#1094: eigene Zahlungen erst nach den Monaten der Vereinbarung; die überf
   const proposal = await proposalOf(s, view, 0, '2026-03-20')
   assert.equal(proposal.payments.reduce((x, p) => x + p.cents, 0), 200000)
   assert.equal(proposal.payments[0]?.designatedMonth, view.openMonths?.[0]?.month)
+}))
+
+// #1036: Die Raten stehen in „Demnächst fällig“ und in der Kalenderdatei, bezahlte nicht.
+test('Raten in „Demnächst fällig“ und im Kalender', () => withEnv({ NKA_TEST_TODAY: '2026-03-20' }, async (s) => {
+  const t = await tenancyOf(s)
+  await rent(s, t.id, '2025-10-02', 95000)
+  await post(s, '/api/payments', { tenancyId: t.id, date: '2026-01-03', amountCents: 95000, kind: 'rent', designatedMonth: '2026-01' })
+  await post(s, '/api/payments', { tenancyId: t.id, date: '2026-02-03', amountCents: 95000, kind: 'rent', designatedMonth: '2026-02' })
+  await post(s, '/api/payments', { tenancyId: t.id, date: '2026-03-03', amountCents: 95000, kind: 'rent', designatedMonth: '2026-03' })
+  const none = await s.api<UpcomingDeadlines>('/api/upcoming')
+  assert.equal(none.items.filter((i) => i.kind === 'installment').length, 0)
+  const plan = await post<InstallmentPlan>(s, '/api/installment-plans', {
+    tenancyId: t.id, subject: 'arrears', agreedOn: '2026-03-01', months: [{ month: '2025-11', cents: 95000 }],
+    rates: [{ dueOn: '2026-03-15', cents: 45000 }, { dueOn: '2026-04-15', cents: 50000 }],
+  })
+  const items = (await s.api<UpcomingDeadlines>('/api/upcoming')).items.filter((i) => i.kind === 'installment')
+  assert.deepEqual(items.map((i) => [i.date, i.kind === 'installment' ? i.openCents : 0]), [['2026-03-15', 45000], ['2026-04-15', 50000]])
+  assert.ok(items.every((i) => i.kind === 'installment' && i.planId === plan.id && i.unitName === 'EG'))
+  const ics = await (await send(s, 'GET', '/api/calendar.ics')).text()
+  assert.match(ics, /Rate 1 von 2 fällig\\, EG/)
+  assert.doesNotMatch(ics, /Mustermann/)
 }))

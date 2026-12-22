@@ -545,6 +545,12 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
     setDepositFor(focus.tenancyId)
     onFocusDone?.()
   }, [focus, tenancies, onFocusDone])
+  // Ebenso das Fenster „Ratenvereinbarung“ (#1036).
+  useEffect(() => {
+    if (focus?.kind !== 'installments' || !tenancies.some((t) => t.id === focus.tenancyId)) return
+    setInstallmentsFor(focus.tenancyId)
+    onFocusDone?.()
+  }, [focus, tenancies, onFocusDone])
   // Ebenso das Fenster „Mieterhöhung“ (#191, PR 4).
   useEffect(() => {
     if (focus?.kind !== 'rentIncrease' || !tenancies.some((t) => t.id === focus.tenancyId)) return

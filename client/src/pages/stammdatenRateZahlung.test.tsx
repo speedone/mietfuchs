@@ -64,3 +64,15 @@ test('„Zahlung erfassen“ springt mit der vorbelegten Zahlung ins Mietkonto u
   expect(screen.queryByRole('dialog', { name: 'Ratenvereinbarung: Mieter a' })).toBeNull()
   expect(sent).toEqual([])
 })
+
+// #1036: Eine Rate in „Demnächst fällig“ springt mit `{ kind: 'installments' }` und öffnet das Fenster des Mietverhältnisses.
+test('Sprung aus „Demnächst fällig“ öffnet das Fenster „Ratenvereinbarung“', async () => {
+  const onFocusDone = vi.fn()
+  render(
+    <PeriodProvider><PropertyProvider><UIProvider>
+      <Stammdaten units={UNITS} tenancies={[TENANCY]} settings={null} reload={async () => {}} focus={{ kind: 'installments', tenancyId: 'a' }} onFocusDone={onFocusDone} />
+    </UIProvider></PropertyProvider></PeriodProvider>,
+  )
+  await screen.findByRole('dialog', { name: 'Ratenvereinbarung: Mieter a' })
+  expect(onFocusDone).toHaveBeenCalled()
+})

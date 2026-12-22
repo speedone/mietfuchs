@@ -375,3 +375,24 @@ test('Verjährung einer Forderung: offen davor, abgelaufen danach, Titel mit Woh
   expect(either?.detail).toMatch(/§§ 195, 199 BGB/)
   expect(either?.detail).toMatch(/Tag der Rückgabe/)
 })
+
+// #1036: Raten einer Ratenvereinbarung
+test('Rate: Titel mit Rate und Wohnung, offen oder überfällig, Sprung ins Fenster der Ratenvereinbarung', () => {
+  const item: UpcomingDeadline = {
+    kind: 'installment', id: 'installment:plan1:1', date: '2026-04-15', tenancyId: 't1', unitName: 'EG links', tenantName: 'Erika Mustermann',
+    planId: 'plan1', label: 'Nachzahlung aus der Abrechnung 2025', rate: 1, count: 3, openCents: 30000,
+  }
+  const data = (today: string): UpcomingDeadlines => ({ today, until: '2026-12-31', items: [item] })
+  const [open] = upcomingRows(data('2026-04-05'))
+  expect(open?.level).toBe('open')
+  expect(open?.title).toBe('Rate 2 von 3, EG links')
+  expect(open?.when).toBe('fällig am 15.04.2026 (in 10 Tagen)')
+  expect(open?.detail).toMatch(/Nachzahlung aus der Abrechnung 2025/)
+  expect(open?.detail).toMatch(/Erika Mustermann/)
+  expect(open?.detail).toMatch(/300,00/)
+  expect(open?.action).toEqual({ label: 'Ratenvereinbarung öffnen', tab: 'stammdaten', focus: { kind: 'installments', tenancyId: 't1' } })
+  const [late] = upcomingRows(data('2026-04-20'))
+  expect(late?.level).toBe('overdue')
+  expect(late?.when).toBe('seit 15.04.2026 überfällig')
+  expect(late?.detail).toMatch(/§ 286 Abs\. 2 Nr\. 1/)
+})

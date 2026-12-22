@@ -434,7 +434,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Verzug (§ 286 BGB), wird der gesamte noch offene Betrag sofort fällig.“) ist wählbar, nie vorgewählt; Mietfuchs nennt
    dann bei einer überfälligen Rate den ganzen offenen Rest, rechnet aber mit den einzelnen Raten weiter. Bis zu ihrem
    Tag ist jede Rate gestundet und kein Rückstand: Mietkonto („gestundet (Ratenvereinbarung)“), offene Posten und
-   Zahlungserinnerung nennen nur, was überfällig ist. Eine Mietzahlung nach dem Tag des Anlegens tilgt zuerst, was am Tag
+   Zahlungserinnerung nennen nur, was überfällig ist. Jede Rate mit offenem Betrag steht ab 90 Tagen vorher in
+   „Demnächst fällig“ (eine überfällige, bis sie bezahlt ist) und an ihrem Tag im Kalender, dort ohne Betrag
+   ([#1036](https://github.com/speedone/mietfuchs/issues/1036)). Eine Mietzahlung nach dem Tag des Anlegens tilgt zuerst, was am Tag
    der Zahlung fällig ist, eine Rate erst ab ihrem Tag; für die Steuer folgt der Monat der Tilgung, um den Jahreswechsel
    kann eine Zahlung deshalb einem anderen Monat zufallen als ohne Vereinbarung. Eine Aufrechnung im Anschreiben nimmt
    gestundete Grundmiete nicht mit. Zinsen, Verjährung und die Wirkung auf eine Kündigung prüft Mietfuchs nicht; ohne

@@ -270,6 +270,19 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
         action: { label: 'Forderung öffnen', tab: 'mietkonto', focus: { kind: 'section', section: 'tenantClaims' } },
       })
     }
+    case 'installment': {
+      // #1036: Rate einer Ratenvereinbarung. Vereinbart ist ein Kalendertag; Verzug ohne Mahnung nur, wenn der Mieter die
+      // Verspätung zu vertreten hat (§ 286 Abs. 2 Nr. 1, Abs. 4 BGB, Entwurf 2026-12-18-ratenzahlung-design.md).
+      const rule = overdue
+        ? 'Vereinbart ist ein Kalendertag: Mit seinem Ablauf ist der Mieter ohne Mahnung in Verzug, sofern er die Verspätung zu vertreten hat (§ 286 Abs. 2 Nr. 1, Abs. 4 BGB).'
+        : 'Bis zu ihrem Tag ist die Rate gestundet und nicht anzumahnen.'
+      return row(overdue ? 'overdue' : 'open', {
+        title: `Rate ${item.rate + 1} von ${item.count}, ${item.unitName}`,
+        when: overdue ? `seit ${date} überfällig` : `fällig am ${date} (${dueText(item.date, today)})`,
+        detail: `${item.label}, ${item.tenantName}: offen ${fmtEuro(item.openCents)}. ${rule}`,
+        action: { label: 'Ratenvereinbarung öffnen', tab: 'stammdaten', focus: { kind: 'installments', tenancyId: item.tenancyId } },
+      })
+    }
     case 'custom': {
       const repeat = item.repeatMonths ? `, wiederholt sich ${item.repeatMonths === 1 ? 'jeden Monat' : `alle ${item.repeatMonths} Monate`}` : ''
       const scope = item.allProperties ? ' für alle Objekte' : ''
