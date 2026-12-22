@@ -50,6 +50,9 @@ export type Property = {
   // Positionen gleicher Kostenart in der Aufstellung des Mieters zusammenfassen (#946); `null`, fehlend oder `false`
   // heißt nein (bisheriges Verhalten). Liest die Abrechnung über den Schnappschuss, das Ergebnis friert mit ein.
   combineSameCategory?: boolean | null
+  // Ab diesem Monat ('JJJJ-MM') zieht der Vermieter die Mieten in einem anderen Programm ein (#1119): Mietkonto, Rückstand
+  // und Zahlungserinnerung enden mit dem Monat davor. Setzt der Server (rentElsewhere.ts); fehlt es, wie bisher.
+  rentElsewhereFrom?: string
   // Kabel- oder Antennenanlage vor dem 01.12.2021 errichtet (#121, § 2 Satz 2 BetrKV)? `null` heißt
   // unbekannt. Bei einer späteren Anlage war das TV-Signal nie umlagefähig.
   cableBuiltBeforeDec2021?: boolean | null
@@ -1198,6 +1201,10 @@ export type RentLedgerRow = {
   // #1013, Durchsicht S2: Aufrechnungen im Anschreiben, die ihren Monat nicht getilgt haben (er war beim Versand schon
   // bezahlt), je Buchung mit dem Betrag, der dort ins Leere ging.
   offsetMissed?: { month: string; cents: number }[]
+  // #1119: Monate der Zeile, deren Mieten ein anderes Programm führt (Status `notRecorded`), mit ihrem Soll; es steckt in
+  // `sollYearCents` (die Steuer liest das vereinbarte Soll), nicht in Saldo und Rückstand. `from: null`: Im Objekt ist
+  // keine Miete erfasst, dann führt Mietfuchs keinen Monat. Fehlt ohne solche Monate.
+  rentElsewhere?: { from: string | null; sollCents: number }
   // Geführt ab (#281): Beginn des Kontos, wenn er nach dem Mietbeginn liegt. In der Regel der Monatserste der frühesten
   // erfassten Mietzahlung des Objekts; je Mietverhältnis der Folgemonat (Dauerauftrag zum Monatsende, `ledgerStartPaidOn`)
   // oder ein Monat, den eine eigene Zahlung laut Verwendungszweck nennt (`ledgerStartNamed`). Frühere Monate sind
@@ -2503,7 +2510,9 @@ export type SuggestionScaling = 'none' | 'days' | 'mixed'
 // `paid` setzt die Jahreskorrektur auf `paidCents`, `agreed` lässt die Abrechnung bei `agreedCents`.
 // `vatInvoice` (Integrationsdurchsicht Geld S1-10, M2): Der Mieter bekommt eine Rechnung mit Umsatzsteuer; dann gilt nur
 // `paid`, denn die Rechnung darf nur Gezahltes als gezahlt ausweisen (BT-113, § 14 Abs. 5 Satz 2 UStG).
-export type PrepaymentArrear = { tenancyId: string; tenantName: string; unitName: string; agreedCents: number; paidCents: number; openCents: number; vatInvoice?: true }
+// `assumedCents` (#1119): der Teil von `paidCents` aus Monaten ab `assumedFrom`, die ein anderes Programm führt; er ist laut
+// Vertrag angenommen, nicht erfasst. `recordedCents`: im Mietkonto erfasst. Alle drei nur, wenn es solche Monate gibt.
+export type PrepaymentArrear = { tenancyId: string; tenantName: string; unitName: string; agreedCents: number; paidCents: number; openCents: number; vatInvoice?: true; recordedCents?: number; assumedCents?: number; assumedFrom?: string }
 export type PrepaymentChoice = 'paid' | 'agreed'
 
 export type Settlement = {
@@ -3297,6 +3306,9 @@ export type TaxReport = {
   surplusSollCents: number // auf Soll-Basis
   // nach Datum, ohne Zehn-Tage-Regel; maßgeblich ist `surplusReceivedCents`
   surplusPaidCents: number
+  // #1119: Mieten dieses Jahres, die ein anderes Programm führt (`from`: ab diesem Monat, `null`: alle), mit ihrem Soll. Sie
+  // fehlen in den Einnahmen, wenn der Vermieter sie nicht dazurechnet. Fehlt ohne solche Monate.
+  rentElsewhere?: { from: string | null; sollCents: number }
   // Überschuss aus Zeile 32 (`income.received.totalCents` − abziehbare Werbungskosten); nur, wenn `received` gerechnet ist
   surplusReceivedCents?: number
   // Mietverhältnisse des Jahres, davon mit Inklusivmiete und mit Pauschale (#96, Zeilen 24 und 20
@@ -3350,6 +3362,8 @@ export type TaxOverviewSums = {
   surplusSollCents: number
   // #900 (K6): Zahlungen auf als nicht steuerbar markierte Forderungen, nicht in den Einnahmen, nur für den Hinweis. Nur ≠ 0.
   claimsNotTaxedCents?: number
+  // #1119: Soll der Mieten, die ein anderes Programm führt; sie fehlen in den Einnahmen. Nur ≠ 0.
+  rentElsewhereCents?: number
 }
 export type TaxOverviewRow = { propertyId: string; name: string; kind: PropertyKind; archivedOn?: string } & (
   // `number`: laufende Nummer der Anlage V, nur mit `hasRental` (Mietverhältnis im Jahr, Einnahmen nach Zeile 32 oder
@@ -5370,6 +5384,8 @@ export type BankSuggestion = {
 // Warum ein offener Umsatz keinen Vorschlag trägt (#769): der Umsatz nennt keine IBAN, die IBAN steht bei keinem
 // Mietverhältnis und keinem gemerkten Zahler, oder sie steht bei mehreren und der Betrag entscheidet nicht.
 export type BankNoSuggestion = { reason: 'noIban' } | { reason: 'unknownIban' } | { reason: 'ambiguous'; tenancyIds: string[] }
+  // #1119: Der Betrag wäre eine Miete, die ein anderes Programm führt.
+  | { reason: 'rentElsewhere'; tenancyIds: string[] }
 
 export type BankLinkView = { id: string; paymentId: string | null; depositEntryId: string | null; created: boolean; cents: number; tenancyId: string | null }
 

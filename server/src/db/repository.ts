@@ -3494,6 +3494,8 @@ function mergeProperty(current: Property, body: unknown): Property {
     printLetter: merged(body, 'printLetter', current.printLetter ?? null, (v) => nullableBoolean(v, '„Anschreiben mitdrucken“')),
     // #946: ja oder nein; `null` heißt nein. Am Objekt steht es nur bei ja.
     ...(merged(body, 'combineSameCategory', current.combineSameCategory ?? null, (v) => nullableBoolean(v, '„Positionen gleicher Kostenart zusammenfassen“')) === true ? { combineSameCategory: true } : {}),
+    // #1119: aus dem Rumpf nie übernommen; den Monat setzt der Server (`internal` in `updateProperty`, db/rentElsewhere.ts).
+    ...(current.rentElsewhereFrom !== undefined ? { rentElsewhereFrom: current.rentElsewhereFrom } : {}),
     // `null` heißt unbekannt und ist ein ausdrücklicher Wert (#121).
     cableBuiltBeforeDec2021: merged(body, 'cableBuiltBeforeDec2021', current.cableBuiltBeforeDec2021 ?? null, (v) => (typeof v === 'boolean' ? v : null)),
     // § 5d CO2KostAufG (Heizung PR 18); `null` heißt unbekannt, ein anderer Wert als true/false ebenso.
@@ -3600,7 +3602,7 @@ export async function createProperty(db: Database, id: string, body: unknown): P
   return gespeichert
 }
 
-export async function updateProperty(db: Database, id: string, body: unknown): Promise<Property | null> {
+export async function updateProperty(db: Database, id: string, body: unknown, internal: { rentElsewhereFrom?: string | null } = {}): Promise<Property | null> {
   const current = await findProperty(db, id)
   if (!current) return null
   const merged = mergeProperty(current, body)
@@ -3609,7 +3611,7 @@ export async function updateProperty(db: Database, id: string, body: unknown): P
   await requireSpreadRest(db, id, current.spreadRestYear ?? null, rest.spreadRestYear ?? null, body)
   // Umsatzsteuer (#316): Ein Wechsel des Status, der Mietverhältnisse mit Umsatzsteuer berührt, fragt nach.
   if (has(body, 'vatStatus') || has(body, 'ownVatEntity')) await requirePropertyStatusConfirmed(db, current, merged, raw(body, 'confirmVatStatus') === true)
-  await db.update(properties).set(rest).where(eq(properties.id, id))
+  await db.update(properties).set({ ...rest, ...internal }).where(eq(properties.id, id))
   if (has(body, 'vatStatus')) await writePropertyVatStatus(db, id, merged.vatStatus ?? [])
   return (await findProperty(db, id)) ?? null
 }

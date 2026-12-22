@@ -5,7 +5,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import crypto from 'node:crypto'
 import { compareName } from '../../shared/compareName.ts'
 import { compareText } from './apportion.ts'
-import { ledgerTenancy, recordingStart } from './rentAllocation.ts'
+import { isTrackedMonth, ledgerTenancy, recordingStart, rentElsewhereOf } from './rentAllocation.ts'
 import multer from 'multer'
 import path from 'node:path'
 import fs from 'node:fs'
@@ -60,7 +60,7 @@ import { effectiveLandlord } from '../../shared/landlord.ts'
 import { frozenStepLetters, frozenWithoutHeating, planPrepaymentSteps, stepMonthProblem, stepToken, stepWrites, type AnnouncedBefore, type StepInput } from './prepaymentSteps.ts'
 import { blockingErrors } from '../../shared/notices.ts'
 import { sentAtProblem, sentAtProblemText } from '../../shared/sentAt.ts'
-import { hasOwnRhythm, heatingChoices, plantRules, separateHeatingPlant, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
+import { hasOwnRhythm, heatingChoices, plantRules, separateHeatingPlant, separateOwner, servesUnit, settledSeparately, monthSpanText } from '../../shared/heatingPeriod.ts'
 import { extractFromFile, classifyDocType, extractMeterReading, toExtraction, type AskProgressEvent, type AskStats } from './extract.ts'
 import { isEInvoiceDocument, readEInvoice, viewEInvoice, type EInvoiceResult } from './eInvoice/index.ts'
 import type { PositionInputVat } from './eInvoice/toRaw.ts'
@@ -93,6 +93,7 @@ import { mayBeDiscardedFrom } from '../../shared/discard.ts'
 import { depositReleaseForm, depositReleaseTitle, depositState } from '../../shared/deposit.ts'
 import { costPerAreaCsv, costPerAreaReport } from './costPerArea.ts'
 import { costPerAreaFilename } from '../../shared/costPerArea.ts'
+import { RentElsewhereError, RentElsewhereQuestion, rentElsewhereChange } from './db/rentElsewhere.ts'
 import { onFreshClosed, readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, readLandlordVatStatus, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
 import { lettersFor, letterDoc } from './letter.ts'
 import { readInstallationRentLetterTexts, readPropertyRentLetterTexts, saveInstallationRentLetterTexts, savePropertyRentLetterTexts } from './db/rentLetterTexts.ts'
@@ -1279,10 +1280,17 @@ app.get('/api/properties', async (req, res) => {
   res.json(await readData(listProperties))
 })
 app.post('/api/properties', async (req, res) => {
-  res.status(201).json(await writeData((db) => createProperty(db, newId(), bodyObject(req))))
+  res.status(201).json(await writeData(async (db) => {
+    const created = await createProperty(db, newId(), bodyObject(req))
+    const elsewhere = await rentElsewhereChange(db, created.id, bodyObject(req), today())
+    return elsewhere === undefined ? created : updateProperty(db, created.id, {}, { rentElsewhereFrom: elsewhere })
+  }))
 })
 app.put('/api/properties/:id', async (req, res) => {
-  const property = await writeData((db) => updateProperty(db, req.params.id, bodyObject(req)))
+  const property = await writeData(async (db) => {
+    const elsewhere = await rentElsewhereChange(db, req.params.id, bodyObject(req), today())
+    return updateProperty(db, req.params.id, bodyObject(req), elsewhere === undefined ? {} : { rentElsewhereFrom: elsewhere })
+  })
   if (!property) return res.status(404).json({ error: 'Dieses Objekt gibt es nicht (mehr).' })
   res.json(property)
 })
@@ -2027,7 +2035,7 @@ const claimsLedgerOf = (stock: Stock, asOf: string): ReturnType<typeof claimsOfS
 // Seite Mietkonto) der Buchungsmonat und der Rückstand heute (Ansicht des laufenden Jahres, über alle Jahre), und aus den
 // aktuellen Abschlüssen die offenen Nachzahlungen und Guthaben (settlementClaims.ts). `sollOnly`: nur das Soll, für
 // den Vorschlag zur Rückfrage beim Einlesen.
-async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sollOnly = false } = {}): Promise<Pick<MatchContext, 'monthlySollCents' | 'monthlyParkingCents' | 'openSettlements' | 'rentAccount' | 'monthChangesNothing' | 'openTenantClaims'>> {
+async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sollOnly = false } = {}): Promise<Pick<MatchContext, 'monthlySollCents' | 'monthlyParkingCents' | 'openSettlements' | 'rentAccount' | 'rentElsewhere' | 'monthChangesNothing' | 'openTenantClaims'>> {
   const stock = await readStock(db)
   const asOf = today()
   const currentYear = Number(asOf.slice(0, 4))
@@ -2047,12 +2055,18 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
   const parking = new Map<string, number>()
   const months = new Map<string, NonNullable<RentAccount['month']>>()
   const arrears = new Map<string, Omit<RentAccount, 'month'>>()
+  // #1119: je Mietverhältnis, ab wann ein anderes Programm die Mieten führt (`from: null`: alle Monate).
+  const elsewhere = new Map<string, { from: string | null }>()
   // Die Abschlüsse liest `ledgerStatementsOfYear`, wie in `ledgerInputOf`.
   for (const property of stock.properties) {
     for (const year of years) {
       const span = calendarYearPeriod(year)
       const snapshot = snapshotFor(stock, property.id, span)
-      for (const t of snapshot.tenancies) allocationOf.set(`${t.id}|${year}`, { tenancy: t, payments: snapshot.payments, tenancies: snapshot.tenancies })
+      for (const t of snapshot.tenancies) {
+        allocationOf.set(`${t.id}|${year}`, { tenancy: t, payments: snapshot.payments, tenancies: snapshot.tenancies })
+        const other = rentElsewhereOf(t, snapshot.payments, year)
+        if (other !== null) elsewhere.set(t.id, other)
+      }
       // #830, Durchsicht S2: Mit der Vergütung verrechnet überweist der Mieter nur den Rest; der Vorschlag am Betrag
       // vergleicht mit dem Soll abzüglich der Verrechnung des Monats.
       const offsets = new Map<string, number>()
@@ -2077,7 +2091,8 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
       // das Mietkonto nichts: unbekannt, also kein Vorschlag (Durchsicht PR #654, 4).
       for (const t of snapshot.tenancies) {
         if (arrears.has(t.id) || t.end === null || compareText(t.end, span.from) >= 0) continue
-        if (compareText(ledgerTenancy(t, snapshot.payments, year, snapshot.tenancies).start, t.end) <= 0) arrears.set(t.id, { arrearsCents: 0, uncertain: false })
+        // #1119: ebenso, wessen letzte Monate ein anderes Programm führt.
+        if (isTrackedMonth(ledgerTenancy(t, snapshot.payments, year, snapshot.tenancies), t.end.slice(0, 7))) arrears.set(t.id, { arrearsCents: 0, uncertain: false })
       }
     }
   }
@@ -2101,6 +2116,10 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
     monthlySollCents: (tenancyId, month) => soll.get(`${tenancyId}|${month}`) ?? null,
     monthlyParkingCents: (tenancyId, month) => parking.get(`${tenancyId}|${month}`) ?? null,
     openSettlements: (tenancyId) => openByTenancy.get(tenancyId) ?? [],
+    rentElsewhere: (tenancyId, month) => {
+      const other = elsewhere.get(tenancyId)
+      return other !== undefined && (other.from === null || compareText(month, other.from) >= 0)
+    },
     // Unbekannt (`null`) ohne Angabe aus der Ansicht des laufenden Jahres.
     rentAccount: (tenancyId, month) => {
       const known = arrears.get(tenancyId)
@@ -4619,7 +4638,11 @@ function closeQuestionBody(q: CloseQuestion): { error: string } & CloseQuestion 
 // (client/src/prepaymentChoice.ts) mit denselben Fundstellen.
 function prepaymentQuestionText(list: readonly PrepaymentArrear[]): string {
   if (list.length === 0) return ''
-  const who = list.map((a) => `${a.tenantName} (${a.unitName}): vereinbart ${euro(a.agreedCents)}, gezahlt ${euro(a.paidCents)}`).join('; ')
+  // #1119 (Gegenprüfung M4): Aus Monaten, die ein anderes Programm führt, ist nichts erfasst; der Satz nennt sie angenommen.
+  const paidText = (a: PrepaymentArrear): string => (a.assumedCents === undefined || a.assumedFrom === undefined || a.recordedCents === undefined
+    ? `gezahlt ${euro(a.paidCents)}`
+    : `erfasst ${euro(a.recordedCents)}, ab ${monthSpanText([a.assumedFrom])} im anderen Programm angenommen ${euro(a.assumedCents)}`)
+  const who = list.map((a) => `${a.tenantName} (${a.unitName}): vereinbart ${euro(a.agreedCents)}, ${paidText(a)}`).join('; ')
   const invoiced = list.filter((a) => a.vatInvoice === true)
   return `Vorauszahlungen dieses Zeitraums sind laut Mietkonto nicht ganz gezahlt: ${who}. ` +
     'In der Abrechnung sind die tatsächlich geleisteten Vorauszahlungen anzusetzen (BGH VIII ZR 240/10, Rn. 16). ' +
@@ -8665,6 +8688,7 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   // Das Jahr der Zahlung außerhalb der üblichen Spanne (#478, E2): dieselbe Gestalt, eigenes Kennzeichen.
   if (err instanceof TaxYearQuestion) return res.status(409).json({ error: err.message, question: 'taxYear' })
   // Die Verteilung nach § 82b EStDV (#262, E-9): dieselbe Gestalt, bestätigt mit `confirmSpread`.
+  if (err instanceof RentElsewhereQuestion) return res.status(409).json({ error: err.message, question: 'rentElsewhere' })
   if (err instanceof SpreadQuestion) return res.status(409).json({ error: err.message, question: 'spread' })
   if (err instanceof ServicePeriodQuestion) return res.status(409).json({ error: err.message, question: 'servicePeriod', servicePeriod: err.servicePeriod })
   // Das Formular kennt einen älteren Stand (repository.ts, `requireUnchanged`): mit dem Stand von jetzt, damit die
@@ -8679,7 +8703,7 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   if (err instanceof CostBulkError) return res.status(err.status).json({ error: err.message })
   if (err instanceof EquipmentError || err instanceof DutySettingError || err instanceof ReminderError || err instanceof WorkError || err instanceof DamageError) return res.status(err.status).json({ error: err.message })
   // Ablehnungen, deren Meldung schon für den Nutzer geschrieben ist (#92).
-  if (err instanceof RouteProblem || err instanceof CrossPropertyError || err instanceof PeriodError || err instanceof PeriodConflict || err instanceof TenantChangeError || err instanceof BookingRefusal || err instanceof HeatingError || err instanceof DepositError || err instanceof InstallmentError || err instanceof TenantClaimError || err instanceof BankError || err instanceof DepositHoldError || err instanceof LetterInputError || err instanceof LetterDesignError || err instanceof StaleTenancyError || err instanceof LawOverrideError || err instanceof IbanRefusal || err instanceof PaymentError || err instanceof ContractError || err instanceof MeterRestError || err instanceof LocalRentError || err instanceof RentDataError || err instanceof RentIncreaseError || err instanceof TenancyStartMissing || err instanceof ClosedAtUnreadable || err instanceof NewerFrozenFormat) {
+  if (err instanceof RouteProblem || err instanceof RentElsewhereError || err instanceof CrossPropertyError || err instanceof PeriodError || err instanceof PeriodConflict || err instanceof TenantChangeError || err instanceof BookingRefusal || err instanceof HeatingError || err instanceof DepositError || err instanceof InstallmentError || err instanceof TenantClaimError || err instanceof BankError || err instanceof DepositHoldError || err instanceof LetterInputError || err instanceof LetterDesignError || err instanceof StaleTenancyError || err instanceof LawOverrideError || err instanceof IbanRefusal || err instanceof PaymentError || err instanceof ContractError || err instanceof MeterRestError || err instanceof LocalRentError || err instanceof RentDataError || err instanceof RentIncreaseError || err instanceof TenancyStartMissing || err instanceof ClosedAtUnreadable || err instanceof NewerFrozenFormat) {
     return res.status(err.status).json({ error: err.message })
   }
   // **Fehler der Datenbank bekommen ihre eigene Meldung** (db/errors.ts). Ohne diese Zeile käme

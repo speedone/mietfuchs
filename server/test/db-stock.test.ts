@@ -412,6 +412,9 @@ const NOT_IN_DB_JSON = new Set(['period', 'propertyId', 'mea', 'externalMeasure'
   // „Positionen gleicher Kostenart zusammenfassen“ (#946) kennt die db.json nicht; jedes Objekt bekommt NULL, die
   // Rundreise prüft db-repository.test.ts.
   'combineSameCategory',
+  // Den Mieteinzug in einem anderen Programm (#1119) kennt die db.json nicht; jedes Objekt bekommt NULL, die Rundreise
+  // prüft api-mieten-anderswo.test.ts (Backup).
+  'rentElsewhereFrom',
   // Den Zahlungsweg (#945) kennt die db.json nicht; jedes Mietverhältnis bekommt NULL (Überweisung), die Rundreise prüfen
   // db-repository.test.ts und api-mietverhaeltnis-zahlungsweg.test.ts (Backup).
   'paymentMethod',

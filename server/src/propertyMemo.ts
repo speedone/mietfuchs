@@ -81,7 +81,7 @@ function buildSlice<S extends SliceSource>(stock: S, propertyId: string): S {
 }
 
 // Was `claimIncome` liest, auf die eigenen Mietverhältnisse eingegrenzt: ihre Zahlungen auf Forderungen, die Forderungen,
-// auf die diese zielen, und welche von ihnen aus der Kaution stammen. Nur Felder, die der Bestand trägt.
+// auf die diese zielen, übernommene Mietrückstände (#1119, Hinweis der Abrechnung) und welche der Zahlungen aus der Kaution stammen. Nur Felder, die der Bestand trägt.
 function claimsOf(stock: SliceSource, own: ReadonlySet<string>): Pick<SliceSource, 'claimPayments' | 'tenantClaims' | 'depositPaymentIds'> {
   if (stock.claimPayments === undefined) return {}
   const claimPayments = stock.claimPayments.filter((p) => own.has(p.tenancyId))
@@ -92,7 +92,7 @@ function claimsOf(stock: SliceSource, own: ReadonlySet<string>): Pick<SliceSourc
   }))
   return {
     claimPayments: Object.freeze(claimPayments),
-    ...(stock.tenantClaims === undefined ? {} : { tenantClaims: Object.freeze(stock.tenantClaims.filter((c) => targeted.has(c.id))) }),
+    ...(stock.tenantClaims === undefined ? {} : { tenantClaims: Object.freeze(stock.tenantClaims.filter((c) => targeted.has(c.id) || (c.kind === 'arrears' && c.tenancyId !== undefined && own.has(c.tenancyId)))) }),
     ...(stock.depositPaymentIds === undefined ? {} : { depositPaymentIds: Object.freeze(stock.depositPaymentIds.filter((id) => ids.has(id))) }),
   }
 }

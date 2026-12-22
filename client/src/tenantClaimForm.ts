@@ -1,6 +1,7 @@
 // Formular „Forderung anlegen“ im Mietkonto (#900): Schaden, verlorener Schlüssel, Mietrückstand aus einem anderen
 // Programm, Sonstiges. Entscheidungen ohne DOM (tenantClaimForm.test.ts); die Seite rendert nur. Die Prüfungen des Servers
 // stehen in server/src/db/tenantClaims.ts.
+import { monthSpanText } from '../../shared/heatingPeriod.ts'
 import { fmtEuro, parseEuro } from './api'
 import type { Checked, Problem } from './formProblems'
 import type { StoredClaimKind, TenantClaimView } from './types'
@@ -67,10 +68,13 @@ export const CLAIM_AMOUNT_HINT = 'Den Betrag setzen Sie selbst, etwa nach Rechnu
 export const KEY_AMOUNT_HINT = 'Den Betrag setzen Sie selbst, etwa nach der Rechnung. Den Austausch einer Schließanlage können Sie erst verlangen, wenn sie tatsächlich ausgetauscht ist, nicht schon nach einem Kostenvoranschlag (BGH, Urteil vom 05.03.2014, VIII ZR 205/13).'
 export const CLAIM_TAX_HINT = 'Ersetzt der Mieter Kosten, die Sie als Werbungskosten absetzen (Reparatur, neues Schloss), ist seine Zahlung eine Einnahme. Ersetzt er einen Wertverlust, den Sie nicht beseitigen lassen, ist sie es in der Regel nicht, außer der Schaden hat zu einer Absetzung für außergewöhnliche Abnutzung (AfaA) geführt. Behalten Sie dafür die Kaution ein, zählt die Verrechnung immer. Im Zweifel fragen Sie Ihre Steuerberatung.'
 export const ARREARS_HINT = 'Nur, wenn Sie die Miete nicht in Mietfuchs führen: Tragen Sie den Rückstand mit dem Stand des Tages ein und ändern Sie ihn, wenn sich etwas tut. Zahlungen darauf erfassen Sie in dem anderen Programm. Sobald Sie hier Mieten erfassen, kommt der Rückstand aus dem Mietkonto, und diese Forderung zählt nicht mehr.'
-export const SUPERSEDED_TEXT = 'Zählt nicht mehr: Seit Sie hier Mieten erfassen, kommt der Rückstand aus dem Mietkonto. Löschen Sie diese Forderung, wenn Sie sie nicht mehr brauchen.'
+export const SUPERSEDED_TEXT = 'Zählt nicht mit: Den Rückstand dieser Zeit nennt das Mietkonto. Löschen Sie diese Forderung, wenn Sie sie nicht mehr brauchen.'
 
-export function claimFormHints(form: Pick<TenantClaimForm, 'kind'>): string[] {
-  if (form.kind === 'arrears') return [ARREARS_HINT]
+// `from` (#1119): Bis zum Monat davor führt das Mietkonto die Mieten; ein Rückstand von dort steht schon darin.
+export const arrearsFromHint = (from: string): string => `Tragen Sie nur Rückstände ab ${monthSpanText([from])} ein. Was davor offen ist, steht schon im Mietkonto und zählte sonst doppelt.`
+
+export function claimFormHints(form: Pick<TenantClaimForm, 'kind'>, from?: string): string[] {
+  if (form.kind === 'arrears') return from === undefined ? [ARREARS_HINT] : [ARREARS_HINT, arrearsFromHint(from)]
   if (form.kind === '') return []
   return [form.kind === 'key' ? KEY_AMOUNT_HINT : CLAIM_AMOUNT_HINT]
 }

@@ -12,7 +12,7 @@ import { compareName } from '../../shared/compareName.ts'
 import { claimTargetOf, smallRepairDesignation, storedClaimDesignation } from '../../shared/claims.ts'
 import { claimLimitation } from '../../shared/claimLimitation.ts'
 import { smallRepairCommercialOn, smallRepairPaid, smallRepairYear, yearOfRepair, type SmallRepairPaid, type SmallRepairYear } from '../../shared/smallRepair.ts'
-import type { CostItem, Payment, StoredClaimKind, StoredTenantClaim, Tenancy, TenantClaims, TenantClaimView, Unit } from '../../shared/types.ts'
+import type { CostItem, Payment, Property, StoredClaimKind, StoredTenantClaim, Tenancy, TenantClaims, TenantClaimView, Unit } from '../../shared/types.ts'
 
 export type ClaimStock = {
   units: readonly Unit[]
@@ -21,7 +21,9 @@ export type ClaimStock = {
   claimPayments: readonly Payment[]
   // #900: gespeicherte Forderungen, und die übrigen Zahlungen, um zu wissen, ob das Objekt ein Mietkonto führt.
   tenantClaims?: readonly StoredTenantClaim[]
-  payments?: readonly Pick<Payment, 'id' | 'tenancyId' | 'kind' | 'amountCents'>[]
+  payments?: readonly Pick<Payment, 'id' | 'tenancyId' | 'kind' | 'amountCents' | 'date'>[]
+  // #1119: ab wann ein anderes Programm die Mieten führt.
+  properties?: readonly Pick<Property, 'id' | 'rentElsewhereFrom'>[]
   depositPaymentIds?: readonly string[]
 }
 
@@ -32,6 +34,15 @@ export const STORED_CLAIM_LABELS: Record<StoredClaimKind, string> = { damage: 'S
 // db/tenantClaims.ts, hier aus dem Bestand. Eine Zahlung aus einer Verrechnung der Kaution zählt nicht (Durchsicht M1).
 export function keepsLedgerIn(payments: readonly Pick<Payment, 'id' | 'tenancyId' | 'kind' | 'amountCents'>[], tenancyIds: ReadonlySet<string>, fromDeposit: ReadonlySet<string> = new Set()): boolean {
   return payments.some((p) => p.kind === 'rent' && p.amountCents > 0 && tenancyIds.has(p.tenancyId) && !fromDeposit.has(p.id))
+}
+
+// Ist ein übernommener Mietrückstand (`arrears`) durch das eigene Mietkonto abgelöst? Ja, sobald das Objekt eines führt.
+// Führt ab `from` ein anderes Programm die Mieten (#1119), nur ein Rückstand aus der Zeit davor, und nur, wenn davor ein
+// Konto geführt war: Dann stehen diese Monate im Mietkonto, und beide zusammen zählten doppelt (Gegenprüfung M2). Ein
+// Rückstand ab `from` kommt nur von dort. Dieselbe Regel entscheidet, was angelegt werden darf (db/tenantClaims.ts).
+export function arrearsSuperseded(date: string, from: string | undefined, payments: readonly Pick<Payment, 'id' | 'tenancyId' | 'kind' | 'amountCents' | 'date'>[], tenancyIds: ReadonlySet<string>, fromDeposit: ReadonlySet<string> = new Set()): boolean {
+  if (from === undefined) return keepsLedgerIn(payments, tenancyIds, fromDeposit)
+  return compareText(date.slice(0, 7), from) < 0 && keepsLedgerIn(payments.filter((p) => compareText(p.date.slice(0, 7), from) < 0), tenancyIds, fromDeposit)
 }
 
 const germanDay = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
@@ -79,7 +90,7 @@ export function tenantClaimsView(stock: ClaimStock, propertyId: string): TenantC
   }
   // #900: die gespeicherten Forderungen. Ein Mietrückstand aus einem anderen Programm zählt nicht mehr, sobald das Objekt ein
   // Mietkonto führt (`superseded`, offen 0); dann kommt der Rückstand von dort.
-  const ledger = keepsLedgerIn(stock.payments ?? [], own, fromDeposit)
+  const elsewhereFrom = stock.properties?.find((p) => p.id === propertyId)?.rentElsewhereFrom
   const tenancyOf = new Map(tenancies.map((t) => [t.id, t]))
   for (const c of stock.tenantClaims ?? []) {
     const t = tenancyOf.get(c.tenancyId)
@@ -87,7 +98,7 @@ export function tenantClaimsView(stock: ClaimStock, propertyId: string): TenantC
     const designation = storedClaimDesignation(c.id)
     const mine = payments.filter((p) => p.tenancyId === t.id && p.designatedClaim === designation)
     const paidCents = mine.reduce((sum, p) => sum + p.amountCents, 0)
-    const superseded = c.kind === 'arrears' && ledger
+    const superseded = c.kind === 'arrears' && arrearsSuperseded(c.date, elsewhereFrom, stock.payments ?? [], own, fromDeposit)
     claims.push({
       designation, tenancyId: t.id, tenantName: t.tenantName, unitName: unitName.get(t.unitId) ?? '',
       kind: c.kind, label: `${STORED_CLAIM_LABELS[c.kind]}: ${c.reason} vom ${germanDay(c.date)}`,

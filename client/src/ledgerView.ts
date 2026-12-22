@@ -5,6 +5,7 @@
 // gefunden, die nicht stimmten. Eine ungeprüfte Bedingung in einer Komponente ist keine
 // Formalie, sondern die Stelle, an der so etwas sitzt.
 
+import { monthSpanText } from '../../shared/heatingPeriod.ts'
 import type { FederalState, NotDemandable, RentDueInfo, RentLedgerCarried, RentLedgerRow, RentMonth } from './types'
 import { stateName, weekdayOf } from '../../shared/holidays.ts'
 import { dayAfter, germanDate } from '../../shared/law/register.ts'
@@ -29,7 +30,8 @@ import { fmtDate, fmtEuro } from './api'
 // sein Eingang aber noch erwartet ist (neutral, kein Rückstand); `nothingDue` „noch nichts fällig“, wenn im Jahr bisher
 // kein Monat fällig war. „bisher bezahlt“ nur, wenn mindestens ein Monat fällig war und gedeckt ist. `asOf` ist der
 // Stichtag des Servers (`RentLedger.asOf`).
-export type RowStanding = { kind: 'arrears' | 'credit' | 'paidSoFar' | 'paid' | 'viaSettlement' | 'dueAwaiting' | 'nothingDue', cents: number, since?: string }
+// `elsewhere` (#1119): nichts offen, aber Monate des Jahres führt ein anderes Programm; „vollständig bezahlt“ wäre geraten.
+export type RowStanding = { kind: 'elsewhere' | 'arrears' | 'credit' | 'paidSoFar' | 'paid' | 'viaSettlement' | 'dueAwaiting' | 'nothingDue', cents: number, since?: string }
 
 // Ob ein Monat zum Stichtag fällig war: mit Auskunft des Servers ab dem Fälligkeitstag, sonst nach dem Status.
 const wasDue = (mo: RentMonth, asOf: string | undefined): boolean =>
@@ -40,12 +42,24 @@ export function rowStanding(row: RentLedgerRow, asOf?: string): RowStanding {
   if (row.notDemandableCents > 0) return { kind: 'viaSettlement', cents: row.notDemandableCents }
   const awaiting = asOf === undefined ? undefined : row.months.find((mo) => mo.status === 'notDue' && mo.sollCents > 0 && mo.dueOn !== undefined && mo.dueOn <= asOf)
   if (awaiting?.dueOn) return { kind: 'dueAwaiting', cents: awaiting.sollCents - awaiting.paidCents, since: awaiting.dueOn }
+  if (row.rentElsewhere && row.closingBalanceCents === 0) return { kind: 'elsewhere', cents: 0 }
   if (row.closingBalanceCents > 0) return { kind: 'credit', cents: row.closingBalanceCents }
   if (row.closingBalanceCents < 0) {
     if (!row.months.some((mo) => wasDue(mo, asOf)) && row.openingBalanceCents >= 0) return { kind: 'nothingDue', cents: 0 }
     return { kind: 'paidSoFar', cents: -row.closingBalanceCents }
   }
   return { kind: 'paid', cents: 0 }
+}
+
+// ---------- Mieteinzug in einem anderen Programm (#1119) ----------
+// Das Soll der Monate, die das Mietkonto führt oder führen könnte: ohne die des anderen Programms. Sonst stünde „Soll
+// 12.000, eingegangen 6.000, Stand 0“ nebeneinander.
+export const ownSollCents = (row: Pick<RentLedgerRow, 'sollYearCents' | 'rentElsewhere'>): number => row.sollYearCents - (row.rentElsewhere?.sollCents ?? 0)
+export function rentElsewhereText(row: Pick<RentLedgerRow, 'rentElsewhere'>, year: number): string | null {
+  const from = row.rentElsewhere?.from
+  if (from === undefined) return null
+  if (from === null || from <= `${year}-01`) return 'Die Mieten führen Sie in einem anderen Programm.'
+  return `Die Mieten ab ${monthSpanText([from])} führen Sie in einem anderen Programm. Bis dahin gilt dieses Mietkonto.`
 }
 
 // „Übertrag aus {Y−1}“ oben in der Karte, oder `null` bei 0.

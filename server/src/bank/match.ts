@@ -62,6 +62,9 @@ export type MatchContext = {
   // ('JJJJ-MM'); `null` bzw. fehlend heißt: unbekannt, dann kein Vorschlag am Betrag.
   openSettlements?: (tenancyId: string) => readonly OpenSettlement[]
   rentAccount?: (tenancyId: string, month: string) => RentAccount | null
+  // #1119: Führt ein anderes Programm die Miete dieses Monats ('JJJJ-MM')? Dann wird keine Miete vorgeschlagen. Das Soll
+  // bleibt bekannt, sonst hinderte „unbekannt“ den Vorschlag bei einem anderen Mietverhältnis mit derselben IBAN.
+  rentElsewhere?: (tenancyId: string, month: string) => boolean
   // #693: Tilgt ein Mieteingang dieses Tages und Betrags mit dem genannten Monat genau dieselben Forderungen wie ohne
   // (bank/monthEffect.ts)? Fehlt die Auskunft, gilt der Monat als wirksam (Vorschlag gelb). `pending`: andere offene
   // Eingänge desselben Mietverhältnisses bis zu diesem Tag, als würden sie im selben Lauf ohne Monat gebucht (db/bank.ts).
@@ -264,10 +267,38 @@ export function suggest(tx: BankTransaction, ctx: MatchContext): Suggestion | nu
   return suggestWithSettlement(tx, ctx).suggestion
 }
 
+// #1119: Schlägt `s` eine Miete vor, die ein anderes Programm führt? Der Monat ist der genannte, sonst der Buchungsmonat,
+// und ist dieser im Mietkonto schon bezahlt, der folgende. Mit einem Rückstand aus geführten Monaten bleibt der Vorschlag,
+// wenn der Betrag nicht die Miete ist. Eine Rücklastschrift nur, wenn die zurückgegebene Zahlung hier erfasst ist: Sonst
+// öffnete sie einen Monat, den der Mieter gezahlt hat.
+function isRentElsewhere(tx: BankTransaction, ctx: MatchContext, s: Suggestion): boolean {
+  const elsewhere = ctx.rentElsewhere
+  if (elsewhere === undefined) return false
+  const booked = tx.bookingDate.slice(0, 7)
+  const targets = s.parts === undefined ? [{ tenancyId: s.tenancyId, target: s.target }] : s.parts.map((p) => ({ tenancyId: p.tenancyId ?? s.tenancyId, target: p.target }))
+  return targets.some(({ tenancyId, target }) => {
+    if (target.type !== 'newPayment' || target.kind !== 'rent') return false
+    if (tx.amountCents < 0) {
+      return elsewhere(tenancyId, booked) && !ctx.payments.some((p) => p.tenancyId === tenancyId && p.kind === 'rent' && p.amountCents === -tx.amountCents && p.date <= tx.bookingDate)
+    }
+    if (target.designatedMonth !== undefined) return elsewhere(tenancyId, target.designatedMonth)
+    const account = ctx.rentAccount?.(tenancyId, booked) ?? null
+    if ((account?.arrearsCents ?? 0) > 0 && ctx.monthlySollCents(tenancyId, booked) !== tx.amountCents) return false
+    const paid = account?.month != null && account.month.sollCents > 0 && account.month.paidCents >= account.month.sollCents
+    return elsewhere(tenancyId, paid ? nextMonth(tx.bookingDate) : booked)
+  })
+}
+
 // Wie `suggest`, dazu die Kennung der Abrechnung, deren offenen Betrag der Vorschlag nimmt (#308). `readBankState` reserviert
 // sie damit für diesen Umsatz, wie eine vorgeschlagene erfasste Zahlung (Durchsicht PR #654, 2). Ohne Vorschlag steht
 // der Grund in `noSuggestion` (#769).
-export function suggestWithSettlement(tx: BankTransaction, ctx: MatchContext): { suggestion: Suggestion | null; settlementKey: string | null; noSuggestion: BankNoSuggestion | null } {
+type Suggested = { suggestion: Suggestion | null; settlementKey: string | null; noSuggestion: BankNoSuggestion | null }
+export function suggestWithSettlement(tx: BankTransaction, ctx: MatchContext): Suggested {
+  const found = suggestAny(tx, ctx)
+  if (found.suggestion === null || !isRentElsewhere(tx, ctx, found.suggestion)) return found
+  return { suggestion: null, settlementKey: null, noSuggestion: { reason: 'rentElsewhere', tenancyIds: [found.suggestion.tenancyId] } }
+}
+function suggestAny(tx: BankTransaction, ctx: MatchContext): Suggested {
   let answeredKey: string | null = null
   const found = lookupTenancy(tx, ctx)
   if (found.tenancy === null) {
@@ -578,7 +609,7 @@ function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, t
   if (owed && owed.type !== 'partial') takes(owed.settlement.key)
   if (owed?.type === 'settlement') {
     return yellow({ type: 'newPayment', kind: 'settlement', ...designatedFor(owed.settlement) },
-      `Betrag wie ${owed.asLetter ? `die Nachzahlung laut der ${owed.settlement.label}` : owedText(owed.settlement, 'wie')}; das Mietkonto ist sonst ausgeglichen`)
+      `Betrag wie ${owed.asLetter ? `die Nachzahlung laut der ${owed.settlement.label}` : owedText(owed.settlement, 'wie')}; ${ctx.rentElsewhere?.(t.id, tx.bookingDate.slice(0, 7)) ? 'die Mieten führt ein anderes Programm' : 'das Mietkonto ist sonst ausgeglichen'}`)
   }
   if (owed?.type === 'partial') {
     const s = owed.settlement

@@ -4,7 +4,7 @@ import { JUMP_HIGHLIGHT_MS } from '../components/ReceiptParts'
 import { useTabRevisit } from '../components/Tabs'
 import type { Damage, InstallmentPlanView, MarkPaidPlan, Payment, PaymentListItem, RentLedger, RentMonth, Settings, SettlementClaim, SettlementClaims, Tenancy, TenantClaims, Unit } from '../types'
 import { arrearsPlanLine } from '../installmentForm'
-import { claimPaymentFormOf, claimTargetText, claimRowView, NO_LEDGER_TEXT, otherClaimsForYear, OTHER_CLAIMS_INTRO, STALE_CLAIM_TEXT, tenantClaimsOf } from '../tenantClaimsView'
+import { claimPaymentFormOf, claimTargetText, claimRowView, noLedgerText, otherClaimsForYear, OTHER_CLAIMS_INTRO, STALE_CLAIM_TEXT, tenantClaimsOf } from '../tenantClaimsView'
 import { claimBody, claimFormHints, claimFormOf, claimKindOptions, claimSavedText, CLAIM_TAX_HINT, emptyClaimForm, SUPERSEDED_TEXT, type TenantClaimField, type TenantClaimForm } from '../tenantClaimForm'
 import { api, ApiError, errorText, fmtDate, fmtEuro, loadErrorText } from '../api'
 import { isFresh, useLoad } from '../useLoad'
@@ -14,7 +14,7 @@ import { usePeriod } from '../period'
 import { periodSpanText } from '../periodForm'
 import { CalendarYearSelect } from '../components/PeriodSelect'
 import { useOptionalProperty, useProperty, withProperty } from '../property'
-import { parkingNotParkingNote, bookingDate, carriedText, carryText, ledgerStartText, closingLines, dueDetails, dueLine, monthDueText, deferredText, newPaymentDate, notDemandableNotes, openPartsText, paidLaterText, rowStanding, shareText, tileAmounts, tilePaidPart } from '../ledgerView'
+import { ownSollCents, rentElsewhereText, parkingNotParkingNote, bookingDate, carriedText, carryText, ledgerStartText, closingLines, dueDetails, dueLine, monthDueText, deferredText, newPaymentDate, notDemandableNotes, openPartsText, paidLaterText, rowStanding, shareText, tileAmounts, tilePaidPart } from '../ledgerView'
 import { holidaysCheckedOn } from '../../../shared/holidaysChecked.ts'
 import { claimDesignationOptions, withPaymentTenancy, rowKindOptions, DESIGNATED_MONTH_HINT, OFFSET_PAYMENT_NOTE, offsetMissedText, designationDirectionQuestion, SETTLEMENT_DESIGNATION_HINT, settlementDesignationOptions, STALE_DESIGNATION_TEXT, emptyPaymentForm, hasSettlementPayments, kindChangeQuestion, newPaymentForm, noRentYearText, PAYMENT_KIND_LABELS, PAYMENT_KIND_OPTIONS, paymentBody, paymentChangeBody, paymentEditNotes, paymentFormHints, PAYMENT_STALE_FIELDS, paymentTenancyOptions, paymentToForm, paymentUpdateBody, rentOutsideYear, editSavedText, rentWithoutRow, rentWithoutRowQuestion, savedText, type PaymentDraft, type PaymentField, type PaymentForm } from '../paymentForm'
 import { keepDraft, useDraft } from '../useDraft'
@@ -77,6 +77,8 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   // Der Leerzustand eines Jahres ohne Mietverhältnis: der fehlende Schritt mit Knopf (emptyStock.ts)
   const emptyStep = ledgerStep(units, tenancies, year)
   const [payments, setPayments] = useState<PaymentListItem[]>([])
+  // Ist im Objekt je eine Miete erfasst (`ledgerInUse` am Server)?
+  const recordsRent = payments.some((p) => p.kind === 'rent' && p.amountCents > 0 && !p.fromDeposit)
   // Ergebnis der abgeschlossenen Abrechnungen als offener Posten (#763), aus der einen Stelle des Servers.
   const [claims, setClaims] = useState<SettlementClaims | null>(null)
   // Sonstige Forderungen gegen den Mieter (#1035, #900), aus der einen Stelle des Servers (tenantClaims.ts).
@@ -606,8 +608,8 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       {ledger && fits && (
         <div className="kpis">
           <div className="kpi">
-            <div className="v">{fmtEuro(ledger.totals.sollYearCents)}</div>
-            <div className="l">Soll {year} (brutto)</div>
+            <div className="v">{fmtEuro(ledger.totals.sollYearCents - ledger.rows.reduce((a, r) => a + (r.rentElsewhere?.sollCents ?? 0), 0))}</div>
+            <div className="l">Soll {year} (brutto){ledger.rows.some((r) => r.rentElsewhere) && ', ohne Monate im anderen Programm'}</div>
           </div>
           <div className="kpi">
             <div className="v">{fmtEuro(ledger.totals.paidYearCents)}</div>
@@ -704,7 +706,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       {claimEdit && (() => {
         const f = claimEdit.form
         const set = (patch: Partial<TenantClaimForm>) => setClaimEdit({ ...claimEdit, form: { ...f, ...patch } })
-        const keepsLedger = payments.some((p) => p.kind === 'rent' && p.amountCents > 0 && !p.fromDeposit)
+        const keepsLedger = recordsRent && property?.rentElsewhereFrom === undefined
         const ownDamages = damages.filter((d) => d.id === f.damageId || d.tenancyId === null || d.tenancyId === f.tenancyId)
         return (
           <Drawer
@@ -761,7 +763,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
               </label>
             )}
             {f.kind !== 'arrears' && f.kind !== '' && <NoticeBox level="hint" action={CLAIM_TAX_HINT} />}
-            {claimFormHints(f).map((h) => <NoticeBox key={h} level="hint" action={h} />)}
+            {claimFormHints(f, recordsRent ? property?.rentElsewhereFrom : undefined).map((h) => <NoticeBox key={h} level="hint" action={h} />)}
           </Drawer>
         )
       })()}
@@ -1021,6 +1023,8 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
               <span className="badge">noch nichts fällig</span>
             ) : standing.kind === 'paidSoFar' ? (
               <span className="badge green">bisher bezahlt</span>
+            ) : standing.kind === 'elsewhere' ? (
+              <span className="badge">nichts offen erfasst</span>
             ) : !noRent ? (
               <span className="badge green">vollständig bezahlt</span>
             ) : null}>
@@ -1050,6 +1054,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
               <>
                 {carry && <p className={r.openingBalanceCents < 0 ? 'text-red' : 'muted'}><strong>{carry}</strong></p>}
                 {ledgerStartText(r) && <p className="muted">{ledgerStartText(r)}</p>}
+                {rentElsewhereText(r, year) && <p className="muted">{rentElsewhereText(r, year)}</p>}
                 {due && (
                   <details className={`no-print rent-due ${due.tone === 'red' ? 'text-red' : 'muted'}`}>
                     <summary>{due.text}</summary>
@@ -1061,6 +1066,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                   {r.months.map((mo) => {
                     // Vor dem Beginn der Erfassung im Objekt (#281): nicht erfasst, weder bezahlt noch offen, kein Buchungsknopf.
                     const notRecorded = mo.status === 'notRecorded'
+                    const notRecordedText = notRecorded && r.rentElsewhere && (r.rentElsewhere.from === null || `${year}-${String(mo.month).padStart(2, '0')}` >= r.rentElsewhere.from) ? 'in einem anderen Programm' : 'nicht erfasst'
                     // #1093: ein gestrichelter Monat mit Teilzahlung gelb gestrichelt (Gelb heißt teilweise bezahlt)
                     const cls = mo.sollCents === 0 || notRecorded ? 'none' : `${mo.status}${tilePaidPart(mo) ? ' text-amber border-amber' : ''}`
                     const partial = shareText(mo)
@@ -1075,13 +1081,13 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                     // Umsatzsteuer (#316, S1-5): nur bei einem Mietverhältnis mit Steuerstaffel und Steuer im Monat.
                     const vatText = (mo.sollVatCents ?? 0) !== 0 ? `davon USt ${fmtEuro(mo.sollVatCents ?? 0)}` : null
                     const extra = [vatText, parts, deferred, later, via, dueText].filter((x) => x !== null).join(' · ')
-                    const detail = mo.sollCents === 0 ? 'kein Mietverhältnis' : notRecorded ? `Soll ${fmtEuro(mo.sollCents)} · nicht erfasst` : `Soll ${fmtEuro(mo.sollCents)}${partial ? ` (${partial})` : ''} · gezahlt ${fmtEuro(mo.paidCents)}${mo.status === 'notDue' ? ' · zählt noch nicht als Rückstand' : ''}${extra ? ` · ${extra}` : ''}`
+                    const detail = mo.sollCents === 0 ? 'kein Mietverhältnis' : notRecorded ? `Soll ${fmtEuro(mo.sollCents)} · ${notRecordedText}` : `Soll ${fmtEuro(mo.sollCents)}${partial ? ` (${partial})` : ''} · gezahlt ${fmtEuro(mo.paidCents)}${mo.status === 'notDue' ? ' · zählt noch nicht als Rückstand' : ''}${extra ? ` · ${extra}` : ''}`
                     const content = (
                       <>
                         <span className="m">{MONTHS[mo.month - 1]}</span>
                         <span className="a">{mo.sollCents === 0 ? '-' : fmtEuro(mo.sollCents)}</span>
                         {partial && mo.sollCents !== 0 && <span className="m">{partial}</span>}
-                        {notRecorded && mo.sollCents !== 0 && <span className="m">nicht erfasst</span>}
+                        {notRecorded && mo.sollCents !== 0 && (notRecordedText === 'nicht erfasst' ? <span className="m">nicht erfasst</span> : <span className="a">anderswo</span>)}
                         {later && <span className="m">{later}</span>}
                         {via && !amounts.some((x) => x.label === 'über die Abrechnung') && <span className="m">über die Abrechnung</span>}
                         {amounts.map((x) => <span key={x.label} className="a">{`${x.label} ${fmtEuro(x.cents)}`}</span>)}
@@ -1165,6 +1171,12 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                       <td><strong>Soll {year} (brutto)</strong></td>
                       <td className="num"><strong>{fmtEuro(r.sollYearCents)}</strong></td>
                     </tr>
+                    {r.rentElsewhere && (
+                      <tr>
+                        <td>davon in Monaten im anderen Programm</td>
+                        <td className="num">{fmtEuro(r.sollYearCents - ownSollCents(r))}</td>
+                      </tr>
+                    )}
                     {r.sollVatCents !== undefined && (
                       <tr>
                         <td>davon Umsatzsteuer im Soll</td>
@@ -1292,7 +1304,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         return (
           <Card title="Sonstige Forderungen" {...jumpAt('tenantClaims')}>
             <p className="muted">{OTHER_CLAIMS_INTRO}</p>
-            {!payments.some((p) => p.kind === 'rent' && p.amountCents > 0 && !p.fromDeposit) && <p className="muted">{NO_LEDGER_TEXT}</p>}
+            {(!recordsRent || property?.rentElsewhereFrom !== undefined) && <p className="muted">{noLedgerText(recordsRent ? property?.rentElsewhereFrom : undefined)}</p>}
             {shown.length > 0 && (
               <Table className="stacked" aria-label="Sonstige Forderungen">
                 <thead>

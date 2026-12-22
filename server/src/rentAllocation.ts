@@ -103,6 +103,9 @@ export type AllocationTenancy = {
   // #988: Ratenvereinbarungen über einen Mietrückstand (`deferredRentOf` in installments.ts, gesetzt in `snapshotFor`).
   // Fehlt es, tilgt alles wie bisher.
   deferredRent?: readonly DeferredRent[]
+  // #1119: Ab diesem Monat ('JJJJ-MM', `Property.rentElsewhereFrom`, gesetzt in `snapshotFor`) führt ein anderes Programm
+  // die Mieten des Objekts; das Konto endet mit dem Monat davor (`ledgerTenancy`).
+  rentElsewhereFrom?: string
 }
 
 // #988, Ratenvereinbarung über einen Mietrückstand: eine Stundung. Ab dem Tag, an dem die Vereinbarung in Mietfuchs
@@ -419,12 +422,44 @@ export function ledgerStart(t: StartTenancy, objectPayments: readonly StartPayme
 // noch als offen.
 export function ledgerTenancy<T extends AllocationTenancy & { id?: string }>(t: T, objectPayments: readonly StartPayment[], year: number, objectTenancies: readonly StartTenancy[]): T {
   const start = ledgerStart(t, objectPayments, year, objectTenancies)
-  return start === t.start ? t : { ...t, start }
+  const end = ledgerEnd(t, objectPayments, year)
+  return start === t.start && end === t.end ? t : { ...t, start, end }
 }
+
+// **Mieteinzug in einem anderen Programm** (#1119): Das Konto endet mit dem Monat vor `rentElsewhereFrom`, wie es vor der
+// Erfassung nicht beginnt; fehlende Erfassung ist keine Nichtzahlung. Eine Zahlung tilgt keinen Monat danach, Soll und
+// Saldo enden dort. Ohne erfasste Mietzahlung im Objekt ist mit der Angabe kein Monat geführt (das Ende liegt vor dem
+// Mietbeginn), sonst stünden die Monate davor offen. Eine Zahlung erst ab diesem Monat ändert daran nichts.
+function ledgerEnd(t: Pick<AllocationTenancy, 'start' | 'end' | 'rentElsewhereFrom'>, objectPayments: readonly StartPayment[], year: number): string | null {
+  if (t.rentElsewhereFrom === undefined) return t.end
+  const dayBefore = (month: string): string => {
+    const last = monthAt(monthIndex(month) - 1)
+    return `${last}-${String(lastDayOf(last)).padStart(2, '0')}`
+  }
+  const end = dayBefore(rentElsewhereOf(t, objectPayments, year)?.from ?? t.start.slice(0, 7))
+  return t.end !== null && compareText(t.end, end) < 0 ? t.end : end
+}
+
+// Was ein anderes Programm führt, aus Sicht eines Mietverhältnisses (#1119): `null` ohne Angabe, sonst der Monat, ab dem
+// Monate angenommen sind; `from: null`, wenn davor im Objekt keine Miete erfasst ist und deshalb gar nichts geführt wird.
+export function rentElsewhereOf(t: Pick<AllocationTenancy, 'rentElsewhereFrom'>, objectPayments: readonly StartPayment[], year: number): { from: string | null } | null {
+  const from = t.rentElsewhereFrom
+  if (from === undefined) return null
+  const recorded = recordingStart(objectPayments, year)
+  return { from: recorded.fromPayment && compareText(recorded.start.slice(0, 7), from) < 0 ? from : null }
+}
+
+// Führt das Konto (`ledgerTenancy`) diesen Monat ('JJJJ-MM')? Die eine Frage nach „nicht erfasst“, vor dem Beginn und ab
+// dem Monat, den ein anderes Programm führt (#1119). Nach dem Auszug ebenfalls nicht; dort gibt es kein Soll.
+export function isTrackedMonth(tracked: Pick<AllocationTenancy, 'start' | 'end'>, month: string): boolean {
+  return compareText(month, tracked.start.slice(0, 7)) >= 0 && (tracked.end === null || compareText(month, tracked.end.slice(0, 7)) <= 0)
+}
+export const isTracked = (tracked: Pick<AllocationTenancy, 'start' | 'end'>): boolean => tracked.end === null || compareText(tracked.start, tracked.end) <= 0
 
 export function allocateRentPayments(t: AllocationTenancy, payments: readonly AllocationPayment[]): AllocationSlice[] {
   const first = monthIndex(t.start)
   const last = t.end === null ? null : monthIndex(t.end)
+  const tracks = (k: number): boolean => k >= first && (last === null || k <= last)
   const sollCache = new Map<number, MonthSoll>()
   const sollOf = (k: number): MonthSoll => {
     let s = sollCache.get(k)
@@ -440,12 +475,12 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
   const openOf = (k: number, c: SollComponent): number => sollOf(k)[c] - allocatedOf(k)[c]
   // Je Monat und Bestandteil die Abrechnung, die ihn in ihren Saldo genommen hat; je Abrechnung, was ohne Bestimmung noch
   // tilgen darf.
-  // Monate vor dem Beginn des Kontos (`ledgerTenancy`) gelten als bezahlt und zehren die Anrechnung zuerst auf, mit ihrem
+  // Monate, die das Konto nicht führt (`ledgerTenancy`), gelten als bezahlt und zehren die Anrechnung zuerst auf, mit ihrem
   // Soll aus dem Vertrag (`sollCents`): `t` beginnt hier schon mit dem Konto und kennt für sie kein Soll.
   const groups = (t.absorbedPrepayments ?? []).map((g) => {
     const keys = g.parts.map((x) => [monthIndex(x.month), x.component] as const)
-    const before = g.parts.reduce((sum, x) => (monthIndex(x.month) < first ? sum + Math.max(0, x.sollCents) : sum), 0)
-    return { keys: keys.filter(([k]) => k >= first), creditedCents: g.creditedCents - before, after: g.after }
+    const before = g.parts.reduce((sum, x) => (tracks(monthIndex(x.month)) ? sum : sum + Math.max(0, x.sollCents)), 0)
+    return { keys: keys.filter(([k]) => tracks(k)), creditedCents: g.creditedCents - before, after: g.after }
   })
   const groupOf = new Map<string, (typeof groups)[number]>()
   for (const g of groups) for (const [k, c] of g.keys) if (!groupOf.has(`${k}|${c}`)) groupOf.set(`${k}|${c}`, g)

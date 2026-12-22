@@ -50,3 +50,8 @@ describe('Hinweis zur Steuer (#900, Integrationsdurchsicht S1)', () => {
     expect(CLAIM_TAX_HINT).toMatch(/Kaution ein, zählt die Verrechnung immer/)
   })
 })
+
+it('Übernommener Mietrückstand neben einem Mietkonto: nur ab dem Monat (#1119, Gegenprüfung M2)', () => {
+  expect(claimFormHints({ kind: 'arrears' }, '2026-07').at(-1)).toMatch(/^Tragen Sie nur Rückstände ab Juli 2026 ein\./)
+  expect(claimFormHints({ kind: 'damage' }, '2026-07')).toHaveLength(1)
+})

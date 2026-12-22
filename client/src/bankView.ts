@@ -83,6 +83,11 @@ export function noSuggestionText(tx: Pick<BankTransactionView, 'noSuggestion' | 
     const remember = tx.amountCents > 0 ? ' Wenn Sie ihn als Miete buchen, schlägt Mietfuchs einen späteren Eingang über genau denselben Betrag beim selben Mietverhältnis vor.' : ''
     return `Diese IBAN steht${who}. Der Betrag entscheidet nicht eindeutig. Bitte wählen Sie.${remember}`
   }
+  // #1119: Die Miete führt ein anderes Programm; sie hier zu buchen, zählte sie doppelt.
+  if (why.reason === 'rentElsewhere') {
+    const label = tenancies.find((t) => t.id === why.tenancyIds[0])?.label
+    return `${tx.amountCents < 0 ? 'Vermutlich eine Rücklastschrift' : 'Vermutlich eine Miete'}${label === undefined ? '' : ` von ${label}`}. Die Mieten dieses Objekts ziehen Sie in einem anderen Programm ein; legen Sie den Umsatz unter „Beiseitelegen“ beiseite. Ist es etwas anderes, wählen Sie das Mietverhältnis.`
+  }
   // Ein Ausgang ohne Bezug ist meist ein Einkauf: Hier die IBAN beim Mietverhältnis einzutragen hieße, künftig jede Abbuchung
   // dorthin als Auszahlung an den Mieter vorzuschlagen.
   if (tx.amountCents < 0) return 'Ausgang ohne Bezug zu einem Mietverhältnis. Gehört er nicht zur Vermietung, legen Sie ihn unter „Beiseitelegen“ beiseite.'

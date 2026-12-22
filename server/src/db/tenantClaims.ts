@@ -5,10 +5,12 @@
 // Rechtlich ist die Forderung aus einem Schaden ein Anspruch auf Schadensersatz (§ 280 Abs. 1, § 535 BGB, Obhutspflicht
 // des Mieters), kein Posten der Betriebskostenabrechnung (§ 1 Abs. 2 Nr. 2 BetrKV: Instandsetzung ist keine
 // Betriebskostenart). Den Betrag setzt der Vermieter; einen Abzug „neu für alt“ rechnet Mietfuchs nicht.
-import { and, asc, eq, gt, notExists } from 'drizzle-orm'
+import { and, asc, eq, gt, lt, notExists } from 'drizzle-orm'
 import type { Executor } from './client.ts'
-import { damages, depositEntries, installmentPlans, payments, STORED_CLAIM_KINDS, tenancies, tenantClaims, units } from './schema.ts'
+import { damages, depositEntries, installmentPlans, payments, properties, STORED_CLAIM_KINDS, tenancies, tenantClaims, units } from './schema.ts'
+import { compareText } from '../../../shared/apportion.ts'
 import { storedClaimDesignation } from '../../../shared/claims.ts'
+import { monthSpanText } from '../../../shared/heatingPeriod.ts'
 import type { StoredClaimKind, StoredTenantClaim } from '../../../shared/types.ts'
 
 export class TenantClaimError extends Error {
@@ -51,11 +53,25 @@ async function propertyOfTenancy(db: Executor, tenancyId: string): Promise<strin
 
 // Führt das Objekt ein Mietkonto? Ja, sobald ein Mietverhältnis eine Mietzahlung über 0 hat (dieselbe Regel wie der Beginn
 // der Erfassung im Mietkonto, rentAllocation.ts: vor der ersten Zahlung gilt nichts als offen).
-export async function keepsRentLedger(db: Executor, propertyId: string): Promise<boolean> {
+export async function keepsRentLedger(db: Executor, propertyId: string, before?: string): Promise<boolean> {
   // Eine Zahlung aus einer Verrechnung der Kaution zählt nicht (Durchsicht M1, wie `keepsLedgerIn`).
   const [row] = await db.select({ id: payments.id }).from(payments).innerJoin(tenancies, eq(tenancies.id, payments.tenancyId)).innerJoin(units, eq(units.id, tenancies.unitId))
-    .where(and(eq(units.propertyId, propertyId), eq(payments.kind, 'rent'), gt(payments.amountCents, 0), notExists(db.select({ id: depositEntries.id }).from(depositEntries).where(eq(depositEntries.paymentId, payments.id))))).limit(1)
+    .where(and(eq(units.propertyId, propertyId), eq(payments.kind, 'rent'), gt(payments.amountCents, 0), ...(before === undefined ? [] : [lt(payments.date, `${before}-01`)]), notExists(db.select({ id: depositEntries.id }).from(depositEntries).where(eq(depositEntries.paymentId, payments.id))))).limit(1)
   return row !== undefined
+}
+
+// #1119: Führt ab `rentElsewhereFrom` ein anderes Programm die Mieten, gilt dieselbe Regel wie beim Lesen
+// (`arrearsSuperseded`): Was dann nicht zählte, wird auch nicht angelegt. Der Satz nennt den Monat.
+async function arrearsRefusal(db: Executor, propertyId: string, date: string): Promise<string | null> {
+  const [property] = await db.select({ from: properties.rentElsewhereFrom }).from(properties).where(eq(properties.id, propertyId))
+  const from = property?.from ?? undefined
+  if (from === undefined) return (await keepsRentLedger(db, propertyId)) ? ARREARS_FROM_LEDGER : null
+  if (compareText(date.slice(0, 7), from) >= 0 || !(await keepsRentLedger(db, propertyId, from))) return null
+  return `Bis ${monthSpanText([previousMonth(from)])} führt Mietfuchs die Mieten dieses Objekts im Mietkonto; ein Rückstand aus dieser Zeit steht dort. Als Forderung tragen Sie nur Rückstände ab ${monthSpanText([from])} ein, dem Monat, ab dem Sie die Mieten in einem anderen Programm einziehen.`
+}
+const previousMonth = (month: string): string => {
+  const k = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 2
+  return `${Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, '0')}`
 }
 
 async function paymentsOn(db: Executor, id: string): Promise<number> {
@@ -123,7 +139,8 @@ export async function mergeTenantClaim(db: Executor, current: StoredTenantClaim 
   if (kind === 'arrears') {
     // Neu oder zum Rückstand gemacht: nur ohne Mietkonto. Eine gespeicherte bleibt änderbar (Stand nachziehen), auch
     // wenn das Mietkonto inzwischen begonnen hat; sie zählt dann in keiner Summe (`superseded`).
-    if ((!current || current.kind !== 'arrears') && (await keepsRentLedger(db, propertyId))) throw new TenantClaimError(409, ARREARS_FROM_LEDGER)
+    const refusal = await arrearsRefusal(db, propertyId, date)
+    if (refusal !== null && (!current || current.kind !== 'arrears' || (current.date !== date && (await arrearsRefusal(db, propertyId, current.date)) === null))) throw new TenantClaimError(409, refusal)
     if (current && current.kind !== 'arrears' && (await inInstallments(db, id))) throw new TenantClaimError(409, CLAIM_IN_RATES)
     if (current && current.kind !== 'arrears' && (await paymentsOn(db, id)) > 0) {
       throw new TenantClaimError(409, 'Auf diese Forderung sind Zahlungen erfasst. Ein Mietrückstand aus einem anderen Programm wird dort getilgt, nicht hier; legen Sie ihn bitte als eigene Forderung an.')
