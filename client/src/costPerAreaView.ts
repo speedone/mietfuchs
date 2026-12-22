@@ -10,6 +10,7 @@ import type { PrintColumn, PrintList, PrintSection } from './printList'
 import { costTest, inRange, spanText, type ReportFilter, type YearRange } from './reportFilter'
 import { namesText } from './tenantResultsView'
 import { NO_VALUE } from './tenantOverviewView'
+import { ownershipNotes } from './ownershipNote'
 import {
   COST_PER_AREA_NOTE, RUNNING_STATE, SELECTION_TOTAL, balanceNote, byCategory, categoryCents, comparisonOf, hasNoCosts, percentChange, perM2Cents, percentText, periodNotes, periodState, unitsWithoutAreaNote,
   type Comparison, type CostPerAreaCategory, type CostPerAreaGroup, type CostPerAreaPeriod, type CostPerAreaReport,
@@ -18,7 +19,8 @@ import {
 export const COST_PER_AREA_TITLE = 'Betriebskosten je m² im Verlauf'
 export const costPerAreaPath = (propertyId: string): string => withProperty('/api/cost-per-area', propertyId)
 
-export type AreaPart = { id: string; name: string; report: CostPerAreaReport }
+// `ownedFrom`: Tag des Eigentumsübergangs
+export type AreaPart = { id: string; name: string; report: CostPerAreaReport; ownedFrom: string | null }
 
 // ---------- Filter ----------
 
@@ -242,7 +244,11 @@ export function costPerAreaChart(periods: readonly Column[]): AreaChart | null {
 }
 // Bis vier Objekte nebeneinander, darüber alle zusammen. Nur ganze, abgelaufene Zeiträume; die Tabelle je Objekt nennt auch die übrigen.
 function chartOf(parts: readonly AreaPart[], sums: readonly Column[]): AreaChart | null {
-  if (parts.length > CHART_COLORS.length) return costPerAreaChart(sums)
+  if (parts.length > CHART_COLORS.length) {
+    const chart = costPerAreaChart(sums)
+    const missing = sums.filter((c) => !chart?.categories.includes(c.label)).map((c) => c.label)
+    return chart && missing.length > 0 ? { ...chart, notes: [...chart.notes, `Nicht im Diagramm: ${namesText(missing)}, ohne Betrag je m² (Grund in der Tabelle).`] } : chart
+  }
   const value = (part: AreaPart, year: string): number | null => {
     const [p, ...more] = part.report.periods.filter((x) => String(startYear(x)) === year)
     return !p || more.length > 0 || p.problem !== undefined || p.running || p.months < 12 || !p.categories.some((c) => c.group === 'operating') ? null : perM2Cents(p.operatingCents, p.areaM2)
@@ -254,8 +260,8 @@ function chartOf(parts: readonly AreaPart[], sums: readonly Column[]): AreaChart
 // ---------- Ansicht ----------
 
 // `latest`: der letzte gezeigte Zeitraum in einem Satz, für den zugeklappten Abschnitt
-// `span`: die Jahre dieses Objekts
-export type AreaBlock = { id: string; name: string; span: string; latest: string; lines: OverviewLine[]; categories: CategoryTable; printCategories: CategoryTable; chartNotes: string[] }
+// `span`: die Jahre dieses Objekts; `notes`: was zum Objekt zu sagen ist; `hints`: Zahl der Hinweise darin, auch für den zugeklappten
+export type AreaBlock = { notes: string[]; hints: number; id: string; name: string; span: string; latest: string; lines: OverviewLine[]; categories: CategoryTable; printCategories: CategoryTable; chartNotes: string[] }
 export type AreaView = {
   several: boolean
   narrowed: boolean
@@ -295,10 +301,14 @@ export function costPerAreaView(given: readonly AreaPart[], filter: ReportFilter
     const [first, last] = [years[0], years.at(-1)]
     return first !== undefined && last !== undefined ? spanText({ from: first, to: last }) : ''
   }
-  const block = (id: string, name: string, periods: readonly Column[], of: readonly AreaPart[]): AreaBlock => ({
-    id, name, span: spanOf(of), lines: overviewLines(periods, narrowed, shows), latest: latestText(overviewLines(periods, narrowed, shows).at(-1)), categories: categoryTable(periods, undefined, shows), printCategories: categoryTable(periods, PRINT_CATEGORY_PERIODS, shows),
-    chartNotes: costPerAreaChart(periods.filter(shows))?.notes ?? [],
-  })
+  const bought = (p: AreaPart): string[] => ownershipNotes('Kosten', p.ownedFrom, inYears(p).filter(counts))
+  const block = (id: string, name: string, periods: readonly Column[], of: readonly AreaPart[], notes: string[] = []): AreaBlock => {
+    const lines = overviewLines(periods, narrowed, shows)
+    return {
+      id, name, span: spanOf(of), notes, hints: notes.length + new Set(lines.flatMap((l) => l.notes)).size, lines, latest: latestText(lines.at(-1)), categories: categoryTable(periods, undefined, shows), printCategories: categoryTable(periods, PRINT_CATEGORY_PERIODS, shows),
+      chartNotes: costPerAreaChart(periods.filter(shows))?.notes ?? [],
+    }
+  }
   const sums = several ? sumYears(parts) : []
   const shownSums = sums.filter(shows)
   const only = parts[0]
@@ -312,7 +322,7 @@ export function costPerAreaView(given: readonly AreaPart[], filter: ReportFilter
     several, narrowed, parts, shows,
     all: several ? block('alle', '', sums, parts) : block(only?.id ?? '', only?.name ?? '', only?.report.periods ?? [], parts),
     perProperty: several ? propertyTable(parts, shownSums, narrowed) : null, printPerProperty: several ? propertyTable(parts, shownSums, narrowed, PRINT_CATEGORY_PERIODS) : null,
-    blocks: several && grouped ? parts.map((p) => block(p.id, p.name, p.report.periods, [p])) : [],
+    blocks: several && grouped ? parts.map((p) => block(p.id, p.name, p.report.periods, [p], bought(p))) : [],
     chart: several ? chartOf(parts, shownSums) : costPerAreaChart(shownPeriods),
     heating: shownPeriods.some((p) => p.heatingCents !== 0), other: shownPeriods.some((p) => p.notAllocableCents !== 0),
     span: spanOf(parts),
@@ -322,6 +332,7 @@ export function costPerAreaView(given: readonly AreaPart[], filter: ReportFilter
       narrowed && balance !== 0 ? 'Der Ausgleich zur Abrechnung gehört zu keiner Kostenart und fehlt mit diesem Filter.' : '',
       several && quiet.length > 0 ? `Ohne Abrechnungszeitraum mit Kosten${range ? ` ${spanText(range)}` : ''}: ${namesText(quiet.map((p) => p.name))}.` : '',
       several && unmatched.length > 0 ? `Ohne Kosten zu dieser Auswahl: ${namesText(unmatched.map((p) => p.name))}.` : '',
+      ...parts.flatMap((p) => bought(p).map((t) => (several ? `${p.name}: ${t}` : t))),
       several && offCalendar.length > 0 ? `Nicht nach dem Kalenderjahr rechnen ab: ${namesText(offCalendar)}.` : '',
     ].filter((t) => t !== ''),
   }
@@ -372,7 +383,7 @@ export function costPerAreaPrint(v: AreaView, place: string, facts: PrintList['f
         title: `${table.title} · ${v.span}`, headed: true as const, columns: [{ label: 'Objekt' }, ...table.columns.map((c) => wide(c.label))],
         groups: [{ head: null, rows: table.rows.map((r) => [r.name, ...r.cells.map(joined)]), foot: ['Zusammen', ...table.foot.map(joined)] }], ...(cut === '' ? {} : { notes: [cut] }),
       }] : []),
-      ...(v.blocks.length > 0 ? v.blocks.flatMap((b) => [overview(b, b.name, 'Zeitraum', [], true), ...categories(b, b.name)]) : categories(v.all, place)),
+      ...(v.blocks.length > 0 ? v.blocks.flatMap((b) => [overview(b, b.name, 'Zeitraum', b.notes, true), ...categories(b, b.name)]) : categories(v.all, place)),
     ],
   }
 }

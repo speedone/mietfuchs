@@ -11,6 +11,7 @@ import type { PrintColumn, PrintList, PrintSection } from './printList'
 import { inRange, settlementTest, spanText, unitTest, type ReportFilter, type SettlementFacts, type UnitFacts, type YearRange } from './reportFilter'
 import { countText, namesText } from './tenantResultsView'
 import { NO_VALUE } from './tenantOverviewView'
+import { ownershipNotes } from './ownershipNote'
 import { addSplit, caveatHasResult, emptySums, resultSums } from '../../shared/tenantOverviewCsv.ts'
 import { UNDISTRIBUTED_NOTE, type OverviewSplitSums } from '../../shared/tenantOverview.ts'
 import { coverageOf, coverageText, noticeText, periodStand, RESULT_HISTORY_TITLE, type ResultHistoryCell, type ResultHistoryEntry, type ResultHistoryPeriod, type ResultHistoryReport, type ResultHistoryTenant } from '../../shared/resultHistory.ts'
@@ -23,8 +24,8 @@ export const RESULT_HISTORY_NOTE =
 export const EMPTY_TEXT = 'Für dieses Objekt gibt es noch keine Abrechnung mit Kosten. Sobald Kosten erfasst sind, steht hier das Ergebnis je Zeitraum.'
 export const EMPTY_SEVERAL_TEXT = 'Für diese Objekte gibt es noch keine Abrechnung mit Kosten. Sobald Kosten erfasst sind, steht hier das Ergebnis je Zeitraum.'
 
-// `tenancies`: die Einheit je Mietverhältnis, für Nutzungsart und Wohnfläche
-export type HistoryPart = { id: string; name: string; report: ResultHistoryReport; tenancies: ReadonlyMap<string, UnitFacts> }
+// `tenancies`: die Einheit je Mietverhältnis, für Nutzungsart und Wohnfläche; `ownedFrom`: Tag des Eigentumsübergangs
+export type HistoryPart = { id: string; name: string; report: ResultHistoryReport; ownedFrom: string | null; tenancies: ReadonlyMap<string, UnitFacts> }
 
 // ---------- Filter und Jahre ----------
 
@@ -75,7 +76,9 @@ export const cutYears = (report: ResultHistoryReport, range: YearRange | null): 
 type SumLine = { key: string; label: string; stand: string; sums: OverviewSplitSums; problems: string[] }
 export type PeriodLine = { key: string; label: string; stand: string; costs: string; prepayments: string; coverage: string; credit: string; backPayment: string; balance: string; problems: string[] }
 
-const periodSum = (p: ResultHistoryPeriod): SumLine => ({ key: p.key, label: p.label, stand: periodStand(p), sums: p.sums, problems: [...p.problems, ...(p.deviation ? [p.deviation] : [])] })
+// Ob im Zeitraum eine Abrechnung bleibt; gefiltert zählt sonst auch sein Stand nicht
+const hasCells = (report: ResultHistoryReport, i: number): boolean => report.tenants.some((t) => t.cells[i])
+const periodSum = (p: ResultHistoryPeriod, counts = true): SumLine => ({ key: p.key, label: p.label, stand: counts ? periodStand(p) : NO_VALUE, sums: p.sums, problems: [...p.problems, ...(p.deviation ? [p.deviation] : [])] })
 function lineOf({ sums: { total: t }, ...line }: SumLine, without: string): PeriodLine {
   const none = t.count === 0
   const money = (cents: number): string => (none ? NO_VALUE : fmtEuro(cents))
@@ -86,18 +89,18 @@ function lineOf({ sums: { total: t }, ...line }: SumLine, without: string): Peri
 }
 const NO_RESULT = 'noch kein Ergebnis'
 const NO_MATCH = 'keine Abrechnung zu dieser Auswahl'
-export const periodLines = (report: ResultHistoryReport, without = NO_RESULT): PeriodLine[] => report.periods.map((p) => lineOf(periodSum(p), without))
+export const periodLines = (report: ResultHistoryReport, without = NO_RESULT, narrowed = false): PeriodLine[] => report.periods.map((p, i) => lineOf(periodSum(p, !narrowed || hasCells(report, i)), without))
 
 const standOf = (list: readonly string[]): string => {
   const kinds = [...new Set(list)]
-  return kinds.length === 1 ? kinds[0] ?? '' : kinds.map((k) => `${list.filter((s) => s === k).length} ${k}`).join(', ')
+  return kinds.length < 2 ? kinds[0] ?? NO_VALUE : kinds.map((k) => `${list.filter((s) => s === k).length} ${k}`).join(', ')
 }
-type Shown = { id: string; name: string; report: ResultHistoryReport }
-export function sumYears(parts: readonly Shown[]): SumLine[] {
+type Shown = { id: string; name: string; report: ResultHistoryReport; ownedFrom?: string | null }
+export function sumYears(parts: readonly Shown[], narrowed = false): SumLine[] {
   return resultYears(parts).map((year) => {
-    const found = parts.flatMap(({ name, report }) => report.periods.filter((p) => startYear(p) === year).map((p) => ({ p, name: p.label === String(year) ? name : `${name} (${p.label})` })))
+    const found = parts.flatMap(({ name, report }) => report.periods.map((p, i) => ({ p, counts: !narrowed || hasCells(report, i) })).filter(({ p }) => startYear(p) === year).map(({ p, counts }) => ({ p, counts, name: p.label === String(year) ? name : `${name} (${p.label})` })))
     return {
-      key: String(year), label: String(year), stand: standOf(found.map(({ p }) => periodStand(p))), sums: found.reduce((s, { p }) => addSplit(s, p.sums), zero()),
+      key: String(year), label: String(year), stand: standOf(found.filter((f) => f.counts).map(({ p }) => periodStand(p))), sums: found.reduce((s, { p }) => addSplit(s, p.sums), zero()),
       problems: found.flatMap(({ p, name }) => periodSum(p).problems.map((t) => `${name}: ${t}`)),
     }
   })
@@ -188,8 +191,8 @@ function spanOf(parts: readonly Shown[]): string {
 }
 
 export type PropertySum = { key: string; name: string; note: string; cells: string[] }
-// `span`: die Jahre dieses Objekts
-export type ResultBlock = { id: string; name: string; span: string; periods: PeriodLine[]; table: TenantTable; printTable: TenantTable; notices: NoticeLine[]; sum: string }
+// `span`: die Jahre dieses Objekts; `notes`: was zum Objekt zu sagen ist; `hints`: Zahl der Hinweise darin
+export type ResultBlock = { hints: number; notes: string[]; id: string; name: string; span: string; periods: PeriodLine[]; table: TenantTable; printTable: TenantTable; notices: NoticeLine[]; sum: string }
 export type ResultHistoryView = {
   several: boolean
   parts: Shown[]
@@ -219,7 +222,7 @@ export function resultHistoryView(given: readonly HistoryPart[], filter: ReportF
   const unit = unitTest(filter)
   const settlement = settlementTest(filter)
   const narrowed = unit !== null || settlement !== null
-  const cut = given.map((p) => ({ id: p.id, name: p.name, tenancies: p.tenancies, report: cutYears(p.report, range) }))
+  const cut = given.map((p) => ({ id: p.id, name: p.name, ownedFrom: p.ownedFrom, tenancies: p.tenancies, report: cutYears(p.report, range) }))
   const each = cut.map(({ tenancies, ...p }) => ({ ...p, report: narrowResults(p.report, unit && ((id) => { const facts = tenancies.get(id); return facts !== undefined && unit(facts) }), settlement) }))
   const quiet = each.filter((p) => p.report.periods.length === 0)
   // Ein Zeitraum, der sich nicht lesen ließ, bleibt auch gefiltert genannt: Vielleicht gehörte dort etwas dazu
@@ -229,7 +232,8 @@ export function resultHistoryView(given: readonly HistoryPart[], filter: ReportF
   const count = (list: readonly Shown[]): number => list.reduce((a, p) => a + p.report.tenants.reduce((n, t) => n + t.cells.reduce((m, c) => m + (c ? c.entries.length + (c.unsettled ? 1 : 0) : 0), 0), 0), 0)
   const left = count(cut) - count(each)
   const without = narrowed ? NO_MATCH : NO_RESULT
-  const sums = several ? sumYears(parts) : parts.flatMap((p) => p.report.periods.map(periodSum))
+  const sums = several ? sumYears(parts, narrowed) : parts.flatMap((p) => p.report.periods.map((q, i) => periodSum(q, !narrowed || hasCells(p.report, i))))
+  const bought = (p: Shown): string[] => ownershipNotes('Ergebnisse', p.ownedFrom ?? null, p.report.periods.filter((_, i) => hasCells(p.report, i)))
   const total = (list: readonly Shown[]): OverviewSplitSums => list.reduce((s, p) => p.report.periods.reduce((x, q) => addSplit(x, q.sums), s), zero())
   const sumRow = (key: string, name: string, list: readonly Shown[]): PropertySum => {
     const labels = key === 'summe' ? [] : list.flatMap((p) => p.report.periods.filter((q) => q.problems.length > 0).map((q) => q.label))
@@ -240,7 +244,8 @@ export function resultHistoryView(given: readonly HistoryPart[], filter: ReportF
     several, parts, periods: sums.map((s) => lineOf(s, without)), chart: resultHistoryChart(sums),
     perProperty: several ? { rows: parts.map((p) => sumRow(p.id, p.name, [p])), foot: sumRow('summe', `Summe über ${parts.length} ${parts.length === 1 ? 'Objekt' : 'Objekte'}`, parts) } : null,
     blocks: several && grouped ? parts.map((p) => ({
-      id: p.id, name: p.name, span: spanOf([p]), periods: periodLines(p.report, without), table: tenantTable(p.report), printTable: tenantTable(p.report, PRINT_PERIODS), notices: noticeLines(p.report),
+      id: p.id, name: p.name, span: spanOf([p]), periods: periodLines(p.report, without, narrowed), notes: bought(p),
+      hints: bought(p).length + noticeLines(p.report).length + new Set(p.report.periods.flatMap((q) => periodSum(q).problems)).size, table: tenantTable(p.report), printTable: tenantTable(p.report, PRINT_PERIODS), notices: noticeLines(p.report),
       sum: sumRow(p.id, p.name, [p]).cells.at(-1) ?? '',
     })) : [],
     table: several ? mixedTenantTable(parts) : tenantTable(parts[0]?.report ?? NOTHING), printTable: several ? mixedTenantTable(parts, PRINT_PERIODS) : tenantTable(parts[0]?.report ?? NOTHING, PRINT_PERIODS),
@@ -251,6 +256,7 @@ export function resultHistoryView(given: readonly HistoryPart[], filter: ReportF
       left > 0 ? `Nicht enthalten: ${countText(left)}, die der Filter weglässt.` : '',
       several && quiet.length > 0 ? `Ohne Abrechnung mit Kosten${range ? ` ${spanText(range)}` : ''}: ${namesText(quiet.map((p) => p.name))}.` : '',
       several && unmatched.length > 0 ? `Ohne Abrechnung zu dieser Auswahl: ${namesText(unmatched.map((p) => p.name))}.` : '',
+      ...parts.flatMap((p) => bought(p).map((t) => (several ? `${p.name}: ${t}` : t))),
       several && offCalendar.length > 0 ? `Nicht nach dem Kalenderjahr rechnen ab: ${namesText(offCalendar)}.` : '',
     ].filter((t) => t !== ''),
   }
@@ -280,7 +286,7 @@ export function resultHistoryPrint(v: ResultHistoryView, place: string, facts: P
       byPeriod(place, v.span, v.several ? 'Abrechnungsjahr' : 'Zeitraum', v.periods, [...v.gaps, RESULT_HISTORY_NOTE], false),
       ...(v.perProperty ? [{ title: `Summe je Objekt · ${v.span}`, headed: true as const, columns: [{ label: 'Objekt' }, ...AMOUNTS.slice(0, -1).map(num), wide('Ergebnis'), ...(noted ? [{ label: 'Hinweis' }] : [])], groups: [{ head: null, rows: v.perProperty.rows.map(row), foot: row(v.perProperty.foot) }] }] : []),
       ...(v.blocks.length > 0
-        ? v.blocks.flatMap((b) => [byPeriod(b.name, b.span, 'Zeitraum', b.periods, [], true), byTenant(b.name, b.printTable, b.table.columns.length, b.notices)])
+        ? v.blocks.flatMap((b) => [byPeriod(b.name, b.span, 'Zeitraum', b.periods, b.notes, true), byTenant(b.name, b.printTable, b.table.columns.length, b.notices)])
         : [byTenant(place, v.printTable, v.table.columns.length, v.notices)]),
     ],
   }

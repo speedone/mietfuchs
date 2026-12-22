@@ -24,7 +24,7 @@ import { useToast } from './feedback'
 import LoadGate from './LoadGate'
 import ReportBar, { NO_PROPERTY_TEXT, retryFrom, WAIT_TEXT } from './ReportBar'
 import ReportFrame from './ReportFrame'
-import ReportSection from './ReportSection'
+import ReportSection, { ReportSections } from './ReportSection'
 import Table from './Table'
 
 // Die Tabelle je Jahr; ein Jahr mit Fehler nennt den Grund statt der Beträge.
@@ -140,12 +140,12 @@ export default function SurplusYearsReport({ onClose, onNavigate }: ReportViewPr
                   <Chart kind="grouped" title={`Überschuss je Kalenderjahr: ${place}`} categories={chart.categories} series={chart.series} categoryHeader="Jahr"
                     table={<SurplusTable rows={rows} caption={`Überschuss nach Anlage V je Kalenderjahr, ${years}: ${place}`} onOpenYear={(y) => void openYear(y, view.several || everything ? null : properties[0]?.propertyId ?? null)} />} />
                   {view.total && <PropertySums view={view} total={view.total} />}
-                  {view.blocks.map((b, i) => (
-                    <ReportSection key={b.id} name={b.name} sum={`Überschuss ${surplusCells(view.perProperty[i]?.sums ?? null)[2] ?? ''}`} count={view.blocks.length} className="grid gap-2">
+                  <ReportSections count={view.blocks.length}>{view.blocks.map((b, i) => (
+                    <ReportSection key={b.id} name={b.name} sum={`Überschuss ${surplusCells(view.perProperty[i]?.sums ?? null)[2] ?? ''}`} hints={new Set(b.rows.flatMap((r) => (r.note === '' ? [] : [r.note]))).size + (b.gap ? 1 : 0)} count={view.blocks.length} className="grid gap-2">
                       <SurplusTable rows={b.rows} caption={`Überschuss nach Anlage V je Kalenderjahr: ${b.name}`} onOpenYear={(y) => void openYear(y, b.id)} />
                       {b.gap && <p className="m-0">{b.gap}</p>}
                     </ReportSection>
-                  ))}
+                  ))}</ReportSections>
                   {silent && <p className="muted m-0">{silent}</p>}
                   {view.gap && <p className="m-0">{view.gap}</p>}
                 </>

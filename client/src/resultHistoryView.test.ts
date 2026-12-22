@@ -112,7 +112,7 @@ const tenant = (id: string, cells: (ResultHistoryCell | null)[], notice: ResultH
 const part = (name: string, tenants: ResultHistoryReport['tenants'], periods = [period(2023, 0), period(2024, 0)]): HistoryPart => {
   // Die Summen des Servers sind die der Zellen
   const base = { propertyId: name, propertyName: name, today: '2026-03-10', periods, tenants }
-  return { id: name, name, report: { ...narrowResults(base, () => true, null), tenants }, tenancies: new Map([['Anna', facts('wohnung', 60)], ['Laden', facts('gewerbe', 120)]]) }
+  return { id: name, name, ownedFrom: null, report: { ...narrowResults(base, () => true, null), tenants }, tenancies: new Map([['Anna', facts('wohnung', 60)], ['Laden', facts('gewerbe', 120)]]) }
 }
 const BOTH = [entry(-5000), entry(3000, { kind: 'heating', costsCents: 50000, prepaymentCents: 53000 })]
 const HOUSE = part('Haus', [tenant('Anna', [filled([entry(-12000)]), filled(BOTH)]), tenant('Laden', [filled([entry(4000, { costsCents: 400000, prepaymentCents: 404000 })]), null])])
@@ -139,6 +139,31 @@ test('Filter Guthaben: nur die Abrechnung mit Guthaben bleibt in der Zelle, die 
   const shop = resultHistoryView([HOUSE], filter({ filters: ['usage:gewerbe'] }), null, false)
   expect(shop.periods.map((l) => [plain(l.costs), l.coverage, plain(l.balance)])).toEqual([['4.000,00 €', '101,0 %', 'Guthaben 40,00 €'], ['-', '-', 'keine Abrechnung zu dieser Auswahl']])
   expect(resultHistoryView([HOUSE], filter({ filters: ['stage:sent'] }), null, false).empty).toBe(true)
+})
+
+test('gefiltert zählt der Stand nur Abrechnungen der Auswahl', () => {
+  const draft = part('Hof', [tenant('Anna', [null, filled([entry(-1000)])])], [period(2023, 0), period(2024, 0, { state: { kind: 'draft' }, provisional: true })])
+  const credit = resultHistoryView([HOUSE, draft], filter({ filters: ['usage:wohnung', 'result:backPayment'] }), null, true)
+  expect(resultHistoryView([HOUSE, draft], EMPTY_REPORT_FILTER, null, true).periods.map((l) => l.stand)).toEqual(['abgeschlossen', '1 abgeschlossen, 1 vorläufig'])
+  expect(credit.periods.map((l) => l.stand)).toEqual(['abgeschlossen', '1 abgeschlossen, 1 vorläufig'])
+  const shop = resultHistoryView([HOUSE, { ...HOUSE, id: 'x', name: 'Zweites' }], filter({ filters: ['usage:gewerbe'] }), null, true)
+  expect(shop.periods.map((l) => l.stand)).toEqual(['abgeschlossen', '-'])
+  expect(shop.blocks[0]?.periods.map((l) => l.stand)).toEqual(['abgeschlossen', '-'])
+  const mixed = resultHistoryView([HOUSE, draft], filter({ filters: ['result:credit'] }), null, true)
+  expect(mixed.periods.map((l) => l.stand)).toEqual(['abgeschlossen', 'abgeschlossen'])
+})
+
+test('Eigentumsübergang: oben genannt, auf dem Blatt des Objekts und gezählt; die Summen bleiben', () => {
+  const bought = { ...HOUSE, ownedFrom: '2024-01-01' }
+  const text = 'Vor dem Eigentumsübergang am 01.01.2024 sind es die Ergebnisse des vorigen Eigentümers.'
+  expect(resultHistoryView([bought], EMPTY_REPORT_FILTER, null, false).gaps).toEqual([text])
+  expect(resultHistoryView([bought], EMPTY_REPORT_FILTER, null, false).periods).toEqual(resultHistoryView([HOUSE], EMPTY_REPORT_FILTER, null, false).periods)
+  expect(resultHistoryView([bought], EMPTY_REPORT_FILTER, { from: 2024, to: 2024 }, false).gaps).toEqual([])
+  const v = resultHistoryView([bought, { ...HOUSE, id: 'x', name: 'Zweites' }], EMPTY_REPORT_FILTER, null, true)
+  expect(v.gaps).toEqual([`Haus: ${text}`])
+  expect(v.blocks.map((b) => [b.notes, b.hints])).toEqual([[[text], 1], [[], 0]])
+  expect(resultHistoryPrint(v, 'Alle', []).sections?.find((s) => s.title?.startsWith('Haus · Summe je Zeitraum'))?.notes).toEqual([text])
+  expect(resultHistoryView([{ ...HOUSE, ownedFrom: '2024-07-01' }], EMPTY_REPORT_FILTER, null, false).gaps[0]).toContain('Der Übergang fällt in den Zeitraum 2024.')
 })
 
 test('ein Zeitraum, der sich nicht lesen ließ, bleibt gefiltert genannt, mit Objekt', () => {
@@ -176,7 +201,7 @@ test('Blatt: jede Tabelle nennt Objekt und Inhalt, je Objekt eine neue Seite; Da
   expect(new Set(lines.map((l) => l.split(';').at(-1)))).toEqual(new Set(['Objekt', 'Haus', 'Zweites']))
 })
 
-const FROZEN = (JSON.parse(frozenRaw) as { results: { report: ResultHistoryReport }[] }).results.map(({ report: r }, i): HistoryPart => ({ id: `o${i}`, name: `o${i}`, report: r, tenancies: new Map() }))
+const FROZEN = (JSON.parse(frozenRaw) as { results: { report: ResultHistoryReport }[] }).results.map(({ report: r }, i): HistoryPart => ({ id: `o${i}`, name: `o${i}`, ownedFrom: null, report: r, tenancies: new Map() }))
 
 test('Invariante: Die Zellen ergeben die Summen des Servers, Guthaben, Nachzahlung und Ausgeglichenes ergeben alles, Objekte ergeben Gesamt', () => {
   for (const { report: r } of FROZEN) {

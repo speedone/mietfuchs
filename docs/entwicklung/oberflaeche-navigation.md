@@ -112,7 +112,8 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   **Mehrere Jahre** (`time: 'years'`): `sel.range` (null = alle), das Feld bekommt die Jahre mit Zahlen vom Bericht (`dataYears`) und
   zeigt die Wahl selbst, also ohne Marke. Reihenfolge: erst Objekte zusammenlegen, dann vergleichen oder das Mittel bilden, zuletzt
   auf die Jahre kürzen. Eine Tabelle, die über eine Seite reichen kann, trägt ihren Titel im Kopf (`headed` an `PrintSection`).
-  Je Objekt ein `ReportSection`, ab fünf Objekten zugeklappt mit einer Zahl; Blatt und Datei sind immer vollständig.
+  Je Objekt ein `ReportSection`, ab fünf Objekten zugeklappt mit einer Zahl und der Zahl der Hinweise, `ReportSections` darum mit
+  „Alle öffnen/schließen“. Zeiten vor dem Eigentumsübergang bleiben gezählt und sind oben benannt (`ownershipNotes`); Blatt und Datei sind immer vollständig.
   **„Überschuss je Objekt über die Jahre“** (#1100, `surplus`, Gruppe `steuer`,
   [SurplusYearsReport.tsx](../../client/src/components/SurplusYearsReport.tsx), Logik in [surplusView.ts](../../client/src/surplusView.ts) und
   shared/surplusYears.ts): lädt `GET /api/tax/overview/years` einmal (installationsweit) und wählt nur aus. Mehrere Objekte
@@ -134,7 +135,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   zweite dasteht); Spaltenkopf das Jahr (`columnHead`), Beschriftung der Zelle der Tag (`columnLabel`). Nach Wohnfläche gefiltert
   entsteht der Abstand neu (`spreadsOf`). Mehrere Objekte: Durchschnitt je Stichtag aus Summe der Mieten und Summe der Flächen, nur
   Zellen mit `inSpread`, Zimmer getrennt; der Tag des Übergangs eines archivierten Objekts ist kein gemeinsamer Stichtag und steht nur
-  in seinem Abschnitt. Mieten vor dem Eigentumsübergang bleiben, mit Satz. Im Druck die letzten fünf Jahre und heute (Fall
+  in seinem Abschnitt. Im Druck die letzten fünf Jahre und heute (Fall
   `miete-im-verlauf`). Datei: shared/rentHistoryCsv.ts.
 - **Ergebnisse der Abrechnungen über die Jahre** (#1109, `resultHistory`,
   [ResultHistoryReport.tsx](../../client/src/components/ResultHistoryReport.tsx), Logik in

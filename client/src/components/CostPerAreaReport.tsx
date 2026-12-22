@@ -22,7 +22,7 @@ import { useToast } from './feedback'
 import LoadGate from './LoadGate'
 import ReportBar, { missingText, NO_PROPERTY_TEXT, ReportFailures, retryFrom, WAIT_TEXT } from './ReportBar'
 import ReportFrame from './ReportFrame'
-import ReportSection from './ReportSection'
+import ReportSection, { ReportSections } from './ReportSection'
 import Table from './Table'
 
 // Die Einheiten nur für ihre Zahl: „Filter“ gibt es bei einem Haus ab zehn, wie in den übrigen Berichten
@@ -31,10 +31,10 @@ async function fetchReport(propertyId: string, signal: AbortSignal): Promise<{ r
   return { report, units: units.length }
 }
 
-// Eine Zelle mit mehreren Zeilen: Wert, darunter je m², Veränderung oder was einschränkt
+// Eine Zelle mit mehreren Zeilen: Wert, darunter je m², Veränderung oder was einschränkt. Beträge bleiben zusammen, Worte brechen um
 function Cell({ lines, strong }: { lines: readonly string[]; strong?: boolean }) {
   const [value = '', ...more] = lines
-  return <td className="num wraps">{strong ? <strong>{value}</strong> : value}{more.map((t) => <span key={t} className="cell-sub block">{t}</span>)}</td>
+  return <td className="num wraps"><span className="nowrap">{strong ? <strong>{value}</strong> : value}</span>{more.map((t) => <span key={t} className={`cell-sub block${/[€%]/.test(t) ? ' nowrap' : ''}`}>{t}</span>)}</td>
 }
 
 function OverviewTable({ name, first, lines, view }: { name: string; first: string; lines: readonly OverviewLine[]; view: AreaView }) {
@@ -95,13 +95,14 @@ function Body({ view }: { view: AreaView }) {
       {view.gaps.map((t) => <p key={t} className="m-0">{t}</p>)}
       {view.perProperty && <><h3 className="m-0">{view.perProperty.title}</h3><PerPropertyTable table={view.perProperty} /></>}
       {view.blocks.length > 0
-        ? view.blocks.map((b) => (
-          <ReportSection key={b.id} name={b.name} sum={b.latest} count={view.blocks.length} className="stack">
+        ? <ReportSections count={view.blocks.length}>{view.blocks.map((b) => (
+          <ReportSection key={b.id} name={b.name} sum={b.latest} hints={b.hints} count={view.blocks.length} className="stack">
+            {b.notes.map((t) => <p key={t} className="muted fine m-0">{t}</p>)}
             <OverviewTable name={`${b.name}: je Abrechnungszeitraum`} first="Zeitraum" lines={b.lines} view={view} />
             {b.chartNotes.length > 0 && <p className="muted fine m-0">{b.chartNotes.join(' ')}</p>}
             <Categories block={b} name={b.name} heading="h4" />
           </ReportSection>
-        ))
+        ))}</ReportSections>
         : <Categories block={all} name={COST_PER_AREA_TITLE} heading="h3" />}
     </div>
   )
@@ -112,7 +113,7 @@ export default function CostPerAreaReport({ onClose }: ReportViewProps) {
   const { filter, applied, scope, range, grouping, several, chosen } = sel
   const { parts: loaded, failed, state, retry, fresh, progress } = useReportParts(chosen, '', fetchReport)
   const toast = useToast()
-  const parts = useMemo((): AreaPart[] => loaded.map((p) => ({ id: p.id, name: p.name, report: p.data.report })), [loaded])
+  const parts = useMemo((): AreaPart[] => loaded.map((p) => ({ id: p.id, name: p.name, report: p.data.report, ownedFrom: chosen.find((c) => c.id === p.id)?.ownershipTransferOn ?? null })), [loaded, chosen])
   const view = useMemo(() => costPerAreaView(parts, applied, range, grouping === 'property', several), [parts, applied, range, grouping, several])
   // Der Ausgleich zur Abrechnung ist keine Kostenart und nichts zum Filtern
   const costs = useMemo(() => parts.flatMap((p) => p.report.periods.flatMap((x) => x.categories.filter((c) => c.group !== 'balance'))), [parts])

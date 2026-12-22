@@ -2,6 +2,7 @@
 import { expect, test } from 'vitest'
 import { averageTable, columnHead, columnLabel, cutYears, lastChangeText, narrowUnits, printedNote, printedReport, rentHistoryChart, rentHistoryPath, rentHistoryPrint, rentHistoryView, spreadLines, sumAt, unitLines, type RentPart } from './rentHistoryView'
 import { EMPTY_REPORT_FILTER, type ReportFilter } from './reportFilter'
+import { REPORT_SOURCES } from './reportSources'
 import { spreadsOf, type RentHistoryCell, type RentHistoryReport } from '../../shared/rentHistory.ts'
 import { rentHistoriesCsv } from '../../shared/rentHistoryCsv.ts'
 import frozenRaw from './testing/periodCsv.json?raw'
@@ -154,9 +155,40 @@ test('archiviert neben anderen: kein Stand heute und genannt; der Tag des Überg
 test('Eigentumsübergang: Mieten davor bleiben und sind als die des vorigen Eigentümers benannt', () => {
   const bought = { ...SMALL, ownedFrom: '2025-07-01' }
   const text = 'Vor dem Eigentumsübergang am 01.07.2025 sind es die Mieten des vorigen Eigentümers.'
-  expect(rentHistoryView([bought], EMPTY_REPORT_FILTER, null, false).notes).toContain(text)
-  expect(rentHistoryView([bought], EMPTY_REPORT_FILTER, { from: 2026, to: 2026 }, false).notes).not.toContain(text)
+  // In `gaps`: Bildschirm, Blatt und Meldung zur Datei
+  expect(rentHistoryView([bought], EMPTY_REPORT_FILTER, null, false).gaps).toEqual([text])
+  expect(rentHistoryView([bought], EMPTY_REPORT_FILTER, { from: 2026, to: 2026 }, false).gaps).toEqual([])
+  // Auch gruppiert oben, denn ab fünf Objekten sind die Abschnitte zu; ihre Zeile zählt ihn
+  const grouped = rentHistoryView([bought, BIG], EMPTY_REPORT_FILTER, null, true)
+  expect(grouped.gaps).toContain(`Klein: ${text}`)
+  expect(grouped.blocks.map((b) => [b.notes, b.hints])).toEqual([[[text], 1], [[], 0]])
   expect(rentHistoryView([bought, BIG], EMPTY_REPORT_FILTER, null, false).gaps).toContain(`Klein: ${text}`)
+})
+
+test('Durchschnitt über Objekte: zählt am Stichtag eine andere Menge als davor, ist es genannt', () => {
+  const moved = { ...BIG, report: { ...BIG.report, units: BIG.report.units.map((u, i) => (i === 0 ? { ...u, cells: [u.cells[0] ?? null, null, u.cells[2] ?? null] } : u)) } }
+  const text = 'Nicht dieselben Wohnungen wie am Stichtag davor: 2026, heute. Der Durchschnitt ändert sich dort auch ohne geänderte Miete.'
+  const v = rentHistoryView([SMALL, moved], EMPTY_REPORT_FILTER, null, true)
+  expect(v.notes).toContain(text)
+  expect(rentHistoryPrint(v, 'Alle', []).sections?.[0]?.notes).toContain(text)
+  expect(rentHistoryView([SMALL, BIG], EMPTY_REPORT_FILTER, null, true).notes.join(' ')).not.toContain('Nicht dieselben')
+  // Ohne Durchschnitt kein Satz
+  expect(rentHistoryView([moved], EMPTY_REPORT_FILTER, null, true).notes.join(' ')).not.toContain('Nicht dieselben')
+})
+
+test('je m²: mit der heutigen Fläche, so gesagt', () => {
+  expect(rentHistoryView([BIG], EMPTY_REPORT_FILTER, null, false).notes.join(' ')).toContain('Je m² mit der heutigen Fläche der Wohnung.')
+})
+
+test('nur ein vergangenes Jahr: kein Satz zu heute', () => {
+  const past = { from: 2025, to: 2025 }
+  const gone = part('Alt', [['EG', 50, 50000]], { archivedOn: '2025-06-30', columns: [{ day: '2025-01-01', today: false }, { day: '2025-06-30', today: true, archived: true }] })
+  const v = rentHistoryView([gone, BIG], EMPTY_REPORT_FILTER, past, true)
+  expect([v.now, v.gaps]).toEqual([false, []])
+  expect(rentHistoryView([gone, BIG], EMPTY_REPORT_FILTER, past, false).gaps[0]).toBe('Archiviert: Alt (30.06.2025). Der Stand an diesem Tag steht nach Objekt gruppiert und in der CSV-Datei.')
+  expect(rentHistoryView([gone, BIG], EMPTY_REPORT_FILTER, null, true).now).toBe(true)
+  const counts = (range: { from: number; to: number } | null) => REPORT_SOURCES.rentHistory.countsText?.(range)
+  expect([counts(null), counts({ from: 2000, to: 2001 })]).toEqual(['Zählt je Jahr den Stand am 1. Januar, dazu heute.', 'Zählt je Jahr den Stand am 1. Januar.'])
 })
 
 test('Blatt: jede Tabelle nennt Objekt, Inhalt und Jahre; Datei mit Spalte Objekt', () => {

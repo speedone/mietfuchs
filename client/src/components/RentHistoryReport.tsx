@@ -21,7 +21,7 @@ import { useToast } from './feedback'
 import LoadGate from './LoadGate'
 import ReportBar, { missingText, NO_PROPERTY_TEXT, ReportFailures, retryFrom, WAIT_TEXT } from './ReportBar'
 import ReportFrame from './ReportFrame'
-import ReportSection from './ReportSection'
+import ReportSection, { ReportSections } from './ReportSection'
 import Table from './Table'
 
 const fetchReport = (propertyId: string, signal: AbortSignal): Promise<Report> => api<Report>(rentHistoryPath(propertyId), { signal })
@@ -62,7 +62,7 @@ function UnitsTable({ name, table: t }: { name: string; table: RentTable }) {
             {s.cells.map((c, i) => (
               <td key={t.columns[i]?.key ?? i} className="num wraps" data-label={t.columns[i]?.label ?? ''}>
                 <span className="nowrap">{c.spread}</span>
-                {c.range !== '' && <span className="cell-sub block">{c.range}</span>}
+                {c.range !== '' && <span className="cell-sub block">{c.range.replace(/ bis .*$/, ' bis ')}<span className="nowrap">{c.range.replace(/^.* bis /, '')}</span></span>}
               </td>
             ))}
             {t.change && <td data-label="Letzte Änderung" />}
@@ -101,12 +101,12 @@ function Body({ view }: { view: RentView }) {
         : own}
       {view.gaps.map((t) => <p key={t} className="m-0">{t}</p>)}
       {view.several && (view.blocks.length > 0
-        ? view.blocks.map((b) => (
-          <ReportSection key={b.id} name={b.name} sum={b.latest} count={view.blocks.length} className="stack">
+        ? <ReportSections count={view.blocks.length}>{view.blocks.map((b) => (
+          <ReportSection key={b.id} name={b.name} sum={b.latest} hints={b.hints} count={view.blocks.length} className="stack">
             {b.notes.length > 0 && <p className="muted fine m-0">{b.notes.join(' ')}</p>}
             <UnitsTable name={`${b.name}: Kaltmiete je Wohnung`} table={b.table} />
           </ReportSection>
-        ))
+        ))}</ReportSections>
         : <UnitsTable name={`${RENT_HISTORY_TITLE}: Kaltmiete je Wohnung`} table={view.table} />)}
     </div>
   )
@@ -122,14 +122,16 @@ export default function RentHistoryReport({ onClose }: ReportViewProps) {
   const units = useMemo(() => parts.flatMap((p) => p.report.units), [parts])
   const narrowed = effectiveText(filter, scope)
   const hasData = !view.empty
-  const shown = useWhenFresh({ view, failed, range, several, narrowed: narrowed !== '', any: parts.some((p) => p.report.columns.length > 0), loaded: parts.length > 0, none: chosen.length === 0, archived: !several && parts.some((p) => p.report.archivedOn) }, fresh)
+  const archived = !several && parts.some((p) => p.report.archivedOn)
+  const last = archived ? (view.table.change ? 'am Tag des Übergangs' : '') : view.now ? 'heute' : ''
+  const shown = useWhenFresh({ view, failed, range, several, narrowed: narrowed !== '', any: parts.some((p) => p.report.columns.length > 0), loaded: parts.length > 0, none: chosen.length === 0, last }, fresh)
   const csv = () => {
     saveBlob(new Blob([rentHistoriesCsv(view.parts.map((p) => ({ property: p.name, report: p.report })), several)], { type: 'text/csv;charset=utf-8' }), reportFilename('miete-im-verlauf', range ? view.span.replace(' bis ', '-') : '', sel, failed))
     toast([exportedText('Miete im Verlauf', sel, failed), ...view.gaps].join(' '))
   }
   const print = () => rentHistoryPrint(view, placeText(filter, chosen), reportFacts(sel, failed, [{ label: 'Jahre', value: `${view.span} (Stand am 1. Januar)` }]))
   return (
-    <ReportFrame title={RENT_HISTORY_TITLE} subtitle={`Je Wohnung die Kaltmiete am 1. Januar jedes Jahres (Spalte je Jahr) und ${shown.archived ? 'am Tag des Übergangs' : 'heute'}, je m², mit letzter Änderung und Abstand.`} onClose={onClose}>
+    <ReportFrame title={RENT_HISTORY_TITLE} subtitle={`Je Wohnung die Kaltmiete am 1. Januar jedes Jahres (Spalte je Jahr)${shown.last === '' ? ', je m² und mit Abstand' : ` und ${shown.last}, je m², mit letzter Änderung und Abstand`}.`} onClose={onClose}>
       <ReportBar sel={sel} groups={[]} ranges={areaRanges(scope, units.map((u) => (u.areaM2 > 0 ? u.areaM2 : null)), filter)} rows={units.length} dataYears={rentYears(parts)}
         print={hasData ? print : null} csv={hasData ? csv : null} wait={fresh ? null : WAIT_TEXT} />
       <LoadGate state={state} retry={retryFrom(retry)} what={`den Bericht „${RENT_HISTORY_TITLE}“${progress ? ` (${progress})` : ''}`}>

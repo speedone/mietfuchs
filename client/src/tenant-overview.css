@@ -18,6 +18,8 @@
 
 /* Miete im Verlauf (#1107, RentHistoryReport.tsx): Die Zeilen „Abstand je m²“ stehen abgesetzt unter den Wohnungen. */
 .rent-history-table .rent-history-spread th, .rent-history-table .rent-history-spread td { border-top: 2px solid var(--line); color: var(--muted); }
+/* Je Stichtag eine Spalte: Mit sechs Jahren und heute passt die Tabelle so noch neben die Seitenleiste */
+@media screen and (min-width: 641px) { .rent-history-table :is(th, td) { padding-inline: var(--space-2); } }
 
 /* Leerstand und Mietausfall (#1108, VacancyReport.tsx): Zimmer eingerückt unter ihrer Wohnung. */
 .vacancy-room { padding-left: var(--space-4); }

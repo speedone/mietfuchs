@@ -97,7 +97,7 @@ export type RentHistoryReport = {
 
 export const RENT_HISTORY_NOTE =
   'Je Jahr der Stand am 1. Januar. Kaltmiete laut Staffel des Mietverhältnisses, wie sie das Mietkonto für einen vollen Monat fordert, ohne Vorauszahlungen, ' +
-  'Pauschale, separaten Stellplatz und Umsatzsteuer; in einem Monat mit Ein- oder Auszug rechnet das Mietkonto sie anteilig nach Tagen. Ein Strich: an dem Tag nicht als Wohnraum vermietet. Inklusivmiete, ' +
+  'Pauschale, separaten Stellplatz und Umsatzsteuer; in einem Monat mit Ein- oder Auszug rechnet das Mietkonto sie anteilig nach Tagen. Je m² mit der heutigen Fläche der Wohnung. Ein Strich: an dem Tag nicht als Wohnraum vermietet. Inklusivmiete, ' +
   'Miete mit Stellplatz, eine Miete von 0 € und Einheiten ohne Bewohner zählen nicht im Abstand.'
 
 // Satz unter der Tabelle bei einem archivierten Objekt (C5)

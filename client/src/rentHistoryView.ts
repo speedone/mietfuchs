@@ -9,6 +9,7 @@ import type { PrintColumn, PrintList, PrintSection } from './printList'
 import { inRange, spanText, unitTest, type ReportFilter, type YearRange } from './reportFilter'
 import { namesText } from './tenantResultsView'
 import { NO_VALUE } from './tenantOverviewView'
+import { ownershipNotes } from './ownershipNote'
 import {
   RENT_CHANGE_LABELS, RENT_HISTORY_NOTE, archivedNote, perM2Of, spreadsOf, type RentHistoryColumn, type RentHistoryReport, type RentHistorySpreadCell, type RentHistoryUnit,
 } from '../../shared/rentHistory.ts'
@@ -169,6 +170,17 @@ export function averageTable(parts: readonly Pick<RentPart, 'id' | 'name' | 'rep
   return { columns, lines: parts.flatMap((p) => linesOf(p.id, p.name, [p])), foot: linesOf('zusammen', 'Zusammen', parts) }
 }
 
+// Zieht jemand aus oder ein, zählt am nächsten Stichtag eine andere Menge: Der Durchschnitt springt, ohne dass sich eine Miete ändert
+export function membersNote(parts: readonly { report: RentHistoryReport }[]): string {
+  const counted = sharedColumns(parts).map(({ key, head }) => ({
+    head,
+    members: parts.flatMap(({ report }) => { const at = report.columns.findIndex((c) => sharedKey(c) === key); return report.units.filter((u) => u.cells[at]?.inSpread).map((u) => `${report.propertyId}:${u.unitId}`) }).sort().join('|'),
+  }))
+  const changed = counted.filter((c, i) => { const before = counted[i - 1]?.members ?? ''; return before !== '' && c.members !== '' && c.members !== before }).map((c) => c.head)
+  const rooms = parts.some((p) => p.report.units.some((u) => u.room))
+  return changed.length === 0 ? '' : `Nicht dieselben Wohnungen${rooms ? ' oder Zimmer' : ''} wie am Stichtag davor: ${namesText(changed)}. Der Durchschnitt ändert sich dort auch ohne geänderte Miete.`
+}
+
 // Alle Wohnungen in einer Tabelle, vor jeder das Objekt. Der Abstand steht je Objekt, hier also nicht.
 function mixedTable(parts: readonly RentPart[], last?: number): RentTable {
   const all = sharedColumns(parts)
@@ -197,7 +209,8 @@ function spanOf(parts: readonly { report: RentHistoryReport }[]): string {
 }
 
 // `span`: die Jahre dieses Objekts, ein archiviertes endet früher
-export type RentBlock = { id: string; name: string; span: string; table: RentTable; printTable: RentTable; notes: string[]; cut: string; latest: string }
+// `hints`: Zahl der Hinweise, für den zugeklappten Abschnitt
+export type RentBlock = { id: string; name: string; span: string; hints: number; table: RentTable; printTable: RentTable; notes: string[]; cut: string; latest: string }
 export type RentView = {
   several: boolean
   parts: RentPart[]
@@ -209,6 +222,8 @@ export type RentView = {
   printTable: RentTable
   chart: RentChart | null
   notes: string[]
+  // Ob die Jahre den Stand von heute enthalten; sonst kein Satz dazu
+  now: boolean
   // Der Satz im Druck, wenn dort Jahre fehlen
   cut: string
   span: string
@@ -219,13 +234,10 @@ export type RentView = {
 export const notResidentialText = (n: number): string =>
   n === 0 ? '' : n === 1 ? 'Eine Einheit für Gewerbe, Stellplatz oder Lager fehlt hier.' : `${n} Einheiten für Gewerbe, Stellplatz oder Lager fehlen hier.`
 // Was zu einem Objekt zu sagen ist: bis wann es Ihres war und ab wann
-export function propertyNotes({ report, ownedFrom }: Pick<RentPart, 'report' | 'ownedFrom'>): string[] {
-  const before = ownedFrom !== null && report.columns.some((c, i) => c.day < ownedFrom && report.units.some((u) => u.cells[i]))
-  return [
-    report.archivedOn && report.columns.some((c) => c.archived) ? archivedNote(report.archivedOn) : '',
-    before ? `Vor dem Eigentumsübergang am ${fmtDate(ownedFrom)} sind es die Mieten des vorigen Eigentümers.` : '',
-  ].filter((t) => t !== '')
-}
+const soldNotes = ({ report }: Pick<RentPart, 'report'>): string[] => (report.archivedOn && report.columns.some((c) => c.archived) ? [archivedNote(report.archivedOn)] : [])
+const boughtNotes = ({ report, ownedFrom }: Pick<RentPart, 'report' | 'ownedFrom'>): string[] =>
+  ownershipNotes('Mieten', ownedFrom, report.columns.filter((_, i) => report.units.some((u) => u.cells[i])).map((c) => ({ label: columnHead(c), from: c.day, to: c.day })))
+export const propertyNotes = (p: Pick<RentPart, 'report' | 'ownedFrom'>): string[] => [...soldNotes(p), ...boughtNotes(p)]
 export const AVERAGE_NOTE = 'Der Durchschnitt je Objekt ist die Summe der Kaltmieten geteilt durch die Summe der Flächen, nur mit Wohnungen, die im Abstand zählen.'
 export const EMPTY_TEXT = 'Für dieses Objekt ist noch keine Kaltmiete eingetragen. Sobald ein Mietverhältnis eine Miete hat, steht hier ihr Verlauf.'
 export const EMPTY_SEVERAL_TEXT = 'Für diese Objekte ist noch keine Kaltmiete eingetragen. Sobald ein Mietverhältnis eine Miete hat, steht hier ihr Verlauf.'
@@ -253,20 +265,22 @@ export function rentHistoryView(given: readonly RentPart[], filter: ReportFilter
     }
     return ''
   }
+  const today = given[0]?.report.today ?? ''
+  const now = range === null || today === '' || inRange(Number(today.slice(0, 4)), range)
   const allColumns = several ? sharedColumns(parts) : only.columns
   return {
-    several, parts, averages: several ? averageTable(parts) : null, printAverages: several ? averageTable(parts, PRINT_YEARS) : null,
-    blocks: several && grouped ? parts.map((p) => ({ id: p.id, name: p.name, span: spanOf([p]), table: rentTable(p.report), printTable: rentTable(printedReport(p.report)), notes: propertyNotes(p), cut: printedNote(p.report.columns), latest: latest(p) })) : [],
+    several, parts, now, averages: several ? averageTable(parts) : null, printAverages: several ? averageTable(parts, PRINT_YEARS) : null,
+    blocks: several && grouped ? parts.map((p) => ({ id: p.id, name: p.name, span: spanOf([p]), table: rentTable(p.report), printTable: rentTable(printedReport(p.report)), notes: propertyNotes(p), hints: propertyNotes(p).length, cut: printedNote(p.report.columns), latest: latest(p) })) : [],
     table: several ? mixedTable(parts) : rentTable(only), printTable: several ? mixedTable(parts, PRINT_YEARS) : rentTable(printedReport(only)),
     chart: several ? averageChart(parts) : rentHistoryChart(only),
-    notes: [RENT_HISTORY_NOTE, ...(several ? [AVERAGE_NOTE] : parts.flatMap(propertyNotes)), notResidentialText(given.reduce((a, p) => a + p.report.notResidential, 0))].filter((t) => t !== ''),
+    notes: [RENT_HISTORY_NOTE, ...(several ? [AVERAGE_NOTE, membersNote(parts)] : parts.flatMap(soldNotes)), notResidentialText(given.reduce((a, p) => a + p.report.notResidential, 0))].filter((t) => t !== ''),
     cut: printedNote(allColumns), span: spanOf(parts), empty: parts.length === 0,
     gaps: [
       left > 0 ? `Nicht enthalten: ${unitsText(left)}, die der Filter weglässt.` : '',
       several && quiet.length > 0 ? `Ohne eingetragene Kaltmiete${range ? ` ${spanText(range)}` : ''}: ${namesText(quiet.map((p) => p.name))}.` : '',
       several && unmatched.length > 0 ? `Ohne passende Wohnung: ${namesText(unmatched.map((p) => p.name))}.` : '',
-      several && gone.length > 0 ? `Archiviert und deshalb ohne Stand heute: ${namesText(gone.map((p) => `${p.name} (${fmtDate(p.report.archivedOn ?? '')})`))}.${grouped ? '' : ' Der Stand an diesem Tag steht nach Objekt gruppiert und in der CSV-Datei.'}` : '',
-      ...(several && !grouped ? parts.flatMap((p) => propertyNotes({ ...p, report: { ...p.report, archivedOn: null } }).map((t) => `${p.name}: ${t}`)) : []),
+      several && gone.length > 0 && (now || !grouped) ? `${now ? 'Archiviert und deshalb ohne Stand heute' : 'Archiviert'}: ${namesText(gone.map((p) => `${p.name} (${fmtDate(p.report.archivedOn ?? '')})`))}.${grouped ? '' : ' Der Stand an diesem Tag steht nach Objekt gruppiert und in der CSV-Datei.'}` : '',
+      ...parts.flatMap((p) => boughtNotes(p).map((t) => (several ? `${p.name}: ${t}` : t))),
       several && !grouped ? 'Der Abstand der Wohnungen untereinander steht je Objekt, wenn nach Objekt gruppiert ist.' : '',
     ].filter((t) => t !== ''),
   }

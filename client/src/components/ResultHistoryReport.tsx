@@ -26,7 +26,7 @@ import LoadGate from './LoadGate'
 import { TextNotice } from './Notice'
 import ReportBar, { missingText, NO_PROPERTY_TEXT, ReportFailures, retryFrom, WAIT_TEXT } from './ReportBar'
 import ReportFrame from './ReportFrame'
-import ReportSection from './ReportSection'
+import ReportSection, { ReportSections } from './ReportSection'
 import Table from './Table'
 
 async function fetchHistory(propertyId: string, signal: AbortSignal): Promise<Pick<HistoryPart, 'report' | 'tenancies'> & { units: number }> {
@@ -51,7 +51,7 @@ function PeriodTable({ name, first, lines }: { name: string; first: string; line
             <td data-label="Stand">{l.stand}</td>
             {resultCells(l).map((c, i) => {
               const column = RESULT_COLUMNS[i] ?? ''
-              return <td key={column} className={amountClass(column)} data-label={column}>{c}{column === 'Ergebnis' && l.problems.map((p) => <span key={p} className="cell-sub block">{p}</span>)}</td>
+              return <td key={column} className={amountClass(column)} data-label={column}><span className="nowrap">{c}</span>{column === 'Ergebnis' && l.problems.map((p) => <span key={p} className="cell-sub block">{p}</span>)}</td>
             })}
           </tr>
         ))}
@@ -64,7 +64,7 @@ function SumTable({ rows, foot }: { rows: readonly PropertySum[]; foot: Property
   const line = (s: PropertySum, strong: boolean) => (
     <tr key={s.key}>
       <th scope="row">{strong ? <strong>{s.name}</strong> : s.name}{s.note && <span className="cell-sub block whitespace-normal">{s.note}</span>}</th>
-      {s.cells.map((c, i) => { const column = RESULT_COLUMNS[i] ?? ''; return <td key={column} className={amountClass(column)} data-label={column}>{strong ? <strong>{c}</strong> : c}</td> })}
+      {s.cells.map((c, i) => { const column = RESULT_COLUMNS[i] ?? ''; return <td key={column} className={amountClass(column)} data-label={column}><span className="nowrap">{strong ? <strong>{c}</strong> : c}</span></td> })}
     </tr>
   )
   return (
@@ -91,7 +91,7 @@ function TenantsTable({ name, table }: { name: string; table: TenantTable }) {
                   // Zwei Zeiträume in einem Jahr untereinander; einer steht am Handy neben seiner Beschriftung
                   <span key={k} className={cell.length > 1 ? 'block' : undefined}>
                     <span className="nowrap">{c.result}</span>
-                    {c.parts.map((p) => <span key={p} className="cell-sub block nowrap">{p}</span>)}
+                    {c.parts.map((p) => <span key={p} className="cell-sub block">{p}</span>)}
                     {c.note !== '' && <span className="cell-sub block">{c.note}</span>}
                   </span>
                 ))}
@@ -117,13 +117,14 @@ function Body({ view }: { view: ResultHistoryView }) {
       {view.gaps.map((t) => <p key={t} className="m-0">{t}</p>)}
       {view.perProperty && <SumTable {...view.perProperty} />}
       {view.blocks.length > 0
-        ? view.blocks.map((b) => (
-          <ReportSection key={b.id} name={b.name} sum={b.sum} count={view.blocks.length} className="stack">
+        ? <ReportSections count={view.blocks.length}>{view.blocks.map((b) => (
+          <ReportSection key={b.id} name={b.name} sum={b.sum} hints={b.hints} count={view.blocks.length} className="stack">
+            {b.notes.map((t) => <p key={t} className="muted fine m-0">{t}</p>)}
             <PeriodTable name={`${b.name}: Summe je Zeitraum`} first="Zeitraum" lines={b.periods} />
             <Notices list={b.notices} />
             <TenantsTable name={`${b.name}: Ergebnis je Mieter`} table={b.table} />
           </ReportSection>
-        ))
+        ))}</ReportSections>
         : <><Notices list={view.notices} /><TenantsTable name={`${RESULT_HISTORY_TITLE}: Ergebnis je Mieter`} table={view.table} /></>}
     </div>
   )
@@ -134,7 +135,7 @@ export default function ResultHistoryReport({ onClose }: ReportViewProps) {
   const { filter, applied, scope, range, grouping, several, chosen } = sel
   const { parts: loaded, failed, state, retry, fresh, progress } = useReportParts(chosen, '', fetchHistory)
   const toast = useToast()
-  const parts = useMemo((): HistoryPart[] => loaded.map((p) => ({ id: p.id, name: p.name, ...p.data })), [loaded])
+  const parts = useMemo((): HistoryPart[] => loaded.map((p) => ({ id: p.id, name: p.name, ...p.data, ownedFrom: chosen.find((c) => c.id === p.id)?.ownershipTransferOn ?? null })), [loaded, chosen])
   const view = useMemo(() => resultHistoryView(parts, applied, range, grouping === 'property', several), [parts, applied, range, grouping, several])
   const rows = useMemo(() => parts.flatMap((p) => p.report.tenants.flatMap((t) => t.cells.flatMap((c) => (c?.entries ?? []).map((e) => ({ ...entryFacts(e), unit: p.tenancies.get(t.tenancyId) }))))), [parts])
   const units = useMemo(() => parts.flatMap((p) => p.report.tenants.flatMap((t) => p.tenancies.get(t.tenancyId) ?? [])), [parts])

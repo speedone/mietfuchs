@@ -134,7 +134,7 @@ test('Integrationsdurchsicht 0.28 (S3): ein Zeitraum ohne Rechnung steht ohne Be
 const filter = (filters: string[]): ReportFilter => ({ ...EMPTY_REPORT_FILTER, filters })
 const year = (y: number, operating: number, over: Partial<CostPerAreaPeriod> = {}): CostPerAreaPeriod =>
   period(`${y}-01`, { categories: [{ category: 'Grundsteuer', group: 'operating', cents: operating }], operatingCents: operating, totalCents: operating, ...over })
-const areaPart = (id: string, periods: CostPerAreaPeriod[]): AreaPart => ({ id, name: id, report: { propertyName: id, periods } })
+const areaPart = (id: string, periods: CostPerAreaPeriod[], ownedFrom: string | null = null): AreaPart => ({ id, name: id, ownedFrom, report: { propertyName: id, periods } })
 const SMALL = areaPart('Klein', [year(2024, 50_000, { areaM2: 50 }), year(2025, 60_000, { areaM2: 50 })])
 const BIG = areaPart('Groß', [year(2024, 100_000, { areaM2: 450 }), year(2025, 140_000, { areaM2: 450 })])
 const view = (parts: AreaPart[], filters: string[] = [], range: { from: number; to: number } | null = null, grouped = true) => costPerAreaView(parts, filter(filters), range, grouped)
@@ -178,13 +178,13 @@ test('zwei Zeiträume eines Objekts in einem Jahr und ein Jahr ohne ein Objekt s
 })
 
 test('Filter auf eine Kostenart: Summe der Auswahl, Ausgleich genannt, ein Zeitraum ohne sie hat Striche und bleibt für den Vergleich', () => {
-  const v = view([{ id: 'p', name: 'Lindenweg', report: MORE }], ['cost:Grundsteuer'])
+  const v = view([{ id: 'p', name: 'Lindenweg', ownedFrom: null, report: MORE }], ['cost:Grundsteuer'])
   expect(plain(v.gaps)).toEqual(['Nicht enthalten: 10,00 €, die der Filter weglässt.', 'Der Ausgleich zur Abrechnung gehört zu keiner Kostenart und fehlt mit diesem Filter.'])
-  const garden = view([{ id: 'p', name: 'Lindenweg', report: REPORT }], ['cost:Gartenpflege'])
+  const garden = view([{ id: 'p', name: 'Lindenweg', ownedFrom: null, report: REPORT }], ['cost:Gartenpflege'])
   expect(plain(garden.all.lines.map((l) => [l.operating, l.perM2, l.total]))).toEqual([['-', '-', '-'], ['-', '-', '-'], ['300,00 €', '1,88 €/m²', '300,00 €']])
   expect(garden.all.lines[0]?.notes).toEqual(['Keine Kosten zu dieser Auswahl.'])
   // Nur nicht Umlagefähiges: kein Betrag je m²
-  const own = view([{ id: 'p', name: 'Lindenweg', report: REPORT }], ['alloc:no'])
+  const own = view([{ id: 'p', name: 'Lindenweg', ownedFrom: null, report: REPORT }], ['alloc:no'])
   expect(plain(own.all.lines.at(-1))).toMatchObject({ operating: '-', perM2: '-', notAllocable: '50,00 €', total: '50,00 €' })
   expect(view([SMALL, BIG], ['cost:Aufzug'])).toMatchObject({ empty: true })
 })
@@ -193,9 +193,31 @@ test('gewählte Jahre: Das erste gezeigte behält seine Veränderung; ein Zeitra
   const v = view([SMALL], [], { from: 2025, to: 2025 })
   expect(v.all.lines.map((l) => [l.label, l.perM2Change])).toEqual([['2025', '+20,0 %']])
   expect(v.span).toBe('2025')
-  expect(view([{ id: 'p', name: 'P', report: MORE }], [], { from: 2026, to: 2026 }).empty).toBe(true)
+  expect(view([{ id: 'p', name: 'P', ownedFrom: null, report: MORE }], [], { from: 2026, to: 2026 }).empty).toBe(true)
   // Dieselbe Veränderung in der Datei
   expect(costsPerAreaCsv(v.parts.map((p) => ({ property: p.name, report: p.report, shown: v.shows })), false)).toContain('20,0')
+})
+
+test('Eigentumsübergang: oben genannt, wenn ein gezeigter Zeitraum davor beginnt, auch auf dem Blatt des Objekts; nichts herausgerechnet', () => {
+  const periods = [year(2024, 50_000), year(2025, 60_000)]
+  const bought = areaPart('Hof', periods, '2025-07-01')
+  const text = 'Vor dem Eigentumsübergang am 01.07.2025 sind es die Kosten des vorigen Eigentümers. Der Übergang fällt in den Zeitraum 2025.'
+  expect(view([bought]).gaps).toEqual([text])
+  expect(plain(view([bought]).all.lines)).toEqual(plain(view([areaPart('Hof', periods)]).all.lines))
+  const v = view([bought, BIG])
+  expect(v.gaps).toEqual([`Hof: ${text}`])
+  expect(v.blocks.map((b) => [b.notes, b.hints])).toEqual([[[text], 1], [[], 0]])
+  const sheet = costPerAreaPrint(v, 'Alle', []).sections ?? []
+  expect([sheet[0]?.notes?.includes(`Hof: ${text}`), sheet.find((s) => s.title?.startsWith('Hof · Kosten'))?.notes?.includes(text)]).toEqual([true, true])
+  expect(view([areaPart('Hof', periods, '2024-01-01')]).gaps).toEqual([])
+  expect(view([areaPart('Hof', periods, '2025-01-01')], [], { from: 2025, to: 2025 }).gaps).toEqual([])
+})
+
+test('Diagramm ab fünf Objekten: ein Jahr ohne Betrag je m² ist genannt', () => {
+  const five = ['A', 'B', 'C', 'D', 'E'].map((id) => areaPart(id, [year(2024, 1_000), year(2025, 1_000, id === 'E' ? { areaM2: null, areaMissing: 'noArea' } : {})]))
+  const chart = view(five).chart
+  expect(chart?.categories).toEqual(['2024'])
+  expect(chart?.notes).toEqual(['Nicht im Diagramm: 2025, ohne Betrag je m² (Grund in der Tabelle).'])
 })
 
 test('Blatt: jede Tabelle nennt Objekt und Inhalt, je Objekt eine neue Seite; Gründe stehen einmal mit ihren Zeiträumen', () => {
@@ -211,7 +233,7 @@ test('Blatt: jede Tabelle nennt Objekt und Inhalt, je Objekt eine neue Seite; Gr
 })
 
 // Die drei Bestände der CSV-Vorlage: Rumpf, Ausgleich, Fehler, fehlende Fläche
-const FROZEN = (JSON.parse(frozenRaw) as { cost: { report: CostPerAreaReport }[] }).cost.map(({ report }, i): AreaPart => ({ id: `o${i}`, name: `o${i}`, report }))
+const FROZEN = (JSON.parse(frozenRaw) as { cost: { report: CostPerAreaReport }[] }).cost.map(({ report }, i): AreaPart => ({ id: `o${i}`, name: `o${i}`, ownedFrom: null, report }))
 const totalCents = (periods: readonly { problem?: string; totalCents: number }[]): number => periods.reduce((a, p) => a + (p.problem === undefined ? p.totalCents : 0), 0)
 
 test('Invariante: Summe der Objekte = Gesamt, die Teile eines Filters ergeben alles, ohne Filter die Antwort selbst', () => {
