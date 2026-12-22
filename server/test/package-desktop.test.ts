@@ -190,6 +190,10 @@ test('Programmfenster: das Bündel startet ohne Quellen und Migrationen daneben,
   const script = await fetch(`${url}/assets/index-abc.js`)
   assert.match(script.headers.get('content-type') ?? '', /^text\/javascript/)
   assert.equal(await script.text(), 'console.log(1)')
+  // Ein Programmteil von vor einem Update (#1134): 404 statt der Oberfläche
+  const old = await fetch(`${url}/assets/index-alt.js`)
+  assert.equal(old.status, 404)
+  assert.doesNotMatch(await old.text(), /Bündelprobe/)
   const cmap = await fetch(`${url}/pdfjs/cmaps/Adobe-Japan1-0.bcmap`)
   assert.deepEqual(Buffer.from(await cmap.arrayBuffer()), Buffer.from([0, 1, 2, 255]))
   // Die API bleibt die API, auch wenn es die Adresse nicht gibt

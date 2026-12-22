@@ -281,6 +281,8 @@ async function userInterface() {
   // Ein Lesezeichen oder Neuladen auf einer Unterseite muss ebenfalls die Oberfläche liefern
   const deepLink = await request('/abrechnung/2025')
   assert(deepLink.status === 200 && deepLink.body.toString('utf8').includes('<div id="root">'), 'Direktaufruf einer Unterseite liefert die Oberfläche', deepLink.status)
+  const oldPart = await request('/assets/index-alt.js')
+  assert(oldPart.status === 404, 'Ein Programmteil von vor einem Update fehlt mit 404 statt mit der Oberfläche', oldPart.status)
   // Alle Skripte der Seite und die daraus nachgeladenen Teile. Vite verweist innerhalb von
   // assets/ relativ („./pdf-….js“), den Worker aber mit vollem Pfad.
   const seen = new Set()

@@ -13,14 +13,21 @@
     <title>Mietfuchs - Nebenkosten im Griff</title>
   </head>
   <body>
-    <!-- Steht nur, bis React startet, und erscheint erst nach zehn Sekunden: Der Browser ist zu alt für das Programm, oder es
-         ließ sich nicht laden (#1134). Ohne Skript, denn eingebettete verbietet die Content-Security-Policy. -->
+    <!-- Steht nur, bis React startet, und erscheint erst nach zehn Sekunden: Die Verbindung ist langsam, der Browser zu alt,
+         oder das Programm ließ sich nicht laden (#1134). Ohne Skript, denn eingebettete verbietet die Content-Security-Policy. -->
     <div id="root">
-      <style>@keyframes start-hint { to { visibility: visible } }</style>
-      <p style="visibility: hidden; animation: start-hint 0s 10s forwards; max-width: 34rem; margin: auto; padding: 1.5rem">
-        Mietfuchs ist noch nicht gestartet. Laden Sie die Seite neu. Hilft das nicht, aktualisieren Sie Ihren Browser oder öffnen
-        Sie Mietfuchs in einem anderen; JavaScript muss eingeschaltet sein. Ihre gespeicherten Daten sind davon nicht betroffen.
-      </p>
+      <style>
+        /* Eigene Fläche statt der Farbe der Seite: So blitzt beim gewöhnlichen Start nichts auf */
+        #start-hint { position: fixed; inset: 0; display: flex; padding: 1.5rem; visibility: hidden; animation: start-hint 0s 10s forwards; background: #fafafa; color: #09090b }
+        #start-hint p { max-width: 34rem; margin: auto }
+        @keyframes start-hint { to { visibility: visible } }
+        @media (prefers-color-scheme: dark) { #start-hint { background: #09090b; color: #fafafa } }
+      </style>
+      <div id="start-hint"><p>
+        Mietfuchs startet noch. Bei langsamer Verbindung kann das eine Weile dauern. Erscheint nach einer Minute nichts, laden Sie
+        die Seite neu. Hilft das nicht, aktualisieren Sie Ihren Browser oder öffnen Sie Mietfuchs in einem anderen; JavaScript muss
+        eingeschaltet sein. Ihre gespeicherten Daten sind davon nicht betroffen.
+      </p></div>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

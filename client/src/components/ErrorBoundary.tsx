@@ -6,9 +6,10 @@
 // Die äußere steht über `UIProvider`: Die Ansicht nutzt deshalb keine Mitteilungen und keine Rückfragen. Gefangen wird nur,
 // was beim Zeichnen und in Effekten wirft; ein gescheiterter Abruf oder Klick meldet sich weiter an seiner Stelle.
 import { Component, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { OFFLINE_TEXT } from '../access'
 import { copyText } from '../copyText'
 import { CHUNK_TEXT, crashKind, crashReport } from '../crashReport'
-import { applyTheme, storedTheme } from '../theme'
+import { ensureTheme } from '../theme'
 import Drawer from './Drawer'
 
 type CatchProps = {
@@ -63,11 +64,11 @@ export function CrashView({ error, title, place, failedAgain = false, onRetry, r
   }
   return (
     <>
-      {!inWindow && <h1 tabIndex={-1} ref={heading}>{kind === 'chunk' ? 'Bitte laden Sie Mietfuchs neu' : title}</h1>}
+      {!inWindow && <h1 tabIndex={-1} ref={heading}>{kind === 'chunk' ? 'Bitte laden Sie Mietfuchs neu' : kind === 'offline' ? 'Mietfuchs ist gerade nicht erreichbar' : title}</h1>}
       <div role="alert">
         <p>
           {failedAgain && 'Auch der erneute Versuch ist gescheitert. '}
-          {kind === 'chunk' ? CHUNK_TEXT : 'Mietfuchs ist beim Anzeigen auf einen Fehler gestoßen.'} {SAVED}
+          {kind === 'chunk' ? CHUNK_TEXT : kind === 'offline' ? OFFLINE_TEXT : 'Mietfuchs ist beim Anzeigen auf einen Fehler gestoßen.'} {SAVED}
         </p>
         {kind === 'foreignDom' && <p>Oft liegt das an der Übersetzung des Browsers oder an einer Erweiterung, die Seiten verändert. Schalten Sie sie für Mietfuchs aus und laden Sie neu.</p>}
       </div>
@@ -118,10 +119,7 @@ export function WindowErrorBoundary({ open, onClose, children }: { open: boolean
 }
 
 function AppCrash({ error }: { error: unknown }) {
-  // Das Design setzt sonst erst die Schale (App.tsx); wirft sie vorher, stünde die Ansicht auch im dunklen Design weiß da
-  useLayoutEffect(() => {
-    if (!document.documentElement.dataset.theme) applyTheme(storedTheme(), window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false)
-  }, [])
+  useLayoutEffect(ensureTheme, [])
   return <main><CrashView error={error} title="Mietfuchs lässt sich gerade nicht anzeigen" /></main>
 }
 

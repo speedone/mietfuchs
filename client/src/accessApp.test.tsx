@@ -3,7 +3,7 @@
 // mitten in der Arbeit ein Dialog über der Seite, dessen Eingaben stehen bleiben; „Abmelden“ nur mit Sitzung, im
 // Übergang „Ohne Passwort im Netz“ mit Sprung zur Karte „Anmeldung“.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import App from './App'
 import type { AccessInfo } from './access'
 
@@ -311,4 +311,31 @@ test('Netz weg beim Speichern: der deutsche Satz, nie „Failed to fetch“; die
 test('„Abmelden“ heißt für Vorleser genau so, das Zeichen davor ist ausgeblendet', async () => {
   render(<App />)
   expect(await screen.findByRole('button', { name: 'Abmelden' })).toBeTruthy()
+})
+
+// #1134, Durchsicht: Hängt die erste Frage, blieb die Seite leer.
+test('antwortet Mietfuchs beim Start nicht, steht das nach zehn Sekunden da; „Erneut versuchen“ fragt neu', async () => {
+  vi.useFakeTimers()
+  try {
+    const answering = globalThis.fetch
+    let hangs = true
+    const signals: AbortSignal[] = []
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      if (!hangs || !url.startsWith('/api/auth')) return answering(url, init)
+      if (init?.signal) signals.push(init.signal)
+      return new Promise<Response>(() => {})
+    })
+    const { container } = render(<App />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(9_900) })
+    expect(container.textContent).toBe('')
+    await act(async () => { await vi.advanceTimersByTimeAsync(200) })
+    expect(screen.getByRole('alert').textContent).toMatch(/antwortet/)
+    hangs = false
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' })) })
+    expect(signals.at(-1)?.aborted).toBe(true)
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
+    expect(screen.getByRole('navigation', { name: 'Hauptnavigation' })).toBeTruthy()
+  } finally {
+    vi.useRealTimers()
+  }
 })

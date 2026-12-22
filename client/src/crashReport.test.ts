@@ -14,6 +14,7 @@ const CHUNK = [
   'error loading dynamically imported module: http://192.168.1.20:3001/assets/pdf-abc.js',
   'Importing a module script failed.',
   'Unable to preload CSS for /assets/index-abc.css',
+  "'text/html' is not a valid JavaScript MIME type.",
 ]
 
 describe('Art des Fehlers', () => {
@@ -53,6 +54,22 @@ describe('Bericht zum Kopieren', () => {
     expect(text.length).toBeLessThan(1200)
     expect(text.split('\n').length).toBeLessThanOrEqual(10)
   })
+  test('Adressen, Anfrageteile und Dateinamen gekürzt, gewöhnlicher Text bleibt', () => {
+    const line = (m: string) => crashReport(error(m, ''), { userAgent: '' }).split('\n')[1]
+    const react = 'Minified React error #31; visit https://react.dev/errors/31?args[]=object%20with%20keys for the full message'
+    expect(line(react)).toBe(`TypeError: ${react}`)
+    expect(line('bei http://h:3001/#einrichtung=ABCD-1234')).toBe('TypeError: bei /')
+    expect(line('bei http://h:3001?property=1 hier')).toBe('TypeError: bei  hier')
+    expect(line('connect 192.168.1.20:3001 refused')).toBe('TypeError: connect [Adresse] refused')
+    expect(line('nas.example.local:3001 und localhost:3001 und [fe80::1]:3001')).toBe('TypeError: [Adresse] und [Adresse] und [Adresse]')
+    expect(line('Load failed http://192.168.1.20:3001/uploads/Mietvertrag_Mueller.pdf')).toBe('TypeError: Load failed /uploads/…')
+    expect(line('/uploads/Mietvertrag Müller.pdf fehlt')).toBe('TypeError: /uploads/… fehlt')
+    expect(line('/api/meters?property=geheim fehlt')).toBe('TypeError: /api/meters fehlt')
+    expect(line('Zeile: ist es ?ja oder nein, und/oder?')).toBe('TypeError: Zeile: ist es ?ja oder nein, und/oder?')
+  })
+  test('die Stelle im Programm bleibt auch mit Anfrageteil lesbar', () => {
+    expect(crashReport(error('x', 'at f (http://haus.example/src/a.js?t=17:3:9)'), { userAgent: '' })).toMatch(/at f \(\/src\/a\.js:3:9\)$/)
+  })
   test('was kein Error ist, steht als Text da und wirft nicht', () => {
     expect(crashReport('kaputt', { userAgent: '' })).toContain('kaputt')
     expect(crashReport(null, { userAgent: '' })).toContain('null')
@@ -64,5 +81,6 @@ test('index.html: Hinweis vor dem Start ohne eingebettetes Skript (CSP), Überse
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8')
   expect(html).toMatch(/<html[^>]*translate="no"/)
   expect(html.match(/<script/g)).toHaveLength(1)
-  expect(html).toMatch(/<div id="root">[\s\S]*noch nicht gestartet[\s\S]*<\/div>/)
+  expect(html).toMatch(/prefers-color-scheme: dark/)
+  expect(html).toMatch(/<div id="root">[\s\S]*startet noch[\s\S]*nach einer Minute[\s\S]*<\/div>/)
 })

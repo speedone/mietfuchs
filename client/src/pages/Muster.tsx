@@ -153,6 +153,7 @@ const WORK_SAMPLE: WorkEntry[] = [
 
 
 export default function Muster() {
+  const [crashOpen, setCrashOpen] = useState(false)
   const toast = useToast()
   const confirm = useConfirm()
   const errors = useFormError<'betrag'>()
@@ -367,6 +368,13 @@ export default function Muster() {
 
       <Card title="Fehler beim Anzeigen">
         <CrashView error={CRASH} title="" inWindow onRetry={() => toast('Neuer Versuch.')} reloadPage={() => toast('Neu geladen.')} />
+        <button type="button" className="btn secondary small" onClick={() => setCrashOpen(true)}>Fehler im Fenster zeigen</button>
+        {/* Wie `WindowErrorBoundary`, ohne wirklich zu werfen: Der Browserlauf zählt Fehler der Konsole */}
+        {crashOpen && (
+          <Drawer open title="Dieses Fenster lässt sich gerade nicht anzeigen" value={CRASH} onClose={() => setCrashOpen(false)} cancelLabel="Schließen">
+            <CrashView error={CRASH} title="" inWindow />
+          </Drawer>
+        )}
       </Card>
 
       <Card title="Hinweise">
