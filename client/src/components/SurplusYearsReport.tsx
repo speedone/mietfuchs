@@ -24,6 +24,7 @@ import { useToast } from './feedback'
 import LoadGate from './LoadGate'
 import ReportBar, { NO_PROPERTY_TEXT, retryFrom, WAIT_TEXT } from './ReportBar'
 import ReportFrame from './ReportFrame'
+import ReportSection from './ReportSection'
 import Table from './Table'
 
 // Die Tabelle je Jahr; ein Jahr mit Fehler nennt den Grund statt der Beträge.
@@ -120,7 +121,7 @@ export default function SurplusYearsReport({ onClose, onNavigate }: ReportViewPr
   }
   const csv = () => {
     saveBlob(new Blob([surplusCsv(surplusFileBlocks(view, place))], { type: 'text/csv;charset=utf-8' }), listFilename('ueberschuss-je-jahr', place, range ? years.replace(' bis ', '-') : ''))
-    toast([exportedText('Überschuss je Jahr', sel, []), ...(silent ? [silent] : [])].join(' '))
+    toast([exportedText('Überschuss je Jahr', sel, []), ...(silent ? [silent] : []), ...(view.gap ? [view.gap] : [])].join(' '))
   }
   const print = () => surplusPrint(view, place, range, reportFacts(sel, [], [{ label: 'Jahre', value: years }]))
 
@@ -139,13 +140,14 @@ export default function SurplusYearsReport({ onClose, onNavigate }: ReportViewPr
                   <Chart kind="grouped" title={`Überschuss je Kalenderjahr: ${place}`} categories={chart.categories} series={chart.series} categoryHeader="Jahr"
                     table={<SurplusTable rows={rows} caption={`Überschuss nach Anlage V je Kalenderjahr, ${years}: ${place}`} onOpenYear={(y) => void openYear(y, view.several || everything ? null : properties[0]?.propertyId ?? null)} />} />
                   {view.total && <PropertySums view={view} total={view.total} />}
-                  {view.blocks.map((b) => (
-                    <section key={b.id} aria-label={b.name} className="grid gap-2">
-                      <h3 className="m-0">{b.name}</h3>
+                  {view.blocks.map((b, i) => (
+                    <ReportSection key={b.id} name={b.name} sum={`Überschuss ${surplusCells(view.perProperty[i]?.sums ?? null)[2] ?? ''}`} count={view.blocks.length} className="grid gap-2">
                       <SurplusTable rows={b.rows} caption={`Überschuss nach Anlage V je Kalenderjahr: ${b.name}`} onOpenYear={(y) => void openYear(y, b.id)} />
-                    </section>
+                      {b.gap && <p className="m-0">{b.gap}</p>}
+                    </ReportSection>
                   ))}
                   {silent && <p className="muted m-0">{silent}</p>}
+                  {view.gap && <p className="m-0">{view.gap}</p>}
                 </>
               ))}
         </div>

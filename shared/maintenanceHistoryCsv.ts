@@ -1,7 +1,7 @@
 // Die Datei „Instandhaltung“ (#1110). In shared/, weil seit #1144 auch die Seite „Berichte“ sie schreibt, für mehrere Objekte,
 // gewählte Jahre und gefiltert; die Route mit `format=csv` ruft dieselbe Funktion.
 import { euro, textField } from './csv.ts'
-import { perM2, taxNote, UNPRICED_LABELS, workLabel, type MaintenanceAverage, type MaintenanceHistory } from './maintenanceHistory.ts'
+import { averageEdges, perM2, taxNote, UNPRICED_LABELS, workLabel, type MaintenanceAverage, type MaintenanceHistory } from './maintenanceHistory.ts'
 
 const area = (m2: number): string => String(Math.round(m2 * 100) / 100).replace('.', ',')
 const notes = (...texts: string[]): string => texts.filter((t) => t !== '').join('. ')
@@ -15,8 +15,7 @@ export const MAINTENANCE_CSV_HEADER = 'Jahr;Einheit;Fläche (m²);Erhaltung (EUR
 const averageNote = (a: MaintenanceAverage): string => [
   'Obergrenze (auch Verwaltung), keine Empfehlung für eine Rücklage',
   a.skipped.length > 0 ? `ohne ${a.skipped.join(', ')} (nicht berechnet)` : '',
-  a.startedIn !== undefined ? `ab dem Eigentumsübergang ${a.startedIn}` : '',
-  a.endedIn !== null ? `bis zur Archivierung ${a.endedIn}` : '',
+  ...averageEdges(a),
 ].filter((t) => t !== '').join(', ')
 
 // Mehrere Objekte (#1144): Die Spalte `Objekt` steht nur dann und am Ende. Summen je Objekt, keine über alle: Wer die Spalte

@@ -94,6 +94,28 @@ test('eine weitere wahlfreie Zahl der Antwort geht in jeder Summe auf (#1119), 0
   expect(addSurplus([{ ...sums(1, 0), rentElsewhereCents: 0 }])).toEqual(sums(1, 0))
 })
 
+test('„Mieten in einem anderen Programm“ nennt in der Summe das Objekt, je Objekt nicht; in Tabelle, Summe und Datei gleich', () => {
+  const outside: SurplusProperty = { propertyId: 'a', name: 'Altbau', cells: [{ year: 2022, ok: true, sums: { ...sums(0, 0), rentElsewhereCents: 500 } }] }
+  const v = surplusView([...one('p1'), outside], { from: 2022, to: 2022 }, true)
+  const named = 'Einnahmen unvollständig: Mieten in einem anderen Programm (Altbau)'
+  expect(v.rows[0]?.note).toBe(`${named}.`)
+  expect(v.total?.note).toBe(`${named}.`)
+  expect(v.perProperty[1]?.note).toBe('Einnahmen unvollständig: Mieten in einem anderen Programm.')
+  expect(surplusCsv([{ name: 'Alle', rows: v.rows }])).toContain(named)
+})
+
+test('nach der Archivierung: Die Lücke hat einen Satz, am Objekt, auf dem Blatt und in der Summe je Objekt', () => {
+  const sold: SurplusProperty = { propertyId: 's', name: 'Verkauft', archivedOn: '2022-06-30', cells: [2021, 2022, 2025].map((year) => ({ year, ok: true as const, sums: sums(100, 0) })) }
+  const text = 'Archiviert 2022; danach ohne Einnahmen und Werbungskosten und deshalb nicht gezeigt: 2023, 2024.'
+  const alone = surplusView([sold], null, false)
+  expect(alone.gap).toBe(text)
+  expect(surplusPrint(alone, 'Verkauft', null, []).sections?.[0]?.notes).toContain(text)
+  const grouped = surplusView([...one('p1'), sold], null, true)
+  expect([grouped.gap, grouped.perProperty[1]?.note, grouped.blocks[1]?.gap]).toEqual(['', text, text])
+  expect(surplusPrint(grouped, 'Alle', null, []).sections?.at(-1)?.notes).toEqual([text])
+  expect(surplusView([sold], { from: 2021, to: 2022 }, false).gap).toBe('')
+})
+
 test('Texte: Vorzeichen am Betrag', () => {
   expect([signedEuro(100), signedEuro(-100), signedEuro(0)].map(plain)).toEqual(['+1,00 €', '-1,00 €', '0,00 €'])
 })

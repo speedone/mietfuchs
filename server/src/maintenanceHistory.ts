@@ -132,9 +132,8 @@ export function maintenanceHistory<S>(input: Input<S>): MaintenanceHistory {
   // Nach dem Jahr der Archivierung (etwa verkauft) stünden sonst leere Jahre bis heute; eine Rechnung danach zählt (§ 11 EStG)
   const endedIn = yearOf(property.archivedOn)
   const shown = first === -1 ? [] : computed.slice(first).filter((y) => endedIn === null || y.year <= endedIn || counts(y))
-  const ownedFrom = yearOf(property.ownershipTransferOn)
   const history = {
-    propertyId: property.id, propertyName: property.name, toYear, cappedFrom, areaM2: houseArea, ...(ownedFrom !== null ? { ownedFrom } : {}), ...(endedIn !== null ? { endedIn } : {}),
+    propertyId: property.id, propertyName: property.name, toYear, cappedFrom, areaM2: houseArea, ...(property.ownershipTransferOn ? { ownedFrom: property.ownershipTransferOn } : {}), ...(property.archivedOn ? { endedOn: property.archivedOn } : {}),
     rows: shownRows, years: shown,
   }
   return { ...history, average: averageOf(history) }

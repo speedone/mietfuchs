@@ -292,7 +292,7 @@ Vermietung, nach § 82b EStDV verteilt). `Arbeiten` nennt die eingetragenen Arbe
 Betrag mit dem Grund. Ein Jahr, das sich nicht rechnen lässt, steht nur als `Summe` mit dem Grund in `Hinweis`. Am Ende
 das Mittel der letzten fünf Kalenderjahre vor dem laufenden (`Mittel <von>-<bis>`) je Einheit und `Summe`, eine
 Obergrenze und keine Empfehlung für eine Rücklage; ein Jahr mit Fehler darin, Jahre vor dem Eigentumsübergang und nach der
-Archivierung zählen nicht, `Hinweis` nennt sie. Nach dem Jahr der Archivierung stehen nur Jahre mit einem Betrag oder einer Arbeit da.
+Archivierung zählen nicht, ebenso wenig deren angebrochenes Jahr selbst; `Hinweis` nennt sie. Bleibt kein volles Jahr, fehlen die Zeilen `Mittel`. Nach dem Jahr der Archivierung stehen nur Jahre mit einem Betrag oder einer Arbeit da.
 Hast du Jahre gewählt, stehen nur diese da, und das Mittel zählt die vollen darunter. Über mehrere Objekte kommt als letzte die Spalte
 `Objekt` dazu, mit `Summe` und `Mittel` je Objekt und keiner Zeile über alle. Ist gefiltert, sagt es `Hinweis` in jeder Zeile `Summe`,
 und `Werbungskosten Erhaltung` bleibt leer, denn die gibt es nur für das ganze Objekt. Die Datei heißt

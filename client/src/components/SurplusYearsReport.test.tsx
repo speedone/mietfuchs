@@ -146,7 +146,7 @@ test('Jahre: „Von … bis …“ und „Letzte 5 Jahre“ kürzen Tabelle und 
   const drawer = await open()
   await within(drawer).findByRole('table', { name: /Haus Eins$/ })
   const year = () => within(drawer).getByRole('combobox', { name: 'Kalenderjahr' }) as HTMLSelectElement
-  expect([...year().options].map((o) => o.text)).toEqual(['Alle Jahre', 'Letzte 5 Jahre', 'Von … bis …', '2025', '2024', '2023'])
+  expect([...year().options].map((o) => o.text)).toEqual(['Alle Jahre', `Letzte 5 Jahre (mit ${new Date().getFullYear()})`, 'Von … bis …', '2025', '2024', '2023'])
   // Die Kontextzeile der Seite nennt dieselben Jahre wie das Feld
   expect(screen.getByText(/Alle Kalenderjahre/)).toBeTruthy()
   fireEvent.change(year(), { target: { value: 'span' } })

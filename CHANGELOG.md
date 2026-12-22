@@ -18,8 +18,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   in „Ergebnis je Mieter“ den „Filter“ schon, sobald es Guthaben und Nachzahlungen gibt; darunter entfallen in der
   Belegung auch die bisherigen Felder „Art“ und „Nur freie“, dort steht alles auf einen Blick.
   In „Überschuss je Objekt über die Jahre“ und „Instandhaltung je Objekt“ wählen Sie außerdem die Jahre: alle, die letzten
-  fünf, ein einzelnes oder „Von … bis …“. Das Mittel der Instandhaltung zählt dann die vollen Jahre Ihrer Wahl, nie Jahre vor dem
-  Eigentumsübergang oder nach dem Archivieren. Fehlt der Summe mehrerer Objekte eines, steht dort keine Veränderung zum Vorjahr.
+  fünf, ein einzelnes oder „Von … bis …“. Das Mittel der Instandhaltung zählt nur volle Kalenderjahre, also auch nicht das angebrochene
+  Jahr des Eigentumsübergangs oder der Archivierung, und nennt sie. Ab fünf Objekten sind die Abschnitte je Objekt zugeklappt, mit
+  ihrer Summe in der Zeile. Fehlt der Summe mehrerer Objekte eines, steht dort keine Veränderung zum Vorjahr.
   „Ergebnis aller Objekte“ ist jetzt „Ergebnis je Mieter“ mit der Auswahl „Alle Objekte“. Die CSV-Dateien eines Objekts
   behalten ihre Spalten. Beim Leerstand nennt der Hinweis der Zeile `Summe` jetzt auch Einheiten ohne vereinbarte Miete und
   ein Jahr, in dem kein Tag zählt. Die Müllmeldung zählt Monate vor dem Eigentumsübergang und nach dem Archivieren nicht

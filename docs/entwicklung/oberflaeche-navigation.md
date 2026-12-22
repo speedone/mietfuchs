@@ -160,7 +160,8 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   (`taxNote`), das Mittel als Satz ohne Empfehlung einer Höhe, Tabelle je Einheit, je Jahr ein `<details>` mit Arbeiten und
   Positionen. Ein Jahr mit Fehler hat Striche, nie 0. Ein Filter lässt Positionen weg (`narrowHistory`), aber nie Jahre: Sie sind der
   Nenner des Mittels. Werbungskosten gibt es nur für das ganze Objekt, gefiltert ein Strich mit Satz. Über mehrere Objekte je m²
-  nur in Jahren, die jedes hat, und ein Mittel nur bei gleichen Jahren. Im Druck je Einheit die letzten acht Jahre mit Satz (Fall
+  nur in Jahren, die jedes hat, und ein Mittel nur, wenn dieselben Jahre zählen (`averageOver`; angebrochene Jahre an Eigentumsübergang und Archivierung zählen nie, `fullYears`).
+  Je Objekt ein `ReportSection`: ab fünf Objekten zugeklappt mit Summe, Blatt und Datei vollständig. Im Druck je Einheit die letzten acht Jahre mit Satz (Fall
   `instandhaltung` in scripts/print-width-views.mjs). Datei: shared/maintenanceHistoryCsv.ts.
 - **Text-Regeln** (#991, Schritt 7, Konzept Abschnitt 4): Der Satz direkt unter der Überschrift einer Karte ist eine
   Zeile, höchstens 140 Zeichen Text (Wächter S37 in uiRules.test.ts, gemessen ohne `{…}` und ohne den Inhalt eines ⓘ).

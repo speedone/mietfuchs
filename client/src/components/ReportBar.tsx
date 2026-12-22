@@ -8,7 +8,7 @@ import type { FilterRange } from '../filterView'
 import { localToday } from '../periodForm'
 import type { PrintList } from '../printList'
 import { propertyName } from '../propertyView'
-import { currentIfNone, effectiveCount, isReportFilterSet, fromFilterValue, GROUPING_LABELS, groupingsFor, movedRange, offersEarly, propertyFilterId, reportMarks, resetReportFilter, toFilterValue, type GroupingId, type ReportFilter, type ReportTime } from '../reportFilter'
+import { currentIfNone, effectiveCount, isReportFilterSet, fromFilterValue, GROUPING_LABELS, groupingsFor, lastYearsText, movedRange, offersEarly, propertyFilterId, reportMarks, resetReportFilter, toFilterValue, type GroupingId, type ReportFilter, type ReportTime } from '../reportFilter'
 import type { ReportSelection } from '../reportFilterState'
 import { compareLabel, TOOLS_FROM, type FilterGroup } from '../tableView'
 import { isArchived } from '../../../shared/archive.ts'
@@ -123,7 +123,7 @@ export default function ReportBar({ sel, groups, ranges, rows, dataYears = [], p
 
 // „Alle Jahre“, die letzten fünf, ein Jahr oder „Von … bis …“ mit zwei Feldern daneben. Mit nur einem Jahr gibt es nichts zu wählen.
 function YearsField({ sel, dataYears }: { sel: ReportSelection; dataYears: readonly number[] }) {
-  const { filter, setFilter, scope, range } = sel
+  const { filter, setFilter, scope, range, thisYear } = sel
   const time = filter.time
   const years = [...new Set([...dataYears, ...(time.kind === 'last' ? [] : [range?.from, range?.to])])].filter((y) => y !== undefined).sort((a, b) => b - a)
   const [newest, oldest] = [years[0], years.at(-1)]
@@ -136,7 +136,7 @@ function YearsField({ sel, dataYears }: { sel: ReportSelection; dataYears: reado
       <Field label={label}>
         <select value={time.kind === 'default' ? 'all' : time.kind === 'last' ? 'last' : time.kind === 'years' ? 'span' : String(time.year)} onChange={(e) => pick(e.target.value)}>
           <option value="all">Alle Jahre</option>
-          <option value="last">Letzte 5 Jahre</option>
+          <option value="last">{lastYearsText(5, thisYear)}</option>
           <option value="span">Von … bis …</option>
           {years.map((y) => <option key={y} value={y}>{y}</option>)}
         </select>
