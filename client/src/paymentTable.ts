@@ -18,7 +18,7 @@ export function paymentTableSpec(names: ReadonlyMap<string, string>, purpose: (p
     ].join(' '),
     columns: [
       { id: 'date', label: 'Datum', value: (p) => p.date, format: 'date' },
-      { id: 'tenancy', label: 'Mietverhältnis', value: (p) => (names.has(p.tenancyId) ? name(p) : null) },
+      { id: 'tenancy', label: 'Mieter', value: (p) => (names.has(p.tenancyId) ? name(p) : null) },
       { id: 'kind', label: 'Art', value: (p) => PAYMENT_KIND_LABELS[p.kind] ?? p.kind },
       { id: 'amount', label: 'Betrag', value: (p) => p.amountCents, format: 'cents' },
       { id: 'month', label: 'Für Monat', value: (p) => (p.designatedMonth ? monthLabel(p.designatedMonth) : null), in: ['print', 'csv'] },
@@ -26,7 +26,7 @@ export function paymentTableSpec(names: ReadonlyMap<string, string>, purpose: (p
       { id: 'note', label: 'Notiz', value: (p) => p.note ?? null, in: ['print', 'csv'] },
     ],
     groupings: [
-      { id: 'tenancy', label: 'Mietverhältnis', none: 'Ohne Mietverhältnis', of: (p) => (names.has(p.tenancyId) ? { key: p.tenancyId, label: name(p) } : null) },
+      { id: 'tenancy', label: 'Mieter', none: 'Ohne Mieter', of: (p) => (names.has(p.tenancyId) ? { key: p.tenancyId, label: name(p) } : null) },
       { id: 'kind', label: 'Art', of: (p) => ({ key: p.kind, label: PAYMENT_KIND_LABELS[p.kind] ?? p.kind }) },
       { id: 'month', label: 'Monat des Eingangs', of: (p) => ({ key: p.date.slice(0, 7), label: monthLabel(p.date.slice(0, 7)), order: p.date.slice(0, 7) }) },
     ],

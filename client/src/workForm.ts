@@ -19,6 +19,7 @@ import { isDamageClosed } from '../../shared/damages.ts'
 import { isRemoved } from '../../shared/equipment.ts'
 import type { CostItem, CostsByUnit, Damage, Equipment, PropertyKind, Unit, WorkEntry, WorkKind } from '../../shared/types.ts'
 import { houseLabel } from './equipmentForm'
+import { unitText } from './unitText'
 
 export type WorkField = 'kind' | 'doneOn' | 'contractor' | 'description' | 'note' | 'dutyEquipmentIds'
 export type WorkForm = {
@@ -117,7 +118,7 @@ export function workPlaceOptions(units: readonly Pick<Unit, 'id' | 'name'>[], eq
   const options: Option[] = [
     { value: '', label: houseLabel(propertyKind) },
     ...kinds.map((k) => ({ value: `kind:${k}`, label: `Alle ${kindSpec(k).plural} (${equipment.filter((e) => e.kind === k && isActive(e)).length})` })),
-    ...units.map((u) => ({ value: `unit:${u.id}`, label: `Wohnung ${u.name}` })),
+    ...units.map((u) => ({ value: `unit:${u.id}`, label: unitText(u.name) })),
     ...equipment.filter((e) => !e.removedOn || current === `equipment:${e.id}`).map((e) => {
       const unit = e.unitId ? units.find((u) => u.id === e.unitId)?.name : null
       return { value: `equipment:${e.id}`, label: unit ? `${e.label} (${unit})` : e.label }
@@ -305,7 +306,7 @@ export function workRows(
     .slice()
     .sort((a, b) => (a.doneOn === b.doneOn ? (a.id < b.id ? -1 : 1) : a.doneOn < b.doneOn ? 1 : -1))
     .map((w) => {
-      const unit = w.unitId ? `Wohnung ${unitName.get(w.unitId) ?? 'gelöscht'}` : 'Ganzes Haus'
+      const unit = w.unitId ? unitText(unitName.get(w.unitId) ?? 'gelöscht') : 'Ganzes Haus'
       const first = w.dutyEquipmentIds[0]
       const where = w.equipmentId ? `${eqLabel.get(w.equipmentId) ?? 'Gerät'}${w.unitId ? `, ${unit}` : ''}`
         : first ? `${eqLabel.get(first) ?? 'Gerät'}, ${w.dutyEquipmentIds.length} Geräte` : unit

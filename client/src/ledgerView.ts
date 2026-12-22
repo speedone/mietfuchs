@@ -55,10 +55,17 @@ export function rowStanding(row: RentLedgerRow, asOf?: string): RowStanding {
 // Das Soll der Monate, die das Mietkonto führt oder führen könnte: ohne die des anderen Programms. Sonst stünde „Soll
 // 12.000, eingegangen 6.000, Stand 0“ nebeneinander.
 export const ownSollCents = (row: Pick<RentLedgerRow, 'sollYearCents' | 'rentElsewhere'>): number => row.sollYearCents - (row.rentElsewhere?.sollCents ?? 0)
-export function rentElsewhereText(row: Pick<RentLedgerRow, 'rentElsewhere'>, year: number): string | null {
+// Ob das andere Programm alles führt, was dieses Jahr betrifft. Nicht, solange hier noch etwas steht: Eine im Dezember
+// gezahlte Januarmiete ist Übertrag und Soll des Jahres, auch wenn das andere Programm ab Januar gilt.
+export const fullyElsewhere = (row: RentLedgerRow): boolean => row.rentElsewhere !== undefined && row.sollYearCents > 0 && ownSollCents(row) === 0
+  && row.paidYearCents === 0 && row.arrearsCents === 0 && row.openingBalanceCents === 0 && row.closingBalanceCents === 0
+export function rentElsewhereText(row: Pick<RentLedgerRow, 'rentElsewhere'> & Partial<Pick<RentLedgerRow, 'sollYearCents'>>, year: number): string | null {
   const from = row.rentElsewhere?.from
   if (from === undefined) return null
-  if (from === null || from <= `${year}-01`) return 'Die Mieten führen Sie in einem anderen Programm.'
+  if (from === null || from <= `${year}-01`) {
+    const own = row.sollYearCents === undefined ? 0 : ownSollCents({ sollYearCents: row.sollYearCents, rentElsewhere: row.rentElsewhere })
+    return `Die Mieten führen Sie in einem anderen Programm.${own > 0 ? ` Hier stehen nur die ${fmtEuro(own)} Soll der Monate, die in diesem Mietkonto schon gezahlt sind.` : ''}`
+  }
   return `Die Mieten ab ${monthSpanText([from])} führen Sie in einem anderen Programm. Bis dahin gilt dieses Mietkonto.`
 }
 // Im Jahr gezahlt, aber keinem Monat zugeordnet: Was der Mieter dort schuldet, führt das andere Programm.

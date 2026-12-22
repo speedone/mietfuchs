@@ -118,15 +118,20 @@ Kurzfassung steht im [README](../README.md#funktionen).
    der Knopf „Filter“ mit Stand, Zimmerzahl, Größe und Art dazu; ab zwei Objekten zeigt „Alle Objekte“ die Wohnungen aller Objekte in einer
    Tabelle, etwa um Wohnungen einer Größe nach Kaltmiete je m² zu vergleichen. Sortierung und Filter merkt sich der
    Browser je Seite ([#1051](https://github.com/speedone/mietfuchs/issues/1051)).
-   **Jede dieser Listen bedienst du gleich** (Wohnungen, Mietverhältnisse, Kosten, Zahlungen, Zähler, Mieterhöhungen), am
-   Rechner wie am Handy: eine Zeile mit „Suchen“, „Filter“, „Gruppieren nach“, „Drucken“ und „Als CSV“. „Filter“ klappt auf,
+   **Jede dieser Listen bedienst du gleich** (Wohnungen, Mietverhältnisse, Kosten, Zahlungen,
+   Mietkonto je Mieter, Forderungen, Kautionen, Zähler, Mieterhöhungen, Eingang, Unterlagen, Meldungen, Ausstattung und
+   Prüfungen), am Rechner wie am Handy: eine Zeile mit „Suchen“, „Filter“, „Gruppieren nach“, „Drucken“ und „Als CSV“. „Filter“ klappt auf,
    was zu dieser Liste passt, bei Wohnungen und Mieterhöhungen auch Wohnfläche und Kaltmiete je m² von … bis (was keinen
    Wert hat, fällt dabei heraus). Was du gesetzt hast, steht darunter als Marke, die du mit einem Klick wieder abwählst. Alle
    freien 2-Zimmer-Wohnungen findest du mit „Alle Objekte“, „Filter“, „Frei“ und „2 Zimmer“. „Gruppieren nach“ fasst die
    Zeilen zusammen, etwa nach Objekt, Stand oder Kostenart, mit Anzahl und Summe je Gruppe; sortiert wird dann innerhalb der
-   Gruppen ([#1139](https://github.com/speedone/mietfuchs/issues/1139)). „Drucken“ und „Als CSV“ gibt es auch unter zehn
+   Gruppen. Eine bloße Zahl in der Suche trifft Beträge, Nummern und Namen, ein Datum erst mit Punkt („12.04“) oder als Jahr
+   („2025“) ([#1139](https://github.com/speedone/mietfuchs/issues/1139)). „Drucken“ und „Als CSV“ gibt es auch unter zehn
    Einträgen und nehmen genau das mit, was du siehst: gesucht, gefiltert, sortiert und gruppiert; das Blatt nennt Objekt,
-   Druckdatum und Filter ([#1140](https://github.com/speedone/mietfuchs/issues/1140)).
+   Druckdatum und Filter. Was zugeklappt ist oder in keiner Zeile steckt, steht dort unter „Nicht auf dieser Liste“. Im
+   Mietkonto bekommst du so alle Mieter mit Soll, gezahlt, Rückstand, Stand am Jahresende und offenen Nachzahlungen und
+   Forderungen auf ein Blatt; mit dem Filter „Im Rückstand“ nur die, die etwas schulden. Was nicht erfasst ist, steht auch auf dem Blatt als
+   „nicht erfasst“ ([#1140](https://github.com/speedone/mietfuchs/issues/1140)).
    Ab dem zweiten Objekt hat das **Cockpit** zwei Reiter, „Alle Objekte“ und das gewählte Objekt: je
    Objekt Zeitraum, Stand der Abrechnung, offene Punkte und nächste Frist, das Dringendste zuerst (was
    nichts offen hat, eingeklappt), darunter „Demnächst fällig“, „Mietrückstände“ und „Belege im Eingang“
@@ -552,7 +557,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Versicherung und Stand. Anliegen der Mieter, etwa ein verstopfter Abfluss, legst du mit „+ Meldung anlegen“ an: Offene
    Meldungen stehen im Reiter „Anstehend“ und im Cockpit, die älteste zuerst, bis du sie mit einer Arbeit („Meldung damit
    erledigt“) oder direkt mit „Heute erledigt“ abschließt; ein abgelehnter Wunsch bekommt den Stand „abgelehnt oder
-   zurückgezogen“. „Liste drucken“ druckt die offenen Meldungen bzw. die gefilterte Liste aus „Erledigt & Schäden“.
+   zurückgezogen“. „Drucken“ über den offenen Meldungen und über „Erledigt & Schäden“ druckt die gezeigte Liste.
    Der Bericht „Kosten je Wohnung“ (Seite „Berichte“, Knopf „Kosten je Wohnung“ im Reiter „Erledigt &
    Schäden“) zeigt, was je Wohnung im Jahr
    bezahlt wurde, getrennt nach Betriebskosten und Erhaltung. Positionen wie die Wartung der Rauchwarnmelder lassen

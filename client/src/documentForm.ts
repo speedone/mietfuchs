@@ -7,6 +7,7 @@ import { WORK_KIND_LABELS } from '../../shared/works.ts'
 import { fmtDate } from './api'
 import { clipLabel } from './damageForm'
 import type { Checked, Problem } from './formProblems'
+import { unitText } from './unitText'
 
 export type DocumentField = 'kind' | 'file' | 'date' | 'title' | 'text' | 'retainUntil' | 'validUntil' | 'place'
 
@@ -276,7 +277,7 @@ export function subjectOptions(
   const unitName = new Map(units.map((u) => [u.id, u.name]))
   return [
     { value: 'p', label: `Objekt ${propertyName.trim() || 'ohne Namen'}` },
-    ...units.map((u) => ({ value: `u:${u.id}`, label: `Wohnung ${u.name}` })),
+    ...units.map((u) => ({ value: `u:${u.id}`, label: unitText(u.name) })),
     ...tenancies.map((t) => ({
       value: `t:${t.id}`,
       label: `${t.tenantName} (${unitName.get(t.unitId) ?? '-'}), ${t.end ? `${fmtDate(t.start)} bis ${fmtDate(t.end)}` : `seit ${fmtDate(t.start)}`}`,
@@ -293,7 +294,7 @@ export function equipmentSubjectOptions(
   const unitName = new Map(units.map((u) => [u.id, u.name]))
   return equipment
     .filter((e) => !e.removedOn || chosen === `e:${e.id}`)
-    .map((e) => ({ value: `e:${e.id}`, label: `${e.label} (${e.unitId ? `Wohnung ${unitName.get(e.unitId) ?? '-'}` : 'Ganzes Haus'})` }))
+    .map((e) => ({ value: `e:${e.id}`, label: `${e.label} (${e.unitId ? unitText(unitName.get(e.unitId) ?? '-') : 'Ganzes Haus'})` }))
 }
 
 // Die Arbeiten als Bezug (#801, PR 5), die jüngste zuerst: Art, Tag und Ort („Wartung vom 04.03.2026, Gastherme“).
@@ -309,7 +310,7 @@ export function workSubjectOptions(
     .sort((a, b) => (a.doneOn === b.doneOn ? (a.id < b.id ? -1 : 1) : a.doneOn < b.doneOn ? 1 : -1))
     .map((w) => {
       const where = w.equipmentId ? eqLabel.get(w.equipmentId) ?? 'Gerät'
-        : w.unitId ? `Wohnung ${unitName.get(w.unitId) ?? '-'}` : 'Ganzes Haus'
+        : w.unitId ? unitText(unitName.get(w.unitId) ?? '-') : 'Ganzes Haus'
       return { value: `w:${w.id}`, label: `${WORK_KIND_LABELS[w.kind]} vom ${fmtDate(w.doneOn)}, ${where}` }
     })
 }

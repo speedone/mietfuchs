@@ -32,16 +32,21 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   „Mieterhöhungen im Überblick“ steht eine Zeile mit „Suchen“, „Filter“ und „Gruppieren nach“ (etwa Objekt, Stand,
   Zimmerzahl, Kostenart, Monat; mit Anzahl und Summe je Gruppe). Gesetzte Filter stehen darunter als Marken und lassen sich
   einzeln abwählen. Neu sind Filter nach Zimmerzahl und Objekt, von … bis nach Wohnfläche, Kaltmiete je m² und Zimmern sowie
-  bei den Mietverhältnissen nach Stand: Alle freien 2-Zimmer-Wohnungen über alle Objekte sind in wenigen Klicks da
+  bei den Mietverhältnissen nach Stand: Alle freien 2-Zimmer-Wohnungen über alle Objekte sind in wenigen Klicks da.
+  Dieselbe Zeile haben jetzt auch Mietkonto je Mieter, „Sonstige Forderungen“, Nachzahlungen und Guthaben, Kautionen,
+  erledigte Umsätze, Eingang, Unterlagen, Meldungen, „Erledigt & Schäden“, Ausstattung und Prüfungen
   ([#1139](https://github.com/speedone/mietfuchs/issues/1139)).
 - Listen drucken und als CSV speichern: „Drucken“ und „Als CSV“ über denselben Listen nehmen genau das mit, was gerade zu
-  sehen ist, gesucht, gefiltert, sortiert und gruppiert ([#1140](https://github.com/speedone/mietfuchs/issues/1140)).
+  sehen ist, gesucht, gefiltert, sortiert und gruppiert. Neu ist damit auch die Übersicht des Mietkontos über alle Mieter auf
+  einem Blatt, mit Soll, gezahlt, Rückstand, Stand am Jahresende und dem, was aus Abrechnungen und sonstigen Forderungen offen
+  ist; was nicht erfasst ist, steht als „nicht erfasst“ da, und was in keiner Zeile steckt, nennt das Blatt mit Betrag
+  ([#1140](https://github.com/speedone/mietfuchs/issues/1140)).
 - „Forderung anlegen“ direkt aus einer Meldung, einem Schaden „durch den Mieter“ oder der Arbeit dazu: Das Formular im
   Mietkonto öffnet sich mit Mieter, Grund und Verknüpfung zum Schaden; als Betrag schlägt Mietfuchs die Summe der
   verknüpften Rechnungen vor, Gutschriften der Versicherung abgezogen. Gibt es die Forderung schon, führt der Knopf zu
   ihr; nach dem Anlegen öffnet „Schreiben drucken …“ gleich den Brief dazu. Legen Sie die Rechnung einer Reparatur in der
   Wohnung eines Mieters mit Klausel aus der Arbeit an, ist er bei der Kleinreparatur vorgewählt, und ein Hinweis steht da, wenn der gewählte Mieter nicht in der Wohnung wohnt oder am Tag der Reparatur
-  nicht dort wohnte. „Liste drucken“ druckt auf „Ausstattung & Wartung“ die offenen Meldungen und die gefilterte Liste
+  nicht dort wohnte. „Drucken“ druckt auf „Ausstattung & Wartung“ die offenen Meldungen und die gefilterte Liste
   „Erledigt & Schäden“ ([#1125](https://github.com/speedone/mietfuchs/issues/1125)).
 - Kaution in drei Raten: Solange die vereinbarte Kaution nicht ganz eingegangen ist, zeigt das Fenster „Kaution führen“
   die drei gesetzlichen Raten (§ 551 Abs. 2 BGB) mit Fälligkeit, Eingegangenem und Stand; „Eingang erfassen“ belegt die
@@ -126,6 +131,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Geändert
 
+- Mietkonto: Oben stehen jetzt, wer im Rückstand ist, und die Mietkonten je Mieter; „Nachzahlungen und Guthaben aus
+  Abrechnungen“ folgt darunter. „Alle öffnen“ und „Alle schließen“ stehen direkt über den Karten, die Erklärung der Farben
+  ist zugeklappt ([#1139](https://github.com/speedone/mietfuchs/issues/1139)).
 - Ratenvereinbarung über eine Nachzahlung: Vereinbart wird immer der ganze offene Rest; einen sofort gezahlten Teil legen
   Sie als erste Rate an. Bleibt bei einer älteren Vereinbarung ein Teil außerhalb der Raten offen, fordert die
   Zahlungserinnerung ihn jetzt mit ein. Fällt eine Rate auf Samstag, Sonntag oder einen Feiertag, gilt sie erst nach dem
@@ -143,6 +151,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Mietkonto: Nach dem Abschluss einer Abrechnung ragten die Monate mit „über die Abrechnung“ am Rechner rechts aus der Karte
+  ([#1139](https://github.com/speedone/mietfuchs/issues/1139)).
+- Die Auswahl „Wo“ und die Listen zu Ausstattung und Schäden schrieben „Wohnung Wohnung 5“, wenn die Wohnung schon so heißt
+  ([#1139](https://github.com/speedone/mietfuchs/issues/1139)).
+- Listen: Eine bloße Zahl in der Suche findet Beträge, Nummern und Namen, aber nicht mehr jedes Datum, in dem sie vorkommt.
+  Nach einem Tag suchen Sie mit Punkt („12.04“), nach einem Jahr wie bisher („2025“)
+  ([#1139](https://github.com/speedone/mietfuchs/issues/1139)).
 - Briefe: Auf der letzten Seite steht nicht mehr allein der Name des Unterzeichners. Gruß und Unterschrift wechseln
   zusammen auf die nächste Seite, im Anschreiben der Abrechnung, bei Kaution, Mieterhöhung, Ratenvereinbarung und
   Zahlungserinnerung ([#1017](https://github.com/speedone/mietfuchs/issues/1017)).

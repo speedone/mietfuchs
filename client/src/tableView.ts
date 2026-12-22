@@ -3,7 +3,7 @@
 // kommen nur die Reihenfolge und welche Zeilen zu sehen sind. Eigene Umsetzung statt einer Bibliothek: Gebraucht wird
 // eine Sortierspalte, eine Textsuche und Filter als Chips, nichts davon rechtfertigt eine Abhängigkeit (Begründung im
 // Entwurf).
-import { foldSearch, searchQuery } from '../../shared/search.ts'
+import { foldSearch, isBareNumber, searchWords, withoutDates } from '../../shared/search.ts'
 import { fmtArea, fmtEuro, parseEuro } from './api'
 import { parseNumberDe } from './numbers'
 
@@ -25,6 +25,8 @@ export type TableColumn<R> = {
   format?: ColumnFormat
   show?: (r: R) => string | number | null
   in?: readonly ColumnPlace[]
+  // Sätze der Zelle einzeln, nur für den Druck: Was in jeder Zeile eines Teils gleich ist, steht dort einmal darunter.
+  parts?: (r: R) => readonly string[]
 }
 export const columnIn = <R>(c: TableColumn<R>, place: ColumnPlace): boolean => c.in === undefined || c.in.includes(place)
 // Chips derselben Gruppe gelten mit „oder“, Gruppen untereinander mit „und“.
@@ -49,6 +51,8 @@ export type TableSpec<R> = {
   groupings?: readonly TableGrouping<R>[]
   sums?: readonly TableSum<R>[]
   ranges?: readonly TableRange<R>[]
+  // Erläuterungen unter der gedruckten Tabelle, passend zu den gezeigten Zeilen
+  footnotes?: (rows: readonly R[]) => readonly string[]
 }
 // `scope`: ein Umfang, den die Seite anbietet (Wohnungen: dieses Objekt oder alle); gemerkt wie die Filter.
 // `ranges`: die Grenzen, wie sie getippt sind (nur gesetzte), `group`: die Kennung von „Gruppieren nach“, ohne Wahl nicht da.
@@ -87,16 +91,20 @@ export type PreparedTable<R> = {
   spec: TableSpec<R>
   keys: string[]
   texts: string[]
+  // Dieselben ohne Daten, für bloße Zahlen (`isBareNumber`)
+  dateless: string[]
   values: Map<string, (string | number | null)[]>
   thens: Map<string, (string | number | null)[]>
 }
 
 export function prepareTable<R>(rows: readonly R[], spec: TableSpec<R>): PreparedTable<R> {
+  const texts = rows.map((r) => foldSearch(spec.text(r)))
   return {
     rows,
     spec,
     keys: rows.map(spec.key),
-    texts: rows.map((r) => foldSearch(spec.text(r))),
+    texts,
+    dateless: texts.map(withoutDates),
     values: new Map(spec.columns.map((c) => [c.id, rows.map(c.value)])),
     thens: new Map(spec.columns.flatMap((c) => (c.then ? [[c.id, rows.map(c.then)] as const] : []))),
   }
@@ -122,16 +130,15 @@ export type TableResult<R> = {
 // `pinned`: Zeilen, die zu sehen bleiben, obwohl sie nicht mehr passen (eben gespeichert, damit der Fokus nicht ins Leere
 // fällt; Entwurf, Gegenprüfung M8). Sie zählen nicht als Treffer.
 export function applyPrepared<R>(prepared: PreparedTable<R>, state: TableState, pinned: ReadonlySet<string> = new Set()): TableResult<R> {
-  const { rows, spec, keys, texts, values, thens } = prepared
-  const words = foldSearch(searchQuery(state.query)).split(/\s+/).filter((w) => w !== '')
+  const { rows, spec, keys, texts, dateless, values, thens } = prepared
+  const words = searchWords(state.query).map((w) => ({ w, texts: isBareNumber(w) ? dateless : texts }))
   const chosen = (spec.filters ?? []).filter((f) => state.filters.includes(f.id))
   const groups = new Map<string, TableFilter<R>[]>()
   for (const f of chosen) groups.set(f.group, [...(groups.get(f.group) ?? []), f])
   const bounds = activeRanges(spec, state)
   const shown = new Set<string>()
   rows.forEach((r, i) => {
-    const text = texts[i] ?? ''
-    if (!words.every((w) => text.includes(w))) return
+    if (!words.every((x) => (x.texts[i] ?? '').includes(x.w))) return
     for (const list of groups.values()) if (!list.some((f) => f.test(r))) return
     for (const b of bounds) if (!inRange(b.range, b, r)) return
     shown.add(keys[i] ?? '')
@@ -180,7 +187,8 @@ export function applyPrepared<R>(prepared: PreparedTable<R>, state: TableState, 
     total: rows.length,
     matching,
     visible: counted.size,
-    narrowed: words.length > 0 || groups.size > 0 || bounds.length > 0,
+    // Eine leere Liste grenzt nichts ein: Ein gemerkter Filter ließe sonst eine Seite leer, die gerade nichts zu filtern hat.
+    narrowed: rows.length > 0 && (words.length > 0 || groups.size > 0 || bounds.length > 0),
   }
 }
 
@@ -272,7 +280,7 @@ export function sumsText<R>(spec: Pick<TableSpec<R>, 'sums'>, rows: readonly R[]
 // `rows`: ein Teil der Liste, wenn die Seite sie teilt (laufende und frühere Mietverhältnisse); Vorgabe alle.
 export function groupTable<R>(spec: TableSpec<R>, state: Pick<TableState, 'group'>, result: Pick<TableResult<R>, 'rows' | 'counted'>, rows: readonly R[] = result.rows): TableGroup<R>[] | null {
   const grouping = groupingOf(spec, state)
-  if (!grouping) return null
+  if (!grouping || result.rows.length === 0) return null
   const groups = new Map<string, { label: string; order: string | number; rows: R[] }>()
   for (const r of rows) {
     const g = grouping.of(r)

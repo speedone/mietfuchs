@@ -41,7 +41,8 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
   // Schäden des Objekts (#801, PR 7) für „Zum Schaden“; ohne Schaden fehlt das Feld
   damages?: readonly Damage[]
   today: string
-  onSaved: () => void
+  // Mit der Kennung des Gespeicherten; nach dem Löschen ohne
+  onSaved: (id?: string) => void
   onClose: () => void
   onStale?: () => void
   // „Kostenposition anlegen“ (Praxisrunde B): ins bestehende Formular der Seite Kosten; die Seite verknüpft danach.
@@ -103,7 +104,8 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
   }
 
   async function submit() {
-    if (await store()) onSaved()
+    const saved = await store()
+    if (saved) onSaved(saved.id)
   }
 
   // Eine neue oder geänderte Arbeit wird erst gespeichert, sonst verknüpfte die Seite mit einem Stand, den es nicht gibt.
