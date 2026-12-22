@@ -3,14 +3,17 @@
 // 1.0 unter die Zusage (#447, export-zusage.test.ts). In shared/, weil seit #1144 auch die Seite „Berichte“ sie schreibt, für
 // mehrere Objekte und gefiltert; Jahr und Objekt stehen in jeder Zeile, jedes Objekt hat seine Summe.
 import { csvField, euro, textField } from './csv.ts'
+import { NOT_COUNTED_REASON } from './countWindow.ts'
 import { elsewhereArrearsNote } from './rentArrears.ts'
 import { dayText, spansText, tenthsText, type VacancyReport } from './vacancy.ts'
 
 export const VACANCY_CSV_HEADER = 'Jahr;Objekt;Art;Einheit;Mieter;Leerstand (Tage);Leerstand (Monate);Zeiträume;Zuletzt vereinbarte Kaltmiete (EUR);Entgangene Kaltmiete, Schätzung (EUR);Mietrückstand laut Mietkonto (EUR);Hinweis'
 
-// `flats`: alle Einheiten des Objekts, damit ein Zimmer seine Wohnung nennt, auch wenn ein Filter sie weglässt
-export type VacancyCsvPart = { report: VacancyReport; flats?: VacancyReport['units'] }
-function linesOf({ report: r, flats = r.units }: VacancyCsvPart): string[] {
+// `filtered`: es sind nur die Einheiten eines Filters. `flats`: alle Einheiten des Objekts, damit ein Zimmer seine Wohnung nennt, auch wenn ein Filter sie weglässt
+export type VacancyCsvPart = { report: VacancyReport; flats?: VacancyReport['units']; filtered?: boolean }
+// Dieselben Sätze wie im Bericht (vacancyReportView.ts)
+export const unbasedText = (n: number): string => `Ohne vereinbarte Miete nicht oder nur zum Teil geschätzt: ${n} ${n === 1 ? 'Einheit' : 'Einheiten'}`
+function linesOf({ report: r, flats = r.units, filtered = false }: VacancyCsvPart): string[] {
   const head = [String(r.year), textField(r.propertyName)]
   const lines = r.units.map((u) => {
     const notes = [
@@ -28,8 +31,15 @@ function linesOf({ report: r, flats = r.units }: VacancyCsvPart): string[] {
     ...head, 'Rückstand', textField(a.unitName), textField(a.tenantName), '', '', '', '', '', euro(a.cents),
     textField(a.movedOut ? `ausgezogen am ${dayText(a.movedOut)}` : ''),
   ].join(';'))
+  const unbased = r.units.filter((u) => u.withoutBasisDays > 0).length
+  // Was die Beträge der Zeile nicht sagen: warum dort 0,00 steht oder etwas fehlt
+  const sumNotes = [
+    r.arrearsError ? `Mietkonto nicht berechnet: ${r.arrearsError}` : `Rückstand laut Mietkonto ${r.year}, Stand ${dayText(r.arrearsAsOf)}${r.rentElsewhere ? `. ${elsewhereArrearsNote()}` : ''}`,
+    ...(r.window === null ? [`Im Jahr ${r.year} zählt kein Tag (${NOT_COUNTED_REASON})`] : unbased > 0 ? [unbasedText(unbased)] : []),
+    ...(filtered ? ['nur die gefilterten Einheiten'] : []),
+  ].map((t, i, all) => (i < all.length - 1 ? t.replace(/\.$/, '') : t)).join('; ')
   const sum = [...head, 'Summe', '', '', '', '', '', '', euro(r.totals.lostRentCents), r.arrearsError ? '' : euro(r.totals.arrearsCents),
-    textField(r.arrearsError ? `Mietkonto nicht berechnet: ${r.arrearsError}` : `Rückstand laut Mietkonto ${r.year}, Stand ${dayText(r.arrearsAsOf)}${r.rentElsewhere ? `. ${elsewhereArrearsNote()}` : ''}`)].join(';')
+    textField(sumNotes)].join(';')
   return [...lines, ...arrears, sum]
 }
 

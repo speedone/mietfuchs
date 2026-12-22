@@ -19,7 +19,10 @@
 //   trägt `overlap`; ein Mietverhältnis einer Wohnung ohne Personenzahl heißt `personsMissing` (nicht „bewohnt mit 0“); ein
 //   Mietverhältnis ohne Einzugsdatum zählt ab jedem Zähltag und steht im Vermerk. Den Eingang vergleicht `addressKey`
 //   nach `splitAddress` (Komma, Umbruch oder kein Trennzeichen vor der Postleitzahl sind derselbe Eingang).
+// - **Vor dem Eigentumsübergang und nach dem Archivieren** (#1144) zählt kein Monat (`countWindow`, wie der Leerstand, aber
+//   nicht nur bis heute): Zelle `outside`, weder „frei“ noch „keine Bewohner“. Ohne gezählten Monat keine Zeilen (`counted: null`).
 import type { Property, Tenancy, Unit } from '../../shared/types.ts'
+import { countWindow } from '../../shared/countWindow.ts'
 import type { WasteCell, WasteGroup, WasteReport, WasteRow } from '../../shared/wasteReport.ts'
 import { entranceOf, unitAddress } from '../../shared/landlord.ts'
 import { splitAddress } from '../../shared/invoiceAddress.ts'
@@ -62,7 +65,7 @@ const addressKey = (address: string): string => {
 const oneLine = (address: string): string => address.split(/\r?\n/).map((s) => s.trim()).filter((s) => s !== '').join(', ')
 
 export type WasteInput = {
-  property: Pick<Property, 'id' | 'name' | 'address'>
+  property: Pick<Property, 'id' | 'name' | 'address' | 'ownershipTransferOn' | 'archivedOn'>
   units: readonly Unit[]
   tenancies: readonly Tenancy[]
   year: number
@@ -73,17 +76,21 @@ export type WasteInput = {
 export function wasteReport(input: WasteInput): WasteReport {
   const { property, year, countDay, includeSelf } = input
   const days = countDays(year, countDay)
+  const window = countWindow(property, year, null)
+  const inside = days.map((d) => window !== null && d >= window.from && d <= window.to)
+  const counted = inside.every(Boolean) ? {} : { counted: inside.some(Boolean) ? window : null }
   const units = input.units.filter((u) => u.propertyId === property.id)
   const byId = new Map(units.map((u) => [u.id, u]))
   const parents = new Set(units.map((u) => u.parentUnitId).filter((id): id is string => typeof id === 'string' && byId.has(id)))
   const groups: WasteGroup[] = []
   const groupOf = new Map<string, WasteGroup>()
-  for (const u of units) {
+  for (const u of inside.some(Boolean) ? units : []) {
     if (parents.has(u.id)) continue
     const parent = u.parentUnitId ? byId.get(u.parentUnitId) : undefined
     const tenancies = input.tenancies.filter((t) => t.unitId === u.id)
     const overlaps = tenancyOverlaps(tenancies)
-    const cells: WasteCell[] = days.map((day) => {
+    const cells: WasteCell[] = days.map((day, i) => {
+      if (!inside[i]) return { persons: 0, status: 'outside' }
       if (isNonResidential(kindAt(u, day, parent))) return { persons: 0, status: 'notDwelling' }
       const living = tenancies.filter((t) => t.start <= day && (t.end === null || t.end >= day))
       if (living.length > 0) {
@@ -94,7 +101,7 @@ export function wasteReport(input: WasteInput): WasteReport {
       if (usageAt(u, day) === 'eigen') return includeSelf ? { persons: u.selfPersons ?? 0, status: 'self' } : { persons: 0, status: 'selfExcluded' }
       return { persons: 0, status: 'vacant' }
     })
-    if (cells.every((c) => c.status === 'notDwelling')) continue
+    if (cells.every((c) => c.status === 'notDwelling' || c.status === 'outside')) continue
     const row: WasteRow = {
       unitId: u.id, unitName: parent ? roomName(u, parent) : u.name, cells, personMonths: cells.reduce((n, c) => n + c.persons, 0),
       ...(tenancies.some((t) => t.start.trim() === '') ? { missingStart: true as const } : {}),
@@ -110,13 +117,13 @@ export function wasteReport(input: WasteInput): WasteReport {
     group.rows.push(row)
     cells.forEach((c, i) => {
       group.sums[i] = (group.sums[i] ?? 0) + c.persons
-      if (c.status === 'occupied' || c.status === 'personsMissing' || c.status === 'self' || c.status === 'selfExcluded') group.empty[i] = false
+      if (c.status !== 'vacant' && c.status !== 'notDwelling') group.empty[i] = false
     })
     group.personMonths += row.personMonths
   }
   const sums = Array.from({ length: 12 }, (_, i) => groups.reduce((n, g) => n + (g.sums[i] ?? 0), 0))
   return {
-    propertyId: property.id, propertyName: property.name, year, countDay, includeSelf, days, groups, sums,
+    propertyId: property.id, propertyName: property.name, year, countDay, includeSelf, days, ...counted, groups, sums,
     personMonths: groups.reduce((n, g) => n + g.personMonths, 0),
   }
 }

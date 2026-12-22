@@ -108,3 +108,8 @@ describe('Tasten', () => {
     expect(shortcutLabel('Linux x86_64')).toBe('Strg K')
   })
 })
+
+it('„Ergebnis aller Objekte“ findet die Suche nur bei mehreren Objekten (#1144)', () => {
+  const found = (multiProperty: boolean) => localSearch('Ergebnis aller Objekte', { hasHeatingPlant: false, multiProperty }).some((h) => h.kind === 'page' && h.target === 'berichte:tenantResultsAll')
+  expect([found(false), found(true)]).toEqual([false, true])
+})

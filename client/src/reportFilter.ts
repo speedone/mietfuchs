@@ -102,6 +102,9 @@ export function filterGroups(scope: ReportScope, values: Partial<Record<ValueDim
     return chips.length > (dim === 'free' ? 0 : 1) || chosen.length > 0 ? [{ group: DIMENSIONS[dim].group, chips }] : []
   })
 }
+// Ob der Bericht „Filter“ schon wegen dieses Merkmals zeigt (`filterFrom`)
+export const offersEarly = (scope: ReportScope, groups: readonly FilterGroup[]): boolean =>
+  scope.filterFrom !== undefined && groups.some((g) => g.chips.length > 1 && g.chips.every((c) => c.id.startsWith(`${scope.filterFrom}:`)))
 export function areaRanges(scope: ReportScope, areas: readonly (number | null)[], filter: ReportFilter): FilterRange[] {
   if (!scope.dims.includes('area')) return []
   // Auch leer getippt bleibt das Feld stehen, sonst verschwände es unter dem Fokus

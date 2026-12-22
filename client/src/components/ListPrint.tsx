@@ -37,10 +37,10 @@ function Printer({ list, onDone }: { list: PrintList; onDone: () => void }) {
       {printSections(list).map((part, p) => {
         const columns = part.columns ?? list.columns
         return (
-        <section key={p}>
-          {part.title !== null && <h3>{softBreak(part.title)}</h3>}
+        <section key={p} className={part.ownPage && p > 0 ? 'own-page' : undefined}>
+          {part.title !== null && !part.ownPage && <h3>{softBreak(part.title)}</h3>}
           <Table aria-label={part.title ?? list.title}>
-            <thead><tr>{columns.map((c) => <th key={c.label} scope="col" className={c.num && 'num'}>{c.label}</th>)}</tr></thead>
+            <thead>{part.ownPage && part.title !== null && <tr className="list-title"><th scope="colgroup" colSpan={columns.length}>{softBreak(part.title)}</th></tr>}<tr>{columns.map((c) => <th key={c.label} scope="col" className={c.num && 'num'}>{c.label}</th>)}</tr></thead>
             <tbody>
               {part.groups.flatMap((g, k) => [
                 ...(g.head !== null ? [<tr key={`kopf ${k}`} className="group-head"><th scope="colgroup" colSpan={columns.length}>{softBreak(g.head)}</th></tr>] : []),

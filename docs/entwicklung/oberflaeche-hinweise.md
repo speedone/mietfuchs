@@ -157,7 +157,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   „Gezählt am“ aus `wasteDayOptions`, 1 bis 31, und das Häkchen für selbst genutzte Wohnungen darunter, denn sie sind Angaben und
   keine Filter), rechnet nichts. Es gibt keinen Filter auf Einheiten (weggelassene Wohnungen wären eine falsche Meldung) und keine Summe über
   mehrere Objekte (jedes ist eine eigene Meldung). Blatt über `wastePrint`; Monatsspalten tragen `wraps`, weil Zellen auch Worte
-  enthalten. Was vor dem Melden zu prüfen ist (Überschneidung,
+  enthalten. Über mehrere Objekte beginnt jedes auf einer neuen Seite mit seinem Namen im Tabellenkopf (`ownPage`). Was vor dem Melden zu prüfen ist (Überschneidung,
   Personenzahl fehlt, Einzugsdatum fehlt), nennt `wasteIssues` über der Tabelle und im Blatt. Druckbreite: Fall
   `muellmeldung` in scripts/print-width-views.mjs. Das Feld „Anschrift des
   Eingangs“ im Formular der Wohnung (`UNIT_ADDRESS_HINT`, unitForm.ts) speist Gruppen und Briefanschrift; die Prüfung der

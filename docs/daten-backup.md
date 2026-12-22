@@ -192,7 +192,8 @@ Heizungsangaben) stehen am Ende nach einer Leerzeile.
 
 Die Übersicht aller Mieter nach der Abrechnung, für ein Objekt oder (ab zwei Objekten, mit
 „Objekte“ oben im Bericht) für mehrere oder alle eines Abrechnungsjahres, als flache Tabelle zum Filtern und Summieren: **eine Zeile je Mietverhältnis und Abrechnung**, ohne
-Summenzeilen (die Summen stehen im Bericht und im Druck). Die Spalten:
+Summenzeilen (die Summen stehen im Bericht und im Druck). Ein Objekt ohne Abrechnung in dem Jahr hat keine Zeile; die
+Meldung nach dem Export nennt es. Die Spalten:
 
 `Objekt;Objekt-Kennung;Mietverhältnis-Kennung;Mieter;Wohnung;Abrechnung;Abrechnungszeitraum;Zeitraum von;Zeitraum bis;Stand;abgeschlossen am;versendet am;Kosten (EUR);Vorauszahlungen (EUR);Ergebnis (EUR);Guthaben (EUR);Nachzahlung (EUR);Anpassung;Vorauszahlung umfasst;Vorauszahlung bisher je Monat (EUR);Vorauszahlung neu je Monat (EUR);Änderung je Monat (EUR);neu ab;davon Heizung bisher je Monat (EUR);davon Heizung neu je Monat (EUR);Bezeichnung des Heizteils;Hinweis;Kosten netto (EUR);steuerfrei (EUR);Umsatzsteuer auf Kosten (EUR);Vorauszahlungen netto (EUR);Umsatzsteuer auf Vorauszahlungen (EUR);Ergebnis netto (EUR);Umsatzsteuer im Ergebnis (EUR);Rechnungsnummer;E-Rechnung`
 
@@ -267,7 +268,9 @@ je Objekt und ohne eine über alle. Die Spalten:
 `Art` ist `Leerstand` (eine Zeile je Einheit, Zimmer nach ihrer Wohnung), `Rückstand` (je Mietverhältnis mit mahnfähigem
 Rückstand laut Mietkonto des Jahres, Stand am Tag des Exports, wie die Seite Mietkonto) oder `Summe` (am Ende). `Leerstand (Monate)` mit einer Nachkommastelle, Tage mal 12
 durch die Tage des Jahres; `Zeiträume` die freien Tage als `TT.MM.JJJJ bis TT.MM.JJJJ`, durch Komma getrennt. Die
-entgangene Kaltmiete ist eine Schätzung zur zuletzt vereinbarten Kaltmiete und keine Zahl der Steuer. Die Datei heißt
+entgangene Kaltmiete ist eine Schätzung zur zuletzt vereinbarten Kaltmiete und keine Zahl der Steuer. In der Zeile `Summe` nennt `Hinweis`, was die Beträge nicht zeigen: den Stand des Rückstands, wie
+viele Einheiten ohne vereinbarte Miete nicht oder nur zum Teil geschätzt sind (dort steht `0,00`), dass im Jahr kein Tag
+zählt, und bei einem Filter „nur die gefilterten Einheiten“. Ein Objekt, von dem ein Filter nichts übrig lässt, fehlt. Die Datei heißt
 `leerstand-und-mietausfall-<Objekt, Alle-Objekte oder 3-Objekte>-<Jahr>.csv`, mit denselben Zusätzen `-gefiltert` und
 `-unvollständig` wie oben. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` ist
 Anzeige und nicht Teil der Zusage.
@@ -299,7 +302,8 @@ Je Objekt und Jahr die Personen jeder Einheit an zwölf Zähltagen, gruppiert na
 `Eingang;Einheit;01.<Jahr>;02.<Jahr>;03.<Jahr>;04.<Jahr>;05.<Jahr>;06.<Jahr>;07.<Jahr>;08.<Jahr>;09.<Jahr>;10.<Jahr>;11.<Jahr>;12.<Jahr>;Personenmonate;Vermerk`
 
 Eine Zeile je Einheit mit der Personenzahl als ganzer Zahl je Monat (0, wenn niemand dort wohnt) und in `Vermerk`
-dem Grund, etwa `frei: 01.2025 bis 03.2025` oder `Personenzahl fehlt: 05.2025`. Unter den Einheiten eines Eingangs steht eine Zeile
+dem Grund, etwa `frei: 01.2025 bis 03.2025` oder `Personenzahl fehlt: 05.2025`. Monate, deren Zähltag vor dem Eigentumsübergang oder nach dem Archivieren liegt, sind
+leer, auch in den Summen, mit Grund in `Vermerk`; ein Objekt ganz ohne gezählten Monat steht bei mehreren Objekten nicht in der Datei. Unter den Einheiten eines Eingangs steht eine Zeile
 `Summe Eingang`, am Ende `Alle Eingänge` mit `Summe gesamt`. Über mehrere Objekte kommt als letzte die Spalte `Objekt` dazu, und jedes
 Objekt hat seine eigene Zeile `Summe gesamt`, denn jedes ist eine eigene Meldung. Die Datei heißt
 `muellmeldung-<Objekt, Alle-Objekte oder 3-Objekte>-<Jahr>.csv`, mit dem Zusatz `-unvollständig` wie oben.

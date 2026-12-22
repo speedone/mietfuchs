@@ -8,7 +8,7 @@ import type { FilterRange } from '../filterView'
 import { localToday } from '../periodForm'
 import type { PrintList } from '../printList'
 import { propertyName } from '../propertyView'
-import { currentIfNone, effectiveCount, isReportFilterSet, fromFilterValue, GROUPING_LABELS, groupingsFor, propertyFilterId, reportMarks, resetReportFilter, toFilterValue, type GroupingId, type ReportFilter } from '../reportFilter'
+import { currentIfNone, effectiveCount, isReportFilterSet, fromFilterValue, GROUPING_LABELS, groupingsFor, offersEarly, propertyFilterId, reportMarks, resetReportFilter, toFilterValue, type GroupingId, type ReportFilter } from '../reportFilter'
 import type { ReportSelection } from '../reportFilterState'
 import { compareLabel, TOOLS_FROM, type FilterGroup } from '../tableView'
 import { isArchived } from '../../../shared/archive.ts'
@@ -53,7 +53,10 @@ export default function ReportBar({ sel, groups, ranges, rows, print, csv, wait 
   ]
   // Ein offener Bereich bleibt offen, auch wenn das Feld beim Tippen gerade leer ist
   const areaText = filter.ranges?.area
-  const tools = rows >= TOOLS_FROM || several || picking || panel.open || effectiveCount(filter, scope) > 0 || !!(areaText && `${areaText.from}${areaText.to}`.trim()) || filter.groups?.[view] !== undefined
+  const large = rows >= TOOLS_FROM || several || picking || filter.groups?.[view] !== undefined
+  const early = offersEarly(scope, groups)
+  const filtering = panel.open || effectiveCount(filter, scope) > 0 || !!(areaText && `${areaText.from}${areaText.to}`.trim())
+  const tools = large || early || filtering
   const groupings = groupingsFor(scope, several)
   const value = toFilterValue(filter)
   const pickProperties = (kind: string) => {
@@ -91,7 +94,7 @@ export default function ReportBar({ sel, groups, ranges, rows, print, csv, wait 
           </Field>
         )}
         {tools && (shown.length > 0 || ranges.length > 0) && <FilterButton panel={panel} count={effectiveCount(filter, scope)} />}
-        {tools && groupings.length > 0 && (
+        {(large || (filtering && !early)) && groupings.length > 0 && (
           <Field label="Gruppieren nach">
             <select value={grouping} onChange={(e) => setFilter({ ...filter, groups: { ...filter.groups, [view]: e.target.value as GroupingId } })}>
               <option value="none">{GROUPING_LABELS.none}</option>

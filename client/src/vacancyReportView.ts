@@ -2,8 +2,9 @@
 // kommen je Objekt vom Server (`GET /api/vacancy/:year`); hier werden nur Zeilen weggelassen und Cent addiert. Ein Rückstand, den
 // Mietfuchs nicht kennt (Mietkonto nicht zu rechnen, Mieten in einem anderen Programm, #1119), steht als solcher da, nie als 0.
 import { elsewhereArrearsNote } from '../../shared/rentArrears.ts'
+import { NOT_COUNTED_REASON } from '../../shared/countWindow.ts'
 import { dayText, VACANCY_NOTE, type VacancyReport } from '../../shared/vacancy.ts'
-import { vacanciesCsv } from '../../shared/vacancyCsv.ts'
+import { unbasedText, vacanciesCsv } from '../../shared/vacancyCsv.ts'
 import { fmtEuro } from './api'
 import { overallLabel } from './costsByUnitView'
 import type { PrintColumn, PrintList, PrintSection } from './printList'
@@ -24,7 +25,8 @@ export type VacancyBlock = Sums & {
   counted: string | null
   units: VacancyUnitRow[]
   arrears: VacancyArrearsRow[]
-  arrearsText: string
+  // `null`: Mit einem Filter gehört kein Rückstand dazu; das sagt einmal der Satz über alle (`arrearsTotal`)
+  arrearsText: string | null
   lostText: string
 }
 export type VacancyView = {
@@ -37,7 +39,8 @@ export type VacancyView = {
   perProperty: { id: string; cells: string[] }[]
   foot: string[]
   total: Sums
-  hidden: Sums & { units: number; arrears: number }
+  arrearsTotal: string
+  hidden: Sums & { units: number; arrears: number; lostText: string }
   narrowed: boolean
   gaps: string[]
   empty: boolean
@@ -71,6 +74,7 @@ export function vacancyView(given: readonly VacancyPart[], filter: ReportFilter,
   const total = sums(parts)
   const all = sums(given)
   const allUnits = parts.flatMap((p) => p.report.units)
+  const hiddenUnits = given.flatMap((p, i) => { const kept = new Set(parts[i]?.report.units); return p.report.units.filter((u) => !kept.has(u)) })
   const unbased = allUnits.filter((u) => u.withoutBasisDays > 0).length
   const year = given[0]?.report.year ?? null
   const counts = (r: VacancyReport): boolean => r.window !== null
@@ -93,7 +97,7 @@ export function vacancyView(given: readonly VacancyPart[], filter: ReportFilter,
   const blocks: VacancyBlock[] = grouping === 'property' || !several
     ? parts.map((p) => ({
       key: p.id, title: grouping === 'property' && several ? p.name : null, counted: counts(p.report) ? `Gezählt: ${windowText(p.report)}` : windowText(p.report),
-      units: unitRows(p), arrears: vacancyArrearsRows(p.report), arrearsText: lineOf(p.report), lostText: lostText(p.report.units), ...p.report.totals,
+      units: unitRows(p), arrears: vacancyArrearsRows(p.report), arrearsText: test && several && p.report.arrears.length === 0 && p.report.arrearsError === null ? null : lineOf(p.report), lostText: lostText(p.report.units), ...p.report.totals,
     })).filter((b) => !test || !several || b.units.length + b.arrears.length > 0)
     : [{
       key: 'alle', title: null, counted: null, arrearsText: totalLine(), lostText: lostText(allUnits), ...total,
@@ -105,7 +109,7 @@ export function vacancyView(given: readonly VacancyPart[], filter: ReportFilter,
   const elsewhere = names((r) => r.rentElsewhere === true)
   const windows = [...new Set(given.flatMap((p) => (p.report.window ? [windowText(p.report)] : [])))]
   return {
-    parts, several, grouping, year, blocks, total, narrowed: test !== null,
+    parts, several, grouping, year, blocks, total, arrearsTotal: totalLine(), narrowed: test !== null,
     perProperty: parts.map((p) => {
       const unknown = unknownOf(p.report)
       const cents = p.report.totals.arrearsCents
@@ -120,14 +124,14 @@ export function vacancyView(given: readonly VacancyPart[], filter: ReportFilter,
     ],
     hidden: {
       lostRentCents: all.lostRentCents - total.lostRentCents, arrearsCents: all.arrearsCents - total.arrearsCents,
-      units: given.reduce((s, p, i) => s + p.report.units.length - (parts[i]?.report.units.length ?? 0), 0), arrears: given.reduce((s, p, i) => s + p.report.arrears.length - (parts[i]?.report.arrears.length ?? 0), 0),
+      units: hiddenUnits.length, lostText: lostText(hiddenUnits), arrears: given.reduce((s, p, i) => s + p.report.arrears.length - (parts[i]?.report.arrears.length ?? 0), 0),
     },
     gaps: !several ? [] : [
-      ...(outside.length > 0 ? [`In ${outside.join(', ')} zählt im Jahr ${year} kein Tag (vor dem Eigentumsübergang oder nach dem Archivieren).`] : []),
+      ...(outside.length > 0 ? [`In ${outside.join(', ')} zählt im Jahr ${year} kein Tag (${NOT_COUNTED_REASON}).`] : []),
       ...(windows.length > 1 ? [`Gezählt ist nicht überall das ganze Jahr: ${windows.map((w) => `${w} (${names((r) => r.window !== null && windowText(r) === w).join(', ')})`).join(', ')}.`] : []),
       ...given.flatMap((p) => (p.report.arrearsError !== null ? [`Der Mietrückstand fehlt für ${p.name}, das Mietkonto ${year} lässt sich nicht rechnen: ${p.report.arrearsError}`] : [])),
       ...(elsewhere.length > 0 ? [elsewhereArrearsNote(elsewhere)] : []),
-      ...(unbased > 0 ? [`Ohne vereinbarte Miete nicht oder nur zum Teil geschätzt: ${unbased} ${unbased === 1 ? 'Einheit' : 'Einheiten'}.`] : []),
+      ...(unbased > 0 ? [`${unbasedText(unbased)}.`] : []),
       ...(parts.some((p) => p.report.units.some((u) => u.room)) ? ['Zimmer zählen als eigene Einheit.'] : []),
     ],
     empty: blocks.every((b) => b.units.length + b.arrears.length === 0),
@@ -135,20 +139,17 @@ export function vacancyView(given: readonly VacancyPart[], filter: ReportFilter,
 }
 
 // Der Satz über dem Rückstand aller Objekte
-export function arrearsTotalText(v: VacancyView): string {
-  const alle = v.blocks.find((b) => b.key === 'alle')
-  if (alle) return alle.arrearsText
-  const stand = v.parts[0]?.report.arrearsAsOf ?? ''
-  return `Mietrückstand laut Mietkonto ${v.year}, Stand ${dayText(stand)}: ${v.foot.at(-1) ?? ''}.`
-}
+export const arrearsTotalText = (v: Pick<VacancyView, 'arrearsTotal'>): string => v.arrearsTotal
 export function hiddenVacancyText({ hidden: h }: Pick<VacancyView, 'hidden'>): string | null {
   const parts = [
-    ...(h.units > 0 ? [`${h.units} ${h.units === 1 ? 'Einheit' : 'Einheiten'} (entgangene Kaltmiete ${fmtEuro(h.lostRentCents)})`] : []),
+    ...(h.units > 0 ? [`${h.units} ${h.units === 1 ? 'Einheit' : 'Einheiten'} (entgangene Kaltmiete ${h.lostText})`] : []),
     ...(h.arrears > 0 ? [`${h.arrears} ${h.arrears === 1 ? 'Mietrückstand' : 'Mietrückstände'} (${fmtEuro(h.arrearsCents)})`] : []),
   ]
   return parts.length > 0 ? `Nicht enthalten: ${parts.join(' und ')}.` : null
 }
-export const vacancyReportCsv = (v: VacancyView): string => vacanciesCsv(v.parts.map((p) => ({ report: v.several ? { ...p.report, propertyName: p.name } : p.report, flats: p.flats })))
+// Ein Objekt, von dem der Filter nichts übrig lässt, stünde sonst mit „Summe 0,00“ da
+export const vacancyReportCsv = (v: VacancyView): string => vacanciesCsv(v.parts.filter((p) => !v.narrowed || p.report.units.length + p.report.arrears.length > 0)
+  .map((p) => ({ report: v.several ? { ...p.report, propertyName: p.name } : p.report, flats: p.flats, filtered: v.narrowed })))
 
 // ---------- Blatt ----------
 
@@ -177,6 +178,6 @@ export function vacancyPrint(v: VacancyView, facts: PrintList['facts']): PrintLi
   return {
     title: `Leerstand und Mietausfall ${v.year ?? ''}`.trim(), facts, columns: UNIT_COLUMNS, rows: [],
     sections: sections.map((s, i) => (i === 0 && hidden !== null ? { ...s, note: [hidden, s.note].filter(Boolean).join(' ') } : s)),
-    notes: [...v.gaps, ...v.blocks.filter((b) => b.arrears.length === 0).map((b) => (b.title !== null ? `${b.title}: ${b.arrearsText}` : b.arrearsText)), VACANCY_NOTE],
+    notes: [...v.gaps, ...(v.several && v.grouping === 'property' ? [v.arrearsTotal] : []), ...v.blocks.flatMap((b) => (b.arrears.length > 0 || b.arrearsText === null ? [] : [b.arrearsText].map((t) => (b.title !== null ? `${b.title}: ${t}` : t)))), VACANCY_NOTE],
   }
 }

@@ -10,7 +10,7 @@ import { exportedText, reportFacts, reportFilename } from '../reportOutput'
 import type { ReportViewProps } from '../reportViews'
 import { useReportParts, useWhenFresh } from '../useReportParts'
 import {
-  cellText, emptyMonthsText, WASTE_DAY_DEFAULT, WASTE_MONTHS, WASTE_SEPARATE_NOTE, WASTE_SOURCE_NOTE, wasteDayOptions, wasteFacts, wasteIssues, wastePrint, wasteReportPath, type WastePart,
+  cellText, countedText, emptyMonthsText, sumTexts, WASTE_DAY_DEFAULT, WASTE_MONTHS, WASTE_SEPARATE_NOTE, WASTE_SOURCE_NOTE, wasteDayOptions, wasteFacts, wasteIssues, wasteMissing, wastePrint, wasteReportPath, type WastePart,
 } from '../wasteReportView'
 import type { WasteReport } from '../../../shared/wasteReport.ts'
 import { wasteReportsCsv } from '../../../shared/wasteReportCsv.ts'
@@ -48,7 +48,7 @@ function WasteReportTable({ report: r, place }: { report: WasteReport; place: st
             <tr className="waste-sum">
               <th scope="row">Summe Eingang</th>
               {/* Nur die Zahl: Die Monate ohne Bewohner nennt die Zeile darunter; „0 (niemand)“ ragte im Druck aus der Spalte. */}
-              {g.sums.map((s, i) => <td key={i} className="num">{s}</td>)}
+              {sumTexts(r, g.sums).map((s, i) => <td key={i} className="num">{s}</td>)}
               <td className="num">{g.personMonths}</td>
             </tr>
             {empty && <tr className="waste-note"><td colSpan={14}>{empty}</td></tr>}
@@ -58,7 +58,7 @@ function WasteReportTable({ report: r, place }: { report: WasteReport; place: st
       <tfoot>
         <tr className="waste-sum">
           <th scope="row">Summe gesamt</th>
-          {r.sums.map((s, i) => <td key={i} className="num">{s}</td>)}
+          {sumTexts(r, r.sums).map((s, i) => <td key={i} className="num">{s}</td>)}
           <td className="num">{r.personMonths}</td>
         </tr>
       </tfoot>
@@ -78,10 +78,10 @@ export default function WasteReportView({ onClose }: ReportViewProps) {
   const filled = parts.filter((p) => p.report.groups.length > 0)
   const csv = () => {
     saveBlob(new Blob([wasteReportsCsv(filled.map((p) => ({ property: p.name, report: p.report })), several)], { type: 'text/csv;charset=utf-8' }), reportFilename('muellmeldung', String(year), sel, failed))
-    toast(exportedText('Müllmeldung', sel, failed))
+    toast([exportedText('Müllmeldung', sel, failed), ...wasteMissing(parts, year, several)].join(' '))
   }
-  const print = () => wastePrint(filled, several, year, reportFacts(sel, failed, [{ label: 'Kalenderjahr', value: String(year) }, ...wasteFacts({ day, includeSelf })]))
-  const shown = useWhenFresh({ filled, several, failed, none: chosen.length === 0, empty: parts.filter((p) => p.report.groups.length === 0).map((p) => p.name) }, fresh)
+  const print = () => wastePrint(parts, several, year, reportFacts(sel, failed, [{ label: 'Kalenderjahr', value: String(year) }, ...wasteFacts({ day, includeSelf })]), chosen.length)
+  const shown = useWhenFresh({ filled, several, failed, none: chosen.length === 0, missing: wasteMissing(parts, year, several) }, fresh)
   const issues = shown.filled.flatMap((p) => wasteIssues(p.report).map((t) => (shown.several ? `${p.name}, ${t}` : t)))
   return (
     <ReportFrame title="Müllmeldung" subtitle="Personen je Einheit und Monat, mit Summe je Eingang und für das Objekt." onClose={onClose}>
@@ -107,10 +107,11 @@ export default function WasteReportView({ onClose }: ReportViewProps) {
           {shown.filled.map((p) => (
             <section key={p.id} aria-label={p.name}>
               {shown.several && <h3>{p.name}</h3>}
+              {countedText(p.report) !== null && <p className="m-0">{countedText(p.report)}</p>}
               <WasteReportTable report={p.report} place={shown.several ? p.name : null} />
             </section>
           ))}
-          {shown.empty.length > 0 && <p className="muted m-0">{shown.several ? `Ohne Wohnung und deshalb nicht dabei: ${shown.empty.join(', ')}.` : 'In diesem Objekt gibt es keine Wohnung.'}</p>}
+          {shown.missing.map((t) => <p key={t} className="muted m-0">{t}</p>)}
         </div>
       </LoadGate>
     </ReportFrame>

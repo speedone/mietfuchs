@@ -98,7 +98,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   Wahl im Bericht (Jahr, Objekte) ist Ansicht, kein Pflichtfeld (S25) und kein offenes Formular.
   **Gemeinsame Leiste** (#1144, Entwurf docs/superpowers/specs/2026-12-22-berichte-filter-design.md; bisher „Kosten je Wohnung“,
   „Ergebnis je Mieter“, „Leerstand“, „Belegung“ und „Müllmeldung“): Ein Eintrag in [reportSources.ts](../../client/src/reportSources.ts) schließt einen Bericht an (Zählweise, Zeitraum,
-  Filter, Gruppen); ohne Eintrag zeigt er keine Leiste. Der Bericht nimmt `useReportSelection(<Kennung>)`, lädt mit
+  Filter, Gruppen, `filterFrom` für „Filter“ schon unter zehn Zeilen); ohne Eintrag zeigt er keine Leiste. Der Bericht nimmt `useReportSelection(<Kennung>)`, lädt mit
   `useReportParts` je Objekt die vorhandene Route, engt in einem reinen Modul ein (Muster costsByUnitView.ts, occupancyView.ts,
   tenantResultsView.ts, vacancyReportView.ts)
   und zeichnet `ReportBar` und `ReportFailures`; Kopf des Blatts, Dateiname und Meldung kommen aus

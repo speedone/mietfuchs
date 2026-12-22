@@ -40,6 +40,8 @@ export type ResultsView = {
   hidden: { sums: OverviewSplitSums; withoutResult: number }
   // Was über mehrere Objekte sonst niemand sähe: verschiedene Zeiträume, Objekte ohne Abrechnung oder ohne Ergebnis
   gaps: string[]
+  // Objekte ohne eine Zeile in der Datei (die nur Abrechnungen und Lesefehler nennt)
+  notInFile: string[]
   empty: boolean
 }
 
@@ -60,17 +62,19 @@ const namesText = (names: readonly string[]): string => {
   return unique.length <= NAMES_UP_TO ? unique.join(', ') : `${unique.slice(0, NAMES_UP_TO).join(', ')} und ${unique.length - NAMES_UP_TO} weitere`
 }
 
-function gapsOf(all: readonly { name: string; part: OverviewPart }[], year: number): string[] {
-  const names = (test: (p: OverviewPart) => boolean): string[] => all.filter((x) => test(x.part)).map((x) => x.name)
+type Named = { name: string; part: OverviewPart }
+// Was über ein Objekt gilt, aus allen; was über einzelne Zeilen, nur aus den gezeigten (die übrigen nennt „Nicht enthalten“)
+function gapsOf(all: readonly Named[], shown: readonly Named[], year: number): string[] {
+  const names = (test: (p: OverviewPart) => boolean, list = all): string[] => list.filter((x) => test(x.part)).map((x) => x.name)
   const line = (text: string, list: readonly string[]): string[] => (list.length > 0 ? [`${text}: ${namesText(list)}.`] : [])
-  const periods = [...new Set(all.flatMap((x) => (x.part.period ? [x.part.period.label] : [])))]
-  const open = all.map((x) => ({ name: x.name, n: x.part.rows.filter((r) => r.settled && !hasResult(r)).length })).filter((x) => x.n > 0)
+  const periods = [...new Set(all.flatMap((x) => (x.part.period && x.part.rows.length > 0 ? [x.part.period.label] : [])))]
+  const open = shown.map((x) => ({ name: x.name, n: x.part.rows.filter((r) => r.settled && !hasResult(r)).length })).filter((x) => x.n > 0)
   return [
-    ...(periods.length > 1 ? [`Die Abrechnungszeiträume sind verschieden: ${periods.map((l) => `${l} (${namesText(names((p) => p.period?.label === l))})`).join(', ')}.`] : []),
+    ...(periods.length > 1 ? [`Die Abrechnungszeiträume sind verschieden: ${periods.map((l) => `${l} (${namesText(names((p) => p.rows.length > 0 && p.period?.label === l))})`).join(', ')}.`] : []),
     ...line(`Im Jahr ${year} beginnt kein Abrechnungszeitraum, deshalb keine Abrechnung`, names((p) => p.period === null)),
     ...line('Keine Mietverhältnisse, deshalb keine Abrechnung', names((p) => p.period !== null && p.rows.length === 0 && p.problems.length === 0)),
     ...(open.length > 0 ? [`Noch ohne Ergebnis und in keiner Summe: ${countText(open.reduce((s, x) => s + x.n, 0))} (${namesText(open.map((x) => x.name))}).`] : []),
-    ...line('Vorläufig, weil die Heizkostenabrechnung noch Fehler hat', names((p) => p.rows.some((r) => r.settled && r.caveat === 'errors'))),
+    ...line('Vorläufig, weil die Heizkostenabrechnung noch Fehler hat', names((p) => p.rows.some((r) => r.settled && r.caveat === 'errors'), shown)),
     ...line('Nicht vollständig lesbar, in den Summen fehlt etwas', names((p) => p.problems.length > 0)),
   ]
 }
@@ -145,7 +149,8 @@ export function resultsView(given: readonly ResultsPart[], filter: ReportFilter,
     parts: shown.map((x) => (several && x.part.propertyName !== x.name ? { ...x.part, propertyName: x.name } : x.part)),
     several, grouping, year, blocks, perProperty, summaries, total,
     hidden: { sums: sumsOf(dropped), withoutResult: dropped.filter((r) => !hasResult(r)).length },
-    gaps: [...(several ? gapsOf(all, year) : []), ...(perPart ? [] : all.flatMap((x) => remarksOf(x.part).map((t) => (several ? `${x.name}: ${t}` : t))))],
+    gaps: [...(several ? gapsOf(all, shown, year) : []), ...(perPart ? [] : all.flatMap((x) => remarksOf(x.part).map((t) => (several ? `${x.name}: ${t}` : t))))],
+    notInFile: given.filter((p) => p.parts.every((x) => x.rows.length === 0 && x.problems.length === 0)).map((p) => p.name),
     empty: shown.every((x) => x.part.rows.length === 0),
   }
 }
@@ -161,6 +166,11 @@ export function hiddenResultsText({ hidden }: Pick<ResultsView, 'hidden'>): stri
 }
 export const blockFootLabel = (v: Pick<ResultsView, 'several' | 'grouping'>, b: Pick<ResultsBlock, 'title' | 'sums'>): string =>
   `Summe${b.title !== null && (v.several || v.grouping === 'status') ? ` ${b.title}` : ''} (${countText(b.sums.total.count)})`
+
+// Kosten, Vorauszahlungen und Ergebnis unter einer Tabelle; ohne eine Abrechnung mit Ergebnis gibt es nichts zu summieren
+export function blockFoot({ sums: { total: s } }: Pick<ResultsBlock, 'sums'>): [string, string, string] {
+  return s.count === 0 ? [NO_VALUE, NO_VALUE, NO_VALUE] : [fmtEuro(s.costsCents), fmtEuro(s.prepaymentCents), resultText(s.balanceCents)]
+}
 
 // ---------- Datei und Blatt ----------
 
@@ -186,7 +196,7 @@ export function resultsPrint(v: ResultsView, facts: PrintList['facts']): PrintLi
     ...v.summaries.map((s): PrintSection => ({ title: s.title, columns: [{ label: s.first }, ...RESULT_SUM_COLUMNS.map((label) => ({ label, num: true as const }))], groups: [{ head: null, rows: s.rows.map((r) => r.cells), foot: s.foot }] })),
     ...v.blocks.filter((b) => b.rows.length > 0).map((b): PrintSection => ({
       title: [b.title, b.about].filter((t) => t !== null).join(' · ') || null, note: b.remarks.join(' ') || null,
-      groups: [{ head: null, rows: b.rows.map(printRow), foot: [blockFootLabel(v, b), '', fmtEuro(b.sums.total.costsCents), fmtEuro(b.sums.total.prepaymentCents), resultText(b.sums.total.balanceCents), ''] }],
+      groups: [{ head: null, rows: b.rows.map(printRow), foot: [blockFootLabel(v, b), '', ...blockFoot(b), ''] }],
     })),
   ]
   return {

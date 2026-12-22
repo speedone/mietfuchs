@@ -123,8 +123,7 @@ function Block({ view, b, name }: { view: VacancyView; b: VacancyBlock; name: st
       {b.title !== null && <h3 className="m-0">{b.title}</h3>}
       {b.counted !== null && <p className="muted m-0">{b.counted}</p>}
       {b.units.length > 0 && <UnitsTable block={b} name={name} year={view.year ?? 0} />}
-      <Heading>Mietrückstand laut Mietkonto</Heading>
-      <p className="m-0">{b.arrearsText}</p>
+      {b.arrearsText !== null && <><Heading>Mietrückstand laut Mietkonto</Heading><p className="m-0">{b.arrearsText}</p></>}
       <ArrearsTable block={b} name={view.several ? name : null} />
     </section>
   )

@@ -63,7 +63,7 @@ export default function TenantResultsReport({ onClose, settings = null }: Report
   const csv = () => {
     const name = reportFilename('ergebnis-je-mieter', !several && periods.length === 1 && periods[0] ? periods[0] : String(year), sel, failed)
     saveBlob(new Blob([resultsCsv(view, new Map(loaded.flatMap((p) => p.data.numbers)))], { type: 'text/csv;charset=utf-8' }), name)
-    toast(exportedText('Ergebnis je Mieter', sel, failed))
+    toast(`${exportedText('Ergebnis je Mieter', sel, failed)}${view.notInFile.length > 0 ? ` Ohne Abrechnung und deshalb nicht in der Datei: ${view.notInFile.join(', ')}.` : ''}`)
   }
   const landlords = settings ? [...new Set(chosen.map((p) => effectiveLandlord(p, settings).landlordName.trim()).filter((n) => n !== ''))] : []
   const print = () => {

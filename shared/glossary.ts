@@ -2371,6 +2371,7 @@ export const GLOSSARY = {
     more: [
       'Vor dem Melden prüfen: Überschneiden sich zwei Mietverhältnisse einer Wohnung (Auszug am 30.09., Nachmieter ab 01.09.), zählen beide, und die Zelle trägt „überschneidend“. Fehlt an einem Mietverhältnis die Personenzahl, steht „Personenzahl fehlt“ statt einer 0. Ein Mietverhältnis ohne Einzugsdatum zählt in jedem Monat. Alle drei nennt der Bericht über der Tabelle und die CSV-Datei im Vermerk.',
       'Je Eingang vermerkt die Liste die Monate ohne Bewohner. Eine Einheit, die das ganze Jahr als Gewerbe vermietet ist, hat keine Bewohner und steht nicht in der Liste; der Eingang kann dann „keine Bewohner“ tragen, obwohl dort vermietet ist. Ein Zimmer einer Wohnung steht mit seinem Namen und dem der Wohnung unter deren Eingang.',
+      'Monate vor dem Eigentumsübergang und nach dem Archivieren zählen nicht und stehen mit einem Strich da.',
     ],
     norm: 'Abfallgebührensatzung Ihrer Gemeinde (nach dem Kommunalabgabengesetz und dem Abfallgesetz Ihres Landes)',
     needed: 'Wenn Ihre Gemeinde oder der Entsorger die Abfallgebühr nach Personen berechnet und vom Eigentümer eine Meldung verlangt. Stichtag, Form und Frist stehen in der Satzung; wählen Sie den Zähltag danach. Ob eine freie Wohnung mit einer Mindestzahl zählt, regelt ebenfalls die Satzung, Mietfuchs rechnet sie nicht ein. Die Liste öffnen Sie auf der Seite „Berichte“ unter „Wie ist belegt?“ (oder im Reiter „Wohnungen“ der Stammdaten mit „Müllmeldung ansehen“); sie lässt sich drucken und als CSV-Datei speichern.',

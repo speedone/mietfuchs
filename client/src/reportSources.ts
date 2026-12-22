@@ -16,6 +16,8 @@ export type ReportScope = {
   dims: readonly DimensionId[]
   // Außer „Keine Gruppen“
   groupings: readonly Exclude<GroupingId, 'none'>[]
+  // „Filter“ auch bei einem Haus mit wenigen Zeilen, sobald es von diesem Merkmal zwei Werte gibt
+  filterFrom?: Exclude<DimensionId, 'area'>
   // Wie gezählt wird, unter der Leiste; ohne Angabe der Satz zur Zählweise
   countsText?: string
   // Das Jahr ohne eigene Wahl, wo es nicht das der Seitenleiste ist: `lastYear` das Vorjahr (gemeldet wird rückwirkend),
@@ -29,7 +31,7 @@ export type ReportScope = {
 
 export const REPORT_SOURCES: Partial<Record<ReportViewId, ReportScope>> = {
   costsByUnit: { counts: 'calendar', time: 'year', dims: ['usage', 'area', 'cost', 'alloc'], groupings: ['property', 'category'] },
-  tenantResults: { counts: 'period', time: 'year', dims: ['result', 'stage', 'usage', 'area'], groupings: ['property', 'status'] },
+  tenantResults: { counts: 'period', time: 'year', dims: ['result', 'stage', 'usage', 'area'], groupings: ['property', 'status'], filterFrom: 'result' },
   vacancy: {
     counts: 'calendar', time: 'year', dims: ['usage', 'area'], groupings: ['property'], start: 'past', span: { back: 20, ahead: 0 },
     countsText: 'Zählt die Tage im Kalenderjahr, im laufenden bis heute.', missing: { free: 'zählt freie Tage im ganzen Jahr' },

@@ -563,7 +563,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    ([#1144](https://github.com/speedone/mietfuchs/issues/1144)): Bei mehreren Objekten wählst du eines, mehrere oder alle,
    dazu das Jahr, je nach Bericht Filter (Nutzungsart, Wohnfläche, Kostenart, Betriebskosten oder Erhaltung, nur freie,
    Guthaben oder Nachzahlung, Stand der Abrechnung) und „Gruppieren nach“.
-   „Drucken“ und „Als CSV“ nehmen genau das mit. Mit einem Haus unter zehn Einheiten bleiben Jahr, Drucken und CSV. Was
+   „Drucken“ und „Als CSV“ nehmen genau das mit. Mit einem Haus unter zehn Einheiten bleiben Jahr, Drucken und CSV,
+   in „Ergebnis je Mieter“ dazu „Filter“, sobald es Guthaben und Nachzahlungen gibt. Was
    du wählst, gilt für alle diese Berichte, bis du die App schließt oder es abwählst, und ändert die Seitenleiste nicht; was
    ein Bericht nicht kennt, steht grau da und wirkt dort nicht. Filterst du die Kosten nach Einheiten, fehlt das ganze
    Haus, und der Bericht nennt den Betrag („Nicht enthalten: …“). Die Müllmeldung kennt keinen Filter und

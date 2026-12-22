@@ -2,7 +2,8 @@
 // Textfelder gegen Formeln entschärft. Je Einheit eine Zeile mit den Personen als Zahl und dem Vermerk, darunter je Eingang
 // seine Summe, am Ende die Summe gesamt. In shared/, weil seit #1144 auch die Seite „Berichte“ sie schreibt.
 import { csvField, textField } from './csv.ts'
-import type { WasteCell, WasteReport, WasteRow } from './wasteReport.ts'
+import { NOT_COUNTED_REASON } from './countWindow.ts'
+import { countedMonths, type WasteCell, type WasteReport, type WasteRow } from './wasteReport.ts'
 
 const pad = (n: number): string => String(n).padStart(2, '0')
 
@@ -27,6 +28,7 @@ const NOTE_LABELS: Record<Exclude<WasteCell['status'], 'occupied'>, string> = {
   self: 'selbst genutzt',
   selfExcluded: 'selbst genutzt, nicht gezählt',
   notDwelling: 'keine Wohnung',
+  outside: `nicht gezählt (${NOT_COUNTED_REASON})`,
 }
 
 export function rowNote(year: number, row: Pick<WasteRow, 'cells' | 'missingStart'>): string {
@@ -43,13 +45,17 @@ export function rowNote(year: number, row: Pick<WasteRow, 'cells' | 'missingStar
 const headOf = (r: WasteReport): string[] => ['Eingang', 'Einheit', ...r.days.map((d) => `${d.slice(5, 7)}.${r.year}`), 'Personenmonate', 'Vermerk']
 function linesOf(r: WasteReport): string[] {
   const lines: string[] = []
+  // Ein nicht gezählter Monat bleibt leer, eine 0 läse sich als „niemand“
+  const counted = countedMonths(r)
+  const cells = (n: readonly number[]): string[] => n.map((x, i) => (counted[i] ? String(x) : ''))
+  const outside = monthSpans(r.year, counted.map((c) => !c))
   for (const g of r.groups) {
     const where = textField(g.address)
-    for (const row of g.rows) lines.push([where, textField(row.unitName), ...row.cells.map((c) => String(c.persons)), String(row.personMonths), csvField(rowNote(r.year, row))].join(';'))
+    for (const row of g.rows) lines.push([where, textField(row.unitName), ...cells(row.cells.map((c) => c.persons)), String(row.personMonths), csvField(rowNote(r.year, row))].join(';'))
     const empty = monthSpans(r.year, g.empty)
-    lines.push([where, 'Summe Eingang', ...g.sums.map(String), String(g.personMonths), empty === '' ? '' : csvField(`keine Bewohner: ${empty}`)].join(';'))
+    lines.push([where, 'Summe Eingang', ...cells(g.sums), String(g.personMonths), empty === '' ? '' : csvField(`keine Bewohner: ${empty}`)].join(';'))
   }
-  lines.push(['Alle Eingänge', 'Summe gesamt', ...r.sums.map(String), String(r.personMonths), ''].join(';'))
+  lines.push(['Alle Eingänge', 'Summe gesamt', ...cells(r.sums), r.counted === null ? '' : String(r.personMonths), outside === '' ? '' : csvField(`${NOTE_LABELS.outside}: ${outside}`)].join(';'))
   return lines
 }
 

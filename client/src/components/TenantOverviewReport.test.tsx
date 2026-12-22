@@ -86,8 +86,11 @@ test('dieses Objekt: Ergebnis in Worten, bisherige und neue Vorauszahlung, Summe
   expect(text).toContain('Heizkosten: Saldo (Guthaben abzüglich Nachzahlungen)Guthaben 45,00 €')
   expect(text).toContain('Zusammen: Saldo (Guthaben abzüglich Nachzahlungen)Guthaben 5,00 €')
   expect(asked).toEqual([`/api/settlement-overview?scope=property&period=${YEAR}&property=p1`])
-  // Ein Haus mit wenigen Mietern: nur Jahr, Drucken und CSV
-  expect(within(report).queryByRole('button', { name: /^Filter/ })).toBeNull()
+  // Ein Haus mit wenigen Mietern: Jahr, Drucken und CSV, dazu „Filter“, weil es Guthaben und Nachzahlungen gibt (#947); keine Gruppen
+  fireEvent.click(within(report).getByRole('button', { name: /^Filter/ }))
+  fireEvent.click(within(report).getByRole('button', { name: /^Nachzahlung/ }))
+  expect(within(report).getAllByText(/^Nicht enthalten/)).toHaveLength(1)
+  expect(within(report).queryByRole('combobox', { name: 'Gruppieren nach' })).toBeNull()
   expect(within(report).queryByRole('combobox', { name: 'Objekte' })).toBeNull()
   expect(within(report).getByText(/Zählt nach Abrechnungszeitraum/)).toBeTruthy()
 })
@@ -175,4 +178,19 @@ test('„← Alle Berichte“ schließt den Bericht', async () => {
   await open()
   fireEvent.click(screen.getByRole('button', { name: '← Alle Berichte' }))
   expect(close).toHaveBeenCalled()
+})
+
+test('S1: nur Guthaben in einem kleinen Haus: kein „Filter“', async () => {
+  parts = [part('Haus Eins', [settledRow({ balanceCents: 100 })], { propertyId: 'p1' })]
+  const report = await open()
+  await within(report).findByRole('table')
+  expect(within(report).queryByRole('button', { name: /^Filter/ })).toBeNull()
+})
+
+test('S2: die Meldung zur Datei nennt Objekte ohne Abrechnung', async () => {
+  two()
+  const report = await open({ properties: { kind: 'all' } })
+  await within(report).findByRole('table', { name: 'Summe je Objekt' })
+  fireEvent.click(within(report).getByRole('button', { name: 'Als CSV exportieren' }))
+  expect(await screen.findByText(/Ohne Abrechnung und deshalb nicht in der Datei: Ohne Namen\./)).toBeTruthy()
 })

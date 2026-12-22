@@ -4,7 +4,7 @@ import { addSplit, hasResult, overviewOf, overviewPart, sumsOf } from '../../sha
 import type { OverviewRow, OverviewSplitSums, OverviewState } from '../../shared/tenantOverview.ts'
 import type { UnitKind } from '../../shared/types.ts'
 import { EMPTY_REPORT_FILTER, type GroupingId, type ReportFilter } from './reportFilter'
-import { hiddenResultsText, resultsCsv, resultsPrint, resultsView, type ResultsPart } from './tenantResultsView'
+import { blockFoot, hiddenResultsText, resultsCsv, resultsPrint, resultsView, type ResultsPart } from './tenantResultsView'
 import { announced, settledRow } from './testing/tenantOverview'
 
 const plain = (t: string | null | undefined) => (t ?? '').replace(/\u00a0/g, ' ')
@@ -78,7 +78,7 @@ describe('was fehlt, steht da', () => {
   test('verschiedene Zeiträume, Objekte ohne Zeitraum, ohne Ergebnis oder nicht lesbar werden genannt und nie als 0 gezeigt', () => {
     const v = resultsView([A, B, MAI, BAD], EMPTY_REPORT_FILTER, 'property', 2025)
     expect(v.gaps).toEqual([
-      'Die Abrechnungszeiträume sind verschieden: 2025 (Haus A, Ohne Namen), 2025/2026 (Haus B).',
+      'Die Abrechnungszeiträume sind verschieden: 2025 (Haus A), 2025/2026 (Haus B).',
       'Im Jahr 2025 beginnt kein Abrechnungszeitraum, deshalb keine Abrechnung: Haus Mai.',
       'Noch ohne Ergebnis und in keiner Summe: 1 Abrechnung (Haus B).',
       'Nicht vollständig lesbar, in den Summen fehlt etwas: Ohne Namen.',
@@ -133,4 +133,24 @@ test('Blatt: Titel, Summen zuerst, Zeilen mit Zeitraum und Stand, Vorauszahlung 
   expect(rows?.title).toBe('Haus A · Zeitraum 01.01.2025 – 31.12.2025 · abgeschlossen am 01.03.2026, versendet am 05.03.2026')
   expect(rows?.groups[0]?.rows[0]?.map(plain)).toEqual(['Erika\nEG', '01.01.2025 – 31.12.2025', '600,00 €', '480,00 €', 'Nachzahlung 120,00 €', 'bisher 40,00 €\nneu 65,00 € ab Mai 2026\nErhöhung um 25,00 €'])
   expect(plain(rows?.groups[0]?.foot?.[0])).toBe('Summe (2 Abrechnungen)')
+})
+
+// ---------- Befunde der Durchsicht zu Teil 2 ----------
+
+test('M2: Zeilen ohne Ergebnis haben in der Summenzeile Striche, nicht „0,00 €“ und „ausgeglichen“', () => {
+  const v = resultsView([B], EMPTY_REPORT_FILTER, 'none', 2025)
+  const [, rows] = resultsPrint(v, []).sections ?? []
+  expect(rows?.groups[0]?.foot).toEqual(['Summe (0 Abrechnungen)', '', '-', '-', '-', ''])
+  expect(blockFoot({ sums: v.total })).toEqual(['-', '-', '-'])
+})
+test('K1: was der Filter weglässt, steht einmal da; was er übrig lässt, ohne Ergebnis, weiter als Lücke', () => {
+  expect(resultsView([A, B], filter({ filters: ['result:credit'] }), 'property', 2025).gaps.join(' ')).not.toContain('Noch ohne Ergebnis')
+  expect(resultsView([A, B], filter({ filters: ['stage:draft'] }), 'property', 2025).gaps.join(' ')).toContain('Noch ohne Ergebnis und in keiner Summe: 1 Abrechnung (Haus B)')
+})
+test('K2: verschiedene Zeiträume zählen nur bei Objekten mit Mietverhältnissen', () => {
+  const empty = one('e', 'Leer', [])
+  expect(resultsView([B, empty], EMPTY_REPORT_FILTER, 'property', 2025).gaps.join(' ')).not.toContain('Abrechnungszeiträume sind verschieden')
+})
+test('S2: Objekte, die in der Datei nicht stehen, mit Namen', () => {
+  expect(resultsView([A, B, MAI, BAD, one('e', 'Leer', [])], EMPTY_REPORT_FILTER, 'property', 2025).notInFile).toEqual(['Haus Mai', 'Leer'])
 })

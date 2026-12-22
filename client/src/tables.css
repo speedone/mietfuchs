@@ -48,6 +48,10 @@ tbody tr.group-head > th { font-size: inherit; font-weight: var(--weight-strong)
   table.stacked > thead .th-sort { visibility: hidden; }
   /* Neben Blöcken schrumpfte die Beschriftung auf ihr längstes Wort (#1144) */
   table.stacked > caption { display: block; }
+  /* Eine Zeile aus lauter Strichen (Objekt ohne Abrechnung): Name und ein Strich statt sechs beschrifteter Striche */
+  table.stacked > tbody > tr.no-values > td:nth-child(n + 3) { display: none; }
+  table.stacked > tbody > tr.no-values > td:nth-child(2) { grid-column: 2; grid-row: 1; text-align: right; }
+  table.stacked > tbody > tr.no-values > td:nth-child(2)::before { content: none; }
   .table-sort-narrow { display: flex; }
   .filter-panel, .filter-group, .filter-options { width: 100%; }
   /* Je zwei nebeneinander, statt jedes Feld in voller Breite (fields.css): Umfang und Suche, Filter und Gruppen */

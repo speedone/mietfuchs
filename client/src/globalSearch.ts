@@ -58,7 +58,7 @@ const SETTING_WORDS: Record<keyof typeof PAGE_VIEWS.einstellungen, string> = {
 const plain = (segments: readonly Segment[]): string => segments.map((s) => s.text).join('')
 
 // Seiten, Reiter, Einstellungen und die Treffer der Hilfe zur Anfrage, die besten zuerst.
-export function localSearch(query: string, { hasHeatingPlant }: { hasHeatingPlant: boolean }): LocalHit[] {
+export function localSearch(query: string, { hasHeatingPlant, multiProperty = true }: { hasHeatingPlant: boolean; multiProperty?: boolean }): LocalHit[] {
   const words = searchWords(query)
   if (query.trim().length < SEARCH_MIN_LENGTH || words.length === 0) return []
   const out: LocalHit[] = []
@@ -72,6 +72,7 @@ export function localSearch(query: string, { hasHeatingPlant }: { hasHeatingPlan
     const views = (PAGE_VIEWS as Partial<Record<Tab, Readonly<Record<string, string>>>>)[item.id]
     for (const [view, label] of Object.entries(views ?? {})) {
       const target = `${item.id}:${view}` as NavTarget
+      if (target === 'berichte:tenantResultsAll' && !multiProperty) continue
       if (item.id === 'einstellungen') add('setting', target, `Einstellungen › ${label}`, SETTING_WORDS[view as keyof typeof SETTING_WORDS] ?? '')
       else add('page', target, `${item.label} › ${label}`, '')
     }

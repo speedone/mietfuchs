@@ -1,6 +1,6 @@
 // Müllmeldung (#964): Adresse, Zähltag und Texte der Zellen.
 import { expect, test } from 'vitest'
-import { cellText, emptyMonthsText, wasteDayOptions, wasteFacts, wasteIssues, wastePrint, wasteReportPath } from './wasteReportView'
+import { cellText, emptyMonthsText, wasteDayOptions, wasteFacts, wasteIssues, wasteMissing, wastePrint, wasteReportPath } from './wasteReportView'
 import type { WasteReport } from '../../shared/wasteReport.ts'
 
 test('Zähltag: 1 bis 31, der Erste als Vorgabe benannt', () => {
@@ -70,4 +70,23 @@ test('Durchsicht S1, S2, K4: Hinweise im Fenster nennen Einheit und Monate', () 
     'OG: Ein Mietverhältnis hat kein Einzugsdatum; es zählt in jedem Monat bis zum Auszug.',
   ])
   expect(wasteIssues({ ...r, groups: [] })).toEqual([])
+})
+
+// Durchsicht #1144 M1 und S5
+test('Blatt über mehrere Objekte: je Objekt eine neue Seite mit seinem Namen im Tabellenkopf; was fehlt, steht mit Grund da', () => {
+  const months = <T,>(v: T): T[] => Array.from({ length: 12 }, () => v)
+  const base = { propertyId: 'p', propertyName: 'x', year: 2025, countDay: 1, includeSelf: true, days: Array.from({ length: 12 }, (_, i) => `2025-${String(i + 1).padStart(2, '0')}-01`) }
+  const cells = [...Array.from({ length: 6 }, () => ({ persons: 2, status: 'occupied' as const })), ...Array.from({ length: 6 }, () => ({ persons: 0, status: 'outside' as const }))]
+  const half = { ...base, counted: { from: '2025-01-01', to: '2025-06-30' }, sums: cells.map((c) => c.persons), personMonths: 12, groups: [{ address: 'Weg 1', rows: [{ unitId: 'u', unitName: 'EG', cells, personMonths: 12 }], sums: cells.map((c) => c.persons), empty: months(false), personMonths: 12 }] } satisfies WasteReport
+  const none = { ...base, groups: [], sums: months(0), personMonths: 0 }
+  const parts = [{ id: 'a', name: 'Haus A', report: half }, { id: 'b', name: 'Haus B', report: { ...half, counted: undefined } }, { id: 'c', name: 'Verkauft', report: { ...none, counted: null } }, { id: 'd', name: 'Garagen', report: none }]
+  expect(wasteMissing(parts, 2025, true)).toEqual(['Im Jahr 2025 nicht gezählt (vor dem Eigentumsübergang oder nach dem Archivieren): Verkauft.', 'Ohne Wohnung und deshalb nicht dabei: Garagen.'])
+  expect(wasteMissing(parts.slice(2, 3), 2025, false)).toEqual(['Im Jahr 2025 zählt in diesem Objekt kein Monat (vor dem Eigentumsübergang oder nach dem Archivieren).'])
+  const sheet = wastePrint(parts, true, 2025, [{ label: 'Objekte', value: 'alle 4' }, { label: 'Kalenderjahr', value: '2025' }])
+  expect(sheet.facts).toEqual([{ label: 'Objekte', value: '2 von 4' }, { label: 'Kalenderjahr', value: '2025' }])
+  expect(sheet.sections?.map((x) => [x.title, x.ownPage])).toEqual([['Haus A', true], ['Haus B', true]])
+  expect(sheet.notes).toEqual(expect.arrayContaining(['Ohne Wohnung und deshalb nicht dabei: Garagen.']))
+  expect(sheet.sections?.[0]?.groups[0]?.rows[0]?.slice(6, 9)).toEqual(['2', '-', '-'])
+  expect(sheet.sections?.[0]?.groups[0]?.foot?.slice(6, 9)).toEqual(['2', '-', '-'])
+  expect(sheet.sections?.[0]?.note).toBe('Gezählt ist nur vom 01.01.2025 bis 30.06.2025 (Eigentumsübergang oder Archivierung).')
 })

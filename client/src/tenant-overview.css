@@ -170,6 +170,8 @@
   .list-print.dense :is(th, td) { padding: 0.8mm 1mm; }
   .list-print h3 { font-size: 11pt; margin: var(--space-3) 0 var(--space-1); color: var(--text); break-after: avoid; }
   .list-print tbody tr.group-head > th { padding: 1mm 1.5mm; font-size: inherit; background: var(--hover); border: 1px solid var(--text); }
+  .list-print .own-page { break-before: page; page-break-before: always; }
+  .list-print tr.list-title > th { border: none; padding: 0 0 1mm; font-size: 11pt; font-weight: var(--weight-strong); }
   .list-print tr.group-head { break-after: avoid; page-break-after: avoid; }
   /* Berichte (#1144): Summenzeile unter einer Gruppe, bleibt bei der letzten Zeile davor; Sätze am Ende */
   .list-print tr.list-foot > td { font-weight: var(--weight-strong); }

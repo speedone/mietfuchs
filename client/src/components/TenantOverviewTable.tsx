@@ -4,8 +4,8 @@
 import { fmtEuro } from '../api'
 import type { OverviewSums } from '../../../shared/tenantOverview.ts'
 import { resultText } from '../settlementOverview'
-import type { RowView } from '../tenantOverviewView'
-import { blockFootLabel, prepaymentLines, RESULT_SUM_COLUMNS, type ResultsBlock, type ResultsSummary, type ResultsView } from '../tenantResultsView'
+import { NO_VALUE, type RowView } from '../tenantOverviewView'
+import { blockFoot, blockFootLabel, prepaymentLines, RESULT_SUM_COLUMNS, type ResultsBlock, type ResultsSummary, type ResultsView } from '../tenantResultsView'
 import Table from './Table'
 
 const COLUMNS = 6
@@ -36,7 +36,7 @@ function Row({ r }: { r: RowView }) {
 
 function Block({ view, b }: { view: ResultsView; b: ResultsBlock }) {
   const name = b.title ?? 'alle Objekte'
-  const s = b.sums.total
+  const [costs, prepayments, result] = blockFoot(b)
   return (
     <section className="overview-part" aria-label={name}>
       {b.title !== null && <h3>{b.title}</h3>}
@@ -55,9 +55,9 @@ function Block({ view, b }: { view: ResultsView; b: ResultsBlock }) {
             <tr className="subtotal">
               <td>{blockFootLabel(view, b)}</td>
               <td data-label="" />
-              <td className="num" data-label="Kosten">{fmtEuro(s.costsCents)}</td>
-              <td className="num" data-label="Vorauszahlungen">{fmtEuro(s.prepaymentCents)}</td>
-              <td className="num wraps" data-label="Ergebnis"><strong>{resultText(s.balanceCents)}</strong></td>
+              <td className="num" data-label="Kosten">{costs}</td>
+              <td className="num" data-label="Vorauszahlungen">{prepayments}</td>
+              <td className="num wraps" data-label="Ergebnis"><strong>{result}</strong></td>
               <td data-label="" />
             </tr>
           </tbody>
@@ -69,7 +69,8 @@ function Block({ view, b }: { view: ResultsView; b: ResultsBlock }) {
 
 function Summary({ s }: { s: ResultsSummary }) {
   const line = (cells: readonly string[], key: string, strong: boolean) => (
-    <tr key={key}>{cells.map((c, i) => <td key={i} className={i > 0 ? 'num wraps' : undefined} data-label={i === 0 ? s.first : RESULT_SUM_COLUMNS[i - 1]}>{strong ? <strong>{c}</strong> : c}</td>)}</tr>
+    // Ohne eine Abrechnung mit Ergebnis steht die Zeile am Handy in einer (`no-values`, tables.css)
+    <tr key={key} className={cells.slice(1).every((c) => c === NO_VALUE) ? 'no-values' : undefined}>{cells.map((c, i) => <td key={i} className={i > 0 ? 'num wraps' : undefined} data-label={i === 0 ? s.first : RESULT_SUM_COLUMNS[i - 1]}>{strong ? <strong>{c}</strong> : c}</td>)}</tr>
   )
   return (
     <Table aria-label={s.title} className="stacked">

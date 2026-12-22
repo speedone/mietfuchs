@@ -14,10 +14,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Nutzungsart, Wohnfläche, Kostenart, Betriebskosten oder Erhaltung, „Nur freie Einheiten“, Guthaben oder Nachzahlung und
   Stand der Abrechnung und gruppieren nach Objekt, Kostenart oder Stand. Was ein Filter weglässt, steht mit Anzahl oder
   Betrag da. Alle fünf lassen sich drucken und als CSV speichern; Blatt und Datei enthalten genau die Auswahl. Lässt sich
-  ein Objekt nicht laden, sagt das jede Summe. „Filter“ und „Gruppieren nach“ gibt es bei einem Haus ab zehn Einheiten;
-  darunter entfallen in der Belegung auch die bisherigen Felder „Art“ und „Nur freie“, dort steht alles auf einen Blick.
+  ein Objekt nicht laden, sagt das jede Summe. „Filter“ und „Gruppieren nach“ gibt es bei einem Haus ab zehn Einheiten,
+  in „Ergebnis je Mieter“ den „Filter“ schon, sobald es Guthaben und Nachzahlungen gibt; darunter entfallen in der
+  Belegung auch die bisherigen Felder „Art“ und „Nur freie“, dort steht alles auf einen Blick.
   „Ergebnis aller Objekte“ ist jetzt „Ergebnis je Mieter“ mit der Auswahl „Alle Objekte“. Die CSV-Dateien eines Objekts
-  sind unverändert; „Kosten je Wohnung“ und „Müllmeldung“ haben über mehrere Objekte am Ende eine Spalte `Objekt`, „Kosten je Wohnung“ nach
+  behalten ihre Spalten. Beim Leerstand nennt der Hinweis der Zeile `Summe` jetzt auch Einheiten ohne vereinbarte Miete und
+  ein Jahr, in dem kein Tag zählt. Die Müllmeldung zählt Monate vor dem Eigentumsübergang und nach dem Archivieren nicht
+  mehr (bisher standen sie als „frei“ oder mit den Bewohnern da): In der CSV sind sie leer, und `Vermerk` nennt den Grund.
+  „Kosten je Wohnung“ und „Müllmeldung“ haben über mehrere Objekte am Ende eine Spalte `Objekt`, „Kosten je Wohnung“ nach
   Kostenart gruppiert eine Spalte `Kostenart`. Gibt es mehr als ein Objekt, nennt auch der Name der Datei „Kosten je
   Wohnung“ das Objekt ([#1144](https://github.com/speedone/mietfuchs/issues/1144)).
 - Mieten in einem anderen Programm: Ziehen Sie die Mieten nicht in Mietfuchs ein, setzen Sie am Objekt unter „Mieteinzug“
