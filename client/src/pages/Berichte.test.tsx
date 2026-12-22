@@ -43,7 +43,8 @@ beforeEach(() => {
       return json({ propertyId: 'p1', propertyName: 'Haus Eins', year, window: { from: `${year}-01-01`, to: `${year}-12-31` }, daysInYear: 365, units: [], arrears: [], arrearsAsOf: `${year}-12-31`, arrearsError: null, totals: { lostRentCents: 0, arrearsCents: 0 } } satisfies VacancyReport)
     }
     // Das Ergebnis je Mieter prüft TenantOverviewReport.test.tsx; hier genügt, dass der Bericht ohne Daten steht
-    if (/^\/api\/(settlement-overview|rent-history)/.test(String(url))) return new Response(JSON.stringify({ error: 'Nicht in diesem Test.' }), { status: 503, headers: { 'content-type': 'application/json' } })
+    // Ebenso die übrigen Berichte über mehrere Jahre: Eine leere Liste wäre keine gültige Antwort und ließe sie abstürzen
+    if (/^\/api\/(settlement-overview|rent-history|tax\/overview\/years|cost-per-area|result-history|maintenance-history)/.test(String(url))) return new Response(JSON.stringify({ error: 'Nicht in diesem Test.' }), { status: 503, headers: { 'content-type': 'application/json' } })
     return json([])
   })
 })
