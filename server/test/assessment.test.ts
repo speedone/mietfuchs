@@ -7,7 +7,7 @@ import { categoryDeviationPct, informsOnly } from '../../shared/assessment.ts'
 import type { CostItem, StoredAssessment, StoredAssessmentLine, Unit } from '../../shared/types.ts'
 import type { Allocation } from '../../shared/allocation.ts'
 import { costItemBody } from '../../shared/costItem.ts'
-import { CALENDAR_RULES, calendarContext, calendarPeriod, periodKey } from '../../shared/period.ts'
+import { CALENDAR_RULES, calendarContext, calendarPeriod, periodContext, periodKey, periodOfKey } from '../../shared/period.ts'
 
 test('Zeilen aus der KI: Kostenart zugeordnet, Cent, nicht gelesener Lohnanteil bleibt null, 0 bleibt 0', () => {
   const lines = linesFromExtraction({
@@ -270,6 +270,20 @@ test('Abweichung zum Vorjahr: ein ersetzter Betrag fällt aus der Summe des Jahr
   const items = [grundsteuer({ id: 'v', period: calendarPeriod(2025) }), grundsteuer({ id: 'u' })]
   assert.ok(Math.abs((categoryDeviationPct(items, 'Grundsteuer', calendarContext(2026), 51240) ?? 0) - 102.89) < 0.01)
   assert.ok(Math.abs((categoryDeviationPct(items, 'Grundsteuer', calendarContext(2026), 51240, 49800) ?? 0) - 2.89) < 0.01)
+})
+
+// #1173: Nach einer Umstellung steht ein Rumpf neben einem Jahr oder ein Sommerhalbjahr neben dem Winter
+test('Abweichung zum Vorjahr: nur zwischen vergleichbaren Zeiträumen', () => {
+  const rules = { startMonth: 1, changes: [periodKey('2025-07'), periodKey('2026-01')] }
+  const deviation = (key: string): number | null => {
+    const period = periodOfKey(rules, periodKey(key)) ?? assert.fail(key)
+    const at = periodContext(rules, period)
+    return categoryDeviationPct([grundsteuer({ id: 'v', period: at.previous })], 'Grundsteuer', at, 99900)
+  }
+  assert.equal(deviation('2025-01'), null, '6 neben 12 Monaten')
+  assert.equal(deviation('2025-07'), null, 'zweites neben erstem Halbjahr')
+  assert.equal(deviation('2026-01'), null, '12 neben 6 Monaten')
+  assert.notEqual(deviation('2027-01'), null)
 })
 
 // Review der Laienprobe, Runde 2: Ein Teil einer nach Tagen geteilten Rechnung steht in der Ansicht

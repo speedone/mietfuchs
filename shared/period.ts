@@ -232,10 +232,11 @@ export function periodMismatch(a: Pick<BillingPeriod, 'from' | 'to'>, b: Pick<Bi
 // Was der Vergleich mit dem Vorzeitraum braucht (gemerkter Schlüssel, Doppelungen, #141): beide
 // Schlüssel, ihre Bezeichnungen und die Kalenderjahre des Beginns für Beschreibungen wie
 // „Grundsteuer 2025“.
-export type PeriodContext = { key: PeriodKey; previous: PeriodKey; label: string; previousLabel: string; year: number; previousYear: number }
+// `mismatch`: warum sich die Beträge beider nicht vergleichen lassen, sonst `null`.
+export type PeriodContext = { key: PeriodKey; previous: PeriodKey; label: string; previousLabel: string; year: number; previousYear: number; mismatch: PeriodMismatch | null }
 
 export function contextOf(p: BillingPeriod, previous: BillingPeriod): PeriodContext {
-  return { key: p.key, previous: previous.key, label: periodLabel(p), previousLabel: periodLabel(previous), year: startYearOf(p.key), previousYear: startYearOf(previous.key) }
+  return { key: p.key, previous: previous.key, label: periodLabel(p), previousLabel: periodLabel(previous), year: startYearOf(p.key), previousYear: startYearOf(previous.key), mismatch: periodMismatch(previous, p) }
 }
 
 export const periodContext = (rules: PeriodRules, p: BillingPeriod): PeriodContext => contextOf(p, previousPeriod(rules, p))

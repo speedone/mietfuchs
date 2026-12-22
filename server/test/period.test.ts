@@ -94,9 +94,9 @@ test('Schlüssel: nur JJJJ-MM mit Monat 01 bis 12 (G-C3)', () => {
 })
 
 test('Kontext: Schlüssel, Vorzeitraum und Bezeichnungen', () => {
-  assert.deepEqual(calendarContext(2025), { key: '2025-01', previous: '2024-01', label: '2025', previousLabel: '2024', year: 2025, previousYear: 2024 })
+  assert.deepEqual(calendarContext(2025), { key: '2025-01', previous: '2024-01', label: '2025', previousLabel: '2024', year: 2025, previousYear: 2024, mismatch: null })
   assert.deepEqual(periodContext(MAI, of(MAI, '2025-05')), {
-    key: '2025-05', previous: '2024-05', label: '2025/2026', previousLabel: '2024/2025', year: 2025, previousYear: 2024,
+    key: '2025-05', previous: '2024-05', label: '2025/2026', previousLabel: '2024/2025', year: 2025, previousYear: 2024, mismatch: null,
   })
   assert.deepEqual(contextOf(of(MAI, '2025-05'), of(MAI, '2023-05')).previous, '2023-05', 'der Vorzeitraum kommt hinein, er wird nicht geraten')
   assert.deepEqual(settlementPeriod(of(MAI, '2025-05')), { key: '2025-05', from: '2025-05-01', to: '2026-04-30', short: false, label: '2025/2026' })

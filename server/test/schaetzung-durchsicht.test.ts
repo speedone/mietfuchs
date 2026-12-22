@@ -386,6 +386,15 @@ test('X10: ist die vorige Heizperiode anders lang, schlägt Mietfuchs keinen Wer
   assert.deepEqual(prev, { method: 'previousPeriod', value: null, perM2: null, why: 'lengthDiffers' })
 })
 
+// #1173: Die Wärme von Januar bis Juni sagt nichts über Juli bis Dezember
+test('X10b: beginnt die vorige, gleich lange Heizperiode in einem anderen Monat, schlägt Mietfuchs keinen Wert aus ihr vor', () => {
+  // Bis Dezember 2024 rechnete die Anlage ab Juli, dann einmal von Januar bis Juni 2025
+  const readings = [...OHNE_ENDE_C, selfReading('wz-c', '2024-06-30', 0)].map((r) => (r.meterId === 'wz-c' && r.date === '2024-12-31' ? { ...r, value: 100 } : r))
+  const s = run({ plant: { periodStartMonth: 7, periodChanges: ['2025-01', '2025-07'] }, readings })
+  const prev = selfOf(s).estimateOptions?.find((o) => o.unitId === 'c' && o.part === 'heat')?.proposals.find((p) => p.method === 'previousPeriod')
+  assert.deepEqual(prev, { method: 'previousPeriod', value: null, perM2: null, why: 'startMonthDiffers' })
+})
+
 test('X14: mit beheizter Fläche rechnen die Vorschläge je m² beheizter Fläche', () => {
   const plant = { areaBasisHeat: 'heatedArea' as const, units: [{ unitId: 'a', heatedAreaM2: 50 }, { unitId: 'b', heatedAreaM2: 75 }, { unitId: 'c', heatedAreaM2: 40 }] }
   const s = run({ plant, readings: OHNE_ENDE_C })

@@ -103,12 +103,13 @@ export function aiRowPreselected(r: { category: string; preselect: boolean; prob
 }
 
 // Weicht die Summe der Kostenart im Zeitraum, mit diesem Betrag, um wie viel Prozent vom Vorzeitraum
-// ab? `null` ohne Vorzeitraum. `replacedCents` ist der Betrag, den die Zeile beim Verknüpfen
+// ab? `null` ohne Vorzeitraum oder wenn er sich nicht vergleichen lässt (`at.mismatch`, #1173). `replacedCents` ist der Betrag, den die Zeile beim Verknüpfen
 // ersetzt (eine übernommene Schätzung, server/src/assessment.ts `replacedByLinking`): Er fällt aus
 // der Summe, sonst stünde die Rechnung neben der Schätzung, die sie ablöst, und der Vergleich
 // meldete rund das Doppelte des Vorjahres.
 export function categoryDeviationPct(items: readonly CostItem[], category: string, at: PeriodContext, amountCents: number, replacedCents = 0): number | null {
   const sum = (key: PeriodKey) => items.filter((i) => i.period === key && i.category === category).reduce((a, i) => a + i.amountCents, 0)
+  if (at.mismatch !== null) return null
   const prior = sum(at.previous)
   return prior > 0 ? ((sum(at.key) - replacedCents + amountCents - prior) / prior) * 100 : null
 }
