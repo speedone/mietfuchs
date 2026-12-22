@@ -395,6 +395,32 @@ test('X10b: beginnt die vorige, gleich lange Heizperiode in einem anderen Monat,
   assert.deepEqual(prev, { method: 'previousPeriod', value: null, perM2: null, why: 'startMonthDiffers' })
 })
 
+// #1174: Vor #1173 schlug Mietfuchs einen solchen Wert noch vor; gespeichert gilt er weiter
+test('X10c: eine gespeicherte Schätzung nach einer unvergleichbaren vorigen Heizperiode gilt weiter, mit Hinweis zum Prüfen', () => {
+  const plant = { periodStartMonth: 7, periodChanges: ['2025-01', '2025-07'] }
+  // Von Juli bis Dezember 2024 zählte C 100 kWh
+  const readings = [...OHNE_ENDE_C, selfReading('wz-c', '2024-06-30', 0)].map((r) => (r.meterId === 'wz-c' && r.date === '2024-12-31' ? { ...r, value: 100 } : r))
+  const of = (over: Partial<HeatingEstimate>, own: SelfSnapshotOptions['plant'] = plant) => run({ plant: own, readings, estimates: [estimate({ value: 100, ...over })] })
+  const s = of({ method: 'previousPeriod' })
+  const n = noticeOf(s, 'heating.estimate-period-differs')
+  assert.equal(n.level, 'hint')
+  assert.match(n.text, /nicht im selben Monat/)
+  assert.match(n.text, /Bearbeiten/)
+  assert.equal(codes(s).filter((c) => c === 'heating.estimate-period-differs').length, 1)
+  // Der Satz zur Schätzung nennt den Zeitraum dann nicht vergleichbar (K2)
+  assert.match(noticeOf(s, 'heating.estimated').text, /in der vorigen Heizperiode/)
+  assert.equal(selfOf(s).estimates?.[0]?.periodDiffers, true)
+  const other = of({ method: 'buildingAverage' })
+  assert.ok(!codes(other).includes('heating.estimate-period-differs'))
+  assert.deepEqual(s.statements.map((st) => st.totalShareCents), other.statements.map((st) => st.totalShareCents), 'keine Zahl ändert sich')
+  // Umgerechnet eingetragen (K1) oder nichts umgestellt: kein Hinweis, derselbe Satz wie bisher
+  for (const plain of [of({ method: 'previousPeriod', value: 180 }), of({ method: 'previousPeriod' }, {})]) {
+    assert.ok(!codes(plain).includes('heating.estimate-period-differs'))
+    assert.match(noticeOf(plain, 'heating.estimated').text, /in einem vergleichbaren Zeitraum/)
+    assert.ok(!('periodDiffers' in (selfOf(plain).estimates?.[0] ?? {})))
+  }
+})
+
 test('X14: mit beheizter Fläche rechnen die Vorschläge je m² beheizter Fläche', () => {
   const plant = { areaBasisHeat: 'heatedArea' as const, units: [{ unitId: 'a', heatedAreaM2: 50 }, { unitId: 'b', heatedAreaM2: 75 }, { unitId: 'c', heatedAreaM2: 40 }] }
   const s = run({ plant, readings: OHNE_ENDE_C })

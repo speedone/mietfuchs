@@ -13,7 +13,7 @@ import { costItemBody, euro, showsTaxUnitField, type CostItemDraft } from '../..
 import { isInvoicePart } from '../../shared/splitPart.ts'
 import { compareText } from '../../shared/apportion.ts'
 import { SPLIT_TIE, splitByService } from './serviceSplit.ts'
-import { aiPositionDefaults, aiPositionPreselect, aiRowPreselected, bookingPeriod, bookingTaxYear, categoryDeviationPct, chosenOtherPeriod, informsOnly, invoiceSumCheck, otherPeriodReason, scorePosition, serviceSplitOf } from '../../shared/assessment.ts'
+import { aiPositionDefaults, aiPositionPreselect, aiRowPreselected, bookingPeriod, bookingTaxYear, categoryDeviationPct, chosenOtherPeriod, informsOnly, invoiceSumCheck, otherPeriodReason, scorePosition, type HeatingContext, serviceSplitOf } from '../../shared/assessment.ts'
 
 // Eine Zeile, wie sie aus der KI kommt, noch ohne Nummer und ohne Buchung.
 export type NewLine = Pick<StoredAssessmentLine, 'description' | 'category' | 'categoryGuessed' | 'amountCents' | 'labor35aCents' | 'inputVatCents' | 'inputVatByRate'> & { laborGuessed?: boolean }
@@ -284,6 +284,8 @@ export type DescribeContext = {
   // Die Regeln der Zeiträume des Objekts (#208). Pflicht (Durchsicht von #226, M1): Ein vergessener
   // Aufrufer rechnete sonst still im Kalenderjahr.
   rules: PeriodRules
+  // Die Heizanlagen des Objekts, für die Abweichung der Heizkosten zum Vorjahr (#1174). Fehlt die Liste, zählt nur der Zeitraum.
+  plants?: HeatingContext['plants']
   // Offene Zeilen **anderer** Auswertungen desselben Objekts, die eine Schätzung eindeutig ersetzen
   // (`openTargets`). Sie rechnen mit den eigenen gemeinsam (#170, Abnahme): Kommt die Wasserrechnung
   // in zwei Belegen, ersetzen beide zusammen dieselbe Schätzung.
@@ -365,7 +367,7 @@ function suggestLine(line: StoredAssessmentLine, a: BoundAssessment, others: rea
     category: line.category, description: line.description, amountCents: amount, labor35aCents: line.labor35aCents ?? 0,
     matchedByDesc: line.categoryGuessed, vendor, detectedYear: a.detectedYear, targetYear: a.year, targetPeriod: target.key, existingItems: pool,
     ...(splitPeriods !== null ? { splitPeriods } : {}),
-    priorYearDeviationPct: categoryDeviationPct(ctx.items, line.category, at, partInTarget ?? deviation.amountCents, deviation.replacedCents),
+    priorYearDeviationPct: categoryDeviationPct(ctx.items, line.category, at, partInTarget ?? deviation.amountCents, deviation.replacedCents, { rules, plants: ctx.plants ?? [] }),
   })
   // Gelb, wenn nicht in den gewählten Zeitraum gebucht wird; Regel und Satz in `otherPeriodReason` (shared/assessment.ts).
   // Wird die Zeile nach Tagen geteilt (#1027), sagt der Satz das mit den Teilen; gelb ist sie dann immer und nie vorab

@@ -5146,6 +5146,8 @@ export type SelfEstimateView = {
   users: number; kept: number; complete: boolean; stale?: boolean
   // Die Schätzung ersetzt bei einem Nutzer ein gemessenes Teilstück (Durchsicht von #242 Runde 2, N-I2); fehlt in älteren Abrechnungen.
   replacesMeasured?: boolean
+  // Unverändert aus einer vorigen Heizperiode, die nicht vergleichbar ist (#1174)
+  periodDiffers?: true
 }
 // Für den Dialog der Seite Heizkosten: je Wohnung und Topf mit Gerät, was fehlt (`why`, null heißt:
 // nichts, eine Schätzung wäre die Markierung „unbrauchbar“; `noValues`: der Ablesedienst hat für die Wohnung

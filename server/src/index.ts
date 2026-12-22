@@ -5403,7 +5403,7 @@ app.get('/api/cost-per-area', async (req, res) => {
   const report = costPerAreaReport({
     property,
     costItems: allCosts.filter((c) => c.propertyId === propertyId),
-    plants: stock.heatingPlants.filter((p) => p.propertyId === propertyId).map((p) => ({ ...wayOf(p), id: p.id })),
+    plants: stock.heatingPlants.filter((p) => p.propertyId === propertyId).map((p) => ({ ...wayOf(p), id: p.id, replacesPlantId: p.replacesPlantId, endsOn: p.endsOn })),
     closed: allClosed.filter((c) => c.propertyId === propertyId),
     today: today(),
     compute: (period) => settlementOf(stock, propertyId, period),

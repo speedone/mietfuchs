@@ -1,7 +1,7 @@
 // Die Datei „Betriebskosten je m² im Verlauf“ (#1101). In shared/, weil seit #1144 auch die Seite „Berichte“ sie schreibt, für
 // mehrere Objekte, gewählte Jahre und gefiltert; die Route mit `format=csv` ruft dieselbe Funktion.
 import { euro, textField } from './csv.ts'
-import { GROUP_LABEL, SELECTION_TOTAL, balanceNote, categoryCents, changeOf, hasNoCosts, perM2ChangeOf, perM2Cents, percentText, periodNotes, periodState, type CostPerAreaPeriod, type CostPerAreaReport } from './costPerArea.ts'
+import { GROUP_LABEL, SELECTION_TOTAL, balanceNote, categoryCents, changeOf, hasNoCosts, heatingBlocked, perM2ChangeOf, perM2Cents, percentText, periodNotes, periodState, type CostPerAreaPeriod, type CostPerAreaReport } from './costPerArea.ts'
 
 // BOM, Semikolon, deutsche Zahlen, Formelschutz wie die übrigen Dateien. Je Zeitraum eine Zeile je Kostenart, dann die
 // Summen der Teile und die Gesamtkosten; je m² nur bei den Betriebskosten. Die Veränderung ist die des Betrags, bei der Summe
@@ -30,14 +30,20 @@ function linesOf(prev: CostPerAreaPeriod | undefined, p: CostPerAreaPeriod, narr
     [...head, textField(group), textField(category), cents === null ? '' : euro(cents), area(p.areaM2), perM2 === null ? '' : euro(perM2), percent(change), textField(hint)].join(';')
   const total = narrowed === '' ? 'Gesamtkosten' : SELECTION_TOTAL
   if (narrowed !== '' && hasNoCosts(p)) return [line(total, '', null, null, null, note)]
+  // Heizkosten und Gesamtkosten nach einer Umstellung der Heizperiode (#1174)
+  const withHeating = (percent: number | null): number | null => (heatingBlocked(prev, p) ? null : percent)
+  const changeIn = (group: string, category: string): number | null => {
+    const percent = changeOf(prev, p, (x) => categoryCents(x, category))
+    return group === 'heating' ? withHeating(percent) : percent
+  }
   const has = (group: string): boolean => narrowed === '' || p.categories.some((c) => c.group === group)
   return [
     ...p.categories.map((c) => (c.group === 'balance'
       ? line(GROUP_LABEL.balance, c.category, c.cents, null, null, balanceNote(c.cents))
-      : line(GROUP_LABEL[c.group], c.category, c.cents, c.group === 'operating' ? perM2Cents(c.cents, p.areaM2) : null, changeOf(prev, p, (x) => categoryCents(x, c.category))))),
+      : line(GROUP_LABEL[c.group], c.category, c.cents, c.group === 'operating' ? perM2Cents(c.cents, p.areaM2) : null, changeIn(c.group, c.category)))),
     ...(has('operating') ? [line(GROUP_LABEL.operating, 'Summe', p.operatingCents, perM2Cents(p.operatingCents, p.areaM2), perM2ChangeOf(prev, p), narrowed)] : []),
-    ...(p.heatingCents !== 0 ? [line(GROUP_LABEL.heating, 'Summe', p.heatingCents, null, changeOf(prev, p, (x) => x.heatingCents), narrowed)] : []),
+    ...(p.heatingCents !== 0 ? [line(GROUP_LABEL.heating, 'Summe', p.heatingCents, null, withHeating(changeOf(prev, p, (x) => x.heatingCents)), narrowed)] : []),
     ...(p.notAllocableCents !== 0 ? [line(GROUP_LABEL.notAllocable, 'Summe', p.notAllocableCents, null, changeOf(prev, p, (x) => x.notAllocableCents), narrowed)] : []),
-    line(total, '', p.totalCents, null, changeOf(prev, p, (x) => x.totalCents), note),
+    line(total, '', p.totalCents, null, withHeating(changeOf(prev, p, (x) => x.totalCents)), note),
   ]
 }

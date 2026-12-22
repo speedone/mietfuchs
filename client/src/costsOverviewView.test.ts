@@ -192,3 +192,42 @@ test('Blatt und Datei nennen dieselben Zahlen wie der Bildschirm', () => {
   // Ohne Vorjahr leer, nicht 0
   expect(costsOverviewCsv(view([NEW]))).toContain('Haus C;2025;2024;Kostenart;Grundsteuer;;70,00;;Entwurf')
 })
+
+// #1174: Das Haus rechnet im Kalenderjahr, die Heizanlage seit Mai 2025 von Mai bis April. 2025 endet nur die kurze Heizperiode
+// Januar bis April; neben dem Jahr davor ergäbe sie „-67 %“.
+describe('Heizperiode umgestellt', () => {
+  const HEATING = 'Heizung und Warmwasser'
+  const changed = { id: 'h', periodStartMonth: 1, periodChanges: [periodKey('2025-05')], separateSpans: [], replacesPlantId: null, endsOn: null }
+  const heat = (period: string, amountCents: number, heatingPlantId: string | null = 'h') => ({ period: periodKey(period), heatingPlantId, category: HEATING, amountCents })
+  const house = (patch: Partial<CostsPart> = {}): CostsPart => ({ ...A, items: [...A.items, heat('2024-01', 300000), heat('2025-01', 100000), heat('2025-05', 280000)], plants: [changed], ...patch })
+
+  test('nur die Heizung und die Summe ohne Veränderung, mit Grund; die übrigen vergleichen wie bisher', () => {
+    const v = view([house()])
+    expect(rows(v.total)).toEqual([
+      [HEATING, '3.000,00 €', '1.000,00 €', '-'], ['Grundsteuer', '100,00 €', '130,00 €', '+30 % / auffällig'],
+      ['Nicht umlagefähig', '-', '20,00 €', 'neu'], ['Gartenpflege', '50,00 €', '-', '-100 %'],
+    ])
+    expect(v.total?.foot).toEqual([['Summe'], ['3.150,00 €'], ['1.150,00 €'], ['-']])
+    expect(v.notes.join(' ')).toContain(`Keine Veränderung in Prozent bei „${HEATING}“ und in der Summe, weil die Heizperioden verschieden lang sind: Januar bis Dezember 2024 und Januar bis April 2025.`)
+    expect(v.notable).not.toContain(HEATING)
+    const csv = costsOverviewCsv(v).split('\r\n')
+    expect(csv.find((l) => l.includes(HEATING))).toContain(`;${HEATING};3000,00;1000,00;;`)
+    expect(csv.find((l) => l.includes('Grundsteuer'))).toContain(';100,00;130,00;30,00;')
+  })
+
+  test('ein Filter ohne Heizung lässt die Summe vergleichen; ohne Umstellung ändert sich nichts', () => {
+    expect(view([house()], { filters: ['alloc:no'] }).notes.join(' ')).not.toContain('Heizperioden')
+    const same = view([house({ plants: [{ ...changed, periodStartMonth: 5, periodChanges: [] }], items: [heat('2023-05', 300000), heat('2024-05', 100000)] })])
+    expect(rows(same.total)).toEqual([[HEATING, '3.000,00 €', '1.000,00 €', '-67 % / auffällig']])
+    expect(same.total?.foot?.at(-1)).toEqual(['-67 %'])
+  })
+
+  test('mehrere Häuser: über alle keine Veränderung bei der Heizung und der Summe, mit dem Haus im Satz', () => {
+    const v = view([house(), B])
+    expect(rows(v.total)?.slice(0, 2).map((r) => r[3])).toEqual(['-', '+10 %'])
+    expect(v.total?.foot?.at(-1)).toEqual(['-'])
+    expect(rows(v.shares)?.map((r) => r[4])).toEqual(['-', '0 %'])
+    expect(v.shares.foot?.[4]).toEqual(['-'])
+    expect(v.notes.join(' ')).toContain('weil die Heizperioden nicht zusammenpassen: Haus A.')
+  })
+})

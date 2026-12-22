@@ -99,6 +99,7 @@ export const HEATING_TODO_CODES: Readonly<Record<string, TodoCodeRule>> = {
   'heating.estimate-no-device': step('readings'),
   'heating.estimate-below-measured': step('readings'),
   'heating.estimate-same-day': step('readings'),
+  'heating.estimate-period-differs': step('readings'),
   // ---------- Verteilung ----------
   'heating.self-incomplete': step('distribution'),
   'heating.heat-pump-majority-open': step('distribution'),
