@@ -464,10 +464,17 @@ export function rentElsewhereOf(t: Pick<AllocationTenancy, 'rentElsewhereFrom'>,
 const inElsewhere = (t: AllocationTenancy, k: number): boolean =>
   t.elsewhere !== undefined && k >= Math.max(monthIndex(t.elsewhere.from), monthIndex(t.start)) && (t.elsewhere.end === null || k <= monthIndex(t.elsewhere.end))
 // Teil ohne Forderung einer Zahlung aus dieser Zeit (#1119): Was der Mieter dort schuldet, weiß Mietfuchs nicht; es ist weder
-// Guthaben noch vorausbezahlt und zählt nicht im Saldo. Nach dem Ende des Mietverhältnisses bleibt es Guthaben wie sonst.
+// Guthaben noch vorausbezahlt und zählt nicht im Saldo, auch nach dem Auszug. Endete das Mietverhältnis vor dem Monat, ist es
+// ganz hier geführt, und es bleibt Guthaben wie sonst.
 export const isUnclaimedElsewhere = (t: AllocationTenancy, s: AllocationSlice): boolean =>
   s.month === null && t.elsewhere !== undefined && monthIndex(s.reversesPaidOn ?? s.paidOn) >= monthIndex(t.elsewhere.from) &&
-  inElsewhere(t, Math.max(monthIndex(s.reversesPaidOn ?? s.paidOn), monthIndex(t.start)))
+  inElsewhere(t, contractMonth(t, monthIndex(s.reversesPaidOn ?? s.paidOn)))
+// Der Monat des Mietverhältnisses, für den eine Zahlung dieses Monats ohne Bestimmung gilt: vor dem Einzug der erste, nach
+// dem Auszug der letzte.
+const contractMonth = (t: AllocationTenancy, k: number): number => {
+  const end = t.elsewhere === undefined ? t.end : t.elsewhere.end
+  return Math.max(end === null ? k : Math.min(k, monthIndex(end)), monthIndex(t.start))
+}
 
 // Führt das Konto (`ledgerTenancy`) diesen Monat ('JJJJ-MM')? Die eine Frage nach „nicht erfasst“, vor dem Beginn und ab
 // dem Monat, den ein anderes Programm führt (#1119). Nach dem Auszug ebenfalls nicht; dort gibt es kein Soll.
@@ -635,11 +642,11 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
     // 3. Noch nicht fällige Monate, je Monat A vor B; die Grenze nur bei offenem Ende. #988: Im Monat einer Rate zuerst
     //    die gestundeten Teile, die mit ihr fällig werden (ältere Forderung), dann die Miete des Monats; Raten später im
     //    Monat der Zahlung kommen vor der Miete des Folgemonats.
-    //    #1119: Von einer Zahlung ab dem Monat des anderen Programms nur der Monat ihres Datums (vor dem Einzug der erste).
-    const own = late ? Math.max(paidMonth, first) : null
+    //    #1119: Von einer Zahlung ab dem Monat des anderen Programms nur der Monat ihres Datums (`contractMonth`).
+    const own = late ? contractMonth(t, paidMonth) : null
     const futureLast = own ?? (contract.end === null ? paidMonth + FUTURE_MONTHS : monthIndex(contract.end))
     const rateMonths = new Set(deferred.map((x) => x.rateMonth))
-    for (let k = paidMonth; k <= futureLast && rest > 0; k++) {
+    for (let k = Math.min(paidMonth, own ?? paidMonth); k <= futureLast && rest > 0; k++) {
       if (rateMonths.has(k)) {
         const monthEnd = `${monthAt(k)}-31`
         for (const j of [...new Set(deferred.filter((x) => x.rateMonth === k).map((x) => x.k))].sort((a, b) => a - b)) {

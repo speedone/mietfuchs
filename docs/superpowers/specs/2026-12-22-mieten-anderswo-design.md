@@ -31,7 +31,7 @@ bleibt M der Dezember, denn sie können wirklich schulden: Die Rückfrage nennt 
 
 1. **Erfasste Zahlungen bleiben.** Mit Datum vor M tilgen sie wie ohne die Angabe. Mit Datum ab M: Nennt die Zahlung einen Monat ab
    M, tilgt sie nur ihn, nie einen älteren (§ 366 Abs. 1 BGB). Ohne Monat tilgt sie zuerst Rückstände vor M, dann den Monat ihres
-   Datums. Ein Rest bleibt ohne Forderung, zählt nicht im Saldo und heißt nie „vorausbezahlt“ (`rentElsewhere.unclaimedCents`).
+   Datums, nach dem Auszug den letzten Monat des Mietverhältnisses. Ein Rest bleibt ohne Forderung, zählt nicht im Saldo und heißt nie „vorausbezahlt“ (`rentElsewhere.unclaimedCents`).
 2. **Abrechnung**: Monate vor M nach Zahlungen, ab M laut Staffel gezahlt, wie die Monate vor der Erfassung (#929). Rückfrage beim
    Abschluss und `prepayment.arrears` nennen „erfasst“ und „ab M angenommen“ getrennt; `vat.prepayment-assumed` bleibt, auch wenn
    die gezahlte Summe als Korrektur eingetragen ist.

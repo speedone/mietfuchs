@@ -147,7 +147,7 @@ test('Steuer: Gesamtsicht, Überschuss je Jahr und beide Dateien sagen, dass die
 test('Frühester Monat: nach dem letzten getilgten, nach dem Beginn des Kontos, mit der Zahlung, die ihn bestimmt', () => {
   const of = (payments: Payment[], tenancies?: Tenancy[]) => earliestElsewhere(stock(null, payments, tenancies), H, '2026-12-22')
   assert.deepEqual(of([]), { month: '2024-01' })
-  assert.deepEqual(of(half), { month: '2026-07', because: { tenantName: 'A', paidOn: '2026-06-02', month: '2026-06' } })
+  assert.deepEqual(of(half), { month: '2026-07', because: { tenantName: 'A', paidOn: '2026-06-02', month: '2026-06', guessed: true } })
   assert.equal(of([...half, pay('A', '2026-06-20', 200000)]).month, '2026-07', 'zwei Monate im Voraus halten die übrigen nicht auf')
   assert.equal(of([], []).month, '2026-12')
 })
@@ -179,6 +179,18 @@ test('Eine Zahlung ohne Monat tilgt zuerst den Rückstand davor, dann den Monat 
   assert.deepEqual([b.closingBalanceCents, b.rentElsewhere?.unclaimedCents], [0, 30000])
   const next = rowOf(stock('2026-07', [...before, pay('B', '2026-09-10', 180000)]), 'B', 2027, { asOf: '2027-06-01' })
   assert.deepEqual([next.openingBalanceCents, next.closingBalanceCents], [0, 0])
+})
+
+test('Nach dem Auszug ab dem Monat gezahlt: gilt für den letzten Monat des Mietverhältnisses, der Rest ist kein Guthaben', () => {
+  const left = (payments: Payment[], end = '2026-09-30') => rowOf(stock('2026-07', payments, [tenancy('A'), tenancy('B', { end })]), 'B')
+  const upToJune = [...months('A', [1, 2, 3, 4, 5, 6]), ...months('B', [1, 2, 3, 4, 5, 6])]
+  const late = left([...upToJune, pay('B', '2026-10-05')])
+  assert.deepEqual([late.months[8]?.status, late.closingBalanceCents, late.arrearsCents, late.rentElsewhere?.unclaimedCents], ['paid', 0, 0, undefined])
+  // Rückstand im Juni 900 €, danach 1.500 € und nochmals 1.000 €: getilgt, September bezahlt, mehr ohne Forderung
+  const debt = left([...upToJune.filter((p) => p.id !== 'B2026-06-02'), pay('B', '2026-06-02', 10000), pay('B', '2026-10-10', 150000), pay('B', '2026-11-10')])
+  assert.deepEqual([debt.arrearsCents, debt.months[8]?.status, debt.closingBalanceCents, debt.rentElsewhere?.unclaimedCents], [0, 'paid', 0, 60000])
+  // Vor dem Monat ausgezogen: Das ganze Mietverhältnis ist hier geführt, zu viel Gezahltes bleibt Guthaben
+  assert.equal(left([...upToJune, pay('B', '2026-10-05')], '2026-06-30').closingBalanceCents, 100000)
 })
 
 test('Vorauszahlungen eines Mieters verschieben den Monat für die übrigen nicht und bleiben in ihrem Monat', () => {
@@ -217,6 +229,10 @@ test('Rückfrage: je Mieter Betrag und Monate, die offen bleiben, mit dem Weg; B
   assert.match(text, /nur bis November 2026/)
   assert.match(text, /A: 4\.000,00 € \(Juli bis Oktober 2026\); B: 5\.000,00 € \(Juli bis November 2026\)/)
   assert.match(text, /„Monate als bezahlt erfassen …“/)
+  assert.doesNotMatch(text, /früheren Monat/, 'der Monat ist genannt')
+  // Verspätete Junimiete ohne Monat tilgt einen Teil des Juli: Der Weg dazu steht dabei
+  const late = asked(null, [...months('A', [1, 2, 3, 4, 5]), pay('A', '2026-07-03'), ...months('B', [1, 2, 3, 4, 5, 6])])
+  assert.match(elsewhereQuestion(late, H, DAY, earliestElsewhere(late, H, DAY)) ?? '', /War die Zahlung vom 03\.07\.2026 für einen früheren Monat, tragen Sie ihn zuerst an der Zahlung ein/)
   // Abgeschlossene Abrechnung 2025: Die offene Vorauszahlung vom März (200 €) ist nicht mehr einzeln einforderbar
   const gap = [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => { const k = String(m).padStart(2, '0'); return NAMED('B', `2025-${k}-02`, `2025-${k}`) })
   const base = stock(null, gap, [tenancy('B')])
@@ -283,6 +299,13 @@ test('Invariante: Zahlungen eines Mieters ab dem Monat ändern keinen anderen; m
     const on: TaxSource = { ...cut, properties: (cut.properties ?? []).map((p) => ({ ...p, rentElsewhereFrom: month })) }
     const rng = makeRng(seed + 1000)
     const payer = on.tenancies[Math.floor(rng() * on.tenancies.length)] ?? assert.fail('kein Mietverhältnis')
+    // Auch weit nach dem Auszug ohne Monat gezahlt: nie mehr Guthaben als vorher
+    if (payer.end === null || payer.end.slice(0, 7) >= month) {
+      const after = { ...on, payments: [...on.payments, pay(payer.id, '2027-12-15', 1 + Math.floor(rng() * 900000))] }
+      const closing = (s: TaxSource) => rentLedger(snapshotFor(s, TAX_STOCK_PROPERTY, calendarYearPeriod(2027)), { asOf: '2027-12-31' }).rows.find((r) => r.tenancyId === payer.id)?.closingBalanceCents
+      const [b, a] = [closing(on), closing(after)]
+      if (a !== undefined && b !== undefined) assert.ok(a <= Math.max(b, 0), `Startwert ${seed}, ab ${month}: Guthaben ${b} wird ${a}`)
+    }
     for (const named of [true, false]) {
       const paid: TaxSource = { ...on, payments: [...on.payments, { ...pay(payer.id, `${month}-15`, 1 + Math.floor(rng() * 300000)), ...(named ? { designatedMonth: month } : {}) }] }
       for (const year of TAX_STOCK_YEARS) {
