@@ -1,22 +1,23 @@
-// Werkzeuge einer Tabelle (#1051, Entwurf docs/superpowers/specs/2026-12-19-tabellen-design.md): über der Tabelle
-// Umfang, Suche, Filter als Chips, am Handy „Sortieren nach“ (die Köpfe sind dort versteckt) und der Stand der Auswahl;
-// im Kopf `SortHeader`. Bei kleinen Beständen steht oben nichts (`TOOLS_FROM`), sortiert wird dann nur über die Köpfe.
-// Zeilen, die nicht passen, blendet die Seite über `view.rowProps` aus; passt keine, blendet sie die Tabelle aus
-// (`view.noMatch`), und hier steht der Satz dazu.
+// Werkzeuge einer Tabelle (#1051, Entwurf docs/superpowers/specs/2026-12-19-tabellen-design.md), für jede Liste und jede Breite
+// gleich. Eine Zeile: Umfang, Suchen, „Filter (2)“, „Gruppieren nach“, rechts Drucken und CSV. „Filter“ klappt den Bereich mit
+// Chips und Grenzen auf (FilterTools.tsx); was gesetzt ist, steht darunter als Marke zum Abwählen, daneben die Trefferzahl.
+// Am Handy steht im Filterbereich dazu „Sortieren nach“, denn die Köpfe sind dort versteckt.
 //
-// Seit #1139 (Entwurf, Schritt 4) auch „Gruppieren nach“, Filter von … bis, „Liste drucken“ und „Als CSV exportieren“,
-// für jede Liste gleich: Die Beschreibung der Liste (TableSpec) nennt Gruppen, Summen, Grenzen und Spalten, `list` ihren
-// Titel. Die Zeilen je Gruppe zeichnet die Seite über `groupedRows`. Am Handy stehen nur Umfang, Suche und ein Knopf da, der
-// das Übrige aufklappt.
-import { useEffect, useId, useState, type ReactNode } from 'react'
-import DisclosureButton from './DisclosureButton'
-import Field, { FieldMessage } from './Field'
+// Bei kleinen Beständen (`TOOLS_FROM`) stehen nur Drucken und CSV da, sortiert wird über die Köpfe (`SortHeader`). Zeilen, die
+// nicht passen, blendet die Seite über `view.rowProps` aus; passt keine, blendet sie die Tabelle aus (`view.noMatch`), und hier
+// steht der Satz dazu. Gruppen, Summen, Grenzen und Spalten nennt die Beschreibung der Liste (TableSpec), `list` ihren Titel;
+// die Zeilen je Gruppe zeichnet die Seite über `groupedRows` (#1139, #1140).
+import { useId, type ReactNode } from 'react'
+import Field from './Field'
+import { FilterButton, FilterMarks, FilterPanel, useFilterPanel } from './FilterTools'
 import ListPrint from './ListPrint'
 import { useToast } from './feedback'
 import { saveBlob } from '../download'
 import { listCsv, listFilename, listPlan, listPrint, narrowedText, type ListSection } from '../listExport'
+import { filterMarks } from '../filterView'
 import { useOptionalProperty } from '../property'
-import { activeRanges, columnIn, parseSortValue, rangeProblem, sortOptions, sortValue, visibleFilters, visibleRanges, type FilterGroup, type TableRange } from '../tableView'
+import { useSettled } from '../useSettled'
+import { columnIn, parseSortValue, sortOptions, sortValue, visibleFilters, visibleRanges } from '../tableView'
 import type { TableView } from '../useTableView'
 
 // `none`: der Satz, wenn nichts passt („Keine Wohnung“, „Kein Zähler“); `of`: die Mehrzahl nach „von“, wo der Dativ anders
@@ -52,52 +53,10 @@ export function groupedRows<R>(view: Pick<TableView<R>, 'groups' | 'rows'>, span
   ])
 }
 
-// Ab so vielen Chips stehen nur die ersten da und der Rest hinter einem Knopf (50 Objekte füllten sonst den Schirm).
-const MANY_CHIPS = 8
-
-function Chips({ group: g, onToggle }: { group: FilterGroup; onToggle: (id: string) => void }) {
-  const [all, setAll] = useState(false)
-  const id = useId()
-  const more = g.chips.length > MANY_CHIPS + 1
-  const listed = more && !all ? g.chips.filter((c, i) => i < MANY_CHIPS || c.pressed) : g.chips
-  return (
-    <div id={id} role="group" aria-label={g.group} className="table-chips">
-      <span className="muted text-s">{g.group}:</span>
-      {listed.map((c) => (
-        <button key={c.id} type="button" aria-pressed={c.pressed} onClick={() => onToggle(c.id)}
-          className="btn secondary small rounded-full aria-pressed:bg-accent-soft aria-pressed:text-accent-strong aria-pressed:border-accent">
-          {c.label} <span className="muted">({c.count})</span>
-        </button>
-      ))}
-      {more && <DisclosureButton open={all} onToggle={() => setAll(!all)} closedLabel={`Alle ${g.chips.length} zeigen`} openLabel="Weniger zeigen" controls={id} className="btn small ghost" />}
-    </div>
-  )
-}
-
-function RangeFields<R>({ range, view }: { range: TableRange<R>; view: TableView<R> }) {
-  const id = useId()
-  const value = view.state.ranges?.[range.id] ?? { from: '', to: '' }
-  const problem = rangeProblem(range, value)
-  const field = (side: 'from' | 'to', word: string) => (
-    <label className="table-range-side">
-      <span className="muted text-s">{word}</span>
-      <input inputMode="decimal" value={value[side]} aria-label={`${range.label} ${word}, in ${range.unit}`} aria-invalid={problem !== null || undefined} aria-describedby={problem !== null ? id : undefined}
-        onChange={(e) => view.setRange(range.id, { ...value, [side]: e.target.value })} />
-    </label>
-  )
-  return (
-    <div role="group" aria-label={`${range.label} von bis`} className="table-range">
-      <span className="muted text-s">{`${range.label}${range.unit === range.label ? '' : ` (${range.unit})`}:`}</span>
-      {field('from', 'von')}
-      {field('to', 'bis')}
-      {problem !== null && <FieldMessage id={id} error={problem} announce />}
-    </div>
-  )
-}
-
 // Was „Liste drucken“ und „Als CSV exportieren“ über die Liste wissen müssen. `place`: das Objekt im Kopf des Blatts und im Dateinamen,
 // Vorgabe das gewählte; `context`: weitere Angaben im Kopf (Zeitraum, Vergleichsmiete); `tag`: Zusatz im Dateinamen;
-// `sections`: Teile mit eigener Überschrift, wo die Seite die Liste teilt; `leftOut`: was dabei fehlt, als Satz.
+// `sections`: Teile mit eigener Überschrift, wo die Seite die Liste teilt; `leftOut`: was dabei fehlt, als Satz;
+// `wait`: warum beides gerade noch nicht geht (es wird geladen), dann sind die Knöpfe gesperrt und der Satz steht da.
 export type ListInfo<R> = {
   title: string
   place?: string
@@ -105,9 +64,11 @@ export type ListInfo<R> = {
   tag?: string
   sections?: ListSection<R>[]
   leftOut?: string | null
+  wait?: string | null
 }
 
-function ListActions<R>({ view, list, noun, narrowed }: { view: TableView<R>; list: ListInfo<R>; noun: TableNoun; narrowed: string }) {
+function ListActions<R>({ view, list, noun, narrowed, reasonId }: { view: TableView<R>; list: ListInfo<R>; noun: TableNoun; narrowed: string; reasonId: string }) {
+  const waiting = !!list.wait
   const toast = useToast()
   const property = useOptionalProperty()?.property?.name ?? ''
   const place = list.place ?? property
@@ -130,21 +91,10 @@ function ListActions<R>({ view, list, noun, narrowed }: { view: TableView<R>; li
   }
   return (
     <span className="table-list-actions">
-      <ListPrint list={print} quiet />
-      <button type="button" className="btn small ghost" onClick={csv}>Als CSV exportieren</button>
+      <ListPrint list={print} quiet disabled={waiting} describedBy={waiting ? reasonId : undefined} />
+      <button type="button" className="btn ghost" aria-label="Als CSV exportieren" disabled={waiting} aria-describedby={waiting ? reasonId : undefined} onClick={csv}>Als CSV</button>
     </span>
   )
-}
-
-// Der Text erst nach einer Pause von 400 ms; leer sofort.
-function useSettled(text: string): string {
-  const [shown, setShown] = useState(text)
-  useEffect(() => {
-    if (text === '') { setShown(''); return }
-    const t = setTimeout(() => setShown(text), 400)
-    return () => clearTimeout(t)
-  }, [text])
-  return shown
 }
 
 // Nach „von“: „von 1 Beleg“, „von 12 Belegen“
@@ -157,8 +107,8 @@ type SearchProps = { search?: true; searchIn: string } | { search: false; search
 export default function TableTools<R>({ view, noun, searchIn, search = true, sortAlways = false, sortFew = false, scope, label, list }: SearchProps & {
   view: TableView<R>
   noun: TableNoun
-  // Worin gesucht wird („Wohnung, Mieter, Objekt“), als Hinweis unter dem Feld: Als Platzhalter würde die Aufzählung
-  // im Feld abgeschnitten (Browserlauf).
+  // `searchIn`: worin gesucht wird („Wohnung, Mieter, Objekt“), als Platzhalter und als Beschreibung für Vorleser; ein
+  // Hinweis über dem Feld machte die Zeile höher.
   // `sortAlways`: Karten statt Tabelle (Eingang) haben keine Köpfe; „Sortieren nach“ steht dann bei jeder Breite.
   sortAlways?: boolean
   // `sortFew`: „Sortieren nach“ für schmale Fenster auch unter zehn Zeilen (Unterlagen: Sie hatten ein Feld „Sortieren“ bei
@@ -175,75 +125,71 @@ export default function TableTools<R>({ view, noun, searchIn, search = true, sor
   // Gezählt wird, was zu sehen ist, festgehaltene Zeilen eingeschlossen (Integrationsdurchsicht S2): „n von m“, der
   // Druckvermerk und die Summen der Seiten nennen dieselbe Zahl.
   const visible = result.visible
-  const what = search ? 'Suche und Filter' : 'Filter'
   const statusText = !result.narrowed ? '' : view.noMatch ? `${noun.none} passt ${search ? 'zu Suche und Filter' : 'zum Filter'}.` : `${visible} von ${countText(result.total, noun)}`
-  const announced = useSettled(statusText)
+  // Leer sofort, sonst erst nach einer Pause im Tippen: Der Vorleser sagte sonst jeden Zwischenstand an.
+  const settled = useSettled(statusText)
+  const announced = statusText === '' ? '' : settled
   const groups = visibleFilters(view.source, view.spec.filters ?? [], state.filters)
   const ranges = visibleRanges(view.source, view.spec, state)
-  const activeCount = activeRanges(view.spec, state).length
+  const marks = filterMarks(groups, ranges, state)
   const groupings = view.spec.groupings ?? []
   const sorts = view.spec.columns.some((c) => columnIn(c, 'sort'))
   const printNote = narrowedText(view.spec, state)
-  // Am Handy steht nur die Suche da; der Knopf nennt, wie viel darunter gewählt ist.
-  const [open, setOpen] = useState(false)
-  // Eine gemerkte Grenze soll man sehen, ohne aufzuklappen
-  const [moreOpen, setMoreOpen] = useState(activeCount > 0)
-  const moreId = useId()
-  const rangesId = useId()
-  const chosenCount = state.filters.length + activeCount + (state.group !== undefined ? 1 : 0)
-  const counted = (label: string, n: number) => (n > 0 ? `${label} (${n} aktiv)` : label)
+  const panel = useFilterPanel()
+  const own = useId()
+  const reasonId = `${own}-grund`
+  const searchId = `${own}-sucht`
+  const hasFilters = groups.length > 0 || ranges.length > 0
   const sortField = (
-    <Field label="Sortieren nach" className={sortAlways ? 'table-more' : 'table-sort-narrow table-more'}>
+    <Field label="Sortieren nach" className={sortAlways ? undefined : 'table-sort-narrow'}>
       <select value={sortValue(state.sort)} onChange={(e) => view.setSort(parseSortValue(e.target.value))}>
         {sortOptions(view.spec.columns).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
     </Field>
   )
+  // Ohne Filter gibt es am Handy trotzdem etwas aufzuklappen: „Sortieren nach“.
+  const onlySort = !hasFilters && sorts && !sortAlways
+  const actions = list && result.visible > 0 && <ListActions view={view} list={list} noun={noun} narrowed={result.narrowed ? printNote : ''} reasonId={reasonId} />
   return (
     <>
-      {!view.tools && sortFew && <div className="no-print">{sortField}</div>}
+      {!view.tools && (sortFew || actions) && <div className="table-bar no-print">{sortFew && sortField}{actions}</div>}
       {view.tools && (
-        <div role={search ? 'search' : 'group'} aria-label={label ?? (search ? `${noun.many} durchsuchen und filtern` : `${noun.many} filtern und sortieren`)} className="table-tools no-print" data-open={open || undefined}>
-          <div className="field-grid">
+        <div role={search ? 'search' : 'group'} aria-label={label ?? (search ? `${noun.many} durchsuchen und filtern` : `${noun.many} filtern und sortieren`)} className="table-tools no-print" onKeyDown={panel.onKeyDown}>
+          <div className="table-bar">
             {scope}
             {search && (
-              <Field label="Suchen" width="m" hint={`Sucht in: ${searchIn ?? ''}`}>
-                <input type="search" value={state.query} onChange={(e) => view.setQuery(e.target.value)} />
+              <Field label="Suchen" width="m" className="table-search">
+                <input type="search" value={state.query} placeholder={searchIn} aria-describedby={searchId} onChange={(e) => view.setQuery(e.target.value)} />
               </Field>
             )}
-            <DisclosureButton open={open} onToggle={() => setOpen(!open)} closedLabel={counted('Filter und Sortierung', chosenCount)} openLabel="Filter und Sortierung schließen" controls={moreId} className="btn small secondary table-more-toggle" />
-            {sorts && sortField}
+            {search && <span id={searchId} className="sr-only">{`Sucht in: ${searchIn ?? ''}`}</span>}
+            {(hasFilters || onlySort) && <FilterButton panel={panel} count={marks.length} label={onlySort ? 'Sortieren' : 'Filter'} className={onlySort ? 'table-sort-narrow' : ''} />}
+            {sortAlways && sorts && sortField}
             {groupings.length > 0 && (
-              <Field label="Gruppieren nach" className="table-more">
+              <Field label="Gruppieren nach">
                 <select value={state.group ?? ''} onChange={(e) => view.setGroup(e.target.value === '' ? null : e.target.value)}>
                   <option value="">Keine Gruppen</option>
                   {groupings.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
                 </select>
               </Field>
             )}
+            {actions}
           </div>
-          <div id={moreId} className="table-more table-more-filters">
-            {groups.map((g) => <Chips key={g.group} group={g} onToggle={view.toggleFilter} />)}
-            {ranges.length > 0 && (
-              <>
-                <DisclosureButton open={moreOpen} onToggle={() => setMoreOpen(!moreOpen)} closedLabel={counted('Von … bis filtern', activeCount)} openLabel="Von … bis schließen" controls={rangesId} className="btn small ghost table-ranges-toggle" />
-                <div id={rangesId} className="table-ranges" data-open={moreOpen || undefined}>
-                  {ranges.map((x) => <RangeFields key={x.id} range={x} view={view} />)}
-                </div>
-              </>
-            )}
-          </div>
+          <FilterPanel panel={panel} groups={groups} ranges={ranges} value={state} onChange={view.setFilter} className={onlySort ? 'table-sort-narrow' : ''}>
+            {!sortAlways && sorts && sortField}
+          </FilterPanel>
         </div>
       )}
-      {/* Immer im Baum, damit Vorleser die Änderung hören; der Text kommt erst nach einer Pause im Tippen, sonst sagte
-          der Vorleser jeden Zwischenstand an. Passt nichts, ersetzt der Satz die Zahl; der Knopf steht nur einmal da. */}
+      {list?.wait && result.visible > 0 && <p id={reasonId} className="muted text-s m-0 no-print">{list.wait}</p>}
+      {/* Immer im Baum, damit Vorleser die Änderung hören; der Text kommt erst nach einer Pause im Tippen. */}
       <div className="table-status no-print">
         {/* Passt nichts, steht der Satz sofort sichtbar da (die Tabelle ist schon weg, Durchsicht K2); die Ansage bleibt
             verzögert und dann nur für Vorleser. */}
         {view.noMatch && <p aria-hidden="true" className="empty m-0">{statusText}</p>}
         <p role="status" className={view.noMatch ? 'sr-only' : 'muted text-s m-0'}>{announced}</p>
-        {result.narrowed && <button type="button" className="btn small ghost" onClick={view.reveal}>{`${what} zurücksetzen`}</button>}
-        {list && result.visible > 0 && <ListActions view={view} list={list} noun={noun} narrowed={result.narrowed ? printNote : ''} />}
+        <FilterMarks panel={panel} marks={marks} value={state} onChange={view.setFilter} onReset={view.reveal} />
+        {/* Nur gesucht, und nichts passt: Das Feld steht darüber, der Weg zurück auch hier */}
+        {view.noMatch && marks.length === 0 && <button type="button" className="btn small ghost" onClick={view.reveal}>Suche zurücksetzen</button>}
       </div>
       {result.narrowed && <p className="print-only muted">{`Gezeigt: ${visible} von ${countText(result.total, noun)} (${printNote})`}</p>}
     </>

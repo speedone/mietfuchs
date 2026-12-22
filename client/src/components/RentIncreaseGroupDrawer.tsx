@@ -29,20 +29,11 @@ import Table from './Table'
 import Term from './Term'
 import { NoticeBox } from './Notice'
 import { useFormError } from './ErrorSummary'
+import { useSettled } from '../useSettled'
 import { useConfirm, useToast } from './feedback'
 import { LetterDesignLoader, RentIncreaseGroupPrint, type LetterDesignState } from './RentIncreaseLetter'
 import { logoPrintNote } from '../letterDesignView'
 import { PAPER_BROWSER_NOTE } from '../rentIncreaseLetterForm'
-
-// Die Eingabe erst nach einer Pause rechnen, wie die Übersicht
-function useSettled<T>(value: T, ms = 400): T {
-  const [shown, setShown] = useState(value)
-  useEffect(() => {
-    const t = setTimeout(() => setShown(value), ms)
-    return () => clearTimeout(t)
-  }, [value, ms])
-  return shown
-}
 
 export default function RentIncreaseGroupDrawer({ rows, minimum, created: createdBefore = null, onCreated, onOpen, onClose }: {
   // Die gewählten Zeilen der Übersicht (wählbar nach `groupSelectable`)

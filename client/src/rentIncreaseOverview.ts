@@ -4,7 +4,7 @@
 // Sortierwerte, Filter und der Mindestbetrag, der eine Ansicht ist. Rein.
 import { fmtDate, fmtEuro, parseEuro } from './api'
 import { monthLabel } from './monthText'
-import { INCLUSIVE_NOTE, SIZE_CLASSES, sizeGroup } from './unitTable'
+import { INCLUSIVE_NOTE, PER_M2_HINT, SIZE_CLASSES, sizeGroup } from './unitTable'
 import { centsSearchText, compareLabel, type TableFilter, type TableSpec } from './tableView'
 import type { RentIncreaseNeed, RentIncreaseOverviewRow } from '../../shared/types.ts'
 
@@ -179,7 +179,7 @@ export function overviewSpec({ all, properties = [] }: { all: boolean; propertie
     ],
     ranges: [
       { id: 'area', label: 'Wohnfläche', unit: 'm²', kind: 'number', value: (r) => (r.areaM2 > 0 ? r.areaM2 : null) },
-      { id: 'perM2', label: 'Kaltmiete je m²', unit: '€', kind: 'cents', value: (r) => r.perM2Cents },
+      { id: 'perM2', label: 'Kaltmiete je m²', unit: '€', kind: 'cents', hint: PER_M2_HINT, value: (r) => r.perM2Cents },
     ],
     groupings: [
       ...(all ? [{ id: 'property', label: 'Objekt', of: (r: OverviewViewRow) => ({ key: r.propertyId, label: r.propertyName }) }] : []),

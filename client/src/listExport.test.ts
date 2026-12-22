@@ -1,4 +1,4 @@
-// Liste drucken und als CSV exportieren (#1139): genau die gezeigte, sortierte und gruppierte Liste aus den Spalten.
+// Liste drucken und als CSV exportieren (#1140): genau die gezeigte, sortierte und gruppierte Liste aus den Spalten.
 import { expect, test } from 'vitest'
 import { applyTable, EMPTY_TABLE_STATE, type TableSpec, type TableState } from './tableView'
 import { listCsv, listFilename, listPlan, narrowedText } from './listExport'

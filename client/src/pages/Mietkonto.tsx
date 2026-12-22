@@ -447,7 +447,11 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     .sort((a, b) => b.date.localeCompare(a.date)), [payments, year])
   // #1051: Sortierung, Suche und Chip „Art“; eine Zeile mit offenem Entwurf bleibt zu sehen (`keep`), ein Sprung von
   // einem bezahlten Monat nimmt Suche und Filter zurück.
-  const paymentSpec = useMemo(() => paymentTableSpec(tenancyNames), [tenancyNames])
+  const paymentSpec = useMemo(() => paymentTableSpec(tenancyNames, (p) => {
+    if (p.kind === 'tenantClaim') return claimTargetText(otherClaims, p)
+    const settled = p.designatedSettlement ? claims?.claims.find((c) => c.designation === p.designatedSettlement && c.tenancyId === p.tenancyId)?.label : undefined
+    return settled && p.kind === 'settlement' ? `für die ${settled}` : null
+  }), [tenancyNames, otherClaims, claims])
   const [dirtyPayments, setDirtyPayments] = useState<ReadonlySet<string>>(() => new Set())
   const markDirty = useCallback((id: string, dirty: boolean) => setDirtyPayments((s) => {
     if (s.has(id) === dirty) return s

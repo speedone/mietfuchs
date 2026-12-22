@@ -1,6 +1,6 @@
 // Die übrigen Druckansichten für die Prüfung der Druckbreite (#647): Ableseformular, Kaution, Mieterhöhung, monatliche
 // Verbrauchsinformation, CO₂-Blatt, E-Rechnung, getrennte Heizkostenabrechnung, Ableseergebnis, Steuer, die Übersicht
-// „Ergebnis je Mieter“ (dieses Objekt und alle Objekte), der Überschuss je Jahr (#1100), Leerstand und Mietausfall (#1108), die Zahlungserinnerung (#763), das Schreiben zu Forderungen (#1071) die Liste der Meldungen und Schäden (#1125) und die Listen aus der Werkzeugzeile (#1139). Die Seite
+// „Ergebnis je Mieter“ (dieses Objekt und alle Objekte), der Überschuss je Jahr (#1100), Leerstand und Mietausfall (#1108), die Zahlungserinnerung (#763), das Schreiben zu Forderungen (#1071), die Liste der Meldungen und Schäden (#1125) und die Listen aus der Werkzeugzeile (#1140). Die Seite
 // Abrechnung prüft print-width-check.mjs selbst; hier stehen nur die Wege zu den anderen Blättern.
 //
 // Je Ansicht:
@@ -924,7 +924,7 @@ export const PRINT_VIEWS = [
   {
     name: 'liste-wohnungen',
     label: 'Liste „Wohnungen“ aus der Werkzeugzeile, A4 quer, nach Stand gruppiert (Stammdaten)',
-    // #1139: die breiteste der Listen, mit langem Wort in Wohnung, Mieter und Notiz und zehn Zeilen, damit gruppiert wird.
+    // #1140: die breiteste der Listen, mit langem Wort in Wohnung, Mieter und Notiz und zehn Zeilen, damit gruppiert wird.
     // Alle anderen Listen druckt dasselbe Blatt (ListPrint.tsx). Eigenes Objekt.
     landscape: true,
     async setup(api, ids) {
@@ -942,7 +942,8 @@ export const PRINT_VIEWS = [
       await page.getByRole('tab', { name: /^Wohnungen/ }).click()
       const panel = page.getByRole('tabpanel', { name: /^Wohnungen/ })
       await panel.getByLabel('Gruppieren nach').selectOption('status')
-      await clickButton(panel, 'Liste drucken', 'Knopf „🖨 Liste drucken“')
+      // Sichtbar heißt der Knopf in der Werkzeugzeile „Drucken“, zugänglich „Liste drucken“
+      await panel.getByRole('button', { name: 'Liste drucken' }).click()
       await untilPrinted(page, 'Wohnungen')
       await attached(page.locator('.list-print .group-head').first(), 'Blatt „Wohnungen“ mit Gruppen im Dokument')
     },

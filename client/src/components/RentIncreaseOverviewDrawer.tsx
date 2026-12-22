@@ -25,6 +25,7 @@ import Drawer from './Drawer'
 import Field from './Field'
 import LoadGate from './LoadGate'
 import Table from './Table'
+import { useSettled } from '../useSettled'
 import TableTools, { groupedRows, SortHeader } from './TableTools'
 import Term from './Term'
 
@@ -32,16 +33,6 @@ const SCOPES = ['property', 'all'] as const
 
 function storedMinimum(): string {
   try { return readMinimum(localStorage.getItem(MINIMUM_STORAGE_KEY)) } catch { return '' }
-}
-
-// Die Eingabe erst nach einer Pause, damit nicht jeder Tastendruck neu rechnet
-function useSettled<T>(value: T, ms = 400): T {
-  const [shown, setShown] = useState(value)
-  useEffect(() => {
-    const t = setTimeout(() => setShown(value), ms)
-    return () => clearTimeout(t)
-  }, [value, ms])
-  return shown
 }
 
 // Nur Ansicht: nichts zu verwerfen, der Stand des Fensters ändert sich nicht (wie `initialScope` der Belegung)
@@ -210,7 +201,7 @@ export default function RentIncreaseOverviewDrawer({ comparisonText, onCompariso
         {empty && <div className="empty">{all ? 'In keinem Objekt läuft ein Mietverhältnis über Wohnraum.' : 'In diesem Objekt läuft kein Mietverhältnis über Wohnraum.'}</div>}
         {!empty && (
           <>
-            <TableTools view={view} noun={{ one: 'Mietverhältnis', many: 'Mietverhältnisse', none: 'Kein Mietverhältnis' }} searchIn="Mieter, Wohnung, Objekt"
+            <TableTools view={view} noun={{ one: 'Mietverhältnis', many: 'Mietverhältnisse', of: 'Mietverhältnissen', none: 'Kein Mietverhältnis' }} searchIn="Mieter, Wohnung, Objekt"
               list={{
                 title: 'Mieterhöhungen im Überblick', ...(all ? { place: 'Alle Objekte' } : {}),
                 context: [

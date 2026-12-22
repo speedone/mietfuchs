@@ -495,14 +495,14 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
   }
   const currentShown = currentTenancies.filter((t) => tenancyView.isShown(t.id)).length
   const formerShown = formerTenancies.filter((t) => tenancyView.isShown(t.id)).length
-  // Ein Treffer unter den früheren klappt sie auf, einmal je Suche: Wer von Hand zuklappt, behält das bis zur nächsten.
+  // Ein Treffer unter den früheren klappt sie auf, einmal je Suche und Filter: Wer von Hand zuklappt, behält das bis zum nächsten.
   const openedFor = useRef('')
-  const tenancyQuery = tenancyView.state.query.trim()
+  const tenancyWanted = [tenancyView.state.query.trim(), ...tenancyView.state.filters.filter((f) => f === 'former')].filter((x) => x !== '').join('|')
   useEffect(() => {
-    if (tenancyQuery === '' || tenancyQuery === openedFor.current || formerShown === 0) return
-    openedFor.current = tenancyQuery
+    if (tenancyWanted === '' || tenancyWanted === openedFor.current || formerShown === 0) return
+    openedFor.current = tenancyWanted
     setFormerOpen(true)
-  }, [tenancyQuery, formerShown])
+  }, [tenancyWanted, formerShown])
   const [jump, setJump] = useState<{ id: string } | null>(null)
   const scrollToFocus = useScrollToFocus()
   // Nach dem Speichern oder einem Mieterwechsel (Durchsicht K3): Wandert die Zeile unter „Frühere“, wird sie neu
@@ -1197,7 +1197,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
               }} />
             <div hidden={tenancyView.noMatch}>
             {currentTenancies.length === 0 && <div className="empty">Kein laufendes Mietverhältnis.</div>}
-            {currentTenancies.length > 0 && currentShown === 0 && <div className="empty">Kein laufendes Mietverhältnis passt zur Suche.</div>}
+            {currentTenancies.length > 0 && currentShown === 0 && <div className="empty">Kein laufendes oder künftiges Mietverhältnis passt zu Suche und Filter.</div>}
             {currentTenancies.length > 0 && <div hidden={currentShown === 0}>{tenancyTable(currentTenancies)}</div>}
             {/* Beendete Mietverhältnisse eingeklappt, neueste zuerst (tenancyList.ts); ein Sprung dorthin klappt auf, ein Treffer
                 der Suche einmal je Suche. */}

@@ -1,11 +1,11 @@
-// „Liste drucken“ und „Als CSV exportieren“ (#1139, Entwurf 2026-12-19-tabellen-design.md, Schritt 4): genau die gezeigte,
+// „Liste drucken“ und „Als CSV exportieren“ (#1140, Entwurf 2026-12-19-tabellen-design.md, Schritt 4): genau die gezeigte,
 // sortierte und gruppierte Liste, erzeugt aus den Spalten der Liste (tableView.ts). Rein: Das Blatt zeichnet
 // components/ListPrint.tsx, gespeichert wird über download.ts. Die Datei folgt der Form aller CSV-Dateien von Mietfuchs
 // (docs/daten-backup.md): BOM, Semikolon, CRLF, deutsche Zahlen, Formelschutz.
 import { csvField, euro, textField } from '../../shared/csv.ts'
 import { fileNamePart } from '../../shared/exportNames.ts'
 import { fmtArea, fmtDate, fmtEuro } from './api'
-import { activeRanges, columnIn, groupHead, groupingOf, groupTable, sumsText, type TableColumn, type TableResult, type TableSpec, type TableState } from './tableView'
+import { activeRanges, boundsText, columnIn, groupHead, groupingOf, groupTable, sumsText, type TableColumn, type TableResult, type TableSpec, type TableState } from './tableView'
 import type { PrintList } from './printList'
 
 export type ListView<R> = { spec: TableSpec<R>; state: TableState; result: TableResult<R> }
@@ -77,10 +77,14 @@ export function listPlan<R>(view: ListView<R>, sections: readonly ListSection<R>
   }
 }
 
-// Das Blatt dazu für components/ListPrint.tsx; `facts`: was im Kopf steht
+// Das Blatt dazu für components/ListPrint.tsx; `facts`: was im Kopf steht. Hat die Liste mehrere Teile, steht das Gesamt im Kopf:
+// Unter dem letzten („Frühere“) sähe es aus wie dessen Summe.
 export function listPrint(title: string, plan: ListPlan, facts: PrintList['facts']): PrintList {
+  const split = plan.sections.length > 1
   return {
-    title, facts, rows: [], total: plan.total,
+    title, rows: [],
+    facts: split && plan.total !== null ? [...facts, { label: 'Gesamt', value: plan.total }] : facts,
+    total: split ? null : plan.total,
     columns: plan.columns.map((c) => ({ label: c.label, ...(c.num ? { num: true as const } : {}) })),
     sections: plan.sections.map((s) => ({ title: s.title, groups: s.groups.map((g) => ({ head: g.head, rows: g.rows.map((r) => r.cells) })) })),
   }
@@ -111,10 +115,7 @@ export function listFilename(title: string, place: string, tag = ''): string {
 export function narrowedText<R>(spec: TableSpec<R>, state: TableState): string {
   const query = state.query.trim()
   const chips = (spec.filters ?? []).filter((f) => state.filters.includes(f.id)).map((f) => f.label)
-  const ranges = activeRanges(spec, state).map(({ range, from, to }) => {
-    const text = (n: number) => (range.kind === 'cents' ? euro(n) : numberText(n))
-    return `${range.label} ${from === null ? `bis ${text(to ?? 0)}` : to === null ? `ab ${text(from)}` : `${text(from)} bis ${text(to)}`} ${range.unit}`
-  })
+  const ranges = activeRanges(spec, state).map((b) => boundsText(b.range, b))
   const filters = [...chips, ...ranges]
   return [query !== '' ? `Suche „${query}“` : '', filters.length > 0 ? `Filter: ${filters.join(', ')}` : ''].filter(Boolean).join(', ')
 }

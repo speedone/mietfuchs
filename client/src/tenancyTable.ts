@@ -30,6 +30,15 @@ const sumOf = (list: readonly (number | null)[]): number | null => { const known
 
 export function tenancyTableSpec(units: readonly Unit[], today: string): TableSpec<Tenancy> {
   const unitName = new Map(units.map((u) => [u.id, u.name]))
+  const runningOf = (list: readonly Tenancy[]) => list.filter((t) => tenancyPhase(t, today) === 'current')
+  // Was in den Summen von heute fehlt, nur wenn etwas fehlt
+  const others = (list: readonly Tenancy[]): (string | null)[] => {
+    const count = (phase: string) => list.filter((t) => tenancyPhase(t, today) === phase).length
+    const [future, former] = [count('future'), count('former')]
+    return [future > 0 ? `ohne ${future} ${future === 1 ? 'künftiges' : 'künftige'}` : null, former > 0 ? `ohne ${former} ${former === 1 ? 'früheres' : 'frühere'}` : null]
+  }
+  const missing = (n: number): string | null => (n > 0 ? `${n} nicht erfasst` : null)
+  const joined = (parts: (string | null)[]): string | null => parts.filter((p) => p !== null).join(', ') || null
   return {
     key: (t) => t.id,
     text: (t) => [
@@ -57,9 +66,19 @@ export function tenancyTableSpec(units: readonly Unit[], today: string): TableSp
     ],
     // Nur, was heute gezahlt wird: Ein beendetes und ein künftiges Mietverhältnis zeigen ihre Miete, sie ist aber keine von heute.
     sums: [
-      { label: 'Kaltmiete', format: 'cents', of: (list) => sumOf(list.filter((t) => tenancyPhase(t, today) === 'current' && !inclusive(t)).map((t) => tenancyRentAt(t, today))),
-        note: (list) => { const n = list.filter((t) => tenancyPhase(t, today) === 'current' && inclusive(t)).length; return n > 0 ? `ohne ${n} ${n === 1 ? 'Miete' : 'Mieten'} inkl. Nebenkosten` : null } },
-      { label: 'Vorauszahlung', format: 'cents', of: (list) => sumOf(list.filter((t) => tenancyPhase(t, today) === 'current').map((t) => tenancyPrepaymentAt(t, today))) },
+      { label: 'Kaltmiete heute', format: 'cents', of: (list) => sumOf(runningOf(list).filter((t) => !inclusive(t)).map((t) => tenancyRentAt(t, today))),
+        note: (list) => {
+          const n = runningOf(list).filter(inclusive).length
+          return joined([n > 0 ? `ohne ${n} ${n === 1 ? 'Miete' : 'Mieten'} inkl. Nebenkosten` : null, ...others(list), missing(runningOf(list).filter((t) => !inclusive(t) && tenancyRentAt(t, today) === null).length)])
+        } },
+      { label: 'Vorauszahlung heute', format: 'cents', of: (list) => sumOf(runningOf(list).map((t) => tenancyPrepaymentAt(t, today))),
+        // Wer eine Inklusivmiete zahlt oder keine Nebenkosten schuldet, dem fehlt keine Vorauszahlung.
+        note: (list) => joined([...others(list), missing(runningOf(list).filter((t) => costModelBadge(t.costModel, t.heatingModel) === null && tenancyPrepaymentAt(t, today) === null).length)]) },
+    ],
+    filters: [
+      { id: 'current', label: 'Laufend', group: 'Stand', test: (t) => tenancyPhase(t, today) === 'current' },
+      { id: 'future', label: 'Künftig', group: 'Stand', test: (t) => tenancyPhase(t, today) === 'future' },
+      { id: 'former', label: 'Beendet', group: 'Stand', test: (t) => tenancyPhase(t, today) === 'former' },
     ],
   }
 }

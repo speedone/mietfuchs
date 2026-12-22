@@ -31,7 +31,7 @@ function Printer({ list, onDone }: { list: PrintList; onDone: () => void }) {
       <h2>{list.title}</h2>
       <dl className="overview-head">
         {list.facts.map((f) => <div key={f.label}><dt>{f.label}</dt><dd>{softBreak(f.value)}</dd></div>)}
-        <div><dt>Stand</dt><dd>{fmtDate(localToday())}</dd></div>
+        <div><dt>Gedruckt am</dt><dd>{fmtDate(localToday())}</dd></div>
       </dl>
       {printSections(list).map((part, p) => (
         <section key={p}>
@@ -58,14 +58,15 @@ function Printer({ list, onDone }: { list: PrintList; onDone: () => void }) {
 }
 
 // `list` als Funktion: erst beim Klick gebaut, wo das Blatt aus Hunderten Zeilen entsteht; ob es etwas zu drucken gibt, weiß dann
-// der Aufrufer. `quiet`: blasser Knopf in der Werkzeugzeile einer Liste (TableTools.tsx), statt im Kopf einer Karte.
-export default function ListPrint({ list, className = '', quiet = false }: { list: PrintList | (() => PrintList); className?: string; quiet?: boolean }) {
+// der Aufrufer. `quiet`: blasser Knopf in der Werkzeugzeile einer Liste (TableTools.tsx), kürzer beschriftet, statt im Kopf einer Karte; `disabled` nur mit
+// `describedBy`, dem Satz, warum.
+export default function ListPrint({ list, className = '', quiet = false, disabled = false, describedBy }: { list: PrintList | (() => PrintList); className?: string; quiet?: boolean; disabled?: boolean; describedBy?: string }) {
   // Der Stand beim Klick: Ändert sich die Liste danach, druckt nichts von selbst noch einmal.
   const [printing, setPrinting] = useState<PrintList | null>(null)
   const empty = typeof list !== 'function' && isPrintListEmpty(list)
   return (
     <>
-      <button type="button" className={`btn small ${quiet ? 'ghost' : 'secondary'} no-print ${className}`.trim()} disabled={empty || printing !== null} onClick={() => setPrinting(typeof list === 'function' ? list() : list)}>🖨 Liste drucken</button>
+      <button type="button" className={`btn ${quiet ? 'ghost' : 'small secondary'} no-print ${className}`.trim()} aria-label={quiet ? 'Liste drucken' : undefined} aria-describedby={describedBy} disabled={disabled || empty || printing !== null} onClick={() => setPrinting(typeof list === 'function' ? list() : list)}>{quiet ? '🖨 Drucken' : '🖨 Liste drucken'}</button>
       {printing && <Printer list={printing} onDone={() => setPrinting(null)} />}
     </>
   )

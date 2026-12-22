@@ -3,6 +3,7 @@
 import type { CostItem, Unit } from '../../shared/types.ts'
 import { isNotAllocable } from './types'
 import { keyListText } from './costForm'
+import { RUNNING_PERIOD_NOTE } from './heatingSettlementView'
 import { centsSearchText, type TableSpec } from './tableView'
 
 // `running`: Positionen der laufenden Heizperiode, die in keiner Summe zählen (wie im Fuß der Liste)
@@ -21,6 +22,7 @@ export function costTableSpec(units: readonly Pick<Unit, 'id' | 'name'>[], runni
       { id: 'paidOn', label: 'bezahlt am', value: (i) => i.paidOn ?? null, format: 'date', in: ['print', 'csv'] },
       { id: 'allocable', label: 'umlagefähig', value: (i) => (isNotAllocable(i.category) ? 'nein' : 'ja'), in: ['csv'] },
       { id: 'receipt', label: 'Beleg', value: (i) => (i.invoiceFile ? 'ja' : 'nein'), in: ['print', 'csv'] },
+      { id: 'hint', label: 'Hinweis', value: (i) => (running(i) ? RUNNING_PERIOD_NOTE : null), in: ['print', 'csv'] },
       { id: 'note', label: 'Notiz', value: (i) => i.note ?? null, in: ['print', 'csv'] },
     ],
     groupings: [

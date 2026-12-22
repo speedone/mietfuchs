@@ -356,13 +356,18 @@ Grundsatz: Jede Liste wird gleich bedient, und was man sieht, kann man mitnehmen
 - **Summen sagen, was fehlt**: Ein Zimmer zählt nicht noch einmal zur Fläche seiner Wohnung, eine Inklusivmiete nicht zur
   Kaltmiete, die laufende Heizperiode nicht zu den Kosten, ein beendetes Mietverhältnis nicht zur Miete von heute. Zähler
   haben keine Summe (Hauptzähler, verschiedene Einheiten).
-- **Von … bis** (`ranges`): leere Grenze offen, Unbekanntes fällt heraus, eine unlesbare Eingabe filtert nicht und steht als
-  Fehler am Feld. Zimmerzahlen und Objekte als Chips aus dem Bestand; mehr als neun zeigen die ersten acht.
+- **Eine Zeile, auf jeder Breite dieselbe**: Umfang, Suchen, „Filter (2)“, „Gruppieren nach“, rechts Drucken und CSV. Offen
+  liegende Chips füllten am Desktop fast den halben Schirm; sie stehen jetzt im Bereich hinter „Filter“, zu Beginn zu. Was
+  gesetzt ist, steht als Marke darunter, sonst wäre ein gemerkter Filter unsichtbar. Am Handy kommt „Sortieren nach“ in den Bereich.
+- **Filterbereich und Marken** (`FilterTools.tsx`, `filterView.ts`) hängen nicht an `useTableView`: Zustand hinein, Änderung
+  heraus. Die Berichte (#1144) nutzen sie mit gemeinsamem Zustand.
+- **Von … bis** (`ranges`): leere Grenze offen, Unbekanntes fällt heraus, Vertauschtes und Unlesbares filtert nicht; der Fehler
+  steht nach einer Pause oder beim Verlassen am Feld. Zimmerzahlen und Objekte kommen aus dem Bestand; mehr als neun Werte
+  stehen als Liste mit Suche und Mehrfachauswahl statt als Chips.
 - **Drucken und CSV** im Client aus den Spalten (listExport.ts): `format` für Zahl, Fläche, Geld und Datum, `show`, wenn der Text
   nicht der Sortierwert ist, `in` für Spalten nur auf Papier oder in der Datei. Papier lässt leere Spalten weg, die Datei
-  nicht. Ein Blatt für alle: ListPrint.tsx aus #1125, erweitert um Teile, Gruppen und Summe. Knöpfe blass in der Zeile
-  des Stands, auch unter zehn Zeilen; ohne die Angabe `list` gibt es sie nicht.
-- **Handy**: Umfang, Suche und ein Knopf „Filter und Sortierung“ mit der Zahl des Gewählten; der Rest klappt auf.
+  nicht. Ein Blatt für alle: ListPrint.tsx aus #1125, erweitert um Teile, Gruppen und Summe. Knöpfe blass rechts in der
+  Zeile, auch unter zehn Zeilen; ohne die Angabe `list` gibt es sie nicht.
 
 **Eine weitere Liste anschließen**: in ihrer Beschreibung `format` an den Spalten, dazu `groupings`, `sums` und `ranges`, soweit
 sinnvoll; an `TableTools` die Angabe `list={{ title }}`; im `tbody` `groupedRows(view, Spaltenzahl, zeile)`.

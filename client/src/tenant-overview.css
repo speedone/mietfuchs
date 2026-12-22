@@ -236,7 +236,7 @@
   .list-print th { background: none; color: var(--text); }
   .list-print tr { break-inside: avoid; page-break-inside: avoid; }
   .list-print thead { display: table-header-group; }
-  /* Teile, Gruppen und Summe (#1139); ab neun Spalten (`isDense`) kleiner */
+  /* Teile, Gruppen und Summe (#1140); ab neun Spalten (`isDense`) kleiner */
   body.print-list .list-print.dense { font-size: 8pt; }
   .list-print.dense :is(th, td) { padding: 0.8mm 1mm; }
   .list-print h3 { font-size: 11pt; margin: var(--space-3) 0 var(--space-1); color: var(--text); break-after: avoid; }

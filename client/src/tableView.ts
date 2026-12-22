@@ -12,7 +12,7 @@ export type TableSort = { column: string; dir: SortDir }
 // `value`: Wert zum Sortieren; `null` und leerer Text stehen immer unten.
 // `then`: zweiter Schlüssel bei Gleichstand, in derselben Richtung, leere unten in ihrer Gruppe (Zähler: Sparte, dann
 // Verbrauch; Stand, dann Name).
-// `format` und `show` gelten dem Druck und der CSV-Datei (#1139, listExport.ts): wie ein Wert geschrieben wird, und was dort
+// `format` und `show` gelten dem Druck und der CSV-Datei (#1140, listExport.ts): wie ein Wert geschrieben wird, und was dort
 // steht, wo `value` nur ein Sortierschlüssel ist (Stand, Sparte). `in`: wo es die Spalte gibt, Vorgabe überall; eine
 // Notiz etwa steht nur in Druck und Datei, denn ihr Kopf sortiert nicht.
 export type ColumnFormat = 'text' | 'number' | 'area' | 'cents' | 'date'
@@ -34,8 +34,9 @@ export type TableFilter<R> = { id: string; label: string; group: string; test: (
 export type TableGrouping<R> = { id: string; label: string; of: (r: R) => { key: string; label: string; order?: string | number } | null; none?: string }
 // Eine Summe im Kopf jeder Gruppe und am Ende des Drucks, über die gezeigten Zeilen. Geld in Cent. `note`: was in ihr fehlt.
 export type TableSum<R> = { label: string; format: 'area' | 'cents'; of: (rows: readonly R[]) => number | null; note?: (rows: readonly R[]) => string | null }
-// Ein Filter von … bis über eine Zahl; `cents` vergleicht den gerundeten Betrag, also den, der dasteht.
-export type TableRange<R> = { id: string; label: string; unit: string; kind: 'number' | 'cents'; value: (r: R) => number | null }
+// Ein Filter von … bis über eine Zahl; `cents` vergleicht den gerundeten Betrag, also den, der dasteht. `hint`: ein Satz am
+// Feld, etwa was dabei herausfällt.
+export type TableRange<R> = { id: string; label: string; unit: string; kind: 'number' | 'cents'; hint?: string; value: (r: R) => number | null }
 export type RangeText = { from: string; to: string }
 export type TableSpec<R> = {
   key: (r: R) => string
@@ -189,7 +190,11 @@ export function applyTable<R>(rows: readonly R[], spec: TableSpec<R>, state: Tab
 
 // ---------- von … bis (#1139) ----------
 
-const boundOf = (range: Pick<TableRange<never>, 'kind'>, text: string): number | null => (text.trim() === '' ? null : range.kind === 'cents' ? parseEuro(text) : parseNumberDe(text))
+// „8,“ ist „8,5“ auf halbem Weg und gilt solange als 8.
+const boundOf = (range: Pick<TableRange<never>, 'kind'>, text: string): number | null => {
+  const t = text.trim().replace(/(\d)[,.]$/, '$1')
+  return t === '' ? null : range.kind === 'cents' ? parseEuro(t) : parseNumberDe(t)
+}
 // Die Grenzen als Zahl (Beträge in Cent); leer oder nicht lesbar ist `null` und grenzt nicht ein.
 export function parseRange(range: Pick<TableRange<never>, 'kind'>, text: RangeText): { from: number | null; to: number | null } {
   return { from: boundOf(range, text.from), to: boundOf(range, text.to) }
@@ -201,12 +206,25 @@ export function rangeProblem(range: Pick<TableRange<never>, 'kind'>, text: Range
   if (from !== null && to !== null && from > to) return '„bis“ ist kleiner als „von“.'
   return null
 }
-type ActiveRange<R> = { range: TableRange<R>; from: number | null; to: number | null }
+export type Bounds = { from: number | null; to: number | null }
+// Die Grenzen, die gelten: Vertauschte passten zu nichts und leerten die Liste; sie filtern nicht, der Fehler steht am Feld.
+export function setBounds(range: Pick<TableRange<never>, 'kind'>, text: RangeText | undefined): Bounds | null {
+  if (!text) return null
+  const b = parseRange(range, text)
+  if (b.from === null && b.to === null) return null
+  return b.from !== null && b.to !== null && b.from > b.to ? null : b
+}
+// „Wohnfläche ab 50 m²“, „Kaltmiete je m² 8,00 bis 9,50 €“; heißt die Größe wie ihre Einheit, steht sie nur einmal da
+export function boundsText(range: Pick<TableRange<never>, 'kind' | 'label' | 'unit'>, { from, to }: Bounds): string {
+  const text = (n: number) => (range.kind === 'cents' ? fmtEuro(n).replace(/[\s\u00a0]*€$/, '') : n.toLocaleString('de-DE', { maximumFractionDigits: 3 }))
+  const span = from === null ? `bis ${text(to ?? 0)}` : to === null ? `ab ${text(from)}` : `${text(from)} bis ${text(to)}`
+  return `${range.label} ${span}${range.unit === range.label ? '' : ` ${range.unit}`}`
+}
+type ActiveRange<R> = Bounds & { range: TableRange<R> }
 export function activeRanges<R>(spec: TableSpec<R>, state: Pick<TableState, 'ranges'>): ActiveRange<R>[] {
   return (spec.ranges ?? []).flatMap((range) => {
-    const text = state.ranges?.[range.id]
-    const b = text ? parseRange(range, text) : null
-    return b && (b.from !== null || b.to !== null) ? [{ range, ...b }] : []
+    const b = setBounds(range, state.ranges?.[range.id])
+    return b ? [{ range, ...b }] : []
   })
 }
 // Ein Wert, den niemand kennt, passt zu keiner gesetzten Grenze.

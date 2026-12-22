@@ -9,7 +9,7 @@ export async function saveDownload(path: string, fallback: string): Promise<void
   saveBlob(await res.blob(), name ? decodeURIComponent(name) : fallback)
 }
 
-// Eine Datei, die im Browser entstanden ist (Listen als CSV, #1139), auf demselben Weg ablegen: Er geht auch im Programmfenster.
+// Eine Datei, die im Browser entstanden ist (Listen als CSV, #1140), auf demselben Weg ablegen: Er geht auch im Programmfenster.
 export function saveBlob(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')

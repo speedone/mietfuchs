@@ -85,6 +85,11 @@ describe('von/bis', () => {
     expect(rangeProblem(area, { from: 'abc', to: '' })).toContain('Zahl')
     expect(rangeProblem(area, { from: '80', to: '40' })).toContain('kleiner')
     expect(rangeProblem(area, { from: '40', to: '' })).toBeNull()
+    // „8,“ auf dem Weg zu „8,5“ gilt als 8; vertauschte Grenzen filtern nicht (Durchsicht S4)
+    expect(parseRange(area, { from: '8,', to: '9.' })).toEqual({ from: 8, to: 9 })
+    expect(parseRange({ kind: 'cents' }, { from: '8,', to: '' })).toEqual({ from: 800, to: null })
+    expect(rangeProblem(area, { from: '8,', to: '' })).toBeNull()
+    expect(ids({ ranges: { area: { from: '80', to: '40' } } })).toHaveLength(4)
   })
   test('grenzt ein und zeigt die Werkzeuge auch bei wenigen Zeilen', () => {
     const s = with_({ ranges: { area: { from: '50', to: '' } } })

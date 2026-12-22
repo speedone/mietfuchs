@@ -105,6 +105,7 @@ export function unitTableRows(parts: readonly UnitTablePart[], today: string): U
 }
 
 export const INCLUSIVE_NOTE = 'inkl. Nebenkosten'
+export const PER_M2_HINT = `Mieten ${INCLUSIVE_NOTE} haben keinen Wert je m² und fallen heraus.`
 export const perM2Text = (cents: number | null): string => (cents === null ? '' : fmtEuro(Math.round(cents)))
 
 // Größenklassen, wie Mietspiegel sie oft bilden (#1041: Vergleichswohnungen innerhalb einer Größe). Klassiert werden nur
@@ -135,7 +136,7 @@ const FILTERS: TableFilter<UnitTableRow>[] = [
   })),
 ]
 
-// „1 Zimmer“, „2 Zimmer“, „2,5 Zimmer“ (#1140): je Zimmerzahl im Bestand ein Chip, genau wie sie an der Wohnung steht
+// „1 Zimmer“, „2 Zimmer“, „2,5 Zimmer“ (#1139): je Zimmerzahl im Bestand ein Chip, genau wie sie an der Wohnung steht
 const roomsLabel = (n: number): string => `${n.toLocaleString('de-DE')} Zimmer`
 const STATUS_GROUPS: Record<OccupancyStatus, { label: string; order: number }> = {
   rented: { label: 'Vermietet', order: 0 }, rooms: { label: 'Vermietet', order: 0 }, withFlat: { label: 'Mit der Wohnung vermietet', order: 1 },
@@ -158,6 +159,13 @@ export function areaSum(rows: readonly UnitTableRow[]): number | null {
   const keys = new Set(rows.map((r) => r.key))
   const counted = rows.filter((r) => r.unit.areaM2 > 0 && !(r.parentKey !== null && keys.has(r.parentKey)))
   return counted.length === 0 ? null : counted.reduce((a, r) => a + r.unit.areaM2, 0)
+}
+// Steht die Wohnung in einer anderen Gruppe (Zimmerzahl, Größe), zählt ihr Zimmer hier und dort: Die Gruppen zusammen ergeben
+// dann mehr als das Gesamt, und das sagt der Vermerk.
+export function areaNote(rows: readonly UnitTableRow[]): string | null {
+  const keys = new Set(rows.map((r) => r.key))
+  const n = rows.filter((r) => r.unit.areaM2 > 0 && r.parentKey !== null && !keys.has(r.parentKey)).length
+  return n === 0 ? null : `${n} Zimmer, auch in der Fläche ${n === 1 ? 'seiner' : 'ihrer'} Wohnung enthalten`
 }
 // Die Kaltmieten; was keine ist oder fehlt, sagt der Vermerk, statt still zu fehlen.
 export function rentNote(inclusive: number, missing: number): string | null {
@@ -206,7 +214,7 @@ export function unitTableSpec({ all, floor, mea = false, choices = { rooms: [], 
     ],
     ranges: [
       { id: 'area', label: 'Wohnfläche', unit: 'm²', kind: 'number', value: (r) => (r.unit.areaM2 > 0 ? r.unit.areaM2 : null) },
-      { id: 'perM2', label: 'Kaltmiete je m²', unit: '€', kind: 'cents', value: (r) => r.perM2Cents },
+      { id: 'perM2', label: 'Kaltmiete je m²', unit: '€', kind: 'cents', hint: PER_M2_HINT, value: (r) => r.perM2Cents },
       { id: 'rooms', label: 'Zimmer', unit: 'Zimmer', kind: 'number', value: (r) => r.unit.rooms ?? null },
     ],
     groupings: [
@@ -217,7 +225,7 @@ export function unitTableSpec({ all, floor, mea = false, choices = { rooms: [], 
       { id: 'kind', label: 'Art', of: (r) => ({ key: r.kind ?? 'wohnung', label: UNIT_KIND_LABELS[r.kind ?? 'wohnung'] }) },
     ],
     sums: [
-      { label: 'Wohnfläche', format: 'area', of: areaSum },
+      { label: 'Wohnfläche', format: 'area', of: areaSum, note: areaNote },
       {
         label: 'Kaltmiete', format: 'cents', of: (rows) => { const list = rows.map(netRent).filter((c) => c !== null); return list.length === 0 ? null : list.reduce((a, b) => a + b, 0) },
         note: (rows) => rentNote(rows.filter((r) => r.rentInclusive && r.rentCents !== null).length, rows.filter((r) => r.rentMissing).length),

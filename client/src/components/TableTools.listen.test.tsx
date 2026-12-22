@@ -21,11 +21,11 @@ const spec = (houses: number): TableSpec<Row> => ({
 const make = (n: number, houses = 2): Row[] => Array.from({ length: n }, (_, i) => ({ id: `u${i + 1}`, name: `Wohnung ${i + 1}`, house: i % houses, area: i === 0 ? null : 40 + i }))
 const SPECS = new Map([[2, spec(2)], [20, spec(20)]])
 
-function Demo({ rows, houses = 2 }: { rows: Row[]; houses?: number }) {
+function Demo({ rows, houses = 2, wait }: { rows: Row[]; houses?: number; wait?: string }) {
   const view = useTableView({ id: 'demo', rows, spec: SPECS.get(houses) as TableSpec<Row> })
   return (
     <UIProvider>
-      <TableTools view={view} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} searchIn="Wohnung" list={{ title: 'Wohnungen', place: 'Lindenweg 12' }} />
+      <TableTools view={view} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} searchIn="Wohnung" list={{ title: 'Wohnungen', place: 'Lindenweg 12', wait }} />
       <Table className="stacked">
         <thead><tr><SortHeader view={view} column="name">Wohnung</SortHeader><SortHeader view={view} column="area">Wohnfläche</SortHeader></tr></thead>
         <tbody>{groupedRows(view, 2, (r) => <tr key={r.id} data-row={r.id} {...view.rowProps(r.id)}><td data-label="Wohnung"><input aria-label={`Entwurf ${r.id}`} /></td><td data-label="Wohnfläche">{r.area}</td></tr>)}</tbody>
@@ -49,6 +49,7 @@ afterEach(() => {
   localStorage.clear()
   document.body.className = ''
 })
+const openFilter = () => fireEvent.click(screen.getByRole('button', { name: /^Filter( \(\d+\))?$/ }))
 const heads = () => screen.queryAllByRole('columnheader').filter((h) => h.closest('tbody')).map((h) => h.textContent)
 const shownRows = () => [...document.querySelectorAll<HTMLElement>('[data-row]')].filter((r) => !r.hidden).map((r) => r.dataset.row)
 
@@ -68,43 +69,33 @@ test('Gruppieren: Kopfzeile je Gruppe mit Anzahl und Summe; Entwürfe in den Zei
 test('ein Filter blendet auch den Kopf einer leeren Gruppe aus', () => {
   render(<Demo rows={make(10)} />)
   fireEvent.change(screen.getByRole('combobox', { name: 'Gruppieren nach' }), { target: { value: 'house' } })
-  fireEvent.click(screen.getByRole('button', { name: /^Haus 1/ }))
+  openFilter()
+  fireEvent.click(screen.getByRole('button', { name: /^Haus 1 \(/ }))
   expect(heads()).toEqual(['Haus 1 (5) · Wohnfläche 225 m²'])
 })
-test('von … bis: deutsche Eingabe, unbekannt fällt heraus, Fehler am Feld, Zurücksetzen leert', async () => {
+test('von … bis: deutsche Eingabe, unbekannt fällt heraus, Marke und Zurücksetzen', async () => {
   render(<Demo rows={make(10)} />)
-  const toggle = screen.getByRole('button', { name: 'Von … bis filtern' })
-  fireEvent.click(toggle)
-  expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  openFilter()
   const from = screen.getByRole('textbox', { name: 'Wohnfläche von, in m²' }) as HTMLInputElement
   fireEvent.change(from, { target: { value: '47,5' } })
   await waitFor(() => expect(shownRows()).toEqual(['u9', 'u10']))
+  expect(screen.getByRole('button', { name: 'Filter (1)' })).toBeTruthy()
+  // Vertauschte Grenzen filtern nicht, statt die Liste zu leeren
   fireEvent.change(screen.getByRole('textbox', { name: 'Wohnfläche bis, in m²' }), { target: { value: '20' } })
-  expect(screen.getByRole('alert').textContent).toContain('kleiner als „von“')
-  expect(from.getAttribute('aria-invalid')).toBe('true')
-  fireEvent.click(screen.getByRole('button', { name: 'Suche und Filter zurücksetzen' }))
+  await waitFor(() => expect(shownRows()).toHaveLength(10))
+  fireEvent.change(screen.getByRole('textbox', { name: 'Wohnfläche bis, in m²' }), { target: { value: '48' } })
+  await waitFor(() => expect(shownRows()).toEqual(['u9']))
+  fireEvent.click(screen.getByRole('button', { name: 'Alle zurücksetzen' }))
   expect(from.value).toBe('')
   await waitFor(() => expect(shownRows()).toHaveLength(10))
 })
-test('der Knopf für schmale Fenster nennt, wie viel darunter gewählt ist', () => {
-  render(<Demo rows={make(10)} />)
-  const toggle = screen.getByRole('button', { name: 'Filter und Sortierung' })
-  fireEvent.click(screen.getByRole('button', { name: /^Haus 1/ }))
-  expect(toggle.textContent).toBe('Filter und Sortierung (1 aktiv)')
-  expect(screen.getByRole('search').hasAttribute('data-open')).toBe(false)
-  fireEvent.click(toggle)
-  expect(screen.getByRole('search').hasAttribute('data-open')).toBe(true)
-})
-test('viele Chips: die ersten acht, der Rest hinter einem Knopf, Gewähltes bleibt stehen', () => {
-  render(<Demo rows={make(40, 20)} houses={20} />)
-  const group = screen.getByRole('group', { name: 'Objekt' })
-  const chips = () => within(group).getAllByRole('button').filter((b) => b.hasAttribute('aria-pressed')).length
-  expect(chips()).toBe(8)
-  fireEvent.click(within(group).getByRole('button', { name: 'Alle 20 zeigen' }))
-  expect(chips()).toBe(20)
-  fireEvent.click(within(group).getByRole('button', { name: /^Haus 15/ }))
-  fireEvent.click(within(group).getByRole('button', { name: 'Weniger zeigen' }))
-  expect(chips()).toBe(9)
+test('solange geladen wird, sind Drucken und CSV gesperrt, mit dem Grund daneben', () => {
+  render(<Demo rows={make(3)} wait="Gleich, es wird noch geladen." />)
+  for (const name of ['Liste drucken', 'Als CSV exportieren']) {
+    const b = screen.getByRole('button', { name }) as HTMLButtonElement
+    expect(b.disabled).toBe(true)
+    expect(document.getElementById(b.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Gleich, es wird noch geladen.')
+  }
 })
 test('CSV: auch bei wenigen Zeilen, mit Namen der Liste und des Objekts, nur Gezeigtes', async () => {
   render(<Demo rows={make(3)} />)
@@ -119,15 +110,16 @@ test('Drucken: ein Blatt am Ende von body mit Objekt, Stand, Vermerk und Gruppen
   const print = vi.fn()
   vi.stubGlobal('print', print)
   render(<Demo rows={make(10)} />)
-  fireEvent.click(screen.getByRole('button', { name: /^Haus 1/ }))
+  openFilter()
+  fireEvent.click(screen.getByRole('button', { name: /^Haus 1 \(/ }))
   fireEvent.change(screen.getByRole('combobox', { name: 'Gruppieren nach' }), { target: { value: 'house' } })
-  fireEvent.click(screen.getByRole('button', { name: '🖨 Liste drucken' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Liste drucken' }))
   const sheet = document.querySelector<HTMLElement>('body > .list-print') ?? expect.fail('kein Blatt')
   expect(document.body.classList.contains('print-list')).toBe(true)
   const head = [...sheet.querySelectorAll('dl > div')].map((d) => d.textContent)
   expect(head[0]).toBe('ObjektLindenweg 12')
   expect(head.slice(1, 3)).toEqual(['Gezeigt5 von 10 Wohnungen (Filter: Haus 1)', 'Gruppiert nachObjekt'])
-  expect(head[3]).toMatch(/^Stand\d\d\.\d\d\.\d{4}$/)
+  expect(head[3]).toMatch(/^Gedruckt am\d\d\.\d\d\.\d{4}$/)
   expect(sheet.querySelectorAll('tbody tr')).toHaveLength(6)
   expect(sheet.textContent).toContain('Gesamt: Wohnfläche 225 m²')
   await waitFor(() => expect(print).toHaveBeenCalled())

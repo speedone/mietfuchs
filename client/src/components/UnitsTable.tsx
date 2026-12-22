@@ -246,7 +246,8 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onF
       {units.length === 0 && !all ? empty : (
         <>
           <TableTools view={view} noun={{ one: 'Einheit', many: 'Einheiten', none: 'Keine Einheit' }} searchIn="Wohnung, Mieter, Lage, Objekt" scope={scopeField}
-            list={{ title: 'Wohnungen', ...(all ? { place: 'Alle Objekte' } : {}), leftOut: loaded.errors.length > 0 && all ? `nicht geladen: ${loaded.errors.map((e) => e.name).join(', ')}` : null }} />
+            // Mitten im Laden stünden nur die Wohnungen dieses Objekts auf dem Blatt (Durchsicht M1)
+            list={{ title: 'Wohnungen', wait: all && loading ? 'Drucken und CSV gibt es, sobald alle Objekte geladen sind.' : null, ...(all ? { place: 'Alle Objekte' } : {}), leftOut: loaded.errors.length > 0 && all ? `nicht geladen: ${loaded.errors.map((e) => e.name).join(', ')}` : null }} />
           {/* Im Baum, solange „Alle Objekte“ gilt (Vorleser); der Satz erst nach der Verzögerung wie in LoadGate */}
           {all && <p className="muted m-0" role="status">{loading && late ? <><span className="spinner" />Lade die übrigen Objekte …</> : null}</p>}
           {all && !loading && loaded.errors.map((e) => <NoticeBox key={e.name} level="error" title={`Nicht geladen: ${e.name}`} action={e.error} fix={{ label: 'Erneut versuchen', onClick: retry }} />)}

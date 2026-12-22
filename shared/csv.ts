@@ -1,6 +1,6 @@
 // Zellen einer CSV-Datei, wie jede Datei von Mietfuchs sie schreibt (docs/daten-backup.md, „Exporte und ihre Form“):
 // Semikolon, deutsche Beträge ohne Tausenderpunkt, Textfelder gegen Formeln entschärft. In shared/, seit auch die
-// Oberfläche eine Liste als Datei speichert (#1139, client/src/listExport.ts); vorher in server/src/taxReceipts.ts.
+// Oberfläche eine Liste als Datei speichert (#1140, client/src/listExport.ts); vorher in server/src/taxReceipts.ts.
 export const euro = (cents: number): string => (cents / 100).toFixed(2).replace('.', ',')
 
 export const csvField = (value: string): string => (/[;"\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value)

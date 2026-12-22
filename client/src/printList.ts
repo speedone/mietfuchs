@@ -1,6 +1,6 @@
 // Eine Liste als Blatt zum Drucken (components/ListPrint.tsx): Titel, Angaben im Kopf, Spalten und Zeilen als Text. Was
 // darin steht, entscheidet die Seite (etwa maintenanceList.ts, #1125) oder die Beschreibung der Liste (`listPlan` in
-// listExport.ts, #1139). Ein Zeilenumbruch in einer Zelle beginnt eine neue Zeile.
+// listExport.ts, #1140). Ein Zeilenumbruch in einer Zelle beginnt eine neue Zeile.
 export type PrintColumn = { label: string; num?: true }
 export type PrintRows = readonly (readonly string[])[]
 // Ein Teil mit eigener Überschrift, darin Gruppen mit Kopfzeile (`head`, null: ohne)

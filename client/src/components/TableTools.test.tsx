@@ -59,6 +59,7 @@ afterEach(() => {
   localStorage.clear()
 })
 
+const openFilter = () => fireEvent.click(screen.getByRole('button', { name: /^Filter( \(\d+\))?$/ }))
 const visibleNames = () => screen.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0]?.textContent)
 
 test('der Kopf sortiert per Knopf: aufsteigend, absteigend, ursprünglich; aria-sort nur an der sortierten Spalte', () => {
@@ -99,14 +100,17 @@ test('ab zehn Zeilen: Suche blendet aus, nennt den Stand und setzt zurück', asy
   // Der Stand kommt erst nach einer Pause im Tippen, die Region steht von Anfang an da
   await waitFor(() => expect(screen.getByRole('status').textContent).toBe('4 von 12 Wohnungen'))
   expect(visibleNames()).toEqual(['Wohnung 1', 'Wohnung 10', 'Wohnung 11', 'Wohnung 12'])
-  fireEvent.click(screen.getByRole('button', { name: 'Suche und Filter zurücksetzen' }))
+  // Nur gesucht: Das Feld steht da, eine Marke gibt es nicht
+  expect(screen.queryByRole('group', { name: 'Gesetzte Filter' })).toBeNull()
+  fireEvent.change(search, { target: { value: '' } })
   expect((search as HTMLInputElement).value).toBe('')
   expect(visibleNames()).toHaveLength(12)
 })
 
 test('Chips mit aria-pressed und Zahl; nichts passt: Satz statt Tabelle, der Knopf nur einmal', async () => {
   render(<Demo rows={make(12)} />)
-  const free = screen.getByRole('button', { name: /^Frei/ })
+  openFilter()
+  const free = screen.getByRole('button', { name: /^Frei \(/ })
   expect(free.textContent).toContain('4')
   expect(free.getAttribute('aria-pressed')).toBe('false')
   fireEvent.click(free)
@@ -115,24 +119,28 @@ test('Chips mit aria-pressed und Zahl; nichts passt: Satz statt Tabelle, der Kno
   fireEvent.change(screen.getByRole('searchbox', { name: 'Suchen' }), { target: { value: 'gibtsnicht' } })
   await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Keine Wohnung passt zu Suche und Filter.'))
   expect(screen.queryByRole('table')).toBeNull()
-  expect(screen.getAllByRole('button', { name: 'Suche und Filter zurücksetzen' })).toHaveLength(1)
+  expect(screen.getAllByRole('button', { name: 'Alle zurücksetzen' })).toHaveLength(1)
 })
 
 test('gemerkt werden Sortierung und Filter, die Suche nicht; ein gemerkter Filter zeigt die Werkzeuge auch bei wenigen Zeilen', () => {
   const first = render(<Demo rows={make(12)} />)
   fireEvent.click(screen.getByRole('button', { name: 'Wohnfläche' }))
-  fireEvent.click(screen.getByRole('button', { name: /^Frei/ }))
+  openFilter()
+  fireEvent.click(screen.getByRole('button', { name: /^Frei \(/ }))
   fireEvent.change(screen.getByRole('searchbox', { name: 'Suchen' }), { target: { value: 'wohnung' } })
   first.unmount()
   render(<Demo rows={make(4)} />)
   expect(screen.getByRole('button', { name: 'Wohnfläche' }).closest('th')?.getAttribute('aria-sort')).toBe('ascending')
-  expect(screen.getByRole('button', { name: /^Frei/ }).getAttribute('aria-pressed')).toBe('true')
+  // Gemerktes steht als Marke da, ohne dass der Bereich offen ist
+  expect(screen.getByRole('button', { name: 'Filter (1)' }).getAttribute('aria-expanded')).toBe('false')
+  expect(screen.getByRole('button', { name: 'Frei: Filter entfernen' })).toBeTruthy()
   expect((screen.getByRole('searchbox', { name: 'Suchen' }) as HTMLInputElement).value).toBe('')
 })
 
 test('das Feld „Sortieren nach“ zeigt die gemerkte Sortierung und setzt sie', () => {
   localStorage.setItem('mietfuchs.tabelle.demo', JSON.stringify({ v: 1, sort: { column: 'area', dir: 'desc' }, filters: [] }))
   render(<Demo rows={make(12)} />)
+  openFilter()
   const select = screen.getByRole('combobox', { name: 'Sortieren nach' }) as HTMLSelectElement
   expect(select.value).toBe('area:desc')
   expect(select.selectedOptions[0]?.textContent).toBe('Wohnfläche absteigend')
@@ -154,16 +162,18 @@ test('reveal nimmt Suche und Filter zurück, die Sortierung bleibt', () => {
     return <TableTools view={view} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} searchIn="Wohnung" />
   }
   render(<WithReveal />)
-  fireEvent.click(screen.getByRole('button', { name: /^Frei/ }))
+  openFilter()
+  fireEvent.click(screen.getByRole('button', { name: /^Frei \(/ }))
   fireEvent.change(screen.getByRole('searchbox', { name: 'Suchen' }), { target: { value: 'x' } })
   act(() => reveal?.())
-  expect(screen.getByRole('button', { name: /^Frei/ }).getAttribute('aria-pressed')).toBe('false')
+  expect(screen.getByRole('button', { name: /^Frei \(/ }).getAttribute('aria-pressed')).toBe('false')
   expect((screen.getByRole('searchbox', { name: 'Suchen' }) as HTMLInputElement).value).toBe('')
 })
 
 test('im Druck steht, dass die Liste eingegrenzt ist', () => {
   const { container } = render(<Demo rows={make(12)} />)
-  fireEvent.click(screen.getByRole('button', { name: /^Frei/ }))
+  openFilter()
+  fireEvent.click(screen.getByRole('button', { name: /^Frei \(/ }))
   const note = container.querySelector('.print-only')
   expect(note?.textContent).toBe('Gezeigt: 4 von 12 Wohnungen (Filter: Frei)')
   fireEvent.change(screen.getByRole('searchbox', { name: 'Suchen' }), { target: { value: 'wohnung 1' } })
@@ -189,13 +199,14 @@ test('pin hält eine eben gespeicherte Zeile sichtbar, bis Suche oder Filter sic
     )
   }
   render(<WithPin />)
-  fireEvent.click(screen.getByRole('button', { name: /^Frei/ }))
+  openFilter()
+  fireEvent.click(screen.getByRole('button', { name: /^Frei \(/ }))
   const two = () => screen.getByText('Wohnung 2').hidden
   expect(two()).toBe(true)
   act(() => pin?.('u2'))
   expect(two()).toBe(false)
-  fireEvent.click(screen.getByRole('button', { name: /^Vermietet/ }))
-  fireEvent.click(screen.getByRole('button', { name: /^Vermietet/ }))
+  fireEvent.click(screen.getByRole('button', { name: /^Vermietet \(/ }))
+  fireEvent.click(screen.getByRole('button', { name: /^Vermietet \(/ }))
   expect(two()).toBe(true)
 })
 
@@ -247,19 +258,19 @@ test('festgehaltene Zeile zählt in „n von m“ und im Druckvermerk mit', asyn
     )
   }
   render(<WithPin />)
-  fireEvent.click(screen.getByRole('button', { name: /^Frei/ }))
+  openFilter()
+  fireEvent.click(screen.getByRole('button', { name: /^Frei \(/ }))
   act(() => view?.pin('u2'))
   expect(screen.getByText('Wohnung 2').hidden).toBe(false)
   await waitFor(() => expect(screen.getByRole('status').textContent).toBe('5 von 12 Wohnungen'))
   expect(document.querySelector('.print-only')?.textContent).toMatch(/^Gezeigt: 5 von 12 Wohnungen/)
 })
 
-// Browserlauf (#1051): Eine Aufzählung der durchsuchten Spalten als Platzhalter wird im Feld abgeschnitten; sie steht
-// deshalb als Hinweis unter dem Feld und ist dem Feld als Beschreibung zugeordnet.
-test('Suchfeld: worin gesucht wird, steht als Hinweis, nicht als Platzhalter', () => {
+// #1139: „Sucht in: …“ als Hinweis über dem Feld machte die Zeile höher; jetzt Platzhalter und Beschreibung für Vorleser.
+test('Suchfeld: worin gesucht wird, steht im Platzhalter und als Beschreibung', () => {
   render(<Demo rows={make(12)} />)
   const input = screen.getByRole('searchbox', { name: 'Suchen' })
-  expect(input.getAttribute('placeholder')).toBeNull()
+  expect(input.getAttribute('placeholder')).toBe('Wohnung')
   const ids = (input.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
   expect(ids.map((id) => document.getElementById(id)?.textContent).join(' ')).toBe('Sucht in: Wohnung')
 })
@@ -269,16 +280,18 @@ test('Suchfeld: worin gesucht wird, steht als Hinweis, nicht als Platzhalter', (
 test('ohne eigene Suche: kein Suchfeld, Chips wirken, Knopf und Satz nennen nur den Filter', async () => {
   render(<Demo rows={make(12)} search={false} />)
   expect(screen.queryByRole('searchbox')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: /^Frei/ }))
+  openFilter()
+  fireEvent.click(screen.getByRole('button', { name: /^Frei \(/ }))
   expect(visibleNames()).toHaveLength(4)
-  expect(screen.getByRole('button', { name: 'Filter zurücksetzen' })).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Suche und Filter zurücksetzen' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Alle zurücksetzen' })).toBeTruthy()
   await waitFor(() => expect(screen.getByRole('status').textContent).toBe('4 von 12 Wohnungen'))
 })
 
 // Eingang (#1051, Schritt 3): Karten statt Tabelle haben keine Köpfe; „Sortieren nach“ steht dann bei jeder Breite.
 test('sortAlways: „Sortieren nach“ ohne die Klasse für schmale Fenster', () => {
   const { unmount } = render(<Demo rows={make(12)} />)
+  expect(screen.queryByRole('combobox', { name: 'Sortieren nach' })).toBeNull()
+  openFilter()
   expect(screen.getByRole('combobox', { name: 'Sortieren nach' }).closest('.table-sort-narrow')).not.toBeNull()
   unmount()
   render(<Demo rows={make(12)} sortAlways />)
@@ -293,5 +306,5 @@ test('sortFew: unter zehn Zeilen nur „Sortieren nach“ für schmale Fenster, 
   unmount()
   render(<Demo rows={make(3)} search={false} sortFew />)
   expect(screen.getByRole('combobox', { name: 'Sortieren nach' }).closest('.table-sort-narrow')).not.toBeNull()
-  expect(screen.queryByRole('button', { name: /^Frei/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^Frei \(/ })).toBeNull()
 })

@@ -6,8 +6,9 @@ import { monthLabel } from './monthText'
 import { PAYMENT_KIND_LABELS, PAYMENT_KIND_OPTIONS } from './paymentForm'
 import { centsSearchText, type TableSpec } from './tableView'
 
-// `names`: Mietverhältnis → Name, wie die Zeile ihn zeigt
-export function paymentTableSpec(names: ReadonlyMap<string, string>): TableSpec<PaymentListItem> {
+// `names`: Mietverhältnis → Name, wie die Zeile ihn zeigt; `purpose`: wofür gezahlt wurde, wo es kein Monat ist (Abrechnung,
+// Forderung), derselbe Satz wie in der Zeile
+export function paymentTableSpec(names: ReadonlyMap<string, string>, purpose: (p: PaymentListItem) => string | null = () => null): TableSpec<PaymentListItem> {
   const name = (p: PaymentListItem) => names.get(p.tenancyId) ?? '-'
   return {
     key: (p) => p.id,
@@ -21,6 +22,7 @@ export function paymentTableSpec(names: ReadonlyMap<string, string>): TableSpec<
       { id: 'kind', label: 'Art', value: (p) => PAYMENT_KIND_LABELS[p.kind] ?? p.kind },
       { id: 'amount', label: 'Betrag', value: (p) => p.amountCents, format: 'cents' },
       { id: 'month', label: 'Für Monat', value: (p) => (p.designatedMonth ? monthLabel(p.designatedMonth) : null), in: ['print', 'csv'] },
+      { id: 'purpose', label: 'Zweck', value: purpose, in: ['print', 'csv'] },
       { id: 'note', label: 'Notiz', value: (p) => p.note ?? null, in: ['print', 'csv'] },
     ],
     groupings: [

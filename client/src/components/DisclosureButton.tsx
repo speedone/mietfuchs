@@ -2,7 +2,10 @@
 // nennt, was ein Klick jetzt tut (zu: `closedLabel`, offen: `openLabel`), `aria-expanded` den Zustand. Den Pfeil davor
 // (▸ zu, ▾ offen) zeichnet in index.css dieselbe Regel wie bei jedem <summary>, über die Klasse `disclosure`; er
 // steht deshalb nicht im Text. Menüs und Popover sind keine Aufklapper (popover.tsx).
-export default function DisclosureButton({ open, onToggle, closedLabel, openLabel, controls, className, describedBy }: {
+import type { Ref } from 'react'
+
+export default function DisclosureButton({ ref, open, onToggle, closedLabel, openLabel, controls, className, describedBy }: {
+  ref?: Ref<HTMLButtonElement>
   open: boolean
   onToggle: () => void
   closedLabel: string
@@ -15,7 +18,7 @@ export default function DisclosureButton({ open, onToggle, closedLabel, openLabe
   describedBy?: string
 }) {
   return (
-    <button type="button" className={`disclosure${className ? ` ${className}` : ''}`} aria-expanded={open} aria-controls={controls} aria-describedby={describedBy} onClick={onToggle}>
+    <button ref={ref} type="button" className={`disclosure${className ? ` ${className}` : ''}`} aria-expanded={open} aria-controls={controls} aria-describedby={describedBy} onClick={onToggle}>
       {open ? openLabel : closedLabel}
     </button>
   )

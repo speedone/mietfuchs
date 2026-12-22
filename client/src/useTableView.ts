@@ -6,6 +6,7 @@ import {
   applyPrepared, effectiveTable, groupTable, nextSort, prepareTable, readStoredTable, serializeTable, showsTools,
   type RangeText, type TableGroup, type TableResult, type TableSort, type TableSpec, type TableState,
 } from './tableView'
+import type { FilterValue } from './filterView'
 
 export const tableStorageKey = (id: string): string => `mietfuchs.tabelle.${id}`
 
@@ -30,6 +31,8 @@ export type TableView<R> = {
   tools: boolean
   setQuery: (query: string) => void
   toggleFilter: (id: string) => void
+  // Chips und Grenzen auf einmal, wie FilterTools.tsx sie herausreicht
+  setFilter: (value: FilterValue) => void
   setSort: (sort: TableSort | null) => void
   clickSort: (column: string) => void
   setScope: (scope: string) => void
@@ -82,6 +85,8 @@ export function useTableView<R>({ id, rows, spec, scopes = [], defaultScope, kee
   const unpin = () => setPinned((p) => (p.size === 0 ? p : new Set()))
   const setQuery = useCallback((q: string) => { unpin(); setState((s) => ({ ...s, query: q })) }, [])
   const toggleFilter = useCallback((f: string) => { unpin(); setState((s) => ({ ...s, filters: s.filters.includes(f) ? s.filters.filter((x) => x !== f) : [...s.filters, f] })) }, [])
+  // Dieselben Chips bleiben dasselbe Feld: Sonst rechnete jeder Tastendruck in einer Grenze sofort statt nachlaufend.
+  const setFilter = useCallback((v: FilterValue) => { unpin(); setState(({ ranges: _drop, ...s }) => ({ ...s, filters: v.filters === s.filters ? s.filters : [...v.filters], ...(v.ranges ? { ranges: v.ranges } : {}) })) }, [])
   const pin = useCallback((key: string) => setPinned((p) => (p.has(key) ? p : new Set([...p, key]))), [])
   const setSort = useCallback((sort: TableSort | null) => setState((s) => ({ ...s, sort })), [])
   const clickSort = useCallback((column: string) => setState((s) => ({ ...s, sort: nextSort(s.sort, column) })), [])
@@ -108,6 +113,6 @@ export function useTableView<R>({ id, rows, spec, scopes = [], defaultScope, kee
     // Festgehaltene Zeilen zählen als sichtbar, nicht als Treffer (Durchsicht M1)
     noMatch: result.narrowed && result.shown.size === 0 && result.total > 0,
     tools: showsTools(rows.length, state, scopes.length > 1),
-    setQuery, toggleFilter, setSort, clickSort, setScope, setGroup, setRange, groups, reveal, pin, isShown, rowProps,
+    setQuery, toggleFilter, setFilter, setSort, clickSort, setScope, setGroup, setRange, groups, reveal, pin, isShown, rowProps,
   }
 }
