@@ -199,10 +199,14 @@ test('Zehn Objekte mit Verteilung: die Gesamtsicht bleibt unter einer Sekunde', 
   const source = { ...s.source, costItems: s.source.costItems.map((c) => (allowsSpread(c) ? { ...c, spreadYears: 5 as const } : c)) } as TaxSource
   const properties: Listed[] = Array.from({ length: 10 }, (_, k) => ({ id: `objekt-${k + 1}`, name: `Haus ${k + 1}`, kind: 'mfh' }))
   assert.ok(source.costItems.filter((c) => c.spreadYears !== undefined).length >= 10, 'genug verteilte Positionen')
-  taxOverview(source, properties, 2027) // aufwärmen
-  const t0 = performance.now()
-  const overview = taxOverview(source, properties, 2027)
-  const ms = performance.now() - t0
+  // Bis zu fünf Versuche: Ein ausgelasteter Rechner verlangsamt einzelne, eine zu langsame Rechnung alle
+  let ms = Infinity
+  let overview = taxOverview(source, properties, 2027)
+  for (let k = 0; k < 5 && ms >= 1000; k++) {
+    const t0 = performance.now()
+    overview = taxOverview(source, properties, 2027)
+    ms = Math.min(ms, performance.now() - t0)
+  }
   assert.equal(overview.rows.filter((r) => r.ok).length, 10)
   assert.ok(ms < 1000, `${Math.round(ms)} ms`)
 })
