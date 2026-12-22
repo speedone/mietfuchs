@@ -5,13 +5,14 @@
 // Bewusst die legacy-Fassung: Die moderne setzt die allerneuesten Browser voraus und scheitert
 // schon an einem Browser vom Frühjahr 2025 („toHex is not a function“). Die legacy-Fassung
 // bringt die fehlenden Funktionen selbst mit und läuft ab Chrome 125, Safari 18 und Firefox ESR.
+import { loadPart, partError } from './loadPart'
 import type { PDFDocumentProxy, PDFWorker } from 'pdfjs-dist/legacy/build/pdf.mjs'
 
 type Pdfjs = typeof import('pdfjs-dist/legacy/build/pdf.mjs')
 let pdfjsPromise: Promise<Pdfjs> | null = null
 
 function loadPdfjs(): Promise<Pdfjs> {
-  pdfjsPromise ??= import('pdfjs-dist/legacy/build/pdf.mjs').then(
+  pdfjsPromise ??= loadPart(() => import('pdfjs-dist/legacy/build/pdf.mjs')).then(
     (pdfjs) => {
       pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/legacy/build/pdf.worker.min.mjs', import.meta.url).toString()
       return pdfjs
@@ -73,7 +74,8 @@ export async function openPdf(source: PdfSource): Promise<{ doc: PDFDocumentProx
     return { doc: await task.promise, close: () => void task.destroy() }
   } catch (err) {
     void task.destroy()
-    throw err
+    // Auch der Worker ist ein nachgeladener Programmteil
+    throw await partError(err)
   }
 }
 

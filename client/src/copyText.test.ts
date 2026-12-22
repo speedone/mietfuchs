@@ -70,3 +70,29 @@ test('markiert den ganzen Text auch mit setSelectionRange', async () => {
   }
   expect(ranges).toContainEqual([0, 9])
 })
+
+// #1134, Durchsicht: Ein offener modaler Dialog macht alles außerhalb inert. Das Hilfsfeld hing an body, bekam keinen Fokus,
+// und execCommand meldete trotzdem Erfolg. jsdom kennt inert nicht, hier nachgestellt; echt prüft es browser-check.mjs.
+test('im modalen Dialog steht das Textfeld im Dialog; ohne Fokus kein Erfolg', async () => {
+  vi.stubGlobal('navigator', {})
+  stubExec(true)
+  document.body.innerHTML = '<dialog><button>Kopieren</button></dialog>'
+  const dialog = document.querySelector('dialog')!
+  dialog.showModal()
+  ;(document.activeElement as HTMLElement | null)?.blur()
+  const focus = HTMLElement.prototype.focus
+  let blocked = false
+  HTMLElement.prototype.focus = function (o?: FocusOptions) { if (!blocked && dialog.contains(this)) focus.call(this, o) }
+  try {
+    // Safari gibt einem angeklickten Knopf keinen Fokus: Auch dann zählt der offene Dialog
+    expect(await copyText('x')).toBe(true)
+    dialog.querySelector('button')!.focus()
+    expect(await copyText('x')).toBe(true)
+    expect(document.activeElement?.textContent).toBe('Kopieren')
+    blocked = true
+    expect(await copyText('x')).toBe(false)
+  } finally {
+    HTMLElement.prototype.focus = focus
+  }
+  expect(document.querySelector('textarea')).toBeNull()
+})

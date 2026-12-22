@@ -169,9 +169,9 @@ export const isRawNetworkError = (e: unknown): boolean =>
 
 // Der Zustand für diese Anfrage; ohne lesbare Antwort `null` (ältere Fassung, Netz weg): Dann zeigt die App sich wie
 // bisher, und eine verlangte Anmeldung meldet sich über das Ereignis.
-export async function loadAccess(): Promise<AccessInfo | null> {
+export async function loadAccess(signal?: AbortSignal): Promise<AccessInfo | null> {
   try {
-    const res = await appFetch('/api/auth', { headers: { Accept: 'application/json' } })
+    const res = await appFetch('/api/auth', { headers: { Accept: 'application/json' }, ...(signal ? { signal } : {}) })
     if (!res.ok) return null
     return accessInfoOf(await res.json())
   } catch {

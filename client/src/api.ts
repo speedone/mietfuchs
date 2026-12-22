@@ -1,5 +1,6 @@
 import { parseNumberDe } from './numbers'
-import { appFetch, isRawNetworkError, OfflineError, OFFLINE_TEXT } from './access'
+import { appFetch, isOffline, isRawNetworkError, OfflineError, OFFLINE_TEXT } from './access'
+import { CHUNK_TEXT, isChunkError } from './crashReport'
 // Eine Ablehnung des Servers mit Status und Rumpf (#170): Die Buchung braucht bei 409 den Stand
 // oder die neue Vorschau aus der Antwort, nicht nur die Meldung. Für alle anderen Aufrufer bleibt
 // es ein `Error` mit derselben Meldung wie bisher.
@@ -61,13 +62,14 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 
 // Der Satz zu einem gescheiterten Abruf, für die Oberfläche (#146). api() wirft die Meldung des
 // Servers als Error; Netz weg ist schon in appFetch der deutsche Satz (#774), ein roher Netzfehler des Browsers wird es hier.
-export const errorText = (e: unknown): string => (isRawNetworkError(e) ? OFFLINE_TEXT : e instanceof Error ? e.message : String(e))
+// Ein nachgeladener Programmteil, den es nach einem Update nicht mehr gibt, ist kein Netzfehler, auch wenn Chrome ihn so nennt (#1134).
+export const errorText = (e: unknown): string => (isChunkError(e) ? (isOffline() ? OFFLINE_TEXT : CHUNK_TEXT) : isRawNetworkError(e) ? OFFLINE_TEXT : e instanceof Error ? e.message : String(e))
 
 // Der Satz zu einem gescheiterten Laden einer Seite: Verlangt der Server eine Anmeldung (#528), ist der Server erreichbar,
 // und es gilt sein Satz; der Anmeldedialog steht dann schon da, und nach der Anmeldung lädt die Seite neu.
 // Netz weg ist der gemeinsame Satz (#774), sonst der Satz des Servers (früher ein Entwicklertext wie „läuft npm run dev?“).
 export const loadErrorText = (e: unknown): string =>
-  e instanceof ApiError && e.status === 401 ? e.message : e instanceof OfflineError || isRawNetworkError(e) ? OFFLINE_TEXT : errorText(e)
+  e instanceof ApiError && e.status === 401 ? e.message : e instanceof OfflineError ? OFFLINE_TEXT : errorText(e)
 
 // Seit der Belegbuchung (#170) in shared/costItem.ts, weil der Server denselben Betrag ausschreibt.
 export { euro as fmtEuro } from '../../shared/costItem.ts'
