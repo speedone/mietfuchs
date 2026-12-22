@@ -1905,6 +1905,23 @@ export const unitNoConnection = sqliteTable(
   ],
 )
 
+// Merkmale der Einheit (#1156, shared/unitFeatures.ts), etwa „Balkon“: je Begriff eine Zeile, in der Schreibweise der ersten
+// Verwendung über alle Objekte (db/unitFeatures.ts). Kein eigenes Verzeichnis der Begriffe: Ein unbenutzter wäre sonst
+// aufzuräumen. Keine Rechnung liest sie.
+export const unitFeatures = sqliteTable(
+  'unit_features',
+  {
+    unitId: text('unit_id')
+      .notNull()
+      .references(() => units.id, { onDelete: 'cascade' }),
+    feature: text('feature').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.unitId, t.feature] }),
+    check('unit_features_feature_valid', sql.raw(`trim("feature") <> ''`)),
+  ],
+)
+
 // Ortsübliche Warmmiete einer Wohnung für die Steuer (§ 21 Abs. 2 EStG, #257), als Staffel ab einem Monat
 // ('YYYY-MM'). An der Wohnung und nicht am Mietverhältnis: Sie hängt an Wohnung und Zeit, nicht am Mieter. Fällt mit
 // der Wohnung weg. Ein Wert unter oder gleich 0 wäre kein Vergleichswert (die Quote teilte durch ihn).

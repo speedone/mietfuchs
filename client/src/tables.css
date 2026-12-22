@@ -73,3 +73,21 @@ tr:has(> td.num.wraps) > th[scope="row"], .report-rows th[scope="row"] { vertica
 @media print {
   .th-sort-arrow { display: none; }
 }
+
+/* Das Feld „Merkmale“ (#1156, components/FeatureField.tsx). Die Vorschläge liegen über den Feldern darunter, statt sie zu
+   verschieben; rollt der Körper des Seitenfensters, rollen sie mit. */
+.feature-field { display: flex; flex-direction: column; gap: var(--space-2); flex-basis: 100%; max-width: 100%; }
+.feature-anchor { position: relative; }
+.feature-options { position: absolute; top: calc(100% + 2px); left: 0; z-index: 5; width: var(--field-l); max-width: 100%; max-height: 13rem; overflow-y: auto; padding: var(--space-1); background: var(--card); border: 1px solid var(--control-border); border-radius: var(--radius-m); box-shadow: var(--shadow-pop); }
+.feature-option { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: var(--space-2); border-radius: var(--radius-s); cursor: pointer; overflow-wrap: anywhere; }
+.feature-option:hover { background: var(--hover); }
+.feature-option[aria-selected='true'] { background: var(--accent-soft); color: var(--accent-strong); }
+.feature-pills { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; padding: 0; list-style: none; }
+.feature-pills .btn { max-width: 100%; white-space: normal; }
+/* „Merkmale verwalten“ (components/UnitFeaturesDrawer.tsx) */
+.feature-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.feature-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
+@media (max-width: 640px) {
+  .feature-options { width: 100%; }
+  .feature-option { padding: var(--space-3) var(--space-2); }
+}
