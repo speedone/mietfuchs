@@ -19,14 +19,16 @@ import {
   withDamageStatus, type DamageField,
 } from '../damageForm'
 import { workPlaceOptions } from '../workForm'
+import { claimCaseOfDamage, claimOffer, claimStart } from '../claimStart'
 import AttachedDocuments from './AttachedDocuments'
 import { CardHeader } from './Card'
+import ClaimOfferBlock, { type ClaimWay } from './ClaimOfferBlock'
 import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import { useConfirm, useToast } from './feedback'
 import Field from './Field'
 
-export default function DamageDrawer({ propertyId, damage, kind = null, place, units, equipment, tenancies, works, today, onSaved, onClose, onStale, onDeposit, onOpenWork, onNewWork }: {
+export default function DamageDrawer({ propertyId, damage, kind = null, place, units, equipment, tenancies, works, today, onSaved, onClose, onStale, onDeposit, onOpenWork, onNewWork, claim }: {
   propertyId: string | null
   damage: Damage | null
   // Beim Anlegen: Meldung (#893) oder Schaden (`null`)
@@ -47,6 +49,8 @@ export default function DamageDrawer({ propertyId, damage, kind = null, place, u
   // Eine Arbeit des Schadens öffnen bzw. eine neue zu ihm anlegen (dort „Kostenposition anlegen“); ohne nur die Liste
   onOpenWork?: (workId: string) => void
   onNewWork?: () => void
+  // „Forderung anlegen“ im Mietkonto (#1125); ohne fehlt der Abschnitt
+  claim?: ClaimWay
 }) {
   const [form, setForm] = useState(() => damageFormOf(damage, today, place, equipment, tenancies, kind))
   const seen = useSeenRecord(damage?.id, damage ? [damage] : [], {
@@ -71,22 +75,24 @@ export default function DamageDrawer({ propertyId, damage, kind = null, place, u
   // Geändert gegen den gesehenen Stand: dann wird vor dem Sprung in eine Arbeit gespeichert (Durchsicht S5, Muster WorkDrawer)
   const changed = creating || !sameDraft(form, damageFormOf(seen.current ?? damage, today, place, equipment, tenancies, kind))
 
-  // Speichert; `false` bei einer Meldung (sie steht dann im Fuß des Fensters).
-  async function store(): Promise<boolean> {
+  const claimCase = damage && claim ? claimCaseOfDamage({ ...form, id: damage.id, tenancyId: form.tenancyId === '' ? null : form.tenancyId }, claim.stock) : null
+
+  // Speichert und gibt den gespeicherten Stand zurück; `null` bei einer Meldung (sie steht dann im Fuß des Fensters).
+  async function store(): Promise<Damage | null> {
     const result = damageBody(form, today)
     if ('problems' in result) {
       errors.report(result.problems)
-      return false
+      return null
     }
     try {
-      await api(withProperty(path, propertyId), { method: creating ? 'POST' : 'PUT', body: JSON.stringify(creating ? result.body : { ...result.body, ...ifUnchanged(seen.current) }) })
+      const saved = await api<Damage>(withProperty(path, propertyId), { method: creating ? 'POST' : 'PUT', body: JSON.stringify(creating ? result.body : { ...result.body, ...ifUnchanged(seen.current) }) })
       const said = result.body.kind === 'request' ? 'Meldung' : 'Schaden'
       toast(creating ? `${said} „${result.body.title}“ angelegt.` : `${said} „${result.body.title}“ gespeichert.`)
-      return true
+      return saved
     } catch (e) {
       errors.show(staleText(e, seen.current, damageStaleFields(form.kind)) ?? errorText(e))
       if (isStale(e)) onStale?.()
-      return false
+      return null
     }
   }
 
@@ -101,6 +107,16 @@ export default function DamageDrawer({ propertyId, damage, kind = null, place, u
       onSaved()
     }
     go()
+  }
+
+  // Ins Mietkonto (#1125): wie in eine Arbeit, vorbelegt aus dem gespeicherten Stand.
+  async function toClaim(go: (saved: Damage) => void) {
+    const saved = changed ? await store() : seen.current ?? damage
+    if (saved) go(saved)
+  }
+  const newClaim = (saved: Damage) => {
+    const c = claim ? claimCaseOfDamage(saved, claim.stock) : null
+    if (c && claim) claim.onNew(claimStart(c, claim.stock, today))
   }
 
   async function remove() {
@@ -169,6 +185,9 @@ export default function DamageDrawer({ propertyId, damage, kind = null, place, u
             {DAMAGE_CAUSE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </Field>
+        {claim && damage && form.cause === 'unknown' && (
+          <p className="muted m-0">Hat der Mieter den Schaden verursacht, wählen Sie „durch den Mieter“; dann können Sie hier die Forderung anlegen.</p>
+        )}
         {deposit && (
           <div className="flex flex-wrap gap-2 items-baseline">
             <p className="muted m-0">{DEPOSIT_DAMAGE_TEXT}</p>
@@ -224,6 +243,10 @@ export default function DamageDrawer({ propertyId, damage, kind = null, place, u
                 </ul>
               )}
           </section>
+        )}
+        {claimCase && claim && (
+          <ClaimOfferBlock offer={claimOffer(claimCase, claim.stock)} changed={changed} busy={saving.busy}
+            onNew={() => void saving.run(() => toClaim(newClaim))} onShow={(c) => void saving.run(() => toClaim(() => claim.onShow(c)))} />
         )}
         {damage && (
           <AttachedDocuments propertyId={propertyId} subject={`d:${damage.id}`} subjectLabel={`${noun}: ${clipLabel(damage.title, 21)}`} kind={request ? '' : 'foto'}

@@ -4,6 +4,7 @@
 // klappt ein späterer Besuch der Seite nichts mehr von selbst auf.
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import type { ClaimStart } from './claimStart'
 import type { NoticeSubject } from './types'
 import type { PaymentForm } from './paymentForm'
 
@@ -72,6 +73,9 @@ export type JumpTarget =
   // vorbelegt (installmentPayment.ts); gebucht wird erst beim Speichern. `rate` nennt die Rate eines Mietrückstands, damit
   // das Mietkonto danach die nächste Zahlung dieser Rate anbietet.
   | { kind: 'newPayment'; form: PaymentForm; notice?: string; rate?: { planId: string; index: number } }
+  // „Forderung anlegen“ aus Meldung, Schaden oder Arbeit (#1125, claimStart.ts): das Formular des Mietkontos vorbelegt, danach
+  // der Weg zurück dorthin
+  | { kind: 'newClaim'; start: ClaimStart }
 
 // Ein Eintrag des Servers, kein Ziel der Oberfläche
 export const isSubject = (t: JumpTarget): t is NoticeSubject => 'id' in t && t.kind !== 'payment' && t.kind !== 'equipment'

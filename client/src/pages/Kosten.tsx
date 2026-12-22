@@ -137,7 +137,7 @@ import { renderThumbnail } from '../pdfPreview'
 import { receiptText } from '../pdfIntake'
 import { invoiceDateFromText } from '../invoiceDateText'
 import { adoptPrevious, receiptItemForm, vendorPrevious, type ReceiptStart } from '../receiptForm'
-import { backToWorkLabel, invoiceLinkBody, workInvoiceForm, workInvoiceIntro, type WorkInvoiceStart } from '../workInvoice'
+import { backToWorkLabel, invoiceLinkBody, smallRepairStartNote, workInvoiceForm, workInvoiceIntro, type WorkInvoiceStart } from '../workInvoice'
 import type { WorkEntry } from '../../../shared/types.ts'
 import { receiptName } from '../receipts'
 import { compareName } from '../../../shared/compareName.ts'
@@ -555,7 +555,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
     workDone.current = workStart
     setError('')
     setBookedNote(null)
-    setForm(workInvoiceForm(workStart, units, meters, keyCtx))
+    setForm(workInvoiceForm(workStart, units, meters, keyCtx, tenancies, allUnits))
     setFromWork(workStart)
     onWorkStartDone?.()
   })
@@ -1541,6 +1541,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
           {fromWork && !form.id && (
             <div className="field-group">
               <p className="m-0">{workInvoiceIntro(fromWork)}</p>
+              {smallRepairStartNote(fromWork, tenancies, allUnits) && <p className="m-0">{smallRepairStartNote(fromWork, tenancies, allUnits)}</p>}
               {fromWork.periodNote && <p className="m-0 muted">{fromWork.periodNote}</p>}
             </div>
           )}
@@ -1652,7 +1653,8 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
               )
             })()}
             {/* #982: Kleinreparatur des Mieters, nur an „Nicht umlagefähig“ und nur mit einem Mieter mit Klausel. */}
-            <SmallRepairField category={form.category} value={form.smallRepair} onChange={(smallRepair) => setForm({ ...form, smallRepair })} units={units} tenancies={tenancies} propertyId={propertyId} itemId={form.id ?? null} amount={form.amount} inputVatCents={smallRepairInputVat(form.inputVat, form.amount, inputVatShown)} allUnits={allUnits} description={form.description} {...formErrors.field('smallRepair')} />
+            <SmallRepairField category={form.category} value={form.smallRepair} onChange={(smallRepair) => setForm({ ...form, smallRepair })} units={units} tenancies={tenancies} propertyId={propertyId} itemId={form.id ?? null} amount={form.amount} inputVatCents={smallRepairInputVat(form.inputVat, form.amount, inputVatShown)} allUnits={allUnits}
+              places={form.key === 'direct' && form.directUnitId ? [form.directUnitId] : form.participants ?? (!form.id && fromWork?.unitId ? [fromWork.unitId] : [])} description={form.description} {...formErrors.field('smallRepair')} />
             {/* Betriebsstrom (Heizung PR 15): sichtbar ohne Aufklappen, wer ihn braucht. */}
             <OperatingPowerFields form={form} items={items} periodKey={key} plantEnergy={plantOfForm ? billingEnergy(plantOfForm) : undefined} service={serviceReceivesOperatingPower(plants, period)} onChange={setForm} />
             <details className="extra-details" open={!!(selfPlant || form.serviceFrom || form.serviceTo || form.taxYear || form.paidOn || form.heatingPart !== '' || showTaxYear || form.spreadYears !== '' || droppedSpreadText(storedItem, form))}>

@@ -63,6 +63,8 @@ export function claimBody(form: TenantClaimForm): Checked<TenantClaimBody, Tenan
 
 // Hinweise im Fenster, je nach Art.
 export const CLAIM_AMOUNT_HINT = 'Den Betrag setzen Sie selbst, etwa nach Rechnung oder Kostenvoranschlag. Einen Abzug „neu für alt“ für ältere Sachen rechnet Mietfuchs nicht.'
+// Rn. 20 des Urteils: Ein Schaden entsteht erst, wenn der Vermieter die Anlage austauschen darf und es tatsächlich tut.
+export const KEY_AMOUNT_HINT = 'Den Betrag setzen Sie selbst, etwa nach der Rechnung. Den Austausch einer Schließanlage können Sie erst verlangen, wenn sie tatsächlich ausgetauscht ist, nicht schon nach einem Kostenvoranschlag (BGH, Urteil vom 05.03.2014, VIII ZR 205/13).'
 export const CLAIM_TAX_HINT = 'Ersetzt der Mieter Kosten, die Sie als Werbungskosten absetzen (Reparatur, neues Schloss), ist seine Zahlung eine Einnahme. Ersetzt er einen Wertverlust, den Sie nicht beseitigen lassen, ist sie es in der Regel nicht, außer der Schaden hat zu einer Absetzung für außergewöhnliche Abnutzung (AfaA) geführt. Behalten Sie dafür die Kaution ein, zählt die Verrechnung immer. Im Zweifel fragen Sie Ihre Steuerberatung.'
 export const ARREARS_HINT = 'Nur, wenn Sie die Miete nicht in Mietfuchs führen: Tragen Sie den Rückstand mit dem Stand des Tages ein und ändern Sie ihn, wenn sich etwas tut. Zahlungen darauf erfassen Sie in dem anderen Programm. Sobald Sie hier Mieten erfassen, kommt der Rückstand aus dem Mietkonto, und diese Forderung zählt nicht mehr.'
 export const SUPERSEDED_TEXT = 'Zählt nicht mehr: Seit Sie hier Mieten erfassen, kommt der Rückstand aus dem Mietkonto. Löschen Sie diese Forderung, wenn Sie sie nicht mehr brauchen.'
@@ -70,7 +72,7 @@ export const SUPERSEDED_TEXT = 'Zählt nicht mehr: Seit Sie hier Mieten erfassen
 export function claimFormHints(form: Pick<TenantClaimForm, 'kind'>): string[] {
   if (form.kind === 'arrears') return [ARREARS_HINT]
   if (form.kind === '') return []
-  return [CLAIM_AMOUNT_HINT]
+  return [form.kind === 'key' ? KEY_AMOUNT_HINT : CLAIM_AMOUNT_HINT]
 }
 
 export const claimSavedText = (body: Pick<TenantClaimBody, 'kind' | 'amountCents'>, isNew: boolean): string =>

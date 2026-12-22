@@ -225,6 +225,11 @@ export const REQUEST_MONEY_HINT = 'Ist die Meldung erledigt, tragen Sie die Arbe
 // ---------- Liste ----------
 
 export type DamageRow = { damage: Damage; kindLabel: 'Meldung' | 'Schaden'; date: string; where: string; status: string; cause: string; works: number; costCents: number; costCount: number }
+// Der Ort in Worten, für die Listen und ihren Druck (#1125)
+export function damagePlaceText(d: Pick<Damage, 'unitId' | 'equipmentId'>, units: readonly Pick<Unit, 'id' | 'name'>[], equipment: readonly Pick<Equipment, 'id' | 'label'>[]): string {
+  const unit = d.unitId ? `Wohnung ${units.find((u) => u.id === d.unitId)?.name ?? 'gelöscht'}` : 'Ganzes Haus'
+  return d.equipmentId ? `${equipment.find((e) => e.id === d.equipmentId)?.label ?? 'Gerät'}${d.unitId ? `, ${unit}` : ''}` : unit
+}
 export function damageRows(
   damages: readonly Damage[],
   units: readonly Pick<Unit, 'id' | 'name'>[],
@@ -232,8 +237,6 @@ export function damageRows(
   works: readonly Pick<WorkEntry, 'damageId' | 'costItemIds'>[],
   costs: readonly Pick<CostItem, 'id' | 'amountCents'>[],
 ): DamageRow[] {
-  const unitName = new Map(units.map((u) => [u.id, u.name]))
-  const eqLabel = new Map(equipment.map((e) => [e.id, e.label]))
   const amount = new Map(costs.map((c) => [c.id, c.amountCents]))
   // Offene zuerst, darin der jüngste zuerst; am selben Tag nach Kennung.
   const rank = (d: Damage) => (isDamageClosed(d.status) ? 1 : 0)
@@ -241,15 +244,13 @@ export function damageRows(
     .slice()
     .sort((a, b) => rank(a) - rank(b) || (a.noticedOn === b.noticedOn ? (a.id < b.id ? -1 : 1) : a.noticedOn < b.noticedOn ? 1 : -1))
     .map((d) => {
-      const unit = d.unitId ? `Wohnung ${unitName.get(d.unitId) ?? 'gelöscht'}` : 'Ganzes Haus'
-      const where = d.equipmentId ? `${eqLabel.get(d.equipmentId) ?? 'Gerät'}${d.unitId ? `, ${unit}` : ''}` : unit
       const own = works.filter((w) => w.damageId === d.id)
       const ids = [...new Set(own.flatMap((w) => w.costItemIds))]
       return {
         damage: d,
         kindLabel: damageNoun(d),
         date: fmtDate(d.noticedOn),
-        where,
+        where: damagePlaceText(d, units, equipment),
         status: d.status === 'done' && d.doneOn ? `erledigt am ${fmtDate(d.doneOn)}` : DAMAGE_STATUS_LABELS[d.status],
         cause: DAMAGE_CAUSE_LABELS[d.cause],
         works: own.length,
@@ -313,7 +314,7 @@ export function damageKindOptions(form: Pick<DamageForm, 'kind' | 'cause' | 'ins
   ]
 }
 export const withDamageKind = (form: DamageForm, value: '' | DamageKind): DamageForm => ({ ...form, kind: value === 'request' ? 'request' : null })
-export const DAMAGE_KIND_HINT = 'Meldung: ein Anliegen des Mieters, das Sie erledigen. Schaden: wenn die Ursache, eine Versicherung oder eine Forderung an den Mieter eine Rolle spielt.'
+export const DAMAGE_KIND_HINT = 'Meldung: ein Anliegen des Mieters, das Sie erledigen. Schaden: wenn die Ursache, eine Versicherung oder eine Beschädigung durch den Mieter eine Rolle spielt.'
 
 // Offene Meldungen (Reiter „Anstehend“, E7): nicht erledigt und nicht abgelehnt, die älteste zuerst (wer am längsten wartet).
 export function openRequests<T extends Pick<Damage, 'id' | 'kind' | 'status' | 'noticedOn'>>(damages: readonly T[]): T[] {
