@@ -858,7 +858,7 @@ function withDeferred<T extends SnapshotTenancy>(plans: readonly InstallmentPlan
 // Objekten geteilt und die Teilung an ihm gemerkt (#1079): Die Übersicht über alle Objekte grenzt nach einem Schreiben
 // jedes Objekt ein, und bei 50 Objekten ging so jede Eingrenzung erneut durch 187.000 Ablesungen. Die Teilung folgt
 // derselben Regel wie die Filter darunter (Wurzel mit Objekt, Erbe über seine Wurzel) und behält die Reihenfolge;
-// zurück gehen Kopien, damit ein Aufrufer sie wie bisher verändern darf. Ein offener Bestand wird wie bisher gefiltert.
+// zurück gehen Kopien (außer den Zahlungen, nächster Satz), damit ein Aufrufer sie wie bisher verändern darf. Ein offener Bestand wird wie bisher gefiltert.
 // Die Zahlungen gehen eingefroren und ohne Kopie zurück (#1084): So bleibt es dieselbe Liste, und was rentAllocation.ts
 // aus ihr liest (`paymentIndexOf`), ist einmal je Objekt gerechnet statt je Mietverhältnis und Rechnung.
 const frozenList = <E>(list: E[]): E[] => {

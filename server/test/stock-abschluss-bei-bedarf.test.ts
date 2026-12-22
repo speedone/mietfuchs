@@ -13,7 +13,7 @@ import path from 'node:path'
 import { closedSettlements } from '../src/db/schema.ts'
 import type { OpenedDatabase } from '../src/db/open.ts'
 import { readClosedSettlements, readStock } from '../src/db/read.ts'
-import { standExtract } from '../src/db/standText.ts'
+import { standExtract, UNOPENED, warmExtracts } from '../src/db/standText.ts'
 import { frozenSettlementOf } from '../src/snapshot.ts'
 import { NewerFrozenFormat, FROZEN_FORMAT, FROZEN_FORMAT_FIELD, FROZEN_VERSION_FIELD } from '../src/frozenStand.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
@@ -135,4 +135,38 @@ test('Abschluss bei Bedarf: Auszüge (standExtract) entpacken den Stand einmal f
       JSON.parse = parse
     }
   })
+})
+
+// Ein Eintrag, dessen Stand noch als Text vorliegt, wie db/read.ts ihn anlegt.
+function unopenedEntry(text: string): object {
+  const entry = {}
+  UNOPENED.set(entry, { text, opened: () => undefined })
+  return Object.freeze(entry)
+}
+const nextRounds = async (n = 20) => {
+  for (let i = 0; i < n; i++) await new Promise((resolve) => setImmediate(resolve))
+}
+
+test('Abschluss bei Bedarf: ein Stand mit kaputtem Inneren und lesbarem Ende beendet beim Vorab-Ziehen nicht den Server (Durchsicht #1084)', async () => {
+  const seen = standExtract(() => 'gelesen')
+  const entry = unopenedEntry(`{"a":[1,2,,"${FROZEN_FORMAT_FIELD}":${FROZEN_FORMAT},"${FROZEN_VERSION_FIELD}":"0.27.0"}`)
+  warmExtracts([entry])
+  await nextRounds()
+  // Der Fehler gehört der Anfrage, die den Auszug braucht.
+  assert.throws(() => seen(entry), SyntaxError)
+})
+
+test('Abschluss bei Bedarf: das Vorab-Ziehen nimmt nur die Abschlüsse des neuesten Bestands (Durchsicht #1084)', async () => {
+  const pulled: string[] = []
+  standExtract((s) => {
+    const marker: unknown = Reflect.get(Object(s), 'marker')
+    if (typeof marker === 'string' && marker.startsWith('vorab-')) pulled.push(marker)
+    return null
+  })
+  const text = (marker: string) => `{"marker":"${marker}","${FROZEN_FORMAT_FIELD}":${FROZEN_FORMAT},"${FROZEN_VERSION_FIELD}":"0.27.0"}`
+  // Ein Bestand wird gelesen, und bevor die Pausen kommen, ersetzt ihn ein neuer: Der alte bleibt nicht im Speicher.
+  warmExtracts([unopenedEntry(text('vorab-alt'))])
+  warmExtracts([unopenedEntry(text('vorab-neu'))])
+  await nextRounds()
+  assert.deepEqual(pulled, ['vorab-neu'])
 })

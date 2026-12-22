@@ -35,9 +35,18 @@ function extractAll(entry: object): Map<Extract, { value: unknown } | { error: u
   const done = DONE.get(entry) ?? new Map<Extract, { value: unknown } | { error: unknown }>()
   const missing = EXTRACTS.filter((x) => !done.has(x))
   if (missing.length > 0) {
-    const lazy = UNOPENED.get(entry)
-    const opened = lazy?.opened()
-    const stand = lazy === undefined ? wholeStand(entry) : opened !== undefined ? opened : JSON.parse(lazy.text)
+    let stand: unknown
+    try {
+      const lazy = UNOPENED.get(entry)
+      const opened = lazy?.opened()
+      stand = lazy === undefined ? wholeStand(entry) : opened !== undefined ? opened : JSON.parse(lazy.text)
+    } catch (error) {
+      // Ein Stand, der sich nicht entpacken lässt (Inneres kaputt, Ende lesbar): Jeder Auszug meldet den Fehler der Anfrage,
+      // die ihn braucht; das Vorab-Ziehen in den Pausen darf daran nicht den Server beenden (Durchsicht #1084).
+      for (const x of missing) done.set(x, { error })
+      DONE.set(entry, done)
+      return done
+    }
     for (const x of missing) {
       try {
         done.set(x, { value: x(stand) })
@@ -58,8 +67,11 @@ const WARM_SLICE_MS = 4
 let warmQueue: object[] = []
 let warmAt = 0
 let warming = false
+// Ein neuer Bestand ersetzt die Liste (Durchsicht #1084): Die Einträge eines ersetzten Bestands samt Text blieben sonst
+// im Speicher und würden noch entpackt.
 export function warmExtracts(entries: readonly object[]): void {
-  for (const e of entries) if (Object.isFrozen(e) && UNOPENED.has(e) && !DONE.has(e)) warmQueue.push(e)
+  warmQueue = entries.filter((e) => Object.isFrozen(e) && UNOPENED.has(e) && !DONE.has(e))
+  warmAt = 0
   if (!warming && warmAt < warmQueue.length) {
     warming = true
     setImmediate(warmStep)
