@@ -55,6 +55,14 @@ describe('Wohnungen', () => {
     expect(listPlan(view(rows, spec)).columns[0]?.label).toBe('Objekt')
     expect(listPlan(view(rows, spec, { group: 'property' })).columns.map((c) => c.label)).not.toContain('Objekt')
   })
+  test('nach Stand gruppiert bleibt „vermietet seit …“ auf Blatt und in der Datei, die Gruppe hat ihre eigene Spalte', () => {
+    const v = view(rows, spec, { group: 'status' })
+    expect(listPlan(v).columns.map((c) => c.label)).toContain('Stand')
+    const lines = csvLines(v)
+    expect(lines[0]).toMatch(/^Gruppe \(Stand\);Objekt;.*;Stand;/)
+    expect(lines[1]).toMatch(/^Vermietet;Süd;A;.*;vermietet seit 01\.01\.2020;/)
+    expect(csvLines(view(rows, spec, { group: 'property' }))[0]).toMatch(/^Objekt;Name;/)
+  })
   test('Datei: Stand als Wort, die Inklusivmiete gekennzeichnet, das Zimmer mit seiner Wohnung', () => {
     const lines = csvLines(view(rows, spec))
     expect(lines[0]).toBe('Objekt;Name;Art;Zimmer;Wohnfläche (m²);Mieter;Kaltmiete heute (EUR);Kaltmiete je m² (EUR);Stand;Hinweis;Notiz')

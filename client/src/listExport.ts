@@ -50,6 +50,10 @@ function parts<R>({ spec, state, result }: ListView<R>, sections: readonly ListS
     return { title: s.title, rows, groups }
   }).filter((s) => s.rows.length > 0)
 }
+// Ob eine Spalte in jeder Zeile wörtlich sagt, was im Kopf ihrer Gruppe steht („Objekt“). „vermietet seit …“ unter „Vermietet“
+// sagt mehr und bleibt.
+const saysGroup = <R>(c: TableColumn<R>, label: string, list: ReturnType<typeof parts<R>>): boolean =>
+  c.label === label && list.every((s) => s.groups.every((g) => g.rows.every((r) => printText(c, r) === g.label)))
 const whole = <R>(view: ListView<R>): ListSection<R>[] => [{ title: null, rows: view.result.rows }]
 
 export function listPlan<R>(view: ListView<R>, sections: readonly ListSection<R>[] = whole(view)): ListPlan {
@@ -58,7 +62,7 @@ export function listPlan<R>(view: ListView<R>, sections: readonly ListSection<R>
   const all = list.flatMap((s) => s.rows)
   const grouping = groupingOf(spec, state)
   // Auf dem Papier entfällt, was in keiner Zeile steht oder schon im Kopf der Gruppe („Objekt“); in der Datei bleibt die Spalte, damit ihre Form gleich bleibt.
-  const columns = spec.columns.filter((c) => columnIn(c, 'print') && c.label !== grouping?.label && all.some((r) => printText(c, r) !== ''))
+  const columns = spec.columns.filter((c) => columnIn(c, 'print') && !(grouping !== null && saysGroup(c, grouping.label, list)) && all.some((r) => printText(c, r) !== ''))
   const sort = state.sort ? spec.columns.find((c) => c.id === state.sort?.column) : undefined
   return {
     columns: columns.map((c) => ({ id: c.id, label: c.label, num: c.format === 'number' || c.format === 'area' || c.format === 'cents' })),
@@ -88,10 +92,13 @@ export function listCsv<R>(view: ListView<R>, sections: readonly ListSection<R>[
   const { spec, state } = view
   const columns = spec.columns.filter((c) => columnIn(c, 'csv'))
   const grouping = groupingOf(spec, state)
-  const groupColumn = grouping !== null && !columns.some((c) => c.label === grouping.label)
+  const list = parts(view, sections)
+  const groupColumn = grouping !== null && !columns.some((c) => saysGroup(c, grouping.label, list))
+  // Zwei Spalten mit demselben Namen ließen sich nicht auseinanderhalten
+  const groupLabel = grouping === null ? '' : columns.some((c) => c.label === grouping.label) ? `Gruppe (${grouping.label})` : grouping.label
   const lines = [
-    [...(groupColumn ? [csvField(grouping.label)] : []), ...columns.map((c) => csvField(csvLabel(c)))],
-    ...parts(view, sections).flatMap((s) => s.groups.flatMap((g) => g.rows.map((r) => [...(groupColumn ? [textField(g.label)] : []), ...columns.map((c) => csvText(c, r))]))),
+    [...(groupColumn ? [csvField(groupLabel)] : []), ...columns.map((c) => csvField(csvLabel(c)))],
+    ...list.flatMap((s) => s.groups.flatMap((g) => g.rows.map((r) => [...(groupColumn ? [textField(g.label)] : []), ...columns.map((c) => csvText(c, r))]))),
   ]
   return `\ufeff${lines.map((l) => l.join(';')).join('\r\n')}\r\n`
 }
