@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { eq } from 'drizzle-orm'
-import type { Settlement, Tenancy, Unit } from '../../shared/types.ts'
+import type { HeatingPlant, Settlement, Tenancy, Unit } from '../../shared/types.ts'
 import type { CostPerAreaReport } from '../../shared/costPerArea.ts'
 import { settlementTotals } from '../../shared/settlementTotals.ts'
 import { closedSettlements } from '../src/db/schema.ts'
@@ -92,6 +92,37 @@ test('Betriebskosten je m²: Einheiten ohne Wohnfläche stehen am Zeitraum, Gara
     assert.deepEqual([p?.areaM2, p?.unitsWithoutArea], [60, ['DG']])
     const settlement = await s.api<Settlement>('/api/settlement/2025')
     assert.deepEqual(settlement.areaBasisMissingUnits, ['DG'])
+  } finally {
+    s.stop()
+  }
+})
+
+// #1174: Die Route reicht Nachfolge und letzten Betriebstag der Anlagen weiter. Ohne sie gälten die alte Anlage als
+// durchgehend und die neue als eigene, und sechs Monate Gas stünden neben zwölf mit „-50 %“.
+test('Betriebskosten je m²: nach einem Anlagentausch mit neuer Heizperiode keine Veränderung bei den Heizkosten', async () => {
+  const s = await startServer()
+  try {
+    const send = <T>(path: string, method: string, body: unknown) => s.api<T>(path, { method, body: JSON.stringify(body) })
+    await send<Unit>('/api/units', 'POST', { name: 'EG', areaM2: 100, participates: true })
+    const { plant: gas } = await send<{ plant: HeatingPlant }>('/api/heating-plants', 'POST', { energy: 'gas', method: 'manual' })
+    const { plant: oil } = await send<{ plant: HeatingPlant }>(`/api/heating-plants/${gas.id}/replace`, 'POST', { date: '2025-07-01', energy: 'oil', method: 'manual' })
+    assert.equal(oil.replacesPlantId, gas.id)
+    const rules = { startMonth: 1, changes: ['2025-07'] }
+    const { token } = await send<{ token: string }>(`/api/heating-plants/${oil.id}/period/preview`, 'POST', { rules })
+    await send(`/api/heating-plants/${oil.id}/period`, 'PUT', { rules, answers: { understood: true, token } })
+    const cost = (period: string, category: string, amountCents: number, heatingPlantId?: string) =>
+      send('/api/costItems', 'POST', { period, category, description: `${category} ${period}`, amountCents, key: 'area', ...(heatingPlantId ? { heatingPlantId, paidOn: `${period.slice(0, 4)}-12-01` } : {}) })
+    for (const year of [2024, 2025, 2026]) await cost(`${year}-01`, 'Grundsteuer', 60000)
+    await cost('2024-01', 'Heizung und Warmwasser', 300000, gas.id)
+    await cost('2025-01', 'Heizung und Warmwasser', 150000, gas.id)
+    await cost('2025-07', 'Heizung und Warmwasser', 310000, oil.id)
+
+    const { periods } = await s.api<CostPerAreaReport>('/api/cost-per-area')
+    assert.deepEqual(periods.map((p) => [p.key, p.heatingCents, p.heatingMismatch]), [
+      ['2024-01', 300000, undefined],
+      ['2025-01', 150000, { kind: 'length', before: 'Januar bis Dezember 2024', now: 'Januar bis Juni 2025' }],
+      ['2026-01', 310000, { kind: 'length', before: 'Januar bis Juni 2025', now: 'Juli 2025 bis Juni 2026' }],
+    ])
   } finally {
     s.stop()
   }

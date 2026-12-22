@@ -25,6 +25,30 @@ const SKIP_BUILD = argv.includes('--skip-build')
 const VIEWPORT = { width: 1440, height: 900 }
 const SCALE = Number(opt('scale', '1'))
 
+// Die Mieten des laufenden Jahres bis heute. Der gemeinsame Beispielbestand lässt sie weg, weil Druckprüfung und
+// Browserlauf offene Monate brauchen (Zahlungserinnerung, Ratenvereinbarung); auf den Bildern fragte das Mietkonto sonst,
+// ob die Mieten in einem anderen Programm eingehen (#1119).
+/** @type {Record<string, number>} */
+const MONTHLY = { 'Anna Becker': 93000, 'Lea Schneider': 79000, 'Familie Yilmaz': 128000, 'Markus Klein': 6000, 'Sophie Wagner': 95000 }
+/** @param {any} api @param {string[]} properties */
+async function payCurrentYear(api, properties) {
+  const now = new Date()
+  const months = now.getDate() >= 3 ? now.getMonth() + 1 : now.getMonth()
+  const paid = new Set()
+  for (const property of properties) {
+    for (const t of await api.get(`/api/tenancies?property=${property}`)) {
+      const amountCents = MONTHLY[t.tenantName]
+      if (amountCents === undefined || t.end) continue
+      paid.add(t.tenantName)
+      for (let m = 1; m <= months; m++) {
+        await api.post(`/api/payments?property=${property}`, { tenancyId: t.id, date: `${YEAR + 1}-${String(m).padStart(2, '0')}-03`, amountCents })
+      }
+    }
+  }
+  const missing = Object.keys(MONTHLY).filter((name) => !paid.has(name))
+  if (missing.length > 0) throw new Error(`Im Beispielbestand fehlen: ${missing.join(', ')}`)
+}
+
 // ---------- Fotografieren ----------
 async function shoot(browser, base) {
   const context = await browser.newContext({
@@ -119,6 +143,11 @@ async function shoot(browser, base) {
 
   await go('Zähler')
   await save('zaehler')
+
+  // Die Kacheln der Berichte, nach Fragen geordnet (#1128)
+  await go('Berichte')
+  await page.getByRole('heading', { name: 'Was kostet mein Haus?' }).waitFor()
+  await save('berichte')
 
   await go('Stammdaten')
   await save('stammdaten')
@@ -216,6 +245,7 @@ async function main() {
     demo = started
     await printer.close()
     console.log(`Fotografieren nach ${path.relative(root, OUT)}/ …`)
+    await payCurrentYear(started.api, Object.values(started.ids))
     await shoot(browser, started.base)
   } finally {
     await browser?.close()

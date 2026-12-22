@@ -980,7 +980,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
           }} />
       )}
       {ledger && ledger.rows.length > 1 && (
-        <div className="row center no-print">
+        <div className="row center no-print mb-2">
           <button type="button" className="btn small ghost" onClick={() => setFold(() => toggleAll(ledger.rows.map((r) => r.tenancyId), 'open'))}>Alle öffnen</button>
           <button type="button" className="btn small ghost" onClick={() => setFold(() => toggleAll(ledger.rows.map((r) => r.tenancyId), 'closed'))}>Alle schließen</button>
         </div>

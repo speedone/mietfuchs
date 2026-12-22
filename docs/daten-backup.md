@@ -189,7 +189,7 @@ etwa `Umsatzsteuer 19 %`), `steuerfrei nach § 4 Nr. 12 UStG` (nur mit steuerfre
 `Geleistete Vorauszahlungen` die Zeilen `Vorauszahlungen netto` und `Umsatzsteuer auf Vorauszahlungen`. Hinweise (Entwurf, Verweis auf das JSON bei
 Heizungsangaben) stehen am Ende nach einer Leerzeile.
 
-### Ergebnis je Mieter als CSV (Seite „Berichte“, „Ergebnis je Mieter“, „Als CSV exportieren“)
+### Ergebnis je Mieter als CSV (Seite „Berichte“, „Ergebnis je Mieter“, „Als CSV“)
 
 Die Übersicht aller Mieter nach der Abrechnung, für ein Objekt oder (ab zwei Objekten, mit
 „Objekte“ oben im Bericht) für mehrere oder alle eines Abrechnungsjahres, als flache Tabelle zum Filtern und Summieren: **eine Zeile je Mietverhältnis und Abrechnung**, ohne
@@ -229,7 +229,7 @@ Beträge sind Euro mit Komma ohne Tausenderpunkt, Datumsangaben `TT.MM.JJJJ`. Di
 Bericht zeigt, und endet auf `-gefiltert`; ließ sich ein Objekt nicht laden, auf `-unvollständig`. **In 1.x kommen neue Spalten nur am Ende dazu**,
 vorhandene behalten Name, Bedeutung und feste Werte; das Changelog nennt jede Änderung.
 
-### Kosten je Wohnung als CSV (Seite „Berichte“, „Kosten je Wohnung“, „Als CSV exportieren“)
+### Kosten je Wohnung als CSV (Seite „Berichte“, „Kosten je Wohnung“, „Als CSV“)
 
 Je Wohnung und für das ganze Haus, was im Kalenderjahr bezahlt wurde, wie in der Steuerübersicht: Eine Position zählt
 bei einer Wohnung, wenn sie nur diese betrifft (direkt zugeordnet, nur sie beteiligt oder „Betrifft“ in der Steuer),
@@ -246,7 +246,7 @@ fehlen, in der Summenzeile ist sie leer. Mit nur einem Objekt heißt die Datei `
 `Kosten-je-Wohnung-<Objekt, Alle-Objekte oder 3-Objekte>-<Jahr>.csv`. Mit Filter enthält sie nur, was der Bericht zeigt,
 und endet auf `-gefiltert`; ließ sich ein Objekt nicht laden, auf `-unvollständig`. Neue Spalten kommen nur am Ende dazu.
 
-### Belegung als CSV (Seite „Berichte“, „Belegung“, „Als CSV exportieren“)
+### Belegung als CSV (Seite „Berichte“, „Belegung“, „Als CSV“)
 
 Je Einheit eine Zeile mit dem Stand am Tag des Exports, wie der Bericht ihn zeigt. Die Spalten:
 
@@ -259,7 +259,7 @@ Mietverhältnisse. Die Datei heißt `Belegung-<Objekt, Alle-Objekte oder 3-Objek
 Zusätzen `-gefiltert` und `-unvollständig`. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige
 und nicht Teil der Zusage.
 
-### Leerstand und Mietausfall als CSV (Seite „Berichte“, „Leerstand und Mietausfall“, „Als CSV exportieren“)
+### Leerstand und Mietausfall als CSV (Seite „Berichte“, „Leerstand und Mietausfall“, „Als CSV“)
 
 Je Objekt und Kalenderjahr, wie der Bericht es zeigt; über mehrere Objekte nacheinander, mit den Zeilen `Summe` am Ende
 je Objekt und ohne eine über alle. Die Spalten:
@@ -276,7 +276,7 @@ zählt, und bei einem Filter „nur die gefilterten Einheiten“. Ein Objekt, vo
 `-unvollständig` wie oben. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` ist
 Anzeige und nicht Teil der Zusage.
 
-### Instandhaltung als CSV (Seite „Berichte“, „Instandhaltung je Objekt“, „Als CSV exportieren“)
+### Instandhaltung als CSV (Seite „Berichte“, „Instandhaltung je Objekt“, „Als CSV“)
 
 Für das gewählte Objekt je Kalenderjahr die Erhaltung aus „Kosten je Wohnung“ (Spalte `Erhaltung und Reparatur`, im Jahr
 der Zahlung, nach Fläche wird nichts verteilt), je Einheit und zusammen. Die Spalten:
@@ -301,7 +301,7 @@ und `Werbungskosten Erhaltung` bleibt leer, denn die gibt es nur für das ganze 
 `-gefiltert` und `-unvollständig` wie oben. Neue Spalten kommen nur
 am Ende dazu; der Wortlaut in `Arbeiten` und `Hinweis` ist Anzeige und nicht Teil der Zusage.
 
-### Müllmeldung als CSV (Seite „Berichte“, „Müllmeldung“, „Als CSV exportieren“)
+### Müllmeldung als CSV (Seite „Berichte“, „Müllmeldung“, „Als CSV“)
 
 Je Objekt und Jahr die Personen jeder Einheit an zwölf Zähltagen, gruppiert nach Eingang. Die Spalten:
 
@@ -315,7 +315,7 @@ Objekt hat seine eigene Zeile `Summe gesamt`, denn jedes ist eine eigene Meldung
 `muellmeldung-<Objekt, Alle-Objekte oder 3-Objekte>-<Jahr>.csv`, mit dem Zusatz `-unvollständig` wie oben.
 Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Vermerk` ist Anzeige und nicht Teil der Zusage.
 
-### Überschuss je Jahr als CSV (Seite „Berichte“, „Überschuss je Objekt über die Jahre“, „Als CSV exportieren“)
+### Überschuss je Jahr als CSV (Seite „Berichte“, „Überschuss je Objekt über die Jahre“, „Als CSV“)
 
 Je Kalenderjahr mit Vermietung die Zahlen der Seite Steuer (Anlage V) für ein Objekt oder die Summe der gewählten, wie der
 Bericht sie zeigt, ab dem ersten Jahr mit einem Betrag. Die Spalten:
@@ -331,7 +331,7 @@ Zeilen, ohne Summe über alle. Die Datei heißt `ueberschuss-je-jahr-<Objekt, Al
 Jahren dahinter (`-2021-2025`). Neue Spalten kommen nur
 am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige und nicht Teil der Zusage.
 
-### Betriebskosten je m² als CSV (Seite „Berichte“, „Betriebskosten je m² im Verlauf“, „Als CSV exportieren“)
+### Betriebskosten je m² als CSV (Seite „Berichte“, „Betriebskosten je m² im Verlauf“, „Als CSV“)
 
 Je Abrechnungszeitraum die Kosten der Abrechnung, wie der Bericht sie zeigt, ältester Zeitraum
 zuerst. Die Spalten:
@@ -352,7 +352,7 @@ heißt die letzte Zeile je Zeitraum `Summe der Auswahl` statt `Gesamtkosten`, un
 und `-unvollständig` dahinter. Neue Spalten kommen nur am Ende dazu; der
 Wortlaut in `Hinweis` ist Anzeige und nicht Teil der Zusage.
 
-### Miete im Verlauf als CSV (Seite „Berichte“, „Miete im Verlauf“, „Als CSV exportieren“)
+### Miete im Verlauf als CSV (Seite „Berichte“, „Miete im Verlauf“, „Als CSV“)
 
 Je Objekt die Kaltmiete jeder Wohnung am 1. Januar jedes Jahres und heute. Die Spalten:
 
@@ -365,7 +365,7 @@ von heute. Bei einem archivierten Objekt endet die Datei am Tag des Übergangs: 
 Die Datei heißt `miete-im-verlauf-<Objekt, Alle-Objekte oder 3-Objekte>.csv`, mit denselben Zusätzen.
 Neue Spalten kommen nur am Ende dazu; der Wortlaut der Art ist Anzeige und nicht Teil der Zusage.
 
-### Ergebnisse der Abrechnungen über die Jahre als CSV (Seite „Berichte“, „Ergebnisse der Abrechnungen über die Jahre“, „Als CSV exportieren“)
+### Ergebnisse der Abrechnungen über die Jahre als CSV (Seite „Berichte“, „Ergebnisse der Abrechnungen über die Jahre“, „Als CSV“)
 
 Je Objekt und Abrechnungszeitraum das Ergebnis jedes Mietverhältnisses, wie es die Übersicht „Ergebnis je Mieter“ des
 Zeitraums zeigt. Die Spalten:
@@ -384,7 +384,7 @@ zählt `Summe` nur die gezeigten Zeilen, und ihr `Hinweis` nennt den Filter. Die
 `ergebnisse-ueber-die-jahre-<Objekt, Alle-Objekte oder 3-Objekte>.csv`, mit denselben Zusätzen. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige und
 nicht Teil der Zusage.
 
-### Kosten zum Vorjahr als CSV (Seite „Berichte“, „Kosten im Überblick und zum Vorjahr“, „Als CSV exportieren“)
+### Kosten zum Vorjahr als CSV (Seite „Berichte“, „Kosten im Überblick und zum Vorjahr“, „Als CSV“)
 
 Je Objekt, Abrechnungszeitraum und Kostenart eine Zeile, dazu zwei Zeilen mit dem Anteil von Mietern und Vermieter; ohne
 Summenzeilen. Beginnen im Jahr zwei Zeiträume (nach einer Umstellung), stehen beide in der Datei. Die
@@ -397,12 +397,12 @@ nur verschieden lang oder beginnt er in einem anderen Monat, bleibt `Veränderun
 Kosten im Zeitraum hat keine Zeile. `Abrechnung` ist `Entwurf` oder `abgeschlossen`. Die Datei heißt
 `kosten-zum-vorjahr-<Objekt, Alle-Objekte oder 3-Objekte>-<Zeitraum>.csv`.
 
-### Nachzahlungen und Guthaben als CSV (Seite „Berichte“, „Nachzahlungen und Guthaben je Jahr“, „Als CSV exportieren“)
+### Nachzahlungen und Guthaben als CSV (Seite „Berichte“, „Nachzahlungen und Guthaben je Jahr“, „Als CSV“)
 
 Je Posten eine Zeile mit denselben Spalten wie „Als CSV“ an der Karte im Mietkonto, bei mehreren Objekten mit der Spalte `Objekt`
 davor. Die Datei heißt `nachzahlungen-und-guthaben-<Objekt, Alle-Objekte oder 3-Objekte>-<Jahr>.csv`.
 
-### Offene Posten als CSV (Seite „Berichte“, „Offene Posten“, „Als CSV exportieren“)
+### Offene Posten als CSV (Seite „Berichte“, „Offene Posten“, „Als CSV“)
 
 Je Posten eine Zeile, danach je Guthaben eine. Die Spalten (bei mehreren Objekten `Objekt` davor):
 `Mieter;Wohnung;Ausgezogen am;Art;Wofür;Fällig am;Alter;Offen (EUR);Guthaben des Mieters (EUR);Hinweis`.
@@ -416,7 +416,7 @@ Ohne „Einzelne Posten zeigen“ (Vorgabe ab fünf Objekten) heißt die Datei `
 `Mieter;Wohnung;Ausgezogen am;Bis 30 Tage (EUR);31 bis 90 Tage (EUR);Über 90 Tage (EUR);Fällig zusammen (EUR);Noch nicht fällig (EUR);Guthaben des Mieters (EUR)`.
 `Fällig zusammen` ist leer, wo Mietfuchs die Mieten nicht kennt.
 
-### Mieteinnahmen als CSV (Seite „Berichte“, „Mieteinnahmen“, „Als CSV exportieren“)
+### Mieteinnahmen als CSV (Seite „Berichte“, „Mieteinnahmen“, „Als CSV“)
 
 Je Mieter und Monat eine Zeile, „Gruppieren nach“ ändert sie nicht. Die Spalten (bei mehreren Objekten `Objekt` davor):
 `Mieter;Wohnung;Monat;Vereinbart (EUR);Gezahlt bis heute (EUR);Offen heute (EUR);Stand`.
@@ -434,7 +434,7 @@ Ohne „Monate zeigen“ (Vorgabe ab fünf Objekten und über mehrere Jahre) hat
 `Mieter;Wohnung;Jahr;Vereinbart (EUR);Gezahlt im Jahr (EUR);Rückstand (EUR);Stand;Hinweis`, über mehrere Jahre
 `Rückstand am Jahresende (EUR)`. Den Rückstand mehrerer Jahre zähle nicht zusammen, er enthält die Jahre davor.
 
-### Verbrauch je Wohnung als CSV (Seite „Berichte“, „Verbrauch je Wohnung“, „Als CSV exportieren“)
+### Verbrauch je Wohnung als CSV (Seite „Berichte“, „Verbrauch je Wohnung“, „Als CSV“)
 
 Je Wohnung und Zählerart eine Zeile, danach je Mieter seine, wo im Zeitraum jemand ein- oder auszog, und eine für den Verbrauch, der
 in keine Mietzeit fällt. Die Spalten:
@@ -447,7 +447,7 @@ Wert nur, was gemessen ist, oder ein Stand ist zu prüfen; was es ist, steht in 
 und nur, wo beide Zeiträume gleich lang sind, im selben Monat beginnen und ganz gemessen sind.
 Die Datei heißt `verbrauch-je-wohnung-<Objekt, Alle-Objekte oder 3-Objekte>-<Zeitraum>.csv`.
 
-### Objektvergleich als CSV (Seite „Berichte“, „Objektvergleich“, „Als CSV exportieren“)
+### Objektvergleich als CSV (Seite „Berichte“, „Objektvergleich“, „Als CSV“)
 
 Je Objekt eine Zeile, ohne Summe. Die Spalten:
 `Objekt;Jahr;Kaltmiete am;Kaltmiete je m² und Monat (EUR);Betriebskosten je m² (EUR);Betriebskosten (EUR);Einheiten mit Leerstand;Freie Tage;Entgangene Kaltmiete (Schätzung) (EUR);Instandhaltung (EUR);Instandhaltung je m² (EUR);Überschuss (EUR);Hinweis`.
@@ -456,12 +456,12 @@ Die Betriebskosten gelten für den Abrechnungszeitraum, der in `Jahr` beginnt, a
 in `Kaltmiete am`. Ein leeres Feld heißt: keine Zahl, der Grund steht in `Hinweis`. Die Datei heißt
 `objektvergleich-<Alle-Objekte oder 3-Objekte>-<Jahr>.csv`.
 
-### Kautionen als CSV (Seite „Berichte“, „Kautionen“, „Als CSV exportieren“)
+### Kautionen als CSV (Seite „Berichte“, „Kautionen“, „Als CSV“)
 
 Je Kaution eine Zeile mit denselben Spalten wie „Als CSV“ im Reiter „Kautionen“ des Mietkontos, bei mehreren Objekten mit der Spalte
 `Objekt`. Die Datei heißt `kautionen-<Objekt, Alle-Objekte oder 3-Objekte>-<Tag>.csv`.
 
-### Mieterhöhungen als CSV (Seite „Berichte“, „Mieterhöhungen im Überblick“, „Als CSV exportieren“)
+### Mieterhöhungen als CSV (Seite „Berichte“, „Mieterhöhungen im Überblick“, „Als CSV“)
 
 Je Mietverhältnis eine Zeile mit denselben Spalten wie „Als CSV“ im Fenster der Stammdaten, bei mehreren Objekten mit der Spalte
 `Objekt` davor, immer ohne Vergleichsmiete. Die Datei heißt `mieterhoehungen-<Objekt, Alle-Objekte oder 3-Objekte>-<Tag>.csv`.

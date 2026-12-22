@@ -213,6 +213,10 @@ describe('heatingMismatches', () => {
       }
     }
   })
+  test('zweimal umgestellt: zwei Heizperioden mit je acht Monaten, nur der Beginn weicht ab', () => {
+    const twice = plant('a', 1, ['2025-09', '2026-05'])
+    expect(full(2026, [twice], item('2025-01'), item('2025-09')).get(HEAT)).toEqual({ kind: 'startMonth', before: 'Januar bis August 2025', now: 'September 2025 bis April 2026' })
+  })
   test('S1: Tausch zum 01.07., nur die neue Anlage rechnet ab Juli', () => {
     const pair = [plant('gas', null, [], { endsOn: '2025-06-30' }), plant('oel', 1, ['2025-07'], { replacesPlantId: 'gas' })]
     const all = [item('2024-01', 'gas'), item('2025-01', 'gas'), item('2025-07', 'oel'), item('2026-07', 'oel')]
