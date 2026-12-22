@@ -17,7 +17,7 @@ const tenancy = (over: Partial<UpcomingTenancy> = {}): UpcomingTenancy => ({
   costModel: 'flatRate', heatingModel: 'flatRate', ...over,
 })
 const increase = (over: Partial<UpcomingRentIncrease> = {}): UpcomingRentIncrease => ({
-  id: 'r1', tenancyId: 't1', kind: 'comparison', status: 'sent', receivedOn: '2026-11-10', effectiveFrom: '2027-02', ...over,
+  id: 'r1', tenancyId: 't1', kind: 'comparison', status: 'sent', receivedOn: '2026-11-10', effectiveFrom: '2027-02', toCents: 70000, agreedCents: null, ...over,
 })
 const input = (over: Partial<UpcomingInput> = {}): UpcomingInput => ({
   rules: CALENDAR_RULES, tenancies: [tenancy()], costPeriods: new Set<PeriodKey>(), costItems: [], closed: [], meters: [], readings: [], deposits: [],
@@ -249,8 +249,51 @@ test('Zustimmungsfrist: läuft bis zum Ende des zweiten Monats nach Zugang, auch
   assert.deepEqual(of(list, 'rentConsent', '2027-05-01'), [{ ...expected, stage: 'lapsed', date: '2027-04-30' }])
 })
 
-test('Zustimmungsfrist: nur versandte Verlangen nach § 558 ohne Antwort', () => {
-  for (const x of [increase({ status: 'draft', receivedOn: null }), increase({ status: 'agreed' }), increase({ status: 'partial' }), increase({ status: 'refused' }), increase({ status: 'withdrawn' }), increase({ kind: 'index' })]) {
+test('Klagefrist (#1178): abgelehnt oder teilweise zugestimmt bleibt bis zu ihrem Ende stehen, danach nichts mehr', () => {
+  const expected = {
+    kind: 'rentConsent', id: 'rentConsent:r1', date: '2027-04-30', tenancyId: 't1', unitName: 'EG links', tenantName: 'Erika Mustermann', increaseId: 'r1',
+    receivedOn: '2026-11-10', consentEnd: '2027-01-31', consentEndOnWorkday: '2027-02-01', suitEnd: '2027-04-30',
+  }
+  for (const [status, agreedCents] of [['refused', null], ['partial', 65000]] as const) {
+    const list = input({ rentIncreases: [increase({ status, agreedCents })] })
+    const answer = { status, agreedCents, toCents: 70000, suitFrom: '2027-02-02' }
+    // Solange die Zustimmungsfrist läuft, nennt der Eintrag schon das Ende der Klagefrist: Auf eine Antwort wartet niemand mehr
+    for (const day of [TODAY, '2027-02-01']) assert.deepEqual(of(list, 'rentConsent', day), [{ ...expected, stage: 'running', answer }], `${status} ${day}`)
+    for (const day of ['2027-02-02', '2027-04-30']) assert.deepEqual(of(list, 'rentConsent', day), [{ ...expected, stage: 'suit', answer }], `${status} ${day}`)
+    assert.deepEqual(of(list, 'rentConsent', '2027-05-01'), [], status)
+  }
+})
+
+test('Klagefrist (#1178): nach dem Auszug nur, wenn die Erhöhung vorher gewirkt hätte; ohne Antwort und die übrigen Einträge wie bisher', () => {
+  const at = (end: string, today: string, status: 'refused' | 'partial' | 'sent') => upcomingDeadlines(input({ tenancies: [tenancy({ end })], rentIncreases: [increase({ status, agreedCents: status === 'partial' ? 65000 : null })] }), today).items.map((i) => i.kind)
+  for (const status of ['refused', 'partial'] as const) {
+    assert.deepEqual(at('2027-02-28', '2027-03-15', status), ['rentConsent'], status)
+    assert.deepEqual(at('2027-02-28', '2027-05-01', status), [], status)
+    // Auszug vor der neuen Miete ab Februar: auch vor dem Auszug schon kein Eintrag
+    assert.deepEqual(at('2027-01-31', '2027-03-15', status), [], status)
+    assert.deepEqual(at('2027-01-31', TODAY, status), [], status)
+  }
+  assert.deepEqual(at('2027-02-28', '2027-03-15', 'sent'), [])
+  assert.deepEqual(at('2027-01-31', TODAY, 'sent'), ['rentConsent'])
+})
+
+test('Klagefrist (#1178): verkauft oder übertragen bis zum Übergang, danach nicht mehr; ohne Antwort wie bisher', () => {
+  const count = (archiveReason: 'verkauft' | 'sonstiges', today: string, status: 'refused' | 'sent' = 'refused') =>
+    of(input({ archivedOn: '2027-02-28', archiveReason, rentIncreases: [increase({ status })] }), 'rentConsent', today).length
+  assert.equal(count('verkauft', '2027-02-28'), 1)
+  assert.equal(count('verkauft', '2027-03-01'), 0)
+  assert.equal(count('sonstiges', '2027-03-01'), 1)
+  assert.equal(count('verkauft', '2027-03-01', 'sent'), 1)
+})
+
+test('Klagefrist (#1178): „möglich“ und seine Sperre bleiben, wie sie waren', () => {
+  const only = (x: UpcomingRentIncrease) => of(input({ rentIncreases: [x] }), 'rentIncrease').length
+  assert.equal(only(increase({ status: 'refused' })), 1)
+  assert.equal(only(increase({ status: 'partial', agreedCents: 65000 })), 0, 'die Teilzustimmung wirkt erst ab Februar')
+})
+
+test('Zustimmungs- und Klagefrist: nicht ohne Zugang, nicht nach voller Zustimmung oder Rücknahme, nicht bei der Indexmiete', () => {
+  for (const x of [increase({ status: 'draft', receivedOn: null }), increase({ status: 'agreed' }), increase({ status: 'withdrawn' }), increase({ kind: 'index' }), increase({ status: 'refused', receivedOn: null }), increase({ status: 'partial', agreedCents: 70000 })]) {
     assert.deepEqual(of(input({ rentIncreases: [x] }), 'rentConsent'), [], `${x.kind} ${x.status}`)
   }
 })

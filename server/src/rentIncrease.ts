@@ -25,6 +25,7 @@ import type {
 import { createLawLog, dayAfter, eventPeriodEnd, germanDate, law, shiftMonths, valueAt, type LawLog } from '../../shared/law/register.ts'
 import { bgbIndexRent, bgbRentCap, bgbRentIncreaseConsent, bgbRentIncreaseLockMonths, bgbRentIncreaseWaitMonths, bgbStaggeredRent, bgbTenantFixturesExcluded } from '../../shared/law/bgb-betrkv.ts'
 import { practiceRentIncreaseRounding, practiceVpiSeries } from '../../shared/law/practice.ts'
+import { consentMissing } from '../../shared/rentConsent.ts'
 import { deadlineOnWorkday } from '../../shared/deadlines.ts'
 import { FIRST_YEAR } from '../../shared/holidays.ts'
 import { addMonths, monthBounds, monthName } from '../../shared/monthlyInfo.ts'
@@ -614,7 +615,7 @@ function planIndex(d: Draft, input: RentIncreaseInput, log: LawLog): void {
 // Vorgabe der Rechnung am Zweiten), nach jeder schon eingetragenen Stufe ab diesem Monat wie `laterStep` (Durchsicht S3):
 // Ist der früheste Zugang schon vorbei, zählt, was ein Verlangen heute bewirkt. Werte
 // aus dem Register zum Tag (Texte außerhalb einer Abrechnung, `valueAt`).
-export function nextRentEvents(input: { today: string; tenancy: RentIncreaseTenancy; state: FederalState | null; increases: readonly Pick<RentIncrease, 'id' | 'kind' | 'status' | 'receivedOn'>[] }): RentEvents {
+export function nextRentEvents(input: { today: string; tenancy: RentIncreaseTenancy; state: FederalState | null; increases: readonly (Pick<RentIncrease, 'id' | 'kind' | 'status' | 'receivedOn'> & Partial<Pick<RentIncrease, 'toCents' | 'agreedCents'>>)[] }): RentEvents {
   const { today, tenancy: t } = input
   const sorted = sortedRents(t)
   // Die nächste zählende Stufe (Durchsicht M1): Eine Modernisierung ist keine Stufe der Staffel und kein Bezugstag.
@@ -646,7 +647,7 @@ export function nextRentEvents(input: { today: string; tenancy: RentIncreaseTena
     }
   }
   const open = input.increases
-    .filter((r) => r.kind === 'comparison' && r.status === 'sent' && r.receivedOn !== null)
+    .filter((r) => consentMissing(r) !== null)
     .map((r) => {
       const received = r.receivedOn ?? ''
       return { id: r.id, ...consentDates(received, valueAt(bgbRentIncreaseConsent, received), input.state) }

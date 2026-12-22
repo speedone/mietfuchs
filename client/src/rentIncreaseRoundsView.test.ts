@@ -11,10 +11,11 @@ const letter = (id: string, over: Partial<RentIncreaseRoundLetter> = {}): RentIn
   id, tenancyId: `t${id}`, kind: 'comparison', createdOn: '2026-12-20', receivedOn: '2026-12-22', effectiveFrom: '2027-03', fromCents: 50000, toCents: 56000, status: 'sent', agreedCents: null, decidedOn: null,
   roundId: 'r', tenantName: `Mieter ${id}`, unitName: `Whg ${id}`, propertyId: 'A', propertyName: 'Haus A', tenancyEnd: null, archivedOn: null, consent: null, ...over,
 })
+const CONSENT = { consentEnd: '2027-02-28', consentEndOnWorkday: '2027-03-01', suitFrom: '2027-03-02', suitEnd: '2027-05-31' }
 const LETTERS = [
   letter('1', { status: 'agreed', decidedOn: '2027-01-10' }),
   letter('2', { status: 'partial', agreedCents: 52000, tenancyEnd: '2027-04-30' }),
-  letter('3', { consent: { consentEnd: '2027-02-28', consentEndOnWorkday: '2027-03-01', suitEnd: '2027-05-31' } }),
+  letter('3', { consent: CONSENT }),
   letter('4', { status: 'draft', receivedOn: null }),
   letter('5', { status: 'refused' }),
   letter('6', { status: 'withdrawn' }),
@@ -34,14 +35,26 @@ test('Zeilen: vereinbart ist nur, was zugestimmt ist; eine Ablehnung hat keine n
     ['7', 'Versandt', null, null, '2027-03'],
   ])
   expect(rows[1]?.notes).toEqual(['Ausgezogen zum 30.04.2027'])
-  expect(rows[2]?.notes).toEqual(['Zustimmungsfrist am 28.02.2027 abgelaufen, Klage möglich bis 31.05.2027'])
+  expect(rows[2]?.notes).toEqual(['Zustimmungsfrist abgelaufen, Klage ab 02.03.2027 bis 31.05.2027'])
   expect(rows[6]?.notes).toEqual(['Indexmiete: wirkt ohne Zustimmung, 15,00 € mehr im Monat', 'Objekt archiviert zum 01.04.2027'])
   const at = (today: string) => roundRows(LETTERS, 'r', today)[2]?.notes
-  // Während der Frist der verschobene Werktag, danach das Monatsende, wie in „Demnächst fällig“
   expect(at('2027-03-01')).toEqual(['Zustimmungsfrist bis 01.03.2027'])
-  expect(at('2027-03-02')).toEqual(['Zustimmungsfrist am 28.02.2027 abgelaufen, Klage möglich bis 31.05.2027'])
-  expect(at('2027-05-31')).toEqual(['Zustimmungsfrist am 28.02.2027 abgelaufen, Klage möglich bis 31.05.2027'])
+  expect(at('2027-03-02')).toEqual(['Zustimmungsfrist abgelaufen, Klage ab 02.03.2027 bis 31.05.2027'])
+  expect(at('2027-05-31')).toEqual(['Zustimmungsfrist abgelaufen, Klage ab 02.03.2027 bis 31.05.2027'])
   expect(at('2027-06-01')).toEqual(['Klagefrist am 31.05.2027 abgelaufen'])
+})
+
+test('Klagefrist (#1178): auch nach Ablehnung und Teilzustimmung, in Zeile, Blatt und Datei gleich; ganz zugestimmt keine', () => {
+  const list = [letter('1', { status: 'refused', consent: CONSENT }), letter('2', { status: 'partial', agreedCents: 52000, consent: CONSENT }), letter('3', { status: 'agreed', consent: null })]
+  const notes = (today: string) => roundRows(list, 'r', today).map((r) => r.notes)
+  expect(notes('2027-03-01')).toEqual([['Zustimmungsfrist bis 01.03.2027, Klage ab 02.03.2027 bis 31.05.2027'], ['Zustimmungsfrist bis 01.03.2027, Klage ab 02.03.2027 bis 31.05.2027'], []])
+  expect(notes(TODAY)).toEqual([['Klage ab 02.03.2027 bis 31.05.2027'], ['Klage ab 02.03.2027 bis 31.05.2027'], []])
+  expect(notes('2027-06-01')[0]).toEqual(['Klagefrist am 31.05.2027 abgelaufen'])
+  const rows = roundRows(list, 'r', TODAY)
+  const spec = roundSpec(rows)
+  const view = { spec, state: EMPTY_TABLE_STATE, result: applyTable(rows, spec, EMPTY_TABLE_STATE) }
+  expect(listCsv(view).split('Klage ab 02.03.2027 bis 31.05.2027')).toHaveLength(3)
+  expect(JSON.stringify(listPlan(view)).split('Klage ab 02.03.2027 bis 31.05.2027')).toHaveLength(3)
 })
 
 test('Beendet ist ein Mietverhältnis erst nach seinem letzten Tag, ein archiviertes Objekt zählt dazu', () => {

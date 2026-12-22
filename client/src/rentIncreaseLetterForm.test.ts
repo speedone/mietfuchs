@@ -3,7 +3,7 @@
 // Vergleichswohnungen, Antworten je Stand.
 import { expect, test } from 'vitest'
 import type { RentComparableCandidate, RentIncreaseBasis, RentIncreasePlan } from './types'
-import { sendQuestion, comparableUnitOptions, takeComparable, COMPARABLES_RENT_HINT, COMPARABLES_STOCK_HINT, comparablesSourceLine, comparisonFromComparables, draftUnavailable, followComparables, followPlanRange, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, senderNote, undoStep, UNDO_INTRO, DECISION_LABELS, RENT_INCREASE_STATUS_LABELS, decisionQuestion, type RentLetterValue, COMPARABLES_EQUIPMENT_HINT, comparableUseNote, draftFrozenNote, DRAFT_FROZEN_NOTE, editComparable, breakdownLabel, BREAKDOWN_HINT } from './rentIncreaseLetterForm'
+import { consentNote, sendQuestion, comparableUnitOptions, takeComparable, COMPARABLES_RENT_HINT, COMPARABLES_STOCK_HINT, comparablesSourceLine, comparisonFromComparables, draftUnavailable, followComparables, followPlanRange, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, senderNote, undoStep, UNDO_INTRO, DECISION_LABELS, RENT_INCREASE_STATUS_LABELS, decisionQuestion, type RentLetterValue, COMPARABLES_EQUIPMENT_HINT, comparableUseNote, draftFrozenNote, DRAFT_FROZEN_NOTE, editComparable, breakdownLabel, BREAKDOWN_HINT } from './rentIncreaseLetterForm'
 
 const start = rentLetterStart({ tenantName: 'Erika Mustermann' })
 const ready: RentLetterValue = {
@@ -388,4 +388,14 @@ test('sendQuestion bestätigt mit „Als versendet markieren“', () => {
 // bis zum Monat der Erhöhung noch nicht führen.
 test('#1041 Hinweis zur Aufschlüsselung: Satz darüber, mitgeteilte Vorauszahlung', () => {
   expect(BREAKDOWN_HINT).toBe('Eine Tabelle mit Kaltmiete, Stellplatz, Vorauszahlungen und einer mit der Miete verrechneten Vergütung als Hauswart, ohne und mit der Erhöhung; die Vorauszahlungen, wie Ihre Staffeln sie im Monat der Erhöhung führen. Ein Satz darüber sagt, dass das Schreiben die Vorauszahlungen und übrigen Vereinbarungen nicht ändert, und nennt eine mit einer Abrechnung mitgeteilte Vorauszahlung, die Ihre Staffeln bis dahin noch nicht führen.')
+})
+
+// #1178: Ohne Antwort nannte die Karte auch nach dem Ende der Zustimmungsfrist nur diese, das Cockpit schon die Klagefrist
+test('consentNote ohne Antwort: nach der Zustimmungsfrist die Klagefrist, wie im Cockpit', () => {
+  const c = { consentEnd: '2027-01-31', consentEndOnWorkday: '2027-02-01', suitFrom: '2027-02-02', suitEnd: '2027-04-30' }
+  const x = { kind: 'comparison', status: 'sent', receivedOn: '2026-11-20', toCents: 60000, agreedCents: null } as const
+  expect(consentNote(x, c, '2027-02-01')).toBe('Zustimmungsfrist bis 01.02.2027')
+  expect(consentNote(x, c, '2027-02-02')).toBe('Zustimmungsfrist abgelaufen, Klage ab 02.02.2027 bis 30.04.2027')
+  expect(consentNote(x, c, '2027-05-01')).toBe('Klagefrist am 30.04.2027 abgelaufen')
+  expect(consentNote({ ...x, kind: 'index' }, c, '2027-02-02')).toBeNull()
 })

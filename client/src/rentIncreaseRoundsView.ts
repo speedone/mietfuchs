@@ -35,6 +35,7 @@ export function roundRows(letters: readonly RentIncreaseRoundLetter[], roundId: 
   return letters.filter((l) => l.roundId === roundId).map((l) => {
     const agreedRentCents = l.status === 'agreed' ? l.toCents : l.status === 'partial' ? l.agreedCents : null
     const indexCents = isIndexSent(l) ? l.toCents - l.fromCents : null
+    const consentText = consentNote(l, l.consent, today)
     const ended = l.tenancyEnd !== null && l.tenancyEnd < today
     return {
       ...l,
@@ -45,7 +46,7 @@ export function roundRows(letters: readonly RentIncreaseRoundLetter[], roundId: 
       from: l.status === 'refused' || l.status === 'withdrawn' ? null : l.effectiveFrom,
       over: ended || isArchived(l),
       notes: [
-        ...(l.consent ? [consentNote(l.consent, today)] : []),
+        ...(consentText !== null ? [consentText] : []),
         ...(indexCents !== null ? [`Indexmiete: wirkt ohne Zustimmung, ${fmtEuro(indexCents)} mehr im Monat`] : l.kind === 'index' ? ['Indexmiete'] : []),
         ...(l.tenancyEnd !== null ? [`${ended ? 'Ausgezogen' : 'Auszug'} zum ${fmtDate(l.tenancyEnd)}`] : []),
         ...(isArchived(l) ? [`Objekt archiviert zum ${fmtDate(l.archivedOn ?? '')}`] : []),

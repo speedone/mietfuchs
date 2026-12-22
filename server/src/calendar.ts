@@ -17,7 +17,7 @@
 // alten UID liefe im Kalender weiter und verdoppelte jeden folgenden Termin. Je Termin steht deshalb nur der nächste
 // Tag da, die Wiederholung im Text; das Abo bringt den nächsten von selbst.
 import type { UpcomingDeadline } from '../../shared/types.ts'
-import { dayAfter } from '../../shared/law/register.ts'
+import { dayAfter, germanDate } from '../../shared/law/register.ts'
 import { dutyBundleCount, type DutyItem } from '../../shared/dutyBundle.ts'
 import { calendarUid } from './upcomingDeadlines.ts'
 import { INVOICE_DUE_SENTENCE } from '../../shared/invoiceNumber.ts'
@@ -123,6 +123,11 @@ function wordingOf(item: UpcomingDeadline): Wording | null {
         personal: [`Mieter: ${item.tenantName}`],
       }
     case 'rentConsent':
+      if (item.answer) return {
+        title: `Klagefrist zur Mieterhöhung endet, ${item.unitName}`,
+        details: [`Verlangen mit Zugang am ${germanDate(item.receivedOn)}, eingetragen ist: ${item.answer.status === 'refused' ? 'abgelehnt' : 'teilweise zugestimmt'}. Soweit die Zustimmung fehlt, kann ab dem ${germanDate(item.answer.suitFrom)} und bis zu diesem Tag auf Zustimmung geklagt werden (§ 558b Abs. 2 BGB). Wollen Sie nicht klagen, ist nichts zu tun.`],
+        personal: [`Mieter: ${item.tenantName}`],
+      }
       return {
         title: item.stage === 'running'
           ? `Zustimmungsfrist zur Mieterhöhung endet, ${item.unitName}`

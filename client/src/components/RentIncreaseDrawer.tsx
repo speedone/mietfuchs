@@ -8,7 +8,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import type { Property, RentComparableOffer, RentComparableUse, RentIncreaseDecision, RentIncreaseKind, RentIncreasePlan, RentIncreasePlanView as PlanWithToken, RentIncreaseView, Settings, Tenancy, Unit } from '../types'
 import { api, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { localToday } from '../periodForm'
-import { BREAKDOWN_HINT, breakdownLabel, editComparable, COMPARABLES_EQUIPMENT_HINT, comparableUseNote, draftFrozenNote, COMPARABLES_RENT_HINT, earliestReceivedText, COMPARABLES_STOCK_HINT, comparableUnitOptions, takeComparable, DECISION_LABELS, extraParagraphHint, PAPER_BROWSER_NOTE, PARTIES_HINT, consentNote, RENT_INCREASE_STATUS_LABELS, SEVERAL_LANDLORDS_LABEL, comparablesSourceLine, comparisonFromComparables, decisionQuestion, draftUnavailable, followComparables, followPlanRange, justificationOptions, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, sendQuestion, senderNote, undoStep, UNDO_INTRO, type RentLetterValue, type RentSurveyValue } from '../rentIncreaseLetterForm'
+import { consentNote, FULL_CONSENT_LATER, BREAKDOWN_HINT, breakdownLabel, editComparable, COMPARABLES_EQUIPMENT_HINT, comparableUseNote, draftFrozenNote, COMPARABLES_RENT_HINT, earliestReceivedText, COMPARABLES_STOCK_HINT, comparableUnitOptions, takeComparable, DECISION_LABELS, extraParagraphHint, PAPER_BROWSER_NOTE, PARTIES_HINT, RENT_INCREASE_STATUS_LABELS, SEVERAL_LANDLORDS_LABEL, comparablesSourceLine, comparisonFromComparables, decisionQuestion, draftUnavailable, followComparables, followPlanRange, justificationOptions, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, sendQuestion, senderNote, undoStep, UNDO_INTRO, type RentLetterValue, type RentSurveyValue } from '../rentIncreaseLetterForm'
 import { SENDER_MISSING_DRAFT, SENDER_ON_PAPER_ONLY, rentIncreaseBasisProblem, rentSenderWarning } from '../../../shared/rentIncreaseLetter.ts'
 import { asLetterDesigns, browserLinesNote, canPagePaper, logoPrintNote, pageEdges, printDesign, type LogoSpace } from '../letterDesignView'
 import { withProperty } from '../property'
@@ -36,6 +36,7 @@ import Term from './Term'
 import { NoticeBox } from './Notice'
 import { useFormError } from './ErrorSummary'
 import { todayIso } from '../readingSheet'
+import { consentMissing } from '../../../shared/rentConsent.ts'
 import type { RentLetterBlock, RentLetterTemplates } from '../types'
 import { mergeRentLetterTexts, RENT_LETTER_BLOCK_IDS, RENT_LETTER_REQUIRED, rentBlockLabel } from '../../../shared/rentLetterTexts.ts'
 import { asRentTemplates, fixedPartsNote, freeTextHint, emptyRentTexts, ownRentTextsBody, rentTextLevel, rentTextPreviewValues, type RentOwnTexts } from '../rentLetterTextsForm'
@@ -564,7 +565,7 @@ export default function RentIncreaseDrawer({ tenancy, unit, units = [], property
         {paperSkipped && (increases?.length ?? 0) > 0 && <NoticeBox level="info" title="Briefpapier druckt dieser Browser nicht">{PAPER_BROWSER_NOTE}</NoticeBox>}
         {logoNote && (increases?.length ?? 0) > 0 && <NoticeBox level="info" title={logoNote.title} action={logoNote.text} />}
         {increases?.map((x) => (
-          <IncreaseItem key={x.id} x={x} today={serverToday ?? todayIso()} busy={busy} landlord={landlord} onPrint={(output) => void print(x, output)}
+          <IncreaseItem key={x.id} x={x} busy={busy} landlord={landlord} onPrint={(output) => void print(x, output)}
             onSend={(receivedOn) => void saving.run(() => send(x, receivedOn))}
             onDecide={(decision, agreedCents, decidedOn) => void saving.run(() => decide(x, decision, agreedCents, decidedOn))}
             onDelete={() => void saving.run(() => remove(x))}
@@ -592,7 +593,8 @@ export function RentIncreasePlanView({ plan }: { plan: RentIncreasePlan }) {
           <div>
             <dt className="muted"><Term id="consentPeriod">Zustimmungsfrist</Term></dt>
             <dd>
-              bis {fmtDate(plan.consent.consentEnd)}
+              {/* Unten steht vielleicht ein schon versandtes mit eigenen Fristen (#1178) */}
+              neues Verlangen, Zugang am {fmtDate(plan.receivedOn)}: bis {fmtDate(plan.consent.consentEnd)}
               {/* Durchsicht K4: das verlängerte Ende, wenn es abweicht; ob § 193 BGB hier greift, ist offen (Gründe). */}
               {plan.consent.consentEndOnWorkday !== plan.consent.consentEnd && <>, nach § 193 BGB bis {fmtDate(plan.consent.consentEndOnWorkday)} (Ende an Wochenende oder Feiertag)</>}
               ; Klage ab {fmtDate(plan.consent.suitFrom)} bis {fmtDate(plan.consent.suitEnd)}
@@ -862,9 +864,8 @@ function LetterInputs({ kind, letter, setL, setLetter, errors, plan, sourceLine,
 
 // Ein Verlangen der Liste: Stand, Beträge, Fristen, Schreiben zum Ansehen und Drucken (aus `basis`), Versand mit Zugang,
 // Antwort des Mieters mit Tag und bei teilweiser Zustimmung dem Betrag.
-function IncreaseItem({ x, today, busy, landlord, onPrint, onSend, onDecide, onDelete, onUndo }: {
+function IncreaseItem({ x, busy, landlord, onPrint, onSend, onDecide, onDelete, onUndo }: {
   x: RentIncreaseView
-  today: string
   busy: boolean
   landlord: Pick<EffectiveLandlord, 'landlordName' | 'landlordAddress'> | null
   onPrint: (output: PrintOutput) => void
@@ -899,14 +900,14 @@ function IncreaseItem({ x, today, busy, landlord, onPrint, onSend, onDecide, onD
     )
   }
   // Fristen nach dem tatsächlichen Zugang; das Schreiben selbst rechnet mit dem Zugang des Entwurfs (Durchsicht M1).
-  const consent = (x.basis.sentPlan ?? x.basis.plan).consent
+  const deadline = consentNote(x, (x.basis.sentPlan ?? x.basis.plan).consent, localToday())
   const plannedOn = x.basis.plan.receivedOn
   const early = notYetNote(x)
   const otherSender = x.status !== 'withdrawn' ? senderNote(x.basis.sender, landlord) : null
   return (
     <article data-increase={x.id} tabIndex={-1} className="card grid gap-2" aria-label={`${x.kind === 'index' ? 'Indexanpassung' : 'Verlangen'} ab ${monthLabel(x.effectiveFrom)}`}>
       {head}
-      {x.status === 'sent' && x.kind === 'comparison' && consent && <p className="m-0">{consentNote(consent, today)}</p>}
+      {deadline && <p className="m-0">{deadline}</p>}
       {x.receivedOn && x.receivedOn !== plannedOn && x.kind === 'comparison' && (
         <p className="m-0 muted">Das Schreiben rechnet mit dem Zugang am {fmtDate(plannedOn)}; Ende der Zustimmungsfrist und Monat der neuen Miete sind beim tatsächlichen Zugang dieselben.</p>
       )}
@@ -957,6 +958,7 @@ function IncreaseItem({ x, today, busy, landlord, onPrint, onSend, onDecide, onD
             : <button type="button" className="btn ghost" disabled={busy} onClick={onUndo}>Eingetragene Antwort löschen …</button>}
         </div>
       )}
+      {consentMissing(x) === 'partial' && <p className="m-0 muted">{FULL_CONSENT_LATER}</p>}
     </article>
   )
 }

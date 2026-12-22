@@ -7,16 +7,16 @@
 // (`heatingChoices`). Wer Positionen nach `period` gruppiert, bekommt deshalb „2023-05“ und „2024-05“
 // als eigene Jahre, und die Heizkosten fehlen im Jahr ihrer Abrechnung. Die Seite Kosten rechnet
 // dasselbe über `itemsOfPeriod`; die übrigen Seiten fragen hier.
-import { settlementKeyOf } from '../../shared/heatingPeriod.ts'
+import { heatingMismatches, settlementKeyOf } from '../../shared/heatingPeriod.ts'
 import { CALENDAR_RULES, periodContaining, periodLabel, periodOfKey } from '../../shared/period.ts'
 import type { HeatingPlant, HeatingSettlementInfo, NoticeSubject, PeriodKey, PeriodRules } from './types'
 
-export type PlantPeriods = Pick<HeatingPlant, 'id' | 'periodStartMonth' | 'periodChanges' | 'separateSpans'> & Partial<Pick<HeatingPlant, 'name'>>
+export type PlantPeriods = Pick<HeatingPlant, 'id' | 'periodStartMonth' | 'periodChanges' | 'separateSpans' | 'replacesPlantId' | 'endsOn'> & Partial<Pick<HeatingPlant, 'name'>>
 type Positioned = { period: PeriodKey; heatingPlantId?: string | null }
 
 // Die Regel selbst steht in shared/heatingPeriod.ts, weil die Berechnung sie für den Vergleich mit
 // dem Vorjahr ebenso braucht.
-export { settlementKeyOf }
+export { heatingMismatches, settlementKeyOf }
 
 export function itemsOfSettlement<T extends Positioned>(items: readonly T[], key: PeriodKey, objectRules: PeriodRules, plants: readonly PlantPeriods[]): T[] {
   return items.filter((c) => settlementKeyOf(c, objectRules, plants).key === key)

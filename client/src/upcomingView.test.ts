@@ -150,6 +150,32 @@ test('Zustimmungsfrist: läuft (offen), abgelaufen mit Klagefrist, danach nur zu
   for (const r of [running, suit, lapsed]) expect(r?.title).not.toContain('Mustermann')
 })
 
+test('Klagefrist nach Ablehnung oder teilweiser Zustimmung (#1178): zur Information, mit Stand, Beginn und Ende, ohne Rat', () => {
+  const consent = { kind: 'rentConsent' as const, ...who, increaseId: 'r1', date: '2027-04-30', receivedOn: '2026-11-10', consentEnd: '2027-01-31', consentEndOnWorkday: '2027-02-01', suitEnd: '2027-04-30' }
+  const refused = { status: 'refused' as const, agreedCents: null, toCents: 70000, suitFrom: '2027-02-02' }
+  const partial = { status: 'partial' as const, agreedCents: 65000, toCents: 70000, suitFrom: '2027-02-02' }
+  const [early, late, some] = upcomingRows(list(
+    { ...consent, id: 'rentConsent:r1', stage: 'running', answer: refused },
+    { ...consent, id: 'rentConsent:r2', stage: 'suit', answer: refused },
+    { ...consent, id: 'rentConsent:r3', stage: 'suit', answer: partial },
+  ))
+  for (const r of [early, late, some]) {
+    expect(r?.level).toBe('info')
+    expect(r?.title).toBe('Klagefrist zur Mieterhöhung, EG links')
+    expect(r?.action).toEqual({ label: 'Mieterhöhung öffnen', tab: 'stammdaten', focus: { ...RENT_JUMP, increaseId: 'r1' } })
+    expect(r?.detail).toMatch(/Ob eine Klage sinnvoll ist, prüft Mietfuchs nicht\. Wollen Sie nicht klagen, ist nichts zu tun/)
+  }
+  expect(early?.when).toBe('Klage ab 02.02.2027 bis 30.04.2027')
+  expect(early?.detail).toMatch(/^Erika Mustermann hat das Verlangen über 700,00\s€ \(Zugang am 10\.11\.2026\) abgelehnt\. Die Zustimmungsfrist läuft noch bis 01\.02\.2027\. Sicher ist, erst danach zu klagen, bis zum 30\.04\.2027 \(§ 558b Abs\. 2 BGB\)\. Ob/)
+  expect(early?.detail).toMatch(/früher, wenn Sie das Verlangen zurückziehen/)
+  expect(late?.when).toMatch(/^bis 30\.04\.2027 \(in \d+ Tagen\)$/)
+  for (const r of [early, late]) expect(r?.detail).not.toMatch(/VIII ZR|unbegründet/)
+  expect(some?.detail).toMatch(/hat nur bis 650,00\s€ zugestimmt, verlangt waren 700,00\s€/)
+  // Zurückziehen nähme die zugestimmte Stufe aus der Staffel
+  expect(some?.detail).toMatch(/Ziehen Sie das Verlangen dafür nicht zurück/)
+  expect(some?.detail).not.toMatch(/früher, wenn/)
+})
+
 test('Zustimmungsfrist: am Wochenende verschobenes Ende, bis zu diesem Werktag offen (Durchsicht S4)', () => {
   const item: UpcomingDeadline = {
     kind: 'rentConsent', id: 'rentConsent:r1', date: '2027-02-01', ...who, increaseId: 'r1', stage: 'running',

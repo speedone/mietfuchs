@@ -50,8 +50,8 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
   onCreated?: (created: RentIncreaseView[], roundName: string) => void
   // Der Name der Runde (#1154), die mit den Schreiben entstanden ist
   roundName?: string | null
-  // „Öffnen“ nach dem Anlegen: das Fenster „Mieterhöhung“ des Mietverhältnisses
-  onOpen: (row: RentIncreaseOverviewRow) => void
+  // „Öffnen“ nach dem Anlegen: das Fenster „Mieterhöhung“ des Mietverhältnisses, dort dieses Schreiben
+  onOpen: (row: RentIncreaseOverviewRow, increaseId: string) => void
   onClose: () => void
 }) {
   const { properties } = useProperty()
@@ -477,7 +477,7 @@ function CreatedList({ created, roundName, rows, onOpen, onSaving }: {
   created: RentIncreaseView[]
   roundName: string | null
   rows: readonly RentIncreaseOverviewRow[]
-  onOpen: (row: RentIncreaseOverviewRow) => void
+  onOpen: (row: RentIncreaseOverviewRow, increaseId: string) => void
   onSaving: (saving: boolean) => void
 }) {
   const toast = useToast()
@@ -569,7 +569,7 @@ function CreatedList({ created, roundName, rows, onOpen, onSaving }: {
                 <td data-label="Zugang">{fmtDate(d.basis.plan.receivedOn)}</td>
                 <td data-label="Wirksam ab">{d.basis.plan.effectiveFrom ? monthLabel(d.basis.plan.effectiveFrom) : ''}</td>
                 <td className="actions no-print">
-                  {r && <button type="button" className="btn small secondary" aria-label={`Schreiben für ${r.tenantName} öffnen`} disabled={saving} onClick={() => onOpen(r)}>Öffnen</button>}
+                  {r && <button type="button" className="btn small secondary" aria-label={`Schreiben für ${r.tenantName} öffnen`} disabled={saving} onClick={() => onOpen(r, d.id)}>Öffnen</button>}
                 </td>
               </tr>
             )

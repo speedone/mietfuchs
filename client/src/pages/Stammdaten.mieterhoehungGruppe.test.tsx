@@ -243,7 +243,10 @@ test('#1044 Gruppe: Auswahl in der Übersicht, Ergebnis je Wohnung, alle in eine
 
   // „Öffnen“ führt in das Fenster des Mietverhältnisses; sein Schließen zurück zur Liste der angelegten Schreiben
   // (Durchsicht S10), damit eines nach dem anderen gedruckt werden kann. Erst deren Schließen führt in die Übersicht.
+  // Ein älteres Schreiben steht darüber: Angesprungen wird das angelegte
+  stored = { t2: [{ ...viewOf('t2', 'Ben Kurz'), id: 'älter', effectiveFrom: '2024-02' }, viewOf('t2', 'Ben Kurz')] }
   fireEvent.click(within(done).getByRole('button', { name: 'Schreiben für Ben Kurz öffnen' }))
+  await vi.waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Verlangen ab Februar 2027'), SLOW)
   const single = await screen.findByRole('dialog', { name: /^Mieterhöhung$|^Mieterhöhung[^ ]/ }, SLOW)
   expect(single.textContent).toContain('Ben Kurz')
   fireEvent.click(within(single).getAllByRole('button', { name: 'Schließen' })[0] ?? single)

@@ -63,7 +63,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    steigen darf (Vergleichsmiete mit Kappungsgrenze nach § 558 BGB oder Indexanpassung nach § 557b
    BGB), erstellt das Schreiben zum Drucken und trägt die neue Miete nach Zustimmung bzw. Versand
    in die Staffel ein. Das Cockpit nennt unter „Demnächst fällig“ die nächste Staffelstufe, den
-   frühesten Zugang einer Erhöhung und die Zustimmungs- und Klagefrist eines versandten Verlangens.
+   frühesten Zugang einer Erhöhung und die Zustimmungs- und Klagefrist eines versandten Verlangens, die Klagefrist
+   auch nach einer eingetragenen Ablehnung oder teilweisen Zustimmung, bis sie abgelaufen ist.
    Betreff, Anrede, einen Absatz am Anfang, einen am Ende und den Gruß des Schreibens kannst du selbst formulieren,
    mit Platzhaltern wie `{Mieter}` oder `{NeueMiete}`: als Vorlage für alle Objekte (Einstellungen, Reiter „Vermieter & Briefe“,
    Karte „Vorlagen für Schreiben“), für ein Objekt („Als Vorlage für dieses Objekt

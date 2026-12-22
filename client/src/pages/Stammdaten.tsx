@@ -387,14 +387,14 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
   // „Mieterhöhung“ einer Zeile der Übersicht oder „Öffnen“ nach dem Anlegen einer Gruppe (#1044): das Fenster des
   // Mietverhältnisses, beim Schließen zurück in die Übersicht
   // `close` schließt das Fenster, aus dem es kommt, erst wenn es weitergeht (ein abgelehnter Wechsel lässt es offen).
-  const openFromOverview = async (row: Pick<RentIncreaseOverviewRow, 'tenancyId' | 'propertyId' | 'propertyName'>, close: () => void, letter?: { increaseId: string; roundId: string }) => {
+  const openFromOverview = async (row: Pick<RentIncreaseOverviewRow, 'tenancyId' | 'propertyId' | 'propertyName'>, close: () => void, letter?: { increaseId: string; roundId?: string }) => {
     if (row.propertyId !== propertyId) {
       // Ein anderes Objekt: wechseln (fragt bei offenem Formular) und wie aus dem Cockpit springen
       if (!(await switchTo(row.propertyId, undefined))) return
       toast(`Objekt gewechselt: „${row.propertyName}“`, 'info')
       close()
       // Die Seite hängt mit dem Objekt neu ein: Der Rückweg reist mit dem Sprung (Durchsicht S4)
-      onNavigate?.('stammdaten', { kind: 'rentIncrease', tenancyId: row.tenancyId, ...(letter ? { increaseId: letter.increaseId } : {}), back: { comparison: overviewComparison, ...(letter ? { roundId: letter.roundId } : {}) } })
+      onNavigate?.('stammdaten', { kind: 'rentIncrease', tenancyId: row.tenancyId, ...(letter ? { increaseId: letter.increaseId } : {}), back: { comparison: overviewComparison, ...(letter?.roundId !== undefined ? { roundId: letter.roundId } : {}) } })
       return
     }
     close()
@@ -1973,14 +1973,15 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
         <RentIncreaseGroupDrawer rows={group.rows} minimum={group.minimum} created={group.created} roundName={group.roundName}
           onCreated={(created, roundName) => setGroup((g) => (g ? { ...g, created, roundName } : g))}
           onClose={() => { setGroup(null); setOverviewOpen(true) }}
-          onOpen={(row) => {
+          onOpen={(row, increaseId) => {
             // Im selben Objekt: zurück zur Liste; ein anderes Objekt hängt die Seite neu ein, dann zurück in die Übersicht
             if (row.propertyId === propertyId) {
               setGroup((g) => (g ? { ...g, away: true } : g))
+              setRentIncreaseJump(increaseId)
               setRentIncreaseFor(row.tenancyId)
               return
             }
-            void openFromOverview(row, () => setGroup(null))
+            void openFromOverview(row, () => setGroup(null), { increaseId })
           }} />
       )}
 

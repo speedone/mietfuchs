@@ -2,9 +2,9 @@
 // Hier stehen der Zustand als Texte, Vorgaben, Auswahllisten, das Lesen der Beträge und Monate und die Hinweise, die nichts
 // sperren. Geprüft wird mit derselben Funktion wie auf dem Server (shared/rentIncreaseLetter.ts); ihre Sätze stehen am Feld,
 // dessen Schlüssel der Pfad im Rumpf ist („survey.name“, „comparables.1.address“).
-import type { RentComparableCandidate, RentComparableUse, RentIncrease, RentIncreaseBasis, RentIncreaseDecision, RentIncreaseKind, RentIncreaseLetterInput, RentIncreasePlan, RentIncreaseStatus, RentJustification, RentQualifiedSurveyAnswer, Tenancy } from './types'
-import type { RentIncreaseConsent } from '../../shared/types.ts'
+import type { RentComparableCandidate, RentComparableUse, RentIncrease, RentIncreaseBasis, RentIncreaseConsent, RentIncreaseDecision, RentIncreaseKind, RentIncreaseLetterInput, RentIncreasePlan, RentIncreaseStatus, RentJustification, RentQualifiedSurveyAnswer, Tenancy } from './types'
 import type { Checked, Problem } from './formProblems'
+import { consentMissing, consentStage } from '../../shared/rentConsent.ts'
 import { fmtDate, fmtEuro, parseEuro } from './api'
 import { parseNumberDe } from './numbers'
 import { monthLabel, parseMonthText } from './monthText'
@@ -361,14 +361,6 @@ export function senderNote(frozen: { name: string; address: string }, current: {
   return `Das Schreiben nennt als Absender ${show(frozen.name, frozen.address)}, heute stünde dort ${show(current.landlordName, current.landlordAddress)}. Ein Nachdruck bleibt beim Absender des Schreibens. Prüfen Sie, ob das Verlangen noch vom richtigen Vermieter ausgeht; sonst nehmen Sie es zurück und legen ein neues an.`
 }
 
-// Wie weit die Zustimmungsfrist eines versandten Verlangens ist: dieselben drei Abschnitte wie „Demnächst fällig“ (`stage`).
-// Solange sie läuft, zählt der nach § 193 BGB verschobene Werktag; abgelaufen ist sie zum Monatsende (`consentEnd`).
-export function consentNote(c: Pick<RentIncreaseConsent, 'consentEnd' | 'consentEndOnWorkday' | 'suitEnd'>, today: string): string {
-  if (today <= c.consentEndOnWorkday) return `Zustimmungsfrist bis ${fmtDate(c.consentEndOnWorkday)}`
-  if (today <= c.suitEnd) return `Zustimmungsfrist am ${fmtDate(c.consentEnd)} abgelaufen, Klage möglich bis ${fmtDate(c.suitEnd)}`
-  return `Klagefrist am ${fmtDate(c.suitEnd)} abgelaufen`
-}
-
 export const RENT_INCREASE_STATUS_LABELS: Record<RentIncreaseStatus, string> = {
   draft: 'Entwurf',
   sent: 'Versandt',
@@ -426,6 +418,22 @@ export function decisionQuestion(x: Pick<RentIncrease, 'kind' | 'toCents' | 'eff
 // abgeschlossene Abrechnungen). Kein freies Bearbeiten eines versendeten Schreibens. Ein zurückgezogenes Verlangen und ein
 // Entwurf haben keinen Schritt davor.
 export const UNDO_INTRO = 'Falsch eingetragen?'
+
+// Die Frist am versandten Verlangen (#1178): ohne Antwort zuerst nur die Zustimmungsfrist, danach und nach einer Ablehnung oder
+// teilweisen Zustimmung die Klagefrist, bis sie abgelaufen ist (dieselben Abschnitte wie „Demnächst fällig“). Im
+// Fenster „Mieterhöhung“ und in der Runde (#1154).
+export function consentNote(x: Pick<RentIncrease, 'kind' | 'status' | 'receivedOn' | 'toCents' | 'agreedCents'>, c: RentIncreaseConsent | null, today: string): string | null {
+  const missing = consentMissing(x)
+  if (missing === null || c === null) return null
+  const consent = `Zustimmungsfrist bis ${fmtDate(c.consentEndOnWorkday)}`
+  const stage = consentStage(c, today)
+  if (missing === 'unanswered' && stage === 'running') return consent
+  if (stage === 'lapsed') return `Klagefrist am ${fmtDate(c.suitEnd)} abgelaufen`
+  const suit = `Klage ab ${fmtDate(c.suitFrom)} bis ${fmtDate(c.suitEnd)}`
+  if (stage === 'running') return `${consent}, ${suit}`
+  return missing === 'unanswered' ? `Zustimmungsfrist abgelaufen, ${suit}` : suit
+}
+export const FULL_CONSENT_LATER = 'Stimmt der Mieter später ganz zu: erst „Eingetragene Antwort löschen …“, dann „Zugestimmt …“ eintragen.'
 
 export function undoStep(x: Pick<RentIncrease, 'kind' | 'status' | 'fromCents' | 'toCents' | 'agreedCents' | 'effectiveFrom' | 'receivedOn'>): { label: string; question: RentQuestion } | null {
   const month = monthLabel(x.effectiveFrom)

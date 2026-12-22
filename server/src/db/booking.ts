@@ -167,6 +167,7 @@ function viewOf(record: AssessmentRecord, ctx: Context, peers: readonly Peer[]):
     booked: ctx.booked,
     peerTargets: peerTargetsFor(record, peers, ctx),
     rules: rulesFor(ctx, a.propertyId),
+    plants: ctx.stock.heatingPlants.filter((p) => p.propertyId === a.propertyId),
     otherInvoices: earlierInvoices(ctx, a.file),
     closed: (scoped?.closedSettlements ?? []).map((c) => c.period),
   })

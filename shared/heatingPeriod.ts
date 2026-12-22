@@ -18,7 +18,7 @@
 // ihn enthält. Die Regel steht hier und nur hier (`separateOwner`); P und die Heizkostenabrechnung
 // fragen beide.
 
-import { periodContaining, periodOfKey, periodsBetween, settlementDeadline } from './period.ts'
+import { periodContaining, periodMonths, periodOfKey, periodsBetween, settlementDeadline, type PeriodMismatch } from './period.ts'
 import type { BillingPeriod, CaptureMethod, HeatingPlant, HeatingPlantUnit, HotWater, PeriodKey, PeriodRules, SelfSpanRange, SeparateSpan, Unit } from './types.ts'
 import { roomShares, type RoomView } from './rooms.ts'
 
@@ -103,6 +103,91 @@ export function settlementKeyOf(
   const h = periodOfKey(plantRules(plant, objectRules), item.period)
   if (h === null) return { key: item.period, separate: false }
   return { key: periodContaining(objectRules, h.to).key, separate: settledSeparately(plant, objectRules, h) }
+}
+
+// ---------- Lässt sich eine Kostenart mit dem Vorzeitraum vergleichen? (#1174) ----------
+
+type ComparedItem = { period: PeriodKey; category: string; heatingPlantId?: string | null }
+export type ComparedPlant = PlantWay & { id: string; replacesPlantId: string | null; endsOn: string | null }
+// `before`, `now`: die Monate, deren Heizkosten im vorigen und in diesem Zeitraum stehen, als Text
+export type HeatingMismatch = { kind: PeriodMismatch; before: string; now: string }
+
+// Nebensatz hinter „weil“, für alle Vergleiche derselbe
+export const heatingMismatchText = (m: HeatingMismatch): string =>
+  `die Heizperioden ${m.kind === 'length' ? 'verschieden lang sind' : 'nicht im selben Monat beginnen'}: ${m.before} und ${m.now}`
+
+const monthIndex = (month: string): number => Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1
+
+// Die Monate, deren Heizkosten eine Linie von Anlagen in einer Abrechnung des Objekts hat: die Heizperioden, die in ihr enden, je
+// Anlage nur die Tage, an denen sie lief (`plantSpan`). Ein nahtloser Tausch bei gleichem Rhythmus ergibt so das ganze Jahr, auch
+// mitten im Monat.
+function heatedMonths(line: readonly ComparedPlant[], period: BillingPeriod, objectRules: PeriodRules, plants: readonly ComparedPlant[]): string[] {
+  const months = line.flatMap((plant) => {
+    const span = plantSpan(plant, plants)
+    return heatingPeriodsEndingIn(plantRules(plant, objectRules), period).flatMap((h) => {
+      const from = span.from !== null && span.from > h.from ? span.from : h.from
+      const to = span.to !== null && span.to < h.to ? span.to : h.to
+      return from <= to ? periodMonths({ from, to }) : []
+    })
+  })
+  return [...new Set(months)].sort()
+}
+
+function monthsText(months: readonly string[]): string {
+  const runs: string[][] = []
+  for (const month of months) {
+    const run = runs.at(-1)
+    const last = run?.at(-1)
+    if (run && last !== undefined && monthIndex(month) === monthIndex(last) + 1) run.push(month)
+    else runs.push([month])
+  }
+  return runs.length === 0 ? 'kein Monat' : runs.map(monthSpanText).join(' mit ')
+}
+
+// Warum sich die Heizkosten dieser Linien (`lineRoot`) in zwei aufeinanderfolgenden Abrechnungen nicht vergleichen lassen, sonst
+// `null`. Entscheidend sind die Angaben der Anlage, nicht welche Rechnungen schon erfasst sind: Vergleichbar ist eine Linie, wenn sie
+// in beiden dieselben Monate hat, ein Jahr versetzt.
+export function linesMismatch(roots: ReadonlySet<string>, key: PeriodKey, previous: PeriodKey, objectRules: PeriodRules, plants: readonly ComparedPlant[]): HeatingMismatch | null {
+  const [now, before] = [periodOfKey(objectRules, key), periodOfKey(objectRules, previous)]
+  if (now === null || before === null) return null
+  let found: HeatingMismatch | null = null
+  for (const root of roots) {
+    const line = plants.filter((p) => lineRoot(p, plants) === root)
+    // Im Rhythmus des Objekts zählt dessen Zeitraum (`periodMismatch`)
+    if (!line.some(hasOwnRhythm)) continue
+    const [a, b] = [heatedMonths(line, before, objectRules, plants), heatedMonths(line, now, objectRules, plants)]
+    const same = a.length === b.length && a.every((month, i) => monthIndex(b[i] ?? '') === monthIndex(month) + 12)
+    if (same) continue
+    const kind = a.length === b.length ? 'startMonth' : 'length'
+    if (found === null || (found.kind !== 'length' && kind === 'length')) found = { kind, before: monthsText(a), now: monthsText(b) }
+  }
+  return found
+}
+
+// **Die eine Regel** für alle Vergleiche der Kosten mit dem Vorzeitraum: je Kostenart, warum sich ihre Beträge nicht vergleichen
+// lassen; was fehlt, ist vergleichbar. Bei Heizkosten zählt nicht der Zeitraum des Objekts, sondern die Heizperiode der Anlage:
+// Nach ihrer Umstellung stehen vier Monate neben zwölf, obwohl das Haus gleich weiterrechnet. Ob die Zeiträume des Objekts selbst
+// zusammenpassen, prüft `periodMismatch` vorher.
+// Jede Linie, zu der es in einem der beiden Zeiträume Kosten gibt, muss passen, auch wenn die Kosten davor noch ohne Anlage erfasst
+// sind. Positionen ohne Anlage folgen dem Objekt und passen immer.
+export function heatingMismatches(items: readonly ComparedItem[], key: PeriodKey, previous: PeriodKey, objectRules: PeriodRules, plants: readonly ComparedPlant[]): Map<string, HeatingMismatch> {
+  const out = new Map<string, HeatingMismatch>()
+  if (!plants.some(hasOwnRhythm)) return out
+  const byCategory = new Map<string, { sides: Set<PeriodKey>; roots: Set<string> }>()
+  for (const item of items) {
+    const at = settlementKeyOf(item, objectRules, plants).key
+    if (at !== key && at !== previous) continue
+    const seen = byCategory.get(item.category) ?? { sides: new Set(), roots: new Set() }
+    byCategory.set(item.category, seen)
+    seen.sides.add(at)
+    const plant = item.heatingPlantId ? plants.find((p) => p.id === item.heatingPlantId) : undefined
+    if (plant) seen.roots.add(lineRoot(plant, plants))
+  }
+  for (const [category, { sides, roots }] of byCategory) {
+    const mismatch = sides.size === 2 ? linesMismatch(roots, key, previous, objectRules, plants) : null
+    if (mismatch !== null) out.set(category, mismatch)
+  }
+  return out
 }
 
 // #322: Die Werte einer Wohnung für die Grundkosten der Heizung (beheizte Fläche, umbauter Raum), mit Liste an deren

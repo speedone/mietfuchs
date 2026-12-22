@@ -7,6 +7,7 @@
 // Rein und ohne Datenbank: `rentIncreaseOverviewRows` liest nur Objekt, Wohnungen und Mietverhältnisse eines Objekts und
 // lässt sich deshalb am Ausschnitt des Objekts merken (propertyMemo.ts). Die offenen Verlangen stehen nicht im Bestand;
 // sie kommen mit `withIncreases` danach dazu.
+import { consentMissing } from '../../shared/rentConsent.ts'
 import type {
   Property, RentEntry, RentIncrease, RentIncreaseRound, RentIncreaseRoundLetter, RentIncreaseRoundMembers, RentIncreaseNeed, RentIncreaseOverviewRow, RentIncreaseOverviewStatus, RentIncreasePlan,
   RentIncreaseRequest, Tenancy, Unit,
@@ -192,14 +193,15 @@ export function roundLetters(stock: { properties: readonly Property[]; units: re
     const unit = t ? units.get(t.unitId) : undefined
     const property = unit ? properties.get(unit.propertyId) : undefined
     if (!t || !unit || !property) return []
-    // Eine Grundlage aus einer anderen Fassung trägt keine lesbare Frist
-    const consent = x.status === 'sent' && x.kind === 'comparison' && rentIncreaseBasisProblem(x.basis) === null ? (x.basis.sentPlan ?? x.basis.plan).consent : null
+    // Solange Zustimmung fehlt, auch nach Ablehnung und Teilzustimmung (#1178). Eine Grundlage aus einer anderen Fassung
+    // trägt keine lesbare Frist
+    const consent = consentMissing(x) !== null && rentIncreaseBasisProblem(x.basis) === null ? (x.basis.sentPlan ?? x.basis.plan).consent : null
     return [{
       id: x.id, tenancyId: x.tenancyId, kind: x.kind, createdOn: x.createdOn, receivedOn: x.receivedOn, effectiveFrom: x.effectiveFrom,
       fromCents: x.fromCents, toCents: x.toCents, status: x.status, agreedCents: x.agreedCents, decidedOn: x.decidedOn,
       roundId: roundOf.get(x.id) ?? null, tenantName: t.tenantName, unitName: unit.name, propertyId: property.id, propertyName: property.name,
       tenancyEnd: t.end, archivedOn: property.archivedOn ?? null,
-      consent: consent ? { consentEnd: consent.consentEnd, consentEndOnWorkday: consent.consentEndOnWorkday, suitEnd: consent.suitEnd } : null,
+      consent,
     }]
   })
 }

@@ -109,7 +109,7 @@ test('Runde: Stand, Beträge und Fristen kommen aus dem Schreiben; Ausgezogene, 
     const sent = await jsonOf<RentIncreaseView>(await postJson(s, `/api/rent-increases/${x.id}/send`, { receivedOn: '2026-12-20', token: x.token }))
     const letter = async (id: string) => (await rounds()).letters.find((l) => l.id === id) ?? assert.fail('Schreiben fehlt')
     const consent = sent.basis.sentPlan?.consent ?? assert.fail('Frist fehlt')
-    assert.deepEqual((await letter(x.id)).consent, { consentEnd: consent.consentEnd, consentEndOnWorkday: consent.consentEndOnWorkday, suitEnd: consent.suitEnd })
+    assert.deepEqual((await letter(x.id)).consent, consent)
     assert.equal((await letter(y.id)).consent, null, 'ein Entwurf hat keine Frist')
     // Es gilt die versandte Fassung, nicht der Entwurf (über die Route sind beide gleich, der Versand verlangt es)
     const later = { ...sent, basis: { ...sent.basis, sentPlan: { ...(sent.basis.sentPlan ?? assert.fail()), consent: { ...consent, consentEnd: '2027-03-31' } } } }
@@ -118,7 +118,11 @@ test('Runde: Stand, Beträge und Fristen kommen aus dem Schreiben; Ausgezogene, 
     const partial = await postJson(s, `/api/rent-increases/${x.id}/status`, { status: 'partial', agreedCents: 52000, decidedOn: '2026-12-20', token: sent.token })
     assert.equal(partial.status, 200, await partial.clone().text())
     const l = await letter(x.id)
-    assert.deepEqual([l.status, l.fromCents, l.agreedCents, l.effectiveFrom, l.receivedOn, l.consent], ['partial', 50000, 52000, x.effectiveFrom, '2026-12-20', null])
+    assert.deepEqual([l.status, l.fromCents, l.agreedCents, l.effectiveFrom, l.receivedOn, l.consent], ['partial', 50000, 52000, x.effectiveFrom, '2026-12-20', consent], 'zum Rest läuft die Klagefrist (#1178)')
+    // Ebenso nach einer Ablehnung, nicht nach voller Zustimmung oder Rücknahme
+    const consentAt = (status: RentIncreaseView['status']) => roundLetters({ properties: [a], units: own ? [own.u] : [], tenancies: own ? [own.t] : [] }, [{ ...sent, status }], new Map())[0]?.consent
+    assert.deepEqual(consentAt('refused'), consent)
+    assert.deepEqual([consentAt('agreed'), consentAt('withdrawn')], [null, null])
     // Auszug, Wohnung im anderen Objekt, Objekt verkauft
     const [anna] = tenants
     assert.ok(anna)
