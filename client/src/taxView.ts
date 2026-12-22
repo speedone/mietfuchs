@@ -297,7 +297,7 @@ export type PrepaymentNote = {
 export function lateRentText(report: TaxReport): string | null {
   const t = report.income.rentTransfer
   return t === undefined || t.lateCents <= 0 ? null
-    : `Ab ${monthSpanText([t.from])} gebührt die Miete in der Regel dem Erwerber. Danach sind noch ${fmtEuro(t.lateCents)} bei Ihnen eingegangen; sie zählen hier als Einnahme. Haben Sie das Geld an den Erwerber weitergegeben, klären Sie mit Ihrem Steuerberater, bei wem es zählt.`
+    : `Ab ${monthSpanText([t.from])} gebührt die Miete in der Regel dem Erwerber. Danach sind, ohne getilgte ältere Rückstände, noch ${fmtEuro(t.lateCents)} bei Ihnen eingegangen; sie zählen hier als Einnahme. Haben Sie das Geld an den Erwerber weitergegeben, klären Sie mit Ihrem Steuerberater, bei wem es zählt.`
 }
 
 export function prepaymentNote(report: TaxReport): PrepaymentNote | null {

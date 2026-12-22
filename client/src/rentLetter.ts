@@ -164,7 +164,7 @@ export function rentStatementLetter(i: Input & { claims: readonly SettlementClai
     notDemandableNote: shown.some((mo) => mo.openCents > 0 && !(mo.deferredCents ?? 0) && mo.status !== 'notDue' && mo.status !== 'notRecorded' && notDemandable(mo.month))
       ? '** darin Vorauszahlung, die nicht mehr einzeln einforderbar ist (über die Abrechnung); sie zählt nicht zum Rückstand'
       : null,
-    transferNotes: r?.rentTransfer === undefined ? [] : [transferredText(r.rentTransfer.from), ...((r.rentTransfer.unclaimedCents ?? 0) > 0 ? [unclaimedText(r.rentTransfer.unclaimedCents ?? 0, s.year)] : [])],
+    transferNotes: r?.rentTransfer === undefined ? [] : [transferredText(r, s.year) ?? '', ...((r.rentTransfer.unclaimedCents ?? 0) > 0 ? [unclaimedText(r.rentTransfer.unclaimedCents ?? 0, s.year)] : [])],
     summary,
     claims: i.claims.filter((c) => c.tenancyId === s.tenancyId).map((c) => {
       const v = claimView(c)

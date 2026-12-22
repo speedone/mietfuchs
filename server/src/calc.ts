@@ -2850,10 +2850,12 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
   // denn eine Jahreszahl auf zwölf Monate zu verteilen wäre erfunden. Alle drei Zahlen sind
   // richtig, und deshalb stehen sie jetzt nebeneinander statt jede für sich.
   const frozen = same?.part.snapshot.closedSettlement ?? null
-  // #1161: der Übergang eines verkauften Objekts, soweit er dieses Jahr betrifft, und die Miete, die danach noch einging
+  // #1161: der Übergang eines verkauften Objekts, soweit er dieses Jahr betrifft, und was danach noch einging, ohne das, was
+  // Monate davor getilgt hat (das ist Miete des bisherigen Vermieters)
   const transferredFrom = snapshot.tenancies.find((t) => t.rentTransferFrom !== undefined && compareText(t.rentTransferFrom, `${year}-12`) <= 0 && compareText(t.start, `${year}-12-31`) <= 0 && (t.end === null || compareText(t.end, `${year}-01-01`) >= 0))?.rentTransferFrom
-  const lateCents = transferredFrom === undefined ? 0 : snapshot.tenancies.filter((t) => t.rentTransferFrom !== undefined).flatMap((t) => paymentsOfTenancy(snapshot.payments, t.id))
-    .filter((p) => isRentPayment(p) && p.date.startsWith(`${year}-`) && compareText(p.date.slice(0, 7), transferredFrom) >= 0).reduce((a, p) => a + p.amountCents, 0)
+  const lateCents = transferredFrom === undefined ? 0 : snapshot.tenancies.filter((t) => t.rentTransferFrom !== undefined)
+    .flatMap((t) => allocateRentPayments(ledgerTenancy(t, snapshot.payments, year, snapshot.tenancies), paymentsOfTenancy(snapshot.payments, t.id)))
+    .filter((x) => x.paidOn.startsWith(`${year}-`) && compareText(x.paidOn.slice(0, 7), transferredFrom) >= 0 && (x.month === null || compareText(x.month, transferredFrom) >= 0)).reduce((a, x) => a + x.cents, 0)
   const prepaymentSettlementCents = same === undefined ? null : frozen
     ? frozen.prepaymentCents
     : same.settlement.statements.reduce((a, st) => a + st.prepaymentCents, 0)
@@ -2991,13 +2993,33 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
   // Aufteilung bei Eigennutzung herausgenommen, nie aus dem privaten. Ohne eingetragene ortsübliche Miete gibt es
   // nichts, und keine Zahl ändert sich. Die Umlagen kommen aus der Abrechnung des Kalenderjahres, heute gerechnet; der
   // eingefrorene Stand führt die Mieterzeilen nicht je Mietverhältnis.
-  // #1161 (Durchsicht M1): Endet das Mietkonto mit dem Übergang, zählen Entgelt, Umlagen, ortsübliche Miete und Tage nur bis
+  // #1161 (Durchsicht M1): Endet das Mietkonto mit dem Übergang, zählen Entgelt, Umlagen, ortsübliche Miete und Tage der Quote nur bis
   // dahin, wie bei einem Auszug am Ende des letzten eigenen Monats. Miete, die danach noch einging, zählt auf keiner Seite:
   // Entgelt ist die vereinbarte Miete, und für diese Monate hat der bisherige Vermieter keine mehr zu fordern.
   const transferred = ledger.rows.some((r) => r.rentTransfer !== undefined) && snapshot.units.some((u) => (u.localRents ?? []).length > 0)
+  const transferMonth = snapshot.tenancies.find((t) => t.rentTransferFrom !== undefined)?.rentTransferFrom
   const cheapSettlement = same === undefined ? undefined : transferred ? computeSettlement({ ...same.part.snapshot, tenancies: endedAtTransfer(same.part.snapshot.tenancies) }) : same.settlement
+  // Der Anteil einer Wohnung an einer Position gilt dagegen für die ganze Besitzzeit: Die Kosten trägt der bisherige
+  // Vermieter ganz, und die Zeit nach dem Übergang ist kein Leerstand. Deshalb gehört dort keine Einheit mehr zur Verteilung,
+  // und ihr Teil wird herausgerechnet (`ownedFactor`).
+  const shareSettlement = same === undefined ? undefined : !transferred || transferMonth === undefined ? same.settlement
+    : computeSettlement({
+      ...same.part.snapshot, tenancies: endedAtTransfer(same.part.snapshot.tenancies),
+      units: same.part.snapshot.units.map((u) => ({ ...u, usageChanges: [...(u.usageChanges ?? []).filter((c) => compareText(c.from.slice(0, 7), transferMonth) < 0), { from: `${transferMonth}-01`, usage: 'ausgenommen' as const }] })),
+    })
+  const ownedUntil = transferred && transferMonth !== undefined && compareText(transferMonth, `${year}-12`) <= 0 ? shiftIsoDay(`${transferMonth}-01`, -1) : undefined
+  // Personentage gibt es nach dem Übergang keine, dort ist nichts herauszurechnen. Fläche, Einheiten und die Gemeinschaft teilen nach Tagen;
+  // bei den übrigen Schlüsseln steht der Teil als „nicht in der Abrechnungseinheit“ beim Vermieter.
+  const ownedFactor = (item: SnapshotCostItem): number => {
+    if (ownedUntil === undefined || item.key === 'persons') return 1
+    if (item.key === 'area' || item.key === 'units' || item.key === 'external') return periodDays(snapshot.period) / Math.max(1, rangeOverlapDays(`${year}-01-01`, ownedUntil, `${year}-01-01`, `${year}-12-31`))
+    const outside = (x: ComputedSettlement | undefined): number => (x?.landlord.rows ?? []).filter((r) => r.costItemId === item.id).flatMap((r) => r.landlordParts ?? []).reduce((a, p) => (p.reason === 'outsideUnit' ? a + p.cents : a), 0)
+    const kept = item.amountCents - (outside(shareSettlement) - outside(same?.settlement))
+    return kept === 0 ? 1 : item.amountCents / kept
+  }
   const cheap = cheapRentOf({
     year,
+    ...(ownedUntil !== undefined ? { ownedUntil } : {}),
     units: snapshot.units,
     tenancies: transferred ? endedAtTransfer(snapshot.tenancies) : snapshot.tenancies,
     ledgerRows: transferred ? ledger.rows.filter((r) => r.rentTransfer?.whole !== true).map(rowBeforeTransfer(year)) : ledger.rows,
@@ -3026,8 +3048,8 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
       const item = same.part.items.find((c) => c.id === costItemId)
       const t = tenancyById.get(tenancyId)
       if (!item || !t || isNotAllocable(item.category) || modelFor(t, item) !== 'settlement') return null
-      const st = cheapSettlement?.statements.find((x) => x.tenancyId === tenancyId && x.scope !== 'heating')
-      return st ? st.rows.filter((r) => r.costItemId === costItemId).reduce((a, r) => a + r.shareCents, 0) : null
+      const st = shareSettlement?.statements.find((x) => x.tenancyId === tenancyId && x.scope !== 'heating')
+      return st ? st.rows.filter((r) => r.costItemId === costItemId).reduce((a, r) => a + r.shareCents, 0) * ownedFactor(item) : null
     },
     chargesOf: recurringShareCents,
   })

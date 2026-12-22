@@ -219,11 +219,18 @@ test('Invariante: jede Zahlung bleibt, ab dem Übergang ist nichts offen, davor 
       if (seed % 2 !== 0 && early) assert.deepEqual({ ...ty.income.received, relatives: null }, { ...tx.income.received, relatives: null }, `${where}: Zeilen der Einnahmen`)
       assert.ok(ty.income.sollCents <= tx.income.sollCents, `${where}: Soll`)
       const tm = taxReportFor(moved, TAX_STOCK_PROPERTY, year)
-      assert.deepEqual(ty.cheapRent, tm.cheapRent, `${where}: Quote`)
+      assert.deepEqual(ty.cheapRent?.units.map((u) => [u.unitId, u.tenancies]), tm.cheapRent?.units.map((u) => [u.unitId, u.tenancies]), `${where}: Quote`)
+      // Der entgeltliche Anteil teilt durch die Tage des Besitzes, nicht des Jahres
+      const ownDays = Math.min(12, Math.max(0, (Number(from.slice(0, 4)) - year) * 12 + Number(from.slice(5, 7)) - 1))
+      const owned = (Date.UTC(year, ownDays, 1) - Date.UTC(year, 0, 1)) / 86400000
+      for (const u of ty.cheapRent?.units ?? []) {
+        const unpaid = u.tenancies.filter((t) => t.verdict === 'split').reduce((a, t) => a + (1 - Math.max(0, t.entgeltCents / t.comparisonCents)) * t.days / owned, 0)
+        assert.ok(Math.abs(u.paidFactor - (1 - Math.min(1, unpaid))) < 1e-9, `${where} ${u.unitId}: entgeltlicher Anteil`)
+      }
       // Der private Teil folgt der Abrechnung, die gleich bleibt; bei einem Auszug verschöbe der Leerstand dort Rest-Cents.
       const e = ty.expenses
       assert.deepEqual([e.totalCents, e.privateCents, e.deferredCents], [tx.expenses.totalCents, tx.expenses.privateCents, tx.expenses.deferredCents], `${where}: Werbungskosten wie ohne Archivieren`)
-      assert.equal(e.gratuitousCents, tm.expenses.gratuitousCents, `${where}: unentgeltlicher Teil wie bei Auszug`)
+      assert.equal((e.gratuitousCents ?? 0) !== 0, (tm.expenses.gratuitousCents ?? 0) !== 0, `${where}: gekürzt wie bei Auszug`)
       assert.equal(e.deductibleCents, e.totalCents - e.privateCents - (e.gratuitousCents ?? 0) - (e.deferredCents ?? 0), `${where}: abziehbar`)
       if (ty.cheapRent?.units.some((u) => u.gratuitousCents > 0)) reduced++
     }
@@ -256,15 +263,15 @@ const cheapStock = (archive: Archive, end: string | null, payments: Payment[], b
     costItems: [...s.costItems, { id: 'r', propertyId: H, period: calendarPeriod(2026), category: 'Nicht umlagefähig', description: 'Reparatur', amountCents: 1000000, key: 'area' }],
   }
 }
-// M1: Entgelt und ortsübliche Miete über denselben Zeitraum. Maßstab ist derselbe Bestand mit Auszug am Übergang.
+// M1: Entgelt und ortsübliche Miete über denselben Zeitraum. Maßstab der Quote ist derselbe Bestand mit Auszug am Übergang,
+// nicht der Kürzung: Nach dem Übergang gibt es keinen Leerstand des bisherigen Vermieters.
 test('Verbilligte Vermietung: die Quote zählt auf beiden Seiten nur die Monate vor dem Übergang', () => {
   const own = months('A', [1, 2, 3, 4, 5, 6])
   for (const base of [80000, 10000]) {
     const moved = taxReportFor(cheapStock(null, '2026-06-30', own, base), H, 2026)
     for (const payments of [own, [...own, pay('A', '2026-08-02'), pay('A', '2026-09-02', 150000)]]) {
       const r = taxReportFor(cheapStock(sold('2026-06-30'), null, payments, base), H, 2026)
-      assert.deepEqual(r.cheapRent, moved.cheapRent, `${base}: Quote`)
-      assert.equal(r.expenses.deductibleCents, moved.expenses.deductibleCents)
+      assert.deepEqual(r.cheapRent?.units.map((u) => u.tenancies), moved.cheapRent?.units.map((u) => u.tenancies), `${base}: Quote`)
     }
     assert.equal(moved.cheapRent?.units[0]?.tenancies[0]?.verdict, base === 80000 ? 'paid' : 'split')
   }
@@ -329,4 +336,61 @@ test('Steuer: Übergang und danach eingegangene Miete stehen am Bericht, die Jah
   const s = stock(sold('2026-06-30'), [...half, pay('A', '2026-08-02', 80000)])
   assert.deepEqual(taxReportFor(s, H, 2026).income.rentTransfer, { from: '2026-07', lateCents: 80000 })
   assert.equal(taxReportFor(s, H, 2025).income.rentTransfer, undefined)
+  // B tilgt mit 500 € seinen Rückstand vom Juni, das ist Miete des bisherigen Vermieters
+  const b = stock(sold('2026-06-30'), [...half, pay('B', '2026-08-02', 80000)])
+  assert.equal(taxReportFor(b, H, 2026).income.rentTransfer?.lateCents, 30000)
+})
+
+// Gegenprüfung: Die Kürzung gilt für den ganzen Besitz im Jahr. Die Zeit nach dem Übergang ist kein Leerstand.
+test('Verbilligte Vermietung, Verkauf im Jahr: gekürzt wird mit der Quote über die ganze Besitzzeit', () => {
+  const cut = (archive: Archive, over: Partial<Tenancy> = {}) => {
+    const s = cheapStock(archive, null, [pay('A', '2026-01-02')], 10000)
+    const r = taxReportFor({ ...s, tenancies: s.tenancies.map((t) => ({ ...t, ...over })) }, H, 2026)
+    const [u] = r.cheapRent?.units ?? []
+    const [t] = u?.tenancies ?? []
+    if (!u || !t) return assert.fail('keine Quote')
+    return { u, t, unpaid: 1 - t.entgeltCents / t.comparisonCents, items: r.expenses.items }
+  }
+  // Reparatur 10.000 € und Grundsteuer 5.000 €, eine Wohnung: ganz vermietet, also Betrag × (1 − Quote)
+  for (const archive of [null, sold('2026-01-31'), sold('2026-06-30'), sold('2026-11-30')]) {
+    const { u, unpaid, items } = cut(archive)
+    assert.ok(Math.abs(u.gratuitousCents - 1500000 * unpaid) <= 4, `${archive?.archivedOn}: ${u.gratuitousCents} statt ${1500000 * unpaid}`)
+    assert.ok(!JSON.stringify(items).includes('auch Leerstand'), String(archive?.archivedOn))
+  }
+  // Leerstand bis März zählt weiter als entgeltlich: 91 von 181 Tagen
+  const vacant = cut(sold('2026-06-30'), { start: '2026-04-01' })
+  assert.ok(Math.abs(vacant.u.gratuitousCents - 1500000 * vacant.unpaid * 91 / 181) <= 4, String(vacant.u.gratuitousCents))
+  assert.ok(JSON.stringify(vacant.items).includes('auch Leerstand'))
+})
+
+test('Invariante: Bei gleichbleibenden Mietern hängt die Kürzung je Position nur an der Quote, nie am Tag des Verkaufs', () => {
+  let seen = 0
+  for (const seed of SEEDS) {
+    const r = makeRng(seed + 5000)
+    const n = 1 + Math.floor(r() * 3)
+    const list = Array.from({ length: n }, (_, i) => tenancy(`T${i}`, { persons: 1 + Math.floor(r() * 3), baseRents: [{ from: '2024-01', monthlyCents: 5000 + Math.floor(r() * 40000) }], prepayments: [] }))
+    const base = stock(null, [pay('T0', '2026-01-02')], list)
+    const units = base.units.map((u, i) => ({ ...u, areaM2: 30 + Math.floor(r() * 60), localRents: i === 0 ? RENTS : [] }))
+    if (r() < 0.5) units.push({ id: 'eigen', propertyId: H, name: 'eigen', areaM2: 70, participates: false, selfUsed: true, selfPersons: 2, localRents: [] })
+    if (r() < 0.5) units.push({ id: 'leer', propertyId: H, name: 'leer', areaM2: 45, participates: true, localRents: [] })
+    const keys = ['area', 'units', 'persons', 'direct'] as const
+    const s: TaxSource = { ...base, units, costItems: Array.from({ length: 4 }, (_, i) => ({ id: `c${i}`, propertyId: H, period: calendarPeriod(2026), category: i % 2 === 0 ? 'Grundsteuer' : 'Nicht umlagefähig', description: `c${i}`, amountCents: 10000 + Math.floor(r() * 300000), key: keys[Math.floor(r() * 4)] ?? 'area', directUnitId: 'uT0' })) }
+    const report = (archive: Archive) => taxReportFor(withArchive(s, H, archive), H, 2026)
+    // Kürzung geteilt durch (1 − Quote): der Anteil der einen Wohnung mit ortsüblicher Miete
+    const shares = (x: ReturnType<typeof report>) => {
+      const t = x.cheapRent?.units[0]?.tenancies[0] ?? assert.fail('keine Quote')
+      return t.verdict !== 'split' ? null : new Map(x.expenses.items.map((i) => [i.costItemId, { share: (i.gratuitousCents ?? 0) / (1 - t.entgeltCents / t.comparisonCents), slack: 8 / (1 - t.entgeltCents / t.comparisonCents) }]))
+    }
+    const plain = shares(report(null))
+    for (const day of ['2026-01-31', '2026-03-31', '2026-06-30', '2026-11-30']) {
+      const sale = shares(report(sold(day)))
+      if (plain === null || sale === null) continue
+      for (const [id, g] of sale) {
+        const p = plain.get(id) ?? assert.fail('Position fehlt')
+        assert.ok(Math.abs(g.share - p.share) <= g.slack + p.slack, `Startwert ${seed}, ${day}, ${id}: ${g.share} statt ${p.share}`)
+        if (g.share > 0) seen++
+      }
+    }
+  }
+  assert.ok(seen > 0)
 })

@@ -17,6 +17,8 @@ import { blockingErrors, closeBlocks } from '../../shared/notices.ts'
 import type { Notice, PropertyKind, PrepaymentArrear } from './types'
 import { UNDISTRIBUTED_DEADLINE_CODE, undistributedDeadlineSentence, undistributedSentence, type Undistributed } from './undistributed'
 import { andList } from '../../shared/wording.ts'
+import { rentTransferMonth } from '../../shared/archive.ts'
+import { monthSpanText } from '../../shared/heatingPeriod.ts'
 
 // `blocked` (#316, S1-6a.3): Der Abschluss ist gesperrt; „Bestätigen“ führt zur ersten Angabe, abgeschlossen wird nicht.
 export type ErrorsQuestion = { title: string; message: string; cancelLabel: string; confirmLabel: string; errors: Notice[]; blocked?: true }
@@ -75,6 +77,13 @@ export function completenessQuestion(label: string, kind: PropertyKind | undefin
     ? 'Brennstoff, Wartung, Messdienst'
     : kind === 'etw' ? 'Hausgeld-, Heizkosten- und Versorgerabrechnungen' : 'Heizkosten- und Versorgerabrechnungen'
   return `Liegen alle Rechnungen für ${label} vor, auch die, die erst später kommen (${later})? Mietfuchs kennt nur, was erfasst ist.`
+}
+
+// Verkauftes oder übertragenes Objekt (#1161): Reicht der Zeitraum über den Übergang (Hinweis `prepayment.transfer`), steht
+// vor den übrigen Fragen, wer abrechnet. Nur ein Satz, kein Halt; leer ohne den Hinweis.
+export function transferLead(notices: readonly Notice[], property: Parameters<typeof rentTransferMonth>[0] | null | undefined, label: string): string {
+  const from = property && notices.some((n) => n.code === 'prepayment.transfer') ? rentTransferMonth(property) : null
+  return from === null ? '' : `Das Objekt ist verkauft oder übertragen; die Mieten ab ${monthSpanText([from])} gehen in der Regel an den Erwerber. Klären Sie zuerst, wer den Zeitraum ${label} abrechnet. `
 }
 
 // Abschluss und Versand sind zwei Schritte (#337): Der Dialog sagt, wie der Versand danach festgehalten wird.

@@ -65,7 +65,7 @@ import { closeWithQuestions } from '../fuelClose'
 import InvoicePending, { InvoiceDownload } from '../components/InvoicePending'
 import { invoiceRows, storeInvoicePdfs } from '../invoiceIssue'
 import { choosePrepayments } from '../prepaymentChoice'
-import { closeErrorsQuestion, closeMessage, closeWarnings, creditArrearsQuestion, completenessQuestion, decidedArrears, DRAFT_MARK, exportQuestion, printQuestion, sameErrors, showsDraftMark, type ErrorsQuestion } from '../despiteErrors'
+import { closeErrorsQuestion, closeMessage, closeWarnings, creditArrearsQuestion, completenessQuestion, decidedArrears, DRAFT_MARK, exportQuestion, printQuestion, sameErrors, showsDraftMark, transferLead, type ErrorsQuestion } from '../despiteErrors'
 import { co2Block } from '../co2View'
 import { categoryLabelOf } from '../../../shared/includesWater.ts'
 import { calendarPeriod } from '../../../shared/period.ts'
@@ -449,7 +449,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     const seen = data ? [...noticesOf(data), ...ownChecks] : []
     // gezählt wie „Zu prüfen“ (Durchsicht K4): gleiche Hinweise mehrerer Mieter als einer
     const groups = groupNotices(checks.warnings, people).length
-    const withErrors = data ? closeErrorsQuestion(title, seen, completenessQuestion(closeLabel, property?.kind, heating), undistributedOf(data), groups) : null
+    const lead = transferLead(seen, property, closeLabel)
+    const withErrors = data ? closeErrorsQuestion(title, seen, lead + completenessQuestion(closeLabel, property?.kind, heating), undistributedOf(data), groups) : null
     // #316 (S1-6a.3): Steuersperre; kein Abschluss, „Zur ersten Angabe“ springt zu ihr.
     if (withErrors?.blocked) {
       if (await askDespiteErrors(withErrors)) {
@@ -461,7 +462,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     const warned = closeWarnings(seen) !== null
     const ok = withErrors ? await askDespiteErrors(withErrors) : await confirm({
       title,
-      message: closeMessage(closeLabel, property?.kind, heating, seen, groups),
+      message: lead + closeMessage(closeLabel, property?.kind, heating, seen, groups),
       confirmLabel: warned ? 'Trotzdem abschließen' : 'Abschließen',
       ...(warned ? { cancelLabel: 'Nicht abschließen', defaultChoice: 'cancel' as const } : {}),
     })

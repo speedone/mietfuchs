@@ -166,7 +166,7 @@ function rentLead(f: ArchiveFacts): { text: string; norm: string | null } {
   const head = `Mietrückstände bis zum ${germanDate(cut)}.${later}`
   if (!passesToAcquirer(f.reason)) return { text: `${head} Fordern Sie sie wie bisher ein.`, norm: null }
   return {
-    text: `${head} Was vor der Eintragung des Erwerbers im Grundbuch fällig war, fordern Sie als Vermieter selbst ein.`,
+    text: `${head} Was vor der Eintragung des Erwerbers im Grundbuch fällig war, fordern Sie selbst ein, soweit nicht abgetreten.`,
     norm: 'BGH, Urteil vom 03.12.2003, VIII ZR 168/03, unter II 1; BGH, Urteil vom 04.04.2007, VIII ZR 219/06, Rn. 13',
   }
 }

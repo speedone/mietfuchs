@@ -83,7 +83,8 @@ function rentSection(i: TenancyStandingInput): StandingSection {
     return { title, tables: [{ table: lines('Stand des Mietkontos', [['Miete schon eingegangen', fmtEuro(recording.rentReceivedCents)]]) }], notes: [starts] }
   }
   // #1161: Wem diese Mieten zu zahlen sind, bleibt offen: Der Vermieter wechselt erst mit der Eintragung im Grundbuch (§ 566 BGB).
-  const transferred = row?.rentTransfer ? [transferredText(row.rentTransfer.from)] : []
+  const transferredNote = row ? transferredText(row, s.year) : null
+  const transferred = transferredNote === null ? [] : [transferredNote]
   if (row && withoutRentAfterTransfer(row) && row.paidYearCents === 0 && s.openTotalCents === 0 && (account === null || account.closingBalanceCents === 0)) return only(transferred.join(' '))
   if (row && account && row.sollYearCents === 0 && row.paidYearCents === 0 && s.openTotalCents === 0 && account.closingBalanceCents === 0) return only('Für dieses Mietverhältnis ist keine Miete hinterlegt.')
   // Ohne jede Mietzahlung im Objekt ist „offen“ keine Auskunft: Erfasst hat sie niemand, und frühere Jahre zählt das Konto nicht.

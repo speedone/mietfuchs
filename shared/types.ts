@@ -3233,7 +3233,7 @@ export type TaxReport = {
     // in keine Abrechnung ein. Gelesen wird deshalb dieselbe Quelle wie bei der Zahl darüber.
     prepaymentOverridden: boolean
     // #1161: Übergang eines verkauften oder übertragenen Objekts bis zum Ende des Jahres: ab diesem Monat kein Soll mehr, die
-    // Abrechnung rechnet weiter. `lateCents`: Miete, die im Jahr ab dort noch einging (sie zählt als Einnahme). Fehlt sonst.
+    // Abrechnung rechnet weiter. `lateCents`: Miete, die im Jahr ab dort noch einging (sie zählt als Einnahme), ohne getilgte Rückstände davor. Fehlt sonst.
     rentTransfer?: { from: string; lateCents: number }
     // Stammt `prepaymentSettlementCents` aus einer abgeschlossenen Abrechnung? Dann steht ihr Ansatz,
     // wie er beim Abschluss gerechnet wurde, während das Soll heute neu gerechnet wird (Durchsicht

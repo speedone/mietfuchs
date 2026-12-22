@@ -122,7 +122,7 @@ test('archiveOpenItems: kein Punkt nennt den Übergang als Wechsel; Sätze je Gr
   const rent = sold.find((i) => i.kind === 'rent')
   assert.match(rent?.text ?? '', /^Schulz: 650,00\s€ \(Mai 2026\)$/)
   assert.match(rent?.lead?.norm ?? '', /VIII ZR 168\/03/)
-  assert.match(rent?.lead?.text ?? '', /Was vor der Eintragung des Erwerbers im Grundbuch fällig war, fordern Sie als Vermieter selbst ein\./)
+  assert.match(rent?.lead?.text ?? '', /Was vor der Eintragung des Erwerbers im Grundbuch fällig war, fordern Sie selbst ein, soweit nicht abgetreten\./)
   const [gap] = archiveOpenItems({ openSettlements: [], deposits: [], inboxCount: 0, openClaims: [], reason: 'verkauft', rentArrears: [{ tenancyId: 't1', tenantName: 'Schulz', cents: 1, months: ['2025-10', '2025-12', '2026-01', '2026-02'] }] })
   assert.match(gap?.text ?? '', /\(Oktober 2025, Dezember 2025 bis Februar 2026\)$/)
   const plan = sold.find((i) => i.kind === 'installment')
@@ -137,7 +137,7 @@ test('archiveOpenItems: kein Punkt nennt den Übergang als Wechsel; Sätze je Gr
   assert.match(gift.find((i) => i.kind === 'tenancy' && i.tenancyId === 't2')?.text ?? '', /gebührt in der Regel dem Erwerber \(nach dem, was/)
   const giftRent = gift.find((i) => i.kind === 'rent')
   assert.doesNotMatch(giftRent?.lead?.text ?? '', /Kaufvertrag/)
-  assert.match(giftRent?.lead?.text ?? '', /Was vor der Eintragung des Erwerbers im Grundbuch fällig war, fordern Sie als Vermieter selbst ein/)
+  assert.match(giftRent?.lead?.text ?? '', /Was vor der Eintragung des Erwerbers im Grundbuch fällig war, fordern Sie selbst ein, soweit nicht abgetreten/)
   // Selbst genutzt und sonstiges: niemand tritt ein, ein neutraler Satz ohne Fundstelle
   for (const reason of ['selbstgenutzt', 'sonstiges'] as const) {
     const r = facts(reason).find((i) => i.kind === 'rent')

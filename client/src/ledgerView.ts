@@ -93,7 +93,14 @@ export function rentUnclaimedText(row: Pick<RentLedgerRow, 'rentElsewhere' | 're
 }
 
 // Für den Mieter (Stand je Mieter, gedruckter Auszug): neutral, denn wem er zahlt, sagt Mietfuchs ihm nicht.
-export const transferredText = (from: string): string => `Die Mieten ab ${monthSpanText([from])} führt diese Übersicht nicht auf.`
+// `null` ohne Übergang. Eine Miete, die danach noch einging, steht in der Übersicht; dann fehlen nur die übrigen.
+export function transferredText(row: Pick<RentLedgerRow, 'rentTransfer' | 'months'>, year: number): string | null {
+  if (row.rentTransfer === undefined) return null
+  const from = monthSpanText([row.rentTransfer.from])
+  return row.months.some((m) => isAfterTransfer(row, year, m.month) && m.sollCents > 0)
+    ? `Von den Mieten ab ${from} stehen hier nur die, die eingegangen sind.`
+    : `Die Mieten ab ${from} führt diese Übersicht nicht auf.`
+}
 export const unclaimedText = (cents: number, year: number): string => `${fmtEuro(cents)} aus Zahlungen des Jahres ${year} sind keinem Monat zugeordnet.`
 
 // Der Weg zum Häkchen am Objekt: nur, wenn etwas offen steht und entweder noch nie eine Miete erfasst ist oder seit drei

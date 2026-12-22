@@ -29,7 +29,7 @@
 // Gebäudekosten nach dem Verhältnis der Wohnfläche über die betroffenen Einheiten (Teilnehmer, sonst das ganze Objekt),
 // derselbe Maßstab wie bei teilweiser Eigennutzung (BFH, Urteil vom 24.06.2008, IX R 26/06). Gilt die Verbilligung nur
 // einen Teil des Jahres (Mieterwechsel, Leerstand), wird nach Tagen gekürzt: entgeltlicher Anteil = 1 − Σ (1 − Quote) ×
-// Tage / Tage des Jahres; Leerstand zählt als entgeltlich (Vermietungsabsicht). Abgeleitete Zeilen (Ausgleich beim
+// Tage / Tage des Jahres (bei einem Verkauf im Jahr: Tage des Besitzes, #1161); Leerstand zählt als entgeltlich (Vermietungsabsicht). Abgeleitete Zeilen (Ausgleich beim
 // Betriebsstrom, ausgezahlte CO₂-Erstattung) kürzt Mietfuchs nicht, ebenso wenig einen Abzug des Betriebsstroms beim
 // Allgemeinstrom und eine Heizposition, die auch in der Stromrechnung steckt: Beide sind Ausschnitte derselben bezahlten
 // Stromrechnung (#268), die mit ihrem Gewicht gekürzt wird; sonst wäre sie um den Ausschnitt zu wenig oder doppelt gekürzt
@@ -55,6 +55,9 @@ export type CheapRentInput = {
   units: readonly CheapUnit[]
   tenancies: readonly CheapTenancy[]
   ledgerRows: readonly RentLedgerRow[]
+  // Verkauftes oder übertragenes Objekt (#1161): der letzte Tag des Besitzes in diesem Jahr. Die Kürzung gilt für die ganze
+  // Besitzzeit, die Tage danach sind kein Leerstand.
+  ownedUntil?: string
   // Die Mieterzeilen der Abrechnung über genau das Kalenderjahr, sonst `null`.
   statements: readonly Statement[] | null
   items: readonly CheapItem[]
@@ -91,7 +94,8 @@ export function cheapRentOf(input: CheapRentInput): { report: CheapRentReport; c
   if (!coversDate(estgCheapRent, yearStart(year))) return { report: { law: null, units: [] }, cuts }
   const version = estgCheapRent.versions.find((v) => (v.validFrom ?? '') <= from && (v.validTo ?? '9999') >= from)
   const limits = law(estgCheapRent, { period: { from, to } }, createLawLog())
-  const yearDays = overlapDays(from, to, from, to)
+  // Die Tage des Jahres, bei einem Übergang nur die des Besitzes
+  const ownedDays = Math.max(1, overlapDays(from, input.ownedUntil ?? to, from, to))
   const rowOf = new Map(input.ledgerRows.map((r) => [r.tenancyId, r]))
 
   // Je Wohnung die Mietverhältnisse des Jahres und daraus der entgeltliche Anteil.
@@ -138,7 +142,7 @@ export function cheapRentOf(input: CheapRentInput): { report: CheapRentReport; c
       else verdict = 'paid'
       if (verdict === 'split' && quote !== null) {
         const rate = 1 - Math.max(0, quote)
-        unpaid += rate * days / yearDays
+        unpaid += rate * days / ownedDays
         splits.push({ tenancyId: t.id, tenantName: t.tenantName, rate, days })
       }
       tenancies.push({
@@ -169,8 +173,8 @@ export function cheapRentOf(input: CheapRentInput): { report: CheapRentReport; c
         if (share !== null && share !== 0) raws.push({ unit: u, raw: share * t.rate, why: `${fmtCents(share)} Anteil ${t.tenantName} laut Abrechnung × ${fmtPct(t.rate)}`, leer: false })
       }
       if (unsettled.length === 0) continue
-      const rate = Math.min(1, unsettled.reduce((a, x) => a + x.t.rate * x.t.days / yearDays, 0))
-      const leer = unsettled.reduce((a, x) => a + x.t.days, 0) < yearDays
+      const rate = Math.min(1, unsettled.reduce((a, x) => a + x.t.rate * x.t.days / ownedDays, 0))
+      const leer = unsettled.reduce((a, x) => a + x.t.days, 0) < ownedDays
       if (item.key === 'direct' && item.directUnitId) {
         if (item.directUnitId === unit.id) raws.push({ unit: u, raw: item.amountCents * rate, why: `${fmtCents(item.amountCents)} direkt ${unit.name} × ${fmtPct(rate)}`, leer })
         continue
