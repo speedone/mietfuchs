@@ -21,7 +21,7 @@
 //   nach dem Ende weiter abgelesen wird; einen ausgebauten Zähler erkennt Mietfuchs sonst nicht.
 //
 // - **Mieterhöhung** (#191, PR 4; Entwurf docs/superpowers/specs/2026-11-20-mieterhoehung-design.md, „Umsetzung PR 4“),
-//   je Mietverhältnis über `nextRentEvents` (rentIncrease.ts), nichts nach dem Auszug:
+//   je Mietverhältnis über `nextRentEvents` (rentIncrease.ts), nach dem Auszug nur noch die Klagefrist (`rentConsent`):
 //   - `rentStep`: Stufe einer Staffelmiete (Art der Miete `staggered`), die im Fenster beginnt; keine Modernisierung und
 //     nicht die erste Stufe (die Anfangsmiete). Ohne Art der Miete nichts, wie bei `rentIncrease`. Bei der
 //     letzten Stufe der früheste Zugang eines Verlangens nach § 558 BGB, nur wenn eines möglich ist (Vertrag schließt
@@ -37,14 +37,18 @@
 //     § 193 BGB verschobenen Werktag, der auch `date` ist), Klagefrist läuft, oder beide sind verstrichen. Gerechnet aus dem tatsächlichen
 //     Zugang (`receivedOn`), nicht aus dem Plan des Schreibens. Schweigen ist keine Zustimmung (S8); nichts erledigt sich
 //     von selbst, der Eintrag geht erst mit der eingetragenen Antwort oder der Rücknahme.
+//     Abgelehnt oder nur teilweise zugestimmt (#1178): dieselbe Kennung bis zum Ende der Klagefrist, mit dem Stand in
+//     `answer`; danach nichts mehr, denn mit der Antwort gibt es nichts mehr einzutragen (§ 558b Abs. 2 BGB: „soweit“).
+//     Auch nach dem Auszug, wenn die Erhöhung vorher gewirkt hätte, sonst gar nicht; nicht nach dem Übergang an einen Erwerber.
 //
 // Das Fenster von 90 Tagen: ein Quartal, lang genug, um eine Abrechnung fertigzustellen und zuzustellen, kurz genug,
 // dass die Liste nicht jede laufende Frist eines Jahres zeigt. Die Checkliste nennt die Frist des gewählten Zeitraums
 // ohnehin mit ihren Tagen.
-import { depositMayPassToAcquirer, endsWithTransfer } from '../../shared/archive.ts'
+import { depositMayPassToAcquirer, endsWithTransfer, passesToAcquirer } from '../../shared/archive.ts'
 import { createHash } from 'node:crypto'
 import { depositsAfterMoveOut } from '../../shared/deposit.ts'
 import { depositRates } from '../../shared/depositRates.ts'
+import { consentMissing, consentStage } from '../../shared/rentConsent.ts'
 import { lastPaymentDay } from '../../shared/rentDue.ts'
 import { dutyBundleKey } from '../../shared/dutyBundle.ts'
 import { hasHeatingCost, mayGetSettlementIn } from '../../shared/heatingModel.ts'
@@ -55,7 +59,7 @@ import { objectionDeadline, periodLabel, periodOfKey, periodsBetween, settlement
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import { isDamageClosed, isRequest } from '../../shared/damages.ts'
 import { limitationReminderDay } from '../../shared/claimLimitation.ts'
-import type { ArchiveReason, InstallmentPlanView, BillingPeriod, CostItem, CustomReminder, Damage, DepositEntry, FederalState, HeatingPlant, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, Tenancy, TenantClaimView, Unit, UnitKind, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
+import type { ArchiveReason, InstallmentPlanView, RentEvents, BillingPeriod, CostItem, CustomReminder, Damage, DepositEntry, FederalState, HeatingPlant, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, Tenancy, TenantClaimView, Unit, UnitKind, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
 import { compareText } from './apportion.ts'
 import { nextRentEvents } from './rentIncrease.ts'
 import { isNonResidential, kindAt, type KindUnit } from '../../shared/unitKind.ts'
@@ -71,7 +75,7 @@ const CALIBRATION_GRACE_MONTHS = 12
 export type UpcomingTenancy = Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end' | 'costModel' | 'heatingModel' | 'depositCents' | 'depositStatus' | 'depositForm' | 'contractDate' | 'rentDue' | 'rentDueDay' | 'firstRentAtStart' | 'baseRents' | 'rentKind' | 'rentIncreaseExcluded' | 'prepayments' | 'heatingPrepayments' | 'prepaymentOverrides' | 'parking' | 'parkingRents' | 'vat'>
 // `noConnection`/`parentUnitId` nur für die Frage, ob eine Anlage die Wohnung versorgt (`servesUnit`, R4).
 export type UpcomingUnit = Pick<Unit, 'id' | 'name' | 'areaM2'> & KindUnit & Partial<Pick<Unit, 'noConnection' | 'parentUnitId'>>
-export type UpcomingRentIncrease = Pick<RentIncrease, 'id' | 'tenancyId' | 'kind' | 'status' | 'receivedOn' | 'effectiveFrom'>
+export type UpcomingRentIncrease = Pick<RentIncrease, 'id' | 'tenancyId' | 'kind' | 'status' | 'receivedOn' | 'effectiveFrom' | 'toCents' | 'agreedCents'>
 export type UpcomingMeter = Pick<Meter, 'id' | 'name' | 'type' | 'calibratedUntil'>
 
 export type UpcomingInput = {
@@ -271,11 +275,12 @@ function kindOfUnit(units: readonly UpcomingUnit[], unitId: string, day: string)
 // Mieterhöhung (siehe Kopf).
 function rentItems(input: UpcomingInput, today: string, until: string, items: UpcomingDeadline[]): void {
   for (const t of input.tenancies) {
-    if (t.end !== null && compareText(t.end, today) < 0) continue
     const unit = input.units.find((u) => u.id === t.unitId)
     if (!unit) continue
     const increases = input.rentIncreases.filter((x) => x.tenancyId === t.id)
     const events = nextRentEvents({ today, tenancy: t, state: input.state, increases })
+    consentItems(input, t, increases, events.open, unit.name, today, items)
+    if (t.end !== null && compareText(t.end, today) < 0) continue
     const who = { tenancyId: t.id, unitName: unit.name, tenantName: t.tenantName }
     // Möglich ist eine Erhöhung nur mit Wohnfläche und solange das Mietverhältnis bis zum Wirksamwerden läuft.
     // E26 (#316): Für Gewerbe, Stellplatz und Lager gibt es kein Verlangen nach § 558 BGB, ohne gewählte Art wie bisher.
@@ -299,16 +304,29 @@ function rentItems(input: UpcomingInput, today: string, until: string, items: Up
     if (e && !pending && !afterModernization && compareText(e.receivedOn, until) <= 0 && runsUntil(e.effectiveFrom)) {
       items.push({ kind: 'rentIncrease', id: `rentIncrease:${t.id}`, date: e.receivedOn, ...who, increaseKind: e.kind, effectiveFrom: e.effectiveFrom, exclusionOpen: t.rentIncreaseExcluded == null, staggered: t.rentKind === 'staggered' })
     }
+  }
+}
 
-    for (const o of events.open) {
-      const x = increases.find((i) => i.id === o.id)
-      if (!x?.receivedOn) continue
-      const stage = compareText(today, o.consentEndOnWorkday) <= 0 ? 'running' : compareText(today, o.suitEnd) <= 0 ? 'suit' : 'lapsed'
-      items.push({
-        kind: 'rentConsent', id: `rentConsent:${o.id}`, date: stage === 'running' ? o.consentEndOnWorkday : o.suitEnd, ...who, increaseId: o.id, stage,
-        receivedOn: x.receivedOn, consentEnd: o.consentEnd, consentEndOnWorkday: o.consentEndOnWorkday, suitEnd: o.suitEnd,
-      })
-    }
+// Fristen der Verlangen, denen die Zustimmung fehlt (siehe Kopf). Nach dem Auszug nur mit eingetragener Antwort (#1178): Die
+// Mehrmiete vom Wirksamwerden bis zum Auszug steht dann noch aus.
+function consentItems(input: UpcomingInput, t: UpcomingTenancy, increases: readonly UpcomingRentIncrease[], open: RentEvents['open'], unitName: string, today: string, items: UpcomingDeadline[]): void {
+  const ended = t.end !== null && compareText(t.end, today) < 0
+  const who = { tenancyId: t.id, unitName, tenantName: t.tenantName }
+  for (const o of open) {
+    const x = increases.find((i) => i.id === o.id)
+    if (!x?.receivedOn) continue
+    const stage = consentStage(o, today)
+    const missing = consentMissing(x)
+    const answer = missing === 'refused' || missing === 'partial' ? { status: missing, agreedCents: x.agreedCents, toCents: x.toCents, suitFrom: o.suitFrom } : null
+    // Zieht der Mieter vor der neuen Miete aus, gibt es nichts zu verlangen; nach dem Übergang an einen Erwerber
+    // (`passesToAcquirer`) erinnert Mietfuchs den bisherigen Vermieter nicht mehr.
+    const moot = (t.end !== null && compareText(t.end, `${x.effectiveFrom}-01`) < 0) || (passesToAcquirer(input.archiveReason) && endsWithTransfer(today, input.archivedOn))
+    if (answer ? stage === 'lapsed' || moot : ended) continue
+    items.push({
+      kind: 'rentConsent', id: `rentConsent:${o.id}`, date: stage === 'running' && !answer ? o.consentEndOnWorkday : o.suitEnd, ...who, increaseId: o.id, stage,
+      receivedOn: x.receivedOn, consentEnd: o.consentEnd, consentEndOnWorkday: o.consentEndOnWorkday, suitEnd: o.suitEnd,
+      ...(answer ? { answer } : {}),
+    })
   }
 }
 

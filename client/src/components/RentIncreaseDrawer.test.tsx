@@ -224,6 +224,32 @@ test('Mieterhöhung: fällt das Ende der Zustimmungsfrist auf ein Wochenende ode
   expect((await screen.findByText(/bis 31\.12\.2026/)).textContent).not.toMatch(/§ 193/)
 })
 
+test('Mieterhöhung (#1178): nach Ablehnung oder Teilzustimmung steht die Klagefrist am Verlangen; die Rechnung oben gilt für ein neues', async () => {
+  const at = (day: string) => vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${day}T10:00:00Z`) })
+  try {
+    at('2026-12-01')
+    reply = () => ({ ...POSSIBLE, receivedOn: '2026-12-02' })
+    increases = [{ ...SENT, status: 'refused' }]
+    open()
+    const card = within(await screen.findByRole('article', { name: /^Verlangen ab/ }))
+    expect(card.getByText('Zustimmungsfrist bis 01.02.2027, Klage ab 02.02.2027 bis 30.04.2027')).toBeTruthy()
+    expect(card.queryByText(/Stimmt der Mieter später ganz zu/)).toBeNull()
+    expect((await screen.findByText(/Klage ab 02\.02\.2027 bis 30\.04\.2027$/, { selector: 'dd' })).textContent).toMatch(/^neues Verlangen, Zugang am 02\.12\.2026: bis 31\.01\.2027/)
+    cleanup()
+    at('2027-03-01')
+    increases = [{ ...SENT, status: 'partial', agreedCents: 55000 }]
+    open()
+    expect(await screen.findByText('Klage ab 02.02.2027 bis 30.04.2027')).toBeTruthy()
+    expect(screen.getByText(/Stimmt der Mieter später ganz zu/).textContent).toMatch(/„Eingetragene Antwort löschen …“.*„Zugestimmt …“/)
+    cleanup()
+    at('2027-05-01')
+    open()
+    expect(await screen.findByText('Klagefrist am 30.04.2027 abgelaufen')).toBeTruthy()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 const DRAFT: RentIncreaseView = { ...SENT, id: 'r2', status: 'draft', receivedOn: null, token: 'marke-r2' }
 
 test('Mieterhöhung, Entwurf zu früh: Karte und Rückfrage vor dem Druck sagen „Nicht vor dem … zugehen lassen“ (Durchsicht S1)', async () => {
