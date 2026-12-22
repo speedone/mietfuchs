@@ -9,7 +9,7 @@ import GuideThread from '../components/GuideThread'
 import AccessHint from '../components/AccessHint'
 import { LoginForm } from '../components/LoginDialog'
 import Table from '../components/Table'
-import TableTools, { SortHeader } from '../components/TableTools'
+import TableTools, { groupedRows, SortHeader } from '../components/TableTools'
 import { useTableView } from '../useTableView'
 import type { TableSpec } from '../tableView'
 import Chart from '../components/Chart'
@@ -496,19 +496,22 @@ const SAMPLE_SPEC: TableSpec<SampleRow> = {
   text: (r) => r.name,
   columns: [
     { id: 'name', label: 'Wohnung', value: (r) => r.name },
-    { id: 'area', label: 'Wohnfläche', value: (r) => r.area },
-    { id: 'rent', label: 'Kaltmiete', value: (r) => r.rent },
+    { id: 'area', label: 'Wohnfläche', value: (r) => r.area, format: 'area' },
+    { id: 'rent', label: 'Kaltmiete', value: (r) => r.rent, format: 'cents' },
   ],
   filters: [
     { id: 'rented', label: 'Vermietet', group: 'Stand', test: (r) => r.rent !== null },
     { id: 'free', label: 'Frei', group: 'Stand', test: (r) => r.rent === null },
   ],
+  groupings: [{ id: 'state', label: 'Stand', of: (r) => (r.rent === null ? { key: 'free', label: 'Frei', order: 1 } : { key: 'rented', label: 'Vermietet', order: 0 }) }],
+  sums: [{ label: 'Kaltmiete', format: 'cents', of: (rows) => rows.reduce((a, r) => a + (r.rent ?? 0), 0) }],
+  ranges: [{ id: 'area', label: 'Wohnfläche', unit: 'm²', kind: 'number', value: (r) => r.area }],
 }
 function SortableSample() {
   const view = useTableView({ id: 'muster', rows: SAMPLE_ROWS, spec: SAMPLE_SPEC })
   return (
     <Card title="Tabelle mit Sortierung und Suche">
-      <TableTools view={view} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} searchIn="Wohnung" />
+      <TableTools view={view} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} searchIn="Wohnung" list={{ title: 'Wohnungen' }} />
       <div hidden={view.noMatch}>
         <Table className="stacked">
           <thead>
@@ -519,7 +522,7 @@ function SortableSample() {
             </tr>
           </thead>
           <tbody>
-            {view.rows.map((r) => (
+            {groupedRows(view, 3, (r) => (
               <tr key={r.id} {...view.rowProps(r.id)}>
                 <td data-label="Wohnung">{r.name}</td>
                 <td className="num" data-label="Wohnfläche">{r.area} m²</td>

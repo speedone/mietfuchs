@@ -3,6 +3,7 @@
 // (dieselbe Regel wie im Fenster „Belegung“, keine zweite); hier nur, was die Tabelle daraus macht. Rein, „heute“ kommt
 // herein.
 import { fmtEuro } from './api'
+import { compareLabel } from './tableView'
 import { occupancyRows, type OccupancyRow, type OccupancyStatus } from './occupancy'
 import { UNIT_KIND_LABELS } from '../../shared/unitKind.ts'
 import type { Tenancy, Unit, UnitKind } from '../../shared/types.ts'
@@ -116,6 +117,10 @@ export const SIZE_CLASSES: readonly { id: string; label: string; from: number; t
   { id: 'size-100', label: '80 bis unter 100 m²', from: 80, to: 100 },
   { id: 'size-more', label: 'ab 100 m²', from: 100, to: Number.POSITIVE_INFINITY },
 ]
+export function sizeGroup(areaM2: number): { key: string; label: string; order: number } | null {
+  const c = SIZE_CLASSES.find((x) => areaM2 >= x.from && areaM2 < x.to)
+  return c ? { key: c.id, label: c.label, order: c.from } : null
+}
 const classified = (r: UnitTableRow): boolean => !r.room && (r.kind === null || r.kind === 'wohnung') && r.unit.areaM2 > 0
 
 const FILTERS: TableFilter<UnitTableRow>[] = [
@@ -130,9 +135,43 @@ const FILTERS: TableFilter<UnitTableRow>[] = [
   })),
 ]
 
+// „1 Zimmer“, „2 Zimmer“, „2,5 Zimmer“ (#1140): je Zimmerzahl im Bestand ein Chip, genau wie sie an der Wohnung steht
+const roomsLabel = (n: number): string => `${n.toLocaleString('de-DE')} Zimmer`
+const STATUS_GROUPS: Record<OccupancyStatus, { label: string; order: number }> = {
+  rented: { label: 'Vermietet', order: 0 }, rooms: { label: 'Vermietet', order: 0 }, withFlat: { label: 'Mit der Wohnung vermietet', order: 1 },
+  self: { label: 'Selbst genutzt', order: 2 }, upcoming: { label: 'Frei', order: 3 }, free: { label: 'Frei', order: 3 },
+}
+
+// Was die Tabelle aus ihren Zeilen anbietet: Zimmerzahlen und, über mehrere Objekte, diese. Als Text, damit die Seite die
+// Beschreibung nur neu baut, wenn sich daran etwas ändert (sonst rechnete jede Eingabe alles neu).
+export type UnitChoices = { rooms: readonly number[]; properties: readonly { id: string; name: string }[] }
+export function unitChoices(rows: readonly UnitTableRow[]): UnitChoices {
+  const names = new Map(rows.map((r) => [r.propertyId, r.propertyName]))
+  return {
+    rooms: [...new Set(rows.flatMap((r) => (r.unit.rooms != null && r.unit.rooms > 0 ? [r.unit.rooms] : [])))].sort((a, b) => a - b),
+    properties: names.size < 2 ? [] : [...names].map(([id, name]) => ({ id, name })).sort((a, b) => compareLabel(a.name, b.name)),
+  }
+}
+
+// Ein Zimmer liegt in der Fläche seiner Wohnung: Stehen beide in der Gruppe, zählt nur die Wohnung.
+export function areaSum(rows: readonly UnitTableRow[]): number | null {
+  const keys = new Set(rows.map((r) => r.key))
+  const counted = rows.filter((r) => r.unit.areaM2 > 0 && !(r.parentKey !== null && keys.has(r.parentKey)))
+  return counted.length === 0 ? null : counted.reduce((a, r) => a + r.unit.areaM2, 0)
+}
+// Die Kaltmieten; was keine ist oder fehlt, sagt der Vermerk, statt still zu fehlen.
+export function rentNote(inclusive: number, missing: number): string | null {
+  const parts = [
+    ...(inclusive > 0 ? [`ohne ${inclusive} ${inclusive === 1 ? 'Miete' : 'Mieten'} ${INCLUSIVE_NOTE}`] : []),
+    ...(missing > 0 ? [`${missing} nicht erfasst`] : []),
+  ]
+  return parts.length > 0 ? parts.join(', ') : null
+}
+const netRent = (r: UnitTableRow): number | null => (r.rentInclusive ? null : r.rentCents)
+
 // Die Spalten zum Sortieren, nur die gezeigten: „Objekt“ über alle Objekte, „Lage“ mit einem Geschoss. MEA (sein Kopf ist
 // der Begriff des Lexikons, ein Knopf) und die Kostenverteilung sortieren nicht.
-export function unitTableSpec({ all, floor }: { all: boolean; floor: boolean }): TableSpec<UnitTableRow> {
+export function unitTableSpec({ all, floor, mea = false, choices = { rooms: [], properties: [] } }: { all: boolean; floor: boolean; mea?: boolean; choices?: UnitChoices }): TableSpec<UnitTableRow> {
   return {
     key: (r) => r.key,
     parent: (r) => r.parentKey,
@@ -143,16 +182,46 @@ export function unitTableSpec({ all, floor }: { all: boolean; floor: boolean }):
     ].join(' '),
     columns: [
       ...(all ? [{ id: 'property', label: 'Objekt', value: (r: UnitTableRow) => r.propertyName }] : []),
-      { id: 'name', label: 'Name', value: (r) => r.unit.name },
+      { id: 'name', label: 'Name', value: (r) => r.unit.name, show: (r) => (r.room && r.parentName !== null ? `${r.unit.name} (Zimmer in ${r.parentName})` : r.unit.name) },
       ...(floor ? [{ id: 'floor', label: 'Lage', value: (r: UnitTableRow) => r.unit.floor ?? null }] : []),
-      { id: 'area', label: 'Wohnfläche', value: (r) => (r.unit.areaM2 > 0 ? r.unit.areaM2 : null) },
-      { id: 'tenant', label: 'Mieter', value: (r) => r.tenants[0] ?? null },
+      { id: 'kind', label: 'Art', value: (r) => (r.kind ? UNIT_KIND_LABELS[r.kind] : null), in: ['csv'] },
+      { id: 'rooms', label: 'Zimmer', value: (r) => r.unit.rooms ?? null, format: 'number', in: ['print', 'csv'] },
+      { id: 'area', label: 'Wohnfläche', value: (r) => (r.unit.areaM2 > 0 ? r.unit.areaM2 : null), format: 'area' },
+      ...(mea ? [{ id: 'mea', label: 'MEA', value: (r: UnitTableRow) => r.unit.mea ?? null, format: 'number', in: ['print', 'csv'] } as const] : []),
+      { id: 'tenant', label: 'Mieter', value: (r) => r.tenants[0] ?? null, show: (r) => (r.tenants.length > 0 ? r.tenants.join(', ') : r.upcoming) },
       // Inklusiv- und Warmmieten enthalten Nebenkosten: ans Ende wie bei je m², nicht zwischen die Nettokaltmieten
-      { id: 'rent', label: 'Kaltmiete heute', value: (r) => (r.rentInclusive ? null : r.rentCents) },
-      { id: 'perM2', label: 'Kaltmiete je m²', value: (r) => r.perM2Cents },
+      { id: 'rent', label: 'Kaltmiete heute', value: netRent, show: (r) => r.rentCents, format: 'cents' },
+      { id: 'perM2', label: 'Kaltmiete je m²', value: (r) => r.perM2Cents, format: 'cents' },
       // Durchsicht K6: innerhalb des Stands nach Namen
-      { id: 'status', label: 'Stand', value: (r) => STATUS_ORDER[r.status], then: (r) => r.unit.name },
+      { id: 'status', label: 'Stand', value: (r) => STATUS_ORDER[r.status], then: (r) => r.unit.name, show: (r) => r.statusText },
+      // Was unter Miete und Stand in der Zeile steht: Ohne den Vermerk gälte eine Inklusivmiete auf dem Papier als Kaltmiete.
+      { id: 'hint', label: 'Hinweis', value: (r) => [...(r.rentInclusive && r.rentCents !== null ? [`Miete ${INCLUSIVE_NOTE}`] : []), ...(r.rentMissing ? ['Miete nicht erfasst'] : []), ...r.statusNotes].join('; ') || null, in: ['print', 'csv'] },
+      { id: 'notes', label: 'Notiz', value: (r) => r.unit.notes ?? null, in: ['print', 'csv'] },
     ],
-    filters: FILTERS,
+    filters: [
+      ...choices.properties.map((p): TableFilter<UnitTableRow> => ({ id: `property-${p.id}`, label: p.name, group: 'Objekt', test: (r) => r.propertyId === p.id })),
+      ...FILTERS.filter((f) => f.group === 'Stand'),
+      ...choices.rooms.map((n): TableFilter<UnitTableRow> => ({ id: `rooms-${n}`, label: roomsLabel(n), group: 'Zimmer', test: (r) => r.unit.rooms === n })),
+      ...FILTERS.filter((f) => f.group !== 'Stand'),
+    ],
+    ranges: [
+      { id: 'area', label: 'Wohnfläche', unit: 'm²', kind: 'number', value: (r) => (r.unit.areaM2 > 0 ? r.unit.areaM2 : null) },
+      { id: 'perM2', label: 'Kaltmiete je m²', unit: '€', kind: 'cents', value: (r) => r.perM2Cents },
+      { id: 'rooms', label: 'Zimmer', unit: 'Zimmer', kind: 'number', value: (r) => r.unit.rooms ?? null },
+    ],
+    groupings: [
+      ...(all ? [{ id: 'property', label: 'Objekt', of: (r: UnitTableRow) => ({ key: r.propertyId, label: r.propertyName }) }] : []),
+      { id: 'status', label: 'Stand', of: (r) => { const g = STATUS_GROUPS[r.status]; return { key: g.label, ...g } } },
+      ...(choices.rooms.length > 0 ? [{ id: 'rooms', label: 'Zimmerzahl', none: 'Ohne Zimmerzahl', of: (r: UnitTableRow) => (r.unit.rooms != null && r.unit.rooms > 0 ? { key: String(r.unit.rooms), label: roomsLabel(r.unit.rooms), order: r.unit.rooms } : null) }] : []),
+      { id: 'size', label: 'Größe', none: 'Ohne Größenklasse (Zimmer, keine Wohnung oder ohne Fläche)', of: (r) => (classified(r) ? sizeGroup(r.unit.areaM2) : null) },
+      { id: 'kind', label: 'Art', of: (r) => ({ key: r.kind ?? 'wohnung', label: UNIT_KIND_LABELS[r.kind ?? 'wohnung'] }) },
+    ],
+    sums: [
+      { label: 'Wohnfläche', format: 'area', of: areaSum },
+      {
+        label: 'Kaltmiete', format: 'cents', of: (rows) => { const list = rows.map(netRent).filter((c) => c !== null); return list.length === 0 ? null : list.reduce((a, b) => a + b, 0) },
+        note: (rows) => rentNote(rows.filter((r) => r.rentInclusive && r.rentCents !== null).length, rows.filter((r) => r.rentMissing).length),
+      },
+    ],
   }
 }

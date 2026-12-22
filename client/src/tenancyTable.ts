@@ -4,7 +4,8 @@
 import type { Tenancy, Unit } from '../../shared/types.ts'
 import { tenantNumberLine } from './tenantNumber'
 import { centsSearchText, type TableSpec } from './tableView'
-import { scheduleNow, scheduleDay } from './tenancyModel'
+import { costModelBadge, scheduleNow, scheduleDay } from './tenancyModel'
+import { tenancyPhase } from './tenancyList'
 import { rentIn } from './occupancy'
 
 const atDay = <T extends { from: string }>(rows: readonly T[] | undefined, day: string): T | null => scheduleNow(rows ?? [], day).current
@@ -23,6 +24,10 @@ export function tenancyPrepaymentAt(t: Tenancy, today: string): number | null {
 }
 const personsAt = (t: Tenancy, today: string): number | null => atDay(t.personHistory, scheduleDay(t, today))?.persons ?? null
 
+// Ob die Miete Nebenkosten enthält: dann zählt sie nicht zur Summe der Kaltmieten (wie in der Tabelle der Wohnungen).
+const inclusive = (t: Tenancy): boolean => t.costModel === 'inclusive' || t.heatingModel === 'inclusive'
+const sumOf = (list: readonly (number | null)[]): number | null => { const known = list.filter((c) => c !== null); return known.length === 0 ? null : known.reduce((a, b) => a + b, 0) }
+
 export function tenancyTableSpec(units: readonly Unit[], today: string): TableSpec<Tenancy> {
   const unitName = new Map(units.map((u) => [u.id, u.name]))
   return {
@@ -33,11 +38,28 @@ export function tenancyTableSpec(units: readonly Unit[], today: string): TableSp
     ].join(' '),
     columns: [
       { id: 'tenant', label: 'Mieter', value: (t) => t.tenantName },
+      { id: 'number', label: 'Mieternummer', value: (t) => t.tenantNumber ?? null, in: ['print', 'csv'] },
       { id: 'unit', label: 'Wohnung', value: (t) => unitName.get(t.unitId) ?? null },
-      { id: 'persons', label: 'Personen', value: (t) => personsAt(t, today) },
-      { id: 'start', label: 'Zeitraum', value: (t) => t.start },
-      { id: 'rent', label: 'Kaltmiete je Monat', value: (t) => tenancyRentAt(t, today) },
-      { id: 'prepayment', label: 'Vorauszahlung je Monat', value: (t) => tenancyPrepaymentAt(t, today) },
+      { id: 'persons', label: 'Personen', value: (t) => personsAt(t, today), format: 'number' },
+      { id: 'start', label: 'Zeitraum', value: (t) => t.start, in: ['sort'] },
+      { id: 'moveIn', label: 'Einzug', value: (t) => t.start, format: 'date', in: ['print', 'csv'] },
+      { id: 'moveOut', label: 'Auszug', value: (t) => t.end ?? null, format: 'date', in: ['print', 'csv'] },
+      { id: 'rent', label: 'Kaltmiete je Monat', value: (t) => tenancyRentAt(t, today), format: 'cents' },
+      { id: 'prepayment', label: 'Vorauszahlung je Monat', value: (t) => tenancyPrepaymentAt(t, today), format: 'cents' },
+      { id: 'costModel', label: 'Nebenkosten', value: (t) => costModelBadge(t.costModel, t.heatingModel), in: ['print', 'csv'] },
+      { id: 'email', label: 'E-Mail', value: (t) => t.email ?? null, in: ['print', 'csv'] },
+      { id: 'phone', label: 'Telefon', value: (t) => t.phone ?? null, in: ['print', 'csv'] },
+    ],
+    groupings: [
+      { id: 'unit', label: 'Wohnung', none: 'Ohne Wohnung', of: (t) => { const name = unitName.get(t.unitId); return name === undefined ? null : { key: t.unitId, label: name } } },
+      { id: 'costModel', label: 'Nebenkosten', of: (t) => { const badge = costModelBadge(t.costModel, t.heatingModel); return { key: badge ?? '', label: badge ?? 'Vorauszahlung mit Abrechnung', order: badge === null ? '' : badge } } },
+      { id: 'year', label: 'Jahr des Einzugs', of: (t) => ({ key: t.start.slice(0, 4), label: t.start.slice(0, 4) }) },
+    ],
+    // Nur, was heute gezahlt wird: Ein beendetes und ein künftiges Mietverhältnis zeigen ihre Miete, sie ist aber keine von heute.
+    sums: [
+      { label: 'Kaltmiete', format: 'cents', of: (list) => sumOf(list.filter((t) => tenancyPhase(t, today) === 'current' && !inclusive(t)).map((t) => tenancyRentAt(t, today))),
+        note: (list) => { const n = list.filter((t) => tenancyPhase(t, today) === 'current' && inclusive(t)).length; return n > 0 ? `ohne ${n} ${n === 1 ? 'Miete' : 'Mieten'} inkl. Nebenkosten` : null } },
+      { label: 'Vorauszahlung', format: 'cents', of: (list) => sumOf(list.filter((t) => tenancyPhase(t, today) === 'current').map((t) => tenancyPrepaymentAt(t, today))) },
     ],
   }
 }

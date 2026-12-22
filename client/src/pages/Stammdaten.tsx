@@ -64,7 +64,7 @@ import { useToast, useConfirm } from '../components/feedback'
 import MonthField from '../components/MonthField'
 import Table from '../components/Table'
 import UnitsTable from '../components/UnitsTable'
-import TableTools, { SortHeader } from '../components/TableTools'
+import TableTools, { groupedRows, SortHeader } from '../components/TableTools'
 import { useTableView } from '../useTableView'
 import { tenancyTableSpec } from '../tenancyTable'
 import type { NavTarget } from '../nav'
@@ -1077,7 +1077,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
           <th className="no-print"></th>
         </tr>
       </thead>
-      <tbody>{inViewOrder(rows).map(tenancyRow)}</tbody>
+      <tbody>{groupedRows(tenancyView, 7, tenancyRow, inViewOrder(rows))}</tbody>
     </Table>
   )
   const tabDefs: TabDef<StammdatenTab>[] = STAMMDATEN_TABS.map((id) => ({
@@ -1171,7 +1171,16 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
           // Stelle (zwischen „ab …:“ und dem Wert, zwischen Knopf und Symbolen).
           <>
             {/* #1051: eine Werkzeugzeile für beide Tabellen (ab zehn Mietverhältnissen), sortiert über die Köpfe */}
-            <TableTools view={tenancyView} noun={{ one: 'Mietverhältnis', many: 'Mietverhältnisse', of: 'Mietverhältnissen', none: 'Kein Mietverhältnis' }} searchIn="Mieter, Wohnung, E-Mail" />
+            <TableTools view={tenancyView} noun={{ one: 'Mietverhältnis', many: 'Mietverhältnisse', of: 'Mietverhältnissen', none: 'Kein Mietverhältnis' }} searchIn="Mieter, Wohnung, E-Mail"
+              // Zugeklappte frühere sieht man nicht, also stehen sie auch nicht auf dem Blatt; das Blatt sagt es
+              list={{
+                title: 'Mietverhältnisse',
+                sections: [
+                  { title: formerTenancies.length > 0 ? 'Laufende und künftige' : null, rows: inViewOrder(currentTenancies) },
+                  ...(formerOpen || currentShown === 0 ? [{ title: 'Frühere', rows: inViewOrder(formerTenancies) }] : []),
+                ],
+                leftOut: !formerOpen && currentShown > 0 && formerShown > 0 ? `${formerShown} ${formerShown === 1 ? 'früheres Mietverhältnis' : 'frühere Mietverhältnisse'} (zugeklappt)` : null,
+              }} />
             <div hidden={tenancyView.noMatch}>
             {currentTenancies.length === 0 && <div className="empty">Kein laufendes Mietverhältnis.</div>}
             {currentTenancies.length > 0 && currentShown === 0 && <div className="empty">Kein laufendes Mietverhältnis passt zur Suche.</div>}

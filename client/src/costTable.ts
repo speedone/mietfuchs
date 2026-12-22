@@ -5,7 +5,8 @@ import { isNotAllocable } from './types'
 import { keyListText } from './costForm'
 import { centsSearchText, type TableSpec } from './tableView'
 
-export function costTableSpec(units: readonly Pick<Unit, 'id' | 'name'>[]): TableSpec<CostItem> {
+// `running`: Positionen der laufenden Heizperiode, die in keiner Summe zählen (wie im Fuß der Liste)
+export function costTableSpec(units: readonly Pick<Unit, 'id' | 'name'>[], running: (i: CostItem) => boolean = () => false): TableSpec<CostItem> {
   const list = [...units]
   return {
     key: (i) => i.id,
@@ -13,9 +14,25 @@ export function costTableSpec(units: readonly Pick<Unit, 'id' | 'name'>[]): Tabl
     columns: [
       { id: 'category', label: 'Kostenart', value: (i) => i.category, then: (i) => i.description },
       { id: 'description', label: 'Beschreibung', value: (i) => i.description },
+      { id: 'vendor', label: 'Rechnungssteller', value: (i) => i.vendor ?? null, in: ['print', 'csv'] },
       { id: 'key', label: 'Umlageschlüssel', value: (i) => keyListText(i, list) || null },
-      { id: 'amount', label: 'Betrag', value: (i) => i.amountCents },
+      { id: 'amount', label: 'Betrag', value: (i) => i.amountCents, format: 'cents' },
+      { id: 'labor', label: 'davon Lohnanteil § 35a', value: (i) => i.labor35aCents || null, format: 'cents', in: ['csv'] },
+      { id: 'paidOn', label: 'bezahlt am', value: (i) => i.paidOn ?? null, format: 'date', in: ['print', 'csv'] },
+      { id: 'allocable', label: 'umlagefähig', value: (i) => (isNotAllocable(i.category) ? 'nein' : 'ja'), in: ['csv'] },
+      { id: 'receipt', label: 'Beleg', value: (i) => (i.invoiceFile ? 'ja' : 'nein'), in: ['print', 'csv'] },
+      { id: 'note', label: 'Notiz', value: (i) => i.note ?? null, in: ['print', 'csv'] },
     ],
+    groupings: [
+      { id: 'category', label: 'Kostenart', of: (i) => ({ key: i.category, label: i.category }) },
+      { id: 'key', label: 'Umlageschlüssel', none: 'Ohne Umlageschlüssel', of: (i) => { const text = keyListText(i, list); return text ? { key: text, label: text } : null } },
+      { id: 'allocable', label: 'Umlage', of: (i) => (isNotAllocable(i.category) ? { key: 'nein', label: 'nicht umlagefähig', order: 1 } : { key: 'ja', label: 'umlagefähig', order: 0 }) },
+      { id: 'vendor', label: 'Rechnungssteller', none: 'Ohne Rechnungssteller', of: (i) => { const v = i.vendor?.trim(); return v ? { key: v, label: v } : null } },
+    ],
+    sums: [{
+      label: 'Summe', format: 'cents', of: (items) => items.reduce((a, i) => a + (running(i) ? 0 : i.amountCents), 0),
+      note: (items) => (items.some(running) ? 'ohne laufende Heizperiode' : null),
+    }],
     filters: [
       { id: 'allocable', label: 'umlagefähig', group: 'Umlage', test: (i) => !isNotAllocable(i.category) },
       { id: 'not-allocable', label: 'nicht umlagefähig', group: 'Umlage', test: (i) => isNotAllocable(i.category) },

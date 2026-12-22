@@ -28,7 +28,7 @@ import PageHeader from '../components/PageHeader'
 import Term from '../components/Term'
 import { useToast, useConfirm } from '../components/feedback'
 import Table from '../components/Table'
-import TableTools, { SortHeader } from '../components/TableTools'
+import TableTools, { groupedRows, SortHeader } from '../components/TableTools'
 import { useTableView } from '../useTableView'
 import { meterTableSpec, type MeterTableRow } from '../meterTable'
 import HcaFields from '../components/HcaFields'
@@ -349,7 +349,8 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
         {meters.length > 0 && (
           <>
           {/* #1051: ab zehn Zählern Suche und Chip „Sparte“; die Köpfe sortieren immer */}
-          <TableTools view={meterView} noun={{ one: 'Zähler', many: 'Zähler', of: 'Zählern', none: 'Kein Zähler' }} searchIn="Name, Zählernummer, Zuordnung" />
+          <TableTools view={meterView} noun={{ one: 'Zähler', many: 'Zähler', of: 'Zählern', none: 'Kein Zähler' }} searchIn="Name, Zählernummer, Zuordnung"
+            list={{ title: 'Zähler', context: [{ label: 'Verbrauch', value: label }], tag: label }} />
           <div hidden={meterView.noMatch}>
           <Table className="stacked">
             <thead>
@@ -362,7 +363,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
               </tr>
             </thead>
             <tbody>
-              {meterView.rows.map(({ meter: m }) => {
+              {groupedRows(meterView, 5, ({ meter: m }) => {
                 const c = consumptionOf.get(m.id)
                 const mReadings = readingsOf.get(m.id) ?? []
                 return (

@@ -4,8 +4,8 @@
 // Sortierwerte, Filter und der Mindestbetrag, der eine Ansicht ist. Rein.
 import { fmtDate, fmtEuro, parseEuro } from './api'
 import { monthLabel } from './monthText'
-import { SIZE_CLASSES } from './unitTable'
-import { centsSearchText, type TableFilter, type TableSpec } from './tableView'
+import { INCLUSIVE_NOTE, SIZE_CLASSES, sizeGroup } from './unitTable'
+import { centsSearchText, compareLabel, type TableFilter, type TableSpec } from './tableView'
 import type { RentIncreaseNeed, RentIncreaseOverviewRow } from '../../shared/types.ts'
 
 export type OverviewViewRow = RentIncreaseOverviewRow & {
@@ -147,23 +147,51 @@ const FILTERS: TableFilter<OverviewViewRow>[] = [
   })),
 ]
 
-export function overviewSpec({ all }: { all: boolean }): TableSpec<OverviewViewRow> {
+// Der Mehrbetrag, den die Zelle zeigt (`increaseText`), sonst keiner
+const shownIncrease = (r: OverviewViewRow): number | null => (r.increaseCents !== null && r.increaseCents > 0 && r.status !== 'index' && r.status !== 'excluded' && r.status !== 'open' ? r.increaseCents : null)
+const STATUS_GROUP_IDS = ['now', 'later', 'missing', 'open', 'not'] as const
+export function overviewProperties(rows: readonly Pick<RentIncreaseOverviewRow, 'propertyId' | 'propertyName'>[]): { id: string; name: string }[] {
+  const names = new Map(rows.map((r) => [r.propertyId, r.propertyName]))
+  return names.size < 2 ? [] : [...names].map(([id, name]) => ({ id, name })).sort((a, b) => compareLabel(a.name, b.name))
+}
+
+export function overviewSpec({ all, properties = [] }: { all: boolean; properties?: readonly { id: string; name: string }[] }): TableSpec<OverviewViewRow> {
   return {
     key: (r) => r.key,
     text: (r) => [r.tenantName, r.unitName, r.propertyName, r.rentTodayCents !== null ? centsSearchText(r.rentTodayCents) : ''].join(' '),
     columns: [
       ...(all ? [{ id: 'property', label: 'Objekt', value: (r: OverviewViewRow) => r.propertyName, then: (r: OverviewViewRow) => r.unitName }] : []),
       { id: 'unit', label: 'Wohnung', value: (r) => r.unitName },
+      { id: 'area', label: 'Wohnfläche', value: (r) => (r.areaM2 > 0 ? r.areaM2 : null), format: 'area', in: ['print', 'csv'] },
       { id: 'tenant', label: 'Mieter', value: (r) => r.tenantName },
-      { id: 'rent', label: 'Kaltmiete', value: (r) => r.rentTodayCents },
-      { id: 'perM2', label: 'Kaltmiete je m²', value: (r) => r.perM2Cents },
-      { id: 'since', label: 'Unverändert seit', value: (r) => r.currentSince },
-      { id: 'earliest', label: 'Frühester Zugang', value: (r) => (r.status === 'now' || r.status === 'later' ? r.receivedOn : null), then: (r) => r.effectiveFrom },
-      { id: 'cap', label: 'Kappungsgrenze', value: (r) => r.cap?.limitCents ?? null },
-      { id: 'increase', label: 'Mehrbetrag', value: (r) => r.increaseCents },
-      { id: 'status', label: 'Stand', value: (r) => STATUS_ORDER[r.status] + (r.belowMinimum ? 0.5 : 0), then: (r) => -(r.increaseCents ?? Number.NEGATIVE_INFINITY) },
+      { id: 'rent', label: 'Kaltmiete', value: (r) => r.rentTodayCents, format: 'cents' },
+      { id: 'perM2', label: 'Kaltmiete je m²', value: (r) => r.perM2Cents, format: 'cents' },
+      { id: 'since', label: 'Unverändert seit', value: (r) => r.currentSince, format: 'date' },
+      { id: 'earliest', label: 'Frühester Zugang', value: (r) => (r.status === 'now' || r.status === 'later' ? r.receivedOn : null), then: (r) => r.effectiveFrom, format: 'date' },
+      { id: 'cap', label: 'Kappungsgrenze', value: (r) => r.cap?.limitCents ?? null, show: (r) => (hasResult(r) ? r.cap?.limitCents ?? null : null), format: 'cents' },
+      { id: 'increase', label: 'Mehrbetrag', value: (r) => r.increaseCents, show: shownIncrease, format: 'cents' },
+      { id: 'status', label: 'Stand', value: (r) => STATUS_ORDER[r.status] + (r.belowMinimum ? 0.5 : 0), then: (r) => -(r.increaseCents ?? Number.NEGATIVE_INFINITY), show: (r) => r.statusLabel },
+      { id: 'hint', label: 'Hinweis', value: (r) => [...(r.inclusive ? [`Miete ${INCLUSIVE_NOTE}`] : []), ...r.statusNotes].join('; ') || null, in: ['print', 'csv'] },
     ],
-    filters: FILTERS,
+    filters: [
+      ...properties.map((p): TableFilter<OverviewViewRow> => ({ id: `property-${p.id}`, label: p.name, group: 'Objekt', test: (r) => r.propertyId === p.id })),
+      ...FILTERS,
+    ],
+    ranges: [
+      { id: 'area', label: 'Wohnfläche', unit: 'm²', kind: 'number', value: (r) => (r.areaM2 > 0 ? r.areaM2 : null) },
+      { id: 'perM2', label: 'Kaltmiete je m²', unit: '€', kind: 'cents', value: (r) => r.perM2Cents },
+    ],
+    groupings: [
+      ...(all ? [{ id: 'property', label: 'Objekt', of: (r: OverviewViewRow) => ({ key: r.propertyId, label: r.propertyName }) }] : []),
+      // Dieselben Stände wie die Chips
+      { id: 'status', label: 'Stand', of: (r) => {
+        const order = STATUS_GROUP_IDS.findIndex((id) => FILTERS.find((f) => f.id === id)?.test(r))
+        const f = FILTERS.find((x) => x.id === STATUS_GROUP_IDS[order])
+        return f ? { key: f.id, label: f.label, order } : null
+      } },
+      { id: 'size', label: 'Größe', none: 'Ohne Größenklasse (Zimmer oder ohne Fläche)', of: (r) => (classified(r) ? sizeGroup(r.areaM2) : null) },
+    ],
+    sums: [{ label: 'Mehrbetrag', format: 'cents', of: (rows) => { const list = rows.map(shownIncrease).filter((c) => c !== null); return list.length === 0 ? null : list.reduce((a, b) => a + b, 0) } }],
   }
 }
 

@@ -1,7 +1,7 @@
 // Die Tabelle der Wohnungen (#1051): Werte je Einheit aus der Belegung, Größenklassen, Sortierung nach je m² (#1041).
 import { describe, expect, test } from 'vitest'
 import type { Tenancy, Unit } from '../../shared/types.ts'
-import { applyTable, EMPTY_TABLE_STATE, sortOptions } from './tableView'
+import { applyTable, columnIn, EMPTY_TABLE_STATE, sortOptions } from './tableView'
 import { perM2Text, unitTableRows, unitTableSpec } from './unitTable'
 
 const TODAY = '2026-12-19'
@@ -113,8 +113,8 @@ describe('Filter und Sortierung', () => {
 
 describe('Spalten', () => {
   test('Objekt und Lage nur, wenn gezeigt', () => {
-    expect(unitTableSpec({ all: false, floor: false }).columns.map((c) => c.id)).toEqual(['name', 'area', 'tenant', 'rent', 'perM2', 'status'])
-    expect(unitTableSpec({ all: true, floor: true }).columns.map((c) => c.id)).toEqual(['property', 'name', 'floor', 'area', 'tenant', 'rent', 'perM2', 'status'])
+    expect(unitTableSpec({ all: false, floor: false }).columns.filter((c) => columnIn(c, 'sort')).map((c) => c.id)).toEqual(['name', 'area', 'tenant', 'rent', 'perM2', 'status'])
+    expect(unitTableSpec({ all: true, floor: true }).columns.filter((c) => columnIn(c, 'sort')).map((c) => c.id)).toEqual(['property', 'name', 'floor', 'area', 'tenant', 'rent', 'perM2', 'status'])
   })
   test('über alle Objekte sind Schlüssel je Objekt eindeutig', () => {
     const rows = unitTableRows([

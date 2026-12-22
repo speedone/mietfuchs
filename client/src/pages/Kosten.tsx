@@ -124,7 +124,7 @@ import PageHeader from '../components/PageHeader'
 import Term from '../components/Term'
 import { useToast, useConfirm } from '../components/feedback'
 import Table from '../components/Table'
-import TableTools, { SortHeader } from '../components/TableTools'
+import TableTools, { groupedRows, SortHeader } from '../components/TableTools'
 import { useTableView } from '../useTableView'
 import { costTableSpec, shownSum } from '../costTable'
 import { candidateText } from '../triage'
@@ -642,9 +642,9 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   // #1051: Sortierung, Suche und Chips. Ursprüngliche Reihenfolge ist die der Gruppen; sortiert oder eingegrenzt steht die
   // Liste flach (ohne Kopf- und Zwischensummenzeilen), der Beleg dann in der Zeile.
   const listedItems = useMemo(() => grouped.flatMap((g) => g.items), [grouped])
-  const costSpec = useMemo(() => costTableSpec(units), [units])
+  const costSpec = useMemo(() => costTableSpec(units, inRunningPeriod), [units, runningText])
   const costView = useTableView({ id: 'kosten', rows: listedItems, spec: costSpec })
-  const flat = costView.state.sort !== null || costView.result.narrowed
+  const flat = costView.state.sort !== null || costView.result.narrowed || costView.state.group !== undefined
   // Was zu sehen ist, eben gespeicherte eingeschlossen, wie „n von m“ darüber (Integrationsdurchsicht S2)
   const shown = shownSum(listedItems, costView.result.shown, inRunningPeriod)
 
@@ -1429,7 +1429,8 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
         {yearItems.length === 0 && <div className="empty">Noch keine Kosten für {label} erfasst. Legen Sie oben rechts mit „+ Kostenposition anlegen“ eine an, oder legen Sie mit „Dateien ablegen …“ Ihre Rechnungen in den Eingang.</div>}
         {yearItems.length > 0 && (
           <>
-          <TableTools view={costView} noun={{ one: 'Position', many: 'Positionen', none: 'Keine Position' }} searchIn="Kostenart, Beschreibung, Rechnungssteller, Betrag" />
+          <TableTools view={costView} noun={{ one: 'Position', many: 'Positionen', none: 'Keine Position' }} searchIn="Kostenart, Beschreibung, Rechnungssteller, Betrag"
+            list={{ title: 'Kosten', context: [{ label: 'Zeitraum', value: label }], tag: label }} />
           {selecting && selectable.length > 0 && (
             <div data-cost-select-all>
               <SelectAllRow disabled={bulkBusy} count={selectable.length} state={selectionState(chosen, selectable)} selected={chosen.size} note="" countText={selectedPositionsText}
@@ -1450,7 +1451,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
               </tr>
             </thead>
             <tbody>
-              {flat ? costView.rows.map((i) => itemRow(i, true)) : grouped.map((g) => (
+              {flat ? groupedRows(costView, 5, (i) => itemRow(i, true)) : grouped.map((g) => (
               <Fragment key={g.key}>
               {g.invoiceFile && (
                 <tr className="group-head">
