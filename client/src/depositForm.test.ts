@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest'
 import { depositState } from '../../shared/deposit.ts'
 import type { DepositEntry } from './types'
-import { claimBeyondDue, DEPOSIT_KIND_OPTIONS, DEPOSIT_PURPOSE_OPTIONS, depositEntryBody, depositPurposeHint, depositStateText, depositStatusLabel, emptyDepositForm, holdBody, signedCents } from './depositForm'
+import { arrearsBeyondRest, claimBeyondDue, DEPOSIT_KIND_OPTIONS, DEPOSIT_PURPOSE_OPTIONS, depositEntryBody, depositPurposeHint, depositStateText, depositStatusLabel, emptyDepositForm, holdBody, rentBeyondOpen, signedCents, withPurpose } from './depositForm'
 
 // fmtEuro setzt ein geschütztes Leerzeichen vor das Eurozeichen; die Erwartungen stehen mit gewöhnlichem da.
 const text = (...args: Parameters<typeof depositStateText>): string => depositStateText(...args).replace(/\u00a0/g, ' ')
@@ -112,10 +112,10 @@ test('Praxistest 4: mehr eingegangen als vereinbart wird genannt', () => {
 
 describe('Verrechnung mit einer Forderung (#900)', () => {
   const form = { ...emptyDepositForm('2026-05-01'), kind: 'applied' as const, amount: '400,00', claim: 'forderung:f1' }
-  test('nur bei Schaden oder Sonstigem geht die Forderung mit', () => {
+  test('bei Schaden, Sonstigem und (#1119) Mietrückstand geht die Forderung mit', () => {
     expect(depositEntryBody({ ...form, purpose: 'damage' }, 't')).toMatchObject({ body: { purpose: 'damage', designatedClaim: 'forderung:f1' } })
     expect(depositEntryBody({ ...form, purpose: 'other' }, 't')).toMatchObject({ body: { designatedClaim: 'forderung:f1' } })
-    expect(depositEntryBody({ ...form, purpose: 'rent' }, 't')).toMatchObject({ body: { designatedClaim: null } })
+    expect(depositEntryBody({ ...form, purpose: 'settlement' }, 't')).toMatchObject({ body: { designatedClaim: null } })
     expect(depositEntryBody({ ...form, purpose: 'damage', claim: '' }, 't')).toMatchObject({ body: { designatedClaim: null } })
   })
   test('#1036: über den fälligen Teil einer Forderung in Raten hinaus fragt das Fenster nach', () => {
@@ -140,4 +140,34 @@ describe('Verrechnung mit einer Forderung (#900)', () => {
 test('#1081: Einbehalt ohne Grund: das Beispiel nennt die Betriebskosten', () => {
   const r = holdBody({ amount: '300', note: '' })
   expect('problems' in r ? r.problems.map((p) => p.text) : []).toEqual(['Einbehalt: Nennen Sie den Grund, etwa „Betriebskosten 2025“.'])
+})
+
+describe('Verrechnung mit einem Mietrückstand aus einem anderen Programm (#1119)', () => {
+  const form = { ...emptyDepositForm('2026-12-01'), kind: 'applied' as const, purpose: 'rent' as const, amount: '900', claim: 'forderung:f1' }
+  test('Die Forderung geht mit, und der Hinweis sagt, dass keine Mietzahlung entsteht', () => {
+    expect(depositEntryBody(form, 't1')).toMatchObject({ body: { purpose: 'rent', designatedClaim: 'forderung:f1' } })
+    expect(depositPurposeHint('rent', 'forderung:f1')).toMatch(/keine Mietzahlung/)
+    expect(depositEntryBody({ ...form, purpose: 'settlement' }, 't1')).toMatchObject({ body: { designatedClaim: null } })
+  })
+  test('Wechselt der Zweck zwischen Mietrückstand und Schaden, fällt die Forderung weg; zwischen Schaden und Sonstigem bleibt sie', () => {
+    expect(withPurpose(form, 'damage').claim).toBe('')
+    expect(withPurpose({ ...form, purpose: 'damage' }, 'rent').claim).toBe('')
+    expect(withPurpose({ ...form, purpose: 'damage' }, 'other').claim).toBe('forderung:f1')
+  })
+  test('Keine Rückfrage „mehr als der Mietrückstand“ mit Forderung; ihr bisheriger Betrag zählt nicht zum Offenen des Mietkontos', () => {
+    const body = { kind: 'applied' as const, purpose: 'rent' as const, amountCents: 90000 }
+    expect(rentBeyondOpen({ ...body, designatedClaim: 'forderung:f1' }, 0, null)).toBeNull()
+    expect(rentBeyondOpen({ ...body, designatedClaim: null }, 10000, { ...body, designatedClaim: 'forderung:f1' })).toEqual({ openCents: 10000, beyondCents: 80000 })
+    expect(rentBeyondOpen({ ...body, designatedClaim: null }, 10000, body)).toBeNull()
+  })
+  test('Durchsicht K1: über den Rest des gewählten Mietrückstands hinaus fragt das Fenster nach; bei anderen Forderungen wie bisher nicht', () => {
+    const body = { kind: 'applied' as const, amountCents: 150000, designatedClaim: 'forderung:f1' }
+    const claim = { designation: 'forderung:f1', kind: 'arrears' as const, openCents: 90000 }
+    expect(arrearsBeyondRest(body, [claim])).toEqual({ restCents: 90000, beyondCents: 60000 })
+    expect(arrearsBeyondRest({ ...body, amountCents: 90000 }, [claim])).toBeNull()
+    expect(arrearsBeyondRest(body, [{ ...claim, kind: 'damage' }])).toBeNull()
+    expect(arrearsBeyondRest({ ...body, designatedClaim: null }, [claim])).toBeNull()
+    // Ändern: die bisherige Verrechnung derselben Forderung gehört zum Rest
+    expect(arrearsBeyondRest(body, [claim], { kind: 'applied', amountCents: 60000, designatedClaim: 'forderung:f1' })).toBeNull()
+  })
 })

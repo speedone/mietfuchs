@@ -7,8 +7,8 @@ import { depositRates } from '../../../shared/depositRates.ts'
 import { kindAt } from '../../../shared/unitKind.ts'
 import { api, errorText, fmtDate, fmtEuro } from '../api'
 import {
-  claimBeyondDue, DEPOSIT_KIND_OPTIONS, DEPOSIT_PURPOSE_OPTIONS, NO_MONEY_FORM_TEXT, depositEntryBody, depositFormOf, depositKindText, depositPurposeHint, depositStateText, emptyDepositForm, formWithoutMoney,
-  holdBody, holdFormOf, rentBeyondOpen, signedCents, withKind, type DepositField, type DepositHoldField, appliedDuringTenancy, APPLIED_DURING_TENANCY_TEXT, DEPOSIT_DEADLINE_TEXT, DEPOSIT_RATES_TEXT, DEPOSIT_TERMINATION_TEXT, rateDepositForm } from '../depositForm'
+  arrearsBeyondRest, claimBeyondDue, DEPOSIT_KIND_OPTIONS, DEPOSIT_PURPOSE_OPTIONS, NO_MONEY_FORM_TEXT, depositEntryBody, depositFormOf, depositKindText, depositPurposeHint, depositStateText, emptyDepositForm, formWithoutMoney,
+  holdBody, holdFormOf, rentBeyondOpen, signedCents, withKind, withPurpose, type DepositField, type DepositHoldField, appliedDuringTenancy, APPLIED_DURING_TENANCY_TEXT, DEPOSIT_DEADLINE_TEXT, DEPOSIT_RATES_TEXT, DEPOSIT_TERMINATION_TEXT, rateDepositForm } from '../depositForm'
 import { DEPOSIT_SENDER_MISSING_TEXT, depositLetterView, depositSenderMissing } from '../depositLetter'
 import { depositSettlement } from '../depositSettlement'
 import { RATE_STATE_LABELS, rateStateTone } from '../installmentForm'
@@ -43,7 +43,7 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
   // Durchsicht M1: die Einheiten des Objekts, damit ein Zimmer die Anschrift seiner Wohnung bekommt
   units?: readonly (Pick<Unit, 'id' | 'address' | 'parentUnitId'> & Partial<Pick<Unit, 'kind' | 'kindChanges'>>)[]
   // `state`: das Land für die Feiertage der Fälligkeit (#1036)
-  property?: Pick<Property, 'id' | 'name' | 'address' | LandlordFields> & Partial<Pick<Property, 'state' | 'archivedOn'>> | null
+  property?: Pick<Property, 'id' | 'name' | 'address' | LandlordFields> & Partial<Pick<Property, 'state' | 'archivedOn' | 'rentElsewhereFrom'>> | null
   settings?: Pick<Settings, LandlordFields> | null
   // Die letzte Abrechnung und was aussteht, für die Aufstellung zum Auszug (GET /api/deposit-entries/statements).
   info?: DepositStatementInfo
@@ -70,6 +70,7 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
   const toast = useToast()
   const confirm = useConfirm()
   const state = depositState(tenancy, entries)
+  const claimOptions = depositClaimOptions(claims, tenancy.id, form.claim, form.purpose === '' ? undefined : form.purpose)
   // #1036: die drei Raten, solange die Kaution nicht ganz eingegangen ist
   const rates = depositRates(tenancy, entries, unit ? kindAt(unit, tenancy.start, units.find((u) => u.id === unit.parentUnitId)) : null, property?.state ?? null, localToday(), property?.archivedOn)
   const [hold, setHold] = useState(() => holdFormOf(tenancy))
@@ -203,7 +204,17 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
       })
       if (!ok) return
     }
-    const beyond = rentBeyondOpen(result.body, info?.openRentCents, editing)
+    const over = arrearsBeyondRest(result.body, claims.filter((c) => c.tenancyId === tenancy.id), editing)
+    if (over) {
+      const ok = await confirm({
+        title: 'Mehr als dieser Mietrückstand?',
+        message: `Von dieser Forderung sind ${fmtEuro(over.restCents)} offen. Die übrigen ${fmtEuro(over.beyondCents)} stehen dort dann als zu viel gezahlt, Sie schulden sie dem Mieter, und in der Steuer zählen sie als Einnahme.`,
+        confirmLabel: 'Trotzdem verrechnen',
+      })
+      if (!ok) return
+    }
+    // Führt ein anderes Programm die Mieten, lehnt der Server mehr ab, als offen ist (#1119): keine Rückfrage davor.
+    const beyond = rentBeyondOpen(result.body, property?.rentElsewhereFrom === undefined ? info?.openRentCents : undefined, editing)
     if (beyond) {
       const ok = await confirm({
         title: 'Mehr als der Mietrückstand?',
@@ -420,18 +431,19 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
           <Field label="Verrechnet mit" required {...errors.field('purpose')} hint={depositPurposeHint(form.purpose, form.claim) ?? undefined}>
             <select value={form.purpose} onChange={(e) => {
               const purpose = DEPOSIT_PURPOSE_OPTIONS.find((o) => o.value === e.target.value)?.value
-              if (purpose) setForm({ ...form, purpose })
+              if (purpose) setForm(withPurpose(form, purpose))
             }}>
               {DEPOSIT_PURPOSE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           </Field>
         )}
-        {form.kind === 'applied' && form.purpose === 'rent' && arrearsOffsetHint(claims, tenancy.id) !== null && <p className="muted m-0">{arrearsOffsetHint(claims, tenancy.id)}</p>}
-        {/* #900: Mit welcher Forderung verrechnet wird, wahlweise; gespeist aus den Forderungen des Mietverhältnisses. */}
-        {form.kind === 'applied' && (form.purpose === 'damage' || form.purpose === 'other') && (
+        {form.kind === 'applied' && form.purpose === 'rent' && arrearsOffsetHint(claims, tenancy.id, form.claim) !== null && <p className="muted m-0">{arrearsOffsetHint(claims, tenancy.id, form.claim)}</p>}
+        {/* #900: Mit welcher Forderung verrechnet wird, wahlweise; gespeist aus den Forderungen des Mietverhältnisses.
+            #1119: bei Mietrückstand nur, wenn es einen aus einem anderen Programm gibt. */}
+        {form.kind === 'applied' && (form.purpose === 'damage' || form.purpose === 'other' || (form.purpose === 'rent' && claimOptions.length > 1)) && (
           <Field label="Für Forderung (optional)">
             <select value={form.claim} onChange={(e) => setForm({ ...form, claim: e.target.value })}>
-              {depositClaimOptions(claims, tenancy.id, form.claim).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              {claimOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           </Field>
         )}

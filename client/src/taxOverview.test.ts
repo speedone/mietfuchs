@@ -101,3 +101,14 @@ test('Mieten in einem anderen Programm (#1119): der Hinweis steht unter der Summ
   expect(overviewView(o, 'soll', undefined).rentElsewhere).toBeNull()
   expect(overviewView(OVERVIEW, 'ist', undefined).rentElsewhere).toBeNull()
 })
+
+test('Gezahlte Mietrückstände aus einem anderen Programm (#1119): Hinweis auch unter allen Objekten, nur nach Zufluss', () => {
+  const lines = { ...OVERVIEW.totals.incomeLines, arrearsClaims: 60000 }
+  const o = { ...OVERVIEW, totals: { ...OVERVIEW.totals, incomeLines: lines } }
+  expect(overviewView(o, 'ist', undefined).arrearsClaims).toMatch(/600,00.*nur einmal/)
+  expect(overviewView(o, 'soll', undefined).arrearsClaims).toBeNull()
+  // Durchsicht K4: der Zusatz zur Umsatzsteuer auch hier
+  expect(overviewView(o, 'ist', undefined).arrearsClaims).not.toMatch(/Umsatzsteuer/)
+  expect(overviewView({ ...o, totals: { ...o.totals, arrearsClaimVatCents: 9580 } }, 'ist', undefined).arrearsClaims).toMatch(/bis zu 95,80\s€ Umsatzsteuer/)
+  expect(overviewView(OVERVIEW, 'ist', undefined).arrearsClaims).toBeNull()
+})

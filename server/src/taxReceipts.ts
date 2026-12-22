@@ -238,6 +238,9 @@ export function incomeCsv(report: Pick<TaxReport, 'year' | 'income' | 'rentElsew
   // #900: Zahlungen auf sonstige Forderungen, soweit Einnahmen; ebenso nur in der Summe des Jahres.
   const claims = report.income.received?.claimCents ?? 0
   if (claims !== 0) lines.push(['Erstattungen und Schadensersatz von Mietern', '', '', '', '', ...add(incomeAmounts({ ...zero, totalCents: claims, paidInYearCents: claims }, withVat))].join(';'))
+  // #1119: gezahlte Mietrückstände aus einem anderen Programm, ebenso.
+  const arrears = report.income.received?.arrearsClaimCents ?? 0
+  if (arrears !== 0) lines.push(['Mietrückstände, als Forderung gezahlt', '', '', '', '', ...add(incomeAmounts({ ...zero, totalCents: arrears, paidInYearCents: arrears }, withVat))].join(';'))
   // #1119: Die Datei steht allein da; ohne den Satz sähe man ihr nicht an, dass Mieten fehlen.
   if (report.rentElsewhere) lines.push([textField(`Nicht enthalten: Mieten in einem anderen Programm, vereinbart ${euro(report.rentElsewhere.sollCents)} EUR`), '', '', '', '', ...sums.map(() => '')].join(';'))
   const total = ['Summe', '', '', '', '', ...sums.map((c) => csvField(euro(c)))].join(';')

@@ -4,6 +4,7 @@
 //
 // Mietfuchs berät nicht: Die Verfallklausel ist nie vorgewählt, und Mietfuchs rechnet nicht selbst mit ihr (Entwurf,
 // Punkt 4). Was offen ist und sich vereinbaren lässt, sagt der Server (`InstallmentOptions`).
+import { CLAIM_WITH_ARREARS_LABEL } from './tenantClaimForm'
 import { equalRates, monthAfter } from '../../shared/installments.ts'
 import { fmtDate, fmtEuro, parseEuro } from './api'
 import type { Checked, Problem } from './formProblems'
@@ -47,6 +48,12 @@ export const SUBJECT_LABELS: Record<InstallmentSubject, string> = {
   settlement: 'Nachzahlung aus einer Abrechnung',
   arrears: 'Mietrückstand',
   claim: 'Sonstige Forderung (Schaden, Schlüssel …)',
+}
+
+// Durchsicht S6: Steht ein Mietrückstand aus einem anderen Programm zur Wahl, sagen die Punkte, wo er steckt.
+export const subjectLabel = (subject: InstallmentSubject, options: Pick<InstallmentOptions, 'claims'>): string => {
+  if (!options.claims.some((c) => c.arrears)) return SUBJECT_LABELS[subject]
+  return subject === 'arrears' ? 'Mietrückstand (Monate im Mietkonto)' : subject === 'claim' ? CLAIM_WITH_ARREARS_LABEL : SUBJECT_LABELS[subject]
 }
 
 // Die Posten, aus denen ein Betrag gewählt wird: Abrechnungen bzw. sonstige Forderungen (#1036); beim Mietrückstand keine.

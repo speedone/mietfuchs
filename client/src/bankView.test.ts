@@ -335,6 +335,11 @@ describe('Forderung als Ziel im Kontoauszug (#1035)', () => {
     expect(targetOptionsFor(tx('y', -8000)).map((o) => o.value)).not.toContain('claim')
     expect(BANK_TARGET_OPTIONS.find((o) => o.value === 'claim')?.label).toBe('Forderung (Kleinreparatur, Schaden …)')
   })
+  test('#1119, S6: Mit einem Mietrückstand aus einem anderen Programm sagt die Art, dass er darunter steht', () => {
+    const label = (cents: number, withArrears: boolean) => targetOptionsFor(tx('x', cents), null, true, withArrears).find((o) => o.value === 'claim')?.label
+    expect(label(8000, true)).toBe('Sonstige Forderung (auch Mietrückstand aus einem anderen Programm)')
+    expect(label(-8000, true)).toBe('Forderung: Erstattung des zu viel Gezahlten')
+  })
   // Integrationsdurchsicht 0.27.0, S1 (#1086): Die Erstattung einer zu viel gezahlten Forderung ist ein Ausgang.
   test('Ausgang: „Forderung“ nur, wenn das Mietverhältnis eine zu viel gezahlte hat; der Satz sagt „erstatten“', () => {
     const options = targetOptionsFor(tx('y', -3000), null, true)

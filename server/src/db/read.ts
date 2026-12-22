@@ -762,8 +762,8 @@ export async function readDepositPaymentIds(db: Executor): Promise<string[]> {
 
 export async function readDepositEntries(db: Executor): Promise<DepositEntry[]> {
   const rows = await db.select().from(depositEntries).orderBy(INSERTION_ORDER)
-  // #900: die Forderung einer Verrechnung steht an ihrer gebundenen Zahlung.
-  const claimOf = rows.some((d) => d.paymentId !== null && (d.purpose === 'damage' || d.purpose === 'other'))
+  // #900, #1119: die Forderung einer Verrechnung steht an ihrer gebundenen Zahlung (auch beim Zweck Mietrückstand).
+  const claimOf = rows.some((d) => d.paymentId !== null && d.purpose !== 'settlement')
     ? new Map((await db.select({ id: payments.id, designatedClaim: payments.designatedClaim }).from(payments).where(eq(payments.kind, 'tenantClaim'))).map((p) => [p.id, p.designatedClaim]))
     : new Map<string, string | null>()
   return rows.map((d) => ({

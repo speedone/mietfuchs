@@ -1,6 +1,8 @@
 // Das Formular „Zahlung anlegen“ im Mietkonto (#280), ohne DOM, damit es prüfbar bleibt
 // (paymentForm.test.ts). Die Seite rendert nur.
 
+import { takesPayment } from '../../shared/claims.ts'
+import { CLAIM_WITH_ARREARS_LABEL } from './tenantClaimForm'
 import type { Payment, PaymentKind, RentLedgerRow, SettlementClaim, Tenancy, TenantClaimView } from './types'
 import type { Checked, Problem } from './formProblems'
 import { fmtEuro, parseEuro } from './api'
@@ -22,6 +24,12 @@ export const PAYMENT_KIND_OPTIONS: readonly { value: PaymentKind; label: string 
   { value: 'settlement', label: 'Nachzahlung oder Guthaben aus der Abrechnung' },
   { value: 'tenantClaim', label: 'Forderung (Kleinreparatur, Schaden …)' },
 ]
+
+// Durchsicht S6: Nimmt ein Mietrückstand aus einem anderen Programm Zahlungen an, sagt „Forderung“, dass er darunter steht.
+type ArrearsClaim = Pick<TenantClaimView, 'tenancyId' | 'kind' | 'designation'> & Partial<Pick<TenantClaimView, 'payable'>>
+export const paymentKindOptions = (claims: readonly ArrearsClaim[], tenancyId: string): readonly { value: PaymentKind; label: string }[] =>
+  claims.some((c) => c.kind === 'arrears' && takesPayment(c) && (tenancyId === '' || c.tenancyId === tenancyId))
+    ? PAYMENT_KIND_OPTIONS.map((o) => (o.value === 'tenantClaim' ? { ...o, label: CLAIM_WITH_ARREARS_LABEL } : o)) : PAYMENT_KIND_OPTIONS
 
 // In der Zeile der Tabelle nur Miete und Abrechnung (Durchsicht des Entwurfs S9): Eine Zahlung auf eine Forderung braucht
 // ihre Forderung, die wählt man im Fenster „Zahlung bearbeiten“. Steht eine Zahlung schon auf „Forderung“, bleibt die Art
@@ -53,8 +61,13 @@ export const SETTLEMENT_OFFSET_HINT =
 export const CLAIM_PAYMENT_HINT =
   'Eine Zahlung auf eine Forderung ist keine Miete: Das Mietkonto verteilt sie nicht auf die Monate, und in der Abrechnung zählt sie nicht als Vorauszahlung.'
 
-export function paymentFormHints(form: Pick<PaymentForm, 'kind' | 'amount'>): string[] {
-  if (form.kind === 'tenantClaim') return [CLAIM_PAYMENT_HINT]
+// Ein Mietrückstand aus einem anderen Programm kann Vorauszahlungen enthalten (Durchsicht S2): Dann gehören sie in die Abrechnung.
+export const ARREARS_PAYMENT_HINT =
+  'Diese Zahlung gilt einem Mietrückstand aus einem anderen Programm: Das Mietkonto verteilt sie nicht auf die Monate. ' +
+  'Sind darin Vorauszahlungen, prüfen Sie in der Abrechnung ihres Zeitraums den Betrag bei „abzüglich geleisteter Vorauszahlungen“; Mietfuchs rechnet sie dort nicht von selbst ein.'
+
+export function paymentFormHints(form: Pick<PaymentForm, 'kind' | 'amount'> & Partial<Pick<PaymentForm, 'designatedClaim'>>, claims: readonly ArrearsClaim[] = []): string[] {
+  if (form.kind === 'tenantClaim') return [claims.some((c) => c.kind === 'arrears' && c.designation === form.designatedClaim) ? ARREARS_PAYMENT_HINT : CLAIM_PAYMENT_HINT]
   if (form.kind !== 'settlement') return []
   const cents = parseEuro(form.amount)
   return cents !== null && cents < 0 ? [SETTLEMENT_AMOUNT_HINT, SETTLEMENT_OFFSET_HINT] : [SETTLEMENT_AMOUNT_HINT]
@@ -320,14 +333,14 @@ export function withPaymentTenancy<F extends { tenancyId: string; designatedClai
 // `direction` (Kontoauszug, Integrationsdurchsicht 0.27.0, K4 und S1): Ein Eingang zahlt nur auf eine offene Forderung, ein
 // Ausgang erstattet nur eine zu viel gezahlte. Ohne Angabe (Zahlungsfenster, Vorzeichen frei) beide.
 export function claimDesignationOptions(
-  claims: readonly (Pick<TenantClaimView, 'tenancyId' | 'designation' | 'label' | 'openCents'> & Partial<Pick<TenantClaimView, 'kind'>>)[],
+  claims: readonly (Pick<TenantClaimView, 'tenancyId' | 'designation' | 'label' | 'openCents'> & Partial<Pick<TenantClaimView, 'kind' | 'payable'>>)[],
   tenancyId: string,
   selected: string,
   direction?: 'in' | 'out',
 ): { value: string; label: string }[] {
   const fits = (openCents: number): boolean => (direction === 'in' ? openCents > 0 : direction === 'out' ? openCents < 0 : openCents !== 0)
-  // Auf einen Mietrückstand aus einem anderen Programm wird hier nichts gezahlt (#900; der Server lehnt ab).
-  const own = claims.filter((c) => c.tenancyId === tenancyId && (c.designation === selected || (fits(c.openCents) && c.kind !== 'arrears')))
+  // Auf einen Mietrückstand aus einem anderen Programm nur mit der Angabe am Objekt (#900, #1119; der Server lehnt sonst ab).
+  const own = claims.filter((c) => c.tenancyId === tenancyId && (c.designation === selected || (fits(c.openCents) && takesPayment(c))))
     .map((c) => ({ value: c.designation, label: `${c.label} (${c.openCents > 0 ? `offen ${fmtEuro(c.openCents)}` : c.openCents < 0 ? `zu viel gezahlt, zu erstatten ${fmtEuro(-c.openCents)}` : 'beglichen'})` }))
   const missing = selected !== '' && !own.some((o) => o.value === selected) ? [{ value: selected, label: 'eine Forderung, die es so nicht mehr gibt' }] : []
   return [{ value: '', label: NO_CLAIM_CHOSEN }, ...own, ...missing]

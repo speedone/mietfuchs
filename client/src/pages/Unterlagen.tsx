@@ -30,7 +30,7 @@ import { useTableView, type TableView } from '../useTableView'
 import { useConfirm, useToast } from '../components/feedback'
 import { NoticeBox } from '../components/Notice'
 import { documentDeleteQuestion, documentFileUrl, generatedTarget, lockText, type GeneratedTarget } from '../documentForm'
-import { CLAIMS_FOLDER_INTRO, claimRowView, claimsFolderText, claimsLedgerYear, claimsTotalText } from '../tenantClaimsView'
+import { claimsFolderIntro, claimRowView, claimsFolderText, claimsLedgerYear, claimsTotalText } from '../tenantClaimsView'
 import { SUPERSEDED_TEXT } from '../tenantClaimForm'
 import { localToday } from '../periodForm'
 import { JUMP_HIGHLIGHT_MS } from '../components/ReceiptParts'
@@ -401,7 +401,7 @@ function ClaimsPanel({ node, path, damageTitle, onSelect, onOpenRecord, onOpenLe
   return (
     <Card title={node.label} level={3}>
       <PathLine path={path} onSelect={onSelect} />
-      <p className="muted mt-0">{CLAIMS_FOLDER_INTRO}</p>
+      <p className="muted mt-0">{claimsFolderIntro(node.claims ?? [])}</p>
       {propertyId && onOpenLedger && year !== null && (
         <div className="row flex-wrap gap-2 mb-2">
           <button type="button" className="btn small secondary" onClick={() => onOpenLedger(propertyId, year)}>Im Mietkonto öffnen</button>

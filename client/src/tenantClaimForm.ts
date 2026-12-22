@@ -26,6 +26,10 @@ export const STORED_CLAIM_KIND_LABELS: Record<StoredClaimKind, string> = {
   arrears: 'Mietrückstand aus einem anderen Programm',
 }
 
+// Wie „Forderung“ bei Raten, Zahlung und Kontoauszug heißt, wenn es einen Mietrückstand aus einem anderen Programm gibt, der
+// Zahlungen annimmt (#1119, Durchsicht S6): Sonst sucht man ihn unter „Mietrückstand“ oder „Miete“.
+export const CLAIM_WITH_ARREARS_LABEL = 'Sonstige Forderung (auch Mietrückstand aus einem anderen Programm)'
+
 // Die Arten zur Auswahl. Den Mietrückstand aus einem anderen Programm gibt es nur, solange das Objekt kein Mietkonto führt
 // (sonst kommt der Rückstand von dort, der Server lehnt ab); eine gespeicherte bleibt wählbar, damit das Sichtbare dem
 // Gespeicherten entspricht.
@@ -67,17 +71,19 @@ export const CLAIM_AMOUNT_HINT = 'Den Betrag setzen Sie selbst, etwa nach Rechnu
 // Rn. 20 des Urteils: Ein Schaden entsteht erst, wenn der Vermieter die Anlage austauschen darf und es tatsächlich tut.
 export const KEY_AMOUNT_HINT = 'Den Betrag setzen Sie selbst, etwa nach der Rechnung. Den Austausch einer Schließanlage können Sie erst verlangen, wenn sie tatsächlich ausgetauscht ist, nicht schon nach einem Kostenvoranschlag (BGH, Urteil vom 05.03.2014, VIII ZR 205/13).'
 export const CLAIM_TAX_HINT = 'Ersetzt der Mieter Kosten, die Sie als Werbungskosten absetzen (Reparatur, neues Schloss), ist seine Zahlung eine Einnahme. Ersetzt er einen Wertverlust, den Sie nicht beseitigen lassen, ist sie es in der Regel nicht, außer der Schaden hat zu einer Absetzung für außergewöhnliche Abnutzung (AfaA) geführt. Behalten Sie dafür die Kaution ein, zählt die Verrechnung immer. Im Zweifel fragen Sie Ihre Steuerberatung.'
-export const ARREARS_HINT = 'Nur, wenn Sie die Miete nicht in Mietfuchs führen: Tragen Sie den Rückstand mit dem Stand des Tages ein und ändern Sie ihn, wenn sich etwas tut. Zahlungen darauf erfassen Sie in dem anderen Programm.'
+export const ARREARS_HINT = 'Nur, wenn Sie die Miete nicht in Mietfuchs führen: Tragen Sie den Rückstand mit dem Stand des Tages ein und ändern Sie ihn, wenn sich etwas tut. Zahlungen darauf erfassen Sie in dem anderen Programm; hier geht das erst mit der Angabe „Die Mieten ziehe ich in einem anderen Programm ein“ am Objekt.'
+// Mit der Angabe am Objekt (#1119) nimmt die Forderung Zahlungen an. Jede steht nur einmal: sonst zählte sie in der Steuer doppelt.
+export const ARREARS_PAYABLE_HINT = 'Tragen Sie den Rückstand aus dem anderen Programm mit dem Stand des Tages ein. Sie können ihn hier in Raten vereinbaren, Zahlungen darauf erfassen und ihn mit der Kaution verrechnen. Zahlt der Mieter stattdessen dort, mindern Sie hier den Betrag; mit Ratenvereinbarung löschen Sie diese zuerst. Erfassen Sie jede Zahlung nur an einer Stelle, sonst zählt sie in der Steuer doppelt.'
 // Nur ohne die Angabe am Objekt (#1119): Mit ihr löst eine hier erfasste Miete die Forderung nicht ab.
 export const ARREARS_ENDS_HINT = 'Sobald Sie hier Mieten erfassen, kommt der Rückstand aus dem Mietkonto, und diese Forderung zählt nicht mehr.'
 export const SUPERSEDED_TEXT = 'Zählt nicht mit: Den Rückstand dieser Zeit nennt das Mietkonto. Löschen Sie diese Forderung, wenn Sie sie nicht mehr brauchen.'
 
-// `from` (#1119): Bis zum Monat davor führt das Mietkonto die Mieten; ein Rückstand von dort steht schon darin.
-export const arrearsFromHint = (from: string): string => `Tragen Sie nur Rückstände ab ${monthSpanText([from])} ein. Was davor offen ist, steht schon im Mietkonto und zählte sonst doppelt.`
+// `from` (#1119): Bis zum Monat davor führt das Mietkonto die Mieten; ein Rückstand aus diesen Monaten steht schon darin.
+export const arrearsFromHint = (from: string): string => `Tragen Sie hier nur ein, was das Mietkonto nicht führt: Rückstände ab ${monthSpanText([from])} oder von vor dem Beginn des Mietkontos. Was dazwischen offen ist, steht dort schon und zählte sonst doppelt.`
 
 // `elsewhere`: Am Objekt steht der Mieteinzug in einem anderen Programm.
 export function claimFormHints(form: Pick<TenantClaimForm, 'kind'>, from?: string, elsewhere = from !== undefined): string[] {
-  if (form.kind === 'arrears') return [elsewhere ? ARREARS_HINT : `${ARREARS_HINT} ${ARREARS_ENDS_HINT}`, ...(from === undefined ? [] : [arrearsFromHint(from)])]
+  if (form.kind === 'arrears') return [elsewhere ? ARREARS_PAYABLE_HINT : `${ARREARS_HINT} ${ARREARS_ENDS_HINT}`, ...(from === undefined ? [] : [arrearsFromHint(from)])]
   if (form.kind === '') return []
   return [form.kind === 'key' ? KEY_AMOUNT_HINT : CLAIM_AMOUNT_HINT]
 }
