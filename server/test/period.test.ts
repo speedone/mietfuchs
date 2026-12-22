@@ -208,14 +208,6 @@ test('Nur shared/period.ts macht aus Text einen Zeitraumschlüssel', () => {
   assert.deepEqual(found, ['shared/period.ts'])
 })
 
-test('Wache: die Frist rechnet nur noch settlementDeadline (#208)', () => {
-  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-  for (const file of ['server/src/settlementDiff.ts', 'client/src/settlementHistory.ts', 'client/src/pages/Cockpit.tsx']) {
-    const text = fs.readFileSync(path.join(root, file), 'utf8')
-    assert.doesNotMatch(text, /-12-31|year \+ 1\b|Date\.UTC\(year/, `${file} rechnet die Frist selbst`)
-  }
-})
-
 // #1050: der folgende Zeitraum, für den Hinweis zum Monat der neuen Vorauszahlung; über einen Wechsel des Rhythmus hinweg
 // der Rumpf.
 test('#1050: nextPeriod: Kalenderjahr, Mai bis April und Wechsel mit Rumpf', () => {

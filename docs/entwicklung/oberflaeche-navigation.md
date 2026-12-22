@@ -10,7 +10,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   Auf Seiten bleiben nur andere Größen wählbar (Kalenderjahr bei abweichendem Zeitraum über
   `CalendarYearSelect`, Heizperiode, Jahr der Buchung, Objekt und Jahr eines Belegs ohne Position,
   Jahr der Zahlung). Wächter S18; Seitentests, die den Zeitraum wechseln, stellen `<PeriodSelect />`
-  daneben. Auf einer Seite trägt der Umschalter die Beschriftung eines Felds (`switcher-field`, S30).
+  daneben. Auf einer Seite trägt der Umschalter die Beschriftung eines Felds (`switcher-field`).
 - **Seitenwechsel nur über `navigate`** in App.tsx (Navigation wie Sprünge aus Seiten); bei offenem
   Formular fragt er „Ungespeicherte Änderungen verwerfen?“. Navigation nur aus
   [src/nav.ts](../../client/src/nav.ts) (`Tab`, `NAV`, `BOTTOM_TABS`; S22). Nach dem Wechsel in ein Objekt ohne
@@ -114,7 +114,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   Prozent; Rumpf und laufender Zeitraum stehen in der Beschriftung des Diagramms, der Wechsel zur getrennten Heizung als Satz
   darunter. Im Druck zeigt die Tabelle je Kostenart die letzten `PRINT_CATEGORY_PERIODS` (6) Zeiträume mit Satz.
   Drucken als Portal (`print-cost-per-area` in tenant-overview.css, A4 quer, Fall `betriebskosten-je-m2` in
-  scripts/print-width-views.mjs), CSV vom Server. Primärknopf „Drucken“ (Ausnahme in S16).
+  scripts/print-width-views.mjs), CSV vom Server. Primärknopf „Drucken“.
 - **Miete im Verlauf** (#1107, [RentHistoryReport.tsx](../../client/src/components/RentHistoryReport.tsx), Texte und Zeilen in
   [rentHistoryView.ts](../../client/src/rentHistoryView.ts)): Baustein `rentHistory` in `REPORT_VIEWS`, Kachel unter „Wo ist Luft bei
   der Miete?“ (ab einem Mietverhältnis). Lädt `GET /api/rent-history` (Server: server/src/CLAUDE.md), rechnet nichts:
@@ -124,7 +124,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   #1100), damit keine zweite dasteht. Spaltenkopf das Jahr (`columnHead`), Beschriftung der Zelle der Tag (`columnLabel`).
   Im Druck nur die letzten fünf Jahre und heute (`printedReport`, mit Satz): Die Prüfung der Druckbreite misst auch ein
   Blatt quer an 186 mm, zehn Jahre ragten hinaus. Drucken als Portal (`print-rent-history` in tenant-overview.css, A4 quer, Fall
-  `miete-im-verlauf` in scripts/print-width-views.mjs), CSV vom Server. Primärknopf „Drucken“ (Ausnahme in S16).
+  `miete-im-verlauf` in scripts/print-width-views.mjs), CSV vom Server. Primärknopf „Drucken“.
 - **Ergebnisse der Abrechnungen über die Jahre** (#1109, [ResultHistoryReport.tsx](../../client/src/components/ResultHistoryReport.tsx),
   Texte und Zeilen in [resultHistoryView.ts](../../client/src/resultHistoryView.ts)): Baustein `resultHistory` in `REPORT_VIEWS`, Kachel
   unter „Was ergibt die Abrechnung?“ (ab einem Mietverhältnis), bewusst anders benannt als „Nachzahlungen und Guthaben aus
@@ -136,7 +136,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   der Grund, Lücke leer; Nachzahlung über einer Monatsvorauszahlung fett und in Worten). Im Druck die Tabelle je Mieter nur
   mit den letzten fünf Zeiträumen (`printedReport`, mit Satz). Drucken als Portal (`print-result-history` in
   tenant-overview.css, A4 quer, Fall `ergebnisse-ueber-die-jahre` in scripts/print-width-views.mjs), CSV vom Server.
-  Primärknopf „Drucken“ (Ausnahme in S16).
+  Primärknopf „Drucken“.
 - **Instandhaltung je Objekt** (#1110, [MaintenanceHistoryReport.tsx](../../client/src/components/MaintenanceHistoryReport.tsx), Texte
   und Zeilen in [maintenanceHistoryView.ts](../../client/src/maintenanceHistoryView.ts)): Baustein `maintenance` in `REPORT_VIEWS`,
   Kachel unter „Was kostet mein Haus?“ (ab einer Wohnung). Lädt `GET /api/maintenance-history` (Server: server/src/CLAUDE.md),
@@ -145,7 +145,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   Mittel, je m²), je Jahr ein `<details>` mit Arbeiten und Positionen, Arbeiten ohne Betrag mit Grund. Ein Jahr mit Fehler
   bleibt leer, nie 0. Drucken als Portal (`print-maintenance-history` in tenant-overview.css, A4 quer, je Einheit die
   letzten acht Jahre mit Satz, Fall `instandhaltung` in scripts/print-width-views.mjs), CSV vom Server. Primärknopf
-  „Drucken“ (Ausnahme in S16).
+  „Drucken“.
 - **Text-Regeln** (#991, Schritt 7, Konzept Abschnitt 4): Der Satz direkt unter der Überschrift einer Karte ist eine
   Zeile, höchstens 140 Zeichen Text (Wächter S37 in uiRules.test.ts, gemessen ohne `{…}` und ohne den Inhalt eines ⓘ).
   Was darüber hinaus erklärt, steht hinter ⓘ ([InfoTip.tsx](../../client/src/components/InfoTip.tsx)), darunter in der Karte oder im
@@ -467,7 +467,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
 - **Reiter „Kontoauszug“ des Mietkontos** (#188, seit #991 keine eigene Seite, [pages/Kontoauszug.tsx](../../client/src/pages/Kontoauszug.tsx), Logik in [bankView.ts](../../client/src/bankView.ts)):
   unabhängig vom gewählten Objekt (`context="none"`), denn ein Konto empfängt Mieten mehrerer Häuser; die
   Mietverhältnisse aller Objekte liefert `GET /api/bank/tenancies`. Einlesen im Seitenfenster
-  [BankImportDrawer.tsx](../../client/src/components/BankImportDrawer.tsx) (Primärknopf „Einlesen“, Ausnahme in S16): jede Antwort plant
+  [BankImportDrawer.tsx](../../client/src/components/BankImportDrawer.tsx) (Primärknopf „Einlesen“): jede Antwort plant
   neu, 409 zeigt die neue Vorschau. Offene Umsätze in [BankOpenTable.tsx](../../client/src/components/BankOpenTable.tsx) (`stacked`,
   Ampel immer mit Grund als Text; die Zuordnung in eigener Zeile `tr.row-notices` über alle Spalten, denn als Spalte war
   das Auswahlfeld so breit wie das längste Mietverhältnis und die Tabelle breiter als die Karte), „Alle grünen übernehmen (n)“ mit einer Rückfrage; eine vom Vorschlag abweichende Wahl
@@ -480,7 +480,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   die Ablehnung eines Auszugs (`isBankFileError`) den Knopf „Zum Kontoauszug“ (`mietkonto:kontoauszug`).
 - **Zählerstände einlesen** (#695, [ReadingImportDrawer.tsx](../../client/src/components/ReadingImportDrawer.tsx), Logik in
   [readingImportView.ts](../../client/src/readingImportView.ts)): „Zählerstände einlesen“ im Seitenkopf der Seite Zähler öffnet ein
-  Seitenfenster nach dem Muster des Kontoauszugs (Primärknopf „Einlesen“, Ausnahme in S16): Vorlage als Link mit
+  Seitenfenster nach dem Muster des Kontoauszugs (Primärknopf „Einlesen“): Vorlage als Link mit
   `download`, Dateifeld, dann die Vorschau des Servers je Zeile (Kennzeichen mit Wort aus `STATUS_BADGE`, Grund
   darunter). Jede Antwort plant neu (Folgenummer), 409 zeigt die neue Vorschau. Ein nicht eindeutiger Zähler ist ein
   Auswahlfeld je Zähler der Tabelle (Kandidaten des Servers, dazu „Nicht einlesen“), eine Rückfrage ein Häkchen

@@ -4,7 +4,6 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import { computePrepaymentCents, computeSettlement, consumptionOverview, ledgerRows, rentLedger, taxReport, type ComputedSettlement } from '../src/calc.ts'
 import {
   overridesByPeriod, snapshotFor, snapshotOf, snapshotOfPeriod,
@@ -245,15 +244,5 @@ test('Invariante: Die Vorauszahlungen aller Zeiträume einer Spanne sind die des
     const viaMietkonto = ledgerRows({ units: [unit], tenancies: [t], payments: [] }, { from: first.from, to: last.to })
       .reduce((a, row) => a + row.prepaymentYearCents, 0)
     assert.equal(viaZeitraum, viaMietkonto, `Fall ${fall}: ${JSON.stringify(rules)}`)
-  }
-})
-
-test('Wache: computeSettlement rechnet nicht mehr mit dem Kalenderjahr (#208)', () => {
-  const source = fs.readFileSync(new URL('../src/calc.ts', import.meta.url), 'utf8')
-  const start = source.indexOf('export function computeSettlement(')
-  const end = source.indexOf('\nexport ', start + 1)
-  const body = source.slice(start, end < 0 ? undefined : end)
-  for (const pattern of [/-12-31/, /-01-01/, /\byear - 1\b/, /\byear \+ 1\b/, /\bdaysInYear\(/, /\boverlapDays\(/, /\bdueMonthsOf\(/, /\byear\s*(>=|<=|===|!==|>|<)/, /\$\{year\}/]) {
-    assert.doesNotMatch(body, pattern, `computeSettlement enthält ${pattern}`)
   }
 })

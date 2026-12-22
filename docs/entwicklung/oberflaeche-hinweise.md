@@ -65,7 +65,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   (`CalcSteps` mit `open`, ohne Knopf je Zeile). **Die Mieterabrechnungen stehen immer alle im Dokument**, wie vorher, und
   sind am Bildschirm außer der Vorschau ausgeblendet (`statement-hidden`, nur `@media screen` in letter.css); deshalb
   druckt die Seite genau wie vorher, alle mit `.card.statement ~ .card.statement` oder einer mit `print-one`. Gedruckt wird
-  über das Fenster „Drucken“ ([PrintDrawer.tsx](../../client/src/components/PrintDrawer.tsx), Ausnahme „Drucken“ in S16): „Was
+  über das Fenster „Drucken“ ([PrintDrawer.tsx](../../client/src/components/PrintDrawer.tsx)): „Was
   drucken?“ (alle Mieter ohne Seitenzahl, einer mit), die vier Häkchen wie vorher (Anschreiben nur für diesen Druck, die
   drei übrigen ein Entwurf der Einstellungen mit eigenem „Speichern“), die Prüfungen der Seite für die gewählten Mieter;
   „Abbrechen“ stellt die Häkchen von vorher her; nach „Speichern“ im Fenster gilt der gespeicherte Stand als der von
@@ -573,8 +573,7 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   nicht, und ein Heizkostenverteiler gilt nach der Regel von `inUseAt` (server/src/monthlyInfo.ts) als ausgebaut,
   wenn in derselben Wohnung ein Nachfolger abgelesen wird; **bekannte Grenze**: bei anderen Zählern gibt es kein
   sicheres Merkmal „ausgebaut“, sie bleiben auf dem Blatt. **Entscheidung**: `value` des Fensters ist die Auswahl,
-  wer ein Häkchen ändert und schließt, wird gefragt (wie bei jedem Fenster). Die Ausnahme vom Verb „Anlegen“/
-  „Speichern“ („Drucken“, nur in ReadingSheetDrawer.tsx) steht in `DRAWER_VERB_EXCEPTIONS` (S16).
+  wer ein Häkchen ändert und schließt, wird gefragt (wie bei jedem Fenster).
 - **Teil 2 von #415: ohne Anschreiben, Fußvermerk, Seitenzahl.** „Anschreiben mitdrucken“ hat eine Vorgabe in der
   Vorlage der Installation (Häkchen im Seitenfenster) und am Objekt (Auswahl „wie in den Einstellungen“, ja, nein, im
   Seitenfenster der Objektvorlage); beides liefert `/api/letter-texts` (`printLetter`, `propertyPrintLetter`), es gilt

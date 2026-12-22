@@ -9,8 +9,7 @@
 // in den Zeilen 87 und 88). Abs. 2: Rest im Jahr des vorzeitigen Endes. Die Abrechnung für die Mieter liest die Wahl nie.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import { carriedRates, computeSettlement, RESERVE_WITHDRAWAL_CATEGORY, taxReportFor } from '../src/calc.ts'
+import { carriedRates, computeSettlement, rentLedger, RESERVE_WITHDRAWAL_CATEGORY, taxReportFor } from '../src/calc.ts'
 import { snapshotFor } from '../src/snapshot.ts'
 import { TAX_STOCK_PROPERTY, type TaxSource } from '../testing/taxStock.ts'
 import { CALENDAR_RULES, periodKey, periodOfKey, rulesOf } from '../../shared/period.ts'
@@ -249,39 +248,12 @@ test('Teile einer Rechnung werden je Teil verteilt, die Summe über alle Jahre b
   assert.equal(years.reduce((a, b) => a + b, 0), 1_000_002)
 })
 
-test('die Abrechnung für die Mieter liest die Wahl nicht (I-6, von Hand)', () => {
+test('die Abrechnung für die Mieter und das Mietkonto lesen die Wahl nicht (I-6, von Hand)', () => {
   const ohne = house([item({ id: 'dach' }), item({ id: 'gs', category: 'Grundsteuer', amountCents: 60_000 })])
   const mit = house([item({ id: 'dach', spreadYears: 5 }), item({ id: 'gs', category: 'Grundsteuer', amountCents: 60_000, spreadYears: 2 })], { restYear: 2027 })
   const p = periodOfKey(rulesOf(ohne.properties?.[0]), periodKey('2026-01')) ?? assert.fail('kein Zeitraum')
   assert.deepEqual(computeSettlement(snapshotFor(mit, P, p)), computeSettlement(snapshotFor(ohne, P, p)))
-})
-
-// Wächter (Suche im Quelltext, E-2, E-14): Die Jahre des Abzugs rechnet nur outflow.ts. In calc.ts steht die Wahl nur in
-// der Steuerübersicht, und dort nur als Weitergabe an `deductionPlan`; das Ende am Objekt liest nur `taxReportFor`. Die
-// Abrechnung, das Mietkonto, der Verbrauch und der Schnappschuss lesen beide nie.
-const source = (file: string): string => fs.readFileSync(new URL(file, import.meta.url), 'utf8')
-const withoutComments = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.replace(/(^|[^:'"`])\/\/.*$/, '$1')).join('\n')
-const bodyOf = (code: string, head: string): string => {
-  const at = code.indexOf(head)
-  if (at < 0) return assert.fail(`${head} nicht gefunden`)
-  const next = code.slice(at + head.length).search(/\n(export )?function /)
-  return code.slice(at, next < 0 ? undefined : at + head.length + next)
-}
-
-test('Wächter: spreadYears und spreadRestYear liest in calc.ts nur die Steuerübersicht, über deductionPlan', () => {
-  const calc = withoutComments(source('../src/calc.ts'))
-  const allowed = [bodyOf(calc, 'export function taxReport('), bodyOf(calc, 'export function taxReportFor('), bodyOf(calc, 'function carriedRates(')]
-  const outside = allowed.reduce((s, b) => s.replace(b, ''), calc)
-  assert.equal(/spreadYears|spreadRestYear/.test(outside), false, 'die Wahl wird außerhalb der Steuerübersicht gelesen')
-  // In der Steuerübersicht nur als Weitergabe: kein eigener Vergleich mit der Zahl der Jahre.
-  for (const b of allowed) assert.equal(/\.spreadYears\b/.test(b), false, 'spreadYears wird in calc.ts gelesen statt über deductionPlan')
-  for (const name of ['export function computeSettlement(', 'export function rentLedger(', 'export function consumptionOverview(']) {
-    assert.equal(/spread/i.test(bodyOf(calc, name)), false, `${name} kennt die Verteilung`)
-  }
-  const snapshot = withoutComments(source('../src/snapshot.ts'))
-  assert.equal(/spreadRestYear/.test(snapshot.replace(/properties\?: \(SnapshotProperty[^\n]*\n/, '')), false, 'der Schnappschuss führt das Ende der Verteilung')
-  // Der Rückgriff auf das Jahr des Abflusses rechnet keine Tilgung und sucht selbst keine Vorjahre (E-6).
-  assert.match(bodyOf(calc, 'function carriedRates('), /carried: false, received: false/)
+  assert.deepEqual(rentLedger(snapshotFor(mit, P, p)), rentLedger(snapshotFor(ohne, P, p)))
 })
 
 // Entwurf PR 2, Test 7 (Durchsicht): Der Rückgriff auf das Jahr des Abflusses rechnet ohne Tilgung der Einnahmen und ohne

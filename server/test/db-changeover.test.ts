@@ -203,14 +203,8 @@ test('Eine Migration, die eine Spalte hinzufügt, bricht den Umstieg nicht ab', 
   // legacy/README.md von jedem künftigen Schritt verlangt: Sie ändert das Schema, und den Eingang
   // fasst niemand an.
   //
-  // **Was dieser Test nicht leistet, und das gehört dazu:** Er wird nicht rot, wenn der Umstieg
-  // wieder mit dem heutigen Leser liest. Nachgemessen. Eine **hinzugefügte** Spalte stört den
-  // heutigen Leser nämlich nicht, er wählt nur die Spalten, die er kennt; scheitern würde er
-  // umgekehrt, wenn das heutige Schema eine Spalte führt, die es in der Umstiegsdatei noch nicht
-  // gibt. Herstellen lässt sich das nicht, solange der Ausgangsstand und der neueste derselbe
-  // sind. Dass der eingefrorene Leser benutzt wird, hält deshalb ein Wächter über den Quelltext
-  // fest (legacy-schema.test.ts). Dieser Test hier zeigt, dass die Kette läuft und der Bestand
-  // ankommt.
+  // Er wird rot, wenn der Umstieg wieder mit dem heutigen Leser liest (nachgemessen, #866): Das heutige Schema führt
+  // Spalten, die es in der Umstiegsdatei beim Nachrechnen noch nicht gibt.
   const dataDir = tempDir()
   try {
     writeFile(dataDir, fullDb())

@@ -32,7 +32,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   Knöpfe: `.btn`, `.btn.secondary`, `.btn.ghost`, `.btn.danger`.
 - **Wächter in [src/uiRules.test.ts](../../client/src/uiRules.test.ts)** (sie fragen Tailwind selbst): S17 keine
   beliebigen Werte (`p-[13px]`), keine Standardpalette, keine Hex-/rgba-Werte außerhalb `:root`; S20
-  keine Klasse in index.css mit Tailwind-Namen, Zahl der Regelzeilen von index.css darf nur sinken.
+  keine Klasse in index.css mit Tailwind-Namen.
   Ausnahmelisten in den Wächtern nennen Grund und Anzahl und werden nur kürzer.
 
 ## Formulare und Meldungen
@@ -207,7 +207,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   [RentLetter.tsx](../../client/src/components/RentLetter.tsx), Text in [rentLetter.ts](../../client/src/rentLetter.ts)): „Auszug oder
   Zahlungserinnerung drucken …“ in der Kopfzeile jeder Karte des Mietkontos (auch zugeklappt, `no-print`) und
   „Zahlungserinnerung drucken …“ unter „Offene Salden früherer Mietverhältnisse“ öffnen ein Druckfenster (Primärknopf
-  „Drucken“, Ausnahme in S16) für **ein** Mietverhältnis. Es holt `RentStatementView` vom Server (server/src/CLAUDE.md,
+  „Drucken“) für **ein** Mietverhältnis. Es holt `RentStatementView` vom Server (server/src/CLAUDE.md,
   Mietkonto) und das Briefpapier; Absender (`effectiveLandlord`), Vorgabe des QR-Codes (`printPaymentQr`) und die Posten
   aus `GET /api/settlement-claims` (`claimsForYear`) reicht die Seite herein. Es **rechnet nichts**: Auch die Summe der
   Erinnerung ist `reminder.totalCents`, die Posten beschreibt `claimView`. Ein vergangenes Jahr steht wie die Seite zum
@@ -392,7 +392,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   öffnet ein Fenster, „+ weitere …“ fügt eine Zeile an; „… hinzufügen“ gibt es nicht. Fachliche
   Verben mit Folgen bleiben („… abschließen“, „Buchen“, „Zuordnen“). Ausnahme: „Anlegen und zu …
   wechseln“. **Gefahrknöpfe** (`btn ghost danger-ghost`) tragen „…“, wenn eine Rückfrage folgt, und
-  stehen mit `ml-auto` rechts. Wächter S16. **Wer einen Knopf umbenennt, zieht die Anleitungen und
+  stehen mit `ml-auto` rechts. Wächter S16 für verbotene Verben und „…“; das Verb im Seitenfenster und den Abstand prüft die Durchsicht. **Wer einen Knopf umbenennt, zieht die Anleitungen und
   die Meldungen des Servers mit** (guides.test.ts, ui-labels.test.ts).
 - **Anlegen oder Bearbeiten heißt Seitenfenster**, auch Ablesung, Lieferung, Mieterwechsel,
   Zeitraumwechsel, der Zeitraum der Heizung, die getrennte Heizkostenabrechnung, die Schätzung nach § 9a

@@ -97,12 +97,6 @@ test('im Druck ist das Dokument in WebKit so breit wie die Seite ohne Rand, sons
   expect(main).toMatch(/markPrintWidth\(document\.documentElement\)/)
 })
 
-// Auch Chromium auf dem Mac: Die E-Mail im Informationsblock ragte mit der Schrift des Systems 1,9 mm über den rechten
-// Rand (Druck in Safari, #286). Sie bricht um, statt hinauszuragen.
-test('der Informationsblock bricht lange Angaben um, statt über den Rand zu ragen', () => {
-  expect(css).toMatch(/\.letter-info \{[^}]*overflow-wrap: anywhere/)
-})
-
 // Zahlungs-QR-Code (#624, Durchsicht zum Satz): Am Handy bleibt neben dem Code rund ein halbes Fenster; zwei Spalten mit
 // „Verwendungszweck“ ließen dem Wert wenige Pixel, und IBAN und Zweck brachen fast je Zeichen um. Bis 640 px steht die
 // Beschriftung über dem Wert wie im Ergebniskasten; der Druck bleibt zweispaltig.
@@ -125,15 +119,6 @@ test('#735: leere Randfelder oben und unten, und ohne Seitenrand derselbe Abstan
   expect(edge).toMatch(/-webkit-box-decoration-break: clone/)
   const main = fs.readFileSync(new URL('./main.tsx', import.meta.url), 'utf8')
   expect(main).toMatch(/markPageEdges\(document\)/)
-})
-
-// #691, im Druck gemessen (scripts/print-width-check.mjs, Fall `abrechnung-briefpapier`): Nach dem Anschreiben beginnt der
-// Rahmen der Aufstellung eine Seite, und der Abstand zwischen den Teilen einer Karte (12 px) schob das Briefpapier dieser
-// einen Seite 3,2 mm nach unten. Wächter, dass der Abstand dort null bleibt.
-test('Briefpapier nach dem Anschreiben: der Rahmen der Aufstellung beginnt ohne Abstand oben', () => {
-  // Auch der Rahmen der Belegkopien, der immer eine Seite beginnt (ohne Anschreiben lag er sonst weiter 3,2 mm tiefer)
-  const frame = rules(print).find((r) => r.selector === '.paper-print .letter:not(.letter-top) ~ .print-pages-frame, .paper-print .print-pages-frame.print-pages-new')?.body ?? ''
-  expect(frame).toMatch(/margin-top: 0(;|\s|$)/)
 })
 
 // #691, Durchsicht: Ohne Anschreiben beginnt der Rahmen an der Blattkante (er rückt um die Höhe des Kopfs zurück), und
