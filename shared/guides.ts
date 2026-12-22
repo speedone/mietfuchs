@@ -46,7 +46,7 @@ const INVOICE_DUE_WORD = ({ 6: 'sechs' } as Readonly<Record<number, string>>)[IN
 
 // Die Seiten, auf die eine Anleitung springen kann. Dieselben Kennungen wie die Navigation;
 // client/src/nav.ts prüft beim Übersetzen, dass jede davon dort vorkommt.
-export const GUIDE_PAGES = ['stammdaten', 'zaehler', 'kosten', 'mietkonto', 'heizkosten', 'abrechnung', 'steuer', 'einstellungen', 'eingang', 'wartung', 'unterlagen'] as const
+export const GUIDE_PAGES = ['stammdaten', 'zaehler', 'kosten', 'mietkonto', 'heizkosten', 'abrechnung', 'steuer', 'einstellungen', 'eingang', 'wartung', 'unterlagen', 'berichte'] as const
 export type GuidePage = (typeof GUIDE_PAGES)[number]
 
 export type GuideStep = {
@@ -267,6 +267,8 @@ const GUIDE_DATA = {
       { text: 'Suchen Sie etwas, ohne zu wissen, in welchem Objekt es steht, etwa einen Mieter, eine Rechnung oder einen Betrag wie „412“, klicken Sie oben in der Seitenleiste auf „Suchen …“ oder drücken Strg+K (am Mac ⌘K). Gesucht wird in allen Objekten, unter „Suche in:“ auf Wunsch nur im gewählten. Enter öffnet den Treffer und wechselt dafür in sein Objekt.' },
       // #1156
       { page: 'stammdaten', view: 'wohnungen', text: 'Suchen Sie eine Wohnung mit etwas Bestimmtem, etwa Balkon oder Badewanne, tragen Sie es an den Wohnungen unter „Merkmale“ ein. In der Liste „Wohnungen“ wählen Sie dann „Alle Objekte“ und unter „Filter“ die Merkmale; mehrere müssen alle zutreffen.' },
+      { page: 'berichte', view: 'comparison', text: 'Wollen Sie Ihre Objekte vergleichen, öffnen Sie auf der Seite „Berichte“ den „Objektvergleich“: Miete und Betriebskosten je m², Leerstand, Instandhaltung und Überschuss stehen dort nebeneinander.' },
+      { page: 'berichte', view: 'openItems', text: 'Wer heute etwas schuldet, zeigt der Bericht „Offene Posten“. Wählen Sie oben „Alle Objekte“, stehen alle Mieter in einer Liste.' },
       { page: 'steuer', text: 'Unten auf der Seite Steuer stehen unter „Alle Objekte“ Einnahmen, Werbungskosten und Überschuss jedes Objekts mit der laufenden Nummer seiner Anlage V; „Öffnen“ wechselt in das Objekt.' },
       { page: 'stammdaten', view: 'objekt', text: 'Haben Sie ein Objekt verkauft, übertragen oder selbst bezogen, wählen Sie in der Karte „Objekt“ unter „Mehr“ den Eintrag „Archivieren …“, tragen den Tag unter „Übergang von Nutzen und Lasten am“ ein, wählen den „Grund“ und klicken auf „Archivieren“. Das Fenster nennt vorher, was offen bleibt und mit welchem Monat Ihr Mietkonto endet. Mit „Archivierte anzeigen“ unter der Objektauswahl wählen Sie es weiter; „Wiederherstellen“ in der Karte holt es zurück.' },
     ],
@@ -596,6 +598,7 @@ const GUIDE_DATA = {
       'Vor dem Wechsel entsteht ein Rumpfzeitraum. Seine Abrechnung muss zwölf Monate nach seinem Ende zugehen.',
       'Im Rumpfzeitraum rechnet der Vorschlag für die neue Vorauszahlung kalte Kosten nach Tagen hoch und Brennstoff nach Gradtagen, wenn die Brennstoffrechnung als „Brennstoff/Energie“ gekennzeichnet ist und einen Leistungszeitraum hat.',
       'Mietkonto und Steuer bleiben beim Kalenderjahr; die Steuerübersicht nimmt die Eigenanteile aus den Abrechnungen, die das Jahr berühren.',
+      'Mit dem Vorjahr vergleicht Mietfuchs erst wieder, wenn zwei gleich lange Zeiträume mit demselben Anfangsmonat vorliegen.',
       'Eine Position mit Zahlungsdatum oder angegebenem Jahr der Zahlung behält beim Wechsel ihr Steuerjahr; die Vorschau nennt, was danach für die Steuer als verschoben steht. Nur eine Position ohne beides bekommt das Jahr des neuen Zeitraums.',
     ],
     example: 'Umstellung ab Mai 2025: Der Rumpfzeitraum läuft vom 01.01. bis 30.04.2025 und muss bis 30.04.2026 abgerechnet sein. Die Grundsteuer 2025 über 480 € teilt Mietfuchs in 157,81 € für den Rumpf und 322,19 € für 2025/2026.',

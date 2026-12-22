@@ -130,6 +130,27 @@ Abrechnung die Abweichung je Mieter.
 
 ---
 
+## Steuer, Müllmeldung und verkaufte Objekte: Was sich mit 0.28 ändern kann
+
+Version 0.28 behebt Fehler, die eine schon abgegebene Erklärung oder Meldung betreffen können. Prüfen Sie nur, was auf
+Sie zutrifft:
+
+- **Steuerübersicht, verbilligte Vermietung**: Seit Version 0.13 zog Mietfuchs im Jahr eines Kaufs oder Verkaufs zu
+  viele Werbungskosten ab, wenn das Mietverhältnis erst ab dem Kauf oder nur bis zum Verkauf erfasst ist. Betroffen
+  sind nur Wohnungen, die unter der Hälfte der ortsüblichen Miete vermietet waren. Öffnen Sie die Seite Steuer für
+  dieses Jahr und für spätere Jahre mit Kosten und vergleichen Sie die Zahlen mit Ihrer Erklärung. Weichen sie ab,
+  klären Sie mit Ihrem Steuerberater, ob sie zu berichtigen ist.
+- **Müllmeldung**: Seit Version 0.24 zählten Monate vor dem Eigentumsübergang und nach dem Archivieren mit, sobald ein
+  Mietverhältnis für sie erfasst war. Haben Sie ein Objekt im Lauf eines gemeldeten Jahres gekauft oder verkauft,
+  vergleichen Sie Ihre Meldung mit dem Bericht „Müllmeldung“ auf der Seite „Berichte“. Er richtet sich nach dem Tag
+  unter „Eigentumsübergang am“ am Objekt und nach dem Tag, an dem Sie es archiviert haben.
+- **Mieterhöhung**: Haben Sie seit Version 0.19 eine Ablehnung oder nur eine teilweise Zustimmung eingetragen, fehlte
+  danach die Frist für eine Klage auf Zustimmung. Sehen Sie im Cockpit unter „Demnächst fällig“ nach, ob noch eine läuft.
+- **Verkaufte oder übertragene Objekte**: Mieten nach dem Übergang stehen im Mietkonto nicht mehr offen. Rückstände von
+  davor bleiben.
+
+---
+
 ## Sie wechseln von der Programmdatei zum Programm mit eigenem Fenster
 
 Seit Version 0.15 gibt es Mietfuchs unter Windows und macOS als eigenes Programm mit eigenem Fenster:
