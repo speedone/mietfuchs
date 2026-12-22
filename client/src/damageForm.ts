@@ -6,6 +6,7 @@
 // Gutschrift bei den Kosten. Die Liste zeigt die Summe der Positionen seiner Arbeiten.
 import { fmtDate } from './api'
 import type { Checked, Problem } from './formProblems'
+import { unitText } from './unitText'
 import { isFullDay } from '../../shared/equipment.ts'
 import {
   DAMAGE_CAUSE_LABELS, DAMAGE_CAUSES, DAMAGE_DESCRIPTION_MAX, DAMAGE_INSURANCE_LABELS, DAMAGE_INSURANCES, DAMAGE_REPORTED_BY_MAX,
@@ -227,7 +228,7 @@ export const REQUEST_MONEY_HINT = 'Ist die Meldung erledigt, tragen Sie die Arbe
 export type DamageRow = { damage: Damage; kindLabel: 'Meldung' | 'Schaden'; date: string; where: string; status: string; cause: string; works: number; costCents: number; costCount: number }
 // Der Ort in Worten, für die Listen und ihren Druck (#1125)
 export function damagePlaceText(d: Pick<Damage, 'unitId' | 'equipmentId'>, units: readonly Pick<Unit, 'id' | 'name'>[], equipment: readonly Pick<Equipment, 'id' | 'label'>[]): string {
-  const unit = d.unitId ? `Wohnung ${units.find((u) => u.id === d.unitId)?.name ?? 'gelöscht'}` : 'Ganzes Haus'
+  const unit = d.unitId ? unitText(units.find((u) => u.id === d.unitId)?.name ?? 'gelöscht') : 'Ganzes Haus'
   return d.equipmentId ? `${equipment.find((e) => e.id === d.equipmentId)?.label ?? 'Gerät'}${d.unitId ? `, ${unit}` : ''}` : unit
 }
 export function damageRows(

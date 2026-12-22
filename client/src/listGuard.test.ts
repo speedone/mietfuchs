@@ -1,6 +1,6 @@
 // Wächter (#1139, #1140): Jede Liste wird gleich bedient (Suchen, Filter, Gruppieren, Drucken, CSV). Eine neue Tabelle oder
 // Kartenliste hängt an der Werkzeugzeile (TableTools mit `list`), oder sie steht hier mit Zahl und Grund. Gezählt werden nur
-// Elemente, kein Wortlaut: `SortHeader`, `groupedRows` oder `groupedCards` darin heißt „hängt an einer Ansicht“.
+// Elemente, kein Wortlaut: `groupedRows` oder `groupedCards` darin heißt „hängt an einer Ansicht“.
 import { expect, test } from 'vitest'
 
 const sources = import.meta.glob<string>(['./pages/*.tsx', './components/*.tsx', '!./**/*.test.tsx'], { query: '?raw', import: 'default', eager: true })
@@ -50,8 +50,10 @@ const EXCEPTIONS: Record<string, [count: number, reason: string]> = {
   'StockBlock.tsx': [1, PAPER],
   'TenancyImportDrawer.tsx': [1, FORM],
   'Uebersicht.tsx': [2, CALC],
+  'UnitsTable.tsx': [1, 'hängt an der Ansicht, `groupedRows` steht wegen der vielen Zeilen in einem `useMemo` darüber'],
   'Unterlagen.tsx': [2, 'Forderungen eines Mieters (Werkzeugzeile im Mietkonto) und „Kann weg“ (Arbeitsliste zum Löschen)'],
   'VatConvertDrawer.tsx': [1, FORM],
+  'WartungPruefungen.tsx': [1, 'hängt an der Ansicht und zeichnet die Gruppen selbst: je Dringlichkeit oder Wohnung eine Karte (`shownDutyGroups`)'],
   'YearPlan.tsx': [1, CALC],
   'Zaehler.tsx': [1, FEW],
 }
@@ -59,12 +61,16 @@ const EXCEPTIONS: Record<string, [count: number, reason: string]> = {
 const REPORTS = /(Report|^TenantOverviewTable)\.tsx$/
 
 type Found = { connected: number; open: number }
+// Bis zum Ende des öffnenden Elements; das `>` eines Pfeils (`() => x`) beendet es nicht.
+const openTag = (block: string): string => /^[\s\S]*?[^=]>/.exec(block)?.[0] ?? block
 function listsIn(source: string): Found {
+  const until = (start: number, end: string) => source.slice(start, source.indexOf(end, start))
   const blocks = [
-    ...[...source.matchAll(/<Table\b/g)].map((m) => source.slice(m.index, source.indexOf('</Table>', m.index))),
-    ...[...source.matchAll(/<ul\b[^>]*"receipt-list"/g)].map((m) => source.slice(m.index, source.indexOf('</ul>', m.index))),
+    ...[...source.matchAll(/<Table\b/g)].map((m) => until(m.index, '</Table>')),
+    ...[...source.matchAll(/<ul\b/g)].map((m) => until(m.index, '</ul>')).filter((b) => /\breceipt-list(?![\w-])/.test(openTag(b))),
   ]
-  const connected = blocks.filter((b) => /<SortHeader\b|\bgroupedRows\(|\bgroupedCards\(/.test(b)).length
+  // `SortHeader` allein genügt nicht: Ohne `groupedRows` bliebe „Gruppieren nach“ ohne Wirkung.
+  const connected = blocks.filter((b) => /\bgroupedRows\(|\bgroupedCards\(/.test(b)).length
   return { connected, open: blocks.length - connected }
 }
 const fileName = (path: string): string => path.replace(/^.*\//, '')
@@ -88,4 +94,11 @@ test('jede Ansicht merkt sich ihren Filter unter einer eigenen Kennung', () => {
   const ids = found.flatMap((f) => [...f.source.matchAll(/useTableView\(\{ id: '([^']+)'/g)].map((m) => m[1]))
   expect(ids.length).toBeGreaterThan(10)
   expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([])
+})
+
+test('der Wächter erkennt Listen mit weiteren Klassen, mit Pfeilfunktion im Element und Tabellen ohne Gruppen', () => {
+  expect(listsIn('<ul className="receipt-list mt-2">{a.map(x)}</ul>')).toEqual({ connected: 0, open: 1 })
+  expect(listsIn('<ul onClick={() => x()} className={`receipt-list ${y}`}>{groupedCards(v, x)}</ul>')).toEqual({ connected: 1, open: 0 })
+  expect(listsIn('<ul className="plain"><li className="receipt-list" /></ul>')).toEqual({ connected: 0, open: 0 })
+  expect(listsIn('<Table><SortHeader />{rows.map(f)}</Table>')).toEqual({ connected: 0, open: 1 })
 })

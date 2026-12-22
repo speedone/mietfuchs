@@ -300,3 +300,20 @@ test('Liste drucken über alle Objekte: je Objekt ein Teil, und das Blatt sagt, 
   expect(text(sheet)).toContain('Stand laut Buchungen')
   expect(text(sheet)).toMatch(/Nicht auf dieser Liste.*(ohne eingetragene Kaution|nicht geladen)/)
 })
+
+test('ein gemerkter Filter lässt „Ohne eingetragene Kaution“ stehen, auch bei einem Objekt ohne Kautionen', async () => {
+  const filter = JSON.stringify({ v: 1, sort: null, filters: ['todo'] })
+  localStorage.setItem('mietfuchs.tabelle.kautionen', filter)
+  properties = [property('p3', 'Haus Drei')]
+  renderOverview()
+  expect(text(await screen.findByRole('list', { name: 'Ohne eingetragene Kaution:' }))).toContain('Mieter ohne')
+  expect(document.body.textContent).toContain('Keine Kaution erfasst')
+  expect(document.body.textContent).not.toContain('0 von 0')
+  cleanup()
+  properties = [property('p1', 'Haus Eins'), property('p3', 'Haus Drei')]
+  renderOverview()
+  await chooseAll()
+  await screen.findByRole('table', { name: 'Kautionen, Haus Eins' })
+  expect(text(screen.getByRole('list', { name: 'Ohne eingetragene Kaution:' }))).toContain('Mieter ohne')
+  localStorage.clear()
+})

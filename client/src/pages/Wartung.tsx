@@ -51,8 +51,8 @@ import { workPresetForDuties, type WorkPreset } from '../workForm'
 import { MAINTENANCE_TAB_LABELS, MAINTENANCE_TABS, maintenanceTabFor, type MaintenanceTab } from '../maintenanceView'
 import Tabs, { TabPanel, useStoredTab, type TabDef } from '../components/Tabs'
 import TableTools, { groupedRows, SortHeader } from '../components/TableTools'
-import { equipmentTableRows, equipmentTableSpec, type EquipmentTableRow } from '../maintenanceTable'
-import { useTableView } from '../useTableView'
+import { equipmentTableRows, equipmentTableSpec, historyKeyOf, type EquipmentTableRow } from '../maintenanceTable'
+import { usePinned, useTableView } from '../useTableView'
 import WartungErledigt from './WartungErledigt'
 import WartungPruefungen, { type WartungFocus } from './WartungPruefungen'
 import DisclosureButton from '../components/DisclosureButton'
@@ -76,6 +76,9 @@ type Editing =
   | { kind: 'work'; work: WorkEntry | null; preset?: WorkPreset }
   | { kind: 'document'; subject: string; duty?: boolean }
   | { kind: 'damage'; damage: Damage | null; as?: DamageKind }
+
+// Karte der gruppierten Liste und Blatt heißen gleich (#1140)
+const DEVICES_TITLE = 'Ausstattung in Haus und Wohnungen'
 
 type RowAction = 'work' | 'document' | 'renew' | 'remove'
 
@@ -123,6 +126,9 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   const [claims, setClaims] = useState<TenantClaimView[] | null>(null)
   const [editing, setEditing] = useState<Editing | null>(null)
   const [withRemoved, setWithRemoved] = useState(false)
+  // Eben Gespeichertes bleibt in jeder Liste der Seite zu sehen (`usePinned`), ein Sprungziel unter „Erledigt & Schäden“ auch
+  const [saved, setSaved] = useState<readonly string[]>([])
+  const [historyJump, setHistoryJump] = useState<{ key: string } | null>(null)
   // Steckbrief je Wohnung (Entwurf 9.4): aufgeklappt in der Karte der Wohnung, je Wohnung für sich.
   const [profiles, setProfiles] = useState<ReadonlySet<string>>(new Set())
   const toggleProfile = (unitId: string) => setProfiles((s) => {
@@ -168,10 +174,12 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   // Eine Werkzeugzeile über allen Karten (#1139); „Gruppieren nach“ legt sie zu einer Liste über alle Wohnungen zusammen.
   const deviceRows = useMemo(() => equipmentTableRows(areas), [areas])
   const devices = useTableView({ id: 'geraete', rows: deviceRows, spec: equipmentTableSpec })
-  const { pin: pinDevice } = devices
+  const { pin: pinDevice, show: showDevice } = devices
+  usePinned(devices, saved)
   const devicesGrouped = devices.groups() !== null
   const hidden = removedCount(all, today)
-  const done = () => { setEditing(null); setStamp((n) => n + 1); void reload() }
+  const keep = (...ids: (string | undefined)[]) => setSaved(ids.flatMap((id) => (id === undefined ? [] : [id, historyKeyOf('work', id), historyKeyOf('damage', id)])))
+  const done = (...ids: (string | undefined)[]) => { setEditing(null); setStamp((n) => n + 1); keep(...ids); void reload() }
   // Zurück aus „Kostenposition anlegen“ (Praxisrunde B): das Fenster der Arbeit bzw. des Schadens wieder öffnen, sobald frisch geladen
   useEffect(() => {
     if (!focus || (focus.kind !== 'work' && focus.kind !== 'damage') || !('id' in focus)) return
@@ -179,10 +187,12 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
     if (focus.kind === 'work') {
       const work = works.find((w) => w.id === focus.id)
       setView('erledigt')
+      setHistoryJump({ key: historyKeyOf('work', focus.id) })
       if (work) setEditing({ kind: 'work', work })
     } else {
       const damage = damages.find((d) => d.id === focus.id)
       setView('erledigt')
+      setHistoryJump({ key: historyKeyOf('damage', focus.id) })
       if (damage) setEditing({ kind: 'damage', damage })
     }
     onFocusDone?.()
@@ -196,11 +206,11 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
     setView('geraete')
     if (eq) {
       if (isRemoved(eq, today)) setWithRemoved(true)
-      pinDevice(eq.id)
+      showDevice(eq.id)
       setEditing({ kind: 'edit', eq })
     }
     onFocusDone?.()
-  }, [focus, onFocusDone, state, all, today, setView, pinDevice])
+  }, [focus, onFocusDone, state, all, today, setView, showDevice])
 
   // Gelöscht wird im Fenster „… bearbeiten“ (#991); eine Ablehnung zeigt das Fenster
   async function remove(eq: Equipment): Promise<boolean> {
@@ -360,14 +370,14 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
       <TabPanel idPrefix="wartung" id="anstehend" value={view} keepMounted>
         <OpenRequestsCard damages={damages} units={ownUnits} equipment={all} tenancies={ownTenancies}
           onEdit={(damage) => setEditing({ kind: 'damage', damage })} onAction={damageAction}
-          jump={requestsJump} onJumped={() => setRequestsJump(false)} />
+          pins={saved} jump={requestsJump} onJumped={() => setRequestsJump(false)} />
         <WartungPruefungen propertyId={propertyId} units={ownUnits} equipment={all} multipleProperties={multipleProperties}
           stamp={stamp} focus={jump} onFocusDone={jumpDone} onWork={workForDuty} onDocument={documentForDuty} onDone={doneForDuties}
-          onEquipment={() => setView('geraete')} works={works} onOpenWork={(work) => setEditing({ kind: 'work', work })} newReminder={newReminder} />
+          onEquipment={() => setView('geraete')} works={works} onOpenWork={(work) => setEditing({ kind: 'work', work })} newReminder={newReminder} pins={saved} />
       </TabPanel>
       <TabPanel idPrefix="wartung" id="erledigt" value={view} keepMounted>
         <LoadGate state={state} retry={retry} what="die Arbeiten und Schäden">
-          <WartungErledigt tenancies={ownTenancies} works={works} damages={damages} units={ownUnits} equipment={all} costItems={costItems} onNewWork={addWork} onNewDamage={addDamage}
+          <WartungErledigt pins={saved} jump={historyJump} tenancies={ownTenancies} works={works} damages={damages} units={ownUnits} equipment={all} costItems={costItems} onNewWork={addWork} onNewDamage={addDamage}
             onEditWork={(work) => setEditing({ kind: 'work', work })} onWorkDocument={(work) => setEditing({ kind: 'document', subject: `w:${work.id}` })}
             onEditDamage={(damage) => setEditing({ kind: 'damage', damage })} onDamageWork={workForDamage} onDamageDone={(d) => void markDone(d)}
             onDamageDocument={(d) => setEditing({ kind: 'document', subject: `d:${d.id}` })}
@@ -401,9 +411,14 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
               )}
               {deviceRows.length > 0 && (
                 <TableTools view={devices} noun={{ one: 'Gerät', many: 'Geräte', of: 'Geräten', none: 'Kein Gerät' }} searchIn="Gerät, Hersteller, Wohnung"
-                  list={{ title: 'Ausstattung', leftOut: hidden > 0 && !withRemoved ? `${hidden} ausgebaute${hidden === 1 ? 's Gerät' : ' Geräte'}` : null }} />
+                  list={{ title: DEVICES_TITLE, leftOut: hidden > 0 && !withRemoved ? `${hidden} ausgebaute${hidden === 1 ? 's Gerät' : ' Geräte'}` : null }} />
               )}
-              {devicesGrouped && !devices.noMatch && <Card title="Ausstattung in Haus und Wohnungen">{deviceTable('Ausstattung in Haus und Wohnungen', devices.rows)}</Card>}
+              {devicesGrouped && !devices.noMatch && (
+                <Card title={DEVICES_TITLE}>
+                  <p className="muted">Zähler und Steckbrief je Wohnung stehen da, wenn nicht gruppiert ist.</p>
+                  {deviceTable(DEVICES_TITLE, devices.rows)}
+                </Card>
+              )}
               {!devicesGrouped && areas.map((area) => {
                 const rows = devices.rows.filter((r) => r.area.key === area.key)
                 // Eingegrenzt bleiben nur die Karten mit Treffern
@@ -454,11 +469,11 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
       </TabPanel>
       {editing?.kind === 'new' && (
         <EquipmentDrawer propertyId={propertyId} propertyKind={property?.kind ?? null} units={ownUnits} tenancies={ownTenancies} plants={plants ?? []}
-          unitId={editing.unitId} onClose={() => setEditing(null)} onSaved={done} />
+          unitId={editing.unitId} onClose={() => setEditing(null)} onSaved={(eq) => done(eq.id)} />
       )}
       {editing?.kind === 'edit' && (
         <EquipmentDrawer key={editing.eq.id} propertyId={propertyId} propertyKind={property?.kind ?? null} units={ownUnits} tenancies={ownTenancies} plants={plants ?? []}
-          eq={editing.eq} removeOn={editing.removeOn} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()}
+          eq={editing.eq} removeOn={editing.removeOn} onClose={() => setEditing(null)} onSaved={(eq) => done(eq.id)} onStale={() => void reload()}
           onDelete={() => remove(editing.eq)} />
       )}
       {editing?.kind === 'renew' && (
@@ -489,7 +504,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
           onClose={() => setEditing(null)} onSaved={() => setEditing(null)} />
       )}
       {editing?.kind === 'smoke' && (
-        <SmokeAlarmsDrawer propertyId={propertyId} state={property?.state} units={dwellings} today={today} onClose={() => setEditing(null)} onSaved={done} />
+        <SmokeAlarmsDrawer propertyId={propertyId} state={property?.state} units={dwellings} today={today} onClose={() => setEditing(null)} onSaved={(created) => done(...(Array.isArray(created) ? created.map((e) => e.id) : []))} />
       )}
     </>
   )

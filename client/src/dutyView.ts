@@ -49,6 +49,8 @@ export type DutyRow = {
   basis: string
   when: string
   note: string | null
+  // Dieselben Hinweise für Blatt und Datei, ohne die, die nur sagen, wo man in Mietfuchs etwas einträgt
+  sheetNotes: string[]
   level: DutyLevel
   // Einstellen nur bei Pflichten eines Geräts; die Eichfrist pflegt die Seite Zähler.
   settable: boolean
@@ -134,14 +136,17 @@ function whenOf(item: DutyListItem, group: DutyGroupKey, today: string): string 
 export function dutyRow(item: DutyListItem, today: string): DutyRow & { group: DutyGroupKey } {
   const group = groupOf(item, today)
   const where = [item.equipmentLabel, item.unitName].filter(Boolean).join(', ')
-  const notes = [
+  const who = [
     group === 'community' ? `Zuständig: ${RESPONSIBLE_LABELS.community}. Fordern Sie den Nachweis bei der Verwaltung an.` : null,
     group === 'tenant' ? `Zuständig: ${RESPONSIBLE_LABELS.tenant}.` : null,
+  ]
+  const how = [
     group === 'noDate' && item.applies === 'yes' && !item.lastDoneOn ? 'Tragen Sie die letzte Prüfung ein, dann rechnet Mietfuchs den nächsten Termin.' : null,
     group === 'missingDate' ? 'Wann wurde zuletzt geprüft? Tragen Sie es mit „Erledigt eintragen“ ein, dann rechnet Mietfuchs den nächsten Termin. Bis dahin nennt das Cockpit nur die Zahl der gesetzlichen Prüfungen ohne Datum.' : null,
     item.meterId ? 'Die Eichfrist pflegen Sie am Zähler auf der Seite Zähler.' : null,
-    item.note,
-  ].filter((s): s is string => !!s)
+  ]
+  const texts = (list: readonly (string | null | undefined)[]) => list.filter((s): s is string => !!s)
+  const notes = texts([...who, ...how, item.note])
   return {
     id: item.id,
     title: item.title,
@@ -149,6 +154,7 @@ export function dutyRow(item: DutyListItem, today: string): DutyRow & { group: D
     basis: dutyBasis(item),
     when: whenOf(item, group, today),
     note: notes.length ? notes.join(' ') : null,
+    sheetNotes: texts([...who, item.note]),
     level: levelOf(item, group, today),
     settable: item.equipmentId !== null,
     item,

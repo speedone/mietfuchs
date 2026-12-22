@@ -19,7 +19,7 @@ import { NoticeBox } from '../components/Notice'
 import PageHeader from '../components/PageHeader'
 import Table from '../components/Table'
 import TableTools, { groupedRows, SortHeader } from '../components/TableTools'
-import { bankDoneSpec, bankPartyText } from '../bankTable'
+import { asideText, bankDoneSpec, bankPartyText } from '../bankTable'
 import { useTableView } from '../useTableView'
 import { useConfirm, useToast } from '../components/feedback'
 import { useOpenForm } from '../property'
@@ -85,7 +85,8 @@ export default function Kontoauszug() {
   useTabRevisit(load)
   const loadDone = useCallback(async () => {
     try {
-      setDone(await api<BankTransactionView[]>('/api/bank/transactions?state=done'))
+      // Der Server nennt den ältesten zuerst (Reihenfolge der Tilgung); hier der jüngste, wie die Gruppen nach Monat
+      setDone((await api<BankTransactionView[]>('/api/bank/transactions?state=done')).reverse())
     } catch (e) {
       toast(errorText(e), 'error')
     }
@@ -220,7 +221,7 @@ export default function Kontoauszug() {
             <div id="bank-done">
               {done === null ? <p className="muted">Wird geladen …</p> : done.length === 0 ? <p>Noch keine erledigten Umsätze.</p> : (
                 <>
-                <TableTools view={doneView} noun={{ one: 'Umsatz', many: 'Umsätze', of: 'Umsätzen', none: 'Kein Umsatz' }} searchIn="Gegenseite, Zweck, Datum, Betrag" list={{ title: 'Erledigte Umsätze', wait: busy ? 'Drucken und CSV gibt es, sobald die Umsätze geladen sind.' : null }} />
+                <TableTools view={doneView} noun={{ one: 'Umsatz', many: 'Umsätze', of: 'Umsätzen', none: 'Kein Umsatz' }} searchIn="Gegenseite, Zweck, Datum, Betrag" list={{ title: 'Erledigte Umsätze', place: 'Alle Objekte', wait: busy ? 'Drucken und CSV gibt es, sobald die Umsätze geladen sind.' : null }} />
                 <div hidden={doneView.noMatch}>
                 <Table className="stacked" aria-label="Erledigte Umsätze">
                   <thead>
@@ -249,7 +250,7 @@ export default function Kontoauszug() {
                           ))}
                           {tx.setAside !== null && (
                             <div className="flex flex-wrap items-baseline gap-2">
-                              {tx.links.length > 0 && <span>{`Rest ${fmtEuro(tx.amountCents - tx.links.reduce((a, l) => a + l.cents, 0))} beiseitegelegt`}</span>}
+                              <span>{asideText(tx)}</span>
                               <button type="button" className="btn small secondary" onClick={() => void restore(tx)}>Zurückholen<span className="sr-only">{` ${fmtDate(tx.bookingDate)}`}</span></button>
                             </div>
                           )}

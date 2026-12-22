@@ -8,28 +8,35 @@ import { DAMAGE_STATUS_LABELS } from '../../../shared/damages.ts'
 import type { Damage, Equipment, Tenancy, Unit } from '../../../shared/types.ts'
 import { ActionMenu } from './ActionMenu'
 import { requestTableRows, requestTableSpec, type RequestTableRow } from '../maintenanceTable'
-import { useTableView } from '../useTableView'
+import { usePinned, useTableView } from '../useTableView'
 import Card from './Card'
 import Table from './Table'
 import TableTools, { groupedRows, SortHeader } from './TableTools'
 
-export default function OpenRequestsCard({ damages, units, equipment, tenancies, onEdit, onAction, jump = false, onJumped }: {
+const NO_PINS: readonly string[] = []
+
+export default function OpenRequestsCard({ damages, units, equipment, tenancies, onEdit, onAction, pins = NO_PINS, jump = false, onJumped }: {
   damages: readonly Damage[]
   units: readonly Pick<Unit, 'id' | 'name'>[]
   equipment: readonly Pick<Equipment, 'id' | 'label'>[]
   tenancies: readonly Pick<Tenancy, 'id' | 'tenantName'>[]
   onEdit: (damage: Damage) => void
   onAction: (damage: Damage, action: DamageAction) => void
+  // Eben Gespeichertes bleibt zu sehen
+  pins?: readonly string[]
   // Sprung aus dem Cockpit: zur Überschrift der Karte, sobald sie steht (wie der Sprung zu einer Gruppe der Prüfungen)
   jump?: boolean
   onJumped?: () => void
 }) {
   const open = useMemo(() => requestTableRows(damages, units, equipment, tenancies), [damages, units, equipment, tenancies])
   const view = useTableView({ id: 'meldungen', rows: open, spec: requestTableSpec })
+  usePinned(view, pins)
+  const { reveal } = view
   const ref = useRef<HTMLElement>(null)
   const shown = open.length > 0
   useEffect(() => {
     if (!jump || !shown) return
+    reveal()
     const heading = ref.current?.querySelector<HTMLElement>('h2, h3')
     if (heading) {
       heading.setAttribute('tabindex', '-1')
@@ -37,7 +44,7 @@ export default function OpenRequestsCard({ damages, units, equipment, tenancies,
       heading.focus()
     }
     onJumped?.()
-  }, [jump, shown, onJumped])
+  }, [jump, shown, onJumped, reveal])
   if (open.length === 0) return null
   // Vor jedem Fenster festgehalten (`pin`): Danach passt die Zeile vielleicht nicht mehr zum Filter, und der Fokus kommt hierher zurück.
   const renderRow = ({ damage: d, where, tenant }: RequestTableRow) => (

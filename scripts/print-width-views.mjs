@@ -950,6 +950,37 @@ export const PRINT_VIEWS = [
     },
   },
   {
+    name: 'liste-mietkonto',
+    label: 'Übersicht „Mietkonto je Mieter“, A4 quer (Mietkonto)',
+    // #1140: die Liste mit den meisten Spalten: Übertrag, Rückstand, Nachzahlung und Forderung nebeneinander, dazu das lange
+    // Wort in Mieter und Wohnung. Eigenes Objekt.
+    landscape: true,
+    async setup(api, ids) {
+      const house = await createHouse(api, {
+        name: 'Kontoweg 3', address: 'Kontoweg 3, 12345 Musterstadt', flats: [
+          { name: `Wohnung ${LONG_WORD}`, areaM2: 70, floor: 'EG', tenant: `Familie ${LONG_WORD}`, start: '2024-01-01', prepay: 20000, rent: 1170000 },
+          { name: 'OG', areaM2: 60, floor: 'OG', tenant: 'Familie Becker-Schmidt', start: '2024-01-01', prepay: 15000, rent: 1070000 },
+        ],
+      })
+      const tenancies = await api.get(`/api/tenancies${house.q}`)
+      for (const [i, t] of tenancies.entries()) {
+        await api.post(`/api/payments${house.q}`, { tenancyId: t.id, date: '2024-01-03', amountCents: 1190000, kind: 'rent', note: null })
+        await api.post(`/api/payments${house.q}`, { tenancyId: t.id, date: '2025-02-03', amountCents: i === 0 ? 11190000 : 99900000, kind: 'rent', note: null })
+        await api.post(`/api/payments${house.q}`, { tenancyId: t.id, date: '2025-03-03', amountCents: 123400, kind: 'settlement', note: null })
+        await api.post(`/api/tenant-claims${house.q}`, { tenancyId: t.id, kind: 'other', date: '2025-05-01', amountCents: 1234500, reason: `Schlüssel ${LONG_WORD}`, note: null, damageId: null })
+      }
+      ids.mietkonto = house.id
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.mietkonto, 'Kontoweg 3')
+      await navigate(page, 'Mietkonto')
+      // Die erste Liste der Seite; darunter folgen Forderungen und Zahlungen
+      await page.getByRole('button', { name: 'Liste drucken' }).first().click()
+      await untilPrinted(page, 'Mietkonto je Mieter')
+      await attached(page.locator('.list-print'), 'Blatt „Mietkonto je Mieter“ im Dokument')
+    },
+  },
+  {
     name: 'ergebnis-je-mieter',
     label: 'Ergebnis je Mieter, dieses Objekt (Seite Berichte)',
     // Ein eigenes Objekt mit sehr langem Namen, langen Namen von Mieter und Wohnung (ein Wort ohne Trennstelle), einer

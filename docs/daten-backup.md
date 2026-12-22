@@ -349,7 +349,7 @@ nicht Teil der Zusage.
 Die Datei enthält genau die Zeilen, die du gerade siehst, in derselben Reihenfolge, dazu Spalten, die am Bildschirm
 unter einer anderen stehen (etwa Zimmer, Rechnungssteller, Einzug und Auszug). Hast du gruppiert, steht die Gruppe als erste
 Spalte in jeder Zeile, sofern keine Spalte wörtlich dasselbe sagt; Summenzeilen gibt es nicht. Zugeklappte frühere
-Mietverhältnisse fehlen, die Meldung nach dem Export nennt sie. Die Form ist die der übrigen CSV-Dateien (Semikolon,
+Mietverhältnisse und zugeklappte Prüfungen fehlen, die Meldung nach dem Export nennt sie. Die Form ist die der übrigen CSV-Dateien (Semikolon,
 UTF-8 mit BOM, Beträge in Euro mit Komma, Datum als TT.MM.JJJJ).
 
 **Diese Dateien sind zum Weiterarbeiten in einer Tabellenkalkulation gedacht, nicht als feste Schnittstelle**: Ihre Spalten folgen

@@ -54,15 +54,19 @@ export function groupedRows<R>(view: Pick<TableView<R>, 'groups' | 'rows'>, span
 }
 
 // Dasselbe für Karten (Mietkonto je Mieter, Eingang): eine Überschrift über den Karten jeder Gruppe, alles unter denselben
-// Schlüsseln in einem Elternteil. `item`: in einer Aufzählung steht auch die Überschrift in einem `li`.
-export function groupedCards<R>(view: Pick<TableView<R>, 'groups' | 'rows'>, card: (r: R) => ReactNode, { rows = view.rows, item = false }: { rows?: readonly R[]; item?: boolean } = {}): ReactNode[] {
+// Schlüsseln in einem Elternteil. `item`: in einer Aufzählung steht auch die Überschrift in einem `li`. `page`: die Karten, die
+// schon zu sehen sind („Weitere anzeigen“); Zahl und Summe im Kopf gelten trotzdem der ganzen Gruppe.
+export function groupedCards<R>(view: Pick<TableView<R>, 'groups' | 'rows'>, card: (r: R) => ReactNode, { rows = view.rows, item = false, page }: { rows?: readonly R[]; item?: boolean; page?: readonly R[] } = {}): ReactNode[] {
   const groups = view.groups(rows)
-  if (groups === null) return rows.map(card)
+  if (groups === null) return (page ?? rows).map(card)
+  const paged = page && new Set(page)
   return groups.flatMap((g) => {
+    const own = paged ? g.rows.filter((r) => paged.has(r)) : g.rows
+    if (paged && own.length === 0) return []
     const key = `gruppe:${g.key}`
     const text = <>{g.label} <span className="muted font-normal">{`(${g.count})${g.sums !== null ? ` · ${g.sums}` : ''}`}</span></>
     const head = g.count === 0 ? null : item ? <li key={key} className="card-group"><h3>{text}</h3></li> : <h2 key={key} className="card-group">{text}</h2>
-    return [head, ...g.rows.map(card)]
+    return [head, ...own.map(card)]
   })
 }
 
@@ -76,6 +80,8 @@ export type ListInfo<R> = {
   context?: { label: string; value: string }[]
   tag?: string
   sections?: ListSection<R>[]
+  // Fasst auf dem Blatt gleiche Zeilen zusammen, wie die Seite es zeigt („6 Wohnungen“); gezählt wird weiter jede Zeile
+  merge?: (rows: readonly R[]) => readonly R[]
   leftOut?: string | null
   wait?: string | null
 }
@@ -87,7 +93,7 @@ function ListActions<R>({ view, list, noun, narrowed, reasonId }: { view: TableV
   const place = list.place ?? property
   const shown = { spec: view.spec, state: view.state, result: view.result }
   const print = () => {
-    const plan = listPlan(shown, list.sections)
+    const plan = listPlan(shown, list.sections, list.merge)
     return listPrint(list.title, plan, [
       ...(place !== '' ? [{ label: 'Objekt', value: place }] : []),
       ...(list.context ?? []),
@@ -108,6 +114,12 @@ function ListActions<R>({ view, list, noun, narrowed, reasonId }: { view: TableV
       <button type="button" className="btn ghost" aria-label="Als CSV exportieren" disabled={waiting} aria-describedby={waiting ? reasonId : undefined} onClick={csv}>Als CSV</button>
     </span>
   )
+}
+
+// Im Feld stehen nur die ersten beiden, mehr schneidet es ab; alles nennt die Beschreibung für Vorleser und der Tooltip.
+const shortHint = (searchIn: string | undefined): string | undefined => {
+  const words = (searchIn ?? '').split(', ')
+  return words.length > 2 ? `${words.slice(0, 2).join(', ')} …` : searchIn
 }
 
 // Nach „von“: „von 1 Beleg“, „von 12 Belegen“
@@ -163,6 +175,8 @@ export default function TableTools<R>({ view, noun, searchIn, search = true, sor
   // Ohne Filter gibt es am Handy trotzdem etwas aufzuklappen: „Sortieren nach“.
   const onlySort = !hasFilters && sorts && !sortAlways
   const actions = list && result.visible > 0 && <ListActions view={view} list={list} noun={noun} narrowed={result.narrowed ? printNote : ''} reasonId={reasonId} />
+  // Ohne Zeilen gibt es nichts zu suchen; ein gemerkter Filter stünde sonst allein da
+  if (view.source.length === 0 && scope === undefined) return null
   return (
     <>
       {!view.tools && (sortFew || actions) && <div className="table-bar no-print">{sortFew && sortField}{actions}</div>}
@@ -172,7 +186,7 @@ export default function TableTools<R>({ view, noun, searchIn, search = true, sor
             {scope}
             {search && (
               <Field label="Suchen" width="m" className="table-search">
-                <input type="search" value={state.query} placeholder={searchIn} aria-describedby={searchId} onChange={(e) => view.setQuery(e.target.value)} />
+                <input type="search" value={state.query} placeholder={shortHint(searchIn)} aria-describedby={searchId} title={`Sucht in: ${searchIn ?? ''}`} onChange={(e) => view.setQuery(e.target.value)} />
               </Field>
             )}
             {search && <span id={searchId} className="sr-only">{`Sucht in: ${searchIn ?? ''}`}</span>}

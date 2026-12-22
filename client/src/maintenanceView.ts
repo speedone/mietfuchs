@@ -36,7 +36,7 @@ const FOLDED: Readonly<Partial<Record<DutyGroupKey, string>>> = {
   info: 'Zur Information',
   off: 'Ausgeschaltet oder trifft nicht zu',
 }
-export type FoldedDutyGroup = { group: DutyGroup; label: string }
+export type FoldedDutyGroup = { group: DutyGroup; word: string; label: string }
 // Die Zahl in der Beschriftung zählt Zeilen, wie sie aufgeklappt dastehen (gleiche Prüfungen mehrerer Wohnungen als eine).
 export function splitDutyGroups(groups: readonly DutyGroup[]): { top: DutyGroup[]; folded: FoldedDutyGroup[] } {
   const top: DutyGroup[] = []
@@ -44,7 +44,7 @@ export function splitDutyGroups(groups: readonly DutyGroup[]): { top: DutyGroup[
   for (const group of groups) {
     const word = FOLDED[group.key]
     if (word === undefined) top.push(group)
-    else folded.push({ group, label: `${word} (${group.bundles.length})` })
+    else folded.push({ group, word, label: `${word} (${group.bundles.length})` })
   }
   return { top, folded }
 }

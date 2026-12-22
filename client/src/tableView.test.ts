@@ -1,7 +1,7 @@
 // Sortierung, Suche, Filter und gemerkte Ansicht der Tabellen (#1051), als reine Regel ohne Seitenaufbau.
 import { describe, expect, test } from 'vitest'
 import {
-  applyPrepared, applyTable, centsSearchText, compareLabel, prepareTable, foldSearch, nextSort, parseStoredTable, serializeTable, showsTools, sortOptions, visibleFilters,
+  groupTable, applyPrepared, applyTable, centsSearchText, compareLabel, prepareTable, foldSearch, nextSort, parseStoredTable, serializeTable, showsTools, sortOptions, visibleFilters,
   EMPTY_TABLE_STATE, TOOLS_FROM, type TableSpec, type TableState,
 } from './tableView'
 
@@ -220,4 +220,25 @@ test('visible zählt Treffer und festgehaltene Zeilen, nicht die Wohnung nur als
   const pinned = applyPrepared(prepareTable(rows, spec), state, new Set(['z2', 'z1']))
   expect(pinned.visible).toBe(2)
   expect(pinned.shown.size).toBe(3)
+})
+
+test('Eine bloße Zahl trifft Beträge, Nummern und Namen, aber kein Datum; ein Datum trifft nur, was danach aussieht', () => {
+  const rows = ['12.04.2026 Becker 30,00', '03.12.2026 Wohnung 12 45,00', '2026-12-03 Schulz 12,50', '01.01.2025 Alt 1.204,00', 'Dezember 12/2026 Neu']
+  const find = (query: string) => [...applyTable(rows, { key: (r: string) => r, text: (r) => r, columns: [] }, { ...EMPTY_TABLE_STATE, query }).shown].map((r) => rows.indexOf(r))
+  expect(find('12')).toEqual([1, 2])
+  expect(find('04')).toEqual([3])
+  expect(find('12.04')).toEqual([0])
+  expect(find('03.12.2026')).toEqual([1])
+  expect(find('2026-12')).toEqual([2])
+  expect(find('2025')).toEqual([3])
+  expect(find('12/2026')).toEqual([4])
+  expect(find('becker 30')).toEqual([0])
+})
+
+test('Ohne Zeilen grenzt ein gemerkter Filter nichts ein und gruppiert nichts', () => {
+  const spec = { key: (r: string) => r, text: (r: string) => r, columns: [], filters: [{ id: 'f', label: 'F', group: 'G', test: () => false }], groupings: [{ id: 'g', label: 'G', of: () => null }] }
+  const state = { ...EMPTY_TABLE_STATE, filters: ['f'], group: 'g' }
+  const result = applyTable([], spec, state)
+  expect(result.narrowed).toBe(false)
+  expect(groupTable(spec, state, result)).toBeNull()
 })

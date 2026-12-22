@@ -2,7 +2,7 @@
 // Arbeiten (Prüfung, Wartung, Reparatur, Erneuerung) und Schäden in einer Liste nach Datum. Zeilen und Kosten wie vorher in den Reitern „Arbeiten“ und „Schäden“ (`workRows`,
 // `damageRows`), die Reihenfolge aus `historyRows` (maintenanceView.ts). Laden und Seitenfenster hält Wartung.tsx.
 // Suche, Filter (Art, Stand), Gruppen, Druck und CSV stehen in der Werkzeugzeile (#1139, maintenanceTable.ts).
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { fmtEuro } from '../api'
 import { ActionMenu } from '../components/ActionMenu'
 import Card from '../components/Card'
@@ -10,16 +10,17 @@ import EmptyState from '../components/EmptyState'
 import Table from '../components/Table'
 import TableTools, { groupedRows, SortHeader } from '../components/TableTools'
 import { historyKey, historyTableSpec } from '../maintenanceTable'
-import { useTableView } from '../useTableView'
+import { usePinned, useTableView } from '../useTableView'
 import type { CostItem, Damage, Equipment, Tenancy, Unit, WorkEntry } from '../../../shared/types.ts'
 import { damageMenu, damageRows, type DamageAction } from '../damageForm'
 import { historyRows, type HistoryRow } from '../maintenanceView'
 import { isRequest } from '../../../shared/damages.ts'
 import { workRows } from '../workForm'
 
+const NO_PINS: readonly string[] = []
 const NO_TENANCIES: readonly Pick<Tenancy, 'id' | 'tenantName'>[] = []
 
-export default function WartungErledigt({ works, damages, units, equipment, costItems, tenancies = NO_TENANCIES, onNewWork, onNewDamage, onEditWork, onWorkDocument, onEditDamage, onDamageWork, onDamageDone, onDamageDocument, onCosts }: {
+export default function WartungErledigt({ works, damages, units, equipment, costItems, tenancies = NO_TENANCIES, pins = NO_PINS, jump = null, onNewWork, onNewDamage, onEditWork, onWorkDocument, onEditDamage, onDamageWork, onDamageDone, onDamageDocument, onCosts }: {
   works: readonly WorkEntry[]
   damages: readonly Damage[]
   units: readonly Pick<Unit, 'id' | 'name'>[]
@@ -27,6 +28,9 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
   costItems: readonly Pick<CostItem, 'id' | 'amountCents' | 'vendor'>[]
   // Mieter für Suche, Druck und Datei (#1125)
   tenancies?: readonly Pick<Tenancy, 'id' | 'tenantName'>[]
+  // Eben Gespeichertes und das Ziel eines Sprungs bleiben zu sehen
+  pins?: readonly string[]
+  jump?: { key: string } | null
   onNewWork: () => void
   onNewDamage: () => void
   onEditWork: (work: WorkEntry) => void
@@ -42,6 +46,9 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
   const rows = useMemo(() => historyRows(workRows(works, units, equipment, costItems), damageRows(damages, units, equipment, works, costItems)), [works, damages, units, equipment, costItems])
   const spec = useMemo(() => historyTableSpec({ works, costs: costItems, tenancies }), [works, costItems, tenancies])
   const view = useTableView({ id: 'erledigt', rows, spec })
+  usePinned(view, pins)
+  const { show } = view
+  useEffect(() => { if (jump) show(jump.key) }, [jump, show])
   if (works.length === 0 && damages.length === 0) {
     return (
       <EmptyState>
@@ -103,7 +110,7 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
   return (
     <Card title="Erledigt & Schäden" aside={onCosts && <button type="button" className="btn small secondary" onClick={onCosts}>Kosten je Wohnung</button>}>
       <TableTools view={view} noun={{ one: 'Eintrag', many: 'Einträge', of: 'Einträgen', none: 'Kein Eintrag' }} searchIn="Arbeit, Schaden, Mieter, Betrag"
-        list={{ title: 'Arbeiten, Meldungen und Schäden' }} />
+        list={{ title: 'Erledigt & Schäden' }} />
       <div hidden={view.noMatch}>
         <Table aria-label="Erledigt & Schäden" className="stacked">
           <thead>

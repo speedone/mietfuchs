@@ -291,12 +291,17 @@ export default function DepositOverview({ scope, onScopeChange, onNavigate, sett
             title: 'Kautionen', wait, leftOut: leftOut || null, ...(shown === 'all' ? { place: 'Alle Objekte' } : {}),
             sections: parts.map((p) => ({ title: shown === 'all' ? p.name : null, rows: view.rows.filter((r) => r.partId === p.id) })),
           }} />
-        {parts.filter((p) => !view.result.narrowed || p.error !== null || hits.has(p.id)).map((p) => (
-          <section key={p.id} aria-label={p.name} className="card mb-4">
-            {shown === 'all' && <h2>{p.name}</h2>}
-            <DepositTable part={p} view={view} onOpen={open} onTenancies={toTenancies} />
-          </section>
-        ))}
+        {/* Wer keine eingetragene Kaution hat, steht in keiner Zeile, also auch in keinem Filter: Der Hinweis bleibt stehen. */}
+        {parts.map((p) => {
+          const whole = !view.result.narrowed || p.error !== null || hits.has(p.id)
+          if (!whole && p.withoutDeposit.length === 0) return null
+          return (
+            <section key={p.id} aria-label={p.name} className="card mb-4">
+              {shown === 'all' && <h2>{p.name}</h2>}
+              {whole ? <DepositTable part={p} view={view} onOpen={open} onTenancies={toTenancies} /> : <MissingDeposits part={p} onOpen={open} />}
+            </section>
+          )
+        })}
       </LoadGate>
       {editPart && editTenancy && (
         <DepositDrawer key={editTenancy.id} tenancy={editTenancy} entries={editPart.entries.filter((e) => e.tenancyId === editTenancy.id)}

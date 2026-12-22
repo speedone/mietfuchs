@@ -18,7 +18,8 @@ const tenantOf = (d: Pick<Damage, 'tenancyId'>, tenancies: Names): string | null
 
 // ---------- Erledigt & Schäden ----------
 
-export const historyKey = (h: HistoryRow): string => (h.kind === 'work' ? `w:${h.row.work.id}` : `d:${h.row.damage.id}`)
+export const historyKeyOf = (kind: HistoryRow['kind'], id: string): string => `${kind === 'work' ? 'w' : 'd'}:${id}`
+export const historyKey = (h: HistoryRow): string => historyKeyOf(h.kind, h.kind === 'work' ? h.row.work.id : h.row.damage.id)
 // Die Kosten stehen an der Arbeit und noch einmal an dem Schaden, zu dem sie gehört.
 export const COST_AT_WORK_NOTE = 'Kosten stehen auch bei der Arbeit'
 
@@ -166,15 +167,14 @@ export const dutyTableSpec: TableSpec<DutyTableRow> = {
   text: (r) => [r.title, r.where, r.when, r.basis, r.note].filter(Boolean).join(' '),
   columns: [
     { id: 'group', label: 'Dringlichkeit', value: (r) => GROUP_KEYS.indexOf(r.group), show: (r) => DUTY_GROUP_TITLES[r.group], in: ['print', 'csv'] },
-    { id: 'title', label: 'Prüfung', value: (r) => r.title, show: (r) => lines(r.title, r.note), in: ['sort', 'print'] },
-    { id: 'name', label: 'Prüfung', value: (r) => r.title, in: ['csv'] },
+    { id: 'title', label: 'Prüfung', value: (r) => r.title },
     { id: 'where', label: 'Wo', value: (r) => r.where, then: (r) => r.title },
     { id: 'when', label: 'Termin', value: (r) => r.item.nextDue, show: (r) => r.when },
     // Unter „Datum der letzten Prüfung fehlt“ ist der Tag nur aus dem Einbau gerechnet; die Seite nennt ihn nicht
     { id: 'due', label: 'fällig am', value: (r) => (r.group === 'missingDate' || r.group === 'off' ? null : r.item.nextDue), format: 'date', in: ['csv'] },
     { id: 'basis', label: 'Grundlage', value: (r) => r.basis },
     { id: 'level', label: 'Stand', value: (r) => DUTY_LEVEL_TEXT[r.level] || null, in: ['print', 'csv'] },
-    { id: 'note', label: 'Hinweis', value: (r) => r.note, in: ['csv'] },
+    { id: 'note', label: 'Hinweis', value: (r) => r.sheetNotes.join(' ') || null, parts: (r) => r.sheetNotes, in: ['print', 'csv'] },
   ],
   groupings: [
     { id: 'where', label: 'Wohnung', of: (r) => (r.item.unitName === null ? { key: 'haus', label: dutyUnit(r), order: '\uffff' } : { key: r.item.unitId ?? r.item.unitName, label: r.item.unitName }) },
@@ -185,6 +185,12 @@ export const dutyTableSpec: TableSpec<DutyTableRow> = {
     ...GROUP_KEYS.map((k) => ({ id: `group-${k}`, label: DUTY_GROUP_TITLES[k], group: 'Dringlichkeit', test: (r: DutyTableRow) => r.group === k })),
     ...RANKS.map((x) => ({ id: `rank-${x.id}`, label: x.label, group: 'Grundlage', test: (r: DutyTableRow) => x.ranks.includes(r.item.rank) })),
   ],
+}
+
+// Auf dem Blatt wie in der Karte: gleiche Prüfungen mit gleichem Termin in einer Zeile („6 Wohnungen“)
+export const mergeDuties = (rows: readonly DutyTableRow[]): DutyTableRow[] => {
+  const first = rows[0]
+  return first === undefined ? [] : dutyBundles(rows, first.group).map((b) => ({ ...(b.rows[0] as DutyTableRow), where: b.where, when: b.when }))
 }
 
 // Die Karten der Liste: nur, was zu sehen ist, in der gewählten Reihenfolge; `grouped` (Gruppieren nach) ersetzt die Karten

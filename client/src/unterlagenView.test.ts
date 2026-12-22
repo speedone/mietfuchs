@@ -4,11 +4,12 @@
 import { beforeEach, expect, test } from 'vitest'
 import { applyTable, EMPTY_TABLE_STATE } from './tableView'
 import { listCsv } from './listExport'
+import { foldSearch, matchesWords } from '../../shared/search.ts'
 import { buildArchiveTree, type ArchiveInput } from '../../shared/archiveTree.ts'
 import type { DocumentFolder, Property, StoredDocument, Tenancy, Unit, UploadInfo } from '../../shared/types.ts'
 import {
   inboxWaiting, inboxWaitingText,
-  allHits, canHoldFolders, createdFolderId, refOrigin, documentPlaceBody, folderCreateBody, folderIdOf, moveTargets, placeBody, nodePath, readUnterlagenState, searchArchive, searchTenancies, archiveTableSpec, folderListSpec, treeKey, treeRows, viewEntries,
+  allHits, canHoldFolders, createdFolderId, refOrigin, documentPlaceBody, folderCreateBody, folderIdOf, moveTargets, placeBody, nodePath, readUnterlagenState, searchArchive, searchTenancies, archiveTableSpec, folderListSpec, folderSheet, treeKey, treeRows, viewEntries,
   writeUnterlagenState, yearsOf, zipHref, EMPTY_UNTERLAGEN_STATE,
 } from './unterlagenView'
 
@@ -263,4 +264,17 @@ test('Druck und CSV der Unterlagen: Belegnummer, Tag, Betrag, Platz und was die 
   const folder = csv(folderListSpec(() => 'Aufbewahren mindestens bis 31.12.2035'))
   expect(folder[0]).not.toContain('Platz')
   expect(folder[1]).toContain('Aufbewahren mindestens bis 31.12.2035')
+})
+
+test('Blatt eines Ordners: das Objekt nur, wo es eins gibt, und kein Name doppelt (#1140)', () => {
+  const at = (...path: [string, string][]) => folderSheet(path.map(([kind, label]) => ({ kind, label }) as { kind: 'property'; label: string }))
+  expect(at(['folder', 'Mietverträge'])).toEqual({ title: 'Unterlagen: Mietverträge', place: '', context: [] })
+  expect(at(['property', 'Lindenweg 12'])).toEqual({ title: 'Unterlagen', place: 'Lindenweg 12', context: [] })
+  expect(at(['property', 'Lindenweg 12'], ['unit', 'EG'], ['tenancy', 'Becker'])).toEqual({ title: 'Unterlagen: Becker', place: 'Lindenweg 12', context: [{ label: 'Ordner', value: 'EG › Becker' }] })
+  expect(at(['archivedProperties', 'Archivierte Objekte'], ['property', 'Alt'], ['common', 'Haus allgemein'])).toMatchObject({ title: 'Unterlagen: Haus allgemein', place: 'Alt' })
+})
+
+test('Suche der Listen: Eine bloße Zahl trifft kein Datum (#1139)', () => {
+  const text = foldSearch('Rechnung 03.12.2025 45,00')
+  expect([['12'], ['45'], ['2025'], ['03.12']].map((w) => matchesWords(text, w))).toEqual([false, true, true, true])
 })

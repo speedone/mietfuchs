@@ -90,3 +90,84 @@ test('Prüfungen: ein Treffer unter „Später“ steht offen da, ohne Suche ble
   expect(panel.getAllByRole('table').map((t) => t.getAttribute('aria-label'))).toEqual(['Offene Meldungen', 'Prüfungen: Später'])
   expect(shownRows(panel.getByRole('table', { name: 'Prüfungen: Später' }))).toHaveLength(1)
 })
+
+test('Geräte: ein gemerkter Filter oder eine Gruppe leert den Reiter nicht, wenn das Objekt noch keine Geräte hat', async () => {
+  const inner = globalThis.fetch
+  for (const stored of [{ filters: ['kind-smokeAlarm'] }, { filters: [], group: 'kind' }]) {
+    localStorage.setItem('mietfuchs.tabelle.geraete', JSON.stringify({ v: 1, sort: null, ...stored }))
+    vi.stubGlobal('fetch', async (url: string) => (url.startsWith('/api/equipment') ? new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } })
+      : url.startsWith('/api/meters') ? new Response(JSON.stringify([{ id: 'm', unitId: 'u1', name: 'Kaltwasser', type: 'kaltwasser', meterNumber: '4711' }]), { status: 200, headers: { 'content-type': 'application/json' } }) : inner(url)))
+    const panel = await openTab('Geräte')
+    expect(await panel.findByRole('heading', { name: /^Wohnung 1/ })).toBeTruthy()
+    expect(panel.getAllByText(/Noch nichts eingetragen/).length).toBe(7)
+    expect(panel.queryByRole('table')).toBeNull()
+    cleanup()
+  }
+})
+
+test('Sprung zu einem Schaden, den ein gemerkter Filter ausblendet: Der Filter ist zurück, die Zeile zu sehen', async () => {
+  localStorage.setItem('mietfuchs.tabelle.erledigt', JSON.stringify({ v: 1, sort: null, filters: ['work'] }))
+  render(<UIProvider><Wartung units={units} tenancies={[]} focus={{ kind: 'damage', id: 's2' }} onFocusDone={() => {}} /></UIProvider>)
+  await screen.findByRole('dialog')
+  await waitFor(() => expect(document.querySelector<HTMLElement>('[data-damage="s2"]')?.hidden).toBe(false))
+})
+
+test('neu angelegt bleibt zu sehen, auch wenn der Filter nicht passt: Meldung, Arbeit und eigener Termin', async () => {
+  localStorage.setItem('mietfuchs.tabelle.termine', JSON.stringify({ v: 1, sort: null, filters: ['done'] }))
+  localStorage.setItem('mietfuchs.tabelle.erledigt', JSON.stringify({ v: 1, sort: null, filters: ['work'] }))
+  const inner = globalThis.fetch
+  const reminders: unknown[] = [{ id: 'alt', propertyId: 'p1', unitId: null, equipmentId: null, title: 'Alt', dueOn: '2026-01-01', repeatMonths: null, doneOn: '2026-01-02', note: null }]
+  const reply = (v: unknown) => new Response(JSON.stringify(v), { status: 200, headers: { 'content-type': 'application/json' } })
+  const more: Damage[] = []
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.startsWith('/api/custom-reminders')) {
+      if (init?.method === 'POST') { const r = { ...reminders[0] as object, ...JSON.parse(String(init.body)) as object, id: 'neu', doneOn: null }; reminders.push(r); return reply(r) }
+      return reply(reminders)
+    }
+    if (url.startsWith('/api/damages') && init?.method === 'POST') { const d = { ...damages[1] as Damage, ...JSON.parse(String(init.body)) as Partial<Damage>, id: 'sneu' }; more.push(d); return reply(d) }
+    if (url.startsWith('/api/damages')) return reply([...damages, ...more])
+    return inner(url)
+  })
+  const panel = await openTab('Anstehend')
+  await panel.findByRole('table', { name: 'Eigene Termine' })
+  fireEvent.click(screen.getByRole('button', { name: '+ Termin anlegen' }))
+  let dialog = await screen.findByRole('dialog')
+  fireEvent.change(within(dialog).getByLabelText(/^Titel/), { target: { value: 'Dachrinne reinigen' } })
+  fireEvent.change(within(dialog).getByLabelText(/^Am/), { target: { value: '2026-06-01' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(document.querySelector<HTMLElement>('[data-reminder="neu"]')?.hidden).toBe(false))
+  fireEvent.click(screen.getByRole('tab', { name: 'Erledigt & Schäden' }))
+  fireEvent.click(await screen.findByRole('button', { name: '+ Schaden anlegen' }))
+  dialog = await screen.findByRole('dialog')
+  fireEvent.change(within(dialog).getByLabelText(/^Titel/), { target: { value: 'Neuer Fleck' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(document.querySelector<HTMLElement>('[data-damage="sneu"]')?.hidden).toBe(false))
+})
+
+test('Prüfungen drucken: nur, was offen dasteht; zugeklapptes nennt das Blatt mit Zahl, aufgeklapptes druckt es mit', async () => {
+  const panel = await openTab('Anstehend')
+  await panel.findByRole('table', { name: /^Prüfungen: Jetzt/ })
+  const printed = vi.fn()
+  vi.stubGlobal('print', printed)
+  const print = async () => {
+    fireEvent.click(within(panel.getByRole('search', { name: 'Prüfungen durchsuchen und filtern' })).getByRole('button', { name: 'Liste drucken' }))
+    const sheet = await waitFor(() => document.querySelector<HTMLElement>('.list-print') ?? expect.fail('Blatt fehlt'))
+    const text = sheet.textContent ?? ''
+    await waitFor(() => expect(printed).toHaveBeenCalled())
+    printed.mockClear()
+    window.dispatchEvent(new Event('afterprint'))
+    fireEvent.pointerDown(document.body)
+    await waitFor(() => expect(document.querySelector('.list-print')).toBeNull())
+    return text
+  }
+  const first = await print()
+  expect(first).toContain('Pflicht 1')
+  expect(first).not.toContain('Pflicht 7')
+  expect(first).toContain('Nicht auf dieser ListeSpäter: 9 Prüfungen')
+  const fold = document.querySelector<HTMLDetailsElement>('[data-duty-fold="later"]') ?? expect.fail('Gruppe fehlt')
+  fold.open = true
+  fireEvent(fold, new Event('toggle'))
+  const second = await print()
+  expect(second).toContain('Pflicht 7')
+  expect(second).not.toContain('Nicht auf dieser Liste')
+})

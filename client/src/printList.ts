@@ -4,7 +4,7 @@
 export type PrintColumn = { label: string; num?: true }
 export type PrintRows = readonly (readonly string[])[]
 // Ein Teil mit eigener Überschrift, darin Gruppen mit Kopfzeile (`head`, null: ohne)
-export type PrintSection = { title: string | null; groups: readonly { head: string | null; rows: PrintRows }[] }
+export type PrintSection = { title: string | null; groups: readonly { head: string | null; rows: PrintRows }[]; notes?: readonly string[] }
 export type PrintList = {
   title: string
   facts: readonly { label: string; value: string }[]
@@ -14,6 +14,8 @@ export type PrintList = {
   sections?: readonly PrintSection[]
   // Unter der Tabelle: „Gesamt: …“
   total?: string | null
+  // Erläuterungen unter der letzten Tabelle; an einem Teil (`PrintSection.notes`) unter diesem
+  notes?: readonly string[]
 }
 
 export const printSections = (list: PrintList): readonly PrintSection[] => list.sections ?? [{ title: null, groups: [{ head: null, rows: list.rows }] }]

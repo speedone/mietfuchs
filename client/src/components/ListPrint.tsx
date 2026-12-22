@@ -49,9 +49,11 @@ function Printer({ list, onDone }: { list: PrintList; onDone: () => void }) {
               ])}
             </tbody>
           </Table>
+          {part.notes?.map((n) => <p key={n} className="list-note">{softBreak(n)}</p>)}
         </section>
       ))}
       {list.total && <p className="list-total">{`Gesamt: ${list.total}`}</p>}
+      {list.notes?.map((n) => <p key={n} className="list-note">{softBreak(n)}</p>)}
     </div>,
     document.body,
   )

@@ -7,13 +7,18 @@ import { dateSearchText } from '../../shared/search.ts'
 import type { BankTransactionView } from './types'
 
 export const bankPartyText = (tx: Pick<BankTransactionView, 'counterpartyName' | 'counterpartyIban'>): string => tx.counterpartyName ?? tx.counterpartyIban ?? ''
-// „Erledigt durch“ in Worten: die Zuordnungen und was beiseitegelegt ist (#644)
-function doneBy(tx: BankTransactionView): string {
+// Was beiseitegelegt ist und warum (#644), auf der Seite und auf dem Blatt derselbe Satz
+export function asideText(tx: BankTransactionView): string | null {
+  if (tx.setAside === null) return null
   const reason = SET_ASIDE_OPTIONS.find((o) => o.value === tx.setAside)?.label
   const linked = tx.links.reduce((a, l) => a + l.cents, 0)
+  return `${tx.links.length > 0 ? `Rest ${fmtEuro(tx.amountCents - linked)} ` : ''}beiseitegelegt${reason ? ` (${reason})` : ''}`
+}
+// „Erledigt durch“ in Worten: die Zuordnungen und was beiseitegelegt ist
+function doneBy(tx: BankTransactionView): string {
   return [
     ...tx.links.map((l) => `${l.depositEntryId ? 'Kautionsbuchung' : 'Zahlung'} über ${fmtEuro(l.cents)}`),
-    tx.setAside !== null ? `${tx.links.length > 0 ? `Rest ${fmtEuro(tx.amountCents - linked)} ` : ''}beiseitegelegt${reason ? ` (${reason})` : ''}` : null,
+    asideText(tx),
   ].filter(Boolean).join('; ')
 }
 const total = (rows: readonly BankTransactionView[], sign: 1 | -1): number | null => {

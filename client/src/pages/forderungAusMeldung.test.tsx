@@ -187,7 +187,7 @@ test('Liste drucken: das Blatt mit allen Einträgen, ohne Knöpfe', async () => 
   const sheet = await waitFor(() => document.querySelector<HTMLElement>('.list-print') ?? expect.fail('Blatt fehlt'))
   expect(document.body.classList.contains('print-list')).toBe(true)
   expect(sheet.textContent).toContain('Haus')
-  expect(sheet.textContent).toContain('Arbeiten, Meldungen und Schäden')
+  expect(sheet.textContent).toContain('Erledigt & Schäden')
   expect(sheet.querySelectorAll('tbody tr')).toHaveLength(4)
   expect(sheet.textContent).toContain('Zylinder getauscht')
   expect(sheet.querySelector('button')).toBeNull()

@@ -7,7 +7,7 @@ import { damageRows } from './damageForm'
 import { dutyGroups, reminderRows } from './dutyView'
 import { equipmentAreas } from './equipmentForm'
 import { listCsv, listPlan } from './listExport'
-import { dutyTableRows, dutyTableSpec, equipmentTableRows, equipmentTableSpec, historyTableSpec, reminderTableSpec, requestTableRows, requestTableSpec, shownDutyGroups } from './maintenanceTable'
+import { dutyTableRows, dutyTableSpec, equipmentTableRows, equipmentTableSpec, historyTableSpec, mergeDuties, reminderTableSpec, requestTableRows, requestTableSpec, shownDutyGroups } from './maintenanceTable'
 import { historyRows } from './maintenanceView'
 import { applyTable, EMPTY_TABLE_STATE, groupTable, sumsText, type TableSpec, type TableState } from './tableView'
 import { workRows } from './workForm'
@@ -130,6 +130,20 @@ describe('Prüfungen', () => {
     expect(shownDutyGroups(groups, all.result.rows, (k) => all.result.shown.has(k), null).map((g) => [g.key, g.rows.length, g.bundles.length])).toEqual([['soon', 2, 1], ['community', 1, 1]])
     const og = view(rows, dutyTableSpec, { query: 'OG' })
     expect(shownDutyGroups(groups, og.result.rows, (k) => og.result.shown.has(k), null).map((g) => [g.key, g.rows.map((r) => r.id)])).toEqual([['soon', ['2']]])
+  })
+  test('Blatt: gleiche Prüfungen in einer Zeile, ohne Bedienhinweise, gleiche Erläuterungen einmal darunter', () => {
+    const missing = [1, 2, 3].map((n) => duty({ id: `m${n}`, unitName: `Whg ${n}`, dutyKey: `k${Math.min(n, 2)}` as never, title: `Pflicht ${Math.min(n, 2)}`, nextDue: '2020-01-01', lastDoneOn: null, lastDoneMissing: true }))
+    const shared = [1, 2].map((n) => duty({ id: `g${n}`, unitName: null, equipmentLabel: `Anlage ${n}`, dutyKey: `g${n}` as never, responsible: 'community' as never }))
+    const list = dutyGroups([duty({ id: '1' }), duty({ id: '2', unitName: 'OG' }), ...missing, ...shared], TODAY)
+    const v = view(dutyTableRows(list), dutyTableSpec)
+    const plan = listPlan(v, list.map((g) => ({ title: g.title, rows: v.result.rows.filter((r) => r.group === g.key) })), mergeDuties)
+    expect(plan.count).toBe(7)
+    expect(plan.sections.map((s) => [s.title, s.groups.flatMap((g) => g.rows).length])).toEqual([['Jetzt oder in den nächsten 90 Tagen', 1], ['Datum der letzten Prüfung fehlt', 2], ['Durch die Gemeinschaft', 2]])
+    expect(plan.sections[0]?.groups[0]?.rows[0]?.cells.slice(0, 2)).toEqual(['Rauchwarnmelder prüfen', 'Rauchwarnmelder: 2 Wohnungen'])
+    expect(JSON.stringify(plan)).not.toContain('Tragen Sie')
+    expect(plan.sections[2]?.notes).toHaveLength(1)
+    expect(plan.sections[2]?.notes[0]).toMatch(/^Für alle Zeilen: Zuständig: .*Verwaltung an\.$/)
+    expect(plan.columns.map((c) => c.label)).not.toContain('Hinweis')
   })
   test('nach Wohnung gruppiert: eine Karte je Wohnung, jede Prüfung einzeln', () => {
     const v = view(rows, dutyTableSpec, { group: 'where' })

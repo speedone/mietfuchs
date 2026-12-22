@@ -10,7 +10,7 @@ import { DOCUMENT_KIND_LABELS, formatSerial, validIn } from '../../shared/docume
 import { compareName } from '../../shared/compareName.ts'
 import { euroText } from '../../shared/exportNames.ts'
 import type { DocumentKind } from '../../shared/types.ts'
-import { centsSearchText, foldSearch, searchWords } from '../../shared/search.ts'
+import { centsSearchText, foldSearch, matchesWords, searchWords } from '../../shared/search.ts'
 import { fmtDate } from './api'
 import type { TableSpec } from './tableView'
 
@@ -55,7 +55,7 @@ export function searchArchive(tree: readonly ArchiveNode[], query: string): Hit[
   if (words.length === 0) return []
   return sortHits(hitsWithNumbers(tree).filter(({ hit, numbers }) => {
     const text = haystack(hit, numbers)
-    return words.every((w) => text.includes(w))
+    return matchesWords(text, words)
   }).map(({ hit }) => hit))
 }
 
@@ -73,7 +73,7 @@ export function searchTenancies(tree: readonly ArchiveNode[], query: string): Te
     if (n.refOf !== null) return
     if (n.kind === 'tenancy') {
       const text = foldSearch([tenancyLabelName(n.label), n.tenantNumber ?? '', ...path].join(' '))
-      if (words.every((w) => text.includes(w))) out.push({ nodeId: n.id, label: n.label, tenantNumber: n.tenantNumber ?? null, path })
+      if (matchesWords(text, words)) out.push({ nodeId: n.id, label: n.label, tenantNumber: n.tenantNumber ?? null, path })
     }
     n.children.forEach((c) => walk(c, [...path, n.label]))
   }
@@ -409,3 +409,14 @@ export function inboxWaiting(input: Pick<ArchiveInput, 'uploads' | 'costItems' |
 // „Auf Sie“, nicht „eingeordnet zu werden“: Eine offene Auswertung steht dort unter „Zu prüfen“ (Durchsicht).
 export const inboxWaitingText = (n: number): string =>
   n === 1 ? 'Im Eingang wartet 1 Datei auf Sie.' : `Im Eingang warten ${n} Dateien auf Sie.`
+
+// Kopf und Dateiname des Blatts eines Ordners (#1140): das Objekt nur, wenn der Ordner in einem liegt, und jeder Name einmal.
+export function folderSheet(path: readonly Pick<ArchiveNode, 'kind' | 'label'>[]): { title: string; place: string; context: { label: string; value: string }[] } {
+  const folders = path.filter((n) => n.kind !== 'property')
+  const own = path.at(-1)
+  return {
+    title: own && own.kind !== 'property' ? `Unterlagen: ${own.label}` : 'Unterlagen',
+    place: path.find((n) => n.kind === 'property')?.label ?? '',
+    context: folders.length > 1 ? [{ label: 'Ordner', value: folders.map((n) => n.label).join(' › ') }] : [],
+  }
+}

@@ -44,6 +44,8 @@ export type TableView<R> = {
   reveal: () => void
   // Eine Zeile bleibt zu sehen, bis Suche oder Filter sich ändern (nach dem Speichern aus ihrem Fenster)
   pin: (key: string) => void
+  // Ein Sprung auf eine Zeile: Suche und Filter zurück, die Zeile bleibt zu sehen; überall gleich
+  show: (key: string) => void
   isShown: (key: string) => boolean
   rowProps: (key: string, className?: string) => { hidden?: true; className?: string }
 }
@@ -100,6 +102,7 @@ export function useTableView<R>({ id, rows, spec, scopes = [], defaultScope, kee
     const { ranges: _drop, ...rest } = s
     return { ...rest, query: '', filters: [] }
   }), [])
+  const show = useCallback((key: string) => { reveal(); pin(key) }, [reveal, pin])
   const isShown = useCallback((key: string) => result.shown.has(key), [result])
   const rowProps = useCallback((key: string, className?: string) => (
     result.shown.has(key) ? (className ? { className } : {}) : { hidden: true as const, className: className ? `${className} hidden` : 'hidden' }
@@ -113,6 +116,13 @@ export function useTableView<R>({ id, rows, spec, scopes = [], defaultScope, kee
     // Festgehaltene Zeilen zählen als sichtbar, nicht als Treffer (Durchsicht M1)
     noMatch: result.narrowed && result.shown.size === 0 && result.total > 0,
     tools: showsTools(rows.length, state, scopes.length > 1),
-    setQuery, toggleFilter, setFilter, setSort, clickSort, setScope, setGroup, setRange, groups, reveal, pin, isShown, rowProps,
+    setQuery, toggleFilter, setFilter, setSort, clickSort, setScope, setGroup, setRange, groups, reveal, pin, show, isShown, rowProps,
   }
+}
+
+// Eben Gespeichertes bleibt zu sehen, auch wenn Suche oder Filter es ausblendeten; sonst sähe es aus, als fehle es, und lüde zur
+// zweiten Eingabe ein. `keys`: je Speichern ein neues Feld, von der Seite, die das Fenster hält.
+export function usePinned(view: Pick<TableView<never>, 'pin'>, keys: readonly string[]): void {
+  const { pin } = view
+  useEffect(() => { keys.forEach(pin) }, [keys, pin])
 }

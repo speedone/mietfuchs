@@ -38,7 +38,7 @@ import { useOptionalProperty, withProperty } from '../property'
 import { isFresh, useLoad } from '../useLoad'
 import { useSaving } from '../useSaving'
 import {
-  archiveRowKey, archiveTableSpec, canHoldFolders, createdFolderId, documentNodeOf, refOrigin, inboxWaiting, inboxWaitingText, documentPlaceBody, documentPlaces, entryKindLabel, folderContentCount, folderCreateBody, folderIdOf, folderListSpec, folderRows, kindsOf, moveTargets, nodePath, placeBody,
+  archiveRowKey, archiveTableSpec, canHoldFolders, createdFolderId, documentNodeOf, refOrigin, inboxWaiting, inboxWaitingText, documentPlaceBody, documentPlaces, entryKindLabel, folderContentCount, folderCreateBody, folderIdOf, folderListSpec, folderRows, folderSheet, kindsOf, moveTargets, nodePath, placeBody,
   readUnterlagenState, searchArchive, searchTenancies, VIEW_OPTIONS, viewEntries, writeUnterlagenState, yearsOf, zipHref,
   type Hit, type MoveTarget, type TenancyHit, type UnterlagenState,
 } from '../unterlagenView'
@@ -523,7 +523,7 @@ function FolderPanel({ node, path, jump, lockOf, wait, onSelect, onAdd, onPacks,
       {entries.length > 0 && (
         <>
           {/* #1051: ab zehn Einträgen Chips nach Art; die Köpfe sortieren immer. Gesucht wird oben links über alle Ordner. */}
-          <TableTools view={view} noun={ENTRY_NOUN} search={false} sortFew list={{ title: `Unterlagen: ${node.label}`, wait, place: path[0]?.label ?? '', context: path.length > 1 ? [{ label: 'Ordner', value: path.slice(1).map((n) => n.label).join(' › ') }] : [] }} />
+          <TableTools view={view} noun={ENTRY_NOUN} search={false} sortFew list={{ wait, ...folderSheet(path) }} />
           <div hidden={view.noMatch}>{renderRows(view)}</div>
         </>
       )}

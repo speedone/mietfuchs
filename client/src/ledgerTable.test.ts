@@ -5,7 +5,7 @@ import type { RentLedger, RentLedgerRow, RentMonth, SettlementClaim, TenantClaim
 import { depositTableRows, depositTableSpec } from './depositTable'
 import type { DepositOverviewRow } from './depositOverview'
 import { listCsv, listPlan } from './listExport'
-import { claimTableSpec, ledgerTableRows, ledgerTableSpec, settlementClaimTableSpec } from './ledgerTable'
+import { claimTableSpec, ledgerTableRows, ledgerTableSpec, loosePaymentsText, openWithoutRow, settlementClaimTableSpec } from './ledgerTable'
 import { applyTable, EMPTY_TABLE_STATE, groupTable, sumsText, type TableSpec, type TableState } from './tableView'
 
 const plain = (s: string | null | undefined) => (s ?? '').replace(/\u00a0/g, ' ')
@@ -52,11 +52,63 @@ test('Mieten in einem anderen Programm: nur das eigene Soll, kein „nicht erfas
   ] }, { claims: [], plans: [], currentYear: 2026 })
   const spec = ledgerTableSpec(2026)
   const [g, h, i] = records(view(rows, spec))
-  expect(g).toMatchObject({ 'Soll 2026 (EUR)': '6000,00', 'gezahlt (EUR)': '6200,00', 'Rückstand (EUR)': '0,00', Stand: 'nichts offen erfasst' })
+  expect(g).toMatchObject({ 'Soll 2026 (EUR)': '6000,00', 'gezahlt (EUR)': '6200,00', 'Rückstand (EUR)': '0,00', Status: 'nichts offen erfasst' })
   expect(g?.['Hinweis']).toBe('Die Mieten ab Juli 2026 führen Sie in einem anderen Programm. Bis dahin gilt dieses Mietkonto. 200,00 € aus Zahlungen dieses Jahres sind keinem Monat zugeordnet, denn das Soll dieser Zeit führt das andere Programm. Sie zählen hier nicht als Guthaben.')
-  expect(h).toMatchObject({ 'Soll 2026 (EUR)': '6000,00', 'Rückstand (EUR)': '500,00', Stand: '500,00 € offen' })
-  expect(i).toMatchObject({ 'Soll 2026 (EUR)': '', 'gezahlt (EUR)': '', 'Rückstand (EUR)': '', Stand: 'in einem anderen Programm', 'Hinweis': 'Die Mieten führen Sie in einem anderen Programm.' })
+  expect(h).toMatchObject({ 'Soll 2026 (EUR)': '6000,00', 'Rückstand (EUR)': '500,00', Status: 'im Rückstand' })
+  expect(i).toMatchObject({ 'Soll 2026 (EUR)': '', 'gezahlt (EUR)': '', 'Rückstand (EUR)': '', Status: 'in einem anderen Programm', 'Hinweis': 'Die Mieten führen Sie in einem anderen Programm.' })
   expect(rows.map((r) => r.standing)).toEqual(['even', 'arrears', 'elsewhere'])
+})
+
+// Die Januarmiete kam am 30.12. des Vorjahrs, ab Januar führt ein anderes Programm: Übertrag und Soll bleiben stehen
+test('Mieten ab Januar in einem anderen Programm, Januar im Dezember gezahlt: Übertrag und Soll verschwinden nicht', () => {
+  const paidBefore = row('J', {
+    months: months((m) => (m > 1 ? { sollCents: 80000, status: 'notRecorded', paidCents: 0 } : { sollCents: 80000, paidCents: 80000 })), sollYearCents: 960000, paidYearCents: 0,
+    openingBalanceCents: 80000, closingBalanceCents: 0, rentElsewhere: { from: '2026-01', sollCents: 880000 },
+  })
+  const [r] = records(view(ledgerTableRows({ ...ledger, settlementOnly: [], carriedOnly: [], rows: [paidBefore] }, { claims: [], plans: [], currentYear: 2026 }), ledgerTableSpec(2026)))
+  expect(r).toMatchObject({ 'Übertrag aus 2025 (EUR)': '800,00', 'Soll 2026 (EUR)': '800,00', 'gezahlt (EUR)': '0,00', Status: 'nichts offen erfasst' })
+  expect(r?.['Hinweis']).toBe('Die Mieten führen Sie in einem anderen Programm. Hier stehen nur die 800,00 € Soll der Monate, die in diesem Mietkonto schon gezahlt sind.')
+})
+
+test('Keine Kaltmiete hinterlegt, aber gezahlt: Das Guthaben steht da', () => {
+  const rows = ledgerTableRows({ ...ledger, settlementOnly: [], carriedOnly: [], rows: [row('K', { sollYearCents: 0, months: [], paidYearCents: 50000, closingBalanceCents: 50000 })] }, { claims: [], plans: [], currentYear: 2026 })
+  expect(rows[0]).toMatchObject({ standing: 'credit', closingCents: 50000, paidCents: 50000, status: 'vorausbezahlt, keine Kaltmiete hinterlegt' })
+})
+
+describe('Wer schuldet mir gerade wie viel?', () => {
+  const post = (tenancyId: string, openCents: number): SettlementClaim => ({
+    key: `p${tenancyId}`, designation: 'a', tenancyId, tenantName: `Mieter ${tenancyId}`, unitName: 'EG', tenancyEnd: null, label: 'Abrechnung 2025', source: {} as SettlementClaim['source'],
+    periodTo: '2025-12-31', sentAt: '2026-03-01', closedOn: '2026-02-20', dueCents: openCents, openCents, payments: [],
+  })
+  const demand = (tenancyId: string, openCents: number, patch: Partial<TenantClaimView> = {}): TenantClaimView => ({
+    designation: `f${tenancyId}`, tenancyId, tenantName: `Mieter ${tenancyId}`, unitName: 'OG', kind: 'damage', label: 'Tür', date: '2026-02-01', amountCents: openCents, paidCents: 0, openCents, payments: [], ...patch,
+  })
+  const statements = [post('A', 30000), post('B', -12000), post('Z', 7000)]
+  const demands = [demand('A', 5000), demand('C', 9900, { superseded: true }), demand('Y', 2500)]
+  const rows = ledgerTableRows({ ...ledger, rows: ledger.rows.map((r) => (r.tenancyId === 'B' ? { ...r, notDemandable: [{ reason: 'creditedAsPaid' as const, label: '2024', cents: 30000 }] } : r)) }, { claims: [], yearStatements: statements, yearClaims: demands, plans: [], currentYear: 2026 })
+  test('Nachzahlungen und sonstige Forderungen stehen je Mieter in eigenen Spalten und Summen', () => {
+    const by = Object.fromEntries(records(view(rows, ledgerTableSpec(2026))).map((r) => [r['Mieter'], r]))
+    expect(by['Mieter A']).toMatchObject({ 'Nachzahlungen offen (EUR)': '300,00', 'Forderungen offen (EUR)': '50,00' })
+    expect(by['Mieter B']?.['Hinweis']).toContain('Zu erstatten: 120,00 €')
+    expect(by['Mieter C']).toMatchObject({ 'Forderungen offen (EUR)': '' })
+    expect(plain(sumsText(ledgerTableSpec(2026), rows))).toContain('Nachzahlungen offen 300,00 € · Forderungen offen 50,00 €')
+  })
+  test('wer keine Zeile hat, wird mit Betrag genannt, ebenso Zahlungen ohne Zeile', () => {
+    expect(openWithoutRow(rows, statements, demands).map(plain)).toEqual(['Mieter Z, EG (70,00 € aus Abrechnungen offen)', 'Mieter Y, OG (25,00 € aus sonstigen Forderungen offen)'])
+    expect(plain(loosePaymentsText([{ cents: 5000 }, { cents: -2000 }], 'ohne Abrechnung'))).toBe('2 Zahlungen ohne Abrechnung (50,00 € eingegangen, 20,00 € ausgezahlt)')
+    expect(loosePaymentsText([], 'x')).toBeNull()
+  })
+  test('Blatt: die Warnung kurz in der Zeile, die Erläuterung einmal darunter; kein Betrag im Status', () => {
+    const plan = listPlan(view(rows, ledgerTableSpec(2026)))
+    const labels = plan.columns.map((c) => c.label)
+    expect(labels.filter((l) => l === 'Hinweis')).toHaveLength(1)
+    expect(plan.notes).toHaveLength(1)
+    expect(plan.notes[0]).toContain('§ 556 Abs. 3 Satz 3 BGB')
+    const b = plan.sections[0]?.groups[0]?.rows.find((r) => r.key === 'B')?.cells ?? []
+    expect(plain(b.at(-1))).toContain('Die Abrechnung 2024 rechnet 300,00 € Vorauszahlung als gezahlt an')
+    expect(b.at(-1)).not.toContain('§ 556')
+    expect(b.filter((c) => plain(c).startsWith('2.000,00'))).toHaveLength(1)
+  })
 })
 
 describe('Mietkonto je Mieter', () => {
@@ -64,20 +116,20 @@ describe('Mietkonto je Mieter', () => {
   const spec = ledgerTableSpec(2026)
   const by = Object.fromEntries(records(view(rows, spec)).map((r) => [r['Mieter'], r]))
   test('Soll, gezahlt, Rückstand, vorausbezahlt und Stand wie auf der Karte', () => {
-    expect(by['Mieter B']).toMatchObject({ 'Übertrag aus 2025 (EUR)': '-300,00', 'Soll 2026 (EUR)': '12000,00', 'gezahlt (EUR)': '10000,00', 'Rückstand (EUR)': '2000,00', 'nicht mehr einzeln einforderbar (EUR)': '300,00', 'Stand 31.12.2026 (EUR)': '-2300,00', 'Stand': '2.000,00 € offen', 'Hinweis': 'Ratenvereinbarung: Rest 50 €' })
-    expect(by['Mieter C']).toMatchObject({ 'vorausbezahlt (EUR)': '500,00', 'aus Abrechnungen (EUR)': '-40,00', 'Stand': '500,00 € vorausbezahlt' })
-    expect(by['Mieter A']).toMatchObject({ 'Rückstand (EUR)': '0,00', 'Stand': 'vollständig bezahlt', 'Hinweis': '' })
+    expect(by['Mieter B']).toMatchObject({ 'Übertrag aus 2025 (EUR)': '-300,00', 'Soll 2026 (EUR)': '12000,00', 'gezahlt (EUR)': '10000,00', 'Rückstand (EUR)': '2000,00', 'nicht mehr einzeln einforderbar (EUR)': '300,00', 'Stand 31.12.2026 (EUR)': '-2300,00', 'Status': 'im Rückstand', 'Hinweis': 'Ratenvereinbarung: Rest 50 €' })
+    expect(by['Mieter C']).toMatchObject({ 'vorausbezahlt (EUR)': '500,00', 'gezahlt aus Abrechnungen (EUR)': '-40,00', 'Status': 'vorausbezahlt' })
+    expect(by['Mieter A']).toMatchObject({ 'Rückstand (EUR)': '0,00', 'Status': 'vollständig bezahlt', 'Hinweis': '' })
   })
   test('„nicht erfasst“ bleibt „nicht erfasst“: keine 0 und kein „bezahlt“', () => {
-    expect(by['Mieter D']).toMatchObject({ 'gezahlt (EUR)': '', 'Rückstand (EUR)': '', 'Stand 31.12.2026 (EUR)': '', 'Stand': 'nicht erfasst' })
-    const note = plain(rows.find((r) => r.tenancyId === 'E')?.note)
+    expect(by['Mieter D']).toMatchObject({ 'gezahlt (EUR)': '', 'Rückstand (EUR)': '', 'Stand 31.12.2026 (EUR)': '', 'Status': 'nicht erfasst' })
+    const note = plain(rows.find((r) => r.tenancyId === 'E')?.notes.join(' '))
     expect(note).toContain('3 Monate nicht erfasst')
     expect(note).toContain('gestundet (Ratenvereinbarung) 1.000,00 €')
-    expect(by['Mieter F']).toMatchObject({ 'Soll 2026 (EUR)': '', 'Stand': 'keine Kaltmiete hinterlegt' })
+    expect(by['Mieter F']).toMatchObject({ 'Soll 2026 (EUR)': '', 'Status': 'keine Kaltmiete hinterlegt' })
   })
   test('Ausgezogene mit offenem Saldo oder Zahlung aus einer Abrechnung stehen dabei, jeder einmal', () => {
     expect(rows.map((r) => r.tenancyId)).toEqual(['A', 'B', 'C', 'D', 'E', 'F', 'T', 'S'])
-    expect(by['Weg']).toMatchObject({ 'Soll 2026 (EUR)': '', 'Rückstand (EUR)': '123,00', 'aus Abrechnungen (EUR)': '10,00', 'Stand': '123,00 € offen, ausgezogen am 30.06.2025' })
+    expect(by['Weg']).toMatchObject({ 'Soll 2026 (EUR)': '', 'Rückstand (EUR)': '123,00', 'gezahlt aus Abrechnungen (EUR)': '10,00', 'Status': 'im Rückstand, ausgezogen am 30.06.2025' })
   })
   test('die Summe des Rückstands ist die der Kachel, und die Summe nennt, was nicht erfasst ist', () => {
     const sums = plain(sumsText(spec, rows))
@@ -87,7 +139,7 @@ describe('Mietkonto je Mieter', () => {
   test('nur Mieter im Rückstand; gruppiert nach Stand', () => {
     expect([...view(rows, spec, { filters: ['arrears'] }).result.shown]).toEqual(['B', 'T'])
     const v = view(rows, spec, { group: 'standing' })
-    expect((groupTable(spec, v.state, v.result) ?? []).map((g) => `${g.label} ${g.count}`)).toEqual(['Im Rückstand 2', 'Vorausbezahlt 1', 'Nichts offen 3', 'Nicht erfasst 2'])
+    expect((groupTable(spec, v.state, v.result) ?? []).map((g) => `${g.label} ${g.count}`)).toEqual(['Im Rückstand 2', 'Vorausbezahlt 1', 'Kein Rückstand 3', 'Nicht erfasst 2'])
   })
 })
 
@@ -117,6 +169,8 @@ test('Nachzahlungen und Guthaben: was offen ist und was zu erstatten ist, getren
   expect(a).toMatchObject({ Mieter: 'Becker', Abrechnung: 'Betriebskostenabrechnung 2025', 'versandt am': '01.03.2026', 'Ergebnis (EUR)': '300,00', Stand: '300,00 € offen' })
   expect(b).toMatchObject({ 'Ergebnis (EUR)': '-120,00', Stand: '100,00 € zu erstatten' })
   expect(b?.['Hinweis']).toContain('gleichen sich mit dem Rückstand')
+  const printed = listPlan(view(rows, settlementClaimTableSpec))
+  expect(plain(JSON.stringify(printed)).split('Guthaben 120,00 €')).toHaveLength(2)
   expect(plain(sumsText(settlementClaimTableSpec, rows))).toBe('Nachzahlungen offen 300,00 € · Guthaben zu erstatten 100,00 €')
 })
 

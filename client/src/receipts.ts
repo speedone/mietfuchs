@@ -22,7 +22,7 @@ import { andList, countOf } from '../../shared/wording.ts'
 import { isCalendarRules, periodLabel, periodsBetween, startYearOf } from '../../shared/period.ts'
 import { attachPeriods, inboxPeriodKey } from './inboxPeriod'
 import { baseDescription, isInvoicePart } from '../../shared/splitPart.ts'
-import { foldSearch, searchWords } from '../../shared/search.ts'
+import { foldSearch, matchesWords, searchWords } from '../../shared/search.ts'
 
 // Ein Beleg, wie GET /api/uploads ihn liefert. Die Angaben der Belegbuchung (#170) fehlen bei
 // einem älteren Server und in Tests, die sie nicht brauchen.
@@ -130,7 +130,7 @@ const amountOf = (query: string): number | null => (/\d/.test(query) && /^[\d.,\
 // Der Text in der Schreibweise der Tabellen (#1051 Schritt 3, `foldSearch`): jedes Wort der Suche muss vorkommen.
 const textOf = (card: ReceiptCard): string =>
   foldSearch([card.upload.originalName, card.upload.file, card.vendor ?? '', ...card.items.flatMap((c) => [c.vendor ?? '', c.description, c.category])].join(' '))
-const hasWords = (text: string, query: string): boolean => searchWords(query).every((w) => text.includes(w))
+const hasWords = (text: string, query: string): boolean => matchesWords(text, searchWords(query))
 
 export function matchesQuery(card: ReceiptCard, query: string): boolean {
   const q = query.trim().toLowerCase()

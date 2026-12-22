@@ -126,10 +126,12 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Wert hat, fällt dabei heraus). Was du gesetzt hast, steht darunter als Marke, die du mit einem Klick wieder abwählst. Alle
    freien 2-Zimmer-Wohnungen findest du mit „Alle Objekte“, „Filter“, „Frei“ und „2 Zimmer“. „Gruppieren nach“ fasst die
    Zeilen zusammen, etwa nach Objekt, Stand oder Kostenart, mit Anzahl und Summe je Gruppe; sortiert wird dann innerhalb der
-   Gruppen ([#1139](https://github.com/speedone/mietfuchs/issues/1139)). „Drucken“ und „Als CSV“ gibt es auch unter zehn
+   Gruppen. Eine bloße Zahl in der Suche trifft Beträge, Nummern und Namen, ein Datum erst mit Punkt („12.04“) oder als Jahr
+   („2025“) ([#1139](https://github.com/speedone/mietfuchs/issues/1139)). „Drucken“ und „Als CSV“ gibt es auch unter zehn
    Einträgen und nehmen genau das mit, was du siehst: gesucht, gefiltert, sortiert und gruppiert; das Blatt nennt Objekt,
-   Druckdatum und Filter. Im Mietkonto bekommst du so alle Mieter mit Soll, gezahlt, Rückstand und Stand am Jahresende auf
-   ein Blatt; mit dem Filter „Im Rückstand“ nur die, die etwas schulden. Was nicht erfasst ist, steht auch auf dem Blatt als
+   Druckdatum und Filter. Was zugeklappt ist oder in keiner Zeile steckt, steht dort unter „Nicht auf dieser Liste“. Im
+   Mietkonto bekommst du so alle Mieter mit Soll, gezahlt, Rückstand, Stand am Jahresende und offenen Nachzahlungen und
+   Forderungen auf ein Blatt; mit dem Filter „Im Rückstand“ nur die, die etwas schulden. Was nicht erfasst ist, steht auch auf dem Blatt als
    „nicht erfasst“ ([#1140](https://github.com/speedone/mietfuchs/issues/1140)).
    Ab dem zweiten Objekt hat das **Cockpit** zwei Reiter, „Alle Objekte“ und das gewählte Objekt: je
    Objekt Zeitraum, Stand der Abrechnung, offene Punkte und nächste Frist, das Dringendste zuerst (was

@@ -26,10 +26,10 @@ import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
 import type { CustomReminder, Equipment, Unit } from '../../../shared/types.ts'
 import { dutyDoneByWork } from '../../../shared/works.ts'
 import { useLoad } from '../useLoad'
-import { dutyTableRows, dutyTableSpec, reminderTableSpec, shownDutyGroups, type DutyCard, type DutyTableRow } from '../maintenanceTable'
+import { dutyTableRows, dutyTableSpec, mergeDuties, reminderTableSpec, shownDutyGroups, type DutyCard, type DutyTableRow } from '../maintenanceTable'
 import { splitDutyGroups } from '../maintenanceView'
 import { showsTools } from '../tableView'
-import { useTableView, type TableView } from '../useTableView'
+import { usePinned, useTableView, type TableView } from '../useTableView'
 import YearPlan from '../components/YearPlan'
 import { YEAR_PLAN_VIEW_KEY, readYearPlanView, type YearPlanView } from '../yearPlan'
 import type { WorkEntry } from '../../../shared/types.ts'
@@ -39,12 +39,13 @@ function storedPlanView(): YearPlanView {
   try { return readYearPlanView(localStorage) } catch { return 'list' }
 }
 
+const NO_PINS: readonly string[] = []
 const BADGE: Record<DutyLevel, string> = { overdue: 'badge red', open: 'badge', info: 'badge gray', neutral: '' }
 
 type Editing = { kind: 'duty'; item: DutyListItem } | { kind: 'reminder'; reminder: CustomReminder | null }
 export type WartungFocus = { kind: 'duty' | 'reminder'; id: string } | { kind: 'done'; ids: string[] } | { kind: 'group'; key: DutyGroupKey }
 
-export default function WartungPruefungen({ propertyId, units, equipment, multipleProperties, stamp, focus, onFocusDone, onWork, onDocument, onDone, onEquipment, works = [], onOpenWork, newReminder = 0 }: {
+export default function WartungPruefungen({ propertyId, units, equipment, multipleProperties, stamp, focus, onFocusDone, onWork, onDocument, onDone, onEquipment, works = [], onOpenWork, newReminder = 0, pins }: {
   propertyId: string | null
   units: readonly Unit[]
   equipment: readonly Equipment[]
@@ -65,6 +66,8 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   onOpenWork?: (work: WorkEntry) => void
   // „+ Termin anlegen“ steht im Seitenkopf (Bedienwege #991, wie die anderen Reiter); jede neue Zahl öffnet das Fenster
   newReminder?: number
+  // Eben Gespeichertes aus den Fenstern der Seite bleibt zu sehen
+  pins?: readonly string[]
 }) {
   const [planView, setPlanViewState] = useState<YearPlanView>(storedPlanView)
   // Ein Sprung zur Gruppe zeigt die Liste, ohne die gemerkte Wahl zu ändern (Durchsicht M3); erst die nächste Wahl gilt.
@@ -81,6 +84,9 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   const [editing, setEditing] = useState<Editing | null>(null)
   useEffect(() => { if (newReminder > 0) setEditing({ kind: 'reminder', reminder: null }) }, [newReminder])
   const [notice, setNotice] = useState('')
+  const [saved, setSaved] = useState<readonly string[]>([])
+  // Von Hand aufgeklappte Gruppen; zugeklappte fehlen auf dem Blatt, und es sagt das.
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
   const propertyName = useOptionalProperty()?.properties.find((p) => p.id === propertyId)?.name ?? ''
 
   const fetchAll = useCallback(async (signal: AbortSignal) => {
@@ -118,11 +124,11 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
       setNotice(items.length > 0 ? '' : 'Diese Prüfung gibt es nicht mehr, etwa weil das Gerät ausgebaut ist oder die Prüfung nicht mehr zutrifft.')
     } else if (focus.kind === 'duty') {
       const item = duties.items.find((i) => i.id === focus.id)
-      if (item?.equipmentId) setEditing({ kind: 'duty', item })
+      if (item?.equipmentId) { found.show(item.id); setEditing({ kind: 'duty', item }) }
       setNotice(item?.equipmentId ? '' : 'Diese Prüfung gibt es nicht mehr, etwa weil das Gerät ausgebaut ist oder die Prüfung nicht mehr zutrifft.')
     } else {
       const reminder = reminders.find((r) => r.id === focus.id)
-      if (reminder) setEditing({ kind: 'reminder', reminder })
+      if (reminder) { reminderView.show(reminder.id); setEditing({ kind: 'reminder', reminder }) }
       setNotice(reminder ? '' : 'Diesen Termin gibt es nicht mehr. Wurde er gelöscht, holt ihn der Verlauf zurück.')
     }
     onFocusDone()
@@ -164,6 +170,8 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
     equipment: new Map(equipment.map((e) => [e.id, e.label])),
   }) : []), [reminders, duties, units, equipment])
   const reminderView = useTableView({ id: 'termine', rows: reminderList, spec: reminderTableSpec })
+  usePinned(reminderView, saved)
+  usePinned(found, pins ?? NO_PINS)
   const renderReminder = (r: ReminderRow) => (
     <tr key={r.id} data-reminder={r.id} {...reminderView.rowProps(r.id, r.done ? 'muted' : undefined)}>
       <td data-label="Termin">
@@ -180,7 +188,10 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
       </td>
     </tr>
   )
-  const done = () => { setEditing(null); void reload() }
+  const done = (id?: string) => { setEditing(null); if (id !== undefined) setSaved([id]); void reload() }
+  // Das Blatt zeigt, was dasteht: Zugeklapptes nennt es unter „Nicht auf dieser Liste“. Steht oben nichts, ist alles darauf.
+  const closed = plain && top.length > 0 ? folded.filter((f) => !unfolded.has(f.group.key)) : []
+  const closedKeys = new Set<string>(closed.map((f) => f.group.key))
 
   return (
     <>
@@ -212,11 +223,12 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
           : shownView === 'list' && plain && top.length === 0 && <p>{`In den nächsten ${DUTY_SOON_DAYS} Tagen steht keine Prüfung an, und keine Angabe fehlt.`}</p>}
         {shownView === 'list' && groups.length > 0 && (
           <TableTools view={dutyView} noun={{ one: 'Prüfung', many: 'Prüfungen', none: 'Keine Prüfung' }} searchIn="Prüfung, Gerät, Wohnung, Norm"
-            list={{ title: 'Prüfungen', ...(grouped === null ? { sections: groups.map((g) => ({ title: g.title, rows: found.rows.filter((r) => r.group === g.key) })) } : {}) }} />
+            list={{ title: 'Prüfungen', ...(grouped === null ? { merge: mergeDuties, leftOut: closed.map((f) => `${f.word}: ${f.group.rows.length} ${f.group.rows.length === 1 ? 'Prüfung' : 'Prüfungen'}`).join(', ') || null, sections: groups.filter((g) => !closedKeys.has(g.key)).map((g) => ({ title: g.title, rows: found.rows.filter((r) => r.group === g.key) })) } : {}) }} />
         )}
         {shownView === 'list' && top.map(dutyCard)}
         {shownView === 'list' && plain && folded.map(({ group: { key }, label }) => (
-          <details key={key} data-duty-fold={key} className="mb-4">
+          <details key={key} data-duty-fold={key} className="mb-4"
+            onToggle={(e) => { const { open } = e.currentTarget; setUnfolded((s) => { if (s.has(key) === open) return s; const n = new Set(s); if (open) n.add(key); else n.delete(key); return n }) }}>
             <summary>{label}</summary>
             {cards.filter((c) => c.key === key).map(dutyCard)}
           </details>
