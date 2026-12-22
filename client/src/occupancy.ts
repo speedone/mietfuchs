@@ -49,6 +49,8 @@ export type OccupancyRow = {
   hasRooms: boolean
   kind: UnitKind | null
   kindLabel: string | null
+  // `null`: keine Wohnfläche eingetragen
+  areaM2: number | null
   status: OccupancyStatus
   text: string
   // Heute frei (auch, wenn ein künftiges Mietverhältnis feststeht)
@@ -57,13 +59,6 @@ export type OccupancyRow = {
   // Neueste zuerst
   tenancies: OccupancyTenancy[]
 }
-
-export type OccupancyFilter = { freeOnly: boolean; kind: UnitKind | '' }
-
-export const OCCUPANCY_KIND_OPTIONS: readonly { value: UnitKind | ''; label: string }[] = [
-  { value: '', label: 'Alle Arten' },
-  ...(Object.keys(UNIT_KIND_LABELS) as UnitKind[]).map((k) => ({ value: k, label: UNIT_KIND_LABELS[k] })),
-]
 
 // Der Tag danach, in UTC gerechnet (keine Zeitzone der Laufzeit)
 const dayAfter = (iso: string): string => new Date(Date.parse(`${iso}T00:00:00Z`) + 86400000).toISOString().slice(0, 10)
@@ -140,6 +135,7 @@ export function occupancyRows(units: readonly Unit[], tenancies: readonly Tenanc
       hasRooms: hasRooms(u.id),
       kind,
       kindLabel: kind ? UNIT_KIND_LABELS[kind] : null,
+      areaM2: u.areaM2 > 0 ? u.areaM2 : null,
       ...stateOf(u, own, today),
       tenancies: own.slice().sort(byStartDesc).map((t) => tenancyLine(t, today)),
     }
@@ -170,12 +166,4 @@ export function occupancyRows(units: readonly Unit[], tenancies: readonly Tenanc
     const own = r.status === 'free' ? r.notes : [r.text, ...r.notes]
     return { ...r, status: 'rooms', text: `über die Zimmer vermietet, ${count}`, free: false, notes: own }
   })
-}
-
-// Eine Wohnung mit Zimmern bleibt als Kopf stehen, wenn eines ihrer Zimmer passt.
-export function filterOccupancy(rows: readonly OccupancyRow[], f: OccupancyFilter): OccupancyRow[] {
-  const passes = (r: OccupancyRow): boolean => (!f.freeOnly || r.free) && (f.kind === '' || (r.kind ?? 'wohnung') === f.kind)
-  const keep = new Set(rows.filter(passes).map((r) => r.unitId))
-  for (const r of rows) if (r.parentId !== null && keep.has(r.unitId)) keep.add(r.parentId)
-  return rows.filter((r) => keep.has(r.unitId))
 }

@@ -330,3 +330,16 @@ test('„+“ im Menüblatt schließt das Blatt und öffnet „Objekt anlegen“
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Objekt anlegen' })).toBeNull())
   await waitFor(() => expect(document.activeElement).toBe(menuButton()))
 })
+
+test('in einem Bericht nennt der Kopf, was der Bericht zeigt; „wechseln“ meint weiter die Seitenleiste (#1144)', async () => {
+  render(<App />)
+  await screen.findByTestId('mobile-context')
+  fireEvent.click(screen.getByRole('button', { name: 'Menü' }))
+  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: 'Berichte' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Ansehen (Belegung)' }))
+  fireEvent.change(await screen.findByRole('combobox', { name: 'Objekte' }), { target: { value: 'all' } })
+  await waitFor(() => expect(screen.getByTestId('mobile-context').textContent).toBe('Alle Objekte'))
+  expect(screen.getByRole('button', { name: /^Objekt und Zeitraum wechseln, jetzt Lindenweg 12 · / })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '← Alle Berichte' }))
+  await waitFor(() => expect(screen.getByTestId('mobile-context').textContent).toMatch(/^Lindenweg 12 · /))
+})

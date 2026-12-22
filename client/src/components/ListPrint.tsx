@@ -19,7 +19,7 @@ function Printer({ list, onDone }: { list: PrintList; onDone: () => void }) {
     const clear = () => document.body.classList.remove(BODY_CLASS)
     document.body.classList.add(BODY_CLASS)
     window.addEventListener('afterprint', clear)
-    const job = startPrint({ title: [list.title, list.facts.find((f) => f.label === 'Objekt')?.value].filter(Boolean).join(' '), pageCss: PAGE_CSS, onDone: () => { clear(); doneRef.current() } })
+    const job = startPrint({ title: [list.title, list.facts.find((f) => f.label === 'Objekt' || f.label === 'Objekte')?.value].filter(Boolean).join(' '), pageCss: PAGE_CSS, onDone: () => { clear(); doneRef.current() } })
     return () => {
       job.cancel()
       window.removeEventListener('afterprint', clear)
@@ -33,25 +33,31 @@ function Printer({ list, onDone }: { list: PrintList; onDone: () => void }) {
         {list.facts.map((f) => <div key={f.label}><dt>{f.label}</dt><dd>{softBreak(f.value)}</dd></div>)}
         <div><dt>Gedruckt am</dt><dd>{fmtDate(localToday())}</dd></div>
       </dl>
-      {printSections(list).map((part, p) => (
+      {printSections(list).map((part, p) => {
+        const columns = part.columns ?? list.columns
+        return (
         <section key={p}>
-          {part.title !== null && <h3>{part.title}</h3>}
+          {part.title !== null && <h3>{softBreak(part.title)}</h3>}
           <Table aria-label={part.title ?? list.title}>
-            <thead><tr>{list.columns.map((c) => <th key={c.label} scope="col" className={c.num && 'num'}>{c.label}</th>)}</tr></thead>
+            <thead><tr>{columns.map((c) => <th key={c.label} scope="col" className={c.num && 'num'}>{c.label}</th>)}</tr></thead>
             <tbody>
               {part.groups.flatMap((g, k) => [
-                ...(g.head !== null ? [<tr key={`kopf ${k}`} className="group-head"><th scope="colgroup" colSpan={list.columns.length}>{softBreak(g.head)}</th></tr>] : []),
+                ...(g.head !== null ? [<tr key={`kopf ${k}`} className="group-head"><th scope="colgroup" colSpan={columns.length}>{softBreak(g.head)}</th></tr>] : []),
                 ...g.rows.map((row, i) => (
                   <tr key={`${k} ${i}`}>
-                    {row.map((cell, j) => <td key={j} className={list.columns[j]?.num && 'num'}>{cell.split('\n').map((line, n) => <div key={n}>{softBreak(line)}</div>)}</td>)}
+                    {row.map((cell, j) => <td key={j} className={columns[j]?.num && 'num'}>{cell.split('\n').map((line, n) => <div key={n}>{softBreak(line)}</div>)}</td>)}
                   </tr>
                 )),
+                ...(g.foot ? [<tr key={`summe ${k}`} className="list-foot">{g.foot.map((cell, j) => <td key={j} className={columns[j]?.num && 'num'}>{softBreak(cell)}</td>)}</tr>] : []),
               ])}
             </tbody>
           </Table>
+          {part.note && <p className="list-note">{softBreak(part.note)}</p>}
         </section>
-      ))}
+        )
+      })}
       {list.total && <p className="list-total">{`Gesamt: ${list.total}`}</p>}
+      {list.notes?.map((n) => <p key={n} className="list-note">{softBreak(n)}</p>)}
     </div>,
     document.body,
   )
@@ -59,14 +65,14 @@ function Printer({ list, onDone }: { list: PrintList; onDone: () => void }) {
 
 // `list` als Funktion: erst beim Klick gebaut, wo das Blatt aus Hunderten Zeilen entsteht; ob es etwas zu drucken gibt, weiß dann
 // der Aufrufer. `quiet`: blasser Knopf in der Werkzeugzeile einer Liste (TableTools.tsx), kürzer beschriftet, statt im Kopf einer Karte; `disabled` nur mit
-// `describedBy`, dem Satz, warum.
-export default function ListPrint({ list, className = '', quiet = false, disabled = false, describedBy }: { list: PrintList | (() => PrintList); className?: string; quiet?: boolean; disabled?: boolean; describedBy?: string }) {
+// `describedBy`, dem Satz, warum. `name`: Name für Vorleser, wo es keine Liste ist (Berichte: „Drucken“).
+export default function ListPrint({ list, className = '', quiet = false, disabled = false, describedBy, name = 'Liste drucken' }: { list: PrintList | (() => PrintList); className?: string; quiet?: boolean; disabled?: boolean; describedBy?: string; name?: string }) {
   // Der Stand beim Klick: Ändert sich die Liste danach, druckt nichts von selbst noch einmal.
   const [printing, setPrinting] = useState<PrintList | null>(null)
   const empty = typeof list !== 'function' && isPrintListEmpty(list)
   return (
     <>
-      <button type="button" className={`btn ${quiet ? 'ghost' : 'small secondary'} no-print ${className}`.trim()} aria-label={quiet ? 'Liste drucken' : undefined} aria-describedby={describedBy} disabled={disabled || empty || printing !== null} onClick={() => setPrinting(typeof list === 'function' ? list() : list)}>{quiet ? '🖨 Drucken' : '🖨 Liste drucken'}</button>
+      <button type="button" className={`btn ${quiet ? 'ghost' : 'small secondary'} no-print ${className}`.trim()} aria-label={quiet ? name : undefined} aria-describedby={describedBy} disabled={disabled || empty || printing !== null} onClick={() => setPrinting(typeof list === 'function' ? list() : list)}>{quiet ? '🖨 Drucken' : '🖨 Liste drucken'}</button>
       {printing && <Printer list={printing} onDone={() => setPrinting(null)} />}
     </>
   )

@@ -42,12 +42,14 @@ export function useMediaQuery(query: string): boolean {
 
 type Opened = 'menu' | 'context'
 
-export default function MobileNav({ tab, context, onNavigate, sheet, onSearch }: {
+export default function MobileNav({ tab, context, shown = context, onNavigate, sheet, onSearch }: {
   tab: Tab
   // „Suchen“ im Kopf (#1060): öffnet das Suchfenster der globalen Suche
   onSearch?: () => void
   // „Lindenweg 12 · 2025“: Objekt und Zeitraum, nur angezeigt
   context: string
+  // Was unter dem Titel steht, wo die Seite etwas anderes zeigt als das Gewählte (Berichte, #1144)
+  shown?: string
   onNavigate: (tab: Tab) => void
   // Der Inhalt des Blatts; `close` schließt es (nach einem Seitenwechsel). Eine Rückfrage braucht das
   // nicht: Sie ist selbst ein modaler `<dialog>` und liegt im Top-Layer darüber (#346, Schritt 1).
@@ -106,7 +108,7 @@ export default function MobileNav({ tab, context, onNavigate, sheet, onSearch }:
           onClick={(e) => open(e.currentTarget, 'menu')}>☰</button>
         <div className="min-w-0 flex-1 leading-snug">
           <div className="truncate text-base font-strong text-text">{tabLabel(tab)}</div>
-          <div className="truncate text-xs text-muted" data-testid="mobile-context">{context}</div>
+          <div className="truncate text-xs text-muted" data-testid="mobile-context">{shown}</div>
         </div>
         <button type="button" className="context-toggle size-11 inline-flex shrink-0 items-center justify-center rounded-m text-xl leading-none text-text hover:bg-hover" aria-label={`Objekt und Zeitraum wechseln, jetzt ${context}`} aria-haspopup="dialog" aria-expanded={opened === 'context'} aria-controls={sheetId}
           onClick={(e) => open(e.currentTarget, 'context')}>⇅</button>

@@ -13,7 +13,6 @@ import { RESERVE_CONTRIBUTION_CATEGORY } from '../../shared/categories.ts'
 import { isMaintenanceCategory } from '../../shared/works.ts'
 import type { CostItem, CostsByUnit, CostsByUnitItem, CostsByUnitRow, TaxExpenseItem, Unit, WorkEntry } from '../../shared/types.ts'
 import { compareName } from '../../shared/compareName.ts'
-import { euro, textField } from './taxReceipts.ts'
 
 export const WHOLE_HOUSE = 'Ganzes Haus'
 
@@ -80,17 +79,5 @@ export function costsByUnit(input: Input): CostsByUnit {
   return { year: input.year, rows: all, totalCents: all.reduce((sum, r) => sum + r.totalCents, 0) }
 }
 
-// Die Datei zur Tabelle: BOM, Semikolon, deutsche Euro, Formelschutz wie `Übersicht.csv`. Eine Zeile je Wohnung und
-// „Ganzes Haus“, dann die Summe. Die Kopfzeile fällt ab 1.0 unter die Zusage (#447).
-export const COSTS_BY_UNIT_HEADER = 'Einheit;Betriebskosten (EUR);Erhaltung und Reparatur (EUR);davon aus Arbeiten (EUR);Summe (EUR)'
-export function costsByUnitCsv(report: CostsByUnit): string {
-  const line = (name: string, r: Pick<CostsByUnitRow, 'runningCents' | 'maintenanceCents' | 'fromWorksCents' | 'totalCents'>) =>
-    [textField(name), euro(r.runningCents), euro(r.maintenanceCents), euro(r.fromWorksCents), euro(r.totalCents)].join(';')
-  const sum = report.rows.reduce((acc, r) => ({
-    runningCents: acc.runningCents + r.runningCents,
-    maintenanceCents: acc.maintenanceCents + r.maintenanceCents,
-    fromWorksCents: acc.fromWorksCents + r.fromWorksCents,
-    totalCents: acc.totalCents + r.totalCents,
-  }), { runningCents: 0, maintenanceCents: 0, fromWorksCents: 0, totalCents: 0 })
-  return `\ufeff${[COSTS_BY_UNIT_HEADER, ...report.rows.map((r) => line(r.name, r)), line(`Summe ${report.year}`, sum)].join('\r\n')}\r\n`
-}
+// Die Datei zur Tabelle steht in shared/costsByUnitCsv.ts (#1144).
+export { COSTS_BY_UNIT_HEADER, costsByUnitCsv } from '../../shared/costsByUnitCsv.ts'
