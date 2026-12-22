@@ -10,7 +10,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 - Merkmale der Wohnung: Tragen Sie an einer Wohnung kurze Begriffe ein, etwa „Balkon“, „Badewanne“ oder „Einbauküche“, und finden
   Sie damit in der Liste „Wohnungen“ alle, die etwas Bestimmtes haben. Beim Tippen schlägt Mietfuchs die schon benutzten Begriffe
-  vor, einen neuen legen Sie mit Enter oder Komma an. Unter „Filter“ müssen mehrere gewählte Merkmale alle zutreffen, auch zusammen
+  vor, einen neuen legen Sie mit Enter oder Komma an. Unter „Filter“ (mit Merkmalen schon ab zwei Einheiten) müssen mehrere gewählte alle zutreffen, auch zusammen
   mit „Frei“, Zimmerzahl und Größe und über alle Objekte. Suche, Ausdruck und CSV-Datei (letzte Spalte `Merkmale`) kennen sie
   ebenfalls. „Merkmale verwalten …“ in der Karte „Wohnungen“ zeigt, wie oft jeder Begriff vorkommt, und benennt ihn an allen
   Wohnungen um, führt zwei zusammen oder löscht ihn, mit „Rückgängig“. Das Feld ist freiwillig und ändert weder Abrechnung noch

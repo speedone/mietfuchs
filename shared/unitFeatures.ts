@@ -6,8 +6,12 @@
 export const FEATURE_MAX_LENGTH = 40
 export const FEATURES_PER_UNIT = 30
 
-// Leerzeichen am Rand weg, mehrfache zu einem; NFC, damit ein „ü“ aus der Zwischenablage eines Macs dasselbe ist.
-export const cleanFeature = (text: string): string => text.normalize('NFC').replace(/\s+/gu, ' ').trim()
+// Leerzeichen am Rand weg, mehrfache zu einem; NFC, damit ein „ü“ aus der Zwischenablage eines Macs dasselbe ist. Format- und
+// Steuerzeichen (weiches Trennzeichen, U+200B) sieht niemand, sie ergäben zwei gleich aussehende Begriffe. Tab und
+// Zeilenumbruch sind auch Steuerzeichen und werden vorher zu Leerzeichen.
+export const cleanFeature = (text: string): string => text.replace(/\p{Cf}/gu, '').replace(/\s+/gu, ' ').replace(/\p{Cc}/gu, '').normalize('NFC').replace(/ +/g, ' ').trim()
+// Steht etwas da, das keinen Begriff ergibt (nur unsichtbare Zeichen)? Leer oder nur Leerzeichen zählt nicht.
+export const isInvisible = (text: string): boolean => text.trim() !== '' && cleanFeature(text) === ''
 // Woran zwei Begriffe derselbe sind; gezeigt und gespeichert wird die Schreibweise der ersten Verwendung.
 export const featureKey = (text: string): string => cleanFeature(text).toLowerCase()
 

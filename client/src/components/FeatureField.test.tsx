@@ -107,3 +107,17 @@ test('Esc schließt nur die offene Liste, danach gehört es dem Seitenfenster; V
   fireEvent.blur(box())
   expect(screen.queryByRole('listbox')).toBeNull()
 })
+
+test('Einfügen: Zeilenumbruch, Tab und Semikolon trennen wie ein Komma, ersetzt wird nur das Markierte', () => {
+  render(<Demo />)
+  const paste = (text: string) => fireEvent.paste(box(), { clipboardData: { getData: () => text } })
+  // `false`: Das Feld fügt selbst ein. Eine kopierte Spalte endet mit einem Zeilenumbruch
+  expect(paste('Garten\r\nTerrasse\tKeller\n')).toBe(false)
+  expect(last).toEqual({ features: ['Garten', 'Terrasse', 'Keller'], text: '' })
+  type('Kaminalt')
+  box().setSelectionRange(5, 8)
+  paste('; Sauna; Whirl')
+  expect(last).toEqual({ features: ['Garten', 'Terrasse', 'Keller', 'Kamin', 'Sauna'], text: 'Whirl' })
+  // Ohne Trennzeichen fügt der Browser ein wie immer
+  expect(paste('pool')).toBe(true)
+})

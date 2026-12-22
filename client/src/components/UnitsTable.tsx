@@ -12,7 +12,7 @@ import { isArchived } from '../../../shared/archive.ts'
 import { usageOf, type Tenancy, type Unit, type UnitUsage } from '../types'
 import { connectionSummary, flatIdsWithRooms, roomCountOf } from '../unitForm'
 import { unitWordAt } from '../unitWord'
-import { featuresText, INCLUSIVE_NOTE, perM2Text, unitChoices, unitTableRows, unitTableSpec, type UnitChoices, type UnitTablePart, type UnitTableRow } from '../unitTable'
+import { featureFilterId, featuresText, INCLUSIVE_NOTE, perM2Text, unitChoices, unitTableRows, unitTableSpec, type UnitChoices, type UnitTablePart, type UnitTableRow } from '../unitTable'
 import { useTableView } from '../useTableView'
 import type { UnitFeatureCount } from '../../../shared/types.ts'
 import type { NavTarget } from '../nav'
@@ -73,10 +73,12 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onF
   const rows = useMemo(() => unitTableRows(parts, today), [parts, today])
   const floor = rows.some((r) => (r.unit.floor ?? '').trim() !== '')
   const mea = showsMeaHere || (all && rows.some((r) => r.unit.mea != null))
+  // Mit Merkmalen gibt es etwas zu suchen, auch bei wenigen Einheiten (#1156)
+  const hasFeatures = rows.some((r) => featuresText(r) !== null)
   // Als Text verglichen: Neu geladene Zeilen mit denselben Zimmerzahlen und Objekten bauen die Beschreibung nicht neu.
   const choiceText = useMemo(() => JSON.stringify(unitChoices(rows)), [rows])
   const spec = useMemo(() => unitTableSpec({ all, floor, mea, choices: JSON.parse(choiceText) as UnitChoices }), [all, floor, mea, choiceText])
-  const view = useTableView({ id: 'wohnungen', rows, spec, scopes: several ? SCOPES : [], defaultScope: 'property' })
+  const view = useTableView({ id: 'wohnungen', rows, spec, scopes: several ? SCOPES : [], defaultScope: 'property', toolsFrom: hasFeatures ? 2 : undefined })
   // Der Umfang lebt im gemerkten Zustand der Tabelle; die Zeilen hängen an ihm, deshalb hier gespiegelt.
   useEffect(() => { setScopeState(view.state.scope ?? 'property') }, [view.state.scope])
 
@@ -108,6 +110,20 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onF
   const loading = loadState.phase === 'loading' || (loadState.phase === 'ready' && loadState.loading)
   const late = useAfterDelay(all && loading)
   const [managing, setManaging] = useState(false)
+  // Das Seitenfenster gibt den Fokus an seinen Auslöser zurück. Den gibt es ohne Merkmale nicht mehr (und nach „Rückgängig“ neu):
+  // dann an den neuen Knopf, sonst an die Überschrift der Karte.
+  const card = useRef<HTMLElement>(null)
+  const manageButton = useRef<HTMLButtonElement>(null)
+  const managed = useRef(false)
+  useEffect(() => {
+    if (managing) { managed.current = true; return }
+    if (!managed.current) return
+    managed.current = false
+    if (document.activeElement !== null && document.activeElement !== document.body) return
+    if (manageButton.current) { manageButton.current.focus(); return }
+    const heading = card.current?.querySelector<HTMLElement>('h2, h3')
+    if (heading) { heading.tabIndex = -1; heading.focus() }
+  }, [managing])
 
   // Ein neues Objekt je Sprung oder Öffnen, damit dieselbe Wohnung ein zweites Mal festgehalten wird
   const { pin, reveal } = view
@@ -250,11 +266,11 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onF
   ) : undefined
 
   return (
-    <Card title={all ? 'Wohnungen aller Objekte' : 'Wohnungen'} {...cardProps}
-      aside={features.length > 0 && <button type="button" className="btn small secondary" onClick={() => setManaging(true)}>Merkmale verwalten …</button>}>
+    <Card title={all ? 'Wohnungen aller Objekte' : 'Wohnungen'} {...cardProps} ref={card}
+      aside={features.length > 0 && <button ref={manageButton} type="button" className="btn small secondary" onClick={() => setManaging(true)}>Merkmale verwalten …</button>}>
       {units.length === 0 && !all ? empty : (
         <>
-          <TableTools view={view} noun={{ one: 'Einheit', many: 'Einheiten', none: 'Keine Einheit' }} searchIn={rows.some((r) => featuresText(r) !== null) ? 'Wohnung, Mieter, Lage, Merkmal, Objekt' : 'Wohnung, Mieter, Lage, Objekt'} scope={scopeField}
+          <TableTools view={view} noun={{ one: 'Einheit', many: 'Einheiten', none: 'Keine Einheit' }} searchIn={hasFeatures ? 'Wohnung, Mieter, Lage, Merkmal, Objekt' : 'Wohnung, Mieter, Lage, Objekt'} scope={scopeField}
             // Mitten im Laden stünden nur die Wohnungen dieses Objekts auf dem Blatt (Durchsicht M1)
             list={{ title: 'Wohnungen', wait: all && loading ? 'Drucken und CSV gibt es, sobald alle Objekte geladen sind.' : null, ...(all ? { place: 'Alle Objekte' } : {}), leftOut: loaded.errors.length > 0 && all ? `nicht geladen: ${loaded.errors.map((e) => e.name).join(', ')}` : null }} />
           {/* Im Baum, solange „Alle Objekte“ gilt (Vorleser); der Satz erst nach der Verzögerung wie in LoadGate */}
@@ -286,7 +302,7 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onF
         </>
       )}
       {after}
-      {managing && <UnitFeaturesDrawer features={features} onClose={() => setManaging(false)} onChanged={async () => { await Promise.all([onFeaturesChanged(), reload().catch(() => { /* die Karte zeigt den Ladefehler */ })]) }} />}
+      {managing && <UnitFeaturesDrawer features={features} onClose={() => setManaging(false)} onChanged={async (renamed) => { if (renamed) view.renameFilter(featureFilterId(renamed.from), featureFilterId(renamed.to)); await Promise.all([onFeaturesChanged(), reload().catch(() => { /* die Karte zeigt den Ladefehler */ })]) }} />}
     </Card>
   )
 }

@@ -3,7 +3,8 @@
 import { compareName } from '../../shared/compareName.ts'
 import { foldSearch } from '../../shared/search.ts'
 import type { UnitFeatureCount } from '../../shared/types.ts'
-import { cleanFeature, FEATURES_PER_UNIT, featureKey, featureProblem, TOO_MANY_FEATURES, uniqueFeatures } from '../../shared/unitFeatures.ts'
+import { andList } from '../../shared/wording.ts'
+import { cleanFeature, FEATURES_PER_UNIT, featureKey, featureProblem, isInvisible, TOO_MANY_FEATURES, uniqueFeatures } from '../../shared/unitFeatures.ts'
 
 // Nur Vorschläge, gespeichert wird keiner davon, bevor ihn jemand übernimmt. Kurz und nur, was an der Wohnung zu sehen
 // ist: nichts, was Mieter nach geschützten Merkmalen sortierte (§ 1 AGG).
@@ -13,11 +14,22 @@ export type FeatureTake = { features: string[]; added: string[]; present: string
 // Der getippte Text als Merkmale; ein Komma trennt. Mit `problem` ist nichts übernommen.
 export function takeFeatures(features: readonly string[], text: string, used: readonly UnitFeatureCount[]): FeatureTake {
   const names = uniqueFeatures(text.split(','), [...features, ...used.map((u) => u.name), ...STARTER_FEATURES])
+  // Nur Unsichtbares getippt oder eingefügt: ein Satz statt eines Feldes, das sich ohne Folge leert
+  if (names.length === 0 && isInvisible(text)) return { features: [...features], added: [], present: [], problem: featureProblem('') }
   const has = new Set(features.map(featureKey))
   const added = names.filter((n) => !has.has(featureKey(n)))
   const problem = added.map(featureProblem).find((p) => p !== null) ?? (added.length > 0 && features.length + added.length > FEATURES_PER_UNIT ? TOO_MANY_FEATURES : null)
   if (problem !== null) return { features: [...features], added: [], present: [], problem }
   return { features: [...features, ...added], added, present: names.filter((n) => has.has(featureKey(n))), problem: null }
+}
+
+// Was beim Speichern nur noch getippt dastand und dabei als neuer Begriff entsteht, als Satz für die Meldung: Ein halbes Wort
+// („Kel“) würde sonst unbemerkt zum Merkmal. `known`: die Begriffe, die es schon gibt.
+export function createdFeaturesText(form: { features: readonly string[]; featureText: string }, known: readonly string[]): string | null {
+  const has = new Set(known.map(featureKey))
+  const created = takeFeatures(form.features, form.featureText, []).added.filter((n) => !has.has(featureKey(n)))
+  if (created.length === 0) return null
+  return `${created.length === 1 ? 'Merkmal' : 'Merkmale'} ${andList(created.map((n) => `„${n}“`))} neu angelegt.`
 }
 
 export type FeatureOption = { kind: 'used'; name: string; units: number } | { kind: 'start' | 'new'; name: string }

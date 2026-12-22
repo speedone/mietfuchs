@@ -88,3 +88,66 @@ test('löschen fragt mit der Zahl der Einheiten und mit Gefahr', async () => {
   expect(await screen.findByText(/„Balkon“ ist gelöscht \(3 Einheiten\)/)).toBeTruthy()
   expect(sent).toEqual([{ url: expect.stringContaining('/api/unit-features/delete'), body: { name: 'Balkon' } }])
 })
+
+const rename = (from: string, to: string) => {
+  fireEvent.click(row(from).getByRole('button', { name: /^Umbenennen/ }))
+  fireEvent.change(screen.getByRole('textbox', { name: /Neuer Name/ }), { target: { value: to } })
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+}
+
+test('derselbe Name: Das Feld geht zu, nichts geht hinaus, kein „Rückgängig“; der Fokus steht wieder am Knopf', async () => {
+  await open()
+  rename('Balkon', ' Balkon ')
+  await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
+  expect(sent).toEqual([])
+  expect(screen.queryByRole('button', { name: 'Rückgängig …' })).toBeNull()
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Umbenennen: Balkon' })))
+})
+
+test('hat der Server nichts geändert, gibt es kein „Rückgängig“', async () => {
+  answers = [{ status: 200, body: { name: 'Loggia', units: 3, merged: false, groupId: null } }]
+  await open()
+  rename('Balkon', 'Loggia')
+  await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
+  expect(changed).toHaveBeenCalled()
+  expect(screen.queryByRole('button', { name: 'Rückgängig …' })).toBeNull()
+})
+
+test('nach „Rückgängig“ und nach „Schließen“ der Meldung bleibt der Fokus im Fenster, der Name geht zurück', async () => {
+  answers = [
+    { status: 200, body: { name: 'Loggia', units: 3, merged: false, groupId: 42 } },
+    { status: 200, body: { kind: 'journal', mode: 'including', startId: 42, token: 't', entry: { id: 42, firstId: 42, at: '2026-01-01T00:00:00.000Z', title: 'Merkmal' }, entries: [{ id: 42, firstId: 42, at: '2026-01-01T00:00:00.000Z', title: 'Merkmal', changes: 1 }], changes: 1, refusals: [], files: { restore: 0, trash: 0 }, notes: [], frozen: [] } },
+    { status: 200, body: {} },
+    { status: 200, body: { name: 'Kamin', units: 1, merged: false, groupId: 43 } },
+  ]
+  await open()
+  const list = screen.getByRole('group', { name: 'Benutzte Merkmale' })
+  rename('Balkon', 'Loggia')
+  fireEvent.click(await screen.findByRole('button', { name: 'Rückgängig …' }))
+  const dialog = await screen.findByRole('alertdialog')
+  fireEvent.click(within(dialog).getAllByRole('button').find((b) => /ückgängig|zurück/i.test(b.textContent ?? '')) ?? expect.fail('Knopf'))
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Rückgängig …' })).toBeNull())
+  await waitFor(() => expect(document.activeElement).toBe(list))
+  expect(changed.mock.calls).toEqual([[{ from: 'Balkon', to: 'Loggia' }], [{ from: 'Loggia', to: 'Balkon' }]])
+  rename('Wanne', 'Kamin')
+  const note = (await screen.findByText(/heißt jetzt „Kamin“/)).closest<HTMLElement>('[role="status"]') ?? expect.fail('Meldung')
+  fireEvent.click(within(note).getByRole('button', { name: 'Schließen' }))
+  await waitFor(() => expect(document.activeElement).toBe(list))
+})
+
+test('gibt es den Begriff nicht mehr, lädt die Liste neu und der Satz sagt es', async () => {
+  answers = [{ status: 404, body: { error: 'Dieses Merkmal gibt es nicht (mehr).' } }]
+  await open()
+  rename('Balkon', 'Loggia')
+  expect(await screen.findByText(/„Balkon“ gibt es nicht mehr/)).toBeTruthy()
+  expect(changed).toHaveBeenCalledTimes(1)
+  expect(screen.queryByRole('textbox')).toBeNull()
+})
+
+test('„Strg+S speichert“ steht nur da, solange ein Name bearbeitet wird; archivierte Objekte sind genannt', async () => {
+  await open()
+  expect(screen.queryByText(/Strg\+S/)).toBeNull()
+  expect(screen.getByText(/aller Objekte, auch archivierter/)).toBeTruthy()
+  fireEvent.click(row('Balkon').getByRole('button', { name: /^Umbenennen/ }))
+  expect(screen.getByText(/Strg\+S/)).toBeTruthy()
+})

@@ -4,7 +4,7 @@
 //
 // Beim Verlassen übernimmt das Feld nichts: Die neue Marke schöbe die Felder darunter weg, während jemand sie anklickt. Der
 // Text bleibt stehen und zählt beim Speichern mit (`featureText` in unitForm.ts).
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
 import type { UnitFeatureCount } from '../../../shared/types.ts'
 import { andList } from '../../../shared/wording.ts'
 import { featureOptions, takeFeatures, unitCountText, type FeatureOption } from '../unitFeaturesForm'
@@ -58,6 +58,15 @@ export default function FeatureField({ value, used, onChange, error, onFix, id }
     if (at >= 0) take(text.slice(0, at), text.slice(at + 1))
     else onChange({ ...value, text })
   }
+  // Eine kopierte Spalte oder Aufzählung: Zeilenumbruch, Tab und Semikolon trennen beim Einfügen wie ein Komma. Ein einzeiliges
+  // Feld ließe die Umbrüche sonst weg, und aus drei Begriffen würde einer.
+  const onPaste = (e: ClipboardEvent<HTMLInputElement>) => {
+    const text = e.clipboardData.getData('text')
+    if (!/[\r\n\t;]/.test(text)) return
+    e.preventDefault()
+    const { selectionStart, selectionEnd, value: old } = e.currentTarget
+    type(old.slice(0, selectionStart ?? old.length) + text.replace(/[\r\n\t;]+/g, ',') + old.slice(selectionEnd ?? old.length))
+  }
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing) return
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -106,7 +115,7 @@ export default function FeatureField({ value, used, onChange, error, onFix, id }
           {(p) => (
             <input {...p} ref={input} type="text" role="combobox" autoComplete="off" autoCapitalize="none" enterKeyHint="enter" placeholder="z. B. Balkon"
               aria-autocomplete="list" aria-expanded={showList} aria-controls={showList ? `${uid}-list` : undefined} aria-activedescendant={current ? optionId(active) : undefined}
-              value={value.text} onChange={(e) => type(e.target.value)} onKeyDown={onKeyDown} onClick={() => setOpen(true)} onBlur={() => { setOpen(false); setActive(-1) }} />
+              value={value.text} onChange={(e) => type(e.target.value)} onKeyDown={onKeyDown} onPaste={onPaste} onClick={() => setOpen(true)} onBlur={() => { setOpen(false); setActive(-1) }} />
           )}
         </Field>
         {showList && (

@@ -119,7 +119,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Tabelle, etwa um Wohnungen einer Größe nach Kaltmiete je m² zu vergleichen. Sortierung und Filter merkt sich der
    Browser je Seite ([#1051](https://github.com/speedone/mietfuchs/issues/1051)).
    **Merkmale:** An jeder Wohnung kannst du kurze Begriffe eintragen, etwa Balkon, Badewanne oder Einbauküche. Beim Tippen
-   schlägt Mietfuchs die schon benutzten vor, ein neuer entsteht mit Enter oder Komma. „Filter“ zeigt dann nur Wohnungen, auf
+   schlägt Mietfuchs die schon benutzten vor, ein neuer entsteht mit Enter oder Komma. Suche und „Filter“ stehen dann schon ab zwei Einheiten da. „Filter“ zeigt dann nur Wohnungen, auf
    die alle gewählten zutreffen, auch zusammen mit „Frei“ und Zimmerzahl; die Suche findet sie ebenso, Ausdruck und CSV nehmen
    sie mit. „Merkmale verwalten …“ benennt einen Begriff an allen Wohnungen um, führt zwei zusammen oder löscht ihn. Auf
    Abrechnung und Mieterhöhung haben sie keinen Einfluss ([#1156](https://github.com/speedone/mietfuchs/issues/1156)).

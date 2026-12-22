@@ -1,7 +1,7 @@
 // Merkmale der Wohnung im Formular (#1156): was ein getippter Text ergibt und welche Vorschläge dazu stehen.
 import { describe, expect, test } from 'vitest'
 import { FEATURE_MAX_LENGTH, FEATURES_PER_UNIT } from '../../shared/unitFeatures.ts'
-import { featureOptions, STARTER_FEATURES, takeFeatures } from './unitFeaturesForm'
+import { createdFeaturesText, featureOptions, STARTER_FEATURES, takeFeatures } from './unitFeaturesForm'
 import { buildUnitBody, EMPTY_UNIT_FORM, unitToForm } from './unitForm'
 
 const used = [{ name: 'balkon', units: 1 }, { name: 'Große Küche', units: 3 }]
@@ -62,4 +62,18 @@ describe('Formular der Wohnung', () => {
     const bad = buildUnitBody({ ...form, featureText: 'x'.repeat(41) })
     expect('problems' in bad && bad.problems[0]?.field).toBe('features')
   })
+})
+
+describe('beim Speichern noch getippt', () => {
+  test('ein neuer Begriff steht in der Meldung, ein benutzter oder schon gewählter nicht', () => {
+    expect(createdFeaturesText({ features: [], featureText: 'Kel' }, ['Keller'])).toBe('Merkmal „Kel“ neu angelegt.')
+    expect(createdFeaturesText({ features: ['Kel'], featureText: 'keller, kel, Kamin, Sauna' }, ['Keller'])).toBe('Merkmale „Kamin“ und „Sauna“ neu angelegt.')
+    expect(createdFeaturesText({ features: ['Kamin'], featureText: '' }, [])).toBeNull()
+    expect(createdFeaturesText({ features: [], featureText: 'KELLER' }, ['Keller'])).toBeNull()
+  })
+})
+
+test('ein Text nur aus unsichtbaren Zeichen ist kein Merkmal und wird nicht still verschluckt', () => {
+  expect(takeFeatures([], '\u200b', used).problem).toMatch(/braucht einen Namen/)
+  expect(takeFeatures([], 'Kamin,\u200b', used)).toMatchObject({ features: ['Kamin'], problem: null })
 })
