@@ -1,4 +1,4 @@
-// Ergebnisse der Abrechnungen über die Jahre (#1109): was das Seitenfenster aus der Antwort von `GET /api/result-history`
+// Ergebnisse der Abrechnungen über die Jahre (#1109): was der Bericht aus der Antwort von `GET /api/result-history`
 // macht, ohne DOM (resultHistoryView.test.ts). Gerechnet hat der Server (server/src/resultHistory.ts, aus der Übersicht
 // „Ergebnis je Mieter“); hier entstehen nur Texte, Zeilen und das Diagramm. Das Ergebnis steht in Worten (`resultText`),
 // nie nur als Vorzeichen; ein Zeitraum ohne den Mieter bleibt leer.

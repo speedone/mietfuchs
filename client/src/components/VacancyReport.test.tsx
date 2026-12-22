@@ -51,7 +51,7 @@ async function open() {
   render(<PeriodProvider><PropertyProvider><UIProvider><Berichte units={units} tenancies={[]} onNavigate={vi.fn()} /></UIProvider></PropertyProvider></PeriodProvider>)
   const tile = (await screen.findByRole('heading', { name: 'Leerstand und Mietausfall', level: 3 })).closest('li') ?? expect.fail('Kachel fehlt')
   fireEvent.click(within(tile as HTMLElement).getByRole('button', { name: 'Ansehen (Leerstand und Mietausfall)' }))
-  return screen.findByRole('dialog', { name: 'Leerstand und Mietausfall' })
+  return screen.findByRole('region', { name: 'Leerstand und Mietausfall' })
 }
 
 test('Vorjahr des gewählten Objekts: Leerstand je Einheit, Schätzung mit Satz, Rückstand laut Mietkonto', async () => {

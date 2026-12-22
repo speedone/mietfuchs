@@ -69,7 +69,7 @@ async function open() {
   const section = (await screen.findByRole('heading', { name: 'Was ergibt die Abrechnung?' })).closest('section') ?? expect.fail('Abschnitt fehlt')
   const tile = within(section as HTMLElement).getByRole('heading', { name: TITLE, level: 3 }).closest('li') ?? expect.fail('Kachel fehlt')
   fireEvent.click(within(tile as HTMLElement).getByRole('button', { name: /^Ansehen/ }))
-  return screen.findByRole('dialog', { name: TITLE })
+  return screen.findByRole('region', { name: TITLE })
 }
 
 const text = (el: Element) => (el.textContent ?? '').replace(/\u00a0/g, ' ').replace(/\u00ad/g, '')

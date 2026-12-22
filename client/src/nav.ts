@@ -92,6 +92,12 @@ export const PAGE_VIEWS = {
   // #1010: „vergleich“ hieß „Vergleich zum Vorjahr“ und trug auch „Kosten je Wohnung“; die Kennung bleibt für gemerkte
   // Wahl und Sprünge.
   kosten: { positionen: 'Positionen', vergleich: 'Überblick & Vorjahr', wohnungen: 'Kosten je Wohnung' },
+  // Die Berichte mit eigenem Baustein (#1128, Schritt 2): je einer eine Ansicht der Seite, Kennung wie `ReportViewId`
+  // (reports.ts), Beschriftung wie der Titel der Kachel (reports.test.ts prüft beides).
+  berichte: {
+    surplus: 'Überschuss je Objekt über die Jahre', costPerM2: 'Betriebskosten je m² im Verlauf', rentHistory: 'Miete im Verlauf',
+    vacancy: 'Leerstand und Mietausfall', resultHistory: 'Ergebnisse der Abrechnungen über die Jahre', maintenance: 'Instandhaltung je Objekt',
+  },
   // Die Stammdaten in Reitern (#991, Schritt 3)
   stammdaten: { objekt: 'Objekt', wohnungen: 'Wohnungen', mietverhaeltnisse: 'Mietverhältnisse', heizung: 'Heizung' },
   // Die Einstellungen in Reitern (#991, Schritt 2); der Verlauf (#318) ist seitdem einer davon, kein Eintrag der Navigation.

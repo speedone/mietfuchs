@@ -116,10 +116,17 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   weg oder nennt den Grund statt des Knopfs. Fenster öffnet das Sprungziel `{ kind: 'drawer', drawer }` (`useDrawerTarget`
   in focus.ts; Stammdaten über die Knöpfe, Abrechnung über `TenantOverviewJump`), die Mietrückstände
   `{ kind: 'section', section: 'rentArrears' }` (Cockpit zeigt „Alle Objekte“ über `showAll`, ohne die gemerkte Wahl).
-  Ein neuer Bericht ist ein Eintrag `report` plus Baustein in `REPORT_VIEWS` ([reportViews.tsx](src/reportViews.tsx)),
-  der sein eigenes Seitenfenster zeichnet; ohne Gruppe unter „Neue Berichte“, das ohne Eintrag fehlt.
+  Ein neuer Bericht ist ein Eintrag `report` plus Baustein in `REPORT_VIEWS` ([reportViews.tsx](src/reportViews.tsx))
+  und eine Ansicht in `PAGE_VIEWS.berichte` (nav.ts, Kennung = `ReportViewId`, Beschriftung = Titel der Kachel,
+  reports.test.ts); ohne Gruppe unter „Neue Berichte“, das ohne Eintrag fehlt. **Seit #1128 kein Seitenfenster**: Der
+  Baustein zeichnet [ReportFrame.tsx](src/components/ReportFrame.tsx) („← Alle Berichte“, Titel mit Fokus beim Öffnen,
+  Drucken und CSV rechts, Inhalt in einer Karte), die Seite zeigt ihn statt der Kacheln über die ganze Breite; zurück
+  bekommt der Knopf der Kachel den Fokus (`data-report-view`). `berichte:<Kennung>` springt hinein (`useViewJump`), auch
+  aus der Suche (schon offen: Fokus auf den Titel). Der offene Bericht ist je Sitzung gemerkt (`mietfuchs.berichte.bericht`)
+  und übersteht den Wechsel von Objekt und Zeitraum; ohne Knopf an der Kachel geht der Fokus zurück auf den Seitentitel. Eine
+  Wahl im Bericht (Jahr, Objekte) ist Ansicht, kein Pflichtfeld (S25) und kein offenes Formular.
   **„Überschuss je Objekt über die Jahre“** (#1100, `surplus`, Gruppe `steuer`,
-  [SurplusYearsDrawer.tsx](src/components/SurplusYearsDrawer.tsx), Logik in [surplusView.ts](src/surplusView.ts) und
+  [SurplusYearsReport.tsx](src/components/SurplusYearsReport.tsx), Logik in [surplusView.ts](src/surplusView.ts) und
   shared/surplusYears.ts): lädt `GET /api/tax/overview/years` einmal (installationsweit) und wählt nur aus, „Objekte“
   ab zwei nicht archivierten; je Jahr Einnahmen, Werbungskosten, Überschuss, Veränderung zum gezeigten Vorjahr (Betrag,
   darunter Prozent nur bei einem Vorjahr ungleich 0), ein Jahr mit Fehler als Satz; führende Jahre ohne Betrag lässt der
@@ -127,7 +134,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Sprungziel `section`/`taxOverview` auf die Karte „Alle Objekte {Jahr}“, Steuer.tsx nimmt dafür `focus`). `Chart` gruppiert mit eigener Tabelle
   (`table`), Druck als Blatt `print-surplus` (tenant-overview.css, Fall `ueberschuss-je-jahr` in
   scripts/print-width-views.mjs), CSV vom Server.
-- **Betriebskosten je m² im Verlauf** (#1101, [CostPerAreaDrawer.tsx](src/components/CostPerAreaDrawer.tsx), Zeilen und
+- **Betriebskosten je m² im Verlauf** (#1101, [CostPerAreaReport.tsx](src/components/CostPerAreaReport.tsx), Zeilen und
   Texte in [costPerAreaView.ts](src/costPerAreaView.ts)): Baustein `costPerM2` in `REPORT_VIEWS`, Kachel unter „Was kostet
   mein Haus?“ (ab einer Wohnung). Lädt `GET /api/cost-per-area` (Server: server/src/CLAUDE.md), rechnet nichts: Diagramm
   der Betriebskosten je m² (`Chart`, nur Zeiträume mit Fläche), Tabelle je Zeitraum (Veränderung als zweite Zeile unter
@@ -138,7 +145,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   darunter. Im Druck zeigt die Tabelle je Kostenart die letzten `PRINT_CATEGORY_PERIODS` (6) Zeiträume mit Satz.
   Drucken als Portal (`print-cost-per-area` in tenant-overview.css, A4 quer, Fall `betriebskosten-je-m2` in
   scripts/print-width-views.mjs), CSV vom Server. Primärknopf „Drucken“ (Ausnahme in S16).
-- **Miete im Verlauf** (#1107, [RentHistoryDrawer.tsx](src/components/RentHistoryDrawer.tsx), Texte und Zeilen in
+- **Miete im Verlauf** (#1107, [RentHistoryReport.tsx](src/components/RentHistoryReport.tsx), Texte und Zeilen in
   [rentHistoryView.ts](src/rentHistoryView.ts)): Baustein `rentHistory` in `REPORT_VIEWS`, Kachel unter „Wo ist Luft bei
   der Miete?“ (ab einem Mietverhältnis). Lädt `GET /api/rent-history` (Server: server/src/CLAUDE.md), rechnet nichts:
   Linien je Wohnung der Kaltmiete je m² (`Chart` `line`; eine Lücke ist `null`, die Linie bricht ab, kein Punkt, keine
@@ -148,7 +155,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Im Druck nur die letzten fünf Jahre und heute (`printedReport`, mit Satz): Die Prüfung der Druckbreite misst auch ein
   Blatt quer an 186 mm, zehn Jahre ragten hinaus. Drucken als Portal (`print-rent-history` in tenant-overview.css, A4 quer, Fall
   `miete-im-verlauf` in scripts/print-width-views.mjs), CSV vom Server. Primärknopf „Drucken“ (Ausnahme in S16).
-- **Ergebnisse der Abrechnungen über die Jahre** (#1109, [ResultHistoryDrawer.tsx](src/components/ResultHistoryDrawer.tsx),
+- **Ergebnisse der Abrechnungen über die Jahre** (#1109, [ResultHistoryReport.tsx](src/components/ResultHistoryReport.tsx),
   Texte und Zeilen in [resultHistoryView.ts](src/resultHistoryView.ts)): Baustein `resultHistory` in `REPORT_VIEWS`, Kachel
   unter „Was ergibt die Abrechnung?“ (ab einem Mietverhältnis), bewusst anders benannt als „Nachzahlungen und Guthaben aus
   Abrechnungen“ (offene Posten im Mietkonto, bleibt). Lädt `GET /api/result-history` (Server: server/src/CLAUDE.md),
@@ -160,7 +167,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   mit den letzten fünf Zeiträumen (`printedReport`, mit Satz). Drucken als Portal (`print-result-history` in
   tenant-overview.css, A4 quer, Fall `ergebnisse-ueber-die-jahre` in scripts/print-width-views.mjs), CSV vom Server.
   Primärknopf „Drucken“ (Ausnahme in S16).
-- **Instandhaltung je Objekt** (#1110, [MaintenanceHistoryDrawer.tsx](src/components/MaintenanceHistoryDrawer.tsx), Texte
+- **Instandhaltung je Objekt** (#1110, [MaintenanceHistoryReport.tsx](src/components/MaintenanceHistoryReport.tsx), Texte
   und Zeilen in [maintenanceHistoryView.ts](src/maintenanceHistoryView.ts)): Baustein `maintenance` in `REPORT_VIEWS`,
   Kachel unter „Was kostet mein Haus?“ (ab einer Wohnung). Lädt `GET /api/maintenance-history` (Server: server/src/CLAUDE.md),
   rechnet nichts: `Chart` gestapelt je Jahr (einer Wohnung zugeordnet, ganzes Haus), Tabelle je Jahr mit Werbungskosten
@@ -737,7 +744,7 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   ändert, ändert beide. Ein Zimmer ohne eigenes Mietverhältnis ist mit seiner Wohnung belegt, wenn sie als Ganze vermietet
   (`withFlat`, „mit der Wohnung vermietet“) oder selbst genutzt ist (`roomStateOn`).
 - **„Leerstand und Mietausfall“** (#1108, Seite „Berichte“, `vacancy`, Gruppe `belegung`, ab einer Wohnung;
-  [VacancyDrawer.tsx](src/components/VacancyDrawer.tsx), Texte in [vacancyView.ts](src/vacancyView.ts), Typen in
+  [VacancyReport.tsx](src/components/VacancyReport.tsx), Texte in [vacancyView.ts](src/vacancyView.ts), Typen in
   shared/vacancy.ts): lädt `GET /api/vacancy/{Jahr}?property=` für das gewählte Objekt, Jahr im Fenster (`YearField`,
   Start beim gewählten Kalenderjahr, sonst Vorjahr; ein künftiges lädt nicht). Tabelle je Einheit (Zimmer eingerückt
   unter ihrer Wohnung) mit freien Tagen und Monaten, Zeiträumen, zuletzt vereinbarter Kaltmiete und der Schätzung, dazu

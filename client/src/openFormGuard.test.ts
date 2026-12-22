@@ -22,6 +22,7 @@ const EXCEPTIONS: Record<string, string> = {
   './components/SearchDialog.tsx': 'Nur die Suchanfrage der globalen Suche (#1060), kein gespeicherter Stand; `api(` fragt nur die Treffer.',
   './components/LoginDialog.tsx': 'Nur das Passwort der Anmeldung (#528); es ist kein Stand der Seite, und unter dem modalen Dialog gibt es keinen Seitenwechsel.',
   './components/ServiceImportReview.tsx': 'Teil von ServiceImportCard, die sich anmeldet, solange der Vorschlag offen ist.',
+  './components/SurplusYearsReport.tsx': 'Nur die Wahl „Objekte“ des Berichts (#1100), eine Ansicht ohne gespeicherten Wert; seit #1128 in der Seite statt im Seitenfenster, `api(` lädt nur die Jahre.',
   './components/UnitsTable.tsx': 'Nur die Wahl „Alle Objekte“ der Tabelle der Wohnungen (#1051), eine Ansicht ohne gespeicherten Wert; `api(` lädt die übrigen Objekte.',
   './components/SmallRepairField.tsx': 'Feldteil im Seitenfenster der Kostenposition (#982), dessen `value` die Zuordnung umfasst; `api(` holt nur die Vorschau des Jahres.',
   './components/RentEquipmentSection.tsx': 'Teil des Seitenfensters „Mieterhöhung“ (#1052), dessen `value` die gewählte Ausstattung (`equipmentIds`) umfasst; `api(` lädt nur die Ausstattung.',

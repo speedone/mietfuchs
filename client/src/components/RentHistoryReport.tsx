@@ -1,11 +1,11 @@
-// Bericht „Miete im Verlauf“ (#1107), geöffnet aus der Kachel der Seite „Berichte“ (reportViews.tsx). Das
-// Seitenfenster lädt `GET /api/rent-history` für das gewählte Objekt und rechnet nichts selbst (Texte und Zeilen in
-// rentHistoryView.ts). Das Diagramm nimmt die Tabelle des Fensters als seine Tabelle (`table` an `Chart`), denn sie nennt
+// Bericht „Miete im Verlauf“ (#1107), geöffnet aus der Kachel der Seite „Berichte“ (reportViews.tsx). Der
+// Bericht lädt `GET /api/rent-history` für das gewählte Objekt und rechnet nichts selbst (Texte und Zeilen in
+// rentHistoryView.ts). Das Diagramm nimmt die Tabelle des Berichts als seine Tabelle (`table` an `Chart`), denn sie nennt
 // jede seiner Zahlen. Drucken hängt das Blatt als Portal an `body` (`print-rent-history` in tenant-overview.css, A4 quer),
 // „Als CSV exportieren“ holt die Datei vom Server.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import Drawer from './Drawer'
+import ReportFrame from './ReportFrame'
 import Chart from './Chart'
 import LoadGate from './LoadGate'
 import Table from './Table'
@@ -107,7 +107,7 @@ function RentHistoryPrinter({ report, onDone }: { report: RentHistoryReport; onD
 
 const perM2Format = (cents: number): string => `${fmtEuro(cents)}/m²`
 
-export default function RentHistoryDrawer({ onClose }: ReportViewProps) {
+export default function RentHistoryReport({ onClose }: ReportViewProps) {
   const toast = useToast()
   const { property } = useProperty()
   const propertyId = property?.id
@@ -131,16 +131,7 @@ export default function RentHistoryDrawer({ onClose }: ReportViewProps) {
   }
   return (
     <>
-      <Drawer
-        open
-        title={RENT_HISTORY_TITLE}
-        subtitle={`Je Wohnung die Kaltmiete am 1. Januar jedes Jahres (Spalte je Jahr) und ${report?.archivedOn ? 'am Tag des Übergangs' : 'heute'}, je m², mit letzter Änderung und Abstand.`}
-        hint="Esc schließt"
-        cancelLabel="Schließen"
-        width={1040}
-        onClose={onClose}
-        // Nur Ansicht: Der Stand ist das Objekt, wie bei der Müllmeldung; Schließen fragt nie nach Änderungen.
-        value={propertyId}
+      <ReportFrame title={RENT_HISTORY_TITLE} subtitle={`Je Wohnung die Kaltmiete am 1. Januar jedes Jahres (Spalte je Jahr) und ${report?.archivedOn ? 'am Tag des Übergangs' : 'heute'}, je m², mit letzter Änderung und Abstand.`} onClose={onClose}
         actions={<>
           <button className="btn" disabled={!ready || empty} onClick={() => report && setPrinting(report)}>Drucken</button>
           <button className="btn secondary" disabled={!ready || empty} onClick={() => void csv()}>Als CSV exportieren</button>
@@ -155,7 +146,7 @@ export default function RentHistoryDrawer({ onClose }: ReportViewProps) {
               : <RentHistoryTable report={report} />)}
           </div>
         </LoadGate>
-      </Drawer>
+      </ReportFrame>
       {printing && <RentHistoryPrinter report={printing} onDone={() => setPrinting(null)} />}
     </>
   )
