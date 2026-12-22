@@ -165,7 +165,10 @@ test('Kosten je Wohnung: Kontextzeile und Bericht im Kalenderjahr', async () => 
   await go(/Berichte$/, /^Berichte$/)
   fireEvent.click(await screen.findByRole('button', { name: 'Ansehen (Kosten je Wohnung)' }, SLOW))
   const calendarYear = await screen.findByRole('combobox', { name: 'Kalenderjahr' }, SLOW)
-  await waitFor(() => expect(context()).toBe(`Haus B · Kalenderjahr ${(calendarYear as HTMLSelectElement).value}`), SLOW)
+  // Vorgabe ist das Jahr aus Mietkonto und Steuer; die eigene Wahl (#1144) gilt nur für die Berichte
+  const preset = (calendarYear as HTMLSelectElement).selectedOptions[0]?.textContent ?? ''
+  expect(preset).toMatch(/^\d{4} \(wie Steuer\)$/)
+  await waitFor(() => expect(context()).toBe(`Haus B · Kalenderjahr ${preset.slice(0, 4)}`), SLOW)
   fireEvent.change(calendarYear, { target: { value: String(YEAR - 2) } })
   await waitFor(() => expect(context()).toBe(`Haus B · Kalenderjahr ${YEAR - 2}`), SLOW)
   expect(await screen.findByText(new RegExp(`^Im Jahr ${YEAR - 2} sind in diesem Objekt keine Kosten bezahlt worden`), {}, SLOW)).toBeTruthy()

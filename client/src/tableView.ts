@@ -292,7 +292,8 @@ export const groupHead = (g: Pick<TableGroup<unknown>, 'label' | 'count' | 'sums
 
 // Die Chips über einer Tabelle je Gruppe mit ihrer Zahl über alle Zeilen. Ein Chip ohne Zeilen entfällt, eine Gruppe mit
 // nur einem Chip auch (sie ließe alles stehen oder nichts); was gewählt ist, bleibt stehen, damit man es abwählen kann.
-export type FilterGroup = { group: string; chips: { id: string; label: string; count: number; pressed: boolean }[] }
+// Ohne `count`, wo sich nicht zählen lässt, was noch nicht geladen ist (Objekte eines Berichts, #1144).
+export type FilterGroup = { group: string; chips: { id: string; label: string; count?: number; pressed: boolean }[] }
 export function visibleFilters<R>(rows: readonly R[], filters: readonly TableFilter<R>[], chosen: readonly string[]): FilterGroup[] {
   const groups: FilterGroup[] = []
   for (const f of filters) {

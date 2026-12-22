@@ -8,6 +8,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Berichte über mehrere Objekte, mit Filter und Gruppen: „Kosten je Wohnung“ und „Belegung“ zeigen auf Wunsch ausgewählte
+  oder alle Objekte mit Summe je Objekt und gesamt, gefiltert nach Nutzungsart, Wohnfläche, Kostenart, umlagefähig oder
+  nicht und „Nur freie Einheiten“, gruppiert nach Objekt, Kostenart oder Stand. Beide lassen sich jetzt drucken, die
+  Belegung auch als CSV speichern; Blatt und Datei enthalten genau die Auswahl. Lässt sich ein Objekt nicht laden, sagt
+  das jede Summe. Mit einem Haus und wenigen Wohnungen sieht der Bericht aus wie bisher. Die CSV-Datei „Kosten je
+  Wohnung“ hat über mehrere Objekte am Ende eine Spalte `Objekt`, sonst ist sie unverändert
+  ([#1144](https://github.com/speedone/mietfuchs/issues/1144)).
 - Listen filtern und gruppieren, überall gleich: Über Wohnungen, Mietverhältnissen, Kosten, Zahlungen, Zählern und
   „Mieterhöhungen im Überblick“ steht eine Zeile mit „Suchen“, „Filter“ und „Gruppieren nach“ (etwa Objekt, Stand,
   Zimmerzahl, Kostenart, Monat; mit Anzahl und Summe je Gruppe). Gesetzte Filter stehen darunter als Marken und lassen sich

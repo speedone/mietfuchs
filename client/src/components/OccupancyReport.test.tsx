@@ -2,9 +2,9 @@
 // Belegung der Einheiten (#886), seit #1128 der Bericht `occupancy` der Seite „Berichte“: Stand heute, Filter und die
 // Mieter je Einheit; „alle Objekte“ nur ab zwei Objekten, ohne archivierte.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { PropertyProvider } from '../property'
-import { UIProvider } from './feedback'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { renderReport } from '../testing/reportPage'
+import type { ReportFilter } from '../reportFilter'
 import OccupancyReport from './OccupancyReport'
 import type { Property, Tenancy, Unit } from '../types'
 
@@ -35,6 +35,7 @@ const TENANCIES: Record<string, Tenancy[]> = {
 beforeEach(() => {
   properties = [property('p1', 'Haus Eins')]
   asked = []
+  sessionStorage.clear()
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 11, 12, 12))
   vi.stubGlobal('fetch', async (url: string) => {
@@ -58,8 +59,8 @@ afterEach(() => {
 })
 
 const close = vi.fn()
-const openReport = () => {
-  render(<UIProvider><PropertyProvider><OccupancyReport onClose={close} onNavigate={() => {}} /></PropertyProvider></UIProvider>)
+const openReport = (filter?: Partial<ReportFilter>) => {
+  renderReport(OccupancyReport, { onClose: close, ...(filter ? { filter } : {}) })
   return screen.findByRole('region', { name: 'Belegung' })
 }
 const text = (el: HTMLElement) => (el.textContent ?? '').replace(/ /g, ' ')
@@ -90,18 +91,32 @@ test('ein Objekt: Stand heute je Einheit, Art nur, wo gewählt; Mieter je Einhei
   expect(asked).toEqual(['/api/units?property=p1'])
 })
 
-test('Filter: nur freie, nach Art; das Auswahlfeld zeigt die gewählte Art; ohne Treffer ein Satz', async () => {
-  const drawer = await openReport()
+test('Filter aus der gemeinsamen Leiste: nur freie, nach Nutzungsart; ohne Treffer ein Satz mit dem Weg zurück', async () => {
+  const drawer = await openReport({ filters: ['free:yes'] })
   const table = await within(drawer).findByRole('table', { name: 'Belegung, Haus Eins' })
-  fireEvent.click(within(drawer).getByRole('checkbox', { name: 'Nur freie Einheiten' }))
   expect(within(table).getAllByRole('row').slice(1).map((r) => text(r))).toEqual([expect.stringContaining('Garage 1'), expect.stringContaining('Whg B')])
-  const select = within(drawer).getByRole('combobox', { name: 'Art' }) as HTMLSelectElement
-  fireEvent.change(select, { target: { value: 'stellplatz' } })
-  expect(select.value).toBe('stellplatz')
-  expect(select.selectedOptions[0]?.textContent).toBe('Stellplatz oder Garage')
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Filter (1)' }))
+  fireEvent.click(within(within(drawer).getByRole('group', { name: 'Nutzungsart' })).getByRole('button', { name: /^Stellplatz oder Garage/ }))
   expect(within(drawer).getAllByRole('row').slice(1).map((r) => text(r))).toEqual([expect.stringContaining('Garage 1')])
-  fireEvent.change(select, { target: { value: 'gewerbe' } })
-  expect(within(drawer).getByText('Keine Einheit passt zur Auswahl.')).toBeTruthy()
+  cleanup()
+  const empty = await openReport({ filters: ['usage:gewerbe'] })
+  expect(await within(empty).findByText('Zu dieser Auswahl gibt es keine Einheit.')).toBeTruthy()
+  fireEvent.click(within(empty).getByRole('button', { name: 'Filter zurücksetzen' }))
+  expect(await within(empty).findByRole('table', { name: 'Belegung, Haus Eins' })).toBeTruthy()
+})
+
+test('ein Haus mit wenigen Einheiten: nur Drucken und CSV, kein Filter; das Blatt nennt Fläche und Kaltmiete', async () => {
+  vi.stubGlobal('print', () => {})
+  const drawer = await openReport()
+  await within(drawer).findByRole('table', { name: 'Belegung, Haus Eins' })
+  expect(within(drawer).queryByRole('button', { name: /^Filter/ })).toBeNull()
+  expect(within(drawer).queryAllByRole('combobox')).toEqual([])
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Drucken' }))
+  await waitFor(() => expect(document.querySelector('.list-print')).not.toBeNull())
+  const sheet = text(document.querySelector('.list-print') as HTMLElement).replace(/\u00a0/g, ' ')
+  expect(sheet).toContain('ObjektHaus EinsStandheute, 12.12.2026')
+  expect(sheet).toContain('Whg AWohnung50 m²vermietet an Mieter jetzt seit 01.01.2021650,00 €')
+  expect(sheet).toContain('Gesamt: 3 Einheiten, 2 frei')
 })
 
 // #991 Schritt 3: Ab zwei Objekten wählt der Bericht „Alle Objekte“ (Ansicht, kein Entwurf).

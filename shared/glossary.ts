@@ -811,6 +811,9 @@ export const GLOSSARY = {
     short: 'Was im Kalenderjahr bezahlt wurde, je Wohnung und für das ganze Haus, getrennt nach Betriebskosten und Erhaltung. Einer Wohnung zugeordnet ist nur, was allein sie betrifft; nichts wird nach Fläche verteilt.',
     example: 'Dachreparatur 3.000 € und Grundsteuer 600 € betreffen das ganze Haus, eine Spüle für 450 € ist nicht umlagefähig und direkt OG zugeordnet. Ergebnis: OG 450 € Erhaltung, ganzes Haus 600 € Betriebskosten und 3.000 € Erhaltung.',
     needed: 'Wenn Sie sehen wollen, welche Wohnung wie viel kostet, etwa vor einer Modernisierung oder einem Verkauf.',
+    more: [
+      'Filtern Sie nach Nutzungsart oder Wohnfläche, zählen nur die Kosten der passenden Einheiten; was das ganze Haus betrifft, gehört zu keiner von ihnen, und der Bericht nennt den Betrag, der deshalb fehlt.',
+    ],
   },
   customReminder: {
     topic: 'operation',
@@ -2428,6 +2431,9 @@ export const GLOSSARY = {
     short: 'Die Seite „Berichte“ (Seitenleiste, unter „Haus & Verträge“) ordnet die Berichte von Mietfuchs nach Fragen, etwa „Was kostet mein Haus?“ oder „Wie ist belegt?“. Jede Kachel sagt in einem Satz, was der Bericht zeigt, und öffnet ihn; darunter führt eine Liste zu Zahlen in den Arbeitsseiten. Was zum Bestand nicht passt, fehlt oder nennt, was noch anzulegen ist.',
     example: 'Sie fragen sich, welche Wohnung 2026 wie viel gekostet hat: Unter „Was kostet mein Haus?“ zeigt „Kosten je Wohnung“ Betriebskosten und Erhaltung je Wohnung, zum Drucken und als CSV-Datei.',
     needed: 'Wenn Sie eine Übersicht suchen, ohne zu wissen, auf welcher Seite sie steht. Die Seite selbst ändert keine Daten.',
+    more: [
+      { heading: 'Mehrere Objekte und Filter', text: 'Wo ein Bericht oben eine Leiste zeigt, wählen Sie dort bei mehreren Objekten eines, mehrere oder alle, dazu Jahr, Filter und Gruppen. „Drucken“ und „Als CSV“ nehmen genau das mit. Die Wahl gilt für alle Berichte mit Leiste, bis Sie die App schließen oder sie abwählen; Objekt und Zeitraum der Seitenleiste ändert sie nicht. Ein Filter, den ein Bericht nicht kennt, steht grau da und wirkt dort nicht.' },
+    ],
   },
 } satisfies Record<string, Term>
 

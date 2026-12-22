@@ -64,18 +64,17 @@ gewählten Objekte weg.
 
 ### Der Vertrag je Bericht (client, `reportSources.ts`)
 ```ts
-type ReportSource<R> = {
+type ReportScope = {
   counts: 'calendar' | 'period' | 'day'          // Satz unter der Leiste
-  time: 'year' | 'years' | 'none'                // was der Bericht vom Zeitraum versteht
+  time: 'none' | 'year' | 'years'                // was der Bericht vom Zeitraum versteht
   dims: readonly DimensionId[]                   // welche Filter er kennt
   groupings: readonly GroupingId[]
-  path: (propertyId: string, year: number) => string
-  narrow: (r: R, keep: Keep) => R                // weglassen, Summen neu; ohne Filter r selbst
-  combine: (parts: readonly R[]) => Total        // Summe über Objekte
-  sheet: (view: ReportShown<R>) => PrintList     // Blatt
-  csv: (parts: readonly R[]) => string           // Datei
 }
+const REPORT_SOURCES: Partial<Record<ReportViewId, ReportScope>>   // ein Eintrag schließt den Bericht an
 ```
+
+Einengen, Summen, Blatt und Zeilen stehen als reine Funktionen in einem Modul je Bericht (`costsByUnitView.ts`, `occupancyView.ts`), nicht
+im Vertrag: Die Antworten sind zu verschieden, ein gemeinsamer Typ hätte nur Umwandlungen gebracht (so gebaut in PR 1).
 
 Eine Beschreibung je Bericht, kein Generator: Niemand stellt Spalten zusammen, und jede Tabelle am Bildschirm bleibt der Baustein von
 heute. Nach `shared/` wandert nur, was beide Seiten brauchen: `filterOverview`, `sumsOf`, `addSplit` (die Route kennt `result=` weiter),
@@ -149,10 +148,11 @@ ansehen“) setzt ihn zurück: Wer von einer Wohnung kommt, fragt nach diesem Ob
 
 ### Wechsel in einen Bericht, der einen Filter nicht kennt
 - Die Marke bleibt, grau, mit Zusatz: „Kostenart: Grundsteuer (gilt hier nicht)“. Sie lässt sich weiter abwählen und gilt im nächsten
-  Bericht wieder. Für Vorleser steht der Zusatz im Namen des Knopfs.
-- „Filter (2)“ zählt nur wirksame. Der Kopf von Blatt und Dateiname nennt nur wirksame.
+  Bericht wieder. Für Vorleser steht der Zusatz im Namen des Knopfs. Der Grund steht dabei: „gilt hier nicht: ohne Kosten“.
+- „Filter (2)“ zählt nur wirksame Merkmale, nicht Objekte und Jahr (sie stehen als Felder daneben). Der Kopf von Blatt und Dateiname nennt nur wirksame.
 - Kann ein Bericht nur ein Jahr, nimmt er das letzte des gewählten Zeitraums, und die Marke sagt es: „2021 bis 2025, hier nur 2025“.
-- Auf den Kacheln stehen gesetzte Filter ebenfalls als Marken, damit niemand gefiltert in einen Bericht geht, ohne es zu sehen.
+- Auf den Kacheln stehen gesetzte Filter ebenfalls als Marken, damit niemand gefiltert in einen Bericht geht, ohne es zu sehen,
+  mit den Berichten, in denen sie gelten (solange nicht alle angeschlossen sind).
 
 ### Verhältnis zur Seitenleiste
 `current` und `default` folgen der Seitenleiste. Eine eigene Wahl im Bericht gilt nur für die Berichte und **ändert die Seitenleiste
@@ -199,26 +199,27 @@ Zählt nach Kalenderjahr: Jahr der Zahlung, wie in der Steuer.
 ```
 
 **390 px**: Titel, dann Objekte und Zeitraum untereinander in voller Breite, darunter „Filter (1)“ und „Drucken“, „Als CSV“ in einer
-Zeile. „Gruppieren nach“ steht im aufgeklappten Bereich (wie dort „Sortieren nach“). Marken brechen um, Tabellen sind `stacked` wie heute.
+Zeile. „Gruppieren nach“ steht wie bei den Listen (`TableTools`) in der Zeile. Marken brechen um, Tabellen sind `stacked` wie heute.
 
 - Objekte: „{Name}“ (das gewählte), „Alle Objekte“, „Mehrere auswählen …“. Letzteres öffnet den Filterbereich bei der Liste der Objekte
   (ab zehn mit Suche, `ManyValues`).
-- Zeitraum: „Wie in der Seitenleiste ({Jahr})“ bzw. „Alle Jahre“ als Vorgabe, die Jahre einzeln, „Letzte 5 Jahre“, „Von … bis …“ (zwei
+- Zeitraum: Das Feld heißt nach der Zählweise „Kalenderjahr“ bzw. „Abrechnungsjahr“, Vorgabe „{Jahr} (wie Seitenleiste)“, bei
+  abweichendem Zeitraum „(wie Steuer)“, bzw. „Alle Jahre“; die Jahre einzeln, „Letzte 5 Jahre“, „Von … bis …“ (zwei
   Jahresfelder daneben). Ein Bericht über ein Jahr bietet nur Jahre an.
 - Zählweise: „Zählt nach Kalenderjahr: Jahr der Zahlung, wie in der Steuer.“ / „Zählt nach Abrechnungszeitraum; er gehört zu dem Jahr, in
   dem er beginnt.“ / „Stand heute, {Datum}.“
 - Nichts übrig: „Zu dieser Auswahl gibt es keine Zahlen.“ mit „Filter zurücksetzen“.
 
 **Mit einem Haus**: keine Auswahl „Objekte“, keine Gruppe „Objekt“; „Filter“ und „Gruppieren nach“ erst ab zehn Zeilen (`TOOLS_FROM`), bei
-mehreren Objekten oder solange etwas gesetzt ist. Übrig bleiben Zeitraum, Drucken und CSV: die heutige Seite, nur stehen die Knöpfe eine
+mehreren Objekten oder solange ein Merkmal wirkt (Jahr und graue Marken blenden nichts ein). Übrig bleiben Zeitraum, Drucken und CSV: die heutige Seite, nur stehen die Knöpfe eine
 Zeile tiefer.
 
 ## 5. Druck, CSV, Diagramme
 
 **Druck: ein Weg über `ListPrint`.** Heute hat jeder Bericht eigenes Blatt, eigenen Drucker und eigene Regeln in `tenant-overview.css`
 (acht `print-…`-Klassen neben `print-list`). `PrintList` bekommt drei Angaben, alle wahlfrei: `columns` je Teil (jedes Objekt mit seinen
-Jahren), `foot` je Gruppe (Summenzeile in Spalten) und `notes` (Sätze unter den Tabellen). Hochformat bleibt bei wenigen Spalten möglich
-(`page`). Im Kopf stehen Vermieter (wo heute), Objekte (bis fünf Namen, sonst „12 von 50 Objekten“), Zeitraum, Zählweise, wirksame Filter,
+Jahren), `foot` je Gruppe (Summenzeile in Spalten) und `notes` (Sätze unter den Tabellen). Gedruckt wird quer wie die Listen; Hochformat
+(`page`) kommt erst, wenn ein Bericht es braucht. Die aufklappbaren Positionen druckt „Kosten je Wohnung“ nicht. Im Kopf stehen Vermieter (wo heute), Objekte (bis fünf Namen, sonst „12 von 50 Objekten“), Zeitraum, Zählweise, wirksame Filter,
 Gruppe und Druckdatum. Heutige Grenzen auf Papier (nur die letzten Jahre, mit Satz) bleiben.
 
 **CSV: die vorhandenen Funktionen, im Client aufgerufen.** Die Köpfe der Dateien sind in `export-zusage.test.ts` gebunden und in
@@ -230,7 +231,7 @@ Gruppe und Druckdatum. Heutige Grenzen auf Papier (nur die letzten Jahre, mit Sa
   in der Übersicht). Summenzeilen bleiben je Objekt.
 - Gruppen ändern die Datei nicht; sortieren kann die Tabellenkalkulation.
 - **Filter stehen nicht im Kopf der Datei**: Zeile 1 ist die Kopfzeile, so ist es zugesagt. Der Dateiname nennt Umfang und Jahr und endet
-  mit `-gefiltert`; die Meldung nach dem Export nennt die Filter. Das weicht vom Wortlaut des Issues ab.
+  mit `-gefiltert`, fehlt ein Objekt, mit `-unvollständig`; die Meldung nach dem Export nennt beides. Das weicht vom Wortlaut des Issues ab.
 - Die Belegung bekommt eine neue Datei: `Objekt;Einheit;Zimmer;Art;Fläche (m²);Stand;Mieter;Kaltmiete (EUR);Hinweis`.
 
 **Diagramme** entstehen aus denselben eingeengten Antworten (`costsChartOf`, `surplusChartOf`, …). Mehrere Objekte zeigen je Objekt eine

@@ -58,7 +58,7 @@ function Chips({ group: g, onToggle }: { group: FilterGroup; onToggle: (id: stri
         {g.chips.map((c) => (
           <button key={c.id} type="button" aria-pressed={c.pressed} onClick={() => onToggle(c.id)}
             className="btn secondary small rounded-full aria-pressed:bg-accent-soft aria-pressed:text-accent-strong aria-pressed:border-accent">
-            {c.label} <span className="muted">({c.count})</span>
+            {c.label}{c.count !== undefined && <>{' '}<span className="muted">({c.count})</span></>}
           </button>
         ))}
       </div>
@@ -78,7 +78,7 @@ function ManyValues({ group: g, onToggle }: { group: FilterGroup; onToggle: (id:
         {listed.map((c) => (
           <label key={c.id} className="checkline">
             <input type="checkbox" checked={c.pressed} onChange={() => onToggle(c.id)} />
-            <span>{c.label} <span className="muted">({c.count})</span></span>
+            <span>{c.label}{c.count !== undefined && <>{' '}<span className="muted">({c.count})</span></>}</span>
           </label>
         ))}
         {listed.length === 0 && <p className="muted m-0">Kein Eintrag passt.</p>}
@@ -158,10 +158,10 @@ export function FilterMarks({ panel, marks, value, onChange, onReset }: {
   return (
     <div ref={box} role="group" aria-label="Gesetzte Filter" className="table-chips no-print">
       {marks.map((m, i) => (
-        <button key={`${m.kind}:${m.id}`} type="button" data-filter-mark aria-label={`${m.label}: Filter entfernen`}
-          className="btn secondary small rounded-full bg-accent-soft text-accent-strong border-accent"
+        <button key={`${m.kind}:${m.id}`} type="button" data-filter-mark aria-label={`${m.note ? `${m.label} (${m.note})` : m.label}: Filter entfernen`}
+          className={`btn secondary small rounded-full ${m.note ? 'text-muted' : 'bg-accent-soft text-accent-strong border-accent'}`}
           onClick={() => { removed.current = i; onChange(withoutMark(value, m)) }}>
-          {m.label} <span aria-hidden="true">✕</span>
+          {m.note ? `${m.label} (${m.note})` : m.label} <span aria-hidden="true">✕</span>
         </button>
       ))}
       <button type="button" className="btn small ghost" onClick={() => { onReset(); panel.button.current?.focus() }}>Alle zurücksetzen</button>

@@ -922,6 +922,56 @@ export const PRINT_VIEWS = [
     },
   },
   {
+    name: 'kosten-je-wohnung',
+    label: 'Kosten je Wohnung über zwei Objekte, A4 quer (Seite Berichte, #1144)',
+    // Zwei eigene Objekte, eines mit dem langen Wort als Namen und in der Wohnung: „Summe je Objekt“, darunter je Objekt eine
+    // Tabelle mit Summenzeile. Gewählt werden genau diese beiden, damit die übrigen Objekte des Laufs draußen bleiben.
+    landscape: true,
+    async setup(api, ids, stock) {
+      for (const [key, name] of [['kostenA', `Kostenweg ${LONG_WORD}`], ['kostenB', 'Kostenweg 8']]) {
+        const house = await createHouse(api, { name, address: 'Kostenweg 7, 12345 Musterstadt', flats: [
+          { name: `Wohnung ${LONG_WORD}`, areaM2: 70, floor: 'EG', tenant: 'Familie Becker', start: '2020-03-01', prepay: 5000, rent: 61000 },
+        ] })
+        await api.post(`/api/costItems${house.q}`, { period: `${stock.YEAR}-01`, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 123456789, key: 'area', invoiceDate: `${stock.YEAR}-03-01` })
+        ids[key] = house.id
+      }
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.kostenB, 'Kostenweg 8')
+      await navigate(page, 'Berichte')
+      await clickButton(page, /^Ansehen \(Kosten je Wohnung/, 'Knopf „Ansehen“ der Kachel „Kosten je Wohnung“')
+      const sheet = await report(page, 'Kosten je Wohnung')
+      await sheet.getByLabel('Objekte').first().selectOption('some')
+      await sheet.getByRole('group', { name: 'Objekte' }).getByText(`Kostenweg ${LONG_WORD}`).click()
+      await shown(sheet.getByText('Summe über 2 Objekte').first(), 'Summe über beide Objekte')
+      await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
+      await untilPrinted(page, 'Kosten je Wohnung')
+      await attached(page.locator('.list-print .list-foot').first(), 'Blatt „Kosten je Wohnung“ mit Summenzeile im Dokument')
+    },
+  },
+  {
+    name: 'belegung',
+    label: 'Belegung eines Objekts, A4 quer (Seite Berichte, #1144)',
+    landscape: true,
+    async setup(api, ids) {
+      const house = await createHouse(api, { name: 'Belegweg 3', address: 'Belegweg 3, 12345 Musterstadt', flats: [
+        { name: `Wohnung ${LONG_WORD}`, areaM2: 104.25, floor: 'EG', tenant: `Familie ${LONG_WORD}`, start: '2020-01-01', prepay: 20000, rent: 170000 },
+      ] })
+      await api.post(`/api/units${house.q}`, { name: 'OG', areaM2: 50, floor: '1. OG', participates: true })
+      ids.belegung = house.id
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.belegung, 'Belegweg 3')
+      await navigate(page, 'Berichte')
+      await clickButton(page, /^Ansehen \(Belegung/, 'Knopf „Ansehen“ der Kachel „Belegung“')
+      const sheet = await report(page, 'Belegung')
+      await shown(sheet.locator('table').first(), 'Tabelle im Bericht „Belegung“')
+      await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
+      await untilPrinted(page, 'Belegung')
+      await attached(page.locator('.list-print .list-note').first(), 'Blatt „Belegung“ mit Hinweis im Dokument')
+    },
+  },
+  {
     name: 'liste-wohnungen',
     label: 'Liste „Wohnungen“ aus der Werkzeugzeile, A4 quer, nach Stand gruppiert (Stammdaten)',
     // #1140: die breiteste der Listen, mit langem Wort in Wohnung, Mieter und Notiz und zehn Zeilen, damit gruppiert wird.

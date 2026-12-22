@@ -10,6 +10,10 @@ import AccessHint from '../components/AccessHint'
 import { LoginForm } from '../components/LoginDialog'
 import Table from '../components/Table'
 import TableTools, { groupedRows, SortHeader } from '../components/TableTools'
+import ReportBar, { ReportFailures, WAIT_TEXT } from '../components/ReportBar'
+import { EMPTY_REPORT_FILTER, filterGroups, type ReportFilter } from '../reportFilter'
+import { selectionOf } from '../reportFilterState'
+import type { ReportScope } from '../reportSources'
 import { useTableView } from '../useTableView'
 import type { TableSpec } from '../tableView'
 import Chart from '../components/Chart'
@@ -390,6 +394,7 @@ export default function Muster() {
 
       {/* #1051: Tabelle mit Sortierung über die Köpfe, ab zehn Zeilen Suche und Chips */}
       <SortableSample />
+      <ReportBarSample />
 
       {/* Grafik-Baustein (E29): Balken gruppiert und gestapelt, Linie; darunter immer die Tabelle derselben Zahlen */}
       <Card title="Grafik">
@@ -506,6 +511,21 @@ const SAMPLE_SPEC: TableSpec<SampleRow> = {
   groupings: [{ id: 'state', label: 'Stand', of: (r) => (r.rent === null ? { key: 'free', label: 'Frei', order: 1 } : { key: 'rented', label: 'Vermietet', order: 0 }) }],
   sums: [{ label: 'Kaltmiete', format: 'cents', of: (rows) => rows.reduce((a, r) => a + (r.rent ?? 0), 0) }],
   ranges: [{ id: 'area', label: 'Wohnfläche', unit: 'm²', kind: 'number', value: (r) => r.area }],
+}
+// Leiste der Berichte (#1144) mit festen Werten: zwei Objekte, eine wirksame und eine graue Marke, ein Objekt nicht geladen,
+// Ausgabe gesperrt
+const SAMPLE_PLACES: Property[] = ['Lindenweg 12', 'Hafenstraße 3'].map((name, i) => ({ id: `muster-${i}`, name, kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }))
+const SAMPLE_SCOPE: ReportScope = { counts: 'calendar', time: 'year', dims: ['usage', 'cost'], groupings: ['property', 'category'] }
+function ReportBarSample() {
+  const [filter, setFilter] = useState<ReportFilter>({ ...EMPTY_REPORT_FILTER, properties: { kind: 'all' }, filters: ['cost:Grundsteuer', 'free:yes'] })
+  const sel = selectionOf('costsByUnit', SAMPLE_SCOPE, { filter, setFilter }, SAMPLE_PLACES, SAMPLE_PLACES[0] ?? null, null)
+  return (
+    <Card title="Leiste eines Berichts">
+      <ReportBar sel={sel} groups={filterGroups(SAMPLE_SCOPE, { usage: ['wohnung', 'gewerbe'], cost: ['Grundsteuer', 'Müllabfuhr'] }, filter)} ranges={[]} rows={12}
+        print={() => ({ title: 'Muster', facts: [], columns: [], rows: [] })} csv={() => {}} wait={WAIT_TEXT} />
+      <ReportFailures failed={[{ id: 'muster-1', name: 'Hafenstraße 3', error: 'Der Server antwortet nicht.' }]} retry={() => {}} />
+    </Card>
+  )
 }
 function SortableSample() {
   const view = useTableView({ id: 'muster', rows: SAMPLE_ROWS, spec: SAMPLE_SPEC })

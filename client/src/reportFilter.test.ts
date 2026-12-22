@@ -1,0 +1,140 @@
+// Der gemeinsame Filter der Berichte (#1144, Entwurf docs/superpowers/specs/2026-12-22-berichte-filter-design.md): lesen,
+// schreiben, welche Objekte und welches Jahr gelten, und die Marken samt der grauen, die ein Bericht nicht kennt.
+import { describe, expect, test } from 'vitest'
+import {
+  chosenProperties, effectiveText, EMPTY_REPORT_FILTER, filterGroups, fromFilterValue, groupingOf, listedProperties, placeText, readReportFilter,
+  reportMarks, toFilterValue, costTest, unitTest, yearOf, type ReportFilter,
+} from './reportFilter'
+import { withoutMark } from './filterView'
+import { REPORT_SOURCES } from './reportSources'
+
+const COSTS = REPORT_SOURCES.costsByUnit ?? expect.fail('costsByUnit fehlt')
+const OCCUPANCY = REPORT_SOURCES.occupancy ?? expect.fail('occupancy fehlt')
+const PROPERTIES = [{ id: 'a', name: 'Lindenweg 12' }, { id: 'b', name: 'Hafenstraße 3' }, { id: 'alt', name: 'Altbau', archivedOn: '2025-01-01' }]
+const A = PROPERTIES[0] ?? expect.fail('Objekt fehlt')
+const filter = (patch: Partial<ReportFilter>): ReportFilter => ({ ...EMPTY_REPORT_FILTER, ...patch })
+const read = (raw: unknown) => readReportFilter(JSON.stringify(raw), PROPERTIES.map((p) => p.id))
+const marks = (f: ReportFilter, scope: typeof COSTS | null) => reportMarks(f, scope, PROPERTIES, 2026).map((m) => (m.note ? `${m.label} (${m.note})` : m.label))
+
+describe('lesen', () => {
+  test('nichts, Unlesbares und eine andere Fassung ergeben den leeren Filter', () => {
+    for (const raw of [null, 'x', '[]', '{"v":2}', 'null']) expect(readReportFilter(raw, ['a'])).toEqual(EMPTY_REPORT_FILTER)
+  })
+  test('ein gültiger Filter kommt unverändert zurück', () => {
+    const f = filter({ properties: { kind: 'some', ids: ['a', 'b'] }, time: { kind: 'years', from: 2021, to: 2025 }, filters: ['usage:wohnung', 'cost:Grundsteuer', 'alloc:no', 'free:yes'], ranges: { area: { from: '50', to: '' } }, groups: { costsByUnit: 'category' } })
+    expect(read(f)).toEqual(f)
+  })
+  test('Unbekanntes und gelöschte Objekte fallen weg; bleibt keins, gilt das gewählte', () => {
+    expect(read({ v: 1, properties: { kind: 'some', ids: ['a', 'weg'] }, time: { kind: 'year', year: 'x' }, filters: ['usage:schloss', 'quatsch', 7, 'usage:lager'], ranges: { hoehe: { from: '1', to: '' }, area: { from: 3 } }, groups: { costsByUnit: 'mond', gibtsnicht: 'property' } }))
+      .toEqual(filter({ properties: { kind: 'some', ids: ['a'] }, filters: ['usage:lager'] }))
+    expect(read({ v: 1, properties: { kind: 'some', ids: ['weg'] } })).toEqual(EMPTY_REPORT_FILTER)
+  })
+})
+
+describe('Objekte und Jahr', () => {
+  test('Rückblick zählt archivierte mit (zuletzt), der Stand heute nicht', () => {
+    expect(listedProperties(PROPERTIES, COSTS).map((p) => p.id)).toEqual(['a', 'b', 'alt'])
+    expect(listedProperties(PROPERTIES, OCCUPANCY).map((p) => p.id)).toEqual(['a', 'b'])
+    const all = filter({ properties: { kind: 'all' } })
+    expect(chosenProperties(all, PROPERTIES, A, COSTS).map((p) => p.id)).toEqual(['a', 'b', 'alt'])
+    expect(chosenProperties(all, PROPERTIES, A, OCCUPANCY).map((p) => p.id)).toEqual(['a', 'b'])
+    expect(chosenProperties(filter({ properties: { kind: 'some', ids: ['alt', 'b'] } }), PROPERTIES, A, OCCUPANCY).map((p) => p.id)).toEqual(['b'])
+    expect(chosenProperties(EMPTY_REPORT_FILTER, PROPERTIES, A, COSTS).map((p) => p.id)).toEqual(['a'])
+    expect(chosenProperties(EMPTY_REPORT_FILTER, PROPERTIES, null, COSTS)).toEqual([])
+  })
+  test('mit nur einem nicht archivierten Objekt gilt immer das gewählte: Die Auswahl ist dann nicht zu sehen', () => {
+    const two = PROPERTIES.filter((p) => p.id !== 'b')
+    expect(chosenProperties(filter({ properties: { kind: 'all' } }), two, A, COSTS).map((p) => p.id)).toEqual(['a'])
+    expect(reportMarks(filter({ properties: { kind: 'all' } }), COSTS, two, 2026)).toEqual([])
+  })
+  test('das Jahr: Vorgabe, gewähltes, vom Zeitraum das letzte', () => {
+    expect(yearOf(EMPTY_REPORT_FILTER, 2025, 2026)).toBe(2025)
+    expect(yearOf(filter({ time: { kind: 'year', year: 2022 } }), 2025, 2026)).toBe(2022)
+    expect(yearOf(filter({ time: { kind: 'years', from: 2020, to: 2023 } }), 2025, 2026)).toBe(2023)
+    expect(yearOf(filter({ time: { kind: 'last', years: 5 } }), 2025, 2026)).toBe(2026)
+  })
+  test('der Umfang in Worten', () => {
+    expect(placeText(EMPTY_REPORT_FILTER, [A])).toBe('Lindenweg 12')
+    expect(placeText(filter({ properties: { kind: 'all' } }), PROPERTIES)).toBe('Alle Objekte')
+    expect(placeText(filter({ properties: { kind: 'some', ids: ['a', 'b'] } }), PROPERTIES.slice(0, 2))).toBe('2 Objekte')
+    expect(placeText(filter({ properties: { kind: 'some', ids: [] } }), [])).toBe('Kein Objekt gewählt')
+  })
+})
+
+describe('Marken', () => {
+  const f = filter({ properties: { kind: 'all' }, time: { kind: 'years', from: 2021, to: 2025 }, filters: ['cost:Grundsteuer', 'free:yes', 'usage:lager'], ranges: { area: { from: '50', to: '' } } })
+  test('was der Bericht nicht kennt, steht grau mit Grund da', () => {
+    expect(marks(f, COSTS)).toEqual([
+      'Alle Objekte', '2021 bis 2025, hier nur 2025', 'Kostenart: Grundsteuer', 'Nur freie Einheiten (gilt hier nicht: ohne Belegung)', 'Lager oder Keller', 'Wohnfläche ab 50 m²',
+    ])
+    expect(marks(f, OCCUPANCY)).toEqual([
+      'Alle Objekte', '2021 bis 2025 (gilt hier nicht: Stand heute)', 'Kostenart: Grundsteuer (gilt hier nicht: ohne Kostenarten)', 'Nur freie Einheiten', 'Lager oder Keller', 'Wohnfläche ab 50 m²',
+    ])
+  })
+  test('ohne Bericht (Kacheln) ist keine grau', () => {
+    expect(marks(f, null)).toEqual(['Alle Objekte', '2021 bis 2025', 'Kostenart: Grundsteuer', 'Nur freie Einheiten', 'Lager oder Keller', 'Wohnfläche ab 50 m²'])
+  })
+  test('Druckkopf und Meldung nennen nur, was wirkt', () => {
+    expect(effectiveText(f, COSTS)).toBe('Kostenart: Grundsteuer, Lager oder Keller, Wohnfläche ab 50 m²')
+    expect(effectiveText(f, OCCUPANCY)).toBe('Nur freie Einheiten, Lager oder Keller, Wohnfläche ab 50 m²')
+    expect(effectiveText(EMPTY_REPORT_FILTER, COSTS)).toBe('')
+  })
+  test('einzelne Objekte bis fünf je Marke, ein archiviertes im Stand heute grau, mehr als fünf in einer', () => {
+    expect(marks(filter({ properties: { kind: 'some', ids: ['a', 'alt'] } }), OCCUPANCY)).toEqual(['Lindenweg 12', 'Altbau (gilt hier nicht: archiviert)'])
+    const many = Array.from({ length: 8 }, (_, i) => ({ id: `p${i}`, name: `Haus ${i}` }))
+    expect(reportMarks(filter({ properties: { kind: 'some', ids: many.slice(0, 6).map((p) => p.id) } }), COSTS, many, 2026).map((m) => m.label)).toEqual(['6 von 8 Objekten'])
+  })
+  test('jede Marke lässt sich einzeln abwählen, auch eine graue; der Rest bleibt', () => {
+    const drop = (from: ReportFilter, label: string): ReportFilter => {
+      const m = reportMarks(from, OCCUPANCY, PROPERTIES, 2026).find((x) => x.label.startsWith(label)) ?? expect.fail(`${label} fehlt`)
+      return fromFilterValue(from, withoutMark(toFilterValue(from), m))
+    }
+    expect(drop(f, 'Alle Objekte')).toEqual({ ...f, properties: { kind: 'current' } })
+    expect(drop(f, '2021')).toEqual({ ...f, time: { kind: 'default' } })
+    expect(drop(f, 'Kostenart').filters).toEqual(['free:yes', 'usage:lager'])
+    expect(drop(f, 'Wohnfläche').ranges).toBeUndefined()
+    const some = filter({ properties: { kind: 'some', ids: ['a', 'b'] } })
+    expect(drop(some, 'Lindenweg').properties).toEqual({ kind: 'some', ids: ['b'] })
+  })
+  test('ohne Änderung ist der Weg über FilterValue verlustfrei', () => {
+    for (const x of [f, EMPTY_REPORT_FILTER, filter({ properties: { kind: 'some', ids: ['a', 'b'] }, groups: { occupancy: 'status' } })]) expect(fromFilterValue(x, toFilterValue(x))).toEqual(x)
+  })
+})
+
+describe('Filter anwenden', () => {
+  test('ohne wirksamen Filter null, damit der Bericht seine Antwort unverändert nimmt', () => {
+    expect(unitTest(EMPTY_REPORT_FILTER)).toBeNull()
+    expect(costTest(EMPTY_REPORT_FILTER)).toBeNull()
+    expect(unitTest(filter({ filters: ['cost:Grundsteuer'], ranges: { area: { from: 'x', to: '' } } }))).toBeNull()
+  })
+  test('gleiches Merkmal mit „oder“, verschiedene mit „und“; ohne Fläche passt keine Grenze', () => {
+    const t = unitTest(filter({ filters: ['usage:wohnung', 'usage:lager'], ranges: { area: { from: '50', to: '80' } } })) ?? expect.fail('kein Filter')
+    expect(t({ kind: 'wohnung', areaM2: 50 })).toBe(true)
+    expect(t({ kind: 'lager', areaM2: 80 })).toBe(true)
+    expect(t({ kind: 'gewerbe', areaM2: 60 })).toBe(false)
+    expect(t({ kind: 'wohnung', areaM2: 81 })).toBe(false)
+    expect(t({ kind: 'wohnung', areaM2: null })).toBe(false)
+    const c = costTest(filter({ filters: ['cost:Grundsteuer', 'cost:Nicht umlagefähig', 'alloc:yes'] })) ?? expect.fail('kein Filter')
+    expect(c({ category: 'Grundsteuer', maintenance: false })).toBe(true)
+    expect(c({ category: 'Nicht umlagefähig', maintenance: true })).toBe(false)
+    expect(c({ category: 'Wasserversorgung', maintenance: false })).toBe(false)
+  })
+})
+
+test('Chips: Werte mit Anzahl, ein einziger Wert entfällt, Gewähltes bleibt mit 0 stehen, Fremdes erscheint nicht', () => {
+  const groups = filterGroups(COSTS, { usage: ['wohnung', 'wohnung'], cost: ['Wasserversorgung', 'Grundsteuer', 'Grundsteuer'], alloc: ['yes'] }, filter({ filters: ['alloc:no', 'free:yes'] }))
+  expect(groups.map((g) => [g.group, g.chips.map((c) => `${c.label}:${c.count}:${c.pressed}`)])).toEqual([
+    ['Kostenart', ['Grundsteuer:2:false', 'Wasserversorgung:1:false']],
+    ['Umlage', ['Umlagefähig:1:false', 'Nicht umlagefähig:0:true']],
+  ])
+})
+
+test('Gruppen: Vorgabe „Objekt“ bei mehreren Objekten, sonst keine; je Bericht gemerkt; Unpassendes gilt nicht', () => {
+  expect(groupingOf(EMPTY_REPORT_FILTER, 'costsByUnit', COSTS, true)).toBe('property')
+  expect(groupingOf(EMPTY_REPORT_FILTER, 'costsByUnit', COSTS, false)).toBe('none')
+  const f = filter({ groups: { costsByUnit: 'category', occupancy: 'none' } })
+  expect(groupingOf(f, 'costsByUnit', COSTS, false)).toBe('category')
+  expect(groupingOf(f, 'occupancy', OCCUPANCY, true)).toBe('none')
+  expect(groupingOf(filter({ groups: { costsByUnit: 'property' } }), 'costsByUnit', COSTS, false)).toBe('none')
+  expect(groupingOf(filter({ groups: { occupancy: 'category' } }), 'occupancy', OCCUPANCY, true)).toBe('property')
+})

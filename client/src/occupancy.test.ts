@@ -1,7 +1,13 @@
 // Belegung der Einheiten (#886): Stand heute je Einheit und die Mieter je Einheit, reine Logik.
 import { expect, test } from 'vitest'
-import { filterOccupancy, occupancyRows, type OccupancyRow } from './occupancy'
+import { occupancyRows, type OccupancyRow } from './occupancy'
+import { occupancyView } from './occupancyView'
+import { EMPTY_REPORT_FILTER } from './reportFilter'
 import type { Tenancy, Unit } from './types'
+
+// Der Filter steht seit #1144 in der gemeinsamen Leiste (occupancyView.ts); was er stehen lässt, blieb dasselbe.
+const filterOccupancy = (rows: readonly OccupancyRow[], f: { freeOnly: boolean; kind: string }): OccupancyRow[] =>
+  occupancyView([{ id: 'p', name: 'P', rows }], { ...EMPTY_REPORT_FILTER, filters: [...(f.freeOnly ? ['free:yes'] : []), ...(f.kind !== '' ? [`usage:${f.kind}`] : [])] }, 'none').blocks.flatMap((b) => b.rows.map((l) => l.row))
 
 const unit = (id: string, extra: Partial<Unit> = {}): Unit => ({ id, propertyId: 'p1', name: id, areaM2: 50, participates: true, ...extra })
 const tenancy = (id: string, unitId: string, start: string, end: string | null, extra: Partial<Tenancy> = {}): Tenancy => ({

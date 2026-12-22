@@ -1,0 +1,247 @@
+// Der gemeinsame Filter der Berichte (#1144), als reine Regel: ein Zustand für alle, je Sitzung gemerkt. Was ein Bericht davon
+// versteht, sagt sein `ReportScope` (reportSources.ts). Was er nicht kennt, wirkt nicht und steht als graue Marke mit Grund da,
+// nie im Kopf von Blatt oder Datei. Merkmale (`filters`, `ranges`) haben die Form von `FilterValue`, damit Bereich und Marken der
+// Listen (FilterTools.tsx) passen; Objekte und Zeitraum laufen dafür als eigene Kennungen mit (`toFilterValue`).
+//
+// Der Zustand ist reines JSON mit Fassung und bleibt relativ (`current`, `default`, `last`), damit ihn #1147 speichern kann.
+import { UNIT_KIND_LABELS, UNIT_KINDS, isUnitKind } from '../../shared/unitKind.ts'
+import { isArchived } from '../../shared/archive.ts'
+import type { Property, UnitKind } from '../../shared/types.ts'
+import type { FilterMark, FilterRange, FilterValue } from './filterView'
+import { boundsText, compareLabel, setBounds, type FilterGroup, type RangeText } from './tableView'
+import { propertyName } from './propertyView'
+import type { ReportViewId } from './reports'
+import { REPORT_SOURCES, type DimensionId, type GroupingId, type ReportScope } from './reportSources'
+
+export type { GroupingId } from './reportSources'
+export type ReportTime = { kind: 'default' } | { kind: 'year'; year: number } | { kind: 'years'; from: number; to: number } | { kind: 'last'; years: 5 }
+export type ReportFilter = {
+  v: 1
+  // `current`: das Objekt der Seitenleiste
+  properties: { kind: 'current' } | { kind: 'all' } | { kind: 'some'; ids: readonly string[] }
+  // `default`: wie der Bericht ohne Wahl zählt
+  time: ReportTime
+  // Kennung `Merkmal:Wert`, etwa `usage:wohnung`, `cost:Grundsteuer`
+  filters: readonly string[]
+  ranges?: Record<string, RangeText>
+  groups?: Partial<Record<ReportViewId, GroupingId>>
+}
+export const EMPTY_REPORT_FILTER: ReportFilter = { v: 1, properties: { kind: 'current' }, time: { kind: 'default' }, filters: [] }
+
+type ReportProperty = Pick<Property, 'id' | 'name' | 'archivedOn'>
+// Die Angaben einer Einheit, nach denen gefiltert wird; ohne gewählte Art zählt sie als Wohnung (`unitNounOf`)
+export type UnitFacts = { kind: UnitKind; areaM2: number | null }
+
+// ---------- Merkmale ----------
+
+// `label` ergibt null für einen Wert, den es nicht gibt; `mark`: der Text der Marke, wo der Wert allein nicht sagt, was er ist.
+// `missing`: warum ein Bericht das Merkmal nicht kennt.
+type ValueDim = Exclude<DimensionId, 'area'>
+const oneOf = (labels: Record<string, string>) => (v: string): string | null => (Object.hasOwn(labels, v) ? labels[v] ?? null : null)
+const DIMENSIONS: Record<ValueDim, { group: string; label: (value: string) => string | null; mark?: (label: string) => string; missing: string }> = {
+  usage: { group: 'Nutzungsart', label: (v) => (isUnitKind(v) ? UNIT_KIND_LABELS[v] : null), missing: 'ohne einzelne Einheiten' },
+  cost: { group: 'Kostenart', label: (v) => v.trim() || null, mark: (l) => `Kostenart: ${l}`, missing: 'ohne Kostenarten' },
+  alloc: { group: 'Umlage', label: oneOf({ yes: 'Umlagefähig', no: 'Nicht umlagefähig' }), missing: 'ohne Kosten' },
+  free: { group: 'Stand', label: oneOf({ yes: 'Nur freie Einheiten' }), missing: 'ohne Belegung' },
+}
+const AREA_MISSING = 'ohne einzelne Einheiten'
+export const AREA_RANGE: FilterRange = { id: 'area', label: 'Wohnfläche', unit: 'm²', kind: 'number', hint: 'Nutzungsart und Wohnfläche nach den Angaben von heute. Ohne Wohnfläche fällt eine Einheit heraus.' }
+
+function splitId(id: string): { dim: ValueDim; value: string; label: string } | null {
+  const at = id.indexOf(':')
+  const dim = id.slice(0, at)
+  if (at < 0 || !Object.hasOwn(DIMENSIONS, dim)) return null
+  const value = id.slice(at + 1)
+  const label = DIMENSIONS[dim as ValueDim].label(value)
+  return label === null ? null : { dim: dim as ValueDim, value, label }
+}
+const valuesOf = (filter: Pick<ReportFilter, 'filters'>, dim: ValueDim): string[] => filter.filters.flatMap((id) => { const p = splitId(id); return p?.dim === dim ? [p.value] : [] })
+
+// `null`: Der Filter grenzt nichts ein, der Bericht nimmt seine Antwort unverändert.
+export function unitTest(filter: Pick<ReportFilter, 'filters' | 'ranges'>): ((u: UnitFacts) => boolean) | null {
+  const kinds = valuesOf(filter, 'usage')
+  const area = setBounds(AREA_RANGE, filter.ranges?.area)
+  if (kinds.length === 0 && area === null) return null
+  return (u) => (kinds.length === 0 || kinds.includes(u.kind))
+    && (area === null || (u.areaM2 !== null && (area.from === null || u.areaM2 >= area.from) && (area.to === null || u.areaM2 <= area.to)))
+}
+// „Umlagefähig“ folgt der Trennung des Berichts in Betriebskosten und Erhaltung (`maintenance`), sonst widersprächen sich Filter und Spalten.
+export function costTest(filter: Pick<ReportFilter, 'filters'>): ((c: { category: string; maintenance: boolean }) => boolean) | null {
+  const categories = valuesOf(filter, 'cost')
+  const alloc = valuesOf(filter, 'alloc')
+  if (categories.length === 0 && alloc.length === 0) return null
+  return (c) => (categories.length === 0 || categories.includes(c.category)) && (alloc.length === 0 || alloc.includes(c.maintenance ? 'no' : 'yes'))
+}
+export const onlyFree = (filter: Pick<ReportFilter, 'filters'>): boolean => valuesOf(filter, 'free').includes('yes')
+
+// Die Chips je Merkmal, das der Bericht kennt; `values`: je Zeile ein Wert, daraus die Anzahl. Wie bei den Listen entfällt eine
+// Gruppe mit nur einem Wert (sie ließe alles stehen oder nichts), Gewähltes bleibt stehen.
+export function filterGroups(scope: ReportScope, values: Partial<Record<ValueDim, readonly string[]>>, filter: ReportFilter): FilterGroup[] {
+  return scope.dims.flatMap((dim): FilterGroup[] => {
+    if (dim === 'area') return []
+    const chosen = valuesOf(filter, dim)
+    const counts = new Map<string, number>()
+    for (const v of values[dim] ?? []) counts.set(v, (counts.get(v) ?? 0) + 1)
+    for (const v of chosen) if (!counts.has(v)) counts.set(v, 0)
+    const order = (v: string): number => (dim === 'usage' ? UNIT_KINDS.indexOf(v as UnitKind) : dim === 'alloc' ? (v === 'yes' ? 0 : 1) : 0)
+    const chips = [...counts].flatMap(([v, count]) => { const label = DIMENSIONS[dim].label(v); return label === null ? [] : [{ id: `${dim}:${v}`, label, count, pressed: chosen.includes(v), at: order(v) }] })
+      .sort((a, b) => a.at - b.at || compareLabel(a.label, b.label)).map(({ at: _at, ...c }) => c)
+    return chips.length > (dim === 'free' ? 0 : 1) || chosen.length > 0 ? [{ group: DIMENSIONS[dim].group, chips }] : []
+  })
+}
+export function areaRanges(scope: ReportScope, areas: readonly (number | null)[], filter: ReportFilter): FilterRange[] {
+  if (!scope.dims.includes('area')) return []
+  const text = filter.ranges?.area
+  const set = text !== undefined && (text.from.trim() !== '' || text.to.trim() !== '')
+  return set || new Set(areas.filter((a) => a !== null)).size > 1 ? [AREA_RANGE] : []
+}
+
+// ---------- Objekte ----------
+
+// Die Auswahl „Objekte“ erst ab zwei nicht archivierten, wie überall
+export const canChooseProperties = (properties: readonly ReportProperty[]): boolean => properties.filter((p) => !isArchived(p)).length >= 2
+// Was der Bericht anbietet und unter „Alle“ versteht: Der Rückblick zählt archivierte mit (ein verkauftes Haus fehlte sonst in
+// alten Jahren), der Stand heute nicht. Archivierte zuletzt.
+export function listedProperties<P extends ReportProperty>(properties: readonly P[], scope: Pick<ReportScope, 'counts'>): P[] {
+  const active = properties.filter((p) => !isArchived(p))
+  return scope.counts === 'day' ? active : [...active, ...properties.filter((p) => isArchived(p))]
+}
+export function chosenProperties<P extends ReportProperty>(filter: ReportFilter, properties: readonly P[], current: P | null, scope: Pick<ReportScope, 'counts'>): P[] {
+  const own = current ? [current] : []
+  const chosen = filter.properties
+  if (chosen.kind === 'current' || !canChooseProperties(properties)) return own
+  const listed = listedProperties(properties, scope)
+  return chosen.kind === 'all' ? listed : listed.filter((p) => chosen.ids.includes(p.id))
+}
+// Für die Kontextzeile und den Kopf: „Alle Objekte“, „3 Objekte“ oder der Name
+export function placeText(filter: ReportFilter, chosen: readonly ReportProperty[]): string {
+  if (filter.properties.kind === 'all' && chosen.length > 1) return 'Alle Objekte'
+  const [first] = chosen
+  return first === undefined ? 'Kein Objekt gewählt' : chosen.length === 1 ? propertyName(first) : `${chosen.length} Objekte`
+}
+// Auf dem Blatt mit Namen, solange es wenige sind
+const NAMES_UP_TO = 5
+export function propertiesFact(chosen: readonly ReportProperty[], listed: number): { label: string; value: string } {
+  if (chosen.length <= NAMES_UP_TO) return { label: chosen.length === 1 ? 'Objekt' : 'Objekte', value: chosen.map(propertyName).join(', ') }
+  return { label: 'Objekte', value: chosen.length === listed ? `alle ${listed}` : `${chosen.length} von ${listed}` }
+}
+
+// ---------- Zeitraum ----------
+
+// Ein Bericht über ein Jahr nimmt vom gewählten Zeitraum das letzte
+export function yearOf(filter: Pick<ReportFilter, 'time'>, fallback: number, thisYear: number): number {
+  const t = filter.time
+  return t.kind === 'default' ? fallback : t.kind === 'year' ? t.year : t.kind === 'years' ? t.to : thisYear
+}
+function timeMark(t: ReportTime, scope: ReportScope | null, thisYear: number): FilterMark | null {
+  if (t.kind === 'default') return null
+  const label = t.kind === 'year' ? `Jahr ${t.year}` : t.kind === 'years' ? `${t.from} bis ${t.to}` : `Letzte ${t.years} Jahre`
+  const mark: FilterMark = { kind: 'filter', id: TIME_ID, label }
+  if (scope?.time === 'none') return { ...mark, note: `gilt hier nicht: Stand heute` }
+  return scope?.time === 'year' && t.kind !== 'year' ? { ...mark, label: `${label}, hier nur ${yearOf({ time: t }, thisYear, thisYear)}` } : mark
+}
+
+// ---------- Marken und der Weg über FilterValue ----------
+
+const TIME_ID = 'time:set'
+const PROPERTY = 'property:'
+const ALL_ID = `${PROPERTY}*`
+export const propertyFilterId = (id: string): string => `${PROPERTY}${id}`
+
+const here = (missing: string): string => `gilt hier nicht: ${missing}`
+
+// Die Merkmale allein, ohne Objekte und Zeitraum: die zählt „Filter (n)“, wo sie wirken
+function valueMarks(filter: ReportFilter, scope: ReportScope | null): FilterMark[] {
+  const known = (dim: DimensionId): boolean => scope === null || scope.dims.includes(dim)
+  const area = setBounds(AREA_RANGE, filter.ranges?.area)
+  return [
+    ...filter.filters.flatMap((id): FilterMark[] => {
+      const p = splitId(id)
+      if (!p) return []
+      const d = DIMENSIONS[p.dim]
+      return [{ kind: 'filter', id, label: d.mark ? d.mark(p.label) : p.label, ...(known(p.dim) ? {} : { note: here(d.missing) }) }]
+    }),
+    ...(area ? [{ kind: 'range' as const, id: AREA_RANGE.id, label: boundsText(AREA_RANGE, area), ...(known('area') ? {} : { note: here(AREA_MISSING) }) }] : []),
+  ]
+}
+// `scope` null: auf den Kacheln, noch ohne Bericht
+export function reportMarks(filter: ReportFilter, scope: ReportScope | null, properties: readonly ReportProperty[], thisYear: number): FilterMark[] {
+  const chosen = filter.properties
+  const listed = listedProperties(properties, scope ?? { counts: 'calendar' })
+  const time = timeMark(filter.time, scope, thisYear)
+  let places: FilterMark[] = []
+  if (canChooseProperties(properties)) {
+    if (chosen.kind === 'all') places = [{ kind: 'filter', id: ALL_ID, label: 'Alle Objekte' }]
+    else if (chosen.kind === 'some' && chosen.ids.length > NAMES_UP_TO) places = [{ kind: 'filter', id: ALL_ID, label: `${listed.filter((p) => chosen.ids.includes(p.id)).length} von ${listed.length} Objekten` }]
+    else if (chosen.kind === 'some') {
+      places = properties.filter((p) => chosen.ids.includes(p.id)).map((p) => ({
+        kind: 'filter', id: propertyFilterId(p.id), label: propertyName(p), ...(listed.some((l) => l.id === p.id) ? {} : { note: here('archiviert') }),
+      }))
+    }
+  }
+  return [...places, ...(time ? [time] : []), ...valueMarks(filter, scope)]
+}
+export const effectiveCount = (filter: ReportFilter, scope: ReportScope): number => valueMarks(filter, scope).filter((m) => m.note === undefined).length
+// Für Kopf des Blatts, Dateinamen und Meldung: nur, was wirkt
+export const effectiveText = (filter: ReportFilter, scope: ReportScope): string => valueMarks(filter, scope).filter((m) => m.note === undefined).map((m) => m.label).join(', ')
+
+// Bereich und Marken kennen nur `FilterValue`: Objekte und Zeitraum stehen darin als Kennungen neben den Merkmalen.
+export function toFilterValue(filter: ReportFilter): FilterValue {
+  const p = filter.properties
+  const places = p.kind === 'all' ? [ALL_ID] : p.kind === 'some' ? [...(p.ids.length > NAMES_UP_TO ? [ALL_ID] : []), ...p.ids.map(propertyFilterId)] : []
+  return { filters: [...places, ...(filter.time.kind === 'default' ? [] : [TIME_ID]), ...filter.filters], ...(filter.ranges ? { ranges: filter.ranges } : {}) }
+}
+export function fromFilterValue(before: ReportFilter, value: FilterValue): ReportFilter {
+  const had = toFilterValue(before).filters
+  const gone = (id: string): boolean => had.includes(id) && !value.filters.includes(id)
+  const ids = value.filters.filter((id) => id.startsWith(PROPERTY) && id !== ALL_ID).map((id) => id.slice(PROPERTY.length))
+  const properties: ReportFilter['properties'] = gone(ALL_ID) ? { kind: 'current' } : before.properties.kind === 'some' ? { kind: 'some', ids } : before.properties
+  const { ranges: _old, ...rest } = before
+  return {
+    ...rest, properties,
+    time: gone(TIME_ID) ? { kind: 'default' } : before.time,
+    filters: value.filters.filter((id) => !id.startsWith(PROPERTY) && id !== TIME_ID),
+    ...(value.ranges ? { ranges: value.ranges } : {}),
+  }
+}
+// Wer das letzte Objekt über seine Marke abwählt, will wieder das der Seitenleiste; im Filterbereich darf die Auswahl leer sein.
+export const currentIfNone = (filter: ReportFilter): ReportFilter => (filter.properties.kind === 'some' && filter.properties.ids.length === 0 ? { ...filter, properties: { kind: 'current' } } : filter)
+export const resetReportFilter = (filter: ReportFilter): ReportFilter => ({ ...EMPTY_REPORT_FILTER, ...(filter.groups ? { groups: filter.groups } : {}) })
+
+// ---------- Gruppen ----------
+
+export const GROUPING_LABELS: Record<GroupingId, string> = { none: 'Keine Gruppen', property: 'Objekt', category: 'Kostenart', status: 'Stand' }
+export const groupingsFor = (scope: ReportScope, several: boolean): GroupingId[] => scope.groupings.filter((g) => g !== 'property' || several)
+export function groupingOf(filter: ReportFilter, view: ReportViewId, scope: ReportScope, several: boolean): GroupingId {
+  const wanted = filter.groups?.[view]
+  if (wanted === 'none' || (wanted !== undefined && groupingsFor(scope, several).includes(wanted))) return wanted
+  return several && scope.groupings.includes('property') ? 'property' : 'none'
+}
+
+// ---------- Merken ----------
+
+const isYear = (y: unknown): y is number => typeof y === 'number' && Number.isInteger(y) && y >= 1900 && y <= 2999
+function readTime(raw: unknown): ReportTime {
+  const t = (raw ?? {}) as { kind?: unknown; year?: unknown; from?: unknown; to?: unknown }
+  if (t.kind === 'year' && isYear(t.year)) return { kind: 'year', year: t.year }
+  if (t.kind === 'years' && isYear(t.from) && isYear(t.to) && t.from <= t.to) return { kind: 'years', from: t.from, to: t.to }
+  return t.kind === 'last' ? { kind: 'last', years: 5 } : { kind: 'default' }
+}
+// Nachsichtig wie `readStoredTable`: Unbekanntes und gelöschte Objekte fallen weg, der Rest gilt.
+export function readReportFilter(raw: string | null, propertyIds: readonly string[]): ReportFilter {
+  let data: unknown
+  try { data = raw === null ? null : JSON.parse(raw) } catch { return EMPTY_REPORT_FILTER }
+  if (typeof data !== 'object' || data === null || (data as { v?: unknown }).v !== 1) return EMPTY_REPORT_FILTER
+  const d = data as { properties?: { kind?: unknown; ids?: unknown }; time?: unknown; filters?: unknown; ranges?: Record<string, unknown>; groups?: Record<string, unknown> }
+  const ids = Array.isArray(d.properties?.ids) ? propertyIds.filter((id) => (d.properties?.ids as unknown[]).includes(id)) : []
+  const area = d.ranges?.area as Partial<RangeText> | undefined
+  const groups = Object.entries(d.groups ?? {}).filter(([view, g]) => Object.hasOwn(REPORT_SOURCES, view) && typeof g === 'string' && Object.hasOwn(GROUPING_LABELS, g))
+  return {
+    v: 1,
+    properties: d.properties?.kind === 'all' ? { kind: 'all' } : d.properties?.kind === 'some' && ids.length > 0 ? { kind: 'some', ids } : { kind: 'current' },
+    time: readTime(d.time),
+    filters: Array.isArray(d.filters) ? d.filters.filter((f): f is string => typeof f === 'string' && splitId(f) !== null) : [],
+    ...(typeof area?.from === 'string' && typeof area.to === 'string' ? { ranges: { area: { from: area.from, to: area.to } } } : {}),
+    ...(groups.length > 0 ? { groups: Object.fromEntries(groups) as ReportFilter['groups'] } : {}),
+  }
+}

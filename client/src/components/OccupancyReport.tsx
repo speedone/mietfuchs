@@ -1,48 +1,47 @@
 // Belegung der Einheiten (#886): welche Einheiten heute frei oder vermietet sind und ab wann, je Einheit die Mieter mit
 // Zeitraum und Kaltmiete. Zum Ansehen, rechnet nichts selbst (occupancy.ts); lädt Wohnungen und Mietverhältnisse über die
-// vorhandenen Routen, für „alle Objekte“ je nicht archiviertem Objekt. Seit #1128 der Bericht `occupancy` der Seite
-// „Berichte“ (vorher ein Seitenfenster aus dem Reiter „Wohnungen“ der Stammdaten, der jetzt hierher führt).
-import { Fragment, useCallback, useMemo, useState } from 'react'
-import { api, fmtEuro, loadErrorText } from '../api'
-import { filterOccupancy, occupancyRows, OCCUPANCY_KIND_OPTIONS, type OccupancyFilter, type OccupancyRow } from '../occupancy'
+// vorhandenen Routen, je gewähltem Objekt. Seit #1128 der Bericht `occupancy` der Seite „Berichte“ (vorher ein Seitenfenster aus
+// dem Reiter „Wohnungen“ der Stammdaten, der jetzt hierher führt), seit #1144 mit der gemeinsamen Leiste, Gruppen, Druck und Datei
+// (occupancyView.ts).
+import { Fragment, useMemo, useState } from 'react'
+import { api, fmtDate, fmtEuro } from '../api'
+import { saveBlob } from '../download'
+import { occupancyRows } from '../occupancy'
+import { countsText, occupancyCsv, occupancyPrint, occupancyView, type OccupancyBlock, type OccupancyPart } from '../occupancyView'
 import { localToday } from '../periodForm'
-import { useProperty, withProperty } from '../property'
-import { isArchived } from '../../../shared/archive.ts'
-import type { Tenancy, Unit, UnitKind } from '../types'
-import { useLoad } from '../useLoad'
-import DisclosureButton from './DisclosureButton'
-import ReportFrame from './ReportFrame'
+import { withProperty } from '../property'
+import { areaRanges, filterGroups, placeText } from '../reportFilter'
+import { useReportSelection } from '../reportFilterState'
+import { exportedText, reportFacts, reportFilename } from '../reportOutput'
 import type { ReportViewProps } from '../reportViews'
-import Field from './Field'
+import type { Tenancy, Unit } from '../types'
+import { useReportParts, useWhenFresh } from '../useReportParts'
+import DisclosureButton from './DisclosureButton'
+import { useToast } from './feedback'
 import LoadGate from './LoadGate'
-import { NoticeBox } from './Notice'
+import ReportBar, { missingText, NothingLeft, ReportFailures, WAIT_TEXT } from './ReportBar'
+import ReportFrame from './ReportFrame'
 import Table from './Table'
 
-export type OccupancyScope = 'property' | 'all'
-// `error`: Das Objekt ließ sich nicht laden (Satz des Servers); die übrigen stehen trotzdem da.
-type Part = { id: string; name: string; rows: OccupancyRow[]; error: string | null }
+export const OCCUPANCY_NOTE = 'Frei heißt: heute ohne Mietverhältnis, auch wenn ein künftiges schon feststeht. Ein Stellplatz, der am Mietverhältnis einer Wohnung eingetragen ist, steht bei dieser Wohnung.'
 
-function OccupancyTable({ part, filter }: { part: Part; filter: OccupancyFilter }) {
+function OccupancyTable({ block, name }: { block: OccupancyBlock; name: string }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
-  const rows = filterOccupancy(part.rows, filter)
-  if (part.error !== null) return <NoticeBox level="error" action={`Nicht geladen: ${part.error}`} />
-  if (part.rows.length === 0) return <p className="muted m-0">Noch keine Einheiten angelegt.</p>
-  if (rows.length === 0) return <p className="muted m-0">Keine Einheit passt zur Auswahl.</p>
   const toggle = (id: string) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
   return (
-    <Table aria-label={`Belegung, ${part.name}`} className="stacked">
+    <Table aria-label={`Belegung, ${name}`} className="stacked">
       <thead>
         <tr><th>Einheit</th><th>Art</th><th>Stand heute</th><th><span className="sr-only">Mieter</span></th></tr>
       </thead>
       <tbody>
-        {rows.map((r) => {
+        {block.rows.map(({ key, partId, label, indent, row: r }) => {
           const shown = open.has(r.unitId)
-          const detailId = `belegung-${part.id}-${r.unitId}`
+          const detailId = `belegung-${partId}-${r.unitId}`
           const nameId = `${detailId}-name`
           return (
-            <Fragment key={r.unitId}>
+            <Fragment key={key}>
               <tr>
-                <td data-label="Einheit" className={r.room ? 'pl-6' : undefined}>{r.room && <span aria-hidden="true">↳ </span>}<span id={nameId}>{r.name}</span></td>
+                <td data-label="Einheit" className={indent ? 'pl-6' : undefined}>{indent && <span aria-hidden="true">↳ </span>}<span id={nameId}>{label}</span></td>
                 <td data-label="Art">{r.kindLabel ?? ''}</td>
                 <td data-label="Stand heute">
                   {r.text}
@@ -84,60 +83,48 @@ function OccupancyTable({ part, filter }: { part: Part; filter: OccupancyFilter 
 }
 
 export default function OccupancyReport({ onClose }: ReportViewProps) {
-  const { properties, property } = useProperty()
-  // #991 Schritt 3: „Alle Objekte“ ist eine Wahl im Bericht (ab zwei nicht archivierten Objekten), kein eigener Knopf.
-  const [scope, setScope] = useState<OccupancyScope>('property')
-  const several = properties.filter((p) => !isArchived(p)).length >= 2
-  const sources = useMemo(() => (scope === 'all' ? properties.filter((p) => !isArchived(p)) : property ? [property] : []), [scope, properties, property])
-  const [parts, setParts] = useState<Part[]>([])
-  const [filter, setFilter] = useState<OccupancyFilter>({ freeOnly: false, kind: '' })
-  const load = useCallback(async (signal: AbortSignal) => {
-    const today = localToday()
-    // Je Objekt für sich: Ein Objekt, das sich nicht laden lässt, steht mit seinem Satz da (Durchsicht).
-    const loaded = await Promise.all(sources.map(async (p): Promise<Part> => {
-      try {
-        const [units, tenancies] = await Promise.all([
-          api<Unit[]>(withProperty('/api/units', p.id), { signal }),
-          api<Tenancy[]>(withProperty('/api/tenancies', p.id), { signal }),
-        ])
-        return { id: p.id, name: p.name, rows: occupancyRows(units, tenancies, today), error: null }
-      } catch (e) {
-        if (signal.aborted) throw e
-        return { id: p.id, name: p.name, rows: [], error: loadErrorText(e) }
-      }
-    }))
-    if (signal.aborted) return
-    setParts(loaded)
-  }, [sources])
-  const { state, retry } = useLoad(load)
+  const sel = useReportSelection('occupancy')
+  const { filter, scope, grouping, several, chosen } = sel
+  const { parts: loaded, failed, state, retry, fresh, progress } = useReportParts(chosen, 'heute', async (id, signal) => {
+    const [units, tenancies] = await Promise.all([
+      api<Unit[]>(withProperty('/api/units', id), { signal }),
+      api<Tenancy[]>(withProperty('/api/tenancies', id), { signal }),
+    ])
+    return occupancyRows(units, tenancies, localToday())
+  })
+  const toast = useToast()
+  const parts = useMemo((): OccupancyPart[] => loaded.map((p) => ({ id: p.id, name: p.name, rows: p.data })), [loaded])
+  const view = useMemo(() => occupancyView(parts, filter, grouping, several), [parts, filter, grouping, several])
+  const all = useMemo(() => parts.flatMap((p) => p.rows), [parts])
+  const groups = filterGroups(scope, { usage: all.map((r) => r.kind ?? 'wohnung'), free: all.filter((r) => r.free).map(() => 'yes') }, filter)
+  const place = placeText(filter, chosen)
+  const hasData = view.counts.units > 0
+  const csv = () => {
+    // Gruppen ändern die Datei nicht
+    saveBlob(new Blob([occupancyCsv(occupancyView(parts, filter, 'property', several))], { type: 'text/csv;charset=utf-8' }), reportFilename('belegung', [place, localToday()], sel, failed))
+    toast(exportedText('Belegung', sel, failed))
+  }
+  const print = () => occupancyPrint(view, reportFacts(sel, failed, [{ label: 'Stand', value: `heute, ${fmtDate(localToday())}` }]), [OCCUPANCY_NOTE])
+  const shown = useWhenFresh({
+    view, place, failed, several, grouped: several || grouping !== 'none', none: chosen.length === 0, rows: all.length, hasData, emptyParts: parts.filter((p) => p.rows.length === 0).map((p) => p.name),
+  }, fresh)
   return (
-    <ReportFrame title="Belegung" subtitle={scope === 'all' ? 'Alle Objekte, Stand heute.' : 'Dieses Objekt, Stand heute.'} onClose={onClose}>
-      <div className="field-grid" role="search" aria-label="Belegung filtern">
-        {several && (
-          <Field label="Objekte">
-            <select value={scope} onChange={(e) => setScope(e.target.value === 'all' ? 'all' : 'property')}>
-              <option value="property">{property?.name ?? 'Dieses Objekt'}</option>
-              <option value="all">Alle Objekte</option>
-            </select>
-          </Field>
-        )}
-        <Field label="Art">
-          <select value={filter.kind} onChange={(e) => setFilter({ ...filter, kind: (OCCUPANCY_KIND_OPTIONS.find((o) => o.value === e.target.value)?.value ?? '') as UnitKind | '' })}>
-            {OCCUPANCY_KIND_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        </Field>
-        <label className="checkline self-end">
-          <input type="checkbox" checked={filter.freeOnly} onChange={(e) => setFilter({ ...filter, freeOnly: e.target.checked })} />{' '}Nur freie Einheiten
-        </label>
-      </div>
-      <p className="muted fine">Frei heißt: heute ohne Mietverhältnis, auch wenn ein künftiges schon feststeht. Ein Stellplatz, der am Mietverhältnis einer Wohnung eingetragen ist, steht bei dieser Wohnung.</p>
-      <LoadGate state={state} retry={retry} what="die Belegung">
-        {parts.map((p) => (
-          <section key={p.id} aria-label={p.name} className="mb-4">
-            {scope === 'all' && <h3>{p.name}</h3>}
-            <OccupancyTable part={p} filter={filter} />
+    <ReportFrame title="Belegung" subtitle="Welche Einheiten heute frei oder vermietet sind und seit oder ab wann." onClose={onClose}>
+      <ReportBar sel={sel} groups={groups} ranges={areaRanges(scope, all.map((r) => r.areaM2), filter)} rows={all.length}
+        print={hasData ? print : null} csv={hasData ? csv : null} wait={fresh ? null : WAIT_TEXT} />
+      <p className="muted fine">{OCCUPANCY_NOTE}</p>
+      <LoadGate state={state} retry={retry} what={`die Belegung${progress ? ` (${progress})` : ''}`}>
+        {shown.none && <p className="empty m-0">Wählen Sie unter „Filter“ mindestens ein Objekt.</p>}
+        <ReportFailures failed={shown.failed} retry={retry} />
+        {shown.grouped && shown.hasData && <p className="m-0">{`Zusammen ${countsText(shown.view.counts)}${shown.failed.length > 0 ? `, ${missingText(shown.failed)}` : ''}.${shown.view.rooms ? ' Zimmer zählen als eigene Einheit.' : ''}`}</p>}
+        {shown.view.blocks.map((b) => (
+          <section key={b.key} aria-label={b.title ?? shown.place} className="mb-4">
+            {b.title !== null && <h3>{b.title} <span className="muted font-normal text-s">{b.sum}</span></h3>}
+            <OccupancyTable block={b} name={b.title ?? shown.place} />
           </section>
         ))}
+        {shown.rows > 0 && !shown.hasData && <NothingLeft sel={sel} text="Zu dieser Auswahl gibt es keine Einheit." />}
+        {shown.emptyParts.length > 0 && <p className="muted m-0">{shown.several ? `Noch keine Einheiten angelegt: ${shown.emptyParts.join(', ')}.` : 'Noch keine Einheiten angelegt.'}</p>}
       </LoadGate>
     </ReportFrame>
   )

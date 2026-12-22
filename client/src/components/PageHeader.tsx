@@ -4,8 +4,6 @@ import { useOptionalPeriod } from '../period'
 import { pageContextLine, type PageContextKind } from '../propertyView'
 import { TabActions, useTabSlot } from './TabActions'
 
-const ALL_PROPERTIES = { name: 'Alle Objekte' }
-
 // Einheitlicher Seitenkopf: Kontextzeile, Titel + Untertitel links, Primäraktion(en) rechts. Ersetzt das
 // bisherige Muster (h1 + p.sub einzeln, Aktion irgendwo in der Seite) auf allen Seiten.
 //
@@ -19,21 +17,26 @@ export default function PageHeader({
   subtitle,
   actions,
   context = 'period',
-  allProperties = false,
+  place,
+  span,
 }: {
   title: ReactNode
   subtitle?: ReactNode
   actions?: ReactNode
   context?: PageContextKind
-  // Die Ansicht gilt für alle Objekte (Bericht „Ergebnis aller Objekte“): „Alle Objekte“ statt des gewählten
-  allProperties?: boolean
+  // Gilt die Ansicht nicht für das gewählte Objekt oder Jahr (Berichte, #1144): was stattdessen dasteht („Alle Objekte“,
+  // „3 Objekte“ bzw. „Kalenderjahr 2023“)
+  place?: string
+  span?: string
 }) {
   // Als Reiter einer anderen Seite (#991, Schritt 4) nur die Knöpfe, im Kopf der Gastseite (TabActions.tsx)
   const slot = useTabSlot()
   // Ohne Provider (Tests einzelner Seiten) ohne Objekt bzw. ohne Zeitraum, statt zu werfen.
   const property = useOptionalProperty()?.property ?? null
   const period = useOptionalPeriod()
-  const line = pageContextLine(context, allProperties ? ALL_PROPERTIES : property, period)
+  const shown = place !== undefined ? { name: place } : property
+  const own = pageContextLine(span !== undefined ? 'property' : context, shown, period)
+  const line = span !== undefined ? [own, span].filter(Boolean).join(' · ') : own
   if (slot) return <TabActions slot={slot}>{actions}</TabActions>
   return (
     <div className="page-head">
