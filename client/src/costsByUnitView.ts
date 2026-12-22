@@ -1,25 +1,15 @@
 // „Kosten je Wohnung“ über mehrere Objekte, gefiltert und gruppiert (#1144), als reine Regel. Jeder Betrag stammt aus der Antwort
 // von `GET /api/costs-by-unit` je Objekt; hier werden nur Positionen weggelassen und Cent addiert, nie verteilt oder neu
 // zugeordnet. Ohne Filter kommt die Antwort selbst zurück.
+import { sumsOf, type CostSums } from '../../shared/costsByUnitCsv.ts'
 import type { CostsByUnit, CostsByUnitItem, CostsByUnitRow } from '../../shared/types.ts'
 import { fmtEuro } from './api'
 import { costTest, unitTest, type GroupingId, type ReportFilter, type UnitFacts } from './reportFilter'
-import type { PrintColumn, PrintList } from './printList'
+import type { PrintColumn, PrintList, PrintSection } from './printList'
 import { compareLabel } from './tableView'
 
 export type CostsPart = { id: string; name: string; report: CostsByUnit; units: readonly (UnitFacts & { id: string })[] }
-export type CostSums = Pick<CostsByUnitRow, 'runningCents' | 'maintenanceCents' | 'fromWorksCents' | 'totalCents'>
-
-export function sumsOf(rows: readonly { items: readonly CostsByUnitItem[] }[]): CostSums {
-  const sums: CostSums = { runningCents: 0, maintenanceCents: 0, fromWorksCents: 0, totalCents: 0 }
-  for (const { items } of rows) for (const i of items) {
-    if (i.maintenance) sums.maintenanceCents += i.amountCents
-    else sums.runningCents += i.amountCents
-    if (i.works.length > 0) sums.fromWorksCents += i.amountCents
-    sums.totalCents += i.amountCents
-  }
-  return sums
-}
+export { sumsOf, type CostSums }
 
 // `unit`: welche Einheiten bleiben; das ganze Haus gehört zu keiner und fällt dann heraus (`houseCents` nennt den Betrag).
 // `cost`: welche Positionen bleiben; eine Zeile ohne Treffer fällt weg.
@@ -78,9 +68,10 @@ export function costsView(parts: readonly CostsPart[], filter: ReportFilter, gro
   }
 }
 
-export const houseText = (v: Pick<CostsView, 'houseCents'>): string | null => (v.houseCents ? `Ohne die Kosten des ganzen Hauses: ${fmtEuro(v.houseCents)}.` : null)
-export const blockSumLabel = (v: Pick<CostsView, 'year' | 'several'>, b: Pick<CostsBlock, 'title'>, properties: number): string =>
-  b.title !== null ? `Summe ${b.title}` : v.several ? overallLabel(properties) : `Summe ${v.year ?? ''}`.trim()
+export const houseText = (v: Pick<CostsView, 'houseCents' | 'several'>): string | null => (v.houseCents ? `Nicht enthalten: ${fmtEuro(v.houseCents)}, die ${v.several ? 'jeweils ' : ''}das ganze Haus betreffen.` : null)
+// Die Zeile mit der Gesamtsumme und die einer Gruppe
+export const totalLabel = (v: Pick<CostsView, 'year' | 'several' | 'perProperty'>): string => (v.several ? overallLabel(v.perProperty.length) : `Summe ${v.year ?? ''}`.trim())
+export const blockSumLabel = (v: Pick<CostsView, 'year' | 'several' | 'perProperty'>, b: Pick<CostsBlock, 'title'>): string => (b.title !== null ? `Summe ${b.title}` : totalLabel(v))
 export const overallLabel = (properties: number): string => `Summe über ${properties} ${properties === 1 ? 'Objekt' : 'Objekte'}`
 
 // ---------- Blatt ----------
@@ -89,15 +80,24 @@ export const COSTS_COLUMNS = ['Betriebskosten', 'Erhaltung und Reparatur', 'davo
 export const costCells = (s: CostSums): string[] => [s.runningCents, s.maintenanceCents, s.fromWorksCents, s.totalCents].map(fmtEuro)
 const columnsOf = (first: string): PrintColumn[] => [{ label: first }, ...COSTS_COLUMNS.map((label) => ({ label, num: true as const }))]
 
+// Die Übersichten vor den Gruppen, für Bildschirm und Blatt gleich: nach Kostenart gruppiert zuerst die Summen je Kostenart, dann
+// die je Objekt, bei einem Objekt die je Einheit. Jede endet mit derselben Gesamtsumme. Ein Objekt ohne Gruppen hat keine.
+export type CostsSummary = { kind: 'category' | 'property' | 'unit'; title: string; first: string; rows: { key: string; label: string; sums: CostSums }[] }
+export function costsSummaries(v: CostsView): CostsSummary[] {
+  const category: CostsSummary[] = v.grouping === 'category' ? [{ kind: 'category', title: 'Summe je Kostenart', first: 'Kostenart', rows: v.blocks.map((b) => ({ key: b.key, label: b.title ?? '', sums: b.sums })) }] : []
+  if (v.several) return [...category, { kind: 'property', title: 'Summe je Objekt', first: 'Objekt', rows: v.perProperty.map((p) => ({ key: p.id, label: p.name, sums: p.sums })) }]
+  return category.length === 0 ? [] : [...category, { kind: 'unit', title: 'Summe je Einheit', first: 'Einheit', rows: v.parts.flatMap((p) => p.report.rows.map((r) => ({ key: r.unitId ?? 'haus', label: r.name, sums: r }))) }]
+}
+
 export function costsPrint(v: CostsView, facts: PrintList['facts'], intro = ''): PrintList {
-  const n = v.perProperty.length
-  const note = houseText(v)
+  const sections: PrintSection[] = [
+    ...costsSummaries(v).map((s): PrintSection => ({ title: s.title, columns: columnsOf(s.first), groups: [{ head: null, rows: s.rows.map((r) => [r.label, ...costCells(r.sums)]), foot: [totalLabel(v), ...costCells(v.total)] }] })),
+    ...v.blocks.map((b): PrintSection => ({ title: b.title, groups: [{ head: null, rows: b.rows.map((r) => [r.label, ...costCells(r.row)]), foot: [blockSumLabel(v, b), ...costCells(b.sums)] }] })),
+  ]
   return {
     title: `Kosten je Wohnung ${v.year ?? ''}`.trim(), facts, columns: columnsOf('Einheit'), rows: [],
-    sections: [
-      ...(v.several ? [{ title: 'Summe je Objekt', columns: columnsOf('Objekt'), groups: [{ head: null, rows: v.perProperty.map((p) => [p.name, ...costCells(p.sums)]), foot: [overallLabel(n), ...costCells(v.total)] }] }] : []),
-      ...v.blocks.map((b) => ({ title: b.title, groups: [{ head: null, rows: b.rows.map((r) => [r.label, ...costCells(r.row)]), foot: [blockSumLabel(v, b, n), ...costCells(b.sums)] }] })),
-    ],
-    notes: [note, intro].filter((s): s is string => !!s),
+    // Was fehlt, steht direkt unter der ersten Gesamtsumme
+    sections: sections.map((s, i) => (i === 0 ? { ...s, note: houseText(v) } : s)),
+    notes: intro !== '' ? [intro] : [],
   }
 }

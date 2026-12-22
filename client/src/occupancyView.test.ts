@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest'
 import type { Tenancy, Unit } from '../../shared/types.ts'
 import { occupancyRows } from './occupancy'
-import { OCCUPANCY_CSV_HEADER, occupancyCsv, occupancyPrint, occupancyView, type OccupancyPart } from './occupancyView'
+import { FRAME_NOTE, OCCUPANCY_CSV_HEADER, occupancyCsv, occupancyPrint, occupancyView, type OccupancyPart } from './occupancyView'
 import { EMPTY_REPORT_FILTER, type ReportFilter } from './reportFilter'
 
 const TODAY = '2026-12-12'
@@ -72,4 +72,19 @@ test('docs/daten-backup.md nennt Kopfzeile und feste Werte der Datei wortgleich'
   const fs = (await import(/* @vite-ignore */ fsModule)) as { readFileSync: (path: URL, encoding: 'utf8') => string }
   const doc = fs.readFileSync(new URL('../../docs/daten-backup.md', import.meta.url), 'utf8')
   for (const text of [OCCUPANCY_CSV_HEADER, 'vermietet', 'frei', 'selbst genutzt', 'über die Zimmer vermietet', 'mit der Wohnung vermietet']) expect(doc).toContain(`\`${text}\``)
+})
+
+test('Blatt: ein laufendes Mietverhältnis ohne Kaltmiete steht als „nicht erfasst“ da, auch neben einem zweiten', () => {
+  const rows = occupancyRows([unit('x', 'a')], [tenancy('m1', 'x', '2021-01-01', null, { baseRents: [{ from: '2021-01', monthlyCents: 50000 }] }), tenancy('m2', 'x', '2020-01-01', null)], TODAY)
+  const cells = occupancyPrint(occupancyView([{ id: 'a', name: 'A', rows }], EMPTY_REPORT_FILTER, 'none'), []).sections?.[0]?.groups[0]?.rows[0]
+  expect(cells?.at(-1)?.replace(/\u00a0/g, ' ')).toBe('500,00 €\nnicht erfasst')
+})
+test('nur freie: „2 freie Einheiten von 5“, und ein Satz zur Wohnung, die nur wegen ihres Zimmers dasteht', () => {
+  const v = occupancyView([A], filter({ filters: ['free:yes'] }), 'none')
+  expect(v.sum).toBe('2 freie Einheiten von 5')
+  const sheet = occupancyPrint(v, [])
+  expect(sheet.total).toBe('2 freie Einheiten von 5')
+  expect(sheet.notes).toContain(FRAME_NOTE)
+  expect(occupancyPrint(occupancyView([A], EMPTY_REPORT_FILTER, 'none'), []).notes).not.toContain(FRAME_NOTE)
+  expect(occupancyView([A, B], filter({ filters: ['free:yes'] }), 'property').blocks.map((b) => b.sum)).toEqual(['2 freie Einheiten von 5', '1 freie Einheit von 2'])
 })

@@ -7,7 +7,7 @@ import { Fragment, useMemo, useState } from 'react'
 import { api, fmtDate, fmtEuro } from '../api'
 import { saveBlob } from '../download'
 import { occupancyRows } from '../occupancy'
-import { countsText, occupancyCsv, occupancyPrint, occupancyView, type OccupancyBlock, type OccupancyPart } from '../occupancyView'
+import { FRAME_NOTE, occupancyCsv, occupancyPrint, occupancyView, type OccupancyBlock, type OccupancyPart } from '../occupancyView'
 import { localToday } from '../periodForm'
 import { withProperty } from '../property'
 import { areaRanges, filterGroups, placeText } from '../reportFilter'
@@ -19,7 +19,7 @@ import { useReportParts, useWhenFresh } from '../useReportParts'
 import DisclosureButton from './DisclosureButton'
 import { useToast } from './feedback'
 import LoadGate from './LoadGate'
-import ReportBar, { missingText, NothingLeft, ReportFailures, WAIT_TEXT } from './ReportBar'
+import ReportBar, { missingText, NO_PROPERTY_TEXT, ReportFailures, retryFrom, WAIT_TEXT } from './ReportBar'
 import ReportFrame from './ReportFrame'
 import Table from './Table'
 
@@ -101,7 +101,7 @@ export default function OccupancyReport({ onClose }: ReportViewProps) {
   const hasData = view.counts.units > 0
   const csv = () => {
     // Gruppen ändern die Datei nicht
-    saveBlob(new Blob([occupancyCsv(occupancyView(parts, filter, 'property', several))], { type: 'text/csv;charset=utf-8' }), reportFilename('belegung', [place, localToday()], sel, failed))
+    saveBlob(new Blob([occupancyCsv(occupancyView(parts, filter, 'property', several))], { type: 'text/csv;charset=utf-8' }), reportFilename('Belegung', localToday(), sel, failed))
     toast(exportedText('Belegung', sel, failed))
   }
   const print = () => occupancyPrint(view, reportFacts(sel, failed, [{ label: 'Stand', value: `heute, ${fmtDate(localToday())}` }]), [OCCUPANCY_NOTE])
@@ -113,17 +113,18 @@ export default function OccupancyReport({ onClose }: ReportViewProps) {
       <ReportBar sel={sel} groups={groups} ranges={areaRanges(scope, all.map((r) => r.areaM2), filter)} rows={all.length}
         print={hasData ? print : null} csv={hasData ? csv : null} wait={fresh ? null : WAIT_TEXT} />
       <p className="muted fine">{OCCUPANCY_NOTE}</p>
-      <LoadGate state={state} retry={retry} what={`die Belegung${progress ? ` (${progress})` : ''}`}>
-        {shown.none && <p className="empty m-0">Wählen Sie unter „Filter“ mindestens ein Objekt.</p>}
-        <ReportFailures failed={shown.failed} retry={retry} />
-        {shown.grouped && shown.hasData && <p className="m-0">{`Zusammen ${countsText(shown.view.counts)}${shown.failed.length > 0 ? `, ${missingText(shown.failed)}` : ''}.${shown.view.rooms ? ' Zimmer zählen als eigene Einheit.' : ''}`}</p>}
+      <LoadGate state={state} retry={retryFrom(retry)} what={`die Belegung${progress ? ` (${progress})` : ''}`}>
+        {shown.none && <p className="empty m-0">{NO_PROPERTY_TEXT}</p>}
+        <ReportFailures failed={shown.failed} retry={retryFrom(retry)} />
+        {shown.grouped && shown.hasData && <p className="m-0">{`Zusammen ${shown.view.sum}${shown.failed.length > 0 ? `, ${missingText(shown.failed)}` : ''}.${shown.view.rooms ? ' Zimmer zählen als eigene Einheit.' : ''}`}</p>}
+        {shown.view.frames && <p className="muted m-0">{FRAME_NOTE}</p>}
         {shown.view.blocks.map((b) => (
           <section key={b.key} aria-label={b.title ?? shown.place} className="mb-4">
             {b.title !== null && <h3>{b.title} <span className="muted font-normal text-s">{b.sum}</span></h3>}
             <OccupancyTable block={b} name={b.title ?? shown.place} />
           </section>
         ))}
-        {shown.rows > 0 && !shown.hasData && <NothingLeft sel={sel} text="Zu dieser Auswahl gibt es keine Einheit." />}
+        {shown.rows > 0 && !shown.hasData && <p className="empty m-0">Zu dieser Auswahl gibt es keine Einheit.</p>}
         {shown.emptyParts.length > 0 && <p className="muted m-0">{shown.several ? `Noch keine Einheiten angelegt: ${shown.emptyParts.join(', ')}.` : 'Noch keine Einheiten angelegt.'}</p>}
       </LoadGate>
     </ReportFrame>

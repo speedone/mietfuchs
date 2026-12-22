@@ -4,6 +4,7 @@
 // weiteres Objekt nur sich selbst.
 import { useCallback, useRef, useState } from 'react'
 import { loadErrorText } from './api'
+import { propertyName } from './propertyView'
 import { isFresh, useLoad, type LoadState } from './useLoad'
 
 export const PARALLEL_LOADS = 6
@@ -53,8 +54,8 @@ export function useReportParts<T>(properties: readonly { id: string; name: strin
     if (signal.aborted) return
     if (wanted.length > 0 && errors.size === wanted.length) throw errors.values().next().value
     setLoaded({
-      parts: wanted.flatMap((p) => { const data = cache.current.get(known(p.id)); return data === undefined ? [] : [{ id: p.id, name: p.name, data }] }),
-      failed: wanted.flatMap((p) => (errors.has(p.id) ? [{ id: p.id, name: p.name, error: loadErrorText(errors.get(p.id)) }] : [])),
+      parts: wanted.flatMap((p) => { const data = cache.current.get(known(p.id)); return data === undefined ? [] : [{ id: p.id, name: propertyName(p), data }] }),
+      failed: wanted.flatMap((p) => (errors.has(p.id) ? [{ id: p.id, name: propertyName(p), error: loadErrorText(errors.get(p.id)) }] : [])),
     })
   }, [ids, key])
   const { state, retry } = useLoad(load)

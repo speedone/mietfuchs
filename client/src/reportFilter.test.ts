@@ -2,6 +2,7 @@
 // schreiben, welche Objekte und welches Jahr gelten, und die Marken samt der grauen, die ein Bericht nicht kennt.
 import { describe, expect, test } from 'vitest'
 import {
+  isReportFilterSet, reportReach,
   chosenProperties, effectiveText, EMPTY_REPORT_FILTER, filterGroups, fromFilterValue, groupingOf, listedProperties, placeText, readReportFilter,
   reportMarks, toFilterValue, costTest, unitTest, yearOf, type ReportFilter,
 } from './reportFilter'
@@ -65,14 +66,32 @@ describe('Marken', () => {
   const f = filter({ properties: { kind: 'all' }, time: { kind: 'years', from: 2021, to: 2025 }, filters: ['cost:Grundsteuer', 'free:yes', 'usage:lager'], ranges: { area: { from: '50', to: '' } } })
   test('was der Bericht nicht kennt, steht grau mit Grund da', () => {
     expect(marks(f, COSTS)).toEqual([
-      'Alle Objekte', '2021 bis 2025, hier nur 2025', 'Kostenart: Grundsteuer', 'Nur freie Einheiten (gilt hier nicht: ohne Belegung)', 'Lager oder Keller', 'Wohnfläche ab 50 m²',
+      '2021 bis 2025, hier nur 2025', 'Kostenart: Grundsteuer', 'Nur freie Einheiten (gilt hier nicht: ohne Belegung)', 'Lager oder Keller', 'Wohnfläche ab 50 m²',
     ])
     expect(marks(f, OCCUPANCY)).toEqual([
-      'Alle Objekte', '2021 bis 2025 (gilt hier nicht: Stand heute)', 'Kostenart: Grundsteuer (gilt hier nicht: ohne Kostenarten)', 'Nur freie Einheiten', 'Lager oder Keller', 'Wohnfläche ab 50 m²',
+      '2021 bis 2025 (gilt hier nicht: Stand heute)', 'Kostenart: Grundsteuer (gilt hier nicht: ohne Kostenarten)', 'Nur freie Einheiten', 'Lager oder Keller', 'Wohnfläche ab 50 m²',
     ])
   })
   test('ohne Bericht (Kacheln) ist keine grau', () => {
     expect(marks(f, null)).toEqual(['Alle Objekte', '2021 bis 2025', 'Kostenart: Grundsteuer', 'Nur freie Einheiten', 'Lager oder Keller', 'Wohnfläche ab 50 m²'])
+  })
+  test('was das Feld darüber schon zeigt, ist im Bericht keine Marke; auf den Kacheln und grau bleibt es', () => {
+    const y = filter({ properties: { kind: 'all' }, time: { kind: 'year', year: 2024 } })
+    expect(marks(y, COSTS)).toEqual([])
+    expect(marks(y, OCCUPANCY)).toEqual(['Jahr 2024 (gilt hier nicht: Stand heute)'])
+    expect(marks(y, null)).toEqual(['Alle Objekte', 'Jahr 2024'])
+    expect(isReportFilterSet(y)).toBe(true)
+    expect(isReportFilterSet(EMPTY_REPORT_FILTER)).toBe(false)
+    // Das Jahr der Vorgabe grenzt nichts ein
+    expect(reportMarks(y, null, PROPERTIES, 2026, 2024).map((m) => m.label)).toEqual(['Alle Objekte'])
+  })
+  test('auf den Kacheln: in welchen Berichten die gesetzten Filter wirken, und ob jeder in jedem', () => {
+    const reach = (patch: Partial<ReportFilter>) => reportReach(filter(patch), PROPERTIES, 2026)
+    expect(reach({ filters: ['cost:Grundsteuer'] })).toEqual({ views: ['costsByUnit'], every: true })
+    expect(reach({ filters: ['free:yes'] })).toEqual({ views: ['occupancy'], every: true })
+    expect(reach({ filters: ['usage:lager'] })).toEqual({ views: ['costsByUnit', 'occupancy'], every: true })
+    expect(reach({ filters: ['cost:Grundsteuer', 'free:yes'] })).toEqual({ views: ['costsByUnit', 'occupancy'], every: false })
+    expect(reach({ time: { kind: 'year', year: 2024 } })).toEqual({ views: ['costsByUnit'], every: true })
   })
   test('Druckkopf und Meldung nennen nur, was wirkt', () => {
     expect(effectiveText(f, COSTS)).toBe('Kostenart: Grundsteuer, Lager oder Keller, Wohnfläche ab 50 m²')
@@ -86,7 +105,7 @@ describe('Marken', () => {
   })
   test('jede Marke lässt sich einzeln abwählen, auch eine graue; der Rest bleibt', () => {
     const drop = (from: ReportFilter, label: string): ReportFilter => {
-      const m = reportMarks(from, OCCUPANCY, PROPERTIES, 2026).find((x) => x.label.startsWith(label)) ?? expect.fail(`${label} fehlt`)
+      const m = reportMarks(from, null, PROPERTIES, 2026).find((x) => x.label.startsWith(label)) ?? expect.fail(`${label} fehlt`)
       return fromFilterValue(from, withoutMark(toFilterValue(from), m))
     }
     expect(drop(f, 'Alle Objekte')).toEqual({ ...f, properties: { kind: 'current' } })
@@ -125,7 +144,7 @@ test('Chips: Werte mit Anzahl, ein einziger Wert entfällt, Gewähltes bleibt mi
   const groups = filterGroups(COSTS, { usage: ['wohnung', 'wohnung'], cost: ['Wasserversorgung', 'Grundsteuer', 'Grundsteuer'], alloc: ['yes'] }, filter({ filters: ['alloc:no', 'free:yes'] }))
   expect(groups.map((g) => [g.group, g.chips.map((c) => `${c.label}:${c.count}:${c.pressed}`)])).toEqual([
     ['Kostenart', ['Grundsteuer:2:false', 'Wasserversorgung:1:false']],
-    ['Umlage', ['Umlagefähig:1:false', 'Nicht umlagefähig:0:true']],
+    ['Kosten', ['Betriebskosten:1:false', 'Erhaltung und Reparatur:0:true']],
   ])
 })
 

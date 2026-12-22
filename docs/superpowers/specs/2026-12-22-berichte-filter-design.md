@@ -183,9 +183,9 @@ nach rechts in die Zeile, damit sie überall am selben Platz stehen.
 Kosten je Wohnung
 Was je Wohnung im Kalenderjahr bezahlt wurde, mit den Kosten aus eingetragenen Arbeiten.
 
-Objekte            Zeitraum      Gruppieren nach
-[Alle Objekte  ▾]  [2025  ▾]     [Objekt ▾]   [Filter (1) ▾]            🖨 Drucken   Als CSV
-(Alle Objekte ✕) (Umlagefähig ✕) (Ergebnis: Guthaben, gilt hier nicht ✕)   Alle zurücksetzen
+Objekte            Kalenderjahr               Gruppieren nach
+[Alle Objekte  ▾]  [2025  ▾]    [Filter (1) ▾] [Objekt ▾]               🖨 Drucken   Als CSV
+(Betriebskosten ✕) (Ergebnis: Guthaben, gilt hier nicht ✕)   Alle zurücksetzen
 Zählt nach Kalenderjahr: Jahr der Zahlung, wie in der Steuer.
 
   [ Diagramm ]
@@ -203,12 +203,18 @@ Zeile. „Gruppieren nach“ steht wie bei den Listen (`TableTools`) in der Zeil
 
 - Objekte: „{Name}“ (das gewählte), „Alle Objekte“, „Mehrere auswählen …“. Letzteres öffnet den Filterbereich bei der Liste der Objekte
   (ab zehn mit Suche, `ManyValues`).
-- Zeitraum: Das Feld heißt nach der Zählweise „Kalenderjahr“ bzw. „Abrechnungsjahr“, Vorgabe „{Jahr} (wie Seitenleiste)“, bei
-  abweichendem Zeitraum „(wie Steuer)“, bzw. „Alle Jahre“; die Jahre einzeln, „Letzte 5 Jahre“, „Von … bis …“ (zwei
+- Zeitraum: Das Feld heißt nach der Zählweise „Kalenderjahr“ bzw. „Abrechnungsjahr“, Vorgabe „{Jahr} (Vorgabe)“
+  bzw. „Alle Jahre“; wer das Jahr der Vorgabe wählt, setzt nichts; die Jahre einzeln, „Letzte 5 Jahre“, „Von … bis …“ (zwei
   Jahresfelder daneben). Ein Bericht über ein Jahr bietet nur Jahre an.
 - Zählweise: „Zählt nach Kalenderjahr: Jahr der Zahlung, wie in der Steuer.“ / „Zählt nach Abrechnungszeitraum; er gehört zu dem Jahr, in
   dem er beginnt.“ / „Stand heute, {Datum}.“
-- Nichts übrig: „Zu dieser Auswahl gibt es keine Zahlen.“ mit „Filter zurücksetzen“.
+- Nichts übrig: „Zu dieser Auswahl gibt es keine Zahlen.“, dazu der Betrag des ganzen Hauses, wenn er deshalb fehlt. Zurück geht es über
+  „Alle zurücksetzen“ bei den Marken, ein zweiter Knopf fehlt.
+- Was ein Feld der Leiste schon zeigt (das eine Jahr, „Alle Objekte“), hat im Bericht keine Marke; auf den Kacheln und grau steht sie.
+- „Kosten“ filtert nach den Spalten „Betriebskosten“ und „Erhaltung und Reparatur“: dieselbe Trennung, dieselben Wörter.
+- Nach Kostenart gruppiert steht zuerst die Summe je Kostenart, danach die je Objekt (bei einem Objekt je Einheit), am Bildschirm wie auf
+  dem Blatt.
+- Am Handy nennt der angeheftete Kopf im Bericht dessen Umfang, nicht den der Seitenleiste.
 
 **Mit einem Haus**: keine Auswahl „Objekte“, keine Gruppe „Objekt“; „Filter“ und „Gruppieren nach“ erst ab zehn Zeilen (`TOOLS_FROM`), bei
 mehreren Objekten oder solange ein Merkmal wirkt (Jahr und graue Marken blenden nichts ein). Übrig bleiben Zeitraum, Drucken und CSV: die heutige Seite, nur stehen die Knöpfe eine
@@ -229,7 +235,8 @@ Gruppe und Druckdatum. Heutige Grenzen auf Papier (nur die letzten Jahre, mit Sa
 - Ein Objekt ohne Filter ergibt die Datei von heute, Byte für Byte.
 - Mehrere Objekte ergeben einen Kopf und alle Zeilen. Fehlt die Spalte `Objekt`, kommt sie **am Ende** dazu, nur dann (wie `Mieternummer`
   in der Übersicht). Summenzeilen bleiben je Objekt.
-- Gruppen ändern die Datei nicht; sortieren kann die Tabellenkalkulation.
+- Gruppen ändern die Datei nicht, außer „Kostenart“ bei den Kosten: Sie steht dann als letzte Spalte, eine Zeile je Einheit und Kostenart.
+- Namen wie bei den Listen: Titel, Objekte, Jahr oder Tag. Gibt es nur ein Objekt, bleibt der bisherige Name.
 - **Filter stehen nicht im Kopf der Datei**: Zeile 1 ist die Kopfzeile, so ist es zugesagt. Der Dateiname nennt Umfang und Jahr und endet
   mit `-gefiltert`, fehlt ein Objekt, mit `-unvollständig`; die Meldung nach dem Export nennt beides. Das weicht vom Wortlaut des Issues ab.
 - Die Belegung bekommt eine neue Datei: `Objekt;Einheit;Zimmer;Art;Fläche (m²);Stand;Mieter;Kaltmiete (EUR);Hinweis`.

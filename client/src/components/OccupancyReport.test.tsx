@@ -101,7 +101,9 @@ test('Filter aus der gemeinsamen Leiste: nur freie, nach Nutzungsart; ohne Treff
   cleanup()
   const empty = await openReport({ filters: ['usage:gewerbe'] })
   expect(await within(empty).findByText('Zu dieser Auswahl gibt es keine Einheit.')).toBeTruthy()
-  fireEvent.click(within(empty).getByRole('button', { name: 'Filter zurücksetzen' }))
+  // Ein Weg zurück, nicht zwei
+  expect(within(empty).queryByRole('button', { name: 'Filter zurücksetzen' })).toBeNull()
+  fireEvent.click(within(empty).getByRole('button', { name: 'Alle zurücksetzen' }))
   expect(await within(empty).findByRole('table', { name: 'Belegung, Haus Eins' })).toBeTruthy()
 })
 
@@ -153,4 +155,13 @@ test('Durchsicht: „Mieter (n)“ nennt für Vorleser die Einheit', async () =>
 test('mit einem Objekt gibt es keine Wahl „Objekte“ im Bericht', async () => {
   const drawer = await openReport()
   expect(within(drawer).queryByRole('combobox', { name: 'Objekte' })).toBeNull()
+})
+
+test('kleines Haus: Beim Leeren der Wohnfläche bleibt der offene Filterbereich stehen, der Fokus im Feld', async () => {
+  const drawer = await openReport({ ranges: { area: { from: '40', to: '' } } })
+  fireEvent.click(await within(drawer).findByRole('button', { name: 'Filter (1)' }))
+  const field = within(drawer).getByRole('textbox', { name: 'Wohnfläche von, in m²' })
+  field.focus()
+  fireEvent.change(field, { target: { value: '' } })
+  expect(document.activeElement).toBe(within(drawer).getByRole('textbox', { name: 'Wohnfläche von, in m²' }))
 })

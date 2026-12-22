@@ -1,9 +1,8 @@
 // Was Blatt, Datei und Meldung eines Berichts über die Auswahl sagen (#1144), einmal für alle Berichte. Genannt wird nur, was
 // wirkt, und immer, welches Objekt fehlt.
-import { fileNamePart } from '../../shared/exportNames.ts'
+import { listFilename } from './listExport'
 import type { PrintList } from './printList'
-import { propertyName } from './propertyView'
-import { effectiveText, GROUPING_LABELS, propertiesFact } from './reportFilter'
+import { effectiveText, GROUPING_LABELS, placeText, propertiesFact } from './reportFilter'
 import type { ReportSelection } from './reportFilterState'
 import type { FailedPart } from './useReportParts'
 
@@ -19,16 +18,12 @@ export function reportFacts(sel: ReportSelection, failed: readonly FailedPart[],
   ]
 }
 
-// Der Umfang im Dateinamen; `null`, wenn es das Objekt der Seitenleiste ist
-export function placeTag(sel: Pick<ReportSelection, 'filter' | 'chosen' | 'current'>): string | null {
-  const [first] = sel.chosen
-  if (sel.chosen.length > 1) return sel.filter.properties.kind === 'all' ? 'Alle Objekte' : `${sel.chosen.length} Objekte`
-  return first === undefined || first.id === sel.current?.id ? null : propertyName(first)
-}
-// In der Datei steht kein Filter (Zeile 1 ist die Kopfzeile, so ist es zugesagt): Der Name sagt, dass gefiltert ist oder etwas fehlt.
-export function reportFilename(base: string, parts: readonly (string | null)[], sel: ReportSelection, failed: readonly FailedPart[]): string {
-  const tags = [...parts, effectiveText(sel.filter, sel.scope) !== '' ? 'gefiltert' : null, failed.length > 0 ? 'unvollständig' : null]
-  return `${[base, ...tags.filter((t): t is string => t !== null).map((t) => fileNamePart(t, 'Bericht'))].join('-')}.csv`
+// Dateinamen wie bei den Listen (`listFilename`): Titel, Objekte, Jahr oder Tag, also „Belegung-Alle-Objekte-2026-12-22.csv“. In
+// der Datei steht kein Filter (Zeile 1 ist die Kopfzeile, so ist es zugesagt): Der Name sagt, dass gefiltert ist oder etwas fehlt.
+// `only`: der bisherige Name, wo es nur ein Objekt gibt und seine Nennung nichts sagt.
+export function reportFilename(title: string, tag: string, sel: Pick<ReportSelection, 'filter' | 'scope' | 'chosen' | 'properties'>, failed: readonly FailedPart[], only?: string): string {
+  const base = only !== undefined && sel.properties.length <= 1 ? only : listFilename(title, placeText(sel.filter, sel.chosen), tag).replace(/\.csv$/, '')
+  return `${[base, ...(effectiveText(sel.filter, sel.scope) !== '' ? ['gefiltert'] : []), ...(failed.length > 0 ? ['unvollständig'] : [])].join('-')}.csv`
 }
 export function exportedText(title: string, sel: ReportSelection, failed: readonly FailedPart[]): string {
   const narrowed = effectiveText(sel.filter, sel.scope)

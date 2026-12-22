@@ -41,7 +41,9 @@ const oneOf = (labels: Record<string, string>) => (v: string): string | null => 
 const DIMENSIONS: Record<ValueDim, { group: string; label: (value: string) => string | null; mark?: (label: string) => string; missing: string }> = {
   usage: { group: 'Nutzungsart', label: (v) => (isUnitKind(v) ? UNIT_KIND_LABELS[v] : null), missing: 'ohne einzelne Einheiten' },
   cost: { group: 'Kostenart', label: (v) => v.trim() || null, mark: (l) => `Kostenart: ${l}`, missing: 'ohne Kostenarten' },
-  alloc: { group: 'Umlage', label: oneOf({ yes: 'Umlagefähig', no: 'Nicht umlagefähig' }), missing: 'ohne Kosten' },
+  // Dieselbe Trennung wie die Spalten des Berichts (`maintenance`, isMaintenanceCategory) und deshalb dieselben Wörter; „Nicht
+  // umlagefähig“ hieße hier wie die Kostenart, die nur ein Teil davon ist.
+  alloc: { group: 'Kosten', label: oneOf({ yes: 'Betriebskosten', no: 'Erhaltung und Reparatur' }), missing: 'ohne Kosten' },
   free: { group: 'Stand', label: oneOf({ yes: 'Nur freie Einheiten' }), missing: 'ohne Belegung' },
 }
 const AREA_MISSING = 'ohne einzelne Einheiten'
@@ -65,7 +67,6 @@ export function unitTest(filter: Pick<ReportFilter, 'filters' | 'ranges'>): ((u:
   return (u) => (kinds.length === 0 || kinds.includes(u.kind))
     && (area === null || (u.areaM2 !== null && (area.from === null || u.areaM2 >= area.from) && (area.to === null || u.areaM2 <= area.to)))
 }
-// „Umlagefähig“ folgt der Trennung des Berichts in Betriebskosten und Erhaltung (`maintenance`), sonst widersprächen sich Filter und Spalten.
 export function costTest(filter: Pick<ReportFilter, 'filters'>): ((c: { category: string; maintenance: boolean }) => boolean) | null {
   const categories = valuesOf(filter, 'cost')
   const alloc = valuesOf(filter, 'alloc')
@@ -91,9 +92,8 @@ export function filterGroups(scope: ReportScope, values: Partial<Record<ValueDim
 }
 export function areaRanges(scope: ReportScope, areas: readonly (number | null)[], filter: ReportFilter): FilterRange[] {
   if (!scope.dims.includes('area')) return []
-  const text = filter.ranges?.area
-  const set = text !== undefined && (text.from.trim() !== '' || text.to.trim() !== '')
-  return set || new Set(areas.filter((a) => a !== null)).size > 1 ? [AREA_RANGE] : []
+  // Auch leer getippt bleibt das Feld stehen, sonst verschwände es unter dem Fokus
+  return filter.ranges?.area !== undefined || new Set(areas.filter((a) => a !== null)).size > 1 ? [AREA_RANGE] : []
 }
 
 // ---------- Objekte ----------
@@ -133,8 +133,8 @@ export function yearOf(filter: Pick<ReportFilter, 'time'>, fallback: number, thi
   const t = filter.time
   return t.kind === 'default' ? fallback : t.kind === 'year' ? t.year : t.kind === 'years' ? t.to : thisYear
 }
-function timeMark(t: ReportTime, scope: ReportScope | null, thisYear: number): FilterMark | null {
-  if (t.kind === 'default') return null
+function timeMark(t: ReportTime, scope: ReportScope | null, thisYear: number, defaultYear: number | null): FilterMark | null {
+  if (t.kind === 'default' || (t.kind === 'year' && t.year === defaultYear)) return null
   const label = t.kind === 'year' ? `Jahr ${t.year}` : t.kind === 'years' ? `${t.from} bis ${t.to}` : `Letzte ${t.years} Jahre`
   const mark: FilterMark = { kind: 'filter', id: TIME_ID, label }
   if (scope?.time === 'none') return { ...mark, note: `gilt hier nicht: Stand heute` }
@@ -164,11 +164,10 @@ function valueMarks(filter: ReportFilter, scope: ReportScope | null): FilterMark
     ...(area ? [{ kind: 'range' as const, id: AREA_RANGE.id, label: boundsText(AREA_RANGE, area), ...(known('area') ? {} : { note: here(AREA_MISSING) }) }] : []),
   ]
 }
-// `scope` null: auf den Kacheln, noch ohne Bericht
-export function reportMarks(filter: ReportFilter, scope: ReportScope | null, properties: readonly ReportProperty[], thisYear: number): FilterMark[] {
+function allMarks(filter: ReportFilter, scope: ReportScope | null, properties: readonly ReportProperty[], thisYear: number, defaultYear: number | null): FilterMark[] {
   const chosen = filter.properties
   const listed = listedProperties(properties, scope ?? { counts: 'calendar' })
-  const time = timeMark(filter.time, scope, thisYear)
+  const time = timeMark(filter.time, scope, thisYear, defaultYear)
   let places: FilterMark[] = []
   if (canChooseProperties(properties)) {
     if (chosen.kind === 'all') places = [{ kind: 'filter', id: ALL_ID, label: 'Alle Objekte' }]
@@ -180,6 +179,25 @@ export function reportMarks(filter: ReportFilter, scope: ReportScope | null, pro
     }
   }
   return [...places, ...(time ? [time] : []), ...valueMarks(filter, scope)]
+}
+// Die Marken. `scope` null: auf den Kacheln, noch ohne Bericht. Im Bericht fehlt, was das Feld darüber wörtlich zeigt („Alle
+// Objekte“, das eine Jahr); grau bleibt es stehen, denn dann gibt es das Feld nicht. `defaultYear`: das Jahr der Vorgabe grenzt
+// nichts ein und hat keine Marke.
+export function reportMarks(filter: ReportFilter, scope: ReportScope | null, properties: readonly ReportProperty[], thisYear: number, defaultYear: number | null = null): FilterMark[] {
+  const shownAbove = (m: FilterMark): boolean => scope !== null && m.note === undefined
+    && ((m.id === ALL_ID && filter.properties.kind === 'all') || (m.id === TIME_ID && filter.time.kind === 'year'))
+  return allMarks(filter, scope, properties, thisYear, defaultYear).filter((m) => !shownAbove(m))
+}
+// Ist irgendetwas gewählt, auch ohne Marke? Dann braucht es „Alle zurücksetzen“.
+export const isReportFilterSet = (filter: ReportFilter): boolean => filter.properties.kind !== 'current' || filter.time.kind !== 'default' || filter.filters.length > 0 || setBounds(AREA_RANGE, filter.ranges?.area) !== null
+// Für die Kacheln: in welchen Berichten wenigstens einer der gesetzten Filter wirkt, und ob dort jeder wirkt
+export function reportReach(filter: ReportFilter, properties: readonly ReportProperty[], thisYear: number, defaultYear: number | null = null): { views: ReportViewId[]; every: boolean } {
+  const hits = Object.entries(REPORT_SOURCES).flatMap(([view, scope]) => {
+    const marks = scope ? allMarks(filter, scope, properties, thisYear, defaultYear) : []
+    const works = marks.filter((m) => m.note === undefined).length
+    return works > 0 ? [{ view: view as ReportViewId, all: works === marks.length }] : []
+  })
+  return { views: hits.map((h) => h.view), every: hits.every((h) => h.all) }
 }
 export const effectiveCount = (filter: ReportFilter, scope: ReportScope): number => valueMarks(filter, scope).filter((m) => m.note === undefined).length
 // Für Kopf des Blatts, Dateinamen und Meldung: nur, was wirkt

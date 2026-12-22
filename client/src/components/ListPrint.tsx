@@ -52,6 +52,7 @@ function Printer({ list, onDone }: { list: PrintList; onDone: () => void }) {
               ])}
             </tbody>
           </Table>
+          {part.note && <p className="list-note">{softBreak(part.note)}</p>}
         </section>
         )
       })}

@@ -3,29 +3,29 @@
 // „Berichte“ (`costsByUnit`), seit #1144 über mehrere Objekte, mit Filter, Gruppen, Druck und CSV-Datei aus der Seite. Die Zahlen
 // rechnet allein der Server (`GET /api/costs-by-unit`, aus dem Bericht der Steuer), je Objekt einmal; weggelassen und addiert wird in
 // costsByUnitView.ts. Ein Objekt ohne Gruppen steht da wie vorher: Grafik mit Tabelle, darunter die Positionen je Einheit.
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { api, fmtDate, fmtEuro } from '../api'
 import { saveBlob } from '../download'
 import { costsByUnitCsv } from '../../../shared/costsByUnitCsv.ts'
 import type { CostsByUnit, CostsByUnitRow, Unit } from '../../../shared/types.ts'
 import { kindAt } from '../../../shared/unitKind.ts'
-import { blockSumLabel, COSTS_COLUMNS, costCells, costsPrint, costsView, houseText, overallLabel, type CostsBlock, type CostsPart, type CostsView } from '../costsByUnitView'
+import { blockSumLabel, COSTS_COLUMNS, costCells, costsPrint, costsSummaries, costsView, houseText, totalLabel, type CostsBlock, type CostsPart, type CostsView } from '../costsByUnitView'
 import { localToday } from '../periodForm'
 import { withProperty } from '../property'
 import { areaRanges, effectiveText, filterGroups } from '../reportFilter'
 import { useReportSelection } from '../reportFilterState'
-import { exportedText, placeTag, reportFacts, reportFilename } from '../reportOutput'
+import { exportedText, reportFacts, reportFilename } from '../reportOutput'
 import type { ReportViewProps } from '../reportViews'
 import { useReportParts, useWhenFresh } from '../useReportParts'
 import { costsChartOf, workKindLabel } from '../workForm'
 import Chart from './Chart'
 import { useToast } from './feedback'
 import LoadGate from './LoadGate'
-import ReportBar, { missingText, NothingLeft, ReportFailures, WAIT_TEXT } from './ReportBar'
+import ReportBar, { missingText, NO_PROPERTY_TEXT, ReportFailures, retryFrom, WAIT_TEXT } from './ReportBar'
 import ReportFrame from './ReportFrame'
 import Table from './Table'
 
-export const COSTS_BY_UNIT_INTRO = 'Was im Kalenderjahr bezahlt wurde, wie in der Steuerübersicht: einer Wohnung zugeordnet, wenn die Position nur sie betrifft (direkt zugeordnet, nur sie beteiligt oder „Betrifft“ in der Steuer), sonst beim ganzen Haus. Nichts wird nach Fläche verteilt.'
+export const COSTS_BY_UNIT_INTRO = 'Bei einer Wohnung steht, was nur sie betrifft (direkt zugeordnet, nur sie beteiligt oder „Betrifft“ in der Steuer), alles andere beim ganzen Haus. Nichts wird nach Fläche verteilt.'
 
 export const COSTS_BY_UNIT_SUBTITLE = 'Was je Wohnung im Kalenderjahr bezahlt wurde, mit den Kosten aus eingetragenen Arbeiten.'
 
@@ -97,31 +97,33 @@ const PositionList = ({ block, lazy }: { block: CostsBlock; lazy: boolean }) => 
 function CostsBody({ view, year }: { view: CostsView; year: number }) {
   const title = `Kosten je Wohnung ${year}`
   const { several, blocks, perProperty, total } = view
-  const n = perProperty.length
   const one = !several ? view.parts[0]?.report : undefined
   const chart = one ? costsChartOf(one) : null
-  const overview = several && (
-    <SumTable name={title} first="Objekt" rows={perProperty.map((p) => ({ key: p.id, cells: [p.name, ...costCells(p.sums)] }))} foot={[overallLabel(n), ...costCells(total)]} />
-  )
+  const units = chart && <Chart kind="stacked" title={title} categories={chart.categories} series={chart.series} categoryHeader="Einheit" />
+  const [first, ...rest] = costsSummaries(view).map((s) => {
+    // Bei einem Objekt trägt das Diagramm die Zahlen je Einheit schon in seiner Tabelle
+    if (s.kind === 'unit') return <Fragment key={s.kind}>{units}</Fragment>
+    const table = <SumTable key={s.kind} name={s.kind === 'property' ? title : s.title} first={s.first} rows={s.rows.map((r) => ({ key: r.key, cells: [r.label, ...costCells(r.sums)] }))} foot={[totalLabel(view), ...costCells(total)]} />
+    if (s.kind === 'category' || perProperty.length > MAX_BARS) return table
+    return <Chart key={s.kind} kind="stacked" title={title} categories={perProperty.map((p) => p.name)} categoryHeader="Objekt" table={table} series={[
+      { key: 'running', label: 'Betriebskosten', values: perProperty.map((p) => p.sums.runningCents) },
+      { key: 'maintenance', label: 'Erhaltung und Reparatur', values: perProperty.map((p) => p.sums.maintenanceCents) },
+    ]} />
+  })
   return (
     <div className="stack">
       <p className="muted m-0">{COSTS_BY_UNIT_INTRO}</p>
-      {chart && <Chart kind="stacked" title={title} categories={chart.categories} series={chart.series} categoryHeader="Einheit" />}
-      {several && (n <= MAX_BARS
-        ? <Chart kind="stacked" title={title} categories={perProperty.map((p) => p.name)} categoryHeader="Objekt" table={overview} series={[
-          { key: 'running', label: 'Betriebskosten', values: perProperty.map((p) => p.sums.runningCents) },
-          { key: 'maintenance', label: 'Erhaltung und Reparatur', values: perProperty.map((p) => p.sums.maintenanceCents) },
-        ]} />
-        : overview)}
+      {first ?? units}
       <p className="m-0">{`Summe ${fmtEuro(total.totalCents)}, davon aus eingetragenen Arbeiten ${fmtEuro(total.fromWorksCents)}.`}</p>
       {houseText(view) && <p className="m-0">{houseText(view)}</p>}
+      {rest}
       {!several && view.grouping === 'none'
         ? blocks.map((b) => <PositionList key={b.key} block={b} lazy={false} />)
         : blocks.map((b) => (
           <section key={b.key} aria-label={b.title ?? 'Alle Einheiten'} className="grid gap-2">
             {b.title !== null && <h3 className="m-0">{b.title}</h3>}
             <SumTable name={`Kosten je Wohnung, ${b.title ?? 'alle Einheiten'}`} first="Einheit" rows={b.rows.map((r) => ({ key: r.key, cells: [r.label, ...costCells(r.row)] }))}
-              foot={[blockSumLabel(view, b, n), ...costCells(b.sums)]} />
+              foot={[blockSumLabel(view, b), ...costCells(b.sums)]} />
             <PositionList block={b} lazy />
           </section>
         ))}
@@ -142,23 +144,23 @@ export default function CostsByUnitReport({ onClose }: ReportViewProps) {
   const hasData = parts.length > 0 && !view.empty
   const shown = useWhenFresh({ view, year, several, failed, loaded: parts.length > 0, none: chosen.length === 0, narrowed: all.length > 0 && effectiveText(filter, scope) !== '' }, fresh)
   const csv = () => {
-    saveBlob(new Blob([costsByUnitCsv(view.parts.map((p) => ({ property: p.name, report: p.report })), several)], { type: 'text/csv;charset=utf-8' }), reportFilename(`Kosten je Wohnung ${year}`, [placeTag(sel)], sel, failed))
+    saveBlob(new Blob([costsByUnitCsv(view.parts.map((p) => ({ property: p.name, report: p.report })), several, grouping === 'category')], { type: 'text/csv;charset=utf-8' }), reportFilename('Kosten je Wohnung', String(year), sel, failed, `Kosten je Wohnung ${year}`))
     toast(exportedText('Kosten je Wohnung', sel, failed))
   }
   const print = () => costsPrint(view, reportFacts(sel, failed, [{ label: 'Kalenderjahr', value: `${year} (Jahr der Zahlung, wie in der Steuer)` }]), COSTS_BY_UNIT_INTRO)
   return (
     <ReportFrame title="Kosten je Wohnung" subtitle={COSTS_BY_UNIT_SUBTITLE} onClose={onClose}>
-      <ReportBar sel={sel} groups={groups} ranges={areaRanges(scope, units.map((u) => u.areaM2), filter)} rows={parts.reduce((n, p) => n + p.report.rows.length, 0)}
+      <ReportBar sel={sel} groups={groups} ranges={areaRanges(scope, units.map((u) => u.areaM2), filter)} rows={units.length}
         print={hasData ? print : null} csv={hasData ? csv : null} wait={fresh ? null : WAIT_TEXT} />
-      <LoadGate state={state} retry={retry} what={`die Kosten je Wohnung${progress ? ` (${progress})` : ''}`}>
-        {shown.none && <p className="empty m-0">Wählen Sie unter „Filter“ mindestens ein Objekt.</p>}
-        <ReportFailures failed={shown.failed} retry={retry} />
+      <LoadGate state={state} retry={retryFrom(retry)} what={`die Kosten je Wohnung${progress ? ` (${progress})` : ''}`}>
+        {shown.none && <p className="empty m-0">{NO_PROPERTY_TEXT}</p>}
+        <ReportFailures failed={shown.failed} retry={retryFrom(retry)} />
         {shown.failed.length > 0 && !shown.view.empty && <p className="m-0">{`Alle Summen ${missingText(shown.failed)}.`}</p>}
         {shown.loaded && (!shown.view.empty
           ? <CostsBody view={shown.view} year={shown.year} />
           : shown.narrowed
-            ? <NothingLeft sel={sel} />
-            : <p className="muted m-0">{`Im Jahr ${shown.year} sind in ${shown.several ? 'diesen Objekten' : 'diesem Objekt'} keine Kosten bezahlt worden. Gezählt wird das Jahr der Zahlung, wie in der Steuer.`}</p>)}
+            ? <div><p className="empty m-0">Zu dieser Auswahl gibt es keine Zahlen.</p>{houseText(shown.view) && <p className="m-0">{houseText(shown.view)}</p>}</div>
+            : <p className="muted m-0">{`Im Jahr ${shown.year} sind in ${shown.several ? 'diesen Objekten' : 'diesem Objekt'} keine Kosten bezahlt worden.`}</p>)}
       </LoadGate>
     </ReportFrame>
   )

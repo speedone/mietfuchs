@@ -12,7 +12,7 @@ export type OccupancyPart = { id: string; name: string; rows: readonly Occupancy
 export type OccupancyLine = { key: string; partId: string; property: string; label: string; flat: string | null; indent: boolean; frame: boolean; row: OccupancyRow }
 export type OccupancyCounts = { units: number; free: number }
 export type OccupancyBlock = { key: string; title: string | null; rows: OccupancyLine[]; counts: OccupancyCounts; sum: string }
-export type OccupancyView = { blocks: OccupancyBlock[]; counts: OccupancyCounts; rooms: boolean }
+export type OccupancyView = { blocks: OccupancyBlock[]; counts: OccupancyCounts; sum: string; rooms: boolean; frames: boolean }
 
 const GROUPS = ['Vermietet', 'Selbst genutzt', 'Frei'] as const
 const groupOf = (s: OccupancyStatus): (typeof GROUPS)[number] => (s === 'self' ? 'Selbst genutzt' : s === 'free' || s === 'upcoming' ? 'Frei' : 'Vermietet')
@@ -21,6 +21,10 @@ const STATUS_WORDS: Record<OccupancyStatus, string> = { rented: 'vermietet', upc
 const countsOf = (rows: readonly OccupancyLine[]): OccupancyCounts => ({ units: rows.filter((r) => !r.frame).length, free: rows.filter((r) => !r.frame && r.row.free).length })
 const unitsText = (n: number): string => `${n} ${n === 1 ? 'Einheit' : 'Einheiten'}`
 export const countsText = (c: OccupancyCounts): string => `${unitsText(c.units)}, ${c.free} frei`
+
+// Mit „Nur freie“ sind alle gezeigten frei; dann sagt erst die Zahl aller Einheiten (`of`) etwas
+const freeText = (free: number, of: number): string => `${free} ${free === 1 ? 'freie Einheit' : 'freie Einheiten'} von ${of}`
+export const FRAME_NOTE = 'Eine Wohnung, die nur wegen ihrer passenden Zimmer hier steht, zählt nicht mit.'
 
 export function occupancyView(parts: readonly OccupancyPart[], filter: ReportFilter, grouping: GroupingId, several = parts.length > 1): OccupancyView {
   const unit = unitTest(filter)
@@ -40,19 +44,21 @@ export function occupancyView(parts: readonly OccupancyPart[], filter: ReportFil
     })
   }
   // Nach Stand sagt schon die Überschrift, ob frei ist
-  const block = (key: string, title: string | null, rows: OccupancyLine[]): OccupancyBlock => {
+  const sumOf = (counts: OccupancyCounts, of: number): string => (free ? freeText(counts.free, of) : countsText(counts))
+  const block = (key: string, title: string | null, rows: OccupancyLine[], of = 0): OccupancyBlock => {
     const counts = countsOf(rows)
-    return { key, title, rows, counts, sum: grouping === 'status' ? unitsText(counts.units) : countsText(counts) }
+    return { key, title, rows, counts, sum: grouping === 'status' ? unitsText(counts.units) : sumOf(counts, of) }
   }
   let blocks: OccupancyBlock[]
-  if (grouping === 'property') blocks = parts.map((p) => block(p.id, p.name, linesOf(p, false, true)))
+  if (grouping === 'property') blocks = parts.map((p) => block(p.id, p.name, linesOf(p, false, true), p.rows.length))
   else if (grouping === 'status') {
     const all = parts.flatMap((p) => linesOf(p, several, false))
     blocks = GROUPS.map((g) => block(g, g, all.filter((l) => groupOf(l.row.status) === g)))
   } else blocks = [block('alle', null, parts.flatMap((p) => linesOf(p, several, true)))]
   blocks = blocks.filter((b) => b.rows.length > 0)
   const rows = blocks.flatMap((b) => b.rows)
-  return { blocks, counts: countsOf(rows), rooms: rows.some((r) => r.row.room) }
+  const counts = countsOf(rows)
+  return { blocks, counts, sum: sumOf(counts, parts.reduce((n, p) => n + p.rows.length, 0)), frames: rows.some((r) => r.frame), rooms: rows.some((r) => r.row.room) }
 }
 
 const runningTenancies = (r: OccupancyRow) => r.tenancies.filter((t) => t.state === 'current')
@@ -65,11 +71,11 @@ export function occupancyPrint(v: OccupancyView, facts: PrintList['facts'], note
       title: b.title === null ? null : `${b.title} (${b.sum})`,
       groups: [{ head: null, rows: b.rows.map((l) => [
         l.indent ? `↳ ${l.label}` : l.label, l.row.kindLabel ?? '', l.row.areaM2 !== null ? fmtArea(l.row.areaM2) : '', [l.row.text, ...l.row.notes].join('\n'),
-        runningTenancies(l.row).flatMap((t) => (t.rentCents !== null ? [fmtEuro(t.rentCents)] : [])).join('\n'),
+        runningTenancies(l.row).map((t) => (t.rentCents !== null ? fmtEuro(t.rentCents) : 'nicht erfasst')).join('\n'),
       ]) }],
     })),
-    total: countsText(v.counts),
-    notes: [...(v.rooms ? ['Zimmer zählen als eigene Einheit.'] : []), ...notes],
+    total: v.sum,
+    notes: [...(v.frames ? [FRAME_NOTE] : []), ...(v.rooms ? ['Zimmer zählen als eigene Einheit.'] : []), ...notes],
   }
 }
 

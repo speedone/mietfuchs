@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useOptionalProperty } from '../property'
 import { useOptionalPeriod } from '../period'
 import { pageContextLine, type PageContextKind } from '../propertyView'
+import { useMobileContext } from '../pageContext'
 import { TabActions, useTabSlot } from './TabActions'
 
 // Einheitlicher Seitenkopf: Kontextzeile, Titel + Untertitel links, Primäraktion(en) rechts. Ersetzt das
@@ -19,6 +20,7 @@ export default function PageHeader({
   context = 'period',
   place,
   span,
+  own = false,
 }: {
   title: ReactNode
   subtitle?: ReactNode
@@ -28,6 +30,8 @@ export default function PageHeader({
   // „3 Objekte“ bzw. „Kalenderjahr 2023“)
   place?: string
   span?: string
+  // Am Handy nennt der angeheftete Kopf dann diese Zeile statt Objekt und Zeitraum der Seitenleiste
+  own?: boolean
 }) {
   // Als Reiter einer anderen Seite (#991, Schritt 4) nur die Knöpfe, im Kopf der Gastseite (TabActions.tsx)
   const slot = useTabSlot()
@@ -35,8 +39,9 @@ export default function PageHeader({
   const property = useOptionalProperty()?.property ?? null
   const period = useOptionalPeriod()
   const shown = place !== undefined ? { name: place } : property
-  const own = pageContextLine(span !== undefined ? 'property' : context, shown, period)
-  const line = span !== undefined ? [own, span].filter(Boolean).join(' · ') : own
+  const base = pageContextLine(span !== undefined ? 'property' : context, shown, period)
+  const line = span !== undefined ? [base, span].filter(Boolean).join(' · ') : base
+  useMobileContext(own ? line : null)
   if (slot) return <TabActions slot={slot}>{actions}</TabActions>
   return (
     <div className="page-head">

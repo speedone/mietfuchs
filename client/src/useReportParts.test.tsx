@@ -57,3 +57,9 @@ test('scheitern alle, scheitert der Bericht; scheitert eines, steht es in failed
   await waitFor(() => expect(result.current.parts).toHaveLength(2))
   expect(asked).toEqual(['p1'])
 })
+
+test('ein Objekt ohne Namen heißt „Ohne Namen“, geladen und gescheitert', async () => {
+  const { result } = renderHook(() => useReportParts([{ id: 'a', name: '' }, { id: 'b', name: ' ' }], 'x', async (id) => { if (id === 'b') throw new Error('kaputt'); return id }))
+  await waitFor(() => expect(result.current.fresh).toBe(true))
+  expect([result.current.parts[0]?.name, result.current.failed[0]?.name]).toEqual(['Ohne Namen', 'Ohne Namen'])
+})

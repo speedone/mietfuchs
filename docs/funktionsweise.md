@@ -553,11 +553,11 @@ Kurzfassung steht im [README](../README.md#funktionen).
    „Ansehen“ öffnet ihn in der Seite, „← Alle Berichte“ führt zurück ([#1128](https://github.com/speedone/mietfuchs/issues/1128)).
    „Kosten je Wohnung“ und „Belegung“ haben oben eine gemeinsame Leiste
    ([#1144](https://github.com/speedone/mietfuchs/issues/1144)): Bei mehreren Objekten wählst du eines, mehrere oder alle,
-   dazu das Jahr, Filter (Nutzungsart, Wohnfläche, Kostenart, umlagefähig oder nicht, nur freie) und „Gruppieren nach“.
-   „Drucken“ und „Als CSV“ nehmen genau das mit. Mit einem Haus und wenigen Wohnungen bleiben Jahr, Drucken und CSV. Was
+   dazu das Jahr, Filter (Nutzungsart, Wohnfläche, Kostenart, Betriebskosten oder Erhaltung, nur freie) und „Gruppieren nach“.
+   „Drucken“ und „Als CSV“ nehmen genau das mit. Mit einem Haus unter zehn Einheiten bleiben Jahr, Drucken und CSV. Was
    du wählst, gilt für beide Berichte, bis du die App schließt oder es abwählst, und ändert die Seitenleiste nicht; was
    ein Bericht nicht kennt, steht grau da und wirkt dort nicht. Filterst du die Kosten nach Einheiten, fehlt das ganze
-   Haus, und der Bericht nennt den Betrag. Lässt sich ein Objekt nicht laden, steht es mit Grund da, und jede Summe
+   Haus, und der Bericht nennt den Betrag („Nicht enthalten: …“). Lässt sich ein Objekt nicht laden, steht es mit Grund da, und jede Summe
    sagt, dass es fehlt.
    Zahlen, mit denen du auf einer Arbeitsseite etwas tust (Zahlungen, Kautionen, Mieterhöhungen, Anlage V), bleiben
    dort; die Liste „Zahlen in den Arbeitsseiten“ darunter führt hin. Was zu deinem Bestand nicht passt, fehlt (etwa

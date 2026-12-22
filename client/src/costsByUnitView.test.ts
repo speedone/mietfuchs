@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest'
 import { costsByUnitCsv } from '../../shared/costsByUnitCsv.ts'
 import type { CostsByUnit, CostsByUnitItem, CostsByUnitRow, UnitKind } from '../../shared/types.ts'
-import { costsPrint, costsView, narrowCosts, sumsOf, type CostsPart, type CostSums } from './costsByUnitView'
+import { costsPrint, costsView, houseText, narrowCosts, sumsOf, type CostsPart, type CostSums } from './costsByUnitView'
 import { EMPTY_REPORT_FILTER, type GroupingId, type ReportFilter } from './reportFilter'
 import frozenRaw from './testing/costsByUnitCsv.json?raw'
 
@@ -114,8 +114,45 @@ test('Blatt: mehrere Objekte mit Summe je Objekt, je Gruppe eine Summenzeile, S�
   expect(first?.columns?.[0]?.label).toBe('Objekt')
   expect(first?.groups[0]?.foot?.[0]).toBe('Summe über 2 Objekte')
   expect(rest.every((s) => s.groups[0]?.foot?.[0] === `Summe ${s.title}`)).toBe(true)
-  expect(sheet.notes?.some((n) => n.startsWith('Ohne die Kosten des ganzen Hauses: '))).toBe(true)
+  expect(first?.note).toBe(houseText(v))
+  expect(first?.note).toMatch(/^Nicht enthalten: .*\s€, die jeweils das ganze Haus betreffen\.$/)
   const one = costsPrint(costsView(parts.slice(0, 1), EMPTY_REPORT_FILTER, 'none'), [])
   expect(one.sections?.map((s) => s.title)).toEqual([null])
   expect(one.sections?.[0]?.groups[0]?.foot?.[0]).toBe('Summe 2025')
+})
+
+const pos = (id: string, category: string, amountCents: number, maintenance = false): CostsByUnitItem => ({ costItemId: id, category, description: id, vendor: null, invoiceFile: null, amountCents, maintenance, works: [] })
+const reportOf = (rows: CostsByUnitRow[]): CostsByUnit => ({ year: 2025, rows, totalCents: rows.reduce((s, r) => s + r.totalCents, 0) })
+
+test('Filter auf Einheiten, alles beim ganzen Haus: leer, aber der Betrag des Hauses wird genannt', () => {
+  const v = costsView([{ id: 'a', name: 'A', units: [{ id: 'u1', kind: 'wohnung', areaM2: 50 }], report: reportOf([row('u1', 'EG', []), row(null, 'Ganzes Haus', [pos('c', 'Grundsteuer', 60000)])]) }], filter({ filters: ['usage:wohnung'] }), 'none')
+  expect(v.empty).toBe(true)
+  expect(houseText(v)?.replace(/\u00a0/g, ' ')).toBe('Nicht enthalten: 600,00 €, die das ganze Haus betreffen.')
+})
+
+test('nach Kostenart: zuerst die Summen je Kostenart mit der Gesamtsumme, bei mehreren danach je Objekt', () => {
+  const one: CostsPart = { id: 'a', name: 'A', units: [], report: reportOf([row('u1', 'EG', [pos('r', 'Nicht umlagefähig', 5000, true)]), row(null, 'Ganzes Haus', [pos('c', 'Grundsteuer', 60000)])]) }
+  const titles = (parts: CostsPart[]) => costsPrint(costsView(parts, EMPTY_REPORT_FILTER, 'category'), []).sections?.map((s) => [s.title, s.groups[0]?.foot?.[0]])
+  expect(titles([one])).toEqual([['Summe je Kostenart', 'Summe 2025'], ['Summe je Einheit', 'Summe 2025'], ['Grundsteuer', 'Summe Grundsteuer'], ['Nicht umlagefähig', 'Summe Nicht umlagefähig']])
+  expect(titles([one, { ...one, id: 'b', name: 'B' }])?.slice(0, 2)).toEqual([['Summe je Kostenart', 'Summe über 2 Objekte'], ['Summe je Objekt', 'Summe über 2 Objekte']])
+  const first = costsPrint(costsView([one], EMPTY_REPORT_FILTER, 'category'), []).sections?.[0]?.groups[0]
+  expect(first?.rows.map((r) => r[0])).toEqual(['Grundsteuer', 'Nicht umlagefähig'])
+  expect(first?.foot?.at(-1)?.replace(/\u00a0/g, ' ')).toBe('650,00 €')
+})
+
+test('Datei nach Kostenart: letzte Spalte „Kostenart“, eine Zeile je Einheit und Kostenart, dieselbe Summe je Objekt', () => {
+  const cents = (s: string | undefined) => Math.round(Number(s?.replace(',', '.')) * 100)
+  for (const parts of STOCKS) {
+    const files = parts.map((p) => ({ property: p.name, report: p.report }))
+    const several = parts.length > 1
+    const lines = costsByUnitCsv(files, several, true).trimEnd().split('\r\n')
+    expect(lines[0]?.endsWith(several ? ';Summe (EUR);Objekt;Kostenart' : ';Summe (EUR);Kostenart')).toBe(true)
+    for (const p of parts) {
+      const own = lines.slice(1).map((l) => l.split(';')).filter((c) => !several || c[5] === p.name)
+      const data = own.filter((c) => !c[0]?.startsWith('Summe '))
+      expect(new Set(data.map((c) => `${c[0]};${c.at(-1)}`)).size).toBe(data.length)
+      expect(data.every((c) => c.at(-1) !== '')).toBe(true)
+      for (const k of [1, 2, 3, 4]) expect(data.reduce((sum, c) => sum + cents(c[k]), 0)).toBe(cents(own.find((c) => c[0] === 'Summe 2025')?.[k]))
+    }
+  }
 })

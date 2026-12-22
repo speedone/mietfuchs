@@ -44,9 +44,8 @@ export type ReportSelection = ReportFilterState & {
   // Mehrere gewählt, auch wenn sich eines nicht laden lässt
   several: boolean
   year: number
-  // Das Jahr ohne eigene Wahl und woher es kommt
+  // Das Jahr ohne eigene Wahl: das der Seitenleiste, bei abweichendem Zeitraum das aus Mietkonto und Steuer
   defaultYear: number
-  defaultYearFrom: string
   years: number[]
   thisYear: number
   grouping: GroupingId
@@ -63,9 +62,7 @@ export function selectionOf(view: ReportViewId, scope: ReportScope, state: Repor
     ...state, view, scope, properties, current, chosen, several, year, defaultYear, thisYear,
     canChoose: canChooseProperties(properties),
     listed: listedProperties(properties, scope),
-    // Bei abweichendem Zeitraum zeigt die Seitenleiste kein Kalenderjahr; gewählt ist es dann in Mietkonto oder Steuer
-    defaultYearFrom: period === null || period.calendar ? 'Seitenleiste' : 'Steuer',
-    years: [...new Set([...(period?.calendarYearOptions ?? [thisYear]), year])].sort((a, b) => b - a),
+    years: [...new Set([...(period?.calendarYearOptions ?? [thisYear]), defaultYear, year])].sort((a, b) => b - a),
     grouping: groupingOf(filter, view, scope, several),
   }
 }
