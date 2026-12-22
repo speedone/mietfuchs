@@ -75,7 +75,7 @@ test('ab zehn: die Suche findet auch frühere, klappt sie einmal auf und nennt d
   fireEvent.change(screen.getByRole('searchbox', { name: 'Suchen' }), { target: { value: 'zacharias' } })
   await waitFor(() => expect(details.open).toBe(true))
   expect(details.querySelector('summary')?.textContent).toBe('Frühere Mietverhältnisse (1 von 2)')
-  expect(screen.getByText('Kein laufendes Mietverhältnis passt zur Suche.')).toBeTruthy()
+  expect(screen.getByText('Kein laufendes oder künftiges Mietverhältnis passt zu Suche und Filter.')).toBeTruthy()
   // Nach „von“ im Dativ (#1051 Schritt 3)
   await waitFor(() => expect(screen.getByText('1 von 11 Mietverhältnissen')).toBeTruthy())
   // Von Hand zugeklappt bleibt zu, bis sich die Suche ändert
@@ -84,6 +84,15 @@ test('ab zehn: die Suche findet auch frühere, klappt sie einmal auf und nennt d
   fireEvent(details, new Event('toggle'))
   await new Promise((r) => setTimeout(r, 50))
   expect(details.open).toBe(false)
+})
+
+test('Filter „Beendet“ klappt die früheren auf', async () => {
+  page([...Array.from({ length: 9 }, (_, i) => tenancy(i + 1)), tenancy(10, { tenantName: 'Zacharias', end: '2021-12-31' })])
+  await screen.findByText('Mieter A', undefined, SLOW)
+  const details = document.querySelector('details') as HTMLDetailsElement
+  fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+  fireEvent.click(screen.getByRole('button', { name: /^Beendet \(/ }))
+  await waitFor(() => expect(details.open).toBe(true))
 })
 
 test('unter zehn keine Suche', async () => {

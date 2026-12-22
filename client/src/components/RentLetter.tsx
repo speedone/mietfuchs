@@ -10,7 +10,7 @@ import { startPrint } from '../printJob'
 import type { ClaimLetter } from '../claimLetter'
 import type { RentReminderLetter, RentStatementLetter } from '../rentLetter'
 import { softBreak } from '../softBreak'
-import { LetterHead, PrintPages } from './Letter'
+import { LetterClose, LetterHead, PrintPages } from './Letter'
 import PaymentQr from './PaymentQr'
 import { useLetterDesign } from './RentIncreaseLetter'
 import Table from './Table'
@@ -63,7 +63,7 @@ function StatementBody({ letter: v }: { letter: RentStatementLetter }) {
     </>
   )
 }
-// Die Summen des Auszugs; sie stehen im Schlussblock bei Gruß und Unterschrift (`rent-letter-close`).
+// Die Summen des Auszugs; sie stehen im Schlussblock bei Gruß und Unterschrift (`LetterClose`).
 function StatementSummary({ letter: v }: { letter: RentStatementLetter }) {
   if (v.summary.length === 0) return null
   return (
@@ -134,11 +134,9 @@ export function RentLetterBody({ view }: { view: RentLetterView }) {
       {view.kind === 'statement' ? <StatementBody letter={view.letter} /> : view.kind === 'claims' ? <ClaimsBody letter={view.letter} /> : <ReminderBody letter={view.letter} />}
       {/* Der Schluss bleibt im Druck zusammen (letter.css): Passt er nicht mehr auf die Seite, wechselt er als Ganzes,
           beim Auszug also die Summen samt Gruß und Unterschrift; nie stehen Gruß oder Unterschrift allein. */}
-      <div className="rent-letter-close">
+      <LetterClose greeting={v.greeting} signature={v.signature}>
         {view.kind === 'statement' ? <StatementSummary letter={view.letter} /> : <p>{view.letter.closing}</p>}
-        <p className="letter-greeting">{v.greeting}</p>
-        <p className="letter-signature">{v.signature}</p>
-      </div>
+      </LetterClose>
     </>
   )
 }

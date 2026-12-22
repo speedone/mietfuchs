@@ -344,6 +344,17 @@ die Rate laut heutiger Staffel (Betriebs- und Heizkosten zusammen) im letzten Mo
 `ergebnisse-ueber-die-jahre-<Objekt>.csv`. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige und
 nicht Teil der Zusage.
 
+### Listen als CSV (über Wohnungen, Mietverhältnissen, Kosten, Zahlungen, Zählern und Mieterhöhungen, „Als CSV“)
+
+Die Datei enthält genau die Zeilen, die du gerade siehst, in derselben Reihenfolge, dazu Spalten, die am Bildschirm
+unter einer anderen stehen (etwa Zimmer, Rechnungssteller, Einzug und Auszug). Hast du gruppiert, steht die Gruppe als erste
+Spalte in jeder Zeile, sofern keine Spalte wörtlich dasselbe sagt; Summenzeilen gibt es nicht. Zugeklappte frühere
+Mietverhältnisse fehlen, die Meldung nach dem Export nennt sie. Die Form ist die der übrigen CSV-Dateien (Semikolon,
+UTF-8 mit BOM, Beträge in Euro mit Komma, Datum als TT.MM.JJJJ).
+
+**Diese Dateien sind zum Weiterarbeiten in einer Tabellenkalkulation gedacht, nicht als feste Schnittstelle**: Ihre Spalten folgen
+der Liste und ändern sich mit ihr. Wieder einlesen kann Mietfuchs sie nicht.
+
 ### Belege für die Steuer (Seiten Steuer und Unterlagen, ZIP)
 
 Du lädst es auf der Seite Steuer mit „Belege für die Steuer (ZIP)“ neben „Drucken / PDF“ oder auf der Seite

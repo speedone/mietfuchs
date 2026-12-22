@@ -8,7 +8,7 @@ import { fmtDate, fmtEuro } from '../api'
 import type { InstallmentLetterView } from '../installmentLetter'
 import { PAPER_PAGE_CSS, paperVars, type PrintedDesign } from '../letterDesignView'
 import { startPrint } from '../printJob'
-import { LetterHead, PrintPages } from './Letter'
+import { LetterClose, LetterHead, PrintPages } from './Letter'
 import { useLetterDesign } from './RentIncreaseLetter'
 import Table from './Table'
 
@@ -31,11 +31,12 @@ export function InstallmentLetterSheet({ view: v, design = null }: { view: Insta
           </Table>
         </div>
         {v.after.map((text, i) => <p key={i}>{text}</p>)}
-        <p className="letter-greeting">{v.greeting}</p>
-        <div className="installment-signatures">
-          <div><span className="installment-signature-line" />{`Ort, Datum, Unterschrift ${v.signatures.landlord}`}</div>
-          <div><span className="installment-signature-line" />{`Ort, Datum, Unterschrift ${v.signatures.tenant}`}</div>
-        </div>
+        <LetterClose greeting={v.greeting} lines={(
+          <div className="installment-signatures">
+            <div><span className="installment-signature-line" />{`Ort, Datum, Unterschrift ${v.signatures.landlord}`}</div>
+            <div><span className="installment-signature-line" />{`Ort, Datum, Unterschrift ${v.signatures.tenant}`}</div>
+          </div>
+        )} />
       </div>
     </section>
   )

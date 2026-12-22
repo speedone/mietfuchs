@@ -90,7 +90,8 @@ test('großer Bestand: Chip Größe und je m² absteigend (#1041), Leerstand als
   const tenancies = units.slice(0, 10).map((u, i) => tenancy(`t${i + 1}`, u.id, 50000 + ((i * 7919) % 30000)))
   page(units, tenancies)
   await screen.findByText('W1', undefined, SLOW)
-  fireEvent.click(screen.getByRole('button', { name: /^60 bis unter 80 m²/ }))
+  fireEvent.click(screen.getByRole('button', { name: /^Filter/ }))
+  fireEvent.click(screen.getByRole('button', { name: /^60 bis unter 80 m² \(/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Kaltmiete je m²' }))
   fireEvent.click(screen.getByRole('button', { name: 'Kaltmiete je m²' }))
   const visible = screen.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0]?.textContent)
@@ -101,8 +102,8 @@ test('großer Bestand: Chip Größe und je m² absteigend (#1041), Leerstand als
     return Number(t.replace(/[^\d,]/g, '').replace(',', '.'))
   })
   expect(perM2).toEqual([...perM2].sort((a, b) => b - a))
-  fireEvent.click(screen.getByRole('button', { name: /^60 bis unter 80 m²/ }))
-  fireEvent.click(screen.getByRole('button', { name: /^Frei/ }))
+  fireEvent.click(screen.getByRole('button', { name: /^60 bis unter 80 m² \(/ }))
+  fireEvent.click(screen.getByRole('button', { name: /^Frei \(/ }))
   expect([...screen.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0]?.textContent)].sort()).toEqual(['W11', 'W12'])
 })
 
@@ -116,7 +117,13 @@ test('ab zwei Objekten: „Alle Objekte“ lädt das andere Objekt, dessen Zeile
   expect(scope.value).toBe('property')
   expect(screen.queryByText('B1')).toBeNull()
   fireEvent.change(scope, { target: { value: 'all' } })
+  // Durchsicht M1: Mitten im Laden stünden nur die eigenen Wohnungen auf dem Blatt und in der Datei
+  const panel = within(scope.closest('.card') as HTMLElement)
+  const buttons = ['Liste drucken', 'Als CSV exportieren'].map((name) => panel.getByRole('button', { name }) as HTMLButtonElement)
+  expect(buttons.map((b) => b.disabled)).toEqual([true, true])
+  expect(panel.getByText('Drucken und CSV gibt es, sobald alle Objekte geladen sind.')).toBeTruthy()
   await screen.findByText('B1', undefined, SLOW)
+  await waitFor(() => expect(buttons.map((b) => b.disabled)).toEqual([false, false]))
   expect(screen.getByRole('heading', { name: 'Wohnungen aller Objekte' })).toBeTruthy()
   expect(fetched.some((u) => u.startsWith('/api/units') && u.includes('property=objekt-2'))).toBe(true)
   const b1 = within(screen.getByText('B1').closest('tr') as HTMLElement)
@@ -154,7 +161,7 @@ test('Sprung auf eine ausgefilterte Wohnung nimmt den gemerkten Filter zurück',
   page(many, many.slice(0, 10).map((u, i) => tenancy(`t${i}`, u.id, 50000)), undefined, { kind: 'unit', id: 'W3' })
   const edit = await screen.findByRole('button', { name: 'Wohnung bearbeiten: W3', hidden: true }, SLOW)
   await waitFor(() => expect(edit.closest('[hidden]')).toBeNull())
-  expect(screen.getByRole('button', { name: /^Frei/ }).getAttribute('aria-pressed')).toBe('false')
+  expect(screen.queryByRole('button', { name: 'Frei: Filter entfernen' })).toBeNull()
 })
 
 // Durchsicht S1: Die gemerkte Sortierung nach „Objekt“ übersteht das Neuladen, obwohl die Spalte erst erscheint, wenn

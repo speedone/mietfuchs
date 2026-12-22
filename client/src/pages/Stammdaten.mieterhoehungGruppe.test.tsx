@@ -478,3 +478,82 @@ test('#1044 Vergleichswohnung aus der Gruppe: Hinweis, nur die eigene Zeile gesp
   const sent = posted.filter((p) => p.path === '/api/rent-increase-group').at(-1)?.body as { members: { tenancyId: string; include: boolean }[] }
   expect(sent.members.filter((m) => m.include).map((m) => m.tenancyId)).toEqual(['t1'])
 })
+
+// #1017: Im Programmfenster bekommt jeder Mieter eine Datei, mit dem Briefpapier seines Objekts; Rückfrage und Sperre gelten wie vor dem Druck.
+function stubPdf(hold?: Promise<void>) {
+  const written: { to: string[]; paper: boolean; numbers: boolean; consent: number }[] = []
+  const pdf = {
+    begin: vi.fn(async (request: { mode: string; names: string[] }) => ({ run: 'r', files: request.names.map((name) => ({ name, skip: false })) })),
+    write: vi.fn(async () => {
+      const sheet = document.body.querySelector('.rent-increase-print') ?? expect.fail('kein Blatt')
+      written.push({
+        to: [...sheet.querySelectorAll('section.letter:not(.rent-increase-consent)')].map((s) => s.getAttribute('aria-label') ?? ''),
+        paper: sheet.classList.contains('paper-print'), numbers: document.querySelector('style[data-page-numbers]') !== null,
+        consent: sheet.querySelectorAll('.rent-increase-consent').length,
+      })
+      await hold
+    }),
+    end: vi.fn(async () => ({})),
+  }
+  vi.stubGlobal('mietfuchsDesktop', { print: async () => {}, pdf })
+  return { pdf, written }
+}
+
+test('#1017 Gruppe als PDF: je Mieter eine Datei mit Seitenzahl, nach der Rückfrage zu einem zu frühen Entwurf', async () => {
+  window.print = vi.fn()
+  stored = { t1: [viewOf('t1', 'Anna Alt', { state: 'notYet', earliestReceivedOn: '2027-01-04' })], t2: [viewOf('t2', 'Ben Kurz')] }
+  const { pdf, written } = stubPdf()
+  const drawer = await created()
+  const save = within(drawer).getByRole('button', { name: 'Alle 2 als PDF speichern …' }) as HTMLButtonElement
+  await vi.waitFor(() => expect(save.disabled).toBe(false), SLOW)
+  fireEvent.click(save)
+  const question = await screen.findByRole('alertdialog', { name: 'Schreiben als PDF speichern?' }, SLOW)
+  expect(pdf.begin).not.toHaveBeenCalled()
+  fireEvent.click(within(question).getByRole('button', { name: 'Speichern' }))
+  await screen.findAllByText('2 Schreiben als PDF gespeichert.', undefined, SLOW)
+  expect(pdf.begin.mock.calls[0]?.[0].mode).toBe('folder')
+  expect(pdf.begin.mock.calls[0]?.[0].names).toEqual([expect.stringMatching(/^\d{4}-\d{2}_Mieterhöhung_W1_.+\.pdf$/), expect.stringMatching(/^\d{4}-\d{2}_Mieterhöhung_W2_.+\.pdf$/)])
+  expect(written.map((w) => w.to)).toEqual([['Schreiben an Anna Alt'], ['Schreiben an Ben Kurz']])
+  expect(written.every((w) => w.numbers && !w.paper && w.consent === 1)).toBe(true)
+  expect(window.print).not.toHaveBeenCalled()
+  await vi.waitFor(() => expect(document.body.querySelector('.rent-increase-print')).toBeNull(), SLOW)
+  expect(document.querySelector('style[data-page-numbers]')).toBeNull()
+})
+
+test('#1017 Gruppe als PDF bei verschiedenem Briefpapier: jede Datei mit dem Papier ihres Objekts', async () => {
+  designOf = { 'objekt-1': design({ paper: { file: 'papier-a.png', type: 'png' } }), 'objekt-2': design({}) }
+  const { written } = stubPdf()
+  // jsdom lädt keine Bilder und kennt `decode` nicht
+  Object.defineProperty(HTMLImageElement.prototype, 'decode', { configurable: true, value: async () => {} })
+  const drawer = await createdInTwoProperties()
+  const save = within(drawer).getByRole('button', { name: 'Alle 2 als PDF speichern …' }) as HTMLButtonElement
+  await vi.waitFor(() => expect(save.disabled).toBe(false), SLOW)
+  expect(within(drawer).getByText(/Als PDF gespeichert behält jedes Schreiben das Briefpapier seines Objekts/)).toBeTruthy()
+  fireEvent.click(save)
+  await screen.findAllByText('2 Schreiben als PDF gespeichert.', undefined, SLOW)
+  expect(written.map((w) => [w.paper, w.numbers])).toEqual([[true, false], [false, true]])
+})
+
+// Durchsicht #1017, M1: Wer hier schließt, bekam in der Datei des einen Mieters die Seite dahinter mit allen anderen.
+test('#1017 Gruppe: während des Speicherns sind Schließen und „Öffnen“ gesperrt, „Speichern abbrechen“ nicht', async () => {
+  let release = () => {}
+  const { pdf, written } = stubPdf(new Promise<void>((resolve) => { release = resolve }))
+  const drawer = await created()
+  const save = within(drawer).getByRole('button', { name: 'Alle 2 als PDF speichern …' }) as HTMLButtonElement
+  await vi.waitFor(() => expect(save.disabled).toBe(false), SLOW)
+  fireEvent.click(save)
+  await vi.waitFor(() => expect(pdf.write).toHaveBeenCalledTimes(1), SLOW)
+  const buttons = [...within(drawer).getAllByRole('button', { name: 'Schließen' }), ...within(drawer).getAllByRole('button', { name: /^Schreiben für .* öffnen$/ })] as HTMLButtonElement[]
+  expect(buttons).toHaveLength(4)
+  expect(buttons.map((b) => b.disabled)).toEqual([true, true, true, true])
+  fireEvent.keyDown(drawer, { key: 'Escape' })
+  expect(drawer.isConnected).toBe(true)
+  expect(document.body.querySelector('.rent-increase-print')).not.toBeNull()
+  const stop = within(drawer).getByRole('button', { name: 'Speichern abbrechen' }) as HTMLButtonElement
+  expect(stop.disabled).toBe(false)
+  fireEvent.click(stop)
+  release()
+  await screen.findAllByText('Abgebrochen: 1 von 2 Schreiben als PDF gespeichert.', undefined, SLOW)
+  expect(written).toHaveLength(1)
+  await vi.waitFor(() => expect(buttons.map((b) => b.disabled)).toEqual([false, false, false, false]), SLOW)
+})

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { fmtDate } from '../api'
-import type { PrintList } from '../printList'
+import { isDense, isPrintListEmpty, printSections, type PrintList } from '../printList'
 import { localToday } from '../periodForm'
 import { startPrint } from '../printJob'
 import { softBreak } from '../softBreak'
@@ -27,33 +27,46 @@ function Printer({ list, onDone }: { list: PrintList; onDone: () => void }) {
     }
   }, [list])
   return createPortal(
-    <div className="list-print">
+    <div className={isDense(list) ? 'list-print dense' : 'list-print'}>
       <h2>{list.title}</h2>
       <dl className="overview-head">
         {list.facts.map((f) => <div key={f.label}><dt>{f.label}</dt><dd>{softBreak(f.value)}</dd></div>)}
-        <div><dt>Stand</dt><dd>{fmtDate(localToday())}</dd></div>
+        <div><dt>Gedruckt am</dt><dd>{fmtDate(localToday())}</dd></div>
       </dl>
-      <Table aria-label={list.title}>
-        <thead><tr>{list.columns.map((c) => <th key={c.label} scope="col" className={c.num && 'num'}>{c.label}</th>)}</tr></thead>
-        <tbody>
-          {list.rows.map((row, i) => (
-            <tr key={i}>
-              {row.map((cell, j) => <td key={j} className={list.columns[j]?.num && 'num'}>{cell.split('\n').map((line, k) => <div key={k}>{softBreak(line)}</div>)}</td>)}
-            </tr>
-          ))}
-        </tbody>
-      </Table>
+      {printSections(list).map((part, p) => (
+        <section key={p}>
+          {part.title !== null && <h3>{part.title}</h3>}
+          <Table aria-label={part.title ?? list.title}>
+            <thead><tr>{list.columns.map((c) => <th key={c.label} scope="col" className={c.num && 'num'}>{c.label}</th>)}</tr></thead>
+            <tbody>
+              {part.groups.flatMap((g, k) => [
+                ...(g.head !== null ? [<tr key={`kopf ${k}`} className="group-head"><th scope="colgroup" colSpan={list.columns.length}>{softBreak(g.head)}</th></tr>] : []),
+                ...g.rows.map((row, i) => (
+                  <tr key={`${k} ${i}`}>
+                    {row.map((cell, j) => <td key={j} className={list.columns[j]?.num && 'num'}>{cell.split('\n').map((line, n) => <div key={n}>{softBreak(line)}</div>)}</td>)}
+                  </tr>
+                )),
+              ])}
+            </tbody>
+          </Table>
+        </section>
+      ))}
+      {list.total && <p className="list-total">{`Gesamt: ${list.total}`}</p>}
     </div>,
     document.body,
   )
 }
 
-export default function ListPrint({ list, className = '' }: { list: PrintList; className?: string }) {
+// `list` als Funktion: erst beim Klick gebaut, wo das Blatt aus Hunderten Zeilen entsteht; ob es etwas zu drucken gibt, weiß dann
+// der Aufrufer. `quiet`: blasser Knopf in der Werkzeugzeile einer Liste (TableTools.tsx), kürzer beschriftet, statt im Kopf einer Karte; `disabled` nur mit
+// `describedBy`, dem Satz, warum.
+export default function ListPrint({ list, className = '', quiet = false, disabled = false, describedBy }: { list: PrintList | (() => PrintList); className?: string; quiet?: boolean; disabled?: boolean; describedBy?: string }) {
   // Der Stand beim Klick: Ändert sich die Liste danach, druckt nichts von selbst noch einmal.
   const [printing, setPrinting] = useState<PrintList | null>(null)
+  const empty = typeof list !== 'function' && isPrintListEmpty(list)
   return (
     <>
-      <button type="button" className={`btn small secondary no-print ${className}`.trim()} disabled={list.rows.length === 0 || printing !== null} onClick={() => setPrinting(list)}>🖨 Liste drucken</button>
+      <button type="button" className={`btn ${quiet ? 'ghost' : 'small secondary'} no-print ${className}`.trim()} aria-label={quiet ? 'Liste drucken' : undefined} aria-describedby={describedBy} disabled={disabled || empty || printing !== null} onClick={() => setPrinting(typeof list === 'function' ? list() : list)}>{quiet ? '🖨 Drucken' : '🖨 Liste drucken'}</button>
       {printing && <Printer list={printing} onDone={() => setPrinting(null)} />}
     </>
   )

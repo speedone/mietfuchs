@@ -29,6 +29,9 @@ import { useConfirm, useToast } from './feedback'
 import Field from './Field'
 import Table from './Table'
 import { DepositLetterPrint, DepositReleasePrint, SettlementView } from './DepositLetter'
+import PrintButtons from './PrintButtons'
+import { letterPdfName } from '../pdfExport'
+import type { PrintOutput } from '../printJob'
 
 type LandlordFields = 'landlordName' | 'iban' | 'paymentDeadlineDays' | 'landlordAddress' | 'landlordContact'
 
@@ -77,11 +80,11 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
   const entrySection = useRef<HTMLDivElement>(null)
   const settlement = depositSettlement(tenancy, entries, info, localToday(), claims.filter((c) => c.tenancyId === tenancy.id))
   const holdShown = settlement !== null && (settlement.balanceCents > 0 || tenancy.depositHoldCents !== undefined || tenancy.depositHoldNote !== undefined)
-  const [printing, setPrinting] = useState(false)
+  const [printing, setPrinting] = useState<PrintOutput | null>(null)
   // #899: Bei verpfändetem Sparbuch und Bürgschaft nach dem Auszug das Schreiben zur Freigabe, auch ohne Buchung. Den
   // Einbehalt trägt es aus dem Mietverhältnis; steht sein Feld schon in der Aufstellung, nicht noch einmal.
   const releaseForm = depositReleaseForm(tenancy, localToday())
-  const [printingRelease, setPrintingRelease] = useState(false)
+  const [printingRelease, setPrintingRelease] = useState<PrintOutput | null>(null)
   const holdUnsaved = holdUnsavedOf(hold, tenancy)
   // Gedruckt wird ein Brief (DepositLetter.tsx, Text in depositLetter.ts). Ohne Namen des Vermieters warnt die Aufstellung
   // nur, und nicht, wenn ein Briefpapier den Absender trägt. Das fragt das Fenster beim Öffnen (wie das der Mieterhöhung);
@@ -94,6 +97,7 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
   // #691: Logo auf Briefpapier ohne oder mit wenig Platz, gesagt beim Drucken (`logoPrintNote`)
   const [logoSpace, setLogoSpace] = useState<LogoSpace>(null)
   const logoNote = logoPrintNote(logoSpace)
+  const pdfNameOf = (what: string) => letterPdfName({ when: localToday(), what, unit: unit?.name, tenant: tenancy.tenantName })
   const propertyId = property?.id
   useEffect(() => {
     let alive = true
@@ -279,11 +283,16 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
     }
   }
 
+  // Solange ein Brief als PDF geschrieben wird (#1017), bleibt das Fenster offen und das Blatt stehen, und der andere Brief
+  // wartet: Beide hängen an `print-deposit` und stünden sonst in einer Datei (Durchsicht M1, S1).
+  const savingPdf = printing === 'pdf' || printingRelease === 'pdf'
+  const busy = saving.busy || savingPdf
+
   return (
     <Drawer key={`${tenancy.id}-${round}`} open title={`Kaution führen: ${tenancy.tenantName}`} width={620} cancelLabel="Schließen"
-      onClose={onClose} value={{ form, hold }} busy={saving.busy} errors={errors}
+      onClose={onClose} value={{ form, hold }} busy={busy} errors={errors}
       onSubmit={() => void saving.run(holdSection.current?.contains(document.activeElement) || releaseSection.current?.contains(document.activeElement) ? saveHold : submit)}
-      actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>{editing ? 'Speichern' : 'Anlegen'}</button>}>
+      actions={<button className="btn" disabled={busy} onClick={() => void saving.run(submit)}>{editing ? 'Speichern' : 'Anlegen'}</button>}>
       <p className="m-0">{depositStateText(state, tenancy)}</p>
       {settlement && (
         <section aria-label="Aufstellung zum Auszug" className="field-group" ref={holdSection}>
@@ -303,10 +312,10 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
             </>
           )}
           <div className="flex gap-2">
-            {holdShown && <button className="btn secondary" disabled={saving.busy} onClick={() => void saving.run(saveHold)}>Einbehalt speichern</button>}
-            <button className="btn secondary" onClick={() => setPrinting(true)}>Aufstellung drucken</button>
+            {holdShown && <button className="btn secondary" disabled={busy} onClick={() => void saving.run(saveHold)}>Einbehalt speichern</button>}
+            <PrintButtons label="Aufstellung drucken" about="Aufstellung" disabled={savingPdf} onPrint={setPrinting} />
           </div>
-          <p className="muted m-0">Der Brief zeigt den Stand von heute und wird nicht gespeichert; ein späterer Druck kann anders ausfallen.</p>
+          <p className="muted m-0">Der Brief zeigt den Stand von heute und wird in Mietfuchs nicht gespeichert; ein späterer Druck kann anders ausfallen.</p>
           {/* #735: wo der Browser seine Kopf- und Fußzeilen trotzdem druckt (Safari), der Weg, sie abzuschalten */}
           {letter && linesNote && <p className="muted m-0">{linesNote}</p>}
           {letter && paperSkipped && <NoticeBox level="info" title="Briefpapier druckt dieser Browser nicht">{PAPER_BROWSER_NOTE}</NoticeBox>}
@@ -331,20 +340,20 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
             </>
           )}
           <div className="flex gap-2 flex-wrap">
-            {!holdShown && <button className="btn secondary" disabled={saving.busy} onClick={() => void saving.run(saveHold)}>Einbehalt speichern</button>}
-            <button className="btn secondary" disabled={holdUnsaved} aria-describedby={holdUnsaved ? 'deposit-release-unsaved' : undefined} onClick={() => setPrintingRelease(true)}>Schreiben zur Freigabe drucken</button>
-            <button className="btn secondary" disabled={holdUnsaved || saving.busy} aria-describedby={holdUnsaved ? 'deposit-release-unsaved' : undefined} onClick={() => void saving.run(markReleaseSent)}>Als versendet markieren …</button>
+            {!holdShown && <button className="btn secondary" disabled={busy} onClick={() => void saving.run(saveHold)}>Einbehalt speichern</button>}
+            <PrintButtons label="Schreiben zur Freigabe drucken" about="Schreiben zur Freigabe" disabled={holdUnsaved || savingPdf} describedBy={holdUnsaved ? 'deposit-release-unsaved' : undefined} onPrint={setPrintingRelease} />
+            <button className="btn secondary" disabled={holdUnsaved || busy} aria-describedby={holdUnsaved ? 'deposit-release-unsaved' : undefined} onClick={() => void saving.run(markReleaseSent)}>Als versendet markieren …</button>
           </div>
           {holdUnsaved && <p className="muted m-0" id="deposit-release-unsaved">{DEPOSIT_RELEASE_HOLD_UNSAVED}</p>}
-          <p className="muted m-0">Das Schreiben zeigt den Stand von heute und wird nicht gespeichert; „Als versendet markieren“ legt einen Eintrag unter „Unterlagen“ an.</p>
+          <p className="muted m-0">Das Schreiben zeigt den Stand von heute und wird in Mietfuchs nicht gespeichert; „Als versendet markieren“ legt einen Eintrag unter „Unterlagen“ an.</p>
           {!settlement && linesNote && <p className="muted m-0">{linesNote}</p>}
           {!settlement && paperSkipped && <NoticeBox level="info" title="Briefpapier druckt dieser Browser nicht">{PAPER_BROWSER_NOTE}</NoticeBox>}
           {!settlement && logoNote && <NoticeBox level="info" title={logoNote.title} action={logoNote.text} />}
           {!settlement && depositSenderMissing(release, paper ?? true) && <p className="muted">{DEPOSIT_SENDER_MISSING_TEXT}</p>}
         </section>
       )}
-      {printingRelease && release && <DepositReleasePrint title={`Freigabe der Kaution ${tenancy.tenantName}`} view={release} propertyId={property?.id} onDone={() => setPrintingRelease(false)} />}
-      {printing && settlement && letter && <DepositLetterPrint title={`Kaution ${tenancy.tenantName}`} view={letter} settlement={settlement} propertyId={property?.id} onDone={() => setPrinting(false)} />}
+      {printingRelease && release && <DepositReleasePrint title={`Freigabe der Kaution ${tenancy.tenantName}`} output={printingRelease} pdfName={pdfNameOf('Freigabe der Kaution')} view={release} propertyId={property?.id} onDone={() => setPrintingRelease(null)} />}
+      {printing && settlement && letter && <DepositLetterPrint title={`Kaution ${tenancy.tenantName}`} output={printing} pdfName={pdfNameOf('Kaution')} view={letter} settlement={settlement} propertyId={property?.id} onDone={() => setPrinting(null)} />}
       {formWithoutMoney(tenancy) && <p className="muted">{NO_MONEY_FORM_TEXT}</p>}
       {rates && (
         <section className="field-group" aria-label="Raten der Kaution">
@@ -360,7 +369,7 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
                   <td className="num" data-label="Betrag">{fmtEuro(r.cents)}</td>
                   <td className="num" data-label="Gezahlt">{fmtEuro(r.paidCents)}</td>
                   <td data-label="Stand"><span className={`badge ${rateStateTone(r.state) === 'neutral' ? 'gray' : rateStateTone(r.state)}`}>{RATE_STATE_LABELS[r.state]}</span></td>
-                  <td className="actions">{k === firstOpen && <button type="button" data-autofocus={round === 0 && !editing ? true : undefined} className="btn small secondary" disabled={saving.busy} onClick={() => void takeRate(r, k)}>Eingang erfassen<span className="sr-only">{`: Rate vom ${fmtDate(r.dueOn)}`}</span></button>}</td>
+                  <td className="actions">{k === firstOpen && <button type="button" data-autofocus={round === 0 && !editing ? true : undefined} className="btn small secondary" disabled={busy} onClick={() => void takeRate(r, k)}>Eingang erfassen<span className="sr-only">{`: Rate vom ${fmtDate(r.dueOn)}`}</span></button>}</td>
                 </tr>
               ))}
             </tbody>
@@ -381,8 +390,8 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
                 <td>{e.note ?? ''}</td>
                 <td>
                   <div className="flex gap-2">
-                    <button className="btn small secondary" disabled={saving.busy || editing?.id === e.id} onClick={() => void startEdit(e)}>✎ Bearbeiten<span className="sr-only">{`: ${depositKindText(e)} vom ${fmtDate(e.date)}`}</span></button>
-                    <button className="btn small ghost danger-ghost" disabled={saving.busy} onClick={() => void saving.run(() => remove(e))}>Löschen …<span className="sr-only">{`: ${depositKindText(e)} vom ${fmtDate(e.date)}`}</span></button>
+                    <button className="btn small secondary" disabled={busy || editing?.id === e.id} onClick={() => void startEdit(e)}>✎ Bearbeiten<span className="sr-only">{`: ${depositKindText(e)} vom ${fmtDate(e.date)}`}</span></button>
+                    <button className="btn small ghost danger-ghost" disabled={busy} onClick={() => void saving.run(() => remove(e))}>Löschen …<span className="sr-only">{`: ${depositKindText(e)} vom ${fmtDate(e.date)}`}</span></button>
                   </div>
                 </td>
               </tr>
@@ -392,7 +401,7 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
       )}
       <div className="flex gap-2">
         <h3>{editing ? 'Kautionsbuchung bearbeiten' : 'Kautionsbuchung anlegen'}</h3>
-        {editing && <button className="btn small ghost ml-auto" onClick={stopEdit}>Nicht ändern</button>}
+        {editing && <button className="btn small ghost ml-auto" disabled={busy} onClick={stopEdit}>Nicht ändern</button>}
       </div>
       {editing?.paymentId && <p className="muted m-0">Die Zahlung im Mietkonto folgt dieser Buchung: Datum, Betrag und Art ziehen mit.</p>}
       <div className="field-group" ref={entrySection}>

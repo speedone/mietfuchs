@@ -31,7 +31,7 @@ import PageHeader from '../components/PageHeader'
 import { useToast, useConfirm } from '../components/feedback'
 import UndoRun, { type UndoableRun } from '../components/UndoRun'
 import Table from '../components/Table'
-import TableTools, { SortHeader } from '../components/TableTools'
+import TableTools, { groupedRows, SortHeader } from '../components/TableTools'
 import { useTableView } from '../useTableView'
 import { paymentTableSpec } from '../paymentTable'
 import { useFocusTarget, useScrollToFocus, useSectionJump, type FocusProps, type JumpTarget } from '../focus'
@@ -453,7 +453,11 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     .sort((a, b) => b.date.localeCompare(a.date)), [payments, year])
   // #1051: Sortierung, Suche und Chip „Art“; eine Zeile mit offenem Entwurf bleibt zu sehen (`keep`), ein Sprung von
   // einem bezahlten Monat nimmt Suche und Filter zurück.
-  const paymentSpec = useMemo(() => paymentTableSpec(tenancyNames), [tenancyNames])
+  const paymentSpec = useMemo(() => paymentTableSpec(tenancyNames, (p) => {
+    if (p.kind === 'tenantClaim') return claimTargetText(otherClaims, p)
+    const settled = p.designatedSettlement ? claims?.claims.find((c) => c.designation === p.designatedSettlement && c.tenancyId === p.tenancyId)?.label : undefined
+    return settled && p.kind === 'settlement' ? `für die ${settled}` : null
+  }), [tenancyNames, otherClaims, claims])
   const [dirtyPayments, setDirtyPayments] = useState<ReadonlySet<string>>(() => new Set())
   const markDirty = useCallback((id: string, dirty: boolean) => setDirtyPayments((s) => {
     if (s.has(id) === dirty) return s
@@ -1361,7 +1365,8 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         ) : (
           <>
           {/* #1051: Suche und Chips gleich unter dem Kopf der Karte wie auf den anderen Seiten */}
-          <TableTools view={paymentView} noun={{ one: 'Zahlung', many: 'Zahlungen', none: 'Keine Zahlung' }} searchIn="Mieter, Notiz, Betrag, Monat" />
+          <TableTools view={paymentView} noun={{ one: 'Zahlung', many: 'Zahlungen', none: 'Keine Zahlung' }} searchIn="Mieter, Notiz, Betrag, Monat"
+            list={{ title: 'Zahlungseingänge', context: [{ label: 'Jahr', value: String(year) }], tag: String(year) }} />
           {/* „Für Monat“ (#281): leer heißt nach gesetzlicher Reihenfolge; die Hilfe steht einmal über der Tabelle. */}
           <p className="muted">{`Für Monat: ${DESIGNATED_MONTH_HINT} Leer heißt: nach gesetzlicher Reihenfolge.`}</p>
           <div hidden={paymentView.noMatch}>
@@ -1378,7 +1383,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
               </tr>
             </thead>
             <tbody>
-              {paymentView.rows.map((p) => (
+              {groupedRows(paymentView, 7, (p) => (
                 <PaymentRow key={p.id} payment={p} hidden={!paymentView.isShown(p.id)} onDirty={onPaymentDirty} tenancyName={tenancyName(p.tenancyId)} onSaved={load} shown={shownPayments.ids.includes(p.id)}
                   settlementLabel={p.designatedSettlement ? claims?.claims.find((c) => c.designation === p.designatedSettlement && c.tenancyId === p.tenancyId)?.label ?? null : null}
                   claimText={claimTargetText(otherClaims, p)}

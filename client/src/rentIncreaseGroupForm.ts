@@ -5,6 +5,7 @@
 // eine Eingabe in beiden gleich gilt.
 import type { Property, RentCapAnswer, RentComparableCandidate, RentIncreasePlan, RentIncreaseGroupMember, RentIncreaseGroupPlan, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreaseLetterInput, RentIncreaseOverviewRow, RentIncreaseView, RentQualifiedSurveyAnswer } from '../../shared/types.ts'
 import type { PrintedDesign } from './letterDesignView'
+import type { PrintOutput } from './printJob'
 import type { Checked, Problem } from './formProblems'
 import { fmtDate, fmtEuro, parseEuro } from './api'
 import { rentIncreaseRequest, rentIncreaseStart, type RentFeatureValue, type RentIncreaseValue } from './rentIncreaseForm'
@@ -293,18 +294,26 @@ export function groupPrintable(created: readonly RentIncreaseView[], now: Readon
   return { increases, missing }
 }
 
+// Überschrift und Knopf der Rückfrage vor dem Drucken bzw. Speichern als PDF (#1017), auch im Fenster „Mieterhöhung“
+export const rentIncreasePrintWords = (output: PrintOutput): { title: string; confirmLabel: string } => (output === 'pdf'
+  ? { title: 'Schreiben als PDF speichern?', confirmLabel: 'Speichern' }
+  : { title: 'Schreiben drucken?', confirmLabel: 'Drucken' })
+
 // Die Rückfrage vor dem Druck wie im Fenster „Mieterhöhung“ (Durchsicht S1 zu #191): nur, wenn ein Entwurf noch nicht
 // zugehen darf, je Mieter mit dem frühesten Tag (`notYetNote`).
-export function groupPrintQuestion(increases: readonly RentIncreaseView[]): { title: string; message: string; confirmLabel: string } | null {
+export function groupPrintQuestion(increases: readonly RentIncreaseView[], output: PrintOutput = 'print'): { title: string; message: string; confirmLabel: string } | null {
   const notes = increases.flatMap((x) => {
     const note = notYetNote(x)
     return note ? [`${x.basis.letter.recipientName}: ${note}`] : []
   })
-  return notes.length > 0 ? { title: 'Schreiben drucken?', message: notes.join(' '), confirmLabel: 'Drucken' } : null
+  return notes.length > 0 ? { ...rentIncreasePrintWords(output), message: notes.join(' ') } : null
 }
 
 // Dateiname beim Speichern als PDF: die Objekte der Schreiben, je einmal
 export const groupPrintTitle = (propertyNames: readonly string[]): string => `Mieterhöhungen ${[...new Set(propertyNames)].join(', ')}`
+
+// Nur im Programmfenster (#1017): Jede Datei ist ein eigenes Dokument, das gemeinsame Briefpapier gilt nur für den Druck.
+export const MIXED_PAPER_PDF_NOTE = 'Als PDF gespeichert behält jedes Schreiben das Briefpapier seines Objekts.'
 
 export const MIXED_PAPER_NOTE = 'Die Objekte dieser Schreiben haben verschiedenes Briefpapier oder nur teils eines. In einem Druck geht nur ein Briefpapier, deshalb werden alle Schreiben ohne Briefpapier gedruckt, mit Absender von Mietfuchs; das Logo bleibt je Objekt. Mit Briefpapier drucken Sie ein Schreiben im Fenster „Mieterhöhung“ des Mietverhältnisses.'
 

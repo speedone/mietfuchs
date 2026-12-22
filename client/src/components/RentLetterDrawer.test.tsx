@@ -202,7 +202,7 @@ const LETTER = () => rentReminderLetter({
 
 test('Summen, Gruß und Unterschrift stehen in einem Block, der im Druck nicht getrennt wird', () => {
   const { container } = render(<RentLetterSheet view={{ kind: 'reminder', letter: LETTER() }} />)
-  const close = container.querySelector('.rent-letter-close') ?? expect.fail('kein Schlussblock')
+  const close = container.querySelector('.letter-close') ?? expect.fail('kein Schlussblock')
   expect(close.querySelector('.letter-greeting')).not.toBeNull()
   expect(close.querySelector('.letter-signature')).not.toBeNull()
 })

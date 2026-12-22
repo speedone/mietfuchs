@@ -230,10 +230,17 @@
   .list-print .overview-head dt::after { content: ':'; }
   .list-print .overview-head dd { margin: 0; }
   .list-print table { width: 100%; border-collapse: collapse; font-size: inherit; }
-  .list-print th, .list-print td { border: 1px solid var(--text); padding: 1mm 1.5mm; text-align: left; vertical-align: top; }
+  .list-print th, .list-print td { border: 1px solid var(--text); padding: 1mm 1.5mm; font-size: inherit; text-align: left; vertical-align: top; }
   .list-print th.num, .list-print td.num { text-align: right; }
   .list-print td.num { white-space: nowrap; }
   .list-print th { background: none; color: var(--text); }
   .list-print tr { break-inside: avoid; page-break-inside: avoid; }
   .list-print thead { display: table-header-group; }
+  /* Teile, Gruppen und Summe (#1140); ab neun Spalten (`isDense`) kleiner */
+  body.print-list .list-print.dense { font-size: 8pt; }
+  .list-print.dense :is(th, td) { padding: 0.8mm 1mm; }
+  .list-print h3 { font-size: 11pt; margin: var(--space-3) 0 var(--space-1); color: var(--text); break-after: avoid; }
+  .list-print tbody tr.group-head > th { padding: 1mm 1.5mm; font-size: inherit; background: var(--hover); border: 1px solid var(--text); }
+  .list-print tr.group-head { break-after: avoid; page-break-after: avoid; }
+  .list-print .list-total { margin: var(--space-2) 0 0; font-weight: var(--weight-strong); }
 }

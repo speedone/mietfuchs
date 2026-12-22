@@ -443,3 +443,14 @@ test('gesperrtes Löschen nennt den Grund sichtbar am Knopf', async () => {
   const why = drawer.querySelector(`#${remove.getAttribute('aria-describedby') ?? 'x'}`)
   expect(why?.textContent).toBe('Aus dem Kontoauszug; löschen Sie den Umsatz dort.')
 })
+
+// Durchsicht #1017, M1: Beim zweiten Esc ohne Bedienung dazwischen schließt der Browser das Fenster selbst, ohne zu fragen.
+test('Solange gearbeitet wird (`busy`), öffnet ein vom Browser geschlossenes Fenster wieder und meldet kein Schließen', () => {
+  const closed = vi.fn()
+  render(<UIProvider><Drawer open busy title="Zahlung" value={null} onClose={closed}><label>Betrag <input /></label></Drawer></UIProvider>)
+  const box = screen.getByRole('dialog', { name: 'Zahlung' }) as HTMLDialogElement
+  box.close()
+  fireEvent(box, new Event('close'))
+  expect(closed).not.toHaveBeenCalled()
+  expect(box.open).toBe(true)
+})

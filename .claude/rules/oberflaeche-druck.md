@@ -17,6 +17,7 @@ paths:
   - "client/src/components/*Report.tsx"
   - "client/src/components/LegacyStatement.tsx"
   - "client/src/components/PrintDrawer.tsx"
+  - "client/src/components/PrintButtons.tsx"
   - "client/src/components/PaymentQr.tsx"
   - "client/src/components/ReadingSheet.tsx"
   - "client/src/components/LetterD*.tsx"
@@ -54,4 +55,5 @@ Hintergrund: `docs/entwicklung/oberflaeche-hinweise.md`, Schreiben zu Miete und 
 - **Fehlt eine Datei oder ist sie noch nicht geladen**, darf nicht still ohne sie gedruckt werden: „Drucken“ wartet auf `ready`, eine fehlende nennt die Seite.
 - **Maße des Logos stehen zweimal**: `logoBox` (letterDesignView.ts) und letter.css, gemeinsam ändern.
 - **Mehrere Schreiben in einem Druck**: Briefpapier nur, wenn alle Objekte dasselbe haben (`groupPrintDesigns`), und keine Seitenzahl, der Zähler liefe über alle.
+- **Vor dem Speichern als PDF gilt dieselbe Sperre und Rückfrage wie vor dem Druck** (`PrintButtons`); geschrieben wird über `startPrint` mit `pdf`, das nicht auf `afterprint` hört. Das Fenster bleibt so lange `busy`: Verschwindet das Blatt, stünden sonst andere Mieter in der Datei.
 - **PDF mit Playwright**: `page.pdf()` schaltet `afterprint` aus, deshalb erst fotografieren, dann PDF.
