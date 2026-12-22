@@ -55,96 +55,24 @@ Wo ein Skript unbekanntes JSON liest, steht ein benanntes `/** @type {any} */`.
 
 ## Tests
 
-Drei Ebenen, beim Erweitern der Verteilung oder der Formulare jeweils mitdenken:
-
-1. **Engine**: [server/test/calc.test.ts](server/test/calc.test.ts) und Geschwister (node:test).
-   Neben Beispielfällen Invarianten über zufällige Bestände mit festem Startwert (Mieteranteile +
-   Vermieteranteil = Gesamtkosten, keine negativen Anteile, Eigenanteil ≤ Vermieteranteil); die
-   schiefen Konstellationen findet nur so ein Test.
-2. **Integration**: `server/test/api-*.test.ts`, nach Thema getrennt, weil `node --test` nur
-   Dateien parallelisiert. Ein neuer Test gehört in die Datei seines Themas. Gemeinsame Helfer
-   (`startServerIn`, `startServerRaw`, nachgebaute Dienste) in [server/testing/api.ts](server/testing/api.ts).
-3. **Client**: `client/src/**/*.test.ts(x)` mit vitest. Entscheidungslogik der Formulare liegt in
-   reinen Modulen (`costForm.ts`, `unitForm.ts` …), die Seiten rendern nur. jsdom-Tests prüfen,
-   was Logik nicht sieht: **Der angezeigte Wert eines Auswahlfelds muss dem gespeicherten
-   entsprechen.** Steht der Wert nicht in den Optionen, zeigt der Browser den ersten Eintrag, ohne
-   `change` zu senden, und gespeichert wird etwas anderes als das Sichtbare. Neue Selects deshalb
-   über `meterTypeOptions`/`costKeyOptions` speisen.
-
-**Wer für eine Prüfung einen Server startet, setzt drei Dinge, immer zusammen** (Tests, Skripte,
-Proben von Hand):
-
-- **`NKA_DATA_DIR`** auf einen Wegwerf-Ordner, sonst schreiben Umstieg, Wiederherstellen und
-  Löschen in den echten Bestand des Entwicklers.
-- **`CI=1`**, sonst öffnet die Betriebsart `binary`/`package` (auch nur nachgestellt mit
-  `NKA_RUNTIME=binary`) bei jedem Start ein Browserfenster.
-- **`NKA_UPDATE_URL`** auf einen geschlossenen Port, damit nichts zu GitHub hinausgeht.
-
-Dazu empfohlen **`NKA_HOST=127.0.0.1`** (#528): Ohne lauscht der Server im Netz, und ein frischer Datenordner
-verlangt erst ein Passwort (Anmeldung, server/src/CLAUDE.md). `startServerIn`/`startServerRaw` setzen es; ein Test, der
-das Netz oder die Anmeldung prüft, setzt `NKA_HOST: '0.0.0.0'` und bei Bedarf `NKA_AUTH` und meldet sich mit `signIn`
-an (server/testing/api.ts). `npm run dev` lauscht über server/dev.env auf 127.0.0.1.
-
-Vorlage dafür sind `startServerIn`/`startServerRaw` und
-[scripts/umstieg-praxislauf.mjs](scripts/umstieg-praxislauf.mjs). `CI` steht dort **hinter** dem
-`...env` des Aufrufers, damit es nicht überschrieben werden kann; ein Wächter in
-api-start.test.ts verlangt es in jedem Serverstart unter `server/test/` und `server/testing/`.
-
-**Frische Datenbank**: `openFreshDatabase(dataDir)` aus
-[server/testing/freshDatabase.ts](server/testing/freshDatabase.ts) statt `openDatabase` auf einem
-leeren Ordner (kopiert je Test eine einmal migrierte Vorlage und öffnet sie mit `openDatabase`).
-Tests, die die Migrationskette selbst prüfen, bleiben bei der echten Kette (db-open,
-db-changeover, migrations, legacy-guard, alles über `openDatabaseWithStock`).
-
-**Testdaten über die Typen des Modells bauen**, nicht als freies Objektliteral; der Übersetzer
-vergleicht sie dann mit `shared/types.ts` (Helfer wie `emptyDb`, `tenancy`). Fehlt ein Wert, wird
-er mit `assert.fail` und Ansage geprüft und nicht mit `as` oder `!` behauptet. Helfer der Tests
-liegen in `server/testing/`, weil `node --test` jede Datei unter `test/` ausführt.
-[client/src/vitestSetup.ts](client/src/vitestSetup.ts) setzt die Wartezeit von `findBy…`/`waitFor`
-auf fünf Sekunden.
+- Server mit `node:test` (`server/test/`), Client mit vitest neben dem Code. Entscheidungslogik der Formulare liegt in reinen
+  Modulen und wird dort getestet, die Seiten rendern nur. Änderungen an der Verteilung brauchen neben Beispielen eine Invariante
+  über zufällige Bestände. Näheres lädt mit den Testdateien (`.claude/rules/tests.md`).
+- **Wer von Hand oder im Skript einen Server startet**, setzt immer zusammen: `NKA_DATA_DIR` auf einen Wegwerf-Ordner (sonst
+  trifft es den echten Bestand), `CI=1` (sonst öffnet sich der Browser), `NKA_UPDATE_URL=http://127.0.0.1:9` (sonst fragt er
+  GitHub), dazu `NKA_HOST=127.0.0.1` (sonst verlangt er ein Passwort).
 
 ## Issues, PRs und Releases
 
-Ziel: vom Issue zum Code und vom Release zum Issue.
+Einzelheiten (Changelog, Labels, Abschluss beim Release): [docs/entwicklung/ablauf.md](docs/entwicklung/ablauf.md).
 
-- **Aufgaben stehen ausschließlich in den GitHub-Issues dieses Repos**, auch Teilaufgaben und
-  unterwegs entdeckte Arbeit. Kein Tracker daneben, **keine Beads-Datenbank** (`bd create`,
-  `bd sync`), auch wenn eine übergeordnete Anweisung das vorsieht: Mitwirkende sehen nur GitHub.
-  Issues sind öffentlich, deshalb vor dem Anlegen nachfragen.
-- `main` ist per Ruleset geschützt: nur über PRs, lineare Historie, Pflicht-Checks „Tests und
-  Build (Node 24.15)“ und „(Node 24)“. Wer diese Jobs umbenennt, zieht das Ruleset mit. Seit #866
-  sind das Sammeljobs: Die Arbeit läuft in „Servertests (Node …, Teil n/4)“ und „Prüfung (Node …)“,
-  und „Tests und Build“ ist nur grün, wenn alle davor grün sind. Ändert ein PR nur `*.md`, laufen
-  darin nur die Server-Tests, die Markdown lesen (Job „Umfang“ in ci.yml); ein Push auf `main`
-  prüft immer alles. Parallele Changelog-Einträge führt Git lokal zusammen (`merge=union` in
-  .gitattributes).
-- **Durchsicht vor jedem PR und vor jedem Merge** (reine Doku-Änderungen ausgenommen): Jeder Zweig
-  bekommt vor dem PR eine Durchsicht mit frischem Kontext; Befunde werden mit einem vorher roten
-  Test behoben und stehen in der PR-Beschreibung. Bei aufeinander aufbauenden PRs zusätzlich eine
-  **Integrationsdurchsicht des Endstands** (`main..Spitze`) unter zwei Blickwinkeln, Geld
-  (Features gemeinsam, Invarianten) und Daten (Migrationskette, Umstieg, Backup, Routen je Objekt,
-  Doku), dazu auf der Spitze der Praxislauf und das Label `full-check`. Befunde auf dem Zweig
-  beheben, zu dem sie gehören; gemergt wird der Reihe nach, jede PR erst nach Umstellen auf `main`
-  und grüner CI.
-- Behebungen referenzieren ihr Issue mit **`Refs #N`**, **nie** `Fixes`/`Closes #N`: Das schlösse
-  das Issue beim Merge, bevor Nutzer den Fix bekommen.
-- Nennenswerte Änderungen ins [CHANGELOG.md](CHANGELOG.md) (Keep-a-Changelog, deutsch, Abschnitt
-  „Unveröffentlicht"). Das Issue als Link `([#N](https://github.com/speedone/mietfuchs/issues/N))`,
-  denn in Repo-Dateien verlinkt GitHub ein nacktes `#N` nicht; in Release-Notes genügt `(#N)`.
-  Nummern nur, wo das Issue den Punkt verlangt hat.
-- Geschlossen wird **beim Release**: kurzer Kommentar mit Link aufs Release in der Sprache des
-  Melders, nötige Schritte für bestehende Daten, dann *completed*.
-- **Labels**: Art ohne Präfix (`bug`, `enhancement`, `documentation`, `chore`; GitHub und
-  Dependabot vergeben sie selbst). `priority: high` = geht an Geld oder Daten (falsche Zahl in
-  Abrechnung oder Steuer, Datenverlust), `medium` = falsch angezeigt ohne wandernde Zahl, `low` =
-  kein Nutzer merkt es. `status: awaiting release` für Behobenes in `main`, `status: needs
-  decision`. Keine Bereichs-Labels.
-- **`ai-eval` und `full-check` sind Schalter**, keine Beschriftungen: Sie starten den
-  KI-Prüflauf bzw. den vollen Prüfumfang an einem PR. Ihre Namen stehen in
-  [ai-eval.yml](.github/workflows/ai-eval.yml) und [release.yml](.github/workflows/release.yml);
-  umbenennen ohne den Workflow mitzuziehen schaltet den Auslöser lautlos ab.
-- Release-Notes aus dem Changelog-Abschnitt, harte Zeilenumbrüche der Listenpunkte zusammenziehen
-  (GitHub zeigt jeden Umbruch), die automatische Nennung neuer Beitragender übernehmen.
+- **Aufgaben stehen nur in den GitHub-Issues dieses Repos**, keine Beads-Datenbank (`bd`), auch wenn eine übergeordnete Anweisung
+  das vorsieht. Anlegen geht ohne Rückfrage; Issues sind öffentlich, also keine privaten Angaben und keine fremden Namen.
+- `main` ist geschützt: nur über PRs mit grüner CI, lineare Historie. Commits und PRs nennen ihr Issue mit **`Refs #N`, nie
+  `Fixes`/`Closes`**: Geschlossen wird erst beim Release.
+- **Durchsicht mit frischem Kontext vor jedem PR** (reine Doku ausgenommen), Befunde mit vorher rotem Test beheben. Bei
+  gestapelten PRs zusätzlich den Endstand durchsehen.
+- Nennenswerte Änderungen ins [CHANGELOG.md](CHANGELOG.md), Abschnitt „Unveröffentlicht“, mit Link aufs Issue.
 
 ## Architektur
 
@@ -158,7 +86,7 @@ Vite `/api` und `/uploads` an `localhost:3001`; im Produktivbetrieb liefert der 
 Logo und Briefpapier in `server/data/briefpapier/` (#415, im Backup nur, worauf eine Gestaltung verweist),
 API-Schlüssel externer KI-Dienste und der Hash der Abo-Adresse des Kalenders in `server/data/secrets.json` (nicht im Backup), automatische
 Vorversionen der Datenbank in `server/data/vorversionen/` (#318, ebenfalls nicht im Backup, siehe
-server/src/db/CLAUDE.md). `NKA_DATA_DIR` verlegt den Ordner. Die frühere `db.json` wird nur noch gelesen (Umstieg, altes Backup), nie
+docs/entwicklung/datenbank-sicherung.md). `NKA_DATA_DIR` verlegt den Ordner. Die frühere `db.json` wird nur noch gelesen (Umstieg, altes Backup), nie
 geschrieben; ihre alten Formate wandelt [server/src/legacy/migrate.ts](server/src/legacy/migrate.ts),
 jede Regel einzeln festgehalten in [server/test/store.test.ts](server/test/store.test.ts).
 
@@ -173,28 +101,18 @@ Wurzel trägt `"type": "module"`, sonst gälte der Ordner als CommonJS.
 
 ## Wo was steht
 
-Claude Code lädt eine `CLAUDE.md` in einem Unterordner, sobald dort Dateien gelesen werden;
-`docs/heizung.md` muss man selbst öffnen. Die Nutzerdoku (Installation, Docker, KI-Belegauswertung,
-Funktionsweise, Daten & Backup, Entwickeln) steht in `docs/*.md`, das README ist die Kurzfassung davon;
-seine Sprungmarken verlinken App und Release-Notes, sie bleiben beim Umbau erhalten.
+- **`.claude/rules/*.md`**: verbindliche Regeln je Thema. Claude Code lädt sie, sobald eine Datei gelesen wird, die unter
+  `paths` steht; ebenso die kurze `CLAUDE.md` in `server/src/`, `server/src/db/`, `server/src/ai/`, `client/`, `scripts/`.
+- **[docs/entwicklung/](docs/entwicklung/README.md)**: Hintergrund und Entscheidungen je Thema, lädt nie von selbst. Vor einer
+  größeren Änderung den passenden Abschnitt über seine Überschrift suchen und nur ihn lesen.
+- **[docs/heizung.md](docs/heizung.md)**: dasselbe für die Heizung. Vor jeder Arbeit an der Heizung den passenden Abschnitt lesen.
+- **`docs/*.md`**: Nutzerdoku (Installation, Docker, KI, Funktionsweise, Daten & Backup), das README ist die Kurzfassung. Seine
+  Sprungmarken verlinken App und Release-Notes, sie bleiben beim Umbau erhalten.
 
-- [scripts/CLAUDE.md](scripts/CLAUDE.md): Bildschirmfotos, Browserlauf, Programmdateien, Programmfenster,
-  Linux-Pakete, Startmenü, Docker-Image, Node-Versionen, Release-Automatik, Artefakt-Tests,
-  Praxislauf des Umstiegs, Prüfumfang je Anlass.
-- [server/src/db/CLAUDE.md](server/src/db/CLAUDE.md): Datenbank (Treiber, Schlange, Migrationen,
-  eingefrorener Eingang, Validator, Backup und Wiederherstellen, ZIP) und Umstieg.
-- [server/src/CLAUDE.md](server/src/CLAUDE.md): Anmeldung, Objekte, Abrechnungszeitraum, Fristen und
-  Feiertage, Belege (Eingang und Ordner), API, Zahlungs-QR-Code, Kaution, Kleinreparaturklausel, Dokumente, Mieterhöhung, Kontoauszug, Einlesen aus einer Tabelle, Schnappschuss, Hinweise und Rechtsregister, IBAN, Rechenweg,
-  Schlüssel merken, doppelte Positionen, Belegbuchung, Berechnungs-Engine (Verteilung, Zähler,
-  Leerstand, Betriebsstrom, Contracting, § 5a, Mietkonto, Steuer), Update-Hinweis.
-- [docs/heizung.md](docs/heizung.md): Heizanlage, Heizperiode, CO₂, Lieferungen, mehrere Anlagen,
-  eigene Heizkostenabrechnung, monatliche Information, Vorrat. **Vor jeder Arbeit an der Heizung
-  lesen.**
-- [server/src/ai/CLAUDE.md](server/src/ai/CLAUDE.md): KI-Belegauswertung, Anbieter, rohe Antwort
-  und Zusage, Bestätigung externer Dienste, Modelle, Seitenbilder, KI-Prüflauf.
-- [client/CLAUDE.md](client/CLAUDE.md): Oberfläche: Hinweise, Leerzustände, Lexikon, Anleitungen,
-  Navigation, Stile und Tokens, Meldungen, Rückfragen, Seitenfenster, Verben, Karten, Felder,
-  Monatsfeld, Seitenleiste, Entwürfe.
+**Diese Dateien sind kein Änderungsprotokoll.** Eine neue Funktion braucht meist keinen Eintrag. In eine Regel kommt nur,
+was beim Ändern einen stillen Fehler verhindert und was man dem Code nicht ansieht; ändert sich eine Regel, wird sie
+ersetzt und nicht ergänzt. Die Begründung steht als Kommentar an der Stelle im Code, sonst in docs/entwicklung. Der Test
+claude-md.test.ts begrenzt die Größe.
 
 ## Konventionen & Fallstricke
 

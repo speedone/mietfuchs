@@ -63,7 +63,7 @@ npm run desktop                # Fenster mit dem Server aus dem Quellcode, Daten
 Der Code dort bleibt JavaScript und wird von `npm run typecheck` mitgeprüft; ohne
 `npm --prefix desktop install` überspringt der Lauf das Fenster mit einem Hinweis, in der CI ist das
 ein Fehler. Die Tests in `desktop/test` laufen mit `npm test` und brauchen keine Installation.
-Bau, Installer und Updates beschreibt [scripts/CLAUDE.md](scripts/CLAUDE.md) unter „Programmfenster“.
+Bau, Installer und Updates beschreibt [docs/entwicklung/programmfenster.md](docs/entwicklung/programmfenster.md).
 
 ## Änderungen an der Berechnung
 
@@ -98,7 +98,7 @@ Dasselbe gilt für das, was nach außen sichtbar ist: Die Form der Exporte
 ([Installation](docs/installation.md#umgebungsvariablen)) sind per Test gebunden; wer sie ändert, kündigt
 es im Changelog an. Was eine dieser Regeln brechen müsste, wartet auf 2.0. Die Technik (erzeugen mit
 `db:generate`, Datenschritte, Sicherung, Wächter) steht in
-[server/src/db/CLAUDE.md](server/src/db/CLAUDE.md).
+[docs/entwicklung/datenbank-schema.md](docs/entwicklung/datenbank-schema.md).
 
 ## Fehler melden
 

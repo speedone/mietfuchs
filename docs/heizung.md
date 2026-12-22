@@ -3,7 +3,7 @@
 Wer an der Heizung arbeitet (Heizanlage, Heizperiode, CO₂, Lieferungen, Vorrat, eigene
 Heizkostenabrechnung, § 6a, § 9a, Betriebsstrom), liest diese Datei zuerst. Gesamtentwurf:
 `docs/superpowers/specs/2026-10-05-heizung-gesamt-design.md` (Verweise wie „15.1 Nr. 2“ oder
-„G-A2“ meinen Abschnitte dort). Rechtswerte stehen im Rechtsregister (server/src/CLAUDE.md).
+„G-A2“ meinen Abschnitte dort). Rechtswerte stehen im Rechtsregister (docs/entwicklung/api.md).
 
 **Freie Schlüssel, ganz nach Zählern** (Systemprüfung): Laufen alle Heizpositionen einer Wohnung nach Zählern, ohne
 Grundkosten nach Fläche, meldet `heating.all-by-consumption` (hint, ohne Betrag) den Höchstsatz des § 7 Abs. 1 Satz 1
@@ -114,7 +114,7 @@ ihres Objekts (`period_start_month` NULL) oder in eigenen Heizperioden (`period_
   `prepaymentInvoiced` mit `scope: 'heating'`; ohne eigene Stufe dafür gilt die Antwort für alle Vorauszahlungen
   (`prepaymentInvoicedAt` in shared/vat.ts, Durchsicht Recht S1-7, R4). Die Rechnung B der Betriebskosten zählt dafür nicht als vorhanden und
   umgekehrt (`archivedInvoices` je `plantId`). Wiederöffnen und mit anderen Zahlen neu abschließen ergibt eine
-  Berichtigung `K` mit Bezug auf die H (server/src/CLAUDE.md, „Berichtigung“). GET der Heizkostenabrechnung trägt
+  Berichtigung `K` mit Bezug auf die H (docs/entwicklung/objekte.md, „Berichtigung“). GET der Heizkostenabrechnung trägt
   `invoicePending` wie die Abrechnung, „Rechnung ausstellen“ ist `POST /api/heating-settlement/:plant/:period/invoices`.
   Nicht für Weg b (Teilabrechnung ohne Vorauszahlungen, P stellt die Rechnung aus).
 - **H = P: nur die Vorauszahlung aufteilen** (#704): Rechnet die Anlage im Zeitraum des Objekts ab, gibt es keine
@@ -814,7 +814,7 @@ Speichern). Karte [EstimateCard.tsx](../client/src/components/EstimateCard.tsx),
   `-below-measured`, `-base-unit`.
 - **Über `hkv.estimate-threshold`** geschätzter Fläche je Topf (streng größer; die Fläche einer
   Wohnung zählt ganz; **Auslegung**) geht der Topf nur nach Fläche, ohne Kürzung (VIII ZR 373/04).
-- **Geschätzte Ablesungen** (#98, `readings.estimated`, server/src/CLAUDE.md „Zähler“) an den Geräten eines Topfs zählen
+- **Geschätzte Ablesungen** (#98, `readings.estimated`, docs/entwicklung/verteilung.md „Zähler“) an den Geräten eines Topfs zählen
   für die Grenze mit: die Fläche der Wohnungen mit geschätzter Ablesung (ohne Schätzung nach § 9a, jede Wohnung einmal)
   zusammen mit der geschätzten Fläche. Darüber warnt `heating.reading-estimate-over-25` (warning, Regel
   `heating-estimate`) mit Fläche und Quote und verweist auf „Schätzung (§ 9a)“; **umgestellt wird nicht**, gerechnet wird
@@ -1161,7 +1161,7 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
 
 ## Umsatzsteuer (#316, S1-6d)
 
-Für einen Mieter mit Umsatzsteuer (Gewerbe mit Option, server/src/CLAUDE.md „Abrechnung mit Umsatzsteuer“) rechnet auch
+Für einen Mieter mit Umsatzsteuer (Gewerbe mit Option, docs/entwicklung/objekte.md „Abrechnung mit Umsatzsteuer“) rechnet auch
 die Heizung netto. Ohne einen solchen Mieter ändert sich keine Zahl (vat-neutral, Heiz-Golden-Tests unverändert).
 
 - **Getrennte Heizkostenabrechnung (Weg d)**: `statementCharge` rechnet mit `scope 'heating'` ein eigenes `charge`. Die

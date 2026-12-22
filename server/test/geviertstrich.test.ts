@@ -11,7 +11,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const DIRS = ['client/src', 'client/index.html', 'server/src', 'server/test', 'server/testing', 'shared', 'scripts', 'desktop/src', 'desktop/test', 'docs', 'packaging', '.github']
+const DIRS = ['.claude/rules', 'client/src', 'client/index.html', 'server/src', 'server/test', 'server/testing', 'shared', 'scripts', 'desktop/src', 'desktop/test', 'docs', 'packaging', '.github']
 const ROOT_FILES = ['README.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'MIGRATION.md', 'CLAUDE.md', 'SECURITY.md']
 const TEXT = /\.(ts|tsx|js|mjs|cjs|css|html|md|json|yml|yaml|txt)$/
 // Erzeugt oder eingefroren: die Migrationen und der eingefrorene Eingang des Umstiegs hängen an Prüfsummen

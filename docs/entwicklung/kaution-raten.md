@@ -1,0 +1,134 @@
+# Kaution und Ratenvereinbarung
+
+Hintergrund und Entscheidungen zu `server/src/`. Verbindliche Regeln stehen in `server/src/CLAUDE.md` und `.claude/rules/`.
+
+## Kaution (#228)
+
+Entwurf: [docs/superpowers/specs/2026-11-12-kaution-design.md](../superpowers/specs/2026-11-12-kaution-design.md).
+Gebaut in zwei Teilen: Buchungen und Stand; Verrechnung als gebundene Zahlung, Umbuchen, Aufstellung zum Auszug,
+Cockpit und Hinweis der Steuer.
+
+- **Kautionsbuchungen** stehen in `deposit_entries`, nie in `payments`: Die Kaution ist keine Einnahme, und Mietkonto
+  und Steuer lesen die Tabelle nicht (api-kaution.test.ts hält `rentLedger` und `taxReport` vor und nach vier Buchungen
+  ohne Verrechnung mit Miete gleich). Vier Arten, jede bewegt Geld, der Betrag ist immer größer 0: `received`, `interest` erhöhen, `applied`,
+  `refunded` mindern. `purpose` genau bei `applied`.
+- **Der Stand wird nie gespeichert**: `depositState` in [shared/deposit.ts](../../shared/deposit.ts), für Server und
+  Oberfläche. Ohne Buchung gilt der gespeicherte `depositStatus` (`derived: false`); er wird nie überschrieben und gilt
+  wieder, wenn alle Buchungen gelöscht sind. Die Oberfläche schreibt „abgerechnet“ statt „zurückgezahlt“, wenn etwas
+  verrechnet wurde; einen gespeicherten Wert dafür gibt es nicht.
+- **Nie negativ**: [db/deposits.ts](../../server/src/db/deposits.ts) rechnet `depositProblem` über die Buchungen des Mietverhältnisses
+  nach der gedachten Änderung, auch beim Ändern und Löschen (400 mit Tag und Betrag). Geordnet nach Datum, am selben
+  Tag nach Einfügung.
+- **Gebundene Zahlung**: `applied` mit `rent` oder `settlement` legt in derselben Transaktion eine Zahlung an (Notiz
+  „Aus der Kaution verrechnet“) und merkt sie in `payment_id`. Mietkonto und Steuer zählen sie über den Weg der
+  Zahlungen, keine eigene Regel: Ein Rückstand aus dem Vorjahr landet so bei „Mieten für frühere Jahre“, die
+  Nachzahlung bei den Zahlungen aus der Abrechnung. Betrag, Datum, Art und Mietverhältnis der Zahlung ändert nur die
+  Buchung (`guardPayment` → `BoundPaymentError`, 409); `replaceBoundPaymentIn` zieht sie nach; `updateDepositEntry`
+  leert dabei jede Bestimmung, die zur neuen Art nicht passt (Monat, Abrechnung, Forderung). Wechselt der Zweck
+  weg von Miete/Abrechnung, wird der Verweis erst geleert und dann die Zahlung gelöscht (sonst nähme der Fremdschlüssel
+  die Buchung mit). `GET /api/payments` kennzeichnet sie mit `fromDeposit` (`PaymentListItem`, keine Spalte); das
+  Mietkonto sperrt dann Art und zeigt den Vermerk.
+- **Umbuchen** (`POST /api/deposit-entries/from-payment/:paymentId`): aus einer Mietzahlung über 0, die nicht gebunden
+  ist, wird ein Eingang; `possibleDeposits` der Steuer trägt dafür `paymentId`. Gebundene Zahlungen nimmt
+  `withoutBoundDeposits` in der Route `/api/taxreport/:year` heraus (calc.ts kennt die Buchungen nicht).
+- **Der Einbehalt beim Auszug ist keine Buchung**: `tenancies.deposit_hold_cents`/`deposit_hold_note` (Betrag nur mit
+  Grund, `DepositHoldError`). Die Aufstellung zum Auszug (client/src/depositSettlement.ts) zieht ihn vom Stand ab,
+  höchstens bis 0. `GET /api/deposit-entries/statements` liefert je Mietverhältnis die letzte abgeschlossene Abrechnung
+  (aus dem eingefrorenen Stand) mit dem offenen Rest aus den offenen Posten (`openCents`, #791, mit `withLaterPrepayments`
+  wie Mietkonto und Cockpit, also auch mit gewechseltem Vorzeichen) und die Zeiträume seiner Wohnzeit ohne Abschluss, deren Frist noch läuft; getrennt
+  abgerechnete Heizperioden einer Anlage, die die Wohnung versorgt (Weg d), als `lastHeating` und „Heizkosten …“.
+  Dazu `openRentCents` aus dem Mietkonto des laufenden Jahres (Endsaldo zum 31.12. als Schuld, auch noch nicht Fälliges,
+  ohne offene Vorauszahlungen, die eine erteilte Abrechnung schon im Saldo führt, `inStatement`): Das
+  Seitenfenster fragt nach, bevor eine Verrechnung mit Miete darüber hinausgeht.
+- **Gedruckt ist die Aufstellung ein Brief** (client/src/depositLetter.ts, components/DepositLetter.tsx): `LetterHead`
+  mit Absender (`effectiveLandlord`), Anschrift (`recipientLines`), Ort und Datum, Betreff mit Wohnung und Objekt, die
+  Aufstellung, ein Satz zum Ergebnis, Gruß, Unterschrift; Logo und Briefpapier wie beim Schreiben der Mieterhöhung.
+  **Fester Text, nichts eingefroren, keine Bausteine in der Datenbank**; er nennt keine Norm, keine Frist und kein
+  „ich/wir“. Bleibt etwas auszuzahlen, fragt er nach dem Konto oder nennt die letzten vier Stellen von `Tenancy.iban` (nie die ganze); eine Nachforderung kennt die
+  Aufstellung nicht (nie unter 0), deshalb steht das Konto des Vermieters nicht darauf. Ohne Namen des Vermieters warnt
+  das Fenster (`depositSenderMissing`), gedruckt wird trotzdem.
+- **Im Anschreiben der Abrechnung** (#897 Punkt 2, #903, shared/letter.ts): `{BankverbindungMieter}` im Guthaben nach dem
+  Auszug nennt mit gültiger `Tenancy.iban` (`checkIban`, ebenso der Brief zur Kaution) deren letzte vier Stellen im
+  Wortlaut des Briefs zur Kaution, sonst wortgleich die Bitte von vorher. Der Platzhalter setzt einen Satz nach „;“ fort
+  und beginnt klein (so seine Beschriftung). `{Kaution}` (Guthaben nach dem Auszug, Nachzahlung, Ausgeglichen) ist „Über Ihre Kaution wird
+  gesondert abgerechnet.“, nur wenn `endedBy` gilt und `depositOpenOf` (Stand laut Buchungen bis zum Tag des Briefs über
+  0, ohne Buchungen der gespeicherte Stand `erhalten`/`teilweise`, nicht `pledged`/`guarantee`, nicht bei
+  `depositMayPassToAcquirer` am Objekt, denn dann kann die Kaution auf den Erwerber übergegangen sein, § 566a BGB; ohne
+  übergebene Buchungen nie). Kein Satz zu
+  Verrechnung oder Einbehalt: Ob die Kaution die Nachforderung sichert, hängt an der Sicherungsabrede und gilt nicht für
+  preisgebundenen Wohnraum (BGH VIII ZR 71/05, gelesen am 13.12.2026). Beide Werte stehen in `values` nur, wo sie vom
+  Druck ohne Angabe abweichen (`storedValues`; die Golden-Stände vergleichen `values`), Vorschauen füllen über
+  `withLaterFields`. `openLetters` liest alle Buchungen je Aufruf frisch; auf das Objekt eingegrenzt wäre es nicht
+  billiger (`listDepositEntries` liest ebenfalls alle und filtert).
+- **Freigabe bei Sparbuch und Bürgschaft** (#899): `depositReleaseForm` (shared/deposit.ts) gilt nur bei `pledged` und
+  `guarantee` und ab dem Mietende; dann druckt das Fenster „Kaution führen“ auch ohne Buchung ein Schreiben an den Mieter
+  (client/src/depositRelease.ts, fester Text wie der Brief zur Kaution, nichts eingefroren, keine neue Spalte). Mit
+  `depositHoldCents` gibt es das Sparbuch nur über den Einbehalt hinaus frei bzw. begrenzt die Bürgschaft auf ihn, Titel
+  aus `depositReleaseTitle`. `POST /api/tenancies/:id/deposit-release` (409 bei anderer Form oder vor dem Ende) legt den
+  Eintrag „von Mietfuchs“ an (`fileGenerated`, Art `schreiben`, Ziel `kaution`), Verlauf „Schreiben zur Freigabe der
+  Kaution vermerkt“. Gelesen am 13.12.2026: §§ 1255 Abs. 1, 1273 Abs. 2, 1274 Abs. 1, 1280, 371 BGB im Wortlaut; BGH VII
+  ZR 502/99 Rn. 16 und 22 (Rückgabe an die Bürgin, Bürgschaft am Bau); LG Berlin 20 O 613/97 (Mietbürgschaft, §§ 371,
+  572 a. F.); BGH VIII ZR 71/05 Leitsatz und Gründe in der Wiedergabe des Berliner Mietervereins (Kaution in Geld).
+  Das Cockpit erinnert bei diesen Formen nicht.
+- **Cockpit und Steuer**: „Kaution abrechnen“ in „Demnächst fällig“ (#190) je Mietverhältnis mit erreichtem Ende,
+  Buchungen und Stand über 0 (`depositsAfterMoveOut` in shared/deposit.ts), ohne Frist; der Sprung öffnet das
+  Seitenfenster (`{ kind: 'deposit' }` in client/src/focus.ts). Die Steuer nennt,
+  was mit Schaden oder Sonstigem verrechnet wurde, nur mit Betrag.
+- **Routen** `GET/POST /api/deposit-entries`, `PUT/DELETE /api/deposit-entries/:id`; das Objekt ergibt sich aus dem
+  Mietverhältnis, eine Buchung wechselt es nicht. `insertDepositEntries` schreibt mehrere in einer Transaktion mit
+  einem Satz im Verlauf (für den Kontoauszug, #188).
+- **Höchstgrenze**: `depositLimit` mit `bgb.deposit-max-months` aus dem Register; `null` bei teilweise inklusiver Miete
+  und ohne Kaltmiete am Beginn. Ein Stellplatz als eigener Posten (#829) zählt mit seiner Miete am Beginn zur
+  Monatsmiete, wie in `possibleDeposits` (Ableitung: ein Mietverhältnis, im Lexikon so bezeichnet). Nur ein Hinweis am Feld (`depositLimitHint` in client/src/tenancyModel.ts), gespeichert
+  wird trotzdem.
+- **Recht**: gelesen ist nur § 551 Abs. 1 bis 4 BGB (12.11.2026). BGH VIII ZR 71/05 und die Anleitung zur Anlage V
+  zur verrechneten Kaution ließen sich am 12.11.2026 nicht abrufen (BGH 403, ELSTER nur die Hülle). Deshalb kein
+  Lexikon „Einbehalt“, kein Vorschlag und keine Frist für den Einbehalt, und die mit der Kaution verrechnete
+  Nachzahlung steht in der Zeile der Abrechnung.
+
+## Ratenvereinbarung (#988)
+
+Entwurf mit Rechtslage und Quellen: docs/superpowers/specs/2026-12-18-ratenzahlung-design.md. Schritt 1: Nachzahlung
+aus einer Abrechnung (`subject 'settlement'`, `designation` wie `payments.designated_settlement`) oder Mietrückstand
+bestimmter Monate (`'arrears'`, `months` mit dem beim Anlegen offenen Betrag). Kaution in Raten, sonstige Beträge und
+„Demnächst fällig“ sind Schritt 2.
+
+- **Prüfen und Schreiben** in [db/installments.ts](../../server/src/db/installments.ts) (`mergeInstallmentPlan`, `InstallmentError`
+  400/404/409): Summe der Raten = Betrag, Raten aufsteigend, nicht vor dem Tag der Vereinbarung; eine Nachzahlung und
+  ein Monat gehören höchstens einer Vereinbarung (409); beim Anlegen höchstens, was `/options` als offen nennt
+  (Nachzahlung: offene Posten; Monat: `rentStatement` heute, dieselbe Zahl wie die Zahlungserinnerung). Ein `PUT` ändert
+  Tag, Raten (gleiche Summe), Verfallklausel und Notiz, nie Gegenstand, Betrag oder Monate.
+- **Stand** ([installments.ts](../../server/src/installments.ts), rein): `planStatus` verteilt das Gezahlte der Reihe nach auf die Raten;
+  überfällig ab dem Tag nach der Fälligkeit, ohne Bankgeschäftstage. Gezahlt heißt vereinbart minus noch offen (`paidOf`,
+  `openLimitOf`: bei der Nachzahlung das Offene des Postens, beim Rückstand je Monat höchstens der vereinbarte Betrag aus
+  `rentOpenByMonth`). Raten gelten der Gesamtsumme, keinem Monat: Eine Zahlung mit Bestimmung auf einen vereinbarten
+  Monat, auch die gebundene Buchung einer Aufrechnung im Anschreiben (#1013), zählt als Rate. Die Verfallklausel nennt nur
+  `lapsedOn`; Mietfuchs stellt den Rest nie von selbst fällig. Die Ansicht trägt beim Rückstand `openMonths` (je Monat
+  das Offene, wie `openLimitOf` es summiert). Den Vorschlag für „Zahlung erfassen“ (#1094, Durchsicht M1) rechnet
+  **nur auf Anfrage** `GET /api/installment-plans/:id/rates/:index/proposal?today=` (`rateProposalOf`; nicht in der Liste,
+  denn jede Probe rechnet das Mietkonto neu: zwei Vereinbarungen 250 ms statt 1,8 s; 404 ohne Rate, 409 nicht fällig
+  oder bezahlt). `today` ist der Tag des Browsers (dort entscheidet die Oberfläche „fällig“), angenommen nur bis einen Tag
+  neben `today()` des Servers, sonst 400; damit sagt der Server kurz nach Mitternacht nicht „nichts zu zahlen“, wo die
+  Oberfläche schon fällig zeigt. Gerechnet wird mit dem ganzen Objekt (der Beginn der Erfassung hängt an den Zahlungen
+  aller Mieter, `recordingStart` in rentAllocation.ts; eingegrenzt fielen ältere Monate heraus, Integrationsdurchsicht
+  M1), die Mietzahlungen von heute, **nachgerechnet statt nachgebaut** (`rentOpenByMonth` mit den zusätzlichen
+  Zahlungen, Kennungen `vorschlag-0000` …, damit ihre Folge in der Tilgung auch ab zehn hält): je Monat der Vereinbarung eine Zahlung bis zu
+  seinem Offenen, dann der Rest ohne Monat, jede nur, wenn das Gezahlte der Vereinbarung um genau die Summe steigt und
+  kein Monat außerhalb sich ändert; sonst ein leerer Vorschlag (von Hand zuordnen). `designatedComponent` bleibt der
+  Aufrechnung vorbehalten (calc.ts liest es als deren Kennzeichen), deshalb schlägt der Server nie „nur Kaltmiete“ vor.
+  Tests mit den gebuchten Vorschlägen in api-ratenzahlung.test.ts.
+- **Stundung in der Tilgung** (`deferredRent` am Mietverhältnis, gesetzt in `snapshotFor` über `withDeferred`, nur mit
+  Vereinbarung über einen Rückstand): Eine Zahlung ohne Bestimmung ab dem Tag der Vereinbarung tilgt von einem Monat der
+  Vereinbarung nur die bis zu ihrem Monat fälligen Raten (§ 366 Abs. 2 BGB: die fällige zuerst); die übrigen kommen nach
+  ihrem Ratenmonat vor dessen Miete, nach dem Auszug vor „ohne Forderung“. Zahlungen davor und Zahlungen mit Monat
+  tilgen wie bisher. Ohne Vereinbarung ist `deferredRent` nicht gesetzt und jede Zahlung tilgt wie vorher
+  (invariant-ratenzahlung.test.ts gegen dieselbe Tilgung ohne Vereinbarung).
+- **Rückstand** (`tenancyAccount`): Mit Stichtag zählt vom Monat nur, was über den noch nicht überfälligen Raten liegt;
+  der Rest steht als `RentMonth.deferredCents`, Status `notDue`, wenn alles Offene gestundet ist. Ohne Stichtag (Steuer)
+  wie bisher. Offene Posten tragen `installmentPlanId` und `installmentOverdueCents` (`withInstallments` in
+  `claimsViewOf`); die Zahlungserinnerung zum Posten fordert nur Überfälliges.
+- **Aufrechnung im Anschreiben** (#1013): `baseRentArrears` nimmt von einem Monat der Vereinbarung höchstens seinen
+  Rückstand (Teil überfälliger Raten); Gestundetes ist nicht fällig und nicht aufrechenbar (§ 387 BGB).
+- **Steuer**: keine eigene Regel, Zufluss am Tag der Zahlung.
+- Tests: installments.test.ts, rentAllocation-stundung.test.ts, calc-ratenzahlung.test.ts, api-ratenzahlung.test.ts,
+  invariant-ratenzahlung.test.ts.

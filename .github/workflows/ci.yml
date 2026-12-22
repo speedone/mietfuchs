@@ -173,7 +173,7 @@ jobs:
         if: needs.scope.outputs.docs == 'true'
         working-directory: server
         env:
-          DOC_TESTS: test/geviertstrich.test.ts test/anrede.test.ts test/calibration.test.ts test/store-submit.test.ts test/issue-templates.test.ts test/export-zusage.test.ts test/env-zusage.test.ts test/ui-labels.test.ts test/kalender-texte.test.ts test/export-dateien-doku.test.ts
+          DOC_TESTS: test/geviertstrich.test.ts test/anrede.test.ts test/calibration.test.ts test/store-submit.test.ts test/issue-templates.test.ts test/export-zusage.test.ts test/env-zusage.test.ts test/ui-labels.test.ts test/kalender-texte.test.ts test/export-dateien-doku.test.ts test/claude-md.test.ts
         run: node --test $DOC_TESTS
 
 # Die Prüfung „Lange KI-Antwort (Node)“ stand früher hier und läuft seit #52 in

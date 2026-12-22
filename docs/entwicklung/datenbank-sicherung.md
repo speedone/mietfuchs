@@ -1,0 +1,330 @@
+# Datenbank: Backup, Vorversionen, Verlauf, Rücksprung
+
+Hintergrund und Entscheidungen zu `server/src/db/`. Verbindliche Regeln stehen in `server/src/db/CLAUDE.md` und `.claude/rules/`.
+
+## Backup und Wiederherstellen
+
+[backup.ts](../../server/src/db/backup.ts), [../restoreFiles.ts](../../server/src/restoreFiles.ts), [../zipRead.ts](../../server/src/zipRead.ts).
+
+- Das Archiv enthält `mietfuchs.sqlite` (über **`VACUUM INTO`**, nie als Dateikopie der offenen
+  Datei) und `mietfuchs-backup.json` (Version, Zeitpunkt; nur Auskunft) samt Belegen und, seit #415 Teil 2b,
+  Logo und Briefpapier unter `briefpapier/` (nur Namen der eigenen Gestalt, beim Wiederherstellen ebenso geprüft
+  und erst nach vollständiger Prüfung an ihren Platz bewegt), seit #802 die Dokumente unter `dokumente/`, die eine Zeile
+  von `documents` nennt (Name nach `DOCUMENT_FILE_NAME`, bis 25 MB, kein Skript; geprüft wie das Briefpapier, bereitgelegt
+  als `dokument-<i>` und mit `applyBackup` bewegt). **Ausnahme XML** (#316, Integrationsdurchsicht Daten S1-10, 1): eine
+  E-Rechnung, aber nur, wenn die mitgebrachte Datenbank genau diese Datei als Dokument `e-rechnung` nennt
+  (`eInvoiceFilesIn` in index.ts, nur lesend); jedes andere XML bleibt „ungültiger Eintrag“. Dateien in `dokumente/`, die der eingespielte Stand nicht nennt,
+  bleiben liegen wie beim Briefpapier (Abweichung vom Entwurf 11.4, der sie in den Papierkorb legen wollte). Grund: Der
+  Abgleich legt nie etwas in den Papierkorb (Gegenprüfung von PR #439, siehe „Rücksprung und Papierkorb“); eine Datei
+  ohne Zeile ist harmlos und kann eine sein, die der Vermieter von Hand zurückgeholt hat, und ein späterer Rücksprung
+  oder eine Vorversion kann sie wieder nennen. Ins nächste Backup kommt sie nicht, denn es packt nur genannte Dateien.
+  **Gesperrte Dokumente** (`locked_until` ≥ heute, server/src/retention.ts) des bisherigen Stands kommen beim Einspielen
+  mit (`keepLockedAfter` nach `keepConsent`); ein fehlender Bezug steht dann auf NULL.
+- **Genau eine Ablage kommt ins Archiv, die, die den Bestand trägt**: die Datenbank nur, wenn
+  `databaseUnavailable` `null` sagt, sonst die `db.json`. **Beim Wiederherstellen gilt eine `db.json`
+  im Archiv vor der Datenbank.** Ohne diese Regeln sah der Vermieter nach „ok“ ein veraltetes oder
+  leeres Haus und der Umstieg lief nie wieder.
+- **Ein Archiv ohne Datenbank** (alles von vor der Datenbank): Die Datenbank wird mit
+  `runChangeover` aus der `db.json` neu aufgebaut (dieselbe Regression); die alte wandert beiseite,
+  damit der Umstieg sie leer vorfindet. **Danach die Einstellungen neu einlesen**, sonst schriebe das
+  nächste `PUT /api/settings` den alten Stand aus dem Zwischenspeicher zurück.
+- Eine mitgebrachte Datenbank wird **vor** dem Austausch geprüft (`unknownSteps`, wie beim Öffnen).
+  Ersetzt wird wie beim Umstieg (Schlange leerlaufen, schließen, ersetzen, öffnen), die bisherige als
+  `mietfuchs.sqlite.vor-restore` (eine schon vorhandene wird wie bei `backupBeforeMigrating` als
+  `….vom-JJJJ-MM-TT-HHMM` beiseitegelegt, `setAsideName`, nie überschrieben), bewegt mit `replaceFile` samt Wiederholungen (Virenscanner unter
+  Windows). **Ihre Dateizeit wird danach auf den Zeitpunkt des Einspielens gesetzt** (derselbe wie die Schranke im
+  Verlauf; Durchsicht von PR #442, M1): `rename` behielte die letzte Änderung des Stands, und Zeitachse, Aufräumen und
+  `setAsideName` lesen aus ihr den Zeitpunkt der Sicherung. **Zustimmungen** (`CONSENT_COLUMNS`) bringt ein
+  eingespielter Stand nie mit, ob Backup oder Sicherung (`consentNow`/`keepConsent` in `restoreDatabase`, Regel aus
+  #439, Durchsicht von PR #442, M3): Jede Zeile trägt danach die Zustimmung von vorher, eine neu entstandene keine; auf
+  einem neuen Rechner oder ohne lesbare Datenbank gilt also keine. Die Rückfrage vor dem Wiederherstellen sagt es, samt
+  der Kontoart; ein Konto „nur für die Vermietung“, das dabei Mischkonto wird, nennt danach ein Satz in `notes` (`keepConsent`,
+  Praxistest vor 0.22). Die Oberfläche lädt trotzdem neu; `notes` reisen im Speicher der Sitzung in die Ankunft
+  (`keepArrivalNotes` in client/src/relocation.ts, Durchsicht S2).
+  **Einzige Ausnahme ist der Umzug ins Programmfenster** (#517, `ConsentRule` `archive` an `applyBackup` und
+  `restoreDatabase`): Er bringt keinen früheren Stand zurück, sondern den von jetzt aus dem alten Ordner in einen neuen
+  ohne Bestand, und dort gäbe es sonst keine. Das Wiederherstellen ist zweigeteilt (`stageArchiveDatabase` prüft und
+  legt ab, `applyBackup` tauscht aus), damit der Umzug dazwischen die Kopie mit dem Original vergleicht. Geprüft werden auch Verweise über Objekte, Zeiträume und Heizanlagen
+  (`crossPropertyViolations`, `orphanPeriodKeys`, `heatingPlantViolations`).
+- **ZIP schreiben** mit yazl als Strom, Namen als UTF-8 mit Kennzeichen (ein Test liest das Backup mit
+  adm-zip zurück, wie ältere Versionen). Das Backup packt alles (Bit 3 bei gespeicherten Einträgen
+  verträgt kein Stromleser), das Steuer-ZIP entsteht aus dem Speicher (`addBuffer`). Der
+  `error`-Horcher von yazl hängt ab `createZip`.
+- **ZIP lesen** mit yauzl über zipRead.ts: erst nur das Verzeichnis prüfen (Zahl, Größe, Packdichte,
+  Namen; Grenzen begründet an `RESTORE_LIMITS` in index.ts), dann als Strom auspacken, nachzählen
+  und die CRC prüfen. Namen wie adm-zip (ohne Kennzeichen UTF-8, wenn gültig, sonst CP437, dann NFC).
+  Ausgepackt wird nach `restore-<id>/` im Datenordner, die Belege wandern erst nach vollständiger
+  Prüfung. Platzbedarf in restoreFiles.ts (`NKA_TEST_FREE_BYTES` für Tests). Reste
+  (`restore-upload-<id>.zip`, `restore-<16 Hex>/`, dazu der Schnappschuss eines abgebrochenen Backups
+  `mietfuchs.sqlite.<16 Hex>.backup` samt `-journal`, `-wal`, `-shm`, und die geprüfte Kopie vor dem Umschalten
+  `mietfuchs.sqlite.kopie-<16 Hex>` samt Beidateien) räumt der Start weg, nie Ordner des Nutzers. **Die Kopie heißt erst
+  unmittelbar vor dem Austausch `mietfuchs.sqlite.restore-<id>`** (`exchangeName` am Anfang von `restoreDatabase`,
+  Durchsicht Daten K2): Ab dann kann sie die einzige Kopie der neuen Daten sein, und unter diesem Namen bleibt sie liegen. Eine vorhandene
+  `db.json.vor-restore` wird beim nächsten Einspielen wie die der Datenbank mit Datum beiseitegelegt (`setAsideName`).
+  Der Kontoauszugsleser (`server/src/bank/read.ts`) liest noch mit adm-zip und eigenen Grenzen.
+- Wiederherstellen setzt **keinen vorhandenen Stand voraus** (siehe server/src/CLAUDE.md, API).
+- **Letztes Backup** ([../backupMark.ts](../../server/src/backupMark.ts)): Wann zuletzt ein Archiv **vollständig gesendet** wurde
+  (`sendZip` meldet es; nur bei `GET`, ein `HEAD` sendet keinen Rumpf), steht in `letztes-backup.json` im Datenordner (Zwischendatei und Umbenennen wie secrets.json),
+  **nie in der Datenbank**: Ein eingespieltes Backup oder eine Vorversion brächte sonst den alten Zeitpunkt mit. Nicht
+  im Backup, nicht im Umzug; im umgezogenen und im nicht beschreibbaren Ordner wird nicht geschrieben (der Zeitpunkt
+  gilt dann, solange der Server läuft), ein Fehler steht nur auf der Konsole. `GET /api/backup/status` (`BackupStatus`)
+  nennt Zeitpunkt und `reminder` (`never`, `old` nach `BACKUP_REMINDER_DAYS`, `closed` bei einem
+  Abschluss seit dem Backup; nur mit Bestand nach `carriesStock`, nie im umgezogenen Ordner oder ohne lesbare
+  Datenbank). Das Alter in Tagen rechnet die Oberfläche in Kalendertagen ihres Ortes (`calendarDaysSince`) und sagt
+  „heruntergeladen“, nie „gesichert“ (client/src/backupView.ts). Der Beispielbestand (scripts/demo-stock.mjs) ruft
+  nach dem Aufbau einmal ein Backup ab, damit Bildschirmfotos und Browserlauf keine Erinnerung zeigen. Tests:
+  api-backup-fuehrung.test.ts.
+- **Nicht beschreibbarer Datenordner**: Der Schnappschuss weicht in einen eigenen Ordner unter `os.tmpdir()` aus (`mkdtemp`, `VACUUM INTO` liest nur) und wird mit ihm weggeräumt; nach einem Absturz räumt der nächste Start
+  liegengebliebene `mietfuchs-backup-*` nach Muster, Alter (eine Stunde) und Benutzerkonto weg (`cleanBackupTempDirs`).
+  **Fehler von `GET /api/backup` gehen über `backupFailure`**: Der Knopf ist ein Link in einen unsichtbaren Rahmen (client/CLAUDE.md), und wer
+  `text/html` verlangt, bekommt eine lesbare Seite statt JSON. Was kein ZIP ist, nennt den unvollständigen Download
+  und `NOTHING_CHANGED` (`NOT_A_ZIP`); beim Einspielen im Umzug ohne eigenen Bestand steht dafür
+  `RELOCATION_NOTHING_TAKEN`, denn dort gibt es keine bisherigen Daten.
+
+## Automatische Vorversionen (#318, Schritt 1)
+
+[priorVersions.ts](../../server/src/db/priorVersions.ts): Gegen einen Bedienfehler im laufenden Betrieb (eine gelöschte
+Wohnung kaskadiert auf alles darunter) half bisher nichts von selbst. Deshalb legt der Server
+`vorversionen/vorversion-JJJJ-MM-TT-HHMMSS.sqlite` (UTC, sortiert als Text) im Datenordner an.
+
+- **Wann**: beim Start (vor `finishStartup`, also bevor wartende Anfragen laufen) und danach per
+  `setInterval` einmal am Tag (`unref`). Neu nur, wenn die jüngste älter als 7 Tage ist oder es keine
+  gibt, **und** die Datenbank einen Bestand trägt (`carriesStock`: Wohnungen, Mietverhältnisse, Zähler
+  oder Kostenpositionen; eine frische hat nur Objekt und Einstellungen), **und** `databaseUnavailable`
+  `null` sagt, **und** kein Wiederherstellen läuft (`mayCreatePriorVersion`, im Rumpf von
+  `opened.write` vor dem VACUUM noch einmal gefragt). Behalten werden 4, die älteste fällt weg. Eine
+  jüngste bis einen Tag „aus der Zukunft“ gilt als frisch, eine weiter voraus zählt nicht. Der Zeitpunkt kommt aus dem Namen,
+  nicht aus der Dateizeit; die Auswahl sind reine Funktionen (prior-versions.test.ts), daher kein
+  Testgriff für die Uhr: Die Integrationstests legen Dateien mit passend alten Namen hin.
+- **Wie**: `VACUUM INTO` durch die Schlange (`opened.write`), wie der Schnappschuss fürs Backup, erst
+  als `.entsteht-…`, dann `PRAGMA integrity_check` und `replaceFile`; scheitert die Prüfung, wird sie
+  verworfen und **nichts rotiert**. Eine alte, die sich nicht löschen lässt, hält die übrigen nicht auf.
+  Reste des Zwischennamens räumt der nächste Versuch weg. `checkPriorVersion` in
+  index.ts **wirft nie**, ein Fehler steht nur auf der Konsole.
+- **Nicht** im Backup-ZIP (es packt nur `uploads/` und den Schnappschuss) und nicht in den `checks`
+  von `/healthz`.
+- **Einspielen** (`POST /api/prior-versions/:name/restore` mit Vorschau `…/restore/preview`; die Liste kommt aus der
+  Zeitachse, `GET /api/journal?snapshots=1`, eine eigene Route gibt es nicht mehr): für jeden Sicherungspunkt, nicht nur die wöchentlichen (siehe „Sicherungspunkte im
+  Verlauf“ unten). 503 nur, wo die Daten noch in der `db.json` stehen (gescheiterter Umstieg, `stale` mit `pending`;
+  `priorVersionsBlocked`). **Lässt sich die Datenbank nicht öffnen, gehen Vorschau und Einspielen**, das ist der
+  Rettungsfall, und `restoreDatabase` kommt ohne offene Datenbank aus. Weiter: nur ein Name nach dem Muster seiner Art
+  (`parseSnapshotName`, prüft auch `path.basename`), sonst 400, fehlt die Datei 404; dann nur mit der Marke der
+  Vorschau, sonst 409 mit neuer Vorschau. Dann derselbe Weg wie eine Datenbank aus dem
+  Backup: Kopie nach `mietfuchs.sqlite.kopie-<id>`, `archiveDatabaseProblem(…, 'priorVersion')`
+  (die Meldungen sagen dann „Sicherung“ statt „Archiv“; ein Wächter liest den Rumpf; Integrität,
+  `unknownSteps`, Migrationskette nachholen, Verweise), `restoreDatabase` (bisherige als
+  `mietfuchs.sqlite.vor-restore`, Hinweis nach dem Update weg, Schranke `priorVersion`, Zustimmungen angleichen),
+  `refreshSettings`; gesperrt über `restoreRunning` wie `/api/restore`. Die Sicherung selbst bleibt unverändert. Die
+  `db.json` wird nicht angefasst; Belege, auf die der Stand verweist und die im Papierkorb liegen, holt der Abgleich
+  zurück (`reconcileFiles`, #318), die übrigen fehlenden nennt die Antwort in `notes`. Die Oberfläche (Seite Verlauf) lädt
+  danach **immer** neu (jede Seite hält sonst den alten Stand) und zeigt die Hinweise einmal nach dem Neuladen
+  (sessionStorage, mit try/catch).
+
+## Änderungsjournal und Verlauf (#318, Schritte 2 und 3)
+
+[journal.ts](../../server/src/db/journal.ts), Entwurf in
+[docs/superpowers/specs/2026-10-24-journal-design.md](../superpowers/specs/2026-10-24-journal-design.md).
+Neben dem Bestand steht, was jede schreibende Anfrage geändert hat: `change_groups` (eine Gruppe je Anfrage, mit Satz,
+Route, Zahl der Migrationsschritte) und `change_log` (je Zeile Tabelle, Schlüssel, Art, `before`/`after` als JSON über
+**alle** Spalten, ein BLOB als `{"$blob": hex}`). Keine Berechnung liest es.
+
+- **Titel nennen den Gegenstand** (#764, `TITLE_LABEL` in db/journal.ts, nur für Titel, die Verweise der Einzelheiten bleiben bei `LABEL`): Zahlung und Kautionsbuchung mit Mieter, Betrag und Datum, Ablesung mit dem Zähler, Mieterhöhung mit Mieter und Monat, abgeschlossene Abrechnung mit dem Zeitraum in Worten (`periodLabel` nach dem Rhythmus des Objekts, nie der Schlüssel). Nur aus dem Bild der Zeile und den Zeilen, auf die sie verweist, auch gelöschten (der Verlauf zeigt gelöschte Namen ohnehin, siehe Hinweis der Seite); was fehlt, fehlt im Titel.
+
+- **Die Trigger stehen nicht in der Datei**: `ensureJournal` legt sie bei jedem Öffnen nach `applyMigrations` als
+  TEMP TRIGGER an (je Tabelle AFTER INSERT/UPDATE/DELETE, Spalten aus `PRAGMA table_info`). Für eine neue Tabelle und
+  für einen Schritt, der eine Tabelle neu baut (CREATE `__new_x`, DROP, RENAME, wobei Trigger wegfallen), brauchst du
+  **nichts zu tun**; keine Datenanweisung. Der Wächter in journal.test.ts verlangt drei Trigger mit allen Spalten je
+  Tabelle (außer Journal, `__drizzle_migrations`, `sqlite_*`). Migrationen, Umstieg, eingefrorener Eingang und
+  Backup-Schnappschüsse laufen ohne Trigger. `recursive_triggers` ist an, damit ein `REPLACE` sein Löschen meldet.
+- **Die Gruppe legt der erste Trigger an**, in der Transaktion der Arbeit: `opened.write(work, journal)` schreibt
+  Kennung und Angaben nur in die TEMP-Tabelle `journal_current` (keine Festschreibung), jeder Trigger fügt die Gruppe
+  ein, **wenn es sie noch nicht gibt** (nicht `INSERT OR IGNORE`: im Rumpf eines Triggers gilt die Konfliktregel des
+  äußeren Befehls, ein Upsert machte daraus ABORT). Zurückgerollt oder ohne Änderung entsteht keine; eine Gruppe, die
+  nach `collapse` nichts ändert (Unterliste gelöscht und gleich wieder eingefügt), entfernt `endGroup` gleich wieder,
+  **und gibt jeder dabei neu eingefügten Zeile ihre alte `rowid` zurück** (`restoreRowids`, #494): Sonst trüge eine
+  verschobene Zeile die `rowid`, die ein späterer Rücksprung für eine früher gelöschte braucht („UNIQUE constraint
+  failed: ….rowid“, schon in der Vorschau), und der Stand vor der Gruppe wäre nicht mehr zeilengleich herzustellen.
+  Nur wenn die Zeilen untereinander in derselben Reihenfolge stehen; eine umsortierte Unterliste ist eine Änderung
+  (gelesen wird nach `rowid`, die Antwort zeigt schon die neue Reihenfolge), dann bleibt die Gruppe stehen. **Die
+  Reihenfolge einer ganz ersetzten Unterliste ist kein Inhalt**: Die Staffeln und Korrekturen eines Mietverhältnisses
+  schreibt `writeTenancyChildren` nach Stichtag bzw. Zeitraum sortiert (gerechnet wird ohnehin sortiert), damit ergibt
+  dieselbe Staffel in anderer Reihenfolge keinen Eintrag, und Antwort und Bestand laufen nie auseinander.
+  `endGroup` leert zuerst `journal_current` und **wirft nie**. Vorher kosteten Anlegen und Objekt zwei Festschreibungen
+  je Anfrage und verdoppelten 300 `PUT` (Durchsicht von PR #430).
+- **Ohne `journal` wird nichts erfasst** (Systemarbeit). `writeData` in index.ts reicht `journal` aus der laufenden
+  Anfrage (AsyncLocalStorage `requestScope`, nach `express.json()`, hinter multer noch einmal als Sicherung), **nur für
+  POST/PUT/DELETE mit Satz**: Eine Route ohne Satz wird nicht erfasst und steht auf der Konsole. Hintergrundarbeit, die
+  eine Anfrage anstößt, startet mit `requestScope.exit` (`backfillUploads`), sonst landete sie in deren Gruppe. Eine
+  Anfrage ist eine Gruppe, solange keine andere dazwischen schreibt.
+- **Satz je Route** in [../journalRoutes.ts](../../server/src/journalRoutes.ts); journal-routes.test.ts verlangt ihn für jede Route,
+  deren Rumpf `writeData(` aufruft (Vorschauen ausgenommen, sie rollen zurück).
+- **Das Objekt bestimmt der Verlauf beim Lesen** (`groupProperties`): `property_id` der Zeile oder über die
+  Fremdschlüssel, zuerst in der eigenen Gruppe, dann im Bestand, dann die jüngste Fassung im Journal (Index
+  `change_log(table_name, row_key)`); Vorher- und Nachher-Bild zählen beide (eine Wohnung mit Objektwechsel steht bei
+  beiden). Installationsweit ist eine Gruppe ohne Objekt, eine, die ein Objekt löscht, und eine, deren Objekt nicht mehr
+  besteht. `Resolver` merkt sich Treffer je Lesevorgang.
+- **Eingefrorene Abrechnungen** (`settlement` der vier Abschlusstabellen, `OMITTED_COLUMNS`) stehen nur als
+  `{"$omitted":1,"length":N}` darin. Alles andere vollständig, damit Rückgängig (Schritt 4) jede Zeile wiederherstellen
+  kann.
+- **Aufbewahrung**: 12 Monate (`pruneJournal`), beim Öffnen und im Takt der Vorversion (einmal am Tag).
+  `secure_delete = FAST` überschreibt gelöschten Inhalt, soweit es nichts zusätzlich kostet. **Backup** ohne Journal,
+  außer `GET /api/backup?journal=1` (`stripJournal` leert den Schnappschuss und macht VACUUM); Vorversionen enthalten es
+  immer. Ein endgültiges Löschen eines ehemaligen Mieters, das das Journal bereinigt, gibt es noch nicht (Grenze).
+- **Lesen**: `GET /api/journal?property=&before=&limit=&from=&to=&kind=&q=` (Einträge mit `title`, `propertyIds`, `installationWide`, Zahl
+  der Änderungen), `GET /api/journal/:id` (Änderungen samt `refs`, den Namen der Zeilen, auf die eine Spalte verweist;
+  `collapse` fasst unverändert gelöscht-und-neu-eingefügte Zeilen zusammen, gespeichert bleibt die wirkliche Folge).
+  Seite „Verlauf“ (client/src/pages/Verlauf.tsx, Feldnamen und Aufzählungen in client/src/journalView.ts).
+- **Ein Eintrag je Aktion** (Schritt 4): Jede Gruppe trägt `request_id` (Kennung der Anfrage aus index.ts). Schreibt eine
+  Anfrage mehrmals und eine andere dazwischen (Beleg speichern, KI-Auswertung, Auswertung speichern), entstehen mehrere
+  Gruppen; der Verlauf zeigt sie als einen Eintrag (`id` = jüngste, `firstId` = älteste Gruppe, `entryRows`). Routen mit
+  mehr als einem `writeData` stehen mit Grund in `MULTI_WRITE_ROUTES` (journalRoutes.ts); journal-routes.test.ts zählt
+  die Schreibvorgänge je Route über die Funktionen von index.ts hinweg. Der Abbruch einer KI-Auswertung schreibt im
+  Kontext der ausgewerteten Anfrage (`requestScope.run`).
+- **Filter** in `GET /api/journal`: `from`/`to` (ISO-Zeitpunkte, `to` ausschließlich; die Oberfläche rechnet Tage in
+  ihrer Zeitzone um), `kind` (Bereich aus `TABLE_KINDS`, Liste in shared/journal.ts; ein Wächter verlangt einen Bereich
+  je erfasster Tabelle), `q` (LIKE in Satz und Zeilen, `%` und `_` sind Text; Groß und Klein nur bei ASCII gleich). Was
+  sich in SQL sagen lässt, filtert SQL, das Objekt danach (`groupProperties`); die Zeilen einer Seite kommen in einem
+  Zug. 1000 Einträge: jede Seite und jeder Filter unter 200 ms (api-journal-viele.test.ts).
+
+## Rücksprung und Papierkorb (#318, Schritte 4 und 5)
+
+[revert.ts](../../server/src/db/revert.ts), Papierkorb in [../trash.ts](../../server/src/trash.ts). **Zurückgenommen wird immer ein Ende des Journals**:
+`POST /api/journal/:id/revert` mit `mode` `including` (der Eintrag und alles danach: Stand vor dem Eintrag) oder
+`after` (nur alles danach: Stand nach dem Eintrag), streng rückwärts, neueste Zeile zuerst, in einer Transaktion durch
+die Schlange. „Rückgängig“ am obersten Eintrag ist derselbe Weg. **Kein selektives Rückgängig**: Ein Rücksprung kehrt in
+einen Zustand zurück, der bestand und den jede Schreibprüfung zugelassen hatte; einen Eintrag mitten heraus zu nehmen
+bräuchte eine Abhängigkeitsregel, deren Fehler einen nie geprüften Bestand ergäben.
+
+- **Vorschau zuerst** (`…/revert/preview`, in `DRY_RUN_ROUTES`): Einträge des Bereichs mit Satz und Zahl der
+  Änderungen, Grenzen als Sätze (`refusals`), Dateien aus dem und in den Papierkorb, Marke (`token`, über Bereich und
+  Einträge). Der Probelauf schreibt und rollt zurück. Ohne passende Marke oder mit Grenze: 409 mit neuer Vorschau.
+  `kind: 'journal'`. Geht der Rücksprung Schritt für Schritt nicht, trägt aber eine Sicherung genau den Stand, antwortet
+  dieselbe Route mit der Vorschau `kind: 'snapshot'` (siehe „Sicherungspunkte im Verlauf“).
+- **Gegenstück je Zeile** (`inverse`): Einfügen wird gelöscht, Löschen mit Vorher-Bild **samt `rowid`** wieder eingefügt
+  (die Trigger schreiben sie als `$rowid` ins Bild, `collapse` blendet sie aus; read.ts liest `ORDER BY rowid`); trägt
+  eine Zeile mit anderem Schlüssel diese `rowid`, rückt sie ans Ende (#494). Das ist eine, deren `rowid` das Journal
+  nicht kennt: ohne Journal entstanden (`unjournaled`) oder von einer Gruppe ohne Änderung in 0.13 verschoben, bevor
+  `restoreRowids` es verhinderte; ein schon betroffener Verlauf heilt so. **Grenze**: Dieses Verschieben wird nicht
+  erfasst, nach der Rücknahme des Rücksprungs steht die Zeile nicht wieder auf ihrer alten `rowid` (harmlos, nur die
+  Reihenfolge). Eine Änderung bekommt ihr Vorher-Bild. `defer_foreign_keys`, weil eine Kaskade Eltern und Kinder in der Reihenfolge von
+  SQLite meldet. Danach das **Sicherheitsnetz**: `PRAGMA foreign_key_check`, `crossPropertyViolations`,
+  `orphanPeriodKeys`, `heatingPlantViolations` (dieselben wie beim Wiederherstellen); ein Verstoß rollt alles zurück
+  (409). Durch die Bauart greift es nicht; ein Test verfälscht das Journal, um es auszulösen.
+- **Der Rücksprung ist selbst eine Gruppe** („Rückgängig: …“, „Zurückgekehrt zum Stand vor/nach … vom …“) und lässt sich
+  ebenso zurücknehmen. `change_groups.reverted_by` markiert die zurückgenommenen; wird ein Rücksprung zurückgenommen,
+  gelten seine Gruppen wieder. Nach dem Rücksprung liest index.ts die Einstellungen neu (`refreshSettings`).
+- **Grenzen** (jede mit Satz und Test in api-ruecksprung.test.ts): Eine Gruppe im Bereich ändert eine Tabelle aus
+  `FROZEN_TABLES` (Abschluss, Wiederöffnen, Versanddatum): abgelehnt, damit nie still ein zugestellter Stand verschwindet
+  oder ohne Abschluss entsteht; „Wieder öffnen“ geht bewusst über die Seite Abrechnung, danach ist der Rücksprung bis
+  dorthin möglich. Eine Gruppe mit anderem `schema_steps` (vor der letzten Migration): nur lesbar. Eine **Schranke**
+  (`barrier`: Backup, Vorversion, Umstieg, eine Gruppe ohne Zeilen, gesetzt von `markBarrier` in index.ts): Über sie
+  hinweg kein Rücksprung, ältere Einträge sind nur lesbar (`readOnly`).
+- **Papierkorb** `papierkorb/<Ablage>/` im Datenordner (Ablagen `uploads`, `briefpapier` und `dokumente`, `FILE_STORES`): Das Löschen
+  eines Belegs, der Abbruch einer Auswertung und ein Logo, das keine Gestaltung mehr nennt (`removeUnreferenced`),
+  verschieben die Datei dorthin (`moveFile`: mit Wiederholungen wie `replaceFile`; auf ein anderes Laufwerk kopieren und
+  die Quelle entfernen, scheitert das Entfernen, geht die Kopie wieder weg, nie zwei Exemplare). **Überschrieben wird
+  nie**: Liegt am Ziel eine gleichnamige Datei, fällt bei gleichem Inhalt die Quelle weg (Papierkorb) bzw. bleibt liegen
+  (Belegordner); bei anderem Inhalt bekommt sie im Papierkorb einen eigenen Namen (`x-2.pdf`, das Aufräumen behandelt ihn
+  wie `x.pdf`), und das Zurückholen in den Belegordner wird abgelehnt (Konsole, `notes`). Der Rücksprung vergleicht
+  die genannten Dateien vorher und nachher (`FILE_COLUMNS` in [fileRefs.ts](../../server/src/db/fileRefs.ts): `uploads.file`,
+  `cost_items.invoice_file`, `assessments.file`, Logo und Briefpapier; ein Wächter in trash.test.ts verlangt jede Spalte
+  `…_file`): wieder genannt heißt zurück aus dem Papierkorb (fehlt sie dort: abgelehnt), nicht mehr genannt heißt in den
+  Papierkorb. **Verschoben wird nach dem Festschreiben**; scheitert es, steht es auf der Konsole. Der **Abgleich**
+  (`reconcileFiles`, beim Start und nach dem Einspielen eines Backups oder einer Vorversion, dann mit Satz in `notes`)
+  holt zurück, was der Bestand nennt und nur im Papierkorb liegt. **In den Papierkorb legt er nie etwas** (Gegenprüfung
+  von PR #439): Ein Beleg im Ordner ohne Zeile ist harmlos und kann einer sein, den der Vermieter von Hand aus dem
+  Papierkorb zurückgeholt hat. Ein nach dem Festschreiben gescheitertes Verschieben in den Papierkorb bleibt deshalb
+  liegen; das steht auf der Konsole. Eine Zeile, die einen schon vorhandenen
+  Beleg nur beschreibt (`placeUpload`, Löschen eines Belegs ohne Zeile), entsteht `unjournaled`: Ein Rücksprung, der sie
+  entfernte, legte sonst einen Beleg in den Papierkorb, der vorher im Ordner lag. **Nicht im Backup**. Aufgeräumt mit der
+  Aufbewahrung (`emptyTrash` in index.ts beim Start und täglich, `cleanTrash`): weg, was weder das Journal noch der
+  Bestand nennt (`trashKeep`; Durchsicht von PR #439, M1: Nach dem Einspielen einer Vorversion nennt der Bestand einen
+  Beleg, den der gealterte Verlauf nicht mehr kennt); nur Dateien unmittelbar in den Ablagen des Papierkorbs, nie Ordner.
+- **Zustimmungen** (`CONSENT_COLUMNS`: `ai_slots.consent_*`, `settings.update_check`, die Kontoart `bank_accounts.kind`
+  mit `rental_confirmed_at`, #188): Ein Rücksprung setzt und entfernt sie nie; jede Zeile trägt danach die Zustimmung
+  von vorher, eine neu entstandene keine (beim Konto `fallback`: Mischkonto). Ein Widerruf bleibt ein
+  Widerruf; die Vorschau sagt es in `notes`. Ein Wächter in trash.test.ts verlangt jede Spalte, die nach Zustimmung klingt.
+- **Während einer KI-Auswertung** (`runningAiRequests` in index.ts) kein Rücksprung (Satz in der Vorschau, 409): Sie
+  schriebe danach zu einem Beleg, den es nicht mehr gibt. Eine Kostenposition nimmt einen neu gesetzten oder geänderten
+  `invoiceFile` nur, wenn die Datei im Belegordner liegt (`requireInvoiceFile`, Muster der IBAN).
+- **Ein Rücksprung bleibt im Verlauf**, auch wenn er sich zu nichts zusammenfasst (`dropIfNoChange` und die Liste nehmen
+  `REVERT_ROUTE` aus), denn an ihm hängt `reverted_by`. `newest` an jedem Eintrag sagt, ob er die neueste Gruppe
+  insgesamt ist (nur dann „Rückgängig“).
+- **Invariante** (invariant-ruecksprung.test.ts, Generator in server/testing/revertFlows.ts): Zufallsabläufe über die
+  Routen samt Heizung, Stand nach jedem Eintrag gemerkt; Rücksprung vor bzw. nach einen Eintrag ergibt ihn zeilengleich
+  (mit `rowid`), die Rücknahme den Endstand, mit Abschluss im Bereich die Ablehnung. Ein Schritt ohne Eintrag ändert den
+  Bestand nicht, auch keine `rowid`; Schritte mit `unchanged` speichern Vorhandenes erneut und müssen das in den Läufen
+  wirklich tun (#494, feste Fälle in api-ruecksprung-rowid.test.ts). Jede Route mit Satz steht im
+  Generator oder mit Grund in `UNCOVERED_ROUTES` (nur kürzer werden lassen).
+- **Kosten**: rund 0,4 ms je Zeile des Journals (Trigger und Drizzle). Ein Rücksprung über einen früheren Rücksprung nimmt
+  dessen Zeilen mit; ein Bereich mit 10.000 Zeilen dauert Sekunden.
+
+**Checkliste für Rückgängig**: Eine **neue Tabelle** braucht nichts, die Trigger entstehen beim Öffnen (dazu ein Bereich
+in `TABLE_KINDS`, der Wächter in journal.test.ts sagt es). Eine **neue Ablage für Dateien** braucht den Papierkorb:
+Eintrag in `FILE_STORES` (trash.ts) und `FILE_COLUMNS` (fileRefs.ts), Löschen über `moveToTrash`; eine **neue Spalte
+mit Dateinamen** gehört in `FILE_COLUMNS`, eine **neue Zustimmung** in `CONSENT_COLUMNS` (beides verlangt trash.test.ts). Eine **neue
+Abschlusstabelle** (eingefrorener Stand) gehört in `FROZEN_TABLES`. Eine **neue Schreibroute** braucht ihren Satz
+(journalRoutes.ts), einen Schritt im Generator oder einen Grund in `UNCOVERED_ROUTES`, und schreibt sie mehrmals, einen
+Eintrag in `MULTI_WRITE_ROUTES`.
+
+## Sicherungspunkte im Verlauf (#318)
+
+[snapshots.ts](../../server/src/db/snapshots.ts) (Namen, Zeitpunkte, Titel, Aufräumen, Einsortieren), [snapshotPreview.ts](../../server/src/db/snapshotPreview.ts)
+(Vorschau und Marke), [releaseSteps.ts](../../server/src/db/releaseSteps.ts) (Schritte je veröffentlichter Nebenversion). Die Seite Verlauf
+zeigt in einer Zeitachse die Änderungen **und** die ganzen Kopien der Datenbank im Datenordner; die frühere Karte
+„Automatische Vorversionen“ der Einstellungen ist darin aufgegangen, das ZIP-Backup bleibt in den Einstellungen.
+
+- **Drei Arten, je ein strenges Muster** (`parseSnapshotName`, `path.basename`, nie andere Dateien): wöchentlich
+  (`vorversionen/vorversion-…sqlite`, „Wöchentliche Sicherung“), vor dem Update (`mietfuchs.sqlite.vor-<Schritt>` mit
+  einem Schritt dieser Version, samt `….vom-JJJJ-MM-TT-HHMM[-n]`; „Vor dem Update auf Version X“, sonst „Vor einem
+  Update“), vor dem Einspielen (`mietfuchs.sqlite.vor-restore` samt beiseitegelegten; „Vor dem Einspielen eines Backups“,
+  auch nach dem Einspielen einer Sicherung). Nicht: `db.json.vor-restore`, Beidateien, Zwischenstände.
+- **Zeitpunkt** (`timeFrom`): aus dem Namen (wöchentlich, `.vom-`; UTC), sonst aus der Merkdatei
+  `sicherung-vor-update.json`, wenn sie diese Datei nennt (`notice`), sonst aus der Dateizeit (`file`, in der Oberfläche
+  „laut Datei“). Die Dateizeit ist die des Entstehens: `VACUUM INTO` schreibt die Sicherung vor dem Update neu, und
+  `restoreDatabase` setzt die von `….vor-restore` auf den Zeitpunkt des Einspielens (die umbenannte Arbeitsdatei trüge
+  sonst die letzte Änderung des Stands; Durchsicht von PR #442, M1, eine `vor-restore` aus der Zeit davor trägt sie noch).
+  Verlässlich ist sie nur, solange niemand den Datenordner ohne Zeiten kopiert hat; dann wirkt eine Sicherung jünger
+  (das Aufräumen irrt so zur sicheren Seite).
+- **Version** im Titel: aus der Merkdatei (`version`, nur wenn der Server eine veröffentlichte Version ist:
+  `releaseStepsOf(APP_VERSION) === schemaSteps`), sonst aus dem Schritt im Namen über `RELEASE_STEPS` (die erste Version,
+  die ihn enthielt; über mehrere Versionen hinweg nennt das die erste). **Beim Release einer Nebenversion
+  `RELEASE_STEPS` ergänzen**; ein Wächter in snapshots.test.ts verlangt die Nebenversion aus server/package.json, und
+  beim Tag prüft law-release.test.ts (`MIETFUCHS_RELEASE=1`, Schritt „Rechtsregister geprüft?“ in release.yml), dass
+  der Eintrag so viele Schritte nennt, wie server/drizzle/*.sql hat (scripts/CLAUDE.md, Release). Nach
+  „Verstanden“ ist die Merkdatei weg, dann gilt der Schritt.
+- **Zeitachse**: `GET /api/journal?snapshots=1` sortiert die Sicherungspunkte (`kind: 'snapshot'`, Art, Zeitpunkt, Größe,
+  Titel) zwischen die Gruppen (`interleaveSnapshots`): auf eine Seite, was älter ist als die Gruppe von `before` und nicht
+  älter als die älteste Gruppe der Seite, auf die letzte alles Ältere. `limit` zählt nur Gruppen. Der Zeitraum gilt;
+  Bereich und Suche blenden sie aus (kein Bereich, kein Text), das Objekt nicht (sie betreffen alle Objekte, wie die
+  Einstellungen). Ohne `snapshots=1` bleibt die Antwort wie vorher. Lässt sich die Datenbank nicht lesen, kommen nur die
+  Sicherungen (der Rettungsfall; vorher war das die Karte in den Einstellungen).
+- **Die Vorschau entscheidet den Weg**: `POST /api/journal/:id/revert/preview` nimmt das Journal, wenn es geht. Sonst
+  (Schranke, anderes Update; nicht bei laufender KI-Auswertung, ohne Einträge und **nie über einen Abschluss, ein
+  Wiederöffnen oder ein Versanddatum**, `frozen` der Vorschau, Durchsicht von PR #442, M2: sonst umginge der Weg die
+  Sperre, die einen zugestellten Stand schützt; die Ablehnung nennt die Abrechnungen mit Objekt und Jahr,
+  `frozenLabels`, und „Wieder öffnen“) sucht
+  `snapshotFallback` in index.ts eine Sicherung, deren **jüngste Gruppe** dieselbe ist (Kennung und Zeitpunkt) wie die
+  letzte des gewünschten Stands (`mode: 'after'`: der Eintrag, `including`: die Gruppe davor), und antwortet mit ihrer
+  Vorschau (`kind: 'snapshot'`, dazu `entry`, `mode` und `reasons`, die Grenzen des Journals). Eine Sicherung aus einem
+  anderen Zweig der Geschichte (vor dem Einspielen eines Backups) hat dort eine andere Gruppe und passt nie.
+  Zeitliche Nähe genügt bewusst nicht.
+- **Vorschau einer Sicherung** (`previewSnapshot`, in `DRY_RUN_ROUTES`): geprüft an einer Kopie
+  (`mietfuchs.sqlite.vorschau-<id>`, danach weg, Reste räumt `cleanRestoreLeftovers`) mit `archiveDatabaseProblem`;
+  `refusals` mit dessen Satz; `later` (Einträge seither, ohne Schranken), `frozen` (Abrechnungen, die seither
+  abgeschlossen, wieder geöffnet oder mit Versanddatum versehen wurden, mit Objekt und Jahr; ihr zugestellter Stand
+  verschwindet, die Zeile der Sicherung bleibt dafür der ausdrückliche Weg), `missing` (genannte Belege und Logos weder
+  im Ordner noch im Papierkorb), `fromTrash`, `consents` (die Zustimmungen von jetzt als Sätze), `notes`. **Gezählt wird
+  nach der Kennung** der jüngsten Gruppe der Sicherung, wenn es sie im Verlauf gibt (Durchsicht K1), sonst nach dem
+  Zeitpunkt; stammt er aus der Datei, ist `later` `null` und ein Satz sagt vorsichtshalber, dass sich Abschlüsse nicht
+  sicher ausschließen lassen. `snapshotLastGroup` sieht vorher nach, ob die Datei besteht (K2: SQLite legte sonst eine
+  leere mit dem Namen einer Sicherung an). Marke über Name, Größe, Dateizeit und die neueste Gruppe.
+- **Zustimmungen** beim Einspielen einer Sicherung und eines Backups wie beim Rücksprung (siehe „Backup und
+  Wiederherstellen“). Vorher brachte beides eine widerrufene Bestätigung zurück (Tests vorher rot).
+- **Aufräumen** (`cleanSnapshots`, im Takt der Vorversionen, nicht während eines Wiederherstellens): Je Art (vor dem
+  Update, vor dem Einspielen) bleiben die drei jüngsten **und** alle aus zwölf Monaten (Aufbewahrung des Verlaufs, dessen
+  ältere Einträge auf die Sicherung vor dem Update verweisen; drei, damit eine Installation ohne Updates ihre letzten
+  Rückwege behält). Die Datei der offenen Merkdatei bleibt immer. Nur Dateien nach den Mustern, nie Ordner.
+- **Einspielen** siehe „Automatische Vorversionen“: dieselbe Route für alle Arten, mit Marke, Schranke
+  `priorVersion` („Sicherung eingespielt“). Ist die Quelle selbst `….vor-restore`, wird sie dabei mit Datum
+  beiseitegelegt und bleibt in der Zeitachse.
