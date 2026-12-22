@@ -70,3 +70,16 @@ test('Hinweis zur Verjährung im Fenster: nur mit Ende nach § 548 BGB, nennt §
   const c = claim({ limitation: { rule: 'return', returnFrom: '2026-06-30', returnBasis: 'end', returnUntil: '2026-12-30', regularUntil: null } })
   expect(claimLimitationNotice([c])).toBe('Die Verjährung nach § 548 Abs. 1 BGB endet für „Schaden: Brandfleck vom 01.03.2026“ mit Ablauf des 30.12.2026. Ein Schreiben oder eine Zahlungserinnerung hemmt die Verjährung nicht (§ 204 BGB).')
 })
+
+// Bedienprüfung: Bei zwei angekreuzten Forderungen nannte der Hinweis nur die erste, auch wenn beide am selben Tag
+// verjähren; wer den Schlüssel dazunimmt, soll dessen Ende ebenso sehen.
+test('Hinweis zur Verjährung im Fenster: nennt jede gewählte Forderung, gleiche Tage zusammen', () => {
+  const lim = (until: string) => ({ rule: 'return' as const, returnFrom: '2026-06-30', returnBasis: 'returned' as const, returnUntil: until, regularUntil: null })
+  const a = claim({ limitation: lim('2026-12-30') })
+  const b = claim({ designation: 'forderung:c2', claimId: 'c2', label: 'Schlüssel: Haustür vom 01.03.2026', kind: 'key', limitation: lim('2026-12-30') })
+  const c = claim({ designation: 'forderung:c3', claimId: 'c3', label: 'Schaden: Tür vom 01.05.2026', limitation: lim('2027-01-15') })
+  const d = claim({ designation: 'forderung:c4', claimId: 'c4', label: 'Sonstiges: Reinigung vom 01.05.2026', kind: 'other', limitation: { ...lim('2026-12-30'), rule: 'either', regularUntil: '2029-12-31' } })
+  expect(claimLimitationNotice([c, a, b])).toBe('Die Verjährung nach § 548 Abs. 1 BGB endet für „Schaden: Brandfleck vom 01.03.2026“ und „Schlüssel: Haustür vom 01.03.2026“ mit Ablauf des 30.12.2026, für „Schaden: Tür vom 01.05.2026“ mit Ablauf des 15.01.2027. Ein Schreiben oder eine Zahlungserinnerung hemmt die Verjährung nicht (§ 204 BGB).')
+  expect(claimLimitationNotice([d])).toBe('Die Verjährung nach § 548 Abs. 1 BGB endet für „Sonstiges: Reinigung vom 01.05.2026“ mit Ablauf des 30.12.2026, wenn die Forderung den Zustand der Wohnung betrifft. Ein Schreiben oder eine Zahlungserinnerung hemmt die Verjährung nicht (§ 204 BGB).')
+  expect(claimLimitationNotice([a, d])).toBe('Die Verjährung nach § 548 Abs. 1 BGB endet für „Schaden: Brandfleck vom 01.03.2026“ mit Ablauf des 30.12.2026, für „Sonstiges: Reinigung vom 01.05.2026“ mit Ablauf des 30.12.2026, wenn die Forderung den Zustand der Wohnung betrifft. Ein Schreiben oder eine Zahlungserinnerung hemmt die Verjährung nicht (§ 204 BGB).')
+})

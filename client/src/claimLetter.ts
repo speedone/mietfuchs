@@ -84,9 +84,20 @@ export function claimLetter(i: ClaimLetterInput): ClaimLetter {
 
 // Hinweis im Druckfenster, nicht im Brief: das früheste Ende nach § 548 BGB unter den gewählten Forderungen.
 export function claimLimitationNotice(claims: readonly TenantClaimView[]): string | null {
-  const dated = claims.flatMap((c) => (c.limitation && c.limitation.rule !== 'regular' && c.limitation.returnUntil ? [{ c, until: c.limitation.returnUntil }] : []))
+  const dated = claims.flatMap((c) => (c.limitation && c.limitation.rule !== 'regular' && c.limitation.returnUntil ? [{ c, until: c.limitation.returnUntil, either: c.limitation.rule === 'either' }] : []))
     .sort((a, b) => (a.until < b.until ? -1 : a.until > b.until ? 1 : 0))
-  const first = dated[0]
-  if (!first) return null
-  return `Die Verjährung nach § 548 Abs. 1 BGB endet für „${first.c.label}“ mit Ablauf des ${fmtDate(first.until)}${first.c.limitation?.rule === 'either' ? ', wenn die Forderung den Zustand der Wohnung betrifft' : ''}. ${LETTER_NO_SUSPENSION}`
+  if (dated.length === 0) return null
+  // Jede gewählte Forderung, gleiche Tage in einer Gruppe (Bedienprüfung: vorher nur die erste genannt).
+  const groups: { until: string, either: boolean, labels: string[] }[] = []
+  for (const d of dated) {
+    const group = groups.find((g) => g.until === d.until && g.either === d.either)
+    if (group) group.labels.push(d.c.label)
+    else groups.push({ until: d.until, either: d.either, labels: [d.c.label] })
+  }
+  const named = (labels: readonly string[]) => {
+    const quoted = labels.map((l) => `„${l}“`)
+    return quoted.length === 1 ? quoted[0] : `${quoted.slice(0, -1).join(', ')} und ${quoted[quoted.length - 1]}`
+  }
+  const parts = groups.map((g) => `für ${named(g.labels)} mit Ablauf des ${fmtDate(g.until)}${g.either ? ', wenn die Forderung den Zustand der Wohnung betrifft' : ''}`)
+  return `Die Verjährung nach § 548 Abs. 1 BGB endet ${parts.join(', ')}. ${LETTER_NO_SUSPENSION}`
 }
