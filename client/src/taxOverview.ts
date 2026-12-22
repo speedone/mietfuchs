@@ -1,6 +1,7 @@
 // Gesamtsicht über alle Objekte (#96 PR 3, Entwurf 2026-10-30-steuer-objekt-ruecklage-design.md, Teil C): was die Seite
 // zeigt, aus `TaxOverview` vom Server (server/src/taxOverview.ts). Hier wird nichts gerechnet, nur gewählt: die Spalte
 // nach der Grundlage (Ist: Zeile 32 und `surplusCents`; Soll nur zum Abgleich) und die Art jeder Zeile. Die Seite rendert.
+import { fmtEuro } from './api'
 import type { PropertyKind, TaxOverview, TaxOverviewSums } from './types'
 import { claimsNotTaxedText } from './taxIncome'
 import type { Basis } from './taxView'
@@ -28,6 +29,8 @@ export type OverviewView = {
   failedText: string | null
   // #900 (K6): der Hinweis zu nicht steuerbaren Forderungen über alle Objekte, wie je Objekt.
   claimsNotTaxed: string | null
+  // #1119: Mieten, die ein anderes Programm führt, fehlen in den Einnahmen.
+  rentElsewhere: string | null
 }
 
 const amounts = (s: TaxOverviewSums, basis: Basis): OverviewAmounts => ({
@@ -58,6 +61,8 @@ export function overviewView(o: TaxOverview, basis: Basis, currentId: string | u
     showsPrivate: o.rows.some((r) => r.ok && r.hasRental && r.sums.privateCents !== 0),
     incomeHead: basis === 'soll' ? 'Einnahmen vereinbart (Soll)' : total !== undefined ? `Einnahmen (Zeile ${total})` : 'Einnahmen',
     claimsNotTaxed: claimsNotTaxedText(o.totals.claimsNotTaxedCents),
+    rentElsewhere: basis === 'soll' || !o.totals.rentElsewhereCents ? null
+      : `Einnahmen unvollständig: Einen Teil der Mieten ziehen Sie in einem anderen Programm ein (vereinbart ${fmtEuro(o.totals.rentElsewhereCents)}: ${o.rows.flatMap((r) => (r.ok && r.hasRental && r.sums.rentElsewhereCents ? [r.name || 'Ohne Namen'] : [])).join(', ')}). Rechnen Sie dazu, was dort eingegangen ist.`,
     failedText: failed === 0 ? null
       : `${failed === 1 ? 'Ein Objekt zählt' : `${failed} Objekte zählen`} nicht in die Summe, weil die Steuerübersicht dort nicht gerechnet werden konnte. Die Nummern der Objekte danach stehen erst fest, wenn der Fehler behoben ist.`,
   }

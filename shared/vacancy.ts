@@ -52,6 +52,8 @@ export type VacancyReport = {
   arrearsAsOf: string
   // Das Mietkonto ließ sich nicht rechnen (Einzug ohne Tag): der Grund, die Liste ist dann leer
   arrearsError: string | null
+  // #1119: Mieten des Jahres führt ein anderes Programm; ihr Rückstand fehlt.
+  rentElsewhere?: true
   totals: { lostRentCents: number; arrearsCents: number }
 }
 

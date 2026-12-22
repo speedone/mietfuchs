@@ -13,6 +13,10 @@ export type LedgerArrears = {
   movedOut: string | null
 }
 
+// #1119: Mieten, die ein anderes Programm führt, kennt das Mietkonto nicht; „kein Rückstand“ wäre sonst geraten.
+export const elsewhereArrearsNote = (names: readonly string[] = []): string =>
+  `Ohne die Mieten${names.length > 0 ? ` von ${names.join(', ')}` : ''}, die Sie in einem anderen Programm einziehen.`
+
 export function ledgerArrears(ledger: Pick<RentLedger, 'rows' | 'carriedOnly'>): LedgerArrears[] {
   const live = ledger.rows.filter((r) => r.arrearsCents > 0)
     .map((r) => ({ tenancyId: r.tenancyId, tenantName: r.tenantName, unitName: r.unitName, cents: r.arrearsCents, movedOut: null }))

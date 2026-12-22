@@ -13,7 +13,7 @@
 // jedes Jahr dazwischen wäre eine volle Rechnung.
 import type { Property, TaxReport } from '../../shared/types.ts'
 import type { SurplusCell, SurplusProperty, SurplusScope, SurplusSums, SurplusTotal, SurplusYears } from '../../shared/surplusYears.ts'
-import { percentText, surplusRows } from '../../shared/surplusYears.ts'
+import { percentText, SURPLUS_ELSEWHERE, surplusRows } from '../../shared/surplusYears.ts'
 import { taxOverview } from './taxOverview.ts'
 import { euro, textField } from './taxReceipts.ts'
 import type { taxReportFor } from './calc.ts'
@@ -41,7 +41,7 @@ export function firstYearOf(source: Pick<Source, 'costItems' | 'payments'> & { c
   return years.length === 0 ? null : Math.min(...years) - 1
 }
 
-const pick = (s: SurplusSums): SurplusSums => ({ incomeCents: s.incomeCents, deductibleCents: s.deductibleCents, surplusCents: s.surplusCents })
+const pick = (s: SurplusSums): SurplusSums => ({ incomeCents: s.incomeCents, deductibleCents: s.deductibleCents, surplusCents: s.surplusCents, ...(s.rentElsewhereCents ? { rentElsewhereCents: s.rentElsewhereCents } : {}) })
 
 export function surplusYears<S extends Source>(
   source: S, properties: readonly Pick<Property, 'id' | 'name' | 'kind' | 'archivedOn'>[], toYear: number,
@@ -81,7 +81,7 @@ export function surplusYears<S extends Source>(
 }
 
 function isZero(s: SurplusSums): boolean {
-  return s.incomeCents === 0 && s.deductibleCents === 0
+  return s.incomeCents === 0 && s.deductibleCents === 0 && !s.rentElsewhereCents
 }
 
 // Der Index des ersten Eintrags, der zählt; ohne einen die Länge (dann bleibt nichts)
@@ -98,7 +98,7 @@ export function surplusYearsCsv(data: SurplusYears, scope: SurplusScope): string
   const name = scope.kind === 'all' ? 'Alle Objekte' : data.properties.find((p) => p.propertyId === scope.propertyId)?.name ?? ''
   const lines = surplusRows(data, scope).map((r) => {
     if (!r.ok) return [String(r.year), textField(name), '', '', '', '', '', textField(`Nicht berechnet: ${r.error}`)].join(';')
-    const note = r.failed.length > 0 ? `Ohne ${r.failed.join(', ')}: nicht berechnet` : ''
+    const note = [...(r.failed.length > 0 ? [`Ohne ${r.failed.join(', ')}: nicht berechnet`] : []), ...(r.sums.rentElsewhereCents ? [SURPLUS_ELSEWHERE] : [])].join('. ')
     return [
       String(r.year), textField(name), euro(r.sums.incomeCents), euro(r.sums.deductibleCents), euro(r.sums.surplusCents),
       r.change ? euro(r.change.cents) : '', r.change ? percentText(r.change.percentTenths).replace(/ %$/, '').replace(/^\+/, '') : '', textField(note),

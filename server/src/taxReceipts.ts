@@ -223,7 +223,7 @@ const incomeAmounts = (x: TenancyIncome, withVat: boolean): number[] => [
   x.rentCents, x.inclusiveRentCents, x.unallocatedCents, x.allocationsCents, x.flatRateCents, x.settlementCents, x.formerYearsCents,
   ...(withVat ? [x.vatCents ?? 0] : []), x.totalCents, x.fromPreviousCents, x.forwardCents, x.paidInYearCents,
 ]
-export function incomeCsv(report: Pick<TaxReport, 'year' | 'income'>): string {
+export function incomeCsv(report: Pick<TaxReport, 'year' | 'income' | 'rentElsewhere'>): string {
   const withVat = (report.income.received?.byTenancy ?? []).some((t) => t.vat !== undefined)
   const plain = incomeColumns(report.year)
   const columns = withVat ? [...plain.slice(0, 7), VAT_COLUMN, ...plain.slice(7)] : plain
@@ -244,6 +244,8 @@ export function incomeCsv(report: Pick<TaxReport, 'year' | 'income'>): string {
   // #900: Zahlungen auf sonstige Forderungen, soweit Einnahmen; ebenso nur in der Summe des Jahres.
   const claims = report.income.received?.claimCents ?? 0
   if (claims !== 0) lines.push(['Erstattungen und Schadensersatz von Mietern', '', '', '', '', ...add(incomeAmounts({ ...zero, totalCents: claims, paidInYearCents: claims }, withVat))].join(';'))
+  // #1119: Die Datei steht allein da; ohne den Satz sähe man ihr nicht an, dass Mieten fehlen.
+  if (report.rentElsewhere) lines.push([textField(`Nicht enthalten: Mieten in einem anderen Programm, vereinbart ${euro(report.rentElsewhere.sollCents)} EUR`), '', '', '', '', ...sums.map(() => '')].join(';'))
   const total = ['Summe', '', '', '', '', ...sums.map((c) => csvField(euro(c)))].join(';')
   return `\uFEFF${[header, ...lines, total].join('\r\n')}\r\n`
 }
