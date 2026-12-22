@@ -1011,7 +1011,7 @@ export function consumptionInPeriod(readings: SnapshotReading[], from: string, t
 // eingefrorene Liste, und dieselbe Frage kommt dort für Schlüssel, Hinweise und Leerstand mehrfach. Eine offene
 // Liste wird jedes Mal neu gerechnet.
 const COVERED_DAYS = new WeakMap<readonly SnapshotReading[], Map<string, number>>()
-function coveredDays(readings: SnapshotReading[], from: string, to: string): number {
+export function coveredDays(readings: SnapshotReading[], from: string, to: string): number {
   if (!Object.isFrozen(readings)) return coveredDaysOf(readings, from, to)
   let byRange = COVERED_DAYS.get(readings)
   if (!byRange) COVERED_DAYS.set(readings, (byRange = new Map()))
@@ -1059,7 +1059,7 @@ function futureReadingsUsed(readings: readonly SnapshotReading[], period: { from
 // Monaten wären 14 Tage 11,7 %, erlaubt sind dort 4). Beides sind Schwellen zum Hinsehen, keine Regel: An den Zahlen
 // hängt kein Betrag und kein Hinweis der Abrechnung, deshalb stehen sie hier und nicht im Register.
 // `READING_EDGE_DAYS` ist auch die Frist, in der ein neu angelegter Zähler an seinen Vorgänger anschließt.
-const READING_EDGE_DAYS = 14
+export const READING_EDGE_DAYS = 14
 const READING_EDGE_SHARE = 0.04
 export const readingSlackDays = (periodDays: number): number => Math.min(READING_EDGE_DAYS, Math.floor(periodDays * READING_EDGE_SHARE))
 
@@ -1099,7 +1099,7 @@ function uncoveredSpan(readings: SnapshotReading[], start: string, end: string, 
 // jede muss das Jahr abdecken, es zählt also die kürzeste Kette (zweite Integrationsdurchsicht).
 // Ein Zähler, der vor dem Jahr endete, ist Geschichte und fällt weg; ein Zähler ohne jede Ablesung
 // zählt als Messstelle ohne Abdeckung, sonst gälte ein vergessenes Bad als gemessen.
-function unitCoveredDays(readingsPerMeter: SnapshotReading[][], from: string, to: string): number {
+export function unitCoveredDays(readingsPerMeter: SnapshotReading[][], from: string, to: string): number {
   const spans: { from: string, to: string, days: number }[] = []
   for (const readings of readingsPerMeter) {
     const segs = meterSegments(readings).segments

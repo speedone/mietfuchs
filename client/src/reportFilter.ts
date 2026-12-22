@@ -6,7 +6,8 @@
 // Der Zustand ist reines JSON mit Fassung und bleibt relativ (`current`, `default`, `last`), damit ihn #1147 speichern kann.
 import { UNIT_KIND_LABELS, UNIT_KINDS, isUnitKind } from '../../shared/unitKind.ts'
 import { isArchived } from '../../shared/archive.ts'
-import type { Property, UnitKind } from '../../shared/types.ts'
+import { METER_TYPE_LABELS } from '../../shared/wording.ts'
+import type { Property, ReportTime, UnitKind } from '../../shared/types.ts'
 import type { FilterMark, FilterRange, FilterValue } from './filterView'
 import { boundsText, compareLabel, setBounds, type FilterGroup, type RangeText } from './tableView'
 import { LEDGER_STANDING } from './ledgerTable'
@@ -15,7 +16,7 @@ import type { ReportViewId } from './reports'
 import { REPORT_SOURCES, type DimensionId, type GroupingId, type ReportScope } from './reportSources'
 
 export type { GroupingId } from './reportSources'
-export type ReportTime = { kind: 'default' } | { kind: 'year'; year: number } | { kind: 'years'; from: number; to: number } | { kind: 'last'; years: 5 }
+export type { ReportTime } from '../../shared/types.ts'
 export type ReportFilter = {
   v: 1
   // `current`: das Objekt der Seitenleiste
@@ -66,6 +67,8 @@ const DIMENSIONS: Record<ValueDim, { group: string; label: (value: string) => st
   item: { group: 'Art', label: oneOf(labelsOf(ITEM_KINDS)), mark: (l) => `Art: ${l}`, missing: 'ohne offene Posten' },
   age: { group: 'Alter', label: oneOf(labelsOf(ITEM_AGES)), missing: 'ohne offene Posten' },
   deposit: { group: 'Zu tun', label: oneOf({ todo: 'etwas zu tun', quiet: 'nichts zu tun' }), mark: (l) => `Kaution: ${l}`, missing: 'ohne Kautionen' },
+  // #1147
+  meter: { group: 'Zählerart', label: oneOf(METER_TYPE_LABELS), missing: 'ohne Zähler' },
 }
 const AREA_MISSING = 'ohne einzelne Einheiten'
 export const AREA_RANGE: FilterRange = { id: 'area', label: 'Wohnfläche', unit: 'm²', kind: 'number', hint: 'Nutzungsart und Wohnfläche nach den Angaben von heute. Ohne Wohnfläche fällt eine Einheit heraus.' }
@@ -113,10 +116,11 @@ export function stateTest(filter: Pick<ReportFilter, 'filters'>, dim: 'claim' | 
   const states = valuesOf(filter, dim)
   return states.length === 0 ? null : (state) => states.includes(state)
 }
+export const meterTest = (filter: Pick<ReportFilter, 'filters'>): ((type: string) => boolean) | null => { const types = valuesOf(filter, 'meter'); return types.length === 0 ? null : (t) => types.includes(t) }
 export const onlyFree = (filter: Pick<ReportFilter, 'filters'>): boolean => valuesOf(filter, 'free').includes('yes')
 
 // Nachzahlung vor Guthaben, der Stand wie der Weg der Abrechnung
-const FIXED_ORDER = ['backPayment', 'credit', 'draft', 'closed', 'sent', 'now', 'later', 'missing', 'open', 'owed', 'settled', 'not', 'arrears', 'even', 'unknown', 'elsewhere', 'todo', 'quiet', 'rent', 'settlement', 'claim', 'otherRent', 'd30', 'd90', 'older', 'notDue']
+const FIXED_ORDER = ['backPayment', 'credit', 'draft', 'closed', 'sent', 'now', 'later', 'missing', 'open', 'owed', 'settled', 'not', 'arrears', 'even', 'unknown', 'elsewhere', 'todo', 'quiet', 'rent', 'settlement', 'claim', 'otherRent', 'd30', 'd90', 'older', 'notDue', ...Object.keys(METER_TYPE_LABELS)]
 // Die Chips je Merkmal, das der Bericht kennt; `values`: je Zeile ein Wert, daraus die Anzahl. Wie bei den Listen entfällt eine
 // Gruppe mit nur einem Wert (sie ließe alles stehen oder nichts), Gewähltes bleibt stehen.
 // `also`: Werte, die zur Wahl stehen, ohne gezählt zu werden
@@ -146,6 +150,10 @@ export function areaRanges(scope: ReportScope, areas: readonly (number | null)[]
 
 // Die Auswahl „Objekte“ erst ab zwei nicht archivierten, wie überall
 export const canChooseProperties = (properties: readonly ReportProperty[]): boolean => properties.filter((p) => !isArchived(p)).length >= 2
+// Ob der Bericht „Objekte“ zeigt: auch mit nur noch einem Haus, solange andere (archivierte) oder gar keines ausdrücklich gewählt sind.
+// Sonst spränge still das Haus der Seitenleiste ein, unter dem Namen einer Ansicht für ein anderes.
+export const offersProperties = (filter: Pick<ReportFilter, 'properties'>, properties: readonly ReportProperty[]): boolean =>
+  canChooseProperties(properties) || (filter.properties.kind === 'some' && !(properties.length === 1 && filter.properties.ids.includes(properties[0]?.id ?? '')))
 // Was der Bericht anbietet und unter „Alle“ versteht: Der Rückblick zählt archivierte mit (ein verkauftes Haus fehlte sonst in
 // alten Jahren), der Stand heute nur, wo dort noch etwas offen sein kann (`archived`). Archivierte zuletzt.
 export function listedProperties<P extends ReportProperty>(properties: readonly P[], scope: Pick<ReportScope, 'time' | 'archived'>): P[] {
@@ -155,7 +163,7 @@ export function listedProperties<P extends ReportProperty>(properties: readonly 
 export function chosenProperties<P extends ReportProperty>(filter: ReportFilter, properties: readonly P[], current: P | null, scope: Pick<ReportScope, 'time' | 'archived' | 'compares'>): P[] {
   const own = current ? [current] : []
   const chosen = filter.properties
-  if ((chosen.kind === 'current' && !scope.compares) || !canChooseProperties(properties)) return own
+  if ((chosen.kind === 'current' && !scope.compares) || !offersProperties(filter, properties)) return own
   const listed = listedProperties(properties, scope)
   return chosen.kind !== 'some' ? listed : listed.filter((p) => chosen.ids.includes(p.id))
 }
@@ -252,7 +260,7 @@ function allMarks(filter: ReportFilter, scope: ReportScope | null, properties: r
   const listed = listedProperties(properties, scope ?? { time: 'years' })
   const time = timeMark(filter.time, scope, thisYear, defaultYear)
   let places: FilterMark[] = []
-  if (canChooseProperties(properties)) {
+  if (offersProperties(filter, properties)) {
     if (chosen.kind === 'all') places = [{ kind: 'filter', id: ALL_ID, label: 'Alle Objekte' }]
     else if (chosen.kind === 'some' && chosen.ids.length > NAMES_UP_TO) places = [{ kind: 'filter', id: ALL_ID, label: `${listed.filter((p) => chosen.ids.includes(p.id)).length} von ${listed.length} Objekten` }]
     else if (chosen.kind === 'some') {
@@ -322,7 +330,7 @@ export function groupingOf(filter: ReportFilter, view: ReportViewId, scope: Repo
 // ---------- Merken ----------
 
 const isYear = (y: unknown): y is number => typeof y === 'number' && Number.isInteger(y) && y >= 1900 && y <= 2999
-function readTime(raw: unknown): ReportTime {
+export function readTime(raw: unknown): ReportTime {
   const t = (raw ?? {}) as { kind?: unknown; year?: unknown; from?: unknown; to?: unknown }
   if (t.kind === 'year' && isYear(t.year)) return { kind: 'year', year: t.year }
   if (t.kind === 'years' && isYear(t.from) && isYear(t.to) && t.from <= t.to) return { kind: 'years', from: t.from, to: t.to }
@@ -335,11 +343,13 @@ export function readReportFilter(raw: string | null, propertyIds: readonly strin
   if (typeof data !== 'object' || data === null || (data as { v?: unknown }).v !== 1) return EMPTY_REPORT_FILTER
   const d = data as { properties?: { kind?: unknown; ids?: unknown }; time?: unknown; filters?: unknown; ranges?: Record<string, unknown>; groups?: Record<string, unknown> }
   const ids = Array.isArray(d.properties?.ids) ? propertyIds.filter((id) => (d.properties?.ids as unknown[]).includes(id)) : []
+  // Leer gewählt bleibt leer (auch eine Ansicht, deren Objekte es nicht mehr gibt, #1147); nur ein inzwischen gelöschtes fällt auf das gewählte zurück
+  const picked = d.properties?.kind === 'some' && (ids.length > 0 || (Array.isArray(d.properties.ids) && d.properties.ids.length === 0))
   const area = d.ranges?.area as Partial<RangeText> | undefined
   const groups = Object.entries(d.groups ?? {}).filter(([view, g]) => Object.hasOwn(REPORT_SOURCES, view) && typeof g === 'string' && Object.hasOwn(GROUPING_LABELS, g))
   return {
     v: 1,
-    properties: d.properties?.kind === 'all' ? { kind: 'all' } : d.properties?.kind === 'some' && ids.length > 0 ? { kind: 'some', ids } : { kind: 'current' },
+    properties: d.properties?.kind === 'all' ? { kind: 'all' } : picked ? { kind: 'some', ids } : { kind: 'current' },
     time: readTime(d.time),
     filters: Array.isArray(d.filters) ? d.filters.filter((f): f is string => typeof f === 'string' && splitId(f) !== null) : [],
     ...(typeof area?.from === 'string' && typeof area.to === 'string' ? { ranges: { area: { from: area.from, to: area.to } } } : {}),

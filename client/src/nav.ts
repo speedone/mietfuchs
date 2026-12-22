@@ -104,6 +104,8 @@ export const PAGE_VIEWS = {
     deposits: 'Kautionen',
     // #1146
     openItems: 'Offene Posten', rentIncome: 'Mieteinnahmen', comparison: 'Objektvergleich',
+    // #1147
+    consumption: 'Verbrauch je Wohnung',
     // #1144: kein eigener Bericht mehr, öffnet „Ergebnis je Mieter“ mit allen Objekten (Knopf unter „Mehr“ der Abrechnung)
     tenantResultsAll: 'Ergebnis aller Objekte',
   },

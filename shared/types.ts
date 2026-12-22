@@ -1415,6 +1415,57 @@ export type Meter = {
   scope?: 'property' | 'common'
 }
 
+// Bericht „Verbrauch je Wohnung“ (#1147), `GET /api/unit-consumption/:period`: je Wohnung und Zählerart der Verbrauch im
+// Abrechnungszeitraum und im Zeitraum davor (server/src/unitConsumption.ts). Der Name des Zählers steht bei jeder Lücke.
+export type ConsumptionProblem = { kind: 'negative' | 'replacement' | 'sameDay' | 'future'; meter: string }
+export type ConsumptionValue = {
+  // null: An keinem Tag gemessen. Sonst, was die Ablesungen hergeben; nie auf den Zeitraum hochgerechnet
+  value: number | null
+  // An wie vielen Tagen jede Messstelle gemessen hat, und wie lang der Zeitraum ist
+  coveredDays: number
+  periodDays: number
+  // Gemessen über den ganzen Zeitraum (mit dem Spielraum am Rand, den auch das Cockpit lässt) und ohne Widerspruch: Nur dann
+  // taugt der Wert für einen Vergleich
+  full: boolean
+  gaps: { meter: string; from: string; to: string }[]
+  // Zähler ohne einen gemessenen Tag; `last` die jüngste Ablesung, `readings` wie viele es überhaupt gibt
+  unread: { meter: string; last: string | null; readings: number }[]
+  // Tage am Rand ohne Ablesung, im Spielraum
+  slack: { from: string; to: string }[]
+  // Der Stand an einer Grenze des Zeitraums ist zwischen zwei Ablesungen tagesanteilig gerechnet
+  interpolated: { day: string; before: string; after: string }[]
+  // Geschätzte Stände, aus denen der Wert entsteht
+  estimated: string[]
+  problems: ConsumptionProblem[]
+}
+export type UnitConsumptionTenant = {
+  tenancyId: string; tenantName: string; from: string; to: string
+  value: number | null
+  // An jedem Wechsel dieser Zeit liegt eine Ablesung; sonst ist tagesanteilig geteilt
+  measured: boolean
+}
+export type MeterExchange = { day: string; gap: boolean }
+export type UnitConsumptionRow = {
+  key: string
+  // `house` Hauptzähler, `common` ein Teil des Hauses, `plant` die Heizanlage
+  place: 'unit' | 'house' | 'common' | 'plant'
+  unitId: string | null
+  type: MeterType
+  meters: { id: string; name: string }[]
+  // Leer, wo keine angegeben ist; beim Heizkostenverteiler `rated`: mit dem Bewertungsfaktor malgenommen
+  unit: string
+  rated: boolean
+  // Ein Gerät mit eigener Zeile, das getauscht wurde oder ein anderes ersetzt (als eigener Zähler angelegt): der Tag des Tauschs;
+  // mit `gap` seine letzte bzw. erste Ablesung, wenn zwischen beiden Geräten einige Tage fehlen
+  replacedOn: MeterExchange | null
+  replacesSince: MeterExchange | null
+  current: ConsumptionValue
+  previous: ConsumptionValue
+  // Wer im Zeitraum dort wohnte, mit seinem Teil
+  tenants: UnitConsumptionTenant[]
+}
+export type UnitConsumptionReport = { period: BillingPeriod; previous: BillingPeriod; rows: UnitConsumptionRow[] }
+
 // Bezugszähler und verteilter Rest einer Position nach Verbrauch (#98, Entwurf 2026-11-04-virtuelle-zaehler-design.md).
 export type MeterRestKey = 'area' | 'persons' | 'units'
 export type MeterRestTarget = 'landlord' | 'selfUse' | 'excluded' | { key: MeterRestKey | 'direct'; unitIds: string[] }
@@ -2381,6 +2432,25 @@ export type CustomReminder = {
   note: string | null
   doneOn: string | null
 }
+
+// Eine gespeicherte Ansicht der Seite „Berichte“ (#1147, `report_views`): ein Bericht samt Auswahl unter einem Namen des Nutzers,
+// für alle Objekte zusammen. Der Server prüft nur die Gestalt; welche Berichte, Merkmale, Gruppen und Haken es gibt, weiß die
+// Oberfläche (reportViewState.ts). Was dort oder im Bestand fehlt, nennt sie beim Öffnen.
+// `default`: ohne eigene Wahl, je Bericht das Jahr der Seitenleiste, das Vorjahr oder alle Jahre (`defaultYearOf`, `rangeOf`).
+export type ReportTime = { kind: 'default' } | { kind: 'year'; year: number } | { kind: 'years'; from: number; to: number } | { kind: 'last'; years: 5 }
+export type ReportViewSettings = {
+  v: 1
+  // `current`: das Objekt der Seitenleiste; `all` schließt später angelegte ein; der Name nur, um ein gelöschtes zu nennen
+  // `known` nur in einem Bericht ohne archivierte Objekte: welche beim Speichern dabei waren, damit er sagt, wenn eines fehlt
+  properties: { kind: 'current' } | { kind: 'all'; known?: string[] } | { kind: 'some'; items: { id: string; name: string }[] }
+  time: ReportTime
+  filters: string[]
+  area?: { from: string; to: string }
+  group?: string
+  // Eigene Angaben des Berichts, die nicht im Filter stehen (`REPORT_CHOICES` in client/src/storedChoice.ts)
+  choices?: Record<string, boolean | number>
+}
+export type SavedReportView = { id: string; name: string; report: string; settings: ReportViewSettings }
 
 // Eine erledigte Arbeit (#801, PR 5, Entwurf 2026-12-04-wartung-design.md, 6): am Haus (`unitId` und `equipmentId`
 // null), an einer Wohnung oder an einem Gerät. **Kein Betrag** (Entwurf 6.2, E4): Geld steht nur an den verknüpften

@@ -2,12 +2,13 @@
 // eigene Meldung (Satzung und Entsorger können verschieden sein), deshalb ohne Summe über alle. Lädt `GET /api/waste-report` je
 // Objekt und rechnet nichts selbst; Blatt (wasteReportView.ts) und Datei (shared/wasteReportCsv.ts) entstehen in der Seite.
 // Zähltag und Selbstnutzung sind Angaben dieses Berichts und stehen deshalb nicht in der gemeinsamen Leiste.
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { api } from '../api'
 import { saveBlob } from '../download'
 import { useReportSelection } from '../reportFilterState'
 import { exportedText, reportFacts, reportFilename } from '../reportOutput'
 import type { ReportViewProps } from '../reportViews'
+import { COUNT_DAY_CHOICE, COUNT_SELF_CHOICE, useStoredChoice, useStoredDay } from '../storedChoice'
 import { useReportParts, useWhenFresh } from '../useReportParts'
 import {
   cellText, countedText, emptyMonthsText, sumTexts, WASTE_DAY_DEFAULT, WASTE_MONTHS, WASTE_SEPARATE_NOTE, WASTE_SOURCE_NOTE, wasteDayOptions, wasteFacts, wasteIssues, wasteMissing, wastePrint, wasteReportPath, type WastePart,
@@ -69,8 +70,9 @@ function WasteReportTable({ report: r, place }: { report: WasteReport; place: st
 export default function WasteReportView({ onClose }: ReportViewProps) {
   const sel = useReportSelection('wasteReport')
   const { year, several, chosen } = sel
-  const [day, setDay] = useState(WASTE_DAY_DEFAULT)
-  const [includeSelf, setIncludeSelf] = useState(true)
+  const [day, setDay] = useStoredDay(COUNT_DAY_CHOICE, WASTE_DAY_DEFAULT)
+  const [wantsSelf, setIncludeSelf] = useStoredChoice(COUNT_SELF_CHOICE)
+  const includeSelf = wantsSelf ?? true
   const { parts: loaded, failed, state, retry, fresh, progress } = useReportParts(chosen, `${year} ${day} ${includeSelf}`,
     (id, signal) => api<WasteReport>(wasteReportPath(id, { year, day, includeSelf }), { signal }))
   const toast = useToast()
@@ -85,7 +87,7 @@ export default function WasteReportView({ onClose }: ReportViewProps) {
   const issues = shown.filled.flatMap((p) => wasteIssues(p.report).map((t) => (shown.several ? `${p.name}, ${t}` : t)))
   return (
     <ReportFrame title="Müllmeldung" subtitle="Personen je Einheit und Monat, mit Summe je Eingang und für das Objekt." onClose={onClose}>
-      <ReportBar sel={sel} groups={[]} ranges={[]} rows={0} print={filled.length > 0 ? print : null} csv={filled.length > 0 ? csv : null} wait={fresh ? null : WAIT_TEXT} />
+      <ReportBar sel={sel} choices={{ ...(day === WASTE_DAY_DEFAULT ? {} : { [COUNT_DAY_CHOICE.id]: day }), [COUNT_SELF_CHOICE.id]: includeSelf }} groups={[]} ranges={[]} rows={0} print={filled.length > 0 ? print : null} csv={filled.length > 0 ? csv : null} wait={fresh ? null : WAIT_TEXT} />
       <div className="field-grid">
         <Field label="Gezählt am" hint="Viele Satzungen zählen am Monatsersten; eine Änderung zählt dann ab dem Folgemonat.">
           <select value={day} onChange={(e) => setDay(Number(e.target.value))}>

@@ -20,7 +20,7 @@
 // kein einfaches Objekt oder Feld ist (Map, Datum), gilt nur als gleich, wenn er derselbe ist. Ein offener Bestand wird
 // nie gemerkt, wie bei `onStock`.
 
-import type { BillingPeriod, Property, RentLedger, Tenancy, TaxReport, Unit } from '../../shared/types.ts'
+import type { BillingPeriod, Property, RentLedger, Tenancy, TaxReport, Unit, UnitConsumptionReport } from '../../shared/types.ts'
 import { calendarYearPeriod } from '../../shared/period.ts'
 import { computeSettlement, consumptionOverview, rentLedger, taxReportFor, type ComputedSettlement } from './calc.ts'
 import { ledgerStatementsFor, ledgerStatementsOfYear, type LedgerClosedSource } from './ledgerStatements.ts'
@@ -28,6 +28,7 @@ import { laterPrepayments } from './laterPrepayments.ts'
 import { claimTargetOf } from '../../shared/claims.ts'
 import { narrowToProperty, snapshotFor } from './snapshot.ts'
 import { onStock } from './stockMemo.ts'
+import { unitConsumption } from './unitConsumption.ts'
 import { UNOPENED } from './db/standText.ts'
 import { openBaseRentReader } from './letterOffset.ts'
 import { rentIncreaseOverviewRows } from './rentIncreaseOverview.ts'
@@ -156,6 +157,11 @@ export function settlementOfStock(stock: SliceSource, propertyId: string, period
 
 export function consumptionOfStock(stock: SliceSource, propertyId: string, period: BillingPeriod, day: string): ReturnType<typeof consumptionOverview> {
   return onProperty(stock, propertyId, `consumption:${period.from}:${period.to}:${day}`, (slice) => consumptionOverview(snapshotFor(slice, propertyId, period), { asOf: day }))
+}
+
+// #1147: Verbrauch je Wohnung im Zeitraum und im Zeitraum davor
+export function unitConsumptionOfStock(stock: SliceSource, propertyId: string, period: BillingPeriod, day: string): UnitConsumptionReport {
+  return onProperty(stock, propertyId, `unit-consumption:${period.from}:${period.to}:${day}`, (slice) => unitConsumption(snapshotFor(slice, propertyId, period), { asOf: day }))
 }
 
 // `settlementVat` (#316): die Steuer der Zahlungen aus Abrechnungen je Mietverhältnis, installationsweit gerechnet. Die

@@ -22,6 +22,7 @@ import RentIncreaseReport from './components/RentIncreaseReport'
 import OpenItemsReport from './components/OpenItemsReport'
 import RentIncomeReport from './components/RentIncomeReport'
 import ComparisonReport from './components/ComparisonReport'
+import ConsumptionReport from './components/ConsumptionReport'
 import DepositsReport from './components/DepositsReport'
 
 export type ReportViewProps = {
@@ -54,6 +55,8 @@ export const REPORT_VIEWS: Record<ReportViewId, ComponentType<ReportViewProps>> 
   openItems: OpenItemsReport,
   rentIncome: RentIncomeReport,
   comparison: ComparisonReport,
+  // #1147
+  consumption: ConsumptionReport,
 }
 
 // Der Baustein eines Berichts
