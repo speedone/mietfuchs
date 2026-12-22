@@ -77,7 +77,7 @@ export function smallRepairStart(start: WorkInvoiceStart, tenancies: readonly Te
 export function smallRepairStartNote(start: WorkInvoiceStart, tenancies: readonly Tenancy[], units: readonly Pick<Unit, 'id' | 'parentUnitId'>[]): string | null {
   const { tenancyId } = smallRepairStart(start, tenancies, units)
   const name = tenancies.find((t) => t.id === tenancyId)?.tenantName
-  return name === undefined ? null : `Unter „${SMALL_REPAIR_LABEL}“ ist ${name} vorgewählt, weil der Mietvertrag eine Kleinreparaturklausel hat. Tragen Sie die Reparatur selbst, wählen Sie dort „keinem Mieter zugeordnet“. Hat er sie zu vertreten, etwa einen Schlüssel verloren, wählen Sie das ebenfalls und legen danach die Forderung an.`
+  return name === undefined ? null : `Unter „${SMALL_REPAIR_LABEL}“ ist ${name} vorgewählt, weil der Mietvertrag eine Kleinreparaturklausel hat. Tragen Sie die Reparatur selbst, wählen Sie dort „keinem Mieter zugeordnet“. Hat der Mieter sie zu vertreten, etwa einen Schlüssel verloren, wählen Sie das ebenfalls und legen danach die Forderung an.`
 }
 
 export function workInvoiceForm(start: WorkInvoiceStart, units: Unit[], meters: Meter[], ctx?: KeyContext, tenancies: readonly Tenancy[] = [], allUnits: readonly Unit[] = units): ItemForm {
