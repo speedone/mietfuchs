@@ -231,6 +231,14 @@ test('Verlauf: Felder der Prüfungen und Termine wie in den Fenstern', () => {
   expect(formatValue('repeat_months', null, 'custom_reminders')).toBe('leer')
 })
 
+// #1147: Die Auswahl einer gespeicherten Ansicht steht als JSON in der Datenbank
+test('Verlauf: gespeicherte Ansicht mit Bericht und Auswahl in Worten', () => {
+  expect(fieldLabel('settings', 'report_views')).toBe('Auswahl')
+  expect(formatValue('report', 'openItems', 'report_views')).toBe('Offene Posten')
+  expect(formatValue('settings', JSON.stringify({ v: 1, properties: { kind: 'all' }, time: { kind: 'year', year: 2024 }, filters: ['item:rent', 'age:older'], choices: { items: true } }), 'report_views')).toBe('Alle Objekte, immer 2024, 2 Filter, eigener Haken')
+  expect(formatValue('settings', 'x', 'report_views')).toBe('unlesbar')
+})
+
 // Durchsicht S2 (#801): Die Geräte einer Arbeit (Sammelerledigung) standen im Verlauf als „work_equipment“. Jede Tabelle,
 // die das Journal kennt, hat einen Namen.
 // Das Journal des Servers über einen Pfad in einer Variablen: vitest lädt es, die Typprüfung des Clients folgt ihm nicht.

@@ -2,7 +2,7 @@
 // Berichte als Kacheln nach Fragen, jede mit einem Satz und „Ansehen“. Ein Bericht (Art `report`, reportViews.tsx) steht
 // seit #1128 in der Seite statt der Kacheln, über die ganze Breite (seine Tabellen sind bis 1180 px breit, neben einer
 // Liste wären sie zu eng); `berichte:<Kennung>` springt hinein (`useViewJump`). Die Anlage V (Art `link`) bleibt
-// eine Arbeitsseite; ihre Kachel steht unter „Steuer“ und führt mit „Zu …“ dorthin. Die Seite selbst rechnet nichts und lädt nur bei leerem Objekt (`useReportStock`); was sie zeigt, steht in reports.ts.
+// eine Arbeitsseite; ihre Kachel steht unter „Steuer“ und führt mit „Zu …“ dorthin. Die Seite selbst rechnet nichts und lädt nur die gespeicherten Ansichten (#1147) und bei leerem Objekt den Bestand (`useReportStock`); was sie zeigt, steht in reports.ts.
 import { useEffect, useRef, useState } from 'react'
 import PageHeader from '../components/PageHeader'
 import Card from '../components/Card'
@@ -19,10 +19,15 @@ import { FilterMarks, useFilterPanel } from '../components/FilterTools'
 import { currentIfNone, fromFilterValue, EMPTY_REPORT_FILTER, placeText, spanText, reportMarks, reportReach, resetReportFilter, toFilterValue, type ReportFilter } from '../reportFilter'
 import { ReportFilterProvider, selectionOf, useStoredReportFilter, type ReportFilterState } from '../reportFilterState'
 import { REPORT_SOURCES } from '../reportSources'
+import { SavedViewTiles } from '../components/SavedReportViews'
+import { SavedViewsProvider, useSavedReportViews } from '../savedReportViews'
+import { choiceOf, openSettings } from '../reportViewState'
+import { storeChoice } from '../storedChoice'
 import { useOptionalPeriod } from '../period'
 import { localToday } from '../periodForm'
 import { PAGE_VIEWS } from '../nav'
 import type { Settings, Tenancy, Unit } from '../types'
+import type { SavedReportView } from '../../../shared/types.ts'
 
 const REPORT_STORAGE_KEY = 'mietfuchs.berichte.bericht'
 function storedReport(): ReportViewId | null {
@@ -70,7 +75,8 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
     setOpenState(view)
   }
   // Nach „Alle Berichte“ der Fokus auf den Knopf der Kachel, von der man kam
-  const back = useRef<ReportViewId | null>(null)
+  const back = useRef<string | null>(null)
+  const saved = useSavedReportViews()
   const jump = useViewJump('berichte')
   const jumpSeq = jump?.seq
   // Der gemeinsame Filter der Berichte (#1144); ein Sprung von außen fragt nach dem gewählten Objekt und setzt ihn zurück
@@ -80,6 +86,7 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
     shared.setFilter(jumpFilter(jump.view))
     if (Object.hasOwn(PAGE_VIEWS.berichte, jump.view)) {
       const view = jump.view === ALL_RESULTS ? 'tenantResults' : jump.view as ReportViewId
+      saved.setOpenId(null)
       setOpen(fitsStock(view) ? view : null, false)
       // Schon offen: Der Rahmen hängt nicht neu ein, also den Fokus selbst auf seinen Titel (Durchsicht N4)
       if (view === open && fitsStock(view)) document.querySelector<HTMLElement>('[data-report-title]')?.focus()
@@ -90,14 +97,27 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
   useEffect(() => {
     if (open !== null || back.current === null) return
     // Zeigt die Kachel statt des Knopfs einen Grund (geöffnet per Sprung), den Seitentitel (Durchsicht N2)
-    const button = document.querySelector<HTMLElement>(`[data-report-view="${back.current}"]`)
+    const button = document.querySelector<HTMLElement>(back.current)
     if (button) button.focus()
     else focusPageTitle()
     back.current = null
   }, [open])
   const close = () => {
-    back.current = open
+    back.current = saved.openId !== null ? `[data-saved-view="${CSS.escape(saved.openId)}"]` : `[data-report-view="${open}"]`
+    saved.setOpenId(null)
     setOpen(null)
+  }
+  // Eine gespeicherte Ansicht (#1147): Ihre Auswahl gilt ab jetzt wie eine selbst getroffene, die Gruppen anderer Berichte bleiben
+  const openSaved = (v: SavedReportView) => {
+    const view = v.report as ReportViewId
+    const { filter, choice } = openSettings(view, v.settings, properties)
+    const { [view]: _own, ...others } = shared.filter.groups ?? {}
+    const groups = { ...others, ...filter.groups }
+    shared.setFilter({ ...filter, ...(Object.keys(groups).length > 0 ? { groups } : {}) })
+    const own = choiceOf(view)
+    if (own) storeChoice(own.key, choice)
+    saved.setOpenId(v.id)
+    setOpen(view)
   }
   // Aus dem Vergleich in den Bericht hinter einer Spalte: mit denselben Objekten und demselben Jahr und ohne einen alten Filter, den der
   // Vergleich nicht kennt; sonst stünde dort eine andere Zahl
@@ -106,6 +126,7 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
     const compares = open !== null && REPORT_SOURCES[open].compares === true
     const everything = compares && filter.properties.kind === 'current'
     setFilter({ ...(compares ? { ...resetReportFilter(filter), properties: filter.properties } : filter), ...(everything ? { properties: { kind: 'all' as const } } : {}), ...(year !== undefined ? { time: { kind: 'year' as const, year } } : {}) })
+    saved.setOpenId(null)
     setOpen(view)
   }
   const sections = reportSections(stock)
@@ -127,7 +148,7 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
           vorher der Reiter der Kosten, Durchsicht #1010 S2) */}
       <PageHeader context={sel?.scope.counts === 'day' ? 'property' : 'period'} place={place} span={span} own={open !== null} title="Berichte"
         subtitle="Die Berichte nach Fragen geordnet, zum Ansehen, Drucken und Speichern." />
-      {View ? <ReportFilterProvider value={shared}><View onClose={close} onNavigate={onNavigate} onOpenReport={openReport} settings={settings} /></ReportFilterProvider> : <><SetFilters {...shared} />{sections.map((s) => (
+      {View ? <SavedViewsProvider value={saved}><ReportFilterProvider value={shared}><View onClose={close} onNavigate={onNavigate} onOpenReport={openReport} settings={settings} /></ReportFilterProvider></SavedViewsProvider> : <><SavedViewTiles saved={saved} stock={stock} properties={properties} onOpen={openSaved} /><SetFilters {...shared} />{sections.map((s) => (
         <section key={s.id} aria-labelledby={`berichte-${s.id}`}>
           <h2 id={`berichte-${s.id}`} className="help-section">{s.title}</h2>
           <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 list-none m-0 p-0">
@@ -139,7 +160,7 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
                     {reason !== null
                       ? <p className="text-s m-0">{reason}</p>
                       : entry.kind === 'report'
-                        ? <button type="button" className="btn small secondary" data-report-view={entry.view} onClick={() => setOpen(entry.view)}>Ansehen{' '}<span className="sr-only">({entry.title})</span></button>
+                        ? <button type="button" className="btn small secondary" data-report-view={entry.view} onClick={() => { saved.setOpenId(null); setOpen(entry.view) }}>Ansehen{' '}<span className="sr-only">({entry.title})</span></button>
                         : <button type="button" className="btn small secondary" onClick={() => onNavigate(entry.target)}>Zu {whereOf(entry)} →</button>}
                   </div>
                 </Card>

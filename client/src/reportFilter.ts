@@ -6,7 +6,7 @@
 // Der Zustand ist reines JSON mit Fassung und bleibt relativ (`current`, `default`, `last`), damit ihn #1147 speichern kann.
 import { UNIT_KIND_LABELS, UNIT_KINDS, isUnitKind } from '../../shared/unitKind.ts'
 import { isArchived } from '../../shared/archive.ts'
-import type { Property, UnitKind } from '../../shared/types.ts'
+import type { Property, ReportTime, UnitKind } from '../../shared/types.ts'
 import type { FilterMark, FilterRange, FilterValue } from './filterView'
 import { boundsText, compareLabel, setBounds, type FilterGroup, type RangeText } from './tableView'
 import { LEDGER_STANDING } from './ledgerTable'
@@ -15,7 +15,7 @@ import type { ReportViewId } from './reports'
 import { REPORT_SOURCES, type DimensionId, type GroupingId, type ReportScope } from './reportSources'
 
 export type { GroupingId } from './reportSources'
-export type ReportTime = { kind: 'default' } | { kind: 'year'; year: number } | { kind: 'years'; from: number; to: number } | { kind: 'last'; years: 5 }
+export type { ReportTime } from '../../shared/types.ts'
 export type ReportFilter = {
   v: 1
   // `current`: das Objekt der Seitenleiste
@@ -322,7 +322,7 @@ export function groupingOf(filter: ReportFilter, view: ReportViewId, scope: Repo
 // ---------- Merken ----------
 
 const isYear = (y: unknown): y is number => typeof y === 'number' && Number.isInteger(y) && y >= 1900 && y <= 2999
-function readTime(raw: unknown): ReportTime {
+export function readTime(raw: unknown): ReportTime {
   const t = (raw ?? {}) as { kind?: unknown; year?: unknown; from?: unknown; to?: unknown }
   if (t.kind === 'year' && isYear(t.year)) return { kind: 'year', year: t.year }
   if (t.kind === 'years' && isYear(t.from) && isYear(t.to) && t.from <= t.to) return { kind: 'years', from: t.from, to: t.to }
@@ -335,11 +335,13 @@ export function readReportFilter(raw: string | null, propertyIds: readonly strin
   if (typeof data !== 'object' || data === null || (data as { v?: unknown }).v !== 1) return EMPTY_REPORT_FILTER
   const d = data as { properties?: { kind?: unknown; ids?: unknown }; time?: unknown; filters?: unknown; ranges?: Record<string, unknown>; groups?: Record<string, unknown> }
   const ids = Array.isArray(d.properties?.ids) ? propertyIds.filter((id) => (d.properties?.ids as unknown[]).includes(id)) : []
+  // Leer gewählt bleibt leer (auch eine Ansicht, deren Objekte es nicht mehr gibt, #1147); nur ein inzwischen gelöschtes fällt auf das gewählte zurück
+  const picked = d.properties?.kind === 'some' && (ids.length > 0 || (Array.isArray(d.properties.ids) && d.properties.ids.length === 0))
   const area = d.ranges?.area as Partial<RangeText> | undefined
   const groups = Object.entries(d.groups ?? {}).filter(([view, g]) => Object.hasOwn(REPORT_SOURCES, view) && typeof g === 'string' && Object.hasOwn(GROUPING_LABELS, g))
   return {
     v: 1,
-    properties: d.properties?.kind === 'all' ? { kind: 'all' } : d.properties?.kind === 'some' && ids.length > 0 ? { kind: 'some', ids } : { kind: 'current' },
+    properties: d.properties?.kind === 'all' ? { kind: 'all' } : picked ? { kind: 'some', ids } : { kind: 'current' },
     time: readTime(d.time),
     filters: Array.isArray(d.filters) ? d.filters.filter((f): f is string => typeof f === 'string' && splitId(f) !== null) : [],
     ...(typeof area?.from === 'string' && typeof area.to === 'string' ? { ranges: { area: { from: area.from, to: area.to } } } : {}),

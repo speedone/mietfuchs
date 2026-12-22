@@ -12,7 +12,7 @@ import { areaRanges, effectiveText, EMPTY_REPORT_FILTER, filterGroups } from '..
 import { useReportSelection } from '../reportFilterState'
 import { exportedText, reportFacts, reportFilename } from '../reportOutput'
 import type { ReportViewProps } from '../reportViews'
-import { useStoredChoice } from '../storedChoice'
+import { REPORT_CHOICES, useStoredChoice } from '../storedChoice'
 import { TOOLS_FROM } from '../tableView'
 import type { InstallmentPlanView, PaymentListItem, RentLedger, RentStatementView, SettlementClaims, Tenancy, TenantClaims, Unit } from '../types'
 import { tenancyFactsOf } from '../unitFacts'
@@ -47,7 +47,7 @@ export default function OpenItemsReport({ onClose, onNavigate, settings }: Repor
     return { id: p.id, name: p.name, ...p.data, deadlineDays: property?.paymentDeadlineDays ?? settings?.paymentDeadlineDays ?? null, archivedOn: property?.archivedOn ?? null, ownedFrom: property?.ownershipTransferOn ?? null, rentElsewhere: property?.rentElsewhereFrom !== undefined }
   }), [loaded, chosen, settings])
   // Ab fünf Objekten zuerst die Kurzfassung: 26 Objekte wären mit jedem Posten 37 Seiten. Wer selbst wählt, behält seine Wahl
-  const [wanted, choose] = useStoredChoice('mietfuchs.berichte.posten')
+  const [wanted, choose] = useStoredChoice(REPORT_CHOICES.openItems.key)
   const withItems = wanted ?? chosen.length < FOLD_FROM
   const view = useMemo(() => openItemsView(parts, applied, grouping, several, today, withItems), [parts, applied, grouping, several, today, withItems])
   const all = useMemo(() => openItemsView(parts, EMPTY_REPORT_FILTER, 'none', several, today), [parts, several, today])

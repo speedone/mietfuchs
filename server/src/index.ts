@@ -150,6 +150,7 @@ import { readLandlordVatSteps, readTaxIdentifier, VAT_CONVERSION, VatDataError }
 import { conversionContext, planConversion, skippedReason, type ConvertPlan } from '../../shared/vatConvert.ts'
 import { requireSettingsStatusConfirmed } from './db/vatStatusGuard.ts'
 import { clearLockedPending, keepLockedPending, keepLockedRows, keptNotes, type LockedRows, lockedCount, lockedRows, NO_LOCKED_ROWS, readLockedPending } from './retention.ts'
+import { insertReportView, listReportViews, NO_REPORT_VIEW, removeReportView, ReportViewError, updateReportView } from './db/reportViews.ts'
 import { completeReminder, insertReminder, listReminders, NO_REMINDER, ReminderError, removeReminder, updateReminder } from './db/customReminders.ts'
 import { DutySettingError, lastDoneOfBody, listDutySettings, recordLastDone, saveDutySetting } from './db/dutySettings.ts'
 import { isEquipmentKind } from '../../shared/equipment.ts'
@@ -2719,6 +2720,25 @@ app.post('/api/custom-reminders/:id/done', async (req, res) => {
 app.delete('/api/custom-reminders/:id', async (req, res) => {
   const removed = await writeData((db) => removeReminder(db, req.params.id))
   if (!removed) return res.status(404).json({ error: NO_REMINDER })
+  res.json({ ok: true })
+})
+
+// ---------- Gespeicherte Ansichten der Berichte (#1147) ----------
+// Regeln in db/reportViews.ts. Ohne `?property=`: Eine Ansicht gilt für alle Objekte und nennt ihre selbst.
+app.get('/api/report-views', async (_req, res) => {
+  res.json(await readData(listReportViews))
+})
+app.post('/api/report-views', async (req, res) => {
+  res.status(201).json(await writeData((db) => insertReportView(db, newId(), bodyObject(req))))
+})
+app.put('/api/report-views/:id', async (req, res) => {
+  const updated = await writeData((db) => updateReportView(db, req.params.id, bodyObject(req)))
+  if (!updated) return res.status(404).json({ error: NO_REPORT_VIEW })
+  res.json(updated)
+})
+app.delete('/api/report-views/:id', async (req, res) => {
+  const removed = await writeData((db) => removeReportView(db, req.params.id))
+  if (!removed) return res.status(404).json({ error: NO_REPORT_VIEW })
   res.json({ ok: true })
 })
 
@@ -8696,7 +8716,7 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   // Umsatzsteuer (#316): bei einer Rückfrage mit Liste (E6).
   if (err instanceof VatDataError) return res.status(err.status).json({ error: err.message, ...(err.details ?? {}) })
   if (err instanceof CostBulkError) return res.status(err.status).json({ error: err.message })
-  if (err instanceof EquipmentError || err instanceof DutySettingError || err instanceof ReminderError || err instanceof WorkError || err instanceof DamageError) return res.status(err.status).json({ error: err.message })
+  if (err instanceof EquipmentError || err instanceof DutySettingError || err instanceof ReminderError || err instanceof ReportViewError || err instanceof WorkError || err instanceof DamageError) return res.status(err.status).json({ error: err.message })
   // Ablehnungen, deren Meldung schon für den Nutzer geschrieben ist (#92).
   if (err instanceof RouteProblem || err instanceof RentElsewhereError || err instanceof CrossPropertyError || err instanceof PeriodError || err instanceof PeriodConflict || err instanceof TenantChangeError || err instanceof BookingRefusal || err instanceof HeatingError || err instanceof DepositError || err instanceof InstallmentError || err instanceof TenantClaimError || err instanceof BankError || err instanceof DepositHoldError || err instanceof LetterInputError || err instanceof LetterDesignError || err instanceof StaleTenancyError || err instanceof LawOverrideError || err instanceof IbanRefusal || err instanceof PaymentError || err instanceof ContractError || err instanceof MeterRestError || err instanceof LocalRentError || err instanceof RentDataError || err instanceof RentIncreaseError || err instanceof TenancyStartMissing || err instanceof ClosedAtUnreadable || err instanceof NewerFrozenFormat) {
     return res.status(err.status).json({ error: err.message })

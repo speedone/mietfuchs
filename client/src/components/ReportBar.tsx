@@ -18,6 +18,8 @@ import { FilterButton, FilterMarks, FilterPanel, useFilterPanel } from './Filter
 import ListPrint from './ListPrint'
 import { useAfterDelay } from './LoadGate'
 import { NoticeBox } from './Notice'
+import { OpenViewRow, SaveViewButton } from './SavedReportViews'
+import { useSavedViews } from '../savedReportViews'
 import type { FailedPart } from '../useReportParts'
 
 const COUNTS_TEXT = {
@@ -46,6 +48,7 @@ export default function ReportBar({ sel, groups, ranges, rows, dataYears = [], p
 }) {
   const { filter, setFilter, scope, view, several, canChoose, current, listed, properties, thisYear, grouping } = sel
   const panel = useFilterPanel()
+  const savable = useSavedViews() !== null
   const reasonId = useId()
   const marks = reportMarks(filter, scope, properties, thisYear, scope.time === 'years' && !scope.oneYear ? null : sel.defaultYear)
   const isSet = isReportFilterSet(filter)
@@ -80,6 +83,7 @@ export default function ReportBar({ sel, groups, ranges, rows, dataYears = [], p
   const slow = useAfterDelay(wait !== null)
   return (
     <div role="group" aria-label="Auswahl für den Bericht" className="table-tools no-print" onKeyDown={panel.onKeyDown}>
+      <OpenViewRow sel={sel} groups={groups} loaded={wait === null && rows > 0} />
       <div className="table-bar">
         {canChoose && (
           <Field label="Objekte">
@@ -108,10 +112,11 @@ export default function ReportBar({ sel, groups, ranges, rows, dataYears = [], p
             </select>
           </Field>
         )}
-        {(print || csv) && (
+        {(print || csv || savable) && (
           <span className="table-list-actions">
             {print && <ListPrint list={print} quiet name="Drucken" disabled={wait !== null} describedBy={wait !== null ? reasonId : undefined} />}
             {csv && <button type="button" className="btn ghost" aria-label="Als CSV exportieren" disabled={wait !== null} aria-describedby={wait !== null ? reasonId : undefined} onClick={csv}>Als CSV</button>}
+            <SaveViewButton sel={sel} />
           </span>
         )}
       </div>

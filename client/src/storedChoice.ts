@@ -2,13 +2,26 @@
 // und „Bearbeiten“. `null`: nicht gewählt, dann entscheidet der Bericht.
 import { useState } from 'react'
 
-const read = (key: string): boolean | null => {
+// Der Haken je Bericht: wo er für die Sitzung steht und unter welcher Kennung ihn eine gespeicherte Ansicht (#1147) mitnimmt
+export const REPORT_CHOICES = {
+  openItems: { id: 'items', key: 'mietfuchs.berichte.posten' },
+  rentIncome: { id: 'months', key: 'mietfuchs.berichte.monate' },
+} as const
+
+export const readStoredChoice = (key: string): boolean | null => {
   try { const v = sessionStorage.getItem(key); return v === null ? null : v === '1' } catch { return null }
 }
+// `null` vergisst die Wahl; vor dem Öffnen des Berichts, denn er liest sie beim Einhängen (gespeicherte Ansicht, #1147)
+export function storeChoice(key: string, on: boolean | null): void {
+  try {
+    if (on === null) sessionStorage.removeItem(key)
+    else sessionStorage.setItem(key, on ? '1' : '0')
+  } catch { /* ohne Speicher gilt es bis zum Verlassen des Berichts */ }
+}
 export function useStoredChoice(key: string): [boolean | null, (on: boolean) => void] {
-  const [wanted, setWanted] = useState<boolean | null>(() => read(key))
+  const [wanted, setWanted] = useState<boolean | null>(() => readStoredChoice(key))
   const choose = (on: boolean) => {
-    try { sessionStorage.setItem(key, on ? '1' : '0') } catch { /* ohne Speicher gilt es bis zum Verlassen des Berichts */ }
+    storeChoice(key, on)
     setWanted(on)
   }
   return [wanted, choose]

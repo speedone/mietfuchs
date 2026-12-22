@@ -11,6 +11,10 @@ import AccessHint from '../components/AccessHint'
 import { LoginForm } from '../components/LoginDialog'
 import Table from '../components/Table'
 import TableTools, { groupedRows, SortHeader } from '../components/TableTools'
+import { SavedViewTiles } from '../components/SavedReportViews'
+import { SavedViewsProvider, type SavedViews } from '../savedReportViews'
+import { READY } from '../useLoad'
+import type { SavedReportView } from '../../../shared/types.ts'
 import ReportBar, { ReportFailures, WAIT_TEXT } from '../components/ReportBar'
 import { EMPTY_REPORT_FILTER, filterGroups, type ReportFilter } from '../reportFilter'
 import { selectionOf } from '../reportFilterState'
@@ -410,6 +414,7 @@ export default function Muster() {
       {/* #1051: Tabelle mit Sortierung über die Köpfe, ab zehn Zeilen Suche und Chips */}
       <SortableSample />
       <ReportBarSample />
+      <SavedViewsSample />
 
       {/* Grafik-Baustein (E29): Balken gruppiert und gestapelt, Linie; darunter immer die Tabelle derselben Zahlen */}
       <Card title="Grafik">
@@ -540,6 +545,26 @@ function ReportBarSample() {
         print={() => ({ title: 'Muster', facts: [], columns: [], rows: [] })} csv={() => {}} wait={WAIT_TEXT} />
       <ReportFailures failed={[{ id: 'muster-1', name: 'Hafenstraße 3', error: 'Der Server antwortet nicht.' }]} retry={() => {}} />
     </Card>
+  )
+}
+// Gespeicherte Ansichten (#1147): die Kacheln der Seite und die Leiste mit offener, geänderter Ansicht, der ein Objekt fehlt
+const SAMPLE_VIEWS: SavedReportView[] = [
+  { id: 'muster-ansicht', name: 'Kosten für die Steuerberatung', report: 'costsByUnit', settings: { v: 1, properties: { kind: 'some', items: [{ id: 'muster-0', name: 'Lindenweg 12' }, { id: 'weg', name: 'Verkauftes Haus' }] }, time: { kind: 'year', year: 2024 }, filters: [] } },
+  { id: 'muster-neuer', name: 'Aus einer neueren Fassung', report: 'unbekannt', settings: { v: 1, properties: { kind: 'all' }, time: { kind: 'default' }, filters: [] } },
+]
+const SAMPLE_SAVED: SavedViews = { views: SAMPLE_VIEWS, state: READY, retry: () => {}, reload: async () => {}, openId: 'muster-ansicht', setOpenId: () => {} }
+function SavedViewsSample() {
+  const [filter, setFilter] = useState<ReportFilter>({ ...EMPTY_REPORT_FILTER, properties: { kind: 'all' } })
+  const sel = selectionOf('costsByUnit', SAMPLE_SCOPE, { filter, setFilter }, SAMPLE_PLACES, SAMPLE_PLACES[0] ?? null, null)
+  return (
+    <>
+      <SavedViewTiles saved={SAMPLE_SAVED} stock={{ units: 2, tenancies: 2, properties: 2 }} properties={SAMPLE_PLACES} onOpen={() => {}} />
+      <Card title="Leiste mit offener Ansicht">
+        <SavedViewsProvider value={SAMPLE_SAVED}>
+          <ReportBar sel={sel} groups={[]} ranges={[]} rows={12} print={() => ({ title: 'Muster', facts: [], columns: [], rows: [] })} csv={() => {}} wait={null} />
+        </SavedViewsProvider>
+      </Card>
+    </>
   )
 }
 function SortableSample() {

@@ -2376,6 +2376,23 @@ export type CustomReminder = {
   doneOn: string | null
 }
 
+// Eine gespeicherte Ansicht der Seite „Berichte“ (#1147, `report_views`): ein Bericht samt Auswahl unter einem Namen des Nutzers,
+// für alle Objekte zusammen. Der Server prüft nur die Gestalt; welche Berichte, Merkmale, Gruppen und Haken es gibt, weiß die
+// Oberfläche (reportViewState.ts). Was dort oder im Bestand fehlt, nennt sie beim Öffnen.
+// `default`: ohne eigene Wahl, also das jeweils aktuelle Jahr des Berichts.
+export type ReportTime = { kind: 'default' } | { kind: 'year'; year: number } | { kind: 'years'; from: number; to: number } | { kind: 'last'; years: 5 }
+export type ReportViewSettings = {
+  v: 1
+  // `current`: das Objekt der Seitenleiste; `all` schließt später angelegte ein; der Name nur, um ein gelöschtes zu nennen
+  properties: { kind: 'current' } | { kind: 'all' } | { kind: 'some'; items: { id: string; name: string }[] }
+  time: ReportTime
+  filters: string[]
+  area?: { from: string; to: string }
+  group?: string
+  choices?: Record<string, boolean>
+}
+export type SavedReportView = { id: string; name: string; report: string; settings: ReportViewSettings }
+
 // Eine erledigte Arbeit (#801, PR 5, Entwurf 2026-12-04-wartung-design.md, 6): am Haus (`unitId` und `equipmentId`
 // null), an einer Wohnung oder an einem Gerät. **Kein Betrag** (Entwurf 6.2, E4): Geld steht nur an den verknüpften
 // Kostenpositionen (`WorkEntry.costItemIds`, Tabelle `work_cost_items`). `dutyKey` nur bei Prüfung und Wartung an einem

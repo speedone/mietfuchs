@@ -68,7 +68,7 @@ const page = (units: Unit[] = UNITS, tenancies: Tenancy[] = TENANCIES, jump: Vie
 }
 const tile = (title: string) => (screen.getByRole('heading', { name: title, level: 3 }).closest('li') ?? expect.fail(`Kachel ${title} fehlt`)) as HTMLElement
 
-test('Berichte als Kacheln nach Fragen, auch die Anlage V, die eine Arbeitsseite bleibt; die Seite lädt nichts außer den Objekten', async () => {
+test('Berichte als Kacheln nach Fragen, auch die Anlage V, die eine Arbeitsseite bleibt; die Seite lädt nichts außer den Objekten und den gespeicherten Ansichten', async () => {
   page()
   await screen.findByRole('heading', { name: 'Berichte', level: 1 })
   expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
@@ -82,7 +82,7 @@ test('Berichte als Kacheln nach Fragen, auch die Anlage V, die eine Arbeitsseite
   // #1145: vorher Links auf die Arbeitsseiten
   for (const title of ['Kosten im Überblick und zum Vorjahr', 'Nachzahlungen und Guthaben je Jahr', 'Mieterhöhungen im Überblick', 'Offene Posten', 'Mieteinnahmen', 'Kautionen']) expect(within(tile(title)).getByRole('button', { name: `Ansehen (${title})` })).toBeTruthy()
   expect(screen.queryByRole('heading', { name: 'Ergebnis aller Objekte' })).toBeNull()
-  expect(calls.map((u) => u.split('?')[0])).toEqual(['/api/properties'])
+  expect(calls.map((u) => u.split('?')[0]).sort()).toEqual(['/api/properties', '/api/report-views'])
 })
 
 test('die Kachel „Anlage V“ führt auf ihre Seite', async () => {

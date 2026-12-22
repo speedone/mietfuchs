@@ -96,6 +96,10 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'PUT /api/custom-reminders/:id': s('Termin geändert', 'custom_reminders'),
   'DELETE /api/custom-reminders/:id': s('Termin gelöscht', 'custom_reminders'),
   'POST /api/custom-reminders/:id/done': s('Termin erledigt', 'custom_reminders'),
+  // Gespeicherte Ansichten der Berichte (#1147)
+  'POST /api/report-views': s('Ansicht gespeichert', 'report_views'),
+  'PUT /api/report-views/:id': s('Ansicht geändert', 'report_views'),
+  'DELETE /api/report-views/:id': s('Ansicht gelöscht', 'report_views'),
   'POST /api/works': s('Arbeit angelegt', 'works'),
   'PUT /api/works/:id': s('Arbeit geändert', 'works'),
   'DELETE /api/works/:id': s('Arbeit gelöscht', 'works'),
