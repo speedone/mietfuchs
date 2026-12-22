@@ -4,7 +4,7 @@
 // eingefroren, Entwurf „Umsetzung PR 3“). Eine Grundlage aus einer anderen Fassung zeigt nur ihren Satz (Durchsicht K1). Am Bildschirm eine Vorschau im Kasten; gedruckt wird ein
 // Blatt am Ende von body (`print-rent-increase`, letter.css), die Zustimmungserklärung auf eigener Seite.
 import { useEffect, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import type { LetterDesigns, RentIncrease } from '../types'
 import type { PrintDesign } from '../letterDesignView'
 import { api } from '../api'
@@ -14,10 +14,11 @@ import { rentIncreaseBasisProblem } from '../../../shared/rentIncreaseLetter.ts'
 import { PAPER_PAGE_CSS, asLetterDesigns, canPagePaper, designKey, paperVars, printDesign, printedDesign, type LoadedDesign, type PrintedDesign } from '../letterDesignView'
 import { designImage } from '../letterPaper'
 import { softBreak } from '../softBreak'
-import { startPrint } from '../printJob'
+import { PAGE_NUMBER_CSS, startPrint, type PdfJob, type PrintOutput } from '../printJob'
 import { monthLabel } from '../monthText'
 import type { GroupDesign } from '../rentIncreaseGroupForm'
-import { LetterHead, PrintPages } from './Letter'
+import { LetterClose, LetterHead, PrintPages } from './Letter'
+import { useSheetPdf } from './PrintButtons'
 import Table from './Table'
 
 export function RentIncreaseLetterSheet({ increase, design = null }: { increase: Pick<RentIncrease, 'basis'>; design?: PrintedDesign | null }) {
@@ -64,8 +65,7 @@ export function RentIncreaseLetterSheet({ increase, design = null }: { increase:
               {v.breakdown && v.breakdown.after === i && v.breakdown.note && <p>{v.breakdown.note}</p>}
             </div>
           ))}
-          <p className="letter-greeting">{v.greeting}</p>
-          <p className="letter-signature">{v.signature}</p>
+          <LetterClose greeting={v.greeting} signature={v.signature} />
         </div>
       </section>,
       )}
@@ -143,19 +143,35 @@ export function LetterDesignLoader({ propertyId, onLoaded }: { propertyId: strin
 // (`rent-increase-print-item`, letter.css), jedes mit Logo und Briefpapier seines Objekts. Die Gestaltung lädt das
 // Fenster vorher (`LetterDesignLoader`, `groupPrintDesigns`): Ein Briefpapier gilt im Druck nur, wenn alle dasselbe haben.
 // Ohne Seitenzahl wie der Druck aller Abrechnungen: Der Zähler liefe über alle Schreiben (printJob.ts).
-export function RentIncreaseGroupPrint({ increases, designs, propertyOf, paper, title, onDone }: {
+//
+// #1017, `pdf`: im Programmfenster je Schreiben eine Datei. Dann steht immer nur das Schreiben der Datei auf dem Blatt, wie
+// beim Druck eines einzelnen: mit Seitenzahl und mit dem Briefpapier seines Objekts, auch wenn die Objekte verschiedenes
+// haben (`designs` sind dann die geladenen, nicht die gemeinsamen, und `paper` gilt nicht).
+const pageNumbered = (x: RentIncrease, paper: boolean) => !paper && x.kind === 'comparison'
+export function RentIncreaseGroupPrint({ increases, designs, propertyOf, paper: sharedPaper, title, pdf = null, onDone }: {
   increases: readonly RentIncrease[]
   designs: Readonly<Record<string, PrintedDesign>>
   propertyOf: (x: RentIncrease) => string | null
   paper: boolean
   title: string
+  // Die Einträge tragen die Kennung ihres Schreibens
+  pdf?: Omit<PdfJob, 'sheet' | 'show'> | null
   onDone: () => void
 }) {
-  const first = Object.values(designs).find((d) => d.margins !== null)
+  const [current, setCurrent] = useState<string | null>(null)
+  const designOf = (x: RentIncrease) => {
+    const id = propertyOf(x)
+    return (id !== null ? designs[id] : undefined) ?? null
+  }
+  const shown = pdf ? increases.filter((x) => x.id === current) : increases
+  const single = pdf ? shown[0] : undefined
+  const paper = pdf ? !!single && !!designOf(single)?.paper : sharedPaper
+  const first = single ? designOf(single) : Object.values(designs).find((d) => d.margins !== null)
   useEffect(() => {
     document.body.classList.add('print-rent-increase')
     const job = startPrint({
       title,
+      pdf: pdf && { ...pdf, sheet: () => document.querySelector('body > .rent-increase-print'), show: (id) => flushSync(() => setCurrent(id)) },
       onDone: () => {
         document.body.classList.remove('print-rent-increase')
         onDone()
@@ -169,22 +185,21 @@ export function RentIncreaseGroupPrint({ increases, designs, propertyOf, paper, 
   return createPortal(
     <div className={paper ? 'rent-increase-print paper-print' : 'rent-increase-print'} style={paper && first?.margins ? paperVars(first.margins) : undefined}>
       {paper && <style>{PAPER_PAGE_CSS}</style>}
-      {increases.map((x) => {
-        const id = propertyOf(x)
-        return (
-          <div key={x.id} className="rent-increase-print-item">
-            <RentIncreaseLetterSheet increase={x} design={(id !== null ? designs[id] : undefined) ?? null} />
-          </div>
-        )
-      })}
+      {single && pageNumbered(single, paper) && <style data-page-numbers="">{PAGE_NUMBER_CSS}</style>}
+      {shown.map((x) => (
+        <div key={x.id} className="rent-increase-print-item">
+          <RentIncreaseLetterSheet increase={x} design={designOf(x)} />
+        </div>
+      ))}
     </div>,
     document.body,
   )
 }
 
-// Druckt das Schreiben, sobald Logo und Briefpapier geladen sind; danach `onDone`.
-export function RentIncreasePrint({ increase, propertyId, onDone }: { increase: RentIncrease; propertyId: string | null | undefined; onDone: () => void }) {
+// Druckt das Schreiben, sobald Logo und Briefpapier geladen sind; danach `onDone`. Mit `output` „pdf“ die Datei `pdfName` (#1017).
+export function RentIncreasePrint({ increase, propertyId, output = 'print', pdfName = '', onDone }: { increase: RentIncrease; propertyId: string | null | undefined; output?: PrintOutput; pdfName?: string; onDone: () => void }) {
   const design = useLetterDesign(propertyId)
+  const pdf = useSheetPdf(output, pdfName, 'body > .rent-increase-print')
   useEffect(() => {
     if (!design.ready) return
     document.body.classList.add('print-rent-increase')
@@ -194,7 +209,8 @@ export function RentIncreasePrint({ increase, propertyId, onDone }: { increase: 
       // Abrechnung, mit Briefpapier nicht (dessen Ränder gehören dem Papier). Die Erklärung zur Indexmiete hat keine
       // Zustimmungserklärung und in aller Regel eine Seite; ein Randfeld kann sich nicht nach der Seitenzahl richten,
       // deshalb dort keine Seitenzahl statt „Seite 1 von 1“. Der Seitenrand zählt nicht zur Druckbreite.
-      pageNumbers: !design.paper && increase.kind === 'comparison',
+      pageNumbers: pageNumbered(increase, !!design.paper),
+      pdf,
       onDone: () => {
         document.body.classList.remove('print-rent-increase')
         onDone()
@@ -204,7 +220,7 @@ export function RentIncreasePrint({ increase, propertyId, onDone }: { increase: 
       job.cancel()
       document.body.classList.remove('print-rent-increase')
     }
-  }, [design.ready])
+  }, [design.ready, output])
   return createPortal(
     <div className={design.paper ? 'rent-increase-print paper-print' : 'rent-increase-print'} style={design.margins ? paperVars(design.margins) : undefined}>
       {design.paper && <style>{PAPER_PAGE_CSS}</style>}

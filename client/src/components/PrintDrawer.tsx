@@ -13,15 +13,16 @@ import Field from './Field'
 import DraftActions from './DraftActions'
 import type { Draft } from '../useDraft'
 import { browserLinesNote, pageEdges } from '../letterDesignView'
-import { pdfProgressText } from '../pdfExport'
+import type { PdfProgressState } from '../pdfExport'
+import { PdfProgress } from './PrintButtons'
 
 export type PrintSettings = { printFoldMarks: boolean; printAttachments: boolean; printFooter: boolean; printPaymentQr: boolean; printTenantNumber: boolean }
 // `all` druckt alle Mieter, sonst die Kennung eines Mietverhältnisses.
 export type PrintScope = 'all' | string
 // Speichern als PDF im Programmfenster (#967); `progress` während des Laufs
-export type PrintPdf = { onAll: () => void; onOne: () => void; progress: { done: number; total: number } | null; onCancel: () => void }
+export type PrintPdf = { onAll: () => void; onOne: () => void; progress: PdfProgressState | null; onCancel: () => void }
 
-export default function PrintDrawer({ scope, onScope, tenants, withLetter, onLetter, letterNote, draft, onSaveDraft, draftNote, attachmentsLoading, paper, qrBlocked, blocked, warnings, onPrint, onClose, busy, pdf = null }: {
+export default function PrintDrawer({ scope, onScope, tenants, withLetter, onLetter, letterNote, draft, onSaveDraft, draftNote, attachmentsLoading, paper, qrBlocked, blocked, warnings, onPrint, onClose, busy, pdf = null, settlementWord = 'Betriebskostenabrechnung' }: {
   scope: PrintScope
   onScope: (scope: PrintScope) => void
   tenants: { id: string; label: string }[]
@@ -45,6 +46,8 @@ export default function PrintDrawer({ scope, onScope, tenants, withLetter, onLet
   onClose: () => void
   busy: boolean
   pdf?: PrintPdf | null
+  // Was gedruckt wird; bei der getrennten Heizkostenabrechnung „Heizkostenabrechnung“ (#1017)
+  settlementWord?: string
 }) {
   const settings = draft.value
   const running = !!pdf?.progress
@@ -55,7 +58,7 @@ export default function PrintDrawer({ scope, onScope, tenants, withLetter, onLet
     <Drawer
       open
       title="Drucken"
-      subtitle={pdf ? 'Betriebskostenabrechnung drucken oder als PDF speichern, je Mieter eine Datei.' : 'Betriebskostenabrechnung drucken oder als PDF speichern (im Druckdialog „Als PDF speichern“).'}
+      subtitle={pdf ? `${settlementWord} drucken oder als PDF speichern, je Mieter eine Datei.` : `${settlementWord} drucken oder als PDF speichern (im Druckdialog „Als PDF speichern“).`}
       hint="Strg+S druckt · Esc schließt"
       onClose={onClose}
       onSubmit={print}
@@ -69,8 +72,7 @@ export default function PrintDrawer({ scope, onScope, tenants, withLetter, onLet
             {scope !== 'all' && <button type="button" className="btn secondary" disabled={!!blocked || busy} aria-describedby={blocked ? 'print-blocked' : undefined} onClick={pdf.onOne}>Als PDF speichern …</button>}
           </>
         )}
-        {pdf && <span role="status" className="muted">{pdf.progress ? `Speichert ${pdfProgressText(Math.min(pdf.progress.done + 1, pdf.progress.total), pdf.progress.total)} …` : ''}</span>}
-        {pdf?.progress && <button type="button" className="btn secondary" onClick={pdf.onCancel}>Speichern abbrechen</button>}
+        {pdf && <PdfProgress progress={pdf.progress} onCancel={pdf.onCancel} />}
         {blocked && <span id="print-blocked" className="muted">{blocked}</span>}
       </>}
     >

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LETTER_PDF, type PdfBridge } from './pdfExport'
 import { PAGE_NUMBER_CSS, startPrint, type PrintJob } from './printJob'
 
 describe('startPrint', () => {
@@ -134,6 +135,97 @@ describe('startPrint', () => {
     expect(document.title).toBe('B')
     window.dispatchEvent(new Event('afterprint'))
     window.dispatchEvent(new Event('keydown'))
+    expect(document.title).toBe('Vorher')
+  })
+})
+
+// #1017: derselbe Auftrag schreibt im Programmfenster eine Datei, statt den Druckdialog zu öffnen.
+describe('startPrint als PDF (#1017)', () => {
+  function setup(options: { dialog?: Promise<void>; hold?: Promise<void>; cancelDialog?: boolean; fail?: boolean; items?: { id: string; name: string }[] } = {}) {
+    document.title = 'Vorher'
+    document.body.innerHTML = '<div class="blatt"></div>'
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {})
+    const written: string[] = []
+    const shown: (string | null)[] = []
+    const bridge: PdfBridge = {
+      begin: vi.fn(async ({ names }: { names: string[] }) => { await options.dialog; return (options.cancelDialog ? { cancelled: true as const } : { run: 'r', files: names.map((name) => ({ name, skip: false })) }) }),
+      write: vi.fn(async (_run: string, index: number) => {
+        if (options.fail) throw new Error('Kaputt.')
+        written.push(`${index} ${document.title} ${document.head.querySelector('style[data-page-numbers]') ? 'mit' : 'ohne'} Seitenzahl`)
+        await options.hold
+        // printToPDF meldet beides wie der Druckdialog; der Auftrag darf davon nicht enden
+        window.dispatchEvent(new Event('beforeprint'))
+        window.dispatchEvent(new Event('afterprint'))
+      }),
+      end: vi.fn(async () => {}),
+    }
+    const onEnd = vi.fn()
+    const onDone = vi.fn()
+    const items = options.items ?? [{ id: 'a', name: 'Kaution_Anna.pdf' }]
+    const job = startPrint({
+      title: 'Kaution', onDone, delayMs: 0, pageNumbers: true,
+      pdf: { bridge, mode: items.length > 1 ? 'folder' : 'file', items, noun: LETTER_PDF, sheet: () => document.body.querySelector('.blatt'), show: (id) => { shown.push(id) }, onEnd },
+    })
+    return { print, written, shown, bridge, onEnd, onDone, job }
+  }
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it('schreibt ohne Druckdialog, mit Seitenzahl und Dateinamen als Titel, und räumt gleich auf', async () => {
+    const s = setup()
+    await vi.waitFor(() => expect(s.onDone).toHaveBeenCalledOnce())
+    expect(s.print).not.toHaveBeenCalled()
+    expect(s.written).toEqual(['0 Kaution_Anna mit Seitenzahl'])
+    expect(s.onEnd).toHaveBeenCalledWith('Schreiben als PDF gespeichert.', true)
+    expect(document.title).toBe('Vorher')
+    expect(document.head.querySelector('style[data-page-numbers]')).toBeNull()
+  })
+
+  it('mehrere Dateien: `afterprint` und `beforeprint` dazwischen beenden den Auftrag nicht', async () => {
+    const s = setup({ items: [{ id: 'a', name: 'A.pdf' }, { id: 'b', name: 'B.pdf' }] })
+    await vi.waitFor(() => expect(s.onDone).toHaveBeenCalledOnce())
+    expect(s.written).toEqual(['0 A mit Seitenzahl', '1 B mit Seitenzahl'])
+    expect(s.shown).toEqual(['a', 'b', null])
+    expect(s.onEnd).toHaveBeenCalledWith('2 Schreiben als PDF gespeichert.', true)
+  })
+
+  it('Dialog abgebrochen: aufgeräumt, ohne Meldung', async () => {
+    const s = setup({ cancelDialog: true })
+    await vi.waitFor(() => expect(s.onDone).toHaveBeenCalledOnce())
+    expect(s.onEnd).not.toHaveBeenCalled()
+    expect(document.title).toBe('Vorher')
+  })
+
+  it('ein Fehler wird gemeldet und räumt auf', async () => {
+    const s = setup({ fail: true })
+    await vi.waitFor(() => expect(s.onDone).toHaveBeenCalledOnce())
+    expect(s.onEnd).toHaveBeenCalledWith('Kaputt. Bis dahin kein Schreiben gespeichert.', false)
+  })
+
+  // Durchsicht M1
+  it('abgebaut, während geschrieben wird: die Schutzregel bleibt bis zum Ende, dann ein Fehler statt „gespeichert“', async () => {
+    let release = () => {}
+    const s = setup({ hold: new Promise<void>((resolve) => { release = resolve }) })
+    const guard = () => document.head.querySelector('style[data-pdf-guard]')
+    await vi.waitFor(() => expect(s.bridge.write).toHaveBeenCalled())
+    expect(document.querySelector('.blatt')?.hasAttribute('data-pdf-sheet')).toBe(true)
+    s.job.cancel()
+    document.querySelector('.blatt')?.remove()
+    expect(guard()?.textContent).toContain('html:not(:has([data-pdf-sheet])) body > *')
+    release()
+    await vi.waitFor(() => expect(s.onEnd).toHaveBeenCalledWith(expect.stringMatching(/^Die Datei „Kaution_Anna\.pdf“ ist unvollständig: .* Bis dahin kein Schreiben gespeichert\.$/), false))
+    expect(guard()).toBeNull()
+    expect(document.title).toBe('Vorher')
+  })
+
+  it('abgebaut, während der Dialog offen ist: nichts wird geschrieben, onDone bleibt aus', async () => {
+    let choose = () => {}
+    const s = setup({ dialog: new Promise<void>((resolve) => { choose = resolve }) })
+    await vi.waitFor(() => expect(s.bridge.begin).toHaveBeenCalled())
+    s.job.cancel()
+    choose()
+    await vi.waitFor(() => expect(s.bridge.end).toHaveBeenCalled())
+    expect(s.bridge.write).not.toHaveBeenCalled()
+    expect(s.onDone).not.toHaveBeenCalled()
     expect(document.title).toBe('Vorher')
   })
 })

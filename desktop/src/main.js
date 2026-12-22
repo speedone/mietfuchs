@@ -734,7 +734,7 @@ function printPage(contents) {
   })
 }
 
-// ---------- Abrechnungen als PDF speichern (#967, pdfExport.js) ----------
+// ---------- Abrechnungen und Schreiben als PDF speichern (#967, #1017, pdfExport.js) ----------
 //
 // Die Seite führt den Lauf: je Mieter setzt sie die Auswahl des Drucks, wartet, bis alles gezeichnet ist, und ruft dann
 // `write`. Gedruckt wird ihr eigenes Fenster mit `printToPDF`, ohne Druckdialog. **Im selben Fenster, nicht in einem
@@ -788,7 +788,7 @@ async function savePdf(event, value) {
       const problem = nameProblem(name, platform)
       if (problem) throw new Error(problem)
       const options = {
-        title: 'Abrechnung als PDF speichern',
+        title: 'Als PDF speichern',
         buttonLabel: 'Speichern',
         defaultPath: path.join(lastPdfFolder ?? app.getPath('documents'), String(name)),
         filters: [{ name: 'PDF', extensions: ['pdf'] }],
@@ -801,7 +801,7 @@ async function savePdf(event, value) {
       files = [{ name: path.basename(chosen), path: chosen, exists: false, skip: false, replace: true }]
     } else {
       const options = {
-        title: 'Ordner für die Abrechnungen wählen',
+        title: 'Ordner für die PDF-Dateien wählen',
         buttonLabel: 'Hier speichern',
         defaultPath: lastPdfFolder ?? app.getPath('documents'),
         properties: /** @type {Array<'openDirectory' | 'createDirectory' | 'promptToCreate'>} */ (['openDirectory', 'createDirectory', 'promptToCreate']),

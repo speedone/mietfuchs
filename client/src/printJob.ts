@@ -8,7 +8,29 @@
 // nächsten Klick oder Tastendruck stehen zu lassen, sieht man auf dem Bildschirm nicht. Ein
 // späterer Druck über das Browsermenü erreicht die Seite ohne Klick; deshalb räumt nach `afterprint`
 // auch das nächste `beforeprint` auf, synchron vor dem neuen Druck.
+import { pdfDoneText, pdfFailedText, runPdfExport, waitForPrintRender, type PdfBridge, type PdfMode, type PdfNoun } from './pdfExport'
+import { fitForPrint } from './printFit'
+
 export type PrintJob = { cancel: () => void }
+
+// Wohin ein Blatt geht: in den Druckdialog oder, nur im Programmfenster, in eine Datei (#1017)
+export type PrintOutput = 'print' | 'pdf'
+
+// Statt des Druckdialogs je Eintrag eine Datei (#1017), mit denselben Regeln wie der Druck. Mehrere Dateien in einem Lauf:
+// `show` zeigt das Blatt der Datei (muss beim Zurückkehren gesetzt sein, `flushSync`), `null` räumt es weg.
+export type PdfJob = {
+  bridge: PdfBridge
+  mode: PdfMode
+  items: { id: string; name: string }[]
+  noun: PdfNoun
+  // Das Blatt: Auf seine Bilder wird gewartet, und nur mit ihm wird geschrieben (Schutz in pdfExport.ts)
+  sheet: () => Element | null
+  show?: (id: string | null) => void
+  onProgress?: (done: number, total: number) => void
+  cancelled?: () => boolean
+  // Die Meldung nach dem Lauf; nach dem Abbrechen im Dialog bleibt sie aus
+  onEnd: (text: string, ok: boolean) => void
+}
 
 // „Seite x von y“ unten rechts im Seitenrand (#415, Teil 2). Nur beim Druck einer einzelnen Abrechnung: Beim Druck
 // aller zählte der Zähler über alle Mieter hinweg, und ein Zurücksetzen je Mieter kann Chromium nicht (nachgemessen).
@@ -34,11 +56,14 @@ export function startPrint(options: {
   // Weitere Regeln nur für diesen Druck, etwa `@page { size: A4 landscape }` für den Jahresplan (#801); entfernt wie die
   // Seitenzahl bei der nächsten Bedienung.
   pageCss?: string
+  // Als Datei speichern statt drucken; `null` oder ohne Angabe druckt
+  pdf?: PdfJob | null
 }): PrintJob {
   const win = options.win ?? window
   const doc = win.document
   const previousTitle = doc.title
   doc.title = options.title.replace(/[\\/:*?"<>|]/g, '-')
+  const pdf = options.pdf ?? null
   // Wie der Titel erst bei der nächsten Bedienung entfernt (siehe oben).
   const css = [options.pageNumbers ? PAGE_NUMBER_CSS : null, options.pageCss ?? null].filter((c): c is string => c !== null)
   const numbers = css.length > 0 ? doc.createElement('style') : null
@@ -63,8 +88,38 @@ export function startPrint(options: {
     // Erst die nächste Bedienung räumt auf (siehe oben)
     for (const type of interactions) win.addEventListener(type, finish, true)
   }
-  win.addEventListener('afterprint', afterPrint)
-  const timer = win.setTimeout(() => win.print(), options.delayMs ?? 80)
+  // Der Lauf als PDF endet von selbst und räumt sofort auf. Auf `afterprint` hört er nicht: `printToPDF` meldet es je Datei,
+  // und das `beforeprint` der nächsten beendete den Auftrag mitten im Lauf.
+  const savePdf = async (job: PdfJob) => {
+    try {
+      const result = await runPdfExport({
+        bridge: job.bridge, mode: job.mode, items: job.items,
+        sheet: job.sheet,
+        cancelled: () => finished || job.cancelled?.() === true,
+        onProgress: (done, total) => job.onProgress?.(done, total),
+        show: async (id) => {
+          job.show?.(id)
+          if (id === null || finished) return
+          // Der Titel steht in den Angaben der PDF; je Datei ihr Name
+          const name = job.items.find((i) => i.id === id)?.name
+          if (name) doc.title = name.replace(/\.pdf$/i, '')
+          await waitForPrintRender(job.sheet() ?? doc, win)
+          // Die Notbremse (#647) wie bei `beforeprint`; sie darf das Speichern nie verhindern
+          try {
+            fitForPrint(win)
+          } catch (e) {
+            console.error('Druck: Notbremse gegen Verkleinern gescheitert (#647)', e)
+          }
+        },
+      })
+      if (result) job.onEnd(pdfDoneText(result, job.noun), true)
+    } catch (e) {
+      job.onEnd(pdfFailedText(e, job.noun), false)
+    }
+    finish()
+  }
+  if (!pdf) win.addEventListener('afterprint', afterPrint)
+  const timer = win.setTimeout(() => { if (pdf) void savePdf(pdf); else win.print() }, options.delayMs ?? 80)
 
   return {
     // Beim Verlassen der Seite oder einem neuen Druck: sofort aufräumen, ohne onDone

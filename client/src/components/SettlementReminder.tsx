@@ -17,7 +17,7 @@ import type { Property, SettlementClaim, Tenancy } from '../types'
 import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import Field from './Field'
-import { LetterHead, PrintPages } from './Letter'
+import { LetterClose, LetterHead, PrintPages } from './Letter'
 import { useLetterDesign } from './RentIncreaseLetter'
 import Table from './Table'
 
@@ -36,8 +36,7 @@ function ReminderBody({ view: v }: { view: ReminderView }) {
         </Table>
       </div>
       {v.paragraphs.slice(1).map((p) => <p key={p}>{p}</p>)}
-      <p className="letter-greeting">{v.greeting}</p>
-      <p className="letter-signature">{v.signature}</p>
+      <LetterClose greeting={v.greeting} signature={v.signature} />
     </>
   )
 }
