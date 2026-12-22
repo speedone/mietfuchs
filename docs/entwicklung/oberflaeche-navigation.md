@@ -132,7 +132,8 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   Offene Posten ([openItemsView.ts](../../client/src/openItemsView.ts)) und Mieteinnahmen
   ([rentIncomeView.ts](../../client/src/rentIncomeView.ts)) lesen `ledgerTableRows` wie das Mietkonto. Offene Posten: Die Miete zerlegt
   `RentStatement.open` (je Mieter im Rückstand ein Abruf), denn die Monate des Mietkontos kennen nur das laufende Jahr; die Summe bleibt
-  der Rückstand. Eine Ratenvereinbarung ist kein eigener Posten, je offener Rate steht eine Zeile mit ihrem Tag (`rateSlices`).
+  der Rückstand. Eine Ratenvereinbarung ist kein eigener Posten, je offener Rate steht eine Zeile mit ihrem Tag (`rateSlices`);
+  fällig ist genau, was der Server überfällig nennt (`overdueCents`), nie ein eigener Vergleich mit dem Tag der Rate.
   Guthaben stehen in einer eigenen Tabelle und mindern nichts (§ 388 BGB). Kennt Mietfuchs die Mieten eines Objekts nicht (`RentState`), steht ein Strich. Mieteinnahmen: ohne Wahl nur das Jahr der Seitenleiste
   (`oneYear`), jedes weitere lädt sein Mietkonto nach. Über Jahre addiert werden Vereinbartes und Gezahltes, nie der Rückstand, denn er
   enthält die Jahre davor. Die Monate zählen bis zum 31.12. ihres Jahres, der Unterschied zum Gezahlten des Jahres steht als `otherCents` in einer eigenen Zeile. `monthFacts` ist die einzige Stelle, die einen

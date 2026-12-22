@@ -604,7 +604,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    des Mietkontos. **Offene Posten** gelten immer heute: Miete, Nachzahlungen aus Abrechnungen und Forderungen (etwa ein Schaden) je
    Mieter in einer Liste, mit dem Tag der Fälligkeit und dem Alter (bis 30, 31 bis 90, über 90 Tage). Miete zählt, sobald ihr Eingang zu
    erwarten war, eine Nachzahlung nach der Zahlungsfrist ab dem Versand; ohne eingetragenen Versand gilt sie als noch nicht fällig. Ist
-   etwas in Raten vereinbart, steht jede offene Rate mit ihrem Tag da, zusammen genau der Posten. Ab fünf Objekten stehen zuerst nur die
+   etwas in Raten vereinbart, steht jede offene Rate mit ihrem Tag da, zusammen genau der Posten. Am letzten Tag einer Rate oder der
+   Zahlungsfrist ist die Zahlung noch pünktlich („heute fällig“), am Wochenende und an Feiertagen bis zum nächsten Werktag (§ 193 BGB);
+   erst danach zählt sie unter „Fällig“, wie im Mietkonto. Ab fünf Objekten stehen zuerst nur die
    Summen je Mieter da; „Einzelne Posten zeigen“ holt sie dazu. Guthaben des Mieters stehen in einer eigenen Tabelle und sind mit nichts verrechnet. Willst du nur die Miete sehen, wählst du
    unter „Filter“ die Art „Miete“. Was aus den Abrechnungen eines Jahres schon beglichen ist, zeigt „Nachzahlungen und Guthaben je Jahr“.
    **Mieteinnahmen** zeigt für ein oder mehrere Kalenderjahre, was vereinbart, gezahlt und offen ist, je Monat oder Jahr und nach Objekt,

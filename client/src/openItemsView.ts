@@ -9,6 +9,7 @@
 import { monthSpanText } from '../../shared/heatingPeriod.ts'
 import { payDateOf } from '../../shared/letterDates.ts'
 import { elsewhereArrearsNote } from '../../shared/rentArrears.ts'
+import { lastPaymentDay } from '../../shared/rentDue.ts'
 import { fmtDate, fmtEuro } from './api'
 import { overallLabel } from './costsByUnitView'
 import { claimKey, claimTableSpec, ledgerTableRows, ledgerTableSpec, loosePaymentsText, type LedgerTableRow } from './ledgerTable'
@@ -27,7 +28,7 @@ import { namesText } from './tenantResultsView'
 import type { InstallmentPlanView, RentLedger, RentMonth, RentStatementOpenMonth, SettlementClaim, Tenancy, TenantClaims } from './types'
 
 export const OPEN_ITEMS_TITLE = 'Offene Posten'
-export const OPEN_ITEMS_NOTE = 'Miete zählt, sobald ihr Eingang zu erwarten war, wie im Mietkonto. Eine Nachzahlung zählt ab dem Ende der Zahlungsfrist nach dem Versand der Abrechnung, eine Forderung ab dem Tag, an dem sie entstand. Ist etwas in Raten vereinbart, gilt der Tag der Rate. Ob ein Mieter in Verzug ist, prüft Mietfuchs nicht.'
+export const OPEN_ITEMS_NOTE = 'Miete zählt, sobald ihr Eingang zu erwarten war, wie im Mietkonto. Eine Nachzahlung zählt nach dem Ende der Zahlungsfrist ab dem Versand der Abrechnung, eine Forderung ab dem Tag, an dem sie entstand. Ist etwas in Raten vereinbart, zählt eine Rate nach ihrem Tag. Fällt der letzte Tag auf ein Wochenende oder einen Feiertag, reicht die Zahlung am nächsten Werktag. Ob ein Mieter in Verzug ist, prüft Mietfuchs nicht.'
 export const CREDITS_TITLE = 'Guthaben der Mieter'
 export const CREDITS_NOTE = 'Guthaben sind hier mit nichts verrechnet. Kautionen stehen im Bericht „Kautionen“.'
 
@@ -78,21 +79,41 @@ export function ageOf(dueOn: string | null, today: string): ItemAge {
   return days <= 30 ? 'd30' : days <= 90 ? 'd90' : 'older'
 }
 const daysText = (n: number): string => `${n.toLocaleString('de-DE')} ${n === 1 ? 'Tag' : 'Tage'}`
-const ageText = (i: OpenItem, today: string): string => (i.dueOn === null ? (i.age === 'notDue' ? 'noch nicht fällig' : 'nicht bekannt') : i.dueOn > today ? 'noch nicht fällig' : i.dueOn === today ? 'heute fällig' : `${i.first ? 'bis zu ' : ''}${daysText(daysBetween(i.dueOn, today))}`)
+// Bis zu welchem Tag die Zahlung pünktlich ist, sagt `lastPaymentDay` (§ 193 BGB), dieselbe Stelle wie im Mietkonto
+function ageText(i: OpenItem, today: string): string {
+  if (i.dueOn === null) return i.age === 'notDue' ? 'noch nicht fällig' : 'nicht bekannt'
+  if (i.age === 'notDue') {
+    const last = lastPaymentDay(i.dueOn)
+    return last === today ? 'heute fällig' : i.dueOn <= today && today < last ? `pünktlich bis ${fmtDate(last)}` : 'noch nicht fällig'
+  }
+  const days = daysBetween(i.dueOn, today)
+  return days <= 0 ? 'heute fällig' : `${i.first ? 'bis zu ' : ''}${daysText(days)}`
+}
+// Am letzten Tag einer Frist ist die Zahlung noch pünktlich
+const ageAfter = (dueOn: string | null, today: string): ItemAge => (dueOn === null || today <= lastPaymentDay(dueOn) ? 'notDue' : ageOf(dueOn, today))
+// Was der Server als überfällig zählt, ist fällig, auch wenn die Uhr dieses Rechners einen Tag nachgeht
+const ageLate = (dueOn: string, today: string): ItemAge => { const age = ageOf(dueOn, today); return age === 'notDue' ? 'd30' : age }
 
-type Slice = Pick<OpenItem, 'dueOn' | 'openCents' | 'lines' | 'dueHint'>
+type Slice = Pick<OpenItem, 'dueOn' | 'openCents' | 'lines' | 'dueHint' | 'age'>
 // Ein Posten in Raten: je offener Rate eine Zeile mit ihrem eigenen Tag, was gezahlt ist, mindert die älteste (der Server verteilt es
-// so). Was über die Raten hinaus offen ist, steht in keiner und behält den Tag des Postens (`own`). Zusammen genau `openCents`.
-function rateSlices(plan: InstallmentPlanView, openCents: number, own: Slice | null): Slice[] {
-  let left = openCents
+// so). **Fällig ist genau `lateCents`**, der Betrag, den das Mietkonto als überfällig nennt; eine Rate gehört dazu, sobald der Server
+// sie überfällig nennt. Was davon in keiner Rate steht, behält den Tag des Postens (`own`), wenn der schon war. Zusammen `openCents`.
+function rateSlices(plan: InstallmentPlanView, openCents: number, lateCents: number, own: Slice | null, today: string): Slice[] {
+  const left = { late: Math.min(openCents, lateCents), ahead: Math.max(0, openCents - lateCents) }
   const rates = plan.rates.flatMap((r, i): Slice[] => {
-    const cents = Math.min(left, r.cents - r.paidCents)
+    const part = r.state === 'overdue' ? 'late' : 'ahead'
+    const cents = Math.min(left[part], r.cents - r.paidCents)
     if (cents <= 0) return []
-    left -= cents
-    const state = r.paidCents > 0 ? ', zum Teil gezahlt' : r.state === 'overdue' ? ', nicht gezahlt' : ''
-    return [{ dueOn: r.dueOn, openCents: cents, lines: [`Rate ${i + 1} von ${plan.rates.length}${state}`] }]
+    left[part] -= cents
+    const state = r.paidCents > 0 ? ', zum Teil gezahlt' : part === 'late' ? ', nicht gezahlt' : ''
+    return [{ dueOn: r.dueOn, openCents: cents, lines: [`Rate ${i + 1} von ${plan.rates.length}${state}`], age: part === 'late' ? ageLate(r.dueOn, today) : 'notDue' }]
   })
-  return left <= 0 ? rates : [own ? { ...own, openCents: left } : { dueOn: plan.agreedOn, openCents: left, lines: ['in keiner Rate'] }, ...rates]
+  const outside = (cents: number, late: boolean): Slice[] => {
+    if (cents <= 0) return []
+    if (own && (own.age !== 'notDue') === late) return [{ ...own, openCents: cents }]
+    return [{ dueOn: plan.agreedOn, openCents: cents, lines: ['in keiner Rate'], age: late ? ageLate(plan.agreedOn, today) : 'notDue' }]
+  }
+  return [...outside(left.late, true), ...outside(left.ahead, false), ...rates]
 }
 
 // Aufeinanderfolgende offene Monate desselben Alters in einer Zeile: Eine Spanne über eine Lücke hinweg wäre falsch
@@ -193,23 +214,23 @@ export function openItemsView(parts: readonly OpenItemsPart[], filter: ReportFil
       const end = ends.get(x.tenancyId) ?? p.ledger.carriedOnly.find((c) => c.tenancyId === x.tenancyId)?.end ?? null
       return { propertyId: p.id, propertyName: p.name, tenancyId: x.tenancyId, tenantName: x.tenantName, unitName: x.unitName, movedOut: end !== null && end <= today ? end : null }
     }
-    const item = (who: Person, id: string, kind: ItemKind, label: string, s: Slice, extra: readonly string[], from: string, age = ageOf(s.dueOn, today)): OpenItem =>
-      ({ ...who, ...(s.dueHint !== undefined ? { dueHint: s.dueHint } : {}), key: `${personKey(who)}:${id}`, kind, label, lines: [...s.lines, ...extra].filter((l) => l !== ''), dueOn: s.dueOn, openCents: s.openCents, from, age })
+    const item = (who: Person, id: string, kind: ItemKind, label: string, s: Slice, extra: readonly string[], from: string): OpenItem =>
+      ({ ...who, ...(s.dueHint !== undefined ? { dueHint: s.dueHint } : {}), key: `${personKey(who)}:${id}`, kind, label, lines: [...s.lines, ...extra].filter((l) => l !== ''), dueOn: s.dueOn, openCents: s.openCents, from, age: s.age })
 
     const rent = account.flatMap((r): OpenItem[] => {
       const own = person(r)
       const plans = p.plans.filter((x) => x.subject === 'arrears' && x.tenancyId === r.tenancyId)
       const arrears = Math.max(0, r.arrearsCents ?? 0)
       const { months, planned } = withoutRates(arrears > 0 ? p.openMonths.get(r.tenancyId) ?? [] : [], plans, arrears)
-      const items = monthRuns(months, today).map((run) => ({ ...(run.months.length > 1 ? { first: true as const } : {}), ...item(own, `miete:${run.months[0]}`, 'rent', `Miete ${monthSpanText(run.months)}`, { dueOn: run.dueOn, openCents: run.cents, lines: [] }, [], `${run.months[0]}-01`) }))
+      const items = monthRuns(months, today).map((run) => ({ ...(run.months.length > 1 ? { first: true as const } : {}), ...item(own, `miete:${run.months[0]}`, 'rent', `Miete ${monthSpanText(run.months)}`, { dueOn: run.dueOn, openCents: run.cents, lines: [], age: run.age }, [], `${run.months[0]}-01`) }))
       const inRates = [...planned.values()].reduce((a, c) => a + c, 0)
       // Die Monate ergeben den Rückstand; fehlen sie, steht er als eine Zeile da, statt zu verschwinden
       const missing = arrears - inRates - items.reduce((a, i) => a + i.openCents, 0)
-      if (missing > 0) items.push(item(own, 'miete:alt', 'rent', 'Mietrückstand, Monate nicht bekannt', { dueOn: null, openCents: missing, lines: [] }, [], '', 'older'))
+      if (missing > 0) items.push(item(own, 'miete:alt', 'rent', 'Mietrückstand, Monate nicht bekannt', { dueOn: null, openCents: missing, lines: [], age: 'older' }, [], ''))
       // Der überfällige Teil gehört zum Rückstand, die übrigen Raten sind gestundet
-      for (const plan of plans) rateSlices(plan, (planned.get(plan.id) ?? 0) + plan.openCents - plan.overdueCents, null).forEach((s, i) => {
+      for (const plan of plans) rateSlices(plan, (planned.get(plan.id) ?? 0) + plan.openCents - plan.overdueCents, planned.get(plan.id) ?? 0, null, today).forEach((s, i) => {
         const first = plan.months?.[0]?.month
-        items.push(item(own, `rate:${plan.id}:${i}`, 'rent', plan.label, s, [], first !== undefined && ageOf(s.dueOn, today) !== 'notDue' ? `${first}-01` : ''))
+        items.push(item(own, `rate:${plan.id}:${i}`, 'rent', plan.label, s, [], first !== undefined && s.age !== 'notDue' ? `${first}-01` : ''))
       })
       const deferred = deferredText({ deferredCents: (r.row?.months ?? []).reduce((a, m) => a + (m.deferredCents ?? 0), 0) })
       const [first, ...rest] = items
@@ -219,17 +240,18 @@ export function openItemsView(parts: readonly OpenItemsPart[], filter: ReportFil
       const plan = planOf(c.installmentPlanId)
       const v = claimView(c)
       const extra = [v.result, v.paid ?? '', v.later ?? '']
+      const payBy = c.sentAt === null ? null : payDateOf(c.sentAt, p.deadlineDays)
       const own: Slice = unsent(c, today) || c.sentAt === null
-        ? { dueOn: null, openCents: c.openCents, lines: [c.sentAt === null ? 'kein Versand eingetragen, deshalb noch nicht fällig' : `wird am ${fmtDate(c.sentAt)} versandt`] }
-        : { dueOn: payDateOf(c.sentAt, p.deadlineDays), openCents: c.openCents, lines: [`versandt am ${fmtDate(c.sentAt)}`], dueHint: 'Ende der Zahlungsfrist' }
-      const parts = plan ? rateSlices(plan, c.openCents, own) : [own]
+        ? { dueOn: null, age: 'notDue', openCents: c.openCents, lines: [c.sentAt === null ? 'kein Versand eingetragen, deshalb noch nicht fällig' : `wird am ${fmtDate(c.sentAt)} versandt`] }
+        : { dueOn: payBy, age: ageAfter(payBy, today), openCents: c.openCents, lines: [`versandt am ${fmtDate(c.sentAt)}`], dueHint: 'Ende der Zahlungsfrist' }
+      const parts = plan ? rateSlices(plan, c.openCents, c.installmentOverdueCents ?? 0, own, today) : [own]
       return parts.map((s, i) => item(person(c), `abrechnung:${c.key}:${i}`, 'settlement', c.label, s, i === 0 ? extra : [], c.periodTo))
     })
     const live = p.claims.claims.filter((c) => !c.superseded)
     const claims = live.filter((c) => c.openCents > 0).flatMap((c): OpenItem[] => {
       const plan = planOf(c.installmentPlanId)
-      const own: Slice = { dueOn: c.date, openCents: c.openCents, lines: [] }
-      const parts = plan ? rateSlices(plan, c.openCents, own) : [own]
+      const own: Slice = { dueOn: c.date, age: ageOf(c.date, today), openCents: c.openCents, lines: [] }
+      const parts = plan ? rateSlices(plan, c.openCents, c.installmentOverdueCents ?? 0, own, today) : [own]
       return parts.map((s, i) => ({ ...item(person(c), `forderung:${claimKey(c)}:${i}`, c.kind === 'arrears' ? 'otherRent' : 'claim', c.label, s, i === 0 ? claimHints(c) : [], c.date), ...(c.kind === 'arrears' && s.dueOn === c.date ? { ageHint: 'ab dem Tag des Stands, die Mieten können älter sein' } : {}) }))
     })
     const allItems = [...rent, ...settlements, ...claims]

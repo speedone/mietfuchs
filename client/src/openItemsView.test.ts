@@ -1,10 +1,24 @@
 // „Offene Posten“ (#1146): die Miete ergibt den Betrag von Mietkonto und Cockpit, jeder Posten steht genau einmal da, auch mit
 // Ratenvereinbarung, und ein Guthaben mindert nichts.
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { ageOf, openItemsCsv, openItemsPrint, openItemsView, type OpenItemsPart } from './openItemsView'
 import { arrearsOf } from './overviewExtras'
 import { EMPTY_REPORT_FILTER, type GroupingId } from './reportFilter'
-import type { InstallmentPlanView, RentLedger, RentLedgerRow, RentMonth, SettlementClaim, TenantClaimView } from './types'
+import type { InstallmentPlan, InstallmentPlanView, RentLedger, RentLedgerRow, RentMonth, RentStatement, SettlementClaim, TenantClaimView } from './types'
+
+// Stand der Raten und Mietkonto rechnet hier der Server selbst. Über `importActual`, weil seine Module die Typen von Node brauchen, die
+// der Client nicht hat; deshalb stehen die Formen dabei
+type Status = Pick<InstallmentPlanView, 'rates' | 'paidCents' | 'openCents' | 'overdueCents'>
+type Snap = { payments: readonly { date: string }[] }
+type Options = { asOf: string; holidaysChecked: () => boolean }
+const { planStatus, planViews, withInstallments, deferredRentOf } = await vi.importActual<{
+  planStatus: (plan: Pick<InstallmentPlan, 'rates' | 'totalCents' | 'acceleration'>, paidCents: number, today: string) => Status
+  planViews: (plans: readonly InstallmentPlan[], ctx: object) => InstallmentPlanView[]
+  withInstallments: <C>(claims: readonly C[], plans: readonly InstallmentPlan[], today: string) => C[]
+  deferredRentOf: (plans: readonly InstallmentPlan[], tenancyId: string) => object[]
+}>('../../server/src/installments.ts')
+const { rentLedger, rentStatement } = await vi.importActual<{ rentLedger: (s: Snap, o: Options) => RentLedger; rentStatement: (s: Snap, tenancyId: string, o: Options) => RentStatement | null }>('../../server/src/calc.ts')
+const { snapshotOf } = await vi.importActual<{ snapshotOf: (stock: object, year: number) => Snap }>('../../server/src/snapshot.ts')
 
 const TODAY = '2026-12-22'
 const plain = <T,>(v: T): T => JSON.parse(JSON.stringify(v).replace(/\u00a0|\u202f/g, ' ')) as T
@@ -85,10 +99,10 @@ const SUBJECTS = ['arrears', 'settlement', 'claim'] as const
 type Rate = { dueOn: string; cents: number; paidCents: number }
 // `outside`: was über die Vereinbarung hinaus offen ist
 const inRates = (subject: (typeof SUBJECTS)[number], rates: readonly Rate[], today: string, outside = 0): OpenItemsPart => {
-  const rest = rates.reduce((a, r) => a + r.cents - r.paidCents, 0)
-  const views = rates.map((r) => ({ ...r, state: r.paidCents === r.cents ? 'paid' : r.dueOn < today ? 'overdue' : r.paidCents > 0 ? 'partial' : 'open' }))
-  const overdue = views.filter((r) => r.state === 'overdue').reduce((a, r) => a + r.cents - r.paidCents, 0)
-  const p = plan('a', { subject, rates: views, totalCents: rates.reduce((a, r) => a + r.cents, 0), openCents: rest, overdueCents: overdue, months: [{ month: '2026-05', cents: rest }], openMonths: [{ month: '2026-05', cents: rest }] } as Partial<InstallmentPlanView>)
+  const totalCents = rates.reduce((a, r) => a + r.cents, 0)
+  // Den Stand je Rate rechnet der Server
+  const { rates: views, openCents: rest, overdueCents: overdue } = planStatus({ rates: rates.map(({ dueOn, cents }) => ({ dueOn, cents })), totalCents, acceleration: false }, rates.reduce((a, r) => a + r.paidCents, 0), today)
+  const p = plan('a', { subject, rates: views, totalCents, openCents: rest, overdueCents: overdue, months: [{ month: '2026-05', cents: rest }], openMonths: [{ month: '2026-05', cents: rest }] } as Partial<InstallmentPlanView>)
   const linked = { openCents: rest + outside, installmentPlanId: 'p-a', installmentOverdueCents: overdue + outside }
   const due = overdue + outside
   return part('A', ledger([row('a', subject === 'arrears' ? { arrearsCents: due } : {})]), {
@@ -107,13 +121,85 @@ test('zwei überfällige Raten: jede mit ihrem Tag und Alter, eine Teilzahlung m
   }
 })
 
-test('am Tag einer Rate ist nur sie fällig, die weiteren nicht', () => {
-  const rates = [{ dueOn: '2026-12-01', cents: 60000, paidCents: 0 }, { dueOn: '2027-01-01', cents: 60000, paidCents: 0 }]
-  for (const subject of SUBJECTS) {
-    const v = view([inRates(subject, rates, '2026-12-01')], [], 'none', '2026-12-01')
-    expect(cells(v.blocks[0]?.items)?.map((r) => r.slice(2)), subject).toEqual([['01.12.2026', 'heute fällig', '600,00 €'], ['01.01.2027', 'noch nicht fällig', '600,00 €']])
-    expect(v.total).toBe('Fällig und offen: 600,00 € bei einem Mieter.')
+// § 193 BGB: Bis zum nächsten Werktag ist die Rate pünktlich, erst danach zählt das Mietkonto sie als Rückstand
+const NOT_DUE = 'noch nicht fällig'
+const DUE_DAYS: [string, string, [string, string][]][] = [
+  ['Werktag', '2026-12-01', [['2026-11-30', NOT_DUE], ['2026-12-01', 'heute fällig'], ['2026-12-02', '1 Tag']]],
+  ['Samstag', '2026-12-05', [['2026-12-04', NOT_DUE], ['2026-12-05', 'pünktlich bis 07.12.2026'], ['2026-12-06', 'pünktlich bis 07.12.2026'], ['2026-12-07', 'heute fällig'], ['2026-12-08', '3 Tage']]],
+  ['Sonntag', '2026-12-06', [['2026-12-05', NOT_DUE], ['2026-12-06', 'pünktlich bis 07.12.2026'], ['2026-12-07', 'heute fällig'], ['2026-12-08', '2 Tage']]],
+  ['Feiertag nur in einem Teil der Länder', '2027-01-06', [['2027-01-05', NOT_DUE], ['2027-01-06', 'pünktlich bis 07.01.2027'], ['2027-01-07', 'heute fällig'], ['2027-01-08', '2 Tage']]],
+]
+test.each(DUE_DAYS)('Rate am %s: fällig erst, wenn das Mietkonto sie als überfällig zählt', (_name, dueOn, expected) => {
+  const rates = [{ dueOn, cents: 60000, paidCents: 0 }, { dueOn: '2027-03-01', cents: 60000, paidCents: 0 }]
+  for (const subject of SUBJECTS) for (const [today, text] of expected) {
+    const p = inRates(subject, rates, today)
+    const v = view([p], [], 'none', today)
+    const late = p.plans[0]?.overdueCents ?? 0
+    expect(cells(v.blocks[0]?.items)?.map((r) => r[3]), `${subject} ${today}`).toEqual([text, NOT_DUE])
+    expect(v.people.reduce((a, x) => a + (x.due ?? 0), 0), `${subject} ${today}`).toBe(late)
+    expect(late > 0, today).toBe(text.endsWith('Tag') || text.endsWith('Tage'))
   }
+})
+
+test('um den Tag jeder Rate: „Fällig“ ist die Summe des Mietkontos, auch mit Teilzahlung', () => {
+  // 800 € im Monat seit Oktober 2025; November und Dezember 2025 offen, vereinbart in drei Raten (Samstag, Karfreitag, Werktag)
+  const deal: InstallmentPlan = {
+    id: 'p', tenancyId: 't', subject: 'arrears', agreedOn: '2025-12-30', createdOn: '2025-12-30', totalCents: 160000, acceleration: false,
+    months: [{ month: '2025-11', cents: 80000 }, { month: '2025-12', cents: 80000 }],
+    rates: [{ dueOn: '2026-01-31', cents: 50000 }, { dueOn: '2026-04-03', cents: 50000 }, { dueOn: '2026-05-12', cents: 60000 }],
+  }
+  const pay = (id: string, date: string, amountCents: number, designatedMonth: string) => ({ id, tenancyId: 't', date, amountCents, kind: 'rent' as const, designatedMonth })
+  const rents = ['2025-10', '2026-01', '2026-02', '2026-03', '2026-04', '2026-05'].map((m) => pay(m, `${m}-02`, 80000, m))
+  const seen = new Set<number>()
+  for (const extra of [[], [pay('teil', '2026-02-10', 30000, '2025-11')]]) {
+    const snap = snapshotOf({
+      units: [{ id: 'a', name: 'EG', areaM2: 50, participates: true }], costItems: [], meters: [], readings: [], payments: [...rents, ...extra], closedSettlements: [],
+      tenancies: [{ id: 't', unitId: 'a', tenantName: 'Mieter', persons: 1, personHistory: [], start: '2025-10-01', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2025-10', monthlyCents: 80000 }], deferredRent: deferredRentOf([deal], 't') }],
+    }, 2026)
+    for (const today of ['2026-01-30', '2026-01-31', '2026-02-01', '2026-02-02', '2026-02-03', '2026-02-11', '2026-04-02', '2026-04-03', '2026-04-05', '2026-04-06', '2026-04-07', '2026-04-08', '2026-05-11', '2026-05-12', '2026-05-13', '2026-05-14', '2026-05-15', '2026-05-16']) {
+      const paid = { ...snap, payments: snap.payments.filter((x) => x.date <= today) }
+      const options = { asOf: today, holidaysChecked: () => true }
+      const account = rentLedger(paid, options)
+      const statement = rentStatement(paid, 't', options)
+      const left = 160000 - extra.filter((x) => x.date <= today).reduce((a, x) => a + x.amountCents, 0)
+      const plans = planViews([deal], { claims: [], today, slicesOf: () => [], openOf: () => new Map([['2025-11', left - 80000], ['2025-12', 80000]]), names: () => ({ tenantName: 'Mieter', unitName: 'EG' }) })
+      const v = view([part('A', account, { plans, openMonths: new Map([['t', statement?.open ?? []]]) })], [], 'none', today)
+      const arrears = arrearsOf('A', 'Haus A', account).reduce((a, r) => a + r.cents, 0)
+      const sum = (late: boolean): number => v.items.filter((i) => (i.age !== 'notDue') === late).reduce((a, i) => a + i.openCents, 0)
+      expect(sum(true), today).toBe(arrears)
+      expect(sum(true) + sum(false), today).toBe(left)
+      seen.add(arrears)
+    }
+  }
+  expect([...seen].sort((a, b) => a - b)).toEqual([0, 20000, 50000, 70000, 100000, 130000, 160000])
+})
+
+test('gilt von einer überfälligen Rate nur ein Teil als Rückstand, zählt nur dieser Teil', () => {
+  const p = inRates('arrears', [{ dueOn: '2026-12-01', cents: 60000, paidCents: 0 }, { dueOn: '2027-01-04', cents: 60000, paidCents: 0 }], TODAY)
+  const less = { ...p, ledger: ledger([row('a', { arrearsCents: 45000 })]), openMonths: new Map([['a', [{ month: '2026-05', dueOn: '2026-05-06', openCents: 45000 }]]]) }
+  expect(days(view([less]))).toEqual([['2026-12-01', 'd30', 45000], ['2027-01-04', 'notDue', 60000]])
+})
+
+test('wächst der Posten nach der Vereinbarung, zählt der Teil außerhalb der Raten wie an der Forderung und der Nachzahlung', () => {
+  const deal = { id: 'p-a', tenancyId: 'a', subject: 'settlement', designation: 'x', agreedOn: '2026-10-01', createdOn: '2026-10-01', totalCents: 60000, acceleration: false, rates: [{ dueOn: '2027-01-04', cents: 60000 }] } as InstallmentPlan
+  for (const sentAt of [null, '2026-12-20', '2026-10-01']) {
+    const [c] = withInstallments([{ ...settlement('a', { openCents: 65000, sentAt }), designation: 'x' }], [deal], TODAY)
+    const v = view([part('A', ledger([row('a')]), { plans: [{ ...plan('a'), ...deal, ...planStatus(deal, 0, TODAY) }], settlements: c ? [c] : [] })])
+    expect(v.people[0]?.due, String(sentAt)).toBe(c?.installmentOverdueCents)
+    expect(v.items.map((i) => i.openCents)).toEqual([5000, 60000])
+    expect(v.items[0]?.lines.join(' ')).not.toContain('noch nicht fällig')
+  }
+})
+
+test('Nachzahlung ohne Raten: am letzten Tag der Zahlungsfrist noch pünktlich, am Wochenende bis zum nächsten Werktag', () => {
+  // Versandt am 01.10., 30 Tage: Samstag, 31.10.; der Montag darauf ist pünktlich
+  const at = (today: string) => { const v = view([part('A', ledger([row('a')]), { settlements: [settlement('a')] })], [], 'none', today); return [cells(v.blocks[0]?.items)?.[0]?.[3], v.people[0]?.due] }
+  expect(['2026-10-30', '2026-10-31', '2026-11-02', '2026-11-03'].map(at)).toEqual([[NOT_DUE, 0], ['pünktlich bis 02.11.2026', 0], ['heute fällig', 0], ['3 Tage', 50000]])
+})
+
+test('Forderung ohne Raten: ab ihrem Tag, wie im Mietkonto, wo sie sofort angemahnt werden kann', () => {
+  const at = (today: string) => view([part('A', ledger([row('a')]), { claims: { claims: [claim('a', { date: '2026-12-05' })], stale: [] } })], [], 'none', today).people[0]?.due
+  expect(['2026-12-05', '2026-12-06'].map(at)).toEqual([20000, 20000])
 })
 
 test('was in keiner Rate steht, behält seinen eigenen Tag', () => {
@@ -122,7 +208,7 @@ test('was in keiner Rate steht, behält seinen eigenen Tag', () => {
   for (const subject of SUBJECTS) expect(view([inRates(subject, rates, TODAY, 5000)]).items.map((i) => [i.dueOn, i.openCents]), subject).toEqual([[own[subject], 5000], ['2027-01-01', 60000]])
 })
 
-test('Zufallsraten: die Zeilen ergeben den offenen Betrag, „Fällig“ die Raten bis heute', () => {
+test('Zufallsraten: die Zeilen ergeben den offenen Betrag, „Fällig“ den überfälligen Betrag des Servers', () => {
   let seed = 7
   const pick = (n: number): number => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n }
   for (let run = 0; run < 300; run++) {
@@ -137,10 +223,11 @@ test('Zufallsraten: die Zeilen ergeben den offenen Betrag, „Fällig“ die Rat
     })
     const outside = pick(3) * 500
     for (const subject of SUBJECTS) {
-      const v = view([inRates(subject, rates, TODAY, outside)])
+      const p = inRates(subject, rates, TODAY, outside)
+      const v = view([p])
       const sum = (list: { openCents: number }[]): number => list.reduce((a, i) => a + i.openCents, 0)
       expect(sum(v.items)).toBe(rates.reduce((a, r) => a + r.cents - r.paidCents, outside))
-      expect(sum(v.items.filter((i) => i.age !== 'notDue'))).toBe(rates.filter((r) => r.dueOn <= TODAY).reduce((a, r) => a + r.cents - r.paidCents, outside))
+      expect(sum(v.items.filter((i) => i.age !== 'notDue'))).toBe((p.plans[0]?.overdueCents ?? 0) + outside)
     }
   }
 })
