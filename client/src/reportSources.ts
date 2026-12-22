@@ -48,5 +48,6 @@ export const REPORT_SOURCES: Partial<Record<ReportViewId, ReportScope>> = {
   maintenance: { counts: 'calendar', time: 'years', dims: ['usage', 'area', 'cost'], groupings: ['property'], missing: { alloc: 'zählt nur Erhaltung' } },
   // Die Zeiträume gehören zu dem Jahr, in dem sie beginnen
   costPerM2: { counts: 'period', time: 'years', dims: ['cost', 'alloc'], groupings: ['property'], missing: { usage: 'zählt das ganze Haus', area: 'zählt das ganze Haus' } },
+  resultHistory: { counts: 'period', time: 'years', dims: ['result', 'stage', 'usage', 'area'], groupings: ['property'], filterFrom: 'result' },
   occupancy: { counts: 'day', time: 'none', dims: ['usage', 'area', 'free'], groupings: ['property', 'status'] },
 }

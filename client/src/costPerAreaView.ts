@@ -3,6 +3,7 @@
 // Je m² ist immer die Summe der Kosten durch die Summe der Flächen, nie ein Mittel der Werte je Objekt; geht das in einem Jahr nicht
 // auf, steht ein Strich mit Grund. Die Regel für die Veränderung steht in shared/costPerArea.ts, damit die CSV dieselbe Zahl nennt.
 import { fmtEuro } from './api'
+import { groupedNotes } from './groupedNotes'
 import { withProperty } from './property'
 import { CHART_COLORS, type ChartSeries } from './components/Chart'
 import type { PrintColumn, PrintList, PrintSection } from './printList'
@@ -342,12 +343,6 @@ export const categoryLines = (c: CategoryCell): string[] => lines(c.amount, c.pe
 
 const num = (label: string): PrintColumn => ({ label, num: true })
 const wide = (label: string): PrintColumn => ({ label, num: true, wraps: true })
-// Gleiche Sätze einmal, davor die Zeiträume: „2019, 2020: Fläche im Abschluss nicht gespeichert …“
-export function groupedNotes(list: readonly { label: string; notes: readonly string[] }[]): string[] {
-  const byText = new Map<string, string[]>()
-  for (const l of list) for (const n of l.notes) byText.set(n, [...(byText.get(n) ?? []), l.label])
-  return [...byText].map(([text, labels]) => `${labels.join(', ')}: ${text}`)
-}
 export function costPerAreaPrint(v: AreaView, place: string, facts: PrintList['facts']): PrintList {
   const first = v.several ? 'Abrechnungsjahr' : 'Zeitraum'
   const joined = (cell: readonly string[]): string => cell.join('\n')
