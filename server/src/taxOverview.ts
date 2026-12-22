@@ -52,6 +52,7 @@ function sumsOf(report: TaxReport): TaxOverviewSums {
     surplusCents: report.surplusReceivedCents,
     surplusSollCents: report.surplusSollCents,
     ...(report.rentElsewhere ? { rentElsewhereCents: report.rentElsewhere.sollCents } : {}),
+    ...(received.arrearsClaimVatCents ? { arrearsClaimVatCents: received.arrearsClaimVatCents } : {}),
     ...(received.claimsNotTaxedCents ? { claimsNotTaxedCents: received.claimsNotTaxedCents } : {}),
   }
 }
@@ -62,13 +63,15 @@ function hasRental(report: TaxReport, sums: TaxOverviewSums): boolean {
 
 function add(a: TaxOverviewSums, b: TaxOverviewSums): TaxOverviewSums {
   const lines = { ...a.incomeLines }
-  for (const k of Object.keys(lines) as (keyof IncomeLineAmounts)[]) if (k !== 'vat' && k !== 'smallRepair' && k !== 'claims') lines[k] += b.incomeLines[k]
+  for (const k of Object.keys(lines) as (keyof IncomeLineAmounts)[]) if (k !== 'vat' && k !== 'smallRepair' && k !== 'claims' && k !== 'arrearsClaims') lines[k] += b.incomeLines[k]
   // #982: Erstattungen für Kleinreparaturen ebenso nur, wo es sie gibt.
   const smallRepair = (a.incomeLines.smallRepair ?? 0) + (b.incomeLines.smallRepair ?? 0)
   if (smallRepair !== 0) lines.smallRepair = smallRepair
   // #900: Zahlungen auf sonstige Forderungen ebenso.
   const claims = (a.incomeLines.claims ?? 0) + (b.incomeLines.claims ?? 0)
   if (claims !== 0) lines.claims = claims
+  const arrearsClaims = (a.incomeLines.arrearsClaims ?? 0) + (b.incomeLines.arrearsClaims ?? 0)
+  if (arrearsClaims !== 0) lines.arrearsClaims = arrearsClaims
   // #884: Die vereinnahmte Umsatzsteuer nur, wo ein Objekt sie hat; ohne bleibt die Gesamtsicht, wie sie war.
   const vat = (a.incomeLines.vat ?? 0) + (b.incomeLines.vat ?? 0)
   if (a.incomeLines.vat !== undefined || b.incomeLines.vat !== undefined) lines.vat = vat
@@ -85,6 +88,7 @@ function add(a: TaxOverviewSums, b: TaxOverviewSums): TaxOverviewSums {
     surplusCents: a.surplusCents + b.surplusCents,
     surplusSollCents: a.surplusSollCents + b.surplusSollCents,
     ...(a.rentElsewhereCents || b.rentElsewhereCents ? { rentElsewhereCents: (a.rentElsewhereCents ?? 0) + (b.rentElsewhereCents ?? 0) } : {}),
+    ...(a.arrearsClaimVatCents || b.arrearsClaimVatCents ? { arrearsClaimVatCents: (a.arrearsClaimVatCents ?? 0) + (b.arrearsClaimVatCents ?? 0) } : {}),
     ...((a.claimsNotTaxedCents ?? 0) + (b.claimsNotTaxedCents ?? 0) !== 0 ? { claimsNotTaxedCents: (a.claimsNotTaxedCents ?? 0) + (b.claimsNotTaxedCents ?? 0) } : {}),
   }
 }

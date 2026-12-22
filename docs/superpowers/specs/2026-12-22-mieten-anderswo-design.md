@@ -41,7 +41,9 @@ bleibt M der Dezember, denn sie können wirklich schulden: Die Rückfrage nennt 
 5. **Kontoauszug**: ab M kein Vorschlag „Miete“, auch nicht als Teil. Das Soll bleibt für die Eindeutigkeit bekannt. Eine Rücklastschrift
    einer Miete nur, wenn die zurückgegebene Zahlung erfasst ist. Nachzahlung, Forderung und Kaution unverändert.
 6. **`arrears`** (Mietrückstand aus einem anderen Programm): Führte das Objekt vor M ein Mietkonto, zählen nur Forderungen mit Datum ab
-   M; ältere bleiben abgelöst, sonst zählte derselbe Rückstand doppelt. Das Formular sagt es, der Server lehnt sonst mit 409 ab.
+   M; ältere bleiben abgelöst, soweit das Mietkonto dieses Mietverhältnisses ihren Monat führt, sonst zählte derselbe Rückstand
+   doppelt. Das Formular sagt es, der Server lehnt sonst mit 409 ab. Ein Schreiben, das eine schon bebuchte ablöste, lehnt er
+   ebenso ab (`keepingArrears`), mit dem Weg.
    Ist eine solche Forderung offen, weist die Abrechnung mit angenommenen Monaten darauf hin (`prepayment.elsewhere-arrears`).
 7. **Abschalten** leert M. Die Rückfrage nennt den Rückstand, der danach dasteht. Eine zweite Grenze („wieder ab“) gibt es nicht.
 8. **Abgeschlossene Abrechnungen** bleiben eingefroren.
@@ -74,9 +76,11 @@ Kaution verrechnete Miete im Jahr der Verrechnung zufließt, ist **eigene Ausleg
    (Kontoauszug, Ziele), paymentForm.ts und tenantClaimsView.ts fallen dann.
 2. **Raten**: `arrears` als Gegenstand `claim`, Weg aus #1036.
 3. **Kaution**: Zweck „Mietrückstand“ nimmt eine `arrears` desselben Mietverhältnisses und legt eine Zahlung auf die Forderung an, keine
-   Mietzahlung. Ohne gewählte Forderung höchstens bis zum offenen Rückstand vor M, sonst 400.
-4. **Abschalten ist 409**, solange Zahlungen auf `arrears` bestehen; der Satz nennt den Weg.
+   Mietzahlung; Ändern und Löschen lassen die Forderung wieder aufleben. Ohne gewählte Forderung höchstens bis zum offenen Rückstand vor M, sonst 400.
+4. **Abschalten ist 409**, solange Zahlungen, Verrechnungen oder Raten auf `arrears` bestehen; der Satz nennt den Weg. Ebenso das
+   Verschieben der Wohnung in ein Objekt, in dem die Forderung nicht zahlbar wäre, und der Wechsel ihrer Art.
 5. **Steuer**: Zahlung auf `arrears` ist Einnahme im Jahr ihres Datums, eigene Zeile „Mietrückstände, als Forderung gezahlt“, mit dem Satz,
-   sie nicht auch im anderen Programm zu zählen. Bei Umsatzsteuer ein Hinweis mit Betrag, keine Rechnung.
+   sie nicht auch im anderen Programm zu zählen. Bei Umsatzsteuer ein Hinweis mit dem Betrag, der höchstens
+   darin steckt (woraus der Rückstand besteht, weiß nur das andere Programm), keine Rechnung.
 
 Beide PRs gehören in dasselbe Release. Nicht enthalten: Jahresmieten von Hand eintragen.

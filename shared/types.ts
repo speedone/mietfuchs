@@ -770,8 +770,8 @@ export type DepositEntry = {
   // Die Zahlung, die eine Verrechnung mit Miete oder Abrechnung erzeugt hat (Teil 2 von #228), oder bei Schaden und
   // Sonstigem mit gewählter Forderung (#900) eine Zahlung der Art „Forderung“.
   paymentId?: string
-  // #900: die Forderung, mit der verrechnet wurde (`Payment.designatedClaim` der gebundenen Zahlung). Nur bei Schaden
-  // und Sonstigem, wahlweise.
+  // #900: die Forderung, mit der verrechnet wurde (`Payment.designatedClaim` der gebundenen Zahlung). Wahlweise
+  // bei Schaden und Sonstigem, bei Mietrückstand nur einer aus einem anderen Programm (#1119).
   designatedClaim?: string
   note?: string
 }
@@ -841,9 +841,9 @@ export type RatePaymentProposal = { rate: number; payments: { designatedMonth?: 
 export type InstallmentOptions = {
   settlements: { designation: string; label: string; openCents: number }[]
   months: InstallmentMonth[]
-  // #1036: offene Forderungen (`TenantClaimView` mit offen über 0, nicht abgelöst, kein Mietrückstand aus einem anderen
-  // Programm) ohne Vereinbarung.
-  claims: { designation: string; label: string; openCents: number }[]
+  // #1036: offene Forderungen (`TenantClaimView` mit offen über 0, nicht abgelöst) ohne Vereinbarung; `arrears`: ein
+  // Mietrückstand aus einem anderen Programm, der Zahlungen annimmt (#1119).
+  claims: { designation: string; label: string; openCents: number; arrears?: true }[]
 }
 
 // „Demnächst fällig“ im Cockpit (#190): Fristen und Erinnerungen eines Objekts, aus den Daten gerechnet
@@ -1079,6 +1079,9 @@ export type TenantClaimView = {
   // Mietrückstand aus einem anderen Programm, seit das Objekt ein Mietkonto führt: Der Rückstand kommt aus dem Mietkonto,
   // diese Forderung zählt in keiner Summe mehr (offen 0) und steht nur noch zum Löschen da.
   superseded?: true
+  // #1119: ein Mietrückstand aus einem anderen Programm, der Zahlung, Raten und Verrechnung annimmt (`takesPayment` in
+  // shared/claims.ts): nur mit der Angabe am Objekt und nicht abgelöst.
+  payable?: true
   // Verjährung (#1071, shared/claimLimitation.ts): nur, solange etwas offen ist und die Forderung zählt.
   limitation?: ClaimLimitation
   // #1036: Die Forderung ist in Raten vereinbart (`InstallmentPlan.id`); einzufordern ist nur, was an überfälligen Raten
@@ -3015,11 +3018,15 @@ export type TaxReceived = {
   // Zahlungen auf gespeicherte Forderungen (#900), die als Einnahme zählen (steuerbar markiert, oder die Forderung gibt
   // es nicht mehr), auch aus der Kaution verrechnet; in `totalCents` enthalten. Nur ≠ 0.
   claimCents?: number
+  // #1119: Zahlungen und Verrechnungen auf Mietrückstände aus einem anderen Programm; in `totalCents` enthalten. Dazu, wie
+  // viel Umsatzsteuer darin höchstens steckt, wenn der Rückstand ganz aus Miete mit Steuer besteht. Nur ≠ 0.
+  arrearsClaimCents?: number
+  arrearsClaimVatCents?: number
   // Zahlungen auf Forderungen, die als nicht steuerbar markiert sind (Ersatz eines Substanzschadens); nicht in
   // `totalCents`, nur für den Hinweis. Nur ≠ 0.
   claimsNotTaxedCents?: number
   // Zeile 32: die Summe der Zeilen, `paidCents` − `turnOfYear.forwardCents` + `turnOfYear.fromPreviousCents` +
-  // `smallRepairCents` + `claimCents` (Durchsicht von #312 PR 3, S1: eine Quelle für die maßgebliche Summe;
+  // `smallRepairCents` + `claimCents` + `arrearsClaimCents` (Durchsicht von #312 PR 3, S1: eine Quelle für die maßgebliche Summe;
   // Kleinreparaturen #982, Forderungen #900).
   totalCents: number
   // Mietzahlungen an ein Mietverhältnis, das der Schnappschuss nicht führt (in `rentCents` und `unallocatedCents`
@@ -3366,6 +3373,8 @@ export type TaxOverviewSums = {
   claimsNotTaxedCents?: number
   // #1119: Soll der Mieten, die ein anderes Programm führt; sie fehlen in den Einnahmen. Nur ≠ 0.
   rentElsewhereCents?: number
+  // #1119: Umsatzsteuer, die höchstens in den gezahlten Mietrückständen steckt (`incomeLines.arrearsClaims`). Nur ≠ 0.
+  arrearsClaimVatCents?: number
 }
 export type TaxOverviewRow = { propertyId: string; name: string; kind: PropertyKind; archivedOn?: string } & (
   // `number`: laufende Nummer der Anlage V, nur mit `hasRental` (Mietverhältnis im Jahr, Einnahmen nach Zeile 32 oder

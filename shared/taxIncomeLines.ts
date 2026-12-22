@@ -68,6 +68,8 @@ export type IncomeLineAmounts = {
   smallRepair?: number
   // Zahlungen auf sonstige Forderungen (#900, Schaden, Schlüssel, Sonstiges), soweit sie Einnahmen sind; nur ≠ 0.
   claims?: number
+  // Mietrückstände aus einem anderen Programm, als Forderung gezahlt (#1119); nur ≠ 0.
+  arrearsClaims?: number
   totalCents: number
 }
 
@@ -105,6 +107,10 @@ export function incomeLines(report: Pick<TaxReport, 'income'>): IncomeLineAmount
   if (r.claimCents) {
     out.claims = r.claimCents
     out.totalCents += r.claimCents
+  }
+  if (r.arrearsClaimCents) {
+    out.arrearsClaims = r.arrearsClaimCents
+    out.totalCents += r.arrearsClaimCents
   }
   return out
 }

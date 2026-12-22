@@ -36,11 +36,20 @@ Mieteinnahmen der Steuer sehen sie deshalb nicht; `readPayments` im Repository l
   (Pflicht), wahlweise ein Schaden desselben Objekts, `taxable` (Vorgabe ja), Notiz; Bestimmung `forderung:<id>`. Routen
   `POST /api/tenant-claims`, `PUT`/`DELETE /api/tenant-claims/:id` (Mietverhältnis bleibt; Löschen mit Zahlungen 409).
 - **Mietrückstand aus einem anderen Programm** (`arrears`): nur, solange das Objekt kein Mietkonto führt (keine positive
-  Mietzahlung, `keepsRentLedger`) oder mit Datum ab dem Monat aus #1119, sonst 409; fängt das Mietkonto später an, trägt die Forderung `superseded`, ihr offener
-  Betrag ist 0, sie zählt nirgends. Keine Zahlung darauf (400), kein Ziel im Kontoauszug, keine Auswahl im Zahlungsfenster.
+  Mietzahlung, `keepsRentLedger`), mit der Angabe aus #1119 außerhalb der Monate, die das Konto **dieses Mietverhältnisses**
+  führt (`monthsLedBefore`), sonst 409; fängt das Mietkonto später an, trägt die Forderung `superseded`, ihr offener
+  Betrag ist 0, sie zählt nirgends. **Zahlbar nur mit der Angabe am Objekt** (`payable`, gefragt über `takesPayment` in
+  shared/claims.ts, sonst 400): dann Zahlung, Kontoauszug, Raten und Verrechnung der Kaution. Mit Buchungen darauf bleibt die Art
+  (409), und die Angabe lässt sich nicht zurücknehmen, auch nicht durch Verschieben der Wohnung (`heldArrearsText`, 409).
+  Löste ein Schreiben (Miete, Kontoauszug, Mietende, Umzug) sie nachträglich ab, stünden ihre Buchungen ohne Forderung da und
+  der Rest nirgends: `keepingArrears` in db/rentElsewhere.ts lehnt es am Ende der Transaktion mit 409 ab, aber nur, was dieses
+  Schreiben ablöst; Backup und Rücksprung prüfen es nicht.
 - **Kaution**: eine Verrechnung mit Zweck „Schaden“ oder „Sonstiges“ und `designatedClaim` legt eine gebundene Zahlung der
-  Art `tenantClaim` an (db/deposits.ts, wie Miete und Abrechnung); `readDepositEntries` liest die Bestimmung von dort.
-- **Steuer** (`claimIncome` in shared/claims.ts): `forderung:` steuerbar oder fehlend in `received.claimCents` (Zeile 32,
+  Art `tenantClaim` an (db/deposits.ts, wie Miete und Abrechnung); `readDepositEntries` liest die Bestimmung von dort. Zweck
+  „Mietrückstand“ nimmt nur eine zahlbare `arrears` und wird dann keine Mietzahlung (sonst zählte sie zweimal); ohne sie
+  geht bei einem Objekt mit der Angabe höchstens, was aus geführten Monaten offen ist (`guardApplied`).
+- **Steuer** (`claimIncome` in shared/claims.ts): eine `arrears` immer in `arrearsClaimCents` (eigene Zeile, Jahr der Zahlung,
+  höchstens enthaltene Umsatzsteuer nur als Hinweis); sonst `forderung:` steuerbar oder fehlend in `received.claimCents` (Zeile 32,
   in `totalCents`), nicht steuerbar in `claimsNotTaxedCents` (nur Hinweis). Grund: Ersatz von Werbungskosten ist Einnahme
   im Jahr des Zuflusses (§ 8 Abs. 1, § 11 Abs. 1 EStG), auch über die Kaution (BFH IX R 48/96); echter Schadensersatz für
   einen Wertverlust, der nicht beseitigt wird, ist keine Einnahme (außer nach einer AfaA), das entscheidet der Vermieter an
@@ -171,7 +180,7 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   diesen, ohne Monat erst Rückstände vor M, dann den Monat ihres Datums; der Rest ist kein Guthaben (`isUnclaimedElsewhere`).
   M setzt nur der Server (rentElsewhere.ts: nach dem letzten getilgten Monat, je Zahlung höchstens der ihres Datums), damit
   das Setzen keine Zuordnung und keine Summe der Einnahmen ändert; Mietsoll und `sollYearCents` bleiben. Eine `arrears` mit
-  Datum vor M bleibt bei geführtem Konto abgelöst (`arrearsSuperseded`). Invariante: mieten-anderswo.test.ts.
+  Datum in den geführten Monaten ist abgelöst, eine von davor nicht (`arrearsSuperseded`). Invariante: mieten-anderswo.test.ts.
 - **Geführt ab** (`recordingStart`/`ledgerStart`/`ledgerTenancy` in rentAllocation.ts, eine Stelle für Mietkonto und
   Steuer): Monatserster der frühesten erfassten Mietzahlung des **Objekts** (nur positive; eine Rückzahlung an den Mieter
   legt den Beginn nicht fest, #914), frühestens der Mietbeginn; hat das Objekt

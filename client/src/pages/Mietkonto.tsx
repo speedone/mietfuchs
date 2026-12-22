@@ -4,7 +4,7 @@ import { JUMP_HIGHLIGHT_MS } from '../components/ReceiptParts'
 import { useTabRevisit } from '../components/Tabs'
 import type { Damage, InstallmentPlanView, MarkPaidPlan, Payment, PaymentListItem, RentLedger, RentMonth, Settings, SettlementClaim, SettlementClaims, Tenancy, TenantClaims, Unit } from '../types'
 import { arrearsPlanLine } from '../installmentForm'
-import { claimPaymentFormOf, claimTargetText, claimRowView, noLedgerText, otherClaimsForYear, OTHER_CLAIMS_INTRO, STALE_CLAIM_TEXT, tenantClaimsOf } from '../tenantClaimsView'
+import { claimPaymentFormOf, claimTargetText, claimRowView, noLedgerText, otherClaimsForYear, otherClaimsIntro, STALE_CLAIM_TEXT, tenantClaimsOf } from '../tenantClaimsView'
 import { claimBody, claimFormHints, claimFormOf, claimKindOptions, claimSavedText, CLAIM_TAX_HINT, emptyClaimForm, SUPERSEDED_TEXT, type TenantClaimField, type TenantClaimForm } from '../tenantClaimForm'
 import { api, ApiError, errorText, fmtDate, fmtEuro, loadErrorText } from '../api'
 import { isFresh, useLoad } from '../useLoad'
@@ -16,7 +16,7 @@ import { CalendarYearSelect } from '../components/PeriodSelect'
 import { useOptionalProperty, useProperty, withProperty } from '../property'
 import { fullyElsewhere, ownSollCents, rentElsewhereOffer, rentElsewhereText, rentUnclaimedText, parkingNotParkingNote, bookingDate, carriedText, carryText, ledgerStartText, closingLines, dueDetails, dueLine, monthDueText, deferredText, newPaymentDate, notDemandableNotes, openPartsText, paidLaterText, rowStanding, shareText, tileAmounts, tilePaidPart } from '../ledgerView'
 import { holidaysCheckedOn } from '../../../shared/holidaysChecked.ts'
-import { claimDesignationOptions, withPaymentTenancy, rowKindOptions, DESIGNATED_MONTH_HINT, OFFSET_PAYMENT_NOTE, offsetMissedText, designationDirectionQuestion, SETTLEMENT_DESIGNATION_HINT, settlementDesignationOptions, STALE_DESIGNATION_TEXT, emptyPaymentForm, hasSettlementPayments, kindChangeQuestion, newPaymentForm, noRentYearText, PAYMENT_KIND_LABELS, PAYMENT_KIND_OPTIONS, paymentBody, paymentChangeBody, paymentEditNotes, paymentFormHints, PAYMENT_STALE_FIELDS, paymentTenancyOptions, paymentToForm, paymentUpdateBody, rentOutsideYear, editSavedText, rentWithoutRow, rentWithoutRowQuestion, savedText, type PaymentDraft, type PaymentField, type PaymentForm } from '../paymentForm'
+import { claimDesignationOptions, paymentKindOptions, withPaymentTenancy, rowKindOptions, DESIGNATED_MONTH_HINT, OFFSET_PAYMENT_NOTE, offsetMissedText, designationDirectionQuestion, SETTLEMENT_DESIGNATION_HINT, settlementDesignationOptions, STALE_DESIGNATION_TEXT, emptyPaymentForm, hasSettlementPayments, kindChangeQuestion, newPaymentForm, noRentYearText, PAYMENT_KIND_LABELS, PAYMENT_KIND_OPTIONS, paymentBody, paymentChangeBody, paymentEditNotes, paymentFormHints, PAYMENT_STALE_FIELDS, paymentTenancyOptions, paymentToForm, paymentUpdateBody, rentOutsideYear, editSavedText, rentWithoutRow, rentWithoutRowQuestion, savedText, type PaymentDraft, type PaymentField, type PaymentForm } from '../paymentForm'
 import { keepDraft, useDraft } from '../useDraft'
 import DraftActions from '../components/DraftActions'
 import MonthField from '../components/MonthField'
@@ -702,7 +702,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                 const kind = PAYMENT_KIND_OPTIONS.find((o) => o.value === e.target.value)?.value
                 if (kind) setForm({ ...form, kind })
               }}>
-                {PAYMENT_KIND_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                {paymentKindOptions(otherClaims?.claims ?? [], form.tenancyId).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             </label>
             <Field label="Mietverhältnis" required {...formErrors.field('tenancyId')}>
@@ -745,7 +745,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                 {...formErrors.field('designatedMonth')} />
             )}
           </div>
-          {paymentFormHints(form).map((h) => <NoticeBox key={h} level="hint" action={h} />)}
+          {paymentFormHints(form, otherClaims?.claims).map((h) => <NoticeBox key={h} level="hint" action={h} />)}
         </Drawer>
       )}
 
@@ -844,7 +844,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                 const kind = PAYMENT_KIND_OPTIONS.find((o) => o.value === e.target.value)?.value
                 if (kind) setEdit({ ...edit, form: { ...edit.form, kind } })
               }}>
-                {PAYMENT_KIND_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                {paymentKindOptions(otherClaims?.claims ?? [], edit.payment.tenancyId).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             </label>
             {edit.form.kind === 'settlement' && (
@@ -866,7 +866,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                 start={edit.form.date} onChange={(designatedMonth) => setEdit({ ...edit, form: { ...edit.form, designatedMonth } })} {...editErrors.field('designatedMonth')} />
             )}
           </div>
-          {paymentFormHints(edit.form).map((h) => <NoticeBox key={h} level="hint" action={h} />)}
+          {paymentFormHints(edit.form, otherClaims?.claims).map((h) => <NoticeBox key={h} level="hint" action={h} />)}
           {paymentEditNotes(edit.payment).map((h) => <NoticeBox key={h} level="hint" action={h} />)}
         </Drawer>
       )}
@@ -1372,7 +1372,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         if (shown.length === 0 && stale.length === 0) return null
         return (
           <Card title="Sonstige Forderungen" {...jumpAt('tenantClaims')}>
-            <p className="muted">{OTHER_CLAIMS_INTRO}</p>
+            <p className="muted">{otherClaimsIntro(shown)}</p>
             {(!recordsRent || property?.rentElsewhereFrom !== undefined) && <p className="muted">{noLedgerText(elsewhereFrom)}</p>}
             {shown.length > 0 && (
               <>

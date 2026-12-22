@@ -221,13 +221,19 @@ test('Einzige Zahlung am 03.07. für Juni: Der Juni ist geführt und bezahlt, ke
 
 // Der Bestand der Rückfrage trägt auch die Versanddaten der Abschlüsse.
 type Asked = Parameters<typeof elsewhereQuestion>[0]
+test('Rückfrage mit mehreren Mietern: je Mieter eine Zeile, bei einem bleibt es ein Satz', () => {
+  const ask = (s: Asked) => elsewhereQuestion(s, H, DAY, earliestElsewhere(s, H, DAY)) ?? assert.fail('keine Rückfrage')
+  const both = stock(null, [...months('A', [1, 2, 4]), ...months('B', [1, 2, 4])].map((p) => ({ ...p, designatedMonth: p.date.slice(0, 7) }))) as Asked
+  assert.match(ask(both), /Offen bleiben:\n• A: 1\.000,00 € \(März 2026\)\n• B: 1\.000,00 € \(März 2026\)\nSind diese Mieten/)
+  assert.match(ask(stock(null, half) as Asked), /Offen bleiben: B: 500,00 € \([^)]*\)\. Sind diese Mieten/)
+})
 const asked = (from: string | null, payments: Payment[]): Asked => stock(from, payments) as Asked
 
 test('Rückfrage: je Mieter Betrag und Monate, die offen bleiben, mit dem Weg; Beträge wie im Mietkonto', () => {
   const s = asked(null, [...months('A', [1, 2, 3, 4, 5, 6]), NAMED('A', '2026-11-02', '2026-11'), ...months('B', [1, 2, 3, 4, 5, 6])])
   const text = elsewhereQuestion(s, H, DAY, earliestElsewhere(s, H, DAY)) ?? assert.fail('keine Rückfrage')
   assert.match(text, /nur bis November 2026/)
-  assert.match(text, /A: 4\.000,00 € \(Juli bis Oktober 2026\); B: 5\.000,00 € \(Juli bis November 2026\)/)
+  assert.match(text, /• A: 4\.000,00 € \(Juli bis Oktober 2026\)\n• B: 5\.000,00 € \(Juli bis November 2026\)\n/)
   assert.match(text, /„Monate als bezahlt erfassen …“/)
   assert.doesNotMatch(text, /früheren Monat/, 'der Monat ist genannt')
   // Verspätete Junimiete ohne Monat tilgt einen Teil des Juli: Der Weg dazu steht dabei

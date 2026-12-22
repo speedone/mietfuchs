@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, errorText, fmtDate, fmtEuro } from '../api'
 import {
-  ACCELERATION_HINT, ACCELERATION_LABEL, ARREARS_HINT, CAPPED_TEXT, NOTHING_TO_AGREE, RATE_STATE_LABELS, SUBJECT_LABELS, differenceText, installmentBody,
+  ACCELERATION_HINT, ACCELERATION_LABEL, ARREARS_HINT, CAPPED_TEXT, NOTHING_TO_AGREE, RATE_STATE_LABELS, SUBJECT_LABELS, subjectLabel, differenceText, installmentBody,
   installmentFormOf, lapsedText, newInstallmentForm, planSummary, rateStateTone, removeQuestion, suggestRates, targetCents, withDesignation, withSubject,
   type InstallmentField, type InstallmentFormState,
 } from '../installmentForm'
@@ -308,13 +308,13 @@ export function PlanForm({ form, setForm, options, plan, errors, onSuggest }: {
             {options.months.length > 0 && (
               <label className="checkline">
                 <input type="radio" name="installment-subject" checked={form.subject === 'arrears'} onChange={() => setForm(withSubject(form, options, 'arrears'))} />{' '}
-                {SUBJECT_LABELS.arrears}
+                {subjectLabel('arrears', options)}
               </label>
             )}
             {options.claims.length > 0 && (
               <label className="checkline">
                 <input type="radio" name="installment-subject" checked={form.subject === 'claim'} onChange={() => setForm(withSubject(form, options, 'claim'))} />{' '}
-                {SUBJECT_LABELS.claim}
+                {subjectLabel('claim', options)}
               </label>
             )}
           </fieldset>
