@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Property, Tenancy, Unit, UnitFeatureCount } from '../../shared/types.ts'
-import { featureKey, FEATURE_MAX_LENGTH, FEATURES_PER_UNIT } from '../../shared/unitFeatures.ts'
+import { cleanFeature, featureKey, FEATURE_MAX_LENGTH, FEATURES_PER_UNIT } from '../../shared/unitFeatures.ts'
 import { archive, databaseOfV080, errorFrom, jsonOf, postJson, putJson, restore, startServer, withProperties, type Server } from '../testing/api.ts'
 import { dumpStock, journalOf, newest, revert } from '../testing/revert.ts'
 
@@ -21,6 +21,10 @@ test('Merkmale: der Schlüssel eines Begriffs', () => {
   assert.equal(featureKey('  Große   Küche '), featureKey('große küche'))
   assert.equal(featureKey('Bu\u0308gelzimmer'), featureKey('Bügelzimmer'), 'zusammengesetzte Umlaute sind dieselben')
   assert.notEqual(featureKey('Balkon'), featureKey('Balkone'))
+  // Kommt beim Kopieren aus Webseiten und Textprogrammen mit und ist nicht zu sehen
+  for (const same of ['Bal\u200bkon', 'Bal\u00adkon', '\ufeffBalkon', 'Balkon\u0000']) assert.equal(cleanFeature(same), 'Balkon', JSON.stringify(same))
+  assert.equal(cleanFeature('Große\tKüche\r\nneu'), 'Große Küche neu')
+  assert.equal(cleanFeature('Bu\u200b\u0308gelzimmer'), 'Bügelzimmer')
 })
 
 test('Merkmale: Schreibweise der ersten Verwendung über alle Objekte, Teilrumpf lässt stehen, leer oder null entfernt', async () => {
@@ -54,6 +58,7 @@ test('Merkmale: zu lang, zu viele, mit Komma oder kein Text ist eine 400 mit Sat
     assert.match(await put(['x'.repeat(FEATURE_MAX_LENGTH + 1)]), /höchstens 40 Zeichen/)
     assert.match(await put(Array.from({ length: FEATURES_PER_UNIT + 1 }, (_, i) => `Merkmal ${i}`)), /höchstens 30 Merkmale/)
     assert.match(await put(['Bad, Küche']), /Komma/)
+    assert.match(await put(['Keller', '\u200b\u0000']), /braucht einen Namen/)
     assert.match(await put([42]), /Merkmale/)
     assert.match(await put('Balkon'), /Merkmale/)
     assert.deepEqual(await featuresOf(s, u.id), ['Balkon'])
@@ -86,6 +91,21 @@ test('Merkmale verwalten: umbenennen wirkt über alle Objekte in einem Eintrag, 
     assert.equal(spelling.status, 200)
     assert.deepEqual(await terms(s), [{ name: 'BALKON', units: 2 }, { name: 'Keller', units: 1 }])
   })
+})
+
+test('Merkmale verwalten: derselbe Name schreibt nichts und gibt keine Nummer für „Rückgängig“ heraus', async () => {
+  const s = await startServer()
+  try {
+    await create(s, 'EG', ['Balkon'])
+    const count = (await journalOf(s)).length
+    const res = await postJson(s, '/api/unit-features/rename', { from: 'balkon', to: ' Balkon ' })
+    assert.equal(res.status, 200)
+    // Die Nummer gehörte sonst der nächsten, fremden Änderung, und „Rückgängig“ nähme sie zurück
+    assert.deepEqual(await jsonOf<unknown>(res), { name: 'Balkon', units: 1, merged: false, groupId: null })
+    assert.equal((await journalOf(s)).length, count)
+  } finally {
+    s.stop()
+  }
 })
 
 test('Merkmale verwalten: auf einen vorhandenen Begriff umbenennen fragt nach und führt dann zusammen', async () => {

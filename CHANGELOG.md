@@ -17,7 +17,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   erhöht, für den ändert sich nichts ([#1154](https://github.com/speedone/mietfuchs/issues/1154)).
 - Merkmale der Wohnung: Tragen Sie an einer Wohnung kurze Begriffe ein, etwa „Balkon“, „Badewanne“ oder „Einbauküche“, und finden
   Sie damit in der Liste „Wohnungen“ alle, die etwas Bestimmtes haben. Beim Tippen schlägt Mietfuchs die schon benutzten Begriffe
-  vor, einen neuen legen Sie mit Enter oder Komma an. Unter „Filter“ müssen mehrere gewählte Merkmale alle zutreffen, auch zusammen
+  vor, einen neuen legen Sie mit Enter oder Komma an. Unter „Filter“ (mit Merkmalen schon ab zwei Einheiten) müssen mehrere gewählte alle zutreffen, auch zusammen
   mit „Frei“, Zimmerzahl und Größe und über alle Objekte. Suche, Ausdruck und CSV-Datei (letzte Spalte `Merkmale`) kennen sie
   ebenfalls. „Merkmale verwalten …“ in der Karte „Wohnungen“ zeigt, wie oft jeder Begriff vorkommt, und benennt ihn an allen
   Wohnungen um, führt zwei zusammen oder löscht ihn, mit „Rückgängig“. Das Feld ist freiwillig und ändert weder Abrechnung noch
@@ -218,6 +218,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ist und die Wohnung unter der Hälfte der ortsüblichen Miete vermietet war: Rechnen Sie das Jahr des Kaufs oder Verkaufs und
   spätere Jahre mit Kosten auf der Seite Steuer nach, und klären Sie mit Ihrem Steuerberater, ob eine abgegebene Erklärung zu
   berichtigen ist ([#1167](https://github.com/speedone/mietfuchs/issues/1167)).
+- Vergleich mit dem Vorjahr nach einer Umstellung des Abrechnungszeitraums: Ein halbes Jahr neben einem ganzen ergab in „Überblick &
+  Vorjahr“ der Kosten, im Cockpit und an Belegen im Eingang eine auffällige Abweichung wie „-50 %“, obwohl sich nichts geändert hatte.
+  Mietfuchs vergleicht jetzt nur Zeiträume, die gleich lang sind und im selben Monat beginnen, und nennt in den Kosten und im Cockpit
+  sonst den Grund. Ebenso schlägt die Schätzung der Heizkosten keinen Verbrauch einer vorigen Heizperiode mehr vor, die in einer
+  anderen Jahreszeit lag ([#1173](https://github.com/speedone/mietfuchs/issues/1173)).
 - Eine Seite, die sich nicht anzeigen lässt, hinterlässt keinen leeren weißen Bildschirm mehr: Die Seitenleiste bleibt
   bedienbar, und es steht da, was zu tun ist, mit „Neu laden“, „Erneut versuchen“ und einer Fehlermeldung zum Kopieren samt
   Version; verschickt wird nichts. Wurde Mietfuchs bei offener Seite aktualisiert und fehlt deshalb ein Programmteil, steht

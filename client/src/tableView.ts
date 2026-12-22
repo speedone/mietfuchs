@@ -337,8 +337,8 @@ export function parseSortValue(value: string): TableSort | null {
 
 // Suche und Chips stehen ab `TOOLS_FROM` Zeilen, oder solange etwas eingrenzt (ein gemerkter Filter wäre sonst
 // unsichtbar), oder wenn die Seite einen Umfang anbietet.
-export function showsTools(rowCount: number, state: TableState, hasScope: boolean): boolean {
-  return hasScope || rowCount >= TOOLS_FROM || state.filters.length > 0 || state.query.trim() !== '' || state.group !== undefined || Object.values(state.ranges ?? {}).some(hasText)
+export function showsTools(rowCount: number, state: TableState, hasScope: boolean, from = TOOLS_FROM): boolean {
+  return hasScope || rowCount >= from || state.filters.length > 0 || state.query.trim() !== '' || state.group !== undefined || Object.values(state.ranges ?? {}).some(hasText)
 }
 
 // Gemerkt wird je Seite in localStorage, ohne die Suche: Wer morgen wiederkommt, soll keine halb leere Liste sehen.

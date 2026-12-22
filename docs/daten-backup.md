@@ -343,7 +343,7 @@ Je Zeitraum eine Zeile je Kostenart, dann die Summen der Teile (`Kostenart` ist 
 Abrechnung` oder `Gesamtkosten`. `Fläche (m²)` ist die Fläche, nach der die Abrechnung nach Wohnfläche verteilt, bei einem
 abgeschlossenen Zeitraum die mit dem Abschluss gespeicherte; ohne sie (Abschluss vor dieser Auswertung, keine Wohnfläche)
 bleibt sie leer. `je m² (EUR)` steht nur bei den Betriebskosten. Die Veränderung mit einer Nachkommastelle steht nur
-gegenüber dem unmittelbar vorigen, gleich langen Zeitraum und nicht bei einem, der noch läuft; bei der Summe der
+gegenüber dem unmittelbar vorigen, gleich langen Zeitraum mit demselben Beginnmonat und nicht bei einem, der noch läuft; bei der Summe der
 Betriebskosten ist es die des Betrags je m². Ein Zeitraum, der sich nicht rechnen lässt, steht in einer Zeile ohne Beträge mit
 dem Grund in `Hinweis`. Mehrere Objekte stehen in einer Datei: Am Ende kommt die Spalte `Objekt` dazu, eine Summe über alle gibt es nicht. Nach Kostenart gefiltert
 heißt die letzte Zeile je Zeitraum `Summe der Auswahl` statt `Gesamtkosten`, und der `Hinweis` der Summen nennt den Filter. Die Datei heißt
@@ -392,7 +392,7 @@ Spalten: `Objekt;Zeitraum;Zeitraum davor;Art;Bezeichnung;Vorjahr (EUR);Betrag (E
 `Art` ist `Kostenart` oder `Anteil`; wer die Kosten summiert, nimmt nur die Zeilen `Kostenart`. `Bezeichnung` ist die Kostenart
 oder `Auf Mieter umgelegt` und `Vermieteranteil`. Die Anteile kommen aus der Abrechnung und haben kein Vorjahr; mit einem Filter
 nach Kosten fehlen sie. Sind für den Zeitraum davor keine Kosten erfasst, bleiben `Vorjahr` und `Veränderung` leer; ist er
-nur verschieden lang, bleibt `Veränderung` leer. Ein Objekt ohne
+nur verschieden lang oder beginnt er in einem anderen Monat, bleibt `Veränderung` leer. Ein Objekt ohne
 Kosten im Zeitraum hat keine Zeile. `Abrechnung` ist `Entwurf` oder `abgeschlossen`. Die Datei heißt
 `kosten-zum-vorjahr-<Objekt, Alle-Objekte oder 3-Objekte>-<Zeitraum>.csv`.
 

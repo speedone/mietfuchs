@@ -4,6 +4,7 @@ import { tenantNumberBody, tenantNumberClash, tenantNumberLine } from '../tenant
 import { asPaymentMethod, debitWithoutIban, PAYMENT_METHOD_HINT, PAYMENT_METHOD_NO_IBAN, PAYMENT_METHOD_OPTIONS, paymentMethodOf } from '../paymentMethod'
 import { useTenantNumbers } from '../useTenantNumbers'
 import { useUnitFeatures } from '../useUnitFeatures'
+import { createdFeaturesText } from '../unitFeaturesForm'
 import { servesUnit } from '../../../shared/heatingPeriod.ts'
 import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS, METER_TYPE_LABELS, UNIT_USAGE_LABELS, usageOf } from '../types'
 import { everRented } from '../../../shared/unitUsage.ts'
@@ -619,14 +620,17 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
       if (isStale(e)) reload().catch(() => { /* die Meldung im Fenster steht schon */ })
       return
     }
+    // Vor dem Neuladen verglichen, danach gäbe es den Begriff schon
+    const created = createdFeaturesText(unitForm, [...usedFeatures.map((f) => f.name), ...units.flatMap((u) => u.features ?? [])])
+    const also = created === null ? '' : ` ${created}`
     setUnitForm(null)
     await reload()
     if (move) {
       const target = unitPropertyOptions(properties, unitForm.propertyId).find((o) => o.id === unitForm.propertyId)?.name ?? ''
-      toast(`${unitWord.noun} „${unitForm.name.trim()}“ steht jetzt im Objekt „${target}“. Dort finden Sie ${unitWord.gender === 'f' ? 'sie' : unitWord.gender === 'm' ? 'ihn' : 'es'}, wenn Sie das Objekt in der Seitenleiste wählen.`)
+      toast(`${unitWord.noun} „${unitForm.name.trim()}“ steht jetzt im Objekt „${target}“. Dort finden Sie ${unitWord.gender === 'f' ? 'sie' : unitWord.gender === 'm' ? 'ihn' : 'es'}, wenn Sie das Objekt in der Seitenleiste wählen.${also}`)
       return
     }
-    toast(editing ? `${unitWord.noun} „${unitForm.name.trim()}“ gespeichert.` : `${unitWord.noun} „${unitForm.name.trim()}“ angelegt.`)
+    toast(`${unitWord.noun} „${unitForm.name.trim()}“ ${editing ? 'gespeichert' : 'angelegt'}.${also}`)
   }
 
   // Die zuletzt abgeschlossenen Abrechnungen (Betriebskosten, getrennte Heizkosten), die eines der Mietverhältnisse

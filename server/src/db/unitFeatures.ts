@@ -4,7 +4,7 @@
 import { and, eq } from 'drizzle-orm'
 import { compareName } from '../../../shared/compareName.ts'
 import type { UnitFeatureCount } from '../../../shared/types.ts'
-import { cleanFeature, FEATURES_PER_UNIT, featureKey, featureProblem, TOO_MANY_FEATURES, uniqueFeatures } from '../../../shared/unitFeatures.ts'
+import { cleanFeature, FEATURES_PER_UNIT, featureKey, featureProblem, isInvisible, TOO_MANY_FEATURES, uniqueFeatures } from '../../../shared/unitFeatures.ts'
 import type { Database, Executor } from './client.ts'
 import { currentGroupId, retitleCurrentGroup } from './journal.ts'
 import { INSERTION_ORDER } from './read.ts'
@@ -27,7 +27,7 @@ export function readFeatures(v: unknown): string[] | undefined {
   if (v === null || v === undefined) return undefined
   if (!Array.isArray(v) || !v.every((x): x is string => typeof x === 'string')) throw new UnitFeatureError(400, 'Die Merkmale der Einheit sind keine Liste von Begriffen. Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.')
   const names = uniqueFeatures(v)
-  for (const n of names) {
+  for (const n of [...v.filter(isInvisible), ...names]) {
     const problem = featureProblem(n)
     if (problem !== null) throw new UnitFeatureError(400, problem)
   }
@@ -66,6 +66,7 @@ async function rowsOf(db: Executor, name: string) {
   return { all, rows, name: first.feature }
 }
 
+// `groupId`: der Eintrag im Verlauf für „Rückgängig“, `null`, wenn nichts geändert wurde
 export type FeatureChange = { name: string; units: number; merged: boolean; groupId: number | null }
 
 // Umbenennen an allen Einheiten aller Objekte. Gibt es den neuen Begriff schon, ist das ein Zusammenführen, und das
@@ -82,6 +83,9 @@ export async function renameUnitFeature(db: Database, body: { from?: unknown; to
     if (existing && body.merge !== true) {
       throw new UnitFeatureError(409, `Das Merkmal „${to}“ gibt es schon, an ${unitsText(target.length)}. „${name}“ wird damit zusammengeführt: ${unitsText(rows.length)} mit „${name}“ ${rows.length === 1 ? 'trägt' : 'tragen'} danach „${to}“.`, 'mergeFeature')
     }
+    // Derselbe Name in derselben Schreibweise: nichts zu schreiben, also kein Eintrag im Verlauf. Die laufende Nummer bekäme
+    // erst die nächste, fremde Änderung, und „Rückgängig“ nähme sie zurück.
+    if (rows.every((r) => r.feature === to)) return { name: to, units: rows.length, merged: false, groupId: null }
     const has = new Set(target.map((r) => r.unitId))
     for (const r of rows) {
       const own = and(eq(unitFeatures.unitId, r.unitId), eq(unitFeatures.feature, r.feature))

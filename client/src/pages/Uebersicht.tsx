@@ -8,7 +8,7 @@ import { isFresh, useLoad } from '../useLoad'
 import LoadGate from '../components/LoadGate'
 import { usePeriod } from '../period'
 import { periodCosts } from '../costPeriods'
-import { compareCosts } from '../costComparison'
+import { compareCosts, mismatchReason, withoutChange } from '../costComparison'
 import { settlementTotals } from '../../../shared/settlementTotals.ts'
 import CarryNote, { NoteText } from '../components/CarryNote'
 import { carryParts, tenantResult } from '../settlementOverview'
@@ -62,7 +62,8 @@ export default function Uebersicht({ onNavigate, embedded = false, onCarryOver }
   const separateCents = periods.find((p) => p.key === key)?.separateCents ?? 0
   // Die Salden gehören zur Betriebskostenabrechnung; ohne deren Kosten sind sie kein Ergebnis (#142).
   const settledCosts = (periods.find((p) => p.key === key)?.totalCents ?? 0) - separateCents !== 0
-  const comparison = useMemo(() => compareCosts(cur, prev), [cur, prev])
+  // Ein kurzer Zeitraum nach einer Umstellung ergäbe „-50 %“, ohne dass sich etwas geändert hat (#1173)
+  const comparison = useMemo(() => (at.mismatch === null ? compareCosts(cur, prev) : withoutChange(compareCosts(cur, prev))), [cur, prev, at.mismatch])
   const { hasCosts, hasPrevious: hasPrev, lines } = comparison
   const maxCents = Math.max(1, ...lines.map((c) => Math.max(c.currentCents, c.previousCents)))
   // Auffällige Abweichungen zum Vorjahr (nur wenn es Vorjahresdaten gibt)
@@ -148,6 +149,9 @@ export default function Uebersicht({ onNavigate, embedded = false, onCarryOver }
           <p className="muted chart-legend" aria-hidden="true">
             <span className="bar-key prev" /> {at.previousLabel} <span className="bar-key" /> {label}
           </p>
+        )}
+        {hasCosts && hasPrev && at.mismatch !== null && (
+          <p className="muted">Keine Veränderung in Prozent, weil {at.previousLabel} und {label} {mismatchReason(at.mismatch)}.</p>
         )}
         {lines.length === 0 ? (
           // Leerzustand mit Knopf statt Textlink (#991, zweite Durchsicht der Einheitlichkeit)

@@ -125,7 +125,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Tabelle, etwa um Wohnungen einer Größe nach Kaltmiete je m² zu vergleichen. Sortierung und Filter merkt sich der
    Browser je Seite ([#1051](https://github.com/speedone/mietfuchs/issues/1051)).
    **Merkmale:** An jeder Wohnung kannst du kurze Begriffe eintragen, etwa Balkon, Badewanne oder Einbauküche. Beim Tippen
-   schlägt Mietfuchs die schon benutzten vor, ein neuer entsteht mit Enter oder Komma. „Filter“ zeigt dann nur Wohnungen, auf
+   schlägt Mietfuchs die schon benutzten vor, ein neuer entsteht mit Enter oder Komma. Suche und „Filter“ stehen dann schon ab zwei Einheiten da. „Filter“ zeigt dann nur Wohnungen, auf
    die alle gewählten zutreffen, auch zusammen mit „Frei“ und Zimmerzahl; die Suche findet sie ebenso, Ausdruck und CSV nehmen
    sie mit. „Merkmale verwalten …“ benennt einen Begriff an allen Wohnungen um, führt zwei zusammen oder löscht ihn. Auf
    Abrechnung und Mieterhöhung haben sie keinen Einfluss ([#1156](https://github.com/speedone/mietfuchs/issues/1156)).
@@ -606,7 +606,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    „Kosten im Überblick und zum Vorjahr“, „Nachzahlungen und Guthaben je Jahr“ und „Mieterhöhungen im Überblick“
    ([#1145](https://github.com/speedone/mietfuchs/issues/1145)) zeigen dieselben Zahlen wie Kosten, Mietkonto und Stammdaten.
    Ändern kannst du sie nur dort: „Bearbeiten“ führt hin, bei mehreren Objekten in der Zeile des Objekts. Fehlt einem Objekt das
-   Vorjahr oder sind Zeitraum und Zeitraum davor verschieden lang, gibt es über alle keine Veränderung in Prozent. Beginnen in
+   Vorjahr oder sind Zeitraum und Zeitraum davor verschieden lang oder beginnen in verschiedenen Monaten, gibt es
+   über alle keine Veränderung in Prozent. Beginnen in
    einem Jahr zwei Zeiträume (nach einer Umstellung), hat jeder seine Zeile. Eine Summe für „davor“ gibt es dann nicht, denn der kurze
    Zeitraum zählt schon im gewählten Jahr. Was erst nach dem gewählten Jahr versandt oder
    abgeschlossen wurde und noch offen ist, nennt der Bericht zu den Nachzahlungen mit Betrag. Die Mieterhöhungen rechnen im Bericht ohne Vergleichsmiete und ohne

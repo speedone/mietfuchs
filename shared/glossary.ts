@@ -2382,12 +2382,12 @@ export const GLOSSARY = {
     short: 'Kurze Begriffe an einer Wohnung, etwa Balkon oder Einbauküche. Damit finden Sie in der Liste „Wohnungen“ alle, die etwas Bestimmtes haben.',
     points: [
       'Vorschlag anklicken oder einen neuen Begriff mit Enter oder Komma anlegen.',
-      'Unter „Filter“ müssen mehrere gewählte Merkmale alle zutreffen.',
+      'Unter „Filter“ (ab zwei Einheiten) müssen mehrere gewählte Merkmale alle zutreffen.',
       'Begriffe gelten über alle Objekte.',
     ],
     more: [
       { heading: 'Schreibweise', text: 'Vorgeschlagen werden zuerst die Begriffe, die Sie schon benutzen. Groß- und Kleinschreibung und überzählige Leerzeichen machen keinen zweiten Begriff; es gilt die Schreibweise, die Sie zuerst benutzt haben.' },
-      { heading: 'Merkmale verwalten', text: '„Merkmale verwalten …“ in der Karte „Wohnungen“ zeigt, wie oft jeder Begriff vorkommt, benennt ihn um, führt zwei zusammen oder löscht ihn, an allen Einheiten zugleich.' },
+      { heading: 'Merkmale verwalten', text: '„Merkmale verwalten …“ in der Karte „Wohnungen“ zeigt, wie oft jeder Begriff vorkommt, benennt ihn um, führt zwei zusammen oder löscht ihn, an allen Einheiten zugleich, auch in archivierten Objekten.' },
       { heading: 'Zimmer', text: 'Ein Zimmer hat eigene Merkmale und übernimmt nicht die seiner Wohnung.' },
     ],
     example: 'Eine Interessentin sucht zwei Zimmer mit Balkon und Dusche: „Alle Objekte“, dann unter „Filter“ „Frei“, „2 Zimmer“, „Balkon“ und „Dusche“.',

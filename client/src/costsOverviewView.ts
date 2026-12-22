@@ -1,12 +1,12 @@
 // „Kosten im Überblick und zum Vorjahr“ über mehrere Objekte (#1145), als reine Regel. Der Vergleich je Kostenart ist der der Seite
 // Kosten (costComparison.ts, costPeriods.ts), der Anteil von Mietern und Vermieter kommt aus der Abrechnung (`settlementTotals`).
 // Jedes Objekt zählt in seinem eigenen Abrechnungszeitraum; addiert wird nur, was je Objekt dasteht.
-import { previousPeriod, periodLabel, periodMonths } from '../../shared/period.ts'
+import { previousPeriod, periodLabel, periodMismatch } from '../../shared/period.ts'
 import { settlementTotals } from '../../shared/settlementTotals.ts'
 import { isMaintenanceCategory } from '../../shared/works.ts'
 import { csvField, euro, textField } from '../../shared/csv.ts'
 import { fmtDate, fmtEuro } from './api'
-import { changeText, compareCosts, NOTABLE_CHANGE_PCT, type ComparedCategory, type CostComparison } from './costComparison'
+import { changeText, compareCosts, mismatchText, NOTABLE_CHANGE_PCT, withoutChange, type ComparedCategory, type CostComparison } from './costComparison'
 import { periodCosts, type PlantPeriods } from './costPeriods'
 import { overallLabel } from './costsByUnitView'
 import { ownershipNotes, ownershipSummary } from './ownershipNote'
@@ -41,7 +41,7 @@ export type CostsLine = {
   label: string
   previousLabel: string
   comparison: CostComparison
-  // Zeitraum und Zeitraum davor sind gleich lang; sonst gibt es keine Veränderung
+  // Zeitraum und Zeitraum davor sind vergleichbar (`periodMismatch`); sonst gibt es keine Veränderung
   even: boolean
   // Aus der Abrechnung; `null` ohne Kosten im Zeitraum oder mit einem Filter nach Kosten
   tenantsCents: number | null
@@ -73,7 +73,6 @@ export type CostsOverview = {
 
 // Ab so vielen Kostenarten sind die Balken nicht mehr zu lesen; die Tabelle nennt alle
 const CHART_UP_TO = 12
-const monthsText = (n: number): string => (n === 1 ? 'einem Monat' : `${n} Monaten`)
 const plain = (parts: ReturnType<typeof carryParts>): string => parts.map((p) => (typeof p === 'string' ? p : p.text)).join('')
 const sumMaps = (maps: readonly ReadonlyMap<string, number>[]): Map<string, number> => {
   const out = new Map<string, number>()
@@ -92,11 +91,11 @@ export function costsOverviewView(parts: readonly CostsPart[], filter: ReportFil
     const own = periods.find((p) => p.key === part.period.key)
     const currentMap = own?.byCategory ?? new Map<string, number>()
     const previousMap = periods.find((p) => p.key === before.key)?.byCategory ?? new Map<string, number>()
-    const months = [periodMonths(before).length, periodMonths(part.period).length] as const
-    const even = months[0] === months[1]
+    const mismatch = periodMismatch(before, part.period)
+    const even = mismatch === null
     const compared = compareCosts(currentMap, previousMap, keep)
     // Vier Monate neben zwölf ergäben „-67 %“, ohne dass sich etwas geändert hat
-    const comparison = even ? compared : { ...compared, lines: compared.lines.map((l) => ({ ...l, change: '', notable: false })) }
+    const comparison = even ? compared : withoutChange(compared)
     const totals = settlementTotals(part.settlement)
     const separate = own?.separateCents ?? 0
     const label = periodLabel(part.period)
@@ -108,7 +107,7 @@ export function costsOverviewView(parts: readonly CostsPart[], filter: ReportFil
     // Die Kostenarten zählen heute, die Anteile den Abschluss: Was danach erfasst oder geändert wurde, steht nur in den einen
     const billed = (own?.totalCents ?? 0) - separate
     const facts = {
-      uneven: comparison.hasCosts && comparison.hasPrevious && !even, carry: shares && totals.carryCents !== 0, separate: shares && separate > 0,
+      length: comparison.hasCosts && comparison.hasPrevious && mismatch === 'length', startMonth: comparison.hasCosts && comparison.hasPrevious && mismatch === 'startMonth', carry: shares && totals.carryCents !== 0, separate: shares && separate > 0,
       undistributed: shares && undistributed !== null, changed: shares && part.settlement.closed !== null && billed !== totals.invoicesCents,
     }
     // Über mehrere Objekte zusammengefasst (`notes` unten); `details` gelten nur für dieses eine
@@ -118,7 +117,7 @@ export function costsOverviewView(parts: readonly CostsPart[], filter: ReportFil
       ...(part.archivedOn !== null ? [`Archiviert seit ${fmtDate(part.archivedOn)}.`] : []),
     ]
     const details = [
-      ...(facts.uneven ? [`Keine Veränderung in Prozent, weil die Zeiträume verschieden lang sind: ${periodLabel(before)} mit ${monthsText(months[0])}, ${label} mit ${monthsText(months[1])}.`] : []),
+      ...(facts.length || facts.startMonth ? [`Keine Veränderung in Prozent, weil ${mismatchText(before, part.period) ?? ''}.`] : []),
       ...(facts.carry ? [`Die Abrechnung verteilt ${fmtEuro(totals.totalCents)}, nicht die ${fmtEuro(totals.invoicesCents)} der Rechnungen: ${plain(carryParts(totals))}.`] : []),
       ...(facts.separate ? [`Darin ${fmtEuro(separate)} Heizkosten mit eigener Heizkostenabrechnung; sie stehen in keinem der beiden Anteile.`] : []),
       ...(shares && undistributed ? [`${fmtEuro(undistributed.cents)} sind wegen eines Fehlers der Abrechnung nicht verteilt und stehen beim Vermieter.`] : []),
@@ -187,7 +186,8 @@ export function costsOverviewView(parts: readonly CostsPart[], filter: ReportFil
   const archived = none.flatMap((f) => (f.line.part.archivedOn !== null ? [`${f.line.part.name} (${fmtDate(f.line.part.archivedOn)})`] : []))
   const having = (key: keyof (typeof full)[number]['facts']) => full.filter((f) => f.facts[key])
   const titles = (list: typeof full): string => namesText(list.map((f) => f.line.listed))
-  const uneven = having('uneven')
+  const uneven = having('length')
+  const shifted = having('startMonth')
   const separate = having('separate')
   const undistributed = having('undistributed')
   const running = counted.filter((f) => f.line.part.period.to >= today).map((f) => f.line.listed)
@@ -217,6 +217,7 @@ export function costsOverviewView(parts: readonly CostsPart[], filter: ReportFil
       ...(lacking.length > 0 && any ? [`Eine Veränderung über ${overall} steht nicht da, weil das Vorjahr fehlt: ${namesText(lacking)}.`] : lacking.length > 0 ? ['Für das Vorjahr sind keine Kosten erfasst, es gibt keinen Vergleich.'] : []),
       ...(doubled.length > 0 ? [`Eine Summe für den Zeitraum davor steht nicht da, weil er zum Teil schon im gewählten Jahr zählt: ${namesText([...new Set(doubled.map((f) => f.line.part.name))])}.`] : []),
       ...(uneven.length > 0 ? [`Eine Veränderung über ${overall} steht nicht da, weil Zeitraum und Zeitraum davor verschieden lang sind: ${titles(uneven)}.`] : []),
+      ...(shifted.length > 0 ? [`Eine Veränderung über ${overall} steht nicht da, weil Zeitraum und Zeitraum davor nicht im selben Monat beginnen: ${titles(shifted)}.`] : []),
       ...(running.length > 0 ? [`Der Zeitraum läuft noch, es können Kosten fehlen: ${namesText(running)}.`] : []),
       ...summaries,
       ...ownNotes,

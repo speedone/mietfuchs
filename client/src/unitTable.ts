@@ -180,6 +180,7 @@ export function rentNote(inclusive: number, missing: number): string | null {
 const netRent = (r: UnitTableRow): number | null => (r.rentInclusive ? null : r.rentCents)
 
 // Merkmale einer Einheit als Text, wie sie in Zeile, Druck und Datei stehen (#1156)
+export const featureFilterId = (name: string): string => `feature-${featureKey(name)}`
 export const featuresText = (r: Pick<UnitTableRow, 'unit'>): string | null => ((r.unit.features ?? []).length > 0 ? (r.unit.features ?? []).join(', ') : null)
 
 // Die Spalten zum Sortieren, nur die gezeigten: „Objekt“ über alle Objekte, „Lage“ mit einem Geschoss. MEA (sein Kopf ist
@@ -219,7 +220,7 @@ export function unitTableSpec({ all, floor, mea = false, choices = { rooms: [], 
       ...choices.rooms.map((n): TableFilter<UnitTableRow> => ({ id: `rooms-${n}`, label: roomsLabel(n), group: 'Zimmer', test: (r) => r.unit.rooms === n })),
       ...choices.features.map((name): TableFilter<UnitTableRow> => {
         const key = featureKey(name)
-        return { id: `feature-${key}`, label: name, group: 'Merkmale', match: 'all', test: (r) => (r.unit.features ?? []).some((x) => featureKey(x) === key) }
+        return { id: featureFilterId(name), label: name, group: 'Merkmale', match: 'all', test: (r) => (r.unit.features ?? []).some((x) => featureKey(x) === key) }
       }),
       ...FILTERS.filter((f) => f.group !== 'Stand'),
     ],

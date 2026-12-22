@@ -186,6 +186,9 @@ describe('Ruhe bei kleinen Beständen', () => {
     expect(showsTools(3, EMPTY_TABLE_STATE, true)).toBe(true)
     // Eine Sortierung allein braucht die Werkzeuge nicht, die Köpfe zeigen sie
     expect(showsTools(3, { ...EMPTY_TABLE_STATE, sort: { column: 'area', dir: 'asc' } }, false)).toBe(false)
+    // Eine Seite kann früher anfangen (Wohnungen mit Merkmalen, #1156)
+    expect(showsTools(2, EMPTY_TABLE_STATE, false, 2)).toBe(true)
+    expect(showsTools(1, EMPTY_TABLE_STATE, false, 2)).toBe(false)
   })
 })
 
