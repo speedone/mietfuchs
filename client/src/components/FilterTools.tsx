@@ -50,10 +50,14 @@ export function FilterButton({ panel, count, label = 'Filter', className = '' }:
 // Bis zu so vielen Werten als Chips, darüber als Liste mit Suche: 50 Objekte wären sonst eine Wand.
 const MAX_CHIPS = 9
 
+// Sonst gilt in einer Gruppe eines von mehreren; wo alle zutreffen müssen, steht es da.
+const AllNote = ({ group: g }: { group: FilterGroup }) => (g.all && g.chips.length > 1 ? <small className="muted">Mehrere gewählte müssen alle zutreffen.</small> : null)
+
 function Chips({ group: g, onToggle }: { group: FilterGroup; onToggle: (id: string) => void }) {
   return (
     <div role="group" aria-label={g.group} className="filter-group">
       <span className="filter-title">{g.group}</span>
+      <AllNote group={g} />
       <div className="table-chips">
         {g.chips.map((c) => (
           <button key={c.id} type="button" aria-pressed={c.pressed} onClick={() => onToggle(c.id)}
@@ -73,6 +77,7 @@ function ManyValues({ group: g, onToggle }: { group: FilterGroup; onToggle: (id:
   return (
     <div role="group" aria-label={g.group} className="filter-group">
       <span className="filter-title">{g.group}</span>
+      <AllNote group={g} />
       <input type="search" value={query} aria-label={`${g.group} suchen`} placeholder="Suchen" onChange={(e) => setQuery(e.target.value)} />
       <div className="filter-options">
         {listed.map((c) => (

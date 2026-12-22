@@ -469,6 +469,11 @@ Hintergrund und Entscheidungen zu `server/src/db/`. Verbindliche Regeln stehen i
   Personenstaffel**: Die erste Stufe gilt ab Einzug, „es gilt der letzte“ verschöbe dort
   Personentage; `straightenPersonHistory` zieht deshalb den Stichtag der ersten Stufe auf den Einzug
   vor (rechnend geprüft in schedule.test.ts).
+- **Merkmale der Wohnung** (#1156, Schritt 0163, [unitFeatures.ts](../../server/src/db/unitFeatures.ts)): Tabelle `unit_features`
+  (Einheit CASCADE, Schlüssel aus Einheit und Begriff), kein eigenes Verzeichnis der Begriffe: Ein Begriff besteht, solange ihn
+  eine Wohnung trägt, die Startliste liegt nur im Client. Dieselben sind sie ohne Groß- und Kleinschreibung und überzählige
+  Leerzeichen; das Repository setzt beim Schreiben die Schreibweise der ersten Verwendung über alle Objekte. Umbenennen und
+  Löschen ist je eine Gruppe im Journal. Der eingefrorene Eingang (`SnapshotUnit`) kennt sie nicht.
 - **Fehler der Datenbank werden übersetzt** ([errors.ts](../../server/src/db/errors.ts)): Drizzles Meldung enthält SQL
   **samt Werten des Nutzers**; `databaseProblem` nimmt die innerste Meldung von SQLite und macht aus
   FOREIGN KEY, UNIQUE, CHECK, NOT NULL einen deutschen Satz. Verletzte Zusicherung = 400,

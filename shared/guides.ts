@@ -265,6 +265,8 @@ const GUIDE_DATA = {
       { page: 'abrechnung', text: 'Abrechnung, Mietkonto und Steuerübersicht gelten jeweils für das gewählte Objekt.' },
       { text: 'Den Stand aller Objekte sehen Sie im Cockpit im Reiter „Alle Objekte“. Je Objekt stehen dann sein Zeitraum, der Stand der Abrechnung, die offenen Punkte und die nächste Frist da, das Dringendste zuerst, darunter „Demnächst fällig“, „Mietrückstände“ und „Belege im Eingang“ über alle Objekte. „Cockpit öffnen“ wechselt in das Objekt; Mietfuchs merkt sich die Wahl für das nächste Öffnen.' },
       { text: 'Suchen Sie etwas, ohne zu wissen, in welchem Objekt es steht, etwa einen Mieter, eine Rechnung oder einen Betrag wie „412“, klicken Sie oben in der Seitenleiste auf „Suchen …“ oder drücken Strg+K (am Mac ⌘K). Gesucht wird in allen Objekten, unter „Suche in:“ auf Wunsch nur im gewählten. Enter öffnet den Treffer und wechselt dafür in sein Objekt.' },
+      // #1156
+      { page: 'stammdaten', view: 'wohnungen', text: 'Suchen Sie eine Wohnung mit etwas Bestimmtem, etwa Balkon oder Badewanne, tragen Sie es an den Wohnungen unter „Merkmale“ ein. In der Liste „Wohnungen“ wählen Sie dann „Alle Objekte“ und unter „Filter“ die Merkmale; mehrere müssen alle zutreffen.' },
       { page: 'steuer', text: 'Unten auf der Seite Steuer stehen unter „Alle Objekte“ Einnahmen, Werbungskosten und Überschuss jedes Objekts mit der laufenden Nummer seiner Anlage V; „Öffnen“ wechselt in das Objekt.' },
       { page: 'stammdaten', view: 'objekt', text: 'Haben Sie ein Objekt verkauft, übertragen oder selbst bezogen, wählen Sie in der Karte „Objekt“ unter „Mehr“ den Eintrag „Archivieren …“, tragen den Tag unter „Übergang von Nutzen und Lasten am“ ein, wählen den „Grund“ und klicken auf „Archivieren“. Das Fenster nennt vorher, was offen bleibt und mit welchem Monat Ihr Mietkonto endet. Mit „Archivierte anzeigen“ unter der Objektauswahl wählen Sie es weiter; „Wiederherstellen“ in der Karte holt es zurück.' },
     ],
@@ -284,7 +286,7 @@ const GUIDE_DATA = {
     gaps: [
       { text: 'Eine Rechnung für mehrere Objekte einmal erfassen und automatisch vorverteilen.', issue: 95 },
     ],
-    terms: ['billingUnit', 'settlementDeadline', 'archiving', 'transferOfBenefits', 'globalSearch'],
+    terms: ['billingUnit', 'settlementDeadline', 'archiving', 'transferOfBenefits', 'globalSearch', 'unitFeatures'],
   },
   garage: {
     group: 'property',

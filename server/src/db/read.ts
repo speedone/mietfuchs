@@ -19,6 +19,7 @@
 
 import { isSpreadYears } from '../../../shared/spread.ts'
 import { and, asc, Column, eq, getTableColumns, inArray, is, ne, sql, type SQL, type SQLWrapper } from 'drizzle-orm'
+import { compareName } from '../../../shared/compareName.ts'
 import type { LandlordVatStep, PrepaymentInvoicedStep, TenancyVatStep, VatByRate, VatConfirmation, AiConsent, AiSettings, AiSlot, Co2Refund, Co2Statement, CostItem, DegreeDayValue, DepositEntry, FrozenFuelCarry, FuelDelivery, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InstallmentPlan, InterimGap, StoredTenantClaim, LawOverride, Meter, MeterRest, MeterRestTarget, MonthlyInfoRow, ParkingMode, Payment, PeriodKey, Property, Reading, RentEntry, Settings, Tenancy, Unit } from '../../../shared/types.ts'
 import { readLawOverrides } from './lawOverrides.ts'
 import { readInstallmentPlans } from './installments.ts'
@@ -37,7 +38,7 @@ import { listeningToSql, type Executor } from './client.ts'
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { FROZEN_FORMAT, FROZEN_FORMAT_FIELD, FROZEN_VERSION_FIELD } from '../frozenStand.ts'
 import {
-  aiSlots, baseRents, closedHeatingSettlements, co2Refunds, co2Statements, co2TenantReliefs, degreeDayValues, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, heatingPeriods, closedSettlements, costItemAmounts, costItemCaretaker, costItemSmallRepair, tenancySmallRepair, costItemContract, costItemCommercialShare, costItemDevice, costItemKeyAgreed, equipment, costItemMeterRest, costItemMeterRestBehind, costItemMeterRestSubs, costItemMeterRestUnits, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, depositEntries, unitLocalRents, unitNoConnection, unitKindChanges, unitUsageChanges, meters, payments,
+  aiSlots, baseRents, closedHeatingSettlements, co2Refunds, co2Statements, co2TenantReliefs, degreeDayValues, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, heatingPeriods, closedSettlements, costItemAmounts, costItemCaretaker, costItemSmallRepair, tenancySmallRepair, costItemContract, costItemCommercialShare, costItemDevice, costItemKeyAgreed, equipment, costItemMeterRest, costItemMeterRestBehind, costItemMeterRestSubs, costItemMeterRestUnits, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, depositEntries, unitLocalRents, unitFeatures, unitNoConnection, unitKindChanges, unitUsageChanges, meters, payments,
   flatRates, tenancyDirectCharges, tenancyParking, parkingRents, tenancyCaretakerTasks, tenancyCaretakerFees, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingPrepaymentOverrides, heatingPrepayments, heatingSelfSpans, heatingSeparateSpans, heatingServiceValues, periodChanges, personHistory, prepaymentOverrides, prepayments, properties, readings, settings, tenancies, units,
   interimReadingGaps, heatingEstimates, heatingMonthlyInfo,
   propertyVatStatus, tenancyPrepaymentInvoiced, tenancyVat, tenancyVatConfirmations, vatStatus,
@@ -138,7 +139,7 @@ function groupBy<T, K>(rows: T[], keyOf: (row: T) => string, valueOf: (row: T) =
 
 // Die Reihenfolge, in der die Zeilen angelegt wurden. Siehe oben; steht als Konstante da, damit
 // keine Abfrage sie vergisst.
-const INSERTION_ORDER = sql`rowid`
+export const INSERTION_ORDER = sql`rowid`
 // Die rowid als Spalte einer Abfrage (#1079): Die großen Sammlungen merken sich, welche Zeile welcher Eintrag ist.
 const ROWID = sql<number>`rowid`.mapWith(Number)
 type Rowed<T> = { rowid: number; value: T }
@@ -246,6 +247,9 @@ export async function readUnits(db: Executor): Promise<Unit[]> {
   // Die Wechsel der Art (#316), nach Datum; nur, wenn es welche gibt.
   const kindRows = await db.select().from(unitKindChanges).orderBy(unitKindChanges.from)
   const kindChanges = groupBy(kindRows, (r) => r.unitId, (r) => ({ from: r.from, kind: r.kind }))
+  // Merkmale (#1156), nach Namen; nur, wenn es welche gibt.
+  const featureRows = await db.select().from(unitFeatures)
+  const features = groupBy(featureRows, (r) => r.unitId, (r) => r.feature)
   return rows.map((u) => ({
     id: u.id,
     propertyId: u.propertyId,
@@ -271,6 +275,7 @@ export async function readUnits(db: Executor): Promise<Unit[]> {
     notes: orUndefined(u.notes),
     // Anschrift des Eingangs (#964): nur mit Wert, die db.json kennt das Feld nicht.
     ...(u.address === null ? {} : { address: u.address }),
+    ...(features.has(u.id) ? { features: features.get(u.id)?.sort(compareName) } : {}),
   }))
 }
 
