@@ -324,7 +324,7 @@ export function prepaymentColumn(t: Pick<Tenancy, 'prepayments' | 'heatingPrepay
 
 // Die Pflichtangaben eines Mietverhältnisses (#346, Schritt 3), je mit Feld. Vorher stand für alle drei ein
 // Satz „Bitte Mieter, Wohnung und Einzugsdatum prüfen.“, der nicht sagte, welches Feld fehlt (UI-Durchsicht M5).
-export type TenancyField = 'tenantName' | 'unitId' | 'start' | 'end' | 'persons' | 'deposit' | 'contractDate' | 'iban' | 'rentDueDay' | ScheduleField | RentRowField
+export type TenancyField = 'tenantName' | 'unitId' | 'start' | 'end' | 'persons' | 'deposit' | 'contractDate' | 'returnedOn' | 'iban' | 'rentDueDay' | ScheduleField | RentRowField
 // `stored`: Einzug und Auszug des gespeicherten Mietverhältnisses. Ein Auszug vor dem Einzug wird nur gemeldet, wenn
 // eines der beiden Daten neu oder geändert ist (krumm, nicht kaputt, wie bei der IBAN); der Server prüft ebenso.
 // #761: Die Personenzahl ist Pflicht und nicht mehr mit 2 vorbelegt; sie geht in den Personenschlüssel ein.
@@ -634,3 +634,7 @@ export function prepaymentNow(t: Pick<Tenancy, 'prepayments' | 'heatingPrepaymen
 // (eine Heirat oder ein Tippfehler ändern den Namen ebenso).
 export const NAME_CHANGE_WARNING = 'Ist eine andere Person eingezogen? Dann ist es ein Mieterwechsel: Mit einem neuen Namen hier stünde der neue Mieter auch in den Jahren des bisherigen. Ändern Sie den Namen nur, wenn derselbe Mieter jetzt anders heißt.'
 export const nameChanged = (saved: string | undefined, typed: string): boolean => saved !== undefined && typed.trim() !== '' && typed.trim() !== saved.trim()
+
+// #1071: Hinweis am Feld „Wohnung zurückerhalten am“. Ab diesem Tag läuft die Verjährung von Ersatzansprüchen wegen
+// Veränderung oder Verschlechterung (§ 548 Abs. 1 Satz 2 BGB), auch wenn er vor dem Auszug liegt.
+export const RETURNED_ON_HINT = 'Ab diesem Tag verjähren Forderungen wegen Schäden an der Wohnung in sechs Monaten (§ 548 BGB). Leer: Mietfuchs rechnet ab dem Auszug.'

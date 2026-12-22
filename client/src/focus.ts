@@ -25,6 +25,8 @@ export type SectionId = 'units' | 'tenancies' | 'checks' | 'hints' | 'sentAt' | 
   | 'rentArrears'
   // Die Karte „Alle Objekte {Jahr}“ der Seite Steuer, aus „Überschuss je Objekt über die Jahre“ (#1100)
   | 'taxOverview'
+  // Die Karte „Sonstige Forderungen“ im Mietkonto, aus der Verjährung in „Demnächst fällig“ (#1071)
+  | 'tenantClaims'
 // Die Fenster zum Ansehen, die ein Sprung öffnet (#1099, aus der Seite „Berichte“): „Ergebnis je Mieter“ der Seite
 // Abrechnung für dieses Objekt bzw. alle Objekte, „Belegung“ und „Müllmeldung“ im Reiter „Wohnungen“ der Stammdaten,
 // „Mieterhöhungen im Überblick“ im Reiter „Mietverhältnisse“.

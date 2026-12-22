@@ -159,6 +159,15 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Sonstiges) legst du dort mit „+ Forderung anlegen“ an ([#900](https://github.com/speedone/mietfuchs/issues/900)); beim
    Verrechnen der Kaution wählst du sie bei „Für Forderung (optional)“. Führst du die Miete woanders, trägst du einen
    Rückstand als „Mietrückstand aus einem anderen Programm“ ein; er zählt nur, solange das Objekt hier keine Mieten führt.
+   **Schreiben und Verjährung** ([#1071](https://github.com/speedone/mietfuchs/issues/1071)): „Schreiben drucken …“ an einer
+   offenen Forderung druckt ein Schreiben zur Forderung (Betrag, Gezahltes, Offenes) oder eine Zahlungserinnerung, für eine
+   oder mehrere Forderungen desselben Mieters, mit Zahlungsziel, Bankverbindung und auf Wunsch QR-Code; Folgen wie Verzug
+   oder Zinsen nennt der Brief nicht, gespeichert wird nichts. Forderungen wegen Schäden oder eines Schlüssels verjähren
+   sechs Monate nach der Rückgabe der Wohnung (§ 548 Abs. 1 BGB); den Tag trägst du am Mietverhältnis bei „Wohnung
+   zurückerhalten am“ ein, ohne ihn rechnet Mietfuchs ab dem Auszug. Bei Kleinreparatur und Sonstigem nennt es beide
+   möglichen Fristen (sechs Monate oder drei Jahre zum Jahresende, §§ 195, 199 BGB). Das Ende steht an der Forderung und
+   ab 90 Tagen vorher in „Demnächst fällig“ und im Kalender. Hemmung (§ 204 BGB) kennt Mietfuchs nicht; eine
+   Zahlungserinnerung hemmt die Verjährung nicht.
    In der Steuer zählt eine Zahlung auf eine Forderung als Erstattung, außer du markierst die Forderung als nicht steuerbar
    (Ersatz eines Wertverlusts, den du nicht beseitigst, ohne Absetzung für außergewöhnliche Abnutzung); eine
    einbehaltene Kaution zählt immer. Mietfuchs zeigt, was der Mieter davon trägt: nichts, wenn die Rechnung über der

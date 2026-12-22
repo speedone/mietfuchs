@@ -3,7 +3,7 @@
 // stehen Auswahl, Texte und das vorbelegte Formular. Die Seite rendert nur.
 import { fmtDate, fmtEuro } from './api'
 import type { PaymentForm } from './paymentForm'
-import type { TenantClaimView, TenantClaims } from './types'
+import type { ClaimLimitation, TenantClaimView, TenantClaims } from './types'
 
 // Gezeigt wird jede Forderung mit offenem oder zu viel gezahltem Rest, dazu jede, die im gezeigten Jahr entstand oder dort
 // eine Zahlung hat. Eine längst beglichene aus früheren Jahren fehlt; sie steht in den Jahren, in denen sich etwas tat.
@@ -112,3 +112,30 @@ export function depositClaimOptions(claims: readonly Pick<TenantClaimView, 'tena
   const missing = selected !== '' && !own.some((o) => o.value === selected) ? [{ value: selected, label: 'eine Forderung, die es so nicht mehr gibt' }] : []
   return [{ value: '', label: 'keine Forderung' }, ...own, ...missing]
 }
+
+// #1071: Verjährung an der Forderung, wie der Server sie rechnet (shared/claimLimitation.ts). Nur das Gesetz: Hemmung und
+// Neubeginn (§§ 203, 204, 212 BGB) kennt Mietfuchs nicht, deshalb heißt ein verstrichenes Ende „abgelaufen, sofern nicht
+// gehemmt“. `soon`: in den nächsten 90 Tagen oder vorbei, die Zeile hebt es hervor.
+export const LIMITATION_SOON_DAYS = 90
+export function limitationText(l: ClaimLimitation | undefined, today: string): { text: string; soon: boolean } | null {
+  if (!l) return null
+  if (l.rule === 'regular') return { text: 'Verjährt je Monat drei Jahre nach Ende des Jahres, in dem die Miete fällig war (§§ 195, 199 BGB).', soon: false }
+  const until = l.returnUntil
+  const soon = until !== null && daysBetween(today, until) <= LIMITATION_SOON_DAYS
+  const passed = until !== null && until < today
+  // Liegt das Mietende noch vor uns, ist es nur der voraussichtliche Beginn: Die Frist läuft erst ab der Rückgabe.
+  const ahead = l.returnBasis === 'end' && l.returnFrom !== null && l.returnFrom > today
+  const basis = l.returnBasis === 'returned' ? `der Rückgabe der Wohnung am ${fmtDate(l.returnFrom ?? '')}`
+    : `dem Mietende am ${fmtDate(l.returnFrom ?? '')}${ahead ? ', wenn die Wohnung dann zurückgegeben wird' : ''}`
+  const elsewhere = l.returnBasis === 'end' ? ' Ist die Wohnung an einem anderen Tag zurückgegeben worden, tragen Sie ihn am Mietverhältnis ein.' : ''
+  const regular = l.regularUntil ? `, sonst mit Ablauf des ${fmtDate(l.regularUntil)} (§§ 195, 199 BGB)` : ', sonst später (§§ 195, 199 BGB)'
+  if (l.rule === 'either') {
+    if (until === null) return { text: `Betrifft die Forderung den Zustand der Wohnung, verjährt sie sechs Monate nach der Rückgabe (§ 548 Abs. 1 BGB)${regular}.`, soon: false }
+    return { text: `Betrifft die Forderung den Zustand der Wohnung, verjährt sie ${ahead ? 'voraussichtlich ' : ''}mit Ablauf des ${fmtDate(until)} (§ 548 Abs. 1 BGB)${regular}. Gerechnet ab ${basis}.${elsewhere}`, soon }
+  }
+  if (until === null) return { text: 'Verjährt sechs Monate nach der Rückgabe der Wohnung (§ 548 Abs. 1 BGB); die Frist beginnt erst mit der Rückgabe.', soon: false }
+  if (passed) return { text: `Verjährungsfrist am ${fmtDate(until)} abgelaufen, sofern sie nicht gehemmt war (§§ 203, 204 BGB); gerechnet ab ${basis}.${elsewhere}`, soon: true }
+  return { text: `Verjährt ${ahead ? 'voraussichtlich ' : ''}mit Ablauf des ${fmtDate(until)}: sechs Monate nach ${basis} (§ 548 Abs. 1 BGB).${elsewhere}`, soon }
+}
+
+const daysBetween = (from: string, to: string): number => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000)

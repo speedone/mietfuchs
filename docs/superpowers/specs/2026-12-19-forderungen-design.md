@@ -161,8 +161,9 @@ nach der Form der Bestimmung (Durchsicht M3):
 
 ## 6. Nicht in diesem Schritt
 
-- Zahlungserinnerung und „Demnächst fällig“ für Forderungen; Frist des § 548 BGB.
-- Akte des Mieters (Unterlagen) und Schreiben an den Mieter.
+- Zahlungserinnerung und „Demnächst fällig“ für Forderungen; Frist des § 548 BGB. Nachgeholt mit #1071 (Regeln in
+  server/src/CLAUDE.md, „Sonstige Forderungen“, Verjährung).
+- Akte des Mieters (Unterlagen, nachgeholt mit #1083) und Schreiben an den Mieter (nachgeholt mit #1071).
 - Raten über eine Forderung (#1036).
 
 ## 7. Belege

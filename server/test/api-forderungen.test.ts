@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Damage, DepositEntry, Payment, Property, StoredTenantClaim, TaxOverview, TaxReport, Tenancy, TenantClaims, TenantClaimView, Unit } from '../../shared/types.ts'
-import { jsonOf, startServer } from '../testing/api.ts'
+import { archive, jsonOf, restore, startServer } from '../testing/api.ts'
 
 type Server = Awaited<ReturnType<typeof startServer>>
 const post = <T>(s: Server, route: string, body: unknown) => s.api<T>(route, { method: 'POST', body: JSON.stringify(body) })
@@ -295,6 +295,60 @@ test('Unterlagen (#1083): GET /api/archive liefert die Forderungen aller Objekte
     const [first] = await s.api<Property[]>('/api/properties')
     const ledgerView = (await s.api<TenantClaims>(`/api/tenant-claims?property=${first?.id ?? assert.fail('Objekt fehlt')}`)).claims.find((c) => c.claimId === claim.id)
     assert.deepEqual(mine, ledgerView)
+  } finally {
+    await s.stop()
+  }
+})
+
+test('Verjährung (#1071): § 548 BGB ab dem Tag der Rückgabe, sonst ab dem Mietende; nur solange offen', async () => {
+  const s = await startServer()
+  try {
+    const { tenancy } = await tenancyIn(s)
+    const claim = await post<StoredTenantClaim>(s, '/api/tenant-claims', { tenancyId: tenancy.id, kind: 'damage', date: '2026-05-10', amountCents: 25000, reason: 'Brandfleck' })
+    const running = await viewOf(s, claim.id)
+    assert.equal(running.limitation?.rule, 'return')
+    assert.equal(running.limitation?.returnUntil, null, 'vor der Rückgabe beginnt die Frist nicht')
+
+    await put<Tenancy>(s, `/api/tenancies/${tenancy.id}`, { end: '2026-06-30' })
+    assert.equal((await viewOf(s, claim.id)).limitation?.returnUntil, '2026-12-30', 'ohne Tag der Rückgabe ab dem Mietende')
+    const returned = await put<Tenancy>(s, `/api/tenancies/${tenancy.id}`, { returnedOn: '2026-06-20' })
+    assert.equal(returned.returnedOn, '2026-06-20')
+    const view = await viewOf(s, claim.id)
+    assert.equal(view.limitation?.returnBasis, 'returned')
+    assert.equal(view.limitation?.returnUntil, '2026-12-20')
+
+    for (const [value, text] of [['20.06.2026', /Rückgabe/], ['2024-12-31', /Rückgabe.*vor dem Einzug|Einzug/]] as const) {
+      const res = await raw(s, 'PUT', `/api/tenancies/${tenancy.id}`, { returnedOn: value })
+      assert.equal(res.status, 400, value)
+      assert.match(await errorText(res), text)
+    }
+    const cleared = await put<Tenancy>(s, `/api/tenancies/${tenancy.id}`, { returnedOn: null })
+    assert.equal(cleared.returnedOn, undefined, 'leer heißt keine Angabe')
+
+    await post<Payment>(s, '/api/payments', { tenancyId: tenancy.id, date: '2026-07-01', amountCents: 25000, kind: 'tenantClaim', designatedClaim: view.designation })
+    assert.equal((await viewOf(s, claim.id)).limitation, undefined, 'beglichen: keine Verjährung mehr zu nennen')
+  } finally {
+    await s.stop()
+  }
+})
+
+test('Tag der Rückgabe (#1071): im Backup erhalten; ein Backup aus einer db.json kommt ohne an', async () => {
+  const s = await startServer()
+  try {
+    const { tenancy } = await tenancyIn(s)
+    await put<Tenancy>(s, `/api/tenancies/${tenancy.id}`, { end: '2026-06-30', returnedOn: '2026-06-20' })
+    const backup = Buffer.from(await (await fetch(`${s.base}/api/backup`)).arrayBuffer())
+    await put<Tenancy>(s, `/api/tenancies/${tenancy.id}`, { returnedOn: null })
+    const back = await restore(s, backup)
+    assert.equal(back.status, 200, JSON.stringify(back.body))
+    assert.equal((await s.api<Tenancy[]>('/api/tenancies')).find((x) => x.id === tenancy.id)?.returnedOn, '2026-06-20')
+
+    const json = archive({}, { units: [{ id: 'u1', name: 'EG', areaM2: 50, participates: true }], tenancies: [{ id: 't1', unitId: 'u1', tenantName: 'Alt', persons: 1, personHistory: [], start: '1999-01-01', end: '2000-01-31', prepayments: [], prepaymentOverrides: {}, baseRents: [] }], costItems: [], meters: [], readings: [], payments: [], settings: {} })
+    const fromJson = await restore(s, json)
+    assert.equal(fromJson.status, 200, JSON.stringify(fromJson.body))
+    const [alt] = await s.api<Tenancy[]>('/api/tenancies')
+    assert.equal(alt?.tenantName, 'Alt')
+    assert.equal('returnedOn' in (alt ?? {}), false)
   } finally {
     await s.stop()
   }

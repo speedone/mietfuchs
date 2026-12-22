@@ -8,6 +8,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Forderungen gegen den Mieter: „Schreiben drucken …“ an jeder offenen Forderung im Mietkonto druckt ein Schreiben zur
+  Forderung oder eine Zahlungserinnerung, für eine oder mehrere Forderungen desselben Mieters, mit Zahlungsziel,
+  Bankverbindung und QR-Code, im Briefkopf und auf dem Briefpapier des Objekts. Forderungen wegen eines Schadens oder
+  Schlüssels verjähren sechs Monate nach der Rückgabe der Wohnung (§ 548 BGB): Das Ende steht an der Forderung und ab
+  90 Tagen vorher in „Demnächst fällig“ und im Kalender; den Tag der Rückgabe tragen Sie am Mietverhältnis unter
+  „Wohnung zurückerhalten am“ ein, ohne ihn rechnet Mietfuchs ab dem Auszug
+  ([#1071](https://github.com/speedone/mietfuchs/issues/1071)).
 - Forderungen im Ordner des Mieters (Seite „Unterlagen“): Unter jedem Mietverhältnis steht die Gruppe „Forderungen“ mit
   jeder Forderung gegen den Mieter (Kleinreparatur, Schaden, Schlüssel, Sonstiges, Mietrückstand aus einem anderen
   Programm), mit Betrag, Grund, Stand (offen, beglichen, mit der Kaution verrechnet, abgelöst) und dem verknüpften
