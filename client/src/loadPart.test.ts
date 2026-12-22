@@ -12,7 +12,7 @@ const textOf = (load: () => Promise<unknown>) => loadPart(load).then(() => 'gela
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); setOffline(false) })
 
 test('Server antwortet: aktualisiert', async () => {
-  const fetch = vi.fn(async () => new Response('{}', { status: 503 }))
+  const fetch = vi.fn(async () => new Response('{"app":"mietfuchs"}', { status: 503 }))
   vi.stubGlobal('fetch', fetch)
   expect(await textOf(missing)).toBe(CHUNK_TEXT)
   expect(fetch).toHaveBeenCalledTimes(1)
@@ -22,11 +22,18 @@ test('Verbindung weg, schon bekannt oder erst durch die Probe: nicht erreichbar'
   vi.stubGlobal('fetch', fetch)
   expect(await textOf(missing)).toBe(OFFLINE_TEXT)
   expect(await textOf(missing)).toBe(OFFLINE_TEXT)
-  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(fetch).toHaveBeenCalledTimes(2)
 })
-test('nur der Zwischenserver antwortet: nicht erreichbar', async () => {
-  vi.stubGlobal('fetch', async () => new Response('', { status: 502 }))
-  expect(await textOf(missing)).toBe(OFFLINE_TEXT)
+test('nur ein Zwischenserver antwortet: nicht erreichbar', async () => {
+  for (const [body, status] of [['', 502], ['<html>Wartung</html>', 503], ['{"status":"ok"}', 200]] as const) {
+    vi.stubGlobal('fetch', async () => new Response(body, { status }))
+    expect(await textOf(missing)).toBe(OFFLINE_TEXT)
+  }
+})
+test('nach einem Neustart noch als getrennt gemerkt: Es zählt die Antwort, nicht das Gemerkte', async () => {
+  setOffline(true)
+  vi.stubGlobal('fetch', async () => new Response('{"app":"mietfuchs"}'))
+  expect(await textOf(missing)).toBe(CHUNK_TEXT)
 })
 test('die Probe hängt: nach kurzer Zeit nicht erreichbar', async () => {
   vi.useFakeTimers()

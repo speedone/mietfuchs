@@ -22,6 +22,8 @@ export function crashKind(e: unknown): CrashKind {
 }
 
 const MESSAGE_MAX = 500
+// Vor dem Kürzen abschneiden: Die Muster brauchen für sehr lange Meldungen sonst Sekunden, bei jedem Zeichnen
+const RAW_MAX = 2_000
 const FRAMES_MAX = 6
 const FRAME_MAX = 90
 const cut = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max)} …` : s)
@@ -50,7 +52,7 @@ export function crashReport(e: unknown, { place, userAgent = typeof navigator ==
     `Mietfuchs ${version}`,
     ...(place ? [`Seite: ${place}`] : []),
     ...(userAgent ? [`Browser: ${userAgent}`] : []),
-    cut(shorten(describe(e)), MESSAGE_MAX),
-    ...frames.map((l) => cut(shorten(l), FRAME_MAX)),
+    cut(shorten(describe(e).slice(0, RAW_MAX)), MESSAGE_MAX),
+    ...frames.map((l) => cut(shorten(l.slice(0, RAW_MAX)), FRAME_MAX)),
   ].join('\n')
 }

@@ -84,3 +84,8 @@ test('index.html: Hinweis vor dem Start ohne eingebettetes Skript (CSP), Überse
   expect(html).toMatch(/prefers-color-scheme: dark/)
   expect(html).toMatch(/<div id="root">[\s\S]*startet noch[\s\S]*nach einer Minute[\s\S]*<\/div>/)
 })
+test('eine sehr lange Meldung hält die Fehleransicht nicht auf', () => {
+  const start = performance.now()
+  for (const part of ['a.', '1.']) expect(crashReport(new Error(part.repeat(50_000)), { userAgent: '' }).length).toBeLessThan(2_000)
+  expect(performance.now() - start).toBeLessThan(1_500)
+})
