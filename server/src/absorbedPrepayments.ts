@@ -8,7 +8,7 @@
 // snapshot.ts, damit snapshot.ts sie ohne Kreis lesen kann.
 import { periodMonths, periodOfKey } from '../../shared/period.ts'
 import { separateOwner, servesUnit, type PlantWay } from '../../shared/heatingPeriod.ts'
-import { monthSoll } from '../../shared/monthRate.ts'
+import { monthSollOf } from '../../shared/monthRate.ts'
 import type { PeriodKey, PeriodRules, Unit } from '../../shared/types.ts'
 import { openFrozen } from './frozenStand.ts'
 import type { AbsorbedPrepayment, AllocationTenancy } from './rentAllocation.ts'
@@ -69,7 +69,7 @@ export function absorbedPrepaymentsOf(input: {
   }
   // `after` erst gefragt, wenn die Abrechnung weniger angerechnet hat als vereinbart.
   const add = (t: (typeof input.tenancies)[number], credited: number, after: () => string, parts: Omit<Part, 'sollCents'>[]): void => {
-    const withSoll = parts.map((x): Part => ({ ...x, sollCents: Math.max(0, monthSoll(t, x.month)[x.component]) }))
+    const withSoll = parts.map((x): Part => ({ ...x, sollCents: Math.max(0, monthSollOf(t, x.month, x.component)) }))
     const agreed = withSoll.reduce((sum, x) => sum + x.sollCents, 0)
     if (credited >= agreed) return
     out.set(t.id, [...(out.get(t.id) ?? []), { parts: withSoll, creditedCents: Math.max(0, credited), after: after() }])

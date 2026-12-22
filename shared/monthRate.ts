@@ -74,11 +74,11 @@ function monthBounds(month: string): { from: number, to: number, of: number } {
 // Aufruf neu sortiert, sonst gälte nach einer Änderung die alte Rate (calc-gemerkt.test.ts).
 const SORTED_SCHEDULES = new WeakMap<readonly MonthlySchedule[], readonly MonthlySchedule[]>()
 const sortedSchedule = (schedule: readonly MonthlySchedule[]): readonly MonthlySchedule[] => {
+  // Gemerkt ist nur eine eingefrorene Staffel (samt Einträgen); sie ändert sich nicht mehr, also zuerst nachsehen (#1084:
+  // die Prüfung über alle Einträge vorweg kostete bei jedem Monat mehr als das Nachsehen).
+  const hit = SORTED_SCHEDULES.get(schedule)
+  if (hit) return hit
   const frozen = Object.isFrozen(schedule) && schedule.every((e) => Object.isFrozen(e))
-  if (frozen) {
-    const hit = SORTED_SCHEDULES.get(schedule)
-    if (hit) return hit
-  }
   const sorted = schedule.slice().sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))
   if (frozen) SORTED_SCHEDULES.set(schedule, sorted)
   return sorted
@@ -165,6 +165,17 @@ export function monthSoll(t: SollTenancy, month: string, vat?: MonthVat | null):
   const v = vat === undefined ? vatMonthOf(t, month) : vat
   if (v) return monthSollWithVat(t, month, v).gross
   return baseSoll(t, month)
+}
+// Ein Bestandteil von `monthSoll`, ohne die übrigen vier zu rechnen (#1084: die Tilgung abgeschlossener Abrechnungen fragt
+// je Monat nur die Vorauszahlung und die Heizvorauszahlung). Mit Umsatzsteuer über `monthSoll`, damit es dieselbe Zahl ist.
+const SCHEDULE_OF: Record<SollComponent, 'prepayments' | 'heatingPrepayments' | 'baseRents' | 'flatRates' | 'parkingRents'> = {
+  prepayment: 'prepayments', heatingPrepayment: 'heatingPrepayments', baseRent: 'baseRents', flatRate: 'flatRates', parkingRent: 'parkingRents',
+}
+export function monthSollOf(t: SollTenancy, month: string, component: SollComponent): number {
+  if (vatMonthOf(t, month)) return monthSoll(t, month)[component]
+  if (component === 'parkingRent' && t.parking !== 'separate') return 0
+  const schedule = t[SCHEDULE_OF[component]]
+  return Array.isArray(schedule) ? rateInShare(schedule, monthShare(t, month), month) : 0
 }
 function baseSoll(t: SollTenancy, month: string): MonthSoll {
   const share = monthShare(t, month)

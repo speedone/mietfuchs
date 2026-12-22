@@ -795,12 +795,40 @@ function withAbsorbed<T extends SnapshotTenancy>(
   rules: PeriodRules,
   closed: readonly { period: PeriodKey; closedAt: string }[],
   closedHeating: readonly { plantId: string; period: PeriodKey; closedAt: string }[],
+  from: { source: object; propertyId: string },
 ): T[] {
-  const absorbed = absorbedPrepaymentsOf({ tenancies, units, plants: plants.map((p) => ({ ...wayOf(p), id: p.id, units: p.units })), rules, closed, closedHeating })
+  const input = { tenancies, units, plants: plants.map((p) => ({ ...wayOf(p), id: p.id, units: p.units })), rules, closed, closedHeating }
+  const absorbed = rememberedAbsorbed(from, input)
   return absorbed.size === 0 ? tenancies : tenancies.map((t) => {
     const own = absorbed.get(t.id)
     return own ? { ...t, absorbedPrepayments: own } : t
   })
+}
+
+// #1084: Gemerkt je eingefrorenem Bestand (oder Ausschnitt), Objekt und Anlagen, solange kein Mietverhältnis Monate mit
+// Umsatzsteuer trägt: Dann hängt alles Übrige nur am Bestand. Die Anlagen stehen im Schlüssel, denn `withSelfBegin` setzt
+// sie je Zeitraum. Vorher je Schnappschuss neu, für die Steuer eines Objekts drei- bis viermal, jedes Mal über alle
+// Abschlüsse des Objekts.
+const ABSORBED = new WeakMap<object, Map<string, ReadonlyMap<string, AbsorbedPrepayment[]>>>()
+function rememberedAbsorbed(from: { source: object; propertyId: string }, input: Parameters<typeof absorbedPrepaymentsOf>[0]): ReadonlyMap<string, AbsorbedPrepayment[]> {
+  if (!Object.isFrozen(from.source) || input.tenancies.some((t) => t.vatMonths !== undefined)) return absorbedPrepaymentsOf(input)
+  let bySource = ABSORBED.get(from.source)
+  if (bySource === undefined) ABSORBED.set(from.source, (bySource = new Map()))
+  const key = `${from.propertyId}|${JSON.stringify(input.plants)}`
+  const hit = bySource.get(key)
+  if (hit !== undefined) return hit
+  const value = absorbedPrepaymentsOf(input)
+  // Geteilt zwischen Schnappschüssen, also eingefroren.
+  for (const list of value.values()) {
+    for (const a of list) {
+      for (const part of a.parts) Object.freeze(part)
+      Object.freeze(a.parts)
+      Object.freeze(a)
+    }
+    Object.freeze(list)
+  }
+  bySource.set(key, value)
+  return value
 }
 
 // #988: An jedes Mietverhältnis mit einer Ratenvereinbarung über einen Mietrückstand die gestundeten Teile. Ohne solche
@@ -830,6 +858,13 @@ function withDeferred<T extends SnapshotTenancy>(plans: readonly InstallmentPlan
 // jedes Objekt ein, und bei 50 Objekten ging so jede Eingrenzung erneut durch 187.000 Ablesungen. Die Teilung folgt
 // derselben Regel wie die Filter darunter (Wurzel mit Objekt, Erbe über seine Wurzel) und behält die Reihenfolge;
 // zurück gehen Kopien, damit ein Aufrufer sie wie bisher verändern darf. Ein offener Bestand wird wie bisher gefiltert.
+// Die Zahlungen gehen eingefroren und ohne Kopie zurück (#1084): So bleibt es dieselbe Liste, und was rentAllocation.ts
+// aus ihr liest (`paymentIndexOf`), ist einmal je Objekt gerechnet statt je Mietverhältnis und Rechnung.
+const frozenList = <E>(list: E[]): E[] => {
+  // Ein eingefrorenes Array ist für den Übersetzer weiter ein `E[]`; wer es verändert, wirft (strikter Modus).
+  Object.freeze(list)
+  return list
+}
 export function narrowToProperty<
   U extends SnapshotUnit & { propertyId: string },
   T extends SnapshotTenancy,
@@ -843,7 +878,7 @@ export function narrowToProperty<
     const part = partitionOf(source).get(propertyId)
     return {
       units: part ? [...part.units] : [], tenancies: part ? [...part.tenancies] : [], costItems: part ? [...part.costItems] : [],
-      meters: part ? [...part.meters] : [], readings: part ? [...part.readings] : [], payments: part ? [...part.payments] : [],
+      meters: part ? [...part.meters] : [], readings: part ? [...part.readings] : [], payments: part ? frozenList(part.payments) : [],
       closedSettlements: part ? [...part.closedSettlements] : [],
     }
   }
@@ -1328,7 +1363,7 @@ export function snapshotFor(
   const general = {
     ...narrowed,
     costItems: narrowed.costItems.filter((c) => !(c.heatingPlantId && ownIds.has(c.heatingPlantId))),
-    tenancies: withDeferred(source.installmentPlans, withAbsorbed(narrowed.tenancies, narrowed.units, plants, objectRules, narrowed.closedSettlements, (source.closedHeatingSettlements ?? []).filter((c) => plants.some((p) => p.id === c.plantId)))),
+    tenancies: withDeferred(source.installmentPlans, withAbsorbed(narrowed.tenancies, narrowed.units, plants, objectRules, narrowed.closedSettlements, (source.closedHeatingSettlements ?? []).filter((c) => plants.some((p) => p.id === c.plantId)), { source, propertyId })),
   }
   const heatingParts = own.flatMap((plant) => {
     const way = wayOf(plant)
@@ -1430,7 +1465,7 @@ export function heatingSnapshotFor(source: Parameters<typeof snapshotFor>[0], pr
   return {
     ...snapshotOfPeriod({
       ...narrowed, costItems: mine, closedSettlements: [],
-      tenancies: withDeferred(source.installmentPlans, withAbsorbed(narrowed.tenancies, narrowed.units, plants, objectRules, narrowed.closedSettlements, (source.closedHeatingSettlements ?? []).filter((c) => plants.some((p) => p.id === c.plantId)))),
+      tenancies: withDeferred(source.installmentPlans, withAbsorbed(narrowed.tenancies, narrowed.units, plants, objectRules, narrowed.closedSettlements, (source.closedHeatingSettlements ?? []).filter((c) => plants.some((p) => p.id === c.plantId)), { source, propertyId })),
     }, h, previousPeriod(rules, h)),
     propertyId,
     property: found ? { kind: found.kind, cableBuiltBeforeDec2021: found.cableBuiltBeforeDec2021 ?? null, tightMarket: found.tightMarket ?? null, tightMarketFrom: found.tightMarketFrom ?? null, tightMarketTo: found.tightMarketTo ?? null, state: found.state ?? null, ...(found.combineSameCategory === true ? { combineSameCategory: true } : {}) } : null,

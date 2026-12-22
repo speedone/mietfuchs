@@ -24,7 +24,7 @@
 import { monthSoll } from '../../shared/monthRate.ts'
 import { compareText } from './apportion.ts'
 import type { LedgerStatement, PrepaymentComponent } from './calc.ts'
-import { allocateRentPayments, ledgerTenancy, monthCoverage } from './rentAllocation.ts'
+import { allocateRentPayments, ledgerTenancy, monthCoverage, paymentsOfTenancy } from './rentAllocation.ts'
 import type { Snapshot } from './snapshot.ts'
 
 const COMPONENTS: readonly PrepaymentComponent[] = ['prepayment', 'heatingPrepayment']
@@ -39,7 +39,7 @@ export function laterPrepayments(snapshot: Pick<Snapshot, 'tenancies' | 'payment
     for (const [tenancyId, credited] of s.credited) {
       const t = snapshot.tenancies.find((x) => x.id === tenancyId)
       if (!t) continue
-      const own = snapshot.payments.filter((p) => p.tenancyId === t.id)
+      const own = paymentsOfTenancy(snapshot.payments, t.id)
       const tracked = ledgerTenancy(t, snapshot.payments, Number(firstMonth.slice(0, 4)), snapshot.tenancies)
       const first = tracked.start.slice(0, 7)
       let sollBefore = 0

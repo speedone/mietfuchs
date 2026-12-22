@@ -147,8 +147,27 @@ export function readChangedRows(connection: RawConnection, table: string, afterS
 
 // Tief einfrieren, auch in ein schon (flach) eingefrorenes Objekt hinein; `seen` hält Kreise aus, die es im
 // Bestand nicht gibt. Für den Bestand (read.ts) und die daraus gemerkten Ergebnisse (stockMemo.ts).
+// Gegenstände, die schon tief eingefroren sind oder ihren Inhalt selbst eingefroren herausgeben (#1084, Abschlüsse in
+// read.ts, deren Stand erst beim Zugriff entpackt wird): `deepFreeze` geht nicht hinein, denn das Lesen eines Feldes
+// entpackte, was gerade aufgeschoben werden soll.
+const frozenThrough = new WeakSet<object>()
+export function markFrozenThrough<T extends object>(value: T): T {
+  Object.freeze(value)
+  frozenThrough.add(value)
+  return value
+}
+// Tief einfrieren, was frisch aus `JSON.parse` oder einer Zeile kommt (#1084): ein Baum aus Arrays und einfachen
+// Objekten, ohne Kreise und ohne Zugriffsfunktionen, also ohne die Buchführung von `deepFreeze`. Bei den 110 MB der
+// eingefrorenen Stände auf dem Messbestand `xl` rund ein Drittel schneller.
+export function freezeTree<T>(value: T): T {
+  if (value === null || typeof value !== 'object') return value
+  Object.freeze(value)
+  if (Array.isArray(value)) for (let i = 0; i < value.length; i++) freezeTree(value[i])
+  else for (const key in value) freezeTree(value[key])
+  return value
+}
 export function deepFreeze<T>(value: T, seen = new WeakSet<object>()): T {
-  if (value === null || typeof value !== 'object' || seen.has(value)) return value
+  if (value === null || typeof value !== 'object' || seen.has(value) || frozenThrough.has(value)) return value
   seen.add(value)
   Object.freeze(value)
   for (const key of Object.keys(value)) deepFreeze(Reflect.get(value, key), seen)
