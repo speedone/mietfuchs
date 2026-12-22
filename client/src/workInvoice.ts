@@ -6,13 +6,17 @@
 // - Der Zeitraum folgt dem Tag der Arbeit (App.tsx wechselt vorher), nicht still dem gewählten; ein Satz sagt den Wechsel.
 // - Reparatur, Erneuerung und Einbau sind nicht umlagefähig (Entwurf 6.3); an einer Wohnung für die Steuer ihr zugeordnet.
 //   Prüfung und Wartung lassen die Kostenart wählen (umlagefähig nur, wenn der Mietvertrag es vorsieht).
+// - Kleinreparatur (#1125): Bei einer Reparatur ist der Mieter mit Klausel vorgewählt (`smallRepairStart`), nie bei einem
+//   Schaden „durch den Mieter“ (das ist Schadensersatz, keine Kleinreparatur).
 // - Die Erstattung der Versicherung ist eine Gutschrift „Nicht umlagefähig“, verknüpft mit derselben Arbeit (E30).
 import { fmtDate } from './api'
 import { newItemForm, withCategory, type ItemForm, type KeyContext } from './costForm'
+import { soleTenancyOf } from './damageForm'
+import { EMPTY_SMALL_REPAIR_ASSIGN, SMALL_REPAIR_LABEL, type SmallRepairAssignForm } from './smallRepairForm'
 import { REPAIR_WORK_KINDS, workKindLabel } from './workForm'
 import { isFullDay } from '../../shared/equipment.ts'
 import { periodLabel, periodsBetween } from '../../shared/period.ts'
-import type { Damage, Meter, PeriodRules, Unit, WorkEntry, WorkKind } from '../../shared/types.ts'
+import type { Damage, DamageCause, Meter, PeriodRules, Tenancy, Unit, WorkEntry, WorkKind } from '../../shared/types.ts'
 
 export type WorkInvoiceStart = {
   workId: string
@@ -26,6 +30,9 @@ export type WorkInvoiceStart = {
   damageTitle: string | null
   // Die Arbeit gehört zu einer Meldung (#893), nicht zu einem Schaden
   damageRequest?: true
+  // Mieter und Ursache der Meldung bzw. des Schadens (#1125), für die Kleinreparatur
+  damageTenancyId?: string
+  damageCause?: DamageCause
   // Durch die Gemeinschaft der Eigentümer veranlasst: bezahlt hat sie, nicht der Vermieter (Durchsicht S3)
   byCommunity: boolean
   // Erstattung der Versicherung statt Rechnung
@@ -34,11 +41,13 @@ export type WorkInvoiceStart = {
   periodNote?: string | null
 }
 
-export function workInvoiceStart(work: WorkEntry, damage: { title: string; kind?: Damage['kind'] } | null, refund: boolean): WorkInvoiceStart {
+export function workInvoiceStart(work: WorkEntry, damage: ({ title: string } & Partial<Pick<Damage, 'kind' | 'tenancyId' | 'cause'>>) | null, refund: boolean): WorkInvoiceStart {
   return {
     workId: work.id, propertyId: work.propertyId, kind: work.kind, doneOn: work.doneOn, unitId: work.unitId, contractor: work.contractor,
     description: work.description, damageId: work.damageId, damageTitle: damage?.title ?? null, byCommunity: work.byCommunity, refund,
     ...(damage?.kind === 'request' ? { damageRequest: true as const } : {}),
+    ...(damage?.tenancyId ? { damageTenancyId: damage.tenancyId } : {}),
+    ...(damage?.cause ? { damageCause: damage.cause } : {}),
   }
 }
 // Knopf nach dem Speichern der Rechnung: zurück dorthin, woher sie kam.
@@ -50,7 +59,24 @@ const NOT_ALLOCABLE = 'Nicht umlagefähig'
 export const COMMUNITY_INVOICE_NOTE = 'Die Rechnung hat die Gemeinschaft bezahlt. Erfassen Sie hier nur Ihren Anteil aus der Abrechnung der Gemeinschaft (Hausgeld oder Entnahme aus der Erhaltungsrücklage).'
 const workName = (s: Pick<WorkInvoiceStart, 'kind' | 'doneOn'>): string => `${workKindLabel(s.kind)} vom ${fmtDate(s.doneOn)}`
 
-export function workInvoiceForm(start: WorkInvoiceStart, units: Unit[], meters: Meter[], ctx?: KeyContext): ItemForm {
+// Der Mieter, dem die Reparatur nach seiner Klausel zuzuordnen wäre (#1125): der Mieter der Meldung oder des Schadens, ohne
+// ihn, wer am Tag der Arbeit allein in der Wohnung wohnt. Wer an dem Tag nicht (mehr) dort wohnte, wird nicht vorgewählt:
+// Der Server lehnt die Zuordnung ab, und der Nachmieter hat mit der Meldung nichts zu tun.
+export function smallRepairStart(start: WorkInvoiceStart, tenancies: readonly Tenancy[]): SmallRepairAssignForm {
+  if (start.kind !== 'repair' || start.refund || start.byCommunity || start.damageCause === 'tenant') return EMPTY_SMALL_REPAIR_ASSIGN
+  const id = start.damageTenancyId ?? soleTenancyOf(tenancies, start.unitId, start.doneOn)
+  const tenancy = tenancies.find((t) => t.id === id)
+  if (tenancy?.smallRepair === undefined || tenancy.start > start.doneOn || (tenancy.end !== null && tenancy.end < start.doneOn)) return EMPTY_SMALL_REPAIR_ASSIGN
+  return { tenancyId: tenancy.id, repairedOn: start.doneOn }
+}
+// Der Satz über dem Formular zur Vorwahl, denn das Feld steht weiter unten.
+export function smallRepairStartNote(start: WorkInvoiceStart, tenancies: readonly Tenancy[]): string | null {
+  const { tenancyId } = smallRepairStart(start, tenancies)
+  const name = tenancies.find((t) => t.id === tenancyId)?.tenantName
+  return name === undefined ? null : `Unter „${SMALL_REPAIR_LABEL}“ ist ${name} vorgewählt, weil der Mietvertrag eine Kleinreparaturklausel hat. Tragen Sie die Reparatur selbst, wählen Sie dort „keinem Mieter zugeordnet“.`
+}
+
+export function workInvoiceForm(start: WorkInvoiceStart, units: Unit[], meters: Meter[], ctx?: KeyContext, tenancies: readonly Tenancy[] = []): ItemForm {
   const base = newItemForm(units, meters, ctx)
   const repair = start.refund || REPAIR_WORK_KINDS.includes(start.kind)
   const description = start.refund
@@ -60,7 +86,7 @@ export function workInvoiceForm(start: WorkInvoiceStart, units: Unit[], meters: 
   if (!repair || (start.byCommunity && !start.refund)) return { ...base, category: '', description, vendor, proposed: null }
   const form = withCategory(base, NOT_ALLOCABLE, units, meters, ctx)
   const unit = start.unitId !== null && units.some((u) => u.id === start.unitId) ? start.unitId : null
-  return { ...form, description, vendor, ...(unit ? { key: 'direct' as const, directUnitId: unit } : {}), proposed: null }
+  return { ...form, description, vendor, ...(unit ? { key: 'direct' as const, directUnitId: unit } : {}), smallRepair: smallRepairStart(start, tenancies), proposed: null }
 }
 
 // Der Satz über dem Formular: woher es kommt und was nach dem Anlegen geschieht.

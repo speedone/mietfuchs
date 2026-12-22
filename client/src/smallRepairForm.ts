@@ -110,6 +110,27 @@ export function smallRepairTenancyOptions(
   ]
 }
 
+// Passt der gewählte Mieter zur Position (#1125)? Nur Hinweise, keine Sperre: Er wohnt in einer anderen Wohnung als der, zu
+// der die Position (oder ihre Arbeit) gehört, oder wohnte am Tag der Reparatur nicht dort. `places` sind die Wohnungen der
+// Position, leer für das ganze Haus. Ein Zimmer und seine Wohnung gehören zusammen (#573).
+export function smallRepairPlaceNotes(
+  form: SmallRepairAssignForm, tenancies: readonly Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end'>[] | undefined,
+  units: readonly Pick<Unit, 'id' | 'name' | 'parentUnitId'>[], places: readonly string[],
+): string[] {
+  const t = tenancies?.find((x) => x.id === form.tenancyId)
+  const home = units.find((u) => u.id === t?.unitId)
+  if (!t || !home) return []
+  const known = places.flatMap((id) => units.filter((u) => u.id === id))
+  const fits = known.some((u) => u.id === home.id || u.parentUnitId === home.id || home.parentUnitId === u.id)
+  const notes: string[] = []
+  if (known.length > 0 && !fits) notes.push(`${t.tenantName} wohnt in „${home.name}“, die Position gehört zu ${known.map((u) => `„${u.name}“`).join(', ')}. Prüfen Sie, ob der richtige Mieter gewählt ist.`)
+  if (/^\d{4}-\d{2}-\d{2}$/.test(form.repairedOn)) {
+    const outside = form.repairedOn < t.start ? `beginnt am ${fmtDate(t.start)}` : t.end !== null && form.repairedOn > t.end ? `endete am ${fmtDate(t.end)}` : null
+    if (outside) notes.push(`${t.tenantName} wohnte am ${fmtDate(form.repairedOn)} nicht in „${home.name}“: Das Mietverhältnis ${outside}. Prüfen Sie den Tag der Reparatur oder den Mieter.`)
+  }
+  return notes
+}
+
 // Die Zuordnung steht nur an „Nicht umlagefähig“ und nur, wenn es einen Mieter mit Klausel gibt oder schon eine gespeichert ist.
 export const showsSmallRepair = (category: string, options: readonly { value: string }[], form: SmallRepairAssignForm): boolean =>
   category === SMALL_REPAIR_CATEGORY && (options.length > 1 || form.tenancyId !== '')
