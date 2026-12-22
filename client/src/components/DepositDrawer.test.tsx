@@ -261,7 +261,7 @@ test('Drucken druckt nur die Aufstellung', async () => {
 
 test('am Druckknopf steht, dass der Brief den heutigen Stand zeigt und nicht gespeichert wird', () => {
   const { drawer } = openMoved()
-  expect(within(drawer).getByText('Der Brief zeigt den Stand von heute und wird nicht gespeichert; ein späterer Druck kann anders ausfallen.')).toBeTruthy()
+  expect(within(drawer).getByText('Der Brief zeigt den Stand von heute und wird in Mietfuchs nicht gespeichert; ein späterer Druck kann anders ausfallen.')).toBeTruthy()
 })
 
 test('ohne Namen des Vermieters warnt die Aufstellung und druckt trotzdem', async () => {
@@ -616,4 +616,51 @@ test('Beim Öffnen steht der Fokus an der nächsten Rate, beim Bearbeiten einer 
   await waitFor(() => expect(document.activeElement?.textContent).toMatch(/Eingang erfassen/))
   fireEvent.click(screen.getByRole('button', { name: /Bearbeiten/ }))
   await waitFor(() => expect(document.activeElement?.tagName).toBe('INPUT'))
+})
+
+// #1017: Im Programmfenster speichert derselbe Druckweg eine Datei; im Browser fehlt der Knopf.
+function stubPdf() {
+  const written: string[] = []
+  const pdf = {
+    begin: vi.fn(async (request: { mode: string; names: string[] }) => ({ run: 'r', files: request.names.map((name) => ({ name, skip: false })) })),
+    write: vi.fn(async () => { written.push(flat(document.body.querySelector(':scope > .deposit-print') ?? expect.fail('kein Blatt'))) }),
+    end: vi.fn(async () => ({})),
+  }
+  vi.stubGlobal('mietfuchsDesktop', { print: async () => {}, pdf })
+  return { pdf, written }
+}
+
+test('#1017: im Browser kein „Als PDF speichern …“', () => {
+  openMoved()
+  expect(screen.queryByRole('button', { name: /Als PDF speichern/ })).toBeNull()
+})
+
+test('#1017: Aufstellung der Kaution als PDF, eine Datei, danach ist das Blatt weg', async () => {
+  const print = vi.fn()
+  vi.stubGlobal('print', print)
+  const { pdf, written } = stubPdf()
+  openMoved()
+  fireEvent.click(screen.getByRole('button', { name: /^Als PDF speichern …: Aufstellung/ }))
+  await screen.findAllByText('Schreiben als PDF gespeichert.')
+  expect(pdf.begin.mock.calls[0]?.[0].mode).toBe('file')
+  expect(pdf.begin.mock.calls[0]?.[0].names[0]).toMatch(/^\d{4}-\d{2}-\d{2}_Kaution_EG links_Erika Mustermann\.pdf$/)
+  expect(written).toHaveLength(1)
+  expect(written[0]).toContain('Aufstellung zum Auszug')
+  expect(print).not.toHaveBeenCalled()
+  await waitFor(() => expect(document.body.querySelector(':scope > .deposit-print')).toBeNull())
+  expect(document.body.classList.contains('print-deposit')).toBe(false)
+})
+
+test('#1017: Freigabe der Kaution: ein ungespeicherter Einbehalt sperrt auch das Speichern', async () => {
+  const { pdf } = stubPdf()
+  const { drawer } = openRelease(PLEDGED_MOVED)
+  const section = within(drawer).getByRole('region', { name: 'Freigabe des Sparbuchs' })
+  const save = within(section).getByRole('button', { name: /^Als PDF speichern …: Schreiben zur Freigabe/ }) as HTMLButtonElement
+  fireEvent.change(within(section).getByLabelText(/^Einbehalt €/), { target: { value: '300' } })
+  expect(save.disabled).toBe(true)
+  expect(save.getAttribute('aria-describedby')).toBe('deposit-release-unsaved')
+  fireEvent.change(within(section).getByLabelText(/^Einbehalt €/), { target: { value: '' } })
+  fireEvent.click(save)
+  await screen.findAllByText('Schreiben als PDF gespeichert.')
+  expect(pdf.begin.mock.calls[0]?.[0].names[0]).toMatch(/_Freigabe der Kaution_.*\.pdf$/)
 })

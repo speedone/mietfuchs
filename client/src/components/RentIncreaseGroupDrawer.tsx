@@ -17,7 +17,7 @@ import {
   qualifiedSurveyOptions, SEVERAL_LANDLORDS_LABEL, takeComparable, type RentLetterValue,
 } from '../rentIncreaseLetterForm'
 import {
-  followGroupComparables, groupBodies, groupComparablesNote, groupDesignProblems, groupMemberWarnings, groupPlanBody, groupPrintable, groupPrintDesigns, groupPrintQuestion, groupPrintTitle, groupResults, groupStart, includedCount, includesOf, MIXED_PAPER_NOTE, requestedProblems,
+  followGroupComparables, groupBodies, groupComparablesNote, groupDesignProblems, groupMemberWarnings, groupPlanBody, groupPrintable, groupPrintDesigns, groupPrintQuestion, groupPrintTitle, groupResults, groupStart, includedCount, includesOf, MIXED_PAPER_NOTE, MIXED_PAPER_PDF_NOTE, requestedProblems,
   type GroupMemberValue, type GroupPropertyValue, type GroupValue,
 } from '../rentIncreaseGroupForm'
 import Drawer from './Drawer'
@@ -31,7 +31,10 @@ import { NoticeBox } from './Notice'
 import { useFormError } from './ErrorSummary'
 import { useConfirm, useToast } from './feedback'
 import { LetterDesignLoader, RentIncreaseGroupPrint, type LetterDesignState } from './RentIncreaseLetter'
+import PrintButtons, { PdfProgress } from './PrintButtons'
 import { logoPrintNote } from '../letterDesignView'
+import { LETTER_PDF, letterPdfName, pdfBridge, type PdfProgressState } from '../pdfExport'
+import type { PrintOutput } from '../printJob'
 import { PAPER_BROWSER_NOTE } from '../rentIncreaseLetterForm'
 
 // Die Eingabe erst nach einer Pause rechnen, wie die Übersicht
@@ -494,11 +497,16 @@ function CreatedList({ created, rows, onOpen }: {
   const logoNote = logoPrintNote(Object.values(loaded).find((d) => d.logoSpace !== null)?.logoSpace ?? null)
   // Durchsicht C4: Was sich nicht laden ließ, steht vor dem Druck da, statt still ohne zu drucken
   const designProblems = groupDesignProblems(loaded, (id) => rows.find((r) => r.propertyId === id)?.propertyName ?? '')
-  const [printing, setPrinting] = useState<{ round: number; increases: RentIncreaseView[] } | null>(null)
+  const [printing, setPrinting] = useState<{ round: number; increases: RentIncreaseView[]; output: PrintOutput } | null>(null)
+  // #1017: im Programmfenster je Schreiben eine Datei
+  const pdf = pdfBridge()
+  const saving = printing?.output === 'pdf'
+  const [progress, setProgress] = useState<PdfProgressState | null>(null)
+  const pdfCancel = useRef(false)
   const [busy, setBusy] = useState(false)
   const reasonId = useId()
 
-  async function printAll() {
+  async function printAll(output: PrintOutput) {
     setBusy(true)
     try {
       // Der Stand von jetzt: Nach „Öffnen“ kann ein Schreiben inzwischen gelöscht oder versandt sein
@@ -506,14 +514,16 @@ function CreatedList({ created, rows, onOpen }: {
       const now = new Map(await Promise.all(ids.map(async (id) => [id, await api<RentIncreaseView[]>(withProperty(`/api/tenancies/${id}/rent-increases`, propertyOf({ tenancyId: id })))] as const)))
       const { increases, missing } = groupPrintable(created, now)
       if (missing.length > 0) {
+        const rest = `${output === 'pdf' ? 'gespeichert' : 'gedruckt'} werden die übrigen`
         toast(missing.length === 1
-          ? `Das Schreiben an ${missing[0] ?? ''} gibt es nicht mehr; gedruckt werden die übrigen.`
-          : `Die Schreiben an ${missing.join(', ')} gibt es nicht mehr; gedruckt werden die übrigen.`, 'info')
+          ? `Das Schreiben an ${missing[0] ?? ''} gibt es nicht mehr; ${rest}.`
+          : `Die Schreiben an ${missing.join(', ')} gibt es nicht mehr; ${rest}.`, 'info')
       }
       if (increases.length === 0) return
-      const question = groupPrintQuestion(increases)
+      const question = groupPrintQuestion(increases, output)
       if (question && !(await confirm(question))) return
-      setPrinting((old) => ({ round: (old?.round ?? 0) + 1, increases }))
+      pdfCancel.current = false
+      setPrinting((old) => ({ round: (old?.round ?? 0) + 1, increases, output }))
     } catch (e) {
       toast(errorText(e), 'error')
     } finally {
@@ -527,15 +537,20 @@ function CreatedList({ created, rows, onOpen }: {
       {propertyIds.map((id) => <LetterDesignLoader key={`${id}:${designRound}`} propertyId={id} onLoaded={onLoaded} />)}
       <p>Jedes Schreiben ist ein eigenes Verlangen mit eigener Grundlage. Drucken Sie alle auf einmal oder jedes einzeln im Fenster „Mieterhöhung“ des Mietverhältnisses; dort vermerken Sie es als versendet. Versandt werden kann es nur zum Zugang, mit dem es gerechnet ist.</p>
       <div className="flex gap-2 flex-wrap items-center">
-        <button type="button" className="btn" disabled={busy || unavailable !== null} aria-describedby={unavailable !== null ? reasonId : undefined} onClick={() => void printAll()}>
-          {created.length === 1 ? 'Schreiben drucken' : `Alle ${created.length} Schreiben drucken`}
-        </button>
+        <PrintButtons className="btn" label={created.length === 1 ? 'Schreiben drucken' : `Alle ${created.length} Schreiben drucken`}
+          pdfLabel={created.length === 1 ? undefined : `Alle ${created.length} als PDF speichern …`}
+          disabled={busy || saving || unavailable !== null} describedBy={unavailable !== null ? reasonId : undefined} onPrint={(output) => void printAll(output)} />
+        {pdf && <PdfProgress progress={progress} onCancel={() => { pdfCancel.current = true }} />}
         {unavailable !== null && <span id={reasonId} className="muted">{unavailable}</span>}
       </div>
-      <p className="muted m-0">Ein Dokument, jedes Schreiben ab einer neuen Seite; im Druckdialog speichern Sie es auch als PDF.</p>
-      {plan.mixedPaper && <NoticeBox level="info" title="Ohne Briefpapier gedruckt">{MIXED_PAPER_NOTE}</NoticeBox>}
+      <p className="muted m-0">{pdf
+        ? 'Gedruckt wird ein Dokument, jedes Schreiben ab einer neuen Seite. Als PDF bekommt jeder Mieter eine eigene Datei.'
+        : 'Ein Dokument, jedes Schreiben ab einer neuen Seite; im Druckdialog speichern Sie es auch als PDF.'}</p>
+      {plan.mixedPaper && <NoticeBox level="info" title="Ohne Briefpapier gedruckt">{MIXED_PAPER_NOTE}{pdf && ` ${MIXED_PAPER_PDF_NOTE}`}</NoticeBox>}
       {skipped && !plan.mixedPaper && <NoticeBox level="info" title="Briefpapier druckt dieser Browser nicht">{PAPER_BROWSER_NOTE}</NoticeBox>}
       {logoNote && plan.paper && <NoticeBox level="info" title={logoNote.title} action={logoNote.text} />}
+      {/* Mit verschiedenem Briefpapier druckt das Logo, nur die PDF trägt das Papier ohne Platz dafür */}
+      {logoNote && pdf && plan.mixedPaper && <NoticeBox level="info" title={`Als PDF: ${logoNote.title}`} action={logoNote.text} />}
       {designProblems.length > 0 && (
         <NoticeBox level="warning" title="Logo oder Briefpapier fehlt" fix={{ label: 'Erneut laden', onClick: reloadDesigns }}
           action={`${designProblems.join('; ')}. Gedruckt wird ohne. Fehlt eine Datei im Datenordner (etwa nach der Rückkehr zu einer früheren Sicherung), wählen Sie sie im Fenster „Logo und Briefpapier“ neu: in den Einstellungen, für ein einzelnes Objekt auf der Seite Abrechnung unter „Mehr“. Danach laden Sie hier erneut.`} />
@@ -560,8 +575,19 @@ function CreatedList({ created, rows, onOpen }: {
         </tbody>
       </Table>
       {printing && (
-        <RentIncreaseGroupPrint key={printing.round} increases={printing.increases} designs={plan.designs} propertyOf={propertyOf} paper={plan.paper}
-          title={groupPrintTitle(printing.increases.map((x) => tenancyRow(x.tenancyId)?.propertyName ?? ''))} onDone={() => setPrinting(null)} />
+        <RentIncreaseGroupPrint key={printing.round} increases={printing.increases} designs={saving ? loaded : plan.designs} propertyOf={propertyOf} paper={plan.paper}
+          title={groupPrintTitle(printing.increases.map((x) => tenancyRow(x.tenancyId)?.propertyName ?? ''))}
+          pdf={saving && pdf ? {
+            bridge: pdf, noun: LETTER_PDF, mode: printing.increases.length === 1 ? 'file' : 'folder',
+            items: printing.increases.map((x) => {
+              const r = tenancyRow(x.tenancyId)
+              return { id: x.id, name: letterPdfName({ when: x.effectiveFrom, what: 'Mieterhöhung', unit: r?.unitName, tenant: r?.tenantName ?? x.basis.letter.recipientName }) }
+            }),
+            onProgress: (done, total) => setProgress({ done, total }),
+            cancelled: () => pdfCancel.current,
+            onEnd: (text, ok) => toast(text, ok ? 'ok' : 'error'),
+          } : null}
+          onDone={() => { setPrinting(null); setProgress(null) }} />
       )}
     </>
   )

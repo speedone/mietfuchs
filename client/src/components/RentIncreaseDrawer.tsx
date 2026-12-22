@@ -17,6 +17,10 @@ import { effectiveLandlord } from '../landlord'
 import type { EffectiveLandlord } from '../../../shared/landlord.ts'
 import { entranceOf, unitAddress } from '../../../shared/landlord.ts'
 import { RentIncreaseLetterSheet, RentIncreasePrint } from './RentIncreaseLetter'
+import PrintButtons from './PrintButtons'
+import { letterPdfName } from '../pdfExport'
+import type { PrintOutput } from '../printJob'
+import { rentIncreasePrintWords } from '../rentIncreaseGroupForm'
 import DisclosureButton from './DisclosureButton'
 import { useConfirm, useToast } from './feedback'
 import { useSaving } from '../useSaving'
@@ -141,7 +145,7 @@ export default function RentIncreaseDrawer({ tenancy, unit, units = [], property
   const [serverToday, setServerToday] = useState<string | null>(null)
   const [capDay, setCapDay] = useState<string | null>(null)
   const [increases, setIncreases] = useState<RentIncreaseView[] | null>(null)
-  const [printing, setPrinting] = useState<RentIncreaseView | null>(null)
+  const [printing, setPrinting] = useState<{ increase: RentIncreaseView; output: PrintOutput } | null>(null)
   // Feldnamen der Rechnung und Pfade der Eingaben des Schreibens („survey.name“), beide als Text.
   const errors = useFormError<string>()
   const seq = useRef(0)
@@ -314,11 +318,12 @@ export default function RentIncreaseDrawer({ tenancy, unit, units = [], property
     if (!step || !(await confirm(step.question))) return
     await act(withProperty(`/api/rent-increases/${x.id}/undo`, propertyId), { method: 'POST', body: JSON.stringify({ token: x.token }) }, x.status === 'sent' ? 'Versand ungeschehen gemacht.' : 'Eingetragene Antwort gelöscht.', true)
   }
-  // Vor dem Druck eines Entwurfs, der noch nicht zugehen darf, die Rückfrage mit dem frühesten Tag (Durchsicht S1).
-  async function print(x: RentIncreaseView) {
+  // Vor dem Druck eines Entwurfs, der noch nicht zugehen darf, die Rückfrage mit dem frühesten Tag (Durchsicht S1); ebenso
+  // vor dem Speichern als PDF (#1017).
+  async function print(x: RentIncreaseView, output: PrintOutput) {
     const early = notYetNote(x)
-    if (early && !(await confirm({ title: 'Schreiben drucken?', message: early, confirmLabel: 'Drucken' }))) return
-    setPrinting(x)
+    if (early && !(await confirm({ ...rentIncreasePrintWords(output), message: early }))) return
+    setPrinting({ increase: x, output })
   }
   async function remove(x: RentIncreaseView) {
     if (!(await confirm({ title: 'Entwurf löschen?', message: 'Der Entwurf des Schreibens wird gelöscht. Ihre Eingaben in diesem Fenster bleiben stehen.', confirmLabel: 'Löschen', danger: true }))) return
@@ -531,14 +536,15 @@ export default function RentIncreaseDrawer({ tenancy, unit, units = [], property
         {paperSkipped && (increases?.length ?? 0) > 0 && <NoticeBox level="info" title="Briefpapier druckt dieser Browser nicht">{PAPER_BROWSER_NOTE}</NoticeBox>}
         {logoNote && (increases?.length ?? 0) > 0 && <NoticeBox level="info" title={logoNote.title} action={logoNote.text} />}
         {increases?.map((x) => (
-          <IncreaseItem key={x.id} x={x} busy={saving.busy} landlord={landlord} onPrint={() => void print(x)}
+          <IncreaseItem key={x.id} x={x} busy={saving.busy || printing?.output === 'pdf'} landlord={landlord} onPrint={(output) => void print(x, output)}
             onSend={(receivedOn) => void saving.run(() => send(x, receivedOn))}
             onDecide={(decision, agreedCents, decidedOn) => void saving.run(() => decide(x, decision, agreedCents, decidedOn))}
             onDelete={() => void saving.run(() => remove(x))}
             onUndo={() => void saving.run(() => undo(x))} />
         ))}
       </section>
-      {printing && <RentIncreasePrint increase={printing} propertyId={property?.id ?? unit?.propertyId} onDone={() => setPrinting(null)} />}
+      {printing && <RentIncreasePrint increase={printing.increase} output={printing.output} propertyId={property?.id ?? unit?.propertyId}
+        pdfName={letterPdfName({ when: printing.increase.effectiveFrom, what: 'Mieterhöhung', unit: unit?.name, tenant: tenancy.tenantName })} onDone={() => setPrinting(null)} />}
     </Drawer>
   )
 }
@@ -832,7 +838,7 @@ function IncreaseItem({ x, busy, landlord, onPrint, onSend, onDecide, onDelete, 
   x: RentIncreaseView
   busy: boolean
   landlord: Pick<EffectiveLandlord, 'landlordName' | 'landlordAddress'> | null
-  onPrint: () => void
+  onPrint: (output: PrintOutput) => void
   onSend: (receivedOn: string) => void
   onDecide: (decision: RentIncreaseDecision, agreedCents: number | null, decidedOn: string) => void
   onDelete: () => void
@@ -880,7 +886,7 @@ function IncreaseItem({ x, busy, landlord, onPrint, onSend, onDecide, onDelete, 
       {otherSender && <NoticeBox level="warning">{otherSender}</NoticeBox>}
       <div className="flex gap-2 flex-wrap">
         <DisclosureButton open={open} onToggle={() => setOpen(!open)} closedLabel="Schreiben ansehen" openLabel="Schreiben schließen" controls={previewId} className="btn secondary" />
-        <button type="button" className="btn secondary" disabled={busy} onClick={onPrint}>Drucken</button>
+        <PrintButtons disabled={busy} onPrint={onPrint} />
         {x.status === 'draft' && <button type="button" className="btn ghost danger-ghost ml-auto" disabled={busy} onClick={onDelete}>Entwurf löschen …</button>}
       </div>
       {open && <div id={previewId}><RentIncreaseLetterSheet increase={x} /></div>}

@@ -988,3 +988,29 @@ test('#1041 Hinweise: Wohnung als Vergleich in einem offenen Verlangen; Entwurf 
   expect(screen.queryByText(/dient als Vergleichswohnung/)).toBeNull()
   expect(screen.queryByText(/löschen Sie den Entwurf und legen ihn neu an/)).toBeNull()
 })
+
+// #1017: „Als PDF speichern …“ nur im Programmfenster, mit derselben Rückfrage wie vor dem Druck.
+test('#1017 Mieterhöhung als PDF: Rückfrage zum zu frühen Entwurf, dann eine Datei mit Mieter im Namen', async () => {
+  const begin = vi.fn(async (request: { mode: string; names: string[] }) => ({ run: 'r', files: request.names.map((name) => ({ name, skip: false })) }))
+  const seen: boolean[] = []
+  vi.stubGlobal('mietfuchsDesktop', { print: async () => {}, pdf: { begin, write: async () => { seen.push(document.body.querySelector('.rent-increase-print section.letter') !== null) }, end: async () => ({}) } })
+  increases = [{ ...DRAFT, basis: { ...BASIS, plan: { ...POSSIBLE, state: 'notYet', receivedOn: '2026-12-02', earliestReceivedOn: '2026-12-02' } } }]
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Als PDF speichern …' }))
+  const dialog = await screen.findByRole('alertdialog', { name: 'Schreiben als PDF speichern?' })
+  expect(dialog.textContent).toMatch(/Nicht vor dem 02\.12\.2026 zugehen lassen/)
+  expect(begin).not.toHaveBeenCalled()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+  await screen.findAllByText('Schreiben als PDF gespeichert.')
+  expect(begin.mock.calls[0]?.[0].mode).toBe('file')
+  expect(begin.mock.calls[0]?.[0].names[0]).toMatch(new RegExp(`^${DRAFT.effectiveFrom}_Mieterhöhung_.*\\.pdf$`))
+  expect(seen).toEqual([true])
+  await waitFor(() => expect(document.body.querySelector('.rent-increase-print')).toBeNull())
+})
+
+test('#1017 Mieterhöhung: im Browser kein „Als PDF speichern …“', async () => {
+  increases = [DRAFT]
+  open()
+  await screen.findByRole('button', { name: 'Drucken' })
+  expect(screen.queryByRole('button', { name: /Als PDF speichern/ })).toBeNull()
+})

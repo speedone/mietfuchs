@@ -1,7 +1,7 @@
 // Abrechnungen als PDF speichern im Programmfenster (#967): ob die Knöpfe erscheinen, wie die Dateien heißen, wie der
 // Lauf je Mieter geht und was danach gesagt wird.
 import { describe, expect, test, vi } from 'vitest'
-import { PDF_NAME_MAX_BYTES, PdfRunError, pdfBridge, pdfDoneText, pdfFailedText, waitForPrintRender, pdfFileName, pdfPeriodPart, pdfProgressText, runPdfExport, safeFilePart, type PdfBridge } from './pdfExport'
+import { LETTER_PDF, letterPdfName, PDF_NAME_MAX_BYTES, PdfRunError, pdfBridge, pdfDoneText, pdfFailedText, waitForPrintRender, pdfFileName, pdfPeriodPart, pdfProgressText, runPdfExport, safeFilePart, type PdfBridge } from './pdfExport'
 
 const calendar = { from: '2025-01-01', to: '2025-12-31', label: '2025' }
 
@@ -187,4 +187,36 @@ test('#1081: Dateiname mit „Betriebskosten“, bei einer Heizkostenabrechnung 
   const period = { from: '2025-01-01', to: '2025-12-31', label: '2025' }
   expect(pdfFileName(period, 'WE01', 'Anna Müller')).toBe('2025_Betriebskosten_WE01_Anna Müller.pdf')
   expect(pdfFileName(period, 'WE01', 'Anna Müller', true)).toBe('2025_Heizkosten_WE01_Anna Müller.pdf')
+})
+
+// #1017: Mieterhöhung und Kaution heißen nach demselben Muster und werden „Schreiben“ genannt.
+describe('Schreiben (#1017)', () => {
+  test('Dateiname: Zeit, Art, Einheit, Mieter; ohne Einheit entfällt sie', () => {
+    expect(letterPdfName({ when: '2027-02', what: 'Mieterhöhung', unit: 'WE01', tenant: 'Anna Müller' })).toBe('2027-02_Mieterhöhung_WE01_Anna Müller.pdf')
+    expect(letterPdfName({ when: '2026-12-22', what: 'Kaution', unit: undefined, tenant: 'A/B' })).toBe('2026-12-22_Kaution_A-B.pdf')
+    expect(letterPdfName({ when: '2026-12-22', what: 'Kaution', unit: ' ', tenant: 'Müller' })).toBe('2026-12-22_Kaution_Müller.pdf')
+  })
+
+  test('Dateiname: Länge begrenzt wie bei der Abrechnung', () => {
+    const name = letterPdfName({ when: '2027-02', what: 'Mieterhöhung', unit: '🏠'.repeat(40), tenant: '😀'.repeat(100) })
+    expect(name.length).toBeLessThanOrEqual(120)
+    expect(new TextEncoder().encode(name.replace(/\.pdf$/, ' (12).pdf')).length).toBeLessThanOrEqual(PDF_NAME_MAX_BYTES)
+  })
+
+  test('Meldungen nennen Schreiben statt Abrechnungen', () => {
+    expect(pdfDoneText({ saved: 1, skipped: 0, total: 1, cancelled: false }, LETTER_PDF)).toBe('Schreiben als PDF gespeichert.')
+    expect(pdfDoneText({ saved: 3, skipped: 0, total: 3, cancelled: false }, LETTER_PDF)).toBe('3 Schreiben als PDF gespeichert.')
+    expect(pdfDoneText({ saved: 0, skipped: 0, total: 3, cancelled: true }, LETTER_PDF)).toBe('Abgebrochen: kein Schreiben als PDF gespeichert.')
+    expect(pdfDoneText({ saved: 0, skipped: 2, total: 2, cancelled: false }, LETTER_PDF)).toBe('Kein Schreiben neu gespeichert, 2 vorhandene Dateien übersprungen.')
+    expect(pdfFailedText(new PdfRunError('Kaputt.', { saved: 0, skipped: 0, total: 1, cancelled: false }), LETTER_PDF)).toBe('Kaputt. Bis dahin kein Schreiben gespeichert.')
+    expect(pdfFailedText(new PdfRunError('Kaputt.', { saved: 1, skipped: 0, total: 3, cancelled: false }), LETTER_PDF)).toBe('Kaputt. Bis dahin gespeichert: 1 von 3 Schreiben.')
+  })
+
+  test('abgebrochen, während gezeichnet wird (Fenster geschlossen): die Datei wird nicht mehr geschrieben', async () => {
+    const f = fakeBridge({ run: 'r', files: [{ name: 'a.pdf', skip: false }] })
+    let stop = false
+    const result = await runPdfExport({ bridge: f.bridge, mode: 'file', items: [{ id: 't1', name: 'a.pdf' }], show: async (id) => { await f.show(id); stop = true }, onProgress: () => {}, cancelled: () => stop })
+    expect(result).toEqual({ saved: 0, skipped: 0, total: 1, cancelled: true })
+    expect(f.calls).toEqual(['begin file a.pdf', 'show t1', 'show -', 'end r'])
+  })
 })

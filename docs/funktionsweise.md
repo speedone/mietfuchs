@@ -111,7 +111,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    keines, jedes als eigenes Verlangen. Eine Wohnung der Gruppe dient den anderen als Vergleichswohnung, genannt mit
    ihrer laufenden Miete; das Schreiben für diese Wohnung selbst legst du einzeln mit anderen Vergleichswohnungen an
    (die Zeile heißt dann „Nur einzeln“). Danach druckst du alle
-   Schreiben in einem Dokument, jedes ab einer neuen Seite (im Druckdialog auch als PDF)
+   Schreiben in einem Dokument, jedes ab einer neuen Seite (im Druckdialog auch als PDF, im Programmfenster je Mieter eine Datei)
    ([#1044](https://github.com/speedone/mietfuchs/issues/1044), [#1075](https://github.com/speedone/mietfuchs/issues/1075)).
    **Wohnungen und Mietverhältnisse** stehen in Tabellen, die du über die Spaltenköpfe sortierst (aufsteigend,
    absteigend, zurück zur gewohnten Reihenfolge; leere Werte immer unten). Die Wohnungen zeigen dazu Mieter, Kaltmiete
@@ -330,7 +330,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    oder abbrechen soll. Für einen gewählten Mieter speichert „Als PDF speichern …“ eine Datei mit vorbelegtem Namen.
    Während des Laufs steht der Fortschritt da („3 von 12“), „Speichern abbrechen“ hält vor der nächsten Datei an. An die
    Unterlagen des Mietverhältnisses legt das die Dateien nicht; dafür gibt es dort „PDF dazulegen …“. Im Browser bleibt
-   es beim Druckdialog. Heizkostenabrechnung, Mieterhöhung und Kaution gehen noch über den Druckdialog.
+   es beim Druckdialog. Genauso speicherst du im Programmfenster die getrennte Heizkostenabrechnung, das Schreiben zur
+   Mieterhöhung (nach „Gruppe bilden“ alle auf einmal, je Mieter eine Datei), die Aufstellung zum Auszug und das
+   Schreiben zur Freigabe der Kaution; der Knopf steht dort neben „Drucken“
+   ([#1017](https://github.com/speedone/mietfuchs/issues/1017)).
    Der Bericht **„Ergebnis je Mieter“** (Seite „Berichte“; an der Karte „Abrechnungen je Mieter“ führt „Ergebnis je Mieter
    ansehen“ hin, bei mehreren Objekten unter „Mehr“ auch „Ergebnis aller Objekte ansehen“) ist
    eine Liste, je Mietverhältnis mit Guthaben oder Nachzahlung, bisheriger und neuer Vorauszahlung je Monat laut

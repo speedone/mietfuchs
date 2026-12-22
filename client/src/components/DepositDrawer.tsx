@@ -29,6 +29,9 @@ import { useConfirm, useToast } from './feedback'
 import Field from './Field'
 import Table from './Table'
 import { DepositLetterPrint, DepositReleasePrint, SettlementView } from './DepositLetter'
+import PrintButtons from './PrintButtons'
+import { letterPdfName } from '../pdfExport'
+import type { PrintOutput } from '../printJob'
 
 type LandlordFields = 'landlordName' | 'iban' | 'paymentDeadlineDays' | 'landlordAddress' | 'landlordContact'
 
@@ -77,11 +80,11 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
   const entrySection = useRef<HTMLDivElement>(null)
   const settlement = depositSettlement(tenancy, entries, info, localToday(), claims.filter((c) => c.tenancyId === tenancy.id))
   const holdShown = settlement !== null && (settlement.balanceCents > 0 || tenancy.depositHoldCents !== undefined || tenancy.depositHoldNote !== undefined)
-  const [printing, setPrinting] = useState(false)
+  const [printing, setPrinting] = useState<PrintOutput | null>(null)
   // #899: Bei verpfändetem Sparbuch und Bürgschaft nach dem Auszug das Schreiben zur Freigabe, auch ohne Buchung. Den
   // Einbehalt trägt es aus dem Mietverhältnis; steht sein Feld schon in der Aufstellung, nicht noch einmal.
   const releaseForm = depositReleaseForm(tenancy, localToday())
-  const [printingRelease, setPrintingRelease] = useState(false)
+  const [printingRelease, setPrintingRelease] = useState<PrintOutput | null>(null)
   const holdUnsaved = holdUnsavedOf(hold, tenancy)
   // Gedruckt wird ein Brief (DepositLetter.tsx, Text in depositLetter.ts). Ohne Namen des Vermieters warnt die Aufstellung
   // nur, und nicht, wenn ein Briefpapier den Absender trägt. Das fragt das Fenster beim Öffnen (wie das der Mieterhöhung);
@@ -94,6 +97,7 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
   // #691: Logo auf Briefpapier ohne oder mit wenig Platz, gesagt beim Drucken (`logoPrintNote`)
   const [logoSpace, setLogoSpace] = useState<LogoSpace>(null)
   const logoNote = logoPrintNote(logoSpace)
+  const pdfNameOf = (what: string) => letterPdfName({ when: localToday(), what, unit: unit?.name, tenant: tenancy.tenantName })
   const propertyId = property?.id
   useEffect(() => {
     let alive = true
@@ -304,9 +308,9 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
           )}
           <div className="flex gap-2">
             {holdShown && <button className="btn secondary" disabled={saving.busy} onClick={() => void saving.run(saveHold)}>Einbehalt speichern</button>}
-            <button className="btn secondary" onClick={() => setPrinting(true)}>Aufstellung drucken</button>
+            <PrintButtons label="Aufstellung drucken" about="Aufstellung" disabled={printing === 'pdf'} onPrint={setPrinting} />
           </div>
-          <p className="muted m-0">Der Brief zeigt den Stand von heute und wird nicht gespeichert; ein späterer Druck kann anders ausfallen.</p>
+          <p className="muted m-0">Der Brief zeigt den Stand von heute und wird in Mietfuchs nicht gespeichert; ein späterer Druck kann anders ausfallen.</p>
           {/* #735: wo der Browser seine Kopf- und Fußzeilen trotzdem druckt (Safari), der Weg, sie abzuschalten */}
           {letter && linesNote && <p className="muted m-0">{linesNote}</p>}
           {letter && paperSkipped && <NoticeBox level="info" title="Briefpapier druckt dieser Browser nicht">{PAPER_BROWSER_NOTE}</NoticeBox>}
@@ -332,19 +336,19 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
           )}
           <div className="flex gap-2 flex-wrap">
             {!holdShown && <button className="btn secondary" disabled={saving.busy} onClick={() => void saving.run(saveHold)}>Einbehalt speichern</button>}
-            <button className="btn secondary" disabled={holdUnsaved} aria-describedby={holdUnsaved ? 'deposit-release-unsaved' : undefined} onClick={() => setPrintingRelease(true)}>Schreiben zur Freigabe drucken</button>
+            <PrintButtons label="Schreiben zur Freigabe drucken" about="Schreiben zur Freigabe" disabled={holdUnsaved || printingRelease === 'pdf'} describedBy={holdUnsaved ? 'deposit-release-unsaved' : undefined} onPrint={setPrintingRelease} />
             <button className="btn secondary" disabled={holdUnsaved || saving.busy} aria-describedby={holdUnsaved ? 'deposit-release-unsaved' : undefined} onClick={() => void saving.run(markReleaseSent)}>Als versendet markieren …</button>
           </div>
           {holdUnsaved && <p className="muted m-0" id="deposit-release-unsaved">{DEPOSIT_RELEASE_HOLD_UNSAVED}</p>}
-          <p className="muted m-0">Das Schreiben zeigt den Stand von heute und wird nicht gespeichert; „Als versendet markieren“ legt einen Eintrag unter „Unterlagen“ an.</p>
+          <p className="muted m-0">Das Schreiben zeigt den Stand von heute und wird in Mietfuchs nicht gespeichert; „Als versendet markieren“ legt einen Eintrag unter „Unterlagen“ an.</p>
           {!settlement && linesNote && <p className="muted m-0">{linesNote}</p>}
           {!settlement && paperSkipped && <NoticeBox level="info" title="Briefpapier druckt dieser Browser nicht">{PAPER_BROWSER_NOTE}</NoticeBox>}
           {!settlement && logoNote && <NoticeBox level="info" title={logoNote.title} action={logoNote.text} />}
           {!settlement && depositSenderMissing(release, paper ?? true) && <p className="muted">{DEPOSIT_SENDER_MISSING_TEXT}</p>}
         </section>
       )}
-      {printingRelease && release && <DepositReleasePrint title={`Freigabe der Kaution ${tenancy.tenantName}`} view={release} propertyId={property?.id} onDone={() => setPrintingRelease(false)} />}
-      {printing && settlement && letter && <DepositLetterPrint title={`Kaution ${tenancy.tenantName}`} view={letter} settlement={settlement} propertyId={property?.id} onDone={() => setPrinting(false)} />}
+      {printingRelease && release && <DepositReleasePrint title={`Freigabe der Kaution ${tenancy.tenantName}`} output={printingRelease} pdfName={pdfNameOf('Freigabe der Kaution')} view={release} propertyId={property?.id} onDone={() => setPrintingRelease(null)} />}
+      {printing && settlement && letter && <DepositLetterPrint title={`Kaution ${tenancy.tenantName}`} output={printing} pdfName={pdfNameOf('Kaution')} view={letter} settlement={settlement} propertyId={property?.id} onDone={() => setPrinting(null)} />}
       {formWithoutMoney(tenancy) && <p className="muted">{NO_MONEY_FORM_TEXT}</p>}
       {rates && (
         <section className="field-group" aria-label="Raten der Kaution">

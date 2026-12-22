@@ -200,6 +200,15 @@ Hintergrund und Entscheidungen zu `scripts/`. Verbindliche Regeln stehen in `scr
   wartet zwei Bilder des Browsers, Schriften und Bilder (`waitForPrintRender`) und ruft die Notbremse (printFit.ts),
   dann schreibt das Fenster. Tests: desktop/test/pdfExport.test.js, bridgePolicy.test.js, client/src/pdfExport.test.ts,
   die Fälle „PDF:“ in pages/Abrechnung.test.tsx.
+  **Schreiben** (#1017: Mieterhöhung einzeln und als Gruppe, Aufstellung und Freigabe der Kaution) gehen durch denselben
+  Auftrag wie ihr Druck: `startPrint` mit `pdf` (`PdfJob`, [printJob.ts](../../client/src/printJob.ts)) schreibt je
+  Eintrag eine Datei, statt den Druckdialog zu öffnen, und räumt danach sofort auf. Auf `afterprint` hört er dabei
+  nicht, denn `printToPDF` meldet es je Datei. Wird das Blatt abgebaut, während der Dialog offen ist, wird nichts mehr
+  geschrieben (`cancelled` nach `show`), sonst landete die Seite statt des Briefs in der Datei. **Ein weiteres
+  Schreiben** braucht `PrintButtons` statt seines Druckknopfs und `useSheetPdf` im Blatt
+  ([PrintButtons.tsx](../../client/src/components/PrintButtons.tsx)), dazu den Namen aus `letterPdfName`; Sperre und
+  Rückfrage stehen beim Aufrufer und gelten für beide Knöpfe. Die Titel der Dialoge sind allgemein („Als PDF
+  speichern“), weil das Fenster nicht erfährt, was es speichert.
 - **Bau** ([package-desktop.mjs](../../scripts/package-desktop.mjs), electron-builder): Vorher `npm run build` (client/dist, bringt
   mit Vite auch rolldown mit) und die Abhängigkeiten des Servers (`npm --prefix server ci --omit=dev` genügt). Das
   Skript bündelt den Server mit **rolldown aus client/node_modules** (über Vite aufgelöst, kein eigenes Werkzeug; ESM,

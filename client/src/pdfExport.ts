@@ -1,7 +1,7 @@
-// Abrechnungen als PDF speichern im Programmfenster (#967). Die Brücke stellt das Fenster bereit (desktop/src/preload.cjs,
-// desktop/src/pdfExport.js); im Browser fehlt sie, dann bleibt es beim Druckdialog und die Knöpfe erscheinen nicht. Hier
-// steht, was ohne React entschieden wird: Dateinamen, Ablauf je Mieter, Texte. Die Seite (pages/Abrechnung.tsx) setzt nur
-// die Auswahl des Drucks und wartet, bis sie gezeichnet ist.
+// Abrechnungen und Schreiben als PDF speichern im Programmfenster (#967, #1017). Die Brücke stellt das Fenster
+// bereit (desktop/src/preload.cjs, desktop/src/pdfExport.js); im Browser fehlt sie, dann bleibt es beim Druckdialog und die Knöpfe erscheinen nicht. Hier
+// steht, was ohne React entschieden wird: Dateinamen, Ablauf je Mieter, Texte. Die Seite Abrechnung setzt nur die
+// Auswahl des Drucks und wartet, bis sie gezeichnet ist; die Schreiben gehen über `startPrint` (printJob.ts, `pdf`).
 //
 // Die Seite nennt dem Fenster nur Dateinamen, nie Pfade; Ordner bzw. Datei wählt der Nutzer im Dialog des Fensters, das
 // die Namen noch einmal prüft und gleiche nummeriert.
@@ -75,19 +75,31 @@ export function pdfPeriodPart(period: { from: string; to: string; label: string 
 
 // `heating`: eine Heizkostenabrechnung (Weg d) heißt weiter Heizkosten (#1081).
 export function pdfFileName(period: { from: string; to: string; label: string }, unitName: string, tenantName: string, heating = false): string {
-  const head = `${pdfPeriodPart(period)}_${heating ? MIDDLE_HEATING : MIDDLE}_${safeFilePart(unitName, UNIT_MAX)}_`
+  return letterPdfName({ when: pdfPeriodPart(period), what: heating ? MIDDLE_HEATING : MIDDLE, unit: unitName || '_', tenant: tenantName })
+}
+
+// Dasselbe Muster für die Schreiben (#1017): `2027-02_Mieterhöhung_WE01_Anna Müller.pdf` (Monat der neuen Miete),
+// `2026-12-22_Kaution_WE01_Anna Müller.pdf` (Tag des Schreibens). Ohne Einheit entfällt ihr Teil.
+export function letterPdfName({ when, what, unit, tenant }: { when: string; what: string; unit: string | undefined; tenant: string }): string {
+  const head = `${when}_${what}_${unit?.trim() ? `${safeFilePart(unit, UNIT_MAX)}_` : ''}`
   const room = Math.max(1, NAME_MAX - head.length - '.pdf'.length)
   const roomBytes = Math.max(1, PDF_NAME_MAX_BYTES - utf8(head) - '.pdf'.length - NUMBER_ROOM)
-  return `${head}${safeFilePart(tenantName, room, roomBytes)}.pdf`
+  return `${head}${safeFilePart(tenant, room, roomBytes)}.pdf`
 }
 
 // ---------- Ablauf ----------
 
 export type PdfResult = { saved: number; skipped: number; total: number; cancelled: boolean }
 
+// Wie die Meldungen nennen, was gespeichert wird
+export type PdfNoun = { one: string; many: string; none: string }
+export const SETTLEMENT_PDF: PdfNoun = { one: 'Abrechnung', many: 'Abrechnungen', none: 'keine Abrechnung' }
+export const LETTER_PDF: PdfNoun = { one: 'Schreiben', many: 'Schreiben', none: 'kein Schreiben' }
+
+export type PdfProgressState = { done: number; total: number }
 export const pdfProgressText = (done: number, total: number): string => `${done} von ${total}`
 
-const abrechnungen = (n: number) => (n === 1 ? '1 Abrechnung' : `${n} Abrechnungen`)
+const counted = (n: number, noun: PdfNoun) => `${n} ${n === 1 ? noun.one : noun.many}`
 const vorhandene = (n: number) => (n === 1 ? '1 vorhandene Datei' : `${n} vorhandene Dateien`)
 
 /** Ein Fehler mitten im Lauf: der Satz des Fensters und was bis dahin gespeichert war */
@@ -101,18 +113,18 @@ export class PdfRunError extends Error {
 }
 
 /** Der Satz zu einem Fehler; nach einem Fehler mitten im Lauf mit dem Teilergebnis */
-export function pdfFailedText(e: unknown): string {
+export function pdfFailedText(e: unknown, noun: PdfNoun = SETTLEMENT_PDF): string {
   const text = e instanceof Error ? e.message : String(e)
   if (!(e instanceof PdfRunError)) return text
   const { saved, total } = e.result
-  return saved === 0 ? `${text} Bis dahin keine Abrechnung gespeichert.` : `${text} Bis dahin gespeichert: ${saved} von ${abrechnungen(total)}.`
+  return saved === 0 ? `${text} Bis dahin ${noun.none} gespeichert.` : `${text} Bis dahin gespeichert: ${saved} von ${counted(total, noun)}.`
 }
 
-export function pdfDoneText(r: PdfResult): string {
-  if (r.cancelled) return r.saved === 0 ? 'Abgebrochen: keine Abrechnung als PDF gespeichert.' : `Abgebrochen: ${r.saved} von ${abrechnungen(r.total)} als PDF gespeichert.`
-  if (r.skipped > 0 && r.saved === 0) return `Keine Abrechnung neu gespeichert, ${vorhandene(r.skipped)} übersprungen.`
-  if (r.skipped > 0) return `${abrechnungen(r.saved)} als PDF gespeichert, ${vorhandene(r.skipped)} übersprungen.`
-  return r.saved === 1 && r.total === 1 ? 'Abrechnung als PDF gespeichert.' : `${abrechnungen(r.saved)} als PDF gespeichert.`
+export function pdfDoneText(r: PdfResult, noun: PdfNoun = SETTLEMENT_PDF): string {
+  if (r.cancelled) return r.saved === 0 ? `Abgebrochen: ${noun.none} als PDF gespeichert.` : `Abgebrochen: ${r.saved} von ${counted(r.total, noun)} als PDF gespeichert.`
+  if (r.skipped > 0 && r.saved === 0) return `${noun.none.charAt(0).toUpperCase()}${noun.none.slice(1)} neu gespeichert, ${vorhandene(r.skipped)} übersprungen.`
+  if (r.skipped > 0) return `${counted(r.saved, noun)} als PDF gespeichert, ${vorhandene(r.skipped)} übersprungen.`
+  return r.saved === 1 && r.total === 1 ? `${noun.one} als PDF gespeichert.` : `${counted(r.saved, noun)} als PDF gespeichert.`
 }
 
 /**
@@ -149,6 +161,11 @@ export async function runPdfExport(options: {
         result.skipped++
       } else {
         await show(item.id)
+        // Inzwischen abgebrochen oder das Fenster geschlossen: Das Blatt kann schon weg sein, geschrieben würde die Seite.
+        if (cancelled()) {
+          result.cancelled = true
+          break
+        }
         try {
           await bridge.write(begun.run, index)
         } catch (e) {

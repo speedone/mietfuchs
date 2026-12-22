@@ -1,4 +1,4 @@
-// Abrechnungen als PDF speichern (#967), ohne Electron geprüft (desktop/test/pdfExport.test.js). main.js setzt es
+// Abrechnungen und Schreiben als PDF speichern (#967, #1017), ohne Electron geprüft (desktop/test/pdfExport.test.js). main.js setzt es
 // zusammen: Dialog, printToPDF und Schreiben.
 //
 // **Die Seite liefert nur Dateinamen, nie Pfade.** Geschrieben wird ausschließlich in den Ordner bzw. die Datei, die der
@@ -122,7 +122,7 @@ export function conflictQuestion(files) {
   if (existing.length > 10) shown.push(`und ${existing.length - 10} weitere`)
   return {
     type: /** @type {const} */ ('question'),
-    title: 'Abrechnungen als PDF speichern',
+    title: 'Als PDF speichern',
     message: existing.length === 1 && files.length === 1
       ? `Die Datei „${existing[0]?.name}“ gibt es im Ordner schon.`
       : existing.length === 1
