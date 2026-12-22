@@ -5,28 +5,30 @@ import { REPORT_GROUPS, REPORTS, reportSections, whereOf, type ReportStock, type
 import { PAGE_VIEWS, splitTarget } from './nav'
 import { GLOSSARY } from '../../shared/glossary.ts'
 
-const STOCK: ReportStock = { units: 3, tenancies: 2 }
-const EMPTY: ReportStock = { units: 0, tenancies: 0 }
+const STOCK: ReportStock = { units: 3, tenancies: 2, properties: 1 }
+const EMPTY: ReportStock = { units: 0, tenancies: 0, properties: 1 }
 
 const ids = (stock: ReportStock) => reportSections(stock).map((s) => [s.id, s.tiles.map((t) => t.entry.id)])
 
 test('Gruppen in der Reihenfolge der Fragen, „Neue Berichte“ zuletzt und ohne Eintrag nicht zu sehen', () => {
   expect(REPORT_GROUPS.map((g) => g.title)).toEqual([
-    'Was kostet mein Haus?', 'Was ergibt die Abrechnung?', 'Zahlen die Mieter?', 'Wo ist Luft bei der Miete?', 'Wie ist belegt?', 'Steuer', 'Neue Berichte',
+    'Wie stehen meine Objekte da?', 'Was kostet mein Haus?', 'Was ergibt die Abrechnung?', 'Zahlen die Mieter?', 'Wo ist Luft bei der Miete?', 'Wie ist belegt?', 'Steuer', 'Neue Berichte',
   ])
   expect(ids(STOCK)).toEqual([
     ['kosten', ['costsOverview', 'costsByUnit', 'maintenance', 'costPerM2']],
-    ['abrechnung', ['tenantResults', 'resultHistory']],
-    ['zahlungen', ['rentArrears', 'payments', 'settlementClaims', 'deposits']],
+    ['abrechnung', ['tenantResults', 'resultHistory', 'settlementClaims']],
+    ['zahlungen', ['openItems', 'rentIncome', 'deposits']],
     ['miete', ['rentIncreases', 'rentHistory']],
     ['belegung', ['occupancy', 'wasteReport', 'vacancy']],
     ['steuer', ['anlageV', 'surplus']],
   ])
 })
 
-// #1145: Bis dahin gab es die Rückstände nur über alle Objekte, im Cockpit
-test('ein Haus sieht dieselben Kacheln wie mehrere', () => {
-  expect(reportSections(STOCK).flatMap((s) => s.tiles.map((t) => t.entry.id))).toContain('rentArrears')
+// #1146: Mit einem Haus gibt es nichts zu vergleichen; die Frage fehlt dann ganz, statt einen Grund zu nennen
+test('der Objektvergleich erscheint ab zwei Objekten, zuoberst; sonst sieht ein Haus dieselben Kacheln', () => {
+  const two = ids({ ...STOCK, properties: 2 })
+  expect(two[0]).toEqual(['vergleich', ['comparison']])
+  expect(two.slice(1)).toEqual(ids(STOCK))
 })
 
 test('ohne Wohnung oder Mietverhältnis nennt die Kachel den Grund statt eines Knopfs', () => {
@@ -36,8 +38,8 @@ test('ohne Wohnung oder Mietverhältnis nennt die Kachel den Grund statt eines K
     costsByUnit: 'Erst mit einer Wohnung in den Stammdaten.',
     maintenance: 'Erst mit einer Wohnung in den Stammdaten.',
     tenantResults: 'Erst mit einem Mietverhältnis.',
-    rentArrears: 'Erst mit einem Mietverhältnis.',
-    payments: 'Erst mit einem Mietverhältnis.',
+    openItems: 'Erst mit einem Mietverhältnis.',
+    rentIncome: 'Erst mit einem Mietverhältnis.',
     settlementClaims: 'Erst mit einem Mietverhältnis.',
     deposits: 'Erst mit einem Mietverhältnis.',
     rentIncreases: 'Erst mit einem Mietverhältnis.',
@@ -72,7 +74,7 @@ test('Kosten je Wohnung, Ergebnis je Mieter, Belegung und Müllmeldung sind Beri
     costsByUnit: 'costsByUnit', tenantResults: 'tenantResults', occupancy: 'occupancy', wasteReport: 'wasteReport',
   })
   // #1145: vorher nur Links; übrig ist die Anlage V, in der man auch eingibt
-  expect(kinds).toMatchObject({ costsOverview: 'costsOverview', settlementClaims: 'settlementClaims', rentIncreases: 'rentIncreases', rentArrears: 'rentArrears', payments: 'payments', deposits: 'deposits' })
+  expect(kinds).toMatchObject({ costsOverview: 'costsOverview', settlementClaims: 'settlementClaims', rentIncreases: 'rentIncreases', openItems: 'openItems', rentIncome: 'rentIncome', comparison: 'comparison', deposits: 'deposits' })
   expect(REPORTS.filter((r) => r.kind === 'link').map((r) => r.id)).toEqual(['anlageV'])
   // Der frühere Reiter „Kosten je Wohnung“ führt in den Bericht
   expect(splitTarget('kosten:wohnungen')).toEqual({ tab: 'berichte', view: 'costsByUnit' })

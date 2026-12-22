@@ -13,6 +13,8 @@ export type PrintSection = { title: string | null; ownPage?: true; headed?: true
 export type PrintList = {
   title: string
   facts: readonly { label: string; value: string }[]
+  // Sätze über der Tabelle, wo sie sonst allein auf einer Seite stünden
+  intro?: readonly string[]
   columns: readonly PrintColumn[]
   // Entweder alle Zeilen in einer Tabelle oder `sections`
   rows: PrintRows

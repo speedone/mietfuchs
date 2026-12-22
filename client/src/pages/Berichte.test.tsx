@@ -80,7 +80,7 @@ test('Berichte als Kacheln nach Fragen, auch die Anlage V, die eine Arbeitsseite
   expect(within(tile('Belegung')).getByRole('button', { name: 'Ansehen (Belegung)' })).toBeTruthy()
   expect(within(tile('Müllmeldung')).getByRole('button', { name: 'Ansehen (Müllmeldung)' })).toBeTruthy()
   // #1145: vorher Links auf die Arbeitsseiten
-  for (const title of ['Kosten im Überblick und zum Vorjahr', 'Nachzahlungen und Guthaben aus Abrechnungen', 'Mieterhöhungen im Überblick', 'Mietrückstände', 'Zahlungen je Monat', 'Kautionen']) expect(within(tile(title)).getByRole('button', { name: `Ansehen (${title})` })).toBeTruthy()
+  for (const title of ['Kosten im Überblick und zum Vorjahr', 'Nachzahlungen und Guthaben je Jahr', 'Mieterhöhungen im Überblick', 'Offene Posten', 'Mieteinnahmen', 'Kautionen']) expect(within(tile(title)).getByRole('button', { name: `Ansehen (${title})` })).toBeTruthy()
   expect(screen.queryByRole('heading', { name: 'Ergebnis aller Objekte' })).toBeNull()
   expect(calls.map((u) => u.split('?')[0])).toEqual(['/api/properties'])
 })
@@ -256,7 +256,7 @@ const stored = () => JSON.parse(sessionStorage.getItem('mietfuchs.berichte.filte
 test('gesetzte Filter stehen schon auf den Kacheln, mit den Berichten, in denen sie gelten, und lassen sich dort abwählen', async () => {
   setFilter({ filters: ['usage:lager'] })
   page()
-  expect(await screen.findByText('Gesetzte Filter, sie gelten in „Kosten je Wohnung“, „Instandhaltung je Objekt“, „Ergebnis je Mieter“, „Ergebnisse der Abrechnungen über die Jahre“, „Mietrückstände“, „Zahlungen je Monat“, „Nachzahlungen und Guthaben aus Abrechnungen“, „Kautionen“, „Belegung“ und „Leerstand und Mietausfall“:')).toBeTruthy()
+  expect(await screen.findByText('Gesetzte Filter, sie gelten in „Kosten je Wohnung“, „Instandhaltung je Objekt“, „Ergebnis je Mieter“, „Ergebnisse der Abrechnungen über die Jahre“, „Nachzahlungen und Guthaben je Jahr“, „Offene Posten“, „Mieteinnahmen“, „Kautionen“, „Belegung“ und „Leerstand und Mietausfall“:')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Lager oder Keller: Filter entfernen' }))
   expect(screen.queryByText(/^Gesetzte Filter/)).toBeNull()
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Berichte', level: 1 }))

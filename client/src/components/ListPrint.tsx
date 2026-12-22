@@ -37,6 +37,7 @@ function Printer({ list, onDone }: { list: PrintList; onDone: () => void }) {
         {list.facts.map((f) => <div key={f.label}><dt>{f.label}</dt><dd>{softBreak(f.value)}</dd></div>)}
         <div><dt>Gedruckt am</dt><dd>{fmtDate(localToday())}</dd></div>
       </dl>
+      {list.intro?.map((n) => <p key={n} className="list-note">{softBreak(n)}</p>)}
       {printSections(list).map((part, p) => {
         const columns = part.columns ?? list.columns
         return (

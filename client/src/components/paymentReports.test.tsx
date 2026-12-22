@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// „Mietrückstände“, „Zahlungen je Monat“ und „Kautionen“ (#1145): aus der Kachel geöffnet, nennen sie dieselben Zahlen wie Cockpit und
+// „Offene Posten“, „Mieteinnahmen“ (#1146) und „Kautionen“ (#1145): aus der Kachel geöffnet, nennen sie dieselben Zahlen wie Cockpit und
 // Mietkonto, und „Bearbeiten“ führt in den Reiter, zum Objekt der Zeile.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -7,7 +7,7 @@ import Berichte from '../pages/Berichte'
 import Mietkonto from '../pages/Mietkonto'
 import { PeriodProvider } from '../period'
 import { PropertyProvider, useProperty } from '../property'
-import type { DepositEntry, Property, RentLedger, RentLedgerRow, RentMonth, Tenancy, Unit } from '../types'
+import type { DepositEntry, Property, RentLedger, RentLedgerRow, RentMonth, Tenancy, TenantClaimView, Unit } from '../types'
 import DepositOverview from './DepositOverview'
 import { UIProvider } from './feedback'
 import { ArrearsCard } from './OverviewExtraCards'
@@ -33,10 +33,12 @@ const ledger = (id: string, year: number): RentLedger => ({
 
 let properties: Property[] = []
 let broken: string[] = []
+let claims: Partial<TenantClaimView>[] = []
 let calls: string[] = []
 beforeEach(() => {
   properties = [HOUSES[0] as Property]
   broken = []
+  claims = []
   calls = []
   vi.stubGlobal('print', vi.fn())
   vi.stubGlobal('fetch', async (url: string) => {
@@ -46,9 +48,11 @@ beforeEach(() => {
     if (u.pathname === '/api/properties') return json(properties)
     const id = u.searchParams.get('property') ?? 'p1'
     if (broken.includes(id)) return json({ error: 'Gerade nicht zu lesen.' }, 503)
+    if (u.pathname.includes('/statement/')) return json({ statement: { open: u.pathname.endsWith('/t1') ? [{ month: `${YEAR}-01`, dueOn: `${YEAR}-01-03`, openCents: 80000 }] : [{ month: `${YEAR - 1}-06`, dueOn: `${YEAR - 1}-06-04`, openCents: 12000 }] } })
     if (u.pathname.startsWith('/api/rentledger/')) return json(ledger(id, Number(u.pathname.split('/')[3])))
-    if (u.pathname === '/api/tenant-claims') return json({ claims: [], stale: [] })
+    if (u.pathname === '/api/tenant-claims') return json({ claims, stale: [] })
     if (u.pathname === '/api/settlement-claims') return json({ claims: [], unassigned: [], staleDesignations: [] })
+    if (u.pathname === '/api/tax/overview/years') return json({ error: 'Nicht in diesem Test.' }, 503)
     if (u.pathname === '/api/units') return json(id === 'p1' ? UNITS : [])
     if (u.pathname === '/api/tenancies') return json(id === 'p1' ? TENANCIES : [])
     if (u.pathname === '/api/deposit-entries') return json(id === 'p1' ? DEPOSITS : [])
@@ -70,11 +74,11 @@ const text = (el: Element | undefined | null) => (el?.textContent ?? '').replace
 const cells = (table: HTMLElement) => within(table).getAllByRole('row').slice(1).map((r) => [...r.querySelectorAll('th,td')].map(text))
 const all = (report: HTMLElement) => fireEvent.change(within(report).getByRole('combobox', { name: 'Objekte' }), { target: { value: 'all' } })
 
-test('Mietrückstände: ein Haus, dieselben Mieter und Beträge wie die Karte im Cockpit; „Bearbeiten“ führt ins Mietkonto', async () => {
-  const { report, navigate } = await open('Mietrückstände')
-  const shown = cells(await within(report).findByRole('table', { name: 'Mietrückstände' }))
+test('Offene Posten: ein Haus, dieselben Mieter und Beträge wie die Karte im Cockpit; „Bearbeiten“ führt ins Mietkonto', async () => {
+  const { report, navigate } = await open('Offene Posten')
+  const shown = cells(await within(report).findByRole('table', { name: 'Offene Posten' })).map((r) => [r[0], r[4]])
   expect(shown.map((r) => r[1])).toEqual(['800,00 €', '120,00 €'])
-  const total = text(await within(report).findByText(/^2 Mietverhältnisse mit Rückstand/))
+  expect(text(await within(report).findByText(/^Fällig und offen/))).toBe('Fällig und offen: 920,00 € bei 2 Mietern.')
   // Stand heute: das laufende Jahr, kein Feld für den Zeitraum
   expect(calls.some((c) => c.startsWith(`/api/rentledger/${YEAR}?`))).toBe(true)
   expect(within(report).queryByRole('combobox', { name: /jahr/i })).toBeNull()
@@ -84,30 +88,30 @@ test('Mietrückstände: ein Haus, dieselben Mieter und Beträge wie die Karte im
   shell(<ArrearsCard properties={HOUSES} currentId="p1" onGo={() => {}} />)
   const card = await screen.findByRole('table', { name: 'Mietrückstände' })
   for (const [i, row] of cells(card).slice(0, 2).entries()) expect(row).toContain(shown[i]?.[1])
-  expect(document.body.textContent?.replace(/\u00a0/g, ' ')).toContain(total)
+  expect(document.body.textContent?.replace(/\u00a0/g, ' ')).toContain('zusammen 920,00 €')
 })
 
-test('Mietrückstände über alle Objekte: Summe je Objekt, ohne Mieter ein Strich, „Bearbeiten“ wechselt das Objekt, Nichtgeladenes ist genannt', async () => {
+test('Offene Posten über alle Objekte: Summe je Objekt, ohne Mieter ein Strich, „Bearbeiten“ wechselt das Objekt, Nichtgeladenes ist genannt', async () => {
   properties = HOUSES
-  const { report, navigate } = await open('Mietrückstände')
+  const { report, navigate } = await open('Offene Posten')
   all(report)
   const sums = await within(report).findByRole('table', { name: 'Summe je Objekt' })
-  expect(cells(sums).map((r) => r.slice(1, 3))).toEqual([['2', '920,00 €'], ['-', '-'], ['2', '920,00 €']])
+  expect(cells(sums).map((r) => r[4])).toEqual(['920,00 €', '-', '920,00 €'])
   fireEvent.click(within(report).getByRole('button', { name: /^Bearbeiten: Hafenstraße/ }))
   await waitFor(() => expect(navigate).toHaveBeenCalledWith('mietkonto:zahlungen'))
   expect(document.querySelector('output')?.textContent).toBe('p2')
   cleanup()
   sessionStorage.clear()
   broken = ['p2']
-  const second = await open('Mietrückstände')
+  const second = await open('Offene Posten')
   all(second.report)
   expect(await within(second.report).findByText(/Gerechnet ohne Hafenstraße \(nicht geladen\)\./)).toBeTruthy()
 })
 
-test('Zahlungen je Monat: Beträge wie die Übersicht im Mietkonto, die Monate darunter; ein anderes Jahr lädt dessen Mietkonto', async () => {
-  const { report, navigate } = await open('Zahlungen je Monat')
+test('Mieteinnahmen: Beträge wie die Übersicht im Mietkonto, die Monate darunter; ein anderes Jahr lädt dessen Mietkonto', async () => {
+  const { report, navigate } = await open('Mieteinnahmen')
   const shown = cells(await within(report).findByRole('table', { name: 'Je Mieter' }))
-  const january = cells(within(report).getByRole('table', { name: 'Zahlungen je Monat: Erika, EG' }))[0]
+  const january = cells(within(report).getByRole('table', { name: 'Mieteinnahmen je Monat: Erika, EG' }))[0]
   expect(january).toEqual(['Januar', '800,00 €', '-', '800,00 €', 'offen'])
   fireEvent.change(within(report).getByRole('combobox', { name: 'Kalenderjahr' }), { target: { value: String(YEAR - 1) } })
   await waitFor(() => expect(calls.some((c) => c.startsWith(`/api/rentledger/${YEAR - 1}?`))).toBe(true))
@@ -136,14 +140,14 @@ test('Kautionen: dieselben Beträge und derselbe Satz wie der Reiter, der Ausgez
   for (const i of [0, 1]) for (const c of shown[i]?.slice(1, 6) ?? []) if (c !== '-') expect(work[i]?.join('|')).toContain(c)
 })
 
-test('Zahlungen je Monat: ab fünf Objekten die Kurzfassung, „Monate zeigen“ schaltet sie zu; bei einem kleinen Haus gibt es die Wahl nicht', async () => {
-  const single = await open('Zahlungen je Monat')
-  await within(single.report).findByRole('table', { name: 'Zahlungen je Monat: Erika, EG' })
+test('Mieteinnahmen: ab fünf Objekten die Kurzfassung, „Monate zeigen“ schaltet sie zu; bei einem kleinen Haus gibt es die Wahl nicht', async () => {
+  const single = await open('Mieteinnahmen')
+  await within(single.report).findByRole('table', { name: 'Mieteinnahmen je Monat: Erika, EG' })
   expect(within(single.report).queryByRole('checkbox', { name: /^Monate zeigen/ })).toBeNull()
   cleanup()
   sessionStorage.clear()
   properties = [...HOUSES, house('p3', 'C'), house('p4', 'D'), house('p5', 'E')]
-  const { report } = await open('Zahlungen je Monat')
+  const { report } = await open('Mieteinnahmen')
   all(report)
   await within(report).findByRole('table', { name: 'Summe je Objekt' })
   const box = within(report).getByRole('checkbox', { name: /^Monate zeigen/ }) as HTMLInputElement
@@ -153,12 +157,74 @@ test('Zahlungen je Monat: ab fünf Objekten die Kurzfassung, „Monate zeigen“
   expect(await within(report).findByText('Monate von Erika, EG')).toBeTruthy()
 })
 
-test('Zahlungen je Monat: „Monate zeigen“ bleibt nach „← Alle Berichte“ wie die Filter', async () => {
+test('Mieteinnahmen über zwei Jahre: das zweite lädt nach, das erste nicht noch einmal; der Rückstand wird nicht addiert, nach Wohnung lässt sich gruppieren', async () => {
+  const { report } = await open('Mieteinnahmen')
+  await within(report).findByRole('table', { name: 'Je Mieter' })
+  // Ohne Wahl nur das Jahr der Seitenleiste
+  const year = Number(calls.find((c) => c.startsWith('/api/rentledger/'))?.split(/[/?]/)[3])
+  expect(calls.filter((c) => c.startsWith('/api/rentledger/'))).toHaveLength(1)
+  const field = within(report).getByRole('combobox', { name: 'Kalenderjahr' }) as HTMLSelectElement
+  expect([...field.options].map((o) => o.textContent)).not.toContain('Alle Jahre')
+  fireEvent.change(field, { target: { value: 'span' } })
+  const from = await within(report).findByRole('combobox', { name: 'Von' })
+  const other = [...(from as HTMLSelectElement).options].map((o) => Number(o.value)).find((y) => y !== year) ?? expect.fail('nur ein Jahr zur Wahl')
+  fireEvent.change(from, { target: { value: String(Math.min(year, other)) } })
+  fireEvent.change(within(report).getByRole('combobox', { name: 'Bis' }), { target: { value: String(Math.max(year, other)) } })
+  const sums = await within(report).findByRole('table', { name: 'Je Jahr' })
+  expect(cells(sums).at(-1)?.slice(0, 4)).toEqual(['Summe', '19.200,00 €', '17.600,00 €', 'nicht addiert'])
+  expect(calls.filter((c) => c.startsWith(`/api/rentledger/${year}?`))).toHaveLength(1)
+  fireEvent.change(within(report).getByRole('combobox', { name: 'Gruppieren nach' }), { target: { value: 'unit' } })
+  expect(await within(report).findByRole('table', { name: 'Je Wohnung' })).toBeTruthy()
+})
+
+test('Mieteinnahmen sagen, dass es nicht die Zahlen der Steuer sind, und führen zum Überschuss', async () => {
+  const { report } = await open('Mieteinnahmen')
+  expect(within(report).getByText(/nicht die der Steuer/)).toBeTruthy()
+  fireEvent.click(within(report).getByRole('button', { name: 'Zum Überschuss' }))
+  expect(await screen.findByRole('region', { name: 'Überschuss je Objekt über die Jahre' })).toBeTruthy()
+})
+
+test('Offene Posten: ab fünf Objekten zuerst je Mieter, „Einzelne Posten zeigen“ holt sie und bleibt nach „← Alle Berichte“', async () => {
   properties = [...HOUSES, house('p3', 'C'), house('p4', 'D'), house('p5', 'E')]
-  const { report } = await open('Zahlungen je Monat')
+  const { report } = await open('Offene Posten')
+  all(report)
+  const box = await within(report).findByRole('checkbox', { name: /^Einzelne Posten zeigen/ }) as HTMLInputElement
+  expect(box.checked).toBe(false)
+  expect(within(report).queryByRole('table', { name: /^Offene Posten/ })).toBeNull()
+  fireEvent.click(box)
+  fireEvent.click(screen.getByRole('button', { name: '← Alle Berichte' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Ansehen (Offene Posten)' }))
+  expect((await screen.findByRole('checkbox', { name: /^Einzelne Posten zeigen/ }) as HTMLInputElement).checked).toBe(true)
+})
+
+test('Offene Posten: die Zahl am Filter „Art“ zählt Offenes, kein Guthaben', async () => {
+  claims = [
+    { designation: 'forderung:x', tenancyId: 't1', tenantName: 'Erika', unitName: 'EG', kind: 'damage', label: 'Schaden Tür', date: `${YEAR}-01-01`, amountCents: 20000, paidCents: 0, openCents: 20000, payments: [] },
+    { designation: 'forderung:y', tenancyId: 't1', tenantName: 'Erika', unitName: 'EG', kind: 'damage', label: 'Schaden Fenster', date: `${YEAR}-01-01`, amountCents: 20000, paidCents: 25000, openCents: -5000, payments: [] },
+  ]
+  const { report } = await open('Offene Posten')
+  await within(report).findByRole('table', { name: 'Offene Posten' })
+  fireEvent.click(within(report).getByRole('button', { name: /^Filter/ }))
+  expect(within(report).getByRole('button', { name: /^Sonstige Forderung/ }).textContent).toMatch(/\b1$|\(1\)/)
+})
+
+test('Offene Posten: „nur Miete“ ist ein Klick im Filter, sobald es mehr als eine Art gibt', async () => {
+  claims = [{ designation: 'forderung:x', tenancyId: 't1', tenantName: 'Erika', unitName: 'EG', kind: 'damage', label: 'Schaden Tür', date: `${YEAR}-01-01`, amountCents: 20000, paidCents: 0, openCents: 20000, payments: [] }]
+  const { report } = await open('Offene Posten')
+  await within(report).findByRole('table', { name: 'Offene Posten' })
+  fireEvent.click(within(report).getByRole('button', { name: /^Filter/ }))
+  fireEvent.click(within(report).getByRole('button', { name: /^Miete/ }))
+  const table = await within(report).findByRole('table', { name: 'Offene Posten' })
+  expect(text(table)).not.toContain('Schaden Tür')
+  expect(within(report).getByText(/^Nicht enthalten: 1 Posten/)).toBeTruthy()
+})
+
+test('Mieteinnahmen: „Monate zeigen“ bleibt nach „← Alle Berichte“ wie die Filter', async () => {
+  properties = [...HOUSES, house('p3', 'C'), house('p4', 'D'), house('p5', 'E')]
+  const { report } = await open('Mieteinnahmen')
   all(report)
   fireEvent.click(await within(report).findByRole('checkbox', { name: /^Monate zeigen/ }))
   fireEvent.click(screen.getByRole('button', { name: '← Alle Berichte' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Ansehen (Zahlungen je Monat)' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Ansehen (Mieteinnahmen)' }))
   expect((await screen.findByRole('checkbox', { name: /^Monate zeigen/ }) as HTMLInputElement).checked).toBe(true)
 })

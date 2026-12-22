@@ -1199,7 +1199,7 @@ export const PRINT_VIEWS = [
   // und Kostenart, Beträge im Zehntausenderbereich, eine abgeschlossene Abrechnung mit Nachzahlung und Guthaben.
   ...[
     { name: 'kosten-zum-vorjahr', title: 'Kosten im Überblick und zum Vorjahr' },
-    { name: 'nachzahlungen-und-guthaben', title: 'Nachzahlungen und Guthaben aus Abrechnungen' },
+    { name: 'nachzahlungen-und-guthaben', title: 'Nachzahlungen und Guthaben je Jahr' },
     { name: 'mieterhoehungen-im-ueberblick', title: 'Mieterhöhungen im Überblick' },
   ].map(({ name, title }) => ({
     name,
@@ -1238,13 +1238,16 @@ export const PRINT_VIEWS = [
   // Dasselbe zu Miete und Kaution: ein eigenes Haus mit Rückstand aus zwei Jahren, gestundeten Raten, einem Schaden und Kautionen im
   // Zehntausenderbereich, eine davon nach dem Auszug noch nicht abgerechnet.
   ...[
-    { name: 'mietrueckstaende', title: 'Mietrückstände' },
-    { name: 'zahlungen-je-mieter', title: 'Zahlungen je Monat' },
-    { name: 'zahlungen-je-monat', title: 'Zahlungen je Monat', months: true },
+    { name: 'offene-posten-kurz', title: 'Offene Posten' },
+    { name: 'offene-posten', title: 'Offene Posten', details: /^Einzelne Posten zeigen/ },
+    { name: 'mieteinnahmen-kurz', title: 'Mieteinnahmen' },
+    { name: 'mieteinnahmen', title: 'Mieteinnahmen', details: /^Monate zeigen/ },
+    { name: 'mieteinnahmen-jahre', title: 'Mieteinnahmen', span: true },
+    { name: 'objektvergleich', title: 'Objektvergleich', loading: true },
     { name: 'kautionen-bericht', title: 'Kautionen' },
-  ].map(({ name, title, months = false }) => ({
+  ].map(({ name, title, details = null, span = false, loading = false }) => ({
     name,
-    label: `${title}${name === 'zahlungen-je-mieter' ? ', Kurzfassung' : ''}, A4 quer (Seite Berichte)`,
+    label: `${title}${name.endsWith('-kurz') ? ', Kurzfassung' : span ? ', fünf Jahre' : ''}, A4 quer (Seite Berichte)`,
     landscape: true,
     async setup(api, ids) {
       if (ids.zahlungshaus) return
@@ -1286,8 +1289,11 @@ export const PRINT_VIEWS = [
       const sheet = await report(page, title)
       await shown(sheet.locator('table').first(), `Tabelle im Bericht „${title}“`)
       await sheet.getByRole('combobox', { name: 'Objekte' }).selectOption('all')
-      await shown(sheet.getByRole('table', { name: 'Summe je Objekt' }), `Tabelle „Summe je Objekt“ im Bericht „${title}“`)
-      if (months) await sheet.getByRole('checkbox', { name: /^Monate zeigen/ }).check()
+      // Der Vergleich ist eine einzige Tabelle; gedruckt wird erst, wenn jede Spalte geladen ist
+      if (loading) await sheet.getByText('wird geladen').first().waitFor({ state: 'detached', timeout: 120_000 })
+      else await shown(sheet.getByRole('table', { name: 'Summe je Objekt' }), `Tabelle „Summe je Objekt“ im Bericht „${title}“`)
+      if (span) { await sheet.getByRole('combobox', { name: 'Kalenderjahr' }).selectOption('last'); await shown(sheet.getByRole('table', { name: 'Je Jahr' }), 'Tabelle „Je Jahr“') }
+      if (details) await sheet.getByRole('checkbox', { name: details }).check()
       await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, title)
       await attached(page.locator('.list-print'), `Blatt „${title}“ im Dokument`)

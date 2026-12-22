@@ -19,13 +19,16 @@ import WasteReportView from './components/WasteReport'
 import CostsOverviewReport from './components/CostsOverviewReport'
 import SettlementClaimsReport from './components/SettlementClaimsReport'
 import RentIncreaseReport from './components/RentIncreaseReport'
-import RentArrearsReport from './components/RentArrearsReport'
-import PaymentsReport from './components/PaymentsReport'
+import OpenItemsReport from './components/OpenItemsReport'
+import RentIncomeReport from './components/RentIncomeReport'
+import ComparisonReport from './components/ComparisonReport'
 import DepositsReport from './components/DepositsReport'
 
 export type ReportViewProps = {
   onClose: () => void
   onNavigate: (target: NavTarget, focus?: JumpTarget) => void
+  // Ein anderer Bericht mit derselben Auswahl. `year`: für dieses Jahr; ohne Angabe gilt der gewählte Zeitraum
+  onOpenReport: (view: ReportViewId, year?: number) => void
   // Die Einstellungen der App (Vermieter im Kopf des Blatts „Ergebnis je Mieter“); fehlen sie, bleibt er leer
   settings?: Settings | null
 }
@@ -46,9 +49,11 @@ export const REPORT_VIEWS: Record<ReportViewId, ComponentType<ReportViewProps>> 
   costsOverview: CostsOverviewReport,
   settlementClaims: SettlementClaimsReport,
   rentIncreases: RentIncreaseReport,
-  rentArrears: RentArrearsReport,
-  payments: PaymentsReport,
   deposits: DepositsReport,
+  // #1146
+  openItems: OpenItemsReport,
+  rentIncome: RentIncomeReport,
+  comparison: ComparisonReport,
 }
 
 // Der Baustein eines Berichts

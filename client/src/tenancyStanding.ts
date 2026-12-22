@@ -136,8 +136,8 @@ const paymentsText = (list: readonly { date: string; cents: number }[]): string 
 
 // Ohne Versand ist das Ergebnis dem Mieter noch nicht mitgeteilt: Es steht da, zählt aber nicht als offen. In Raten
 // vereinbart kennt er es.
-const undelivered = (c: SettlementClaim, asOf: string): boolean => (c.sentAt === null || c.sentAt > asOf) && !(c.openCents === 0 && c.payments.length > 0)
-const unsent = (c: SettlementClaim, asOf: string): boolean => undelivered(c, asOf) && c.installmentPlanId === undefined
+export const undelivered = (c: SettlementClaim, asOf: string): boolean => (c.sentAt === null || c.sentAt > asOf) && !(c.openCents === 0 && c.payments.length > 0)
+export const unsent = (c: SettlementClaim, asOf: string): boolean => undelivered(c, asOf) && c.installmentPlanId === undefined
 // Für den Hinweis im Druckfenster, auch die in Raten vereinbarten: Das Versanddatum fehlt dort genauso.
 export const unsentLabels = (i: Pick<TenancyStandingInput, 'tenancy' | 'settlements' | 'view'>): string[] => shownSettlements(i).shown.filter((c) => undelivered(c, asOfOf(i))).map((c) => c.label)
 

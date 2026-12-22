@@ -396,31 +396,51 @@ nur verschieden lang, bleibt `Veränderung` leer. Ein Objekt ohne
 Kosten im Zeitraum hat keine Zeile. `Abrechnung` ist `Entwurf` oder `abgeschlossen`. Die Datei heißt
 `kosten-zum-vorjahr-<Objekt, Alle-Objekte oder 3-Objekte>-<Zeitraum>.csv`.
 
-### Nachzahlungen und Guthaben als CSV (Seite „Berichte“, „Nachzahlungen und Guthaben aus Abrechnungen“, „Als CSV exportieren“)
+### Nachzahlungen und Guthaben als CSV (Seite „Berichte“, „Nachzahlungen und Guthaben je Jahr“, „Als CSV exportieren“)
 
 Je Posten eine Zeile mit denselben Spalten wie „Als CSV“ an der Karte im Mietkonto, bei mehreren Objekten mit der Spalte `Objekt`
 davor. Die Datei heißt `nachzahlungen-und-guthaben-<Objekt, Alle-Objekte oder 3-Objekte>-<Jahr>.csv`.
 
-### Mietrückstände als CSV (Seite „Berichte“, „Mietrückstände“, „Als CSV exportieren“)
+### Offene Posten als CSV (Seite „Berichte“, „Offene Posten“, „Als CSV exportieren“)
 
-Je Mieter eine Zeile, auch wenn nur eine sonstige Forderung offen ist. Die Spalten (bei mehreren Objekten `Objekt` davor):
-`Mieter;Wohnung;Ausgezogen am;Rückstand (EUR);In Raten gestundet (EUR);Nur noch über die Abrechnung (EUR);Mietrückstand aus einem anderen Programm (EUR);Sonstige Forderungen offen (EUR);Hinweis`.
+Je Posten eine Zeile, danach je Guthaben eine. Die Spalten (bei mehreren Objekten `Objekt` davor):
+`Mieter;Wohnung;Ausgezogen am;Art;Wofür;Fällig am;Alter;Offen (EUR);Guthaben des Mieters (EUR);Hinweis`.
 
-Jede Spalte ist ein eigener Betrag, keiner steckt in einem anderen. Leer heißt: nichts offen oder nicht bekannt. Die Datei heißt
-`mietrueckstaende-<Objekt, Alle-Objekte oder 3-Objekte>-<Tag>.csv`.
+`Art` ist `Miete`, `Abrechnung`, `Sonstige Forderung` oder `Mietrückstand aus einem anderen Programm`. Ein Posten in Raten
+hat je offener Rate eine Zeile mit ihrem Tag; zusammen ergeben sie ihn. `Fällig am` ist leer, wenn die Abrechnung nicht als
+versandt eingetragen ist. Ein Guthaben steht nur in seiner eigenen Spalte und ist mit nichts verrechnet. Die Datei heißt
+`offene-posten-<Objekt, Alle-Objekte oder 3-Objekte>-<Tag>.csv`.
 
-### Zahlungen je Monat als CSV (Seite „Berichte“, „Zahlungen je Monat“, „Als CSV exportieren“)
+Ohne „Einzelne Posten zeigen“ (Vorgabe ab fünf Objekten) heißt die Datei `offene-posten-je-mieter-…` und hat je Mieter eine Zeile:
+`Mieter;Wohnung;Ausgezogen am;Bis 30 Tage (EUR);31 bis 90 Tage (EUR);Über 90 Tage (EUR);Fällig zusammen (EUR);Noch nicht fällig (EUR);Guthaben des Mieters (EUR)`.
+`Fällig zusammen` ist leer, wo Mietfuchs die Mieten nicht kennt.
 
-Je Mieter und Monat eine Zeile. Die Spalten (bei mehreren Objekten `Objekt` davor):
-`Mieter;Wohnung;Monat;Vereinbart (EUR);Gezahlt (EUR);Offen (EUR);Stand`.
+### Mieteinnahmen als CSV (Seite „Berichte“, „Mieteinnahmen“, „Als CSV exportieren“)
 
-`Gezahlt` ist, was für den Monat zählt, auch wenn es früher oder später einging. Ein nicht geführter Monat hat leere Beträge und den Grund
-in `Stand`. `Offen` ist nur der Rückstand; Gestundetes und was nur noch über die Abrechnung geht, nennt `Stand`. Offenes aus früheren
-Jahren hat eine eigene Zeile (`vor 2026` in der Spalte `Monat`). Die Datei heißt
-`zahlungen-je-monat-<Objekt, Alle-Objekte oder 3-Objekte>-<Jahr>.csv`.
+Je Mieter und Monat eine Zeile, „Gruppieren nach“ ändert sie nicht. Die Spalten (bei mehreren Objekten `Objekt` davor):
+`Mieter;Wohnung;Monat;Vereinbart (EUR);Gezahlt bis heute (EUR);Offen heute (EUR);Stand`.
 
-Ohne „Monate zeigen“ (Vorgabe ab fünf Objekten) hat die Datei je Mieter eine Zeile und heißt `zahlungen-je-mieter-…`. Die Spalten:
-`Mieter;Wohnung;Jahr;Vereinbart (EUR);Gezahlt im Jahr (EUR);Rückstand (EUR);Stand;Hinweis`.
+In einem vergangenen Jahr und über mehrere Jahre heißen die beiden Spalten `Gezahlt bis Jahresende (EUR)` und `Offen am Jahresende (EUR)`:
+Sie nennen den Stand am 31.12. des Jahres, im laufenden den von heute. `Gezahlt` ist, was für den Monat zählt und bis dahin einging. Kam
+Geld für Monate eines anderen Jahres oder war es schon vorher da, steht der Unterschied in einer eigenen Zeile (`2026 für andere Jahre`
+in der Spalte `Monat`); so ergibt die Spalte je Jahr, was in ihm einging. Ein nicht geführter Monat hat leere Beträge und den Grund
+in `Stand`. `Offen` ist nur der Rückstand; Gestundetes und was nur noch über die Abrechnung geht, nennt `Stand`. Offenes aus der Zeit vor
+dem ersten Jahr hat eine eigene Zeile (`vor 2026` in der Spalte `Monat`). Die Datei heißt
+`mieteinnahmen-je-monat-<Objekt, Alle-Objekte oder 3-Objekte>-<Jahr oder 2024-2026>.csv`.
+
+Ohne „Monate zeigen“ (Vorgabe ab fünf Objekten und über mehrere Jahre) hat die Datei je Mieter und Jahr eine Zeile und heißt
+`mieteinnahmen-je-jahr-…`. Die Spalten:
+`Mieter;Wohnung;Jahr;Vereinbart (EUR);Gezahlt im Jahr (EUR);Rückstand (EUR);Stand;Hinweis`, über mehrere Jahre
+`Rückstand am Jahresende (EUR)`. Den Rückstand mehrerer Jahre zähle nicht zusammen, er enthält die Jahre davor.
+
+### Objektvergleich als CSV (Seite „Berichte“, „Objektvergleich“, „Als CSV exportieren“)
+
+Je Objekt eine Zeile, ohne Summe. Die Spalten:
+`Objekt;Jahr;Kaltmiete am;Kaltmiete je m² und Monat (EUR);Betriebskosten je m² (EUR);Betriebskosten (EUR);Einheiten mit Leerstand;Freie Tage;Entgangene Kaltmiete (Schätzung) (EUR);Instandhaltung (EUR);Instandhaltung je m² (EUR);Überschuss (EUR);Hinweis`.
+
+Die Betriebskosten gelten für den Abrechnungszeitraum, der in `Jahr` beginnt, alles Übrige für das Kalenderjahr; die Kaltmiete für den Tag
+in `Kaltmiete am`. Ein leeres Feld heißt: keine Zahl, der Grund steht in `Hinweis`. Die Datei heißt
+`objektvergleich-<Alle-Objekte oder 3-Objekte>-<Jahr>.csv`.
 
 ### Kautionen als CSV (Seite „Berichte“, „Kautionen“, „Als CSV exportieren“)
 
@@ -432,7 +452,7 @@ Je Kaution eine Zeile mit denselben Spalten wie „Als CSV“ im Reiter „Kauti
 Je Mietverhältnis eine Zeile mit denselben Spalten wie „Als CSV“ im Fenster der Stammdaten, bei mehreren Objekten mit der Spalte
 `Objekt` davor, immer ohne Vergleichsmiete. Die Datei heißt `mieterhoehungen-<Objekt, Alle-Objekte oder 3-Objekte>-<Tag>.csv`.
 
-Alle sechs Dateien enden mit Filter auf `-gefiltert` und, wenn sich ein Objekt nicht laden ließ, auf `-unvollständig`; „Gruppieren
+Die Dateien dieser Berichte enden mit Filter auf `-gefiltert` und, wenn sich ein Objekt nicht laden ließ, auf `-unvollständig`; „Gruppieren
 nach“ ändert sie nicht.
 
 ### Listen als CSV (über jeder Liste, etwa Wohnungen, Kosten, Mietkonto, Kautionen oder Unterlagen, „Als CSV“)

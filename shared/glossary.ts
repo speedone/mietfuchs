@@ -2460,6 +2460,7 @@ export const GLOSSARY = {
     needed: 'Wenn Sie eine Übersicht suchen, ohne zu wissen, auf welcher Seite sie steht. Die Seite selbst ändert keine Daten.',
     more: [
       { heading: 'Mehrere Objekte und Filter', text: 'Oben in jedem Bericht wählen Sie bei mehreren Objekten eines, mehrere oder alle, dazu je nach Bericht Jahr, Filter und Gruppen. „Drucken“ und „Als CSV“ nehmen genau das mit. Die Wahl gilt für alle Berichte, bis Sie die App schließen oder sie abwählen; Objekt und Zeitraum der Seitenleiste ändert sie nicht. Ein Filter, den ein Bericht nicht kennt, steht grau da und wirkt dort nicht.' },
+      { heading: 'Offene Posten, Mieteinnahmen und Überschuss', text: '„Offene Posten“ zeigt, was Mieter heute schulden, gleich woraus. „Mieteinnahmen“ zeigt je Monat oder Jahr, was laut Mietkonto vereinbart und gezahlt ist. Für die Steuer gilt „Überschuss je Objekt über die Jahre“, denn dort zählen auch andere Einnahmen und in der Regel der Tag, an dem das Geld einging.' },
     ],
   },
 } satisfies Record<string, Term>

@@ -39,8 +39,8 @@ export function narrowCosts(report: CostPerAreaReport, keep: ((c: CostPerAreaCat
 // ---------- Zusammen über Objekte ----------
 
 // Ein Zeitraum oder die Summe eines Abrechnungsjahres über Objekte. `sum`: wer darin zählt (verglichen wird nur mit denselben), warum
-// nicht verglichen wird, der Stand und die Sätze darunter.
-type Column = CostPerAreaPeriod & { sum?: { members: string; blocked: string | null; state: string; notes: string[] } }
+// nicht verglichen wird, der Stand und die Sätze darunter; `why`: in wenigen Worten, warum es keinen Betrag je m² gibt (Objektvergleich).
+type Column = CostPerAreaPeriod & { sum?: { members: string; blocked: string | null; state: string; notes: string[]; why: string[] } }
 export const startYear = (p: Pick<CostPerAreaPeriod, 'from'>): number => Number(p.from.slice(0, 4))
 export const costYears = (parts: readonly AreaPart[]): number[] => [...new Set(parts.flatMap((p) => p.report.periods.map(startYear)))].sort((a, b) => a - b)
 
@@ -74,6 +74,11 @@ export function sumYears(parts: readonly AreaPart[]): Column[] {
     const running = line('Läuft noch, es fehlen Kosten', names((p) => p.running))
     const noArea = line('Ohne Fläche', names((p) => p.areaM2 === null))
     const reasons = [...uneven, ...running, ...noArea]
+    const [runs, bare] = [ok.filter(({ p }) => p.running).length, ok.filter(({ p }) => p.areaM2 === null).length]
+    const why = [
+      ...(uneven.length === 0 ? [] : [twice.length > 0 ? 'mehrere Zeiträume bei einem Objekt' : 'Zeiträume verschieden lang']),
+      ...(runs > 0 ? [runs === 1 ? 'ein Zeitraum läuft noch' : `${runs} Zeiträume laufen noch`] : []), ...(bare > 0 ? [`bei ${bare} ${bare === 1 ? 'Objekt' : 'Objekten'} fehlt die Fläche`] : []),
+    ]
     const categories = new Map<string, CostPerAreaCategory>()
     for (const { p } of ok) for (const c of p.categories) { const key = `${c.group}|${c.category}`; categories.set(key, { ...c, cents: (categories.get(key)?.cents ?? 0) + c.cents }) }
     const without = ok.flatMap(({ p, name }) => p.unitsWithoutArea.map((u) => `${name} · ${u}`))
@@ -85,7 +90,7 @@ export function sumYears(parts: readonly AreaPart[]): Column[] {
       areaM2: ok.length > 0 && reasons.length === 0 ? Math.round(ok.reduce((a, { p }) => a + (p.areaM2 ?? 0), 0) * 100) / 100 : null,
       ...(ok.length === 0 ? { problem: failed.map(({ p, name }) => `${name}: ${p.problem ?? ''}`).join(' ') } : {}),
       sum: {
-        members: JSON.stringify(ok.map((x) => x.id)), state: statesText(all.map(({ p }) => periodState(p))),
+        why, members: JSON.stringify(ok.map((x) => x.id)), state: statesText(all.map(({ p }) => periodState(p))),
         blocked: uneven.length > 0 || running.length > 0 ? 'Deshalb kein Betrag je m² und keine Veränderung in Prozent.' : null,
         notes: ok.length === 0 ? [] : [
           ...reasons, ...(noArea.length > 0 && uneven.length === 0 && running.length === 0 ? ['Deshalb kein Betrag je m².'] : []),

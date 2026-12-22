@@ -119,7 +119,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   und das folgende keine Veränderung; ließ sich keins rechnen, stehen Striche. Je Jahr „Steuer {Jahr} ansehen“
   (`useSwitchCalendarYear`, bei einem anderen Objekt `useSwitchPropertyYear`; aus einer Summe mit Sprungziel
   `section`/`taxOverview` auf die Karte „Alle Objekte {Jahr}“, Steuer.tsx nimmt dafür `focus`). Datei: shared/surplusCsv.ts.
-- **Berichte zu Arbeitsseiten** (#1145: `costsOverview`, `settlementClaims`, `rentIncreases`, `rentArrears`, `payments`, `deposits`; Logik in
+- **Berichte zu Arbeitsseiten** (#1145: `costsOverview`, `settlementClaims`, `rentIncreases`, `deposits`, #1146: `openItems`, `rentIncome`; Logik in
   [costsOverviewView.ts](../../client/src/costsOverviewView.ts), [settlementClaimsReportView.ts](../../client/src/settlementClaimsReportView.ts),
   [rentIncreaseReportView.ts](../../client/src/rentIncreaseReportView.ts)): vorher nur Links. Sie teilen die Rechnung mit ihrer
   Arbeitsseite (`compareCosts` in costComparison.ts, `claimsForYear` und `claimView`, `overviewViewRows` und die Zellen `capLines` …), und
@@ -129,12 +129,23 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   oder sind Zeitraum und Vorzeitraum verschieden lang (`even`), gibt es über alle keine Veränderung. Je Zeitraum, der im Jahr beginnt, ein
   `CostsPart` (wie „Ergebnis je Mieter“), Zeilen heißen deshalb `Objekt|Zeitraum`; ist einer davon zugleich der Vorzeitraum des anderen (`doubled`), entfällt die Summe „davor“; mit einem Filter nach Kosten entfallen die Anteile, denn die Abrechnung kennt sie nur für alle
   Kosten. Mieterhöhungen: ohne Vergleichsmiete und ohne den gemerkten Mindestbetrag, der sonst still den Stand änderte.
-  Mietrückstände ([rentArrearsReportView.ts](../../client/src/rentArrearsReportView.ts)) und Zahlungen
-  ([paymentsReportView.ts](../../client/src/paymentsReportView.ts)) lesen `ledgerTableRows` wie das Mietkonto. Gestundetes kommt aus den
-  Vereinbarungen (`openCents - overdueCents`), weil die Monate nur das laufende Jahr kennen. `monthFacts` ist die einzige Stelle, die einen
+  Offene Posten ([openItemsView.ts](../../client/src/openItemsView.ts)) und Mieteinnahmen
+  ([rentIncomeView.ts](../../client/src/rentIncomeView.ts)) lesen `ledgerTableRows` wie das Mietkonto. Offene Posten: Die Miete zerlegt
+  `RentStatement.open` (je Mieter im Rückstand ein Abruf), denn die Monate des Mietkontos kennen nur das laufende Jahr; die Summe bleibt
+  der Rückstand. Eine Ratenvereinbarung ist kein eigener Posten, je offener Rate steht eine Zeile mit ihrem Tag (`rateSlices`);
+  fällig ist genau, was der Server überfällig nennt (`overdueCents`), nie ein eigener Vergleich mit dem Tag der Rate.
+  Guthaben stehen in einer eigenen Tabelle und mindern nichts (§ 388 BGB). Kennt Mietfuchs die Mieten eines Objekts nicht (`RentState`), steht ein Strich. Mieteinnahmen: ohne Wahl nur das Jahr der Seitenleiste
+  (`oneYear`), jedes weitere lädt sein Mietkonto nach. Über Jahre addiert werden Vereinbartes und Gezahltes, nie der Rückstand, denn er
+  enthält die Jahre davor. Die Monate zählen bis zum 31.12. ihres Jahres, der Unterschied zum Gezahlten des Jahres steht als `otherCents` in einer eigenen Zeile. `monthFacts` ist die einzige Stelle, die einen
   Monat in Worte fasst; `isElsewhereMonth` (ledgerView.ts) trennt „nicht erfasst“ von „in einem anderen Programm“,
   `isAfterTransfer` die Monate nach einem Verkauf (Satz je Objekt: `rentTransferNote`). Ohne `withMonths` nur die Summen je Mieter. Kautionen
   ([depositsReportView.ts](../../client/src/depositsReportView.ts)) teilt Zeilen, `depositTotals` und `depositTotalsText` mit dem Reiter.
+- **Objektvergleich** (#1146, `comparison`, [ComparisonReport.tsx](../../client/src/components/ComparisonReport.tsx), Logik in
+  [comparisonView.ts](../../client/src/comparisonView.ts)): je Objekt eine Zeile mit den Zahlen aus fünf Berichten, geholt mit deren
+  Funktionen (`sumAt`, `propertyTable`, `vacantUnits`, `sumYears`, `addSurplus`), nie mit einer eigenen Rechnung. Die Spalten zählen
+  verschieden (Tag, Abrechnungsjahr, Kalenderjahr) und sagen es im Kopf (`counts: 'each'`). Erst ab zwei nicht archivierten Objekten
+  (`ReportFit` `'hide'`), ohne Wahl gelten alle (`compares`). Jede Spalte lädt für sich; `cost-per-area` zuletzt, weil es am längsten
+  rechnet. `onOpenReport` öffnet den Bericht hinter einer Spalte mit denselben Objekten und demselben Jahr und leert den übrigen Filter.
 - **Betriebskosten je m² im Verlauf** (#1101, `costPerM2`, [CostPerAreaReport.tsx](../../client/src/components/CostPerAreaReport.tsx),
   Logik in [costPerAreaView.ts](../../client/src/costPerAreaView.ts)): lädt `GET /api/cost-per-area` je Objekt. Diagramm der
   Betriebskosten je m² (nur Zeiträume mit Fläche), Tabelle je Zeitraum mit der Veränderung als zweiter Zeile (als eigene Spalten
@@ -152,8 +163,8 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   `miete-im-verlauf`). Datei: shared/rentHistoryCsv.ts.
 - **Ergebnisse der Abrechnungen über die Jahre** (#1109, `resultHistory`,
   [ResultHistoryReport.tsx](../../client/src/components/ResultHistoryReport.tsx), Logik in
-  [resultHistoryView.ts](../../client/src/resultHistoryView.ts)): bewusst anders benannt als „Nachzahlungen und Guthaben aus
-  Abrechnungen“ (offene Posten im Mietkonto, bleibt). Lädt `GET /api/result-history` je Objekt. Balken Nachzahlungen und Guthaben,
+  [resultHistoryView.ts](../../client/src/resultHistoryView.ts)): bewusst anders benannt als „Nachzahlungen und Guthaben je
+  Jahr“ (was davon beglichen ist, je Kalenderjahr). Lädt `GET /api/result-history` je Objekt. Balken Nachzahlungen und Guthaben,
   Summen je Zeitraum mit Stand und Deckung, je Mieter das Ergebnis in Worten (`resultText`), ohne Ergebnis der Grund. Ein Filter lässt
   einzelne Abrechnungen einer Zelle weg (`narrowResults`); dann gilt auch der Vergleich mit der Monatsrate nicht mehr. Die Deckung
   entsteht immer aus den addierten Beträgen. Der Hinweis nach § 560 Abs. 4 BGB (bei Gewerbe „nach Ihrem Vertrag“, kein Rat) steht nur,

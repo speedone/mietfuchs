@@ -24,8 +24,9 @@ const COUNTS_TEXT = {
   calendar: () => 'Zählt nach Kalenderjahr: Jahr der Zahlung, wie in der Steuer.',
   period: () => 'Zählt nach Abrechnungszeitraum; er gehört zu dem Jahr, in dem er beginnt.',
   day: () => `Stand heute, ${fmtDate(localToday())}.`,
+  each: () => 'Jede Spalte nennt, wie sie zählt.',
 }
-const YEAR_LABEL = { calendar: 'Kalenderjahr', period: 'Abrechnungsjahr', day: 'Jahr' }
+const YEAR_LABEL = { calendar: 'Kalenderjahr', period: 'Abrechnungsjahr', day: 'Jahr', each: 'Jahr' }
 
 export default function ReportBar({ sel, groups, ranges, rows, dataYears = [], print, csv, wait }: {
   sel: ReportSelection
@@ -46,7 +47,7 @@ export default function ReportBar({ sel, groups, ranges, rows, dataYears = [], p
   const { filter, setFilter, scope, view, several, canChoose, current, listed, properties, thisYear, grouping } = sel
   const panel = useFilterPanel()
   const reasonId = useId()
-  const marks = reportMarks(filter, scope, properties, thisYear, scope.time === 'years' ? null : sel.defaultYear)
+  const marks = reportMarks(filter, scope, properties, thisYear, scope.time === 'years' && !scope.oneYear ? null : sel.defaultYear)
   const isSet = isReportFilterSet(filter)
   const chosen = filter.properties
   const picking = canChoose && chosen.kind === 'some'
@@ -56,14 +57,15 @@ export default function ReportBar({ sel, groups, ranges, rows, dataYears = [], p
   ]
   // Ein offener Bereich bleibt offen, auch wenn das Feld beim Tippen gerade leer ist
   const areaText = filter.ranges?.area
-  const large = rows >= TOOLS_FROM || several || picking || filter.groups?.[view] !== undefined
+  // Über mehrere Jahre fragt auch ein kleines Haus, was je Wohnung einkam
+  const large = rows >= TOOLS_FROM || several || (scope.oneYear === true && sel.range !== null && sel.range.from < sel.range.to) || picking || filter.groups?.[view] !== undefined
   const early = offersEarly(scope, groups)
   const filtering = panel.open || effectiveCount(filter, scope) > 0 || !!(areaText && `${areaText.from}${areaText.to}`.trim())
   const tools = large || early || filtering
   const groupings = groupingsFor(scope, several)
   const value = toFilterValue(filter)
   const pickProperties = (kind: string) => {
-    const next: ReportFilter['properties'] = kind === 'all' ? { kind: 'all' } : kind === 'some' ? { kind: 'some', ids: current && listed.some((p) => p.id === current.id) ? [current.id] : [] } : { kind: 'current' }
+    const next: ReportFilter['properties'] = kind === 'all' ? { kind: 'all' } : kind === 'some' ? { kind: 'some', ids: scope.compares ? sel.chosen.map((p) => p.id) : current && listed.some((p) => p.id === current.id) ? [current.id] : [] } : { kind: 'current' }
     setFilter({ ...filter, properties: next })
     // Die Liste der Objekte steht im Filterbereich
     if (kind === 'some' && !panel.open) panel.toggle()
@@ -81,8 +83,8 @@ export default function ReportBar({ sel, groups, ranges, rows, dataYears = [], p
       <div className="table-bar">
         {canChoose && (
           <Field label="Objekte">
-            <select value={chosen.kind} onChange={(e) => pickProperties(e.target.value)}>
-              <option value="current">{current ? propertyName(current) : 'Dieses Objekt'}</option>
+            <select value={scope.compares && chosen.kind === 'current' ? 'all' : chosen.kind} onChange={(e) => pickProperties(e.target.value)}>
+              {!scope.compares && <option value="current">{current ? propertyName(current) : 'Dieses Objekt'}</option>}
               <option value="all">Alle Objekte</option>
               <option value="some">{chosen.kind === 'some' ? `Mehrere (${sel.chosen.length})` : 'Mehrere auswählen …'}</option>
             </select>
@@ -126,20 +128,21 @@ export default function ReportBar({ sel, groups, ranges, rows, dataYears = [], p
 function YearsField({ sel, dataYears }: { sel: ReportSelection; dataYears: readonly number[] }) {
   const { filter, setFilter, scope, range, thisYear } = sel
   const time = filter.time
-  const years = [...new Set([...dataYears, ...(time.kind === 'last' ? [] : [range?.from, range?.to])])].filter((y) => y !== undefined).sort((a, b) => b - a)
+  const one = scope.oneYear === true
+  const years = [...new Set([...dataYears, ...(one ? sel.years : []), ...(time.kind === 'last' ? [] : [range?.from, range?.to])])].filter((y) => y !== undefined).sort((a, b) => b - a)
   const [newest, oldest] = [years[0], years.at(-1)]
   if (newest === undefined || oldest === undefined || (years.length < 2 && time.kind === 'default')) return null
   const set = (next: ReportTime) => setFilter({ ...filter, time: next })
-  const pick = (value: string) => set(value === 'all' ? { kind: 'default' } : value === 'last' ? { kind: 'last', years: 5 } : value === 'span' ? { kind: 'years', from: oldest, to: newest } : { kind: 'year', year: Number(value) })
+  const pick = (value: string) => set(value === 'all' || (one && value === String(sel.defaultYear)) ? { kind: 'default' } : value === 'last' ? { kind: 'last', years: 5 } : value === 'span' ? { kind: 'years', from: oldest, to: newest } : { kind: 'year', year: Number(value) })
   const label = YEAR_LABEL[scope.counts]
   return (
     <>
       <Field label={label}>
-        <select value={time.kind === 'default' ? 'all' : time.kind === 'last' ? 'last' : time.kind === 'years' ? 'span' : String(time.year)} onChange={(e) => pick(e.target.value)}>
-          <option value="all">Alle Jahre</option>
+        <select value={time.kind === 'default' ? (one ? String(sel.defaultYear) : 'all') : time.kind === 'last' ? 'last' : time.kind === 'years' ? 'span' : String(time.year)} onChange={(e) => pick(e.target.value)}>
+          {!one && <option value="all">Alle Jahre</option>}
           <option value="last">{lastYearsText(5, thisYear)}</option>
           <option value="span">Von … bis …</option>
-          {years.map((y) => <option key={y} value={y}>{y}</option>)}
+          {years.map((y) => <option key={y} value={y}>{one && y === sel.defaultYear ? `${y} (Vorgabe)` : y}</option>)}
         </select>
       </Field>
       {time.kind === 'years' && (['from', 'to'] as const).map((side) => (

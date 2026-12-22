@@ -2,7 +2,7 @@
 // Bericht „Ergebnisse der Abrechnungen über die Jahre“ (#1109): aus der Kachel unter „Was ergibt die Abrechnung?“
 // geöffnet, lädt das Fenster die Zahlen des Servers für das gewählte Objekt, zeigt Diagramm, Summen je Zeitraum, den
 // Hinweis nach § 560 Abs. 4 BGB und je Mieter das Ergebnis, druckt ein Blatt und speichert die CSV. Die Kachel der offenen
-// Posten („Nachzahlungen und Guthaben aus Abrechnungen“) bleibt daneben.
+// Posten („Nachzahlungen und Guthaben je Jahr“) bleibt daneben.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { Property, Tenancy, Unit } from '../types'
@@ -84,7 +84,7 @@ const text = (el: Element) => (el.textContent ?? '').replace(/\u00a0/g, ' ').rep
 
 test('beide Kacheln: offene Posten und die Ergebnisse über die Jahre', async () => {
   render(<PeriodProvider><PropertyProvider><UIProvider><Berichte units={UNITS} tenancies={TENANCIES} onNavigate={vi.fn()} /></UIProvider></PropertyProvider></PeriodProvider>)
-  expect(await screen.findByRole('button', { name: /\(Nachzahlungen und Guthaben aus Abrechnungen\)$/ })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: /\(Nachzahlungen und Guthaben je Jahr\)$/ })).toBeTruthy()
   expect(screen.getByRole('heading', { name: TITLE, level: 3 })).toBeTruthy()
 })
 

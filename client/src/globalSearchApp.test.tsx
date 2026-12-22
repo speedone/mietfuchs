@@ -145,6 +145,18 @@ test('Sprung auf die schon offene Seite: Fokus auf ihrem Titel, nicht auf body',
   await waitFor(() => expect(document.activeElement).toBe(title), SLOW)
 })
 
+test('Suche mit der Taste geöffnet und geschlossen, ohne dass vorher etwas den Fokus hatte: Fokus auf dem Seitentitel, nicht auf body', async () => {
+  render(<App />)
+  fireEvent.click(within(await sidebar()).getByRole('button', { name: /Zähler/ }))
+  const title = await screen.findByRole('heading', { level: 1, name: /^Zähler/ }, SLOW)
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  fireEvent.keyDown(document.body, { key: '/' })
+  await waitFor(() => expect(dialog()).not.toBeNull())
+  fireEvent.click(within(dialog() ?? expect.fail('kein Fenster')).getByRole('button', { name: /^Esc/ }))
+  await waitFor(() => expect(dialog()).toBeNull())
+  await waitFor(() => expect(document.activeElement).toBe(title))
+})
+
 // Unter Last scheiterte der Test darüber gelegentlich: Kam Enter vor der Antwort der Suche, sprang das Fenster erst mit
 // ihr, aus einem Effekt. Der Fokus stand dann noch im Feld des geschlossenen Fensters (blur wirkt dort nicht), der Titel
 // bekam ihn deshalb nicht, und mit dem Fenster verschwand das Feld: Der Fokus landete auf <body>.

@@ -101,7 +101,7 @@ const cells = (table: HTMLElement) => within(table).getAllByRole('row').slice(1)
 const all = (report: HTMLElement) => fireEvent.change(within(report).getByRole('combobox', { name: 'Objekte' }), { target: { value: 'all' } })
 
 const COSTS_TITLE = 'Kosten im Überblick und zum Vorjahr'
-const CLAIMS = 'Nachzahlungen und Guthaben aus Abrechnungen'
+const CLAIMS = 'Nachzahlungen und Guthaben je Jahr'
 const INCREASES = 'Mieterhöhungen im Überblick'
 
 test('Kosten: dieselben Beträge wie „Überblick & Vorjahr“, „Bearbeiten“ führt dorthin', async () => {

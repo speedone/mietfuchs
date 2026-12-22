@@ -149,7 +149,7 @@ export function sumAt(parts: readonly { report: RentHistoryReport }[], key: stri
   }
   return sum
 }
-const averageCents = (s: RentSum): number | null => (s.count === 0 ? null : perM2Of(s.rentCents, s.hundredthsM2 / 100))
+export const averageCents = (s: RentSum): number | null => (s.count === 0 ? null : perM2Of(s.rentCents, s.hundredthsM2 / 100))
 
 export type AverageLine = { key: string; name: string; cells: string[][] }
 export type AverageTable = { columns: Shared[]; lines: AverageLine[]; foot: AverageLine[] }
