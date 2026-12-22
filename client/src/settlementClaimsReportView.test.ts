@@ -64,6 +64,17 @@ test('das Jahr: Ausgeglichenes nur in seinem Jahr, Offenes auch danach', () => {
   expect(view([part('A', [claim('alt', { periodTo: '2022-12-31', sentAt: '2023-03-01' })])]).rows).toHaveLength(1)
 })
 
+test('erst nach dem gewählten Jahr versandt: nicht in der Summe, aber mit Betrag und Jahr genannt', () => {
+  const late = claim('spaet', { periodTo: '2024-12-31', sentAt: '2026-03-01', openCents: 12000 })
+  const one = view([part('A', [late, PAID], { archivedOn: '2026-05-01' })], [], 'none', 2025)
+  expect(one.rows.map((r) => r.tenancyId)).not.toContain('spaet')
+  expect(one.notes).toContain('Weitere offene Posten, erst nach 2025 versandt oder abgeschlossen: Nachzahlungen offen 120,00 €, Guthaben zu erstatten 0,00 €, siehe Kalenderjahr 2026.')
+  expect(one.notes.join(' ')).not.toContain('steht weiter hier')
+  expect(view([part('A', [late]), part('B', [])], [], 'none', 2025).notes.join(' ')).toContain('0,00 € (Haus A), siehe Kalenderjahr 2026.')
+  expect(view([part('A', [late])]).notes).toEqual([])
+  expect(view([part('A', [late])], ['claim:owed'], 'none', 2025).notes).toEqual([])
+})
+
 test('Zahlungen ohne Abrechnung, anderes Programm, archiviert und gekauft sind genannt, bei vielen Häusern gekürzt', () => {
   const one = view([part('A', [OPEN], { rentElsewhere: true, archivedOn: '2026-05-01', ownedFrom: '2026-01-15' }, [loose])]).notes.join(' ')
   for (const t of ['gehören zu keiner abgeschlossenen Abrechnung', 'in einem anderen Programm', 'Archiviert seit 01.05.2026', 'Eigentumsübergang am 15.01.2026']) expect(one).toContain(t)

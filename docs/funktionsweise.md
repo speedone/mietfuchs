@@ -592,7 +592,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    „Kosten im Überblick und zum Vorjahr“, „Nachzahlungen und Guthaben aus Abrechnungen“ und „Mieterhöhungen im Überblick“
    ([#1145](https://github.com/speedone/mietfuchs/issues/1145)) zeigen dieselben Zahlen wie Kosten, Mietkonto und Stammdaten.
    Ändern kannst du sie nur dort: „Bearbeiten“ führt hin, bei mehreren Objekten in der Zeile des Objekts. Fehlt einem Objekt das
-   Vorjahr, gibt es über alle keine Veränderung in Prozent. Die Mieterhöhungen rechnen im Bericht ohne Vergleichsmiete und ohne
+   Vorjahr oder sind Zeitraum und Zeitraum davor verschieden lang, gibt es über alle keine Veränderung in Prozent. Beginnen in
+   einem Jahr zwei Zeiträume (nach einer Umstellung), hat jeder seine Zeile. Was erst nach dem gewählten Jahr versandt oder
+   abgeschlossen wurde und noch offen ist, nennt der Bericht zu den Nachzahlungen mit Betrag. Die Mieterhöhungen rechnen im Bericht ohne Vergleichsmiete und ohne
    deinen Mindestbetrag; beides gibst du im Fenster der Stammdaten ein.
    Zahlen, die noch keinen eigenen Bericht haben (Mietrückstände, Zahlungen, Kautionen) und die Anlage V bleiben
    dort; die Liste „Zahlen in den Arbeitsseiten“ darunter führt hin. Was zu deinem Bestand nicht passt, fehlt (etwa

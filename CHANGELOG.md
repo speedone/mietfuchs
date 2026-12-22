@@ -34,7 +34,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#1145](https://github.com/speedone/mietfuchs/issues/1145)): „Kosten im Überblick und zum Vorjahr“ (je Kostenart mit Vorjahr, dazu der
   Anteil von Mietern und Vermieter), „Nachzahlungen und Guthaben aus Abrechnungen“ (jeder Posten mit dem, was heute offen ist) und
   „Mieterhöhungen im Überblick“ (frühester Zugang, Kappungsgrenze und höchster Mehrbetrag, ohne Vergleichsmiete). Alle drei gehen
-  über mehrere Objekte, mit Filter, Druck und CSV-Datei. „Bearbeiten“ führt zur Arbeitsseite, dort gleich zum richtigen Objekt; die
+  über mehrere Objekte, mit Filter, Druck und CSV-Datei. Beginnen in einem Jahr zwei Abrechnungszeiträume (nach einer Umstellung), hat
+  bei den Kosten jeder seine Zeile und beide zählen. „Bearbeiten“ führt zur Arbeitsseite, dort gleich zum richtigen Objekt; die
   Arbeitsseiten bleiben, wie sie sind. In den letzten beiden erscheint „Filter“ auch bei einem kleinen Haus, sobald es verschiedene
   Stände gibt.
 - Stand des Mietverhältnisses drucken: ein Blatt nur zu einem Mieter mit Mietkonto, Ergebnissen der Abrechnungen, offenen

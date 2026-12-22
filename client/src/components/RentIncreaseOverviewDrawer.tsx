@@ -15,7 +15,7 @@ import type { RentIncreaseOverview, RentIncreaseOverviewRow } from '../types'
 import { monthLabel } from '../monthText'
 import { perM2Text, INCLUSIVE_NOTE } from '../unitTable'
 import {
-  capLines, comparisonCents, earliestLines, increaseLines, notResidentialText, hasResult, repeatsStatus, whyText, groupSelectable, groupSelectionProblem, MINIMUM_STORAGE_KEY, minimumCents, minimumProblem, overviewProperties, overviewSpec, overviewViewRows, readMinimum, type OverviewViewRow,
+  capLines, comparisonCents, earliestLines, increaseLines, notResidentialText, hasResult, repeatsStatus, whyText, groupSelectable, groupSelectionProblem, MINIMUM_STORAGE_KEY, minimumCents, minimumProblem, overviewProperties, overviewSpec, overviewViewRows, storedMinimum, type OverviewViewRow,
 } from '../rentIncreaseOverview'
 import { useTableView } from '../useTableView'
 import { keepPresent, selectionState, toggleAll, toggleFile } from '../inboxSelection'
@@ -31,9 +31,6 @@ import Term from './Term'
 
 const SCOPES = ['property', 'all'] as const
 
-function storedMinimum(): string {
-  try { return readMinimum(localStorage.getItem(MINIMUM_STORAGE_KEY)) } catch { return '' }
-}
 
 // Nur Ansicht: nichts zu verwerfen, der Stand des Fensters ändert sich nicht (wie `initialScope` der Belegung)
 const VIEW_ONLY = 'mieterhoehungen'

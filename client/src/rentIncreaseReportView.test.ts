@@ -27,7 +27,7 @@ test('ein Haus: Zellen mit Grund, ohne Betrag ein Strich, Summe wie im Fenster',
   expect(cells[0]).toEqual(['Whg 1, 60 m² / Mieter 1', 'Jetzt möglich / Vergleichsmiete nicht geprüft', '500,00 € / 8,33 € je m²', '01.01.2020', 'heute / wirksam ab März 2027', '600,00 € / mit 20 %', '+ 100,00 € / höchstens auf 600,00 €'])
   expect(cells[2]?.slice(-3)).toEqual(['-', '-', '-'])
   expect(cells[2]?.[1]).toContain('Es fehlen: Art der Miete.')
-  expect(v.total).toBe('5 Mietverhältnisse, 1 jetzt möglich, Mehrbetrag höchstens 200,00 € im Monat')
+  expect(v.total).toBe('5 Mietverhältnisse, 1 jetzt möglich (höchstens 100,00 € im Monat), 1 später (100,00 €)')
   expect(plain(sumsText(overviewSpec({ all: false }), overviewViewRows(ROWS, null, false)))).toContain('200,00 €')
   expect(v.notes.join(' ')).toContain('Gewerbe, Stellplatz oder Lager')
 })
@@ -56,4 +56,15 @@ test('Datei wie im Fenster, Blatt mit denselben Zellen wie der Bildschirm', () =
   expect(plain(rentIncreaseCsv(v))).toBe(plain(listCsv({ spec, state: EMPTY_TABLE_STATE, result: applyTable(rows, spec, EMPTY_TABLE_STATE) })))
   expect(rentIncreaseCsv(view([part('A', ROWS), part('B', [])])).split('\r\n')[0]).toMatch(/^\ufeffObjekt;/)
   expect(plain(rentIncreasePrint(v, [])).sections?.[0]?.groups[0]?.rows).toEqual(v.blocks[0]?.table.rows.map((r) => r.cells.map((c) => c.join('\n'))))
+})
+
+test('Summe: ohne Betrag keine Klammer, nur Späteres trägt den vollen Wortlaut', () => {
+  expect(view([part('A', [ROWS[2] as RentIncreaseOverviewRow])]).total).toBe('1 Mietverhältnis, 0 jetzt möglich')
+  expect(view([part('A', [ROWS[1] as RentIncreaseOverviewRow])]).total).toBe('1 Mietverhältnis, 0 jetzt möglich, 1 später (höchstens 100,00 € im Monat)')
+})
+
+test('„m²“ steht nie allein in der nächsten Zeile', () => {
+  const cells = rentIncreaseView([part('A', ROWS)], EMPTY_REPORT_FILTER, 'none', false).blocks[0]?.table.rows[0]?.cells
+  expect(cells?.[0]?.[0]).toBe('Whg 1, 60\u00a0m²')
+  expect(cells?.[2]?.[1]).toBe('8,33\u00a0€\u00a0je\u00a0m²')
 })

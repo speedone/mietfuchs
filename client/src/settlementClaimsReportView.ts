@@ -9,7 +9,7 @@ import { ownershipNotes, ownershipSummary } from './ownershipNote'
 import type { PrintList } from './printList'
 import { settlementTest, stateTest, unitTest, type GroupingId, type ReportFilter, type UnitFacts } from './reportFilter'
 import { NO_AMOUNT, printTable, reportTable, type ReportCell, type ReportColumn, type ReportTable } from './reportList'
-import { claimsForYear, claimView, offsetHints, payoutCents, unassignedForYear, unassignedText } from './settlementClaimsView'
+import { claimsForYear, claimView, issuedOn, offsetHints, payoutCents, unassignedForYear, unassignedText } from './settlementClaimsView'
 import { applyTable, EMPTY_TABLE_STATE, type TableSpec } from './tableView'
 import { namesText } from './tenantResultsView'
 import type { SettlementClaim, SettlementClaims, UnassignedSettlementPayment } from './types'
@@ -67,8 +67,10 @@ export function settlementClaimsView(parts: readonly ClaimsPart[], filter: Repor
   const unitKept = (p: ClaimsPart, tenancyId: string): boolean => { const facts = p.units.get(tenancyId); return !byUnit || (facts !== undefined && byUnit(facts)) }
   const list = parts.map((p) => {
     const all = claimsForYear(p.claims.claims, year, thisYear).map((c): ClaimRow => ({ ...c, propertyId: p.id, propertyName: p.name }))
-    const rows = all.filter((c) => unitKept(p, c.tenancyId) && (!byResult || byResult({ result: claimResult(c), stage: 'closed' })) && (!byState || byState(claimState(c))))
-    return { p, all, rows, loose: unassignedForYear(p.claims.unassigned, year).filter((u) => unitKept(p, u.tenancyId)) }
+    const kept = (c: SettlementClaim): boolean => unitKept(p, c.tenancyId) && (!byResult || byResult({ result: claimResult(c), stage: 'closed' })) && (!byState || byState(claimState(c)))
+    // Nicht im gewählten Jahr, weil erst danach versandt oder abgeschlossen (`claimsForYear`), aber heute offen
+    const later = p.claims.claims.filter((c) => claimState(c) !== 'settled' && Number(issuedOn(c).slice(0, 4)) > year && !all.some((a) => a.key === c.key) && kept(c))
+    return { p, all, later, rows: all.filter(kept), loose: unassignedForYear(p.claims.unassigned, year).filter((u) => unitKept(p, u.tenancyId)) }
   })
   const rows = list.flatMap((x) => x.rows)
   const kept = new Set(rows)
@@ -90,11 +92,13 @@ export function settlementClaimsView(parts: readonly ClaimsPart[], filter: Repor
       ? STATES.flatMap((s) => { const own = rows.filter((c) => claimState(c) === s.id); return own.length > 0 ? [block(s.id, s.label, own, [], several)] : [] })
       : rows.length > 0 ? [block('alle', null, rows, [], several)] : []
   const loose = list.flatMap((x) => x.loose)
+  const later = list.flatMap((x) => x.later)
   const both = list.flatMap((x) => (offsetHints(x.rows).length > 0 ? [x.p.name] : []))
   const elsewhere = list.filter((x) => x.p.rentElsewhere && x.all.length > 0).map((x) => x.p.name)
   const archived = parts.filter((p) => p.archivedOn !== null)
   const looseText = loosePaymentsText(loose, UNASSIGNED)
   const notes = [
+    ...(later.length > 0 ? [`Weitere offene Posten, erst nach ${year} versandt oder abgeschlossen: ${footOf(later)}${several ? ` (${namesText(list.filter((x) => x.later.length > 0).map((x) => x.p.name))})` : ''}, siehe Kalenderjahr ${thisYear}.`] : []),
     ...(several
       ? [
         ...(looseText !== null ? [`${looseText}, in keiner Summe enthalten: ${namesText(list.filter((x) => x.loose.length > 0).map((x) => x.p.name))}.`] : []),
@@ -103,7 +107,7 @@ export function settlementClaimsView(parts: readonly ClaimsPart[], filter: Repor
       ]
       : [...details(loose, rows), ...list.flatMap((x) => ownershipNotes('Ergebnisse', x.p.ownedFrom, spans(x.rows)))]),
     ...(elsewhere.length > 0 ? [`Die Mieten${several ? ` von ${namesText(elsewhere)}` : ''} ziehen Sie in einem anderen Programm ein. Eine Nachzahlung oder Erstattung, die nur dort erfasst ist, steht hier weiter als offen.`] : []),
-    ...(archived.length > 0 ? [`Archiviert${several ? `: ${namesText(archived.map((p) => `${p.name} (${fmtDate(p.archivedOn ?? '')})`))}` : ` seit ${fmtDate(archived[0]?.archivedOn ?? '')}`}. Was noch offen ist, steht weiter hier.`] : []),
+    ...(archived.length > 0 ? [`Archiviert${several ? `: ${namesText(archived.map((p) => `${p.name} (${fmtDate(p.archivedOn ?? '')})`))}` : ` seit ${fmtDate(archived[0]?.archivedOn ?? '')}`}. Was dort noch offen ist, zählt im laufenden Kalenderjahr weiter mit.`] : []),
   ]
   const cells = (own: readonly SettlementClaim[]): ReportCell[] => { const s = sumsOf(own); return [[String(own.length)], [fmtEuro(s.openCents)], [fmtEuro(s.owedCents)]] }
   return {

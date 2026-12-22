@@ -45,6 +45,9 @@ export const MINIMUM_STORAGE_KEY = 'mietfuchs.mieterhoehungen.mindestbetrag'
 export function readMinimum(raw: string | null): string {
   return raw !== null && minimumCents(raw) !== null ? raw : ''
 }
+export function storedMinimum(): string {
+  try { return readMinimum(localStorage.getItem(MINIMUM_STORAGE_KEY)) } catch { return '' }
+}
 // `null` für leer oder nicht lesbar; nicht lesbar sagt `minimumProblem`.
 export function minimumCents(text: string): number | null {
   if (text.trim() === '') return null

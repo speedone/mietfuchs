@@ -3,13 +3,13 @@
 // Arbeitsseite, und „Bearbeiten“ führt dorthin, zum Objekt der Zeile.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { calendarYearPeriod, periodKey, settlementPeriod } from '../../../shared/period.ts'
+import { calendarYearPeriod, periodKey, periodOfKey, rulesOf, settlementPeriod } from '../../../shared/period.ts'
 import type { RentIncreaseOverviewRow } from '../../../shared/types.ts'
 import Berichte from '../pages/Berichte'
 import Uebersicht from '../pages/Uebersicht'
 import { PeriodProvider } from '../period'
 import { PropertyProvider, useProperty } from '../property'
-import type { Property, SettlementClaim, Tenancy, Unit } from '../types'
+import type { BillingPeriod, Property, SettlementClaim, Tenancy, Unit } from '../types'
 import { UIProvider } from './feedback'
 import RentIncreaseOverviewDrawer from './RentIncreaseOverviewDrawer'
 
@@ -35,10 +35,13 @@ const increase = (id: string): RentIncreaseOverviewRow => ({
 
 let properties: Property[] = []
 let broken: string[] = []
+// Betrag je Zeitraum, für beide Berichte aus derselben Quelle
+let items: Record<string, [string, number][]> = {}
 let saved: { name: string; blob: Blob }[] = []
 beforeEach(() => {
   properties = [HOUSES[0] as Property]
   broken = []
+  items = {}
   saved = []
   vi.stubGlobal('print', vi.fn())
   vi.stubGlobal('fetch', async (url: string) => {
@@ -47,6 +50,26 @@ beforeEach(() => {
     if (u.pathname === '/api/properties') return json(properties)
     const id = u.searchParams.get('property') ?? 'p1'
     if (broken.includes(id)) return json({ error: 'Gerade nicht zu lesen.' }, 503)
+    if (u.pathname === '/api/settlement-overview') {
+      const parts = properties.flatMap((p) => (items[p.id] ?? []).map(([key, cents]) => {
+        const period = settlementPeriod(periodOfKey(rulesOf(p), periodKey(key)) as BillingPeriod)
+        const costs = cents - 1000
+        const sum = { count: 1, costsCents: costs, prepaymentCents: 0, creditCents: 0, backPaymentCents: costs, balanceCents: -costs }
+        const none = { count: 0, costsCents: 0, prepaymentCents: 0, creditCents: 0, backPaymentCents: 0, balanceCents: 0 }
+        return { propertyId: p.id, propertyName: p.name, period, state: { kind: 'draft' }, problems: [], deviation: null, sums: { operating: sum, heating: none, total: sum }, rows: [{
+          settled: true, kind: 'operating', tenancyId: `t-${p.id}`, tenantName: 'Erika', unitName: 'EG', plantName: null, periodLabel: period.label, periodFrom: period.from, periodTo: period.to, state: { kind: 'draft' }, caveat: null,
+          costsCents: costs, prepaymentCents: 0, balanceCents: -costs, prepaymentScope: 'all', adjustment: 'none', ended: false, beforeMonthlyCents: null, beforeMissing: false, newMonthlyCents: null, changeMonthlyCents: null, fromMonth: null,
+          heatingBeforeCents: null, heatingNewCents: null, heatingLabel: null,
+        }] }
+      }))
+      return json({ scope: 'all', year: YEAR, parts, sums: { operating: parts[0]?.sums.total, heating: parts[0]?.sums.heating, total: parts[0]?.sums.total } })
+    }
+    const own = items[id]
+    if (own && u.pathname === '/api/costItems') return json(own.map(([period, amountCents], i) => ({ id: `${id}-${i}`, period, category: 'Grundsteuer', description: 'Grundsteuer', amountCents, key: 'area' })))
+    if (own && u.pathname.startsWith('/api/settlement/')) {
+      const key = u.pathname.split('/').at(-1) ?? ''
+      return json({ year: YEAR, daysInYear: 365, period: settlementPeriod(periodOfKey(rulesOf(properties.find((p) => p.id === id)), periodKey(key)) as BillingPeriod), deadline: '', landlord: { rows: [], totalCents: 1000 }, selfUsedShareCents: 0, totalCostsCents: own.find(([p]) => p === key)?.[1] ?? 0, warnings: [], notices: [], closed: null, statements: [] })
+    }
     if (u.pathname === '/api/costItems') return json((COSTS[id] ?? []).map(([year, category, amountCents], i) => ({ id: `${id}-${i}`, period: `${year}-01`, category, description: category, amountCents, key: 'area' })))
     if (u.pathname.startsWith('/api/settlement/')) {
       const total = (COSTS[id] ?? []).filter((c) => c[0] === YEAR).reduce((a, c) => a + c[2], 0)
@@ -114,6 +137,22 @@ test('Kosten über alle Objekte: Summe, ein nicht geladenes Objekt ist genannt, 
   expect(await within(second.report).findByText('Alle Summen ohne Hafenstraße (nicht geladen).')).toBeTruthy()
 })
 
+test('Kosten: beginnen im Jahr zwei Zeiträume, zählen beide, und „Auf Mieter umgelegt“ ist die Summe aus „Ergebnis je Mieter“', async () => {
+  properties = [{ ...(HOUSES[0] as Property), periodRules: { startMonth: 1, changes: [periodKey(`${YEAR}-05`)] } }, HOUSES[1] as Property]
+  items = { p1: [[`${YEAR}-01`, 70000], [`${YEAR}-05`, 160000]], p2: [[`${YEAR}-01`, 22000]] }
+  const first = await open(COSTS_TITLE)
+  all(first.report)
+  const sums = cells(await within(first.report).findByRole('table', { name: 'Summe je Objekt' }))
+  expect(sums.map((r) => r[3])).toEqual(['700,00 €', '1.600,00 €', '220,00 €', '2.520,00 €'])
+  fireEvent.click(within(first.report).getByRole('button', { name: `Bearbeiten: Lindenweg, ${YEAR}/${YEAR + 1}, Kosten · Überblick & Vorjahr` }))
+  await waitFor(() => expect(first.navigate).toHaveBeenCalledWith('kosten:vergleich'))
+  cleanup()
+  sessionStorage.clear()
+  const second = await open('Ergebnis je Mieter')
+  all(second.report)
+  await waitFor(() => expect(text(second.report)).toContain(sums.at(-1)?.[5] ?? 'fehlt'))
+})
+
 test('Posten: offene Nachzahlung mit Summe, „Bearbeiten“ führt zur Karte im Mietkonto; ein Haus ohne Posten hat einen Strich', async () => {
   properties = HOUSES
   const { report, navigate } = await open(CLAIMS)
@@ -128,6 +167,7 @@ test('Posten: offene Nachzahlung mit Summe, „Bearbeiten“ führt zur Karte im
 test('Mieterhöhungen: dieselben Zellen wie das Fenster, ein dort gemerkter Mindestbetrag ändert den Bericht nicht', async () => {
   localStorage.setItem('mietfuchs.mieterhoehungen.mindestbetrag', '100')
   const { report, navigate } = await open(INCREASES)
+  expect(text(within(report).getByText(/Mindestbetrag von/))).toBe('Ihr Mindestbetrag von 100,00 € aus dem Fenster gilt hier nicht.')
   const row = cells(await within(report).findByRole('table', { name: INCREASES }))[0] ?? []
   expect(row[1]).toMatch(/^Jetzt möglich/)
   fireEvent.click(within(report).getByRole('button', { name: 'Bearbeiten in „Stammdaten · Mietverhältnisse“ →' }))

@@ -1,7 +1,7 @@
 // „Kosten im Überblick und zum Vorjahr“ (#1145): der Bericht zum Reiter „Überblick & Vorjahr“ der Kosten, über mehrere Objekte,
 // gefiltert, mit Druck und Datei. Lädt dieselben Routen wie der Reiter; gerechnet wird in costsOverviewView.ts.
 import { useMemo } from 'react'
-import { periodLabel, periodOfKey, periodStartingIn, rulesOf } from '../../../shared/period.ts'
+import { periodLabel, periodOfKey, periodStartingIn, rulesOf, periodsBetween } from '../../../shared/period.ts'
 import { isMaintenanceCategory } from '../../../shared/works.ts'
 import { api } from '../api'
 import { COSTS_OVERVIEW_NOTE, COSTS_OVERVIEW_TITLE, costsOverviewCsv, costsOverviewPrint, costsOverviewView, type CostsPart } from '../costsOverviewView'
@@ -23,30 +23,36 @@ import ReportFrame from './ReportFrame'
 import ReportSection, { ReportSections } from './ReportSection'
 import ReportTable, { EditButton } from './ReportTable'
 
-type Loaded = Pick<CostsPart, 'items' | 'settlement' | 'plants'> & { period: BillingPeriod }
+type Loaded = Pick<CostsPart, 'items' | 'plants'> & { settled: { period: BillingPeriod; settlement: Settlement }[] }
 
 export default function CostsOverviewReport({ onClose, onNavigate }: ReportViewProps) {
   const sel = useReportSelection('costsOverview')
   const { applied, filter, scope, year, grouping, several, chosen } = sel
   const { key } = usePeriod()
   const switchTo = useSwitchTo()
-  // Der Zeitraum der Seitenleiste, solange weder Objekt noch Jahr gewählt sind; sonst je Objekt der, der im Jahr beginnt
+  // Der Zeitraum der Seitenleiste, solange weder Objekt noch Jahr gewählt sind; sonst je Objekt alle, die im Jahr beginnen
+  // (nach einer Umstellung zwei), wie „Ergebnis je Mieter“
   const own = filter.properties.kind === 'current' && filter.time.kind === 'default'
   const { parts: loaded, failed, state, retry, fresh, progress } = useReportParts(chosen, own ? `zeitraum ${key}` : `jahr ${year}`, async (id, signal): Promise<Loaded> => {
     const rules = rulesOf(chosen.find((p) => p.id === id))
-    const period = (own ? periodOfKey(rules, key) : null) ?? periodStartingIn(rules, year)
-    const [items, settlement, plants] = await Promise.all([
-      api<CostItem[]>(withProperty('/api/costItems', id), { signal }), api<Settlement>(withProperty(`/api/settlement/${period.key}`, id), { signal }),
+    const chosenPeriod = own ? periodOfKey(rules, key) : null
+    const starting = periodsBetween(rules, `${year}-01-01`, `${year}-12-31`).filter((p) => p.from.startsWith(`${year}-`))
+    const periods = chosenPeriod ? [chosenPeriod] : starting.length > 0 ? starting : [periodStartingIn(rules, year)]
+    const [items, settlements, plants] = await Promise.all([
+      api<CostItem[]>(withProperty('/api/costItems', id), { signal }), Promise.all(periods.map((p) => api<Settlement>(withProperty(`/api/settlement/${p.key}`, id), { signal }))),
       // Wie im Reiter: Fehlen die Anlagen (älterer Server), bleibt jede Position bei ihrem Schlüssel
       api<HeatingPlant[]>(withProperty('/api/heating-plants', id), { signal }).catch((e: unknown): HeatingPlant[] => { if (signal.aborted) throw e; return [] }),
     ])
-    return { items, settlement, plants, period }
+    return { items, plants, settled: periods.flatMap((period, i) => { const settlement = settlements[i]; return settlement ? [{ period, settlement }] : [] }) }
   })
   const toast = useToast()
-  const parts = useMemo((): CostsPart[] => loaded.map((p) => {
+  const parts = useMemo((): CostsPart[] => loaded.flatMap((p) => {
     const property = chosen.find((c) => c.id === p.id)
-    return { id: p.id, name: p.name, ...p.data, rules: rulesOf(property), archivedOn: property?.archivedOn ?? null, ownedFrom: property?.ownershipTransferOn ?? null, otherPeriods: otherPeriods(property, year, p.data.period.key) }
-  }), [loaded, chosen, year])
+    return p.data.settled.map(({ period, settlement }) => ({
+      id: p.id, name: p.name, items: p.data.items, plants: p.data.plants, period, settlement, rules: rulesOf(property), archivedOn: property?.archivedOn ?? null, ownedFrom: property?.ownershipTransferOn ?? null,
+      otherPeriods: own ? otherPeriods(property, year, period.key) : [],
+    }))
+  }), [loaded, chosen, year, own])
   const view = useMemo(() => costsOverviewView(parts, applied, grouping, several, year, localToday()), [parts, applied, grouping, several, year])
   const full = useMemo(() => costsOverviewView(parts, { ...applied, filters: [] }, 'none', several, year, localToday()), [parts, applied, several, year])
   const categories = full.lines.flatMap((l) => l.comparison.lines.map((c) => c.category))
@@ -58,11 +64,11 @@ export default function CostsOverviewReport({ onClose, onNavigate }: ReportViewP
     toast(exportedText(COSTS_OVERVIEW_TITLE, sel, failed))
   }
   const print = () => costsOverviewPrint(view, reportFacts(sel, failed, [{ label: periods.length === 1 ? 'Abrechnungszeitraum' : 'Abrechnungsjahr', value: periods.length === 1 ? tag : `${year} (Beginn des Zeitraums)` }]))
-  const edit = async (id: string) => {
-    const part = parts.find((p) => p.id === id)
-    if (part && await switchTo(id, part.period.key)) onNavigate('kosten:vergleich')
+  const edit = async (key: string) => {
+    const part = view.lines.find((l) => l.key === key)?.part
+    if (part && await switchTo(part.id, part.period.key)) onNavigate('kosten:vergleich')
   }
-  const shown = useWhenFresh({ view, failed, several, none: chosen.length === 0, loaded: parts.length > 0, any: !full.empty, narrowed: effectiveText(filter, scope) !== '', id: parts[0]?.id ?? '', name: parts[0]?.name ?? '' }, fresh)
+  const shown = useWhenFresh({ view, failed, several, none: chosen.length === 0, loaded: parts.length > 0, any: !full.empty, narrowed: effectiveText(filter, scope) !== '', id: view.lines[0]?.key ?? '' }, fresh)
   const v = shown.view
   return (
     <ReportFrame title={COSTS_OVERVIEW_TITLE} subtitle="Je Kostenart der Abrechnungszeitraum neben dem davor, mit dem Anteil von Mietern und Vermieter." onClose={onClose}>
@@ -72,16 +78,16 @@ export default function CostsOverviewReport({ onClose, onNavigate }: ReportViewP
           {shown.none && <p className="empty m-0">{NO_PROPERTY_TEXT}</p>}
           <ReportFailures failed={shown.failed} retry={retryFrom(retry)} />
           {shown.failed.length > 0 && !v.empty && <p className="m-0">{`Alle Summen ${missingText(shown.failed)}.`}</p>}
-          {shown.loaded && !shown.several && <EditButton place="Kosten · Überblick & Vorjahr" name={null} onClick={() => void edit(shown.id)} />}
-          {shown.loaded && v.empty && <p className="empty m-0">{shown.any && shown.narrowed ? 'Zu dieser Auswahl gibt es keine Kosten.' : shown.several ? 'In diesem Abrechnungsjahr sind noch keine Kosten erfasst.' : v.lines[0]?.notes[0] ?? 'Noch keine Kosten erfasst.'}</p>}
+          {shown.loaded && !v.multi && <EditButton place="Kosten · Überblick & Vorjahr" name={null} onClick={() => void edit(shown.id)} />}
+          {shown.loaded && v.empty && <p className="empty m-0">{shown.any && shown.narrowed ? 'Zu dieser Auswahl gibt es keine Kosten.' : v.multi ? 'In diesem Abrechnungsjahr sind noch keine Kosten erfasst.' : v.lines[0]?.notes[0] ?? 'Noch keine Kosten erfasst.'}</p>}
           {!v.empty && (
             <>
               {v.hidden !== null && <p className="m-0">{v.hidden}</p>}
               {v.notable !== null && <p className="m-0">{v.notable}</p>}
               {v.total && (v.chart
-                ? <Chart kind="grouped" title={shown.several ? 'Kosten je Kostenart über alle Objekte' : 'Kosten je Kostenart'} categories={v.chart.categories} series={v.chart.series} categoryHeader="Kostenart" table={<ReportTable table={v.total} />} />
-                : <><h3 className="m-0">{shown.several ? 'Kosten je Kostenart über alle Objekte' : 'Kosten je Kostenart'}</h3><ReportTable table={v.total} /></>)}
-              {(shown.several || !v.narrowed) && <><h3 className="m-0">{v.shares.label}</h3><ReportTable table={v.shares} action={shown.several ? (id) => <EditButton place="Kosten · Überblick & Vorjahr" name={v.lines.find((l) => l.part.id === id)?.part.name ?? ''} onClick={() => void edit(id)} /> : undefined} /></>}
+                ? <Chart kind="grouped" title={v.totalTitle} categories={v.chart.categories} series={v.chart.series} categoryHeader="Kostenart" table={<ReportTable table={v.total} />} />
+                : <><h3 className="m-0">{v.totalTitle}</h3><ReportTable table={v.total} /></>)}
+              {(v.multi || !v.narrowed) && <><h3 className="m-0">{v.shares.label}</h3><ReportTable table={v.shares} action={v.multi ? (id) => <EditButton place="Kosten · Überblick & Vorjahr" name={v.lines.find((l) => l.key === id)?.title ?? ''} onClick={() => void edit(id)} /> : undefined} /></>}
               {v.notes.length > 0 && <ul className="m-0">{v.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
               <ReportSections count={v.blocks.length}>{v.blocks.map((b) => (
                 <ReportSection key={b.id} name={b.name} sum={b.sum} hints={b.notes.length} count={v.blocks.length} className="stack">

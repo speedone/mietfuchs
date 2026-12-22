@@ -1,7 +1,7 @@
 // „Mieterhöhungen im Überblick“ (#1145): der Bericht zum Fenster im Reiter „Mietverhältnisse“, über mehrere Objekte, gefiltert, mit Druck
 // und Datei. Lädt `GET /api/rent-increase-overview` je Objekt wie das Fenster, ohne Vergleichsmiete; Zeilen und Summen in
 // rentIncreaseReportView.ts.
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { api, fmtDate } from '../api'
 import { saveBlob } from '../download'
 import { drawerTarget } from '../jumpTargets'
@@ -11,8 +11,8 @@ import { withProperty } from '../property'
 import { areaRanges, effectiveText, filterGroups } from '../reportFilter'
 import { useReportSelection } from '../reportFilterState'
 import { exportedText, reportFacts, reportFilename } from '../reportOutput'
-import { increaseState } from '../rentIncreaseOverview'
-import { increaseRows, INCREASES_NOTE, INCREASES_TITLE, rentIncreaseCsv, rentIncreasePrint, rentIncreaseView, type IncreasePart } from '../rentIncreaseReportView'
+import { increaseState, minimumCents, storedMinimum } from '../rentIncreaseOverview'
+import { increaseRows, INCREASES_NOTE, INCREASES_TITLE, minimumNote, rentIncreaseCsv, rentIncreasePrint, rentIncreaseView, type IncreasePart } from '../rentIncreaseReportView'
 import type { ReportViewProps } from '../reportViews'
 import type { RentIncreaseOverview } from '../types'
 import { useReportParts, useWhenFresh } from '../useReportParts'
@@ -30,6 +30,7 @@ export default function RentIncreaseReport({ onClose, onNavigate }: ReportViewPr
   const { applied, filter, scope, grouping, several, chosen } = sel
   const switchTo = useSwitchTo()
   const { parts: loaded, failed, state, retry, fresh, progress } = useReportParts(chosen, 'heute', (id, signal) => api<RentIncreaseOverview>(withProperty('/api/rent-increase-overview?scope=property', id), { signal }))
+  const [minimum] = useState(() => minimumNote(minimumCents(storedMinimum())))
   const toast = useToast()
   const parts = useMemo((): IncreasePart[] => loaded.map((p) => ({ id: p.id, name: p.name, data: p.data, archivedOn: chosen.find((c) => c.id === p.id)?.archivedOn ?? null })), [loaded, chosen])
   const view = useMemo(() => rentIncreaseView(parts, applied, grouping, several), [parts, applied, grouping, several])
@@ -47,6 +48,7 @@ export default function RentIncreaseReport({ onClose, onNavigate }: ReportViewPr
     <ReportFrame title={INCREASES_TITLE} subtitle="Je Mietverhältnis, ab wann eine Erhöhung möglich ist und wie viel die Kappungsgrenze zulässt." onClose={onClose}>
       <ReportBar sel={sel} groups={groups} ranges={areaRanges(scope, all.map((r) => (r.areaM2 > 0 ? r.areaM2 : null)), filter)} rows={all.length} print={view.empty ? null : print} csv={view.empty ? null : csv} wait={fresh ? null : WAIT_TEXT} />
       <p className="muted fine">{INCREASES_NOTE}</p>
+      {minimum !== null && <p className="muted fine">{minimum}</p>}
       <LoadGate state={state} retry={retryFrom(retry)} what={`die Mieterhöhungen${progress ? ` (${progress})` : ''}`}>
         <div className="stack">
           {shown.none && <p className="empty m-0">{NO_PROPERTY_TEXT}</p>}
