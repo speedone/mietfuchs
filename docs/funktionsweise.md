@@ -821,4 +821,8 @@ Kesseltausch.
 | --- | --- |
 | [![Steuer / Anlage V](screenshots/steuer.png)](screenshots/steuer.png) | [![Zähler](screenshots/zaehler.png)](screenshots/zaehler.png) |
 
+| Berichte: nach Fragen geordnet, für ein oder alle Objekte |
+| --- |
+| [![Berichte](screenshots/berichte.png)](screenshots/berichte.png) |
+
 <sub>Weitere Ansichten: [Stammdaten](screenshots/stammdaten.png), [Suche über alle Objekte](screenshots/suche.png), [Hilfe mit Anleitungen je Vermietungsart](screenshots/hilfe.png).</sub>
