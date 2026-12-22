@@ -28,7 +28,7 @@ import { readIssuedInvoices, type IssuedInvoiceRow } from './db/issuedInvoices.t
 import type { RentLedger, InstallmentOptions, InstallmentPlan, InstallmentPlanView, Statement, StatementCharge } from '../../shared/types.ts'
 import { DEFAULT_SETTINGS } from './defaults.ts'
 import { compareWithFrozen } from './settlementDiff.ts'
-import { computeSettlement, consumptionOverview, rentLedger, rentOpenByMonth, rentSlicesOf, rentStatement, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions, type LedgerStatement, type SettlementOptions } from './calc.ts'
+import { isRentPayment, computeSettlement, consumptionOverview, rentLedger, rentOpenByMonth, rentSlicesOf, rentStatement, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions, type LedgerStatement, type SettlementOptions } from './calc.ts'
 import { markPaidRequestOf, markPaidTitle, markPaidToken, markPaidWrites, planMarkPaid, type LedgerView, type MarkPaidRequest } from './markPaid.ts'
 import { taxOverview } from './taxOverview.ts'
 import { surplusYears, surplusYearsCsv } from './surplusYears.ts'
@@ -5041,6 +5041,8 @@ app.get('/api/rentledger/:year/statement/:tenancyId', async (req, res) => {
       return bound.has(p.paymentId) ? { ...p, fromDeposit: true as const } : label !== null ? { ...p, fromOffset: label } : p
     }
     const marked = { ...statement, months: statement.months.map((mo) => ({ ...mo, payments: mo.payments.map(mark), laterPayments: mo.laterPayments.map(mark) })) }
+    const depositRentCents = view.snapshot.payments
+      .filter((p) => p.tenancyId === tenancyId && bound.has(p.id) && isRentPayment(p) && p.date.startsWith(`${year}-`)).reduce((a, p) => a + p.amountCents, 0)
     const totalCents = current?.openTotalCents ?? 0
     // Integrationsdurchsicht 0.21 S1: Was sich mit nachgezahlten Vorauszahlungen aus Abrechnungen ausgleicht (#790,
     // `rentArrearsOffsetCents`), verrechnet die Erinnerung und fordert es nicht (Durchsicht S-c). Aus denselben
@@ -5051,7 +5053,7 @@ app.get('/api/rentledger/:year/statement/:tenancyId', async (req, res) => {
     const offsetCents = Math.min(totalCents, offsets.reduce((a, c) => a + (c.rentArrearsOffsetCents ?? 0), 0))
     const creditCents = offsets.reduce((a, c) => a + Math.max(0, -c.openCents), 0)
     const arrearsOffset = offsetCents > 0 ? { cents: offsetCents, labels: offsets.map((c) => c.label), remainingCents: totalCents - offsetCents, creditCents: Math.max(creditCents, offsetCents) } : null
-    return { statement: marked, reminder: { asOf: view.options.asOf, open: current?.open ?? [], totalCents, ...(arrearsOffset ? { arrearsOffset } : {}) } }
+    return { statement: marked, depositRentCents, reminder: { asOf: view.options.asOf, open: current?.open ?? [], totalCents, ...(arrearsOffset ? { arrearsOffset } : {}) } }
   }))
 })
 
