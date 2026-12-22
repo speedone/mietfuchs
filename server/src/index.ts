@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url'
 import yazl from 'yazl'
 import { openZip, ZipRefusal, type ZipItem, type ZipLimits, type ZipReader } from './zipRead.ts'
 import { BACKUP_TEMP_PREFIX, cleanBackupTempDirs, cleanRestoreLeftovers, diskFullMessage, exchangeName, freeBytes, moveIntoPlace, restoreSpaceNeeded, restoreUploadPath, stagedCopyName } from './restoreFiles.ts'
-import type { AiFailure, AiSettings, AiSlotName, AiStatus, AssessmentView, BrowserChoice, BrowserId, Extraction, Settings, StoredDocument, UpdateStatus, UploadEntry, UploadLinks, UpcomingDeadlines } from '../../shared/types.ts'
+import type { AiFailure, AiSettings, AiSlotName, AiStatus, AssessmentView, BrowserChoice, BrowserId, Extraction, Settings, StoredDocument, UpdateStatus, UploadCoverage, UploadEntry, UploadLinks, UpcomingDeadlines } from '../../shared/types.ts'
 import { detectedYear, linesFromExtraction, serviceOfExtraction } from './assessment.ts'
 import { bookingResponse, bookingTitle, parseDecisions } from './bookingPlan.ts'
 import { followInvoiceDate, forgetAssessment, periodAfterPlacing, placeAssessment, readAssessment, readAssessmentOfFile, saveAssessment, uploadLinks } from './db/assessments.ts'
@@ -208,6 +208,8 @@ import {
   readMovedMarker, relocationHome, rememberedFolders, runningFor, samePath, searchProgramFolders, searchRoots, stockKind,
   writeDecision, writeMovedMarker, type CandidateInfo, type FileSize, type MovedMarker,
 } from './relocation.ts'
+import { filesInScope, type UploadScope } from './uploadScope.ts'
+import { stockStateOf } from './db/stockCache.ts'
 import { SCRIPT_REFUSAL, carriesScript, describeFile, describeFolder, hashFile, listedUploads, mimeTypeOf, servedTypeOf, sha256Of as sha256OfBuffer, storedTypeOf, uploadedAtOf } from './uploads.ts'
 import { acceptIban, IbanRefusal } from './iban.ts'
 import { IBAN_LABELS } from '../../shared/iban.ts'
@@ -2013,6 +2015,10 @@ function computeLedgerFacts(stock: Stock, asOf: string): LedgerFacts {
   return { later: out, arrears }
 }
 const withLaterPrepayments = (stock: Stock, asOf: string) => ({ ...stock, laterPrepayments: laterPrepaymentsOfStock(stock, asOf) })
+// `claimsOfStock` über die ganze Installation, je Bestand und Tag einmal (#1079): Die offenen Posten jedes Objekts lesen
+// daraus nur ihren Teil, und die Übersicht aller Objekte fragt sie für jedes Objekt.
+const claimsLedgerOf = (stock: Stock, asOf: string): ReturnType<typeof claimsOfStock> =>
+  onStock(stock, `claimsLedger:${asOf}`, () => claimsOfStock(withLaterPrepayments(stock, asOf)))
 
 // Zuordnen und Buchen (#188, Teil 2). Das Monats-Soll für den Vorschlag kommt aus dem Mietkonto jedes Objekts und jedes
 // Jahres, in dem ein Umsatz liegt; neu gerechnet wird es nie.
@@ -2907,19 +2913,15 @@ app.get('/api/upcoming', async (req, res) => {
 // stehen. Die Kalenderdatei (#801, PR 8) fragt dieselbe Funktion je Objekt mit längerem Fenster (Entwurf 9.1).
 async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizonDays: number): Promise<UpcomingDeadlines> {
   // Der Bestand trägt die vollständigen Datensätze; sein Typ nennt für die Berechnung nur deren Ausschnitt.
-  const allUnits: readonly Unit[] = stock.units
-  const allTenancies: readonly Tenancy[] = stock.tenancies
-  const allMeters: readonly Meter[] = stock.meters
-  const allCostItems: readonly CostItem[] = stock.costItems
-  const allClosed: readonly StoredClosedSettlement[] = stock.closedSettlements
-  const units = allUnits.filter((u) => u.propertyId === propertyId)
-  const unitIds = new Set(units.map((u) => u.id))
-  const tenancies = allTenancies.filter((t) => unitIds.has(t.unitId))
+  // Eingegrenzt über `narrowToProperty` (#1079: am Bestand einmal geteilt, nicht je Objekt durch alle Ablesungen)
+  const scoped = narrowToProperty(stock, propertyId)
+  const units: readonly Unit[] = scoped.units
+  const tenancies: readonly Tenancy[] = scoped.tenancies
   // Ohne lesbaren Einzug ein Satz mit dem Mietverhältnis statt eines Fehlers mitten im Rechnen (snapshot.ts).
   requireTenancyStarts(tenancies, units)
-  const meters = allMeters.filter((m) => m.propertyId === propertyId)
-  const meterIds = new Set(meters.map((m) => m.id))
-  const costItems = allCostItems.filter((c) => c.propertyId === propertyId)
+  const meters: readonly Meter[] = scoped.meters
+  const costItems: readonly CostItem[] = scoped.costItems
+  const closedOfProperty: readonly StoredClosedSettlement[] = scoped.closedSettlements
   const property = (await listProperties(db)).find((p) => p.id === propertyId)
   return upcomingDeadlines({
     rules: await rulesForProperty(db, propertyId),
@@ -2929,9 +2931,9 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
     rentIncreases: await readRentIncreasesOf(db, tenancies.map((t) => t.id)),
     costPeriods: new Set(costItems.map((c) => c.period)),
     costItems,
-    closed: allClosed.filter((c) => c.propertyId === propertyId).map((c) => ({ period: c.period, sentAt: c.sentAt })),
+    closed: closedOfProperty.map((c) => ({ period: c.period, sentAt: c.sentAt })),
     meters,
-    readings: stock.readings.filter((r) => meterIds.has(r.meterId)),
+    readings: scoped.readings,
     deposits: await listDepositEntries(db, propertyId),
     // Prüfungen und eigene Termine (#801, PR 4): Ausstattung, Einstellungen und Termine frisch, sie stehen nicht im Bestand.
     duties: await dutiesOfProperty(db, stock, propertyId, units, meters),
@@ -5023,7 +5025,7 @@ app.get('/api/rentledger/:year/statement/:tenancyId', async (req, res) => {
 // #988: Posten mit einer Ratenvereinbarung tragen sie samt dem überfälligen Teil (`withInstallments`).
 const claimsViewOf = (stock: Stock, property: string, asOf: string): SettlementClaims =>
   onStock(stock, `claims:${property}:${asOf}`, (): SettlementClaims => {
-    const view = settlementClaimsView({ ...withLaterPrepayments(stock, asOf), rentArrears: ledgerFactsOfStock(stock, asOf).arrears }, property)
+    const view = settlementClaimsView({ ...withLaterPrepayments(stock, asOf), rentArrears: ledgerFactsOfStock(stock, asOf).arrears }, property, claimsLedgerOf(stock, asOf))
     return { ...view, claims: withInstallments(view.claims, stock.installmentPlans ?? [], asOf) }
   })
 
@@ -5215,7 +5217,7 @@ const taxReportOf = (stock: Stock, property: string, year: number) => {
 // je Bestand, Jahr und Tag gemerkt (#651); die Steuer eines Objekts nimmt daraus nur ihre Mietverhältnisse.
 function settlementVatOf(stock: Stock, year: number, day: string): ReadonlyMap<string, number> | undefined {
   if (!stock.tenancies.some((t) => t.vat !== undefined && t.vat.length > 0)) return undefined
-  const vat = onStock(stock, `settlementVat:${year}:${day}`, () => settlementVatInYear(claimsOfStock(withLaterPrepayments(stock, day)).open, year))
+  const vat = onStock(stock, `settlementVat:${year}:${day}`, () => settlementVatInYear(claimsLedgerOf(stock, day).open, year))
   return vat.size > 0 ? vat : undefined
 }
 
@@ -6147,14 +6149,49 @@ app.post('/api/assessments/:id/book', async (req, res) => {
 // synchron und im Speicher neu, und eine große Altablage hielt dabei den ganzen Server an.
 const NO_LINKS: UploadLinks = { bookedItemIds: [], bookedCents: {}, assessment: null }
 
+// Zeilen und Buchungen der Belege, gemerkt bis zum nächsten Schreiben (#1079): Die Übersicht aller Objekte fragt je Objekt
+// nach seinen Belegen, und bei 26.000 Belegen kostete jedes Lesen beider Tabellen über 100 ms. Gilt, solange die Marke der
+// Verbindung (stockCache.ts) dieselbe ist; jedes Schreiben, auch über eine fremde Verbindung, ergibt eine neue. Ohne Marke
+// (im Schreibvorgang) wird gelesen. Das Ergebnis teilen die Anfragen; niemand ändert es.
+const dataStateMemo = new WeakMap<object, { key: string; values: Map<string, unknown> }>()
+async function onDataState<T>(db: object, name: string, compute: () => Promise<T>): Promise<T> {
+  const key = stockStateOf(db)?.key
+  if (key === undefined) return compute()
+  let kept = dataStateMemo.get(db)
+  if (kept?.key !== key) dataStateMemo.set(db, (kept = { key, values: new Map() }))
+  if (kept.values.has(name)) return kept.values.get(name) as T
+  const value = await compute()
+  kept.values.set(name, value)
+  return value
+}
+
+//
+// **Nur, was die Seite braucht** (#1079, uploadScope.ts): `?property=` die Belege eines Objekts, `?unlinked=1` die Belege
+// ohne Position. Ohne Datenbank gibt es dafür keine Positionen; dann kommt die ganze Liste wie bisher.
 app.get('/api/uploads', async (req, res) => {
-  const rows = await readData(uploadRows).catch(() => null)
+  const rows = await readData((db) => onDataState(db, 'uploadRows', () => uploadRows(db))).catch(() => null)
   // Ohne Datenbank bleibt die Liste vollständig, nur ohne Posteingang und ohne Buchungen.
-  const links = await readData(uploadLinks).catch(() => new Map<string, UploadLinks>())
-  const list: UploadEntry[] = describeFolder(UPLOAD_DIR, rows ?? new Map<string, UploadRow>())
+  const links = await readData((db) => onDataState(db, 'uploadLinks', () => uploadLinks(db))).catch(() => new Map<string, UploadLinks>())
+  const property = typeof req.query.property === 'string' && req.query.property !== '' ? req.query.property : null
+  const scope: UploadScope | null = req.query.unlinked === '1' ? { kind: 'unlinked', ...(property !== null ? { propertyId: property } : {}) }
+    : property !== null ? { kind: 'property', propertyId: property } : null
+  const costItems = scope === null || rows === null ? null : (await readData(readStock).catch(() => null))?.costItems ?? null
+  let names: string[] | undefined
+  if (scope !== null && rows !== null && costItems !== null) {
+    const all = fs.readdirSync(UPLOAD_DIR)
+    const only = filesInScope(scope, { files: all, rows, links, costItems })
+    names = all.filter((name) => only.has(name))
+  }
+  const list: UploadEntry[] = describeFolder(UPLOAD_DIR, rows ?? new Map<string, UploadRow>(), names)
     .map((u) => ({ ...u, ...(links.get(u.file) ?? NO_LINKS) }))
   // Ohne den Kontext der Anfrage: Das Nachtragen ist Systemarbeit und kein Schritt im Verlauf.
   if (rows && list.some((u) => !u.sha256)) requestScope.exit(() => void backfillUploads())
+  // `?fields=coverage` (#1079): nur Datei und gebuchte Positionen, für „Belege vollständig“ der Übersicht aller Objekte
+  if (req.query.fields === 'coverage') {
+    const coverage: UploadCoverage[] = list.map((u) => ({ file: u.file, bookedItemIds: u.bookedItemIds }))
+    res.json(coverage)
+    return
+  }
   res.json(list)
 })
 

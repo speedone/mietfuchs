@@ -6,6 +6,7 @@ import { api, loadErrorText } from './api'
 import { useLoad, type LoadState } from './useLoad'
 import { useProperty, withProperty } from './property'
 import { filedUnderSettlement, type PlantPeriods } from './costPeriods'
+import { receiptCards, type ReceiptCard } from './receipts'
 import { rulesOf } from '../../shared/period.ts'
 
 export type ReceiptStock = {
@@ -63,4 +64,24 @@ export function useReceiptStock(): ReceiptStock {
     [loadedItems, properties, plantsBy],
   )
   return { uploads, loadedItems, costItems, plantsBy, loadedOnce, error, reload, state, retry }
+}
+
+// Nur die Belege ohne Position (#1079), für die Zahl am Eingang (Seitenleiste, Seite Kosten, Übersicht aller Objekte).
+// Mehr braucht `inboxOpen` nicht: Es zählt nur Karten ohne Position. Welche das sind, entscheidet der Server nach der
+// Regel von `receiptCards` (server/src/uploadScope.ts); die Karten tragen deshalb keine Positionen. Vorher lud jede
+// Seite dafür alle Belege und die Positionen aller Objekte, bei 50 Objekten rund 17 MB je Seitenwechsel.
+export type InboxStock = { cards: ReceiptCard[]; state: LoadState; retry: () => void; reload: () => Promise<void> }
+
+// `propertyId`: nur die Belege, die im Eingang dieses Objekts stehen können (ihm oder keinem zugedacht); ohne alle.
+export function useInboxStock(propertyId?: string): InboxStock {
+  const [uploads, setUploads] = useState<UploadEntry[]>([])
+  const fetchStock = useCallback(async (signal: AbortSignal) => {
+    const list = await api<UploadEntry[]>(withProperty('/api/uploads?unlinked=1', propertyId), { signal })
+    if (signal.aborted) return
+    setUploads(list)
+  }, [propertyId])
+  const { state, retry, reload: refetch } = useLoad(fetchStock)
+  const reload = useCallback(() => refetch().catch(() => { /* dann ohne Zahl, wie beim ersten Laden */ }), [refetch])
+  const cards = useMemo(() => receiptCards(uploads, []), [uploads])
+  return { cards, state, retry, reload }
 }

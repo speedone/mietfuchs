@@ -3514,6 +3514,8 @@ export type UploadLinks = {
   } | null
 }
 export type UploadEntry = UploadInfo & UploadLinks
+// `GET /api/uploads?fields=coverage` (#1079): je Beleg nur, was „Belege vollständig“ braucht (Übersicht aller Objekte).
+export type UploadCoverage = Pick<UploadEntry, 'file' | 'bookedItemIds'>
 
 // Was mit einer Wohnung gelöscht würde (#142), für die Löschfrage der Oberfläche. Die Kaskade
 // erledigen die Fremdschlüssel (db/schema.ts); hier steht nur, wie viel sie träfe.

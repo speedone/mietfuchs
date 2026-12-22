@@ -27,6 +27,12 @@ export type StockMark = {
   // Je Tabelle die Zahl der geänderten Zeilen seit dem Öffnen, gezählt von TEMP-Triggern dieser Verbindung (open.ts).
   // `null` heißt: nicht gezählt, gilt also immer als geändert.
   counts: () => ReadonlyMap<string, number | null>
+  // Die Zeilen (rowid) einer großen Tabelle (`ROW_LOGGED_TABLES`), die sich nach `afterSeq` geändert haben, und die
+  // Nummer des jüngsten Eintrags (#1079). `null`, wenn mehr als `limit` Zeilen geändert sind (dann lohnt das Nachlesen
+  // einzelner Zeilen nicht) oder die Tabelle nicht mitgeschrieben wird.
+  changedRows: (table: string, afterSeq: number, limit: number) => { seq: number, rowids: number[] } | null
+  // Die Nummer des jüngsten Eintrags im Protokoll der Zeilen (0 ohne Eintrag).
+  rowLogSeq: () => number
 }
 
 const marks = new WeakMap<object, StockMark>()
@@ -47,6 +53,17 @@ export function stockCountsOf(db: object): ReadonlyMap<string, number | null> | 
   return marks.get(db)?.counts() ?? null
 }
 
+// Die geänderten Zeilen einer Tabelle seit `afterSeq` (#1079), oder `null` ohne angemeldete Marke, bei zu vielen oder
+// für eine Tabelle ohne Protokoll.
+export function stockChangedRowsOf(db: object, table: string, afterSeq: number, limit: number): { seq: number, rowids: number[] } | null {
+  return marks.get(db)?.changedRows(table, afterSeq, limit) ?? null
+}
+
+// Die Nummer des jüngsten Eintrags im Protokoll der Zeilen, oder `null` ohne angemeldete Marke.
+export function stockRowLogSeqOf(db: object): number | null {
+  return marks.get(db)?.rowLogSeq() ?? null
+}
+
 // Die Zählung je Tabelle (#651): eine TEMP-Tabelle mit einer Zeile je Tabelle von `main` und je Tabelle drei
 // TEMP-Trigger, die bei jeder eingefügten, geänderten oder gelöschten Zeile hochzählen. TEMP, damit nichts davon in der
 // Datei steht (wie die Trigger des Journals, journal.ts); die Zählung gehört zur Transaktion der Änderung und rollt mit
@@ -57,6 +74,20 @@ export function stockCountsOf(db: object): ReadonlyMap<string, number | null> | 
 export const UNCOUNTED_TABLES: ReadonlySet<string> = new Set(['change_groups', 'change_log', '__drizzle_migrations'])
 const COUNTS_TABLE = 'stock_counts'
 const COUNT_TRIGGER_PREFIX = 'stock_count_'
+// Die großen Sammlungen (#1079): Bei 50 Objekten stehen rund 190.000 Ablesungen und 63.000 Zahlungen in der Datei, und
+// eine neue Ablesung las bisher alle neu (0,7 bis 0,8 s auf der nächsten Seite). Für diese Tabellen schreiben dieselben
+// Trigger zusätzlich die rowid jeder geänderten Zeile in ein TEMP-Protokoll; read.ts liest dann nur diese Zeilen nach.
+// Die rowid einer Zeile bleibt in der Datei des Servers stehen (ein VACUUM läuft nur auf Kopien, backup.ts), und das
+// Protokoll rollt mit einem Vorgang zurück wie die Zählung. Es wächst mit jeder geänderten Zeile dieser Tabellen und wird
+// beim nächsten Öffnen neu angelegt; gelesen wird es über seinen Schlüssel ab der zuletzt gesehenen Nummer.
+//
+// **Es wächst nicht ohne Ende**: Jeder `ROW_LOG_KEEP`-te Eintrag löscht, was älter als `ROW_LOG_KEEP` Einträge ist
+// (ein Trigger auf dem Protokoll selbst, also im selben Schreibvorgang, nie beim Lesen). Wer danach nach Änderungen seit
+// einer verworfenen Nummer fragt, bekommt `null` und liest ganz. Die Nummern sind lückenlos: `seq` ohne AUTOINCREMENT
+// ist das Höchste plus eins, und ein zurückgerollter Eintrag gibt seine Nummer wieder frei.
+export const ROW_LOGGED_TABLES: ReadonlySet<string> = new Set(['readings', 'payments'])
+const ROW_LOG_TABLE = 'stock_row_log'
+export const ROW_LOG_KEEP = 5000
 
 type RawConnection = { exec: (sql: string) => void; rows: (sql: string) => unknown[][] }
 
@@ -65,10 +96,13 @@ const quoteText = (text: string): string => `'${text.replaceAll("'", "''")}'`
 
 export function ensureStockCounts(connection: RawConnection): void {
   connection.exec(`DROP TABLE IF EXISTS temp.${COUNTS_TABLE}`)
+  connection.exec(`DROP TABLE IF EXISTS temp.${ROW_LOG_TABLE}`)
   for (const row of connection.rows(`SELECT name FROM sqlite_temp_master WHERE type = 'trigger' AND name GLOB '${COUNT_TRIGGER_PREFIX}*'`)) {
     connection.exec(`DROP TRIGGER IF EXISTS temp.${quoteId(String(row[0]))}`)
   }
   connection.exec(`CREATE TEMP TABLE ${COUNTS_TABLE} (name TEXT PRIMARY KEY NOT NULL, n INTEGER)`)
+  connection.exec(`CREATE TEMP TABLE ${ROW_LOG_TABLE} (seq INTEGER PRIMARY KEY, name TEXT NOT NULL, rid INTEGER NOT NULL)`)
+  connection.exec(`CREATE TEMP TRIGGER ${ROW_LOG_TABLE}_prune AFTER INSERT ON ${ROW_LOG_TABLE} WHEN new.seq % ${ROW_LOG_KEEP} = 0 BEGIN DELETE FROM ${ROW_LOG_TABLE} WHERE seq <= new.seq - ${ROW_LOG_KEEP}; END;`)
   const names = connection.rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT GLOB 'sqlite_*' ORDER BY name").map((row) => String(row[0]))
   // Alles in einem Zug (Durchsicht): rund 450 Anweisungen, je einzeln ausgeführt, verlangsamten jedes Öffnen.
   const statements: string[] = []
@@ -81,7 +115,11 @@ export function ensureStockCounts(connection: RawConnection): void {
     // (journal.ts, `triggerSql`) trifft es also nicht.
     const bump = `UPDATE ${COUNTS_TABLE} SET n = n + 1 WHERE name = ${quoteText(name)};`
     for (const op of ['INSERT', 'UPDATE', 'DELETE']) {
-      statements.push(`CREATE TEMP TRIGGER ${quoteId(`${COUNT_TRIGGER_PREFIX}${i}_${op.toLowerCase()}`)} AFTER ${op} ON main.${quoteId(name)} BEGIN ${bump} END;`)
+      // Ein UPDATE, das die rowid ändert, nennt beide; INSERT die neue, DELETE die alte.
+      const rows = !ROW_LOGGED_TABLES.has(name) ? []
+        : (op === 'INSERT' ? ['new'] : op === 'DELETE' ? ['old'] : ['old', 'new'])
+          .map((r) => `INSERT INTO ${ROW_LOG_TABLE} (name, rid) VALUES (${quoteText(name)}, ${r}.rowid);`)
+      statements.push(`CREATE TEMP TRIGGER ${quoteId(`${COUNT_TRIGGER_PREFIX}${i}_${op.toLowerCase()}`)} AFTER ${op} ON main.${quoteId(name)} BEGIN ${bump} ${rows.join(' ')} END;`)
     }
   })
   connection.exec(`BEGIN; ${statements.join(' ')} COMMIT;`)
@@ -89,6 +127,22 @@ export function ensureStockCounts(connection: RawConnection): void {
 
 export function readStockCounts(connection: RawConnection): Map<string, number | null> {
   return new Map(connection.rows(`SELECT name, n FROM temp.${COUNTS_TABLE}`).map((row) => [String(row[0]), row[1] === null ? null : Number(row[1])]))
+}
+
+export function readRowLogSeq(connection: RawConnection): number {
+  return Number(connection.rows(`SELECT coalesce(max(seq), 0) FROM temp.${ROW_LOG_TABLE}`)[0]?.[0] ?? 0)
+}
+
+// Die geänderten Zeilen einer Tabelle nach `afterSeq`, ohne Doppelte; `null` bei mehr als `limit` Einträgen.
+export function readChangedRows(connection: RawConnection, table: string, afterSeq: number, limit: number): { seq: number, rowids: number[] } | null {
+  if (!ROW_LOGGED_TABLES.has(table)) return null
+  // Schon verworfen, was nach `afterSeq` kam: dann lässt sich nicht mehr sagen, welche Zeilen sich geändert haben
+  const oldest = Number(connection.rows(`SELECT coalesce(min(seq), 0) FROM temp.${ROW_LOG_TABLE}`)[0]?.[0] ?? 0)
+  if (oldest > afterSeq + 1) return null
+  const rows = connection.rows(`SELECT seq, rid FROM temp.${ROW_LOG_TABLE} WHERE seq > ${Math.trunc(afterSeq)} AND name = ${quoteText(table)} ORDER BY seq LIMIT ${Math.trunc(limit) + 1}`)
+  if (rows.length > limit) return null
+  const rowids = [...new Set(rows.map((r) => Number(r[1])))]
+  return { seq: readRowLogSeq(connection), rowids }
 }
 
 // Tief einfrieren, auch in ein schon (flach) eingefrorenes Objekt hinein; `seen` hält Kreise aus, die es im

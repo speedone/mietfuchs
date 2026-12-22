@@ -345,7 +345,8 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   // des Endes der Heizperiode; dieselbe Regel wie Belegbuchung und Server (`paymentYear`).
   // Die Ablage der Belege: Rechnungsdatum, Name und Art je Beleg, auch für Vorschau und Datumsvorschlag (#490 PR 3).
   const [uploads, setUploads] = useState<UploadEntry[] | null>(null)
-  const loadUploads = () => api<UploadEntry[]>('/api/uploads').then((list) => {
+  // Nur die Belege des Objekts (#1079): Die Seite fragt nach dem Beleg einer ihrer Positionen oder einem eben abgelegten.
+  const loadUploads = () => api<UploadEntry[]>(withProperty('/api/uploads', propertyId)).then((list) => {
     const next = Array.isArray(list) ? list : []
     setUploads(next)
     return next

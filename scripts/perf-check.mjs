@@ -218,7 +218,7 @@ async function timed(base, urlPath, init) {
       `/api/settlement/${Y}?property=${p.id}`, `/api/costItems?property=${p.id}`, `/api/meters?property=${p.id}`, `/api/consumption/${Y}?property=${p.id}`,
       `/api/units?property=${p.id}`, `/api/tenancies?property=${p.id}`, `/api/heating-settlements?property=${p.id}`, `/api/heating-plants?property=${p.id}`,
       `/api/upcoming?property=${p.id}`, `/api/settlement-claims?property=${p.id}`,
-    ]).concat('/api/uploads')
+    ]).concat('/api/uploads?fields=coverage')
     const overviewBase = server.base
     const overview = async () => {
       const t = performance.now()

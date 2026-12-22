@@ -1211,6 +1211,11 @@ von der Route (NKA_TEST_TODAY wirkt).
   Objekt (`onStock`, Schlüssel `scoped:<Objekt>`). Jedes Objekt bleibt für sich eingegrenzt (`narrowToProperty`).
   Gemessen mit 20 Objekten zu je 10 Wohnungen und vier Jahren (201 Abrufe zugleich): warm rund 0,35 bis 0,45 s statt
   2,2 s, nach einem Schreiben 0,6 bis 1,0 s statt 2,9 bis 3,4 s. Test: api-objekte.test.ts („aus dem gemerkten Bestand“).
+  **Bei 50 Objekten** (#1079, perf-stock `xl`): `narrowToProperty` teilt einen eingefrorenen Bestand einmal in einem
+  Durchgang nach Objekten (an ihm gemerkt, Kopien zurück; ein offener Bestand wird gefiltert wie bisher, Test in
+  stock-memo-objekt.test.ts), die offenen Posten lesen `claimsOfStock` je Bestand und Tag einmal (`claimsLedgerOf`), und
+  die Übersicht holt die Belege nur als `?fields=coverage`. Nach dem Speichern einer Position rund 3,4 s statt 8,7 s,
+  warm 1,9 s; unter 1 s kommt sie mit zehn Abrufen je Objekt nicht (je Abruf rund 3 bis 4 ms Grundlast).
 - Sortiert nach `date`, Art, Kennung (`compareText`); Kennungen `art:bezug`, stabil. Tests: fristen-cockpit.test.ts
   (Regeln), api-fristen.test.ts (Route), client upcomingView.test.ts und cockpitSprungziele.test.tsx.
 
@@ -1239,6 +1244,10 @@ docs/superpowers/specs/2026-12-18-datum-zu-jahr-durchsicht.md.
   **Eine fehlende Zeile ist kein Fehler**: Ältere Belege werden aus der Datei beschrieben
   ([uploads.ts](uploads.ts), `describeFile`, Hochladezeit aus dem Namen). Deshalb kein Fremdschlüssel
   von `cost_items.invoice_file`. `GET /api/uploads` geht auch ohne Datenbank (ohne Posteingang).
+  **Ausschnitte** (#1079, [uploadScope.ts](uploadScope.ts)): `?property=` die Belege an Positionen, Auswertungen und im
+  Posteingang des Objekts, `?unlinked=1` nur Belege ohne Position (mit `&property=` die dieses Objekts oder keines, für
+  die Zahl am Eingang), `?fields=coverage` je Beleg nur `file` und `bookedItemIds` (Übersicht aller Objekte). Ohne
+  Angabe die ganze Liste wie bisher (Ordner, Eingang über alle Objekte).
   **Die Prüfsumme wird nie synchron gerechnet**, `backfillUploads` trägt sie gestreamt nach.
 - **`kind`**: `receipt` oder `meterPhoto` (ein Zählerfoto steht nicht im Posteingang).
 - **Objekt, Jahr und Zeitraum nur für den Posteingang**; für verknüpfte Belege ergeben sie sich aus den

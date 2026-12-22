@@ -21,7 +21,7 @@ import path from 'node:path'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { applyMigrations, connect, loadMigrations, type Connection, type Database, type Migration } from './client.ts'
 import { beginGroup, endGroup, ensureJournal, pruneJournal, type JournalMeta, type JournalSchema } from './journal.ts'
-import { ensureStockCounts, readStockCounts, registerStockMark } from './stockCache.ts'
+import { ensureStockCounts, readChangedRows, readRowLogSeq, readStockCounts, registerStockMark } from './stockCache.ts'
 import { numberLinkedUploads } from './serials.ts'
 import { reconcileFolders } from './folders.ts'
 import { writable } from '../paths.ts'
@@ -692,6 +692,8 @@ export async function openDatabase(options: OpenOptions): Promise<OpenedDatabase
         return { key: `${writes}:${String(version)}:${String(changes)}:${schema}`, foreign }
       },
       counts: () => readStockCounts(connection),
+      changedRows: (table, afterSeq, limit) => readChangedRows(connection, table, afterSeq, limit),
+      rowLogSeq: () => readRowLogSeq(connection),
     })
     // Nach jedem gelungenen Schreibvorgang bekommen neu verknüpfte Belege ihre Nummer, und die eigenen Ordner passen zu
     // dem, was sich geändert hat (#802, serials.ts, folders.ts); im Verlauf beim selben Eintrag wie die Änderung.

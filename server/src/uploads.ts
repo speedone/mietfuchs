@@ -157,9 +157,11 @@ export function describeFile(dir: string, file: string, row?: Omit<UploadInfo, '
 }
 
 // Alle Belege im Ordner, je Eintrag einzeln: Was sich nicht beschreiben lässt, fällt heraus.
-export function describeFolder(dir: string, rows: Map<string, Omit<UploadInfo, 'mtime'>>): UploadInfo[] {
+// `names` (#1079): nur diese Namen aus dem Ordner beschreiben (schon gelesen, in der Reihenfolge des Ordners); die
+// übrigen Dateien werden dann nicht einmal angesehen.
+export function describeFolder(dir: string, rows: Map<string, Omit<UploadInfo, 'mtime'>>, names: readonly string[] = fs.readdirSync(dir)): UploadInfo[] {
   const list: UploadInfo[] = []
-  for (const name of fs.readdirSync(dir)) {
+  for (const name of names) {
     const info = describeFile(dir, name, rows.get(name))
     if (info) list.push(info)
   }

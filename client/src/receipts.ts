@@ -312,7 +312,7 @@ export function registerCount(g: Pick<CategoryGroup, 'items'>, present: Readonly
   }
 }
 
-export function filesByItem(uploads: readonly ReceiptUpload[]): Map<string, string[]> {
+export function filesByItem(uploads: readonly Pick<ReceiptUpload, 'file' | 'bookedItemIds'>[]): Map<string, string[]> {
   const out = new Map<string, string[]>()
   for (const u of uploads) for (const id of u.bookedItemIds ?? []) out.set(id, [...(out.get(id) ?? []), u.file])
   return out

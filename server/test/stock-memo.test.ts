@@ -45,3 +45,21 @@ test('Ergebnis je Bestand: ein Fehler wird nicht gemerkt, das Ergebnis ist einge
   assert.throws(() => { row.cents = 2 }, TypeError)
   assert.throws(() => { result.rows.push({ cents: 3 }) }, TypeError)
 })
+
+// Durchsicht #1079: Die Übersicht aller Objekte legt je Objekt mehrere Schlüssel an und fragt dabei immer wieder das
+// eine Ergebnis über alle Objekte (`claimsLedger:`). Leerte die Grenze alles, rechnete es bei vielen Objekten mitten in
+// der Übersicht neu; verdrängt wird deshalb nur, was am längsten nicht gefragt wurde.
+test('Ergebnis je Bestand: an der Grenze geht nur das am längsten nicht Gefragte', () => {
+  const stock = frozenStock()
+  let shared = 0
+  for (let i = 0; i < 1000; i++) {
+    onStock(stock, 'gemeinsam', () => ++shared)
+    onStock(stock, `objekt-${i}`, () => i)
+  }
+  assert.equal(shared, 1)
+  let runs = 0
+  onStock(stock, 'objekt-999', () => ++runs)
+  assert.equal(runs, 0, 'das zuletzt Gemerkte bleibt')
+  onStock(stock, 'objekt-0', () => ++runs)
+  assert.equal(runs, 1, 'das älteste ist verdrängt')
+})

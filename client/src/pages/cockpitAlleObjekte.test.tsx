@@ -42,7 +42,7 @@ function settlementOf(p: Property): Settlement {
 }
 
 // Jeder Abruf mit Pfad und Objekt, damit ein Test sagen kann, was geladen wurde.
-let calls: { path: string; property: string | null }[] = []
+let calls: { path: string; property: string | null; search: string }[] = []
 function serve(properties: Property[], upcoming: Record<string, UpcomingDeadline[]> = {}, extra: (path: string, property: string | null) => unknown = () => undefined) {
   calls = []
   vi.stubGlobal('fetch', async (url: string) => {
@@ -50,7 +50,7 @@ function serve(properties: Property[], upcoming: Record<string, UpcomingDeadline
     const parsed = new URL(url, 'http://localhost')
     const path = parsed.pathname
     const id = parsed.searchParams.get('property')
-    calls.push({ path, property: id })
+    calls.push({ path, property: id, search: parsed.search })
     const p = properties.find((x) => x.id === id) ?? properties[0] ?? HAUS
     const own = extra(path, id)
     if (own instanceof Response) return own
@@ -215,6 +215,11 @@ test('„Alle Objekte“: Mietrückstände und Belege im Eingang je Objekt, der 
 
   const receipts = await screen.findByRole('list', { name: 'Belege im Eingang je Objekt' }, SLOW)
   await waitFor(() => expect(within(receipts).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Birkenhof 3: 1 Eintrag im Eingang offenZum Eingang Birkenhof 3']), SLOW)
+
+  // #1079: Die Übersicht lädt nie die ganze Liste der Belege (bei 50 Objekten 12,7 MB), nur die knappe Fassung
+  const uploadCalls = calls.filter((c) => c.path === '/api/uploads').map((c) => c.search)
+  expect(uploadCalls).toContain('?fields=coverage')
+  expect(uploadCalls).not.toContain('')
 
   fireEvent.click(kaya.getByRole('button', { name: /^Zum Mietkonto/ }))
   await waitFor(() => expect(navigate.mock.calls.map((c) => c[0])).toContain('mietkonto'), SLOW)

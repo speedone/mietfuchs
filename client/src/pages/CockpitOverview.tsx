@@ -3,7 +3,7 @@
 // erreichbar (Cockpit.tsx). Geladen werden je Objekt dieselben Antworten wie für sein Cockpit, nur für den Zeitraum, in
 // dem es nach dem Wechsel stünde; gerechnet wird in propertyOverview.ts mit der Checkliste des Cockpits.
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
-import type { CostItem, HeatingPlant, HeatingSettlementInfo, Meter, PrepaymentStepPlan, Property, Settings, Settlement, SettlementClaims, Tenancy, Unit, UpcomingDeadlines, UploadEntry } from '../types'
+import type { CostItem, HeatingPlant, HeatingSettlementInfo, Meter, PrepaymentStepPlan, Property, Settings, Settlement, SettlementClaims, Tenancy, Unit, UpcomingDeadlines, UploadCoverage } from '../types'
 import type { NavTarget } from '../nav'
 import { useSectionJump, type JumpTarget } from '../focus'
 import type { CockpitView } from '../cockpitView'
@@ -87,15 +87,16 @@ export default function CockpitOverview({ settings, onView, onShowOwn, onNavigat
   const switchTo = useSwitchTo()
   const toast = useToast()
   const [loads, setLoads] = useState<PropertyLoad[] | null>(null)
-  const [uploads, setUploads] = useState<UploadEntry[] | null>(null)
+  const [uploads, setUploads] = useState<UploadCoverage[] | null>(null)
 
   // Alle Objekte zugleich; jedes für den Zeitraum, in dem sein Cockpit nach dem Wechsel stünde (seine eigenen Regeln).
   const fetchAll = useCallback((signal: AbortSignal) => {
     const today = localToday()
     return Promise.all([
       Promise.all(properties.map((p) => loadProperty(p, periodView(rulesOf(p), choice, today), signal))),
-      // Die Dateien im Belegordner, damit „Belege vollständig“ dasselbe sagt wie im Cockpit des Objekts (#170)
-      api<UploadEntry[]>('/api/uploads', { signal }).catch(() => null),
+      // Die Dateien im Belegordner, damit „Belege vollständig“ dasselbe sagt wie im Cockpit des Objekts (#170); nur Datei
+      // und gebuchte Positionen (#1079: die ganze Liste kostete bei 50 Objekten 12,7 MB)
+      api<UploadCoverage[]>('/api/uploads?fields=coverage', { signal }).catch(() => null),
     ]).then(([list, files]) => {
       if (signal.aborted) return
       setLoads(list)
