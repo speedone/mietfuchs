@@ -119,6 +119,8 @@ test('Zimmer und Wohnungen getrennt; Inklusivmieten zählen nicht im Durchschnit
   const room = { ...units[0] ?? expect.fail('leer'), unitId: 'z', unitName: 'Zimmer', room: true, areaM2: 10, cells: COLUMNS.map(() => cell(30000, 10)) }
   const t = averageTable([{ ...mixed, report: { ...mixed.report, units: [...units, room] } }])
   expect(t.lines.map((l) => [l.name, ...(l.cells[0] ?? []).map(plain)])).toEqual([['Hof (Wohnungen)', '10,00 €/m²', '1 Wohnung'], ['Hof (Zimmer)', '30,00 €/m²', '1 Zimmer']])
+  const onlyRooms = { ...mixed, report: { ...mixed.report, units: [room] } }
+  expect(rentHistoryView([onlyRooms, BIG], EMPTY_REPORT_FILTER, null, true).blocks.map((b) => plain(b.latest))).toEqual(['Durchschnitt der Zimmer heute: 30,00 €/m²', 'Durchschnitt heute: 8,88 €/m²'])
 })
 
 test('Wohnfläche: Der Abstand entsteht aus den gezeigten Wohnungen, der Rest ist gezählt', () => {
@@ -143,6 +145,7 @@ test('archiviert neben anderen: kein Stand heute und genannt; der Tag des Überg
   expect(v.averages?.lines[0]?.cells[2]).toEqual(['-'])
   expect(plain(v.averages?.foot[0]?.cells[2]?.[1] ?? '')).toBe('2 Wohnungen')
   expect(v.gaps).toEqual(['Archiviert und deshalb ohne Stand heute: Alt (30.06.2026).'])
+  expect(rentHistoryPrint(rentHistoryView([{ ...gone, report: cutYears(gone.report, { from: 2025, to: 2025 }) }, BIG], EMPTY_REPORT_FILTER, null, true), 'Alle', []).sections?.[1]?.title).toBe('Alt · Kaltmiete je Wohnung · 2025')
   expect(v.blocks[0]?.table.columns.map((c) => c.head)).toEqual(['2025', '2026', '30.06.2026'])
   const flat = rentHistoryView([gone, BIG], EMPTY_REPORT_FILTER, null, false)
   expect([flat.table.lines[0]?.name, flat.table.lines[0]?.cells[2]?.rent, flat.table.lines[0]?.lastChange]).toEqual(['Alt · EG', '-', '-'])

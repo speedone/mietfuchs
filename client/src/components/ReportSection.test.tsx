@@ -17,7 +17,7 @@ test('wenige Objekte: offen, ohne Aufklapper', () => {
 test('viele Objekte: zugeklappt mit Name und Summe, der Inhalt kommt beim Öffnen', () => {
   show(FOLD_FROM)
   const fold = document.querySelector('details') ?? expect.fail('Aufklapper fehlt')
-  expect(fold.querySelector('summary')?.textContent).toBe('Hafen Überschuss 1.234,00 €')
+  expect(fold.querySelector('summary')?.textContent).toBe('Hafen · Überschuss 1.234,00 €')
   expect(screen.getByRole('heading', { name: 'Hafen', level: 3 })).toBeTruthy()
   expect(screen.queryByText('Tabelle')).toBeNull()
   fold.open = true

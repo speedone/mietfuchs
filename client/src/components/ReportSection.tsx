@@ -10,7 +10,7 @@ export default function ReportSection({ name, sum, count, className, children }:
   if (count < FOLD_FROM) return <section aria-label={name} className={className}><h3 className="m-0">{name}</h3>{children}</section>
   return (
     <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary><h3 className="m-0 inline">{name}</h3> <span className="muted">{sum}</span></summary>
+      <summary><h3 className="m-0 inline">{name}</h3>{sum !== '' && <span className="muted">{` · ${sum}`}</span>}</summary>
       {open && <section aria-label={name} className={`${className} mt-2`}>{children}</section>}
     </details>
   )

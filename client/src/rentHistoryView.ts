@@ -190,7 +190,14 @@ function averageChart(parts: readonly RentPart[]): RentChart | null {
 
 // ---------- Ansicht ----------
 
-export type RentBlock = { id: string; name: string; table: RentTable; printTable: RentTable; notes: string[]; cut: string; latest: string }
+function spanOf(parts: readonly { report: RentHistoryReport }[]): string {
+  const years = rentYears(parts)
+  const [first, last] = [years[0], years.at(-1)]
+  return first !== undefined && last !== undefined ? spanText({ from: first, to: last }) : ''
+}
+
+// `span`: die Jahre dieses Objekts, ein archiviertes endet früher
+export type RentBlock = { id: string; name: string; span: string; table: RentTable; printTable: RentTable; notes: string[]; cut: string; latest: string }
 export type RentView = {
   several: boolean
   parts: RentPart[]
@@ -236,22 +243,24 @@ export function rentHistoryView(given: readonly RentPart[], filter: ReportFilter
   const count = (list: readonly RentPart[]): number => list.reduce((a, p) => a + (p.report.columns.length > 0 ? p.report.units.length : 0), 0)
   const left = count(cut) - count(each)
   const only = parts[0]?.report ?? NOTHING
-  const years = rentYears(parts)
-  const [first, last] = [years[0], years.at(-1)]
   const gone = parts.filter((p) => p.report.columns.some((c) => c.archived))
   const latest = (p: RentPart): string => {
-    const c = sharedColumns([p]).filter((x) => sumAt([p], x.key, false).count > 0).at(-1)
-    const cents = c ? averageCents(sumAt([p], c.key, false)) : null
-    return c && cents !== null ? `Durchschnitt ${c.head}: ${perM2Text(cents)}` : ''
+    // Vermietet ein Haus nur Zimmer, deren Durchschnitt
+    for (const room of [false, true]) {
+      const c = sharedColumns([p]).filter((x) => sumAt([p], x.key, room).count > 0).at(-1)
+      const cents = c ? averageCents(sumAt([p], c.key, room)) : null
+      if (c && cents !== null) return `Durchschnitt ${room ? 'der Zimmer ' : ''}${c.head}: ${perM2Text(cents)}`
+    }
+    return ''
   }
   const allColumns = several ? sharedColumns(parts) : only.columns
   return {
     several, parts, averages: several ? averageTable(parts) : null, printAverages: several ? averageTable(parts, PRINT_YEARS) : null,
-    blocks: several && grouped ? parts.map((p) => ({ id: p.id, name: p.name, table: rentTable(p.report), printTable: rentTable(printedReport(p.report)), notes: propertyNotes(p), cut: printedNote(p.report.columns), latest: latest(p) })) : [],
+    blocks: several && grouped ? parts.map((p) => ({ id: p.id, name: p.name, span: spanOf([p]), table: rentTable(p.report), printTable: rentTable(printedReport(p.report)), notes: propertyNotes(p), cut: printedNote(p.report.columns), latest: latest(p) })) : [],
     table: several ? mixedTable(parts) : rentTable(only), printTable: several ? mixedTable(parts, PRINT_YEARS) : rentTable(printedReport(only)),
     chart: several ? averageChart(parts) : rentHistoryChart(only),
     notes: [RENT_HISTORY_NOTE, ...(several ? [AVERAGE_NOTE] : parts.flatMap(propertyNotes)), notResidentialText(given.reduce((a, p) => a + p.report.notResidential, 0))].filter((t) => t !== ''),
-    cut: printedNote(allColumns), span: first !== undefined && last !== undefined ? spanText({ from: first, to: last }) : '', empty: parts.length === 0,
+    cut: printedNote(allColumns), span: spanOf(parts), empty: parts.length === 0,
     gaps: [
       left > 0 ? `Nicht enthalten: ${unitsText(left)}, die der Filter weglässt.` : '',
       several && quiet.length > 0 ? `Ohne eingetragene Kaltmiete${range ? ` ${spanText(range)}` : ''}: ${namesText(quiet.map((p) => p.name))}.` : '',
@@ -269,8 +278,8 @@ const num = (label: string): PrintColumn => ({ label, num: true })
 const wide = (label: string): PrintColumn => ({ label, num: true, wraps: true })
 const joined = (cell: readonly string[]): string => cell.filter((t) => t !== '').join('\n')
 export function rentHistoryPrint(v: RentView, place: string, facts: PrintList['facts']): PrintList {
-  const byUnit = (name: string, t: RentTable, notes: string[], ownPage: boolean): PrintSection => ({
-    title: `${name} · Kaltmiete je Wohnung · ${v.span}`, headed: true, ...(ownPage ? { ownPage } : {}),
+  const byUnit = (name: string, span: string, t: RentTable, notes: string[], ownPage: boolean): PrintSection => ({
+    title: `${name} · Kaltmiete je Wohnung · ${span}`, headed: true, ...(ownPage ? { ownPage } : {}),
     columns: [{ label: 'Wohnung' }, num('Fläche'), ...t.columns.map((c) => wide(c.head)), ...(t.change ? [{ label: 'Letzte Änderung' }] : [])],
     groups: [
       { head: null, rows: t.lines.map((l) => [l.name, l.area, ...l.cells.map((c) => joined([c.rent, c.perM2, c.tenant, c.note])), ...(t.change ? [l.lastChange] : [])]) },
@@ -282,12 +291,12 @@ export function rentHistoryPrint(v: RentView, place: string, facts: PrintList['f
   const { printAverages: a } = v
   return {
     title: RENT_HISTORY_TITLE, facts, columns: [], rows: [],
-    sections: a === null ? [byUnit(place, v.printTable, [...general, v.cut], false)] : [
+    sections: a === null ? [byUnit(place, v.span, v.printTable, [...general, v.cut], false)] : [
       {
         title: `${place} · Durchschnittliche Kaltmiete je m² · ${v.span}`, headed: true, columns: [{ label: 'Objekt' }, ...a.columns.map((c) => num(c.head))],
         groups: [{ head: null, rows: [...a.lines, ...a.foot].map((l) => [l.name, ...l.cells.map(joined)]) }], notes: [...general, v.cut].filter((t) => t !== ''),
       },
-      ...(v.blocks.length > 0 ? v.blocks.map((b) => byUnit(b.name, b.printTable, [...b.notes, b.cut], true)) : [byUnit(place, v.printTable, [v.cut], true)]),
+      ...(v.blocks.length > 0 ? v.blocks.map((b) => byUnit(b.name, b.span, b.printTable, [...b.notes, b.cut], true)) : [byUnit(place, v.span, v.printTable, [v.cut], true)]),
     ],
   }
 }

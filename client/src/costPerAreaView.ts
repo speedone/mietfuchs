@@ -254,7 +254,8 @@ function chartOf(parts: readonly AreaPart[], sums: readonly Column[]): AreaChart
 // ---------- Ansicht ----------
 
 // `latest`: der letzte gezeigte Zeitraum in einem Satz, für den zugeklappten Abschnitt
-export type AreaBlock = { id: string; name: string; latest: string; lines: OverviewLine[]; categories: CategoryTable; printCategories: CategoryTable; chartNotes: string[] }
+// `span`: die Jahre dieses Objekts
+export type AreaBlock = { id: string; name: string; span: string; latest: string; lines: OverviewLine[]; categories: CategoryTable; printCategories: CategoryTable; chartNotes: string[] }
 export type AreaView = {
   several: boolean
   narrowed: boolean
@@ -289,8 +290,13 @@ export function costPerAreaView(given: readonly AreaPart[], filter: ReportFilter
   const each = given.filter((p) => inYears(p).length > 0).map(narrow)
   const unmatched = each.filter((p) => !inYears(p).some(counts))
   const parts = several ? each.filter((p) => inYears(p).some(counts)) : each
-  const block = (id: string, name: string, periods: readonly Column[]): AreaBlock => ({
-    id, name, lines: overviewLines(periods, narrowed, shows), latest: latestText(overviewLines(periods, narrowed, shows).at(-1)), categories: categoryTable(periods, undefined, shows), printCategories: categoryTable(periods, PRINT_CATEGORY_PERIODS, shows),
+  const spanOf = (list: readonly AreaPart[]): string => {
+    const years = costYears(list).filter((y) => inRange(y, range))
+    const [first, last] = [years[0], years.at(-1)]
+    return first !== undefined && last !== undefined ? spanText({ from: first, to: last }) : ''
+  }
+  const block = (id: string, name: string, periods: readonly Column[], of: readonly AreaPart[]): AreaBlock => ({
+    id, name, span: spanOf(of), lines: overviewLines(periods, narrowed, shows), latest: latestText(overviewLines(periods, narrowed, shows).at(-1)), categories: categoryTable(periods, undefined, shows), printCategories: categoryTable(periods, PRINT_CATEGORY_PERIODS, shows),
     chartNotes: costPerAreaChart(periods.filter(shows))?.notes ?? [],
   })
   const sums = several ? sumYears(parts) : []
@@ -301,17 +307,15 @@ export function costPerAreaView(given: readonly AreaPart[], filter: ReportFilter
   const before = given.flatMap(inYears)
   const left = total(before) - total(shownPeriods)
   const balance = before.reduce((a, p) => a + p.balanceCents, 0)
-  const years = costYears(parts).filter((y) => inRange(y, range))
-  const [first, last] = [years[0], years.at(-1)]
   const offCalendar = parts.filter((p) => inYears(p).some((x) => !x.from.endsWith('-01-01'))).map((p) => p.name)
   return {
     several, narrowed, parts, shows,
-    all: several ? block('alle', '', sums) : block(only?.id ?? '', only?.name ?? '', only?.report.periods ?? []),
+    all: several ? block('alle', '', sums, parts) : block(only?.id ?? '', only?.name ?? '', only?.report.periods ?? [], parts),
     perProperty: several ? propertyTable(parts, shownSums, narrowed) : null, printPerProperty: several ? propertyTable(parts, shownSums, narrowed, PRINT_CATEGORY_PERIODS) : null,
-    blocks: several && grouped ? parts.map((p) => block(p.id, p.name, p.report.periods)) : [],
+    blocks: several && grouped ? parts.map((p) => block(p.id, p.name, p.report.periods, [p])) : [],
     chart: several ? chartOf(parts, shownSums) : costPerAreaChart(shownPeriods),
     heating: shownPeriods.some((p) => p.heatingCents !== 0), other: shownPeriods.some((p) => p.notAllocableCents !== 0),
-    span: first !== undefined && last !== undefined ? spanText({ from: first, to: last }) : '',
+    span: spanOf(parts),
     empty: !shownPeriods.some(counts),
     gaps: [
       narrowed && left !== 0 ? `Nicht enthalten: ${fmtEuro(left)}, die der Filter weglässt.` : '',
@@ -347,7 +351,7 @@ export function costPerAreaPrint(v: AreaView, place: string, facts: PrintList['f
   const first = v.several ? 'Abrechnungsjahr' : 'Zeitraum'
   const joined = (cell: readonly string[]): string => cell.join('\n')
   const overview = (b: AreaBlock, name: string, label: string, notes: string[], ownPage: boolean): PrintSection => ({
-    title: `${name} · Kosten je ${label} · ${v.span}`, headed: true, ...(ownPage ? { ownPage } : {}), columns: [{ label }, { label: 'Stand' }, ...overviewColumns(v).map(num)],
+    title: `${name} · Kosten je ${label} · ${b.span}`, headed: true, ...(ownPage ? { ownPage } : {}), columns: [{ label }, { label: 'Stand' }, ...overviewColumns(v).map(num)],
     groups: [{ head: null, rows: b.lines.map((l) => [l.label, l.state, ...overviewCells(l, v).map(joined)]) }], notes: [...groupedNotes(b.lines), ...b.chartNotes, ...notes],
   })
   const categories = (b: AreaBlock, name: string): PrintSection[] => {
@@ -366,7 +370,7 @@ export function costPerAreaPrint(v: AreaView, place: string, facts: PrintList['f
       overview(v.all, place, first, [...v.gaps, areaNote(v)], false),
       ...(table ? [{
         title: `${table.title} · ${v.span}`, headed: true as const, columns: [{ label: 'Objekt' }, ...table.columns.map((c) => wide(c.label))],
-        groups: [{ head: null, rows: table.rows.map((r) => [r.name, ...r.cells.map(joined)]), foot: ['Zusammen', ...table.foot.map((c) => c.join(', '))] }], ...(cut === '' ? {} : { notes: [cut] }),
+        groups: [{ head: null, rows: table.rows.map((r) => [r.name, ...r.cells.map(joined)]), foot: ['Zusammen', ...table.foot.map(joined)] }], ...(cut === '' ? {} : { notes: [cut] }),
       }] : []),
       ...(v.blocks.length > 0 ? v.blocks.flatMap((b) => [overview(b, b.name, 'Zeitraum', [], true), ...categories(b, b.name)]) : categories(v.all, place)),
     ],

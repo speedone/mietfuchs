@@ -88,7 +88,8 @@ function TenantsTable({ name, table }: { name: string; table: TenantTable }) {
             {t.cells.map((cell, i) => (
               <td key={table.columns[i]?.key ?? i} className={`num wraps${cell.some((c) => c.above) ? ' result-history-above' : ''}`} data-label={table.columns[i]?.label ?? ''}>
                 {cell.map((c, k) => (
-                  <span key={k} className="block">
+                  // Zwei Zeiträume in einem Jahr untereinander; einer steht am Handy neben seiner Beschriftung
+                  <span key={k} className={cell.length > 1 ? 'block' : undefined}>
                     <span className="nowrap">{c.result}</span>
                     {c.parts.map((p) => <span key={p} className="cell-sub block nowrap">{p}</span>)}
                     {c.note !== '' && <span className="cell-sub block">{c.note}</span>}

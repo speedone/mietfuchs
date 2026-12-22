@@ -181,8 +181,15 @@ export function resultHistoryChart(sums: readonly Pick<SumLine, 'label' | 'sums'
 
 // ---------- Ansicht ----------
 
+function spanOf(parts: readonly Shown[]): string {
+  const years = resultYears(parts)
+  const [first, last] = [years[0], years.at(-1)]
+  return first !== undefined && last !== undefined ? spanText({ from: first, to: last }) : ''
+}
+
 export type PropertySum = { key: string; name: string; note: string; cells: string[] }
-export type ResultBlock = { id: string; name: string; periods: PeriodLine[]; table: TenantTable; printTable: TenantTable; notices: NoticeLine[]; sum: string }
+// `span`: die Jahre dieses Objekts
+export type ResultBlock = { id: string; name: string; span: string; periods: PeriodLine[]; table: TenantTable; printTable: TenantTable; notices: NoticeLine[]; sum: string }
 export type ResultHistoryView = {
   several: boolean
   parts: Shown[]
@@ -228,19 +235,17 @@ export function resultHistoryView(given: readonly HistoryPart[], filter: ReportF
     const labels = key === 'summe' ? [] : list.flatMap((p) => p.report.periods.filter((q) => q.problems.length > 0).map((q) => q.label))
     return { key, name, note: labels.length > 0 ? `Unvollständig ${labels.join(', ')}, Grund oben.` : '', cells: resultCells(lineOf({ key, label: name, stand: '', problems: [], sums: total(list) }, without)) }
   }
-  const years = resultYears(parts)
-  const [first, last] = [years[0], years.at(-1)]
   const offCalendar = parts.filter((p) => p.report.periods.some((q) => !q.from.endsWith('-01-01'))).map((p) => p.name)
   return {
     several, parts, periods: sums.map((s) => lineOf(s, without)), chart: resultHistoryChart(sums),
     perProperty: several ? { rows: parts.map((p) => sumRow(p.id, p.name, [p])), foot: sumRow('summe', `Summe über ${parts.length} ${parts.length === 1 ? 'Objekt' : 'Objekte'}`, parts) } : null,
     blocks: several && grouped ? parts.map((p) => ({
-      id: p.id, name: p.name, periods: periodLines(p.report, without), table: tenantTable(p.report), printTable: tenantTable(p.report, PRINT_PERIODS), notices: noticeLines(p.report),
+      id: p.id, name: p.name, span: spanOf([p]), periods: periodLines(p.report, without), table: tenantTable(p.report), printTable: tenantTable(p.report, PRINT_PERIODS), notices: noticeLines(p.report),
       sum: sumRow(p.id, p.name, [p]).cells.at(-1) ?? '',
     })) : [],
     table: several ? mixedTenantTable(parts) : tenantTable(parts[0]?.report ?? NOTHING), printTable: several ? mixedTenantTable(parts, PRINT_PERIODS) : tenantTable(parts[0]?.report ?? NOTHING, PRINT_PERIODS),
     notices: parts.flatMap((p) => noticeLines(p.report, several ? p.name : null)),
-    span: first !== undefined && last !== undefined ? spanText({ from: first, to: last }) : '',
+    span: spanOf(parts),
     empty: parts.length === 0,
     gaps: [
       left > 0 ? `Nicht enthalten: ${countText(left)}, die der Filter weglässt.` : '',
@@ -257,8 +262,8 @@ const NOTHING: ResultHistoryReport = { propertyId: '', propertyName: '', today: 
 const num = (label: string): PrintColumn => ({ label, num: true })
 const wide = (label: string): PrintColumn => ({ label, num: true, wraps: true })
 export function resultHistoryPrint(v: ResultHistoryView, place: string, facts: PrintList['facts']): PrintList {
-  const byPeriod = (name: string, first: string, periods: readonly PeriodLine[], notes: string[], ownPage: boolean): PrintSection => ({
-    title: `${name} · Summe je ${first} · ${v.span}`, headed: true, ...(ownPage ? { ownPage } : {}), columns: [{ label: first }, { label: 'Stand' }, ...AMOUNTS.slice(0, -1).map(num), wide('Ergebnis')],
+  const byPeriod = (name: string, span: string, first: string, periods: readonly PeriodLine[], notes: string[], ownPage: boolean): PrintSection => ({
+    title: `${name} · Summe je ${first} · ${span}`, headed: true, ...(ownPage ? { ownPage } : {}), columns: [{ label: first }, { label: 'Stand' }, ...AMOUNTS.slice(0, -1).map(num), wide('Ergebnis')],
     groups: [{ head: null, rows: periods.map((l) => [l.label, l.stand, ...resultCells(l)]) }], notes: [...groupedNotes(periods.map((l) => ({ label: l.label, notes: l.problems }))), ...notes],
   })
   const byTenant = (name: string, table: TenantTable, count: number, notices: readonly NoticeLine[]): PrintSection => ({
@@ -266,15 +271,16 @@ export function resultHistoryPrint(v: ResultHistoryView, place: string, facts: P
     groups: [{ head: null, rows: table.lines.map((t) => [`${t.name}\n${t.unit}`, ...t.cells.map((lines) => lines.flatMap((c) => [c.result, ...c.parts, ...(c.note === '' ? [] : [c.note])]).join('\n'))]) }],
     notes: [printedNote(count), ...notices.map((n) => `${n.title}: ${n.text}`)].filter((t) => t !== ''),
   })
-  const row = (s: PropertySum): string[] => [s.name, ...s.cells, s.note]
+  const noted = v.perProperty?.rows.some((r) => r.note !== '') ?? false
+  const row = (s: PropertySum): string[] => [s.name, ...s.cells, ...(noted ? [s.note] : [])]
   return {
     title: RESULT_HISTORY_TITLE, facts, columns: [], rows: [],
     sections: [
       // Was gezählt ist, gleich auf der ersten Seite
-      byPeriod(place, v.several ? 'Abrechnungsjahr' : 'Zeitraum', v.periods, [...v.gaps, RESULT_HISTORY_NOTE], false),
-      ...(v.perProperty ? [{ title: `Summe je Objekt · ${v.span}`, headed: true as const, columns: [{ label: 'Objekt' }, ...AMOUNTS.slice(0, -1).map(num), wide('Ergebnis'), { label: 'Hinweis' }], groups: [{ head: null, rows: v.perProperty.rows.map(row), foot: row(v.perProperty.foot) }] }] : []),
+      byPeriod(place, v.span, v.several ? 'Abrechnungsjahr' : 'Zeitraum', v.periods, [...v.gaps, RESULT_HISTORY_NOTE], false),
+      ...(v.perProperty ? [{ title: `Summe je Objekt · ${v.span}`, headed: true as const, columns: [{ label: 'Objekt' }, ...AMOUNTS.slice(0, -1).map(num), wide('Ergebnis'), ...(noted ? [{ label: 'Hinweis' }] : [])], groups: [{ head: null, rows: v.perProperty.rows.map(row), foot: row(v.perProperty.foot) }] }] : []),
       ...(v.blocks.length > 0
-        ? v.blocks.flatMap((b) => [byPeriod(b.name, 'Zeitraum', b.periods, [], true), byTenant(b.name, b.printTable, b.table.columns.length, b.notices)])
+        ? v.blocks.flatMap((b) => [byPeriod(b.name, b.span, 'Zeitraum', b.periods, [], true), byTenant(b.name, b.printTable, b.table.columns.length, b.notices)])
         : [byTenant(place, v.printTable, v.table.columns.length, v.notices)]),
     ],
   }

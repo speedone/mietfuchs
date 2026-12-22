@@ -49,7 +49,7 @@ function Printer({ list, onDone }: { list: PrintList; onDone: () => void }) {
                     {row.map((cell, j) => <td key={j} className={numClass(columns[j])}>{cell.split('\n').map((line, n) => <div key={n}>{softBreak(line)}</div>)}</td>)}
                   </tr>
                 )),
-                ...(g.foot ? [<tr key={`summe ${k}`} className="list-foot">{g.foot.map((cell, j) => <td key={j} className={columns[j]?.num && 'num'}>{softBreak(cell)}</td>)}</tr>] : []),
+                ...(g.foot ? [<tr key={`summe ${k}`} className="list-foot">{g.foot.map((cell, j) => <td key={j} className={columns[j]?.num && 'num'}>{cell.split('\n').map((line, n) => <div key={n}>{softBreak(line)}</div>)}</td>)}</tr>] : []),
               ])}
             </tbody>
           </Table>
