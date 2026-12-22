@@ -164,6 +164,8 @@ test('Mietrückstand in Raten: eine Zahlung vor dem Anlegen zählt nicht als Rat
   assert.equal(reminder.open.find((m) => m.month === '2025-11')?.openCents, view.overdueCents)
   assert.equal(reminder.open.find((m) => m.month === '2025-12')?.openCents, undefined)
   assert.equal(statement.openTotalCents, 30000 + 80000)
+  // #1140: der Rest der Vereinbarung ist gestundet, nicht im Rückstand
+  assert.equal(statement.account?.deferredCents, view.openCents - view.overdueCents)
   assert.equal(await arrearsOf(s, t.id), 30000 + 80000)
 }))
 

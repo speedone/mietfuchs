@@ -407,11 +407,23 @@ test('Mietkonto-Auszug: Zeile wie im Mietkonto, Erinnerung aus dem laufenden Jah
     assert.equal(left.reminder.totalCents, ledger2026.carriedOnly.find((r) => r.tenancyId === gone.id)?.openCents)
     assert.equal(left.reminder.totalCents, 120000)
     assert.deepEqual(left.reminder.open.map((o) => o.month), ['2025-09', '2025-10'])
+    // #1140: auch ohne Zeile im Jahr sagt der Auszug, was das Konto führt
+    assert.deepEqual(left.statement.account, { notDemandableCents: 0, deferredCents: 0, closingBalanceCents: -120000 })
+
+    // Mietkonto ab Januar 2025 geführt, wie der Mietbeginn; der Ausgezogene hat für 2026 nichts vorausgezahlt
+    assert.deepEqual(left.statement.recording, { rentRecorded: true, from: null, rentReceivedCents: 480000, afterAsOf: false, prepaid: [] })
+    assert.equal(left.depositRentCents, 0)
 
     const missing = await fetch(`${s.base}/api/rentledger/2026/statement/fremd`)
     assert.equal(missing.status, 404)
     assert.match((await jsonOf<{ error: string }>(missing)).error, /Mietverhältnis gibt es in diesem Objekt nicht/)
     assert.equal((await journalOf(s)).length, journalBefore, 'der Auszug schreibt nichts in den Verlauf')
+    // #1140: Was im Jahr aus der Kaution auf die Miete verrechnet ist, steht im Gezahlten und daneben
+    await post('/api/deposit-entries', { tenancyId: a.id, date: '2025-01-02', kind: 'received', amountCents: 100000 })
+    await post('/api/deposit-entries', { tenancyId: a.id, date: '2026-03-10', kind: 'applied', purpose: 'rent', amountCents: 25000 })
+    const applied = await s.api<RentStatementView>(`/api/rentledger/2026/statement/${a.id}`)
+    assert.equal(applied.depositRentCents, 25000)
+    assert.equal(applied.statement.row?.paidYearCents, 85000)
   })
 })
 

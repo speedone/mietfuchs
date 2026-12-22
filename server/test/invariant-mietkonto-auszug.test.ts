@@ -59,6 +59,12 @@ test('Zufallsbestände: Zeile, offene Monate und Zahlungen je Monat des Auszugs 
         assert.equal(statement.open.reduce((a, o) => a + o.openCents, 0), expected, `${at}: Summe der Monate`)
         assert.ok(statement.open.every((o) => o.openCents > 0), `${at}: nur offene Monate`)
         assert.deepEqual(statement.open.map((o) => o.month), statement.open.map((o) => o.month).sort(), `${at}: Reihenfolge`)
+        // #1140: das Konto neben dem Rückstand, auch für einen Ausgezogenen ohne Zeile
+        assert.equal(statement.account?.notDemandableCents ?? 0, row?.notDemandableCents ?? gone?.notDemandableCents ?? 0, `${at}: nicht mehr einzeln einforderbar`)
+        if (row) assert.equal(statement.account?.closingBalanceCents, row.closingBalanceCents, `${at}: Endsaldo`)
+        // Was für Monate nach dem Stichtag gezahlt ist, steckt im Gezahlten
+        assert.ok(statement.recording.prepaid.every((p) => p.cents > 0 && p.month > (('asOf' in options ? options.asOf : undefined) ?? `${year}-12`).slice(0, 7)), `${at}: im Voraus`)
+        assert.ok(statement.recording.prepaid.reduce((a, p) => a + p.cents, 0) <= payments.filter((p) => p.amountCents > 0).reduce((a, p) => a + p.amountCents, 0), `${at}: im Voraus höchstens das Gezahlte`)
         if (expected > 0) withArrears++
         if (gone) carried++
         if (row === null) {
@@ -103,6 +109,29 @@ test('Beispiel: zwei offene Monate über den Jahreswechsel mit Fälligkeit, eine
   assert.equal(january.openCents, 40000)
   assert.equal(statement.tenantName, 'Mieter')
   assert.equal(statement.unitName, 'EG')
+})
+
+// #1140, Durchsicht zu „Stand des Mietverhältnisses“: was das Blatt über die Erfassung sagt.
+test('Erfassung: ohne Mietzahlung, späterer Beginn, bestimmte Vorauszahlung bei offenem Vormonat, Zahlung vor dem Mietbeginn', () => {
+  const rents = { baseRents: [{ from: '2025-01', monthlyCents: 50000 }], prepayments: [{ from: '2025-01', monthlyCents: 10000 }] }
+  const of = (start: string, end: string | null, payments: SnapshotPayment[], year = 2026) =>
+    (rentStatement(snapshotOf(sourceOf(rentTenancy({ start, end, ...rents }), payments), year), 't', { asOf: '2026-12-22' }) ?? assert.fail('keine Auskunft'))
+  const paid = (id: string, date: string, more: Partial<SnapshotPayment> = {}): SnapshotPayment => ({ ...rentPayment(id, date, 60000), tenancyId: 't', ...more })
+  assert.deepEqual(of('2025-01-01', null, []).recording, { rentRecorded: false, from: null, rentReceivedCents: 0, afterAsOf: false, prepaid: [] })
+  assert.equal(of('2025-01-01', null, [paid('a', '2026-03-03')]).recording.from, '2026-03')
+  // Vor dem Jahr ausgezogen, ohne Zeile: der Beginn steht trotzdem da
+  const gone = of('2025-01-01', '2025-10-31', [paid('a', '2025-03-03')])
+  assert.equal(gone.row, null)
+  assert.equal(gone.recording.from, '2025-03')
+  // November offen, Januar laut Verwendungszweck gezahlt: der Endsaldo gleicht beides aus, die Vorauszahlung steht daneben
+  const months = [...monthsBetween('2025-01', '2026-10'), '2026-12'].map((m, k) => paid(`p${k}`, `${m}-03`, { designatedMonth: m }))
+  const ahead = of('2025-01-01', null, [...months, paid('jan', '2026-12-20', { designatedMonth: '2027-01' }), paid('spaet', '2026-12-28', { designatedMonth: '2027-02' })])
+  assert.deepEqual(ahead.open.map((o) => o.month), ['2026-11'])
+  assert.deepEqual(ahead.recording.prepaid, [{ month: '2027-01', cents: 60000 }, { month: '2027-02', cents: 60000 }])
+  assert.equal(ahead.recording.afterAsOf, true)
+  const future = of('2027-02-01', null, [paid('a', '2026-12-18')])
+  assert.equal(future.account, null)
+  assert.equal(future.recording.rentReceivedCents, 60000)
 })
 
 // Durchsicht S1: Im Auszug eines vergangenen Jahres steht eine Teilzahlung nach dem 31.12. auf einen Monat des Jahres
