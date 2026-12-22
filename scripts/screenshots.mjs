@@ -120,6 +120,11 @@ async function shoot(browser, base) {
   await go('Zähler')
   await save('zaehler')
 
+  // Die Kacheln der Berichte, nach Fragen geordnet (#1128)
+  await go('Berichte')
+  await page.getByRole('heading', { name: 'Was kostet mein Haus?' }).waitFor()
+  await save('berichte')
+
   await go('Stammdaten')
   await save('stammdaten')
 
