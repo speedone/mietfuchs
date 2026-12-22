@@ -31,7 +31,11 @@ jobs:
       - name: Umfang
         id: scope
         run: |
-          if [ "${{ github.event_name }}" = pull_request ] && ! git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -qv '\.md$'; then
+          [ "${{ github.event_name }}" = pull_request ] || exit 0
+          # Eigene Zeile: Scheitert git diff, wird der Job rot, statt „nur Markdown“ zu melden. --no-renames nennt bei einer
+          # Umbenennung von .ts nach .md beide Namen.
+          files=$(git diff --name-only --no-renames "origin/${{ github.base_ref }}...HEAD")
+          if [ -n "$files" ] && ! grep -qv '\.md$' <<< "$files"; then
             echo "Nur Markdown geändert: nur die Tests, die Markdown lesen."
             echo "docs=true" >> "$GITHUB_OUTPUT"
           fi

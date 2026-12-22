@@ -173,10 +173,17 @@ test('CI: die Teile der Servertests decken alle Dateien ab, „Tests und Build�
     const name = new RegExp(`^\\s+(\\w+): \\$\\{\\{ needs\\.${job}\\.result \\}\\}$`, 'm').exec(gate)?.[1] ?? assert.fail(`${job}: Ergebnis fehlt`)
     assert.ok(gate.includes(`[ "$${name}" = success ]`), `${job}: Ergebnis muss success sein`)
   }
+  assert.doesNotMatch(gate, /\|\|/, 'alle Ergebnisse zugleich, kein „oder“')
+  assert.doesNotMatch(yml, /continue-on-error|^\s+exclude:/m, 'kein Job darf rot sein oder fehlen, ohne dass es auffällt')
   // Zusammen derselbe Umfang wie `npm test`: Server in den Teilen, Oberfläche und Programmfenster in „Prüfung“
   const checks = jobs.get('checks') ?? assert.fail('Job checks fehlt in ci.yml')
   assert.match(checks, /run: npm run test:client$/m)
   assert.match(checks, /run: npm --prefix desktop test$/m)
+  for (const step of [/run: npm run typecheck$/m, /run: npm run build$/m, /scripts\/smoke-test\.mjs/, /scripts\/print-width-check\.mjs/]) assert.match(checks, step)
+  // „Umfang“ darf bei einem Fehler nicht „nur Markdown“ melden: git diff steht für sich, sonst verschluckt eine Pipe seinen Fehler
+  const scope = jobs.get('scope') ?? assert.fail('Job scope fehlt in ci.yml')
+  assert.match(scope, /^\s+files=\$\(git diff --name-only --no-renames "[^"|]+"\)$/m)
+  assert.match(scope, /\[ -n "\$files" \]/)
 })
 
 // v0.15.1 hielten acht Scanner den Server des Fensters für Schadsoftware. Geprüft wird vor dem Anhängen, mit dem Secret,
