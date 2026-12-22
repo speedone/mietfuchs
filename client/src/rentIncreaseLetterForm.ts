@@ -419,17 +419,18 @@ export function decisionQuestion(x: Pick<RentIncrease, 'kind' | 'toCents' | 'eff
 // Entwurf haben keinen Schritt davor.
 export const UNDO_INTRO = 'Falsch eingetragen?'
 
-// Die Frist am versandten Verlangen (#1178): ohne Antwort wie bisher die Zustimmungsfrist, nach einer Ablehnung oder teilweisen
-// Zustimmung die Klagefrist, bis sie abgelaufen ist (dieselben Abschnitte wie „Demnächst fällig“).
+// Die Frist am versandten Verlangen (#1178): ohne Antwort zuerst nur die Zustimmungsfrist, danach und nach einer Ablehnung oder
+// teilweisen Zustimmung die Klagefrist, bis sie abgelaufen ist (dieselben Abschnitte wie „Demnächst fällig“).
 export function consentNote(x: Pick<RentIncrease, 'kind' | 'status' | 'receivedOn' | 'toCents' | 'agreedCents'>, c: RentIncreaseConsent | null, today: string): string | null {
   const missing = consentMissing(x)
   if (missing === null || c === null) return null
   const consent = `Zustimmungsfrist bis ${fmtDate(c.consentEndOnWorkday)}`
-  if (missing === 'unanswered') return consent
   const stage = consentStage(c, today)
+  if (missing === 'unanswered' && stage === 'running') return consent
   if (stage === 'lapsed') return `Klagefrist am ${fmtDate(c.suitEnd)} abgelaufen`
   const suit = `Klage ab ${fmtDate(c.suitFrom)} bis ${fmtDate(c.suitEnd)}`
-  return stage === 'running' ? `${consent}, ${suit}` : suit
+  if (stage === 'running') return `${consent}, ${suit}`
+  return missing === 'unanswered' ? `Zustimmungsfrist abgelaufen, ${suit}` : suit
 }
 export const FULL_CONSENT_LATER = 'Stimmt der Mieter später ganz zu: erst „Eingetragene Antwort löschen …“, dann „Zugestimmt …“ eintragen.'
 
