@@ -887,7 +887,7 @@ function Shell() {
         {relocation === 'none' && !relocationManual && (!databaseClosed || tab === 'hilfe') && <>
         {tab !== 'hilfe' && <LoadGate state={stockState} retry={retryStock} what="Ihre Wohnungen und Einstellungen">
         {tab === 'cockpit' && (
-          <Cockpit units={units} tenancies={tenancies} settings={settings} updateStatus={update.status} updateDownloads={update.updater?.owner === 'window'} consentHeld={arrival !== null} reload={reload} onNavigate={(t, f) => void navigate(t, f ?? null)} onOpenGuide={(id) => openGuide(id)} overview={cockpitView} focus={focus} onFocusDone={clearFocus} />
+          <Cockpit units={units} tenancies={tenancies} settings={settings} updateStatus={update.status} updateDownloads={update.updater?.owner === 'window'} consentHeld={arrival !== null} reload={reload} onNavigate={(t, f) => void navigate(t, f ?? null)} onOpenGuide={(id) => openGuide(id)} overview={cockpitView} />
         )}
         {tab === 'stammdaten' && (
           <Stammdaten units={units} tenancies={tenancies} settings={settings} reload={reload} focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)} />

@@ -399,6 +399,29 @@ Kosten im Zeitraum hat keine Zeile. `Abrechnung` ist `Entwurf` oder `abgeschloss
 Je Posten eine Zeile mit denselben Spalten wie „Als CSV“ an der Karte im Mietkonto, bei mehreren Objekten mit der Spalte `Objekt`
 davor. Die Datei heißt `nachzahlungen-und-guthaben-<Objekt, Alle-Objekte oder 3-Objekte>-<Jahr>.csv`.
 
+### Mietrückstände als CSV (Seite „Berichte“, „Mietrückstände“, „Als CSV exportieren“)
+
+Je Mieter eine Zeile, auch wenn nur eine sonstige Forderung offen ist. Die Spalten (bei mehreren Objekten `Objekt` davor):
+`Mieter;Wohnung;Ausgezogen am;Rückstand (EUR);In Raten gestundet (EUR);Nur noch über die Abrechnung (EUR);Mietrückstand aus einem anderen Programm (EUR);Sonstige Forderungen offen (EUR);Hinweis`.
+
+Jede Spalte ist ein eigener Betrag, keiner steckt in einem anderen. Leer heißt: nichts offen oder nicht bekannt. Die Datei heißt
+`mietrueckstaende-<Objekt, Alle-Objekte oder 3-Objekte>-<Tag>.csv`.
+
+### Zahlungen je Monat als CSV (Seite „Berichte“, „Zahlungen je Monat“, „Als CSV exportieren“)
+
+Je Mieter und Monat eine Zeile. Die Spalten (bei mehreren Objekten `Objekt` davor):
+`Mieter;Wohnung;Monat;Vereinbart (EUR);Gezahlt (EUR);Offen (EUR);Stand`.
+
+`Gezahlt` ist, was für den Monat zählt, auch wenn es früher oder später einging. Ein nicht geführter Monat hat leere Beträge und den Grund
+in `Stand`. `Offen` ist nur der Rückstand; Gestundetes und was nur noch über die Abrechnung geht, nennt `Stand`. Offenes aus früheren
+Jahren hat eine eigene Zeile (`vor 2026` in der Spalte `Monat`). Die Datei heißt
+`zahlungen-je-monat-<Objekt, Alle-Objekte oder 3-Objekte>-<Jahr>.csv`.
+
+### Kautionen als CSV (Seite „Berichte“, „Kautionen“, „Als CSV exportieren“)
+
+Je Kaution eine Zeile mit denselben Spalten wie „Als CSV“ im Reiter „Kautionen“ des Mietkontos, bei mehreren Objekten mit der Spalte
+`Objekt`. Die Datei heißt `kautionen-<Objekt, Alle-Objekte oder 3-Objekte>-<Tag>.csv`.
+
 ### Mieterhöhungen als CSV (Seite „Berichte“, „Mieterhöhungen im Überblick“, „Als CSV exportieren“)
 
 Je Mietverhältnis eine Zeile mit denselben Spalten wie „Als CSV“ im Fenster der Stammdaten, bei mehreren Objekten mit der Spalte

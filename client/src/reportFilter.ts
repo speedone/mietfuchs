@@ -9,6 +9,7 @@ import { isArchived } from '../../shared/archive.ts'
 import type { Property, UnitKind } from '../../shared/types.ts'
 import type { FilterMark, FilterRange, FilterValue } from './filterView'
 import { boundsText, compareLabel, setBounds, type FilterGroup, type RangeText } from './tableView'
+import { LEDGER_STANDING } from './ledgerTable'
 import { propertyName } from './propertyView'
 import type { ReportViewId } from './reports'
 import { REPORT_SOURCES, type DimensionId, type GroupingId, type ReportScope } from './reportSources'
@@ -50,6 +51,8 @@ const DIMENSIONS: Record<ValueDim, { group: string; label: (value: string) => st
   // Dieselben Stände wie die Chips der Listen, aus denen die Berichte kommen (settlementClaimTableSpec, overviewSpec)
   claim: { group: 'Stand des Postens', label: oneOf({ open: 'Nachzahlung offen', owed: 'zu erstatten', settled: 'ausgeglichen' }), mark: (l) => `Posten: ${l}`, missing: 'ohne offene Posten' },
   increase: { group: 'Stand der Mieterhöhung', label: oneOf({ now: 'Jetzt möglich', later: 'Später möglich', missing: 'Angaben fehlen', open: 'Verlangen offen', not: 'Nicht möglich oder ausgeschlossen' }), mark: (l) => `Mieterhöhung: ${l}`, missing: 'ohne Mieterhöhungen' },
+  rent: { group: 'Stand der Miete', label: (v) => (Object.hasOwn(LEDGER_STANDING, v) ? LEDGER_STANDING[v as keyof typeof LEDGER_STANDING].label : null), mark: (l) => `Miete: ${l}`, missing: 'ohne Mietzahlungen' },
+  deposit: { group: 'Zu tun', label: oneOf({ todo: 'etwas zu tun', quiet: 'nichts zu tun' }), mark: (l) => `Kaution: ${l}`, missing: 'ohne Kautionen' },
 }
 const AREA_MISSING = 'ohne einzelne Einheiten'
 export const AREA_RANGE: FilterRange = { id: 'area', label: 'Wohnfläche', unit: 'm²', kind: 'number', hint: 'Nutzungsart und Wohnfläche nach den Angaben von heute. Ohne Wohnfläche fällt eine Einheit heraus.' }
@@ -92,15 +95,15 @@ export function settlementTest(filter: Pick<ReportFilter, 'filters'>): ((s: Sett
   if (results.length === 0 && stages.length === 0) return null
   return (s) => (results.length === 0 || (s.result !== null && results.includes(s.result))) && (stages.length === 0 || stages.includes(s.stage))
 }
-// Ein Merkmal mit genau einem Wert je Zeile, hier der Stand eines Postens oder einer Mieterhöhung
-export function stateTest(filter: Pick<ReportFilter, 'filters'>, dim: 'claim' | 'increase'): ((state: string) => boolean) | null {
+// Ein Merkmal mit genau einem Wert je Zeile, hier der Stand eines Postens, einer Mieterhöhung, der Miete oder einer Kaution
+export function stateTest(filter: Pick<ReportFilter, 'filters'>, dim: 'claim' | 'increase' | 'rent' | 'deposit'): ((state: string) => boolean) | null {
   const states = valuesOf(filter, dim)
   return states.length === 0 ? null : (state) => states.includes(state)
 }
 export const onlyFree = (filter: Pick<ReportFilter, 'filters'>): boolean => valuesOf(filter, 'free').includes('yes')
 
 // Nachzahlung vor Guthaben, der Stand wie der Weg der Abrechnung
-const FIXED_ORDER = ['backPayment', 'credit', 'draft', 'closed', 'sent', 'now', 'later', 'missing', 'open', 'owed', 'settled', 'not']
+const FIXED_ORDER = ['backPayment', 'credit', 'draft', 'closed', 'sent', 'now', 'later', 'missing', 'open', 'owed', 'settled', 'not', 'arrears', 'even', 'unknown', 'elsewhere', 'todo', 'quiet']
 // Die Chips je Merkmal, das der Bericht kennt; `values`: je Zeile ein Wert, daraus die Anzahl. Wie bei den Listen entfällt eine
 // Gruppe mit nur einem Wert (sie ließe alles stehen oder nichts), Gewähltes bleibt stehen.
 export function filterGroups(scope: ReportScope, values: Partial<Record<ValueDim, readonly string[]>>, filter: ReportFilter): FilterGroup[] {
@@ -130,12 +133,12 @@ export function areaRanges(scope: ReportScope, areas: readonly (number | null)[]
 // Die Auswahl „Objekte“ erst ab zwei nicht archivierten, wie überall
 export const canChooseProperties = (properties: readonly ReportProperty[]): boolean => properties.filter((p) => !isArchived(p)).length >= 2
 // Was der Bericht anbietet und unter „Alle“ versteht: Der Rückblick zählt archivierte mit (ein verkauftes Haus fehlte sonst in
-// alten Jahren), der Stand heute nicht. Archivierte zuletzt.
-export function listedProperties<P extends ReportProperty>(properties: readonly P[], scope: Pick<ReportScope, 'time'>): P[] {
+// alten Jahren), der Stand heute nur, wo dort noch etwas offen sein kann (`archived`). Archivierte zuletzt.
+export function listedProperties<P extends ReportProperty>(properties: readonly P[], scope: Pick<ReportScope, 'time' | 'archived'>): P[] {
   const active = properties.filter((p) => !isArchived(p))
-  return scope.time === 'none' ? active : [...active, ...properties.filter((p) => isArchived(p))]
+  return scope.time === 'none' && !scope.archived ? active : [...active, ...properties.filter((p) => isArchived(p))]
 }
-export function chosenProperties<P extends ReportProperty>(filter: ReportFilter, properties: readonly P[], current: P | null, scope: Pick<ReportScope, 'time'>): P[] {
+export function chosenProperties<P extends ReportProperty>(filter: ReportFilter, properties: readonly P[], current: P | null, scope: Pick<ReportScope, 'time' | 'archived'>): P[] {
   const own = current ? [current] : []
   const chosen = filter.properties
   if (chosen.kind === 'current' || !canChooseProperties(properties)) return own

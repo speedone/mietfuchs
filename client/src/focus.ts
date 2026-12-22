@@ -19,9 +19,6 @@ export type NewForm = 'unit' | 'tenancy' | 'costItem'
 export type SectionId = 'units' | 'tenancies' | 'checks' | 'hints' | 'sentAt' | 'prepaymentSteps' | 'landlord' | 'vat' | 'ai' | 'about' | 'access' | 'backup'
   // „Nachzahlungen und Guthaben aus Abrechnungen“ im Mietkonto, aus Cockpit und Abrechnung (Bedienwege #991)
   | 'settlementClaims'
-  // Die Karte „Mietrückstände“ im Cockpit „Alle Objekte“, aus der Seite „Berichte“ (#1099); das Cockpit wechselt
-  // dafür in die Übersicht, ohne die gemerkte Wahl zu ändern.
-  | 'rentArrears'
   // Die Karte „Alle Objekte {Jahr}“ der Seite Steuer, aus „Überschuss je Objekt über die Jahre“ (#1100)
   | 'taxOverview'
   // Die Karte „Sonstige Forderungen“ im Mietkonto, aus der Verjährung in „Demnächst fällig“ (#1071)

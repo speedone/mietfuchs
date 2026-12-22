@@ -59,6 +59,9 @@ export const ownSollCents = (row: Pick<RentLedgerRow, 'sollYearCents' | 'rentEls
 // gezahlte Januarmiete ist Übertrag und Soll des Jahres, auch wenn das andere Programm ab Januar gilt.
 export const fullyElsewhere = (row: RentLedgerRow): boolean => row.rentElsewhere !== undefined && row.sollYearCents > 0 && ownSollCents(row) === 0
   && row.paidYearCents === 0 && row.arrearsCents === 0 && row.openingBalanceCents === 0 && row.closingBalanceCents === 0
+// Ob ein Monat des Jahres im anderen Programm steht
+export const isElsewhereMonth = (row: Pick<RentLedgerRow, 'rentElsewhere'>, year: number, month: number): boolean =>
+  row.rentElsewhere !== undefined && (row.rentElsewhere.from === null || `${year}-${String(month).padStart(2, '0')}` >= row.rentElsewhere.from)
 export function rentElsewhereText(row: Pick<RentLedgerRow, 'rentElsewhere'> & Partial<Pick<RentLedgerRow, 'sollYearCents'>>, year: number): string | null {
   const from = row.rentElsewhere?.from
   if (from === undefined) return null

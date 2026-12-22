@@ -19,6 +19,9 @@ import WasteReportView from './components/WasteReport'
 import CostsOverviewReport from './components/CostsOverviewReport'
 import SettlementClaimsReport from './components/SettlementClaimsReport'
 import RentIncreaseReport from './components/RentIncreaseReport'
+import RentArrearsReport from './components/RentArrearsReport'
+import PaymentsReport from './components/PaymentsReport'
+import DepositsReport from './components/DepositsReport'
 
 export type ReportViewProps = {
   onClose: () => void
@@ -43,6 +46,9 @@ export const REPORT_VIEWS: Record<ReportViewId, ComponentType<ReportViewProps>> 
   costsOverview: CostsOverviewReport,
   settlementClaims: SettlementClaimsReport,
   rentIncreases: RentIncreaseReport,
+  rentArrears: RentArrearsReport,
+  payments: PaymentsReport,
+  deposits: DepositsReport,
 }
 
 // Der Baustein eines Berichts

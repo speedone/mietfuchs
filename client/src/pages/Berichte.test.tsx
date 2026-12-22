@@ -42,8 +42,8 @@ beforeEach(() => {
       const year = Number(String(url).slice(13, 17))
       return json({ propertyId: 'p1', propertyName: 'Haus Eins', year, window: { from: `${year}-01-01`, to: `${year}-12-31` }, daysInYear: 365, units: [], arrears: [], arrearsAsOf: `${year}-12-31`, arrearsError: null, totals: { lostRentCents: 0, arrearsCents: 0 } } satisfies VacancyReport)
     }
-    // Das Ergebnis je Mieter prüft TenantOverviewReport.test.tsx; hier genügt, dass der Bericht ohne Daten steht
-    if (/^\/api\/(settlement-overview|rent-history)/.test(String(url))) return new Response(JSON.stringify({ error: 'Nicht in diesem Test.' }), { status: 503, headers: { 'content-type': 'application/json' } })
+    // Diese Berichte prüfen eigene Tests; hier genügt, dass der Bericht ohne Daten steht
+    if (/^\/api\/(settlement-overview|rent-history|cost-per-area)/.test(String(url))) return new Response(JSON.stringify({ error: 'Nicht in diesem Test.' }), { status: 503, headers: { 'content-type': 'application/json' } })
     return json([])
   })
 })
@@ -59,14 +59,13 @@ const page = (units: Unit[] = UNITS, tenancies: Tenancy[] = TENANCIES, jump: Vie
   </ViewJumpProvider></UIProvider></PropertyProvider></PeriodProvider>)
   return navigate
 }
-const linkList = () => (screen.getByRole('heading', { name: 'Zahlen in den Arbeitsseiten', level: 2 }).closest('section')?.querySelector('ul') ?? expect.fail('Liste fehlt')) as HTMLElement
 const tile = (title: string) => (screen.getByRole('heading', { name: title, level: 3 }).closest('li') ?? expect.fail(`Kachel ${title} fehlt`)) as HTMLElement
 
-test('Berichte als Kacheln nach Fragen, darunter die Zahlen in den Arbeitsseiten als Liste; die Seite lädt nichts außer den Objekten', async () => {
+test('Berichte als Kacheln nach Fragen, auch die Anlage V, die eine Arbeitsseite bleibt; die Seite lädt nichts außer den Objekten', async () => {
   page()
   await screen.findByRole('heading', { name: 'Berichte', level: 1 })
   expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
-    'Was kostet mein Haus?', 'Was ergibt die Abrechnung?', 'Zahlen die Mieter?', 'Wo ist Luft bei der Miete?', 'Wie ist belegt?', 'Steuer', 'Zahlen in den Arbeitsseiten',
+    'Was kostet mein Haus?', 'Was ergibt die Abrechnung?', 'Zahlen die Mieter?', 'Wo ist Luft bei der Miete?', 'Wie ist belegt?', 'Steuer',
   ])
   // #1128, Schritt 3: Kacheln nur für Berichte, die in der Seite stehen; jede mit „Ansehen“
   expect(within(tile('Kosten je Wohnung')).getByRole('button', { name: 'Ansehen (Kosten je Wohnung)' })).toBeTruthy()
@@ -74,44 +73,16 @@ test('Berichte als Kacheln nach Fragen, darunter die Zahlen in den Arbeitsseiten
   expect(within(tile('Belegung')).getByRole('button', { name: 'Ansehen (Belegung)' })).toBeTruthy()
   expect(within(tile('Müllmeldung')).getByRole('button', { name: 'Ansehen (Müllmeldung)' })).toBeTruthy()
   // #1145: vorher Links auf die Arbeitsseiten
-  for (const title of ['Kosten im Überblick und zum Vorjahr', 'Nachzahlungen und Guthaben aus Abrechnungen', 'Mieterhöhungen im Überblick']) expect(within(tile(title)).getByRole('button', { name: `Ansehen (${title})` })).toBeTruthy()
-  // Die Sprünge stehen kompakt in einer Liste, je Zeile Titel, Satz und Knopf
-  const links = within(linkList())
-  expect(links.getAllByRole('listitem').map((li) => li.querySelector('strong')?.textContent)).toEqual([
-    'Zahlungen je Monat', 'Kautionen', 'Anlage V',
-  ])
-  expect(links.getByText(/^Alle Kautionen mit/)).toBeTruthy()
-  expect(links.getByRole('button', { name: 'Zu Mietkonto · Kautionen → (Kautionen)' })).toBeTruthy()
-  // Ein Objekt: ohne „Ergebnis aller Objekte“ und ohne die Rückstände über alle Objekte
+  for (const title of ['Kosten im Überblick und zum Vorjahr', 'Nachzahlungen und Guthaben aus Abrechnungen', 'Mieterhöhungen im Überblick', 'Mietrückstände', 'Zahlungen je Monat', 'Kautionen']) expect(within(tile(title)).getByRole('button', { name: `Ansehen (${title})` })).toBeTruthy()
   expect(screen.queryByRole('heading', { name: 'Ergebnis aller Objekte' })).toBeNull()
-  expect(screen.queryByText('Mietrückstände')).toBeNull()
   expect(calls.map((u) => u.split('?')[0])).toEqual(['/api/properties'])
 })
 
-test('die Knöpfe der Liste springen in Seite und Reiter', async () => {
+test('die Kachel „Anlage V“ führt auf ihre Seite', async () => {
   const navigate = page()
   await screen.findByRole('heading', { name: 'Berichte', level: 1 })
-  const links = within(linkList())
-  fireEvent.click(links.getByRole('button', { name: /\(Zahlungen je Monat\)$/ }))
-  expect(navigate).toHaveBeenLastCalledWith('mietkonto:zahlungen', undefined)
-  fireEvent.click(links.getByRole('button', { name: /\(Anlage V\)$/ }))
-  expect(navigate).toHaveBeenLastCalledWith('steuer', undefined)
-})
-
-test('zwei aktive Objekte: die Mietrückstände im Cockpit; ein archiviertes zählt nicht', async () => {
-  properties = [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei')]
-  const navigate = page()
-  await screen.findByRole('heading', { name: 'Ergebnis je Mieter' })
-  // #1144: ein Bericht statt zweier Kacheln
-  expect(screen.queryByRole('heading', { name: 'Ergebnis aller Objekte' })).toBeNull()
-  fireEvent.click(within(linkList()).getByRole('button', { name: /^Zu Cockpit · Alle Objekte →/ }))
-  expect(navigate).toHaveBeenLastCalledWith('cockpit', { kind: 'section', section: 'rentArrears' })
-  cleanup()
-
-  properties = [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei', { archivedOn: '2026-01-01' })]
-  page()
-  await screen.findByRole('heading', { name: 'Berichte', level: 1 })
-  expect(within(linkList()).queryByRole('button', { name: /^Zu Cockpit · Alle Objekte →/ })).toBeNull()
+  fireEvent.click(within(tile('Anlage V')).getByRole('button', { name: 'Zu Steuer (Anlage V) →' }))
+  expect(navigate).toHaveBeenLastCalledWith('steuer')
 })
 
 test('ohne Wohnung und Mietverhältnis: der Grund statt des Knopfs, keine gesperrten Knöpfe', async () => {
@@ -120,9 +91,9 @@ test('ohne Wohnung und Mietverhältnis: der Grund statt des Knopfs, keine gesper
   const byUnit = within(tile('Kosten je Wohnung'))
   expect(byUnit.getByText('Erst mit einer Wohnung in den Stammdaten.')).toBeTruthy()
   expect(byUnit.queryByRole('button')).toBeNull()
-  const increases = within(linkList()).getByText('Kautionen').closest('li') as HTMLElement
-  expect(within(increases).getByText('Erst mit einem Mietverhältnis.')).toBeTruthy()
-  expect(within(increases).queryByRole('button')).toBeNull()
+  const deposits = tile('Kautionen')
+  expect(within(deposits).getByText('Erst mit einem Mietverhältnis.')).toBeTruthy()
+  expect(within(deposits).queryByRole('button')).toBeNull()
   expect(screen.getAllByRole('button').every((b) => !(b as HTMLButtonElement).disabled)).toBe(true)
 })
 
@@ -278,7 +249,7 @@ const stored = () => JSON.parse(sessionStorage.getItem('mietfuchs.berichte.filte
 test('gesetzte Filter stehen schon auf den Kacheln, mit den Berichten, in denen sie gelten, und lassen sich dort abwählen', async () => {
   setFilter({ filters: ['usage:lager'] })
   page()
-  expect(await screen.findByText('Gesetzte Filter, sie gelten in „Kosten je Wohnung“, „Instandhaltung je Objekt“, „Ergebnis je Mieter“, „Ergebnisse der Abrechnungen über die Jahre“, „Nachzahlungen und Guthaben aus Abrechnungen“, „Belegung“ und „Leerstand und Mietausfall“:')).toBeTruthy()
+  expect(await screen.findByText('Gesetzte Filter, sie gelten in „Kosten je Wohnung“, „Instandhaltung je Objekt“, „Ergebnis je Mieter“, „Ergebnisse der Abrechnungen über die Jahre“, „Mietrückstände“, „Zahlungen je Monat“, „Nachzahlungen und Guthaben aus Abrechnungen“, „Kautionen“, „Belegung“ und „Leerstand und Mietausfall“:')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Lager oder Keller: Filter entfernen' }))
   expect(screen.queryByText(/^Gesetzte Filter/)).toBeNull()
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Berichte', level: 1 }))

@@ -1,17 +1,15 @@
 // Die Seite „Berichte“ (#1099, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md; bis #1128 „Auswertungen“): ein Wegweiser zu
 // den Ansichten, die verstreut auf Kosten, Abrechnung, Mietkonto, Stammdaten, Steuer und Cockpit liegen, nach Fragen
-// geordnet. Die Seite rechnet nichts; ein Eintrag `report` öffnet seinen Bericht in der Seite, ein Eintrag `link` springt in die vorhandene Ansicht einer Arbeitsseite (Seite, Reiter oder Fenster), die
-// bleibt, wo sie ist. Ohne DOM prüfbar (reports.test.ts).
+// geordnet. Die Seite rechnet nichts; ein Eintrag `report` öffnet seinen Bericht in der Seite, ein Eintrag `link` springt in die
+// vorhandene Ansicht einer Arbeitsseite, die bleibt, wo sie ist. Ohne DOM prüfbar (reports.test.ts).
 //
 // **Ein Verzeichnis, das wächst** (#1100, #1101): Ein neuer Bericht ist ein Eintrag der Art `report` in `REPORTS`, seine
 // Kennung kommt in `ReportViewId`, sein Baustein in `REPORT_VIEWS` (reportViews.tsx). Ohne Gruppe steht er unter „Neue
 // Berichte“, mit Gruppe unter seiner Frage. Sonst ändert sich nichts.
 import { splitTarget, tabLabel, viewLabel, type NavTarget, type PAGE_VIEWS } from './nav'
-import { RENT_ARREARS_TARGET } from './jumpTargets'
-import type { JumpTarget } from './focus'
 
-// Was die Seite vom Bestand weiß: nicht archivierte Objekte, Wohnungen und Mietverhältnisse des gewählten Objekts.
-export type ReportStock = { activeProperties: number; units: number; tenancies: number }
+// Was die Seite vom Bestand weiß: Wohnungen und Mietverhältnisse des gewählten Objekts.
+export type ReportStock = { units: number; tenancies: number }
 
 export type ReportGroupId = 'kosten' | 'abrechnung' | 'zahlungen' | 'miete' | 'belegung' | 'steuer' | 'neu'
 export const REPORT_GROUPS: readonly { id: ReportGroupId; title: string }[] = [
@@ -25,9 +23,8 @@ export const REPORT_GROUPS: readonly { id: ReportGroupId; title: string }[] = [
   { id: 'neu', title: 'Neue Berichte' },
 ]
 
-// Ob die Ansicht zum Bestand passt: zeigen, weglassen (sie ergäbe nichts, etwa „alle Objekte“ bei einem) oder mit Grund
-// statt Knopf (es fehlt eine Voraussetzung, die man anlegen kann).
-export type ReportFit = 'show' | 'hide' | { reason: string }
+// Ob die Ansicht zum Bestand passt: zeigen oder mit Grund statt Knopf (es fehlt eine Voraussetzung, die man anlegen kann).
+export type ReportFit = 'show' | { reason: string }
 
 type ReportBase = {
   id: string
@@ -37,8 +34,8 @@ type ReportBase = {
   text: string
   fits?: (stock: ReportStock) => ReportFit
 }
-// Ein Sprung in eine vorhandene Ansicht. `where` nur, wenn sich der Ort nicht aus dem Ziel ergibt (Cockpit „Alle Objekte“).
-export type ReportLink = ReportBase & { kind: 'link'; target: NavTarget; focus?: JumpTarget; where?: string }
+// Ein Sprung in eine vorhandene Ansicht, seit #1145 nur noch die Anlage V: Dort gibt man auch ein, was in ihr steht.
+export type ReportLink = ReportBase & { kind: 'link'; target: NavTarget }
 // Die Kennungen der Berichte mit eigenem Baustein, je eine in REPORT_VIEWS (reportViews.tsx).
 // `tenantResultsAll` ist seit #1144 nur noch ein Sprungziel: „Ergebnis je Mieter“ mit allen Objekten (Berichte.tsx)
 export type ReportViewId = Exclude<keyof typeof PAGE_VIEWS.berichte, 'tenantResultsAll'>
@@ -50,8 +47,6 @@ const NO_UNIT = 'Erst mit einer Wohnung in den Stammdaten.'
 const NO_TENANCY = 'Erst mit einem Mietverhältnis.'
 const needsUnit = (s: ReportStock): ReportFit => (s.units > 0 ? 'show' : { reason: NO_UNIT })
 const needsTenancy = (s: ReportStock): ReportFit => (s.tenancies > 0 ? 'show' : { reason: NO_TENANCY })
-// „Alle Objekte“ erst ab zwei nicht archivierten, wie die Fenster und das Cockpit selbst
-const needsMany = (s: ReportStock): ReportFit => (s.activeProperties >= 2 ? 'show' : 'hide')
 
 export const REPORTS: readonly ReportEntry[] = [
   {
@@ -81,14 +76,14 @@ export const REPORTS: readonly ReportEntry[] = [
     view: 'resultHistory', fits: needsTenancy,
   },
   {
-    kind: 'link', id: 'rentArrears', group: 'zahlungen', title: 'Mietrückstände',
-    text: 'Was heute fällig und noch offen ist, je Mieter über alle Objekte.',
-    target: 'cockpit', focus: RENT_ARREARS_TARGET, where: 'Cockpit · Alle Objekte', fits: needsMany,
+    kind: 'report', id: 'rentArrears', group: 'zahlungen', title: 'Mietrückstände',
+    text: 'Welche Miete heute fällig und noch offen ist, je Mieter, getrennt davon Gestundetes und sonstige Forderungen.',
+    view: 'rentArrears', fits: needsTenancy,
   },
   {
-    kind: 'link', id: 'payments', group: 'zahlungen', title: 'Zahlungen je Monat',
-    text: 'Soll und gezahlte Miete je Mieter und Monat im Kalenderjahr, mit offenen Rückständen.',
-    target: 'mietkonto:zahlungen', fits: needsTenancy,
+    kind: 'report', id: 'payments', group: 'zahlungen', title: 'Zahlungen je Monat',
+    text: 'Vereinbarte, gezahlte und offene Miete je Mieter und Monat im Kalenderjahr.',
+    view: 'payments', fits: needsTenancy,
   },
   {
     kind: 'report', id: 'settlementClaims', group: 'zahlungen', title: 'Nachzahlungen und Guthaben aus Abrechnungen',
@@ -96,9 +91,9 @@ export const REPORTS: readonly ReportEntry[] = [
     view: 'settlementClaims', fits: needsTenancy,
   },
   {
-    kind: 'link', id: 'deposits', group: 'zahlungen', title: 'Kautionen',
-    text: 'Alle Kautionen mit Ein- und Auszahlungen und dem Stand heute.',
-    target: 'mietkonto:kautionen', fits: needsTenancy,
+    kind: 'report', id: 'deposits', group: 'zahlungen', title: 'Kautionen',
+    text: 'Vereinbarte Kaution, Ein- und Auszahlungen und was heute bei Ihnen liegt, auch von ausgezogenen Mietern.',
+    view: 'deposits', fits: needsTenancy,
   },
   {
     kind: 'report', id: 'rentIncreases', group: 'miete', title: 'Mieterhöhungen im Überblick',
@@ -142,7 +137,6 @@ export const REPORTS: readonly ReportEntry[] = [
 
 // Der Ort der Ansicht, wie Navigation und Reiter ihn nennen: „Seite · Reiter“.
 export function whereOf(entry: ReportLink): string {
-  if (entry.where) return entry.where
   const { tab, view } = splitTarget(entry.target)
   return view === null ? tabLabel(tab) : `${tabLabel(tab)} · ${viewLabel(tab, view)}`
 }
@@ -150,14 +144,13 @@ export function whereOf(entry: ReportLink): string {
 export type ReportTile<E> = { entry: E; reason: string | null }
 export type ReportSection<E> = { id: ReportGroupId; title: string; tiles: ReportTile<E>[] }
 
-// Die Abschnitte der Seite in der Reihenfolge der Fragen; was nicht passt, fehlt, eine Gruppe ohne Kachel ebenso.
+// Die Abschnitte der Seite in der Reihenfolge der Fragen; eine Gruppe ohne Kachel fehlt.
 export function reportSections<E extends ReportLink | ReportView<string>>(stock: ReportStock, entries: readonly E[]): ReportSection<E>[]
 export function reportSections(stock: ReportStock): ReportSection<ReportEntry>[]
 export function reportSections(stock: ReportStock, entries: readonly (ReportLink | ReportView<string>)[] = REPORTS): ReportSection<ReportLink | ReportView<string>>[] {
   return REPORT_GROUPS.flatMap((g) => {
     const tiles = entries.filter((e) => e.group === g.id).flatMap((entry) => {
       const fit = entry.fits?.(stock) ?? 'show'
-      if (fit === 'hide') return []
       return [{ entry, reason: fit === 'show' ? null : fit.reason }]
     })
     return tiles.length > 0 ? [{ id: g.id, title: g.title, tiles }] : []

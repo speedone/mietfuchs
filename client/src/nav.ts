@@ -101,6 +101,7 @@ export const PAGE_VIEWS = {
     costsByUnit: 'Kosten je Wohnung', tenantResults: 'Ergebnis je Mieter', occupancy: 'Belegung', wasteReport: 'Müllmeldung',
     // #1145: vorher nur Links auf die Arbeitsseiten
     costsOverview: 'Kosten im Überblick und zum Vorjahr', settlementClaims: 'Nachzahlungen und Guthaben aus Abrechnungen', rentIncreases: 'Mieterhöhungen im Überblick',
+    rentArrears: 'Mietrückstände', payments: 'Zahlungen je Monat', deposits: 'Kautionen',
     // #1144: kein eigener Bericht mehr, öffnet „Ergebnis je Mieter“ mit allen Objekten (Knopf unter „Mehr“ der Abrechnung)
     tenantResultsAll: 'Ergebnis aller Objekte',
   },

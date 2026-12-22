@@ -7,7 +7,7 @@ import { Fragment, useCallback, useMemo, useState } from 'react'
 import { useTabRevisit } from './Tabs'
 import { api, fmtDate, fmtEuro, loadErrorText } from '../api'
 import { DEPOSIT_DEADLINE_TEXT } from '../depositForm'
-import { DEPOSIT_ATTENTION_LABELS, depositOverview, depositScopeShown, type DepositMissingRow, type DepositOverviewRow, type DepositOverviewScope, type DepositOverviewTotals } from '../depositOverview'
+import { DEPOSIT_ATTENTION_LABELS, depositOverview, depositScopeShown, depositTotalsText, type DepositMissingRow, type DepositOverviewRow, type DepositOverviewScope, type DepositOverviewTotals } from '../depositOverview'
 import { localToday } from '../periodForm'
 import { useProperty, withProperty } from '../property'
 import { isArchived } from '../../../shared/archive.ts'
@@ -38,7 +38,6 @@ type Part = {
   property: Property; units: Unit[]; tenancies: Tenancy[]; entries: DepositEntry[]
 }
 
-const tenants = (n: number): string => (n === 1 ? 'Mieter' : 'Mietern')
 const money = (cents: number | null) => (cents === null ? '' : <span className="nowrap">{fmtEuro(cents)}</span>)
 
 // `onOpen`: in die Stammdaten zum Fenster „Kaution“ des Mietverhältnisses (dort wird gebucht).
@@ -175,12 +174,7 @@ function DepositTable({ part, view, onOpen, onTenancies }: { part: Part; view: T
           </tr>
         </tfoot>
       </Table>
-      <p className="m-0">
-        Laut den Kautionsbuchungen liegen bei Ihnen {money(totals.balanceCents)}.
-        {totals.unsettledCount > 0 && <> Davon bei {totals.unsettledCount} ausgezogenen {tenants(totals.unsettledCount)} noch nicht abgerechnet: {money(totals.unsettledCents)}{totals.uncertainCount > 0 ? <>; bei {totals.uncertainCount} weiteren ohne Buchung ungewiss.</> : '.'}</>}
-        {totals.unsettledCount === 0 && totals.uncertainCount > 0 && <> Bei {totals.uncertainCount} ausgezogenen {tenants(totals.uncertainCount)} ohne Buchung ist ungewiss, ob die Kaution abgerechnet ist.</>}
-        {totals.storedHeldCount > 0 && <> Dazu {totals.storedHeldCount} {totals.storedHeldCount === 1 ? 'Kaution' : 'Kautionen'} ohne Buchung, laut Stammdaten erhalten oder teilweise erhalten (vereinbart {money(totals.storedHeldAgreedCents)}).</>}
-      </p>
+      <p className="m-0">{depositTotalsText(totals)}</p>
       {totals.unsettledCount > 0 && <p className="muted m-0">{DEPOSIT_DEADLINE_TEXT}</p>}
       <MissingDeposits part={part} onOpen={onOpen} />
     </>

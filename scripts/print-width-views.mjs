@@ -1235,6 +1235,62 @@ export const PRINT_VIEWS = [
       await attached(page.locator('.list-print'), `Blatt „${title}“ im Dokument`)
     },
   })),
+  // Dasselbe zu Miete und Kaution: ein eigenes Haus mit Rückstand aus zwei Jahren, gestundeten Raten, einem Schaden und Kautionen im
+  // Zehntausenderbereich, eine davon nach dem Auszug noch nicht abgerechnet.
+  ...[
+    { name: 'mietrueckstaende', title: 'Mietrückstände' },
+    { name: 'zahlungen-je-monat', title: 'Zahlungen je Monat' },
+    { name: 'kautionen-bericht', title: 'Kautionen' },
+  ].map(({ name, title }) => ({
+    name,
+    label: `${title}, A4 quer (Seite Berichte)`,
+    landscape: true,
+    async setup(api, ids) {
+      if (ids.zahlungshaus) return
+      const today = new Date().toISOString().slice(0, 10)
+      const now = Number(today.slice(0, 4))
+      const house = await createHouse(api, {
+        name: `Zahlweg ${LONG_WORD}`, address: 'Zahlweg 5, 12345 Musterstadt', flats: [
+          { name: `EG ${LONG_WORD}`, areaM2: 70, floor: 'EG', tenant: `Familie ${LONG_WORD}`, start: '2019-01-01', prepay: 200000, rent: 1061000 },
+          { name: 'OG', areaM2: 80, floor: '1. OG', tenant: 'Merve Aksoy-Richter', start: '2019-01-01', prepay: 15000, rent: 64000 },
+          { name: 'DG', areaM2: 50, floor: 'DG', tenant: 'Jonas Petersen', start: '2019-01-01', prepay: 9000, rent: 52000 },
+        ],
+      })
+      const [late, plan, gone] = house.flats.map((f) => f.tenancy)
+      const pay = (tenancy, date, amountCents) => api.post(`/api/payments${house.q}`, { tenancyId: tenancy.id, date, amountCents, kind: 'rent', note: null })
+      await pay(late, `${now - 1}-11-03`, 1261000)
+      await pay(late, `${now}-01-03`, 700000)
+      await pay(plan, `${now}-01-03`, 40000)
+      await pay(gone, `${now - 1}-10-03`, 61000)
+      await api.put(`/api/tenancies/${late.id}${house.q}`, { depositCents: 3183000, depositForm: 'account' })
+      await api.put(`/api/tenancies/${plan.id}${house.q}`, { depositCents: 192000, depositForm: 'pledged', depositStatus: 'erhalten' })
+      await api.put(`/api/tenancies/${gone.id}${house.q}`, { end: `${now - 1}-11-30`, depositCents: 156000, depositForm: 'account' })
+      await api.post(`/api/deposit-entries${house.q}`, { tenancyId: late.id, date: '2019-01-05', kind: 'received', amountCents: 2122000 })
+      await api.post(`/api/deposit-entries${house.q}`, { tenancyId: gone.id, date: '2019-01-05', kind: 'received', amountCents: 156000 })
+      await api.post(`/api/deposit-entries${house.q}`, { tenancyId: gone.id, date: `${now - 1}-11-30`, kind: 'interest', amountCents: 1234 })
+      await api.post(`/api/tenant-claims${house.q}`, { tenancyId: late.id, kind: 'damage', date: `${now}-01-15`, amountCents: 1234500, reason: `Brandfleck ${LONG_WORD}` })
+      /** @type {{ months: { month: string, cents: number }[] }} */
+      const options = await api.get(`/api/installment-plans/options?tenancyId=${plan.id}&property=${house.id}`)
+      if (options.months.length > 0) {
+        const total = options.months.reduce((a, m) => a + m.cents, 0)
+        const rates = Array.from({ length: 6 }, (_, k) => ({ dueOn: `${now + 1}-${String(k + 1).padStart(2, '0')}-01`, cents: k < 5 ? Math.floor(total / 6) : total - Math.floor(total / 6) * 5 }))
+        await api.post(`/api/installment-plans${house.q}`, { tenancyId: plan.id, subject: 'arrears', months: options.months, agreedOn: today, rates })
+      }
+      ids.zahlungshaus = house.id
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.zahlungshaus, 'Zahlweg mit langem Namen')
+      await navigate(page, 'Berichte')
+      await clickButton(page, `Ansehen (${title})`, `Knopf „Ansehen“ der Kachel „${title}“`)
+      const sheet = await report(page, title)
+      await shown(sheet.locator('table').first(), `Tabelle im Bericht „${title}“`)
+      await sheet.getByRole('combobox', { name: 'Objekte' }).selectOption('all')
+      await shown(sheet.getByRole('table', { name: 'Summe je Objekt' }), `Tabelle „Summe je Objekt“ im Bericht „${title}“`)
+      await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
+      await untilPrinted(page, title)
+      await attached(page.locator('.list-print'), `Blatt „${title}“ im Dokument`)
+    },
+  })),
   {
     name: 'zahlungserinnerung',
     label: 'Zahlungserinnerung zu einer offenen Nachzahlung (Seite Mietkonto, #763)',

@@ -7,7 +7,7 @@ import { localToday } from './periodForm'
 // `calendar` Kalenderjahr, `period` Abrechnungszeitraum, `day` Stand heute: genau eine Zählweise je Bericht, damit nie zwei
 // zusammen addiert werden.
 export type ReportCounts = 'calendar' | 'period' | 'day'
-export type DimensionId = 'usage' | 'area' | 'cost' | 'alloc' | 'free' | 'result' | 'stage' | 'claim' | 'increase'
+export type DimensionId = 'usage' | 'area' | 'cost' | 'alloc' | 'free' | 'result' | 'stage' | 'claim' | 'increase' | 'rent' | 'deposit'
 export type GroupingId = 'none' | 'property' | 'category' | 'status'
 export type ReportScope = {
   counts: ReportCounts
@@ -25,6 +25,8 @@ export type ReportScope = {
   // Das Jahr ohne eigene Wahl, wo es nicht das der Seitenleiste ist: `lastYear` das Vorjahr (gemeldet wird rückwirkend),
   // `past` das der Seitenleiste, aber nie ein künftiges
   start?: 'lastYear' | 'past'
+  // Unter „Alle“ auch archivierte Objekte, obwohl der Bericht den Stand heute zeigt: Dort kann noch etwas offen sein
+  archived?: true
   // Jahre vor und nach heute zur Wahl; ohne Angabe die der Seitenleiste
   span?: { back: number; ahead: number }
   // Warum ein Merkmal hier nicht gilt, wo der übliche Grund nicht passt
@@ -62,5 +64,15 @@ export const REPORT_SOURCES: Record<ReportViewId, ReportScope> = {
     missing: { stage: 'zählt nur abgeschlossene' },
   },
   rentIncreases: { counts: 'day', time: 'none', dims: ['increase', 'area'], groupings: ['property', 'status'], filterFrom: 'increase', missing: { usage: 'zeigt nur Wohnraum' } },
+  // Was heute offen ist: feste Auswahl, deshalb wenige Merkmale. Archivierte zählen mit, solange dort etwas offen ist
+  rentArrears: {
+    counts: 'day', time: 'none', dims: ['usage', 'area'], groupings: ['property'], archived: true,
+    missing: { rent: 'zeigt nur, was offen ist', claim: 'zeigt nur, was offen ist' },
+  },
+  payments: {
+    counts: 'calendar', time: 'year', dims: ['rent', 'usage', 'area'], groupings: ['property'],
+    countsText: () => 'Zählt nach Kalenderjahr. Eine Zahlung steht bei dem Monat, für den sie zählt, auch wenn sie früher oder später kam.',
+  },
+  deposits: { counts: 'day', time: 'none', dims: ['deposit', 'usage', 'area'], groupings: ['property', 'status'], archived: true },
   occupancy: { counts: 'day', time: 'none', dims: ['usage', 'area', 'free'], groupings: ['property', 'status'] },
 }

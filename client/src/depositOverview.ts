@@ -53,6 +53,8 @@ export type DepositOverviewRow = {
   payoutCents: number | null
   // Ausgezogen, und laut den Buchungen liegt noch Geld beim Vermieter (`depositsAfterMoveOut`)
   unsettled: boolean
+  // Ausgezogen, auch wenn die Kaution abgerechnet ist
+  ended: boolean
   attention: DepositAttention | null
   // Ohne Buchung, laut Stammdaten „erhalten“ oder „teilweise erhalten“ (zählt nicht im Stand laut Buchungen)
   storedHeld: boolean
@@ -135,6 +137,7 @@ export function depositOverview(
       hold: settlement?.hold ?? null,
       payoutCents: settlement?.payoutCents ?? null,
       unsettled,
+      ended,
       attention,
       storedHeld,
       notes,
@@ -142,38 +145,47 @@ export function depositOverview(
     }]
   })
   // Was zu tun ist, zuerst; dann laufende und künftige nach Einheit, dann frühere, zuletzt ausgezogene zuerst.
-  const ended = (r: DepositOverviewRow): boolean => {
-    const t = tenancies.find((x) => x.id === r.tenancyId)
-    return t?.end != null && t.end <= today
-  }
   const endOf = (r: DepositOverviewRow): string => tenancies.find((x) => x.id === r.tenancyId)?.end ?? ''
-  const rank = (r: DepositOverviewRow): number => (r.unsettled ? 0 : r.attention === 'check' ? 1 : ended(r) ? 3 : 2)
+  const rank = (r: DepositOverviewRow): number => (r.unsettled ? 0 : r.attention === 'check' ? 1 : r.ended ? 3 : 2)
   rows.sort((a, b) => rank(a) - rank(b)
     || (rank(a) === 3 ? compareText(endOf(b), endOf(a)) : 0)
     || compareName(a.unitName, b.unitName)
     || compareName(a.tenantName, b.tenantName))
-  const sum = (pick: (r: DepositOverviewRow) => number | null): number => rows.reduce((s, r) => s + (pick(r) ?? 0), 0)
   const listed = new Set(rows.map((r) => r.tenancyId))
   const withoutDeposit = tenancies
     .filter((t) => !listed.has(t.id) && (t.end === null || t.end > today))
     .map((t) => ({ tenancyId: t.id, tenantName: t.tenantName, unitName: unitName.get(t.unitId) ?? '' }))
     .sort((a, b) => compareName(a.unitName, b.unitName) || compareName(a.tenantName, b.tenantName))
+  return { rows, withoutDeposit, totals: depositTotals(rows) }
+}
+
+// Die Summen über Zeilen, für ein Objekt oder die Auswahl eines Berichts (#1145)
+export function depositTotals(rows: readonly DepositOverviewRow[]): DepositOverviewTotals {
+  const sum = (pick: (r: DepositOverviewRow) => number | null): number => rows.reduce((s, r) => s + (pick(r) ?? 0), 0)
   return {
-    rows,
-    withoutDeposit,
-    totals: {
-      receivedCents: sum((r) => r.receivedCents),
-      interestCents: sum((r) => r.interestCents),
-      outCents: sum((r) => r.outCents),
-      balanceCents: sum((r) => r.balanceCents),
-      agreedOpenCents: sum((r) => (ended(r) ? null : r.agreedCents)),
-      unsettledCount: open.size,
-      unsettledCents: [...open.values()].reduce((s, d) => s + d.balanceCents, 0),
-      uncertainCount: rows.filter((r) => r.attention === 'check').length,
-      storedHeldCount: rows.filter((r) => r.storedHeld).length,
-      storedHeldAgreedCents: sum((r) => (r.storedHeld ? r.agreedCents : null)),
-    },
+    receivedCents: sum((r) => r.receivedCents),
+    interestCents: sum((r) => r.interestCents),
+    outCents: sum((r) => r.outCents),
+    balanceCents: sum((r) => r.balanceCents),
+    agreedOpenCents: sum((r) => (r.ended ? null : r.agreedCents)),
+    unsettledCount: rows.filter((r) => r.unsettled).length,
+    unsettledCents: sum((r) => (r.unsettled ? r.balanceCents : null)),
+    uncertainCount: rows.filter((r) => r.attention === 'check').length,
+    storedHeldCount: rows.filter((r) => r.storedHeld).length,
+    storedHeldAgreedCents: sum((r) => (r.storedHeld ? r.agreedCents : null)),
   }
+}
+
+// Der Satz unter der Tabelle: was bei Ihnen liegt, was davon abzurechnen ist und was ohne Buchung nicht mitzählt
+// `booked` falsch: Keine hat eine Buchung, dann wäre „0,00 €“ geraten (Bericht #1145).
+export function depositTotalsText(t: DepositOverviewTotals, booked = true): string {
+  const tenants = (n: number): string => (n === 1 ? 'Mieter' : 'Mietern')
+  return [
+    booked ? `Laut den Kautionsbuchungen liegen bei Ihnen ${fmtEuro(t.balanceCents)}.` : 'Eine Kautionsbuchung ist hier nicht erfasst.',
+    t.unsettledCount > 0 && `Davon bei ${t.unsettledCount} ausgezogenen ${tenants(t.unsettledCount)} noch nicht abgerechnet: ${fmtEuro(t.unsettledCents)}${t.uncertainCount > 0 ? `; bei ${t.uncertainCount} weiteren ohne Buchung ungewiss.` : '.'}`,
+    t.unsettledCount === 0 && t.uncertainCount > 0 && `Bei ${t.uncertainCount} ausgezogenen ${tenants(t.uncertainCount)} ohne Buchung ist ungewiss, ob die Kaution abgerechnet ist.`,
+    t.storedHeldCount > 0 && `Dazu ${t.storedHeldCount} ${t.storedHeldCount === 1 ? 'Kaution' : 'Kautionen'} ohne Buchung, laut Stammdaten erhalten oder teilweise erhalten (vereinbart ${fmtEuro(t.storedHeldAgreedCents)}).`,
+  ].filter(Boolean).join(' ')
 }
 
 const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)

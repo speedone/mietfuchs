@@ -13,7 +13,7 @@ import { exportedText, reportFacts, reportFilename } from '../reportOutput'
 import type { ReportViewProps } from '../reportViews'
 import { claimResult, claimState, CLAIMS_NOTE, CLAIMS_TITLE, settlementClaimsCsv, settlementClaimsPrint, settlementClaimsView, type ClaimsPart } from '../settlementClaimsReportView'
 import type { SettlementClaims, Tenancy, Unit } from '../types'
-import { unitFactsOf } from '../unitFacts'
+import { tenancyFactsOf } from '../unitFacts'
 import { useReportParts, useWhenFresh } from '../useReportParts'
 import { useToast } from './feedback'
 import LoadGate from './LoadGate'
@@ -33,8 +33,7 @@ export default function SettlementClaimsReport({ onClose, onNavigate }: ReportVi
     const [claims, units, tenancies] = await Promise.all([
       api<SettlementClaims>(withProperty('/api/settlement-claims', id), { signal }), api<Unit[]>(withProperty('/api/units', id), { signal }), api<Tenancy[]>(withProperty('/api/tenancies', id), { signal }),
     ])
-    const facts = unitFactsOf(units, localToday())
-    return { claims, units: new Map(tenancies.flatMap((t) => { const f = facts.get(t.unitId); return f ? [[t.id, f] as const] : [] })) }
+    return { claims, units: tenancyFactsOf(units, tenancies, localToday()) }
   })
   const toast = useToast()
   const parts = useMemo((): ClaimsPart[] => loaded.map((p) => {

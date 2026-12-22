@@ -30,13 +30,19 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
     nach Kostenart gruppiert eine Spalte `Kostenart`. In „Ergebnisse der Abrechnungen über die Jahre“ bleibt die Zeile `Summe` eines
     Zeitraums ohne Ergebnis leer statt 0,00, und beim Leerstand nennt ihr Hinweis auch Einheiten ohne vereinbarte Miete.
     Gibt es mehr als ein Objekt, nennt auch der Name der Datei „Kosten je Wohnung“ das Objekt.
-- Drei weitere Berichte in der Seite, die bisher nur Links auf andere Seiten waren
-  ([#1145](https://github.com/speedone/mietfuchs/issues/1145)): „Kosten im Überblick und zum Vorjahr“ (je Kostenart mit Vorjahr, dazu der
-  Anteil von Mietern und Vermieter), „Nachzahlungen und Guthaben aus Abrechnungen“ (jeder Posten mit dem, was heute offen ist) und
-  „Mieterhöhungen im Überblick“ (frühester Zugang, Kappungsgrenze und höchster Mehrbetrag, ohne Vergleichsmiete). Alle drei gehen
-  über mehrere Objekte, mit Filter, Druck und CSV-Datei. „Bearbeiten“ führt zur Arbeitsseite, dort gleich zum richtigen Objekt; die
-  Arbeitsseiten bleiben, wie sie sind. In den letzten beiden erscheint „Filter“ auch bei einem kleinen Haus, sobald es verschiedene
-  Stände gibt.
+- Sechs weitere Berichte in der Seite, die bisher nur Links auf andere Seiten waren
+  ([#1145](https://github.com/speedone/mietfuchs/issues/1145)). Alle gehen über mehrere Objekte, mit Filter, Druck und CSV-Datei.
+  „Bearbeiten“ führt zur Arbeitsseite, dort gleich zum richtigen Objekt; die Arbeitsseiten bleiben, wie sie sind. „Filter“ erscheint auch
+  bei einem kleinen Haus, sobald es verschiedene Stände gibt.
+  - „Kosten im Überblick und zum Vorjahr“: je Kostenart mit Vorjahr, dazu der Anteil von Mietern und Vermieter.
+  - „Mietrückstände“, jetzt auch für ein einzelnes Haus: je Mieter, was heute offen ist und aus welchen Monaten. Was in Raten gestundet,
+    nur noch über die Abrechnung einforderbar oder als sonstige Forderung offen ist, steht daneben und zählt nicht mit.
+  - „Zahlungen je Monat“: je Mieter und Monat vereinbart, gezahlt und offen. Monate, die nicht erfasst sind oder die Sie in einem anderen
+    Programm einziehen, stehen mit Worten da, nicht mit 0,00 €.
+  - „Nachzahlungen und Guthaben aus Abrechnungen“: jeder Posten mit dem, was heute offen ist.
+  - „Kautionen“: vereinbart, eingegangen, Erträge, verrechnet und was bei Ihnen liegt; Kautionen ausgezogener Mieter, die noch abzurechnen
+    sind, stehen zuerst.
+  - „Mieterhöhungen im Überblick“: frühester Zugang, Kappungsgrenze und höchster Mehrbetrag, ohne Vergleichsmiete.
 - Stand des Mietverhältnisses drucken: ein Blatt nur zu einem Mieter mit Mietkonto, Ergebnissen der Abrechnungen, offenen
   Forderungen samt Raten und Kaution zum heutigen Tag, etwa für den Mieter, Ihre Unterlagen oder eine Kanzlei. Beträge stehen
   getrennt und werden nicht verrechnet; Daten anderer Mieter und Ihre Notizen stehen nicht darauf. Sie finden es im
@@ -115,9 +121,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   findet ihn unter seinem Namen. Hierher umgezogen sind „Kosten je Wohnung“ (vorher ein Reiter der Kosten), „Ergebnis je
   Mieter“ (vorher zwei Fenster der Abrechnung, eines je Objekt und eines für alle), „Belegung“ und „Müllmeldung“ (vorher Fenster im
   Reiter „Wohnungen“ der Stammdaten); ihre Knöpfe an den alten Stellen führen in den Bericht, Zahlen, Druck und
-  CSV-Datei bleiben gleich. Was in einer Arbeitsseite steht, weil man dort damit arbeitet (Zahlungen, Kautionen,
-  Anlage V), nennt die Liste „Zahlen in den Arbeitsseiten“ darunter mit einem Knopf dorthin. Was für
-  Ihren Bestand nichts ergibt, fehlt (die Mietrückstände aller Objekte bei nur einem) oder nennt, was noch fehlt
+  CSV-Datei bleiben gleich. Die Anlage V bleibt eine eigene Seite; ihre Kachel unter „Steuer“
+  führt dorthin. Fehlt für einen Bericht noch etwas, sagt es die Kachel
   ([#1099](https://github.com/speedone/mietfuchs/issues/1099), [#1128](https://github.com/speedone/mietfuchs/issues/1128)).
 - Bericht „Instandhaltung je Objekt“ (Seite „Berichte“, unter „Was kostet mein Haus?“): je Jahr und je Wohnung
   sowie für das ganze Haus die nicht umlagefähigen Kosten (Reparatur, Erneuerung, auch Verwaltung und Zinsen) wie die
