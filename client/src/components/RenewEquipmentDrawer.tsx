@@ -17,7 +17,8 @@ export default function RenewEquipmentDrawer({ propertyId, eq, today, onSaved, o
   propertyId: string | null
   eq: Equipment
   today: string
-  onSaved: () => void
+  // Mit der Kennung des neuen Geräts
+  onSaved: (id?: string) => void
   onClose: () => void
   onStale?: () => void
 }) {
@@ -33,9 +34,9 @@ export default function RenewEquipmentDrawer({ propertyId, eq, today, onSaved, o
       return
     }
     try {
-      await api(withProperty(`/api/equipment/${encodeURIComponent(eq.id)}/renew`, propertyId), { method: 'POST', body: JSON.stringify(result.body) })
+      const saved = await api<{ renewed?: { id?: string } }>(withProperty(`/api/equipment/${encodeURIComponent(eq.id)}/renew`, propertyId), { method: 'POST', body: JSON.stringify(result.body) })
       toast(`„${eq.label}“ erneuert.`)
-      onSaved()
+      onSaved(saved.renewed?.id)
     } catch (e) {
       errors.show(errorText(e))
       if (e instanceof ApiError && e.status === 409) onStale?.()

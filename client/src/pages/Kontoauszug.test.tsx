@@ -4,6 +4,7 @@
 import { afterEach, assert, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { UIProvider } from '../components/feedback'
+import { PropertyProvider } from '../property'
 import type { BankAccountInfo, BankImportPreview, BankLinkPreview, BankTransactionView } from '../types'
 import Kontoauszug from './Kontoauszug'
 
@@ -651,4 +652,22 @@ test('#791: „+ weiterer Teil“ bei vollem ersten Teil; nach dem Kürzen träg
   fireEvent.change(within(row).getByLabelText('Betrag Teil 1'), { target: { value: '600,00' } })
   expect((within(row).getByLabelText('Betrag Teil 2') as HTMLInputElement).value).toBe('250,00')
   expect(within(row).queryByText(/bleibt offen/)).toBeNull()
+})
+
+test('Erledigte Umsätze gelten für alle Objekte: das Blatt nennt nicht das gewählte; Beiseitegelegtes nennt seinen Grund (#1140)', async () => {
+  accounts = [account()]
+  done = [tx('d1', 80000, { openCents: 0, setAside: 'notRental', links: [] }), tx('d2', 70000, { bookingDate: '2025-07-02', openCents: 0, links: [{ id: 'l1', tenancyId: 't2', paymentId: 'p1', depositEntryId: null, cents: 70000, created: true }] })]
+  const inner = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => (url.split('?')[0] === '/api/properties'
+    ? json([{ id: 'a', name: 'Haus Nord', kind: 'mfh', address: '' }, { id: 'b', name: 'Haus Süd', kind: 'mfh', address: '' }]) : inner(url, init)))
+  render(<UIProvider><PropertyProvider><Kontoauszug /></PropertyProvider></UIProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: 'Erledigte Umsätze zeigen' }))
+  const table = await screen.findByRole('table', { name: 'Erledigte Umsätze' })
+  expect(within(table).getByText('beiseitegelegt (gehört nicht zur Vermietung)')).toBeTruthy()
+  // Neueste zuerst, wie die Gruppen nach Monat
+  expect([...table.querySelectorAll('td[data-label="Datum"]')].map((c) => c.textContent)).toEqual(['02.07.2025', '02.06.2025'])
+  fireEvent.click(screen.getByRole('button', { name: 'Liste drucken' }))
+  const sheet = await waitFor(() => document.querySelector<HTMLElement>('.list-print') ?? expect.fail('Blatt fehlt'))
+  expect(sheet.textContent).toContain('ObjektAlle Objekte')
+  expect(sheet.textContent).not.toContain('Haus Nord')
 })

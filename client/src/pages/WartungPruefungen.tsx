@@ -6,7 +6,7 @@
 // merkt der Browser (`YEAR_PLAN_VIEW_KEY`), Voreinstellung Liste. Eigene Termine und Kalender stehen in beiden Ansichten,
 // gedruckt wird mit „Jahresplan drucken“ nur der Plan.
 // Ein Sprung aus „Demnächst fällig“ (`focus`) öffnet die Prüfung bzw. den Termin. Gruppen und Texte in dutyView.ts.
-import { Fragment, useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '../api'
 import { ActionMenu } from '../components/ActionMenu'
 import DisclosureButton from '../components/DisclosureButton'
@@ -18,14 +18,18 @@ import EmptyState from '../components/EmptyState'
 import LoadGate from '../components/LoadGate'
 import ReminderDrawer from '../components/ReminderDrawer'
 import Table from '../components/Table'
+import TableTools, { groupedRows, SortHeader } from '../components/TableTools'
 import Term from '../components/Term'
-import { DUTY_LEVEL_TEXT, DUTY_SOON_DAYS, dutyGroups, reminderRows, type DutyGroup, type DutyGroupKey, type DutyLevel, type DutyRow } from '../dutyView'
+import { DUTY_LEVEL_TEXT, DUTY_SOON_DAYS, dutyGroups, reminderRows, type DutyGroupKey, type DutyLevel, type DutyRow, type ReminderRow } from '../dutyView'
 import { useOptionalProperty, withProperty } from '../property'
 import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
 import type { CustomReminder, Equipment, Unit } from '../../../shared/types.ts'
 import { dutyDoneByWork } from '../../../shared/works.ts'
 import { useLoad } from '../useLoad'
+import { dutyTableRows, dutyTableSpec, mergeDuties, reminderTableSpec, shownDutyGroups, type DutyCard, type DutyTableRow } from '../maintenanceTable'
 import { splitDutyGroups } from '../maintenanceView'
+import { showsTools } from '../tableView'
+import { usePinned, useTableView, type TableView } from '../useTableView'
 import YearPlan from '../components/YearPlan'
 import { YEAR_PLAN_VIEW_KEY, readYearPlanView, type YearPlanView } from '../yearPlan'
 import type { WorkEntry } from '../../../shared/types.ts'
@@ -35,12 +39,13 @@ function storedPlanView(): YearPlanView {
   try { return readYearPlanView(localStorage) } catch { return 'list' }
 }
 
+const NO_PINS: readonly string[] = []
 const BADGE: Record<DutyLevel, string> = { overdue: 'badge red', open: 'badge', info: 'badge gray', neutral: '' }
 
 type Editing = { kind: 'duty'; item: DutyListItem } | { kind: 'reminder'; reminder: CustomReminder | null }
 export type WartungFocus = { kind: 'duty' | 'reminder'; id: string } | { kind: 'done'; ids: string[] } | { kind: 'group'; key: DutyGroupKey }
 
-export default function WartungPruefungen({ propertyId, units, equipment, multipleProperties, stamp, focus, onFocusDone, onWork, onDocument, onDone, onEquipment, works = [], onOpenWork, newReminder = 0 }: {
+export default function WartungPruefungen({ propertyId, units, equipment, multipleProperties, stamp, focus, onFocusDone, onWork, onDocument, onDone, onEquipment, works = [], onOpenWork, newReminder = 0, pins }: {
   propertyId: string | null
   units: readonly Unit[]
   equipment: readonly Equipment[]
@@ -61,6 +66,8 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   onOpenWork?: (work: WorkEntry) => void
   // „+ Termin anlegen“ steht im Seitenkopf (Bedienwege #991, wie die anderen Reiter); jede neue Zahl öffnet das Fenster
   newReminder?: number
+  // Eben Gespeichertes aus den Fenstern der Seite bleibt zu sehen
+  pins?: readonly string[]
 }) {
   const [planView, setPlanViewState] = useState<YearPlanView>(storedPlanView)
   // Ein Sprung zur Gruppe zeigt die Liste, ohne die gemerkte Wahl zu ändern (Durchsicht M3); erst die nächste Wahl gilt.
@@ -77,6 +84,9 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   const [editing, setEditing] = useState<Editing | null>(null)
   useEffect(() => { if (newReminder > 0) setEditing({ kind: 'reminder', reminder: null }) }, [newReminder])
   const [notice, setNotice] = useState('')
+  const [saved, setSaved] = useState<readonly string[]>([])
+  // Von Hand aufgeklappte Gruppen; zugeklappte fehlen auf dem Blatt, und es sagt das.
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
   const propertyName = useOptionalProperty()?.properties.find((p) => p.id === propertyId)?.name ?? ''
 
   const fetchAll = useCallback(async (signal: AbortSignal) => {
@@ -91,6 +101,12 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   }, [propertyId, stamp])
   const { state, retry, reload } = useLoad(fetchAll)
 
+  const groups = useMemo(() => (duties ? dutyGroups(duties.items, duties.today) : []), [duties])
+  // Suche, Filter und Gruppen über alle Karten (#1139). Die Schwelle zählt, was dasteht: Rauchwarnmelder in sechs Wohnungen
+  // sind eine Zeile, und ein kleines Haus behält seinen ruhigen Reiter (`dutyView`).
+  const dutyRows = useMemo(() => dutyTableRows(groups), [groups])
+  const found = useTableView({ id: 'pruefungen', rows: dutyRows, spec: dutyTableSpec })
+
   // Sprung aus „Demnächst fällig“: öffnen, sobald die Daten da sind. Gibt es das Ziel nicht mehr, sagt es eine Meldung
   // wie bei den Belegen (Durchsicht K6).
   useEffect(() => {
@@ -98,6 +114,8 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
     if (focus.kind === 'group') {
       // Sammelzeile des Cockpits (Durchsicht S1): zur Überschrift der Gruppe, in der Liste; der Fokus folgt nach dem Zeichnen.
       setListForJump(true)
+      found.reveal()
+      found.setGroup(null)
       setGroupJump(focus.key)
     } else if (focus.kind === 'done') {
       // „Erledigt eintragen“ aus dem Cockpit: die Arbeit für die Prüfungen, die es noch gibt.
@@ -106,11 +124,11 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
       setNotice(items.length > 0 ? '' : 'Diese Prüfung gibt es nicht mehr, etwa weil das Gerät ausgebaut ist oder die Prüfung nicht mehr zutrifft.')
     } else if (focus.kind === 'duty') {
       const item = duties.items.find((i) => i.id === focus.id)
-      if (item?.equipmentId) setEditing({ kind: 'duty', item })
+      if (item?.equipmentId) { found.show(item.id); setEditing({ kind: 'duty', item }) }
       setNotice(item?.equipmentId ? '' : 'Diese Prüfung gibt es nicht mehr, etwa weil das Gerät ausgebaut ist oder die Prüfung nicht mehr zutrifft.')
     } else {
       const reminder = reminders.find((r) => r.id === focus.id)
-      if (reminder) setEditing({ kind: 'reminder', reminder })
+      if (reminder) { reminderView.show(reminder.id); setEditing({ kind: 'reminder', reminder }) }
       setNotice(reminder ? '' : 'Diesen Termin gibt es nicht mehr. Wurde er gelöscht, holt ihn der Verlauf zurück.')
     }
     onFocusDone()
@@ -132,14 +150,48 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   }, [groupJump, shownView])
 
   const today = duties?.today ?? ''
-  const groups = duties ? dutyGroups(duties.items, today) : []
-  const { top, folded } = splitDutyGroups(groups)
-  const places = {
+  const dutyView = { ...found, tools: showsTools(groups.reduce((n, g) => n + g.bundles.length, 0), found.state, false) }
+  const grouped = found.groups()
+  // Eingegrenzt oder umgruppiert steht alles offen da: Ein Treffer unter „Später (7)“ bliebe sonst verborgen.
+  const plain = !found.result.narrowed && grouped === null
+  const cards = shownDutyGroups(groups, found.rows, found.isShown, grouped)
+  const { folded } = splitDutyGroups(groups)
+  const foldedKeys = new Set<string>(plain ? folded.map((f) => f.group.key) : [])
+  const top = cards.filter((c) => !foldedKeys.has(c.key))
+  // Vor jedem Fenster festgehalten: Danach passt die Prüfung vielleicht nicht mehr zum Filter, und der Fokus kommt zurück.
+  const held = <A,>(open: ((a: A) => void) | undefined, ids: (a: A) => string[]) => open && ((a: A) => { ids(a).forEach(found.pin); open(a) })
+  const oneId = (item: DutyListItem) => [item.id]
+  const dutyCard = (g: DutyCard) => (
+    <DutyGroupCard key={g.key} group={g} view={found} onSet={(item) => { found.pin(item.id); setEditing({ kind: 'duty', item }) }}
+      onWork={held(onWork, oneId)} onDocument={held(onDocument, oneId)} onDone={held(onDone, (items) => items.map((i) => i.id))} />
+  )
+  const reminderList = useMemo(() => (reminders && duties ? reminderRows(reminders, duties.today, {
     units: new Map(units.map((u) => [u.id, u.name])),
     equipment: new Map(equipment.map((e) => [e.id, e.label])),
-  }
-  const rows = reminders && duties ? reminderRows(reminders, today, places) : []
-  const done = () => { setEditing(null); void reload() }
+  }) : []), [reminders, duties, units, equipment])
+  const reminderView = useTableView({ id: 'termine', rows: reminderList, spec: reminderTableSpec })
+  usePinned(reminderView, saved)
+  usePinned(found, pins ?? NO_PINS)
+  const renderReminder = (r: ReminderRow) => (
+    <tr key={r.id} data-reminder={r.id} {...reminderView.rowProps(r.id, r.done ? 'muted' : undefined)}>
+      <td data-label="Termin">
+        {r.level !== 'neutral' && <><span className={BADGE[r.level]}>{DUTY_LEVEL_TEXT[r.level]}</span>{' '}</>}
+        {r.title}
+        {r.reminder.note && <p className="muted m-0">{r.reminder.note}</p>}
+      </td>
+      <td data-label="Wann">{r.when}</td>
+      <td data-label="Wiederholung und Ort">{r.detail}</td>
+      <td>
+        <button type="button" className="btn small secondary" onClick={() => { reminderView.pin(r.id); setEditing({ kind: 'reminder', reminder: r.reminder }) }}>
+          ✎ Bearbeiten<span className="sr-only">{`: ${r.title}`}</span>
+        </button>
+      </td>
+    </tr>
+  )
+  const done = (id?: string) => { setEditing(null); if (id !== undefined) setSaved([id]); void reload() }
+  // Das Blatt zeigt, was dasteht: Zugeklapptes nennt es unter „Nicht auf dieser Liste“. Steht oben nichts, ist alles darauf.
+  const closed = plain && top.length > 0 ? folded.filter((f) => !unfolded.has(f.group.key)) : []
+  const closedKeys = new Set<string>(closed.map((f) => f.group.key))
 
   return (
     <>
@@ -168,41 +220,39 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
               Noch keine Prüfungen. Sie ergeben sich aus der Ausstattung, etwa Rauchwarnmeldern, Heizung oder Aufzug.
             </EmptyState>
           )
-          : shownView === 'list' && top.length === 0 && <p>{`In den nächsten ${DUTY_SOON_DAYS} Tagen steht keine Prüfung an, und keine Angabe fehlt.`}</p>}
-        {shownView === 'list' && top.map((g) => <DutyGroupCard key={g.key} group={g} onSet={(item) => setEditing({ kind: 'duty', item })} onWork={onWork} onDocument={onDocument} onDone={onDone} />)}
-        {shownView === 'list' && folded.map(({ group: g, label }) => (
-          <details key={g.key} data-duty-fold={g.key} className="mb-4">
+          : shownView === 'list' && plain && top.length === 0 && <p>{`In den nächsten ${DUTY_SOON_DAYS} Tagen steht keine Prüfung an, und keine Angabe fehlt.`}</p>}
+        {shownView === 'list' && groups.length > 0 && (
+          <TableTools view={dutyView} noun={{ one: 'Prüfung', many: 'Prüfungen', none: 'Keine Prüfung' }} searchIn="Prüfung, Gerät, Wohnung, Norm"
+            list={{ title: 'Prüfungen', ...(grouped === null ? { merge: mergeDuties, leftOut: closed.map((f) => `${f.word}: ${f.group.rows.length} ${f.group.rows.length === 1 ? 'Prüfung' : 'Prüfungen'}`).join(', ') || null, sections: groups.filter((g) => !closedKeys.has(g.key)).map((g) => ({ title: g.title, rows: found.rows.filter((r) => r.group === g.key) })) } : {}) }} />
+        )}
+        {shownView === 'list' && top.map(dutyCard)}
+        {shownView === 'list' && plain && folded.map(({ group: { key }, label }) => (
+          <details key={key} data-duty-fold={key} className="mb-4" open={unfolded.has(key)}
+            onToggle={(e) => { const { open } = e.currentTarget; setUnfolded((s) => { if (s.has(key) === open) return s; const n = new Set(s); if (open) n.add(key); else n.delete(key); return n }) }}>
             <summary>{label}</summary>
-            <DutyGroupCard group={g} onSet={(item) => setEditing({ kind: 'duty', item })} onWork={onWork} onDocument={onDocument} onDone={onDone} />
+            {cards.filter((c) => c.key === key).map(dutyCard)}
           </details>
         ))}
         <Card title="Eigene Termine">
-          {rows.length === 0
+          {reminderList.length === 0
             ? <p className="muted m-0">Noch keine eigenen Termine; oben rechts mit „+ Termin anlegen“. Sie erscheinen in „Demnächst fällig“ im Cockpit.</p>
             : (
-              <Table aria-label="Eigene Termine" className="stacked">
-                <thead>
-                  <tr><th>Termin</th><th>Wann</th><th>Wiederholung und Ort</th><th><span className="sr-only">Aktionen</span></th></tr>
-                </thead>
-                <tbody>
-                  {rows.map((r) => (
-                    <tr key={r.id} data-reminder={r.id} className={r.done ? 'muted' : undefined}>
-                      <td data-label="Termin">
-                        {r.level !== 'neutral' && <><span className={BADGE[r.level]}>{DUTY_LEVEL_TEXT[r.level]}</span>{' '}</>}
-                        {r.title}
-                        {r.reminder.note && <p className="muted m-0">{r.reminder.note}</p>}
-                      </td>
-                      <td data-label="Wann">{r.when}</td>
-                      <td data-label="Wiederholung und Ort">{r.detail}</td>
-                      <td>
-                        <button type="button" className="btn small secondary" onClick={() => setEditing({ kind: 'reminder', reminder: r.reminder })}>
-                          ✎ Bearbeiten<span className="sr-only">{`: ${r.title}`}</span>
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </Table>
+              <>
+                <TableTools view={reminderView} noun={{ one: 'Termin', many: 'Termine', of: 'Terminen', none: 'Kein Termin' }} searchIn="Termin, Ort, Notiz" list={{ title: 'Eigene Termine' }} />
+                <div hidden={reminderView.noMatch}>
+                  <Table aria-label="Eigene Termine" className="stacked">
+                    <thead>
+                      <tr>
+                        <SortHeader view={reminderView} column="title">Termin</SortHeader>
+                        <SortHeader view={reminderView} column="when">Wann</SortHeader>
+                        <SortHeader view={reminderView} column="detail">Wiederholung und Ort</SortHeader>
+                        <th><span className="sr-only">Aktionen</span></th>
+                      </tr>
+                    </thead>
+                    <tbody>{groupedRows(reminderView, 4, renderReminder)}</tbody>
+                  </Table>
+                </div>
+              </>
             )}
         </Card>
         <CalendarFileCard propertyId={propertyId} propertyName={propertyName} multipleProperties={multipleProperties} />
@@ -220,9 +270,12 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
 
 // Eine Gruppe der Prüfungen als Karte mit Tabelle; auch auf der Musterseite. Gleiche Pflichten gleicher Art und gleichen
 // Termins stehen in einer Zeile („Rauchwarnmelder: 6 Wohnungen“); „Wohnungen zeigen“ klappt die Geräte darunter auf.
+const DUTY_HEADS = [['title', 'Prüfung'], ['where', 'Wo'], ['when', 'Termin'], ['basis', 'Grundlage']] as const
 type DutyAction = 'work' | 'document'
-export function DutyGroupCard({ group: g, onSet, onWork, onDocument, onDone }: {
-  group: DutyGroup
+export function DutyGroupCard({ group: g, view, onSet, onWork, onDocument, onDone }: {
+  group: DutyCard
+  // Mit ihr sortieren die Köpfe alle Karten zugleich; ohne (Musterseite) sind es einfache Köpfe
+  view?: TableView<DutyTableRow>
   onSet: (item: DutyListItem) => void
   onWork?: (item: DutyListItem) => void
   onDocument?: (item: DutyListItem) => void
@@ -241,7 +294,7 @@ export function DutyGroupCard({ group: g, onSet, onWork, onDocument, onDone }: {
   ]
   // Erledigt eintragen nur, wo eine Arbeit die Pflicht erledigen kann: am Gerät, nicht ausgeschaltet, kein Austausch
   // (den erledigt „Erneuern“, `dutyDoneByWork`).
-  const doneable = (rows: readonly DutyRow[]) => onDone !== undefined && g.key !== 'off' && rows.every((r) => r.settable && dutyDoneByWork(r.item.dutyKey))
+  const doneable = (rows: readonly DutyRow[]) => onDone !== undefined && rows.every((r) => r.item.applies !== 'no' && r.settable && dutyDoneByWork(r.item.dutyKey))
   const actions = (r: DutyRow) => (
     <>
       {doneable([r]) && (
@@ -268,7 +321,7 @@ export function DutyGroupCard({ group: g, onSet, onWork, onDocument, onDone }: {
     <Card title={g.title} data-duty-group={g.key}>
       <Table aria-label={`Prüfungen: ${g.title}`} className="stacked">
         <thead>
-          <tr><th>Prüfung</th><th>Wo</th><th>Termin</th><th>Grundlage</th><th><span className="sr-only">Aktionen</span></th></tr>
+          <tr>{DUTY_HEADS.map(([column, label]) => (view ? <SortHeader key={column} view={view} column={column}>{label}</SortHeader> : <th key={column}>{label}</th>))}<th><span className="sr-only">Aktionen</span></th></tr>
         </thead>
         <tbody>
           {g.bundles.map((b) => {

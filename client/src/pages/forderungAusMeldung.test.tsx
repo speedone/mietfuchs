@@ -179,17 +179,16 @@ test('Mietkonto: Formular vorbelegt mit Herkunft, angelegt erst mit „Anlegen�
   expect(onNavigate).toHaveBeenCalledWith('wartung', { kind: 'damage', id: 'm1' })
 })
 
-test('Liste drucken: das Blatt mit den gesetzten Filtern, ohne Knöpfe; offene Meldungen eigens', async () => {
+test('Liste drucken: das Blatt mit allen Einträgen, ohne Knöpfe', async () => {
   page()
   fireEvent.click(await screen.findByRole('tab', { name: 'Erledigt & Schäden' }))
   await screen.findByRole('table', { name: 'Erledigt & Schäden' })
-  fireEvent.click(screen.getByLabelText(/Nur Schäden und Meldungen/))
   fireEvent.click(screen.getByRole('button', { name: /Liste drucken/ }))
   const sheet = await waitFor(() => document.querySelector<HTMLElement>('.list-print') ?? expect.fail('Blatt fehlt'))
   expect(document.body.classList.contains('print-list')).toBe(true)
   expect(sheet.textContent).toContain('Haus')
-  expect(sheet.textContent).toContain('nur Schäden und Meldungen')
-  expect(sheet.querySelectorAll('tbody tr')).toHaveLength(3)
-  expect(sheet.textContent).not.toContain('Zylinder getauscht')
+  expect(sheet.textContent).toContain('Erledigt & Schäden')
+  expect(sheet.querySelectorAll('tbody tr')).toHaveLength(4)
+  expect(sheet.textContent).toContain('Zylinder getauscht')
   expect(sheet.querySelector('button')).toBeNull()
 })

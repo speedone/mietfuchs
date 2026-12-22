@@ -169,7 +169,7 @@ export function cockpitClaimText(claims: SettlementClaims | null, period: Period
 // Abrechnung. Je Mieter ein Satz mit den Beträgen aus den Posten; ohne beides keiner.
 // #790, fünfte Durchsicht S2: Beim Guthaben zählt nur, was auszuzahlen bleibt (`payoutCents`), wie in Abzeichen und
 // „Zahlung anlegen“; was sich mit dem Rückstand im Mietkonto ausgleicht, steht nicht noch einmal zur Verrechnung.
-const payoutCents = (c: SettlementClaim): number => (c.openCents < 0 ? c.openCents + (c.rentArrearsOffsetCents ?? 0) : c.openCents)
+export const payoutCents = (c: SettlementClaim): number => (c.openCents < 0 ? c.openCents + (c.rentArrearsOffsetCents ?? 0) : c.openCents)
 export function offsetHints(claims: readonly SettlementClaim[]): string[] {
   const byTenancy = new Map<string, { claim: SettlementClaim; cents: number }[]>()
   for (const c of claims) {

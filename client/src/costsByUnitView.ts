@@ -97,7 +97,7 @@ export function costsPrint(v: CostsView, facts: PrintList['facts'], intro = ''):
   return {
     title: `Kosten je Wohnung ${v.year ?? ''}`.trim(), facts, columns: columnsOf('Einheit'), rows: [],
     // Was fehlt, steht direkt unter der ersten Gesamtsumme
-    sections: sections.map((s, i) => (i === 0 ? { ...s, note: houseText(v) } : s)),
+    sections: sections.map((s, i): PrintSection => (i === 0 && houseText(v) ? { ...s, notes: [houseText(v) ?? ''] } : s)),
     notes: intro !== '' ? [intro] : [],
   }
 }

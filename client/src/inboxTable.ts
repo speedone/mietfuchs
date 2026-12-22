@@ -4,6 +4,8 @@
 // welche zu sehen sind. Ursprünglich: die neuesten zuerst, wie der Bestand sie liefert.
 import { dateSearchText } from '../../shared/search.ts'
 import { receiptName, type ReceiptCard } from './receipts'
+import { fmtDate } from './api'
+import { monthLabel } from './monthText'
 import type { TableSpec } from './tableView'
 
 type FileType = 'pdf' | 'image' | 'xml' | 'other'
@@ -22,6 +24,9 @@ const TYPES: { id: FileType; label: string }[] = [
   { id: 'other', label: 'Sonstige' },
 ]
 
+// `uploadedAt` ist ein Zeitstempel (ISO); in der Liste zählt der Tag.
+const uploadedOn = (c: ReceiptCard): string => c.upload.uploadedAt.slice(0, 10)
+
 export const INBOX_SEARCH_IN = 'Name, Rechnungssteller, Rechnungsdatum, Tag der Ablage'
 
 export const inboxTableSpec: TableSpec<ReceiptCard> = {
@@ -29,8 +34,20 @@ export const inboxTableSpec: TableSpec<ReceiptCard> = {
   text: (c) => [receiptName(c.upload), c.upload.file, c.vendor ?? '', dateSearchText(c.upload.invoiceDate), dateSearchText(c.upload.uploadedAt.slice(0, 10))].join(' '),
   columns: [
     { id: 'name', label: 'Name', value: (c) => receiptName(c.upload) },
-    { id: 'uploaded', label: 'Tag der Ablage', value: (c) => c.upload.uploadedAt },
-    { id: 'invoiceDate', label: 'Rechnungsdatum', value: (c) => c.upload.invoiceDate },
+    { id: 'uploaded', label: 'Tag der Ablage', value: (c) => c.upload.uploadedAt, show: (c) => fmtDate(uploadedOn(c)) },
+    { id: 'invoiceDate', label: 'Rechnungsdatum', value: (c) => c.upload.invoiceDate, format: 'date' },
+    { id: 'vendor', label: 'Rechnungssteller', value: (c) => c.vendor, in: ['print', 'csv'] },
+    { id: 'type', label: 'Dateiart', value: (c) => TYPES.find((t) => t.id === fileType(c))?.label ?? null, in: ['print', 'csv'] },
+  ],
+  groupings: [
+    { id: 'type', label: 'Dateiart', of: (c) => { const at = TYPES.findIndex((t) => t.id === fileType(c)); return { key: String(at), label: TYPES[at]?.label ?? 'Sonstige', order: at } } },
+    { id: 'month', label: 'Monat der Ablage', of: (c) => { const m = uploadedOn(c).slice(0, 7); return { key: m, label: monthLabel(m), order: -Number(m.replace('-', '')) } } },
+    { id: 'vendor', label: 'Rechnungssteller', none: 'Rechnungssteller nicht bekannt', of: (c) => (c.vendor ? { key: c.vendor, label: c.vendor } : null) },
   ],
   filters: TYPES.map((t) => ({ id: `type-${t.id}`, label: t.label, group: 'Dateiart', test: (c: ReceiptCard) => fileType(c) === t.id })),
 }
+
+// Mit dem, was die Karte sonst noch sagt (doppelter Beleg, nicht ausgewertet, ohne Objekt), für Blatt und CSV (#1140)
+export const inboxListSpec = (remark: (c: ReceiptCard) => string | null): TableSpec<ReceiptCard> => ({
+  ...inboxTableSpec, columns: [...inboxTableSpec.columns, { id: 'hint', label: 'Hinweis', value: remark, in: ['print', 'csv'] }],
+})

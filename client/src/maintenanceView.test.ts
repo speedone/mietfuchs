@@ -59,11 +59,9 @@ const damage = (patch: Partial<Damage> & Pick<Damage, 'id' | 'noticedOn'>): Dama
   cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: null, ...patch,
 })
 
-test('Erledigt & Schäden: eine Liste nach Datum, Filter „nur Schäden“ und „nur offen“', () => {
+test('Erledigt & Schäden: eine Liste nach Datum', () => {
   const works = workRows([work({ id: 'w1', doneOn: '2026-03-04' }), work({ id: 'w2', doneOn: '2026-10-01' })], [], [], [])
   const damages = damageRows([damage({ id: 'd1', noticedOn: '2026-05-01' }), damage({ id: 'd2', noticedOn: '2026-11-01', status: 'done', doneOn: '2026-11-20' })], [], [], [], [])
-  const ids = (f: { onlyDamages: boolean; onlyOpen: boolean }) => historyRows(works, damages, f).map((r) => (r.kind === 'work' ? r.row.work.id : r.row.damage.id))
-  expect(ids({ onlyDamages: false, onlyOpen: false })).toEqual(['d2', 'w2', 'd1', 'w1'])
-  expect(ids({ onlyDamages: true, onlyOpen: false })).toEqual(['d2', 'd1'])
-  expect(ids({ onlyDamages: false, onlyOpen: true })).toEqual(['d1'])
+  const ids = historyRows(works, damages).map((r) => (r.kind === 'work' ? r.row.work.id : r.row.damage.id))
+  expect(ids).toEqual(['d2', 'w2', 'd1', 'w1'])
 })

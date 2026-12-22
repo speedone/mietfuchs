@@ -3,6 +3,7 @@
 // shared/reminders.ts). Ob ein eigener Abstand gilt (bei gesetzlicher Frist nur kürzer), entscheidet der Server mit
 // `dutiesOf`; das Fenster sagt die Regel vorher.
 import type { Checked, Problem } from './formProblems'
+import { unitText } from './unitText'
 import { DUTY_INTERVAL_MAX, DUTY_KEYS_WITH_DUE_MONTH, DUTY_KEYS_WITH_OPTIMIZATION, DUTY_REASON_MAX, OWN_INTERVAL_REFUSED } from '../../shared/dutySettings.ts'
 import { isFullDay } from '../../shared/equipment.ts'
 import type { DutyKey } from '../../shared/maintenance/catalog.ts'
@@ -155,7 +156,7 @@ export const placeOfReminder = (r: Pick<CustomReminder, 'unitId' | 'equipmentId'
 export function reminderPlaceOptions(units: readonly Unit[], equipment: readonly Equipment[], current: string): { value: string; label: string }[] {
   const options = [
     { value: '', label: 'Ganzes Objekt' },
-    ...units.map((u) => ({ value: `unit:${u.id}`, label: `Wohnung ${u.name}` })),
+    ...units.map((u) => ({ value: `unit:${u.id}`, label: unitText(u.name) })),
     ...equipment.filter((e) => !e.removedOn || current === `equipment:${e.id}`).map((e) => {
       const unit = e.unitId ? units.find((u) => u.id === e.unitId)?.name : null
       return { value: `equipment:${e.id}`, label: unit ? `${e.label} (${unit})` : e.label }

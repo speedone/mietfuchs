@@ -286,3 +286,34 @@ test('Einleitung: eine kurze Zeile, die Herkunft des Stands hinter ⓘ, kein Sat
   const tip = screen.getByRole('button', { name: 'Woher kommt der Stand?' })
   expect(tip.closest('p')?.textContent?.replace('ⓘ', '').trim()).toBe('Der Stand folgt den Kautionsbuchungen.')
 })
+
+test('Liste drucken über alle Objekte: je Objekt ein Teil, und das Blatt sagt, was fehlt (#1140)', async () => {
+  properties = [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei'), property('kaputt', 'Haus Kaputt')]
+  renderOverview()
+  await chooseAll()
+  await waitFor(() => expect(screen.getAllByRole('table').length).toBeGreaterThan(1))
+  const print = screen.getByRole('button', { name: 'Liste drucken' }) as HTMLButtonElement
+  await waitFor(() => expect(print.disabled).toBe(false))
+  fireEvent.click(print)
+  const sheet = await waitFor(() => document.querySelector<HTMLElement>('.list-print') ?? expect.fail('Blatt fehlt'))
+  expect(text(sheet)).toContain('Alle Objekte')
+  expect(text(sheet)).toContain('Stand laut Buchungen')
+  expect(text(sheet)).toMatch(/Nicht auf dieser Liste.*(ohne eingetragene Kaution|nicht geladen)/)
+})
+
+test('ein gemerkter Filter lässt „Ohne eingetragene Kaution“ stehen, auch bei einem Objekt ohne Kautionen', async () => {
+  const filter = JSON.stringify({ v: 1, sort: null, filters: ['todo'] })
+  localStorage.setItem('mietfuchs.tabelle.kautionen', filter)
+  properties = [property('p3', 'Haus Drei')]
+  renderOverview()
+  expect(text(await screen.findByRole('list', { name: 'Ohne eingetragene Kaution:' }))).toContain('Mieter ohne')
+  expect(document.body.textContent).toContain('Keine Kaution erfasst')
+  expect(document.body.textContent).not.toContain('0 von 0')
+  cleanup()
+  properties = [property('p1', 'Haus Eins'), property('p3', 'Haus Drei')]
+  renderOverview()
+  await chooseAll()
+  await screen.findByRole('table', { name: 'Kautionen, Haus Eins' })
+  expect(text(screen.getByRole('list', { name: 'Ohne eingetragene Kaution:' }))).toContain('Mieter ohne')
+  localStorage.clear()
+})

@@ -3,11 +3,13 @@
 // Verschieben, gemerkter Zustand.
 import { beforeEach, expect, test } from 'vitest'
 import { applyTable, EMPTY_TABLE_STATE } from './tableView'
+import { listCsv } from './listExport'
+import { foldSearch, matchesWords } from '../../shared/search.ts'
 import { buildArchiveTree, type ArchiveInput } from '../../shared/archiveTree.ts'
 import type { DocumentFolder, Property, StoredDocument, Tenancy, Unit, UploadInfo } from '../../shared/types.ts'
 import {
   inboxWaiting, inboxWaitingText,
-  allHits, canHoldFolders, createdFolderId, refOrigin, documentPlaceBody, folderCreateBody, folderIdOf, moveTargets, placeBody, nodePath, readUnterlagenState, searchArchive, searchTenancies, archiveTableSpec, treeKey, treeRows, viewEntries,
+  allHits, canHoldFolders, createdFolderId, refOrigin, documentPlaceBody, folderCreateBody, folderIdOf, moveTargets, placeBody, nodePath, readUnterlagenState, searchArchive, searchTenancies, archiveTableSpec, folderListSpec, folderSheet, treeKey, treeRows, viewEntries,
   writeUnterlagenState, yearsOf, zipHref, EMPTY_UNTERLAGEN_STATE,
 } from './unterlagenView'
 
@@ -132,7 +134,7 @@ test('Tabelle der Unterlagen: Spalten sortieren, Art als Chip', () => {
   expect(ids({ sort: { column: 'amount', dir: 'asc' } })[0]).toBe('rechnung.pdf')
   const result = applyTable(hits, archiveTableSpec, { ...EMPTY_TABLE_STATE, filters: ['kind-mietvertrag', 'kind-energieausweis'] })
   expect([...result.shown].sort()).toEqual(['document:ausweis', 'document:vertrag'])
-  expect(archiveTableSpec.columns.map((c) => c.label)).toEqual(['Nr.', 'Datum', 'Art', 'Titel', 'Platz', 'Betrag'])
+  expect(archiveTableSpec.columns.filter((c) => !c.in || c.in.includes('sort')).map((c) => c.label)).toEqual(['Nr.', 'Datum', 'Art', 'Titel', 'Platz', 'Betrag'])
 })
 
 // Eine Regel fürs Falten (#1051 Schritt 3): Die Suche der Unterlagen findet wie die Tabellen „mueller“ in „Müller“,
@@ -249,4 +251,30 @@ test('Verweis: neuer Unterordner bleibt im Ordner des Mieters, Ort des Originals
   expect(refOrigin(t, at('ref:t1:damage:dm1'))).toBe('Musterstr. 5 › EG links › Schäden')
   expect(refOrigin(t, at('ref:t1:damage:dm2'))).toBe('Musterstr. 5 › Haus allgemein › Schäden')
   expect(refOrigin(t, at('damage:dm1'))).toBeNull()
+})
+
+test('Druck und CSV der Unterlagen: Belegnummer, Tag, Betrag, Platz und was die Zeile sonst sagt (#1140)', () => {
+  const entry = { source: 'document', id: 'd1', serial: 7, date: '2026-02-03', kind: 'mietvertrag', title: 'Vertrag', amountCents: 1250, costItemId: null, generated: true, locked: false, retainUntil: '2030-12-31', permanent: true, file: 'x.pdf', originalName: 'scan.pdf', category: null, allocable: null } as const
+  const rows = [{ entry: { ...entry }, path: ['Haus', 'EG'], nodeId: 'n' }]
+  const csv = (spec: typeof archiveTableSpec) => listCsv({ spec, state: EMPTY_TABLE_STATE, result: applyTable(rows, spec, EMPTY_TABLE_STATE) }).replace('\ufeff', '').trimEnd().split('\r\n')
+  const all = csv(archiveTableSpec)
+  expect(all[0]).toBe('Nr.;Datum;Art;Titel;Platz;Betrag (EUR);Datei;Hinweis')
+  expect(all[1]).toContain(';03.02.2026;Mietvertrag;Vertrag;Haus › EG;12,50;scan.pdf;')
+  expect(all[1]).toContain('dauerhaft; von Mietfuchs; Aufbewahren bis 31.12.2030')
+  const folder = csv(folderListSpec(() => 'Aufbewahren mindestens bis 31.12.2035'))
+  expect(folder[0]).not.toContain('Platz')
+  expect(folder[1]).toContain('Aufbewahren mindestens bis 31.12.2035')
+})
+
+test('Blatt eines Ordners: das Objekt nur, wo es eins gibt, und kein Name doppelt (#1140)', () => {
+  const at = (...path: [string, string][]) => folderSheet(path.map(([kind, label]) => ({ kind, label }) as { kind: 'property'; label: string }))
+  expect(at(['folder', 'Mietverträge'])).toEqual({ title: 'Unterlagen: Mietverträge', place: '', context: [] })
+  expect(at(['property', 'Lindenweg 12'])).toEqual({ title: 'Unterlagen', place: 'Lindenweg 12', context: [] })
+  expect(at(['property', 'Lindenweg 12'], ['unit', 'EG'], ['tenancy', 'Becker'])).toEqual({ title: 'Unterlagen: Becker', place: 'Lindenweg 12', context: [{ label: 'Ordner', value: 'EG › Becker' }] })
+  expect(at(['archivedProperties', 'Archivierte Objekte'], ['property', 'Alt'], ['common', 'Haus allgemein'])).toMatchObject({ title: 'Unterlagen: Haus allgemein', place: 'Alt' })
+})
+
+test('Suche der Listen: Eine bloße Zahl trifft kein Datum (#1139)', () => {
+  const text = foldSearch('Rechnung 03.12.2025 45,00')
+  expect([['12'], ['45'], ['2025'], ['03.12']].map((w) => matchesWords(text, w))).toEqual([false, true, true, true])
 })

@@ -916,7 +916,8 @@ export const PRINT_VIEWS = [
       await chooseProperty(page, ids.meldungen, 'Meldeweg 5')
       await navigate(page, 'Ausstattung & Wartung')
       await page.getByRole('tab', { name: 'Erledigt & Schäden' }).click()
-      await clickButton(page.getByRole('tabpanel', { name: 'Erledigt & Schäden' }), 'Liste drucken', 'Knopf „🖨 Liste drucken“')
+      // Sichtbar heißt der Knopf „Drucken“, zugänglich „Liste drucken“
+      await page.getByRole('tabpanel', { name: 'Erledigt & Schäden' }).getByRole('button', { name: 'Liste drucken' }).click()
       await untilPrinted(page, 'Meldungen')
       await attached(page.locator('.list-print'), 'Blatt „Meldungen“ im Dokument')
     },
@@ -996,6 +997,41 @@ export const PRINT_VIEWS = [
       await panel.getByRole('button', { name: 'Liste drucken' }).click()
       await untilPrinted(page, 'Wohnungen')
       await attached(page.locator('.list-print .group-head').first(), 'Blatt „Wohnungen“ mit Gruppen im Dokument')
+    },
+  },
+  {
+    name: 'liste-mietkonto',
+    label: 'Übersicht „Mietkonto je Mieter“, A4 quer (Mietkonto)',
+    // #1140: die Liste mit den meisten Spalten: Übertrag, Rückstand, Nachzahlung und Forderung nebeneinander, dazu das lange
+    // Wort in Mieter und Wohnung. Eigenes Objekt.
+    landscape: true,
+    async setup(api, ids, stock) {
+      const house = await createHouse(api, {
+        name: 'Kontoweg 3', address: 'Kontoweg 3, 12345 Musterstadt', flats: [
+          { name: `Wohnung ${LONG_WORD}`, areaM2: 70, floor: 'EG', tenant: `Familie ${LONG_WORD}`, start: '2024-01-01', prepay: 20000, rent: 1170000 },
+          { name: 'OG', areaM2: 60, floor: 'OG', tenant: 'Familie Becker-Schmidt', start: '2024-01-01', prepay: 15000, rent: 1070000 },
+        ],
+      })
+      // Eine versandte Abrechnung mit Nachzahlung, sonst fehlt die Spalte „Nachzahlungen offen“
+      await api.post(`/api/costItems${house.q}`, { year: stock.YEAR, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 9900000, key: 'area' })
+      await api.post(`/api/settlement/${stock.YEAR}/close${house.q}`, {})
+      await api.put(`/api/settlement/${stock.YEAR}/close${house.q}`, { sentAt: `${stock.YEAR}-12-31` })
+      const tenancies = await api.get(`/api/tenancies${house.q}`)
+      for (const [i, t] of tenancies.entries()) {
+        await api.post(`/api/payments${house.q}`, { tenancyId: t.id, date: '2024-01-03', amountCents: 1190000, kind: 'rent', note: null })
+        await api.post(`/api/payments${house.q}`, { tenancyId: t.id, date: '2025-02-03', amountCents: i === 0 ? 11190000 : 99900000, kind: 'rent', note: null })
+        await api.post(`/api/payments${house.q}`, { tenancyId: t.id, date: '2025-03-03', amountCents: 123400, kind: 'settlement', note: null })
+        await api.post(`/api/tenant-claims${house.q}`, { tenancyId: t.id, kind: 'other', date: '2025-05-01', amountCents: 1234500, reason: `Schlüssel ${LONG_WORD}`, note: null, damageId: null })
+      }
+      ids.mietkonto = house.id
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.mietkonto, 'Kontoweg 3')
+      await navigate(page, 'Mietkonto')
+      // Die erste Liste der Seite; darunter folgen Forderungen und Zahlungen
+      await page.getByRole('button', { name: 'Liste drucken' }).first().click()
+      await untilPrinted(page, 'Mietkonto je Mieter')
+      await attached(page.locator('.list-print'), 'Blatt „Mietkonto je Mieter“ im Dokument')
     },
   },
   {
@@ -1100,7 +1136,9 @@ export const PRINT_VIEWS = [
     async open(page, ids) {
       await chooseProperty(page, ids.buchenweg, 'Buchenweg 1')
       await navigate(page, 'Mietkonto')
-      await clickButton(page, 'Zahlungserinnerung', 'Knopf „Zahlungserinnerung drucken …“ im Mietkonto')
+      // Der Knopf am Posten, nicht der gleichnamige an der Karte des Mieters darüber
+      const statements = page.getByRole('table', { name: 'Nachzahlungen und Guthaben aus Abrechnungen' })
+      await clickButton(statements, 'Zahlungserinnerung', 'Knopf „Zahlungserinnerung drucken …“ am Posten')
       const sheet = await drawer(page, 'Zahlungserinnerung an')
       await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
       await untilPrinted(page, 'Zahlungserinnerung')

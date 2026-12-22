@@ -372,4 +372,24 @@ Grundsatz: Jede Liste wird gleich bedient, und was man sieht, kann man mitnehmen
 **Eine weitere Liste anschließen**: in ihrer Beschreibung `format` an den Spalten, dazu `groupings`, `sums` und `ranges`, soweit
 sinnvoll; an `TableTools` die Angabe `list={{ title }}`; im `tbody` `groupedRows(view, Spaltenzahl, zeile)`.
 
-Offen: Eingang, Unterlagen und die übrigen Listen anschließen.
+## Schritt 5 (Zweig `feat/listen-alle`, 22.12.): die übrigen Listen
+
+Angeschlossen: Meldungen, „Erledigt & Schäden“, Ausstattung, Prüfungen und eigene Termine, Mietkonto je Mieter, „Sonstige
+Forderungen“, Nachzahlungen und Guthaben, Kautionen, erledigte Umsätze, Eingang, Unterlagen (Ordner, Jahr, Art, Treffer).
+
+- **Karten bleiben Karten**: `groupedCards` setzt die Überschriften der Gruppen dazwischen. Suche und Filter blenden Karten aus.
+- **Eine Werkzeugzeile über mehreren Tabellen** (Kautionen je Objekt, Geräte je Ort, Prüfungen je Dringlichkeit): Eine Ansicht
+  über alle Zeilen, die Seite zeichnet ihren Teil, das Blatt bekommt `sections`. Eine Spalte, die nur die Überschrift ihres
+  Teils wiederholt, fällt auf dem Papier weg.
+- **Jeder Vermerk der Zeile steht in der Spalte „Hinweis“**, sonst sagt das Blatt weniger als der Bildschirm.
+- **Mietkonto**: Ist kein Monat erfasst, bleiben gezahlt, Rückstand und Stand leer („nicht erfasst“), nie 0; die Summe nennt,
+  bei wie vielen etwas fehlt. Ausgezogene mit offenem Saldo zählen mit, damit die Summe die der Kachel „Rückstand“ ist.
+- **Was in keiner Zeile steckt, nennt `leftOut` mit Zahl und Betrag** (nicht zugeordnete Zahlungen, Offenes ohne Mietkonto im
+  Jahr, Zugeklapptes, nicht Geladenes). Sätze, die in jeder Zeile gleich sind, stehen einmal darunter (`parts`), Erläuterungen
+  zu den gezeigten Zeilen ebenso (`footnotes`); gleiche Zeilen fasst `merge` nur auf dem Blatt zusammen.
+- **Neu Angelegtes bleibt zu sehen** (`usePinned`), ein Sprung nimmt Suche und Filter zurück und hält die Zeile fest (`show`).
+- **Ohne Zeilen grenzt nichts ein**: Ein gemerkter Filter ließe sonst eine Seite leer, die gerade nichts zu filtern hat.
+- **Suche**: Eine bloße Zahl trifft kein Datum (`withoutDates` in shared/search.ts), nur Strg K sucht wie bisher.
+- **Wächter** listGuard.test.ts: Jede Tabelle und Kartenliste hat die Werkzeugzeile oder steht dort mit Zahl und Grund.
+
+Offen: die Berichte (#1144).
