@@ -258,7 +258,8 @@ export function monthDue(t: RentDueTerms, month: string, state: FederalState | n
   checkTenancyMonth(t, month)
   const log = options.log ?? createLawLog()
   const rule = effectiveRentDue(t, log)
-  if (options.holidaysChecked !== undefined) return withAsOf(dueOfTerms(t, month, state, rule, log, options.holidaysChecked), asOf)
+  const checked = options.holidaysChecked ?? holidaysCheckedOn
+  if (checked !== holidaysCheckedOn) return withAsOf(dueOfTerms(t, month, state, rule, log, checked), asOf)
   // Gemerkt (#1084) ist nur die Rechnung mit den Feiertagen, wie sie gelten (ohne `holidaysChecked`). Der Schlüssel
   // nennt alles, wovon sie am Mietverhältnis abhängt (`dueOfTerms`): die Regel und den Tag, den Beginn des Abschnitts im
   // Monat, die erste Miete bei Beginn und bei Fälligkeit nach Ablauf das Ende des Abschnitts. Die Regel selbst wird je
@@ -272,7 +273,7 @@ export function monthDue(t: RentDueTerms, month: string, state: FederalState | n
   let known = dueMemo.get(key)
   if (known === undefined) {
     const own = createLawLog(log.overrides)
-    known = { due: dueOfTerms(t, month, state, rule, own, holidaysCheckedOn), values: own.values }
+    known = { due: dueOfTerms(t, month, state, rule, own, checked), values: own.values }
     if (dueMemo.size >= DUE_MEMO_LIMIT) dueMemo.clear()
     dueMemo.set(key, known)
   }
