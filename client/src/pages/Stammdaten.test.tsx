@@ -1699,3 +1699,21 @@ test('#881: Mieterwechsel an einer Gewerbeeinheit nennt sie nach Art', async () 
   fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Gewerbeeinheit bleibt vorerst leer (Leerstand)' }))
   expect(within(dialog).getByText(/die Gewerbeeinheit bleibt ohne Mieter/)).toBeTruthy()
 })
+
+// Gegenprüfung #1142: Ohne geladene Buchungen stünden alle Raten als überfällig da und lüden zur zweiten Buchung ein.
+test('Sprung zur Kaution bei fehlgeschlagenem Laden: Rückfrage statt Fenster', async () => {
+  const before = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.startsWith('/api/deposit-entries') && !url.includes('statements')) return new Response(JSON.stringify({ error: 'gesperrt' }), { status: 503, headers: { 'content-type': 'application/json' } })
+    return before(url, init)
+  })
+  render(
+    <PeriodProvider><PropertyProvider><UIProvider>
+      <Stammdaten units={UNITS} tenancies={[tenancy('t1', 'Erika')]} settings={null} reload={async () => {}} focus={{ kind: 'deposit', tenancyId: 't1' }} onFocusDone={() => {}} />
+    </UIProvider></PropertyProvider></PeriodProvider>,
+  )
+  expect(await screen.findByText('Die Kautionsbuchungen nicht geladen')).toBeTruthy()
+  expect(screen.queryByRole('dialog', { name: /^Kaution führen/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+  await waitFor(() => expect(screen.queryByText('Die Kautionsbuchungen nicht geladen')).toBeNull())
+})

@@ -146,7 +146,8 @@ function statusOf(plan: InstallmentPlan, ctx: Omit<PlanViewContext, 'names'>): {
   const openOfMonth = (m: string): number => (plan.subject === 'arrears' ? ctx.openOf(plan.tenancyId).get(m) ?? 0 : 0)
   const open = openLimitOf(plan, claim, openOfMonth)
   const explained = plan.subject === 'arrears' ? explainedArrears(plan, ctx.slicesOf(plan.tenancyId), ctx.today) : explainedSettlement(plan, claim, ctx.today)
-  return { status: planStatus(plan, paidOf(plan, open), ctx.today, explained), claim, openOfMonth }
+  const outside = claim ? outsideCents(plan, claim, ctx.today) : 0
+  return { status: planStatus(plan, paidOf(plan, Math.max(0, open - outside)), ctx.today, explained), claim, openOfMonth }
 }
 export function planViews(plans: readonly InstallmentPlan[], ctx: PlanViewContext): InstallmentPlanView[] {
   return plans.map((plan) => {
@@ -235,11 +236,15 @@ export function suggestedCents(status: PlanStatus, today: string): number {
 // die überfällige Rate (`installmentOverdueCents`), der Rest gestundet. Eine abgelöste Forderung trägt keine.
 //
 // Was über den vereinbarten Betrag hinaus offen ist (`outsideCents`: Forderung nachträglich erhöht, ältere Vereinbarung über
-// einen Teil), steht in keiner Rate, ist nicht gestundet und wird mit eingefordert. `paidOf` rechnet passend dazu: Eine
-// Zahlung geht zuerst auf diesen fälligen Teil (§ 366 Abs. 2 BGB), dann auf die Raten.
-const outsideCents = (plan: Pick<InstallmentPlan, 'totalCents'>, openCents: number): number => Math.max(0, openCents - plan.totalCents)
-const suggestedOf = (plan: Pick<InstallmentPlan, 'totalCents'>, status: PlanStatus, openCents: number, today: string): number => {
-  const outside = outsideCents(plan, openCents)
+// einen Teil), steht in keiner Rate, ist nicht gestundet und wird mit eingefordert. Was nach dem Anlegen gezahlt ist, zählt
+// dabei als Rate (Gegenprüfung #1142): Sonst machte eine erhöhte Forderung eine pünktlich gezahlte Rate wieder offen und
+// löste die Verfallklausel aus. Zahlungen vom Tag des Anlegens stecken schon im Betrag.
+type PlanSubject = Pick<InstallmentPlan, 'totalCents' | 'createdOn'>
+function outsideCents(plan: PlanSubject, claim: { openCents: number } & PaidPart, today: string): number {
+  const paidSince = claim.payments.filter((p) => compareText(p.date, plan.createdOn) > 0 && compareText(p.date, today) <= 0).reduce((a, p) => a + p.cents, 0)
+  return Math.max(0, claim.openCents + paidSince - plan.totalCents)
+}
+const suggestedOf = (status: PlanStatus, outside: number, today: string): number => {
   return outside > 0 ? outside + dueCents(status, today) : suggestedCents(status, today)
 }
 export function withClaimInstallments(claims: readonly TenantClaimView[], plans: readonly InstallmentPlan[], today: string): TenantClaimView[] {
@@ -247,8 +252,9 @@ export function withClaimInstallments(claims: readonly TenantClaimView[], plans:
   return claims.map((c) => {
     const plan = c.superseded ? undefined : plans.find((p) => p.subject === 'claim' && p.tenancyId === c.tenancyId && p.designation === c.designation)
     if (!plan) return c
-    const status = planStatus(plan, paidOf(plan, openLimitOf(plan, c, () => 0)), today)
-    return { ...c, installmentPlanId: plan.id, installmentOverdueCents: Math.max(0, Math.min(status.overdueCents + outsideCents(plan, c.openCents), c.openCents)), installmentSuggestedCents: suggestedOf(plan, status, c.openCents, today) }
+    const outside = outsideCents(plan, c, today)
+    const status = planStatus(plan, paidOf(plan, Math.max(0, c.openCents - outside)), today)
+    return { ...c, installmentPlanId: plan.id, installmentOverdueCents: Math.max(0, Math.min(status.overdueCents + outside, c.openCents)), installmentSuggestedCents: suggestedOf(status, outside, today) }
   })
 }
 
@@ -260,7 +266,8 @@ export function withInstallments<C extends Pick<SettlementClaim, 'tenancyId' | '
   return claims.map((c) => {
     const plan = plans.find((p) => p.subject === 'settlement' && p.tenancyId === c.tenancyId && p.designation === c.designation)
     if (!plan) return c
-    const status = planStatus(plan, paidOf(plan, openLimitOf(plan, c, () => 0)), today)
-    return { ...c, installmentPlanId: plan.id, installmentOverdueCents: status.overdueCents + outsideCents(plan, c.openCents), installmentSuggestedCents: suggestedOf(plan, status, c.openCents, today) }
+    const outside = outsideCents(plan, c, today)
+    const status = planStatus(plan, paidOf(plan, Math.max(0, c.openCents - outside)), today)
+    return { ...c, installmentPlanId: plan.id, installmentOverdueCents: status.overdueCents + outside, installmentSuggestedCents: suggestedOf(status, outside, today) }
   })
 }

@@ -125,6 +125,10 @@ describe('Verrechnung mit einer Forderung (#900)', () => {
     expect(claimBeyondDue({ ...body, amountCents: 20000 }, [inRates])).toBeNull()
     expect(claimBeyondDue(body, [{ designation: 'forderung:f1', openCents: 60000 }])).toBeNull()
     expect(claimBeyondDue({ ...body, designatedClaim: null }, [inRates])).toBeNull()
+    // Ändern: die bisherige Verrechnung derselben Forderung zählt mit
+    const before = { kind: 'applied' as const, amountCents: 10000, designatedClaim: 'forderung:f1' }
+    expect(claimBeyondDue(body, [inRates], before)).toEqual({ dueCents: 30000 })
+    expect(claimBeyondDue({ ...body, amountCents: 30000 }, [inRates], before)).toBeNull()
   })
   test('der Satz unter dem Zweck sagt, dass die Verrechnung dann als Zahlung zählt', () => {
     expect(depositPurposeHint('damage', 'forderung:f1')).toMatch(/Zahlung der Art „Forderung“/)

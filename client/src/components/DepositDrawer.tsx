@@ -190,7 +190,7 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
       const ok = await confirm({ title: 'Verrechnen, solange das Mietverhältnis läuft?', message: APPLIED_DURING_TENANCY_TEXT, confirmLabel: 'Trotzdem verrechnen' })
       if (!ok) return
     }
-    const undue = editing ? null : claimBeyondDue(result.body, claims.filter((c) => c.tenancyId === tenancy.id))
+    const undue = claimBeyondDue(result.body, claims.filter((c) => c.tenancyId === tenancy.id), editing)
     if (undue) {
       const ok = await confirm({
         title: 'Mehr als der fällige Teil?',
@@ -360,7 +360,7 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
                   <td className="num" data-label="Betrag">{fmtEuro(r.cents)}</td>
                   <td className="num" data-label="Gezahlt">{fmtEuro(r.paidCents)}</td>
                   <td data-label="Stand"><span className={`badge ${rateStateTone(r.state) === 'neutral' ? 'gray' : rateStateTone(r.state)}`}>{RATE_STATE_LABELS[r.state]}</span></td>
-                  <td className="actions">{k === firstOpen && <button type="button" data-autofocus className="btn small secondary" disabled={saving.busy} onClick={() => void takeRate(r, k)}>Eingang erfassen<span className="sr-only">{`: Rate vom ${fmtDate(r.dueOn)}`}</span></button>}</td>
+                  <td className="actions">{k === firstOpen && <button type="button" data-autofocus={round === 0 && !editing ? true : undefined} className="btn small secondary" disabled={saving.busy} onClick={() => void takeRate(r, k)}>Eingang erfassen<span className="sr-only">{`: Rate vom ${fmtDate(r.dueOn)}`}</span></button>}</td>
                 </tr>
               ))}
             </tbody>

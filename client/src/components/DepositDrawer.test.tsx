@@ -605,3 +605,15 @@ test('Raten der Kaution: Stand je Rate, „Eingang erfassen“ an der nächsten 
   fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
   await waitFor(() => expect(sent.at(-1)?.body).toMatchObject({ kind: 'received', amountCents: 60000, note: '2. Rate' }))
 })
+
+// Gegenprüfung #1142: „Bearbeiten“ baut das Fenster neu auf; der Fokus gehört dann ins Formular, nicht an die nächste Rate.
+test('Beim Öffnen steht der Fokus an der nächsten Rate, beim Bearbeiten einer Buchung nicht', async () => {
+  render(
+    <UIProvider>
+      <DepositDrawer tenancy={{ ...TENANCY, depositForm: 'account' }} entries={[{ id: 'a', tenancyId: 't', date: '2025-01-05', kind: 'received', amountCents: 80000 }]} onChanged={() => {}} onClose={() => {}} />
+    </UIProvider>,
+  )
+  await waitFor(() => expect(document.activeElement?.textContent).toMatch(/Eingang erfassen/))
+  fireEvent.click(screen.getByRole('button', { name: /Bearbeiten/ }))
+  await waitFor(() => expect(document.activeElement?.tagName).toBe('INPUT'))
+})

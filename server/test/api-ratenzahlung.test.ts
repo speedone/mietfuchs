@@ -475,6 +475,7 @@ test('Forderung in Raten: angeboten, angelegt, Stand aus den Zahlungen auf die F
   assert.match(await errorFrom(removed), /Ratenvereinbarung/)
   assert.equal((await send(s, 'PUT', `/api/tenant-claims/${claim.id}`, { kind: 'arrears' })).status, 409)
   assert.equal((await send(s, 'PUT', `/api/tenant-claims/${claim.id}`, { amountCents: 20000 })).status, 409, 'weniger sähe wie eine gezahlte Rate aus')
+  assert.equal((await send(s, 'PUT', `/api/tenant-claims/${claim.id}`, { amountCents: 40000 })).status, 409, 'mehr stünde in keiner Rate')
   assert.equal((await send(s, 'PUT', `/api/tenant-claims/${claim.id}`, { note: 'Foto liegt bei' })).status, 200)
 
   const viewOf = async () => (await s.api<InstallmentPlanView[]>('/api/installment-plans')).find((v) => v.id === plan.id) ?? assert.fail('Vereinbarung fehlt')

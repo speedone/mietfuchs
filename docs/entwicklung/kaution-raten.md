@@ -95,7 +95,9 @@ bestimmter Monate (`'arrears'`, `months` mit dem beim Anlegen offenen Betrag). S
 
 - **Immer der ganze Rest** (Nachzahlung und Forderung): Bliebe ein Teil außerhalb, tilgte jede Zahlung zuerst ihn (§ 366
   Abs. 2 BGB), und die Rate, für die der Mieter zahlt, bliebe offen. Einen sofort gezahlten Teil legt man als erste Rate
-  an. Teilvereinbarungen aus 0.27 bleiben; ihr Rest außerhalb wird mit eingefordert.
+  an. Teilvereinbarungen aus 0.27 bleiben, und eine Kleinreparatur kann mit ihrer Rechnung wachsen: Der Rest außerhalb
+  wird mit eingefordert, Zahlungen nach dem Anlegen zählen aber als Raten (`outsideCents`), denn der Mieter zahlt die
+  vereinbarte Rate. Den Betrag einer gespeicherten Forderung sperrt die Vereinbarung (409).
 - **Kaution in Raten** ([depositRates.ts](../../shared/depositRates.ts)) ist keine Vereinbarung, sondern ein Recht des
   Mieters (§ 551 Abs. 2 und 4 BGB), deshalb ohne Tabelle und ohne Schalter. Welche Mieten „unmittelbar folgen“, ist eine
   Auslegung: monatliche Teilzahlungen, also nie zwei am selben Tag. § 578 BGB verweist nicht auf § 551, deshalb keine Raten

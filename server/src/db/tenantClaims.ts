@@ -23,7 +23,7 @@ export const NO_TENANT_CLAIM = 'Diese Forderung gibt es nicht (mehr). Bitte lade
 // Ein Mietrückstand aus einem anderen Programm verdoppelte den des Mietkontos (#900, Nachtrag aus #897).
 export const ARREARS_FROM_LEDGER = 'Für dieses Objekt führt Mietfuchs ein Mietkonto; der Mietrückstand kommt von dort. Erfassen Sie fehlende Mieten im Mietkonto statt als Forderung.'
 export const CLAIM_HAS_PAYMENTS = 'Auf diese Forderung sind Zahlungen erfasst (Mietkonto oder Kaution). Löschen Sie die Forderung erst, wenn Sie diese Zahlungen gelöscht oder einer anderen Forderung zugeordnet haben.'
-export const CLAIM_IN_RATES = 'Für diese Forderung gibt es eine Ratenvereinbarung. Um sie zu löschen, ihren Betrag zu senken oder daraus einen Mietrückstand zu machen, löschen Sie zuerst die Vereinbarung (Stammdaten, beim Mietverhältnis unter „Mehr“ bei „Ratenvereinbarung …“).'
+export const CLAIM_IN_RATES = 'Für diese Forderung gibt es eine Ratenvereinbarung. Um sie zu löschen, ihren Betrag zu ändern oder daraus einen Mietrückstand zu machen, löschen Sie zuerst die Vereinbarung (Stammdaten, beim Mietverhältnis unter „Mehr“ bei „Ratenvereinbarung …“).'
 const REASON_MAX = 200
 const NOTE_MAX = 500
 
@@ -116,9 +116,9 @@ export async function mergeTenantClaim(db: Executor, current: StoredTenantClaim 
     if (d.propertyId !== propertyId) throw new TenantClaimError(400, 'Der Schaden gehört zu einem anderen Objekt. Bitte wählen Sie einen Schaden dieses Objekts.')
   }
 
-  // Bedienprüfung #1036, M1: Sinkt der Betrag unter das Vereinbarte, sähe die Differenz wie eine gezahlte Rate aus. Mehr
-  // ist möglich: Der Teil über den Raten ist fällig (`outsideCents` in installments.ts).
-  if (current && amountCents < current.amountCents && (await inInstallments(db, id))) throw new TenantClaimError(409, CLAIM_IN_RATES)
+  // Bedienprüfung #1036, M1: Mit Vereinbarung bleibt der Betrag fest. Weniger sähe wie eine gezahlte Rate aus, mehr stünde
+  // in keiner Rate, und einen Tippfehler nach oben könnte man nicht zurücknehmen (Gegenprüfung #1142).
+  if (current && amountCents !== current.amountCents && (await inInstallments(db, id))) throw new TenantClaimError(409, CLAIM_IN_RATES)
 
   if (kind === 'arrears') {
     // Neu oder zum Rückstand gemacht: nur ohne Mietkonto. Eine gespeicherte bleibt änderbar (Stand nachziehen), auch

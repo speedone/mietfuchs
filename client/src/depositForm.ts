@@ -90,11 +90,12 @@ export function rentBeyondOpen(
 
 // Verrechnung mit einer Forderung in Raten über ihren fälligen Teil hinaus (Bedienprüfung #1036, S1): Mit Gestundetem lässt
 // sich nicht aufrechnen (§ 387 BGB); einvernehmlich geht es, deshalb eine Rückfrage und keine Sperre.
-export function claimBeyondDue(body: Pick<DepositEntryBody, 'kind' | 'amountCents' | 'designatedClaim'>, claims: readonly Pick<TenantClaimView, 'designation' | 'openCents' | 'installmentPlanId' | 'installmentOverdueCents'>[]): { dueCents: number } | null {
+export function claimBeyondDue(body: Pick<DepositEntryBody, 'kind' | 'amountCents' | 'designatedClaim'>, claims: readonly Pick<TenantClaimView, 'designation' | 'openCents' | 'installmentPlanId' | 'installmentOverdueCents'>[], before: Pick<DepositEntry, 'kind' | 'amountCents' | 'designatedClaim'> | null = null): { dueCents: number } | null {
   if (body.kind !== 'applied' || body.designatedClaim === null) return null
   const claim = claims.find((c) => c.designation === body.designatedClaim)
   if (!claim || claim.installmentPlanId === undefined) return null
-  const dueCents = demandCents(claim)
+  // Beim Ändern zählt der bisherige Betrag derselben Verrechnung zum fälligen Teil.
+  const dueCents = demandCents(claim) + (before?.kind === 'applied' && before.designatedClaim === body.designatedClaim ? before.amountCents : 0)
   return body.amountCents > dueCents ? { dueCents } : null
 }
 

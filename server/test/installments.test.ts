@@ -208,3 +208,17 @@ test('Fällt die Rate auf kein Werktag, ist sie erst nach dem nächsten Werktag 
   assert.equal(planStatus(p, 0, '2027-08-03').overdueCents, 90000)
   assert.equal(planStatus(p, 0, '2027-08-03').lapsedOn, '2027-08-01')
 })
+
+// Gegenprüfung #1142: Eine Forderung kann wachsen (Kleinreparatur mit korrigierter Rechnung, ältere Teilvereinbarung).
+test('Wächst die Forderung, bleibt eine gezahlte Rate gezahlt; der Teil außerhalb wird mit eingefordert', async () => {
+  const { withInstallments } = await import('../src/installments.ts')
+  const p = plan({ createdOn: '2026-09-15', agreedOn: '2026-09-15', totalCents: 30000, acceleration: true, rates: [{ dueOn: '2026-10-01', cents: 10000 }, { dueOn: '2026-11-02', cents: 10000 }, { dueOn: '2026-12-01', cents: 10000 }] })
+  const at = (date: string, today: string, openCents = 30000) => withInstallments([{ tenancyId: 't1', designation: p.designation ?? '', openCents, payments: [{ paymentId: 'x', date, cents: 10000 }] }], [p], today)[0]
+  // 400 € statt 300 €, 100 € am 01.10. gezahlt: nur die 100 € außerhalb, keine Rate überfällig
+  assert.equal(at('2026-10-01', '2026-10-15')?.installmentOverdueCents, 10000)
+  assert.equal(at('2026-09-20', '2026-09-25')?.installmentOverdueCents, 10000)
+  assert.equal(at('2026-10-01', '2026-11-04')?.installmentOverdueCents, 20000)
+  // Nicht gewachsen: nichts; eine Zahlung vom Tag des Anlegens steckt im Betrag
+  assert.equal(at('2026-10-01', '2026-10-15', 20000)?.installmentOverdueCents, 0)
+  assert.equal(at('2026-09-15', '2026-09-20')?.installmentOverdueCents, 0)
+})
