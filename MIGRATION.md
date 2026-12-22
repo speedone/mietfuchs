@@ -145,7 +145,8 @@ Sie zutrifft:
   vergleichen Sie Ihre Meldung mit dem Bericht „Müllmeldung“ auf der Seite „Berichte“. Er richtet sich nach dem Tag
   unter „Eigentumsübergang am“ am Objekt und nach dem Tag, an dem Sie es archiviert haben.
 - **Mieterhöhung**: Haben Sie seit Version 0.19 eine Ablehnung oder nur eine teilweise Zustimmung eingetragen, fehlte
-  danach die Frist für eine Klage auf Zustimmung. Sehen Sie im Cockpit unter „Demnächst fällig“ nach, ob noch eine läuft.
+  danach die Frist für eine Klage auf Zustimmung. Läuft noch eine, steht sie jetzt im Cockpit unter „Demnächst fällig“
+  als „Klagefrist zur Mieterhöhung“ mit dem Namen der Wohnung. Wollen Sie nicht klagen, ist nichts zu tun.
 - **Verkaufte oder übertragene Objekte**: Mieten nach dem Übergang stehen im Mietkonto nicht mehr offen. Rückstände von
   davor bleiben.
 

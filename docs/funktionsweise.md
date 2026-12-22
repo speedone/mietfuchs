@@ -169,7 +169,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    In der **Notiz** einer Position hältst du fest, wie die Rechnung hergeleitet ist oder nächstes
    Jahr zu buchen ist; sie erscheint nicht in der Abrechnung.
    „Überblick & Vorjahr“ vergleicht nur mit einem Zeitraum, der gleich lang ist und im selben Monat beginnt; sonst steht der
-   Grund da, etwa nach einer Umstellung des Abrechnungszeitraums.
+   Grund da, etwa nach einer Umstellung des Abrechnungszeitraums. Hat sich nur die Heizperiode geändert, betrifft das nur
+   Heizkosten und Summe.
    Eine neue Position bekommt den Schlüssel, den dieselbe Kostenart im Vorjahr hatte, und weicht
    sie davon ab, weisen Formular und Abrechnung darauf hin. Eine Reparatur („Nicht umlagefähig“)
    lässt sich für die Steuer einer Einheit zuordnen.

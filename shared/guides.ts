@@ -598,7 +598,7 @@ const GUIDE_DATA = {
       'Vor dem Wechsel entsteht ein Rumpfzeitraum. Seine Abrechnung muss zwölf Monate nach seinem Ende zugehen.',
       'Im Rumpfzeitraum rechnet der Vorschlag für die neue Vorauszahlung kalte Kosten nach Tagen hoch und Brennstoff nach Gradtagen, wenn die Brennstoffrechnung als „Brennstoff/Energie“ gekennzeichnet ist und einen Leistungszeitraum hat.',
       'Mietkonto und Steuer bleiben beim Kalenderjahr; die Steuerübersicht nimmt die Eigenanteile aus den Abrechnungen, die das Jahr berühren.',
-      'Mit dem Vorjahr vergleicht Mietfuchs erst wieder, wenn zwei gleich lange Zeiträume mit demselben Anfangsmonat vorliegen.',
+      'Mit dem Vorjahr vergleicht Mietfuchs erst wieder, wenn zwei gleich lange Zeiträume mit demselben Anfangsmonat vorliegen; haben Sie nur den Zeitraum der Heizung geändert, gilt das nur für die Heizkosten und die Summe.',
       'Eine Position mit Zahlungsdatum oder angegebenem Jahr der Zahlung behält beim Wechsel ihr Steuerjahr; die Vorschau nennt, was danach für die Steuer als verschoben steht. Nur eine Position ohne beides bekommt das Jahr des neuen Zeitraums.',
     ],
     example: 'Umstellung ab Mai 2025: Der Rumpfzeitraum läuft vom 01.01. bis 30.04.2025 und muss bis 30.04.2026 abgerechnet sein. Die Grundsteuer 2025 über 480 € teilt Mietfuchs in 157,81 € für den Rumpf und 322,19 € für 2025/2026.',
