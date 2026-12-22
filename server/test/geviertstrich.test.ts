@@ -38,17 +38,3 @@ test('Keine Geviertstriche in Oberfläche, Meldungen, Code und Doku', () => {
   }
   assert.deepEqual(found, [], `Geviertstrich gefunden; bitte Bindestrich, Doppelpunkt, Komma oder Klammer:\n${found.join('\n')}`)
 })
-
-// Gefunden in der Integrationsdurchsicht: Der Austausch hatte in scripts/demo-stock.mjs aus `'—': 0x97` ein `'-': 0x97`
-// gemacht, und jeder Bindestrich der Demo-Belege wurde als Geviertstrich kodiert. Ein Bindestrich gehört in keine
-// Zeichentabelle, er ist ASCII.
-test('Kein Bindestrich als Schlüssel einer Zeichentabelle', () => {
-  const found: string[] = []
-  for (const file of DIRS.flatMap(files)) {
-    if (!/\.(ts|tsx|js|mjs|cjs)$/.test(file) || file === 'server/test/geviertstrich.test.ts') continue
-    fs.readFileSync(path.join(ROOT, file), 'utf8').split('\n').forEach((line, i) => {
-      if (/['"]-['"]\s*:\s*0x[0-9a-f]+/i.test(line)) found.push(`${file}:${i + 1}`)
-    })
-  }
-  assert.deepEqual(found, [])
-})

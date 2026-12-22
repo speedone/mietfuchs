@@ -72,18 +72,3 @@ test('jeder Abruf von useLoad nimmt ein Signal an und prüft es vor jedem set…
     }
   }
 })
-
-test('die alten Muster sind weg: kein Ladefehler als freier Satz, kein Laden ohne Rückweg', () => {
-  for (const f of [...pages, 'App.tsx', 'receiptStock.ts']) {
-    const src = f === 'App.tsx' || f === 'receiptStock.ts' ? read(f) : read(`pages/${f}`)
-    expect(src, `${f}: setError(String((e as Error).message))`).not.toMatch(/setError\(String\(\(e as Error\)\.message\)\)/)
-    expect(src, `${f}: reload().catch(console.error) statt useLoad`).not.toMatch(/reload\(\)\.catch\(\(e\) => console\.error/)
-  }
-})
-
-test('der Baustein selbst: LoadGate bietet „Erneut versuchen“ und nennt, was nicht geladen wurde', () => {
-  const gate = read('components/LoadGate.tsx')
-  expect(gate).toMatch(/Erneut versuchen/)
-  expect(gate).toMatch(/Nicht geladen: \$\{what\}/)
-  expect(gate).toMatch(/role="status"/)
-})

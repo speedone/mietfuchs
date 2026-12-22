@@ -5,28 +5,23 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { coversDate, createLawLog, dayAfter, dayBefore, daysIn, eventPeriodEnd, germanDate, law, LAW_AS_OF, lawOverridable, onlyVersion, recordVersionAt, shiftMonths, valueAt, versionAt, versionsIn, yearStart, type LawParam } from '../../shared/law/register.ts'
 import { LAW_PARAMS } from '../../shared/law/params.ts'
 import * as rulesModule from '../../shared/law/rules.ts'
-import { betrkvGenerationPower, betrkvTvSignal, bgbDeadlineMonths, bgbDeadlineOnWorkday, bgbDepositMaxMonths, bgbHeatDeliverySwitch, bgbMaxPeriodMonths, bgbObjectionMonths, bgbRentDueAtStart, bgbRentDueSaturday, bgbRentDueWorkday, bgbTransferExecutionDays } from '../../shared/law/bgb-betrkv.ts'
-import { hkvConsumptionShare, hkvConsumptionShareForced, hkvCutInformation, hkvCutNotByConsumption, hkvCutRemoteReading, hkvDegreeDays, hkvDhwAreaFormula, hkvDhwFactors, hkvDhwVolumeFormula, hkvEstimateThreshold, hkvExemptions, hkvGenerationPower, hkvHeatingValues, hkvHeatPumpCapture, hkvInfoDistrict, hkvMonthlyInfo, hkvRemoteReadingNewDevices, hkvRemoteReadingRetrofit, hkvRenewableExemption, hkvSettlementInfo } from '../../shared/law/heizkostenv.ts'
-import { practiceBankClosedDays, practiceObjectionEndOfMonth, practiceCreditBookingDays, practiceEvaporatorWindow, practiceMeterRestHigh, practiceReadingOffWarning, practiceVacancyPersons, practiceSmallRepairPerRepair, practiceSmallRepairYearPercent } from '../../shared/law/practice.ts'
-import { ustgAdvanceReturnDay, ustgEInvoiceTolerance, ustgEInvoiceTransition, ustgGasHeatNetworkRate, ustgInvoiceDueMonths, ustgInvoiceRetentionYears, ustgReducedRate, ustgSmallBusiness, ustgSmallInvoiceLimit, ustgStandardRate } from '../../shared/law/ustg.ts'
+import { betrkvGenerationPower, betrkvTvSignal, bgbDeadlineOnWorkday, bgbHeatDeliverySwitch, bgbObjectionMonths, bgbRentDueAtStart, bgbRentDueSaturday, bgbRentDueWorkday, bgbTransferExecutionDays } from '../../shared/law/bgb-betrkv.ts'
+import { hkvConsumptionShare, hkvCutNotByConsumption, hkvCutRemoteReading, hkvDegreeDays, hkvDhwAreaFormula, hkvDhwFactors, hkvDhwVolumeFormula, hkvGenerationPower, hkvHeatingValues, hkvRemoteReadingNewDevices, hkvRemoteReadingRetrofit, hkvRenewableExemption } from '../../shared/law/heizkostenv.ts'
+import { practiceBankClosedDays, practiceCreditBookingDays, practiceEvaporatorWindow, practiceVacancyPersons } from '../../shared/law/practice.ts'
+import { ustgGasHeatNetworkRate, ustgReducedRate, ustgSmallInvoiceLimit, ustgStandardRate } from '../../shared/law/ustg.ts'
 import { NEVER_OVERRIDABLE } from '../src/db/lawOverrides.ts'
 import { co2ApplicableFrom, co2CostsBefore, co2EbevFactors, co2Price, co2PriceEts, co2CostsCountedFrom, co2CostsExcludedUntil, co2CutMissing, co2DistrictEtsNew, co2FirstPeriodStart, co2NonResidential, co2Restriction, co2RoundingDecimals, co2StageTable } from '../../shared/law/co2kostaufg.ts'
-import { bgbIndexRent, bgbRentCap, bgbRentIncreaseConsent, bgbRentIncreaseLockMonths, bgbRentIncreaseWaitMonths, bgbRentSurveyUpdateYears, bgbStaggeredRent, bgbTenantFixturesExcluded, bgbRentComparablesEquipment } from '../../shared/law/bgb-betrkv.ts'
-import { practicePrivateSaleMarginMonths, practiceRentIncreaseRounding, practiceVpiSeries } from '../../shared/law/practice.ts'
 import { RULES, rulesFor } from '../../shared/law/rules.ts'
 import { CALIBRATED_METER_TYPES, messevCalibrationYears } from '../../shared/law/messev.ts'
 import { co2HalfSplit, co2HalfSplitEmergency, co2HalfSplitNewBuildings, co2HalfSplitTwoFamily, co2SelfSupply, halfSplitBioFirstDay, halfSplitEnactedOn, halfSplitFirstDay } from '../../shared/law/co2kostaufg.ts'
 import { bioCapFrom, gmodgHeating43 } from '../../shared/law/gmodg.ts'
-import { bgbRegularLimitationYears, bgbReturnClaimsMonths } from '../../shared/law/bgb-betrkv.ts'
-import { aoAssessmentStartLatestYears, aoAssessmentYears } from '../../shared/law/ao.ts'
-import { estgAcquisitionRelated, estgCheapRent, estgPrivateSaleYears, estgShortPeriodDays } from '../../shared/law/estg.ts'
-import * as maintenanceModule from '../../shared/law/maintenance.ts'
+import { estgAcquisitionRelated, estgCheapRent, estgShortPeriodDays } from '../../shared/law/estg.ts'
 import { degreeDayPermille } from '../../shared/degreeDays.ts'
-import { holidayNewYear, holidayGoodFriday, holidayEasterMonday, holidayLabourDay, holidayAscension, holidayWhitMonday, holidayChristmas, holidayBoxingDay, holidayEpiphany, holidayWomensDay, holidayEasterSunday, holidayWhitSunday, holidayLiberationDay, holidayCorpusChristi, holidayUprising1953, holidayAugsburgPeace, holidayAssumption, holidayChildrensDay, holidayUnityDay, holidayReformation, holidayAllSaints, holidayRepentance, HOLIDAY_PARAMS } from '../../shared/law/feiertagsgesetze.ts'
+import { holidayNewYear, holidayWomensDay, holidayLiberationDay, holidayUprising1953, holidayAssumption, holidayReformation, holidayRepentance, HOLIDAY_PARAMS } from '../../shared/law/feiertagsgesetze.ts'
 
 const year = (y: number) => ({ period: { from: `${y}-01-01`, to: `${y}-12-31` } })
 
@@ -182,17 +177,22 @@ test('Register: das Regelverzeichnis führt kein eigenes Stichtagsdatum', () => 
   assert.ok(!Object.hasOwn(rulesModule, 'RULES_AS_OF'), 'RULES_AS_OF gibt es noch; es gilt LAW_AS_OF')
 })
 
-test('Register: jede Konstante vom Typ LawParam in shared/law/ steht in LAW_PARAMS', () => {
+// Die Dateien werden wirklich geladen statt aufgezählt: Ein neuer Parameter braucht hier keinen Eintrag (#866).
+test('Register: jede Konstante vom Typ LawParam in shared/law/ steht in LAW_PARAMS', async () => {
   const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../shared/law')
-  const declared = fs.readdirSync(dir).filter((f) => f.endsWith('.ts'))
-    .flatMap((f) => [...fs.readFileSync(path.join(dir, f), 'utf8').matchAll(/^export const (\w+): LawParam</gm)].map((m) => m[1]))
-  assert.ok(declared.length >= 7, `nur ${declared.length} Parameter gefunden`)
   const listed = new Set<unknown>(LAW_PARAMS)
-  const modules = { betrkvGenerationPower, betrkvTvSignal, bgbDeadlineMonths, bgbHeatDeliverySwitch, bgbMaxPeriodMonths, co2ApplicableFrom, co2CostsBefore, co2CutMissing, co2DistrictEtsNew, co2EbevFactors, co2HalfSplit, co2HalfSplitEmergency, co2HalfSplitNewBuildings, co2HalfSplitTwoFamily, co2NonResidential, co2Price, co2SelfSupply, co2PriceEts, co2Restriction, co2RoundingDecimals, co2StageTable, gmodgHeating43, hkvConsumptionShare, hkvConsumptionShareForced, hkvCutInformation, hkvCutNotByConsumption, hkvCutRemoteReading, hkvDegreeDays, hkvDhwAreaFormula, hkvDhwFactors, hkvDhwVolumeFormula, hkvEstimateThreshold, hkvExemptions, hkvGenerationPower, hkvHeatingValues, hkvHeatPumpCapture, hkvInfoDistrict, hkvMonthlyInfo, hkvRemoteReadingNewDevices, hkvRemoteReadingRetrofit, hkvRenewableExemption, hkvSettlementInfo, practiceEvaporatorWindow, practiceMeterRestHigh, practiceReadingOffWarning, practiceVacancyPersons, ustgGasHeatNetworkRate, ustgStandardRate, messevCalibrationYears, holidayNewYear, holidayGoodFriday, holidayEasterMonday, holidayLabourDay, holidayAscension, holidayWhitMonday, holidayChristmas, holidayBoxingDay, holidayEpiphany, holidayWomensDay, holidayEasterSunday, holidayWhitSunday, holidayLiberationDay, holidayCorpusChristi, holidayUprising1953, holidayAugsburgPeace, holidayAssumption, holidayChildrensDay, holidayUnityDay, holidayReformation, holidayAllSaints, holidayRepentance, bgbRentDueWorkday, bgbRentDueSaturday, bgbRentDueAtStart, bgbDeadlineOnWorkday, estgCheapRent, estgAcquisitionRelated, estgShortPeriodDays, ustgSmallBusiness, bgbTransferExecutionDays, practiceCreditBookingDays, practiceBankClosedDays, bgbDepositMaxMonths, bgbObjectionMonths, practiceObjectionEndOfMonth, bgbRentIncreaseWaitMonths, bgbRentIncreaseLockMonths, bgbRentCap, bgbRentIncreaseConsent, bgbIndexRent, bgbStaggeredRent, practiceRentIncreaseRounding, practiceVpiSeries, bgbRentSurveyUpdateYears, ...maintenanceModule, bgbTenantFixturesExcluded, bgbRentComparablesEquipment, ustgInvoiceRetentionYears, ustgEInvoiceTransition, ustgEInvoiceTolerance, ustgInvoiceDueMonths, ustgAdvanceReturnDay, estgPrivateSaleYears, practicePrivateSaleMarginMonths, bgbRegularLimitationYears, bgbReturnClaimsMonths, aoAssessmentYears, aoAssessmentStartLatestYears, ustgReducedRate, ustgSmallInvoiceLimit, practiceSmallRepairPerRepair, practiceSmallRepairYearPercent }
-  for (const name of declared) {
-    assert.ok(name && Object.hasOwn(modules, name), `${name} fehlt in diesem Test`)
-    assert.ok(listed.has(Reflect.get(modules, name)), `${name} fehlt in LAW_PARAMS`)
+  const missing: string[] = []
+  let declared = 0
+  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.ts'))) {
+    const module: Record<string, unknown> = await import(pathToFileURL(path.join(dir, file)).href)
+    for (const [name, value] of Object.entries(module)) {
+      if (typeof value !== 'object' || value === null || !('id' in value) || !('versions' in value)) continue
+      declared++
+      if (!listed.has(value)) missing.push(`${file}: ${name}`)
+    }
   }
+  assert.ok(declared >= LAW_PARAMS.length, `nur ${declared} von ${LAW_PARAMS.length} Parametern gefunden`)
+  assert.deepEqual(missing, [], 'fehlt in LAW_PARAMS (shared/law/params.ts)')
 })
 
 // ---------- Stichtage je Parameter (4.7) ----------

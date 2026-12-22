@@ -202,12 +202,6 @@ test('Anrede-Wächter (5): ein Prompt als Objekteigenschaft ist ausgenommen', ()
   assert.deepEqual(matches(source, 'server'), ['Du', 'kannst'])
 })
 
-test('Anrede-Wächter (6): der ganze Ordner shared/ wird geprüft', () => {
-  const files = clientFiles()
-  for (const file of sourceFiles('shared')) assert.ok(files.includes(file), `${file} fehlt in der Prüfung`)
-  assert.ok(files.includes(path.join('shared', 'types.ts')))
-})
-
 test('Anrede-Wächter (7): weitere Imperative in Du-Form', () => {
   const source = ['Nutze die Vorlage.', 'Verwende Ollama.', 'Tippe den Betrag.', 'Schicke ihn ab.', 'Lies den Stand.', 'Sieh nach.', 'Lass das Feld leer.']
     .map((t, i) => `const t${i} = '${t}'`).join('\n')

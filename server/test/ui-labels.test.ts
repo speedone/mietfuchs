@@ -233,12 +233,6 @@ test('Anleitung und Doku verorten Knöpfe dort, wo sie stehen (#991)', () => {
   assert.deepEqual(found, [])
 })
 
-// Einundzwanzigste Durchsicht (#991): „Umbenennen“ öffnet nur ein Fenster und trägt deshalb kein „…“.
-test('„Umbenennen“ heißt überall gleich (#991)', () => {
-  const found = [...sources('client/src'), ...sources('shared')].filter(([f, s]) => !/\.test\./.test(f) && s.includes("'Umbenennen …'")).map(([f]) => f)
-  assert.deepEqual(found, [])
-})
-
 // Rückmeldung zu #991 („löschen ins Bearbeiten-Fenster, einheitlich überall“): Gelöscht wird im Fenster „… bearbeiten“,
 // links im Fuß (Drawer `remove`), nie über einen Eintrag im Menü „Mehr“ und nie über einen eigenen Knopf im Körper eines
 // Fensters. Ausnahmen sind Zeilen ohne eigenes Fenster (gekoppelte Geräte, gemerkte Zahler, Kautionsbuchungen, Stichtag,

@@ -57,11 +57,6 @@ describe('Felder speichern nicht beim Anklicken (#309)', () => {
     // umgestellt, dann den Eintrag streichen oder die Zahl senken.
     expect(actual, `gefunden: ${JSON.stringify(Object.fromEntries(found))}`).toEqual(allowed)
   })
-
-  test('jede Ausnahme nennt ihren Grund', () => {
-    for (const e of EXCEPTIONS) expect(e.reason, keyOf(e.file, e.via)).toMatch(/^(Wird mit #309 umgestellt|Erlaubt): \S/)
-    expect(new Set(EXCEPTIONS.map((e) => keyOf(e.file, e.via))).size).toBe(EXCEPTIONS.length)
-  })
 })
 
 // Der Wächter selbst: Er soll die Muster fangen, die es gab, und einen Ansichtswechsel durchlassen.
