@@ -4392,7 +4392,9 @@ export async function removeEntity(db: Database, coll: CollectionName, id: strin
     if (!(await c.read(db)).some((eintrag) => eintrag.id === id)) return false
     await db.transaction(async (tx) => {
       if (before) await before(tx)
-      await c.remove(tx, id)
+      // Auch ohne eine Miete kann ein Konto früher beginnen (Regel zum Dauerauftrag) und einen Mietrückstand ablösen (#1119)
+      if (coll === 'payments') await keepingArrears(tx, () => c.remove(tx, id))
+      else await c.remove(tx, id)
     })
     return true
   })

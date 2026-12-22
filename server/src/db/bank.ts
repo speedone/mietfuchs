@@ -312,7 +312,8 @@ export async function removeBankLink(db: Database, id: string, deleteTarget: boo
     if (deleteTarget && !link.created) throw new BankError(400, link.depositEntryId ? OWN_DEPOSIT_TEXT : OWN_PAYMENT_TEXT)
     await tx.delete(bankTransactionLinks).where(eq(bankTransactionLinks.id, id))
     if (!deleteTarget) return
-    if (link.paymentId) await tx.delete(payments).where(eq(payments.id, link.paymentId))
+    const { paymentId } = link
+    if (paymentId) await keepingArrears(tx, async () => { await tx.delete(payments).where(eq(payments.id, paymentId)) })
     else if (link.depositEntryId) await removeDepositEntry(tx, link.depositEntryId)
   })
 }

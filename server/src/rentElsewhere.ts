@@ -64,9 +64,9 @@ export function earliestElsewhere(source: Source, propertyId: string, today: str
 
 // Mehrere Mieter als Liste, einer je Zeile: Als Fließtext wird die Rückfrage bei zehn Mietern unlesbar. Die Rückfrage im
 // Fenster behält Zeilenumbrüche (`.dialog-msg`, white-space: pre-line).
-const inLines = (items: readonly string[]): string => (items.length === 1 ? ` ${items[0]}. ` : `\n${items.map((x) => `• ${x}`).join('\n')}\n`)
+export const inLines = (items: readonly string[]): string => (items.length === 1 ? ` ${items[0]}. ` : `\n${items.map((x) => `• ${x}`).join('\n')}\n`)
 
-const germanDay = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
+export const germanDay = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
 const month = (m: string): string => monthSpanText([m])
 
 // Der offene Rückstand des Objekts zum Tag, wie das Mietkonto ihn zeigt: mit den Abrechnungen, nach denen eine offene

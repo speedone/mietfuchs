@@ -183,3 +183,27 @@ test('Ausgezogen vor Beginn des geführten Kontos (S3): Forderung anlegen und di
   await held(s, 'POST', '/api/tenant-claims', { tenancyId: stays.id, kind: 'arrears', date: '2025-10-31', amountCents: 5000, reason: 'Rest' }, /Für September bis November 2025 führt Mietfuchs.*von vor September 2025 oder ab Dezember 2025/)
   await ok(s, 'POST', '/api/tenant-claims', { tenancyId: stays.id, kind: 'arrears', date: '2025-08-31', amountCents: 5000, reason: 'Rest' })
 }))
+
+test('Miete löschen: 409, wenn das Konto des Mieters dadurch früher beginnt und den Rückstand ablöste', () => withHeld(async (c) => {
+  const upstairs = await ok<Unit>(c.s, 'POST', '/api/units', { name: 'OG', areaM2: 60, participates: true })
+  const ben = await ok<{ id: string }>(c.s, 'POST', '/api/tenancies', tenancyBody(upstairs.id, { tenantName: 'Ben', iban: null }))
+  // Mias Dauerauftrag vom 29.09. gilt für den Oktober; ohne ihn beginnt ihr Konto mit Bens erster Zahlung im September
+  const late = await ok<Payment>(c.s, 'POST', '/api/payments', rent(c, '2025-09-29'))
+  await ok(c.s, 'POST', '/api/payments', { ...rent(c, '2025-09-02'), tenancyId: ben.id })
+  await stands(c)
+  await held(c.s, 'DELETE', `/api/payments/${late.id}`, undefined)
+  await stands(c)
+}))
+
+test('Angabe setzen: Die Rückfrage nennt einen Mietrückstand, der dadurch wieder offen ist', () => withEnv({ NKA_TEST_TODAY: '2026-12-15' }, async (s) => {
+  const propertyId = (await s.api<Property[]>('/api/properties'))[0]?.id ?? assert.fail('kein Objekt')
+  const unit = await ok<Unit>(s, 'POST', '/api/units', { name: 'EG', areaM2: 60, participates: true })
+  const t = await ok<{ id: string }>(s, 'POST', '/api/tenancies', tenancyBody(unit.id))
+  const claim = await ok<StoredTenantClaim>(s, 'POST', '/api/tenant-claims', { tenancyId: t.id, kind: 'arrears', date: '2025-06-30', amountCents: 90000, reason: 'Alt' })
+  for (const date of ['2025-09-02', '2025-10-02', '2025-11-02', '2025-12-02']) await ok(s, 'POST', '/api/payments', { tenancyId: t.id, date, amountCents: 100000, kind: 'rent' })
+  const open = async () => (await s.api<TenantClaims>(`/api/tenant-claims?property=${propertyId}`)).claims.find((x) => x.claimId === claim.id)?.openCents
+  assert.equal(await open(), 0, 'abgelöst')
+  await held(s, 'PUT', `/api/properties/${propertyId}`, { rentElsewhere: true }, /Wieder offen ist dann als Forderung: Mia Muster: 900,00 € \(Stand 30\.06\.2025\)\. Haben Sie Zahlungen darauf als Miete erfasst, .*Forderung/s)
+  await ok(s, 'PUT', `/api/properties/${propertyId}`, { rentElsewhere: true, confirmRentElsewhere: true })
+  assert.equal(await open(), 90000)
+}))

@@ -4,8 +4,9 @@
 import type { Database, Executor } from './client.ts'
 import { readStock, type Stock } from './read.ts'
 import type { Unit } from '../../../shared/types.ts'
+import { euro } from '../../../shared/operatingPower.ts'
 import { retentionToday } from '../retention.ts'
-import { earliestElsewhere, elsewhereQuestion, heldArrearsText, movedUnitQuestion } from '../rentElsewhere.ts'
+import { earliestElsewhere, elsewhereQuestion, germanDay, heldArrearsText, inLines, movedUnitQuestion } from '../rentElsewhere.ts'
 import { tenantClaimsView } from '../tenantClaims.ts'
 import { eq } from 'drizzle-orm'
 import { tenantClaims } from './schema.ts'
@@ -45,9 +46,20 @@ export async function rentElsewhereChange(db: Database, propertyId: string, body
   const earliest = wanted ? earliestElsewhere(stock, propertyId, today) : null
   if (Reflect.get(body, 'confirmRentElsewhere') !== true) {
     const question = elsewhereQuestion(stock, propertyId, today, earliest)
-    if (question !== null) throw new RentElsewhereQuestion(question)
+    if (question !== null) throw new RentElsewhereQuestion(question + (earliest === null ? '' : reopenedText(stock, propertyId, earliest.month)))
   }
   return earliest?.month ?? null
+}
+
+// Ohne die Angabe löst jedes Mietkonto einen Mietrückstand aus einem anderen Programm ab, mit ihr nur für die Monate, die es
+// führt. Ein älterer steht danach wieder offen; wer ihn mangels Forderung als Miete erfasst hat, verlangte ihn sonst zweimal.
+function reopenedText(stock: Stock, propertyId: string, from: string): string {
+  const openIn = (s: Stock) => tenantClaimsView(s, propertyId).claims.filter((c) => c.kind === 'arrears' && !c.superseded && c.openCents > 0)
+  const before = new Set(openIn(stock).map((c) => c.designation))
+  const again = openIn({ ...stock, properties: stock.properties.map((p) => (p.id === propertyId ? { ...p, rentElsewhereFrom: from } : p)) }).filter((c) => !before.has(c.designation))
+  if (again.length === 0) return ''
+  return ` Wieder offen ist dann als Forderung:${inLines(again.map((c) => `${c.tenantName}: ${euro(c.openCents)} (Stand ${germanDay(c.date)})`))}` +
+    'Haben Sie Zahlungen darauf als Miete erfasst, ändern Sie an ihnen danach die Art auf „Forderung“, sonst verlangen Sie den Betrag zweimal.'
 }
 
 const tenancyClaimsScope = (stock: Stock, propertyId: string): string[] => {
