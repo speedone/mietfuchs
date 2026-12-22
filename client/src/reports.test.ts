@@ -3,6 +3,7 @@
 import { expect, test } from 'vitest'
 import { REPORT_GROUPS, REPORTS, reportSections, whereOf, type ReportStock, type ReportView } from './reports'
 import { PAGE_VIEWS, splitTarget } from './nav'
+import { GLOSSARY } from '../../shared/glossary.ts'
 
 const ONE: ReportStock = { activeProperties: 1, units: 3, tenancies: 2 }
 const MANY: ReportStock = { activeProperties: 3, units: 3, tenancies: 2 }
@@ -107,4 +108,13 @@ test('ein neuer Bericht (Art „report“) erscheint unter „Neue Berichte“, 
 test('jeder Bericht ist eine Ansicht der Seite „Berichte“ mit seinem Titel', () => {
   const views = REPORTS.flatMap((e) => (e.kind === 'report' ? [[e.view, e.title]] : []))
   expect(Object.entries(PAGE_VIEWS.berichte).sort()).toEqual(views.sort())
+})
+
+// Integrationsdurchsicht #1128: Die Fragen, die das Lexikon als Beispiel nennt, stehen auf der Seite als Überschrift über
+// Kacheln. Eine Gruppe nur aus Einträgen `link` steht ohne Überschrift in der Liste „Zahlen in den Arbeitsseiten“.
+test('das Lexikon nennt als Beispiel nur Fragen, die als Überschrift über Kacheln stehen', () => {
+  const headed = new Set(reportSections(MANY, REPORTS.filter((e): e is ReportView => e.kind === 'report')).map((s) => s.title))
+  const named = REPORT_GROUPS.map((g) => g.title).filter((t) => GLOSSARY.reports.short.includes(`„${t}“`))
+  expect(named.length).toBeGreaterThan(0)
+  expect(named.filter((t) => !headed.has(t))).toEqual([])
 })

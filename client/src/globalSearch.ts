@@ -43,6 +43,8 @@ const PAGE_WORDS: Partial<Record<Tab, string>> = {
   unterlagen: 'Dokumente Verträge Ordner Archiv',
   wartung: 'Geräte Prüfungen Rauchwarnmelder Schäden Reparatur',
   hilfe: 'Anleitung Lexikon Begriffe Fragen',
+  // Bis #1128 hieß die Seite „Auswertungen“
+  berichte: 'Auswertungen Reports',
 }
 const SETTING_WORDS: Record<keyof typeof PAGE_VIEWS.einstellungen, string> = {
   briefe: 'Vermieter Bankverbindung IBAN Briefpapier Logo Vorlagen Umsatzsteuer',

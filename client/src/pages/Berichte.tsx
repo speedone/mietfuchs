@@ -37,18 +37,22 @@ type Props = {
 export default function Berichte({ units, tenancies, settings = null, onNavigate }: Props) {
   const { properties } = useProperty()
   // Der offene Bericht übersteht das neue Einhängen bei einem Wechsel von Objekt oder Zeitraum (Durchsicht M1), je
-  // Sitzung gemerkt wie die Reiter (`useStoredTab`); „← Alle Berichte“ vergisst ihn.
-  // Ein gemerkter Bericht, dessen Kachel zum Bestand jetzt einen Grund zeigt (etwa ein Objekt ohne Wohnung), öffnet nicht
-  // von selbst (Durchsicht #1128 Schritt 3); ein Sprung öffnet ihn weiter. Die Seite hängt erst mit geladenem Bestand ein.
+  // Sitzung gemerkt wie die Reiter (`useStoredTab`); „← Alle Berichte“ vergisst ihn. Gemerkt wird nur, was die Kachel
+  // geöffnet hat: Ein Bericht aus einem Sprung (Knopf am alten Ort, Suche) bliebe sonst stehen, und ein späterer Klick
+  // auf „Berichte“ in der Seitenleiste landete in ihm statt bei den Kacheln (Integrationsdurchsicht #1128).
+  // Ein Bericht, dessen Kachel zum Bestand einen Grund zeigt oder fehlt (etwa ein Objekt ohne Wohnung, „alle Objekte“ bei
+  // einem), öffnet weder gemerkt noch per Sprung (Durchsicht #1128 Schritt 3, Integrationsdurchsicht); die Kacheln nennen
+  // den Grund. Die Seite hängt erst mit geladenem Bestand ein.
   const stock = { activeProperties: properties.filter((p) => !isArchived(p)).length, units: units.length, tenancies: tenancies.length }
+  const fitsStock = (view: ReportViewId) =>
+    (REPORTS.find((e): e is ReportView => e.kind === 'report' && e.view === view)?.fits?.(stock) ?? 'show') === 'show'
   const [open, setOpenState] = useState<ReportViewId | null>(() => {
     const stored = storedReport()
-    const entry = REPORTS.find((e): e is ReportView => e.kind === 'report' && e.view === stored)
-    return stored !== null && (entry?.fits?.(stock) ?? 'show') === 'show' ? stored : null
+    return stored !== null && fitsStock(stored) ? stored : null
   })
-  const setOpen = (view: ReportViewId | null) => {
+  const setOpen = (view: ReportViewId | null, remember = true) => {
     try {
-      if (view === null) sessionStorage.removeItem(REPORT_STORAGE_KEY)
+      if (view === null || !remember) sessionStorage.removeItem(REPORT_STORAGE_KEY)
       else sessionStorage.setItem(REPORT_STORAGE_KEY, view)
     } catch { /* ohne Speicher bleibt es bei der Wahl dieser Seite */ }
     setOpenState(view)
@@ -60,9 +64,10 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
   useEffect(() => {
     if (!jump) return
     if (Object.hasOwn(PAGE_VIEWS.berichte, jump.view)) {
-      setOpen(jump.view as ReportViewId)
+      const view = jump.view as ReportViewId
+      setOpen(fitsStock(view) ? view : null, false)
       // Schon offen: Der Rahmen hängt nicht neu ein, also den Fokus selbst auf seinen Titel (Durchsicht N4)
-      if (jump.view === open) document.querySelector<HTMLElement>('[data-report-title]')?.focus()
+      if (view === open && fitsStock(view)) document.querySelector<HTMLElement>('[data-report-title]')?.focus()
     }
     jump.done()
     // Nur ein neuer Sprung (Folgenummer) öffnet; `jump` selbst ist bei jedem Rendern ein neues Objekt
@@ -86,7 +91,8 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
     <>
       {/* „Kosten je Wohnung“ zählt das Jahr der Zahlung wie die Steuer; die Kontextzeile nennt dann das Kalenderjahr (wie
           vorher der Reiter der Kosten, Durchsicht #1010 S2) */}
-      <PageHeader context={open === 'costsByUnit' ? 'calendar' : 'period'} title="Berichte"
+      {/* „Ergebnis aller Objekte“ gilt nicht für das gewählte Objekt; die Kontextzeile sagt das (Integrationsdurchsicht) */}
+      <PageHeader context={open === 'costsByUnit' ? 'calendar' : 'period'} allProperties={open === 'tenantResultsAll'} title="Berichte"
         subtitle="Die Berichte nach Fragen geordnet, darunter, wo weitere Zahlen in den Arbeitsseiten stehen." />
       {View ? <View onClose={close} onNavigate={onNavigate} settings={settings} /> : <>{sections.map((s) => (
         <section key={s.id} aria-labelledby={`berichte-${s.id}`}>

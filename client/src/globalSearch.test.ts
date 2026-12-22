@@ -15,6 +15,12 @@ describe('Seiten und Lexikon', () => {
     expect(localSearch('heizkosten', { hasHeatingPlant: false }).some((h) => h.kind === 'page' && h.title === 'Heizkosten')).toBe(false)
     expect(localSearch('heizkosten', { hasHeatingPlant: true }).some((h) => h.kind === 'page' && h.title === 'Heizkosten')).toBe(true)
   })
+  // Durchsicht #1128: Die Seite „Berichte“ hieß vorher „Auswertungen“; beide Wörter und „Reports“ finden sie
+  it('findet die Seite „Berichte“ unter ihrem alten Namen und als „Reports“', () => {
+    for (const q of ['Auswertungen', 'Reports']) {
+      expect(localSearch(q, { hasHeatingPlant: false }).some((h) => h.kind === 'page' && h.target === 'berichte')).toBe(true)
+    }
+  })
   it('nimmt Anleitungen und Begriffe aus der Suche der Hilfe', () => {
     const hits = localSearch('Umlageschlüssel', { hasHeatingPlant: false })
     expect(hits.some((h) => h.kind === 'term')).toBe(true)

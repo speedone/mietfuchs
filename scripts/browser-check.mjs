@@ -139,7 +139,8 @@ const slug = (label) => label.toLowerCase()
 // Dateiname zu einer Kennung: „:“ eines Reiters (einstellungen:verlauf) nimmt upload-artifact nicht an
 /** @param {string} id */
 const fileOf = (id) => id.replaceAll(':', '-')
-// Die Reiter der Seiten als Kennung „<seite>:<reiter>“ (#991); `unterlagen:ordner` ist eine Ansicht, kein Reiter.
+// Die Reiter der Seiten als Kennung „<seite>:<reiter>“ (#991); `unterlagen:ordner` ist eine Ansicht, kein Reiter. Die
+// Ansichten von `berichte` sind Berichte hinter ihrer Kachel (#1128), gemessen in `checkPages` wie ein Reiter.
 /** @param {boolean} heating */
 const tabPages = (heating) => navFor(heating).flatMap((g) => g.items).flatMap((i) => i.id !== 'unterlagen' && Object.hasOwn(PAGE_VIEWS, i.id)
   ? Object.keys(PAGE_VIEWS[/** @type {keyof typeof PAGE_VIEWS} */ (i.id)]).map((v) => `${slug(i.label)}:${v}`) : [])
@@ -632,9 +633,33 @@ async function checkCombination(browser, base, combo, AxeBuilder, navLabels, pas
         await measure(tabPageId)
         for (const text of await unmetExpectations(page, pass?.expect[tabId] ?? [])) add(tabPageId, 'Erwartung', text)
       }
+      // Die Berichte der Seite „Berichte“ (#1128) sind keine Reiter, sondern stehen nach „Ansehen“ an ihrer Kachel
+      // (`data-report-view`) statt der Kacheln; jeder wird wie ein Reiter als „berichte:<Kennung>“ gemessen und danach mit
+      // „← Alle Berichte“ geschlossen (der aus der Kachel geöffnete Bericht ist je Sitzung gemerkt). Kosten je Wohnung war
+      // bis #1128 der Reiter `kosten:wohnungen`.
+      const reportKeys = base === 'berichte' ? Object.keys(PAGE_VIEWS.berichte) : []
+      for (const key of reportKeys) {
+        const reportId = `${base}:${key}`
+        const reportPageId = pass ? `${reportId}@${pass.id}` : reportId
+        if (!wanted(base, pass?.id ?? null) && !wanted(reportId, pass?.id ?? null)) continue
+        const tile = page.locator(`main [data-report-view="${key}"]`)
+        if (await tile.count() === 0) {
+          // Passt der Bericht nicht zum Bestand (etwa „alle Objekte“ bei einem), fehlt sein Knopf; nur allein verlangt ein Befund
+          if (wanted(reportId, pass?.id ?? null)) add(reportPageId, 'Navigation', `Die Kachel „${PAGE_VIEWS.berichte[/** @type {keyof typeof PAGE_VIEWS.berichte} */ (key)]}“ hat in diesem Bestand keinen Knopf „Ansehen“.`)
+          continue
+        }
+        await tile.click()
+        await page.locator('main [data-report-title]').waitFor({ timeout: 5000 })
+        await settle(page)
+        await page.evaluate(() => /** @type {any} */ (globalThis).scrollTo(0, 0))
+        await measure(reportPageId)
+        for (const text of await unmetExpectations(page, pass?.expect[reportId] ?? [])) add(reportPageId, 'Erwartung', text)
+        await page.locator('main').getByRole('button', { name: '← Alle Berichte' }).click()
+        await settle(page)
+      }
       // Eine Erwartung an einen Reiter, den die Seite nicht hat, prüfte sonst still nichts
       for (const key of Object.keys(pass?.expect ?? {})) {
-        if (key.startsWith(`${base}:`) && !tabs.some((t) => `${base}:${t.key}` === key)) add(id, 'Erwartung', `Erwartung an „${key}“, aber die Seite hat diesen Reiter nicht.`)
+        if (key.startsWith(`${base}:`) && !tabs.some((t) => `${base}:${t.key}` === key) && !reportKeys.some((k) => `${base}:${k}` === key)) add(id, 'Erwartung', `Erwartung an „${key}“, aber die Seite hat diesen Reiter nicht.`)
       }
       if (before && tabs.length > 1) {
         await page.locator(`main [role="tab"][id$="-tab-${before.key}"]`).click()

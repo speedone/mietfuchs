@@ -2422,7 +2422,7 @@ export const GLOSSARY = {
   reports: {
     topic: 'operation',
     title: 'Berichte',
-    short: 'Die Seite „Berichte“ (Seitenleiste, unter „Haus & Verträge“) ordnet die Übersichten von Mietfuchs nach Fragen, etwa „Was kostet mein Haus?“ oder „Zahlen die Mieter?“. Jede Kachel sagt in einem Satz, was der Bericht zeigt, und öffnet ihn; darunter führt eine Liste zu Zahlen in den Arbeitsseiten. Was zum Bestand nicht passt, fehlt oder nennt, was noch anzulegen ist.',
+    short: 'Die Seite „Berichte“ (Seitenleiste, unter „Haus & Verträge“) ordnet die Berichte von Mietfuchs nach Fragen, etwa „Was kostet mein Haus?“ oder „Wie ist belegt?“. Jede Kachel sagt in einem Satz, was der Bericht zeigt, und öffnet ihn; darunter führt eine Liste zu Zahlen in den Arbeitsseiten. Was zum Bestand nicht passt, fehlt oder nennt, was noch anzulegen ist.',
     example: 'Sie fragen sich, welche Wohnung 2026 wie viel gekostet hat: Unter „Was kostet mein Haus?“ zeigt „Kosten je Wohnung“ Betriebskosten und Erhaltung je Wohnung, zum Drucken und als CSV-Datei.',
     needed: 'Wenn Sie eine Übersicht suchen, ohne zu wissen, auf welcher Seite sie steht. Die Seite selbst ändert keine Daten.',
   },
