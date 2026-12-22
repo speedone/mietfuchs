@@ -167,6 +167,26 @@ test('Leistungszeitraum: Einzelbeträge und Kosten nur nach dem Kauf zählen gan
   assert.match(amounts({}).text, /Zeit vom 01\.07\.2026 bis 31\.12\.2026.*Einzelbeträge gelten dabei/)
 })
 
+// Die Abrechnung verteilt Fläche, Einheiten, Personen und Direktes über das ganze Jahr, auch wenn die Rechnung nur für die Zeit
+// nach dem Kauf gilt. Der Leerstand davor steht also mit in der Position und gehört nicht zum Anteil (Durchsicht).
+test('Leistungszeitraum in der Besitzzeit: derselbe Anteil wie ohne Angabe, bei jedem Schlüssel und gleich, ab wann der Mieter erfasst ist', () => {
+  const cases: { over: Partial<Tenancy>; o: Owned; from: string; to: string }[] = [
+    { over: { start: '2026-07-01' }, o: { bought: '2026-07-01' }, from: '2026-07-01', to: '2026-12-31' },
+    { over: { start: '2026-10-01' }, o: { bought: '2026-07-01' }, from: '2026-07-01', to: '2026-12-31' },
+    { over: {}, o: { bought: '2026-07-01' }, from: '2026-07-01', to: '2026-12-31' },
+    { over: { end: '2026-06-30' }, o: { sold: '2026-06-30' }, from: '2026-01-01', to: '2026-06-30' },
+    { over: { end: '2026-02-28' }, o: { sold: '2026-06-30' }, from: '2026-01-01', to: '2026-06-30' },
+  ]
+  for (const c of cases) for (const key of [{}, { key: 'units' }, { key: 'persons' }, { key: 'direct', directUnitId: 'uA' }] as Partial<Item>[]) {
+    const shareOf = (service: Partial<Item>): number => {
+      const r = report(stock([tenancy('A', c.over)], [item('v', { ...key, amountCents: 120000, ...service })], HIGH), c.o)
+      const t = first(r)
+      return cutOf(r, 'v') / (1 - t.entgeltCents / t.comparisonCents)
+    }
+    near(shareOf({ serviceFrom: c.from, serviceTo: c.to }), shareOf({}), 2, `${JSON.stringify(c)}, ${key.key ?? 'area'}`)
+  }
+})
+
 test('Kosten nach dem Verkauf: die Quote des letzten Jahres im Besitz, ohne sie sagt es der Bericht', () => {
   const s = stock([tenancy('A')], [item('r', { category: 'Nicht umlagefähig' })])
   for (const sold of ['2026-01-01', '2025-12-31', '2025-06-30']) {

@@ -131,8 +131,9 @@ Grundmenge ist das ganze Gebäude), Überschuss. Beschreibende Gruppen statt fes
   des letzten eigenen Monats (`rentTransferMonth`), aus dem Objekt gelesen. Miete und ortsübliche Miete zählen über ihre
   Monate, Umlagen nach Tagen. Neu verteilt wird nicht: Ein gedachter Auszug am Übergang ließe die Wohnung leer stehen, und
   das verschiebt jeden Schlüssel anders. Jeder Empfänger der unveränderten Abrechnung zählt mit dem Teil seiner Tage in der
-  Besitzzeit, das Verhältnis dieser Teile ist der Anteil an der ganzen Position. Einzelbeträge gelten für den
-  Leistungszeitraum der Position, ohne Angabe für das ganze Jahr. Kosten nach dem Jahr des Verkaufs (auch bei Verkauf am 01.01.)
+  Besitzzeit, das Verhältnis dieser Teile ist der Anteil an der ganzen Position. Nur Einzelbeträge gelten für den
+  Leistungszeitraum der Position, ohne Angabe für das ganze Jahr; die übrigen Schlüssel verteilt die Abrechnung immer über das
+  Jahr. Wechselt eine Wohnung im selben Jahr zwischen „ausgenommen“ und „vermietet“, ist der Anteil eine Näherung. Kosten nach dem Jahr des Verkaufs (auch bei Verkauf am 01.01.)
   folgen der Quote des letzten Jahres im Besitz (`lastOwned`, `quoteYear`; Auslegung), sonst bleibt es ungekürzt mit Hinweis.
   Invariante: invariant-besitzzeit.test.ts. Die Quote ist auf zwei Stellen abgeschnitten (S3); die Umlagen
   zählen ohne verrechnete CO₂-Erstattung (`recurringShareCents`, K4). Geprüft wird jede nicht selbstgenutzte Wohnung,

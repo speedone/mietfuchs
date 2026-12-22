@@ -506,7 +506,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
                   title={<>Verbilligte Vermietung: {u.unitName}</>}
                   action={<>
                     {owned && <span className="block">{owned}</span>}
-                    {u.tenancies.map((t) => <span key={t.tenancyId} className="block">{verdictText(t, law)}</span>)}
+                    {u.tenancies.map((t) => <span key={t.tenancyId} className="block">{verdictText(t, law, cheap.owned !== undefined)}</span>)}
                     {u.gratuitousCents !== 0 && (
                       <span className="block">
                         {fmtEuro(u.gratuitousCents)} der Werbungskosten dieser Wohnung sind als unentgeltlicher Teil nicht abziehbar

@@ -58,10 +58,13 @@ export type OwnedShareInput = {
 }
 
 export function ownedShares({ item, year, owned, units, tenancies, equipment, meters, readings, shares, landlord }: OwnedShareInput): Map<string, number> {
-  const range = coveredRange(item, year, owned)
+  // Nur Einzelbeträge folgen dem Leistungszeitraum. Alle übrigen Schlüssel verteilt die Abrechnung über das ganze Jahr, auch wenn
+  // die Rechnung erst nach dem Kauf beginnt; am Leistungszeitraum gemessen, zählte der Leerstand davor sonst mit (Durchsicht).
+  const timed = item.key === 'amounts' ? item : {}
+  const range = coveredRange(timed, year, owned)
   const inside = cut(range, owned)
   const whole = daysIn({ start: inside.from, end: inside.to }, inside) / Math.max(1, daysIn({ start: range.from, end: range.to }, range))
-  const parts = tenancies.flatMap((t) => { const cents = shares.get(t.id); return cents === undefined ? [] : [{ id: t.id, cents, owned: cents * tenancyFactor(t, item, year, owned) }] })
+  const parts = tenancies.flatMap((t) => { const cents = shares.get(t.id); return cents === undefined ? [] : [{ id: t.id, cents, owned: cents * tenancyFactor(t, timed, year, owned) }] })
   const sum = parts.reduce((a, p) => a + p.cents, 0)
   const sumOwned = parts.reduce((a, p) => a + p.owned, 0)
   // Reste, die keine eigene Zeit haben (Einzelbeträge, Hauptzähler, CO₂-Anteil), folgen den Mietern derselben Position.

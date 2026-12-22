@@ -165,7 +165,7 @@ export default function CheapRentCard({ propertyId, year, report, onSaved }: {
               const tenancy = tenancies.find((x) => x.id === t.tenancyId)
               return (
                 <div key={t.tenancyId}>
-                  <p>{verdictText(t, law)}</p>
+                  <p>{verdictText(t, law, report?.owned !== undefined)}</p>
                   {tenancy && (tenancy.directCharges ?? []).length > 0 && (
                     <ul>
                       {(tenancy.directCharges ?? []).map((e) => (

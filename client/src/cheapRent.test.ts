@@ -37,6 +37,9 @@ const law = { split: 50, paid: 66, cite: '§ 21 Abs. 2 EStG', text: '' }
 
 test('Quote: die Sätze nennen Zahlen und Grenzen aus dem Bericht', () => {
   expect(verdictText(t({}), law)).toMatch(/2\.400,00\s€.*10\.800,00\s€ = 22,22 %\. Unter 50 %: .*kürzt sie\./)
+  // Kauf oder Verkauf im Jahr (#1167): Der Betrag ist nur ein Teil der Umlagen aus der Abrechnung
+  expect(verdictText(t({ chargesSource: 'settlement' }), law)).toContain('Umlagen laut Abrechnung des Jahres')
+  expect(verdictText(t({ chargesSource: 'settlement' }), law, true)).toContain('Umlagen laut Abrechnung, davon in Ihrer Besitzzeit')
   expect(verdictText(t({ verdict: 'forecast', quotePercent: 61.11 }), law)).toMatch(/Zwischen 50 und unter 66 %: .*Totalüberschussprognose/)
   expect(verdictText(t({ verdict: 'paid', quotePercent: 70 }), law)).toMatch(/Ab 66 % gilt die Vermietung als entgeltlich/)
   expect(verdictText(t({ verdict: 'lowerBound' }), law)).toMatch(/heizt selbst/)

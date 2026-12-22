@@ -98,8 +98,8 @@ export function ownedText(r: CheapRentReport, year: number): string | null {
 }
 
 // Was die Quote eines Mietverhältnisses bedeutet, in einem Satz.
-export function verdictText(t: CheapRentTenancy, law: NonNullable<CheapRentReport['law']>): string {
-  const charges = t.chargesSource === 'settlement' ? 'Umlagen laut Abrechnung des Jahres' : 'Umlagen laut vereinbarten Vorauszahlungen'
+export function verdictText(t: CheapRentTenancy, law: NonNullable<CheapRentReport['law']>, owned = false): string {
+  const charges = t.chargesSource === 'settlement' ? (owned ? 'Umlagen laut Abrechnung, davon in Ihrer Besitzzeit' : 'Umlagen laut Abrechnung des Jahres') : 'Umlagen laut vereinbarten Vorauszahlungen'
   const direct = t.directChargesCents ? `, direkt an Dritte gezahlt ${fmtEuro(t.directChargesCents)}` : ''
   const base = `${t.tenantName}: Entgelt ${fmtEuro(t.entgeltCents)} (Kaltmiete ${fmtEuro(t.baseRentCents)}${t.parkingRentCents !== undefined ? `, Stellplatz ${fmtEuro(t.parkingRentCents)}` : ''}, ${charges} ${fmtEuro(t.chargesCents)}${direct}) von ortsüblich ${fmtEuro(t.comparisonCents)}`
   const quote = t.quotePercent === null ? '' : ` = ${t.quotePercent.toLocaleString('de-DE', { maximumFractionDigits: 2 })} %`
