@@ -13,8 +13,65 @@ permissions:
   contents: read
 
 jobs:
-  test-build:
-    name: Tests und Build (Node ${{ matrix.node }})
+  # Entscheidet einmal für alle Jobs, ob der PR nur Markdown ändert. Ein solcher PR (Changelog, CLAUDE.md, Doku) braucht
+  # keinen Build und nicht die ganze Suite: Es laufen nur die Tests, die Markdown lesen (DOC_TESTS im Job „Tests und
+  # Build“: Geviertstriche, Anrede, Sätze in Changelog und CLAUDE.md, Store-Eintrag), in rund zwei Minuten. Wer einen
+  # Test ergänzt, der eine .md-Datei liest, trägt ihn dort ein (Test „CI: …“ in workflow-store.test.ts). Ein Push auf
+  # main prüft immer alles.
+  scope:
+    name: Umfang
+    runs-on: ubuntu-latest
+    outputs:
+      docs: ${{ steps.scope.outputs.docs }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Für den Vergleich mit dem Ziel des PR die ganze Geschichte
+          fetch-depth: 0
+      - name: Umfang
+        id: scope
+        run: |
+          [ "${{ github.event_name }}" = pull_request ] || exit 0
+          # Eigene Zeile: Scheitert git diff, wird der Job rot, statt „nur Markdown“ zu melden. --no-renames nennt bei einer
+          # Umbenennung von .ts nach .md beide Namen.
+          files=$(git diff --name-only --no-renames "origin/${{ github.base_ref }}...HEAD")
+          if [ -n "$files" ] && ! grep -qv '\.md$' <<< "$files"; then
+            echo "Nur Markdown geändert: nur die Tests, die Markdown lesen."
+            echo "docs=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Die Servertests in vier Teilen nebeneinander (#866). In einem Job liefen sie rund 42 Minuten, fast die ganze
+  # Wartezeit eines PR; ein Runner hat vier Kerne, und node --test nutzt davon drei. `--test-shard` teilt die
+  # Testdateien nach ihrer Reihenfolge auf, jede Datei läuft in genau einem Teil, keine fällt weg. Beide Node-Versionen
+  # wie bisher. Mehr Teile brächten wenig: Die längste Datei allein dauert schon ein Viertel eines Teils.
+  server-tests:
+    name: Servertests (Node ${{ matrix.node }}, Teil ${{ matrix.shard }}/4)
+    needs: scope
+    if: needs.scope.outputs.docs != 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['24.15', '24']
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      # Dieselbe Installation wie im Job „Prüfung“: Servertests lesen auch Quellen von Oberfläche und Programmfenster.
+      - run: npm install
+      - run: npm --prefix desktop ci
+      - name: Servertests, Teil ${{ matrix.shard }}/4
+        working-directory: server
+        run: node --test --test-shard=${{ matrix.shard }}/4
+
+  checks:
+    name: Prüfung (Node ${{ matrix.node }})
+    needs: scope
+    if: needs.scope.outputs.docs != 'true'
     runs-on: ubuntu-latest
     # 24.15 ist die Mindestversion (engines in package.json). Zwei Gründe kommen dort zusammen:
     # Ab 24.12 gilt das Ausführen von TypeScript ohne Build-Schritt als stabil, und ab 24.15
@@ -26,21 +83,6 @@ jobs:
         node: ['24.15', '24']
     steps:
       - uses: actions/checkout@v7
-        with:
-          # Für den Vergleich mit dem Ziel des PR (Schritt „Umfang“) die ganze Geschichte
-          fetch-depth: 0
-      # Ein PR, der nur Markdown ändert (Changelog, CLAUDE.md, Doku), braucht keinen Build und nicht die ganze Suite:
-      # Es laufen nur die Tests, die Markdown lesen (DOC_TESTS: Geviertstriche, Anrede, Sätze in Changelog und
-      # CLAUDE.md, Store-Eintrag), in rund zwei Minuten statt zwanzig. Wer einen Test ergänzt, der eine .md-Datei liest,
-      # trägt ihn dort ein (Test „CI: …“ in workflow-store.test.ts). Die Prüfung bleibt Pflicht und heißt gleich, damit
-      # die Regel „main schützen“ greift. Ein Push auf main prüft immer alles.
-      - name: Umfang
-        id: scope
-        run: |
-          if [ "${{ github.event_name }}" = pull_request ] && ! git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -qv '\.md$'; then
-            echo "Nur Markdown geändert: nur die Tests, die Markdown lesen."
-            echo "docs=true" >> "$GITHUB_OUTPUT"
-          fi
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
@@ -50,33 +92,22 @@ jobs:
           cache-dependency-path: '**/package-lock.json'
       # npm install (nicht ci): postinstall installiert Server + Client mit.
       - run: npm install
-        if: steps.scope.outputs.docs != 'true'
-      - name: Server installieren (nur Markdown geändert)
-        if: steps.scope.outputs.docs == 'true'
-        run: npm --prefix server ci --ignore-scripts
       # Das Programmfenster (#517) installiert npm install nicht mit; die Typprüfung verlangt es in der CI
       - name: Programmfenster installieren
-        if: steps.scope.outputs.docs != 'true'
         run: npm --prefix desktop ci
       - name: Typen prüfen
-        if: steps.scope.outputs.docs != 'true'
         run: npm run typecheck
-      # Tests der Berechnungs-Engine (node:test) und der Oberfläche (vitest)
-      - run: npm test
-        if: steps.scope.outputs.docs != 'true'
-      - name: Doku-Tests (nur Markdown geändert)
-        if: steps.scope.outputs.docs == 'true'
-        working-directory: server
-        env:
-          DOC_TESTS: test/geviertstrich.test.ts test/anrede.test.ts test/calibration.test.ts test/store-submit.test.ts test/issue-templates.test.ts test/export-zusage.test.ts test/env-zusage.test.ts test/ui-labels.test.ts test/kalender-texte.test.ts test/export-dateien-doku.test.ts
-        run: node --test $DOC_TESTS
+      # Tests der Oberfläche (vitest) und des Programmfensters; die des Servers laufen in „Servertests“. Zusammen ist das
+      # derselbe Umfang wie `npm test`.
+      - name: Tests der Oberfläche
+        run: npm run test:client
+      - name: Tests des Programmfensters
+        run: npm --prefix desktop test
       # Typecheck (tsc --noEmit) + Vite-Build
       - run: npm run build
-        if: steps.scope.outputs.docs != 'true'
       # Derselbe Test von außen wie für Programmdateien und Docker-Image (#22), hier gegen den
       # Start aus dem Quellcode. So läuft das Prüfskript bei jedem PR mit.
       - name: Von außen prüfen (Start aus dem Quellcode)
-        if: steps.scope.outputs.docs != 'true'
         run: |
           NKA_DATA_DIR="$RUNNER_TEMP/daten" NKA_PORT=3001 NKA_UPDATE_URL=http://127.0.0.1:9/kein-internet-im-test \
             node server/src/index.ts > server.log 2>&1 &
@@ -90,7 +121,7 @@ jobs:
       # an der Node-Version.
       - name: Druckbreite prüfen
         id: druckbreite
-        if: steps.scope.outputs.docs != 'true' && matrix.node == '24'
+        if: matrix.node == '24'
         timeout-minutes: 20
         run: |
           npx playwright install --with-deps chromium
@@ -101,6 +132,49 @@ jobs:
         with:
           name: druckbreite
           path: ${{ runner.temp }}/druckbreite
+
+  # Die Pflichtprüfungen im Ruleset „main schützen“ heißen „Tests und Build (Node 24.15)“ und „(Node 24)“; dieser Job
+  # trägt die Namen weiter, seit die Arbeit auf mehrere Jobs verteilt ist (#866). Wer ihn umbenennt, zieht das Ruleset
+  # mit. Er läuft immer (`always()`): Ein übersprungener Job gälte GitHub als bestanden, auch nach einem Abbruch oder
+  # einem roten „Umfang“. Grün ist er nur, wenn jeder Job davor grün ist, oder bei einem PR nur mit Markdown, wenn die
+  # Tests der Doku grün sind. Er wartet auf beide Node-Versionen, weil `needs` nicht nach Matrix-Eintrag trennt; welcher
+  # Job rot war, steht in seiner Ausgabe.
+  test-build:
+    name: Tests und Build (Node ${{ matrix.node }})
+    needs: [scope, server-tests, checks]
+    if: always()
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['24.15', '24']
+    steps:
+      - name: Ergebnis der Jobs
+        if: needs.scope.outputs.docs != 'true'
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          SERVER: ${{ needs.server-tests.result }}
+          CHECKS: ${{ needs.checks.result }}
+        run: |
+          echo "Umfang: $SCOPE, Servertests: $SERVER, Prüfung: $CHECKS"
+          [ "$SCOPE" = success ] && [ "$SERVER" = success ] && [ "$CHECKS" = success ]
+      - uses: actions/checkout@v7
+        if: needs.scope.outputs.docs == 'true'
+      - uses: actions/setup-node@v7
+        if: needs.scope.outputs.docs == 'true'
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      - name: Server installieren (nur Markdown geändert)
+        if: needs.scope.outputs.docs == 'true'
+        run: npm --prefix server ci --ignore-scripts
+      - name: Doku-Tests (nur Markdown geändert)
+        if: needs.scope.outputs.docs == 'true'
+        working-directory: server
+        env:
+          DOC_TESTS: test/geviertstrich.test.ts test/anrede.test.ts test/calibration.test.ts test/store-submit.test.ts test/issue-templates.test.ts test/export-zusage.test.ts test/env-zusage.test.ts test/ui-labels.test.ts test/kalender-texte.test.ts test/export-dateien-doku.test.ts
+        run: node --test $DOC_TESTS
 
 # Die Prüfung „Lange KI-Antwort (Node)“ stand früher hier und läuft seit #52 in
 # .github/workflows/release.yml: beim Tag, wöchentlich nach Zeitplan, beim Start von Hand und an
