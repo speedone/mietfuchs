@@ -581,3 +581,27 @@ test('#899: Status „zurückgezahlt“: das Schreiben braucht es nur, wenn es n
   const { drawer: open } = openRelease(PLEDGED_MOVED)
   expect(flat(open)).not.toContain('noch nicht verschickt')
 })
+
+// #1036: die drei Raten nach § 551 Abs. 2 BGB
+test('Raten der Kaution: Stand je Rate, „Eingang erfassen“ an der nächsten offenen belegt die Buchung vor', async () => {
+  render(
+    <UIProvider>
+      <DepositDrawer tenancy={{ ...TENANCY, depositForm: 'account' }} entries={[{ id: 'a', tenancyId: 't', date: '2025-01-05', kind: 'received', amountCents: 100000 }]} onChanged={() => {}} onClose={() => {}} />
+    </UIProvider>,
+  )
+  const table = screen.getByRole('table', { name: 'Raten der Kaution' })
+  const rows = within(table).getAllByRole('row').slice(1).map((r) => (r.textContent ?? '').replace(/\u00a0/g, ' '))
+  expect(rows).toHaveLength(3)
+  expect(rows[0]).toContain('bezahlt')
+  expect(rows[1]).toContain('200,00 €')
+  expect(rows[1]).toContain('überfällig')
+  const buttons = within(table).getAllByRole('button', { name: /Eingang erfassen/ })
+  expect(buttons).toHaveLength(1)
+  fireEvent.click(buttons[0] ?? expect.unreachable())
+  const amount = await screen.findByDisplayValue('600,00')
+  expect(amount).toBeTruthy()
+  expect(screen.getByDisplayValue('2. Rate')).toBeTruthy()
+  expect(sent).toEqual([])
+  fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(sent.at(-1)?.body).toMatchObject({ kind: 'received', amountCents: 60000, note: '2. Rate' }))
+})

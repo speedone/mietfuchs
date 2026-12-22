@@ -410,3 +410,49 @@ test('Rate (Durchsicht S1/S3): nach der Verfallklausel kein „gestundet“, son
   expect(rowOf(base)?.detail).toMatch(/gestundet/)
   expect(rowOf({ ...base, capped: true })?.detail).toMatch(/prüfen Sie die Vereinbarung/)
 })
+
+// #1036: Rate der Kaution; überfällig erst nach dem erwarteten Eingang
+test('Rate der Kaution: fällig, unterwegs, überfällig mit Hinweis zur Kündigung; Sprung ins Fenster der Kaution', () => {
+  const item: UpcomingDeadline = {
+    kind: 'depositRate', id: 'depositRate:t1:1', date: '2026-04-07', tenancyId: 't1', unitName: 'EG links', tenantName: 'Erika Mustermann',
+    rate: 1, count: 3, openCents: 80000, expectedBy: '2026-04-13', termination: true,
+  }
+  const rowAt = (today: string) => upcomingRows({ today, until: '2026-12-31', items: [item] })[0] ?? expect.unreachable()
+  expect(rowAt('2026-04-01').title).toBe('Kaution, Rate 2 von 3, EG links')
+  expect(rowAt('2026-04-01').when).toBe('fällig am 07.04.2026 (in 6 Tagen)')
+  expect(rowAt('2026-04-01').detail).toMatch(/800,00/)
+  expect(rowAt('2026-04-10').level).toBe('open')
+  expect(rowAt('2026-04-10').when).toBe('war fällig am 07.04.2026')
+  expect(rowAt('2026-04-10').detail).not.toMatch(/§ 569/)
+  expect(rowAt('2026-04-14').level).toBe('overdue')
+  expect(rowAt('2026-04-14').detail).toMatch(/§ 569 Abs\. 2a/)
+  expect(rowAt('2026-04-14').action).toEqual({ label: 'Kaution öffnen', tab: 'stammdaten', focus: { kind: 'deposit', tenancyId: 't1' } })
+})
+
+test('Rate an einem Sonntag: am Montag noch pünktlich, kein Verzug (§ 193 BGB)', () => {
+  const item: UpcomingDeadline = {
+    kind: 'installment', id: 'installment:plan1:0', date: '2027-08-01', lastDay: '2027-08-02', tenancyId: 't1', unitName: 'EG links', tenantName: 'Erika Mustermann',
+    planId: 'plan1', label: 'Nachzahlung', rate: 0, count: 3, openCents: 30000,
+  }
+  const rowAt = (today: string) => upcomingRows({ today, until: '2027-12-31', items: [item] })[0] ?? expect.unreachable()
+  expect(rowAt('2027-08-02').level).toBe('open')
+  expect(rowAt('2027-08-02').detail).toMatch(/§ 193 BGB/)
+  expect(rowAt('2027-08-02').detail).not.toMatch(/Verzug/)
+  expect(rowAt('2027-08-03').level).toBe('overdue')
+})
+
+test('Raten der Kaution: je Mieter eine Zeile für alles Überfällige mit Summe und eine für die nächste Rate', () => {
+  const rate = (k: number, date: string, tenancyId = 't1'): UpcomingDeadline => ({
+    kind: 'depositRate', id: `depositRate:${tenancyId}:${k}`, date, tenancyId, unitName: 'EG links', tenantName: 'Erika Mustermann', rate: k, count: 3, openCents: 80000, expectedBy: date,
+  })
+  const items = [rate(0, '2026-03-02'), rate(1, '2026-04-01'), rate(0, '2026-04-02', 't2'), rate(2, '2026-05-04'), rate(1, '2026-05-05', 't2'), rate(2, '2026-06-01', 't2')]
+  const rows = upcomingRows({ today: '2026-04-20', until: '2026-12-31', items })
+  expect(rows.map((r) => [r.id, r.level, r.title])).toEqual([
+    ['depositRate:t1:0', 'overdue', 'Kaution, 2 Raten, EG links'],
+    ['depositRate:t2:0', 'overdue', 'Kaution, Rate 1 von 3, EG links'],
+    ['depositRate:t1:2', 'open', 'Kaution, Rate 3 von 3, EG links'],
+    ['depositRate:t2:1', 'open', 'Kaution, Rate 2 von 3, EG links'],
+  ])
+  expect(rows[0]?.detail).toMatch(/1\.600,00/)
+  expect(rows[0]?.levelText).toBe('überfällig')
+})

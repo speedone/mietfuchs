@@ -458,7 +458,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Die Kaution lässt sich am Mietverhältnis führen (unter „Mehr“ bei „Kaution führen“): Eingänge auch in Raten, Zinsen,
    Verrechnungen und Rückzahlungen ergeben den Stand; jede Buchung lässt sich dort ändern. Eine Verrechnung mit Mietrückstand oder Nachzahlung
    legt eine Zahlung im Mietkonto an; Eingang, Zinsen und Rückzahlung stehen weder im Mietkonto noch in der
-   Steuerübersicht. Eine als Miete erfasste Kaution buchst du auf der Seite Steuer mit „Als Kaution umbuchen“ um.
+   Steuerübersicht. Solange sie nicht ganz da ist, zeigt das Fenster die drei gesetzlichen Raten mit Fälligkeit und
+   Stand; Überfälliges und die nächste Rate stehen in „Demnächst fällig“, jede offene im Kalender ([#1036](https://github.com/speedone/mietfuchs/issues/1036)).
+   Eine als Miete erfasste Kaution buchst du auf der Seite Steuer mit „Als Kaution umbuchen“ um.
    Der Reiter **„Kautionen“** des Mietkontos (bei mehreren Objekten mit der Wahl „Alle Objekte“) zeigt alle Kautionen mit vereinbarter Höhe, Form, Eingängen, Erträgen, Verrechnungen und Rückzahlungen und dem
    Stand laut den Kautionsbuchungen, mit Summe je Objekt; ausgezogene Mieter, deren Kaution noch nicht abgerechnet ist,
    stehen vorn.

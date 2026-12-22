@@ -3,12 +3,15 @@
 // gespeichert wird je Buchung über /api/deposit-entries, der Aufrufer lädt danach neu (`onChanged`).
 import { useEffect, useRef, useState } from 'react'
 import { depositReleaseForm, depositReleaseTitle, depositState } from '../../../shared/deposit.ts'
+import { depositRates } from '../../../shared/depositRates.ts'
+import { kindAt } from '../../../shared/unitKind.ts'
 import { api, errorText, fmtDate, fmtEuro } from '../api'
 import {
-  DEPOSIT_KIND_OPTIONS, DEPOSIT_PURPOSE_OPTIONS, NO_MONEY_FORM_TEXT, depositEntryBody, depositFormOf, depositKindText, depositPurposeHint, depositStateText, emptyDepositForm, formWithoutMoney,
-  holdBody, holdFormOf, rentBeyondOpen, signedCents, withKind, type DepositField, type DepositHoldField, appliedDuringTenancy, APPLIED_DURING_TENANCY_TEXT, DEPOSIT_DEADLINE_TEXT } from '../depositForm'
+  claimBeyondDue, DEPOSIT_KIND_OPTIONS, DEPOSIT_PURPOSE_OPTIONS, NO_MONEY_FORM_TEXT, depositEntryBody, depositFormOf, depositKindText, depositPurposeHint, depositStateText, emptyDepositForm, formWithoutMoney,
+  holdBody, holdFormOf, rentBeyondOpen, signedCents, withKind, type DepositField, type DepositHoldField, appliedDuringTenancy, APPLIED_DURING_TENANCY_TEXT, DEPOSIT_DEADLINE_TEXT, DEPOSIT_RATES_TEXT, DEPOSIT_TERMINATION_TEXT, rateDepositForm } from '../depositForm'
 import { DEPOSIT_SENDER_MISSING_TEXT, depositLetterView, depositSenderMissing } from '../depositLetter'
 import { depositSettlement } from '../depositSettlement'
+import { RATE_STATE_LABELS, rateStateTone } from '../installmentForm'
 import { DEPOSIT_RELEASE_DONE_TEXT, DEPOSIT_RELEASE_HEADINGS, DEPOSIT_RELEASE_HOLD_HINT, DEPOSIT_RELEASE_HOLD_UNSAVED, DEPOSIT_RELEASE_TEXTS, depositReleaseView, holdUnsavedOf } from '../depositRelease'
 import { effectiveLandlord } from '../landlord'
 import { asLetterDesigns, browserLinesNote, canPagePaper, logoPrintNote, pageEdges, printDesign, type LogoSpace } from '../letterDesignView'
@@ -33,10 +36,11 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
   tenancy: Tenancy
   entries: DepositEntry[]
   // Für den Brief der Aufstellung: Wohnung und Objekt im Betreff, der Absender aus Objekt und Einstellungen.
-  unit?: Pick<Unit, 'name'> & Partial<Pick<Unit, 'id' | 'address' | 'parentUnitId'>>
+  unit?: Pick<Unit, 'name'> & Partial<Pick<Unit, 'id' | 'address' | 'parentUnitId' | 'kind' | 'kindChanges'>>
   // Durchsicht M1: die Einheiten des Objekts, damit ein Zimmer die Anschrift seiner Wohnung bekommt
-  units?: readonly Pick<Unit, 'id' | 'address' | 'parentUnitId'>[]
-  property?: Pick<Property, 'id' | 'name' | 'address' | LandlordFields> | null
+  units?: readonly (Pick<Unit, 'id' | 'address' | 'parentUnitId'> & Partial<Pick<Unit, 'kind' | 'kindChanges'>>)[]
+  // `state`: das Land für die Feiertage der Fälligkeit (#1036)
+  property?: Pick<Property, 'id' | 'name' | 'address' | LandlordFields> & Partial<Pick<Property, 'state' | 'archivedOn'>> | null
   settings?: Pick<Settings, LandlordFields> | null
   // Die letzte Abrechnung und was aussteht, für die Aufstellung zum Auszug (GET /api/deposit-entries/statements).
   info?: DepositStatementInfo
@@ -52,6 +56,7 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
   // Der Stand, mit dem das Formular zuletzt geladen wurde (leer, nach dem Anlegen mit stehendem Datum, oder die Buchung
   // nach „Ändern“). Weicht `form` davon ab, ist etwas eingegeben (Durchsicht W3).
   const [formBase, setFormBase] = useState(form)
+  const [prefill, setPrefill] = useState<DepositFormState | null>(null)
   // Die Buchung, die das Formular gerade ändert; `null` heißt eine neue.
   const [editing, setEditing] = useState<DepositEntry | null>(null)
   // Nach dem Anlegen baut sich das Fenster neu auf (Durchsicht G1): Das stehen gebliebene Datum ist dann der neue
@@ -62,11 +67,14 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
   const toast = useToast()
   const confirm = useConfirm()
   const state = depositState(tenancy, entries)
+  // #1036: die drei Raten, solange die Kaution nicht ganz eingegangen ist
+  const rates = depositRates(tenancy, entries, unit ? kindAt(unit, tenancy.start, units.find((u) => u.id === unit.parentUnitId)) : null, property?.state ?? null, localToday(), property?.archivedOn)
   const [hold, setHold] = useState(() => holdFormOf(tenancy))
   const holdErrors = useFormError<DepositHoldField>()
   // Strg+S speichert, woran man gerade schreibt: im Einbehalt ihn, sonst die neue Buchung (Durchsicht G1).
   const holdSection = useRef<HTMLElement>(null)
   const releaseSection = useRef<HTMLElement>(null)
+  const entrySection = useRef<HTMLDivElement>(null)
   const settlement = depositSettlement(tenancy, entries, info, localToday(), claims.filter((c) => c.tenancyId === tenancy.id))
   const holdShown = settlement !== null && (settlement.balanceCents > 0 || tenancy.depositHoldCents !== undefined || tenancy.depositHoldNote !== undefined)
   const [printing, setPrinting] = useState(false)
@@ -156,6 +164,8 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
       holdErrors.show(errorText(e))
     }
   }
+  // Der Knopf nur an der nächsten offenen Rate: Ein Eingang zählt immer der Reihe nach.
+  const firstOpen = rates?.rates.findIndex((r) => r.state !== 'paid') ?? -1
   // Angezeigt nach Datum, am selben Tag in Einfügereihenfolge: Eine nachgetragene alte Rate steht an ihrem Platz.
   const shown = [...entries].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
 
@@ -178,6 +188,15 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
     }
     if (appliedDuringTenancy(result.body, tenancy.end, editing)) {
       const ok = await confirm({ title: 'Verrechnen, solange das Mietverhältnis läuft?', message: APPLIED_DURING_TENANCY_TEXT, confirmLabel: 'Trotzdem verrechnen' })
+      if (!ok) return
+    }
+    const undue = editing ? null : claimBeyondDue(result.body, claims.filter((c) => c.tenancyId === tenancy.id))
+    if (undue) {
+      const ok = await confirm({
+        title: 'Mehr als der fällige Teil?',
+        message: `Diese Forderung ist in Raten vereinbart; fällig sind heute ${fmtEuro(undue.dueCents)}. Mit dem gestundeten Rest können Sie nicht einseitig verrechnen (§ 387 BGB), nur wenn der Mieter einverstanden ist.`,
+        confirmLabel: 'Trotzdem verrechnen',
+      })
       if (!ok) return
     }
     const beyond = rentBeyondOpen(result.body, info?.openRentCents, editing)
@@ -213,17 +232,30 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
     const savedHold = holdFormOf(tenancy)
     if (hold.amount === savedHold.amount && hold.note === savedHold.note) setRound((r) => r + 1)
   }
+  // Die eigene Vorbelegung einer Rate, unverändert, ist keine Eingabe.
+  const dirty = !sameForm(form, formBase) && !(prefill && sameForm(form, prefill))
+  function mayReplaceForm(next: string): Promise<boolean> {
+    return confirm({
+      title: 'Eingabe verwerfen?',
+      message: `Im Formular steht eine Eingabe, die noch nicht gespeichert ist. Sie geht verloren, wenn Sie jetzt ${next}.`,
+      confirmLabel: 'Verwerfen',
+      danger: true,
+    })
+  }
   async function startEdit(entry: DepositEntry) {
-    if (!sameForm(form, formBase)) {
-      const ok = await confirm({
-        title: 'Eingabe verwerfen?',
-        message: 'Im Formular steht eine Eingabe, die noch nicht gespeichert ist. Sie geht verloren, wenn Sie jetzt eine andere Buchung ändern.',
-        confirmLabel: 'Verwerfen',
-        danger: true,
-      })
-      if (!ok) return
-    }
-    load(depositFormOf(entry), entry)
+    if (!dirty || await mayReplaceForm('eine andere Buchung ändern')) load(depositFormOf(entry), entry)
+  }
+  // Nur vorbelegen; gebucht wird erst mit „Anlegen“. Deshalb gilt das Formular danach als geändert (`setFormBase` bleibt).
+  async function takeRate(rate: { cents: number; paidCents: number }, k: number) {
+    if (dirty && !await mayReplaceForm('den Eingang einer Rate erfassen')) return
+    setEditing(null)
+    setFormBase(emptyDepositForm(localToday()))
+    const next = rateDepositForm(rate, k, localToday())
+    setPrefill(next)
+    setForm(next)
+    errors.set('')
+    entrySection.current?.scrollIntoView?.({ block: 'start' })
+    entrySection.current?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true })
   }
   function stopEdit() {
     load(emptyDepositForm(localToday()), null)
@@ -314,6 +346,27 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
       {printingRelease && release && <DepositReleasePrint title={`Freigabe der Kaution ${tenancy.tenantName}`} view={release} propertyId={property?.id} onDone={() => setPrintingRelease(false)} />}
       {printing && settlement && letter && <DepositLetterPrint title={`Kaution ${tenancy.tenantName}`} view={letter} settlement={settlement} propertyId={property?.id} onDone={() => setPrinting(false)} />}
       {formWithoutMoney(tenancy) && <p className="muted">{NO_MONEY_FORM_TEXT}</p>}
+      {rates && (
+        <section className="field-group" aria-label="Raten der Kaution">
+          <h3>Raten der Kaution</h3>
+          <p className="muted m-0">{DEPOSIT_RATES_TEXT}</p>
+          {rates.termination && <NoticeBox level="warning" title={`Überfällig sind ${fmtEuro(rates.overdueCents)}`} action={DEPOSIT_TERMINATION_TEXT} />}
+          <Table className="stacked" aria-label="Raten der Kaution">
+            <thead><tr><th>Fällig am</th><th className="num">Betrag</th><th className="num">Gezahlt</th><th>Stand</th><th><span className="sr-only">Aktionen</span></th></tr></thead>
+            <tbody>
+              {rates.rates.map((r, k) => (
+                <tr key={k}>
+                  <td data-label="Fällig am">{fmtDate(r.dueOn)}</td>
+                  <td className="num" data-label="Betrag">{fmtEuro(r.cents)}</td>
+                  <td className="num" data-label="Gezahlt">{fmtEuro(r.paidCents)}</td>
+                  <td data-label="Stand"><span className={`badge ${rateStateTone(r.state) === 'neutral' ? 'gray' : rateStateTone(r.state)}`}>{RATE_STATE_LABELS[r.state]}</span></td>
+                  <td className="actions">{k === firstOpen && <button type="button" data-autofocus className="btn small secondary" disabled={saving.busy} onClick={() => void takeRate(r, k)}>Eingang erfassen<span className="sr-only">{`: Rate vom ${fmtDate(r.dueOn)}`}</span></button>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </section>
+      )}
       {entries.length > 0 && (
         <Table aria-label="Kautionsbuchungen">
           <thead>
@@ -342,7 +395,7 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
         {editing && <button className="btn small ghost ml-auto" onClick={stopEdit}>Nicht ändern</button>}
       </div>
       {editing?.paymentId && <p className="muted m-0">Die Zahlung im Mietkonto folgt dieser Buchung: Datum, Betrag und Art ziehen mit.</p>}
-      <div className="field-group">
+      <div className="field-group" ref={entrySection}>
         <Field label="Datum" required {...errors.field('date')}>
           <input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
         </Field>

@@ -63,6 +63,8 @@ describe('Sonstige Forderungen (#1035)', () => {
       tenancyId: 't1', date: '2026-01-10', amount: '30,00', note: 'Kleinreparatur: Hahn vom 01.03.2025', kind: 'tenantClaim', designatedMonth: '', designatedClaim: 'kleinreparatur:k1',
     })
     expect(claimPaymentFormOf(claim({ openCents: 0 }), '2026-01-10')).toBeNull()
+    // In Raten vereinbart: der fällige Teil, nicht der ganze Rest
+    expect(claimPaymentFormOf(claim({ installmentPlanId: 'r', installmentSuggestedCents: 2000 }), '2026-01-10')?.amount).toBe('20,00')
   })
   it('zu viel gezahlt: „Erstattung anlegen“ belegt den negativen Betrag vor, gespeichert als Erstattung', () => {
     const refund = claimPaymentFormOf(claim({ openCents: -3000 }), '2026-01-10') ?? expect.unreachable()

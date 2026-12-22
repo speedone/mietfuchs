@@ -8,6 +8,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Kaution in drei Raten: Solange die vereinbarte Kaution nicht ganz eingegangen ist, zeigt das Fenster „Kaution führen“
+  die drei gesetzlichen Raten (§ 551 Abs. 2 BGB) mit Fälligkeit, Eingegangenem und Stand; „Eingang erfassen“ belegt die
+  Buchung vor. „Demnächst fällig“ nennt je Mieter, was überfällig ist, und die nächste Rate, der Kalender jede. Erreicht der überfällige Teil zwei
+  Monatsmieten, nennt Mietfuchs § 569 Abs. 2a BGB. Ohne gebuchten Eingang stehen die Raten nur im ersten
+  halben Jahr nach dem Einzug da, bei Sparbuch, Bürgschaft und Gewerbe nie
+  ([#1036](https://github.com/speedone/mietfuchs/issues/1036)).
 - Ratenvereinbarung über eine sonstige Forderung: Schaden, Schlüssel, Kleinreparatur oder eine andere Forderung gegen
   den Mieter lässt sich wie eine Nachzahlung in Raten vereinbaren. Die Forderung nennt in „Sonstige Forderungen“ den
   überfälligen Betrag, das Schreiben zur Forderung fordert nur ihn, und „Zahlung erfassen“ an einer Rate legt eine
@@ -80,6 +86,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Geändert
 
+- Ratenvereinbarung über eine Nachzahlung: Vereinbart wird immer der ganze offene Rest; einen sofort gezahlten Teil legen
+  Sie als erste Rate an. Bleibt bei einer älteren Vereinbarung ein Teil außerhalb der Raten offen, fordert die
+  Zahlungserinnerung ihn jetzt mit ein. Fällt eine Rate auf Samstag, Sonntag oder einen Feiertag, gilt sie erst nach dem
+  nächsten Werktag als überfällig (§ 193 BGB) ([#1036](https://github.com/speedone/mietfuchs/issues/1036)).
 - Schneller bei vielen Objekten: Nach dem Speichern einer Ablesung oder Zahlung liest Mietfuchs nur die geänderten
   Einträge neu statt aller. Die Seiten eines Objekts und die Zahl am Eingang laden nur noch die Belege, die sie
   brauchen, statt der ganzen Belegliste aller Objekte (bei 50 Objekten rund 17 MB weniger je Seitenwechsel).

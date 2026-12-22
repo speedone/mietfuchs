@@ -90,16 +90,25 @@ Cockpit und Hinweis der Steuer.
 
 Entwurf mit Rechtslage und Quellen: docs/superpowers/specs/2026-12-18-ratenzahlung-design.md. Schritt 1: Nachzahlung
 aus einer Abrechnung (`subject 'settlement'`, `designation` wie `payments.designated_settlement`) oder Mietrückstand
-bestimmter Monate (`'arrears'`, `months` mit dem beim Anlegen offenen Betrag). Kaution in Raten, sonstige Beträge und
-„Demnächst fällig“ sind Schritt 2.
+bestimmter Monate (`'arrears'`, `months` mit dem beim Anlegen offenen Betrag). Schritt 2 (#1036): sonstige Forderung
+(`'claim'`, `designation` wie `payments.designated_claim`), Raten in „Demnächst fällig“ und Kalender, Raten der Kaution.
+
+- **Immer der ganze Rest** (Nachzahlung und Forderung): Bliebe ein Teil außerhalb, tilgte jede Zahlung zuerst ihn (§ 366
+  Abs. 2 BGB), und die Rate, für die der Mieter zahlt, bliebe offen. Einen sofort gezahlten Teil legt man als erste Rate
+  an. Teilvereinbarungen aus 0.27 bleiben; ihr Rest außerhalb wird mit eingefordert.
+- **Kaution in Raten** ([depositRates.ts](../../shared/depositRates.ts)) ist keine Vereinbarung, sondern ein Recht des
+  Mieters (§ 551 Abs. 2 und 4 BGB), deshalb ohne Tabelle und ohne Schalter. Welche Mieten „unmittelbar folgen“, ist eine
+  Auslegung: monatliche Teilzahlungen, also nie zwei am selben Tag. § 578 BGB verweist nicht auf § 551, deshalb keine Raten
+  bei Gewerbe. § 569 Abs. 2a BGB nur als Hinweis; Verzug prüft Mietfuchs nicht.
 
 - **Prüfen und Schreiben** in [db/installments.ts](../../server/src/db/installments.ts) (`mergeInstallmentPlan`, `InstallmentError`
   400/404/409): Summe der Raten = Betrag, Raten aufsteigend, nicht vor dem Tag der Vereinbarung; eine Nachzahlung und
-  ein Monat gehören höchstens einer Vereinbarung (409); beim Anlegen höchstens, was `/options` als offen nennt
-  (Nachzahlung: offene Posten; Monat: `rentStatement` heute, dieselbe Zahl wie die Zahlungserinnerung). Ein `PUT` ändert
+  ein Monat gehören höchstens einer Vereinbarung (409); beim Anlegen genau (Monat: höchstens), was `/options` als offen
+  nennt (Nachzahlung: offene Posten; Forderung: `TenantClaimView.openCents`; Monat: `rentStatement` heute, dieselbe Zahl wie die Zahlungserinnerung). Ein `PUT` ändert
   Tag, Raten (gleiche Summe), Verfallklausel und Notiz, nie Gegenstand, Betrag oder Monate.
 - **Stand** ([installments.ts](../../server/src/installments.ts), rein): `planStatus` verteilt das Gezahlte der Reihe nach auf die Raten;
-  überfällig ab dem Tag nach der Fälligkeit, ohne Bankgeschäftstage. Gezahlt heißt vereinbart minus noch offen (`paidOf`,
+  überfällig ab dem Tag nach der Fälligkeit, ohne Bankgeschäftstage, aber nach § 193 BGB verschoben (`lastPaymentDay`: der
+  späteste Werktag aller Länder, damit nie zu früh; das Mietkonto fragt dieselbe Stelle). Gezahlt heißt vereinbart minus noch offen (`paidOf`,
   `openLimitOf`: bei der Nachzahlung das Offene des Postens, beim Rückstand je Monat höchstens der vereinbarte Betrag aus
   `rentOpenByMonth`). Raten gelten der Gesamtsumme, keinem Monat: Eine Zahlung mit Bestimmung auf einen vereinbarten
   Monat, auch die gebundene Buchung einer Aufrechnung im Anschreiben (#1013), zählt als Rate. Die Verfallklausel nennt nur

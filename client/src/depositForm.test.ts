@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest'
 import { depositState } from '../../shared/deposit.ts'
 import type { DepositEntry } from './types'
-import { DEPOSIT_KIND_OPTIONS, DEPOSIT_PURPOSE_OPTIONS, depositEntryBody, depositPurposeHint, depositStateText, depositStatusLabel, emptyDepositForm, holdBody, signedCents } from './depositForm'
+import { claimBeyondDue, DEPOSIT_KIND_OPTIONS, DEPOSIT_PURPOSE_OPTIONS, depositEntryBody, depositPurposeHint, depositStateText, depositStatusLabel, emptyDepositForm, holdBody, signedCents } from './depositForm'
 
 // fmtEuro setzt ein geschütztes Leerzeichen vor das Eurozeichen; die Erwartungen stehen mit gewöhnlichem da.
 const text = (...args: Parameters<typeof depositStateText>): string => depositStateText(...args).replace(/\u00a0/g, ' ')
@@ -117,6 +117,14 @@ describe('Verrechnung mit einer Forderung (#900)', () => {
     expect(depositEntryBody({ ...form, purpose: 'other' }, 't')).toMatchObject({ body: { designatedClaim: 'forderung:f1' } })
     expect(depositEntryBody({ ...form, purpose: 'rent' }, 't')).toMatchObject({ body: { designatedClaim: null } })
     expect(depositEntryBody({ ...form, purpose: 'damage', claim: '' }, 't')).toMatchObject({ body: { designatedClaim: null } })
+  })
+  test('#1036: über den fälligen Teil einer Forderung in Raten hinaus fragt das Fenster nach', () => {
+    const inRates = { designation: 'forderung:f1', openCents: 60000, installmentPlanId: 'p', installmentOverdueCents: 20000 }
+    const body = { kind: 'applied' as const, amountCents: 40000, designatedClaim: 'forderung:f1' }
+    expect(claimBeyondDue(body, [inRates])).toEqual({ dueCents: 20000 })
+    expect(claimBeyondDue({ ...body, amountCents: 20000 }, [inRates])).toBeNull()
+    expect(claimBeyondDue(body, [{ designation: 'forderung:f1', openCents: 60000 }])).toBeNull()
+    expect(claimBeyondDue({ ...body, designatedClaim: null }, [inRates])).toBeNull()
   })
   test('der Satz unter dem Zweck sagt, dass die Verrechnung dann als Zahlung zählt', () => {
     expect(depositPurposeHint('damage', 'forderung:f1')).toMatch(/Zahlung der Art „Forderung“/)

@@ -188,6 +188,7 @@ export function installmentBody(form: InstallmentFormState, i: { tenancyId: stri
       const c = parseEuro(form.amount)
       if (c === null || c <= 0) problems.push({ field: 'amount', short: 'Kein Betrag', text: 'Betrag: Geben Sie den Betrag ein, der in Raten gezahlt wird.' })
       else if (open && c > open.openCents) problems.push({ field: 'amount', short: 'Mehr als offen', text: `Betrag: Offen sind ${claim ? 'aus dieser Forderung' : 'aus dieser Abrechnung'} ${fmtEuro(open.openCents)}; mehr lässt sich nicht vereinbaren.` })
+      else if (open && c < open.openCents) problems.push({ field: 'amount', short: 'Weniger als offen', text: `Betrag: Offen sind ${claim ? 'aus dieser Forderung' : 'aus dieser Abrechnung'} ${fmtEuro(open.openCents)}; vereinbart wird der ganze Rest. Zahlt der Mieter einen Teil sofort, legen Sie ihn als erste Rate an.` })
     }
     if (form.subject === 'arrears' && chosenMonths(form, i.options).length === 0) {
       problems.push({ field: 'months', short: 'Kein Monat', text: 'Monate: Kreuzen Sie mindestens einen Monat mit offener Miete an.' })

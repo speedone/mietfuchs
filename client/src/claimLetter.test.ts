@@ -90,6 +90,14 @@ test('#1036: Forderung in Raten: gefordert wird nur die überfällige Rate; ohne
   expect(flat(l.rows[0]?.open ?? '')).toBe('75,00 €')
   expect(l.rows[0]?.label).toMatch(/in Raten vereinbart/)
   expect(flat(l.total)).toBe('75,00 €')
+  // Spalte, Summe und Bitte heißen „fällig“; ohne Raten wie bisher „offen“
+  expect(l.dueOnly).toBe(true)
+  expect(flat(JSON.stringify(l))).toMatch(/den fälligen Betrag/)
+  const plain = claimLetter({ ...base, mode: 'reminder', claims: [claim()] })
+  expect(plain.dueOnly).toBe(false)
+  expect(flat(JSON.stringify(plain))).toMatch(/den offenen Betrag/)
+  const limited = { limitation: { rule: 'return' as const, returnFrom: '2026-06-30', returnBasis: 'returned' as const, returnUntil: '2026-12-30', regularUntil: null } }
+  expect(claimLimitationNotice([claim({ ...inRates, ...limited })])).toMatch(/früheste Tag.*§§ 205, 212 BGB/)
   const notDue = claim({ designation: 'forderung:c2', installmentPlanId: 'ip2', installmentOverdueCents: 0 })
   expect(claimLetterChoices([notDue, inRates], 't1', 'forderung:c2').map((c) => c.designation)).toEqual(['forderung:c1'])
 })

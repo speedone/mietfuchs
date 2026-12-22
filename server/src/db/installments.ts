@@ -90,7 +90,8 @@ function monthsOf(raw: unknown): InstallmentMonth[] {
   return out
 }
 
-// Was beim Anlegen bzw. Ändern höchstens vereinbart werden kann (von der Route gerechnet, ohne die Vereinbarung selbst):
+// Was sich beim Anlegen vereinbaren lässt (von der Route gerechnet, ohne die Vereinbarung selbst; bei Abrechnung und
+// Forderung genau dieser Betrag, je Monat höchstens):
 // je Abrechnung der offene Rest der Nachzahlung, je Monat der mahnfähige Rückstand am Tag der Vereinbarung, je Forderung
 // (#1036) ihr offener Rest (`TenantClaimView.openCents`; ohne Mietrückstand aus einem anderen Programm).
 export type InstallmentLimits = { settlements: ReadonlyMap<string, number>; months: ReadonlyMap<string, number>; claims?: ReadonlyMap<string, number> }
@@ -143,6 +144,9 @@ export function mergeInstallmentPlan(current: InstallmentPlan | null, id: string
     const open = current ? Infinity : (claim ? limits.claims : limits.settlements)?.get(designation)
     if (open === undefined) throw new InstallmentError(400, claim ? 'Diese Forderung ist nicht offen oder gehört nicht zu diesem Mietverhältnis.' : 'Für diese Abrechnung ist keine Nachzahlung offen.')
     if (totalCents > open) throw new InstallmentError(400, `Die Raten ergeben ${euro(totalCents)}, offen sind ${claim ? 'aus dieser Forderung' : 'aus dieser Abrechnung'} ${euro(open)}.`)
+    // Durchsicht #1036, S1: immer der ganze offene Rest. Bliebe ein Teil außerhalb, tilgte jede Zahlung zuerst ihn, und die
+    // Rate, für die der Mieter zahlt, stünde weiter als offen da.
+    if (!current && totalCents < open) throw new InstallmentError(400, `Die Raten ergeben ${euro(totalCents)}, offen sind ${claim ? 'aus dieser Forderung' : 'aus dieser Abrechnung'} ${euro(open)}. Vereinbart wird der ganze offene Rest; zahlt der Mieter einen Teil sofort, legen Sie ihn als erste Rate an.`)
   } else {
     const m = fieldOf(body, 'months')
     months = m.given ? monthsOf(m.value) : (current?.months ?? monthsOf(undefined))

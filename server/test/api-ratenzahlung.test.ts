@@ -469,6 +469,13 @@ test('Forderung in Raten: angeboten, angelegt, Stand aus den Zahlungen auf die F
   assert.equal(plan.designation, designation)
   assert.equal((await send(s, 'POST', '/api/installment-plans', body)).status, 409, 'eine Forderung höchstens in einer Vereinbarung')
   assert.deepEqual((await s.api<InstallmentOptions>(`/api/installment-plans/options?tenancyId=${t.id}`)).claims, [])
+  // Durchsicht S4: Mit Vereinbarung lässt sich die Forderung weder löschen noch zum Mietrückstand machen
+  const removed = await send(s, 'DELETE', `/api/tenant-claims/${claim.id}`)
+  assert.equal(removed.status, 409)
+  assert.match(await errorFrom(removed), /Ratenvereinbarung/)
+  assert.equal((await send(s, 'PUT', `/api/tenant-claims/${claim.id}`, { kind: 'arrears' })).status, 409)
+  assert.equal((await send(s, 'PUT', `/api/tenant-claims/${claim.id}`, { amountCents: 20000 })).status, 409, 'weniger sähe wie eine gezahlte Rate aus')
+  assert.equal((await send(s, 'PUT', `/api/tenant-claims/${claim.id}`, { note: 'Foto liegt bei' })).status, 200)
 
   const viewOf = async () => (await s.api<InstallmentPlanView[]>('/api/installment-plans')).find((v) => v.id === plan.id) ?? assert.fail('Vereinbarung fehlt')
   let view = await viewOf()
@@ -498,14 +505,19 @@ test('Forderung in Raten: angeboten, angelegt, Stand aus den Zahlungen auf die F
   assert.equal(claims.find((c) => c.designation === designation)?.installmentPlanId, undefined)
 }))
 
-test('Forderung in Raten: Beglichenes steht nicht zur Wahl, ein abgelöster Mietrückstand aus einem anderen Programm auch nicht', () => withEnv({ NKA_TEST_TODAY: '2026-06-20' }, async (s) => {
+test('Forderung in Raten: Beglichenes steht nicht zur Wahl', () => withEnv({ NKA_TEST_TODAY: '2026-06-20' }, async (s) => {
   const t = await tenancyOf(s)
-  const arrears = await post<{ id: string }>(s, '/api/tenant-claims', { tenancyId: t.id, kind: 'arrears', date: '2026-04-30', amountCents: 100000, reason: 'Stand laut Tabelle' })
   const paid = await post<{ id: string }>(s, '/api/tenant-claims', { tenancyId: t.id, kind: 'key', date: '2026-05-01', amountCents: 5000, reason: 'Schlüssel verloren' })
   await post(s, '/api/payments', { tenancyId: t.id, date: '2026-05-20', amountCents: 5000, kind: 'tenantClaim', designatedClaim: `forderung:${paid.id}` })
-  // Ohne Mietkonto zählt der Rückstand aus dem anderen Programm und lässt sich in Raten vereinbaren.
-  assert.deepEqual((await s.api<InstallmentOptions>(`/api/installment-plans/options?tenancyId=${t.id}`)).claims.map((c) => c.designation), [`forderung:${arrears.id}`])
-  // Führt das Objekt ein Mietkonto, ist er abgelöst (offen 0) und steht nicht mehr zur Wahl.
-  await rent(s, t.id, '2026-06-03', 95000)
   assert.deepEqual((await s.api<InstallmentOptions>(`/api/installment-plans/options?tenancyId=${t.id}`)).claims, [])
+}))
+
+// Durchsicht #1036, M1: Auf einen Mietrückstand aus einem anderen Programm bucht Mietfuchs keine Zahlung, und mit der ersten
+// Mietzahlung des Objekts ist er abgelöst. Eine Vereinbarung darüber zeigte dann alles als bezahlt.
+test('Mietrückstand aus einem anderen Programm: nicht in Raten vereinbar', () => withEnv({ NKA_TEST_TODAY: '2026-06-20' }, async (s) => {
+  const t = await tenancyOf(s)
+  const claim = await post<{ id: string }>(s, '/api/tenant-claims', { tenancyId: t.id, kind: 'arrears', date: '2026-05-31', amountCents: 30000, reason: 'Stand laut Tabelle' })
+  assert.deepEqual((await s.api<InstallmentOptions>(`/api/installment-plans/options?tenancyId=${t.id}`)).claims, [])
+  const res = await send(s, 'POST', '/api/installment-plans', { tenancyId: t.id, subject: 'claim', designation: `forderung:${claim.id}`, agreedOn: '2026-06-01', rates: [{ dueOn: '2026-07-15', cents: 30000 }] })
+  assert.equal(res.status, 400)
 }))

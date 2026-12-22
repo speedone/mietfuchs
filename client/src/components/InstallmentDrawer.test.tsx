@@ -160,10 +160,13 @@ test('Pflicht sind die Felder, deren Fehlen die Prüfung meldet: Tag und Betrag 
   const form = screen.getByRole('dialog', { name: 'Neue Ratenvereinbarung: Erika Mustermann' })
   fireEvent.change(within(form).getByLabelText('Anzahl der Raten'), { target: { value: '2' } })
   fireEvent.click(within(form).getByRole('button', { name: 'Raten vorschlagen' }))
-  for (const label of [/^1\. Rate fällig am/, /^1\. Rate €/, /^2\. Rate fällig am/, /^2\. Rate €/, /^Vereinbart am/, /^Betrag €/]) {
+  for (const label of [/^1\. Rate fällig am/, /^1\. Rate €/, /^2\. Rate fällig am/, /^2\. Rate €/, /^Vereinbart am/]) {
     expect((within(form).getByLabelText(label) as HTMLInputElement).required).toBe(true)
   }
   expect((within(form).getByLabelText('Anzahl der Raten') as HTMLInputElement).required).toBe(false)
+  // Der Betrag ist der ganze offene Rest: nur zu lesen, also auch keine Pflichtangabe (#1036)
+  const amount = within(form).getByLabelText(/^Betrag €/) as HTMLInputElement
+  expect([amount.readOnly, amount.required]).toEqual([true, false])
 })
 
 test('vereinbart mehr als noch offen: das Fenster sagt es und meldet nicht „Alles bezahlt“ (Durchsicht S1)', async () => {

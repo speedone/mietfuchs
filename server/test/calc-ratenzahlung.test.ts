@@ -69,7 +69,7 @@ test('Mietkonto: eine nicht gezahlte erste Rate ist ab dem 16.01. Rückstand, am
   const january = rowOf(snapshot([], 2026, list), '2026-01-15').arrearsCents - 80000
   assert.equal(rowOf(snapshot([deferral], 2026, list), '2026-01-15').arrearsCents, january)
   assert.equal(rowOf(snapshot([deferral], 2026, list), '2026-01-16').arrearsCents, january + 40000)
-  assert.equal(rowOf(snapshot([deferral], 2026, list), '2026-02-16').arrearsCents, rowOf(snapshot([], 2026, list), '2026-02-16').arrearsCents)
+  assert.equal(rowOf(snapshot([deferral], 2026, list), '2026-02-17').arrearsCents, rowOf(snapshot([], 2026, list), '2026-02-17').arrearsCents)
 })
 
 test('Mietkonto: ohne Stichtag zählt alles wie bisher (Steuer, Regression)', () => {
@@ -150,6 +150,6 @@ test('Aufrechnung: gestundete Grundmiete ist nicht aufrechenbar, nur der Teil ei
   assert.deepEqual(open([deferral], '2026-01-14'), [])
   // Ab dem 16.01. ist die erste Rate (400 €) überfällig; von der Grundmiete des Novembers (600 €) sind 400 € aufrechenbar.
   assert.deepEqual(open([deferral], '2026-01-16'), [{ month: '2025-11', cents: 40000 }])
-  // Nach der zweiten Rate ist nichts mehr gestundet: der November ganz, dazu der unbezahlte Februar.
-  assert.deepEqual(open([deferral], '2026-02-16'), [{ month: '2025-11', cents: 60000 }, { month: '2026-02', cents: 60000 }])
+  // Nach der zweiten Rate (15.02., ein Sonntag, zahlbar bis Montag) ist nichts mehr gestundet: der November ganz, dazu der unbezahlte Februar.
+  assert.deepEqual(open([deferral], '2026-02-17'), [{ month: '2025-11', cents: 60000 }, { month: '2026-02', cents: 60000 }])
 })

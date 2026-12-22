@@ -1867,7 +1867,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
           onEditNote={() => { setFileFor(null); setNoteJump(true); openTenancy(fileTenancy) }} onClose={() => setFileFor(null)} />
       )}
 
-      {depositTenancy && (
+      {/* Erst mit den Buchungen: Sonst zeigte das Fenster nach einem Sprung kurz alle Raten als offen und verlor den Fokus (#1036). */}
+      {depositTenancy && depositStock !== 'loading' && (
         <DepositDrawer tenancy={depositTenancy} entries={entriesOf(depositTenancy.id)} info={depositInfo.find((i) => i.tenancyId === depositTenancy.id)}
           unit={units.find((u) => u.id === depositTenancy.unitId)} units={units} property={property} settings={settings}
           onChanged={() => { setDepositVersion((v) => v + 1); void reload() }} onClose={() => setDepositFor(null)} />

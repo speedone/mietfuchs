@@ -269,6 +269,8 @@ const HOLIDAY_USERS: Readonly<Record<string, string>> = {
   'rentAllocation.ts': 'nur die Regel des Mietverhältnisses (effectiveRentDue, #334) für den Beginn der Erfassung, ohne Feiertage',
   'rentIncrease.ts': 'Zustimmungsfrist bei der Mieterhöhung (#191): § 193 BGB verschiebt nur den Beginn der Klage nach hinten (deadlineOnWorkday), das Ende der Klagefrist rechnet vom Monatsende; ein fehlender Feiertag kann nichts früher machen als den Beginn der Klage',
   'markPaid.ts': 'Datum einer als bezahlt erfassten Miete: der Fälligkeitstag wie im Mietkonto (rentDueOn, #608), nur als Datum der Zahlung, nie für den Rückstand',
+  'installments.ts': 'Rate einer Ratenvereinbarung (#1036): überfällig erst nach dem spätesten Werktag aller Länder (lastPaymentDay, § 193 BGB); ein Feiertag zu viel macht nur später überfällig',
+  'upcomingDeadlines.ts': 'derselbe Tag (lastPaymentDay, #1036), damit das Cockpit eine Rate nicht vor dem Fenster und dem Mietkonto überfällig nennt',
 }
 
 test('Feiertage: jede Stelle im Server, die mit ihnen rechnet, ist benannt', () => {

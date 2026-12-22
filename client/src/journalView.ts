@@ -184,7 +184,7 @@ const TABLE_LABELS: Record<string, string> = {
 const FIELD_LABELS: Record<string, string> = {
   // #988: Ratenvereinbarung, wie im Fenster
   subject: 'Gegenstand',
-  designation: 'Abrechnung',
+  designation: 'Abrechnung oder Forderung',
   agreed_on: 'Vereinbart am',
   total_cents: 'Betrag',
   acceleration: 'Verfallklausel',
@@ -531,7 +531,7 @@ const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> 
   damages: { cause: asLabels(DAMAGE_CAUSE_LABELS), insurance: asLabels(DAMAGE_INSURANCE_LABELS), status: asLabels(DAMAGE_STATUS_LABELS), kind: { request: 'Meldung' } },
   payments: { kind: asLabels(PAYMENT_KIND_LABELS), designated_component: { baseRent: 'Grundmiete' } },
   deposit_entries: { kind: asLabels(DEPOSIT_KIND_LABELS) },
-  installment_plans: { subject: { settlement: 'Nachzahlung aus einer Abrechnung', arrears: 'Mietrückstand' } },
+  installment_plans: { subject: { settlement: 'Nachzahlung aus einer Abrechnung', arrears: 'Mietrückstand', claim: 'Sonstige Forderung' } },
   base_rents: { reason: asLabels(RENT_REASON_LABELS) },
   rent_increases: {
     kind: { comparison: 'Vergleichsmiete', index: 'Indexmiete' },

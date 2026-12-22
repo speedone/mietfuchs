@@ -3,13 +3,15 @@
 // Rechtsgrundlagen: docs/superpowers/specs/2026-12-18-ratenzahlung-design.md.
 //
 // - Gezahltes geht der Reihe nach auf die Raten, die älteste zuerst (§ 366 Abs. 2 BGB: die zuerst fällige).
-// - Überfällig ist eine Rate ab dem Tag nach ihrem Fälligkeitstag. Vereinbart ist ein Kalendertag (§ 286 Abs. 2 Nr. 1
+// - Überfällig ist eine Rate ab dem Tag nach ihrem Fälligkeitstag; fällt der auf Samstag, Sonntag oder Feiertag, nach dem
+//   nächsten Werktag (§ 193 BGB, `lastPaymentDay`, dieselbe Stelle wie der Rückstand im Mietkonto). Vereinbart ist ein Kalendertag (§ 286 Abs. 2 Nr. 1
 //   BGB); anders als bei der Miete (#334) rechnet Mietfuchs hier keine Bankgeschäftstage dazu: Der Tag steht im Plan, den
 //   der Mieter unterschrieben hat.
 // - Verfallklausel: Mietfuchs nennt nur den Tag der ersten überfälligen Rate (`lapsedOn`); ob der Vermieter den Rest
 //   verlangt, entscheidet er (Entwurf, Punkt 4).
 import type { InstallmentPlan, InstallmentPlanView, InstallmentRateView, RatePaymentProposal, SettlementClaim, TenantClaimView } from '../../shared/types.ts'
 import type { AllocationSlice, DeferredRent } from './rentAllocation.ts'
+import { lastPaymentDay } from '../../shared/rentDue.ts'
 import { compareText } from './apportion.ts'
 
 export type PlanStatus = {
@@ -34,7 +36,7 @@ export function planStatus(plan: Pick<InstallmentPlan, 'rates' | 'totalCents' | 
   const rates = plan.rates.map((r): InstallmentRateView => {
     const paid = Math.min(r.cents, left)
     left -= paid
-    const overdue = paid < r.cents && compareText(today, r.dueOn) > 0
+    const overdue = paid < r.cents && compareText(today, lastPaymentDay(r.dueOn)) > 0
     if (overdue) {
       overdueCents += r.cents - paid
       lapsedOn ??= r.dueOn
@@ -219,23 +221,34 @@ export function rateProposals(plan: Pick<InstallmentPlan, 'months' | 'totalCents
 }
 
 // Was als Nächstes zu zahlen ist: alles bis heute Fällige, sonst der Rest der nächsten Rate; 0, wenn alles bezahlt ist.
+const rateOpen = (r: InstallmentRateView): number => r.cents - r.paidCents
+const dueCents = (status: PlanStatus, today: string): number =>
+  status.rates.filter((r) => compareText(r.dueOn, today) <= 0).reduce((a, r) => a + rateOpen(r), 0)
 export function suggestedCents(status: PlanStatus, today: string): number {
-  const open = (r: InstallmentRateView): number => r.cents - r.paidCents
-  const due = status.rates.filter((r) => compareText(r.dueOn, today) <= 0).reduce((a, r) => a + open(r), 0)
+  const due = dueCents(status, today)
   if (due > 0) return due
-  const next = status.rates.find((r) => open(r) > 0)
-  return next ? open(next) : 0
+  const next = status.rates.find((r) => rateOpen(r) > 0)
+  return next ? rateOpen(next) : 0
 }
 
 // #1036: die sonstigen Forderungen mit ihrer Vereinbarung, wie `withInstallments` für die Nachzahlung: einzufordern ist nur
 // die überfällige Rate (`installmentOverdueCents`), der Rest gestundet. Eine abgelöste Forderung trägt keine.
+//
+// Was über den vereinbarten Betrag hinaus offen ist (`outsideCents`: Forderung nachträglich erhöht, ältere Vereinbarung über
+// einen Teil), steht in keiner Rate, ist nicht gestundet und wird mit eingefordert. `paidOf` rechnet passend dazu: Eine
+// Zahlung geht zuerst auf diesen fälligen Teil (§ 366 Abs. 2 BGB), dann auf die Raten.
+const outsideCents = (plan: Pick<InstallmentPlan, 'totalCents'>, openCents: number): number => Math.max(0, openCents - plan.totalCents)
+const suggestedOf = (plan: Pick<InstallmentPlan, 'totalCents'>, status: PlanStatus, openCents: number, today: string): number => {
+  const outside = outsideCents(plan, openCents)
+  return outside > 0 ? outside + dueCents(status, today) : suggestedCents(status, today)
+}
 export function withClaimInstallments(claims: readonly TenantClaimView[], plans: readonly InstallmentPlan[], today: string): TenantClaimView[] {
   if (!plans.some((p) => p.subject === 'claim')) return [...claims]
   return claims.map((c) => {
     const plan = c.superseded ? undefined : plans.find((p) => p.subject === 'claim' && p.tenancyId === c.tenancyId && p.designation === c.designation)
     if (!plan) return c
     const status = planStatus(plan, paidOf(plan, openLimitOf(plan, c, () => 0)), today)
-    return { ...c, installmentPlanId: plan.id, installmentOverdueCents: Math.min(status.overdueCents, c.openCents) }
+    return { ...c, installmentPlanId: plan.id, installmentOverdueCents: Math.max(0, Math.min(status.overdueCents + outsideCents(plan, c.openCents), c.openCents)), installmentSuggestedCents: suggestedOf(plan, status, c.openCents, today) }
   })
 }
 
@@ -248,6 +261,6 @@ export function withInstallments<C extends Pick<SettlementClaim, 'tenancyId' | '
     const plan = plans.find((p) => p.subject === 'settlement' && p.tenancyId === c.tenancyId && p.designation === c.designation)
     if (!plan) return c
     const status = planStatus(plan, paidOf(plan, openLimitOf(plan, c, () => 0)), today)
-    return { ...c, installmentPlanId: plan.id, installmentOverdueCents: status.overdueCents, installmentSuggestedCents: suggestedCents(status, today) }
+    return { ...c, installmentPlanId: plan.id, installmentOverdueCents: status.overdueCents + outsideCents(plan, c.openCents), installmentSuggestedCents: suggestedOf(plan, status, c.openCents, today) }
   })
 }

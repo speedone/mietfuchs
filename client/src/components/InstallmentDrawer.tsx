@@ -326,8 +326,8 @@ export function PlanForm({ form, setForm, options, plan, errors, onSuggest }: {
                   {options.settlements.map((s) => <option key={s.designation} value={s.designation}>{`${s.label} (offen ${fmtEuro(s.openCents)})`}</option>)}
                 </select>
               </Field>
-              <Field label="Betrag €" required width="s" hint="Vorgabe ist der offene Rest" {...errors.field('amount')}>
-                <input value={form.amount} inputMode="decimal" onChange={(e) => setForm({ ...form, amount: e.target.value })} />
+              <Field label="Betrag €" width="s" hint="Der ganze offene Rest, nicht änderbar. Zahlt der Mieter einen Teil sofort, ist das die erste Rate." {...errors.field('amount')}>
+                <input value={form.amount} readOnly className="muted bg-transparent border-dashed" />
               </Field>
             </div>
           )}
@@ -339,8 +339,8 @@ export function PlanForm({ form, setForm, options, plan, errors, onSuggest }: {
                   {options.claims.map((s) => <option key={s.designation} value={s.designation}>{`${s.label} (offen ${fmtEuro(s.openCents)})`}</option>)}
                 </select>
               </Field>
-              <Field label="Betrag €" required width="s" hint="Vorgabe ist der offene Rest" {...errors.field('amount')}>
-                <input value={form.amount} inputMode="decimal" onChange={(e) => setForm({ ...form, amount: e.target.value })} />
+              <Field label="Betrag €" width="s" hint="Der ganze offene Rest, nicht änderbar. Zahlt der Mieter einen Teil sofort, ist das die erste Rate." {...errors.field('amount')}>
+                <input value={form.amount} readOnly className="muted bg-transparent border-dashed" />
               </Field>
             </div>
           )}

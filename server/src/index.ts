@@ -5074,7 +5074,8 @@ function installmentViewsFor(ctx: InstallmentContext): InstallmentPlanView[] {
 }
 // Was sich für ein Mietverhältnis vereinbaren lässt: offene Nachzahlungen ohne Vereinbarung, Monate mit mahnfähigem
 // Rückstand heute, die in keiner Vereinbarung stehen (dieselbe Zahl wie die Zahlungserinnerung, `rentStatement`), und
-// seit #1036 offene sonstige Forderungen ohne Vereinbarung (nicht abgelöst).
+// seit #1036 offene sonstige Forderungen ohne Vereinbarung (nicht abgelöst). Ein Mietrückstand aus einem anderen Programm
+// (`arrears`) nie: Auf ihn bucht Mietfuchs keine Zahlung, und mit dem ersten Mietkonto des Objekts ist er abgelöst.
 async function installmentOptionsOf(db: Database, req: Request, tenancyId: string, exceptId: string | null): Promise<InstallmentOptions> {
   const ctx = await installmentContextOf(db, req)
   if (!ctx.snapshot.tenancies.some((t) => t.id === tenancyId)) throw new RouteProblem(404, 'Dieses Mietverhältnis gibt es in diesem Objekt nicht (mehr). Bitte laden Sie die Seite neu.')
@@ -5088,7 +5089,7 @@ async function installmentOptionsOf(db: Database, req: Request, tenancyId: strin
       .map((c) => ({ designation: c.designation, label: c.label, openCents: c.openCents })),
     months: (statement?.open ?? []).filter((m) => m.openCents > 0 && !taken.has(m.month)).map((m) => ({ month: m.month, cents: m.openCents })),
     claims: ctx.tenantClaims
-      .filter((c) => c.tenancyId === tenancyId && c.openCents > 0 && !c.superseded && !own.some((p) => p.subject === 'claim' && p.designation === c.designation))
+      .filter((c) => c.tenancyId === tenancyId && c.openCents > 0 && !c.superseded && c.kind !== 'arrears' && !own.some((p) => p.subject === 'claim' && p.designation === c.designation))
       .map((c) => ({ designation: c.designation, label: c.label, openCents: c.openCents })),
   }
 }

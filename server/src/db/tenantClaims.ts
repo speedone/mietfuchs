@@ -7,7 +7,7 @@
 // Betriebskostenart). Den Betrag setzt der Vermieter; einen Abzug „neu für alt“ rechnet Mietfuchs nicht.
 import { and, asc, eq, gt, notExists } from 'drizzle-orm'
 import type { Executor } from './client.ts'
-import { damages, depositEntries, payments, STORED_CLAIM_KINDS, tenancies, tenantClaims, units } from './schema.ts'
+import { damages, depositEntries, installmentPlans, payments, STORED_CLAIM_KINDS, tenancies, tenantClaims, units } from './schema.ts'
 import { storedClaimDesignation } from '../../../shared/claims.ts'
 import type { StoredClaimKind, StoredTenantClaim } from '../../../shared/types.ts'
 
@@ -23,6 +23,7 @@ export const NO_TENANT_CLAIM = 'Diese Forderung gibt es nicht (mehr). Bitte lade
 // Ein Mietrückstand aus einem anderen Programm verdoppelte den des Mietkontos (#900, Nachtrag aus #897).
 export const ARREARS_FROM_LEDGER = 'Für dieses Objekt führt Mietfuchs ein Mietkonto; der Mietrückstand kommt von dort. Erfassen Sie fehlende Mieten im Mietkonto statt als Forderung.'
 export const CLAIM_HAS_PAYMENTS = 'Auf diese Forderung sind Zahlungen erfasst (Mietkonto oder Kaution). Löschen Sie die Forderung erst, wenn Sie diese Zahlungen gelöscht oder einer anderen Forderung zugeordnet haben.'
+export const CLAIM_IN_RATES = 'Für diese Forderung gibt es eine Ratenvereinbarung. Um sie zu löschen, ihren Betrag zu senken oder daraus einen Mietrückstand zu machen, löschen Sie zuerst die Vereinbarung (Stammdaten, beim Mietverhältnis unter „Mehr“ bei „Ratenvereinbarung …“).'
 const REASON_MAX = 200
 const NOTE_MAX = 500
 
@@ -115,10 +116,15 @@ export async function mergeTenantClaim(db: Executor, current: StoredTenantClaim 
     if (d.propertyId !== propertyId) throw new TenantClaimError(400, 'Der Schaden gehört zu einem anderen Objekt. Bitte wählen Sie einen Schaden dieses Objekts.')
   }
 
+  // Bedienprüfung #1036, M1: Sinkt der Betrag unter das Vereinbarte, sähe die Differenz wie eine gezahlte Rate aus. Mehr
+  // ist möglich: Der Teil über den Raten ist fällig (`outsideCents` in installments.ts).
+  if (current && amountCents < current.amountCents && (await inInstallments(db, id))) throw new TenantClaimError(409, CLAIM_IN_RATES)
+
   if (kind === 'arrears') {
     // Neu oder zum Rückstand gemacht: nur ohne Mietkonto. Eine gespeicherte bleibt änderbar (Stand nachziehen), auch
     // wenn das Mietkonto inzwischen begonnen hat; sie zählt dann in keiner Summe (`superseded`).
     if ((!current || current.kind !== 'arrears') && (await keepsRentLedger(db, propertyId))) throw new TenantClaimError(409, ARREARS_FROM_LEDGER)
+    if (current && current.kind !== 'arrears' && (await inInstallments(db, id))) throw new TenantClaimError(409, CLAIM_IN_RATES)
     if (current && current.kind !== 'arrears' && (await paymentsOn(db, id)) > 0) {
       throw new TenantClaimError(409, 'Auf diese Forderung sind Zahlungen erfasst. Ein Mietrückstand aus einem anderen Programm wird dort getilgt, nicht hier; legen Sie ihn bitte als eigene Forderung an.')
     }
@@ -135,11 +141,19 @@ export async function writeTenantClaim(db: Executor, claim: StoredTenantClaim, i
   else await db.update(tenantClaims).set(row).where(eq(tenantClaims.id, claim.id))
 }
 
+// Ob eine Ratenvereinbarung (#1036) die Forderung nennt: Ohne sie zeigte die Vereinbarung alle Raten als bezahlt.
+async function inInstallments(db: Executor, id: string): Promise<boolean> {
+  const rows = await db.select({ id: installmentPlans.id }).from(installmentPlans)
+    .where(and(eq(installmentPlans.subject, 'claim'), eq(installmentPlans.designation, storedClaimDesignation(id))))
+  return rows.length > 0
+}
+
 // Nur ohne Zahlungen darauf (auch keine aus der Kaution verrechnete): Sonst zeigten sie ins Leere.
 export async function removeTenantClaim(db: Executor, id: string): Promise<boolean> {
   const [found] = await db.select({ id: tenantClaims.id }).from(tenantClaims).where(eq(tenantClaims.id, id))
   if (!found) return false
   if ((await paymentsOn(db, id)) > 0) throw new TenantClaimError(409, CLAIM_HAS_PAYMENTS)
+  if (await inInstallments(db, id)) throw new TenantClaimError(409, CLAIM_IN_RATES)
   await db.delete(tenantClaims).where(eq(tenantClaims.id, id))
   return true
 }
