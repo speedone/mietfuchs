@@ -600,7 +600,7 @@ test('Forderungen im Ordner des Mieters: Betrag, Grund, Stand, Schaden; „Im Mi
   fireEvent.click(screen.getByRole('button', { name: 'Im Mietkonto öffnen' }))
   expect(ledger).toHaveBeenCalledWith('p1', 2026)
   // Ein Satz unter dem Titel (S37), der Weg zum Ablegen unter der Tabelle
-  expect(screen.getByText('Was der Mieter außer Miete und Abrechnung schuldet, mit Stand.')).toBeTruthy()
+  expect(screen.getByText('Was der Mieter neben dem Mietkonto und den Abrechnungen schuldet, mit Stand.')).toBeTruthy()
   // Kein ZIP, keine Ablage in der Gruppe selbst: Ein Dokument dazu kommt in den Ordner des Mieters.
   expect(screen.queryByRole('link', { name: 'Als ZIP' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: '+ Dokument anlegen' }))

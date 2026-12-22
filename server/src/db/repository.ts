@@ -33,7 +33,7 @@
 // nächste, der eine Spalte hinzufügt.
 
 import { storedClaimProblemIn } from './tenantClaims.ts'
-import { askMovedUnit } from './rentElsewhere.ts'
+import { askMovedUnit, keepingArrears } from './rentElsewhere.ts'
 import { countDocumentsAttachedElsewhere, countDocumentsOf, countDocumentsOfUnit, documentViolations, moveDocumentsWithUnit } from './documents.ts'
 import { serialViolations } from './serials.ts'
 import { folderViolations, foldersOfProperty, moveFoldersWithUnit, unitDocumentsKeptAnyway } from './folders.ts'
@@ -1786,13 +1786,13 @@ export async function insertEntityIn(tx: Executor, coll: CollectionName, id: str
 export async function insertPayments(db: Database, bodies: readonly unknown[], newId: () => string, title: string): Promise<{ ids: string[], groupId: number | null }> {
   const ids = bodies.map(() => newId())
   let groupId: number | null = null
-  await db.transaction(async (tx) => {
+  await db.transaction((tx) => keepingArrears(tx, async () => {
     for (const [i, body] of bodies.entries()) await insertEntityIn(tx, 'payments', ids[i] ?? newId(), body)
     if (bodies.length > 0) {
       await retitleCurrentGroup(tx, title)
       groupId = await currentGroupId(tx)
     }
-  })
+  }))
   return { ids, groupId }
 }
 
@@ -4189,7 +4189,8 @@ export async function createEntity(db: Database, coll: CollectionName, id: strin
     const entity = c.merge(c.empty(id), body)
     await db.transaction(async (tx) => {
       await c.guard(tx, null, entity, body)
-      await c.insert(tx, entity)
+      if (coll === 'payments') await keepingArrears(tx, () => c.insert(tx, entity))
+      else await c.insert(tx, entity)
     })
   })
   const gespeichert = await findEntity(db, coll, id)
@@ -4235,7 +4236,9 @@ export async function updateEntity(db: Database, coll: CollectionName, id: strin
     if (coll !== 'tenancies') requireUnchanged(RECORD_NAMES[coll]({ ...current }), current, entity, body)
     await db.transaction(async (tx) => {
       await c.guard(tx, current, entity, body)
-      await c.replace(tx, entity)
+      // Vor `afterReplace`: Die Sperre geht der Rückfrage beim Verschieben vor, die man sonst umsonst beantwortete.
+      if (coll === 'payments' || coll === 'tenancies' || coll === 'units') await keepingArrears(tx, () => c.replace(tx, entity))
+      else await c.replace(tx, entity)
       await c.afterReplace?.(tx, current, entity, body)
     })
     return true
@@ -4389,7 +4392,9 @@ export async function removeEntity(db: Database, coll: CollectionName, id: strin
     if (!(await c.read(db)).some((eintrag) => eintrag.id === id)) return false
     await db.transaction(async (tx) => {
       if (before) await before(tx)
-      await c.remove(tx, id)
+      // Auch ohne eine Miete kann ein Konto früher beginnen (Regel zum Dauerauftrag) und einen Mietrückstand ablösen (#1119)
+      if (coll === 'payments') await keepingArrears(tx, () => c.remove(tx, id))
+      else await c.remove(tx, id)
     })
     return true
   })
@@ -4801,7 +4806,7 @@ export async function changeTenant(
   const beendet = mergeTenancy(current, { end, ...departingContact(raw(body, 'contact')) })
   await db.transaction(async (tx) => {
     await guardTenancy(tx, current, beendet, { end })
-    await tenancyCollection.replace(tx, beendet)
+    await keepingArrears(tx, () => tenancyCollection.replace(tx, beendet))
     for (const ablesung of ablesungen) await readingCollection.insert(tx, ablesung)
     if (luecke) {
       await tx.delete(interimReadingGaps).where(and(eq(interimReadingGaps.unitId, current.unitId), eq(interimReadingGaps.date, end)))

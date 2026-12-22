@@ -35,7 +35,7 @@ import { OPERATING_POWER_KEPT, OPERATING_POWER_REPORTED } from '../../../shared/
 import { anlageVLines } from '../anlageV'
 import type { NoticeTab } from '../notices'
 import { DEFERRED_COLUMN_NOTE, deferredCellText, deferredParts, deferredSumText, isSpreadItem, showsDeferred, spreadBlock, spreadCarriedText, spreadConditionsText, spreadIgnoredText, spreadItemText, spreadNothingDeductibleText, SPREAD_BLOCK_READING, SPREAD_CARRIED_MORE, spreadRestBeforeStartText, spreadRestText, SPREAD_REST_MORE, spreadUsageChangedText } from '../taxSpread'
-import { claimsNotTaxedText, formerYearsText, incomeMore, incomeTable, lateDecemberText, OLD_LEASE_MORE, oldLeaseForwardText, possibleDepositText, TURN_OF_YEAR_MORE, turnOfYearLines, unallocatedText, unitRows } from '../taxIncome'
+import { arrearsClaimsText, claimsNotTaxedText, formerYearsText, incomeMore, incomeTable, lateDecemberText, OLD_LEASE_MORE, oldLeaseForwardText, possibleDepositText, TURN_OF_YEAR_MORE, turnOfYearLines, unallocatedText, unitRows } from '../taxIncome'
 import { softBreak } from '../softBreak'
 import { DEPOSIT_WAY } from '../../../shared/tenancyMenu.ts'
 
@@ -312,6 +312,10 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
               />
             )}
             {depositApplied && <NoticeBox level="hint" title="Einbehaltene Kaution" action={depositApplied} />}
+            {(() => {
+              const arrears = basis === 'ist' ? arrearsClaimsText(data.income.received?.arrearsClaimCents, data.income.received?.arrearsClaimVatCents, data.year) : null
+              return arrears && <NoticeBox level="hint" title="Gezahlte Mietrückstände" action={arrears} />
+            })()}
             {(() => {
               const notTaxed = claimsNotTaxedText(data.income.received?.claimsNotTaxedCents)
               return notTaxed && <NoticeBox level="hint" title="Nicht steuerbare Forderungen" action={notTaxed} />
@@ -1308,6 +1312,7 @@ function OverviewCard({ year, basis, refresh, jumpProps }: { year: number; basis
           </Table>
           {v.failedText && <p className="fine">{v.failedText}</p>}
           {v.rentElsewhere && <p className="fine">{v.rentElsewhere}</p>}
+          {v.arrearsClaims && <p className="muted fine">{v.arrearsClaims}</p>}
           {v.claimsNotTaxed && <p className="muted fine">{v.claimsNotTaxed}</p>}
           <div id={moreId} hidden={!open}>
             {overviewMore(year).map((m) => <p key={m} className="muted fine">{m}</p>)}

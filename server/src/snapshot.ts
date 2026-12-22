@@ -17,6 +17,7 @@
 // geschnitten und nicht neu erfunden: Was dort dazukommt, kommt hier nur an, wenn es jemand
 // bewusst aufnimmt.
 
+import { storedClaimDesignation } from '../../shared/claims.ts'
 import type { StoredTenantClaim, BillingPeriod, Co2Refund, Co2Statement, CostItem, DegreeDayValue, Equipment, FrozenFuelCarry, FuelDelivery, HeatingEnergy, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InterimGap, LawOverride, Meter, MonthlyInfoRow, OperatingPowerCredit, OperatingPowerDeduction, Payment, PeriodKey, PeriodRules, Property, Reading, StockValue, Tenancy, Unit, LandlordVatStep, MonthVat, InstallmentPlan } from '../../shared/types.ts'
 import { landlordStatusAt, vatTreatmentAt } from '../../shared/vat.ts'
 import { kindAt } from '../../shared/unitKind.ts'
@@ -591,8 +592,9 @@ export type Snapshot = {
   // Was die Berechnung vom Objekt wissen muss (#121). Fehlt es, etwa beim Umstieg aus einer
   // db.json, rechnet sie wie ohne die Angabe.
   property?: SnapshotProperty | null
-  // #1119: übernommene Mietrückstände (`arrears`), die noch zählen; nur, wenn ein anderes Programm die Mieten führt.
-  arrearsClaims?: readonly { tenancyId: string; amountCents: number }[]
+  // #1119: übernommene Mietrückstände (`arrears`), die noch zählen: der offene Rest und, was darauf gezahlt ist (nur > 0);
+  // nur, wenn ein anderes Programm die Mieten führt.
+  arrearsClaims?: readonly { tenancyId: string; amountCents: number; paidCents?: number }[]
   // Die Kostenpositionen des Vorjahres (#141), nur für den Hinweis, dass eine Position einen
   // anderen Schlüssel hat als dieselbe Kostenart im Vorjahr. Verteilt wird nichts davon. Fehlt
   // die Angabe, etwa in einem von Hand gebauten Schnappschuss, entfällt nur der Hinweis.
@@ -856,15 +858,24 @@ function withRentElsewhere<T extends SnapshotTenancy>(found: { rentElsewhereFrom
 
 // #1119: die übernommenen Mietrückstände der eigenen Mietverhältnisse, die nicht vom Mietkonto abgelöst sind.
 function arrearsClaimsOf(
-  source: Pick<SnapshotSource, 'tenantClaims' | 'depositPaymentIds'>, found: { rentElsewhereFrom?: string } | undefined, payments: readonly SnapshotPayment[], tenancies: readonly SnapshotTenancy[],
+  source: Pick<SnapshotSource, 'tenantClaims' | 'depositPaymentIds' | 'claimPayments'>, found: { rentElsewhereFrom?: string } | undefined, payments: readonly SnapshotPayment[], tenancies: readonly SnapshotTenancy[],
 ): Pick<Snapshot, 'arrearsClaims'> {
   const from = found?.rentElsewhereFrom
   if (from === undefined) return {}
   const own = new Set(tenancies.map((t) => t.id))
   const rent = payments.map((p) => ({ ...p, kind: p.kind ?? ('rent' as const) }))
   const fromDeposit = new Set(source.depositPaymentIds ?? [])
-  const claims = (source.tenantClaims ?? []).flatMap((c) => (c.kind === 'arrears' && c.tenancyId !== undefined && c.amountCents !== undefined && own.has(c.tenancyId) &&
-    !arrearsSuperseded(c.date ?? '', from, rent, tenancies, fromDeposit) ? [{ tenancyId: c.tenancyId, amountCents: c.amountCents }] : []))
+  // Der offene Rest: Was der Mieter darauf gezahlt hat, ist kein Rückstand mehr (Teil 2). Das Gezahlte daneben, für den
+  // Hinweis bei angepassten Vorauszahlungen (Durchsicht S2).
+  const paid = new Map<string, number>()
+  for (const p of source.claimPayments ?? []) if (p.designatedClaim) paid.set(p.designatedClaim, (paid.get(p.designatedClaim) ?? 0) + p.amountCents)
+  const claims = (source.tenantClaims ?? []).flatMap((c) => {
+    if (c.kind !== 'arrears' || c.tenancyId === undefined || c.amountCents === undefined || !own.has(c.tenancyId)) return []
+    if (arrearsSuperseded({ tenancyId: c.tenancyId, date: c.date ?? '' }, from, rent, tenancies, fromDeposit)) return []
+    const paidCents = paid.get(storedClaimDesignation(c.id)) ?? 0
+    const open = Math.max(0, c.amountCents - paidCents)
+    return open > 0 || paidCents > 0 ? [{ tenancyId: c.tenancyId, amountCents: open, ...(paidCents > 0 ? { paidCents } : {}) }] : []
+  })
   return claims.length > 0 ? { arrearsClaims: claims } : {}
 }
 

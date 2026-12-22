@@ -14,7 +14,7 @@ import Term from './Term'
 import { claimDesignationOptions } from '../paymentForm'
 
 // Eine sonstige Forderung für die Auswahl im Kontoauszug (GET /api/bank/tenant-claims).
-export type BankClaimOption = { tenancyId: string; designation: string; label: string; openCents: number }
+export type BankClaimOption = { tenancyId: string; designation: string; label: string; openCents: number; arrears?: true }
 
 // Die Ampel als farbiges Kennzeichen mit Wort (Klicktest 13.11.: ein schwarzer Punkt mit „grün“ las sich wie ein Versehen).
 const LIGHT_BADGE = { green: { className: 'badge green', text: 'grün' }, yellow: { className: 'badge amber', text: 'gelb' } } as const
@@ -56,7 +56,7 @@ function PartFields({ row, part, index, tenancies, claims, preferred, onChange, 
         <select aria-label="Art" value={part.target ?? ''} onChange={(e) => onChange({ target: (e.target.value || null) as RowTarget | null })}>
           <option value="">Bitte wählen</option>
           {/* Verknüpfen gibt es nur am Teil, der die erfasste Buchung trägt (Durchsicht Teil 3, M5). */}
-          {targetOptionsFor(row.tx, part.target, claims.some((c) => c.tenancyId === part.tenancyId && c.openCents < 0)).filter((o) => part.refId !== undefined || (o.value !== 'existingPayment' && o.value !== 'existingDeposit')).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          {targetOptionsFor(row.tx, part.target, claims.some((c) => c.tenancyId === part.tenancyId && c.openCents < 0), claims.some((c) => c.arrears && (part.tenancyId === null || c.tenancyId === part.tenancyId))).filter((o) => part.refId !== undefined || (o.value !== 'existingPayment' && o.value !== 'existingDeposit')).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       </label>
       {/* #1035, #900: Für welche sonstige Forderung; Pflicht bei dieser Art. Beim Ausgang die zu viel gezahlte, die er erstattet. */}

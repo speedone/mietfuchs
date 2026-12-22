@@ -1,12 +1,13 @@
 // Die Karte „Sonstige Forderungen“ im Mietkonto (#1035, #900): was der Mieter außer Miete und Abrechnung schuldet
 // (Kleinreparatur, Schaden …), mit Zahlungen und offenem Rest. Gerechnet hat der Server (server/src/tenantClaims.ts); hier
 // stehen Auswahl, Texte und das vorbelegte Formular. Die Seite rendert nur.
+import { takesPayment } from '../../shared/claims.ts'
 import { monthSpanText } from '../../shared/heatingPeriod.ts'
 import { demandCents } from './claimLetter'
 import { fmtDate, fmtEuro } from './api'
 import { installmentText } from './settlementClaimsView'
 import type { PaymentForm } from './paymentForm'
-import type { ClaimLimitation, TenantClaimView, TenantClaims } from './types'
+import type { ClaimLimitation, DepositPurpose, TenantClaimView, TenantClaims } from './types'
 
 // Gezeigt wird jede Forderung mit offenem oder zu viel gezahltem Rest, dazu jede, die im gezeigten Jahr entstand oder dort
 // eine Zahlung hat. Eine längst beglichene aus früheren Jahren fehlt; sie steht in den Jahren, in denen sich etwas tat.
@@ -43,9 +44,9 @@ export function claimRowView(c: Pick<TenantClaimView, 'amountCents' | 'paidCents
 // „Zahlung anlegen“ in der Zeile: Art „Forderung“, diese Forderung, der offene Rest, heute. Ohne offenen Rest keins.
 // Zu viel gezahlt (Integrationsdurchsicht 0.27) heißt die Zeile „Erstattung anlegen“: dieselbe Art mit negativem Betrag,
 // wie die Rückzahlung im Entwurf (Abschnitt 3). Gebucht wird erst, wenn der Vermieter speichert.
-// Auf einen Mietrückstand aus einem anderen Programm (#900) wird hier nichts gezahlt: getilgt wird dort.
-export function claimPaymentFormOf(c: Pick<TenantClaimView, 'tenancyId' | 'designation' | 'label' | 'openCents'> & Partial<Pick<TenantClaimView, 'kind' | 'installmentSuggestedCents'>>, today: string): PaymentForm | null {
-  if (c.openCents === 0 || c.kind === 'arrears') return null
+// Auf einen Mietrückstand aus einem anderen Programm nur mit der Angabe am Objekt (`takesPayment`, #1119).
+export function claimPaymentFormOf(c: Pick<TenantClaimView, 'tenancyId' | 'designation' | 'label' | 'openCents'> & Partial<Pick<TenantClaimView, 'kind' | 'payable' | 'installmentSuggestedCents'>>, today: string): PaymentForm | null {
+  if (c.openCents === 0 || !takesPayment(c)) return null
   // In Raten vereinbart (#1036): was fällig ist, sonst die nächste Rate, wie an der Nachzahlung.
   const cents = c.openCents > 0 && c.installmentSuggestedCents ? Math.min(c.openCents, c.installmentSuggestedCents) : c.openCents
   return {
@@ -59,9 +60,15 @@ export function claimPaymentFormOf(c: Pick<TenantClaimView, 'tenancyId' | 'desig
 export const STALE_CLAIM_TEXT = 'Diese Zahlung gilt einer Forderung, die es so nicht mehr gibt (etwa eine gelöschte Kleinreparatur). Sie bleibt gebucht und zählt in der Steuer als Einnahme; ordnen Sie sie unter „Bearbeiten“ einer anderen Forderung zu oder löschen Sie sie.'
 
 export const OTHER_CLAIMS_INTRO = 'Was der Mieter außer Miete und Abrechnung schuldet: der Anteil an einer Kleinreparatur, ein Schaden, ein verlorener Schlüssel. Zahlungen darauf erfassen Sie mit der Art „Forderung“; sie zählen nicht als Miete und nicht als Vorauszahlung.'
+// Durchsicht K5: Mit einem Mietrückstand aus einem anderen Programm stimmt „außer Miete“ nicht.
+const hasArrears = (claims: readonly Pick<TenantClaimView, 'kind'>[]): boolean => claims.some((c) => c.kind === 'arrears')
+export const otherClaimsIntro = (claims: readonly Pick<TenantClaimView, 'kind'>[]): string => (!hasArrears(claims) ? OTHER_CLAIMS_INTRO
+  : 'Was der Mieter neben dem Mietkonto und den Abrechnungen schuldet: ein Mietrückstand aus einem anderen Programm, der Anteil an einer Kleinreparatur, ein Schaden, ein verlorener Schlüssel. Zahlungen darauf erfassen Sie mit der Art „Forderung“; das Mietkonto verteilt sie nicht auf die Monate, und Vorauszahlungen darin zählt die Abrechnung nicht von selbst.')
 // Die Gruppe „Forderungen“ im Ordner des Mieters in den Unterlagen (#1083): ein Satz unter dem Titel (S37), der Weg zum
 // Bearbeiten und Ablegen unter der Tabelle.
 export const CLAIMS_FOLDER_INTRO = 'Was der Mieter außer Miete und Abrechnung schuldet, mit Stand.'
+export const claimsFolderIntro = (claims: readonly Pick<TenantClaimView, 'kind'>[]): string =>
+  (hasArrears(claims) ? 'Was der Mieter neben dem Mietkonto und den Abrechnungen schuldet, mit Stand.' : CLAIMS_FOLDER_INTRO)
 export const claimsFolderText = (tenancy: string): string =>
   `Anlegen, Zahlungen erfassen und mit der Kaution verrechnen können Sie im Mietkonto. Schreiben, Rechnungen und Fotos zu einer Forderung legen Sie im Ordner „${tenancy}“ ab.`
 // Das Jahr, in dem „Im Mietkonto öffnen“ die Karte „Sonstige Forderungen“ zeigt (Durchsicht #1083 S1): das späteste Jahr,
@@ -107,17 +114,21 @@ export function tenantClaimsOf(c: TenantClaims | null | undefined): TenantClaims
 }
 
 // Verrechnung der Kaution mit „Mietrückstand“, während ein Mietrückstand aus einem anderen Programm steht (Durchsicht M1):
-// Die Verrechnung wird eine Mietzahlung und mindert die Forderung nicht; den Stand zieht der Vermieter dort nach.
-export function arrearsOffsetHint(claims: readonly Pick<TenantClaimView, 'tenancyId' | 'kind' | 'superseded' | 'openCents'>[], tenancyId: string): string | null {
-  const open = claims.some((c) => c.tenancyId === tenancyId && c.kind === 'arrears' && !c.superseded && c.openCents > 0)
-  return open ? 'Für diesen Mieter steht ein Mietrückstand aus einem anderen Programm. Diese Verrechnung wird eine Mietzahlung im Mietkonto und mindert ihn nicht; ziehen Sie danach den Stand der Forderung im Mietkonto mit „✎ Bearbeiten“ nach.' : null
+// Ohne gewählte Forderung wird die Verrechnung eine Mietzahlung und mindert die Forderung nicht. Mit der Angabe am Objekt
+// (#1119) lässt sie sich wählen; ohne sie zieht der Vermieter den Stand der Forderung nach.
+export function arrearsOffsetHint(claims: readonly (Pick<TenantClaimView, 'tenancyId' | 'kind' | 'superseded' | 'openCents'> & Partial<Pick<TenantClaimView, 'payable'>>)[], tenancyId: string, selected = ''): string | null {
+  const open = claims.filter((c) => c.tenancyId === tenancyId && c.kind === 'arrears' && !c.superseded && c.openCents > 0)
+  if (open.length === 0 || selected !== '') return null
+  if (open.some(takesPayment)) return 'Für diesen Mieter steht ein Mietrückstand aus einem anderen Programm. Soll die Verrechnung ihn mindern, wählen Sie ihn bei „Für Forderung“; sonst wird sie eine Mietzahlung auf die Monate im Mietkonto.'
+  return  'Für diesen Mieter steht ein Mietrückstand aus einem anderen Programm. Diese Verrechnung wird eine Mietzahlung im Mietkonto und mindert ihn nicht; ziehen Sie danach den Stand der Forderung im Mietkonto mit „✎ Bearbeiten“ nach.'
 }
 
 // „Für Forderung“ an einer Verrechnung der Kaution (#900): leer (keine) und die Forderungen des Mietverhältnisses mit
-// offenem Rest, ohne Mietrückstand aus einem anderen Programm; die gewählte steht immer darin, damit das Sichtbare dem
+// offenem Rest, die zum Zweck passen: bei „Mietrückstand“ nur die Mietrückstände aus einem anderen Programm, die Zahlungen
+// annehmen (#1119), sonst alle übrigen; die gewählte steht immer darin, damit das Sichtbare dem
 // Gespeicherten entspricht.
-export function depositClaimOptions(claims: readonly (Pick<TenantClaimView, 'tenancyId' | 'designation' | 'label' | 'openCents' | 'kind'> & Partial<Pick<TenantClaimView, 'installmentPlanId' | 'installmentOverdueCents'>>)[], tenancyId: string, selected: string): { value: string; label: string }[] {
-  const own = claims.filter((c) => c.tenancyId === tenancyId && (c.designation === selected || (c.openCents > 0 && c.kind !== 'arrears')))
+export function depositClaimOptions(claims: readonly (Pick<TenantClaimView, 'tenancyId' | 'designation' | 'label' | 'openCents' | 'kind'> & Partial<Pick<TenantClaimView, 'payable' | 'installmentPlanId' | 'installmentOverdueCents'>>)[], tenancyId: string, selected: string, purpose: DepositPurpose = 'damage'): { value: string; label: string }[] {
+  const own = claims.filter((c) => c.tenancyId === tenancyId && (c.designation === selected || (c.openCents > 0 && takesPayment(c) && (c.kind === 'arrears') === (purpose === 'rent'))))
     .map((c) => ({ value: c.designation, label: c.openCents > 0 ? `${c.label} (offen ${fmtEuro(c.openCents)}${demandCents(c) < c.openCents ? `, davon fällig ${fmtEuro(demandCents(c))}` : ''})` : c.label }))
   const missing = selected !== '' && !own.some((o) => o.value === selected) ? [{ value: selected, label: 'eine Forderung, die es so nicht mehr gibt' }] : []
   return [{ value: '', label: 'keine Forderung' }, ...own, ...missing]

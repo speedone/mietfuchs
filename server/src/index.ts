@@ -93,6 +93,7 @@ import { mayBeDiscardedFrom } from '../../shared/discard.ts'
 import { depositReleaseForm, depositReleaseTitle, depositState } from '../../shared/deposit.ts'
 import { costPerAreaCsv, costPerAreaReport } from './costPerArea.ts'
 import { costPerAreaFilename } from '../../shared/costPerArea.ts'
+import { takesPayment } from '../../shared/claims.ts'
 import { RentElsewhereError, RentElsewhereQuestion, rentElsewhereChange, wantsRentElsewhere } from './db/rentElsewhere.ts'
 import { onFreshClosed, readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, readLandlordVatStatus, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
 import { lettersFor, letterDoc } from './letter.ts'
@@ -2108,8 +2109,8 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
   const otherClaims = new Map<string, { designation: string; label: string; openCents: number }[]>()
   for (const property of stock.properties) {
     for (const c of tenantClaimsView(stock, property.id).claims) {
-      // Auf einen Mietrückstand aus einem anderen Programm wird hier nichts gezahlt (#900).
-      if (c.openCents !== 0 && c.kind !== 'arrears') otherClaims.set(c.tenancyId, [...(otherClaims.get(c.tenancyId) ?? []), { designation: c.designation, label: c.label, openCents: c.openCents }])
+      // Auf einen Mietrückstand aus einem anderen Programm nur mit der Angabe am Objekt (#900, #1119).
+      if (c.openCents !== 0 && takesPayment(c)) otherClaims.set(c.tenancyId, [...(otherClaims.get(c.tenancyId) ?? []), { designation: c.designation, label: c.label, openCents: c.openCents }])
     }
   }
   return {
@@ -2141,8 +2142,8 @@ app.get('/api/bank/tenant-claims', async (_req, res) => {
   res.json(await readData(async (db) => {
     const stock = await readStock(db)
     return onStock(stock, 'tenantClaims:alle', () => stock.properties.flatMap((p) => tenantClaimsView(stock, p.id).claims
-      .filter((c) => c.kind !== 'arrears')
-      .map((c) => ({ tenancyId: c.tenancyId, designation: c.designation, label: c.label, openCents: c.openCents }))))
+      .filter(takesPayment)
+      .map((c) => ({ tenancyId: c.tenancyId, designation: c.designation, label: c.label, openCents: c.openCents, ...(c.kind === 'arrears' ? { arrears: true as const } : {}) }))))
   }))
 })
 // Alle Mietverhältnisse aller Objekte für die Auswahl im Mietkonto im Reiter „Kontoauszug“: Ein Konto empfängt Mieten mehrerer
@@ -5099,7 +5100,7 @@ function installmentViewsFor(ctx: InstallmentContext): InstallmentPlanView[] {
 // Was sich für ein Mietverhältnis vereinbaren lässt: offene Nachzahlungen ohne Vereinbarung, Monate mit mahnfähigem
 // Rückstand heute, die in keiner Vereinbarung stehen (dieselbe Zahl wie die Zahlungserinnerung, `rentStatement`), und
 // seit #1036 offene sonstige Forderungen ohne Vereinbarung (nicht abgelöst). Ein Mietrückstand aus einem anderen Programm
-// (`arrears`) nie: Auf ihn bucht Mietfuchs keine Zahlung, und mit dem ersten Mietkonto des Objekts ist er abgelöst.
+// (`arrears`) nur, wenn er Zahlungen annimmt (#1119): sonst bucht Mietfuchs nichts darauf, und das erste Mietkonto löst ihn ab.
 async function installmentOptionsOf(db: Database, req: Request, tenancyId: string, exceptId: string | null): Promise<InstallmentOptions> {
   const ctx = await installmentContextOf(db, req)
   if (!ctx.snapshot.tenancies.some((t) => t.id === tenancyId)) throw new RouteProblem(404, 'Dieses Mietverhältnis gibt es in diesem Objekt nicht (mehr). Bitte laden Sie die Seite neu.')
@@ -5113,8 +5114,8 @@ async function installmentOptionsOf(db: Database, req: Request, tenancyId: strin
       .map((c) => ({ designation: c.designation, label: c.label, openCents: c.openCents })),
     months: (statement?.open ?? []).filter((m) => m.openCents > 0 && !taken.has(m.month)).map((m) => ({ month: m.month, cents: m.openCents })),
     claims: ctx.tenantClaims
-      .filter((c) => c.tenancyId === tenancyId && c.openCents > 0 && !c.superseded && c.kind !== 'arrears' && !own.some((p) => p.subject === 'claim' && p.designation === c.designation))
-      .map((c) => ({ designation: c.designation, label: c.label, openCents: c.openCents })),
+      .filter((c) => c.tenancyId === tenancyId && c.openCents > 0 && !c.superseded && takesPayment(c) && !own.some((p) => p.subject === 'claim' && p.designation === c.designation))
+      .map((c) => ({ designation: c.designation, label: c.label, openCents: c.openCents, ...(c.kind === 'arrears' ? { arrears: true as const } : {}) })),
   }
 }
 app.get('/api/installment-plans', async (req, res) => {

@@ -33,7 +33,7 @@ Hintergrund: `docs/entwicklung/kaution-raten.md` (vor größeren Änderungen den
 - **Kein Vorschlag und keine Frist für den Einbehalt**, bewusst: Mietfuchs behauptet dazu keine Rechtslage.
 
 ## Ratenvereinbarung
-- **Grenzen** in db/installments.ts: Summe der Raten = Betrag; eine Nachzahlung und ein Monat gehören höchstens einer Vereinbarung; beim Anlegen genau der offene Rest (Monate: höchstens). Ein Mietrückstand aus einem anderen Programm (`arrears`) nie: Er ist nicht zahlbar und wird abgelöst. `PUT` ändert nie Gegenstand, Betrag oder Monate.
+- **Grenzen** in db/installments.ts: Summe der Raten = Betrag; eine Nachzahlung und ein Monat gehören höchstens einer Vereinbarung; beim Anlegen genau der offene Rest (Monate: höchstens). Ein Mietrückstand aus einem anderen Programm (`arrears`) nur, wenn er zahlbar ist (`takesPayment`). `PUT` ändert nie Gegenstand, Betrag oder Monate.
 - **Gezahlt** heißt vereinbart minus noch offen (`paidOf`, `openLimitOf`), nicht die Summe von Zahlungen. Raten gelten der Gesamtsumme, keinem Monat.
 - **Stundung in der Tilgung** (`deferredRent`, gesetzt in `snapshotFor`): Eine Zahlung ohne Bestimmung tilgt vom vereinbarten Rückstand nur fällige Raten. Ohne Vereinbarung bleibt das Feld ungesetzt und jede Zahlung tilgt wie vorher.
 - **Rückstand**: Mit Stichtag zählt nur, was über den noch nicht überfälligen Raten liegt (`deferredCents`), ohne Stichtag (Steuer) unverändert. Zahlungserinnerungen fordern nur Überfälliges (`installmentOverdueCents`).

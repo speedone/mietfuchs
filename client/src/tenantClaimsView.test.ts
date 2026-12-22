@@ -1,7 +1,7 @@
 // Karte „Sonstige Forderungen“ im Mietkonto (#1035, #900): Auswahl je Jahr, Stand und das vorbelegte Formular.
 import { describe, expect, it } from 'vitest'
-import { claimDesignationOptions, paymentBody, paymentChangeBody, PAYMENT_KIND_OPTIONS, rowKindOptions, savedText } from './paymentForm'
-import { arrearsOffsetHint, claimLabelOf, claimsLedgerYear, claimsTotalText, claimTargetText, claimPaymentFormOf, claimRowView, depositClaimOptions, otherClaimsForYear, tenantClaimsOf, limitationText } from './tenantClaimsView'
+import { claimDesignationOptions, paymentFormHints, paymentKindOptions, paymentBody, paymentChangeBody, PAYMENT_KIND_OPTIONS, rowKindOptions, savedText } from './paymentForm'
+import { arrearsOffsetHint, claimLabelOf, claimsFolderIntro, otherClaimsIntro, claimsLedgerYear, claimsTotalText, claimTargetText, claimPaymentFormOf, claimRowView, depositClaimOptions, otherClaimsForYear, tenantClaimsOf, limitationText } from './tenantClaimsView'
 import type { TenantClaimView } from './types'
 
 const plain = (s: string): string => s.replace(/\u00a0/g, ' ')
@@ -136,6 +136,17 @@ describe('Gespeicherte Forderungen (#900)', () => {
     expect(claimDesignationOptions([arrears], 't1', '').map((o) => o.value)).toEqual([''])
     expect(depositClaimOptions([arrears], 't1', '').map((o) => o.value)).toEqual([''])
   })
+  it('mit der Angabe am Objekt (payable) lässt er sich zahlen und mit der Kaution verrechnen, dort nur unter „Mietrückstand“ (#1119)', () => {
+    const payable = { ...arrears, payable: true as const, openCents: 90000 }
+    const damage = claim({ designation: 'forderung:f2', kind: 'damage', openCents: 5000 })
+    expect(claimPaymentFormOf(payable, '2026-05-01')).toMatchObject({ kind: 'tenantClaim', designatedClaim: 'forderung:f1', amount: '900,00' })
+    expect(claimDesignationOptions([payable], 't1', '').map((o) => o.value)).toEqual(['', 'forderung:f1'])
+    expect(depositClaimOptions([payable, damage], 't1', '', 'rent').map((o) => o.value)).toEqual(['', 'forderung:f1'])
+    expect(depositClaimOptions([payable, damage], 't1', '', 'damage').map((o) => o.value)).toEqual(['', 'forderung:f2'])
+    expect(depositClaimOptions([arrears, damage], 't1', '', 'rent').map((o) => o.value)).toEqual([''])
+    expect(arrearsOffsetHint([payable], 't1')).toMatch(/wählen Sie ihn bei „Für Forderung“/)
+    expect(arrearsOffsetHint([payable], 't1', 'forderung:f1')).toBeNull()
+  })
   it('ein abgelöster Mietrückstand heißt „abgelöst“, nicht „beglichen“ (Durchsicht S1)', () => {
     expect(claimRowView({ ...arrears, openCents: 0, superseded: true }).badge).toEqual({ text: 'abgelöst', tone: 'neutral' })
   })
@@ -181,4 +192,27 @@ it('#1036: eine Forderung in Raten nennt ihre Vereinbarung und den überfällige
   expect(plain(claimRowView(claim({ installmentPlanId: 'ip', installmentOverdueCents: 2000 })).installment ?? '')).toBe('In Raten vereinbart, überfällig: 20,00 €.')
   expect(claimRowView(claim()).installment).toBeUndefined()
   expect(claimRowView(claim({ installmentPlanId: 'ip', installmentOverdueCents: 0, openCents: 0 })).installment).toBeUndefined()
+})
+
+// #1119, Durchsicht der zweiten Stufe
+describe('Mietrückstand aus einem anderen Programm, der Zahlungen annimmt', () => {
+  const arrears = claim({ designation: 'forderung:f1', kind: 'arrears', payable: true })
+  it('S6: Die Art „Forderung“ sagt, dass er darunter steht; ohne ihn oder bei einem anderen Mieter wie bisher', () => {
+    const label = (claims: TenantClaimView[], tenancyId: string) => paymentKindOptions(claims, tenancyId).find((o) => o.value === 'tenantClaim')?.label
+    expect(label([arrears], 't1')).toBe('Sonstige Forderung (auch Mietrückstand aus einem anderen Programm)')
+    expect(label([arrears], '')).toBe('Sonstige Forderung (auch Mietrückstand aus einem anderen Programm)')
+    expect(label([arrears], 't2')).toBe('Forderung (Kleinreparatur, Schaden …)')
+    expect(label([claim({ kind: 'arrears' })], 't1')).toBe('Forderung (Kleinreparatur, Schaden …)')
+  })
+  it('S2: Der Hinweis zur Zahlung sagt nicht, sie sei keine Vorauszahlung', () => {
+    const form = { kind: 'tenantClaim' as const, amount: '100', designatedClaim: 'forderung:f1' }
+    expect(paymentFormHints(form, [arrears]).join(' ')).toMatch(/Sind darin Vorauszahlungen, prüfen Sie in der Abrechnung/)
+    expect(paymentFormHints({ ...form, designatedClaim: 'kleinreparatur:k1' }, [arrears, claim()]).join(' ')).toMatch(/zählt sie nicht als Vorauszahlung/)
+  })
+  it('K5: Die Einleitung sagt mit ihm nicht „außer Miete“', () => {
+    expect(otherClaimsIntro([claim()])).toMatch(/außer Miete und Abrechnung/)
+    expect(claimsFolderIntro([claim()])).toMatch(/außer Miete und Abrechnung/)
+    for (const text of [otherClaimsIntro([claim(), arrears]), claimsFolderIntro([arrears])]) expect(text).not.toMatch(/außer Miete/)
+    expect(otherClaimsIntro([arrears])).toMatch(/ein Mietrückstand aus einem anderen Programm/)
+  })
 })
