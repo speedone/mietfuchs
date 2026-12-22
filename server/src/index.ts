@@ -2916,6 +2916,8 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
   // Der Bestand trägt die vollständigen Datensätze; sein Typ nennt für die Berechnung nur deren Ausschnitt.
   // Eingegrenzt über `narrowToProperty` (#1079: am Bestand einmal geteilt, nicht je Objekt durch alle Ablesungen)
   const scoped = narrowToProperty(stock, propertyId)
+  // Ein Tag für Raten und Fenster (Durchsicht #1036): sonst mischte ein Wechsel um Mitternacht zwei Tage.
+  const day = today()
   const units: readonly Unit[] = scoped.units
   const tenancies: readonly Tenancy[] = scoped.tenancies
   // Ohne lesbaren Einzug ein Satz mit dem Mietverhältnis statt eines Fehlers mitten im Rechnen (snapshot.ts).
@@ -2954,9 +2956,9 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
     // #1036: Raten der Vereinbarungen mit ihrem Stand heute; gerechnet nur, wenn das Objekt eine hat (das Mietkonto dafür
     // kostet), gemerkt am Bestand wie die Forderungen.
     installments: tenancies.some((t) => (stock.installmentPlans ?? []).some((p) => p.tenancyId === t.id))
-      ? onStock(stock, `installmentViews:${propertyId}:${today()}`, () => installmentViewsFor(installmentContextFor(stock, propertyId, today())))
+      ? onStock(stock, `installmentViews:${propertyId}:${day}`, () => installmentViewsFor(installmentContextFor(stock, propertyId, day)))
       : [],
-  }, today(), horizonDays)
+  }, day, horizonDays)
 }
 
 // Kalenderdatei (#801, PR 8, Entwurf 9.3, calendar.ts): „Demnächst fällig“ aller Objekte oder eines (`?property=`) mit

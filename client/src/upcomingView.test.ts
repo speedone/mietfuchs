@@ -396,3 +396,17 @@ test('Rate: Titel mit Rate und Wohnung, offen oder überfällig, Sprung ins Fens
   expect(late?.when).toBe('seit 15.04.2026 überfällig')
   expect(late?.detail).toMatch(/§ 286 Abs\. 2 Nr\. 1/)
 })
+
+test('Rate (Durchsicht S1/S3): nach der Verfallklausel kein „gestundet“, sondern der ganze Rest; zu prüfende Vereinbarung genannt', () => {
+  const base: UpcomingDeadline = {
+    kind: 'installment', id: 'installment:plan1:1', date: '2026-04-15', tenancyId: 't1', unitName: 'EG links', tenantName: 'Erika Mustermann',
+    planId: 'plan1', label: 'Nachzahlung aus der Abrechnung 2025', rate: 1, count: 3, openCents: 30000,
+  }
+  const rowOf = (item: UpcomingDeadline) => upcomingRows({ today: '2026-04-05', until: '2026-12-31', items: [item] })[0]
+  const lapsed = rowOf({ ...base, lapsedOn: '2026-03-15' })
+  expect(lapsed?.detail).not.toMatch(/gestundet/)
+  expect(lapsed?.detail).toMatch(/Verfallklausel/)
+  expect(lapsed?.detail).toMatch(/15\.03\.2026/)
+  expect(rowOf(base)?.detail).toMatch(/gestundet/)
+  expect(rowOf({ ...base, capped: true })?.detail).toMatch(/prüfen Sie die Vereinbarung/)
+})

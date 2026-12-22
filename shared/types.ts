@@ -898,7 +898,7 @@ export type UpcomingDeadline =
   // Rate einer Ratenvereinbarung (#1036) mit offenem Betrag (`openCents`, nur dieser Rate), überfällig oder im Fenster;
   // `date` ist ihr Fälligkeitstag, `rate` ihre Stelle (ab 0) unter `count` Raten. `label` nennt den Gegenstand wie das
   // Fenster „Ratenvereinbarung“; im Kalender nur mit Namen.
-  | { kind: 'installment'; id: string; date: string; tenancyId: string; unitName: string; tenantName: string; planId: string; label: string; rate: number; count: number; openCents: number }
+  | { kind: 'installment'; id: string; date: string; tenancyId: string; unitName: string; tenantName: string; planId: string; label: string; rate: number; count: number; openCents: number; lapsedOn?: string; capped?: true }
 export type UpcomingDeadlineKind = UpcomingDeadline['kind']
 // `today` ist der Tag des Servers (NKA_TEST_TODAY in Tests), `until` das Ende des Fensters für Abrechnungs- und
 // Einwendungsfrist; die Oberfläche rechnet „in N Tagen“ gegen `today`, damit Server und Anzeige denselben Tag meinen.

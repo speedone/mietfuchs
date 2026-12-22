@@ -432,4 +432,14 @@ test('Raten in „Demnächst fällig“ und im Kalender', () => withEnv({ NKA_TE
   const ics = await (await send(s, 'GET', '/api/calendar.ics')).text()
   assert.match(ics, /Rate 1 von 2 fällig\\, EG/)
   assert.doesNotMatch(ics, /Mustermann/)
+
+  // Durchsicht S4: mit einem zweiten Objekt stehen die Raten nur unter ihrem Objekt, die UID trägt dessen Kennung.
+  const [home] = await s.api<{ id: string }[]>('/api/properties')
+  const other = await post<{ id: string }>(s, '/api/properties', { name: 'Gartenweg 3' })
+  const of = async (id: string) => (await s.api<UpcomingDeadlines>(`/api/upcoming?property=${id}`)).items.filter((i) => i.kind === 'installment').length
+  assert.equal(await of(home?.id ?? assert.fail('Objekt fehlt')), 2)
+  assert.equal(await of(other.id), 0)
+  const both = await (await send(s, 'GET', '/api/calendar.ics')).text()
+  assert.match(both, new RegExp(`UID:${home.id}:installment:${plan.id}:0:2026-03-15@mietfuchs`))
+  assert.equal(both.match(/:installment:/g)?.length, 2)
 }))

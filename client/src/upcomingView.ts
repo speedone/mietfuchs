@@ -16,6 +16,7 @@ import type { JumpTarget } from './focus'
 import type { NavTarget } from './nav'
 import type { PeriodKey, UpcomingDeadline, UpcomingDeadlines } from './types'
 import { SENT_AT_TARGET } from './jumpTargets'
+import { CAPPED_TEXT } from './installmentForm'
 import { INVOICE_DUE_SENTENCE } from '../../shared/invoiceNumber.ts'
 import { dutyLevelAt } from './dutyView'
 import { dutyDoneByWork } from '../../shared/works.ts'
@@ -273,13 +274,18 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
     case 'installment': {
       // #1036: Rate einer Ratenvereinbarung. Vereinbart ist ein Kalendertag; Verzug ohne Mahnung nur, wenn der Mieter die
       // Verspätung zu vertreten hat (§ 286 Abs. 2 Nr. 1, Abs. 4 BGB, Entwurf 2026-12-18-ratenzahlung-design.md).
+      // Mit ausgelöster Verfallklausel (`lapsedOn`, Durchsicht S1) ist auch eine spätere Rate nicht mehr gestundet; Mietfuchs
+      // rechnet weiter mit den einzelnen Raten (Entwurf, Punkt 4) und nennt nur, was die Klausel erlaubt, wie lapsedText.
       const rule = overdue
         ? 'Vereinbart ist ein Kalendertag: Mit seinem Ablauf ist der Mieter ohne Mahnung in Verzug, sofern er die Verspätung zu vertreten hat (§ 286 Abs. 2 Nr. 1, Abs. 4 BGB).'
-        : 'Bis zu ihrem Tag ist die Rate gestundet und nicht anzumahnen.'
+        : item.lapsedOn
+          ? `Die Rate vom ${fmtDate(item.lapsedOn)} ist überfällig: Nach der Verfallklausel kann der ganze offene Rest verlangt werden, den das Fenster nennt.`
+          : 'Bis zu ihrem Tag ist die Rate gestundet und nicht anzumahnen.'
+      const check = item.capped ? ` ${CAPPED_TEXT}` : ''
       return row(overdue ? 'overdue' : 'open', {
         title: `Rate ${item.rate + 1} von ${item.count}, ${item.unitName}`,
         when: overdue ? `seit ${date} überfällig` : `fällig am ${date} (${dueText(item.date, today)})`,
-        detail: `${item.label}, ${item.tenantName}: offen ${fmtEuro(item.openCents)}. ${rule}`,
+        detail: `${item.label}, ${item.tenantName}: offen ${fmtEuro(item.openCents)}. ${rule}${check}`,
         action: { label: 'Ratenvereinbarung öffnen', tab: 'stammdaten', focus: { kind: 'installments', tenancyId: item.tenancyId } },
       })
     }

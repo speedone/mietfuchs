@@ -63,3 +63,14 @@ test('Kalender: Titel ohne Mieter und Betrag, Mieter und Vereinbarung nur mit Na
   assert.match(named, /Mieter: Erika Mustermann/)
   assert.match(named, /Vereinbarung: Nachzahlung aus der Abrechnung 2025/)
 })
+
+test('Durchsicht S1/S3: Verfallklausel (lapsedOn) und zu prüfende Vereinbarung (capped) gehen mit an jede Rate', () => {
+  const lapsed = plan([rate('2026-02-15', 30000, 0, 'overdue'), rate('2026-04-15', 30000, 0, 'open')], { acceleration: true, lapsedOn: '2026-02-15' })
+  const items = rates(upcomingDeadlines(input([lapsed]), '2026-03-20').items)
+  assert.deepEqual(items.map((i) => (i.kind === 'installment' ? i.lapsedOn : null)), ['2026-02-15', '2026-02-15'])
+  const plain = rates(upcomingDeadlines(input([plan([rate('2026-04-15', 30000, 0, 'open')])]), '2026-03-20').items)
+  assert.equal(plain[0]?.kind === 'installment' ? plain[0].lapsedOn : 'x', undefined)
+  assert.equal(plain[0]?.kind === 'installment' ? plain[0].capped : 'x', undefined)
+  const capped = rates(upcomingDeadlines(input([plan([rate('2026-04-15', 30000, 0, 'open')], { capped: true })]), '2026-03-20').items)
+  assert.equal(capped[0]?.kind === 'installment' ? capped[0].capped : undefined, true)
+})

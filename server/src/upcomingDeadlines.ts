@@ -398,6 +398,8 @@ function installmentItems(plans: readonly InstallmentPlanView[], until: string, 
       items.push({
         kind: 'installment', id: `installment:${p.id}:${k}`, date: r.dueOn, tenancyId: p.tenancyId, unitName: p.unitName, tenantName: p.tenantName,
         planId: p.id, label: p.label, rate: k, count: p.rates.length, openCents,
+        // Durchsicht S1, S3: Verfallklausel ausgelöst bzw. Vereinbarung zu prüfen, wie im Fenster „Ratenvereinbarung“.
+        ...(p.lapsedOn !== undefined ? { lapsedOn: p.lapsedOn } : {}), ...(p.capped ? { capped: true as const } : {}),
       })
     })
   }
