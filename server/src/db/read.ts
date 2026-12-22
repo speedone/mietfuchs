@@ -31,6 +31,7 @@ import { DEFAULT_SETTINGS } from '../defaults.ts'
 import { frozenSettlementOf, type FrozenCarry, type FrozenItemSelfUse, type SnapshotEquipment, type SnapshotSource } from '../snapshot.ts'
 import { isDeviceKeyKind } from '../../../shared/deviceKey.ts'
 import { isEquipmentKind } from '../../../shared/equipment.ts'
+import { standExtract, UNOPENED } from './standText.ts'
 import { deepFreeze, freezeTree, markFrozenThrough, stockChangedRowsOf, stockCountsOf, stockRowLogSeqOf, stockStateOf } from './stockCache.ts'
 import { listeningToSql, type Executor } from './client.ts'
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
@@ -851,21 +852,31 @@ function withFrozenStand<T extends object>(fields: T, text: string): T & FrozenC
     const settlement: unknown = JSON.parse(text)
     return { ...fields, ...frozenSettlementOf(settlement), settlement }
   }
-  let opened: { settlement: unknown; carry: FrozenCarry } | null = null
-  const open = (): { settlement: unknown; carry: FrozenCarry } => {
-    if (opened === null) {
-      const settlement: unknown = freezeTree(JSON.parse(text))
-      opened = { settlement, carry: deepFreeze(frozenSettlementOf(settlement)) }
-    }
-    return opened
+  // Der Auszug (`frozenSettlementOf`) ist klein und wird je Zeitraum gelesen; für ihn wird der Stand entpackt, aber nicht
+  // behalten, solange niemand den ganzen Stand verlangt (#1084).
+  let opened: { settlement: unknown } | null = null
+  const open = (): unknown => {
+    opened ??= { settlement: freezeTree(JSON.parse(text)) }
+    return opened.settlement
   }
   const entry: object = { ...fields }
-  for (const key of CARRY_KEYS) Object.defineProperty(entry, key, { enumerable: true, get: () => Reflect.get(open().carry, key) })
-  Object.defineProperty(entry, 'settlement', { enumerable: true, get: () => open().settlement })
+  UNOPENED.set(entry, { text, opened: () => opened?.settlement })
+  for (const key of CARRY_KEYS) Object.defineProperty(entry, key, { enumerable: true, get: () => Reflect.get(carryOf(entry), key) })
+  Object.defineProperty(entry, 'settlement', { enumerable: true, get: open })
   // Die Felder liest der Übersetzer aus den Zugriffen oben; der Eintrag hat genau sie.
   return markFrozenThrough(entry) as T & FrozenCarry & { settlement: unknown }
 }
 const CARRY_KEYS: readonly string[] = Object.keys(frozenSettlementOf(null))
+// Der Auszug für den Übertrag ist einer der Auszüge aus standText.ts: Mit den übrigen aus einem Entpacken gezogen und in
+// Pausen vorab (`warmExtracts`), statt je Abschluss ein zweites Mal entpackt zu werden (#1084).
+const carryOf = standExtract((stand): FrozenCarry => deepFreeze(frozenSettlementOf(stand)))
+
+// Wer von frisch gelesenen Abschlüssen erfahren will (#1084): der Server, der daraus in Pausen die angerechneten
+// Auszüge vorab zieht (`warmExtracts`, standText.ts). Ohne Hörer (Tests, Skripte) geschieht nichts.
+let closedListener: ((entries: readonly object[]) => void) | null = null
+export function onFreshClosed(listener: ((entries: readonly object[]) => void) | null): void {
+  closedListener = listener
+}
 
 // Ob der Text eines Stands mit einer Kennung des Formats endet, die dieser Server kennt. `stampFrozen` setzt Format und
 // Version zuletzt, und das letzte `}` schließt das äußere Objekt; was unmittelbar davor steht, gehört also zu ihm (und
@@ -959,6 +970,7 @@ export async function readStock(db: Executor): Promise<Stock> {
   }
   const stock = !changed && reusable !== null ? reusable.stock : Object.freeze(stockOf(parts))
   keptStocks.set(db, { key: state.key, foreign: state.foreign, counts, stock, parts })
+  if (closedListener !== null && stock !== reusable?.stock) closedListener([...stock.closedSettlements, ...stock.closedHeatingSettlements])
   return stock
 }
 

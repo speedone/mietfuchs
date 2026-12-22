@@ -36,6 +36,7 @@ import { plantRules, settledSeparately } from '../../shared/heatingPeriod.ts'
 import { periodLabel, periodOfKey, rulesOf } from '../../shared/period.ts'
 import type { BillingPeriod, HeatingPlant, Payment, PeriodKey, Property, SettlementClaim, SettlementClaims, SettlementClaimSource, Tenancy, Unit, UnassignedSettlementPayment } from '../../shared/types.ts'
 import { compareText } from './apportion.ts'
+import { standExtract } from './db/standText.ts'
 import { openFrozen } from './frozenStand.ts'
 import { archiveFromRows, archivedInvoiceMaps, type ArchiveRow, type ArchivedInvoice } from './invoice.ts'
 
@@ -198,6 +199,16 @@ export function settlementVatInYear(open: readonly (Pick<ClosedBalance, 'tenancy
   return out
 }
 
+// Saldo, Steuer und Nummer je Mieter aus einem Abschluss des Bestands, je Eintrag einmal gezogen, für beide Arten zugleich
+// (#1084, db/standText.ts): Die offenen Posten lesen jeden Abschluss aller Objekte, und den ganzen Stand dafür
+// einzufrieren und zu behalten kostete auf dem Messbestand `xl` rund eine halbe Sekunde. Ohne Archiv der Rechnungen, wie
+// `invoiceFactsIn` ohne Archiv.
+type ClosedFacts = { balances: ReadonlyMap<string, number>; invoice: { vat: ReadonlyMap<string, number>; invoice: ReadonlyMap<string, string> } }
+const closedFactsOf = standExtract((stand): { object: ClosedFacts; heating: ClosedFacts } => ({
+  object: { balances: balancesIn(stand, false), invoice: invoiceFactsIn(stand, false) },
+  heating: { balances: balancesIn(stand, true), invoice: invoiceFactsIn(stand, true) },
+}))
+
 export function closedBalancesOf(input: {
   properties: readonly Pick<Property, 'id' | 'periodRules'>[]
   heatingPlants: readonly Pick<HeatingPlant, 'id' | 'propertyId' | 'periodStartMonth' | 'periodChanges' | 'separateSpans'>[]
@@ -217,8 +228,11 @@ export function closedBalancesOf(input: {
   const rulesOfProperty = (id: string) => rulesOf(input.properties.find((p) => p.id === id))
   const add = (owner: string, c: ClosedArchive, p: BillingPeriod, source: SettlementClaimSource) => {
     const heating = source.kind === 'heating'
-    const { vat, invoice } = invoiceFactsIn(c.settlement, heating, archiveOf(source.propertyId, c.period, source.kind === 'heating' ? source.plantId : null))
-    for (const [tenancyId, cents] of balancesIn(c.settlement, heating)) {
+    const archive = archiveOf(source.propertyId, c.period, source.kind === 'heating' ? source.plantId : null)
+    const facts = closedFactsOf(c)
+    // Mit Zeilen im Archiv entscheidet es über die Nummer; dafür braucht es den ganzen Stand.
+    const { vat, invoice } = archive !== undefined && archive.size > 0 ? invoiceFactsIn(c.settlement, heating, archive) : heating ? facts.heating.invoice : facts.object.invoice
+    for (const [tenancyId, cents] of heating ? facts.heating.balances : facts.object.balances) {
       const key = `${owner}|${c.period}|${tenancyId}`
       const later = input.laterPrepayments?.get(key) ?? 0
       if (cents === 0 && later <= 0 && !input.designated?.has(key)) continue

@@ -28,6 +28,7 @@ import { asBilledPlant } from '../../shared/heatDelivery.ts'
 import { dayAfter, germanDate } from '../../shared/law/register.ts'
 import { openFrozen } from './frozenStand.ts'
 import { absorbedPrepaymentsOf } from './absorbedPrepayments.ts'
+import { standExtract } from './db/standText.ts'
 import type { AbsorbedPrepayment, DeferredRent } from './rentAllocation.ts'
 import { deferredRentOf } from './installments.ts'
 import { isFuelMarked, isStockFuelItem, readFrozenStock, settledByDefault, stockKeysOf, stockTemplateOfLine, type LayerVatSource, type PreviousFuel, type StockPeriodInput } from './fuelStock.ts'
@@ -1149,6 +1150,9 @@ export function selfClosedEndsOf(settlement: unknown): SelfClosedEnd[] {
   })
 }
 
+// Je Abschluss des Bestands einmal gezogen (#1084, db/standText.ts); geteilt zwischen Schnappschüssen, also eingefroren.
+const selfClosedEndsOfEntry = standExtract((stand) => Object.freeze(selfClosedEndsOf(stand).map((e) => Object.freeze(e))))
+
 // Außerhalb der Zeiträume der eigenen Abrechnung (`selfSpans`, von der Einrichtung geöffnet, beim
 // Kesseltausch geerbt) rechnet eine Anlage mit eigener Heizkostenabrechnung wie mit freien Schlüsseln
 // (Durchsicht von #239, I1, W1, W2): § 6 Abs. 4 HeizkostenV lässt die Wahl nur für künftige
@@ -1183,7 +1187,7 @@ function selfExtrasOf(
 ): Pick<Snapshot, 'interimGaps' | 'selfClosedEnds' | 'heatingServiceValues' | 'heatingEstimates' | 'monthlyInfoRows'> {
   const gaps = (source.interimGaps ?? []).filter((g) => narrowed.units.some((u) => u.id === g.unitId))
   const heating = (source.closedHeatingSettlements ?? []).filter((c) => plantIds.includes(c.plantId))
-  const selfClosedEnds = [...narrowed.closedSettlements, ...heating].flatMap((c) => selfClosedEndsOf(Reflect.get(c, 'settlement')))
+  const selfClosedEnds = [...narrowed.closedSettlements, ...heating].flatMap((c) => selfClosedEndsOfEntry(c))
   // Werte der Ablesedienste (Heizung PR 12): die der Anlagen des Objekts.
   const service = (source.heatingServiceValues ?? []).filter((v) => servicePlantIds.includes(v.plantId))
   // Schätzungen nach § 9a (Heizung PR 13): wie die Werte des Ablesedienstes über die Linie, an Wohnungen des

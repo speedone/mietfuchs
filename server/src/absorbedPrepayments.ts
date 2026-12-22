@@ -11,6 +11,7 @@ import { separateOwner, servesUnit, type PlantWay } from '../../shared/heatingPe
 import { monthSollOf } from '../../shared/monthRate.ts'
 import type { PeriodKey, PeriodRules, Unit } from '../../shared/types.ts'
 import { openFrozen } from './frozenStand.ts'
+import { standExtract } from './db/standText.ts'
 import type { AbsorbedPrepayment, AllocationTenancy } from './rentAllocation.ts'
 
 // Die Anrechnung je Mietverhältnis aus einem Archivstück. Ein Archivstück ist ungetypt (eine frühere Version hat es
@@ -31,6 +32,14 @@ export function creditedByTenancy(settlement: unknown, heating: boolean): Map<st
     out.set(id, (out.get(id) ?? 0) + cents)
   }
   return out
+}
+
+// Je Abschluss des Bestands einmal gezogen, für beide Arten zugleich (#1084, db/standText.ts): Die Steuer aller Objekte
+// und die offenen Posten fragen jeden Abschluss mehrfach, auch über das Mietkonto (ledgerStatements.ts).
+const creditedPair = standExtract((stand) => ({ object: creditedByTenancy(stand, false), heating: creditedByTenancy(stand, true) }))
+export const creditedOf = (entry: object, heating: boolean): ReadonlyMap<string, number> => {
+  const pair = creditedPair(entry)
+  return heating ? pair.heating : pair.object
 }
 
 type Part = AbsorbedPrepayment['parts'][number]
@@ -78,7 +87,7 @@ export function absorbedPrepaymentsOf(input: {
     const p = periodOfKey(input.rules, c.period)
     if (p === null) continue
     const after = () => closingDay(c.closedAt, `Die abgeschlossene Abrechnung ${dayText(p.from)} bis ${dayText(p.to)}`)
-    const credited = creditedByTenancy(Reflect.get(c, 'settlement'), false)
+    const credited = creditedOf(c, false)
     for (const t of input.tenancies) {
       const cents = credited.get(t.id)
       if (cents === undefined) continue
@@ -97,7 +106,7 @@ export function absorbedPrepaymentsOf(input: {
     const plant = input.plants.find((x) => x.id === c.plantId)
     if (plant === undefined) continue
     const after = () => closingDay(c.closedAt, `Die abgeschlossene Heizkostenabrechnung der Heizperiode ab ${monthText(String(c.period))}`)
-    const credited = creditedByTenancy(Reflect.get(c, 'settlement'), true)
+    const credited = creditedOf(c, true)
     for (const t of input.tenancies) {
       const cents = credited.get(t.id)
       if (cents === undefined || !plantsOf(t.unitId).includes(plant)) continue

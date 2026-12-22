@@ -77,7 +77,7 @@ import { co2ApplicableFrom, co2CostsBefore, co2CostsCountedFrom, co2CostsExclude
 import { gmodgHeating43 } from '../../shared/law/gmodg.ts'
 // rangeOverlapDays: Überlappung zweier Zeiträume in Tagen, eine Stelle mit der Monatsregel.
 import { compareText, largestRemainder } from './apportion.ts'
-import { monthShare, monthSoll, monthSollWithVat, overlapDays as rangeOverlapDays, rateAtMonth, rateInMonth, vatMonthOf, vatOfRate, type MonthlySchedule, type MonthSollVat, type SollComponent } from '../../shared/monthRate.ts'
+import { monthShare, monthSoll, monthSollWithVat, overlapDays as rangeOverlapDays, overlapDaysAfter, rateAtMonth, rateInMonth, vatMonthOf, vatOfRate, type MonthlySchedule, type MonthSollVat, type SollComponent } from '../../shared/monthRate.ts'
 import { chargedBasis, inputVatAssumedNone, monthWeights, prepaymentInvoicedAt, roundHalfAway as roundVat, splitCharge, vatInPaid, vatStepAt } from '../../shared/vat.ts'
 import { CARETAKER_OFFSET_PREFIX, caretakerOffsetsAsOf, caretakerFeeInMonth, caretakerOffsetsForTax, fullyOffset } from './caretaker.ts'
 import { caretakerDays } from '../../shared/caretaker.ts'
@@ -1028,7 +1028,7 @@ function segmentsOf(readings: SnapshotReading[]): readonly MeterSegment[] {
 }
 function coveredDaysOf(readings: SnapshotReading[], from: string, to: string): number {
   return segmentsOf(readings).reduce(
-    (a, seg) => a + rangeOverlapDays(new Date(toUTC(seg.from) + MS_DAY).toISOString().slice(0, 10), seg.to, from, to),
+    (a, seg) => a + (overlapDaysAfter(seg.from, seg.to, from, to) ?? rangeOverlapDays(new Date(toUTC(seg.from) + MS_DAY).toISOString().slice(0, 10), seg.to, from, to)),
     0,
   )
 }
@@ -2588,7 +2588,10 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
   }
   const given: readonly TaxPart[] = parts ?? [{ snapshot, items: snapshot.costItems.filter((c) => c.period === snapshot.period.key) }]
   const used = given.filter((p) => !p.carryOnly)
-  const ledger = rentLedger(snapshot)
+  // Die Zeilen des Mietkontos genau wie in `rentLedger` (ohne `asOf`), ohne dessen Listen der Ausgezogenen
+  // (`carriedOnly`, `settlementOnly`): Die Steuer liest nur die Zeilen und ihr Soll, und die Konten der Ausgezogenen
+  // kosteten auf dem Messbestand `xl` ein Fünftel der Steuer aller Objekte (#1084).
+  const ledger = { rows: ledgerRows(snapshot, calendarYearPeriod(snapshot.year), {}) }
   // Der Stellplatz als eigener Posten (#829) gehört zur Miete ohne Umlagen wie eine Kaltmiete, die ihn einschließt.
   const parkingRentSollCents = ledger.rows.reduce((a, r) => a + (r.parkingRentYearCents ?? 0), 0)
   const withParkingRows = ledger.rows.some((r) => r.parkingRentYearCents !== undefined)
@@ -2598,7 +2601,7 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
   // Die Pauschale (#93) gehört zum Soll wie Kaltmiete und Vorauszahlung und bekommt ihre eigene
   // Zeile; sonst stünde sie in der Summe, ohne dass die Aufstellung sie nennt.
   const flatRateSollCents = ledger.rows.reduce((a, r) => a + r.flatRateYearCents, 0)
-  const sollCents = ledger.totals.sollYearCents
+  const sollCents = ledger.rows.reduce((a, r) => a + r.sollYearCents, 0)
 
   // **Zugeflossen ist, was da ist, und nicht, was eine Zeile hat** (§ 11 Abs. 1 Satz 1 EStG).
   // Deshalb wird hier nach Datum summiert und nicht `ledger.totals.paidYearCents` genommen.

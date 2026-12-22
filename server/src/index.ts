@@ -37,6 +37,7 @@ import { vacancyCsv, vacancyReport } from './vacancy.ts'
 import { vacancyFilename } from '../../shared/vacancy.ts'
 import { ledgerStatementsFor, ledgerStatementsOfYear } from './ledgerStatements.ts'
 import { ClosedAtUnreadable } from './absorbedPrepayments.ts'
+import { warmExtracts } from './db/standText.ts'
 import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor, TenancyStartMissing, wayOf, type Snapshot } from './snapshot.ts'
 import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
@@ -92,7 +93,7 @@ import { mayBeDiscardedFrom } from '../../shared/discard.ts'
 import { depositReleaseForm, depositReleaseTitle, depositState } from '../../shared/deposit.ts'
 import { costPerAreaCsv, costPerAreaReport } from './costPerArea.ts'
 import { costPerAreaFilename } from '../../shared/costPerArea.ts'
-import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, readLandlordVatStatus, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
+import { onFreshClosed, readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, readLandlordVatStatus, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
 import { lettersFor, letterDoc } from './letter.ts'
 import { readInstallationRentLetterTexts, readPropertyRentLetterTexts, saveInstallationRentLetterTexts, savePropertyRentLetterTexts } from './db/rentLetterTexts.ts'
 import { DEFAULT_RENT_LETTER_TEXTS, mergeRentLetterTexts, parseRentLetterTexts } from '../../shared/rentLetterTexts.ts'
@@ -9145,6 +9146,8 @@ await ACCESS.applyEnvPassword()
 // Datenbank im alten Ordner oder stiege aus einer alten db.json um. Was die Kopie zeigt, ist der Stand beim Umzug, denn
 // geändert wird hier ohnehin nichts (423).
 const OPEN_DIR = MOVED_AWAY ? movedView(DATA_DIR) : DATA_DIR
+// #1084: Aus frisch gelesenen Abschlüssen in Pausen vorab ziehen, was Steuer und offene Posten aus ihnen brauchen.
+onFreshClosed(warmExtracts)
 try {
   database = await openDatabase({ dataDir: OPEN_DIR, fromStore: RELOCATION_FROM_STORE })
 } catch (err) {

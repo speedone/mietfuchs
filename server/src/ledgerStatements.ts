@@ -15,7 +15,7 @@
 import { periodLabel, periodMonths, periodsBetween, rulesOf, settlementDeadline } from '../../shared/period.ts'
 import { plantRules, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
 import type { BillingPeriod, PeriodKey } from '../../shared/types.ts'
-import { creditedByTenancy } from './absorbedPrepayments.ts'
+import { creditedByTenancy, creditedOf } from './absorbedPrepayments.ts'
 import { compareText } from './apportion.ts'
 import type { LedgerStatement } from './calc.ts'
 import { wayOf, type Snapshot } from './snapshot.ts'
@@ -75,7 +75,7 @@ export function ledgerStatementsFor(
       deadline: settlementDeadline(p),
       closed: c !== undefined,
       sentAt: c?.sentAt ?? null,
-      credited: c ? creditedByTenancy(c.settlement, false) : null,
+      credited: c ? creditedOf(c, false) : null,
       covers: (tenancyId, month, component) => component === 'prepayment' || (separateOf(tenancyId, month)?.period ?? null) === null,
       ...(c !== undefined && propertyId !== undefined ? { owner: `objekt:${propertyId}|${p.key}` } : {}),
     })
@@ -91,7 +91,7 @@ export function ledgerStatementsFor(
         deadline: settlementDeadline(h),
         closed: c !== undefined,
         sentAt: c?.sentAt ?? null,
-        credited: c ? creditedByTenancy(c.settlement, true) : null,
+        credited: c ? creditedOf(c, true) : null,
         ...(c !== undefined && propertyId !== undefined ? { owner: `anlage:${plant.id}|${h.key}` } : {}),
         covers: (tenancyId, month, component) => {
           if (component !== 'heatingPrepayment') return false

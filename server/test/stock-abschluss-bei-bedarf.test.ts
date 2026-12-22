@@ -13,6 +13,7 @@ import path from 'node:path'
 import { closedSettlements } from '../src/db/schema.ts'
 import type { OpenedDatabase } from '../src/db/open.ts'
 import { readClosedSettlements, readStock } from '../src/db/read.ts'
+import { standExtract } from '../src/db/standText.ts'
 import { frozenSettlementOf } from '../src/snapshot.ts'
 import { NewerFrozenFormat, FROZEN_FORMAT, FROZEN_FORMAT_FIELD, FROZEN_VERSION_FIELD } from '../src/frozenStand.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
@@ -85,9 +86,14 @@ test('Abschluss bei Bedarf: der Bestand entpackt den Stand erst beim Zugriff', a
       if (first === undefined) return assert.fail('kein Abschluss im Bestand')
       assert.equal(first.prepaymentCents, 50000)
       assert.equal(first.selfUsedShareCents, 1200)
-      assert.equal(parsedStands, 1, 'beim ersten Zugriff einmal entpackt')
+      assert.equal(parsedStands, 1, 'für den Auszug einmal entpackt')
+      assert.equal(first.prepaymentCents, 50000)
+      assert.equal(parsedStands, 1, 'der Auszug ist gemerkt')
+      // Der ganze Stand wird für den Auszug nicht behalten (#1084), beim ersten Zugriff auf ihn also einmal entpackt.
       assert.equal(Reflect.get(Object(first.settlement), 'marker'), 'gross')
-      assert.equal(parsedStands, 1, 'und danach nicht wieder')
+      assert.equal(parsedStands, 2, 'der ganze Stand beim ersten Zugriff')
+      assert.equal(Reflect.get(Object(first.settlement), 'marker'), 'gross')
+      assert.equal(parsedStands, 2, 'und danach nicht wieder')
     } finally {
       JSON.parse = parse
     }
@@ -101,4 +107,32 @@ test('Abschluss bei Bedarf: ein Stand aus einer neueren Version wird weiter beim
       await assert.rejects(opened.read((db) => readClosedSettlements(db)), NewerFrozenFormat, `Format ${String(format)}`)
     })
   }
+})
+
+test('Abschluss bei Bedarf: Auszüge (standExtract) entpacken den Stand einmal für alle und behalten ihn nicht', async () => {
+  await withDatabase(async (opened) => {
+    await insertClosed(opened, 'c1', 2024, stampFrozen(stand('auszug'), '0.0.0-test'))
+    const markerOf = standExtract((s) => Reflect.get(Object(s), 'marker'))
+    const statementsOf = standExtract((s) => (Array.isArray(Reflect.get(Object(s), 'statements')) ? 'liste' : 'keine'))
+    const parse = JSON.parse
+    let parsedStands = 0
+    JSON.parse = function (text: string, reviver?: (this: unknown, key: string, value: unknown) => unknown) {
+      if (typeof text === 'string' && text.includes('"marker":"auszug"')) parsedStands++
+      return parse(text, reviver)
+    }
+    try {
+      const stock = await opened.read((db) => readStock(db))
+      const first = stock.closedSettlements[0] ?? assert.fail('kein Abschluss im Bestand')
+      assert.equal(markerOf(first), 'auszug')
+      assert.equal(statementsOf(first), 'liste')
+      assert.equal(markerOf(first), 'auszug')
+      assert.equal(parsedStands, 1, 'ein Entpacken für beide Auszüge')
+      assert.equal(Reflect.get(Object(first.settlement), 'marker'), 'auszug')
+      assert.equal(parsedStands, 2, 'der ganze Stand wurde nicht behalten')
+      // Ein offener Eintrag (Tests, Schnappschüsse ohne Bestand) liest wie bisher über sein Feld.
+      assert.equal(markerOf({ settlement: { marker: 'offen' } }), 'offen')
+    } finally {
+      JSON.parse = parse
+    }
+  })
 })
