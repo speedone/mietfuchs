@@ -30,6 +30,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
     nach Kostenart gruppiert eine Spalte `Kostenart`. In „Ergebnisse der Abrechnungen über die Jahre“ bleibt die Zeile `Summe` eines
     Zeitraums ohne Ergebnis leer statt 0,00, und beim Leerstand nennt ihr Hinweis auch Einheiten ohne vereinbarte Miete.
     Gibt es mehr als ein Objekt, nennt auch der Name der Datei „Kosten je Wohnung“ das Objekt.
+- Drei weitere Berichte in der Seite, die bisher nur Links auf andere Seiten waren
+  ([#1145](https://github.com/speedone/mietfuchs/issues/1145)): „Kosten im Überblick und zum Vorjahr“ (je Kostenart mit Vorjahr, dazu der
+  Anteil von Mietern und Vermieter), „Nachzahlungen und Guthaben aus Abrechnungen“ (jeder Posten mit dem, was heute offen ist) und
+  „Mieterhöhungen im Überblick“ (frühester Zugang, Kappungsgrenze und höchster Mehrbetrag, ohne Vergleichsmiete). Alle drei gehen
+  über mehrere Objekte, mit Filter, Druck und CSV-Datei. „Bearbeiten“ führt zur Arbeitsseite, dort gleich zum richtigen Objekt; die
+  Arbeitsseiten bleiben, wie sie sind. In den letzten beiden erscheint „Filter“ auch bei einem kleinen Haus, sobald es verschiedene
+  Stände gibt.
 - Stand des Mietverhältnisses drucken: ein Blatt nur zu einem Mieter mit Mietkonto, Ergebnissen der Abrechnungen, offenen
   Forderungen samt Raten und Kaution zum heutigen Tag, etwa für den Mieter, Ihre Unterlagen oder eine Kanzlei. Beträge stehen
   getrennt und werden nicht verrechnet; Daten anderer Mieter und Ihre Notizen stehen nicht darauf. Sie finden es im
@@ -109,7 +116,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mieter“ (vorher zwei Fenster der Abrechnung, eines je Objekt und eines für alle), „Belegung“ und „Müllmeldung“ (vorher Fenster im
   Reiter „Wohnungen“ der Stammdaten); ihre Knöpfe an den alten Stellen führen in den Bericht, Zahlen, Druck und
   CSV-Datei bleiben gleich. Was in einer Arbeitsseite steht, weil man dort damit arbeitet (Zahlungen, Kautionen,
-  Mieterhöhungen, Anlage V), nennt die Liste „Zahlen in den Arbeitsseiten“ darunter mit einem Knopf dorthin. Was für
+  Anlage V), nennt die Liste „Zahlen in den Arbeitsseiten“ darunter mit einem Knopf dorthin. Was für
   Ihren Bestand nichts ergibt, fehlt (die Mietrückstände aller Objekte bei nur einem) oder nennt, was noch fehlt
   ([#1099](https://github.com/speedone/mietfuchs/issues/1099), [#1128](https://github.com/speedone/mietfuchs/issues/1128)).
 - Bericht „Instandhaltung je Objekt“ (Seite „Berichte“, unter „Was kostet mein Haus?“): je Jahr und je Wohnung
@@ -122,8 +129,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   je Mieter und Abrechnungszeitraum Nachzahlung oder Guthaben, Betriebs- und Heizkosten getrennt, wie „Ergebnis je
   Mieter“ sie zeigt; abgeschlossene Abrechnungen wie abgeschlossen, offene als vorläufig. Je Zeitraum die Summe und welcher
   Anteil der Kosten durch Vorauszahlungen gedeckt war, dazu ein Hinweis, wenn ein Mieter in den letzten abgeschlossenen
-  Abrechnungen mehrmals in Folge mehr als eine monatliche Vorauszahlung nachzahlt (§ 560 Abs. 4 BGB). Als Diagramm und Tabelle, zum Drucken und als CSV. Die
-  Kachel „Nachzahlungen und Guthaben aus Abrechnungen“ (offene Posten im Mietkonto) bleibt daneben
+  Abrechnungen mehrmals in Folge mehr als eine monatliche Vorauszahlung nachzahlt (§ 560 Abs. 4 BGB). Als Diagramm und Tabelle, zum Drucken und als CSV. Der
+  Bericht „Nachzahlungen und Guthaben aus Abrechnungen“ (was davon noch offen ist) steht daneben
   ([#1109](https://github.com/speedone/mietfuchs/issues/1109)).
 - Bericht „Leerstand und Mietausfall“ (Seite „Berichte“, „Wie ist belegt?“): je Objekt und Kalenderjahr die
   freien Tage und Monate jeder Einheit mit Zeiträumen, die entgangene Kaltmiete als Schätzung zur zuletzt vereinbarten

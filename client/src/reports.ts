@@ -7,7 +7,7 @@
 // Kennung kommt in `ReportViewId`, sein Baustein in `REPORT_VIEWS` (reportViews.tsx). Ohne Gruppe steht er unter „Neue
 // Berichte“, mit Gruppe unter seiner Frage. Sonst ändert sich nichts.
 import { splitTarget, tabLabel, viewLabel, type NavTarget, type PAGE_VIEWS } from './nav'
-import { drawerTarget, RENT_ARREARS_TARGET, SETTLEMENT_CLAIMS_TARGET } from './jumpTargets'
+import { RENT_ARREARS_TARGET } from './jumpTargets'
 import type { JumpTarget } from './focus'
 
 // Was die Seite vom Bestand weiß: nicht archivierte Objekte, Wohnungen und Mietverhältnisse des gewählten Objekts.
@@ -55,9 +55,9 @@ const needsMany = (s: ReportStock): ReportFit => (s.activeProperties >= 2 ? 'sho
 
 export const REPORTS: readonly ReportEntry[] = [
   {
-    kind: 'link', id: 'costsOverview', group: 'kosten', title: 'Kosten im Überblick und zum Vorjahr',
-    text: 'Die Kosten des Zeitraums nach Kostenart, daneben das Vorjahr und was sich geändert hat.',
-    target: 'kosten:vergleich',
+    kind: 'report', id: 'costsOverview', group: 'kosten', title: 'Kosten im Überblick und zum Vorjahr',
+    text: 'Die Kosten des Zeitraums nach Kostenart, daneben das Vorjahr und was sich geändert hat, mit dem Anteil der Mieter.',
+    view: 'costsOverview',
   },
   {
     kind: 'report', id: 'costsByUnit', group: 'kosten', title: 'Kosten je Wohnung',
@@ -75,7 +75,7 @@ export const REPORTS: readonly ReportEntry[] = [
     view: 'tenantResults', fits: needsTenancy,
   },
   {
-    // #1109: neben „Nachzahlungen und Guthaben aus Abrechnungen“ (offene Posten im Mietkonto) die Ergebnisse selbst über die Jahre
+    // #1109: neben „Nachzahlungen und Guthaben aus Abrechnungen“ (was davon offen ist) die Ergebnisse selbst über die Jahre
     kind: 'report', id: 'resultHistory', group: 'abrechnung', title: 'Ergebnisse der Abrechnungen über die Jahre',
     text: 'Nachzahlung oder Guthaben jedes Mieters in allen Abrechnungszeiträumen, Betriebs- und Heizkosten getrennt, mit Summe je Zeitraum.',
     view: 'resultHistory', fits: needsTenancy,
@@ -91,9 +91,9 @@ export const REPORTS: readonly ReportEntry[] = [
     target: 'mietkonto:zahlungen', fits: needsTenancy,
   },
   {
-    kind: 'link', id: 'settlementClaims', group: 'zahlungen', title: 'Nachzahlungen und Guthaben aus Abrechnungen',
+    kind: 'report', id: 'settlementClaims', group: 'zahlungen', title: 'Nachzahlungen und Guthaben aus Abrechnungen',
     text: 'Was aus den abgeschlossenen Abrechnungen im gewählten Kalenderjahr noch offen ist: Nachzahlungen und Guthaben je Mieter.',
-    target: 'mietkonto:zahlungen', focus: SETTLEMENT_CLAIMS_TARGET, fits: needsTenancy,
+    view: 'settlementClaims', fits: needsTenancy,
   },
   {
     kind: 'link', id: 'deposits', group: 'zahlungen', title: 'Kautionen',
@@ -101,9 +101,9 @@ export const REPORTS: readonly ReportEntry[] = [
     target: 'mietkonto:kautionen', fits: needsTenancy,
   },
   {
-    kind: 'link', id: 'rentIncreases', group: 'miete', title: 'Mieterhöhungen im Überblick',
+    kind: 'report', id: 'rentIncreases', group: 'miete', title: 'Mieterhöhungen im Überblick',
     text: 'Je Mietverhältnis, ab wann eine Erhöhung möglich ist und wie viel die Kappungsgrenze erlaubt.',
-    target: 'stammdaten:mietverhaeltnisse', focus: drawerTarget('rentIncreaseOverview'), fits: needsTenancy,
+    view: 'rentIncreases', fits: needsTenancy,
   },
   {
     kind: 'report', id: 'rentHistory', group: 'miete', title: 'Miete im Verlauf',

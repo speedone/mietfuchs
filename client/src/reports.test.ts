@@ -66,12 +66,9 @@ test('jedes Ziel ist gültig, und der Ort steht als „Seite · Reiter“', () =
     if (r?.kind !== 'link') return expect.fail(`${id} fehlt oder ist kein Sprung`)
     return r
   }
-  expect(whereOf(link('costsOverview'))).toBe('Kosten · Überblick & Vorjahr')
   expect(whereOf(link('rentArrears'))).toBe('Cockpit · Alle Objekte')
   expect(whereOf(link('deposits'))).toBe('Mietkonto · Kautionen')
   expect(whereOf(link('anlageV'))).toBe('Steuer (Anlage V)')
-  expect(link('rentIncreases')).toMatchObject({ target: 'stammdaten:mietverhaeltnisse', focus: { kind: 'drawer', drawer: 'rentIncreaseOverview' } })
-  expect(link('settlementClaims').focus).toEqual({ kind: 'section', section: 'settlementClaims' })
   expect(link('rentArrears')).toMatchObject({ target: 'cockpit', focus: { kind: 'section', section: 'rentArrears' } })
 })
 
@@ -82,6 +79,9 @@ test('Kosten je Wohnung, Ergebnis je Mieter, Belegung und Müllmeldung sind Beri
   expect(kinds).toMatchObject({
     costsByUnit: 'costsByUnit', tenantResults: 'tenantResults', occupancy: 'occupancy', wasteReport: 'wasteReport',
   })
+  // #1145: vorher nur Links; übrig sind die Zahlen, die noch keinen eigenen Bericht haben
+  expect(kinds).toMatchObject({ costsOverview: 'costsOverview', settlementClaims: 'settlementClaims', rentIncreases: 'rentIncreases' })
+  expect(REPORTS.filter((r) => r.kind === 'link').map((r) => r.id)).toEqual(['rentArrears', 'payments', 'deposits', 'anlageV'])
   // Der frühere Reiter „Kosten je Wohnung“ führt in den Bericht
   expect(splitTarget('kosten:wohnungen')).toEqual({ tab: 'berichte', view: 'costsByUnit' })
   expect(Object.keys(PAGE_VIEWS.kosten)).toEqual(['positionen', 'vergleich'])

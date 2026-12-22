@@ -3,11 +3,11 @@
 // nichts selbst; weggelassen und addiert wird in tenantResultsView.ts. Ohne Wahl steht genau der Abrechnungszeitraum der
 // Seitenleiste da, sonst alle, die im gewählten Jahr beginnen.
 import { useMemo, useRef } from 'react'
-import { api, fmtDate } from '../api'
+import { api } from '../api'
 import { saveBlob } from '../download'
 import { effectiveLandlord } from '../landlord'
 import { usePeriod } from '../period'
-import { localToday } from '../periodForm'
+import { localToday, otherPeriods } from '../periodForm'
 import { withProperty } from '../property'
 import { areaRanges, effectiveText, filterGroups, type UnitFacts } from '../reportFilter'
 import { useReportSelection } from '../reportFilterState'
@@ -17,7 +17,6 @@ import { hiddenResultsText, namesText, RESULTS_NOTE, resultsCsv, resultsPrint, r
 import type { Tenancy, Unit } from '../types'
 import { unitFactsOf } from '../unitFacts'
 import { useReportParts, useWhenFresh } from '../useReportParts'
-import { periodsBetween, rulesOf } from '../../../shared/period.ts'
 import type { SettlementOverview } from '../../../shared/tenantOverview.ts'
 import { useToast } from './feedback'
 import LoadGate from './LoadGate'
@@ -26,11 +25,6 @@ import ReportFrame from './ReportFrame'
 import TenantOverviewTable from './TenantOverviewTable'
 
 type Loaded = Pick<ResultsPart, 'parts' | 'tenancies'> & { numbers: [string, string][] }
-
-// Zeiträume des Objekts, die im Jahr beginnen, außer dem gezeigten: Nach einer Umstellung sind es zwei
-export function otherPeriods(property: Parameters<typeof rulesOf>[0], year: number, shownKey: string): string[] {
-  return periodsBetween(rulesOf(property), `${year}-01-01`, `${year}-12-31`).filter((p) => p.from.startsWith(`${year}-`) && p.key !== shownKey).map((p) => `${fmtDate(p.from)} bis ${fmtDate(p.to)}`)
-}
 
 export default function TenantResultsReport({ onClose, settings = null }: ReportViewProps) {
   const sel = useReportSelection('tenantResults')

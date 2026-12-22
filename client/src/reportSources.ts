@@ -7,7 +7,7 @@ import { localToday } from './periodForm'
 // `calendar` Kalenderjahr, `period` Abrechnungszeitraum, `day` Stand heute: genau eine Zählweise je Bericht, damit nie zwei
 // zusammen addiert werden.
 export type ReportCounts = 'calendar' | 'period' | 'day'
-export type DimensionId = 'usage' | 'area' | 'cost' | 'alloc' | 'free' | 'result' | 'stage'
+export type DimensionId = 'usage' | 'area' | 'cost' | 'alloc' | 'free' | 'result' | 'stage' | 'claim' | 'increase'
 export type GroupingId = 'none' | 'property' | 'category' | 'status'
 export type ReportScope = {
   counts: ReportCounts
@@ -54,5 +54,13 @@ export const REPORT_SOURCES: Record<ReportViewId, ReportScope> = {
     // Ohne das laufende Jahr gibt es keine Spalte „heute“
     countsText: (range) => { const year = Number(localToday().slice(0, 4)); return `Zählt je Jahr den Stand am 1. Januar${range === null || (range.from <= year && year <= range.to) ? ', dazu heute' : ''}.` },
   },
+  // #1145: Kosten, Forderungen und Mieterhöhungen, bis dahin nur Links auf die Arbeitsseiten
+  costsOverview: { counts: 'period', time: 'year', dims: ['cost', 'alloc'], groupings: ['property'], missing: { usage: 'zählt das ganze Haus', area: 'zählt das ganze Haus' } },
+  settlementClaims: {
+    counts: 'calendar', time: 'year', dims: ['result', 'claim', 'usage', 'area'], groupings: ['property', 'status'], filterFrom: 'claim',
+    countsText: () => 'Zeigt Abrechnungen, deren Zeitraum im Kalenderjahr endet oder die darin versandt, abgeschlossen oder bezahlt wurden, bis zum laufenden Jahr auch ältere, die noch offen sind. Was offen ist: Stand heute.',
+    missing: { stage: 'zählt nur abgeschlossene' },
+  },
+  rentIncreases: { counts: 'day', time: 'none', dims: ['increase', 'area'], groupings: ['property', 'status'], filterFrom: 'increase', missing: { usage: 'zeigt nur Wohnraum' } },
   occupancy: { counts: 'day', time: 'none', dims: ['usage', 'area', 'free'], groupings: ['property', 'status'] },
 }

@@ -71,11 +71,11 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   **Regel (#1128):** Ein Bericht wird nur gelesen, gedruckt oder exportiert und gehört hierher; eine Arbeitsansicht (man
   ändert dort etwas) bleibt auf ihrer Seite.
   Verzeichnis [reports.ts](../../client/src/reports.ts) (`REPORT_GROUPS`, `REPORTS`, `reportSections`): Einträge `report` stehen als
-  Kacheln nach Fragen mit „Ansehen“; Einträge `link` (Zahlen, mit denen man in einer Arbeitsseite arbeitet: Kosten im
-  Überblick, Zahlungen, offene Posten, Kautionen, Mietrückstände, Mieterhöhungen, Anlage V) stehen darunter als Liste
+  Kacheln nach Fragen mit „Ansehen“; Einträge `link` (Mietrückstände, Zahlungen,
+  Kautionen, Anlage V) stehen darunter als Liste
   „Zahlen in den Arbeitsseiten“ und springen mit `target` und `focus` dorthin (Knopf „Zu {Seite · Reiter} →“, `whereOf`).
   `fits` lässt einen Eintrag weg oder nennt den Grund statt des Knopfs. Ein Fenster öffnet das Sprungziel
-  `{ kind: 'drawer', drawer }` (`useDrawerTarget` in focus.ts, nur noch „Mieterhöhungen im Überblick“), die Mietrückstände
+  `{ kind: 'drawer', drawer }` (`useDrawerTarget` in focus.ts, nur noch „Mieterhöhungen im Überblick“, aus „Bearbeiten“ des Berichts), die Mietrückstände
   `{ kind: 'section', section: 'rentArrears' }` (Cockpit zeigt „Alle Objekte“ über `showAll`, ohne die gemerkte Wahl).
   **Seit #1128 Schritt 3 hier**: „Kosten je Wohnung“ (`costsByUnit`, vorher Reiter der Kosten), „Ergebnis je Mieter“
   (`tenantResults`, vorher Fenster der Abrechnung; `tenantResultsAll` ist seit #1144 nur noch ein Sprungziel, das es mit „Alle
@@ -122,6 +122,15 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   und das folgende keine Veränderung; ließ sich keins rechnen, stehen Striche. Je Jahr „Steuer {Jahr} ansehen“
   (`useSwitchCalendarYear`, bei einem anderen Objekt `useSwitchPropertyYear`; aus einer Summe mit Sprungziel
   `section`/`taxOverview` auf die Karte „Alle Objekte {Jahr}“, Steuer.tsx nimmt dafür `focus`). Datei: shared/surplusCsv.ts.
+- **Berichte zu Arbeitsseiten** (#1145: `costsOverview`, `settlementClaims`, `rentIncreases`; Logik in
+  [costsOverviewView.ts](../../client/src/costsOverviewView.ts), [settlementClaimsReportView.ts](../../client/src/settlementClaimsReportView.ts),
+  [rentIncreaseReportView.ts](../../client/src/rentIncreaseReportView.ts)): vorher nur Links. Sie teilen die Rechnung mit ihrer
+  Arbeitsseite (`compareCosts` in costComparison.ts, `claimsForYear` und `claimView`, `overviewViewRows` und die Zellen `capLines` …), und
+  die Dateien der letzten beiden entstehen aus der `TableSpec` der Arbeitsseite. Tabellen beschreibt reportList.ts einmal für Bildschirm
+  ([ReportTable.tsx](../../client/src/components/ReportTable.tsx)) und Blatt (`printTable`). „Bearbeiten“ (`EditButton`) wechselt erst Objekt
+  und Zeitraum, dann die Seite. Kosten: Ein Objekt ohne Kosten im Jahr zählt auch mit seinem Vorjahr nicht, fehlt einem das Vorjahr,
+  gibt es über alle keine Veränderung; mit einem Filter nach Kosten entfallen die Anteile, denn die Abrechnung kennt sie nur für alle
+  Kosten. Mieterhöhungen: ohne Vergleichsmiete und ohne den gemerkten Mindestbetrag, der sonst still den Stand änderte.
 - **Betriebskosten je m² im Verlauf** (#1101, `costPerM2`, [CostPerAreaReport.tsx](../../client/src/components/CostPerAreaReport.tsx),
   Logik in [costPerAreaView.ts](../../client/src/costPerAreaView.ts)): lädt `GET /api/cost-per-area` je Objekt. Diagramm der
   Betriebskosten je m² (nur Zeiträume mit Fläche), Tabelle je Zeitraum mit der Veränderung als zweiter Zeile (als eigene Spalten

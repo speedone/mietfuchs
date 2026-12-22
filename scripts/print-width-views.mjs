@@ -1195,6 +1195,46 @@ export const PRINT_VIEWS = [
       await attached(page.locator('.list-print'), 'Blatt „Ergebnis je Mieter“ im Dokument')
     },
   },
+  // #1145: die Berichte zu Arbeitsseiten über alle Objekte und je Objekt, mit eigenem Haus: langes Wort in Objekt, Wohnung, Mieter
+  // und Kostenart, Beträge im Zehntausenderbereich, eine abgeschlossene Abrechnung mit Nachzahlung und Guthaben.
+  ...[
+    { name: 'kosten-zum-vorjahr', title: 'Kosten im Überblick und zum Vorjahr' },
+    { name: 'nachzahlungen-und-guthaben', title: 'Nachzahlungen und Guthaben aus Abrechnungen' },
+    { name: 'mieterhoehungen-im-ueberblick', title: 'Mieterhöhungen im Überblick' },
+  ].map(({ name, title }) => ({
+    name,
+    label: `${title}, A4 quer (Seite Berichte)`,
+    landscape: true,
+    async setup(api, ids, stock) {
+      if (ids.berichtshaus) return
+      const { YEAR } = stock
+      const house = await createHouse(api, {
+        name: `Berichtsweg ${LONG_WORD}`, address: 'Berichtsweg 5, 12345 Musterstadt', flats: [
+          { name: `EG ${LONG_WORD}`, areaM2: 70, floor: 'EG', tenant: `Familie ${LONG_WORD}`, start: '2019-01-01', prepay: 10000, rent: 1061000 },
+          { name: 'OG', areaM2: 80, floor: '1. OG', tenant: 'Merve Aksoy-Richter', start: '2019-01-01', prepay: 900000, rent: 64000 },
+        ],
+      })
+      for (const [year, factor] of [[YEAR - 1, 1], [YEAR, 1.4]]) {
+        await api.post(`/api/costItems${house.q}`, { year, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: Math.round(3960000 * factor), key: 'area' })
+        await api.post(`/api/costItems${house.q}`, { year, category: `Wartung ${LONG_WORD}`, description: 'Aufzug', amountCents: Math.round(1230000 * factor), key: 'area' })
+        await api.post(`/api/costItems${house.q}`, { year, category: 'Nicht umlagefähig', description: 'Verwaltung', amountCents: 24000, key: 'area' })
+      }
+      await api.post(`/api/settlement/${YEAR}/close${house.q}`, {})
+      ids.berichtshaus = house.id
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.berichtshaus, 'Berichtsweg mit langem Namen')
+      await navigate(page, 'Berichte')
+      await clickButton(page, `Ansehen (${title})`, `Knopf „Ansehen“ der Kachel „${title}“`)
+      const sheet = await report(page, title)
+      await shown(sheet.locator('table').first(), `Tabelle im Bericht „${title}“`)
+      await sheet.getByRole('combobox', { name: 'Objekte' }).selectOption('all')
+      await shown(sheet.getByRole('table', { name: 'Summe je Objekt' }), `Tabelle „Summe je Objekt“ im Bericht „${title}“`)
+      await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
+      await untilPrinted(page, title)
+      await attached(page.locator('.list-print'), `Blatt „${title}“ im Dokument`)
+    },
+  })),
   {
     name: 'zahlungserinnerung',
     label: 'Zahlungserinnerung zu einer offenen Nachzahlung (Seite Mietkonto, #763)',

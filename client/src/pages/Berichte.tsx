@@ -1,8 +1,8 @@
 // Seite „Berichte“ (#1099, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md; bis #1128 „Auswertungen“): die
 // Berichte als Kacheln nach Fragen, jede mit einem Satz und „Ansehen“. Ein Bericht (Art `report`, reportViews.tsx) steht
 // seit #1128 in der Seite statt der Kacheln, über die ganze Breite (seine Tabellen sind bis 1180 px breit, neben einer
-// Liste wären sie zu eng); `berichte:<Kennung>` springt hinein (`useViewJump`). Zahlen, die in einer Arbeitsseite stehen,
-// weil man dort mit ihnen arbeitet (Art `link`), stehen darunter als kurze Liste „Zahlen in den Arbeitsseiten“ mit einem
+// Liste wären sie zu eng); `berichte:<Kennung>` springt hinein (`useViewJump`). Zahlen, die nur in einer Arbeitsseite
+// stehen (Art `link`), stehen darunter als kurze Liste „Zahlen in den Arbeitsseiten“ mit einem
 // Knopf zu ihrem Ort. Die Seite selbst rechnet und lädt nichts; was sie zeigt, steht in reports.ts.
 import { useEffect, useRef, useState } from 'react'
 import PageHeader from '../components/PageHeader'

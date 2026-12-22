@@ -12,9 +12,9 @@
 // Kalenderobjekt wie bisher annehmen (PR 2, G-C6). Erst bei einem anderen Rhythmus stehen dort
 // Schlüssel wie '2025-05'.
 
-import { contextOf, isCalendarRules, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, previousPeriod, settlementDeadline, startYearOf, type PeriodContext } from '../../shared/period.ts'
+import { contextOf, isCalendarRules, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, previousPeriod, rulesOf, settlementDeadline, startYearOf, type PeriodContext } from '../../shared/period.ts'
 import type { BillingPeriod, PeriodChangeAnswers, PeriodChangePreview, PeriodKey, PeriodRules } from './types'
-import { ApiError, parseEuro } from './api'
+import { ApiError, fmtDate, parseEuro } from './api'
 import { MONTH_NAMES, parseMonthText } from './monthText'
 
 export type PeriodChoice = { anchor: string | null; calendarYear: number | null }
@@ -235,4 +235,9 @@ export function periodChangedText(preview: Pick<PeriodChangePreview, 'rules' | '
     rumpf.length > 0 ? `Neuer Rumpfzeitraum ${rumpf.join(', ')}.` : '',
     'Den Zeitraum wählen Sie in der Seitenleiste unter „Abrechnungszeitraum“.',
   ].filter((x) => x !== '').join(' ')
+}
+
+// Zeiträume des Objekts, die im Jahr beginnen, außer dem gezeigten: Nach einer Umstellung sind es zwei
+export function otherPeriods(property: Parameters<typeof rulesOf>[0], year: number, shownKey: string): string[] {
+  return periodsBetween(rulesOf(property), `${year}-01-01`, `${year}-12-31`).filter((p) => p.from.startsWith(`${year}-`) && p.key !== shownKey).map((p) => `${fmtDate(p.from)} bis ${fmtDate(p.to)}`)
 }

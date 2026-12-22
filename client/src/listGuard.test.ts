@@ -43,6 +43,7 @@ const EXCEPTIONS: Record<string, [count: number, reason: string]> = {
   'RentIncreaseGroupDrawer.tsx': [2, FORM],
   'RentIncreaseLetter.tsx': [2, PAPER],
   'RentLetter.tsx': [6, PAPER],
+  'ReportTable.tsx': [1, 'Baustein der Berichte (#1145); Filter, Gruppen, Drucken und CSV hat die Leiste des Berichts'],
   'ServiceImportReview.tsx': [1, FORM],
   'SettlementReminder.tsx': [1, PAPER],
   'SmallRepairYearView.tsx': [1, CALC],

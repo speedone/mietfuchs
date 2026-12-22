@@ -1,0 +1,37 @@
+// Der Vergleich der Kosten je Kostenart mit dem Vorjahr (#1145): eine Rechnung für „Überblick & Vorjahr“ der Kosten und den Bericht
+// „Kosten im Überblick und zum Vorjahr“.
+
+// Ab dieser Abweichung zum Vorjahr gilt eine Kostenart als auffällig.
+// Mieter dürfen Belege einsehen - größere Sprünge sollte man erklären können.
+export const NOTABLE_CHANGE_PCT = 25
+
+export type ComparedCategory = { category: string; currentCents: number; previousCents: number; change: string; notable: boolean }
+export type CostComparison = {
+  // Ohne Kosten im Jahr gibt es nichts zu vergleichen (#142): Jede Kostenart des Vorjahres stünde sonst mit „−100 %“ da, und das
+  // hieße nur, dass noch nichts erfasst ist. `lines` ist dann leer.
+  hasCosts: boolean
+  hasPrevious: boolean
+  lines: ComparedCategory[]
+  currentCents: number
+  previousCents: number
+}
+
+export function changeText(previousCents: number, currentCents: number): string {
+  if (previousCents === 0) return currentCents > 0 ? 'neu' : ''
+  const pct = ((currentCents - previousCents) / previousCents) * 100
+  return `${pct > 0 ? '+' : ''}${pct.toLocaleString('de-DE', { maximumFractionDigits: 0 })} %`
+}
+// `keep`: der Filter des Berichts. Ob es im Jahr überhaupt Kosten gibt, entscheidet der ganze Bestand.
+export function compareCosts(current: ReadonlyMap<string, number>, previous: ReadonlyMap<string, number>, keep: (category: string) => boolean = () => true): CostComparison {
+  const hasCosts = current.size > 0
+  const names = hasCosts ? [...new Set([...current.keys(), ...previous.keys()])].filter(keep).sort((a, b) => (current.get(b) ?? 0) - (current.get(a) ?? 0)) : []
+  const sum = (m: ReadonlyMap<string, number>): number => [...m].reduce((a, [c, cents]) => a + (keep(c) ? cents : 0), 0)
+  return {
+    hasCosts, hasPrevious: previous.size > 0, currentCents: sum(current), previousCents: sum(previous),
+    lines: names.map((category) => {
+      const p = previous.get(category) ?? 0
+      const k = current.get(category) ?? 0
+      return { category, currentCents: k, previousCents: p, change: changeText(p, k), notable: p !== 0 && k !== 0 && Math.abs(k - p) / p * 100 >= NOTABLE_CHANGE_PCT }
+    }),
+  }
+}

@@ -47,6 +47,9 @@ const DIMENSIONS: Record<ValueDim, { group: string; label: (value: string) => st
   result: { group: 'Ergebnis', label: oneOf({ credit: 'Guthaben', backPayment: 'Nachzahlung' }), missing: 'ohne Abrechnungen' },
   stage: { group: 'Stand der Abrechnung', label: oneOf({ draft: 'Entwurf', closed: 'Abgeschlossen', sent: 'Versendet' }), mark: (l) => `Abrechnung: ${l}`, missing: 'ohne Abrechnungen' },
   free: { group: 'Stand', label: oneOf({ yes: 'Nur freie Einheiten' }), missing: 'ohne Belegung' },
+  // Dieselben Stände wie die Chips der Listen, aus denen die Berichte kommen (settlementClaimTableSpec, overviewSpec)
+  claim: { group: 'Stand des Postens', label: oneOf({ open: 'Nachzahlung offen', owed: 'zu erstatten', settled: 'ausgeglichen' }), mark: (l) => `Posten: ${l}`, missing: 'ohne offene Posten' },
+  increase: { group: 'Stand der Mieterhöhung', label: oneOf({ now: 'Jetzt möglich', later: 'Später möglich', missing: 'Angaben fehlen', open: 'Verlangen offen', not: 'Nicht möglich oder ausgeschlossen' }), mark: (l) => `Mieterhöhung: ${l}`, missing: 'ohne Mieterhöhungen' },
 }
 const AREA_MISSING = 'ohne einzelne Einheiten'
 export const AREA_RANGE: FilterRange = { id: 'area', label: 'Wohnfläche', unit: 'm²', kind: 'number', hint: 'Nutzungsart und Wohnfläche nach den Angaben von heute. Ohne Wohnfläche fällt eine Einheit heraus.' }
@@ -89,10 +92,15 @@ export function settlementTest(filter: Pick<ReportFilter, 'filters'>): ((s: Sett
   if (results.length === 0 && stages.length === 0) return null
   return (s) => (results.length === 0 || (s.result !== null && results.includes(s.result))) && (stages.length === 0 || stages.includes(s.stage))
 }
+// Ein Merkmal mit genau einem Wert je Zeile, hier der Stand eines Postens oder einer Mieterhöhung
+export function stateTest(filter: Pick<ReportFilter, 'filters'>, dim: 'claim' | 'increase'): ((state: string) => boolean) | null {
+  const states = valuesOf(filter, dim)
+  return states.length === 0 ? null : (state) => states.includes(state)
+}
 export const onlyFree = (filter: Pick<ReportFilter, 'filters'>): boolean => valuesOf(filter, 'free').includes('yes')
 
 // Nachzahlung vor Guthaben, der Stand wie der Weg der Abrechnung
-const FIXED_ORDER = ['backPayment', 'credit', 'draft', 'closed', 'sent']
+const FIXED_ORDER = ['backPayment', 'credit', 'draft', 'closed', 'sent', 'now', 'later', 'missing', 'open', 'owed', 'settled', 'not']
 // Die Chips je Merkmal, das der Bericht kennt; `values`: je Zeile ein Wert, daraus die Anzahl. Wie bei den Listen entfällt eine
 // Gruppe mit nur einem Wert (sie ließe alles stehen oder nichts), Gewähltes bleibt stehen.
 export function filterGroups(scope: ReportScope, values: Partial<Record<ValueDim, readonly string[]>>, filter: ReportFilter): FilterGroup[] {
