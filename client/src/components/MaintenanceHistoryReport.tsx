@@ -166,11 +166,11 @@ function Body({ view, capped }: { view: MaintenanceView; capped: string }) {
 
 export default function MaintenanceHistoryReport({ onClose }: ReportViewProps) {
   const sel = useReportSelection('maintenance')
-  const { filter, scope, range, grouping, several, chosen } = sel
+  const { filter, applied, scope, range, grouping, several, chosen } = sel
   const { parts: loaded, failed, state, retry, fresh, progress } = useReportParts(chosen, '', fetchHistory)
   const toast = useToast()
   const parts = useMemo((): MaintenancePart[] => loaded.map((p) => ({ id: p.id, name: p.name, ...p.data })), [loaded])
-  const view = useMemo(() => maintenanceView(parts, filter, range, grouping === 'property', several), [parts, filter, range, grouping, several])
+  const view = useMemo(() => maintenanceView(parts, applied, range, grouping === 'property', several), [parts, applied, range, grouping, several])
   const units = useMemo(() => parts.flatMap((p) => p.units), [parts])
   const categories = useMemo(() => parts.flatMap((p) => p.history.years.flatMap((y) => (y.ok ? y.groups.flatMap((g) => g.items.map((i) => i.category)) : []))), [parts])
   const groups = filterGroups(scope, { usage: units.map((u) => u.kind), cost: categories }, filter)

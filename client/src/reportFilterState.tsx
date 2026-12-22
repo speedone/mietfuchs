@@ -7,7 +7,7 @@ import { localToday } from './periodForm'
 import { useProperty } from './property'
 import type { Property } from './types'
 import type { ReportViewId } from './reports'
-import { canChooseProperties, chosenProperties, defaultYearOf, EMPTY_REPORT_FILTER, groupingOf, listedProperties, rangeOf, readReportFilter, yearOf, yearsOf, type ReportFilter, type YearRange } from './reportFilter'
+import { appliedFilter, canChooseProperties, chosenProperties, defaultYearOf, EMPTY_REPORT_FILTER, groupingOf, listedProperties, rangeOf, readReportFilter, yearOf, yearsOf, type ReportFilter, type YearRange } from './reportFilter'
 import { REPORT_SOURCES, type GroupingId, type ReportScope } from './reportSources'
 
 export const REPORT_FILTER_KEY = 'mietfuchs.berichte.filter'
@@ -35,6 +35,8 @@ export function ReportFilterProvider({ value, children }: { value: ReportFilterS
 export type ReportSelection = ReportFilterState & {
   view: ReportViewId
   scope: ReportScope
+  // Der Filter ohne das, was dieser Bericht nicht kennt: damit rechnet er
+  applied: ReportFilter
   properties: readonly Property[]
   current: Property | null
   // Ab zwei nicht archivierten Objekten gibt es „Objekte“ zu wählen
@@ -63,7 +65,7 @@ export function selectionOf(view: ReportViewId, scope: ReportScope, state: Repor
   // Ein künftiges Jahr aus einem anderen Bericht hat hier keine Zahlen
   const year = scope.start === 'past' && wanted > thisYear ? defaultYear : wanted
   return {
-    ...state, view, scope, properties, current, chosen, several, year, defaultYear, thisYear,
+    ...state, view, scope, applied: appliedFilter(filter, scope), properties, current, chosen, several, year, defaultYear, thisYear,
     canChoose: canChooseProperties(properties),
     listed: listedProperties(properties, scope),
     range: scope.time === 'years' ? rangeOf(filter, thisYear) : null,

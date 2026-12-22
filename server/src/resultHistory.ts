@@ -21,10 +21,9 @@ import { settlementPeriodKeysOf } from './settlementPeriodKeys.ts'
 import { rateAtMonth } from '../../shared/monthRate.ts'
 import { isNonResidential, kindAt, type KindUnit } from '../../shared/unitKind.ts'
 import {
-  RESULT_HISTORY_CSV_HEADER, coverageOf, coverageText, periodStand,
+  coverageOf,
   type ResultHistoryCell, type ResultHistoryNotice, type ResultHistoryPeriod, type ResultHistoryReport, type ResultHistoryTenant,
 } from '../../shared/resultHistory.ts'
-import { euro, textField } from './taxReceipts.ts'
 
 export type ResultHistoryInput = {
   property: { id: string; name: string; periodRules?: PeriodRules }
@@ -144,46 +143,5 @@ export async function resultHistoryReport(input: ResultHistoryInput): Promise<Re
   return { propertyId: input.property.id, propertyName: input.property.name, today: input.today, periods, tenants }
 }
 
-// ---------- CSV ----------
-
-const day = (iso: string): string => iso.split('-').reverse().join('.')
-const money = (cents: number | null): string => (cents === null ? '' : euro(cents))
-
-
-// Der Hinweis einer Zelle: ohne Abrechnung, ohne Ergebnis, Fehler, Nachzahlung über einer Monatsrate
-export function cellNotes(c: ResultHistoryCell): string[] {
-  const notes: string[] = []
-  if (c.unsettled) notes.push(`ohne Abrechnung: ${c.unsettled.reason}`)
-  for (const e of c.entries) {
-    const what = e.kind === 'heating' ? `Heizkosten${e.plantName ? ` ${e.plantName}` : ''}` : 'Betriebskosten'
-    if (e.caveat === 'running') notes.push(`${what}: ${e.kind === 'heating' ? 'Heizperiode' : 'Zeitraum'} läuft noch`)
-    if (e.caveat === 'noCosts') notes.push(`${what}: noch keine Kosten erfasst`)
-    if (e.caveat === 'undistributed') notes.push(`${what}: Kosten noch nicht verteilt`)
-    if (e.caveat === 'errors') notes.push(`${what}: Abrechnung enthält noch Fehler, Ergebnis vorläufig`)
-  }
-  if (c.aboveMonthly) notes.push(`Nachzahlung über einer monatlichen Vorauszahlung${c.monthlySource === 'today' ? ' (laut heutiger Staffel)' : ''}`)
-  return notes
-}
-
-// BOM, Semikolon, CRLF, deutsche Beträge, Textfelder gegen Formeln entschärft. Je Zeitraum eine Zeile je Mietverhältnis der
-// Übersicht, dann die Summe des Zeitraums mit der Deckung. Ergebnis mit dem Vorzeichen der Abrechnung (positiv Guthaben).
-export function resultHistoryCsv(r: ResultHistoryReport): string {
-  const lines = [RESULT_HISTORY_CSV_HEADER]
-  r.periods.forEach((p, i) => {
-    const head = [textField(p.label), day(p.from), day(p.to), periodStand(p)]
-    for (const t of r.tenants) {
-      const c = t.cells[i]
-      if (!c) continue
-      lines.push([
-        ...head, textField(t.tenancyId), textField(t.tenantName), textField(t.unitName), money(c.costsCents), money(c.prepaymentCents),
-        money(c.operatingCents), money(c.heatingCents), money(c.balanceCents), money(c.unsettled ? null : c.monthlyPrepaymentCents), '', textField(cellNotes(c).join('; ')),
-      ].join(';'))
-    }
-    const s = p.sums
-    lines.push([
-      ...head, '', 'Summe', '', money(s.total.costsCents), money(s.total.prepaymentCents), money(s.operating.count > 0 ? s.operating.balanceCents : null),
-      money(s.heating.count > 0 ? s.heating.balanceCents : null), money(s.total.balanceCents), '', coverageText(p.coverageTenths).replace(/ %$/, ''), textField([...p.problems, ...(p.deviation ? [p.deviation] : [])].join(' ')),
-    ].join(';'))
-  })
-  return `\ufeff${lines.join('\r\n')}\r\n`
-}
+// Die Datei schreibt shared/resultHistoryCsv.ts
+export { resultHistoryCsv } from '../../shared/resultHistoryCsv.ts'

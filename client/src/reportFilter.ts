@@ -61,6 +61,12 @@ function splitId(id: string): { dim: ValueDim; value: string; label: string } | 
 }
 const valuesOf = (filter: Pick<ReportFilter, 'filters'>, dim: ValueDim): string[] => filter.filters.flatMap((id) => { const p = splitId(id); return p?.dim === dim ? [p.value] : [] })
 
+// Nur, was der Bericht kennt: Die übrigen Merkmale stehen als graue Marke da und dürfen nichts weglassen
+export function appliedFilter(filter: ReportFilter, scope: Pick<ReportScope, 'dims'>): ReportFilter {
+  const { ranges, ...rest } = filter
+  return { ...rest, filters: filter.filters.filter((id) => { const p = splitId(id); return p !== null && scope.dims.includes(p.dim) }), ...(ranges && scope.dims.includes('area') ? { ranges } : {}) }
+}
+
 // `null`: Der Filter grenzt nichts ein, der Bericht nimmt seine Antwort unverändert.
 export function unitTest(filter: Pick<ReportFilter, 'filters' | 'ranges'>): ((u: UnitFacts) => boolean) | null {
   const kinds = valuesOf(filter, 'usage')
@@ -117,11 +123,11 @@ export function areaRanges(scope: ReportScope, areas: readonly (number | null)[]
 export const canChooseProperties = (properties: readonly ReportProperty[]): boolean => properties.filter((p) => !isArchived(p)).length >= 2
 // Was der Bericht anbietet und unter „Alle“ versteht: Der Rückblick zählt archivierte mit (ein verkauftes Haus fehlte sonst in
 // alten Jahren), der Stand heute nicht. Archivierte zuletzt.
-export function listedProperties<P extends ReportProperty>(properties: readonly P[], scope: Pick<ReportScope, 'counts'>): P[] {
+export function listedProperties<P extends ReportProperty>(properties: readonly P[], scope: Pick<ReportScope, 'time'>): P[] {
   const active = properties.filter((p) => !isArchived(p))
-  return scope.counts === 'day' ? active : [...active, ...properties.filter((p) => isArchived(p))]
+  return scope.time === 'none' ? active : [...active, ...properties.filter((p) => isArchived(p))]
 }
-export function chosenProperties<P extends ReportProperty>(filter: ReportFilter, properties: readonly P[], current: P | null, scope: Pick<ReportScope, 'counts'>): P[] {
+export function chosenProperties<P extends ReportProperty>(filter: ReportFilter, properties: readonly P[], current: P | null, scope: Pick<ReportScope, 'time'>): P[] {
   const own = current ? [current] : []
   const chosen = filter.properties
   if (chosen.kind === 'current' || !canChooseProperties(properties)) return own
@@ -206,7 +212,7 @@ function valueMarks(filter: ReportFilter, scope: ReportScope | null): FilterMark
 }
 function allMarks(filter: ReportFilter, scope: ReportScope | null, properties: readonly ReportProperty[], thisYear: number, defaultYear: number | null): FilterMark[] {
   const chosen = filter.properties
-  const listed = listedProperties(properties, scope ?? { counts: 'calendar' })
+  const listed = listedProperties(properties, scope ?? { time: 'years' })
   const time = timeMark(filter.time, scope, thisYear, defaultYear)
   let places: FilterMark[] = []
   if (canChooseProperties(properties)) {

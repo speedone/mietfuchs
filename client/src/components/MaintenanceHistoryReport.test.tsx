@@ -168,3 +168,10 @@ test('Jahre wählen und zurück: nur Auswahl, kein neuer Abruf; ein Jahr ohne Za
   expect(saved[0]?.name).toBe('instandhaltung-Lindenweg-2025.csv')
   expect(calls.length).toBe(loads)
 })
+
+test('ein Merkmal, das der Bericht nicht kennt, steht grau da und lässt nichts weg', async () => {
+  sessionStorage.setItem('mietfuchs.berichte.filter', JSON.stringify({ v: 1, properties: { kind: 'current' }, time: { kind: 'default' }, filters: ['alloc:yes'] }))
+  const drawer = await open()
+  expect(text(await within(drawer).findByRole('table', { name: /je Jahr/ }))).toContain('1.400,00 €')
+  expect(within(drawer).getByRole('button', { name: /Betriebskosten.*gilt hier nicht/ })).toBeTruthy()
+})
