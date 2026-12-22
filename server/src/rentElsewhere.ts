@@ -62,20 +62,25 @@ export function earliestElsewhere(source: Source, propertyId: string, today: str
   return { month: nextMonth(last.until), because: { tenantName: last.tenantName, month: last.month, ...(last.paidOn !== undefined ? { paidOn: last.paidOn } : {}), ...(last.guessed ? { guessed: true as const } : {}) } }
 }
 
+// Mehrere Mieter als Liste, einer je Zeile: Als Fließtext wird die Rückfrage bei zehn Mietern unlesbar. Die Rückfrage im
+// Fenster behält Zeilenumbrüche (`.dialog-msg`, white-space: pre-line).
+const inLines = (items: readonly string[]): string => (items.length === 1 ? ` ${items[0]}. ` : `\n${items.map((x) => `• ${x}`).join('\n')}\n`)
+
 const germanDay = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
 const month = (m: string): string => monthSpanText([m])
 
 // Der offene Rückstand des Objekts zum Tag, wie das Mietkonto ihn zeigt: mit den Abrechnungen, nach denen eine offene
 // Vorauszahlung nicht mehr einzeln einforderbar ist. Dazu je Mietverhältnis Betrag und Monate.
-function openRent(source: QuestionSource, propertyId: string, today: string, only?: ReadonlySet<string>): { cents: number; list: string[] } {
+type OpenOf = { tenancyId: string; tenantName: string; cents: number; text: string }
+function openRent(source: QuestionSource, propertyId: string, today: string, only?: ReadonlySet<string>): { cents: number; list: string[]; rows: OpenOf[] } {
   const span = calendarYearPeriod(Number(today.slice(0, 4)))
   const snapshot = snapshotFor(source, propertyId, span)
   const options = { asOf: today, statements: ledgerStatementsOfYear(source, snapshot, propertyId, span) }
-  const open = snapshot.tenancies.filter((t) => only === undefined || only.has(t.id)).flatMap((t) => {
+  const rows = snapshot.tenancies.filter((t) => only === undefined || only.has(t.id)).flatMap((t): OpenOf[] => {
     const s = rentStatement(snapshot, t.id, options)
-    return s === null || s.openTotalCents <= 0 ? [] : [{ cents: s.openTotalCents, text: `${t.tenantName}: ${euro(s.openTotalCents)} (${monthSpanText(s.open.map((o) => o.month))})` }]
+    return s === null || s.openTotalCents <= 0 ? [] : [{ tenancyId: t.id, tenantName: t.tenantName, cents: s.openTotalCents, text: `${t.tenantName}: ${euro(s.openTotalCents)} (${monthSpanText(s.open.map((o) => o.month))})` }]
   })
-  return { cents: open.reduce((a, o) => a + o.cents, 0), list: open.map((o) => o.text) }
+  return { cents: rows.reduce((a, o) => a + o.cents, 0), list: rows.map((o) => o.text), rows }
 }
 
 // Was laut Mietkonto am Tag aus geführten Monaten offen ist, auch das Gestundete: so viel tilgt eine Verrechnung mit
@@ -95,7 +100,7 @@ export type HeldSource = {
   tenancies: readonly { id: string; tenantName: string }[]; tenantClaims?: readonly StoredTenantClaim[]; claimPayments: readonly Payment[]
   depositPaymentIds?: readonly string[]; installmentPlans?: readonly { tenancyId: string; subject: string; designation?: string }[]
 }
-export function heldArrearsText(source: HeldSource, holds: (c: StoredTenantClaim) => boolean, consequence: string): string | null {
+export function heldArrearsText(source: HeldSource, holds: (c: StoredTenantClaim) => boolean, consequence: string, afterwards = ''): string | null {
   const fromDeposit = new Set(source.depositPaymentIds ?? [])
   const held = (source.tenantClaims ?? []).filter((c) => c.kind === 'arrears' && holds(c)).flatMap((c) => {
     const designation = storedClaimDesignation(c.id)
@@ -109,25 +114,36 @@ export function heldArrearsText(source: HeldSource, holds: (c: StoredTenantClaim
     ]
     return ways.length === 0 ? [] : [`${source.tenancies.find((t) => t.id === c.tenancyId)?.tenantName ?? 'Mietverhältnis'} (${euro(c.amountCents)}): ${andList(ways)}`]
   })
-  return held.length === 0 ? null : `${consequence} Löschen Sie zuerst, was am Mietrückstand aus einem anderen Programm hängt: ${held.join('; ')}. Gespeichert wurde nichts.`
+  return held.length === 0 ? null : `${consequence} Löschen Sie zuerst, was am Mietrückstand aus einem anderen Programm hängt: ${held.join('; ')}.${afterwards === '' ? '' : ` ${afterwards}`} Gespeichert wurde nichts.`
 }
 
-// Eine Wohnung wechselt in ein Objekt mit anderer Angabe: Ihre Mieten folgen dem neuen Objekt, und Monate stehen auf einmal
-// offen oder nicht mehr. Der Satz dazu mit den Beträgen vorher und nachher; `null` ohne Mietverhältnis oder Unterschied.
+// Eine Wohnung wechselt das Objekt, und an einem von beiden steht die Angabe: Ihre Mieten folgen dem neuen Objekt, und Monate
+// stehen auf einmal offen oder nicht mehr. Ihre Zahlungen bestimmen auch, ab wann ein Objekt als geführt gilt; deshalb nennt
+// der Satz zusätzlich jeden übrigen Mieter beider Objekte, bei dem sich der offene Betrag ändert (Durchsicht M1). `null` ohne
+// Mietverhältnis und ohne Unterschied.
 export function movedUnitQuestion(before: QuestionSource, after: QuestionSource, unitId: string, today: string): string | null {
   const homeIn = (s: QuestionSource) => {
     const id = s.units.find((u) => u.id === unitId)?.propertyId
     return s.properties?.find((p) => p.id === id)
   }
   const [from, to] = [homeIn(before), homeIn(after)]
-  if (!from || !to || from.id === to.id || from.rentElsewhereFrom === to.rentElsewhereFrom) return null
+  if (!from || !to || from.id === to.id || (from.rentElsewhereFrom === undefined && to.rentElsewhereFrom === undefined)) return null
   const tenancyIds = new Set(after.tenancies.filter((t) => t.unitId === unitId).map((t) => t.id))
   if (tenancyIds.size === 0) return null
+  const others = [from.id, to.id].flatMap((id) => {
+    const [was, is] = [before, after].map((s) => new Map(openRent(s, id, today).rows.map((r) => [r.tenancyId, r])))
+    return [...new Set([...(was?.keys() ?? []), ...(is?.keys() ?? [])])].filter((t) => !tenancyIds.has(t)).flatMap((t) => {
+      const [then, now] = [was?.get(t)?.cents ?? 0, is?.get(t)?.cents ?? 0]
+      return then === now ? [] : [`${is?.get(t)?.tenantName ?? was?.get(t)?.tenantName ?? ''}: ${euro(now)} statt ${euro(then)}`]
+    })
+  })
+  if (from.rentElsewhereFrom === to.rentElsewhereFrom && others.length === 0) return null
   const then = openRent(after, to.id, today, tenancyIds)
   const kept = (p: { rentElsewhereFrom?: string }): string => (p.rentElsewhereFrom === undefined ? 'führt Mietfuchs die Mieten' : `ziehen Sie die Mieten ab ${month(p.rentElsewhereFrom)} in einem anderen Programm ein`)
-  return `Im bisherigen Objekt ${kept(from)}, im neuen ${kept(to)}. Die Wohnung folgt der Angabe am neuen Objekt: ` +
-    `Offen sind im Mietkonto danach ${euro(then.cents)} (bisher ${euro(openRent(before, from.id, today, tenancyIds).cents)})${then.list.length > 0 ? `, ${then.list.join('; ')}` : ''}.` +
-    (to.rentElsewhereFrom === undefined && then.cents > 0 ? ' Sind diese Mieten eingegangen, erfassen Sie sie danach im Mietkonto des neuen Objekts über „Monate als bezahlt erfassen …“.' : '')
+  return (`Im bisherigen Objekt ${kept(from)}, im neuen ${kept(to)}. Die Wohnung folgt der Angabe am neuen Objekt: ` +
+    `Offen sind im Mietkonto danach ${euro(then.cents)} (bisher ${euro(openRent(before, from.id, today, tenancyIds).cents)})${then.list.length > 0 ? `:${inLines(then.list)}` : '. '}` +
+    (others.length === 0 ? '' : `Mit den Zahlungen der Wohnung ändert sich, ab wann Mietfuchs die Mieten der Objekte führt. Bei den übrigen Mietern sind danach offen:${inLines(others)}`) +
+    (to.rentElsewhereFrom === undefined && then.cents > 0 ? 'Sind diese Mieten eingegangen, erfassen Sie sie danach im Mietkonto des neuen Objekts über „Monate als bezahlt erfassen …“.' : '')).trim()
 }
 
 // Der Satz der Rückfrage, bevor die Angabe gesetzt (`from`) oder zurückgenommen (`null`) wird. `null`: Es ändert sich nichts,
@@ -147,7 +163,7 @@ export function elsewhereQuestion(source: QuestionSource, propertyId: string, to
   const rest = openRent(on, propertyId, today)
   const because = earliest.because
   const open = `Der offene Betrag im Mietkonto beträgt danach ${euro(rest.cents)} (bisher ${euro(openRent(base, propertyId, today).cents)}).` +
-    (rest.list.length === 0 ? '' : ` Offen bleiben ${rest.list.join('; ')}. Sind diese Mieten eingegangen, erfassen Sie sie im Mietkonto über „Monate als bezahlt erfassen …“.${because?.guessed && because.paidOn ? ` War die Zahlung vom ${germanDay(because.paidOn)} für einen früheren Monat, tragen Sie ihn zuerst an der Zahlung ein.` : ''}`)
+    (rest.list.length === 0 ? '' : ` Offen bleiben:${inLines(rest.list)}Sind diese Mieten eingegangen, erfassen Sie sie im Mietkonto über „Monate als bezahlt erfassen …“.${because?.guessed && because.paidOn ? ` War die Zahlung vom ${germanDay(because.paidOn)} für einen früheren Monat, tragen Sie ihn zuerst an der Zahlung ein.` : ''}`)
   if (because === undefined) return `Mietfuchs führt dann keine Mieten dieses Objekts: kein Rückstand, keine Zahlungserinnerung. ${open} In der Abrechnung gelten die Vorauszahlungen laut Vertrag als gezahlt, und in der Steuerübersicht fehlen die Mieten.`
   const ahead = compareText(because.month, earliest.month) >= 0
   const why = because.paidOn === undefined

@@ -177,8 +177,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    erfassten Miete endet das Mietkonto: kein Rückstand, keine Zahlungserinnerung, kein Vorschlag „Miete“ im Kontoauszug.
    Was davor offen ist, bleibt offen, und im Voraus Gezahltes bleibt in seinem Monat; einen späteren Rückstand trägst du als Forderung ein.
    Auf ihn kannst du Zahlungen erfassen, ihn in Raten vereinbaren und die Kaution damit verrechnen („Mietrückstand“, dann „Für
-   Forderung“); in der Steuer steht das Gezahlte in der Zeile „Mietrückstände, als Forderung gezahlt“. Zähle es nicht auch
-   im anderen Programm. In der Abrechnung gelten die
+   Forderung“); in der Steuer steht das Gezahlte in der Zeile „Mietrückstände, als Forderung gezahlt“, und ein Hinweis nennt die Zeilen der Anlage V dafür. Zähle es nicht auch
+   im anderen Programm. Erfasst du später Mieten aus der Zeit dieses Rückstands, sagt Mietfuchs, was du vorher löschst, damit
+   nichts doppelt zählt. In der Abrechnung gelten die
    Vorauszahlungen dieser Monate laut Vertrag als gezahlt; hat ein Mieter weniger gezahlt, passt du sie dort an. In der
    Steuerübersicht fehlen diese Mieten, soweit du sie nicht hier erfasst hast, und sie sagt es: Rechne dazu, was dort
    eingegangen ist. Verschiebst du eine Wohnung in ein Objekt mit anderer Angabe, fragt Mietfuchs vorher nach.

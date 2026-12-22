@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest'
 import { depositState } from '../../shared/deposit.ts'
 import type { DepositEntry } from './types'
-import { claimBeyondDue, DEPOSIT_KIND_OPTIONS, DEPOSIT_PURPOSE_OPTIONS, depositEntryBody, depositPurposeHint, depositStateText, depositStatusLabel, emptyDepositForm, holdBody, rentBeyondOpen, signedCents, withPurpose } from './depositForm'
+import { arrearsBeyondRest, claimBeyondDue, DEPOSIT_KIND_OPTIONS, DEPOSIT_PURPOSE_OPTIONS, depositEntryBody, depositPurposeHint, depositStateText, depositStatusLabel, emptyDepositForm, holdBody, rentBeyondOpen, signedCents, withPurpose } from './depositForm'
 
 // fmtEuro setzt ein geschütztes Leerzeichen vor das Eurozeichen; die Erwartungen stehen mit gewöhnlichem da.
 const text = (...args: Parameters<typeof depositStateText>): string => depositStateText(...args).replace(/\u00a0/g, ' ')
@@ -159,5 +159,15 @@ describe('Verrechnung mit einem Mietrückstand aus einem anderen Programm (#1119
     expect(rentBeyondOpen({ ...body, designatedClaim: 'forderung:f1' }, 0, null)).toBeNull()
     expect(rentBeyondOpen({ ...body, designatedClaim: null }, 10000, { ...body, designatedClaim: 'forderung:f1' })).toEqual({ openCents: 10000, beyondCents: 80000 })
     expect(rentBeyondOpen({ ...body, designatedClaim: null }, 10000, body)).toBeNull()
+  })
+  test('Durchsicht K1: über den Rest des gewählten Mietrückstands hinaus fragt das Fenster nach; bei anderen Forderungen wie bisher nicht', () => {
+    const body = { kind: 'applied' as const, amountCents: 150000, designatedClaim: 'forderung:f1' }
+    const claim = { designation: 'forderung:f1', kind: 'arrears' as const, openCents: 90000 }
+    expect(arrearsBeyondRest(body, [claim])).toEqual({ restCents: 90000, beyondCents: 60000 })
+    expect(arrearsBeyondRest({ ...body, amountCents: 90000 }, [claim])).toBeNull()
+    expect(arrearsBeyondRest(body, [{ ...claim, kind: 'damage' }])).toBeNull()
+    expect(arrearsBeyondRest({ ...body, designatedClaim: null }, [claim])).toBeNull()
+    // Ändern: die bisherige Verrechnung derselben Forderung gehört zum Rest
+    expect(arrearsBeyondRest(body, [claim], { kind: 'applied', amountCents: 60000, designatedClaim: 'forderung:f1' })).toBeNull()
   })
 })

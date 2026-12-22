@@ -8,7 +8,7 @@
 import { and, asc, eq, gt, notExists } from 'drizzle-orm'
 import type { Executor } from './client.ts'
 import { readStock } from './read.ts'
-import { arrearsSuperseded } from '../tenantClaims.ts'
+import { arrearsSuperseded, monthsLedBefore } from '../tenantClaims.ts'
 import { damages, depositEntries, installmentPlans, payments, properties, STORED_CLAIM_KINDS, tenancies, tenantClaims, units } from './schema.ts'
 import { claimTargetOf, storedClaimDesignation } from '../../../shared/claims.ts'
 import { monthSpanText } from '../../../shared/heatingPeriod.ts'
@@ -63,19 +63,21 @@ export async function keepsRentLedger(db: Executor, propertyId: string): Promise
 
 // #1119: Führt ab `rentElsewhereFrom` ein anderes Programm die Mieten, gilt dieselbe Regel wie beim Lesen
 // (`arrearsSuperseded`): Was dann nicht zählte, wird auch nicht angelegt. Der Satz nennt den Monat.
-async function arrearsRefusal(db: Executor, propertyId: string, date: string): Promise<string | null> {
+async function arrearsRefusal(db: Executor, propertyId: string, tenancyId: string, date: string): Promise<string | null> {
   const [property] = await db.select({ from: properties.rentElsewhereFrom }).from(properties).where(eq(properties.id, propertyId))
   const from = property?.from ?? undefined
   if (from === undefined) return (await keepsRentLedger(db, propertyId)) ? ARREARS_FROM_LEDGER : null
   const stock = await readStock(db)
   const all: readonly Pick<Unit, 'id' | 'propertyId'>[] = stock.units
   const own = new Set(all.filter((u) => u.propertyId === propertyId).map((u) => u.id))
-  if (!arrearsSuperseded(date, from, stock.payments, stock.tenancies.filter((t) => own.has(t.unitId)), new Set(stock.depositPaymentIds ?? []))) return null
-  return `Bis ${monthSpanText([previousMonth(from)])} führt Mietfuchs die Mieten dieses Objekts im Mietkonto; ein Rückstand aus dieser Zeit steht dort. Als Forderung tragen Sie nur Rückstände ab ${monthSpanText([from])} ein, dem Monat, ab dem Sie die Mieten in einem anderen Programm einziehen.`
-}
-const previousMonth = (month: string): string => {
-  const k = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 2
-  return `${Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, '0')}`
+  const tenancies = stock.tenancies.filter((t) => own.has(t.unitId))
+  const fromDeposit = new Set(stock.depositPaymentIds ?? [])
+  if (!arrearsSuperseded({ tenancyId, date }, from, stock.payments, tenancies, fromDeposit)) return null
+  const led = monthsLedBefore(tenancyId, from, stock.payments, tenancies, fromDeposit)
+  const [first, next] = [led?.start ?? from, monthSpanText([from])]
+  // Vor dem Mietbeginn gibt es nichts zu fordern; führt das Konto ab dort, bleibt nur „ab“.
+  const begins = tenancies.find((t) => t.id === tenancyId)?.start.slice(0, 7) === first
+  return `Für ${monthSpanText([first, led?.end ?? from])} führt Mietfuchs die Miete dieses Mietverhältnisses im Mietkonto; ein Rückstand aus dieser Zeit steht dort. Als Forderung tragen Sie nur Rückstände ${begins ? '' : `von vor ${monthSpanText([first])} oder `}ab ${next} ein, mit einem Stand aus dieser Zeit. Ab ${next} ziehen Sie die Mieten in einem anderen Programm ein.`
 }
 
 async function paymentsOn(db: Executor, id: string): Promise<number> {
@@ -149,8 +151,8 @@ export async function mergeTenantClaim(db: Executor, current: StoredTenantClaim 
   if (kind === 'arrears') {
     // Neu oder zum Rückstand gemacht: nur ohne Mietkonto. Eine gespeicherte bleibt änderbar (Stand nachziehen), auch
     // wenn das Mietkonto inzwischen begonnen hat; sie zählt dann in keiner Summe (`superseded`).
-    const refusal = await arrearsRefusal(db, propertyId, date)
-    if (refusal !== null && (!current || current.kind !== 'arrears' || (current.date !== date && (await arrearsRefusal(db, propertyId, current.date)) === null))) throw new TenantClaimError(409, refusal)
+    const refusal = await arrearsRefusal(db, propertyId, tenancyId, date)
+    if (refusal !== null && (!current || current.kind !== 'arrears' || (current.date !== date && (await arrearsRefusal(db, propertyId, tenancyId, current.date)) === null))) throw new TenantClaimError(409, refusal)
   }
 
   return {
@@ -185,7 +187,7 @@ async function arrearsPayable(db: Executor, tenancyId: string, date: string): Pr
   const propertyId = await propertyOfTenancy(db, tenancyId)
   if (propertyId === null) return false
   const [property] = await db.select({ from: properties.rentElsewhereFrom }).from(properties).where(eq(properties.id, propertyId))
-  return property !== undefined && property.from !== null && (await arrearsRefusal(db, propertyId, date)) === null
+  return property !== undefined && property.from !== null && (await arrearsRefusal(db, propertyId, tenancyId, date)) === null
 }
 
 // Passt die Forderung zum Zweck der Verrechnung mit der Kaution (#1119)? „Mietrückstand“ und die Forderung „Mietrückstand aus

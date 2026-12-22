@@ -116,7 +116,8 @@ test('Zurücknehmen der Angabe: 409 mit Zahlung, Verrechnung oder Raten, danach 
   const off = { rentElsewhere: false, confirmRentElsewhere: true }
   const route = `/api/properties/${c.propertyId}`
   const payment = await ok<Payment>(c.s, 'POST', '/api/payments', payOn(c, 40000))
-  await refused(c.s, 'PUT', route, off, 409, /Mia Muster.*„Zahlungseingänge“/)
+  // S5: Was gelöscht wird, gehört danach als Miete erfasst, sonst fehlt es in der Steuer
+  await refused(c.s, 'PUT', route, off, 409, /Mia Muster.*„Zahlungseingänge“.*danach.*als Miete.*Steuer/)
   assert.ok((await send(c.s, 'DELETE', `/api/payments/${payment.id}`)).ok)
   const entry = await ok<DepositEntry>(c.s, 'POST', '/api/deposit-entries', apply(c, 20000, true))
   await refused(c.s, 'PUT', route, off, 409, /Kaution/)

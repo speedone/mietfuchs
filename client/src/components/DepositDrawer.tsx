@@ -7,7 +7,7 @@ import { depositRates } from '../../../shared/depositRates.ts'
 import { kindAt } from '../../../shared/unitKind.ts'
 import { api, errorText, fmtDate, fmtEuro } from '../api'
 import {
-  claimBeyondDue, DEPOSIT_KIND_OPTIONS, DEPOSIT_PURPOSE_OPTIONS, NO_MONEY_FORM_TEXT, depositEntryBody, depositFormOf, depositKindText, depositPurposeHint, depositStateText, emptyDepositForm, formWithoutMoney,
+  arrearsBeyondRest, claimBeyondDue, DEPOSIT_KIND_OPTIONS, DEPOSIT_PURPOSE_OPTIONS, NO_MONEY_FORM_TEXT, depositEntryBody, depositFormOf, depositKindText, depositPurposeHint, depositStateText, emptyDepositForm, formWithoutMoney,
   holdBody, holdFormOf, rentBeyondOpen, signedCents, withKind, withPurpose, type DepositField, type DepositHoldField, appliedDuringTenancy, APPLIED_DURING_TENANCY_TEXT, DEPOSIT_DEADLINE_TEXT, DEPOSIT_RATES_TEXT, DEPOSIT_TERMINATION_TEXT, rateDepositForm } from '../depositForm'
 import { DEPOSIT_SENDER_MISSING_TEXT, depositLetterView, depositSenderMissing } from '../depositLetter'
 import { depositSettlement } from '../depositSettlement'
@@ -200,6 +200,15 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
       const ok = await confirm({
         title: 'Mehr als der fällige Teil?',
         message: `Diese Forderung ist in Raten vereinbart; fällig sind heute ${fmtEuro(undue.dueCents)}. Mit dem gestundeten Rest können Sie nicht einseitig verrechnen (§ 387 BGB), nur wenn der Mieter einverstanden ist.`,
+        confirmLabel: 'Trotzdem verrechnen',
+      })
+      if (!ok) return
+    }
+    const over = arrearsBeyondRest(result.body, claims.filter((c) => c.tenancyId === tenancy.id), editing)
+    if (over) {
+      const ok = await confirm({
+        title: 'Mehr als dieser Mietrückstand?',
+        message: `Von dieser Forderung sind ${fmtEuro(over.restCents)} offen. Die übrigen ${fmtEuro(over.beyondCents)} stehen dort dann als zu viel gezahlt, Sie schulden sie dem Mieter, und in der Steuer zählen sie als Einnahme.`,
         confirmLabel: 'Trotzdem verrechnen',
       })
       if (!ok) return

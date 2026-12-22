@@ -12,7 +12,7 @@ import { compareName } from '../../shared/compareName.ts'
 import { claimTargetOf, smallRepairDesignation, storedClaimDesignation } from '../../shared/claims.ts'
 import { claimLimitation } from '../../shared/claimLimitation.ts'
 import { smallRepairCommercialOn, smallRepairPaid, smallRepairYear, yearOfRepair, type SmallRepairPaid, type SmallRepairYear } from '../../shared/smallRepair.ts'
-import { rentElsewhereOf } from './rentAllocation.ts'
+import { ledgerStart } from './rentAllocation.ts'
 import type { CostItem, Payment, Property, StoredClaimKind, StoredTenantClaim, Tenancy, TenantClaims, TenantClaimView, Unit } from '../../shared/types.ts'
 
 export type ClaimStock = {
@@ -37,16 +37,37 @@ export function keepsLedgerIn(payments: readonly Pick<Payment, 'id' | 'tenancyId
   return payments.some((p) => p.kind === 'rent' && p.amountCents > 0 && tenancyIds.has(p.tenancyId) && !fromDeposit.has(p.id))
 }
 
-// Ist ein übernommener Mietrückstand (`arrears`) durch das eigene Mietkonto abgelöst? Ja, sobald das Objekt eines führt.
-// Führt ab `from` ein anderes Programm die Mieten (#1119), nur ein Rückstand aus der Zeit davor, und nur, wenn davor ein
-// Konto geführt ist (`rentElsewhereOf`): Dann stehen diese Monate im Mietkonto, und beide zusammen zählten doppelt (Gegenprüfung M2). Ein
-// Rückstand ab `from` kommt nur von dort. Dieselbe Regel entscheidet, was angelegt werden darf (db/tenantClaims.ts).
-export function arrearsSuperseded(date: string, from: string | undefined, payments: readonly (Pick<Payment, 'id' | 'tenancyId' | 'kind' | 'amountCents' | 'date'> & Partial<Pick<Payment, 'designatedMonth'>>)[], tenancies: readonly (Pick<Tenancy, 'id' | 'start' | 'end'> & Partial<Pick<Tenancy, 'contractDate' | 'rentDue' | 'rentDueDay'>>)[], fromDeposit: ReadonlySet<string> = new Set()): boolean {
+type LedgerPayment = Pick<Payment, 'id' | 'tenancyId' | 'kind' | 'amountCents' | 'date'> & Partial<Pick<Payment, 'designatedMonth'>>
+type LedgerPerson = Pick<Tenancy, 'id' | 'start' | 'end'> & Partial<Pick<Tenancy, 'contractDate' | 'rentDue' | 'rentDueDay'>>
+
+// Die Monate, die das Mietkonto dieses Mietverhältnisses vor `from` führt (#1119); `null`, wenn keinen. Je Mietverhältnis:
+// Wer vor dem Beginn der Erfassung auszog, hat kein Konto, auch wenn das Objekt eines führt (Durchsicht S3).
+export function monthsLedBefore(tenancyId: string, from: string, payments: readonly LedgerPayment[], tenancies: readonly LedgerPerson[], fromDeposit: ReadonlySet<string> = new Set()): { start: string; end: string } | null {
   const tenancyIds = new Set(tenancies.map((t) => t.id))
-  if (from === undefined) return keepsLedgerIn(payments, tenancyIds, fromDeposit)
-  if (compareText(date.slice(0, 7), from) >= 0) return false
   const own = payments.filter((p) => tenancyIds.has(p.tenancyId) && !fromDeposit.has(p.id))
-  return keepsLedgerIn(own, tenancyIds) && rentElsewhereOf({ rentElsewhereFrom: from }, own, Number(from.slice(0, 4)), tenancies)?.from !== null
+  const t = tenancies.find((x) => x.id === tenancyId)
+  if (!t || !keepsLedgerIn(own, tenancyIds)) return null
+  const start = ledgerStart(t, own, Number(from.slice(0, 4)), tenancies)
+  if (compareText(start.slice(0, 7), from) >= 0 || (t.end !== null && compareText(start, t.end) > 0)) return null
+  const last = monthBefore(from)
+  return { start: start.slice(0, 7), end: t.end !== null && compareText(t.end.slice(0, 7), last) < 0 ? t.end.slice(0, 7) : last }
+}
+const monthBefore = (month: string): string => {
+  const k = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 2
+  return `${String(Math.floor(k / 12)).padStart(4, '0')}-${String((k % 12) + 1).padStart(2, '0')}`
+}
+
+// Ist ein übernommener Mietrückstand (`arrears`) durch das eigene Mietkonto abgelöst? Ohne `from`, sobald das Objekt eines
+// führt. Führt ab `from` ein anderes Programm die Mieten (#1119), nur ein Rückstand aus den Monaten, die das Konto dieses
+// Mietverhältnisses davor führt: Er steht dort, und beide zusammen zählten doppelt (Gegenprüfung M2). Einer von vorher
+// (S3) oder ab `from` kommt nur von dort. Dieselbe Regel entscheidet, was angelegt werden darf (db/tenantClaims.ts), und
+// hält Buchungen fest, die eine Änderung sonst ohne Forderung stehen ließe (`keepingArrears`, M1).
+export function arrearsSuperseded(claim: { tenancyId: string; date: string }, from: string | undefined, payments: readonly LedgerPayment[], tenancies: readonly LedgerPerson[], fromDeposit: ReadonlySet<string> = new Set()): boolean {
+  if (from === undefined) return keepsLedgerIn(payments, new Set(tenancies.map((t) => t.id)), fromDeposit)
+  const month = claim.date.slice(0, 7)
+  if (compareText(month, from) >= 0) return false
+  const led = monthsLedBefore(claim.tenancyId, from, payments, tenancies, fromDeposit)
+  return led !== null && compareText(month, led.start) >= 0
 }
 
 const germanDay = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
@@ -102,7 +123,7 @@ export function tenantClaimsView(stock: ClaimStock, propertyId: string): TenantC
     const designation = storedClaimDesignation(c.id)
     const mine = payments.filter((p) => p.tenancyId === t.id && p.designatedClaim === designation)
     const paidCents = mine.reduce((sum, p) => sum + p.amountCents, 0)
-    const superseded = c.kind === 'arrears' && arrearsSuperseded(c.date, elsewhereFrom, stock.payments ?? [], tenancies, fromDeposit)
+    const superseded = c.kind === 'arrears' && arrearsSuperseded(c, elsewhereFrom, stock.payments ?? [], tenancies, fromDeposit)
     claims.push({
       designation, tenancyId: t.id, tenantName: t.tenantName, unitName: unitName.get(t.unitId) ?? '',
       kind: c.kind, label: `${STORED_CLAIM_LABELS[c.kind]}: ${c.reason} vom ${germanDay(c.date)}`,

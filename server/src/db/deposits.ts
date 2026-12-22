@@ -24,6 +24,7 @@ import { periodLabel, periodsBetween, settlementDeadline } from '../../../shared
 import { germanDate } from '../../../shared/law/register.ts'
 import type { DepositEntry, DepositEntryKind, DepositPurpose, DepositStatementInfo, DepositStatementLast, TaxReport } from '../../../shared/types.ts'
 import { claimPurposeProblem } from './tenantClaims.ts'
+import { keepingArrears } from './rentElsewhere.ts'
 import { monthSpanText } from '../../../shared/heatingPeriod.ts'
 import { retentionToday } from '../retention.ts'
 import { openBeforeElsewhere } from '../rentElsewhere.ts'
@@ -175,7 +176,7 @@ async function guardApplied(db: Executor, before: DepositEntry | null, after: De
   const open = openBeforeElsewhere(await readStock(db), propertyId, after.tenancyId, retentionToday(), before?.paymentId)
   if (after.amountCents <= open) return
   throw new DepositError(400, `Die Mieten ziehen Sie ab ${monthSpanText([property.from])} in einem anderen Programm ein. Im Mietkonto sind aus der Zeit davor ${euro(open)} offen; mehr lässt sich so nicht verrechnen. ` +
-    'Einen Mietrückstand aus dem anderen Programm wählen Sie hier bei „Für Forderung“; steht er dort nicht, legen Sie ihn zuerst im Mietkonto mit „+ Forderung anlegen“ an.')
+    'Einen Mietrückstand, den das Mietkonto nicht führt, wählen Sie hier bei „Für Forderung“; steht er dort nicht, legen Sie ihn zuerst im Mietkonto mit „+ Forderung anlegen“ an.')
 }
 export const BOUND_PAYMENT_NOTE = 'Aus der Kaution verrechnet'
 
@@ -226,7 +227,7 @@ export async function insertDepositEntries(db: Database, bodies: readonly unknow
 // Eine gebundene Zahlung folgt ihrer Verrechnung: Betrag, Datum und Art ziehen mit; wird aus der Verrechnung mit Miete
 // oder Abrechnung eine mit Schaden oder Sonstigem (oder eine andere Art), fällt die Zahlung weg; umgekehrt entsteht sie.
 export async function updateDepositEntry(db: Database, id: string, body: unknown, newId: () => string): Promise<DepositEntry | null> {
-  return db.transaction(async (tx) => {
+  return db.transaction((tx) => keepingArrears(tx, async () => {
     const all = await readDepositEntries(tx)
     const before = all.find((e) => e.id === id)
     if (!before) return null
@@ -256,7 +257,7 @@ export async function updateDepositEntry(db: Database, id: string, body: unknown
     // Erst nach dem Lösen des Verweises: Sonst nähme der Fremdschlüssel die Buchung mit.
     if (before.paymentId && !kind) await tx.delete(payments).where(eq(payments.id, before.paymentId))
     return after
-  })
+  }))
 }
 
 export async function removeDepositEntry(db: Executor, id: string): Promise<boolean> {

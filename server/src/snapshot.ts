@@ -592,8 +592,9 @@ export type Snapshot = {
   // Was die Berechnung vom Objekt wissen muss (#121). Fehlt es, etwa beim Umstieg aus einer
   // db.json, rechnet sie wie ohne die Angabe.
   property?: SnapshotProperty | null
-  // #1119: übernommene Mietrückstände (`arrears`), die noch zählen; nur, wenn ein anderes Programm die Mieten führt.
-  arrearsClaims?: readonly { tenancyId: string; amountCents: number }[]
+  // #1119: übernommene Mietrückstände (`arrears`), die noch zählen: der offene Rest und, was darauf gezahlt ist (nur > 0);
+  // nur, wenn ein anderes Programm die Mieten führt.
+  arrearsClaims?: readonly { tenancyId: string; amountCents: number; paidCents?: number }[]
   // Die Kostenpositionen des Vorjahres (#141), nur für den Hinweis, dass eine Position einen
   // anderen Schlüssel hat als dieselbe Kostenart im Vorjahr. Verteilt wird nichts davon. Fehlt
   // die Angabe, etwa in einem von Hand gebauten Schnappschuss, entfällt nur der Hinweis.
@@ -864,12 +865,17 @@ function arrearsClaimsOf(
   const own = new Set(tenancies.map((t) => t.id))
   const rent = payments.map((p) => ({ ...p, kind: p.kind ?? ('rent' as const) }))
   const fromDeposit = new Set(source.depositPaymentIds ?? [])
-  // Nur der offene Rest: Was der Mieter darauf gezahlt hat, ist kein Rückstand mehr (Teil 2).
+  // Der offene Rest: Was der Mieter darauf gezahlt hat, ist kein Rückstand mehr (Teil 2). Das Gezahlte daneben, für den
+  // Hinweis bei angepassten Vorauszahlungen (Durchsicht S2).
   const paid = new Map<string, number>()
   for (const p of source.claimPayments ?? []) if (p.designatedClaim) paid.set(p.designatedClaim, (paid.get(p.designatedClaim) ?? 0) + p.amountCents)
-  const openOf = (c: { id: string; amountCents: number }) => c.amountCents - (paid.get(storedClaimDesignation(c.id)) ?? 0)
-  const claims = (source.tenantClaims ?? []).flatMap((c) => (c.kind === 'arrears' && c.tenancyId !== undefined && c.amountCents !== undefined && own.has(c.tenancyId) &&
-    !arrearsSuperseded(c.date ?? '', from, rent, tenancies, fromDeposit) && openOf({ id: c.id, amountCents: c.amountCents }) > 0 ? [{ tenancyId: c.tenancyId, amountCents: openOf({ id: c.id, amountCents: c.amountCents }) }] : []))
+  const claims = (source.tenantClaims ?? []).flatMap((c) => {
+    if (c.kind !== 'arrears' || c.tenancyId === undefined || c.amountCents === undefined || !own.has(c.tenancyId)) return []
+    if (arrearsSuperseded({ tenancyId: c.tenancyId, date: c.date ?? '' }, from, rent, tenancies, fromDeposit)) return []
+    const paidCents = paid.get(storedClaimDesignation(c.id)) ?? 0
+    const open = Math.max(0, c.amountCents - paidCents)
+    return open > 0 || paidCents > 0 ? [{ tenancyId: c.tenancyId, amountCents: open, ...(paidCents > 0 ? { paidCents } : {}) }] : []
+  })
   return claims.length > 0 ? { arrearsClaims: claims } : {}
 }
 

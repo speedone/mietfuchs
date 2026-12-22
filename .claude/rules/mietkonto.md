@@ -33,7 +33,7 @@ Hintergrund: `docs/entwicklung/mietkonto.md`, Kleinreparatur in `docs/entwicklun
 
 ## Sonstige Forderungen
 - **Getrennter Bestand**: `Stock.payments` enthält `tenantClaim` nie, `Stock.claimPayments` nur diese. Wer sie mischt, tilgt damit Miete.
-- **Mietrückstand aus einem anderen Programm** (`arrears`) nur ohne Mietkonto oder mit Datum ab `rentElsewhereFrom` (`arrearsSuperseded`), sonst `superseded` und überall 0. Ob sie Zahlung, Raten und Verrechnung annimmt, sagt nur `takesPayment`; ihre Verrechnung ist nie eine Mietzahlung.
+- **Mietrückstand aus einem anderen Programm** (`arrears`) nur ohne Mietkonto oder, mit `rentElsewhereFrom`, außerhalb der geführten Monate des Mietverhältnisses (`arrearsSuperseded`), sonst `superseded` und überall 0. Ob sie Zahlung, Raten und Verrechnung annimmt, sagt nur `takesPayment`; ihre Verrechnung ist nie eine Mietzahlung. Jede Transaktion, die Mieten, Mietverhältnis oder Objekt der Wohnung ändert, läuft als Ganzes in `keepingArrears`.
 - **Verjährung** nennt das früheste denkbare Ende; Hemmung und Neubeginn kennt Mietfuchs nicht, die Sätze müssen es sagen.
 - **Leerstand** (vacancy.ts): Entgangene Miete ist eine Schätzung und geht in keine Steuer oder Abrechnung.
 

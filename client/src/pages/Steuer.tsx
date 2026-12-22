@@ -313,7 +313,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
             )}
             {depositApplied && <NoticeBox level="hint" title="Einbehaltene Kaution" action={depositApplied} />}
             {(() => {
-              const arrears = basis === 'ist' ? arrearsClaimsText(data.income.received?.arrearsClaimCents, data.income.received?.arrearsClaimVatCents) : null
+              const arrears = basis === 'ist' ? arrearsClaimsText(data.income.received?.arrearsClaimCents, data.income.received?.arrearsClaimVatCents, data.year) : null
               return arrears && <NoticeBox level="hint" title="Gezahlte Mietrückstände" action={arrears} />
             })()}
             {(() => {

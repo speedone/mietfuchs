@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest'
 import {
   ACCELERATION_HINT, differenceText, installmentBody, installmentFormOf, lapsedText, newInstallmentForm, planSummary, removeQuestion,
-  suggestRates, targetCents, withDesignation, withSubject,
+  subjectLabel, suggestRates, targetCents, withDesignation, withSubject,
 } from './installmentForm'
 import type { InstallmentOptions, InstallmentPlan } from './types'
 
@@ -174,4 +174,13 @@ test('Forderung: Prüfung wie der Server, Rumpf mit Bestimmung der Forderung', (
   expect('problems' in tooMuch && tooMuch.problems.map((p) => p.field)).toContain('amount')
   const gone = installmentBody({ ...f, designation: 'forderung:weg' }, { tenancyId: 't', options: CLAIMS })
   expect('problems' in gone && gone.problems.map((p) => p.field)).toContain('designation')
+})
+
+test('#1119, S6: Mit einem Mietrückstand aus einem anderen Programm sagen die Punkte, welcher Rückstand wo steht', () => {
+  expect(subjectLabel('arrears', CLAIMS)).toBe('Mietrückstand')
+  expect(subjectLabel('claim', CLAIMS)).toBe('Sonstige Forderung (Schaden, Schlüssel …)')
+  const withArrears = { claims: [...CLAIMS.claims, { designation: 'forderung:c3', label: 'Mietrückstand', openCents: 1, arrears: true as const }] }
+  expect(subjectLabel('arrears', withArrears)).toBe('Mietrückstand (Monate im Mietkonto)')
+  expect(subjectLabel('claim', withArrears)).toBe('Sonstige Forderung (auch Mietrückstand aus einem anderen Programm)')
+  expect(subjectLabel('settlement', withArrears)).toBe('Nachzahlung aus einer Abrechnung')
 })

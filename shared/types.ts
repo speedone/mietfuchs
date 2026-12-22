@@ -841,9 +841,9 @@ export type RatePaymentProposal = { rate: number; payments: { designatedMonth?: 
 export type InstallmentOptions = {
   settlements: { designation: string; label: string; openCents: number }[]
   months: InstallmentMonth[]
-  // #1036: offene Forderungen (`TenantClaimView` mit offen über 0, nicht abgelöst, kein Mietrückstand aus einem anderen
-  // Programm) ohne Vereinbarung.
-  claims: { designation: string; label: string; openCents: number }[]
+  // #1036: offene Forderungen (`TenantClaimView` mit offen über 0, nicht abgelöst) ohne Vereinbarung; `arrears`: ein
+  // Mietrückstand aus einem anderen Programm, der Zahlungen annimmt (#1119).
+  claims: { designation: string; label: string; openCents: number; arrears?: true }[]
 }
 
 // „Demnächst fällig“ im Cockpit (#190): Fristen und Erinnerungen eines Objekts, aus den Daten gerechnet
@@ -3373,6 +3373,8 @@ export type TaxOverviewSums = {
   claimsNotTaxedCents?: number
   // #1119: Soll der Mieten, die ein anderes Programm führt; sie fehlen in den Einnahmen. Nur ≠ 0.
   rentElsewhereCents?: number
+  // #1119: Umsatzsteuer, die höchstens in den gezahlten Mietrückständen steckt (`incomeLines.arrearsClaims`). Nur ≠ 0.
+  arrearsClaimVatCents?: number
 }
 export type TaxOverviewRow = { propertyId: string; name: string; kind: PropertyKind; archivedOn?: string } & (
   // `number`: laufende Nummer der Anlage V, nur mit `hasRental` (Mietverhältnis im Jahr, Einnahmen nach Zeile 32 oder

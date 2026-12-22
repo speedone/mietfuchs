@@ -2,6 +2,7 @@
 // die Entscheidungen, Auswahllisten und Sätze. Rechnet kein Geld; Vorschlag, offener Betrag und Ergebnis kommen fertig
 // vom Server. Nichts davon wird im Browser abgelegt: Private Umsätze stehen nur in den Rückfragen der Vorschau.
 
+import { CLAIM_WITH_ARREARS_LABEL } from './tenantClaimForm'
 import type { Problem } from './formProblems'
 import { parseMonthText } from './monthText'
 import type { BankAccountInfo, BankImportDecision, BankImportQuestion, BankLinkDecision, BankLinkTarget, BankSetAside, BankTransactionView } from './types'
@@ -230,14 +231,14 @@ export const greenRows = (txs: readonly BankTransactionView[]): BankTransactionV
 // Auf eine Forderung zahlt der Mieter (#1035); bei einem Ausgang nur, wenn das Mietverhältnis eine zu viel gezahlte hat
 // (`refundable`), deren Erstattung er ist (#1086, Integrationsdurchsicht 0.27.0, S1).
 export const CLAIM_REFUND_LABEL = 'Forderung: Erstattung des zu viel Gezahlten'
-export function targetOptionsFor(tx: BankTransactionView, chosen: RowTarget | null = null, refundable = false): { value: RowTarget; label: string }[] {
+export function targetOptionsFor(tx: BankTransactionView, chosen: RowTarget | null = null, refundable = false, withArrears = false): { value: RowTarget; label: string }[] {
   const incoming = tx.openCents > 0
   const wanted = new Set<RowTarget>(['rent', 'settlement', ...(incoming ? ['claim' as const, 'depositReceived' as const] : [...(refundable ? ['claim' as const] : []), 'depositRefunded' as const])])
   const t = tx.suggestion?.target.type
   if (t === 'existingPayment') wanted.add('existingPayment')
   if (t === 'existingDeposit') wanted.add('existingDeposit')
   if (chosen) wanted.add(chosen)
-  return BANK_TARGET_OPTIONS.filter((o) => wanted.has(o.value)).map((o) => (o.value === 'claim' && !incoming ? { ...o, label: CLAIM_REFUND_LABEL } : o))
+  return BANK_TARGET_OPTIONS.filter((o) => wanted.has(o.value)).map((o) => (o.value !== 'claim' || (incoming && !withArrears) ? o : { ...o, label: incoming ? CLAIM_WITH_ARREARS_LABEL : CLAIM_REFUND_LABEL }))
 }
 
 const germanDay = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`

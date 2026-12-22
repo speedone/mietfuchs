@@ -52,6 +52,7 @@ function sumsOf(report: TaxReport): TaxOverviewSums {
     surplusCents: report.surplusReceivedCents,
     surplusSollCents: report.surplusSollCents,
     ...(report.rentElsewhere ? { rentElsewhereCents: report.rentElsewhere.sollCents } : {}),
+    ...(received.arrearsClaimVatCents ? { arrearsClaimVatCents: received.arrearsClaimVatCents } : {}),
     ...(received.claimsNotTaxedCents ? { claimsNotTaxedCents: received.claimsNotTaxedCents } : {}),
   }
 }
@@ -87,6 +88,7 @@ function add(a: TaxOverviewSums, b: TaxOverviewSums): TaxOverviewSums {
     surplusCents: a.surplusCents + b.surplusCents,
     surplusSollCents: a.surplusSollCents + b.surplusSollCents,
     ...(a.rentElsewhereCents || b.rentElsewhereCents ? { rentElsewhereCents: (a.rentElsewhereCents ?? 0) + (b.rentElsewhereCents ?? 0) } : {}),
+    ...(a.arrearsClaimVatCents || b.arrearsClaimVatCents ? { arrearsClaimVatCents: (a.arrearsClaimVatCents ?? 0) + (b.arrearsClaimVatCents ?? 0) } : {}),
     ...((a.claimsNotTaxedCents ?? 0) + (b.claimsNotTaxedCents ?? 0) !== 0 ? { claimsNotTaxedCents: (a.claimsNotTaxedCents ?? 0) + (b.claimsNotTaxedCents ?? 0) } : {}),
   }
 }

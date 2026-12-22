@@ -106,6 +106,16 @@ export function claimBeyondDue(body: Pick<DepositEntryBody, 'kind' | 'amountCent
   return body.amountCents > dueCents ? { dueCents } : null
 }
 
+// Verrechnung mit einem Mietrückstand aus einem anderen Programm über seinen offenen Rest hinaus (Durchsicht K1): Was darüber
+// liegt, tilgt nichts und stünde als „zu viel gezahlt“ an der Forderung. Nur dort; bei Schaden und Sonstigem wie bisher.
+export function arrearsBeyondRest(body: Pick<DepositEntryBody, 'kind' | 'amountCents' | 'designatedClaim'>, claims: readonly Pick<TenantClaimView, 'designation' | 'openCents' | 'kind'>[], before: Pick<DepositEntry, 'kind' | 'amountCents' | 'designatedClaim'> | null = null): { restCents: number; beyondCents: number } | null {
+  if (body.kind !== 'applied' || body.designatedClaim === null) return null
+  const claim = claims.find((c) => c.designation === body.designatedClaim)
+  if (claim?.kind !== 'arrears') return null
+  const restCents = Math.max(0, claim.openCents + (before?.kind === 'applied' && before.designatedClaim === body.designatedClaim ? before.amountCents : 0))
+  return body.amountCents > restCents ? { restCents, beyondCents: body.amountCents - restCents } : null
+}
+
 export type DepositEntryBody = { tenancyId: string; date: string; kind: DepositEntryKind; amountCents: number; purpose: DepositPurpose | null; note: string; designatedClaim: string | null }
 
 export function depositEntryBody(form: DepositFormState, tenancyId: string): Checked<DepositEntryBody, DepositField> {

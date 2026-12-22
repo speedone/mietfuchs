@@ -63,6 +63,10 @@ export function hasRelatives(report: Pick<TaxReport, 'income' | 'costModels'>): 
   return (report.costModels.relativeTenancies ?? 0) > 0 || (report.income.received?.byTenancy.some((t) => t.relative) ?? false)
 }
 
+const HOMES_LABEL = 'Mieteinnahmen ohne Umlagen'
+const ALLOCATIONS_LABEL = 'Umlagen: laufende Vorauszahlungen und Pauschalen'
+const FORMER_YEARS_LABEL = 'Mieten für frühere Jahre'
+
 // `basis` (#884, Durchsicht K2) wählt nur die Beschriftung der Zeile der Umsatzsteuer: Bei „Soll“ steht vorn die Steuer im Soll.
 export function incomeTable(report: TaxReport, basis: 'ist' | 'soll' = 'ist'): IncomeTable {
   const i = anlageVLines(report.year)?.income
@@ -81,7 +85,7 @@ export function incomeTable(report: TaxReport, basis: 'ist' | 'soll' = 'ist'): I
     key, label, paidCents, sollCents, sub, line: ls.length > 0 ? lineText(...ls) : null, code: ls.length > 0 ? codeText(...ls) : null,
   })
   const rows: IncomeRow[] = [
-    make('homes', 'Mieteinnahmen ohne Umlagen', L ? L.homes : null, inc.baseRentSollCents - S.sollRentCents - (V?.rentCents ?? 0), false, [i?.homes, i?.otherRooms]),
+    make('homes', HOMES_LABEL, L ? L.homes : null, inc.baseRentSollCents - S.sollRentCents - (V?.rentCents ?? 0), false, [i?.homes, i?.otherRooms]),
     make('inclusive', 'davon Inklusivmieten (Nebenkosten eingeschlossen)', L ? L.inclusive : null, inc.inclusiveRentSollCents - S.sollInclusiveRentCents - (V?.inclusiveRentCents ?? 0), true),
     make('unallocated', 'davon ohne vereinbarte Miete (Überzahlung)', L ? L.unallocated : null, null, true),
     // #829: Mit Angehörigen ist das Soll der übrigen ohne deren Stellplatz nicht bekannt.
@@ -89,7 +93,7 @@ export function incomeTable(report: TaxReport, basis: 'ist' | 'soll' = 'ist'): I
   ]
   if (rel) rows.push(make('relatives', 'Mieteinnahmen ohne Umlagen, an Angehörige vermietet', L ? L.relatives : null, S.sollRentCents - (V?.relativesRentCents ?? 0), false, [i?.relatives]))
   rows.push(
-    make('allocations', 'Umlagen: laufende Vorauszahlungen und Pauschalen', L ? L.allocations : null, inc.prepaymentSollCents + inc.flatRateSollCents - S.sollAllocationsCents - (V?.allocationsCents ?? 0), false, [i?.allocations]),
+    make('allocations', ALLOCATIONS_LABEL, L ? L.allocations : null, inc.prepaymentSollCents + inc.flatRateSollCents - S.sollAllocationsCents - (V?.allocationsCents ?? 0), false, [i?.allocations]),
     make('flatRate', 'davon Betriebskostenpauschalen', L ? L.flatRate : null, inc.flatRateSollCents - S.sollFlatRateCents - (V?.flatRateCents ?? 0), true),
     make('settlement', 'Nachzahlungen minus erstattete Guthaben aus der Abrechnung', L ? L.settlement : settlement, null, false, [i?.settlement]),
   )
@@ -100,7 +104,7 @@ export function incomeTable(report: TaxReport, basis: 'ist' | 'soll' = 'ist'): I
     )
   }
   rows.push(
-    make('formerYears', 'Mieten für frühere Jahre', L ? L.formerYears : null, null, false, [i?.formerYears]),
+    make('formerYears', FORMER_YEARS_LABEL, L ? L.formerYears : null, null, false, [i?.formerYears]),
     make('formerYearsAllocations', 'davon Umlagen', L ? L.formerYearsAllocations : null, null, true),
     // #884: Zeile 27, nach dem Vordruck hinter den Mieten früherer Jahre (Zeilen 25, 26). Nur mit Umsatzsteuer.
     make('vat', basis === 'soll' ? 'Umsatzsteuer im Soll' : 'Vereinnahmte Umsatzsteuer', L ? L.vat ?? 0 : null, vatSollCents, false, [i?.vat]),
@@ -227,9 +231,17 @@ export function incomeMore(year: number): string[] {
 // #900: Zahlungen auf Forderungen, die der Vermieter als nicht steuerbar markiert hat (Ersatz eines Wertverlusts, der nicht
 // beseitigt wird). Die Steuer zählt sie nicht; der Satz nennt den Betrag, damit er bewusst entschieden bleibt.
 // Gezahlte Mietrückstände aus einem anderen Programm (#1119). `vatCents`: wie viel Umsatzsteuer höchstens darin steckt.
-export function arrearsClaimsText(cents: number | undefined, vatCents: number | undefined): string | null {
+// In welche Zeilen der Betrag gehört, hängt davon ab, woraus er besteht; der Satz nennt sie wie die Tabelle, mit den Nummern
+// des Jahres, soweit nachgesehen (Durchsicht S4).
+export function arrearsClaimsText(cents: number | undefined, vatCents: number | undefined, year?: number): string | null {
   if (!cents) return null
+  const i = year === undefined ? undefined : anlageVLines(year)?.income
+  const target = (label: string, ...ls: (Line | undefined)[]): string => {
+    const numbers = ls.flatMap((l) => (l ? [l.line] : []))
+    return `„${label}“${numbers.length > 0 ? ` (Zeile ${numbers.join(' oder ')})` : ''}`
+  }
   return `Auf Mietrückstände aus einem anderen Programm gezahlt oder mit der Kaution verrechnet: ${fmtEuro(cents)}. Das ist Miete und zählt als Einnahme im Jahr der Zahlung (§ 11 Abs. 1 EStG). Steht dieselbe Zahlung auch in dem anderen Programm, zählen Sie sie nur einmal.` +
+    ` In der Anlage V hat der Betrag keine eigene Zeile. Rechnen Sie die Kaltmiete zu ${target(HOMES_LABEL, i?.homes, i?.otherRooms)}, die Vorauszahlungen zu ${target(ALLOCATIONS_LABEL, i?.allocations)} und Mieten früherer Jahre zu ${target(FORMER_YEARS_LABEL, i?.formerYears)}. Woraus der Betrag besteht, steht in dem anderen Programm.` +
     (vatCents ? ` Darin stecken bis zu ${fmtEuro(vatCents)} Umsatzsteuer, wenn der Rückstand ganz aus Miete mit Umsatzsteuer besteht; bei der vereinnahmten Umsatzsteuer steht sie nicht.` : '')
 }
 

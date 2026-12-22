@@ -18,6 +18,7 @@ import { retitleCurrentGroup } from './journal.ts'
 import { readDepositEntries, readPayments } from './read.ts'
 import { offsetPaymentIds } from './letterOffsets.ts'
 import { insertEntityIn } from './repository.ts'
+import { keepingArrears } from './rentElsewhere.ts'
 import { insertDepositEntriesIn, removeDepositEntry } from './deposits.ts'
 import { DEPOSIT_WAY } from '../../../shared/tenancyMenu.ts'
 
@@ -283,7 +284,7 @@ export const bookedTitle = (count: number): string =>
 // POST /api/payments (mit `guardPayment`), Kautionsbuchungen mit den Prüfungen der Kaution, je Ziel ein Link.
 export async function applyBankLinks(db: Database, writes: LinkWrite, newId: () => string): Promise<void> {
   const touched = new Set([...writes.payments, ...writes.depositEntries, ...writes.existing, ...writes.existingDeposits, ...writes.setAside].map((w) => w.transactionId))
-  await db.transaction(async (tx) => {
+  await db.transaction((tx) => keepingArrears(tx, async () => {
     for (const { transactionId, ...body } of writes.payments) {
       const paymentId = newId()
       await insertEntityIn(tx, 'payments', paymentId, body)
@@ -296,7 +297,7 @@ export async function applyBankLinks(db: Database, writes: LinkWrite, newId: () 
     for (const e of writes.existingDeposits) await tx.insert(bankTransactionLinks).values({ id: newId(), transactionId: e.transactionId, paymentId: null, depositEntryId: e.depositEntryId, created: false })
     for (const a of writes.setAside) await tx.update(bankTransactions).set({ setAside: a.reason }).where(eq(bankTransactions.id, a.transactionId))
     if (touched.size > 0) await retitleCurrentGroup(tx, bookedTitle(touched.size))
-  })
+  }))
 }
 
 export const OWN_PAYMENT_TEXT = 'Diese Zahlung haben Sie selbst erfasst. Löschen Sie sie bitte im Mietkonto.'

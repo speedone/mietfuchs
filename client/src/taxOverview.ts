@@ -61,7 +61,7 @@ export function overviewView(o: TaxOverview, basis: Basis, currentId: string | u
     // ein Objekt ohne Vermietung zeigt keine Beträge und zählt nicht in die Summe (Durchsicht S1).
     showsPrivate: o.rows.some((r) => r.ok && r.hasRental && r.sums.privateCents !== 0),
     incomeHead: basis === 'soll' ? 'Einnahmen vereinbart (Soll)' : total !== undefined ? `Einnahmen (Zeile ${total})` : 'Einnahmen',
-    arrearsClaims: basis === 'soll' ? null : arrearsClaimsText(o.totals.incomeLines.arrearsClaims, undefined),
+    arrearsClaims: basis === 'soll' ? null : arrearsClaimsText(o.totals.incomeLines.arrearsClaims, o.totals.arrearsClaimVatCents, o.year),
     claimsNotTaxed: claimsNotTaxedText(o.totals.claimsNotTaxedCents),
     rentElsewhere: basis === 'soll' || !o.totals.rentElsewhereCents ? null
       : `Einnahmen unvollständig: Einen Teil der Mieten ziehen Sie in einem anderen Programm ein (vereinbart ${fmtEuro(o.totals.rentElsewhereCents)}: ${o.rows.flatMap((r) => (r.ok && r.hasRental && r.sums.rentElsewhereCents ? [r.name || 'Ohne Namen'] : [])).join(', ')}). Rechnen Sie dazu, was dort eingegangen ist.`,

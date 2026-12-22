@@ -7,7 +7,8 @@ import { snapshotFor } from '../src/snapshot.ts'
 import { surplusYears, surplusYearsCsv } from '../src/surplusYears.ts'
 import { taxOverview } from '../src/taxOverview.ts'
 import { incomeCsv } from '../src/taxReceipts.ts'
-import { tenantClaimsView, type ClaimStock } from '../src/tenantClaims.ts'
+import { arrearsSuperseded, tenantClaimsView, type ClaimStock } from '../src/tenantClaims.ts'
+import { isTracked, isTrackedMonth, ledgerTenancy } from '../src/rentAllocation.ts'
 import { calendarPeriod, calendarYearPeriod } from '../../shared/period.ts'
 import { incomeLines } from '../../shared/taxIncomeLines.ts'
 import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, TAX_STOCK_YEARS, withPaymentVariety, type TaxSource } from '../testing/taxStock.ts'
@@ -50,6 +51,26 @@ test('Umsatzsteuer: höchstens enthaltener Betrag nur bei einem Mietverhältnis 
   const snapshot = snapshotFor(shop, H, calendarYearPeriod(2026))
   assert.ok((snapshot.tenancies[0]?.vatMonths ?? []).some((m) => m.taxable), 'der Bestand rechnet mit Umsatzsteuer')
   assert.equal(taxReportFor(shop, H, 2026).income.received?.arrearsClaimVatCents, 19000)
+})
+
+test('Umsatzsteuer (Durchsicht K3, K4): irgendein Monat bis zum Stand mit Umsatzsteuer zählt, und die Gesamtsicht nennt sie auch', () => {
+  // Optiert bis März, Stand 30.06.: Der Monat des Stands ist ohne, der Rückstand kann aus dem März sein
+  const vat = (from: string, treatment: 'opted' | 'exempt') => ({ from, treatment, onTop: treatment === 'opted' ? 'yes' as const : 'unknown' as const, amountsBasis: 'net' as const, optedAreaM2: null, endReason: null, consentOn: null })
+  const shop = (steps: ReturnType<typeof vat>[]) => base([pay('p', '2026-08-01', 119000)], { units: [{ id: 'uA', propertyId: H, name: 'Laden', areaM2: 50, participates: true, kind: 'gewerbe' }], landlordVatStatus: [{ from: '2025-01-01', status: 'regular' }] }, { vat: steps })
+  const ended = shop([vat('2026-01', 'opted'), vat('2026-04', 'exempt')])
+  assert.equal(taxReportFor(ended, H, 2026).income.received?.arrearsClaimVatCents, 19000)
+  assert.equal(taxReportFor(shop([vat('2026-01', 'exempt'), vat('2026-08', 'opted')]), H, 2026).income.received?.arrearsClaimVatCents, undefined, 'erst nach dem Stand')
+  const props = [{ id: H, name: 'Haus', kind: 'mfh' as const }]
+  assert.equal(taxOverview(ended, props, 2026).totals.arrearsClaimVatCents, 19000)
+  assert.equal(taxOverview(base([pay('p', '2026-08-01', 119000)]), props, 2026).totals.arrearsClaimVatCents, undefined)
+})
+
+test('Abrechnung (Durchsicht S2): Mit angepassten Vorauszahlungen meldet sie, wenn auf den Rückstand gezahlt wurde', () => {
+  const notice = (s: TaxSource) => computeSettlement(snapshotFor(s, H, calendarYearPeriod(2026)), { asOf: '2027-02-01' }).notices.find((n) => n.code === 'prepayment.elsewhere-arrears')
+  const adjusted = { prepaymentOverrides: { '2026-01': 100000 } }
+  assert.equal(notice(base([], {}, adjusted)), undefined, 'ohne Zahlung bleibt die Anpassung, wie sie ist')
+  assert.match(notice(base([pay('p', '2026-08-01', 40000)], {}, adjusted))?.text ?? '', /400,00\s€ gezahlt.*Prüfen Sie den angepassten Betrag/)
+  assert.match(notice(base([pay('p', '2026-08-01', 119000)], {}, adjusted))?.text ?? '', /1\.190,00\s€ gezahlt/, 'auch ganz gezahlt')
 })
 
 test('Abrechnung: Der Hinweis nennt nur den offenen Rest und verschwindet, wenn der Rückstand gezahlt ist', () => {
@@ -101,4 +122,36 @@ test('Invariante: Forderung = Zahlungen + Verrechnungen + Rest; jede Zahlung zä
     assert.equal(counted, claimPayments.reduce((x, p) => x + p.amountCents, 0), `Startwert ${seed}: jede Zahlung genau einmal`)
   }
   assert.ok(cases > 40)
+})
+
+test('Invariante (Durchsicht S3): abgelöst ist ein Rückstand genau dann, wenn das Mietkonto dieses Mietverhältnisses seinen Monat führt', () => {
+  const seen = { superseded: 0, before: 0, noAccount: 0 }
+  for (let seed = 1; seed <= 60; seed++) {
+    const rng = makeRng(seed + 900)
+    const plain = withPaymentVariety(randomTaxStock(makeRng(seed)).source, seed, { extras: false })
+    const [first, last] = [TAX_STOCK_YEARS[0] ?? 2024, TAX_STOCK_YEARS[TAX_STOCK_YEARS.length - 1] ?? 2024]
+    const day = (): string => `${first + Math.floor(rng() * (last - first + 1))}-${String(1 + Math.floor(rng() * 12)).padStart(2, '0')}`
+    const from = day()
+    // Nur Zahlungen ab einem zufälligen Monat, damit es Zeiten vor dem Konto gibt
+    const begin = day()
+    const payments = plain.payments.filter((p) => p.date.slice(0, 7) >= begin)
+    const ownUnits = new Set(plain.units.filter((u) => u.propertyId === TAX_STOCK_PROPERTY).map((u) => u.id))
+    const tenants = plain.tenancies.filter((t) => ownUnits.has(t.unitId))
+    const s: TaxSource = { ...plain, payments, properties: (plain.properties ?? []).map((p) => (p.id === TAX_STOCK_PROPERTY ? { ...p, rentElsewhereFrom: from } : p)) }
+    const snapshot = snapshotFor(s, TAX_STOCK_PROPERTY, calendarYearPeriod(Number(from.slice(0, 4))))
+    const own = snapshot.payments
+    if (!own.some((p) => (p.kind ?? 'rent') === 'rent' && p.amountCents > 0)) continue
+    for (const t of tenants) {
+      const month = day()
+      if (month < t.start.slice(0, 7) || (t.end !== null && month > t.end.slice(0, 7))) continue
+      const led = ledgerTenancy({ ...t, rentElsewhereFrom: from }, own, Number(from.slice(0, 4)), tenants)
+      const expected = isTracked(led) && isTrackedMonth(led, month)
+      const actual = arrearsSuperseded({ tenancyId: t.id, date: `${month}-15` }, from, own.map((p) => ({ ...p, kind: p.kind ?? ('rent' as const) })), tenants)
+      assert.equal(actual, expected, `Startwert ${seed}, ${t.id}, ${month}, Konto ${led.start} bis ${led.end}, Wechsel ${from}`)
+      if (actual) seen.superseded++
+      else if (!isTracked(led)) seen.noAccount++
+      else if (month < led.start.slice(0, 7)) seen.before++
+    }
+  }
+  assert.ok(seen.superseded > 5 && seen.before > 0 && seen.noAccount > 0, JSON.stringify(seen))
 })

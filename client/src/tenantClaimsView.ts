@@ -60,9 +60,15 @@ export function claimPaymentFormOf(c: Pick<TenantClaimView, 'tenancyId' | 'desig
 export const STALE_CLAIM_TEXT = 'Diese Zahlung gilt einer Forderung, die es so nicht mehr gibt (etwa eine gelöschte Kleinreparatur). Sie bleibt gebucht und zählt in der Steuer als Einnahme; ordnen Sie sie unter „Bearbeiten“ einer anderen Forderung zu oder löschen Sie sie.'
 
 export const OTHER_CLAIMS_INTRO = 'Was der Mieter außer Miete und Abrechnung schuldet: der Anteil an einer Kleinreparatur, ein Schaden, ein verlorener Schlüssel. Zahlungen darauf erfassen Sie mit der Art „Forderung“; sie zählen nicht als Miete und nicht als Vorauszahlung.'
+// Durchsicht K5: Mit einem Mietrückstand aus einem anderen Programm stimmt „außer Miete“ nicht.
+const hasArrears = (claims: readonly Pick<TenantClaimView, 'kind'>[]): boolean => claims.some((c) => c.kind === 'arrears')
+export const otherClaimsIntro = (claims: readonly Pick<TenantClaimView, 'kind'>[]): string => (!hasArrears(claims) ? OTHER_CLAIMS_INTRO
+  : 'Was der Mieter neben dem Mietkonto und den Abrechnungen schuldet: ein Mietrückstand aus einem anderen Programm, der Anteil an einer Kleinreparatur, ein Schaden, ein verlorener Schlüssel. Zahlungen darauf erfassen Sie mit der Art „Forderung“; das Mietkonto verteilt sie nicht auf die Monate, und Vorauszahlungen darin zählt die Abrechnung nicht von selbst.')
 // Die Gruppe „Forderungen“ im Ordner des Mieters in den Unterlagen (#1083): ein Satz unter dem Titel (S37), der Weg zum
 // Bearbeiten und Ablegen unter der Tabelle.
 export const CLAIMS_FOLDER_INTRO = 'Was der Mieter außer Miete und Abrechnung schuldet, mit Stand.'
+export const claimsFolderIntro = (claims: readonly Pick<TenantClaimView, 'kind'>[]): string =>
+  (hasArrears(claims) ? 'Was der Mieter neben dem Mietkonto und den Abrechnungen schuldet, mit Stand.' : CLAIMS_FOLDER_INTRO)
 export const claimsFolderText = (tenancy: string): string =>
   `Anlegen, Zahlungen erfassen und mit der Kaution verrechnen können Sie im Mietkonto. Schreiben, Rechnungen und Fotos zu einer Forderung legen Sie im Ordner „${tenancy}“ ab.`
 // Das Jahr, in dem „Im Mietkonto öffnen“ die Karte „Sonstige Forderungen“ zeigt (Durchsicht #1083 S1): das späteste Jahr,

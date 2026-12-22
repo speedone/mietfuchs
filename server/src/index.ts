@@ -2143,7 +2143,7 @@ app.get('/api/bank/tenant-claims', async (_req, res) => {
     const stock = await readStock(db)
     return onStock(stock, 'tenantClaims:alle', () => stock.properties.flatMap((p) => tenantClaimsView(stock, p.id).claims
       .filter(takesPayment)
-      .map((c) => ({ tenancyId: c.tenancyId, designation: c.designation, label: c.label, openCents: c.openCents }))))
+      .map((c) => ({ tenancyId: c.tenancyId, designation: c.designation, label: c.label, openCents: c.openCents, ...(c.kind === 'arrears' ? { arrears: true as const } : {}) }))))
   }))
 })
 // Alle Mietverhältnisse aller Objekte für die Auswahl im Mietkonto im Reiter „Kontoauszug“: Ein Konto empfängt Mieten mehrerer
@@ -5115,7 +5115,7 @@ async function installmentOptionsOf(db: Database, req: Request, tenancyId: strin
     months: (statement?.open ?? []).filter((m) => m.openCents > 0 && !taken.has(m.month)).map((m) => ({ month: m.month, cents: m.openCents })),
     claims: ctx.tenantClaims
       .filter((c) => c.tenancyId === tenancyId && c.openCents > 0 && !c.superseded && takesPayment(c) && !own.some((p) => p.subject === 'claim' && p.designation === c.designation))
-      .map((c) => ({ designation: c.designation, label: c.label, openCents: c.openCents })),
+      .map((c) => ({ designation: c.designation, label: c.label, openCents: c.openCents, ...(c.kind === 'arrears' ? { arrears: true as const } : {}) })),
   }
 }
 app.get('/api/installment-plans', async (req, res) => {

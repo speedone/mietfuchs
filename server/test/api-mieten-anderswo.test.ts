@@ -107,7 +107,7 @@ test('Wohnung in ein Objekt mit anderer Angabe verschieben: Rückfrage mit den B
     assert.equal(asked.status, 409)
     const body = await asked.json() as { question: string; error: string }
     assert.equal(body.question, 'rentElsewhere')
-    assert.match(body.error, /\(bisher 0,00 €\), Mia Muster: [\d.]+,00 € \(April /)
+    assert.match(body.error, /\(bisher 0,00 €\): Mia Muster: [\d.]+,00 € \(April /)
     assert.equal((await s.api<Unit[]>(`/api/units?property=${id}`))[0]?.propertyId, id, 'ohne Bestätigung nicht verschoben')
     assert.equal((await move({ confirmRentElsewhere: true })).status, 200)
     assert.ok(tenancyId)

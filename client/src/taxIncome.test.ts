@@ -363,4 +363,15 @@ describe('Mietrückstände aus einem anderen Programm, als Forderung gezahlt (#1
     expect(arrearsClaimsText(60000, 9580)).toMatch(/bis zu 95,80\s€ Umsatzsteuer/)
     expect(arrearsClaimsText(undefined, undefined)).toBeNull()
   })
+  test('Durchsicht S4: Der Hinweis sagt, in welche Zeilen der Betrag gehört, mit den Bezeichnungen der Tabelle und den Nummern des Jahres', () => {
+    const text = arrearsClaimsText(60000, undefined, 2025) ?? ''
+    expect(text).toContain('die Kaltmiete zu „Mieteinnahmen ohne Umlagen“ (Zeile 15 oder 18)')
+    expect(text).toContain('die Vorauszahlungen zu „Umlagen: laufende Vorauszahlungen und Pauschalen“ (Zeile 20)')
+    expect(text).toContain('Mieten früherer Jahre zu „Mieten für frühere Jahre“ (Zeile 25)')
+    expect(text).toMatch(/Woraus der Betrag besteht, steht in dem anderen Programm/)
+    // Ein Jahr ohne gelesenen Vordruck: ohne Nummern
+    expect(arrearsClaimsText(60000, undefined, 2019)).not.toMatch(/Zeile \d/)
+    const labels = incomeTable(report({ received: received([tenancy({ rentCents: 1, formerYearsCents: 1 })]) })).rows.map((r) => r.label)
+    for (const l of ['Mieteinnahmen ohne Umlagen', 'Umlagen: laufende Vorauszahlungen und Pauschalen', 'Mieten für frühere Jahre']) expect(labels).toContain(l)
+  })
 })

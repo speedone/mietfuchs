@@ -107,5 +107,8 @@ test('Gezahlte Mietrückstände aus einem anderen Programm (#1119): Hinweis auch
   const o = { ...OVERVIEW, totals: { ...OVERVIEW.totals, incomeLines: lines } }
   expect(overviewView(o, 'ist', undefined).arrearsClaims).toMatch(/600,00.*nur einmal/)
   expect(overviewView(o, 'soll', undefined).arrearsClaims).toBeNull()
+  // Durchsicht K4: der Zusatz zur Umsatzsteuer auch hier
+  expect(overviewView(o, 'ist', undefined).arrearsClaims).not.toMatch(/Umsatzsteuer/)
+  expect(overviewView({ ...o, totals: { ...o.totals, arrearsClaimVatCents: 9580 } }, 'ist', undefined).arrearsClaims).toMatch(/bis zu 95,80\s€ Umsatzsteuer/)
   expect(overviewView(OVERVIEW, 'ist', undefined).arrearsClaims).toBeNull()
 })

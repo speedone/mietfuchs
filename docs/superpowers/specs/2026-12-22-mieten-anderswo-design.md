@@ -41,7 +41,9 @@ bleibt M der Dezember, denn sie können wirklich schulden: Die Rückfrage nennt 
 5. **Kontoauszug**: ab M kein Vorschlag „Miete“, auch nicht als Teil. Das Soll bleibt für die Eindeutigkeit bekannt. Eine Rücklastschrift
    einer Miete nur, wenn die zurückgegebene Zahlung erfasst ist. Nachzahlung, Forderung und Kaution unverändert.
 6. **`arrears`** (Mietrückstand aus einem anderen Programm): Führte das Objekt vor M ein Mietkonto, zählen nur Forderungen mit Datum ab
-   M; ältere bleiben abgelöst, sonst zählte derselbe Rückstand doppelt. Das Formular sagt es, der Server lehnt sonst mit 409 ab.
+   M; ältere bleiben abgelöst, soweit das Mietkonto dieses Mietverhältnisses ihren Monat führt, sonst zählte derselbe Rückstand
+   doppelt. Das Formular sagt es, der Server lehnt sonst mit 409 ab. Ein Schreiben, das eine schon bebuchte ablöste, lehnt er
+   ebenso ab (`keepingArrears`), mit dem Weg.
    Ist eine solche Forderung offen, weist die Abrechnung mit angenommenen Monaten darauf hin (`prepayment.elsewhere-arrears`).
 7. **Abschalten** leert M. Die Rückfrage nennt den Rückstand, der danach dasteht. Eine zweite Grenze („wieder ab“) gibt es nicht.
 8. **Abgeschlossene Abrechnungen** bleiben eingefroren.

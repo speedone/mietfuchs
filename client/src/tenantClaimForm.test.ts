@@ -34,6 +34,7 @@ describe('Forderung anlegen (#900)', () => {
     // #1119: Mit der Angabe am Objekt löst eine erfasste Miete die Forderung nicht ab
     expect(claimFormHints({ kind: 'arrears' }, undefined, true)).toEqual([ARREARS_PAYABLE_HINT])
     expect(ARREARS_PAYABLE_HINT).toMatch(/nur an einer Stelle/)
+    expect(ARREARS_PAYABLE_HINT).toMatch(/mit Ratenvereinbarung löschen Sie diese zuerst/)
   })
   it('Schlüssel: die Schließanlage erst nach dem Austausch, kein Kostenvoranschlag', () => {
     const [hint] = claimFormHints({ kind: 'key' })
@@ -55,6 +56,6 @@ describe('Hinweis zur Steuer (#900, Integrationsdurchsicht S1)', () => {
 })
 
 it('Übernommener Mietrückstand neben einem Mietkonto: nur ab dem Monat (#1119, Gegenprüfung M2)', () => {
-  expect(claimFormHints({ kind: 'arrears' }, '2026-07').at(-1)).toMatch(/^Tragen Sie nur Rückstände ab Juli 2026 ein\./)
+  expect(claimFormHints({ kind: 'arrears' }, '2026-07').at(-1)).toMatch(/^Tragen Sie hier nur ein, was das Mietkonto nicht führt: Rückstände ab Juli 2026 oder von vor dem Beginn des Mietkontos/)
   expect(claimFormHints({ kind: 'damage' }, '2026-07')).toHaveLength(1)
 })
