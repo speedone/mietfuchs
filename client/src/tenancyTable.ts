@@ -7,6 +7,7 @@ import { centsSearchText, type TableSpec } from './tableView'
 import { costModelBadge, scheduleNow, scheduleDay } from './tenancyModel'
 import { tenancyPhase } from './tenancyList'
 import { rentIn } from './occupancy'
+import { INCLUSIVE_NOTE } from './unitTable'
 
 const atDay = <T extends { from: string }>(rows: readonly T[] | undefined, day: string): T | null => scheduleNow(rows ?? [], day).current
 
@@ -55,13 +56,13 @@ export function tenancyTableSpec(units: readonly Unit[], today: string): TableSp
       { id: 'moveOut', label: 'Auszug', value: (t) => t.end ?? null, format: 'date', in: ['print', 'csv'] },
       { id: 'rent', label: 'Kaltmiete je Monat', value: (t) => tenancyRentAt(t, today), format: 'cents' },
       { id: 'prepayment', label: 'Vorauszahlung je Monat', value: (t) => tenancyPrepaymentAt(t, today), format: 'cents' },
-      { id: 'costModel', label: 'Nebenkosten', value: (t) => costModelBadge(t.costModel, t.heatingModel), in: ['print', 'csv'] },
+      { id: 'costModel', label: 'Betriebskosten', value: (t) => costModelBadge(t.costModel, t.heatingModel), in: ['print', 'csv'] },
       { id: 'email', label: 'E-Mail', value: (t) => t.email ?? null, in: ['print', 'csv'] },
       { id: 'phone', label: 'Telefon', value: (t) => t.phone ?? null, in: ['print', 'csv'] },
     ],
     groupings: [
       { id: 'unit', label: 'Wohnung', none: 'Ohne Wohnung', of: (t) => { const name = unitName.get(t.unitId); return name === undefined ? null : { key: t.unitId, label: name } } },
-      { id: 'costModel', label: 'Nebenkosten', of: (t) => { const badge = costModelBadge(t.costModel, t.heatingModel); return { key: badge ?? '', label: badge ?? 'Vorauszahlung mit Abrechnung', order: badge === null ? '' : badge } } },
+      { id: 'costModel', label: 'Betriebskosten', of: (t) => { const badge = costModelBadge(t.costModel, t.heatingModel); return { key: badge ?? '', label: badge ?? 'Vorauszahlung mit Abrechnung', order: badge === null ? '' : badge } } },
       { id: 'year', label: 'Jahr des Einzugs', of: (t) => ({ key: t.start.slice(0, 4), label: t.start.slice(0, 4) }) },
     ],
     // Nur, was heute gezahlt wird: Ein beendetes und ein künftiges Mietverhältnis zeigen ihre Miete, sie ist aber keine von heute.
@@ -69,7 +70,7 @@ export function tenancyTableSpec(units: readonly Unit[], today: string): TableSp
       { label: 'Kaltmiete heute', format: 'cents', of: (list) => sumOf(runningOf(list).filter((t) => !inclusive(t)).map((t) => tenancyRentAt(t, today))),
         note: (list) => {
           const n = runningOf(list).filter(inclusive).length
-          return joined([n > 0 ? `ohne ${n} ${n === 1 ? 'Miete' : 'Mieten'} inkl. Nebenkosten` : null, ...others(list), missing(runningOf(list).filter((t) => !inclusive(t) && tenancyRentAt(t, today) === null).length)])
+          return joined([n > 0 ? `ohne ${n} ${n === 1 ? 'Miete' : 'Mieten'} ${INCLUSIVE_NOTE}` : null, ...others(list), missing(runningOf(list).filter((t) => !inclusive(t) && tenancyRentAt(t, today) === null).length)])
         } },
       { label: 'Vorauszahlung heute', format: 'cents', of: (list) => sumOf(runningOf(list).map((t) => tenancyPrepaymentAt(t, today))),
         // Wer eine Inklusivmiete zahlt oder keine Nebenkosten schuldet, dem fehlt keine Vorauszahlung.
