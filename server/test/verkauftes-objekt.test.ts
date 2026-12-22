@@ -90,7 +90,7 @@ test('Zahlung nach dem Übergang: zuerst der Rückstand, dann der Monat des Datu
   assert.equal(more.months[8]?.paidCents, 100000, 'noch eingegangene Miete für September')
   assert.equal(more.months[8]?.sollCents, 100000)
   assert.equal(more.months[8]?.status, 'paid')
-  assert.deepEqual(more.rentTransfer, { from: '2026-07', unclaimedCents: 50000 })
+  assert.deepEqual(more.rentTransfer, { from: '2026-07', unclaimedCents: 50000, olderCents: 50000 })
   assert.equal(more.closingBalanceCents, 0, 'kein Guthaben')
   assert.equal(more.paidYearCents, 750000, 'jede Zahlung zählt')
   const named = rowOf(stock(sold('2026-06-30'), [...half, pay('B', '2026-08-02', 100000, { designatedMonth: '2026-08' })]), 'B')
@@ -157,8 +157,11 @@ test('Hauswart: keine Verrechnung nach dem Übergang, auch nicht in der Steuer; 
 const SEEDS = Array.from({ length: Number(process.env.INV_TO ?? 25) }, (_, k) => k + 1)
 test('Invariante: jede Zahlung bleibt, ab dem Übergang ist nichts offen, davor alles wie ohne Archivieren; Abrechnung gleich, Salden schließen an', () => {
   let cases = 0
+  let reduced = 0
   for (const seed of SEEDS) {
-    const plain = withPaymentVariety(randomTaxStock(makeRng(seed)).source, seed, { extras: seed % 2 === 0 })
+    const drawn = withPaymentVariety(randomTaxStock(makeRng(seed)).source, seed, { extras: seed % 2 === 0 })
+    // Ortsübliche Miete an einem Teil der Wohnungen: Die Quote kürzt die Werbungskosten.
+    const plain: TaxSource = { ...drawn, units: drawn.units.map((u, i) => ((seed + i) % 3 === 0 ? u : { ...u, localRents: [{ from: '2020-01', monthlyCents: 40000 + ((seed * 7919 + i * 104729) % 120000), source: 'Mietspiegel', sourceDate: '2024-01-01' }] })) }
     const day = `${2024 + (seed % 4)}-0${1 + (seed % 9)}-${['01', '15', '28'][seed % 3]}`
     const archive = sold(day, seed % 4 === 0 ? 'uebertragen' : 'verkauft')
     const from = rentTransferMonth({ ...archive, state: plain.properties?.find((p) => p.id === TAX_STOCK_PROPERTY)?.state ?? null }) ?? assert.fail('kein Monat')
@@ -166,14 +169,23 @@ test('Invariante: jede Zahlung bleibt, ab dem Übergang ist nichts offen, davor 
     const early = Math.floor(seed / 2) % 2 === 0
     const base: TaxSource = early ? { ...plain, payments: plain.payments.filter((p) => p.date < `${from}-01`) } : plain
     const on = withArchive(base, TAX_STOCK_PROPERTY, archive)
+    // Der Maßstab für Steuer und offene Vorauszahlungen: derselbe Bestand mit Auszug am Ende des letzten eigenen Monats.
+    const last = new Date(Date.parse(`${from}-01T00:00:00Z`) - 86400000).toISOString().slice(0, 10)
+    const here = new Set(base.units.filter((u) => u.propertyId === TAX_STOCK_PROPERTY).map((u) => u.id))
+    const moved: TaxSource = { ...base, tenancies: base.tenancies.flatMap((t) => (!here.has(t.unitId) || (t.end !== null && t.end <= last) ? [t] : t.start > last ? [] : [{ ...t, end: last }])) }
     const closing = new Map<string, number>()
     for (const year of TAX_STOCK_YEARS) {
       const where = `Startwert ${seed}, ${year}, ab ${from}${early ? ', nur frühere Zahlungen' : ''}`
       const options = { asOf: `${year}-12-31` }
       const [x, y] = [base, on].map((s) => snapshotFor(s, TAX_STOCK_PROPERTY, calendarYearPeriod(year)))
       if (!x || !y) return assert.fail(where)
-      if (early && seed % 2 !== 0) assert.deepEqual(computeSettlement(y, options), computeSettlement(x, options), `${where}: Abrechnung`)
-      else assert.deepEqual(balances(y, options), balances(x, options), `${where}: Abrechnung`)
+      assert.deepEqual(balances(y, options), balances(x, options), `${where}: Abrechnung`)
+      // Offene Vorauszahlungen gibt es nur bis zum Übergang, so viel wie bei einem Auszug an diesem Tag.
+      if (early) {
+        const openOf = (s: typeof x) => (computeSettlement(s, options).prepaymentArrears ?? []).map((a) => [a.tenancyId, a.openCents])
+        const [own, out] = [openOf(y), openOf(snapshotFor(moved, TAX_STOCK_PROPERTY, calendarYearPeriod(year)))]
+        assert.deepEqual(own, out, `${where}: offene Vorauszahlungen`)
+      }
       const [before, after] = [rentLedger(x, options), rentLedger(y, options)]
       assert.deepEqual(after.rows.map((r) => r.tenancyId), before.rows.map((r) => r.tenancyId), where)
       for (const r of after.rows) {
@@ -206,9 +218,18 @@ test('Invariante: jede Zahlung bleibt, ab dem Übergang ist nichts offen, davor 
       if (seed % 2 !== 0) assert.equal(ty.income.paidCents, tx.income.paidCents, `${where}: zugeflossen`)
       if (seed % 2 !== 0 && early) assert.deepEqual({ ...ty.income.received, relatives: null }, { ...tx.income.received, relatives: null }, `${where}: Zeilen der Einnahmen`)
       assert.ok(ty.income.sollCents <= tx.income.sollCents, `${where}: Soll`)
+      const tm = taxReportFor(moved, TAX_STOCK_PROPERTY, year)
+      assert.deepEqual(ty.cheapRent, tm.cheapRent, `${where}: Quote`)
+      // Der private Teil folgt der Abrechnung, die gleich bleibt; bei einem Auszug verschöbe der Leerstand dort Rest-Cents.
+      const e = ty.expenses
+      assert.deepEqual([e.totalCents, e.privateCents, e.deferredCents], [tx.expenses.totalCents, tx.expenses.privateCents, tx.expenses.deferredCents], `${where}: Werbungskosten wie ohne Archivieren`)
+      assert.equal(e.gratuitousCents, tm.expenses.gratuitousCents, `${where}: unentgeltlicher Teil wie bei Auszug`)
+      assert.equal(e.deductibleCents, e.totalCents - e.privateCents - (e.gratuitousCents ?? 0) - (e.deferredCents ?? 0), `${where}: abziehbar`)
+      if (ty.cheapRent?.units.some((u) => u.gratuitousCents > 0)) reduced++
     }
   }
   assert.ok(cases > SEEDS.length)
+  assert.ok(reduced > 0, 'mindestens eine Kürzung bei verbilligter Vermietung')
 })
 
 test('Abgeschlossene Abrechnung mit gezahlten Vorauszahlungen: Nachgezahltes und nicht Einforderbares wie ohne Archivieren', () => {
@@ -224,4 +245,88 @@ test('Abgeschlossene Abrechnung mit gezahlten Vorauszahlungen: Nachgezahltes und
   assert.deepEqual(plain.nachgezahlt, [['2025-01|A', 20000]])
   assert.deepEqual(later(sold('2026-06-30')), plain)
   assert.deepEqual(later(sold('2025-06-30')).nachgezahlt, plain.nachgezahlt, 'Übergang vor dem Ende des Zeitraums: nichts gilt als gezahlt')
+})
+
+// ---------- Durchsicht ----------
+const RENTS = [{ from: '2024-01', monthlyCents: 110000, source: 'Mietspiegel', sourceDate: '2024-01-01' }]
+const cheapStock = (archive: Archive, end: string | null, payments: Payment[], baseCents = 80000): TaxSource => {
+  const s = stock(archive, payments, [tenancy('A', { end, baseRents: [{ from: '2024-01', monthlyCents: baseCents }] })])
+  return {
+    ...s, units: s.units.map((u) => ({ ...u, localRents: RENTS })),
+    costItems: [...s.costItems, { id: 'r', propertyId: H, period: calendarPeriod(2026), category: 'Nicht umlagefähig', description: 'Reparatur', amountCents: 1000000, key: 'area' }],
+  }
+}
+// M1: Entgelt und ortsübliche Miete über denselben Zeitraum. Maßstab ist derselbe Bestand mit Auszug am Übergang.
+test('Verbilligte Vermietung: die Quote zählt auf beiden Seiten nur die Monate vor dem Übergang', () => {
+  const own = months('A', [1, 2, 3, 4, 5, 6])
+  for (const base of [80000, 10000]) {
+    const moved = taxReportFor(cheapStock(null, '2026-06-30', own, base), H, 2026)
+    for (const payments of [own, [...own, pay('A', '2026-08-02'), pay('A', '2026-09-02', 150000)]]) {
+      const r = taxReportFor(cheapStock(sold('2026-06-30'), null, payments, base), H, 2026)
+      assert.deepEqual(r.cheapRent, moved.cheapRent, `${base}: Quote`)
+      assert.equal(r.expenses.deductibleCents, moved.expenses.deductibleCents)
+    }
+    assert.equal(moved.cheapRent?.units[0]?.tenancies[0]?.verdict, base === 80000 ? 'paid' : 'split')
+  }
+})
+
+// S1: In der Abrechnung gelten nur Monate vor dem Übergang als offen; die danach stehen laut Vertrag an, auch was der
+// Mieter an den Erwerber gezahlt hat.
+test('Abrechnung des laufenden Zeitraums: nur Vorauszahlungen vor dem Übergang können offen sein', () => {
+  const full = computeSettlement(at(stock(sold('2026-06-30'), half.filter((p) => p.tenancyId === 'A'), [tenancy('A')])), TODAY)
+  assert.deepEqual(full.prepaymentArrears ?? [], [])
+  assert.ok(!full.notices.some((n) => n.code === 'prepayment.arrears'))
+  const hint = full.notices.find((n) => n.code === 'prepayment.transfer') ?? assert.fail('Hinweis fehlt')
+  assert.equal(hint.level, 'hint')
+  assert.match(hint.text, /ab Juli 2026.*Erwerber.*Kaufvertrag/)
+  assert.ok(!computeSettlement(at(stock(null, half)), TODAY).notices.some((n) => n.code === 'prepayment.transfer'))
+  assert.ok(!computeSettlement(at(stock(sold('2026-06-30', 'selbstgenutzt'), half)), TODAY).notices.some((n) => n.code === 'prepayment.transfer'))
+  // Der Juni fehlt ganz: 200 € offen, die Hälfte des Jahres danach ist angenommen
+  const june = computeSettlement(at(stock(sold('2026-06-30'), months('A', [1, 2, 3, 4, 5]), [tenancy('A')])), TODAY)
+  assert.deepEqual(june.prepaymentArrears, [{
+    tenancyId: 'A', tenantName: 'A', unitName: 'uA', agreedCents: 240000, paidCents: 220000, openCents: 20000,
+    recordedCents: 100000, assumedCents: 120000, assumedFrom: '2026-07', assumedBy: 'acquirer',
+  }])
+  const text = june.notices.find((n) => n.code === 'prepayment.arrears')?.text ?? ''
+  assert.match(text, /ab Juli 2026 gehen die Vorauszahlungen in der Regel an den Erwerber/)
+  assert.doesNotMatch(text, /anderes Programm/)
+})
+
+test('Mit „Gezahlte ansetzen“ abgeschlossen: der fehlende Juni steckt im Saldo, nachgezahlt mindert er den Posten', () => {
+  const statement = (credited: number) => ({ label: '2026', months: Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, '0')}`), covers: () => true, closed: true, sentAt: '2027-02-01', closedAt: '2027-02-01T10:00:00Z', deadline: '2027-12-31', credited: new Map([['A', credited]]), owner: '2026-01' })
+  const asOf = { asOf: '2027-06-01' }
+  const view = (payments: Payment[], credited: number) => {
+    const s = at(stock(sold('2026-06-30'), payments, [tenancy('A')]), 2027)
+    return { later: [...laterPrepayments(s, [statement(credited)], asOf.asOf)], notDemandable: rentLedger(s, { ...asOf, statements: [statement(credited)] }).rows[0]?.notDemandable.map((n) => [n.reason, n.cents]) }
+  }
+  const five = months('A', [1, 2, 3, 4, 5])
+  assert.deepEqual(view(five, 220000), { later: [], notDemandable: [['inStatement', 20000]] })
+  assert.deepEqual(view(five, 240000), { later: [], notDemandable: [['creditedAsPaid', 20000]] })
+  assert.deepEqual(view([...five, pay('A', '2027-03-01', 20000, { designatedMonth: '2026-06' })], 220000).later, [['2026-01|A', 20000]])
+})
+
+test('Zahlung nach dem Übergang tilgt einen Rückstand davor: Die Zeile sagt es, „Für Monat“ lässt ihn offen', () => {
+  const late = (over: Partial<Payment> = {}) => rowOf(stock(sold('2026-06-30'), [...half, pay('B', '2026-08-02', 100000, over)]), 'B')
+  assert.deepEqual([late().rentTransfer?.olderCents, late().arrearsCents], [50000, 0])
+  const named = late({ designatedMonth: '2026-08' })
+  assert.deepEqual([named.rentTransfer?.olderCents, named.arrearsCents], [undefined, 50000])
+  assert.equal(rowOf(stock(sold('2026-06-30'), half), 'B').rentTransfer?.olderCents, undefined)
+})
+
+// § 11 Abs. 1 Satz 2 EStG: Ende Dezember gezahlt für den Januar zählt im Januar. Nach dem Übergang nimmt das Mietkonto ohne
+// genannten Monat den Monat des Datums, nie einen künftigen; genannt gilt die Regel wie sonst.
+test('Zahlung Ende Dezember nach dem Übergang: im Jahr des Eingangs, mit „Für Monat“ Januar im Folgejahr', () => {
+  const income = (year: number, over: Partial<Payment>) => {
+    const i = taxReportFor(stock(sold('2026-06-30'), [...half, pay('A', '2026-12-29', 100000, over)]), H, year).income
+    return i.received?.totalCents ?? 0
+  }
+  assert.equal(income(2026, {}) - income(2026, { designatedMonth: '2027-01' }), 100000)
+  assert.equal(income(2027, { designatedMonth: '2027-01' }), 100000)
+  assert.equal(income(2027, {}), 0)
+})
+
+test('Steuer: Übergang und danach eingegangene Miete stehen am Bericht, die Jahre davor nennen ihn nicht', () => {
+  const s = stock(sold('2026-06-30'), [...half, pay('A', '2026-08-02', 80000)])
+  assert.deepEqual(taxReportFor(s, H, 2026).income.rentTransfer, { from: '2026-07', lateCents: 80000 })
+  assert.equal(taxReportFor(s, H, 2025).income.rentTransfer, undefined)
 })

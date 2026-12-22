@@ -67,10 +67,10 @@ test('archiveOpenItems: offene Abrechnungen mit Frist, Kaution je laufendem Miet
 
 test('archiveQuestion: kein Text nennt den Übergang als Wechsel des Vermieters; die Abrechnung abgelaufener Zeiträume mit Fundstelle', () => {
   const q = archiveQuestion({ archivedOn: '2026-06-30', archiveReason: 'verkauft', spreadOpen: true })
-  const all = [...q.ends, ...q.ledger, ...q.tax, ...q.settlement, q.landlord].join(' ')
+  const all = [...q.ends, ...q.ledger, ...q.tax, ...q.settlement].join(' ')
   assert.doesNotMatch(all, /neuer Vermieter ab|Vermieter ab dem|ab dem Übergang Vermieter/)
-  assert.match(q.landlord, /Grundbuch/)
-  assert.match(q.landlord, /§ 566 Abs\. 1, § 873 Abs\. 1 BGB/)
+  assert.match(all, /Bis der Erwerber im Grundbuch steht, bleiben Sie Vermieter/)
+  assert.match(all, /§ 566 Abs\. 1, § 873 Abs\. 1 BGB/)
   assert.match(q.settlement.join(' '), /VIII ZR 168\/03/)
   assert.match(q.settlement.join(' '), /Kaufvertrag/)
   assert.match(q.tax.join(' '), /§ 82b Abs\. 2 EStDV/)
@@ -81,17 +81,21 @@ test('archiveQuestion: kein Text nennt den Übergang als Wechsel des Vermieters;
 // #1161: Die Rückfrage sagt, was sich im Mietkonto ändert, mit denselben Monaten wie die Rechnung.
 test('archiveQuestion: Mietkonto je Grund und Tag des Übergangs', () => {
   const ledger = (archivedOn: string, archiveReason: 'verkauft' | 'uebertragen' | 'selbstgenutzt' | 'sonstiges' = 'verkauft') => archiveQuestion({ archivedOn, archiveReason, spreadOpen: false }).ledger.join(' ')
-  assert.match(ledger('2026-06-30'), /führt Ihre Mieten bis 06\/2026\. Ab 07\/2026 steht dort nichts mehr offen/)
-  assert.match(ledger('2026-06-30'), /Einen Auszug tragen Sie dafür nicht ein/)
-  assert.match(ledger('2026-06-30'), /bis zur Eintragung im Grundbuch.*Einnahme/)
+  assert.match(ledger('2026-06-30'), /letzte Miete im Mietkonto ist die für Juni 2026\. Ab Juli 2026 steht nichts mehr offen/)
+  assert.match(ledger('2026-06-30'), /Einen Auszug tragen Sie nicht ein/)
+  assert.match(ledger('2026-06-30'), /bleiben Sie Vermieter.*Zahlt ein Mieter in dieser Zeit nicht, zeigt Mietfuchs das nicht mehr; klären Sie mit dem Erwerber, wer einfordert/)
   assert.doesNotMatch(ledger('2026-06-30'), /nach Tagen|Nießbrauch/)
-  assert.match(ledger('2026-07-01'), /bis 06\/2026\. Ab 07\/2026/)
-  assert.match(ledger('2026-07-02'), /Die Miete für 07\/2026 rechnet das Mietkonto schon dem Erwerber zu/)
-  assert.match(ledger('2026-07-15'), /bis 07\/2026\. Ab 08\/2026.*nach Tagen \(§ 101 Nr\. 2 BGB\)/)
-  assert.match(ledger('2025-12-31'), /bis 12\/2025\. Ab 01\/2026/)
+  assert.match(ledger('2026-07-01'), /für Juni 2026\. Ab Juli 2026/)
+  assert.match(ledger('2026-07-02'), /Die Miete für Juli 2026 zählt schon zum Erwerber/)
+  assert.match(ledger('2026-07-15'), /für Juli 2026\. Ab August 2026.*nach Tagen \(§ 101 Nr\. 2 BGB\)/)
+  assert.match(ledger('2025-12-31'), /für Dezember 2025\. Ab Januar 2026/)
   assert.match(ledger('2026-06-30', 'uebertragen'), /Nießbrauch.*§ 1030 Abs\. 1 BGB.*nicht/)
   assert.doesNotMatch(ledger('2026-07-15', 'uebertragen'), /§ 446|§ 101/)
   for (const reason of ['selbstgenutzt', 'sonstiges'] as const) assert.match(ledger('2026-06-30', reason), /^Am Mietkonto ändert sich nichts/)
+  // K1: weitergegebene Miete in der Steuer, nur wenn ein anderer eintritt
+  const tax = (archiveReason: 'verkauft' | 'selbstgenutzt') => archiveQuestion({ archivedOn: '2026-06-30', archiveReason, spreadOpen: false }).tax.join(' ')
+  assert.match(tax('verkauft'), /zählt dort als Einnahme\. Geben Sie sie an den Erwerber weiter, klären Sie mit Ihrem Steuerberater/)
+  assert.doesNotMatch(tax('selbstgenutzt'), /Erwerber/)
 })
 
 // Durchsicht #802, Befunde 2, 7 und 8: Auch die Punkte der Rückfrage nennen den Übergang nie als Wechsel des Vermieters
@@ -116,38 +120,36 @@ test('archiveOpenItems: kein Punkt nennt den Übergang als Wechsel; Sätze je Gr
   }
   const sold = facts('verkauft')
   const rent = sold.find((i) => i.kind === 'rent')
-  assert.match(rent?.text ?? '', /Übergang/)
-  assert.match(rent?.text ?? '', /Grundbuch/)
-  assert.match(rent?.norm ?? '', /§ 446 Satz 2, § 101 Nr\. 2 BGB/)
-  assert.match(rent?.norm ?? '', /VIII ZR 168\/03/)
-  // Rechtliche Nachprüfung S1, K2: Die Miete bis zum Übergang verteilt § 101 Nr. 2 BGB zeitanteilig, § 446 Satz 2 BGB
-  // nennt nur die Nutzungen ab der Übergabe; beides nur, sofern der Kaufvertrag nichts anderes regelt
-  assert.match(rent?.text ?? '', /Die Miete für die Zeit bis zum Übergang steht Ihnen zu \(beim Kauf nach § 446 Satz 2 und § 101 Nr\. 2 BGB, sofern der Kaufvertrag nichts anderes regelt; liegt der Übergang im Monat, nach Tagen geteilt\); was bis zur Eintragung des Erwerbers im Grundbuch fällig war, fordern Sie als Vermieter ohnehin selbst ein\./)
+  assert.match(rent?.text ?? '', /^Schulz: 650,00\s€ \(Mai 2026\)$/)
+  assert.match(rent?.lead?.norm ?? '', /VIII ZR 168\/03/)
+  assert.match(rent?.lead?.text ?? '', /Was vor der Eintragung des Erwerbers im Grundbuch fällig war, fordern Sie als Vermieter selbst ein\./)
+  const [gap] = archiveOpenItems({ openSettlements: [], deposits: [], inboxCount: 0, openClaims: [], reason: 'verkauft', rentArrears: [{ tenancyId: 't1', tenantName: 'Schulz', cents: 1, months: ['2025-10', '2025-12', '2026-01', '2026-02'] }] })
+  assert.match(gap?.text ?? '', /\(Oktober 2025, Dezember 2025 bis Februar 2026\)$/)
   const plan = sold.find((i) => i.kind === 'installment')
-  assert.match(plan?.text ?? '', /Ratenvereinbarung Schulz.*07\/2026.*ändern oder löschen/)
+  assert.match(plan?.text ?? '', /Ratenvereinbarung Schulz.*Juli 2026.*Ändern oder löschen/)
   const following = sold.find((i) => i.kind === 'tenancy' && i.tenancyId === 't2')
   assert.match(following?.text ?? '', /sofern der Kaufvertrag nichts anderes regelt/)
   assert.match(following?.norm ?? '', /§ 101 Nr\. 2/)
   const gift = facts('uebertragen')
   for (const i of gift) assert.doesNotMatch(i.text, /§ 446|§ 101|laut Ihrem Vertrag/, i.text)
-  assert.doesNotMatch(gift.find((i) => i.kind === 'rent')?.norm ?? '', /§ 446|§ 101/)
+  assert.doesNotMatch(gift.find((i) => i.kind === 'rent')?.lead?.norm ?? '', /§ 446|§ 101/)
   // K1: Nutzungen „in der Regel“ beim Erwerber
   assert.match(gift.find((i) => i.kind === 'tenancy' && i.tenancyId === 't2')?.text ?? '', /gebührt in der Regel dem Erwerber \(nach dem, was/)
   const giftRent = gift.find((i) => i.kind === 'rent')
-  assert.match(giftRent?.text ?? '', /steht Ihnen in der Regel zu \(nach dem, was/)
-  assert.match(giftRent?.text ?? '', /was bis zur Eintragung des Erwerbers im Grundbuch fällig war, fordern Sie als Vermieter ohnehin selbst ein/)
+  assert.doesNotMatch(giftRent?.lead?.text ?? '', /Kaufvertrag/)
+  assert.match(giftRent?.lead?.text ?? '', /Was vor der Eintragung des Erwerbers im Grundbuch fällig war, fordern Sie als Vermieter selbst ein/)
   // Selbst genutzt und sonstiges: niemand tritt ein, ein neutraler Satz ohne Fundstelle
   for (const reason of ['selbstgenutzt', 'sonstiges'] as const) {
     const r = facts(reason).find((i) => i.kind === 'rent')
-    assert.equal(r?.norm, null, reason)
-    assert.doesNotMatch(r?.text ?? '', /Erwerber|Grundbuch|BGH/, reason)
+    assert.equal(r?.lead?.norm, null, reason)
+    assert.doesNotMatch(r?.lead?.text ?? '', /Erwerber|Grundbuch|BGH/, reason)
     assert.match(r?.text ?? '', /650,00\s€/)
   }
   // Stichtag vor dem Übergang: gerechnet bis zum Stichtag, der Übergang dazu genannt
   const early = archiveOpenItems({ openSettlements: [], deposits: [], inboxCount: 0, openClaims: [], transferOn: '2026-12-31', cut: '2026-09-15', reason: 'verkauft', rentArrears: [{ tenancyId: 't1', tenantName: 'Schulz', cents: 65000, months: ['2025-12'] }] })
-  assert.match(early[0]?.text ?? '', /bis zum 15\.09\.2026/)
-  assert.match(early[0]?.text ?? '', /12\/2025/)
-  assert.match(early[0]?.text ?? '', /31\.12\.2026/)
+  assert.match(early[0]?.lead?.text ?? '', /bis zum 15\.09\.2026/)
+  assert.match(early[0]?.text ?? '', /Dezember 2025/)
+  assert.match(early[0]?.lead?.text ?? '', /31\.12\.2026/)
 })
 
 // Erinnerungen: Was nach dem Übergang fällig ist, entfällt; was davor fällig war und offen ist, bleibt. Fristen der

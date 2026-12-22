@@ -49,7 +49,8 @@ export function laterPrepayments(snapshot: Pick<Snapshot, 'tenancies' | 'payment
       if (!t) continue
       const own = paymentsOfTenancy(snapshot.payments, t.id)
       const ledger = ledgerTenancy(t, snapshot.payments, Number(firstMonth.slice(0, 4)), snapshot.tenancies)
-      // #1161: Monate nach dem Übergang eines verkauften Objekts gelten nicht als gezahlt; dort zählt, was getilgt ist.
+      // #1161: Hier zählt, was wirklich gezahlt ist, auch in Monaten nach dem Übergang eines verkauften Objekts; unten der
+      // zweite Maßstab, nach dem die Abrechnung diese Monate laut Vertrag als gezahlt annimmt.
       const tracked = asIfKept(ledger)
       let sollBefore = 0
       for (const m of s.months) {
@@ -75,6 +76,18 @@ export function laterPrepayments(snapshot: Pick<Snapshot, 'tenancies' | 'payment
           return compareText(x.paidOn, closedOn) > 0 && compareText(x.paidOn, asOf) <= 0 ? a + x.cents : a
         }, 0)
         later = Math.min(later, since)
+      }
+      // #1161: Hat die Anrechnung Monate nach dem Übergang als gezahlt angenommen, steckt nur der Rest davor im Saldo. Dagegen
+      // zählt höchstens, was nach dem Abschluss einging, sonst ergäbe eine Anrechnung nach Gezahltem ein erfundenes Guthaben.
+      if (t.rentTransferFrom !== undefined) {
+        const covered = (m: string | null, c: string | null): boolean => m !== null && s.months.includes(m) && (c === 'prepayment' || c === 'heatingPrepayment') && s.covers(t.id, m, c)
+        const closedOn = s.closedAt?.slice(0, 10) ?? asOf
+        let assumed = 0
+        let owned = 0
+        for (const c of monthCoverage(ledger, slices, s.months.filter((m) => isTrackedMonth(ledger, m)), asOf)) for (const comp of COMPONENTS) if (s.covers(t.id, c.month, comp)) owned += c.paid[comp]
+        for (const m of s.months) if (!isTrackedMonth(ledger, m)) for (const comp of COMPONENTS) if (s.covers(t.id, m, comp)) assumed += Math.max(0, monthSoll(t, m)[comp])
+        const since = slices.reduce((a, x) => (covered(x.month, x.component) && compareText(x.paidOn, closedOn) > 0 && compareText(x.paidOn, asOf) <= 0 ? a + x.cents : a), 0)
+        later = Math.max(later, Math.min(owned - Math.max(0, credited - assumed), since))
       }
       if (later > 0) out.set(`${s.owner}|${tenancyId}`, later)
     }

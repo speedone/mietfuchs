@@ -23,7 +23,7 @@ import { OVERVIEW_NOTE, overviewMore, overviewView, showsOverview } from '../tax
 import { effectiveLandlord, letterhead } from '../landlord'
 import PageHeader from '../components/PageHeader'
 import Table from '../components/Table'
-import { rentElsewhereTaxText, costModelLineTexts, acquisitionRelated, acquisitionRelatedText, acquisitionSumLevel, acquisitionSumText, ACQUISITION_RELATED_MORE, ACQUISITION_RELATED_TITLE, ACQUISITION_SUM_MORE, headerRows, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, operatingPowerBalanceText, prepaymentNote, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, vatIncomeText, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, type Basis, movedInLines, movedInText, movedOutLabels, movedOutLines, unstatedText, type ShiftLine } from '../taxView'
+import { rentElsewhereTaxText, costModelLineTexts, acquisitionRelated, acquisitionRelatedText, acquisitionSumLevel, acquisitionSumText, ACQUISITION_RELATED_MORE, ACQUISITION_RELATED_TITLE, ACQUISITION_SUM_MORE, headerRows, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, lateRentText, operatingPowerBalanceText, prepaymentNote, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, vatIncomeText, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, type Basis, movedInLines, movedInText, movedOutLabels, movedOutLines, unstatedText, type ShiftLine } from '../taxView'
 import { StepList } from '../components/CalcSteps'
 import DisclosureButton from '../components/DisclosureButton'
 import Term from '../components/Term'
@@ -31,6 +31,7 @@ import { NoticeBox, TextNotice } from '../components/Notice'
 import CheapRentCard from '../components/CheapRentCard'
 import { percentText, verdictText } from '../cheapRent'
 import { andList } from '../../../shared/wording.ts'
+import { monthSpanText } from '../../../shared/heatingPeriod.ts'
 import { OPERATING_POWER_KEPT, OPERATING_POWER_REPORTED } from '../../../shared/operatingPower.ts'
 import { anlageVLines } from '../anlageV'
 import type { NoticeTab } from '../notices'
@@ -364,6 +365,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
                 liegt, und meistens aus beidem zu unbekannten Teilen. Der erste Entwurf schrieb ihn
                 der Korrektur zu; gemessen kamen von 1.500 € Abstand nur 600 € von dort. */}
             {sources && <p className="muted">{sources}</p>}
+            {lateRentText(data) && <p className="muted">{lateRentText(data)}</p>}
             {note && (
               <NoticeBox
                 level="hint"
@@ -378,6 +380,8 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
                   Fragen: Die Abrechnung setzt die vereinbarten Vorauszahlungen an, oder den tatsächlich
                   gezahlten Betrag, wenn Sie ihn dort mit „✎ anpassen“ erfasst haben, und verteilt nur über
                   Wohnungen, die zur Abrechnungseinheit gehören.
+                  {note.transferFrom && <> Das Soll endet hier mit dem Übergang des Objekts: Ab {monthSpanText([note.transferFrom])}{' '}
+                  zählt es nicht mehr, die Abrechnung rechnet weiter.</>}
                   {note.jahreskorrektur && <> Für {year} ist dazu eine <strong>Jahreskorrektur der
                   Vorauszahlungen</strong> erfasst.</>}
                   {note.closed && <> Die Abrechnung {year} ist abgeschlossen: Ihr Ansatz steht so da, wie

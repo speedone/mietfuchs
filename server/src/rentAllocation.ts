@@ -437,8 +437,9 @@ export function ledgerTenancy<T extends AllocationTenancy & { id?: string }>(t: 
 
 // **Verkauft oder übertragen** (#1161): dieselbe Regel wie beim Mieteinzug in einem anderen Programm. Das Konto endet mit
 // dem Monat vor dem Übergang; danach ist nie etwas offen, und eine Zahlung, die noch eingeht, tilgt zuerst den Rückstand,
-// dann den Monat ihres Datums. Der Unterschied: Was der Mieter dort nicht hierher gezahlt hat, gilt nicht als gezahlt.
-// Wer das wissen muss (Abrechnungsreife, Abrechnung), fragt das Konto ohne den Übergang (`asIfKept`).
+// dann den Monat ihres Datums. Auch die Abrechnung und die Abrechnungsreife nehmen Monate danach wie dort laut Vertrag als
+// gezahlt an: Was der Mieter dem Erwerber zahlt, zählt für ihn, und ob er es tat, weiß Mietfuchs nicht. Nur das Nachgezahlte
+// (laterPrepayments.ts) prüft daneben das Konto ohne den Übergang (`asIfKept`).
 function untilTransfer<T extends AllocationTenancy>(t: T, from: string, contractEnd: string | null): T {
   const last = dayBefore(from)
   return {
@@ -514,9 +515,7 @@ export const isTracked = (tracked: Pick<AllocationTenancy, 'start' | 'end'>): bo
 export function allocateRentPayments(t: AllocationTenancy, payments: readonly AllocationPayment[]): AllocationSlice[] {
   const first = monthIndex(t.start)
   const last = t.end === null ? null : monthIndex(t.end)
-  // #1161: Monate nach dem Übergang gelten hier nicht als gezahlt, also wie ohne ihn.
-  const kept = asIfKept(t)
-  const recorded = (month: string): boolean => isTrackedMonth(kept, month)
+  const recorded = (month: string): boolean => isTrackedMonth(t, month)
   // #1119: das Mietverhältnis mit seinem Ende laut Vertrag, für die Monate eines anderen Programms.
   const contract = t.elsewhere === undefined ? t : { ...t, end: t.elsewhere.end }
   const sollCache = new Map<number, MonthSoll>()

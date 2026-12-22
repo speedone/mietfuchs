@@ -17,6 +17,7 @@ import { estgPrivateSaleYears } from './law/estg.ts'
 import { practicePrivateSaleMarginMonths } from './law/practice.ts'
 import { germanDate, shiftMonths, valueAt } from './law/register.ts'
 import { euro } from './costItem.ts'
+import { monthSpanText } from './heatingPeriod.ts'
 
 export const ARCHIVE_REASON_LABELS: Readonly<Record<ArchiveReason, string>> = {
   verkauft: 'verkauft',
@@ -118,11 +119,24 @@ export type ArchiveOpenItem = {
   kind: 'settlement' | 'deposit' | 'inbox' | 'claim' | 'tenancy' | 'installment' | 'rent'
   text: string
   norm: string | null
+  // Der Rechtssatz zum Rückstand, bei jedem Mieter derselbe; das Fenster zeigt ihn einmal über der Liste (#1161)
+  lead?: { text: string; norm: string | null }
   // Das Mietverhältnis, das der Punkt nennt (Sprung in der Oberfläche)
   tenancyId?: string
 }
 
-const monthText = (m: string): string => `${m.slice(5, 7)}/${m.slice(0, 4)}`
+const monthText = (m: string): string => monthSpanText([m])
+// Zusammenhängende Monate als Spanne: „Oktober 2025, Dezember 2025 bis Februar 2026“.
+const monthRuns = (months: readonly string[]): string => {
+  const at = (m: string): number => Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7))
+  const runs: string[][] = []
+  for (const m of months) {
+    const run = runs.at(-1)
+    if (run && at(m) === at(run.at(-1) ?? '') + 1) run.push(m)
+    else runs.push([m])
+  }
+  return runs.map(monthSpanText).join(', ')
+}
 
 // Wem die Nutzungen ab dem Übergang gebühren (rechtliche Nachprüfung #802, S1, K1, K2): beim Kauf dem Käufer ab der
 // Übergabe (§ 446 Satz 2 BGB), die Miete des laufenden Monats zeitanteilig (§ 101 Nr. 2 Halbs. 2 BGB), beides nur, sofern
@@ -130,33 +144,30 @@ const monthText = (m: string): string => `${m.slice(5, 7)}/${m.slice(0, 4)}`
 // #802, Befund 8); deshalb dort nur „in der Regel“.
 const usesBasis = (reason: ArchiveReason | null | undefined): string =>
   reason === 'verkauft'
-    ? 'beim Kauf nach § 446 Satz 2 und § 101 Nr. 2 BGB, sofern der Kaufvertrag nichts anderes regelt'
+    ? '§ 446 Satz 2 BGB, sofern der Kaufvertrag nichts anderes regelt'
     : 'nach dem, was für die Übertragung vereinbart oder angeordnet ist'
 const usually = (reason: ArchiveReason | null | undefined): string => (reason === 'verkauft' ? '' : 'in der Regel ')
 const transferNorm = (reason: ArchiveReason | null | undefined): string =>
   reason === 'verkauft' ? '§ 446 Satz 2, § 101 Nr. 2, § 566 Abs. 1, § 566a, § 873 Abs. 1 BGB' : '§ 566 Abs. 1, § 566a, § 873 Abs. 1 BGB'
 
-// Rückstand im Mietkonto (Durchsicht #802, Befunde 2, 5, 7). Gemessen am Stichtag `cut` (Übergang, liegt er in der Zukunft,
-// heute). Tritt ein anderer ein, gebührt dem Veräußerer die Miete für die Zeit bis zum Übergang (beim Kauf § 446 Satz 2
-// mit § 101 Nr. 2 BGB, sofern der Kaufvertrag nichts anderes regelt, sonst nach Vereinbarung); was bis zum
-// Eigentumswechsel (Eintragung) fällig war, fordert er ohnehin selbst ein (BGH VIII ZR 168/03 unter II 1; VIII ZR 219/06
-// Rn. 13). Der Übergang heißt dabei nie „Wechsel“. Bei Eigennutzung und Sonstigem tritt niemand ein: ein neutraler Satz
-// ohne Fundstelle.
+// Rückstand im Mietkonto (Durchsicht #802, Befunde 2, 5, 7), je Mieter ein Punkt mit Betrag und Monaten; der Rechtssatz
+// (`lead`) ist bei allen derselbe. Gemessen am Stichtag `cut` (Übergang, liegt er in der Zukunft, heute). Was bis zum
+// Eigentumswechsel (Eintragung) fällig war, fordert der Veräußerer selbst ein (BGH VIII ZR 168/03 unter II 1; VIII ZR
+// 219/06 Rn. 13). Der Übergang heißt dabei nie „Wechsel“. Bei Eigennutzung und Sonstigem tritt niemand ein: ein neutraler
+// Satz ohne Fundstelle.
 function rentArrearItem(f: ArchiveFacts, r: NonNullable<ArchiveFacts['rentArrears']>[number]): ArchiveOpenItem {
+  const months = r.months.length > 0 ? ` (${monthRuns(r.months)})` : ''
+  return { kind: 'rent', tenancyId: r.tenancyId, text: `${r.tenantName}: ${euro(r.cents)}${months}`, norm: null, lead: rentLead(f) }
+}
+function rentLead(f: ArchiveFacts): { text: string; norm: string | null } {
   const transferOn = f.transferOn ?? ''
   const cut = f.cut ?? transferOn
-  const months = r.months.length > 0 ? ` (${r.months.map(monthText).join(', ')})` : ''
   const later = cut < transferOn ? ` Bis zum Übergang am ${germanDate(transferOn)} kann mehr fällig werden.` : ''
-  const head = `Mietkonto ${r.tenantName}: bis zum ${germanDate(cut)} sind ${euro(r.cents)} offen${months}.${later}`
-  if (!passesToAcquirer(f.reason)) {
-    return { kind: 'rent', tenancyId: r.tenancyId, text: `${head} Das Archivieren ändert daran nichts; fordern Sie es wie bisher ein.`, norm: null }
-  }
-  const split = f.reason === 'verkauft' ? '; liegt der Übergang im Monat, nach Tagen geteilt' : ''
+  const head = `Mietrückstände bis zum ${germanDate(cut)}.${later}`
+  if (!passesToAcquirer(f.reason)) return { text: `${head} Fordern Sie sie wie bisher ein.`, norm: null }
   return {
-    kind: 'rent',
-    tenancyId: r.tenancyId,
-    text: `${head} Die Miete für die Zeit bis zum Übergang steht Ihnen ${usually(f.reason)}zu (${usesBasis(f.reason)}${split}); was bis zur Eintragung des Erwerbers im Grundbuch fällig war, fordern Sie als Vermieter ohnehin selbst ein.`,
-    norm: `${f.reason === 'verkauft' ? '§ 446 Satz 2, § 101 Nr. 2 BGB; ' : ''}BGH, Urteil vom 03.12.2003, VIII ZR 168/03, unter II 1; BGH, Urteil vom 04.04.2007, VIII ZR 219/06, Rn. 13`,
+    text: `${head} Was vor der Eintragung des Erwerbers im Grundbuch fällig war, fordern Sie als Vermieter selbst ein.`,
+    norm: 'BGH, Urteil vom 03.12.2003, VIII ZR 168/03, unter II 1; BGH, Urteil vom 04.04.2007, VIII ZR 219/06, Rn. 13',
   }
 }
 
@@ -188,8 +199,8 @@ export function archiveOpenItems(f: ArchiveFacts): ArchiveOpenItem[] {
   return [
     ...f.openSettlements.map((s): ArchiveOpenItem => ({
       kind: 'settlement',
-      text: `Abrechnung ${s.label} ist noch nicht versandt (Frist bis ${germanDate(s.deadline)}). Abgelaufene Zeiträume rechnen Sie ab, auch nach dem Verkauf.`,
-      norm: '§ 556 Abs. 3 BGB; BGH, Urteil vom 03.12.2003, VIII ZR 168/03',
+      text: `Abrechnung ${s.label} ist noch nicht versandt (Frist bis ${germanDate(s.deadline)}).`,
+      norm: '§ 556 Abs. 3 BGB',
     })),
     ...f.deposits.map((d): ArchiveOpenItem => (d.endedOn !== undefined ? depositOfEnded(f, { ...d, endedOn: d.endedOn }) : {
       kind: 'deposit',
@@ -213,13 +224,13 @@ export function archiveOpenItems(f: ArchiveFacts): ArchiveOpenItem[] {
     ...(f.following ?? []).map((t): ArchiveOpenItem => ({
       kind: 'tenancy',
       tenancyId: t.tenancyId,
-      text: `Mietverhältnis ${t.tenantName} (${t.unitName}) beginnt am ${germanDate(t.start)}, nach dem Übergang am ${germanDate(f.transferOn ?? '')}; seine Miete gebührt ${usually(f.reason)}dem Erwerber (${usesBasis(f.reason)}). Das Mietkonto führt sie nicht als offen. Löschen Sie das Mietverhältnis oder überlassen Sie das Eintragen dem Erwerber; ein Mietende ist hier kein Auszug und nicht der richtige Weg.`,
+      text: `Mietverhältnis ${t.tenantName} (${t.unitName}) beginnt am ${germanDate(t.start)}, nach dem Übergang am ${germanDate(f.transferOn ?? '')}; seine Miete gebührt ${usually(f.reason)}dem Erwerber (${usesBasis(f.reason)}). Löschen Sie es oder überlassen Sie es dem Erwerber; ein Mietende wäre falsch, denn es ist kein Auszug.`,
       norm: transferNorm(f.reason),
     })),
     ...(f.installments ?? []).map((p): ArchiveOpenItem => ({
       kind: 'installment',
       tenancyId: p.tenancyId,
-      text: `Ratenvereinbarung ${p.tenantName}: Sie nennt Mieten ab ${monthText(p.from)}. Diese Mieten gebühren nach dem Übergang ${usually(f.reason)}dem Erwerber und stehen im Mietkonto nicht mehr offen. Prüfen Sie die Vereinbarung und ändern oder löschen Sie sie.`,
+      text: `Ratenvereinbarung ${p.tenantName}: Sie nennt Mieten ab ${monthText(p.from)}, die ${usually(f.reason)}dem Erwerber gebühren. Ändern oder löschen Sie sie.`,
       norm: null,
     })),
   ]
@@ -229,7 +240,7 @@ export function archiveOpenItems(f: ArchiveFacts): ArchiveOpenItem[] {
 // verteilten Erhaltungsaufwand mit Rest nach dem Jahr des Übergangs (§ 82b EStDV). Das Jahr ist nur ein Vorschlag; ob
 // „Jahr der Veräußerung“ Vertrag, Übergang oder Eintragung meint, ist nicht belegt (Rechtsgrundlagen 4).
 // `ledger` (#1161): was sich im Mietkonto ändert, mit den Monaten aus `rentTransferMonth`.
-export type ArchiveQuestion = { ends: string[]; ledger: string[]; tax: string[]; settlement: string[]; landlord: string }
+export type ArchiveQuestion = { ends: string[]; ledger: string[]; tax: string[]; settlement: string[] }
 function ledgerSentences(a: { archivedOn: string; archiveReason: ArchiveReason; state?: Property['state'] }): string[] {
   const from = rentTransferMonth(a)
   if (from === null) return ['Am Mietkonto ändert sich nichts: Läuft ein Mietverhältnis weiter, stehen seine Mieten weiter als fällig da.']
@@ -237,18 +248,20 @@ function ledgerSentences(a: { archivedOn: string; archiveReason: ArchiveReason; 
   const last = `${String(Math.floor(k / 12)).padStart(4, '0')}-${String((k % 12) + 1).padStart(2, '0')}`
   const day = Number(a.archivedOn.slice(8, 10))
   const split = a.archivedOn.slice(0, 7) === last && shiftDay(a.archivedOn).slice(0, 7) === last
+  const sale = a.archiveReason === 'verkauft'
   return [
-    `Das Mietkonto führt Ihre Mieten bis ${monthText(last)}. Ab ${monthText(from)} steht dort nichts mehr offen, auch wenn ein Mietverhältnis weiterläuft; diese Mieten gebühren ${usually(a.archiveReason)}dem Erwerber (${usesBasis(a.archiveReason)}). Einen Auszug tragen Sie dafür nicht ein. Was bis ${monthText(last)} offen ist, bleibt offen.`,
-    ...(split ? [`Die Miete für ${monthText(last)} führt das Mietkonto ganz als Ihre, denn der gesetzliche Fälligkeitstag (dritter Werktag) war am ${germanDate(a.archivedOn)} schon erreicht. ${a.archiveReason === 'verkauft' ? 'Sofern der Kaufvertrag nichts anderes regelt, teilen Sie sie mit dem Erwerber nach Tagen (§ 101 Nr. 2 BGB).' : 'Ob Sie sie mit dem Erwerber teilen, richtet sich nach Ihrer Vereinbarung.'}`]
-      : day > 1 && a.archivedOn.slice(0, 7) === from ? [`Die Miete für ${monthText(from)} rechnet das Mietkonto schon dem Erwerber zu, denn der gesetzliche Fälligkeitstag (dritter Werktag) lag nach dem ${germanDate(a.archivedOn)}.`] : []),
-    'Geht danach noch Miete bei Ihnen ein, etwa bis zur Eintragung im Grundbuch, erfassen Sie sie wie bisher. Sie tilgt zuerst einen Rückstand, dann den Monat der Zahlung, und zählt in der Steuer als Einnahme.',
-    ...(a.archiveReason === 'uebertragen' ? ['Haben Sie sich bei der Übertragung den Nießbrauch vorbehalten, gebühren die Mieten weiter Ihnen (§ 1030 Abs. 1 BGB). Archivieren Sie das Objekt dann nicht.'] : []),
+    `Ihre letzte Miete im Mietkonto ist die für ${monthText(last)}. Ab ${monthText(from)} steht nichts mehr offen, auch wenn der Mieter bleibt: Diese Mieten gebühren ${usually(a.archiveReason)}dem Erwerber${sale ? ` (${usesBasis(a.archiveReason)})` : ''}. Einen Auszug tragen Sie nicht ein; ältere Rückstände bleiben offen.`,
+    ...(split ? [`Die Miete für ${monthText(last)} zählt ganz als Ihre, denn sie war am ${germanDate(a.archivedOn)} gesetzlich schon fällig. ${sale ? 'Teilen Sie sie mit dem Erwerber nach Tagen (§ 101 Nr. 2 BGB), sofern der Kaufvertrag nichts anderes regelt.' : 'Ob Sie sie mit dem Erwerber teilen, richtet sich nach Ihrer Vereinbarung.'}`]
+      : day > 1 && a.archivedOn.slice(0, 7) === from ? [`Die Miete für ${monthText(from)} zählt schon zum Erwerber, denn sie war am ${germanDate(a.archivedOn)} gesetzlich noch nicht fällig.`] : []),
+    'Bis der Erwerber im Grundbuch steht, bleiben Sie Vermieter (§ 566 Abs. 1, § 873 Abs. 1 BGB). Zahlt ein Mieter in dieser Zeit nicht, zeigt Mietfuchs das nicht mehr; klären Sie mit dem Erwerber, wer einfordert. Miete, die noch bei Ihnen eingeht, erfassen Sie wie bisher.',
+    ...(a.archiveReason === 'uebertragen' ? ['Haben Sie sich den Nießbrauch vorbehalten, gebühren die Mieten weiter Ihnen (§ 1030 Abs. 1 BGB). Archivieren Sie das Objekt dann nicht.'] : []),
   ]
 }
 const shiftDay = (day: string): string => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
 export function archiveQuestion(a: { archivedOn: string; archiveReason: ArchiveReason; spreadOpen: boolean; state?: Property['state'] }): ArchiveQuestion {
   const year = a.archivedOn.slice(0, 4)
-  const tax = ['Steuer, Steuer-ZIP und Abrechnungen zeigen jedes Jahr mit Zahlungen weiter, gekennzeichnet als archiviert.']
+  const tax = ['Steuer, Steuer-ZIP und Abrechnungen zeigen jedes Jahr mit Zahlungen weiter.']
+  if (rentTransferMonth(a) !== null) tax.push('Miete, die nach dem Übergang noch bei Ihnen eingeht, zählt dort als Einnahme. Geben Sie sie an den Erwerber weiter, klären Sie mit Ihrem Steuerberater, bei wem sie zählt.')
   if (a.spreadOpen) {
     tax.push(`Verteilter Erhaltungsaufwand: Der noch nicht abgesetzte Rest ist im Jahr der Veräußerung abzusetzen bzw. wenn das Gebäude nicht mehr zur Vermietung genutzt wird (§ 82b Abs. 2 EStDV). Vorschlag: ${year}; tragen Sie es unter „Objekt bearbeiten“ bei „Verkauft, verschenkt, vererbt oder Vermietung beendet im Jahr“ ein. Welches Jahr genau gilt, klären Sie im Zweifel mit Ihrem Steuerberater.`)
   }
@@ -257,9 +270,8 @@ export function archiveQuestion(a: { archivedOn: string; archiveReason: ArchiveR
     ledger: ledgerSentences(a),
     tax,
     settlement: [
-      'Zeiträume, die beim Wechsel abgelaufen sind, rechnen Sie selbst ab, fordern Nachzahlungen und zahlen Guthaben aus, auch wenn die Abrechnung erst danach fällig wird (§ 566 Abs. 1 BGB; BGH, Urteil vom 03.12.2003, VIII ZR 168/03; BGH, Urteil vom 04.04.2007, VIII ZR 219/06, Rn. 13).',
+      'Zeiträume, die beim Wechsel abgelaufen sind, rechnen Sie selbst ab, mit Nachzahlung und Guthaben, auch wenn die Frist erst danach endet (BGH, Urteil vom 03.12.2003, VIII ZR 168/03).',
       'Den laufenden Zeitraum bei bleibenden Mietern regeln Sie bitte im Kaufvertrag.',
     ],
-    landlord: 'Der Übergang von Nutzen und Lasten ist nicht der Wechsel des Vermieters: Der Erwerber tritt erst mit der Eintragung im Grundbuch ein (§ 566 Abs. 1, § 873 Abs. 1 BGB).',
   }
 }

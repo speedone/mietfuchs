@@ -241,3 +241,10 @@ test('#964: Erinnerung an die Anschrift der Wohnung, wenn der Mieter keine eigen
   expect(v.head.recipient).toEqual(['Erika Mustermann', 'Lindenweg 12a', '12345 Musterstadt'])
   expect(v.subject).toBe('Zahlungserinnerung: Miete\nEG links, Lindenweg 12a, 12345 Musterstadt')
 })
+
+test('Auszug eines verkauften Objekts (#1161): sagt, welche Monate fehlen und welches Geld keinem Monat gilt, nicht wem zu zahlen ist', () => {
+  const letter = rentStatementLetter({ ...base, view: { ...VIEW, statement: statement({ row: row({ rentTransfer: { from: '2026-07', unclaimedCents: 12300 } }) }) }, claims: [] })
+  expect(letter.transferNotes.map((n) => n.replace(/\s/g, ' '))).toEqual(['Die Mieten ab Juli 2026 führt diese Übersicht nicht auf.', '123,00 € aus Zahlungen des Jahres 2026 sind keinem Monat zugeordnet.'])
+  expect(letter.transferNotes.join(' ')).not.toMatch(/Erwerber|Verkäufer|zahlen Sie/)
+  expect(rentStatementLetter({ ...base, view: VIEW, claims: [] }).transferNotes).toEqual([])
+})

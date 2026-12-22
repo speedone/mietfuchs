@@ -65,6 +65,7 @@ export default function ArchiveDrawer({ property, initial, onClose, onArchived, 
     })
   }
 
+  const rent = (open ?? []).filter((i) => i.kind === 'rent')
   return (
     <Drawer
       open
@@ -103,7 +104,6 @@ export default function ArchiveDrawer({ property, initial, onClose, onArchived, 
           {saleHint && <p className="m-0">{saleHint.text} <small className="muted">({saleHint.norm})</small></p>}
           <h3 className="m-0">Abrechnung</h3>
           {question.settlement.map((t) => <p key={t} className="m-0">{t}</p>)}
-          <p className="m-0 muted">{question.landlord}</p>
         </section>
       )}
       <section aria-label="Was offen bleibt" className="grid gap-2">
@@ -112,7 +112,7 @@ export default function ArchiveDrawer({ property, initial, onClose, onArchived, 
         {open !== null && open.length === 0 && <p className="m-0 muted">Nichts Offenes gefunden.</p>}
         {open !== null && open.length > 0 && (
           <ul className="m-0 grid gap-1 pl-5">
-            {open.map((i) => (
+            {open.filter((i) => i.kind !== 'rent').map((i) => (
               <li key={`${i.kind}:${i.text}`}>
                 {i.text}{i.norm && <> <small className="muted">({i.norm})</small></>}
                 {i.kind === 'tenancy' && i.tenancyId && onOpenTenancy && (
@@ -120,9 +120,15 @@ export default function ArchiveDrawer({ property, initial, onClose, onArchived, 
                 )}
               </li>
             ))}
+            {/* Der Rechtssatz zum Rückstand einmal, darunter je Mieter Betrag und Monate */}
+            {rent[0] && (
+              <li>
+                {rent[0].lead?.text ?? 'Mietrückstände:'}{rent[0].lead?.norm && <> <small className="muted">({rent[0].lead.norm})</small></>}
+                <ul className="m-0 pl-5">{rent.map((i) => <li key={`${i.tenancyId}:${i.text}`}>{i.text}</li>)}</ul>
+              </li>
+            )}
           </ul>
         )}
-        {open !== null && open.length > 0 && <p className="m-0 muted">Das Archivieren verhindert nichts davon; die Punkte stehen danach weiter im Cockpit.</p>}
         {onOpenTenancy && open !== null && open.some((i) => i.kind === 'tenancy' && i.tenancyId) && (
           <p className="m-0 muted">„Mietverhältnis öffnen“ schließt dieses Fenster. Ihre Eingaben bleiben; archivieren Sie danach erneut mit „Archivieren …“.</p>
         )}

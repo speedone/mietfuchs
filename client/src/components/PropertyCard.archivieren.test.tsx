@@ -30,7 +30,7 @@ beforeEach(() => {
     if (path === '/api/properties/objekt-1/archive-check' && url.includes('reason=verkauft')) {
       return json({ items: [{ kind: 'tenancy', tenancyId: 't1', text: 'Mietverhältnis Schulz (EG) beginnt am 01.02.2026, nach dem Übergang am 31.12.2025.', norm: '§ 446 Satz 2, § 566 Abs. 1 BGB' }] })
     }
-    if (path === '/api/properties/objekt-1/archive-check') return json({ items: [{ kind: 'deposit', text: 'Kaution Schulz: 1.500,00 €. Übergeben Sie sie dem Erwerber.', norm: '§ 566a BGB' }] })
+    if (path === '/api/properties/objekt-1/archive-check') return json({ items: [{ kind: 'deposit', text: 'Kaution Schulz: 1.500,00 €. Übergeben Sie sie dem Erwerber.', norm: '§ 566a BGB' }, ...['Schulz: 650,00 €', 'Weber: 500,00 €'].map((text, i) => ({ kind: 'rent', tenancyId: `t${i}`, text, norm: null, lead: { text: 'Mietrückstände bis heute.', norm: null } }))] })
     return json([])
   })
 })
@@ -47,6 +47,9 @@ test('Archivieren: Pflichtangaben, Kaufvertrag nur beim Verkauf, Hinweise, dann 
   await chooseAction(await screen.findByRole('button', { name: /^Mehr/ }), 'Archivieren …')
   const drawer = await screen.findByRole('dialog', { name: /archivieren/ })
   expect(await within(drawer).findByText(/Kaution Schulz/)).toBeTruthy()
+  // Rückstände: der Rechtssatz einmal, darunter die Mieter
+  expect(drawer.textContent?.split('Mietrückstände bis heute.').length).toBe(2)
+  expect(within(drawer).getByText('Weber: 500,00 €')).toBeTruthy()
   // ohne Angaben nichts gesendet
   fireEvent.click(within(drawer).getByRole('button', { name: 'Archivieren' }))
   expect(sent).toEqual([])
@@ -60,7 +63,7 @@ test('Archivieren: Pflichtangaben, Kaufvertrag nur beim Verkauf, Hinweise, dann 
   expect(drawer.textContent).toMatch(/Grundbuch/)
   expect(drawer.textContent).not.toMatch(/neuer Vermieter ab/)
   // #1161: Das Fenster sagt, mit welchem Monat das Mietkonto endet
-  expect(drawer.textContent).toMatch(/führt Ihre Mieten bis 01\/2028\. Ab 02\/2028 steht dort nichts mehr offen/)
+  expect(drawer.textContent).toMatch(/letzte Miete im Mietkonto ist die für Januar 2028\. Ab Februar 2028 steht nichts mehr offen/)
   expect(drawer.textContent).not.toMatch(/Keine Zahl/)
   fireEvent.click(within(drawer).getByRole('button', { name: 'Archivieren' }))
   await vi.waitFor(() => expect(sent).toEqual([{ url: '/api/properties/objekt-1/archive', method: 'PUT', body: { archivedOn: '2028-01-31', reason: 'verkauft', saleContractOn: '2028-01-15' } }]))

@@ -190,18 +190,24 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   - **Recht**: Vermieter bleibt der Veräußerer bis zur Eintragung (§ 566 Abs. 1, § 873 Abs. 1 BGB); vorher fällige
     Ansprüche behält er, danach fällige hat der Erwerber (BGH 03.12.2003, VIII ZR 168/03). Im Innenverhältnis gebühren die
     Nutzungen beim Kauf schon ab der Übergabe dem Käufer (§ 446 Satz 2 BGB), wiederkehrende Erträge anteilig nach Tagen
-    (§ 101 Nr. 2 BGB). Die Klausel „Nutzen und Lasten“ tritt die Miete nicht ab (OLG Düsseldorf 02.02.2017, I-24 U 103/16);
-    der Verkäufer kann den Käufer aber zum Einzug ermächtigen (BGH 19.03.2014, VIII ZR 203/13, nur nach Berichten).
+    (§ 101 Nr. 2 BGB). Die Klausel „Besitz, Nutzungen und Lasten“ regelt nur das Innenverhältnis und tritt die Miete nicht ab
+    (BGH 02.07.2003, XII ZR 34/02, unter 2 c). Gegenfall: Gehen laut Vertrag „sämtliche Rechte und Pflichten“ über, sind auch
+    die Mieten abgetreten, der Veräußerer bleibt aber Vertragspartner (OLG Düsseldorf 02.02.2017, I-24 U 103/16). Der Verkäufer kann den Käufer aber zum Einzug ermächtigen (BGH 19.03.2014, VIII ZR 203/13, nur nach Berichten).
     Deshalb folgt das Konto dem Übergang, nicht der Eintragung: Es zeigt, was dem Vermieter bleibt, und Miete, die bis zur
     Eintragung noch bei ihm eingeht, ist weiter erfassbar. Mit Vorbehaltsnießbrauch bleibt der Übergeber Vermieter
     (§ 1030 Abs. 1, § 567 BGB); dann ist Archivieren falsch, die Rückfrage sagt es.
   - **Übergangsmonat**: ganz beim Veräußerer, wenn seine Miete am Tag des Übergangs gesetzlich fällig war (dritter Werktag,
     `rentDueOn`), sonst ganz beim Erwerber; der 30.06. und der 01.07. ergeben so dasselbe. Der Tagesausgleich ist Sache des
     Kaufvertrags. Miete „nach Ablauf“ wird gleich behandelt (Vereinfachung).
-  - **Abrechnung**: Kein Saldo ändert sich. Für Abrechnungsreife, Nachgezahltes und den Hinweis auf offene Vorauszahlungen
-    gilt `asIfKept`: Monate danach sind nicht gezahlt, statt still als erhalten zu gelten. Wer den laufenden Zeitraum
-    abrechnet, regelt der Kaufvertrag; Mietfuchs entscheidet es nicht (offen).
-  - **Steuer**: Zufluss wie bisher. Jahre ganz nach dem Übergang ohne Eingang zählen nicht als Vermietung, und die Vergütung
+  - **Abrechnung**: Kein Saldo ändert sich ohne Wahl. Offen sein können nur Vorauszahlungen vor dem Übergang; danach gelten sie
+    laut Vertrag als gezahlt, denn auch was der Mieter dem Erwerber zahlt, zählt (`assumedBy: 'acquirer'`). Der Hinweis
+    `prepayment.transfer` sagt es; wer den laufenden Zeitraum abrechnet, regelt der Kaufvertrag. Für Nachgezahltes gilt das
+    Größere aus zwei Rechnungen, streng (`asIfKept`) und angenommen, die zweite gedeckelt auf den Eingang nach dem Abschluss.
+  - **Tilgung danach**: ohne genannten Monat zuerst der Rückstand (§ 366 Abs. 2 BGB); die Karte nennt den Betrag (`olderCents`)
+    und den Weg über „Für Monat“.
+  - **Steuer**: Zufluss wie bisher. Eine Zahlung Ende Dezember ohne genannten Monat zählt im Jahr des Eingangs: Die
+    Zehn-Tage-Regel braucht den Januar als Monat, und den kennt das Konto dann nur aus „Für Monat“. Die Quote bei verbilligter
+    Vermietung rechnet auf beiden Seiten nur bis zum Übergang (`endedAtTransfer`). Jahre ganz nach dem Übergang ohne Eingang zählen nicht als Vermietung, und die Vergütung
     des Hauswarts wird danach nicht mehr verrechnet.
   - Invariante: verkauftes-objekt.test.ts (Summe der Zahlungen, danach nichts offen, davor wie ohne Archivierung).
 - **Geführt ab** (`recordingStart`/`ledgerStart`/`ledgerTenancy` in rentAllocation.ts, eine Stelle für Mietkonto und

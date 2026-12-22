@@ -78,7 +78,10 @@ export const isAfterTransfer = (row: Pick<RentLedgerRow, 'rentTransfer'>, year: 
   row.rentTransfer !== undefined && `${year}-${String(month).padStart(2, '0')}` >= row.rentTransfer.from
 export function rentTransferText(row: Pick<RentLedgerRow, 'rentTransfer'>): string | null {
   const t = row.rentTransfer
-  return t === undefined ? null : `Ab ${monthSpanText([t.from])} gebührt die Miete dem Erwerber des Objekts. Für diese Monate steht hier nichts offen, nur Miete, die noch bei Ihnen eingegangen ist.`
+  if (t === undefined) return null
+  const older = t.olderCents ?? 0
+  return `Ab ${monthSpanText([t.from])} gebührt die Miete dem Erwerber des Objekts. Für diese Monate steht hier nichts offen, nur Miete, die noch bei Ihnen eingegangen ist.${older > 0
+    ? ` ${fmtEuro(older)} aus Zahlungen ab ${monthSpanText([t.from])} haben ältere offene Monate getilgt. War das Geld für einen Monat nach dem Übergang, tragen Sie ihn bei der Zahlung unter „Für Monat“ ein, dann bleibt der Rückstand offen.` : ''}`
 }
 
 // Im Jahr gezahlt, aber keinem Monat zugeordnet: Was der Mieter dort schuldet, führt das andere Programm.
@@ -88,6 +91,10 @@ export function rentUnclaimedText(row: Pick<RentLedgerRow, 'rentElsewhere' | 're
   const cents = row.rentElsewhere?.unclaimedCents ?? 0
   return cents > 0 ? `${fmtEuro(cents)} aus Zahlungen dieses Jahres sind keinem Monat zugeordnet, denn das Soll dieser Zeit führt das andere Programm. Sie zählen hier nicht als Guthaben.` : null
 }
+
+// Für den Mieter (Stand je Mieter, gedruckter Auszug): neutral, denn wem er zahlt, sagt Mietfuchs ihm nicht.
+export const transferredText = (from: string): string => `Die Mieten ab ${monthSpanText([from])} führt diese Übersicht nicht auf.`
+export const unclaimedText = (cents: number, year: number): string => `${fmtEuro(cents)} aus Zahlungen des Jahres ${year} sind keinem Monat zugeordnet.`
 
 // Der Weg zum Häkchen am Objekt: nur, wenn etwas offen steht und entweder noch nie eine Miete erfasst ist oder seit drei
 // Monaten bei keinem laufenden Mietverhältnis. Zahlt einer von mehreren nicht, ist es ein gewöhnlicher Rückstand, und

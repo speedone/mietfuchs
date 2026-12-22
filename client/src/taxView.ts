@@ -288,6 +288,16 @@ export type PrepaymentNote = {
   // Ist die Abrechnung abgeschlossen? Ihr Ansatz ist dann eingefroren, das Soll rechnet heute neu;
   // auch das ist ein Abstand, den die Seite nennt, ohne ihm eine Ursache zuzuschreiben (K3).
   closed: boolean
+  // #1161: Ab diesem Monat gehört die Miete dem Erwerber; das Soll endet, die Abrechnung nicht.
+  transferFrom?: string
+}
+
+// Miete, die nach dem Übergang eines verkauften Objekts noch einging (#1161): bei wem sie zählt, wenn sie weitergegeben
+// wird, ist eine Frage an den Steuerberater.
+export function lateRentText(report: TaxReport): string | null {
+  const t = report.income.rentTransfer
+  return t === undefined || t.lateCents <= 0 ? null
+    : `Ab ${monthSpanText([t.from])} gebührt die Miete in der Regel dem Erwerber. Danach sind noch ${fmtEuro(t.lateCents)} bei Ihnen eingegangen; sie zählen hier als Einnahme. Haben Sie das Geld an den Erwerber weitergegeben, klären Sie mit Ihrem Steuerberater, bei wem es zählt.`
 }
 
 export function prepaymentNote(report: TaxReport): PrepaymentNote | null {
@@ -299,6 +309,7 @@ export function prepaymentNote(report: TaxReport): PrepaymentNote | null {
     sollCents: prepaymentSollCents,
     jahreskorrektur: prepaymentOverridden,
     closed: report.income.prepaymentSettlementClosed === true,
+    ...(report.income.rentTransfer ? { transferFrom: report.income.rentTransfer.from } : {}),
   }
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from 'vitest'
 import type { AcquisitionSum, TaxExpenseItem, TaxReport } from './types'
-import { costModelLineTexts, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, operatingPowerBalanceText, paidWithoutSettlementCents, prepaymentNote, settlementBalanceCents, settlementLine, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, movedInLines, movedInText, movedOutLines, unstatedText, headerRows, acquisitionRelated, acquisitionRelatedText, acquisitionSumText, acquisitionSumLevel, ACQUISITION_RELATED_MORE, ACQUISITION_SUM_MORE, type TaxHeaderProperty, vatIncomeText } from './taxView'
+import { costModelLineTexts, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, operatingPowerBalanceText, lateRentText, paidWithoutSettlementCents, prepaymentNote, settlementBalanceCents, settlementLine, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, movedInLines, movedInText, movedOutLines, unstatedText, headerRows, acquisitionRelated, acquisitionRelatedText, acquisitionSumText, acquisitionSumLevel, ACQUISITION_RELATED_MORE, ACQUISITION_SUM_MORE, type TaxHeaderProperty, vatIncomeText } from './taxView'
 import { fmtEuro } from './api'
 import { periodKey } from '../../shared/period.ts'
 
@@ -134,6 +134,11 @@ describe('Steuerübersicht: der Unterschied zur Abrechnung (#70)', () => {
     // Mietkonto führt jedes Mietverhältnis mit Überlappung im Jahr, die Abrechnung nur die auf
     // beteiligten Wohnungen. Eine vermietete Wohnung außerhalb der Abrechnungseinheit ergibt
     // damit zwei verschiedene Zahlen und bisher kein Wort dazu.
+    // #1161: Beim verkauften Objekt ist der Übergang die Ursache; Miete danach zählt, bei wem, klärt der Steuerberater
+    const sold = report({ prepaymentSollCents: 120000, prepaymentSettlementCents: 240000, rentTransfer: { from: '2026-07', lateCents: 80000 } })
+    expect(prepaymentNote(sold)?.transferFrom).toBe('2026-07')
+    expect(lateRentText(sold)).toMatch(/Ab Juli 2026.*800,00.*Einnahme.*Steuerberater/)
+    expect(lateRentText(report({}))).toBeNull()
     const note = prepaymentNote(report({ prepaymentSollCents: 480000, prepaymentSettlementCents: 240000 }))
     expect(note).toEqual({ settlementCents: 240000, sollCents: 480000, jahreskorrektur: false, closed: false })
   })

@@ -4633,7 +4633,7 @@ function prepaymentQuestionText(list: readonly PrepaymentArrear[]): string {
   // #1119 (Gegenprüfung M4): Aus Monaten, die ein anderes Programm führt, ist nichts erfasst; der Satz nennt sie angenommen.
   const paidText = (a: PrepaymentArrear): string => (a.assumedCents === undefined || a.assumedFrom === undefined || a.recordedCents === undefined
     ? `gezahlt ${euro(a.paidCents)}`
-    : `erfasst ${euro(a.recordedCents)}, ab ${monthSpanText([a.assumedFrom])} im anderen Programm angenommen ${euro(a.assumedCents)}`)
+    : `erfasst ${euro(a.recordedCents)}, ab ${monthSpanText([a.assumedFrom])} ${a.assumedBy === 'acquirer' ? 'beim Erwerber' : 'im anderen Programm'} angenommen ${euro(a.assumedCents)}`)
   const who = list.map((a) => `${a.tenantName} (${a.unitName}): vereinbart ${euro(a.agreedCents)}, ${paidText(a)}`).join('; ')
   const invoiced = list.filter((a) => a.vatInvoice === true)
   return `Vorauszahlungen dieses Zeitraums sind laut Mietkonto nicht ganz gezahlt: ${who}. ` +

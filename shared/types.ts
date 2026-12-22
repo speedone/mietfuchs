@@ -1215,7 +1215,8 @@ export type RentLedgerRow = {
   // Erwerber gebührt. Ihr Soll ist, was trotzdem noch hier einging, sonst 0; offen ist dort nie etwas. `unclaimedCents` wie
   // bei `rentElsewhere` (steht dort, wenn die Zeile beides hat). `whole`: Das gilt für jeden Monat des Mietverhältnisses im
   // Jahr. Fehlt ohne solche Monate.
-  rentTransfer?: { from: string; whole?: true; unclaimedCents?: number }
+  // `olderCents`: was Zahlungen des Jahres ab `from` ohne genannten Monat an älteren Monaten getilgt haben (§ 366 Abs. 2 BGB). Nur > 0.
+  rentTransfer?: { from: string; whole?: true; unclaimedCents?: number; olderCents?: number }
   // Geführt ab (#281): Beginn des Kontos, wenn er nach dem Mietbeginn liegt. In der Regel der Monatserste der frühesten
   // erfassten Mietzahlung des Objekts; je Mietverhältnis der Folgemonat (Dauerauftrag zum Monatsende, `ledgerStartPaidOn`)
   // oder ein Monat, den eine eigene Zahlung laut Verwendungszweck nennt (`ledgerStartNamed`). Frühere Monate sind
@@ -2538,7 +2539,7 @@ export type SuggestionScaling = 'none' | 'days' | 'mixed'
 // `paid`, denn die Rechnung darf nur Gezahltes als gezahlt ausweisen (BT-113, § 14 Abs. 5 Satz 2 UStG).
 // `assumedCents` (#1119): der Teil von `paidCents` aus Monaten ab `assumedFrom`, die ein anderes Programm führt; er ist laut
 // Vertrag angenommen, nicht erfasst. `recordedCents`: im Mietkonto erfasst. Alle drei nur, wenn es solche Monate gibt.
-export type PrepaymentArrear = { tenancyId: string; tenantName: string; unitName: string; agreedCents: number; paidCents: number; openCents: number; vatInvoice?: true; recordedCents?: number; assumedCents?: number; assumedFrom?: string }
+export type PrepaymentArrear = { tenancyId: string; tenantName: string; unitName: string; agreedCents: number; paidCents: number; openCents: number; vatInvoice?: true; recordedCents?: number; assumedCents?: number; assumedFrom?: string; assumedBy?: 'acquirer' }
 export type PrepaymentChoice = 'paid' | 'agreed'
 
 export type Settlement = {
@@ -3231,6 +3232,9 @@ export type TaxReport = {
     // Korrektur auf einem Mietverhältnis außerhalb der Abrechnungseinheit ist erfasst, geht aber
     // in keine Abrechnung ein. Gelesen wird deshalb dieselbe Quelle wie bei der Zahl darüber.
     prepaymentOverridden: boolean
+    // #1161: Übergang eines verkauften oder übertragenen Objekts bis zum Ende des Jahres: ab diesem Monat kein Soll mehr, die
+    // Abrechnung rechnet weiter. `lateCents`: Miete, die im Jahr ab dort noch einging (sie zählt als Einnahme). Fehlt sonst.
+    rentTransfer?: { from: string; lateCents: number }
     // Stammt `prepaymentSettlementCents` aus einer abgeschlossenen Abrechnung? Dann steht ihr Ansatz,
     // wie er beim Abschluss gerechnet wurde, während das Soll heute neu gerechnet wird (Durchsicht
     // #311, K3). Fehlt das Feld, ist es die heutige Rechnung.

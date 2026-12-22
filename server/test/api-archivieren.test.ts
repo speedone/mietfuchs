@@ -165,7 +165,7 @@ test('Verkauft mit laufenden Mietverhältnissen (#1161): Rückfrage nennt offene
     assert.equal(rent.length, 1, JSON.stringify(check.items))
     assert.match(rent[0]?.text ?? '', /Schulz/)
     assert.match(rent[0]?.text ?? '', /700,00\s€/)
-    assert.match(rent[0]?.text ?? '', /11\/2025/)
+    assert.match(rent[0]?.text ?? '', /November bis Dezember 2025/)
     type Ledger = { rows: { tenancyId: string, arrearsCents: number, rentTransfer?: { from: string, whole?: true } }[], totals: { openCents: number, sollYearCents: number } }
     const ledger = (year: number) => s.api<Ledger>(`/api/rentledger/${year}?property=${p.id}`)
     const archive = (body: object) => send(s, 'PUT', `/api/properties/${p.id}/archive`, body)
@@ -296,7 +296,8 @@ test('Rückfrage: eine Zahlung nach dem Übergang mindert den Rückstand bis zum
     await post(s, '/api/payments', { tenancyId: t.id, date: '2025-07-10', amountCents: 65000, kind: 'rent', designatedMonth: '2025-06' })
     const check = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check?archivedOn=2025-06-30&reason=verkauft`)
     const rent = check.items.find((i) => i.kind === 'rent') ?? assert.fail(JSON.stringify(check.items))
-    assert.match(rent.text, /bis zum 30\.06\.2025 sind 650,00\s€ offen \(06\/2025\)/)
+    assert.match(rent.lead?.text ?? '', /bis zum 30\.06\.2025/)
+    assert.match(rent.text, /: 650,00\s€ \(Juni 2025\)$/)
   } finally {
     s.stop()
   }
@@ -335,7 +336,7 @@ test('Rückfrage: Ratenvereinbarung mit Monaten nach dem Übergang', async () =>
     const plans = async (query: string) => (await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check?${query}`)).items.filter((i) => i.kind === 'installment')
     const found = await plans('archivedOn=2026-01-31&reason=verkauft')
     assert.equal(found.length, 1)
-    assert.match(found[0]?.text ?? '', /Schulz.*ab 02\/2026/)
+    assert.match(found[0]?.text ?? '', /Schulz.*ab Februar 2026/)
     assert.deepEqual(await plans('archivedOn=2026-01-31&reason=selbstgenutzt'), [])
     assert.deepEqual(await plans('archivedOn=2026-04-30&reason=verkauft'), [], 'alle Monate vor dem Übergang')
     await send(s, 'PUT', `/api/properties/${p.id}/archive`, { archivedOn: '2026-01-31', reason: 'verkauft' })
@@ -355,13 +356,13 @@ test('Rückfrage: Rückstand mit Stichtag vor dem Übergang und offenen Monaten 
     const future = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check?archivedOn=2026-12-31&reason=verkauft`)
     const rent = future.items.find((i) => i.kind === 'rent')
     if (!rent) return assert.fail(JSON.stringify(future.items))
-    assert.match(rent.text, /15\.09\.2026/)
-    assert.match(rent.text, /31\.12\.2026/)
+    assert.match(rent.lead?.text ?? '', /15\.09\.2026/)
+    assert.match(rent.lead?.text ?? '', /31\.12\.2026/)
     const january = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check?archivedOn=2026-01-15&reason=verkauft`)
     const jan = january.items.find((i) => i.kind === 'rent')
     if (!jan) return assert.fail(JSON.stringify(january.items))
-    assert.match(jan.text, /12\/2025/)
-    assert.match(jan.text, /15\.01\.2026/)
+    assert.match(jan.text, /Dezember 2025/)
+    assert.match(jan.lead?.text ?? '', /15\.01\.2026/)
   } finally {
     s.stop()
   }
