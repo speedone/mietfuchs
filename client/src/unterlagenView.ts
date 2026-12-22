@@ -11,6 +11,7 @@ import { compareName } from '../../shared/compareName.ts'
 import { euroText } from '../../shared/exportNames.ts'
 import type { DocumentKind } from '../../shared/types.ts'
 import { centsSearchText, foldSearch, searchWords } from '../../shared/search.ts'
+import { fmtDate } from './api'
 import type { TableSpec } from './tableView'
 
 export type Hit = { entry: ArchiveEntry; path: string[]; nodeId: string }
@@ -89,22 +90,38 @@ const sortHits = (hits: Hit[]): Hit[] => hits.sort((a, b) => byDateDesc(a.entry,
 // in der Tabelle: Die Suche der Seite gilt allen Ordnern (`searchArchive`), eine zweite stünde daneben.
 export const archiveRowKey = (e: Pick<ArchiveEntry, 'source' | 'id'>): string => `${e.source}:${e.id}`
 const KIND_ORDER = Object.keys(DOCUMENT_KIND_LABELS) as ArchiveEntry['kind'][]
+// Was die Zeile im Ordner neben Art und Titel sagt, für Blatt und CSV (#1140)
+const entryRemark = (e: ArchiveEntry, lock: string | null = null): string | null =>
+  [e.permanent && 'dauerhaft', e.generated && 'von Mietfuchs', e.retainUntil && !e.locked && `Aufbewahren bis ${fmtDate(e.retainUntil)}`, lock].filter(Boolean).join('; ') || null
 export const archiveTableSpec: TableSpec<Hit> = {
   key: (h) => archiveRowKey(h.entry),
   text: (h) => haystack(h, []),
   columns: [
-    { id: 'serial', label: 'Nr.', value: (h) => h.entry.serial },
-    { id: 'date', label: 'Datum', value: (h) => h.entry.date, then: (h) => h.entry.serial },
+    { id: 'serial', label: 'Nr.', value: (h) => h.entry.serial, show: (h) => (h.entry.serial !== null ? formatSerial(h.entry.serial) : '') },
+    { id: 'date', label: 'Datum', value: (h) => h.entry.date, format: 'date', then: (h) => h.entry.serial },
     { id: 'kind', label: 'Art', value: (h) => entryKindLabel(h.entry.kind), then: (h) => h.entry.date },
     { id: 'title', label: 'Titel', value: (h) => h.entry.title },
     { id: 'place', label: 'Platz', value: (h) => h.path.join(' › ') },
-    { id: 'amount', label: 'Betrag', value: (h) => h.entry.amountCents },
+    { id: 'amount', label: 'Betrag', value: (h) => h.entry.amountCents, format: 'cents' },
+    { id: 'file', label: 'Datei', value: (h) => h.entry.originalName, in: ['csv'] },
+    { id: 'hint', label: 'Hinweis', value: (h) => entryRemark(h.entry), in: ['print', 'csv'] },
+  ],
+  groupings: [
+    { id: 'kind', label: 'Art', of: (h) => ({ key: h.entry.kind, label: entryKindLabel(h.entry.kind) }) },
+    { id: 'year', label: 'Jahr', of: (h) => { const y = h.entry.date.slice(0, 4); return { key: y, label: y, order: -Number(y) } } },
+    { id: 'place', label: 'Platz', of: (h) => { const place = h.path.join(' › '); return { key: place, label: place } } },
   ],
   filters: [...KIND_ORDER].sort((a, b) => compareName(entryKindLabel(a), entryKindLabel(b)))
     .map((k) => ({ id: `kind-${k}`, label: entryKindLabel(k), group: 'Art', test: (h: Hit) => h.entry.kind === k })),
 }
 // Die Spalten ohne „Platz“: im Ordner steht jeder Eintrag an demselben.
-export const folderTableSpec: TableSpec<Hit> = { ...archiveTableSpec, columns: archiveTableSpec.columns.filter((c) => c.id !== 'place') }
+// `lock`: die Aufbewahrungspflicht eines gesperrten Dokuments, als Satz wie in der Zeile.
+export const folderListSpec = (lock: (e: ArchiveEntry) => string | null): TableSpec<Hit> => ({
+  ...archiveTableSpec,
+  columns: archiveTableSpec.columns.filter((c) => c.id !== 'place').map((c) => (c.id === 'hint' ? { ...c, value: (h: Hit) => entryRemark(h.entry, lock(h.entry)) } : c)),
+  groupings: archiveTableSpec.groupings?.filter((g) => g.id !== 'place'),
+})
+export const folderTableSpec: TableSpec<Hit> = folderListSpec(() => null)
 
 // Die Einträge eines Ordners als Zeilen der Tabelle, neueste zuerst.
 export function folderRows(node: ArchiveNode, path: readonly ArchiveNode[]): Hit[] {

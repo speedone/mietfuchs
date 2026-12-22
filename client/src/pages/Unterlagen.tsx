@@ -25,7 +25,7 @@ import { useFormError } from '../components/ErrorSummary'
 import LoadGate from '../components/LoadGate'
 import PageHeader from '../components/PageHeader'
 import Table from '../components/Table'
-import TableTools, { SortHeader } from '../components/TableTools'
+import TableTools, { groupedRows, type ListInfo, SortHeader } from '../components/TableTools'
 import { useTableView, type TableView } from '../useTableView'
 import { useConfirm, useToast } from '../components/feedback'
 import { NoticeBox } from '../components/Notice'
@@ -35,10 +35,10 @@ import { SUPERSEDED_TEXT } from '../tenantClaimForm'
 import { localToday } from '../periodForm'
 import { JUMP_HIGHLIGHT_MS } from '../components/ReceiptParts'
 import { useOptionalProperty, withProperty } from '../property'
-import { useLoad } from '../useLoad'
+import { isFresh, useLoad } from '../useLoad'
 import { useSaving } from '../useSaving'
 import {
-  archiveRowKey, archiveTableSpec, canHoldFolders, createdFolderId, documentNodeOf, refOrigin, inboxWaiting, inboxWaitingText, documentPlaceBody, documentPlaces, entryKindLabel, folderContentCount, folderCreateBody, folderIdOf, folderRows, folderTableSpec, kindsOf, moveTargets, nodePath, placeBody,
+  archiveRowKey, archiveTableSpec, canHoldFolders, createdFolderId, documentNodeOf, refOrigin, inboxWaiting, inboxWaitingText, documentPlaceBody, documentPlaces, entryKindLabel, folderContentCount, folderCreateBody, folderIdOf, folderListSpec, folderRows, kindsOf, moveTargets, nodePath, placeBody,
   readUnterlagenState, searchArchive, searchTenancies, VIEW_OPTIONS, viewEntries, writeUnterlagenState, yearsOf, zipHref,
   type Hit, type MoveTarget, type TenancyHit, type UnterlagenState,
 } from '../unterlagenView'
@@ -173,6 +173,8 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
   const toast = useToast()
   const saving = useSaving()
   const docById = useMemo(() => new Map((input?.documents ?? []).map((d) => [d.id, d])), [input])
+  const lockOf = useCallback((e: ArchiveEntry): string | null => { const d = e.source === 'document' ? docById.get(e.id) : undefined; return d ? lockText(d, today) : null }, [docById, today])
+  const listWait = isFresh(load) ? null : 'Drucken und CSV gibt es, sobald die Unterlagen geladen sind.'
   const itemById = useMemo(() => new Map((input?.costItems ?? []).map((c) => [c.id, c as CostItem])), [input])
 
   // Gelöscht wird im Fenster „Dokument bearbeiten“ (#991); eine Ablehnung zeigt das Fenster
@@ -296,18 +298,18 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
                   </div>
                 )}
                 {hits !== null
-                  ? <HitList hits={hits} tenancies={tenancyHits} onShow={show} />
+                  ? <HitList hits={hits} query={state.query} wait={listWait} tenancies={tenancyHits} onShow={show} />
                   : state.view === 'category'
                     ? null
                   : state.view === 'discard'
                     ? <DiscardPanel documents={input?.documents ?? []} busy={saving.busy} onDelete={(d) => void saving.run(() => discardFolder(d))} />
                   : state.view === 'year' || state.view === 'kind'
-                    ? <ViewPanel key={state.view} tree={tree} input={input} state={state} set={set} onShow={show} />
+                    ? <ViewPanel key={state.view} wait={listWait} tree={tree} input={input} state={state} set={set} onShow={show} />
                     : node?.kind === 'claims'
                       ? <ClaimsPanel node={node} path={path} damageTitle={damageTitle} onSelect={(id) => set({ selected: id })} onOpenRecord={onOpenRecord} onOpenLedger={onOpenLedger} today={today} />
                     : node
                       ? (
-                        <FolderPanel node={node} path={path} jump={jumpedEntry} onSelect={(id) => set({ selected: id })}
+                        <FolderPanel node={node} path={path} jump={jumpedEntry} lockOf={lockOf} wait={listWait} onSelect={(id) => set({ selected: id })}
                           onAdd={(note, files) => setAdding({ node, note, files })}
                           onPacks={() => {
                             set({ view: 'category', query: '' })
@@ -444,12 +446,15 @@ function ClaimsPanel({ node, path, damageTitle, onSelect, onOpenRecord, onOpenLe
   )
 }
 
-function FolderPanel({ node, path, jump, onSelect, onAdd, onPacks, onSubfolder, onEdit, onOpenRecord, origin = null, renderRows }: {
+function FolderPanel({ node, path, jump, lockOf, wait, onSelect, onAdd, onPacks, onSubfolder, onEdit, onOpenRecord, origin = null, renderRows }: {
   node: ArchiveNode
   path: ArchiveNode[]
   // Ein Sprung auf ein Dokument dieses Ordners (#1060): Blendet ein Chip die Zeile aus, nimmt die Liste den Filter zurück
   // und hält sie fest; dann bekommt die Zeile den Fokus.
   jump: { id: string; seq: number } | null
+  // Die Aufbewahrungspflicht eines Eintrags als Satz, für Blatt und CSV
+  lockOf: (e: ArchiveEntry) => string | null
+  wait: string | null
   onSelect: (id: string) => void
   onAdd: (note: boolean, files?: File[]) => void
   onPacks: () => void
@@ -467,7 +472,8 @@ function FolderPanel({ node, path, jump, onSelect, onAdd, onPacks, onSubfolder, 
   const recordProperty = node.anchor.propertyId
   const holds = canHoldFolders(node)
   const rows = useMemo(() => folderRows(node, path), [node, path])
-  const view = useTableView({ id: 'unterlagen.ordner', rows, spec: folderTableSpec })
+  const spec = useMemo(() => folderListSpec(lockOf), [lockOf])
+  const view = useTableView({ id: 'unterlagen.ordner', rows, spec })
   const entries = node.entries
   const focused = useRef<number | null>(null)
   const { reveal, pin, isShown } = view
@@ -517,7 +523,7 @@ function FolderPanel({ node, path, jump, onSelect, onAdd, onPacks, onSubfolder, 
       {entries.length > 0 && (
         <>
           {/* #1051: ab zehn Einträgen Chips nach Art; die Köpfe sortieren immer. Gesucht wird oben links über alle Ordner. */}
-          <TableTools view={view} noun={ENTRY_NOUN} search={false} sortFew />
+          <TableTools view={view} noun={ENTRY_NOUN} search={false} sortFew list={{ title: `Unterlagen: ${node.label}`, wait, place: path[0]?.label ?? '', context: path.length > 1 ? [{ label: 'Ordner', value: path.slice(1).map((n) => n.label).join(' › ') }] : [] }} />
           <div hidden={view.noMatch}>{renderRows(view)}</div>
         </>
       )}
@@ -561,7 +567,7 @@ function EntryRows({ view, today, busy, docs, highlighted = null, onEdit, onRead
         </tr>
       </thead>
       <tbody>
-        {view.rows.map(({ entry: e }) => {
+        {groupedRows(view, 6, ({ entry: e }) => {
           const href = fileHref(e)
           const doc = e.source === 'document' ? docs.get(e.id) : undefined
           const lock = doc ? lockText(doc, today) : null
@@ -604,7 +610,7 @@ function EntryRows({ view, today, busy, docs, highlighted = null, onEdit, onRead
 }
 
 // Treffer der Suche (5.4): ersetzen die rechte Seite; jede Zeile nennt ihren Platz und springt dorthin.
-function HitList({ hits, tenancies, onShow }: { hits: Hit[]; tenancies: TenancyHit[]; onShow: (nodeId: string) => void }) {
+function HitList({ hits, query, wait, tenancies, onShow }: { hits: Hit[]; query: string; wait: string | null; tenancies: TenancyHit[]; onShow: (nodeId: string) => void }) {
   const groups = useMemo(() => [{ hits, label: 'Treffer' }], [hits])
   return (
     <>
@@ -627,14 +633,15 @@ function HitList({ hits, tenancies, onShow }: { hits: Hit[]; tenancies: TenancyH
     <Card title={`Treffer (${hits.length})`}>
       {hits.length === 0
         ? <p className="muted m-0">{tenancies.length > 0 ? 'Keine Unterlagen gefunden.' : 'Nichts gefunden.'} Gesucht wird in Titel, Art, Mieter, Mieternummer, Wohnung, Dateiname, Belegnummer und Betrag.</p>
-        : <HitTable id="unterlagen.treffer" groups={groups} onShow={onShow} />}
+        : <HitTable id="unterlagen.treffer" groups={groups} onShow={onShow} list={{ title: 'Unterlagen: Treffer der Suche', wait, context: [{ label: 'Gesucht', value: query.trim() }] }} />}
     </Card>
     </>
   )
 }
 
 // Sichten nach Jahr und nach Art (5.4, 6): Filter quer über alle Objekte, je mit „Als ZIP“.
-function ViewPanel({ tree, input, state, set, onShow }: {
+function ViewPanel({ wait, tree, input, state, set, onShow }: {
+  wait: string | null
   tree: ArchiveNode[]
   input: ArchiveInput | null
   state: UnterlagenState
@@ -681,7 +688,8 @@ function ViewPanel({ tree, input, state, set, onShow }: {
                 )}
               <a className="btn small secondary" href={zipHref({ view: zip })} download>Als ZIP</a>
             </div>
-            <HitTable id={state.view === 'year' ? 'unterlagen.jahr' : 'unterlagen.art'} onShow={onShow} groups={groups} />
+            <HitTable id={state.view === 'year' ? 'unterlagen.jahr' : 'unterlagen.art'} onShow={onShow} groups={groups}
+              list={state.view === 'year' ? { title: 'Unterlagen nach Jahr', wait, context: [{ label: 'Jahr', value: year }], tag: year } : { title: `Unterlagen: ${entryKindLabel(kind || 'sonstiges')}`, wait }} />
           </>
         )}
     </Card>
@@ -692,15 +700,19 @@ function ViewPanel({ tree, input, state, set, onShow }: {
 // für alle Tabellen der Liste (die Sicht „Nach Jahr“ hat zwei: Dauerunterlagen und Unterlagen des Jahres), gemerkt unter
 // `id` (#1051 Schritt 3).
 type HitGroup = { hits: Hit[]; label: string; title?: string }
-function HitTable({ id, groups, onShow }: { id: string; groups: HitGroup[]; onShow: (nodeId: string) => void }) {
+function HitTable({ id, groups, list, onShow }: { id: string; groups: HitGroup[]; list: Omit<ListInfo<Hit>, 'place' | 'sections'>; onShow: (nodeId: string) => void }) {
   const rows = useMemo(() => groups.flatMap((g) => g.hits), [groups])
   const view = useTableView({ id, rows, spec: archiveTableSpec })
+  const ownOf = (g: HitGroup): Hit[] => {
+    const members = new Set(g.hits.map((h) => archiveRowKey(h.entry)))
+    return view.rows.filter((h) => members.has(archiveRowKey(h.entry)))
+  }
   return (
     <>
-      <TableTools view={view} noun={ENTRY_NOUN} search={false} sortFew />
+      {/* Die Suche und die Sichten gehen über alle Objekte; das Blatt heißt auch so. */}
+      <TableTools view={view} noun={ENTRY_NOUN} search={false} sortFew list={{ ...list, place: 'Alle Objekte', sections: groups.map((g) => ({ title: g.title ?? null, rows: ownOf(g) })) }} />
       {groups.map((g) => {
-        const members = new Set(g.hits.map((h) => archiveRowKey(h.entry)))
-        const own = view.rows.filter((h) => members.has(archiveRowKey(h.entry)))
+        const own = ownOf(g)
         const anyShown = own.some((h) => view.isShown(archiveRowKey(h.entry)))
         return (
           <div key={g.label}>
@@ -723,7 +735,7 @@ function HitTable({ id, groups, onShow }: { id: string; groups: HitGroup[]; onSh
                       </tr>
                     </thead>
                     <tbody>
-                      {own.map((h) => {
+                      {groupedRows(view, 6, (h) => {
                         const href = fileHref(h.entry)
                         const key = archiveRowKey(h.entry)
                         return (
@@ -740,7 +752,7 @@ function HitTable({ id, groups, onShow }: { id: string; groups: HitGroup[]; onSh
                             <td data-label="Betrag" className="num">{h.entry.amountCents !== null ? fmtEuro(h.entry.amountCents) : ''}</td>
                           </tr>
                         )
-                      })}
+                      }, own)}
                     </tbody>
                   </Table>
                 </div>
