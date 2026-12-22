@@ -42,18 +42,19 @@ import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor
 import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
 import { consumptionOfStock, laterPrepaymentsOfProperty, offsetOpenOfStock, propertySliceOf, rentIncreaseOverviewOfStock, rentLedgerOfStock, settlementOfStock, taxReportOfStock } from './propertyMemo.ts'
-import { withIncreases } from './rentIncreaseOverview.ts'
+import { roundLetters, roundMembers, withIncreases } from './rentIncreaseOverview.ts'
 import { GROUP_QUALIFIED_SURVEY } from '../../shared/rentIncreaseGroup.ts'
 import { frozenGroupRequest, GROUP_MAX_MEMBERS, groupMemberLetter, groupMemberRequest, groupShapeProblem, ownComparableProblem, planGroupMember, rentIncreaseGroupBodyOf, type RentIncreaseGroupBody, type RentIncreaseGroupLetter } from './rentIncreaseGroup.ts'
 import { AMOUNT_MAX_CENTS } from '../../shared/epcQr.ts'
 import { calendarYearPeriod, isCalendarRules, nextPeriod, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
-import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentComparable, RentIncreaseGroupPlan, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreasePlan, RentIncreasePlanView, RentIncreaseRequest, RentLetterEquipment, RentIncreaseOverview, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
+import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentComparable, RentIncreaseGroupPlan, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreasePlan, RentIncreasePlanView, RentIncreaseRequest, RentLetterEquipment, RentIncreaseOverview, RentIncreaseRounds, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer, type PrepaymentAnswer } from './closeQuestion.ts'
 import { euro } from '../../shared/operatingPower.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
 import { comparableUses, rentComparablesOf } from './rentComparables.ts'
 import { buildBasis, prepaymentAnnouncements, decided as decidedRentIncrease, decisionProblem, sentOf as sentRentIncrease, DECISION_TITLES as RENT_INCREASE_DECISION_TITLES, undoOf as undoRentIncrease, draftOf as draftOfRentIncrease, draftProblem, increaseToken as rentIncreaseToken, isDecision as isRentIncreaseDecision, isOpen as isOpenRentIncrease, planToken, RentIncreaseError, sendProblem, sendRequest, stepOf as rentIncreaseStepOf, stepWritten as rentStepWritten, viewOf as rentIncreaseViewOf, withoutStep, withStep, writesStep } from './rentIncreaseSave.ts'
 import { deleteRentIncrease, insertRentIncrease, readRentIncrease, readRentIncreases, readRentIncreasesOf, replaceRentIncrease } from './db/rentIncreases.ts'
+import { changeRoundLetters, createGroupRound, createRound, dissolveRound, dropRoundIfEmpty, readRentIncreaseRounds, renameRound, RentRoundError, roundIdOfLetter } from './db/rentIncreaseRounds.ts'
 import { rentIncreaseBasisProblem, rentIncreaseLetterOf, rentSenderWarning } from '../../shared/rentIncreaseLetter.ts'
 import { rentEquipmentFeatureProblem, rentEquipmentIdsOf, rentLetterEquipmentOf } from '../../shared/rentEquipment.ts'
 import { effectiveLandlord } from '../../shared/landlord.ts'
@@ -4101,12 +4102,38 @@ app.get('/api/rent-increase-overview', async (req, res) => {
     const parts = targets.map((p) => rentIncreaseOverviewOfStock(stock, p.id, day, comparison))
     const rows = parts.flatMap((x) => x.rows)
     const increases = await readRentIncreasesOf(db, (stock.tenancies as readonly Tenancy[]).map((t) => t.id))
+    const { rounds, roundOf } = await readRentIncreaseRounds(db)
+    const members = roundMembers(rounds, roundOf, increases)
     return {
       today: day, comparisonCentsPerM2: comparison, rows: withIncreases(rows, increases),
       notResidential: parts.reduce((a, x) => a + x.notResidential, 0),
+      ...(members ? { rounds: members } : {}),
     } satisfies RentIncreaseOverview
   })
   res.json(overview)
+})
+
+// Runden der Mieterhöhung (#1154, db/rentIncreaseRounds.ts) über alle Objekte, ohne `?property=`: Eine Runde fasst Schreiben
+// mehrerer Objekte zusammen. Sie entsteht mit der Gruppe; hier Ansicht, Name und Zuordnung. Kein Schreiben ändert sich dabei.
+app.get('/api/rent-increase-rounds', async (_req, res) => {
+  res.json(await readData(async (db) => {
+    const stock = await readStock(db)
+    const increases = await readRentIncreasesOf(db, (stock.tenancies as readonly Tenancy[]).map((t) => t.id))
+    const { rounds, roundOf } = await readRentIncreaseRounds(db)
+    return { today: today(), rounds, letters: roundLetters(stock as { properties: readonly Property[]; units: readonly Unit[]; tenancies: readonly Tenancy[] }, increases, roundOf) } satisfies RentIncreaseRounds
+  }))
+})
+app.post('/api/rent-increase-rounds', async (req, res) => {
+  res.status(201).json(await writeData((db) => db.transaction((tx) => createRound(tx, today(), bodyObject(req)))))
+})
+app.put('/api/rent-increase-rounds/:id', async (req, res) => {
+  res.json(await writeData((db) => db.transaction((tx) => renameRound(tx, String(req.params.id), bodyObject(req)))))
+})
+app.post('/api/rent-increase-rounds/:id/letters', async (req, res) => {
+  res.json(await writeData((db) => db.transaction((tx) => changeRoundLetters(tx, String(req.params.id), bodyObject(req)))))
+})
+app.delete('/api/rent-increase-rounds/:id', async (req, res) => {
+  res.json(await writeData((db) => db.transaction((tx) => dissolveRound(tx, String(req.params.id)))))
 })
 
 // Vergleichswohnungen aus dem eigenen Bestand (#793): die übrigen vermieteten Wohnungen aller Objekte mit der Kaltmiete des
@@ -4358,7 +4385,8 @@ app.post('/api/rent-increase-group/plan', async (req: Request, res: Response) =>
   })
   res.json(out)
 })
-// Alle angehakten Entwürfe in einem Schreibvorgang und einer Transaktion: alle oder keiner, ein Eintrag im Verlauf. Eine
+// Alle angehakten Entwürfe samt ihrer Runde (#1154) in einem Schreibvorgang und einer Transaktion: alle oder keiner, ein
+// Eintrag im Verlauf. Eine
 // geänderte Rechnung (Marke) gibt 409 mit den neuen Plänen; jeder andere Grund nennt das Mietverhältnis.
 app.post('/api/rent-increase-group', async (req: Request, res: Response) => {
   const body = bodyObject(req)
@@ -4398,13 +4426,14 @@ app.post('/api/rent-increase-group', async (req: Request, res: Response) => {
         throw e
       }
     }
-    await db.transaction(async (tx) => {
+    const round = await db.transaction(async (tx) => {
       for (const d of drafts) await insertRentIncrease(tx, d.draft)
+      return createGroupRound(tx, day, drafts.map((d) => d.draft.id))
     })
-    return { created: drafts.map((d) => rentIncreaseViewOf(d.draft, d.tenancy)) }
+    return { created: drafts.map((d) => rentIncreaseViewOf(d.draft, d.tenancy)), round }
   })
   if (result.stale) return res.status(409).json({ error: `${STALE_RENT_INCREASE} Geändert hat sich die Rechnung für ${result.stale.names.join(', ')}.`, plan: result.stale.plan })
-  res.status(201).json({ created: result.created })
+  res.status(201).json({ created: result.created, round: result.round })
 })
 
 // Gemeinsam für Versand, Antwort und Löschen: das Verlangen, sein Mietverhältnis und die Prüfung der Marke.
@@ -4505,7 +4534,11 @@ app.delete('/api/rent-increases/:id', async (req: Request, res: Response) => {
     const { increase, stale } = await rentIncreaseOf(db, String(req.params.id), body.token)
     if (stale) return { stale }
     if (increase.status !== 'draft') throw new RentIncreaseError(409, 'Nur ein Entwurf lässt sich löschen. Ein versandtes Verlangen nehmen Sie zurück; so bleibt im Verlauf, was der Mieter bekommen hat.')
-    await db.transaction(async (tx) => deleteRentIncrease(tx, increase.id))
+    await db.transaction(async (tx) => {
+      const roundId = await roundIdOfLetter(tx, increase.id)
+      await deleteRentIncrease(tx, increase.id)
+      if (roundId !== null) await dropRoundIfEmpty(tx, roundId)
+    })
     return { done: true }
   })
   if ('stale' in result) return res.status(409).json({ error: STALE_RENT_INCREASE, increase: result.stale })
@@ -8708,6 +8741,7 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   if (err instanceof FolderError) return res.status(err.status).json({ error: err.message, ...(err.subjectChange ? { subjectChange: err.subjectChange } : {}) })
   // Umsatzsteuer (#316): bei einer Rückfrage mit Liste (E6).
   if (err instanceof VatDataError) return res.status(err.status).json({ error: err.message, ...(err.details ?? {}) })
+  if (err instanceof RentRoundError) return res.status(err.status).json({ error: err.message })
   if (err instanceof UnitFeatureError) return res.status(err.status).json({ error: err.message, ...(err.question ? { question: err.question } : {}) })
   if (err instanceof CostBulkError) return res.status(err.status).json({ error: err.message })
   if (err instanceof EquipmentError || err instanceof DutySettingError || err instanceof ReminderError || err instanceof WorkError || err instanceof DamageError) return res.status(err.status).json({ error: err.message })

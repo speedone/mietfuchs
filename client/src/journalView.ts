@@ -69,6 +69,8 @@ const TABLE_LABELS: Record<string, string> = {
   payments: 'Zahlung',
   deposit_entries: 'Kautionsbuchung',
   rent_increases: 'Mieterhöhung',
+  rent_increase_rounds: 'Runde der Mieterhöhung',
+  rent_increase_round_letters: 'Schreiben in einer Runde',
   bank_accounts: 'Bankkonto',
   bank_imports: 'Kontoauszug',
   bank_days: 'Buchungstag',
@@ -372,6 +374,8 @@ const FIELD_LABELS: Record<string, string> = {
   unit_id: 'Wohnung',
   meter_id: 'Zähler',
   tenancy_id: 'Mietverhältnis',
+  increase_id: 'Mieterhöhung',
+  round_id: 'Runde der Mieterhöhung',
   // #281: an der Zahlung, wie das Monatsfeld im Mietkonto
   designated_month: 'Für Monat (laut Verwendungszweck)',
   // #763: die bestimmte Abrechnung einer Zahlung, wie das Feld im Mietkonto; die Antwort beim Einlesen eines Kontoauszugs

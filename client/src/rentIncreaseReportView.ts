@@ -10,6 +10,7 @@ import { amount, printTable, reportTable, type ReportCell, type ReportColumn, ty
 import { capLines, earliestLines, hasResult, increaseLines, increaseState, INCREASE_LABELS, notResidentialText, overviewSpec, overviewViewRows, shownIncrease, whyText, type IncreaseState, type OverviewViewRow } from './rentIncreaseOverview'
 import { applyTable, EMPTY_TABLE_STATE } from './tableView'
 import { INCLUSIVE_NOTE, perM2Text } from './unitTable'
+import type { RentIncreaseRoundMembers } from '../../shared/types.ts'
 import type { RentIncreaseOverview } from './types'
 
 export const INCREASES_TITLE = 'Mieterhöhungen im Überblick'
@@ -22,6 +23,8 @@ export type IncreaseBlock = { key: string; title: string | null; sum: string; ta
 export type IncreaseView = {
   several: boolean
   rows: OverviewViewRow[]
+  // #1154: nur für die Spalte der Datei; jede Antwort nennt alle Runden
+  rounds: readonly RentIncreaseRoundMembers[]
   blocks: IncreaseBlock[]
   perProperty: ReportTable | null
   total: string
@@ -78,7 +81,7 @@ export function rentIncreaseView(parts: readonly IncreasePart[], filter: ReportF
   const other = notResidentialText(parts.reduce((a, p) => a + p.data.notResidential, 0))
   const cells = (own: readonly OverviewViewRow[]): ReportCell[] => [[String(own.length)], [String(count(own, 'now'))], [String(count(own, 'later'))], [amount(moreCents(own))]]
   return {
-    several, rows, blocks, total: rows.length > 0 ? sumText(rows) : '', empty: rows.length === 0,
+    several, rows, rounds: parts[0]?.data.rounds ?? [], blocks, total: rows.length > 0 ? sumText(rows) : '', empty: rows.length === 0,
     hidden: left > 0 ? `Nicht enthalten: ${tenancies(left)}.` : null,
     notes: [
       ...(rows.some((r) => r.cap !== null && r.rentCapUnknown) ? ['Ob eine Verordnung die Kappungsgrenze auf 15 % senkt, steht am Objekt; ohne Angabe ist sicher mit 15 % gerechnet.'] : []),
@@ -93,8 +96,8 @@ export function rentIncreaseView(parts: readonly IncreasePart[], filter: ReportF
 }
 
 // Dieselbe Datei wie im Fenster des Reiters „Mietverhältnisse“, ohne Vergleichsmiete. Gruppen ändern sie nicht.
-export function rentIncreaseCsv(v: Pick<IncreaseView, 'rows' | 'several'>): string {
-  const spec = overviewSpec({ all: v.several })
+export function rentIncreaseCsv(v: Pick<IncreaseView, 'rows' | 'several' | 'rounds'>): string {
+  const spec = overviewSpec({ all: v.several, rounds: v.rounds })
   return listCsv({ spec, state: EMPTY_TABLE_STATE, result: applyTable(v.rows, spec, EMPTY_TABLE_STATE) })
 }
 

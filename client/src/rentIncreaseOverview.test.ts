@@ -120,3 +120,23 @@ test('#1044 Gruppe bilden: mindestens zwei, Zimmer und Wohnungen nicht gemischt'
   expect(groupSelectionProblem([overviewRow({ tenancyId: 'a' }), overviewRow({ tenancyId: 'b' })])).toBeNull()
   expect(groupSelectionProblem([overviewRow({ tenancyId: 'a' }), overviewRow({ tenancyId: 'b', room: true })])).toBe('Zimmer und Wohnungen haben verschiedene Vergleichswohnungen; bilden Sie je eine Gruppe.')
 })
+
+test('#1154 Runde: filtern, gruppieren und in Druck und Datei nur, wenn es eine gibt; gruppiert nach der jüngsten', () => {
+  const data = [overviewRow({ tenancyId: 'a' }), overviewRow({ tenancyId: 'b' }), overviewRow({ tenancyId: 'c' })]
+  const rounds = [
+    { id: 'neu', name: 'Mieterhöhung Dezember 2026', createdOn: '2026-12-20', letters: [{ tenancyId: 'a', status: 'draft' as const }] },
+    { id: 'alt', name: 'Mieterhöhung März 2023', createdOn: '2023-03-01', letters: [{ tenancyId: 'a', status: 'agreed' as const }, { tenancyId: 'b', status: 'agreed' as const }] },
+  ]
+  const none = overviewSpec({ all: false })
+  expect([none.filters?.some((f) => f.group === 'Runde'), none.groupings?.some((g) => g.id === 'round'), none.columns.some((c) => c.id === 'round')]).toEqual([false, false, false])
+  const spec = overviewSpec({ all: false, rounds })
+  const rows = overviewViewRows(data, null)
+  const shown = (filters: string[]) => { const r = applyTable(rows, spec, { sort: null, query: '', filters }); return r.rows.filter((x) => r.shown.has(x.key)).map((x) => x.key) }
+  expect(shown(['round-alt'])).toEqual(['a', 'b'])
+  expect(shown(['round-neu'])).toEqual(['a'])
+  const grouping = spec.groupings?.find((g) => g.id === 'round')
+  expect(rows.map((r) => grouping?.of(r)?.label ?? null)).toEqual(['Mieterhöhung Dezember 2026', 'Mieterhöhung März 2023', null])
+  const column = spec.columns.find((c) => c.id === 'round')
+  expect(column?.in).toEqual(['print', 'csv'])
+  expect(rows.map((r) => column?.value(r))).toEqual(['Mieterhöhung Dezember 2026, Mieterhöhung März 2023', 'Mieterhöhung März 2023', null])
+})

@@ -960,7 +960,7 @@ export const GLOSSARY = {
     short: `Ihre Bitte an den Mieter, einer höheren Kaltmiete bis zur Vergleichsmiete zuzustimmen. Es ergeht in Textform an alle Mieter des Vertrags, nennt die bisherige und die neue Miete als Betrag und wird begründet, etwa mit dem Mietspiegel, einem Gutachten oder drei vergleichbaren Wohnungen. Schweigt der Mieter, hat er nicht zugestimmt.`,
     more: [
       `Enthält ein qualifizierter Mietspiegel Angaben zur Wohnung, gehören sie immer hinein.`,
-      { heading: 'Mehrere Wohnungen auf einmal', text: `„Mieterhöhungen im Überblick“ im Reiter „Mietverhältnisse“ nennt für alle laufenden Mietverhältnisse den frühesten Zugang, die Kappungsgrenze und den möglichen Mehrbetrag. Mit „Gruppe bilden“ erhöhen Sie dort mehrere Wohnungen mit denselben drei Vergleichswohnungen. Jedes Schreiben bleibt ein eigenes Verlangen an die Mieter seiner Wohnung, mit eigener Rechnung und eigenen Fristen; eine Wohnung der Gruppe dient den anderen als Vergleichswohnung, genannt mit ihrer laufenden Miete; das Schreiben für diese Wohnung selbst legen Sie einzeln mit anderen Vergleichswohnungen an.` },
+      { heading: 'Mehrere Wohnungen auf einmal', text: `„Mieterhöhungen im Überblick“ im Reiter „Mietverhältnisse“ nennt für alle laufenden Mietverhältnisse den frühesten Zugang, die Kappungsgrenze und den möglichen Mehrbetrag. Mit „Gruppe bilden“ erhöhen Sie dort mehrere Wohnungen mit denselben drei Vergleichswohnungen. Jedes Schreiben bleibt ein eigenes Verlangen an die Mieter seiner Wohnung, mit eigener Rechnung und eigenen Fristen; eine Wohnung der Gruppe dient den anderen als Vergleichswohnung, genannt mit ihrer laufenden Miete; das Schreiben für diese Wohnung selbst legen Sie einzeln mit anderen Vergleichswohnungen an. Zusammen bilden die Schreiben eine Runde; unter „Runden ansehen …“ sehen Sie später, wer zugestimmt hat.` },
       { heading: 'Eigene Texte im Schreiben', text: `Betreff, Anrede, einen Absatz am Anfang, einen am Ende und den Gruß können Sie selbst formulieren, als Vorlage für alle Objekte, für ein Objekt oder nur für ein Schreiben, getrennt für die Mieterhöhung bis zur Vergleichsmiete und die bei Indexmiete. Fest bleibt, was das Verlangen trägt: Beträge, Begründung, Fristen und Zustimmungserklärung. Beträge und Monate setzen Sie am besten nur über die Platzhalter ein, damit sie zum Verlangen passen. Ein freier Text darf kein Angebot enthalten, die Mietstruktur zu ändern: Ist das Verlangen untrennbar damit verbunden, fehlt ihm die ausreichende Begründung (BGH, Urteil vom 16.12.2020, VIII ZR 108/20, Rn. 18).` },
     ],
     example: `Zugang am ${germanDate(RECEIVED)}: Die neue Miete gilt mit Zustimmung ab ${germanDate(EFFECTIVE)}. An diesem Tag muss die bisherige Miete seit ${WAIT} Monaten unverändert sein, also spätestens seit ${germanDate(UNCHANGED_SINCE)}; und die letzte Erhöhung muss beim Zugang mindestens ${LOCK} Monate zurückliegen.`,
@@ -2356,6 +2356,24 @@ export const GLOSSARY = {
     ],
     example: 'Objekt „Lindenweg 12, 12345 Musterstadt“, Wohnung EG mit Eingang „Lindenweg 12a“: Das Anschreiben an Frau Becker trägt im Anschriftfeld „Lindenweg 12a“ und „12345 Musterstadt“.',
     needed: 'Nur, wenn ein Objekt mehrere Hausnummern hat, etwa ein Doppelhaus oder zwei Gebäude, die gemeinsam abrechnen. Ein Zimmer einer Wohnung übernimmt die Anschrift seiner Wohnung. Abrechnungen, die schon abgeschlossen sind, behalten die eingefrorene Anschrift; ist sie noch nicht versandt, sagt die Seite Abrechnung, dass die Anschrift heute anders lautet.',
+  },
+  // #1154: der Vorgang, zu dem Schreiben gehören (server/src/db/rentIncreaseRounds.ts)
+  rentIncreaseRound: {
+    topic: 'tenants',
+    title: 'Runde der Mieterhöhung',
+    short: 'Die Schreiben, mit denen Sie mehrere Mieten zusammen erhöhen. Mietfuchs merkt sie sich mit Tag und Namen und zeigt später, wer zugestimmt hat.',
+    points: [
+      'Sie entsteht von selbst, wenn Sie Schreiben für eine Gruppe anlegen.',
+      'Stand und Beträge kommen aus dem einzelnen Schreiben.',
+      'Eine Runde aufzulösen löscht keine Schreiben.',
+    ],
+    more: [
+      { heading: 'Wo sie steht', text: '„Mieterhöhungen im Überblick“ im Reiter „Mietverhältnisse“ hat den Knopf „Runden ansehen …“, sobald es eine Runde gibt. Ab zehn Mietverhältnissen filtern und gruppieren Sie den Überblick auch nach ihr.' },
+      { heading: 'Vereinbarter Mehrbetrag', text: 'Er zählt nur, wo der Mieter zugestimmt hat, bei teilweiser Zustimmung mit dem zugestimmten Betrag. Wer nicht antwortet, hat nicht zugestimmt. Eine Anpassung der Indexmiete wirkt ohne Zustimmung und steht für sich.' },
+      { heading: 'Schreiben zuordnen', text: 'Auch einzelne und ältere Schreiben lassen sich zuordnen oder herausnehmen. Ein Schreiben gehört zu höchstens einer Runde, ein Mieter kann mit verschiedenen Schreiben in mehreren stehen. Ausgezogene Mieter und archivierte Objekte bleiben in der Runde.' },
+    ],
+    example: 'Im Dezember 2026 verlangen Sie von vier Mietern je 40 € mehr. Zwei stimmen zu, einer nur zu 25 €, einer schweigt: 3 zugestimmt, 1 offen, vereinbarter Mehrbetrag 105 € im Monat.',
+    needed: 'Nein. Wer eine einzelne Miete erhöht, braucht keine Runde.',
   },
   // #1156: freie Begriffe an der Einheit (shared/unitFeatures.ts), nicht die Zu- und Abschläge der Mieterhöhung
   unitFeatures: {

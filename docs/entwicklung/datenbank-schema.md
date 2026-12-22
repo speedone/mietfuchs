@@ -474,6 +474,9 @@ Hintergrund und Entscheidungen zu `server/src/db/`. Verbindliche Regeln stehen i
   eine Wohnung trägt, die Startliste liegt nur im Client. Dieselben sind sie ohne Groß- und Kleinschreibung und überzählige
   Leerzeichen; das Repository setzt beim Schreiben die Schreibweise der ersten Verwendung über alle Objekte. Umbenennen und
   Löschen ist je eine Gruppe im Journal. Der eingefrorene Eingang (`SnapshotUnit`) kennt sie nicht.
+- **Runde einer Mieterhöhung** (#1154, Schritt 0164, [rentIncreaseRounds.ts](../../server/src/db/rentIncreaseRounds.ts)): zwei neue
+  Tabellen, die Zugehörigkeit mit dem Schreiben als Schlüssel (beide Seiten CASCADE). Keine Spalte an `rent_increases`: Angehängt
+  verlöre sie das `ON DELETE`. Siehe [mieterhoehung.md](mieterhoehung.md).
 - **Fehler der Datenbank werden übersetzt** ([errors.ts](../../server/src/db/errors.ts)): Drizzles Meldung enthält SQL
   **samt Werten des Nutzers**; `databaseProblem` nimmt die innerste Meldung von SQLite und macht aus
   FOREIGN KEY, UNIQUE, CHECK, NOT NULL einen deutschen Satz. Verletzte Zusicherung = 400,

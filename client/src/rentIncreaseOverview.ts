@@ -6,7 +6,7 @@ import { fmtDate, fmtEuro, parseEuro } from './api'
 import { monthLabel } from './monthText'
 import { INCLUSIVE_NOTE, PER_M2_HINT, SIZE_CLASSES, sizeGroup } from './unitTable'
 import { centsSearchText, compareLabel, type TableFilter, type TableSpec } from './tableView'
-import type { RentIncreaseNeed, RentIncreaseOverviewRow } from '../../shared/types.ts'
+import type { RentIncreaseNeed, RentIncreaseOverviewRow, RentIncreaseRoundMembers } from '../../shared/types.ts'
 
 export type OverviewViewRow = RentIncreaseOverviewRow & {
   key: string
@@ -161,7 +161,13 @@ export function overviewProperties(rows: readonly Pick<RentIncreaseOverviewRow, 
   return names.size < 2 ? [] : [...names].map(([id, name]) => ({ id, name })).sort((a, b) => compareLabel(a.name, b.name))
 }
 
-export function overviewSpec({ all, properties = [] }: { all: boolean; properties?: readonly { id: string; name: string }[] }): TableSpec<OverviewViewRow> {
+// #1154: die Runden eines Mietverhältnisses, die jüngste zuerst (so ordnet sie der Server). Ohne Runde gibt es weder Filter noch
+// Gruppe noch Spalte.
+type Rounds = readonly RentIncreaseRoundMembers[]
+
+export function overviewSpec({ all, properties = [], rounds = [] }: { all: boolean; properties?: readonly { id: string; name: string }[]; rounds?: Rounds }): TableSpec<OverviewViewRow> {
+  const members = new Map(rounds.map((x) => [x.id, new Set(x.letters.map((l) => l.tenancyId))]))
+  const roundsOf = (r: OverviewViewRow) => rounds.filter((x) => members.get(x.id)?.has(r.tenancyId))
   return {
     key: (r) => r.key,
     text: (r) => [r.tenantName, r.unitName, r.propertyName, r.rentTodayCents !== null ? centsSearchText(r.rentTodayCents) : ''].join(' '),
@@ -178,10 +184,12 @@ export function overviewSpec({ all, properties = [] }: { all: boolean; propertie
       { id: 'increase', label: 'Mehrbetrag', value: (r) => r.increaseCents, show: shownIncrease, format: 'cents' },
       { id: 'status', label: 'Stand', value: (r) => STATUS_ORDER[r.status] + (r.belowMinimum ? 0.5 : 0), then: (r) => -(r.increaseCents ?? Number.NEGATIVE_INFINITY), show: (r) => r.statusLabel },
       { id: 'hint', label: 'Hinweis', value: (r) => [...(r.inclusive ? [`Miete ${INCLUSIVE_NOTE}`] : []), ...r.statusNotes].join('; ') || null, in: ['print', 'csv'] },
+      ...(rounds.length > 0 ? [{ id: 'round', label: 'Runde', value: (r: OverviewViewRow) => roundsOf(r).map((x) => x.name).join(', ') || null, in: ['print', 'csv'] as const }] : []),
     ],
     filters: [
       ...properties.map((p): TableFilter<OverviewViewRow> => ({ id: `property-${p.id}`, label: p.name, group: 'Objekt', test: (r) => r.propertyId === p.id })),
       ...FILTERS,
+      ...rounds.map((x): TableFilter<OverviewViewRow> => ({ id: `round-${x.id}`, label: x.name, group: 'Runde', test: (r) => members.get(x.id)?.has(r.tenancyId) === true })),
     ],
     ranges: [
       { id: 'area', label: 'Wohnfläche', unit: 'm²', kind: 'number', value: (r) => (r.areaM2 > 0 ? r.areaM2 : null) },
@@ -196,6 +204,12 @@ export function overviewSpec({ all, properties = [] }: { all: boolean; propertie
         return f ? { key: f.id, label: f.label, order } : null
       } },
       { id: 'size', label: 'Größe', none: 'Ohne Größenklasse (Zimmer oder ohne Fläche)', of: (r) => (classified(r) ? sizeGroup(r.areaM2) : null) },
+      // Jede Zeile steht einmal da: in der jüngsten Runde
+      ...(rounds.length > 0 ? [{ id: 'round', label: 'Runde', none: 'Ohne Runde', of: (r: OverviewViewRow) => {
+        const order = rounds.findIndex((x) => members.get(x.id)?.has(r.tenancyId))
+        const x = rounds[order]
+        return x ? { key: x.id, label: x.name, order } : null
+      } }] : []),
     ],
     sums: [{ label: 'Mehrbetrag', format: 'cents', of: (rows) => { const list = rows.map(shownIncrease).filter((c) => c !== null); return list.length === 0 ? null : list.reduce((a, b) => a + b, 0) } }],
   }

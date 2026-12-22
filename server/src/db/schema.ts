@@ -2272,6 +2272,23 @@ export const rentIncreases = sqliteTable('rent_increases', {
   check('rent_increases_basis_is_json', sql.raw(`json_valid("basis") AND json_type("basis") = 'object'`)),
 ])
 
+// Runde einer Mieterhöhung (#1154): Name und Tag. Die Zugehörigkeit steht in einer eigenen Tabelle statt als Spalte an
+// `rent_increases`: Eine nachträglich angehängte Spalte verlöre das `ON DELETE`. Wird die Runde aufgelöst, bleiben die Schreiben;
+// geht ein Schreiben, geht nur seine Zugehörigkeit. Kein Stand und keine Summe: Beides ergibt sich aus den Schreiben.
+export const rentIncreaseRounds = sqliteTable('rent_increase_rounds', {
+  id: text('id').primaryKey().notNull(),
+  name: text('name').notNull(),
+  createdOn: text('created_on').notNull(),
+}, () => [
+  check('rent_increase_rounds_name_filled', sql.raw(`trim("name") <> ''`)),
+  isoDate('rent_increase_rounds_created_on_valid', 'created_on'),
+])
+export const rentIncreaseRoundLetters = sqliteTable('rent_increase_round_letters', {
+  // Schlüssel: ein Schreiben steht in höchstens einer Runde
+  increaseId: text('increase_id').primaryKey().notNull().references(() => rentIncreases.id, { onDelete: 'cascade' }),
+  roundId: text('round_id').notNull().references(() => rentIncreaseRounds.id, { onDelete: 'cascade' }),
+}, (t) => [index('rent_increase_round_letters_round_idx').on(t.roundId)])
+
 // ---------- Kontoauszug (#188) ----------
 // Eingelesene Kontoauszüge, getrennt von den Zahlungen: Ein Umsatz wird erst durch eine bestätigte Zuordnung zur
 // Zahlung (`bank_transaction_links`). Keine Tabelle hat einen Objektbezug, denn ein Konto empfängt Mieten mehrerer

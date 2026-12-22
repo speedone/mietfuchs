@@ -45,6 +45,7 @@ import TenancyFileDrawer from '../components/TenancyFileDrawer'
 import RentIncreaseDrawer, { type RentIncreaseKept } from '../components/RentIncreaseDrawer'
 import RentIncreaseOverviewDrawer from '../components/RentIncreaseOverviewDrawer'
 import RentIncreaseGroupDrawer from '../components/RentIncreaseGroupDrawer'
+import RentIncreaseRoundsDrawer from '../components/RentIncreaseRoundsDrawer'
 import { useSwitchTo } from '../period'
 import VatConvertDrawer from '../components/VatConvertDrawer'
 import { conversionContext, pendingConversion } from '../../../shared/vatConvert.ts'
@@ -365,7 +366,9 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
   // #1044: die Gruppe aus der Übersicht (gewählte Zeilen, Mindestbetrag); beim Schließen zurück in die Übersicht. Nach dem
   // Anlegen die Schreiben (`created`); `away`: das Fenster „Mieterhöhung“ eines davon ist offen, sein Schließen führt zur
   // Liste zurück (Durchsicht S10).
-  const [group, setGroup] = useState<{ rows: RentIncreaseOverviewRow[]; minimum: number | null; created: RentIncreaseView[] | null; away: boolean } | null>(null)
+  const [group, setGroup] = useState<{ rows: RentIncreaseOverviewRow[]; minimum: number | null; created: RentIncreaseView[] | null; roundName: string | null; away: boolean } | null>(null)
+  // #1154: die Ansicht der Runden aus der Übersicht; `away` wie bei der Gruppe: das Schreiben einer Zeile ist offen, sein Schließen führt zurück
+  const [rounds, setRounds] = useState<{ roundId: string | null; away: boolean } | null>(null)
   const switchTo = useSwitchTo()
   const backToRentIncrease = (savedId: string | null) => {
     if (!rentIncreaseKept) return
@@ -380,7 +383,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
   // „Mieterhöhung“ einer Zeile der Übersicht oder „Öffnen“ nach dem Anlegen einer Gruppe (#1044): das Fenster des
   // Mietverhältnisses, beim Schließen zurück in die Übersicht
   // `close` schließt das Fenster, aus dem es kommt, erst wenn es weitergeht (ein abgelehnter Wechsel lässt es offen).
-  const openFromOverview = async (row: RentIncreaseOverviewRow, close: () => void) => {
+  const openFromOverview = async (row: Pick<RentIncreaseOverviewRow, 'tenancyId' | 'propertyId' | 'propertyName'>, close: () => void) => {
     if (row.propertyId !== propertyId) {
       // Ein anderes Objekt: wechseln (fragt bei offenem Formular) und wie aus dem Cockpit springen
       if (!(await switchTo(row.propertyId, undefined))) return
@@ -1924,6 +1927,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
             setRentIncreaseKept(null)
             // #1044: aus der Liste der angelegten Schreiben gekommen, dorthin zurück
             if (group?.away) { setGroup({ ...group, away: false }); return }
+            if (rounds?.away) { setRounds({ ...rounds, away: false }); return }
             // #1067: aus der Übersicht gekommen, dorthin zurück (sie lädt neu: ein angelegter Entwurf steht dann als offen da)
             if (overviewReturn) { setOverviewReturn(false); setOverviewOpen(true) }
           }}
@@ -1944,13 +1948,14 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
       {overviewOpen && (
         <RentIncreaseOverviewDrawer comparisonText={overviewComparison} onComparisonText={setOverviewComparison}
           onClose={() => setOverviewOpen(false)}
-          onGroup={(rows, minimum) => { setOverviewOpen(false); setGroup({ rows, minimum, created: null, away: false }) }}
+          onGroup={(rows, minimum) => { setOverviewOpen(false); setGroup({ rows, minimum, created: null, roundName: null, away: false }) }}
+          onRounds={() => { setOverviewOpen(false); setRounds({ roundId: null, away: false }) }}
           onOpen={(row) => void openFromOverview(row, () => setOverviewOpen(false))} />
       )}
 
       {group && !group.away && (
-        <RentIncreaseGroupDrawer rows={group.rows} minimum={group.minimum} created={group.created}
-          onCreated={(created) => setGroup((g) => (g ? { ...g, created } : g))}
+        <RentIncreaseGroupDrawer rows={group.rows} minimum={group.minimum} created={group.created} roundName={group.roundName}
+          onCreated={(created, roundName) => setGroup((g) => (g ? { ...g, created, roundName } : g))}
           onClose={() => { setGroup(null); setOverviewOpen(true) }}
           onOpen={(row) => {
             // Im selben Objekt: zurück zur Liste; ein anderes Objekt hängt die Seite neu ein, dann zurück in die Übersicht
@@ -1960,6 +1965,19 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
               return
             }
             void openFromOverview(row, () => setGroup(null))
+          }} />
+      )}
+
+      {rounds && !rounds.away && (
+        <RentIncreaseRoundsDrawer roundId={rounds.roundId} onRound={(roundId) => setRounds((r) => (r ? { ...r, roundId } : r))}
+          onClose={() => { setRounds(null); setOverviewOpen(true) }}
+          onOpen={(row, roundId) => {
+            if (row.propertyId === propertyId) {
+              setRounds({ roundId, away: true })
+              setRentIncreaseFor(row.tenancyId)
+              return
+            }
+            void openFromOverview(row, () => setRounds(null))
           }} />
       )}
 

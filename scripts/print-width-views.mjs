@@ -1195,6 +1195,47 @@ export const PRINT_VIEWS = [
       await attached(page.locator('.list-print'), 'Blatt „Ergebnis je Mieter“ im Dokument')
     },
   },
+  {
+    name: 'mieterhoehung-runde',
+    label: 'Runde der Mieterhöhung, A4 quer (Stammdaten, Überblick der Mieterhöhungen)',
+    landscape: true,
+    // #1154: eine Gruppe aus einem eigenen Haus, die Runde mit langem Namen, ein Schreiben versandt (Frist als Hinweis)
+    async setup(api, ids) {
+      const house = await createHouse(api, {
+        name: `Rundenweg ${LONG_WORD}`, address: 'Rundenweg 5, 12345 Musterstadt', flats: [
+          { name: `EG ${LONG_WORD}`, areaM2: 70, floor: 'EG', tenant: `Familie ${LONG_WORD}`, start: '2019-01-01', prepay: 10000, rent: 61000 },
+          { name: 'OG', areaM2: 80, floor: '1. OG', tenant: 'Merve Aksoy-Richter', start: '2019-01-01', prepay: 90000, rent: 64000 },
+        ],
+      })
+      /** @type {any[]} */
+      const tenancies = await api.get(`/api/tenancies${house.q}`)
+      for (const t of tenancies) await api.put(`/api/tenancies/${t.id}${house.q}`, { rentKind: 'free', rentIncreaseExcluded: false })
+      const shared = { receivedOn: null, allStepsEntered: true, residential: true, noThirdPartyFunds: true, rentCaps: { [house.id]: 'yes' }, comparisonCentsPerM2: 1400 }
+      const members = tenancies.map((t) => ({ tenancyId: t.id, features: [], include: true }))
+      const letter = { comparables: [1, 2, 3].map((i) => ({ address: `Vergleichsweg ${i}`, location: 'EG', areaM2: 70, centsPerM2: 1400 })), allTenantsNamed: true, extraParagraph: '' }
+      const plan = await api.post('/api/rent-increase-group/plan', { shared, members, letter })
+      const out = await api.post('/api/rent-increase-group', {
+        shared, letter, members: members.map((m, i) => ({ ...m, token: plan.members[i].plan.token })),
+        letterByProperty: { [house.id]: { qualifiedSurvey: 'no', qualified: null, severalLandlords: false, allLandlordsNamed: true } },
+      })
+      const [first] = out.created
+      await api.post(`/api/rent-increases/${first.id}/send`, { receivedOn: first.basis.plan.receivedOn, token: first.token })
+      await api.put(`/api/rent-increase-rounds/${out.round.id}`, { name: `Runde ${LONG_WORD}` })
+      ids.rundenhaus = house.id
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.rundenhaus, 'Rundenweg mit langem Namen')
+      await navigate(page, 'Stammdaten')
+      await page.getByRole('tab', { name: 'Mietverhältnisse' }).click()
+      await clickButton(page, 'Mieterhöhungen im Überblick', 'Knopf „Mieterhöhungen im Überblick“')
+      await clickButton(await drawer(page, 'Mieterhöhungen im Überblick'), 'Runden ansehen …', 'Knopf „Runden ansehen …“')
+      const window = await drawer(page, 'Runden der Mieterhöhung')
+      await shown(window.getByRole('table', { name: 'Schreiben der Runde' }), 'Tabelle der Runde')
+      await clickButton(window, /drucken$/i, 'Knopf „Drucken“ der Runde')
+      await untilPrinted(page, `Runde ${LONG_WORD}`)
+      await attached(page.locator('.list-print'), 'Blatt der Runde im Dokument')
+    },
+  },
   // #1145: die Berichte zu Arbeitsseiten über alle Objekte und je Objekt, mit eigenem Haus: langes Wort in Objekt, Wohnung, Mieter
   // und Kostenart, Beträge im Zehntausenderbereich, eine abgeschlossene Abrechnung mit Nachzahlung und Guthaben.
   ...[

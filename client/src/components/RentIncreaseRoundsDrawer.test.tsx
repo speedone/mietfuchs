@@ -1,0 +1,112 @@
+// @vitest-environment jsdom
+// Die Ansicht der Runde (#1154): Auswahl, Zusammenfassung, umbenennen, herausnehmen, zuordnen, neue Runde, auflösen, danach
+// „Rückgängig …“ für genau diesen Schritt.
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { RentIncreaseRoundLetter, RentIncreaseRounds } from '../../../shared/types.ts'
+import { PropertyProvider } from '../property'
+import { UIProvider } from './feedback'
+import RentIncreaseRoundsDrawer from './RentIncreaseRoundsDrawer'
+
+const letter = (id: string, over: Partial<RentIncreaseRoundLetter> = {}): RentIncreaseRoundLetter => ({
+  id, tenancyId: `t${id}`, kind: 'comparison', createdOn: '2026-12-20', receivedOn: null, effectiveFrom: '2027-03', fromCents: 50000, toCents: 56000, status: 'draft', agreedCents: null, decidedOn: null,
+  roundId: 'r', tenantName: `Mieter ${id}`, unitName: `Whg ${id}`, propertyId: 'A', propertyName: 'Haus A', tenancyEnd: null, archivedOn: null, consent: null, ...over,
+})
+let data: RentIncreaseRounds
+let sent: { url: string; method: string; body: unknown }[] = []
+let answer: { status: number; body: unknown }
+const opened = vi.fn()
+const changedRound = vi.fn()
+beforeEach(() => {
+  localStorage.clear()
+  sent = []
+  opened.mockClear()
+  changedRound.mockClear()
+  answer = { status: 200, body: { id: 'r', name: 'Dezember', count: 1, groupId: 7 } }
+  data = {
+    today: '2026-12-22', rounds: [{ id: 'r', name: 'Dezember', createdOn: '2026-12-20' }, { id: 'q', name: 'Alt', createdOn: '2023-01-01' }],
+    letters: [letter('1', { status: 'agreed', receivedOn: '2026-12-21' }), letter('2'), letter('3', { roundId: 'q' }), letter('4', { roundId: null })],
+  }
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+    if ((init?.method ?? 'GET') === 'GET') return json(url.startsWith('/api/rent-increase-rounds') ? data : [])
+    sent.push({ url: url.split('?')[0] ?? url, method: init?.method ?? '', body: init?.body ? JSON.parse(String(init.body)) as unknown : null })
+    return json(answer.body, answer.status)
+  })
+})
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+const open = async (roundId: string | null = null) => {
+  render(<PropertyProvider><UIProvider><RentIncreaseRoundsDrawer roundId={roundId} onRound={changedRound} onOpen={opened} onClose={() => {}} /></UIProvider></PropertyProvider>)
+  await screen.findByRole('table', { name: 'Schreiben der Runde' })
+}
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
+const ask = () => within(screen.getByRole('alertdialog'))
+
+test('zeigt die jüngste Runde mit Zusammenfassung; eine andere wählt man aus; Öffnen führt zum Schreiben', async () => {
+  await open()
+  expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Runde' }).value).toBe('r')
+  expect(screen.getByText(/^2 Schreiben: 1 zugestimmt, 1 offen/)).toBeTruthy()
+  click('Schreiben an Mieter 1 öffnen')
+  expect(opened).toHaveBeenCalledWith(expect.objectContaining({ id: '1', tenancyId: 't1', propertyId: 'A' }), 'r')
+  fireEvent.change(screen.getByRole('combobox', { name: 'Runde' }), { target: { value: 'q' } })
+  expect(changedRound).toHaveBeenLastCalledWith('q')
+})
+
+test('umbenennen: Feld mit dem Namen, danach Rückgängig; ein leerer Name geht nicht hinaus', async () => {
+  await open('r')
+  click('Runde umbenennen …')
+  const field = screen.getByRole<HTMLInputElement>('textbox', { name: /Neuer Name/ })
+  expect(document.activeElement).toBe(field)
+  fireEvent.change(field, { target: { value: ' ' } })
+  click('Speichern')
+  expect((await screen.findAllByText(/geben Sie der Runde einen Namen/)).length).toBeGreaterThan(0)
+  expect(sent).toEqual([])
+  answer = { status: 200, body: { id: 'r', name: 'Winter', count: 0, groupId: 9 } }
+  fireEvent.change(field, { target: { value: 'Winter' } })
+  click('Speichern')
+  expect(await screen.findByText('Die Runde heißt jetzt „Winter“.')).toBeTruthy()
+  expect(sent).toEqual([{ url: '/api/rent-increase-rounds/r', method: 'PUT', body: { name: 'Winter' } }])
+  expect(screen.getByRole('button', { name: 'Rückgängig …' })).toBeTruthy()
+})
+
+test('herausnehmen ohne Rückfrage, aber mit Rückgängig; das letzte Schreiben fragt, weil die Runde mitgeht', async () => {
+  await open('r')
+  click('Herausnehmen: Schreiben an Mieter 2')
+  expect(await screen.findByText(/Das Schreiben an Mieter 2 gehört nicht mehr zur Runde „Dezember“/)).toBeTruthy()
+  expect(sent.at(-1)).toEqual({ url: '/api/rent-increase-rounds/r/letters', method: 'POST', body: { remove: ['2'] } })
+  cleanup()
+  await open('q')
+  click('Herausnehmen: Schreiben an Mieter 3')
+  await waitFor(() => expect(ask().getByText(/letzte Schreiben/)).toBeTruthy())
+  expect(sent).toHaveLength(1)
+})
+
+test('zuordnen und eine neue Runde bilden: Schreiben anhaken', async () => {
+  await open('r')
+  click('Schreiben zuordnen …')
+  expect(screen.queryByRole('checkbox', { name: /Mieter 1/ })).toBeNull()
+  fireEvent.click(screen.getByRole('checkbox', { name: /Mieter 4/ }))
+  click('1 Schreiben zuordnen')
+  await waitFor(() => expect(sent.at(-1)).toEqual({ url: '/api/rent-increase-rounds/r/letters', method: 'POST', body: { add: ['4'] } }))
+  await screen.findByText(/1 Schreiben der Runde „Dezember“ zugeordnet/)
+  answer = { status: 409, body: { error: 'Eine Runde „Alt“ gibt es schon. Bitte wählen Sie einen anderen Namen.' } }
+  click('Neue Runde …')
+  fireEvent.change(screen.getByRole('textbox', { name: /Name der neuen Runde/ }), { target: { value: 'Alt' } })
+  fireEvent.click(screen.getByRole('checkbox', { name: /Mieter 1/ }))
+  click('Runde aus 1 Schreiben bilden')
+  expect((await screen.findAllByText(/gibt es schon/)).length).toBeGreaterThan(0)
+  expect(sent.at(-1)).toEqual({ url: '/api/rent-increase-rounds', method: 'POST', body: { name: 'Alt', increaseIds: ['1'] } })
+})
+
+test('auflösen fragt und sagt, dass die Schreiben bleiben; ohne Runde steht das da', async () => {
+  await open('r')
+  click('Runde auflösen …')
+  expect(ask().getByText(/Kein Schreiben wird gelöscht/)).toBeTruthy()
+  answer = { status: 200, body: { id: null, name: 'Dezember', count: 2, groupId: 11 } }
+  data = { ...data, rounds: [], letters: data.letters.map((l) => ({ ...l, roundId: null })) }
+  fireEvent.click(ask().getByRole('button', { name: 'Auflösen' }))
+  expect(await screen.findByText(/„Dezember“ ist aufgelöst/)).toBeTruthy()
+  expect(sent.at(-1)).toMatchObject({ url: '/api/rent-increase-rounds/r', method: 'DELETE' })
+  expect(await screen.findByText(/Es gibt keine Runde/)).toBeTruthy()
+})

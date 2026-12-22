@@ -8,6 +8,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { api, errorText, fmtDate, fmtEuro } from '../api'
 import { localToday } from '../periodForm'
 import { useProperty, withProperty } from '../property'
+import type { RentIncreaseRound } from '../../../shared/types.ts'
 import type { RentComparableOffer, RentIncreaseGroupPlan, RentIncreaseOverviewRow, RentIncreaseView } from '../types'
 import { monthLabel } from '../monthText'
 import { sameDraft } from '../draft'
@@ -38,7 +39,7 @@ import { LETTER_PDF, letterPdfName, pdfBridge, type PdfProgressState } from '../
 import type { PrintOutput } from '../printJob'
 import { PAPER_BROWSER_NOTE } from '../rentIncreaseLetterForm'
 
-export default function RentIncreaseGroupDrawer({ rows, minimum, created: createdBefore = null, onCreated, onOpen, onClose }: {
+export default function RentIncreaseGroupDrawer({ rows, minimum, created: createdBefore = null, roundName: roundBefore = null, onCreated, onOpen, onClose }: {
   // Die gewählten Zeilen der Übersicht (wählbar nach `groupSelectable`)
   rows: readonly RentIncreaseOverviewRow[]
   // Der Mindestbetrag der Übersicht in Cent, `null` ohne
@@ -46,7 +47,9 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
   // Die schon angelegten Schreiben (Durchsicht S10): Nach „Öffnen“ und Schließen des Fensters „Mieterhöhung“ steht die
   // Liste wieder da; die Seite hält sie, denn dieses Fenster ist inzwischen zu.
   created?: RentIncreaseView[] | null
-  onCreated?: (created: RentIncreaseView[]) => void
+  onCreated?: (created: RentIncreaseView[], roundName: string) => void
+  // Der Name der Runde (#1154), die mit den Schreiben entstanden ist
+  roundName?: string | null
   // „Öffnen“ nach dem Anlegen: das Fenster „Mieterhöhung“ des Mietverhältnisses
   onOpen: (row: RentIncreaseOverviewRow) => void
   onClose: () => void
@@ -59,6 +62,7 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
   const [start] = useState(() => groupStart(rows, properties))
   const [value, setValue] = useState<GroupValue>(start)
   const [created, setCreated] = useState<RentIncreaseView[] | null>(createdBefore)
+  const [roundName, setRoundName] = useState<string | null>(roundBefore)
   const [busy, setBusy] = useState(false)
   // Solange die Schreiben als PDF gespeichert werden (#1017), bleibt das Fenster offen (Durchsicht M1)
   const [savingPdf, setSavingPdf] = useState(false)
@@ -138,12 +142,13 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
     const tokens = new Map(plan.members.map((m) => [m.tenancyId, m.plan.token]))
     setBusy(true)
     try {
-      const out = await api<{ created: RentIncreaseView[] }>('/api/rent-increase-group', {
+      const out = await api<{ created: RentIncreaseView[]; round: RentIncreaseRound }>('/api/rent-increase-group', {
         method: 'POST',
         body: JSON.stringify({ ...checked.body, members: checked.body.members.map((m) => ({ ...m, token: tokens.get(m.tenancyId) ?? null })) }),
       })
       setCreated(out.created)
-      onCreated?.(out.created)
+      setRoundName(out.round.name)
+      onCreated?.(out.created, out.round.name)
       toast(out.created.length === 1 ? 'Ein Schreiben als Entwurf angelegt.' : `${out.created.length} Schreiben als Entwurf angelegt.`)
     } catch (e) {
       planFailed.current = false
@@ -162,7 +167,7 @@ export default function RentIncreaseGroupDrawer({ rows, minimum, created: create
     // Derselbe Drawer wie vor dem Anlegen (nicht neu eingehängt): Fokus und Lage bleiben
     return (
       <Drawer open title="Mieterhöhung für mehrere Wohnungen" subtitle={`${created.length} Schreiben als Entwurf angelegt`} width={1040} cancelLabel="Schließen" onClose={onClose} value={shown} changedFrom={{ value: start }} busy={savingPdf}>
-        <CreatedList created={created} rows={rows} onOpen={onOpen} onSaving={setSavingPdf} />
+        <CreatedList created={created} roundName={roundName} rows={rows} onOpen={onOpen} onSaving={setSavingPdf} />
       </Drawer>
     )
   }
@@ -468,8 +473,9 @@ function FeaturesEditor({ index, features, errors, onChange, children }: {
 // Nach dem Anlegen (#1044): die angelegten Schreiben mit „Öffnen“; #1075: alle in einem Druck. Logo und Briefpapier je
 // Objekt lädt die Liste gleich (`LetterDesignLoader`), damit sie vor dem Druck sagt, was gedruckt wird (verschiedenes
 // Briefpapier, Briefpapier, das dieser Browser nicht druckt, wenig Platz für das Logo).
-function CreatedList({ created, rows, onOpen, onSaving }: {
+function CreatedList({ created, roundName, rows, onOpen, onSaving }: {
   created: RentIncreaseView[]
+  roundName: string | null
   rows: readonly RentIncreaseOverviewRow[]
   onOpen: (row: RentIncreaseOverviewRow) => void
   onSaving: (saving: boolean) => void
@@ -531,6 +537,7 @@ function CreatedList({ created, rows, onOpen, onSaving }: {
     <>
       {propertyIds.map((id) => <LetterDesignLoader key={`${id}:${designRound}`} propertyId={id} onLoaded={onLoaded} />)}
       <p>Jedes Schreiben ist ein eigenes Verlangen mit eigener Grundlage. Drucken Sie alle auf einmal oder jedes einzeln im Fenster „Mieterhöhung“ des Mietverhältnisses; dort vermerken Sie es als versendet. Versandt werden kann es nur zum Zugang, mit dem es gerechnet ist.</p>
+      {roundName !== null && <p className="muted m-0">Zusammen sind sie die Runde „{roundName}“. Wer zugestimmt hat, sehen Sie später unter „Mieterhöhungen im Überblick“ mit „Runden ansehen …“; dort ändern Sie auch den Namen.</p>}
       <div className="flex gap-2 flex-wrap items-center">
         <PrintButtons className="btn" label={created.length === 1 ? 'Schreiben drucken' : `Alle ${created.length} Schreiben drucken`}
           pdfLabel={created.length === 1 ? undefined : `Alle ${created.length} als PDF speichern …`}

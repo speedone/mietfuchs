@@ -450,7 +450,7 @@ Je Kaution eine Zeile mit denselben Spalten wie „Als CSV“ im Reiter „Kauti
 ### Mieterhöhungen als CSV (Seite „Berichte“, „Mieterhöhungen im Überblick“, „Als CSV exportieren“)
 
 Je Mietverhältnis eine Zeile mit denselben Spalten wie „Als CSV“ im Fenster der Stammdaten, bei mehreren Objekten mit der Spalte
-`Objekt` davor, immer ohne Vergleichsmiete. Die Datei heißt `mieterhoehungen-<Objekt, Alle-Objekte oder 3-Objekte>-<Tag>.csv`.
+`Objekt` davor, immer ohne Vergleichsmiete. Gibt es eine Runde der Mieterhöhung, steht sie in der letzten Spalte `Runde`. Die Datei heißt `mieterhoehungen-<Objekt, Alle-Objekte oder 3-Objekte>-<Tag>.csv`.
 
 Die Dateien dieser Berichte enden mit Filter auf `-gefiltert` und, wenn sich ein Objekt nicht laden ließ, auf `-unvollständig`; „Gruppieren
 nach“ ändert sie nicht.

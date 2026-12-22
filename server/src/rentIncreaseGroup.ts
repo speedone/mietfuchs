@@ -1,7 +1,8 @@
 // Mieterhöhung für eine Gruppe von Wohnungen (#1044, Entwurf docs/superpowers/specs/2026-12-21-mieterhoehung-gruppe-design.md).
 // Keine eigene Rechnung: Je Mitglied entsteht der Rumpf, den das Fenster „Mieterhöhung“ schickte (Vergleichsmiete der
-// drei gemeinsamen Vergleichswohnungen, eigene Merkmale), gerechnet mit `planEarliestRentIncrease`. Die Gruppe steht
-// nirgends gespeichert; jedes Schreiben wird ein eigenes Verlangen mit eigener eingefrorener Grundlage (index.ts).
+// drei gemeinsamen Vergleichswohnungen, eigene Merkmale), gerechnet mit `planEarliestRentIncrease`. Jedes
+// Schreiben wird ein eigenes Verlangen mit eigener eingefrorener Grundlage (index.ts); von der Gruppe bleibt nur die Runde
+// (#1154, db/rentIncreaseRounds.ts).
 import type { Property, RentCapAnswer, RentComparable, RentIncreaseGroupMember, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreasePlan, RentIncreaseRequest, Tenancy, Unit } from '../../shared/types.ts'
 import { planEarliestRentIncrease, rentIncreaseRequestOf, staggeredOverview, type RentIncreaseInput, type RentIncreaseTenancy } from './rentIncrease.ts'
 import { monthName } from '../../shared/monthlyInfo.ts'

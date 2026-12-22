@@ -716,12 +716,37 @@ export type RentIncreaseOverviewRow = {
   openIncrease: { status: 'draft' | 'sent'; effectiveFrom: string } | null
   comparableIn: number // in so vielen offenen Verlangen anderer Mietverhältnisse dient die Wohnung als Vergleichswohnung
 }
+// Die Runde einer Mieterhöhung (#1154): ein Vorgang mit Tag und Namen, zu dem Schreiben gehören. Sie hängt am Schreiben und
+// nicht am Mieter, der über die Jahre in mehreren stehen kann; ein Schreiben gehört zu höchstens einer.
+export type RentIncreaseRound = { id: string; name: string; createdOn: string }
+// Ein Schreiben mit dem, was sein Stand und seine Runde zeigen, ohne die Grundlage. `GET /api/rent-increase-rounds` nennt die
+// Schreiben aller Objekte, auch die ohne Runde (zum Zuordnen), archivierter Objekte und Ausgezogener.
+export type RentIncreaseRoundLetter = Pick<RentIncrease, 'id' | 'tenancyId' | 'kind' | 'createdOn' | 'receivedOn' | 'effectiveFrom' | 'fromCents' | 'toCents' | 'status' | 'agreedCents' | 'decidedOn'> & {
+  roundId: string | null
+  tenantName: string
+  unitName: string
+  // Das Objekt, in dem die Wohnung heute steht
+  propertyId: string
+  propertyName: string
+  tenancyEnd: string | null
+  archivedOn: string | null
+  // Die Fristen des versandten Verlangens nach § 558 BGB, wie das Schreiben sie eingefroren hat; sonst `null`
+  consent: Pick<RentIncreaseConsent, 'consentEndOnWorkday' | 'suitEnd'> | null
+}
+// Die Antwort jeder Änderung an einer Runde: `id` ist `null`, wenn es sie danach nicht mehr gibt, `count` die betroffenen
+// Schreiben, `groupId` der Schritt im Verlauf für „Rückgängig“.
+export type RentIncreaseRoundChange = { id: string | null; name: string; count: number; groupId: number | null }
+export type RentIncreaseRounds = { today: string; rounds: RentIncreaseRound[]; letters: RentIncreaseRoundLetter[] }
+// In der Übersicht: die Runde mit ihren Schreiben, nur Mietverhältnis und Stand
+export type RentIncreaseRoundMembers = RentIncreaseRound & { letters: Pick<RentIncrease, 'tenancyId' | 'status'>[] }
 export type RentIncreaseOverview = {
   today: string
   comparisonCentsPerM2: number | null
   rows: RentIncreaseOverviewRow[]
   // Laufende Mietverhältnisse über Gewerbe, Stellplatz oder Lager: Für sie gelten die §§ 557 bis 561 BGB nicht.
   notResidential: number
+  // #1154: die Runden aller Objekte, die jüngste zuerst; fehlt ohne Runde
+  rounds?: RentIncreaseRoundMembers[]
 }
 // Für das Cockpit (PR 4): nächste Stufe, frühester Zugang einer Erhöhung, Fristen offener Verlangen.
 export type RentEvents = {

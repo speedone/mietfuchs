@@ -48,5 +48,6 @@ Hintergrund: `docs/entwicklung/mieterhoehung.md` (vor größeren Änderungen den
 
 ## Übersicht und Gruppe
 - **Keine zweite Rechnung**: Beide gehen über `planEarliestRentIncrease`, Entwürfe über `rentIncreaseDraftOf` wie das Fenster. Wer eine Regel ändert, ändert sie dort.
-- **Gruppe** wird nicht gespeichert: alle Schreiben oder keines, eine Transaktion, ein Schritt im Verlauf. Ein qualifizierter Mietspiegel geht dort nicht.
-- **Zeilen der Übersicht** nur ohne Vergleichsmiete merken (`rentIncreaseOverviewOfStock`); offene Verlangen kommen danach frisch dazu.
+- **Gruppe**: alle Schreiben samt ihrer Runde oder nichts, eine Transaktion, ein Schritt im Verlauf. Ein qualifizierter Mietspiegel geht dort nicht.
+- **Runde** hängt am Schreiben, nicht am Mieter, und speichert nur Namen und Tag. Stand und Beträge immer aus `rent_increases`; keine Änderung an ihr fasst ein Schreiben an.
+- **Zeilen der Übersicht** nur ohne Vergleichsmiete merken (`rentIncreaseOverviewOfStock`); offene Verlangen und Runden kommen danach frisch dazu.

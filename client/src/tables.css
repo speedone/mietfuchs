@@ -87,6 +87,8 @@ tr:has(> td.num.wraps) > th[scope="row"], .report-rows th[scope="row"] { vertica
 /* „Merkmale verwalten“ (components/UnitFeaturesDrawer.tsx) */
 .feature-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .feature-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
+/* Auswahl der Schreiben für eine Runde (components/RentIncreaseRoundsDrawer.tsx): über die Jahre werden es viele */
+.round-letters { max-height: 22rem; overflow-y: auto; }
 @media (max-width: 640px) {
   .feature-options { width: 100%; }
   .feature-option { padding: var(--space-3) var(--space-2); }
