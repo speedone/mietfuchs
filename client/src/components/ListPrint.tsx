@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { fmtDate } from '../api'
-import { isDense, isHeaded, isPrintListEmpty, printSections, type PrintColumn, type PrintList } from '../printList'
+import { isDense, isHeaded, isPrintListEmpty, printSections, type PrintColumn, type PrintList, type PrintSection } from '../printList'
 import { localToday } from '../periodForm'
 import { startPrint } from '../printJob'
 import { softBreak } from '../softBreak'
@@ -12,6 +12,9 @@ import Table from './Table'
 const PAGE_CSS = '@page { size: A4 landscape; }'
 const BODY_CLASS = 'print-list'
 const numClass = (c: PrintColumn | undefined): string | undefined => (c?.num ? (c.wraps ? 'num wraps' : 'num') : undefined)
+
+// Soll eine Gruppe zusammenbleiben, braucht sie ihren eigenen Rumpf
+const bodies = (part: PrintSection): (readonly PrintSection['groups'][number][])[] => (part.keepGroups ? part.groups.map((g) => [g]) : [[...part.groups]])
 
 function Printer({ list, onDone }: { list: PrintList; onDone: () => void }) {
   const doneRef = useRef(onDone)
@@ -41,8 +44,8 @@ function Printer({ list, onDone }: { list: PrintList; onDone: () => void }) {
           {part.title !== null && !isHeaded(part) && <h3>{softBreak(part.title)}</h3>}
           <Table aria-label={part.title ?? list.title}>
             <thead>{part.title !== null && isHeaded(part) && <tr className="list-title"><th scope="colgroup" colSpan={columns.length}>{softBreak(part.title)}</th></tr>}<tr>{columns.map((c) => <th key={c.label} scope="col" className={c.num && 'num'}>{c.label}</th>)}</tr></thead>
-            <tbody>
-              {part.groups.flatMap((g, k) => [
+            {bodies(part).map((groups, b) => <tbody key={b} className={part.keepGroups && 'keep-together'}>
+              {groups.flatMap((g, k) => [
                 ...(g.head !== null ? [<tr key={`kopf ${k}`} className="group-head"><th scope="colgroup" colSpan={columns.length}>{softBreak(g.head)}</th></tr>] : []),
                 ...g.rows.map((row, i) => (
                   <tr key={`${k} ${i}`}>
@@ -51,7 +54,7 @@ function Printer({ list, onDone }: { list: PrintList; onDone: () => void }) {
                 )),
                 ...(g.foot ? [<tr key={`summe ${k}`} className="list-foot">{g.foot.map((cell, j) => <td key={j} className={columns[j]?.num && 'num'}>{cell.split('\n').map((line, n) => <div key={n}>{softBreak(line)}</div>)}</td>)}</tr>] : []),
               ])}
-            </tbody>
+            </tbody>)}
           </Table>
           {part.notes?.map((n) => <p key={n} className="list-note">{softBreak(n)}</p>)}
         </section>

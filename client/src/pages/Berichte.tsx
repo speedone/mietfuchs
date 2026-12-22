@@ -2,13 +2,14 @@
 // Berichte als Kacheln nach Fragen, jede mit einem Satz und „Ansehen“. Ein Bericht (Art `report`, reportViews.tsx) steht
 // seit #1128 in der Seite statt der Kacheln, über die ganze Breite (seine Tabellen sind bis 1180 px breit, neben einer
 // Liste wären sie zu eng); `berichte:<Kennung>` springt hinein (`useViewJump`). Die Anlage V (Art `link`) bleibt
-// eine Arbeitsseite; ihre Kachel steht unter „Steuer“ und führt mit „Zu …“ dorthin. Die Seite selbst rechnet und lädt nichts; was sie zeigt, steht in reports.ts.
+// eine Arbeitsseite; ihre Kachel steht unter „Steuer“ und führt mit „Zu …“ dorthin. Die Seite selbst rechnet nichts und lädt nur bei leerem Objekt (`useReportStock`); was sie zeigt, steht in reports.ts.
 import { useEffect, useRef, useState } from 'react'
 import PageHeader from '../components/PageHeader'
 import Card from '../components/Card'
 import { useProperty } from '../property'
 import { isArchived } from '../../../shared/archive.ts'
 import { andList } from '../../../shared/wording.ts'
+import { useReportStock } from '../reportStock'
 import { REPORTS, reportSections, whereOf, type ReportView, type ReportViewId } from '../reports'
 import { REPORT_VIEWS, reportView } from '../reportViews'
 import type { NavTarget } from '../nav'
@@ -54,7 +55,7 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
   // auf „Berichte“ in der Seitenleiste landete in ihm statt bei den Kacheln (Integrationsdurchsicht #1128).
   // Ein Bericht, dessen Kachel zum Bestand einen Grund zeigt (etwa ein Objekt ohne Wohnung), öffnet weder gemerkt noch per Sprung (Durchsicht #1128 Schritt 3, Integrationsdurchsicht); die Kacheln nennen
   // den Grund. Die Seite hängt erst mit geladenem Bestand ein.
-  const stock = { units: units.length, tenancies: tenancies.length, properties: properties.filter((p) => !isArchived(p)).length }
+  const stock = { ...useReportStock(units.length, tenancies.length), properties: properties.filter((p) => !isArchived(p)).length }
   const fitsStock = (view: ReportViewId) =>
     (REPORTS.find((e): e is ReportView => e.kind === 'report' && e.view === view)?.fits?.(stock) ?? 'show') === 'show'
   const [open, setOpenState] = useState<ReportViewId | null>(() => {
@@ -163,13 +164,16 @@ function SetFilters({ filter, setFilter }: ReportFilterState) {
   if (marks.length === 0) return null
   const { views, every } = reportReach(filter, properties, thisYear, period)
   const titles = REPORTS.flatMap((e) => (e.kind === 'report' && views.includes(e.view) ? [`„${e.title}“`] : []))
+  // Gilt er fast überall, die Ausnahmen statt einer langen Aufzählung
+  const without = REPORTS.flatMap((e) => (e.kind === 'report' && views.includes(e.view) ? [] : [`„${e.title}“`]))
+  const where = without.length > 0 && without.length <= 3 && titles.length > without.length ? `allen Berichten außer ${andList(without)}` : andList(titles)
   const change = (next: typeof filter) => {
     setFilter(next)
     if (marksOf(next).length === 0) focusPageTitle()
   }
   return (
     <div className="grid gap-1 mb-3 no-print">
-      <p className="muted text-s m-0">{`Gesetzte Filter, sie gelten in ${andList(titles)}${every ? '' : ', soweit sie dort passen'}:`}</p>
+      <p className="muted text-s m-0">{`Gesetzte Filter, sie gelten in ${where}${every ? '' : ', soweit sie dort passen'}:`}</p>
       <FilterMarks panel={panel} marks={marks} value={toFilterValue(filter)} onReset={() => change(resetReportFilter(filter))} onChange={(v) => change(currentIfNone(fromFilterValue(filter, v)))} />
     </div>
   )

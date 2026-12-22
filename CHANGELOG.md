@@ -46,7 +46,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
     ein Jahr. Jede Spalte nennt, wie sie zählt, und führt zu ihrem Bericht mit derselben Auswahl.
   - „Nachzahlungen und Guthaben je Jahr“: jedes Ergebnis der abgeschlossenen Abrechnungen eines Jahres, auch schon Beglichenes.
   - „Kautionen“: vereinbart, eingegangen, Erträge, verrechnet und was bei Ihnen liegt; Kautionen ausgezogener Mieter, die noch abzurechnen
-    sind, stehen zuerst.
+    sind, stehen zuerst. Haben Sie das Objekt verkauft oder übertragen und der Mieter bleibt, steht eine Kaution, die noch bei Ihnen
+    liegt, unter „etwas zu tun“ mit „dem Erwerber übergeben“, auch im Reiter „Kautionen“ des Mietkontos (§ 566a BGB).
   - „Mieterhöhungen im Überblick“: frühester Zugang, Kappungsgrenze und höchster Mehrbetrag, ohne Vergleichsmiete.
 - Stand des Mietverhältnisses drucken: ein Blatt nur zu einem Mieter mit Mietkonto, Ergebnissen der Abrechnungen, offenen
   Forderungen samt Raten und Kaution zum heutigen Tag, etwa für den Mieter, Ihre Unterlagen oder eine Kanzlei. Beträge stehen

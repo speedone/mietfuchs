@@ -3,13 +3,13 @@
 import { fmtEuro } from './api'
 import { overallLabel } from './costsByUnitView'
 import { DEPOSIT_DEADLINE_TEXT } from './depositForm'
-import { DEPOSIT_ATTENTION_LABELS, depositTotals, depositTotalsText, type depositOverview } from './depositOverview'
+import { DEPOSIT_ATTENTION_LABELS, depositTotals, depositTotalsText, hasOpenDeposit, type depositOverview } from './depositOverview'
 import { depositKey, depositTableRows, depositTableSpec, type DepositTableRow } from './depositTable'
 import { listCsv } from './listExport'
 import type { PrintList } from './printList'
 import { stateTest, unitTest, type GroupingId, type ReportFilter, type UnitFacts } from './reportFilter'
 import { amount, NO_AMOUNT, printTable, reportTable, type ReportCell, type ReportColumn, type ReportTable } from './reportList'
-import { archivedNotes } from './reportNotes'
+import { archivedLeftNote, archivedNotes } from './reportNotes'
 import { applyTable, compareLabel, EMPTY_TABLE_STATE } from './tableView'
 import { namesText } from './tenantResultsView'
 import type { Tenancy } from './types'
@@ -54,7 +54,9 @@ export function depositsView(parts: readonly DepositsPart[], filter: ReportFilte
   const byUnit = unitTest(filter)
   const byState = stateTest(filter, 'deposit')
   // Wie im Reiter: Ein archiviertes Objekt steht da, solange dort Geld liegt oder etwas zu tun ist
-  const quiet = (p: DepositsPart): boolean => several && p.archivedOn !== null && !p.overview.rows.some((r) => (r.balanceCents ?? 0) > 0 || r.attention !== null)
+  const quiet = (p: DepositsPart): boolean => several && p.archivedOn !== null && !hasOpenDeposit(p.overview.rows)
+  // Lag dort je eine? Sonst wäre „keine mehr“ geraten
+  const had = (p: DepositsPart): boolean => p.overview.rows.some((r) => r.derived || r.statusLabel === 'zurückgezahlt')
   const list = parts.filter((p) => !quiet(p)).map((p) => {
     const kept = (tenancyId: string): boolean => { const facts = p.units.get(tenancyId); return !byUnit || (facts !== undefined && byUnit(facts)) }
     const all = depositTableRows([{ id: p.id, name: p.name, rows: p.overview.rows }])
@@ -86,7 +88,9 @@ export function depositsView(parts: readonly DepositsPart[], filter: ReportFilte
     ...(without.length > 0 ? [`Ohne eingetragene Kaution, laufend oder künftig: ${several ? `${without.length} ${without.length === 1 ? 'Mietverhältnis' : 'Mietverhältnisse'} (${namesText(without.map((t) => t.property))})` : namesText(without.map((t) => `${t.tenantName}${t.unitName ? ` (${t.unitName})` : ''}`))}.`] : []),
     ...(taken.length > 0 ? [`Bei Mietern aus der Zeit vor dem Eigentumsübergang${several ? ` (${namesText(taken)})` : ''} ist nicht überall eine erhaltene Kaution erfasst. Nach einem Kauf zahlen Sie eine an den Verkäufer geleistete Kaution auch dann zurück, wenn er sie Ihnen nicht übergeben hat (§ 566a BGB).`] : []),
     ...(totals.unsettledCount > 0 ? [DEPOSIT_DEADLINE_TEXT] : []),
-    ...archivedNotes(list.map((x) => x.p), parts.filter(quiet), several),
+    ...archivedNotes(list.map((x) => x.p), [], several),
+    ...archivedLeftNote(', laut Mietfuchs liegt dort keine Kaution mehr', parts.filter((p) => quiet(p) && had(p))),
+    ...archivedLeftNote(', keine erhaltene Kaution erfasst', parts.filter((p) => quiet(p) && !had(p))),
   ]
   const cells = (own: readonly DepositTableRow[]): string[] => [String(own.length), amount(booked(own)), own.some((r) => r.unsettled) ? fmtEuro(depositTotals(own).unsettledCents) : NO_AMOUNT]
   return {

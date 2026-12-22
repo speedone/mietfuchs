@@ -20,7 +20,7 @@ const ledger = (rows: RentLedgerRow[], patch: Partial<RentLedger> = {}): RentLed
   year: 2026, asOf: TODAY, rows, settlementOnly: [], carriedOnly: [], totals: { sollYearCents: 0, paidYearCents: 0, settlementYearCents: 0, openCents: 0, notDemandableCents: 0 }, ...patch,
 })
 const part = (id: string, l: RentLedger, patch: Partial<IncomePart> = {}): IncomePart => ({
-  id, name: `Haus ${id}`, ledgers: [l], settlements: [], plans: [], archivedOn: null, ownedFrom: null, rentElsewhere: false,
+  id, name: `Haus ${id}`, ledgers: [l], settlements: [], plans: [], archivedOn: null, ownedFrom: null, rentElsewhere: false, rentRecorded: true,
   tenancies: l.rows.map((r) => ({ id: r.tenancyId, unitId: `u-${r.tenancyId}`, start: '2020-01-01', end: null })), units: new Map(l.rows.map((r) => [r.tenancyId, { kind: 'wohnung' as const, areaM2: 50 }])), ...patch,
 })
 const view = (parts: IncomePart[], filters: string[] = [], grouping: GroupingId = parts.length > 1 ? 'property' : 'tenant', today = TODAY) => plain(rentIncomeView(parts, { ...EMPTY_REPORT_FILTER, filters }, grouping, parts.length > 1, today))
@@ -205,4 +205,28 @@ test('derselbe Hinweis in mehreren Jahren steht einmal da, mit den Jahren', () =
   const v = view([part('A', since(2026), { ledgers: [since(2025), since(2026)] })], [], 'tenant')
   const said = (v.blocks[0]?.details[0]?.notes ?? []).filter((n) => n.includes('Mietkonto geführt ab'))
   expect(said).toEqual([expect.stringMatching(/^2025 bis 2026: Mietkonto geführt ab April 2025/)])
+})
+
+test('nie eine Miete erfasst: derselbe Satz wie in „Offene Posten“, warum alles offen steht', () => {
+  const never = part('N', ledger([LATE]), { rentRecorded: false })
+  expect(view([never]).notes.join(' ')).toMatch(/^Noch keine Miete erfasst\. Als Rückstand stehen dort alle fälligen Mieten des laufenden Jahres\./)
+  expect(view([never, part('B', ledger([row('b')]))]).notes.join(' ')).toContain('Noch keine Miete erfasst: Haus N.')
+  expect(view([part('A', ledger([LATE]))]).notes.join(' ')).not.toContain('Noch keine Miete')
+  // Im früheren Jahr sind es dessen Mieten
+  expect(view([never], [], 'tenant', '2027-02-01').notes.join(' ')).toContain('alle fälligen Mieten des Jahres 2026.')
+})
+
+test('ein ganzes Jahr nach dem Übergang: beim Mieter ein Strich wie in seinen Monaten, nicht 0,00 €', () => {
+  const whole = row('w', { months: months(() => ({ sollCents: 0, paidCents: 0 })), sollYearCents: 0, paidYearCents: 0, rentTransfer: { from: '2026-01', whole: true } })
+  expect(view([part('A', ledger([whole]))]).blocks[0]?.table.rows[0]?.cells.slice(1, 3)).toEqual([['-'], ['-']])
+})
+
+test('Blatt: die Monate eines Mieters bleiben zusammen, ein Satz für alle Mieter steht einmal', () => {
+  const start = { ledgerStart: '2026-01-01', months: months((m) => (m === 1 ? { status: 'notRecorded' as const, paidCents: 0 } : {})) }
+  const v = view([part('A', ledger([row('a', start), row('b', start)]))])
+  const shared = v.blocks[0]?.details[0]?.notes[0] ?? ''
+  expect(shared).not.toBe('')
+  const section = plain(rentIncomePrint(v, [])).sections?.find((s) => s.title === 'Je Monat')
+  expect(section?.keepGroups).toBe(true)
+  expect(section?.notes?.filter((n) => n.includes(shared))).toEqual([`Alle Mieter: ${shared}`])
 })

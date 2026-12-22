@@ -194,3 +194,13 @@ test('Offene Posten: „nur Miete“ ist ein Klick im Filter, sobald es mehr als
   expect(text(table)).not.toContain('Schaden Tür')
   expect(within(report).getByText(/^Nicht enthalten: 1 Posten/)).toBeTruthy()
 })
+
+test('Mieteinnahmen: „Monate zeigen“ bleibt nach „← Alle Berichte“ wie die Filter', async () => {
+  properties = [...HOUSES, house('p3', 'C'), house('p4', 'D'), house('p5', 'E')]
+  const { report } = await open('Mieteinnahmen')
+  all(report)
+  fireEvent.click(await within(report).findByRole('checkbox', { name: /^Monate zeigen/ }))
+  fireEvent.click(screen.getByRole('button', { name: '← Alle Berichte' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Ansehen (Mieteinnahmen)' }))
+  expect((await screen.findByRole('checkbox', { name: /^Monate zeigen/ }) as HTMLInputElement).checked).toBe(true)
+})

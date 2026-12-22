@@ -505,7 +505,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Eine als Miete erfasste Kaution buchst du auf der Seite Steuer mit „Als Kaution umbuchen“ um.
    Der Reiter **„Kautionen“** des Mietkontos (bei mehreren Objekten mit der Wahl „Alle Objekte“) zeigt alle Kautionen mit vereinbarter Höhe, Form, Eingängen, Erträgen, Verrechnungen und Rückzahlungen und dem
    Stand laut den Kautionsbuchungen, mit Summe je Objekt; ausgezogene Mieter, deren Kaution noch nicht abgerechnet ist,
-   stehen vorn.
+   stehen vorn. Hast du das Objekt verkauft oder übertragen und der Mieter bleibt, steht bei einer Kaution, die noch bei dir liegt,
+   „dem Erwerber übergeben“.
    Nach dem Auszug gibt es eine druckbare Aufstellung mit Einbehalt und dem, was auszuzahlen bleibt, und das
    Cockpit erinnert, solange noch Geld bei dir liegt. Bei einem verpfändeten Sparbuch oder einer Bürgschaft
    (Kautionsversicherung) fließt kein Geld; dort druckst du nach dem Auszug ein **Schreiben zur Freigabe**: Es gibt
@@ -614,7 +615,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    verkauften Objekts. Ab fünf Objekten oder über mehrere Jahre stehen zuerst nur die Summen da; „Monate zeigen“ holt die Monate dazu,
    auch auf Blatt und Datei. **Kautionen** beginnt mit denen, die nach einem Auszug noch
    abzurechnen sind; ohne Kautionsbuchung steht der Status aus den Stammdaten und kein Betrag. Ein archiviertes Objekt bleibt in
-   „Offene Posten“ und „Kautionen“ stehen, solange dort etwas offen ist.
+   „Offene Posten“ und „Kautionen“ stehen, solange dort etwas offen ist oder
+   Mietfuchs es nicht weiß, weil dort keine Miete erfasst ist.
    **Objektvergleich** erscheint ab zwei Objekten und stellt sie für ein Jahr nebeneinander: Kaltmiete und Betriebskosten je m²,
    Leerstand, Instandhaltung und Überschuss. Jede Spalte sagt, ob sie einen Tag, ein Abrechnungsjahr oder ein Kalenderjahr zählt; gibt es
    keine Zahl, steht ein Strich mit dem Grund. Unter der Tabelle öffnest du den Bericht zu einer Spalte mit denselben Objekten und

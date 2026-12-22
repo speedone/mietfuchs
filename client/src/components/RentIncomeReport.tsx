@@ -12,11 +12,13 @@ import { areaRanges, effectiveText, EMPTY_REPORT_FILTER, filterGroups, spanText 
 import { useReportSelection } from '../reportFilterState'
 import { exportedText, reportFacts, reportFilename } from '../reportOutput'
 import type { ReportViewProps } from '../reportViews'
+import { useStoredChoice } from '../storedChoice'
 import type { InstallmentPlanView, PaymentListItem, RentLedger, SettlementClaims, Tenancy, Unit } from '../types'
 import { tenancyFactsOf } from '../unitFacts'
 import { useReportParts, useWhenFresh } from '../useReportParts'
 import { useToast } from './feedback'
 import LoadGate from './LoadGate'
+import { MOBILE_QUERY, useMediaQuery } from './MobileNav'
 import ReportBar, { missingText, NO_PROPERTY_TEXT, ReportFailures, retryFrom, WAIT_TEXT } from './ReportBar'
 import ReportFrame from './ReportFrame'
 import { TOOLS_FROM } from '../tableView'
@@ -46,7 +48,7 @@ export default function RentIncomeReport({ onClose, onNavigate, onOpenReport }: 
   const today = localToday()
   // Ein weiteres Jahr lädt nur sich selbst
   const ledgers = useRef(new Map<string, RentLedger>())
-  const { parts: loaded, failed, state, retry, fresh, progress } = useReportParts(chosen, `${from}-${to}`, async (id, signal): Promise<Pick<IncomePart, 'ledgers' | 'settlements' | 'plans' | 'tenancies' | 'units'> & { firstPaid: number | null }> => {
+  const { parts: loaded, failed, state, retry, fresh, progress } = useReportParts(chosen, `${from}-${to}`, async (id, signal): Promise<Pick<IncomePart, 'ledgers' | 'settlements' | 'plans' | 'tenancies' | 'units' | 'rentRecorded'> & { firstPaid: number | null }> => {
     const get = <T,>(path: string): Promise<T> => api<T>(withProperty(path, id), { signal })
     const ledgerOf = async (year: number): Promise<RentLedger> => {
       const key = `${id}:${year}`
@@ -59,9 +61,11 @@ export default function RentIncomeReport({ onClose, onNavigate, onOpenReport }: 
       get<SettlementClaims>('/api/settlement-claims'), get<InstallmentPlanView[]>('/api/installment-plans'), get<Unit[]>('/api/units'), get<Tenancy[]>('/api/tenancies'), get<PaymentListItem[]>('/api/payments'),
     ])
     const days = payments.filter((p) => p.kind === 'rent').map((p) => p.date).sort()
-    return { ledgers: own, settlements: settlements.claims, plans, tenancies, units: tenancyFactsOf(units, tenancies, today), firstPaid: days[0] === undefined ? null : Number(days[0].slice(0, 4)) }
+    return { ledgers: own, settlements: settlements.claims, plans, tenancies, units: tenancyFactsOf(units, tenancies, today), rentRecorded: payments.some((p) => p.kind === 'rent' && p.amountCents > 0), firstPaid: days[0] === undefined ? null : Number(days[0].slice(0, 4)) }
   })
   const toast = useToast()
+  // Am Handy ist jeder Monat eine eigene Karte: dort zugeklappt
+  const mobile = useMediaQuery(MOBILE_QUERY)
   const parts = useMemo((): IncomePart[] => loaded.map((p) => {
     const property = chosen.find((c) => c.id === p.id)
     return { id: p.id, name: p.name, ...p.data, archivedOn: property?.archivedOn ?? null, ownedFrom: property?.ownershipTransferOn ?? null, rentElsewhere: property?.rentElsewhereFrom !== undefined }
@@ -70,7 +74,7 @@ export default function RentIncomeReport({ onClose, onNavigate, onOpenReport }: 
   const dataYears = useMemo(() => { const first = Math.min(thisYear, ...loaded.flatMap((p) => p.data.firstPaid ?? [])); return Array.from({ length: thisYear - first + 1 }, (_, i) => first + i) }, [loaded, thisYear])
   // Ab fünf Objekten oder über mehrere Jahre zuerst die Kurzfassung: 26 Objekte wären mit den Monaten eines Jahres 68 Seiten. Wer
   // selbst wählt, behält seine Wahl
-  const [wanted, setWanted] = useState<boolean | null>(null)
+  const [wanted, choose] = useStoredChoice('mietfuchs.berichte.monate')
   const withMonths = wanted ?? (chosen.length < FOLD_FROM && !multi)
   const view = useMemo(() => rentIncomeView(parts, applied, grouping, several, today, withMonths), [parts, applied, grouping, several, today, withMonths])
   const all = useMemo(() => rentIncomeView(parts, EMPTY_REPORT_FILTER, 'none', several, today, false).rows, [parts, several, today])
@@ -90,7 +94,7 @@ export default function RentIncomeReport({ onClose, onNavigate, onOpenReport }: 
       <ReportBar sel={sel} groups={groups} ranges={areaRanges(scope, facts.map((f) => f.areaM2), filter)} rows={all.length} dataYears={dataYears} print={view.empty ? null : print} csv={view.empty ? null : csv} wait={fresh ? null : WAIT_TEXT} />
       {(several || multi || all.length >= TOOLS_FROM || wanted !== null) && (
         <label className="checkline">
-          <input type="checkbox" checked={withMonths} onChange={(e) => setWanted(e.target.checked)} />
+          <input type="checkbox" checked={withMonths} onChange={(e) => choose(e.target.checked)} />
           <span>Monate zeigen (sonst nur Summen je Jahr, auch beim Drucken und in der CSV-Datei)</span>
         </label>
       )}
@@ -112,7 +116,7 @@ export default function RentIncomeReport({ onClose, onNavigate, onOpenReport }: 
               <>
                 <ReportTable table={b.table} />
                 {b.notes.map((n) => <p key={n} className="muted fine m-0">{n}</p>)}
-                {b.details.map((d) => <Details key={`${shown.span}:${d.key}`} detail={d} months={v.withMonths} few={!shown.several && b.details.length < FOLD_FROM} />)}
+                {b.details.map((d) => <Details key={`${shown.span}:${d.key}`} detail={d} months={v.withMonths} few={!mobile && !shown.several && b.details.length < FOLD_FROM} />)}
               </>
             )
             return b.title === null ? <div key={b.key} className="stack">{content}</div> : (

@@ -50,6 +50,7 @@ tr.report-note td { color: var(--muted); }
   .list-print td.num.wraps { white-space: normal; }
   .list-print th { background: none; color: var(--text); }
   .list-print tr { break-inside: avoid; page-break-inside: avoid; }
+  .list-print tbody.keep-together { break-inside: avoid; page-break-inside: avoid; }
   .list-print thead { display: table-header-group; }
   /* Teile, Gruppen und Summe (#1140); ab neun Spalten (`isDense`) kleiner */
   body.print-list .list-print.dense { font-size: 8pt; }

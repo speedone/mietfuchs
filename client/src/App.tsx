@@ -41,7 +41,7 @@ import MietkontoReiter from './pages/MietkontoReiter'
 import LoadGate from './components/LoadGate'
 import { applyTheme, ensureTheme, storedTheme, storeTheme, type ThemeChoice } from './theme'
 import { AppErrorBoundary, PageErrorBoundary, WindowErrorBoundary } from './components/ErrorBoundary'
-import { useLoad } from './useLoad'
+import { isFresh, useLoad } from './useLoad'
 import { watchReconnect } from './reconnect'
 import Zaehler from './pages/Zaehler'
 import Belege from './pages/Belege'
@@ -284,7 +284,6 @@ function Shell() {
   // Ein Ziel kann einen Reiter der Seite nennen (`wartung:geraete`) oder die Ansicht „Nach Kostenart“ der Unterlagen
   // (`unterlagen:ordner`, nav.ts).
   const [lostFocus, setLostFocus] = useState(0)
-  useEffect(() => { if (lostFocus > 0) focusPageTitleIfLost() }, [lostFocus])
   // Rückweg nach einem Sprung (#1004, backTrail.ts): die Seite, von der ein Sprung aus dem Inhalt kam, ihre Höhe und
   // der Knopf des Sprungs. Die Navigation beendet ihn, ebenso ein Sprung mit dem Faden einer Anleitung (die hat ihren
   // eigenen Rückweg); ein weiterer Sprung ersetzt ihn.
@@ -643,6 +642,11 @@ function Shell() {
   const [remount, setRemount] = useState(0)
   const place = `${propertyId ?? ''}:${periodKeyNow}:${remount}`
   placeRef.current = place
+  // Nach einem Sprung den Fokus auf den Titel. Wechselt er zugleich Objekt oder Zeitraum („Bearbeiten“ in einem Bericht, #1145), ist
+  // die neue Seite bis zum geladenen Bestand `inert` und nimmt keinen Fokus an: deshalb noch einmal danach. Steht er irgendwo, geschieht
+  // nichts.
+  const canFocus = tab === 'hilfe' || isFresh(stockState)
+  useEffect(() => { if (lostFocus > 0 && canFocus) focusPageTitleIfLost() }, [lostFocus, canFocus])
   useEffect(() => onSignedInAgain(() => {
     if (hasOpenForm()) return
     setRemount((n) => n + 1)
