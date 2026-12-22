@@ -1,4 +1,4 @@
-// Bericht „Betriebskosten je m² im Verlauf“ (#1101): was das Seitenfenster aus der Antwort von `GET /api/cost-per-area`
+// Bericht „Betriebskosten je m² im Verlauf“ (#1101): was der Bericht aus der Antwort von `GET /api/cost-per-area`
 // macht, ohne DOM (costPerAreaView.test.ts). Gerechnet hat der Server; hier entstehen nur Zeilen, Texte und das Diagramm.
 // Die Regel für die Veränderung steht in shared/costPerArea.ts, damit die CSV dieselbe Zahl nennt.
 import { fmtEuro } from './api'

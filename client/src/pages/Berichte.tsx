@@ -1,8 +1,9 @@
 // Seite „Berichte“ (#1099, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md; bis #1128 „Auswertungen“): die
 // Berichte als Kacheln nach Fragen, jede mit einem Satz und einem Knopf, der ihren Ort nennt und dorthin springt (Seite, Reiter
-// oder Fenster). Die Seite rechnet und lädt nichts; was sie zeigt, steht in reports.ts. Ein neuer Bericht (Art
-// `report`) öffnet seinen Baustein aus reportViews.tsx.
-import { useState } from 'react'
+// oder Fenster). Die Seite rechnet und lädt nichts; was sie zeigt, steht in reports.ts. Ein Bericht mit eigenem Baustein
+// (Art `report`, reportViews.tsx) steht seit #1128 in der Seite statt der Kacheln, über die ganze Breite (seine Tabellen
+// sind bis 1180 px breit, neben einer Liste wären sie zu eng); `berichte:<Kennung>` springt hinein (`useViewJump`).
+import { useEffect, useRef, useState } from 'react'
 import PageHeader from '../components/PageHeader'
 import Card from '../components/Card'
 import { useProperty } from '../property'
@@ -11,6 +12,8 @@ import { reportSections, whereOf, type ReportEntry, type ReportViewId } from '..
 import { reportView } from '../reportViews'
 import type { NavTarget } from '../nav'
 import type { JumpTarget } from '../focus'
+import { useViewJump } from '../viewJump'
+import { PAGE_VIEWS } from '../nav'
 import type { Tenancy, Unit } from '../types'
 
 type Props = {
@@ -22,12 +25,31 @@ type Props = {
 export default function Berichte({ units, tenancies, onNavigate }: Props) {
   const { properties } = useProperty()
   const [open, setOpen] = useState<ReportViewId | null>(null)
+  // Nach „Alle Berichte“ der Fokus auf den Knopf der Kachel, von der man kam
+  const back = useRef<ReportViewId | null>(null)
+  const jump = useViewJump('berichte')
+  const jumpSeq = jump?.seq
+  useEffect(() => {
+    if (!jump) return
+    if (Object.hasOwn(PAGE_VIEWS.berichte, jump.view)) setOpen(jump.view as ReportViewId)
+    jump.done()
+    // Nur ein neuer Sprung (Folgenummer) öffnet; `jump` selbst ist bei jedem Rendern ein neues Objekt
+  }, [jumpSeq])
+  useEffect(() => {
+    if (open !== null || back.current === null) return
+    document.querySelector<HTMLElement>(`[data-report-view="${back.current}"]`)?.focus()
+    back.current = null
+  }, [open])
+  const close = () => {
+    back.current = open
+    setOpen(null)
+  }
   const sections = reportSections({ activeProperties: properties.filter((p) => !isArchived(p)).length, units: units.length, tenancies: tenancies.length })
   const View = open === null ? null : reportView(open)
   return (
     <>
       <PageHeader title="Berichte" subtitle="Die Berichte nach Fragen geordnet. Jeder Knopf öffnet den Bericht oder führt dorthin, wo er liegt." />
-      {sections.map((s) => (
+      {View ? <View onClose={close} onNavigate={onNavigate} /> : sections.map((s) => (
         <section key={s.id} aria-labelledby={`berichte-${s.id}`}>
           <h2 id={`berichte-${s.id}`} className="help-section">{s.title}</h2>
           <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 list-none m-0 p-0">
@@ -44,7 +66,6 @@ export default function Berichte({ units, tenancies, onNavigate }: Props) {
           </ul>
         </section>
       ))}
-      {View && <View onClose={() => setOpen(null)} onNavigate={onNavigate} />}
     </>
   )
 }
@@ -53,7 +74,7 @@ export default function Berichte({ units, tenancies, onNavigate }: Props) {
 // können an denselben Ort führen (Belegung und Müllmeldung).
 function TileButton({ entry, onNavigate, onOpen }: { entry: ReportEntry; onNavigate: Props['onNavigate']; onOpen: (view: ReportViewId) => void }) {
   if (entry.kind === 'report') {
-    return <button type="button" className="btn small secondary" onClick={() => onOpen(entry.view)}>Ansehen{' '}<span className="sr-only">({entry.title})</span></button>
+    return <button type="button" className="btn small secondary" data-report-view={entry.view} onClick={() => onOpen(entry.view)}>Ansehen{' '}<span className="sr-only">({entry.title})</span></button>
   }
   return (
     <button type="button" className="btn small secondary" onClick={() => onNavigate(entry.target, entry.focus)}>

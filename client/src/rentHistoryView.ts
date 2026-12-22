@@ -1,4 +1,4 @@
-// Bericht „Miete im Verlauf“ (#1107): was das Seitenfenster aus der Antwort von `GET /api/rent-history` macht, ohne DOM
+// Bericht „Miete im Verlauf“ (#1107): was der Bericht aus der Antwort von `GET /api/rent-history` macht, ohne DOM
 // (rentHistoryView.test.ts). Gerechnet hat der Server (server/src/rentHistory.ts); hier entstehen nur Texte, Zeilen und
 // das Diagramm. Eine Lücke (an dem Tag nicht vermietet) bleibt leer, nie 0.
 import { fmtDate, fmtEuro } from './api'

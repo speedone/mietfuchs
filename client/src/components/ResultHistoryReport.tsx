@@ -1,11 +1,11 @@
 // Bericht „Ergebnisse der Abrechnungen über die Jahre“ (#1109), geöffnet aus der Kachel der Seite „Berichte“
-// (reportViews.tsx). Das Seitenfenster lädt `GET /api/result-history` für das gewählte Objekt und rechnet nichts selbst
+// (reportViews.tsx). Der Bericht lädt `GET /api/result-history` für das gewählte Objekt und rechnet nichts selbst
 // (Texte und Zeilen in resultHistoryView.ts). Oben je Zeitraum Summen und Deckung (zugleich die Tabelle des Diagramms),
 // darunter je Mieter das Ergebnis jedes Zeitraums. Drucken hängt das Blatt als Portal an `body` (`print-result-history` in
 // tenant-overview.css, A4 quer), „Als CSV exportieren“ holt die Datei vom Server.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import Drawer from './Drawer'
+import ReportFrame from './ReportFrame'
 import Chart from './Chart'
 import LoadGate from './LoadGate'
 import Table from './Table'
@@ -130,7 +130,7 @@ function ResultHistoryPrinter({ report, onDone }: { report: ResultHistoryReport;
   return createPortal(<ResultHistorySheet report={report} />, document.body)
 }
 
-export default function ResultHistoryDrawer({ onClose }: ReportViewProps) {
+export default function ResultHistoryReport({ onClose }: ReportViewProps) {
   const toast = useToast()
   const { property } = useProperty()
   const propertyId = property?.id
@@ -154,16 +154,7 @@ export default function ResultHistoryDrawer({ onClose }: ReportViewProps) {
   }
   return (
     <>
-      <Drawer
-        open
-        title={RESULT_HISTORY_TITLE}
-        subtitle="Je Abrechnungszeitraum das Ergebnis jedes Mieters, Betriebs- und Heizkosten getrennt, mit Summe und Deckung."
-        hint="Esc schließt"
-        cancelLabel="Schließen"
-        width={1040}
-        onClose={onClose}
-        // Nur Ansicht: Der Stand ist das Objekt; Schließen fragt nie nach Änderungen.
-        value={propertyId}
+      <ReportFrame title={RESULT_HISTORY_TITLE} subtitle="Je Abrechnungszeitraum das Ergebnis jedes Mieters, Betriebs- und Heizkosten getrennt, mit Summe und Deckung." onClose={onClose}
         actions={<>
           <button className="btn" disabled={!ready || empty} onClick={() => report && setPrinting(report)}>Drucken</button>
           <button className="btn secondary" disabled={!ready || empty} onClick={() => void csv()}>Als CSV exportieren</button>
@@ -180,7 +171,7 @@ export default function ResultHistoryDrawer({ onClose }: ReportViewProps) {
             {report && !empty && <ResultTenantTable report={report} />}
           </div>
         </LoadGate>
-      </Drawer>
+      </ReportFrame>
       {printing && <ResultHistoryPrinter report={printing} onDone={() => setPrinting(null)} />}
     </>
   )

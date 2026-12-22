@@ -21,6 +21,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mieter“, „Belegung“ oder „Mieterhöhungen im Überblick“ gleich öffnet. Was für Ihren Bestand nichts ergibt, fehlt
   („Ergebnis aller Objekte“ bei einem Objekt) oder nennt, was noch fehlt
   ([#1099](https://github.com/speedone/mietfuchs/issues/1099), [#1128](https://github.com/speedone/mietfuchs/issues/1128)).
+  Ein Bericht öffnet sich in der Seite über die ganze Breite statt in einem Seitenfenster, mit „← Alle Berichte“ zurück
+  zu den Kacheln; die Suche findet jeden Bericht auch unter seinem Namen.
 - Bericht „Instandhaltung je Objekt“ (Seite „Berichte“, unter „Was kostet mein Haus?“): je Jahr und je Wohnung
   sowie für das ganze Haus die nicht umlagefähigen Kosten (Reparatur, Erneuerung, auch Verwaltung und Zinsen) wie die
   Erhaltung in „Kosten je Wohnung“, aufgeschlüsselt nach den Arbeiten aus „Ausstattung & Wartung“; eine als Betriebskosten

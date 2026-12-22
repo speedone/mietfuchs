@@ -1,4 +1,4 @@
-// „Leerstand und Mietausfall“ (#1108): was das Fenster aus der Antwort von `GET /api/vacancy/:year` macht, ohne DOM
+// „Leerstand und Mietausfall“ (#1108): was der Bericht aus der Antwort von `GET /api/vacancy/:year` macht, ohne DOM
 // (vacancyView.test.ts). Gerechnet wird nichts; Tage, Schätzung und Rückstand kommen vom Server (server/src/vacancy.ts),
 // hier nur Texte für Tabelle, Blatt und Kopf.
 import { fmtEuro } from './api'

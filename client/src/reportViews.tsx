@@ -1,16 +1,16 @@
 // Die Bausteine der Berichte (#1099, Verzeichnis in reports.ts): je Kennung aus `ReportViewId` eine Komponente,
-// die die Seite „Berichte“ aus der Kachel öffnet. Sie zeichnet ihr eigenes Seitenfenster (Drawer) und schließt es mit
-// `onClose`; Sprünge in andere Seiten gehen über `onNavigate`. #1100 und #1101 tragen ihre hier ein.
+// die die Seite „Berichte“ aus der Kachel öffnet. Sie zeichnet ihren Rahmen (ReportFrame, seit #1128 statt eines
+// Seitenfensters) und geht mit `onClose` zu den Kacheln zurück; Sprünge in andere Seiten gehen über `onNavigate`. #1100 und #1101 tragen ihre hier ein.
 import type { ComponentType } from 'react'
 import type { NavTarget } from './nav'
 import type { JumpTarget } from './focus'
 import type { ReportViewId } from './reports'
-import SurplusYearsDrawer from './components/SurplusYearsDrawer'
-import CostPerAreaDrawer from './components/CostPerAreaDrawer'
-import RentHistoryDrawer from './components/RentHistoryDrawer'
-import VacancyDrawer from './components/VacancyDrawer'
-import ResultHistoryDrawer from './components/ResultHistoryDrawer'
-import MaintenanceHistoryDrawer from './components/MaintenanceHistoryDrawer'
+import SurplusYearsReport from './components/SurplusYearsReport'
+import CostPerAreaReport from './components/CostPerAreaReport'
+import RentHistoryReport from './components/RentHistoryReport'
+import VacancyReport from './components/VacancyReport'
+import ResultHistoryReport from './components/ResultHistoryReport'
+import MaintenanceHistoryReport from './components/MaintenanceHistoryReport'
 
 export type ReportViewProps = {
   onClose: () => void
@@ -18,12 +18,12 @@ export type ReportViewProps = {
 }
 
 export const REPORT_VIEWS: Record<ReportViewId, ComponentType<ReportViewProps>> = {
-  surplus: SurplusYearsDrawer,
-  costPerM2: CostPerAreaDrawer,
-  rentHistory: RentHistoryDrawer,
-  vacancy: VacancyDrawer,
-  resultHistory: ResultHistoryDrawer,
-  maintenance: MaintenanceHistoryDrawer,
+  surplus: SurplusYearsReport,
+  costPerM2: CostPerAreaReport,
+  rentHistory: RentHistoryReport,
+  vacancy: VacancyReport,
+  resultHistory: ResultHistoryReport,
+  maintenance: MaintenanceHistoryReport,
 }
 
 // Der Baustein eines Berichts

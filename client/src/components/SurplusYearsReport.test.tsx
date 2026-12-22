@@ -65,7 +65,7 @@ async function open(onNavigate = vi.fn()) {
   render(<PeriodProvider><PropertyProvider><UIProvider><YearProbe /><Berichte units={[]} tenancies={[]} onNavigate={onNavigate} /></UIProvider></PropertyProvider></PeriodProvider>)
   const tile = (await screen.findByRole('heading', { name: 'Überschuss je Objekt über die Jahre', level: 3 })).closest('li') ?? expect.fail('Kachel fehlt')
   fireEvent.click(within(tile as HTMLElement).getByRole('button', { name: 'Ansehen (Überschuss je Objekt über die Jahre)' }))
-  return screen.findByRole('dialog', { name: 'Überschuss je Objekt über die Jahre' })
+  return screen.findByRole('region', { name: 'Überschuss je Objekt über die Jahre' })
 }
 const rowTexts = (table: HTMLElement) => within(table).getAllByRole('row').slice(1).map((r) => plain(r.textContent))
 

@@ -1,10 +1,10 @@
 // Bericht „Betriebskosten je m² im Verlauf“ (#1101), geöffnet aus der Kachel der Seite „Berichte“ (reportViews.tsx).
-// Das Seitenfenster lädt `GET /api/cost-per-area` für das gewählte Objekt und rechnet nichts selbst (Zeilen und Texte in
+// Der Bericht lädt `GET /api/cost-per-area` für das gewählte Objekt und rechnet nichts selbst (Zeilen und Texte in
 // costPerAreaView.ts). Drucken hängt das Blatt als Portal an `body` (`print-cost-per-area` in tenant-overview.css, A4 quer),
 // „Als CSV exportieren“ holt die Datei vom Server.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import Drawer from './Drawer'
+import ReportFrame from './ReportFrame'
 import Chart from './Chart'
 import LoadGate from './LoadGate'
 import Table from './Table'
@@ -132,7 +132,7 @@ function CostPerAreaPrinter({ report, onDone }: { report: CostPerAreaReport; onD
   return createPortal(<CostPerAreaSheet report={report} />, document.body)
 }
 
-export default function CostPerAreaDrawer({ onClose }: ReportViewProps) {
+export default function CostPerAreaReport({ onClose }: ReportViewProps) {
   const toast = useToast()
   const { property } = useProperty()
   const propertyId = property?.id
@@ -156,16 +156,7 @@ export default function CostPerAreaDrawer({ onClose }: ReportViewProps) {
   }
   return (
     <>
-      <Drawer
-        open
-        title={COST_PER_AREA_TITLE}
-        subtitle="Je Abrechnungszeitraum die Kosten der Abrechnung je Kostenart und je m², mit Veränderung zum Zeitraum davor."
-        hint="Esc schließt"
-        cancelLabel="Schließen"
-        width={1040}
-        onClose={onClose}
-        // Nur Ansicht: Der Stand ist das Objekt, wie bei der Müllmeldung; Schließen fragt nie nach Änderungen.
-        value={propertyId}
+      <ReportFrame title={COST_PER_AREA_TITLE} subtitle="Je Abrechnungszeitraum die Kosten der Abrechnung je Kostenart und je m², mit Veränderung zum Zeitraum davor." onClose={onClose}
         actions={<>
           <button className="btn" disabled={!ready || empty} onClick={() => report && setPrinting(report)}>Drucken</button>
           <button className="btn secondary" disabled={!ready || empty} onClick={() => void csv()}>Als CSV exportieren</button>
@@ -182,7 +173,7 @@ export default function CostPerAreaDrawer({ onClose }: ReportViewProps) {
             {report && !empty && <CostPerAreaCategories report={report} />}
           </div>
         </LoadGate>
-      </Drawer>
+      </ReportFrame>
       {printing && <CostPerAreaPrinter report={printing} onDone={() => setPrinting(null)} />}
     </>
   )

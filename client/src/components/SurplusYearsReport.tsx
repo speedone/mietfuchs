@@ -1,5 +1,5 @@
 // „Überschuss je Objekt über die Jahre“ (#1100, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md): das
-// Seitenfenster der Seite „Berichte“. Lädt `GET /api/tax/overview/years` einmal (installationsweit, dieselbe Rechnung
+// Bericht auf der Seite „Berichte“. Lädt `GET /api/tax/overview/years` einmal (installationsweit, dieselbe Rechnung
 // wie die Steuer) und rechnet nichts selbst; Umfang „dieses Objekt“ oder „alle Objekte“ (ab zwei nicht archivierten) wählt
 // nur aus. Diagramm über `Chart` mit eigener Tabelle (Veränderung zum Vorjahr, Jahre mit Fehler), Druck als Blatt am Ende
 // von body (tenant-overview.css, `print-surplus`), die CSV-Datei vom Server. „Steuer {Jahr} ansehen“ je Jahr stellt das
@@ -21,7 +21,7 @@ import {
 } from '../surplusView'
 import type { ReportViewProps } from '../reportViews'
 import Chart from './Chart'
-import Drawer from './Drawer'
+import ReportFrame from './ReportFrame'
 import Field from './Field'
 import LoadGate from './LoadGate'
 import Table from './Table'
@@ -110,10 +110,8 @@ function SurplusPrinter({ data, scope, onDone }: { data: SurplusYears; scope: Su
   return createPortal(<SurplusSheet data={data} scope={scope} />, document.body)
 }
 
-// Nur Ansicht: Der Umfang ist eine Auswahl, keine Eingabe, die beim Schließen verloren ginge (wie die Mieterhöhungen im Überblick).
-const VIEW_ONLY = 'ueberschuss'
 
-export default function SurplusYearsDrawer({ onClose, onNavigate }: ReportViewProps) {
+export default function SurplusYearsReport({ onClose, onNavigate }: ReportViewProps) {
   const toast = useToast()
   const switchCalendarYear = useSwitchCalendarYear()
   const { properties, property } = useProperty()
@@ -150,8 +148,7 @@ export default function SurplusYearsDrawer({ onClose, onNavigate }: ReportViewPr
 
   return (
     <>
-      <Drawer open title={SURPLUS_TITLE} subtitle={all ? 'Alle Objekte, je Kalenderjahr.' : 'Dieses Objekt, je Kalenderjahr.'}
-        hint="Esc schließt" cancelLabel="Schließen" width={880} onClose={onClose} value={VIEW_ONLY}
+      <ReportFrame title={SURPLUS_TITLE} subtitle={all ? 'Alle Objekte, je Kalenderjahr.' : 'Dieses Objekt, je Kalenderjahr.'} onClose={onClose}
         actions={<>
           <button type="button" className="btn" disabled={!ready} onClick={() => data && setPrinting({ data, scope })}>Drucken</button>
           <button type="button" className="btn secondary" disabled={!ready} onClick={() => void csv()}>Als CSV exportieren</button>
@@ -178,7 +175,7 @@ export default function SurplusYearsDrawer({ onClose, onNavigate }: ReportViewPr
             ))}
           </div>
         </LoadGate>
-      </Drawer>
+      </ReportFrame>
       {printing && <SurplusPrinter data={printing.data} scope={printing.scope} onDone={() => setPrinting(null)} />}
     </>
   )
