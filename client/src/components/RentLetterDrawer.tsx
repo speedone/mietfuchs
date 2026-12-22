@@ -163,7 +163,7 @@ export default function RentLetterDrawer({ tenancy, year, property, unit = null,
         )}
         {notSent.length > 0 && (
           <NoticeBox level="hint" title="Abrechnung noch nicht als versendet markiert"
-            action={`${notSent.join(', ')}: Das Blatt nennt das Ergebnis mit „noch nicht versandt“ und nicht als offen. Ist die Abrechnung schon beim Mieter, klicken Sie dort auf „Als versendet markieren“.`} />
+            action={`${notSent.join(', ')}: Das Blatt nennt das Ergebnis mit „noch nicht versandt“ und nicht als offen, außer es ist in Raten vereinbart. Ist die Abrechnung schon beim Mieter, klicken Sie dort auf „Als versendet markieren“.`} />
         )}
         </>
       ) : (

@@ -252,7 +252,7 @@ test('Kaution: Sicherheit nur im laufenden Mietverhältnis; nach dem Ende gesond
   }
 })
 
-test('Abrechnung ohne Versand: „noch nicht versandt“ statt offen; ein Hinweis nennt sie, außer sie ist in Raten vereinbart', () => {
+test('Abrechnung ohne Versand: „noch nicht versandt“ statt offen; ein Hinweis nennt sie, auch in Raten vereinbart', () => {
   const unsent = settlement({ sentAt: null, openCents: 30000, payments: [] })
   const of = (c: SettlementClaim) => input({ settlements: { claims: [c], unassigned: [], staleDesignations: [] } })
   const text = section(of(unsent), 'Abrechnungen')
@@ -264,6 +264,8 @@ test('Abrechnung ohne Versand: „noch nicht versandt“ statt offen; ein Hinwei
   expect(unsentLabels(of(unsent))).toEqual(['Abrechnung 2025'])
   expect(unsentLabels(of(settlement()))).toEqual([])
   expect(unsentLabels(of({ ...unsent, tenancyId: 't2' }))).toEqual([])
+  // In Raten vereinbart bleibt sie auf dem Blatt offen, der Vermieter erfährt trotzdem, dass das Versanddatum fehlt
+  expect(unsentLabels(of({ ...unsent, installmentPlanId: 'r1' }))).toEqual(['Abrechnung 2025'])
 })
 
 test('Objekt ohne jede Mietzahlung: ein Satz statt eines Rückstands, auch nicht auf dem Umweg über die Abrechnung', () => {
@@ -302,4 +304,19 @@ test('Künftiges Mietverhältnis: Beginn und schon Gezahltes statt „keine Miet
   const none = section(input({ tenancy, view: view({ row: null, account: null, total: 0, recording: { rentReceivedCents: 0 } }) }), 'Mietkonto')
   expect(none).toContain('Das Mietverhältnis beginnt am 01.02.2027.')
   expect(none).not.toContain('€')
+})
+
+// Gegenprüfung #1140
+test('Kaution nach dem Auszug, Status nie gepflegt: Der Satz gilt, ob gezahlt wurde oder nicht', () => {
+  const gone = { ...TENANCY, end: '2025-06-30' }
+  expect(section(input({ tenancy: gone }), 'Kaution')).toContain('Über eine geleistete Kaution wird gesondert abgerechnet.')
+  expect(section(input({ tenancy: { ...gone, depositStatus: 'offen' } }), 'Kaution')).not.toContain('gesondert')
+})
+
+test('Raten über Mietrückstand ohne erfasste Mieten verweisen nicht auf einen Betrag, der fehlt', () => {
+  const arrears = plan({ subject: 'arrears', designation: undefined, label: 'Mietrückstand' })
+  const bare = section(input({ view: view({ recording: { rentRecorded: false } }), plans: [arrears] }), 'Ratenvereinbarungen')
+  expect(bare).not.toContain('oben genannten')
+  expect(bare).toContain('keine weiteren Forderungen')
+  expect(section(input({ plans: [arrears] }), 'Ratenvereinbarungen')).toContain('oben genannten')
 })

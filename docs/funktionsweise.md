@@ -443,7 +443,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    markiert hast, steht als „noch nicht versandt“ da und nicht als offen.
    Daten anderer Mieter, deine Notizen und ein vorgemerkter Einbehalt fehlen. Führst du die Mieten in einem anderen Programm,
    sagt das Blatt es an der Stelle des Mietkontos; hast du im Objekt keine Miete erfasst, nennt es keinen Rückstand. Für einen
-   früher ausgezogenen Mieter findest du „Stand drucken …“ unter „Mehr“ an seinem Eintrag in „Nachzahlungen und Guthaben aus
+   früher ausgezogenen Mieter findest du „Stand drucken …“ unter „Mehr“ an seinem Eintrag in „Sonstige Forderungen“ und in „Nachzahlungen und Guthaben aus
    Abrechnungen“ und an „Offene Salden früherer Mietverhältnisse“.
    Eine erfasste Zahlung berichtigst du mit „✎ Bearbeiten“: Datum, Betrag, Notiz, Art und Monat laut Verwendungszweck lassen sich ändern, das Mietverhältnis nicht
    (falsch zugeordnet heißt löschen und neu anlegen). Ist die Zahlung einem Kontoumsatz zugeordnet, gelten Datum und

@@ -131,9 +131,10 @@ const paymentsText = (list: readonly { date: string; cents: number }[]): string 
 
 // Ohne Versand ist das Ergebnis dem Mieter noch nicht mitgeteilt: Es steht da, zählt aber nicht als offen. In Raten
 // vereinbart kennt er es.
-const unsent = (c: SettlementClaim, asOf: string): boolean => (c.sentAt === null || c.sentAt > asOf) && c.installmentPlanId === undefined && !(c.openCents === 0 && c.payments.length > 0)
-// Welche das sind, für den Hinweis im Druckfenster.
-export const unsentLabels = (i: Pick<TenancyStandingInput, 'tenancy' | 'settlements' | 'view'>): string[] => shownSettlements(i).shown.filter((c) => unsent(c, asOfOf(i))).map((c) => c.label)
+const undelivered = (c: SettlementClaim, asOf: string): boolean => (c.sentAt === null || c.sentAt > asOf) && !(c.openCents === 0 && c.payments.length > 0)
+const unsent = (c: SettlementClaim, asOf: string): boolean => undelivered(c, asOf) && c.installmentPlanId === undefined
+// Für den Hinweis im Druckfenster, auch die in Raten vereinbarten: Das Versanddatum fehlt dort genauso.
+export const unsentLabels = (i: Pick<TenancyStandingInput, 'tenancy' | 'settlements' | 'view'>): string[] => shownSettlements(i).shown.filter((c) => undelivered(c, asOfOf(i))).map((c) => c.label)
 
 // Der Rest eines Postens wie auf der Seite; ein Guthaben in voller Höhe, denn hier ist nichts mit dem Rückstand verrechnet.
 const settlementRest = (c: SettlementClaim): string => (c.openCents < 0 ? `${fmtEuro(-c.openCents)} zu erstatten` : claimView(c).badge.text)
@@ -210,7 +211,10 @@ function installmentSection(i: TenancyStandingInput): StandingSection[] {
     })),
     notes: [
       ...(own.some((p) => p.capped) ? ['Offen ist weniger als die Summe der Raten; es gilt der genannte Rest.'] : []),
-      'Die Raten gehören zu den oben genannten Beträgen und sind keine weiteren Forderungen.',
+      // Ohne erfasste Mieten nennt das Mietkonto oben keinen Rückstand, auf den der Satz verweisen könnte
+      own.some((p) => p.subject === 'arrears') && !i.view.statement.recording.rentRecorded
+        ? 'Die Raten teilen den vereinbarten Betrag auf und sind keine weiteren Forderungen.'
+        : 'Die Raten gehören zu den oben genannten Beträgen und sind keine weiteren Forderungen.',
     ],
   }]
 }
@@ -240,9 +244,10 @@ function depositSection(i: TenancyStandingInput): StandingSection {
   // abzurechnen. Liegt nichts beim Vermieter, steht keiner. Ohne Angabe zum Status bleibt es im laufenden bei der Sicherheit.
   const held = !noMoney && (state.derived ? state.balanceCents > 0 : t.depositStatus === 'erhalten' || t.depositStatus === 'teilweise')
   const ended = t.end !== null && t.end < asOfOf(i)
+  const unknown = !noMoney && !state.derived && t.depositStatus == null
   const purpose = ended
-    ? (held ? ['Über die Kaution wird gesondert abgerechnet.'] : [])
-    : held || (!noMoney && !state.derived && t.depositStatus == null) ? ['Die Kaution ist eine Sicherheit für den Vermieter und kein Guthaben zur Zahlung.'] : []
+    ? (held ? ['Über die Kaution wird gesondert abgerechnet.'] : unknown ? ['Über eine geleistete Kaution wird gesondert abgerechnet.'] : [])
+    : held || unknown ? ['Die Kaution ist eine Sicherheit für den Vermieter und kein Guthaben zur Zahlung.'] : []
   return {
     title,
     tables: [{ table: lines('Stand der Kaution', rows) }],

@@ -8,20 +8,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
-- Berichte über mehrere Objekte, mit Filter und Gruppen: „Kosten je Wohnung“ und „Belegung“ zeigen auf Wunsch ausgewählte
-  oder alle Objekte mit Summe je Objekt und gesamt, gefiltert nach Nutzungsart, Wohnfläche, Kostenart, Betriebskosten
-  oder Erhaltung und „Nur freie Einheiten“, gruppiert nach Objekt, Kostenart oder Stand. Beide lassen sich jetzt drucken, die
-  Belegung auch als CSV speichern; Blatt und Datei enthalten genau die Auswahl. Lässt sich ein Objekt nicht laden, sagt
-  das jede Summe. „Filter“ und „Gruppieren nach“ gibt es bei einem Haus ab zehn Einheiten;
-  darunter entfallen in der Belegung auch die bisherigen Felder „Art“ und „Nur freie“, dort steht alles auf einen Blick.
-  Die CSV-Datei „Kosten je Wohnung“ hat über mehrere Objekte am Ende eine Spalte `Objekt`, nach Kostenart gruppiert eine
-  Spalte `Kostenart`, sonst ist sie unverändert; gibt es mehr als ein Objekt, nennt ihr Name das Objekt
-  ([#1144](https://github.com/speedone/mietfuchs/issues/1144)).
 - Stand des Mietverhältnisses drucken: ein Blatt nur zu einem Mieter mit Mietkonto, Ergebnissen der Abrechnungen, offenen
   Forderungen samt Raten und Kaution zum heutigen Tag, etwa für den Mieter, Ihre Unterlagen oder eine Kanzlei. Beträge stehen
   getrennt und werden nicht verrechnet; Daten anderer Mieter und Ihre Notizen stehen nicht darauf. Sie finden es im
   Mietkonto beim Mieter, der Knopf heißt jetzt „Auszug, Stand oder Erinnerung drucken …“; für früher Ausgezogene
-  steht „Stand drucken …“ bei ihren Abrechnungen und offenen Salden
+  steht „Stand drucken …“ bei ihren offenen Salden, bei Abrechnungen und Forderungen unter „Mehr“. Dort steht bei
+  Forderungen jetzt auch „Löschen …“
   ([#1140](https://github.com/speedone/mietfuchs/issues/1140)).
 - Berichte über mehrere Objekte, mit Filter und Gruppen: „Kosten je Wohnung“, „Ergebnis je Mieter“, „Leerstand und
   Mietausfall“, „Belegung“ und „Müllmeldung“ zeigen auf Wunsch ausgewählte oder alle Objekte, mit Summe je Objekt und

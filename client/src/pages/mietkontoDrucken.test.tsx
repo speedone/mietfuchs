@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { periodKey } from '../../../shared/period.ts'
-import type { RentLedger, RentLedgerRow, SettlementClaim, Tenancy, Unit } from '../types'
+import type { RentLedger, RentLedgerRow, SettlementClaim, TenantClaimView, Tenancy, Unit } from '../types'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
@@ -28,6 +28,7 @@ const LEDGER: RentLedger = {
 }
 let asked: string[]
 let claims: SettlementClaim[]
+let others: TenantClaimView[]
 const claim = (tenancyId: string, tenantName: string): SettlementClaim => ({
   key: tenancyId, designation: `objekt:h|${YEAR - 1}-01`, tenancyId, tenantName, unitName: 'EG', tenancyEnd: null, label: `Abrechnung ${YEAR - 1}`,
   source: { kind: 'property', propertyId: 'h', period: periodKey(`${YEAR - 1}-01`) }, periodTo: `${YEAR - 1}-12-31`, sentAt: `${YEAR}-01-02`, closedOn: `${YEAR}-01-02`, dueCents: 30000, openCents: 30000, payments: [],
@@ -36,6 +37,7 @@ const claim = (tenancyId: string, tenantName: string): SettlementClaim => ({
 beforeEach(() => {
   asked = []
   claims = []
+  others = []
   vi.stubGlobal('fetch', async (url: string) => {
     asked.push(url)
     const path = url.split('?')[0] ?? url
@@ -45,6 +47,7 @@ beforeEach(() => {
       '/api/payments': [],
       '/api/units': UNITS,
       '/api/settlement-claims': { claims, unassigned: [], staleDesignations: [] },
+      '/api/tenant-claims': { claims: others, stale: [] },
       '/api/settings': { landlordName: 'Petra Vermieterin', iban: '', paymentDeadlineDays: 30, landlordAddress: '', landlordContact: '' },
     }
     // Die Auskunft des Druckfensters bleibt hier aus (404): Geprüft wird nur, welches Fenster sich öffnet.
@@ -95,4 +98,19 @@ test('Ausgezogener: Der Stand öffnet sich aus den offenen Salden und aus dem Me
   fireEvent.click(more[0] ?? expect.fail('kein Menü'))
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Stand drucken …' }))
   expect(within(await screen.findByRole('dialog')).getByLabelText('Was drucken?')).toHaveProperty('value', 'standing')
+})
+
+test('Ausgezogener nur mit einer sonstigen Forderung: Der Stand steht im Menü seiner Zeile, bei Mietern mit Karte nicht', async () => {
+  const damage = (tenancyId: string, tenantName: string): TenantClaimView => ({ designation: `forderung:${tenancyId}`, claimId: tenancyId, tenancyId, tenantName, unitName: 'EG', kind: 'damage', label: 'Schaden: Tür', date: `${YEAR - 1}-05-01`, amountCents: 9000, paidCents: 0, openCents: 9000, payments: [] })
+  others = [damage('t0', 'Altmann'), damage('t1', 'Becker')]
+  shell()
+  fireEvent.click(await screen.findByRole('button', { name: /^Mehr zu Becker, Schaden/ }))
+  expect(await screen.findByRole('menuitem', { name: /^Löschen …/ })).toBeTruthy()
+  expect(screen.queryByRole('menuitem', { name: 'Stand drucken …' })).toBeNull()
+  cleanup()
+  shell()
+  fireEvent.click(await screen.findByRole('button', { name: /^Mehr zu Altmann, Schaden/ }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Stand drucken …' }))
+  const dialog = await screen.findByRole('dialog')
+  expect(within(dialog).getByText('Stand des Mietverhältnisses: Altmann')).toBeTruthy()
 })

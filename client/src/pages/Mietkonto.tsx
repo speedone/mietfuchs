@@ -51,7 +51,7 @@ import { remindable } from '../settlementReminder'
 import { localToday } from '../periodForm'
 import { fetchRatePayment, payableRate, type RateOrigin } from '../installmentPayment'
 import SettlementReminderDrawer from '../components/SettlementReminder'
-import { ActionMenu } from '../components/ActionMenu'
+import { ActionMenu, type MenuItem } from '../components/ActionMenu'
 import RentLetterDrawer from '../components/RentLetterDrawer'
 import ClaimLetterDrawer from '../components/ClaimLetterDrawer'
 import { demandCents } from '../claimLetter'
@@ -1401,24 +1401,24 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                       {groupedRows(otherClaimsView, 5, (c) => {
                         const v = claimRowView(c)
                         const pay = claimPaymentFormOf(c, localToday())
+                        // Wer im gezeigten Jahr keine Karte hat, kommt nur hier an seinen Stand (wie bei den Abrechnungsposten)
+                        const noCard = !ledger.rows.some((r) => r.tenancyId === c.tenancyId) && tenancies.some((t) => t.id === c.tenancyId)
+                        const { claimId } = c
+                        const rare: MenuItem<'standing' | 'delete'>[] = [
+                          ...(noCard ? [{ id: 'standing' as const, label: 'Stand drucken …', reason: null }] : []),
+                          ...(claimId !== undefined ? [{ id: 'delete' as const, label: 'Löschen …', reason: fits ? null : 'Das Mietkonto wird noch geladen.', danger: true }] : []),
+                        ]
                         return (
                           <tr key={claimKey(c)} {...otherClaimsView.rowProps(claimKey(c))}>
                             <td data-label="Mieter">{c.tenantName} <span className="muted">· {c.unitName}</span></td>
                             <td data-label="Forderung">{c.label}{v.paid && <><br /><span className="muted">{v.paid}</span></>}{c.superseded && <><br /><span className="muted">{SUPERSEDED_TEXT}</span></>}{v.installment && <><br /><span className="muted">{v.installment}</span></>}<ClaimLimitationNote limitation={c.limitation} inRates={c.installmentPlanId !== undefined} today={localToday()} /></td>
                             <td className="num" data-label="Betrag">{v.amount}</td>
                             <td data-label="Stand"><span className={`badge${v.badge.tone === 'red' ? ' red' : v.badge.tone === 'green' ? ' green' : ''}`}>{v.badge.text}</span></td>
-                            <td data-label={pay || c.claimId || c.openCents > 0 ? 'Aktionen' : undefined}>
+                            <td data-label={pay || c.claimId || c.openCents > 0 || rare.length > 0 ? 'Aktionen' : undefined}>
                               {demandCents(c) > 0 && !c.superseded && <><button type="button" className="btn small secondary" onClick={() => setClaimLetterFor({ tenancyId: c.tenancyId, designation: c.designation })}>Schreiben drucken …<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>{' '}</>}
                               {pay && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => { formErrors.clear(); otherClaimsView.pin(claimKey(c)); setForm(pay) }}>{c.openCents < 0 ? 'Erstattung anlegen' : 'Zahlung anlegen'}<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>}
-                              {c.claimId !== undefined && (() => {
-                                const id = c.claimId
-                                return (
-                                  <>
-                                    {' '}<button type="button" className="btn small secondary" disabled={!fits} aria-label={`${c.label} bearbeiten`} onClick={() => { claimErrors.clear(); otherClaimsView.pin(claimKey(c)); setClaimEdit({ id, form: claimFormOf(c) }) }}>✎ Bearbeiten</button>
-                                    {' '}<button type="button" className="btn small ghost danger-ghost" disabled={!fits} aria-label={`${c.label} löschen`} onClick={() => void deleteClaim(id, c.label)}>Löschen …</button>
-                                  </>
-                                )
-                              })()}
+                              {claimId !== undefined && <>{' '}<button type="button" className="btn small secondary" disabled={!fits} aria-label={`${c.label} bearbeiten`} onClick={() => { claimErrors.clear(); otherClaimsView.pin(claimKey(c)); setClaimEdit({ id: claimId, form: claimFormOf(c) }) }}>✎ Bearbeiten</button></>}
+                              {rare.length > 0 && <>{' '}<ActionMenu context={`${c.tenantName}, ${c.label}`} items={rare} onSelect={(id) => { if (id === 'standing') setLetterFor({ tenancyId: c.tenancyId, start: 'standing' }); else if (claimId !== undefined) void deleteClaim(claimId, c.label) }} /></>}
                             </td>
                           </tr>
                         )
