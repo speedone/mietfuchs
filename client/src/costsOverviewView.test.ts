@@ -132,6 +132,21 @@ describe('Umstellung: zwei Zeiträume beginnen im selben Jahr', () => {
   })
 })
 
+test('zwei gleich lange Rumpfzeiträume verschiedener Jahreszeit: keine Veränderung, mit eigenem Satz', () => {
+  const rules: PeriodRules = { startMonth: 1, changes: [periodKey('2025-07'), periodKey('2026-01')] }
+  const second = periodsBetween(rules, '2025-07-01', '2025-12-31')[0] ?? expect.fail('kein Zeitraum')
+  const item = (period: string, amountCents: number) => ({ period: periodKey(period), heatingPlantId: null, category: 'Grundsteuer', amountCents })
+  const half = part('B', {}, { rules, period: second, items: [item('2025-01', 70000), item('2025-07', 30000)], settlement: settlement(30000, 0) })
+  const one = view([half])
+  expect(one.total?.rows[0]?.cells[3]).toEqual(['-'])
+  expect(one.notable).toBeNull()
+  expect(one.notes).toContain('Keine Veränderung in Prozent, weil die Zeiträume nicht im selben Monat beginnen: 01.01.–30.06.2025 und 01.07.–31.12.2025.')
+  expect(costsOverviewCsv(one)).toContain('Grundsteuer;700,00;300,00;;Entwurf')
+  const two = view([A, half])
+  expect(two.shares.foot?.[4]).toEqual(['-'])
+  expect(two.notes).toContain('Eine Veränderung über alle Objekte steht nicht da, weil Zeitraum und Zeitraum davor nicht im selben Monat beginnen: Haus B.')
+})
+
 test('Getrennte Heizkosten und Nicht-Verteiltes stehen oben mit Betrag, eine Änderung nach dem Abschluss am Objekt und oben', () => {
   const closed = part('G', { 2025: { Grundsteuer: 30000 } }, { settlement: settlement(20000, 0, true) })
   const v = view([A, closed])

@@ -1,6 +1,9 @@
 // Der Vergleich der Kosten je Kostenart mit dem Vorjahr (#1145): eine Rechnung für „Überblick & Vorjahr“ der Kosten und den Bericht
 // „Kosten im Überblick und zum Vorjahr“.
 
+import { periodLabel, periodMismatch, periodMonths } from '../../shared/period.ts'
+import type { BillingPeriod } from './types'
+
 // Ab dieser Abweichung zum Vorjahr gilt eine Kostenart als auffällig.
 // Mieter dürfen Belege einsehen - größere Sprünge sollte man erklären können.
 export const NOTABLE_CHANGE_PCT = 25
@@ -20,6 +23,13 @@ export function changeText(previousCents: number, currentCents: number): string 
   if (previousCents === 0) return currentCents > 0 ? 'neu' : ''
   const pct = ((currentCents - previousCents) / previousCents) * 100
   return `${pct > 0 ? '+' : ''}${pct.toLocaleString('de-DE', { maximumFractionDigits: 0 })} %`
+}
+// Warum es zwischen zwei Zeiträumen keine Veränderung gibt, als Nebensatz hinter „weil“; `null`: vergleichbar. Ein Satz für alle Berichte.
+const monthsText = (p: BillingPeriod): string => { const n = periodMonths(p).length; return `${periodLabel(p)} mit ${n === 1 ? 'einem Monat' : `${n} Monaten`}` }
+export function mismatchText(previous: BillingPeriod, current: BillingPeriod): string | null {
+  const kind = periodMismatch(previous, current)
+  return kind === null ? null : kind === 'length' ? `die Zeiträume verschieden lang sind: ${monthsText(previous)}, ${monthsText(current)}`
+    : `die Zeiträume nicht im selben Monat beginnen: ${periodLabel(previous)} und ${periodLabel(current)}`
 }
 // `keep`: der Filter des Berichts. Ob es im Jahr überhaupt Kosten gibt, entscheidet der ganze Bestand.
 export function compareCosts(current: ReadonlyMap<string, number>, previous: ReadonlyMap<string, number>, keep: (category: string) => boolean = () => true): CostComparison {
