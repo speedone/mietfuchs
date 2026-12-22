@@ -16,7 +16,8 @@ import { keepsLedgerIn } from './tenantClaims.ts'
 
 type Source = Parameters<typeof snapshotFor>[0]
 type QuestionSource = Source & LedgerClosedSource
-export type EarliestElsewhere = { month: string; because?: { tenantName: string; month: string; paidOn?: string } }
+// `guessed`: Die Zahlung nennt keinen Monat, die Tilgung hat ihn bestimmt.
+export type EarliestElsewhere = { month: string; because?: { tenantName: string; month: string; paidOn?: string; guessed?: true } }
 
 const nextMonth = (month: string): string => {
   const k = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7))
@@ -39,14 +40,15 @@ export function earliestElsewhere(source: Source, propertyId: string, today: str
   if (first === null) return { month: today.slice(0, 7) }
   const payments = snapshot.payments.filter((p) => p.caretakerOffset !== true).map((p) => ({ ...p, kind: p.kind ?? ('rent' as const) }))
   if (!keepsLedgerIn(payments, new Set(snapshot.tenancies.map((t) => t.id)), new Set(source.depositPaymentIds ?? []))) return { month: first }
-  let last: { until: string; month: string; tenantName: string; paidOn?: string } | null = null
+  const named = new Set(snapshot.payments.filter((p) => p.designatedMonth).map((p) => p.id))
+  let last: { until: string; month: string; tenantName: string; paidOn?: string; guessed?: true } | null = null
   for (const t of snapshot.tenancies) {
     for (const s of allocateRentPayments(ledgerTenancy(t, snapshot.payments, year, snapshot.tenancies), paymentsOfTenancy(snapshot.payments, t.id))) {
       // Auch eine Zahlung, die später zurückging: Ihr Monat war gezahlt und steht danach zu Recht offen.
       if (s.month === null || s.cents <= 0 || s.paymentId.startsWith(CARETAKER_OFFSET_PREFIX)) continue
       const paidIn = s.paidOn.slice(0, 7)
       const until = compareText(s.month, paidIn) < 0 ? s.month : paidIn
-      if (last === null || compareText(until, last.until) > 0 || (until === last.until && compareText(s.paidOn, last.paidOn ?? '') > 0)) last = { until, month: s.month, tenantName: t.tenantName, paidOn: s.paidOn }
+      if (last === null || compareText(until, last.until) > 0 || (until === last.until && compareText(s.paidOn, last.paidOn ?? '') > 0)) last = { until, month: s.month, tenantName: t.tenantName, paidOn: s.paidOn, ...(named.has(s.paymentId) ? {} : { guessed: true as const }) }
     }
     // Eine Ratenvereinbarung über Monatsmieten bleibt im Mietkonto; ihre Monate müssen geführt sein.
     for (const month of (t.deferredRent ?? []).flatMap((d) => d.parts.map((x) => x.month))) {
@@ -54,7 +56,7 @@ export function earliestElsewhere(source: Source, propertyId: string, today: str
     }
   }
   if (last === null) return { month: nextMonth(payments.filter((p) => p.kind === 'rent' && p.amountCents > 0).reduce((a, p) => later(a, p.date.slice(0, 7)), first)) }
-  return { month: nextMonth(last.until), because: { tenantName: last.tenantName, month: last.month, ...(last.paidOn !== undefined ? { paidOn: last.paidOn } : {}) } }
+  return { month: nextMonth(last.until), because: { tenantName: last.tenantName, month: last.month, ...(last.paidOn !== undefined ? { paidOn: last.paidOn } : {}), ...(last.guessed ? { guessed: true as const } : {}) } }
 }
 
 const germanDay = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
@@ -108,7 +110,7 @@ export function elsewhereQuestion(source: QuestionSource, propertyId: string, to
   const rest = openRent(on, propertyId, today)
   const because = earliest.because
   const open = `Der offene Betrag im Mietkonto beträgt danach ${euro(rest.cents)} (bisher ${euro(openRent(base, propertyId, today).cents)}).` +
-    (rest.list.length === 0 ? '' : ` Offen bleiben ${rest.list.join('; ')}. Sind diese Mieten eingegangen, erfassen Sie sie im Mietkonto über „Monate als bezahlt erfassen …“.`)
+    (rest.list.length === 0 ? '' : ` Offen bleiben ${rest.list.join('; ')}. Sind diese Mieten eingegangen, erfassen Sie sie im Mietkonto über „Monate als bezahlt erfassen …“.${because?.guessed && because.paidOn ? ` War die Zahlung vom ${germanDay(because.paidOn)} für einen früheren Monat, tragen Sie ihn zuerst an der Zahlung ein.` : ''}`)
   if (because === undefined) return `Mietfuchs führt dann keine Mieten dieses Objekts: kein Rückstand, keine Zahlungserinnerung. ${open} In der Abrechnung gelten die Vorauszahlungen laut Vertrag als gezahlt, und in der Steuerübersicht fehlen die Mieten.`
   const ahead = compareText(because.month, earliest.month) >= 0
   const why = because.paidOn === undefined

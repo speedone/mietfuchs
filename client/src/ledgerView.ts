@@ -68,7 +68,8 @@ export function rentUnclaimedText(row: Pick<RentLedgerRow, 'rentElsewhere'>): st
 }
 
 // Der Weg zum Häkchen am Objekt: nur, wenn etwas offen steht und entweder noch nie eine Miete erfasst ist oder seit drei
-// Monaten bei keinem laufenden Mietverhältnis. Zahlt nur einer nicht, ist es ein gewöhnlicher Rückstand, und es kommt kein Satz.
+// Monaten bei keinem laufenden Mietverhältnis. Zahlt einer von mehreren nicht, ist es ein gewöhnlicher Rückstand, und
+// es kommt kein Satz; bei nur einem Mieter lässt sich das nicht unterscheiden, deshalb fragt er.
 const OFFER_MONTHS = 3
 export function rentElsewhereOffer(
   elsewhere: boolean, openCents: number, payments: readonly { tenancyId: string; date: string; kind: string; amountCents: number; fromDeposit?: boolean }[],
