@@ -344,7 +344,7 @@ die Rate laut heutiger Staffel (Betriebs- und Heizkosten zusammen) im letzten Mo
 `ergebnisse-ueber-die-jahre-<Objekt>.csv`. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige und
 nicht Teil der Zusage.
 
-### Listen als CSV (über Wohnungen, Mietverhältnissen, Kosten, Zahlungen, Zählern und Mieterhöhungen, „Als CSV“)
+### Listen als CSV (über jeder Liste, etwa Wohnungen, Kosten, Mietkonto, Kautionen oder Unterlagen, „Als CSV“)
 
 Die Datei enthält genau die Zeilen, die du gerade siehst, in derselben Reihenfolge, dazu Spalten, die am Bildschirm
 unter einer anderen stehen (etwa Zimmer, Rechnungssteller, Einzug und Auszug). Hast du gruppiert, steht die Gruppe als erste

@@ -372,4 +372,18 @@ Grundsatz: Jede Liste wird gleich bedient, und was man sieht, kann man mitnehmen
 **Eine weitere Liste anschließen**: in ihrer Beschreibung `format` an den Spalten, dazu `groupings`, `sums` und `ranges`, soweit
 sinnvoll; an `TableTools` die Angabe `list={{ title }}`; im `tbody` `groupedRows(view, Spaltenzahl, zeile)`.
 
-Offen: Eingang, Unterlagen und die übrigen Listen anschließen.
+## Schritt 5 (Zweig `feat/listen-alle`, 22.12.): die übrigen Listen
+
+Angeschlossen: Meldungen, „Erledigt & Schäden“, Ausstattung, Prüfungen und eigene Termine, Mietkonto je Mieter, „Sonstige
+Forderungen“, Nachzahlungen und Guthaben, Kautionen, erledigte Umsätze, Eingang, Unterlagen (Ordner, Jahr, Art, Treffer).
+
+- **Karten bleiben Karten**: `groupedCards` setzt die Überschriften der Gruppen dazwischen. Suche und Filter blenden Karten aus.
+- **Eine Werkzeugzeile über mehreren Tabellen** (Kautionen je Objekt, Geräte je Ort, Prüfungen je Dringlichkeit): Eine Ansicht
+  über alle Zeilen, die Seite zeichnet ihren Teil, das Blatt bekommt `sections`. Eine Spalte, die nur die Überschrift ihres
+  Teils wiederholt, fällt auf dem Papier weg.
+- **Jeder Vermerk der Zeile steht in der Spalte „Hinweis“**, sonst sagt das Blatt weniger als der Bildschirm.
+- **Mietkonto**: Ist kein Monat erfasst, bleiben gezahlt, Rückstand und Stand leer („nicht erfasst“), nie 0; die Summe nennt,
+  bei wie vielen etwas fehlt. Ausgezogene mit offenem Saldo zählen mit, damit die Summe die der Kachel „Rückstand“ ist.
+- **Wächter** listGuard.test.ts: Jede Tabelle und Kartenliste hat die Werkzeugzeile oder steht dort mit Zahl und Grund.
+
+Offen: die Berichte (#1144).

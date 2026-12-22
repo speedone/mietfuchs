@@ -916,7 +916,8 @@ export const PRINT_VIEWS = [
       await chooseProperty(page, ids.meldungen, 'Meldeweg 5')
       await navigate(page, 'Ausstattung & Wartung')
       await page.getByRole('tab', { name: 'Erledigt & Schäden' }).click()
-      await clickButton(page.getByRole('tabpanel', { name: 'Erledigt & Schäden' }), 'Liste drucken', 'Knopf „🖨 Liste drucken“')
+      // Sichtbar heißt der Knopf „Drucken“, zugänglich „Liste drucken“
+      await page.getByRole('tabpanel', { name: 'Erledigt & Schäden' }).getByRole('button', { name: 'Liste drucken' }).click()
       await untilPrinted(page, 'Meldungen')
       await attached(page.locator('.list-print'), 'Blatt „Meldungen“ im Dokument')
     },

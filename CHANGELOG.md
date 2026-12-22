@@ -12,16 +12,20 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   „Mieterhöhungen im Überblick“ steht eine Zeile mit „Suchen“, „Filter“ und „Gruppieren nach“ (etwa Objekt, Stand,
   Zimmerzahl, Kostenart, Monat; mit Anzahl und Summe je Gruppe). Gesetzte Filter stehen darunter als Marken und lassen sich
   einzeln abwählen. Neu sind Filter nach Zimmerzahl und Objekt, von … bis nach Wohnfläche, Kaltmiete je m² und Zimmern sowie
-  bei den Mietverhältnissen nach Stand: Alle freien 2-Zimmer-Wohnungen über alle Objekte sind in wenigen Klicks da
+  bei den Mietverhältnissen nach Stand: Alle freien 2-Zimmer-Wohnungen über alle Objekte sind in wenigen Klicks da.
+  Dieselbe Zeile haben jetzt auch Mietkonto je Mieter, „Sonstige Forderungen“, Nachzahlungen und Guthaben, Kautionen,
+  erledigte Umsätze, Eingang, Unterlagen, Meldungen, „Erledigt & Schäden“, Ausstattung und Prüfungen
   ([#1139](https://github.com/speedone/mietfuchs/issues/1139)).
 - Listen drucken und als CSV speichern: „Drucken“ und „Als CSV“ über denselben Listen nehmen genau das mit, was gerade zu
-  sehen ist, gesucht, gefiltert, sortiert und gruppiert ([#1140](https://github.com/speedone/mietfuchs/issues/1140)).
+  sehen ist, gesucht, gefiltert, sortiert und gruppiert. Neu ist damit auch die Übersicht des Mietkontos über alle Mieter auf
+  einem Blatt, mit Soll, gezahlt, Rückstand und Stand am Jahresende; was nicht erfasst ist, steht als „nicht erfasst“ da
+  ([#1140](https://github.com/speedone/mietfuchs/issues/1140)).
 - „Forderung anlegen“ direkt aus einer Meldung, einem Schaden „durch den Mieter“ oder der Arbeit dazu: Das Formular im
   Mietkonto öffnet sich mit Mieter, Grund und Verknüpfung zum Schaden; als Betrag schlägt Mietfuchs die Summe der
   verknüpften Rechnungen vor, Gutschriften der Versicherung abgezogen. Gibt es die Forderung schon, führt der Knopf zu
   ihr; nach dem Anlegen öffnet „Schreiben drucken …“ gleich den Brief dazu. Legen Sie die Rechnung einer Reparatur in der
   Wohnung eines Mieters mit Klausel aus der Arbeit an, ist er bei der Kleinreparatur vorgewählt, und ein Hinweis steht da, wenn der gewählte Mieter nicht in der Wohnung wohnt oder am Tag der Reparatur
-  nicht dort wohnte. „Liste drucken“ druckt auf „Ausstattung & Wartung“ die offenen Meldungen und die gefilterte Liste
+  nicht dort wohnte. „Drucken“ druckt auf „Ausstattung & Wartung“ die offenen Meldungen und die gefilterte Liste
   „Erledigt & Schäden“ ([#1125](https://github.com/speedone/mietfuchs/issues/1125)).
 - Kaution in drei Raten: Solange die vereinbarte Kaution nicht ganz eingegangen ist, zeigt das Fenster „Kaution führen“
   die drei gesetzlichen Raten (§ 551 Abs. 2 BGB) mit Fälligkeit, Eingegangenem und Stand; „Eingang erfassen“ belegt die
