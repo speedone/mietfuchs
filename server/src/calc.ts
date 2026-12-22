@@ -121,7 +121,7 @@ import type { EquipmentKind, FederalState, MeterRest, MeterRestKey, MeterRestTar
 import { countsForDeviceKey, deviceDative, devicePlural, deviceSpan } from '../../shared/deviceKey.ts'
 import { effectiveRentDue, FIRST_YEAR, holidaysCheckedOn, lastPaymentDay, monthDue, rentDueOn, type MonthDue } from '../../shared/rentDue.ts'
 import { knownUnit, metersByUnitText, unitLabel, unitScale, type UnitScale } from '../../shared/meterUnits.ts'
-import { CALENDAR_RULES, calendarYearPeriod, contextOf, formatDayRange, periodContaining, periodDays, periodLabel, periodMonths, periodOfKey, periodsBetween, previousPeriod, rulesOf, settlementDeadline, settlementPeriod, spansTwoYears, startYearOf, type PeriodContext } from '../../shared/period.ts'
+import { CALENDAR_RULES, calendarYearPeriod, contextOf, formatDayRange, periodContaining, periodDays, periodLabel, periodMismatch, periodMonths, periodOfKey, periodsBetween, previousPeriod, rulesOf, settlementDeadline, settlementPeriod, spansTwoYears, startYearOf, type PeriodContext, type PeriodMismatch } from '../../shared/period.ts'
 import { allowsPaidOn, paidOnSpan, paidOnYear, statedOutflowYear } from '../../shared/paidOn.ts'
 import { GEWERBE_ONLY_CATEGORY, RESERVE_CONTRIBUTION_CATEGORY, RESERVE_WITHDRAWAL_CATEGORY } from '../../shared/categories.ts'
 import { BASIS_POINTS_FULL, allowsCommercialShare, basisPointsText, commercialDeduction, commercialDeductionCents } from '../../shared/commercialShare.ts'
@@ -6111,7 +6111,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     estimates: HeatingEstimate[]
     staleEstimates: HeatingEstimate[]
     prev: SelfPlan | null
-    prevSameLength: boolean
+    prevMismatch: PeriodMismatch | null
     // Die Heizperiode davor (Heizung PR 14): ob ein Mieter dort schon wohnte und wo ihr Klimafaktor steht.
     prevPeriod: { key: string; from: string; to: string }
     // Die Einheit des Ausweises je Topf, wenn alle Zähler einheitlich in einer anderen bekannten als der Grundeinheit
@@ -6589,7 +6589,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       prevPeriod: { key: String(prev.key), from: prev.from, to: prev.to },
       // Gleich lang heißt gleich viele Monate (Ruling zu Abweichung 5 des Plans): Heizperioden beginnen am
       // Monatsersten, und ein Schaltjahr macht ein Kalenderjahr nicht unvergleichbar.
-      prevSameLength: periodMonths(prev).length === periodMonths(period).length,
+      prevMismatch: periodMismatch(prev, period),
       changeSplit: plant.changeSplit ?? 'degreeDays',
       hDays: periodDays(period),
       hDegree: degreeDayPermille([{ from: period.from, to: period.to }], table),
@@ -6717,7 +6717,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     if (!u.estimated[p] && !noValues && !u.readings.some((x) => x.pot === p)) return []
     const problem = problems.find((x) => x.reason === 'noReading' || x.reason === 'replacement' || x.reason === 'negative')
     const why = problem && (problem.reason === 'noReading' || problem.reason === 'replacement' || problem.reason === 'negative') ? problem.reason : noValues ? 'noValues' : null
-    const { proposals, comparable } = estimateProposals(sp.plan, sp.prev, sp.prevSameLength, u.unit.id, p)
+    const { proposals, comparable } = estimateProposals(sp.plan, sp.prev, sp.prevMismatch, u.unit.id, p)
     // Durchsicht von #242, R-I5: Ein Teil der Wohnung ist gültig abgelesen, ein anderer nicht (oder geschätzt).
     const measuredUser = (x: SelfUserPlan) => x.pots[p].value !== null && x.pots[p].estimated !== true
     const partlyMeasured = u.users.some(measuredUser) && u.users.some((x) => !measuredUser(x))

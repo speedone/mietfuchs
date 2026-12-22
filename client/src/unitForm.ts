@@ -10,6 +10,7 @@ import type { Problem } from './formProblems'
 import { andList } from '../../shared/wording.ts'
 import { entranceOf, unitAddress, type EntranceUnit } from '../../shared/landlord.ts'
 import { UNIT_KIND_LABELS, UNIT_KINDS } from '../../shared/unitKind.ts'
+import { takeFeatures } from './unitFeaturesForm'
 import { FLAT_WORD, accusative, atDative, capital, dative, genitive, itDative, its, located, nominative, unitWordOf, type UnitWord } from './unitWord'
 
 export type UnitForm = {
@@ -35,12 +36,15 @@ export type UnitForm = {
   // #964: Anschrift des Eingangs, leer heißt die des Objekts
   address: string
   notes: string
+  // Merkmale (#1156); `featureText`: getippt, aber noch nicht übernommen. Beim Speichern zählt er mit.
+  features: string[]
+  featureText: string
   // Das Objekt der Wohnung (#180); leer bei einer neuen, die die Route im gewählten Objekt anlegt.
   propertyId: string
 }
 
 export const EMPTY_UNIT_FORM: UnitForm = {
-  name: '', areaM2: '', usage: 'vermietet', selfPersons: '', mea: '', noConnection: [], usageChanges: [], kind: '', kindChanges: [], rooms: '', parentUnitId: '', floor: '', address: '', notes: '', propertyId: '',
+  name: '', areaM2: '', usage: 'vermietet', selfPersons: '', mea: '', noConnection: [], usageChanges: [], kind: '', kindChanges: [], rooms: '', parentUnitId: '', floor: '', address: '', notes: '', features: [], featureText: '', propertyId: '',
 }
 
 const numStr = (n: number | undefined | null) => (n != null ? String(n).replace('.', ',') : '')
@@ -62,12 +66,14 @@ export function unitToForm(u: Unit): UnitForm {
     floor: u.floor ?? '',
     address: u.address ?? '',
     notes: u.notes ?? '',
+    features: u.features ?? [],
+    featureText: '',
     propertyId: u.propertyId,
   }
 }
 
 // Die Felder des Wohnungsformulars mit Meldung (#346, Schritt 3).
-export type UnitField = 'name' | 'areaM2' | 'rooms' | 'selfPersons' | 'mea' | UsageChangeField | KindChangeField
+export type UnitField = 'name' | 'areaM2' | 'features' | 'rooms' | 'selfPersons' | 'mea' | UsageChangeField | KindChangeField
 // Das Datum einer Zeile der Wechsel der Art (#316).
 export type KindChangeField = `kindChange.${number}`
 export const kindChangeField = (row: number): KindChangeField => `kindChange.${row}`
@@ -160,6 +166,9 @@ export function buildUnitBody(form: UnitForm, savedPropertyId?: string): UnitBui
       }
     }
   }
+  // Die geltende Schreibweise setzt der Server.
+  const taken = takeFeatures(form.features, form.featureText, [])
+  if (taken.problem !== null) problems.push({ field: 'features', short: 'Merkmal passt nicht', text: `Merkmale: ${taken.problem}` })
   if (problems.length > 0) return { problems }
   return {
     body: {
@@ -178,6 +187,7 @@ export function buildUnitBody(form: UnitForm, savedPropertyId?: string): UnitBui
       floor: form.floor.trim() || null,
       address: form.address.trim() || null,
       notes: form.notes.trim() || null,
+      features: taken.features,
       // Nur beim Bearbeiten und nur ein anderes Objekt (#180): Es verschiebt die Wohnung, der Server prüft, ob das geht.
       ...(form.id && form.propertyId && savedPropertyId !== undefined && form.propertyId !== savedPropertyId ? { propertyId: form.propertyId } : {}),
     },

@@ -164,6 +164,7 @@ import { wasteReportFilename } from '../../shared/wasteReport.ts'
 import { rentHistoryCsv, rentHistoryReport } from './rentHistory.ts'
 import { rentHistoryFilename } from '../../shared/rentHistory.ts'
 import { insertWork, listWorks, NO_WORK, removeWork, updateWork, workDoneOf, WorkError } from './db/works.ts'
+import { deleteUnitFeature, listUnitFeatures, renameUnitFeature, UnitFeatureError } from './db/unitFeatures.ts'
 import { DamageError, insertDamage, listDamages, NO_DAMAGE, removeDamage, updateDamage } from './db/damages.ts'
 import { acquisitionRelatedSum } from './taxAcquisition.ts'
 import { EquipmentError, insertEquipment, insertSmokeAlarms, listEquipment, NO_EQUIPMENT, removeEquipment, renewEquipment, updateEquipment } from './db/equipment.ts'
@@ -1274,6 +1275,18 @@ app.get('/api/tenant-numbers', async (_req, res) => {
       return [{ tenancyId: t.id, tenantNumber: t.tenantNumber, tenantName: t.tenantName, propertyId: unit.propertyId, propertyName: properties.get(unit.propertyId) ?? '', unitName: unit.name }]
     })
   }))
+})
+
+// Merkmale der Wohnungen (#1156, db/unitFeatures.ts) über alle Objekte, ohne `?property=`: Begriffe gelten überall gleich, und
+// Umbenennen, Zusammenführen und Löschen wirken in einem Schritt auf jede Einheit, auch archivierter Objekte.
+app.get('/api/unit-features', async (_req, res) => {
+  res.json(await readData(listUnitFeatures))
+})
+app.post('/api/unit-features/rename', async (req, res) => {
+  res.json(await writeData(async (db) => renameUnitFeature(db, bodyObject(req))))
+})
+app.post('/api/unit-features/delete', async (req, res) => {
+  res.json(await writeData(async (db) => deleteUnitFeature(db, bodyObject(req))))
 })
 
 // ---------- Objekte (#92) ----------
@@ -8724,6 +8737,7 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   if (err instanceof FolderError) return res.status(err.status).json({ error: err.message, ...(err.subjectChange ? { subjectChange: err.subjectChange } : {}) })
   // Umsatzsteuer (#316): bei einer Rückfrage mit Liste (E6).
   if (err instanceof VatDataError) return res.status(err.status).json({ error: err.message, ...(err.details ?? {}) })
+  if (err instanceof UnitFeatureError) return res.status(err.status).json({ error: err.message, ...(err.question ? { question: err.question } : {}) })
   if (err instanceof CostBulkError) return res.status(err.status).json({ error: err.message })
   if (err instanceof EquipmentError || err instanceof DutySettingError || err instanceof ReminderError || err instanceof ReportViewError || err instanceof WorkError || err instanceof DamageError) return res.status(err.status).json({ error: err.message })
   // Ablehnungen, deren Meldung schon für den Nutzer geschrieben ist (#92).

@@ -1146,8 +1146,15 @@
     {
       "idx": 163,
       "version": "6",
-      "when": 1797969611364,
-      "tag": "0163_gespeicherte_ansichten",
+      "when": 1797970935570,
+      "tag": "0163_wohnung_merkmale",
+      "breakpoints": true
+    },
+    {
+      "idx": 164,
+      "version": "6",
+      "when": 1797974840096,
+      "tag": "0164_gespeicherte_ansichten",
       "breakpoints": true
     }
   ]

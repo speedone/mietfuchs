@@ -87,6 +87,7 @@ import { allowsPaidOn, isPaidOnDate, joinQuestions, paidOnQuestions, splitPaidOn
 import { statedOutflowYear } from '../outflow.ts'
 import type { Database, Executor } from './client.ts'
 import { currentGroupId, retitleCurrentGroup } from './journal.ts'
+import { readFeatures, writeUnitFeatures } from './unitFeatures.ts'
 import {
   readClosedSettlements, readCostItems, readHeatingPlants, readMeters, readPayments, readProperties, readReadings, readTenancies,
   readUnits, type StoredClosedSettlement,
@@ -707,6 +708,8 @@ function mergeUnit(current: Unit, body: unknown): Unit {
     ...withValue('address', merged(body, 'address', current.address, (v) => nullableLine(v, 'Die Anschrift der Wohnung') || undefined)),
     notes: merged(body, 'notes', current.notes, asOptionalText),
     localRents: merged(body, 'localRents', current.localRents, readLocalRents),
+    // Merkmale (#1156): die Schreibweise der ersten Verwendung setzt `writeUnitFeatures`.
+    ...withValue('features', merged(body, 'features', current.features, readFeatures)),
   }
 }
 
@@ -3968,6 +3971,7 @@ async function writeUnitChildren(db: Executor, u: Unit): Promise<void> {
   await db.delete(unitKindChanges).where(eq(unitKindChanges.unitId, u.id))
   const kinds = u.kindChanges ?? []
   if (kinds.length > 0) await db.insert(unitKindChanges).values(kinds.map((c) => ({ unitId: u.id, from: c.from, kind: c.kind })))
+  await writeUnitFeatures(db, u.id, u.features)
 }
 
 const unitCollection: Collection<Unit> = {

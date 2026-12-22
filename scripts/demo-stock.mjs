@@ -164,9 +164,9 @@ export async function seed(api, pdf) {
   const P = haus.id
   const q = (p) => `?property=${p}`
   const unit = (body) => api.post(`/api/units${q(P)}`, { participates: true, ...body })
-  const egL = await unit({ name: 'EG links', areaM2: 72, rooms: 3, floor: 'EG' })
-  const egR = await unit({ name: 'EG rechts', areaM2: 58, rooms: 2, floor: 'EG' })
-  const og = await unit({ name: 'OG', areaM2: 95, rooms: 4, floor: '1. OG' })
+  const egL = await unit({ name: 'EG links', areaM2: 72, rooms: 3, floor: 'EG', features: ['Terrasse', 'Badewanne', 'Einbauküche'] })
+  const egR = await unit({ name: 'EG rechts', areaM2: 58, rooms: 2, floor: 'EG', features: ['Dusche', 'barrierearm'] })
+  const og = await unit({ name: 'OG', areaM2: 95, rooms: 4, floor: '1. OG', features: ['Balkon', 'Badewanne', 'Gäste-WC'] })
   const dg = await unit({ name: 'DG (Eigennutzung)', areaM2: 45, rooms: 2, floor: 'DG', participates: false, selfUsed: true, selfPersons: 2 })
   const garage = await unit({ name: 'Garage 1', areaM2: 0, noConnection: ['kaltwasser', 'waerme'] })
 
@@ -306,7 +306,7 @@ export async function seed(api, pdf) {
   // Objekt 2: vermietete Eigentumswohnung, Kosten laut Hausgeldabrechnung der Gemeinschaft
   const etw = await api.post('/api/properties', { name: 'Kastanienallee 5, WE 7', kind: 'etw', address: 'Kastanienallee 5, 12345 Musterstadt' })
   const E = etw.id
-  const we7 = await api.post(`/api/units?property=${E}`, { name: 'WE 7, 2. OG rechts', areaM2: 68, participates: true, mea: 85, rooms: 3, floor: '2. OG' })
+  const we7 = await api.post(`/api/units?property=${E}`, { name: 'WE 7, 2. OG rechts', areaM2: 68, participates: true, mea: 85, rooms: 3, floor: '2. OG', features: ['Balkon', 'Dusche', 'Einbauküche'] })
   const wagner = await api.post(`/api/tenancies?property=${E}`, {
     unitId: we7.id, tenantName: 'Sophie Wagner', start: '2023-05-01', end: null, personHistory: [{ from: '2023-05-01', persons: 1 }],
     prepayments: [{ from: '2023-05', monthlyCents: 21000 }], prepaymentOverrides: {}, baseRents: [{ from: '2023-05', monthlyCents: 74000 }],

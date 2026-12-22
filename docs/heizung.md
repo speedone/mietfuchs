@@ -824,7 +824,7 @@ Speichern). Karte [EstimateCard.tsx](../client/src/components/EstimateCard.tsx),
 - Gelesen **über die Linie**. Keine Schätzung ohne Gerät (400; beim Ablesedienst nicht geprüft), nie
   wegen verschiedener Ablesetage, gesperrt in abgeschlossenen Heizperioden. Eine Wohnung mit
   Schätzung oder Ablesedienstwerten wechselt nicht das Objekt. Vorschläge (`estimateProposals`):
-  Durchschnitt je m², vergleichbare Wohnung, Vorperiode (nur gleich lang und gleich erfasst).
+  Durchschnitt je m², vergleichbare Wohnung, Vorperiode (nur gleich lang, im selben Monat begonnen und gleich erfasst).
 
 ### Pflichtangaben und Ausnahmen (§ 2, § 6a, § 11)
 

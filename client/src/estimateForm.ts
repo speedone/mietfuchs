@@ -28,6 +28,7 @@ export const WHY_TEXT: Record<NonNullable<SelfEstimateOption['why']>, string> = 
 export const NO_PROPOSAL_TEXT: Record<Exclude<SelfEstimateOption['proposals'][number]['why'], 'ok'>, string> = {
   noPrevious: 'Für die vorige Heizperiode gibt es keinen vollständig abgelesenen Verbrauch dieser Wohnung.',
   lengthDiffers: 'Die vorige Heizperiode ist anders lang; einen umgerechneten Wert schlägt Mietfuchs nicht vor.',
+  startMonthDiffers: 'Die vorige Heizperiode beginnt in einem anderen Monat und liegt damit in einer anderen Jahreszeit; ihren Wert schlägt Mietfuchs nicht vor.',
   noMeasured: 'Keine andere Wohnung hat in dieser Heizperiode einen vollständig abgelesenen Verbrauch.',
 }
 

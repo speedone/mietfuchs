@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "350c695d-3c40-4147-9ca5-32e8f004d244",
+  "id": "a10c4d7d-2af3-415f-8092-8f8bc3f7c6da",
   "prevId": "1d1e2991-e14c-4896-a81c-7dcf1ae17455",
   "tables": {
     "ai_slots": {
@@ -10342,57 +10342,6 @@
         }
       }
     },
-    "report_views": {
-      "name": "report_views",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "report": {
-          "name": "report",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "settings": {
-          "name": "settings",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "report_views_name_valid": {
-          "name": "report_views_name_valid",
-          "value": "length(trim(\"name\")) BETWEEN 1 AND 80"
-        },
-        "report_views_report_valid": {
-          "name": "report_views_report_valid",
-          "value": "length(\"report\") BETWEEN 1 AND 60"
-        },
-        "report_views_settings_valid": {
-          "name": "report_views_settings_valid",
-          "value": "json_valid(\"settings\") AND json_type(\"settings\") = 'object' AND length(\"settings\") <= 100000"
-        }
-      }
-    },
     "serial_counter": {
       "name": "serial_counter",
       "columns": {
@@ -12110,6 +12059,57 @@
         "tenant_claims_date_valid": {
           "name": "tenant_claims_date_valid",
           "value": "\"date\" IS NULL OR \"date\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'"
+        }
+      }
+    },
+    "unit_features": {
+      "name": "unit_features",
+      "columns": {
+        "unit_id": {
+          "name": "unit_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "feature": {
+          "name": "feature",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "unit_features_unit_id_units_id_fk": {
+          "name": "unit_features_unit_id_units_id_fk",
+          "tableFrom": "unit_features",
+          "tableTo": "units",
+          "columnsFrom": [
+            "unit_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "unit_features_unit_id_feature_pk": {
+          "columns": [
+            "unit_id",
+            "feature"
+          ],
+          "name": "unit_features_unit_id_feature_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "unit_features_feature_filled": {
+          "name": "unit_features_feature_filled",
+          "value": "trim(\"feature\") <> ''"
         }
       }
     },

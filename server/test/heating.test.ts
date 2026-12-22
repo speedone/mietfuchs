@@ -751,7 +751,7 @@ test('§ 9a mit Heizkostenverteilern: der geschätzte Verbrauch ist in bewertete
 test('Vorschläge: Durchschnitt des Gebäudes je m², vergleichbare Wohnungen je m², Vorperiode nur bei gleicher Länge', () => {
   const ohneEnde = READINGS.filter((x) => !(x.meterId === 'wc' && x.date === '2025-12-31'))
   const plan = planSelf(input({ readings: ohneEnde }))
-  const { proposals, comparable } = estimateProposals(plan, null, true, 'c', 'heating')
+  const { proposals, comparable } = estimateProposals(plan, null, null, 'c', 'heating')
   // A 12.000 kWh auf 60 m², B 16.000 auf 80 m²: 28.000 / 140 = 200 kWh je m²; C 60 m² → 12.000.
   assert.deepEqual(proposals.find((p) => p.method === 'buildingAverage'), { method: 'buildingAverage', value: 12000, perM2: 200, why: 'ok' })
   assert.deepEqual(proposals.find((p) => p.method === 'previousPeriod'), { method: 'previousPeriod', value: null, perM2: null, why: 'noPrevious' })
@@ -759,13 +759,13 @@ test('Vorschläge: Durchschnitt des Gebäudes je m², vergleichbare Wohnungen je
   assert.deepEqual(proposals.find((p) => p.method === 'comparableUnit'), { method: 'comparableUnit', value: null, perM2: null, why: 'ok' })
   // Vorperiode 2024 mit Ständen der Wohnung C am 31.12.2023 und 31.12.2024: 500 kWh.
   const vorher = planSelf(input({ h: { from: '2024-01-01', to: '2024-12-31' }, neighbors: { before: '2022-12-31', after: '2025-12-31' }, readings: [...READINGS, r('wc', '2023-12-31', 0)] }))
-  assert.deepEqual(estimateProposals(plan, vorher, true, 'c', 'heating').proposals.find((p) => p.method === 'previousPeriod'), { method: 'previousPeriod', value: 500, perM2: null, why: 'ok' })
-  assert.deepEqual(estimateProposals(plan, vorher, false, 'c', 'heating').proposals.find((p) => p.method === 'previousPeriod'), { method: 'previousPeriod', value: null, perM2: null, why: 'lengthDiffers' })
+  assert.deepEqual(estimateProposals(plan, vorher, null, 'c', 'heating').proposals.find((p) => p.method === 'previousPeriod'), { method: 'previousPeriod', value: 500, perM2: null, why: 'ok' })
+  assert.deepEqual(estimateProposals(plan, vorher, 'length', 'c', 'heating').proposals.find((p) => p.method === 'previousPeriod'), { method: 'previousPeriod', value: null, perM2: null, why: 'lengthDiffers' })
   // Eine Wohnung mit Fehler oder mit Schätzung zählt für den Durchschnitt nicht mit.
   const zwei = planSelf(input({ readings: ohneEnde.filter((x) => !(x.meterId === 'wb' && x.date === '2025-12-31')), estimates: est([[estimateKey('b', 'heating'), 99999]]), estimateThreshold: withLimit() }))
-  assert.deepEqual(estimateProposals(zwei, null, true, 'c', 'heating').proposals.find((p) => p.method === 'buildingAverage'), { method: 'buildingAverage', value: 12000, perM2: 200, why: 'ok' })
+  assert.deepEqual(estimateProposals(zwei, null, null, 'c', 'heating').proposals.find((p) => p.method === 'buildingAverage'), { method: 'buildingAverage', value: 12000, perM2: 200, why: 'ok' })
   const keiner = planSelf(input({ readings: READINGS.filter((x) => !(x.date === '2025-12-31' && ['wa', 'wb', 'wc'].includes(x.meterId))) }))
-  assert.deepEqual(estimateProposals(keiner, null, true, 'c', 'heating').proposals.find((p) => p.method === 'buildingAverage'), { method: 'buildingAverage', value: null, perM2: null, why: 'noMeasured' })
+  assert.deepEqual(estimateProposals(keiner, null, null, 'c', 'heating').proposals.find((p) => p.method === 'buildingAverage'), { method: 'buildingAverage', value: null, perM2: null, why: 'noMeasured' })
 })
 
 test('Gerät, das geschätzt werden kann: je Erfassung und Topf', () => {

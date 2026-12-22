@@ -161,6 +161,17 @@ const livePlant = (ctx: Ctx, energy?: string) => ctx.plants.find((p) => p.endsOn
 export const STEPS: readonly Step[] = [
   { name: 'Wohnung anlegen', routes: ['POST /api/units'], run: ({ s, rng }) => send(s, 'POST', '/api/units', { propertyId: P, name: `${word(rng)} ${int(rng, 1, 99)}`, areaM2: int(rng, 20, 120), participates: rng() < 0.85, selfUsed: false }) },
   { name: 'Wohnung ändern', routes: ['PUT /api/units/:id'], run: async (ctx) => { const u = pick(ctx.rng, ctx.units); if (u) await send(ctx.s, 'PUT', `/api/units/${u.id}`, { areaM2: int(ctx.rng, 20, 120), notes: word(ctx.rng) }) } },
+  {
+    // #1156: Begriffe an zwei Wohnungen, umbenannt, zusammengeführt, gelöscht. Ohne Zufall und `fixedOnly`, damit die Folge
+    // der übrigen Schritte dieselbe bleibt.
+    name: 'Merkmale eintragen, umbenennen, zusammenführen, löschen', fixedOnly: true, routes: ['PUT /api/units/:id', 'POST /api/unit-features/rename', 'POST /api/unit-features/delete'],
+    run: async ({ s, units }) => {
+      for (const [i, u] of units.slice(0, 2).entries()) await send(s, 'PUT', `/api/units/${u.id}`, { features: i === 0 ? ['Balkon', 'Keller', 'Dusche'] : ['Balkon'] })
+      await send(s, 'POST', '/api/unit-features/rename', { from: 'Balkon', to: 'Loggia' })
+      await send(s, 'POST', '/api/unit-features/rename', { from: 'Loggia', to: 'Keller', merge: true })
+      await send(s, 'POST', '/api/unit-features/delete', { name: 'Dusche' })
+    },
+  },
   { name: 'Wohnung löschen', routes: ['DELETE /api/units/:id'], run: async (ctx) => { const u = pick(ctx.rng, ctx.units); if (u && ctx.units.length > 2) await send(ctx.s, 'DELETE', `/api/units/${u.id}`) } },
   {
     name: 'Wohnung anlegen und gleich wieder löschen', routes: ['POST /api/units', 'DELETE /api/units/:id'],

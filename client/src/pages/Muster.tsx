@@ -3,6 +3,7 @@ import { CrashView } from '../components/ErrorBoundary'
 import PageHeader from '../components/PageHeader'
 import Card from '../components/Card'
 import Field, { RequiredLegend } from '../components/Field'
+import FeatureField from '../components/FeatureField'
 import MonthField from '../components/MonthField'
 import YearField from '../components/YearField'
 import Term from '../components/Term'
@@ -163,6 +164,7 @@ export default function Muster() {
   const errors = useFormError<'betrag'>()
   const [open, setOpen] = useState(false)
   const [drawerForm, setDrawerForm] = useState({ name: '' })
+  const [features, setFeatures] = useState({ features: ['Balkon', 'Einbauküche'], text: '' })
   const [month, setMonth] = useState('2025-03')
   const [year, setYear] = useState('2031')
   const [unit, setUnit] = useState('eg')
@@ -238,6 +240,7 @@ export default function Muster() {
           </Field>
           <MonthField label="Ab Monat" value={month} onChange={setMonth} today="2026-10-21" width="s" />
           <YearField label="Geeicht bis Ende (Jahr)" value={year} onChange={setYear} today="2026-10-21" />
+          <FeatureField value={features} used={[{ name: 'Balkon', units: 4 }, { name: 'Kaminofen', units: 1 }]} onChange={setFeatures} />
           <Field label="Notiz" width="full"><textarea defaultValue="Ein Textfeld über die ganze Breite." /></Field>
         </div>
         <ErrorSummary errors={errors} />

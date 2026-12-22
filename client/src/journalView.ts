@@ -101,6 +101,7 @@ const TABLE_LABELS: Record<string, string> = {
   unit_usage_changes: 'Nutzungswechsel',
   unit_kind_changes: 'Art der Einheit ab Tag',
   unit_local_rents: 'Ortsübliche Miete',
+  unit_features: 'Merkmal',
   tenancy_direct_charges: 'Direkt an Dritte gezahlt',
   tenancy_parking: 'Stellplatz',
   parking_rents: 'Miete des Stellplatzes',
@@ -184,6 +185,8 @@ const TABLE_LABELS: Record<string, string> = {
 
 // Die Beschriftungen der Felder, wie sie in den Formularen stehen.
 const FIELD_LABELS: Record<string, string> = {
+  // #1156
+  feature: 'Merkmal',
   // #988: Ratenvereinbarung, wie im Fenster
   subject: 'Gegenstand',
   designation: 'Abrechnung oder Forderung',
