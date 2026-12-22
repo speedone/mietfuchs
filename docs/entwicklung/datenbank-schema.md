@@ -175,6 +175,10 @@ Hintergrund und Entscheidungen zu `server/src/db/`. Verbindliche Regeln stehen i
   Gerät; nur Abweichungen, die Pflichten selbst rechnet `dutiesOf`) und `custom_reminders` (Objekt RESTRICT, leer heißt
   „für alle Objekte“; Wohnung CASCADE, Gerät SET NULL). Wandern mit Backup und Vorversion, stehen in Journal und
   Rücksprung; der eingefrorene Eingang, der Validator und der Umstieg kennen sie nicht.
+- **Gespeicherte Ansichten der Berichte** (#1147, Schritt 0164): `report_views`, installationsweit, die Auswahl als JSON (`settings`) und
+  bewusst ohne Fremdschlüssel auf die Objekte: Ein gelöschtes nennt die Ansicht beim Öffnen. Doppelte Namen prüft
+  [reportViews.ts](../../server/src/db/reportViews.ts) ohne Groß und Klein. Journal (Bereich `settings`), Rücksprung, Backup und Vorversion kennen
+  sie; der eingefrorene Eingang, der Validator und der Umstieg nicht.
 - **Arbeiten** (#801, Schritt 0120, [works.ts](../../server/src/db/works.ts)): `works` (Objekt RESTRICT, Wohnung CASCADE, `guardUnit`
   sperrt nur das Verschieben einer Wohnung mit Arbeiten; Gerät SET NULL; `duty_key` nur bei Prüfung und Wartung, CHECK) und
   `work_cost_items` (Arbeit und Kostenposition, je CASCADE; **kein Betrag an der Arbeit**, Geld nur über die Position).

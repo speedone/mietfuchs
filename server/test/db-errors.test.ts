@@ -280,6 +280,21 @@ test('Leistungszeitraum, Jahr der Zahlung und Brennstoff: jede Bedingung hat ihr
   })
 })
 
+test('Gespeicherte Ansicht: jede Bedingung hat ihren eigenen Satz, keiner nennt einen Monat (#1147)', async () => {
+  await withDatabase(async (opened) => {
+    const insert = (id: string, name: string, report: string, settings: string) => messageOfFailure(opened, () =>
+      opened.write((db) => db.run(sql`INSERT INTO report_views (id, name, report, settings) VALUES (${id}, ${name}, ${report}, ${settings})`)))
+    for (const [text, expected] of [
+      [await insert('a', ' ', 'openItems', '{}'), /Name der Ansicht/],
+      [await insert('b', 'Name', '', '{}'), /Bericht/],
+      [await insert('c', 'Name', 'openItems', '[]'), /Einstellung der Ansicht/],
+    ] as const) {
+      assert.match(text, expected)
+      assert.doesNotMatch(text, /JJJJ/)
+    }
+  })
+})
+
 test('Heizanlage: jede Bedingung, deren Endung allein den falschen Satz ergäbe, hat ihren eigenen (Heizung PR 4)', async () => {
   // Die Schreibprüfung in heating.ts und repository.ts fängt das vorher ab; die Bedingungen sind
   // das Netz darunter. „Ein Wert, der kein Monat in der Form JJJJ-MM ist“ wäre hier falsch.

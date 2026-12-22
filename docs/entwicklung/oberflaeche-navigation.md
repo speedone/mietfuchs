@@ -67,7 +67,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   Seitenwechsel und sobald ein Eintrag der Warteschlange fertig ist; Name für Vorleser „Eingang, 2 offen“.
 - **Seite „Berichte“** (#1099, bis #1128 „Auswertungen“, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md,
   [pages/Berichte.tsx](../../client/src/pages/Berichte.tsx)): eigener Eintrag nach „Haus & Verträge“ (nicht im Jahresabschluss, Belegung
-  und Müllmeldung braucht man das ganze Jahr), alte Kennung `auswertungen` über `RENAMED`; rechnet und lädt nichts.
+  und Müllmeldung braucht man das ganze Jahr), alte Kennung `auswertungen` über `RENAMED`; rechnet nichts.
   **Regel (#1128):** Ein Bericht wird nur gelesen, gedruckt oder exportiert und gehört hierher; eine Arbeitsansicht (man
   ändert dort etwas) bleibt auf ihrer Seite.
   Verzeichnis [reports.ts](../../client/src/reports.ts) (`REPORT_GROUPS`, `REPORTS`, `reportSections`): Einträge `report` öffnen
@@ -102,6 +102,16 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   reportOutput.ts. Was gezeigt wird, geht durch `useWhenFresh`: Sonst stünde beim Wechsel der Objekte kurz die Summe der
   alten Auswahl unter der neuen Überschrift. Drucken und CSV sind gesperrt, bis alles da ist. Den Zustand hält die Seite
   (`useStoredReportFilter`, `mietfuchs.berichte.filter`, je Sitzung); ein Sprung von außen setzt ihn zurück.
+  **Gespeicherte Ansichten** (#1147, Regeln in [reportViewState.ts](../../client/src/reportViewState.ts), Bausteine in
+  [SavedReportViews.tsx](../../client/src/components/SavedReportViews.tsx)): Tabelle `report_views`, `GET/POST/PUT/DELETE /api/report-views`
+  ohne Objekt. Der Server prüft nur die Gestalt; welche Merkmale es gibt, weiß die Oberfläche. Gespeichert wird, was im Bericht wirkt
+  (`settingsOf`), geöffnet, was es noch gibt; alles andere nennt `missing` (gelöschtes oder archiviertes Objekt, Unbekanntes aus einer
+  neueren Fassung), eine Kostenart ohne Kosten `emptyCosts`. Ist kein Objekt übrig, bleibt die Wahl leer, statt auf das gewählte zu
+  fallen, auch wenn nur noch ein Haus da ist (`offersProperties`: dann gibt es „Objekte“ trotzdem). Mit einem Haus wird dieses
+  gespeichert, ohne Frage; „Alle“ merkt sich in Berichten ohne archivierte Objekte, welche dabei waren (`known`), um ein fehlendes zu nennen. Ohne eigenes Jahr ist die Ansicht mitgehend (`default`), ein im Bericht gewähltes schlägt das Fenster als festes vor. Was ein
+  Bericht außerhalb des Filters zu wählen gibt und seine Zahlen ändert, steht in `REPORT_CHOICES` (storedChoice.ts, Wächter
+  reportChoices.test.ts); gespeichert wird, was er zeigt, beim Zähltag nur ein anderer als die Vorgabe. Welche Ansicht offen ist, gilt je Sitzung
+  (`mietfuchs.berichte.ansicht`) und endet mit Kachel, Sprung und „← Alle Berichte“; die eigene Auswahl von vorher (`keepOwnSelection`, `mietfuchs.berichte.eigene`) gilt dann wieder, auch nach dem Speichern.
   Am Handy nennt der angeheftete Kopf im offenen Bericht dessen Kontextzeile (`own` am `PageHeader`, pageContext.tsx),
   der Knopf „wechseln“ weiter die Seitenleiste. Was ein Feld der Leiste schon zeigt (Jahr, „Alle Objekte“), hat keine Marke.
   Die Dateien bauen die Module `shared/*Csv.ts`, für Seite und Route dieselbe Funktion;
@@ -147,6 +157,13 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   verschieden (Tag, Abrechnungsjahr, Kalenderjahr) und sagen es im Kopf (`counts: 'each'`). Erst ab zwei nicht archivierten Objekten
   (`ReportFit` `'hide'`), ohne Wahl gelten alle (`compares`). Jede Spalte lädt für sich; `cost-per-area` zuletzt, weil es am längsten
   rechnet. `onOpenReport` öffnet den Bericht hinter einer Spalte mit denselben Objekten und demselben Jahr und leert den übrigen Filter.
+- **Verbrauch je Wohnung** (#1147, `consumption`, [ConsumptionReport.tsx](../../client/src/components/ConsumptionReport.tsx), Logik in
+  [consumptionView.ts](../../client/src/consumptionView.ts)): lädt `GET /api/unit-consumption/:period` je Objekt und Zeitraum wie
+  `costsOverview`. Je Zählerart eine Tabelle, Hauszähler in einer eigenen und in keiner Summe. Eine Summe gibt es nur je Objekt, bei
+  gleicher Einheit und wenn jede Zeile `full` ist, nie bei `hkv` und `sonstig`; die Veränderung entsteht aus den gerundeten, gezeigten Zahlen
+  und braucht vergleichbare Zeiträume (`periodMismatch`).
+  Die Kachel braucht einen Zähler (`useMeterStock`); bis zur Antwort und nach einem Fehler gilt einer als vorhanden. Ein Hinweis zum
+  Datenschutz steht nicht auf dem Blatt: Der Bericht ist für den Vermieter, wie die übrigen Berichte mit Namen von Mietern.
 - **Betriebskosten je m² im Verlauf** (#1101, `costPerM2`, [CostPerAreaReport.tsx](../../client/src/components/CostPerAreaReport.tsx),
   Logik in [costPerAreaView.ts](../../client/src/costPerAreaView.ts)): lädt `GET /api/cost-per-area` je Objekt. Diagramm der
   Betriebskosten je m² (nur Zeiträume mit Fläche), Tabelle je Zeitraum mit der Veränderung als zweiter Zeile (als eigene Spalten
