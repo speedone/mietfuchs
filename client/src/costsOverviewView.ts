@@ -118,7 +118,7 @@ export function costsOverviewView(parts: readonly CostsPart[], filter: ReportFil
     ]
     const details = [
       ...(facts.length || facts.startMonth ? [`Keine Veränderung in Prozent, weil ${mismatchText(before, part.period) ?? ''}.`] : []),
-      ...heatingMismatchNotes(comparison),
+      ...heatingMismatchNotes(comparison, true),
       ...(facts.carry ? [`Die Abrechnung verteilt ${fmtEuro(totals.totalCents)}, nicht die ${fmtEuro(totals.invoicesCents)} der Rechnungen: ${plain(carryParts(totals))}.`] : []),
       ...(facts.separate ? [`Darin ${fmtEuro(separate)} Heizkosten mit eigener Heizkostenabrechnung; sie stehen in keinem der beiden Anteile.`] : []),
       ...(shares && undistributed ? [`${fmtEuro(undistributed.cents)} sind wegen eines Fehlers der Abrechnung nicht verteilt und stehen beim Vermieter.`] : []),

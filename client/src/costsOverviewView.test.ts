@@ -197,7 +197,7 @@ test('Blatt und Datei nennen dieselben Zahlen wie der Bildschirm', () => {
 // Januar bis April; neben dem Jahr davor ergäbe sie „-67 %“.
 describe('Heizperiode umgestellt', () => {
   const HEATING = 'Heizung und Warmwasser'
-  const changed = { id: 'h', periodStartMonth: 1, periodChanges: [periodKey('2025-05')], separateSpans: [] }
+  const changed = { id: 'h', periodStartMonth: 1, periodChanges: [periodKey('2025-05')], separateSpans: [], replacesPlantId: null, endsOn: null }
   const heat = (period: string, amountCents: number, heatingPlantId: string | null = 'h') => ({ period: periodKey(period), heatingPlantId, category: HEATING, amountCents })
   const house = (patch: Partial<CostsPart> = {}): CostsPart => ({ ...A, items: [...A.items, heat('2024-01', 300000), heat('2025-01', 100000), heat('2025-05', 280000)], plants: [changed], ...patch })
 
@@ -208,7 +208,7 @@ describe('Heizperiode umgestellt', () => {
       ['Nicht umlagefähig', '-', '20,00 €', 'neu'], ['Gartenpflege', '50,00 €', '-', '-100 %'],
     ])
     expect(v.total?.foot).toEqual([['Summe'], ['3.150,00 €'], ['1.150,00 €'], ['-']])
-    expect(v.notes.join(' ')).toContain(`Keine Veränderung in Prozent bei „${HEATING}“ und in der Summe, weil die Heizperioden verschieden lang sind.`)
+    expect(v.notes.join(' ')).toContain(`Keine Veränderung in Prozent bei „${HEATING}“ und in der Summe, weil die Heizperioden verschieden lang sind: Januar bis Dezember 2024 und Januar bis April 2025.`)
     expect(v.notable).not.toContain(HEATING)
     const csv = costsOverviewCsv(v).split('\r\n')
     expect(csv.find((l) => l.includes(HEATING))).toContain(`;${HEATING};3000,00;1000,00;;`)

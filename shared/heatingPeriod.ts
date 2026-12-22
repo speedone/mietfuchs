@@ -18,7 +18,7 @@
 // ihn enthält. Die Regel steht hier und nur hier (`separateOwner`); P und die Heizkostenabrechnung
 // fragen beide.
 
-import { periodContaining, periodMismatch, periodOfKey, periodsBetween, settlementDeadline, type PeriodMismatch } from './period.ts'
+import { periodContaining, periodMonths, periodOfKey, periodsBetween, settlementDeadline, type PeriodMismatch } from './period.ts'
 import type { BillingPeriod, CaptureMethod, HeatingPlant, HeatingPlantUnit, HotWater, PeriodKey, PeriodRules, SelfSpanRange, SeparateSpan, Unit } from './types.ts'
 import { roomShares, type RoomView } from './rooms.ts'
 
@@ -108,47 +108,83 @@ export function settlementKeyOf(
 // ---------- Lässt sich eine Kostenart mit dem Vorzeitraum vergleichen? (#1174) ----------
 
 type ComparedItem = { period: PeriodKey; category: string; heatingPlantId?: string | null }
-export type ComparedPlant = PlantWay & { id: string; replacesPlantId?: string | null }
+export type ComparedPlant = PlantWay & { id: string; replacesPlantId: string | null; endsOn: string | null }
+// `before`, `now`: die Monate, deren Heizkosten im vorigen und in diesem Zeitraum stehen, als Text
+export type HeatingMismatch = { kind: PeriodMismatch; before: string; now: string }
 
-// Zwei Mengen von Zeiträumen, je Jahr die Heizperioden, deren Kosten zusammen dastehen
-function spansMismatch(a: readonly BillingPeriod[], b: readonly BillingPeriod[]): PeriodMismatch | null {
-  const sorted = (list: readonly BillingPeriod[]) => [...new Map(list.map((p) => [`${p.from}|${p.to}`, p])).values()].sort((x, y) => (x.from.slice(5) < y.from.slice(5) ? -1 : x.from.slice(5) > y.from.slice(5) ? 1 : 0))
-  const [left, right] = [sorted(a), sorted(b)]
-  if (left.length !== right.length) return 'length'
-  const found = left.flatMap((p, i) => { const other = right[i]; const m = other ? periodMismatch(p, other) : null; return m === null ? [] : [m] })
-  return found.includes('length') ? 'length' : found[0] ?? null
+// Nebensatz hinter „weil“, für alle Vergleiche derselbe
+export const heatingMismatchText = (m: HeatingMismatch): string =>
+  `die Heizperioden ${m.kind === 'length' ? 'verschieden lang sind' : 'nicht im selben Monat beginnen'}: ${m.before} und ${m.now}`
+
+const monthIndex = (month: string): number => Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1
+
+// Die Monate, deren Heizkosten eine Linie von Anlagen in einer Abrechnung des Objekts hat: die Heizperioden, die in ihr enden, je
+// Anlage nur die Tage, an denen sie lief (`plantSpan`). Ein nahtloser Tausch bei gleichem Rhythmus ergibt so das ganze Jahr, auch
+// mitten im Monat.
+function heatedMonths(line: readonly ComparedPlant[], period: BillingPeriod, objectRules: PeriodRules, plants: readonly ComparedPlant[]): string[] {
+  const months = line.flatMap((plant) => {
+    const span = plantSpan(plant, plants)
+    return heatingPeriodsEndingIn(plantRules(plant, objectRules), period).flatMap((h) => {
+      const from = span.from !== null && span.from > h.from ? span.from : h.from
+      const to = span.to !== null && span.to < h.to ? span.to : h.to
+      return from <= to ? periodMonths({ from, to }) : []
+    })
+  })
+  return [...new Set(months)].sort()
+}
+
+function monthsText(months: readonly string[]): string {
+  const runs: string[][] = []
+  for (const month of months) {
+    const run = runs.at(-1)
+    const last = run?.at(-1)
+    if (run && last !== undefined && monthIndex(month) === monthIndex(last) + 1) run.push(month)
+    else runs.push([month])
+  }
+  return runs.length === 0 ? 'kein Monat' : runs.map(monthSpanText).join(' mit ')
+}
+
+// Warum sich die Heizkosten dieser Linien (`lineRoot`) in zwei aufeinanderfolgenden Abrechnungen nicht vergleichen lassen, sonst
+// `null`. Entscheidend sind die Angaben der Anlage, nicht welche Rechnungen schon erfasst sind: Vergleichbar ist eine Linie, wenn sie
+// in beiden dieselben Monate hat, ein Jahr versetzt.
+export function linesMismatch(roots: ReadonlySet<string>, key: PeriodKey, previous: PeriodKey, objectRules: PeriodRules, plants: readonly ComparedPlant[]): HeatingMismatch | null {
+  const [now, before] = [periodOfKey(objectRules, key), periodOfKey(objectRules, previous)]
+  if (now === null || before === null) return null
+  let found: HeatingMismatch | null = null
+  for (const root of roots) {
+    const line = plants.filter((p) => lineRoot(p, plants) === root)
+    // Im Rhythmus des Objekts zählt dessen Zeitraum (`periodMismatch`)
+    if (!line.some(hasOwnRhythm)) continue
+    const [a, b] = [heatedMonths(line, before, objectRules, plants), heatedMonths(line, now, objectRules, plants)]
+    const same = a.length === b.length && a.every((month, i) => monthIndex(b[i] ?? '') === monthIndex(month) + 12)
+    if (same) continue
+    const kind = a.length === b.length ? 'startMonth' : 'length'
+    if (found === null || (found.kind !== 'length' && kind === 'length')) found = { kind, before: monthsText(a), now: monthsText(b) }
+  }
+  return found
 }
 
 // **Die eine Regel** für alle Vergleiche der Kosten mit dem Vorzeitraum: je Kostenart, warum sich ihre Beträge nicht vergleichen
 // lassen; was fehlt, ist vergleichbar. Bei Heizkosten zählt nicht der Zeitraum des Objekts, sondern die Heizperiode der Anlage:
 // Nach ihrer Umstellung stehen vier Monate neben zwölf, obwohl das Haus gleich weiterrechnet. Ob die Zeiträume des Objekts selbst
 // zusammenpassen, prüft `periodMismatch` vorher.
-// Verglichen wird je Anlage (nach einem Tausch je Linie), Positionen ohne Anlage für sich: Kommt eine Anlage oder eine Position ohne
-// Anlage dazu, ist das keine Umstellung. Haben beide Seiten nichts gemeinsam, zählt alles zusammen (Anlage neu angelegt).
-export function heatingMismatches(items: readonly ComparedItem[], key: PeriodKey, previous: PeriodKey, objectRules: PeriodRules, plants: readonly ComparedPlant[]): Map<string, PeriodMismatch> {
-  const out = new Map<string, PeriodMismatch>()
+// Jede Linie, zu der es in einem der beiden Zeiträume Kosten gibt, muss passen, auch wenn die Kosten davor noch ohne Anlage erfasst
+// sind. Positionen ohne Anlage folgen dem Objekt und passen immer.
+export function heatingMismatches(items: readonly ComparedItem[], key: PeriodKey, previous: PeriodKey, objectRules: PeriodRules, plants: readonly ComparedPlant[]): Map<string, HeatingMismatch> {
+  const out = new Map<string, HeatingMismatch>()
   if (!plants.some(hasOwnRhythm)) return out
-  type Side = Map<string, BillingPeriod[]>
-  const byCategory = new Map<string, { now: Side; before: Side }>()
+  const byCategory = new Map<string, { sides: Set<PeriodKey>; roots: Set<string> }>()
   for (const item of items) {
     const at = settlementKeyOf(item, objectRules, plants).key
     if (at !== key && at !== previous) continue
+    const seen = byCategory.get(item.category) ?? { sides: new Set(), roots: new Set() }
+    byCategory.set(item.category, seen)
+    seen.sides.add(at)
     const plant = item.heatingPlantId ? plants.find((p) => p.id === item.heatingPlantId) : undefined
-    const span = (plant ? periodOfKey(plantRules(plant, objectRules), item.period) : null) ?? periodOfKey(objectRules, at)
-    if (span === null) continue
-    const sides = byCategory.get(item.category) ?? { now: new Map(), before: new Map() }
-    byCategory.set(item.category, sides)
-    const side = at === key ? sides.now : sides.before
-    const line = plant ? lineRoot(plant, plants) : ''
-    side.set(line, [...(side.get(line) ?? []), span])
+    if (plant) seen.roots.add(lineRoot(plant, plants))
   }
-  for (const [category, { now, before }] of byCategory) {
-    if (now.size === 0 || before.size === 0) continue
-    const common = [...now.keys()].filter((line) => before.has(line))
-    const found = common.length === 0
-      ? [spansMismatch([...before.values()].flat(), [...now.values()].flat())]
-      : common.map((line) => spansMismatch(before.get(line) ?? [], now.get(line) ?? []))
-    const mismatch = found.includes('length') ? 'length' : found.find((m) => m !== null) ?? null
+  for (const [category, { sides, roots }] of byCategory) {
+    const mismatch = sides.size === 2 ? linesMismatch(roots, key, previous, objectRules, plants) : null
     if (mismatch !== null) out.set(category, mismatch)
   }
   return out

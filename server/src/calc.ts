@@ -6711,6 +6711,15 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const wa = inPot('water')
     return h + wa > 0 ? { heating: (relief * h) / (h + wa), water: (relief * wa) / (h + wa) } : { heating: 0, water: 0 }
   }
+  // #1174: Der Wert ist der unveränderte Verbrauch einer vorigen Heizperiode, die anders lang ist oder in einem anderen Monat beginnt
+  // (vor #1173 schlug Mietfuchs ihn vor). Hat der Vermieter ihn umgerechnet, stimmt der Wert nicht überein. Die Karte rundet auf
+  // drei Stellen (estimateForm.ts).
+  const fromUnlikePeriod = (sp: SelfPlantPlan, e: HeatingEstimate): boolean => {
+    if (e.method !== 'previousPeriod' || sp.prevMismatch === null) return false
+    const pot = POT_OF_PART[e.part]
+    const before = sp.prev?.units.find((u) => u.unit.id === e.unitId)
+    return before !== undefined && before.captured[pot] && Math.round(before.consumption[pot] * 1000) === Math.round(e.value * 1000)
+  }
   // Für den Dialog der Schätzung (Heizung PR 13): je Wohnung und Topf mit Gerät, mit Schätzung oder mit fehlenden
   // Werten des Ablesedienstes, was fehlt, und die Vorschläge der drei Wege. Eine Wohnung ohne Gerät bekommt
   // keine (Abweichung 4 des Plans).
@@ -6892,6 +6901,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         }),
       })),
       // Schätzungen nach § 9a (Heizung PR 13, Entwurf 8.8 „Schätzungen mit Methode“).
+      // `periodDiffers` (#1174): Der Brief nennt den Zeitraum dann nicht „vergleichbar“.
       estimates: [...sp.estimates, ...sp.staleEstimates].map((e): SelfEstimateView => {
         const u = sp.plan.units.find((x) => x.unit.id === e.unitId)
         const pot = POT_OF_PART[e.part]
@@ -6904,6 +6914,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           complete: stale ? false : u?.estimateComplete[pot] ?? false,
           replacesMeasured: stale ? false : u?.replacesMeasured[pot] ?? false,
           ...(stale ? { stale: true } : {}),
+          ...(!stale && fromUnlikePeriod(sp, e) ? { periodDiffers: true as const } : {}),
         }
       }),
       estimateOptions: estimateOptionsOf(sp),
@@ -11137,8 +11148,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const line = (code: string) => firstInLine(`${root}|${code}|${e.plantId}|${e.unitId}|${e.part}`)
       const unitOfPot = potShownUnit(sp, pot)
       const name = unit.unit.name
+      const unlike = fromUnlikePeriod(sp, e)
       const why = `${CAUSE_TEXT[e.cause]}; Begründung: „${e.reason}“`
-      const headOf = (withWhy: boolean) => `${where}: Der Verbrauch ${potWord(pot)} von ${name} ist nach § 9a HeizkostenV geschätzt: ${amount(e.value, unitOfPot)} für die ganze Heizperiode nach ${basisUnitOf(sp, pot) === 'm³' ? METHOD_TEXT[e.method].replace('je m²', 'je m³') : METHOD_TEXT[e.method]}${withWhy ? ` (${why})` : ''}.`
+      const headOf = (withWhy: boolean) => `${where}: Der Verbrauch ${potWord(pot)} von ${name} ist nach § 9a HeizkostenV geschätzt: ${amount(e.value, unitOfPot)} für die ganze Heizperiode nach ${unlike ? 'dem Verbrauch derselben Wohnung in der vorigen Heizperiode' : basisUnitOf(sp, pot) === 'm³' ? METHOD_TEXT[e.method].replace('je m²', 'je m³') : METHOD_TEXT[e.method]}${withWhy ? ` (${why})` : ''}.`
       const head = headOf(true)
       // Prüfbericht A5 (Abweichung 3 des Plans): Nutzer mit gültiger Ablesung behalten ihren Verbrauch; die
       // übrigen tragen ihren Anteil an der Schätzung, mehrere unter sich wie nach § 9b Abs. 3.
@@ -11175,9 +11187,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
             `${TODO}Prüfen Sie die Schätzung; für die ganze Heizperiode der Wohnung ist sie wahrscheinlich zu niedrig.`,
           subject)
       }
-      if (e.method === 'previousPeriod' && sp.prevMismatch !== null && line('period-differs')) {
+      if (unlike && line('period-differs')) {
         warn('heating.estimate-period-differs',
-          `${where}: Die Schätzung ${potWord(pot)} von ${name} beruht auf dem Verbrauch der vorigen Heizperiode (${fmtDay(sp.prevPeriod.from)} bis ${fmtDay(sp.prevPeriod.to)}). ${sp.prevMismatch === 'length' ? 'Beide Heizperioden sind verschieden lang' : 'Beide Heizperioden beginnen nicht im selben Monat'}, der Verbrauch ist deshalb nicht ohne Weiteres vergleichbar. Mietfuchs rechnet weiter mit der Schätzung. ` +
+          `${where}: Die Schätzung ${potWord(pot)} von ${name} ist der Verbrauch der vorigen Heizperiode (${fmtDay(sp.prevPeriod.from)} bis ${fmtDay(sp.prevPeriod.to)}). ${sp.prevMismatch === 'length' ? 'Beide Heizperioden sind verschieden lang' : 'Beide Heizperioden beginnen nicht im selben Monat'}, der Verbrauch ist deshalb nicht ohne Weiteres vergleichbar. Mietfuchs rechnet weiter mit der Schätzung. ` +
             `${TODO}Prüfen Sie den Wert auf der Seite Heizkosten unter „Schätzung (§ 9a)“ bei ${name} mit „✎ Bearbeiten“, und wählen Sie dort bei Bedarf einen anderen Weg.`,
           subject)
       }

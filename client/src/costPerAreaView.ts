@@ -12,7 +12,7 @@ import { namesText } from './tenantResultsView'
 import { NO_VALUE } from './tenantOverviewView'
 import { ownershipNotes, ownershipSummary, type ShownSpan } from './ownershipNote'
 import {
-  COST_PER_AREA_NOTE, RUNNING_STATE, SELECTION_TOTAL, balanceNote, byCategory, categoryCents, comparisonOf, hasNoCosts, heatingBlocked, percentChange, perM2Cents, percentText, periodNotes, periodState, unitsWithoutAreaNote,
+  COST_PER_AREA_NOTE, HEATING_NO_CHANGE, RUNNING_STATE, SELECTION_TOTAL, balanceNote, byCategory, categoryCents, comparisonOf, hasNoCosts, heatingBlocked, percentChange, perM2Cents, percentText, periodNotes, periodState, unitsWithoutAreaNote,
   type Comparison, type CostPerAreaCategory, type CostPerAreaGroup, type CostPerAreaPeriod, type CostPerAreaReport,
 } from '../../shared/costPerArea.ts'
 
@@ -39,8 +39,8 @@ export function narrowCosts(report: CostPerAreaReport, keep: ((c: CostPerAreaCat
 // ---------- Zusammen über Objekte ----------
 
 // Ein Zeitraum oder die Summe eines Abrechnungsjahres über Objekte. `sum`: wer darin zählt (verglichen wird nur mit denselben), warum
-// nicht verglichen wird, der Stand und die Sätze darunter; `why`: in wenigen Worten, warum es keinen Betrag je m² gibt (Objektvergleich).
-type Column = CostPerAreaPeriod & { sum?: { members: string; blocked: string | null; state: string; notes: string[]; why: string[] } }
+// nicht verglichen wird, der Stand und die Sätze darunter; `heating`: wessen Heizperioden nicht zusammenpassen; `why`: in wenigen Worten, warum es keinen Betrag je m² gibt (Objektvergleich).
+type Column = CostPerAreaPeriod & { sum?: { members: string; blocked: string | null; state: string; notes: string[]; why: string[]; heating: string } }
 export const startYear = (p: Pick<CostPerAreaPeriod, 'from'>): number => Number(p.from.slice(0, 4))
 export const costYears = (parts: readonly AreaPart[]): number[] => [...new Set(parts.flatMap((p) => p.report.periods.map(startYear)))].sort((a, b) => a - b)
 
@@ -92,7 +92,7 @@ export function sumYears(parts: readonly AreaPart[]): Column[] {
       areaM2: ok.length > 0 && reasons.length === 0 ? Math.round(ok.reduce((a, { p }) => a + (p.areaM2 ?? 0), 0) * 100) / 100 : null,
       ...(ok.length === 0 ? { problem: failed.map(({ p, name }) => `${name}: ${p.problem ?? ''}`).join(' ') } : {}),
       sum: {
-        why, members: JSON.stringify(ok.map((x) => x.id)), state: statesText(all.map(({ p }) => periodState(p))),
+        why, heating: namesText(mismatched.map((x) => x.name)), members: JSON.stringify(ok.map((x) => x.id)), state: statesText(all.map(({ p }) => periodState(p))),
         blocked: uneven.length > 0 || running.length > 0 ? 'Deshalb kein Betrag je m² und keine Veränderung in Prozent.' : null,
         notes: ok.length === 0 ? [] : [
           ...reasons, ...(noArea.length > 0 && uneven.length === 0 && running.length === 0 ? ['Deshalb kein Betrag je m².'] : []),
@@ -100,7 +100,6 @@ export function sumYears(parts: readonly AreaPart[]): Column[] {
           ...line('Ohne Abrechnungszeitraum mit Kosten', namesText(absent)),
           ...(without.length > 0 ? [unitsWithoutAreaNote(without)] : []),
           ...line('Die Heizung rechnet getrennt ab, ihre Kosten fehlen hier', names((p) => p.separateHeating)),
-          ...line('Keine Veränderung bei Heizkosten und Gesamtkosten, weil die Heizperioden nicht zusammenpassen', namesText(mismatched.map((x) => x.name))),
           ...(totals.balanceCents !== 0 ? [balanceNote(totals.balanceCents)] : []),
         ],
       },
@@ -138,7 +137,7 @@ const everything: Shows = () => true
 function notesOf(prev: Column | undefined, p: Column): string[] {
   if (!p.sum || p.problem !== undefined) return periodNotes(prev, p)
   const compare = compared(prev, p)
-  return [...p.sum.notes, ...(compare.ok || compare.reason === null ? [] : [compare.reason])]
+  return [...p.sum.notes, ...(compare.ok ? (heatingBlocked(prev, p) ? [`${HEATING_NO_CHANGE} die Heizperioden nicht zusammenpassen: ${p.sum.heating}.`] : []) : compare.reason === null ? [] : [compare.reason])]
 }
 
 export function overviewLines(periods: readonly Column[], narrowed = false, shows: Shows = everything): OverviewLine[] {

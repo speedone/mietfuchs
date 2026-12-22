@@ -7,7 +7,7 @@ import type { NavTarget } from './nav'
 import type { JumpTarget } from './focus'
 import type { PeriodView } from './periodForm'
 import { mismatchReason } from './costComparison'
-import type { PeriodMismatch } from '../../shared/period.ts'
+import { heatingMismatchText, type HeatingMismatch } from '../../shared/heatingPeriod.ts'
 import { cockpitHeatingRows } from './heatingSettlementView'
 import { heatingMismatches, heatingRowTarget, itemsOfSettlement } from './costPeriods'
 import { sentAtRefusal } from './sentAtStep'
@@ -400,7 +400,7 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
 // Vorjahresvergleich je Kostenart (wie in der Übersicht). `comparable` falsch: nur, was fehlt, denn die Beträge verschieden
 // langer Zeiträume weichen immer ab (#1173). `heating`: Kostenarten, deren Heizperioden nicht zusammenpassen (#1174); `skipped` nennt sie
 // mit Grund, `compared` sagt, ob daneben etwas verglichen wurde.
-function notableChanges(items: CostItem[], previous: CostItem[], comparable: boolean, heating: ReadonlyMap<string, PeriodMismatch>): { hasPrev: boolean; list: { cat: string; pct: number }[]; missing: string[]; skipped: string; compared: boolean } {
+function notableChanges(items: CostItem[], previous: CostItem[], comparable: boolean, heating: ReadonlyMap<string, HeatingMismatch>): { hasPrev: boolean; list: { cat: string; pct: number }[]; missing: string[]; skipped: string; compared: boolean } {
   const sumByCat = (list: CostItem[]) => {
     const m = new Map<string, number>()
     for (const c of list) m.set(c.category, (m.get(c.category) ?? 0) + c.amountCents)
@@ -419,7 +419,7 @@ function notableChanges(items: CostItem[], previous: CostItem[], comparable: boo
   }
   // Kostenarten des Vorjahres, die im Jahr fehlen (#409): Eine ausstehende Rechnung hat keinen Betrag und
   // fiele im Vergleich oben nie auf.
-  const skipped = comparable ? [...heating].map(([cat, kind]) => `Ohne Vergleich: ${cat}, weil die Heizperioden ${mismatchReason(kind)}.`).join(' ') : ''
+  const skipped = comparable ? [...heating].map(([cat, m]) => `Ohne Vergleich: ${cat}, weil ${heatingMismatchText(m)}.`).join(' ') : ''
   return { hasPrev: true, list, missing: missingSincePrevious(items, previous), skipped, compared: [...cur.keys()].some((cat) => !heating.has(cat)) }
 }
 

@@ -156,7 +156,7 @@ export default function Uebersicht({ onNavigate, embedded = false, onCarryOver }
         {hasCosts && hasPrev && at.mismatch !== null && (
           <p className="muted">Keine Veränderung in Prozent, weil {at.previousLabel} und {label} {mismatchReason(at.mismatch)}.</p>
         )}
-        {heatingMismatchNotes(comparison).map((t) => <p className="muted" key={t}>{t}</p>)}
+        {heatingMismatchNotes(comparison, false).map((t) => <p className="muted" key={t}>{t}</p>)}
         {lines.length === 0 ? (
           // Leerzustand mit Knopf statt Textlink (#991, zweite Durchsicht der Einheitlichkeit)
           <EmptyState action={{ label: 'Zum Eingang', onClick: () => onNavigate('eingang') }}>

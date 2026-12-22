@@ -290,10 +290,13 @@ test('Abweichung zum Vorjahr: nur zwischen vergleichbaren Zeiträumen', () => {
 test('Abweichung zum Vorjahr: nach einer Umstellung der Heizperiode keine bei der Heizung', () => {
   const heat = (period: string, amountCents: number) => grundsteuer({ id: period, period: periodKey(period), category: 'Heizung und Warmwasser', heatingPlantId: 'h', amountCents })
   const items = [heat('2024-01', 300000), heat('2025-01', 100000)]
-  const plant = (periodChanges: string[], periodStartMonth: number | null = 1) => [{ id: 'h', periodStartMonth, periodChanges: periodChanges.map((k) => periodKey(k)), separateSpans: [] }]
+  const plant = (periodChanges: string[], periodStartMonth: number | null = 1) => [{ id: 'h', periodStartMonth, periodChanges: periodChanges.map((k) => periodKey(k)), separateSpans: [], replacesPlantId: null, endsOn: null }]
   const deviation = (year: number, plants: ReturnType<typeof plant>, list = items) => categoryDeviationPct(list, 'Heizung und Warmwasser', calendarContext(year), 100000, 0, { rules: CALENDAR_RULES, plants })
   assert.equal(deviation(2025, plant(['2025-05']), items.slice(0, 1)), null, 'vier Monate neben zwölf, noch nichts erfasst')
   assert.equal(deviation(2026, plant(['2025-05'])), null, 'zwölf Monate neben vier')
+  const loose = [{ ...heat('2024-01', 300000), heatingPlantId: null }]
+  assert.equal(deviation(2025, plant(['2025-05']), loose), null, 'davor ohne Anlage erfasst')
+  assert.equal(Math.round(deviation(2025, plant([], 5), loose) ?? 0), -67, 'eigene Heizperiode, nichts umgestellt')
   assert.equal(Math.round(deviation(2025, plant([], null), items.slice(0, 1)) ?? 0), -67, 'ohne Umstellung wie bisher')
   assert.equal(categoryDeviationPct([grundsteuer({ id: 'v', period: calendarPeriod(2024), amountCents: 100000 }), ...items], 'Grundsteuer', calendarContext(2025), 110000, 0, { rules: CALENDAR_RULES, plants: plant(['2025-05']) }), 10)
 })

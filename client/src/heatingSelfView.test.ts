@@ -261,6 +261,10 @@ describe('Ausweis mit Schätzung (Heizung PR 13)', () => {
     ])
     // Der Vormieter mit gültiger Ablesung bekommt keinen Satz zur Schätzung.
     expect(estimateLines(self, 'c', { heatingEstimated: false })).toEqual([])
+    // #1174: aus einer nicht vergleichbaren vorigen Heizperiode
+    const previous = (over: object) => estimateLines({ ...self, estimates: self.estimates?.map((e) => ({ ...e, method: 'previousPeriod' as const, ...over })) }, 'c', { heatingEstimated: true }).join(' ')
+    expect(previous({})).toContain('in einem vergleichbaren Zeitraum')
+    expect(previous({ periodDiffers: true })).toContain('dem Verbrauch der Wohnung in der vorigen Heizperiode')
     expect(estimateLines({ ...self, estimates: undefined }, 'c', { heatingEstimated: true })).toEqual([])
   })
 })

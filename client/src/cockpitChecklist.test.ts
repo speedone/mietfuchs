@@ -101,7 +101,7 @@ test('Plausibilität zum Vorjahr: eine umgestellte Heizperiode vergleicht das Co
   const cost = (category: string, period: string, amountCents: number, heatingPlantId?: string): CostItem =>
     ({ id: `${category}-${period}`, propertyId: 'haus', period: periodKey(period), category, description: category, amountCents, key: 'area', ...(heatingPlantId ? { heatingPlantId } : {}) })
   const row = (periodChanges: PeriodKey[], tax: number | null) => {
-    const plant = { id: 'h', name: '', periodStartMonth: periodChanges.length > 0 ? 1 : null, periodChanges, separateSpans: [] } as unknown as HeatingPlant
+    const plant = { id: 'h', name: '', periodStartMonth: periodChanges.length > 0 ? 1 : null, periodChanges, separateSpans: [], replacesPlantId: null, endsOn: null } as unknown as HeatingPlant
     const list = checklist([], [shop], false, { changes: [], year: 2025, plants: [plant], items: () => [
       cost('Heizung und Warmwasser', '2024-01', 300000, 'h'), cost('Heizung und Warmwasser', '2025-01', 100000, 'h'),
       ...(tax === null ? [] : [cost('Grundsteuer', '2024-01', 10000), cost('Grundsteuer', '2025-01', tax)])] })
@@ -109,7 +109,7 @@ test('Plausibilität zum Vorjahr: eine umgestellte Heizperiode vergleicht das Co
   }
   expect(row([], 10000)).toMatchObject({ level: 'gelb', detail: expect.stringContaining('Heizung und Warmwasser (-67 %)') })
   const changed = [periodKey('2025-05')]
-  expect(row(changed, 10000)).toMatchObject({ level: 'gruen', detail: expect.stringContaining('Ohne Vergleich: Heizung und Warmwasser, weil die Heizperioden verschieden lang sind.') })
+  expect(row(changed, 10000)).toMatchObject({ level: 'gruen', detail: expect.stringContaining('Ohne Vergleich: Heizung und Warmwasser, weil die Heizperioden verschieden lang sind: Januar bis Dezember 2024 und Januar bis April 2025.') })
   const jump = row(changed, 20000)
   expect(jump).toMatchObject({ level: 'gelb', detail: expect.stringContaining('Grundsteuer (+100 %)') })
   expect(jump.detail).not.toContain('-67')

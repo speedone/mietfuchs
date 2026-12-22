@@ -5,7 +5,8 @@
 
 import { CATEGORIES } from './categories.ts'
 import { compareName } from './compareName.ts'
-import { periodMismatch, type PeriodMismatch } from './period.ts'
+import { heatingMismatchText, type HeatingMismatch } from './heatingPeriod.ts'
+import { periodMismatch } from './period.ts'
 
 // Teil der Kosten: umlagefähige Betriebskosten (in €/m²), Heizung und Warmwasser (nach HeizkostenV verteilt, oft mit
 // eigener Fläche, deshalb ohne €/m²), nicht umlagefähig (Rücklage, „Nicht umlagefähig“; keine Betriebskosten). `balance` ist
@@ -45,7 +46,7 @@ export type CostPerAreaPeriod = {
   separateHeating: boolean
   // Die Heizperioden dieses und des vorigen Zeitraums passen nicht zusammen (`heatingMismatches`, #1174): keine Veränderung bei
   // Heizkosten und Gesamtkosten, die Betriebskosten vergleichen wie sonst.
-  heatingMismatch?: PeriodMismatch
+  heatingMismatch?: HeatingMismatch
   // Der Zeitraum ist nicht zu rechnen (Integrationsdurchsicht 0.28, S3): der Grund als Satz, etwa ein Abschluss aus einer
   // neueren Version oder ein fehlender Einzug. Dann ohne Beträge; die übrigen Zeiträume stehen wie sonst da.
   problem?: string
@@ -98,8 +99,7 @@ export const problemNote = (problem: string): string => `Nicht berechnet: ${prob
 // Ob Heizkosten im Vergleich stecken, deren Heizperioden nicht zusammenpassen; mit einem Filter ohne Heizung nicht
 export const heatingBlocked = (prev: Pick<CostPerAreaPeriod, 'heatingCents'> | undefined, cur: Pick<CostPerAreaPeriod, 'heatingCents' | 'heatingMismatch'>): boolean =>
   cur.heatingMismatch !== undefined && prev !== undefined && (prev.heatingCents !== 0 || cur.heatingCents !== 0)
-export const heatingMismatchNote = (kind: PeriodMismatch): string =>
-  `Keine Veränderung in Prozent bei den Heizkosten und den Gesamtkosten, weil die Heizperioden ${kind === 'length' ? 'verschieden lang sind' : 'nicht im selben Monat beginnen'}.`
+export const HEATING_NO_CHANGE = 'Keine Veränderung in Prozent bei den Heizkosten und den Gesamtkosten, weil'
 
 // Die Sätze unter einem Zeitraum, für Seitenfenster, Druck und CSV
 export function periodNotes(prev: CostPerAreaPeriod | undefined, p: CostPerAreaPeriod): string[] {
@@ -108,7 +108,7 @@ export function periodNotes(prev: CostPerAreaPeriod | undefined, p: CostPerAreaP
   return [
     p.areaMissing ? AREA_MISSING_TEXT[p.areaMissing] : '',
     p.unitsWithoutArea.length > 0 ? unitsWithoutAreaNote(p.unitsWithoutArea) : '',
-    compare.ok ? (p.heatingMismatch && heatingBlocked(prev, p) ? heatingMismatchNote(p.heatingMismatch) : '') : compare.reason ?? '',
+    compare.ok ? (p.heatingMismatch && heatingBlocked(prev, p) ? `${HEATING_NO_CHANGE} ${heatingMismatchText(p.heatingMismatch)}.` : '') : compare.reason ?? '',
     p.separateHeating ? SEPARATE_HEATING_NOTE : '',
     p.balanceCents !== 0 ? balanceNote(p.balanceCents) : '',
   ].filter((t) => t !== '')

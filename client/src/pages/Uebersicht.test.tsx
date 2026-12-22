@@ -134,7 +134,7 @@ test('nach einer Umstellung der Heizperiode steht nur bei der Heizung ein Strich
   const row = (await screen.findByRole('cell', { name: 'Heizung und Warmwasser' }, SLOW)).closest('tr') as HTMLElement
   expect(within(row).getAllByRole('cell').at(-1)?.textContent).toBe('-')
   expect(within(screen.getByRole('cell', { name: 'Grundsteuer' }).closest('tr') as HTMLElement).getByText('+20 %')).toBeTruthy()
-  expect(screen.getByText(/Keine Veränderung in Prozent bei „Heizung und Warmwasser“ .*weil die Heizperioden verschieden lang sind/)).toBeTruthy()
+  expect(screen.getByText(/Keine Veränderung in Prozent bei „Heizung und Warmwasser“, weil die Heizperioden verschieden lang sind/)).toBeTruthy()
   expect(screen.queryByText(/Auffällige Abweichung zum Vorjahr/)).toBeNull()
   Object.assign(PLANT, before)
 })

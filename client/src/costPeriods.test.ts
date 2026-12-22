@@ -176,9 +176,10 @@ describe('Belegkopien mit gebuchten Zeilen (#470)', () => {
 describe('heatingMismatches', () => {
   type P = Parameters<typeof heatingMismatches>[4][number]
   const HEAT = 'Heizung und Warmwasser'
-  const plant = (id: string, periodStartMonth: number | null, changes: string[] = [], patch: Partial<P> = {}): P => ({ id, periodStartMonth, periodChanges: changes.map((k) => periodKey(k)), separateSpans: [], ...patch })
+  const plant = (id: string, periodStartMonth: number | null, changes: string[] = [], patch: Partial<P> = {}): P => ({ id, periodStartMonth, periodChanges: changes.map((k) => periodKey(k)), separateSpans: [], replacesPlantId: null, endsOn: null, ...patch })
   const item = (period: string, heatingPlantId: string | null = 'a', category = HEAT) => ({ period: periodKey(period), category, heatingPlantId })
-  const of = (year: number, plants: P[], ...items: ReturnType<typeof item>[]) => Object.fromEntries(heatingMismatches(items, periodKey(`${year}-01`), periodKey(`${year - 1}-01`), CALENDAR_RULES, plants))
+  const full = (year: number, plants: P[], ...items: ReturnType<typeof item>[]) => heatingMismatches(items, periodKey(`${year}-01`), periodKey(`${year - 1}-01`), CALENDAR_RULES, plants)
+  const of = (...args: Parameters<typeof full>) => Object.fromEntries([...full(...args)].map(([category, m]) => [category, m.kind]))
   // Bis April 2025 im Kalenderjahr, danach Mai bis April
   const may = plant('a', 1, ['2025-05'])
 
@@ -202,11 +203,37 @@ describe('heatingMismatches', () => {
   test('zwei Anlagen, eine umgestellt', () => {
     expect(of(2025, [may, plant('b', null)], item('2024-01'), item('2025-01'), item('2024-01', 'b'), item('2025-01', 'b'))).toEqual({ [HEAT]: 'length' })
   })
-  test('Anlagentausch: gleicher Rhythmus vergleicht, ein anderer nicht', () => {
-    const next = (start: number | null) => [plant('a', 5), plant('b', start, [], { replacesPlantId: 'a' })]
-    expect(of(2025, next(5), item('2023-05'), item('2024-05'), item('2024-05', 'b'))).toEqual({})
-    expect(of(2025, next(null), item('2023-05'), item('2024-05'), item('2025-01', 'b'))).toEqual({ [HEAT]: 'length' })
-    expect(of(2025, next(null), item('2023-05'), item('2025-01', 'b'))).toEqual({ [HEAT]: 'startMonth' })
+  test('Anlagentausch bei gleichem Rhythmus: vergleichbar, auch mitten im Monat und mit nur einer Rechnung', () => {
+    for (const start of [null, 5]) for (const endsOn of ['2024-12-31', '2025-02-14']) {
+      const pair = [plant('a', start, [], { endsOn }), plant('b', start, [], { replacesPlantId: 'a' })]
+      const key = (y: number) => (start === null ? `${y}-01` : `${y - 1}-05`)
+      for (const y of [2025, 2026]) {
+        expect(of(y, pair, item(key(y - 1)), item(key(y)), item(key(y), 'b'))).toEqual({})
+        expect(of(y, pair, item(key(y - 1)), item(key(y), 'b'))).toEqual({})
+      }
+    }
+  })
+  test('S1: Tausch zum 01.07., nur die neue Anlage rechnet ab Juli', () => {
+    const pair = [plant('gas', null, [], { endsOn: '2025-06-30' }), plant('oel', 1, ['2025-07'], { replacesPlantId: 'gas' })]
+    const all = [item('2024-01', 'gas'), item('2025-01', 'gas'), item('2025-07', 'oel'), item('2026-07', 'oel')]
+    expect(of(2025, pair, ...all)).toEqual({ [HEAT]: 'length' })
+    expect(full(2025, pair, ...all).get(HEAT)).toEqual({ kind: 'length', before: 'Januar bis Dezember 2024', now: 'Januar bis Juni 2025' })
+    expect(of(2026, pair, ...all)).toEqual({ [HEAT]: 'length' })
+    expect(of(2027, pair, ...all)).toEqual({})
+  })
+  test('S1: alte Anlage im Kalenderjahr bis Silvester, neue von Mai bis April', () => {
+    const pair = [plant('a', null, [], { endsOn: '2024-12-31' }), plant('b', 5, [], { replacesPlantId: 'a' })]
+    const all = [item('2024-01'), item('2024-05', 'b'), item('2025-05', 'b'), item('2026-05', 'b')]
+    expect(of(2025, pair, ...all)).toEqual({ [HEAT]: 'length' })
+    expect(of(2026, pair, ...all)).toEqual({ [HEAT]: 'length' })
+    expect(of(2027, pair, ...all)).toEqual({})
+  })
+  test('S2: davor ohne Anlage erfasst, jetzt mit umgestellter Anlage und daneben eine Position ohne', () => {
+    expect(of(2025, [may], item('2024-01', null), item('2025-01'))).toEqual({ [HEAT]: 'length' })
+    expect(of(2025, [may], item('2024-01', null), item('2025-01'), item('2025-01', null))).toEqual({ [HEAT]: 'length' })
+    // Nicht umgestellt, nur später zugeordnet
+    expect(of(2025, [plant('a', 5)], item('2024-01', null), item('2024-05'))).toEqual({})
+    expect(of(2025, [plant('a', null), plant('b', 5)], item('2024-01', null), item('2025-01'), item('2024-05', 'b'))).toEqual({})
   })
   test('Invariante: ohne Umstellung und Tausch ist jede Kostenart in jedem Jahr vergleichbar, in dem dieselben Anlagen Kosten haben', () => {
     for (let start = 1; start <= 12; start++) for (const other of [null, 1, 7, start]) {
@@ -215,8 +242,5 @@ describe('heatingMismatches', () => {
       const all = years.flatMap((y) => [item(`${y}-${String(start).padStart(2, '0')}`), item(`${y}-${String(other ?? 1).padStart(2, '0')}`, 'b'), item(`${y}-01`, null)])
       for (const y of [2024, 2025]) expect(of(y, plants, ...all)).toEqual({})
     }
-  })
-  test('Heizkosten davor noch ohne Anlage erfasst', () => {
-    expect(of(2025, [may], item('2024-01', null), item('2025-01'))).toEqual({ [HEAT]: 'length' })
   })
 })

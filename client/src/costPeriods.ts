@@ -11,7 +11,7 @@ import { heatingMismatches, settlementKeyOf } from '../../shared/heatingPeriod.t
 import { CALENDAR_RULES, periodContaining, periodLabel, periodOfKey } from '../../shared/period.ts'
 import type { HeatingPlant, HeatingSettlementInfo, NoticeSubject, PeriodKey, PeriodRules } from './types'
 
-export type PlantPeriods = Pick<HeatingPlant, 'id' | 'periodStartMonth' | 'periodChanges' | 'separateSpans'> & Partial<Pick<HeatingPlant, 'name' | 'replacesPlantId'>>
+export type PlantPeriods = Pick<HeatingPlant, 'id' | 'periodStartMonth' | 'periodChanges' | 'separateSpans' | 'replacesPlantId' | 'endsOn'> & Partial<Pick<HeatingPlant, 'name'>>
 type Positioned = { period: PeriodKey; heatingPlantId?: string | null }
 
 // Die Regel selbst steht in shared/heatingPeriod.ts, weil die Berechnung sie für den Vergleich mit

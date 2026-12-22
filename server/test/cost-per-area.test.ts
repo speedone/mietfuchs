@@ -106,7 +106,7 @@ test('Zeiträume (Durchsicht #1101, 3): Positionen mit dem Schlüssel ihrer Heiz
     property: { name: 'Haus' },
     // Heizung Juli bis Juni: die Heizperiode 2024-07 endet im Kalenderjahr 2025
     costItems: [{ period: '2024-07', heatingPlantId: 'h' }, { period: '2023-07', heatingPlantId: 'h' }],
-    plants: [{ id: 'h', periodStartMonth: 7, periodChanges: [], separateSpans: [] }],
+    plants: [{ id: 'h', periodStartMonth: 7, periodChanges: [], separateSpans: [], replacesPlantId: null, endsOn: null }],
     closed: [],
     today: '2026-03-01',
     compute: (p) => {
@@ -222,14 +222,14 @@ test('Heizperiode umgestellt: keine Veränderung bei Heizung und Gesamtkosten, d
   const reportOf = (periodChanges: string[]) => costPerAreaReport({
     property: { name: 'Haus' },
     costItems: ['2024-01', '2025-01'].flatMap((period) => [{ period, category: 'Grundsteuer' }, { period, category: HEATING, heatingPlantId: 'h' }]),
-    plants: [{ id: 'h', periodStartMonth: periodChanges.length > 0 ? 1 : null, periodChanges, separateSpans: [] }],
+    plants: [{ id: 'h', periodStartMonth: periodChanges.length > 0 ? 1 : null, periodChanges, separateSpans: [], replacesPlantId: null, endsOn: null }],
     closed: [], today: '2030-01-01',
     compute: (p) => ({ totalCostsCents: p.key === '2024-01' ? 4000 : 2100, areaBasisM2: 100, landlord: { totalCents: 0, rows: [] },
       statements: [{ rows: [{ category: 'Grundsteuer', shareCents: p.key === '2024-01' ? 1000 : 1100 }, { category: HEATING, shareCents: p.key === '2024-01' ? 3000 : 1000 }] }] }),
   })
   const changes = (periodChanges: string[]) => Object.fromEntries(costPerAreaCsv(reportOf(periodChanges)).split('\r\n').filter((l) => l.startsWith('2025')).map((l) => l.split(';')).map((c) => [`${c[4] ?? ''}|${c[5] ?? ''}`, c[9]]))
   assert.deepEqual(changes(['2025-05']), { 'Betriebskosten|Grundsteuer': '10,0', [`${HEATING}|${HEATING}`]: '', 'Betriebskosten|Summe': '10,0', [`${HEATING}|Summe`]: '', 'Gesamtkosten|': '' })
-  assert.match(costPerAreaCsv(reportOf(['2025-05'])), /weil die Heizperioden verschieden lang sind/)
+  assert.match(costPerAreaCsv(reportOf(['2025-05'])), /weil die Heizperioden verschieden lang sind: Januar bis Dezember 2024 und Januar bis April 2025\./)
   assert.equal(changes([])['Gesamtkosten|'], '-47,5')
   assert.doesNotMatch(costPerAreaCsv(reportOf([])), /Heizperioden/)
 })
