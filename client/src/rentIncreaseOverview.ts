@@ -45,6 +45,9 @@ export const MINIMUM_STORAGE_KEY = 'mietfuchs.mieterhoehungen.mindestbetrag'
 export function readMinimum(raw: string | null): string {
   return raw !== null && minimumCents(raw) !== null ? raw : ''
 }
+export function storedMinimum(): string {
+  try { return readMinimum(localStorage.getItem(MINIMUM_STORAGE_KEY)) } catch { return '' }
+}
 // `null` für leer oder nicht lesbar; nicht lesbar sagt `minimumProblem`.
 export function minimumCents(text: string): number | null {
   if (text.trim() === '') return null
@@ -148,8 +151,11 @@ const FILTERS: TableFilter<OverviewViewRow>[] = [
 ]
 
 // Der Mehrbetrag, den die Zelle zeigt (`increaseText`), sonst keiner
-const shownIncrease = (r: OverviewViewRow): number | null => (r.increaseCents !== null && r.increaseCents > 0 && r.status !== 'index' && r.status !== 'excluded' && r.status !== 'open' ? r.increaseCents : null)
+export const shownIncrease = (r: OverviewViewRow): number | null => (r.increaseCents !== null && r.increaseCents > 0 && r.status !== 'index' && r.status !== 'excluded' && r.status !== 'open' ? r.increaseCents : null)
 const STATUS_GROUP_IDS = ['now', 'later', 'missing', 'open', 'not'] as const
+export type IncreaseState = (typeof STATUS_GROUP_IDS)[number]
+export const INCREASE_LABELS = Object.fromEntries(FILTERS.map((f) => [f.id, f.label])) as Record<IncreaseState, string>
+export const increaseState = (r: OverviewViewRow): IncreaseState => STATUS_GROUP_IDS.find((id) => FILTERS.find((f) => f.id === id)?.test(r)) ?? 'not'
 export function overviewProperties(rows: readonly Pick<RentIncreaseOverviewRow, 'propertyId' | 'propertyName'>[]): { id: string; name: string }[] {
   const names = new Map(rows.map((r) => [r.propertyId, r.propertyName]))
   return names.size < 2 ? [] : [...names].map(([id, name]) => ({ id, name })).sort((a, b) => compareLabel(a.name, b.name))
@@ -213,6 +219,27 @@ export function capNote(r: Pick<RentIncreaseOverviewRow, 'cap' | 'rentCapUnknown
   if (r.cap === null) return null
   return `mit ${r.cap.percent} %${r.rentCapUnknown ? ', Verordnung am Objekt nicht angegeben' : ''}`
 }
+
+// Die Zellen „Frühester Zugang“, „Kappungsgrenze“ und „Mehrbetrag“ mit ihren Zeilen, für das Fenster und den Bericht (#1145)
+export const earliestLines = (r: OverviewViewRow): string[] => (r.status !== 'now' && r.status !== 'later' ? [] : [
+  r.status === 'now' ? 'heute' : fmtDate(r.receivedOn), ...(r.effectiveFrom ? [`wirksam ab ${monthLabel(r.effectiveFrom)}`] : []),
+])
+export function capLines(r: OverviewViewRow, withComparison: boolean): string[] {
+  if (!r.cap) return []
+  return [
+    fmtEuro(r.cap.limitCents), capNote(r) ?? '',
+    // Ohne Vergleichsmiete ist der Spielraum der Mehrbetrag selbst (Durchsicht): nur mit ihr eigens genannt
+    ...(withComparison && r.headroomCents !== null && r.headroomCents > 0 ? [`Spielraum ${fmtEuro(r.headroomCents)}`] : []),
+    ...(r.cap.modernizationCents > 0 ? [`mit Modernisierung ${fmtEuro(r.cap.modernizationCents)}`] : []),
+  ]
+}
+export function increaseLines(r: OverviewViewRow, withComparison: boolean): string[] {
+  const { main, sub } = increaseText(r, withComparison)
+  return main === '' ? [] : [main, ...(sub !== null ? [sub] : [])]
+}
+export const notResidentialText = (n: number): string | null => (n === 0 ? null : n === 1
+  ? 'Ein Mietverhältnis über Gewerbe, Stellplatz oder Lager steht nicht in der Übersicht; für sie gilt das Mietrecht für Wohnraum nicht (§ 578 BGB).'
+  : `${n} Mietverhältnisse über Gewerbe, Stellplatz oder Lager stehen nicht in der Übersicht; für sie gilt das Mietrecht für Wohnraum nicht (§ 578 BGB).`)
 
 // ---------- #1044: Auswahl für eine Gruppe mit gemeinsamen Vergleichswohnungen ----------
 

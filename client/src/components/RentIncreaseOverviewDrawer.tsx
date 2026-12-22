@@ -15,7 +15,7 @@ import type { RentIncreaseOverview, RentIncreaseOverviewRow } from '../types'
 import { monthLabel } from '../monthText'
 import { perM2Text, INCLUSIVE_NOTE } from '../unitTable'
 import {
-  capNote, comparisonCents, hasResult, repeatsStatus, whyText, groupSelectable, groupSelectionProblem, increaseText, MINIMUM_STORAGE_KEY, minimumCents, minimumProblem, overviewProperties, overviewSpec, overviewViewRows, readMinimum, type OverviewViewRow,
+  capLines, comparisonCents, earliestLines, increaseLines, notResidentialText, hasResult, repeatsStatus, whyText, groupSelectable, groupSelectionProblem, MINIMUM_STORAGE_KEY, minimumCents, minimumProblem, overviewProperties, overviewSpec, overviewViewRows, storedMinimum, type OverviewViewRow,
 } from '../rentIncreaseOverview'
 import { useTableView } from '../useTableView'
 import { keepPresent, selectionState, toggleAll, toggleFile } from '../inboxSelection'
@@ -31,12 +31,13 @@ import Term from './Term'
 
 const SCOPES = ['property', 'all'] as const
 
-function storedMinimum(): string {
-  try { return readMinimum(localStorage.getItem(MINIMUM_STORAGE_KEY)) } catch { return '' }
-}
 
 // Nur Ansicht: nichts zu verwerfen, der Stand des Fensters ändert sich nicht (wie `initialScope` der Belegung)
 const VIEW_ONLY = 'mieterhoehungen'
+
+function Lines({ lines: [first, ...rest] }: { lines: readonly string[] }) {
+  return <>{first ?? ''}{rest.map((l) => <div key={l} className="muted cell-sub">{l}</div>)}</>
+}
 
 export default function RentIncreaseOverviewDrawer({ comparisonText, onComparisonText, onOpen, onGroup, onClose }: {
   // Die Vergleichsmiete der Übersicht hält die Seite, damit sie nach dem Fenster „Mieterhöhung“ wieder dasteht; gemerkt
@@ -97,7 +98,7 @@ export default function RentIncreaseOverviewDrawer({ comparisonText, onCompariso
   ) : undefined
 
   const row = (r: OverviewViewRow) => {
-    const amount = increaseText(r, withComparison)
+    const [earliest, cap, increase] = [earliestLines(r), capLines(r, withComparison), increaseLines(r, withComparison)]
     const elsewhere = r.propertyId !== property?.id
     const reason = selecting ? groupSelectable(r, today) : null
     // Das Kästchen in der ersten Zelle, damit es am Handy im Titel der Karte steht (wie Kosten)
@@ -135,25 +136,9 @@ export default function RentIncreaseOverviewDrawer({ comparisonText, onCompariso
         <td data-label="Unverändert seit">{r.currentSince ? fmtDate(r.currentSince) : ''}</td>
         {result ? (
           <>
-            <td data-label="Frühester Zugang">
-              {(r.status === 'now' || r.status === 'later') && (
-                <>
-                  {r.status === 'now' ? 'heute' : fmtDate(r.receivedOn)}
-                  {r.effectiveFrom && <div className="muted cell-sub">{`wirksam ab ${monthLabel(r.effectiveFrom)}`}</div>}
-                </>
-              )}
-            </td>
-            <td className="num" data-label="Kappungsgrenze">
-              {r.cap ? fmtEuro(r.cap.limitCents) : ''}
-              {r.cap && <div className="muted cell-sub">{capNote(r)}</div>}
-              {/* Ohne Vergleichsmiete ist der Spielraum der Mehrbetrag selbst (Durchsicht): nur mit ihr eigens genannt */}
-              {withComparison && r.cap && r.headroomCents !== null && r.headroomCents > 0 && <div className="muted cell-sub">{`Spielraum ${fmtEuro(r.headroomCents)}`}</div>}
-              {r.cap && r.cap.modernizationCents > 0 && <div className="muted cell-sub">{`mit Modernisierung ${fmtEuro(r.cap.modernizationCents)}`}</div>}
-            </td>
-            <td className="num" data-label="Mehrbetrag">
-              {amount.main}
-              {amount.sub && <div className="muted cell-sub">{amount.sub}</div>}
-            </td>
+            <td data-label="Frühester Zugang"><Lines lines={earliest} /></td>
+            <td className="num" data-label="Kappungsgrenze"><Lines lines={cap} /></td>
+            <td className="num" data-label="Mehrbetrag"><Lines lines={increase} /></td>
           </>
         ) : (
           <td colSpan={3} data-label="Warum kein Betrag" className="whitespace-normal">
@@ -243,11 +228,7 @@ export default function RentIncreaseOverviewDrawer({ comparisonText, onCompariso
             </div>
           </>
         )}
-        {data !== null && data.notResidential > 0 && (
-          <p className="muted fine">{data.notResidential === 1
-            ? 'Ein Mietverhältnis über Gewerbe, Stellplatz oder Lager steht nicht in der Übersicht; für sie gilt das Mietrecht für Wohnraum nicht (§ 578 BGB).'
-            : `${data.notResidential} Mietverhältnisse über Gewerbe, Stellplatz oder Lager stehen nicht in der Übersicht; für sie gilt das Mietrecht für Wohnraum nicht (§ 578 BGB).`}</p>
-        )}
+        {data !== null && data.notResidential > 0 && <p className="muted fine">{notResidentialText(data.notResidential)}</p>}
         </div>
       </LoadGate>
     </Drawer>

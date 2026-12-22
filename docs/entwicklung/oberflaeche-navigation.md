@@ -70,13 +70,10 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   und Müllmeldung braucht man das ganze Jahr), alte Kennung `auswertungen` über `RENAMED`; rechnet und lädt nichts.
   **Regel (#1128):** Ein Bericht wird nur gelesen, gedruckt oder exportiert und gehört hierher; eine Arbeitsansicht (man
   ändert dort etwas) bleibt auf ihrer Seite.
-  Verzeichnis [reports.ts](../../client/src/reports.ts) (`REPORT_GROUPS`, `REPORTS`, `reportSections`): Einträge `report` stehen als
-  Kacheln nach Fragen mit „Ansehen“; Einträge `link` (Zahlen, mit denen man in einer Arbeitsseite arbeitet: Kosten im
-  Überblick, Zahlungen, offene Posten, Kautionen, Mietrückstände, Mieterhöhungen, Anlage V) stehen darunter als Liste
-  „Zahlen in den Arbeitsseiten“ und springen mit `target` und `focus` dorthin (Knopf „Zu {Seite · Reiter} →“, `whereOf`).
-  `fits` lässt einen Eintrag weg oder nennt den Grund statt des Knopfs. Ein Fenster öffnet das Sprungziel
-  `{ kind: 'drawer', drawer }` (`useDrawerTarget` in focus.ts, nur noch „Mieterhöhungen im Überblick“), die Mietrückstände
-  `{ kind: 'section', section: 'rentArrears' }` (Cockpit zeigt „Alle Objekte“ über `showAll`, ohne die gemerkte Wahl).
+  Verzeichnis [reports.ts](../../client/src/reports.ts) (`REPORT_GROUPS`, `REPORTS`, `reportSections`): Einträge `report` öffnen
+  mit „Ansehen“ in der Seite; die Anlage V (`link`, eine Arbeitsansicht) hat ihre Kachel unter „Steuer“ mit „Zu … →“ (`whereOf`).
+  `fits` nennt den Grund statt des Knopfs. Das Fenster „Mieterhöhungen im Überblick“ öffnet aus „Bearbeiten“ des Berichts das
+  Sprungziel `{ kind: 'drawer', drawer }` (`useDrawerTarget` in focus.ts).
   **Seit #1128 Schritt 3 hier**: „Kosten je Wohnung“ (`costsByUnit`, vorher Reiter der Kosten), „Ergebnis je Mieter“
   (`tenantResults`, vorher Fenster der Abrechnung; `tenantResultsAll` ist seit #1144 nur noch ein Sprungziel, das es mit „Alle
   Objekte“ öffnet), „Belegung“ und
@@ -122,6 +119,22 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   und das folgende keine Veränderung; ließ sich keins rechnen, stehen Striche. Je Jahr „Steuer {Jahr} ansehen“
   (`useSwitchCalendarYear`, bei einem anderen Objekt `useSwitchPropertyYear`; aus einer Summe mit Sprungziel
   `section`/`taxOverview` auf die Karte „Alle Objekte {Jahr}“, Steuer.tsx nimmt dafür `focus`). Datei: shared/surplusCsv.ts.
+- **Berichte zu Arbeitsseiten** (#1145: `costsOverview`, `settlementClaims`, `rentIncreases`, `rentArrears`, `payments`, `deposits`; Logik in
+  [costsOverviewView.ts](../../client/src/costsOverviewView.ts), [settlementClaimsReportView.ts](../../client/src/settlementClaimsReportView.ts),
+  [rentIncreaseReportView.ts](../../client/src/rentIncreaseReportView.ts)): vorher nur Links. Sie teilen die Rechnung mit ihrer
+  Arbeitsseite (`compareCosts` in costComparison.ts, `claimsForYear` und `claimView`, `overviewViewRows` und die Zellen `capLines` …), und
+  die Dateien der letzten beiden entstehen aus der `TableSpec` der Arbeitsseite. Tabellen beschreibt reportList.ts einmal für Bildschirm
+  ([ReportTable.tsx](../../client/src/components/ReportTable.tsx)) und Blatt (`printTable`). „Bearbeiten“ (`EditButton`) wechselt erst Objekt
+  und Zeitraum, dann die Seite. Kosten: Ein Objekt ohne Kosten im Jahr zählt auch mit seinem Vorjahr nicht, fehlt einem das Vorjahr
+  oder sind Zeitraum und Vorzeitraum verschieden lang (`even`), gibt es über alle keine Veränderung. Je Zeitraum, der im Jahr beginnt, ein
+  `CostsPart` (wie „Ergebnis je Mieter“), Zeilen heißen deshalb `Objekt|Zeitraum`; ist einer davon zugleich der Vorzeitraum des anderen (`doubled`), entfällt die Summe „davor“; mit einem Filter nach Kosten entfallen die Anteile, denn die Abrechnung kennt sie nur für alle
+  Kosten. Mieterhöhungen: ohne Vergleichsmiete und ohne den gemerkten Mindestbetrag, der sonst still den Stand änderte.
+  Mietrückstände ([rentArrearsReportView.ts](../../client/src/rentArrearsReportView.ts)) und Zahlungen
+  ([paymentsReportView.ts](../../client/src/paymentsReportView.ts)) lesen `ledgerTableRows` wie das Mietkonto. Gestundetes kommt aus den
+  Vereinbarungen (`openCents - overdueCents`), weil die Monate nur das laufende Jahr kennen. `monthFacts` ist die einzige Stelle, die einen
+  Monat in Worte fasst; `isElsewhereMonth` (ledgerView.ts) trennt „nicht erfasst“ von „in einem anderen Programm“,
+  `isAfterTransfer` die Monate nach einem Verkauf (Satz je Objekt: `rentTransferNote`). Ohne `withMonths` nur die Summen je Mieter. Kautionen
+  ([depositsReportView.ts](../../client/src/depositsReportView.ts)) teilt Zeilen, `depositTotals` und `depositTotalsText` mit dem Reiter.
 - **Betriebskosten je m² im Verlauf** (#1101, `costPerM2`, [CostPerAreaReport.tsx](../../client/src/components/CostPerAreaReport.tsx),
   Logik in [costPerAreaView.ts](../../client/src/costPerAreaView.ts)): lädt `GET /api/cost-per-area` je Objekt. Diagramm der
   Betriebskosten je m² (nur Zeiträume mit Fläche), Tabelle je Zeitraum mit der Veränderung als zweiter Zeile (als eigene Spalten

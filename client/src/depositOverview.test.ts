@@ -159,6 +159,27 @@ test('Mietende am oder nach dem Übergang eines verkauften Objekts: abrechnen od
   expect(DEPOSIT_ATTENTION_LABELS.settleOrHandOver).toBe(DEPOSIT_ACQUIRER_ACTION)
 })
 
+// Durchsicht #1145 Teil 2, S2: Läuft das Mietverhältnis nach dem Übergang weiter, ist die Kaution zu übergeben
+test('laufendes Mietverhältnis eines verkauften oder übertragenen Objekts mit Kaution: dem Erwerber übergeben, sonst nichts zu tun', () => {
+  const runs = tenancy('r', 'A', '2018-01-01', null, { depositCents: 100000 })
+  const leaves = tenancy('k', 'B', '2018-01-01', '2027-03-31', { depositCents: 50000 })
+  const paid = tenancy('z', 'C', '2018-01-01', null, { depositCents: 50000 })
+  const entries = [entry('1', 'r', '2018-01-02', 'received', 100000), entry('2', 'k', '2018-01-02', 'received', 50000), entry('3', 'z', '2018-01-02', 'received', 50000), entry('4', 'z', '2026-07-01', 'refunded', 50000)]
+  const at = (archivedOn: string | null, archiveReason: 'verkauft' | 'uebertragen' | 'selbstgenutzt') => depositOverview([paid, runs, leaves], UNITS, entries, TODAY, { archivedOn, archiveReason })
+  for (const reason of ['verkauft', 'uebertragen'] as const) {
+    const o = at('2026-06-30', reason)
+    expect(o.rows.map((r) => [r.tenancyId, r.attention])).toEqual([['r', 'handOver'], ['k', 'handOver'], ['z', null]])
+    expect(o.rows[0]?.notes.join(' ')).toContain('Übergeben Sie die Kaution dem Erwerber und belegen Sie die Übergabe')
+    expect(o.rows[0]?.notes.join(' ')).toContain('§ 566a BGB')
+    // Abzurechnen ist nichts
+    expect(o.totals).toMatchObject({ unsettledCount: 0, unsettledCents: 0, uncertainCount: 0, balanceCents: 150000 })
+  }
+  expect(at('2026-06-30', 'selbstgenutzt').rows.every((r) => r.attention === null)).toBe(true)
+  // Der Übergang steht noch bevor
+  expect(at('2027-02-01', 'verkauft').rows.every((r) => r.attention === null)).toBe(true)
+  expect(at(null, 'verkauft').rows.every((r) => r.attention === null)).toBe(true)
+})
+
 // Durchsicht Schritt 4, C4: Welcher Umfang gilt, entscheidet eine Regel für Reiter und Kontextzeile. Wird nach der Wahl
 // „Alle Objekte“ ein Objekt archiviert, zeigen beide wieder das gewählte Objekt.
 test('Umfang der Kautionen: „Alle Objekte“ nur ab zwei nicht archivierten Objekten', () => {

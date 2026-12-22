@@ -383,6 +383,58 @@ zählt `Summe` nur die gezeigten Zeilen, und ihr `Hinweis` nennt den Filter. Die
 `ergebnisse-ueber-die-jahre-<Objekt, Alle-Objekte oder 3-Objekte>.csv`, mit denselben Zusätzen. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige und
 nicht Teil der Zusage.
 
+### Kosten zum Vorjahr als CSV (Seite „Berichte“, „Kosten im Überblick und zum Vorjahr“, „Als CSV exportieren“)
+
+Je Objekt, Abrechnungszeitraum und Kostenart eine Zeile, dazu zwei Zeilen mit dem Anteil von Mietern und Vermieter; ohne
+Summenzeilen. Beginnen im Jahr zwei Zeiträume (nach einer Umstellung), stehen beide in der Datei. Die
+Spalten: `Objekt;Zeitraum;Zeitraum davor;Art;Bezeichnung;Vorjahr (EUR);Betrag (EUR);Veränderung (EUR);Abrechnung`.
+
+`Art` ist `Kostenart` oder `Anteil`; wer die Kosten summiert, nimmt nur die Zeilen `Kostenart`. `Bezeichnung` ist die Kostenart
+oder `Auf Mieter umgelegt` und `Vermieteranteil`. Die Anteile kommen aus der Abrechnung und haben kein Vorjahr; mit einem Filter
+nach Kosten fehlen sie. Sind für den Zeitraum davor keine Kosten erfasst, bleiben `Vorjahr` und `Veränderung` leer; ist er
+nur verschieden lang, bleibt `Veränderung` leer. Ein Objekt ohne
+Kosten im Zeitraum hat keine Zeile. `Abrechnung` ist `Entwurf` oder `abgeschlossen`. Die Datei heißt
+`kosten-zum-vorjahr-<Objekt, Alle-Objekte oder 3-Objekte>-<Zeitraum>.csv`.
+
+### Nachzahlungen und Guthaben als CSV (Seite „Berichte“, „Nachzahlungen und Guthaben aus Abrechnungen“, „Als CSV exportieren“)
+
+Je Posten eine Zeile mit denselben Spalten wie „Als CSV“ an der Karte im Mietkonto, bei mehreren Objekten mit der Spalte `Objekt`
+davor. Die Datei heißt `nachzahlungen-und-guthaben-<Objekt, Alle-Objekte oder 3-Objekte>-<Jahr>.csv`.
+
+### Mietrückstände als CSV (Seite „Berichte“, „Mietrückstände“, „Als CSV exportieren“)
+
+Je Mieter eine Zeile, auch wenn nur eine sonstige Forderung offen ist. Die Spalten (bei mehreren Objekten `Objekt` davor):
+`Mieter;Wohnung;Ausgezogen am;Rückstand (EUR);In Raten gestundet (EUR);Nur noch über die Abrechnung (EUR);Mietrückstand aus einem anderen Programm (EUR);Sonstige Forderungen offen (EUR);Hinweis`.
+
+Jede Spalte ist ein eigener Betrag, keiner steckt in einem anderen. Leer heißt: nichts offen oder nicht bekannt. Die Datei heißt
+`mietrueckstaende-<Objekt, Alle-Objekte oder 3-Objekte>-<Tag>.csv`.
+
+### Zahlungen je Monat als CSV (Seite „Berichte“, „Zahlungen je Monat“, „Als CSV exportieren“)
+
+Je Mieter und Monat eine Zeile. Die Spalten (bei mehreren Objekten `Objekt` davor):
+`Mieter;Wohnung;Monat;Vereinbart (EUR);Gezahlt (EUR);Offen (EUR);Stand`.
+
+`Gezahlt` ist, was für den Monat zählt, auch wenn es früher oder später einging. Ein nicht geführter Monat hat leere Beträge und den Grund
+in `Stand`. `Offen` ist nur der Rückstand; Gestundetes und was nur noch über die Abrechnung geht, nennt `Stand`. Offenes aus früheren
+Jahren hat eine eigene Zeile (`vor 2026` in der Spalte `Monat`). Die Datei heißt
+`zahlungen-je-monat-<Objekt, Alle-Objekte oder 3-Objekte>-<Jahr>.csv`.
+
+Ohne „Monate zeigen“ (Vorgabe ab fünf Objekten) hat die Datei je Mieter eine Zeile und heißt `zahlungen-je-mieter-…`. Die Spalten:
+`Mieter;Wohnung;Jahr;Vereinbart (EUR);Gezahlt im Jahr (EUR);Rückstand (EUR);Stand;Hinweis`.
+
+### Kautionen als CSV (Seite „Berichte“, „Kautionen“, „Als CSV exportieren“)
+
+Je Kaution eine Zeile mit denselben Spalten wie „Als CSV“ im Reiter „Kautionen“ des Mietkontos, bei mehreren Objekten mit der Spalte
+`Objekt`. Die Datei heißt `kautionen-<Objekt, Alle-Objekte oder 3-Objekte>-<Tag>.csv`.
+
+### Mieterhöhungen als CSV (Seite „Berichte“, „Mieterhöhungen im Überblick“, „Als CSV exportieren“)
+
+Je Mietverhältnis eine Zeile mit denselben Spalten wie „Als CSV“ im Fenster der Stammdaten, bei mehreren Objekten mit der Spalte
+`Objekt` davor, immer ohne Vergleichsmiete. Die Datei heißt `mieterhoehungen-<Objekt, Alle-Objekte oder 3-Objekte>-<Tag>.csv`.
+
+Alle sechs Dateien enden mit Filter auf `-gefiltert` und, wenn sich ein Objekt nicht laden ließ, auf `-unvollständig`; „Gruppieren
+nach“ ändert sie nicht.
+
 ### Listen als CSV (über jeder Liste, etwa Wohnungen, Kosten, Mietkonto, Kautionen oder Unterlagen, „Als CSV“)
 
 Die Datei enthält genau die Zeilen, die du gerade siehst, in derselben Reihenfolge, dazu Spalten, die am Bildschirm

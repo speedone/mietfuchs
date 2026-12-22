@@ -2,7 +2,7 @@
 // Forderungen, Nachzahlungen und Guthaben aus Abrechnungen. Hier wird nichts gerechnet: Beträge und Texte kommen aus dem
 // Mietkonto des Servers und aus ledgerView.ts, tenantClaimsView.ts und settlementClaimsView.ts.
 import { fmtDate, fmtEuro } from './api'
-import { closingLines, deferredText, fullyElsewhere, ledgerStartText, notDemandableNotes, ownSollCents, rentElsewhereText, rentTransferText, rentUnclaimedText, rowStanding, withoutRentAfterTransfer } from './ledgerView'
+import { closingLines, deferredText, fullyElsewhere, isElsewhereMonth, ledgerStartText, notDemandableNotes, ownSollCents, rentElsewhereText, rentTransferText, rentUnclaimedText, rowStanding, withoutRentAfterTransfer } from './ledgerView'
 import { arrearsOffsetNote, claimView, payoutCents } from './settlementClaimsView'
 import { centsSearchText, type TableSpec } from './tableView'
 import { SUPERSEDED_TEXT } from './tenantClaimForm'
@@ -22,7 +22,7 @@ const sentences = (parts: readonly (string | null | undefined | false)[]): strin
 
 export type LedgerStanding = 'arrears' | 'credit' | 'even' | 'unknown' | 'elsewhere'
 // `even` umfasst auch „fällig seit …“ und „über die Abrechnung“: kein Rückstand, aber nicht „nichts offen“.
-const STANDING: Record<LedgerStanding, { label: string; order: number }> = {
+export const LEDGER_STANDING: Record<LedgerStanding, { label: string; order: number }> = {
   arrears: { label: 'Im Rückstand', order: 0 }, credit: { label: 'Vorausbezahlt', order: 1 }, even: { label: 'Kein Rückstand', order: 2 }, unknown: { label: 'Nicht erfasst', order: 3 },
   elsewhere: { label: 'In einem anderen Programm', order: 4 },
 }
@@ -95,7 +95,7 @@ export function ledgerTableRows(ledger: RentLedger, { claims, yearStatements = [
     const due = row.months.filter((m) => m.sollCents > 0)
     // #1119: Monate, die ein anderes Programm führt, fehlen hier zu Recht; der Hinweis nennt sie, „nicht erfasst“ hieße Lücke.
     const away = row.rentElsewhere
-    const isAway = (m: { month: number }): boolean => away !== undefined && (away.from === null || `${ledger.year}-${String(m.month).padStart(2, '0')}` >= away.from)
+    const isAway = (m: { month: number }): boolean => isElsewhereMonth(row, ledger.year, m.month)
     const missing = due.filter((m) => m.status === 'notRecorded' && !isAway(m)).length
     const sollCents = ownSollCents(row)
     const noRent = row.sollYearCents === 0 && !withoutRentAfterTransfer(row)
@@ -202,7 +202,7 @@ export const ledgerTableSpec = (year: number, currentYear: number = year): Table
     { id: 'hint', label: 'Hinweis', value: (r) => r.notes.join(' ') || null, parts: (r) => [...r.notes, ...notDemandableShort(r)], in: ['print'] },
     { id: 'hintFull', label: 'Hinweis', value: (r) => joined([...r.notes, ...notDemandableNotes(r.notDemandable).map((n) => n.text)]), in: ['csv'] },
   ],
-  groupings: [{ id: 'standing', label: 'Status', of: (r) => ({ key: r.standing, ...STANDING[r.standing] }) }],
+  groupings: [{ id: 'standing', label: 'Status', of: (r) => ({ key: r.standing, ...LEDGER_STANDING[r.standing] }) }],
   footnotes: footnotes(year, currentYear),
   sums: [
     { label: 'Soll', format: 'cents', of: (rows) => sum(rows, (r) => r.sollCents) },
@@ -217,7 +217,7 @@ export const ledgerTableSpec = (year: number, currentYear: number = year): Table
     { label: 'Nachzahlungen offen', format: 'cents', of: (rows) => sum(rows, (r) => r.statementOpenCents) },
     { label: 'Forderungen offen', format: 'cents', of: (rows) => sum(rows, (r) => r.claimsOpenCents) },
   ],
-  filters: (Object.keys(STANDING) as LedgerStanding[]).map((s) => ({ id: s, label: STANDING[s].label, group: 'Status', test: (r: LedgerTableRow) => r.standing === s })),
+  filters: (Object.keys(LEDGER_STANDING) as LedgerStanding[]).map((s) => ({ id: s, label: LEDGER_STANDING[s].label, group: 'Status', test: (r: LedgerTableRow) => r.standing === s })),
 })
 
 // ---------- Sonstige Forderungen ----------

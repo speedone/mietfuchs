@@ -61,6 +61,9 @@ export const ownSollCents = (row: Pick<RentLedgerRow, 'sollYearCents' | 'rentEls
 // gezahlte Januarmiete ist Übertrag und Soll des Jahres, auch wenn das andere Programm ab Januar gilt.
 export const fullyElsewhere = (row: RentLedgerRow): boolean => row.rentElsewhere !== undefined && row.sollYearCents > 0 && ownSollCents(row) === 0
   && row.paidYearCents === 0 && row.arrearsCents === 0 && row.openingBalanceCents === 0 && row.closingBalanceCents === 0
+// Ob ein Monat des Jahres im anderen Programm steht
+export const isElsewhereMonth = (row: Pick<RentLedgerRow, 'rentElsewhere'>, year: number, month: number): boolean =>
+  row.rentElsewhere !== undefined && (row.rentElsewhere.from === null || `${year}-${String(month).padStart(2, '0')}` >= row.rentElsewhere.from)
 export function rentElsewhereText(row: Pick<RentLedgerRow, 'rentElsewhere'> & Partial<Pick<RentLedgerRow, 'sollYearCents'>>, year: number): string | null {
   const from = row.rentElsewhere?.from
   if (from === undefined) return null
@@ -76,6 +79,9 @@ export function rentElsewhereText(row: Pick<RentLedgerRow, 'rentElsewhere'> & Pa
 export const withoutRentAfterTransfer = (row: Pick<RentLedgerRow, 'rentTransfer' | 'sollYearCents'>): boolean => row.rentTransfer?.whole === true && row.sollYearCents === 0
 export const isAfterTransfer = (row: Pick<RentLedgerRow, 'rentTransfer'>, year: number, month: number): boolean =>
   row.rentTransfer !== undefined && `${year}-${String(month).padStart(2, '0')}` >= row.rentTransfer.from
+// Der Satz je Objekt für die Berichte (#1145); `names` leer bei nur einem Objekt. Den Tag nennt der Satz zum Archiv.
+export const rentTransferNote = (names: readonly string[]): string =>
+  `Verkauft oder übertragen${names.length > 0 ? `: ${andList(names)}` : ''}. Miete nach dem Übergang gebührt dem Erwerber und steht nicht als offen da.`
 export function rentTransferText(row: Pick<RentLedgerRow, 'rentTransfer'>): string | null {
   const t = row.rentTransfer
   if (t === undefined) return null

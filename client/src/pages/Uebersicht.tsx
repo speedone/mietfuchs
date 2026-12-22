@@ -8,6 +8,7 @@ import { isFresh, useLoad } from '../useLoad'
 import LoadGate from '../components/LoadGate'
 import { usePeriod } from '../period'
 import { periodCosts } from '../costPeriods'
+import { compareCosts } from '../costComparison'
 import { settlementTotals } from '../../../shared/settlementTotals.ts'
 import CarryNote, { NoteText } from '../components/CarryNote'
 import { carryParts, tenantResult } from '../settlementOverview'
@@ -20,10 +21,6 @@ import PageHeader from '../components/PageHeader'
 import Table from '../components/Table'
 import { NoticeBox } from '../components/Notice'
 import Card from '../components/Card'
-
-// Ab dieser Abweichung zum Vorjahr gilt eine Kostenart als auffällig.
-// Mieter dürfen Belege einsehen - größere Sprünge sollte man erklären können.
-const NOTABLE_CHANGE_PCT = 25
 
 // `embedded`: als Reiter „Überblick & Vorjahr“ der Seite Kosten (#991, Schritt 4), ohne eigenen Seitenkopf; der Stand
 // der Abrechnung steht dann als Zeile über dem Inhalt (mitgedruckt wie vorher im Untertitel).
@@ -65,23 +62,11 @@ export default function Uebersicht({ onNavigate, embedded = false, onCarryOver }
   const separateCents = periods.find((p) => p.key === key)?.separateCents ?? 0
   // Die Salden gehören zur Betriebskostenabrechnung; ohne deren Kosten sind sie kein Ergebnis (#142).
   const settledCosts = (periods.find((p) => p.key === key)?.totalCents ?? 0) - separateCents !== 0
-  // Ohne Kosten im Jahr gibt es nichts zu vergleichen (#142): Jede Kostenart des Vorjahres stünde
-  // sonst mit „−100 %“ da, und das hieße nur, dass noch nichts erfasst ist.
-  const hasCosts = cur.size > 0
-  const categories = useMemo(
-    () => (hasCosts ? [...new Set([...cur.keys(), ...prev.keys()])].sort((a, b) => (cur.get(b) ?? 0) - (cur.get(a) ?? 0)) : []),
-    [cur, prev, hasCosts],
-  )
-  const maxCents = Math.max(1, ...categories.map((c) => Math.max(cur.get(c) ?? 0, prev.get(c) ?? 0)))
-  const hasPrev = prev.size > 0
-
+  const comparison = useMemo(() => compareCosts(cur, prev), [cur, prev])
+  const { hasCosts, hasPrevious: hasPrev, lines } = comparison
+  const maxCents = Math.max(1, ...lines.map((c) => Math.max(c.currentCents, c.previousCents)))
   // Auffällige Abweichungen zum Vorjahr (nur wenn es Vorjahresdaten gibt)
-  const notable = categories.filter((c) => {
-    const p = prev.get(c) ?? 0
-    const k = cur.get(c) ?? 0
-    if (p === 0 || k === 0) return false
-    return Math.abs(k - p) / p * 100 >= NOTABLE_CHANGE_PCT
-  })
+  const notable = lines.filter((c) => c.notable)
 
   const maxYearCents = Math.max(1, ...periods.map((p) => p.totalCents))
 
@@ -89,15 +74,6 @@ export default function Uebersicht({ onNavigate, embedded = false, onCarryOver }
   const kpi = settlement ? settlementTotals(settlement) : null
   // Die Kostenarten und der Verlauf zählen die Rechnungen (Positionen); mit Vorratsbrennstoff heißt der Verlauf so.
   const stockFuel = plants.some((p) => isStockEnergy(billingEnergy(p)))
-
-  const pctText = (catKey: string) => {
-    const p = prev.get(catKey) ?? 0
-    const k = cur.get(catKey) ?? 0
-    if (p === 0) return k > 0 ? 'neu' : ''
-    const pct = ((k - p) / p) * 100
-    const s = `${pct > 0 ? '+' : ''}${pct.toLocaleString('de-DE', { maximumFractionDigits: 0 })} %`
-    return s
-  }
 
   const stand = isFresh(loadState) ? (settlement?.closed
     ? <span className="badge green">Abrechnung abgeschlossen</span>
@@ -115,7 +91,7 @@ export default function Uebersicht({ onNavigate, embedded = false, onCarryOver }
 
       {notable.length > 0 && (
         <NoticeBox level="warning" title="Auffällige Abweichung zum Vorjahr"
-          action={`${notable.map((c) => `${c} (${pctText(c)})`).join(', ')} - Belege prüfen, Mieter fragen bei großen Sprüngen erfahrungsgemäß nach.`} />
+          action={`${notable.map((c) => `${c.category} (${c.change})`).join(', ')} - Belege prüfen, Mieter fragen bei großen Sprüngen erfahrungsgemäß nach.`} />
       )}
 
       {settlement && (
@@ -173,7 +149,7 @@ export default function Uebersicht({ onNavigate, embedded = false, onCarryOver }
             <span className="bar-key prev" /> {at.previousLabel} <span className="bar-key" /> {label}
           </p>
         )}
-        {categories.length === 0 ? (
+        {lines.length === 0 ? (
           // Leerzustand mit Knopf statt Textlink (#991, zweite Durchsicht der Einheitlichkeit)
           <EmptyState action={{ label: 'Zum Eingang', onClick: () => onNavigate('eingang') }}>
             Für {label} sind noch keine Kosten erfasst. Legen Sie Kostenpositionen im Reiter „Positionen“ an oder Belege im Eingang ab.
@@ -190,10 +166,7 @@ export default function Uebersicht({ onNavigate, embedded = false, onCarryOver }
               </tr>
             </thead>
             <tbody>
-              {categories.map((c) => {
-                const p = prev.get(c) ?? 0
-                const k = cur.get(c) ?? 0
-                const warn = notable.includes(c)
+              {lines.map(({ category: c, previousCents: p, currentCents: k, change, notable: warn }) => {
                 return (
                   <tr key={c}>
                     <td>
@@ -213,7 +186,7 @@ export default function Uebersicht({ onNavigate, embedded = false, onCarryOver }
                     <td className="num muted">{hasPrev ? (p ? fmtEuro(p) : '-') : '-'}</td>
                     <td className="num">{k ? fmtEuro(k) : '-'}</td>
                     <td className="num">
-                      {warn ? <span className="badge red">{pctText(c)}</span> : <span className="muted">{hasPrev ? pctText(c) : ''}</span>}
+                      {warn ? <span className="badge red">{change}</span> : <span className="muted">{hasPrev ? change : ''}</span>}
                     </td>
                   </tr>
                 )
@@ -223,8 +196,8 @@ export default function Uebersicht({ onNavigate, embedded = false, onCarryOver }
               <tr>
                 <td>Summe</td>
                 <td />
-                <td className="num">{hasPrev ? fmtEuro([...prev.values()].reduce((a, b) => a + b, 0)) : '-'}</td>
-                <td className="num">{fmtEuro([...cur.values()].reduce((a, b) => a + b, 0))}</td>
+                <td className="num">{hasPrev ? fmtEuro(comparison.previousCents) : '-'}</td>
+                <td className="num">{fmtEuro(comparison.currentCents)}</td>
                 <td />
               </tr>
             </tfoot>

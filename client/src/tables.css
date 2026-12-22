@@ -45,7 +45,7 @@ tbody tr.group-head > th { font-size: inherit; font-weight: var(--weight-strong)
 /* Eine Zahlenspalte, deren Zelle auch Worte trägt, bricht um; Beträge hält `.nowrap` zusammen (#1144: „Ergebnis“ lag am Schirm außerhalb des Bildes) */
 td.num.wraps { white-space: normal; }
 /* Neben mehrzeiligen Zellen stand der Name der Zeile sonst unten */
-tr:has(> td.num.wraps) > th[scope="row"] { vertical-align: top; }
+tr:has(> td.num.wraps) > th[scope="row"], .report-rows th[scope="row"] { vertical-align: top; }
 /* Der Name der Zeile trägt keinen Strich, wo ihre Zellen keinen haben (über `row-notices` und in der letzten Zeile) */
 @media screen and (min-width: 641px) {
   tr:has(+ tr.row-notices) > th[scope="row"], tbody > tr:last-child > th[scope="row"] { border-bottom: none; }

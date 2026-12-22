@@ -7,8 +7,9 @@ export type PrintRows = readonly (readonly string[])[]
 // Ein Teil mit eigener Überschrift, darin Gruppen mit Kopfzeile (`head`, null: ohne). Berichte (#1144): `columns` eigene
 // Spalten dieses Teils statt der des Blatts, `foot` eine Summenzeile unter der Gruppe, je Spalte eine Zelle; `notes` Sätze
 // unter der Tabelle; `headed`: Der Titel steht im Tabellenkopf, der sich je Seite wiederholt, statt darüber (Tabellen, die über eine
-// Seite reichen können); `ownPage`: beginnt dazu auf einer neuen Seite.
-export type PrintSection = { title: string | null; ownPage?: true; headed?: true; notes?: readonly string[]; columns?: readonly PrintColumn[]; groups: readonly { head: string | null; rows: PrintRows; foot?: readonly string[] }[] }
+// Seite reichen können); `ownPage`: beginnt dazu auf einer neuen Seite;
+// `keepGroups`: Eine Gruppe wird nicht über zwei Seiten gerissen (nur, wo jede kürzer als eine Seite ist).
+export type PrintSection = { title: string | null; ownPage?: true; headed?: true; keepGroups?: true; notes?: readonly string[]; columns?: readonly PrintColumn[]; groups: readonly { head: string | null; rows: PrintRows; foot?: readonly string[] }[] }
 export type PrintList = {
   title: string
   facts: readonly { label: string; value: string }[]

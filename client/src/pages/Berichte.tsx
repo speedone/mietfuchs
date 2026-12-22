@@ -1,16 +1,15 @@
 // Seite „Berichte“ (#1099, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md; bis #1128 „Auswertungen“): die
 // Berichte als Kacheln nach Fragen, jede mit einem Satz und „Ansehen“. Ein Bericht (Art `report`, reportViews.tsx) steht
 // seit #1128 in der Seite statt der Kacheln, über die ganze Breite (seine Tabellen sind bis 1180 px breit, neben einer
-// Liste wären sie zu eng); `berichte:<Kennung>` springt hinein (`useViewJump`). Zahlen, die in einer Arbeitsseite stehen,
-// weil man dort mit ihnen arbeitet (Art `link`), stehen darunter als kurze Liste „Zahlen in den Arbeitsseiten“ mit einem
-// Knopf zu ihrem Ort. Die Seite selbst rechnet und lädt nichts; was sie zeigt, steht in reports.ts.
+// Liste wären sie zu eng); `berichte:<Kennung>` springt hinein (`useViewJump`). Die Anlage V (Art `link`) bleibt
+// eine Arbeitsseite; ihre Kachel steht unter „Steuer“ und führt mit „Zu …“ dorthin. Die Seite selbst rechnet nichts und lädt nur bei leerem Objekt (`useReportStock`); was sie zeigt, steht in reports.ts.
 import { useEffect, useRef, useState } from 'react'
 import PageHeader from '../components/PageHeader'
 import Card from '../components/Card'
 import { useProperty } from '../property'
-import { isArchived } from '../../../shared/archive.ts'
 import { andList } from '../../../shared/wording.ts'
-import { REPORTS, reportSections, whereOf, type ReportLink, type ReportView, type ReportViewId } from '../reports'
+import { useReportStock } from '../reportStock'
+import { REPORTS, reportSections, whereOf, type ReportView, type ReportViewId } from '../reports'
 import { REPORT_VIEWS, reportView } from '../reportViews'
 import type { NavTarget } from '../nav'
 import { focusPageTitle, type JumpTarget } from '../focus'
@@ -53,10 +52,9 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
   // Sitzung gemerkt wie die Reiter (`useStoredTab`); „← Alle Berichte“ vergisst ihn. Gemerkt wird nur, was die Kachel
   // geöffnet hat: Ein Bericht aus einem Sprung (Knopf am alten Ort, Suche) bliebe sonst stehen, und ein späterer Klick
   // auf „Berichte“ in der Seitenleiste landete in ihm statt bei den Kacheln (Integrationsdurchsicht #1128).
-  // Ein Bericht, dessen Kachel zum Bestand einen Grund zeigt oder fehlt (etwa ein Objekt ohne Wohnung, „alle Objekte“ bei
-  // einem), öffnet weder gemerkt noch per Sprung (Durchsicht #1128 Schritt 3, Integrationsdurchsicht); die Kacheln nennen
+  // Ein Bericht, dessen Kachel zum Bestand einen Grund zeigt (etwa ein Objekt ohne Wohnung), öffnet weder gemerkt noch per Sprung (Durchsicht #1128 Schritt 3, Integrationsdurchsicht); die Kacheln nennen
   // den Grund. Die Seite hängt erst mit geladenem Bestand ein.
-  const stock = { activeProperties: properties.filter((p) => !isArchived(p)).length, units: units.length, tenancies: tenancies.length }
+  const stock = useReportStock(units.length, tenancies.length)
   const fitsStock = (view: ReportViewId) =>
     (REPORTS.find((e): e is ReportView => e.kind === 'report' && e.view === view)?.fits?.(stock) ?? 'show') === 'show'
   const [open, setOpenState] = useState<ReportViewId | null>(() => {
@@ -100,8 +98,7 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
     back.current = open
     setOpen(null)
   }
-  const sections = reportSections(stock, REPORTS.filter((e): e is ReportView => e.kind === 'report'))
-  const links = reportSections(stock, REPORTS.filter((e): e is ReportLink => e.kind === 'link')).flatMap((s) => s.tiles)
+  const sections = reportSections(stock)
   const View = open === null ? null : reportView(open)
   // Die Kontextzeile folgt der Wahl im Bericht
   const scope = open === null ? undefined : REPORT_SOURCES[open]
@@ -119,7 +116,7 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
       {/* „Kosten je Wohnung“ zählt das Jahr der Zahlung wie die Steuer; die Kontextzeile nennt dann das Kalenderjahr (wie
           vorher der Reiter der Kosten, Durchsicht #1010 S2) */}
       <PageHeader context={sel?.scope.counts === 'day' ? 'property' : 'period'} place={place} span={span} own={open !== null} title="Berichte"
-        subtitle="Die Berichte nach Fragen geordnet, darunter, wo weitere Zahlen in den Arbeitsseiten stehen." />
+        subtitle="Die Berichte nach Fragen geordnet, zum Ansehen, Drucken und Speichern." />
       {View ? <ReportFilterProvider value={shared}><View onClose={close} onNavigate={onNavigate} settings={settings} /></ReportFilterProvider> : <><SetFilters {...shared} />{sections.map((s) => (
         <section key={s.id} aria-labelledby={`berichte-${s.id}`}>
           <h2 id={`berichte-${s.id}`} className="help-section">{s.title}</h2>
@@ -131,7 +128,9 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
                   <div className="mt-auto pt-1">
                     {reason !== null
                       ? <p className="text-s m-0">{reason}</p>
-                      : <button type="button" className="btn small secondary" data-report-view={entry.view} onClick={() => setOpen(entry.view)}>Ansehen{' '}<span className="sr-only">({entry.title})</span></button>}
+                      : entry.kind === 'report'
+                        ? <button type="button" className="btn small secondary" data-report-view={entry.view} onClick={() => setOpen(entry.view)}>Ansehen{' '}<span className="sr-only">({entry.title})</span></button>
+                        : <button type="button" className="btn small secondary" onClick={() => onNavigate(entry.target)}>Zu {whereOf(entry)} →</button>}
                   </div>
                 </Card>
               </li>
@@ -139,34 +138,8 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
           </ul>
         </section>
       ))}
-      {links.length > 0 && (
-        <section aria-labelledby="berichte-links">
-          <h2 id="berichte-links" className="help-section">Zahlen in den Arbeitsseiten</h2>
-          <ul className="card list-none m-0 grid gap-3">
-            {links.map(({ entry, reason }) => (
-              <li key={entry.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <div className="min-w-0 flex-1">
-                  <strong>{entry.title}</strong>
-                  <p className="muted text-s m-0">{entry.text}</p>
-                </div>
-                {reason !== null ? <p className="text-s m-0">{reason}</p> : <LinkButton entry={entry} onNavigate={onNavigate} />}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
       </>}
     </>
-  )
-}
-
-// Der Knopf beginnt mit dem sichtbaren Wort, der Titel steht für Vorleser dahinter (WCAG 2.5.3): Zwei Zeilen können an
-// denselben Ort führen (Zahlungen je Monat und Nachzahlungen und Guthaben aus Abrechnungen).
-function LinkButton({ entry, onNavigate }: { entry: ReportLink; onNavigate: Props['onNavigate'] }) {
-  return (
-    <button type="button" className="btn small secondary" onClick={() => onNavigate(entry.target, entry.focus)}>
-      Zu {whereOf(entry)} →{' '}<span className="sr-only">({entry.title})</span>
-    </button>
   )
 }
 
@@ -183,13 +156,16 @@ function SetFilters({ filter, setFilter }: ReportFilterState) {
   if (marks.length === 0) return null
   const { views, every } = reportReach(filter, properties, thisYear, period)
   const titles = REPORTS.flatMap((e) => (e.kind === 'report' && views.includes(e.view) ? [`„${e.title}“`] : []))
+  // Gilt er fast überall, die Ausnahmen statt einer langen Aufzählung
+  const without = REPORTS.flatMap((e) => (e.kind === 'report' && views.includes(e.view) ? [] : [`„${e.title}“`]))
+  const where = without.length > 0 && without.length <= 3 && titles.length > without.length ? `allen Berichten außer ${andList(without)}` : andList(titles)
   const change = (next: typeof filter) => {
     setFilter(next)
     if (marksOf(next).length === 0) focusPageTitle()
   }
   return (
     <div className="grid gap-1 mb-3 no-print">
-      <p className="muted text-s m-0">{`Gesetzte Filter, sie gelten in ${andList(titles)}${every ? '' : ', soweit sie dort passen'}:`}</p>
+      <p className="muted text-s m-0">{`Gesetzte Filter, sie gelten in ${where}${every ? '' : ', soweit sie dort passen'}:`}</p>
       <FilterMarks panel={panel} marks={marks} value={toFilterValue(filter)} onReset={() => change(resetReportFilter(filter))} onChange={(v) => change(currentIfNone(fromFilterValue(filter, v)))} />
     </div>
   )

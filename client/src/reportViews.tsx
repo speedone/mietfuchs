@@ -16,6 +16,12 @@ import CostsByUnitReport from './components/CostsByUnitReport'
 import TenantResultsReport from './components/TenantOverviewReport'
 import OccupancyReport from './components/OccupancyReport'
 import WasteReportView from './components/WasteReport'
+import CostsOverviewReport from './components/CostsOverviewReport'
+import SettlementClaimsReport from './components/SettlementClaimsReport'
+import RentIncreaseReport from './components/RentIncreaseReport'
+import RentArrearsReport from './components/RentArrearsReport'
+import PaymentsReport from './components/PaymentsReport'
+import DepositsReport from './components/DepositsReport'
 
 export type ReportViewProps = {
   onClose: () => void
@@ -36,6 +42,13 @@ export const REPORT_VIEWS: Record<ReportViewId, ComponentType<ReportViewProps>> 
   tenantResults: TenantResultsReport,
   occupancy: OccupancyReport,
   wasteReport: WasteReportView,
+  // #1145: vorher nur Links auf Kosten, Mietkonto und Stammdaten
+  costsOverview: CostsOverviewReport,
+  settlementClaims: SettlementClaimsReport,
+  rentIncreases: RentIncreaseReport,
+  rentArrears: RentArrearsReport,
+  payments: PaymentsReport,
+  deposits: DepositsReport,
 }
 
 // Der Baustein eines Berichts

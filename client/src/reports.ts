@@ -1,17 +1,15 @@
 // Die Seite „Berichte“ (#1099, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md; bis #1128 „Auswertungen“): ein Wegweiser zu
 // den Ansichten, die verstreut auf Kosten, Abrechnung, Mietkonto, Stammdaten, Steuer und Cockpit liegen, nach Fragen
-// geordnet. Die Seite rechnet nichts; ein Eintrag `report` öffnet seinen Bericht in der Seite, ein Eintrag `link` springt in die vorhandene Ansicht einer Arbeitsseite (Seite, Reiter oder Fenster), die
-// bleibt, wo sie ist. Ohne DOM prüfbar (reports.test.ts).
+// geordnet. Die Seite rechnet nichts; ein Eintrag `report` öffnet seinen Bericht in der Seite, ein Eintrag `link` springt in die
+// vorhandene Ansicht einer Arbeitsseite, die bleibt, wo sie ist. Ohne DOM prüfbar (reports.test.ts).
 //
 // **Ein Verzeichnis, das wächst** (#1100, #1101): Ein neuer Bericht ist ein Eintrag der Art `report` in `REPORTS`, seine
 // Kennung kommt in `ReportViewId`, sein Baustein in `REPORT_VIEWS` (reportViews.tsx). Ohne Gruppe steht er unter „Neue
 // Berichte“, mit Gruppe unter seiner Frage. Sonst ändert sich nichts.
 import { splitTarget, tabLabel, viewLabel, type NavTarget, type PAGE_VIEWS } from './nav'
-import { drawerTarget, RENT_ARREARS_TARGET, SETTLEMENT_CLAIMS_TARGET } from './jumpTargets'
-import type { JumpTarget } from './focus'
 
-// Was die Seite vom Bestand weiß: nicht archivierte Objekte, Wohnungen und Mietverhältnisse des gewählten Objekts.
-export type ReportStock = { activeProperties: number; units: number; tenancies: number }
+// Was die Seite vom Bestand weiß: Wohnungen und Mietverhältnisse des gewählten Objekts.
+export type ReportStock = { units: number; tenancies: number }
 
 export type ReportGroupId = 'kosten' | 'abrechnung' | 'zahlungen' | 'miete' | 'belegung' | 'steuer' | 'neu'
 export const REPORT_GROUPS: readonly { id: ReportGroupId; title: string }[] = [
@@ -25,9 +23,8 @@ export const REPORT_GROUPS: readonly { id: ReportGroupId; title: string }[] = [
   { id: 'neu', title: 'Neue Berichte' },
 ]
 
-// Ob die Ansicht zum Bestand passt: zeigen, weglassen (sie ergäbe nichts, etwa „alle Objekte“ bei einem) oder mit Grund
-// statt Knopf (es fehlt eine Voraussetzung, die man anlegen kann).
-export type ReportFit = 'show' | 'hide' | { reason: string }
+// Ob die Ansicht zum Bestand passt: zeigen oder mit Grund statt Knopf (es fehlt eine Voraussetzung, die man anlegen kann).
+export type ReportFit = 'show' | { reason: string }
 
 type ReportBase = {
   id: string
@@ -37,8 +34,8 @@ type ReportBase = {
   text: string
   fits?: (stock: ReportStock) => ReportFit
 }
-// Ein Sprung in eine vorhandene Ansicht. `where` nur, wenn sich der Ort nicht aus dem Ziel ergibt (Cockpit „Alle Objekte“).
-export type ReportLink = ReportBase & { kind: 'link'; target: NavTarget; focus?: JumpTarget; where?: string }
+// Ein Sprung in eine vorhandene Ansicht, seit #1145 nur noch die Anlage V: Dort gibt man auch ein, was in ihr steht.
+export type ReportLink = ReportBase & { kind: 'link'; target: NavTarget }
 // Die Kennungen der Berichte mit eigenem Baustein, je eine in REPORT_VIEWS (reportViews.tsx).
 // `tenantResultsAll` ist seit #1144 nur noch ein Sprungziel: „Ergebnis je Mieter“ mit allen Objekten (Berichte.tsx)
 export type ReportViewId = Exclude<keyof typeof PAGE_VIEWS.berichte, 'tenantResultsAll'>
@@ -50,14 +47,12 @@ const NO_UNIT = 'Erst mit einer Wohnung in den Stammdaten.'
 const NO_TENANCY = 'Erst mit einem Mietverhältnis.'
 const needsUnit = (s: ReportStock): ReportFit => (s.units > 0 ? 'show' : { reason: NO_UNIT })
 const needsTenancy = (s: ReportStock): ReportFit => (s.tenancies > 0 ? 'show' : { reason: NO_TENANCY })
-// „Alle Objekte“ erst ab zwei nicht archivierten, wie die Fenster und das Cockpit selbst
-const needsMany = (s: ReportStock): ReportFit => (s.activeProperties >= 2 ? 'show' : 'hide')
 
 export const REPORTS: readonly ReportEntry[] = [
   {
-    kind: 'link', id: 'costsOverview', group: 'kosten', title: 'Kosten im Überblick und zum Vorjahr',
-    text: 'Die Kosten des Zeitraums nach Kostenart, daneben das Vorjahr und was sich geändert hat.',
-    target: 'kosten:vergleich',
+    kind: 'report', id: 'costsOverview', group: 'kosten', title: 'Kosten im Überblick und zum Vorjahr',
+    text: 'Die Kosten des Zeitraums nach Kostenart, daneben das Vorjahr und was sich geändert hat, mit dem Anteil der Mieter.',
+    view: 'costsOverview',
   },
   {
     kind: 'report', id: 'costsByUnit', group: 'kosten', title: 'Kosten je Wohnung',
@@ -75,35 +70,35 @@ export const REPORTS: readonly ReportEntry[] = [
     view: 'tenantResults', fits: needsTenancy,
   },
   {
-    // #1109: neben „Nachzahlungen und Guthaben aus Abrechnungen“ (offene Posten im Mietkonto) die Ergebnisse selbst über die Jahre
+    // #1109: neben „Nachzahlungen und Guthaben aus Abrechnungen“ (was davon offen ist) die Ergebnisse selbst über die Jahre
     kind: 'report', id: 'resultHistory', group: 'abrechnung', title: 'Ergebnisse der Abrechnungen über die Jahre',
     text: 'Nachzahlung oder Guthaben jedes Mieters in allen Abrechnungszeiträumen, Betriebs- und Heizkosten getrennt, mit Summe je Zeitraum.',
     view: 'resultHistory', fits: needsTenancy,
   },
   {
-    kind: 'link', id: 'rentArrears', group: 'zahlungen', title: 'Mietrückstände',
-    text: 'Was heute fällig und noch offen ist, je Mieter über alle Objekte.',
-    target: 'cockpit', focus: RENT_ARREARS_TARGET, where: 'Cockpit · Alle Objekte', fits: needsMany,
+    kind: 'report', id: 'rentArrears', group: 'zahlungen', title: 'Mietrückstände',
+    text: 'Welche Miete heute fällig und noch offen ist, je Mieter, getrennt davon Gestundetes und sonstige Forderungen.',
+    view: 'rentArrears', fits: needsTenancy,
   },
   {
-    kind: 'link', id: 'payments', group: 'zahlungen', title: 'Zahlungen je Monat',
-    text: 'Soll und gezahlte Miete je Mieter und Monat im Kalenderjahr, mit offenen Rückständen.',
-    target: 'mietkonto:zahlungen', fits: needsTenancy,
+    kind: 'report', id: 'payments', group: 'zahlungen', title: 'Zahlungen je Monat',
+    text: 'Vereinbarte, gezahlte und offene Miete je Mieter und Monat im Kalenderjahr.',
+    view: 'payments', fits: needsTenancy,
   },
   {
-    kind: 'link', id: 'settlementClaims', group: 'zahlungen', title: 'Nachzahlungen und Guthaben aus Abrechnungen',
-    text: 'Was aus den abgeschlossenen Abrechnungen im gewählten Kalenderjahr noch offen ist: Nachzahlungen und Guthaben je Mieter.',
-    target: 'mietkonto:zahlungen', focus: SETTLEMENT_CLAIMS_TARGET, fits: needsTenancy,
+    kind: 'report', id: 'settlementClaims', group: 'zahlungen', title: 'Nachzahlungen und Guthaben aus Abrechnungen',
+    text: 'Nachzahlungen und Guthaben je Mieter aus den abgeschlossenen Abrechnungen eines Kalenderjahrs, und was davon heute noch offen ist.',
+    view: 'settlementClaims', fits: needsTenancy,
   },
   {
-    kind: 'link', id: 'deposits', group: 'zahlungen', title: 'Kautionen',
-    text: 'Alle Kautionen mit Ein- und Auszahlungen und dem Stand heute.',
-    target: 'mietkonto:kautionen', fits: needsTenancy,
+    kind: 'report', id: 'deposits', group: 'zahlungen', title: 'Kautionen',
+    text: 'Vereinbarte Kaution, Ein- und Auszahlungen und was heute bei Ihnen liegt, auch von ausgezogenen Mietern.',
+    view: 'deposits', fits: needsTenancy,
   },
   {
-    kind: 'link', id: 'rentIncreases', group: 'miete', title: 'Mieterhöhungen im Überblick',
+    kind: 'report', id: 'rentIncreases', group: 'miete', title: 'Mieterhöhungen im Überblick',
     text: 'Je Mietverhältnis, ab wann eine Erhöhung möglich ist und wie viel die Kappungsgrenze erlaubt.',
-    target: 'stammdaten:mietverhaeltnisse', focus: drawerTarget('rentIncreaseOverview'), fits: needsTenancy,
+    view: 'rentIncreases', fits: needsTenancy,
   },
   {
     kind: 'report', id: 'rentHistory', group: 'miete', title: 'Miete im Verlauf',
@@ -123,7 +118,7 @@ export const REPORTS: readonly ReportEntry[] = [
   // #1108: Leerstand nach der Regel der Belegung, Schätzung der entgangenen Miete, Rückstand aus dem Mietkonto
   {
     kind: 'report', id: 'vacancy', group: 'belegung', title: 'Leerstand und Mietausfall',
-    text: 'Freie Tage je Einheit im Kalenderjahr, entgangene Kaltmiete als Schätzung und Mietrückstand laut Mietkonto.',
+    text: 'Freie Tage je Einheit im Kalenderjahr und die entgangene Kaltmiete als Schätzung.',
     view: 'vacancy', fits: needsUnit,
   },
   {
@@ -142,7 +137,6 @@ export const REPORTS: readonly ReportEntry[] = [
 
 // Der Ort der Ansicht, wie Navigation und Reiter ihn nennen: „Seite · Reiter“.
 export function whereOf(entry: ReportLink): string {
-  if (entry.where) return entry.where
   const { tab, view } = splitTarget(entry.target)
   return view === null ? tabLabel(tab) : `${tabLabel(tab)} · ${viewLabel(tab, view)}`
 }
@@ -150,14 +144,13 @@ export function whereOf(entry: ReportLink): string {
 export type ReportTile<E> = { entry: E; reason: string | null }
 export type ReportSection<E> = { id: ReportGroupId; title: string; tiles: ReportTile<E>[] }
 
-// Die Abschnitte der Seite in der Reihenfolge der Fragen; was nicht passt, fehlt, eine Gruppe ohne Kachel ebenso.
+// Die Abschnitte der Seite in der Reihenfolge der Fragen; eine Gruppe ohne Kachel fehlt.
 export function reportSections<E extends ReportLink | ReportView<string>>(stock: ReportStock, entries: readonly E[]): ReportSection<E>[]
 export function reportSections(stock: ReportStock): ReportSection<ReportEntry>[]
 export function reportSections(stock: ReportStock, entries: readonly (ReportLink | ReportView<string>)[] = REPORTS): ReportSection<ReportLink | ReportView<string>>[] {
   return REPORT_GROUPS.flatMap((g) => {
     const tiles = entries.filter((e) => e.group === g.id).flatMap((entry) => {
       const fit = entry.fits?.(stock) ?? 'show'
-      if (fit === 'hide') return []
       return [{ entry, reason: fit === 'show' ? null : fit.reason }]
     })
     return tiles.length > 0 ? [{ id: g.id, title: g.title, tiles }] : []

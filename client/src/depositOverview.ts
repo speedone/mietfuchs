@@ -8,26 +8,33 @@ import { depositState, depositsAfterMoveOut } from '../../shared/deposit.ts'
 import { fmtDate, fmtEuro } from './api'
 import { DEPOSIT_OVER_TEXT, depositKindText, depositStatusLabel, formWithoutMoney, receivedOverAgreed, signedCents } from './depositForm'
 import { DEPOSIT_ACQUIRER_ACTION, DEPOSIT_ACQUIRER_TEXT } from './upcomingView'
-import { depositMayPassToAcquirer, isArchived } from '../../shared/archive.ts'
+import { depositMayPassToAcquirer, isArchived, passesToAcquirer } from '../../shared/archive.ts'
 import { depositSettlement } from './depositSettlement'
 import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS } from './types'
 import type { DepositEntry, Property, Tenancy, Unit } from './types'
 
 // Was an einer Kaution zu tun ist: `settle` abrechnen (ausgezogen, laut den Buchungen liegt noch Geld), `settleOrHandOver`
 // dasselbe bei einem Mietende am oder nach dem Übergang eines verkauften oder übertragenen Objekts (Satz und Regel wie im
-// Cockpit, `depositMayPassToAcquirer`), `check` prüfen (ausgezogen ohne Buchung, laut Stammdaten noch erhalten).
+// Cockpit, `depositMayPassToAcquirer`), `handOver` dem Erwerber übergeben (verkauft oder übertragen, der Mieter bleibt, laut den
+// Buchungen liegt noch Geld, #1145), `check` prüfen (ausgezogen ohne Buchung, laut Stammdaten noch erhalten).
 // Umfang des Reiters „Kautionen“ (#991, Schritt 4): „Alle Objekte“ nur ab zwei nicht archivierten Objekten, sonst das
 // gewählte. Eine Regel für den Reiter und die Kontextzeile der Seite (Durchsicht Schritt 4, C4).
 export type DepositOverviewScope = 'property' | 'all'
 export const depositScopeShown = (scope: DepositOverviewScope, properties: readonly Pick<Property, 'archivedOn'>[]): DepositOverviewScope =>
   properties.filter((p) => !isArchived(p)).length >= 2 ? scope : 'property'
 
-export type DepositAttention = 'settle' | 'settleOrHandOver' | 'check'
+export type DepositAttention = 'settle' | 'settleOrHandOver' | 'handOver' | 'check'
 export const DEPOSIT_ATTENTION_LABELS: Record<DepositAttention, string> = {
   settle: 'abrechnen',
   settleOrHandOver: DEPOSIT_ACQUIRER_ACTION,
+  handOver: 'dem Erwerber übergeben',
   check: 'prüfen',
 }
+// Wie `archiveOpenItems` (shared/archive.ts): Mit dem Erwerber geht bei bleibendem Mieter auch die Kaution über
+const HAND_OVER_TEXT = 'Das Objekt ist verkauft oder übertragen, und der Mieter bleibt. Übergeben Sie die Kaution dem Erwerber und belegen Sie die Übergabe; erhält der Mieter sie von ihm nicht, haften Sie weiter (§ 566a BGB).'
+// Ein archiviertes Objekt steht im Reiter und im Bericht nur, solange dort eine Kaution liegt oder etwas zu tun ist
+export const hasOpenDeposit = (rows: readonly Pick<DepositOverviewRow, 'balanceCents' | 'attention' | 'storedHeld'>[]): boolean =>
+  rows.some((r) => (r.balanceCents ?? 0) > 0 || r.attention !== null || r.storedHeld)
 
 export type DepositOverviewEntry = { id: string; date: string; label: string; cents: number; note: string }
 
@@ -53,6 +60,8 @@ export type DepositOverviewRow = {
   payoutCents: number | null
   // Ausgezogen, und laut den Buchungen liegt noch Geld beim Vermieter (`depositsAfterMoveOut`)
   unsettled: boolean
+  // Ausgezogen, auch wenn die Kaution abgerechnet ist
+  ended: boolean
   attention: DepositAttention | null
   // Ohne Buchung, laut Stammdaten „erhalten“ oder „teilweise erhalten“ (zählt nicht im Stand laut Buchungen)
   storedHeld: boolean
@@ -107,13 +116,15 @@ export function depositOverview(
       ? agreedCents - state.receivedCents : null
     const storedHeld = !state.derived && (state.status === 'erhalten' || state.status === 'teilweise')
     const check = storedHeld && ended
-    const handOver = unsettled && t.end !== null && depositMayPassToAcquirer(t.end, archive)
-    const attention: DepositAttention | null = handOver ? 'settleOrHandOver' : unsettled ? 'settle' : check ? 'check' : null
+    const maybeHandOver = unsettled && t.end !== null && depositMayPassToAcquirer(t.end, archive)
+    const handOver = !ended && state.derived && state.balanceCents > 0 && isArchived(archive) && (archive.archivedOn ?? '') <= today && passesToAcquirer(archive.archiveReason)
+    const attention: DepositAttention | null = maybeHandOver ? 'settleOrHandOver' : handOver ? 'handOver' : unsettled ? 'settle' : check ? 'check' : null
     const notes: string[] = []
     if (missing !== null) notes.push(`noch nicht eingegangen: ${fmtEuro(missing)}`)
     if (state.derived && receivedOverAgreed(state, t)) notes.push(DEPOSIT_OVER_TEXT)
     if (unsettled && t.end !== null) notes.push(`ausgezogen am ${fmtDate(t.end)}, Kaution noch nicht abgerechnet`)
-    if (handOver) notes.push(DEPOSIT_ACQUIRER_TEXT)
+    if (maybeHandOver) notes.push(DEPOSIT_ACQUIRER_TEXT)
+    if (handOver) notes.push(HAND_OVER_TEXT)
     if (check && t.end !== null) {
       notes.push(`ausgezogen am ${fmtDate(t.end)}; laut Stammdaten ${DEPOSIT_STATUS_LABELS[state.status]}, ohne Kautionsbuchung. Buchen Sie Rückzahlung oder Verrechnung im Fenster „Kaution“ über den Knopf in dieser Zeile, oder setzen Sie beim Mietverhältnis den „Kautionsstatus“ auf „zurückgezahlt“.`)
     }
@@ -135,6 +146,7 @@ export function depositOverview(
       hold: settlement?.hold ?? null,
       payoutCents: settlement?.payoutCents ?? null,
       unsettled,
+      ended,
       attention,
       storedHeld,
       notes,
@@ -142,38 +154,47 @@ export function depositOverview(
     }]
   })
   // Was zu tun ist, zuerst; dann laufende und künftige nach Einheit, dann frühere, zuletzt ausgezogene zuerst.
-  const ended = (r: DepositOverviewRow): boolean => {
-    const t = tenancies.find((x) => x.id === r.tenancyId)
-    return t?.end != null && t.end <= today
-  }
   const endOf = (r: DepositOverviewRow): string => tenancies.find((x) => x.id === r.tenancyId)?.end ?? ''
-  const rank = (r: DepositOverviewRow): number => (r.unsettled ? 0 : r.attention === 'check' ? 1 : ended(r) ? 3 : 2)
+  const rank = (r: DepositOverviewRow): number => (r.unsettled ? 0 : r.attention !== null ? 1 : r.ended ? 3 : 2)
   rows.sort((a, b) => rank(a) - rank(b)
     || (rank(a) === 3 ? compareText(endOf(b), endOf(a)) : 0)
     || compareName(a.unitName, b.unitName)
     || compareName(a.tenantName, b.tenantName))
-  const sum = (pick: (r: DepositOverviewRow) => number | null): number => rows.reduce((s, r) => s + (pick(r) ?? 0), 0)
   const listed = new Set(rows.map((r) => r.tenancyId))
   const withoutDeposit = tenancies
     .filter((t) => !listed.has(t.id) && (t.end === null || t.end > today))
     .map((t) => ({ tenancyId: t.id, tenantName: t.tenantName, unitName: unitName.get(t.unitId) ?? '' }))
     .sort((a, b) => compareName(a.unitName, b.unitName) || compareName(a.tenantName, b.tenantName))
+  return { rows, withoutDeposit, totals: depositTotals(rows) }
+}
+
+// Die Summen über Zeilen, für ein Objekt oder die Auswahl eines Berichts (#1145)
+export function depositTotals(rows: readonly DepositOverviewRow[]): DepositOverviewTotals {
+  const sum = (pick: (r: DepositOverviewRow) => number | null): number => rows.reduce((s, r) => s + (pick(r) ?? 0), 0)
   return {
-    rows,
-    withoutDeposit,
-    totals: {
-      receivedCents: sum((r) => r.receivedCents),
-      interestCents: sum((r) => r.interestCents),
-      outCents: sum((r) => r.outCents),
-      balanceCents: sum((r) => r.balanceCents),
-      agreedOpenCents: sum((r) => (ended(r) ? null : r.agreedCents)),
-      unsettledCount: open.size,
-      unsettledCents: [...open.values()].reduce((s, d) => s + d.balanceCents, 0),
-      uncertainCount: rows.filter((r) => r.attention === 'check').length,
-      storedHeldCount: rows.filter((r) => r.storedHeld).length,
-      storedHeldAgreedCents: sum((r) => (r.storedHeld ? r.agreedCents : null)),
-    },
+    receivedCents: sum((r) => r.receivedCents),
+    interestCents: sum((r) => r.interestCents),
+    outCents: sum((r) => r.outCents),
+    balanceCents: sum((r) => r.balanceCents),
+    agreedOpenCents: sum((r) => (r.ended ? null : r.agreedCents)),
+    unsettledCount: rows.filter((r) => r.unsettled).length,
+    unsettledCents: sum((r) => (r.unsettled ? r.balanceCents : null)),
+    uncertainCount: rows.filter((r) => r.attention === 'check').length,
+    storedHeldCount: rows.filter((r) => r.storedHeld).length,
+    storedHeldAgreedCents: sum((r) => (r.storedHeld ? r.agreedCents : null)),
   }
+}
+
+// Der Satz unter der Tabelle: was bei Ihnen liegt, was davon abzurechnen ist und was ohne Buchung nicht mitzählt
+// `booked` falsch: Keine hat eine Buchung, dann wäre „0,00 €“ geraten (Bericht #1145).
+export function depositTotalsText(t: DepositOverviewTotals, booked = true): string {
+  const tenants = (n: number): string => (n === 1 ? 'Mieter' : 'Mietern')
+  return [
+    booked ? `Laut den Kautionsbuchungen liegen bei Ihnen ${fmtEuro(t.balanceCents)}.` : 'Eine Kautionsbuchung ist hier nicht erfasst.',
+    t.unsettledCount > 0 && `Davon bei ${t.unsettledCount} ausgezogenen ${tenants(t.unsettledCount)} noch nicht abgerechnet: ${fmtEuro(t.unsettledCents)}${t.uncertainCount > 0 ? `; bei ${t.uncertainCount} weiteren ohne Buchung ungewiss.` : '.'}`,
+    t.unsettledCount === 0 && t.uncertainCount > 0 && `Bei ${t.uncertainCount} ausgezogenen ${tenants(t.uncertainCount)} ohne Buchung ist ungewiss, ob die Kaution abgerechnet ist.`,
+    t.storedHeldCount > 0 && `Dazu ${t.storedHeldCount} ${t.storedHeldCount === 1 ? 'Kaution' : 'Kautionen'} ohne Buchung, laut Stammdaten erhalten oder teilweise erhalten (vereinbart ${fmtEuro(t.storedHeldAgreedCents)}).`,
+  ].filter(Boolean).join(' ')
 }
 
 const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)

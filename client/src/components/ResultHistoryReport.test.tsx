@@ -82,9 +82,8 @@ async function open() {
 
 const text = (el: Element) => (el.textContent ?? '').replace(/\u00a0/g, ' ').replace(/\u00ad/g, '')
 
-test('beide Kacheln: offene Posten im Mietkonto und die Ergebnisse über die Jahre', async () => {
+test('beide Kacheln: offene Posten und die Ergebnisse über die Jahre', async () => {
   render(<PeriodProvider><PropertyProvider><UIProvider><Berichte units={UNITS} tenancies={TENANCIES} onNavigate={vi.fn()} /></UIProvider></PropertyProvider></PeriodProvider>)
-  // Die offenen Posten stehen im Mietkonto; seit #1128 in der Liste „Zahlen in den Arbeitsseiten“
   expect(await screen.findByRole('button', { name: /\(Nachzahlungen und Guthaben aus Abrechnungen\)$/ })).toBeTruthy()
   expect(screen.getByRole('heading', { name: TITLE, level: 3 })).toBeTruthy()
 })

@@ -13,7 +13,6 @@ import { PropertyProvider, useProperty } from '../property'
 import { UIProvider } from '../components/feedback'
 import { useCockpitView } from '../cockpitView'
 import Cockpit from './Cockpit'
-import type { JumpTarget } from '../focus'
 
 vi.setConfig({ testTimeout: 20000 })
 const SLOW = { timeout: 5000 }
@@ -67,7 +66,7 @@ function serve(properties: Property[], upcoming: Record<string, UpcomingDeadline
 }
 
 // Wie App.tsx: Die Wahl der Ansicht liegt über der Seite.
-function Harness({ navigate, focus = null, onFocusDone }: { navigate: (tab: string, focus?: unknown) => void; focus?: JumpTarget | null; onFocusDone?: () => void }) {
+function Harness({ navigate }: { navigate: (tab: string, focus?: unknown) => void }) {
   const { property: current } = useProperty()
   const overview = useCockpitView(current?.id)
   const setCalendarYear = useSetCalendarYear()
@@ -77,17 +76,17 @@ function Harness({ navigate, focus = null, onFocusDone }: { navigate: (tab: stri
       {/* Probe für das Kalenderjahr von Mietkonto und Steuer (Integrationsdurchsicht, M1) */}
       <output data-testid="calendar-year">{calendarYear}</output>
       <button type="button" hidden onClick={() => setCalendarYear(2024)}>Kalenderjahr 2024 vorwählen</button>
-      <Cockpit units={[]} tenancies={[]} settings={{ landlordName: 'Erika', iban: '', paymentDeadlineDays: 30 } as Settings} updateStatus={null} reload={async () => {}} onNavigate={navigate} overview={overview} focus={focus} onFocusDone={onFocusDone} />
+      <Cockpit units={[]} tenancies={[]} settings={{ landlordName: 'Erika', iban: '', paymentDeadlineDays: 30 } as Settings} updateStatus={null} reload={async () => {}} onNavigate={navigate} overview={overview} />
     </div>
   )
 }
-function page(focus: JumpTarget | null = null, onFocusDone?: () => void): ReturnType<typeof vi.fn> {
+function page(): ReturnType<typeof vi.fn> {
   const navigate = vi.fn()
   render(
     <PeriodProvider>
       <PropertyProvider>
         <UIProvider>
-          <Harness navigate={navigate} focus={focus} onFocusDone={onFocusDone} />
+          <Harness navigate={navigate} />
         </UIProvider>
       </PropertyProvider>
     </PeriodProvider>,
@@ -289,25 +288,4 @@ test('Mietrückstände: ein Objekt nicht lesbar, die anderen bleiben mit Satz', 
   const arrears = await screen.findByRole('table', { name: 'Mietrückstände' }, SLOW)
   expect(within(arrears).getByText('Kaya')).toBeTruthy()
   expect(screen.getByText(/Das Mietkonto von „Lindenweg 12“ ließ sich nicht laden/)).toBeTruthy()
-})
-
-// #1099: „Mietrückstände“ auf der Seite „Berichte“ springt in die Übersicht aller Objekte zur Karte, ohne die gemerkte
-// Wahl zu ändern; mit einem Objekt gibt es die Kachel nicht, ein Sprung bleibt dann folgenlos und gilt als erledigt.
-test('Sprung zu den Mietrückständen: „Alle Objekte“ mit hervorgehobener Karte, die gemerkte Wahl bleibt', async () => {
-  serve([HAUS, HOF], {}, (path) => (path.startsWith('/api/rentledger/') ? ledgerOf([kayaRow]) : undefined))
-  const done = vi.fn()
-  page({ kind: 'section', section: 'rentArrears' }, done)
-  await screen.findByRole('table', { name: 'Mietrückstände' }, SLOW)
-  expect(selectedView()).toBe('Alle Objekte')
-  await waitFor(() => expect(done).toHaveBeenCalled(), SLOW)
-  const card = screen.getByRole('table', { name: 'Mietrückstände' }).closest('section')
-  await waitFor(() => expect(card?.classList.contains('focus-target')).toBe(true), SLOW)
-  expect(localStorage.getItem('mietfuchs.cockpit.view')).toBeNull()
-  cleanup()
-
-  serve([HAUS])
-  const alone = vi.fn()
-  page({ kind: 'section', section: 'rentArrears' }, alone)
-  await screen.findByText('Fertigstellung', {}, SLOW)
-  await waitFor(() => expect(alone).toHaveBeenCalled(), SLOW)
 })

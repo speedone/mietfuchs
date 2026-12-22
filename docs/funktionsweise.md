@@ -505,7 +505,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Eine als Miete erfasste Kaution buchst du auf der Seite Steuer mit „Als Kaution umbuchen“ um.
    Der Reiter **„Kautionen“** des Mietkontos (bei mehreren Objekten mit der Wahl „Alle Objekte“) zeigt alle Kautionen mit vereinbarter Höhe, Form, Eingängen, Erträgen, Verrechnungen und Rückzahlungen und dem
    Stand laut den Kautionsbuchungen, mit Summe je Objekt; ausgezogene Mieter, deren Kaution noch nicht abgerechnet ist,
-   stehen vorn.
+   stehen vorn. Hast du das Objekt verkauft oder übertragen und der Mieter bleibt, steht bei einer Kaution, die noch bei dir liegt,
+   „dem Erwerber übergeben“.
    Nach dem Auszug gibt es eine druckbare Aufstellung mit Einbehalt und dem, was auszuzahlen bleibt, und das
    Cockpit erinnert, solange noch Geld bei dir liegt. Bei einem verpfändeten Sparbuch oder einer Bürgschaft
    (Kautionsversicherung) fließt kein Geld; dort druckst du nach dem Auszug ein **Schreiben zur Freigabe**: Es gibt
@@ -576,25 +577,42 @@ Kurzfassung steht im [README](../README.md#funktionen).
    sich nach der Anzahl der Geräte umlegen (siehe [Umlageschlüssel](#umlageschlüssel)).
 11. **Berichte** (eigener Eintrag in der Seitenleiste, mit einer Linie unter „Haus & Verträge“ abgesetzt, [#1099](https://github.com/speedone/mietfuchs/issues/1099)): Die Seite
    ordnet die Berichte nach Fragen, etwa „Was kostet mein Haus?“, „Was ergibt die Abrechnung?“ oder „Wie ist belegt?“.
-   Ein Bericht ist, was du nur liest, druckst oder als Datei speicherst (Kosten je Wohnung, Ergebnis je Mieter,
-   Belegung, Müllmeldung, Leerstand, die Verläufe über die Jahre); jede Kachel sagt in einem Satz, was er zeigt, und
+   Ein Bericht ist, was du nur liest, druckst oder als Datei speicherst (Kosten zum Vorjahr, Kosten je Wohnung, Ergebnis je Mieter,
+   Mietrückstände, Zahlungen je Monat, offene Nachzahlungen und Guthaben, Kautionen, Mieterhöhungen, Belegung, Müllmeldung, Leerstand, die Verläufe über die Jahre); jede Kachel sagt in einem Satz, was er zeigt, und
    „Ansehen“ öffnet ihn in der Seite, „← Alle Berichte“ führt zurück ([#1128](https://github.com/speedone/mietfuchs/issues/1128)).
    Oben hat jeder Bericht dieselbe Leiste ([#1144](https://github.com/speedone/mietfuchs/issues/1144)): Bei mehreren Objekten
    wählst du eines, mehrere oder alle, dazu das Jahr (in den Berichten über mehrere Jahre alle, die letzten fünf, eins oder „Von … bis
    …“), je nach Bericht Filter (Nutzungsart, Wohnfläche, Kostenart, Betriebskosten oder Erhaltung, nur freie, Guthaben oder
    Nachzahlung, Stand der Abrechnung) und „Gruppieren nach“. „Drucken“ und „Als CSV“ nehmen genau das mit. Darunter steht, ob
    der Bericht nach Kalenderjahr oder nach Abrechnungszeitraum zählt; beides wird nie zusammengezählt. Mit einem Haus unter zehn
-   Einheiten bleiben Jahr, Drucken und CSV, in den beiden Berichten zum Ergebnis der Abrechnung dazu „Filter“, sobald es Guthaben und
-   Nachzahlungen gibt.
+   Einheiten bleiben Jahr, Drucken und CSV, dazu „Filter“, sobald es in den Berichten zu Ergebnissen, offenen Posten,
+   Zahlungen, Kautionen und Mieterhöhungen Verschiedenes zu unterscheiden gibt (etwa Guthaben und Nachzahlungen).
    Was du wählst, gilt für alle Berichte, bis du die App schließt oder es abwählst, und ändert die Seitenleiste nicht; was ein
    Bericht nicht kennt, steht grau da und wirkt dort nicht. Was ein Filter weglässt, nennt der Bericht mit Anzahl oder Betrag
    („Nicht enthalten: …“), und lässt sich ein Objekt nicht laden, steht es mit Grund da und jede Summe sagt, dass es fehlt. Über
    mehrere Objekte ist ein Betrag je m² immer die Summe der Beträge geteilt durch die Summe der Flächen. Die Müllmeldung hat
    keinen Filter und keine Summe über mehrere Objekte: Jedes Objekt ist eine eigene, vollständige Meldung.
-   Zahlen, mit denen du auf einer Arbeitsseite etwas tust (Zahlungen, Kautionen, Mieterhöhungen, Anlage V), bleiben
-   dort; die Liste „Zahlen in den Arbeitsseiten“ darunter führt hin. Was zu deinem Bestand nicht passt, fehlt (etwa
-   „alle Objekte“ bei nur einem); fehlt eine Voraussetzung, steht statt des Knopfs, was anzulegen ist. Die Seite
-   selbst ändert keine Daten.
+   „Kosten im Überblick und zum Vorjahr“, „Nachzahlungen und Guthaben aus Abrechnungen“ und „Mieterhöhungen im Überblick“
+   ([#1145](https://github.com/speedone/mietfuchs/issues/1145)) zeigen dieselben Zahlen wie Kosten, Mietkonto und Stammdaten.
+   Ändern kannst du sie nur dort: „Bearbeiten“ führt hin, bei mehreren Objekten in der Zeile des Objekts. Fehlt einem Objekt das
+   Vorjahr oder sind Zeitraum und Zeitraum davor verschieden lang, gibt es über alle keine Veränderung in Prozent. Beginnen in
+   einem Jahr zwei Zeiträume (nach einer Umstellung), hat jeder seine Zeile. Eine Summe für „davor“ gibt es dann nicht, denn der kurze
+   Zeitraum zählt schon im gewählten Jahr. Was erst nach dem gewählten Jahr versandt oder
+   abgeschlossen wurde und noch offen ist, nennt der Bericht zu den Nachzahlungen mit Betrag. Die Mieterhöhungen rechnen im Bericht ohne Vergleichsmiete und ohne
+   deinen Mindestbetrag; beides gibst du im Fenster der Stammdaten ein.
+   Auch „Mietrückstände“, „Zahlungen je Monat“ und „Kautionen“ zeigen die Zahlen des Mietkontos. **Mietrückstände** gelten immer
+   heute: Im Rückstand steht die Miete samt Vorauszahlungen, deren Eingang bis heute zu erwarten war, über alle Jahre. Was in Raten
+   gestundet, nur noch über die Abrechnung einforderbar oder als sonstige Forderung offen ist (etwa ein Schaden), steht daneben und
+   zählt nicht mit; offene Nachzahlungen haben ihren eigenen Bericht. **Zahlungen je Monat** gilt für ein Kalenderjahr: je Mieter die
+   Summen und darunter jeder Monat mit vereinbart, gezahlt und offen. Monate vor der ersten erfassten Miete oder die du in einem anderen
+   Programm einziehst, heißen auch so und haben einen Strich statt 0,00 €. Ebenso Monate nach dem Übergang eines
+   verkauften Objekts. Ab fünf Objekten stehen zuerst nur die Summen je Mieter da; „Monate zeigen“ holt die Monate dazu, auch auf Blatt
+   und Datei. **Kautionen** beginnt mit denen, die nach einem Auszug noch
+   abzurechnen sind; ohne Kautionsbuchung steht der Status aus den Stammdaten und kein Betrag. Ein archiviertes Objekt bleibt in
+   „Mietrückstände“ und „Kautionen“ stehen, solange dort etwas offen ist oder
+   Mietfuchs es nicht weiß, weil dort keine Miete erfasst ist.
+   Die Anlage V bleibt eine eigene Seite, ihre Kachel unter „Steuer“ führt hin. Fehlt eine Voraussetzung, steht statt des Knopfs, was
+   anzulegen ist. Die Seite selbst ändert keine Daten.
 
 **Gewerbe und Umsatzsteuer**: An jeder Einheit gibst du an, ob sie Wohnung, Gewerbe (Laden, Praxis, Büro),
 Stellplatz oder Garage oder Lager oder Keller ist; ohne Angabe bleibt sie Wohnung, und wer nur Wohnungen vermietet,
