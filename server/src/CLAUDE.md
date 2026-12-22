@@ -1216,6 +1216,23 @@ von der Route (NKA_TEST_TODAY wirkt).
   stock-memo-objekt.test.ts), die offenen Posten lesen `claimsOfStock` je Bestand und Tag einmal (`claimsLedgerOf`), und
   die Übersicht holt die Belege nur als `?fields=coverage`. Nach dem Speichern einer Position rund 3,4 s statt 8,7 s,
   warm 1,9 s; unter 1 s kommt sie mit zehn Abrufen je Objekt nicht (je Abruf rund 3 bis 4 ms Grundlast).
+  **Erste Anfrage nach dem Start** (#1084, perf-stock `xl`, 450 Abschlüsse mit zusammen gut 110 MB JSON): Die Stände
+  der Abschlüsse liest der Bestand als Text und entpackt sie erst beim Zugriff (db/CLAUDE.md, „Die Schlange“). Wer aus
+  jedem Stand nur wenig braucht, meldet einen Auszug an (`standExtract` in [db/standText.ts](db/standText.ts)): Je
+  Abschluss wird der Stand einmal entpackt, alle angemeldeten Auszüge werden zugleich gezogen und nur sie behalten
+  (angerechnete Vorauszahlungen `creditedOf`, Endstände der eigenen Heizkostenabrechnung `selfClosedEndsOfEntry`, Salden
+  und Rechnungsangaben der offenen Posten `closedFactsOf`, der Übertrag in read.ts). Nach jedem frisch gelesenen Bestand
+  zieht der Server sie in Pausen der Ereignisschleife vorab (`warmExtracts`, je Abschnitt höchstens 4 ms, angemeldet in
+  index.ts über `onFreshClosed`); ein Fehler wird gemerkt und erst der Anfrage gemeldet, die den Auszug braucht. **Ein
+  neuer Leser, der den ganzen Stand nur für wenige Werte entpackt, wird ein Auszug**, sonst entpackt er jeden Stand ein
+  zweites Mal. Dazu gemerkt: Zahlungen je Mietverhältnis an der eingefrorenen Liste (`paymentsOfTenancy`, Kopie zurück),
+  die Anrechnung je Bestand und Objekt (`rememberedAbsorbed` in snapshot.ts, nicht bei Umsatzsteuer), der Rückstandstag
+  je Monat (shared/rentDue.ts), die Rechtswerte je Tag (`replayLawValues`), die Tilgung bis zur Grenze `paidBelow`
+  (rentAllocation.ts). Die Steuer liest die Zeilen des Mietkontos (`ledgerRows`) statt `rentLedger`, dessen Konten der
+  Ausgezogenen sie nicht braucht. Erste Anfrage auf `xl`: offene Posten, Steuer aller Objekte, Abrechnung und Ergebnisse
+  aller Objekte unter 2 s (Zahlen im PR zu #1084). Tests: stock-abschluss-bei-bedarf.test.ts (einmal entpackt, nicht
+  behalten), angerechnet-gemerkt.test.ts, zahlungen-je-mietverhaeltnis.test.ts, allocation-golden.test.ts (Prüfsumme der
+  Tilgung über 3.000 Startwerte).
 - Sortiert nach `date`, Art, Kennung (`compareText`); Kennungen `art:bezug`, stabil. Tests: fristen-cockpit.test.ts
   (Regeln), api-fristen.test.ts (Route), client upcomingView.test.ts und cockpitSprungziele.test.tsx.
 
