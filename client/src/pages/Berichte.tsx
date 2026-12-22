@@ -20,9 +20,9 @@ import { currentIfNone, fromFilterValue, EMPTY_REPORT_FILTER, placeText, spanTex
 import { ReportFilterProvider, selectionOf, useStoredReportFilter, type ReportFilterState } from '../reportFilterState'
 import { REPORT_SOURCES } from '../reportSources'
 import { SavedViewTiles } from '../components/SavedReportViews'
-import { SavedViewsProvider, useSavedReportViews } from '../savedReportViews'
-import { choiceOf, openSettings } from '../reportViewState'
-import { storeChoice } from '../storedChoice'
+import { keepOwnSelection, SavedViewsProvider, takeOwnSelection, useSavedReportViews } from '../savedReportViews'
+import { openSettings } from '../reportViewState'
+import { choicesOf, storeChoice } from '../storedChoice'
 import { useOptionalPeriod } from '../period'
 import { localToday } from '../periodForm'
 import { PAGE_VIEWS } from '../nav'
@@ -63,9 +63,11 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
   const stock = { ...useReportStock(units.length, tenancies.length), meters: useMeterStock(), properties: properties.filter((p) => !isArchived(p)).length }
   const fitsStock = (view: ReportViewId) =>
     (REPORTS.find((e): e is ReportView => e.kind === 'report' && e.view === view)?.fits?.(stock) ?? 'show') === 'show'
+  const saved = useSavedReportViews()
   const [open, setOpenState] = useState<ReportViewId | null>(() => {
     const stored = storedReport()
-    return stored !== null && fitsStock(stored) ? stored : null
+    // Eine Ansicht hat ihre Kachel schon geprüft (`viewStanding`)
+    return stored !== null && (saved.openId !== null || fitsStock(stored)) ? stored : null
   })
   const setOpen = (view: ReportViewId | null, remember = true) => {
     try {
@@ -76,13 +78,21 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
   }
   // Nach „Alle Berichte“ der Fokus auf den Knopf der Kachel, von der man kam
   const back = useRef<string | null>(null)
-  const saved = useSavedReportViews()
   const jump = useViewJump('berichte')
   const jumpSeq = jump?.seq
   // Der gemeinsame Filter der Berichte (#1144); ein Sprung von außen fragt nach dem gewählten Objekt und setzt ihn zurück
   const shared = useStoredReportFilter(jump === null ? null : jumpFilter(jump.view))
+  // Die eigene Auswahl von vor der Ansicht gilt wieder (#1147)
+  const restoreOwn = () => {
+    const own = takeOwnSelection(properties.map((p) => p.id))
+    if (own) shared.setFilter(own)
+  }
+  // Der Bericht einer Ansicht ließ sich nicht wieder öffnen
+  useEffect(() => { if (open === null && jump === null) restoreOwn() }, [])
   useEffect(() => {
     if (!jump) return
+    // Ein Sprung fragt selbst; nur die eigenen Angaben der Berichte kommen zurück
+    takeOwnSelection([])
     shared.setFilter(jumpFilter(jump.view))
     if (Object.hasOwn(PAGE_VIEWS.berichte, jump.view)) {
       const view = jump.view === ALL_RESULTS ? 'tenantResults' : jump.view as ReportViewId
@@ -105,17 +115,18 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
   const close = () => {
     back.current = saved.openId !== null ? `[data-saved-view="${CSS.escape(saved.openId)}"]` : `[data-report-view="${open}"]`
     saved.setOpenId(null)
+    restoreOwn()
     setOpen(null)
   }
-  // Eine gespeicherte Ansicht (#1147): Ihre Auswahl gilt ab jetzt wie eine selbst getroffene, die Gruppen anderer Berichte bleiben
+  // Eine gespeicherte Ansicht (#1147) ist ein Abruf: Ihre Auswahl gilt, bis man sie verlässt (`restoreOwn`)
   const openSaved = (v: SavedReportView) => {
     const view = v.report as ReportViewId
-    const { filter, choice } = openSettings(view, v.settings, properties)
+    const { filter, choices } = openSettings(view, v.settings, properties)
+    keepOwnSelection(shared.filter)
     const { [view]: _own, ...others } = shared.filter.groups ?? {}
     const groups = { ...others, ...filter.groups }
     shared.setFilter({ ...filter, ...(Object.keys(groups).length > 0 ? { groups } : {}) })
-    const own = choiceOf(view)
-    if (own) storeChoice(own.key, choice)
+    for (const c of choicesOf(view)) storeChoice(c, choices[c.id] ?? null)
     saved.setOpenId(v.id)
     setOpen(view)
   }

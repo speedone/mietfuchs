@@ -9,7 +9,7 @@ import type { FilterRange } from '../filterView'
 import { localToday } from '../periodForm'
 import type { PrintList } from '../printList'
 import { propertyName } from '../propertyView'
-import { currentIfNone, effectiveCount, isReportFilterSet, fromFilterValue, GROUPING_LABELS, groupingsFor, lastYearsText, movedRange, offersEarly, propertyFilterId, reportMarks, resetReportFilter, toFilterValue, type GroupingId, type ReportFilter, type ReportTime } from '../reportFilter'
+import { canChooseProperties, currentIfNone, effectiveCount, isReportFilterSet, fromFilterValue, GROUPING_LABELS, groupingsFor, lastYearsText, movedRange, offersEarly, propertyFilterId, reportMarks, resetReportFilter, toFilterValue, type GroupingId, type ReportFilter, type ReportTime } from '../reportFilter'
 import type { ReportSelection } from '../reportFilterState'
 import { compareLabel, TOOLS_FROM, type FilterGroup } from '../tableView'
 import { isArchived } from '../../../shared/archive.ts'
@@ -20,6 +20,7 @@ import { useAfterDelay } from './LoadGate'
 import { NoticeBox } from './Notice'
 import { OpenViewRow, SaveViewButton } from './SavedReportViews'
 import { useSavedViews } from '../savedReportViews'
+import type { ReportChoices } from '../storedChoice'
 import type { FailedPart } from '../useReportParts'
 
 const COUNTS_TEXT = {
@@ -30,8 +31,10 @@ const COUNTS_TEXT = {
 }
 const YEAR_LABEL = { calendar: 'Kalenderjahr', period: 'Abrechnungsjahr', day: 'Jahr', each: 'Jahr' }
 
-export default function ReportBar({ sel, groups, ranges, rows, dataYears = [], print, csv, wait }: {
+export default function ReportBar({ sel, choices = {}, groups, ranges, rows, dataYears = [], print, csv, wait }: {
   sel: ReportSelection
+  // Die eigenen Angaben des Berichts (`REPORT_CHOICES`), wie er sie gerade zeigt
+  choices?: ReportChoices
   // Chips und Grenzen der Merkmale, die der Bericht kennt (`filterGroups`, `areaRanges`)
   groups: readonly FilterGroup[]
   ranges: readonly FilterRange[]
@@ -51,7 +54,8 @@ export default function ReportBar({ sel, groups, ranges, rows, dataYears = [], p
   const savable = useSavedViews() !== null
   const reasonId = useId()
   const marks = reportMarks(filter, scope, properties, thisYear, scope.time === 'years' && !scope.oneYear ? null : sel.defaultYear)
-  const isSet = isReportFilterSet(filter)
+  // Mit einem einzigen Haus ist „dieses Haus“ keine Wahl, die man zurücksetzt
+  const isSet = isReportFilterSet(canChoose ? filter : { ...filter, properties: { kind: 'current' } })
   const chosen = filter.properties
   const picking = canChoose && chosen.kind === 'some'
   const shown = [
@@ -83,13 +87,13 @@ export default function ReportBar({ sel, groups, ranges, rows, dataYears = [], p
   const slow = useAfterDelay(wait !== null)
   return (
     <div role="group" aria-label="Auswahl für den Bericht" className="table-tools no-print" onKeyDown={panel.onKeyDown}>
-      <OpenViewRow sel={sel} groups={groups} loaded={wait === null && rows > 0} />
+      <OpenViewRow sel={sel} choices={choices} groups={groups} loaded={wait === null && rows > 0} />
       <div className="table-bar">
         {canChoose && (
           <Field label="Objekte">
             <select value={scope.compares && chosen.kind === 'current' ? 'all' : chosen.kind} onChange={(e) => pickProperties(e.target.value)}>
               {!scope.compares && <option value="current">{current ? propertyName(current) : 'Dieses Objekt'}</option>}
-              <option value="all">Alle Objekte</option>
+              {canChooseProperties(properties) && <option value="all">Alle Objekte</option>}
               <option value="some">{chosen.kind === 'some' ? `Mehrere (${sel.chosen.length})` : 'Mehrere auswählen …'}</option>
             </select>
           </Field>
@@ -116,7 +120,7 @@ export default function ReportBar({ sel, groups, ranges, rows, dataYears = [], p
           <span className="table-list-actions">
             {print && <ListPrint list={print} quiet name="Drucken" disabled={wait !== null} describedBy={wait !== null ? reasonId : undefined} />}
             {csv && <button type="button" className="btn ghost" aria-label="Als CSV exportieren" disabled={wait !== null} aria-describedby={wait !== null ? reasonId : undefined} onClick={csv}>Als CSV</button>}
-            <SaveViewButton sel={sel} />
+            <SaveViewButton sel={sel} choices={choices} />
           </span>
         )}
       </div>

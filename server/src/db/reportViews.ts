@@ -4,8 +4,7 @@
 import { eq, inArray } from 'drizzle-orm'
 import type { Executor } from './client.ts'
 import { properties, reportViews } from './schema.ts'
-import { compareName } from '../../../shared/compareName.ts'
-import { REPORT_VIEW_NAME_LONG, REPORT_VIEW_NAME_MAX, REPORT_VIEW_NAME_MISSING, reportViewName, reportViewNameTaken, viewWithName } from '../../../shared/reportViews.ts'
+import { compareViewName, hasInvisible, REPORT_VIEW_NAME_INVISIBLE, REPORT_VIEW_NAME_LONG, REPORT_VIEW_NAME_MAX, REPORT_VIEW_NAME_MISSING, reportViewName, reportViewNameTaken, viewWithName } from '../../../shared/reportViews.ts'
 import type { ReportTime, ReportViewSettings, SavedReportView } from '../../../shared/types.ts'
 import { requireUnchanged } from './repository.ts'
 
@@ -24,10 +23,11 @@ const MAX_TEXT = 300
 type Body = Record<string, unknown>
 const isRecord = (x: unknown): x is Body => typeof x === 'object' && x !== null && !Array.isArray(x)
 const isText = (x: unknown): x is string => typeof x === 'string' && x.length <= MAX_TEXT
+const isChoice = (x: unknown): x is boolean | number => typeof x === 'boolean' || (typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= 9999)
 const isYear = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 1900 && x <= 2999
 
 export async function listReportViews(db: Executor): Promise<SavedReportView[]> {
-  return (await db.select().from(reportViews)).sort((a, b) => compareName(a.name, b.name))
+  return (await db.select().from(reportViews)).sort((a, b) => compareViewName(a.name, b.name))
 }
 async function readReportView(db: Executor, id: string): Promise<SavedReportView | null> {
   const [row] = await db.select().from(reportViews).where(eq(reportViews.id, id))
@@ -37,6 +37,7 @@ async function readReportView(db: Executor, id: string): Promise<SavedReportView
 async function nameOf(db: Executor, value: unknown, ownId: string | null): Promise<string> {
   const name = typeof value === 'string' ? reportViewName(value) : ''
   if (name === '') throw new ReportViewError(400, REPORT_VIEW_NAME_MISSING)
+  if (hasInvisible(name)) throw new ReportViewError(400, REPORT_VIEW_NAME_INVISIBLE)
   if (name.length > REPORT_VIEW_NAME_MAX) throw new ReportViewError(400, REPORT_VIEW_NAME_LONG)
   const taken = viewWithName(await db.select({ id: reportViews.id, name: reportViews.name }).from(reportViews), name, ownId)
   if (taken) throw new ReportViewError(409, reportViewNameTaken(taken.name))
@@ -51,7 +52,11 @@ function timeOf(t: unknown): ReportTime | null {
 }
 function placesOf(p: unknown): ReportViewSettings['properties'] | null {
   if (!isRecord(p)) return null
-  if (p.kind === 'current' || p.kind === 'all') return { kind: p.kind }
+  if (p.kind === 'current') return { kind: 'current' }
+  if (p.kind === 'all') {
+    if (p.known === undefined) return { kind: 'all' }
+    return Array.isArray(p.known) && p.known.length <= MAX_ITEMS && p.known.every(isText) ? { kind: 'all', known: [...p.known] } : null
+  }
   if (p.kind !== 'some' || !Array.isArray(p.items) || p.items.length === 0 || p.items.length > MAX_ITEMS) return null
   const items = p.items.flatMap((i: unknown) => (isRecord(i) && isText(i.id) && i.id !== '' && isText(i.name) ? [{ id: i.id, name: i.name }] : []))
   return items.length === p.items.length ? { kind: 'some', items } : null
@@ -66,7 +71,7 @@ async function settingsOf(db: Executor, value: unknown): Promise<ReportViewSetti
   if (!time || !places || !Array.isArray(filters) || filters.length > MAX_ITEMS || !filters.every(isText)) throw bad()
   if (area !== undefined && !(isRecord(area) && isText(area.from) && isText(area.to))) throw bad()
   if (group !== undefined && !isText(group)) throw bad()
-  if (choices !== undefined && !(isRecord(choices) && Object.keys(choices).length <= 20 && Object.entries(choices).every(([k, on]) => isText(k) && typeof on === 'boolean'))) throw bad()
+  if (choices !== undefined && !(isRecord(choices) && Object.keys(choices).length <= 20 && Object.entries(choices).every(([k, on]) => isText(k) && isChoice(on)))) throw bad()
   if (places.kind === 'some') {
     const known = new Set((await db.select({ id: properties.id }).from(properties).where(inArray(properties.id, places.items.map((i) => i.id)))).map((p) => p.id))
     const gone = places.items.find((i) => !known.has(i.id))
@@ -76,7 +81,7 @@ async function settingsOf(db: Executor, value: unknown): Promise<ReportViewSetti
     v: 1, properties: places, time, filters: [...filters],
     ...(area !== undefined ? { area: { from: String(area.from), to: String(area.to) } } : {}),
     ...(group !== undefined ? { group } : {}),
-    ...(choices !== undefined ? { choices: Object.fromEntries(Object.entries(choices).map(([k, on]) => [k, on === true])) } : {}),
+    ...(choices !== undefined ? { choices: Object.fromEntries(Object.entries(choices).flatMap(([k, on]) => (isChoice(on) ? [[k, on]] : []))) } : {}),
   }
 }
 

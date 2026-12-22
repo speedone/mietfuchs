@@ -235,7 +235,7 @@ test('Verlauf: Felder der Prüfungen und Termine wie in den Fenstern', () => {
 test('Verlauf: gespeicherte Ansicht mit Bericht und Auswahl in Worten', () => {
   expect(fieldLabel('settings', 'report_views')).toBe('Auswahl')
   expect(formatValue('report', 'openItems', 'report_views')).toBe('Offene Posten')
-  expect(formatValue('settings', JSON.stringify({ v: 1, properties: { kind: 'all' }, time: { kind: 'year', year: 2024 }, filters: ['item:rent', 'age:older'], choices: { items: true } }), 'report_views')).toBe('Alle Objekte, immer 2024, 2 Filter, eigener Haken')
+  expect(formatValue('settings', JSON.stringify({ v: 1, properties: { kind: 'all' }, time: { kind: 'year', year: 2024 }, filters: ['item:rent', 'age:older'], choices: { items: true } }), 'report_views')).toBe('Alle Objekte, immer 2024, 2 Filter, mit einzelnen Posten')
   expect(formatValue('settings', 'x', 'report_views')).toBe('unlesbar')
 })
 

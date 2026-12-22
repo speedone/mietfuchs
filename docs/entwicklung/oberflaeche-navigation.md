@@ -107,9 +107,11 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   ohne Objekt. Der Server prüft nur die Gestalt; welche Merkmale es gibt, weiß die Oberfläche. Gespeichert wird, was im Bericht wirkt
   (`settingsOf`), geöffnet, was es noch gibt; alles andere nennt `missing` (gelöschtes oder archiviertes Objekt, Unbekanntes aus einer
   neueren Fassung), eine Kostenart ohne Kosten `emptyCosts`. Ist kein Objekt übrig, bleibt die Wahl leer, statt auf das gewählte zu
-  fallen. Ohne eigenes Jahr ist die Ansicht mitgehend (`default`), ein im Bericht gewähltes schlägt das Fenster als festes vor. Der Haken
-  eines Berichts kommt mit, wenn er in `REPORT_CHOICES` (storedChoice.ts) steht. Welche Ansicht offen ist, gilt je Sitzung
-  (`mietfuchs.berichte.ansicht`) und endet mit Kachel, Sprung und „← Alle Berichte“; die Auswahl selbst bleibt wie jede andere stehen.
+  fallen, auch wenn nur noch ein Haus da ist (`offersProperties`: dann gibt es „Objekte“ trotzdem). Mit einem Haus wird dieses
+  gespeichert, ohne Frage; „Alle“ merkt sich in Berichten ohne archivierte Objekte, welche dabei waren (`known`), um ein fehlendes zu nennen. Ohne eigenes Jahr ist die Ansicht mitgehend (`default`), ein im Bericht gewähltes schlägt das Fenster als festes vor. Was ein
+  Bericht außerhalb des Filters zu wählen gibt und seine Zahlen ändert, steht in `REPORT_CHOICES` (storedChoice.ts, Wächter
+  reportChoices.test.ts); gespeichert wird, was er zeigt, beim Zähltag nur ein anderer als die Vorgabe. Welche Ansicht offen ist, gilt je Sitzung
+  (`mietfuchs.berichte.ansicht`) und endet mit Kachel, Sprung und „← Alle Berichte“; die eigene Auswahl von vorher (`keepOwnSelection`, `mietfuchs.berichte.eigene`) gilt dann wieder, auch nach dem Speichern.
   Am Handy nennt der angeheftete Kopf im offenen Bericht dessen Kontextzeile (`own` am `PageHeader`, pageContext.tsx),
   der Knopf „wechseln“ weiter die Seitenleiste. Was ein Feld der Leiste schon zeigt (Jahr, „Alle Objekte“), hat keine Marke.
   Die Dateien bauen die Module `shared/*Csv.ts`, für Seite und Route dieselbe Funktion;

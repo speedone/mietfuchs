@@ -1,28 +1,52 @@
-// Ein Haken eines Berichts („Monate zeigen“, „Einzelne Posten zeigen“) gilt je Sitzung weiter wie die Filter, auch nach „← Alle Berichte“
-// und „Bearbeiten“. `null`: nicht gewählt, dann entscheidet der Bericht.
+// Was ein Bericht außer dem gemeinsamen Filter zu wählen gibt und was seine Zahlen ändert („Monate zeigen“, „Gezählt am“): gilt je
+// Sitzung weiter wie die Filter, auch nach „← Alle Berichte“ und „Bearbeiten“. `null`: nicht gewählt, dann entscheidet der Bericht.
 import { useState } from 'react'
 
-// Der Haken je Bericht: wo er für die Sitzung steht und unter welcher Kennung ihn eine gespeicherte Ansicht (#1147) mitnimmt
-export const REPORT_CHOICES = {
-  openItems: { id: 'items', key: 'mietfuchs.berichte.posten' },
-  rentIncome: { id: 'months', key: 'mietfuchs.berichte.monate' },
-} as const
-
-export const readStoredChoice = (key: string): boolean | null => {
-  try { const v = sessionStorage.getItem(key); return v === null ? null : v === '1' } catch { return null }
+export type ChoiceValue = boolean | number
+export type ReportChoices = Readonly<Record<string, ChoiceValue>>
+// `id` in einer gespeicherten Ansicht (#1147), `key` in der Sitzung; `words` für Verlauf und Kachel, dort nur, was `special` ist
+export type ReportChoice = { id: string; key: string; kind: 'flag' | 'day'; words: (v: ChoiceValue) => string; special?: (v: ChoiceValue) => boolean }
+// **Jede solche Angabe steht hier**, sonst fehlt sie still in gespeicherten Ansichten (Wächter reportChoices.test.ts)
+export const ITEMS_CHOICE: ReportChoice = { id: 'items', key: 'mietfuchs.berichte.posten', kind: 'flag', words: (v) => (v ? 'mit einzelnen Posten' : 'nur Summen je Mieter') }
+export const MONTHS_CHOICE: ReportChoice = { id: 'months', key: 'mietfuchs.berichte.monate', kind: 'flag', words: (v) => (v ? 'mit Monaten' : 'nur Summen je Jahr') }
+export const COUNT_DAY_CHOICE: ReportChoice = { id: 'day', key: 'mietfuchs.berichte.zaehltag', kind: 'day', words: (v) => `gezählt am ${v}. des Monats`, special: () => true }
+export const COUNT_SELF_CHOICE: ReportChoice = { id: 'self', key: 'mietfuchs.berichte.selbst', kind: 'flag', words: (v) => (v ? 'mit selbst genutzten Wohnungen' : 'ohne selbst genutzte Wohnungen'), special: (v) => v === false }
+export const REPORT_CHOICES: Readonly<Record<string, readonly ReportChoice[]>> = {
+  openItems: [ITEMS_CHOICE],
+  rentIncome: [MONTHS_CHOICE],
+  wasteReport: [COUNT_DAY_CHOICE, COUNT_SELF_CHOICE],
 }
-// `null` vergisst die Wahl; vor dem Öffnen des Berichts, denn er liest sie beim Einhängen (gespeicherte Ansicht, #1147)
-export function storeChoice(key: string, on: boolean | null): void {
+export const choicesOf = (view: string): readonly ReportChoice[] => (Object.hasOwn(REPORT_CHOICES, view) ? REPORT_CHOICES[view] ?? [] : [])
+export const isChoiceValue = (c: ReportChoice, v: unknown): v is ChoiceValue =>
+  c.kind === 'flag' ? typeof v === 'boolean' : typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 31
+
+export function readStoredChoice(c: ReportChoice): ChoiceValue | null {
   try {
-    if (on === null) sessionStorage.removeItem(key)
-    else sessionStorage.setItem(key, on ? '1' : '0')
+    const raw = sessionStorage.getItem(c.key)
+    const v = raw === null ? null : c.kind === 'flag' ? raw === '1' : Number(raw)
+    return isChoiceValue(c, v) ? v : null
+  } catch { return null }
+}
+// `null` vergisst die Wahl; vor dem Öffnen des Berichts, denn er liest sie beim Einhängen
+export function storeChoice(c: ReportChoice, v: ChoiceValue | null): void {
+  try {
+    if (v === null) sessionStorage.removeItem(c.key)
+    else sessionStorage.setItem(c.key, v === true ? '1' : v === false ? '0' : String(v))
   } catch { /* ohne Speicher gilt es bis zum Verlassen des Berichts */ }
 }
-export function useStoredChoice(key: string): [boolean | null, (on: boolean) => void] {
-  const [wanted, setWanted] = useState<boolean | null>(() => readStoredChoice(key))
-  const choose = (on: boolean) => {
-    storeChoice(key, on)
-    setWanted(on)
-  }
-  return [wanted, choose]
+// Was in der Sitzung gewählt ist, je Kennung
+export const storedChoices = (view: string): ReportChoices => Object.fromEntries(choicesOf(view).flatMap((c) => { const v = readStoredChoice(c); return v === null ? [] : [[c.id, v]] }))
+
+function useChoice(c: ReportChoice): [ChoiceValue | null, (v: ChoiceValue | null) => void] {
+  const [wanted, setWanted] = useState<ChoiceValue | null>(() => readStoredChoice(c))
+  return [wanted, (v) => { storeChoice(c, v); setWanted(v) }]
+}
+export function useStoredChoice(c: ReportChoice): [boolean | null, (on: boolean) => void] {
+  const [wanted, choose] = useChoice(c)
+  return [typeof wanted === 'boolean' ? wanted : null, choose]
+}
+// Der Tag der Vorgabe wird vergessen statt gemerkt: Eine Ansicht unterscheidet so „Vorgabe“ und einen festen Tag
+export function useStoredDay(c: ReportChoice, normal: number): [number, (day: number) => void] {
+  const [wanted, choose] = useChoice(c)
+  return [typeof wanted === 'number' ? wanted : normal, (day) => choose(day === normal ? null : day)]
 }

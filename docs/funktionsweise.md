@@ -587,16 +587,17 @@ Kurzfassung steht im [README](../README.md#funktionen).
    der Bericht nach Kalenderjahr oder nach Abrechnungszeitraum zählt; beides wird nie zusammengezählt. Mit einem Haus unter zehn
    Einheiten bleiben Jahr, Drucken und CSV, dazu „Filter“, sobald es in den Berichten zu Ergebnissen, offenen Posten,
    Zahlungen, Kautionen und Mieterhöhungen Verschiedenes zu unterscheiden gibt (etwa Guthaben und Nachzahlungen).
-   Was du wählst, gilt für alle Berichte, bis du die App schließt oder es abwählst, und ändert die Seitenleiste nicht; was ein
+   Was du wählst, gilt für alle Berichte, bis du die App schließt oder es abwählst (eine gespeicherte Ansicht hat ihre eigene Auswahl), und ändert die Seitenleiste nicht; was ein
    Bericht nicht kennt, steht grau da und wirkt dort nicht. Was ein Filter weglässt, nennt der Bericht mit Anzahl oder Betrag
    („Nicht enthalten: …“), und lässt sich ein Objekt nicht laden, steht es mit Grund da und jede Summe sagt, dass es fehlt. Über
    mehrere Objekte ist ein Betrag je m² immer die Summe der Beträge geteilt durch die Summe der Flächen. Die Müllmeldung hat
    keinen Filter und keine Summe über mehrere Objekte: Jedes Objekt ist eine eigene, vollständige Meldung.
    Eine Auswahl, die du öfter brauchst, merkst du dir mit **„Ansicht speichern“** ([#1147](https://github.com/speedone/mietfuchs/issues/1147)):
-   Bericht, Objekte, Zeitraum, Filter, Gruppen und Haken unter einem eigenen Namen, keine Zahlen. Die Ansichten stehen oben auf der Seite.
+   Bericht, Objekte, Zeitraum, Filter, Gruppen und eigene Angaben des Berichts (Haken, der Zähltag der Müllmeldung) unter einem eigenen Namen, keine Zahlen. Die Ansichten stehen oben auf der Seite.
    Beim Speichern entscheidest du, ob sie mitgeht (Jahr der Seitenleiste) oder immer dasselbe Jahr zeigt; „Alle Objekte“ schließt später angelegte
    ein. Änderst du im Bericht etwas, bietet die Ansicht „Änderungen speichern“ und „Als neue Ansicht speichern“ an; umbenennen und
-   löschen kannst du sie mit „✎ Bearbeiten“. Fehlt beim Öffnen etwas, etwa ein gelöschtes Objekt, steht es dabei.
+   löschen kannst du sie mit „✎ Bearbeiten“. Fehlt beim Öffnen etwas, etwa ein gelöschtes oder archiviertes Objekt, steht es dabei; ein anderes
+   zeigt die Ansicht nie. Deine eigene Auswahl in den Berichten gilt nach „← Alle Berichte“ wieder wie vorher.
    „Kosten im Überblick und zum Vorjahr“, „Nachzahlungen und Guthaben je Jahr“ und „Mieterhöhungen im Überblick“
    ([#1145](https://github.com/speedone/mietfuchs/issues/1145)) zeigen dieselben Zahlen wie Kosten, Mietkonto und Stammdaten.
    Ändern kannst du sie nur dort: „Bearbeiten“ führt hin, bei mehreren Objekten in der Zeile des Objekts. Fehlt einem Objekt das

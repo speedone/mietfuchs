@@ -150,6 +150,10 @@ export function areaRanges(scope: ReportScope, areas: readonly (number | null)[]
 
 // Die Auswahl „Objekte“ erst ab zwei nicht archivierten, wie überall
 export const canChooseProperties = (properties: readonly ReportProperty[]): boolean => properties.filter((p) => !isArchived(p)).length >= 2
+// Ob der Bericht „Objekte“ zeigt: auch mit nur noch einem Haus, solange andere (archivierte) oder gar keines ausdrücklich gewählt sind.
+// Sonst spränge still das Haus der Seitenleiste ein, unter dem Namen einer Ansicht für ein anderes.
+export const offersProperties = (filter: Pick<ReportFilter, 'properties'>, properties: readonly ReportProperty[]): boolean =>
+  canChooseProperties(properties) || (filter.properties.kind === 'some' && !(properties.length === 1 && filter.properties.ids.includes(properties[0]?.id ?? '')))
 // Was der Bericht anbietet und unter „Alle“ versteht: Der Rückblick zählt archivierte mit (ein verkauftes Haus fehlte sonst in
 // alten Jahren), der Stand heute nur, wo dort noch etwas offen sein kann (`archived`). Archivierte zuletzt.
 export function listedProperties<P extends ReportProperty>(properties: readonly P[], scope: Pick<ReportScope, 'time' | 'archived'>): P[] {
@@ -159,7 +163,7 @@ export function listedProperties<P extends ReportProperty>(properties: readonly 
 export function chosenProperties<P extends ReportProperty>(filter: ReportFilter, properties: readonly P[], current: P | null, scope: Pick<ReportScope, 'time' | 'archived' | 'compares'>): P[] {
   const own = current ? [current] : []
   const chosen = filter.properties
-  if ((chosen.kind === 'current' && !scope.compares) || !canChooseProperties(properties)) return own
+  if ((chosen.kind === 'current' && !scope.compares) || !offersProperties(filter, properties)) return own
   const listed = listedProperties(properties, scope)
   return chosen.kind !== 'some' ? listed : listed.filter((p) => chosen.ids.includes(p.id))
 }
@@ -256,7 +260,7 @@ function allMarks(filter: ReportFilter, scope: ReportScope | null, properties: r
   const listed = listedProperties(properties, scope ?? { time: 'years' })
   const time = timeMark(filter.time, scope, thisYear, defaultYear)
   let places: FilterMark[] = []
-  if (canChooseProperties(properties)) {
+  if (offersProperties(filter, properties)) {
     if (chosen.kind === 'all') places = [{ kind: 'filter', id: ALL_ID, label: 'Alle Objekte' }]
     else if (chosen.kind === 'some' && chosen.ids.length > NAMES_UP_TO) places = [{ kind: 'filter', id: ALL_ID, label: `${listed.filter((p) => chosen.ids.includes(p.id)).length} von ${listed.length} Objekten` }]
     else if (chosen.kind === 'some') {

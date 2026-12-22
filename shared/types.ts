@@ -2428,17 +2428,19 @@ export type CustomReminder = {
 // Eine gespeicherte Ansicht der Seite „Berichte“ (#1147, `report_views`): ein Bericht samt Auswahl unter einem Namen des Nutzers,
 // für alle Objekte zusammen. Der Server prüft nur die Gestalt; welche Berichte, Merkmale, Gruppen und Haken es gibt, weiß die
 // Oberfläche (reportViewState.ts). Was dort oder im Bestand fehlt, nennt sie beim Öffnen.
-// `default`: ohne eigene Wahl, also das jeweils aktuelle Jahr des Berichts.
+// `default`: ohne eigene Wahl, je Bericht das Jahr der Seitenleiste, das Vorjahr oder alle Jahre (`defaultYearOf`, `rangeOf`).
 export type ReportTime = { kind: 'default' } | { kind: 'year'; year: number } | { kind: 'years'; from: number; to: number } | { kind: 'last'; years: 5 }
 export type ReportViewSettings = {
   v: 1
   // `current`: das Objekt der Seitenleiste; `all` schließt später angelegte ein; der Name nur, um ein gelöschtes zu nennen
-  properties: { kind: 'current' } | { kind: 'all' } | { kind: 'some'; items: { id: string; name: string }[] }
+  // `known` nur in einem Bericht ohne archivierte Objekte: welche beim Speichern dabei waren, damit er sagt, wenn eines fehlt
+  properties: { kind: 'current' } | { kind: 'all'; known?: string[] } | { kind: 'some'; items: { id: string; name: string }[] }
   time: ReportTime
   filters: string[]
   area?: { from: string; to: string }
   group?: string
-  choices?: Record<string, boolean>
+  // Eigene Angaben des Berichts, die nicht im Filter stehen (`REPORT_CHOICES` in client/src/storedChoice.ts)
+  choices?: Record<string, boolean | number>
 }
 export type SavedReportView = { id: string; name: string; report: string; settings: ReportViewSettings }
 

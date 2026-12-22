@@ -50,18 +50,27 @@ test('Ansicht: ohne Namen, zu lang, doppelt oder mit unlesbarer Einstellung schr
     // Groß und Klein und Leerzeichen machen keinen neuen Namen
     await refused(await send(s, 'POST', PATH, { ...body, name: ' offene  posten' }), 409, /„Offene Posten“ gibt es schon/)
     await refused(await send(s, 'PUT', `${PATH}/${other.id}`, { name: 'OFFENE POSTEN' }), 409, /„Offene Posten“ gibt es schon/)
+    for (const name of ['a\u0000b', '\u200b', 'Offene\u200b Posten', '\u202eabc', 'a\u00adb', '\u3164']) await refused(await send(s, 'POST', PATH, { ...body, name }), 400, /unsichtbare Zeichen/)
     await refused(await send(s, 'POST', PATH, { ...body, report: '' }), 400, /Bericht/)
     await refused(await send(s, 'POST', PATH, { ...body, report: '<b>' }), 400, /Bericht/)
     for (const settings of [
       undefined, null, 'x', [], { ...SETTINGS, v: 2 }, { ...SETTINGS, properties: { kind: 'some', items: [] } }, { ...SETTINGS, properties: { kind: 'other' } },
       { ...SETTINGS, time: { kind: 'year', year: '2024' } }, { ...SETTINGS, time: { kind: 'years', from: 2025, to: 2024 } }, { ...SETTINGS, filters: [1] },
-      { ...SETTINGS, filters: ['x'.repeat(301)] }, { ...SETTINGS, choices: { items: 'ja' } }, { ...SETTINGS, area: { from: 1, to: '' } }, { ...SETTINGS, group: 5 },
+      { ...SETTINGS, filters: ['x'.repeat(301)] }, { ...SETTINGS, choices: { items: 'ja' } }, { ...SETTINGS, choices: { day: 1.5 } }, { ...SETTINGS, properties: { kind: 'all', known: [1] } }, { ...SETTINGS, area: { from: 1, to: '' } }, { ...SETTINGS, group: 5 },
     ]) await refused(await send(s, 'POST', PATH, { ...body, settings }), 400, /Einstellung/)
     await refused(await send(s, 'POST', PATH, { ...body, settings: { ...SETTINGS, properties: { kind: 'some', items: [{ id: 'gibtsnicht', name: 'Weg' }] } } }), 400, /„Weg“ gibt es nicht \(mehr\)/)
     assert.deepEqual((await list(s)).map((v) => v.id).sort(), [first.id, other.id].sort())
     assert.equal((await journalOf(s)).length, before)
     // Den eigenen Namen behalten oder anders schreiben ist kein Doppel
     assert.equal((await s.api<SavedReportView>(`${PATH}/${first.id}`, { method: 'PUT', body: JSON.stringify({ name: 'Offene posten' }) })).name, 'Offene posten')
+  })
+})
+
+test('Ansicht: Zahlen im Namen zählen als Zahlen, Emoji bleiben; der Zähltag und die Objekte von „Alle“ kommen zurück', async () => {
+  await withEnv({}, async (s) => {
+    const settings: ReportViewSettings = { ...SETTINGS, properties: { kind: 'all', known: ['a'] }, choices: { day: 15, self: false } }
+    for (const name of ['Büro 10', 'Büro 2', 'Älteste 👨‍👩‍👧']) assert.deepEqual((await create(s, name, settings)).settings, settings)
+    assert.deepEqual((await list(s)).map((v) => v.name), ['Älteste 👨‍👩‍👧', 'Büro 2', 'Büro 10'])
   })
 })
 

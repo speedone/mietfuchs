@@ -12,7 +12,7 @@ import { areaRanges, effectiveText, EMPTY_REPORT_FILTER, filterGroups, spanText 
 import { useReportSelection } from '../reportFilterState'
 import { exportedText, reportFacts, reportFilename } from '../reportOutput'
 import type { ReportViewProps } from '../reportViews'
-import { REPORT_CHOICES, useStoredChoice } from '../storedChoice'
+import { MONTHS_CHOICE, useStoredChoice } from '../storedChoice'
 import type { InstallmentPlanView, PaymentListItem, RentLedger, SettlementClaims, Tenancy, Unit } from '../types'
 import { tenancyFactsOf } from '../unitFacts'
 import { useReportParts, useWhenFresh } from '../useReportParts'
@@ -74,7 +74,7 @@ export default function RentIncomeReport({ onClose, onNavigate, onOpenReport }: 
   const dataYears = useMemo(() => { const first = Math.min(thisYear, ...loaded.flatMap((p) => p.data.firstPaid ?? [])); return Array.from({ length: thisYear - first + 1 }, (_, i) => first + i) }, [loaded, thisYear])
   // Ab fünf Objekten oder über mehrere Jahre zuerst die Kurzfassung: 26 Objekte wären mit den Monaten eines Jahres 68 Seiten. Wer
   // selbst wählt, behält seine Wahl
-  const [wanted, choose] = useStoredChoice(REPORT_CHOICES.rentIncome.key)
+  const [wanted, choose] = useStoredChoice(MONTHS_CHOICE)
   const withMonths = wanted ?? (chosen.length < FOLD_FROM && !multi)
   const view = useMemo(() => rentIncomeView(parts, applied, grouping, several, today, withMonths), [parts, applied, grouping, several, today, withMonths])
   const all = useMemo(() => rentIncomeView(parts, EMPTY_REPORT_FILTER, 'none', several, today, false).rows, [parts, several, today])
@@ -91,7 +91,7 @@ export default function RentIncomeReport({ onClose, onNavigate, onOpenReport }: 
   const v = shown.view
   return (
     <ReportFrame title={INCOME_TITLE} subtitle="Vereinbarte, gezahlte und offene Miete laut Mietkonto, je Monat oder Jahr." onClose={onClose}>
-      <ReportBar sel={sel} groups={groups} ranges={areaRanges(scope, facts.map((f) => f.areaM2), filter)} rows={all.length} dataYears={dataYears} print={view.empty ? null : print} csv={view.empty ? null : csv} wait={fresh ? null : WAIT_TEXT} />
+      <ReportBar sel={sel} choices={{ [MONTHS_CHOICE.id]: withMonths }} groups={groups} ranges={areaRanges(scope, facts.map((f) => f.areaM2), filter)} rows={all.length} dataYears={dataYears} print={view.empty ? null : print} csv={view.empty ? null : csv} wait={fresh ? null : WAIT_TEXT} />
       {(several || multi || all.length >= TOOLS_FROM || wanted !== null) && (
         <label className="checkline">
           <input type="checkbox" checked={withMonths} onChange={(e) => choose(e.target.checked)} />

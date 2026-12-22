@@ -12,7 +12,7 @@ import { areaRanges, effectiveText, EMPTY_REPORT_FILTER, filterGroups } from '..
 import { useReportSelection } from '../reportFilterState'
 import { exportedText, reportFacts, reportFilename } from '../reportOutput'
 import type { ReportViewProps } from '../reportViews'
-import { REPORT_CHOICES, useStoredChoice } from '../storedChoice'
+import { ITEMS_CHOICE, useStoredChoice } from '../storedChoice'
 import { TOOLS_FROM } from '../tableView'
 import type { InstallmentPlanView, PaymentListItem, RentLedger, RentStatementView, SettlementClaims, Tenancy, TenantClaims, Unit } from '../types'
 import { tenancyFactsOf } from '../unitFacts'
@@ -47,7 +47,7 @@ export default function OpenItemsReport({ onClose, onNavigate, settings }: Repor
     return { id: p.id, name: p.name, ...p.data, deadlineDays: property?.paymentDeadlineDays ?? settings?.paymentDeadlineDays ?? null, archivedOn: property?.archivedOn ?? null, ownedFrom: property?.ownershipTransferOn ?? null, rentElsewhere: property?.rentElsewhereFrom !== undefined }
   }), [loaded, chosen, settings])
   // Ab fünf Objekten zuerst die Kurzfassung: 26 Objekte wären mit jedem Posten 37 Seiten. Wer selbst wählt, behält seine Wahl
-  const [wanted, choose] = useStoredChoice(REPORT_CHOICES.openItems.key)
+  const [wanted, choose] = useStoredChoice(ITEMS_CHOICE)
   const withItems = wanted ?? chosen.length < FOLD_FROM
   const view = useMemo(() => openItemsView(parts, applied, grouping, several, today, withItems), [parts, applied, grouping, several, today, withItems])
   const all = useMemo(() => openItemsView(parts, EMPTY_REPORT_FILTER, 'none', several, today), [parts, several, today])
@@ -65,7 +65,7 @@ export default function OpenItemsReport({ onClose, onNavigate, settings }: Repor
   const v = shown.view
   return (
     <ReportFrame title={OPEN_ITEMS_TITLE} subtitle="Was Mieter heute schulden, mit Fälligkeit und Alter." onClose={onClose}>
-      <ReportBar sel={sel} groups={groups} ranges={areaRanges(scope, facts.map((f) => f.areaM2), filter)} rows={all.items.length + all.credits.length} print={view.empty ? null : print} csv={view.empty ? null : csv} wait={fresh ? null : WAIT_TEXT} />
+      <ReportBar sel={sel} choices={{ [ITEMS_CHOICE.id]: withItems }} groups={groups} ranges={areaRanges(scope, facts.map((f) => f.areaM2), filter)} rows={all.items.length + all.credits.length} print={view.empty ? null : print} csv={view.empty ? null : csv} wait={fresh ? null : WAIT_TEXT} />
       {(several || all.items.length + all.credits.length >= TOOLS_FROM || wanted !== null) && (
         <label className="checkline">
           <input type="checkbox" checked={withItems} onChange={(e) => choose(e.target.checked)} />
