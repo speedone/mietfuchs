@@ -725,6 +725,7 @@ export type RentEvents = {
   // `receivedOn` der früheste Zugang (auch schon vergangen), `effectiveFrom` der früheste Monat der neuen Miete bei Zugang
   // frühestens heute (nie am Monatsersten, wie die Vorgabe der Rechnung), nach jeder schon eingetragenen Stufe.
   earliest: { kind: RentIncreaseKind; receivedOn: string; effectiveFrom: string } | null
+  // Verlangen, denen die Zustimmung ganz oder zum Teil fehlt (`consentMissing`, shared/rentConsent.ts)
   open: ({ id: string } & RentIncreaseConsent)[]
 }
 
@@ -879,7 +880,9 @@ export type UpcomingDeadline =
   // Versandtes Verlangen nach § 558 BGB ohne eingetragene Antwort: Zustimmungsfrist läuft (`running`, `date` ihr Ende),
   // ist abgelaufen und die Klagefrist läuft (`suit`, `date` deren Ende), oder beide sind verstrichen (`lapsed`).
   // Während sie läuft, ist `date` das nach § 193 BGB verschobene Ende `consentEndOnWorkday`.
-  | { kind: 'rentConsent'; id: string; date: string; tenancyId: string; unitName: string; tenantName: string; increaseId: string; stage: 'running' | 'suit' | 'lapsed'; receivedOn: string; consentEnd: string; consentEndOnWorkday: string; suitEnd: string }
+  // `answer` (#1178): Der Mieter hat abgelehnt oder nur teilweise zugestimmt; dann ist `date` immer das Ende der Klagefrist,
+  // `suitFrom` der Tag nach der Zustimmungsfrist, und `lapsed` gibt es nicht.
+  | { kind: 'rentConsent'; id: string; date: string; tenancyId: string; unitName: string; tenantName: string; increaseId: string; stage: 'running' | 'suit' | 'lapsed'; receivedOn: string; consentEnd: string; consentEndOnWorkday: string; suitEnd: string; answer?: { status: 'refused' | 'partial'; agreedCents: number | null; toCents: number; suitFrom: string } }
   // Prüfpflicht eines Geräts (#801, PR 4, Entwurf 9.1), gerechnet mit `dutiesOf`: nur Pflichten, die zutreffen, mit
   // Termin, nicht ausgeschaltet und nicht beim Mieter. `date` ist der Termin; bei „durch die Gemeinschaft“
   // (`byCommunity`, vermietete Eigentumswohnung) drei Monate danach, denn erinnert wird erst an den fehlenden Nachweis

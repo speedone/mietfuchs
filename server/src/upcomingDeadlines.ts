@@ -37,6 +37,8 @@
 //     § 193 BGB verschobenen Werktag, der auch `date` ist), Klagefrist läuft, oder beide sind verstrichen. Gerechnet aus dem tatsächlichen
 //     Zugang (`receivedOn`), nicht aus dem Plan des Schreibens. Schweigen ist keine Zustimmung (S8); nichts erledigt sich
 //     von selbst, der Eintrag geht erst mit der eingetragenen Antwort oder der Rücknahme.
+//     Abgelehnt oder nur teilweise zugestimmt (#1178): dieselbe Kennung bis zum Ende der Klagefrist, mit dem Stand in
+//     `answer`; danach nichts mehr, denn mit der Antwort gibt es nichts mehr einzutragen (§ 558b Abs. 2 BGB: „soweit“).
 //
 // Das Fenster von 90 Tagen: ein Quartal, lang genug, um eine Abrechnung fertigzustellen und zuzustellen, kurz genug,
 // dass die Liste nicht jede laufende Frist eines Jahres zeigt. Die Checkliste nennt die Frist des gewählten Zeitraums
@@ -45,6 +47,7 @@ import { depositMayPassToAcquirer, endsWithTransfer } from '../../shared/archive
 import { createHash } from 'node:crypto'
 import { depositsAfterMoveOut } from '../../shared/deposit.ts'
 import { depositRates } from '../../shared/depositRates.ts'
+import { consentMissing, consentStage } from '../../shared/rentConsent.ts'
 import { lastPaymentDay } from '../../shared/rentDue.ts'
 import { dutyBundleKey } from '../../shared/dutyBundle.ts'
 import { hasHeatingCost, mayGetSettlementIn } from '../../shared/heatingModel.ts'
@@ -71,7 +74,7 @@ const CALIBRATION_GRACE_MONTHS = 12
 export type UpcomingTenancy = Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end' | 'costModel' | 'heatingModel' | 'depositCents' | 'depositStatus' | 'depositForm' | 'contractDate' | 'rentDue' | 'rentDueDay' | 'firstRentAtStart' | 'baseRents' | 'rentKind' | 'rentIncreaseExcluded' | 'prepayments' | 'heatingPrepayments' | 'prepaymentOverrides' | 'parking' | 'parkingRents' | 'vat'>
 // `noConnection`/`parentUnitId` nur für die Frage, ob eine Anlage die Wohnung versorgt (`servesUnit`, R4).
 export type UpcomingUnit = Pick<Unit, 'id' | 'name' | 'areaM2'> & KindUnit & Partial<Pick<Unit, 'noConnection' | 'parentUnitId'>>
-export type UpcomingRentIncrease = Pick<RentIncrease, 'id' | 'tenancyId' | 'kind' | 'status' | 'receivedOn' | 'effectiveFrom'>
+export type UpcomingRentIncrease = Pick<RentIncrease, 'id' | 'tenancyId' | 'kind' | 'status' | 'receivedOn' | 'effectiveFrom' | 'toCents' | 'agreedCents'>
 export type UpcomingMeter = Pick<Meter, 'id' | 'name' | 'type' | 'calibratedUntil'>
 
 export type UpcomingInput = {
@@ -303,10 +306,14 @@ function rentItems(input: UpcomingInput, today: string, until: string, items: Up
     for (const o of events.open) {
       const x = increases.find((i) => i.id === o.id)
       if (!x?.receivedOn) continue
-      const stage = compareText(today, o.consentEndOnWorkday) <= 0 ? 'running' : compareText(today, o.suitEnd) <= 0 ? 'suit' : 'lapsed'
+      const stage = consentStage(o, today)
+      const missing = consentMissing(x)
+      const answer = missing === 'refused' || missing === 'partial' ? { status: missing, agreedCents: x.agreedCents, toCents: x.toCents, suitFrom: o.suitFrom } : null
+      if (answer && stage === 'lapsed') continue
       items.push({
-        kind: 'rentConsent', id: `rentConsent:${o.id}`, date: stage === 'running' ? o.consentEndOnWorkday : o.suitEnd, ...who, increaseId: o.id, stage,
+        kind: 'rentConsent', id: `rentConsent:${o.id}`, date: stage === 'running' && !answer ? o.consentEndOnWorkday : o.suitEnd, ...who, increaseId: o.id, stage,
         receivedOn: x.receivedOn, consentEnd: o.consentEnd, consentEndOnWorkday: o.consentEndOnWorkday, suitEnd: o.suitEnd,
+        ...(answer ? { answer } : {}),
       })
     }
   }

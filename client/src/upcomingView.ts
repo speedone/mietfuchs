@@ -24,7 +24,7 @@ import { dutyDoneByWork } from '../../shared/works.ts'
 import { dutyBundleCount, dutyBundleKey, type DutyItem } from '../../shared/dutyBundle.ts'
 
 // `overdue`: die Frist ist abgelaufen; `open`: zu erledigen; `info`: nur zur Kenntnis (Einwendungsfrist der Mieter,
-// Staffelstufe, mögliche Mieterhöhung, verstrichene Klagefrist).
+// Staffelstufe, mögliche Mieterhöhung, Klagefrist nach eingetragener Antwort, verstrichene Klagefrist).
 
 // Kaution nach einem Mietende am oder nach dem Übergang an einen Erwerber (#802): beide Wege, auch in der Übersicht der
 // Kautionen (#886, depositOverview.ts).
@@ -182,6 +182,29 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
     case 'rentConsent': {
       const received = fmtDate(item.receivedOn)
       const suitEnd = fmtDate(item.suitEnd)
+      if (item.answer) {
+        // #1178: Der Mieter hat geantwortet, es fehlt also keine Eingabe: zur Information, nie „abgelaufen“. Zurückziehen
+        // schließt den Eintrag nach einer Ablehnung vorzeitig; nach einer Teilzustimmung nähme es auch deren Stufe heraus.
+        const { status, agreedCents, toCents, suitFrom } = item.answer
+        const partial = status === 'partial'
+        const state = partial
+          ? `${item.tenantName} hat ${agreedCents === null ? 'nur teilweise' : `nur bis ${fmtEuro(agreedCents)}`} zugestimmt, verlangt waren ${fmtEuro(toCents)} (Zugang am ${received}).`
+          : `${item.tenantName} hat das Verlangen abgelehnt, das am ${received} zugegangen ist.`
+        // BGH, Urteil vom 29.04.2020, VIII ZR 355/18: Rn. 24 (derzeit unbegründet), Rn. 26 (Überlegungsfrist als
+        // Voraussetzung der Begründetheit); zu einer endgültigen Ablehnung vor Fristende sagt es nichts.
+        const law = item.stage === 'running'
+          ? `Die Zustimmungsfrist läuft noch bis ${fmtDate(item.consentEndOnWorkday)}. Soweit die Zustimmung dann fehlt, kann danach auf Zustimmung geklagt werden, bis zum ${suitEnd} (§ 558b Abs. 2 BGB). Eine Klage vor dem Ende der Zustimmungsfrist weist das Gericht als derzeit unbegründet ab (BGH, Urteil vom 29.04.2020, VIII ZR 355/18, Rn. 24); ob nach einer endgültigen Ablehnung etwas anderes gilt, ist dort nicht entschieden. Sicher ist, das Ende der Frist abzuwarten.`
+          : `Soweit die Zustimmung fehlt, kann auf Zustimmung geklagt werden, bis zum ${suitEnd} (§ 558b Abs. 2 BGB).`
+        const close = partial
+          ? 'Ziehen Sie das Verlangen dafür nicht zurück: Mietfuchs nähme dann auch die zugestimmte Miete aus der Staffel.'
+          : 'Er verschwindet früher, wenn Sie das Verlangen zurückziehen.'
+        return row('info', {
+          title: `Klagefrist zur Mieterhöhung, ${item.unitName}`,
+          when: item.stage === 'running' ? `Klage ab ${fmtDate(suitFrom)} bis ${suitEnd}` : `bis ${suitEnd} (${dueText(item.suitEnd, today)})`,
+          detail: `${state} ${law} Ob eine Klage sinnvoll ist, prüft Mietfuchs nicht. Wollen Sie nicht klagen, ist nichts zu tun; nach dem ${suitEnd} verschwindet der Eintrag von selbst. ${close}`,
+          action: rentIncreaseAction('Mieterhöhung öffnen', item.tenancyId),
+        })
+      }
       const action = rentIncreaseAction('Antwort eintragen', item.tenancyId)
       if (item.stage === 'running') {
         // Bis zum nach § 193 BGB verschobenen Werktag (Durchsicht S4), wie die Stufe auf dem Server.

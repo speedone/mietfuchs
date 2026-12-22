@@ -971,11 +971,14 @@ export const GLOSSARY = {
     topic: 'tenants',
     title: 'Zustimmungsfrist',
     short: `Der Mieter hat bis zum Ablauf des ${ordinal(CONSENT.consentMonths)} Kalendermonats nach Zugang Ihres Verlangens Zeit zuzustimmen. Stimmt er zu, schuldet er die neue Miete ab Beginn des ${ordinal(CONSENT.effectiveMonth)} Kalendermonats nach Zugang; einen späteren Tag dürfen Sie selbst nennen. Stimmt er nicht oder nur teilweise zu, können Sie innerhalb von ${numberWord(CONSENT.suitMonths)} weiteren Monaten auf Zustimmung klagen.`,
+    more: [
+      { heading: 'Abgelehnt oder nur teilweise zugestimmt', text: 'Tragen Sie die Antwort ein, bleibt die Klagefrist im Cockpit und im Kalender stehen, bis sie abgelaufen ist, zur Information. Eine Klage vor dem Ende der Zustimmungsfrist ist nach dem Bundesgerichtshof als derzeit unbegründet abzuweisen; ob nach einer endgültigen Ablehnung etwas anderes gilt, ist dort nicht entschieden. Sicher ist, das Ende abzuwarten. Wollen Sie nicht klagen, ist nichts zu tun. Eine teilweise Zustimmung gilt unabhängig davon.' },
+    ],
     example: `Zugang am Freitag, ${germanDate(RECEIVED)}: Zustimmung bis ${germanDate(CONSENT_END)} (ein Sonntag), neue Miete ab ${germanDate(EFFECTIVE)}, Klage bis ${germanDate(SUIT_END)}.`,
     exampleMore: [
       `Ob sich das Ende am Sonntag auf den Montag verschiebt (§ 193 BGB), ist nicht geklärt; sicher ist, erst danach zu klagen und die Klagefrist vom ${germanDate(CONSENT_END)} an zu rechnen.`,
     ],
-    norm: '§ 558b Abs. 1 und 2 BGB; BGH, Urteil vom 25.09.2013, VIII ZR 280/12 (späterer Wirksamkeitstag)',
+    norm: '§ 558b Abs. 1 und 2 BGB; BGH, Urteile vom 25.09.2013, VIII ZR 280/12 (späterer Wirksamkeitstag), und vom 29.04.2020, VIII ZR 355/18, Rn. 24 (zu frühe Klage)',
     needed: 'Nach jedem Mieterhöhungsverlangen. Alle Daten hängen am Zugang beim Mieter; sorgen Sie für einen Zugang, den Sie beweisen können, etwa durch Einwurf mit Zeugen.',
   },
   // #191, PR 3: Begriffe des Schreibens. Wortlaut der §§ 558a, 558c, 558d BGB laut Recherche vom 20.11.2026.

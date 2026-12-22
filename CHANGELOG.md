@@ -190,6 +190,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Mieterhöhung, Klagefrist: Hatte der Mieter abgelehnt oder nur teilweise zugestimmt und Sie das eingetragen, verschwand das
+  Verlangen aus „Demnächst fällig“ und aus dem Kalender, obwohl die Frist für eine Klage auf Zustimmung gerade dann läuft (§ 558b
+  Abs. 2 BGB). Jetzt bleibt sie bis zu ihrem Ende zur Information stehen, mit dem eingetragenen Stand und dem Tag, ab dem eine Klage
+  möglich ist. Wollen Sie nicht klagen, ist nichts zu tun. Haben Sie vor dem Update eine Ablehnung oder teilweise Zustimmung
+  eingetragen, sehen Sie im Cockpit nach, ob noch eine Frist läuft ([#1178](https://github.com/speedone/mietfuchs/issues/1178)).
 - Archivieren: War ein Objekt als verkauft oder übertragen archiviert, standen die Mieten nach dem Übergang im Mietkonto,
   im Cockpit und in der Zahlungserinnerung weiter als offen, solange das Mietverhältnis lief. Jetzt endet das Mietkonto mit
   dem Übergang; das Fenster „Archivieren …“ nennt den letzten Monat, und einen Auszug tragen Sie dafür nicht mehr ein.

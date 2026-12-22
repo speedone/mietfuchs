@@ -339,7 +339,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   `useSwitchPeriod` dorthin und springt dann (Abrechnung, abgeschlossen ohne Versanddatum zu `SENT_AT_TARGET`); die
   Kaution öffnet ihr Seitenfenster, die Eichfrist den Zähler. Sie ersetzt die frühere Karte „Kaution nach Auszug“.
   Mieterhöhung (#191): Staffelstufe und „möglich“ zur Information, Zustimmungsfrist offen, danach Klagefrist
-  abgelaufen, nach ihrem Ende wieder zur Information; Titel mit der Wohnung, der Mieter nur im Text. Alle drei öffnen
+  abgelaufen, nach ihrem Ende und nach einer Ablehnung oder Teilzustimmung zur Information; Titel mit der Wohnung, der Mieter nur im Text. Alle drei öffnen
   das Fenster „Mieterhöhung“ (`{ kind: 'rentIncrease', tenancyId }`, in Stammdaten.tsx wie die Kaution). Kein Text
   unterstellt, Schweigen sei Zustimmung, und keiner rät zur Klage. Die Zustimmungsfrist zeigt das nach § 193 BGB
   verschobene Ende (`consentEndOnWorkday`) mit dem Satz, dass die Verlängerung nicht geklärt ist. Ein offener Entwurf

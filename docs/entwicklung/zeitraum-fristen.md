@@ -253,8 +253,13 @@ von der Route (NKA_TEST_TODAY wirkt).
   **ohne `rentKind` kein Eintrag** (freiwillige Angabe, wer sie nicht macht, wird
   nicht erinnert), offener Ausschluss nur als `exclusionOpen`; weg bei Ausschluss, ohne Fläche, Auszug vor dem
   Wirksamwerden, Indexmiete nach Modernisierungsstufe, offenem Verlangen (`isOpen`) oder Wirkung nach heute.
-  `rentConsent` je versandtem Verlangen nach § 558 ohne Antwort, ohne Fenster, `stage` `running` (bis
-  `consentEndOnWorkday`, auch `date` und im Eintrag für die Anzeige), `suit` (bis `suitEnd`), `lapsed`; gerechnet aus `receivedOn`, nicht aus `basis`. Die Route
+  `rentConsent` je Verlangen nach § 558, dem die Zustimmung ganz oder zum Teil fehlt (`consentMissing`, shared/rentConsent.ts),
+  ohne Fenster, `stage` aus `consentStage`: `running` (bis `consentEndOnWorkday`), `suit` (bis `suitEnd`), `lapsed`; gerechnet aus
+  `receivedOn`, nicht aus `basis`. Ohne Antwort ist `date` in `running` das Ende der Zustimmungsfrist, und `lapsed` bleibt bis
+  zur Eingabe. Nach Ablehnung oder Teilzustimmung (`answer`, #1178; § 558b Abs. 2 BGB: „soweit“) ist `date` immer `suitEnd`,
+  danach gibt es keinen Eintrag; die Zeile ist zur Information, weil `withdrawn` nach einer Teilzustimmung auch deren Stufe
+  herausnähme und es sonst keinen Weg gibt, sie abzuschließen. Klage vor Ende der Zustimmungsfrist: derzeit unbegründet (BGH
+  VIII ZR 355/18, Rn. 24, 26), nach endgültiger Ablehnung dort offen; der Text nennt den sicheren Weg. Die Route
   liest dazu Wohnungen, `state` des Objekts und `readRentIncreasesOf` (eine Abfrage); nicht gemerkt (`onStock`), denn
   Kautionen und Verlangen liegen außerhalb des Bestands. Tests: fristen-mieterhoehung.test.ts.
 - **Prüfungen und eigene Termine** (#801, PR 4): `duty` nur, was zutrifft (nie „Trifft das zu?“), einen Termin hat, nicht
