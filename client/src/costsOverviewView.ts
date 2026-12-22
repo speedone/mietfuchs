@@ -6,7 +6,7 @@ import { settlementTotals } from '../../shared/settlementTotals.ts'
 import { isMaintenanceCategory } from '../../shared/works.ts'
 import { csvField, euro, textField } from '../../shared/csv.ts'
 import { fmtDate, fmtEuro } from './api'
-import { changeText, compareCosts, mismatchText, NOTABLE_CHANGE_PCT, type ComparedCategory, type CostComparison } from './costComparison'
+import { changeText, compareCosts, mismatchText, NOTABLE_CHANGE_PCT, withoutChange, type ComparedCategory, type CostComparison } from './costComparison'
 import { periodCosts, type PlantPeriods } from './costPeriods'
 import { overallLabel } from './costsByUnitView'
 import { ownershipNotes, ownershipSummary } from './ownershipNote'
@@ -95,7 +95,7 @@ export function costsOverviewView(parts: readonly CostsPart[], filter: ReportFil
     const even = mismatch === null
     const compared = compareCosts(currentMap, previousMap, keep)
     // Vier Monate neben zwölf ergäben „-67 %“, ohne dass sich etwas geändert hat
-    const comparison = even ? compared : { ...compared, lines: compared.lines.map((l) => ({ ...l, change: '', notable: false })) }
+    const comparison = even ? compared : withoutChange(compared)
     const totals = settlementTotals(part.settlement)
     const separate = own?.separateCents ?? 0
     const label = periodLabel(part.period)

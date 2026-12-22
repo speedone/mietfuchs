@@ -32,6 +32,7 @@ import type { ReadingOffWarning } from '../../shared/law/practice.ts'
 import { dayAfter, dayBefore, law, shiftMonths, type LawLog, type Period } from '../../shared/law/register.ts'
 import { dhwInputOf, dhwShareOf, type DhwContext, type DhwProblem } from './dhw.ts'
 import { lineRoot, type SelfSpanned } from '../../shared/heatingPeriod.ts'
+import type { PeriodMismatch } from '../../shared/period.ts'
 import type {
   SelfSpanRange, UnitUsage,
   AreaBasisHeat, CaptureMethod, ChangeSplit, ComparableUnit, EstimatePart, EstimateProposal, DhwMethod, DhwStatement, HeatingEnergy, HeatingPart, HeatPumpMajority, HeatingTarget, HotWater, InsulationRule, InterimGap, InterimGapStatus, MeterType, SelfPot, SelfReadingView, SelfRole,
@@ -724,8 +725,8 @@ const potAreaOf = (u: SelfUnitPlan, p: SelfPot): number => (p === 'heating' ? u.
 // - Vergleichbare andere Räume: dieselbe Rechnung für eine einzelne Wohnung; welche vergleichbar ist,
 //   wählt der Vermieter, deshalb ohne eigenen Wert und mit der Liste `comparable` (Abweichung 6).
 // - Vergleichbare Zeiträume: derselbe Topf derselben Wohnung in der vorigen Heizperiode, nur bei
-//   gleicher Länge (Abweichung 5).
-export function estimateProposals(plan: SelfPlan, prev: SelfPlan | null, sameLength: boolean, unitId: string, pot: SelfPot): { proposals: EstimateProposal[]; comparable: ComparableUnit[] } {
+//   gleicher Länge (Abweichung 5) und gleichem Beginnmonat: Januar bis Juni sagt nichts über Juli bis Dezember (#1173).
+export function estimateProposals(plan: SelfPlan, prev: SelfPlan | null, mismatch: PeriodMismatch | null, unitId: string, pot: SelfPot): { proposals: EstimateProposal[]; comparable: ComparableUnit[] } {
   const target = plan.units.find((u) => u.unit.id === unitId)
   const area = target ? potAreaOf(target, pot) : 0
   const others = plan.units.filter((u) => u.unit.id !== unitId && u.captured[pot] && potAreaOf(u, pot) > 0)
@@ -741,8 +742,8 @@ export function estimateProposals(plan: SelfPlan, prev: SelfPlan | null, sameLen
   const before = prev?.units.find((u) => u.unit.id === unitId)
   const previous: EstimateProposal = !before || !before.captured[pot]
     ? { method: 'previousPeriod', value: null, perM2: null, why: 'noPrevious' }
-    : !sameLength
-      ? { method: 'previousPeriod', value: null, perM2: null, why: 'lengthDiffers' }
+    : mismatch !== null
+      ? { method: 'previousPeriod', value: null, perM2: null, why: mismatch === 'length' ? 'lengthDiffers' : 'startMonthDiffers' }
       : { method: 'previousPeriod', value: before.consumption[pot], perM2: null, why: 'ok' }
   const byUnit: EstimateProposal = { method: 'comparableUnit', value: null, perM2: null, why: comparable.length > 0 ? 'ok' : 'noMeasured' }
   return { proposals: [average, previous, byUnit], comparable }
