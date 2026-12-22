@@ -11,7 +11,7 @@ import type { DepositSettlement } from '../depositSettlement'
 import { PAPER_PAGE_CSS, paperVars, type PrintedDesign } from '../letterDesignView'
 import { startPrint, type PrintOutput } from '../printJob'
 import { softBreak } from '../softBreak'
-import { LetterHead, PrintPages } from './Letter'
+import { LetterClose, LetterHead, PrintPages } from './Letter'
 import { useSheetPdf } from './PrintButtons'
 import { useLetterDesign } from './RentIncreaseLetter'
 import Table from './Table'
@@ -59,8 +59,7 @@ export function DepositLetterSheet({ view: v, settlement, design = null }: { vie
         <p>{v.intro}</p>
         <div className="deposit-letter-settlement"><SettlementView settlement={settlement} printed /></div>
         <p>{v.result}</p>
-        <p className="letter-greeting">{v.greeting}</p>
-        <p className="letter-signature">{v.signature}</p>
+        <LetterClose greeting={v.greeting} signature={v.signature} />
       </div>
     </section>
   )
@@ -78,8 +77,7 @@ export function DepositReleaseSheet({ view: v, design = null }: { view: DepositR
         <p className="letter-subject">{v.subject}</p>
         <p>{v.salutation}</p>
         {v.body.map((text, i) => <p key={i}>{text}</p>)}
-        <p className="letter-greeting">{v.greeting}</p>
-        <p className="letter-signature">{v.signature}</p>
+        <LetterClose greeting={v.greeting} signature={v.signature} />
       </div>
     </section>
   )

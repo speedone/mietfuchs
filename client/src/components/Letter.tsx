@@ -97,6 +97,20 @@ export function LetterHead({ sender, senderAddress, returnLine, recipient, info,
   )
 }
 
+// Der Schluss jedes Briefs: Gruß und Unterschrift, im Druck nie getrennt (`letter-close`, letter.css), sonst stünde auf der
+// letzten Seite nur der Name (Durchsicht #1017). `children` stehen davor und wechseln mit, etwa die Summen des
+// Kontoauszugs; `lines` sind Zeilen zum Unterschreiben statt eines Namens.
+export function LetterClose({ greeting, signature = null, lines = null, children = null }: { greeting: string | null; signature?: string | null; lines?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="letter-close">
+      {children}
+      {greeting && <p className="letter-greeting">{greeting}</p>}
+      {signature && <p className="letter-signature">{signature}</p>}
+      {lines}
+    </div>
+  )
+}
+
 export default function Letter({ paragraphs, footer, paymentQr = null, ...head }: Props) {
   const text = (b: LetterParagraph['block']) => paragraphs.find((p) => p.block === b)?.text ?? null
   const subject = text('subject')
@@ -116,8 +130,7 @@ export default function Letter({ paragraphs, footer, paymentQr = null, ...head }
             {p.block === 'backPayment' && paymentQr && <PaymentQr data={paymentQr} />}
           </Fragment>
         ))}
-        {greeting && <p className="letter-greeting">{greeting}</p>}
-        {signature && <p className="letter-signature">{signature}</p>}
+        <LetterClose greeting={greeting} signature={signature} />
       </div>
       {footer && <div className="letter-footer">{footer}</div>}
     </section>

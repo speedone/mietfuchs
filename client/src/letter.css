@@ -174,6 +174,9 @@
   .letter-body { padding: calc(98.46mm - var(--page)) calc(20mm - var(--page)) 0 calc(25mm - var(--page)); }
   .letter-body p { margin: 0 0 4.2mm; }
   .letter-body .letter-signature { margin-top: 12mm; }
+  /* Der Schluss (Gruß und Unterschrift, beim Kontoauszug davor die Summen; `LetterClose`) wird nicht getrennt: Passt er
+     nicht mehr auf die Seite, wechselt er als Ganzes, und nie steht der Name allein auf der letzten Seite. */
+  .letter-close { break-inside: avoid; page-break-inside: avoid; }
   .letter-draft { position: absolute; top: 0; left: calc(25mm - var(--page)); margin: 0; }
   /* Die Marken stehen am Rand des Satzspiegels, 12 bis 17 mm von der Blattkante: Was in den Seitenrand ragt,
      schneidet Chromium ab (nachgemessen), und vor dem Text bei 25 mm bleibt Abstand. */
@@ -378,9 +381,6 @@
   .rent-letter-table, .rent-letter-note { margin: 0 0 4.2mm; }
   /* Zwölf Monate und die Summen sollen mit dem Briefkopf möglichst auf eine Seite: flachere Zeilen als am Bildschirm. */
   .rent-letter-table :is(th, td) { padding-block: 0.9mm; }
-  /* Der Schluss (beim Auszug die Summen, dann Gruß und Unterschrift) wird nicht getrennt: Passt er nicht mehr auf die
-     Seite, wechselt er als Ganzes, und Gruß oder Unterschrift stehen nie allein auf der Folgeseite. */
-  .rent-letter-close { break-inside: avoid; page-break-inside: avoid; }
   /* Die Summe bleibt bei der letzten Zeile: Allein auf der Folgeseite stünde sie unter einem wiederholten Tabellenkopf. */
   .rent-letter-total { break-before: avoid; page-break-before: avoid; }
 }

@@ -249,6 +249,7 @@ test('Drucken druckt nur die Aufstellung', async () => {
   expect(flat(letter)).toContain('Zur Auszahlung an Sie bleiben damit 2.112,34 €')
   expect(flat(letter)).toContain('Mit freundlichen Grüßen')
   expect(flat(letter.querySelector('.letter-signature') ?? expect.fail('keine Unterschrift'))).toBe('Petra Vermieterin')
+  expect(letter.querySelector('.letter-close > .letter-greeting + .letter-signature')).not.toBeNull()
   // Wie beim Schreiben der Mieterhöhung (printJob.ts): Dateiname aus dem Titel, aufgeräumt erst bei der nächsten Bedienung,
   // nicht bei `afterprint` (Safari meldet es, während der Dialog noch offen ist).
   expect(document.title).toBe('Kaution Erika Mustermann')

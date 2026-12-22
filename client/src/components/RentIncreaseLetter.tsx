@@ -17,7 +17,7 @@ import { softBreak } from '../softBreak'
 import { PAGE_NUMBER_CSS, startPrint, type PdfJob, type PrintOutput } from '../printJob'
 import { monthLabel } from '../monthText'
 import type { GroupDesign } from '../rentIncreaseGroupForm'
-import { LetterHead, PrintPages } from './Letter'
+import { LetterClose, LetterHead, PrintPages } from './Letter'
 import { useSheetPdf } from './PrintButtons'
 import Table from './Table'
 
@@ -65,8 +65,7 @@ export function RentIncreaseLetterSheet({ increase, design = null }: { increase:
               {v.breakdown && v.breakdown.after === i && v.breakdown.note && <p>{v.breakdown.note}</p>}
             </div>
           ))}
-          <p className="letter-greeting">{v.greeting}</p>
-          <p className="letter-signature">{v.signature}</p>
+          <LetterClose greeting={v.greeting} signature={v.signature} />
         </div>
       </section>,
       )}
