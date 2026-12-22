@@ -19,6 +19,8 @@ export const HINTS_TARGET: JumpTarget = { kind: 'section', section: 'hints' }
 export const SENT_AT_TARGET: JumpTarget = { kind: 'section', section: 'sentAt' }
 // Die Karte der offenen Posten im Mietkonto (Bedienwege #991)
 export const SETTLEMENT_CLAIMS_TARGET: JumpTarget = { kind: 'section', section: 'settlementClaims' }
+// Die Karte „Sonstige Forderungen“ im Mietkonto (#1125, aus Meldung, Schaden und Arbeit)
+export const TENANT_CLAIMS_TARGET: JumpTarget = { kind: 'section', section: 'tenantClaims' }
 // Die Karte „Mietrückstände“ im Cockpit „Alle Objekte“ (#1099)
 export const RENT_ARREARS_TARGET: JumpTarget = { kind: 'section', section: 'rentArrears' }
 // Die Fenster zum Ansehen (#1099, Seite „Berichte“)

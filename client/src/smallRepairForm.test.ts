@@ -5,7 +5,7 @@ import {
   smallRepairBasisOptions, SMALL_REPAIR_INCLUSIVE_HINT, smallRepairFormContext, smallRepairFormNotes, smallRepairOverview,
   smallRepairDoubleNote, smallRepairPaidNote, SMALL_REPAIR_PAID_HINT,
   EMPTY_SMALL_REPAIR_ASSIGN, EMPTY_SMALL_REPAIR_CLAUSE, showsSmallRepair, smallRepairAssignBody, smallRepairClauseBody, smallRepairClauseFormOf,
-  smallRepairClauseText, smallRepairPreview, smallRepairPreviewText, smallRepairTenancyOptions, savedNotes,
+  smallRepairClauseText, smallRepairPreview, smallRepairPreviewText, smallRepairTenancyOptions, savedNotes, smallRepairPlaceNotes,
 } from './smallRepairForm'
 
 // fmtEuro setzt ein geschütztes Leerzeichen vor das Eurozeichen.
@@ -175,5 +175,33 @@ describe('Hinweis der Antwort nach dem Speichern', () => {
     expect(savedNotes({ id: 'x' })).toEqual([])
     expect(savedNotes(null)).toEqual([])
     expect(savedNotes({ notes: [1, 'a'] })).toEqual(['a'])
+  })
+})
+
+describe('#1125: Hinweis, wenn der Mieter nicht in der Wohnung wohnt', () => {
+  const units = [{ id: 'u1', name: 'EG' }, { id: 'u2', name: 'OG' }, { id: 'z1', name: 'Zimmer 1', parentUnitId: 'u2' }]
+  const t = { ...tenancy('A', true), start: '2025-03-01', end: '2026-06-30' }
+  const notes = (repairedOn: string, places: string[], tenancyId = 'A', own = t) => smallRepairPlaceNotes({ tenancyId, repairedOn }, [own], units, places)
+
+  it('andere Wohnung als die der Position', () => {
+    expect(notes('2026-02-01', ['u2'])).toEqual(['Mieter A wohnt in „EG“, die Position gehört zu „OG“. Prüfen Sie, ob der richtige Mieter gewählt ist.'])
+    expect(notes('2026-02-01', ['u1'])).toEqual([])
+    expect(notes('2026-02-01', ['u2', 'u1'])).toEqual([])
+  })
+  it('Zimmer und seine Wohnung gehören zusammen', () => {
+    const room = { ...t, unitId: 'z1' }
+    expect(notes('2026-02-01', ['u2'], 'A', room)).toEqual([])
+    expect(notes('2026-02-01', ['z1'], 'A', { ...t, unitId: 'u2' })).toEqual([])
+  })
+  it('am Tag der Reparatur nicht im Mietverhältnis', () => {
+    expect(notes('2025-02-28', [])).toEqual(['Mieter A wohnte am 28.02.2025 nicht in „EG“: Das Mietverhältnis beginnt am 01.03.2025. Prüfen Sie den Tag der Reparatur oder den Mieter.'])
+    expect(notes('2026-07-01', [])).toEqual(['Mieter A wohnte am 01.07.2026 nicht in „EG“: Das Mietverhältnis endete am 30.06.2026. Prüfen Sie den Tag der Reparatur oder den Mieter.'])
+    expect(notes('2025-03-01', [])).toEqual([])
+    expect(notes('2026-06-30', [])).toEqual([])
+  })
+  it('ohne Mieter, ohne lesbaren Tag und ohne bekannte Wohnung kein Hinweis', () => {
+    expect(notes('2026-02-01', ['u2'], '')).toEqual([])
+    expect(notes('', [])).toEqual([])
+    expect(notes('2026-02-01', ['weg'])).toEqual([])
   })
 })

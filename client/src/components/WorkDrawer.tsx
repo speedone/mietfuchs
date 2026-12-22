@@ -19,7 +19,10 @@ import {
 } from '../workForm'
 import { isDamageClosed } from '../../../shared/damages.ts'
 import { isWorkKind } from '../../../shared/works.ts'
+import { claimCaseOfWork, claimOffer, claimStart } from '../claimStart'
+import { unitOfPlace } from '../damageForm'
 import AttachedDocuments from './AttachedDocuments'
+import ClaimOfferBlock, { type ClaimWay } from './ClaimOfferBlock'
 import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import { useConfirm, useToast } from './feedback'
@@ -27,7 +30,7 @@ import Field, { FieldMessage } from './Field'
 
 export const WORK_MONEY_HINT = 'Den Betrag erfassen Sie als Kostenposition auf der Seite Kosten oder über den Beleg im Eingang; hier verknüpfen Sie ihn nur. So zählt er einmal, in Abrechnung, Steuer und „Kosten je Wohnung“.'
 
-export default function WorkDrawer({ propertyId, work, preset, units, equipment, costItems, damages = [], today, onSaved, onClose, onStale, onInvoice, onRenew }: {
+export default function WorkDrawer({ propertyId, work, preset, units, equipment, costItems, damages = [], today, onSaved, onClose, onStale, onInvoice, onRenew, claim }: {
   propertyId: string | null
   work: WorkEntry | null
   // Vorbelegung aus der Zeile, an der „Arbeit anlegen“ gewählt wurde
@@ -46,6 +49,8 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
   onInvoice?: (work: WorkEntry, refund: boolean) => void
   // „Gerät erneuern“ (#893, E6): nach dem Speichern ins Fenster „Erneuern“ des Geräts; ohne fehlt der Knopf.
   onRenew?: (equipment: Equipment) => void
+  // „Forderung anlegen“ im Mietkonto (#1125); ohne fehlt der Abschnitt
+  claim?: ClaimWay
 }) {
   const [form, setForm] = useState(() => workFormOf(work, today, preset, equipment))
   const seen = useSeenRecord(work?.id, work ? [work] : [], {
@@ -69,6 +74,15 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
   const refundOpen = damage?.insurance === 'paid'
   const renewable = renewableEquipment(form, equipment, today)
   const path = work ? `/api/works/${encodeURIComponent(work.id)}` : '/api/works'
+
+  // Das Angebot folgt dem Formular (Ort, Tag, Meldung, Kosten), die Vorbelegung dem gespeicherten Stand.
+  const claimStock = (w: WorkEntry) => (claim ? { ...claim.stock, works: [...claim.stock.works.filter((x) => x.id !== w.id), w] } : null)
+  const draft: WorkEntry | null = work && form.kind !== '' ? {
+    ...work, kind: form.kind, doneOn: form.doneOn, unitId: unitOfPlace(form.place, equipment), equipmentId: null, damageId: form.damageId === '' ? null : form.damageId,
+    description: form.description, costItemIds: form.costItemIds,
+  } : null
+  const draftStock = draft && claimStock(draft)
+  const claimCase = draft && draftStock ? claimCaseOfWork(draft, draftStock) : null
 
   // Speichert und gibt die gespeicherte Arbeit zurück; `null` bei einer Meldung.
   async function store(): Promise<WorkEntry | null> {
@@ -97,6 +111,17 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
     if (!onInvoice) return
     const saved = changed ? await store() : seen.current ?? work
     if (saved) onInvoice(saved, refund)
+  }
+
+  // Ins Mietkonto (#1125): bei Änderungen erst speichern.
+  async function toClaim(go: (saved: WorkEntry) => void) {
+    const saved = changed ? await store() : seen.current ?? work
+    if (saved) go(saved)
+  }
+  const newClaim = (saved: WorkEntry) => {
+    const stock = claimStock(saved)
+    const c = stock && claimCaseOfWork(saved, stock)
+    if (c && stock && claim) claim.onNew(claimStart(c, stock, today))
   }
 
   // Erst speichern (bei Änderungen), dann das Fenster „Erneuern“ des Geräts.
@@ -234,6 +259,10 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
               </label>
             ))}
         </fieldset>
+        {claimCase && claim && draftStock && (
+          <ClaimOfferBlock offer={claimOffer(claimCase, draftStock)} changed={changed} busy={saving.busy}
+            onNew={() => void saving.run(() => toClaim(newClaim))} onShow={(c) => void saving.run(() => toClaim(() => claim.onShow(c)))} />
+        )}
         <Field label="Notiz" {...errors.field('note')}>
           <textarea rows={3} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
         </Field>

@@ -453,6 +453,13 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   Mietverhältnis ein Satz und „Zur Kaution“ (`onNavigate` mit `{ kind: 'deposit', tenancyId }` in die Stammdaten), bei
   Versicherung „erstattet“ der Weg über eine Gutschrift. Das Fenster „Arbeit“ hat „Zum Schaden“, sobald es Schäden gibt.
   Tests: damageForm.test.ts, pages/wartungSchaeden.test.tsx.
+  **„Forderung anlegen“ aus Meldung, Schaden und Arbeit** (#1125, [claimStart.ts](../../client/src/claimStart.ts),
+  [ClaimOfferBlock.tsx](../../client/src/components/ClaimOfferBlock.tsx)): `JumpTarget` `newClaim` öffnet das Formular des
+  Mietkontos vorbelegt, die Bestätigung führt zurück (`ClaimOrigin`). Einen gespeicherten Bezug zu Meldung oder Arbeit gibt
+  es nicht (`damageId` nimmt nur einen Schaden): Eine vorhandene Forderung erkennt `claimOffer` dort an Mieter und Grund.
+  Eine Kleinreparatur zählt nur beim selben Mieter; deckt sie nicht alle Positionen, stehen beide Knöpfe da.
+  „Liste drucken“ zeichnet [ListPrint.tsx](../../client/src/components/ListPrint.tsx) aus einer `PrintList`, ohne Wissen über
+  die Seite. Tests: claimStart.test.ts, maintenanceList.test.ts, pages/forderungAusMeldung.test.tsx.
   **Kalender** (PR 8, [CalendarCards.tsx](../../client/src/components/CalendarCards.tsx), Texte in [calendarView.ts](../../client/src/calendarView.ts)):
   im Reiter „Anstehend“ die Karte „Termine im Kalender“ (Knopf, der `/api/calendar.ics` über `appFetch` holt und erst dann speichert, damit keine Ablehnung als .ics landet; ausgelassene Objekte aus der Kopfzeile `X-Mietfuchs-Skipped` nennt `skippedText`; ab Werk alle Objekte ohne Namen;
   Wahl von Objekt und Namen nur für diesen Download, Ausnahme in openFormGuard.test.ts), in den Einstellungen „Termine

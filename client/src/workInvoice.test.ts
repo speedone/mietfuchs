@@ -1,8 +1,8 @@
 // „Kostenposition anlegen“ aus einer Arbeit (Praxisrunde B zu #801): Vorbelegung des bestehenden Kostenformulars, Satz zum
 // gewechselten Abrechnungsjahr und die Verknüpfung danach über die bestehende Route der Arbeit. Ohne DOM.
 import { describe, expect, it } from 'vitest'
-import type { Unit, WorkEntry } from '../../shared/types.ts'
-import { backToWorkLabel, COMMUNITY_INVOICE_NOTE, invoiceLinkBody, invoicePeriod, invoiceTargetDay, invoicePeriodNote, workInvoiceForm, workInvoiceIntro, workInvoiceStart } from './workInvoice'
+import type { Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
+import { backToWorkLabel, COMMUNITY_INVOICE_NOTE, invoiceLinkBody, invoicePeriod, invoiceTargetDay, invoicePeriodNote, smallRepairStart, smallRepairStartNote, workInvoiceForm, workInvoiceIntro, workInvoiceStart } from './workInvoice'
 
 const units = [{ id: 'u1', propertyId: 'p1', name: '1. OG links', areaM2: 60, participates: true }] as Unit[]
 const work = (patch: Partial<WorkEntry> = {}): WorkEntry => ({
@@ -82,5 +82,59 @@ describe('Rückweg aus der Rechnung', () => {
     expect(backToWorkLabel(workInvoiceStart(work, { title: 'Abfluss', kind: 'request' }, false))).toBe('Zurück zur Meldung')
     expect(backToWorkLabel(workInvoiceStart(work, { title: 'Riss', kind: null }, false))).toBe('Zurück zum Schaden')
     expect(backToWorkLabel(workInvoiceStart({ ...work, damageId: null }, null, false))).toBe('Zurück zur Arbeit')
+  })
+})
+
+describe('#1125: Kleinreparatur vorgewählt', () => {
+  const tenancy = (id: string, patch: Partial<Tenancy> = {}): Tenancy => ({
+    id, unitId: 'u1', tenantName: `Mieter ${id}`, persons: 1, personHistory: [], start: '2024-01-01', end: null, prepayments: [], prepaymentOverrides: {},
+    baseRents: [], smallRepair: { perRepairCents: 10000, yearCents: 15000 }, ...patch,
+  })
+  const picked = (w: Partial<WorkEntry>, d: Parameters<typeof workInvoiceStart>[1], tenancies: Tenancy[], refund = false) =>
+    workInvoiceForm(workInvoiceStart(work(w), d, refund), units, [], undefined, tenancies).smallRepair
+  const NONE = { tenancyId: '', repairedOn: '' }
+
+  it('Mieter der Meldung vor dem Bewohner der Wohnung, Tag der Reparatur = Tag der Arbeit', () => {
+    const both = [tenancy('t1'), tenancy('t2', { unitId: 'u2' })]
+    expect(picked({}, { title: 'Hahn', kind: 'request', tenancyId: 't1' }, [...both, tenancy('t3')])).toEqual({ tenancyId: 't1', repairedOn: '2026-06-18' })
+    expect(picked({}, { title: 'Hahn', kind: 'request', tenancyId: null }, both)).toEqual({ tenancyId: 't1', repairedOn: '2026-06-18' })
+    expect(picked({ damageId: null }, null, both)).toEqual({ tenancyId: 't1', repairedOn: '2026-06-18' })
+  })
+  it('nur an der Wohnung des Mieters: nicht am ganzen Haus und nicht an einer fremden Wohnung (M2)', () => {
+    const anna = [tenancy('t1')]
+    const report = { title: 'Haustür schließt nicht', kind: 'request' as const, tenancyId: 't1' }
+    expect(picked({ unitId: null }, report, anna)).toEqual(NONE)
+    expect(smallRepairStartNote(workInvoiceStart(work({ unitId: null }), report, false), anna, units)).toBeNull()
+    expect(picked({ unitId: 'u2' }, report, anna)).toEqual(NONE)
+  })
+  it('Zimmer und Wohnung gehören zusammen, ein anderes Zimmer nicht (M2)', () => {
+    const rooms = [...units, { id: 'z1', name: 'Zimmer 1', parentUnitId: 'u1' }, { id: 'z2', name: 'Zimmer 2', parentUnitId: 'u1' }] as Unit[]
+    const lodger = [tenancy('t1', { unitId: 'z1' })]
+    const at = (w: Partial<WorkEntry>) =>
+      smallRepairStart(workInvoiceStart(work(w), { title: 'Hahn', kind: 'request', tenancyId: 't1' }, false), lodger, rooms).tenancyId
+    expect(at({ unitId: 'u1' })).toBe('t1')
+    expect(at({ unitId: 'z2' })).toBe('')
+  })
+  it('der Satz sagt, was bei einem Verschulden des Mieters gilt (S2)', () => {
+    const note = smallRepairStartNote(workInvoiceStart(work(), null, false), [tenancy('t1')], units)
+    expect(note).toContain('Schlüssel verloren')
+    expect(note).toContain('danach die Forderung an')
+  })
+  it('maßgeblich ist, wer am Tag der Arbeit dort wohnt; bei zweien keiner', () => {
+    const past = tenancy('alt', { end: '2026-05-31' })
+    expect(picked({ damageId: null }, null, [past, tenancy('neu', { start: '2026-06-01' })]).tenancyId).toBe('neu')
+    expect(picked({ damageId: null }, null, [tenancy('a'), tenancy('b')])).toEqual(NONE)
+    // Der Mieter der Meldung ist vor der Reparatur ausgezogen: Der Server lehnte die Zuordnung ab, der Nachmieter war es nicht.
+    expect(picked({}, { title: 'Hahn', tenancyId: 'alt' }, [past, tenancy('neu', { start: '2026-06-01' })])).toEqual(NONE)
+  })
+  it('keine Vorwahl ohne Klausel, ohne Reparatur, bei Erstattung, Gemeinschaft und Ursache „durch den Mieter“', () => {
+    const t = [tenancy('t1')]
+    expect(picked({}, null, [tenancy('t1', { smallRepair: undefined })])).toEqual(NONE)
+    expect(picked({ kind: 'renewal' }, null, t)).toEqual(NONE)
+    expect(picked({ kind: 'maintenance' }, null, t)).toEqual(NONE)
+    expect(picked({}, null, t, true)).toEqual(NONE)
+    expect(picked({ byCommunity: true }, null, t)).toEqual(NONE)
+    expect(picked({}, { title: 'Tür', cause: 'tenant', tenancyId: 't1' }, t)).toEqual(NONE)
+    expect(picked({}, { title: 'Tür', cause: 'wear', tenancyId: 't1' }, t).tenancyId).toBe('t1')
   })
 })
