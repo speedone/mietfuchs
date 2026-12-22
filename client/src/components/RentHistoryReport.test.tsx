@@ -63,7 +63,7 @@ async function open() {
   const section = (await screen.findByRole('heading', { name: 'Wo ist Luft bei der Miete?' })).closest('section') ?? expect.fail('Abschnitt fehlt')
   const tile = within(section as HTMLElement).getByRole('heading', { name: 'Miete im Verlauf', level: 3 }).closest('li') ?? expect.fail('Kachel fehlt')
   fireEvent.click(within(tile as HTMLElement).getByRole('button', { name: /^Ansehen/ }))
-  return screen.findByRole('dialog', { name: 'Miete im Verlauf' })
+  return screen.findByRole('region', { name: 'Miete im Verlauf' })
 }
 
 const text = (el: Element) => (el.textContent ?? '').replace(/\u00a0/g, ' ').replace(/\u00ad/g, '')
@@ -108,7 +108,7 @@ test('ohne Miete ein Satz statt Tabelle, Drucken und CSV gesperrt; Schließen fr
   expect(await within(drawer).findByText(/noch keine Kaltmiete eingetragen/)).toBeTruthy()
   expect((within(drawer).getByRole('button', { name: 'Drucken' }) as HTMLButtonElement).disabled).toBe(true)
   expect((within(drawer).getByRole('button', { name: 'Als CSV exportieren' }) as HTMLButtonElement).disabled).toBe(true)
-  const close = within(drawer).getAllByRole('button', { name: 'Schließen' }).at(-1) ?? expect.fail('Schließen fehlt')
+  const close = within(drawer).getByRole('button', { name: '← Alle Berichte' })
   fireEvent.click(close)
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Miete im Verlauf' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Miete im Verlauf' })).toBeNull())
 })

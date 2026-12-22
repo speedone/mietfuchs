@@ -63,7 +63,7 @@
   .waste-report-print tbody { break-inside: avoid; }
 }
 
-/* Überschuss je Objekt über die Jahre (#1100, SurplusYearsDrawer.tsx): dasselbe Muster, eigenes Blatt `print-surplus`,
+/* Überschuss je Objekt über die Jahre (#1100, SurplusYearsReport.tsx): dasselbe Muster, eigenes Blatt `print-surplus`,
    A4 hoch. Fünf Spalten, das Jahr schmal; ein Hinweis unter dem Jahr bricht um. */
 .surplus-print { display: none; }
 @media print {
@@ -87,7 +87,7 @@
   .surplus-print thead { display: table-header-group; }
 }
 
-/* Betriebskosten je m² im Verlauf (#1101, CostPerAreaDrawer.tsx): dasselbe Muster, eigenes Blatt `print-cost-per-area`, A4 quer
+/* Betriebskosten je m² im Verlauf (#1101, CostPerAreaReport.tsx): dasselbe Muster, eigenes Blatt `print-cost-per-area`, A4 quer
    (`COST_PER_AREA_PRINT_CSS`). Die Sätze je Zeitraum (ohne Fläche, ohne Vergleich) stehen gedämpft unter der Zeile. */
 .cost-per-area-print { display: none; }
 .cost-per-area-table .cost-per-area-note td { color: var(--muted); }
@@ -112,7 +112,7 @@
   .cost-per-area-print .cell-sub { display: block; font-weight: var(--weight-normal); }
 }
 
-/* Miete im Verlauf (#1107, RentHistoryDrawer.tsx): dasselbe Muster, eigenes Blatt `print-rent-history`, A4 quer
+/* Miete im Verlauf (#1107, RentHistoryReport.tsx): dasselbe Muster, eigenes Blatt `print-rent-history`, A4 quer
    (`RENT_HISTORY_PRINT_CSS`). Die Zeilen „Abstand je m²“ stehen abgesetzt unter den Wohnungen. Je Stichtag eine Spalte
    (im Druck höchstens fünf Jahre, `printedReport`): Beträge brechen nie um (`.nowrap`), Mieter und Sätze an Wortgrenzen;
    nur der Name der Wohnung darf mitten im Wort brechen. */
@@ -138,7 +138,7 @@
   .rent-history-print .rent-history-spread th, .rent-history-print .rent-history-spread td { color: var(--text); }
 }
 
-/* Leerstand und Mietausfall (#1108, VacancyDrawer.tsx): Zimmer eingerückt unter ihrer Wohnung; Druck als eigenes Blatt
+/* Leerstand und Mietausfall (#1108, VacancyReport.tsx): Zimmer eingerückt unter ihrer Wohnung; Druck als eigenes Blatt
    `print-vacancy`, A4 hoch, fünf Spalten, Zeiträume und Hinweise brechen um. */
 .vacancy-room { padding-left: var(--space-4); }
 .vacancy-print { display: none; }
@@ -163,7 +163,7 @@
   .vacancy-print thead { display: table-header-group; }
 }
 
-/* Ergebnisse der Abrechnungen über die Jahre (#1109, ResultHistoryDrawer.tsx): dasselbe Muster, eigenes Blatt
+/* Ergebnisse der Abrechnungen über die Jahre (#1109, ResultHistoryReport.tsx): dasselbe Muster, eigenes Blatt
    `print-result-history`, A4 quer (`RESULT_HISTORY_PRINT_CSS`). Oben je Zeitraum Summen und Deckung, darunter je Mieter
    eine Spalte je Zeitraum (im Druck höchstens fünf, `printedReport`): Beträge brechen nie um (`.nowrap`), Sätze an
    Wortgrenzen. Eine Nachzahlung über einer Monatsvorauszahlung steht fett; der Satz in der Zelle sagt es auch in Worten. */
@@ -191,7 +191,7 @@
   .result-history-print .result-history-table td > .nowrap { white-space: normal; }
 }
 
-/* Instandhaltung je Objekt (#1110, MaintenanceHistoryDrawer.tsx): dasselbe Muster, eigenes Blatt
+/* Instandhaltung je Objekt (#1110, MaintenanceHistoryReport.tsx): dasselbe Muster, eigenes Blatt
    `print-maintenance-history`, A4 quer (`MAINTENANCE_PRINT_CSS`): je Jahr, je Einheit (Spalte je Jahr) und je Jahr die
    Arbeiten. Beträge brechen nie um (`.nowrap`), Arbeiten und Sätze an Wortgrenzen. Die Zeile „Summe“ steht abgesetzt. */
 .maintenance-history-print { display: none; }

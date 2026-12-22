@@ -61,7 +61,7 @@ async function open() {
   render(<PeriodProvider><PropertyProvider><UIProvider><Berichte units={UNITS} tenancies={TENANCIES} onNavigate={vi.fn()} /></UIProvider></PropertyProvider></PeriodProvider>)
   const tile = (await screen.findByRole('heading', { name: 'Betriebskosten je m² im Verlauf', level: 3 })).closest('li') ?? expect.fail('Kachel fehlt')
   fireEvent.click(within(tile as HTMLElement).getByRole('button', { name: /^Ansehen/ }))
-  return screen.findByRole('dialog', { name: 'Betriebskosten je m² im Verlauf' })
+  return screen.findByRole('region', { name: 'Betriebskosten je m² im Verlauf' })
 }
 
 test('Kachel unter „Was kostet mein Haus?“ öffnet das Fenster: Zeiträume, je m², Heizung getrennt, Grund ohne Fläche', async () => {
@@ -102,9 +102,9 @@ test('ohne Zeitraum mit Kosten ein Satz statt Tabelle, Drucken und CSV gesperrt;
   expect(await within(drawer).findByText(/noch keinen Abrechnungszeitraum mit Kosten/)).toBeTruthy()
   expect((within(drawer).getByRole('button', { name: 'Drucken' }) as HTMLButtonElement).disabled).toBe(true)
   expect((within(drawer).getByRole('button', { name: 'Als CSV exportieren' }) as HTMLButtonElement).disabled).toBe(true)
-  const close = within(drawer).getAllByRole('button', { name: 'Schließen' }).at(-1) ?? expect.fail('Schließen fehlt')
+  const close = within(drawer).getByRole('button', { name: '← Alle Berichte' })
   fireEvent.click(close)
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Betriebskosten je m² im Verlauf' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Betriebskosten je m² im Verlauf' })).toBeNull())
 })
 
 test('Durchsicht #1101: Ausgleich zur Abrechnung und laufender Zeitraum stehen sichtbar im Fenster und im Blatt', async () => {

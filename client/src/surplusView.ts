@@ -1,4 +1,4 @@
-// „Überschuss je Objekt über die Jahre“ (#1100): was das Fenster aus der Antwort von `GET /api/tax/overview/years` macht,
+// „Überschuss je Objekt über die Jahre“ (#1100): was der Bericht aus der Antwort von `GET /api/tax/overview/years` macht,
 // ohne DOM (surplusView.test.ts). Gerechnet wird nichts; die Zeilen kommen aus shared/surplusYears.ts (dieselben wie in der
 // CSV-Datei), hier nur Texte, Diagramm und der Kopf des Blatts.
 import { fmtEuro } from './api'

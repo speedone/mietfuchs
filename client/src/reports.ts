@@ -6,7 +6,7 @@
 // **Ein Verzeichnis, das wächst** (#1100, #1101): Ein neuer Bericht ist ein Eintrag der Art `report` in `REPORTS`, seine
 // Kennung kommt in `ReportViewId`, sein Baustein in `REPORT_VIEWS` (reportViews.tsx). Ohne Gruppe steht er unter „Neue
 // Berichte“, mit Gruppe unter seiner Frage. Sonst ändert sich nichts.
-import { splitTarget, tabLabel, viewLabel, type NavTarget } from './nav'
+import { splitTarget, tabLabel, viewLabel, type NavTarget, type PAGE_VIEWS } from './nav'
 import { drawerTarget, RENT_ARREARS_TARGET, SETTLEMENT_CLAIMS_TARGET } from './jumpTargets'
 import type { JumpTarget } from './focus'
 
@@ -40,7 +40,7 @@ type ReportBase = {
 // Ein Sprung in eine vorhandene Ansicht. `where` nur, wenn sich der Ort nicht aus dem Ziel ergibt (Cockpit „Alle Objekte“).
 export type ReportLink = ReportBase & { kind: 'link'; target: NavTarget; focus?: JumpTarget; where?: string }
 // Die Kennungen der Berichte mit eigenem Baustein, je eine in REPORT_VIEWS (reportViews.tsx).
-export type ReportViewId = 'surplus' | 'costPerM2' | 'rentHistory' | 'vacancy' | 'resultHistory' | 'maintenance'
+export type ReportViewId = keyof typeof PAGE_VIEWS.berichte
 // Ein Bericht mit eigenem Baustein (reportViews.tsx), geöffnet aus seiner Kachel.
 export type ReportView<V extends string = ReportViewId> = ReportBase & { kind: 'report'; view: V }
 export type ReportEntry = ReportLink | ReportView

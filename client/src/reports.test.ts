@@ -2,7 +2,7 @@
 // Liste ohne DOM: Gruppen, Ziele, Sätze und was zum Bestand passt.
 import { expect, test } from 'vitest'
 import { REPORT_GROUPS, REPORTS, reportSections, whereOf, type ReportStock, type ReportView } from './reports'
-import { splitTarget } from './nav'
+import { PAGE_VIEWS, splitTarget } from './nav'
 
 const ONE: ReportStock = { activeProperties: 1, units: 3, tenancies: 2 }
 const MANY: ReportStock = { activeProperties: 3, units: 3, tenancies: 2 }
@@ -93,4 +93,11 @@ test('ein neuer Bericht (Art „report“) erscheint unter „Neue Berichte“, 
   const extra: ReportView<'probe'> = { kind: 'report', id: 'probe', group: 'neu', title: 'Probe', text: 'Ein Bericht zum Ausprobieren.', view: 'probe' }
   const sections = reportSections(ONE, [...REPORTS, extra])
   expect(sections.at(-1)).toMatchObject({ id: 'neu', title: 'Neue Berichte', tiles: [{ entry: { id: 'probe' }, reason: null }] })
+})
+
+// #1128, Schritt 2: Jeder Bericht mit eigenem Baustein ist eine Ansicht der Seite („berichte:vacancy“), damit Suche,
+// Sprung und Rückweg ihn finden. nav.ts lädt nichts aus dem Client, deshalb stehen die Titel dort noch einmal.
+test('jeder Bericht ist eine Ansicht der Seite „Berichte“ mit seinem Titel', () => {
+  const views = REPORTS.flatMap((e) => (e.kind === 'report' ? [[e.view, e.title]] : []))
+  expect(Object.entries(PAGE_VIEWS.berichte).sort()).toEqual(views.sort())
 })

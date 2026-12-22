@@ -1,4 +1,4 @@
-// „Leerstand und Mietausfall“ (#1108, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md): das Seitenfenster
+// „Leerstand und Mietausfall“ (#1108, Entwurf docs/superpowers/specs/2026-12-21-auswertungen-design.md): der Bericht
 // der Seite „Berichte“ für das gewählte Objekt und ein Kalenderjahr. Lädt `GET /api/vacancy/:year` und rechnet nichts
 // selbst: Leerstand je Einheit nach der Regel der Belegung, entgangene Kaltmiete als Schätzung, Rückstand laut Mietkonto aus
 // dem Mietkonto. Druck als Blatt am Ende von body (tenant-overview.css, `print-vacancy`), die CSV-Datei vom Server.
@@ -17,7 +17,7 @@ import {
   arrearsLine, vacancyArrearsRows, vacancyFilename, vacancyHead, vacancyPath, vacancyStartYear, vacancyUnitRows, windowText,
 } from '../vacancyView'
 import type { ReportViewProps } from '../reportViews'
-import Drawer from './Drawer'
+import ReportFrame from './ReportFrame'
 import LoadGate from './LoadGate'
 import Table from './Table'
 import YearField from './YearField'
@@ -136,7 +136,7 @@ function VacancyPrinter({ report, onDone }: { report: VacancyReport; onDone: () 
   return createPortal(<VacancySheet report={report} />, document.body)
 }
 
-export default function VacancyDrawer({ onClose }: ReportViewProps) {
+export default function VacancyReport({ onClose }: ReportViewProps) {
   const toast = useToast()
   const { property } = useProperty()
   const { calendarYear } = usePeriod()
@@ -168,17 +168,15 @@ export default function VacancyDrawer({ onClose }: ReportViewProps) {
 
   return (
     <>
-      <Drawer open title={VACANCY_TITLE} subtitle="Dieses Objekt, je Kalenderjahr."
-        hint="Esc schließt" cancelLabel="Schließen" width={960} onClose={onClose}
-        // Nur Ansicht: Das Jahr ist eine Auswahl, keine Eingabe, die beim Schließen verloren ginge
-        value={propertyId}
+      <ReportFrame title={VACANCY_TITLE} subtitle="Dieses Objekt, je Kalenderjahr." onClose={onClose}
         actions={<>
           <button type="button" className="btn" disabled={!fresh} onClick={() => data && setPrinting(data)}>Drucken</button>
           <button type="button" className="btn secondary" disabled={!fresh} onClick={() => void csv()}>Als CSV exportieren</button>
         </>}>
         <p className="muted fine">{VACANCY_NOTE}</p>
         <div className="field-grid">
-          <YearField label="Jahr" value={yearText} onChange={setYearText} required max={currentYear} error={yearError} />
+          {/* Eine Wahl der Ansicht, keine Pflichtangabe (seit #1128 in der Seite, S25): leer lädt nichts */}
+          <YearField label="Jahr" value={yearText} onChange={setYearText} max={currentYear} error={yearError} />
         </div>
         <LoadGate state={state} retry={retry} what="den Leerstand">
           <div className="stack">
@@ -196,7 +194,7 @@ export default function VacancyDrawer({ onClose }: ReportViewProps) {
             )}
           </div>
         </LoadGate>
-      </Drawer>
+      </ReportFrame>
       {printing && <VacancyPrinter report={printing} onDone={() => setPrinting(null)} />}
     </>
   )

@@ -1,11 +1,11 @@
-// Bericht „Instandhaltung je Objekt“ (#1110), geöffnet aus der Kachel der Seite „Berichte“ (reportViews.tsx). Das
-// Seitenfenster lädt `GET /api/maintenance-history` für das gewählte Objekt und rechnet nichts selbst (Texte und Zeilen in
+// Bericht „Instandhaltung je Objekt“ (#1110), geöffnet aus der Kachel der Seite „Berichte“ (reportViews.tsx). Der
+// Bericht lädt `GET /api/maintenance-history` für das gewählte Objekt und rechnet nichts selbst (Texte und Zeilen in
 // maintenanceHistoryView.ts): je Jahr die Erhaltung mit Abgleich zu den Werbungskosten, je Einheit über die Jahre mit
 // Mittel und je m², je Jahr die Arbeiten. Drucken hängt das Blatt als Portal an `body` (`print-maintenance-history` in
 // tenant-overview.css, A4 quer), „Als CSV exportieren“ holt die Datei vom Server.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import Drawer from './Drawer'
+import ReportFrame from './ReportFrame'
 import Chart from './Chart'
 import LoadGate from './LoadGate'
 import Table from './Table'
@@ -139,7 +139,7 @@ function MaintenancePrinter({ history, onDone }: { history: MaintenanceHistory; 
   return createPortal(<MaintenanceSheet history={history} />, document.body)
 }
 
-export default function MaintenanceHistoryDrawer({ onClose }: ReportViewProps) {
+export default function MaintenanceHistoryReport({ onClose }: ReportViewProps) {
   const toast = useToast()
   const { property } = useProperty()
   const propertyId = property?.id
@@ -163,16 +163,7 @@ export default function MaintenanceHistoryDrawer({ onClose }: ReportViewProps) {
   }
   return (
     <>
-      <Drawer
-        open
-        title={MAINTENANCE_TITLE}
-        subtitle="Je Jahr und Wohnung die nicht umlagefähigen Kosten (Reparatur, Erneuerung, auch Verwaltung) mit den Arbeiten und dem Mittel je m²."
-        hint="Esc schließt"
-        cancelLabel="Schließen"
-        width={1040}
-        onClose={onClose}
-        // Nur Ansicht: Der Stand ist das Objekt; Schließen fragt nie nach Änderungen.
-        value={propertyId}
+      <ReportFrame title={MAINTENANCE_TITLE} subtitle="Je Jahr und Wohnung die nicht umlagefähigen Kosten (Reparatur, Erneuerung, auch Verwaltung) mit den Arbeiten und dem Mittel je m²." onClose={onClose}
         actions={<>
           <button className="btn" disabled={!ready || empty} onClick={() => history && setPrinting(history)}>Drucken</button>
           <button className="btn secondary" disabled={!ready || empty} onClick={() => void csv()}>Als CSV exportieren</button>
@@ -203,7 +194,7 @@ export default function MaintenanceHistoryDrawer({ onClose }: ReportViewProps) {
             )}
           </div>
         </LoadGate>
-      </Drawer>
+      </ReportFrame>
       {printing && <MaintenancePrinter history={printing} onDone={() => setPrinting(null)} />}
     </>
   )
