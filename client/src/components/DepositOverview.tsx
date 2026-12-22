@@ -95,9 +95,9 @@ function DepositTable({ part, view, onOpen, onTenancies }: { part: Part; view: T
           <tr>
             <SortHeader view={view} column="tenant">Mieter</SortHeader>
             <SortHeader view={view} column="agreed">Vereinbart</SortHeader>
-            <SortHeader view={view} column="received" className="num">Eingegangen</SortHeader>
-            <SortHeader view={view} column="interest" className="num">Erträge</SortHeader>
-            <SortHeader view={view} column="out" className="num">Verrechnet oder ausgezahlt</SortHeader>
+            <th className="num">Eingegangen</th>
+            <th className="num">Erträge</th>
+            <th className="num">Verrechnet oder ausgezahlt</th>
             <SortHeader view={view} column="balance" className="num">Stand</SortHeader>
             <SortHeader view={view} column="status">Status</SortHeader>
             <th><span className="sr-only">Aktionen</span></th>

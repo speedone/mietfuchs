@@ -1,0 +1,91 @@
+// Wächter (#1139, #1140): Jede Liste wird gleich bedient (Suchen, Filter, Gruppieren, Drucken, CSV). Eine neue Tabelle oder
+// Kartenliste hängt an der Werkzeugzeile (TableTools mit `list`), oder sie steht hier mit Zahl und Grund. Gezählt werden nur
+// Elemente, kein Wortlaut: `SortHeader`, `groupedRows` oder `groupedCards` darin heißt „hängt an einer Ansicht“.
+import { expect, test } from 'vitest'
+
+const sources = import.meta.glob<string>(['./pages/*.tsx', './components/*.tsx', '!./**/*.test.tsx'], { query: '?raw', import: 'default', eager: true })
+
+const FORM = 'Formular oder Vorschau in einem Fenster: Zeilen zum Ausfüllen oder Bestätigen, danach gibt es sie nicht mehr'
+const PAPER = 'Teil eines Schreibens oder einer Abrechnung, wird mit ihr gedruckt'
+const CALC = 'Rechenweg oder feste Zeilen einer Aufstellung, keine Liste von Einträgen'
+const FEW = 'eine Handvoll Zeilen, die zu einem Eintrag oder einer Karte gehören'
+
+// Datei: Zahl der Tabellen und Kartenlisten ohne Werkzeugzeile, Grund
+const EXCEPTIONS: Record<string, [count: number, reason: string]> = {
+  'Abrechnung.tsx': [5, PAPER],
+  'AssessmentReview.tsx': [1, FORM],
+  'BankOpenTable.tsx': [1, FORM],
+  'BelegeEingang.tsx': [1, 'ein einzelner Beleg als Karte neben seiner Auswertung'],
+  'BelegeOrdner.tsx': [3, 'die Belege nach Kostenart sind nach Register geordnet, mit eigener Suche und Mappe; dieselben Belege stehen mit Werkzeugzeile unter „Unterlagen“ und „Kosten“'],
+  'Chart.tsx': [1, CALC],
+  'Co2Block.tsx': [2, PAPER],
+  'Co2SheetView.tsx': [1, CALC],
+  'CockpitOverview.tsx': [1, 'Startseite: je Objekt eine Zeile als Sprung in das Objekt'],
+  'ControlView.tsx': [2, CALC],
+  'DepositDrawer.tsx': [2, FORM],
+  'DepositLetter.tsx': [1, PAPER],
+  'DepositOverview.tsx': [1, FEW],
+  'DocumentList.tsx': [1, 'Akte eines Mieters; dieselben Dokumente stehen mit Werkzeugzeile in seinem Ordner unter „Unterlagen“'],
+  'EInvoiceView.tsx': [4, FORM],
+  'FuelBlock.tsx': [1, PAPER],
+  'InstallmentDrawer.tsx': [1, FORM],
+  'InstallmentLetter.tsx': [1, PAPER],
+  'IntakeDocuments.tsx': [1, FORM],
+  'Kosten.tsx': [1, FORM],
+  'ListPrint.tsx': [1, PAPER],
+  'Mietkonto.tsx': [3, 'Vorschau „als bezahlt erfassen“, Jahresaufstellung eines Mieters und seine Abrechnungen von früher (stehen in der Übersicht je Mieter)'],
+  'MonthlyInfoCard.tsx': [1, CALC],
+  'Muster.tsx': [1, 'Musterseite für das Tabellenkleid'],
+  'OtherPropertiesCard.tsx': [1, 'Startseite: je Objekt eine Zeile als Sprung in das Objekt'],
+  'OverviewExtraCards.tsx': [1, 'Startseite: je Objekt der Rückstand als Sprung in das Mietkonto'],
+  'ReadingImportDrawer.tsx': [1, FORM],
+  'ReadingSheet.tsx': [1, PAPER],
+  'RentIncreaseGroupDrawer.tsx': [2, FORM],
+  'RentIncreaseLetter.tsx': [2, PAPER],
+  'RentLetter.tsx': [5, PAPER],
+  'ServiceImportReview.tsx': [1, FORM],
+  'SettlementReminder.tsx': [1, PAPER],
+  'SmallRepairYearView.tsx': [1, CALC],
+  'Steuer.tsx': [8, CALC],
+  'StockBlock.tsx': [1, PAPER],
+  'TenancyImportDrawer.tsx': [1, FORM],
+  'Uebersicht.tsx': [2, CALC],
+  'Unterlagen.tsx': [2, 'Forderungen eines Mieters (Werkzeugzeile im Mietkonto) und „Kann weg“ (Arbeitsliste zum Löschen)'],
+  'VatConvertDrawer.tsx': [1, FORM],
+  'YearPlan.tsx': [1, CALC],
+  'Zaehler.tsx': [1, FEW],
+}
+// Berichte werden gerade umgebaut: Filter, Druck und CSV kommen mit #1144, danach fällt diese Zeile weg.
+const REPORTS = /(Report|^TenantOverviewTable)\.tsx$/
+
+type Found = { connected: number; open: number }
+function listsIn(source: string): Found {
+  const blocks = [
+    ...[...source.matchAll(/<Table\b/g)].map((m) => source.slice(m.index, source.indexOf('</Table>', m.index))),
+    ...[...source.matchAll(/<ul\b[^>]*"receipt-list"/g)].map((m) => source.slice(m.index, source.indexOf('</ul>', m.index))),
+  ]
+  const connected = blocks.filter((b) => /<SortHeader\b|\bgroupedRows\(|\bgroupedCards\(/.test(b)).length
+  return { connected, open: blocks.length - connected }
+}
+const fileName = (path: string): string => path.replace(/^.*\//, '')
+const found = Object.entries(sources).map(([path, source]) => ({ file: fileName(path), source, ...listsIn(source) }))
+
+test('jede Tabelle und Kartenliste hat die Werkzeugzeile oder steht mit Grund in den Ausnahmen', () => {
+  const open = Object.fromEntries(found.filter((f) => f.open > 0 && !REPORTS.test(f.file)).map((f) => [f.file, f.open]))
+  // Schlägt das an: neue Liste mit `useTableView`, `TableTools list={…}` und `SortHeader`/`groupedRows` anschließen (Muster:
+  // OpenRequestsCard.tsx), oder hier mit Grund eintragen. Eine Ausnahme, die es nicht mehr gibt, fliegt heraus.
+  expect(open).toEqual(Object.fromEntries(Object.entries(EXCEPTIONS).map(([file, [count]]) => [file, count])))
+})
+
+test('wer eine Ansicht zeichnet, bietet auch Drucken und CSV an', () => {
+  // `<TableTools …>` ohne `list` hätte Filter, aber nichts zum Mitnehmen; das Element endet vor dem nächsten `<`.
+  const without = found.flatMap((f) => [...f.source.matchAll(/<TableTools\b[^<]*/g)].filter((m) => !/\blist=/.test(m[0])).map(() => f.file))
+  expect(without).toEqual([])
+  expect(found.filter((f) => f.connected > 0 && !f.source.includes('<TableTools')).map((f) => f.file)).toEqual([])
+})
+
+test('jede Ansicht merkt sich ihren Filter unter einer eigenen Kennung', () => {
+  const ids = found.flatMap((f) => [...f.source.matchAll(/useTableView\(\{ id: '([^']+)'/g)].map((m) => m[1]))
+  expect(ids.length).toBeGreaterThan(10)
+  expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([])
+})

@@ -127,6 +127,12 @@ describe('Kautionen', () => {
     expect(plan.columns.map((c) => c.label)).not.toContain('Objekt')
     expect(plan.sections.map((s) => s.title)).toEqual(['Süd', 'Nord'])
   })
+  test('bei einem Objekt steht es nur im Kopf des Blatts, in der CSV weiter in jeder Zeile', () => {
+    const one = depositTableSpec(parts.slice(0, 1))
+    const v = view(depositTableRows(parts.slice(0, 1)), one)
+    expect(listPlan(v).columns.map((c) => c.label)).not.toContain('Objekt')
+    expect(records(v)[0]?.['Objekt']).toBe('Süd')
+  })
   test('was zu tun ist, als Filter', () => {
     expect([...view(rows, spec, { filters: ['todo'] }).result.shown]).toEqual(['p1:2'])
   })
