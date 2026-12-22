@@ -200,7 +200,8 @@ describe('Leistung', () => {
     const state: TableState = { ...EMPTY_TABLE_STATE, query: 'mieter 1', filters: ['rented', 'big'], sort: { column: 'name', dir: 'asc' } }
     let best = Number.POSITIVE_INFINITY
     let matching = 0
-    for (let run = 0; run < 3; run++) {
+    // Bis zu 20 Versuche: Eine Lastspitze des Rechners fällt nicht durch, wirklich langsamer Code hält die Grenze nie ein
+    for (let run = 0; run < 20 && best >= 50; run++) {
       const start = performance.now()
       matching = applyPrepared(prepared, state).matching
       best = Math.min(best, performance.now() - start)

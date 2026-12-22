@@ -42,7 +42,7 @@ const EXCEPTIONS: Record<string, [count: number, reason: string]> = {
   'ReadingSheet.tsx': [1, PAPER],
   'RentIncreaseGroupDrawer.tsx': [2, FORM],
   'RentIncreaseLetter.tsx': [2, PAPER],
-  'RentLetter.tsx': [5, PAPER],
+  'RentLetter.tsx': [6, PAPER],
   'ServiceImportReview.tsx': [1, FORM],
   'SettlementReminder.tsx': [1, PAPER],
   'SmallRepairYearView.tsx': [1, CALC],

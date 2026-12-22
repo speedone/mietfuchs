@@ -8,6 +8,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Stand des Mietverhältnisses drucken: ein Blatt nur zu einem Mieter mit Mietkonto, Ergebnissen der Abrechnungen, offenen
+  Forderungen samt Raten und Kaution zum heutigen Tag, etwa für den Mieter, Ihre Unterlagen oder eine Kanzlei. Beträge stehen
+  getrennt und werden nicht verrechnet; Daten anderer Mieter und Ihre Notizen stehen nicht darauf. Sie finden es im
+  Mietkonto beim Mieter, der Knopf heißt jetzt „Auszug, Stand oder Erinnerung drucken …“; für früher Ausgezogene
+  steht „Stand drucken …“ bei ihren offenen Salden, bei Abrechnungen und Forderungen unter „Mehr“. Dort steht bei
+  Forderungen jetzt auch „Löschen …“
+  ([#1140](https://github.com/speedone/mietfuchs/issues/1140)).
 - Berichte über mehrere Objekte, mit Filter und Gruppen: „Kosten je Wohnung“, „Ergebnis je Mieter“, „Leerstand und
   Mietausfall“, „Belegung“ und „Müllmeldung“ zeigen auf Wunsch ausgewählte oder alle Objekte, mit Summe je Objekt und
   gesamt (die Müllmeldung ohne Gesamtsumme, denn jedes Objekt ist eine eigene Meldung). Je nach Bericht filtern Sie nach

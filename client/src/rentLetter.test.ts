@@ -18,7 +18,7 @@ const row = (over: Partial<RentLedgerRow> = {}): RentLedgerRow => ({
   openingBalanceCents: -60000, closingBalanceCents: -700000, ...over,
 })
 const statement = (over: Partial<RentStatement> = {}): RentStatement => ({
-  year: 2026, asOf: '2026-03-20', tenancyId: 't', tenantName: 'Erika Mustermann', unitName: 'EG links', row: row(),
+  year: 2026, asOf: '2026-03-20', tenancyId: 't', tenantName: 'Erika Mustermann', unitName: 'EG links', row: row(), account: { notDemandableCents: 0, deferredCents: 0, closingBalanceCents: -700000 },
   months: [
     { month: '2026-01', sollCents: 60000, paidCents: 20000, openCents: 40000, status: 'partial', dueOn: '2026-01-05', payments: [{ date: '2026-01-05', cents: 30000, paymentId: 'z1' }, { date: '2026-01-20', cents: -10000, paymentId: 'z2' }], laterPayments: [] },
     { month: '2026-02', sollCents: 60000, paidCents: 60000, openCents: 0, status: 'paid', dueOn: '2026-02-04', payments: [{ date: '2026-02-03', cents: 60000, paymentId: 'z3' }], laterPayments: [] },
@@ -26,10 +26,10 @@ const statement = (over: Partial<RentStatement> = {}): RentStatement => ({
     { month: '2026-04', sollCents: 60000, paidCents: 0, openCents: 60000, status: 'notDue', dueOn: '2026-04-07', payments: [], laterPayments: [] },
     { month: '2026-05', sollCents: 0, paidCents: 0, openCents: 0, status: 'paid', payments: [], laterPayments: [] },
   ],
-  open: [], openTotalCents: 160000, ...over,
+  open: [], openTotalCents: 160000, recording: { rentRecorded: true, from: null, rentReceivedCents: 0, afterAsOf: false, prepaid: [] }, ...over,
 })
 const VIEW: RentStatementView = {
-  statement: statement(),
+  statement: statement(), depositRentCents: 0,
   reminder: { asOf: '2026-03-20', totalCents: 160000, open: [{ month: '2025-12', dueOn: '2025-12-03', openCents: 60000 }, { month: '2026-01', dueOn: '2026-01-05', openCents: 40000 }, { month: '2026-03', openCents: 60000 }] },
 }
 const base = { tenancy: TENANCY, property: PROPERTY, landlord: LANDLORD, today: '2026-03-20' }

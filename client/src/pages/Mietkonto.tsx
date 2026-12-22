@@ -51,6 +51,7 @@ import { remindable } from '../settlementReminder'
 import { localToday } from '../periodForm'
 import { fetchRatePayment, payableRate, type RateOrigin } from '../installmentPayment'
 import SettlementReminderDrawer from '../components/SettlementReminder'
+import { ActionMenu, type MenuItem } from '../components/ActionMenu'
 import RentLetterDrawer from '../components/RentLetterDrawer'
 import ClaimLetterDrawer from '../components/ClaimLetterDrawer'
 import { demandCents } from '../claimLetter'
@@ -107,7 +108,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   // Auszug des Mietkontos oder Zahlungserinnerung zur Miete für ein Mietverhältnis drucken (#696); die Zahlen holt das Fenster.
   // #1071: Schreiben zu einer Forderung (Mietverhältnis und die Forderung der Zeile)
   const [claimLetterFor, setClaimLetterFor] = useState<{ tenancyId: string; designation: string } | null>(null)
-  const [letterFor, setLetterFor] = useState<{ tenancyId: string; start: 'statement' | 'reminder' } | null>(null)
+  const [letterFor, setLetterFor] = useState<{ tenancyId: string; start: 'statement' | 'standing' | 'reminder' } | null>(null)
   const [form, setForm] = useState<PaymentForm | null>(null)
   const [error, setError] = useState('')
   const formErrors = useFormError<PaymentField>()
@@ -1034,7 +1035,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                 onToggle={() => setFold((st) => ({ ...st, [r.tenancyId]: folded ? 'open' : 'closed' }))} />
               {/* #696: nur dieser eine Mieter, als Brief; die Seite selbst druckt alle hintereinander. */}
               <button type="button" className="btn small secondary" onClick={() => setLetterFor({ tenancyId: r.tenancyId, start: 'statement' })}>
-                Auszug oder Zahlungserinnerung drucken …<span className="sr-only">{`, ${r.tenantName}`}</span>
+                Auszug, Stand oder Erinnerung drucken …<span className="sr-only">{`, ${r.tenantName}`}</span>
               </button>
             </div>
             <div id={bodyId} className={folded ? 'hidden print:block' : undefined}>
@@ -1249,13 +1250,17 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
           {(ledger.carriedOnly ?? []).filter((r) => accounts.isShown(r.tenancyId)).map((r) => (
             <div key={r.tenancyId}>
               <p>{carriedText(r)} <span className="muted">· {r.unitName}</span></p>
-              {r.openCents > 0 && (
-                <div className="no-print">
+              {/* Eine Karte haben sie in diesem Jahr nicht; der Stand (#1140) öffnet sich deshalb von hier. */}
+              <div className="no-print flex gap-2 flex-wrap">
+                {r.openCents > 0 && (
                   <button type="button" className="btn small secondary" onClick={() => setLetterFor({ tenancyId: r.tenancyId, start: 'reminder' })}>
                     Zahlungserinnerung drucken …<span className="sr-only">{`, ${r.tenantName}`}</span>
                   </button>
-                </div>
-              )}
+                )}
+                <button type="button" className="btn small secondary" onClick={() => setLetterFor({ tenancyId: r.tenancyId, start: 'standing' })}>
+                  Stand drucken …<span className="sr-only">{`, ${r.tenantName}`}</span>
+                </button>
+              </div>
               {notDemandableNotes(r.notDemandable ?? []).map((n) => <NoticeBox key={n.text} level={n.level} action={n.text} />)}
             </div>
           ))}
@@ -1301,6 +1306,8 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                     // Heute, nicht der 31.12. des gezeigten Jahres: Eine Zahlung zählt für die Abrechnung erst nach dem Ende ihres
                     // Zeitraums (Durchgang im Browser: am 31.12.2025 gebucht, glich sie die Abrechnung 2025 nicht aus).
                     const form = claimPaymentForm(c, localToday())
+                    // Ohne Karte in diesem Jahr (davor ausgezogen) ist der Posten der einzige Weg zum Stand (#1140).
+                    const noCard = !ledger.rows.some((r) => r.tenancyId === c.tenancyId) && tenancies.some((t) => t.id === c.tenancyId)
                     return (
                       <tr key={c.key} {...settlementView.rowProps(c.key)}>
                         <td data-label="Mieter">{c.tenantName} <span className="muted">· {c.unitName}</span></td>
@@ -1319,10 +1326,11 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                         </td>
                         <td className="num" data-label="Ergebnis">{v.result}</td>
                         <td data-label="Stand"><span className={`badge${v.badge.tone === 'red' ? ' red' : v.badge.tone === 'green' ? ' green' : ''}`}>{v.badge.text}</span></td>
-                        <td data-label={form || remindable(c) ? 'Aktionen' : undefined}>
+                        <td data-label={form || remindable(c) || noCard ? 'Aktionen' : undefined}>
                           <div className="flex gap-2 flex-wrap">
                             {form && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => { formErrors.clear(); settlementView.pin(c.key); setForm(form) }}>Zahlung anlegen<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>}
                             {remindable(c) && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => setReminder(c)}>Zahlungserinnerung drucken …<span className="sr-only">{` an ${c.tenantName}`}</span></button>}
+                            {noCard && <ActionMenu context={`${c.tenantName}, ${c.label}`} items={[{ id: 'standing', label: 'Stand drucken …', reason: null }]} onSelect={() => setLetterFor({ tenancyId: c.tenancyId, start: 'standing' })} />}
                           </div>
                         </td>
                       </tr>
@@ -1343,6 +1351,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
           <RentLetterDrawer key={`${letterFor.tenancyId}-${letterFor.start}`} tenancy={t} year={ledger.year} property={property ?? null} unit={units.find((u) => u.id === t.unitId) ?? null} units={units} start={letterFor.start}
             claims={claims ? claimsForYear(claims.claims, ledger.year, Number(localToday().slice(0, 4))) : []} qrDefault={settings?.printPaymentQr === true}
             landlord={effectiveLandlord(property ?? null, settings ?? { landlordName: '', iban: '', paymentDeadlineDays: 30, landlordAddress: '', landlordContact: '' })}
+            {...(onNavigate ? { onRentElsewhere: () => { setLetterFor(null); onNavigate('stammdaten', PROPERTY_RENT_ELSEWHERE_TARGET) } } : {})}
             onClose={() => setLetterFor(null)} />
         ) : null
       })()}
@@ -1392,24 +1401,24 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                       {groupedRows(otherClaimsView, 5, (c) => {
                         const v = claimRowView(c)
                         const pay = claimPaymentFormOf(c, localToday())
+                        // Wer im gezeigten Jahr keine Karte hat, kommt nur hier an seinen Stand (wie bei den Abrechnungsposten)
+                        const noCard = !ledger.rows.some((r) => r.tenancyId === c.tenancyId) && tenancies.some((t) => t.id === c.tenancyId)
+                        const { claimId } = c
+                        const rare: MenuItem<'standing' | 'delete'>[] = [
+                          ...(noCard ? [{ id: 'standing' as const, label: 'Stand drucken …', reason: null }] : []),
+                          ...(claimId !== undefined ? [{ id: 'delete' as const, label: 'Löschen …', reason: fits ? null : 'Das Mietkonto wird noch geladen.', danger: true }] : []),
+                        ]
                         return (
                           <tr key={claimKey(c)} {...otherClaimsView.rowProps(claimKey(c))}>
                             <td data-label="Mieter">{c.tenantName} <span className="muted">· {c.unitName}</span></td>
                             <td data-label="Forderung">{c.label}{v.paid && <><br /><span className="muted">{v.paid}</span></>}{c.superseded && <><br /><span className="muted">{SUPERSEDED_TEXT}</span></>}{v.installment && <><br /><span className="muted">{v.installment}</span></>}<ClaimLimitationNote limitation={c.limitation} inRates={c.installmentPlanId !== undefined} today={localToday()} /></td>
                             <td className="num" data-label="Betrag">{v.amount}</td>
                             <td data-label="Stand"><span className={`badge${v.badge.tone === 'red' ? ' red' : v.badge.tone === 'green' ? ' green' : ''}`}>{v.badge.text}</span></td>
-                            <td data-label={pay || c.claimId || c.openCents > 0 ? 'Aktionen' : undefined}>
+                            <td data-label={pay || c.claimId || c.openCents > 0 || rare.length > 0 ? 'Aktionen' : undefined}>
                               {demandCents(c) > 0 && !c.superseded && <><button type="button" className="btn small secondary" onClick={() => setClaimLetterFor({ tenancyId: c.tenancyId, designation: c.designation })}>Schreiben drucken …<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>{' '}</>}
                               {pay && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => { formErrors.clear(); otherClaimsView.pin(claimKey(c)); setForm(pay) }}>{c.openCents < 0 ? 'Erstattung anlegen' : 'Zahlung anlegen'}<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>}
-                              {c.claimId !== undefined && (() => {
-                                const id = c.claimId
-                                return (
-                                  <>
-                                    {' '}<button type="button" className="btn small secondary" disabled={!fits} aria-label={`${c.label} bearbeiten`} onClick={() => { claimErrors.clear(); otherClaimsView.pin(claimKey(c)); setClaimEdit({ id, form: claimFormOf(c) }) }}>✎ Bearbeiten</button>
-                                    {' '}<button type="button" className="btn small ghost danger-ghost" disabled={!fits} aria-label={`${c.label} löschen`} onClick={() => void deleteClaim(id, c.label)}>Löschen …</button>
-                                  </>
-                                )
-                              })()}
+                              {claimId !== undefined && <>{' '}<button type="button" className="btn small secondary" disabled={!fits} aria-label={`${c.label} bearbeiten`} onClick={() => { claimErrors.clear(); otherClaimsView.pin(claimKey(c)); setClaimEdit({ id: claimId, form: claimFormOf(c) }) }}>✎ Bearbeiten</button></>}
+                              {rare.length > 0 && <>{' '}<ActionMenu context={`${c.tenantName}, ${c.label}`} items={rare} onSelect={(id) => { if (id === 'standing') setLetterFor({ tenancyId: c.tenancyId, start: 'standing' }); else if (claimId !== undefined) void deleteClaim(claimId, c.label) }} /></>}
                             </td>
                           </tr>
                         )

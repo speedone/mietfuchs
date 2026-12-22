@@ -9,14 +9,17 @@ import { PAPER_PAGE_CSS, paperVars, type PrintedDesign } from '../letterDesignVi
 import { startPrint } from '../printJob'
 import type { ClaimLetter } from '../claimLetter'
 import type { RentReminderLetter, RentStatementLetter } from '../rentLetter'
+import type { StandingTable, TenancyStanding } from '../tenancyStanding'
 import { softBreak } from '../softBreak'
-import { LetterClose, LetterHead, PrintPages } from './Letter'
+import { LetterClose, LetterHead, PrintPages, StatementHead } from './Letter'
 import PaymentQr from './PaymentQr'
 import { useLetterDesign } from './RentIncreaseLetter'
 import Table from './Table'
 
 // `claims` (#1071): Schreiben oder Zahlungserinnerung zu Forderungen gegen den Mieter (claimLetter.ts), derselbe Druckweg.
 export type RentLetterView = { kind: 'statement'; letter: RentStatementLetter } | { kind: 'reminder'; letter: RentReminderLetter } | { kind: 'claims'; letter: ClaimLetter }
+// `standing` (#1140): der Stand des Mietverhältnisses (tenancyStanding.ts), ein Blatt ohne Anrede, Gruß und Unterschrift.
+  | { kind: 'standing'; letter: TenancyStanding }
 
 function StatementBody({ letter: v }: { letter: RentStatementLetter }) {
   return (
@@ -124,8 +127,44 @@ function ClaimsBody({ letter: v }: { letter: ClaimLetter }) {
   )
 }
 
+function StandingTableView({ table: t }: { table: StandingTable }) {
+  // Ohne Kopf stehen Bezeichnung und Wert nebeneinander, kurz genug für eine Seite (`rent-standing-lines`); stehen Beträge
+  // darin, ist die ganze Spalte rechtsbündig, auch die Wörter zwischen ihnen.
+  const amounts = t.rows.some((r) => /€$/.test(r[1] ?? ''))
+  const num = (k: number): string | undefined => (t.head ? (t.head[k]?.num ? 'num' : undefined) : k > 0 && amounts ? 'num wraps' : undefined)
+  return (
+    <div className={t.head ? 'rent-letter-table' : 'rent-letter-table rent-standing-lines'}>
+      <Table aria-label={t.label}>
+        {t.head && <thead><tr>{t.head.map((h) => <th key={h.text} className={h.num ? 'num' : undefined}>{h.text}</th>)}</tr></thead>}
+        <tbody>
+          {t.rows.map((r, n) => (
+            <tr key={n}>{r.map((c, k) => <td key={k} className={num(k)}>{c.split('\n').map((l, j) => (j === 0 ? softBreak(l) : <div key={j}>{softBreak(l)}</div>))}</td>)}</tr>
+          ))}
+        </tbody>
+      </Table>
+    </div>
+  )
+}
+function StandingBody({ letter: v }: { letter: TenancyStanding }) {
+  return (
+    <div className="rent-standing">
+      <p className="letter-subject">{v.subject}</p>
+      <StandingTableView table={v.facts} />
+      {v.sections.map((s) => (
+        <section key={s.title} aria-label={s.title} className="rent-standing-section">
+          <h3>{s.title}</h3>
+          {s.tables.map((t, n) => <div key={n}>{t.before && <p className="rent-standing-before">{softBreak(t.before)}</p>}<StandingTableView table={t.table} /></div>)}
+          {s.notes.map((n) => <p key={n} className="rent-letter-note">{n}</p>)}
+        </section>
+      ))}
+      <div className="letter-close">{v.closing.map((c) => <p key={c}>{c}</p>)}</div>
+    </div>
+  )
+}
+
 // Betreff bis Unterschrift; dieselbe Fassung zeigt das Druckfenster als Vorschau.
 export function RentLetterBody({ view }: { view: RentLetterView }) {
+  if (view.kind === 'standing') return <StandingBody letter={view.letter} />
   const v = view.letter
   return (
     <>
@@ -147,6 +186,16 @@ export function RentLetterSheet({ view, design = null }: { view: RentLetterView;
   // Weg wie bei der Aufstellung der Kaution. Ohne Briefpapier bleibt der Aufbau ohne Hülle.
   const paged = !!design?.paper
   const v = view.letter
+  // #1140: Der Stand geht über mehr als eine Seite, und jede trägt Mieter, Mietsache und Stichtag: Kopf und Hülle wie die
+  // Abrechnung ohne Anschreiben, der Vermerk im Fuß der Hülle (`PrintPages`; Safari druckt ihn einmal am Ende).
+  if (view.kind === 'standing') {
+    return (
+      <>
+        <StatementHead {...v.head} foldMarks={false} logo={design?.logo ?? null} paper={design?.paper ?? null} />
+        <PrintPages footnote={softBreak(view.letter.footnote)} paper={paged} follow={design?.follow ?? null}><RentLetterBody view={view} /></PrintPages>
+      </>
+    )
+  }
   const letter = (
     <section className={paged ? 'letter letter-paged' : 'letter'} aria-label={`Schreiben an ${v.head.recipient[0] ?? ''}`}>
       <LetterHead {...v.head} foldMarks={false} logo={design?.logo ?? null} paper={design?.paper ?? null} />
