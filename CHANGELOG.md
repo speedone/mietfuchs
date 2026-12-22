@@ -14,7 +14,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Rückstand von vorher bleibt, und im Voraus Gezahltes bleibt in seinem Monat; die Rückfrage nennt je Mieter, was offen
   bleibt. Fehlen die Mieten seit Monaten, führt das Mietkonto zum Häkchen, und wer eine Wohnung in ein Objekt mit anderer
   Angabe verschiebt, sieht vorher, was danach offen steht. In der Abrechnung gelten die Vorauszahlungen dieser Monate laut Vertrag als gezahlt;
-  Steuerübersicht, Überschuss je Jahr und die Dateien sagen, dass diese Mieten fehlen
+  Steuerübersicht, Überschuss je Jahr und die Dateien sagen, dass diese Mieten fehlen. Einen Mietrückstand aus dem
+  anderen Programm legen Sie als Forderung an; darauf lassen sich dann Zahlungen erfassen, Raten vereinbaren und die
+  Kaution verrechnen, und die Steuerübersicht zeigt das Gezahlte in einer eigenen Zeile
   ([#1119](https://github.com/speedone/mietfuchs/issues/1119)).
 - Listen filtern und gruppieren, überall gleich: Über Wohnungen, Mietverhältnissen, Kosten, Zahlungen, Zählern und
   „Mieterhöhungen im Überblick“ steht eine Zeile mit „Suchen“, „Filter“ und „Gruppieren nach“ (etwa Objekt, Stand,

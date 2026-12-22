@@ -74,9 +74,11 @@ Kaution verrechnete Miete im Jahr der Verrechnung zufließt, ist **eigene Ausleg
    (Kontoauszug, Ziele), paymentForm.ts und tenantClaimsView.ts fallen dann.
 2. **Raten**: `arrears` als Gegenstand `claim`, Weg aus #1036.
 3. **Kaution**: Zweck „Mietrückstand“ nimmt eine `arrears` desselben Mietverhältnisses und legt eine Zahlung auf die Forderung an, keine
-   Mietzahlung. Ohne gewählte Forderung höchstens bis zum offenen Rückstand vor M, sonst 400.
-4. **Abschalten ist 409**, solange Zahlungen auf `arrears` bestehen; der Satz nennt den Weg.
+   Mietzahlung; Ändern und Löschen lassen die Forderung wieder aufleben. Ohne gewählte Forderung höchstens bis zum offenen Rückstand vor M, sonst 400.
+4. **Abschalten ist 409**, solange Zahlungen, Verrechnungen oder Raten auf `arrears` bestehen; der Satz nennt den Weg. Ebenso das
+   Verschieben der Wohnung in ein Objekt, in dem die Forderung nicht zahlbar wäre, und der Wechsel ihrer Art.
 5. **Steuer**: Zahlung auf `arrears` ist Einnahme im Jahr ihres Datums, eigene Zeile „Mietrückstände, als Forderung gezahlt“, mit dem Satz,
-   sie nicht auch im anderen Programm zu zählen. Bei Umsatzsteuer ein Hinweis mit Betrag, keine Rechnung.
+   sie nicht auch im anderen Programm zu zählen. Bei Umsatzsteuer ein Hinweis mit dem Betrag, der höchstens
+   darin steckt (woraus der Rückstand besteht, weiß nur das andere Programm), keine Rechnung.
 
 Beide PRs gehören in dasselbe Release. Nicht enthalten: Jahresmieten von Hand eintragen.

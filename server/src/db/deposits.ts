@@ -175,7 +175,7 @@ async function guardApplied(db: Executor, before: DepositEntry | null, after: De
   const open = openBeforeElsewhere(await readStock(db), propertyId, after.tenancyId, retentionToday(), before?.paymentId)
   if (after.amountCents <= open) return
   throw new DepositError(400, `Die Mieten ziehen Sie ab ${monthSpanText([property.from])} in einem anderen Programm ein. Im Mietkonto sind aus der Zeit davor ${euro(open)} offen; mehr lässt sich so nicht verrechnen. ` +
-    'Für einen Mietrückstand aus dem anderen Programm legen Sie im Mietkonto eine Forderung „Mietrückstand aus einem anderen Programm“ an und wählen sie hier bei „Für Forderung“.')
+    'Einen Mietrückstand aus dem anderen Programm wählen Sie hier bei „Für Forderung“; steht er dort nicht, legen Sie ihn zuerst im Mietkonto mit „+ Forderung anlegen“ an.')
 }
 export const BOUND_PAYMENT_NOTE = 'Aus der Kaution verrechnet'
 

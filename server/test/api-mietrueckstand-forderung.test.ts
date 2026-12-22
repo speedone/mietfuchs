@@ -148,3 +148,26 @@ test('Steuer: eigene Zeile im Jahr der Zahlung und der Verrechnung, in keiner an
   assert.equal(next.income.received?.arrearsClaimCents, 20000)
   assert.equal(next.income.received?.totalCents, (beforeNext.income.received?.totalCents ?? 0) + 20000)
 }))
+
+test('Kaution nach dem Auszug ohne gewählte Forderung: 900 € Rückstand vor dem Monat, 1.500 € werden abgelehnt, 900 € tilgen ohne Guthaben', async () => {
+  const s = await startServer()
+  try {
+    const propertyId = (await s.api<Property[]>('/api/properties'))[0]?.id ?? assert.fail('kein Objekt')
+    const unit = await ok<Unit>(s, 'POST', '/api/units', { name: 'EG', areaM2: 60, participates: true })
+    const t = await ok<{ id: string }>(s, 'POST', '/api/tenancies', {
+      unitId: unit.id, tenantName: 'Mia Muster', persons: 1, start: `${YEAR}-01-01`, end: `${YEAR}-08-31`,
+      prepayments: [{ from: `${YEAR}-01`, monthlyCents: 20000 }], baseRents: [{ from: `${YEAR}-01`, monthlyCents: 80000 }], depositCents: 300000,
+    })
+    for (const [m, cents] of [[1, 100000], [2, 100000], [3, 10000]]) await ok(s, 'POST', '/api/payments', { tenancyId: t.id, date: `${YEAR}-0${m}-02`, amountCents: cents, kind: 'rent' })
+    await ok(s, 'POST', '/api/deposit-entries', { tenancyId: t.id, date: `${YEAR}-01-05`, kind: 'received', amountCents: 300000 })
+    await ok(s, 'PUT', `/api/properties/${propertyId}`, { rentElsewhere: true, confirmRentElsewhere: true })
+    const entry = { tenancyId: t.id, date: `${YEAR}-10-10`, kind: 'applied', purpose: 'rent', amountCents: 150000 }
+    await refused(s, 'POST', '/api/deposit-entries', entry, 400, /900,00 €/)
+    const saved = await ok<DepositEntry>(s, 'POST', '/api/deposit-entries', { ...entry, amountCents: 90000 })
+    await refused(s, 'PUT', `/api/deposit-entries/${saved.id}`, { amountCents: 150000 }, 400, /900,00 €/)
+    const row = (await s.api<RentLedger>(`/api/rentledger/${YEAR}`)).rows.find((r) => r.tenancyId === t.id) ?? assert.fail('Zeile fehlt')
+    assert.deepEqual([row.arrearsCents, row.closingBalanceCents, row.rentElsewhere?.unclaimedCents ?? 0], [0, 0, 0])
+  } finally {
+    s.stop()
+  }
+})

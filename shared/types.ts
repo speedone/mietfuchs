@@ -770,8 +770,8 @@ export type DepositEntry = {
   // Die Zahlung, die eine Verrechnung mit Miete oder Abrechnung erzeugt hat (Teil 2 von #228), oder bei Schaden und
   // Sonstigem mit gewählter Forderung (#900) eine Zahlung der Art „Forderung“.
   paymentId?: string
-  // #900: die Forderung, mit der verrechnet wurde (`Payment.designatedClaim` der gebundenen Zahlung). Nur bei Schaden
-  // und Sonstigem, wahlweise.
+  // #900: die Forderung, mit der verrechnet wurde (`Payment.designatedClaim` der gebundenen Zahlung). Wahlweise
+  // bei Schaden und Sonstigem, bei Mietrückstand nur einer aus einem anderen Programm (#1119).
   designatedClaim?: string
   note?: string
 }
