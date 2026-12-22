@@ -5,6 +5,7 @@ import { api, errorText } from '../api'
 import { useProperty, useSwitchProperty } from '../property'
 import { useConfirm, useToast } from './feedback'
 import Drawer from './Drawer'
+import { WindowErrorBoundary } from './ErrorBoundary'
 import PropertyFields from './PropertyFields'
 import { useFormError } from './ErrorSummary'
 import { createButtonLabel } from '../propertyView'
@@ -124,7 +125,9 @@ export function NewPropertyProvider({ children }: { children: ReactNode }) {
   return (
     <OpenNewProperty.Provider value={show}>
       {children}
-      <NewPropertyDrawer open={open} onClose={() => setOpen(false)} />
+      <WindowErrorBoundary open={open} onClose={() => setOpen(false)}>
+        <NewPropertyDrawer open={open} onClose={() => setOpen(false)} />
+      </WindowErrorBoundary>
     </OpenNewProperty.Provider>
   )
 }

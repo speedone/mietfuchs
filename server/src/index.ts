@@ -235,6 +235,7 @@ import { cleanTrash, FILE_STORES, moveToTrash, trashDir } from './trash.ts'
 import { DRY_RUN_ROUTES, routeSentence } from './journalRoutes.ts'
 import { IN_BUNDLE } from './bundle.ts'
 import { openClientPack } from './clientPack.ts'
+import { spaFallback, SPA_PATHS } from './spaFallback.ts'
 import { forgetUpload, placeUpload, recordIfMissing, recordUpload, rowOf, uploadRows, type Placement, type UploadRow } from './db/uploads.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -8726,16 +8727,22 @@ if (PACKAGED) {
     res.type(mimeFor(urlPath)).send(fs.readFileSync(embedded))
     return true
   }
-  app.get(/^(?!\/api|\/uploads).*/, (req, res) => {
+  const fallback = spaFallback((res) => { sendEmbedded(res, '/index.html') || res.status(404).send('Nicht gefunden') })
+  app.get(SPA_PATHS, (req, res) => {
     // exakter Treffer, sonst SPA-Fallback auf index.html
     if (sendEmbedded(res, req.path === '/' ? '/index.html' : req.path)) return
-    sendEmbedded(res, '/index.html') || res.status(404).send('Nicht gefunden')
+    fallback(req, res)
   })
 } else if (IN_BUNDLE) {
   // Bündel des Programmfensters (#517): das Frontend als eine Datei neben dem Bündel (server/src/clientPack.ts).
   // Dieselben Regeln wie oben, der Inhaltstyp wie bei express.static nach der Endung.
   const pack = openClientPack(path.join(__dirname, '..', '..', 'client', 'dist.pack'))
-  app.get(/^(?!\/api|\/uploads).*/, (req, res) => {
+  const fallback = spaFallback((res) => {
+    const index = pack.read('/index.html')
+    if (index) return void res.type('html').send(index)
+    res.status(404).send('Nicht gefunden')
+  })
+  app.get(SPA_PATHS, (req, res) => {
     let urlPath = req.path === '/' ? '/index.html' : req.path
     try {
       urlPath = decodeURIComponent(urlPath)
@@ -8744,9 +8751,7 @@ if (PACKAGED) {
     }
     const hit = pack.read(urlPath)
     if (hit) return void res.type(path.extname(urlPath) || 'application/octet-stream').send(hit)
-    const index = pack.read('/index.html')
-    if (index) return void res.type('html').send(index)
-    res.status(404).send('Nicht gefunden')
+    fallback(req, res)
   })
 } else {
   const clientDist = path.join(__dirname, '..', '..', 'client', 'dist')
@@ -8754,7 +8759,7 @@ if (PACKAGED) {
     app.use(express.static(clientDist))
     // Mit `root` statt absolutem Pfad: Express 5 lehnt sonst Pfade ab, in denen irgendein Ordner
     // mit einem Punkt beginnt (etwa eine Installation unter ~/.apps/mietfuchs).
-    app.get(/^(?!\/api|\/uploads).*/, (req, res) => res.sendFile('index.html', { root: clientDist }))
+    app.get(SPA_PATHS, spaFallback((res) => res.sendFile('index.html', { root: clientDist })))
   }
 }
 

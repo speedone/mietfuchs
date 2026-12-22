@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { CrashView } from '../components/ErrorBoundary'
 import PageHeader from '../components/PageHeader'
 import Card from '../components/Card'
 import Field, { RequiredLegend } from '../components/Field'
@@ -64,6 +65,8 @@ import { UnitProfileView } from '../components/UnitProfile'
 import { CalendarFileCard } from '../components/CalendarCards'
 import { calendarPeriod } from '../../../shared/period.ts'
 import type { EInvoiceView as EInvoiceViewData } from '../types'
+
+const CRASH = new TypeError('Cannot read properties of undefined')
 
 // Eine erfundene E-Rechnung für die Rechnungsansicht (#189)
 const E_INVOICE: EInvoiceViewData = {
@@ -150,6 +153,7 @@ const WORK_SAMPLE: WorkEntry[] = [
 
 
 export default function Muster() {
+  const [crashOpen, setCrashOpen] = useState(false)
   const toast = useToast()
   const confirm = useConfirm()
   const errors = useFormError<'betrag'>()
@@ -360,6 +364,17 @@ export default function Muster() {
       {/* Der Beleg oben im Kostenformular (#490 PR 3): Vorschaubild und „Beleg in neuem Tab öffnen“ als ein Link */}
       <Card title="Beleg im Kostenformular">
         <ReceiptPreview upload={{ file: 'muster-beleg.pdf', originalName: 'Müllabfuhr_2025.pdf', mimeType: 'application/pdf' }} render={() => Promise.reject(new Error('ohne Server'))} />
+      </Card>
+
+      <Card title="Fehler beim Anzeigen">
+        <CrashView error={CRASH} title="" inWindow onRetry={() => toast('Neuer Versuch.')} reloadPage={() => toast('Neu geladen.')} />
+        <button type="button" className="btn secondary small" onClick={() => setCrashOpen(true)}>Fehler im Fenster zeigen</button>
+        {/* Wie `WindowErrorBoundary`, ohne wirklich zu werfen: Der Browserlauf zählt Fehler der Konsole */}
+        {crashOpen && (
+          <Drawer open title="Dieses Fenster lässt sich gerade nicht anzeigen" value={CRASH} onClose={() => setCrashOpen(false)} cancelLabel="Schließen">
+            <CrashView error={CRASH} title="" inWindow />
+          </Drawer>
+        )}
       </Card>
 
       <Card title="Hinweise">
