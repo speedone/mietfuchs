@@ -801,6 +801,11 @@
 /* „Löschen …“ an einer Belegkarte (#991, vorher ein 🗑 ohne Wort): Am Handy rückt der Knopf in eine eigene Zeile
    rechts, sonst nähme er den Auswahlfeldern (Objekt, Position) die Breite, und ihr Eintrag wäre abgeschnitten. */
 @layer components {
+  /* Der Text daneben gibt nach, nicht der Knopf: sonst bricht „Löschen …“ vor den Auslassungspunkten um */
+  .receipt-delete {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
   @media (max-width: 639px) {
     li:has(> .receipt-delete) {
       flex-wrap: wrap;

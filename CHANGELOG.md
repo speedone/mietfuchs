@@ -8,6 +8,73 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Seite „Berichte“ (eigener Eintrag in der Seitenleiste nach „Haus & Verträge“): ein Ort für alles, was Sie nur lesen,
+  drucken oder als Datei speichern, nach Fragen geordnet („Was kostet mein Haus?“, „Wie ist belegt?“). „Ansehen“ öffnet
+  den Bericht, „← Alle Berichte“ führt zurück, und die Suche findet ihn unter seinem Namen. Hierher umgezogen sind
+  „Kosten je Wohnung“ (vorher ein Reiter der Kosten), „Ergebnis je Mieter“ (vorher zwei Fenster der Abrechnung, eines
+  davon „Ergebnis aller Objekte“), „Belegung“ und „Müllmeldung“ (vorher Fenster der Stammdaten); die Knöpfe an den alten
+  Stellen führen in den Bericht, und die Zahlen bleiben gleich, bis auf die Müllmeldung im Jahr eines Kaufs oder
+  Verkaufs (siehe „Behoben“). Die Anlage V bleibt eine eigene Seite
+  ([#1099](https://github.com/speedone/mietfuchs/issues/1099),
+  [#1128](https://github.com/speedone/mietfuchs/issues/1128)).
+  - Auswahl: Über jedem Bericht wählen Sie Objekte und Zeitraum, filtern und gruppieren. „Drucken“ und „Als CSV“ nehmen
+    genau diese Auswahl mit; was ein Filter weglässt oder was sich nicht rechnen lässt, steht mit Grund da. Mit einem
+    Haus unter zehn Einheiten bleibt es meist bei Jahr, Druck und CSV; „Art“ und „Nur freie“ in der Belegung stehen
+    jetzt unter „Filter“. Die CSV-Dateien eines Objekts behalten ihre Spalten, bei mehreren kommt am Ende `Objekt` dazu;
+    bei mehr als einem Objekt nennt auch der Dateiname von „Kosten je Wohnung“ das Objekt
+    ([#1144](https://github.com/speedone/mietfuchs/issues/1144)).
+  - Ansichten: „Ansicht speichern“ merkt sich eine Auswahl unter einem Namen, etwa „Offene Posten für die
+    Steuerberatung“. Sie zeigt das Jahr der Seitenleiste oder immer dasselbe Jahr, steht oben auf der Seite und ist im
+    Backup. Fehlt etwas, das sie braucht, etwa ein archiviertes Objekt, sagt sie es beim Öffnen
+    ([#1147](https://github.com/speedone/mietfuchs/issues/1147)).
+  - „Objektvergleich“, ab zwei Objekten: Kaltmiete und Betriebskosten je m², Leerstand, Instandhaltung und Überschuss
+    nebeneinander, für ein Jahr ([#1146](https://github.com/speedone/mietfuchs/issues/1146)).
+  - „Kosten im Überblick und zum Vorjahr“: je Kostenart mit Vorjahr und dem Anteil von Mietern und Vermieter
+    ([#1145](https://github.com/speedone/mietfuchs/issues/1145)).
+  - „Offene Posten“: was Mieter heute schulden, je Mieter mit Fälligkeit und Alter. Guthaben stehen getrennt und sind
+    mit nichts verrechnet ([#1146](https://github.com/speedone/mietfuchs/issues/1146)).
+  - „Mieteinnahmen“: vereinbarte, gezahlte und offene Miete je Monat oder Jahr. Es sind die Zahlen des Mietkontos, nicht
+    die der Steuer ([#1146](https://github.com/speedone/mietfuchs/issues/1146)).
+  - „Nachzahlungen und Guthaben je Jahr“: jedes Ergebnis der abgeschlossenen Abrechnungen, auch schon Beglichenes
+    ([#1145](https://github.com/speedone/mietfuchs/issues/1145)).
+  - „Kautionen“: vereinbart, eingegangen, Erträge, verrechnet und was bei Ihnen liegt. Haben Sie das Objekt verkauft
+    oder übertragen und der Mieter bleibt, steht eine Kaution, die noch bei Ihnen liegt, unter „etwas zu tun“ mit „dem
+    Erwerber übergeben“, auch im Reiter „Kautionen“ des Mietkontos (§ 566a BGB)
+    ([#1145](https://github.com/speedone/mietfuchs/issues/1145)).
+  - „Mieterhöhungen im Überblick“: frühester Zugang, Kappungsgrenze und höchster Mehrbetrag, ohne Vergleichsmiete
+    ([#1145](https://github.com/speedone/mietfuchs/issues/1145)).
+  - „Verbrauch je Wohnung“: Wasser, Wärme und Strom aus Ihren Ablesungen, mit dem Zeitraum davor und dem Teil jedes
+    Mieters nach einem Wechsel. Fehlen Ablesungen, steht da, welche; hochgerechnet wird nichts
+    ([#1147](https://github.com/speedone/mietfuchs/issues/1147)).
+  - „Instandhaltung je Objekt“: die nicht umlagefähigen Kosten je Jahr und Wohnung, nach den Arbeiten aus „Ausstattung &
+    Wartung“ aufgeschlüsselt, daneben die Werbungskosten der Steuer mit dem Grund jeder Abweichung und das Mittel der
+    letzten fünf vollen Kalenderjahre je m², ohne Empfehlung für eine Rücklage
+    ([#1110](https://github.com/speedone/mietfuchs/issues/1110)).
+  - „Ergebnisse der Abrechnungen über die Jahre“: Nachzahlung oder Guthaben je Mieter und Zeitraum, mit Hinweis, wenn
+    ein Mieter mehrmals in Folge mehr als eine monatliche Vorauszahlung nachzahlt (§ 560 Abs. 4 BGB)
+    ([#1109](https://github.com/speedone/mietfuchs/issues/1109)).
+  - „Leerstand und Mietausfall“: freie Tage je Einheit, die entgangene Kaltmiete als Schätzung und der Mietrückstand am
+    Jahresende. Die Schätzung geht in keine Steuerzahl ein ([#1108](https://github.com/speedone/mietfuchs/issues/1108)).
+  - „Miete im Verlauf“: Kaltmiete je Wohnung und je m² am 1. Januar jedes Jahres und heute, mit Tag und Art der letzten
+    Änderung ([#1107](https://github.com/speedone/mietfuchs/issues/1107)).
+  - „Betriebskosten je m² im Verlauf“: Kosten je Kostenart und je m² mit der Veränderung zum Zeitraum davor. Zeiträume,
+    die Sie vor dieser Version abgeschlossen haben, zeigen die Beträge ohne €/m², denn ihre Fläche wurde nicht
+    gespeichert ([#1101](https://github.com/speedone/mietfuchs/issues/1101)).
+  - „Überschuss je Objekt über die Jahre“: Einnahmen, Werbungskosten und Überschuss nach Anlage V. Kaufpreis und
+    Finanzierung fließen nicht ein, es ist keine Rendite ([#1100](https://github.com/speedone/mietfuchs/issues/1100)).
+- Listen filtern und gruppieren, überall gleich: Über Wohnungen, Mietverhältnissen, Kosten, Zahlungen, Zählern und
+  „Mieterhöhungen im Überblick“ steht eine Zeile mit „Suchen“, „Filter“ und „Gruppieren nach“ (etwa Objekt, Stand,
+  Zimmerzahl, Kostenart, Monat; mit Anzahl und Summe je Gruppe). Gesetzte Filter stehen darunter als Marken und lassen sich
+  einzeln abwählen. Neu sind Filter nach Zimmerzahl und Objekt, von … bis nach Wohnfläche, Kaltmiete je m² und Zimmern sowie
+  bei den Mietverhältnissen nach Stand: Alle freien 2-Zimmer-Wohnungen über alle Objekte sind in wenigen Klicks da.
+  Dieselbe Zeile haben jetzt auch Mietkonto je Mieter, „Sonstige Forderungen“, Nachzahlungen und Guthaben, Kautionen,
+  erledigte Umsätze, Eingang, Unterlagen, Meldungen, „Erledigt & Schäden“, Ausstattung und Prüfungen
+  ([#1139](https://github.com/speedone/mietfuchs/issues/1139)).
+- Listen drucken und als CSV speichern: „Drucken“ und „Als CSV“ über denselben Listen nehmen genau das mit, was gerade zu
+  sehen ist, gesucht, gefiltert, sortiert und gruppiert. Neu ist damit auch die Übersicht des Mietkontos über alle Mieter auf
+  einem Blatt, mit Soll, gezahlt, Rückstand, Stand am Jahresende und dem, was aus Abrechnungen und sonstigen Forderungen offen
+  ist; was nicht erfasst ist, steht als „nicht erfasst“ da, und was in keiner Zeile steckt, nennt das Blatt mit Betrag
+  ([#1140](https://github.com/speedone/mietfuchs/issues/1140)).
 - Runde der Mieterhöhung: Legen Sie Schreiben für mehrere Wohnungen auf einmal an, merkt sich Mietfuchs sie als Runde, etwa
   „Mieterhöhung Dezember 2026“. „Runden ansehen …“ unter „Mieterhöhungen im Überblick“ zeigt je Mieter die bisherige, verlangte und
   vereinbarte Miete, Zugang, Stand und Fristen, auch für inzwischen Ausgezogene, und darüber, wie viele zugestimmt haben, wie viele offen
@@ -23,64 +90,6 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ebenfalls. „Merkmale verwalten …“ in der Karte „Wohnungen“ zeigt, wie oft jeder Begriff vorkommt, und benennt ihn an allen
   Wohnungen um, führt zwei zusammen oder löscht ihn, mit „Rückgängig“. Das Feld ist freiwillig und ändert weder Abrechnung noch
   Mieterhöhung ([#1156](https://github.com/speedone/mietfuchs/issues/1156)).
-- Berichte über mehrere Objekte, mit Filter und Gruppen: Über jedem Bericht steht dieselbe Leiste. Bei mehreren Objekten wählen
-  Sie eines, mehrere oder alle, dazu das Jahr, in den Berichten über mehrere Jahre alle, die letzten fünf, eines oder „Von … bis …“.
-  Je nach Bericht filtern Sie nach Nutzungsart, Wohnfläche, Kostenart, Betriebskosten oder Erhaltung, „Nur freie Einheiten“,
-  Guthaben oder Nachzahlung und Stand der Abrechnung und gruppieren nach Objekt, Kostenart oder Stand. „Drucken“ und „Als CSV“ gibt
-  es jetzt in jedem Bericht, Blatt und Datei enthalten genau die Auswahl. Jeder Bericht sagt, ob er nach Kalenderjahr oder
-  Abrechnungszeitraum zählt ([#1144](https://github.com/speedone/mietfuchs/issues/1144)).
-  - Über mehrere Objekte stehen Summen je Objekt und gesamt. Beträge je m² sind dort die Summe der Kosten oder Mieten geteilt durch
-    die Summe der Flächen. Die Müllmeldung bleibt je Objekt eine eigene Meldung. Ab fünf Objekten sind die Abschnitte in den
-    Berichten über mehrere Jahre zugeklappt, mit der wichtigsten Zahl in der Zeile.
-  - Was ein Filter weglässt oder was sich nicht laden oder rechnen lässt, steht mit Anzahl, Betrag oder Grund da. Ohne Wert steht
-    ein Strich statt 0,00 €.
-  - Mit einem Haus unter zehn Einheiten bleibt es einfach: „Filter“ und „Gruppieren nach“ erscheinen erst darüber, in den beiden
-    Berichten zum Ergebnis der Abrechnung „Filter“ schon, sobald es Guthaben und Nachzahlungen gibt. In der Belegung entfallen die
-    bisherigen Felder „Art“ und „Nur freie“.
-  - „Ergebnis aller Objekte“ ist jetzt „Ergebnis je Mieter“ mit der Auswahl „Alle Objekte“.
-  - Das Mittel der Instandhaltung zählt nur volle Kalenderjahre, also auch nicht das angebrochene Jahr des Eigentumsübergangs oder
-    der Archivierung. Die Müllmeldung zählt Monate vor dem Eigentumsübergang und nach dem Archivieren nicht mehr (bisher standen sie
-    als „frei“ oder mit den Bewohnern da).
-  - Die CSV-Dateien eines Objekts behalten ihre Spalten; mehrere Objekte haben am Ende eine Spalte `Objekt`, „Kosten je Wohnung“
-    nach Kostenart gruppiert eine Spalte `Kostenart`. In „Ergebnisse der Abrechnungen über die Jahre“ bleibt die Zeile `Summe` eines
-    Zeitraums ohne Ergebnis leer statt 0,00, und beim Leerstand nennt ihr Hinweis auch Einheiten ohne vereinbarte Miete.
-    Gibt es mehr als ein Objekt, nennt auch der Name der Datei „Kosten je Wohnung“ das Objekt.
-- Sieben weitere Berichte in der Seite; sechs davon waren bisher nur Links auf andere Seiten
-  ([#1145](https://github.com/speedone/mietfuchs/issues/1145), [#1146](https://github.com/speedone/mietfuchs/issues/1146)).
-  Alle gehen über mehrere Objekte, mit Filter, Druck und CSV-Datei. „Bearbeiten“ führt zur Arbeitsseite, dort gleich zum richtigen Objekt; die Arbeitsseiten bleiben, wie sie sind. „Filter“ erscheint auch
-  bei einem kleinen Haus, sobald es verschiedene Stände gibt.
-  - „Kosten im Überblick und zum Vorjahr“: je Kostenart mit Vorjahr, dazu der Anteil von Mietern und Vermieter. Beginnen in
-    einem Jahr zwei Abrechnungszeiträume (nach einer Umstellung), hat jeder seine Zeile und beide zählen.
-  - „Offene Posten“, auch für ein einzelnes Haus: was Mieter heute schulden, also Miete, Nachzahlungen, Forderungen und Raten, je Mieter
-    mit Fälligkeit und Alter (bis 30, 31 bis 90, über 90 Tage), jede Rate mit ihrem eigenen Tag. Guthaben der Mieter stehen getrennt und
-    sind mit nichts verrechnet. Ab fünf Objekten stehen zuerst nur die Summen je Mieter da; „Einzelne Posten zeigen“ holt die Posten dazu.
-  - „Mieteinnahmen“: vereinbarte, gezahlte und offene Miete je Monat oder Jahr, nach Objekt, Wohnung oder Mieter, auch über mehrere Jahre.
-    Monate, die nicht erfasst sind oder die Sie in einem anderen Programm einziehen, stehen mit Worten da, nicht mit 0,00 €. Ab fünf
-    Objekten oder über mehrere Jahre zeigt der Bericht zuerst nur die Summen; „Monate zeigen“ holt die Monate dazu, auch auf Blatt und
-    Datei. Was für Monate eines anderen Jahres einging, hat eine eigene Zeile. Es sind die Zahlen des Mietkontos, nicht die der Steuer.
-  - „Objektvergleich“, ab zwei Objekten: Kaltmiete und Betriebskosten je m², Leerstand, Instandhaltung und Überschuss nebeneinander, für
-    ein Jahr. Jede Spalte nennt, wie sie zählt, und führt zu ihrem Bericht mit derselben Auswahl.
-  - „Nachzahlungen und Guthaben je Jahr“: jedes Ergebnis der abgeschlossenen Abrechnungen eines Jahres, auch schon Beglichenes.
-  - „Kautionen“: vereinbart, eingegangen, Erträge, verrechnet und was bei Ihnen liegt; Kautionen ausgezogener Mieter, die noch abzurechnen
-    sind, stehen zuerst. Haben Sie das Objekt verkauft oder übertragen und der Mieter bleibt, steht eine Kaution, die noch bei Ihnen
-    liegt, unter „etwas zu tun“ mit „dem Erwerber übergeben“, auch im Reiter „Kautionen“ des Mietkontos (§ 566a BGB).
-  - „Mieterhöhungen im Überblick“: frühester Zugang, Kappungsgrenze und höchster Mehrbetrag, ohne Vergleichsmiete.
-- Ansichten der Berichte speichern: „Ansicht speichern“ im Bericht merkt sich Objekte, Zeitraum, Filter, Gruppen und Haken, bei der
-  Müllmeldung auch den Zähltag, unter einem Namen, den Sie vergeben, etwa „Offene Posten für die Steuerberatung“. Gespeicherte
-  Ansichten stehen oben auf der Seite „Berichte“ und sind im Backup ([#1147](https://github.com/speedone/mietfuchs/issues/1147)).
-  - Beim Speichern steht dabei, ob die Ansicht mitgeht, also das Jahr der Seitenleiste zeigt (Vorgabe), oder immer dasselbe Jahr. Haben Sie im
-    Bericht selbst ein Jahr gewählt, ist dieses vorgeschlagen. „Alle Objekte“ schließt
-    später angelegte ein.
-  - Ändern Sie die Auswahl, können Sie die Änderungen in der Ansicht speichern oder daraus eine neue machen. Umbenennen und löschen lässt
-    sie sich mit „✎ Bearbeiten“; gelöscht wird nur die gemerkte Auswahl.
-  - Gibt es ein Objekt nicht mehr oder ist es archiviert, oder gibt es zu einer Kostenart keine Kosten, sagt die Ansicht beim Öffnen, was fehlt.
-    Ein anderes Objekt zeigt sie nie.
-  - Ihre eigene Auswahl in den Berichten bleibt, wie sie war: Nach „← Alle Berichte“ gilt sie wieder.
-- Bericht „Verbrauch je Wohnung“: Wasser, Wärme und Strom je Wohnung aus Ihren Ablesungen, daneben der Zeitraum davor und die
-  Veränderung, über mehrere Objekte, mit Filter nach Zählerart, Druck und CSV-Datei. Es sind die Zahlen der Seite „Zähler“ und der
-  Abrechnung. Fehlen Ablesungen, steht da, welche; hochgerechnet wird nichts, und wo ein Vergleich nicht stimmt, steht ein Strich mit
-  dem Grund. Nach einem Mieterwechsel steht der Teil jedes Mieters dabei, die Zähler des Hauses haben eine eigene Tabelle
-  ([#1147](https://github.com/speedone/mietfuchs/issues/1147)).
 - Stand des Mietverhältnisses drucken: ein Blatt nur zu einem Mieter mit Mietkonto, Ergebnissen der Abrechnungen, offenen
   Forderungen samt Raten und Kaution zum heutigen Tag, etwa für den Mieter, Ihre Unterlagen oder eine Kanzlei. Beträge stehen
   getrennt und werden nicht verrechnet; Daten anderer Mieter und Ihre Notizen stehen nicht darauf. Sie finden es im
@@ -88,56 +97,6 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   steht „Stand drucken …“ bei ihren offenen Salden, bei Abrechnungen und Forderungen unter „Mehr“. Dort steht bei
   Forderungen jetzt auch „Löschen …“
   ([#1140](https://github.com/speedone/mietfuchs/issues/1140)).
-- Mieten in einem anderen Programm: Ziehen Sie die Mieten nicht in Mietfuchs ein, setzen Sie am Objekt unter „Mieteinzug“
-  ein Häkchen. Ab dem Monat nach der letzten erfassten Miete stehen die Mieten dann nicht mehr als offen da, weder im
-  Mietkonto noch im Cockpit noch in einer Zahlungserinnerung, und der Kontoauszug schlägt keine Miete mehr vor. Ein
-  Rückstand von vorher bleibt, und im Voraus Gezahltes bleibt in seinem Monat; die Rückfrage nennt je Mieter, was offen
-  bleibt. Fehlen die Mieten seit Monaten, führt das Mietkonto zum Häkchen, und wer eine Wohnung in ein Objekt mit anderer
-  Angabe verschiebt, sieht vorher, was danach offen steht. In der Abrechnung gelten die Vorauszahlungen dieser Monate laut Vertrag als gezahlt;
-  Steuerübersicht, Überschuss je Jahr und die Dateien sagen, dass diese Mieten fehlen. Einen Mietrückstand aus dem
-  anderen Programm legen Sie als Forderung an; darauf lassen sich dann Zahlungen erfassen, Raten vereinbaren und die
-  Kaution verrechnen, und die Steuerübersicht zeigt das Gezahlte in einer eigenen Zeile und nennt die Zeilen der Anlage V dafür. Käme durch
-  eine nacherfasste Miete ein schon bezahlter Rückstand doppelt vor, sagt Mietfuchs vorher, was zu tun ist
-  ([#1119](https://github.com/speedone/mietfuchs/issues/1119)).
-- Listen filtern und gruppieren, überall gleich: Über Wohnungen, Mietverhältnissen, Kosten, Zahlungen, Zählern und
-  „Mieterhöhungen im Überblick“ steht eine Zeile mit „Suchen“, „Filter“ und „Gruppieren nach“ (etwa Objekt, Stand,
-  Zimmerzahl, Kostenart, Monat; mit Anzahl und Summe je Gruppe). Gesetzte Filter stehen darunter als Marken und lassen sich
-  einzeln abwählen. Neu sind Filter nach Zimmerzahl und Objekt, von … bis nach Wohnfläche, Kaltmiete je m² und Zimmern sowie
-  bei den Mietverhältnissen nach Stand: Alle freien 2-Zimmer-Wohnungen über alle Objekte sind in wenigen Klicks da.
-  Dieselbe Zeile haben jetzt auch Mietkonto je Mieter, „Sonstige Forderungen“, Nachzahlungen und Guthaben, Kautionen,
-  erledigte Umsätze, Eingang, Unterlagen, Meldungen, „Erledigt & Schäden“, Ausstattung und Prüfungen
-  ([#1139](https://github.com/speedone/mietfuchs/issues/1139)).
-- Listen drucken und als CSV speichern: „Drucken“ und „Als CSV“ über denselben Listen nehmen genau das mit, was gerade zu
-  sehen ist, gesucht, gefiltert, sortiert und gruppiert. Neu ist damit auch die Übersicht des Mietkontos über alle Mieter auf
-  einem Blatt, mit Soll, gezahlt, Rückstand, Stand am Jahresende und dem, was aus Abrechnungen und sonstigen Forderungen offen
-  ist; was nicht erfasst ist, steht als „nicht erfasst“ da, und was in keiner Zeile steckt, nennt das Blatt mit Betrag
-  ([#1140](https://github.com/speedone/mietfuchs/issues/1140)).
-- „Forderung anlegen“ direkt aus einer Meldung, einem Schaden „durch den Mieter“ oder der Arbeit dazu: Das Formular im
-  Mietkonto öffnet sich mit Mieter, Grund und Verknüpfung zum Schaden; als Betrag schlägt Mietfuchs die Summe der
-  verknüpften Rechnungen vor, Gutschriften der Versicherung abgezogen. Gibt es die Forderung schon, führt der Knopf zu
-  ihr; nach dem Anlegen öffnet „Schreiben drucken …“ gleich den Brief dazu. Legen Sie die Rechnung einer Reparatur in der
-  Wohnung eines Mieters mit Klausel aus der Arbeit an, ist er bei der Kleinreparatur vorgewählt, und ein Hinweis steht da, wenn der gewählte Mieter nicht in der Wohnung wohnt oder am Tag der Reparatur
-  nicht dort wohnte. „Drucken“ druckt auf „Ausstattung & Wartung“ die offenen Meldungen und die gefilterte Liste
-  „Erledigt & Schäden“ ([#1125](https://github.com/speedone/mietfuchs/issues/1125)).
-- Kaution in drei Raten: Solange die vereinbarte Kaution nicht ganz eingegangen ist, zeigt das Fenster „Kaution führen“
-  die drei gesetzlichen Raten (§ 551 Abs. 2 BGB) mit Fälligkeit, Eingegangenem und Stand; „Eingang erfassen“ belegt die
-  Buchung vor. „Demnächst fällig“ nennt je Mieter, was überfällig ist, und die nächste Rate, der Kalender jede. Erreicht der überfällige Teil zwei
-  Monatsmieten, nennt Mietfuchs § 569 Abs. 2a BGB. Ohne gebuchten Eingang stehen die Raten nur im ersten
-  halben Jahr nach dem Einzug da, bei Sparbuch, Bürgschaft und Gewerbe nie
-  ([#1036](https://github.com/speedone/mietfuchs/issues/1036)).
-- Ratenvereinbarung über eine sonstige Forderung: Schaden, Schlüssel, Kleinreparatur oder eine andere Forderung gegen
-  den Mieter lässt sich wie eine Nachzahlung in Raten vereinbaren. Die Forderung nennt in „Sonstige Forderungen“ den
-  überfälligen Betrag, das Schreiben zur Forderung fordert nur ihn, und „Zahlung erfassen“ an einer Rate legt eine
-  Zahlung der Art „Forderung“ an ([#1036](https://github.com/speedone/mietfuchs/issues/1036)).
-- Ratenvereinbarung: Jede Rate mit offenem Betrag steht in „Demnächst fällig“ im Cockpit, ab 90 Tagen vor ihrem Tag
-  und überfällig, bis sie bezahlt ist; „Ratenvereinbarung öffnen“ führt in das Fenster des Mietverhältnisses. In der
-  Kalenderdatei und im Abo steht jede Rate an ihrem Tag, ohne Betrag und ohne Namen
-  ([#1036](https://github.com/speedone/mietfuchs/issues/1036)).
-- Programmfenster (Windows, macOS): „Als PDF speichern …“ ohne Druckdialog auch für die getrennte Heizkostenabrechnung
-  (alle Mieter in einen Ordner, je Mieter eine Datei), das Schreiben zur Mieterhöhung (nach „Gruppe bilden“ alle auf
-  einmal, je Mieter eine Datei mit dem Briefpapier seines Objekts), die Aufstellung zum Auszug und das Schreiben zur
-  Freigabe der Kaution. Vor dem Speichern gelten dieselben Rückfragen und Sperren wie vor dem Druck. Im Browser bleibt es
-  beim Druckdialog ([#1017](https://github.com/speedone/mietfuchs/issues/1017)).
 - Forderungen gegen den Mieter: „Schreiben drucken …“ an jeder offenen Forderung im Mietkonto druckt ein Schreiben zur
   Forderung oder eine Zahlungserinnerung, für eine oder mehrere Forderungen desselben Mieters, mit Zahlungsziel,
   Bankverbindung und QR-Code, im Briefkopf und auf dem Briefpapier des Objekts. Forderungen wegen eines Schadens oder
@@ -145,6 +104,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   90 Tagen vorher in „Demnächst fällig“ und im Kalender; den Tag der Rückgabe tragen Sie am Mietverhältnis unter
   „Wohnung zurückerhalten am“ ein, ohne ihn rechnet Mietfuchs ab dem Auszug
   ([#1071](https://github.com/speedone/mietfuchs/issues/1071)).
+- „Forderung anlegen“ direkt aus einer Meldung, einem Schaden „durch den Mieter“ oder der Arbeit dazu: Das Formular im
+  Mietkonto öffnet sich mit Mieter, Grund und Verknüpfung zum Schaden; als Betrag schlägt Mietfuchs die Summe der
+  verknüpften Rechnungen vor, Gutschriften der Versicherung abgezogen. Gibt es die Forderung schon, führt der Knopf zu
+  ihr; nach dem Anlegen öffnet „Schreiben drucken …“ gleich den Brief dazu. Legen Sie die Rechnung einer Reparatur in der
+  Wohnung eines Mieters mit Klausel aus der Arbeit an, ist er bei der Kleinreparatur vorgewählt, und ein Hinweis steht da, wenn der gewählte Mieter nicht in der Wohnung wohnt oder am Tag der Reparatur
+  nicht dort wohnte. „Drucken“ druckt auf „Ausstattung & Wartung“ die offenen Meldungen und die gefilterte Liste
+  „Erledigt & Schäden“ ([#1125](https://github.com/speedone/mietfuchs/issues/1125)).
 - Forderungen im Ordner des Mieters (Seite „Unterlagen“): Unter jedem Mietverhältnis steht die Gruppe „Forderungen“ mit
   jeder Forderung gegen den Mieter (Kleinreparatur, Schaden, Schlüssel, Sonstiges, Mietrückstand aus einem anderen
   Programm), mit Betrag, Grund, Stand (offen, beglichen, mit der Kaution verrechnet, abgelöst) und dem verknüpften
@@ -152,52 +118,30 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   führt dorthin, wo Forderungen angelegt und bezahlt werden. Auch die Karte „Sonstige Forderungen“ im Mietkonto sagt
   jetzt, was mit der Kaution verrechnet ist. Ohne Forderung ändert sich nichts
   ([#1083](https://github.com/speedone/mietfuchs/issues/1083)).
-- Seite „Berichte“ (eigener Eintrag in der Seitenleiste nach „Haus & Verträge“): ein Ort für alles, was man nur
-  liest, druckt oder als Datei speichert. Die Berichte stehen als Kacheln nach Fragen geordnet („Was kostet mein
-  Haus?“, „Was ergibt die Abrechnung?“, „Wo ist Luft bei der Miete?“, „Wie ist belegt?“, „Steuer“), jede mit einem Satz
-  und „Ansehen“; ein Bericht öffnet sich in der Seite über die ganze Breite, mit „← Alle Berichte“ zurück, und die Suche
-  findet ihn unter seinem Namen. Hierher umgezogen sind „Kosten je Wohnung“ (vorher ein Reiter der Kosten), „Ergebnis je
-  Mieter“ (vorher zwei Fenster der Abrechnung, eines je Objekt und eines für alle), „Belegung“ und „Müllmeldung“ (vorher Fenster im
-  Reiter „Wohnungen“ der Stammdaten); ihre Knöpfe an den alten Stellen führen in den Bericht, Zahlen, Druck und
-  CSV-Datei bleiben gleich. Die Anlage V bleibt eine eigene Seite; ihre Kachel unter „Steuer“
-  führt dorthin. Fehlt für einen Bericht noch etwas, sagt es die Kachel
-  ([#1099](https://github.com/speedone/mietfuchs/issues/1099), [#1128](https://github.com/speedone/mietfuchs/issues/1128)).
-- Bericht „Instandhaltung je Objekt“ (Seite „Berichte“, unter „Was kostet mein Haus?“): je Jahr und je Wohnung
-  sowie für das ganze Haus die nicht umlagefähigen Kosten (Reparatur, Erneuerung, auch Verwaltung und Zinsen) wie die
-  Erhaltung in „Kosten je Wohnung“, aufgeschlüsselt nach den Arbeiten aus „Ausstattung & Wartung“; eine als Betriebskosten
-  gebuchte Wartung steht ohne Betrag. Daneben die Werbungskosten der Steuer mit dem Grund jeder Abweichung und das Mittel
-  der letzten fünf Jahre je m² als Obergrenze, ohne Empfehlung für die Höhe einer Rücklage. Als Diagramm
-  und Tabelle, zum Drucken und als CSV ([#1110](https://github.com/speedone/mietfuchs/issues/1110)).
-- Bericht „Ergebnisse der Abrechnungen über die Jahre“ (Seite „Berichte“, unter „Was ergibt die Abrechnung?“):
-  je Mieter und Abrechnungszeitraum Nachzahlung oder Guthaben, Betriebs- und Heizkosten getrennt, wie „Ergebnis je
-  Mieter“ sie zeigt; abgeschlossene Abrechnungen wie abgeschlossen, offene als vorläufig. Je Zeitraum die Summe und welcher
-  Anteil der Kosten durch Vorauszahlungen gedeckt war, dazu ein Hinweis, wenn ein Mieter in den letzten abgeschlossenen
-  Abrechnungen mehrmals in Folge mehr als eine monatliche Vorauszahlung nachzahlt (§ 560 Abs. 4 BGB). Als Diagramm und Tabelle, zum Drucken und als CSV. Der
-  Bericht „Nachzahlungen und Guthaben je Jahr“ (was davon beglichen ist) steht daneben
-  ([#1109](https://github.com/speedone/mietfuchs/issues/1109)).
-- Bericht „Leerstand und Mietausfall“ (Seite „Berichte“, „Wie ist belegt?“): je Objekt und Kalenderjahr die
-  freien Tage und Monate jeder Einheit mit Zeiträumen, die entgangene Kaltmiete als Schätzung zur zuletzt vereinbarten
-  Miete und der Mietrückstand am Jahresende je Mietverhältnis laut Mietkonto, mit Summe. Selbst genutzte Tage zählen
-  nicht als Leerstand, Zimmer stehen unter ihrer Wohnung, wie in der Belegung. Die Schätzung geht in keine Steuerzahl
-  ein. Zum Ansehen, Drucken und als CSV ([#1108](https://github.com/speedone/mietfuchs/issues/1108)).
-- Bericht „Miete im Verlauf“ (Seite „Berichte“, unter „Wo ist Luft bei der Miete?“): je Wohnung die Kaltmiete und
-  die Kaltmiete je m² am 1. Januar jedes Jahres und heute, als Diagramm und Tabelle, mit Tag und Art der letzten Änderung
-  (Staffel, Index, Erhöhung nach § 558 BGB, Neuvermietung) und dem Abstand der Wohnungen je m²; Zimmer werden nur mit
-  Zimmern verglichen. Ein Tag ohne Mietverhältnis zeigt einen Strich. Zum Drucken und als CSV
-  ([#1107](https://github.com/speedone/mietfuchs/issues/1107)).
-- Bericht „Betriebskosten je m² im Verlauf“ (Seite „Berichte“, unter „Was kostet mein Haus?“): je
-  Abrechnungszeitraum des Objekts die Kosten je Kostenart und je m² Wohnfläche der Abrechnungseinheit (mit Leerstand und
-  selbst genutzten Wohnungen), die Veränderung zum Zeitraum davor in Prozent, Heizung und Warmwasser sowie nicht
-  umlagefähige Kosten getrennt; die Summe jedes Zeitraums gleicht den Gesamtkosten der Abrechnung, ein abgeschlossener
-  Zeitraum zeigt seinen Stand. Mit Diagramm, zum Drucken und als CSV. Zeiträume, die vor dieser Version abgeschlossen
-  wurden, zeigen die Beträge ohne €/m², denn ihre Fläche wurde nicht gespeichert
-  ([#1101](https://github.com/speedone/mietfuchs/issues/1101)).
-- Bericht „Überschuss je Objekt über die Jahre“ (Seite „Berichte“, unter „Steuer“): je Kalenderjahr Einnahmen,
-  Werbungskosten und Überschuss nach Anlage V mit der Veränderung zum Vorjahr, für ein Objekt oder ab zwei
-  Objekten für mehrere oder alle zusammen, als Diagramm und Tabelle, zum Drucken und als CSV-Datei, je Jahr mit dem Weg zur Seite
-  Steuer dieses Jahres. Die Zahlen sind genau die der
-  Seite Steuer im jeweiligen Jahr; Kaufpreis und Finanzierung fließen nicht ein, es ist keine Rendite
-  ([#1100](https://github.com/speedone/mietfuchs/issues/1100)).
+- Ratenvereinbarung auch über eine sonstige Forderung: Schaden, Schlüssel, Kleinreparatur oder eine andere Forderung
+  gegen den Mieter lässt sich wie eine Nachzahlung in Raten vereinbaren; „Zahlung erfassen“ an einer Rate bucht sie
+  dazu, und das Schreiben zur Forderung fordert nur den überfälligen Betrag. Jede offene Rate, auch die einer
+  Nachzahlung, steht ab 90 Tagen vor ihrem Tag in „Demnächst fällig“, bis sie bezahlt ist, und in Kalenderdatei und Abo
+  an ihrem Tag, ohne Betrag und ohne Namen ([#1036](https://github.com/speedone/mietfuchs/issues/1036)).
+- Kaution in drei Raten: Solange die vereinbarte Kaution nicht ganz eingegangen ist, zeigt das Fenster „Kaution führen“
+  die drei gesetzlichen Raten (§ 551 Abs. 2 BGB) mit Fälligkeit, Eingegangenem und Stand; „Eingang erfassen“ belegt die
+  Buchung vor. „Demnächst fällig“ nennt je Mieter, was überfällig ist, und die nächste Rate, der Kalender jede. Erreicht der überfällige Teil zwei
+  Monatsmieten, nennt Mietfuchs § 569 Abs. 2a BGB. Ohne gebuchten Eingang stehen die Raten nur im ersten
+  halben Jahr nach dem Einzug da, bei Sparbuch, Bürgschaft und Gewerbe nie
+  ([#1036](https://github.com/speedone/mietfuchs/issues/1036)).
+- Mieten in einem anderen Programm: Ziehen Sie die Mieten nicht in Mietfuchs ein, setzen Sie am Objekt unter
+  „Mieteinzug“ ein Häkchen. Ab dem Monat nach der letzten erfassten Miete stehen sie dann nirgends mehr als offen da,
+  und der Kontoauszug schlägt keine Miete mehr vor. Ein Rückstand von vorher bleibt. In der Abrechnung gelten die
+  Vorauszahlungen dieser Monate laut Vertrag als gezahlt; hat ein Mieter weniger gezahlt, passen Sie den Betrag dort an.
+  Steuerübersicht und Überschuss je Jahr sagen, dass diese Mieten fehlen: Rechnen Sie sie für die Steuer dazu. Einen
+  Rückstand aus dem anderen Programm legen Sie als Forderung an; was der Mieter darauf zahlt, zeigt die Steuerübersicht
+  in einer eigenen Zeile und nennt die Zeilen der Anlage V dafür. Mehr steht im Lexikon unter „Mieteinzug in einem
+  anderen Programm“ ([#1119](https://github.com/speedone/mietfuchs/issues/1119)).
+- Programmfenster (Windows, macOS): „Als PDF speichern …“ ohne Druckdialog auch für die getrennte Heizkostenabrechnung
+  (alle Mieter in einen Ordner, je Mieter eine Datei), das Schreiben zur Mieterhöhung (nach „Gruppe bilden“ alle auf
+  einmal, je Mieter eine Datei mit dem Briefpapier seines Objekts), die Aufstellung zum Auszug und das Schreiben zur
+  Freigabe der Kaution. Vor dem Speichern gelten dieselben Rückfragen und Sperren wie vor dem Druck. Im Browser bleibt es
+  beim Druckdialog ([#1017](https://github.com/speedone/mietfuchs/issues/1017)).
 
 ### Geändert
 
@@ -220,14 +164,30 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   werden, und nur den Teil, der gebraucht wird. Bei 50 Objekten öffnen offene Posten, Steuer aller Objekte, Abrechnung
   und Ergebnisse aller Objekte jeweils in unter 2 Sekunden statt bis zu 9 Sekunden
   ([#1084](https://github.com/speedone/mietfuchs/issues/1084)).
+- Listen: Eine bloße Zahl in der Suche findet Beträge, Nummern und Namen, aber nicht mehr jedes Datum, in dem sie vorkommt.
+  Nach einem Tag suchen Sie mit Punkt („12.04“), nach einem Jahr wie bisher („2025“)
+  ([#1139](https://github.com/speedone/mietfuchs/issues/1139)).
 
 ### Behoben
 
-- Mieterhöhung, Klagefrist: Hatte der Mieter abgelehnt oder nur teilweise zugestimmt und Sie das eingetragen, verschwand das
-  Verlangen aus „Demnächst fällig“ und aus dem Kalender, obwohl die Frist für eine Klage auf Zustimmung gerade dann läuft (§ 558b
-  Abs. 2 BGB). Jetzt bleibt sie bis zu ihrem Ende zur Information stehen, mit dem eingetragenen Stand und dem Tag, ab dem eine Klage
-  möglich ist. Wollen Sie nicht klagen, ist nichts zu tun. Haben Sie vor dem Update eine Ablehnung oder teilweise Zustimmung
-  eingetragen, sehen Sie im Cockpit nach, ob noch eine Frist läuft ([#1178](https://github.com/speedone/mietfuchs/issues/1178)).
+- Steuer, verbilligte Vermietung: Seit Version 0.13.0 zog Mietfuchs im Jahr eines Kaufs oder Verkaufs zu viele
+  Werbungskosten ab, wenn das Mietverhältnis erst ab dem Kauf oder nur bis zum Verkauf erfasst ist, denn die übrige Zeit
+  zählte wie Leerstand. Jetzt zählt nur die Zeit Ihres Besitzes; Kosten, die Sie erst nach dem Jahr des Verkaufs zahlen,
+  folgen der Quote des letzten Jahres im Besitz. Betroffen sind Sie, wenn Sie ein Objekt im Lauf eines Jahres gekauft
+  oder verkauft haben, das Mietverhältnis so erfasst ist und die Wohnung unter der Hälfte der ortsüblichen Miete
+  vermietet war. Mietfuchs rechnet nur richtig, wenn es den Tag kennt: Tragen Sie beim Kauf am Objekt „Eigentumsübergang
+  am“ ein, und archivieren Sie ein verkauftes oder übertragenes Objekt mit dem Tag des Übergangs. Rechnen Sie dann das
+  Jahr des Kaufs oder Verkaufs und spätere Jahre mit Kosten auf der Seite Steuer nach, und klären Sie mit Ihrem Steuerberater, ob eine abgegebene Erklärung zu berichtigen ist
+  ([#1167](https://github.com/speedone/mietfuchs/issues/1167)).
+- Mieterhöhung, Klagefrist: Hatte der Mieter abgelehnt oder nur teilweise zugestimmt und Sie das eingetragen, verschwand
+  das Verlangen seit Version 0.19.0 aus „Demnächst fällig“ und aus dem Kalender, obwohl die Frist für eine Klage auf
+  Zustimmung gerade dann läuft (§ 558b Abs. 2 BGB). Jetzt bleibt sie bis zu ihrem Ende zur Information stehen, mit dem
+  eingetragenen Stand und dem Tag, ab dem eine Klage möglich ist. Wollen Sie nicht klagen, ist nichts zu tun. Haben Sie
+  vor dem Update eine Ablehnung oder teilweise Zustimmung eingetragen, sehen Sie im Cockpit nach, ob noch eine Frist
+  läuft ([#1178](https://github.com/speedone/mietfuchs/issues/1178)).
+- Müllmeldung: Monate vor dem Eigentumsübergang und nach dem Archivieren zählen nicht mehr; seit Version 0.24.0 standen
+  sie als „frei“ oder mit den Bewohnern da. Haben Sie ein Objekt im Lauf eines gemeldeten Jahres gekauft oder verkauft,
+  tragen Sie den Tag wie bei der Steuer ein, falls er fehlt, und prüfen Sie dann die Meldung ([#1144](https://github.com/speedone/mietfuchs/issues/1144)).
 - Archivieren: War ein Objekt als verkauft oder übertragen archiviert, standen die Mieten nach dem Übergang im Mietkonto,
   im Cockpit und in der Zahlungserinnerung weiter als offen, solange das Mietverhältnis lief. Jetzt endet das Mietkonto mit
   dem Übergang; das Fenster „Archivieren …“ nennt den letzten Monat, und einen Auszug tragen Sie dafür nicht mehr ein.
@@ -235,13 +195,6 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   archivierte Objekte stehen damit richtig da. Die Abrechnung des laufenden Zeitraums sagt, dass Vorauszahlungen nach dem
   Übergang in der Regel an den Erwerber gehen und mitzählen. Bei „selbst genutzt“ und „sonstiges“ ändert sich nichts
   ([#1161](https://github.com/speedone/mietfuchs/issues/1161)).
-- Steuer, verbilligte Vermietung: Im Jahr eines Kaufs oder Verkaufs zog Mietfuchs zu viele Werbungskosten ab, wenn das
-  Mietverhältnis erst ab dem Kauf oder nur bis zum Verkauf erfasst ist, denn die übrige Zeit zählte wie Leerstand. Jetzt zählt nur
-  die Zeit Ihres Besitzes; Kosten, die Sie erst nach dem Jahr des Verkaufs zahlen, folgen der Quote des letzten Jahres im
-  Besitz. Betroffen sind Sie, wenn Sie ein Objekt im Lauf eines Jahres gekauft oder verkauft haben, das Mietverhältnis so erfasst
-  ist und die Wohnung unter der Hälfte der ortsüblichen Miete vermietet war: Rechnen Sie das Jahr des Kaufs oder Verkaufs und
-  spätere Jahre mit Kosten auf der Seite Steuer nach, und klären Sie mit Ihrem Steuerberater, ob eine abgegebene Erklärung zu
-  berichtigen ist ([#1167](https://github.com/speedone/mietfuchs/issues/1167)).
 - Vergleich mit dem Vorjahr nach einer Umstellung des Abrechnungszeitraums: Ein halbes Jahr neben einem ganzen ergab in „Überblick &
   Vorjahr“ der Kosten, im Cockpit und an Belegen im Eingang eine auffällige Abweichung wie „-50 %“, obwohl sich nichts geändert hatte.
   Mietfuchs vergleicht jetzt nur Zeiträume, die gleich lang sind und im selben Monat beginnen, und nennt in den Kosten und im Cockpit
@@ -253,19 +206,16 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
     Abrechnung nennt den Zeitraum nicht mehr „vergleichbar“; gerechnet wird unverändert
     ([#1174](https://github.com/speedone/mietfuchs/issues/1174)).
 - Eine Seite, die sich nicht anzeigen lässt, hinterlässt keinen leeren weißen Bildschirm mehr: Die Seitenleiste bleibt
-  bedienbar, und es steht da, was zu tun ist, mit „Neu laden“, „Erneut versuchen“ und einer Fehlermeldung zum Kopieren samt
-  Version; verschickt wird nichts. Wurde Mietfuchs bei offener Seite aktualisiert und fehlt deshalb ein Programmteil, steht
-  jetzt „Laden Sie die Seite neu“ da statt „nicht erreichbar“; ohne Verbindung bleibt es bei „nicht erreichbar“.
-  Mietfuchs startet auch, wenn der Browser das Speichern von Websitedaten sperrt; bisher blieb es dann weiß. Die Übersetzungsfunktion des Browsers ist für Mietfuchs abgeschaltet, weil
-  sie angezeigte Beträge veralten und Seiten abstürzen lassen konnte. Startet Mietfuchs nicht, etwa in einem zu alten
-  Browser, oder antwortet es nicht, erscheint nach zehn Sekunden ein Hinweis. Und „Kopieren“ in einem Fenster kopiert jetzt auch
-  ohne https; bisher meldete es dort Erfolg, ohne etwas zu kopieren ([#1134](https://github.com/speedone/mietfuchs/issues/1134)).
+  bedienbar, und es steht da, was zu tun ist, mit einer Fehlermeldung zum Kopieren; verschickt wird nichts. Nach einem
+  Update bei offener Seite steht „Laden Sie die Seite neu“ da statt „nicht erreichbar“. Mietfuchs startet auch, wenn der
+  Browser das Speichern von Websitedaten sperrt, und meldet sich nach zehn Sekunden, wenn es nicht starten kann, etwa in
+  einem zu alten Browser. Die Übersetzungsfunktion des Browsers ist für Mietfuchs abgeschaltet, weil sie angezeigte
+  Beträge veralten lassen konnte ([#1134](https://github.com/speedone/mietfuchs/issues/1134)).
+- „Kopieren“ in einem Fenster kopiert jetzt auch ohne https; bisher meldete es dort Erfolg, ohne etwas zu kopieren
+  ([#1134](https://github.com/speedone/mietfuchs/issues/1134)).
 - Mietkonto: Nach dem Abschluss einer Abrechnung ragten die Monate mit „über die Abrechnung“ am Rechner rechts aus der Karte
   ([#1139](https://github.com/speedone/mietfuchs/issues/1139)).
 - Die Auswahl „Wo“ und die Listen zu Ausstattung und Schäden schrieben „Wohnung Wohnung 5“, wenn die Wohnung schon so heißt
-  ([#1139](https://github.com/speedone/mietfuchs/issues/1139)).
-- Listen: Eine bloße Zahl in der Suche findet Beträge, Nummern und Namen, aber nicht mehr jedes Datum, in dem sie vorkommt.
-  Nach einem Tag suchen Sie mit Punkt („12.04“), nach einem Jahr wie bisher („2025“)
   ([#1139](https://github.com/speedone/mietfuchs/issues/1139)).
 - Briefe: Auf der letzten Seite steht nicht mehr allein der Name des Unterzeichners. Gruß und Unterschrift wechseln
   zusammen auf die nächste Seite, im Anschreiben der Abrechnung, bei Kaution, Mieterhöhung, Ratenvereinbarung und

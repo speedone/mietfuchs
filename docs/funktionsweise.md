@@ -24,7 +24,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    zum Drucken (A4 quer) und als CSV-Datei. Gezählt wird an einem Tag je Monat (Vorgabe der Monatserste, wählbar ist jeder
    Tag bis zum 31., in kürzeren Monaten zählt der letzte Tag), die Personen kommen aus der Personenstaffel der Mietverhältnisse, eine freie Wohnung steht mit 0 und „frei“
    da, Monate ohne Bewohner im Eingang sind vermerkt. Selbst genutzte Wohnungen zählen mit ihren Personen, abschaltbar.
-   Überschneidende Mietverhältnisse, eine fehlende Personenzahl und ein fehlendes Einzugsdatum nennt das Fenster vor
+   Überschneidende Mietverhältnisse, eine fehlende Personenzahl und ein fehlendes Einzugsdatum nennt der Bericht vor
    dem Melden, die CSV-Datei im Vermerk.
    Hat ein Objekt mehrere Hausnummern, trägst du an der Wohnung die **„Anschrift des Eingangs“** ein (etwa
    „Lindenweg 12a“; Postleitzahl und Ort kommen aus dem Objekt). Leer gilt die Anschrift des Objekts wie bisher, bei
@@ -175,6 +175,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    eingegrenzt nennt die Liste zusätzlich die Summe der gezeigten Positionen, die Summe aller bleibt darunter.
    In der **Notiz** einer Position hältst du fest, wie die Rechnung hergeleitet ist oder nächstes
    Jahr zu buchen ist; sie erscheint nicht in der Abrechnung.
+   „Überblick & Vorjahr“ vergleicht nur mit einem Zeitraum, der gleich lang ist und im selben Monat beginnt; sonst steht der
+   Grund da, etwa nach einer Umstellung des Abrechnungszeitraums. Hat sich nur die Heizperiode geändert, betrifft das nur
+   Heizkosten und Summe.
    Eine neue Position bekommt den Schlüssel, den dieselbe Kostenart im Vorjahr hatte, und weicht
    sie davon ab, weisen Formular und Abrechnung darauf hin. Eine Reparatur („Nicht umlagefähig“)
    lässt sich für die Steuer einer Einheit zuordnen.
@@ -377,7 +380,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Schreiben zur Freigabe der Kaution; der Knopf steht dort neben „Drucken“
    ([#1017](https://github.com/speedone/mietfuchs/issues/1017)).
    Der Bericht **„Ergebnis je Mieter“** (Seite „Berichte“; an der Karte „Abrechnungen je Mieter“ führt „Ergebnis je Mieter
-   ansehen“ hin, bei mehreren Objekten öffnet „Ergebnis aller Objekte ansehen“ unter „Mehr“ ihn gleich für alle) ist
+   ansehen“ hin, bei mehreren Objekten öffnet „Ergebnis aller Objekte ansehen“ unter „Mehr“ denselben Bericht gleich für alle) ist
    eine Liste, je Mietverhältnis mit Guthaben oder Nachzahlung, bisheriger und neuer Vorauszahlung je Monat laut
    Anschreiben, mit Summen am Ende (je Objekt und insgesamt). Sie zeigt die Zahlen der Abrechnung, bei einer
    abgeschlossenen den eingefrorenen Stand, und nennt je Objekt, ob sie Entwurf, abgeschlossen oder versendet ist. Du
@@ -824,5 +827,9 @@ Kesseltausch.
 | Steuer-Übersicht (Anlage V) mit Eigennutzung | Zähler |
 | --- | --- |
 | [![Steuer / Anlage V](screenshots/steuer.png)](screenshots/steuer.png) | [![Zähler](screenshots/zaehler.png)](screenshots/zaehler.png) |
+
+| Berichte: nach Fragen geordnet, für ein oder alle Objekte |
+| --- |
+| [![Berichte](screenshots/berichte.png)](screenshots/berichte.png) |
 
 <sub>Weitere Ansichten: [Stammdaten](screenshots/stammdaten.png), [Suche über alle Objekte](screenshots/suche.png), [Hilfe mit Anleitungen je Vermietungsart](screenshots/hilfe.png).</sub>
