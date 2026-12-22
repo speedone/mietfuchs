@@ -42,6 +42,23 @@ const ledger: RentLedger = {
   totals: { sollYearCents: 6000000, paidYearCents: 4250000, settlementYearCents: 4000, openCents: 212300, notDemandableCents: 30000 },
 }
 
+// #1119: ab Juli führt ein anderes Programm die Mieten; G hat davor alles gezahlt, H noch 500 € offen, bei I ist nichts geführt
+test('Mieten in einem anderen Programm: nur das eigene Soll, kein „nicht erfasst“ und kein „bezahlt“', () => {
+  const away = (from: number) => months((m) => (m >= from ? { status: 'notRecorded', paidCents: 0 } : {}))
+  const rows = ledgerTableRows({ ...ledger, settlementOnly: [], carriedOnly: [], rows: [
+    row('G', { months: away(7), paidYearCents: 620000, rentElsewhere: { from: '2026-07', sollCents: 600000, unclaimedCents: 20000 } }),
+    row('H', { months: away(7), paidYearCents: 550000, arrearsCents: 50000, closingBalanceCents: -50000, rentElsewhere: { from: '2026-07', sollCents: 600000 } }),
+    row('I', { months: away(1), paidYearCents: 0, rentElsewhere: { from: null, sollCents: 1200000 } }),
+  ] }, { claims: [], plans: [], currentYear: 2026 })
+  const spec = ledgerTableSpec(2026)
+  const [g, h, i] = records(view(rows, spec))
+  expect(g).toMatchObject({ 'Soll 2026 (EUR)': '6000,00', 'gezahlt (EUR)': '6200,00', 'Rückstand (EUR)': '0,00', Stand: 'nichts offen erfasst' })
+  expect(g?.['Hinweis']).toBe('Die Mieten ab Juli 2026 führen Sie in einem anderen Programm. Bis dahin gilt dieses Mietkonto. 200,00 € aus Zahlungen dieses Jahres sind keinem Monat zugeordnet, denn das Soll dieser Zeit führt das andere Programm. Sie zählen hier nicht als Guthaben.')
+  expect(h).toMatchObject({ 'Soll 2026 (EUR)': '6000,00', 'Rückstand (EUR)': '500,00', Stand: '500,00 € offen' })
+  expect(i).toMatchObject({ 'Soll 2026 (EUR)': '', 'gezahlt (EUR)': '', 'Rückstand (EUR)': '', Stand: 'in einem anderen Programm', 'Hinweis': 'Die Mieten führen Sie in einem anderen Programm.' })
+  expect(rows.map((r) => r.standing)).toEqual(['even', 'arrears', 'elsewhere'])
+})
+
 describe('Mietkonto je Mieter', () => {
   const rows = ledgerTableRows(ledger, { claims: [], plans: [{ tenancyId: 'B', text: 'Ratenvereinbarung: Rest 50 €' }], currentYear: 2026 })
   const spec = ledgerTableSpec(2026)
