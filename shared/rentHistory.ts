@@ -60,6 +60,28 @@ export type RentHistoryUnit = {
 export type RentHistorySpreadCell = { minCents: number; maxCents: number; spreadCents: number; count: number }
 export type RentHistorySpread = { group: 'flats' | 'rooms'; cells: (RentHistorySpreadCell | null)[] }
 
+const hundredths = (areaM2: number): number => Math.round(areaM2 * 100)
+// Wie die Vergleichswohnungen der Mieterhöhung (rentComparables.ts): auf den Cent abgerundet
+export const perM2Of = (rentCents: number, areaM2: number): number | null =>
+  hundredths(areaM2) > 0 ? Math.floor((rentCents * 100) / hundredths(areaM2)) : null
+
+function spreadOf(units: readonly RentHistoryUnit[], room: boolean, columns: number): RentHistorySpread {
+  const cells = Array.from({ length: columns }, (_, i): RentHistorySpreadCell | null => {
+    const values = units.filter((u) => u.room === room).flatMap((u) => {
+      const c = u.cells[i]
+      return c && c.inSpread && c.perM2Cents !== null ? [c.perM2Cents] : []
+    })
+    if (values.length < 2) return null
+    const minCents = Math.min(...values)
+    const maxCents = Math.max(...values)
+    return { minCents, maxCents, spreadCents: maxCents - minCents, count: values.length }
+  })
+  return { group: room ? 'rooms' : 'flats', cells }
+}
+// Wohnungen immer, Zimmer nur, wo es sie gibt. In shared/, weil der Bericht ihn aus den gefilterten Wohnungen neu bildet (#1144).
+export const spreadsOf = (units: readonly RentHistoryUnit[], columns: number): RentHistorySpread[] =>
+  [spreadOf(units, false, columns), ...(units.some((u) => u.room) ? [spreadOf(units, true, columns)] : [])]
+
 export type RentHistoryReport = {
   propertyId: string
   propertyName: string
@@ -75,7 +97,7 @@ export type RentHistoryReport = {
 
 export const RENT_HISTORY_NOTE =
   'Je Jahr der Stand am 1. Januar. Kaltmiete laut Staffel des Mietverhältnisses, wie sie das Mietkonto für einen vollen Monat fordert, ohne Vorauszahlungen, ' +
-  'Pauschale, separaten Stellplatz und Umsatzsteuer; in einem Monat mit Ein- oder Auszug rechnet das Mietkonto sie anteilig nach Tagen. Leere Felder: an dem Tag nicht als Wohnraum vermietet. Inklusivmiete, ' +
+  'Pauschale, separaten Stellplatz und Umsatzsteuer; in einem Monat mit Ein- oder Auszug rechnet das Mietkonto sie anteilig nach Tagen. Je m² mit der heutigen Fläche der Wohnung. Ein Strich: an dem Tag nicht als Wohnraum vermietet. Inklusivmiete, ' +
   'Miete mit Stellplatz, eine Miete von 0 € und Einheiten ohne Bewohner zählen nicht im Abstand.'
 
 // Satz unter der Tabelle bei einem archivierten Objekt (C5)

@@ -16,7 +16,7 @@ import type { NavTarget } from '../nav'
 import { focusPageTitle, type JumpTarget } from '../focus'
 import { useViewJump } from '../viewJump'
 import { FilterMarks, useFilterPanel } from '../components/FilterTools'
-import { currentIfNone, fromFilterValue, EMPTY_REPORT_FILTER, placeText, reportMarks, reportReach, resetReportFilter, toFilterValue, type ReportFilter } from '../reportFilter'
+import { currentIfNone, fromFilterValue, EMPTY_REPORT_FILTER, placeText, spanText, reportMarks, reportReach, resetReportFilter, toFilterValue, type ReportFilter } from '../reportFilter'
 import { ReportFilterProvider, selectionOf, useStoredReportFilter, type ReportFilterState } from '../reportFilterState'
 import { REPORT_SOURCES } from '../reportSources'
 import { useOptionalPeriod } from '../period'
@@ -110,7 +110,10 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
   // Ein Bericht nach Kalenderjahr sagt es immer, auch wo Kalender- und Abrechnungsjahr zusammenfallen (wie sein Feld)
   // Nach Abrechnungszeitraum: der der Seitenleiste, solange weder Objekt noch Jahr gewählt sind, sonst das Jahr, in dem er beginnt
   const chosenPeriod = sel?.scope.counts === 'period' && (shared.filter.properties.kind !== 'current' || shared.filter.time.kind !== 'default')
-  const span = sel?.scope.counts === 'calendar' ? `Kalenderjahr ${sel.year}` : sel && chosenPeriod ? `Abrechnungsjahr ${sel.year}` : undefined
+  // Über mehrere Jahre die gewählten, benannt nach der Zählweise
+  const yearWord = sel ? { calendar: 'Kalenderjahr', period: 'Abrechnungsjahr', day: 'Jahr' }[sel.scope.counts] : ''
+  const years = sel?.scope.time === 'years' ? (sel.range ? `${yearWord}${sel.range.from === sel.range.to ? '' : 'e'} ${spanText(sel.range)}` : `Alle ${yearWord}e`) : null
+  const span = years !== null ? years : sel?.scope.counts === 'calendar' ? `Kalenderjahr ${sel.year}` : sel && chosenPeriod ? `Abrechnungsjahr ${sel.year}` : undefined
   return (
     <>
       {/* „Kosten je Wohnung“ zählt das Jahr der Zahlung wie die Steuer; die Kontextzeile nennt dann das Kalenderjahr (wie

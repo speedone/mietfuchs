@@ -231,7 +231,8 @@ Grundmenge ist das ganze Gebäude), Überschuss. Beschreibende Gruppen statt fes
   Fehler (`incomeCents`, `deductibleCents`, `surplusCents`) und `totals` nur für Jahre, in denen eines davon dasteht
   (Summe wie `totals` der Gesamtsicht, `failed` nennt Objekte mit Fehler). Führende Jahre ohne Betrag (0 € Einnahmen und
   0 € Werbungskosten, nur ein Mietverhältnis) fallen je Objekt und in der Summe weg; ein Nulljahr danach und ein Jahr mit
-  Fehler bleiben. Nichts wird neu gerechnet. `format=csv` mit
+  Fehler bleiben. Nach dem Jahr der Archivierung fallen nur Jahre ohne jeden Betrag weg (§ 11 EStG: Eine späte Zahlung zählt,
+  wann sie zufließt, #1144). Nichts wird neu gerechnet. `format=csv` mit
   `scope=property` (`?property=`) oder `scope=all` (JSON ist installationsweit und übergeht `scope`), Kopfzeile `SURPLUS_CSV_HEADER` in der Zusage
   (export-zusage.test.ts, docs/daten-backup.md); Veränderung zum Vorjahr aus `surplusRows` (shared, dieselbe wie im
   Fenster). Tests: api-steuer-gesamt.test.ts (centgenau gegen `/api/taxreport/:year` und `/api/tax/overview?year=`),

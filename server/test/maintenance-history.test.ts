@@ -22,9 +22,9 @@ const work = (id: string, doneOn: string, costItemIds: string[], kind: WorkEntry
 })
 const UNITS = [{ id: 'u1', name: 'EG', areaM2: 50 }, { id: 'r1', name: 'Zimmer', areaM2: 12, parentUnitId: 'u1' }]
 
-function history(costItems: CostItem[], works: WorkEntry[], toYear: number, fails: number[] = [], archivedOn: string | null = null) {
+function history(costItems: CostItem[], works: WorkEntry[], toYear: number, fails: number[] = [], archivedOn: string | null = null, ownershipTransferOn: string | null = null) {
   return maintenanceHistory({
-    source: null, property: { id: 'p', name: 'Haus', archivedOn }, units: UNITS, costItems, works, toYear,
+    source: null, property: { id: 'p', name: 'Haus', archivedOn, ownershipTransferOn }, units: UNITS, costItems, works, toYear,
     reportOf: (_s, _p, year) => {
       if (fails.includes(year)) throw new Error('Zahlungsdatum fehlt')
       return { expenses: { items: costItems.filter((c) => c.period.startsWith(String(year))).map((c) => item(c)) } }
@@ -83,9 +83,32 @@ test('Mittel: höchstens fünf Kalenderjahre, ein Jahr mit Fehler darin wird üb
   assert.deepEqual([h.average?.fromYear, h.average?.toYear, h.average?.years, h.average?.skipped], [2021, 2025, 4, [2024]])
 })
 
-test('Mittel: Jahre nach der Archivierung (Verkauf) zählen nicht als 0', () => {
-  const h = history([cost('a', '2021'), cost('b', '2022')], [], 2026, [], '2023-06-30')
-  assert.deepEqual([h.average?.fromYear, h.average?.toYear, h.average?.years, h.average?.total.avgCents, h.average?.endedIn], [2021, 2023, 3, 6667, 2023])
+test('Mittel: Jahre nach der Archivierung (Verkauf) zählen nicht als 0, das angebrochene Jahr der Archivierung nicht mit (#1144)', () => {
+  const sold = (day: string) => history([cost('a', '2021'), cost('b', '2022')], [], 2026, [], day).average
+  const seen = (a: ReturnType<typeof sold>) => [a?.fromYear, a?.toYear, a?.years, a?.total.avgCents, a?.endedIn]
+  assert.deepEqual(seen(sold('2023-06-30')), [2021, 2022, 2, 10000, 2023])
+  assert.deepEqual(seen(sold('2023-12-31')), [2021, 2023, 3, 6667, 2023], 'am letzten Tag des Jahres ist es ein volles')
+  assert.equal(sold('2026-06-30')?.endedIn, null, 'im laufenden Jahr verkürzt sie nichts')
+  assert.equal(history([cost('a', '2023')], [], 2026, [], '2023-06-30').average, null, 'nur ein angebrochenes Jahr ist kein Mittel')
+})
+
+test('nach dem Jahr der Archivierung fallen leere Jahre weg, eine Rechnung danach bleibt (#1144)', () => {
+  const h = history([cost('a', '2021'), cost('spät', '2025')], [], 2026, [], '2023-06-30')
+  assert.deepEqual(h.years.map((y) => y.year), [2021, 2022, 2023, 2025])
+  // Eine Archivierung im laufenden Jahr oder ohne Angabe ändert nichts
+  assert.deepEqual(history([cost('a', '2024')], [], 2026, [], '2026-06-30').years.map((y) => y.year), [2024, 2025, 2026])
+})
+
+test('Mittel: nicht vor dem Jahr des Eigentumsübergangs, und nur dann genannt (#1144)', () => {
+  const h = history([cost('verkäufer', '2022'), cost('b', '2024', { amountCents: 30000 })], [], 2026, [], null, '2024-01-01')
+  assert.deepEqual([h.average?.fromYear, h.average?.years, h.average?.total.avgCents, h.average?.startedIn], [2024, 2, 15000, 2024])
+  assert.deepEqual(h.years.map((y) => y.year), [2022, 2023, 2024, 2025, 2026], 'die Beträge davor bleiben stehen')
+  assert.match(maintenanceHistoryCsv(h), /ab dem Eigentumsübergang 2024/)
+  // Ein Übergang im Dezember: Das Jahr hat einen Monat und zählt nicht als volles
+  const late = history([cost('a', '2023', { amountCents: 12000 }), cost('b', '2024', { amountCents: 240000 }), cost('c', '2025', { amountCents: 240000 })], [], 2026, [], null, '2023-12-01')
+  assert.deepEqual([late.average?.fromYear, late.average?.years, late.average?.total.avgCents, late.average?.startedIn], [2024, 2, 240000, 2023])
+  assert.match(maintenanceHistoryCsv(late), /ohne das angebrochene Jahr des Eigentumsübergangs 2023/)
+  assert.equal(history([cost('b', '2024')], [], 2026, [], null, '2010-03-01').average?.startedIn, undefined)
 })
 
 test('führende Jahre: ein Jahr nur mit Anteilen verteilter Erhaltung aus Vorjahren bleibt', () => {

@@ -57,7 +57,7 @@ const STAGE_TITLES = { draft: 'Entwurf', closed: 'Abgeschlossen', sent: 'Versend
 
 export const countText = (n: number): string => `${n} ${n === 1 ? 'Abrechnung' : 'Abrechnungen'}`
 const NAMES_UP_TO = 8
-const namesText = (names: readonly string[]): string => {
+export const namesText = (names: readonly string[]): string => {
   const unique = [...new Set(names)]
   return unique.length <= NAMES_UP_TO ? unique.join(', ') : `${unique.slice(0, NAMES_UP_TO).join(', ')} und ${unique.length - NAMES_UP_TO} weitere`
 }

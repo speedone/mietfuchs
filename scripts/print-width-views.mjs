@@ -793,7 +793,8 @@ export const PRINT_VIEWS = [
   },
   {
     name: 'ueberschuss-je-jahr',
-    label: 'Überschuss je Objekt über die Jahre, alle Objekte (Seite Berichte, #1100)',
+    label: 'Überschuss je Objekt über die Jahre, alle Objekte nach Objekt gruppiert, A4 quer (Seite Berichte, #1100, #1144)',
+    landscape: true,
     // Alle Objekte des Beispielbestands und der übrigen Fälle, je Jahr mit Vermietung eine Zeile; ein Hinweis unter dem
     // Jahr, wenn ein Objekt nicht zu rechnen ist. Liest nur, legt nichts an.
     async open(page, ids) {
@@ -802,10 +803,11 @@ export const PRINT_VIEWS = [
       await clickButton(page, /^Ansehen \(Überschuss je Objekt/, 'Knopf „Ansehen“ der Kachel „Überschuss je Objekt über die Jahre“')
       const sheet = await report(page, 'Überschuss je Objekt über die Jahre')
       await shown(sheet.locator('table'), 'Tabelle im Bericht „Überschuss je Objekt über die Jahre“')
-      await sheet.locator('select').first().selectOption('all')
-      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Bericht')
+      await sheet.getByRole('combobox', { name: 'Objekte' }).selectOption('all')
+      await sheet.getByRole('combobox', { name: 'Gruppieren nach' }).selectOption('property')
+      await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, 'Überschuss je Objekt über die Jahre')
-      await attached(page.locator('.surplus-print'), 'Blatt „Überschuss je Objekt über die Jahre“ im Dokument')
+      await attached(page.locator('.list-print'), 'Blatt „Überschuss je Objekt über die Jahre“ im Dokument')
     },
   },
   {
@@ -838,9 +840,9 @@ export const PRINT_VIEWS = [
       await clickButton(tile, /^Ansehen/, 'Knopf „Ansehen“ an der Kachel „Betriebskosten je m² im Verlauf“')
       const sheet = await report(page, 'Betriebskosten je m² im Verlauf')
       await shown(sheet.locator('table').first(), 'Tabelle im Bericht „Betriebskosten je m² im Verlauf“')
-      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Bericht')
+      await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, 'Betriebskosten je m² im Verlauf')
-      await attached(page.locator('.cost-per-area-print'), 'Blatt „Betriebskosten je m² im Verlauf“ im Dokument')
+      await attached(page.locator('.list-print'), 'Blatt „Betriebskosten je m² im Verlauf“ im Dokument')
     },
   },
   {
@@ -867,9 +869,9 @@ export const PRINT_VIEWS = [
       await clickButton(tile, /^Ansehen/, 'Knopf „Ansehen“ an der Kachel „Miete im Verlauf“')
       const sheet = await report(page, 'Miete im Verlauf')
       await shown(sheet.locator('table').first(), 'Tabelle im Bericht „Miete im Verlauf“')
-      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Bericht')
+      await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, 'Miete im Verlauf')
-      await attached(page.locator('.rent-history-print'), 'Blatt „Miete im Verlauf“ im Dokument')
+      await attached(page.locator('.list-print'), 'Blatt „Miete im Verlauf“ im Dokument')
     },
   },
   {
@@ -935,9 +937,9 @@ export const PRINT_VIEWS = [
       await clickButton(tile, /^Ansehen/, 'Knopf „Ansehen“ an der Kachel „Ergebnisse der Abrechnungen über die Jahre“')
       const sheet = await report(page, 'Ergebnisse der Abrechnungen über die Jahre')
       await shown(sheet.locator('table').first(), 'Tabelle im Bericht „Ergebnisse der Abrechnungen über die Jahre“')
-      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Bericht')
+      await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, 'Ergebnisse der Abrechnungen über die Jahre')
-      await attached(page.locator('.result-history-print'), 'Blatt „Ergebnisse der Abrechnungen über die Jahre“ im Dokument')
+      await attached(page.locator('.list-print'), 'Blatt „Ergebnisse der Abrechnungen über die Jahre“ im Dokument')
     },
   },
   {
@@ -973,9 +975,9 @@ export const PRINT_VIEWS = [
       await clickButton(tile, /^Ansehen/, 'Knopf „Ansehen“ an der Kachel „Instandhaltung je Objekt“')
       const sheet = await report(page, 'Instandhaltung je Objekt')
       await shown(sheet.locator('table').first(), 'Tabelle im Bericht „Instandhaltung je Objekt“')
-      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Bericht')
+      await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, 'Instandhaltung je Objekt')
-      await attached(page.locator('.maintenance-history-print'), 'Blatt „Instandhaltung je Objekt“ im Dokument')
+      await attached(page.locator('.list-print'), 'Blatt „Instandhaltung je Objekt“ im Dokument')
     },
   },
   {

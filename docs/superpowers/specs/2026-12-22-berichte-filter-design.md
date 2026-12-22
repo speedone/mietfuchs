@@ -86,7 +86,7 @@ der Abstand der Mieten, `averageOf` der Instandhaltung und die CSV-Funktionen (A
 | Betrag je m² | addierte Cent durch addierte Fläche (`perM2Cents`). Über Objekte nur, wenn alle eine Fläche haben, gleich lange und keine laufenden Zeiträume; sonst leer mit Grund |
 | Deckung in Prozent | `coverageOf` aus addierten Vorauszahlungen und Kosten |
 | Veränderung zum Vorjahr | erst zusammenlegen, dann vergleichen (`changeOf`), **zuletzt** auf die gewählten Jahre kürzen. Sonst verlöre das erste gezeigte Jahr seinen Vergleich |
-| Mittel der Instandhaltung | `averageOf` aus den addierten Jahren; über Objekte nur bei gleichem Fenster (`fromYear`, `toYear`, `skipped`, `endedIn`), sonst nur je Objekt |
+| Mittel der Instandhaltung | `averageOf` aus den addierten Jahren; über Objekte nur, wenn dieselben Jahre zählen, sonst nur je Objekt |
 | Abstand der Mieten | niedrigste und höchste aus den gezeigten Wohnungen, nur je Objekt |
 | Werbungskosten in der Instandhaltung | gibt es nur für das ganze Objekt; mit einem Filter auf Einheit oder Kostenart leer, mit Satz |
 | Ausgleich zur Abrechnung (`balance`) | gehört zu keiner Kostenart; mit einem solchen Filter fehlt er, mit Satz |
@@ -107,8 +107,13 @@ Abrechnungsjahr.
 - Grundlast rund 3 bis 4 ms je Abruf (gemessen zu #1079, `docs/entwicklung/zeitraum-fristen.md`). 50 Objekte mit Wohnungen und
   Mietverhältnissen sind 150 Abrufe, geschätzt gut eine halbe Sekunde plus Rechnung beim ersten Mal. Die Übersicht des Cockpits macht es
   mit rund zehn Abrufen je Objekt ebenso. Zwischen den Abrufen kommen andere Anfragen dran.
-- **Offen bis zur Messung**: `result-history` und `maintenance-history` über 50 Objekte und viele Jahre, kalt. PR 3 und PR 4 messen sie
-  auf `perf-stock xl`. Liegt der erste Aufruf über 5 s, wird die Rechnung der Route am Objekt gemerkt, nicht der Vertrag geändert.
+- **Gemessen in Teil 3** (`perf-stock xl`: 50 Objekte, 500 Einheiten, 10 Jahre, 13.010 Positionen, ohne Abschlüsse, sechs Abrufe
+  zugleich, Server frisch gestartet): `result-history` 11 s, `maintenance-history` 15 s, `tax/overview/years` (ein Abruf) 16 s; beim
+  zweiten Mal 0,4, 0,4 und 0,2 s. Das liegt über den 5 s. Die Rechnung der Route zu merken hülfe aber nicht: 13 der 15 s sind
+  `taxReport` (550 Jahre zu gut 25 ms), und der ist schon je Objekt gemerkt. Schneller wird der erste Aufruf nur mit einer
+  schnelleren Steuerberechnung. Während `tax/overview/years` rechnet, wartet jede andere Anfrage (so schon vor #1144).
+- **Gemessen in Teil 4** (derselbe Bestand): `cost-per-area` 11 s, beim zweiten Mal 0,3 s; `rent-history` 2 s, beim zweiten Mal ebenso
+  (nicht gemerkt, je Objekt unter 0,7 s).
 - Höchstens sechs Abrufe zugleich. Solange nicht alles da ist, steht „12 von 50 Objekten geladen“ statt einer Teilsumme, und Drucken und
   CSV sind gesperrt. Scheitert ein Objekt, nennt die Summe es: „ohne Hafenstraße 3 (nicht geladen)“.
 
@@ -204,7 +209,7 @@ Zeile. „Gruppieren nach“ steht wie bei den Listen (`TableTools`) in der Zeil
 - Objekte: „{Name}“ (das gewählte), „Alle Objekte“, „Mehrere auswählen …“. Letzteres öffnet den Filterbereich bei der Liste der Objekte
   (ab zehn mit Suche, `ManyValues`).
 - Zeitraum: Das Feld heißt nach der Zählweise „Kalenderjahr“ bzw. „Abrechnungsjahr“, Vorgabe „{Jahr} (Vorgabe)“
-  bzw. „Alle Jahre“; wer das Jahr der Vorgabe wählt, setzt nichts; die Jahre einzeln, „Letzte 5 Jahre“, „Von … bis …“ (zwei
+  bzw. „Alle Jahre“; wer das Jahr der Vorgabe wählt, setzt nichts; die Jahre einzeln, „Letzte 5 Jahre (mit 2026)“, „Von … bis …“ (zwei
   Jahresfelder daneben). Ein Bericht über ein Jahr bietet nur Jahre an.
 - Zählweise: „Zählt nach Kalenderjahr: Jahr der Zahlung, wie in der Steuer.“ / „Zählt nach Abrechnungszeitraum; er gehört zu dem Jahr, in
   dem er beginnt.“ / „Stand heute, {Datum}.“

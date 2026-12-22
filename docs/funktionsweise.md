@@ -577,18 +577,18 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Ein Bericht ist, was du nur liest, druckst oder als Datei speicherst (Kosten je Wohnung, Ergebnis je Mieter,
    Belegung, Müllmeldung, Leerstand, die Verläufe über die Jahre); jede Kachel sagt in einem Satz, was er zeigt, und
    „Ansehen“ öffnet ihn in der Seite, „← Alle Berichte“ führt zurück ([#1128](https://github.com/speedone/mietfuchs/issues/1128)).
-   „Kosten je Wohnung“, „Ergebnis je Mieter“, „Leerstand und Mietausfall“, „Belegung“ und „Müllmeldung“ haben oben eine
-   gemeinsame Leiste
-   ([#1144](https://github.com/speedone/mietfuchs/issues/1144)): Bei mehreren Objekten wählst du eines, mehrere oder alle,
-   dazu das Jahr, je nach Bericht Filter (Nutzungsart, Wohnfläche, Kostenart, Betriebskosten oder Erhaltung, nur freie,
-   Guthaben oder Nachzahlung, Stand der Abrechnung) und „Gruppieren nach“.
-   „Drucken“ und „Als CSV“ nehmen genau das mit. Mit einem Haus unter zehn Einheiten bleiben Jahr, Drucken und CSV,
-   in „Ergebnis je Mieter“ dazu „Filter“, sobald es Guthaben und Nachzahlungen gibt. Was
-   du wählst, gilt für alle diese Berichte, bis du die App schließt oder es abwählst, und ändert die Seitenleiste nicht; was
-   ein Bericht nicht kennt, steht grau da und wirkt dort nicht. Filterst du die Kosten nach Einheiten, fehlt das ganze
-   Haus, und der Bericht nennt den Betrag („Nicht enthalten: …“). Die Müllmeldung kennt keinen Filter und
-   keine Summe über mehrere Objekte: Jedes Objekt ist eine eigene, vollständige Meldung. Lässt sich ein Objekt nicht laden, steht es mit Grund da, und jede Summe
-   sagt, dass es fehlt.
+   Oben hat jeder Bericht dieselbe Leiste ([#1144](https://github.com/speedone/mietfuchs/issues/1144)): Bei mehreren Objekten
+   wählst du eines, mehrere oder alle, dazu das Jahr (in den Berichten über mehrere Jahre alle, die letzten fünf, eins oder „Von … bis
+   …“), je nach Bericht Filter (Nutzungsart, Wohnfläche, Kostenart, Betriebskosten oder Erhaltung, nur freie, Guthaben oder
+   Nachzahlung, Stand der Abrechnung) und „Gruppieren nach“. „Drucken“ und „Als CSV“ nehmen genau das mit. Darunter steht, ob
+   der Bericht nach Kalenderjahr oder nach Abrechnungszeitraum zählt; beides wird nie zusammengezählt. Mit einem Haus unter zehn
+   Einheiten bleiben Jahr, Drucken und CSV, in den beiden Berichten zum Ergebnis der Abrechnung dazu „Filter“, sobald es Guthaben und
+   Nachzahlungen gibt.
+   Was du wählst, gilt für alle Berichte, bis du die App schließt oder es abwählst, und ändert die Seitenleiste nicht; was ein
+   Bericht nicht kennt, steht grau da und wirkt dort nicht. Was ein Filter weglässt, nennt der Bericht mit Anzahl oder Betrag
+   („Nicht enthalten: …“), und lässt sich ein Objekt nicht laden, steht es mit Grund da und jede Summe sagt, dass es fehlt. Über
+   mehrere Objekte ist ein Betrag je m² immer die Summe der Beträge geteilt durch die Summe der Flächen. Die Müllmeldung hat
+   keinen Filter und keine Summe über mehrere Objekte: Jedes Objekt ist eine eigene, vollständige Meldung.
    Zahlen, mit denen du auf einer Arbeitsseite etwas tust (Zahlungen, Kautionen, Mieterhöhungen, Anlage V), bleiben
    dort; die Liste „Zahlen in den Arbeitsseiten“ darunter führt hin. Was zu deinem Bestand nicht passt, fehlt (etwa
    „alle Objekte“ bei nur einem); fehlt eine Voraussetzung, steht statt des Knopfs, was anzulegen ist. Die Seite

@@ -115,7 +115,9 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
   über die letzten fünf Kalenderjahre vor dem laufenden (ab dem ersten gezeigten, höchstens bis `archivedOn`), ein Jahr mit
   Fehler darin zählt nicht (`skipped`), je Einheit und gesamt, je m² über die heutige Fläche der Zeile (Wohnung mit Zimmern
   ohne deren Fläche, Haus alle Wohnungen; Einheiten haben kein Datum). Führende Jahre bleiben ab einem Anteil verteilter
-  Erhaltung aus Vorjahren. **Verwaltung**: „Nicht umlagefähig“ hat kein Merkmal, das Verwaltung und Zinsen von Erhaltung
+  Erhaltung aus Vorjahren, nach dem Jahr der Archivierung ebenso nur solche mit Betrag, Arbeit oder Fehler. Das Mittel beginnt
+  nicht vor dem Jahr des Eigentumsübergangs (`startedIn`); `averageOf` steht in shared/, weil die Seite es für gewählte Jahre und
+  gefilterte Zeilen neu bildet (#1144). **Verwaltung**: „Nicht umlagefähig“ hat kein Merkmal, das Verwaltung und Zinsen von Erhaltung
   trennt (eine Kostenart, eine Gruppe der Anlage V, Arbeiten freiwillig); gezählt wird alles, das Mittel heißt Obergrenze. Ein Objekt je Anfrage; gelesen in der Schlange, gerechnet danach (wie #1100). Tests:
   maintenance-history.test.ts, api-instandhaltung.test.ts (gleich `GET /api/costs-by-unit` und `GET /api/taxreport/:year`).
 - **Schäden** (PR 7, Entwurf 8; [db/damages.ts](../../server/src/db/damages.ts), shared/damages.ts, Tabelle in db/CLAUDE.md): am Haus, an

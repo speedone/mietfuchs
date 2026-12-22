@@ -8,6 +8,28 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Berichte über mehrere Objekte, mit Filter und Gruppen: Über jedem Bericht steht dieselbe Leiste. Bei mehreren Objekten wählen
+  Sie eines, mehrere oder alle, dazu das Jahr, in den Berichten über mehrere Jahre alle, die letzten fünf, eines oder „Von … bis …“.
+  Je nach Bericht filtern Sie nach Nutzungsart, Wohnfläche, Kostenart, Betriebskosten oder Erhaltung, „Nur freie Einheiten“,
+  Guthaben oder Nachzahlung und Stand der Abrechnung und gruppieren nach Objekt, Kostenart oder Stand. „Drucken“ und „Als CSV“ gibt
+  es jetzt in jedem Bericht, Blatt und Datei enthalten genau die Auswahl. Jeder Bericht sagt, ob er nach Kalenderjahr oder
+  Abrechnungszeitraum zählt ([#1144](https://github.com/speedone/mietfuchs/issues/1144)).
+  - Über mehrere Objekte stehen Summen je Objekt und gesamt. Beträge je m² sind dort die Summe der Kosten oder Mieten geteilt durch
+    die Summe der Flächen. Die Müllmeldung bleibt je Objekt eine eigene Meldung. Ab fünf Objekten sind die Abschnitte in den
+    Berichten über mehrere Jahre zugeklappt, mit der wichtigsten Zahl in der Zeile.
+  - Was ein Filter weglässt oder was sich nicht laden oder rechnen lässt, steht mit Anzahl, Betrag oder Grund da. Ohne Wert steht
+    ein Strich statt 0,00 €.
+  - Mit einem Haus unter zehn Einheiten bleibt es einfach: „Filter“ und „Gruppieren nach“ erscheinen erst darüber, in den beiden
+    Berichten zum Ergebnis der Abrechnung „Filter“ schon, sobald es Guthaben und Nachzahlungen gibt. In der Belegung entfallen die
+    bisherigen Felder „Art“ und „Nur freie“.
+  - „Ergebnis aller Objekte“ ist jetzt „Ergebnis je Mieter“ mit der Auswahl „Alle Objekte“.
+  - Das Mittel der Instandhaltung zählt nur volle Kalenderjahre, also auch nicht das angebrochene Jahr des Eigentumsübergangs oder
+    der Archivierung. Die Müllmeldung zählt Monate vor dem Eigentumsübergang und nach dem Archivieren nicht mehr (bisher standen sie
+    als „frei“ oder mit den Bewohnern da).
+  - Die CSV-Dateien eines Objekts behalten ihre Spalten; mehrere Objekte haben am Ende eine Spalte `Objekt`, „Kosten je Wohnung“
+    nach Kostenart gruppiert eine Spalte `Kostenart`. In „Ergebnisse der Abrechnungen über die Jahre“ bleibt die Zeile `Summe` eines
+    Zeitraums ohne Ergebnis leer statt 0,00, und beim Leerstand nennt ihr Hinweis auch Einheiten ohne vereinbarte Miete.
+    Gibt es mehr als ein Objekt, nennt auch der Name der Datei „Kosten je Wohnung“ das Objekt.
 - Stand des Mietverhältnisses drucken: ein Blatt nur zu einem Mieter mit Mietkonto, Ergebnissen der Abrechnungen, offenen
   Forderungen samt Raten und Kaution zum heutigen Tag, etwa für den Mieter, Ihre Unterlagen oder eine Kanzlei. Beträge stehen
   getrennt und werden nicht verrechnet; Daten anderer Mieter und Ihre Notizen stehen nicht darauf. Sie finden es im
@@ -15,22 +37,6 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   steht „Stand drucken …“ bei ihren offenen Salden, bei Abrechnungen und Forderungen unter „Mehr“. Dort steht bei
   Forderungen jetzt auch „Löschen …“
   ([#1140](https://github.com/speedone/mietfuchs/issues/1140)).
-- Berichte über mehrere Objekte, mit Filter und Gruppen: „Kosten je Wohnung“, „Ergebnis je Mieter“, „Leerstand und
-  Mietausfall“, „Belegung“ und „Müllmeldung“ zeigen auf Wunsch ausgewählte oder alle Objekte, mit Summe je Objekt und
-  gesamt (die Müllmeldung ohne Gesamtsumme, denn jedes Objekt ist eine eigene Meldung). Je nach Bericht filtern Sie nach
-  Nutzungsart, Wohnfläche, Kostenart, Betriebskosten oder Erhaltung, „Nur freie Einheiten“, Guthaben oder Nachzahlung und
-  Stand der Abrechnung und gruppieren nach Objekt, Kostenart oder Stand. Was ein Filter weglässt, steht mit Anzahl oder
-  Betrag da. Alle fünf lassen sich drucken und als CSV speichern; Blatt und Datei enthalten genau die Auswahl. Lässt sich
-  ein Objekt nicht laden, sagt das jede Summe. „Filter“ und „Gruppieren nach“ gibt es bei einem Haus ab zehn Einheiten,
-  in „Ergebnis je Mieter“ den „Filter“ schon, sobald es Guthaben und Nachzahlungen gibt; darunter entfallen in der
-  Belegung auch die bisherigen Felder „Art“ und „Nur freie“, dort steht alles auf einen Blick.
-  „Ergebnis aller Objekte“ ist jetzt „Ergebnis je Mieter“ mit der Auswahl „Alle Objekte“. Die CSV-Dateien eines Objekts
-  behalten ihre Spalten. Beim Leerstand nennt der Hinweis der Zeile `Summe` jetzt auch Einheiten ohne vereinbarte Miete und
-  ein Jahr, in dem kein Tag zählt. Die Müllmeldung zählt Monate vor dem Eigentumsübergang und nach dem Archivieren nicht
-  mehr (bisher standen sie als „frei“ oder mit den Bewohnern da): In der CSV sind sie leer, und `Vermerk` nennt den Grund.
-  „Kosten je Wohnung“ und „Müllmeldung“ haben über mehrere Objekte am Ende eine Spalte `Objekt`, „Kosten je Wohnung“ nach
-  Kostenart gruppiert eine Spalte `Kostenart`. Gibt es mehr als ein Objekt, nennt auch der Name der Datei „Kosten je
-  Wohnung“ das Objekt ([#1144](https://github.com/speedone/mietfuchs/issues/1144)).
 - Mieten in einem anderen Programm: Ziehen Sie die Mieten nicht in Mietfuchs ein, setzen Sie am Objekt unter „Mieteinzug“
   ein Häkchen. Ab dem Monat nach der letzten erfassten Miete stehen die Mieten dann nicht mehr als offen da, weder im
   Mietkonto noch im Cockpit noch in einer Zahlungserinnerung, und der Kontoauszug schlägt keine Miete mehr vor. Ein
@@ -127,7 +133,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Bericht „Miete im Verlauf“ (Seite „Berichte“, unter „Wo ist Luft bei der Miete?“): je Wohnung die Kaltmiete und
   die Kaltmiete je m² am 1. Januar jedes Jahres und heute, als Diagramm und Tabelle, mit Tag und Art der letzten Änderung
   (Staffel, Index, Erhöhung nach § 558 BGB, Neuvermietung) und dem Abstand der Wohnungen je m²; Zimmer werden nur mit
-  Zimmern verglichen. Ein Tag ohne Mietverhältnis bleibt leer. Zum Drucken und als CSV
+  Zimmern verglichen. Ein Tag ohne Mietverhältnis zeigt einen Strich. Zum Drucken und als CSV
   ([#1107](https://github.com/speedone/mietfuchs/issues/1107)).
 - Bericht „Betriebskosten je m² im Verlauf“ (Seite „Berichte“, unter „Was kostet mein Haus?“): je
   Abrechnungszeitraum des Objekts die Kosten je Kostenart und je m² Wohnfläche der Abrechnungseinheit (mit Leerstand und
@@ -137,8 +143,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   wurden, zeigen die Beträge ohne €/m², denn ihre Fläche wurde nicht gespeichert
   ([#1101](https://github.com/speedone/mietfuchs/issues/1101)).
 - Bericht „Überschuss je Objekt über die Jahre“ (Seite „Berichte“, unter „Steuer“): je Kalenderjahr Einnahmen,
-  Werbungskosten und Überschuss nach Anlage V mit der Veränderung zum Vorjahr, für das gewählte Objekt oder ab zwei
-  Objekten für alle zusammen, als Diagramm und Tabelle, zum Drucken und als CSV-Datei, je Jahr mit dem Weg zur Seite
+  Werbungskosten und Überschuss nach Anlage V mit der Veränderung zum Vorjahr, für ein Objekt oder ab zwei
+  Objekten für mehrere oder alle zusammen, als Diagramm und Tabelle, zum Drucken und als CSV-Datei, je Jahr mit dem Weg zur Seite
   Steuer dieses Jahres. Die Zahlen sind genau die der
   Seite Steuer im jeweiligen Jahr; Kaufpreis und Finanzierung fließen nicht ein, es ist keine Rendite
   ([#1100](https://github.com/speedone/mietfuchs/issues/1100)).

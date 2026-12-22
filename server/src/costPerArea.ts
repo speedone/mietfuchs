@@ -13,18 +13,16 @@
 // **Fläche**: `areaBasisM2` der Abrechnung (calc.ts). Ein Stand, der sie nicht trägt (abgeschlossen vor #1101), zeigt die
 // Beträge ohne €/m² (`areaMissing: 'notFrozen'`); nachgerechnet aus heutigen Stammdaten wird nie.
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
-import { CATEGORIES, isNotAllocable } from '../../shared/categories.ts'
-import { compareName } from '../../shared/compareName.ts'
+import { isNotAllocable } from '../../shared/categories.ts'
 import { isCarry, settlementTotals } from '../../shared/settlementTotals.ts'
 import { parsePeriodKey, periodMonths, periodOfKey, rulesOf, settlementPeriod } from '../../shared/period.ts'
 import type { PlantWay } from '../../shared/heatingPeriod.ts'
 import { settlementPeriodKeysOf } from './settlementPeriodKeys.ts'
 import type { BillingPeriod, LandlordPart, LandlordReason, PeriodKey, PeriodRules } from '../../shared/types.ts'
-import { GROUP_LABEL, RUNNING_STATE, balanceNote, changeOf, perM2ChangeOf, perM2Cents, percentText, periodNotes, type CostPerAreaCategory, type CostPerAreaGroup, type CostPerAreaPeriod, type CostPerAreaReport } from '../../shared/costPerArea.ts'
+import { byCategory, type CostPerAreaCategory, type CostPerAreaGroup, type CostPerAreaPeriod, type CostPerAreaReport } from '../../shared/costPerArea.ts'
 import { CO2_REFUND_CATEGORY } from './calc.ts'
 import { NewerFrozenFormat, openFrozen } from './frozenStand.ts'
 import { TenancyStartMissing } from './snapshot.ts'
-import { euro, textField } from './taxReceipts.ts'
 
 // Was die Auswertung aus einer Abrechnung liest; eine frisch gerechnete (`ComputedSettlement`) ist so eine.
 export type CostPerAreaSource = {
@@ -48,11 +46,6 @@ const NO_CATEGORY = 'Ohne Kostenart'
 // steht der Unterschied in dieser Zeile, damit die Summe der Seite Abrechnung gleich bleibt und nichts still fehlt. Eigener
 // Teil `balance`: in den Gesamtkosten, in keiner Summe eines Teils, mit Satz in Ansicht, Druck und CSV (Durchsicht #1101, 1).
 export const BALANCE_CATEGORY = 'Ausgleich zur Abrechnung'
-
-const ORDER = new Map<string, number>(CATEGORIES.map((c, i) => [c, i]))
-const GROUP_ORDER: Record<CostPerAreaGroup, number> = { operating: 0, heating: 1, notAllocable: 2, balance: 3 }
-const byCategory = (a: CostPerAreaCategory, b: CostPerAreaCategory): number =>
-  GROUP_ORDER[a.group] - GROUP_ORDER[b.group] || (ORDER.get(a.category) ?? CATEGORIES.length) - (ORDER.get(b.category) ?? CATEGORIES.length) || compareName(a.category, b.category)
 
 // Die Kosten eines Zeitraums aus einer Abrechnung, ohne Rahmen (Zeitraum, Stand)
 export function costsOf(s: CostPerAreaSource): Pick<CostPerAreaPeriod, 'areaM2' | 'areaMissing' | 'unitsWithoutArea' | 'categories' | 'operatingCents' | 'heatingCents' | 'notAllocableCents' | 'balanceCents' | 'totalCents' | 'separateHeating'> {
@@ -164,35 +157,5 @@ export function costPerAreaReport(input: CostPerAreaInput): CostPerAreaReport {
   return { propertyName: input.property.name, periods }
 }
 
-// ---------- CSV ----------
-
-// BOM, Semikolon, deutsche Zahlen, Formelschutz wie die übrigen Dateien. Je Zeitraum eine Zeile je Kostenart, dann die
-// Summen der Teile und die Gesamtkosten; je m² nur bei den Betriebskosten. Die Veränderung ist die des Betrags, bei der Summe
-// der Betriebskosten die des Betrags je m² (ohne Fläche in beiden Zeiträumen keine).
-export const COST_PER_AREA_HEADER = 'Zeitraum;von;bis;Stand;Teil;Kostenart;Betrag (EUR);Fläche (m²);je m² (EUR);Veränderung zum vorigen Zeitraum (%);Hinweis'
-const area = (m2: number | null): string => (m2 === null ? '' : m2.toFixed(2).replace('.', ','))
-const percent = (p: number | null): string => percentText(p).replace(/ %$/, '').replace(/^\+/, '')
-export function costPerAreaCsv(report: CostPerAreaReport): string {
-  const lines = [COST_PER_AREA_HEADER]
-  report.periods.forEach((p, i) => {
-    const prev = report.periods[i - 1]
-    const head = [textField(p.label), p.from, p.to, p.closed ? 'abgeschlossen' : p.running ? RUNNING_STATE : 'offen']
-    const note = periodNotes(prev, p).join(' ')
-    if (p.problem !== undefined) {
-      lines.push([...head, '', '', '', '', '', '', textField(note)].join(';'))
-      return
-    }
-    const line = (group: string, category: string, cents: number, perM2: number | null, change: number | null, hint = '') =>
-      lines.push([...head, textField(group), textField(category), euro(cents), area(p.areaM2), perM2 === null ? '' : euro(perM2), percent(change), textField(hint)].join(';'))
-    for (const c of p.categories) {
-      const pick = (x: CostPerAreaPeriod) => x.categories.find((y) => y.category === c.category)?.cents ?? 0
-      if (c.group === 'balance') line(GROUP_LABEL.balance, c.category, c.cents, null, null, balanceNote(c.cents))
-      else line(GROUP_LABEL[c.group], c.category, c.cents, c.group === 'operating' ? perM2Cents(c.cents, p.areaM2) : null, changeOf(prev, p, pick))
-    }
-    line(GROUP_LABEL.operating, 'Summe', p.operatingCents, perM2Cents(p.operatingCents, p.areaM2), perM2ChangeOf(prev, p))
-    if (p.heatingCents !== 0) line(GROUP_LABEL.heating, 'Summe', p.heatingCents, null, changeOf(prev, p, (x) => x.heatingCents))
-    if (p.notAllocableCents !== 0) line(GROUP_LABEL.notAllocable, 'Summe', p.notAllocableCents, null, changeOf(prev, p, (x) => x.notAllocableCents))
-    line('Gesamtkosten', '', p.totalCents, null, changeOf(prev, p, (x) => x.totalCents), note)
-  })
-  return `\ufeff${lines.join('\r\n')}\r\n`
-}
+// Die Datei schreibt shared/costPerAreaCsv.ts
+export { COST_PER_AREA_HEADER, costPerAreaCsv } from '../../shared/costPerAreaCsv.ts'

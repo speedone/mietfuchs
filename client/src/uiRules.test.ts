@@ -765,6 +765,8 @@ const S18_EXCEPTIONS: Array<[file: string, label: string, reason: string]> = [
   ['./components/CostPeriodFields.tsx', 'value={form.taxYear}', 'Jahr der Zahlung (Steuer) einer Kostenposition im Formular'],
   ['./pages/Unterlagen.tsx', 'value={year}', 'Sicht „Nach Jahr“ der Unterlagen (#802): Jahr des Dokuments als Filter des Archivs über alle Objekte, kein Abrechnungszeitraum'],
   ['./components/ReportBar.tsx', 'YEAR_LABEL[scope.counts]', 'Jahr eines Berichts (#1144), Vorgabe ist das der Seitenleiste; die Wahl gilt nur für die Berichte'],
+  ['./components/ReportBar.tsx', "time.kind === 'last' ? 'last'", 'Jahre eines Berichts über mehrere (#1144, Teil 3); die Wahl gilt nur für die Berichte'],
+  ['./components/ReportBar.tsx', 'time[side]', '„Von“ und „Bis“ daneben, dieselbe Wahl'],
   ['./components/SpreadRestField.tsx', 'SPREAD_REST_NONE', 'Jahr des vorzeitigen Endes nach § 82b Abs. 2 EStDV, eine Angabe am Objekt (#262 PR 4), kein Filter'],
 ]
 const periodSelects = (src: string): string[] => [...src.matchAll(/<select\b[\s\S]*?<\/select>/g)].map((m) => m[0]).filter((s) => PERIOD_OR_PROPERTY.test(s))

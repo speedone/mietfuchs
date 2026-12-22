@@ -35,8 +35,8 @@ Hintergrund: `docs/entwicklung/oberflaeche-navigation.md`, Sprungziele auch in `
 - **Seite oder Reiter umbenannt oder verlegt**: alte Kennung in `RENAMED` (nav.ts), gemerkte Wahl über `migrate` von `useStoredTab`. Reiter, in die gesprungen wird, stehen in `PAGE_VIEWS`.
 - **`TabPanel` bleibt nach dem ersten Öffnen eingehängt** und wird nur verborgen, sonst gehen Entwürfe beim Reiterwechsel verloren. Seiten in einem Reiter (`embedded`) zeichnen keinen Seitenkopf, ihre Knöpfe gehen über `TabActions`.
 - **Ein Sprung wählt erst den Reiter, dann das Ziel**: `focus` bekommt nur der Reiter, in dem das Ziel liegt. Liegt das Ziel in einem anderen Objekt oder Zeitraum, vorher `useSwitchTo`, sonst öffnet sich der falsche Bestand.
-- **Bericht oder Arbeitsansicht**: Unter „Berichte“ steht nur, was gelesen, gedruckt oder exportiert wird. Ein Bericht rechnet nichts selbst; ein Jahr mit Fehler oder eine Lücke bleibt leer, nie 0.
-- **Neuer Bericht an drei Stellen**: `REPORTS` (reports.ts), `REPORT_VIEWS` (reportViews.tsx), `PAGE_VIEWS.berichte` (nav.ts).
+- **Bericht oder Arbeitsansicht**: Unter „Berichte“ steht nur, was gelesen, gedruckt oder exportiert wird. Ein Bericht rechnet nichts selbst; ein Jahr mit Fehler oder eine Lücke ist ein Strich (in der CSV leer), nie 0. Eingeengt wird mit `sel.applied`, nie `sel.filter`, sonst wirkt eine graue Marke.
+- **Neuer Bericht an vier Stellen**: `REPORTS` (reports.ts), `REPORT_VIEWS` (reportViews.tsx), `REPORT_SOURCES` (reportSources.ts), `PAGE_VIEWS.berichte` (nav.ts).
 - **Objekt und Zeitraum im Menüblatt wechseln, ohne es zu schließen**: Ein Auswahlfeld sendet bei jeder Pfeiltaste `change`.
 - **Wer den Bestand der App ändert** (Wohnungen, Mietverhältnisse, Einstellungen, Heizanlagen), ruft danach deren `reload` auf; Seiten bekommen es als Rückruf (`onReverted`, `onStockChanged`). Sonst zeigen andere Seiten Altes.
 

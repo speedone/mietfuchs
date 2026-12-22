@@ -12,11 +12,9 @@ import { rateAtMonth } from '../../shared/monthRate.ts'
 import { garageLike, isNonResidential, kindAt } from '../../shared/unitKind.ts'
 import { compareName } from '../../shared/compareName.ts'
 import {
-  RENT_CHANGE_LABELS, RENT_HISTORY_CSV_HEADER,
-  type RentHistoryCell, type RentHistoryChangeKind, type RentHistoryColumn, type RentHistoryReport, type RentHistorySpread, type RentHistorySpreadCell, type RentHistoryUnit,
+  perM2Of, spreadsOf, type RentHistoryCell, type RentHistoryChangeKind, type RentHistoryColumn, type RentHistoryReport, type RentHistoryUnit,
 } from '../../shared/rentHistory.ts'
 import { compareText } from './apportion.ts'
-import { csvField, euro, textField } from './taxReceipts.ts'
 
 export type RentHistoryUnitInput = Pick<Unit, 'id' | 'propertyId' | 'name' | 'areaM2'> & Partial<Pick<Unit, 'parentUnitId' | 'kind' | 'kindChanges'>>
 export type RentHistoryTenancy = Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end' | 'baseRents'>
@@ -27,11 +25,6 @@ export type RentHistoryInput = {
   tenancies: readonly RentHistoryTenancy[]
   today: string
 }
-
-const hundredths = (areaM2: number): number => Math.round(areaM2 * 100)
-// Wie die Vergleichswohnungen der Mieterhöhung (rentComparables.ts): auf den Cent abgerundet
-export const perM2Of = (rentCents: number, areaM2: number): number | null =>
-  hundredths(areaM2) > 0 ? Math.floor((rentCents * 100) / hundredths(areaM2)) : null
 
 // Das Mietverhältnis am Tag; laufen zwei zugleich (überlappend erfasst), das jüngste wie in der Belegung.
 function tenancyOn(own: readonly RentHistoryTenancy[], day: string): RentHistoryTenancy | null {
@@ -95,24 +88,6 @@ function lastChangeOf(t: RentHistoryTenancy | null, today: string): RentHistoryU
   return change
 }
 
-function spreadOf(units: readonly RentHistoryUnit[], room: boolean, columns: number): RentHistorySpread {
-  const cells: (RentHistorySpreadCell | null)[] = []
-  for (let i = 0; i < columns; i++) {
-    const values = units.filter((u) => u.room === room).flatMap((u) => {
-      const c = u.cells[i]
-      return c && c.inSpread && c.perM2Cents !== null ? [c.perM2Cents] : []
-    })
-    if (values.length < 2) {
-      cells.push(null)
-      continue
-    }
-    const minCents = Math.min(...values)
-    const maxCents = Math.max(...values)
-    cells.push({ minCents, maxCents, spreadCents: maxCents - minCents, count: values.length })
-  }
-  return { group: room ? 'rooms' : 'flats', cells }
-}
-
 // Wohnungen nach Namen (fest Deutsch), Zimmer unter ihrer Wohnung (Durchsicht C5)
 function ordered(units: readonly RentHistoryUnitInput[]): RentHistoryUnitInput[] {
   const byName = (a: RentHistoryUnitInput, b: RentHistoryUnitInput) => compareName(a.name, b.name)
@@ -159,30 +134,8 @@ export function rentHistoryReport(input: RentHistoryInput): RentHistoryReport {
     cells: cells.slice(from),
     lastChange: isNonResidential(kindOn(v, today)) ? null : lastChangeOf(tenancyOn(tenanciesOf.get(v.unit.id) ?? [], today), today),
   }))
-  const spreads = [spreadOf(result, false, columns.length)]
-  if (result.some((u) => u.room)) spreads.push(spreadOf(result, true, columns.length))
-  return { propertyId: property.id, propertyName: property.name, today: now, archivedOn, columns, units: result, spreads, notResidential }
+  return { propertyId: property.id, propertyName: property.name, today: now, archivedOn, columns, units: result, spreads: spreadsOf(result, columns.length), notResidential }
 }
 
-const dayText = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
-const AREA = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2, useGrouping: false })
-
-// Die Datei für eine Tabellenkalkulation wie die übrigen CSV-Dateien (taxReceipts.ts): BOM, Semikolon, CRLF, Textfelder
-// gegen Formeln entschärft. Je Einheit und Stichtag mit Mietverhältnis eine Zeile (Leerstand fehlt, eine Lücke wie in der
-// Tabelle), die letzte Änderung nur in der Zeile von heute. Feste Kopfzeile, damit die Datei lesbar bleibt, wenn ein Jahr
-// dazukommt.
-export function rentHistoryCsv(r: RentHistoryReport): string {
-  const lines = [RENT_HISTORY_CSV_HEADER]
-  for (const u of r.units) {
-    u.cells.forEach((c, i) => {
-      const column = r.columns[i]
-      if (!c || !column) return
-      const change = column.today && u.lastChange ? [dayText(u.lastChange.on), csvField(RENT_CHANGE_LABELS[u.lastChange.kind])] : ['', '']
-      lines.push([
-        textField(u.unitName), u.room ? 'ja' : 'nein', AREA.format(u.areaM2), dayText(column.day), textField(c.tenantName),
-        c.rentCents === null ? '' : euro(c.rentCents), c.perM2Cents === null ? '' : euro(c.perM2Cents), c.inclusive ? 'ja' : 'nein', ...change,
-      ].join(';'))
-    })
-  }
-  return `\ufeff${lines.join('\r\n')}\r\n`
-}
+// Die Datei schreibt shared/rentHistoryCsv.ts
+export { rentHistoryCsv } from '../../shared/rentHistoryCsv.ts'

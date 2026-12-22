@@ -2,13 +2,14 @@
 // gesetzten Filter und wie gezählt wird. Gebaut wie die Werkzeugzeile der Listen (TableTools.tsx) aus denselben Teilen
 // (FilterTools.tsx) und Klassen. Der Zustand gilt für alle angeschlossenen Berichte (reportFilterState.tsx); was dieser nicht
 // kennt, steht grau da. Mit einem Haus und wenigen Zeilen bleiben Zeitraum, Drucken und CSV.
+import { namesText } from '../tenantResultsView'
 import { useEffect, useId, useRef } from 'react'
 import { fmtDate } from '../api'
 import type { FilterRange } from '../filterView'
 import { localToday } from '../periodForm'
 import type { PrintList } from '../printList'
 import { propertyName } from '../propertyView'
-import { currentIfNone, effectiveCount, isReportFilterSet, fromFilterValue, GROUPING_LABELS, groupingsFor, offersEarly, propertyFilterId, reportMarks, resetReportFilter, toFilterValue, type GroupingId, type ReportFilter } from '../reportFilter'
+import { currentIfNone, effectiveCount, isReportFilterSet, fromFilterValue, GROUPING_LABELS, groupingsFor, lastYearsText, movedRange, offersEarly, propertyFilterId, reportMarks, resetReportFilter, toFilterValue, type GroupingId, type ReportFilter, type ReportTime } from '../reportFilter'
 import type { ReportSelection } from '../reportFilterState'
 import { compareLabel, TOOLS_FROM, type FilterGroup } from '../tableView'
 import { isArchived } from '../../../shared/archive.ts'
@@ -26,7 +27,7 @@ const COUNTS_TEXT = {
 }
 const YEAR_LABEL = { calendar: 'Kalenderjahr', period: 'Abrechnungsjahr', day: 'Jahr' }
 
-export default function ReportBar({ sel, groups, ranges, rows, print, csv, wait }: {
+export default function ReportBar({ sel, groups, ranges, rows, dataYears = [], print, csv, wait }: {
   sel: ReportSelection
   // Chips und Grenzen der Merkmale, die der Bericht kennt (`filterGroups`, `areaRanges`)
   groups: readonly FilterGroup[]
@@ -34,6 +35,8 @@ export default function ReportBar({ sel, groups, ranges, rows, print, csv, wait 
   // Zeilen ohne Filter: „Filter“ und „Gruppieren nach“ erst ab `TOOLS_FROM`, bei mehreren Objekten oder solange ein Merkmal
   // wirkt (Jahr und graue Marken haben ihr „×“ schon in der Marke)
   rows: number
+  // Jahre mit Zahlen, die ein Bericht über mehrere Jahre zur Wahl stellt
+  dataYears?: readonly number[]
   // Fehlen beide, gibt es nichts auszugeben
   print: (() => PrintList) | null
   csv: (() => void) | null
@@ -43,7 +46,7 @@ export default function ReportBar({ sel, groups, ranges, rows, print, csv, wait 
   const { filter, setFilter, scope, view, several, canChoose, current, listed, properties, thisYear, grouping } = sel
   const panel = useFilterPanel()
   const reasonId = useId()
-  const marks = reportMarks(filter, scope, properties, thisYear, sel.defaultYear)
+  const marks = reportMarks(filter, scope, properties, thisYear, scope.time === 'years' ? null : sel.defaultYear)
   const isSet = isReportFilterSet(filter)
   const chosen = filter.properties
   const picking = canChoose && chosen.kind === 'some'
@@ -93,6 +96,7 @@ export default function ReportBar({ sel, groups, ranges, rows, print, csv, wait 
             </select>
           </Field>
         )}
+        {scope.time === 'years' && <YearsField sel={sel} dataYears={dataYears} />}
         {tools && (shown.length > 0 || ranges.length > 0) && <FilterButton panel={panel} count={effectiveCount(filter, scope)} />}
         {(large || (filtering && !early)) && groupings.length > 0 && (
           <Field label="Gruppieren nach">
@@ -113,8 +117,39 @@ export default function ReportBar({ sel, groups, ranges, rows, print, csv, wait 
       {wait !== null && (print || csv) && <p id={reasonId} className={slow ? 'muted text-s m-0' : 'sr-only'}>{wait}</p>}
       <FilterMarks panel={panel} marks={marks} value={value} resettable={isSet} onReset={() => setFilter(resetReportFilter(filter))}
         onChange={(v) => setFilter(currentIfNone(fromFilterValue(filter, v)))} />
-      <p className="muted text-s m-0">{scope.countsText ?? COUNTS_TEXT[scope.counts]()}</p>
+      <p className="muted text-s m-0">{scope.countsText?.(sel.range) ?? COUNTS_TEXT[scope.counts]()}</p>
     </div>
+  )
+}
+
+// „Alle Jahre“, die letzten fünf, ein Jahr oder „Von … bis …“ mit zwei Feldern daneben. Mit nur einem Jahr gibt es nichts zu wählen.
+function YearsField({ sel, dataYears }: { sel: ReportSelection; dataYears: readonly number[] }) {
+  const { filter, setFilter, scope, range, thisYear } = sel
+  const time = filter.time
+  const years = [...new Set([...dataYears, ...(time.kind === 'last' ? [] : [range?.from, range?.to])])].filter((y) => y !== undefined).sort((a, b) => b - a)
+  const [newest, oldest] = [years[0], years.at(-1)]
+  if (newest === undefined || oldest === undefined || (years.length < 2 && time.kind === 'default')) return null
+  const set = (next: ReportTime) => setFilter({ ...filter, time: next })
+  const pick = (value: string) => set(value === 'all' ? { kind: 'default' } : value === 'last' ? { kind: 'last', years: 5 } : value === 'span' ? { kind: 'years', from: oldest, to: newest } : { kind: 'year', year: Number(value) })
+  const label = YEAR_LABEL[scope.counts]
+  return (
+    <>
+      <Field label={label}>
+        <select value={time.kind === 'default' ? 'all' : time.kind === 'last' ? 'last' : time.kind === 'years' ? 'span' : String(time.year)} onChange={(e) => pick(e.target.value)}>
+          <option value="all">Alle Jahre</option>
+          <option value="last">{lastYearsText(5, thisYear)}</option>
+          <option value="span">Von … bis …</option>
+          {years.map((y) => <option key={y} value={y}>{y}</option>)}
+        </select>
+      </Field>
+      {time.kind === 'years' && (['from', 'to'] as const).map((side) => (
+        <Field key={side} label={side === 'from' ? 'Von' : 'Bis'}>
+          <select value={time[side]} onChange={(e) => set({ kind: 'years', ...movedRange(time, side, Number(e.target.value)) })}>
+            {years.map((y) => <option key={y} value={y}>{y}</option>)}
+          </select>
+        </Field>
+      ))}
+    </>
   )
 }
 
@@ -125,11 +160,12 @@ export const NO_PROPERTY_TEXT = 'Wählen Sie oben in der Liste „Objekte“ (un
 
 // Was sich nicht laden ließ, vor den Zahlen und mit dem Weg zurück; die Summen nennen es ebenfalls (`missingText`).
 export function ReportFailures({ failed, retry }: { failed: readonly FailedPart[]; retry: () => void }) {
-  return failed.map((f) => (
-    <section key={f.id} aria-label={f.name}>
-      <NoticeBox level="error" title={`Nicht geladen: ${f.name}`} action={`${f.error} Alle Zahlen darunter sind ohne dieses Objekt.`} fix={{ label: 'Erneut versuchen', onClick: retry }} />
+  // Derselbe Grund einmal: Ist der Server fort, stünden sonst fünfundzwanzig gleiche Kästen über den Zahlen
+  return [...new Set(failed.map((f) => f.error))].map((error) => ({ error, names: failed.filter((f) => f.error === error).map((f) => f.name) })).map(({ error, names }) => (
+    <section key={error} aria-label={names.join(', ')}>
+      <NoticeBox level="error" title={`Nicht geladen: ${names.join(', ')}`} action={`${error} Alle Zahlen darunter sind ohne ${names.length === 1 ? 'dieses Objekt' : 'diese Objekte'}.`} fix={{ label: 'Erneut versuchen', onClick: retry }} />
     </section>
   ))
 }
-export const missingText = (failed: readonly FailedPart[]): string | null => (failed.length > 0 ? `ohne ${failed.map((f) => f.name).join(', ')} (nicht geladen)` : null)
+export const missingText = (failed: readonly FailedPart[]): string | null => (failed.length > 0 ? `ohne ${namesText(failed.map((f) => f.name))} (nicht geladen)` : null)
 export const WAIT_TEXT = 'Drucken und CSV gehen, sobald alles geladen ist.'

@@ -25,11 +25,10 @@ export function addSums(a: OverviewSums, b: OverviewSums): OverviewSums {
 }
 
 // Nur Zeilen mit Abrechnung zählen; Betriebskosten und Heizkosten getrennt, dazu zusammen.
-export function sumsOf(rows: readonly OverviewRow[]): OverviewSplitSums {
+export const sumsOf = (rows: readonly OverviewRow[]): OverviewSplitSums => resultSums(rows.filter(hasResult))
+export function resultSums(rows: readonly Pick<OverviewSettledRow, 'kind' | 'costsCents' | 'prepaymentCents' | 'balanceCents'>[]): OverviewSplitSums {
   const sums: OverviewSplitSums = { operating: emptySums(), heating: emptySums(), total: emptySums() }
   for (const r of rows) {
-    // Eine laufende Heizperiode hat noch kein Ergebnis und zählt nicht.
-    if (!hasResult(r)) continue
     const one: OverviewSums = { count: 1, costsCents: r.costsCents, prepaymentCents: r.prepaymentCents, creditCents: Math.max(r.balanceCents, 0), backPaymentCents: Math.max(-r.balanceCents, 0), balanceCents: r.balanceCents }
     sums[r.kind] = addSums(sums[r.kind], one)
     sums.total = addSums(sums.total, one)
@@ -51,7 +50,9 @@ export function overviewOf(scope: SettlementOverview['scope'], year: number, par
 
 // #947 Punkt 3: nur die Zeilen mit Guthaben bzw. Nachzahlung, die Summen je Teil und insgesamt nur über sie. Eine Zeile ohne
 // Ergebnis (läuft noch, keine Kosten, nicht verteilt, ohne Abrechnung, ausgeglichen) gehört zu keinem von beiden.
-export const hasResult = (r: OverviewRow): r is OverviewSettledRow => r.settled && r.caveat !== 'running' && r.caveat !== 'noCosts' && r.caveat !== 'undistributed'
+// Eine laufende Heizperiode etwa hat noch kein Ergebnis und zählt nicht.
+export const caveatHasResult = (caveat: OverviewSettledRow['caveat']): boolean => caveat !== 'running' && caveat !== 'noCosts' && caveat !== 'undistributed'
+export const hasResult = (r: OverviewRow): r is OverviewSettledRow => r.settled && caveatHasResult(r.caveat)
 export function filterOverview(o: SettlementOverview, result: OverviewResultFilter): SettlementOverview {
   const keep = (r: OverviewRow): boolean => hasResult(r) && (result === 'credit' ? r.balanceCents > 0 : r.balanceCents < 0)
   const parts = o.parts.map((p) => { const rows = p.rows.filter(keep); return { ...p, rows, sums: sumsOf(rows) } })
