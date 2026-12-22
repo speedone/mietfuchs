@@ -9,8 +9,9 @@
 // Ein Auszug liest den Stand nur (er ist hier nicht eingefroren) und gibt etwas zurück, das er nicht mehr verändert;
 // gemerkt wird nur an einem eingefrorenen Eintrag, denn nur der ändert sich nicht mehr.
 
-// Einträge, deren Stand noch als Text vorliegt, mit dem schon entpackten Stand, sobald es ihn gibt.
-export const UNOPENED = new WeakMap<object, { text: string; opened: () => unknown }>()
+// Einträge, deren Stand noch als Text vorliegt. Ist er ganz entpackt, hält ihn der Eintrag, und er steht hier nicht mehr
+// (db/read.ts, `openingGetter`).
+export const UNOPENED = new WeakMap<object, { text: string }>()
 
 type Extract = (stand: unknown) => unknown
 // Der ganze Stand über den Eintrag (db/read.ts entpackt ihn dort beim ersten Zugriff). Gelesen wird er nur von den
@@ -38,8 +39,7 @@ function extractAll(entry: object): Map<Extract, { value: unknown } | { error: u
     let stand: unknown
     try {
       const lazy = UNOPENED.get(entry)
-      const opened = lazy?.opened()
-      stand = lazy === undefined ? wholeStand(entry) : opened !== undefined ? opened : JSON.parse(lazy.text)
+      stand = lazy === undefined ? wholeStand(entry) : JSON.parse(lazy.text)
     } catch (error) {
       // Ein Stand, der sich nicht entpacken lässt (Inneres kaputt, Ende lesbar): Jeder Auszug meldet den Fehler der Anfrage,
       // die ihn braucht; das Vorab-Ziehen in den Pausen darf daran nicht den Server beenden (Durchsicht #1084).

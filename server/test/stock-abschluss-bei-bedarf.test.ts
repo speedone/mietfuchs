@@ -15,6 +15,7 @@ import type { OpenedDatabase } from '../src/db/open.ts'
 import { readClosedSettlements, readStock } from '../src/db/read.ts'
 import { standExtract, UNOPENED, warmExtracts } from '../src/db/standText.ts'
 import { frozenSettlementOf } from '../src/snapshot.ts'
+import { sameValue } from '../src/propertyMemo.ts'
 import { NewerFrozenFormat, FROZEN_FORMAT, FROZEN_FORMAT_FIELD, FROZEN_VERSION_FIELD } from '../src/frozenStand.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { periodKey } from '../../shared/period.ts'
@@ -140,7 +141,7 @@ test('Abschluss bei Bedarf: Auszüge (standExtract) entpacken den Stand einmal f
 // Ein Eintrag, dessen Stand noch als Text vorliegt, wie db/read.ts ihn anlegt.
 function unopenedEntry(text: string): object {
   const entry = {}
-  UNOPENED.set(entry, { text, opened: () => undefined })
+  UNOPENED.set(entry, { text })
   return Object.freeze(entry)
 }
 const nextRounds = async (n = 20) => {
@@ -169,4 +170,70 @@ test('Abschluss bei Bedarf: das Vorab-Ziehen nimmt nur die Abschlüsse des neues
   warmExtracts([unopenedEntry(text('vorab-neu'))])
   await nextRounds()
   assert.deepEqual(pulled, ['vorab-neu'])
+})
+
+// Integrationsdurchsicht #1127+#1133: Ist der Stand einmal ganz entpackt, hält ihn der Eintrag; der Text daneben wäre
+// auf `xl` noch einmal gut 110 MB. Er wird nach dem ersten erfolgreichen Entpacken freigegeben.
+test('Abschluss bei Bedarf: nach dem ersten Entpacken hält der Eintrag den Text nicht mehr (Integrationsdurchsicht #1084)', async () => {
+  await withDatabase(async (opened) => {
+    await insertClosed(opened, 'c1', 2024, stampFrozen(stand('frei'), '0.0.0-test'))
+    const stock = await opened.read((db) => readStock(db))
+    const first = stock.closedSettlements[0]
+    if (first === undefined) return assert.fail('kein Abschluss im Bestand')
+    assert.ok(UNOPENED.has(first), 'vor dem Zugriff liegt der Stand als Text vor')
+    const settlement = first.settlement
+    assert.equal(Reflect.get(Object(settlement), 'marker'), 'frei')
+    assert.equal(UNOPENED.has(first), false, 'nach dem Entpacken ist der Text freigegeben')
+    assert.equal(first.settlement, settlement, 'derselbe entpackte Stand bei jedem weiteren Zugriff')
+    assert.equal(Reflect.get(Object(first), 'selfUsedShareCents'), 1200, 'der Auszug des Übertrags danach aus dem entpackten Stand')
+  })
+})
+
+// Scheitert das Entpacken, bleibt der Text, und der nächste Zugriff versucht es wieder (die Datenbank nimmt nur gültiges
+// JSON an, deshalb scheitert hier ein nachgestelltes `JSON.parse`). Gemerkte Fehler der Auszüge prüft der Test zum kaputten
+// Inneren oben.
+test('Abschluss bei Bedarf: scheitert das Entpacken, bleibt der Text für den nächsten Zugriff (Integrationsdurchsicht #1084)', async () => {
+  await withDatabase(async (opened) => {
+    await insertClosed(opened, 'c1', 2024, stampFrozen(stand('einmal-kaputt'), '0.0.0-test'))
+    const stock = await opened.read((db) => readStock(db))
+    const first = stock.closedSettlements[0]
+    if (first === undefined) return assert.fail('kein Abschluss im Bestand')
+    const parse = JSON.parse
+    JSON.parse = function (text: string, reviver?: (this: unknown, key: string, value: unknown) => unknown) {
+      if (typeof text === 'string' && text.includes('"marker":"einmal-kaputt"')) throw new SyntaxError('nachgestellt kaputt')
+      return parse(text, reviver)
+    }
+    try {
+      assert.throws(() => first.settlement, /nachgestellt kaputt/)
+    } finally {
+      JSON.parse = parse
+    }
+    assert.ok(UNOPENED.has(first), 'nach dem gescheiterten Entpacken liegt der Text noch vor')
+    assert.equal(Reflect.get(Object(first.settlement), 'marker'), 'einmal-kaputt', 'der nächste Zugriff entpackt')
+    assert.equal(UNOPENED.has(first), false)
+  })
+})
+
+// Integrationsdurchsicht #1127+#1133 (Kann-Befund): Nach Schließen oder Wiederöffnen liest der Bestand die Abschlüsse neu,
+// und der Vergleich mit dem vorigen Ausschnitt (`sameValue`, propertyMemo.ts) öffnete dabei jeden Stand. Zwei Einträge, deren
+// Stand noch Text ist, vergleicht er über den Text und die übrigen Felder.
+test('Abschluss bei Bedarf: der Vergleich zweier gelesener Bestände öffnet keinen Stand (Integrationsdurchsicht #1084)', async () => {
+  await withDatabase(async (opened) => {
+    await insertClosed(opened, 'c1', 2024, stampFrozen(stand('vergleich'), '0.0.0-test'))
+    await insertClosed(opened, 'c2', 2023, stampFrozen(stand('anders'), '0.0.0-test'))
+    const [a1, a2] = await opened.read((db) => readClosedSettlements(db))
+    const [b1, b2] = await opened.read((db) => readClosedSettlements(db))
+    if (a1 === undefined || a2 === undefined || b1 === undefined || b2 === undefined) return assert.fail('Abschlüsse fehlen')
+    assert.notEqual(a1, b1, 'zwei Lesevorgänge, zwei Einträge')
+    assert.equal(sameValue([a1, a2], [b1, b2]), true)
+    assert.equal(sameValue(a1, b2), false, 'anderer Abschluss')
+    await opened.write((db) => db.update(closedSettlements).set({ sentAt: '2025-03-01' }))
+    const [c1] = await opened.read((db) => readClosedSettlements(db))
+    if (c1 === undefined) return assert.fail('Abschluss fehlt')
+    assert.equal(sameValue(a1, c1), false, 'gleicher Stand, anderes Feld daneben')
+    for (const e of [a1, a2, b1, b2, c1]) assert.ok(UNOPENED.has(e), 'kein Stand entpackt')
+    assert.equal(sameValue(a1.settlement, b1.settlement), true, 'geöffnet derselbe Inhalt')
+    assert.equal(sameValue(a1, b1), true, 'auch, wenn nur einer noch Text ist')
+    assert.equal(sameValue(a1, { ...b1, sentAt: '2025-03-01' }), false, 'anderes Feld neben dem Stand (die Kopie liest die Getter)')
+  })
 })

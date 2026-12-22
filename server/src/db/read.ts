@@ -854,17 +854,26 @@ function withFrozenStand<T extends object>(fields: T, text: string): T & FrozenC
   }
   // Der Auszug (`frozenSettlementOf`) ist klein und wird je Zeitraum gelesen; für ihn wird der Stand entpackt, aber nicht
   // behalten, solange niemand den ganzen Stand verlangt (#1084).
-  let opened: { settlement: unknown } | null = null
-  const open = (): unknown => {
-    opened ??= { settlement: freezeTree(JSON.parse(text)) }
-    return opened.settlement
-  }
   const entry: object = { ...fields }
-  UNOPENED.set(entry, { text, opened: () => opened?.settlement })
+  UNOPENED.set(entry, { text })
   for (const key of CARRY_KEYS) Object.defineProperty(entry, key, { enumerable: true, get: () => Reflect.get(carryOf(entry), key) })
-  Object.defineProperty(entry, 'settlement', { enumerable: true, get: open })
+  Object.defineProperty(entry, 'settlement', { enumerable: true, get: openingGetter(entry) })
   // Die Felder liest der Übersetzer aus den Zugriffen oben; der Eintrag hat genau sie.
   return markFrozenThrough(entry) as T & FrozenCarry & { settlement: unknown }
+}
+// Der Text steht nur in `UNOPENED` (der Getter fasst ihn nicht selbst): Nach dem ersten erfolgreichen Entpacken hält der
+// Eintrag den Stand, und der Text wird freigegeben (Integrationsdurchsicht #1084, auf `xl` sonst gut 110 MB zusätzlich).
+// Scheitert das Entpacken, bleibt er, und jeder weitere Zugriff meldet den Fehler wie der erste.
+function openingGetter(entry: object): () => unknown {
+  let opened: { settlement: unknown } | null = null
+  return () => {
+    if (opened !== null) return opened.settlement
+    const lazy = UNOPENED.get(entry)
+    if (lazy === undefined) throw new Error('Der Stand des Abschlusses liegt nicht mehr als Text vor.')
+    opened = { settlement: freezeTree(JSON.parse(lazy.text)) }
+    UNOPENED.delete(entry)
+    return opened.settlement
+  }
 }
 const CARRY_KEYS: readonly string[] = Object.keys(frozenSettlementOf(null))
 // Der Auszug für den Übertrag ist einer der Auszüge aus standText.ts: Mit den übrigen aus einem Entpacken gezogen und in

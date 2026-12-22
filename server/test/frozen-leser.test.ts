@@ -259,7 +259,6 @@ test('Kein Zugriff auf einen gespeicherten Stand geht an openFrozen vorbei (#759
     ['db/journal.ts', "closed_heating_settlements: ['settlement']", 'wie oben'],
     ['db/journal.ts', "closed_heating_settlement_history: ['settlement']", 'wie oben'],
     ['db/read.ts', 'return opened.settlement', 'der beim ersten Zugriff entpackte Stand (#1084), gelesen von den Lesern über openFrozen'],
-    ['db/read.ts', 'opened: () => opened?.settlement', 'derselbe entpackte Stand für die Auszüge (#1084)'],
     ['db/standText.ts', "Reflect.get(entry, 'settlement')", 'der ganze Stand für die Auszüge (#1084), die ihn über openFrozen lesen'],
   ]
   const files = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name)) : e.name.endsWith('.ts') ? [path.join(dir, e.name)] : []))
