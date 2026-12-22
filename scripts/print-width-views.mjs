@@ -759,7 +759,7 @@ export const PRINT_VIEWS = [
       await shown(sheet.locator('table').first(), 'Tabelle im Bericht „Betriebskosten je m² im Verlauf“')
       await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, 'Betriebskosten je m² im Verlauf')
-      await attached(page.locator('.cost-per-area-print'), 'Blatt „Betriebskosten je m² im Verlauf“ im Dokument')
+      await attached(page.locator('.list-print'), 'Blatt „Betriebskosten je m² im Verlauf“ im Dokument')
     },
   },
   {
@@ -788,7 +788,7 @@ export const PRINT_VIEWS = [
       await shown(sheet.locator('table').first(), 'Tabelle im Bericht „Miete im Verlauf“')
       await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, 'Miete im Verlauf')
-      await attached(page.locator('.rent-history-print'), 'Blatt „Miete im Verlauf“ im Dokument')
+      await attached(page.locator('.list-print'), 'Blatt „Miete im Verlauf“ im Dokument')
     },
   },
   {
@@ -856,7 +856,7 @@ export const PRINT_VIEWS = [
       await shown(sheet.locator('table').first(), 'Tabelle im Bericht „Ergebnisse der Abrechnungen über die Jahre“')
       await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Bericht')
       await untilPrinted(page, 'Ergebnisse der Abrechnungen über die Jahre')
-      await attached(page.locator('.result-history-print'), 'Blatt „Ergebnisse der Abrechnungen über die Jahre“ im Dokument')
+      await attached(page.locator('.list-print'), 'Blatt „Ergebnisse der Abrechnungen über die Jahre“ im Dokument')
     },
   },
   {

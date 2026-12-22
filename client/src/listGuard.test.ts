@@ -48,6 +48,7 @@ const EXCEPTIONS: Record<string, [count: number, reason: string]> = {
   'SmallRepairYearView.tsx': [1, CALC],
   'Steuer.tsx': [8, CALC],
   'StockBlock.tsx': [1, PAPER],
+  'TenantOverviewTable.tsx': [2, 'Tabelle in zwei Berichten; Filter, Drucken und CSV hat deren Leiste (ReportBar)'],
   'TenancyImportDrawer.tsx': [1, FORM],
   'Uebersicht.tsx': [2, CALC],
   'UnitsTable.tsx': [1, 'hängt an der Ansicht, `groupedRows` steht wegen der vielen Zeilen in einem `useMemo` darüber'],
@@ -57,9 +58,6 @@ const EXCEPTIONS: Record<string, [count: number, reason: string]> = {
   'YearPlan.tsx': [1, CALC],
   'Zaehler.tsx': [1, FEW],
 }
-// Berichte werden gerade umgebaut: Filter, Druck und CSV kommen mit #1144, danach fällt diese Zeile weg.
-const REPORTS = /(Report|^TenantOverviewTable)\.tsx$/
-
 type Found = { connected: number; open: number }
 // Bis zum Ende des öffnenden Elements; das `>` eines Pfeils (`() => x`) beendet es nicht.
 const openTag = (block: string): string => /^[\s\S]*?[^=]>/.exec(block)?.[0] ?? block
@@ -76,11 +74,22 @@ function listsIn(source: string): Found {
 const fileName = (path: string): string => path.replace(/^.*\//, '')
 const found = Object.entries(sources).map(([path, source]) => ({ file: fileName(path), source, ...listsIn(source) }))
 
+const isReport = (f: { source: string }): boolean => f.source.includes('<ReportFrame')
+
 test('jede Tabelle und Kartenliste hat die Werkzeugzeile oder steht mit Grund in den Ausnahmen', () => {
-  const open = Object.fromEntries(found.filter((f) => f.open > 0 && !REPORTS.test(f.file)).map((f) => [f.file, f.open]))
+  const open = Object.fromEntries(found.filter((f) => f.open > 0 && !isReport(f)).map((f) => [f.file, f.open]))
   // Schlägt das an: neue Liste mit `useTableView`, `TableTools list={…}` und `SortHeader`/`groupedRows` anschließen (Muster:
   // OpenRequestsCard.tsx), oder hier mit Grund eintragen. Eine Ausnahme, die es nicht mehr gibt, fliegt heraus.
   expect(open).toEqual(Object.fromEntries(Object.entries(EXCEPTIONS).map(([file, [count]]) => [file, count])))
+})
+
+// Die Tabellen eines Berichts hängen an seiner Leiste (#1144): Filter, Gruppen, Drucken und CSV gelten dort für alle zusammen.
+test('jeder Bericht hat die Leiste mit Drucken und CSV, und keinen eigenen Druckweg', () => {
+  const reports = found.filter(isReport)
+  expect(reports.length).toBeGreaterThanOrEqual(10)
+  const barOf = (source: string): string => /<ReportBar\b[\s\S]*?\/>/.exec(source)?.[0] ?? ''
+  expect(reports.filter((f) => !/\bprint=\{/.test(barOf(f.source)) || !/\bcsv=\{/.test(barOf(f.source))).map((f) => f.file)).toEqual([])
+  expect(reports.filter((f) => /\bstartPrint\(|\bcreatePortal\(|format=csv/.test(f.source)).map((f) => f.file)).toEqual([])
 })
 
 test('wer eine Ansicht zeichnet, bietet auch Drucken und CSV an', () => {

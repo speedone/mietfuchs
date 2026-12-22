@@ -2,7 +2,7 @@
 // schreiben, welche Objekte und welches Jahr gelten, und die Marken samt der grauen, die ein Bericht nicht kennt.
 import { describe, expect, test } from 'vitest'
 import {
-  defaultYearOf, inRange, isReportFilterSet, movedRange, rangeOf, reportReach, settlementTest, yearsOf,
+  appliedFilter, defaultYearOf, inRange, isReportFilterSet, movedRange, rangeOf, reportReach, settlementTest, yearsOf,
   chosenProperties, effectiveText, EMPTY_REPORT_FILTER, filterGroups, fromFilterValue, groupingOf, listedProperties, placeText, readReportFilter,
   reportMarks, toFilterValue, costTest, unitTest, yearOf, type ReportFilter,
 } from './reportFilter'
@@ -36,6 +36,8 @@ describe('Objekte und Jahr', () => {
   test('Rückblick zählt archivierte mit (zuletzt), der Stand heute nicht', () => {
     expect(listedProperties(PROPERTIES, COSTS).map((p) => p.id)).toEqual(['a', 'b', 'alt'])
     expect(listedProperties(PROPERTIES, OCCUPANCY).map((p) => p.id)).toEqual(['a', 'b'])
+    // „Miete im Verlauf“ zählt Stichtage, zeigt aber auch frühere Jahre
+    expect(listedProperties(PROPERTIES, REPORT_SOURCES.rentHistory).map((p) => p.id)).toEqual(['a', 'b', 'alt'])
     const all = filter({ properties: { kind: 'all' } })
     expect(chosenProperties(all, PROPERTIES, A, COSTS).map((p) => p.id)).toEqual(['a', 'b', 'alt'])
     expect(chosenProperties(all, PROPERTIES, A, OCCUPANCY).map((p) => p.id)).toEqual(['a', 'b'])
@@ -96,13 +98,19 @@ describe('Marken', () => {
     const labels = (view: 'surplus' | 'costsByUnit') => reportMarks(f, REPORT_SOURCES[view] ?? null, PROPERTIES, 2026).map((m) => m.label)
     expect([labels('surplus'), labels('costsByUnit')]).toEqual([[], ['2021 bis 2024, hier nur 2024']])
   })
+  test('was ein Bericht nicht kennt, grenzt ihn auch nicht ein: Die graue Marke lässt nichts weg', () => {
+    const set = filter({ filters: ['alloc:yes', 'usage:lager'], ranges: { area: { from: '50', to: '' } } })
+    expect(appliedFilter(set, REPORT_SOURCES.maintenance)).toEqual({ ...set, filters: ['usage:lager'] })
+    expect(costTest(appliedFilter(set, REPORT_SOURCES.maintenance))).toBeNull()
+    expect(unitTest(appliedFilter(set, REPORT_SOURCES.costPerM2))).toBeNull()
+  })
   test('auf den Kacheln: in welchen Berichten die gesetzten Filter wirken, und ob jeder in jedem', () => {
     const reach = (patch: Partial<ReportFilter>) => reportReach(filter(patch), PROPERTIES, 2026)
-    expect(reach({ filters: ['cost:Grundsteuer'] })).toEqual({ views: ['costsByUnit', 'maintenance'], every: true })
+    expect(reach({ filters: ['cost:Grundsteuer'] })).toEqual({ views: ['costsByUnit', 'maintenance', 'costPerM2'], every: true })
     expect(reach({ filters: ['free:yes'] })).toEqual({ views: ['occupancy'], every: true })
-    expect(reach({ filters: ['usage:lager'] })).toEqual({ views: ['costsByUnit', 'tenantResults', 'vacancy', 'maintenance', 'occupancy'], every: true })
-    expect(reach({ filters: ['cost:Grundsteuer', 'free:yes'] })).toEqual({ views: ['costsByUnit', 'maintenance', 'occupancy'], every: false })
-    expect(reach({ time: { kind: 'year', year: 2024 } })).toEqual({ views: ['costsByUnit', 'tenantResults', 'vacancy', 'wasteReport', 'surplus', 'maintenance'], every: true })
+    expect(reach({ filters: ['usage:lager'] })).toEqual({ views: ['costsByUnit', 'tenantResults', 'vacancy', 'maintenance', 'resultHistory', 'occupancy'], every: true })
+    expect(reach({ filters: ['cost:Grundsteuer', 'free:yes'] })).toEqual({ views: ['costsByUnit', 'maintenance', 'costPerM2', 'occupancy'], every: false })
+    expect(reach({ time: { kind: 'year', year: 2024 } })).toEqual({ views: ['costsByUnit', 'tenantResults', 'vacancy', 'wasteReport', 'surplus', 'maintenance', 'costPerM2', 'resultHistory', 'rentHistory'], every: true })
     // Das Jahr der Vorgabe grenzt einen Bericht über ein Jahr nicht ein, einen über alle Jahre schon
     expect(reportReach(filter({ time: { kind: 'year', year: 2026 } }), PROPERTIES, 2026, { year: 2026, calendarYear: 2026 }).views).toContain('surplus')
   })

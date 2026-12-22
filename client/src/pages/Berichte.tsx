@@ -110,8 +110,9 @@ export default function Berichte({ units, tenancies, settings = null, onNavigate
   // Ein Bericht nach Kalenderjahr sagt es immer, auch wo Kalender- und Abrechnungsjahr zusammenfallen (wie sein Feld)
   // Nach Abrechnungszeitraum: der der Seitenleiste, solange weder Objekt noch Jahr gewählt sind, sonst das Jahr, in dem er beginnt
   const chosenPeriod = sel?.scope.counts === 'period' && (shared.filter.properties.kind !== 'current' || shared.filter.time.kind !== 'default')
-  // Über mehrere Jahre die gewählten
-  const years = sel?.scope.time === 'years' ? (sel.range ? `Kalenderjahr${sel.range.from === sel.range.to ? '' : 'e'} ${spanText(sel.range)}` : 'Alle Kalenderjahre') : null
+  // Über mehrere Jahre die gewählten, benannt nach der Zählweise
+  const yearWord = sel ? { calendar: 'Kalenderjahr', period: 'Abrechnungsjahr', day: 'Jahr' }[sel.scope.counts] : ''
+  const years = sel?.scope.time === 'years' ? (sel.range ? `${yearWord}${sel.range.from === sel.range.to ? '' : 'e'} ${spanText(sel.range)}` : `Alle ${yearWord}e`) : null
   const span = years !== null ? years : sel?.scope.counts === 'calendar' ? `Kalenderjahr ${sel.year}` : sel && chosenPeriod ? `Abrechnungsjahr ${sel.year}` : undefined
   return (
     <>

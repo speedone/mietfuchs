@@ -1,7 +1,6 @@
 // Was ein Bericht vom gemeinsamen Filter versteht (#1144, Entwurf docs/superpowers/specs/2026-12-22-berichte-filter-design.md).
-// Ein Eintrag hier schließt den Bericht an: Er zeigt die Leiste (ReportBar), die Seite „Berichte“ nennt ihn bei den gesetzten
-// Filtern, und die Kontextzeile folgt seiner Wahl. Ein Bericht ohne Eintrag zeigt keine Leiste und bleibt beim Objekt und
-// Zeitraum der Seitenleiste.
+// Jeder Bericht hat hier seinen Eintrag: Daraus entsteht seine Leiste (ReportBar), die Seite „Berichte“ nennt ihn bei den gesetzten
+// Filtern, und die Kontextzeile folgt seiner Wahl.
 import type { ReportViewId } from './reports'
 
 // `calendar` Kalenderjahr, `period` Abrechnungszeitraum, `day` Stand heute: genau eine Zählweise je Bericht, damit nie zwei
@@ -31,7 +30,7 @@ export type ReportScope = {
   missing?: Partial<Record<DimensionId, string>>
 }
 
-export const REPORT_SOURCES: Partial<Record<ReportViewId, ReportScope>> = {
+export const REPORT_SOURCES: Record<ReportViewId, ReportScope> = {
   costsByUnit: { counts: 'calendar', time: 'year', dims: ['usage', 'area', 'cost', 'alloc'], groupings: ['property', 'category'] },
   tenantResults: { counts: 'period', time: 'year', dims: ['result', 'stage', 'usage', 'area'], groupings: ['property', 'status'], filterFrom: 'result' },
   vacancy: {

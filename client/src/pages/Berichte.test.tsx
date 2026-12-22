@@ -277,20 +277,24 @@ const stored = () => JSON.parse(sessionStorage.getItem('mietfuchs.berichte.filte
 test('gesetzte Filter stehen schon auf den Kacheln, mit den Berichten, in denen sie gelten, und lassen sich dort abwählen', async () => {
   setFilter({ filters: ['usage:lager'] })
   page()
-  expect(await screen.findByText('Gesetzte Filter, sie gelten in „Kosten je Wohnung“, „Instandhaltung je Objekt“, „Ergebnis je Mieter“, „Belegung“ und „Leerstand und Mietausfall“:')).toBeTruthy()
+  expect(await screen.findByText('Gesetzte Filter, sie gelten in „Kosten je Wohnung“, „Instandhaltung je Objekt“, „Ergebnis je Mieter“, „Ergebnisse der Abrechnungen über die Jahre“, „Belegung“ und „Leerstand und Mietausfall“:')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Lager oder Keller: Filter entfernen' }))
   expect(screen.queryByText(/^Gesetzte Filter/)).toBeNull()
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Berichte', level: 1 }))
   expect(stored().filters).toEqual([])
 })
 
-test('ein Bericht ohne Anschluss zeigt keine Leiste und keine Marken', async () => {
-  setFilter({ filters: ['usage:lager'] })
-  page()
-  fireEvent.click(within(await screen.findByRole('heading', { name: 'Miete im Verlauf' }).then((h) => h.closest('li') as HTMLElement)).getByRole('button'))
-  await screen.findByRole('region', { name: 'Miete im Verlauf' })
-  expect(screen.queryByRole('group', { name: 'Auswahl für den Bericht' })).toBeNull()
-  expect(screen.queryByRole('group', { name: 'Gesetzte Filter' })).toBeNull()
+test('über mehrere Jahre nennt die Kontextzeile sie nach der Zählweise des Berichts', async () => {
+  const context = async (view: 'surplus' | 'costPerM2' | 'resultHistory' | 'rentHistory', time: object) => {
+    setFilter({ time })
+    page(UNITS, TENANCIES, { tab: 'berichte', view, seq: 1 })
+    await screen.findByRole('group', { name: 'Auswahl für den Bericht' })
+    const text = screen.getByTestId('page-context').textContent
+    cleanup()
+    return text?.split(' · ').at(-1)
+  }
+  // Der Sprung setzt den Filter zurück: alle Jahre
+  expect([await context('surplus', {}), await context('costPerM2', {}), await context('resultHistory', {}), await context('rentHistory', {})]).toEqual(['Alle Kalenderjahre', 'Alle Abrechnungsjahre', 'Alle Abrechnungsjahre', 'Alle Jahre'])
 })
 
 test('ein Sprung setzt den Filter zurück; die Kontextzeile folgt der Wahl im Bericht, die Seitenleiste nicht', async () => {
