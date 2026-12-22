@@ -150,6 +150,35 @@ test('CI: Doku-PRs führen jeden Test aus, der Markdown liest', () => {
   for (const f of docTests) assert.ok(fs.existsSync(path.join(dir, '..', f)), `${f} aus DOC_TESTS gibt es nicht`)
 })
 
+// Die Servertests laufen in Teilen nebeneinander (#866). Passt die Zahl in `--test-shard` nicht zur Liste der Teile,
+// liefe ein Teil der Dateien nie, und jeder Job wäre trotzdem grün. Die Pflichtprüfung „Tests und Build“ fasst alles
+// zusammen: Sie muss auf jeden Job warten und auch laufen, wenn einer davor rot oder abgebrochen ist, denn ein
+// übersprungener Job gilt GitHub als bestanden.
+test('CI: die Teile der Servertests decken alle Dateien ab, „Tests und Build“ wartet auf jeden Job', () => {
+  const yml = read('ci.yml')
+  const jobs = new Map([...yml.slice(yml.indexOf('\njobs:\n')).matchAll(/^ {2}([\w-]+):\n([\s\S]*?)(?=^ {2}[\w-]+:\n|^#|(?![\s\S]))/gm)].map((m) => [m[1] ?? '', m[2] ?? '']))
+  const server = jobs.get('server-tests') ?? assert.fail('Job server-tests fehlt in ci.yml')
+  const shards = /^\s+shard: \[([\d, ]+)\]$/m.exec(server)?.[1]?.split(',').map((s) => Number(s.trim())) ?? assert.fail('Liste der Teile fehlt')
+  const calls = [...server.matchAll(/node --test --test-shard=\$\{\{ matrix\.shard \}\}\/(\d+)/g)].map((m) => Number(m[1]))
+  assert.equal(calls.length, 1, 'genau ein Aufruf mit --test-shard')
+  assert.deepEqual(shards, Array.from({ length: calls[0] ?? 0 }, (_, i) => i + 1), 'Teile 1 bis n, n wie in --test-shard')
+  // Die Pflichtprüfung: Name wie im Ruleset, beide Node-Versionen, immer, und erst nach allen übrigen Jobs
+  const gate = jobs.get('test-build') ?? assert.fail('Job test-build fehlt in ci.yml')
+  assert.match(gate, /^ {4}name: Tests und Build \(Node \$\{\{ matrix\.node \}\}\)$/m)
+  assert.match(gate, /^ {8}node: \['24\.15', '24'\]$/m)
+  assert.match(gate, /^ {4}if: always\(\)$/m)
+  const needs = /^ {4}needs: \[([^\]]+)\]$/m.exec(gate)?.[1]?.split(',').map((s) => s.trim()).sort() ?? assert.fail('needs fehlt')
+  assert.deepEqual(needs, [...jobs.keys()].filter((k) => k !== 'test-build').sort())
+  for (const job of needs) {
+    const name = new RegExp(`^\\s+(\\w+): \\$\\{\\{ needs\\.${job}\\.result \\}\\}$`, 'm').exec(gate)?.[1] ?? assert.fail(`${job}: Ergebnis fehlt`)
+    assert.ok(gate.includes(`[ "$${name}" = success ]`), `${job}: Ergebnis muss success sein`)
+  }
+  // Zusammen derselbe Umfang wie `npm test`: Server in den Teilen, Oberfläche und Programmfenster in „Prüfung“
+  const checks = jobs.get('checks') ?? assert.fail('Job checks fehlt in ci.yml')
+  assert.match(checks, /run: npm run test:client$/m)
+  assert.match(checks, /run: npm --prefix desktop test$/m)
+})
+
 // v0.15.1 hielten acht Scanner den Server des Fensters für Schadsoftware. Geprüft wird vor dem Anhängen, mit dem Secret,
 // und über den Server selbst, den Installer und beide Abbilder für den Mac.
 test('Release: VirusTotal prüft vor dem Anhängen', () => {
