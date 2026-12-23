@@ -68,6 +68,8 @@ export default function RentIncreaseRoundsDrawer({ roundId, onRound, onOpen, onC
   useEffect(() => { if (done !== null) result.current?.focus() }, [done])
   const panel = useRef<HTMLDivElement>(null)
   const mode = edit?.mode
+  const editOpen = useRef(false)
+  useEffect(() => { editOpen.current = edit !== null }, [edit])
   useEffect(() => {
     if (mode === undefined) return
     const field = panel.current?.querySelector('input')
@@ -202,7 +204,12 @@ export default function RentIncreaseRoundsDrawer({ roundId, onRound, onOpen, onC
         <div className="stack">
           {done !== null && (
             <div ref={result} tabIndex={-1} className="outline-none">
-              <UndoRun key={done.run.groupId} run={done.run} onClose={dismiss} onUndone={async () => { dismiss(); await reload(); choose(done.back) }} />
+              <UndoRun key={done.run.groupId} run={done.run} onClose={dismiss} onUndone={async (shown) => {
+                if (shown) dismiss()
+                await reload()
+                // Ein inzwischen offenes Formular gehört zur gewählten Runde: umgestellt, speicherte es an der falschen (#1196)
+                if (shown && !editOpen.current) choose(done.back)
+              }} />
             </div>
           )}
           {data !== null && round === null && edit !== null && (

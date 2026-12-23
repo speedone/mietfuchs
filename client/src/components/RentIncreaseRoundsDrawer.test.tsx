@@ -191,3 +191,35 @@ test('der Mieter steht in jeder Zeile zuerst: schmal ist er die Überschrift der
   const cells = screen.getAllByRole('row').slice(1).map((r) => r.querySelector('td')?.textContent)
   expect(cells).toEqual(['Mieter 1', 'Mieter 2'])
 })
+
+// #1196: Der späte Abschluss stellte sonst die Runde unter dem offenen Formular um, und „Umbenennen“ träfe die falsche.
+test('Formular geöffnet, während „Rückgängig“ läuft: Es behält Fokus und Runde und speichert an der richtigen', async () => {
+  await open('q')
+  let release = () => {}
+  const held = new Promise<void>((resolve) => { release = resolve })
+  const inner = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const r = await inner(url, init)
+    if (url.endsWith('/revert')) await held
+    return r
+  })
+  undone = data
+  answer = { status: 200, body: { id: null, name: 'Alt', count: 1, groupId: 7 } }
+  data = { ...data, rounds: data.rounds.slice(0, 1), letters: data.letters.map((l) => (l.roundId === 'q' ? { ...l, roundId: null } : l)) }
+  click('Runde auflösen …')
+  fireEvent.click(ask().getByRole('button', { name: 'Auflösen' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Rückgängig …' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Rückgängig machen' }))
+  await waitFor(() => expect(sent.at(-1)?.url).toMatch(/\/revert$/))
+  click('Runde umbenennen …')
+  const field = await screen.findByRole('textbox', { name: /Name/ })
+  await waitFor(() => expect(document.activeElement).toBe(field))
+  release()
+  await waitFor(() => expect(screen.getAllByRole('option', { name: /Alt/ }).length).toBeGreaterThan(0))
+  expect(document.activeElement).toBe(field)
+  fireEvent.change(field, { target: { value: 'Winter' } })
+  answer = { status: 200, body: { id: 'r', name: 'Winter', count: 2, groupId: 8 } }
+  fireEvent.keyDown(field, { key: 's', ctrlKey: true })
+  await waitFor(() => expect(sent.at(-1)?.method).toBe('PUT'))
+  expect(sent.at(-1)?.url).toMatch(/\/r$/)
+})

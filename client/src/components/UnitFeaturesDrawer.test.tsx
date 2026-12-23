@@ -201,6 +201,7 @@ test('eine neuere Umbenennung während „Rückgängig“: ihre Meldung bleibt s
   await waitFor(() => expect(document.activeElement).toBe(field))
   release()
   await waitFor(() => expect(changed).toHaveBeenCalledTimes(3))
+  expect(changed).toHaveBeenLastCalledWith({ from: 'Loggia', to: 'Balkon' })
   expect(screen.getByText(/heißt jetzt „Kamin“/)).toBeTruthy()
   expect(document.activeElement).toBe(field)
 })
