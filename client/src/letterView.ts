@@ -2,11 +2,12 @@
 // hier nichts: Die Texte setzt der Server ein (shared/letter.ts), die Zahlen stammen aus der Abrechnung.
 import { correctionParagraph, isVatInvoice, vatIdentLabel } from '../../shared/letter.ts'
 import { chargeOf } from '../../shared/vat.ts'
-import type { LetterBlock, LetterTemplates, Property, Settings, Settlement, Statement, StatementLetter, Tenancy } from './types'
+import type { Labor35aGroup, LetterBlock, LetterTemplates, Property, Settings, Settlement, SettlementRow, Statement, StatementLetter, Tenancy } from './types'
 import { chooseLetterBlocks, letterPrintDays, lettersOf, renderLetterText, statementBlocks } from '../../shared/letter.ts'
 import { payDateOf } from '../../shared/letterDates.ts'
 import { undistributedItems, type Undistributed } from './undistributed'
 import { fmtDate, fmtEuro } from './api'
+import { LABOR_35A_GROUPS, LABOR_35A_HEADINGS } from '../../shared/labor35a.ts'
 import { countOf } from '../../shared/wording.ts'
 import { NO_MARKS, type TextMarks } from '../../shared/noticeText.ts'
 import { localToday } from './periodForm'
@@ -275,21 +276,42 @@ export function footnoteText(letter: Pick<StatementLetter, 'values'>): string {
 export function labor35aNotApplicable(st: Pick<Statement, 'unitKind' | 'total35aCents'>): string | null {
   return st.unitKind === 'gewerbe' && st.total35aCents > 0 ? 'Für Gewerbe gibt es keine Bescheinigung nach § 35a EStG.' : null
 }
+// #698: `groups` trennt nach Art wie das Muster des BMF (Anlage 2, Abschnitte A bis C), mit den Zwischensummen der
+// Abrechnung (`total35aByKind`). Leer, solange keine Position eine Art trägt, also auch in jedem früheren Abschluss: Dann
+// druckt die Tabelle `rows` wie zuvor.
 export type Labor35aRow = { service: string, total: string, labor: string, share: string }
-export function labor35aTable(st: Statement, letter: Pick<StatementLetter, 'labor35a'> | null): { full: boolean, rows: Labor35aRow[] } {
+export type Labor35aGroupView = { group: Labor35aGroup, heading: string, rows: Labor35aRow[], subtotal: string }
+export function labor35aTable(st: Statement, letter: Pick<StatementLetter, 'labor35a'> | null): { full: boolean, rows: Labor35aRow[], groups: Labor35aGroupView[] } {
   const frozen = letter?.labor35a
+  const withLabor = st.rows.filter((r) => (r.labor35aCents ?? 0) > 0)
+  const view = (r: SettlementRow): Labor35aRow => {
+    const own = frozen?.[r.costItemId]
+    return {
+      service: r.description && r.description !== r.category ? `${r.category}: ${r.description}` : r.category,
+      total: own ? fmtEuro(own.amountCents) : '',
+      labor: own ? fmtEuro(own.laborCents) : '',
+      share: fmtEuro(r.labor35aCents ?? 0),
+    }
+  }
+  const byKind = st.total35aByKind
   return {
     full: frozen !== undefined,
-    rows: st.rows.filter((r) => (r.labor35aCents ?? 0) > 0).map((r) => {
-      const own = frozen?.[r.costItemId]
-      return {
-        service: r.description && r.description !== r.category ? `${r.category}: ${r.description}` : r.category,
-        total: own ? fmtEuro(own.amountCents) : '',
-        labor: own ? fmtEuro(own.laborCents) : '',
-        share: fmtEuro(r.labor35aCents ?? 0),
-      }
+    rows: withLabor.map(view),
+    groups: byKind === undefined ? [] : LABOR_35A_GROUPS.flatMap((group) => {
+      const cents = byKind[group]
+      return cents === undefined ? [] : [{
+        group, heading: LABOR_35A_HEADINGS[group], rows: withLabor.filter((r) => (r.labor35aKind ?? 'ohneAngabe') === group).map(view), subtotal: fmtEuro(cents),
+      }]
     }),
   }
+}
+
+// Am Bildschirm einer offenen Abrechnung (#698): welche Positionen noch keine Art tragen. Kein Hinweis der Berechnung, denn
+// an den Beträgen ändert die Art nichts, und die Bescheinigung gilt auch ohne.
+export function labor35aKindMissing(st: Pick<Statement, 'rows'>): string | null {
+  const names = [...new Set(st.rows.filter((r) => (r.labor35aCents ?? 0) > 0 && r.labor35aKind === undefined).map((r) => `„${r.description}“`))]
+  if (names.length === 0) return null
+  return `Ohne Art der Arbeitskosten: ${names.join(', ')}. Wählen Sie sie auf der Seite „Kosten“ an der Position, dann nennt die Bescheinigung je Art eine Zwischensumme.`
 }
 
 // Absender fehlt (Praxistest): Ohne Namen des Vermieters (Einstellungen oder Objekt) druckt das Anschreiben weder

@@ -6,7 +6,8 @@ import type {
   AssessmentLine, AssessmentLineState, AssessmentView, CostItem, Extraction, LineFields, LineSuggestion, Meter, PeriodKey, PeriodRules, PropertyKind,
   StoredAssessment, StoredAssessmentLine, Unit, VatByRate,
 } from '../../shared/types.ts'
-import { isNotAllocable, matchCategory } from '../../shared/categories.ts'
+import { suggestLabor35aKind } from '../../shared/labor35a.ts'
+import { isNotAllocable, isReserveCategory, matchCategory, isFinancingText, unclearCostText } from '../../shared/categories.ts'
 import { calendarPeriod, formatDayRange, periodContext, periodLabel, periodOfKey } from '../../shared/period.ts'
 import { normalizedText, sameCostCandidates } from '../../shared/duplicates.ts'
 import { costItemBody, euro, showsTaxUnitField, type CostItemDraft } from '../../shared/costItem.ts'
@@ -90,7 +91,8 @@ export function lineCandidates<T extends CostItem>(
   const pool = candidatePool(others, line.amountCents, booked)
   const ownPool = candidatePool(own, line.amountCents, booked)
   const target = receipt.target ?? calendarPeriod(a.year)
-  const same = sameCostCandidates(pool, { propertyId: a.propertyId, period: target, category: line.category, description: line.description, vendor: a.vendor ?? '' })
+  // Mit dem Betrag wie in `scorePosition`, sonst rät die Ampel zum Verknüpfen und die Auswahl bietet es nicht an (#1207).
+  const same = sameCostCandidates(pool, { propertyId: a.propertyId, period: target, category: line.category, description: line.description, vendor: a.vendor ?? '', amountCents: line.amountCents })
   const extra = [...own.filter((i) => ownPool.includes(i)), ...[...attached, ...twin].filter((i) => pool.includes(i))]
     .filter((i) => i.period === target && !same.includes(i))
   return { candidates: [...extra, ...same], attached, twin, own }
@@ -148,13 +150,18 @@ const toCents = (eur: number | null | undefined): number | null =>
 // nicht lesen konnte, bleibt `null` und ist etwas anderes als 0.
 export function linesFromExtraction(ex: Extraction): NewLine[] {
   return (ex.positions ?? []).map((p) => {
-    let category = matchCategory(p.category || '')
+    const named = matchCategory(p.category || '')
+    let category = named
     let categoryGuessed = false
-    if (category === 'Sonstige Betriebskosten') {
+    if (!isReserveCategory(named) && isFinancingText(unclearCostText(p.description))) {
+      // Tilgung, Kreditrate und Ähnliches (#1207): bewusst ohne Kostenart, gleich was die KI nennt; der Vermieter wählt.
+      // Bei Sanierung, Anwalt oder Makler bleibt die Kostenart der KI stehen, die Ampel nennt den Grund.
+      category = ''
+    } else if (named === 'Sonstige Betriebskosten') {
       const byDesc = matchCategory(p.description || '')
       if (byDesc !== 'Sonstige Betriebskosten') {
         category = byDesc
-        categoryGuessed = true
+        categoryGuessed = byDesc !== ''
       }
     }
     return { description: p.description, category, categoryGuessed, amountCents: toCents(p.amountEur), labor35aCents: toCents(p.labor35aEur) }
@@ -218,6 +225,7 @@ export function lineDraft(fields: LineFields, extra: { vendor: string; invoiceFi
     invoiceFile: extra.invoiceFile,
     amountCents: fields.amountCents,
     labor35aCents: fields.labor35aCents ?? 0,
+    ...(fields.labor35aKind === undefined ? {} : { labor35aKind: fields.labor35aKind }),
     key: taxUnit ? 'direct' : fields.key,
     directUnitId: taxUnit ?? (a?.directUnitId && known.has(a.directUnitId) ? a.directUnitId : null),
     meterType: a?.meterType ?? null,
@@ -344,8 +352,12 @@ function suggestLine(line: StoredAssessmentLine, a: BoundAssessment, others: rea
   const target = bookingPeriod(rules, a)
   const at = periodContext(rules, target)
   const defaults = aiPositionDefaults(line.category, ctx.units, ctx.meters, { items: ctx.items, year: a.year, at, propertyKind: ctx.propertyKind }, line.description)
+  // Art der Arbeitskosten (#698) nach Kostenart und Bezeichnung, nie vom Modell. Ist schon die Kostenart geraten, bleibt sie
+  // offen: Ein geratener Vorschlag ist nie vorausgewählt.
+  const laborKind = (line.labor35aCents ?? 0) > 0 && !line.categoryGuessed ? suggestLabor35aKind(line.category, line.description) : null
   const fields: LineFields = {
     description: line.description, category: line.category, amountCents: line.amountCents, labor35aCents: line.labor35aCents,
+    ...(laborKind === null ? {} : { labor35aKind: laborKind }),
     key: defaults.key, allocation: defaults.allocation, externalTotalCents: null,
   }
   const pool = candidatePool(others, line.amountCents, ctx.booked)
@@ -456,6 +468,7 @@ function suggestLine(line: StoredAssessmentLine, a: BoundAssessment, others: rea
       formOnly: c.key === 'amounts' || c.key === 'external' || isInvoicePart(rules, c) || split !== null,
       part: isInvoicePart(rules, c),
       ...(split !== null ? { splitLine: true } : {}),
+      ...(c.labor35aKind === undefined && !ctx.booked.some((l) => l.costItemId === c.id) ? { laborKindOpen: true } : {}),
     })),
     sameReceipt: sameReceipt.map((c) => ({ id: c.id, description: c.description, amountCents: c.amountCents, invoiceFile: c.invoiceFile ?? null, key: c.key, formOnly: false })),
     level,

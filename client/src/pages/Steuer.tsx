@@ -31,6 +31,7 @@ import { NoticeBox, TextNotice } from '../components/Notice'
 import CheapRentCard from '../components/CheapRentCard'
 import { ownedText, percentText, verdictText } from '../cheapRent'
 import { andList } from '../../../shared/wording.ts'
+import { LOAN_INTEREST_NOTE, LOAN_INTEREST_SPLIT_NOTE } from '../../../shared/surplusYears.ts'
 import { monthSpanText } from '../../../shared/heatingPeriod.ts'
 import { OPERATING_POWER_KEPT, OPERATING_POWER_REPORTED } from '../../../shared/operatingPower.ts'
 import { anlageVLines } from '../anlageV'
@@ -511,7 +512,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
                       <span className="block">
                         {fmtEuro(u.gratuitousCents)} der Werbungskosten dieser Wohnung sind als unentgeltlicher Teil nicht abziehbar
                         (entgeltlich {percentText(u.paidFactor)}); die Spalte „abziehbar“ zeigt sie schon gekürzt, bitte nicht ein zweites Mal
-                        kürzen. Abschreibung und Schuldzinsen der Wohnung kürzen Sie nach derselben Quote.
+                        kürzen. Die Abschreibung der Wohnung und Schuldzinsen, die nicht unter den Kosten stehen, kürzen Sie nach derselben Quote.
                       </span>
                     )}
                   </>}
@@ -547,6 +548,15 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
                   {data.reserveSuspects.length === 1 ? 'Sie steht' : 'Sie stehen'} oben in den Werbungskosten. Abziehbar ist eine
                   Zuführung erst, wenn die Gemeinschaft das Geld ausgibt (BFH, Urteil vom 14.01.2025, IX R 19/24).
                 </>}
+              />
+            )}
+            {hints.includes('repaymentSuspected') && (
+              <NoticeBox
+                level="warning"
+                title="Vielleicht Tilgung in den Werbungskosten"
+                context={(data.repaymentSuspects ?? []).map((r) => `„${r.description}“ (${fmtEuro(r.amountCents)})`).join(', ')}
+                action={<>Nur die Zinsen sind Werbungskosten, die Tilgung nicht. Ändern Sie unter <em>Kosten</em> den Betrag auf den Zinsanteil laut Bank und nennen Sie die Position „Zinsanteil“.</>}
+                more="Mietfuchs rechnet mit dem erfassten Betrag und ändert nichts von selbst (§ 9 Abs. 1 Satz 3 Nr. 1 EStG)."
               />
             )}
             {/* #96 PR 1 (A4.2): umgekehrt eine Entnahme unter „Nicht umlagefähig“. Die Zahl bleibt, nur die Zeile hängt daran. */}
@@ -901,14 +911,15 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
               <NoticeBox
                 level="hint"
                 title="Was diese Übersicht nicht rechnet"
-                action="Abschreibung und Schuldzinsen tragen Sie selbst ein; diese Angaben kennt Mietfuchs nicht. Größeren Erhaltungsaufwand verteilt Mietfuchs, wenn Sie es an der Position wählen (§ 82b EStDV). Die Kürzung bei verbilligter Vermietung rechnet Mietfuchs für die erfassten Kosten, wenn Sie unten die ortsübliche Miete eintragen."
+                action={`Die Abschreibung tragen Sie selbst ein; Mietfuchs kennt sie nicht. ${LOAN_INTEREST_NOTE} Größeren Erhaltungsaufwand verteilt Mietfuchs, wenn Sie es an der Position wählen (§ 82b EStDV). Die Kürzung bei verbilligter Vermietung rechnet Mietfuchs für die erfassten Kosten, wenn Sie unten die ortsübliche Miete eintragen.`}
                 more={<>
                   Nicht gerechnet werden: die Abschreibung (AfA) des Gebäudes, die ebenfalls nur anteilig abziehbar
-                  ist (Zeilen 33 und 34); Schuldzinsen, die der Zuordnung des Darlehens folgen und nicht der Fläche; und bei verbilligter
-                  Vermietung die Kürzung von Abschreibung und Schuldzinsen. Wo der Vordruck die Kürzung bei verbilligter
+                  ist (Zeilen 33 und 34), und bei verbilligter Vermietung die Kürzung der Abschreibung und der Schuldzinsen, die nicht unter
+                  den Kosten stehen. Wo der Vordruck die Kürzung bei verbilligter
                   Vermietung abfragt (bisher in den Zeilen 87 und 88 genannt, am Vordruck noch nicht geprüft), sehen Sie bitte im
                   Vordruck des Jahres nach; die Spalte „abziehbar“ dieser Übersicht ist schon gekürzt und darf nicht ein zweites
-                  Mal gekürzt werden.
+                  Mal gekürzt werden.{' '}
+                  {LOAN_INTEREST_SPLIT_NOTE}
                 </>}
               />
             )}

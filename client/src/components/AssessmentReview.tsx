@@ -2,12 +2,12 @@
 // Vorschlag und Kandidaten, die Vorschau des Servers und das Buchen genau dieser Vorschau.
 // Der Eingang und die KI auf der Kostenseite benutzen sie; „Weiter prüfen“ an einem Beleg ohne
 // Position springt zu ihr (#490). Die Entscheidungslogik steht in client/src/assessment.ts.
-import { smokeDetectorHint } from '../costForm'
+import { descriptionHint, INTEREST_ONLY_LABEL, interestOnlyDescription } from '../costForm'
 import { useEffect, useRef, useState } from 'react'
 import type { AssessmentView, BookingPreview, EquipmentKind, MeterType, Unit } from '../types'
 import { errorText, fmtEuro } from '../api'
 import {
-  ampelNote, bookDecisions, lineVatNote, editedGreenLines, bookedLines, categoryOptions, combinableLines, linkAllRows, openCredits, sameReceiptTargets, changeAssessmentYear, decisionsOf, fromSameReceipt, initialRows, linesShape, linkChoices, noteGroups, planDecisions, previewLines, bookingTarget, reasonChips, shownRow, withConfirmed, yearOptions, confirmLabel, PREPAID_ADVICE, taxUnitChoices, taxUnitPatch, type RowAction, type RowDraft,
+  ampelNote, bookDecisions, lineVatNote, editedGreenLines, bookedLines, categoryOptions, combinableLines, linkAllRows, openCredits, sameReceiptTargets, changeAssessmentYear, decisionsOf, fromSameReceipt, initialRows, linesShape, linkChoices, noteGroups, openReasons, planDecisions, previewLines, shownLaborKind, bookingTarget, reasonChips, shownRow, withConfirmed, yearOptions, confirmLabel, PREPAID_ADVICE, taxUnitChoices, taxUnitPatch, type RowAction, type RowDraft,
 } from '../assessment'
 import { aiPositionDefaults, type KeyContext } from '../costForm'
 import AiKeyCell from './AiKeyCell'
@@ -21,6 +21,7 @@ import { ErrorSummary, useFormError } from './ErrorSummary'
 import { NoticeBox } from './Notice'
 import { receiptHref } from '../eInvoiceView'
 import Term from './Term'
+import Labor35aKindField from './Labor35aKindField'
 import CombineLinesDrawer from './CombineLinesDrawer'
 import { showsTaxUnitField } from '../../../shared/costItem.ts'
 
@@ -257,7 +258,7 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
       )}
       {a.laborFromTotal && (
         <NoticeBox level="warning" action={<>
-          Der Arbeitskostenanteil nach § 35a EStG stand nur als ein Betrag auf der Rechnung. Mietfuchs hat ihn nach Beträgen auf die Positionen verteilt; Fahrtkosten und Material gehören streng genommen nicht dazu.
+          Der Arbeitskostenanteil nach § 35a EStG stand nur als ein Betrag auf der Rechnung. Mietfuchs hat ihn nach Beträgen auf die Positionen verteilt; Material gehört nicht dazu, Maschinen- und Fahrtkosten schon.
         </>} />
       )}
       <Table className="assessment-table row-groups">
@@ -278,7 +279,7 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
                 <tbody key={line.idx}><tr>
                   <td><span className="ampel gruen" /></td>
                   <td colSpan={3}>
-                    {line.description} · {line.category}
+                    {line.description}{line.category && ` · ${line.category}`}
                     <div className="muted">{line.itemParts && line.partsDeleted
                       // Teile gelöscht (#1027): nur, was übrig ist; der Betrag der Zeile steht so nicht mehr in den Kosten.
                       ? `✓ ${line.state === 'created' ? 'angelegt' : 'verknüpft'}; übrig ist ${line.itemParts.map((p) => `${p.periodLabel} ${fmtEuro(p.amountCents)}`).join(', ')}, übrige Teile gelöscht`
@@ -314,6 +315,7 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
               )
             }
             const s = line.suggestion
+            const laborKind = shownLaborKind(row, line)
             return (
               <tbody key={line.idx}>
                 {/* Zwei Zeilen je Position (M10 aus #341): „Was geschieht?“ mit den langen Einträgen zum Verknüpfen über drei
@@ -322,7 +324,7 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
                     Je Position ein <tbody>, damit die zwei Zeilen als Gruppe erkennbar sind (row-groups, Durchsicht von M10). */}
                 <tr>
                   <td rowSpan={2}>
-                    <span className={`ampel ${s?.level ?? 'gruen'}`} title={s?.reasons.join('\n')} />
+                    <span className={`ampel ${s?.level ?? 'gruen'}`} title={openReasons(line, row).join('\n')} />
                     {ampelNote(a, line) && <span className="sr-only" data-ampel-note>{ampelNote(a, line)}</span>}
                   </td>
                   <td colSpan={3}>
@@ -354,13 +356,25 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
                     <input aria-label="Beschreibung" value={row.description} onChange={(e) => patch(line.idx, { description: e.target.value })} className="input-wide" />
                     {/* #714: derselbe Satz wie im Kostenformular, wenn eine umlagefähige Zeile Rauchwarnmelder nennt; solange
                         die Zeile offen ist oder angelegt wird (bei „Verwerfen“ oder „Verknüpfen“ gibt es hier nichts zu entscheiden) */}
-                    {(row.action === 'create' || row.action === '') && smokeDetectorHint(row) !== null && <small className="muted">{smokeDetectorHint(row)}</small>}
+                    {(row.action === 'create' || row.action === '') && descriptionHint(row) !== null && !openReasons(line, row).includes(descriptionHint(row) ?? '') && <small className="muted">{descriptionHint(row)}</small>}
+                    {(row.action === 'create' || row.action === '') && interestOnlyDescription(row) !== null && (
+                      <div className="below-field"><button type="button" className="btn small secondary" onClick={(e) => {
+                        patch(line.idx, { description: interestOnlyDescription(row) ?? row.description })
+                        e.currentTarget.closest('td')?.querySelector('input')?.focus()
+                      }}>{INTEREST_ONLY_LABEL}</button></div>
+                    )}
                   </td>
                   <td data-label="Kostenart">
                     <select aria-label="Kostenart" value={row.category}
                       onChange={(e) => patch(line.idx, { category: e.target.value, externalTotalAmount: '', taxUnitId: undefined, ...aiPositionDefaults(e.target.value, units, [], keyContext, row.description) })}>
+                      {row.category === '' && <option value="">Bitte wählen</option>}
                       {categoryOptions(row.category).map((c) => <option key={c}>{c}</option>)}
                     </select>
+                    {/* #698: unter der Kostenart, aus der sie vorgeschlagen ist (die Betragsspalte ist zu schmal); beim Verknüpfen
+                        nur, wenn die Position noch keine nennt (`shownLaborKind`) */}
+                    {laborKind !== null && (
+                      <Labor35aKindField compact value={laborKind.kind} suggested={laborKind.suggested} onChange={(labor35aKind) => patch(line.idx, { labor35aKind })} />
+                    )}
                   </td>
                   <td data-label="Umlageschlüssel">
                     <AiKeyCell position={row} units={units} meterTypes={meterTypes} deviceKinds={deviceKinds} onChange={(p) => patch(line.idx, p)} />
@@ -419,7 +433,7 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
           in einer Zeile scrollten sie auf dem Handy mit (Durchsicht zu #170). */}
       <div>
         {/* Jede Begründung einmal (`reasonChips`): Eine Rechnung mit vielen Zeilen nannte sonst dieselbe je Zeile. */}
-        {reasonChips(a).map((c) => <span key={c.text} className={`chip ${c.level}`}>{c.text}</span>)}
+        {reasonChips(a, shown).map((c) => <span key={c.text} className={`chip ${c.level}`}>{c.text}</span>)}
       </div>
       {a.lines.flatMap((l) => (l.state === 'open' ? (l.suggestion?.candidates ?? []).filter((c) => c.formOnly).map((c) => (
         <div key={`${l.idx}-${c.id}`} className="warn">

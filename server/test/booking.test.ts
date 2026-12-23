@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { CostItem, LineDecision, LineFields } from '../../shared/types.ts'
+import type { CostItem, Labor35aKind, LineDecision, LineFields } from '../../shared/types.ts'
 import type { OpenedDatabase } from '../src/db/open.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { closeSettlement, createEntity, createProperty, removeEntity, updateEntity } from '../src/db/repository.ts'
@@ -65,7 +65,48 @@ function done(o: BookingOutcome): { changed: boolean } {
   if (o.kind !== 'done') return assert.fail(`nicht gebucht: ${JSON.stringify(o)}`)
   return o
 }
-const link = (idx: number, costItemId: string): LineDecision => ({ idx, action: 'link', costItemId })
+const link = (idx: number, costItemId: string, labor35aKind?: Labor35aKind): LineDecision => ({ idx, action: 'link', costItemId, ...(labor35aKind ? { labor35aKind } : {}) })
+
+test('#698 Art der Arbeitskosten: vorgeschlagen nur bei Lohn und sicherer Kostenart, beim Anlegen gespeichert, beim Verknüpfen bleibt die der Position', async () => {
+  await withWorld(async (w) => {
+    await estimate(w, 'hw', { category: 'Hauswart', description: 'Hauswart', labor35aCents: 1000, labor35aKind: 'beschaeftigung' })
+    const r = await receipt(w, 'haus.pdf', [
+      line('Wartung', 'Aufzug', 20000, 15000), { ...line('Wartung', 'Aufzug', 21000, 15000), categoryGuessed: true }, line('Strom', 'Aufzug', 9000), line('Hausmeister', 'Hauswart', 50000, 40000),
+    ])
+    const v = await view(w, r)
+    assert.deepEqual(v?.lines.map((l) => l.suggestion?.fields.labor35aKind), ['handwerk', undefined, undefined, 'dienstleistung'])
+    done(await book(w, r, [{ idx: 0, action: 'create', fields: fields('Wartung', 'Aufzug', 20000, { labor35aCents: 15000, labor35aKind: 'handwerk' }) }, link(3, 'hw')]))
+    const all = await items(w)
+    assert.equal(all.find((i) => i.description === 'Wartung')?.labor35aKind, 'handwerk')
+    const kept = all.find((i) => i.id === 'hw')
+    assert.deepEqual([kept?.labor35aCents, kept?.labor35aKind], [40000, 'beschaeftigung'])
+    const raw = (labor35aKind: unknown) => parseDecisions([{ idx: 0, action: 'create', fields: { ...fields('x', 'Aufzug', 100), labor35aKind } }])
+    assert.ok('error' in raw('minijob'), 'eine unbekannte Art wird abgelehnt')
+    assert.ok('decisions' in raw(null))
+  })
+})
+
+test('#698 Verknüpfen mit einer Schätzung ohne Art: die Wahl der Zeile gilt, verschiedene bleiben offen, ein Widerspruch wird gesagt', async () => {
+  await withWorld(async (w) => {
+    await estimate(w, 'hw', { category: 'Hauswart', description: 'Hauswart' })
+    await estimate(w, 'au', { category: 'Aufzug', description: 'Aufzug' })
+    await estimate(w, 'alt', { category: 'Gartenpflege', description: 'Garten', labor35aCents: 500, labor35aKind: 'handwerk' })
+    const r = await receipt(w, 'haus.pdf', [line('Hausmeister', 'Hauswart', 50000, 40000), line('Wartung', 'Aufzug', 10000, 5000), line('Hausmeister Aufzug', 'Aufzug', 10000, 5000), line('Garten', 'Gartenpflege', 30000, 20000)])
+    const v = await view(w, r)
+    const open = (idx: number, id: string) => v.lines[idx]?.suggestion?.candidates.find((c) => c.id === id)?.laborKindOpen
+    assert.deepEqual([open(0, 'hw'), open(3, 'alt')], [true, undefined])
+    const decisions: LineDecision[] = [
+      link(0, 'hw', 'dienstleistung'), link(1, 'au', 'handwerk'), link(2, 'au', 'dienstleistung'), link(3, 'alt', 'dienstleistung'),
+    ]
+    const { notices } = await plan(w, r, decisions)
+    done(await book(w, r, decisions))
+    const kind = async (id: string) => (await items(w)).find((i) => i.id === id)?.labor35aKind
+    assert.deepEqual([await kind('hw'), await kind('au'), await kind('alt')], ['dienstleistung', undefined, 'handwerk'])
+    assert.ok(notices.some((n) => n.includes('Art der Arbeitskosten: Haushaltsnahe Dienstleistung')))
+    assert.ok(notices.some((n) => n.includes('verschiedene Arten')))
+    assert.ok('error' in parseDecisions([{ idx: 0, action: 'link', costItemId: 'hw', labor35aKind: 'minijob' }]))
+  })
+})
 
 test('Abnahme A: Wasser 700 € + 800 € gegen eine Schätzung von 1.500 € ergibt eine Position über 1.500 €', async () => {
   await withWorld(async (w) => {
@@ -783,5 +824,31 @@ test('Ampel über zwei Belege (Integrationsdurchsicht): Zwillinge unter den ande
     // Und a.pdf rechnet mit c.pdf, nicht mit seinem Zwilling: ebenfalls +50 %.
     const a = liste.find((v) => v.file === 'a.pdf')?.lines[0]?.suggestion?.reasons ?? assert.fail('a.pdf fehlt in der Liste')
     assert.ok(a.includes('+50 % gegenüber Vorjahr'), a.join(' | '))
+  })
+})
+
+test('#1207: „schon erfasst“ steht nur da, wenn die Auswahl das Verknüpfen auch anbietet', async () => {
+  await withWorld(async (w) => {
+    await estimate(w, 'rate', { category: 'Nicht umlagefähig', description: 'Kreditrate Januar', amountCents: 90000 })
+    await estimate(w, 'fremd', { category: 'Hauswart', description: 'Hausmeister', amountCents: 80000 })
+    await estimate(w, 'abwasser', { description: 'Abwasser', amountCents: 70000 })
+    const r = await receipt(w, 'gemischt.pdf', [
+      line('Kreditrate Januar', '', 90000), line('Kreditrate Februar', '', 80000), line('Frischwasser', 'Wasser/Abwasser', 70000),
+    ], { vendor: 'Bank' })
+    const v = await view(w, r)
+    const seen = v?.lines.map((l) => [(l.suggestion?.reasons ?? []).some((x) => x.startsWith('schon erfasst')), l.suggestion?.candidates.map((c) => c.id)])
+    assert.deepEqual(seen, [[true, ['rate']], [false, []], [true, ['abwasser']]])
+  })
+})
+
+test('#1207: Tilgung mit einer Zinsposition verknüpfen: Die Vorschau warnt', async () => {
+  await withWorld(async (w) => {
+    await estimate(w, 'zinsen', { category: 'Nicht umlagefähig', description: 'Darlehenszinsen', amountCents: 30000 })
+    await estimate(w, 'rate', { category: 'Nicht umlagefähig', description: 'Kreditrate', amountCents: 30000 })
+    const r = await receipt(w, 'bank.pdf', [line('Tilgung Januar', '', 60000), line('Darlehenszinsen Januar', 'Nicht umlagefähig', 30000)], { vendor: 'Bank' })
+    const warned = async (d: LineDecision[]) => (await plan(w, r, d)).notices.some((n) => /nur die Zinsen sind Werbungskosten/i.test(n))
+    assert.equal(await warned([link(0, 'zinsen')]), true)
+    assert.equal(await warned([link(1, 'zinsen')]), false)
+    assert.equal(await warned([link(0, 'rate')]), true)
   })
 })

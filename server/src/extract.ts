@@ -229,12 +229,15 @@ Wichtige Regeln:
 - Kosten für Instandhaltung, Reparaturen oder Verwaltung sind "Nicht umlagefähig".
   Die Zuführung zur Erhaltungs- oder Instandhaltungsrücklage ist "Zuführung Erhaltungsrücklage",
   eine Entnahme aus der Rücklage (daraus bezahlte Erhaltung) ist "Entnahme Erhaltungsrücklage".
+- Weist ein Kontoauszug oder Darlehensauszug Zinsen und Tilgung getrennt aus, gib sie als getrennte
+  Positionen an. Beide sind "Nicht umlagefähig"; das Wort Zinsen, Tilgung oder Rate bleibt in der Beschreibung.
 - Beträge in Euro mit Dezimalpunkt, so wie sie auf der Rechnung stehen. Rechne nichts um.
 - Stehen die Positionsbeträge ohne Umsatzsteuer da und taucht die Steuer erst in der Summe auf
   (häufig bei Handwerkern und Schornsteinfegern), setze positionsAreNet auf true. Die Positionen
   bleiben dann netto, wie gedruckt; das Hochrechnen übernimmt Mietfuchs.
 - Weist die Rechnung Arbeits-/Lohnkosten gesondert aus (häufig bei Handwerkern, Gartenpflege,
   Schornsteinfeger als "Anteil nach §35a EStG"), gib sie als labor35aEur an, sonst null.
+  In Rechnung gestellte Fahrt- und Maschinenkosten zählen zu den Arbeitskosten, Material nicht.
 - Nennt die Rechnung die Arbeitskosten nur als einen Betrag für das Ganze ("Im Rechnungsbetrag
   sind Arbeitskosten in Höhe von 90,56 EUR enthalten"), gib diesen als labor35aTotalEur an und
   lass labor35aEur je Position null. Erfinde keine Aufteilung.
@@ -258,7 +261,7 @@ const CATEGORY_GUIDE = `- "Grundsteuer": Grundsteuer A/B (Position im Grundbesit
 - "Kabel/Antenne": Kabelanschluss, Breitband
 - "Heizung und Warmwasser": Brennstoff (Heizöl, Gas, Pellets), Fernwärme, Wärmecontracting, Wartung der Heizung, Betriebsstrom der Heizung, Messdienst (Techem, ista, Brunata, Minol), Warmwasser. Reparaturen an der Heizung sind "Nicht umlagefähig"
 - "Sonstige Betriebskosten": andere LAUFENDE Betriebskosten (z. B. Dachrinnenreinigung, Wartung Rauchmelder)
-- "Nicht umlagefähig": Reparaturen, Instandhaltung, Verwaltung, Mahn-/Bankgebühren, einmalige Anschaffungen, Miete oder Leasing von Rauchwarnmeldern (nur ihre Wartung ist "Sonstige Betriebskosten"; eine Position, die Miete und Wartung in EINEM Betrag nennt, bleibt "Sonstige Betriebskosten" mit der Beschreibung wie gedruckt)
+- "Nicht umlagefähig": Reparaturen, Instandhaltung, Verwaltung, Zinsen, Tilgung und Raten eines Kredits, Erbbauzins, Mahn-/Bankgebühren, Anwalts-, Notar- und Maklerkosten, Sanierungen, einmalige Anschaffungen, Miete oder Leasing von Rauchwarnmeldern (nur ihre Wartung ist "Sonstige Betriebskosten"; eine Position, die Miete und Wartung in EINEM Betrag nennt, bleibt "Sonstige Betriebskosten" mit der Beschreibung wie gedruckt)
 - "Zuführung Erhaltungsrücklage": Zuführung zur Erhaltungs- oder Instandhaltungsrücklage in der Hausgeldabrechnung einer Eigentumswohnung. Eine Entnahme aus der Rücklage, also eine daraus bezahlte Erhaltungsmaßnahme, ist "Entnahme Erhaltungsrücklage"
 - "Entnahme Erhaltungsrücklage": Entnahme aus der Erhaltungs- oder Instandhaltungsrücklage in der Hausgeldabrechnung einer Eigentumswohnung, also eine Erhaltungsmaßnahme, die die Gemeinschaft aus der Rücklage bezahlt hat`
 

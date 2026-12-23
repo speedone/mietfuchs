@@ -271,6 +271,10 @@ const LAGEN: Record<TaxHint, Lage> = {
     report: REPORT({ reserveSuspects: [{ costItemId: 'v', description: 'Instandhaltungsrücklage 2025', amountCents: 90000 }] }),
     text: /Vielleicht eine Zuführung zur Erhaltungsrücklage/,
   },
+  repaymentSuspected: {
+    report: REPORT({ repaymentSuspects: [{ costItemId: 'k', description: 'Kreditrate Januar', amountCents: 90000 }] }),
+    text: /Nur die Zinsen sind Werbungskosten, die Tilgung nicht/,
+  },
   // #259: Nutzungswechsel im Jahr; das Leerstandsurteil steht unter „Mehr dazu“.
   usageChangedInYear: {
     report: REPORT({ usageChangedUnits: ['EG'] }),
@@ -318,7 +322,7 @@ const LAGEN: Record<TaxHint, Lage> = {
   mixedUseChangedInYear: { report: MIXED([POS()], { selfUseChangedInYear: true }), text: /Ohne eingetragenen Nutzungswechsel/ },
   mixedUseClosedChanged: { report: MIXED([POS()], { closedSelfUseDiffers: true }), text: /gilt der eingefrorene Stand/ },
   mixedUseLabor35a: { report: MIXED([POS({ labor35aCents: 50000 })]), text: /in Ihrer eigenen Steuererklärung/ },
-  mixedUseNotCalculated: { report: MIXED(), text: /Nicht gerechnet werden/ },
+  mixedUseNotCalculated: { report: MIXED(), text: /Für Schuldzinsen gibt es keine eigene Kostenart/ },
   mixedUseExcludedArea: {
     report: MIXED([POS({ allocation: 'area', category: 'Grundsteuer', privateCents: 100000, deductibleCents: 200000, amountCents: 300000, settlementPrivateCents: 150000 })], { excludedExists: true }),
     text: /über das ganze Gebäude/,

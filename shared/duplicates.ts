@@ -167,14 +167,17 @@ function waterLinked(i: DuplicateItem, q: CostQuery): boolean {
 // gleicher Rechnungssteller, und nie eine Gutschrift zu einer Rechnung oder umgekehrt. Nicht dazu
 // zählen Direktzuordnungen an verschiedene Wohnungen (`separateUnits`) und, bei der Heizung und bei
 // Wasser/Abwasser, was nichts verbindet (`heatingLinked`, `waterLinked`). In der Reihenfolge der Liste.
+// Ohne Kostenart (#1207, eine offene Zeile) unter allen Kostenarten: ähnliche Beschreibung oder derselbe Steller verbindet,
+// sonst würde die Rechnung nach der Wahl der Kostenart unbemerkt ein zweites Mal gebucht. Der Betrag allein ist Zufall.
 export function sameCostCandidates<T extends DuplicateItem>(items: readonly T[], q: CostQuery): T[] {
-  const loose = LOOSE_CATEGORIES.includes(q.category)
+  const open = q.category === ''
+  const loose = open || LOOSE_CATEGORIES.includes(q.category)
   const heating = q.category === HEATING_CATEGORY
   const water = q.category === WATER_CATEGORY
   return items.filter((i) =>
     i.id !== q.excludeId &&
     i.period === q.period &&
-    i.category === q.category &&
+    (open || i.category === q.category) &&
     !oppositeSign(i.amountCents, q.amountCents) &&
     !separateUnits(i, q) &&
     (!heating || heatingLinked(i, q)) &&

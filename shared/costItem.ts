@@ -6,11 +6,14 @@
 // Die Funktionen nehmen **Cent und Codes** und keine Eingabetexte: Was „54,00“ heißt, liest die
 // Oberfläche (parseEuro), und was sie nicht lesen konnte, kommt als `null` herein. Die Meldungen
 // sind dieselben Sätze wie bisher im Formular; client/src/costForm.test.ts hält sie fest.
-import type { CostKey, EquipmentKind, ExternalBasis, ExternalMeasure, HeatingPart, HeatingTarget, MeterType, PeriodKey, Unit } from './types.ts'
+import type { CostKey, EquipmentKind, ExternalBasis, ExternalMeasure, HeatingPart, HeatingTarget, Labor35aKind, MeterType, PeriodKey, Unit } from './types.ts'
 import { HEATING_CATEGORY } from './heating.ts'
 import { PARTICIPANT_KEYS } from './allocation.ts'
 import { isNotAllocable, RESERVE_WITHDRAWAL_CATEGORY } from './categories.ts'
 import { allowsPaidOn, isPaidOnDate } from './paidOn.ts'
+
+// Eine Belegzeile ohne Kostenart (#1207); die Auswertung erkennt den Satz wieder, sobald eine gewählt ist.
+export const CATEGORY_MISSING = 'Bitte wählen Sie die Kostenart.'
 
 // Ein Betrag wie in der Oberfläche (client/src/api.ts, fmtEuro): „612,40 €“.
 export const euro = (cents: number): string => (cents / 100).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })
@@ -67,6 +70,8 @@ export type CostItemDraft = {
   amountCents: number | null
   // 0 heißt kein Lohnanteil, `null` unlesbar
   labor35aCents: number | null
+  // Art der Arbeitskosten (#698): `null` heißt „nicht angegeben“ und leert, fehlend lässt die gespeicherte Angabe stehen.
+  labor35aKind?: Labor35aKind | null
   key: CostKey
   directUnitId: string | null
   meterType: MeterType | null
@@ -107,6 +112,8 @@ export type CostItemBody = {
   vendor: string | null
   amountCents: number
   labor35aCents: number | null
+  // #698: nur wenn der Aufrufer sie kennt, auch ohne Lohnanteil (mehrere Belegzeilen als eine Position: Der Lohn kommt erst mit der nächsten); fehlt sie, lässt der Server die Angabe stehen, `null` leert.
+  labor35aKind?: Labor35aKind | null
   key: CostKey
   directUnitId: string | null
   meterType: MeterType | null
@@ -176,6 +183,8 @@ function amountsOf(m: Record<string, number | null>): Record<string, number> | n
 
 export function costItemBody(d: CostItemDraft, units: readonly Unit[], period: PeriodKey): BuildResult {
   if (!d.description.trim()) return { error: 'Bitte eine Beschreibung angeben.' }
+  // Eine Belegzeile, zu der Mietfuchs bewusst keine Kostenart vorschlägt (#1207)
+  if (d.category === '') return { error: CATEGORY_MISSING }
   const amount = d.amountCents
   const labor = d.labor35aCents
   const problem = amountProblem(amount, labor, d.category)
@@ -201,6 +210,7 @@ export function costItemBody(d: CostItemDraft, units: readonly Unit[], period: P
     vendor: d.vendor.trim() || null,
     amountCents: amount,
     labor35aCents: labor || null,
+    ...(d.labor35aKind !== undefined ? { labor35aKind: d.labor35aKind } : {}),
     invoiceFile: d.invoiceFile,
     serviceFrom: d.serviceFrom,
     serviceTo: d.serviceTo,

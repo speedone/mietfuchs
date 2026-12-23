@@ -2,7 +2,7 @@
 // § 35a EStG, ohne DOM geprüft. Die Werte kommen aus dem Anschreiben (abgeschlossen also eingefroren) und der Abrechnung.
 import { describe, expect, test } from 'vitest'
 import type { Statement, StatementLetter } from './types'
-import { balanceLabel, contactRows, correctionLine, letterDateOf, footnoteText, infoRows, labor35aTable, labor35aNotApplicable, letterParagraphs, resultRows, statementHeadRows, statementParagraphs, senderMissing, ibanMissing, printsAsInvoice, payOnOf, tenantNumberShown } from './letterView'
+import { balanceLabel, contactRows, correctionLine, letterDateOf, footnoteText, infoRows, labor35aTable, labor35aKindMissing, labor35aNotApplicable, letterParagraphs, resultRows, statementHeadRows, statementParagraphs, senderMissing, ibanMissing, printsAsInvoice, payOnOf, tenantNumberShown } from './letterView'
 
 const plain = (s: string) => s.replace(/[\u00a0\u202f]/g, ' ')
 
@@ -198,6 +198,20 @@ describe('Vorläufiger Stand (#760)', () => {
     expect(balanceLabel(240000, false, u)).toBe('Vorläufiges Ergebnis: Kosten von 3.720,00 € sind noch nicht verteilt'.replace(' €', ' €'))
     expect(balanceLabel(240000, false, null)).toBe('Guthaben zu Ihren Gunsten')
   })
+})
+
+test('#698 § 35a nach Art: Gruppen in der Reihenfolge des Musters mit den Zwischensummen des Servers, Fehlendes zuletzt', () => {
+  const row = (costItemId: string, labor35aCents: number, labor35aKind?: 'handwerk' | 'dienstleistung') =>
+    ({ costItemId, category: 'Hauswart', description: costItemId, totalCents: 180000, keyLabel: 'Wohnfläche', shareCents: 48000, labor35aCents, ...(labor35aKind ? { labor35aKind } : {}) })
+  const rows = [row('Dach', 100, 'handwerk'), row('Alt', 50), row('Garten', 200, 'dienstleistung'), row('Aufzug', 300, 'handwerk')]
+  const s = st({ rows, total35aByKind: { dienstleistung: 200, handwerk: 400, ohneAngabe: 50 } })
+  expect(labor35aTable(s, null).groups.map((g) => [g.group, g.rows.length, plain(g.subtotal)])).toEqual([
+    ['dienstleistung', 1, '2,00 €'], ['handwerk', 2, '4,00 €'], ['ohneAngabe', 1, '0,50 €'],
+  ])
+  expect(labor35aKindMissing(s)).toContain('„Alt“')
+  // ohne Summen je Art (jeder frühere Abschluss) die eine Liste wie zuvor
+  expect(labor35aTable(st({ rows: [row('Alt', 50)] }), null).groups).toEqual([])
+  expect(labor35aKindMissing(st({ rows: [row('Dach', 100, 'handwerk')] }))).toBeNull()
 })
 
 test('#316 E26 Bescheinigung nach § 35a EStG: bei Gewerbe ein Satz statt der Tabelle, ohne Wahl wie heute', () => {

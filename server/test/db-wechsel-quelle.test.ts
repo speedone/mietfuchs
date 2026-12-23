@@ -389,6 +389,29 @@ for (const [was, stehendeNotiz, bewegteNotiz, erwartet] of [
   })
 }
 
+// Art der Arbeitskosten (#698): Sie verteilt nichts und verhindert das Zusammenfassen nicht. Fehlt sie am stehenden Teil,
+// kommt die des bewegten; widersprechen sie sich, gilt sie als nicht angegeben.
+for (const [was, stehende, bewegte, erwartet] of [
+  ['nur am bewegten Teil', null, 'handwerk', 'handwerk'],
+  ['nur am stehenden Teil', 'handwerk', null, 'handwerk'],
+  ['an beiden verschieden', 'handwerk', 'dienstleistung', undefined],
+] as const) {
+  test(`#698: Art der Arbeitskosten ${was}`, async () => {
+    await withDatabase(async (opened) => {
+      await change(opened, MAI_AB_2025)
+      const teile = await opened.write((db) => saveCostItemSplit(db, P, { ...grundsteuer, taxYear: 2025 }, null, ids))
+      const stehend = teile.find((c) => c.period === '2025-01') ?? assert.fail('kein Teil 2025-01')
+      const bewegt = teile.find((c) => c.period === '2025-05') ?? assert.fail('kein Teil 2025-05')
+      await opened.write(async (db) => {
+        await db.update(costItems).set({ labor35aKind: stehende }).where(eq(costItems.id, stehend.id))
+        await db.update(costItems).set({ labor35aKind: bewegte }).where(eq(costItems.id, bewegt.id))
+      })
+      await change(opened, KALENDER)
+      assert.deepEqual((await items(opened)).map((c) => [c.id, c.amountCents, c.labor35aKind]), [[stehend.id, 36500, erwartet]])
+    })
+  })
+}
+
 // Durchsicht #703, H3: Schon angehängt ist eine Notiz, die genau so schon dasteht, nicht ein Absatz einer anderen. Drei
 // Teile kommen zum stehenden; eine Notiz, die zufällig einem Absatz der stehenden gleicht, ist eine eigene und bleibt.
 const ZWEI_WECHSEL_2025: PeriodRules = { startMonth: 1, changes: ['2025-05', '2025-09'] }

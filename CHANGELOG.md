@@ -44,6 +44,16 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mietfuchs vorher nach, und „Was offen bleibt“ beim Archivieren nennt dafür jetzt beide Fälle: Selbst abrechnen Sie,
   wenn der Mieter vor der Eintragung des Erwerbers im Grundbuch ausgezogen ist (BGH, Urteil vom 04.04.2007, VIII ZR
   219/06) ([#1169](https://github.com/speedone/mietfuchs/issues/1169)).
+- Bescheinigung nach § 35a EStG, nach Art getrennt: Neben dem Lohnanteil einer Kostenposition wählen Sie die „Art der
+  Arbeitskosten“ (haushaltsnahe Dienstleistung, Handwerkerleistung oder sozialversicherungspflichtige Beschäftigung).
+  Mietfuchs schlägt sie nach Kostenart und Beschreibung vor, wo das Schreiben des Bundesfinanzministeriums vom 09.11.2016 (geändert
+  am 01.09.2021) eindeutig ist, auch beim Auswerten von Belegen. Die Bescheinigung nennt je Art eine
+  Zwischensumme, wie im Muster des Bundesfinanzministeriums; die Gesamtsumme und alle Beträge bleiben gleich. Ein Minijob
+  beim Vermieter zählt als haushaltsnahe Dienstleistung. Positionen von früher stehen als „Art nicht angegeben“ da, bis Sie
+  den Vorschlag übernehmen; abgeschlossene Abrechnungen bleiben, wie sie sind. Neu in den Dateien: im JSON-Export
+  `labor35aKind` je Zeile und `total35aByKind` je Mieter, im CSV-Export als letzte die Spalte „Art nach § 35a“, jeweils nur, wenn eine
+  Art angegeben ist, und in der CSV-Datei der Kostenliste als letzte die Spalte „Art der Arbeitskosten“
+  ([#698](https://github.com/speedone/mietfuchs/issues/698)).
 
 ### Geändert
 
@@ -55,11 +65,33 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Belege auswerten: Der Hinweis zum verteilten Arbeitskostenanteil sagte, Fahrtkosten gehörten nicht dazu. Richtig ist:
+  In Rechnung gestellte Maschinen- und Fahrtkosten zählen zu den Arbeitskosten nach § 35a EStG, Material nicht. Das Lexikon
+  sagt jetzt auch, dass die 4.000 € für Dienstleistungen und sozialversicherungspflichtige Beschäftigungen zusammen gelten
+  ([#698](https://github.com/speedone/mietfuchs/issues/698)).
 - Seitenfenster: Beim Aufklappen oder Hinzufügen einer Zeile rollt nur noch der Inhalt, Titel und „Speichern“ bleiben stehen
   ([#1202](https://github.com/speedone/mietfuchs/issues/1202)).
 - Wird ein „Rückgängig“ erst fertig, nachdem Sie schon weitergearbeitet haben, bleibt die neuere Meldung stehen und ein offenes
   Feld behält den Fokus; bei den Runden der Mieterhöhung bleibt auch die gewählte Runde
   ([#1196](https://github.com/speedone/mietfuchs/issues/1196)).
+- Zinsen für einen Kredit, Erbbauzins, Kontoführung, Verwaltervergütung, Instandsetzung und Steuerberater erkennt Mietfuchs an
+  der Beschreibung oder am Dateinamen eines Belegs jetzt als „Nicht umlagefähig“. Bisher schlug es dafür teils umlagefähige
+  Kostenarten vor, etwa „Heizung und Warmwasser“ bei „Darlehenszinsen Heizung“
+  ([#1207](https://github.com/speedone/mietfuchs/issues/1207)).
+- Bei Tilgung, Kreditrate, Disagio, Anwalts-, Notar- und Maklerkosten oder einer Sanierung schlägt Mietfuchs keine Kostenart
+  mehr vor, sondern fragt und sagt, worauf es ankommt: Von einer Kreditrate sind nur die Zinsen Werbungskosten. Ist der Betrag
+  schon nur der Zinsanteil, bestätigen Sie das mit einem Klick. Nennt der Beleg daneben eine Leistung wie „Gartenpflege“ oder
+  „Gebäudeversicherung“, bleibt es bei deren Kostenart. Schon erfasste Positionen ändern sich nicht; das Kostenformular und bei
+  Tilgung und Raten auch die Seite Steuer weisen darauf hin
+  ([#1207](https://github.com/speedone/mietfuchs/issues/1207)).
+- Eine Stadtverwaltung als Absender macht aus Grundsteuer oder Abwasser keine Verwaltungskosten mehr, und Zinsen oder Kontoführung
+  des Rücklagenkontos gelten nicht mehr als Zuführung zur Erhaltungsrücklage; Zinsen auf Kaution oder Tagesgeld schlägt es nicht
+  als Kosten vor
+  ([#1207](https://github.com/speedone/mietfuchs/issues/1207)).
+- Anleitung, Seite Steuer und der Bericht zum Überschuss sagen jetzt dasselbe zu Schuldzinsen: Eine eigene Kostenart gibt es
+  nicht; als „Nicht umlagefähig“ erfasst zählen sie zu den Werbungskosten, in der Gruppe „Verwaltung & Instandhaltung“. Bei
+  verbilligter Vermietung kürzen Sie nur die Zinsen selbst, die nicht unter den Kosten stehen
+  ([#1209](https://github.com/speedone/mietfuchs/issues/1209)).
 
 ## [0.28.0] – 2026-12-23
 

@@ -158,3 +158,13 @@ test('#1125: Mieter mit Klausel vorgewählt und gesagt; ein Mieter einer anderen
   await waitFor(() => expect(sent.some((s) => s.url.startsWith('/api/costItems') && s.method === 'POST')).toBe(true))
   expect(sent.find((s) => s.url.startsWith('/api/costItems'))?.body.smallRepair).toEqual({ tenancyId: 't2', repairedOn: `${YEAR}-06-18` })
 })
+
+test('„Der Betrag ist nur der Zinsanteil“ benennt um und setzt den Fokus ins Feld „Beschreibung“ (#1207)', async () => {
+  renderPage()
+  const field = await screen.findByRole('textbox', { name: /^Beschreibung/ })
+  fireEvent.change(field, { target: { value: 'Kreditrate Januar' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Der Betrag ist nur der Zinsanteil' }))
+  expect(field).toHaveProperty('value', 'Zinsanteil Kreditrate Januar')
+  expect(document.activeElement).toBe(field)
+  expect(screen.queryByRole('button', { name: 'Der Betrag ist nur der Zinsanteil' })).toBeNull()
+})

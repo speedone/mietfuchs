@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "b61e4163-4998-4fe1-81a6-c526a508aa71",
-  "prevId": "a2901711-f59f-4029-9954-2bc4b6382e81",
+  "id": "e7603094-b7f1-4e39-a781-030b5189fb62",
+  "prevId": "ea51ad33-0aea-416b-b149-17b845295f51",
   "tables": {
     "ai_slots": {
       "name": "ai_slots",
@@ -3478,6 +3478,13 @@
         },
         "note": {
           "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "labor_35a_kind": {
+          "name": "labor_35a_kind",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -11000,181 +11007,6 @@
         "settlement_dispatches_own_date_valid": {
           "name": "settlement_dispatches_own_date_valid",
           "value": "\"own_date\" = 1 OR (\"sent_at\" IS NULL AND \"delivery\" IS NOT NULL)"
-        }
-      }
-    },
-    "settlement_objections": {
-      "name": "settlement_objections",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "closed_id": {
-          "name": "closed_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "history_id": {
-          "name": "history_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "heating_closed_id": {
-          "name": "heating_closed_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "heating_history_id": {
-          "name": "heating_history_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "tenancy_id": {
-          "name": "tenancy_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "tenant_name": {
-          "name": "tenant_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "received_on": {
-          "name": "received_on",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "settlement_objections_closed_idx": {
-          "name": "settlement_objections_closed_idx",
-          "columns": [
-            "closed_id"
-          ],
-          "isUnique": false
-        },
-        "settlement_objections_history_idx": {
-          "name": "settlement_objections_history_idx",
-          "columns": [
-            "history_id"
-          ],
-          "isUnique": false
-        },
-        "settlement_objections_heating_closed_idx": {
-          "name": "settlement_objections_heating_closed_idx",
-          "columns": [
-            "heating_closed_id"
-          ],
-          "isUnique": false
-        },
-        "settlement_objections_heating_history_idx": {
-          "name": "settlement_objections_heating_history_idx",
-          "columns": [
-            "heating_history_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "settlement_objections_closed_id_closed_settlements_id_fk": {
-          "name": "settlement_objections_closed_id_closed_settlements_id_fk",
-          "tableFrom": "settlement_objections",
-          "tableTo": "closed_settlements",
-          "columnsFrom": [
-            "closed_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "settlement_objections_history_id_closed_settlement_history_id_fk": {
-          "name": "settlement_objections_history_id_closed_settlement_history_id_fk",
-          "tableFrom": "settlement_objections",
-          "tableTo": "closed_settlement_history",
-          "columnsFrom": [
-            "history_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "settlement_objections_heating_closed_id_closed_heating_settlements_id_fk": {
-          "name": "settlement_objections_heating_closed_id_closed_heating_settlements_id_fk",
-          "tableFrom": "settlement_objections",
-          "tableTo": "closed_heating_settlements",
-          "columnsFrom": [
-            "heating_closed_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "settlement_objections_heating_history_id_closed_heating_settlement_history_id_fk": {
-          "name": "settlement_objections_heating_history_id_closed_heating_settlement_history_id_fk",
-          "tableFrom": "settlement_objections",
-          "tableTo": "closed_heating_settlement_history",
-          "columnsFrom": [
-            "heating_history_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "settlement_objections_closing_valid": {
-          "name": "settlement_objections_closing_valid",
-          "value": "(\"closed_id\" IS NOT NULL) + (\"history_id\" IS NOT NULL) + (\"heating_closed_id\" IS NOT NULL) + (\"heating_history_id\" IS NOT NULL) = 1"
-        },
-        "settlement_objections_received_on_valid": {
-          "name": "settlement_objections_received_on_valid",
-          "value": "\"received_on\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'"
-        },
-        "settlement_objections_status_valid": {
-          "name": "settlement_objections_status_valid",
-          "value": "\"status\" IN ('open', 'done')"
         }
       }
     },

@@ -402,6 +402,25 @@ test('Druck: Kopf der Aufstellung mit Mieter, Mietobjekt, Wohnung, Zeitraum und 
   expect(plain(labor.textContent)).not.toContain('—')
 })
 
+test('#698 Druck: § 35a je Art mit Zwischensumme, die Gesamtsumme bleibt; am Bildschirm der Hinweis auf Fehlendes', async () => {
+  const row = (costItemId: string, category: string, cents: number, labor35aKind?: 'handwerk' | 'dienstleistung') =>
+    ({ costItemId, category, description: category, totalCents: 180000, keyLabel: 'Wohnfläche', shareCents: 90000, labor35aCents: cents, ...(labor35aKind ? { labor35aKind } : {}) })
+  const st: Statement = {
+    ...STATEMENT, rows: [row('a', 'Aufzug', 30000, 'handwerk'), row('h', 'Hauswart', 40000, 'dienstleistung'), row('w', 'Wasser/Abwasser', 5000)],
+    total35aCents: 75000, total35aByKind: { dienstleistung: 40000, handwerk: 30000, ohneAngabe: 5000 },
+  }
+  settlement = { ...settlement, statements: [st] }
+  show()
+  const card = await statementCard()
+  const labor = within(card).getByRole('table', { name: /§ 35a EStG/ })
+  expect([...labor.querySelectorAll('tr.group-head')].map((r) => r.textContent)).toEqual([
+    'Haushaltsnahe Dienstleistungen (§ 35a Abs. 2 Satz 1 Alt. 2 EStG)', 'Handwerkerleistungen (§ 35a Abs. 3 EStG)', 'Art nicht angegeben',
+  ])
+  expect([...labor.querySelectorAll('tr.subtotal')].map((r) => plain(r.textContent))).toEqual(['Zwischensumme400,00 €', 'Zwischensumme300,00 €', 'Zwischensumme50,00 €'])
+  expect(plain(labor.querySelector('tfoot')?.textContent)).toBe('Summe Ihres Anteils an den Arbeitskosten750,00 €')
+  expect(within(card).getByText(/Ohne Art der Arbeitskosten: „Wasser\/Abwasser“/).className).toContain('no-print')
+})
+
 // Durchsicht K2: Ein Anschreiben, das vor dieser Änderung abgeschlossen wurde, kennt Rechnungsbetrag und Lohnanteil nicht.
 test('Druck: § 35a ohne eingefrorenen Lohnanteil der Rechnung nur mit Leistung und Ihrem Anteil', async () => {
   const st: Statement = {

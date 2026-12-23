@@ -7,12 +7,13 @@
 // Wohnung, keine Anschrift, keine Kontodaten, keine Texte des Anschreibens. **Beträge in JSON sind Cent
 // als ganze Zahlen**, nie Euro als Kommazahl; die CSV führt sie wie die Übersicht.csv der Steuer
 // deutsch (Komma, ohne Tausenderpunkt), weil Tabellenkalkulationen sie so lesen.
-import type { ClosedInfo, HeatingStatement, LetterAdjustmentMode, Notice, Settlement, SettlementPeriod, SettlementRow, StatementCharge, StatementInvoice } from '../../shared/types.ts'
+import type { ClosedInfo, HeatingStatement, Labor35aGroup, Labor35aKind, LetterAdjustmentMode, Notice, Settlement, SettlementPeriod, SettlementRow, StatementCharge, StatementInvoice } from '../../shared/types.ts'
 import { chargeOf } from '../../shared/vat.ts'
 import { isVatInvoice } from '../../shared/letter.ts'
 import { blockingErrors } from '../../shared/notices.ts'
 import { categoryLabelOf } from '../../shared/includesWater.ts'
 import { csvField, euro, textField } from './taxReceipts.ts'
+import { LABOR_35A_LABELS } from '../../shared/labor35a.ts'
 import { openFrozen } from './frozenStand.ts'
 
 // Was der Export vom Ergebnis braucht. Ein eingefrorener Stand kennt manches nicht (`closed`, ältere
@@ -49,6 +50,8 @@ export type ExportRow = {
   basisText: string | null
   shareCents: number
   labor35aCents: number | null
+  // Art des Lohnanteils (#698), nur mit Angabe an der Position; additiv, die Fassung bleibt.
+  labor35aKind?: Labor35aKind
   // Umsatzsteuer (#316, Fassung 2): die enthaltene Steuer im Anteil dieser Zeile; `null` ohne Angabe (jeder Mieter ohne
   // Umsatzsteuer und die Zeilen des Vermieters).
   inputVatCents: number | null
@@ -66,6 +69,8 @@ export type ExportStatement = {
   rows: ExportRow[]
   totalShareCents: number
   total35aCents: number
+  // `total35aCents` nach Art (#698), nur wenn eine Zeile eine Art trägt; Zeilen ohne Angabe unter `ohneAngabe`.
+  total35aByKind?: Partial<Record<Labor35aGroup, number>>
   prepaymentCents: number
   // Positiv: Guthaben, negativ: Nachzahlung (wie `Statement.balanceCents`).
   balanceCents: number
@@ -115,7 +120,7 @@ export type SettlementExport = {
 const exportRow = (r: SettlementRow): ExportRow => ({
   costItemId: r.costItemId, category: r.category, ...(r.includesWater === true ? { includesWater: true as const } : {}), description: r.description, totalCents: r.totalCents,
   kind: r.kind ?? null, key: r.key ?? null, keyLabel: r.keyLabel, basisText: r.basisText ?? null, shareCents: r.shareCents, labor35aCents: r.labor35aCents ?? null,
-  inputVatCents: r.inputVatCents ?? null,
+  ...(r.labor35aKind === undefined ? {} : { labor35aKind: r.labor35aKind }), inputVatCents: r.inputVatCents ?? null,
 })
 
 // Mieternummer (#1011): Ein Anschreiben trägt sie als Wert `Mieternummer`. Offen gilt ohne sie die des Mietverhältnisses
@@ -141,7 +146,7 @@ export function settlementExportJson(s: ExportableSettlement, property: { id: st
     statements: s.statements.map((st) => ({
       tenancyId: st.tenancyId, unitId: st.unitId, unitName: st.unitName, tenantName: st.tenantName, persons: st.persons, days: st.days,
       periodStart: st.periodStart, periodEnd: st.periodEnd, rows: st.rows.map(exportRow),
-      totalShareCents: st.totalShareCents, total35aCents: st.total35aCents, prepaymentCents: st.prepaymentCents, balanceCents: st.balanceCents,
+      totalShareCents: st.totalShareCents, total35aCents: st.total35aCents, ...(st.total35aByKind ? { total35aByKind: st.total35aByKind } : {}), prepaymentCents: st.prepaymentCents, balanceCents: st.balanceCents,
       prepaymentOverridden: st.prepaymentOverridden, suggestedMonthlyCents: st.suggestedMonthlyCents,
       heatingPrepaymentCents: st.heatingPrepaymentCents ?? null, prepaymentNote: st.prepaymentNote ?? null,
       scope: st.scope ?? 'all', heatingOnly: st.heatingOnly === true, recommendedDeadline: st.recommendedDeadline ?? null,
@@ -167,22 +172,24 @@ const KIND_LABELS: Record<NonNullable<SettlementRow['kind']>, string> = {
 // Wie die Seite (totalColumnLabel in client/src/calcSteps.ts): Bei Kosten der Gemeinschaft zwei Bedeutungen.
 const totalLabel = (rows: readonly SettlementRow[]): string => (rows.some((r) => r.key === 'external') ? 'Gesamtkosten bzw. Anteil an der Gemeinschaft' : 'Gesamtkosten')
 
-// Mieternummer (#1011): als letzte Spalte, nur wenn ein Mieter der Abrechnung eine hat; sonst bleibt die Kopfzeile
-// wortgleich (Kompatibilitätszusage, docs/daten-backup.md).
+// Mieternummer (#1011): nach allen übrigen Spalten, nur wenn ein Mieter der Abrechnung eine hat; sonst bleibt die Kopfzeile
+// wortgleich (Kompatibilitätszusage, docs/daten-backup.md). Ebenso „Art nach § 35a“ (#698), nur wenn eine Zeile eine Art
+// trägt, ganz am Ende: Eine neue Spalte verschiebt keine bestehende.
 export function settlementExportCsv(s: ExportableSettlement, tenantNumbers?: TenantNumbers): string {
   const rows: string[] = []
   const numbers = new Map(s.statements.map((st) => [st.tenancyId, tenantNumberOf(s, st.tenancyId, tenantNumbers)]))
   const withNumbers = [...numbers.values()].some((n) => n !== '')
-  rows.push([...header(totalLabel(s.statements.flatMap((st) => st.rows))), ...(withNumbers ? ['Mieternummer'] : [])].join(';'))
+  const withKinds = s.statements.some((st) => st.rows.some((r) => r.labor35aKind !== undefined))
+  rows.push([...header(totalLabel(s.statements.flatMap((st) => st.rows))), ...(withNumbers ? ['Mieternummer'] : []), ...(withKinds ? ['Art nach § 35a'] : [])].join(';'))
   for (const st of s.statements) {
     const head = [textField(st.tenantName), textField(st.unitName), st.periodStart, st.periodEnd]
     const tail = withNumbers ? [textField(numbers.get(st.tenancyId) ?? '')] : []
-    const line = (kind: string, rest: string[]) => rows.push([...head, kind, ...rest, ...tail].join(';'))
+    const line = (label: string, rest: string[], labor = '') => rows.push([...head, label, ...rest, ...tail, ...(withKinds ? [labor] : [])].join(';'))
     for (const r of st.rows) {
       line(r.kind ? KIND_LABELS[r.kind] : 'Position', [
         textField(categoryLabelOf(r)), textField(r.description), csvField(euro(r.totalCents)), textField(r.keyLabel), textField(r.basisText ?? ''),
         csvField(euro(r.shareCents)), r.labor35aCents ? csvField(euro(r.labor35aCents)) : '',
-      ])
+      ], withKinds && r.labor35aCents ? textField(LABOR_35A_LABELS[r.labor35aKind ?? 'ohneAngabe']) : '')
     }
     const sum = (kind: string, cents: number) => line(kind, ['', '', '', '', '', csvField(euro(cents)), ''])
     line('Summe Ihrer Kosten', ['', '', '', '', '', csvField(euro(st.totalShareCents)), st.total35aCents ? csvField(euro(st.total35aCents)) : ''])

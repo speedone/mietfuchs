@@ -30,7 +30,7 @@ import {
   chimneySweepQuestion,
   notAgreedDroppedText,
   toCentralHeating,
-  amountsSumText, AMOUNTS_FEE_HELP, AMOUNTS_HELP, showsAmountsFeeHelp, showsIncludesWater, INCLUDES_WATER_LABEL, INCLUDES_WATER_WHEN, INCLUDES_WATER_HELP, INCLUDES_WATER_CO2_HELP, waterTwiceHints, smokeDetectorHint,
+  amountsSumText, AMOUNTS_FEE_HELP, AMOUNTS_HELP, showsAmountsFeeHelp, showsIncludesWater, INCLUDES_WATER_LABEL, INCLUDES_WATER_WHEN, INCLUDES_WATER_HELP, INCLUDES_WATER_CO2_HELP, waterTwiceHints, descriptionHint, interestOnlyDescription, INTEREST_ONLY_LABEL,
   externalHint,
   externalMismatch,
   tenanciesForAmounts,
@@ -86,10 +86,14 @@ import {
   commercialSourceOf,
   type CostField,
   COST_STALE_FIELDS,
+  laborKindOf,
+  showsLaborKind,
  categoryChoices, settleSelfKey, takePendingSelfKey, type PendingSelfKey, type SelfKeyMemo, caretakerTenancies, showsDoneByCaretaker, doneByCaretakerHint, DONE_BY_CARETAKER_LABEL, costMeterTypeText, costMeterTypeHint, COST_NOTE_HINT, costNoteCount, costNoteProblems } from '../costForm'
 import { notAgreedText, openWhy, untickedChoices, withParticipant } from '../contractAgreement'
 import ContractAgreementFields, { WhyQuestion } from '../components/ContractAgreementFields'
 import CostPeriodFields from '../components/CostPeriodFields'
+import Labor35aKindField from '../components/Labor35aKindField'
+import { LABOR_35A_SHORT, suggestLabor35aKind } from '../../../shared/labor35a.ts'
 import SpreadField from '../components/SpreadField'
 import OperatingPowerFields from '../components/OperatingPowerFields'
 import TaxYearSelect from '../components/TaxYearSelect'
@@ -484,6 +488,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
     setForm(itemToForm(i))
   }, onFocusDone)
   const newItemButton = useRef<HTMLButtonElement>(null)
+  const descriptionInput = useRef<HTMLInputElement>(null)
   // „Kostenposition anlegen“ aus dem Cockpit (#554): das Formular „Kostenposition anlegen“ wie „+ Kostenposition anlegen“, sobald
   // Positionen und Zähler da sind (sonst fehlte der gemerkte Schlüssel, wie beim Formular aus dem Beleg).
   useNewTarget(focus, 'costItem', itemsLoaded && meterData !== 'loading', () => { focusOpener(newItemButton.current); setError(''); setForm(newItemForm(units, meters, keyCtx)) }, onFocusDone)
@@ -1233,6 +1238,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
                   <td className="num" data-label="Betrag">
                     {fmtEuro(i.amountCents)}
                     {!!i.labor35aCents && <div className="muted">davon <Term id="labor35a">§35a-Lohn</Term>: {fmtEuro(i.labor35aCents)}</div>}
+                    {!!i.labor35aCents && <div className="muted">{LABOR_35A_SHORT[i.labor35aKind ?? 'ohneAngabe']}</div>}
                     {/* #889: die enthaltene Steuer wie der Lohnanteil; „keine“ (0) und ohne Angabe zeigen nichts. */}
                     {!!i.inputVatCents && <div className="muted">darin <Term id="inputVat">Umsatzsteuer</Term>: {fmtEuro(i.inputVatCents)}</div>}
                     {/* #255 PR 3: das Zahlungsdatum für die Steuer, wenn eines eingetragen ist. */}
@@ -1347,6 +1353,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
                   </td>
                   <td className="num">
                     {r.inline && <input aria-label={`§35a-Lohn ${label} für ${r.description}`} value={r.labor35a} onChange={(e) => updateCarry(i, { labor35a: e.target.value })} placeholder="-" inputMode="decimal" className="input-num" />}
+                    {r.inline && showsLaborKind(r) && <div className="muted">{LABOR_35A_SHORT[laborKindOf(carryOverForm(r)) || 'ohneAngabe']}</div>}
                   </td>
                   {/* Reicht der Zeitraum über zwei Kalenderjahre, ist das Jahr der Zahlung Pflicht (#208, Durchsicht von #226, I2). */}
                   {spansTwoYears(period) && (
@@ -1591,9 +1598,16 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
             {form.category === HEATING_CATEGORY && ownPlant && ownPlant.options.length > 0 && (
               <HeatingPeriodSelect options={ownPlant.options} value={heatingPeriod || (ownPlant.options[0]?.value ?? '')} onChange={setHeatingPeriod} />
             )}
-            <Field label="Beschreibung" required hint={smokeDetectorHint(form) ?? undefined} {...formErrors.field('description')}>
-              <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="z. B. Grundsteuer 2025" />
+            <Field label="Beschreibung" required hint={descriptionHint(form) ?? undefined} {...formErrors.field('description')}>
+              <input ref={descriptionInput} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="z. B. Grundsteuer 2025" />
             </Field>
+            {interestOnlyDescription(form) !== null && (
+              <div><button type="button" className="btn small secondary" onClick={() => {
+                setForm({ ...form, description: interestOnlyDescription(form) ?? form.description })
+                // Der Knopf verschwindet mit dem Hinweis; der Fokus bleibt bei dem, was er geändert hat.
+                descriptionInput.current?.focus()
+              }}>{INTEREST_ONLY_LABEL}</button></div>
+            )}
             <Field label="Rechnungssteller">
               <input value={form.vendor} list={previousVendors.length > 0 ? 'kosten-vorjahr-lieferanten' : undefined} onChange={(e) => setForm({ ...form, vendor: e.target.value })} />
             </Field>
@@ -1633,6 +1647,12 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
             <Field label={<>davon <Term id="labor35a">§35a-Lohn</Term> €</>} hint="Lohn- und Arbeitskosten nach § 35a EStG; der Mieter kann sie steuerlich absetzen." {...formErrors.field('labor35a')}>
               <input value={form.labor35a} inputMode="decimal" onChange={(e) => setForm({ ...form, labor35a: e.target.value })} />
             </Field>
+            {/* #698: die Art nur, wo ein Lohnanteil steht; vorgeschlagen nach Kostenart und Beschreibung, an einer
+                gespeicherten Position ohne Angabe erst auf Klick. */}
+            {showsLaborKind(form) && (
+              <Labor35aKindField value={laborKindOf(form)} suggested={suggestLabor35aKind(form.category, form.description)} onChange={(labor35aKind) => setForm({ ...form, labor35aKind })}
+                hint="Der Mieter trägt sie in seiner Steuererklärung je Art getrennt ein. Ein Minijob zählt als haushaltsnahe Dienstleistung." />
+            )}
             {/* #316 S1-4.3: enthaltene Umsatzsteuer, nur im Objekt mit einem Mietverhältnis mit Umsatzsteuer im Zeitraum der Position. */}
             {inputVatShown && (
               <InputVatField form={form.inputVat ?? EMPTY_INPUT_VAT_FORM} onChange={(inputVat) => setForm({ ...form, inputVat })} category={form.category} costKey={form.key} serviceTo={form.serviceTo || null} periodTo={period.to} field={formErrors.field('inputVat')} />

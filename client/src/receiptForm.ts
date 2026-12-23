@@ -6,6 +6,7 @@ import type { Meter, Unit, UploadInfo } from './types'
 import { matchCategory } from './types'
 import { EMPTY_ITEM_FORM, withCategory, type ItemForm, type KeyContext } from './costForm'
 import { carryOverForm, type CarryRow } from './carryOver'
+import { isIncidentalWord } from '../../shared/categories.ts'
 import { normalizedText } from '../../shared/duplicates.ts'
 
 const FALLBACK = 'Sonstige Betriebskosten'
@@ -22,6 +23,7 @@ export function categoryFromName(name: string): string {
   const found = new Set<string>()
   const kept: string[] = []
   let afterPlace = false
+  let askWhole = false
   for (const word of words) {
     const lower = word.toLowerCase()
     if (PLACE_WORDS.has(lower)) { afterPlace = true; continue }
@@ -30,9 +32,12 @@ export function categoryFromName(name: string): string {
     if (STREET.test(lower)) continue
     kept.push(word)
     const category = matchCategory(word.replace(/-+/g, ' '))
+    // Ein offenes Wort („Darlehen“) oder ein beiläufiges („Hausverwalter“, „Sanierung“, #1207) entscheidet erst
+    // der ganze Name, ebenso „Zinsen“: neben „Kaution“ sind es keine Kosten.
+    if (category === '' || isIncidentalWord(word) || /zins/i.test(word)) { askWhole = true; continue }
     if (category !== FALLBACK || /sonstig/i.test(word)) found.add(category)
   }
-  if (found.size === 1) return [...found][0] ?? ''
+  if (found.size === 1 && !askWhole) return [...found][0] ?? ''
   if (found.size > 1) return ''
   // Was nur mehrere Wörter zusammen nennen („nicht umlagefähig“)
   const whole = matchCategory(kept.join(' '))
@@ -67,6 +72,7 @@ export function adoptPrevious(form: ItemForm, row: CarryRow): ItemForm {
     vendor: form.vendor,
     amount: form.amount,
     labor35a: form.labor35a,
+    labor35aKind: form.labor35aKind ?? row.source.labor35aKind ?? null,
     invoiceFile: form.invoiceFile,
     paidOn: form.paidOn,
     serviceFrom: form.serviceFrom,
