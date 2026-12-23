@@ -334,3 +334,10 @@ test('Verkauftes Objekt: Mieten nach dem Übergang fehlen mit Satz, Geld ohne Mo
   expect(whole).not.toContain('keine Miete hinterlegt')
   expect(whole).not.toContain('€')
 })
+
+test('Kaution: dem Erwerber übergeben ist keine Rückzahlung (#1169)', () => {
+  const text = section(input({ deposits: [entry(), entry({ id: 'h', kind: 'handedOver', amountCents: 100000 })] }), 'Kaution')
+  expect(text).toContain('["An den Erwerber übergeben","1.000,00 €"]')
+  expect(text).toContain('["Status","an den Erwerber übergeben"]')
+  expect(text).not.toContain('zurückgezahlt')
+})

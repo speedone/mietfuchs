@@ -43,7 +43,12 @@ import { matchSettlement, type OpenSettlement, type RentAccount } from './settle
 import { designationOf, type ClosedBalance } from '../settlementClaims.ts'
 import type { BankTransaction, TenancyPayer } from './model.ts'
 
-export type MatchTenancy = Pick<Tenancy, 'id' | 'start' | 'end' | 'depositCents' | 'depositStatus' | 'depositForm'> & { iban?: string | null }
+export type MatchTenancy = Pick<Tenancy, 'id' | 'start' | 'end' | 'depositCents' | 'depositStatus' | 'depositForm'> & {
+  iban?: string | null
+  // #1169: warum für dieses Mietverhältnis keine Übergabe an den Erwerber gebucht werden kann (`handOverProblem`), `null`,
+  // wenn sie es kann. Fehlt die Angabe, gibt es keine.
+  handOverProblem?: string | null
+}
 
 export type MatchContext = {
   tenancies: readonly MatchTenancy[]
@@ -129,7 +134,7 @@ const runsOn = (t: MatchTenancy, d: string): boolean => t.start <= d && (t.end =
 // Der Betrag, den ein Ziel einem Umsatz zuordnet. Der Link trägt keinen eigenen: Bei einer Zahlung ist es ihr Betrag, bei
 // einer Kautionsbuchung der Betrag mit dem Vorzeichen der Art.
 export function linkedCents(target: Payment | DepositEntry): number {
-  if ('kind' in target && (target.kind === 'applied' || target.kind === 'refunded')) return -target.amountCents
+  if ('kind' in target && (target.kind === 'applied' || target.kind === 'refunded' || target.kind === 'handedOver')) return -target.amountCents
   return target.amountCents
 }
 
@@ -305,7 +310,7 @@ function suggestAny(tx: BankTransaction, ctx: MatchContext): Suggested {
     // #763: die Antwort auf die Rückfrage beim Einlesen geht vor, wo die IBAN nichts entscheidet.
     const answered = answeredSuggestion(tx, ctx, (key) => { answeredKey = key })
     if (answered) return { suggestion: answered, settlementKey: answeredKey, noSuggestion: null }
-    const fallback = found.why.reason === 'ambiguous' ? collectiveSuggestion(tx, ctx) ?? rememberedSuggestion(tx, ctx) : null
+    const fallback = found.why.reason === 'ambiguous' ? collectiveSuggestion(tx, ctx) ?? rememberedSuggestion(tx, ctx) : handOverSuggestion(tx, ctx)
     return fallback ? { suggestion: fallback, settlementKey: null, noSuggestion: null } : { suggestion: null, settlementKey: null, noSuggestion: found.why }
   }
   let settlementKey: string | null = null
@@ -322,6 +327,27 @@ function suggestAny(tx: BankTransaction, ctx: MatchContext): Suggested {
       ? { ...inner, reason: `${inner.reason}; die IBAN steht bei mehreren Mietverhältnissen, der Betrag passt nur zu diesem Mietverhältnis` }
       : { ...inner, light: 'yellow', reason: byAmountReason(inner) }
   return { suggestion, settlementKey, noSuggestion: null }
+}
+
+// #1169: Eine Überweisung der Kaution an den Erwerber geht an eine IBAN, die bei keinem Mietverhältnis steht. Immer gelb und
+// nur, wenn genau eines passt: zuerst eine schon gebuchte Übergabe gleichen Betrags in der Nähe, sonst „Kaution“ im
+// Zweck und genau der Betrag, der bei einem Mietverhältnis eines verkauften Objekts noch liegt.
+function handOverSuggestion(tx: BankTransaction, ctx: MatchContext): Suggestion | null {
+  if (tx.amountCents >= 0 || tx.reversal) return null
+  const day = dayNumber(tx.bookingDate)
+  const booked = ctx.depositEntries.filter((d) => d.kind === 'handedOver' && d.amountCents === -tx.amountCents && !ctx.linkedDepositEntryIds.has(d.id) && Math.abs(dayNumber(d.date) - day) <= SAME_PAYMENT_DAYS)
+  const [entry] = booked
+  if (entry) {
+    return booked.length > 1 ? null
+      : { tenancyId: entry.tenancyId, target: { type: 'existingDeposit', depositEntryId: entry.id }, light: 'yellow', reason: `Übergabe der Kaution an den Erwerber vom ${germanDate(entry.date)} schon erfasst. Bitte prüfen Sie.` }
+  }
+  if (!/kaution/i.test(tx.purpose ?? '')) return null
+  const held = ctx.tenancies.filter((t) => t.handOverProblem === null
+    && depositState({ depositCents: t.depositCents }, ctx.depositEntries.filter((d) => d.tenancyId === t.id)).balanceCents === -tx.amountCents)
+  const [t] = held
+  return t && held.length === 1
+    ? { tenancyId: t.id, target: { type: 'deposit', kind: 'handedOver' }, light: 'yellow', reason: '„Kaution“ im Verwendungszweck, Betrag wie die Kaution, die nach dem Verkauf oder der Übertragung noch bei Ihnen liegt. Bitte prüfen Sie.' }
+    : null
 }
 
 // #763: Beim Einlesen hat der Vermieter die Rückfrage zu diesem Umsatz beantwortet (Mischkonto, Herkunft unbekannt) und

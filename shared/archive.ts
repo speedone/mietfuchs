@@ -180,6 +180,17 @@ function rentLead(f: ArchiveFacts): { text: string; norm: string | null } {
 export const depositMayPassToAcquirer = (end: string, archive: { archivedOn?: string | null; archiveReason?: ArchiveReason | null }): boolean =>
   typeof archive.archivedOn === 'string' && archive.archivedOn !== '' && passesToAcquirer(archive.archiveReason) && end >= archive.archivedOn
 
+// Darf eine Übergabe der Kaution an den Erwerber gebucht werden (#1169)? Der Satz der Ablehnung oder `null`. Nur nach Verkauf
+// oder Übertragung und nur, wenn das Mietverhältnis am Übergang noch bestand. Der Tag der Übergabe bleibt frei: Sie
+// kann vor wie nach dem Übergang von Nutzen und Lasten liegen. Eine Regel für Buchung, Auswahl und Kontoauszug.
+export function handOverProblem(tenancy: { end: string | null }, archive: { archivedOn?: string | null; archiveReason?: ArchiveReason | null }): string | null {
+  if (!archive.archivedOn || !passesToAcquirer(archive.archiveReason)) {
+    return 'Eine Kaution übergeben Sie nur, wenn das Objekt verkauft oder übertragen ist. Archivieren Sie es zuerst mit diesem Grund: in den Stammdaten in der Karte „Objekt“ unter „Mehr“ bei „Archivieren …“.'
+  }
+  if (tenancy.end === null || depositMayPassToAcquirer(tenancy.end, archive)) return null
+  return `Das Mietverhältnis endete am ${germanDate(tenancy.end)}, vor dem Übergang am ${germanDate(archive.archivedOn)}. In die Kaution eines vorher ausgezogenen Mieters tritt der Erwerber nicht ein; rechnen Sie sie selbst mit dem Mieter ab.`
+}
+
 // Kaution eines Mietverhältnisses, das vor dem Übergang endete (Praxistest vor 0.22): Sie bleibt beim Veräußerer, denn in
 // das Abwicklungsverhältnis und die Kautionsabrede eines vor dem Eigentumswechsel ausgezogenen Mieters tritt der Erwerber
 // nicht ein (BGH VIII ZR 219/06, Leitsatz a, Rn. 8 bis 11; Rechtsgrundlagen 1). Ohne Übergang auf einen anderen ist sie

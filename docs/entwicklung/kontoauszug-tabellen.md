@@ -71,7 +71,10 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   Betrag ungleich dem Soll dieses und des Folgemonats, nicht bei Bürgschaft oder Verpfändung) wird gelb als Kaution vorgeschlagen. Ein
   **Ausgang mit „Kaution“ im Zweck** ist bei vereinbarter Geldkaution gelb „Kaution zurückgezahlt“, auch ohne Buchung,
   aber nicht, wenn laut Buchungen nichts mehr beim Vermieter liegt
-  (sonst griffe der allgemeine Rest „Auszahlung an den Mieter, etwa ein Guthaben“). Gebucht wird nur, was als Entscheidung kommt; Datum Buchungstag, Notiz der
+  (sonst griffe der allgemeine Rest „Auszahlung an den Mieter, etwa ein Guthaben“). Eine **Überweisung der Kaution an den
+  Erwerber** (#1169, `handOverSuggestion`) geht an eine unbekannte IBAN: gelb, wenn genau eine gebuchte Übergabe gleichen Betrags
+  in 7 Tagen passt oder der Zweck „Kaution“ nennt und der Betrag genau dem Stand eines einzigen Mietverhältnisses gleicht, das
+  übergeben werden darf. Auf einem Mischkonto wird ein solcher Ausgang gar nicht gespeichert; dort bucht man von Hand. Gebucht wird nur, was als Entscheidung kommt; Datum Buchungstag, Notiz der
   Zweck, **nie ein Monat von selbst**. **Monat laut Verwendungszweck** (#693, `bank/purposeMonth.ts`, rein; die
   Regel steht im Kopf der Datei, die Tabelle der Zwecke samt Fehlalarmen in bank-purpose-month.test.ts): `monthInPurpose`
   erkennt einen Monat nur bei **genau einer** Nennung, die trägt: Monatsname mit vierstelligem Jahr direkt dahinter, ein
@@ -138,7 +141,7 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
 - **Wächter an Zielen** (`db/bankGuard.ts`): Eine verknüpfte **Zahlung** ändert weder Betrag noch Datum noch
   Mietverhältnis (#764, `linkedPaymentRefusal`: der Umsatz der Bank ist die Wahrheit; Notiz und Monat bleiben frei, Weg
   „Lösen …“ im Reiter „Kontoauszug“ des Mietkontos). Eine verknüpfte Kautionsbuchung lässt sich senken, aber nicht
-  über den Umsatz heben, die Art wechseln (außer Eingang und Ertrag) oder umhängen; „Ist das die Kaution?“ hängt die
+  über den Umsatz heben, die Art wechseln (außer Eingang und Ertrag, Rückzahlung und Übergabe an den Erwerber) oder umhängen; „Ist das die Kaution?“ hängt die
   Zuordnung mit um. Lösen (`DELETE /api/bank/links/:id`) löscht das Ziel nur, wenn es aus dem Umsatz entstand.
 
 ## Einlesen aus einer Tabelle (#695)

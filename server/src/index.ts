@@ -86,7 +86,7 @@ import { acknowledgeNotice, clearNotice, NOTICE_NAME, noticeKey, readNotice, rec
 import { connect, loadMigrations, type Database, type Executor } from './db/client.ts'
 import { databaseProblem } from './db/errors.ts'
 import { archiveChangeOf, ArchiveError, archiveProperty } from './db/archive.ts'
-import { archiveOpenItems, isArchived, passesToAcquirer, rentTransferMonth } from '../../shared/archive.ts'
+import { archiveOpenItems, handOverProblem, isArchived, passesToAcquirer, rentTransferMonth } from '../../shared/archive.ts'
 import { ARCHIVE_REASONS } from './db/schema.ts'
 import type { ArchiveReason, StoredTenantClaim, TenantClaimView, TenantNumberEntry } from '../../shared/types.ts'
 import { mayBeDiscardedFrom } from '../../shared/discard.ts'
@@ -2159,16 +2159,18 @@ app.get('/api/bank/tenancies', async (_req, res) => {
     const [rows, unitRows, propertyRows] = await Promise.all([
       db.select({ id: tenanciesTable.id, tenantName: tenanciesTable.tenantName, unitId: tenanciesTable.unitId, end: tenanciesTable.end }).from(tenanciesTable),
       db.select({ id: unitsTable.id, name: unitsTable.name, propertyId: unitsTable.propertyId }).from(unitsTable),
-      db.select({ id: propertiesTable.id, name: propertiesTable.name }).from(propertiesTable),
+      db.select({ id: propertiesTable.id, name: propertiesTable.name, archivedOn: propertiesTable.archivedOn, archiveReason: propertiesTable.archiveReason }).from(propertiesTable),
     ])
     const unitOf = new Map(unitRows.map((u) => [u.id, u]))
-    const propertyName = new Map(propertyRows.map((p) => [p.id, p.name]))
+    const propertyById = new Map(propertyRows.map((p) => [p.id, p]))
     const day = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
     return rows.map((t) => {
       const unit = unitOf.get(t.unitId)
-      const property = unit ? (propertyName.get(unit.propertyId) ?? '').trim() : ''
+      const owner = unit ? propertyById.get(unit.propertyId) : undefined
+      const property = (owner?.name ?? '').trim()
       const place = unit ? `, ${unit.name}${property ? ` (${property})` : ''}` : ''
-      return { id: t.id, label: `${t.tenantName}${place}${t.end ? `, bis ${day(t.end)}` : ''}` }
+      // `mayHandOver` (#1169): Die Auswahl „Kaution an den Erwerber übergeben“ gibt es nur hier
+      return { id: t.id, label: `${t.tenantName}${place}${t.end ? `, bis ${day(t.end)}` : ''}`, ...(owner && handOverProblem(t, owner) === null ? { mayHandOver: true as const } : {}) }
     }).sort((a, b) => compareName(a.label, b.label))
   }))
 })
@@ -2599,7 +2601,7 @@ app.get('/api/archive/discardable', async (_req, res) => {
           .map((p) => (p.to >= day ? null : closed.find((c) => c.period === p.key)?.sentAt ?? null))
         const own = entries.filter((e) => e.tenancyId === t.id)
         const balance = depositState(t, own).balanceCents
-        const outs = own.filter((e) => e.kind === 'applied' || e.kind === 'refunded').map((e) => e.date).sort()
+        const outs = own.filter((e) => e.kind === 'applied' || e.kind === 'refunded' || e.kind === 'handedOver').map((e) => e.date).sort()
         const held = own.length === 0 && (t.depositStatus === 'erhalten' || t.depositStatus === 'teilweise')
         const deposit = own.length === 0 && !held ? null : { settledOn: held || balance > 0 ? null : outs.at(-1) ?? null }
         // Auch eine Zahlung auf eine sonstige Forderung ist eine Einnahme (#1035) und verlängert die Aufbewahrung.
@@ -2615,8 +2617,9 @@ app.get('/api/archive/discardable', async (_req, res) => {
           lockedUntil: docs.flatMap((d) => (d.lockedUntil ? [d.lockedUntil] : [])),
           retainUntil: docs.flatMap((d) => (d.retainUntil ? [d.retainUntil] : [])),
           depositAppliedOn: own.filter((e) => e.kind === 'applied').map((e) => e.date),
-          // Nur bei Verkauf und Übertragung tritt ein Erwerber ein (§§ 566, 566a BGB), nicht bei Eigennutzung oder Sonstigem
-          transferred: !!property.archivedOn && passesToAcquirer(property.archiveReason) && end >= property.archivedOn,
+          // Nur bei Verkauf und Übertragung tritt ein Erwerber ein (§§ 566, 566a BGB), nicht bei Eigennutzung oder Sonstigem.
+          // Eine gebuchte Übergabe der Kaution (#1169) zählt auch nach dem Wiederherstellen: Die Haftung bleibt (§ 566a Satz 2 BGB)
+          transferred: own.some((e) => e.kind === 'handedOver') || !!property.archivedOn && passesToAcquirer(property.archiveReason) && end >= property.archivedOn,
         }, day)
         if (from === null || from > day) continue
         out.push({ tenancyId: t.id, propertyId: property.id, propertyName: property.name, unitName: unitById.get(t.unitId)?.name ?? '', tenantName: t.tenantName, end, from, documents: docs.length })

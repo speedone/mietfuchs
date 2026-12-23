@@ -4,12 +4,11 @@
 // Konto ankam. Eigenes Modul ohne Abhängigkeit von repository.ts oder deposits.ts, die es beide rufen.
 
 import { eq } from 'drizzle-orm'
+import { depositDelta } from '../../../shared/deposit.ts'
 import type { Executor } from './client.ts'
 import { bankTransactionLinks, bankTransactions, depositEntries, payments } from './schema.ts'
 
 const euro = (cents: number): string => `${(cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
-
-const signedDeposit = (kind: string, cents: number): number => (kind === 'applied' || kind === 'refunded' ? -cents : cents)
 
 // Ergibt den Satz der Ablehnung oder null. `after.cents` ist der zugeordnete Betrag mit Vorzeichen (bei einer
 // Kautionsbuchung nach ihrer Art).
@@ -28,9 +27,11 @@ export async function linkedTargetRefusal(
   const refusal = `${what} ist einem Kontoumsatz über ${euro(Math.abs(tx.amountCents))} zugeordnet. Lösen Sie zuerst die Zuordnung im Mietkonto im Reiter „Kontoauszug“.`
   if (after.tenancyId !== before.tenancyId) return refusal
   // Eine Kautionsbuchung behält ihre Art (Durchsicht I1): Aus einer Rückzahlung an den Mieter würde sonst eine Verrechnung,
-  // bei der kein Geld fließt, mit einer neuen Mietzahlung daneben. Nur Eingang und Ertrag sind beide Zufluss.
+  // bei der kein Geld fließt, mit einer neuen Mietzahlung daneben. Nur Eingang und Ertrag sind beide Zufluss,
+  // Rückzahlung und Übergabe an den Erwerber (#1169) beide Abfluss.
   const inflow = (k: string | undefined): boolean => k === 'received' || k === 'interest'
-  if (before.kind !== after.kind && !(inflow(before.kind) && inflow(after.kind))) return refusal
+  const outflow = (k: string | undefined): boolean => k === 'refunded' || k === 'handedOver'
+  if (before.kind !== after.kind && !(inflow(before.kind) && inflow(after.kind)) && !(outflow(before.kind) && outflow(after.kind))) return refusal
   let others = 0
   for (const l of await db.select().from(bankTransactionLinks).where(eq(bankTransactionLinks.transactionId, link.transactionId))) {
     if (l.id === link.id) continue
@@ -39,7 +40,7 @@ export async function linkedTargetRefusal(
       others += p?.amountCents ?? 0
     } else if (l.depositEntryId) {
       const [d] = await db.select({ kind: depositEntries.kind, amountCents: depositEntries.amountCents }).from(depositEntries).where(eq(depositEntries.id, l.depositEntryId))
-      others += d ? signedDeposit(d.kind, d.amountCents) : 0
+      others += d ? depositDelta(d) : 0
     }
   }
   const sign = Math.sign(tx.amountCents)
@@ -57,5 +58,3 @@ export async function linkedPaymentRefusal(db: Executor, paymentId: string): Pro
   if (!tx) return null
   return `Diese Zahlung ist einem Kontoumsatz über ${euro(Math.abs(tx.amountCents))} zugeordnet. Lösen Sie zuerst die Zuordnung im Mietkonto im Reiter „Kontoauszug“.`
 }
-
-export { signedDeposit }

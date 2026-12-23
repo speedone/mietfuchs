@@ -11,7 +11,8 @@ import Field, { FieldMessage } from './Field'
 import { NoticeBox } from './Notice'
 import { RENTAL_QUESTION } from './BankAccountsCard'
 
-export type TenancyOption = { id: string; label: string }
+// `mayHandOver` (#1169): Objekt verkauft oder übertragen, die Kaution kann an den Erwerber gegangen sein
+export type TenancyOption = { id: string; label: string; mayHandOver?: true }
 
 const germanDay = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
 

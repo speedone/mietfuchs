@@ -7,10 +7,12 @@ import { depositRates } from '../../../shared/depositRates.ts'
 import { kindAt } from '../../../shared/unitKind.ts'
 import { api, errorText, fmtDate, fmtEuro } from '../api'
 import {
-  arrearsBeyondRest, claimBeyondDue, DEPOSIT_KIND_OPTIONS, DEPOSIT_PURPOSE_OPTIONS, NO_MONEY_FORM_TEXT, depositEntryBody, depositFormOf, depositKindText, depositPurposeHint, depositStateText, emptyDepositForm, formWithoutMoney,
+  arrearsBeyondRest, claimBeyondDue, depositKindOptions, DEPOSIT_HAND_OVER_FIRST_TEXT, DEPOSIT_HANDED_OVER_TEXT, handOverDepositForm, DEPOSIT_PURPOSE_OPTIONS, NO_MONEY_FORM_TEXT, depositEntryBody, depositFormOf, depositKindText, depositPurposeHint, depositStateText, emptyDepositForm, formWithoutMoney,
   holdBody, holdFormOf, rentBeyondOpen, signedCents, withKind, withPurpose, type DepositField, type DepositHoldField, appliedDuringTenancy, APPLIED_DURING_TENANCY_TEXT, DEPOSIT_DEADLINE_TEXT, DEPOSIT_RATES_TEXT, DEPOSIT_TERMINATION_TEXT, rateDepositForm } from '../depositForm'
 import { DEPOSIT_SENDER_MISSING_TEXT, depositLetterView, depositSenderMissing } from '../depositLetter'
 import { depositSettlement } from '../depositSettlement'
+import { ACQUIRER_TEXTS, acquirerAttention } from '../depositOverview'
+import { handOverProblem } from '../../../shared/archive.ts'
 import { RATE_STATE_LABELS, rateStateTone } from '../installmentForm'
 import { DEPOSIT_RELEASE_DONE_TEXT, DEPOSIT_RELEASE_HEADINGS, DEPOSIT_RELEASE_HOLD_HINT, DEPOSIT_RELEASE_HOLD_UNSAVED, DEPOSIT_RELEASE_TEXTS, depositReleaseView, holdUnsavedOf } from '../depositRelease'
 import { effectiveLandlord } from '../landlord'
@@ -43,7 +45,7 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
   // Durchsicht M1: die Einheiten des Objekts, damit ein Zimmer die Anschrift seiner Wohnung bekommt
   units?: readonly (Pick<Unit, 'id' | 'address' | 'parentUnitId'> & Partial<Pick<Unit, 'kind' | 'kindChanges'>>)[]
   // `state`: das Land für die Feiertage der Fälligkeit (#1036)
-  property?: Pick<Property, 'id' | 'name' | 'address' | LandlordFields> & Partial<Pick<Property, 'state' | 'archivedOn' | 'rentElsewhereFrom'>> | null
+  property?: Pick<Property, 'id' | 'name' | 'address' | LandlordFields> & Partial<Pick<Property, 'state' | 'archivedOn' | 'archiveReason' | 'rentElsewhereFrom'>> | null
   settings?: Pick<Settings, LandlordFields> | null
   // Die letzte Abrechnung und was aussteht, für die Aufstellung zum Auszug (GET /api/deposit-entries/statements).
   info?: DepositStatementInfo
@@ -73,6 +75,11 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
   const claimOptions = depositClaimOptions(claims, tenancy.id, form.claim, form.purpose === '' ? undefined : form.purpose)
   // #1036: die drei Raten, solange die Kaution nicht ganz eingegangen ist
   const rates = depositRates(tenancy, entries, unit ? kindAt(unit, tenancy.start, units.find((u) => u.id === unit.parentUnitId)) : null, property?.state ?? null, localToday(), property?.archivedOn)
+  // #1169: Übergabe an den Erwerber, nur bei verkauftem oder übertragenem Objekt (dieselbe Regel wie der Server)
+  const mayHandOver = property !== null && handOverProblem(tenancy, property) === null
+  const acquirer = property === null ? null : acquirerAttention(tenancy, state, property, localToday())
+  const handOverFirst = mayHandOver && !state.derived && (state.status === 'erhalten' || state.status === 'teilweise') && !formWithoutMoney(tenancy)
+  const kindOptions = depositKindOptions(mayHandOver, editing?.kind === 'handedOver' ? 'handedOver' : form.kind)
   const [hold, setHold] = useState(() => holdFormOf(tenancy))
   const holdErrors = useFormError<DepositHoldField>()
   // Strg+S speichert, woran man gerade schreibt: im Einbehalt ihn, sonst die neue Buchung (Durchsicht G1).
@@ -247,7 +254,7 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
     const savedHold = holdFormOf(tenancy)
     if (hold.amount === savedHold.amount && hold.note === savedHold.note) setRound((r) => r + 1)
   }
-  // Die eigene Vorbelegung einer Rate, unverändert, ist keine Eingabe.
+  // Die eigene Vorbelegung (Rate, Übergabe), unverändert, ist keine Eingabe.
   const dirty = !sameForm(form, formBase) && !(prefill && sameForm(form, prefill))
   function mayReplaceForm(next: string): Promise<boolean> {
     return confirm({
@@ -260,12 +267,12 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
   async function startEdit(entry: DepositEntry) {
     if (!dirty || await mayReplaceForm('eine andere Buchung ändern')) load(depositFormOf(entry), entry)
   }
+  const takeRate = (rate: { cents: number; paidCents: number }, k: number) => takePrefill(rateDepositForm(rate, k, localToday()), 'den Eingang einer Rate erfassen')
   // Nur vorbelegen; gebucht wird erst mit „Anlegen“. Deshalb gilt das Formular danach als geändert (`setFormBase` bleibt).
-  async function takeRate(rate: { cents: number; paidCents: number }, k: number) {
-    if (dirty && !await mayReplaceForm('den Eingang einer Rate erfassen')) return
+  async function takePrefill(next: DepositFormState, what: string) {
+    if (dirty && !await mayReplaceForm(what)) return
     setEditing(null)
     setFormBase(emptyDepositForm(localToday()))
-    const next = rateDepositForm(rate, k, localToday())
     setPrefill(next)
     setForm(next)
     errors.set('')
@@ -305,11 +312,21 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
       onSubmit={() => void saving.run(holdSection.current?.contains(document.activeElement) || releaseSection.current?.contains(document.activeElement) ? saveHold : submit)}
       actions={<button className="btn" disabled={busy} onClick={() => void saving.run(submit)}>{editing ? 'Speichern' : 'Anlegen'}</button>}>
       <p className="m-0">{depositStateText(state, tenancy)}</p>
+      {acquirer !== null && (
+        <section aria-label="Übergabe an den Erwerber" className="field-group">
+          <h3>Übergabe an den Erwerber</h3>
+          <p className="m-0">{ACQUIRER_TEXTS[acquirer]}</p>
+          <div><button type="button" className="btn small secondary" disabled={busy} onClick={() => void takePrefill(handOverDepositForm(state.balanceCents, localToday()), 'die Übergabe erfassen')}>Übergabe erfassen</button></div>
+        </section>
+      )}
+      {acquirer === null && state.handedOverCents > 0 && form.kind !== 'handedOver' && <p className="muted m-0">{DEPOSIT_HANDED_OVER_TEXT}</p>}
+      {handOverFirst && <p className="m-0">{DEPOSIT_HAND_OVER_FIRST_TEXT}</p>}
       {settlement && (
         <section aria-label="Aufstellung zum Auszug" className="field-group" ref={holdSection}>
           <h3>Aufstellung zum Auszug</h3>
           <SettlementView settlement={settlement} />
-          <p className="muted">{DEPOSIT_DEADLINE_TEXT}</p>
+          {/* Ganz dem Erwerber übergeben (#1169): Abzurechnen ist hier nichts mehr */}
+          {!(state.handedOverCents > 0 && state.balanceCents <= 0) && <p className="muted">{DEPOSIT_DEADLINE_TEXT}</p>}
           {/* Bei Stand 0 gibt es nichts zurückzuhalten; ein gespeicherter Einbehalt bleibt sichtbar, damit er sich leeren lässt. */}
           {holdShown && (
             <>
@@ -419,12 +436,12 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
         <Field label="Datum" required {...errors.field('date')}>
           <input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
         </Field>
-        <Field label="Art">
+        <Field label="Art" hint={form.kind === 'handedOver' ? DEPOSIT_HANDED_OVER_TEXT : undefined}>
           <select value={form.kind} onChange={(e) => {
-            const kind = DEPOSIT_KIND_OPTIONS.find((o) => o.value === e.target.value)?.value
+            const kind = kindOptions.find((o) => o.value === e.target.value)?.value
             if (kind) setForm(withKind(form, kind))
           }}>
-            {DEPOSIT_KIND_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            {kindOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </Field>
         {form.kind === 'applied' && (

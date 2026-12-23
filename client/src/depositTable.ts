@@ -12,7 +12,12 @@ const todo = (r: DepositTableRow): string | null => (r.attention ? DEPOSIT_ATTEN
 const remarks = (r: DepositTableRow): string[] => [todo(r), ...r.notes, r.derived ? null : 'keine Kautionsbuchung'].filter((x): x is string => x !== null)
 export const depositSum = (rows: readonly DepositOverviewRow[], pick: (r: DepositOverviewRow) => number | null): number => rows.reduce((s, r) => s + (pick(r) ?? 0), 0)
 
-export function depositTableSpec(parts: readonly DepositPart[]): TableSpec<DepositTableRow> {
+// Die Spalte „Dem Erwerber übergeben“ (#1169) gibt es nur, wo eine Übergabe gebucht ist; sonst bleiben Tabelle, Blatt und Datei,
+// wie sie sind. `handedOver` gibt an, wer die Zeilen getrennt übergibt (depositsReportView.ts).
+export const HANDED_OVER_LABEL = 'Dem Erwerber übergeben'
+export const hasHandedOver = (rows: readonly Pick<DepositOverviewRow, 'handedOverCents'>[]): boolean => rows.some((r) => (r.handedOverCents ?? 0) > 0)
+
+export function depositTableSpec(parts: readonly DepositPart[], handedOver = parts.some((p) => hasHandedOver(p.rows))): TableSpec<DepositTableRow> {
   const several = parts.filter((p) => p.rows.length > 0).length > 1
   return {
     key: depositKey,
@@ -27,6 +32,7 @@ export function depositTableSpec(parts: readonly DepositPart[]): TableSpec<Depos
       { id: 'received', label: 'Eingegangen', value: (r) => r.receivedCents, format: 'cents', in: ['print', 'csv'] },
       { id: 'interest', label: 'Erträge', value: (r) => r.interestCents, format: 'cents', in: ['print', 'csv'] },
       { id: 'out', label: 'Verrechnet oder ausgezahlt', value: (r) => r.outCents, format: 'cents', in: ['print', 'csv'] },
+      ...(handedOver ? [{ id: 'handedOver', label: HANDED_OVER_LABEL, value: (r: DepositTableRow) => r.handedOverCents, format: 'cents' as const, in: ['print' as const, 'csv' as const] }] : []),
       { id: 'balance', label: 'Stand laut Buchungen', value: (r) => r.balanceCents, format: 'cents' },
       { id: 'status', label: 'Status', value: (r) => r.statusLabel, then: (r) => r.tenantName },
       { id: 'hint', label: 'Hinweis', value: (r) => remarks(r).join('. ') || null, in: ['print', 'csv'] },

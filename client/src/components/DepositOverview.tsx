@@ -3,7 +3,7 @@
 // nichts selbst (depositOverview.ts über depositState und depositSettlement, dieselben Zahlen wie das Seitenfenster
 // „Kaution“). Lädt Wohnungen, Mietverhältnisse und Kautionsbuchungen über die vorhandenen Routen, für „alle Objekte“ je
 // nicht archiviertem Objekt. Einstieg: Reiter „Kautionen“ des Mietkontos (#991).
-import { Fragment, useCallback, useMemo, useState } from 'react'
+import { Fragment, useCallback, useMemo, useRef, useState } from 'react'
 import { useTabRevisit } from './Tabs'
 import { api, fmtDate, fmtEuro, loadErrorText } from '../api'
 import { DEPOSIT_DEADLINE_TEXT } from '../depositForm'
@@ -22,7 +22,7 @@ import LoadGate from './LoadGate'
 import { NoticeBox } from './Notice'
 import Table from './Table'
 import TableTools, { groupedRows, SortHeader } from './TableTools'
-import { depositKey, depositSum, depositTableRows, depositTableSpec, type DepositTableRow } from '../depositTable'
+import { depositKey, depositSum, depositTableRows, depositTableSpec, HANDED_OVER_LABEL, hasHandedOver, type DepositTableRow } from '../depositTable'
 import { useTableView, type TableView } from '../useTableView'
 import { useSwitchTo } from '../period'
 import type { JumpTarget } from '../focus'
@@ -78,13 +78,16 @@ function DepositTable({ part, view, onOpen, onTenancies }: { part: Part; view: T
     )
   }
   const totals = part.totals
+  // Nur mit einer gebuchten Übergabe an den Erwerber (#1169)
+  const handedOver = hasHandedOver(part.rows)
+  const columns = handedOver ? 9 : 8
   // Eingegrenzt nennt der Fuß die Summe dessen, was dasteht; der Satz darunter gilt weiter dem ganzen Objekt.
   const own = view.rows.filter((r) => r.partId === part.id)
   const narrowed = view.result.narrowed
   const visible = own.filter((r) => view.isShown(depositKey(r)))
   const foot = narrowed ? {
     receivedCents: depositSum(visible, (r) => r.receivedCents), interestCents: depositSum(visible, (r) => r.interestCents),
-    outCents: depositSum(visible, (r) => r.outCents), balanceCents: depositSum(visible, (r) => r.balanceCents), agreedOpenCents: 0,
+    outCents: depositSum(visible, (r) => r.outCents), handedOverCents: depositSum(visible, (r) => r.handedOverCents), balanceCents: depositSum(visible, (r) => r.balanceCents), agreedOpenCents: 0,
   } : totals
   const toggle = (id: string) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
   return (
@@ -96,14 +99,16 @@ function DepositTable({ part, view, onOpen, onTenancies }: { part: Part; view: T
             <SortHeader view={view} column="agreed">Vereinbart</SortHeader>
             <th className="num">Eingegangen</th>
             <th className="num">Erträge</th>
-            <th className="num">Verrechnet oder ausgezahlt</th>
+            {/* Mit der Spalte der Übergabe (#1169) brechen die beiden langen Köpfe um, sonst lägen die Knöpfe außerhalb des Bildes */}
+            <th className={handedOver ? 'num wraps' : 'num'}>Verrechnet oder ausgezahlt</th>
+            {handedOver && <th className="num wraps">{HANDED_OVER_LABEL}</th>}
             <SortHeader view={view} column="balance" className="num">Stand</SortHeader>
             <SortHeader view={view} column="status">Status</SortHeader>
             <th><span className="sr-only">Aktionen</span></th>
           </tr>
         </thead>
         <tbody>
-          {groupedRows(view, 8, (r) => {
+          {groupedRows(view, columns, (r) => {
             const shown = open.has(r.tenancyId)
             const detailId = `kautionen-${part.id}-${r.tenancyId}`
             const nameId = `${detailId}-name`
@@ -121,6 +126,7 @@ function DepositTable({ part, view, onOpen, onTenancies }: { part: Part; view: T
                   <td data-label="Eingegangen" className="num">{money(r.receivedCents)}</td>
                   <td data-label="Erträge" className="num">{money(r.interestCents)}</td>
                   <td data-label="Verrechnet oder ausgezahlt" className="num">{money(r.outCents)}</td>
+                  {handedOver && <td data-label={HANDED_OVER_LABEL} className="num">{money(r.handedOverCents)}</td>}
                   <td data-label="Stand" className="num">{r.balanceCents !== null ? money(r.balanceCents) : <span className="muted">keine Buchung</span>}</td>
                   <td data-label="Status">
                     <span className={`badge ${r.statusLabel === 'erhalten' ? 'green' : 'gray'}`}>{r.statusLabel}</span>
@@ -141,7 +147,7 @@ function DepositTable({ part, view, onOpen, onTenancies }: { part: Part; view: T
                 </tr>
                 {shown && (
                   <tr id={detailId} {...view.rowProps(depositKey(r), 'row-notices')}>
-                    <td colSpan={8}>
+                    <td colSpan={columns}>
                       <Table aria-label={`Kautionsbuchungen von ${r.tenantName}`} className="stacked">
                         <thead><tr><th>Datum</th><th>Art</th><th className="num">Betrag</th><th>Notiz</th></tr></thead>
                         <tbody>
@@ -169,6 +175,7 @@ function DepositTable({ part, view, onOpen, onTenancies }: { part: Part; view: T
             <td data-label="Eingegangen" className="num">{money(foot.receivedCents)}</td>
             <td data-label="Erträge" className="num">{money(foot.interestCents)}</td>
             <td data-label="Verrechnet oder ausgezahlt" className="num">{money(foot.outCents)}</td>
+            {handedOver && <td data-label={HANDED_OVER_LABEL} className="num">{money(foot.handedOverCents)}</td>}
             <td data-label="Stand laut Buchungen" className="num"><strong>{money(foot.balanceCents)}</strong></td>
             <td colSpan={2} />
           </tr>
@@ -198,6 +205,9 @@ export default function DepositOverview({ scope, onScopeChange, onNavigate, sett
   // „Kaution führen“ öffnet das Fenster „Kaution“ hier im Reiter (#991, Bedienbarkeit): Man bleibt in der Übersicht, auch
   // bei „Alle Objekte“, denn das Fenster bucht beim Objekt, das es bekommt. Vorher sprang der Knopf in die Stammdaten.
   const [editing, setEditing] = useState<{ partId: string; tenancyId: string } | null>(null)
+  // Das Objekt, dessen Fenster zuletzt offen war: Es bleibt stehen, auch wenn nach der Buchung dort keine Kaution mehr liegt
+  // (#1169, Übergabe an den Erwerber); sonst verschwänden Zeile und Fenster beim Anlegen.
+  const opened = useRef<string | null>(null)
   const [info, setInfo] = useState<DepositStatementInfo[]>([])
   const loadInfo = (propertyId: string) => {
     void api<DepositStatementInfo[]>(withProperty('/api/deposit-entries/statements', propertyId)).then(setInfo, () => setInfo([]))
@@ -206,6 +216,7 @@ export default function DepositOverview({ scope, onScopeChange, onNavigate, sett
     // Nach dem Buchen passt die Zeile vielleicht nicht mehr zum Filter; der Fokus kommt zu ihr zurück.
     view.pin(depositKey({ partId: propertyId, tenancyId }))
     setInfo([])
+    opened.current = propertyId
     setEditing({ partId: propertyId, tenancyId })
     loadInfo(propertyId)
   }
@@ -238,8 +249,9 @@ export default function DepositOverview({ scope, onScopeChange, onNavigate, sett
       }
     }))
     if (signal.aborted) return
-    setParts(loaded.filter((part) => !part.archived || hasOpenDeposit(part.rows)))
-  }, [sources])
+    // Das gewählte Objekt steht immer da, auch archiviert und ohne offene Kaution; weggelassen wird nur unter „Alle Objekte“.
+    setParts(loaded.filter((part) => !part.archived || shown !== 'all' || part.id === opened.current || hasOpenDeposit(part.rows)))
+  }, [sources, shown])
   const { state, retry, reload } = useLoad(load)
   // Als Reiter des Mietkontos: eine im Kontoauszug gebuchte Kaution steht beim Zurückkommen da (Durchsicht Schritt 4, M1)
   useTabRevisit(() => reload().catch(() => {}))

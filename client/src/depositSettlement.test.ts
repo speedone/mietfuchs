@@ -227,3 +227,9 @@ test('in Raten gestundete Forderung: gegen die Kaution zählt nur der überfäll
   const all = depositSettlement(TENANCY, ENTRIES, INFO, TODAY, [{ ...rates, installmentOverdueCents: 500000 }]) ?? expect.unreachable()
   expect(all.beyondDeposit).not.toBeNull()
 })
+
+test('dem Erwerber übergeben (#1169): eigene Zeile zuletzt, nichts auszuzahlen, der Betrag für den Brief', () => {
+  const s = depositSettlement(TENANCY, [{ id: 'h', tenancyId: 't', date: '2025-12-31', kind: 'handedOver', amountCents: 241234 }, ...ENTRIES], INFO, TODAY)
+  expect(s?.rows.map((r) => [r.label, r.cents]).at(-1)).toEqual(['Übergabe an den Erwerber', -241234])
+  expect([s?.balanceCents, s?.payoutCents, s?.handedOverCents]).toEqual([0, 0, 241234])
+})

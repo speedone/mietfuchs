@@ -12,7 +12,7 @@
 
 import crypto from 'node:crypto'
 import { claimTargetOf } from '../../../shared/claims.ts'
-import { depositProblem } from '../../../shared/deposit.ts'
+import { depositDelta, depositProblem } from '../../../shared/deposit.ts'
 import { germanDate } from '../../../shared/law/register.ts'
 import type { DepositEntry, Payment, PaymentKind } from '../../../shared/types.ts'
 import { BANK_SET_ASIDE } from '../db/schema.ts'
@@ -125,15 +125,16 @@ export function planBankLinks(
         }
       } else if (part.target.type === 'deposit') {
         const fits = part.target.kind === 'received' ? part.amountCents > 0 : part.amountCents < 0
-        if (!fits) fail(part.target.kind === 'received' ? 'Eine eingegangene Kaution ist ein Eingang.' : 'Eine zurückgezahlte Kaution ist ein Ausgang.')
+        if (!fits) fail(part.target.kind === 'received' ? 'Eine eingegangene Kaution ist ein Eingang.' : part.target.kind === 'refunded' ? 'Eine zurückgezahlte Kaution ist ein Ausgang.' : 'Eine dem Erwerber übergebene Kaution ist ein Ausgang.')
+        else if (part.target.kind === 'handedOver' && tenancy.handOverProblem !== null) fail(tenancy.handOverProblem ?? 'Für dieses Mietverhältnis lässt sich keine Übergabe an den Erwerber buchen. Bitte laden Sie die Seite neu.')
         else local.depositEntries.push({ transactionId: tx.id, tenancyId: part.tenancyId, date: tx.bookingDate, kind: part.target.kind, amountCents: Math.abs(part.amountCents), ...noteOf(tx) })
       } else if (part.target.type === 'existingDeposit') {
         const depositEntryId = part.target.depositEntryId
         const d = ctx.depositEntries.find((x) => x.id === depositEntryId)
-        const signed = d ? (d.kind === 'applied' || d.kind === 'refunded' ? -d.amountCents : d.amountCents) : 0
+        const signed = d ? depositDelta(d) : 0
         if (!d) fail('Diese Kautionsbuchung gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
         else if (ctx.linkedDepositEntryIds.has(d.id) || usedDeposits.has(d.id) || localDeposits.has(d.id)) fail('Diese Kautionsbuchung ist schon einem Kontoumsatz zugeordnet.')
-        else if (d.tenancyId !== part.tenancyId || (d.kind !== 'received' && d.kind !== 'refunded') || signed !== part.amountCents) fail('Die erfasste Kautionsbuchung passt nicht zu diesem Teil: Mietverhältnis, Art oder Betrag weichen ab.')
+        else if (d.tenancyId !== part.tenancyId || (d.kind !== 'received' && d.kind !== 'refunded' && d.kind !== 'handedOver') || signed !== part.amountCents) fail('Die erfasste Kautionsbuchung passt nicht zu diesem Teil: Mietverhältnis, Art oder Betrag weichen ab.')
         else {
           localDeposits.add(d.id)
           local.existingDeposits.push({ transactionId: tx.id, depositEntryId: d.id })
@@ -164,7 +165,7 @@ export function planBankLinks(
           const noReceipt = !after.some((d) => d.tenancyId === tenancyId && (d.kind === 'received' || d.kind === 'interest'))
           const inStock = ctx.tenancies.find((t) => t.id === tenancyId)?.depositStatus === 'erhalten'
           const way = noReceipt
-            ? ` Für dieses Mietverhältnis ist noch kein Eingang der Kaution gebucht${inStock ? '; „erhalten“ in den Stammdaten ist nur eine Angabe ohne Buchung' : ''}. Buchen Sie zuerst den Eingang: ${DEPOSIT_WAY}. Danach lässt sich die Rückzahlung hier zuordnen.`
+            ? ` Für dieses Mietverhältnis ist noch kein Eingang der Kaution gebucht${inStock ? '; „erhalten“ in den Stammdaten ist nur eine Angabe ohne Buchung' : ''}. Buchen Sie zuerst den Eingang: ${DEPOSIT_WAY}. Danach lässt sich die ${local.depositEntries.some((d) => d.tenancyId === tenancyId && d.kind === 'handedOver') ? 'Übergabe' : 'Rückzahlung'} hier zuordnen.`
             : ''
           problem(`Mehr als die Kaution hergibt: Am ${germanDate(short.date)} fehlten ${euro(-short.balanceCents)}.${way}`)
           failed = true
@@ -220,7 +221,7 @@ function targetOf(raw: unknown): LinkTarget | null {
     return { type: 'newPayment', kind: raw.kind as PaymentKind, designatedMonth: raw.designatedMonth, ...designated }
   }
   if (raw.type === 'existingPayment' && typeof raw.paymentId === 'string' && raw.paymentId !== '') return { type: 'existingPayment', paymentId: raw.paymentId }
-  if (raw.type === 'deposit' && (raw.kind === 'received' || raw.kind === 'refunded')) return { type: 'deposit', kind: raw.kind }
+  if (raw.type === 'deposit' && (raw.kind === 'received' || raw.kind === 'refunded' || raw.kind === 'handedOver')) return { type: 'deposit', kind: raw.kind }
   if (raw.type === 'existingDeposit' && typeof raw.depositEntryId === 'string' && raw.depositEntryId !== '') return { type: 'existingDeposit', depositEntryId: raw.depositEntryId }
   return null
 }

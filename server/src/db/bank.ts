@@ -3,7 +3,7 @@
 import { eq, inArray, sql } from 'drizzle-orm'
 import type { Database, Executor } from './client.ts'
 import {
-  bankAccounts, bankDays, bankImports, bankTransactionLinks, bankTransactions, payments, properties, settings, tenancies, tenancyPayers,
+  bankAccounts, bankDays, bankImports, bankTransactionLinks, bankTransactions, payments, properties, settings, tenancies, tenancyPayers, units,
 } from './schema.ts'
 import { normalizeIban } from '../bank/statement.ts'
 import { coverageOf, type Coverage } from '../bank/coverage.ts'
@@ -20,6 +20,7 @@ import { offsetPaymentIds } from './letterOffsets.ts'
 import { insertEntityIn } from './repository.ts'
 import { keepingArrears } from './rentElsewhere.ts'
 import { insertDepositEntriesIn, removeDepositEntry } from './deposits.ts'
+import { handOverProblem } from '../../../shared/archive.ts'
 import { DEPOSIT_WAY } from '../../../shared/tenancyMenu.ts'
 
 export class BankError extends Error {
@@ -173,7 +174,8 @@ export type BankTransactionView = BankTransaction & SharedTransactionView
 export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'monthlySollCents' | 'monthlyParkingCents' | 'openSettlements' | 'rentAccount' | 'monthChangesNothing' | 'openTenantClaims'>): Promise<{ ctx: MatchContext; views: BankTransactionView[] }> {
   const stock = await readBankStock(db)
   const [tenancyRows, paymentList, deposits, offsets] = await Promise.all([
-    db.select({ id: tenancies.id, iban: tenancies.iban, start: tenancies.start, end: tenancies.end, depositCents: tenancies.depositCents, depositStatus: tenancies.depositStatus, depositForm: tenancies.depositForm }).from(tenancies).orderBy(INSERTION_ORDER),
+    db.select({ id: tenancies.id, iban: tenancies.iban, start: tenancies.start, end: tenancies.end, depositCents: tenancies.depositCents, depositStatus: tenancies.depositStatus, depositForm: tenancies.depositForm, archivedOn: properties.archivedOn, archiveReason: properties.archiveReason }).from(tenancies)
+      .innerJoin(units, eq(tenancies.unitId, units.id)).innerJoin(properties, eq(units.propertyId, properties.id)).orderBy(sql`${tenancies}.rowid`),
     readPayments(db),
     readDepositEntries(db),
     offsetPaymentIds(db),
@@ -185,7 +187,7 @@ export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'mo
   // Ebenso die Buchungen der Aufrechnung im Anschreiben (#1013, Durchsicht M2): Dort fließt kein Geld.
   const bound = new Set([...deposits.flatMap((d) => (d.paymentId ? [d.paymentId] : [])), ...offsets])
   const ctx: MatchContext = {
-    tenancies: tenancyRows.map((t) => ({ id: t.id, iban: t.iban, start: t.start, end: t.end, ...(t.depositCents !== null ? { depositCents: t.depositCents } : {}), ...(t.depositStatus !== null ? { depositStatus: t.depositStatus } : {}), ...(t.depositForm !== null ? { depositForm: t.depositForm } : {}) })),
+    tenancies: tenancyRows.map((t) => ({ id: t.id, iban: t.iban, start: t.start, end: t.end, ...(t.depositCents !== null ? { depositCents: t.depositCents } : {}), ...(t.depositStatus !== null ? { depositStatus: t.depositStatus } : {}), ...(t.depositForm !== null ? { depositForm: t.depositForm } : {}), handOverProblem: handOverProblem(t, t) })),
     payers: stock.payers,
     payments: paymentList.filter((p) => !bound.has(p.id)),
     linkedPaymentIds: new Set(stock.links.flatMap((l) => (l.paymentId ? [l.paymentId] : []))),

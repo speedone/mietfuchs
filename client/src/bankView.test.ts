@@ -100,6 +100,9 @@ describe('Entscheidungen', () => {
     expect(decisionsOf([row])[0]).toEqual({ transactionId: 'a', parts: [{ tenancyId: 't1', amountCents: 85000, target: { type: 'existingPayment', paymentId: 'p1' } }] })
     const refund: BankRow = { tx: tx('b', -85000), selected: true, setAside: null, parts: [{ key: 'b:0', tenancyId: 't1', target: 'depositRefunded', amountCents: -85000 }] }
     expect(decisionsOf([refund])[0]).toEqual({ transactionId: 'b', parts: [{ tenancyId: 't1', amountCents: -85000, target: { type: 'deposit', kind: 'refunded' } }] })
+    const handedOver = initialRow(tx('c', -85000, { tenancyId: 't1', target: { type: 'deposit', kind: 'handedOver' }, light: 'yellow', reason: '' }))
+    expect(handedOver.parts[0]?.target).toBe('depositHandedOver')
+    expect(decisionsOf([{ ...handedOver, selected: true }])[0]).toMatchObject({ parts: [{ target: { type: 'deposit', kind: 'handedOver' } }] })
   })
   test('aufgeteilt: zwei Teile; beiseitegelegt: der Grund', () => {
     const split: BankRow = { tx: tx('a', 150000), selected: true, setAside: null, parts: [
@@ -120,7 +123,7 @@ describe('Entscheidungen', () => {
 describe('Auswahllisten', () => {
   test('Beschriftungen', () => {
     expect(Object.fromEntries(BANK_TARGET_OPTIONS.map((o) => [o.value, o.label]))).toEqual({
-      rent: 'Miete', settlement: 'Nachzahlung oder Guthaben', claim: 'Forderung (Kleinreparatur, Schaden …)', depositReceived: 'Kaution erhalten', depositRefunded: 'Kaution zurückgezahlt',
+      rent: 'Miete', settlement: 'Nachzahlung oder Guthaben', claim: 'Forderung (Kleinreparatur, Schaden …)', depositReceived: 'Kaution erhalten', depositRefunded: 'Kaution zurückgezahlt', depositHandedOver: 'Kaution an den Erwerber übergeben',
       existingPayment: 'mit erfasster Zahlung verknüpfen', existingDeposit: 'mit erfasster Kautionsbuchung verknüpfen',
     })
     expect(SET_ASIDE_OPTIONS.map((o) => o.label)).toEqual(['Umbuchung zwischen eigenen Konten', 'gehört nicht zur Vermietung', 'Sonstiges'])
@@ -128,6 +131,9 @@ describe('Auswahllisten', () => {
   test('je Richtung nur die passenden Arten; verknüpfen nur mit Vorschlag, und der gewählte Wert steht immer darin', () => {
     expect(targetOptionsFor(tx('a', 85000)).map((o) => o.value)).toEqual(['rent', 'settlement', 'claim', 'depositReceived'])
     expect(targetOptionsFor(tx('a', -85000)).map((o) => o.value)).toEqual(['rent', 'settlement', 'depositRefunded'])
+    // #1169: nur beim Ausgang und nur, wo eine Übergabe möglich ist
+    expect(targetOptionsFor(tx('a', -85000), null, false, false, true).map((o) => o.value)).toEqual(['rent', 'settlement', 'depositRefunded', 'depositHandedOver'])
+    expect(targetOptionsFor(tx('a', 85000), null, false, false, true).map((o) => o.value)).not.toContain('depositHandedOver')
     expect(targetOptionsFor(tx('a', 85000, { ...green, target: { type: 'existingPayment', paymentId: 'p1' } })).map((o) => o.value)).toContain('existingPayment')
   })
 })

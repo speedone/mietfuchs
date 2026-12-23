@@ -10,8 +10,8 @@ Cockpit und Hinweis der Steuer.
 
 - **Kautionsbuchungen** stehen in `deposit_entries`, nie in `payments`: Die Kaution ist keine Einnahme, und Mietkonto
   und Steuer lesen die Tabelle nicht (api-kaution.test.ts hält `rentLedger` und `taxReport` vor und nach vier Buchungen
-  ohne Verrechnung mit Miete gleich). Vier Arten, jede bewegt Geld, der Betrag ist immer größer 0: `received`, `interest` erhöhen, `applied`,
-  `refunded` mindern. `purpose` genau bei `applied`.
+  ohne Verrechnung mit Miete gleich). Fünf Arten, jede bewegt Geld, der Betrag ist immer größer 0: `received`, `interest` erhöhen, `applied`,
+  `refunded`, `handedOver` mindern. `purpose` genau bei `applied`.
 - **Der Stand wird nie gespeichert**: `depositState` in [shared/deposit.ts](../../shared/deposit.ts), für Server und
   Oberfläche. Ohne Buchung gilt der gespeicherte `depositStatus` (`derived: false`); er wird nie überschrieben und gilt
   wieder, wenn alle Buchungen gelöscht sind. Die Oberfläche schreibt „abgerechnet“ statt „zurückgezahlt“, wenn etwas
@@ -19,6 +19,18 @@ Cockpit und Hinweis der Steuer.
 - **Nie negativ**: [db/deposits.ts](../../server/src/db/deposits.ts) rechnet `depositProblem` über die Buchungen des Mietverhältnisses
   nach der gedachten Änderung, auch beim Ändern und Löschen (400 mit Tag und Betrag). Geordnet nach Datum, am selben
   Tag nach Einfügung.
+- **Übergabe an den Erwerber** (`handedOver`, #1169): nach Verkauf oder Übertragung, nie als Rückzahlung gezählt oder
+  beschriftet. `handOverProblem` (shared/archive.ts) ist die eine Regel für Route, Auswahl und Kontoauszug: archiviert als
+  verkauft oder übertragen, und das Mietverhältnis endete nicht vor dem Übergang (BGH VIII ZR 219/06). Geprüft wird nur eine
+  neue Übergabe; eine gebuchte bleibt änderbar, auch nach dem Wiederherstellen. Der Tag ist frei, denn übergeben wird vor
+  wie nach dem Übergang. **Kein neuer `DepositStatus`**: Liegt nichts mehr da, bleibt es intern bei `zurückgezahlt`, und nur
+  `depositStatusLabel` nennt die Übergabe (wie „abgerechnet“). `outCents` der Übersicht enthält sie nicht; die Spalte „Dem
+  Erwerber übergeben“ gibt es in Reiter, Bericht, Blatt und CSV nur, wo eine gebucht ist. Die Haftung bleibt: „Kann der Mieter
+  die Sicherheit von dem Erwerber nicht erlangen“, zahlt der bisherige Vermieter (§ 566a Satz 2 BGB), auch wenn er sie
+  weitergeleitet hat (BGH, Urteil vom 23.01.2013, VIII ZR 143/12, Rn. 17). Einen befreienden Verzicht lässt der BGH nur als
+  Individualvereinbarung zu (Rn. 18); Mietfuchs erwähnt ihn nicht. Über § 578 BGB gilt das auch für Gewerbe. Gelesen am
+  23.12.2026, das Gesetz bei gesetze-im-internet.de, das Urteil im Volltext bei lexetius.com (2013, 175). Deshalb steht der Ordner
+  eines solchen Mietverhältnisses nie unter „Kann weg“.
 - **Gebundene Zahlung**: `applied` mit `rent` oder `settlement` legt in derselben Transaktion eine Zahlung an (Notiz
   „Aus der Kaution verrechnet“) und merkt sie in `payment_id`. Mietkonto und Steuer zählen sie über den Weg der
   Zahlungen, keine eigene Regel: Ein Rückstand aus dem Vorjahr landet so bei „Mieten für frühere Jahre“, die

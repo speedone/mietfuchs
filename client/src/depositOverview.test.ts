@@ -27,7 +27,7 @@ test('ohne Kaution kein Eintrag; leerer Bestand ergibt keine Zeilen und Summen 0
   expect(o.rows).toEqual([])
   // Bedienwege (#991): Wer keine Kaution eingetragen hat, steht nicht in der Tabelle, aber darunter mit dem Weg zum Eintragen
   expect(o.withoutDeposit).toEqual([{ tenancyId: 'x', tenantName: 'Mieter x', unitName: 'Whg A' }])
-  expect(o.totals).toEqual({ receivedCents: 0, interestCents: 0, outCents: 0, balanceCents: 0, agreedOpenCents: 0, unsettledCount: 0, unsettledCents: 0, uncertainCount: 0, storedHeldCount: 0, storedHeldAgreedCents: 0 })
+  expect(o.totals).toEqual({ receivedCents: 0, interestCents: 0, outCents: 0, handedOverCents: 0, balanceCents: 0, agreedOpenCents: 0, unsettledCount: 0, unsettledCents: 0, uncertainCount: 0, storedHeldCount: 0, storedHeldAgreedCents: 0 })
 })
 
 test('laufend in Raten: Zu- und Abflüsse, Stand wie depositState, noch nicht eingegangen, Form', () => {
@@ -178,6 +178,25 @@ test('laufendes Mietverhältnis eines verkauften oder übertragenen Objekts mit 
   // Der Übergang steht noch bevor
   expect(at('2027-02-01', 'verkauft').rows.every((r) => r.attention === null)).toBe(true)
   expect(at(null, 'verkauft').rows.every((r) => r.attention === null)).toBe(true)
+})
+
+// #1169: Nach der Übergabe ist nichts mehr zu tun; sie zählt nicht als ausgezahlt, und die Haftung steht da
+test('dem Erwerber übergeben: keine Marke, eigener Betrag, bei einem Rest bleibt sie', () => {
+  const runs = tenancy('r', 'A', '2018-01-01', null, { depositCents: 100000 })
+  const left = tenancy('l', 'B', '2018-01-01', '2026-06-30', { depositCents: 50000 })
+  const at = (cents: number) => depositOverview([runs, left], UNITS, [
+    entry('1', 'r', '2018-01-02', 'received', 100000), entry('2', 'r', '2026-07-01', 'handedOver', cents),
+    entry('3', 'l', '2018-01-02', 'received', 50000), entry('4', 'l', '2026-07-01', 'handedOver', 50000),
+  ], TODAY, { archivedOn: '2026-06-30', archiveReason: 'verkauft' })
+  const done = at(100000)
+  expect(done.rows.map((r) => [r.attention, r.statusLabel, r.outCents, r.handedOverCents, r.balanceCents])).toEqual([
+    [null, 'an den Erwerber übergeben', 0, 100000, 0], [null, 'an den Erwerber übergeben', 0, 50000, 0],
+  ])
+  for (const r of done.rows) expect(r.notes.join(' ')).toMatch(/Sie haften weiter.*§ 566a BGB.*VIII ZR 143\/12/)
+  expect(done.rows[0]?.entries.at(-1)).toMatchObject({ label: 'Übergabe an den Erwerber', cents: -100000 })
+  expect(done.totals).toMatchObject({ outCents: 0, handedOverCents: 150000, balanceCents: 0, unsettledCount: 0 })
+  const part = at(60000).rows.find((r) => r.tenancyId === 'r')
+  expect([part?.attention, part?.statusLabel, part?.balanceCents]).toEqual(['handOver', 'erhalten', 40000])
 })
 
 // Durchsicht Schritt 4, C4: Welcher Umfang gilt, entscheidet eine Regel für Reiter und Kontextzeile. Wird nach der Wahl

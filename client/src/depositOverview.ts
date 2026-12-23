@@ -4,9 +4,9 @@
 // zum Auszug (`depositSettlement`), und welche Kaution nach dem Auszug noch nicht abgerechnet ist, sagt
 // `depositsAfterMoveOut` wie „Demnächst fällig“ im Cockpit, ebenso der Hinweis auf den Erwerber.
 import { compareName } from '../../shared/compareName.ts'
-import { depositState, depositsAfterMoveOut } from '../../shared/deposit.ts'
+import { depositState, depositsAfterMoveOut, type DepositState } from '../../shared/deposit.ts'
 import { fmtDate, fmtEuro } from './api'
-import { DEPOSIT_OVER_TEXT, depositKindText, depositStatusLabel, formWithoutMoney, receivedOverAgreed, signedCents } from './depositForm'
+import { DEPOSIT_HANDED_OVER_TEXT, DEPOSIT_OVER_TEXT, depositKindText, depositStatusLabel, formWithoutMoney, receivedOverAgreed, signedCents } from './depositForm'
 import { DEPOSIT_ACQUIRER_ACTION, DEPOSIT_ACQUIRER_TEXT } from './upcomingView'
 import { depositMayPassToAcquirer, isArchived, passesToAcquirer } from '../../shared/archive.ts'
 import { depositSettlement } from './depositSettlement'
@@ -32,6 +32,15 @@ export const DEPOSIT_ATTENTION_LABELS: Record<DepositAttention, string> = {
 }
 // Wie `archiveOpenItems` (shared/archive.ts): Mit dem Erwerber geht bei bleibendem Mieter auch die Kaution über
 const HAND_OVER_TEXT = 'Das Objekt ist verkauft oder übertragen, und der Mieter bleibt. Übergeben Sie die Kaution dem Erwerber und belegen Sie die Übergabe; erhält der Mieter sie von ihm nicht, haften Sie weiter (§ 566a BGB).'
+// Was nach dem Übergang an einen Erwerber mit der Kaution zu tun ist, solange laut den Buchungen noch Geld liegt; eine Regel
+// für Marke und Knopf „Übergabe erfassen“ (#1169).
+export function acquirerAttention(t: Pick<Tenancy, 'end'>, state: Pick<DepositState, 'derived' | 'balanceCents'>, archive: Pick<Property, 'archivedOn' | 'archiveReason'>, today: string): 'settleOrHandOver' | 'handOver' | null {
+  if (!state.derived || state.balanceCents <= 0) return null
+  if (t.end !== null && t.end <= today) return depositMayPassToAcquirer(t.end, archive) ? 'settleOrHandOver' : null
+  return isArchived(archive) && (archive.archivedOn ?? '') <= today && passesToAcquirer(archive.archiveReason) ? 'handOver' : null
+}
+export const ACQUIRER_TEXTS = { settleOrHandOver: DEPOSIT_ACQUIRER_TEXT, handOver: HAND_OVER_TEXT } as const
+
 // Ein archiviertes Objekt steht im Reiter und im Bericht nur, solange dort eine Kaution liegt oder etwas zu tun ist
 export const hasOpenDeposit = (rows: readonly Pick<DepositOverviewRow, 'balanceCents' | 'attention' | 'storedHeld'>[]): boolean =>
   rows.some((r) => (r.balanceCents ?? 0) > 0 || r.attention !== null || r.storedHeld)
@@ -53,6 +62,8 @@ export type DepositOverviewRow = {
   interestCents: number | null
   // Verrechnet und an den Mieter ausgezahlt zusammen
   outCents: number | null
+  // Dem Erwerber übergeben (#1169), nie als ausgezahlt gezählt
+  handedOverCents: number | null
   balanceCents: number | null
   // Vereinbart, aber noch nicht eingegangen (nur mit Buchungen und bei einer Form, bei der Geld fließt)
   missingCents: number | null
@@ -73,6 +84,7 @@ export type DepositOverviewTotals = {
   receivedCents: number
   interestCents: number
   outCents: number
+  handedOverCents: number
   balanceCents: number
   // Vereinbarte Kautionen der laufenden und künftigen Mietverhältnisse
   agreedOpenCents: number
@@ -116,15 +128,14 @@ export function depositOverview(
       ? agreedCents - state.receivedCents : null
     const storedHeld = !state.derived && (state.status === 'erhalten' || state.status === 'teilweise')
     const check = storedHeld && ended
-    const maybeHandOver = unsettled && t.end !== null && depositMayPassToAcquirer(t.end, archive)
-    const handOver = !ended && state.derived && state.balanceCents > 0 && isArchived(archive) && (archive.archivedOn ?? '') <= today && passesToAcquirer(archive.archiveReason)
-    const attention: DepositAttention | null = maybeHandOver ? 'settleOrHandOver' : handOver ? 'handOver' : unsettled ? 'settle' : check ? 'check' : null
+    const acquirer = acquirerAttention(t, state, archive, today)
+    const attention: DepositAttention | null = acquirer ?? (unsettled ? 'settle' : check ? 'check' : null)
     const notes: string[] = []
     if (missing !== null) notes.push(`noch nicht eingegangen: ${fmtEuro(missing)}`)
     if (state.derived && receivedOverAgreed(state, t)) notes.push(DEPOSIT_OVER_TEXT)
     if (unsettled && t.end !== null) notes.push(`ausgezogen am ${fmtDate(t.end)}, Kaution noch nicht abgerechnet`)
-    if (maybeHandOver) notes.push(DEPOSIT_ACQUIRER_TEXT)
-    if (handOver) notes.push(HAND_OVER_TEXT)
+    if (acquirer !== null) notes.push(ACQUIRER_TEXTS[acquirer])
+    else if (state.handedOverCents > 0) notes.push(DEPOSIT_HANDED_OVER_TEXT)
     if (check && t.end !== null) {
       notes.push(`ausgezogen am ${fmtDate(t.end)}; laut Stammdaten ${DEPOSIT_STATUS_LABELS[state.status]}, ohne Kautionsbuchung. Buchen Sie Rückzahlung oder Verrechnung im Fenster „Kaution“ über den Knopf in dieser Zeile, oder setzen Sie beim Mietverhältnis den „Kautionsstatus“ auf „zurückgezahlt“.`)
     }
@@ -141,6 +152,7 @@ export function depositOverview(
       receivedCents: state.derived ? state.receivedCents : null,
       interestCents: state.derived ? state.interestCents : null,
       outCents: state.derived ? state.appliedCents + state.refundedCents : null,
+      handedOverCents: state.derived ? state.handedOverCents : null,
       balanceCents: state.derived ? state.balanceCents : null,
       missingCents: missing,
       hold: settlement?.hold ?? null,
@@ -175,6 +187,7 @@ export function depositTotals(rows: readonly DepositOverviewRow[]): DepositOverv
     receivedCents: sum((r) => r.receivedCents),
     interestCents: sum((r) => r.interestCents),
     outCents: sum((r) => r.outCents),
+    handedOverCents: sum((r) => r.handedOverCents),
     balanceCents: sum((r) => r.balanceCents),
     agreedOpenCents: sum((r) => (r.ended ? null : r.agreedCents)),
     unsettledCount: rows.filter((r) => r.unsettled).length,

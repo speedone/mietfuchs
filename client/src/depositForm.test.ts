@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest'
 import { depositState } from '../../shared/deposit.ts'
 import type { DepositEntry } from './types'
-import { arrearsBeyondRest, claimBeyondDue, DEPOSIT_KIND_OPTIONS, DEPOSIT_PURPOSE_OPTIONS, depositEntryBody, depositPurposeHint, depositStateText, depositStatusLabel, emptyDepositForm, holdBody, rentBeyondOpen, signedCents, withPurpose } from './depositForm'
+import { arrearsBeyondRest, claimBeyondDue, DEPOSIT_PURPOSE_OPTIONS, depositKindOptions, handOverDepositForm, depositEntryBody, depositPurposeHint, depositStateText, depositStatusLabel, emptyDepositForm, holdBody, rentBeyondOpen, signedCents, withPurpose } from './depositForm'
 
 // fmtEuro setzt ein geschütztes Leerzeichen vor das Eurozeichen; die Erwartungen stehen mit gewöhnlichem da.
 const text = (...args: Parameters<typeof depositStateText>): string => depositStateText(...args).replace(/\u00a0/g, ' ')
@@ -42,7 +42,11 @@ describe('Rumpf einer Buchung', () => {
   })
 
   test('die Optionen: vier Arten, vier Zwecke, Mietrückstand zuerst', () => {
-    expect(DEPOSIT_KIND_OPTIONS.map((o) => o.label)).toEqual(['Eingang', 'Ertrag (Zinsen)', 'Verrechnung', 'Rückzahlung an den Mieter'])
+    const labels = (mayHandOver: boolean, current: Parameters<typeof depositKindOptions>[1]) => depositKindOptions(mayHandOver, current).map((o) => o.label)
+    expect(labels(false, 'received')).toEqual(['Eingang', 'Ertrag (Zinsen)', 'Verrechnung', 'Rückzahlung an den Mieter'])
+    // #1169: nur bei verkauftem oder übertragenem Objekt, oder wenn die bearbeitete Buchung schon eine ist
+    expect(labels(true, 'received').at(-1)).toBe('Übergabe an den Erwerber')
+    expect(labels(false, 'handedOver').at(-1)).toBe('Übergabe an den Erwerber')
     expect(DEPOSIT_PURPOSE_OPTIONS.map((o) => o.value)).toEqual(['rent', 'settlement', 'damage', 'other'])
   })
 
@@ -67,6 +71,18 @@ describe('Satz zum Stand', () => {
 
   test('ohne vereinbarte Kaution und mit Ertrag', () => {
     expect(text(depositState({}, [entry('received', 100000), entry('interest', 1234)]), {})).toBe('Eingegangen 1.000,00 €, Erträge 12,34 €, bei Ihnen liegen 1.012,34 €.')
+  })
+
+  test('dem Erwerber übergeben: weder zurückgezahlt noch ausgezahlt (#1169)', () => {
+    const t = { depositCents: 100000 }
+    const all = depositState(t, [entry('received', 100000), entry('applied', 30000), entry('handedOver', 70000)])
+    expect(depositStatusLabel(all)).toBe('an den Erwerber übergeben')
+    expect(text(all, t)).toBe('Die Kaution ist an den Erwerber übergeben: eingegangen 1.000,00 €, verrechnet 300,00 €, dem Erwerber übergeben 700,00 €.')
+    const part = depositState(t, [entry('received', 100000), entry('handedOver', 70000)])
+    expect(depositStatusLabel(part)).toBe('erhalten')
+    expect(text(part, t)).toBe('Vereinbart 1.000,00 €, eingegangen 1.000,00 €, dem Erwerber übergeben 700,00 €, bei Ihnen liegen 300,00 €.')
+    expect(signedCents(entry('handedOver', 70000))).toBe(-70000)
+    expect(handOverDepositForm(70000, '2026-07-01')).toMatchObject({ kind: 'handedOver', amount: '700,00', date: '2026-07-01', purpose: '' })
   })
 
   test('am Ende zurückgezahlt oder, mit Verrechnung, abgerechnet', () => {
