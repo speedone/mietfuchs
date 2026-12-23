@@ -234,12 +234,31 @@ Versanddatum bleibt eine Näherung, und die Oberfläche sagt das.
 - Oberfläche: Fenster „Versand …“ je Zeile der Abrechnung (`DispatchDrawer`, Logik dispatchView.ts), Sprungziel
   `DISPATCH_TARGET`. Tests: sent-at.test.ts, api-versand.test.ts, dispatchView.test.ts.
 
+## Einwendungen (#1016)
+
+Eine Zeile je Einwendung in `settlement_objections` (Mieter, eingegangen am, `open`/`done`, Notiz), Rechnung in
+[objections.ts](../../server/src/objections.ts), Lesen und Schreiben in db/settlementObjections.ts, Karte und Fenster in
+client/src/components/ObjectionsCard.tsx.
+
+- **Sie hängt an der Fassung, die der Mieter bekommen hat**, nicht am Zeitraum: `recipientsOf` nimmt je Mieter die jüngste
+  versendete (geltender Abschluss, sonst der Verlauf), `moveClosingRows` nimmt sie beim Wiederöffnen mit. Die Beanstandung
+  einer früheren Abrechnung ersetzt die Einwendung gegen eine spätere nicht (BGH VIII ZR 185/09, Rn. 14 f.). Ohne
+  eingetragenen Versand lässt sich keine anlegen.
+- **Verspätet** heißt: eingegangen nach `objectionDeadline` ab dem Versand an diesen Mieter (`objectionLate`). Das wird
+  gerechnet und nie gespeichert, ein berichtigtes Versanddatum rechnet also neu. Abgelehnt wird nichts: Satz 6 lässt die nicht
+  zu vertretende Verspätung zu, und der Zugang kann später liegen als der Versand. Bei Gewerbe, Stellplatz und Lager
+  (`allNonResidential`) keine Frist, § 556 gilt dort nicht (§ 578 BGB).
+- **Offene Einwendungen** stehen als `openObjection` in „Demnächst fällig“ und als Zeile der Checkliste, solange sie offen
+  sind, auch die einer wieder geöffneten Abrechnung und die einer getrennten Heizkostenabrechnung. Kein Termin, deshalb nicht
+  im Kalender und nicht als „nächste Frist“ der Übersicht. „Kann weg“ hält die Unterlagen des Mieters, solange eine offen ist.
+- **Keine Wirkung auf Beträge**, offene Posten, Ausdruck oder Export.
+
 ## Demnächst fällig (#190)
 
 [upcomingDeadlines.ts](../../server/src/upcomingDeadlines.ts), Route `GET /api/upcoming?property=` (`UpcomingDeadlines` in shared/types.ts),
 Texte und Sprünge in client/src/upcomingView.ts, Karte `UpcomingCard` im Cockpit. Entwurf:
-`docs/superpowers/specs/2026-11-12-fristen-design.md`; umgesetzt ist der erste Schritt, nur aus vorhandenen Daten (keine
-Einwendungen erfassen); die Verjährung von Forderungen nach § 548 kam mit #1071 (Abschnitt „Sonstige Forderungen“). Rein, `today()` kommt
+`docs/superpowers/specs/2026-11-12-fristen-design.md`; umgesetzt ist der erste Schritt, nur aus vorhandenen Daten;
+Einwendungen kamen mit #1016 (Abschnitt „Einwendungen“), die Verjährung von Forderungen nach § 548 kam mit #1071 (Abschnitt „Sonstige Forderungen“). Rein, `today()` kommt
 von der Route (NKA_TEST_TODAY wirkt).
 
 - **Je Objekt** (Objektauswahl der Seitenleiste), nicht über alle; Fenster `UPCOMING_HORIZON_DAYS` (90) ab heute.

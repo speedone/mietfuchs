@@ -121,6 +121,7 @@ const TABLE_LABELS: Record<string, string> = {
   closed_heating_settlements: 'Abgeschlossene Heizkostenabrechnung',
   closed_heating_settlement_history: 'Früherer Abschluss der Heizkostenabrechnung',
   settlement_dispatches: 'Versand an einen Mieter',
+  settlement_objections: 'Einwendung eines Mieters',
   heating_plants: 'Heizanlage',
   heating_plant_units: 'Angeschlossene Wohnung',
   heating_periods: 'Heizperiode',
@@ -538,6 +539,7 @@ const ENUM_LABELS: Record<string, Record<string, string>> = {
 }
 // Spalten, deren Aufzählung je Tabelle verschieden ist.
 const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> = {
+  settlement_objections: { status: { open: 'offen', done: 'erledigt' } },
   // #801: Art, Eigentum, Zuständigkeit und Zustand wie im Fenster „Ausstattung“.
   equipment: {
     kind: Object.fromEntries(EQUIPMENT_KINDS.map((k) => [k.kind, k.label])),
@@ -590,6 +592,7 @@ export const tableLabel = (table: string): string => TABLE_LABELS[table] ?? tabl
 // Spalten, die je Tabelle etwas anderes bedeuten: `source` ist an der Auswertung die Herkunft (KI oder E-Rechnung, #189),
 // an Rechtswert und ortsüblicher Miete die Quelle des Werts.
 const TABLE_FIELD_LABELS: Record<string, Record<string, string>> = {
+  settlement_objections: { received_on: 'Eingegangen am' },
   assessments: { source: 'Herkunft' },
   bank_transactions: { purpose: 'Verwendungszweck' },
   base_rents: { reason: 'Art der Stufe' },

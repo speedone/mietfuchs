@@ -1,6 +1,6 @@
 // Die Bereitschafts-Checkliste des Cockpits (cockpitChecklist.ts), ohne DOM.
 import { assert, expect, test } from 'vitest'
-import type { CostItem, HeatingPlant, Notice, PeriodKey, PrepaymentStepItem, Property, Settings, Settlement, Statement, Tenancy, TenancyVatStep, Unit } from './types'
+import type { CostItem, HeatingPlant, Notice, PeriodKey, PrepaymentStepItem, Property, Settings, Settlement, Statement, Tenancy, TenancyVatStep, Unit, UpcomingDeadline } from './types'
 import { cockpitChecklist, type ChecklistInput } from './cockpitChecklist'
 import { periodView } from './periodForm'
 import { STAFFEL_CONVERT_CHECK } from './vatConvert'
@@ -15,7 +15,7 @@ const shop: Tenancy = {
   prepayments: [{ from: '2020-01', monthlyCents: 20000 }], prepaymentOverrides: {}, baseRents: [], vat: [step],
 }
 
-function checklist(notices: Notice[], tenancies: Tenancy[] = [shop], closed = false, costs?: { changes: PeriodKey[]; year: number; items: (at: PeriodContext) => CostItem[]; plants?: HeatingPlant[] }, sent?: { closed: Settlement['closed']; names: string[]; steps?: ChecklistInput['steps'] }) {
+function checklist(notices: Notice[], tenancies: Tenancy[] = [shop], closed = false, costs?: { changes: PeriodKey[]; year: number; items: (at: PeriodContext) => CostItem[]; plants?: HeatingPlant[] }, sent?: { closed: Settlement['closed']; names: string[]; steps?: ChecklistInput['steps'] }, upcoming: ChecklistInput['upcoming'] = null) {
   const view = periodView(costs ? { startMonth: 1, changes: costs.changes } : rulesOf(property), { anchor: null, calendarYear: costs?.year ?? null }, TODAY)
   const statement: Statement = {
     tenancyId: 't1', unitId: 'u1', tenantName: shop.tenantName, unitName: 'Laden', persons: 1, days: 365, personDays: 365,
@@ -30,7 +30,7 @@ function checklist(notices: Notice[], tenancies: Tenancy[] = [shop], closed = fa
   return cockpitChecklist({
     settings: { landlordName: 'Erika Beispiel', landlordAddress: '', iban: '', paymentDeadlineDays: 30 } as Settings, property, view, settlement,
     units: [unit], tenancies, costItems: costs?.items(view.at) ?? [], meters: [], consumption: [], heatingList: [], plants: costs?.plants ?? [], uploadFiles: null, bookedFiles: new Map(),
-    steps: sent?.steps ?? null, claims: null, today: TODAY, nowMs: Date.parse(`${TODAY}T10:00:00Z`),
+    steps: sent?.steps ?? null, claims: null, upcoming, today: TODAY, nowMs: Date.parse(`${TODAY}T10:00:00Z`),
   })
 }
 
@@ -133,4 +133,17 @@ test('#699: „Abgeschlossen & versendet“ ist erst grün, wenn jeder Mieter se
   expect(open.step).toContain('für Adler eine neue')
   expect(row('2026-02-20').sent).toMatchObject({ level: 'gruen', detail: 'Versendet an Adler am 10.02.2026, Berger am 20.02.2026 - Frist nach § 556 BGB gewahrt.' })
   expect(row('2027-01-04').sent.level).not.toBe('gruen')
+})
+
+test('#1016: Eine offene Einwendung dieses Zeitraums ist zu tun, eine andere steht nur in „Demnächst fällig“', () => {
+  const o = { kind: 'openObjection' as const, id: 'openObjection:1', date: '2026-03-01', period: periodKey('2025-01'), label: '2025', tenancyId: 'Adler', tenantName: 'Adler', late: false }
+  const row = (items: UpcomingDeadline[]) => checklist([], [shop], true, undefined, { closed: { closedAt: '2026-02-01T10:00:00.000Z', sentAt: '2026-02-10' }, names: ['Adler'] }, { today: TODAY, until: TODAY, items })
+    .find((c) => c.title === 'Einwendungen der Mieter')
+  expect(row([])).toBeUndefined()
+  expect(row([{ ...o, period: periodKey('2024-01') }])).toBeUndefined()
+  expect(row([o, { ...o, id: 'x', tenantName: 'Berger', late: true, heating: 'h1|2024-05' }])).toMatchObject({
+    level: 'gelb', followUp: true, focus: { kind: 'section', section: 'objections' },
+    detail: 'Noch offen: Adler, eingegangen am 01.03.2026 und Berger, eingegangen am 01.03.2026 (Heizkosten), nach Ende der Einwendungsfrist.',
+  })
+  expect(row([{ ...o, heating: 'h1|2024-05' }])?.focus).toEqual({ kind: 'heatingSettlement', id: 'h1|2024-05' })
 })

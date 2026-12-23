@@ -58,7 +58,7 @@ export const nameOf = (property: Pick<Property, 'name'>): string => property.nam
 
 // Die Einträge, die eine Frist mit Datum sind: Die Kaution hat keine (ihr Tag ist der Auszug), und was nur zur
 // Kenntnis dasteht, ist nichts, was der Vermieter versäumen kann.
-const isDeadline = (row: UpcomingRow, item: UpcomingDeadline): boolean => item.kind !== 'deposit' && row.level !== 'info'
+const isDeadline = (row: UpcomingRow, item: UpcomingDeadline): boolean => item.kind !== 'deposit' && item.kind !== 'openObjection' && row.level !== 'info'
 
 export function overviewRow(load: PropertyLoad, shared: OverviewShared): OverviewRow {
   const { property, view, data } = load

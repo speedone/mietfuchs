@@ -15,6 +15,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Einwendungsfrist, offene Posten und der Tag einer Aufrechnung rechnen mit dem Datum des Mieters. Das gilt auch für die
   getrennte Heizkostenabrechnung. Geht alles am selben Tag hinaus, bleibt es bei dem einen Datum
   ([#699](https://github.com/speedone/mietfuchs/issues/699)).
+- Einwendungen gegen die Abrechnung: Widerspricht ein Mieter, tragen Sie auf der Seite Abrechnung ein, wann seine
+  Einwendung einging, ob sie offen oder erledigt ist, und auf Wunsch eine Notiz. Offene stehen im Cockpit und unter
+  „Demnächst fällig“, auch nachdem Sie die Abrechnung wieder geöffnet haben. Kam eine Einwendung nach dem Ende der
+  Einwendungsfrist, sagt Mietfuchs das dazu, mit der Ausnahme aus § 556 Abs. 3 Satz 6 BGB. An den Beträgen ändert ein
+  Eintrag nichts ([#1016](https://github.com/speedone/mietfuchs/issues/1016)).
 - Programmfenster: „Als PDF speichern …“ ohne Druckdialog gibt es jetzt auch für Mietkonto-Auszug, Stand des
   Mietverhältnisses, Zahlungserinnerungen, Schreiben zur Forderung und Ratenvereinbarung. Neben jeder Liste und jedem
   Bericht steht dafür „Als PDF …“. Im Browser geht das weiter über den Druckdialog

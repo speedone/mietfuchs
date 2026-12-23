@@ -409,6 +409,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Zeile ein, auf Wunsch mit dem Weg der Zustellung. Die Fristen laufen je Mieter: Solange einer ohne Versanddatum ist,
    bleibt die Abrechnungsfrist offen, und das Cockpit nennt ihn. Für die Frist zählt der Zugang beim Mieter; den kennt
    Mietfuchs nicht, das Versanddatum ist nur eine Näherung.
+   Widerspricht ein Mieter der Abrechnung, trägst du es unter „Mehr“ mit „Einwendung eintragen“ ein: Tag des Eingangs,
+   offen oder erledigt, Notiz. Danach steht die Karte „Einwendungen“ auf der Seite, und das Cockpit nennt jede offene.
+   Eine Einwendung nach dem Ende der Einwendungsfrist nimmt Mietfuchs genauso auf und weist auf § 556 Abs. 3 Satz 6 BGB
+   hin. Ob sie berechtigt ist, entscheidest du; an den Beträgen ändert der Eintrag nichts.
    Die Rückfrage beim Abschließen nennt Zahl und Titel der Warnungen, die noch unter „Zu prüfen“ stehen; Fehler, die
    eine Zahl falsch machen, fragen wie bisher eigens nach. Nach dem Abschluss gibt es zwei Stände: den eingefrorenen
    (was die Mieter bekommen haben) und die heutige Rechnung. Kosten (Positionen, Überblick & Vorjahr), Steuer, Zähler, Mietkonto, Cockpit

@@ -1177,6 +1177,13 @@
       "when": 1798041256838,
       "tag": "0167_versand_je_mieter",
       "breakpoints": true
+    },
+    {
+      "idx": 168,
+      "version": "6",
+      "when": 1798042369317,
+      "tag": "0168_einwendungen",
+      "breakpoints": true
     }
   ]
 }

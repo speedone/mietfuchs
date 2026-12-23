@@ -102,6 +102,8 @@ function wordingOf(item: UpcomingDeadline): Wording | null {
         details: [INVOICE_DUE_SENTENCE],
         personal: [`Mieter: ${item.tenantName}`],
       }
+    // #1016: kein Termin; die Liste des Cockpits nennt sie.
+    case 'openObjection':
     case 'deposit':
       return null
     case 'calibration':

@@ -47,7 +47,7 @@ import { GROUP_QUALIFIED_SURVEY } from '../../shared/rentIncreaseGroup.ts'
 import { frozenGroupRequest, GROUP_MAX_MEMBERS, groupMemberLetter, groupMemberRequest, groupShapeProblem, ownComparableProblem, planGroupMember, rentIncreaseGroupBodyOf, type RentIncreaseGroupBody, type RentIncreaseGroupLetter } from './rentIncreaseGroup.ts'
 import { AMOUNT_MAX_CENTS } from '../../shared/epcQr.ts'
 import { calendarYearPeriod, isCalendarRules, nextPeriod, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
-import type { TakenConflict, SettlementDispatch, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentComparable, RentIncreaseGroupPlan, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreasePlan, RentIncreasePlanView, RentIncreaseRequest, RentLetterEquipment, RentIncreaseOverview, RentIncreaseRounds, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
+import type { TakenConflict, SettlementDispatch, SettlementObjections, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentComparable, RentIncreaseGroupPlan, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreasePlan, RentIncreasePlanView, RentIncreaseRequest, RentLetterEquipment, RentIncreaseOverview, RentIncreaseRounds, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer, type PrepaymentAnswer } from './closeQuestion.ts'
 import { euro } from '../../shared/operatingPower.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
@@ -62,6 +62,9 @@ import { frozenStepLetters, frozenWithoutHeating, planPrepaymentSteps, stepMonth
 import { blockingErrors } from '../../shared/notices.ts'
 import { sentAtProblem, sentAtProblemText, tenantSentAt } from '../../shared/sentAt.ts'
 import { closedInfoOf, dispatchOf, settledTenantsIn } from './settlementDispatch.ts'
+import { objectionsView, objectionValues, objectionView, recipientsOf, type NonResidential, type Version } from './objections.ts'
+import { insertObjection, openObjections, readObjections, removeObjection, updateObjection, type ObjectionValues, type StoredObjection } from './db/settlementObjections.ts'
+import { objectionLate } from '../../shared/objection.ts'
 import { setDispatch } from './db/settlementDispatches.ts'
 import { hasOwnRhythm, heatingChoices, plantRules, separateHeatingPlant, separateOwner, servesUnit, settledSeparately, monthSpanText } from '../../shared/heatingPeriod.ts'
 import { extractFromFile, classifyDocType, extractMeterReading, toExtraction, type AskProgressEvent, type AskStats } from './extract.ts'
@@ -138,7 +141,7 @@ import { csvTemplate, MAX_TABLE_BYTES, readCsv } from './tableImport/csv.ts'
 import { planReadingImport, READING_TEMPLATE, readingDecisionsOf, readingImportTitle, readingImportToken, readingTableProblem, type ReadingImportPlan } from './tableImport/readingImport.ts'
 import { closedHeatingPeriods, heatingClosedForReading, heatingClosedForTenancy } from './tableImport/heatingClosed.ts'
 import { planTenancyImport, TENANCY_TEMPLATE, tenancyDecisionsOf, tenancyImportTitle, tenancyImportToken, tenancyTableProblem, type TenancyImportPlan } from './tableImport/tenancyImport.ts'
-import { UPCOMING_HORIZON_DAYS, upcomingDeadlines } from './upcomingDeadlines.ts'
+import { allNonResidential, UPCOMING_HORIZON_DAYS, upcomingDeadlines, type UpcomingInput } from './upcomingDeadlines.ts'
 import { CALENDAR_HORIZON_DAYS, calendarText, type CalendarEntry } from './calendar.ts'
 import { backupStatus, createBackupMark } from './backupMark.ts'
 import { writable } from './paths.ts'
@@ -2585,6 +2588,7 @@ app.get('/api/archive/discardable', async (_req, res) => {
     const stock = await readStock(db)
     const properties = await listProperties(db)
     const documents = await allDocuments(db)
+    const disputed = (await openObjections(db)).map((o) => o.objection.tenancyId)
     const units = stock.units as readonly Unit[]
     const out: { tenancyId: string, propertyId: string, propertyName: string, unitName: string, tenantName: string, end: string, from: string, documents: number }[] = []
     for (const property of properties) {
@@ -2620,7 +2624,8 @@ app.get('/api/archive/discardable', async (_req, res) => {
           end,
           settlementsSentAt: sent,
           deposit,
-          openClaims: claims.filter((c) => c.tenancyId === t.id && c.openCents !== 0).length + ((arrears.get(t.id) ?? 0) > 0 ? 1 : 0)
+          // #1016: Ein offener Streit über eine Abrechnung hält die Unterlagen wie ein offener Posten.
+          openClaims: disputed.filter((id) => id === t.id).length + claims.filter((c) => c.tenancyId === t.id && c.openCents !== 0).length + ((arrears.get(t.id) ?? 0) > 0 ? 1 : 0)
             + otherClaims.filter((c) => c.tenancyId === t.id && c.openCents !== 0).length,
           lastIncomeOn: paid.at(-1) ?? null,
           lockedUntil: docs.flatMap((d) => (d.lockedUntil ? [d.lockedUntil] : [])),
@@ -3001,6 +3006,7 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
     reminders: await listReminders(db, propertyId),
     // Meldungen (#893, E9): frisch, sie stehen nicht im Bestand.
     damages: await listDamages(db, propertyId),
+    openObjections: await openObjectionsOf(db, propertyId, units, tenancies),
     // Archiviert (#802, Entwurf 15): Erinnerungen nach dem Übergang entfallen
     archivedOn: property?.archivedOn ?? null,
     // Grund nur für die Kaution nach einem Mietende am Übergang (#802, `depositMayPassToAcquirer`)
@@ -4620,15 +4626,15 @@ const sentAtOf = (req: Request): string | null | false => {
   if (value === undefined || value === null || value === '') return null
   return isDateOnly(value) ? value : false
 }
+// Der Tag nach heute in UTC; nicht über shared/holidays.ts: ein Tag, keine Frist.
+const tomorrow = (): string => new Date(Date.parse(`${today()}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
 // Plausibel (#337, shared/sentAt.ts): nicht nach heute und nicht vor dem Ende des Zeitraums `periodTo`. Geprüft wird nur
 // ein neues Datum: Ein gespeichertes (`stored`) von vor dieser Prüfung bleibt lesbar, lässt sich unverändert wieder
 // schicken und leeren. „Heute“ mit einem Tag Spielraum: Die Oberfläche rechnet in der Zeitzone des Browsers, der Server
 // in UTC, und kurz nach Mitternacht in Deutschland ist es dort noch gestern. Wirft 400 mit dem Satz für den Nutzer.
 const checkSentAt = (sentAt: string | null, stored: string | null, periodTo: string): void => {
   if (sentAt === null || sentAt === stored) return
-  // Der Tag nach heute in UTC; nicht über shared/holidays.ts: ein Tag, keine Frist.
-  const tomorrow = new Date(Date.parse(`${today()}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
-  const problem = sentAtProblem(sentAt, periodTo, tomorrow)
+  const problem = sentAtProblem(sentAt, periodTo, tomorrow())
   if (problem) throw new RouteProblem(400, sentAtProblemText(problem, periodTo))
 }
 
@@ -4937,6 +4943,112 @@ app.put('/api/heating-settlement/:plant/:period/dispatch/:tenancyId', async (req
   })
   res.json({ ok: true })
 })
+
+// ---------- Einwendungen des Mieters (#1016) ----------
+// Regeln in objections.ts und db/settlementObjections.ts. Je Abrechnung über alle ihre Fassungen: Wer sie wieder öffnet,
+// behält die Einwendungen gegen die frühere im Blick.
+type ObjectionScope = { versions: Version[]; nonResidential: NonResidential }
+// Gewerbe, Stellplatz oder Lager: ohne die Frist des § 556 Abs. 3 BGB (§ 578 BGB); ein gelöschtes Mietverhältnis zählt als Wohnraum.
+const nonResidentialAt = (units: readonly Unit[], tenancies: readonly Tenancy[], to: string): NonResidential => (id) => {
+  const t = tenancies.find((x) => x.id === id)
+  return t !== undefined && allNonResidential(units, [t], to)
+}
+async function nonResidentialIn(db: Database, to: string): Promise<NonResidential> {
+  const stock = await readStock(db)
+  return nonResidentialAt(stock.units as readonly Unit[], stock.tenancies as readonly Tenancy[], to)
+}
+async function objectionScope(db: Database, req: Request): Promise<ObjectionScope> {
+  const property = await propertyOf(db, req)
+  const period = await periodOf(db, req, property)
+  const closed = await findClosedSettlement(db, property, period.key)
+  const history = await settlementHistory(db, property, period.key)
+  return {
+    versions: [...(closed ? [{ ...closed, closing: { kind: 'closed' as const, id: closed.id } }] : []), ...history.map((h) => ({ ...h, closing: { kind: 'history' as const, id: h.id } }))],
+    nonResidential: await nonResidentialIn(db, period.to),
+  }
+}
+async function heatingObjectionScope(db: Database, req: Request): Promise<ObjectionScope> {
+  const target = await heatingTargetOf(db, req)
+  const closed = await findClosedHeatingSettlement(db, target.plant.id, target.period.key)
+  const history = await heatingSettlementHistory(db, target.plant.id, target.period.key)
+  return {
+    versions: [...(closed ? [{ ...closed, closing: { kind: 'heatingClosed' as const, id: closed.id } }] : []), ...history.map((h) => ({ ...h, closing: { kind: 'heatingHistory' as const, id: h.id } }))],
+    nonResidential: await nonResidentialIn(db, target.period.to),
+  }
+}
+// Offene Einwendungen eines Objekts für „Demnächst fällig“, samt denen gegen getrennte Heizkostenabrechnungen
+async function openObjectionsOf(db: Database, propertyId: string, units: readonly Unit[], tenancies: readonly Tenancy[]): Promise<UpcomingInput['openObjections']> {
+  const open = await openObjections(db)
+  if (open.length === 0) return []
+  const rules = await rulesForProperty(db, propertyId)
+  const plants = (await readHeatingPlants(db)).filter((p) => p.propertyId === propertyId)
+  return open.flatMap((o) => {
+    const heating = o.objection.closing.kind === 'heatingClosed' || o.objection.closing.kind === 'heatingHistory'
+    const plant = heating ? plants.find((p) => p.id === o.owner) : undefined
+    if (heating ? plant === undefined : o.owner !== propertyId) return []
+    const own = periodOfKey(plant ? plantRules(plant, rules) : rules, o.period)
+    if (own === null) return []
+    const v = objectionView(o.objection, { ...o, closing: o.objection.closing, settlement: null }, nonResidentialAt(units, tenancies, own.to))
+    return [{
+      id: `openObjection:${v.id}`, date: v.receivedOn, period: plant ? periodContaining(rules, own.to).key : own.key, label: periodLabel(own), tenancyId: v.tenancyId, tenantName: v.tenantName,
+      late: objectionLate(v.receivedOn, v.deadline), ...(plant ? { heating: `${plant.id}|${own.key}` } : {}),
+    }]
+  })
+}
+const NO_OBJECTION = 'Diese Einwendung gibt es nicht (mehr). Bitte laden Sie die Seite neu.'
+function objectionBody(req: Request, sentAt: string | null): ObjectionValues {
+  const values = objectionValues(bodyObject(req), sentAt, tomorrow(), isCalendarDay)
+  if (typeof values === 'string') throw new RouteProblem(400, values)
+  return values
+}
+type ObjectionScopeOf = (db: Database, req: Request) => Promise<ObjectionScope>
+async function objectionList(db: Database, req: Request, scopeOf: ObjectionScopeOf): Promise<SettlementObjections> {
+  const { versions, nonResidential } = await scopeOf(db, req)
+  return objectionsView(await readObjections(db), versions, nonResidential)
+}
+// Nur eine Einwendung dieser Abrechnung; eine fremde Kennung ist hier unbekannt.
+async function findObjection(db: Database, req: Request, scopeOf: ObjectionScopeOf): Promise<{ stored: StoredObjection; sentAt: string | null }> {
+  const { versions } = await scopeOf(db, req)
+  const stored = (await readObjections(db)).find((o) => o.id === req.params.id)
+  const version = stored && versions.find((v) => v.closing.kind === stored.closing.kind && v.closing.id === stored.closing.id)
+  if (!stored || !version) throw new RouteProblem(404, NO_OBJECTION)
+  return { stored, sentAt: tenantSentAt(version, stored.tenancyId) }
+}
+// Jede Route antwortet mit der ganzen Liste.
+const listObjections = (scopeOf: ObjectionScopeOf) => async (req: Request, res: Response): Promise<void> => {
+  res.json(await readData((db) => objectionList(db, req, scopeOf)))
+}
+const addObjection = (scopeOf: ObjectionScopeOf) => async (req: Request, res: Response): Promise<void> => {
+  res.status(201).json(await writeData(async (db) => {
+    const { versions, nonResidential } = await scopeOf(db, req)
+    const tenancyId: unknown = bodyObject(req).tenancyId
+    const to = recipientsOf(versions, nonResidential).find((r) => r.tenancyId === tenancyId)
+    if (!to) throw new RouteProblem(409, 'Für diesen Mieter ist kein Versand dieser Abrechnung eingetragen. Tragen Sie erst ein, wann er sie bekommen hat.')
+    await insertObjection(db, { id: newId(), tenancyId: to.tenancyId, tenantName: to.tenantName, ...objectionBody(req, to.sentAt), closing: to.closing })
+    return objectionList(db, req, scopeOf)
+  }))
+}
+const changeObjection = (scopeOf: ObjectionScopeOf) => async (req: Request, res: Response): Promise<void> => {
+  res.json(await writeData(async (db) => {
+    const { stored, sentAt } = await findObjection(db, req, scopeOf)
+    await updateObjection(db, stored, objectionBody(req, sentAt), bodyObject(req))
+    return objectionList(db, req, scopeOf)
+  }))
+}
+const deleteObjection = (scopeOf: ObjectionScopeOf) => async (req: Request, res: Response): Promise<void> => {
+  res.json(await writeData(async (db) => {
+    await removeObjection(db, (await findObjection(db, req, scopeOf)).stored.id)
+    return objectionList(db, req, scopeOf)
+  }))
+}
+app.get('/api/settlement/:period/objections', listObjections(objectionScope))
+app.post('/api/settlement/:period/objections', addObjection(objectionScope))
+app.put('/api/settlement/:period/objections/:id', changeObjection(objectionScope))
+app.delete('/api/settlement/:period/objections/:id', deleteObjection(objectionScope))
+app.get('/api/heating-settlement/:plant/:period/objections', listObjections(heatingObjectionScope))
+app.post('/api/heating-settlement/:plant/:period/objections', addObjection(heatingObjectionScope))
+app.put('/api/heating-settlement/:plant/:period/objections/:id', changeObjection(heatingObjectionScope))
+app.delete('/api/heating-settlement/:plant/:period/objections/:id', deleteObjection(heatingObjectionScope))
 
 // ---------- Rechnungen (#316, S1-7.1) ----------
 // „Rechnung ausstellen“ nach dem Abschluss (Spezifikation 6.3 Nr. 3): für jeden Mieter mit Rechnung, der im Archiv für

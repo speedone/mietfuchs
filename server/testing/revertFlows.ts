@@ -1008,6 +1008,20 @@ export const CLOSING_STEPS: readonly Step[] = [
       if (t) await send(s, 'PUT', `/api/settlement/2021-01/dispatch/${t.tenancyId}${Q}`, { ownDate: true, sentAt: '2022-03-01', delivery: 'Post' })
     },
   },
+  // #1016: zwei Einwendungen gegen die Abrechnung 2021, eine geändert, eine gelöscht. Ohne Zug aus `ctx.rng`, nur im festen Teil.
+  {
+    name: 'Einwendungen eintragen, ändern und löschen', fixedOnly: true,
+    routes: ['POST /api/settlement/:period/objections', 'PUT /api/settlement/:period/objections/:id', 'DELETE /api/settlement/:period/objections/:id'],
+    run: async ({ s }) => {
+      const url = '/api/settlement/2021-01/objections'
+      const [t] = (await get<{ tenants: { tenancyId: string }[] }>(s, `${url}${Q}`, { tenants: [] })).tenants
+      if (!t) return
+      for (const receivedOn of ['2022-04-01', '2022-05-01']) await send(s, 'POST', `${url}${Q}`, { tenancyId: t.tenancyId, receivedOn, status: 'open' })
+      const [first, second] = (await get<{ objections: { id: string }[] }>(s, `${url}${Q}`, { objections: [] })).objections
+      if (first) await send(s, 'PUT', `${url}/${first.id}${Q}`, { receivedOn: '2022-04-02', status: 'done', note: 'geklärt' })
+      if (second) await send(s, 'DELETE', `${url}/${second.id}${Q}`)
+    },
+  },
   // Einträge „von Mietfuchs“ (#802, PR 3): Der Abschluss legt je Mieter einen Eintrag ohne Datei an; „PDF dazulegen“
   // hängt die gedruckte Abrechnung an den ersten. Ohne Zug aus `rng`.
   {
@@ -1072,6 +1086,9 @@ export const UNCOVERED_ROUTES: Readonly<Record<string, string>> = {
   'DELETE /api/heating-settlement/:plant/:period/close': 'Wie POST …/close der Heizkostenabrechnung.',
   'PUT /api/heating-settlement/:plant/:period/letters/:tenancyId': 'Braucht die getrennte Heizkostenabrechnung; Zeilen wie das Anschreiben der Abrechnung.',
   'PUT /api/heating-settlement/:plant/:period/dispatch/:tenancyId': 'Braucht die getrennte Heizkostenabrechnung; Zeilen wie der Versand an der Abrechnung, den der Generator nimmt.',
+  'POST /api/heating-settlement/:plant/:period/objections': 'Braucht die getrennte Heizkostenabrechnung; Zeilen wie die Einwendungen gegen die Abrechnung, die der Generator nimmt.',
+  'PUT /api/heating-settlement/:plant/:period/objections/:id': 'Wie POST …/objections der Heizkostenabrechnung.',
+  'DELETE /api/heating-settlement/:plant/:period/objections/:id': 'Wie POST …/objections der Heizkostenabrechnung.',
   'PUT /api/letter-design': 'Formular mit Dateien; die Dateien und den Papierkorb prüft api-ruecksprung.',
   'PUT /api/properties/:id/letter-design': 'Wie PUT /api/letter-design.',
   'POST /api/heating-settlement/:plant/:period/prepayment-steps': 'Braucht eine abgeschlossene getrennte Heizkostenabrechnung (siehe /separate); Zeilen wie die Übernahme der Abrechnung, die der Generator nimmt.',
@@ -1088,5 +1105,5 @@ export const UNCOVERED_ROUTES: Readonly<Record<string, string>> = {
   'POST /api/heating-settlement/:plant/:period/invoices': 'Wie POST /api/settlement/:period/invoices (im Generator), Rechnung H; braucht die getrennte Heizkostenabrechnung (api-rechnung-heizung.test.ts).',
 }
 // 26 vor #316; S1-7.1 brachte drei Routen der Rechnung (29), „Rechnung ausstellen“ nimmt seit D4 der Generator (28).
-// Der Versand je Mieter der getrennten Heizkostenabrechnung (#699): 29.
-export const UNCOVERED_MAX = 29
+// Der Versand je Mieter der getrennten Heizkostenabrechnung (#699) und ihre Einwendungen (#1016, drei Routen): 32.
+export const UNCOVERED_MAX = 32

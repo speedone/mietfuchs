@@ -904,6 +904,10 @@ export type UpcomingDeadline =
   // `tenants` (#699): die Mieter dieses Versanddatums, nur wenn die Abrechnung an verschiedenen Tagen hinausging.
   // `nonResidential` (#316, Durchsicht S2): wie bei der Abrechnungsfrist; § 556 Abs. 3 Satz 5 BGB gilt dann nicht.
   | { kind: 'objection'; id: string; date: string; period: PeriodKey; label: string; sentAt: string; nonResidential?: true; tenants?: string[] }
+  // Offene Einwendung eines Mieters gegen eine Abrechnung (#1016), kein Termin: `date` ist der Tag des Eingangs. `period` ist
+  // der Zeitraum des Objekts, in dem sie steht, `late`: nach dem Ende der Einwendungsfrist eingegangen (§ 556 Abs. 3 Satz 6
+  // BGB). `heating`: gegen eine getrennte Heizkostenabrechnung (`Anlage|Heizperiode`, Ziel wie im Cockpit).
+  | { kind: 'openObjection'; id: string; date: string; period: PeriodKey; label: string; tenancyId: string; tenantName: string; late: boolean; heating?: string }
   // Kaution nach Auszug, solange laut den Buchungen noch Geld beim Vermieter liegt; `date` ist das Mietende. `acquirer`:
   // Mietende am oder nach dem Übergang eines verkauften oder übertragenen Objekts (#802, `depositMayPassToAcquirer`);
   // abrechnen oder dem Erwerber übergeben, je nachdem, ob der Mieter vor der Eintragung auszog.
@@ -4405,6 +4409,18 @@ export type ClosedInfo = {
 // `ownDate`: Für diesen Mieter gilt statt des gemeinsamen Datums `sentAt`, `null` heißt „noch nicht versendet“. Ohne
 // `ownDate` gilt das gemeinsame, und `sentAt` ist `null`. `delivery`: „Wie zugestellt“, freier Text.
 export type SettlementDispatch = { tenancyId: string; ownDate: boolean; sentAt: string | null; delivery: string | null }
+
+// Einwendung des Mieters gegen eine versendete Abrechnung (#1016). `sentAt`: wann er diese Fassung bekam; `deadline`: Ende der
+// Einwendungsfrist, gerechnet ab dem Versand (`objectionDeadline`), `null` ohne Versanddatum oder wo § 556 Abs. 3 BGB nicht
+// gilt (Gewerbe, Stellplatz, Lager). `earlier`: gegen eine frühere, wieder geöffnete Fassung.
+export type ObjectionStatus = 'open' | 'done'
+export type SettlementObjection = {
+  id: string; tenancyId: string; tenantName: string; receivedOn: string; status: ObjectionStatus; note: string | null
+  sentAt: string | null; deadline: string | null; earlier: boolean
+}
+// `tenants`: für wen sich eine Einwendung eintragen lässt, je Mieter die jüngste Fassung, die er bekommen hat
+export type ObjectionTenant = Pick<SettlementObjection, 'tenancyId' | 'tenantName' | 'deadline' | 'earlier'> & { sentAt: string }
+export type SettlementObjections = { objections: SettlementObjection[]; tenants: ObjectionTenant[] }
 
 export type HeatingPeriodRef = { plantId: string; period: SettlementPeriod }
 export type SeparateHeatingRef = { plantId: string; plantName: string; period: SettlementPeriod; deadline: string }

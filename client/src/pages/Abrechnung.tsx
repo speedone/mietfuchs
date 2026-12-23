@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { PAGE_NUMBER_CSS, startPrint } from '../printJob'
 import { fitForPrint } from '../printFit'
 import { pdfBridge, pdfDoneText, pdfFailedText, pdfFileName, runPdfExport, waitForPrintRender, type PdfMode } from '../pdfExport'
-import type { CostItem, HeatingSettlementInfo, LetterTemplates, Notice, NoticeSubject, PeriodKey, Settings, Settlement, SettlementRow, Statement, Tenancy, TenancyLetter, Unit, UploadEntry } from '../types'
+import type { CostItem, HeatingSettlementInfo, LetterTemplates, Notice, NoticeSubject, PeriodKey, Settings, Settlement, SettlementObjection, SettlementObjections, SettlementRow, Statement, Tenancy, TenancyLetter, Unit, UploadEntry } from '../types'
 import {
   heatingChoices, heatingOnlyNote, heatingOverridesWith, prepaymentEditRow, prepaymentSplit, recommendedDeadlineText, settlementPaths, totalLabel,
 } from '../heatingSettlementView'
@@ -32,6 +32,8 @@ import { deviationView } from '../deviation'
 import { reopenQuestion } from '../closedStand'
 import { settlementDispatch, tenantDispatchLine } from '../dispatchView'
 import DispatchDrawer from '../components/DispatchDrawer'
+import { ObjectionDrawer, ObjectionsCard } from '../components/ObjectionsCard'
+import { asObjections, NO_OBJECTIONS } from '../objectionView'
 import { tenantSentAt } from '../../../shared/sentAt.ts'
 import { deadlineView, historyView, type HistoryEntry } from '../settlementHistory'
 import { sentAtChangeQuestion, sentAtRefusal } from '../sentAtStep'
@@ -121,7 +123,7 @@ export const LETTER_CHOICE_NOTE = 'Anschreiben: gilt nur für diesen Druck. Die 
 const NO_BOOKED_FILES: BookedFiles = new Map()
 
 // Die Karten der Seite, zu denen ein Sprung führen kann (#554)
-const ABRECHNUNG_SECTIONS = ['checks', 'hints', 'sentAt', 'dispatch', 'prepaymentSteps'] as const
+const ABRECHNUNG_SECTIONS = ['checks', 'hints', 'sentAt', 'dispatch', 'objections', 'prepaymentSteps'] as const
 
 // #967: die Abrechnung, die gerade als PDF geschrieben wird
 const pdfSheet = () => document.querySelector('.card.statement.print-target')
@@ -232,6 +234,9 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   const [tenancyLetters, setTenancyLetters] = useState<Record<string, TenancyLetter>>({})
   // #699: „Versand …“ eines Mieters
   const [dispatchFor, setDispatchFor] = useState<{ tenancyId: string; tenantName: string } | null>(null)
+  // #1016: Einwendungen gegen diese Abrechnung und das Fenster dazu (`'new'`: eine neue eintragen)
+  const [objections, setObjections] = useState<SettlementObjections>(NO_OBJECTIONS)
+  const [objectionFor, setObjectionFor] = useState<SettlementObjection | 'new' | null>(null)
   const [letterEdit, setLetterEdit] = useState<{ kind: 'property' } | { kind: 'tenancy', tenancyId: string } | null>(null)
   // Teil 2b: Logo und Briefpapier (Vorgabe der Einstellungen, je Objekt eine eigene). Nur Druck, friert nicht ein.
   const [designs, setDesigns] = useState<LetterDesigns | null>(null)
@@ -301,8 +306,13 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
         if (e instanceof ApiError && e.status === 404) return []
         throw e
       }),
+      // Mit dem Wesentlichen, denn das Cockpit springt zur Karte; ein älterer Server ohne die Route: keine
+      api<SettlementObjections>(withProperty(`${paths.load}/objections`, propertyId), { signal }).catch((e: unknown) => {
+        if (e instanceof ApiError && e.status === 404) return NO_OBJECTIONS
+        throw e
+      }),
     ])
-      .then(([d, c, h]) => { if (signal.aborted) return; setData(d); setCostItems(c); setHistory(h); setError('') })
+      .then(([d, c, h, o]) => { if (signal.aborted) return; setObjections(asObjections(o)); setData(d); setCostItems(c); setHistory(h); setError('') })
   }, [paths.load, paths.history, propertyId])
   // Anschreiben, Briefpapier und Heizkostenliste: jede mit eigenem Ersatz, wenn der Abruf scheitert; die Seite wartet nicht darauf.
   const fetchSecondary = useCallback((signal: AbortSignal) => Promise.all([
@@ -1026,7 +1036,9 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   const exportMore = !!data && !empty && !target
   // Praxistest 0.22: die ausgestellten Rechnungen (E-Rechnung mit lesbarer Fassung) auch hier, nicht nur in der Vorschau.
   const invoicesMore = invoiceRows(data?.statements ?? [], !!data?.closed)
-  const moreItems = letterMore || exportMore || invoicesMore.length > 0
+  // #1016: Den Einstieg gibt es, sobald ein Mieter die Abrechnung bekommen hat; mit Eintrag steht er an der Karte.
+  const objectionMore = !!data && objections.objections.length === 0 && objections.tenants.length > 0
+  const moreItems = letterMore || exportMore || objectionMore || invoicesMore.length > 0
 
   // Was gedruckt würde und ob es schon geht.
   const printViews = printDrawer ? (printDrawer.scope === 'all' ? views : views.filter((v) => v.st.tenancyId === printDrawer.scope)) : []
@@ -1130,6 +1142,11 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
           {exportMore && allResults && (
             <MoreRow title="Ergebnis aller Objekte" text="Guthaben, Nachzahlung und neue Vorauszahlung aller Mieter aller Objekte, zum Ansehen, Drucken und als Tabelle.">
               {allResults}
+            </MoreRow>
+          )}
+          {objectionMore && (
+            <MoreRow title="Einwendung eines Mieters" text="Hat ein Mieter der Abrechnung widersprochen? Halten Sie fest, wann und ob es geklärt ist; das Cockpit erinnert, solange es offen ist.">
+              <button type="button" className="btn secondary" onClick={() => setObjectionFor('new')}>Einwendung eintragen</button>
             </MoreRow>
           )}
           {letterMore && (
@@ -1405,6 +1422,10 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                 </p>
               )}
             </Card>
+          )}
+
+          {!preview && data && objections.objections.length > 0 && (
+            <ObjectionsCard list={objections} jump={jumpAt('objections', 'no-print')} onEdit={setObjectionFor} onAdd={() => setObjectionFor('new')} />
           )}
 
           {/* #317: was das abgeschlossene Anschreiben an neuer Vorauszahlung ankündigt, in die Staffel übernehmen. Eine
@@ -1962,6 +1983,10 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
             toast('Logo und Briefpapier gespeichert.')
           }}
         />
+      )}
+      {objectionFor && (
+        <ObjectionDrawer key={objectionFor === 'new' ? 'new' : objectionFor.id} path={paths.load} propertyId={propertyId ?? null} objection={objectionFor === 'new' ? null : objectionFor} list={objections}
+          onSaved={async () => { await load(); setObjectionFor(null) }} onClose={() => setObjectionFor(null)} />
       )}
       {dispatchFor && data?.closed && (
         <DispatchDrawer key={dispatchFor.tenancyId} path={paths.load} propertyId={propertyId ?? null} tenant={dispatchFor} closed={data.closed} periodTo={data.period.to}

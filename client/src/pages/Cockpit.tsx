@@ -188,10 +188,10 @@ function PropertyCockpit({ units, tenancies, settings, updateStatus, updateDownl
     if (!settlement) return []
     return cockpitChecklist({
       settings, property: property ?? null, view: { key, label, calendar, period, rules, at }, settlement, units, tenancies, costItems, meters, consumption,
-      heatingList, plants, uploadFiles, bookedFiles, steps, claims, today: localToday(), nowMs: Date.now(),
+      heatingList, plants, uploadFiles, bookedFiles, steps, claims, upcoming, today: localToday(), nowMs: Date.now(),
     })
     // `daysLeft` steht für den Augenblick: Mit ihm ändert sich, was die Zeile zur Frist sagt.
-  }, [settings, property, key, label, calendar, period, rules, at, settlement, units, tenancies, costItems, meters, consumption, heatingList, plants, uploadFiles, bookedFiles, steps, claims, daysLeft])
+  }, [settings, property, key, label, calendar, period, rules, at, settlement, units, tenancies, costItems, meters, consumption, heatingList, plants, uploadFiles, bookedFiles, steps, claims, upcoming, daysLeft])
   // Eine Zeile mit Zeitraum wechselt erst dorthin (E45), wie ein Eintrag aus „Demnächst fällig“.
   const followCheck = useCallback((c: Check) => {
     const tab = c.tab

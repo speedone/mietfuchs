@@ -36,6 +36,7 @@ const EXCEPTIONS: Record<string, [count: number, reason: string]> = {
   'Mietkonto.tsx': [3, 'Vorschau „als bezahlt erfassen“, Jahresaufstellung eines Mieters und seine Abrechnungen von früher (stehen in der Übersicht je Mieter)'],
   'MonthlyInfoCard.tsx': [1, CALC],
   'Muster.tsx': [1, 'Musterseite für das Tabellenkleid'],
+  'ObjectionsCard.tsx': [1, FEW],
   'OtherPropertiesCard.tsx': [1, 'Startseite: je Objekt eine Zeile als Sprung in das Objekt'],
   'OverviewExtraCards.tsx': [1, 'Startseite: je Objekt der Rückstand als Sprung in das Mietkonto'],
   'ReadingImportDrawer.tsx': [1, FORM],

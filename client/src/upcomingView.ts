@@ -15,7 +15,7 @@ import { fmtDate, fmtEuro } from './api'
 import type { JumpTarget } from './focus'
 import type { NavTarget } from './nav'
 import type { PeriodKey, UpcomingDeadline, UpcomingDeadlines } from './types'
-import { DISPATCH_TARGET, SENT_AT_TARGET } from './jumpTargets'
+import { DISPATCH_TARGET, OBJECTIONS_TARGET, SENT_AT_TARGET } from './jumpTargets'
 import { andList } from '../../shared/wording.ts'
 import { DEPOSIT_TERMINATION_TEXT } from './depositForm'
 import { CAPPED_TEXT } from './installmentForm'
@@ -292,6 +292,14 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
         action: { label: 'Meldungen öffnen', tab: 'wartung', focus: { kind: 'requests' } },
       })
     }
+    case 'openObjection':
+      // #1016: kein Termin, das Gesetz nennt für die Antwort keinen; die verspätete mit Satz 6, ohne Rat, was zu tun ist.
+      return row('open', {
+        title: `Einwendung von ${item.tenantName}`,
+        when: `eingegangen am ${date}`,
+        detail: `Gegen die ${item.heating ? 'Heizkostenabrechnung' : 'Abrechnung'} ${item.label}, noch offen.${item.late ? ' Sie kam nach dem Ende der Einwendungsfrist, gerechnet ab dem Versand: Dann ist sie ausgeschlossen, außer der Mieter hat die Verspätung nicht zu vertreten (§ 556 Abs. 3 Satz 6 BGB).' : ''} Ist sie geklärt, setzen Sie sie auf „Erledigt“.`,
+        action: { label: 'Einwendung öffnen', tab: 'abrechnung', period: item.period, focus: item.heating ? { kind: 'heatingSettlement', id: item.heating } : OBJECTIONS_TARGET },
+      })
     case 'claimLimitation': {
       // #1071: Ende der Verjährung nach § 548 Abs. 1 BGB; der Mieter nur im Text, kein Rat, wie zu handeln ist.
       const rule = item.rule === 'return'

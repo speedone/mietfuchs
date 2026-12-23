@@ -116,8 +116,9 @@ const UNCONSTRAINED_PARENTS: Record<string, { table: string, column: string, to:
     { table: 'equipment', column: 'equipment_id', to: 'id' }, { table: 'damages', column: 'damage_id', to: 'id' }, { table: 'works', column: 'work_id', to: 'id' }],
   // #801, PR 7 (Schritt 0122): der Schaden einer Arbeit.
   works: [{ table: 'damages', column: 'damage_id', to: 'id' }],
-  // #699: der Mieter eines Versands (schema.ts, `closingRef`).
+  // #699, #1016: der Mieter eines Versands und einer Einwendung (schema.ts, `closingRef`).
   settlement_dispatches: [{ table: 'tenancies', column: 'tenancy_id', to: 'id' }],
+  settlement_objections: [{ table: 'tenancies', column: 'tenancy_id', to: 'id' }],
 }
 
 // Ein Wert für `json_object`. Ein BLOB lässt sich dort nicht ablegen („JSON cannot hold BLOB values“),
@@ -696,7 +697,7 @@ export const TABLE_KINDS: Readonly<Record<string, JournalKind>> = {
   equipment: 'equipment', equipment_duty_settings: 'equipment', works: 'equipment', work_cost_items: 'equipment', work_equipment: 'equipment', damages: 'equipment',
   custom_reminders: 'reminders',
   closed_settlements: 'settlements', closed_settlement_history: 'settlements', closed_heating_settlements: 'settlements',
-  closed_heating_settlement_history: 'settlements', settlement_dispatches: 'settlements', letter_texts: 'settlements', property_letter_texts: 'settlements',
+  closed_heating_settlement_history: 'settlements', settlement_dispatches: 'settlements', settlement_objections: 'settlements', letter_texts: 'settlements', property_letter_texts: 'settlements',
   tenancy_letter_texts: 'settlements', tenancy_letter_adjustments: 'settlements', tenancy_letter_taken_steps: 'settlements', letter_design: 'settlements',
   tenancy_letter_offsets: 'settlements', letter_offset_payments: 'settlements',
   property_letter_designs: 'settlements', letter_adjust_rules: 'settlements', property_letter_adjust_rules: 'settlements',

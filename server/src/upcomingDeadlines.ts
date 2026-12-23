@@ -116,6 +116,8 @@ export type UpcomingInput = {
   heatingPlants?: readonly UpcomingPlant[]
   // Forderungen gegen die Mieter des Objekts (#1071, `tenantClaimsView`) mit ihrer Verjährung; ohne Angabe keine.
   claims?: readonly TenantClaimView[]
+  // Offene Einwendungen gegen Abrechnungen des Objekts (#1016), fertig gerechnet; ohne Angabe keine.
+  openObjections?: readonly Omit<Extract<UpcomingDeadline, { kind: 'openObjection' }>, 'kind'>[]
   // Ratenvereinbarungen der Mietverhältnisse des Objekts mit ihrem Stand heute (#1036, `planViews`); ohne Angabe keine.
   installments?: readonly InstallmentPlanView[]
 }
@@ -269,6 +271,9 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
   depositRateItems(input, today, until, items)
   if (!calendar) requestItems(input, today, items)
 
+  // Offene Einwendungen (#1016) sind kein Termin: nur im Cockpit, solange sie offen sind.
+  if (!calendar) for (const o of input.openObjections ?? []) items.push({ kind: 'openObjection', ...o })
+
   items.sort((a, b) => compareText(a.date, b.date) || compareText(a.kind, b.kind) || compareText(a.id, b.id))
   const kept = input.archivedOn ? items.filter((i) => !(ENDS_WITH_TRANSFER.has(i.kind) && endsWithTransfer(i.date, input.archivedOn))) : items
   return { today, until, items: kept }
@@ -276,7 +281,7 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
 
 const monthOf = (day: string): string => day.slice(0, 7)
 // Je Mietverhältnis die Art an seinem letzten Tag im Zeitraum (Durchsicht M2): Ein Mieter der Wohnung behält die Frist.
-function allNonResidential(units: readonly UpcomingUnit[], tenancies: readonly Pick<Tenancy, 'unitId' | 'end'>[], to: string): boolean {
+export function allNonResidential(units: readonly UpcomingUnit[], tenancies: readonly Pick<Tenancy, 'unitId' | 'end'>[], to: string): boolean {
   return tenancies.every((t) => isNonResidential(kindOfUnit(units, t.unitId, t.end !== null && compareText(t.end, to) < 0 ? t.end : to)))
 }
 // Die Art einer Einheit am Tag, ein Zimmer nach seiner Wohnung (shared/unitKind.ts); ohne Einheit nicht gewählt.

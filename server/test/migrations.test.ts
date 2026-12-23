@@ -374,6 +374,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0166_kaution_erwerber': '53fd2e63a394be50e77fa8c83ba0f08d22d7b0230451af63332d533bce96f6dd',
   // Versand je Mieter (#699): eigene Tabelle, keine Datenanweisung.
   '0167_versand_je_mieter': '3b00af27c283a216ca3382b441ffe7228c1b0dd12ce22f0ce0a40816ddee42f7',
+  // Einwendungen (#1016): eigene Tabelle, keine Datenanweisung.
+  '0168_einwendungen': '178b7c69df02fb1fc59979705943567df2882601c823de3c088db9f968c66cf7',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

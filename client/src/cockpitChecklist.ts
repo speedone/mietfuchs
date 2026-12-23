@@ -2,7 +2,7 @@
 // gewählten Objekts und die Übersicht „Alle Objekte“ lesen dieselben Zeilen, eine zweite Regel daneben gibt es nicht.
 // Ohne DOM, ohne Uhr und ohne Abruf; „heute“ kommt herein. Die einzelnen Prüfungen stehen in cockpitChecks.ts,
 // meterCheck.ts, receipts.ts, landlord.ts und unitForm.ts.
-import type { CostItem, HeatingPlant, HeatingSettlementInfo, Meter, PeriodKey, PrepaymentStepPlan, Property, Settings, Settlement, SettlementClaims, Tenancy, Unit } from './types'
+import type { CostItem, HeatingPlant, HeatingSettlementInfo, Meter, PeriodKey, PrepaymentStepPlan, Property, Settings, Settlement, SettlementClaims, Tenancy, Unit, UpcomingDeadlines } from './types'
 import type { NavTarget } from './nav'
 import type { JumpTarget } from './focus'
 import type { PeriodView } from './periodForm'
@@ -27,7 +27,7 @@ import { calibrationDetail, heatingWithoutConsumption, incompleteDetail, overdue
 import { attentionDetail, attentionLevel, attentionLines, noticesOf } from './notices'
 import { missingAreaCheck, zeroAreaUnits } from './unitForm'
 import { addressCheckDetail, addressFindings, effectiveLandlord } from './landlord'
-import { CHECKS_TARGET, DISPATCH_TARGET, HINTS_TARGET, SENT_AT_TARGET, TENANCIES_TARGET, senderFix, soleSubject, unitsTarget } from './jumpTargets'
+import { CHECKS_TARGET, DISPATCH_TARGET, OBJECTIONS_TARGET, HINTS_TARGET, SENT_AT_TARGET, TENANCIES_TARGET, senderFix, soleSubject, unitsTarget } from './jumpTargets'
 
 // Verbrauchsangaben des Servers (gleiche Form wie auf der Zähler-Seite)
 export type Consumption = MeterConsumption & { consumption: number }
@@ -101,10 +101,14 @@ export type ChecklistInput = {
   steps: PrepaymentStepPlan['items'] | null
   // #763: die offenen Posten der abgeschlossenen Abrechnungen (`GET /api/settlement-claims`), `null` bei einem Fehler
   claims: SettlementClaims | null
+  // „Demnächst fällig“ (`GET /api/upcoming`): daraus die offenen Einwendungen dieses Zeitraums (#1016), `null` bei einem Fehler
+  upcoming: UpcomingDeadlines | null
   // Der heutige Tag am Rechner des Nutzers (JJJJ-MM-TT) und derselbe Augenblick in Millisekunden
   today: string
   nowMs: number
 }
+
+export const OBJECTIONS_CHECK = 'Einwendungen der Mieter'
 
 // § 556 Abs. 3 BGB: Tage bis zur Frist, negativ nach ihrem Ablauf; ohne Frist 0. Die Frist kommt vom Server (#208).
 export function daysUntil(deadline: string | null, nowMs: number): number {
@@ -117,7 +121,7 @@ export function yearItemsOf(input: Pick<ChecklistInput, 'costItems' | 'plants'> 
 }
 
 export function cockpitChecklist(input: ChecklistInput): Check[] {
-  const { settings, property, view, settlement, units, tenancies, costItems, meters, consumption, heatingList, plants, uploadFiles, bookedFiles, steps, claims, today, nowMs } = input
+  const { settings, property, view, settlement, units, tenancies, costItems, meters, consumption, heatingList, plants, uploadFiles, bookedFiles, steps, claims, upcoming, today, nowMs } = input
   const { label, calendar, period, rules, at } = view
   const propertyId = property?.id
   const yearItems = yearItemsOf(input)
@@ -397,6 +401,14 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
   // #762: was der Versand nach sich zieht (Übernahme der Vorauszahlung, Zahlungen), aus cockpitChecks.ts
   // Die offenen Posten kommen aus demselben Abruf wie die Seite (`claims`, `GET /api/settlement-claims`), kein zweiter.
   list.push(...afterCloseChecks({ sentAt: dispatch?.last ?? null, steps: steps?.filter((x) => closed && tenantSentAt(closed, x.tenancyId) !== null) ?? null, claims: openClaimsOf(claims, propertyId, period) }))
+  // #1016: Solange ein Mieter auf Antwort wartet, ist nach dem Versand nicht „nichts mehr zu tun“.
+  const objections = (upcoming?.items ?? []).flatMap((i) => (i.kind === 'openObjection' && i.period === period.key ? [i] : []))
+  const [first] = objections
+  if (first) {
+    list.push({ title: OBJECTIONS_CHECK, level: 'gelb', tab: 'abrechnung', cta: 'Einwendung öffnen', followUp: true,
+      focus: first.heating && objections.every((o) => o.heating) ? { kind: 'heatingSettlement', id: first.heating } : OBJECTIONS_TARGET,
+      detail: `Noch offen: ${andList(objections.map((o) => `${o.tenantName}, eingegangen am ${fmtDate(o.date)}${o.heating ? ' (Heizkosten)' : ''}${o.late ? ', nach Ende der Einwendungsfrist' : ''}`))}.` })
+  }
   // Jede beendete Heizperiode nach Weg d mit ihrer eigenen Frist (Heizung PR 5, Entwurf 3.1, B3).
   // „Zur Abrechnung“ wechselt dabei in den Zeitraum, in dem die Heizperiode endet, und wählt dort
   // die Heizkostenabrechnung (E45); im gewählten Zeitraum ist sie oft gar nicht wählbar.

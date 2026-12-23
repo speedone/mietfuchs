@@ -5,7 +5,7 @@ import { afterEach, assert, beforeEach, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { holdingFetch, type Held } from '../testing/heldFetch'
 import { PeriodProvider } from '../period'
-import type { CostItem, Notice, Settings, Settlement, Statement, Tenancy, UploadEntry } from '../types'
+import type { CostItem, Notice, Settings, Settlement, SettlementObjections, Statement, Tenancy, UploadEntry } from '../types'
 import type { JumpTarget } from '../focus'
 import type { NavTarget } from '../nav'
 import { PropertyProvider } from '../property'
@@ -1742,4 +1742,36 @@ test('Versand je Mieter (#699): „Noch nicht versendet“ speichern, danach ste
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(screen.getByText('noch nicht versendet; Zustellung: Anschrift unbekannt')).toBeTruthy()
   expect(screen.getByText(/Noch nicht versendet an Berger\./)).toBeTruthy()
+})
+
+// #1016: Ohne Eintrag nur unter „Mehr“, danach als Karte; eine verspätete wird benannt und trotzdem gespeichert.
+test('Einwendung (#1016): unter „Mehr“ eintragen, verspätet mit Hinweis, danach steht die Karte', async () => {
+  settlement = { ...settlement, statements: [STATEMENT], closed: { closedAt: `${YEAR - 1}-01-08T09:00:00.000Z`, sentAt: `${YEAR - 1}-01-10` } }
+  const tenant = { tenancyId: STATEMENT.tenancyId, tenantName: STATEMENT.tenantName, sentAt: `${YEAR - 1}-01-10`, deadline: `${YEAR}-01-31`, earlier: false }
+  let list: SettlementObjections = { objections: [], tenants: [tenant] }
+  const before = globalThis.fetch
+  const posts: unknown[] = []
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if ((url.split('?')[0] ?? url) !== `/api/settlement/${YEAR}/objections`) return before(url, init)
+    if (init?.method === 'POST') {
+      const body = JSON.parse(String(init.body)) as { receivedOn: string, status: 'open' | 'done', note: string | null }
+      posts.push(body)
+      list = { ...list, objections: [{ ...tenant, id: 'o1', receivedOn: body.receivedOn, status: body.status, note: body.note }] }
+    }
+    return new Response(JSON.stringify(list), { status: 200, headers: { 'content-type': 'application/json' } })
+  })
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: 'Mehr' }, SLOW))
+  expect(screen.queryByRole('heading', { name: 'Einwendungen' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Einwendung eintragen' }))
+  const drawer = await screen.findByRole('dialog', {}, SLOW)
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Eintragen' }))
+  expect((await within(drawer).findAllByText(/Tragen Sie den Tag ein/)).length).toBeGreaterThan(0)
+  expect(posts).toEqual([])
+  fireEvent.change(within(drawer).getByLabelText(/Eingegangen am/), { target: { value: `${YEAR}-02-01` } })
+  expect(within(drawer).getByText(/Eingegangen nach dem Ende der Einwendungsfrist.*Satz 6/)).toBeTruthy()
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Eintragen' }))
+  expect(await screen.findByRole('heading', { name: 'Einwendungen' }, SLOW)).toBeTruthy()
+  expect(posts).toEqual([{ tenancyId: STATEMENT.tenancyId, receivedOn: `${YEAR}-02-01`, status: 'open', note: null }])
+  expect(screen.getByText('nach Ende der Einwendungsfrist')).toBeTruthy()
 })

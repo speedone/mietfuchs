@@ -2533,6 +2533,30 @@ export const settlementDispatches = sqliteTable(
   ],
 )
 
+// Einwendungen des Mieters gegen eine versendete Abrechnung (#1016, § 556 Abs. 3 Satz 5 BGB): eingegangen am, Stand, Notiz;
+// mehrere je Mieter möglich. `tenant_name`: der Name aus dem eingefrorenen Stand, damit sie auch ohne Mietverhältnis lesbar
+// bleibt. Ob sie verspätet ist, steht hier nicht; das rechnet objections.ts aus dem Versanddatum.
+export const settlementObjections = sqliteTable(
+  'settlement_objections',
+  {
+    id: text('id').primaryKey().notNull(),
+    ...closingRef(),
+    tenantName: text('tenant_name').notNull(),
+    receivedOn: text('received_on').notNull(),
+    status: text('status', { enum: ['open', 'done'] }).notNull(),
+    note: text('note'),
+  },
+  (t) => [
+    index('settlement_objections_closed_idx').on(t.closedId),
+    index('settlement_objections_history_idx').on(t.historyId),
+    index('settlement_objections_heating_closed_idx').on(t.heatingClosedId),
+    index('settlement_objections_heating_history_idx').on(t.heatingHistoryId),
+    closingCheck('settlement_objections_closing_valid'),
+    dayCheck('settlement_objections_received_on_valid', 'received_on'),
+    check('settlement_objections_status_valid', sql.raw(`"status" IN ('open', 'done')`)),
+  ],
+)
+
 // ---------- Einstellungen ----------
 
 // Echte Spalten statt eines JSON-Klumpens, und zwar genau deshalb, weil #60 sonst unverändert
