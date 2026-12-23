@@ -15,7 +15,7 @@
 // - **Zimmer** (#573) stehen je für sich unter der Anschrift ihrer Wohnung; die Wohnung mit Zimmern selbst nicht (ihre
 //   Bewohner sind die der Zimmer). **Gewerbe, Stellplatz und Lager** (`isNonResidential` am Zähltag) sind keine Wohnung;
 //   eine Einheit, die das an jedem Zähltag ist, fehlt. **Ohne gewählte Art** (#1204) gilt `garageLike` mit der Vermutung
-//   `neverInhabited`: 0 m² und nie Bewohner, vermietet wie leer. Zimmer heißen wie überall `roomName` („Zimmer 1 in der Wohnung WG“).
+//   `neverInhabited`: 0 m² und nie Bewohner, vermietet wie leer; die Antwort nennt sie (`omitted`). Zimmer heißen wie überall `roomName` („Zimmer 1 in der Wohnung WG“).
 // - **Durchsicht**: Überschneiden sich zwei Mietverhältnisse am Zähltag (`tenancyOverlaps`), zählen beide und die Zelle
 //   trägt `overlap`; ein Mietverhältnis einer Wohnung ohne Personenzahl heißt `personsMissing` (nicht „bewohnt mit 0“); ein
 //   Mietverhältnis ohne Einzugsdatum zählt ab jedem Zähltag und steht im Vermerk. Den Eingang vergleicht `addressKey`
@@ -95,6 +95,7 @@ export function wasteReport(input: WasteInput): WasteReport {
   const byId = new Map(units.map((u) => [u.id, u]))
   const parents = new Set(units.map((u) => u.parentUnitId).filter((id): id is string => typeof id === 'string' && byId.has(id)))
   const groups: WasteGroup[] = []
+  const omitted: string[] = []
   const groupOf = new Map<string, WasteGroup>()
   for (const u of inside.some(Boolean) ? units : []) {
     if (parents.has(u.id)) continue
@@ -117,7 +118,10 @@ export function wasteReport(input: WasteInput): WasteReport {
       if (self) return includeSelf ? { persons: u.selfPersons ?? 0, status: 'self' } : { persons: 0, status: 'selfExcluded' }
       return { persons: 0, status: 'vacant' }
     })
-    if (cells.every((c) => c.status === 'notDwelling' || c.status === 'outside')) continue
+    if (cells.every((c) => c.status === 'notDwelling' || c.status === 'outside')) {
+      if (presumed && days.some((day, i) => inside[i] && kindAt(u, day, parent) === null)) omitted.push(u.name)
+      continue
+    }
     const row: WasteRow = {
       unitId: u.id, unitName: parent ? roomName(u, parent) : u.name, cells, personMonths: cells.reduce((n, c) => n + c.persons, 0),
       ...(tenancies.some((t) => t.start.trim() === '') ? { missingStart: true as const } : {}),
@@ -139,7 +143,7 @@ export function wasteReport(input: WasteInput): WasteReport {
   }
   const sums = Array.from({ length: 12 }, (_, i) => groups.reduce((n, g) => n + (g.sums[i] ?? 0), 0))
   return {
-    propertyId: property.id, propertyName: property.name, year, countDay, includeSelf, days, ...counted, groups, sums,
+    propertyId: property.id, propertyName: property.name, year, countDay, includeSelf, days, ...counted, ...(omitted.length > 0 ? { omitted } : {}), groups, sums,
     personMonths: groups.reduce((n, g) => n + g.personMonths, 0),
   }
 }

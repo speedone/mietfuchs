@@ -78,6 +78,14 @@ export function wasteIssues(r: WasteReport): string[] {
   }))
 }
 
+// #1204: die Einheiten ohne gewählte Art, die der Server als Garage oder Stellplatz weglässt, oder `null`. Keine Warnung,
+// denn meist stimmt es; still fehlen dürfte eine Wohnung aber nicht.
+export function wasteOmitted(r: Pick<WasteReport, 'omitted'>): string | null {
+  const names = r.omitted ?? []
+  if (names.length === 0) return null
+  return `Nicht aufgeführt, weil ohne Fläche und ohne Bewohner: ${names.join(', ')}. ${names.length === 1 ? 'Ist das eine Wohnung, tragen Sie' : 'Ist eine davon eine Wohnung, tragen Sie dort'} Fläche und Personenzahl ein.`
+}
+
 // Die eigenen Angaben des Berichts im Kopf des Blatts, neben Objekt und Jahr
 export const wasteFacts = (c: Pick<WasteChoice, 'day' | 'includeSelf'>): { label: string; value: string }[] => [
   { label: 'Gezählt am', value: c.day === 1 ? 'Monatsersten' : `${c.day}. jedes Monats` },
@@ -104,6 +112,10 @@ export function wasteMissing(parts: readonly WastePart[], year: number, several:
   ]
 }
 
+// Dasselbe für die Objekte ganz ohne Wohnung, die keine Tabelle haben
+export const wasteOmittedElsewhere = (parts: readonly WastePart[], several: boolean): string[] =>
+  parts.filter((p) => p.report.groups.length === 0).flatMap((p) => { const text = wasteOmitted(p.report); return text === null ? [] : [several ? `${p.name}: ${text}` : text] })
+
 // A4 quer (ListPrint): je Objekt ein Teil auf eigener Seite, darin je Eingang eine Gruppe mit Summe, zuletzt die Summe gesamt
 // `chosen`: wie viele Objekte gewählt sind, auch die nicht geladenen
 export function wastePrint(parts: readonly WastePart[], several: boolean, year: number, facts: PrintList['facts'], chosen = parts.length): PrintList {
@@ -114,7 +126,7 @@ export function wastePrint(parts: readonly WastePart[], several: boolean, year: 
     columns: [{ label: 'Einheit' }, ...WASTE_MONTHS.map((label) => ({ label, num: true as const, wraps: true as const })), { label: 'Personen\u00admonate', num: true, wraps: true }],
     sections: filled.map(({ name, report: r }): PrintSection => ({
       // Steht im Tabellenkopf und damit auf jeder Seite: Jedes Blatt geht für sich an die Gemeinde
-      title: `${name} · Müllmeldung ${year} · Zähltag ${r.countDay}.`, ownPage: true, notes: [countedText(r), ...wasteIssues(r)].filter((n) => n !== null),
+      title: `${name} · Müllmeldung ${year} · Zähltag ${r.countDay}.`, ownPage: true, notes: [countedText(r), ...wasteIssues(r), wasteOmitted(r)].filter((n) => n !== null),
       groups: [
         ...r.groups.map((g) => ({
           head: [`Eingang ${g.address}`, emptyMonthsText(g.empty)].filter((t) => t !== null).join(' · '),
@@ -123,6 +135,6 @@ export function wastePrint(parts: readonly WastePart[], several: boolean, year: 
         { head: null, rows: [], foot: ['Summe gesamt', ...sumTexts(r, r.sums), String(r.personMonths)] },
       ],
     })),
-    notes: [...missing, ...(several ? [WASTE_SEPARATE_NOTE] : []), WASTE_SOURCE_NOTE],
+    notes: [...missing, ...wasteOmittedElsewhere(parts, several), ...(several ? [WASTE_SEPARATE_NOTE] : []), WASTE_SOURCE_NOTE],
   }
 }

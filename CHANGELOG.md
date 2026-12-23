@@ -38,7 +38,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 - Müllmeldung: Eine Garage oder ein Stellplatz mit 0 m² und ohne Bewohner steht nicht mehr als Wohnung im Bericht, auch
   wenn an der Einheit keine Art gewählt ist. Bisher hieß es dort „Personenzahl fehlt“ oder „frei“. Eine Einheit mit
-  0 m², in der jemand wohnt oder gewohnt hat, bleibt in der Liste
+  0 m², in der jemand wohnt oder gewohnt hat, bleibt in der Liste. Was ohne gewählte Art fehlt, nennt der Bericht unter
+  der Tabelle, damit keine Wohnung unbemerkt wegfällt
   ([#1204](https://github.com/speedone/mietfuchs/issues/1204)).
 - Seitenfenster: Beim Aufklappen oder Hinzufügen einer Zeile rollt nur noch der Inhalt, Titel und „Speichern“ bleiben stehen
   ([#1202](https://github.com/speedone/mietfuchs/issues/1202)).
