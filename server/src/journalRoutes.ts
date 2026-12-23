@@ -114,6 +114,11 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'POST /api/tenancies/:id/rent-increases': s('Mieterhöhung als Entwurf angelegt', 'rent_increases'),
   // #1044: alle Entwürfe einer Gruppe in einem Schritt; ein Rücksprung nimmt sie zusammen zurück.
   'POST /api/rent-increase-group': s('Mieterhöhungen für mehrere Wohnungen als Entwurf angelegt', 'rent_increases'),
+  // #1154: Der Satz nennt danach Runde und Zahl der Schreiben (db/rentIncreaseRounds.ts).
+  'POST /api/rent-increase-rounds': s('Runde der Mieterhöhung gebildet'),
+  'PUT /api/rent-increase-rounds/:id': s('Runde der Mieterhöhung umbenannt'),
+  'POST /api/rent-increase-rounds/:id/letters': s('Schreiben einer Runde der Mieterhöhung geändert'),
+  'DELETE /api/rent-increase-rounds/:id': s('Runde der Mieterhöhung aufgelöst'),
   'POST /api/rent-increases/:id/send': s('Mieterhöhung als versendet markiert', 'rent_increases'),
   'POST /api/rent-increases/:id/status': s('Antwort auf eine Mieterhöhung eingetragen', 'rent_increases'),
   'POST /api/rent-increases/:id/undo': s('Versand oder Antwort der Mieterhöhung zurückgesetzt', 'rent_increases'),

@@ -40,7 +40,8 @@ export type JumpTarget =
   // „Demnächst fällig“.
   // `back` (#1067): aus der Übersicht der Mieterhöhungen eines anderen Objekts; beim Schließen des Fensters kommt sie
   // mit ihrer Vergleichsmiete zurück (die Seite hängt beim Objektwechsel neu ein und vergäße es sonst).
-  | { kind: 'rentIncrease'; tenancyId: string; back?: { comparison: string } }
+  // `increaseId` (#1154): das Schreiben, um das es geht; `roundId`: aus dieser Runde, dorthin zurück.
+  | { kind: 'rentIncrease'; tenancyId: string; increaseId?: string; back?: { comparison: string; roundId?: string } }
   // Das Seitenfenster „Ratenvereinbarung“ eines Mietverhältnisses (#1036), aus einer Rate in „Demnächst fällig“.
   | { kind: 'installments'; tenancyId: string }
   // Eine Prüfung (Kennung `Gerät:Pflicht`) oder ein eigener Termin auf „Ausstattung & Wartung“ (#801, PR 4), aus

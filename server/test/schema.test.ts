@@ -411,6 +411,8 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'property_rent_letter_texts',
       'property_vat_status',
       'readings',
+      'rent_increase_round_letters',
+      'rent_increase_rounds',
       'rent_increases',
       'rent_letter_texts',
       'report_views',

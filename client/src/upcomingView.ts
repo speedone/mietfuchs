@@ -202,10 +202,10 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
           title: `Klagefrist zur Mieterhöhung, ${item.unitName}`,
           when: item.stage === 'running' ? `Klage ab ${fmtDate(suitFrom)} bis ${suitEnd}` : `bis ${suitEnd} (${dueText(item.suitEnd, today)})`,
           detail: `${state} ${law} Ob eine Klage sinnvoll ist, prüft Mietfuchs nicht. Wollen Sie nicht klagen, ist nichts zu tun; nach dem ${suitEnd} verschwindet der Eintrag von selbst. ${close}`,
-          action: rentIncreaseAction('Mieterhöhung öffnen', item.tenancyId),
+          action: rentIncreaseAction('Mieterhöhung öffnen', item.tenancyId, item.increaseId),
         })
       }
-      const action = rentIncreaseAction('Antwort eintragen', item.tenancyId)
+      const action = rentIncreaseAction('Antwort eintragen', item.tenancyId, item.increaseId)
       if (item.stage === 'running') {
         // Bis zum nach § 193 BGB verschobenen Werktag (Durchsicht S4), wie die Stufe auf dem Server.
         const shifted = item.consentEndOnWorkday !== item.consentEnd
@@ -350,7 +350,7 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
 }
 
 // Das Seitenfenster „Mieterhöhung“ des Mietverhältnisses in den Stammdaten.
-const rentIncreaseAction = (label: string, tenancyId: string): UpcomingAction => ({ label, tab: 'stammdaten', focus: { kind: 'rentIncrease', tenancyId } })
+const rentIncreaseAction = (label: string, tenancyId: string, increaseId?: string): UpcomingAction => ({ label, tab: 'stammdaten', focus: { kind: 'rentIncrease', tenancyId, ...(increaseId !== undefined ? { increaseId } : {}) } })
 
 const doneAction = (ids: string[]): UpcomingAction => ({ label: 'Erledigt eintragen', tab: 'wartung', focus: { kind: 'dutyDone', ids } })
 

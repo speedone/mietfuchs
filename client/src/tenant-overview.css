@@ -40,7 +40,7 @@ tr.report-note td { color: var(--muted); }
   .list-print h2 { font-size: 14pt; margin: 0 0 var(--space-1); }
   .list-print .overview-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-3); }
   .list-print .overview-head > div { display: flex; gap: var(--space-1); }
-  .list-print .overview-head dt { font-weight: var(--weight-strong); }
+  .list-print .overview-head dt { flex: none; font-weight: var(--weight-strong); }
   .list-print .overview-head dt::after { content: ':'; }
   .list-print .overview-head dd { margin: 0; }
   .list-print table { width: 100%; border-collapse: collapse; font-size: inherit; }

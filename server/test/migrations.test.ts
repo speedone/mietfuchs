@@ -368,6 +368,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0163_wohnung_merkmale': '7a31b3ababba4138f165dbb8ec8c26a0b280c847e2a120c98fd46289137223e2',
   // Gespeicherte Ansichten der Berichte (#1147): eigene Tabelle.
   '0164_gespeicherte_ansichten': 'd4a57ab9bb4e46313ecf1fb983336ccfc9acb166a89c6192c53adbd52f0083e5',
+  // Runde einer Mieterhöhung (#1154): zwei neue Tabellen, `rent_increases` bleibt, wie sie ist.
+  '0165_mieterhoehung_runde': '3c65ebdd937aab8887e744b5b7a346de397ebf73e5565f5b9ba01d93fcace222',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

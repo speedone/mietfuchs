@@ -420,7 +420,8 @@ export function decisionQuestion(x: Pick<RentIncrease, 'kind' | 'toCents' | 'eff
 export const UNDO_INTRO = 'Falsch eingetragen?'
 
 // Die Frist am versandten Verlangen (#1178): ohne Antwort zuerst nur die Zustimmungsfrist, danach und nach einer Ablehnung oder
-// teilweisen Zustimmung die Klagefrist, bis sie abgelaufen ist (dieselben Abschnitte wie „Demnächst fällig“).
+// teilweisen Zustimmung die Klagefrist, bis sie abgelaufen ist (dieselben Abschnitte wie „Demnächst fällig“). Im
+// Fenster „Mieterhöhung“ und in der Runde (#1154).
 export function consentNote(x: Pick<RentIncrease, 'kind' | 'status' | 'receivedOn' | 'toCents' | 'agreedCents'>, c: RentIncreaseConsent | null, today: string): string | null {
   const missing = consentMissing(x)
   if (missing === null || c === null) return null

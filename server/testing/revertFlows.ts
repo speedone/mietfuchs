@@ -777,7 +777,7 @@ export const STEPS: readonly Step[] = [
   // (keine Zimmer), vorbereitet wie oben; angehakt, was die Rechnung zulässt. Danach wieder gelöscht, damit die übrigen
   // Schritte der Mieterhöhung frei anlegen können.
   {
-    name: 'Mieterhöhung für mehrere Wohnungen: Entwürfe in einem Schritt', routes: ['POST /api/rent-increase-group', 'DELETE /api/rent-increases/:id'],
+    name: 'Mieterhöhung für mehrere Wohnungen: Entwürfe in einem Schritt', routes: ['POST /api/rent-increase-group', 'DELETE /api/rent-increases/:id', 'POST /api/rent-increase-rounds', 'PUT /api/rent-increase-rounds/:id', 'POST /api/rent-increase-rounds/:id/letters', 'DELETE /api/rent-increase-rounds/:id'],
     run: async (ctx) => {
       const flats = new Set(ctx.units.filter((u) => !u.parentUnitId).map((u) => u.id))
       const picked = ctx.tenancies.filter((x) => x.end == null && typeof x.start === 'string' && flats.has(String(x.unitId))).slice(0, 2)
@@ -796,7 +796,16 @@ export const STEPS: readonly Step[] = [
       const letterByProperty = { [P]: { qualifiedSurvey: 'no', qualified: null, severalLandlords: false, allLandlordsNamed: true } }
       const created = await send(ctx.s, 'POST', '/api/rent-increase-group', { shared, members: chosen, letter, letterByProperty })
       if (!created.ok) throw new Error(`Mieterhöhung für mehrere Wohnungen: nicht angelegt (HTTP ${created.status}): ${await created.text()}`)
-      const out = await json<{ created: (Row & { token: string })[] }>(created)
+      const out = await json<{ created: (Row & { token: string })[]; round: { id: string } }>(created)
+      // #1154: die Runde der Gruppe umbenennen, ein Schreiben in eine zweite, zurück, auflösen
+      const [one] = out?.created ?? []
+      if (out && one) {
+        const url = `/api/rent-increase-rounds/${out.round.id}`
+        await send(ctx.s, 'PUT', url, { name: 'Runde im Test' })
+        await send(ctx.s, 'POST', '/api/rent-increase-rounds', { name: 'Zweite Runde', increaseIds: [one.id] })
+        if (out.created.length > 1) await send(ctx.s, 'POST', `${url}/letters`, { add: [one.id] })
+        await send(ctx.s, 'DELETE', url)
+      }
       for (const d of out?.created ?? []) await send(ctx.s, 'DELETE', `/api/rent-increases/${d.id}`, { token: d.token })
     },
   },

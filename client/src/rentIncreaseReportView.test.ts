@@ -70,3 +70,12 @@ test('„m²“ steht nie allein in der nächsten Zeile', () => {
   expect(cells?.[0]?.[0]).toBe('Whg 1, 60\u00a0m²')
   expect(cells?.[2]?.[1]).toBe('8,33\u00a0€\u00a0je\u00a0m²')
 })
+
+test('#1154 Runde: die Datei trägt dieselbe Spalte wie die des Fensters', () => {
+  const rounds = [{ id: 'r', name: 'Mieterhöhung Dezember 2026', createdOn: '2026-12-20', letters: [{ tenancyId: '5', status: 'sent' as const }] }]
+  const spec = overviewSpec({ all: false, rounds })
+  const own = { ...part('A', ROWS), data: { ...part('A', ROWS).data, rounds } }
+  const csv = plain(rentIncreaseCsv(view([own])))
+  expect(csv).toBe(plain(listCsv({ spec, state: EMPTY_TABLE_STATE, result: applyTable(overviewViewRows(ROWS, null, false), spec, EMPTY_TABLE_STATE) })))
+  expect(csv.split('\r\n').map((l) => l.split(';').at(-1))).toEqual(['Runde', '', '', '', '', 'Mieterhöhung Dezember 2026', ''])
+})

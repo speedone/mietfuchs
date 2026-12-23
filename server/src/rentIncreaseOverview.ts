@@ -7,12 +7,14 @@
 // Rein und ohne Datenbank: `rentIncreaseOverviewRows` liest nur Objekt, Wohnungen und Mietverhältnisse eines Objekts und
 // lässt sich deshalb am Ausschnitt des Objekts merken (propertyMemo.ts). Die offenen Verlangen stehen nicht im Bestand;
 // sie kommen mit `withIncreases` danach dazu.
+import { consentMissing } from '../../shared/rentConsent.ts'
 import type {
-  Property, RentEntry, RentIncrease, RentIncreaseNeed, RentIncreaseOverviewRow, RentIncreaseOverviewStatus, RentIncreasePlan,
+  Property, RentEntry, RentIncrease, RentIncreaseRound, RentIncreaseRoundLetter, RentIncreaseRoundMembers, RentIncreaseNeed, RentIncreaseOverviewRow, RentIncreaseOverviewStatus, RentIncreasePlan,
   RentIncreaseRequest, Tenancy, Unit,
 } from '../../shared/types.ts'
 import { blockReasonsOf, planEarliestRentIncrease } from './rentIncrease.ts'
 import { compareText } from './apportion.ts'
+import { rentIncreaseBasisProblem } from '../../shared/rentIncreaseLetter.ts'
 import { isNonResidential, kindAt } from '../../shared/unitKind.ts'
 
 // Die Eingaben der Übersicht: Bestätigungen angenommen (die Übersicht sagt es, bestätigt wird im Fenster), sonst nichts
@@ -167,5 +169,39 @@ export function withIncreases(rows: readonly RentIncreaseOverviewRow[], increase
       comparableIn,
       ...(own ? { status: 'open' as const, openIncrease: { status: own.status === 'sent' ? 'sent' as const : 'draft' as const, effectiveFrom: own.effectiveFrom } } : {}),
     }
+  })
+}
+
+// ---------- Runden (#1154) ----------
+
+// Die Runden für die Übersicht: je Runde Mietverhältnis und Stand ihrer Schreiben. Wie die offenen Verlangen danach dazu
+// und nicht mit den Zeilen gemerkt. `undefined`, wenn es keine gibt: Dann fehlt das Feld, und niemand merkt etwas davon.
+export function roundMembers(rounds: readonly RentIncreaseRound[], roundOf: ReadonlyMap<string, string>, increases: readonly RentIncrease[]): RentIncreaseRoundMembers[] | undefined {
+  if (rounds.length === 0) return undefined
+  return rounds.map((r) => ({ ...r, letters: increases.filter((x) => roundOf.get(x.id) === r.id).map((x) => ({ tenancyId: x.tenancyId, status: x.status })) }))
+}
+
+// Alle Schreiben aller Objekte für die Ansicht der Runde, auch die Ausgezogener und archivierter Objekte: Eine Runde ist ein
+// vergangener Vorgang. Das Objekt ist das, in dem die Wohnung heute steht. Stand und Beträge sind die des Schreibens, die
+// Fristen die eingefrorenen der versandten Fassung (rentIncreaseSave.ts); gerechnet wird hier nichts.
+export function roundLetters(stock: { properties: readonly Property[]; units: readonly Unit[]; tenancies: readonly Tenancy[] }, increases: readonly RentIncrease[], roundOf: ReadonlyMap<string, string>): RentIncreaseRoundLetter[] {
+  const tenancies = new Map(stock.tenancies.map((t) => [t.id, t]))
+  const units = new Map(stock.units.map((u) => [u.id, u]))
+  const properties = new Map(stock.properties.map((p) => [p.id, p]))
+  return increases.flatMap((x) => {
+    const t = tenancies.get(x.tenancyId)
+    const unit = t ? units.get(t.unitId) : undefined
+    const property = unit ? properties.get(unit.propertyId) : undefined
+    if (!t || !unit || !property) return []
+    // Solange Zustimmung fehlt, auch nach Ablehnung und Teilzustimmung (#1178). Eine Grundlage aus einer anderen Fassung
+    // trägt keine lesbare Frist
+    const consent = consentMissing(x) !== null && rentIncreaseBasisProblem(x.basis) === null ? (x.basis.sentPlan ?? x.basis.plan).consent : null
+    return [{
+      id: x.id, tenancyId: x.tenancyId, kind: x.kind, createdOn: x.createdOn, receivedOn: x.receivedOn, effectiveFrom: x.effectiveFrom,
+      fromCents: x.fromCents, toCents: x.toCents, status: x.status, agreedCents: x.agreedCents, decidedOn: x.decidedOn,
+      roundId: roundOf.get(x.id) ?? null, tenantName: t.tenantName, unitName: unit.name, propertyId: property.id, propertyName: property.name,
+      tenancyEnd: t.end, archivedOn: property.archivedOn ?? null,
+      consent,
+    }]
   })
 }

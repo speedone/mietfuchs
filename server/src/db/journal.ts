@@ -576,6 +576,7 @@ const LABEL: Record<string, (row: Image) => string | null> = {
   // Ohne Beschreibung die Art und der Tag, deutsch wie überall in der Oberfläche
   works: (r) => text(r.description) ?? workDayLabel(r.kind, r.done_on),
   damages: (r) => text(r.title),
+  rent_increase_rounds: (r) => text(r.name),
 }
 
 // Eine aufgeteilte Rechnung (#455) hat keine eigene Bezeichnung: Sie heißt wie einer ihrer Teile, gesucht zuerst in der
@@ -585,6 +586,8 @@ async function rowLabel(table: string, image: Image, resolver: Resolver, own: Ma
     const part = await resolver.row('cost_items', 'source_id', image.id, own)
     return part ? text(part.description) : null
   }
+  // Das Schreiben in einer Runde (#1154): Mieter und Monat statt des Schlüssels
+  if (table === 'rent_increases') return (await TITLE_LABEL.rent_increases?.(image, resolver, own)) ?? null
   return LABEL[table]?.(image) ?? null
 }
 const hasLabel = (table: string): boolean => table === 'cost_sources' || table in LABEL
@@ -671,7 +674,7 @@ export const TABLE_KINDS: Readonly<Record<string, JournalKind>> = {
   tenancy_vat: 'units', tenancy_vat_confirmations: 'units', tenancy_prepayment_invoiced: 'units',
   issued_invoices: 'settlements',
   units: 'units', tenancies: 'units', person_history: 'units', prepayments: 'units', flat_rates: 'units',
-  tenancy_direct_charges: 'units', tenancy_parking: 'units', parking_rents: 'units', tenancy_caretaker_tasks: 'units', tenancy_caretaker_fees: 'units', tenancy_small_repair: 'units', base_rents: 'units', rent_increases: 'units', prepayment_overrides: 'units', prepayment_paid_choices: 'settlements', unit_no_connection: 'units',
+  tenancy_direct_charges: 'units', tenancy_parking: 'units', parking_rents: 'units', tenancy_caretaker_tasks: 'units', tenancy_caretaker_fees: 'units', tenancy_small_repair: 'units', base_rents: 'units', rent_increases: 'units', rent_increase_rounds: 'units', rent_increase_round_letters: 'units', prepayment_overrides: 'units', prepayment_paid_choices: 'settlements', unit_no_connection: 'units',
   unit_local_rents: 'units', unit_usage_changes: 'units', unit_kind_changes: 'units', unit_features: 'units',
   cost_items: 'costs', cost_item_shares: 'costs', cost_item_participants: 'costs', cost_item_amounts: 'costs',
   cost_item_contract: 'costs', cost_item_caretaker: 'costs', cost_item_small_repair: 'costs', cost_item_device: 'costs', cost_item_key_agreed: 'costs', cost_item_commercial_share: 'costs', cost_item_self_amounts: 'costs', cost_sources: 'costs',

@@ -113,6 +113,13 @@ Kurzfassung steht im [README](../README.md#funktionen).
    (die Zeile heißt dann „Nur einzeln“). Danach druckst du alle
    Schreiben in einem Dokument, jedes ab einer neuen Seite (im Druckdialog auch als PDF, im Programmfenster je Mieter eine Datei)
    ([#1044](https://github.com/speedone/mietfuchs/issues/1044), [#1075](https://github.com/speedone/mietfuchs/issues/1075)).
+   Die Schreiben einer Gruppe merkt sich Mietfuchs als **Runde**, etwa „Mieterhöhung Dezember 2026“. „Runden ansehen …“ in der
+   Übersicht zeigt je Mieter die bisherige, verlangte und vereinbarte Miete, Zugang, Beginn und Stand, auch wenn er inzwischen
+   ausgezogen ist, und darüber, wie viele zugestimmt haben, wie viele offen sind und welcher Mehrbetrag im Monat vereinbart
+   ist. Du kannst sie umbenennen, einzelne und ältere Schreiben zuordnen oder herausnehmen, drucken und als CSV speichern;
+   eine Runde aufzulösen löscht kein Schreiben. Hast du mindestens zwei ältere Schreiben und noch keine Runde, bildest du die erste
+   dort mit „Schreiben zu einer Runde zusammenfassen …“. Die Übersicht lässt sich ab zehn Mietverhältnissen nach Runden filtern und
+   gruppieren ([#1154](https://github.com/speedone/mietfuchs/issues/1154)).
    **Wohnungen und Mietverhältnisse** stehen in Tabellen, die du über die Spaltenköpfe sortierst (aufsteigend,
    absteigend, zurück zur gewohnten Reihenfolge; leere Werte immer unten). Die Wohnungen zeigen dazu Mieter, Kaltmiete
    heute, Kaltmiete je m² und den Stand. Ab zehn Einträgen kommen eine Suche (auch ohne Umlaute und nach Beträgen) und

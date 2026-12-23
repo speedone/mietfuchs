@@ -174,7 +174,7 @@ test('Mieterhöhungen: dieselben Zellen wie das Fenster, ein dort gemerkter Mind
   await waitFor(() => expect(navigate).toHaveBeenCalledWith('stammdaten:mietverhaeltnisse', { kind: 'drawer', drawer: 'rentIncreaseOverview' }))
   cleanup()
   localStorage.clear()
-  shell(<RentIncreaseOverviewDrawer comparisonText="" onComparisonText={() => {}} onOpen={() => {}} onGroup={() => {}} onClose={() => {}} />)
+  shell(<RentIncreaseOverviewDrawer comparisonText="" onComparisonText={() => {}} onOpen={() => {}} onGroup={() => {}} onRounds={() => {}} onClose={() => {}} />)
   const drawer = await screen.findByRole('dialog')
   const work = cells(await within(drawer).findByRole('table'))[0] ?? []
   expect(row[0]).toContain('Erika')

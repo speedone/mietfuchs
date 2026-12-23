@@ -138,7 +138,7 @@ test('Zustimmungsfrist: läuft (offen), abgelaufen mit Klagefrist, danach nur zu
   expect(running?.title).toBe('Zustimmungsfrist zur Mieterhöhung, EG links')
   expect(running?.when).toBe('bis 31.01.2027 (in 72 Tagen)')
   expect(running?.detail).toBe('Das Verlangen ist Erika Mustermann am 10.11.2026 zugegangen. Zustimmen kann der Mieter bis zum Ablauf des zweiten Kalendermonats nach dem Zugang (§ 558b Abs. 1 BGB). Tragen Sie die Antwort ein, sobald sie vorliegt; mit der Zustimmung trägt Mietfuchs die neue Miete in die Kaltmiete-Staffel ein.')
-  expect(running?.action).toEqual({ label: 'Antwort eintragen', tab: 'stammdaten', focus: RENT_JUMP })
+  expect(running?.action).toEqual({ label: 'Antwort eintragen', tab: 'stammdaten', focus: { ...RENT_JUMP, increaseId: 'r1' } })
   expect(suit?.level).toBe('overdue')
   expect(suit?.title).toBe('Zustimmung zur Mieterhöhung fehlt, EG links')
   expect(suit?.when).toBe('Zustimmungsfrist am 31.01.2027 abgelaufen, Klagefrist bis 30.04.2027')
@@ -162,7 +162,7 @@ test('Klagefrist nach Ablehnung oder teilweiser Zustimmung (#1178): zur Informat
   for (const r of [early, late, some]) {
     expect(r?.level).toBe('info')
     expect(r?.title).toBe('Klagefrist zur Mieterhöhung, EG links')
-    expect(r?.action).toEqual({ label: 'Mieterhöhung öffnen', tab: 'stammdaten', focus: RENT_JUMP })
+    expect(r?.action).toEqual({ label: 'Mieterhöhung öffnen', tab: 'stammdaten', focus: { ...RENT_JUMP, increaseId: 'r1' } })
     expect(r?.detail).toMatch(/Ob eine Klage sinnvoll ist, prüft Mietfuchs nicht\. Wollen Sie nicht klagen, ist nichts zu tun/)
   }
   expect(early?.when).toBe('Klage ab 02.02.2027 bis 30.04.2027')

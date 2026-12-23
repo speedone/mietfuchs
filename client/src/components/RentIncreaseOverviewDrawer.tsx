@@ -17,6 +17,7 @@ import { perM2Text, INCLUSIVE_NOTE } from '../unitTable'
 import {
   capLines, comparisonCents, earliestLines, increaseLines, notResidentialText, hasResult, repeatsStatus, whyText, groupSelectable, groupSelectionProblem, MINIMUM_STORAGE_KEY, minimumCents, minimumProblem, overviewProperties, overviewSpec, overviewViewRows, storedMinimum, type OverviewViewRow,
 } from '../rentIncreaseOverview'
+import { FORM_ROUND_LABEL } from '../rentIncreaseRoundsView'
 import { useTableView } from '../useTableView'
 import { keepPresent, selectionState, toggleAll, toggleFile } from '../inboxSelection'
 import { SelectAllRow } from './InboxBulk'
@@ -39,7 +40,7 @@ function Lines({ lines: [first, ...rest] }: { lines: readonly string[] }) {
   return <>{first ?? ''}{rest.map((l) => <div key={l} className="muted cell-sub">{l}</div>)}</>
 }
 
-export default function RentIncreaseOverviewDrawer({ comparisonText, onComparisonText, onOpen, onGroup, onClose }: {
+export default function RentIncreaseOverviewDrawer({ comparisonText, onComparisonText, onOpen, onGroup, onRounds, onClose }: {
   // Die Vergleichsmiete der Übersicht hält die Seite, damit sie nach dem Fenster „Mieterhöhung“ wieder dasteht; gemerkt
   // wird sie nicht (ein alter Wert führte in die Irre).
   comparisonText: string
@@ -48,6 +49,8 @@ export default function RentIncreaseOverviewDrawer({ comparisonText, onCompariso
   onOpen: (row: RentIncreaseOverviewRow) => void
   // „Gruppe bilden“ (#1044): die gewählten Zeilen und der Mindestbetrag; die Seite schließt die Übersicht
   onGroup: (rows: RentIncreaseOverviewRow[], minimum: number | null) => void
+  // „Runden ansehen …“ (#1154), ohne Runde ab zwei Schreiben „Schreiben zu einer Runde zusammenfassen …“
+  onRounds: () => void
   onClose: () => void
 }) {
   const { properties, property } = useProperty()
@@ -76,7 +79,7 @@ export default function RentIncreaseOverviewDrawer({ comparisonText, onCompariso
   // Der Tag der Rechnung des Servers: Ob die letzte Stufe einer Staffel vorbei ist, misst die Auswahl an ihm (Integrationsdurchsicht S2)
   const today = data?.today ?? ''
   const rows = useMemo(() => overviewViewRows(data?.rows ?? [], minimum, withComparison), [data, minimum, withComparison])
-  const spec = useMemo(() => overviewSpec({ all, properties: overviewProperties(data?.rows ?? []) }), [all, data])
+  const spec = useMemo(() => overviewSpec({ all, properties: overviewProperties(data?.rows ?? []), rounds: data?.rounds ?? [] }), [all, data])
   const view = useTableView({ id: 'mieterhoehungen', rows, spec, scopes: several ? SCOPES : [], defaultScope: 'property' })
   useEffect(() => { setScopeState(view.state.scope ?? 'property') }, [view.state.scope])
 
@@ -183,6 +186,13 @@ export default function RentIncreaseOverviewDrawer({ comparisonText, onCompariso
       </div>
       <LoadGate state={state} retry={retry} what="die Übersicht der Mieterhöhungen">
         <div className="stack">
+        {/* #1154: auch ohne laufendes Mietverhältnis, denn eine Runde zeigt auch Ausgezogene */}
+        {((data?.rounds ?? []).length > 0 || data?.canFormRound) && (
+          <div className="flex gap-2 flex-wrap items-center no-print">
+            <button type="button" className="btn secondary" onClick={onRounds}>{data?.canFormRound ? FORM_ROUND_LABEL : 'Runden ansehen …'}</button>
+            <span className="muted fine whitespace-normal">{data?.canFormRound ? 'Dann sehen Sie auf einen Blick, wer zugestimmt hat und was vereinbart ist.' : 'Wer zugestimmt hat und was vereinbart ist, je Runde der Mieterhöhung.'}</span>
+          </div>
+        )}
         {empty && <div className="empty">{all ? 'In keinem Objekt läuft ein Mietverhältnis über Wohnraum.' : 'In diesem Objekt läuft kein Mietverhältnis über Wohnraum.'}</div>}
         {!empty && (
           <>

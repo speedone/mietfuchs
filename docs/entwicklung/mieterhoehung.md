@@ -177,7 +177,7 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   gegen `POST …/rent-increase/plan`). `euro`/`areaText` mit festem `Intl.NumberFormat` statt `toLocaleString` je Aufruf:
   gleicher Text, ein Zehntel der Zeit (500 Mietverhältnisse rund 65 ms statt 0,7 s).
 - **Mieterhöhung für mehrere Wohnungen** (#1044, Entwurf docs/superpowers/specs/2026-12-21-mieterhoehung-gruppe-design.md,
-  [rentIncreaseGroup.ts](../../server/src/rentIncreaseGroup.ts)): **Die Gruppe wird nicht gespeichert** (keine Tabelle, keine Migration);
+  [rentIncreaseGroup.ts](../../server/src/rentIncreaseGroup.ts)): **Von der Gruppe bleibt nur die Runde** (nächster Punkt);
   jedes Schreiben ist ein gewöhnlicher Entwurf in `rent_increases` mit eigener eingefrorener Grundlage. Je Mitglied
   `groupMemberRequest` (gemeinsam: Zugang, die drei Bestätigungen, Vergleichsmiete; je Objekt die Kappungsgrenze; je
   Mitglied Merkmale, Miete am Stichtag, enthaltene Betriebskosten, verlangte Miete) und `planEarliestRentIncrease`, angelegt mit
@@ -204,3 +204,14 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   gemischt, höchstens `GROUP_MAX_MEMBERS`. Ein qualifizierter Mietspiegel geht nicht in der Gruppe
   (`GROUP_QUALIFIED_SURVEY` in shared/rentIncreaseGroup.ts): Seine Einordnung ist je Wohnung verschieden. Im Generator des
   Rücksprungs (testing/revertFlows.ts) als eigener Schritt.
+- **Runde** (#1154, [rentIncreaseRounds.ts](../../server/src/db/rentIncreaseRounds.ts)): Name und Tag in `rent_increase_rounds`, die
+  Zugehörigkeit je Schreiben in `rent_increase_round_letters`. Sie entsteht in der Transaktion der Gruppe, ohne Frage, benannt nach
+  dem Monat. Am Schreiben statt am Mieter, weil ein Mieter über die Jahre in mehreren steht; ein Schreiben in höchstens einer, sonst
+  zählte sein Mehrbetrag doppelt. Stand, Beträge und Fristen liest die Ansicht aus dem Schreiben (`roundLetters`), auch für
+  Ausgezogene, verschobene Wohnungen (das heutige Objekt) und archivierte Objekte. Vereinbart ist nur, was zugestimmt ist; eine
+  versandte Indexanpassung wirkt ohne Zustimmung und zählt für sich (`roundSummary` im Client). Wer das letzte Schreiben herausnimmt
+  oder löscht, löst die Runde auf. Geht es mit seinem Mietverhältnis, bleibt nur die ungelesene Zeile, damit ein Rücksprung beides
+  wiederfindet. Der Einstieg erscheint mit der ersten Runde oder ab zwei Schreiben (`canFormRound`), sonst ließe sich aus älteren
+  keine bilden; Filter, Gruppe und Spalte erst mit einer Runde. **Ort**: im Überblick und in seinem Fenster „Runden der Mieterhöhung“, nicht als Bericht: Der Bericht fragt, was als
+  Nächstes möglich ist, die Runde, was aus einem Vorgang geworden ist, und sie wird dort auch bearbeitet. Der Bericht trägt nur die
+  Spalte in der Datei, weil sie dieselbe ist wie die des Überblicks.

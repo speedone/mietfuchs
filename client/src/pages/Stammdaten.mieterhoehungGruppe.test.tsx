@@ -3,11 +3,12 @@
 // einmal, das Ergebnis je Wohnung vor dem Anlegen, Anlegen in einem Schritt und der Rückweg in die Übersicht.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import type { Equipment, RentComparableOffer, RentIncreaseBasis, RentIncreaseGroupPlan, RentIncreaseOverview, RentIncreaseOverviewRow, RentIncreasePlanView, RentIncreaseView, Tenancy, Unit } from '../types'
+import type { Equipment, RentComparableOffer, RentIncreaseBasis, RentIncreaseGroupPlan, RentIncreaseOverview, RentIncreaseOverviewRow, RentIncreasePlanView, RentIncreaseRounds, RentIncreaseView, Tenancy, Unit } from '../types'
 import { fmtEuro } from '../api'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
+import type { JumpTarget } from '../focus'
 import Stammdaten from './Stammdaten'
 
 vi.setConfig({ testTimeout: 30000 })
@@ -58,6 +59,8 @@ let stored: Record<string, RentIncreaseView[]> = {}
 let rows: RentIncreaseOverviewRow[] = []
 let posted: { path: string; body: unknown }[] = []
 let urls: string[] = []
+let rounds: RentIncreaseRounds | null = null
+let canFormRound = false
 // Durchsicht S1: die Antwort auf /api/letter-design erst, wenn der Test sie freigibt (`null`: sofort)
 let designGate: Promise<void> | null = null
 // Durchsicht C1, C4, C5: Logo und Briefpapier je Objekt (`null`: keines) und die Dateien, die fehlen (HEAD mit 404)
@@ -70,6 +73,8 @@ let planFails = 0
 beforeEach(() => {
   posted = []
   urls = []
+  rounds = null
+  canFormRound = false
   designGate = null
   designOf = {}
   missingFiles = []
@@ -83,7 +88,8 @@ beforeEach(() => {
     const path = url.split('?')[0] ?? url
     urls.push(url)
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
-    if (path === '/api/rent-increase-overview') return json({ today: '2026-11-20', comparisonCentsPerM2: null, rows, notResidential: 0 } satisfies RentIncreaseOverview)
+    if (path === '/api/rent-increase-overview') return json({ today: '2026-11-20', comparisonCentsPerM2: null, rows, notResidential: 0, ...(canFormRound ? { canFormRound: true as const } : {}), ...(rounds ? { rounds: rounds.rounds.map((r) => ({ ...r, letters: rounds?.letters.map((l) => ({ tenancyId: l.tenancyId, status: l.status })) ?? [] })) } : {}) } satisfies RentIncreaseOverview)
+    if (path === '/api/rent-increase-rounds') return json(rounds)
     if (path === '/api/rent-increase-group/comparables') {
       // #1044: Die Wohnungen der Gruppe sind angeboten und gekennzeichnet
       return json({ candidates: [{ unitId: 'u2', propertyName: 'A', sameProperty: true, unitName: 'W2', address: 'Weg 2', location: 'OG', areaM2: 60, centsPerM2: 1000, rentSince: '2020-01', equipment: '', increaseOpen: false, groupMember: true }], skipped: [] } satisfies RentComparableOffer)
@@ -104,6 +110,7 @@ beforeEach(() => {
       if (createStatus !== 201) return json({ error: 'Die Rechnung hat sich geändert. Geändert hat sich die Rechnung für Ben Kurz.' }, createStatus)
       return json({
         created: body.members.filter((m) => m.include).map((m) => viewOf(m.tenancyId, TENANCIES.find((t) => t.id === m.tenancyId)?.tenantName ?? '')),
+        round: { id: 'r', name: 'Mieterhöhung November 2026', createdOn: '2026-11-20' },
       }, 201)
     }
     const increases = /^\/api\/tenancies\/([^/]+)\/rent-increases$/.exec(path)
@@ -123,7 +130,7 @@ beforeEach(() => {
     const file = /^\/api\/letter-design\/files\/(.+)$/.exec(path)
     if (file) return new Response(null, { status: missingFiles.includes(decodeURIComponent(file[1] ?? '')) ? 404 : 200 })
     if (path === '/api/equipment') return json(EQUIPMENT)
-    if (path === '/api/properties') return json([PROPERTY])
+    if (path === '/api/properties') return json(rounds?.letters.some((l) => l.propertyId === 'objekt-2') ? [PROPERTY, { ...PROPERTY, id: 'objekt-2', name: 'B' }] : [PROPERTY])
     return json([])
   })
 })
@@ -134,9 +141,10 @@ afterEach(() => {
   document.body.classList.remove('print-rent-increase')
 })
 
-const renderPage = () => render(
+const navigate = vi.fn()
+const renderPage = (focus: JumpTarget | null = null) => render(
   <PeriodProvider><PropertyProvider><UIProvider>
-    <Stammdaten units={UNITS} tenancies={TENANCIES} settings={null} reload={async () => {}} onFocusDone={() => {}} />
+    <Stammdaten units={UNITS} tenancies={TENANCIES} settings={null} reload={async () => {}} focus={focus} onFocusDone={() => {}} onNavigate={navigate} />
   </UIProvider></PropertyProvider></PeriodProvider>,
 )
 
@@ -220,6 +228,8 @@ test('#1044 Gruppe: Auswahl in der Übersicht, Ergebnis je Wohnung, alle in eine
   await vi.waitFor(() => expect((create as HTMLButtonElement).disabled).toBe(false), SLOW)
   fireEvent.click(create)
   await within(drawer).findByText('2 Schreiben als Entwurf angelegt', undefined, SLOW)
+  // #1154: Die Runde ist ohne Frage entstanden, die Liste nennt sie, auch nach dem Rückweg aus einem Schreiben
+  expect(within(drawer).getByText(/Zusammen sind sie die Runde „Mieterhöhung November 2026“/)).toBeTruthy()
   const done = drawer
   const sent = posted.filter((p) => p.path === '/api/rent-increase-group')
   expect(sent).toHaveLength(1)
@@ -233,13 +243,17 @@ test('#1044 Gruppe: Auswahl in der Übersicht, Ergebnis je Wohnung, alle in eine
 
   // „Öffnen“ führt in das Fenster des Mietverhältnisses; sein Schließen zurück zur Liste der angelegten Schreiben
   // (Durchsicht S10), damit eines nach dem anderen gedruckt werden kann. Erst deren Schließen führt in die Übersicht.
+  // Ein älteres Schreiben steht darüber: Angesprungen wird das angelegte
+  stored = { t2: [{ ...viewOf('t2', 'Ben Kurz'), id: 'älter', effectiveFrom: '2024-02' }, viewOf('t2', 'Ben Kurz')] }
   fireEvent.click(within(done).getByRole('button', { name: 'Schreiben für Ben Kurz öffnen' }))
+  await vi.waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Verlangen ab Februar 2027'), SLOW)
   const single = await screen.findByRole('dialog', { name: /^Mieterhöhung$|^Mieterhöhung[^ ]/ }, SLOW)
   expect(single.textContent).toContain('Ben Kurz')
   fireEvent.click(within(single).getAllByRole('button', { name: 'Schließen' })[0] ?? single)
   const list = await screen.findByRole('dialog', { name: /Mieterhöhung für mehrere Wohnungen/ }, SLOW)
   await within(list).findByText('2 Schreiben als Entwurf angelegt', undefined, SLOW)
   expect(within(list).getByRole('button', { name: 'Schreiben für Anna Alt öffnen' })).toBeTruthy()
+  expect(within(list).getByText(/die Runde „Mieterhöhung November 2026“/)).toBeTruthy()
   fireEvent.click(within(list).getAllByRole('button', { name: 'Schließen' })[0] ?? list)
   await screen.findByRole('dialog', { name: /Mieterhöhungen im Überblick/ }, SLOW)
 })
@@ -556,4 +570,64 @@ test('#1017 Gruppe: während des Speicherns sind Schließen und „Öffnen“ ge
   await screen.findAllByText('Abgebrochen: 1 von 2 Schreiben als PDF gespeichert.', undefined, SLOW)
   expect(written).toHaveLength(1)
   await vi.waitFor(() => expect(buttons.map((b) => b.disabled)).toEqual([false, false, false, false]), SLOW)
+})
+
+const letter = (id: string, tenancyId: string, tenantName: string, roundId: string) => ({ id, tenancyId, tenantName, roundId, kind: 'comparison' as const, createdOn: '2026-11-20', receivedOn: null, effectiveFrom: '2027-02', fromCents: 50000, toCents: 55000, status: 'draft' as const, agreedCents: null, decidedOn: null, unitName: 'W', propertyId: 'objekt-1', propertyName: 'A', tenancyEnd: null, archivedOn: null, consent: null })
+const twoRounds = (): RentIncreaseRounds => ({ today: '2026-11-20', rounds: [{ id: 'neu', name: 'Runde neu', createdOn: '2026-11-20' }, { id: 'alt', name: 'Runde alt', createdOn: '2023-01-01' }], letters: [letter('x1', 't1', 'Anna Alt', 'neu'), letter('x2', 't2', 'Ben Kurz', 'alt')] })
+
+test('#1154 Runden: Einstieg im Überblick erst, wenn es eine gibt; „Öffnen“ und zurück in dieselbe Runde, „Schließen“ in den Überblick', async () => {
+  const view = renderPage()
+  const open = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Mieterhöhungen im Überblick' }, SLOW))
+    const overview = await screen.findByRole('dialog', { name: /Mieterhöhungen im Überblick/ }, SLOW)
+    await within(overview).findByText('Anna Alt', undefined, SLOW)
+    return overview
+  }
+  expect(within(await open()).queryByRole('button', { name: /Runde/ })).toBeNull()
+  view.unmount()
+  // Mindestens zwei Schreiben, noch keine Runde: derselbe Platz, ein anderer Name; Filter und Gruppe fehlen weiter
+  canFormRound = true
+  const forming = renderPage()
+  const overview = await open()
+  expect(within(overview).getByRole('button', { name: 'Schreiben zu einer Runde zusammenfassen …' })).toBeTruthy()
+  expect(within(overview).queryByRole('button', { name: 'Runden ansehen …' })).toBeNull()
+  forming.unmount()
+  canFormRound = false
+  rounds = twoRounds()
+  renderPage()
+  fireEvent.click(within(await open()).getByRole('button', { name: 'Runden ansehen …' }))
+  const drawer = await screen.findByRole('dialog', { name: /Runden der Mieterhöhung/ }, SLOW)
+  fireEvent.change(await within(drawer).findByRole('combobox', { name: 'Runde' }, SLOW), { target: { value: 'alt' } })
+  // Zwei Schreiben desselben Mieters: Angesprungen wird das der Zeile (Durchsicht S1)
+  stored = { t2: [{ ...viewOf('t2', 'Ben Kurz'), id: 'jünger', effectiveFrom: '2028-02' }, { ...viewOf('t2', 'Ben Kurz'), id: 'x2' }] }
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Schreiben an Ben Kurz öffnen' }))
+  const single = await screen.findByRole('dialog', { name: /^Mieterhöhung$|^Mieterhöhung[^ ]/ }, SLOW)
+  expect(single.textContent).toContain('Ben Kurz')
+  await vi.waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Verlangen ab Februar 2027'), SLOW)
+  fireEvent.click(within(single).getAllByRole('button', { name: 'Schließen' })[0] ?? single)
+  const again = await screen.findByRole('dialog', { name: /Runden der Mieterhöhung/ }, SLOW)
+  expect((await within(again).findByRole<HTMLSelectElement>('combobox', { name: 'Runde' }, SLOW)).value).toBe('alt')
+  fireEvent.click(within(again).getAllByRole('button', { name: 'Schließen' })[0] ?? again)
+  await screen.findByRole('dialog', { name: /Mieterhöhungen im Überblick/ }, SLOW)
+})
+
+test('#1154 Durchsicht S2: aus einem anderen Objekt reist die Runde mit; das Schließen führt in sie zurück, dann in den Überblick', async () => {
+  rounds = twoRounds()
+  rounds.letters[1] = { ...rounds.letters[1]!, propertyId: 'objekt-2', propertyName: 'B' }
+  const view = renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: 'Mieterhöhungen im Überblick' }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: 'Runden ansehen …' }, SLOW))
+  fireEvent.change(await screen.findByRole('combobox', { name: 'Runde' }, SLOW), { target: { value: 'alt' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Schreiben an Ben Kurz öffnen' }))
+  const target = { kind: 'rentIncrease' as const, tenancyId: 't2', increaseId: 'x2', back: { comparison: '', roundId: 'alt' } }
+  await vi.waitFor(() => expect(navigate).toHaveBeenLastCalledWith('stammdaten', target), SLOW)
+  view.unmount()
+  localStorage.clear()
+  stored = { t2: [{ ...viewOf('t2', 'Ben Kurz'), id: 'x2' }] }
+  renderPage(target)
+  await vi.waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Verlangen ab Februar 2027'), SLOW)
+  fireEvent.click(within(screen.getByRole('dialog', { name: /^Mieterhöhung/ })).getAllByRole('button', { name: 'Schließen' })[0] ?? document.body)
+  expect((await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Runde' }, SLOW)).value).toBe('alt')
+  fireEvent.click(within(screen.getByRole('dialog', { name: /Runden der Mieterhöhung/ })).getAllByRole('button', { name: 'Schließen' })[0] ?? document.body)
+  await screen.findByRole('dialog', { name: /Mieterhöhungen im Überblick/ }, SLOW)
 })

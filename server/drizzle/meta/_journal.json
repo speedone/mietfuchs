@@ -1156,6 +1156,13 @@
       "when": 1797975946133,
       "tag": "0164_gespeicherte_ansichten",
       "breakpoints": true
+    },
+    {
+      "idx": 165,
+      "version": "6",
+      "when": 1797978744302,
+      "tag": "0165_mieterhoehung_runde",
+      "breakpoints": true
     }
   ]
 }
