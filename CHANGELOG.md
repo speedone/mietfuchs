@@ -45,6 +45,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Wird ein „Rückgängig“ erst fertig, nachdem Sie schon weitergearbeitet haben, bleibt die neuere Meldung stehen und ein offenes
   Feld behält den Fokus; bei den Runden der Mieterhöhung bleibt auch die gewählte Runde
   ([#1196](https://github.com/speedone/mietfuchs/issues/1196)).
+- Die Personenzahl eines Mietverhältnisses widerspricht nicht mehr den Personen mit „gültig ab“. Wer Mietverhältnisse
+  über die Schnittstelle nur mit diesen Einträgen anlegte, bekam daneben immer 1 Person gespeichert. Eine Garage mit
+  0 Personen stand dadurch bei „Rauchwarnmelder für alle Wohnungen“ zur Auswahl und bei der Mieterhöhung unter den
+  Vergleichswohnungen, die mangels Fläche wegfallen.
+  Vorhandene Daten stimmen ohne Ihr Zutun; Abrechnungen ändern sich nicht
+  ([#1206](https://github.com/speedone/mietfuchs/issues/1206)).
 
 ## [0.28.0] – 2026-12-23
 

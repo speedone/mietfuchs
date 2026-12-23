@@ -14,7 +14,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { getTableColumns } from 'drizzle-orm'
+import { eq, getTableColumns } from 'drizzle-orm'
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core'
 import type { OpenedDatabase } from '../src/db/open.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
@@ -1056,5 +1056,17 @@ test('Nutzungswechsel: kein Array oder nur Unbrauchbares ist eine 400, nicht sti
     }
     const kept = await opened.read((db) => findEntity(db, 'units', 'u1'))
     assert.deepEqual(fieldOf(kept, 'usageChanges'), [{ from: '2025-07-01', usage: 'eigen' }])
+  })
+})
+
+test('Personenzahl eines älteren Bestands, die der Staffel widerspricht, folgt beim Lesen der Staffel; ohne Staffel bleibt sie', async () => {
+  await withDatabase(async (opened) => {
+    await opened.write((db) => createEntity(db, 'units', 'u1', { propertyId: 'objekt-1', name: 'Garage', areaM2: 0, participates: true }))
+    await opened.write((db) => createEntity(db, 'tenancies', 't1', { unitId: 'u1', tenantName: 'A', start: '2024-01-01', end: '2024-12-31', personHistory: [{ from: '2024-01-01', persons: 0 }] }))
+    await opened.write((db) => createEntity(db, 'tenancies', 't2', { unitId: 'u1', tenantName: 'B', start: '2025-01-01', persons: 3 }))
+    // So stand es bis 0.28 in der Datenbank
+    await opened.write((db) => db.update(tenancies).set({ persons: 1 }).where(eq(tenancies.id, 't1')))
+    const list = await opened.read((db) => listCollection(db, 'tenancies'))
+    assert.deepEqual(list.map((t) => [t.id, fieldOf(t, 'persons')]), [['t1', 0], ['t2', 3]])
   })
 })

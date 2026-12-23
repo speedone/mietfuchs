@@ -68,3 +68,10 @@ export function straightenPersonHistory<T extends { from: string }>(entries: T[]
   const vorgezogen = erster.from > start ? [{ ...erster, from: start }, ...sortiert.slice(1)] : sortiert
   return lastPerFrom(vorgezogen)
 }
+
+// Die Personenzahl neben der Staffel (`Tenancy.persons`): die der letzten Stufe, ohne Staffel die angegebene (#1206).
+// Gerechnet wird mit der Staffel; das Feld ist nur ihr Rückfall und darf ihr nicht widersprechen. Gebraucht beim Speichern
+// und beim Lesen: Bestände bis 0.28 tragen neben einer Staffel mit 0 Personen eine 1, dafür braucht es keine Migration.
+export function personsOf(history: readonly { from: string; persons: number }[], stated: number): number {
+  return history.reduce<{ from: string; persons: number } | null>((last, e) => (last === null || compareText(e.from, last.from) >= 0 ? e : last), null)?.persons ?? stated
+}

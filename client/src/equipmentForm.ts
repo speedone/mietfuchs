@@ -325,7 +325,7 @@ export type SmokeAlarmsField = 'counts' | 'installedOn'
 // (Mieter mit Personen, eigene Personen); wie `isGarageLike` der Berechnung. Gewerbe kennt das Modell nicht.
 export function smokeAlarmUnits(units: readonly Unit[], tenancies: readonly Tenancy[]): Unit[] {
   const inhabited = (u: Unit): boolean => (u.selfUsed === true && (u.selfPersons ?? 1) > 0)
-    || tenancies.some((t) => t.unitId === u.id && ((t.persons ?? 0) > 0 || (t.personHistory ?? []).some((p) => p.persons > 0)))
+    || tenancies.some((t) => t.unitId === u.id && (t.personHistory?.length ? t.personHistory.some((p) => p.persons > 0) : (t.persons ?? 0) > 0))
   return units.filter((u) => !u.parentUnitId && (u.areaM2 > 0 || inhabited(u)))
 }
 
