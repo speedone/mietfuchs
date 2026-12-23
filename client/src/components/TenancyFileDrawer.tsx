@@ -48,7 +48,7 @@ export default function TenancyFileDrawer({ tenancyId, propertyId, name, onJump,
   const loadData = useCallback(async (signal: AbortSignal) => {
     const [standing, increases, damages] = await Promise.all([
       loadStanding(tenancyId, propertyId, today, signal),
-      api<RentIncrease[]>(`/api/tenancies/${encodeURIComponent(tenancyId)}/rent-increases`, { signal }), api<Damage[]>(withProperty('/api/damages', propertyId), { signal }),
+      api<RentIncrease[]>(withProperty(`/api/tenancies/${encodeURIComponent(tenancyId)}/rent-increases`, propertyId), { signal }), api<Damage[]>(withProperty('/api/damages', propertyId), { signal }),
     ])
     if (!Array.isArray(increases) || !Array.isArray(damages)) throw new Error(INCOMPLETE_ANSWER)
     if (!signal.aborted) setData({ ...standing, increases, damages })

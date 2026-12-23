@@ -44,7 +44,7 @@ function Page() {
 }
 const openFile = async () => {
   render(<Page />)
-  fireEvent.click(screen.getByRole('button', { name: 'Akte öffnen: Erika Muster' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Erika Muster, Akte öffnen' }))
   return within(await screen.findByRole('dialog', { name: 'Akte: Erika Muster' }))
 }
 
