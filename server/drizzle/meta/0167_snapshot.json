@@ -1,11 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-<<<<<<< HEAD
-  "id": "288f6624-32c7-4d19-930b-3c45845a74e9",
-=======
   "id": "f9b47966-7910-4794-bccf-c15e64b8ba24",
->>>>>>> origin/main
   "prevId": "38b0152c-b69c-4983-94ae-983033b39d6f",
   "tables": {
     "ai_slots": {
@@ -10766,181 +10762,6 @@
         }
       }
     },
-<<<<<<< HEAD
-    "settlement_dispatches": {
-      "name": "settlement_dispatches",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "closed_id": {
-          "name": "closed_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "history_id": {
-          "name": "history_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "heating_closed_id": {
-          "name": "heating_closed_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "heating_history_id": {
-          "name": "heating_history_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "tenancy_id": {
-          "name": "tenancy_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "own_date": {
-          "name": "own_date",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "sent_at": {
-          "name": "sent_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "delivery": {
-          "name": "delivery",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "settlement_dispatches_closed_idx": {
-          "name": "settlement_dispatches_closed_idx",
-          "columns": [
-            "closed_id",
-            "tenancy_id"
-          ],
-          "isUnique": true
-        },
-        "settlement_dispatches_history_idx": {
-          "name": "settlement_dispatches_history_idx",
-          "columns": [
-            "history_id",
-            "tenancy_id"
-          ],
-          "isUnique": true
-        },
-        "settlement_dispatches_heating_closed_idx": {
-          "name": "settlement_dispatches_heating_closed_idx",
-          "columns": [
-            "heating_closed_id",
-            "tenancy_id"
-          ],
-          "isUnique": true
-        },
-        "settlement_dispatches_heating_history_idx": {
-          "name": "settlement_dispatches_heating_history_idx",
-          "columns": [
-            "heating_history_id",
-            "tenancy_id"
-          ],
-          "isUnique": true
-        }
-      },
-      "foreignKeys": {
-        "settlement_dispatches_closed_id_closed_settlements_id_fk": {
-          "name": "settlement_dispatches_closed_id_closed_settlements_id_fk",
-          "tableFrom": "settlement_dispatches",
-          "tableTo": "closed_settlements",
-          "columnsFrom": [
-            "closed_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "settlement_dispatches_history_id_closed_settlement_history_id_fk": {
-          "name": "settlement_dispatches_history_id_closed_settlement_history_id_fk",
-          "tableFrom": "settlement_dispatches",
-          "tableTo": "closed_settlement_history",
-          "columnsFrom": [
-            "history_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "settlement_dispatches_heating_closed_id_closed_heating_settlements_id_fk": {
-          "name": "settlement_dispatches_heating_closed_id_closed_heating_settlements_id_fk",
-          "tableFrom": "settlement_dispatches",
-          "tableTo": "closed_heating_settlements",
-          "columnsFrom": [
-            "heating_closed_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "settlement_dispatches_heating_history_id_closed_heating_settlement_history_id_fk": {
-          "name": "settlement_dispatches_heating_history_id_closed_heating_settlement_history_id_fk",
-          "tableFrom": "settlement_dispatches",
-          "tableTo": "closed_heating_settlement_history",
-          "columnsFrom": [
-            "heating_history_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "settlement_dispatches_closing_valid": {
-          "name": "settlement_dispatches_closing_valid",
-          "value": "(\"closed_id\" IS NOT NULL) + (\"history_id\" IS NOT NULL) + (\"heating_closed_id\" IS NOT NULL) + (\"heating_history_id\" IS NOT NULL) = 1"
-        },
-        "settlement_dispatches_sent_at_valid": {
-          "name": "settlement_dispatches_sent_at_valid",
-          "value": "\"sent_at\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'"
-        },
-        "settlement_dispatches_own_date_valid": {
-          "name": "settlement_dispatches_own_date_valid",
-          "value": "\"own_date\" = 1 OR (\"sent_at\" IS NULL AND \"delivery\" IS NOT NULL)"
-        }
-      }
-    },
-=======
->>>>>>> origin/main
     "tenancies": {
       "name": "tenancies",
       "columns": {
@@ -12701,8 +12522,6 @@
         }
       }
     },
-<<<<<<< HEAD
-=======
     "unit_vacancy_rents": {
       "name": "unit_vacancy_rents",
       "columns": {
@@ -12765,7 +12584,6 @@
         }
       }
     },
->>>>>>> origin/main
     "units": {
       "name": "units",
       "columns": {

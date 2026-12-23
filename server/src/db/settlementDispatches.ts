@@ -36,9 +36,15 @@ export const dispatchesIn = (all: ReadonlyMap<string, SettlementDispatch[]>, id:
 // Ohne Abweichung und ohne Notiz gibt es keine Zeile: Dann gilt wieder das gemeinsame Datum.
 export async function setDispatch(db: Executor, target: ClosingTarget, dispatch: SettlementDispatch, newId: () => string): Promise<void> {
   const column = CLOSING_COLUMN[target.kind]
-  await db.delete(settlementDispatches).where(and(eq(settlementDispatches[column], target.id), eq(settlementDispatches.tenancyId, dispatch.tenancyId)))
-  if (!dispatch.ownDate && dispatch.delivery === null) return
-  await db.insert(settlementDispatches).values({ id: newId(), [column]: target.id, ...dispatch })
+  const own = and(eq(settlementDispatches[column], target.id), eq(settlementDispatches.tenancyId, dispatch.tenancyId))
+  if (!dispatch.ownDate && dispatch.delivery === null) {
+    await db.delete(settlementDispatches).where(own)
+    return
+  }
+  // Eine vorhandene Zeile ändern statt ersetzen: Der Verlauf zeigt dann alt und neu.
+  const [row] = await db.select({ id: settlementDispatches.id }).from(settlementDispatches).where(own)
+  if (row) await db.update(settlementDispatches).set(dispatch).where(eq(settlementDispatches.id, row.id))
+  else await db.insert(settlementDispatches).values({ id: newId(), [column]: target.id, ...dispatch })
 }
 
 // Beim Wiederöffnen, nach dem Anlegen der Zeile im Verlauf und vor dem Löschen des Abschlusses (sonst nähme die Kaskade

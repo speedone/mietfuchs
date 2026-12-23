@@ -7,6 +7,7 @@ import {
   deadlineText, lateText, objectionBody, objectionFormOf, OBJECTIONS_INTRO, STATUS_LABEL, type ObjectionField,
 } from '../objectionView'
 import { localToday } from '../periodForm'
+import { versionFor } from '../../../shared/objection.ts'
 import { withProperty } from '../property'
 import { ifUnchanged, isStale, staleText, type StaleFields } from '../staleRecord'
 import type { ObjectionStatus, SettlementObjection, SettlementObjections } from '../types'
@@ -42,7 +43,7 @@ export function ObjectionsCard({ list, jump, onEdit, onAdd }: { list: Settlement
               </td>
               <td data-label="Eingegangen am">
                 {fmtDate(o.receivedOn)}
-                {lateText(o.receivedOn, o.deadline) && <div className="muted">nach Ende der Einwendungsfrist</div>}
+                {lateText(o.receivedOn, o) && <div className="muted">vermutlich verspätet</div>}
               </td>
               <td data-label="Stand"><span className={o.status === 'open' ? 'badge amber' : 'badge green'}>{STATUS_LABEL[o.status]}</span></td>
               <td data-label="Notiz" style={{ whiteSpace: 'pre-line' }}>{o.note ?? '-'}</td>
@@ -79,12 +80,15 @@ export function ObjectionDrawer({ path, propertyId, objection, list, onSaved, on
   const toast = useToast()
   const confirm = useConfirm()
   // Bei einer gespeicherten gelten Versand und Frist ihrer Fassung.
-  const settled = objection ?? list.tenants.find((t) => t.tenancyId === form.tenancyId) ?? null
+  // Eine neue gehört zu der Fassung, die am Tag des Eingangs schon versendet war.
+  const tenant = list.tenants.find((t) => t.tenancyId === form.tenancyId)
+  const settled = objection ?? (tenant ? versionFor(tenant.versions, form.receivedOn) : null)
+  const tenantName = objection?.tenantName ?? tenant?.tenantName ?? ''
   const url = withProperty(`${path}/objections${objection ? `/${encodeURIComponent(objection.id)}` : ''}`, propertyId)
-  const late = settled ? lateText(form.receivedOn, settled.deadline) : null
+  const late = settled ? lateText(form.receivedOn, settled) : null
 
   async function submit() {
-    const result = objectionBody(form, settled?.sentAt ?? null, localToday())
+    const result = objectionBody(form, settled?.sentAt ?? null, localToday(), objection?.receivedOn ?? null)
     if ('problems' in result) {
       errors.report(result.problems)
       return
@@ -92,7 +96,7 @@ export function ObjectionDrawer({ path, propertyId, objection, list, onSaved, on
     try {
       await api(url, { method: objection ? 'PUT' : 'POST', body: JSON.stringify({ ...result.body, ...ifUnchanged(seen) }) })
       await onSaved()
-      toast(`Einwendung von ${settled?.tenantName ?? ''} gespeichert.`)
+      toast(`Einwendung von ${tenantName} gespeichert.`)
     } catch (e) {
       errors.show((seen && isStale(e) ? staleText(e, seen, STALE_FIELDS) : null) ?? errorText(e))
     }

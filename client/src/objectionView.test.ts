@@ -1,21 +1,25 @@
 // Einwendungen (#1016): Hinweis auf die verspätete, Vorbelegung und Prüfung des Fensters.
 import { describe, expect, test } from 'vitest'
 import { deadlineText, lateText, objectionBody, objectionFormOf } from './objectionView'
+import { versionFor } from '../../shared/objection.ts'
 import type { ObjectionTenant, SettlementObjection } from './types'
 
-const adler: ObjectionTenant = { tenancyId: 'a', tenantName: 'Adler', sentAt: '2026-01-20', deadline: '2027-01-31', earlier: false }
-const stored: SettlementObjection = { ...adler, id: 'o1', receivedOn: '2026-03-01', status: 'done', note: null }
+const version = { sentAt: '2026-01-20', deadline: '2027-01-31', lastDay: '2027-02-01', earlier: false }
+const adler: ObjectionTenant = { tenancyId: 'a', tenantName: 'Adler', versions: [version] }
+const stored: SettlementObjection = { tenancyId: 'a', tenantName: 'Adler', ...version, id: 'o1', receivedOn: '2026-03-01', status: 'done', note: null }
 
 describe('verspätet (§ 556 Abs. 3 Satz 6 BGB)', () => {
   test('erst nach dem letzten Tag der Frist, mit Satz 6 und der Näherung', () => {
-    expect(lateText('2027-01-31', '2027-01-31')).toBeNull()
-    expect(lateText('2027-02-01', '2027-01-31')).toMatch(/am 31\.01\.2027.*nicht zu vertreten.*Satz 6.*Zugang/)
-    expect(lateText('', '2027-01-31')).toBeNull()
+    // Das Ende am Sonntag, 31.01.2027: Der Montag zählt noch (§ 193 BGB)
+    expect(lateText('2027-02-01', version)).toBeNull()
+    expect(lateText('2027-02-02', version)).toMatch(/^Vermutlich verspätet: .*bis etwa 31\.01\.2027.*nicht zu vertreten.*Satz 6.*Zugang.*§ 193 BGB.*keiner Entscheidung/)
+    expect(lateText('2027-02-02', { deadline: '2027-01-29', lastDay: '2027-01-29' })).not.toContain('193')
+    expect(lateText('', version)).toBeNull()
   })
   test('ohne Frist (Gewerbe) kein Hinweis', () => {
-    expect(lateText('2030-01-01', null)).toBeNull()
+    expect(lateText('2030-01-01', { deadline: null, lastDay: null })).toBeNull()
     expect(deadlineText({ sentAt: '2026-01-20', deadline: null })).toBeNull()
-    expect(deadlineText(adler)).toBe('Einwendungsfrist bis 31.01.2027, gerechnet ab dem Versand am 20.01.2026.')
+    expect(deadlineText(version)).toBe('Einwendungsfrist bis etwa 31.01.2027, gerechnet ab dem Versand am 20.01.2026.')
   })
 })
 
@@ -33,4 +37,20 @@ describe('Fenster', () => {
     expect(fields(objectionBody({ ...form, receivedOn: '2027-03-02' }, null, '2027-03-01'))).toEqual(['receivedOn'])
     expect(fields(objectionBody({ ...form, receivedOn: '2026-01-19' }, '2026-01-20', '2027-03-01'))).toEqual(['receivedOn'])
   })
+})
+
+test('Welche Fassung gilt, sagt der Tag des Eingangs; ohne passende die älteste, damit die Prüfung sie nennt', () => {
+  const old = { ...version, earlier: true }
+  const corrected = { ...version, sentAt: '2026-03-20' }
+  const both = [corrected, old]
+  expect(versionFor(both, '')).toBe(corrected)
+  expect(versionFor(both, '2026-03-20')).toBe(corrected)
+  expect(versionFor(both, '2026-03-19')).toBe(old)
+  expect(versionFor(both, '2026-01-01')).toBe(old)
+  expect(versionFor([], '2026-01-01')).toBeNull()
+})
+test('Ein unveränderter Tag vor einem später berichtigten Versanddatum hindert „Erledigt“ nicht', () => {
+  const form = { tenancyId: 'a', receivedOn: '2026-03-01', status: 'done' as const, note: '' }
+  expect(objectionBody(form, '2026-03-10', '2026-04-01', '2026-03-01')).toHaveProperty('body')
+  expect(objectionBody({ ...form, receivedOn: '2026-03-02' }, '2026-03-10', '2026-04-01', '2026-03-01')).toHaveProperty('problems')
 })

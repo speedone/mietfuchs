@@ -62,9 +62,9 @@ import { frozenStepLetters, frozenWithoutHeating, planPrepaymentSteps, stepMonth
 import { blockingErrors } from '../../shared/notices.ts'
 import { sentAtProblem, sentAtProblemText, tenantSentAt } from '../../shared/sentAt.ts'
 import { closedInfoOf, dispatchOf, settledTenantsIn } from './settlementDispatch.ts'
-import { objectionsView, objectionValues, objectionView, recipientsOf, type NonResidential, type Version } from './objections.ts'
+import { objectionsView, objectionValues, objectionView, recipientsOf, type ObjectionLaw, type Version } from './objections.ts'
 import { insertObjection, openObjections, readObjections, removeObjection, updateObjection, type ObjectionValues, type StoredObjection } from './db/settlementObjections.ts'
-import { objectionLate } from '../../shared/objection.ts'
+import { objectionLate, versionFor } from '../../shared/objection.ts'
 import { setDispatch } from './db/settlementDispatches.ts'
 import { hasOwnRhythm, heatingChoices, plantRules, separateHeatingPlant, separateOwner, servesUnit, settledSeparately, monthSpanText } from '../../shared/heatingPeriod.ts'
 import { extractFromFile, classifyDocType, extractMeterReading, toExtraction, type AskProgressEvent, type AskStats } from './extract.ts'
@@ -93,7 +93,7 @@ import { databaseProblem } from './db/errors.ts'
 import { archiveChangeOf, ArchiveError, archiveProperty } from './db/archive.ts'
 import { archiveOpenItems, handOverProblem, handOverQuestion, isArchived, passesToAcquirer, rentTransferMonth } from '../../shared/archive.ts'
 import { ARCHIVE_REASONS } from './db/schema.ts'
-import type { ArchiveReason, StoredTenantClaim, TenantClaimView, TenantNumberEntry } from '../../shared/types.ts'
+import type { ArchiveReason, FederalState, StoredTenantClaim, TenantClaimView, TenantNumberEntry } from '../../shared/types.ts'
 import { mayBeDiscardedFrom } from '../../shared/discard.ts'
 import { depositReleaseForm, depositReleaseTitle, depositState } from '../../shared/deposit.ts'
 import { costPerAreaCsv, costPerAreaReport } from './costPerArea.ts'
@@ -118,6 +118,7 @@ import {
   changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, smallRepairDroppedText, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, ServicePeriodQuestion, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, closedCommercialParts, saveCostItemSplit, setCostItemsInputVat, bulkCostItems, deleteCostItems, CostBulkError, COST_BULK_MAX, insertReadings, readingRefusal, insertTenancies, tenancyRefusal,
   findEntity, listProperties, patchTenancyIn, propertyContents, propertyInUseText, propertyReceiptsText, PROPERTY_LAST_TEXT, removeEntity, removeProperty, reopenSettlement, setSentAt, settlementDesignationProblem, claimDesignationProblem, settlementHistory, updateEntity, updateProperty, setPaidPrepayments,
   TenantChangeError, unitDependents, writeSettings, writeSettingsIn, nullableBoolean, nullableLine, seenPartChanged, isCalendarDay, type CollectionName, tenancySmallRepairCounts,
+  requireUnchanged,
 } from './db/repository.ts'
 import { recordMark } from '../../shared/recordMark.ts'
 import { MeterRestError } from './db/meterRest.ts'
@@ -3006,7 +3007,7 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
     reminders: await listReminders(db, propertyId),
     // Meldungen (#893, E9): frisch, sie stehen nicht im Bestand.
     damages: await listDamages(db, propertyId),
-    openObjections: await openObjectionsOf(db, propertyId, units, tenancies),
+    openObjections: await openObjectionsOf(db, propertyId, units, tenancies, property?.state ?? null),
     // Archiviert (#802, Entwurf 15): Erinnerungen nach dem Übergang entfallen
     archivedOn: property?.archivedOn ?? null,
     // Grund nur für die Kaution nach einem Mietende am Übergang (#802, `depositMayPassToAcquirer`)
@@ -4903,14 +4904,20 @@ function dispatchOfBody(req: Request, closed: { sentAt: string | null; dispatche
   if (!settledTenantsIn(closed.settlement).some((t) => t.tenancyId === tenancyId)) throw new RouteProblem(404, 'Dieser Mieter steht nicht in dieser Abrechnung. Bitte laden Sie die Seite neu.')
   const body = bodyObject(req)
   if (typeof body.ownDate !== 'boolean') throw new RouteProblem(400, 'Es fehlt die Angabe, ob für den Mieter ein eigenes Versanddatum gilt. Bitte laden Sie die Seite neu.')
-  const sentAt = body.ownDate ? sentAtOf(req) : null
+  // Was der Rumpf nicht nennt, behält seinen Wert.
+  const stored = closed.dispatches?.find((d) => d.tenancyId === tenancyId)
+  const current = { ownDate: stored?.ownDate ?? false, sentAt: stored?.sentAt ?? null, delivery: stored?.delivery ?? null }
+  const sentAt = !body.ownDate ? null : body.sentAt === undefined ? current.sentAt : sentAtOf(req)
   if (sentAt === false) throw new RouteProblem(400, SENT_AT_INVALID)
   checkSentAt(sentAt, tenantSentAt(closed, tenancyId), periodTo)
-  const delivery: unknown = body.delivery ?? null
+  const delivery: unknown = body.delivery === undefined ? current.delivery : body.delivery
   if (delivery !== null && typeof delivery !== 'string') throw new RouteProblem(400, '„Wie zugestellt“ ist ein Text.')
   const text = (delivery ?? '').trim()
   if (text.length > DELIVERY_MAX) throw new RouteProblem(400, `„Wie zugestellt“ ist zu lang (höchstens ${DELIVERY_MAX} Zeichen).`)
-  return { tenancyId, ownDate: body.ownDate, sentAt, delivery: text === '' ? null : text }
+  // Noch nicht versendet heißt auch: nicht zugestellt.
+  const next = { ownDate: body.ownDate, sentAt, delivery: text === '' || (body.ownDate && sentAt === null) ? null : text }
+  requireUnchanged('Der Versand', current, next, body)
+  return { tenancyId, ...next }
 }
 
 app.put('/api/settlement/:period/dispatch/:tenancyId', async (req, res) => {
@@ -4947,15 +4954,18 @@ app.put('/api/heating-settlement/:plant/:period/dispatch/:tenancyId', async (req
 // ---------- Einwendungen des Mieters (#1016) ----------
 // Regeln in objections.ts und db/settlementObjections.ts. Je Abrechnung über alle ihre Fassungen: Wer sie wieder öffnet,
 // behält die Einwendungen gegen die frühere im Blick.
-type ObjectionScope = { versions: Version[]; nonResidential: NonResidential }
+type ObjectionScope = { versions: Version[]; law: ObjectionLaw }
 // Gewerbe, Stellplatz oder Lager: ohne die Frist des § 556 Abs. 3 BGB (§ 578 BGB); ein gelöschtes Mietverhältnis zählt als Wohnraum.
-const nonResidentialAt = (units: readonly Unit[], tenancies: readonly Tenancy[], to: string): NonResidential => (id) => {
-  const t = tenancies.find((x) => x.id === id)
-  return t !== undefined && allNonResidential(units, [t], to)
-}
-async function nonResidentialIn(db: Database, to: string): Promise<NonResidential> {
+const objectionLaw = (units: readonly Unit[], tenancies: readonly Tenancy[], to: string, state: FederalState | null): ObjectionLaw => ({
+  nonResidential: (id) => {
+    const t = tenancies.find((x) => x.id === id)
+    return t !== undefined && allNonResidential(units, [t], to)
+  },
+  state,
+})
+async function objectionLawIn(db: Database, propertyId: string, to: string): Promise<ObjectionLaw> {
   const stock = await readStock(db)
-  return nonResidentialAt(stock.units as readonly Unit[], stock.tenancies as readonly Tenancy[], to)
+  return objectionLaw(stock.units as readonly Unit[], stock.tenancies as readonly Tenancy[], to, (await readProperties(db)).find((p) => p.id === propertyId)?.state ?? null)
 }
 async function objectionScope(db: Database, req: Request): Promise<ObjectionScope> {
   const property = await propertyOf(db, req)
@@ -4964,20 +4974,20 @@ async function objectionScope(db: Database, req: Request): Promise<ObjectionScop
   const history = await settlementHistory(db, property, period.key)
   return {
     versions: [...(closed ? [{ ...closed, closing: { kind: 'closed' as const, id: closed.id } }] : []), ...history.map((h) => ({ ...h, closing: { kind: 'history' as const, id: h.id } }))],
-    nonResidential: await nonResidentialIn(db, period.to),
+    law: await objectionLawIn(db, property, period.to),
   }
 }
 async function heatingObjectionScope(db: Database, req: Request): Promise<ObjectionScope> {
-  const target = await heatingTargetOf(db, req)
-  const closed = await findClosedHeatingSettlement(db, target.plant.id, target.period.key)
-  const history = await heatingSettlementHistory(db, target.plant.id, target.period.key)
+  const { plant, period } = await heatingTargetOf(db, req)
+  const closed = await findClosedHeatingSettlement(db, plant.id, period.key)
+  const history = await heatingSettlementHistory(db, plant.id, period.key)
   return {
     versions: [...(closed ? [{ ...closed, closing: { kind: 'heatingClosed' as const, id: closed.id } }] : []), ...history.map((h) => ({ ...h, closing: { kind: 'heatingHistory' as const, id: h.id } }))],
-    nonResidential: await nonResidentialIn(db, target.period.to),
+    law: await objectionLawIn(db, plant.propertyId, period.to),
   }
 }
 // Offene Einwendungen eines Objekts für „Demnächst fällig“, samt denen gegen getrennte Heizkostenabrechnungen
-async function openObjectionsOf(db: Database, propertyId: string, units: readonly Unit[], tenancies: readonly Tenancy[]): Promise<UpcomingInput['openObjections']> {
+async function openObjectionsOf(db: Database, propertyId: string, units: readonly Unit[], tenancies: readonly Tenancy[], state: FederalState | null): Promise<UpcomingInput['openObjections']> {
   const open = await openObjections(db)
   if (open.length === 0) return []
   const rules = await rulesForProperty(db, propertyId)
@@ -4986,25 +4996,26 @@ async function openObjectionsOf(db: Database, propertyId: string, units: readonl
     const heating = o.objection.closing.kind === 'heatingClosed' || o.objection.closing.kind === 'heatingHistory'
     const plant = heating ? plants.find((p) => p.id === o.owner) : undefined
     if (heating ? plant === undefined : o.owner !== propertyId) return []
+    // Ein anderer Rhythmus nimmt den Zeitraum nicht weg: Der Wechsel ist gesperrt, solange es frühere Abschlüsse gibt.
     const own = periodOfKey(plant ? plantRules(plant, rules) : rules, o.period)
     if (own === null) return []
-    const v = objectionView(o.objection, { ...o, closing: o.objection.closing, settlement: null }, nonResidentialAt(units, tenancies, own.to))
+    const v = objectionView(o.objection, { ...o, closing: o.objection.closing, settlement: null }, objectionLaw(units, tenancies, own.to, state))
     return [{
       id: `openObjection:${v.id}`, date: v.receivedOn, period: plant ? periodContaining(rules, own.to).key : own.key, label: periodLabel(own), tenancyId: v.tenancyId, tenantName: v.tenantName,
-      late: objectionLate(v.receivedOn, v.deadline), ...(plant ? { heating: `${plant.id}|${own.key}` } : {}),
+      late: objectionLate(v.receivedOn, v.lastDay), ...(plant ? { heating: `${plant.id}|${own.key}` } : {}),
     }]
   })
 }
 const NO_OBJECTION = 'Diese Einwendung gibt es nicht (mehr). Bitte laden Sie die Seite neu.'
-function objectionBody(req: Request, sentAt: string | null): ObjectionValues {
-  const values = objectionValues(bodyObject(req), sentAt, tomorrow(), isCalendarDay)
+function objectionBody(req: Request, stored: ObjectionValues | null, sentAt: string | null): ObjectionValues {
+  const values = objectionValues(bodyObject(req), stored, sentAt, tomorrow(), isCalendarDay)
   if (typeof values === 'string') throw new RouteProblem(400, values)
   return values
 }
 type ObjectionScopeOf = (db: Database, req: Request) => Promise<ObjectionScope>
 async function objectionList(db: Database, req: Request, scopeOf: ObjectionScopeOf): Promise<SettlementObjections> {
-  const { versions, nonResidential } = await scopeOf(db, req)
-  return objectionsView(await readObjections(db), versions, nonResidential)
+  const { versions, law } = await scopeOf(db, req)
+  return objectionsView(await readObjections(db), versions, law)
 }
 // Nur eine Einwendung dieser Abrechnung; eine fremde Kennung ist hier unbekannt.
 async function findObjection(db: Database, req: Request, scopeOf: ObjectionScopeOf): Promise<{ stored: StoredObjection; sentAt: string | null }> {
@@ -5020,18 +5031,19 @@ const listObjections = (scopeOf: ObjectionScopeOf) => async (req: Request, res: 
 }
 const addObjection = (scopeOf: ObjectionScopeOf) => async (req: Request, res: Response): Promise<void> => {
   res.status(201).json(await writeData(async (db) => {
-    const { versions, nonResidential } = await scopeOf(db, req)
-    const tenancyId: unknown = bodyObject(req).tenancyId
-    const to = recipientsOf(versions, nonResidential).find((r) => r.tenancyId === tenancyId)
-    if (!to) throw new RouteProblem(409, 'Für diesen Mieter ist kein Versand dieser Abrechnung eingetragen. Tragen Sie erst ein, wann er sie bekommen hat.')
-    await insertObjection(db, { id: newId(), tenancyId: to.tenancyId, tenantName: to.tenantName, ...objectionBody(req, to.sentAt), closing: to.closing })
+    const { versions, law } = await scopeOf(db, req)
+    const { tenancyId, receivedOn } = bodyObject(req)
+    const to = recipientsOf(versions, law).find((r) => r.tenancyId === tenancyId)
+    const version = to && versionFor(to.versions, typeof receivedOn === 'string' ? receivedOn : '')
+    if (!version) throw new RouteProblem(409, 'Für diesen Mieter ist kein Versand dieser Abrechnung eingetragen. Tragen Sie erst ein, wann er sie bekommen hat.')
+    await insertObjection(db, { id: newId(), tenancyId: to.tenancyId, tenantName: to.tenantName, ...objectionBody(req, null, version.sentAt), closing: version.closing })
     return objectionList(db, req, scopeOf)
   }))
 }
 const changeObjection = (scopeOf: ObjectionScopeOf) => async (req: Request, res: Response): Promise<void> => {
   res.json(await writeData(async (db) => {
     const { stored, sentAt } = await findObjection(db, req, scopeOf)
-    await updateObjection(db, stored, objectionBody(req, sentAt), bodyObject(req))
+    await updateObjection(db, stored, objectionBody(req, stored, sentAt), bodyObject(req))
     return objectionList(db, req, scopeOf)
   }))
 }

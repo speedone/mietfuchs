@@ -6,12 +6,15 @@ import { api, ApiError, errorText } from '../api'
 import { commonLabel, dispatchBody, dispatchFormOf, dispatchSavedText, type DispatchField, type DispatchMode } from '../dispatchView'
 import { localToday } from '../periodForm'
 import { withProperty } from '../property'
+import { ifUnchanged, isStale, staleText, type StaleFields } from '../staleRecord'
 import type { ClosedInfo } from '../types'
 import { useSaving } from '../useSaving'
 import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import { useConfirm, useToast } from './feedback'
 import Field from './Field'
+
+const STALE_FIELDS: StaleFields = { ownDate: 'Abrechnung versendet', sentAt: 'Versendet am', delivery: 'Wie zugestellt' }
 
 export default function DispatchDrawer({ path, propertyId, tenant, closed, periodTo, confirmMonth, onSaved, onClose }: {
   path: string
@@ -24,7 +27,10 @@ export default function DispatchDrawer({ path, propertyId, tenant, closed, perio
   onSaved: () => Promise<void>
   onClose: () => void
 }) {
-  const [form, setForm] = useState(() => dispatchFormOf(closed.dispatches?.find((d) => d.tenancyId === tenant.tenancyId)))
+  const own = closed.dispatches?.find((d) => d.tenancyId === tenant.tenancyId)
+  const [form, setForm] = useState(() => dispatchFormOf(own))
+  // Der Stand beim Öffnen; ein anderes Fenster überschreibt er nicht.
+  const [seen] = useState(() => ({ ownDate: own?.ownDate ?? false, sentAt: own?.sentAt ?? null, delivery: own?.delivery ?? null }))
   const errors = useFormError<DispatchField>()
   const saving = useSaving()
   const toast = useToast()
@@ -43,7 +49,7 @@ export default function DispatchDrawer({ path, propertyId, tenant, closed, perio
     }
     const { body } = result
     if (body.sentAt && !(await confirmMonth(body.sentAt))) return
-    const put = (extra: object) => api(withProperty(`${path}/dispatch/${encodeURIComponent(tenant.tenancyId)}`, propertyId), { method: 'PUT', body: JSON.stringify({ ...body, ...extra }) })
+    const put = (extra: object) => api(withProperty(`${path}/dispatch/${encodeURIComponent(tenant.tenancyId)}`, propertyId), { method: 'PUT', body: JSON.stringify({ ...body, ...ifUnchanged(seen), ...extra }) })
     try {
       try {
         await put({})
@@ -57,7 +63,7 @@ export default function DispatchDrawer({ path, propertyId, tenant, closed, perio
       await onSaved()
       toast(dispatchSavedText(body, tenant.tenantName))
     } catch (e) {
-      errors.show(errorText(e))
+      errors.show((isStale(e) ? staleText(e, seen, STALE_FIELDS) : null) ?? errorText(e))
     }
   }
 
@@ -81,9 +87,11 @@ export default function DispatchDrawer({ path, propertyId, tenant, closed, perio
           </Field>
         )}
         {form.mode === 'none' && <p className="muted m-0">Die Abrechnungsfrist bleibt für diesen Mieter offen, bis Sie einen Tag eintragen.</p>}
-        <Field label="Wie zugestellt" {...errors.field('delivery')} hint="Freiwillig, für Ihre Unterlagen: etwa „Einwurf mit Zeugen“, „Post“ oder „persönlich übergeben“. Für die Frist zählt der Zugang beim Mieter, und den müssen Sie im Streit belegen.">
-          <input value={form.delivery} onChange={(e) => setForm({ ...form, delivery: e.target.value })} />
-        </Field>
+        {form.mode !== 'none' && (
+          <Field label="Wie zugestellt" {...errors.field('delivery')} hint="Freiwillig, für Ihre Unterlagen: etwa „Einwurf mit Zeugen“, „Post“ oder „persönlich übergeben“. Für die Frist zählt der Zugang beim Mieter, und den müssen Sie im Streit belegen.">
+            <input value={form.delivery} onChange={(e) => setForm({ ...form, delivery: e.target.value })} />
+          </Field>
+        )}
       </div>
     </Drawer>
   )

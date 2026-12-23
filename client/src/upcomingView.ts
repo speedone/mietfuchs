@@ -297,8 +297,8 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
       return row('open', {
         title: `Einwendung von ${item.tenantName}`,
         when: `eingegangen am ${date}`,
-        detail: `Gegen die ${item.heating ? 'Heizkostenabrechnung' : 'Abrechnung'} ${item.label}, noch offen.${item.late ? ' Sie kam nach dem Ende der Einwendungsfrist, gerechnet ab dem Versand: Dann ist sie ausgeschlossen, außer der Mieter hat die Verspätung nicht zu vertreten (§ 556 Abs. 3 Satz 6 BGB).' : ''} Ist sie geklärt, setzen Sie sie auf „Erledigt“.`,
-        action: { label: 'Einwendung öffnen', tab: 'abrechnung', period: item.period, focus: item.heating ? { kind: 'heatingSettlement', id: item.heating } : OBJECTIONS_TARGET },
+        detail: `Gegen die ${item.heating ? 'Heizkostenabrechnung' : 'Abrechnung'} ${item.label}, noch offen.${item.late ? ' Vermutlich ist sie verspätet: Sie kam nach dem Ende der Einwendungsfrist, gerechnet ab dem Versand und, wenn es auf ein Wochenende oder einen Feiertag fiel, bis zum nächsten Werktag (§ 193 BGB). Eine verspätete ist ausgeschlossen, außer der Mieter hat die Verspätung nicht zu vertreten (§ 556 Abs. 3 Satz 6 BGB).' : ''} Ist sie geklärt, setzen Sie sie auf „Erledigt“.`,
+        action: { label: 'Einwendung öffnen', tab: 'abrechnung', period: item.period, focus: item.heating ? { kind: 'heatingObjections', id: item.heating } : OBJECTIONS_TARGET },
       })
     case 'claimLimitation': {
       // #1071: Ende der Verjährung nach § 548 Abs. 1 BGB; der Mieter nur im Text, kein Rat, wie zu handeln ist.

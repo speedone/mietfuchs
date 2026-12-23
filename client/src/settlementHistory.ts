@@ -8,7 +8,8 @@ import { sentAtRefusal } from './sentAtStep'
 import { COMMERCIAL_SETTLEMENT_RULE } from './upcomingView'
 import { settlementTotals } from '../../shared/settlementTotals.ts'
 import { dispatchOverview } from '../../shared/sentAt.ts'
-import { groupsText, namesOf, type DispatchTenant, type TenantDispatch } from './dispatchView'
+import { allCommercial, groupsText, namesOf, type DispatchTenant, type TenantDispatch } from './dispatchView'
+import { isUnitKind } from '../../shared/unitKind.ts'
 import type { SettlementDispatch, SettlementRow } from './types'
 
 // Eine Zeile des Vermieters aus einem älteren Stand, so weit die Kachel sie liest.
@@ -60,7 +61,8 @@ function linesOf(settlement: unknown): string[] {
 export type DeadlineView = { level: 'ok' | 'notice' | 'error', text: string }
 
 // `periodTo` (#337): Ein gespeichertes Versanddatum nach heute oder vor dem Ende des Zeitraums (aus der Zeit vor der
-// Prüfung) ist kein tatsächlicher Versand; dann sagt die Zeile das, statt die Frist „gewahrt“ zu nennen.
+// Prüfung) ist kein tatsächlicher Versand; dann sagt die Zeile das, statt „rechtzeitig versendet“. Ob die Frist gewahrt ist,
+// sagt sie nie: Es zählt der Zugang, und den kennt Mietfuchs nicht.
 // `nonResidential` (#316, Durchsicht S2): Die Abrechnung betrifft nur Gewerbe, Stellplatz oder Lager; § 556 Abs. 3 BGB gilt
 // nicht, das Datum ist ein Anhalt (BGH XII ZR 22/07). Dann nie „abgelaufen“ als Fehler und nie „ausgeschlossen“.
 // `dispatch` (#699): der Versand über alle Mieter der gezeigten Abrechnung. Fehlt sie einem Mieter noch, läuft die Frist für
@@ -68,22 +70,38 @@ export type DeadlineView = { level: 'ok' | 'notice' | 'error', text: string }
 // Tagen versendet, zählt je Mieter sein Tag.
 export function deadlineView(label: string, deadline: string, sentAt: string | null, history: HistoryEntry[], today: Date, periodTo?: string, nonResidential = false, dispatch: TenantDispatch | null = null): DeadlineView {
   if (dispatch?.partly) {
+    // Fehlt sie nur Gewerbemietern, läuft keine Frist nach § 556 Abs. 3 BGB mehr; das Datum ist ein Anhalt.
+    if (!nonResidential && allCommercial(dispatch.missing)) {
+      return { level: 'notice', text: `Noch nicht versendet an ${namesOf(dispatch.missing)}. Anhalt: ${fmtDate(deadline)}. ${COMMERCIAL_SETTLEMENT_RULE}` }
+    }
     const before = history.map((h) => ({ ...h, sentAt: allSentAt(h, dispatch.missing) }))
     const open = commonDeadlineView(label, deadline, null, before, today, periodTo, nonResidential)
     return { level: open.level === 'ok' ? 'notice' : open.level, text: `Noch nicht versendet an ${namesOf(dispatch.missing)}. ${open.text}` }
   }
   if (dispatch?.complete && dispatch.groups.length > 1) {
-    const sent = `Abrechnung ${label} versendet an ${groupsText(dispatch)}`
-    if (nonResidential) return { level: 'ok', text: `${sent}.` }
-    const late = dispatch.groups.filter((g) => g.sentAt > deadline).flatMap((g) => g.tenants)
-    return { level: 'ok', text: `${sent} - die Frist nach § 556 BGB (${fmtDate(deadline)}) ist ${late.length === 0 ? 'gewahrt' : `bei ${namesOf(late)} überschritten`}.` }
+    const sent = `versendet an ${groupsText(dispatch)}`
+    if (nonResidential) return { level: 'ok', text: `Abrechnung ${label} ${sent}.` }
+    const late = lateTenants(dispatch, deadline)
+    return {
+      level: 'ok',
+      text: late.length === 0
+        ? `Abrechnung ${label} rechtzeitig ${sent}; für die Frist nach § 556 BGB (${fmtDate(deadline)}) zählt der Zugang.`
+        : `Abrechnung ${label} ${sent} - die Frist nach § 556 BGB (${fmtDate(deadline)}) ist bei ${namesOf(late)} überschritten.`,
+    }
   }
   const past = history.map((h) => (h.dispatches ? { ...h, sentAt: allSentAt(h, tenantsIn(h.settlement)) } : h))
   return commonDeadlineView(label, deadline, dispatch?.complete ? dispatch.last : sentAt, past, today, periodTo, nonResidential)
 }
 
-// Wann eine frühere Fassung an alle genannten Mieter gegangen war: der späteste Tag, sonst `null`.
+// Wem sie erst nach dem Ende der Frist geschickt wurde; Gewerbe, Stellplatz und Lager haben diese Frist nicht.
+export const lateTenants = (dispatch: TenantDispatch, deadline: string): DispatchTenant[] =>
+  dispatch.groups.filter((g) => g.sentAt > deadline).flatMap((g) => g.tenants).filter((t) => !allCommercial([t]))
+
+// Wann eine frühere Fassung an alle genannten Mieter gegangen war: der späteste Tag, sonst `null`; auch wenn einer von ihnen
+// gar nicht darin stand. Ohne lesbare Mieter zählt ihr gemeinsames Datum.
 function allSentAt(h: HistoryEntry, tenants: readonly DispatchTenant[]): string | null {
+  const inside = tenantsIn(h.settlement)
+  if (inside.length > 0 && tenants.some((t) => !inside.some((x) => x.tenancyId === t.tenancyId))) return null
   const o = dispatchOverview(h, tenants)
   return o.complete ? o.last : null
 }
@@ -93,7 +111,8 @@ function tenantsIn(settlement: unknown): DispatchTenant[] {
     if (st === null || typeof st !== 'object') return []
     const tenancyId: unknown = Reflect.get(st, 'tenancyId')
     const tenantName: unknown = Reflect.get(st, 'tenantName')
-    return typeof tenancyId === 'string' ? [{ tenancyId, tenantName: typeof tenantName === 'string' ? tenantName : '-' }] : []
+    const unitKind: unknown = Reflect.get(st, 'unitKind')
+    return typeof tenancyId === 'string' ? [{ tenancyId, tenantName: typeof tenantName === 'string' ? tenantName : '-', ...(isUnitKind(unitKind) ? { unitKind } : {}) }] : []
   })
 }
 
@@ -111,7 +130,12 @@ function commonDeadlineView(label: string, deadline: string, sentAt: string | nu
     return { level: daysLeft < 90 ? 'notice' : 'ok', text: `Abrechnung ${label} nur für Gewerbe, Anhalt: ${endText}. ${COMMERCIAL_SETTLEMENT_RULE}` }
   }
   if (sentAt) {
-    return { level: 'ok', text: `Abrechnung ${label} am ${fmtDate(sentAt)} versendet - die Frist nach § 556 BGB (${endText}) ist ${sentAt <= end ? 'gewahrt' : 'überschritten'}.` }
+    return {
+      level: 'ok',
+      text: sentAt <= end
+        ? `Abrechnung ${label} am ${fmtDate(sentAt)} rechtzeitig versendet; für die Frist nach § 556 BGB (${endText}) zählt der Zugang.`
+        : `Abrechnung ${label} am ${fmtDate(sentAt)} versendet - die Frist nach § 556 BGB (${endText}) ist überschritten.`,
+    }
   }
   const sentBefore = history.map((h) => h.sentAt).filter((d): d is string => typeof d === 'string' && d !== '').sort()
   // Auch das Datum eines früheren Abschlusses zählt nur, wenn es plausibel ist (#337); ein anderes nennt die Zeile zum Prüfen.
@@ -131,7 +155,7 @@ function commonDeadlineView(label: string, deadline: string, sentAt: string | nu
     return { level: 'error', text: `${late} Die Abrechnungsfrist für ${label} ist am ${endText} abgelaufen - Nachforderungen sind in der Regel ausgeschlossen (Guthaben des Mieters bleiben fällig).` }
   }
   if (earlier) {
-    const head = `Eine frühere Fassung der Abrechnung ${label} wurde am ${fmtDate(earlier)} versendet (siehe „Frühere Abschlüsse dieses Jahres“); die Frist nach § 556 BGB (${endText}) ist für sie gewahrt.`
+    const head = `Eine frühere Fassung der Abrechnung ${label} wurde am ${fmtDate(earlier)} rechtzeitig versendet (siehe „Frühere Abschlüsse dieses Jahres“); für die Frist nach § 556 BGB (${endText}) zählt der Zugang.`
     if (daysLeft >= 0) {
       return { level: daysLeft < 90 ? 'notice' : 'ok', text: `${head} Soll eine berichtigte Fassung mehr nachfordern, muss auch sie dem Mieter bis zum ${endText} zugehen - noch ${daysLeft} Tage.` }
     }

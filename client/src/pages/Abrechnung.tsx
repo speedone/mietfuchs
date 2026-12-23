@@ -14,7 +14,7 @@ import { appFetch } from '../access'
 import { invoiceLabel, renderInvoicePages } from '../pdfPreview'
 import { usePeriod } from '../period'
 import { useFocusTarget, useRefocus, useSectionJump, type JumpTarget } from '../focus'
-import { CHECKS_TARGET, NEW_TENANCY_TARGET, invoiceDataFixes, senderFix } from '../jumpTargets'
+import { CHECKS_TARGET, NEW_TENANCY_TARGET, OBJECTIONS_TARGET, invoiceDataFixes, senderFix } from '../jumpTargets'
 import { itemsOfFile, settledInvoiceFiles, statementInvoiceFiles, type BookedFiles, type PlantPeriods } from '../costPeriods'
 import { filesByItem } from '../receipts'
 import { useOpenForm, useProperty, withProperty } from '../property'
@@ -137,6 +137,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   const toast = useToast()
   const confirm = useConfirm()
   const [data, setData] = useState<Settlement | null>(null)
+  // Zu welcher Abrechnung `data` gehört: Beim Wechsel stehen die alten Zahlen bis zur Antwort noch da.
+  const [loadedPath, setLoadedPath] = useState('')
   const [error, setError] = useState('')
   const [printId, setPrintId] = useState<string | null>(null)
   // Druck aller Mieter (Fenster „Drucken“, „Alle Mieter“), ohne Seitenzahl im Rand (#415, Teil 2).
@@ -189,6 +191,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   useEffect(() => { setTarget(null); setPreviewId(null) }, [param, propertyId])
   // Das Ziel aus dem Cockpit, sobald die Liste da ist und es darin steht (E45).
   useFocusTarget(focus, 'heatingSettlement', heatingList, (h) => `${h.plantId}|${h.period.key}`, (h) => setTarget({ plantId: h.plantId, period: h.period.key }), onFocusDone)
+  // #1016: ebenso, und danach weiter zur Karte „Einwendungen“; das Ziel ist erst mit ihr erreicht (`atObjections`).
+  useFocusTarget(focus, 'heatingObjections', heatingList, (h) => `${h.plantId}|${h.period.key}`, (h) => setTarget({ plantId: h.plantId, period: h.period.key }), undefined)
   // „Abrechnung ansehen“, „Als versendet markieren“ aus dem Cockpit (#554): zur Karte, sobald die Abrechnung geladen ist.
 
   // Export der Abrechnung als Daten (#415, Teil 3): Der Server baut die Datei, hier wird sie nur gespeichert.
@@ -312,7 +316,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
         throw e
       }),
     ])
-      .then(([d, c, h, o]) => { if (signal.aborted) return; setObjections(asObjections(o)); setData(d); setCostItems(c); setHistory(h); setError('') })
+      .then(([d, c, h, o]) => { if (signal.aborted) return; setObjections(asObjections(o)); setData(d); setLoadedPath(paths.load); setCostItems(c); setHistory(h); setError('') })
   }, [paths.load, paths.history, propertyId])
   // Anschreiben, Briefpapier und Heizkostenliste: jede mit eigenem Ersatz, wenn der Abruf scheitert; die Seite wartet nicht darauf.
   const fetchSecondary = useCallback((signal: AbortSignal) => Promise.all([
@@ -1028,7 +1032,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   // #765: „Hinweise“ trägt das Ziel `checks`, wenn oben nichts steht; ein Sprung zu „Hinweise“ geht dann dorthin, und
   // ohne Hinweise nach oben. Erst hier, denn welche Karte da ist, steht erst mit der Abrechnung fest.
   const hintsElsewhere = focus?.kind === 'section' && focus.section === 'hints' && !(zones.top && zones.bottom)
-  const sectionFocus = useMemo<JumpTarget | null | undefined>(() => (hintsElsewhere ? CHECKS_TARGET : focus), [hintsElsewhere, focus])
+  const atObjections = focus?.kind === 'heatingObjections' && target !== null && focus.id === `${target.plantId}|${target.period}` && loadedPath === paths.load
+  const sectionFocus = useMemo<JumpTarget | null | undefined>(() => (hintsElsewhere ? CHECKS_TARGET : atObjections ? OBJECTIONS_TARGET : focus), [hintsElsewhere, atObjections, focus])
   const jumpAt = useSectionJump(sectionFocus, ABRECHNUNG_SECTIONS, !!data, onFocusDone)
 
   // Die Aktionen unter „Mehr“: Anschreiben und Briefpapier des Objekts, Export.
@@ -1385,17 +1390,17 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                             {tenantResult(r.balanceCents, undistributedOf(data, r.tenancyId)).note && <div className="muted">{tenantResult(r.balanceCents, undistributedOf(data, r.tenancyId)).note}</div>}
                             {announced.get(r.tenancyId) && <div className="muted">{announced.get(r.tenancyId)}</div>}
                           </td>
-                          <td className="actions">
+                          <td className="actions"><div className="flex justify-end gap-2 max-sm:flex-col max-sm:items-end">
                             <button id={`${previewIds}-${r.tenancyId}`} className="btn small secondary" onClick={() => openPreview(r.tenancyId)}>
                               Ansehen{' '}<span className="sr-only">{`(${r.tenantName}, ${r.unitName})`}</span>
-                            </button>{' '}
+                            </button>
                             {/* #699: nur nach dem Abschluss und nur für Abweichungen; das gemeinsame Datum steht oben. */}
                             {data.closed && (
                               <button className="btn small secondary" onClick={() => setDispatchFor({ tenancyId: r.tenancyId, tenantName: r.tenantName })}>
                                 Versand …{' '}<span className="sr-only">{`(${r.tenantName}, ${r.unitName})`}</span>
                               </button>
                             )}
-                          </td>
+                          </div></td>
                         </>
                       ) : (
                         <>

@@ -502,6 +502,6 @@ test('#1016: offene Einwendung, verspätet mit Satz 6, ohne „abgelaufen“', (
   expect(row).toMatchObject({ level: 'open', title: 'Einwendung von Adler', when: 'eingegangen am 01.03.2026', action: { tab: 'abrechnung', period: calendarPeriod(2025), focus: { kind: 'section', section: 'objections' } } })
   expect(row?.detail).not.toContain('Satz 6')
   const [late] = upcomingRows(list({ ...o, late: true, heating: 'h1|2025-05' }))
-  expect(late?.detail).toMatch(/^Gegen die Heizkostenabrechnung 2025.*nicht zu vertreten.*Satz 6/)
-  expect(late?.action.focus).toEqual({ kind: 'heatingSettlement', id: 'h1|2025-05' })
+  expect(late?.detail).toMatch(/^Gegen die Heizkostenabrechnung 2025.*[Vv]ermutlich.*§ 193 BGB.*nicht zu vertreten.*Satz 6/)
+  expect(late?.action.focus).toEqual({ kind: 'heatingObjections', id: 'h1|2025-05' })
 })

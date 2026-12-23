@@ -144,13 +144,14 @@ export function reopenQuestion(doc: string, closed: NonNullable<Settlement['clos
   const received = sent.complete && sent.groups.length === 1
     ? `Die Mieter haben diese Abrechnung am ${fmtDate(sent.last)} bekommen.`
     : `Versendet ist diese Abrechnung an ${groupsText(sent)}${sent.missing.length > 0 ? `, noch nicht an ${namesOf(sent.missing)}` : ''}.`
+  const again = sent.missing.length > 0 ? ` „Noch nicht versendet“ gilt nur für diese Fassung: Nach dem neuen Abschluss tragen Sie es bei ${namesOf(sent.missing)} wieder ein.` : ''
   const end = fmtDate(deadline)
   const frist = today <= deadline
     ? `Soll eine berichtigte Fassung mehr nachfordern, muss sie dem Mieter bis zum ${end} zugehen (Frist nach § 556 Abs. 3 BGB); eine Berichtigung zugunsten der Mieter ist auch danach möglich.`
     : `Die Frist nach § 556 Abs. 3 BGB ist am ${end} abgelaufen; eine berichtigte Fassung kann in der Regel keine höhere Nachzahlung mehr fordern (Ausnahme nach § 556 Abs. 3 Satz 3 BGB: Sie haben die Verspätung nicht zu vertreten). Eine Berichtigung zugunsten der Mieter bleibt möglich.`
   return {
     title: `Versendete ${doc} wieder öffnen?`,
-    message: `${received} ${kept} Nach dem Wiederöffnen gilt die heutige Berechnung; schließen Sie neu ab und versenden Sie, ist das eine berichtigte Abrechnung, die Sie den Mietern schicken und erklären.${diff ? ` ${diff}` : ''} ${frist}`,
+    message: `${received} ${kept} Nach dem Wiederöffnen gilt die heutige Berechnung; schließen Sie neu ab und versenden Sie, ist das eine berichtigte Abrechnung, die Sie den Mietern schicken und erklären.${again}${diff ? ` ${diff}` : ''} ${frist}`,
     sent: true,
   }
 }

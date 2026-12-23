@@ -110,4 +110,5 @@ test('#699: Versand je Mieter im Titel und in der Rückfrage vor dem Wiederöffn
   const q = reopenQuestion('Abrechnung 2025', closed(null), '2026-12-31', '2026-11-30', undefined, statements)
   expect(q.sent).toBe(true)
   expect(q.message).toContain('Versendet ist diese Abrechnung an Adler am 12.03.2026, noch nicht an Berger.')
+  expect(q.message).toContain('„Noch nicht versendet“ gilt nur für diese Fassung: Nach dem neuen Abschluss tragen Sie es bei Berger wieder ein.')
 })

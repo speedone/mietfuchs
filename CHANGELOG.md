@@ -18,7 +18,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Einwendungen gegen die Abrechnung: Widerspricht ein Mieter, tragen Sie auf der Seite Abrechnung ein, wann seine
   Einwendung einging, ob sie offen oder erledigt ist, und auf Wunsch eine Notiz. Offene stehen im Cockpit und unter
   „Demnächst fällig“, auch nachdem Sie die Abrechnung wieder geöffnet haben. Kam eine Einwendung nach dem Ende der
-  Einwendungsfrist, sagt Mietfuchs das dazu, mit der Ausnahme aus § 556 Abs. 3 Satz 6 BGB. An den Beträgen ändert ein
+  Einwendungsfrist, nennt Mietfuchs sie vermutlich verspätet, mit der Ausnahme aus § 556 Abs. 3 Satz 6 BGB; fällt das Ende
+  auf ein Wochenende oder einen Feiertag, erst nach dem nächsten Werktag. An den Beträgen ändert ein
   Eintrag nichts ([#1016](https://github.com/speedone/mietfuchs/issues/1016)).
 - Schlüssel je Objekt und Wohnung: Unter „Objekt bearbeiten“ und „Wohnung bearbeiten“ halten Sie freiwillig fest, welche
   Schlüssel es gibt und wie viele, etwa 3 × Wohnungstür und 1 × Briefkasten. Übliche Arten schlägt Mietfuchs vor, jede andere
@@ -49,6 +50,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Schnellerer erster Start über eine langsame Verbindung, etwa am Handy im WLAN oder unterwegs über VPN: Mietfuchs
   schickt das Programm jetzt komprimiert. Bei 2 Mbit/s erscheint die Oberfläche beim ersten Öffnen nach rund 5 statt
   16 Sekunden ([#1163](https://github.com/speedone/mietfuchs/issues/1163)).
+- Zur Abrechnungsfrist steht nach dem Versand statt „Frist gewahrt“ jetzt „rechtzeitig versendet“ mit dem Hinweis, dass der
+  Zugang beim Mieter zählt; den kennt Mietfuchs nicht ([#699](https://github.com/speedone/mietfuchs/issues/699)).
 
 ### Behoben
 

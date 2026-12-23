@@ -414,8 +414,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Mietfuchs nicht, das Versanddatum ist nur eine Näherung.
    Widerspricht ein Mieter der Abrechnung, trägst du es unter „Mehr“ mit „Einwendung eintragen“ ein: Tag des Eingangs,
    offen oder erledigt, Notiz. Danach steht die Karte „Einwendungen“ auf der Seite, und das Cockpit nennt jede offene.
-   Eine Einwendung nach dem Ende der Einwendungsfrist nimmt Mietfuchs genauso auf und weist auf § 556 Abs. 3 Satz 6 BGB
-   hin. Ob sie berechtigt ist, entscheidest du; an den Beträgen ändert der Eintrag nichts.
+   Bekam der Mieter eine berichtigte Fassung, zählt die, die am Tag des Eingangs schon versendet war. Eine Einwendung nach
+   dem Ende der Einwendungsfrist nimmt Mietfuchs genauso auf, nennt sie „vermutlich verspätet“ und weist auf § 556 Abs. 3
+   Satz 6 BGB hin; fällt das Ende auf ein Wochenende oder einen Feiertag, erst nach dem nächsten Werktag. Ob sie berechtigt ist, entscheidest du; an den Beträgen ändert der Eintrag nichts.
    Die Rückfrage beim Abschließen nennt Zahl und Titel der Warnungen, die noch unter „Zu prüfen“ stehen; Fehler, die
    eine Zahl falsch machen, fragen wie bisher eigens nach. Nach dem Abschluss gibt es zwei Stände: den eingefrorenen
    (was die Mieter bekommen haben) und die heutige Rechnung. Kosten (Positionen, Überblick & Vorjahr), Steuer, Zähler, Mietkonto, Cockpit

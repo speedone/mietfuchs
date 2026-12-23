@@ -33,14 +33,14 @@ describe('Frist nach § 556 Abs. 3 BGB nach dem Wiederöffnen (#142)', () => {
     expect(v.text).toBe('Abrechnungsfrist (§ 556 BGB): Die Abrechnung 2025 muss dem Mieter bis zum 31.12.2026 zugehen - noch 91 Tage.')
   })
 
-  test('versandt: gewahrt', () => {
-    expect(deadlineView('2025', '2026-12-31', '2026-01-12', [], heute).text).toBe('Abrechnung 2025 am 12.01.2026 versendet - die Frist nach § 556 BGB (31.12.2026) ist gewahrt.')
+  test('versandt: rechtzeitig, aber es zählt der Zugang', () => {
+    expect(deadlineView('2025', '2026-12-31', '2026-01-12', [], heute).text).toBe('Abrechnung 2025 am 12.01.2026 rechtzeitig versendet; für die Frist nach § 556 BGB (31.12.2026) zählt der Zugang.')
   })
 
   test('nach dem Wiederöffnen bleibt der frühere Versand sichtbar, statt dass die Frist neu zu laufen scheint', () => {
     const v = deadlineView('2025', '2026-12-31', null, [frueher('2026-01-12')], heute)
     expect(v.text).toContain('am 12.01.2026')
-    expect(v.text).toContain('gewahrt')
+    expect(v.text).toMatch(/rechtzeitig versendet.*zählt der Zugang/)
     expect(v.text).toContain('bis zum 31.12.2026')
     expect(v.text).toContain('noch 91 Tage')
     expect(v.text).not.toMatch(/^Abrechnungsfrist/)
@@ -120,11 +120,24 @@ describe('Versand je Mieter (#699)', () => {
   })
   test('eine frühere Fassung zählt für ihn nur, wenn sie auch an ihn ging', () => {
     expect(view(sent('2026-04-20', null), [sent('2026-01-20', null)]).text).not.toContain('frühere Fassung')
-    expect(view(sent('2026-04-20', null), [sent('2026-01-20')]).text).toContain('Eine frühere Fassung der Abrechnung 2025 wurde am 20.01.2026 versendet')
+    expect(view(sent('2026-04-20', null), [sent('2026-01-20')]).text).toContain('Eine frühere Fassung der Abrechnung 2025 wurde am 20.01.2026 rechtzeitig versendet')
   })
-  test('an verschiedenen Tagen: je Mieter gewahrt oder überschritten', () => {
-    expect(view(sent('2026-01-20', '2026-02-10')).text).toBe('Abrechnung 2025 versendet an Adler am 20.01.2026, Berger am 10.02.2026 - die Frist nach § 556 BGB (31.12.2026) ist gewahrt.')
+  test('an verschiedenen Tagen: je Mieter rechtzeitig oder überschritten', () => {
+    expect(view(sent('2026-01-20', '2026-02-10')).text).toBe('Abrechnung 2025 rechtzeitig versendet an Adler am 20.01.2026, Berger am 10.02.2026; für die Frist nach § 556 BGB (31.12.2026) zählt der Zugang.')
     expect(view(sent('2026-01-20', '2027-01-04')).text).toContain('ist bei Berger überschritten.')
+  })
+  test('eine frühere Fassung ohne ihn zählt für ihn nicht als versendet', () => {
+    const h = { id: 'h', closedAt: '2026-01-10T09:00:00.000Z', sentAt: '2026-01-20', reopenedAt: '2026-03-01T10:00:00.000Z', settlement: { statements: tenants.slice(0, 1) } }
+    const v = deadlineView('2025', '2026-12-31', '2026-03-20', [h], new Date('2027-02-01T12:00:00Z'), '2025-12-31', false, dispatchOverview(sent('2026-03-20', null), tenants))
+    expect(v.level).toBe('error')
+    expect(v.text).not.toContain('frühere Fassung')
+  })
+  test('fehlt sie nur dem Gewerbemieter, ist das Datum ein Anhalt; sein später Versand überschreitet nichts', () => {
+    const mixed = tenants.map((t) => (t.tenancyId === 'b' ? { ...t, unitKind: 'gewerbe' as const } : t))
+    const at = (own: string | null) => deadlineView('2025', '2026-12-31', '2026-01-20', [], new Date('2027-02-01T12:00:00Z'), '2025-12-31', false, dispatchOverview(sent('2026-01-20', own), mixed))
+    expect(at(null).level).toBe('notice')
+    expect(at(null).text).toMatch(/^Noch nicht versendet an Berger\. Anhalt: 31\.12\.2026\..*XII ZR 22\/07/)
+    expect(at('2027-01-20').text).not.toContain('überschritten')
   })
   test('der Verlauf nennt, wer die frühere Fassung bekam', () => {
     const [h] = historyView([{ id: 'h', closedAt: '2026-01-10T09:00:00.000Z', reopenedAt: '2026-03-01T10:00:00.000Z', settlement: { statements: tenants }, ...sent('2026-01-20', null) }])

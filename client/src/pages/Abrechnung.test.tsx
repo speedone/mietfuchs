@@ -150,7 +150,7 @@ test('„✎ anpassen“ mit ungültigem Betrag: Meldung am Feld, nichts gespeic
 test('nach dem Wiederöffnen bleibt der frühere Versand sichtbar, die Frist läuft nicht scheinbar neu', async () => {
   history = [{ id: 'h1', closedAt: `${YEAR + 1}-01-10T09:00:00.000Z`, sentAt: `${YEAR + 1}-01-12`, reopenedAt: `${YEAR + 1}-03-01T10:00:00.000Z`, settlement: {} }]
   show()
-  await screen.findByText(new RegExp(`frühere Fassung der Abrechnung ${YEAR} wurde am 12\\.01\\.${YEAR + 1} versendet`), {}, SLOW)
+  await screen.findByText(new RegExp(`frühere Fassung der Abrechnung ${YEAR} wurde am 12\\.01\\.${YEAR + 1} rechtzeitig versendet`), {}, SLOW)
   expect(screen.queryByText(/^Abrechnungsfrist/)).toBeNull()
 })
 
@@ -226,6 +226,35 @@ test('ein Ziel „Heizkostenabrechnung“ wählt ihren Reiter', async () => {
   expect(done).toHaveBeenCalled()
   // Der Knopf nennt, was er abschließt; vorher stand dort „Abrechnung <Jahr> abschließen“.
   await screen.findByRole('button', { name: `🔒 Heizkostenabrechnung ${YEAR - 1}/${YEAR} abschließen` }, SLOW)
+})
+
+// #1016: „Einwendung öffnen“ bei einer getrennten Heizkostenabrechnung führt bis zur Karte, nicht nur zur Abrechnung.
+test('ein Ziel „Einwendung gegen die Heizkostenabrechnung“ wählt ihren Reiter und springt zur Karte „Einwendungen“', async () => {
+  const id = `${YEAR - 1}-05`
+  const h = { plantId: 'hp1', plantName: '', deadline: `${YEAR + 1}-04-30`, closed: null, period: { key: id, from: `${id}-01`, to: `${YEAR}-04-30`, short: false, label: `${YEAR - 1}/${YEAR}` } }
+  const base = globalThis.fetch
+  const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+  const objection = (tenantName: string) => ({ objections: [{ id: 'o1', tenancyId: 't1', tenantName, receivedOn: `${YEAR}-06-01`, status: 'open', note: null, sentAt: `${YEAR}-05-10`, deadline: null, lastDay: null, earlier: true }], tenants: [] })
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const path = url.split('?')[0] ?? url
+    if (path === '/api/heating-settlements') return json([h])
+    if (path === `/api/heating-settlement/hp1/${id}`) return json({ ...settlement, period: h.period, scope: { kind: 'heating', plantId: 'hp1', plantName: '' } })
+    if (path === `/api/heating-settlement/hp1/${id}/objections`) return json(objection('Heizmann'))
+    // Auch die Abrechnung des Objekts hat eine; dort darf der Sprung nicht enden.
+    if (path === `/api/settlement/${YEAR}/objections`) return json(objection('Adler'))
+    return base(url, init)
+  })
+  const done = vi.fn()
+  render(
+    <PeriodProvider>
+      <PropertyProvider>
+        <UIProvider><Abrechnung settings={null} units={[]} tenancies={TENANCIES} reload={async () => {}} focus={{ kind: 'heatingObjections', id: `hp1|${id}` }} onFocusDone={done} /></UIProvider>
+      </PropertyProvider>
+    </PeriodProvider>,
+  )
+  await waitFor(() => expect(done).toHaveBeenCalled(), SLOW)
+  expect(screen.getByText('Heizmann')).toBeTruthy()
+  await waitFor(() => expect(document.activeElement?.textContent).toBe('Einwendungen'), SLOW)
 })
 
 test('IBAN (#279): auf der Abrechnung in Vierergruppen, eine ungültige, wie sie gespeichert ist', async () => {
@@ -1735,20 +1764,21 @@ test('Versand je Mieter (#699): „Noch nicht versendet“ speichern, danach ste
   const drawer = await screen.findByRole('dialog', {}, SLOW)
   expect((within(drawer).getByRole('radio', { name: `Wie die übrigen: am 10.01.${YEAR + 1}` }) as HTMLInputElement).checked).toBe(true)
   fireEvent.click(within(drawer).getByRole('radio', { name: 'Noch nicht versendet' }))
-  fireEvent.change(within(drawer).getByLabelText(/Wie zugestellt/), { target: { value: 'Anschrift unbekannt' } })
+  expect(within(drawer).queryByLabelText(/Wie zugestellt/)).toBeNull()
   fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
   expect(await screen.findByText('Gespeichert: Abrechnung an Berger noch nicht versendet.', {}, SLOW)).toBeTruthy()
-  expect(puts).toEqual([{ ownDate: true, sentAt: null, delivery: 'Anschrift unbekannt' }])
+  expect(puts).toEqual([{ ownDate: true, sentAt: null, delivery: null, ifUnchanged: { ownDate: false, sentAt: null, delivery: null } }])
   expect(screen.queryByRole('dialog')).toBeNull()
-  expect(screen.getByText('noch nicht versendet; Zustellung: Anschrift unbekannt')).toBeTruthy()
+  expect(screen.getByText('noch nicht versendet')).toBeTruthy()
   expect(screen.getByText(/Noch nicht versendet an Berger\./)).toBeTruthy()
 })
 
 // #1016: Ohne Eintrag nur unter „Mehr“, danach als Karte; eine verspätete wird benannt und trotzdem gespeichert.
 test('Einwendung (#1016): unter „Mehr“ eintragen, verspätet mit Hinweis, danach steht die Karte', async () => {
   settlement = { ...settlement, statements: [STATEMENT], closed: { closedAt: `${YEAR - 1}-01-08T09:00:00.000Z`, sentAt: `${YEAR - 1}-01-10` } }
-  const tenant = { tenancyId: STATEMENT.tenancyId, tenantName: STATEMENT.tenantName, sentAt: `${YEAR - 1}-01-10`, deadline: `${YEAR}-01-31`, earlier: false }
-  let list: SettlementObjections = { objections: [], tenants: [tenant] }
+  const version = { sentAt: `${YEAR - 1}-01-10`, deadline: `${YEAR}-01-31`, lastDay: `${YEAR}-01-31`, earlier: false }
+  const tenant = { tenancyId: STATEMENT.tenancyId, tenantName: STATEMENT.tenantName }
+  let list: SettlementObjections = { objections: [], tenants: [{ ...tenant, versions: [version] }] }
   const before = globalThis.fetch
   const posts: unknown[] = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -1756,7 +1786,7 @@ test('Einwendung (#1016): unter „Mehr“ eintragen, verspätet mit Hinweis, da
     if (init?.method === 'POST') {
       const body = JSON.parse(String(init.body)) as { receivedOn: string, status: 'open' | 'done', note: string | null }
       posts.push(body)
-      list = { ...list, objections: [{ ...tenant, id: 'o1', receivedOn: body.receivedOn, status: body.status, note: body.note }] }
+      list = { ...list, objections: [{ ...tenant, ...version, id: 'o1', receivedOn: body.receivedOn, status: body.status, note: body.note }] }
     }
     return new Response(JSON.stringify(list), { status: 200, headers: { 'content-type': 'application/json' } })
   })
@@ -1769,9 +1799,9 @@ test('Einwendung (#1016): unter „Mehr“ eintragen, verspätet mit Hinweis, da
   expect((await within(drawer).findAllByText(/Tragen Sie den Tag ein/)).length).toBeGreaterThan(0)
   expect(posts).toEqual([])
   fireEvent.change(within(drawer).getByLabelText(/Eingegangen am/), { target: { value: `${YEAR}-02-01` } })
-  expect(within(drawer).getByText(/Eingegangen nach dem Ende der Einwendungsfrist.*Satz 6/)).toBeTruthy()
+  expect(within(drawer).getByText(/Vermutlich verspätet.*Satz 6/)).toBeTruthy()
   fireEvent.click(within(drawer).getByRole('button', { name: 'Eintragen' }))
   expect(await screen.findByRole('heading', { name: 'Einwendungen' }, SLOW)).toBeTruthy()
   expect(posts).toEqual([{ tenancyId: STATEMENT.tenancyId, receivedOn: `${YEAR}-02-01`, status: 'open', note: null }])
-  expect(screen.getByText('nach Ende der Einwendungsfrist')).toBeTruthy()
+  expect(screen.getByText('vermutlich verspätet')).toBeTruthy()
 })

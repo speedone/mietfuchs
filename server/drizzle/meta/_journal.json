@@ -1174,25 +1174,29 @@
     {
       "idx": 167,
       "version": "6",
-<<<<<<< HEAD
-      "when": 1798041256838,
-      "tag": "0167_versand_je_mieter",
-=======
       "when": 1798040700305,
       "tag": "0167_leerstandsmiete",
->>>>>>> origin/main
       "breakpoints": true
     },
     {
       "idx": 168,
       "version": "6",
-<<<<<<< HEAD
-      "when": 1798042369317,
-      "tag": "0168_einwendungen",
-=======
       "when": 1798042239065,
       "tag": "0168_schluessel",
->>>>>>> origin/main
+      "breakpoints": true
+    },
+    {
+      "idx": 169,
+      "version": "6",
+      "when": 1798050221350,
+      "tag": "0169_versand_je_mieter",
+      "breakpoints": true
+    },
+    {
+      "idx": 170,
+      "version": "6",
+      "when": 1798050223761,
+      "tag": "0170_einwendungen",
       "breakpoints": true
     }
   ]

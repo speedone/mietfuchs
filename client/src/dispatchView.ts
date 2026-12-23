@@ -5,14 +5,19 @@ import { fmtDate } from './api'
 import { sentAtRefusal } from './sentAtStep'
 import { andList } from '../../shared/wording.ts'
 import { dispatchOverview, tenantSentAt, type DispatchOverview, type SentSource } from '../../shared/sentAt.ts'
-import type { ClosedInfo, SettlementDispatch } from './types'
+import { isNonResidential } from '../../shared/unitKind.ts'
+import type { ClosedInfo, SettlementDispatch, UnitKind } from './types'
 
-export type DispatchTenant = { tenancyId: string; tenantName: string }
+// `unitKind`: die Art der Einheit aus dem eingefrorenen Stand; für Gewerbe, Stellplatz und Lager gilt § 556 BGB nicht
+export type DispatchTenant = { tenancyId: string; tenantName: string; unitKind?: UnitKind | null }
 export type TenantDispatch = DispatchOverview<DispatchTenant>
 
 // Der Versand der gezeigten Abrechnung über ihre Mieter; `null`, solange sie offen ist.
 export const settlementDispatch = (s: { closed?: ClosedInfo | null; statements?: readonly DispatchTenant[] } | null | undefined): TenantDispatch | null =>
   s?.closed ? dispatchOverview(s.closed, s.statements ?? []) : null
+
+// Ob von diesen Mietern keiner die Frist des § 556 Abs. 3 BGB hat; ohne Angabe gilt sie.
+export const allCommercial = (list: readonly DispatchTenant[]): boolean => list.length > 0 && list.every((t) => isNonResidential(t.unitKind ?? null))
 
 export const namesOf = (list: readonly { tenantName: string }[]): string => andList(list.map((t) => t.tenantName))
 
@@ -62,7 +67,8 @@ export function dispatchBody(form: DispatchForm, periodTo: string, today: string
     const refusal = form.sentAt === '' ? 'Tragen Sie den Tag ein, an dem die Abrechnung an diesen Mieter ging, oder wählen Sie „Noch nicht versendet“.' : sentAtRefusal(form.sentAt, periodTo, today)
     if (refusal) problems.push({ field: 'sentAt', text: refusal })
   }
-  const delivery = form.delivery.trim()
+  // Was nicht versendet ist, ist auch nicht zugestellt (das Feld steht dann nicht da).
+  const delivery = form.mode === 'none' ? '' : form.delivery.trim()
   if (delivery.length > DELIVERY_MAX) problems.push({ field: 'delivery', text: `Höchstens ${DELIVERY_MAX} Zeichen.` })
   if (problems.length > 0) return { problems }
   return { body: { ownDate: form.mode !== 'common', sentAt: form.mode === 'own' ? form.sentAt : null, delivery: delivery || null } }

@@ -175,11 +175,13 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
       if (due.length === 0) continue
       // E19 (#316): Rechnet der Zeitraum nur Einheiten ab, die als Gewerbe, Stellplatz oder Lager gewählt sind, gilt § 556
       // Abs. 3 BGB nicht; der Eintrag nennt dann die angemessene Frist der Rechtsprechung (upcomingView.ts).
-      const nonResidential = allNonResidential(input.units, due, p.to)
       const closed = input.closed.find((c) => c.period === p.key)
       // #699: Die Frist läuft je Mieter („dem Mieter“, § 556 Abs. 3 Satz 2 BGB); erledigt ist sie erst, wenn jeder ein Datum hat.
       const sent = closed === undefined ? null : dispatchOf(closed)
       if (sent?.complete) continue
+      // Fehlt sie nur einzelnen, zählen allein sie; ein gelöschtes Mietverhältnis gilt als Wohnraum.
+      const missing = sent?.partly ? sent.missing.map((m) => due.find((t) => t.id === m.tenancyId)) : due
+      const nonResidential = missing.every((t) => t !== undefined && allNonResidential(input.units, [t], p.to))
       const deadline = settlementDeadline(p)
       if (compareText(deadline, until) > 0) continue
       const upcoming = compareText(deadline, today) >= 0

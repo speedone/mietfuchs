@@ -31,6 +31,9 @@ export type DrawerId = 'rentIncreaseOverview'
 export type PropertyPart = 'name' | 'tax' | 'landlord' | 'vat' | 'rentElsewhere'
 export type JumpTarget =
   | NoticeSubject
+  // Die Karte „Einwendungen“ einer getrennten Heizkostenabrechnung (#1016): `Anlage|Heizperiode` wie `heatingSettlement`,
+  // danach zur Karte
+  | { kind: 'heatingObjections'; id: string }
   | { kind: 'new'; what: NewForm }
   | { kind: 'section'; section: SectionId }
   | { kind: 'property'; part: PropertyPart }
@@ -76,7 +79,7 @@ export type JumpTarget =
   | { kind: 'newClaim'; start: ClaimStart }
 
 // Ein Eintrag des Servers, kein Ziel der Oberfläche
-export const isSubject = (t: JumpTarget): t is NoticeSubject => 'id' in t && t.kind !== 'payment' && t.kind !== 'equipment'
+export const isSubject = (t: JumpTarget): t is NoticeSubject => 'id' in t && t.kind !== 'payment' && t.kind !== 'equipment' && t.kind !== 'heatingObjections'
 
 export type FocusProps = { focus?: JumpTarget | null; onFocusDone?: () => void }
 

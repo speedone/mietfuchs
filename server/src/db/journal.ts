@@ -614,6 +614,23 @@ const joined = (parts: (string | null)[]): string | null => {
   const shown = parts.filter((p): p is string => p !== null)
   return shown.length > 0 ? shown.join(', ') : null
 }
+// Der Schlüssel ist der Beginn des Zeitraums; wie er heißt, hängt am Rhythmus des Objekts.
+async function closedPeriodLabel(r: Image, resolver: Resolver): Promise<string | null> {
+  if (typeof r.period !== 'string') return null
+  const rules = await resolver.periodRules(r.property_id)
+  const period = rules ? periodOfKey(rules, r.period as never) : null
+  return period ? periodLabel(period) : `ab ${monthName(r.period)}`
+}
+// Der Abschluss, zu dem eine Zeile gehört (`closingRef` in schema.ts), auch ein früherer; die Heizperiode mit ihrem Beginn
+const CLOSING_TABLES = { closed_id: 'closed_settlements', history_id: 'closed_settlement_history', heating_closed_id: 'closed_heating_settlements', heating_history_id: 'closed_heating_settlement_history' } as const
+async function closingLabel(r: Image, resolver: Resolver, own: Map<string, Image>): Promise<string | null> {
+  for (const [column, table] of Object.entries(CLOSING_TABLES)) {
+    if (typeof r[column] !== 'string') continue
+    const closing = await resolver.row(table, 'id', r[column], own)
+    return closing ? closedPeriodLabel(closing, resolver) : null
+  }
+  return null
+}
 const TITLE_LABEL: Record<string, (image: Image, resolver: Resolver, own: Map<string, Image>) => Promise<string | null>> = {
   payments: async (r, resolver, own) => joined([text((await resolver.row('tenancies', 'id', r.tenancy_id, own))?.tenant_name), euroText(r.amount_cents), dayText(r.date)]),
   deposit_entries: async (r, resolver, own) => joined([text((await resolver.row('tenancies', 'id', r.tenancy_id, own))?.tenant_name), euroText(r.amount_cents), dayText(r.date)]),
@@ -623,13 +640,10 @@ const TITLE_LABEL: Record<string, (image: Image, resolver: Resolver, own: Map<st
   rent_increases: async (r, resolver, own) => joined([text((await resolver.row('tenancies', 'id', r.tenancy_id, own))?.tenant_name), typeof r.effective_from === 'string' ? `ab ${monthName(r.effective_from)}` : null]),
   bank_accounts: async (r) => text(r.label),
   bank_imports: async (r) => text(r.file_name),
-  // Der Schlüssel ist der Beginn des Zeitraums; wie er heißt, hängt am Rhythmus des Objekts.
-  closed_settlements: async (r, resolver) => {
-    if (typeof r.period !== 'string') return null
-    const rules = await resolver.periodRules(r.property_id)
-    const period = rules ? periodOfKey(rules, r.period as never) : null
-    return period ? periodLabel(period) : `ab ${monthName(r.period)}`
-  },
+  closed_settlements: closedPeriodLabel,
+  // #699, #1016: wer und welche Abrechnung
+  settlement_dispatches: async (r, resolver, own) => joined([text((await resolver.row('tenancies', 'id', r.tenancy_id, own))?.tenant_name), await closingLabel(r, resolver, own)]),
+  settlement_objections: async (r, resolver, own) => joined([text(r.tenant_name), await closingLabel(r, resolver, own)]),
 }
 
 // Die Überschrift: Satz der Route und Bezeichnung der Zeile, um die es geht. Steht sie selbst nicht in

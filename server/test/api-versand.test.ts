@@ -50,7 +50,7 @@ test('#699: „noch nicht versendet“ hält die Frist offen und nennt den Miete
   assert.deepEqual((await s.api<Settlement>('/api/settlement/2025')).statements, before.statements)
 
   // Zurück zum gemeinsamen Datum: keine Zeile mehr
-  await ok(await dispatch(s, b.id, { ownDate: false }))
+  await ok(await dispatch(s, b.id, { ownDate: false, delivery: null }))
   assert.deepEqual(Object.keys(await closedOf(s)), ['closedAt', 'sentAt'])
 }))
 
@@ -80,13 +80,13 @@ test('#699: geprüft werden Mieter, Datum und Text', () => withEnv({ NKA_TEST_TO
 test('#699: Wieder öffnen nimmt die Angaben in den Verlauf mit, der neue Abschluss beginnt ohne', () => withEnv({ NKA_TEST_TODAY: '2026-03-01' }, async (s) => {
   const { b } = await house(s)
   await ok(await json(s, 'POST', '/api/settlement/2025/close', { sentAt: '2026-02-20' }), 201)
-  await ok(await dispatch(s, b.id, { ownDate: true, sentAt: null, delivery: 'Anschrift unbekannt' }))
+  await ok(await dispatch(s, b.id, { ownDate: true, sentAt: null }))
   // Auch nach dem Löschen des Mietverhältnisses gilt sie nicht still als versendet
   await ok(await json(s, 'DELETE', `/api/tenancies/${b.id}`))
   assert.equal((await closedOf(s)).dispatches?.length, 1)
   await ok(await json(s, 'DELETE', '/api/settlement/2025/close'))
   const [past] = await s.api<{ sentAt: string | null, dispatches?: SettlementDispatch[] }[]>('/api/settlement/2025/history')
-  assert.deepEqual([past?.sentAt, past?.dispatches], ['2026-02-20', [{ tenancyId: b.id, ownDate: true, sentAt: null, delivery: 'Anschrift unbekannt' }]])
+  assert.deepEqual([past?.sentAt, past?.dispatches], ['2026-02-20', [{ tenancyId: b.id, ownDate: true, sentAt: null, delivery: null }]])
   await ok(await json(s, 'POST', '/api/settlement/2025/close', { sentAt: '2026-03-01' }), 201)
   assert.equal((await closedOf(s)).dispatches, undefined)
   assert.equal((await inDatabase(s, (db) => db.select().from(settlementDispatches))).length, 1)
@@ -141,3 +141,29 @@ test('#699: getrennte Heizkostenabrechnung mit eigenem Versand je Mieter', () =>
   assert.equal(past?.dispatches?.[0]?.sentAt, '2026-05-20')
 }))
 const closeless = async (s: Server) => (await s.api<Settlement>('/api/settlement/2025')).closed
+
+test('#699: Was der Rumpf nicht nennt, bleibt; „noch nicht versendet“ hat keine Zustellung', () => withEnv({ NKA_TEST_TODAY: '2026-03-01' }, async (s) => {
+  const { a } = await house(s)
+  await ok(await json(s, 'POST', '/api/settlement/2025/close', { sentAt: '2026-01-20' }), 201)
+  const row = async () => (await closedOf(s)).dispatches
+  await ok(await dispatch(s, a.id, { ownDate: true, sentAt: '2026-01-22', delivery: 'Einwurf' }))
+  await ok(await dispatch(s, a.id, { ownDate: true, sentAt: '2026-01-23' }))
+  assert.deepEqual(await row(), [{ tenancyId: a.id, ownDate: true, sentAt: '2026-01-23', delivery: 'Einwurf' }])
+  await ok(await dispatch(s, a.id, { ownDate: true, delivery: 'Post' }))
+  assert.deepEqual(await row(), [{ tenancyId: a.id, ownDate: true, sentAt: '2026-01-23', delivery: 'Post' }])
+  // Zwei Fenster: der ältere Stand überschreibt nicht
+  assert.equal((await dispatch(s, a.id, { ownDate: true, sentAt: null, ifUnchanged: { ownDate: true, sentAt: '2026-01-23', delivery: 'Einwurf' } })).status, 409)
+  await ok(await dispatch(s, a.id, { ownDate: true, sentAt: null, delivery: 'Einwurf', ifUnchanged: { ownDate: true, sentAt: '2026-01-23', delivery: 'Post' } }))
+  assert.deepEqual(await row(), [{ tenancyId: a.id, ownDate: true, sentAt: null, delivery: null }])
+}))
+
+test('#699: Fehlt der Versand nur dem Gewerbemieter, gilt für ihn keine Frist des § 556', () => withEnv({ NKA_TEST_TODAY: '2027-01-15' }, async (s) => {
+  const { a, b, og } = await house(s)
+  await ok(await json(s, 'PUT', `/api/units/${og.id}`, { kind: 'gewerbe' }))
+  await ok(await json(s, 'POST', '/api/settlement/2025/close', { sentAt: '2026-01-20' }), 201)
+  await ok(await dispatch(s, b.id, { ownDate: true, sentAt: null }))
+  const commercial = async () => (await due(s, 'settlement')).map((i) => i.kind === 'settlement' && i.nonResidential)
+  assert.deepEqual(await commercial(), [true])
+  await ok(await dispatch(s, a.id, { ownDate: true, sentAt: null }))
+  assert.deepEqual(await commercial(), [undefined], 'fehlt auch der Wohnung')
+}))

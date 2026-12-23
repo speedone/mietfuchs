@@ -36,6 +36,8 @@ test('Fenster „Versand“: Vorgabe, Prüfung und Rumpf', () => {
   const body = (f: Parameters<typeof dispatchBody>[0]) => dispatchBody(f, '2025-12-31', '2026-03-01')
   // Ein stehengebliebenes Datum zählt nur bei „an einem anderen Tag“.
   expect(body({ mode: 'none', sentAt: '2026-02-10', delivery: '  ' })).toEqual({ body: { ownDate: true, sentAt: null, delivery: null } })
+  // Was nicht versendet ist, ist auch nicht zugestellt.
+  expect(body({ mode: 'none', sentAt: '', delivery: 'Einwurf' })).toEqual({ body: { ownDate: true, sentAt: null, delivery: null } })
   expect(body({ mode: 'common', sentAt: '2026-02-10', delivery: ' Post ' })).toEqual({ body: { ownDate: false, sentAt: null, delivery: 'Post' } })
   expect(body({ mode: 'own', sentAt: '2026-02-10', delivery: '' })).toEqual({ body: { ownDate: true, sentAt: '2026-02-10', delivery: null } })
   expect(body({ mode: 'own', sentAt: '', delivery: '' })).toMatchObject({ problems: [{ field: 'sentAt' }] })

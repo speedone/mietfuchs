@@ -3,7 +3,7 @@
 // berechtigt ist, sagt Mietfuchs nicht, und an den Beträgen ändert sie nichts.
 import { fmtDate } from './api'
 import { OBJECTION_NOTE_MAX, objectionLate } from '../../shared/objection.ts'
-import type { ObjectionStatus, ObjectionTenant, SettlementObjection, SettlementObjections } from './types'
+import type { ObjectionStatus, ObjectionTenant, ObjectionVersion, SettlementObjection, SettlementObjections } from './types'
 
 export const NO_OBJECTIONS: SettlementObjections = { objections: [], tenants: [] }
 // Eine Antwort ohne die beiden Listen (älterer Server) heißt „keine“, die Seite bleibt benutzbar.
@@ -14,12 +14,15 @@ export const STATUS_LABEL: Record<ObjectionStatus, string> = { open: 'Offen', do
 
 // Satz 5: die Frist, gerechnet ab dem Versand; ohne Frist (Gewerbe, kein Versanddatum) kein Satz.
 export const deadlineText = (o: Pick<SettlementObjection, 'sentAt' | 'deadline'>): string | null =>
-  o.sentAt && o.deadline ? `Einwendungsfrist bis ${fmtDate(o.deadline)}, gerechnet ab dem Versand am ${fmtDate(o.sentAt)}.` : null
+  o.sentAt && o.deadline ? `Einwendungsfrist bis etwa ${fmtDate(o.deadline)}, gerechnet ab dem Versand am ${fmtDate(o.sentAt)}.` : null
 
 export const LATE_RULE = 'Eine verspätete Einwendung ist ausgeschlossen, außer der Mieter hat die Verspätung nicht zu vertreten (§ 556 Abs. 3 Satz 6 BGB). Die Frist beginnt mit dem Zugang beim Mieter; kam die Abrechnung erst im Monat nach dem Versand an, endet sie einen Monat später.'
-// `null`, solange der Tag fehlt oder in der Frist liegt
-export const lateText = (receivedOn: string, deadline: string | null): string | null =>
-  receivedOn !== '' && objectionLate(receivedOn, deadline) && deadline ? `Eingegangen nach dem Ende der Einwendungsfrist am ${fmtDate(deadline)}. ${LATE_RULE}` : null
+const WORKDAY_RULE = 'Weil das Ende auf ein Wochenende oder einen Feiertag fiel, rechnet Mietfuchs zugunsten des Mieters bis zum nächsten Werktag (§ 193 BGB); ob das für Einwendungen gilt, ist hier an keiner Entscheidung geprüft.'
+// `null`, solange der Tag fehlt oder noch nicht als verspätet gilt (`lastDay`)
+export const lateText = (receivedOn: string, o: Pick<ObjectionVersion, 'deadline' | 'lastDay'>): string | null =>
+  receivedOn !== '' && o.deadline && objectionLate(receivedOn, o.lastDay)
+    ? `Vermutlich verspätet: Die Einwendungsfrist lief bis etwa ${fmtDate(o.deadline)}, gerechnet ab dem Versand. ${LATE_RULE}${o.lastDay === o.deadline ? '' : ` ${WORKDAY_RULE}`}`
+    : null
 
 // ---------- Das Fenster ----------
 
@@ -33,10 +36,12 @@ export function objectionFormOf(o: SettlementObjection | null, tenants: readonly
 }
 
 export type ObjectionBody = { tenancyId: string; receivedOn: string; status: ObjectionStatus; note: string | null }
-export function objectionBody(form: ObjectionForm, sentAt: string | null, today: string): { body: ObjectionBody } | { problems: { field: ObjectionField; text: string }[] } {
+// `stored`: der gespeicherte Tag; unverändert wird er nicht neu geprüft, das Versanddatum kann inzwischen berichtigt sein.
+export function objectionBody(form: ObjectionForm, sentAt: string | null, today: string, stored: string | null = null): { body: ObjectionBody } | { problems: { field: ObjectionField; text: string }[] } {
   const problems: { field: ObjectionField; text: string }[] = []
   if (form.tenancyId === '') problems.push({ field: 'tenancyId', text: 'Wählen Sie den Mieter, der die Einwendung erhoben hat.' })
   if (form.receivedOn === '') problems.push({ field: 'receivedOn', text: 'Tragen Sie den Tag ein, an dem die Einwendung bei Ihnen einging.' })
+  else if (form.receivedOn === stored) { /* unverändert */ }
   else if (form.receivedOn > today) problems.push({ field: 'receivedOn', text: 'Der Tag des Eingangs liegt nach heute.' })
   else if (sentAt !== null && form.receivedOn < sentAt) problems.push({ field: 'receivedOn', text: `Der Tag liegt vor dem Versand der Abrechnung am ${fmtDate(sentAt)}. Prüfen Sie ihn oder das Versanddatum.` })
   const note = form.note.trim()
