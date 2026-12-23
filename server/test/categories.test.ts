@@ -87,3 +87,76 @@ test('#316 Kostenart „Sonstige, nur Gewerbe laut Vertrag“: in der Liste, uml
   assert.match(GEWERBE_ONLY_HINT, /§ 578 BGB/)
   assert.match(GEWERBE_ONLY_HINT, /BGH XII ZR 22\/07 Rn\. 16/)
 })
+
+// Finanzierungskosten sind keine Betriebskosten (§ 1 Abs. 1, § 2 BetrKV), Verwaltung und Instandsetzung nimmt § 1 Abs. 2 aus.
+test('Finanzierungskosten sind nicht umlagefähig, auch neben dem Namen einer umlagefähigen Kostenart', () => {
+  for (const text of [
+    'Schuldzinsen', 'Darlehenszinsen', 'Darlehnszinsen 2025', 'Zinsen Darlehen', 'Zinsen', 'Zinsen 2025', 'Zinsen Sparkasse', 'Bereitstellungszinsen', 'Sollzinsen',
+    'Hypothekenzinsen', 'Kreditrate', 'Kredit-Rate', 'Rate Immobilienkredit', 'Kreditzinsen', 'Darlehen', 'Darlehensrate', 'Baufinanzierung', 'Finanzierungskosten',
+    'Tilgung', 'Sondertilgung', 'Zins und Tilgung', 'Annuität', 'Annuitaet', 'Annuitätendarlehen', 'Vorfälligkeitsentschädigung',
+    'Kontoführung', 'Kontoführungsgebühren', 'Kontofuehrung', 'Bankgebühren', 'Bankgebuehren',
+    'Darlehenszinsen Heizung', 'Zinsen für die neue Heizung', 'Kredit Aufzug', 'Restschuldversicherung', 'Darlehen Müller', 'Kontokorrentzinsen',
+  ]) assert.equal(matchCategory(text), 'Nicht umlagefähig', text)
+})
+
+test('keine falschen Treffer der Finanzierung: die Kostenart des Belegs bleibt', () => {
+  for (const [text, expected] of [
+    ['Abwassergebühren inkl. Verzugszinsen', 'Wasser/Abwasser'],
+    ['Verzugszinsen Wasserversorger', 'Wasser/Abwasser'],
+    ['Abfallgebühren und Zinsen', 'Müllabfuhr'],
+    ['Heizöl, Zinsen für Zahlungsziel', 'Heizung und Warmwasser'],
+    ['Gebäudeversicherung Ratenzahlung', 'Sach- und Haftpflichtversicherung'],
+    ['Ratenzahlungszuschlag Haftpflicht', 'Sach- und Haftpflichtversicherung'],
+    ['Grundsteuer 1. Rate', 'Grundsteuer'],
+    ['Heizöl, bezahlt mit Kreditkarte', 'Heizung und Warmwasser'],
+    ['Wasser Kreditor 4711', 'Wasser/Abwasser'],
+    ['Gartenpflege Kreditinstitut Musterstadt', 'Gartenpflege'],
+    ['Hausmeister, Konto Spar- und Darlehnskasse', 'Hauswart'],
+    ['Hausmeister, Konto Kredit- und Hausbank', 'Hauswart'],
+    ['Schädlingsvertilgung', 'Sonstige Betriebskosten'],
+    ['Ungeziefervertilgung Garten', 'Gartenpflege'],
+    ['Verzugszinsen', 'Sonstige Betriebskosten'],
+    ['Kautionszinsen', 'Sonstige Betriebskosten'],
+  ] as const) assert.equal(matchCategory(text), expected, text)
+})
+
+test('Verwalter, Instandsetzung und Steuerberater sind nicht umlagefähig wie Verwaltung und Instandhaltung', () => {
+  for (const text of ['Verwaltervergütung', 'WEG-Verwaltergebühr', 'Hausverwalter', 'Instandsetzung Heizung', 'Steuerberater', 'Steuerberatungskosten']) {
+    assert.equal(matchCategory(text), 'Nicht umlagefähig', text)
+  }
+  assert.equal(matchCategory('Grundsteuerbescheid'), 'Grundsteuer')
+  // Die Rücklage behält ihre eigenen Kostenarten
+  assert.equal(matchCategory('Instandsetzungsrücklage'), RESERVE_CATEGORY)
+  assert.equal(matchCategory('Darlehenstilgung aus der Rücklage'), RESERVE_WITHDRAWAL_CATEGORY)
+  assert.equal(matchCategory('Instandsetzung Dach aus der Rücklage'), RESERVE_WITHDRAWAL_CATEGORY)
+})
+
+// Durchsicht: Beide Wege über den Dateinamen ersetzen Bindestriche vorher durch Leerzeichen.
+test('Finanzierung und Verwalter: Befunde der Durchsicht (#1207)', () => {
+  for (const [text, expected] of [
+    ['Hausmeister Kredit und Hausbank', 'Hauswart'],
+    ['Hausmeister Kredit Bank', 'Hauswart'],
+    ['Heizöl Kredit Karte', 'Heizung und Warmwasser'],
+    ['Wasser Spar und Darlehens Kasse', 'Wasser/Abwasser'],
+    ['Wasser Restschuld 2024', 'Wasser/Abwasser'],
+    ['Gebäudeversicherung, Darlehen Nr. 123 Sicherungsschein', 'Sach- und Haftpflichtversicherung'],
+    ['Wasser inkl. Bankgebühren Rücklastschrift', 'Wasser/Abwasser'],
+    ['Unkrauttilgung Garten', 'Gartenpflege'],
+    ['Grundsteuer Bescheid an Hausverwalter', 'Grundsteuer'],
+    ['Heizkostenabrechnung Hausverwalter Meier', 'Heizung und Warmwasser'],
+    ['Müllabfuhr Stadtverwaltung', 'Müllabfuhr'],
+    ['Müllerfassung', 'Müllabfuhr'],
+    ['Kredit Volksbank', 'Nicht umlagefähig'],
+    ['Darlehen Nr. 123', 'Nicht umlagefähig'],
+    ['Hypothekenrate Heizung', 'Nicht umlagefähig'],
+    ['Finanzierung Heizung', 'Nicht umlagefähig'],
+    ['Zinsaufwendungen Heizung', 'Nicht umlagefähig'],
+    ['KfW-Rate Heizung', 'Nicht umlagefähig'],
+    ['Vorfaelligkeitsentschaedigung Heizung', 'Nicht umlagefähig'],
+    ['Kreditausfallversicherung', 'Nicht umlagefähig'],
+    ['Hausverwalter Müller', 'Nicht umlagefähig'],
+    ['Verwaltervergütung Müller GmbH', 'Nicht umlagefähig'],
+    ['Steuerberater Müller', 'Nicht umlagefähig'],
+    ['Instandsetzung Müllplatz', 'Nicht umlagefähig'],
+  ] as const) assert.equal(matchCategory(text), expected, text)
+})

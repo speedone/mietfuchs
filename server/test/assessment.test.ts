@@ -25,6 +25,14 @@ test('Zeilen aus der KI: Kostenart zugeordnet, Cent, nicht gelesener Lohnanteil 
   ])
 })
 
+test('Zeilen aus der KI: Finanzierung und Instandsetzung werden über die Beschreibung nicht umlagefähig, nie Heizung', () => {
+  const lines = linesFromExtraction({
+    vendor: 'Bank',
+    positions: ['Darlehenszinsen Heizung', 'Instandsetzung Heizung', 'Kontoführungsgebühren'].map((description) => ({ description, category: 'Sonstige Betriebskosten', amountEur: 100 })),
+  })
+  assert.deepEqual(lines.map((l) => [l.category, l.categoryGuessed]), Array(3).fill(['Nicht umlagefähig', true]))
+})
+
 test('Jahr aus dem Beleg: erst der Leistungszeitraum, dann das Rechnungsdatum, sonst keines', () => {
   assert.equal(detectedYear({ periodStart: '2025-01-01', invoiceDate: '2026-02-15' }), 2025)
   assert.equal(detectedYear({ invoiceDate: '2026-02-15' }), 2026)

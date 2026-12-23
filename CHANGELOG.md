@@ -41,6 +41,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Wird ein „Rückgängig“ erst fertig, nachdem Sie schon weitergearbeitet haben, bleibt die neuere Meldung stehen und ein offenes
   Feld behält den Fokus; bei den Runden der Mieterhöhung bleibt auch die gewählte Runde
   ([#1196](https://github.com/speedone/mietfuchs/issues/1196)).
+- Erkennt Mietfuchs die Kostenart an der Beschreibung oder am Dateinamen eines Belegs, ordnet es Zinsen, Tilgung,
+  Kreditraten und Kontoführung jetzt „Nicht umlagefähig“ zu. Bisher kam „Sonstige Betriebskosten“ oder sogar eine andere
+  umlagefähige Kostenart heraus, etwa „Heizung und Warmwasser“ bei „Darlehenszinsen Heizung“. Dasselbe gilt für
+  Verwaltervergütung, Instandsetzung und Steuerberater. Auch die KI ist jetzt angewiesen, Kreditkosten so einzuordnen.
+  Bestehende Positionen ändern sich nicht: Haben Sie solche Kosten schon erfasst, prüfen Sie bitte deren Kostenart
+  ([#1207](https://github.com/speedone/mietfuchs/issues/1207)).
 
 ## [0.28.0] – 2026-12-23
 

@@ -38,6 +38,13 @@ describe('Kostenart aus dem Dateinamen', () => {
     expect(categoryFromName('Am Kanal 3.pdf')).toBe('')
     expect(categoryFromName('Nicht umlagefähig Am Kanal.pdf')).toBe('Nicht umlagefähig')
   })
+  test('Finanzierung ist nicht umlagefähig, neben einer anderen Kostenart fragt das Formular', () => {
+    expect(categoryFromName('Darlehenszinsen_2025.pdf')).toBe('Nicht umlagefähig')
+    expect(categoryFromName('Instandsetzung.pdf')).toBe('Nicht umlagefähig')
+    expect(categoryFromName('Heizung_Kreditrate.pdf')).toBe('')
+    expect(categoryFromName('Hausmeister_Kredit-Bank.pdf')).toBe('Hauswart')
+    expect(categoryFromName('Verzugszinsen_Wasser.pdf')).toBe('Wasser/Abwasser')
+  })
   test('ohne Treffer leer, nicht still „Sonstige Betriebskosten“', () => {
     expect(categoryFromName('Rechnung_4711.pdf')).toBe('')
     expect(categoryFromName('scan0001.jpg')).toBe('')

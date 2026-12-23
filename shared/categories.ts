@@ -50,12 +50,31 @@ export const isReserveCategory = (category: string): boolean => category === RES
 export const NOT_ALLOCABLE: readonly string[] = ['Nicht umlagefähig', RESERVE_CONTRIBUTION_CATEGORY, RESERVE_WITHDRAWAL_CATEGORY]
 export const isNotAllocable = (category: string): boolean => NOT_ALLOCABLE.includes(category)
 
+// Was auch neben dem Namen einer umlagefähigen Kostenart nicht umlagefähig ist (#1207): Finanzierung und Konto (keine
+// Betriebskosten nach § 1 Abs. 1, § 2 BetrKV), dazu Verwaltervergütung, Steuerberater und Instandsetzung (§ 1 Abs. 2 BetrKV).
+// Bewusst eng, denn der Text kann auch ein Dateiname sein oder die Bank nennen: „Verzugszinsen“, „Ratenzahlung“,
+// „Kreditkarte“, „Kreditor“, „Kredit- und Hausbank“, „Darlehnskasse“, eine Darlehensnummer und „Schädlingsvertilgung“
+// zählen nicht. Bindestrich und Leerzeichen gelten gleich, denn die Aufrufer mit Dateinamen ersetzen den Bindestrich.
+const NEVER_OPERATING = new RegExp([
+  '^zinsen\\b', '(schuld|kredit|kontokorrent|hypotheken|soll|finanzierungs|bereitstellungs)zins', 'zinsaufw',
+  'darlehe?n(?!s?[-\\s]*(kasse|bank|nr|nummer|konto))', 'kredite?\\b(?![-\\s]*(karte|institut|(und[-\\s]+\\w*)?bank))',
+  'kredit(rate|tilgung|kosten|vertrag|(ausfall)?versicherung)', 'restschuldversicherung', 'hypothekenrate', 'kfw[-\\s]*rate',
+  'finanzierung\\b', 'finanzierungs(kosten|rate)', '\\b(sonder)?tilgung', 'annuit(ä|ae)t', 'vorf(ä|ae)lligkeitsentsch',
+  'kontof(ü|ue)hrung', 'instandsetz', 'steuerberat', 'verwalter(verg(ü|ue)t|geb(ü|ue)hr|kosten|honorar)',
+].join('|'))
+// Zählt nur, wenn keine andere Kostenart im Text steht: Es kann ein Nebenbetrag sein („Abwasser inkl. Zinsen“) oder der
+// Empfänger der Rechnung („Heizkostenabrechnung Hausverwalter Meier“).
+const NOT_OPERATING_ALONE = /\bzinsen\b|bankgeb(ü|ue)hr|verwalter|darlehe?ns?[-\s]*(nr|nummer|konto)/
+
 // Ordnet eine frei formulierte Kategorie (z. B. aus der KI-Auswertung) der
 // nächstliegenden Betriebskostenart zu, statt hart auf „Sonstige“ zu fallen.
 export function matchCategory(raw: string): string {
   if (CATEGORIES.includes(raw)) return raw
-  const s = raw.toLowerCase()
-  if (/müll|abfall|restabfall|biotonne|wertstoff/.test(s)) return 'Müllabfuhr'
+  const s = raw.trim().toLowerCase()
+  // Vor allen umlagefähigen Kostenarten: „Darlehenszinsen Heizung“, „Instandsetzung Müllplatz“ (#1207).
+  const neverOperating = NEVER_OPERATING.test(s)
+  // „Müller“ ist ein Name, „Müllerfassung“ nicht.
+  if (!neverOperating && /müll(?!er\b)|abfall|restabfall|biotonne|wertstoff/.test(s)) return 'Müllabfuhr'
   // Vor „Instandhaltung“: Die Instandhaltungsrücklage ist die Zuführung zur Erhaltungsrücklage (#143).
   // Eine Entnahme oder eine Zahlung „aus der Rücklage“ ist keine Zuführung; dieselbe Regel wie
   // `looksLikeReserveContribution` in server/src/calc.ts.
@@ -66,6 +85,7 @@ export function matchCategory(raw: string): string {
   // Reparaturen, Instandhaltung und Dämmung zuerst: „Heizungsreparatur“ ist nicht umlagefähig und
   // darf nicht über „heiz“ zur Heizkostenart werden.
   if (/instandhalt|reparatur|dämmung|verwaltung|nicht umlage/.test(s)) return 'Nicht umlagefähig'
+  if (neverOperating) return 'Nicht umlagefähig'
   // Vor „Wasser“, sonst fiele „Warmwasser“ unter Wasser/Abwasser (#93). Die Messdienste mit
   // Wortgrenze, sonst träfe „ista“ auch „Distanz“.
   if (/heiz|warmwasser|wärme|pellet|\b(techem|ista|brunata|minol)\b/.test(s)) return 'Heizung und Warmwasser'
@@ -81,6 +101,7 @@ export function matchCategory(raw: string): string {
   if (/hauswart|hausmeister/.test(s)) return 'Hauswart'
   if (/aufzug|lift/.test(s)) return 'Aufzug'
   if (/kabel|antenne|breitband/.test(s)) return 'Kabel/Antenne'
+  if (NOT_OPERATING_ALONE.test(s)) return 'Nicht umlagefähig'
   return 'Sonstige Betriebskosten'
 }
 
