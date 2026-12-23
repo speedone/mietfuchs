@@ -49,9 +49,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - „Stand des Mietverhältnisses“ und die Warnung beim Verrechnen der Kaution: Eine nicht gezahlte Vorauszahlung, die ganz
   oder zum Teil schon im Ergebnis einer Abrechnung steckt, zählt nicht mehr zusätzlich als offene Miete
   ([#1213](https://github.com/speedone/mietfuchs/issues/1213)).
-- Mietkonto: Enthält eine versandte Abrechnung ein Mietverhältnis nicht, etwa weil Sie es erst danach angelegt haben,
-  bleiben dessen offene Vorauszahlungen Rückstand, bis die Abrechnungsfrist abläuft. Bisher galten sie als in der Abrechnung
-  enthalten und standen nirgends ([#1215](https://github.com/speedone/mietfuchs/issues/1215)).
+- Mietkonto: Enthält eine versandte Abrechnung ein Mietverhältnis nicht, bleiben dessen offene Vorauszahlungen Rückstand, bis
+  die Abrechnungsfrist abläuft. Bisher galten sie als in der Abrechnung enthalten und standen nirgends. Das betrifft ein erst
+  danach angelegtes Mietverhältnis, eine Pauschale mit noch eingetragener Vorauszahlung, eine Zeit ohne Vermietung und eine
+  Heizkostenabrechnung ohne Kosten ([#1215](https://github.com/speedone/mietfuchs/issues/1215)).
 - Seitenfenster: Beim Aufklappen oder Hinzufügen einer Zeile rollt nur noch der Inhalt, Titel und „Speichern“ bleiben stehen
   ([#1202](https://github.com/speedone/mietfuchs/issues/1202)).
 - Wird ein „Rückgängig“ erst fertig, nachdem Sie schon weitergearbeitet haben, bleibt die neuere Meldung stehen und ein offenes
