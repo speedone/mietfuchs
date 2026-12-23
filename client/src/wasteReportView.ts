@@ -112,6 +112,12 @@ export function wasteMissing(parts: readonly WastePart[], year: number, several:
   ]
 }
 
+// Für die Meldung zur CSV-Datei, gekürzt; die Datei selbst nennt sie nicht
+export function wasteOmittedShort(parts: readonly WastePart[], several: boolean): string[] {
+  const names = parts.flatMap((p) => (p.report.omitted ?? []).map((n) => (several ? `${p.name} · ${n}` : n)))
+  return names.length === 0 ? [] : [`Nicht aufgeführt, weil ohne Fläche und ohne Bewohner: ${namesText(names)}.`]
+}
+
 // Dasselbe für die Objekte ganz ohne Wohnung, die keine Tabelle haben
 export const wasteOmittedElsewhere = (parts: readonly WastePart[], several: boolean): string[] =>
   parts.filter((p) => p.report.groups.length === 0).flatMap((p) => { const text = wasteOmitted(p.report); return text === null ? [] : [several ? `${p.name}: ${text}` : text] })

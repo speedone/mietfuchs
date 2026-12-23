@@ -134,3 +134,18 @@ test('weggelassene Garage: graue Zeile unter der Tabelle, keine Warnung; auch, w
   await within(second).findByText('In diesem Objekt gibt es keine Wohnung.')
   expect(within(second).getByText(/^Nicht aufgeführt, .*: Garage 1\./).className).toContain('muted')
 })
+
+test('CSV: die Meldung nennt weggelassene Einheiten, die Datei nicht', async () => {
+  properties = [PROPERTY, { ...PROPERTY, id: 'p2', name: 'Hafenstraße' }]
+  change = (r) => ({ ...r, omitted: ['Garage 1'] })
+  const report = await openReport()
+  await within(report).findByRole('table')
+  fireEvent.click(within(report).getByRole('button', { name: 'Als CSV exportieren' }))
+  expect(await screen.findByText(/Nicht aufgeführt, weil ohne Fläche und ohne Bewohner: Garage 1\.$/)).toBeTruthy()
+  await waitFor(() => expect(saved[0]?.text).toContain('Summe gesamt'))
+  expect(saved[0]?.text).not.toContain('Garage')
+  fireEvent.change(within(report).getByRole('combobox', { name: 'Objekte' }), { target: { value: 'all' } })
+  await within(report).findByRole('table', { name: /, Hafenstraße$/ })
+  fireEvent.click(within(report).getByRole('button', { name: 'Als CSV exportieren' }))
+  expect(await screen.findByText(/ohne Bewohner: Lindenweg · Garage 1(, | und )Hafenstraße · Garage 1\.$/)).toBeTruthy()
+})

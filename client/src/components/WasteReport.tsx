@@ -11,7 +11,7 @@ import type { ReportViewProps } from '../reportViews'
 import { COUNT_DAY_CHOICE, COUNT_SELF_CHOICE, useStoredChoice, useStoredDay } from '../storedChoice'
 import { useReportParts, useWhenFresh } from '../useReportParts'
 import {
-  cellText, countedText, emptyMonthsText, sumTexts, WASTE_DAY_DEFAULT, WASTE_MONTHS, WASTE_SEPARATE_NOTE, WASTE_SOURCE_NOTE, wasteDayOptions, wasteFacts, wasteIssues, wasteMissing, wasteOmitted, wasteOmittedElsewhere, wastePrint, wasteReportPath, type WastePart,
+  cellText, countedText, emptyMonthsText, sumTexts, WASTE_DAY_DEFAULT, WASTE_MONTHS, WASTE_SEPARATE_NOTE, WASTE_SOURCE_NOTE, wasteDayOptions, wasteFacts, wasteIssues, wasteMissing, wasteOmitted, wasteOmittedElsewhere, wasteOmittedShort, wastePrint, wasteReportPath, type WastePart,
 } from '../wasteReportView'
 import type { WasteReport } from '../../../shared/wasteReport.ts'
 import { wasteReportsCsv } from '../../../shared/wasteReportCsv.ts'
@@ -80,7 +80,7 @@ export default function WasteReportView({ onClose }: ReportViewProps) {
   const filled = parts.filter((p) => p.report.groups.length > 0)
   const csv = () => {
     saveBlob(new Blob([wasteReportsCsv(filled.map((p) => ({ property: p.name, report: p.report })), several)], { type: 'text/csv;charset=utf-8' }), reportFilename('muellmeldung', String(year), sel, failed))
-    toast([exportedText('Müllmeldung', sel, failed), ...wasteMissing(parts, year, several, true)].join(' '))
+    toast([exportedText('Müllmeldung', sel, failed), ...wasteMissing(parts, year, several, true), ...wasteOmittedShort(parts, several)].join(' '))
   }
   const print = () => wastePrint(parts, several, year, reportFacts(sel, failed, [{ label: 'Kalenderjahr', value: String(year) }, ...wasteFacts({ day, includeSelf })]), chosen.length)
   const shown = useWhenFresh({ filled, several, failed, none: chosen.length === 0, missing: [...wasteMissing(parts, year, several), ...wasteOmittedElsewhere(parts, several)] }, fresh)

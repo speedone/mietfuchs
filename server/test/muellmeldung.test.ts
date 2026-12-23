@@ -297,6 +297,9 @@ test('Invariante: Weglassen ändert keine Summe, und jede Einheit steht in der L
     assert.deepEqual([r.sums, r.personMonths], [all.sums, all.personMonths], `Startwert ${seed}`)
     const names = (x: typeof r) => x.groups.flatMap((g) => g.rows.map((row) => row.unitName))
     assert.deepEqual([...names(r), ...(r.omitted ?? [])].sort(), names(all).sort(), `Startwert ${seed}: keine Einheit verschwindet unerwähnt`)
+    for (const name of r.omitted ?? []) {
+      assert.ok(tenancies.filter((t) => t.unitId === name).every((t) => t.personHistory.every((e) => e.persons === 0)), `Startwert ${seed}: ${name} war bewohnt und fehlt`)
+    }
     omitted += r.omitted?.length ?? 0
   }
   assert.ok(omitted > 100, `nur ${omitted} weggelassen, der Test prüft zu wenig`)
