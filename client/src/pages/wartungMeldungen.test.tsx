@@ -17,9 +17,11 @@ const request: Damage = {
   title: 'Abfluss verstopft', description: null, cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: 'request',
 }
 
+let stored: Damage = request
 let sent: { url: string; method: string; body: unknown }[]
 beforeEach(() => {
   sent = []
+  stored = request
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null
@@ -27,9 +29,10 @@ beforeEach(() => {
     const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } })
     if (url.startsWith('/api/duties')) return json({ today: '2026-12-05', items: [] })
     if (url.startsWith('/api/custom-reminders') || url.startsWith('/api/meters') || url.startsWith('/api/costItems') || url.startsWith('/api/documents')) return json([])
-    if (url.startsWith('/api/damages') && method === 'GET') return json([request])
+    if (url.startsWith('/api/damages') && method === 'GET') return json([stored])
     if (url.startsWith('/api/damages')) return json(request, method === 'POST' ? 201 : 200)
     if (url.startsWith('/api/works') && method === 'GET') return json([])
+    if (url.startsWith('/api/equipment')) return json([{ id: 'th', propertyId: 'p1', unitId: 'u1', kind: 'heating', label: 'Gastherme', quantity: 1 }])
     if (url.startsWith('/api/works')) return json({ id: 'w1', ...(body as object), costItemIds: [], dutyEquipmentIds: [] }, 201)
     return json([])
   })
@@ -122,4 +125,19 @@ test('Sprung aus dem Cockpit: Fokus und Scroll auf die Karte „Offene Meldungen
   } finally {
     delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
   }
+})
+
+test('Eine Meldung mit Gerät zeigt Wohnung und Gerät getrennt und behält beim Speichern ihr Gerät (#1222)', async () => {
+  stored = { ...request, equipmentId: 'th' }
+  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten: Abfluss verstopft' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Meldung bearbeiten' })
+  const where = within(drawer).getByLabelText(/^Wo/) as HTMLSelectElement
+  expect([...where.options].map((o) => o.value)).toEqual(['', 'unit:u1'])
+  expect(where.value).toBe('unit:u1')
+  expect((within(drawer).getByLabelText(/^Gerät/) as HTMLSelectElement).value).toBe('equipment:th')
+  fireEvent.change(within(drawer).getByLabelText(/^Beschreibung/), { target: { value: 'Tropft' } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(sent.some((s) => s.method === 'PUT')).toBe(true))
+  expect(sent.find((s) => s.method === 'PUT')?.body).toMatchObject({ equipmentId: 'th', tenancyId: 't1', description: 'Tropft' })
 })

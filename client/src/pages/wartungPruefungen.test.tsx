@@ -122,7 +122,7 @@ test('eigener Termin: Wiederholung zeigt den gespeicherten Abstand, Erledigt rü
   const create = await screen.findByRole('dialog', { name: 'Termin anlegen' })
   fireEvent.change(within(create).getByLabelText(/^Titel/), { target: { value: 'Aufzug Notruf testen' } })
   fireEvent.change(within(create).getByLabelText(/^Am/), { target: { value: '2027-02-01' } })
-  fireEvent.change(within(create).getByLabelText(/^Wozu/), { target: { value: 'equipment:lift' } })
+  fireEvent.change(within(create).getByLabelText(/^Gerät/), { target: { value: 'equipment:lift' } })
   fireEvent.click(within(create).getByRole('button', { name: 'Anlegen' }))
   await waitFor(() => expect(sent.some((s) => s.method === 'POST' && !s.url.includes('/done'))).toBe(true))
   const post = sent.find((s) => s.method === 'POST' && !s.url.includes('/done'))

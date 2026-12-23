@@ -18,7 +18,7 @@ import {
   clipLabel, damageBody, damageDeleteQuestion, damageFormOf, damageRecordLines, damageTenancyOptions, depositJumpOf, insuranceHint, unitOfPlace, withDamagePlace,
   withDamageStatus, type DamageField,
 } from '../damageForm'
-import { workPlaceOptions } from '../workForm'
+import { placeChoice } from '../placeChoice'
 import { claimCaseOfDamage, claimOffer, claimStart } from '../claimStart'
 import AttachedDocuments from './AttachedDocuments'
 import { CardHeader } from './Card'
@@ -27,6 +27,7 @@ import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import { useConfirm, useToast } from './feedback'
 import Field from './Field'
+import PlaceFields from './PlaceFields'
 
 export default function DamageDrawer({ propertyId, damage, kind = null, place, units, equipment, tenancies, works, today, onSaved, onClose, onStale, onDeposit, onOpenWork, onNewWork, claim }: {
   propertyId: string | null
@@ -63,7 +64,7 @@ export default function DamageDrawer({ propertyId, damage, kind = null, place, u
   const toast = useToast()
   const confirm = useConfirm()
   const creating = damage === null
-  const places = workPlaceOptions(units, equipment, form.place, useOptionalProperty()?.property?.kind)
+  const places = placeChoice(units, equipment, form.place, useOptionalProperty()?.property?.kind)
   const tenancyChoices = damageTenancyOptions(tenancies, units, unitOfPlace(form.place, equipment), form.tenancyId)
   const deposit = depositJumpOf(form)
   const insurance = insuranceHint(form)
@@ -163,14 +164,7 @@ export default function DamageDrawer({ propertyId, damage, kind = null, place, u
             <input value={form.reportedBy} onChange={(e) => setForm({ ...form, reportedBy: e.target.value })} />
           </Field>
         </div>
-        <Field label="Wo">
-          <select value={form.place} onChange={(e) => {
-            const v = places.find((o) => o.value === e.target.value)?.value
-            if (v !== undefined) setForm(withDamagePlace(form, v, equipment, tenancies))
-          }}>
-            {places.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        </Field>
+        <PlaceFields choice={places} onChange={(place) => setForm(withDamagePlace(form, place, equipment, tenancies))} />
         <Field label="Mietverhältnis" hint={request ? 'Wer gemeldet hat oder betroffen ist.' : 'Wer betroffen ist oder den Schaden verursacht hat.'}>
           <select value={form.tenancyId} onChange={(e) => {
             const v = tenancyChoices.find((o) => o.value === e.target.value)?.value

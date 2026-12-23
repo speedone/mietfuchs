@@ -5,9 +5,10 @@
 import { useState } from 'react'
 import { api, errorText } from '../api'
 import {
-  REMINDER_ALL_HINT, reminderBody, reminderFormOf, reminderPlaceOptions, repeatOptions, type ReminderField,
+  REMINDER_ALL_HINT, reminderBody, reminderFormOf, repeatOptions, type ReminderField,
 } from '../dutyForm'
-import { withProperty } from '../property'
+import { placeChoice } from '../placeChoice'
+import { useOptionalProperty, withProperty } from '../property'
 import { ifUnchanged, isStale, staleText, useSeenRecord, type StaleFields } from '../staleRecord'
 import type { CustomReminder, Equipment, Unit } from '../../../shared/types.ts'
 import { useSaving } from '../useSaving'
@@ -16,8 +17,9 @@ import { CALENDAR_OWN_TEXT } from '../../../shared/calendarTexts.ts'
 import { useFormError } from './ErrorSummary'
 import { useConfirm, useToast } from './feedback'
 import Field from './Field'
+import PlaceFields from './PlaceFields'
 
-const REMINDER_STALE_FIELDS: StaleFields = { title: 'Titel', dueOn: 'Am', repeatMonths: 'Wiederholung', note: 'Notiz', unitId: 'Wozu', equipmentId: 'Wozu', doneOn: 'Erledigt' }
+const REMINDER_STALE_FIELDS: StaleFields = { title: 'Titel', dueOn: 'Am', repeatMonths: 'Wiederholung', note: 'Notiz', unitId: 'Wo', equipmentId: 'Wo', doneOn: 'Erledigt' }
 
 export default function ReminderDrawer({ propertyId, reminder, units, equipment, multipleProperties, onSaved, onClose, onStale }: {
   propertyId: string | null
@@ -41,7 +43,7 @@ export default function ReminderDrawer({ propertyId, reminder, units, equipment,
   const toast = useToast()
   const confirm = useConfirm()
   const creating = reminder === null
-  const places = reminderPlaceOptions(units, equipment, form.place)
+  const places = placeChoice(units, equipment, form.place, useOptionalProperty()?.property?.kind)
   const repeats = repeatOptions(form.repeatMonths)
   const path = reminder ? `/api/custom-reminders/${encodeURIComponent(reminder.id)}` : '/api/custom-reminders'
 
@@ -121,16 +123,7 @@ export default function ReminderDrawer({ propertyId, reminder, units, equipment,
           </label>
         )}
         {creating && multipleProperties && form.allProperties && <p className="muted m-0">{REMINDER_ALL_HINT}</p>}
-        {!form.allProperties && (
-          <Field label="Wozu">
-            <select value={form.place} onChange={(e) => {
-              const v = places.find((o) => o.value === e.target.value)?.value
-              if (v !== undefined) setForm({ ...form, place: v })
-            }}>
-              {places.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
-          </Field>
-        )}
+        {!form.allProperties && <PlaceFields choice={places} onChange={(place) => setForm({ ...form, place })} />}
         <Field label="Notiz" {...errors.field('note')}>
           <textarea rows={3} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
         </Field>

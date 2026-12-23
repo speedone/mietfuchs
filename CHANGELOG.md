@@ -70,6 +70,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   16 Sekunden ([#1163](https://github.com/speedone/mietfuchs/issues/1163)).
 - Zur Abrechnungsfrist steht nach dem Versand statt „Frist gewahrt“ jetzt „rechtzeitig versendet“ mit dem Hinweis, dass der
   Zugang beim Mieter zählt; den kennt Mietfuchs nicht ([#699](https://github.com/speedone/mietfuchs/issues/699)).
+- Meldung, Schaden, Arbeit und Termin: „Wo“ nennt nur noch das Haus und die Wohnungen. Hat der gewählte Ort Ausstattung,
+  steht darunter „Gerät (optional)“ mit genau diesen Geräten, bei einer Arbeit am Haus auch „Alle Rauchwarnmelder (6)“.
+  Bisher standen sämtliche Geräte aller Wohnungen in einer langen Auswahl. Eingetragene Geräte bleiben erhalten
+  ([#1222](https://github.com/speedone/mietfuchs/issues/1222)).
 
 ### Behoben
 

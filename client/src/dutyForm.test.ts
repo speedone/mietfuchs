@@ -2,10 +2,10 @@
 // die Pflicht sie kennt, und die Auswahlfelder enthalten den gespeicherten Wert.
 import { expect, test } from 'vitest'
 import {
-  dutySettingsBody, dutySettingsFormOf, intervalHint, intervalRule, reminderBody, reminderFormOf, reminderPlaceOptions, repeatOptions,
+  dutySettingsBody, dutySettingsFormOf, intervalHint, intervalRule, reminderBody, reminderFormOf, repeatOptions,
 } from './dutyForm'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
-import type { CustomReminder, Equipment, Unit } from '../../shared/types.ts'
+import type { CustomReminder } from '../../shared/types.ts'
 
 const today = '2026-12-05'
 const item = (over: Partial<DutyListItem> = {}): DutyListItem => ({
@@ -48,16 +48,7 @@ test('Einstellung: Fehler am Feld, alle auf einmal', () => {
   expect(dutySettingsBody({ ...dutySettingsFormOf(heating), lastDoneOn: '2026-10-01', optimizationNeeded: 'no' }, heating, today)).toMatchObject({ body: { optimizationNeeded: false } })
 })
 
-const units = [{ id: 'u1', name: 'EG' }, { id: 'u2', name: 'OG' }] as Unit[]
-const equipment = [
-  { id: 'e1', propertyId: 'p1', unitId: 'u1', kind: 'kitchen', label: 'Küche', quantity: 1 },
-  { id: 'e2', propertyId: 'p1', unitId: null, kind: 'elevator', label: 'Aufzug', quantity: 1, removedOn: '2025-01-01' },
-] as Equipment[]
-
-test('Termin: Ort zur Wahl samt gespeichertem, Wiederholung samt gespeichertem Abstand', () => {
-  expect(reminderPlaceOptions(units, equipment, '').map((o) => o.label)).toEqual(['Ganzes Objekt', 'Wohnung EG', 'Wohnung OG', 'Küche (EG)'])
-  expect(reminderPlaceOptions(units, equipment, 'equipment:e2').map((o) => o.value)).toContain('equipment:e2')
-  expect(reminderPlaceOptions(units, equipment, 'unit:gone').at(-1)).toEqual({ value: 'unit:gone', label: 'Nicht mehr vorhanden' })
+test('Termin: Wiederholung samt gespeichertem Abstand', () => {
   expect(repeatOptions('12').some((o) => o.value === '12')).toBe(true)
   expect(repeatOptions('18').at(-1)).toEqual({ value: '18', label: 'Alle 18 Monate' })
 })
