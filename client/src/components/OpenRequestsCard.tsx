@@ -7,7 +7,7 @@ import { damageMenu, type DamageAction } from '../damageForm'
 import { DAMAGE_STATUS_LABELS } from '../../../shared/damages.ts'
 import type { Damage, Equipment, Tenancy, Unit } from '../../../shared/types.ts'
 import { ActionMenu } from './ActionMenu'
-import { TenantName } from '../tenancyFileContext'
+import { PlaceName, TenantName } from '../tenancyFileContext'
 import { requestTableRows, requestTableSpec, type RequestTableRow } from '../maintenanceTable'
 import { usePinned, useTableView } from '../useTableView'
 import Card from './Card'
@@ -52,7 +52,7 @@ export default function OpenRequestsCard({ damages, units, equipment, tenancies,
     <tr key={d.id} data-request={d.id} {...view.rowProps(d.id)}>
       <td data-label="Gemeldet am">{fmtDate(d.noticedOn)}</td>
       <td data-label="Was">{d.title}{d.description && <p className="muted m-0">{d.description}</p>}</td>
-      <td data-label="Wo">{where}</td>
+      <td data-label="Wo"><PlaceName unitId={d.unitId} propertyId={d.propertyId} text={where} /></td>
       <td data-label="Mieter">{tenant !== null && d.tenancyId !== null ? <TenantName tenancyId={d.tenancyId} name={tenant} propertyId={d.propertyId} /> : '-'}</td>
       <td data-label="Stand">{DAMAGE_STATUS_LABELS[d.status]}</td>
       <td>

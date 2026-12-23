@@ -4,19 +4,21 @@ import { api } from './api'
 import { withProperty } from './property'
 import { INCOMPLETE_ANSWER } from './standingLoad'
 import { tenantClaimsOf } from './tenantClaimsView'
-import type { Damage, DepositEntry, Equipment, InstallmentPlanView, Meter, Reading, RentIncrease, RentStatementView, SettlementClaims, Tenancy, TenantClaims, Unit, WorkEntry } from '../../shared/types.ts'
+import type { DutyListItem } from '../../shared/maintenance/duties.ts'
+import type { CustomReminder, Damage, DepositEntry, Equipment, InstallmentPlanView, Meter, Reading, RentIncrease, RentStatementView, SettlementClaims, Tenancy, TenantClaims, Unit, WorkEntry } from '../../shared/types.ts'
 import type { PlaceData, PlaceMoney } from './placeFile'
 
 const whole = (lists: readonly unknown[]): boolean => lists.every((x) => Array.isArray(x))
 
 export async function loadPlace(propertyId: string, signal: AbortSignal): Promise<PlaceData> {
   const get = <T,>(path: string): Promise<T> => api<T>(withProperty(path, propertyId), { signal })
-  const [units, tenancies, damages, works, equipment, meters, readings] = await Promise.all([
+  const [units, tenancies, damages, works, equipment, meters, readings, duties, reminders] = await Promise.all([
     get<Unit[]>('/api/units'), get<Tenancy[]>('/api/tenancies'), get<Damage[]>('/api/damages'), get<WorkEntry[]>('/api/works'),
     get<Equipment[]>('/api/equipment'), get<Meter[]>('/api/meters'), get<Reading[]>('/api/readings'),
+    get<{ items: DutyListItem[] }>('/api/duties'), get<CustomReminder[]>('/api/custom-reminders'),
   ])
-  if (!whole([units, tenancies, damages, works, equipment, meters, readings])) throw new Error(INCOMPLETE_ANSWER)
-  return { units, tenancies, damages, works, equipment, meters, readings }
+  if (!whole([units, tenancies, damages, works, equipment, meters, readings, duties.items, reminders])) throw new Error(INCOMPLETE_ANSWER)
+  return { units, tenancies, damages, works, equipment, meters, readings, duties: duties.items, reminders }
 }
 
 // `unitId`: nur die Auszüge dieser Einheit und ihrer Zimmer

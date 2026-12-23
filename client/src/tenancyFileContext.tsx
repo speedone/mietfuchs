@@ -47,6 +47,16 @@ export function UnitName({ unitId, name, propertyId }: { unitId: string; name: s
   return <FileLink name={name} onOpen={() => open({ unitId, propertyId, name })} />
 }
 
+// Für Karten und Ordner, deren Überschrift kein Knopf sein kann
+export function OpenFileButton({ target }: { target: FileTarget }) {
+  const open = useOpenTenancyFile()
+  return open && <button type="button" className="btn small secondary" onClick={() => open(target)}>Akte öffnen<span className="sr-only">{`: ${target.name}`}</span></button>
+}
+
+// Der Ort eines Geräts, einer Prüfung, einer Arbeit oder eines Schadens in Worten: führt zur Akte der Einheit, am Haus zu der des Objekts
+export const PlaceName = ({ unitId, propertyId, text }: { unitId: string | null; propertyId: string | null; text: string }) =>
+  propertyId === null ? <>{text}</> : unitId !== null ? <UnitName unitId={unitId} name={text} propertyId={propertyId} /> : <PropertyName propertyId={propertyId} name={text} />
+
 export function PropertyName({ propertyId, name }: PropertyFileTarget) {
   const open = useOpenTenancyFile()
   if (!open) return <>{name}</>

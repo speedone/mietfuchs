@@ -3,11 +3,12 @@
 import { useCallback, useState } from 'react'
 import { subjectOptions } from '../documentForm'
 import { localToday } from '../periodForm'
-import { nothingOpenText, openNotes, placeDevices, placeMeters, placeUnits, propertyFacts, propertyHistory, propertyOpenDamages, tenanciesOpen, unitOpenCount, type PlaceData, type PlaceMoney } from '../placeFile'
+import { nothingOpenText, openNotes, placeDevices, placeDue, placeMeters, placeUnits, propertyFacts, propertyHistory, propertyOpenDamages, tenanciesOpen, unitOpenCount, type PlaceData, type PlaceMoney } from '../placeFile'
 import { loadPlace, loadPlaceMoney } from '../placeFileLoad'
 import { useOptionalProperty } from '../property'
 import type { FileJump } from '../tenancyFile'
 import { TenantName, UnitName, type PropertyFileTarget } from '../tenancyFileContext'
+import { FLAT_WORD, unitWordAt } from '../unitWord'
 import type { Property, StoredDocument } from '../../../shared/types.ts'
 import { useLoad } from '../useLoad'
 import Drawer from './Drawer'
@@ -43,7 +44,7 @@ export default function PropertyFileDrawer({ propertyId, name, onJump, onClose }
           {data && (
             <FileDocuments propertyId={propertyId} path="/api/documents" keep={ofHouse} today={today} label={`Dokumente zu ${title}`}
               subjects={subjectOptions(title, [], [])} subject="p" adding={adding} onAdding={setAdding}
-              note="Dokumente der Wohnungen und Mieter stehen in deren Akten."
+              note="Dokumente der Einheiten und Mieter stehen in deren Akten."
               empty="Noch keine Dokumente zum ganzen Haus, etwa Hausordnung, Energieausweis oder Versicherung." />
           )}
         </div>
@@ -63,22 +64,28 @@ function PropertyFileBody({ data, property, today, money, moneyLoad, onJump }: {
   const propertyId = property.id
   // Erst mit dem Stand der Mieten: Vorher zeigt der Abschnitt „lädt“ oder den Fehler
   const open = money ? tenanciesOpen(data.tenancies, money, property) : null
-  // Was der Mieter jetzt schuldet zuerst, denn bei vielen Wohnungen steht nur der Anfang der Liste da
+  // Bei vielen Einheiten steht nur der Anfang der Liste da: zuerst, was das ganze Haus betrifft und überfällig ist, dann was Mieter jetzt schulden
   const items = (open ?? []).flatMap((t) => t.items.map((item) => ({ ...t, items: [item] })))
-  const sorted = [...items.filter((t) => t.items[0]?.tone === 'red'), ...items.filter((t) => t.items[0]?.tone !== 'red')]
+  const red = items.filter((t) => t.items[0]?.tone === 'red')
+  const rest = items.filter((t) => t.items[0]?.tone !== 'red')
   const names = new Map(data.units.map((u) => [u.id, u.name]))
+  const unitName = (id: string): string => names.get(id) ?? ''
   const units = placeUnits(data, today)
+  const flatsOnly = data.units.every((u) => unitWordAt(data.units, u, today) === FLAT_WORD)
   const meters = placeMeters(data, null)
   const devices = placeDevices(data, null, today)
   const history = propertyHistory(data)
   return (
     <>
       <FileOpenSection today={today} money={moneyLoad} notes={openNotes(open ?? [])} empty={nothingOpenText(open ?? [])} onJump={onJump}
-        rows={[...tenancyOpenRows(sorted, propertyId, (id) => names.get(id) ?? ''), ...propertyOpenDamages(data).map(openRow)]} />
-      <FileSection title="Wohnungen">
+        rows={[
+          ...propertyOpenDamages(data, data.damages.filter((x) => x.unitId === null)).map(openRow), ...placeDue(data, today, property, null).map(openRow),
+          ...tenancyOpenRows(red, propertyId, unitName), ...propertyOpenDamages(data, data.damages.filter((x) => x.unitId !== null)).map(openRow), ...tenancyOpenRows(rest, propertyId, unitName),
+        ]} />
+      <FileSection title={flatsOnly ? 'Wohnungen' : 'Einheiten'}>
         {units.length === 0 ? <p className="muted">Noch keine Wohnung angelegt.</p> : (
           <FileRows onJump={onJump} many="Einheiten" rows={units.map(({ row, running }) => {
-            const count = unitOpenCount(data, open, row.unitId)
+            const count = unitOpenCount(data, open, row.unitId, placeDue(data, today, property, row.unitId, false))
             return {
               key: row.unitId, spoken: row.name, jump: null,
               content: (

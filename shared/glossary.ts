@@ -2434,7 +2434,7 @@ export const GLOSSARY = {
   documentArchive: {
     topic: 'operation',
     title: 'Dokumente und Aufbewahrung',
-    short: 'Auf der Seite „Unterlagen“ und in der Akte eines Mietverhältnisses legen Sie Verträge, Protokolle, Schreiben und Notizen ab, geordnet nach Objekt, Wohnung und Mietverhältnis. Sie kommen ins Backup und sind nie Belege der Kosten. Mietfuchs löscht nichts von selbst.',
+    short: 'Auf der Seite „Unterlagen“ und in den Akten von Mieter, Wohnung und Objekt legen Sie Verträge, Protokolle, Schreiben und Notizen ab, geordnet nach Objekt, Wohnung und Mietverhältnis. Sie kommen ins Backup und sind nie Belege der Kosten. Mietfuchs löscht nichts von selbst.',
     points: [
       'Dokumente enthalten Angaben über Mieter; löschen Sie, was Sie nicht mehr aufbewahren müssen.',
       'Backups, Sicherungen und der Papierkorb (zwölf Monate) enthalten Gelöschtes weiter.',

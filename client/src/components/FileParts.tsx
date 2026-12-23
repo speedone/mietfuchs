@@ -4,7 +4,7 @@ import { useCallback, useId, useState, type ReactNode } from 'react'
 import { api, fmtDate } from '../api'
 import type { SubjectOption } from '../documentForm'
 import { withProperty } from '../property'
-import type { FileJump, FileOpenItem } from '../tenancyFile'
+import { FILE_ELSEWHERE, type FileJump, type FileOpenItem } from '../tenancyFile'
 import { TenantName } from '../tenancyFileContext'
 import type { PlaceEvent, PlaceLine, TenancyOpen } from '../placeFile'
 import type { StoredDocument } from '../../../shared/types.ts'
@@ -63,10 +63,10 @@ export function FileRows({ rows, onJump, many }: { rows: readonly FileRow[]; onJ
 }
 
 const Tone = ({ item }: { item: Pick<FileOpenItem, 'tone' | 'text'> }) => <span className={item.tone === 'red' ? 'text-red' : undefined}>{item.text}</span>
-// Je Eintrag eine Zeile mit dem Mieter davor, im Objekt auch mit der Einheit
+// Je Eintrag eine Zeile mit dem Mieter davor, dazu die Einheit, wo sie nicht die der Akte ist
 export const tenancyOpenRows = (list: readonly TenancyOpen[], propertyId: string, unitName?: (unitId: string) => string): FileRow[] => list.flatMap((t) => t.items.map((o) => ({
   key: `${t.tenancyId}:${o.key}`, spoken: `${t.name}, ${o.title}`, jump: o.jump,
-  content: <><TenantName tenancyId={t.tenancyId} name={t.name} propertyId={propertyId} />{unitName ? ` (${unitName(t.unitId)})` : ''}, {o.title}: <Tone item={o} /></>,
+  content: <><TenantName tenancyId={t.tenancyId} name={t.name} propertyId={propertyId} />{unitName && unitName(t.unitId) !== '' ? ` (${unitName(t.unitId)})` : ''}, {o.title}: <Tone item={o} /></>,
 })))
 export const lineRow = (l: PlaceLine): FileRow => ({ key: l.key, spoken: l.text, jump: l.jump, content: <>{l.text}{l.note !== null && <span className="muted">{` · ${l.note}`}</span>}</> })
 export const eventRow = (e: PlaceEvent, propertyId: string): FileRow => ({
@@ -89,7 +89,7 @@ export function FileOpenSection({ today, money, notes, rows, empty, onJump }: {
       <LoadGate state={money.state} retry={money.retry} what="die offenen Posten">
         <div className="stack">
           {notes.map((n) => <p key={n} className="muted">{n}</p>)}
-          {rows.length === 0 ? <p>{empty}</p> : <FileRows rows={rows} onJump={onJump} many="Einträge" />}
+          {rows.length === 0 ? <p>{empty} <span className="muted">{FILE_ELSEWHERE}</span></p> : <FileRows rows={rows} onJump={onJump} many="Einträge" />}
         </div>
       </LoadGate>
     </FileSection>

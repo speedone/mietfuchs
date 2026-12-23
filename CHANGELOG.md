@@ -8,21 +8,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
-- Akte des Mieters: Ein Klick auf den Namen öffnet rechts ein Fenster mit allem zu diesem Mieter: was offen ist, Eckdaten,
-  Kaution, Notiz, Verlauf und Dokumente. Im Verlauf stehen auch bezahlte Forderungen, Abrechnungen, Mieterhöhungen,
-  Meldungen und Arbeiten in der Wohnung, und jede Zeile führt dorthin, wo Sie den Eintrag bearbeiten. Die Namen im
-  Mietkonto, in den Stammdaten, bei den Kautionen und im Bericht „Belegung“ sind dafür anklickbar; auch die Suche öffnet
-  jetzt die Akte statt des Formulars
-  ([#1168](https://github.com/speedone/mietfuchs/issues/1168)).
-- Akte der Wohnung: Ein Klick auf den Namen einer Wohnung zeigt am selben Ort, was dort offen ist, heutige und frühere
-  Mieter, Zimmer, Schlüssel, Zähler mit letzter Ablesung, Ausstattung, Verlauf und Dokumente. Von dort geht es zur Akte jedes
-  Mieters und zurück. Auch im Bericht „Offene Posten“, bei den Meldungen und unter „Kann weg“ sind die Namen der Mieter jetzt
-  anklickbar, und am Ordner eines Mieters in den Unterlagen steht „Akte öffnen“
-  ([#1168](https://github.com/speedone/mietfuchs/issues/1168)).
-- Akte des Objekts: „Akte öffnen“ auf der Karte „Objekt“, ein Klick auf den Namen in „Alle Objekte“ oder ein Treffer der Suche
-  zeigt am selben Ort, was im ganzen Haus offen ist, alle Wohnungen mit ihren Mietern, Schlüssel, Zähler und Ausstattung des
-  Hauses, Arbeiten und Schäden mit ihrem Ort und die Dokumente des Hauses. Von Mieter und Wohnung führt der Name des Objekts
-  dorthin zurück ([#1168](https://github.com/speedone/mietfuchs/issues/1168)).
+- Akten für Mieter, Wohnung und Objekt: Ein Klick auf den Namen öffnet rechts ein Fenster mit allem dazu. Oben steht, was offen
+  ist, auch überfällige Prüfungen und Termine; darunter Eckdaten, Notiz, Verlauf und Dokumente. Beim Mieter kommt die Kaution
+  dazu, bei der Wohnung ihre Mieter, Zimmer, Schlüssel, Zähler mit letzter Ablesung und Ausstattung, beim Objekt alle
+  Einheiten mit ihren Mietern. Jede Zeile führt dorthin, wo Sie den Eintrag bearbeiten, und im selben Fenster geht es von einer
+  Akte zur anderen. Anklickbar sind die Namen im Mietkonto, in den Stammdaten, bei Kautionen, Meldungen und in Berichten und die
+  Spalte „Wo“ in „Ausstattung & Wartung“; in den Unterlagen steht „Akte öffnen“ am Ordner, und auch die Suche öffnet jetzt die
+  Akte statt des Formulars ([#1168](https://github.com/speedone/mietfuchs/issues/1168)).
 - Schlüssel je Objekt und Wohnung: Unter „Objekt bearbeiten“ und „Wohnung bearbeiten“ halten Sie freiwillig fest, welche
   Schlüssel es gibt und wie viele, etwa 3 × Wohnungstür und 1 × Briefkasten. Übliche Arten schlägt Mietfuchs vor, jede andere
   tragen Sie frei ein. Sie stehen danach in der Liste der Wohnungen und auf der Karte „Objekt“, auch in Suche, Druck und CSV-Datei

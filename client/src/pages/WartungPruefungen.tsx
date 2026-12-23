@@ -26,6 +26,7 @@ import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
 import type { CustomReminder, Equipment, Unit } from '../../../shared/types.ts'
 import { dutyDoneByWork } from '../../../shared/works.ts'
 import { useLoad } from '../useLoad'
+import { PlaceName } from '../tenancyFileContext'
 import { dutyTableRows, dutyTableSpec, mergeDuties, reminderTableSpec, shownDutyGroups, type DutyCard, type DutyTableRow } from '../maintenanceTable'
 import { splitDutyGroups } from '../maintenanceView'
 import { showsTools } from '../tableView'
@@ -162,7 +163,7 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   const held = <A,>(open: ((a: A) => void) | undefined, ids: (a: A) => string[]) => open && ((a: A) => { ids(a).forEach(found.pin); open(a) })
   const oneId = (item: DutyListItem) => [item.id]
   const dutyCard = (g: DutyCard) => (
-    <DutyGroupCard key={g.key} group={g} view={found} onSet={(item) => { found.pin(item.id); setEditing({ kind: 'duty', item }) }}
+    <DutyGroupCard key={g.key} group={g} view={found} propertyId={propertyId} onSet={(item) => { found.pin(item.id); setEditing({ kind: 'duty', item }) }}
       onWork={held(onWork, oneId)} onDocument={held(onDocument, oneId)} onDone={held(onDone, (items) => items.map((i) => i.id))} />
   )
   const reminderList = useMemo(() => (reminders && duties ? reminderRows(reminders, duties.today, {
@@ -272,10 +273,12 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
 // Termins stehen in einer Zeile („Rauchwarnmelder: 6 Wohnungen“); „Wohnungen zeigen“ klappt die Geräte darunter auf.
 const DUTY_HEADS = [['title', 'Prüfung'], ['where', 'Wo'], ['when', 'Termin'], ['basis', 'Grundlage']] as const
 type DutyAction = 'work' | 'document'
-export function DutyGroupCard({ group: g, view, onSet, onWork, onDocument, onDone }: {
+export function DutyGroupCard({ group: g, view, propertyId = null, onSet, onWork, onDocument, onDone }: {
   group: DutyCard
   // Mit ihr sortieren die Köpfe alle Karten zugleich; ohne (Musterseite) sind es einfache Köpfe
   view?: TableView<DutyTableRow>
+  // Ohne Objekt (Musterseite) bleibt „Wo“ Text
+  propertyId?: string | null
   onSet: (item: DutyListItem) => void
   onWork?: (item: DutyListItem) => void
   onDocument?: (item: DutyListItem) => void
@@ -330,7 +333,7 @@ export function DutyGroupCard({ group: g, view, onSet, onWork, onDocument, onDon
               return (
                 <tr key={only.id} data-duty={only.id}>
                   <td data-label="Prüfung">{badge(only.level)}{only.title}{only.note && <p className="muted m-0">{only.note}</p>}</td>
-                  <td data-label="Wo">{only.where}</td>
+                  <td data-label="Wo"><PlaceName unitId={only.item.unitId} propertyId={propertyId} text={only.where} /></td>
                   <td data-label="Termin">{only.when}</td>
                   <td data-label="Grundlage">{only.basis}</td>
                   <td>{actions(only)}</td>
@@ -363,7 +366,7 @@ export function DutyGroupCard({ group: g, view, onSet, onWork, onDocument, onDon
                 {shown && b.rows.map((r) => (
                   <tr key={r.id} data-duty={r.id}>
                     <td data-label="Prüfung"><span className="muted">↳ </span>{r.item.unitName ?? r.item.equipmentLabel}</td>
-                    <td data-label="Wo">{r.where}</td>
+                    <td data-label="Wo"><PlaceName unitId={r.item.unitId} propertyId={propertyId} text={r.where} /></td>
                     <td data-label="Termin">{r.when === b.when ? '' : r.when}</td>
                     <td data-label="Grundlage" />
                     <td>{actions(r)}</td>

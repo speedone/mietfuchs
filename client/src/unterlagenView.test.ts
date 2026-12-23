@@ -8,6 +8,7 @@ import { foldSearch, matchesWords } from '../../shared/search.ts'
 import { buildArchiveTree, type ArchiveInput } from '../../shared/archiveTree.ts'
 import type { DocumentFolder, Property, StoredDocument, Tenancy, Unit, UploadInfo } from '../../shared/types.ts'
 import {
+  nodeFile,
   inboxWaiting, inboxWaitingText,
   allHits, canHoldFolders, createdFolderId, refOrigin, documentPlaceBody, folderCreateBody, folderIdOf, moveTargets, placeBody, nodePath, readUnterlagenState, searchArchive, searchTenancies, archiveTableSpec, folderListSpec, folderSheet, treeKey, treeRows, viewEntries,
   writeUnterlagenState, yearsOf, zipHref, EMPTY_UNTERLAGEN_STATE,
@@ -277,4 +278,13 @@ test('Blatt eines Ordners: das Objekt nur, wo es eins gibt, und kein Name doppel
 test('Suche der Listen: Eine bloße Zahl trifft kein Datum (#1139)', () => {
   const text = foldSearch('Rechnung 03.12.2025 45,00')
   expect([['12'], ['45'], ['2025'], ['03.12']].map((w) => matchesWords(text, w))).toEqual([false, true, true, true])
+})
+
+test('Akte zum Ordner: Objekt und Haus allgemein führen zum Objekt, auch bei einer Eigentumswohnung; Gruppen haben keine', () => {
+  const anchor = { propertyId: 'p', unitId: null, tenancyId: null, equipmentId: null, damageId: null, workId: null }
+  expect(nodeFile({ kind: 'property', label: 'Birke', anchor: { ...anchor, unitId: 'u' } }, 'Birke')).toEqual({ propertyId: 'p', name: 'Birke' })
+  expect(nodeFile({ kind: 'common', label: 'Haus allgemein', anchor }, 'Birke')).toEqual({ propertyId: 'p', name: 'Birke' })
+  expect(nodeFile({ kind: 'unit', label: 'EG', anchor: { ...anchor, unitId: 'u' } }, 'Birke')).toEqual({ unitId: 'u', propertyId: 'p', name: 'EG' })
+  expect(nodeFile({ kind: 'tenancy', label: 'Erika Muster (seit 2021)', anchor: { ...anchor, tenancyId: 't' } }, 'Birke')).toEqual({ tenancyId: 't', propertyId: 'p', name: 'Erika Muster' })
+  expect(nodeFile({ kind: 'devices', label: 'Geräte', anchor: { ...anchor, unitId: 'u' } }, 'Birke')).toBeNull()
 })

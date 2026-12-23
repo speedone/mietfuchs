@@ -2345,8 +2345,11 @@ app.get('/api/documents', async (req, res) => {
     const damage: unknown = req.query.damage
     if (typeof damage === 'string' && damage !== '') return all.filter((d) => d.damageId === damage)
     if (typeof unit === 'string' && unit !== '') {
-      const ofUnit = new Set((await readTenancies(db)).filter((t) => t.unitId === unit).map((t) => t.id))
-      return all.filter((d) => d.unitId === unit || (d.tenancyId !== null && ofUnit.has(d.tenancyId)))
+      // Eine Wohnung samt ihren Zimmern, dazu die Dokumente an einem Schaden am Haus, der ihren Mieter betrifft (#1168)
+      const ids = new Set((await readUnits(db)).filter((u) => u.id === unit || u.parentUnitId === unit).map((u) => u.id))
+      const ofUnit = new Set((await readTenancies(db)).filter((t) => ids.has(t.unitId)).map((t) => t.id))
+      const damages = new Set((await listDamages(db, await propertyOf(db, req))).filter((d) => d.tenancyId !== null && ofUnit.has(d.tenancyId)).map((d) => d.id))
+      return all.filter((d) => (d.unitId !== null && ids.has(d.unitId)) || (d.tenancyId !== null && ofUnit.has(d.tenancyId)) || (d.damageId != null && damages.has(d.damageId)))
     }
     return all
   }))

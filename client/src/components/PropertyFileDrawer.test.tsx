@@ -14,11 +14,13 @@ vi.mock('../property', async (original) => ({
 }))
 const doc = (id: string, over: Record<string, unknown>) => ({ id, propertyId: 'p2', unitId: null, tenancyId: null, subjectLabel: 'Haus', kind: 'notiz', date: '2026-01-01', title: id, file: null, text: 'x', ...over })
 let failLedger = false
+let duties: unknown[] = []
 const jumps: [string | null, FileJump][] = []
 const asked: string[] = []
 
 beforeEach(() => {
   failLedger = false
+  duties = []
   jumps.length = 0
   asked.length = 0
   vi.stubGlobal('fetch', async (url: string) => {
@@ -28,6 +30,7 @@ beforeEach(() => {
     if (path === '/api/tenancies') return json([{ id: 't1', unitId: 'u1', tenantName: 'Erika Muster', persons: 2, personHistory: [], start: '2024-01-01', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [] }])
     if (path === '/api/units') return json([{ id: 'u1', propertyId: 'p2', name: 'EG', areaM2: 50 }, { id: 'u2', propertyId: 'p2', name: 'OG', areaM2: 50 }])
     if (path === '/api/documents') return json([doc('Hausordnung', {}), doc('Grundriss', { unitId: 'u1' }), doc('Mietvertrag', { unitId: 'u1', tenancyId: 't1' })])
+    if (path === '/api/duties') return json({ today: '2026-12-23', items: duties })
     if (path === '/api/tenant-claims') return json({ claims: [], stale: [] })
     if (path === '/api/settlement-claims') return json({ claims: [], unassigned: [], staleDesignations: [] })
     const view = {
@@ -87,4 +90,15 @@ test('Scheitert das Mietkonto, steht der Fehler da, keine Zahl und kein „Nicht
   expect(d.queryByText(/ichts offen/)).toBeNull()
   expect(d.queryByText(/\d offen/)).toBeNull()
   expect(d.getByRole('region', { name: 'Wohnungen' })).toBeTruthy()
+})
+
+test('O1: Eine überfällige gesetzliche Prüfung steht vor den Mieten und führt zur Prüfung', async () => {
+  duties = [{ id: 'd1', dutyKey: 'smoke', title: 'Prüfung der Therme', equipmentId: 'g', equipmentLabel: 'Therme', kindLabel: 'Therme', unitId: null, unitName: null, meterId: null, norm: null, setting: null,
+    rank: 'due', applies: 'yes', responsible: 'landlord', nextDue: '2026-10-01', latestDue: null, lastDoneOn: '2025-10-01', lastDoneMissing: false, intervalMonths: 12, calendarYears: false, note: null }]
+  const d = await openFile()
+  const open = within(d.getByRole('region', { name: 'Was ist offen?' }))
+  const rows = await open.findAllByRole('listitem')
+  expect(rows[0]?.textContent).toContain('Prüfung der Therme')
+  fireEvent.click(open.getByRole('button', { name: 'Öffnen: Prüfung der Therme' }))
+  expect(jumps[0]).toEqual(['p2', { label: 'Prüfung öffnen', target: 'wartung', focus: { kind: 'duty', id: 'd1' } }])
 })

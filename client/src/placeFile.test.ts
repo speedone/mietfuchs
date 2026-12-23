@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
-import { nothingOpenText, openNotes, placeDevices, placeMeters, placeUnits, propertyFacts, propertyHistory, propertyOpenDamages, tenanciesOpen, unitOpenCount, unitFacts, unitHistory, unitOccupancy, unitOpenDamages, unitTenancies, type PlaceData, type PlaceMoney } from './placeFile'
-import type { Damage, Equipment, Meter, Reading, Property, RentStatementView, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
+import { nothingOpenText, openNotes, placeDevices, placeDue, placeMeters, placeUnits, propertyFacts, propertyHistory, propertyOpenDamages, tenanciesOpen, unitOpenCount, unitFacts, unitHistory, unitOccupancy, unitOpenDamages, unitTenancies, type PlaceData, type PlaceMoney } from './placeFile'
+import type { DutyListItem } from '../../shared/maintenance/duties.ts'
+import type { CustomReminder, Damage, Equipment, Meter, Reading, Property, RentStatementView, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
 
 const TODAY = '2026-12-23'
 const unit = (id: string, over: Partial<Unit> = {}): Unit => ({ id, propertyId: 'p', name: id.toUpperCase(), areaM2: 50, ...over } as Unit)
@@ -19,10 +20,10 @@ const view = (tenancyId: string, o: { arrears?: number; credit?: number; from?: 
 })
 const money = (views: RentStatementView[], o: Partial<PlaceMoney> = {}): PlaceMoney =>
   ({ views, settlements: { claims: [], unassigned: [], staleDesignations: [] }, claims: { claims: [], stale: [] }, plans: [], deposits: [], increases: [], ...o })
-const PROPERTY = { name: 'Haus Birke', address: '' }
+const PROPERTY = { name: 'Haus Birke', address: '', archivedOn: null }
 const data = (over: Partial<PlaceData> = {}): PlaceData => ({
   units: [unit('eg'), unit('og')], tenancies: [tenancy('alt', 'eg', '2020-01-01', '2023-12-31'), tenancy('neu', 'eg', '2024-01-01'), tenancy('oben', 'og', '2022-01-01')],
-  damages: [], works: [], equipment: [], meters: [], readings: [], ...over,
+  damages: [], works: [], equipment: [], meters: [], readings: [], duties: [], reminders: [], ...over,
 })
 
 test('Offen je Mietverhältnis nach der Regel seiner Akte: Rückstand, Guthaben nach dem Auszug, Kaution, lose Zahlung; Fremdes nicht', () => {
@@ -131,4 +132,60 @@ test('Objekt: Eckdaten nur, was eingetragen ist; Zimmer zählen nicht als Einhei
   const p = { id: 'p', name: 'Haus Birke', address: '', kind: 'mfh' } as unknown as Property
   expect(propertyFacts(p, [unit('eg'), unit('z1', { parentUnitId: 'eg' }), unit('og')])).toEqual([{ label: 'Art', value: 'Mehrfamilienhaus' }, { label: 'Einheiten', value: '2, dazu 1 Zimmer' }])
   expect(propertyFacts({ ...p, address: 'Birkenweg 1', lockKeys: [{ kind: 'Haustür', count: 5 }] }, []).map((f) => f.value)).toEqual(['Birkenweg 1', 'Mehrfamilienhaus', '0', '5 × Haustür'])
+})
+
+// ---------- Durchsicht von Wohnung und Objekt ----------
+
+test('W1: Ein Schaden am Haus mit betroffenem Mieter steht bei dessen Wohnung, mit Wohnung und Mieter genau einmal', () => {
+  const d = data({ damages: [damage('Haustür', { unitId: null, tenancyId: 'neu' }), damage('Fenster', { tenancyId: 'neu' }), damage('Dach', { unitId: null })] })
+  expect(unitOpenDamages(d, 'eg').map((o) => o.title)).toEqual(['Ganzes Haus, Schaden: Haustür', 'Schaden: Fenster'])
+  expect(unitOpenDamages(d, 'og')).toEqual([])
+  expect(unitHistory(d, 'eg').filter((e) => e.key.startsWith('damage:')).map((e) => e.text).sort()).toEqual(['Ganzes Haus, Schaden: Haustür', 'Schaden: Fenster'])
+  expect(unitOpenCount(d, tenanciesOpen(d.tenancies, money([view('alt'), view('neu'), view('oben')]), PROPERTY), 'eg')).toBe(2)
+})
+
+test('W2: Verlauf und Offenes der Wohnung nennen die Zimmer; die Zahl im Objekt zählt Zimmerposten nur beim Zimmer', () => {
+  const d = data({
+    units: [unit('wg'), unit('z1', { parentUnitId: 'wg' }), unit('z2', { parentUnitId: 'wg' })], tenancies: [tenancy('vogt', 'z1', '2024-01-01')],
+    equipment: [device('rwm-1', { unitId: 'z1' }), device('rwm-2', { unitId: 'z2' })],
+    works: [work('heizung', { unitId: 'z1' }), work('melder', { dutyEquipmentIds: ['rwm-2'], doneOn: '2026-04-30' }), work('alle', { dutyEquipmentIds: ['rwm-1', 'rwm-2'], doneOn: '2026-04-29' })],
+    damages: [damage('Fenster', { unitId: 'z1' }), damage('Küche', { unitId: 'wg' })],
+  })
+  expect(unitHistory(d, 'wg').map((e) => e.text)).toEqual(['Z1, Schaden: Fenster', 'Schaden: Küche', 'Z1, Reparatur: heizung', 'Z2, Reparatur: melder', 'Reparatur: alle', 'Z1, Mietbeginn'])
+  expect(unitHistory(d, 'z1').map((e) => e.text)).toEqual(['Schaden: Fenster', 'Reparatur: heizung', 'Reparatur: alle', 'Mietbeginn'])
+  expect(unitOpenDamages(d, 'wg').map((o) => o.title)).toEqual(['Z1, Schaden: Fenster', 'Schaden: Küche'])
+  const open = tenanciesOpen(d.tenancies, money([view('vogt', { arrears: 100 })]), PROPERTY)
+  expect(['wg', 'z1', 'z2'].map((id) => unitOpenCount(d, open, id))).toEqual([1, 2, 0])
+})
+
+const duty = (id: string, over: Partial<DutyListItem> = {}): DutyListItem =>
+  ({ id, dutyKey: 'smoke', title: 'Prüfung der Rauchwarnmelder', equipmentId: id, equipmentLabel: id, kindLabel: 'Rauchwarnmelder', unitId: 'eg', unitName: 'EG', meterId: null, norm: null, setting: null,
+    rank: 'due', applies: 'yes', responsible: 'landlord', nextDue: '2026-10-01', latestDue: null, lastDoneOn: '2025-10-01', lastDoneMissing: false, intervalMonths: 12, calendarYears: false, note: null, ...over } as unknown as DutyListItem)
+const reminder = (id: string, over: Partial<CustomReminder> = {}): CustomReminder =>
+  ({ id, propertyId: 'p', unitId: null, equipmentId: null, title: id, dueOn: '2026-11-01', anchorDay: 1, repeatMonths: null, note: null, doneOn: null, ...over })
+
+test('O1: Überfällige Prüfungen des Vermieters sind offen; Ausgeschaltetes, Fremdes, Künftiges und Unklares nicht', () => {
+  const d = data({
+    duties: [duty('m-eg'), duty('m-og', { unitId: 'og', unitName: 'OG' }), duty('aus', { applies: 'no' }), duty('weg', { responsible: 'community' }), duty('mieter', { responsible: 'tenant' }),
+      duty('spaeter', { nextDue: '2027-10-01' }), duty('unklar', { applies: 'unknown' }), duty('ohneDatum', { lastDoneMissing: true, lastDoneOn: null }),
+      duty('eich', { dutyKey: 'calibration', title: 'Eichfrist', unitId: null, unitName: null, meterId: 'z', equipmentId: null, nextDue: '2025-12-31' })],
+  })
+  const house = placeDue(d, TODAY, PROPERTY, null)
+  expect(house.map((o) => `${o.title}: ${o.text}`)).toEqual(['Prüfung der Rauchwarnmelder: Rauchwarnmelder: 2 Wohnungen, seit 01.10.2026 fällig, jährlich, zuletzt 01.10.2025', 'Eichfrist: eich, seit 31.12.2025 fällig, jährlich, zuletzt 01.10.2025'])
+  expect(house.map((o) => o.jump)).toEqual([{ label: 'Prüfungen öffnen', target: 'wartung', focus: { kind: 'duties' } }, { label: 'Zähler öffnen', target: 'zaehler', focus: { kind: 'meter', id: 'z' } }])
+  const flat = placeDue(d, TODAY, PROPERTY, 'eg')
+  expect(flat.map((o) => o.jump)).toEqual([{ label: 'Prüfung öffnen', target: 'wartung', focus: { kind: 'duty', id: 'm-eg' } }])
+  expect(unitOpenCount(d, tenanciesOpen(d.tenancies, money([view('alt'), view('neu'), view('oben')]), PROPERTY), 'eg', placeDue(d, TODAY, PROPERTY, 'eg', false))).toBe(1)
+  // Was erst nach dem Übergang fällig wurde, ist nicht mehr Sache des Veräußerers
+  expect(placeDue(d, TODAY, { ...PROPERTY, archivedOn: '2026-03-31' }, null).map((o) => o.title)).toEqual(['Eichfrist'])
+})
+
+test('O1: Überfällige eigene Termine an ihrem Ort, auch am Gerät der Wohnung oder in ihrem Zimmer; Erledigtes und Künftiges nicht', () => {
+  const d = data({
+    units: [unit('eg'), unit('z1', { parentUnitId: 'eg' }), unit('og')], equipment: [device('therme')],
+    reminders: [reminder('Filter', { equipmentId: 'therme' }), reminder('Bett', { unitId: 'z1' }), reminder('Dachrinne'), reminder('fertig', { doneOn: '2026-11-02' }), reminder('bald', { dueOn: '2026-12-31' }), reminder('alle', { propertyId: null })],
+  })
+  expect(placeDue(d, TODAY, PROPERTY, 'eg').map((o) => o.title)).toEqual(['Termin: Filter', 'Termin: Bett'])
+  expect(placeDue(d, TODAY, PROPERTY, null).map((o) => o.title)).toEqual(['Termin: Filter', 'Termin: Bett', 'Termin: Dachrinne', 'Termin: alle'])
+  expect(placeDue(d, TODAY, PROPERTY, 'z1')[0]?.jump).toEqual({ label: 'Termin öffnen', target: 'wartung', focus: { kind: 'reminder', id: 'Bett' } })
 })

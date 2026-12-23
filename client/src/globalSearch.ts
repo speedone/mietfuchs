@@ -97,7 +97,12 @@ export type SearchSection = {
 // Gruppen in fester Reihenfolge (vorhersehbar beim Tippen, Durchsicht des Entwurfs K2), Seiten und Lexikon zuletzt.
 export function searchSections(response: SearchResponse | null, local: readonly LocalHit[]): SearchSection[] {
   const out: SearchSection[] = []
-  for (const kind of SEARCH_DATA_KINDS) {
+  // Trifft die Suche den Namen eines Objekts besser als jeden Mieter und jede Wohnung, steht das Objekt zuerst (#1168): Die übrigen
+  // Treffer sind dann nur, was darin liegt
+  const best = (kind: SearchDataKind): number => Math.min(...(response?.groups.find((g) => g.kind === kind)?.hits ?? []).map((h) => h.tier))
+  const objectFirst = best('property') < Math.min(best('tenancy'), best('unit'))
+  const kinds = objectFirst ? ['property' as const, ...SEARCH_DATA_KINDS.filter((k) => k !== 'property')] : SEARCH_DATA_KINDS
+  for (const kind of kinds) {
     const g = response?.groups.find((x) => x.kind === kind)
     if (!g || g.hits.length === 0) continue
     out.push({ key: kind, label: GROUP_LABELS[kind].many, total: g.total, items: g.hits, note: g.total > g.hits.length ? `Die ersten ${g.hits.length} von ${g.total}. Suchen Sie genauer.` : null })
@@ -138,7 +143,7 @@ export function targetText(item: SearchItem, periodLabelOf: (propertyId: string 
   const where = (text: string): string => (isData(item) && item.propertyName ? `${text} · ${item.propertyName}` : text)
   switch (item.kind) {
     case 'tenancy': return where('Akte des Mieters')
-    case 'unit': return where('Akte der Wohnung')
+    case 'unit': return where('Akte der Einheit')
     case 'property': return where('Akte des Objekts')
     case 'costItem': return where(`Kosten › Positionen${item.period ? ` ${periodLabelOf(item.propertyId, item.period)}` : ''}`)
     case 'payment': return where(`Mietkonto › Zahlungen${item.calendarYear ? ` ${item.calendarYear}` : ''}`)

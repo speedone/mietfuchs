@@ -34,3 +34,19 @@ test('Auszüge eines Objekts: wie einzeln, je Einheit mit Zimmern, ohne fremde O
     assert.deepEqual(await s.api<RentIncrease[]>(`/api/rent-increases?property=${p}`), [])
   })
 })
+
+test('Dokumente einer Wohnung: samt denen ihrer Zimmer und an einem Schaden am Haus, der ihren Mieter betrifft', async () => {
+  await withEnv({ NKA_TEST_TODAY: '2026-12-05' }, async (s) => {
+    const unit = (name: string, body: Record<string, unknown> = {}) => post<Unit>(s, '/api/units', { name, areaM2: 50, participates: true, ...body })
+    const flat = await unit('EG'), top = await unit('OG')
+    const room = await unit('Zimmer 1', { parentUnitId: flat.id })
+    const t = await post<Tenancy>(s, '/api/tenancies', { unitId: room.id, tenantName: 'Vogt', persons: 1, start: '2024-01-01', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [] })
+    const damage = await post<{ id: string }>(s, '/api/damages', { title: 'Haustür', noticedOn: '2026-03-01', unitId: null, tenancyId: t.id })
+    const note = (title: string, body: Record<string, unknown>) => post<{ id: string }>(s, '/api/documents', { kind: 'notiz', date: '2026-04-01', title, text: 'x', ...body })
+    await note('Wohnung', { unitId: flat.id }); await note('Zimmer', { unitId: room.id }); await note('Mieter', { tenancyId: t.id }); await note('Tür', { damageId: damage.id }); await note('Oben', { unitId: top.id }); await note('Haus', {})
+    const titles = async (id: string) => (await s.api<{ title: string }[]>(`/api/documents?unit=${id}`)).map((d) => d.title).sort()
+    assert.deepEqual(await titles(flat.id), ['Mieter', 'Tür', 'Wohnung', 'Zimmer'])
+    assert.deepEqual(await titles(room.id), ['Mieter', 'Tür', 'Zimmer'])
+    assert.deepEqual(await titles(top.id), ['Oben'])
+  })
+})

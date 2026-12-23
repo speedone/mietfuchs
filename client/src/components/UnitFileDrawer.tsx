@@ -5,7 +5,7 @@ import { fmtDate, fmtEuro } from '../api'
 import { subjectOptions } from '../documentForm'
 import type { OccupancyRow } from '../occupancy'
 import { localToday } from '../periodForm'
-import { nothingOpenText, openNotes, placeDevices, placeMeters, placeUnits, tenanciesOpen, unitFacts, unitHistory, unitOccupancy, unitOpenDamages, unitTenancies, type PlaceData, type PlaceMoney } from '../placeFile'
+import { nothingOpenText, openNotes, placeDevices, placeDue, placeMeters, placeUnits, tenanciesOpen, unitFacts, unitHistory, unitOccupancy, unitOpenDamages, unitTenancies, type PlaceData, type PlaceMoney } from '../placeFile'
 import { loadPlace, loadPlaceMoney } from '../placeFileLoad'
 import { useOptionalProperty } from '../property'
 import type { FileJump, TenancyFileInput } from '../tenancyFile'
@@ -29,7 +29,7 @@ export default function UnitFileDrawer({ unitId, propertyId, name, onJump, onClo
   // Das Geld für sich: Scheitert es, bleibt der Rest der Akte erreichbar
   const loadBase = useCallback(async (signal: AbortSignal) => {
     const next = await loadPlace(propertyId, signal)
-    if (!next.units.some((u) => u.id === unitId)) throw new Error('Diese Wohnung gibt es nicht mehr.')
+    if (!next.units.some((u) => u.id === unitId)) throw new Error('Diese Einheit gibt es nicht mehr.')
     if (!signal.aborted) setData(next)
   }, [propertyId, unitId])
   const loadMoney = useCallback(async (signal: AbortSignal) => {
@@ -42,19 +42,19 @@ export default function UnitFileDrawer({ unitId, propertyId, name, onJump, onClo
   const unit = data?.units.find((u) => u.id === unitId)
   const row = data ? unitOccupancy(data, unitId, today) : null
   const parent = unit?.parentUnitId ? data?.units.find((u) => u.id === unit.parentUnitId) : undefined
-  const noun = data && unit ? unitWordAt(data.units, unit, today).noun : 'Wohnung'
-  const tenancies = data?.tenancies.filter((t) => t.unitId === unitId) ?? []
+  const noun = data && unit ? unitWordAt(data.units, unit, today).noun : 'Einheit'
+  const units = data?.units.filter((u) => u.id === unitId || u.parentUnitId === unitId) ?? []
 
   return (
     <Drawer open title={`Akte: ${unit?.name ?? name}`} width={680} cancelLabel="Schließen" onClose={onClose} value={adding}
       subtitle={<>{property && <><PropertyName propertyId={property.id} name={property.name} />{' › '}</>}{parent && <><UnitName unitId={parent.id} name={parent.name} propertyId={propertyId} />{' › '}</>}{parent ? 'Zimmer' : noun}</>}>
-      <LoadGate state={baseLoad.state} retry={baseLoad.retry} what="die Wohnung">
+      <LoadGate state={baseLoad.state} retry={baseLoad.retry} what="die Akte">
         <div className="stack">
           {data && unit && row && (
             <>
               <UnitFileBody data={data} unit={unit} row={row} propertyId={propertyId} today={today} property={property} money={money} onJump={onJump} moneyLoad={moneyLoad} />
               <FileDocuments propertyId={propertyId} path={`/api/documents?unit=${encodeURIComponent(unitId)}`} today={today} label={`Dokumente zu ${unit.name}`}
-                subjects={subjectOptions(property?.name ?? '', [unit], tenancies)} subject={`u:${unitId}`} adding={adding} onAdding={setAdding}
+                subjects={subjectOptions(property?.name ?? '', units, unitTenancies(data, unitId))} subject={`u:${unitId}`} adding={adding} onAdding={setAdding}
                 empty="Noch keine Dokumente zu dieser Einheit und ihren Mietern, etwa Grundriss, Fotos oder Mietvertrag." />
             </>
           )}
@@ -88,7 +88,7 @@ function UnitFileBody({ data, unit, row, propertyId, today, property, money, onJ
   return (
     <>
       <FileOpenSection today={today} money={moneyLoad} notes={openNotes(open)} empty={nothingOpenText(open)} onJump={onJump}
-        rows={[...tenancyOpenRows(open, propertyId), ...unitOpenDamages(data, unitId).map(openRow)]} />
+        rows={[...placeDue(data, today, property, unitId).map(openRow), ...unitOpenDamages(data, unitId).map(openRow), ...tenancyOpenRows(open, propertyId, (id) => (id === unitId ? '' : data.units.find((u) => u.id === id)?.name ?? ''))]} />
       {rooms.length > 0 && (
         <FileSection title="Zimmer">
           <FileRows onJump={onJump} many="Zimmer" rows={rooms.map((r) => ({
@@ -112,6 +112,7 @@ function UnitFileBody({ data, unit, row, propertyId, today, property, money, onJ
       {meters.length > 0 && <FileSection title="Zähler"><FileRows rows={meters.map(lineRow)} onJump={onJump} many="Zähler" /></FileSection>}
       {devices.length > 0 && <FileSection title="Ausstattung"><FileRows rows={devices.map(lineRow)} onJump={onJump} many="Geräte" /></FileSection>}
       <FileSection title="Verlauf">
+        {unitTenancies(data, unitId).length > 0 && <p className="muted">Zahlungen, Abrechnungen und Forderungen stehen in der Akte des Mieters.</p>}
         {history.length === 0 ? <p className="muted">Noch kein Eintrag.</p> : <FileRows onJump={onJump} many="Einträge" rows={history.map((e) => eventRow(e, propertyId))} />}
       </FileSection>
     </>

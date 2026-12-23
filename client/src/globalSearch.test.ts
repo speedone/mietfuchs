@@ -1,7 +1,7 @@
 // Globale Suche (#1060): Seiten und Lexikon im Client, Gruppen in fester Reihenfolge, „Alle … anzeigen“, Kontext,
 // „Öffnet: …“ und das Sprungziel je Art.
 import { describe, expect, it } from 'vitest'
-import type { SearchHit, SearchResponse } from '../../shared/search.ts'
+import type { SearchHit, SearchResponse, SearchTier } from '../../shared/search.ts'
 import { contextText, hitCount, jumpOf, listEntries, localSearch, opensSearch, searchSections, shortcutLabel, targetText, BADGES, type SearchItem } from './globalSearch'
 
 const hit = (over: Partial<SearchHit> & Pick<SearchHit, 'kind' | 'id'>): SearchHit => ({ propertyId: 'p1', propertyName: 'Lindenweg 12', title: 'Titel', detail: '', tier: 4, ...over })
@@ -37,6 +37,15 @@ describe('Gruppen', () => {
   it('in der festen Reihenfolge, Seiten und Lexikon zuletzt', () => {
     expect(sections.map((s) => s.label)).toEqual(['Mietverhältnisse', 'Kostenpositionen', 'Seiten und Lexikon'])
     expect(hitCount(sections)).toBe(8 + local.length)
+  })
+  it('trifft die Suche den Namen eines Objekts besser als Mieter und Wohnungen, steht das Objekt zuerst (#1168)', () => {
+    const of = (property: SearchTier, tenancy: SearchTier) => searchSections(response([
+      { kind: 'tenancy', total: 1, hits: [hit({ kind: 'tenancy', id: 't1', tier: tenancy })] },
+      { kind: 'unit', total: 1, hits: [hit({ kind: 'unit', id: 'u1', tier: 4 })] },
+      { kind: 'property', total: 1, hits: [hit({ kind: 'property', id: 'p1', tier: property })] },
+    ]), []).map((s) => s.key)
+    expect(of(0, 4)).toEqual(['property', 'tenancy', 'unit'])
+    expect(of(2, 2)).toEqual(['tenancy', 'unit', 'property'])
   })
   it('je Gruppe fünf, dann „Alle … anzeigen“; aufgeklappt alle', () => {
     const closed = listEntries(sections, new Set())
