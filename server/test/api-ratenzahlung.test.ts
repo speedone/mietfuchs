@@ -627,3 +627,16 @@ test('Wohnung mit Raten über Monate vor der Erfassung des neuen Objekts: die R�
   assert.deepEqual([v.paidCents, v.openCents, v.overdueCents, v.capped], [0, 0, 0, undefined])
   assert.deepEqual(v.untracked, [{ reason: 'unrecorded', from: '2026-03', cents: 100000 }])
 }))
+
+test('Wohnung mit Raten in ein verkauftes Objekt: die Rückfrage behauptet keinen späteren Beginn (#1188, Durchsicht K1)', () => withEnv({ NKA_TEST_TODAY: '2026-12-20' }, async (s) => {
+  const { a, b } = await twoHouses(s)
+  await rentFor(s, a, '2026-01')
+  await send(s, 'PUT', `/api/properties/${b.p.id}/archive`, { archivedOn: '2026-03-31', reason: 'verkauft' })
+  await post(s, `/api/installment-plans${a.q}`, {
+    tenancyId: a.t.id, subject: 'arrears', agreedOn: '2026-12-10', months: [{ month: '2026-03', cents: 50000 }, { month: '2026-04', cents: 50000 }],
+    rates: [{ dueOn: '2027-01-15', cents: 50000 }, { dueOn: '2027-02-15', cents: 50000 }],
+  })
+  const text = await errorFrom(await send(s, 'PUT', `/api/units/${a.u.id}${a.q}`, { propertyId: b.p.id }))
+  assert.match(text, /Anna: 500,00 € \(Mieten ab April 2026\)/)
+  assert.doesNotMatch(text, /späteren Monat/)
+}))
