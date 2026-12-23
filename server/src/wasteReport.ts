@@ -31,6 +31,7 @@ import { roomName } from '../../shared/rooms.ts'
 import { tenancyOverlaps } from '../../shared/tenancyOverlap.ts'
 import { garageLike, isNonResidential, kindAt } from '../../shared/unitKind.ts'
 import { baseUsage, usageAt, usageChangesOf } from '../../shared/unitUsage.ts'
+import { everInhabited } from '../../shared/personStages.ts'
 
 export const WASTE_COUNT_DAY_DEFAULT = 1
 
@@ -57,8 +58,7 @@ function neverInhabited(u: Unit, tenancies: readonly Tenancy[]): boolean {
   if (u.areaM2 > 0 || u.parentUnitId) return false
   const everSelf = baseUsage(u) === 'eigen' || usageChangesOf(u).some((c) => c.usage === 'eigen')
   if (everSelf && u.selfPersons !== 0) return false
-  // Mit Staffel zählt nur sie (wie `personsOn`): `persons` steht ohne eigene Angabe auf 1
-  return tenancies.every((t) => ((t.personHistory ?? []).length > 0 ? t.personHistory.every((e) => e.persons === 0) : t.persons === 0))
+  return !tenancies.some(everInhabited)
 }
 
 // Derselbe Eingang ohne Rücksicht auf Groß, Klein, Leerraum und die Trennung der Zeilen (Durchsicht S4): alle Teile der
