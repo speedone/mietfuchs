@@ -3,6 +3,7 @@
 // Meldungen, Schäden und Arbeiten. Jede Zeile nennt den Ort, an dem man sie bearbeitet; die Akte selbst ändert nichts.
 import { fmtDate, fmtEuro } from './api'
 import { depositKindText, depositStateText, formWithoutMoney } from './depositForm'
+import { DEPOSIT_ATTENTION_LABELS, depositAttention } from './depositOverview'
 import type { JumpTarget } from './focus'
 import { arrearsPlanLine } from './installmentForm'
 import { SETTLEMENT_CLAIMS_TARGET, TENANT_CLAIMS_TARGET } from './jumpTargets'
@@ -26,7 +27,7 @@ export type FileOpenItem = { key: string; title: string; text: string; tone: 're
 export type FileEvent = { key: string; date: string; text: string; jump: FileJump | null }
 export type TenancyFileInput = StandingData & {
   tenancy: Tenancy
-  property: Pick<Property, 'name' | 'address' | 'rentElsewhereFrom' | 'periodRules'> | null
+  property: Pick<Property, 'name' | 'address' | 'rentElsewhereFrom' | 'periodRules' | 'archivedOn' | 'archiveReason'> | null
   increases: readonly RentIncrease[]
   damages: readonly Damage[]
   works: readonly WorkEntry[]
@@ -129,8 +130,13 @@ export function fileOpenItems(i: TenancyFileInput): FileOpenItem[] {
   }
   const deposit = depositState(i.tenancy, own(i.deposits, id))
   const agreed = i.tenancy.depositCents ?? null
-  if (deposit.derived && ended && deposit.balanceCents > 0) {
-    out.push({ key: 'deposit', title: 'Kaution', tone: 'neutral', text: `${fmtEuro(deposit.balanceCents)} liegen noch bei Ihnen, das Mietverhältnis ist beendet`, jump: depositJump(id) })
+  const attention = depositAttention(i.tenancy, own(i.deposits, id), i.property ?? {}, asOf)
+  const acquirer = attention === 'handOver' || attention === 'settleOrHandOver' ? DEPOSIT_ATTENTION_LABELS[attention] : null
+  if (attention === 'checkHandOver') {
+    out.push({ key: 'deposit', title: 'Kaution', tone: 'neutral', text: 'Übergabe an den Erwerber gebucht, das Objekt ist aber nicht als verkauft oder übertragen archiviert', jump: depositJump(id) })
+  } else if (deposit.derived && deposit.balanceCents > 0 && (ended || acquirer !== null)) {
+    const why = attention === 'handOver' ? acquirer : `das Mietverhältnis ist beendet${acquirer !== null ? `: ${acquirer}` : ''}`
+    out.push({ key: 'deposit', title: 'Kaution', tone: 'neutral', text: `${fmtEuro(deposit.balanceCents)} liegen noch bei Ihnen, ${why}`, jump: depositJump(id) })
   } else if (deposit.derived) {
     const missing = (agreed ?? 0) - deposit.receivedCents
     if (!ended && !formWithoutMoney(i.tenancy) && missing > 0) out.push({ key: 'deposit', title: 'Kaution', tone: 'neutral', text: `${fmtEuro(missing)} von ${fmtEuro(agreed ?? 0)} noch nicht eingegangen`, jump: depositJump(id) })
@@ -143,8 +149,8 @@ export function fileOpenItems(i: TenancyFileInput): FileOpenItem[] {
     const missing = noMoney ? (i.tenancy.depositStatus != null && form ? `${DEPOSIT_FORM_LABELS[form]} über ${fmtEuro(agreed ?? 0)} vereinbart, noch nicht als erhalten vermerkt` : null)
       : `${fmtEuro(agreed ?? 0)} vereinbart, kein Eingang erfasst`
     const text = deposit.status === 'offen' ? (agreed !== null && agreed > 0 ? missing : null)
-      : deposit.status !== 'zurückgezahlt' && (ended || deposit.status === 'teilweise')
-        ? `laut Stammdaten ${DEPOSIT_STATUS_LABELS[deposit.status]}${agreed !== null ? ` (vereinbart ${fmtEuro(agreed)})` : ''}${ended ? ', Rückgabe oder Abrechnung nicht erfasst' : ''}` : null
+      : deposit.status !== 'zurückgezahlt' && (ended || acquirer !== null || deposit.status === 'teilweise')
+        ? `laut Stammdaten ${DEPOSIT_STATUS_LABELS[deposit.status]}${agreed !== null ? ` (vereinbart ${fmtEuro(agreed)})` : ''}${ended ? ', Rückgabe oder Abrechnung nicht erfasst' : acquirer !== null ? `, ${acquirer}` : ''}` : null
     if (text !== null) out.push({ key: 'deposit', title: 'Kaution', tone: 'neutral', text, jump: depositJump(id) })
   }
   for (const x of i.increases) {
@@ -158,6 +164,9 @@ export function fileOpenItems(i: TenancyFileInput): FileOpenItem[] {
   }
   return out
 }
+
+// Unter „Nichts offen“: was die Akte nicht zeigt, weil es nicht am Mieter hängt, und wo es steht.
+export const FILE_ELSEWHERE = 'Ausstehende Abrechnungen und anstehende Prüfungen nennt das Cockpit unter „Demnächst fällig“.'
 
 // Was Mietfuchs zur Miete nicht weiß (keine Mieten erfasst, Monate vor dem Beginn der Erfassung, anderes Programm, Verkauf),
 // auch neben einem geführten Konto. `null`, wenn der Stand ohne Vorbehalt gilt.

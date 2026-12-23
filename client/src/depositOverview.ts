@@ -54,6 +54,18 @@ export function handOverToCheck(entries: readonly DepositEntry[], archive: Pick<
   }
   return openCents > 0
 }
+// Was an der Kaution eines Mietverhältnisses zu tun ist; `null`, wenn nichts. Dieselbe Regel für den Reiter „Kautionen“ und die
+// Akte (#1168). `own`: nur die Buchungen dieses Mietverhältnisses.
+export function depositAttention(t: Tenancy, own: readonly DepositEntry[], archive: Pick<Property, 'archivedOn' | 'archiveReason'>, today: string): DepositAttention | null {
+  const state = depositState(t, own)
+  const acquirer = acquirerAttention(t, state, archive, today)
+  if (acquirer !== null) return acquirer
+  if (handOverToCheck(own, archive)) return 'checkHandOver'
+  if (depositsAfterMoveOut([t], own, today).length > 0) return 'settle'
+  if (state.derived || (state.status !== 'erhalten' && state.status !== 'teilweise')) return null
+  if (t.end !== null && t.end <= today) return 'check'
+  return !formWithoutMoney(t) && transferred(archive, today) ? 'handOver' : null
+}
 export const ACQUIRER_TEXTS = { settleOrHandOver: DEPOSIT_ACQUIRER_TEXT, handOver: HAND_OVER_TEXT } as const
 
 // Ein archiviertes Objekt steht im Reiter und im Bericht nur, solange dort eine Kaution liegt oder etwas zu tun ist
@@ -146,10 +158,8 @@ export function depositOverview(
       ? agreedCents - state.receivedCents : null
     const storedHeld = !state.derived && (state.status === 'erhalten' || state.status === 'teilweise')
     const check = storedHeld && ended
-    const acquirer = acquirerAttention(t, state, archive, today)
-    const recheck = handOverToCheck(own, archive)
-    const bookFirst = storedHeld && !ended && !formWithoutMoney(t) && transferred(archive, today)
-    const attention: DepositAttention | null = acquirer ?? (recheck ? 'checkHandOver' : unsettled ? 'settle' : check ? 'check' : bookFirst ? 'handOver' : null)
+    const attention = depositAttention(t, own, archive, today)
+    const bookFirst = storedHeld && attention === 'handOver'
     const notes: string[] = []
     if (missing !== null) notes.push(`noch nicht eingegangen: ${fmtEuro(missing)}`)
     if (state.derived && receivedOverAgreed(state, t)) notes.push(DEPOSIT_OVER_TEXT)

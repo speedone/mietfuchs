@@ -283,3 +283,18 @@ test('Als gezahlt angerechnete Vorauszahlung: offen ist nur der Teil, der in der
   v.statement.account = { notDemandableCents: 20000, notDemandable: [{ reason: 'creditedAsPaid', label: '2025', cents: 20000, differenceCents: 10000 }], deferredCents: 0, closingBalanceCents: -20000 }
   expect(open(input({ view: v }))).toEqual(['Miete: 100,00 € Vorauszahlungen offen, nicht mehr einzeln einforderbar (über die Abrechnung)'])
 })
+
+test('Verkauftes Objekt: die Kaution eines bleibenden Mieters ist noch dem Erwerber zu übergeben', () => {
+  const sold = { name: 'H', address: '', archivedOn: '2026-03-31', archiveReason: 'verkauft' as const }
+  const t = { ...TENANCY, depositCents: 100000 }
+  const received = { id: 'k', tenancyId: 't1', kind: 'received' as const, date: '2024-01-01', amountCents: 100000 }
+  expect(open(input({ property: sold, tenancy: t, deposits: [received] }))).toEqual(['Kaution: 1.000,00 € liegen noch bei Ihnen, noch dem Erwerber zu übergeben'])
+  expect(open(input({ property: sold, tenancy: { ...t, end: '2026-06-30' }, deposits: [received] }))).toEqual(['Kaution: 1.000,00 € liegen noch bei Ihnen, das Mietverhältnis ist beendet: abrechnen oder dem Erwerber übergeben'])
+  expect(open(input({ property: sold, tenancy: { ...t, depositStatus: 'erhalten' } }))).toEqual(['Kaution: laut Stammdaten erhalten (vereinbart 1.000,00 €), noch dem Erwerber zu übergeben'])
+  // Der Übergang steht noch bevor, oder die Kaution ist übergeben
+  expect(open(input({ property: { ...sold, archivedOn: '2027-03-31' }, tenancy: t, deposits: [received] }))).toEqual([])
+  const given = [received, { ...received, id: 'g', kind: 'handedOver' as const, date: '2026-04-02' }]
+  expect(open(input({ property: sold, tenancy: t, deposits: given }))).toEqual([])
+  // Übergabe gebucht, das Objekt aber nicht als verkauft archiviert
+  expect(open(input({ tenancy: t, deposits: given }))).toEqual(['Kaution: Übergabe an den Erwerber gebucht, das Objekt ist aber nicht als verkauft oder übertragen archiviert'])
+})
