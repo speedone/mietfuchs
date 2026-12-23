@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { applyMigrations, connect, loadMigrations } from '../src/db/client.ts'
+import { migrateUpTo } from '../testing/migrateUpTo.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { readDepositEntries, readTenancies } from '../src/db/read.ts'
 import { createEntity, updateEntity } from '../src/db/repository.ts'
@@ -48,7 +49,11 @@ test('Kautionsbuchungen: Bedingungen der Tabelle', async () => {
     assert.throws(() => c.exec(insert('x', `'05.01.2025', 'received', 100, NULL, NULL`)), /deposit_entries_date_valid/)
     c.exec(insert('d2', `'2025-06-01', 'applied', 30000, 'rent', 'p'`))
     c.exec(insert('d3', `'2025-07-01', 'applied', 5000, 'damage', NULL`))
-    assert.equal(c.rows('SELECT id FROM deposit_entries ORDER BY rowid').length, 3)
+    // #1169: die Übergabe an den Erwerber, ohne Zweck und ohne Zahlung
+    c.exec(insert('d4', `'2025-08-01', 'handedOver', 5000, NULL, NULL`))
+    assert.throws(() => c.exec(insert('x', `'2025-08-01', 'handedOver', 100, 'other', NULL`)), /deposit_entries_purpose_valid/)
+    assert.throws(() => c.exec(insert('x', `'2025-08-01', 'handedOver', 100, NULL, 'p'`)), /deposit_entries_payment_valid/)
+    assert.equal(c.rows('SELECT id FROM deposit_entries ORDER BY rowid').length, 4)
   })
 })
 
@@ -133,5 +138,33 @@ test('Kautionsbuchungen: mehrere in einem Zug, ganz oder gar nicht', async () =>
   } finally {
     opened.close()
     fs.rmSync(dataDir, { recursive: true, force: true })
+  }
+})
+
+// #1169: Der Schritt baut die Tabelle neu. Buchungen, die gebundene Zahlung und die Zuordnung eines Kontoumsatzes hängen daran.
+test('Migration 0166: Buchungen, gebundene Zahlung und Zuordnung des Kontoumsatzes überstehen den Neubau', async () => {
+  const dir = tempDir()
+  try {
+    const c = await migrateUpTo(dir, '0166_kaution_erwerber')
+    c.exec(`INSERT INTO units (id, property_id, name, area_m2, participates) VALUES ('u', 'objekt-1', 'EG', 50, 1)`)
+    c.exec(`INSERT INTO tenancies (id, unit_id, tenant_name, persons, start) VALUES ('t', 'u', 'Mieter', 1, '2025-01-01')`)
+    c.exec(`INSERT INTO payments (id, tenancy_id, date, amount_cents) VALUES ('p', 't', '2025-06-01', 30000)`)
+    c.exec(insert('z', `'2025-01-05', 'received', 240000, NULL, NULL`))
+    c.exec(insert('a', `'2025-06-01', 'applied', 30000, 'rent', 'p'`))
+    c.exec(`INSERT INTO bank_accounts (id, iban, label) VALUES ('k', 'DE89370400440532013000', 'Konto')`)
+    c.exec(`INSERT INTO bank_imports (id, account_id, file_sha256, file_name, format, from_date, to_date, imported_at, fingerprint_version) VALUES ('i', 'k', 'h', 'a.xml', 'camt.053', '2025-01-01', '2025-01-31', '2025-02-01', 1)`)
+    c.exec(`INSERT INTO bank_transactions (id, account_id, import_id, booking_date, amount_cents, fingerprint, purpose) VALUES ('x', 'k', 'i', '2025-01-05', 240000, 'f', 'Kaution')`)
+    c.exec(`INSERT INTO bank_transaction_links (id, transaction_id, deposit_entry_id, created) VALUES ('l', 'x', 'z', 1)`)
+    const all = () => [c.rows('SELECT * FROM deposit_entries ORDER BY rowid'), c.rows('SELECT * FROM bank_transaction_links'), c.rows('SELECT * FROM payments')]
+    const before = all()
+    applyMigrations(c, await loadMigrations())
+    assert.deepEqual(all(), before)
+    assert.deepEqual(c.rows('PRAGMA foreign_key_check'), [])
+    c.exec(insert('h', `'2025-08-01', 'handedOver', 210000, NULL, NULL`))
+    c.exec(`DELETE FROM deposit_entries WHERE id = 'z'`)
+    assert.deepEqual(c.rows('SELECT id FROM bank_transaction_links'), [], 'der Verweis zeigt auf die neue Tabelle')
+    c.close()
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
   }
 })

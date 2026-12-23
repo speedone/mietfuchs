@@ -56,7 +56,7 @@ function PartFields({ row, part, index, tenancies, claims, preferred, onChange, 
         <select aria-label="Art" value={part.target ?? ''} onChange={(e) => onChange({ target: (e.target.value || null) as RowTarget | null })}>
           <option value="">Bitte wählen</option>
           {/* Verknüpfen gibt es nur am Teil, der die erfasste Buchung trägt (Durchsicht Teil 3, M5). */}
-          {targetOptionsFor(row.tx, part.target, claims.some((c) => c.tenancyId === part.tenancyId && c.openCents < 0), claims.some((c) => c.arrears && (part.tenancyId === null || c.tenancyId === part.tenancyId))).filter((o) => part.refId !== undefined || (o.value !== 'existingPayment' && o.value !== 'existingDeposit')).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          {targetOptionsFor(row.tx, part.target, claims.some((c) => c.tenancyId === part.tenancyId && c.openCents < 0), claims.some((c) => c.arrears && (part.tenancyId === null || c.tenancyId === part.tenancyId)), tenancies.some((t) => t.mayHandOver && (part.tenancyId === null || t.id === part.tenancyId))).filter((o) => part.refId !== undefined || (o.value !== 'existingPayment' && o.value !== 'existingDeposit')).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       </label>
       {/* #1035, #900: Für welche sonstige Forderung; Pflicht bei dieser Art. Beim Ausgang die zu viel gezahlte, die er erstattet. */}

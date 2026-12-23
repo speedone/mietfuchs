@@ -522,7 +522,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Der Reiter **„Kautionen“** des Mietkontos (bei mehreren Objekten mit der Wahl „Alle Objekte“) zeigt alle Kautionen mit vereinbarter Höhe, Form, Eingängen, Erträgen, Verrechnungen und Rückzahlungen und dem
    Stand laut den Kautionsbuchungen, mit Summe je Objekt; ausgezogene Mieter, deren Kaution noch nicht abgerechnet ist,
    stehen vorn. Hast du das Objekt verkauft oder übertragen und der Mieter bleibt, steht bei einer Kaution, die noch bei dir liegt,
-   „dem Erwerber übergeben“.
+   „noch dem Erwerber zu übergeben“. Mit „Übergabe erfassen“ unter „Mehr“, „Kaution führen“ buchst du die Weitergabe
+   ([#1169](https://github.com/speedone/mietfuchs/issues/1169)): Sie zählt nicht als Rückzahlung, steht in Übersicht, Druck und CSV in einer
+   eigenen Spalte, und im Kontoauszug gibt es dafür die Art „Kaution an den Erwerber übergeben“. Du haftest danach weiter,
+   falls der Mieter die Kaution vom Erwerber nicht bekommt (§ 566a BGB).
    Nach dem Auszug gibt es eine druckbare Aufstellung mit Einbehalt und dem, was auszuzahlen bleibt, und das
    Cockpit erinnert, solange noch Geld bei dir liegt. Bei einem verpfändeten Sparbuch oder einer Bürgschaft
    (Kautionsversicherung) fließt kein Geld; dort druckst du nach dem Auszug ein **Schreiben zur Freigabe**: Es gibt

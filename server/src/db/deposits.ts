@@ -12,12 +12,13 @@
 import { eq } from 'drizzle-orm'
 import type { Database, Executor } from './client.ts'
 import { retitleCurrentGroup } from './journal.ts'
-import { linkedTargetRefusal, signedDeposit } from './bankGuard.ts'
+import { linkedTargetRefusal } from './bankGuard.ts'
 import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readStock, readTenancies } from './read.ts'
 import { claimDesignationProblem, insertEntityIn, isCalendarDay, replaceBoundPaymentIn, rulesForProperty } from './repository.ts'
 import { bankTransactionLinks, DEPOSIT_ENTRY_KINDS, DEPOSIT_PURPOSES, depositEntries, payments, properties, tenancies, unitNoConnection, units } from './schema.ts'
 import { plantRules, servesUnit, settledSeparately } from '../../../shared/heatingPeriod.ts'
-import { depositProblem } from '../../../shared/deposit.ts'
+import { handOverProblem } from '../../../shared/archive.ts'
+import { depositDelta, depositProblem } from '../../../shared/deposit.ts'
 import { hasHeatingCost, itemReaches, mayGetSettlementIn, settlesHeating } from '../../../shared/heatingModel.ts'
 import { HEATING_CATEGORY } from '../../../shared/heating.ts'
 import { periodLabel, periodsBetween, settlementDeadline } from '../../../shared/period.ts'
@@ -67,7 +68,7 @@ function mergeEntry(current: DepositEntry | null, id: string, body: unknown): De
   const kindField = fieldOf(body, 'kind')
   const kindRaw = kindField.given ? kindField.value : current?.kind
   const kind: DepositEntryKind | undefined = DEPOSIT_ENTRY_KINDS.find((k) => k === kindRaw)
-  if (!kind) throw new DepositError(400, 'Unbekannte Art der Kautionsbuchung. Möglich sind Eingang, Ertrag, Verrechnung und Rückzahlung.')
+  if (!kind) throw new DepositError(400, 'Unbekannte Art der Kautionsbuchung. Möglich sind Eingang, Ertrag, Verrechnung, Rückzahlung und Übergabe an den Erwerber.')
 
   const amountField = fieldOf(body, 'amountCents')
   const amountCents = amountField.given ? amountField.value : current?.amountCents
@@ -187,11 +188,22 @@ async function insertBoundPayment(tx: Executor, e: DepositEntry, kind: BoundKind
   return paymentId
 }
 
+// Übergabe an den Erwerber (#1169): nur eine neue wird geprüft. Eine gebuchte bleibt änderbar, auch wenn das Objekt inzwischen
+// wiederhergestellt ist.
+async function guardHandOver(db: Executor, before: DepositEntry | null, after: DepositEntry): Promise<void> {
+  if (after.kind !== 'handedOver' || before?.kind === 'handedOver') return
+  const [row] = await db.select({ archivedOn: properties.archivedOn, archiveReason: properties.archiveReason }).from(tenancies)
+    .innerJoin(units, eq(tenancies.unitId, units.id)).innerJoin(properties, eq(units.propertyId, properties.id)).where(eq(tenancies.id, after.tenancyId))
+  const problem = row ? handOverProblem(row) : null
+  if (problem !== null) throw new DepositError(400, problem)
+}
+
 async function insertIn(db: Executor, id: string, body: unknown, pending: DepositEntry[], newId: () => string): Promise<DepositEntry> {
   const merged = mergeEntry(null, id, body)
   if ((await propertyOfTenancy(db, merged.tenancyId)) === null) {
     throw new DepositError(404, 'Dieses Mietverhältnis gibt es nicht (mehr). Bitte laden Sie die Seite neu; gespeichert wurde nichts.')
   }
+  await guardHandOver(db, null, merged)
   pending.push(merged)
   guardBalance(pending.filter((e) => e.tenancyId === merged.tenancyId))
   await guardApplied(db, null, merged)
@@ -232,9 +244,10 @@ export async function updateDepositEntry(db: Database, id: string, body: unknown
     const before = all.find((e) => e.id === id)
     if (!before) return null
     const merged = mergeEntry(before, id, body)
+    await guardHandOver(tx, before, merged)
     guardBalance(all.filter((e) => e.tenancyId === merged.tenancyId).map((e) => (e.id === id ? merged : e)))
     // Einem Kontoumsatz zugeordnet (#188): senken ja, über den Umsatz heben, die Richtung wechseln oder umhängen nicht.
-    const refusal = await linkedTargetRefusal(tx, { depositEntryId: id }, before, { tenancyId: merged.tenancyId, kind: merged.kind, cents: signedDeposit(merged.kind, merged.amountCents) })
+    const refusal = await linkedTargetRefusal(tx, { depositEntryId: id }, before, { tenancyId: merged.tenancyId, kind: merged.kind, cents: depositDelta(merged) })
     if (refusal) throw new DepositError(409, refusal)
     await guardApplied(tx, before, merged)
     const kind = boundKind(merged)

@@ -768,9 +768,10 @@ export type DepositStatus = 'offen' | 'erhalten' | 'teilweise' | 'zurückgezahlt
 // Kautionsbuchungen (#228): was mit der Sicherheit eines Mietverhältnisses geschehen ist. Jede Buchung bewegt Geld,
 // der Betrag ist immer größer 0, die Richtung ergibt die Art: `received` (vom Mieter eingegangen, auch jede Rate) und
 // `interest` (Ertrag der Anlage, § 551 Abs. 3 Satz 3 BGB) erhöhen den Stand, `applied` (mit einer eigenen Forderung
-// verrechnet) und `refunded` (an den Mieter ausgezahlt) mindern ihn. Die Kaution ist keine Einnahme und steht deshalb
+// verrechnet), `refunded` (an den Mieter ausgezahlt) und `handedOver` (#1169, nach Verkauf oder Übertragung dem Erwerber
+// übergeben, § 566a BGB; keine Rückzahlung) mindern ihn. Die Kaution ist keine Einnahme und steht deshalb
 // nie in `payments`; der Stand ist `depositState` (shared/deposit.ts).
-export type DepositEntryKind = 'received' | 'interest' | 'applied' | 'refunded'
+export type DepositEntryKind = 'received' | 'interest' | 'applied' | 'refunded' | 'handedOver'
 // Womit verrechnet wurde, nur bei `applied`.
 export type DepositPurpose = 'rent' | 'settlement' | 'damage' | 'other'
 // `account`: Kautionskonto oder Sparbuch auf den Namen des Vermieters; `pledged`: verpfändetes Sparbuch des Mieters;
@@ -5518,7 +5519,7 @@ export type BankLinkTarget =
   // `designatedClaim` (#1035, #900): nur mit `kind: 'tenantClaim'`, die Forderung wie an der Zahlung (shared/claims.ts).
   | { type: 'newPayment'; kind: PaymentKind; designatedMonth?: string; designatedSettlement?: string; designatedClaim?: string }
   | { type: 'existingPayment'; paymentId: string }
-  | { type: 'deposit'; kind: 'received' | 'refunded' }
+  | { type: 'deposit'; kind: 'received' | 'refunded' | 'handedOver' }
   | { type: 'existingDeposit'; depositEntryId: string }
 
 // `parts` (#308): Der Vorschlag teilt den Umsatz auf, etwa Miete und Nachzahlung in einer Überweisung; die Teile ergeben

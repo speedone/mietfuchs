@@ -180,17 +180,33 @@ function rentLead(f: ArchiveFacts): { text: string; norm: string | null } {
 export const depositMayPassToAcquirer = (end: string, archive: { archivedOn?: string | null; archiveReason?: ArchiveReason | null }): boolean =>
   typeof archive.archivedOn === 'string' && archive.archivedOn !== '' && passesToAcquirer(archive.archiveReason) && end >= archive.archivedOn
 
-// Kaution eines Mietverhältnisses, das vor dem Übergang endete (Praxistest vor 0.22): Sie bleibt beim Veräußerer, denn in
-// das Abwicklungsverhältnis und die Kautionsabrede eines vor dem Eigentumswechsel ausgezogenen Mieters tritt der Erwerber
-// nicht ein (BGH VIII ZR 219/06, Leitsatz a, Rn. 8 bis 11; Rechtsgrundlagen 1). Ohne Übergang auf einen anderen ist sie
-// ohnehin Sache des Vermieters.
+// Darf eine Übergabe der Kaution an den Erwerber gebucht werden (#1169)? Der Satz der Ablehnung oder `null`. Nur nach Verkauf
+// oder Übertragung. Der Tag der Übergabe bleibt frei: Sie kann vor wie nach dem Übergang von Nutzen und Lasten liegen. Eine
+// Regel für Buchung, Auswahl und Kontoauszug.
+type ArchiveState = { archivedOn?: string | null; archiveReason?: ArchiveReason | null }
+export const handOverProblem = (archive: ArchiveState): string | null =>
+  archive.archivedOn && passesToAcquirer(archive.archiveReason) ? null
+    : 'Eine Kaution übergeben Sie nur, wenn das Objekt verkauft oder übertragen ist. Archivieren Sie es zuerst mit diesem Grund: in den Stammdaten in der Karte „Objekt“ unter „Mehr“ bei „Archivieren …“.'
+
+// Endete das Mietverhältnis vor dem Übergang, fragt die Oberfläche vor der Übergabe nach und sperrt nicht: Nicht ein tritt der
+// Erwerber nur, wenn der Mieter vor dem Eigentumswechsel auch ausgezogen ist (BGH VIII ZR 219/06, Leitsatz a, Rn. 8). Wohnt er
+// trotz Vertragsende noch dort, soll er nach wohl herrschender Meinung in das Abwicklungsverhältnis eintreten (Rn. 9). Weder
+// Auszug noch Eintragung kennt Mietfuchs.
+export const handOverQuestion = (tenancy: { end: string | null }, archive: ArchiveState): string | null =>
+  tenancy.end === null || !archive.archivedOn || handOverProblem(archive) !== null || tenancy.end >= archive.archivedOn ? null
+    : `Das Mietverhältnis endete am ${germanDate(tenancy.end)}, vor dem Übergang am ${germanDate(archive.archivedOn)}. Ist der Mieter ausgezogen, bevor der Erwerber im Grundbuch eingetragen wurde, tritt dieser nicht in die Kaution ein, und Sie rechnen sie selbst mit dem Mieter ab (BGH, Urteil vom 04.04.2007, VIII ZR 219/06, Leitsatz a). Buchen Sie die Übergabe nur, wenn Sie das Geld wirklich weitergegeben haben.`
+
+// Kaution eines Mietverhältnisses, das vor dem Übergang endete (Praxistest vor 0.22): Ist der Mieter auch vor dem
+// Eigentumswechsel ausgezogen, bleibt sie beim Veräußerer; sonst tritt der Erwerber ein (wie `handOverQuestion`, dort die
+// Fundstellen). Beides kennt Mietfuchs nicht, der Satz nennt deshalb beide Wege. Ohne Übergang auf einen anderen ist sie ohnehin
+// Sache des Vermieters.
 function depositOfEnded(f: ArchiveFacts, d: { tenancyId: string; tenantName: string; balanceCents: number; endedOn: string }): ArchiveOpenItem {
-  const head = `Kaution ${d.tenantName}: ${euro(d.balanceCents)}. Das Mietverhältnis endete am ${germanDate(d.endedOn)}, vor dem Übergang; die Kaution rechnen Sie selbst mit dem Mieter ab.`
-  if (!passesToAcquirer(f.reason)) return { kind: 'deposit', tenancyId: d.tenancyId, text: head, norm: null }
+  const head = `Kaution ${d.tenantName}: ${euro(d.balanceCents)}. Das Mietverhältnis endete am ${germanDate(d.endedOn)}, vor dem Übergang`
+  if (!passesToAcquirer(f.reason)) return { kind: 'deposit', tenancyId: d.tenancyId, text: `${head}; die Kaution rechnen Sie selbst mit dem Mieter ab.`, norm: null }
   return {
     kind: 'deposit',
     tenancyId: d.tenancyId,
-    text: `${head} Der Erwerber tritt in die Kautionsabrede eines vor seinem Eintritt ausgezogenen Mieters nicht ein; übergeben Sie ihm diese Kaution nicht.`,
+    text: `${head}. Ist der Mieter ausgezogen, bevor der Erwerber im Grundbuch eingetragen wurde, rechnen Sie sie selbst mit dem Mieter ab und übergeben sie nicht; der Erwerber tritt in die Kautionsabrede dann nicht ein. War der Mieter da noch in der Wohnung, tritt der Erwerber nach überwiegender Ansicht ein.`,
     norm: 'BGH, Urteil vom 04.04.2007, VIII ZR 219/06, Leitsatz a, Rn. 8 bis 11',
   }
 }

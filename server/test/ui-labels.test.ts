@@ -79,6 +79,8 @@ const RETIRED = [
   'Zeitraum der Heizung', 'Getrennte Heizkostenabrechnung',
   // sechzehnte Durchsicht: ein Backup wird überall „eingespielt“
   'Backup wiederherstellen …', '⬆ Backup wiederherstellen …',
+  // #1169: die Marke einer offenen Übergabe der Kaution, neben „an den Erwerber übergeben“ nicht zu unterscheiden
+  'dem Erwerber übergeben',
 ]
 test('Meldungen und Anleitungen zitieren keine abgelöste Beschriftung (#346 Schritt 7)', () => {
   const found: string[] = []

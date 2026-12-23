@@ -36,7 +36,13 @@ export default function UnitFeaturesDrawer({ features, onClose, onChanged }: {
   const result = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
   // Das Feld oder der Knopf, der den Fokus hatte, ist nach dem Schritt weg
-  useEffect(() => { if (done !== null) result.current?.focus() }, [done])
+  // Ohne Meldung zurück auf die Liste, die immer stehen bleibt. Beides im selben Effekt: Ein Fokus gleich beim Klick auf
+  // „Schließen“ verlöre gegen den noch ausstehenden auf die Meldung, und die ist dann weg.
+  const dismissed = useRef(false)
+  useEffect(() => {
+    if (done !== null) result.current?.focus()
+    else if (dismissed.current) { dismissed.current = false; list.current?.focus() }
+  }, [done])
   const nameId = errors.idFor('name')
   const editing = edit?.from
   useEffect(() => {
@@ -64,8 +70,7 @@ export default function UnitFeaturesDrawer({ features, onClose, onChanged }: {
     else { errors.clear(); setEdit(null); setDone({ run: { groupId, text }, ...(back ? { back } : {}) }) }
     await onChanged(renamed)
   }
-  // Mit der Meldung verschwindet ihr Knopf unter dem Fokus; die Liste bleibt immer stehen.
-  const dismiss = () => { setDone(null); list.current?.focus() }
+  const dismiss = () => { dismissed.current = true; setDone(null) }
   // Ein anderes Fenster war schneller: Der veraltete Begriff bleibt nicht in der Liste stehen.
   const failed = async (e: unknown, name: string) => {
     if (!(e instanceof ApiError && e.status === 404)) { errors.show(errorText(e)); return }

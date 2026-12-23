@@ -94,3 +94,8 @@ test('Durchsicht M1: Mieter eines Zimmers ohne eigene Anschrift: Brief und Betre
   expect(v.head.recipient).toEqual(['Erika Mustermann', 'Lindenweg 12a', '12345 Musterstadt'])
   expect(v.subject).toBe('Kaution: Aufstellung zum Auszug\nZimmer 1 in der Wohnung WG, Lindenweg 12a, 12345 Musterstadt')
 })
+
+test('dem Erwerber übergeben (#1169): der Brief sagt es, statt nur „nichts auszuzahlen“', () => {
+  const s = { ...SETTLEMENT, hold: null, balanceCents: 0, payoutCents: 0, handedOverCents: 240000 }
+  expect(flat(view({ settlement: s }).result)).toBe('Damit bleibt hier nichts auszuzahlen: 2.400,00 € wurden dem Erwerber des Objekts übergeben.')
+})

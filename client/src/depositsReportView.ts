@@ -3,8 +3,8 @@
 import { fmtEuro } from './api'
 import { overallLabel } from './costsByUnitView'
 import { DEPOSIT_DEADLINE_TEXT } from './depositForm'
-import { DEPOSIT_ATTENTION_LABELS, depositTotals, depositTotalsText, hasOpenDeposit, type depositOverview } from './depositOverview'
-import { depositKey, depositTableRows, depositTableSpec, type DepositTableRow } from './depositTable'
+import { DEPOSIT_ATTENTION_LABELS, depositFootnotes, depositTotals, depositTotalsText, hasOpenDeposit, type depositOverview } from './depositOverview'
+import { depositKey, depositTableRows, depositTableSpec, HANDED_OVER_LABEL, hasHandedOver, type DepositTableRow } from './depositTable'
 import { listCsv } from './listExport'
 import type { PrintList } from './printList'
 import { stateTest, unitTest, type GroupingId, type ReportFilter, type UnitFacts } from './reportFilter'
@@ -40,12 +40,13 @@ export const depositState = (r: Pick<DepositTableRow, 'attention'>): 'todo' | 'q
 
 const booked = (rows: readonly DepositTableRow[]): number | null => (rows.some((r) => r.derived) ? depositTotals(rows).balanceCents : null)
 const sumLine = (rows: readonly DepositTableRow[]): string => (booked(rows) === null ? 'Ohne Kautionsbuchung' : `Stand laut Buchungen ${amount(booked(rows))}`)
-const columnsFor = (withProperty: boolean): ReportColumn<DepositTableRow>[] => [
+const columnsFor = (withProperty: boolean, handedOver: boolean): ReportColumn<DepositTableRow>[] => [
   { label: 'Mieter', lines: (r) => [r.tenantName, [r.unitName, r.period].filter((t) => t !== '').join(', '), withProperty ? r.partName : ''] },
   { label: 'Vereinbart', num: true, wraps: true, lines: (r) => [amount(r.agreedCents), r.formLabel ?? ''] },
   { label: 'Eingegangen', num: true, lines: (r) => [amount(r.receivedCents)] },
   { label: 'Erträge', num: true, lines: (r) => [amount(r.interestCents)] },
-  { label: 'Verrechnet oder ausgezahlt', num: true, lines: (r) => [amount(r.outCents)] },
+  { label: 'Verrechnet oder ausgezahlt', num: true, ...(handedOver ? { wraps: true as const } : {}), lines: (r) => [amount(r.outCents)] },
+  ...(handedOver ? [{ label: HANDED_OVER_LABEL, num: true as const, wraps: true as const, lines: (r: DepositTableRow) => [amount(r.handedOverCents)] }] : []),
   { label: 'Stand', num: true, lines: (r) => [amount(r.balanceCents)] },
   { label: 'Status', lines: (r) => [r.statusLabel, r.attention !== null ? DEPOSIT_ATTENTION_LABELS[r.attention] : '', ...r.notes, r.derived ? '' : 'keine Kautionsbuchung'] },
 ]
@@ -56,6 +57,7 @@ export function depositsView(parts: readonly DepositsPart[], filter: ReportFilte
   // Wie im Reiter: Ein archiviertes Objekt steht da, solange dort Geld liegt oder etwas zu tun ist
   const quiet = (p: DepositsPart): boolean => several && p.archivedOn !== null && !hasOpenDeposit(p.overview.rows)
   // Lag dort je eine? Sonst wäre „keine mehr“ geraten
+  const passed = (p: DepositsPart): boolean => p.overview.rows.some((r) => r.liable)
   const had = (p: DepositsPart): boolean => p.overview.rows.some((r) => r.derived || r.statusLabel === 'zurückgezahlt')
   const list = parts.filter((p) => !quiet(p)).map((p) => {
     const kept = (tenancyId: string): boolean => { const facts = p.units.get(tenancyId); return !byUnit || (facts !== undefined && byUnit(facts)) }
@@ -63,13 +65,15 @@ export function depositsView(parts: readonly DepositsPart[], filter: ReportFilte
     return { p, all, rows: all.filter((r) => kept(r.tenancyId) && (!byState || byState(depositState(r)))), without: p.overview.withoutDeposit.filter((t) => kept(t.tenancyId)) }
   })
   const rows = list.flatMap((x) => x.rows)
+  // Eine Übergabe an den Erwerber (#1169) bekommt ihre Spalte in jedem Block, sonst hätten die Tabellen verschiedene Köpfe
+  const handedOver = hasHandedOver(rows)
   const kept = new Set(rows)
   const left = list.flatMap((x) => x.all.filter((r) => !kept.has(r)))
   const grouped = several && grouping === 'property'
   const block = (key: string, title: string | null, own: readonly DepositTableRow[], withProperty: boolean): DepositsBlock => {
     const t = depositTotals(own)
-    const foot: ReportCell[] | null = booked(own) === null ? null : [['Summe laut Buchungen'], [''], [fmtEuro(t.receivedCents)], [fmtEuro(t.interestCents)], [fmtEuro(t.outCents)], [fmtEuro(t.balanceCents)], ['']]
-    return { key, title, sum: sumLine(own), notes: [], table: reportTable(`${DEPOSITS_TITLE}${title === null ? '' : `: ${title}`}`, columnsFor(withProperty), own, depositKey, foot) }
+    const foot: ReportCell[] | null = booked(own) === null ? null : [['Summe laut Buchungen'], [''], [fmtEuro(t.receivedCents)], [fmtEuro(t.interestCents)], [fmtEuro(t.outCents)], ...(handedOver ? [[fmtEuro(t.handedOverCents)]] : []), [fmtEuro(t.balanceCents)], ['']]
+    return { key, title, sum: sumLine(own), notes: [], table: reportTable(`${DEPOSITS_TITLE}${title === null ? '' : `: ${title}`}`, columnsFor(withProperty, handedOver), own, depositKey, foot) }
   }
   const labels = [...new Set(rows.map((r) => r.statusLabel))].sort(compareLabel)
   const blocks = grouped ? list.filter((x) => x.rows.length > 0).map((x) => block(x.p.id, x.p.name, x.rows, false))
@@ -88,8 +92,10 @@ export function depositsView(parts: readonly DepositsPart[], filter: ReportFilte
     ...(without.length > 0 ? [`Ohne eingetragene Kaution, laufend oder künftig: ${several ? `${without.length} ${without.length === 1 ? 'Mietverhältnis' : 'Mietverhältnisse'} (${namesText(without.map((t) => t.property))})` : namesText(without.map((t) => `${t.tenantName}${t.unitName ? ` (${t.unitName})` : ''}`))}.`] : []),
     ...(taken.length > 0 ? [`Bei Mietern aus der Zeit vor dem Eigentumsübergang${several ? ` (${namesText(taken)})` : ''} ist nicht überall eine erhaltene Kaution erfasst. Nach einem Kauf zahlen Sie eine an den Verkäufer geleistete Kaution auch dann zurück, wenn er sie Ihnen nicht übergeben hat (§ 566a BGB).`] : []),
     ...(totals.unsettledCount > 0 ? [DEPOSIT_DEADLINE_TEXT] : []),
+    ...depositFootnotes(rows),
     ...archivedNotes(list.map((x) => x.p), [], several),
-    ...archivedLeftNote(', laut Mietfuchs liegt dort keine Kaution mehr', parts.filter((p) => quiet(p) && had(p))),
+    ...archivedLeftNote(', die Kaution ist dem Erwerber übergeben', parts.filter((p) => quiet(p) && passed(p))),
+    ...archivedLeftNote(', laut Mietfuchs liegt dort keine Kaution mehr', parts.filter((p) => quiet(p) && had(p) && !passed(p))),
     ...archivedLeftNote(', keine erhaltene Kaution erfasst', parts.filter((p) => quiet(p) && !had(p))),
   ]
   const cells = (own: readonly DepositTableRow[]): string[] => [String(own.length), amount(booked(own)), own.some((r) => r.unsettled) ? fmtEuro(depositTotals(own).unsettledCents) : NO_AMOUNT]
@@ -105,7 +111,7 @@ export function depositsView(parts: readonly DepositsPart[], filter: ReportFilte
 
 // Dieselbe Datei wie „Als CSV“ im Reiter „Kautionen“
 export function depositsCsv(v: Pick<DepositsView, 'rows'>): string {
-  const spec = depositTableSpec([...new Map(v.rows.map((r) => [r.partId, r.partName]))].map(([id, name]) => ({ id, name, rows: [] })))
+  const spec = depositTableSpec([...new Map(v.rows.map((r) => [r.partId, r.partName]))].map(([id, name]) => ({ id, name, rows: [] })), hasHandedOver(v.rows))
   return listCsv({ spec, state: EMPTY_TABLE_STATE, result: applyTable(v.rows, spec, EMPTY_TABLE_STATE) })
 }
 
