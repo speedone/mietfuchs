@@ -138,7 +138,7 @@ export function targetText(item: SearchItem, periodLabelOf: (propertyId: string 
   const where = (text: string): string => (isData(item) && item.propertyName ? `${text} · ${item.propertyName}` : text)
   switch (item.kind) {
     case 'tenancy': return where('Akte des Mieters')
-    case 'unit': return where('Stammdaten › Wohnungen')
+    case 'unit': return where('Akte der Wohnung')
     case 'property': return where('Stammdaten › Objekt')
     case 'costItem': return where(`Kosten › Positionen${item.period ? ` ${periodLabelOf(item.propertyId, item.period)}` : ''}`)
     case 'payment': return where(`Mietkonto › Zahlungen${item.calendarYear ? ` ${item.calendarYear}` : ''}`)
@@ -157,8 +157,9 @@ export function targetText(item: SearchItem, periodLabelOf: (propertyId: string 
 // Ziele wie „Hier beheben →“ (focus.ts). Belege und Dokumente haben ihren eigenen Weg (`openReceipt`, Unterlagen).
 export type SearchJump =
   | { via: 'page'; propertyId: string | null; period?: string; calendarYear?: number; target: NavTarget; focus: JumpTarget | null }
-  // Die Akte (#1168): alles zum Mieter; „Bearbeiten“ steht darin
+  // Die Akte (#1168): alles zum Mieter bzw. zur Wohnung; „Bearbeiten“ steht darin
   | { via: 'tenancyFile'; tenancyId: string; propertyId: string | null; name: string }
+  | { via: 'unitFile'; unitId: string; propertyId: string; name: string }
   | { via: 'receipt'; file: string }
   | { via: 'document'; id: string }
   | { via: 'guide'; id: GuideId }
@@ -168,7 +169,8 @@ export function jumpOf(item: SearchItem): SearchJump {
     ({ via: 'page', propertyId: isData(item) ? item.propertyId : null, ...more, target, focus })
   switch (item.kind) {
     case 'tenancy': return { via: 'tenancyFile', tenancyId: item.id, propertyId: item.propertyId, name: item.title }
-    case 'unit': return page('stammdaten', { kind: 'unit', id: item.id })
+    // Ohne Objekt gäbe es nichts zu laden
+    case 'unit': return item.propertyId === null ? page('stammdaten', { kind: 'unit', id: item.id }) : { via: 'unitFile', unitId: item.id, propertyId: item.propertyId, name: item.title }
     case 'property': return page('stammdaten:objekt', null)
     case 'costItem': return page('kosten', { kind: 'costItem', id: item.id }, item.period ? { period: item.period } : {})
     // Das Mietkonto rechnet im Kalenderjahr; den Abrechnungszeitraum nur mitwechseln, wenn er dieses Jahr ist (Schlüssel

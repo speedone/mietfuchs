@@ -3,7 +3,7 @@
 // je m², Stand, auf Wunsch über alle Objekte (#1041: Vergleichswohnungen innerhalb einer Größe nach je m² wählen). Werte
 // aus unitTable.ts, Stand und Miete aus occupancy.ts. Die Wohnungen des gewählten Objekts kommen aus dem Bestand der App
 // (ein Speichern ist sofort zu sehen), die übrigen Objekte lädt die Karte selbst über die vorhandenen Routen.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, fmtDate, fmtEuro, loadErrorText } from '../api'
 import { localToday } from '../periodForm'
 import { useProperty, withProperty } from '../property'
@@ -13,6 +13,7 @@ import { usageOf, type Tenancy, type Unit, type UnitUsage } from '../types'
 import { connectionSummary, flatIdsWithRooms, roomCountOf } from '../unitForm'
 import { unitWordAt } from '../unitWord'
 import { featureFilterId, featuresText, INCLUSIVE_NOTE, perM2Text, unitChoices, unitTableRows, unitTableSpec, type UnitChoices, type UnitTablePart, type UnitTableRow } from '../unitTable'
+import { TenantName, UnitName } from '../tenancyFileContext'
 import { useTableView } from '../useTableView'
 import type { UnitFeatureCount } from '../../../shared/types.ts'
 import type { NavTarget } from '../nav'
@@ -186,7 +187,7 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onF
         {all && <td data-label="Objekt">{r.propertyName}</td>}
         <td data-label="Name" className={indent ? 'pl-6' : undefined}>
           {indent && <span aria-hidden="true">↳ </span>}
-          {u.name}
+          <UnitName unitId={u.id} name={u.name} propertyId={r.propertyId} />
           {r.hasRooms && <span className="badge gray badge-next">{roomCountOf(list, u.id)} Zimmer</span>}
           {r.room && !indent && r.parentName !== null && <div className="muted cell-sub">{`Zimmer in ${r.parentName}`}</div>}
           {sub !== '' && <div className="muted cell-sub">{sub}</div>}
@@ -198,7 +199,7 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onF
         <td className="num" data-label="Wohnfläche">{u.areaM2.toLocaleString('de-DE')} m²</td>
         {mea && <td className="num" data-label="MEA">{u.mea != null ? u.mea.toLocaleString('de-DE') : '-'}</td>}
         <td data-label="Mieter">
-          {r.tenants.join(', ')}
+          {r.running.map((t, i) => <Fragment key={t.id}>{i > 0 && ', '}<TenantName tenancyId={t.id} name={t.name} propertyId={r.propertyId} /></Fragment>)}
           {r.upcoming !== null && <span className="muted">{r.upcoming}</span>}
         </td>
         <td className="num" data-label="Kaltmiete heute">

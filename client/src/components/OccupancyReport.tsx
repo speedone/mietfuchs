@@ -5,7 +5,7 @@
 // (occupancyView.ts).
 import { Fragment, useMemo, useState } from 'react'
 import { api, fmtDate, fmtEuro } from '../api'
-import { TenantName } from '../tenancyFileContext'
+import { TenantName, UnitName } from '../tenancyFileContext'
 import { saveBlob } from '../download'
 import { occupancyRows } from '../occupancy'
 import { FRAME_NOTE, occupancyCsv, occupancyPrint, occupancyView, type OccupancyBlock, type OccupancyPart } from '../occupancyView'
@@ -42,7 +42,7 @@ function OccupancyTable({ block, name }: { block: OccupancyBlock; name: string }
           return (
             <Fragment key={key}>
               <tr>
-                <td data-label="Einheit" className={indent ? 'pl-6' : undefined}>{indent && <span aria-hidden="true">↳ </span>}<span id={nameId}>{label}</span></td>
+                <td data-label="Einheit" className={indent ? 'pl-6' : undefined}>{indent && <span aria-hidden="true">↳ </span>}<span id={nameId}><UnitName unitId={r.unitId} name={label} propertyId={partId} /></span></td>
                 <td data-label="Art">{r.kindLabel ?? ''}</td>
                 <td data-label="Stand heute">
                   {r.text}

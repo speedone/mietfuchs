@@ -38,8 +38,8 @@ const own = <X extends { tenancyId: string | null }>(list: readonly X[], id: str
 const settlementJump = (year: number): FileJump => ({ label: 'Im Mietkonto öffnen', target: 'mietkonto:zahlungen', focus: SETTLEMENT_CLAIMS_TARGET, year })
 const claimJump = (year: number): FileJump => ({ label: 'Im Mietkonto öffnen', target: 'mietkonto:zahlungen', focus: TENANT_CLAIMS_TARGET, year })
 const depositJump = (id: string): FileJump => ({ label: 'Kaution führen', target: 'stammdaten', focus: { kind: 'deposit', tenancyId: id } })
-const damageJump = (d: Damage): FileJump => ({ label: `${damageNoun(d)} öffnen`, target: 'wartung', focus: { kind: 'damage', id: d.id } })
-const workJump = (id: string): FileJump => ({ label: 'Arbeit öffnen', target: 'wartung', focus: { kind: 'work', id } })
+export const damageJump = (d: Damage): FileJump => ({ label: `${damageNoun(d)} öffnen`, target: 'wartung', focus: { kind: 'damage', id: d.id } })
+export const workJump = (id: string): FileJump => ({ label: 'Arbeit öffnen', target: 'wartung', focus: { kind: 'work', id } })
 const increaseJump = (x: RentIncrease): FileJump => ({ label: 'Mieterhöhung öffnen', target: 'stammdaten', focus: { kind: 'rentIncrease', tenancyId: x.tenancyId, increaseId: x.id } })
 
 // Das Jahr, in dem das Mietkonto dieses Mietverhältnis zeigt: heute, nach dem Auszug das letzte. `null`: Es beginnt erst in
@@ -51,6 +51,10 @@ export function fileLedgerYear(t: Pick<Tenancy, 'start' | 'end'>, asOf: string):
 
 const ratesText = (openCents: number, overdueCents: number): string =>
   `${fmtEuro(openCents)} in Raten vereinbart, ${overdueCents > 0 ? `davon ${fmtEuro(overdueCents)} überfällig` : 'nichts überfällig'}`
+
+// Offene Meldungen und Schäden, in jeder Akte gleich
+export const openDamages = (damages: readonly Damage[]): FileOpenItem[] =>
+  damages.filter((d) => !isDamageClosed(d.status)).map((d) => ({ key: `damage:${d.id}`, title: `${damageNoun(d)}: ${d.title}`, tone: 'neutral', text: `${DAMAGE_STATUS_LABELS[d.status]}, seit ${fmtDate(d.noticedOn)}`, jump: damageJump(d) }))
 
 // „Nichts offen“ steht da, wenn diese Liste leer ist: Alles, was offen sein kann, gehört deshalb hinein, auch was noch kein
 // Rückstand ist (gestundet, fällig ohne Rückstand, Guthaben, Kaution ohne Buchung). Rot ist nur, was der Mieter jetzt schuldet.
@@ -152,11 +156,7 @@ export function fileOpenItems(i: TenancyFileInput): FileOpenItem[] {
     // Eine Index- oder Staffelerhöhung wartet auf keine Zustimmung; der Status sagt, wo das Schreiben steht.
     out.push({ key: `increase:${x.id}`, title: 'Mieterhöhung', tone: 'neutral', text: `${RENT_INCREASE_STATUS_LABELS[x.status]}: ${fmtEuro(x.toCents)} ab ${monthLabel(x.effectiveFrom)}`, jump: increaseJump(x) })
   }
-  for (const d of own(i.damages, id)) {
-    if (isDamageClosed(d.status)) continue
-    out.push({ key: `damage:${d.id}`, title: `${damageNoun(d)}: ${d.title}`, tone: 'neutral', text: `${DAMAGE_STATUS_LABELS[d.status]}, seit ${fmtDate(d.noticedOn)}`, jump: damageJump(d) })
-  }
-  return out
+  return [...out, ...openDamages(own(i.damages, id))]
 }
 
 // Was Mietfuchs zur Miete nicht weiß (keine Mieten erfasst, Monate vor dem Beginn der Erfassung, anderes Programm, Verkauf),
@@ -187,6 +187,19 @@ export function fileFacts(t: Tenancy, asOf: string): { label: string; value: str
     ...(contact.length > 0 ? [{ label: 'Kontakt', value: contact.join(', ') }] : []),
   ]
 }
+
+// Eine Arbeit und ein Schaden als Zeilen des Verlaufs, in jeder Akte gleich
+export function workEvent(w: WorkEntry, damage: Pick<Damage, 'title'> | undefined): FileEvent {
+  const what = w.description?.trim() || damage?.title
+  const who = w.contractor?.trim()
+  return { key: `work:${w.id}`, date: w.doneOn, text: `${what ? withKind(WORK_KIND_LABELS[w.kind], what) : WORK_KIND_LABELS[w.kind]}${who ? ` (${who})` : ''}`, jump: workJump(w.id) }
+}
+export function damageEvents(d: Damage): FileEvent[] {
+  const done = d.doneOn !== null && isDamageClosed(d.status) ? [{ key: `damage:${d.id}:done`, date: d.doneOn, text: `${damageNoun(d)} ${DAMAGE_STATUS_LABELS[d.status]}: ${d.title}`, jump: damageJump(d) }] : []
+  return [{ key: `damage:${d.id}`, date: d.noticedOn, text: withKind(damageNoun(d), d.title), jump: damageJump(d) }, ...done]
+}
+export const newestFirst = <E extends { date: string }>(events: readonly E[]): E[] =>
+  events.map((e, k) => ({ e, k })).sort((a, b) => (a.e.date > b.e.date ? -1 : a.e.date < b.e.date ? 1 : a.k - b.k)).map((x) => x.e)
 
 // Arbeiten tragen kein Mietverhältnis. Eindeutig sind zwei Fälle: Der Schaden der Arbeit nennt einen Mieter, dann gehört sie
 // zu ihm (auch nach dem Auszug) und zu keinem anderen; sonst zählt die Wohnung in der Mietzeit. Arbeiten am Haus und
@@ -235,14 +248,9 @@ export function fileHistory(i: TenancyFileInput): FileEvent[] {
   for (const p of i.settlements.unassigned) if (p.tenancyId === t.id) out.push({ key: `loose:${p.paymentId}`, date: p.date, text: `Zahlung zu einer Abrechnung, keiner zugeordnet: ${fmtEuro(p.cents)}`, jump: settlementJump(yearOf(p.date)) })
   for (const p of own(i.plans, t.id)) out.push({ key: `plan:${p.id}`, date: p.agreedOn, text: `${withKind('Ratenvereinbarung', p.label)}, ${fmtEuro(p.totalCents)}`, jump: { label: 'Ratenvereinbarung öffnen', target: 'stammdaten', focus: { kind: 'installments', tenancyId: t.id } } })
   for (const e of own(i.deposits, t.id)) out.push({ key: `deposit:${e.id}`, date: e.date, text: `Kaution, ${depositKindText(e)}: ${fmtEuro(e.amountCents)}`, jump: depositJump(t.id) })
-  for (const d of own(i.damages, t.id)) {
-    out.push({ key: `damage:${d.id}`, date: d.noticedOn, text: withKind(damageNoun(d), d.title), jump: damageJump(d) })
-    if (d.doneOn !== null && isDamageClosed(d.status)) out.push({ key: `damage:${d.id}:done`, date: d.doneOn, text: `${damageNoun(d)} ${DAMAGE_STATUS_LABELS[d.status]}: ${d.title}`, jump: damageJump(d) })
-  }
+  out.push(...own(i.damages, t.id).flatMap(damageEvents))
   for (const { work: w, damage } of ownWorks(i)) {
-    const what = w.description?.trim() || damage?.title
-    const who = w.contractor?.trim()
-    out.push({ key: `work:${w.id}`, date: w.doneOn, text: `${what ? withKind(WORK_KIND_LABELS[w.kind], what) : WORK_KIND_LABELS[w.kind]}${who ? ` (${who})` : ''}`, jump: workJump(w.id) })
+    out.push(workEvent(w, damage))
   }
-  return out.map((e, k) => ({ e, k })).sort((a, b) => (a.e.date > b.e.date ? -1 : a.e.date < b.e.date ? 1 : a.k - b.k)).map((x) => x.e)
+  return newestFirst(out)
 }

@@ -1,26 +1,31 @@
-// Die Akte eines Mietverhältnisses von überall öffnen (#1168): Die App hält das eine Fenster (`TenancyFileHost`), jede Seite
-// ruft es über den Namen des Mieters auf (`TenantName`). Ohne Host (Tests einzelner Teile, Musterseite) bleibt der Name Text.
+// Die Akten von Mieter und Wohnung von überall öffnen (#1168): Die App hält das eine Fenster (`TenancyFileHost`), jede Seite
+// ruft es über den Namen auf (`TenantName`, `UnitName`); aus einer Akte heraus wechselt es seinen Inhalt. Ohne Host (Tests einzelner Teile, Musterseite) bleibt der Name Text.
 import { createContext, useContext, type ReactNode } from 'react'
 import TenancyFileDrawer from './components/TenancyFileDrawer'
+import UnitFileDrawer from './components/UnitFileDrawer'
 import { useOptionalProperty } from './property'
 import type { FileJump } from './tenancyFile'
 
 export type TenancyFileTarget = { tenancyId: string; propertyId: string | null; name: string }
-const OpenTenancyFile = createContext<((target: TenancyFileTarget) => void) | null>(null)
-export const useOpenTenancyFile = (): ((target: TenancyFileTarget) => void) | null => useContext(OpenTenancyFile)
+export type UnitFileTarget = { unitId: string; propertyId: string; name: string }
+export type FileTarget = TenancyFileTarget | UnitFileTarget
+const OpenTenancyFile = createContext<((target: FileTarget) => void) | null>(null)
+export const useOpenTenancyFile = (): ((target: FileTarget) => void) | null => useContext(OpenTenancyFile)
 
-// `onJump` führt in das Objekt des Mietverhältnisses und dort zum Eintrag; das Fenster ist dann schon zu.
+// `onJump` führt in das Objekt der Akte und dort zum Eintrag; das Fenster ist dann schon zu.
 export function TenancyFileHost({ target, onTarget, onJump, children }: {
-  target: TenancyFileTarget | null
-  onTarget: (target: TenancyFileTarget | null) => void
+  target: FileTarget | null
+  onTarget: (target: FileTarget | null) => void
   onJump: (propertyId: string | null, jump: FileJump) => void
   children: ReactNode
 }) {
+  const close = () => onTarget(null)
+  const jump = (j: FileJump) => { if (target) { close(); onJump(target.propertyId, j) } }
   return (
     <OpenTenancyFile value={onTarget}>
       {children}
-      {target && <TenancyFileDrawer key={target.tenancyId} {...target} onClose={() => onTarget(null)}
-        onJump={(jump) => { onTarget(null); onJump(target.propertyId, jump) }} />}
+      {target && ('unitId' in target ? <UnitFileDrawer key={target.unitId} {...target} onClose={close} onJump={jump} />
+        : <TenancyFileDrawer key={target.tenancyId} {...target} onClose={close} onJump={jump} />)}
     </OpenTenancyFile>
   )
 }
@@ -30,9 +35,19 @@ export function TenantName({ tenancyId, name, propertyId }: { tenancyId: string;
   const open = useOpenTenancyFile()
   const property = useOptionalProperty()?.property
   if (!open) return <>{name}</>
+  return <FileLink name={name} onOpen={() => open({ tenancyId, propertyId: propertyId === undefined ? property?.id ?? null : propertyId, name })} />
+}
+
+export function UnitName({ unitId, name, propertyId }: { unitId: string; name: string; propertyId: string }) {
+  const open = useOpenTenancyFile()
+  if (!open) return <>{name}</>
+  return <FileLink name={name} onOpen={() => open({ unitId, propertyId, name })} />
+}
+
+function FileLink({ name, onOpen }: { name: string; onOpen: () => void }) {
   return (
     <button type="button" className="cursor-pointer border-0 bg-transparent p-0 text-left text-inherit underline decoration-dotted underline-offset-3 hover:decoration-solid print:no-underline" style={{ font: 'inherit' }}
-      onClick={() => open({ tenancyId, propertyId: propertyId === undefined ? property?.id ?? null : propertyId, name })}>
+      onClick={onOpen}>
       {name}<span className="sr-only">, Akte öffnen</span>
     </button>
   )

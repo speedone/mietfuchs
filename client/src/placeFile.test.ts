@@ -1,0 +1,98 @@
+import { expect, test } from 'vitest'
+import { nothingOpenText, openNotes, placeDevices, placeMeters, placeUnits, tenanciesOpen, unitFacts, unitHistory, unitOccupancy, unitOpenDamages, unitTenancies, type PlaceData, type PlaceMoney } from './placeFile'
+import type { Damage, Equipment, Meter, Reading, RentStatementView, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
+
+const TODAY = '2026-12-23'
+const unit = (id: string, over: Partial<Unit> = {}): Unit => ({ id, propertyId: 'p', name: id.toUpperCase(), areaM2: 50, ...over } as Unit)
+const tenancy = (id: string, unitId: string, start: string, end: string | null = null): Tenancy =>
+  ({ id, unitId, tenantName: `Mieter ${id}`, persons: 1, personHistory: [], start, end, prepayments: [], prepaymentOverrides: {}, baseRents: [] } as unknown as Tenancy)
+const work = (id: string, over: Partial<WorkEntry>): WorkEntry =>
+  ({ id, propertyId: 'p', unitId: null, equipmentId: null, damageId: null, kind: 'repair', description: id, contractor: '', doneOn: '2026-05-01', dutyEquipmentIds: [], ...over } as unknown as WorkEntry)
+const damage = (id: string, over: Partial<Damage>): Damage =>
+  ({ id, propertyId: 'p', unitId: 'eg', tenancyId: null, kind: 'damage', title: id, status: 'open', noticedOn: '2026-06-01', doneOn: null, ...over } as unknown as Damage)
+const device = (id: string, over: Partial<Equipment> = {}): Equipment =>
+  ({ id, propertyId: 'p', unitId: 'eg', label: id, quantity: 1, installedOn: null, removedOn: null, ownership: 'landlord', ...over } as unknown as Equipment)
+const view = (tenancyId: string, o: { arrears?: number; credit?: number; from?: string } = {}): RentStatementView => ({
+  statement: { year: 2026, asOf: TODAY, tenancyId, tenantName: `Mieter ${tenancyId}`, unitName: '', row: null, months: [], open: [], openTotalCents: o.arrears ?? 0,
+    account: { notDemandableCents: 0, deferredCents: 0, closingBalanceCents: o.credit ?? 0 }, recording: { rentRecorded: true, from: o.from ?? null, rentReceivedCents: 1, afterAsOf: false, prepaid: [] } },
+  depositRentCents: 0, reminder: { asOf: TODAY, open: [], totalCents: 0 },
+})
+const money = (views: RentStatementView[], o: Partial<PlaceMoney> = {}): PlaceMoney =>
+  ({ views, settlements: { claims: [], unassigned: [], staleDesignations: [] }, claims: { claims: [], stale: [] }, plans: [], deposits: [], increases: [], ...o })
+const PROPERTY = { name: 'Haus Birke', address: '' }
+const data = (over: Partial<PlaceData> = {}): PlaceData => ({
+  units: [unit('eg'), unit('og')], tenancies: [tenancy('alt', 'eg', '2020-01-01', '2023-12-31'), tenancy('neu', 'eg', '2024-01-01'), tenancy('oben', 'og', '2022-01-01')],
+  damages: [], works: [], equipment: [], meters: [], readings: [], ...over,
+})
+
+test('Offen je Mietverhältnis nach der Regel seiner Akte: Rückstand, Guthaben nach dem Auszug, Kaution, lose Zahlung; Fremdes nicht', () => {
+  const d = data()
+  d.tenancies = d.tenancies.map((t) => (t.id === 'neu' ? { ...t, depositCents: 150000 } : t))
+  const m = money([view('alt', { credit: 500 }), view('neu', { arrears: 10000 }), view('oben', { arrears: 1 })], { claims: { claims: [], stale: [{ paymentId: 'z', tenancyId: 'neu', date: '2026-02-01', cents: 5000, designatedClaim: 'weg' }] } })
+  const open = tenanciesOpen(unitTenancies(d, 'eg'), m, PROPERTY)
+  expect(open.map((t) => [t.tenancyId, t.items.map((i) => [i.key, i.tone])])).toEqual([['alt', [['rent:credit', 'neutral']]], ['neu', [['rent', 'red'], ['stale:z', 'neutral'], ['deposit', 'neutral']]]])
+})
+
+test('„Nichts offen“ nur ohne Vorbehalt; gleiche Vorbehalte einmal, fehlender Auszug zählt nie als nichts offen', () => {
+  const d = data()
+  const all = (views: RentStatementView[]) => tenanciesOpen(d.tenancies, money(views), PROPERTY)
+  const clean = all([view('alt'), view('neu'), view('oben')])
+  expect(openNotes(clean)).toEqual([])
+  expect(nothingOpenText(clean)).toBe('Nichts offen.')
+  const some = all([view('alt', { from: '2022-01' }), view('neu'), view('oben')])
+  expect(openNotes(some)).toEqual(['Mieter alt: Monate vor Januar 2022 sind nicht erfasst und fehlen hier.'])
+  expect(nothingOpenText(some)).toBe('Sonst ist nichts offen.')
+  expect(openNotes(all([view('alt', { from: '2022-01' }), view('neu', { from: '2022-01' }), view('oben', { from: '2022-01' })]))).toEqual(['Alle Mietverhältnisse: Monate vor Januar 2022 sind nicht erfasst und fehlen hier.'])
+  expect(openNotes(tenanciesOpen(unitTenancies(d, 'og'), money([view('oben', { from: '2022-01' })]), PROPERTY))).toEqual(['Monate vor Januar 2022 sind nicht erfasst und fehlen hier.'])
+  expect(nothingOpenText(all([view('alt'), view('neu')]))).toBe('Sonst ist nichts offen.')
+})
+
+test('Wohnung mit Zimmern: Was in den Zimmern offen ist, ist auch in der Wohnung offen', () => {
+  const d = data({ units: [unit('eg'), unit('z1', { parentUnitId: 'eg' }), unit('og')], tenancies: [tenancy('a', 'z1', '2024-01-01'), tenancy('oben', 'og', '2024-01-01')], damages: [damage('Fenster', { unitId: 'z1' })] })
+  expect(unitTenancies(d, 'eg').map((t) => t.id)).toEqual(['a'])
+  expect(unitTenancies(d, 'z1').map((t) => t.id)).toEqual(['a'])
+  expect(unitOpenDamages(d, 'eg').map((o) => o.key)).toEqual(['damage:Fenster'])
+})
+
+test('Einheiten: nur laufende Mieter als Bewohner; mit Wohnung nur ihre Zimmer', () => {
+  const d = data({ units: [unit('eg'), unit('z1', { parentUnitId: 'eg' }), unit('og')], tenancies: [tenancy('alt', 'z1', '2020-01-01', '2023-12-31'), tenancy('neu', 'z1', '2024-01-01')] })
+  expect(placeUnits(d, TODAY, 'eg').map((u) => [u.row.unitId, u.running.map((r) => r.tenancyId)])).toEqual([['z1', ['neu']]])
+  expect(placeUnits(d, TODAY).map((u) => u.row.unitId).sort()).toEqual(['eg', 'og', 'z1'])
+})
+
+test('Eckdaten: Stand und Schlüssel; Leeres steht nicht da', () => {
+  const u = unit('eg', { lockKeys: [{ kind: 'Haustür', count: 3 }] } as unknown as Partial<Unit>)
+  const d = data({ units: [u, unit('og')] })
+  const row = unitOccupancy(d, 'eg', TODAY)
+  if (!row) throw new Error('Einheit fehlt')
+  const facts = unitFacts(u, row)
+  expect(facts.map((f) => f.label)).toEqual(expect.arrayContaining(['Stand heute', 'Fläche', 'Schlüssel']))
+  expect(facts.map((f) => f.label)).not.toContain('Merkmale')
+  expect(facts.every((f) => f.value.trim() !== '')).toBe(true)
+})
+
+test('Geräte und Zähler: Ausgebautes fehlt, die jüngste Ablesung zählt, das Haus für sich', () => {
+  const meters = [{ id: 'm1', name: 'Küche', unitId: 'eg', type: 'kaltwasser', meterNumber: '77', unit: 'm³' }, { id: 'm2', name: 'Kaltwasser', unitId: null, type: 'kaltwasser', meterNumber: '', unit: 'm³' }] as unknown as Meter[]
+  const readings = [{ id: 'r1', meterId: 'm1', date: '2025-12-31', value: 12.5 }, { id: 'r2', meterId: 'm1', date: '2024-12-31', value: 3 }] as Reading[]
+  const d = data({ equipment: [device('Therme'), device('Alt', { removedOn: '2025-01-01' } as Partial<Equipment>), device('Heizung', { unitId: null })], meters, readings })
+  expect(placeDevices(d, 'eg', TODAY).map((l) => l.text)).toEqual(['Therme'])
+  expect(placeDevices(d, null, TODAY).map((l) => l.text)).toEqual(['Heizung'])
+  expect(placeMeters(d, 'eg').map((l) => [l.text, l.note])).toEqual([['Küche (Kaltwasser)', 'Nr. 77, 12,5 m³ am 31.12.2025']])
+  expect(placeMeters(d, null).map((l) => [l.text, l.note])).toEqual([['Kaltwasser', 'noch nicht abgelesen']])
+})
+
+test('Verlauf: Mieterwechsel, Arbeiten der Wohnung und Sammelprüfungen über ihre Geräte, Arbeiten am Haus als solche; Fremdes nicht', () => {
+  const d = data({
+    equipment: [device('rwm-eg'), device('rwm-og', { unitId: 'og' })],
+    works: [work('eigen', { unitId: 'eg' }), work('sammel', { dutyEquipmentIds: ['rwm-eg', 'rwm-og'], doneOn: '2026-07-01' }), work('haus', { doneOn: '2026-04-01' }), work('fremdsammel', { dutyEquipmentIds: ['rwm-og'] }), work('oben', { unitId: 'og' })],
+    damages: [damage('Rohr', { status: 'done', doneOn: '2026-06-10' } as Partial<Damage>), damage('Fremd', { unitId: 'og' })],
+  })
+  expect(unitHistory(d, 'eg').map((e) => e.key)).toEqual(['work:sammel', 'damage:Rohr:done', 'damage:Rohr', 'work:eigen', 'work:haus', 'start:neu', 'end:alt', 'start:alt'])
+  expect(unitHistory(d, 'eg').find((e) => e.key === 'work:haus')?.text).toBe('Ganzes Haus, Reparatur: haus')
+  expect(unitHistory(d, 'eg').find((e) => e.key === 'end:alt')?.person).toEqual({ tenancyId: 'alt', name: 'Mieter alt' })
+})
+
+test('Offen: nur nicht abgeschlossene Schäden dieser Wohnung', () => {
+  const d = data({ damages: [damage('Rohr', { status: 'done', doneOn: '2026-06-10' } as Partial<Damage>), damage('Fenster', {}), damage('Fremd', { unitId: 'og' })] })
+  expect(unitOpenDamages(d, 'eg').map((o) => o.key)).toEqual(['damage:Fenster'])
+})

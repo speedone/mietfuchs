@@ -10,7 +10,7 @@ import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
 import Stammdaten from './Stammdaten'
 import TenancyFileDrawer from '../components/TenancyFileDrawer'
-import { TenancyFileHost, type TenancyFileTarget } from '../tenancyFileContext'
+import { TenancyFileHost, type FileTarget } from '../tenancyFileContext'
 import type { JumpTarget } from '../focus'
 
 vi.setConfig({ testTimeout: 20000 })
@@ -25,7 +25,7 @@ const tenancy = (id: string, notes?: string): Tenancy => ({
 let served: Tenancy[] = []
 // Stammdaten mit der Akte wie in der App: Der Sprung daraus kommt als `focus` zurück.
 function Page({ tenancies }: { tenancies: Tenancy[] }) {
-  const [file, setFile] = useState<TenancyFileTarget | null>(null)
+  const [file, setFile] = useState<FileTarget | null>(null)
   const [focus, setFocus] = useState<JumpTarget | null>(null)
   return (
     <TenancyFileHost target={file} onTarget={setFile} onJump={(_, j) => setFocus(j.focus)}>

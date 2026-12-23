@@ -157,6 +157,10 @@ components/TenancyFileDrawer.tsx (Akte).
 - **Arbeiten in der Akte eines Mieters** (#1168, `ownWorks` in client/src/tenancyFile.ts): Eine Arbeit trägt kein
   Mietverhältnis. Nennt ihr Schaden einen Mieter, gehört sie zu ihm und zu keinem anderen, sonst zählt die Wohnung in der
   Mietzeit. Arbeiten am Haus und Sammelprüfungen über mehrere Wohnungen stehen dort nicht.
+- **Akte der Wohnung** (client/src/placeFile.ts): Sammelprüfungen über mehrere Wohnungen zählen über ihre Geräte
+  (`dutyEquipmentIds`), Arbeiten am Haus stehen als „Ganzes Haus“ darin. Was offen ist, sagt je Mietverhältnis dieselbe Regel
+  wie in dessen Akte (`fileOpenItems`, `fileRentNote`); „Nichts offen“ steht nur da, wenn alles leer ist und kein Vorbehalt
+  gilt. Die Auszüge kommen in einer Antwort (`GET /api/rentledger/:year/statements`, `?unit=` samt Zimmern), nicht je Mieter.
 
 - **Tabelle `documents`** (Schritt 0117), Bezug Objekt, Wohnung oder Mietverhältnis mit dem Bezug in Worten
   (`subjectLabel`, ohne Mieternamen, beim Ablegen gesetzt, `resolveSubject`). Ein Dokument ist **nie ein Beleg**: keine

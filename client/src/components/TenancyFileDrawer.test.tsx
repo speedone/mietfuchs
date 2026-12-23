@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { FileJump } from '../tenancyFile'
-import { TenancyFileHost, TenantName, type TenancyFileTarget } from '../tenancyFileContext'
+import { TenancyFileHost, TenantName, type FileTarget } from '../tenancyFileContext'
 import { UIProvider } from './feedback'
 
 const TENANCY = { id: 't1', unitId: 'u1', tenantName: 'Erika Muster', persons: 2, personHistory: [], start: '2024-01-01', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [] }
@@ -42,7 +42,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 function Page() {
-  const [target, setTarget] = useState<TenancyFileTarget | null>(null)
+  const [target, setTarget] = useState<FileTarget | null>(null)
   return <UIProvider><TenancyFileHost target={target} onTarget={setTarget} onJump={(p, j) => jumps.push([p, j])}><TenantName tenancyId="t1" name="Erika Muster" propertyId="p2" /></TenancyFileHost></UIProvider>
 }
 const openFile = async () => {

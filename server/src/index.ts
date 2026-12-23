@@ -28,7 +28,7 @@ import { readIssuedInvoices, type IssuedInvoiceRow } from './db/issuedInvoices.t
 import type { RentLedger, InstallmentOptions, InstallmentPlan, InstallmentPlanView, Statement, StatementCharge } from '../../shared/types.ts'
 import { DEFAULT_SETTINGS } from './defaults.ts'
 import { compareWithFrozen } from './settlementDiff.ts'
-import { isRentPayment, computeSettlement, consumptionOverview, rentLedger, rentOpenByMonth, rentSlicesOf, rentStatement, trackedTenancyOf, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions, type LedgerStatement, type SettlementOptions } from './calc.ts'
+import { isRentPayment, computeSettlement, consumptionOverview, rentLedger, rentOpenByMonth, rentSlicesOf, rentStatement, statementShared, trackedTenancyOf, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions, type LedgerStatement, type SettlementOptions } from './calc.ts'
 import { markPaidRequestOf, markPaidTitle, markPaidToken, markPaidWrites, planMarkPaid, type LedgerView, type MarkPaidRequest } from './markPaid.ts'
 import { taxOverview } from './taxOverview.ts'
 import { surplusYears, surplusYearsCsv } from './surplusYears.ts'
@@ -4205,6 +4205,13 @@ app.get('/api/tenancies/:id/rent-increase/comparable-uses', async (req, res) => 
 // db/rentIncreases.ts. Jede Route liest und schreibt in einem Schreibvorgang (gelesen wird in derselben Schlange wie
 // geschrieben), prüft die Marke des gesehenen Stands (sonst 409 mit dem neuen) und schreibt in einer Transaktion; die
 // Stufe der Kaltmiete-Staffel mit `patchTenancyIn` (derselbe Wächter wie PUT /api/tenancies/:id).
+// Alle Mieterhöhungen des Objekts (#1168): Die Akten von Wohnung und Objekt nennen daraus, was noch läuft
+app.get('/api/rent-increases', async (req, res) => {
+  res.json(await readData(async (db) => {
+    const { tenancies } = propertySliceOf(await readStock(db), await propertyOf(db, req))
+    return readRentIncreasesOf(db, tenancies.map((t) => t.id))
+  }))
+})
 app.get('/api/tenancies/:id/rent-increases', async (req, res) => {
   const out = await readData(async (db) => {
     const ctx = await rentIncreaseContextOf(db, String(req.params.id))
@@ -5094,47 +5101,67 @@ app.get('/api/vacancy/:year', async (req, res) => {
 // Auszug des Mietkontos und Zahlungserinnerung für ein Mietverhältnis (#696): nur lesend, aus demselben Schnappschuss und
 // denselben Optionen wie die Ansicht. Die Erinnerung nimmt die offenen Monate immer aus der Ansicht des laufenden Jahres:
 // Nur sie zählt jede Zahlung bis heute (ein vergangenes Jahr steht zum 31.12.). Gespeichert wird nichts.
-app.get('/api/rentledger/:year/statement/:tenancyId', async (req, res) => {
-  const year = ledgerYearOf(req)
-  const tenancyId = String(req.params.tenancyId)
-  res.json(await readData(async (db): Promise<RentStatementView> => {
-    const view = await ledgerInputOf(db, req, year)
-    const statement = rentStatement(view.snapshot, tenancyId, view.options)
-    if (statement === null) throw new RouteProblem(404, 'Dieses Mietverhältnis gibt es in diesem Objekt nicht (mehr). Bitte laden Sie die Seite neu.')
-    const currentYear = Number(view.options.asOf.slice(0, 4))
-    const now = currentYear === year ? view : await ledgerInputOf(db, req, currentYear)
-    const current = currentYear === year ? statement : rentStatement(now.snapshot, tenancyId, now.options)
-    // Zahlungen aus einer Verrechnung der Kaution tragen `fromDeposit` wie in der Liste der Zahlungen (gelesen aus dem
-    // Verweis der Buchung; Berechnung und Schnappschuss sehen es nicht), damit der Auszug „aus der Kaution“ sagt.
-    const bound = new Set((await readDepositEntries(db)).flatMap((e) => (e.paymentId ? [e.paymentId] : [])))
-    // #1013, Durchsicht D-S1: Buchungen aus der Aufrechnung im Anschreiben tragen den Zeitraum der Abrechnung.
-    const offsetDocs = await offsetPaymentDocs(db)
-    const rules = rulesOf(view.stock.properties.find((p) => p.id === view.property))
-    const offsetLabel = (paymentId: string): string | null => {
-      const doc = offsetDocs.get(paymentId)
-      const key = doc === undefined ? null : parsePeriodKey(doc.slice(doc.lastIndexOf(':') + 1))
-      const period = key === null ? null : periodOfKey(rules, key)
-      return period === null ? null : periodLabel(period)
-    }
-    const mark = <P extends { paymentId: string }>(p: P): P & { fromDeposit?: true, fromOffset?: string } => {
-      const label = offsetLabel(p.paymentId)
-      return bound.has(p.paymentId) ? { ...p, fromDeposit: true as const } : label !== null ? { ...p, fromOffset: label } : p
-    }
+// `now`: dieselbe Ansicht im laufenden Jahr, bei diesem selbst dieselbe.
+async function statementSourcesOf(db: Database, req: Request, year: number) {
+  const view = await ledgerInputOf(db, req, year)
+  const currentYear = Number(view.options.asOf.slice(0, 4))
+  const now = currentYear === year ? view : await ledgerInputOf(db, req, currentYear)
+  // Zahlungen aus einer Verrechnung der Kaution tragen `fromDeposit` wie in der Liste der Zahlungen (gelesen aus dem
+  // Verweis der Buchung; Berechnung und Schnappschuss sehen es nicht), damit der Auszug „aus der Kaution“ sagt.
+  const bound = new Set((await readDepositEntries(db)).flatMap((e) => (e.paymentId ? [e.paymentId] : [])))
+  // #1013, Durchsicht D-S1: Buchungen aus der Aufrechnung im Anschreiben tragen den Zeitraum der Abrechnung.
+  return { year, view, now, bound, offsetDocs: await offsetPaymentDocs(db) }
+}
+// Je Mietverhältnis der Auszug oder `null`, wenn es ihn in diesem Objekt nicht gibt; was alle gemeinsam haben, nur einmal.
+function statementViews({ year, view, now, bound, offsetDocs }: Awaited<ReturnType<typeof statementSourcesOf>>): (tenancyId: string) => RentStatementView | null {
+  const shared = statementShared(view.snapshot, view.options)
+  const nowShared = now === view ? shared : statementShared(now.snapshot, now.options)
+  const rules = rulesOf(view.stock.properties.find((p) => p.id === view.property))
+  const offsetLabel = (paymentId: string): string | null => {
+    const doc = offsetDocs.get(paymentId)
+    const key = doc === undefined ? null : parsePeriodKey(doc.slice(doc.lastIndexOf(':') + 1))
+    const period = key === null ? null : periodOfKey(rules, key)
+    return period === null ? null : periodLabel(period)
+  }
+  const mark = <P extends { paymentId: string }>(p: P): P & { fromDeposit?: true, fromOffset?: string } => {
+    const label = offsetLabel(p.paymentId)
+    return bound.has(p.paymentId) ? { ...p, fromDeposit: true as const } : label !== null ? { ...p, fromOffset: label } : p
+  }
+  // Integrationsdurchsicht 0.21 S1: Was sich mit nachgezahlten Vorauszahlungen aus Abrechnungen ausgleicht (#790,
+  // `rentArrearsOffsetCents`), verrechnet die Erinnerung und fordert es nicht (Durchsicht S-c). Aus denselben
+  // offenen Posten wie `GET /api/settlement-claims` (derselbe Schlüssel im Gedächtnis des Bestands).
+  const claims = claimsViewOf(now.stock, now.property, now.options.asOf)
+  const deposited = view.snapshot.payments.filter((p) => bound.has(p.id) && isRentPayment(p) && p.date.startsWith(`${year}-`))
+  return (tenancyId) => {
+    const statement = rentStatement(view.snapshot, tenancyId, view.options, shared)
+    if (statement === null) return null
+    const current = now === view ? statement : rentStatement(now.snapshot, tenancyId, now.options, nowShared)
     const marked = { ...statement, months: statement.months.map((mo) => ({ ...mo, payments: mo.payments.map(mark), laterPayments: mo.laterPayments.map(mark) })) }
-    const depositRentCents = view.snapshot.payments
-      .filter((p) => p.tenancyId === tenancyId && bound.has(p.id) && isRentPayment(p) && p.date.startsWith(`${year}-`)).reduce((a, p) => a + p.amountCents, 0)
+    const depositRentCents = deposited.filter((p) => p.tenancyId === tenancyId).reduce((a, p) => a + p.amountCents, 0)
     const totalCents = current?.openTotalCents ?? 0
-    // Integrationsdurchsicht 0.21 S1: Was sich mit nachgezahlten Vorauszahlungen aus Abrechnungen ausgleicht (#790,
-    // `rentArrearsOffsetCents`), verrechnet die Erinnerung und fordert es nicht (Durchsicht S-c). Aus denselben
-    // offenen Posten wie `GET /api/settlement-claims` (derselbe Schlüssel im Gedächtnis des Bestands).
-    const asOf = now.options.asOf
-    const claims = claimsViewOf(now.stock, now.property, asOf)
     const offsets = claims.claims.filter((c) => c.tenancyId === tenancyId && (c.rentArrearsOffsetCents ?? 0) > 0)
     const offsetCents = Math.min(totalCents, offsets.reduce((a, c) => a + (c.rentArrearsOffsetCents ?? 0), 0))
     const creditCents = offsets.reduce((a, c) => a + Math.max(0, -c.openCents), 0)
     const arrearsOffset = offsetCents > 0 ? { cents: offsetCents, labels: offsets.map((c) => c.label), remainingCents: totalCents - offsetCents, creditCents: Math.max(creditCents, offsetCents) } : null
     return { statement: marked, depositRentCents, reminder: { asOf: view.options.asOf, open: current?.open ?? [], totalCents, ...(arrearsOffset ? { arrearsOffset } : {}) } }
-  }))
+  }
+}
+app.get('/api/rentledger/:year/statement/:tenancyId', async (req, res) => {
+  const year = ledgerYearOf(req)
+  const view = await readData(async (db) => statementViews(await statementSourcesOf(db, req, year))(String(req.params.tenancyId)))
+  if (view === null) throw new RouteProblem(404, 'Dieses Mietverhältnis gibt es in diesem Objekt nicht (mehr). Bitte laden Sie die Seite neu.')
+  res.json(view)
+})
+// Dieselben Auszüge für alle Mietverhältnisse des Objekts in einer Antwort, für die Akten von Wohnung und Objekt (#1168);
+// `?unit=` nur die einer Einheit und ihrer Zimmer. In der Schlange nur lesen, gerechnet wird danach.
+app.get('/api/rentledger/:year/statements', async (req, res) => {
+  const year = ledgerYearOf(req)
+  const unit: unknown = req.query.unit
+  const sources = await readData((db) => statementSourcesOf(db, req, year))
+  const viewOf = statementViews(sources)
+  const { tenancies, units } = sources.view.snapshot
+  const wanted = typeof unit === 'string' && unit !== '' ? new Set(units.filter((u) => u.id === unit || u.parentUnitId === unit).map((u) => u.id)) : null
+  res.json(tenancies.filter((t) => wanted === null || wanted.has(t.unitId)).flatMap((t) => viewOf(t.id) ?? []))
 })
 
 // Die offenen Posten eines Objekts am Tag `asOf`, eine Stelle für die Route und die Zahlungserinnerung zur Miete.

@@ -71,7 +71,7 @@ import { findByFocusKey, focusKeyOf, pressedControl, type FocusKey } from './bac
 import type { TermId } from '../../shared/glossary.ts'
 import { GUIDES, type GuideId } from '../../shared/guides.ts'
 import Muster from './pages/Muster'
-import { TenancyFileHost, type TenancyFileTarget } from './tenancyFileContext'
+import { TenancyFileHost, type FileTarget } from './tenancyFileContext'
 import type { FileJump } from './tenancyFile'
 import { EvaluationQueueProvider, useEvaluationQueueStore } from './evaluationQueue'
 import { InboxCountsContext, useSharedInboxCounts } from './useInboxCounts'
@@ -512,7 +512,7 @@ function Shell() {
   }
   // Die Akte eines Mietverhältnisses (#1168), von jeder Seite und aus der Suche; ihre Zeilen führen in das Objekt und Jahr
   // des Eintrags. Das Fenster ist beim Sprung schon zu, der Fokus geht wie bei der Suche an das Ziel.
-  const [tenancyFile, setTenancyFile] = useState<TenancyFileTarget | null>(null)
+  const [tenancyFile, setTenancyFile] = useState<FileTarget | null>(null)
   const jumpFromFile = async (propertyId: string | null, j: FileJump) => {
     const dest = properties.find((p) => p.id === propertyId)
     const calendar = dest !== undefined && isCalendarRules(rulesOf(dest))
@@ -525,7 +525,7 @@ function Shell() {
   const openSearchHit = async (item: SearchItem) => {
     // Die Akte ist ein Fenster über der Seite: kein Wechsel, und der Fokus kehrt beim Schließen zum Auslöser zurück
     const file = jumpOf(item)
-    if (file.via === 'tenancyFile') { setTenancyFile(file); return }
+    if ((file.via === 'tenancyFile' || file.via === 'unitFile') && hasProperty(file.propertyId)) { setTenancyFile(file); return }
     // Der Knopf hat den Fokus vom Fenster zurückbekommen; ohne ihn findet `focusPageTitleIfLost` den Titel. Bricht der
     // Wechsel ab (Rückfrage bei offenem Formular), geht er an den Knopf zurück (Durchsicht des Zweigs).
     const trigger = document.activeElement instanceof HTMLElement && !focusLost(document.activeElement) ? document.activeElement : null
@@ -536,9 +536,19 @@ function Shell() {
     // Auch auf der schon offenen Seite (dort zählt `navigate` keinen verlorenen Fokus)
     else focusPageTitleIfLost()
   }
+  const hasProperty = (propertyId: string | null | undefined): boolean => !propertyId || properties.some((p) => p.id === propertyId)
+  const propertyGone = (propertyId: string | null | undefined): boolean => {
+    if (hasProperty(propertyId)) return false
+    toastShell('Das Objekt dieses Treffers gibt es nicht mehr.', 'error')
+    return true
+  }
   const jumpToSearchHit = async (item: SearchItem): Promise<boolean> => {
     const j = jumpOf(item)
-    if (j.via === 'tenancyFile') { setTenancyFile(j); return true }
+    if (j.via === 'tenancyFile' || j.via === 'unitFile') {
+      if (propertyGone(j.propertyId)) return false
+      setTenancyFile(j)
+      return true
+    }
     if (j.via === 'receipt') { openReceipt(j.file); return true }
     if (j.via === 'document') {
       if (!(await navigate('unterlagen'))) return false
@@ -552,11 +562,8 @@ function Shell() {
   // In Objekt, Zeitraum und Kalenderjahr eines Ziels, dann auf die Seite: für Treffer der Suche und „Im Mietkonto öffnen“
   // an den Forderungen im Ordner des Mieters (#1083).
   const jumpToPage = async (j: Extract<SearchJump, { via: 'page' }>): Promise<boolean> => {
+    if (propertyGone(j.propertyId)) return false
     const dest = j.propertyId ? properties.find((p) => p.id === j.propertyId) : undefined
-    if (j.propertyId && !dest) {
-      toastShell('Das Objekt dieses Treffers gibt es nicht mehr.', 'error')
-      return false
-    }
     const other = dest && dest.id !== property?.id ? dest : null
     const period = j.period !== undefined && (other || j.period !== periodKeyNow) ? j.period : undefined
     if (other || period !== undefined) {
