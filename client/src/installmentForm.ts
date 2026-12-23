@@ -266,6 +266,7 @@ const untrackedPart = (v: Pick<InstallmentPlanView, 'untracked'>): string => (v.
 const UNTRACKED_REASONS: Record<InstallmentUntracked['reason'], string> = {
   acquirer: 'die nach dem Übergang des Objekts in der Regel dem Erwerber gebühren',
   elsewhere: 'die in einem anderen Programm geführt werden',
+  unrecorded: 'die vor dem Beginn der erfassten Mieten liegen',
 }
 // Was damit ist und was zu tun bleibt. Monate und Betrag einer Vereinbarung lassen sich nicht ändern, deshalb löschen.
 export function untrackedText(v: Pick<InstallmentPlanView, 'untracked' | 'openCents'>): string | null {

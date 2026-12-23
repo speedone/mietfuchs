@@ -851,8 +851,8 @@ export type InstallmentRateState = 'paid' | 'partial' | 'open' | 'overdue' | 'un
 // `untrackedCents` (#1185): dieser Teil der Rate, weder gezahlt noch offen; offen ist `rateOpenCents` (shared/installments.ts).
 export type InstallmentRateView = InstallmentRate & { paidCents: number; untrackedCents?: number; state: InstallmentRateState }
 // #1185: Monate einer Vereinbarung ab `from` ('JJJJ-MM'), die das Mietkonto nicht mehr führt, und was davon nicht gezahlt ist:
-// die Miete gebührt dem Erwerber (#1161) oder läuft in einem anderen Programm (#1119).
-export type InstallmentUntracked = { reason: 'acquirer' | 'elsewhere'; from: string; cents: number }
+// die Miete gebührt dem Erwerber (#1161), läuft in einem anderen Programm (#1119) oder liegt vor der Erfassung (#1188).
+export type InstallmentUntracked = { reason: 'acquirer' | 'elsewhere' | 'unrecorded'; from: string; cents: number }
 // Wie GET /api/installment-plans eine Vereinbarung liefert: der Stand heute (server/src/installments.ts, `planStatus`).
 // `lapsedOn`: mit Verfallklausel der Fälligkeitstag der ersten überfälligen Rate; nach der Klausel kann der Vermieter dann den
 // ganzen offenen Rest verlangen. Fehlt sonst.

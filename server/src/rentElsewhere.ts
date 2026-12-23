@@ -119,7 +119,7 @@ export function heldArrearsText(source: HeldSource, holds: (c: StoredTenantClaim
 }
 
 // #1185: Raten über Monatsmieten, die das Konto am Objekt nicht führt, je Mietverhältnis.
-function untrackedRates(source: QuestionSource, propertyId: string, today: string, only: ReadonlySet<string>): Map<string, { cents: number; text: string }> {
+function untrackedRates(source: QuestionSource, propertyId: string, today: string, only: ReadonlySet<string>): Map<string, { cents: number; text: string; unrecorded: boolean }> {
   const plans: readonly InstallmentPlan[] = (source.installmentPlans ?? []).filter((p) => p.subject === 'arrears' && only.has(p.tenancyId))
   if (plans.length === 0) return new Map()
   const snapshot = snapshotFor(source, propertyId, calendarYearPeriod(Number(today.slice(0, 4))))
@@ -128,7 +128,7 @@ function untrackedRates(source: QuestionSource, propertyId: string, today: strin
     const gone = t === undefined ? [] : plans.filter((p) => p.tenancyId === id).flatMap((p) => untrackedArrears(p, t, rentSlicesOf(snapshot, id), today))
     const from = gone.map((u) => u.from).sort(compareText)[0]
     const cents = gone.reduce((a, u) => a + u.cents, 0)
-    return t === undefined || from === undefined ? [] : [[id, { cents, text: `${t.tenantName}: ${euro(cents)} (Mieten ab ${month(from)})` }] as const]
+    return t === undefined || from === undefined ? [] : [[id, { cents, unrecorded: gone.some((u) => u.reason === 'unrecorded'), text: `${t.tenantName}: ${euro(cents)} (Mieten ab ${month(from)})` }] as const]
   }))
 }
 
@@ -142,9 +142,18 @@ export function movedUnitQuestion(before: QuestionSource, after: QuestionSource,
     return s.properties?.find((p) => p.id === id)
   }
   const [from, to] = [homeIn(before), homeIn(after)]
-  if (!from || !to || from.id === to.id || (from.rentElsewhereFrom === undefined && to.rentElsewhereFrom === undefined)) return null
+  if (!from || !to || from.id === to.id) return null
   const tenancyIds = new Set(after.tenancies.filter((t) => t.unitId === unitId).map((t) => t.id))
   if (tenancyIds.size === 0) return null
+  // Das Häkchen am Objekt führt die Monate einer Ratenvereinbarung weiter (`earliestElsewhere`); hier steht der Monat am neuen
+  // Objekt fest, und ein späterer ließe dessen übrige Mieten offen stehen. Deshalb nennt die Frage den Betrag (#1185).
+  const heldBefore = untrackedRates(before, from.id, today, tenancyIds)
+  const lost = [...untrackedRates(after, to.id, today, tenancyIds)].filter(([id, u]) => u.cents > (heldBefore.get(id)?.cents ?? 0)).map(([, u]) => u)
+  const dropped = lost.map((u) => u.text)
+  const noPlan = 'Verschieben Sie die Wohnung erst nach der letzten Rate, oder achten Sie selbst auf diese Zahlungen.'
+  const droppedText = dropped.length === 0 ? '' : `In Raten vereinbart, noch nicht gezahlt und danach nicht mehr im Mietkonto:${inLines(dropped)}Mietfuchs erinnert dann nicht mehr an diese Raten. `
+  // Ohne die Angabe an einem der Objekte fehlen im Mietkonto nur Monate vor der Erfassung des neuen (#1188)
+  if (from.rentElsewhereFrom === undefined && to.rentElsewhereFrom === undefined) return dropped.length === 0 ? null : `Im neuen Objekt führt Mietfuchs die Mieten erst ab einem späteren Monat. ${droppedText}${noPlan}`
   const others = [from.id, to.id].flatMap((id) => {
     const [was, is] = [before, after].map((s) => new Map(openRent(s, id, today).rows.map((r) => [r.tenancyId, r])))
     return [...new Set([...(was?.keys() ?? []), ...(is?.keys() ?? [])])].filter((t) => !tenancyIds.has(t)).flatMap((t) => {
@@ -152,16 +161,12 @@ export function movedUnitQuestion(before: QuestionSource, after: QuestionSource,
       return then === now ? [] : [`${is?.get(t)?.tenantName ?? was?.get(t)?.tenantName ?? ''}: ${euro(now)} statt ${euro(then)}`]
     })
   })
-  // Das Häkchen am Objekt führt die Monate einer Ratenvereinbarung weiter (`earliestElsewhere`); hier steht der Monat am neuen
-  // Objekt fest, und ein späterer ließe dessen übrige Mieten offen stehen. Deshalb nennt die Frage den Betrag (#1185).
-  const heldBefore = untrackedRates(before, from.id, today, tenancyIds)
-  const dropped = [...untrackedRates(after, to.id, today, tenancyIds)].filter(([id, u]) => u.cents > (heldBefore.get(id)?.cents ?? 0)).map(([, u]) => u.text)
   if (from.rentElsewhereFrom === to.rentElsewhereFrom && others.length === 0 && dropped.length === 0) return null
   const then = openRent(after, to.id, today, tenancyIds)
   const kept = (p: { rentElsewhereFrom?: string }): string => (p.rentElsewhereFrom === undefined ? 'führt Mietfuchs die Mieten' : `ziehen Sie die Mieten ab ${month(p.rentElsewhereFrom)} in einem anderen Programm ein`)
   return (`Im bisherigen Objekt ${kept(from)}, im neuen ${kept(to)}. Die Wohnung folgt der Angabe am neuen Objekt: ` +
     `Offen sind im Mietkonto danach ${euro(then.cents)} (bisher ${euro(openRent(before, from.id, today, tenancyIds).cents)})${then.list.length > 0 ? `:${inLines(then.list)}` : '. '}` +
-    (dropped.length === 0 ? '' : `In Raten vereinbart, noch nicht gezahlt und danach nicht mehr im Mietkonto:${inLines(dropped)}Mietfuchs erinnert dann nicht mehr an diese Raten. Führen Sie sie im anderen Programm weiter oder verschieben Sie die Wohnung erst nach der letzten Rate. `) +
+    (droppedText === '' ? '' : `${droppedText}${lost.some((u) => u.unrecorded) ? noPlan : 'Führen Sie sie im anderen Programm weiter oder verschieben Sie die Wohnung erst nach der letzten Rate.'} `) +
     (others.length === 0 ? '' : `Mit den Zahlungen der Wohnung ändert sich, ab wann Mietfuchs die Mieten der Objekte führt. Bei den übrigen Mietern sind danach offen:${inLines(others)}`) +
     (to.rentElsewhereFrom === undefined && then.cents > 0 ? 'Sind diese Mieten eingegangen, erfassen Sie sie danach im Mietkonto des neuen Objekts über „Monate als bezahlt erfassen …“.' : '')).trim()
 }

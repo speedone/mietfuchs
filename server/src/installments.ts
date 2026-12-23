@@ -110,20 +110,25 @@ export function explainedArrears(plan: Pick<InstallmentPlan, 'agreedOn' | 'creat
 }
 
 // #1185: Monate der Vereinbarung, die das Konto (`tracked` aus `ledgerTenancy`) nicht mehr führt, weil die Miete dem Erwerber
-// gebührt (#1161) oder in einem anderen Programm läuft (#1119). Dort ist nie etwas offen; ohne diese Angabe gälten sie nach
+// gebührt (#1161), in einem anderen Programm läuft (#1119) oder vor dem Beginn der Erfassung liegt (#1188). Dort ist nie etwas offen; ohne diese Angabe gälten sie nach
 // `paidOf` als gezahlt. Gezahlt ist auch von ihnen, was seit der Vereinbarung doch hier eingegangen ist. Fenster (`statusOf`)
 // und Rückstand (`tenancyAccount` in calc.ts) fragen dieselbe Stelle, sonst nennen sie Verschiedenes überfällig.
-export function untrackedArrears(plan: Pick<InstallmentPlan, 'agreedOn' | 'createdOn' | 'months'>, tracked: Pick<AllocationTenancy, 'start' | 'end' | 'elsewhere' | 'rentTransferFrom'>, slices: readonly AllocationSlice[], today: string): InstallmentUntracked[] {
-  const { elsewhere, rentTransferFrom } = tracked
-  if (elsewhere === undefined) return []
+export function untrackedArrears(plan: Pick<InstallmentPlan, 'agreedOn' | 'createdOn' | 'months'>, tracked: Pick<AllocationTenancy, 'start' | 'end' | 'elsewhere' | 'rentTransferFrom' | 'contractStart'>, slices: readonly AllocationSlice[], today: string): InstallmentUntracked[] {
+  const { elsewhere, rentTransferFrom, contractStart } = tracked
+  if (elsewhere === undefined && contractStart === undefined) return []
+  const reasonOf = (month: string): InstallmentUntracked['reason'] | null => {
+    if (isTrackedMonth(tracked, month)) return null
+    if (compareText(month, tracked.start.slice(0, 7)) < 0) return contractStart !== undefined && compareText(month, contractStart.slice(0, 7)) >= 0 ? 'unrecorded' : null
+    if (elsewhere === undefined || compareText(month, elsewhere.from) < 0 || (elsewhere.end !== null && compareText(month, elsewhere.end.slice(0, 7)) > 0)) return null
+    return rentTransferFrom !== undefined && compareText(month, rentTransferFrom) >= 0 ? 'acquirer' : 'elsewhere'
+  }
   const out: InstallmentUntracked[] = []
   for (const m of [...(plan.months ?? [])].sort((a, b) => compareText(a.month, b.month))) {
-    // Nach dem Auszug schuldet niemand Miete; das bleibt ein Fall für `capped`.
-    // Vor dem Beginn der Erfassung führt ihn auch kein anderes Programm; ebenso (Durchsicht #1185, K1).
-    if (isTrackedMonth(tracked, m.month) || compareText(m.month, elsewhere.from) < 0 || (elsewhere.end !== null && compareText(m.month, elsewhere.end.slice(0, 7)) > 0)) continue
+    // Vor dem Einzug und nach dem Auszug schuldet niemand Miete; das bleibt ein Fall für `capped`.
+    const reason = reasonOf(m.month)
+    if (reason === null) continue
     const cents = m.cents - explainedArrears({ ...plan, months: [m] }, slices, today)
     if (cents <= 0) continue
-    const reason = rentTransferFrom !== undefined && compareText(m.month, rentTransferFrom) >= 0 ? 'acquirer' : 'elsewhere'
     const same = out.find((x) => x.reason === reason)
     if (same) same.cents += cents
     else out.push({ reason, from: m.month, cents })
