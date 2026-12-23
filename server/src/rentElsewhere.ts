@@ -8,12 +8,13 @@ import { calendarYearPeriod } from '../../shared/period.ts'
 import { euro } from '../../shared/operatingPower.ts'
 import { compareText } from './apportion.ts'
 import { CARETAKER_OFFSET_PREFIX } from './caretaker.ts'
-import { rentOpenByMonth, rentStatement } from './calc.ts'
+import { rentOpenByMonth, rentSlicesOf, rentStatement, trackedTenancyOf } from './calc.ts'
+import { untrackedArrears } from './installments.ts'
 import { ledgerStatementsOfYear, type LedgerClosedSource } from './ledgerStatements.ts'
 import { allocateRentPayments, ledgerTenancy, paymentsOfTenancy } from './rentAllocation.ts'
 import { andList } from '../../shared/wording.ts'
 import { storedClaimDesignation } from '../../shared/claims.ts'
-import type { Payment, StoredTenantClaim } from '../../shared/types.ts'
+import type { InstallmentPlan, Payment, StoredTenantClaim } from '../../shared/types.ts'
 import { snapshotFor } from './snapshot.ts'
 import { keepsLedgerIn } from './tenantClaims.ts'
 
@@ -117,6 +118,20 @@ export function heldArrearsText(source: HeldSource, holds: (c: StoredTenantClaim
   return held.length === 0 ? null : `${consequence} Löschen Sie zuerst, was am Mietrückstand aus einem anderen Programm hängt: ${held.join('; ')}.${afterwards === '' ? '' : ` ${afterwards}`} Gespeichert wurde nichts.`
 }
 
+// #1185: Raten über Monatsmieten, die das Konto am Objekt nicht führt, je Mietverhältnis.
+function untrackedRates(source: QuestionSource, propertyId: string, today: string, only: ReadonlySet<string>): Map<string, { cents: number; text: string }> {
+  const plans: readonly InstallmentPlan[] = (source.installmentPlans ?? []).filter((p) => p.subject === 'arrears' && only.has(p.tenancyId))
+  if (plans.length === 0) return new Map()
+  const snapshot = snapshotFor(source, propertyId, calendarYearPeriod(Number(today.slice(0, 4))))
+  return new Map([...new Set(plans.map((p) => p.tenancyId))].flatMap((id) => {
+    const t = trackedTenancyOf(snapshot, id)
+    const gone = t === undefined ? [] : plans.filter((p) => p.tenancyId === id).flatMap((p) => untrackedArrears(p, t, rentSlicesOf(snapshot, id), today))
+    const from = gone.map((u) => u.from).sort(compareText)[0]
+    const cents = gone.reduce((a, u) => a + u.cents, 0)
+    return t === undefined || from === undefined ? [] : [[id, { cents, text: `${t.tenantName}: ${euro(cents)} (Mieten ab ${month(from)})` }] as const]
+  }))
+}
+
 // Eine Wohnung wechselt das Objekt, und an einem von beiden steht die Angabe: Ihre Mieten folgen dem neuen Objekt, und Monate
 // stehen auf einmal offen oder nicht mehr. Ihre Zahlungen bestimmen auch, ab wann ein Objekt als geführt gilt; deshalb nennt
 // der Satz zusätzlich jeden übrigen Mieter beider Objekte, bei dem sich der offene Betrag ändert (Durchsicht M1). `null` ohne
@@ -137,11 +152,16 @@ export function movedUnitQuestion(before: QuestionSource, after: QuestionSource,
       return then === now ? [] : [`${is?.get(t)?.tenantName ?? was?.get(t)?.tenantName ?? ''}: ${euro(now)} statt ${euro(then)}`]
     })
   })
-  if (from.rentElsewhereFrom === to.rentElsewhereFrom && others.length === 0) return null
+  // Das Häkchen am Objekt führt die Monate einer Ratenvereinbarung weiter (`earliestElsewhere`); hier steht der Monat am neuen
+  // Objekt fest, und ein späterer ließe dessen übrige Mieten offen stehen. Deshalb nennt die Frage den Betrag (#1185).
+  const heldBefore = untrackedRates(before, from.id, today, tenancyIds)
+  const dropped = [...untrackedRates(after, to.id, today, tenancyIds)].filter(([id, u]) => u.cents > (heldBefore.get(id)?.cents ?? 0)).map(([, u]) => u.text)
+  if (from.rentElsewhereFrom === to.rentElsewhereFrom && others.length === 0 && dropped.length === 0) return null
   const then = openRent(after, to.id, today, tenancyIds)
   const kept = (p: { rentElsewhereFrom?: string }): string => (p.rentElsewhereFrom === undefined ? 'führt Mietfuchs die Mieten' : `ziehen Sie die Mieten ab ${month(p.rentElsewhereFrom)} in einem anderen Programm ein`)
   return (`Im bisherigen Objekt ${kept(from)}, im neuen ${kept(to)}. Die Wohnung folgt der Angabe am neuen Objekt: ` +
     `Offen sind im Mietkonto danach ${euro(then.cents)} (bisher ${euro(openRent(before, from.id, today, tenancyIds).cents)})${then.list.length > 0 ? `:${inLines(then.list)}` : '. '}` +
+    (dropped.length === 0 ? '' : `In Raten vereinbart, noch nicht gezahlt und danach nicht mehr im Mietkonto:${inLines(dropped)}Mietfuchs erinnert dann nicht mehr an diese Raten. Führen Sie sie im anderen Programm weiter oder verschieben Sie die Wohnung erst nach der letzten Rate. `) +
     (others.length === 0 ? '' : `Mit den Zahlungen der Wohnung ändert sich, ab wann Mietfuchs die Mieten der Objekte führt. Bei den übrigen Mietern sind danach offen:${inLines(others)}`) +
     (to.rentElsewhereFrom === undefined && then.cents > 0 ? 'Sind diese Mieten eingegangen, erfassen Sie sie danach im Mietkonto des neuen Objekts über „Monate als bezahlt erfassen …“.' : '')).trim()
 }

@@ -7,7 +7,7 @@ import { api, errorText, fmtDate, fmtEuro } from '../api'
 import {
   ACCELERATION_HINT, ACCELERATION_LABEL, ARREARS_HINT, CAPPED_TEXT, NOTHING_TO_AGREE, RATE_STATE_LABELS, SUBJECT_LABELS, subjectLabel, differenceText, installmentBody,
   installmentFormOf, lapsedText, newInstallmentForm, planSummary, rateStateTone, removeQuestion, suggestRates, targetCents, withDesignation, withSubject,
-  type InstallmentField, type InstallmentFormState,
+  untrackedText, type InstallmentField, type InstallmentFormState,
 } from '../installmentForm'
 import { installmentLetterView } from '../installmentLetter'
 import { fetchRatePayment, payableRate, type RatePaymentStart } from '../installmentPayment'
@@ -234,12 +234,14 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, today, onPa
       {plans.length === 0 && <p>Für dieses Mietverhältnis ist noch keine Ratenvereinbarung angelegt.</p>}
       {plans.map((p) => {
         const lapsed = lapsedText(p)
+        const untracked = untrackedText(p)
         return (
           <section key={p.id} className="field-group" aria-label={p.label}>
             <h4 className="m-0">{p.label}</h4>
             <p className="m-0">{planSummary(p)}</p>
             {p.acceleration && <p className="muted m-0">Mit Verfallklausel.</p>}
             {p.capped && <NoticeBox level="warning" title="Vereinbarung prüfen" action={CAPPED_TEXT} />}
+            {untracked && <NoticeBox level="warning" title="Nicht mehr im Mietkonto geführt" action={untracked} />}
             {lapsed && <NoticeBox level="warning" title="Rate überfällig" action={lapsed} />}
             {/* Durchsicht C3: am Handy (unter 640 px) jede Rate als Karte, sonst rollte das schmale Fenster seitlich */}
             <Table className="stacked" aria-label={`Raten: ${p.label}`}>

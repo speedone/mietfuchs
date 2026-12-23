@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { once } from 'node:events'
 import type { CustomReminder, Property, RentStatementView, TaxOverview, Tenancy, Unit, UpcomingDeadlines } from '../../shared/types.ts'
 import type { ArchiveOpenItem } from '../../shared/archive.ts'
 import { type Server, errorFrom, startServerIn } from '../testing/api.ts'
@@ -340,8 +341,10 @@ test('Rückfrage: Ratenvereinbarung mit Monaten nach dem Übergang', async () =>
     assert.deepEqual(await plans('archivedOn=2026-01-31&reason=selbstgenutzt'), [])
     assert.deepEqual(await plans('archivedOn=2026-04-30&reason=verkauft'), [], 'alle Monate vor dem Übergang')
     await send(s, 'PUT', `/api/properties/${p.id}/archive`, { archivedOn: '2026-01-31', reason: 'verkauft' })
-    const [view] = await s.api<{ capped?: boolean }[]>(`/api/installment-plans?property=${p.id}`)
-    assert.equal(view?.capped, true, JSON.stringify(view))
+    // #1185: Was dem Erwerber gebührt, gilt nicht als gezahlt
+    const [view] = await s.api<{ paidCents: number; untracked?: { reason: string; from: string }[] }[]>(`/api/installment-plans?property=${p.id}`)
+    assert.equal(view?.paidCents, 0, JSON.stringify(view))
+    assert.deepEqual(view.untracked?.map((u) => [u.reason, u.from]), [['acquirer', '2026-02']])
   } finally {
     s.stop()
   }
@@ -363,6 +366,58 @@ test('Rückfrage: Rückstand mit Stichtag vor dem Übergang und offenen Monaten 
     if (!jan) return assert.fail(JSON.stringify(january.items))
     assert.match(jan.text, /Dezember 2025/)
     assert.match(jan.lead?.text ?? '', /15\.01\.2026/)
+  } finally {
+    s.stop()
+  }
+})
+
+// #1184: Ein Rückstand in Raten ist gestundet, nicht erlassen; die Rückfrage nennt ihn wie ohne Vereinbarung.
+test('Rückfrage: nennt den Rückstand auch, wenn er ganz in Raten vereinbart ist, vor und nach dem Archivieren', async () => {
+  const { s, p, t } = await setup('2026-01-20')
+  try {
+    for (let m = 1; m <= 12; m++) if (m !== 8 && m !== 9) await post(s, '/api/payments', { tenancyId: t.id, date: `2025-${String(m).padStart(2, '0')}-03`, amountCents: 65000, kind: 'rent', designatedMonth: `2025-${String(m).padStart(2, '0')}` })
+    await post(s, '/api/payments', { tenancyId: t.id, date: '2026-01-03', amountCents: 65000, kind: 'rent', designatedMonth: '2026-01' })
+    const rentOf = async (query = '') => (await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check${query}`)).items.filter((i) => i.kind === 'rent').map((i) => i.text)
+    const without = await rentOf('?archivedOn=2026-01-20&reason=verkauft')
+    assert.equal(without.length, 1, JSON.stringify(without))
+    const { months } = await s.api<{ months: { month: string, cents: number }[] }>(`/api/installment-plans/options?property=${p.id}&tenancyId=${t.id}`)
+    const total = months.reduce((a, m) => a + m.cents, 0)
+    assert.ok(total > 0)
+    await post(s, `/api/installment-plans?property=${p.id}`, { tenancyId: t.id, subject: 'arrears', agreedOn: '2026-01-10', months, rates: [{ dueOn: '2026-03-15', cents: total }] })
+    assert.deepEqual(await rentOf('?archivedOn=2026-01-20&reason=verkauft'), without)
+    await send(s, 'PUT', `/api/properties/${p.id}/archive`, { archivedOn: '2026-01-20', reason: 'verkauft' })
+    assert.deepEqual(await rentOf(), without)
+  } finally {
+    s.stop()
+  }
+})
+
+// Durchsicht #1184, M1: Die Stundung bleibt in der Tilgung. Eine Miete ohne Monat nach der Vereinbarung tilgt die laufende
+// Miete und nicht den gestundeten Monat, wie im Mietkonto; die Rückfrage nannte sonst bezahlte Monate und zu wenig.
+test('Rückfrage: laufende Mieten ohne Monat nach der Ratenvereinbarung ändern den gestundeten Rückstand nicht', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  let s = await startServerIn(dir, { NKA_TEST_TODAY: '2026-10-20' })
+  try {
+    const [p] = await s.api<Property[]>('/api/properties')
+    if (!p) return assert.fail('kein Objekt')
+    const u = await post<Unit>(s, `/api/units?property=${p.id}`, { name: 'EG', areaM2: 60, participates: true })
+    const t = await post<Tenancy>(s, `/api/tenancies?property=${p.id}`, { unitId: u.id, tenantName: 'Schulz', persons: 1, start: '2026-01-01', end: null, prepaymentOverrides: {}, baseRents: [{ from: '2026-01', monthlyCents: 50000 }], prepayments: [{ from: '2026-01', monthlyCents: 0 }] })
+    for (const m of ['01', '02', '03', '04', '05', '06', '07', '10']) await post(s, '/api/payments', { tenancyId: t.id, date: `2026-${m}-03`, amountCents: 50000, kind: 'rent', designatedMonth: `2026-${m}` })
+    await post(s, `/api/installment-plans?property=${p.id}`, {
+      tenancyId: t.id, subject: 'arrears', agreedOn: '2026-10-20', months: [{ month: '2026-08', cents: 50000 }, { month: '2026-09', cents: 50000 }], rates: [{ dueOn: '2027-02-15', cents: 50000 }, { dueOn: '2027-03-15', cents: 50000 }],
+    })
+    const ended = once(s.child, 'exit')
+    s.child.kill()
+    await ended
+    s = await startServerIn(dir, { NKA_TEST_TODAY: '2026-12-20' })
+    // Novembermiete, dann die für Dezember zwei Tage vor Monatsbeginn
+    for (const date of ['2026-11-02', '2026-11-30']) await post(s, '/api/payments', { tenancyId: t.id, date, amountCents: 50000, kind: 'rent' })
+    const rentOf = async (query = '') => (await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check${query}`)).items.filter((i) => i.kind === 'rent').map((i) => i.text.replace(/\s/g, ' '))
+    const expected = ['Schulz: 1.000,00 € (August bis September 2026)']
+    assert.deepEqual(await rentOf('?archivedOn=2026-12-20&reason=verkauft'), expected)
+    assert.deepEqual(await rentOf('?archivedOn=2026-11-30&reason=verkauft'), expected)
+    await send(s, 'PUT', `/api/properties/${p.id}/archive`, { archivedOn: '2026-11-30', reason: 'verkauft' })
+    assert.deepEqual(await rentOf(), expected)
   } finally {
     s.stop()
   }

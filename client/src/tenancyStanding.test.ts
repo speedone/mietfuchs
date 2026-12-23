@@ -189,6 +189,18 @@ test('Raten: nur Vereinbarungen mit offenem Rest, die unbezahlten Raten, und das
   expect(tenancyStanding(input()).sections.some((s) => s.title === 'Ratenvereinbarungen')).toBe(false)
 })
 
+// #1185
+test('Raten: was das Mietkonto nicht mehr führt, steht nicht als offene Rate da und heißt nicht bezahlt', () => {
+  const sold = plan({
+    subject: 'arrears', totalCents: 5000, paidCents: 0, openCents: 2500, overdueCents: 0, untracked: [{ reason: 'acquirer', from: '2026-11', cents: 2500 }],
+    rates: [{ dueOn: '2027-01-01', cents: 2500, paidCents: 0, state: 'open' }, { dueOn: '2027-02-01', cents: 2500, paidCents: 0, untrackedCents: 2500, state: 'untracked' }],
+  })
+  const text = section(input({ plans: [sold] }), 'Ratenvereinbarungen')
+  expect(text).toContain('gezahlt 0,00 €, Rest 25,00 €, nicht mehr im Mietkonto 25,00 €')
+  expect(text).toContain('["01.01.2027","25,00 €","0,00 €","offen"]')
+  expect(text).not.toContain('01.02.2027')
+})
+
 test('Kaution: Stand laut Buchungen als Sicherheit, nicht als Guthaben; ohne Buchung ein Strich', () => {
   const text = section(input({ deposits: [entry(), entry({ id: 'i', kind: 'interest', amountCents: 500 }), entry({ id: 'a', kind: 'applied', purpose: 'damage', amountCents: 20000 })] }), 'Kaution')
   expect(text).toContain('["Vereinbart","1.500,00 €"]')
