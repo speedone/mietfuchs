@@ -1709,7 +1709,7 @@ test('PDF: Seite verlassen, während geschrieben wird: Schutzregel bis zum Ende,
   rerender(view(false))
   expect(document.head.querySelector('style[data-pdf-guard]')).not.toBeNull()
   await act(async () => { release() })
-  await screen.findAllByText(`Die Datei „${YEAR}_Betriebskosten_EG_Meier.pdf“ ist unvollständig: Das Schreiben wurde beim Speichern geschlossen. Löschen Sie die Datei und speichern Sie noch einmal. Bis dahin keine Abrechnung gespeichert.`, undefined, SLOW)
+  await screen.findAllByText(`Die Datei „${YEAR}_Betriebskosten_EG_Meier.pdf“ ist unvollständig: Das Blatt wurde beim Speichern geschlossen. Löschen Sie die Datei und speichern Sie noch einmal. Bis dahin keine Abrechnung gespeichert.`, undefined, SLOW)
   expect(pdf.write).toHaveBeenCalledTimes(1)
   expect(document.head.querySelector('style[data-pdf-guard]')).toBeNull()
 })

@@ -703,7 +703,7 @@ test('#1017: das Fenster verschwindet, während geschrieben wird (etwa Browser-Z
   rerender(view(false))
   expect(document.head.querySelector('style[data-pdf-guard]')).not.toBeNull()
   release()
-  await screen.findAllByText(/ist unvollständig: Das Schreiben wurde beim Speichern geschlossen\./)
+  await screen.findAllByText(/ist unvollständig: Das Blatt wurde beim Speichern geschlossen\./)
   expect(screen.queryByText('Schreiben als PDF gespeichert.')).toBeNull()
   expect(document.head.querySelector('style[data-pdf-guard]')).toBeNull()
 })

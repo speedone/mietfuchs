@@ -14,7 +14,9 @@ import { fetchRatePayment, payableRate, type RatePaymentStart } from '../install
 import { effectiveLandlord } from '../landlord'
 import { asLetterDesigns, browserLinesNote, canPagePaper, logoPrintNote, pageEdges, printDesign, type LogoSpace } from '../letterDesignView'
 import { monthLabel } from '../monthText'
+import { letterPdfName } from '../pdfExport'
 import { localToday } from '../periodForm'
+import type { PrintOutput } from '../printJob'
 import { withProperty } from '../property'
 import { PAPER_BROWSER_NOTE } from '../rentIncreaseLetterForm'
 import { DEPOSIT_SENDER_MISSING_TEXT } from '../depositLetter'
@@ -29,6 +31,7 @@ import Field, { FieldMessage } from './Field'
 import { InstallmentLetterPrint } from './InstallmentLetter'
 import LoadGate from './LoadGate'
 import { NoticeBox } from './Notice'
+import PrintButtons from './PrintButtons'
 import Table from './Table'
 
 type LandlordFields = 'landlordName' | 'iban' | 'paymentDeadlineDays' | 'landlordAddress' | 'landlordContact'
@@ -62,7 +65,8 @@ export default function InstallmentDrawer({ tenancy, unit, units = [], property 
   const loaded = useLoad(load)
   const [mode, setMode] = useState<Mode>({ kind: 'list' })
   const [form, setForm] = useState<InstallmentFormState | null>(null)
-  const [printing, setPrinting] = useState<InstallmentPlanView | null>(null)
+  const [printing, setPrinting] = useState<{ plan: InstallmentPlanView; output: PrintOutput } | null>(null)
+  const savingPdf = printing?.output === 'pdf'
   const errors = useFormError<InstallmentField>()
   const saving = useSaving()
   const confirm = useConfirm()
@@ -165,7 +169,7 @@ export default function InstallmentDrawer({ tenancy, unit, units = [], property 
       <Drawer key={mode.kind === 'edit' ? `edit-${mode.plan.id}` : mode.kind} open title={title} width={640}
         cancelLabel={mode.kind === 'list' ? 'Schließen' : 'Abbrechen'}
         onClose={mode.kind === 'list' ? onClose : backToList}
-        value={form} busy={saving.busy} errors={errors}
+        value={form} busy={saving.busy || savingPdf} errors={errors}
         onSubmit={form ? () => void saving.run(save) : undefined}
         actions={form ? <button className="btn" disabled={saving.busy} onClick={() => void saving.run(save)}>{editing ? 'Speichern' : 'Anlegen'}</button> : undefined}
         remove={editing ? { onRemove: () => void remove(editing) } : undefined}>
@@ -174,7 +178,7 @@ export default function InstallmentDrawer({ tenancy, unit, units = [], property 
           <div className="stack">
             {data && mode.kind === 'list' && (
               <PlanList plans={data.plans} canCreate={data.options.settlements.length > 0 || data.options.months.length > 0 || data.options.claims.length > 0}
-                onNew={openNew} onEdit={openEdit} onPrint={setPrinting} today={today} onPay={onPayRate} propertyId={propertyId} />
+                onNew={openNew} onEdit={openEdit} onPrint={(plan, output) => setPrinting({ plan, output })} printBusy={savingPdf} today={today} onPay={onPayRate} propertyId={propertyId} />
             )}
             {data && form && mode.kind !== 'list' && (
               <PlanForm form={form} setForm={setForm} options={data.options} plan={editing} errors={errors} onSuggest={suggest} />
@@ -191,19 +195,22 @@ export default function InstallmentDrawer({ tenancy, unit, units = [], property 
         </LoadGate>
       </Drawer>
       {printing && (
-        <InstallmentLetterPrint title={`Ratenzahlungsvereinbarung ${tenancy.tenantName}`} view={letterOf(printing)} propertyId={propertyId} onDone={() => setPrinting(null)} />
+        <InstallmentLetterPrint title={`Ratenzahlungsvereinbarung ${tenancy.tenantName}`} output={printing.output} view={letterOf(printing.plan)}
+          pdfName={letterPdfName({ when: today, what: 'Ratenvereinbarung', unit: unit?.name ?? printing.plan.unitName, tenant: tenancy.tenantName })} propertyId={propertyId} onDone={() => setPrinting(null)} />
       )}
     </>
   )
 }
 
 // Exportiert für die Musterseite (pages/Muster.tsx), die das Fenster ohne Server zeigt.
-export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, today, onPay, propertyId }: {
+export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, printBusy = false, today, onPay, propertyId }: {
   plans: InstallmentPlanView[]
   canCreate: boolean
   onNew: () => void
   onEdit: (p: InstallmentPlanView) => void
-  onPrint: (p: InstallmentPlanView) => void
+  onPrint: (p: InstallmentPlanView, output: PrintOutput) => void
+  // Eine Datei wird geschrieben: Nichts darf das Fenster schließen oder das Blatt wegnehmen
+  printBusy?: boolean
   // Ohne `onPay` (Musterseite) keine Knöpfe „Zahlung erfassen“
   today?: string
   onPay?: (pay: RatePaymentStart) => void
@@ -229,7 +236,7 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, today, onPa
   return (
     <>
       <CardHeader level={3} title="Vereinbarungen"
-        aside={canCreate ? <button className="btn small secondary" onClick={onNew}>+ Ratenvereinbarung anlegen</button> : undefined} />
+        aside={canCreate ? <button className="btn small secondary" disabled={printBusy} onClick={onNew}>+ Ratenvereinbarung anlegen</button> : undefined} />
       {payError && <NoticeBox level="error" title="Zahlung nicht vorbereitet" action={payError} />}
       {plans.length === 0 && <p>Für dieses Mietverhältnis ist noch keine Ratenvereinbarung angelegt.</p>}
       {plans.map((p) => {
@@ -257,7 +264,7 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, today, onPa
                       <td className="num" data-label="Betrag">{fmtEuro(r.cents)}</td>
                       <td className="num" data-label="Gezahlt">{fmtEuro(r.paidCents)}</td>
                       <td data-label="Stand"><span className={`badge ${rateStateTone(r.state) === 'neutral' ? 'gray' : rateStateTone(r.state)}`}>{RATE_STATE_LABELS[r.state]}</span></td>
-                      {onPay && <td className="actions">{payable && <button type="button" className="btn small secondary" disabled={preparing !== null} onClick={() => void pay(p, k)}>{busy ? 'Wird vorbereitet …' : 'Zahlung erfassen'}<span className="sr-only">{`: Rate vom ${fmtDate(r.dueOn)}`}</span></button>}</td>}
+                      {onPay && <td className="actions">{payable && <button type="button" className="btn small secondary" disabled={printBusy || preparing !== null} onClick={() => void pay(p, k)}>{busy ? 'Wird vorbereitet …' : 'Zahlung erfassen'}<span className="sr-only">{`: Rate vom ${fmtDate(r.dueOn)}`}</span></button>}</td>}
                     </tr>
                   )
                 })}
@@ -265,8 +272,9 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, today, onPa
             </Table>
             {p.note && <p className="muted m-0">{p.note}</p>}
             <div className="flex gap-2 flex-wrap">
-              <button className="btn small secondary" onClick={() => onEdit(p)}>✎ Bearbeiten<span className="sr-only">{`: ${p.label}`}</span></button>
-              <button className="btn small secondary" onClick={() => onPrint(p)}>Vereinbarung drucken<span className="sr-only">{`: ${p.label}`}</span></button>
+              <button className="btn small secondary" disabled={printBusy} onClick={() => onEdit(p)}>✎ Bearbeiten<span className="sr-only">{`: ${p.label}`}</span></button>
+              <PrintButtons className="btn small secondary" pdfClassName="btn small secondary" label={<>Vereinbarung drucken<span className="sr-only">{`: ${p.label}`}</span></>} about={p.label}
+                disabled={printBusy} onPrint={(output) => onPrint(p, output)} />
             </div>
           </section>
         )

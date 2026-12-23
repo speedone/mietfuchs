@@ -8,6 +8,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Programmfenster: „Als PDF speichern …“ ohne Druckdialog gibt es jetzt auch für Mietkonto-Auszug, Stand des
+  Mietverhältnisses, Zahlungserinnerungen, Schreiben zur Forderung und Ratenvereinbarung. Neben jeder Liste und jedem
+  Bericht steht dafür „Als PDF …“. Im Browser geht das weiter über den Druckdialog
+  ([#1150](https://github.com/speedone/mietfuchs/issues/1150)).
 - Übergabe der Kaution an den Erwerber: Haben Sie das Objekt als verkauft oder übertragen archiviert, buchen Sie im
   Fenster „Kaution führen“ mit „Übergabe erfassen“, dass Sie die Kaution weitergegeben haben. Bis dahin trägt sie die
   Marke „noch dem Erwerber zu übergeben“ (bisher „dem Erwerber übergeben“). Danach steht sie nicht mehr unter „etwas zu

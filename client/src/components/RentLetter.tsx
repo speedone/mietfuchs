@@ -6,13 +6,14 @@
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { PAPER_PAGE_CSS, paperVars, type PrintedDesign } from '../letterDesignView'
-import { startPrint } from '../printJob'
+import { startPrint, type PrintOutput } from '../printJob'
 import type { ClaimLetter } from '../claimLetter'
 import type { RentReminderLetter, RentStatementLetter } from '../rentLetter'
 import type { StandingTable, TenancyStanding } from '../tenancyStanding'
 import { softBreak } from '../softBreak'
 import { LetterClose, LetterHead, PrintPages, StatementHead } from './Letter'
 import PaymentQr from './PaymentQr'
+import { useSheetPdf } from './PrintButtons'
 import { useLetterDesign } from './RentIncreaseLetter'
 import Table from './Table'
 
@@ -208,13 +209,15 @@ export function RentLetterSheet({ view, design = null }: { view: RentLetterView;
 
 // Druckt den Brief, sobald Logo und Briefpapier geladen sind, wie die Zahlungserinnerung zur Nachzahlung: über
 // `startPrint` (Dateiname aus `title`), danach `onDone`.
-export function RentLetterPrint({ title, view, propertyId, onDone }: { title: string; view: RentLetterView; propertyId: string | null | undefined; onDone: () => void }) {
+export function RentLetterPrint({ title, output, pdfName, view, propertyId, onDone }: { title: string; output: PrintOutput; pdfName: string; view: RentLetterView; propertyId: string | null | undefined; onDone: () => void }) {
   const design = useLetterDesign(propertyId)
+  const pdf = useSheetPdf(output, pdfName, 'body > .rent-letter-print')
   useEffect(() => {
     if (!design.ready) return
     document.body.classList.add('print-rent-letter')
     const job = startPrint({
       title,
+      pdf,
       onDone: () => {
         document.body.classList.remove('print-rent-letter')
         onDone()
@@ -224,7 +227,8 @@ export function RentLetterPrint({ title, view, propertyId, onDone }: { title: st
       job.cancel()
       document.body.classList.remove('print-rent-letter')
     }
-  }, [design.ready])
+    // `output`: Wer nach dem Drucken speichert, bekommt einen neuen Auftrag, auch wenn das Blatt noch steht (#1150).
+  }, [design.ready, output])
   return createPortal(
     <div className={design.paper ? 'rent-letter-print paper-print' : 'rent-letter-print'} style={design.margins ? paperVars(design.margins) : undefined}>
       {design.paper && <style>{PAPER_PAGE_CSS}</style>}

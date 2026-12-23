@@ -200,13 +200,15 @@ Hintergrund und Entscheidungen zu `scripts/`. Verbindliche Regeln stehen in `scr
   wartet zwei Bilder des Browsers, Schriften und Bilder (`waitForPrintRender`) und ruft die Notbremse (printFit.ts),
   dann schreibt das Fenster. Tests: desktop/test/pdfExport.test.js, bridgePolicy.test.js, client/src/pdfExport.test.ts,
   die Fälle „PDF:“ in pages/Abrechnung.test.tsx.
-  **Schreiben** (#1017: Mieterhöhung einzeln und als Gruppe, Aufstellung und Freigabe der Kaution) gehen durch denselben
+  **Schreiben** (#1017: Mieterhöhung einzeln und als Gruppe, Aufstellung und Freigabe der Kaution; #1150: Mietkonto-Auszug, Stand,
+  Zahlungserinnerungen, Forderung, Ratenvereinbarung, dazu Listen und Berichte über `ListPrint` mit `listPdfName`) gehen durch denselben
   Auftrag wie ihr Druck: `startPrint` mit `pdf` (`PdfJob`, [printJob.ts](../../client/src/printJob.ts)) schreibt je
   Eintrag eine Datei, statt den Druckdialog zu öffnen, und räumt danach sofort auf. Auf `afterprint` hört er dabei
   nicht, denn `printToPDF` meldet es je Datei. Wird das Blatt abgebaut, während der Dialog offen ist, wird nichts mehr
   geschrieben (`cancelled` nach `show`). **Solange das Fenster schreibt, muss das Blatt stehen**: `printToPDF` druckt die
   Seite, wie sie gerade ist, und nach dem Schließen stand in der Datei eines Mieters die Übersicht mit allen anderen.
-  Deshalb ist jedes Fenster währenddessen `busy`, und `runPdfExport` druckt nur das markierte Blatt (`writeGuarded`,
+  Deshalb ist jedes Fenster währenddessen `busy` und jeder `PrintButtons` der Seite gesperrt (`pdfWriting`, für Listen und
+  Berichte ohne Fenster), und `runPdfExport` druckt nur das markierte Blatt (`writeGuarded`,
   auch für die Abrechnung); ist es am Ende weg, ist die Seite leer und die Datei zählt als Fehler. **Ein weiteres
   Schreiben** braucht `PrintButtons` statt seines Druckknopfs und `useSheetPdf` im Blatt
   ([PrintButtons.tsx](../../client/src/components/PrintButtons.tsx)), dazu den Namen aus `letterPdfName`; Sperre und
