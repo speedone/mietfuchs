@@ -4907,6 +4907,8 @@ function dispatchOfBody(req: Request, closed: { sentAt: string | null; dispatche
   // Was der Rumpf nicht nennt, behält seinen Wert.
   const stored = closed.dispatches?.find((d) => d.tenancyId === tenancyId)
   const current = { ownDate: stored?.ownDate ?? false, sentAt: stored?.sentAt ?? null, delivery: stored?.delivery ?? null }
+  // Ohne gespeichertes eigenes Datum hieße die fehlende Angabe still „noch nicht versendet“.
+  if (body.ownDate && body.sentAt === undefined && !current.ownDate) throw new RouteProblem(400, 'Es fehlt das eigene Versanddatum für diesen Mieter. Geben Sie es an oder wählen Sie „Noch nicht versendet“.')
   const sentAt = !body.ownDate ? null : body.sentAt === undefined ? current.sentAt : sentAtOf(req)
   if (sentAt === false) throw new RouteProblem(400, SENT_AT_INVALID)
   checkSentAt(sentAt, tenantSentAt(closed, tenancyId), periodTo)
@@ -5018,12 +5020,12 @@ async function objectionList(db: Database, req: Request, scopeOf: ObjectionScope
   return objectionsView(await readObjections(db), versions, law)
 }
 // Nur eine Einwendung dieser Abrechnung; eine fremde Kennung ist hier unbekannt.
-async function findObjection(db: Database, req: Request, scopeOf: ObjectionScopeOf): Promise<{ stored: StoredObjection; sentAt: string | null }> {
-  const { versions } = await scopeOf(db, req)
+async function findObjection(db: Database, req: Request, scopeOf: ObjectionScopeOf): Promise<ObjectionScope & { stored: StoredObjection; sentAt: string | null }> {
+  const { versions, law } = await scopeOf(db, req)
   const stored = (await readObjections(db)).find((o) => o.id === req.params.id)
   const version = stored && versions.find((v) => v.closing.kind === stored.closing.kind && v.closing.id === stored.closing.id)
   if (!stored || !version) throw new RouteProblem(404, NO_OBJECTION)
-  return { stored, sentAt: tenantSentAt(version, stored.tenancyId) }
+  return { stored, sentAt: tenantSentAt(version, stored.tenancyId), versions, law }
 }
 // Jede Route antwortet mit der ganzen Liste.
 const listObjections = (scopeOf: ObjectionScopeOf) => async (req: Request, res: Response): Promise<void> => {
@@ -5042,8 +5044,12 @@ const addObjection = (scopeOf: ObjectionScopeOf) => async (req: Request, res: Re
 }
 const changeObjection = (scopeOf: ObjectionScopeOf) => async (req: Request, res: Response): Promise<void> => {
   res.json(await writeData(async (db) => {
-    const { stored, sentAt } = await findObjection(db, req, scopeOf)
-    await updateObjection(db, stored, objectionBody(req, stored, sentAt), bodyObject(req))
+    const { stored, sentAt, versions, law } = await findObjection(db, req, scopeOf)
+    const { receivedOn } = bodyObject(req)
+    // Ein geänderter Tag kann zu einer anderen Fassung führen. Ist kein Versand mehr eingetragen, bleibt sie an ihrer.
+    const moved = typeof receivedOn === 'string' && receivedOn !== stored.receivedOn
+      ? versionFor(recipientsOf(versions, law).find((r) => r.tenancyId === stored.tenancyId)?.versions ?? [], receivedOn) : null
+    await updateObjection(db, stored, objectionBody(req, stored, moved ? moved.sentAt : sentAt), bodyObject(req), moved?.closing ?? stored.closing)
     return objectionList(db, req, scopeOf)
   }))
 }

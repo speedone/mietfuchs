@@ -25,10 +25,11 @@ export async function insertObjection(db: Executor, o: StoredObjection): Promise
   await db.insert(settlementObjections).values({ ...values, [CLOSING_COLUMN[closing.kind]]: closing.id })
 }
 
+// `closing`: die Fassung nach dem Tag des Eingangs, sie wechselt mit ihm.
 // Verglichen werden nur die Angaben des Fensters (`ifUnchanged`): Versand und Frist daneben sind gerechnet.
-export async function updateObjection(db: Executor, current: StoredObjection, values: ObjectionValues, body: unknown): Promise<void> {
+export async function updateObjection(db: Executor, current: StoredObjection, values: ObjectionValues, body: unknown, closing: ClosingTarget): Promise<void> {
   requireUnchanged('Die Einwendung', { receivedOn: current.receivedOn, status: current.status, note: current.note }, values, body)
-  await db.update(settlementObjections).set(values).where(eq(settlementObjections.id, current.id))
+  await db.update(settlementObjections).set({ ...values, ...Object.fromEntries(KINDS.map((k) => [CLOSING_COLUMN[k], k === closing.kind ? closing.id : null])) }).where(eq(settlementObjections.id, current.id))
 }
 
 export async function removeObjection(db: Executor, id: string): Promise<void> {

@@ -4,10 +4,9 @@ import { useState } from 'react'
 import { api, errorText, fmtDate } from '../api'
 import type { JumpProps } from '../focus'
 import {
-  deadlineText, lateText, objectionBody, objectionFormOf, OBJECTIONS_INTRO, STATUS_LABEL, type ObjectionField,
+  deadlineText, lateText, objectionBody, objectionFormOf, objectionVersion, OBJECTIONS_INTRO, STATUS_LABEL, type ObjectionField,
 } from '../objectionView'
 import { localToday } from '../periodForm'
-import { versionFor } from '../../../shared/objection.ts'
 import { withProperty } from '../property'
 import { ifUnchanged, isStale, staleText, type StaleFields } from '../staleRecord'
 import type { ObjectionStatus, SettlementObjection, SettlementObjections } from '../types'
@@ -79,10 +78,9 @@ export function ObjectionDrawer({ path, propertyId, objection, list, onSaved, on
   const saving = useSaving()
   const toast = useToast()
   const confirm = useConfirm()
-  // Bei einer gespeicherten gelten Versand und Frist ihrer Fassung.
-  // Eine neue gehört zu der Fassung, die am Tag des Eingangs schon versendet war.
+  // Versand und Frist der Fassung, die am Tag des Eingangs schon versendet war
   const tenant = list.tenants.find((t) => t.tenancyId === form.tenancyId)
-  const settled = objection ?? (tenant ? versionFor(tenant.versions, form.receivedOn) : null)
+  const settled = objectionVersion(objection, list.tenants, form)
   const tenantName = objection?.tenantName ?? tenant?.tenantName ?? ''
   const url = withProperty(`${path}/objections${objection ? `/${encodeURIComponent(objection.id)}` : ''}`, propertyId)
   const late = settled ? lateText(form.receivedOn, settled) : null

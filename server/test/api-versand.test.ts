@@ -157,6 +157,22 @@ test('#699: Was der Rumpf nicht nennt, bleibt; „noch nicht versendet“ hat ke
   assert.deepEqual(await row(), [{ tenancyId: a.id, ownDate: true, sentAt: null, delivery: null }])
 }))
 
+test('#699: Ein eigenes Datum ohne Angabe wird abgelehnt, solange keines gespeichert ist', () => withEnv({ NKA_TEST_TODAY: '2026-03-01' }, async (s) => {
+  const { a } = await house(s)
+  await ok(await json(s, 'POST', '/api/settlement/2025/close', { sentAt: '2026-01-20' }), 201)
+  const refused = async () => {
+    const res = await dispatch(s, a.id, { ownDate: true, delivery: 'Post' })
+    assert.equal(res.status, 400)
+    assert.match(await errorFrom(res), /eigene Versanddatum/)
+  }
+  await refused()
+  assert.equal((await closedOf(s)).dispatches, undefined)
+  // Auch wenn bisher nur die Zustellung zum gemeinsamen Datum steht
+  await ok(await dispatch(s, a.id, { ownDate: false, delivery: 'Einwurf' }))
+  await refused()
+  assert.deepEqual((await closedOf(s)).dispatches, [{ tenancyId: a.id, ownDate: false, sentAt: null, delivery: 'Einwurf' }])
+}))
+
 test('#699: Fehlt der Versand nur dem Gewerbemieter, gilt für ihn keine Frist des § 556', () => withEnv({ NKA_TEST_TODAY: '2027-01-15' }, async (s) => {
   const { a, b, og } = await house(s)
   await ok(await json(s, 'PUT', `/api/units/${og.id}`, { kind: 'gewerbe' }))

@@ -235,10 +235,14 @@ test('ein Ziel „Einwendung gegen die Heizkostenabrechnung“ wählt ihren Reit
   const base = globalThis.fetch
   const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
   const objection = (tenantName: string) => ({ objections: [{ id: 'o1', tenancyId: 't1', tenantName, receivedOn: `${YEAR}-06-01`, status: 'open', note: null, sentAt: `${YEAR}-05-10`, deadline: null, lastDay: null, earlier: true }], tenants: [] })
+  // Die Karte steht schon, der Inhalt ist aber `inert`, bis auch die Anschreiben da sind: Der Browser nähme den Fokus nicht an (jsdom schon).
+  let release = () => {}
+  const letters = new Promise<void>((resolve) => { release = resolve })
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const path = url.split('?')[0] ?? url
     if (path === '/api/heating-settlements') return json([h])
     if (path === `/api/heating-settlement/hp1/${id}`) return json({ ...settlement, period: h.period, scope: { kind: 'heating', plantId: 'hp1', plantName: '' } })
+    if (path === `/api/heating-settlement/hp1/${id}/letters`) { await letters; return json({}) }
     if (path === `/api/heating-settlement/hp1/${id}/objections`) return json(objection('Heizmann'))
     // Auch die Abrechnung des Objekts hat eine; dort darf der Sprung nicht enden.
     if (path === `/api/settlement/${YEAR}/objections`) return json(objection('Adler'))
@@ -252,8 +256,12 @@ test('ein Ziel „Einwendung gegen die Heizkostenabrechnung“ wählt ihren Reit
       </PropertyProvider>
     </PeriodProvider>,
   )
+  const row = await screen.findByText('Heizmann', {}, SLOW)
+  expect(row.closest('[data-load-inert]')).not.toBeNull()
+  expect(done).not.toHaveBeenCalled()
+  await act(async () => { release() })
   await waitFor(() => expect(done).toHaveBeenCalled(), SLOW)
-  expect(screen.getByText('Heizmann')).toBeTruthy()
+  expect(row.closest('[data-load-inert]')).toBeNull()
   await waitFor(() => expect(document.activeElement?.textContent).toBe('Einwendungen'), SLOW)
 })
 

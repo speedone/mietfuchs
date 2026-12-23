@@ -6,7 +6,7 @@ import type { Settlement, SettlementObjections, UpcomingDeadline, UpcomingDeadli
 import { errorFrom, inDatabase, withEnv, type Server } from '../testing/api.ts'
 import { house, json, ok, post, separatePlant } from '../testing/dispatchHouse.ts'
 import { objectionLastDay } from '../../shared/objection.ts'
-import { settlementObjections } from '../src/db/schema.ts'
+import { closedSettlementHistory, settlementObjections } from '../src/db/schema.ts'
 
 const URL_2025 = '/api/settlement/2025/objections'
 const read = (s: Server, url = URL_2025) => s.api<SettlementObjections>(url)
@@ -146,6 +146,35 @@ test('#1016: Einwendung gegen die alte Fassung auch nach dem Versand der Bericht
   await ok(await add(s, { tenancyId: a.id, receivedOn: '2026-03-20', status: 'done' }), 201)
   assert.deepEqual((await read(s)).objections.map((o) => [o.receivedOn, o.sentAt, o.earlier]), [['2026-03-01', '2026-01-20', true], ['2026-03-20', '2026-03-20', false]])
   assert.match(await errorFrom(await add(s, { tenancyId: a.id, receivedOn: '2026-01-19', status: 'open' })), /vor dem Versand der Abrechnung am 20\.01\.2026/)
+}))
+
+test('#1016: Ein geänderter Tag des Eingangs führt zu der Fassung, die an ihm schon versendet war', () => withEnv({ NKA_TEST_TODAY: '2026-04-01' }, async (s) => {
+  const { a } = await house(s)
+  await close(s, '2026-01-20')
+  await ok(await json(s, 'DELETE', '/api/settlement/2025/close'))
+  await close(s, '2026-03-20')
+  await ok(await add(s, { tenancyId: a.id, receivedOn: '2026-03-25', status: 'open' }), 201)
+  const o = (await read(s)).objections[0] ?? assert.fail('fehlt')
+  const to = async (receivedOn: string) => {
+    await ok(await json(s, 'PUT', `${URL_2025}/${o.id}`, { receivedOn }))
+    return (await read(s)).objections.map((x) => [x.id, x.receivedOn, x.sentAt, x.earlier])
+  }
+  assert.deepEqual(await to('2026-03-01'), [[o.id, '2026-03-01', '2026-01-20', true]])
+  assert.deepEqual(await to('2026-03-30'), [[o.id, '2026-03-30', '2026-03-20', false]])
+  assert.match(await errorFrom(await json(s, 'PUT', `${URL_2025}/${o.id}`, { receivedOn: '2026-01-19' })), /vor dem Versand der Abrechnung am 20\.01\.2026/)
+  // Rückgängig nimmt auch den Wechsel der Fassung zurück.
+  const top = (await s.api<{ id: number }[]>('/api/journal'))[0] ?? assert.fail('Verlauf leer')
+  const { token } = await post<{ token?: string }>(s, `/api/journal/${top.id}/revert/preview`, { mode: 'including' })
+  await ok(await json(s, 'POST', `/api/journal/${top.id}/revert`, { mode: 'including', token }))
+  assert.deepEqual((await read(s)).objections.map((x) => [x.receivedOn, x.sentAt]), [['2026-03-01', '2026-01-20']])
+  // Ist an den Mieter kein Versand mehr eingetragen, bleibt sie an ihrer Fassung.
+  await ok(await json(s, 'DELETE', `${URL_2025}/${o.id}`))
+  await ok(await add(s, { tenancyId: a.id, receivedOn: '2026-03-25', status: 'open' }), 201)
+  const late = (await read(s)).objections[0] ?? assert.fail('fehlt')
+  await inDatabase(s, (db) => db.update(closedSettlementHistory).set({ sentAt: null }))
+  await ok(await json(s, 'PUT', '/api/settlement/2025/close', { sentAt: null }))
+  await ok(await json(s, 'PUT', `${URL_2025}/${late.id}`, { receivedOn: '2026-03-26' }))
+  assert.deepEqual((await read(s)).objections.map((x) => [x.receivedOn, x.sentAt, x.earlier]), [['2026-03-26', null, false]])
 }))
 
 test('#1016: „Erledigt“ geht auch, wenn das Versanddatum inzwischen nach dem Eingang liegt; ein neuer Tag wird geprüft', () => withEnv({ NKA_TEST_TODAY: '2026-04-01' }, async (s) => {

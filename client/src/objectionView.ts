@@ -2,7 +2,7 @@
 // der Seite Abrechnung und ihr Fenster. § 556 Abs. 3 Satz 5 und 6 BGB, wie in shared/objection.ts; ob eine Einwendung
 // berechtigt ist, sagt Mietfuchs nicht, und an den Beträgen ändert sie nichts.
 import { fmtDate } from './api'
-import { OBJECTION_NOTE_MAX, objectionLate } from '../../shared/objection.ts'
+import { OBJECTION_NOTE_MAX, objectionLate, versionFor } from '../../shared/objection.ts'
 import type { ObjectionStatus, ObjectionTenant, ObjectionVersion, SettlementObjection, SettlementObjections } from './types'
 
 export const NO_OBJECTIONS: SettlementObjections = { objections: [], tenants: [] }
@@ -33,6 +33,13 @@ export function objectionFormOf(o: SettlementObjection | null, tenants: readonly
   if (o) return { tenancyId: o.tenancyId, receivedOn: o.receivedOn, status: o.status, note: o.note ?? '' }
   // Nur ein Mieter: Da gibt es nichts zu wählen.
   return { tenancyId: tenancyId || (tenants.length === 1 ? tenants[0]?.tenancyId ?? '' : ''), receivedOn: '', status: 'open', note: '' }
+}
+
+// Die Fassung, gegen die sich die Einwendung im Fenster richtet, wie der Server sie bestimmt: Eine gespeicherte behält ihre,
+// solange der Tag des Eingangs gleich (oder leer) ist oder kein Versand mehr eingetragen ist.
+export function objectionVersion(o: SettlementObjection | null, tenants: readonly ObjectionTenant[], form: Pick<ObjectionForm, 'tenancyId' | 'receivedOn'>): SettlementObjection | ObjectionVersion | null {
+  if (o && (form.receivedOn === '' || form.receivedOn === o.receivedOn)) return o
+  return versionFor(tenants.find((t) => t.tenancyId === form.tenancyId)?.versions ?? [], form.receivedOn) ?? o
 }
 
 export type ObjectionBody = { tenancyId: string; receivedOn: string; status: ObjectionStatus; note: string | null }

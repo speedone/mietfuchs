@@ -1,6 +1,6 @@
 // Einwendungen (#1016): Hinweis auf die verspätete, Vorbelegung und Prüfung des Fensters.
 import { describe, expect, test } from 'vitest'
-import { deadlineText, lateText, objectionBody, objectionFormOf } from './objectionView'
+import { deadlineText, lateText, objectionBody, objectionFormOf, objectionVersion } from './objectionView'
 import { versionFor } from '../../shared/objection.ts'
 import type { ObjectionTenant, SettlementObjection } from './types'
 
@@ -53,4 +53,19 @@ test('Ein unveränderter Tag vor einem später berichtigten Versanddatum hindert
   const form = { tenancyId: 'a', receivedOn: '2026-03-01', status: 'done' as const, note: '' }
   expect(objectionBody(form, '2026-03-10', '2026-04-01', '2026-03-01')).toHaveProperty('body')
   expect(objectionBody({ ...form, receivedOn: '2026-03-02' }, '2026-03-10', '2026-04-01', '2026-03-01')).toHaveProperty('problems')
+})
+test('Bearbeiten: Ein geänderter Tag wählt die Fassung neu, der gespeicherte und ein leerer behalten sie', () => {
+  const old = { ...version, earlier: true }
+  const corrected = { ...version, sentAt: '2026-03-20' }
+  const tenants = [{ ...adler, versions: [corrected, old] }]
+  const late = { ...stored, ...corrected, receivedOn: '2026-03-25' }
+  const at = (o: SettlementObjection | null, receivedOn: string, list = tenants) => objectionVersion(o, list, { tenancyId: 'a', receivedOn })
+  expect(at(late, '2026-03-01')).toBe(old)
+  expect(at({ ...stored, ...old, receivedOn: '2026-03-19' }, '2026-03-30')).toBe(corrected)
+  expect(at(late, '2026-03-25')).toBe(late)
+  expect(at(late, '')).toBe(late)
+  // Kein Versand mehr eingetragen: die gespeicherte
+  expect(at(late, '2026-03-01', [])).toBe(late)
+  expect(at(null, '2026-03-01')).toBe(old)
+  expect(at(null, '', [])).toBeNull()
 })

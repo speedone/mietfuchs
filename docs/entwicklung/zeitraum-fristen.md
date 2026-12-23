@@ -248,7 +248,7 @@ Eine Zeile je Einwendung in `settlement_objections` (Mieter, eingegangen am, `op
 client/src/components/ObjectionsCard.tsx.
 
 - **Sie hängt an der Fassung, die der Mieter bekommen hat**, nicht am Zeitraum: `recipientsOf` nennt je Mieter alle, die er
-  bekommen hat, `versionFor` nimmt die jüngste, die am Tag des Eingangs schon versendet war, `moveClosingRows` nimmt sie beim Wiederöffnen mit. Die Beanstandung
+  bekommen hat, `versionFor` nimmt die jüngste, die am Tag des Eingangs schon versendet war (auch neu, wenn der Tag geändert wird), `moveClosingRows` nimmt sie beim Wiederöffnen mit. Die Beanstandung
   einer früheren Abrechnung ersetzt die Einwendung gegen eine spätere nicht (BGH VIII ZR 185/09, Rn. 14 f.). Ohne
   eingetragenen Versand lässt sich keine anlegen.
 - Ein anderer Abrechnungsrhythmus nimmt ihr den Zeitraum nicht weg: periodChange.ts und heatingPeriodChange.ts lehnen ihn ab,

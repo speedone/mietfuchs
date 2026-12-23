@@ -8,7 +8,7 @@ import {
   heatingChoices, heatingOnlyNote, heatingOverridesWith, prepaymentEditRow, prepaymentSplit, recommendedDeadlineText, settlementPaths, totalLabel,
 } from '../heatingSettlementView'
 import { api, ApiError, errorText, fmtDate, fmtEuro, loadErrorText, parseEuro } from '../api'
-import { useLoad } from '../useLoad'
+import { isFresh, useLoad } from '../useLoad'
 import LoadGate from '../components/LoadGate'
 import { appFetch } from '../access'
 import { invoiceLabel, renderInvoicePages } from '../pdfPreview'
@@ -1032,7 +1032,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   // #765: „Hinweise“ trägt das Ziel `checks`, wenn oben nichts steht; ein Sprung zu „Hinweise“ geht dann dorthin, und
   // ohne Hinweise nach oben. Erst hier, denn welche Karte da ist, steht erst mit der Abrechnung fest.
   const hintsElsewhere = focus?.kind === 'section' && focus.section === 'hints' && !(zones.top && zones.bottom)
-  const atObjections = focus?.kind === 'heatingObjections' && target !== null && focus.id === `${target.plantId}|${target.period}` && loadedPath === paths.load
+  // Erst wenn der Inhalt bedienbar ist: Solange er `inert` ist, nimmt die Karte den Fokus nicht an.
+  const atObjections = focus?.kind === 'heatingObjections' && target !== null && focus.id === `${target.plantId}|${target.period}` && loadedPath === paths.load && isFresh(loadState)
   const sectionFocus = useMemo<JumpTarget | null | undefined>(() => (hintsElsewhere ? CHECKS_TARGET : atObjections ? OBJECTIONS_TARGET : focus), [hintsElsewhere, atObjections, focus])
   const jumpAt = useSectionJump(sectionFocus, ABRECHNUNG_SECTIONS, !!data, onFocusDone)
 
