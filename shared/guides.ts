@@ -17,6 +17,7 @@ import { dayAfter, germanDate, LAW_AS_OF, valueAt } from './law/register.ts'
 import { bgbRentCap, bgbRentIncreaseConsent, bgbRentIncreaseLockMonths, bgbRentIncreaseWaitMonths } from './law/bgb-betrkv.ts'
 import { co2CutMissing, co2FirstPeriodStart } from './law/co2kostaufg.ts'
 import { ustgEInvoiceTransition, ustgInvoiceDueMonths, ustgSmallInvoiceLimit } from './law/ustg.ts'
+import { LOAN_INTEREST_NOTE, LOAN_INTEREST_SPLIT_NOTE } from './surplusYears.ts'
 import { ENCLOSED_SELF_USED, enclosedCondition, enclosedWay } from './co2Probe.ts'
 import { COMBINED_LINE_NORM, COMBINED_LINE_RISK, INCLUDES_WATER_LABEL, INCLUDES_WATER_SUFFIX } from './includesWater.ts'
 
@@ -168,7 +169,7 @@ const GUIDE_DATA = {
     ],
     gaps: [
       { text: 'Haben Wohnungen verschiedene Geräte (Wärmezähler in der einen, Heizkostenverteiler in der anderen), verlangt die Heizkostenverordnung eine Vorerfassung nach Gruppen; die rechnet Mietfuchs noch nicht. Übernehmen Sie dann die Abrechnung eines Messdienstes als Einzelbeträge (siehe die Anleitung zum Messdienst).' },
-      { text: 'Abschreibung (AfA) und Schuldzinsen gehören nicht zu den Kostenpositionen; die Steuerübersicht rechnet und teilt sie nicht.' },
+      { text: `Die Abschreibung (AfA) rechnet Mietfuchs nicht. ${LOAN_INTEREST_NOTE} ${LOAN_INTEREST_SPLIT_NOTE}` },
     ],
     terms: ['granny', 'ownShare', 'mixedUse', 'mainMeter', 'heatingCostOrdinance'],
   },
