@@ -1,8 +1,10 @@
 // Entscheidungslogik des Wohnungs-Formulars: Nutzungsart ↔ Datenmodell. Die beiden
 // Kennzeichen `participates` und `selfUsed` werden immer gemeinsam geschrieben, damit keine
 // widersprüchliche Kombination entstehen kann (siehe UnitUsage in types.ts).
+import { parseEuro } from './api'
+import { monthProblem, parseMonthText } from './monthText'
 import { parseNumberDe } from './numbers'
-import type { BillingPeriod, CostItem, HeatingPlant, Meter, MeterType, Property, Tenancy, Unit, UnitDependents, UnitKind, UnitUsage } from './types'
+import type { BillingPeriod, CostItem, HeatingPlant, Meter, MeterType, Property, Tenancy, Unit, UnitDependents, UnitKind, UnitUsage, VacancyRentEntry } from './types'
 import { isNotAllocable, usageOf } from './types'
 import { calendarYearPeriod } from '../../shared/period.ts'
 import { servesUnit } from '../../shared/heatingPeriod.ts'
@@ -25,6 +27,8 @@ export type UnitForm = {
   noConnection: MeterType[]
   // Nutzungswechsel (#259): ab Tag ('JJJJ-MM-TT') gilt die Nutzung; `usage` oben gilt bis zum ersten.
   usageChanges: { from: string; usage: UnitUsage }[]
+  // Leerstandsmiete (#1199): Kaltmiete ab Monat für die Schätzung im Bericht „Leerstand und Mietausfall“
+  vacancyRents: { from: string; amount: string }[]
   rooms: string
   // Art der Einheit (#316, #697): leer heißt nicht gewählt (keine Voreinstellung, auch nicht bei neuen Einheiten);
   // `kindChanges` ist die Staffel ab Tag (Umbau), die Art davor gilt bis zum ersten Wechsel.
@@ -44,9 +48,10 @@ export type UnitForm = {
 }
 
 export const EMPTY_UNIT_FORM: UnitForm = {
-  name: '', areaM2: '', usage: 'vermietet', selfPersons: '', mea: '', noConnection: [], usageChanges: [], kind: '', kindChanges: [], rooms: '', parentUnitId: '', floor: '', address: '', notes: '', features: [], featureText: '', propertyId: '',
+  name: '', areaM2: '', usage: 'vermietet', selfPersons: '', mea: '', noConnection: [], usageChanges: [], vacancyRents: [], kind: '', kindChanges: [], rooms: '', parentUnitId: '', floor: '', address: '', notes: '', features: [], featureText: '', propertyId: '',
 }
 
+const centsText = (cents: number): string => (cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const numStr = (n: number | undefined | null) => (n != null ? String(n).replace('.', ',') : '')
 
 export function unitToForm(u: Unit): UnitForm {
@@ -59,6 +64,7 @@ export function unitToForm(u: Unit): UnitForm {
     mea: numStr(u.mea),
     noConnection: u.noConnection ?? [],
     usageChanges: (u.usageChanges ?? []).map((c) => ({ from: c.from, usage: c.usage })),
+    vacancyRents: (u.vacancyRents ?? []).map((e) => ({ from: e.from, amount: centsText(e.monthlyCents) })),
     kind: u.kind ?? '',
     kindChanges: (u.kindChanges ?? []).map((c) => ({ from: c.from, kind: c.kind })),
     rooms: numStr(u.rooms),
@@ -73,7 +79,10 @@ export function unitToForm(u: Unit): UnitForm {
 }
 
 // Die Felder des Wohnungsformulars mit Meldung (#346, Schritt 3).
-export type UnitField = 'name' | 'areaM2' | 'features' | 'rooms' | 'selfPersons' | 'mea' | UsageChangeField | KindChangeField
+export type UnitField = 'name' | 'areaM2' | 'features' | 'rooms' | 'selfPersons' | 'mea' | UsageChangeField | KindChangeField | VacancyRentField
+// Monat und Betrag einer Zeile der Leerstandsmiete (#1199)
+export type VacancyRentField = `vacancyRent.${number}.${'from' | 'amount'}`
+export const vacancyRentField = (row: number, part: 'from' | 'amount'): VacancyRentField => `vacancyRent.${row}.${part}`
 // Das Datum einer Zeile der Wechsel der Art (#316).
 export type KindChangeField = `kindChange.${number}`
 export const kindChangeField = (row: number): KindChangeField => `kindChange.${row}`
@@ -166,6 +175,20 @@ export function buildUnitBody(form: UnitForm, savedPropertyId?: string): UnitBui
       }
     }
   }
+  const vacancyRents: VacancyRentEntry[] = []
+  form.vacancyRents.forEach((e, i) => {
+    // Eine leere Zeile zählt nicht, wie bei den Staffeln am Mietverhältnis
+    if (!e.from.trim() && !e.amount.trim()) return
+    const where = `Leerstandsmiete, Zeile ${i + 1}`
+    const month = parseMonthText(e.from)
+    const cents = parseEuro(e.amount)
+    const wrong = monthProblem(e.from, where)
+    if (wrong !== null) problems.push({ field: vacancyRentField(i, 'from'), ...wrong })
+    else if (month.kind === 'month' && vacancyRents.some((x) => x.from === month.key)) problems.push({ field: vacancyRentField(i, 'from'), short: 'Monat doppelt', text: `${where}: Für diesen Monat steht schon ein Betrag.` })
+    if (!e.amount.trim()) problems.push({ field: vacancyRentField(i, 'amount'), short: 'Betrag fehlt', text: `${where}: Geben Sie die Kaltmiete im Monat ein.` })
+    else if (cents === null || cents <= 0) problems.push({ field: vacancyRentField(i, 'amount'), short: 'Kein Betrag', text: `${where}: Geben Sie einen Betrag über 0 € ein, etwa 650,00.` })
+    if (month.kind === 'month') vacancyRents.push({ from: month.key, monthlyCents: cents ?? 0 })
+  })
   // Die geltende Schreibweise setzt der Server.
   const taken = takeFeatures(form.features, form.featureText, [])
   if (taken.problem !== null) problems.push({ field: 'features', short: 'Merkmal passt nicht', text: `Merkmale: ${taken.problem}` })
@@ -180,6 +203,7 @@ export function buildUnitBody(form: UnitForm, savedPropertyId?: string): UnitBui
       mea,
       noConnection: form.noConnection,
       usageChanges: [...form.usageChanges].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0)).map((c) => ({ from: c.from, usage: c.usage })),
+      vacancyRents: vacancyRents.length > 0 ? vacancyRents.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0)) : null,
       kind: room || form.kind === '' ? null : form.kind,
       kindChanges: room ? [] : [...form.kindChanges].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0)).map((c) => ({ from: c.from, kind: c.kind })),
       rooms,

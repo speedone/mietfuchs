@@ -38,7 +38,7 @@ import { listeningToSql, type Executor } from './client.ts'
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { FROZEN_FORMAT, FROZEN_FORMAT_FIELD, FROZEN_VERSION_FIELD } from '../frozenStand.ts'
 import {
-  aiSlots, baseRents, closedHeatingSettlements, co2Refunds, co2Statements, co2TenantReliefs, degreeDayValues, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, heatingPeriods, closedSettlements, costItemAmounts, costItemCaretaker, costItemSmallRepair, tenancySmallRepair, costItemContract, costItemCommercialShare, costItemDevice, costItemKeyAgreed, equipment, costItemMeterRest, costItemMeterRestBehind, costItemMeterRestSubs, costItemMeterRestUnits, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, depositEntries, unitLocalRents, unitFeatures, unitNoConnection, unitKindChanges, unitUsageChanges, meters, payments,
+  aiSlots, baseRents, closedHeatingSettlements, co2Refunds, co2Statements, co2TenantReliefs, degreeDayValues, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, heatingPeriods, closedSettlements, costItemAmounts, costItemCaretaker, costItemSmallRepair, tenancySmallRepair, costItemContract, costItemCommercialShare, costItemDevice, costItemKeyAgreed, equipment, costItemMeterRest, costItemMeterRestBehind, costItemMeterRestSubs, costItemMeterRestUnits, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, depositEntries, unitLocalRents, unitFeatures, unitNoConnection, unitKindChanges, unitUsageChanges, unitVacancyRents, meters, payments,
   flatRates, tenancyDirectCharges, tenancyParking, parkingRents, tenancyCaretakerTasks, tenancyCaretakerFees, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingPrepaymentOverrides, heatingPrepayments, heatingSelfSpans, heatingSeparateSpans, heatingServiceValues, periodChanges, personHistory, prepaymentOverrides, prepayments, properties, readings, settings, tenancies, units,
   interimReadingGaps, heatingEstimates, heatingMonthlyInfo,
   propertyVatStatus, tenancyPrepaymentInvoiced, tenancyVat, tenancyVatConfirmations, vatStatus,
@@ -241,6 +241,9 @@ export async function readUnits(db: Executor): Promise<Unit[]> {
   // Die ortsübliche Miete (#257), nach Monat; nur, wenn es Einträge gibt.
   const localRentRows = await db.select().from(unitLocalRents).orderBy(asc(unitLocalRents.unitId), asc(unitLocalRents.from))
   const localRents = groupBy(localRentRows, (r) => r.unitId, (r) => ({ from: r.from, monthlyCents: r.monthlyCents, source: r.source, sourceDate: r.sourceDate }))
+  // Die Leerstandsmiete (#1199), nach Monat; nur, wenn es Einträge gibt.
+  const vacancyRentRows = await db.select().from(unitVacancyRents).orderBy(asc(unitVacancyRents.unitId), asc(unitVacancyRents.from))
+  const vacancyRents = groupBy(vacancyRentRows, (r) => r.unitId, (r) => ({ from: r.from, monthlyCents: r.monthlyCents }))
   // Die Nutzungswechsel (#259), nach Datum; nur, wenn es welche gibt, wie bei den Anschlüssen.
   const usageRows = await db.select().from(unitUsageChanges).orderBy(unitUsageChanges.from)
   const usageChanges = groupBy(usageRows, (r) => r.unitId, (r) => ({ from: r.from, usage: r.usage }))
@@ -264,6 +267,7 @@ export async function readUnits(db: Executor): Promise<Unit[]> {
     // Ebenso nur, wenn es Einträge gibt (#117).
     ...(noConnection.has(u.id) ? { noConnection: noConnection.get(u.id) } : {}),
     ...(localRents.has(u.id) ? { localRents: localRents.get(u.id) } : {}),
+    ...(vacancyRents.has(u.id) ? { vacancyRents: vacancyRents.get(u.id) } : {}),
     ...(usageChanges.has(u.id) ? { usageChanges: usageChanges.get(u.id) } : {}),
     // Art der Einheit (#316): nur mit Wert, wie `mea`; ohne Wahl fehlt das Feld, und der Bestand liest sich wie vorher.
     ...(u.kind === null ? {} : { kind: u.kind }),

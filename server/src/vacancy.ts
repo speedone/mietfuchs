@@ -4,7 +4,8 @@
 // - **Leerstand** je Tag des gezählten Zeitraums nach der Regel der Belegung (`statesOn` in shared/occupancy.ts, dieselbe
 //   wie die Ansicht „Belegung“): vermietet (auch eine Wohnung über ihre Zimmer und ein Zimmer mit seiner Wohnung), selbst
 //   genutzt (auch ein Zimmer der selbst genutzten Wohnung) oder frei. Nur „frei“ ist Leerstand.
-// - **Entgangene Kaltmiete (Schätzung)**: an jedem freien Tag die zuletzt vereinbarte Kaltmiete der Einheit, also die des
+// - **Entgangene Kaltmiete (Schätzung)**: an jedem freien Tag die Leerstandsmiete, die der Vermieter an der Einheit ab dem
+//   Monat eingetragen hat (`Unit.vacancyRents`, #1199); sie geht immer vor. Ohne sie die zuletzt vereinbarte Kaltmiete der Einheit, also die des
 //   Mietverhältnisses, das zuletzt vor dem Tag begann, in seinem letzten Monat (`rentIn`, wie die Belegung „Kaltmiete am
 //   Ende“). Je Monat Miete mal freie Tage durch Tage des Monats, gerundet. Ohne Mietverhältnis davor keine Schätzung
 //   (`withoutBasisDays`); ein künftiges zählt nicht, es ist nicht „zuletzt vereinbart“. Ist eine Wohnung mit Zimmern als
@@ -14,7 +15,7 @@
 // - **Rückstand laut Mietkonto des Jahres** (`rentLedgerOfStock` mit dem Tag heute, derselbe Stand wie die Seite
 //   Mietkonto), je Mietverhältnis nach `ledgerArrears` (shared/rentArrears.ts, dieselbe Regel wie das Cockpit). Der
 //   Stichtag ist der des Mietkontos (`asOf`, heute), nicht genau der 31.12.; die Texte nennen ihn (Durchsicht C1).
-import type { Property, RentLedger, Tenancy, Unit } from '../../shared/types.ts'
+import type { Property, RentLedger, Tenancy, Unit, VacancyRentEntry } from '../../shared/types.ts'
 import { countWindow } from '../../shared/countWindow.ts'
 import { rentIn, statesOnGrouped, tenanciesByUnit, unitTree } from '../../shared/occupancy.ts'
 import { ledgerArrears } from '../../shared/rentArrears.ts'
@@ -38,7 +39,10 @@ type Basis = VacancyBasis & { key: string }
 // Ein Mietverhältnis mit Ende vor Beginn (falsch erfasst) läuft nie und ist keine Grundlage (Durchsicht C3). Eine
 // Inklusivmiete (`costModel` oder `heatingModel` `inclusive`, dieselbe Kennzeichnung wie die Miete im Verlauf, #1107)
 // schätzt mit ihrem Betrag, als solche benannt (Durchsicht C4): Sie enthält Nebenkosten und ist keine Nettokaltmiete.
-function basisOn(own: readonly Tenancy[], day: string): Basis | null {
+function basisOn(unit: Pick<Unit, 'vacancyRents'>, own: readonly Tenancy[], day: string): Basis | null {
+  const month = day.slice(0, 7)
+  const entry = (unit.vacancyRents ?? []).reduce<VacancyRentEntry | null>((best, e) => (e.from <= month && (best === null || e.from > best.from) ? e : best), null)
+  if (entry) return { cents: entry.monthlyCents, tenantName: '', inclusive: false, ownFrom: entry.from, key: `own:${entry.from}` }
   const before = own.filter((t) => t.start <= day && (t.end === null || t.end >= t.start))
   if (before.length === 0) return null
   const last = before.reduce((a, b) => (b.start > a.start || (b.start === a.start && (b.end ?? '9999') > (a.end ?? '9999')) ? b : a))
@@ -84,7 +88,7 @@ export function vacancyOfUnits(units: readonly Unit[], tenancies: readonly Tenan
       const span = a.spans.at(-1)
       if (span && dayNumber(span.to) === n - 1) span.to = day
       else a.spans.push({ from: day, to: day })
-      const basis = basisOn(own.get(u.id) ?? [], day)
+      const basis = basisOn(u, own.get(u.id) ?? [], day)
       flatBasis.set(u.id, basis)
       const parent = parentOf(u)
       if (parent !== null && states.get(parent) === 'free' && (flatBasis.get(parent) ?? null) !== null) { a.coveredByFlatDays++; continue }
@@ -94,7 +98,7 @@ export function vacancyOfUnits(units: readonly Unit[], tenancies: readonly Tenan
       const slot = a.owed.get(key) ?? { month, cents: basis.cents, days: 0 }
       slot.days++
       a.owed.set(key, slot)
-      a.bases.set(`${basis.key}:${basis.cents}`, { cents: basis.cents, tenantName: basis.tenantName, inclusive: basis.inclusive })
+      a.bases.set(`${basis.key}:${basis.cents}`, { cents: basis.cents, tenantName: basis.tenantName, inclusive: basis.inclusive, ...(basis.ownFrom !== undefined ? { ownFrom: basis.ownFrom } : {}) })
     }
   }
   return ordered.map((u): VacancyUnit => {

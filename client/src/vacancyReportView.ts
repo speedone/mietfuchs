@@ -153,7 +153,7 @@ export const vacancyReportCsv = (v: VacancyView): string => vacanciesCsv(v.parts
 
 // ---------- Blatt ----------
 
-const UNIT_COLUMNS: PrintColumn[] = [{ label: 'Einheit' }, { label: 'Leerstand' }, { label: 'Zeiträume' }, { label: 'Zuletzt vereinbarte Kaltmiete', num: true, wraps: true }, { label: 'Entgangene Kaltmiete (Schätzung)', num: true }]
+const UNIT_COLUMNS: PrintColumn[] = [{ label: 'Einheit' }, { label: 'Leerstand' }, { label: 'Zeiträume' }, { label: 'Angesetzte Kaltmiete', num: true, wraps: true }, { label: 'Entgangene Kaltmiete (Schätzung)', num: true }]
 const ARREARS_COLUMNS: PrintColumn[] = [{ label: 'Mieter' }, { label: 'Einheit' }, { label: 'Rückstand', num: true }]
 const joined = (...parts: string[]): string => parts.filter((t) => t !== '').join('\n')
 

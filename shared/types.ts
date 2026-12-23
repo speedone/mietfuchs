@@ -157,6 +157,15 @@ export type Unit = {
   // und gilt über einen Mieterwechsel hinweg weiter. Die vereinbarte Miete steht dagegen am Mietverhältnis. Ohne
   // Eintrag prüft Mietfuchs nichts, und keine Zahl ändert sich.
   localRents?: LocalRentEntry[]
+  // Leerstandsmiete (#1199): die Kaltmiete, mit der der Bericht „Leerstand und Mietausfall“ freie Tage schätzt, als Staffel
+  // „ab Monat gilt Wert“. Sie geht der zuletzt vereinbarten Miete vor; davor und ohne Eintrag gilt diese. Nur dieser
+  // Bericht (und der Objektvergleich daraus) liest sie, nie Mietkonto, Abrechnung oder Steuer.
+  vacancyRents?: VacancyRentEntry[]
+}
+
+export type VacancyRentEntry = {
+  from: string // 'YYYY-MM': ab diesem Monat gilt der Wert
+  monthlyCents: number // Kaltmiete im Monat, über 0
 }
 
 // Ein Wert der ortsüblichen Warmmiete (#257): Kaltmiete laut Mietspiegel zuzüglich der nach der BetrKV umlagefähigen

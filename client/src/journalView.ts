@@ -103,6 +103,7 @@ const TABLE_LABELS: Record<string, string> = {
   unit_usage_changes: 'Nutzungswechsel',
   unit_kind_changes: 'Art der Einheit ab Tag',
   unit_local_rents: 'Ortsübliche Miete',
+  unit_vacancy_rents: 'Leerstandsmiete',
   unit_features: 'Merkmal',
   tenancy_direct_charges: 'Direkt an Dritte gezahlt',
   tenancy_parking: 'Stellplatz',

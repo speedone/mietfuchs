@@ -1946,6 +1946,24 @@ export const unitLocalRents = sqliteTable(
   ],
 )
 
+// Leerstandsmiete einer Einheit (#1199), Kaltmiete als Staffel ab einem Monat ('YYYY-MM'): nur für die Schätzung im Bericht
+// „Leerstand und Mietausfall“ (server/src/vacancy.ts). Fällt mit der Einheit weg.
+export const unitVacancyRents = sqliteTable(
+  'unit_vacancy_rents',
+  {
+    unitId: text('unit_id')
+      .notNull()
+      .references(() => units.id, { onDelete: 'cascade' }),
+    from: text('from').notNull(),
+    monthlyCents: integer('monthly_cents').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.unitId, t.from] }),
+    periodKeyCheck('unit_vacancy_rents_from_valid', 'from'),
+    check('unit_vacancy_rents_monthly_positive', sql.raw('"monthly_cents" > 0')),
+  ],
+)
+
 // Nutzungswechsel einer Einheit (#259): ab `from` ('JJJJ-MM-TT') gilt `usage`. Die erste Stufe der Staffel
 // ist die Angabe an der Wohnung (`participates`/`self_used`), wie `period_start_month` mit `period_changes`;
 // ohne Zeile ist der Bestand also unverändert, und es braucht keine Datenanweisung. Gelesen wird nur über

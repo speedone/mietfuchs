@@ -602,3 +602,21 @@ test('Durchsicht K6: beim Verschieben nennt die Rückfrage eine eingetragene Ans
     .toMatch(/Die Anschrift des Eingangs „Lindenweg 12a“ bleibt eingetragen; passt sie nicht zum neuen Objekt, ändern oder leeren Sie sie\.$/)
   expect(unitMoveQuestion({ name: 'EG', from: 'a', to: 'b', tenancies: 0, address: '' }, props)?.message).not.toMatch(/Anschrift/)
 })
+
+test('#1199: Leerstandsmiete aus dem Bestand ins Formular, sortiert in den Rumpf; leer heißt keine (null)', () => {
+  const u: Unit = { id: 'a', propertyId: 'p', name: 'OG', areaM2: 60, participates: true, vacancyRents: [{ from: '2025-01', monthlyCents: 65000 }] }
+  const form = unitToForm(u)
+  expect(form.vacancyRents).toEqual([{ from: '2025-01', amount: '650,00' }])
+  const built = buildUnitBody({ ...form, vacancyRents: [...form.vacancyRents, { from: '03.2023', amount: '1.200' }] })
+  expect('body' in built && built.body.vacancyRents).toEqual([{ from: '2023-03', monthlyCents: 120000 }, { from: '2025-01', monthlyCents: 65000 }])
+  const none = buildUnitBody({ ...form, vacancyRents: [] })
+  expect('body' in none && none.body.vacancyRents).toBeNull()
+})
+
+test('#1199: Leerstandsmiete nennt fehlende, ungültige und doppelte Angaben je Zeile am Feld', () => {
+  const form = { ...EMPTY_UNIT_FORM, name: 'OG', areaM2: '60', vacancyRents: [{ from: '', amount: '700' }, { from: '2025-01', amount: '0' }, { from: 'Januar 2025', amount: '700' }, { from: '13.2025', amount: '' }, { from: '', amount: '' }] }
+  const built = buildUnitBody(form)
+  expect('problems' in built && built.problems.map((p) => [p.field, p.short])).toEqual([
+    ['vacancyRent.0.from', 'Monat fehlt'], ['vacancyRent.1.amount', 'Kein Betrag'], ['vacancyRent.2.from', 'Monat doppelt'], ['vacancyRent.3.from', 'Monat 13 gibt es nicht'], ['vacancyRent.3.amount', 'Betrag fehlt'],
+  ])
+})
