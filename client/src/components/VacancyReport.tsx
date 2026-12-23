@@ -35,7 +35,7 @@ function UnitsTable({ block, name, year }: { block: VacancyBlock; name: string; 
           <th scope="col">Einheit</th>
           <th scope="col" className="num">Leerstand</th>
           <th scope="col">Zeiträume</th>
-          <th scope="col" className="num">Zuletzt vereinbarte Kaltmiete</th>
+          <th scope="col" className="num">Angesetzte Kaltmiete</th>
           <th scope="col" className="num">Entgangene Kaltmiete (Schätzung)</th>
         </tr>
       </thead>
@@ -51,7 +51,7 @@ function UnitsTable({ block, name, year }: { block: VacancyBlock; name: string; 
               {r.months && <div className="muted cell-sub">{r.months}</div>}
             </td>
             <td className="whitespace-normal" data-label="Zeiträume">{r.spans}</td>
-            <td className="num wraps" data-label="Zuletzt vereinbarte Kaltmiete">{r.basis}</td>
+            <td className="num wraps" data-label="Angesetzte Kaltmiete">{r.basis}</td>
             <td className="num" data-label="Entgangene Kaltmiete (Schätzung)">{r.lost}</td>
           </tr>
         ))}

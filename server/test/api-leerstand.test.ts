@@ -58,7 +58,7 @@ test('Leerstand je Einheit, Schätzung zur zuletzt vereinbarten Miete, Rückstan
     assert.equal(lines[0], VACANCY_CSV_HEADER)
     assert.ok(lines.some((l) => l.startsWith('2025;') && l.includes(';Leerstand;OG;;184;6,0;01.07.2025 bis 31.12.2025;400,00;2400,00;;')), lines.join('\n'))
     assert.ok(lines.some((l) => l.includes(';Rückstand;EG;Meier;')))
-    assert.match(lines.at(-1) ?? '', /;Summe;.*;2400,00;\d+,\d\d;Rückstand laut Mietkonto 2025, Stand \d\d\.\d\d\.\d{4}$/)
+    assert.match(lines.at(-1) ?? '', /;Summe;.*;2400,00;\d+,\d\d;Rückstand laut Mietkonto 2025, Stand \d\d\.\d\d\.\d{4};$/)
 
     const gone = await fetch(`${s.base}/api/vacancy/2025?property=weg`)
     assert.equal(gone.status, 404)
@@ -66,6 +66,42 @@ test('Leerstand je Einheit, Schätzung zur zuletzt vereinbarten Miete, Rückstan
     for (const bad of ['/api/vacancy/2999', '/api/vacancy/abc', `/api/vacancy/2025?property=${haus.id}&format=pdf`]) {
       assert.equal((await fetch(`${s.base}${bad}`)).status, 400, bad)
     }
+  } finally {
+    await s.stop()
+  }
+})
+
+test('Leerstandsmiete (#1199): speichern, Teilrumpf, Ablehnung, Bericht, CSV, Entfernen; Mietkonto und Steuer bleiben gleich', async () => {
+  const s = await startServer()
+  try {
+    const send = <T>(method: string, route: string, body: unknown) => s.api<T>(route, { method, body: JSON.stringify(body) })
+    const [haus] = await s.api<Property[]>('/api/properties')
+    if (!haus) assert.fail('kein Objekt')
+    const og = await send<Unit>('POST', '/api/units', { propertyId: haus.id, name: 'OG', areaM2: 60, participates: true })
+    assert.equal('vacancyRents' in og, false)
+    await send<Tenancy>('POST', `/api/tenancies?property=${haus.id}`, {
+      unitId: og.id, tenantName: 'Kaya', persons: 1, start: '2024-01-01', end: '2025-06-30', personHistory: [],
+      prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2024-01', monthlyCents: 40000 }],
+    })
+    const others = async () => [await s.api<RentLedger>(`/api/rentledger/2025?property=${haus.id}`), await s.api<unknown>(`/api/taxreport/2025?property=${haus.id}`)]
+    const before = await others()
+    const put = (body: unknown) => send<Unit>('PUT', `/api/units/${og.id}`, body)
+    const rents = [{ from: '2025-07', monthlyCents: 60000 }, { from: '2025-10', monthlyCents: 65000 }]
+    assert.deepEqual((await put({ vacancyRents: [...rents].reverse() })).vacancyRents, rents)
+    assert.deepEqual((await put({ notes: 'Teilrumpf' })).vacancyRents, rents, 'ein Teilrumpf lässt die Angabe stehen')
+    for (const bad of [[{ from: '2025', monthlyCents: 1 }], [{ from: '2025-01', monthlyCents: 0 }], [{ from: '2025-01', monthlyCents: 1.5 }], 'x']) {
+      const res = await fetch(`${s.base}/api/units/${og.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ vacancyRents: bad }) })
+      assert.equal(res.status, 400)
+      assert.match(String(((await res.json()) as { error: string }).error), /Leerstandsmiete/)
+    }
+    const report = async () => (await s.api<VacancyReport>(`/api/vacancy/2025?property=${haus.id}`)).totals.lostRentCents
+    assert.equal(await report(), 3 * 60000 + 3 * 65000)
+    const csv = await (await fetch(`${s.base}/api/vacancy/2025?property=${haus.id}&format=csv`)).text()
+    const cells = csv.split('\r\n')[1]?.split(';') ?? []
+    assert.deepEqual([cells.length, cells[8], cells.at(-1)], [VACANCY_CSV_HEADER.split(';').length, '', '600,00 / 650,00'])
+    assert.deepEqual(await others(), before)
+    assert.equal('vacancyRents' in (await put({ vacancyRents: null })), false)
+    assert.equal(await report(), 6 * 40000)
   } finally {
     await s.stop()
   }

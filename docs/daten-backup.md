@@ -264,12 +264,14 @@ und nicht Teil der Zusage.
 Je Objekt und Kalenderjahr, wie der Bericht es zeigt; über mehrere Objekte nacheinander, mit den Zeilen `Summe` am Ende
 je Objekt und ohne eine über alle. Die Spalten:
 
-`Jahr;Objekt;Art;Einheit;Mieter;Leerstand (Tage);Leerstand (Monate);Zeiträume;Zuletzt vereinbarte Kaltmiete (EUR);Entgangene Kaltmiete, Schätzung (EUR);Mietrückstand laut Mietkonto (EUR);Hinweis`
+`Jahr;Objekt;Art;Einheit;Mieter;Leerstand (Tage);Leerstand (Monate);Zeiträume;Zuletzt vereinbarte Kaltmiete (EUR);Entgangene Kaltmiete, Schätzung (EUR);Mietrückstand laut Mietkonto (EUR);Hinweis;Leerstandsmiete (EUR)`
 
 `Art` ist `Leerstand` (eine Zeile je Einheit, Zimmer nach ihrer Wohnung), `Rückstand` (je Mietverhältnis mit mahnfähigem
 Rückstand laut Mietkonto des Jahres, Stand am Tag des Exports, wie die Seite Mietkonto) oder `Summe` (am Ende). `Leerstand (Monate)` mit einer Nachkommastelle, Tage mal 12
 durch die Tage des Jahres; `Zeiträume` die freien Tage als `TT.MM.JJJJ bis TT.MM.JJJJ`, durch Komma getrennt. Die
-entgangene Kaltmiete ist eine Schätzung zur zuletzt vereinbarten Kaltmiete und keine Zahl der Steuer. In der Zeile `Summe` nennt `Hinweis`, was die Beträge nicht zeigen: den Stand des Rückstands, wie
+entgangene Kaltmiete ist eine Schätzung und keine Zahl der Steuer: Gerechnet wird mit der `Leerstandsmiete`, die du an der
+Wohnung einträgst, sonst mit der zuletzt vereinbarten Kaltmiete. Jede der beiden Spalten nennt nur, was in die Schätzung
+der Zeile einging, mehrere Beträge durch ` / ` getrennt. In der Zeile `Summe` nennt `Hinweis`, was die Beträge nicht zeigen: den Stand des Rückstands, wie
 viele Einheiten ohne vereinbarte Miete nicht oder nur zum Teil geschätzt sind (dort steht `0,00`), dass im Jahr kein Tag
 zählt, und bei einem Filter „nur die gefilterten Einheiten“. Ein Objekt, von dem ein Filter nichts übrig lässt, fehlt. Die Datei heißt
 `leerstand-und-mietausfall-<Objekt, Alle-Objekte oder 3-Objekte>-<Jahr>.csv`, mit denselben Zusätzen `-gefiltert` und

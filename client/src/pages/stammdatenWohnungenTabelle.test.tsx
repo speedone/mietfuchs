@@ -26,6 +26,7 @@ let properties: Property[] = []
 let other: { units: Unit[]; tenancies: Tenancy[] } = { units: [], tenancies: [] }
 let fetched: string[] = []
 let failOther = false
+let puts: Record<string, unknown>[] = []
 let created: Unit | null = null
 let features: { name: string; units: number }[] = []
 let featureAnswer: () => unknown = () => ({})
@@ -35,6 +36,7 @@ beforeEach(() => {
   other = { units: [], tenancies: [] }
   fetched = []
   failOther = false
+  puts = []
   created = null
   features = []
   featureAnswer = () => ({})
@@ -46,7 +48,7 @@ beforeEach(() => {
     if (path === '/api/properties') return json(properties)
     if (path === '/api/unit-features') return json(features)
     if (path.startsWith('/api/unit-features/')) return json(featureAnswer())
-    if (path.startsWith('/api/units/') && init?.method === 'PUT') return json({})
+    if (path.startsWith('/api/units/') && init?.method === 'PUT') { puts.push(JSON.parse(String(init.body)) as Record<string, unknown>); return json({}) }
     if (path === '/api/units' && init?.method === 'POST') {
       const body = JSON.parse(String(init.body)) as Partial<Unit>
       created = unit('W-neu', { ...body, propertyId: 'objekt-1' })
@@ -377,4 +379,33 @@ test('Merkmale (#1156): Ist das letzte gelöscht, steht der Fokus nach dem Schli
   fireEvent.click(drawer.getAllByRole('button', { name: 'Schließen' }).at(-1) ?? expect.fail('Schließen'))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Wohnungen' }))
+})
+
+test('Leerstandsmiete (#1199): zugeklappt ohne Eintrag, Zeile dazu, Fehler am Feld, gespeichert als Staffel; bei Selbstnutzung nicht gefragt', async () => {
+  page([unit('EG'), unit('OG', { vacancyRents: [{ from: '2025-01', monthlyCents: 65000 }] }), unit('DG', { participates: false, selfUsed: true })], [])
+  await screen.findByText('EG', undefined, SLOW)
+  const open = async (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name: `Wohnung bearbeiten: ${name}` }))
+    return within(await screen.findByRole('dialog', { name: 'Wohnung bearbeiten' }))
+  }
+  const details = (d: Awaited<ReturnType<typeof open>>) => d.queryByText(/^Leerstandsmiete - für die Schätzung/)?.closest('details') ?? null
+  const close = async (d: Awaited<ReturnType<typeof open>>) => { fireEvent.click(d.getAllByRole('button', { name: 'Schließen' })[0] as HTMLElement); await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull()) }
+  const own = await open('DG')
+  expect(details(own)).toBeNull()
+  await close(own)
+  const stored = await open('OG')
+  expect(details(stored)?.open).toBe(true)
+  expect(stored.getByLabelText<HTMLInputElement>(/^Kaltmiete €\/Monat/).value).toBe('650,00')
+  await close(stored)
+  const eg = await open('EG')
+  expect(details(eg)?.open).toBe(false)
+  fireEvent.click(eg.getByText('+ Leerstandsmiete ab Monat …'))
+  fireEvent.click(eg.getByRole('button', { name: 'Speichern' }))
+  expect((await eg.findAllByText(/Leerstandsmiete, Zeile 1: Geben Sie den Monat ein/)).length).toBeGreaterThan(0)
+  expect(puts).toEqual([])
+  fireEvent.change(eg.getByRole('textbox', { name: /^Gültig ab Monat/ }), { target: { value: '3.2024' } })
+  fireEvent.change(eg.getByLabelText(/^Kaltmiete €\/Monat/), { target: { value: '700' } })
+  fireEvent.click(eg.getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(puts).toHaveLength(1))
+  expect(puts[0]?.vacancyRents).toEqual([{ from: '2024-03', monthlyCents: 70000 }])
 })

@@ -3,6 +3,7 @@
 // hier nur Texte für Tabelle, Blatt und Kopf.
 import { elsewhereArrearsNote } from '../../shared/rentArrears.ts'
 import { fmtEuro } from './api'
+import { monthLabel } from './monthText'
 import { dayText, spansText, tenthsText, type VacancyReport } from '../../shared/vacancy.ts'
 
 export type VacancyUnitRow = {
@@ -37,7 +38,7 @@ export function vacancyUnitRows(r: VacancyReport, flats = r.units): VacancyUnitR
       vacant: u.vacantDays === 0 ? 'kein Leerstand' : days(u.vacantDays),
       months: u.vacantDays === 0 ? '' : `${tenthsText(u.vacantMonthsTenths)} Monate`,
       spans: spansText(u.spans),
-      basis: u.bases.map((b) => `${fmtEuro(b.cents)}${b.inclusive ? ' Inklusivmiete' : ''} (${b.tenantName})`).join(', '),
+      basis: u.bases.map((b) => `${fmtEuro(b.cents)}${b.inclusive ? ' Inklusivmiete' : ''} (${b.ownFrom !== undefined ? `Leerstandsmiete ab ${monthLabel(b.ownFrom)}` : b.tenantName})`).join(', '),
       // Kein Tag davon ließ sich schätzen: kein „0,00 €“, sonst liest es sich als kein Ausfall
       lost: u.vacantDays === 0 ? '' : u.withoutBasisDays >= u.vacantDays ? NOT_ESTIMATED : fmtEuro(u.lostRentCents),
       note: notes.join('. '),

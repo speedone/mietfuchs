@@ -1,6 +1,7 @@
 // Die Dateien der Berichte „Ergebnis je Mieter“, „Leerstand und Mietausfall“ und „Müllmeldung“ Byte für Byte wie vor #1144: Die
 // Vorlage (testing/reportCsv.json) entstand aus den Funktionen des Servers, bevor sie nach shared/ zogen.
-// Bewusst geändert ist seither nur der Hinweis der Summenzeile beim Leerstand: Er nennt Einheiten ohne vereinbarte Miete.
+// Bewusst geändert ist seither nur der Leerstand: Der Hinweis der Summenzeile nennt Einheiten ohne vereinbarte Miete, und
+// `Leerstandsmiete (EUR)` ist als letzte Spalte dazugekommen (#1199).
 import { expect, test } from 'vitest'
 import { filterOverview, overviewCsv } from '../../shared/tenantOverviewCsv.ts'
 import type { OverviewSplitSums, SettlementOverview } from '../../shared/tenantOverview.ts'

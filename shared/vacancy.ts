@@ -3,17 +3,18 @@
 //
 // - Leerstand nach der Regel der Belegung (shared/occupancy.ts), je Tag des Jahres: selbst genutzt ist kein Leerstand,
 //   Zimmer stehen unter ihrer Wohnung, ein künftiges Mietverhältnis lässt die Einheit bis zu seinem Beginn frei.
-// - Die entgangene Kaltmiete ist eine **Schätzung** zur zuletzt vereinbarten Kaltmiete der Einheit; sie geht in keine Zahl
-//   der Steuer oder Abrechnung ein.
+// - Die entgangene Kaltmiete ist eine **Schätzung** zur Leerstandsmiete der Einheit (`Unit.vacancyRents`, #1199), ohne sie zur
+//   zuletzt vereinbarten Kaltmiete; sie geht in keine Zahl der Steuer oder Abrechnung ein.
 // - Der Mietrückstand ist der mahnfähige des Mietkontos des Jahres (shared/rentArrears.ts), wie im Cockpit, Stand heute.
 
 import { fileNamePart } from './exportNames.ts'
 
 export type VacancySpan = { from: string; to: string }
 
-// Die zuletzt vereinbarte Kaltmiete, mit der geschätzt wurde: die des Mietverhältnisses, das zuletzt vor dem freien Tag
+// Womit geschätzt wurde. `ownFrom` ('YYYY-MM'): die eingetragene Leerstandsmiete ab diesem Monat, `tenantName` ist dann leer.
+// Sonst die zuletzt vereinbarte Kaltmiete, mit der geschätzt wurde: die des Mietverhältnisses, das zuletzt vor dem freien Tag
 // begann, in seinem letzten Monat. `inclusive`: eine Inklusivmiete (Nebenkosten eingeschlossen), keine Nettokaltmiete.
-export type VacancyBasis = { cents: number; tenantName: string; inclusive: boolean }
+export type VacancyBasis = { cents: number; tenantName: string; inclusive: boolean; ownFrom?: string }
 
 export type VacancyUnit = {
   unitId: string
@@ -57,7 +58,7 @@ export type VacancyReport = {
   totals: { lostRentCents: number; arrearsCents: number }
 }
 
-export const VACANCY_NOTE = 'Die entgangene Kaltmiete ist eine Schätzung zur zuletzt vereinbarten Kaltmiete der Einheit. ' +
+export const VACANCY_NOTE = 'Die entgangene Kaltmiete ist eine Schätzung: mit der Leerstandsmiete, die Sie an der Einheit eintragen (Stammdaten, „Bearbeiten“), sonst mit der zuletzt vereinbarten Kaltmiete. ' +
   'Sie geht in keine Zahl der Steuer oder Abrechnung ein. Selbst genutzte Tage zählen nicht als Leerstand.'
 
 // „3,0“ aus 30 Zehnteln

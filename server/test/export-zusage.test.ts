@@ -288,7 +288,7 @@ test('CSV „Betriebskosten je m² im Verlauf“ (#1101): Kopfzeile wortgleich, 
   assert.equal(COST_PER_AREA_HEADER, COST_PER_AREA_HEAD, CHANGED)
 })
 
-const VACANCY_HEAD = 'Jahr;Objekt;Art;Einheit;Mieter;Leerstand (Tage);Leerstand (Monate);Zeiträume;Zuletzt vereinbarte Kaltmiete (EUR);Entgangene Kaltmiete, Schätzung (EUR);Mietrückstand laut Mietkonto (EUR);Hinweis'
+const VACANCY_HEAD = 'Jahr;Objekt;Art;Einheit;Mieter;Leerstand (Tage);Leerstand (Monate);Zeiträume;Zuletzt vereinbarte Kaltmiete (EUR);Entgangene Kaltmiete, Schätzung (EUR);Mietrückstand laut Mietkonto (EUR);Hinweis;Leerstandsmiete (EUR)'
 const vacancyFile = (): string => vacancyCsv(vacancyReport({ property: { id: 'p', name: 'H' }, units: [], tenancies: [], year: 2025, today: '2026-01-10', ledger: { error: 'x' } }))
 test('CSV „Leerstand und Mietausfall“ (#1108): Kopfzeile wortgleich, neue Spalten nur am Ende', () => {
   assert.equal(firstLine(vacancyFile()), VACANCY_HEAD, CHANGED)

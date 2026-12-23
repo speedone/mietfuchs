@@ -661,6 +661,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Leerstand, Instandhaltung und Überschuss. Jede Spalte sagt, ob sie einen Tag, ein Abrechnungsjahr oder ein Kalenderjahr zählt; gibt es
    keine Zahl, steht ein Strich mit dem Grund. Unter der Tabelle öffnest du den Bericht zu einer Spalte mit denselben Objekten und
    demselben Jahr. Die Betriebskosten kommen bei vielen Objekten einige Sekunden später.
+   **Leerstand und Mietausfall** schätzt die entgangene Kaltmiete an freien Tagen mit der letzten vereinbarten Miete. Steht eine
+   Wohnung lange leer oder war sie nie vermietet, trägst du unter „Wohnung bearbeiten“ eine eigene Leerstandsmiete mit „gültig ab“
+   ein, auch mehrere; ab dem Monat gilt dann sie ([#1199](https://github.com/speedone/mietfuchs/issues/1199)).
    Die Anlage V bleibt eine eigene Seite, ihre Kachel unter „Steuer“ führt hin. Fehlt eine Voraussetzung, steht statt des Knopfs, was
    anzulegen ist. Die Seite selbst ändert keine Daten.
 
