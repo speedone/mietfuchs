@@ -93,5 +93,33 @@ test('archiviert und nicht gezeigt: „keine Kaution mehr“ nur, wo eine erfass
 test('verkauft mit laufendem Mietverhältnis: „etwas zu tun“ zählt die Kaution, die dem Erwerber zu übergeben ist', () => {
   const t = tenancy('v', '2020-01-01', null, { depositCents: 150000 })
   const sold = part('S', [t], [], { archivedOn: '2026-06-30', overview: depositOverview([t], [{ id: 'u-v', name: 'W v' }], [entry('v', '2020-01-05', 'received', 150000)], TODAY, { archivedOn: '2026-06-30', archiveReason: 'verkauft' }) })
-  expect(view([sold], ['deposit:todo']).blocks[0]?.table.rows[0]?.cells.at(-1)?.slice(0, 2)).toEqual(['erhalten', 'dem Erwerber übergeben'])
+  expect(view([sold], ['deposit:todo']).blocks[0]?.table.rows[0]?.cells.at(-1)?.slice(0, 2)).toEqual(['erhalten', 'noch dem Erwerber zu übergeben'])
+})
+
+// #1169: Bericht, Blatt und CSV nennen die Übergabe in einer eigenen Spalte; ohne Übergabe bleibt alles, wie es ist
+test('dem Erwerber übergeben: eigene Spalte in Tabelle, Fuß, Blatt und Datei, nicht unter „ausgezahlt“', () => {
+  const t = tenancy('v', '2020-01-01', null, { depositCents: 150000 })
+  const archive = { archivedOn: '2026-06-30', archiveReason: 'verkauft' as const }
+  const sold = part('S', [t], [], { archivedOn: '2026-06-30', overview: depositOverview([t], [{ id: 'u-v', name: 'W v' }], [entry('v', '2020-01-05', 'received', 150000), entry('v', '2026-07-01', 'handedOver', 150000)], TODAY, archive) })
+  const v = view([sold])
+  const table = v.blocks[0]?.table
+  const at = table?.columns.findIndex((h) => h.label === 'Dem Erwerber übergeben') ?? -1
+  expect(at).toBe(5)
+  expect([table?.rows[0]?.cells[4]?.[0], table?.rows[0]?.cells[5]?.[0], table?.rows[0]?.cells[6]?.[0]]).toEqual(['0,00 €', '1.500,00 €', '0,00 €'])
+  expect(table?.foot?.map((c) => c[0])).toEqual(['Summe laut Buchungen', '', '1.500,00 €', '0,00 €', '0,00 €', '1.500,00 €', '0,00 €', ''])
+  // Der Satz zur Haftung steht einmal darunter, auch auf dem Blatt; in der Datei nur der Status
+  expect(table?.rows[0]?.cells.at(-1)?.filter((x) => x !== '')).toEqual(['an den Erwerber übergeben'])
+  expect(v.notes.filter((n) => n.includes('Sie haften weiter'))).toHaveLength(1)
+  expect(depositsPrint(v, []).notes?.filter((n) => n.includes('Sie haften weiter'))).toHaveLength(1)
+  expect(depositsCsv(v)).toContain('an den Erwerber übergeben')
+  expect(depositsCsv(v)).not.toContain('haften')
+  const [head, line] = plain(depositsCsv(v)).split('\r\n')
+  const column = (head ?? '').split(';').findIndex((h) => h.includes('Dem Erwerber übergeben'))
+  expect(column).toBeGreaterThan(0)
+  expect((line ?? '').split(';')[column]).toContain('1500,00')
+  expect(JSON.stringify(depositsPrint(v, []))).toContain('Dem Erwerber übergeben')
+  expect(depositsCsv(view([HOUSE]))).not.toContain('Erwerber')
+  expect(JSON.stringify(depositsPrint(view([HOUSE]), []))).not.toContain('Erwerber')
+  // Mit weiteren Objekten steht das verkaufte nicht mehr in der Liste, der Satz nennt den Grund
+  expect(view([HOUSE, sold]).notes.join(' ')).toContain('Archiviert, die Kaution ist dem Erwerber übergeben: Haus S (30.06.2026).')
 })

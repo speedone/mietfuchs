@@ -13,18 +13,22 @@ export type DepositState = {
   interestCents: number
   appliedCents: number
   refundedCents: number
-  // received + interest − applied − refunded: was beim Vermieter liegt.
+  // #1169: dem Erwerber des Objekts übergeben, nie als Rückzahlung gezählt
+  handedOverCents: number
+  // received + interest − applied − refunded − handedOver: was beim Vermieter liegt.
   balanceCents: number
 }
 
-// Die Wirkung einer Buchung auf den Stand: Eingang und Ertrag erhöhen, Verrechnung und Rückzahlung mindern.
+// Die Wirkung einer Buchung auf den Stand: Eingang und Ertrag erhöhen, Verrechnung, Rückzahlung und
+// Übergabe an den Erwerber mindern.
 export const depositDelta = (entry: Pick<DepositEntry, 'kind' | 'amountCents'>): number =>
   entry.kind === 'received' || entry.kind === 'interest' ? entry.amountCents : -entry.amountCents
 
 // Der Stand. Die Regeln gelten in dieser Reihenfolge (Entwurf 2026-11-12, „Der Stand“):
 // 1. ohne Buchung der gespeicherte Stand, sonst `offen`;
 // 2. nichts eingegangen: `offen` (ein Ertrag allein ist kein Eingang);
-// 3. verrechnet oder ausgezahlt und nichts mehr da: `zurückgezahlt`;
+// 3. verrechnet, ausgezahlt oder dem Erwerber übergeben und nichts mehr da: `zurückgezahlt` (der gespeicherte Name für
+//    „nichts mehr beim Vermieter“; die Oberfläche nennt die Übergabe, depositForm.ts);
 // 4. vereinbarte Kaution bekannt und weniger eingegangen: `teilweise`;
 // 5. sonst `erhalten`.
 // Der gespeicherte Stand wird nie überschrieben: Löscht jemand alle Buchungen, gilt er wieder.
@@ -34,12 +38,14 @@ export function depositState(tenancy: Pick<Tenancy, 'depositCents' | 'depositSta
   const interestCents = sum('interest')
   const appliedCents = sum('applied')
   const refundedCents = sum('refunded')
-  const balanceCents = receivedCents + interestCents - appliedCents - refundedCents
-  const amounts = { receivedCents, interestCents, appliedCents, refundedCents, balanceCents }
+  const handedOverCents = sum('handedOver')
+  const outCents = appliedCents + refundedCents + handedOverCents
+  const balanceCents = receivedCents + interestCents - outCents
+  const amounts = { receivedCents, interestCents, appliedCents, refundedCents, handedOverCents, balanceCents }
   if (entries.length === 0) return { derived: false, status: tenancy.depositStatus ?? 'offen', ...amounts }
   const status: DepositStatus =
     receivedCents === 0 ? 'offen'
-    : appliedCents + refundedCents > 0 && balanceCents <= 0 ? 'zurückgezahlt'
+    : outCents > 0 && balanceCents <= 0 ? 'zurückgezahlt'
     : tenancy.depositCents !== undefined && receivedCents < tenancy.depositCents ? 'teilweise'
     : 'erhalten'
   return { derived: true, status, ...amounts }

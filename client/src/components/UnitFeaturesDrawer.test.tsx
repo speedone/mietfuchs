@@ -151,3 +151,24 @@ test('„Strg+S speichert“ steht nur da, solange ein Name bearbeitet wird; arc
   fireEvent.click(row('Balkon').getByRole('button', { name: /^Umbenennen/ }))
   expect(screen.getByText(/Strg\+S/)).toBeTruthy()
 })
+
+test('„Schließen“ im selben Augenblick, in dem die Meldung erscheint: der Fokus bleibt im Fenster', async () => {
+  answers = [{ status: 200, body: { name: 'Kamin', units: 1, merged: false, groupId: 43 } }]
+  await open()
+  const list = screen.getByRole('group', { name: 'Benutzte Merkmale' })
+  // Klickt, sobald die Meldung im Dokument steht, noch vor den Effekten ihres Durchlaufs
+  let clicked = false
+  const watch = new MutationObserver(() => {
+    const button = screen.queryByText(/heißt jetzt „Kamin“/)?.closest<HTMLElement>('[role="status"]')?.querySelectorAll('button')
+    const close = [...(button ?? [])].find((b) => b.textContent === 'Schließen' || b.getAttribute('aria-label') === 'Schließen')
+    if (clicked || !close) return
+    clicked = true
+    close.click()
+  })
+  watch.observe(document.body, { childList: true, subtree: true })
+  rename('Wanne', 'Kamin')
+  await waitFor(() => expect(clicked).toBe(true))
+  await waitFor(() => expect(screen.queryByText(/heißt jetzt „Kamin“/)).toBeNull())
+  watch.disconnect()
+  await waitFor(() => expect(document.activeElement).toBe(list))
+})

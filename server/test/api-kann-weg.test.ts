@@ -94,6 +94,25 @@ test('Kann weg: nur ein verkauftes oder übertragenes Objekt hält Mietverhältn
   }
 })
 
+// #1169: Nach der Übergabe der Kaution an den Erwerber bleibt die Haftung (§ 566a Satz 2 BGB). Der Ordner steht deshalb auch dann
+// nicht hier, wenn das Objekt später wiederhergestellt wurde. Gegenprobe: dieselbe Buchung als Rückzahlung.
+test('Kann weg: eine dem Erwerber übergebene Kaution hält den Ordner zurück, auch nach dem Wiederherstellen', async () => {
+  const { s, gone } = await setup('2032-01-02', '2022-05-10')
+  try {
+    const [p] = await s.api<Property[]>('/api/properties')
+    const archive = (body: unknown) => s.api(`/api/properties/${p?.id}/archive`, { method: 'PUT', body: JSON.stringify(body) })
+    await post(s, '/api/deposit-entries', { tenancyId: gone.id, kind: 'received', date: '2020-01-01', amountCents: 100000 })
+    await archive({ archivedOn: '2021-03-31', reason: 'verkauft' })
+    const booked = await post<{ id: string }>(s, '/api/deposit-entries', { tenancyId: gone.id, kind: 'handedOver', date: '2021-04-10', amountCents: 100000 })
+    await archive({ archivedOn: null })
+    assert.deepEqual(await s.api<Discardable[]>('/api/archive/discardable'), [])
+    await s.api(`/api/deposit-entries/${booked.id}`, { method: 'PUT', body: JSON.stringify({ kind: 'refunded' }) })
+    assert.equal((await s.api<Discardable[]>('/api/archive/discardable')).length, 1)
+  } finally {
+    s.stop()
+  }
+})
+
 // #1035 (Durchsicht des Entwurfs S2): Eine Zahlung auf eine Kleinreparatur ist eine Einnahme und verlängert die
 // Aufbewahrung; eine offene Kleinreparatur hält den Ordner wie ein offener Posten.
 test('Kann weg: Erstattung einer Kleinreparatur 2024 gezahlt: ab 01.01.2032; offen: nie', async () => {

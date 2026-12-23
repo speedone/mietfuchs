@@ -170,7 +170,7 @@ export const RENT_INCREASE_KINDS = exactly<RentIncreaseKind>()(['comparison', 'i
 export const RENT_INCREASE_STATUS = exactly<RentIncreaseStatus>()(['draft', 'sent', 'agreed', 'partial', 'refused', 'withdrawn'] as const)
 export const DEPOSIT_STATUS = exactly<DepositStatus>()(['offen', 'erhalten', 'teilweise', 'zurückgezahlt'] as const)
 // Kautionsbuchungen (#228): Art, Zweck einer Verrechnung und Form der Sicherheit; Beschriftungen im Client.
-export const DEPOSIT_ENTRY_KINDS = exactly<DepositEntryKind>()(['received', 'interest', 'applied', 'refunded'] as const)
+export const DEPOSIT_ENTRY_KINDS = exactly<DepositEntryKind>()(['received', 'interest', 'applied', 'refunded', 'handedOver'] as const)
 export const DEPOSIT_PURPOSES = exactly<DepositPurpose>()(['rent', 'settlement', 'damage', 'other'] as const)
 export const DEPOSIT_FORMS = exactly<DepositForm>()(['account', 'pledged', 'guarantee', 'other'] as const)
 // Kleinreparaturklausel (#982): Bezug des Anteils der Jahresmiete. Die Grenzen der Eingabe stehen in shared/smallRepair.ts

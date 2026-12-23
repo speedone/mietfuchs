@@ -38,7 +38,7 @@ export function depositLetterView(i: {
   units?: readonly EntranceUnit[]
   property: Pick<Property, 'name' | 'address'> | null
   landlord: Pick<EffectiveLandlord, 'landlordName' | 'landlordAddress' | 'landlordContact'>
-  settlement: Pick<DepositSettlement, 'hold' | 'payoutCents'>
+  settlement: Pick<DepositSettlement, 'hold' | 'payoutCents' | 'handedOverCents'>
   today: string
 }): DepositLetterView {
   const { tenancy: t, property, landlord, settlement: s } = i
@@ -66,7 +66,9 @@ export function depositLetterView(i: {
     intro: `Ihr Mietverhältnis${where ? ` über die Wohnung ${where}` : ''} endete am ${fmtDate(i.end)}. Nachstehend finden Sie, was mit Ihrer Kaution gebucht ist, Stand vom ${fmtDate(i.today)}.`,
     result: s.payoutCents > 0
       ? `Zur Auszahlung an Sie bleiben damit ${fmtEuro(s.payoutCents)}. ${account}`
-      : s.hold ? 'Nach dem Einbehalt bleibt derzeit nichts auszuzahlen.' : 'Damit bleibt nichts auszuzahlen.',
+      : s.hold ? 'Nach dem Einbehalt bleibt derzeit nichts auszuzahlen.'
+        // #1169: Übergeben ist nicht ausgezahlt; der Mieter soll lesen, wo seine Kaution ist.
+        : s.handedOverCents ? `Damit bleibt hier nichts auszuzahlen: ${fmtEuro(s.handedOverCents)} wurden dem Erwerber des Objekts übergeben.` : 'Damit bleibt nichts auszuzahlen.',
     greeting: 'Mit freundlichen Grüßen',
     signature: name,
   }

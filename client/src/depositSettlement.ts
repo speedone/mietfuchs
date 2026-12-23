@@ -11,6 +11,8 @@ import type { DepositEntry, DepositStatementInfo, DepositStatementLast, Tenancy,
 export type DepositSettlement = {
   rows: { label: string; cents: number; date: string; note?: string; printNote?: string }[]
   balanceCents: number
+  // #1169: dem Erwerber übergeben, für den Satz im Brief
+  handedOverCents?: number
   hold: { cents: number; note: string } | null
   payoutCents: number
   lastStatement: string | null
@@ -29,7 +31,7 @@ export type DepositSettlement = {
   creditText: string | null
 }
 
-const ORDER: Record<DepositEntry['kind'], number> = { received: 0, interest: 1, applied: 2, refunded: 3 }
+const ORDER: Record<DepositEntry['kind'], number> = { received: 0, interest: 1, applied: 2, refunded: 3, handedOver: 4 }
 
 // `null`, solange das Mietende fehlt oder nach `today` liegt, und ohne Buchung (dann weiß Mietfuchs nicht, was wo liegt).
 export function depositSettlement(
@@ -81,6 +83,7 @@ export function depositSettlement(
   return {
     rows,
     balanceCents,
+    ...(state.handedOverCents > 0 ? { handedOverCents: state.handedOverCents } : {}),
     hold,
     payoutCents: balanceCents - holdCents,
     lastStatement: last ? `Betriebskostenabrechnung ${last.label}: ${saldo(last)}` : null,

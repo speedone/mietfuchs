@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import DepositDrawer from './DepositDrawer'
 import { UIProvider } from './feedback'
-import type { DepositEntry, DepositStatementInfo, Tenancy } from '../types'
+import type { DepositEntry, DepositStatementInfo, Property, Tenancy } from '../types'
 
 const TENANCY: Tenancy = {
   id: 't', unitId: 'u', tenantName: 'Erika Mustermann', persons: 1, personHistory: [], start: '2025-01-01', end: null,
@@ -706,4 +706,85 @@ test('#1017: das Fenster verschwindet, während geschrieben wird (etwa Browser-Z
   await screen.findAllByText(/ist unvollständig: Das Schreiben wurde beim Speichern geschlossen\./)
   expect(screen.queryByText('Schreiben als PDF gespeichert.')).toBeNull()
   expect(document.head.querySelector('style[data-pdf-guard]')).toBeNull()
+})
+
+// ---------- Übergabe an den Erwerber (#1169) ----------
+const soldProperty = (patch: Partial<Property> = {}) => ({ id: 'p', name: 'Haus', address: '', landlordName: null, iban: null, paymentDeadlineDays: null, landlordAddress: null, landlordContact: null, archivedOn: '2025-06-30', archiveReason: 'verkauft' as const, ...patch })
+function openSold(property: ReturnType<typeof soldProperty>, entries: DepositEntry[] = ENTRIES, tenancy: Tenancy = TENANCY) {
+  render(<UIProvider><DepositDrawer tenancy={{ ...tenancy, depositForm: 'account' }} entries={entries} property={property} onChanged={vi.fn()} onClose={vi.fn()} /></UIProvider>)
+}
+const kinds = () => [...select('Art').options].map((o) => o.textContent)
+
+test('Übergabe an den Erwerber: nur bei verkauftem oder übertragenem Objekt', () => {
+  for (const p of [soldProperty({ archivedOn: undefined, archiveReason: undefined }), soldProperty({ archiveReason: 'selbstgenutzt' })]) {
+    openSold(p)
+    expect(kinds()).not.toContain('Übergabe an den Erwerber')
+    expect(screen.queryByRole('button', { name: /Übergabe erfassen/ })).toBeNull()
+    expect(screen.queryByText(/Erwerber/)).toBeNull()
+    cleanup()
+  }
+  openSold(soldProperty({ archiveReason: 'uebertragen' }))
+  expect(kinds()).toContain('Übergabe an den Erwerber')
+})
+
+test('„Übergabe erfassen“ belegt Art und Stand vor, gebucht wird erst mit „Anlegen“; die Haftung steht am Feld', async () => {
+  openSold(soldProperty())
+  expect(screen.getByText(/Übergeben Sie die Kaution dem Erwerber und belegen Sie die Übergabe/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /Übergabe erfassen/ }))
+  await waitFor(() => expect(select('Art').value).toBe('handedOver'))
+  expect((screen.getByLabelText(/^Betrag €/) as HTMLInputElement).value).toBe('1.500,00')
+  expect(screen.getByText(/Sie haften weiter.*§ 566a BGB/)).toBeTruthy()
+  expect(sent).toEqual([])
+  fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(sent.at(-1)).toMatchObject({ method: 'POST', body: { kind: 'handedOver', amountCents: 150000, purpose: null } }))
+})
+
+test('nach der Übergabe kein Knopf mehr; die Buchung bleibt bearbeitbar, auch bei wiederhergestelltem Objekt', () => {
+  const done: DepositEntry[] = [...ENTRIES, { id: 'h', tenancyId: 't', date: '2025-07-01', kind: 'handedOver', amountCents: 150000 }]
+  openSold(soldProperty({ archivedOn: undefined, archiveReason: undefined }), done)
+  expect(screen.queryByRole('button', { name: /Übergabe erfassen/ })).toBeNull()
+  expect(screen.getByText(/^Die Kaution ist an den Erwerber übergeben/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /Bearbeiten: Übergabe an den Erwerber/ }))
+  expect(select('Art').value).toBe('handedOver')
+})
+
+test('verkauft, laut Stammdaten erhalten, ohne Buchung: zuerst den Eingang buchen', () => {
+  openSold(soldProperty(), [], { ...TENANCY, depositStatus: 'erhalten' })
+  expect(screen.getByText(/Buchen Sie zuerst den Eingang/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /Übergabe erfassen/ })).toBeNull()
+})
+
+// Durchsicht #1169, S3
+test('Übergabe gebucht, Objekt wiederhergestellt: eigener Satz statt der Haftung', () => {
+  const done: DepositEntry[] = [...ENTRIES, { id: 'h', tenancyId: 't', date: '2025-07-01', kind: 'handedOver', amountCents: 150000 }]
+  openSold(soldProperty({ archivedOn: undefined, archiveReason: undefined }), done)
+  expect(screen.getByText(/nicht als verkauft oder übertragen archiviert.*löschen Sie die Buchung/)).toBeTruthy()
+  expect(screen.queryByText(/Sie haften weiter/)).toBeNull()
+  cleanup()
+  openSold(soldProperty(), done)
+  expect(screen.getByText(/Sie haften weiter/)).toBeTruthy()
+})
+
+// Durchsicht #1169, S4: Rückfrage statt Sperre
+test('Übergabe nach einem Mietende vor dem Übergang: erst nach einer Rückfrage', async () => {
+  openSold(soldProperty(), ENTRIES, { ...TENANCY, end: '2025-05-31' })
+  fireEvent.change(select('Art'), { target: { value: 'handedOver' } })
+  fireEvent.change(screen.getByLabelText(/^Betrag €/), { target: { value: '1500' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+  const dialog = await screen.findByRole('alertdialog')
+  expect(dialog.textContent).toMatch(/31\.05\.2025.*vor dem Übergang am 30\.06\.2025.*Grundbuch/)
+  expect(sent).toEqual([])
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Übergabe buchen' }))
+  await waitFor(() => expect(sent.at(-1)).toMatchObject({ method: 'POST', body: { kind: 'handedOver', amountCents: 150000 } }))
+})
+
+// Nach voller Übergabe ist nichts mehr abzurechnen, der Satz zur Frist entfällt; bei einem Rest bleibt er
+test('Aufstellung zum Auszug: nach voller Übergabe an den Erwerber kein Satz zur Frist', () => {
+  const at = (amountCents: number) => openSold(soldProperty(), [...ENTRIES, { id: 'h', tenancyId: 't', date: '2025-07-01', kind: 'handedOver', amountCents }], { ...TENANCY, end: '2025-06-30' })
+  at(150000)
+  expect(screen.getByRole('region', { name: 'Aufstellung zum Auszug' })).toBeTruthy()
+  expect(screen.queryByText(/in angemessener Frist/)).toBeNull()
+  cleanup()
+  at(100000)
+  expect(screen.getByText(/in angemessener Frist/)).toBeTruthy()
 })

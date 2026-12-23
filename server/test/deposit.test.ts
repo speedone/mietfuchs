@@ -17,7 +17,7 @@ const tenancy = (patch: Partial<Tenancy> = {}): Tenancy => ({
 
 test('Stand der Kaution: ohne Buchung gilt der gespeicherte Stand', () => {
   assert.deepEqual(depositState({ depositCents: 240000, depositStatus: 'erhalten' }, []), {
-    derived: false, status: 'erhalten', receivedCents: 0, interestCents: 0, appliedCents: 0, refundedCents: 0, balanceCents: 0,
+    derived: false, status: 'erhalten', receivedCents: 0, interestCents: 0, appliedCents: 0, refundedCents: 0, handedOverCents: 0, balanceCents: 0,
   })
   assert.equal(depositState({ depositCents: 240000 }, []).status, 'offen')
 })
@@ -46,6 +46,15 @@ test('Stand der Kaution: Ertrag erhöht den Stand, vollständig ausgezahlt ist z
   const paidOut = depositState(t, [...withInterest, entry('refunded', 241234, '2026-06-30')])
   assert.equal(paidOut.status, 'zurückgezahlt')
   assert.equal(paidOut.balanceCents, 0)
+})
+
+test('Stand der Kaution: dem Erwerber übergeben mindert den Stand, ist aber keine Rückzahlung (#1169)', () => {
+  const base = [entry('received', 240000)]
+  const part = depositState({ depositCents: 240000 }, [...base, entry('handedOver', 100000, '2026-07-01')])
+  assert.deepEqual([part.status, part.balanceCents, part.handedOverCents, part.refundedCents], ['erhalten', 140000, 100000, 0])
+  const all = depositState({ depositCents: 240000 }, [...base, entry('handedOver', 240000, '2026-07-01')])
+  assert.deepEqual([all.status, all.balanceCents, all.refundedCents], ['zurückgezahlt', 0, 0])
+  assert.deepEqual(depositProblem([...base, entry('handedOver', 240001, '2026-07-01')]), { date: '2026-07-01', balanceCents: -1 })
 })
 
 test('Stand der Kaution: nur Ertrag ohne Eingang bleibt offen', () => {
@@ -100,7 +109,7 @@ test('Höchstgrenze der Kaution: kein Wert bei teilweise inklusiver Miete oder o
 
 test('Stand der Kaution, Invariante: der Stand ist die Summe der Buchungen', () => {
   const rng = rngOf(228)
-  const kinds: DepositEntryKind[] = ['received', 'interest', 'applied', 'refunded']
+  const kinds: DepositEntryKind[] = ['received', 'interest', 'applied', 'refunded', 'handedOver']
   for (let run = 0; run < 200; run++) {
     const entries: DepositEntry[] = []
     const count = 1 + Math.floor(rng() * 8)
@@ -110,7 +119,7 @@ test('Stand der Kaution, Invariante: der Stand ist die Summe der Buchungen', () 
       entries.push(entry(kind, 1 + Math.floor(rng() * 300000), `2025-${String(1 + Math.floor(rng() * 12)).padStart(2, '0')}-15`))
     }
     const s = depositState({ depositCents: 240000 }, entries)
-    assert.equal(s.balanceCents, s.receivedCents + s.interestCents - s.appliedCents - s.refundedCents, `Lauf ${run}`)
+    assert.equal(s.balanceCents, s.receivedCents + s.interestCents - s.appliedCents - s.refundedCents - s.handedOverCents, `Lauf ${run}`)
     const sum = (k: DepositEntryKind) => entries.filter((e) => e.kind === k).reduce((a, e) => a + e.amountCents, 0)
     assert.equal(s.receivedCents, sum('received'), `Lauf ${run}`)
     assert.equal(s.refundedCents, sum('refunded'), `Lauf ${run}`)
