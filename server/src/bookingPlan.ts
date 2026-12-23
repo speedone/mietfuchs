@@ -17,6 +17,7 @@ import type { Allocation } from '../../shared/allocation.ts'
 import { formatDayRange, isCalendarRules, periodLabel, periodOfKey, startYearOf } from '../../shared/period.ts'
 import { amountProblem, closedPeriodNotice, costItemBody, euro, showsTaxUnitField, type CostItemBody } from '../../shared/costItem.ts'
 import { bookingPeriod, bookingTaxYear, candidateText, chosenOtherPeriod, heatingSwitchText, serviceSplitOf, unsplitByYear } from '../../shared/assessment.ts'
+import { looksLikeRepayment } from '../../shared/categories.ts'
 import { sameCostCandidates } from '../../shared/duplicates.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { heatingPeriodsEndingIn } from '../../shared/heatingPeriod.ts'
@@ -434,6 +435,8 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
       // Durchsicht N2: Wechselt die Zeile zwischen Heizung und kalten Kosten, nur nach Rückfrage.
       const switched = heatingSwitchText(line.category, target.category)
       if (switched !== null && !d.despiteCandidates) confirm.push({ idx: d.idx, message: `${named(line)} mit ${quote(target.description)} verknüpfen: ${switched}` })
+      // Tilgung an einer Zinsposition (#1207): Der Betrag zählte danach ganz zu den Werbungskosten.
+      if (looksLikeRepayment(line.description)) notices.push(`${named(line)} mit ${quote(target.description)} verknüpfen: Nur die Zinsen sind Werbungskosten, die Tilgung nicht. Verknüpfen Sie nur den Zinsanteil laut Bank.`)
       if (line.reassessed && own.has(target.id) && !d.despiteCandidates) {
         // Erlaubt, denn es kann eine weitere Zeile derselben Rechnung sein; aber nur nach
         // ausdrücklicher Bestätigung wie beim Anlegen, denn Verknüpfen addiert (H1).

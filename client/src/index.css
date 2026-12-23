@@ -746,6 +746,8 @@ td.reading-panel { background: var(--bg); }
 .cell-contact { max-width: 26ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cell-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .badge-next { margin-left: 6px; }
+/* Ein Knopf unter dem Feld, zu dem er gehört (Belegzeile) */
+.below-field { margin-top: 6px; }
 /* Der Mieterwechsel ist ein laufender Vorgang: Akzentrahmen */
 
 /* S7 – Umschalter wie „Betriebskosten / Heizkosten“: ein Segment statt loser Knöpfe */

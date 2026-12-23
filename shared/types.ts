@@ -3446,6 +3446,9 @@ export type TaxReport = {
   // Positionen „Nicht umlagefähig“, deren Beschreibung nach Rücklage aussieht; sie stehen weiter
   // in den Werbungskosten, die Seite rät zur eigenen Kostenart.
   reserveSuspects: { costItemId: string; description: string; amountCents: number }[]
+  // Positionen, deren Beschreibung nach Tilgung oder Kreditrate aussieht (#1207); sie zählen mit dem ganzen Betrag, die
+  // Seite rät zum Zinsanteil. Fehlt ohne Treffer.
+  repaymentSuspects?: { costItemId: string; description: string; amountCents: number }[]
   // Positionen „Nicht umlagefähig“, deren Beschreibung nach einer Entnahme aus der Rücklage aussieht (#96); die Seite rät
   // zur Kostenart „Entnahme Erhaltungsrücklage“. `paidOn`, wenn die Position ein Zahlungsdatum trägt. Fehlt ohne Treffer.
   reserveWithdrawalSuspects?: { costItemId: string; description: string; amountCents: number; paidOn?: string }[]

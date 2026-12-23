@@ -166,7 +166,7 @@ export function fileOpenItems(i: TenancyFileInput): FileOpenItem[] {
 }
 
 // Unter „Nichts offen“: was die Akte nicht zeigt, weil es nicht am Mieter hängt, und wo es steht.
-export const FILE_ELSEWHERE = 'Ausstehende Abrechnungen und anstehende Prüfungen nennt das Cockpit unter „Demnächst fällig“.'
+export const FILE_ELSEWHERE = 'Fristen für Abrechnungen und Prüfungen stehen im Cockpit unter „Demnächst fällig“.'
 
 // Was Mietfuchs zur Miete nicht weiß (keine Mieten erfasst, Monate vor dem Beginn der Erfassung, anderes Programm, Verkauf),
 // auch neben einem geführten Konto. `null`, wenn der Stand ohne Vorbehalt gilt.

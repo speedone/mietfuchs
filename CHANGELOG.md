@@ -58,14 +58,29 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - „Stand des Mietverhältnisses“ und die Warnung beim Verrechnen der Kaution: Eine nicht gezahlte Vorauszahlung, die ganz
   oder zum Teil schon im Ergebnis einer Abrechnung steckt, zählt nicht mehr zusätzlich als offene Miete
   ([#1213](https://github.com/speedone/mietfuchs/issues/1213)).
-- Mietkonto: Enthält eine versandte Abrechnung ein Mietverhältnis nicht, etwa weil Sie es erst danach angelegt haben,
-  bleiben dessen offene Vorauszahlungen Rückstand, bis die Abrechnungsfrist abläuft. Bisher galten sie als in der Abrechnung
-  enthalten und standen nirgends ([#1215](https://github.com/speedone/mietfuchs/issues/1215)).
+- Mietkonto: Enthält eine versandte Abrechnung ein Mietverhältnis nicht, bleiben dessen offene Vorauszahlungen Rückstand, bis
+  die Abrechnungsfrist abläuft. Bisher galten sie als in der Abrechnung enthalten und standen nirgends. Das betrifft ein erst
+  danach angelegtes Mietverhältnis, eine Pauschale mit noch eingetragener Vorauszahlung, eine Zeit ohne Vermietung und eine
+  Heizkostenabrechnung ohne Kosten ([#1215](https://github.com/speedone/mietfuchs/issues/1215)).
 - Seitenfenster: Beim Aufklappen oder Hinzufügen einer Zeile rollt nur noch der Inhalt, Titel und „Speichern“ bleiben stehen
   ([#1202](https://github.com/speedone/mietfuchs/issues/1202)).
 - Wird ein „Rückgängig“ erst fertig, nachdem Sie schon weitergearbeitet haben, bleibt die neuere Meldung stehen und ein offenes
   Feld behält den Fokus; bei den Runden der Mieterhöhung bleibt auch die gewählte Runde
   ([#1196](https://github.com/speedone/mietfuchs/issues/1196)).
+- Zinsen für einen Kredit, Erbbauzins, Kontoführung, Verwaltervergütung, Instandsetzung und Steuerberater erkennt Mietfuchs an
+  der Beschreibung oder am Dateinamen eines Belegs jetzt als „Nicht umlagefähig“. Bisher schlug es dafür teils umlagefähige
+  Kostenarten vor, etwa „Heizung und Warmwasser“ bei „Darlehenszinsen Heizung“
+  ([#1207](https://github.com/speedone/mietfuchs/issues/1207)).
+- Bei Tilgung, Kreditrate, Disagio, Anwalts-, Notar- und Maklerkosten oder einer Sanierung schlägt Mietfuchs keine Kostenart
+  mehr vor, sondern fragt und sagt, worauf es ankommt: Von einer Kreditrate sind nur die Zinsen Werbungskosten. Ist der Betrag
+  schon nur der Zinsanteil, bestätigen Sie das mit einem Klick. Nennt der Beleg daneben eine Leistung wie „Gartenpflege“ oder
+  „Gebäudeversicherung“, bleibt es bei deren Kostenart. Schon erfasste Positionen ändern sich nicht; das Kostenformular und bei
+  Tilgung und Raten auch die Seite Steuer weisen darauf hin
+  ([#1207](https://github.com/speedone/mietfuchs/issues/1207)).
+- Eine Stadtverwaltung als Absender macht aus Grundsteuer oder Abwasser keine Verwaltungskosten mehr, und Zinsen oder Kontoführung
+  des Rücklagenkontos gelten nicht mehr als Zuführung zur Erhaltungsrücklage; Zinsen auf Kaution oder Tagesgeld schlägt es nicht
+  als Kosten vor
+  ([#1207](https://github.com/speedone/mietfuchs/issues/1207)).
 - Anleitung, Seite Steuer und der Bericht zum Überschuss sagen jetzt dasselbe zu Schuldzinsen: Eine eigene Kostenart gibt es
   nicht; als „Nicht umlagefähig“ erfasst zählen sie zu den Werbungskosten, in der Gruppe „Verwaltung & Instandhaltung“. Bei
   verbilligter Vermietung kürzen Sie nur die Zinsen selbst, die nicht unter den Kosten stehen
