@@ -67,6 +67,7 @@ export function adoptPrevious(form: ItemForm, row: CarryRow): ItemForm {
     vendor: form.vendor,
     amount: form.amount,
     labor35a: form.labor35a,
+    labor35aKind: form.labor35aKind ?? row.source.labor35aKind ?? null,
     invoiceFile: form.invoiceFile,
     paidOn: form.paidOn,
     serviceFrom: form.serviceFrom,

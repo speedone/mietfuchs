@@ -6,6 +6,7 @@ import type {
   AssessmentLine, AssessmentLineState, AssessmentView, CostItem, Extraction, LineFields, LineSuggestion, Meter, PeriodKey, PeriodRules, PropertyKind,
   StoredAssessment, StoredAssessmentLine, Unit, VatByRate,
 } from '../../shared/types.ts'
+import { suggestLabor35aKind } from '../../shared/labor35a.ts'
 import { isNotAllocable, matchCategory } from '../../shared/categories.ts'
 import { calendarPeriod, formatDayRange, periodContext, periodLabel, periodOfKey } from '../../shared/period.ts'
 import { normalizedText, sameCostCandidates } from '../../shared/duplicates.ts'
@@ -218,6 +219,7 @@ export function lineDraft(fields: LineFields, extra: { vendor: string; invoiceFi
     invoiceFile: extra.invoiceFile,
     amountCents: fields.amountCents,
     labor35aCents: fields.labor35aCents ?? 0,
+    ...(fields.labor35aKind === undefined ? {} : { labor35aKind: fields.labor35aKind }),
     key: taxUnit ? 'direct' : fields.key,
     directUnitId: taxUnit ?? (a?.directUnitId && known.has(a.directUnitId) ? a.directUnitId : null),
     meterType: a?.meterType ?? null,
@@ -344,8 +346,12 @@ function suggestLine(line: StoredAssessmentLine, a: BoundAssessment, others: rea
   const target = bookingPeriod(rules, a)
   const at = periodContext(rules, target)
   const defaults = aiPositionDefaults(line.category, ctx.units, ctx.meters, { items: ctx.items, year: a.year, at, propertyKind: ctx.propertyKind }, line.description)
+  // Art der Arbeitskosten (#698) nach Kostenart und Bezeichnung, nie vom Modell. Ist schon die Kostenart geraten, bleibt sie
+  // offen: Ein geratener Vorschlag ist nie vorausgewählt.
+  const laborKind = (line.labor35aCents ?? 0) > 0 && !line.categoryGuessed ? suggestLabor35aKind(line.category, line.description) : null
   const fields: LineFields = {
     description: line.description, category: line.category, amountCents: line.amountCents, labor35aCents: line.labor35aCents,
+    ...(laborKind === null ? {} : { labor35aKind: laborKind }),
     key: defaults.key, allocation: defaults.allocation, externalTotalCents: null,
   }
   const pool = candidatePool(others, line.amountCents, ctx.booked)

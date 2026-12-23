@@ -92,7 +92,7 @@ import { effectiveLetterDates } from '../../../shared/letterDates.ts'
 import { adjustFromSource } from '../letterDatesForm'
 import PrepaymentStepsCard from '../components/PrepaymentStepsCard'
 import { announcedBefore, sentMonthLines } from '../prepaymentSteps'
-import { asTemplates, balanceLabel, correctionLine, footnoteText, letterDateOf, infoRows, labor35aTable, labor35aNotApplicable, letterOf, letterParagraphs, resultRows, statementParagraphs, returnLineTooLong, ibanMissing, senderMissing, statementHeadRows, printsAsInvoice, payOnOf, tenantNumberShown } from '../letterView'
+import { asTemplates, balanceLabel, correctionLine, footnoteText, letterDateOf, infoRows, labor35aTable, labor35aKindMissing, labor35aNotApplicable, letterOf, letterParagraphs, resultRows, statementParagraphs, returnLineTooLong, ibanMissing, senderMissing, statementHeadRows, printsAsInvoice, payOnOf, tenantNumberShown } from '../letterView'
 
 type Props = {
   settings: Settings | null
@@ -1743,7 +1743,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                         <div className="stack tight labor-35a">
                           <h3 id={`labor35a-${st.tenancyId}`}>Bescheinigung nach § 35a EStG</h3>
                           <p className="muted">
-                            In Ihrem Kostenanteil sind folgende Arbeitskosten für haushaltsnahe Dienstleistungen und
+                            In Ihrem Kostenanteil sind folgende Arbeitskosten für haushaltsnahe{' '}
+                            {st.total35aByKind?.beschaeftigung ? 'Beschäftigungen, Dienstleistungen' : 'Dienstleistungen'} und
                             Handwerkerleistungen enthalten, die Sie gegebenenfalls steuerlich geltend machen können.
                           </p>
                           <Table aria-labelledby={`labor35a-${st.tenancyId}`}>
@@ -1755,16 +1756,26 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                                 <th className="num">Ihr Anteil</th>
                               </tr>
                             </thead>
-                            <tbody>
-                              {labor.rows.map((r, i) => (
-                                <tr key={i}>
-                                  <td>{softBreak(r.service)}</td>
-                                  {labor.full && <td className="num">{r.total}</td>}
-                                  {labor.full && <td className="num">{r.labor}</td>}
-                                  <td className="num">{r.share}</td>
-                                </tr>
-                              ))}
-                            </tbody>
+                            {/* #698: je Art eine Gruppe mit Zwischensumme; ohne Angabe zur Art eine Liste wie zuvor. */}
+                            {(labor.groups.length > 0 ? labor.groups : [{ group: 'all', heading: null, rows: labor.rows, subtotal: '' }]).map((g) => (
+                              <tbody key={g.group}>
+                                {g.heading !== null && <tr className="group-head"><th scope="rowgroup" colSpan={labor.full ? 4 : 2}>{g.heading}</th></tr>}
+                                {g.rows.map((r, i) => (
+                                  <tr key={i}>
+                                    <td>{softBreak(r.service)}</td>
+                                    {labor.full && <td className="num">{r.total}</td>}
+                                    {labor.full && <td className="num">{r.labor}</td>}
+                                    <td className="num">{r.share}</td>
+                                  </tr>
+                                ))}
+                                {g.heading !== null && (
+                                  <tr className="subtotal">
+                                    <td colSpan={labor.full ? 3 : 1}>Zwischensumme</td>
+                                    <td className="num">{g.subtotal}</td>
+                                  </tr>
+                                )}
+                              </tbody>
+                            ))}
                             <tfoot>
                               <tr>
                                 <td colSpan={labor.full ? 3 : 1}>Summe Ihres Anteils an den Arbeitskosten</td>
@@ -1772,6 +1783,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                               </tr>
                             </tfoot>
                           </Table>
+                          {data.closed === null && labor35aKindMissing(st) !== null && <p className="muted no-print">{labor35aKindMissing(st)}</p>}
                         </div>
                       )
                     })()

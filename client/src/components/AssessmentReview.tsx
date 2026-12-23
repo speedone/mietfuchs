@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AssessmentView, BookingPreview, EquipmentKind, MeterType, Unit } from '../types'
 import { errorText, fmtEuro } from '../api'
 import {
-  ampelNote, bookDecisions, lineVatNote, editedGreenLines, bookedLines, categoryOptions, combinableLines, linkAllRows, openCredits, sameReceiptTargets, changeAssessmentYear, decisionsOf, fromSameReceipt, initialRows, linesShape, linkChoices, noteGroups, planDecisions, previewLines, bookingTarget, reasonChips, shownRow, withConfirmed, yearOptions, confirmLabel, PREPAID_ADVICE, taxUnitChoices, taxUnitPatch, type RowAction, type RowDraft,
+  ampelNote, bookDecisions, lineVatNote, editedGreenLines, bookedLines, categoryOptions, combinableLines, linkAllRows, openCredits, sameReceiptTargets, changeAssessmentYear, decisionsOf, fromSameReceipt, initialRows, linesShape, linkChoices, noteGroups, planDecisions, previewLines, rowLaborKind, bookingTarget, reasonChips, shownRow, withConfirmed, yearOptions, confirmLabel, PREPAID_ADVICE, taxUnitChoices, taxUnitPatch, type RowAction, type RowDraft,
 } from '../assessment'
 import { aiPositionDefaults, type KeyContext } from '../costForm'
 import AiKeyCell from './AiKeyCell'
@@ -21,6 +21,7 @@ import { ErrorSummary, useFormError } from './ErrorSummary'
 import { NoticeBox } from './Notice'
 import { receiptHref } from '../eInvoiceView'
 import Term from './Term'
+import Labor35aKindField from './Labor35aKindField'
 import CombineLinesDrawer from './CombineLinesDrawer'
 import { showsTaxUnitField } from '../../../shared/costItem.ts'
 
@@ -314,6 +315,7 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
               )
             }
             const s = line.suggestion
+            const laborKind = rowLaborKind(row, line)
             return (
               <tbody key={line.idx}>
                 {/* Zwei Zeilen je Position (M10 aus #341): „Was geschieht?“ mit den langen Einträgen zum Verknüpfen über drei
@@ -361,6 +363,11 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
                       onChange={(e) => patch(line.idx, { category: e.target.value, externalTotalAmount: '', taxUnitId: undefined, ...aiPositionDefaults(e.target.value, units, [], keyContext, row.description) })}>
                       {categoryOptions(row.category).map((c) => <option key={c}>{c}</option>)}
                     </select>
+                    {/* #698: unter der Kostenart, aus der sie vorgeschlagen ist (die Betragsspalte ist zu schmal); beim Verknüpfen
+                        behält die Position ihre Art, hier ist dann nichts zu wählen */}
+                    {(row.action === 'create' || row.action === '') && laborKind !== null && (
+                      <Labor35aKindField compact value={laborKind.kind} suggested={laborKind.suggested} onChange={(labor35aKind) => patch(line.idx, { labor35aKind })} />
+                    )}
                   </td>
                   <td data-label="Umlageschlüssel">
                     <AiKeyCell position={row} units={units} meterTypes={meterTypes} deviceKinds={deviceKinds} onChange={(p) => patch(line.idx, p)} />

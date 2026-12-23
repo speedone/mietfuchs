@@ -254,10 +254,10 @@ export async function seed(api, pdf) {
     ['Wasser/Abwasser', 'Frischwasser und Abwasser', 1388.5, 'meter', { meterType: 'kaltwasser' }],
     ['Müllabfuhr', 'Restmüll und Biotonne', 612.0, 'persons', {}],
     ['Sach- und Haftpflichtversicherung', 'Wohngebäude- und Haftpflichtversicherung', 1219.0, 'area', {}],
-    ['Hauswart', 'Hausmeisterdienst', 1740.0, 'area', { labor35aCents: 145000 }],
+    ['Hauswart', 'Hausmeisterdienst', 1740.0, 'area', { labor35aCents: 145000, labor35aKind: 'dienstleistung' }],
     ['Gartenpflege', 'Gartenpflege Saison', 1380.0, 'area', {}],
     ['Beleuchtung/Allgemeinstrom', 'Allgemeinstrom Treppenhaus und Keller', 395.4, 'area', {}],
-    ['Schornsteinfeger', 'Feuerstättenschau und Abgasmessung', 92.8, 'area', { labor35aCents: 6100 }],
+    ['Schornsteinfeger', 'Feuerstättenschau und Abgasmessung', 92.8, 'area', { labor35aCents: 6100, labor35aKind: 'handwerk' }],
     ['Heizung und Warmwasser', 'Erdgas und Wartung Heizung', 5210.0, 'meter', { meterType: 'waerme' }],
   ]
   for (const [category, description, amount, key, extra] of previous) {
@@ -275,9 +275,9 @@ export async function seed(api, pdf) {
   const versicherung = await upload(`Versicherung ${YEAR}.pdf`, invoice('Beispiel Versicherung AG', 'Policenweg 4 · 54321 Beispielstadt', 'Beitragsrechnung', `${YEAR}-01-02`, [{ text: 'Wohngebäudeversicherung', amount: 1046 }, { text: 'Haus- und Grundbesitzerhaftpflicht', amount: 238 }]))
   await cost({ year: YEAR, category: 'Sach- und Haftpflichtversicherung', description: 'Wohngebäude- und Haftpflichtversicherung', vendor: 'Beispiel Versicherung AG', amountCents: 128400, key: 'area', invoiceFile: versicherung })
   const hauswart = await upload(`Hausmeister ${YEAR}.pdf`, invoice('Hausservice Muster', 'Werkstattweg 2 · 12345 Musterstadt', `Jahresrechnung Hausmeisterdienst ${YEAR}`, `${YEAR}-12-15`, [{ text: 'Hausmeisterdienst, 12 Monate (Arbeitskosten)', amount: 1500 }, { text: 'Material und Fahrtkosten', amount: 300 }], 'Enthaltene Arbeitskosten nach § 35a EStG: 1.500,00 €'))
-  await cost({ year: YEAR, category: 'Hauswart', description: 'Hausmeisterdienst', vendor: 'Hausservice Muster', amountCents: 180000, key: 'area', labor35aCents: 150000, invoiceFile: hauswart })
+  await cost({ year: YEAR, category: 'Hauswart', description: 'Hausmeisterdienst', vendor: 'Hausservice Muster', amountCents: 180000, key: 'area', labor35aCents: 150000, labor35aKind: 'dienstleistung', invoiceFile: hauswart })
   const schornstein = await upload(`Schornsteinfeger ${YEAR}.pdf`, invoice('Schornsteinfegerbetrieb Beispiel', 'Kaminweg 7 · 12345 Musterstadt', 'Rechnung', `${YEAR}-10-14`, [{ text: 'Feuerstättenschau', amount: 34.6 }, { text: 'Abgaswegeüberprüfung und Messung', amount: 60.7 }], 'Enthaltene Arbeitskosten nach § 35a EStG: 63,20 €'))
-  await cost({ year: YEAR, category: 'Schornsteinfeger', description: 'Feuerstättenschau und Abgasmessung', vendor: 'Schornsteinfegerbetrieb Beispiel', amountCents: 9530, key: 'area', labor35aCents: 6320, invoiceFile: schornstein })
+  await cost({ year: YEAR, category: 'Schornsteinfeger', description: 'Feuerstättenschau und Abgasmessung', vendor: 'Schornsteinfegerbetrieb Beispiel', amountCents: 9530, key: 'area', labor35aCents: 6320, labor35aKind: 'handwerk', invoiceFile: schornstein })
   const heizung = await upload(`Erdgas ${YEAR}.pdf`, invoice('Energieversorgung Musterstadt', 'Gasstraße 1 · 12345 Musterstadt', `Jahresabrechnung Erdgas ${YEAR}`, `${YEAR}-12-31`, [{ text: 'Erdgas 41.200 kWh', amount: 4380 }, { text: 'Wartung Gasbrennwertkessel', amount: 420 }]))
   await cost({ year: YEAR, category: 'Heizung und Warmwasser', description: 'Erdgas und Wartung Heizung', vendor: 'Energieversorgung Musterstadt', amountCents: 480000, key: 'meter', meterType: 'waerme', invoiceFile: heizung })
   // Ohne Beleg: aus dem Vorjahr übernommen und noch geschätzt. Die Rechnung dazu wartet im

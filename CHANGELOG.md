@@ -22,6 +22,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mietfuchs vorher nach, und „Was offen bleibt“ beim Archivieren nennt dafür jetzt beide Fälle: Selbst abrechnen Sie,
   wenn der Mieter vor der Eintragung des Erwerbers im Grundbuch ausgezogen ist (BGH, Urteil vom 04.04.2007, VIII ZR
   219/06) ([#1169](https://github.com/speedone/mietfuchs/issues/1169)).
+- Bescheinigung nach § 35a EStG, nach Art getrennt: Neben dem Lohnanteil einer Kostenposition wählen Sie die „Art der
+  Arbeitskosten“ (haushaltsnahe Dienstleistung, Handwerkerleistung oder sozialversicherungspflichtige Beschäftigung).
+  Mietfuchs schlägt sie nach Kostenart und Beschreibung vor, auch beim Auswerten von Belegen. Die Bescheinigung nennt je Art eine
+  Zwischensumme, wie im Muster des Bundesfinanzministeriums; die Gesamtsumme und alle Beträge bleiben gleich. Ein Minijob
+  beim Vermieter zählt als haushaltsnahe Dienstleistung. Positionen von früher stehen als „Art nicht angegeben“ da, bis Sie
+  den Vorschlag übernehmen; abgeschlossene Abrechnungen bleiben, wie sie sind. Neu in den Dateien: im JSON-Export
+  `labor35aKind` je Zeile und `total35aByKind` je Mieter, im CSV-Export die Spalte „Art nach § 35a“, jeweils nur, wenn eine
+  Art angegeben ist, und in der CSV-Datei der Kostenliste die Spalte „Art der Arbeitskosten“
+  ([#698](https://github.com/speedone/mietfuchs/issues/698)).
 
 ### Geändert
 

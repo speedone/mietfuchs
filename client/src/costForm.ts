@@ -3,7 +3,7 @@
 // tatsächlich gespeichert wird - sie ist in client/src/costForm.test.ts geprüft.
 import { EMPTY_SMALL_REPAIR_ASSIGN, smallRepairAssignBody, smallRepairAssignFormOf, type SmallRepairAssignForm } from './smallRepairForm'
 import { smokeDetectorKind, smokeDetectorText } from '../../shared/smokeDetector.ts'
-import type { BillingPeriod, CommercialShare, CostItem, CostKey, EquipmentKind, SelfSpanRange, SpreadYears, ExternalMeasure, HeatingEnergy, HeatingPart, HeatingTarget, HotWater, Meter, MeterRest, MeterRestKey, MeterRestTarget, MeterType, PeriodKey, PeriodRules, PropertyKind, SmallRepairAssignment, SplitPreviewPart, Tenancy, Unit } from './types'
+import type { BillingPeriod, CommercialShare, CostItem, CostKey, EquipmentKind, SelfSpanRange, SpreadYears, ExternalMeasure, HeatingEnergy, Labor35aKind, HeatingPart, HeatingTarget, HotWater, Meter, MeterRest, MeterRestKey, MeterRestTarget, MeterType, PeriodKey, PeriodRules, PropertyKind, SmallRepairAssignment, SplitPreviewPart, Tenancy, Unit } from './types'
 import { CATEGORIES, KEY_LABELS, METER_TYPE_LABELS, defaultKeyFor, isNotAllocable } from './types'
 import { GEWERBE_ONLY_CATEGORY, GEWERBE_ONLY_KEYS, isReserveCategory } from '../../shared/categories.ts'
 import { STANDARD_ONLY, standardMisplaced } from '../../shared/meterRest.ts'
@@ -23,6 +23,7 @@ import { COST_NOTE_MAX, CREDIT_WITH_AMOUNTS, NEGATIVE_AMOUNT, costItemBody, euro
 import { etwByStatement, lastExternalBasis, type KeyContext } from '../../shared/assessment.ts'
 import { calendarContext, calendarPeriod, calendarYearPeriod, periodLabel, periodOfKey, periodOfService, servicePeriodQuestion, spansTwoYears } from '../../shared/period.ts'
 import { compareText } from '../../shared/apportion.ts'
+import { suggestLabor35aKind } from '../../shared/labor35a.ts'
 import { allowsCommercialShare } from '../../shared/commercialShare.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { caretakerDays, isCaretakerTask } from '../../shared/caretaker.ts'
@@ -56,6 +57,9 @@ export type ItemForm = {
   vendor: string
   amount: string
   labor35a: string
+  // Art der Arbeitskosten (#698): `null` heißt nicht angefasst, dann gilt der Vorschlag nach Kostenart und Bezeichnung; leer
+  // heißt „nicht angegeben“. Gelesen wird sie nur über `laborKindOf`.
+  labor35aKind: Labor35aKind | '' | null
   key: CostKey
   directUnitId: string
   // leer = noch nicht gewählt; ein Vorbelegen wäre gefährlich, weil das Feld sonst einen
@@ -169,6 +173,7 @@ export const EMPTY_ITEM_FORM: ItemForm = {
   vendor: '',
   amount: '',
   labor35a: '',
+  labor35aKind: null,
   key: 'area',
   directUnitId: '',
   meterType: '',
@@ -219,6 +224,7 @@ export const COST_STALE_FIELDS: StaleFields = {
   vendor: 'Rechnungssteller',
   amountCents: { label: 'Betrag', now: (v) => (typeof v === 'number' ? fmtEuro(v) : null) },
   labor35aCents: '§35a-Lohn',
+  labor35aKind: 'Art der Arbeitskosten',
   key: 'Umlageschlüssel',
   invoiceFile: 'Beleg',
   note: 'Notiz',
@@ -235,6 +241,8 @@ export function itemToForm(i: CostItem): ItemForm {
     vendor: i.vendor ?? '',
     amount: (i.amountCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 }),
     labor35a: i.labor35aCents ? (i.labor35aCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 }) : '',
+    // Ein gespeicherter Lohnanteil ohne Art bleibt ohne: Der Vorschlag steht daneben und gilt erst auf Klick.
+    labor35aKind: i.labor35aKind ?? (i.labor35aCents ? '' : null),
     key: i.key,
     directUnitId: i.directUnitId ?? '',
     meterType: i.meterType ?? '',
@@ -932,6 +940,14 @@ export function customSharesSumText(form: ItemForm, units: Unit[]): string {
     : `${fmtPct(sum)} %`
 }
 
+// Die Art der Arbeitskosten (#698) gehört nur an eine Position mit Lohnanteil; ohne zeigt das Formular kein Feld.
+export const showsLaborKind = (form: Pick<ItemForm, 'labor35a'>): boolean => (parseEuro(form.labor35a) ?? 0) > 0
+// Die Art, die das Auswahlfeld zeigt und das Speichern schreibt: die eigene Wahl, sonst der Vorschlag.
+export function laborKindOf(form: Pick<ItemForm, 'labor35a' | 'labor35aKind' | 'category' | 'description'>): Labor35aKind | '' {
+  if (!showsLaborKind(form)) return ''
+  return form.labor35aKind ?? suggestLabor35aKind(form.category, form.description) ?? ''
+}
+
 // Liest die Eingaben des Formulars in Cent und Prozent; was sich nicht lesen lässt, wird `null`,
 // und die Prüfung in shared/costItem.ts sagt es in Worten.
 function draftOf(form: ItemForm, units: Unit[], tenancies: Tenancy[] | undefined, period: BillingPeriod): CostItemDraft {
@@ -952,6 +968,7 @@ function draftOf(form: ItemForm, units: Unit[], tenancies: Tenancy[] | undefined
     invoiceFile: form.invoiceFile ?? null, // null löscht eine bestehende Zuordnung
     amountCents: parseEuro(form.amount),
     labor35aCents: form.labor35a.trim() ? parseEuro(form.labor35a) : 0,
+    labor35aKind: laborKindOf(form) || null,
     key: form.key,
     directUnitId: form.directUnitId || null,
     meterType: form.meterType || null,

@@ -1,6 +1,7 @@
 // Sortierung, Suche und Filter der Kostenpositionen (#1051, Entwurf Abschnitt 3). Ohne Sortierung und Eingrenzung bleibt
 // die Liste je Beleg gruppiert; sortiert oder eingegrenzt steht sie flach (Kosten.tsx).
 import type { CostItem, Unit } from '../../shared/types.ts'
+import { LABOR_35A_LABELS } from '../../shared/labor35a.ts'
 import { isNotAllocable } from './types'
 import { keyListText } from './costForm'
 import { RUNNING_PERIOD_NOTE } from './heatingSettlementView'
@@ -19,6 +20,7 @@ export function costTableSpec(units: readonly Pick<Unit, 'id' | 'name'>[], runni
       { id: 'key', label: 'Umlageschlüssel', value: (i) => keyListText(i, list) || null },
       { id: 'amount', label: 'Betrag', value: (i) => i.amountCents, format: 'cents' },
       { id: 'labor', label: 'davon Lohnanteil § 35a', value: (i) => i.labor35aCents || null, format: 'cents', in: ['csv'] },
+      { id: 'laborKind', label: 'Art der Arbeitskosten', value: (i) => (i.labor35aCents ? LABOR_35A_LABELS[i.labor35aKind ?? 'ohneAngabe'] : null), in: ['csv'] },
       { id: 'paidOn', label: 'bezahlt am', value: (i) => i.paidOn ?? null, format: 'date', in: ['print', 'csv'] },
       { id: 'allocable', label: 'umlagefähig', value: (i) => (isNotAllocable(i.category) ? 'nein' : 'ja'), in: ['csv'] },
       { id: 'receipt', label: 'Beleg', value: (i) => (i.invoiceFile ? 'ja' : 'nein'), in: ['print', 'csv'] },

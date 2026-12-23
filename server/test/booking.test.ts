@@ -67,6 +67,25 @@ function done(o: BookingOutcome): { changed: boolean } {
 }
 const link = (idx: number, costItemId: string): LineDecision => ({ idx, action: 'link', costItemId })
 
+test('#698 Art der Arbeitskosten: vorgeschlagen nur bei Lohn und sicherer Kostenart, beim Anlegen gespeichert, beim Verknüpfen bleibt die der Position', async () => {
+  await withWorld(async (w) => {
+    await estimate(w, 'hw', { category: 'Hauswart', description: 'Hauswart', labor35aCents: 1000, labor35aKind: 'beschaeftigung' })
+    const r = await receipt(w, 'haus.pdf', [
+      line('Wartung', 'Aufzug', 20000, 15000), { ...line('Wartung', 'Aufzug', 21000, 15000), categoryGuessed: true }, line('Strom', 'Aufzug', 9000), line('Hausmeister', 'Hauswart', 50000, 40000),
+    ])
+    const v = await view(w, r)
+    assert.deepEqual(v?.lines.map((l) => l.suggestion?.fields.labor35aKind), ['handwerk', undefined, undefined, 'dienstleistung'])
+    done(await book(w, r, [{ idx: 0, action: 'create', fields: fields('Wartung', 'Aufzug', 20000, { labor35aCents: 15000, labor35aKind: 'handwerk' }) }, link(3, 'hw')]))
+    const all = await items(w)
+    assert.equal(all.find((i) => i.description === 'Wartung')?.labor35aKind, 'handwerk')
+    const kept = all.find((i) => i.id === 'hw')
+    assert.deepEqual([kept?.labor35aCents, kept?.labor35aKind], [40000, 'beschaeftigung'])
+    const raw = (labor35aKind: unknown) => parseDecisions([{ idx: 0, action: 'create', fields: { ...fields('x', 'Aufzug', 100), labor35aKind } }])
+    assert.ok('error' in raw('minijob'), 'eine unbekannte Art wird abgelehnt')
+    assert.ok('decisions' in raw(null))
+  })
+})
+
 test('Abnahme A: Wasser 700 € + 800 € gegen eine Schätzung von 1.500 € ergibt eine Position über 1.500 €', async () => {
   await withWorld(async (w) => {
     await estimate(w, 'wa')

@@ -6,7 +6,7 @@
 // Die Funktionen nehmen **Cent und Codes** und keine Eingabetexte: Was „54,00“ heißt, liest die
 // Oberfläche (parseEuro), und was sie nicht lesen konnte, kommt als `null` herein. Die Meldungen
 // sind dieselben Sätze wie bisher im Formular; client/src/costForm.test.ts hält sie fest.
-import type { CostKey, EquipmentKind, ExternalBasis, ExternalMeasure, HeatingPart, HeatingTarget, MeterType, PeriodKey, Unit } from './types.ts'
+import type { CostKey, EquipmentKind, ExternalBasis, ExternalMeasure, HeatingPart, HeatingTarget, Labor35aKind, MeterType, PeriodKey, Unit } from './types.ts'
 import { HEATING_CATEGORY } from './heating.ts'
 import { PARTICIPANT_KEYS } from './allocation.ts'
 import { isNotAllocable, RESERVE_WITHDRAWAL_CATEGORY } from './categories.ts'
@@ -67,6 +67,8 @@ export type CostItemDraft = {
   amountCents: number | null
   // 0 heißt kein Lohnanteil, `null` unlesbar
   labor35aCents: number | null
+  // Art der Arbeitskosten (#698): `null` heißt „nicht angegeben“ und leert, fehlend lässt die gespeicherte Angabe stehen.
+  labor35aKind?: Labor35aKind | null
   key: CostKey
   directUnitId: string | null
   meterType: MeterType | null
@@ -107,6 +109,8 @@ export type CostItemBody = {
   vendor: string | null
   amountCents: number
   labor35aCents: number | null
+  // #698: nur mit Lohnanteil oder gewählter Art (mehrere Belegzeilen als eine Position: Der Lohn kommt erst mit der nächsten) und wenn der Aufrufer sie kennt; fehlt sie, lässt der Server die Angabe stehen.
+  labor35aKind?: Labor35aKind | null
   key: CostKey
   directUnitId: string | null
   meterType: MeterType | null
@@ -201,6 +205,7 @@ export function costItemBody(d: CostItemDraft, units: readonly Unit[], period: P
     vendor: d.vendor.trim() || null,
     amountCents: amount,
     labor35aCents: labor || null,
+    ...((labor || d.labor35aKind) && d.labor35aKind !== undefined ? { labor35aKind: d.labor35aKind } : {}),
     invoiceFile: d.invoiceFile,
     serviceFrom: d.serviceFrom,
     serviceTo: d.serviceTo,

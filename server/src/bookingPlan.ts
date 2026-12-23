@@ -13,6 +13,7 @@
 import type {
   AssessmentLineState, AssessmentView, BillingPeriod, BookingPreview, CostItem, CostKey, ExternalMeasure, LineDecision, LineFields, MeterType, PeriodKey, PeriodRules, PreviewItem, PreviewProblem, StoredAssessment, StoredAssessmentLine, Unit, VatByRate,
 } from '../../shared/types.ts'
+import { readLabor35aKind } from '../../shared/labor35a.ts'
 import type { Allocation } from '../../shared/allocation.ts'
 import { formatDayRange, isCalendarRules, periodLabel, periodOfKey, startYearOf } from '../../shared/period.ts'
 import { amountProblem, closedPeriodNotice, costItemBody, euro, showsTaxUnitField, type CostItemBody } from '../../shared/costItem.ts'
@@ -688,6 +689,7 @@ function sameCreate(fields: LineFields, line: StoredAssessmentLine, input: PlanI
   if (b.description !== line.description || b.category !== line.category || b.amountCents !== line.amountCents || fields.labor35aCents !== line.labor35aCents) return false
   const item = input.items.find((i) => i.id === line.costItemId)
   if (!item) return true
+  if (b.labor35aKind !== undefined && b.labor35aKind !== item.labor35aKind) return false
   const filled = <T>(v: T | null | undefined): T | null => (v === undefined || v === null || (typeof v === 'object' && Object.keys(v).length === 0) ? null : v)
   // Schlüssel der Objekte sortiert: Was aus der Datenbank kommt, muss nicht in derselben Reihenfolge stehen.
   const sorted = (v: unknown): unknown => (Array.isArray(v) ? v.map(sorted)
@@ -867,18 +869,21 @@ export function parseDecisions(raw: unknown): { decisions: LineDecision[] } | { 
       const key = known(KEYS, get(f, 'key'))
       const amountCents = centsOrNull(get(f, 'amountCents'))
       const labor35aCents = centsOrNull(get(f, 'labor35aCents'))
+      // Art der Arbeitskosten (#698): fehlend oder `null` heißt nicht angegeben.
+      const kindRaw = get(f, 'labor35aKind') ?? undefined
+      const labor35aKind = readLabor35aKind(kindRaw)
       const externalTotalCents = centsOrNull(get(f, 'externalTotalCents'))
       const allocation = readAllocation(get(f, 'allocation'))
       const despite = get(d, 'despiteCandidates')
       // Die beim Buchen gewählte Einheit (#932): fehlt sie oder ist sie `null`, gilt das ganze Gebäude.
       const taxUnitId = get(f, 'taxUnitId')
       if (typeof description !== 'string' || typeof category !== 'string' || !key || amountCents === false || labor35aCents === false ||
-        externalTotalCents === false || allocation === false || (despite !== undefined && typeof despite !== 'boolean') ||
+        (kindRaw !== undefined && labor35aKind === undefined) || externalTotalCents === false || allocation === false || (despite !== undefined && typeof despite !== 'boolean') ||
         (taxUnitId !== undefined && taxUnitId !== null && (typeof taxUnitId !== 'string' || taxUnitId === ''))) {
         return { error: UNREADABLE }
       }
       out.push({
-        idx, action: 'create', fields: { description, category, amountCents, labor35aCents, key, allocation, externalTotalCents, ...(typeof taxUnitId === 'string' ? { taxUnitId } : {}) },
+        idx, action: 'create', fields: { description, category, amountCents, labor35aCents, ...(labor35aKind === undefined ? {} : { labor35aKind }), key, allocation, externalTotalCents, ...(typeof taxUnitId === 'string' ? { taxUnitId } : {}) },
         ...(despite === true ? { despiteCandidates: true } : {}),
       })
       continue

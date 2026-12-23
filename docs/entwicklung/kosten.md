@@ -98,3 +98,25 @@ passt keine und gibt es mehrere ohne Beleg, zur ersten, und der Rat sagt bei ein
 Beleg“ statt „die Rechnung ohne Beleg“ (#471; ohne Teil bleibt der Wortlaut). „Betrag prüfen“ im Belegordner nennt bei
 einem alten Teil ohne Quelle die Zeiträume und die Beschreibung, unter denen die übrigen Teile stehen.
 `sameCostCandidates` und damit Kostenformular und Belegbuchung fragen weiter ohne Leistungszeitraum.
+
+## Art der Arbeitskosten nach § 35a EStG (#698)
+
+`CostItem.labor35aKind` (Spalte `labor_35a_kind`): `beschaeftigung`, `dienstleistung`, `handwerk`; fehlend heißt nicht angegeben.
+Logik in [shared/labor35a.ts](../../shared/labor35a.ts), Zuordnung und Fundstellen in
+[shared/law/labor35a.ts](../../shared/law/labor35a.ts) (BMF-Schreiben vom 09.11.2016, Rdnr. 26 und 27, Anlagen 1 und 2).
+
+- **Kein „Minijob“ als eigene Art**: Vermieter nehmen nicht am Haushaltsscheckverfahren teil, ihre Minijobs gehören zu den
+  haushaltsnahen Dienstleistungen (Rdnr. 7 und 11). Das Muster trennt stattdessen die sozialversicherungspflichtige
+  Beschäftigung ab; sie wird nie vorgeschlagen, weil man sie weder der Kostenart noch der Rechnung ansieht.
+- **Vorschlag** (`suggestLabor35aKind`): eindeutige Einträge der Anlage 1 in der Bezeichnung vor der Kostenart; Widerspruch,
+  „Abgrenzung im Einzelfall“ und nicht Begünstigtes ergeben keinen. An einer neuen Position gilt er, bis der Nutzer wählt
+  (`laborKindOf`, `null` = nicht angefasst). An einer gespeicherten mit Lohnanteil ohne Art steht er nur daneben. In der
+  Belegprüfung bleibt die Art offen, solange die Kostenart geraten ist (`rowLaborKind`); das Modell wird nie danach gefragt.
+  Beim Verknüpfen behält die Position ihre Art.
+- **Summen** (`Statement.total35aByKind`) rechnet der Server aus `st.rows`, sie frieren mit ein. Das Feld fehlt, wenn keine
+  Zeile eine Art trägt: Dann druckt die Bescheinigung wie vorher, auch jeder ältere Abschluss (additiv, `FROZEN_FORMAT`
+  bleibt). Zeilen ohne Angabe stehen unter `ohneAngabe`. Dass etwas fehlt, sagt nur der Bildschirm der offenen Abrechnung
+  (`labor35aKindMissing`), kein Hinweis der Berechnung, denn kein Betrag hängt daran.
+- **Ohne CHECK**: Sie ließe `cost_items` neu bauen; geprüft wird im Repository, read.ts verwirft Unbekanntes.
+- Teile einer Rechnung tragen dieselbe Art; beim Zusammenfassen zählt sie nicht (`MERGE_IGNORED`), widersprechende Angaben
+  ergeben „nicht angegeben“ (`rewriteCostItemFamily`).

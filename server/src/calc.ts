@@ -2,6 +2,7 @@
 // Alle Beträge werden in Cent (Integer) gerechnet, um Gleitkomma-Fehler zu vermeiden.
 import { claimIncome } from '../../shared/claims.ts'
 import { compareName } from '../../shared/compareName.ts'
+import { labor35aByKind } from '../../shared/labor35a.ts'
 import type {
   AppliedValue,
   SuggestionScaling,
@@ -9282,6 +9283,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         basisText: x.basisText,
         shareCents: share,
         labor35aCents: labor35a,
+        ...(labor35a > 0 && item.labor35aKind !== undefined ? { labor35aKind: item.labor35aKind } : {}),
         steps,
         ...(cs ? { commercialShare: { side: cs.side, deductedCents: cs.deductedCents } } : {}),
       }, rowVatOf(k), { ledger: vat, source: vatSource, side: 'tenant', tenancyId: x.t.id, show: withInputVat(k) ? 'always' : 'nonZero', before: 'steps' }))
@@ -13801,6 +13803,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       st.suggestionScaling = scalingOf(st.rows.filter((row) => !laterSeparate(row) && row.kind !== 'co2Refund' && row.shareCents !== 0)
         .map((row) => diy / (basisDays === st.days ? basisDays : daysOf(row))))
     }
+  }
+  // #698: Die Bescheinigung nach § 35a EStG nennt je Art eine Zwischensumme, hier gerechnet, damit sie mit einfriert.
+  for (const st of result.statements) {
+    const byKind = labor35aByKind(st.rows)
+    if (byKind !== undefined) st.total35aByKind = byKind
   }
   // #946: Positionen gleicher Kostenart in einer Zeile, nur mit dem Schalter am Objekt; `rows` bleibt, wie es ist.
   if (snapshot.property?.combineSameCategory === true) {

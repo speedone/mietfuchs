@@ -1,7 +1,7 @@
 // Die Entscheidungen der Komponente „Auswertung prüfen“ (Belegbuchung, #170), ohne DOM.
 import { afterEach, assert, describe, expect, it, vi } from 'vitest'
 import type { AssessmentLine, AssessmentView, BookingPreview, LineCandidate, LineSuggestion, Unit } from './types'
-import { editedGreenLines, bookDecisions, openBadgeClass, categoryOptions, decisionsOf, greenDecisions, initialRow, initialRows, isAssessment, isGreen, isPreview, linkChoices, fromSameReceipt, ampelNote, combinableLines, combineStart, combineSummary, combineFirst, combineRest, combineLabor, openCredits, sameReceiptTargets, linkAllRows, type CombineDraft, noteGroups, reasonChips, yearOptions, previewLines, bookingTarget, shownRow, withConfirmed, lineVatNote, taxUnitChoices, taxUnitPatch, fieldsOf, type RowDraft } from './assessment'
+import { editedGreenLines, bookDecisions, openBadgeClass, categoryOptions, decisionsOf, greenDecisions, initialRow, initialRows, isAssessment, isGreen, isPreview, linkChoices, fromSameReceipt, ampelNote, combinableLines, combineStart, combineSummary, combineFirst, combineRest, combineLabor, openCredits, sameReceiptTargets, linkAllRows, type CombineDraft, noteGroups, reasonChips, yearOptions, previewLines, bookingTarget, shownRow, withConfirmed, lineVatNote, taxUnitChoices, taxUnitPatch, fieldsOf, rowLaborKind, type RowDraft } from './assessment'
 import { sameDraft } from './draft'
 import { taxUnitOptions } from './costForm'
 import { CATEGORIES } from './types'
@@ -440,14 +440,46 @@ describe('Wohnung beim Buchen (#932)', () => {
     expect(editedGreenLines(v, { 0: { ...row, ...taxUnitPatch('') } })).toEqual([])
   })
 
+  it('#698 Art der Arbeitskosten: nur mit Lohnanteil, Vorschlag nach Kostenart, bei geratener Kostenart offen', () => {
+    const l = line(0, { category: 'Hauswart' })
+    const row: RowDraft = { ...initialRow(l), category: 'Hauswart', description: 'Hausmeister', labor35a: '' }
+    expect(rowLaborKind(row, l)).toBeNull()
+    expect(fieldsOf(row, l)).not.toHaveProperty('labor35aKind')
+    const withLabor = { ...row, labor35a: '100,00' }
+    expect(rowLaborKind(withLabor, l)).toEqual({ kind: 'dienstleistung', suggested: null })
+    expect(fieldsOf(withLabor, l).labor35aKind).toBe('dienstleistung')
+    // geraten: offen mit genanntem Vorschlag, nach eigener Wahl der Kostenart folgt die Art ihr
+    const guessed = { ...l, categoryGuessed: true }
+    expect(rowLaborKind(withLabor, guessed)).toEqual({ kind: '', suggested: 'dienstleistung' })
+    expect(fieldsOf(withLabor, guessed)).not.toHaveProperty('labor35aKind')
+    expect(rowLaborKind({ ...withLabor, category: 'Aufzug', description: 'Wartung' }, guessed)?.kind).toBe('handwerk')
+    // die eigene Wahl gilt, auch „nicht angegeben“
+    expect(rowLaborKind({ ...withLabor, labor35aKind: 'beschaeftigung' }, guessed)?.kind).toBe('beschaeftigung')
+    expect(fieldsOf({ ...withLabor, labor35aKind: '' }, l)).not.toHaveProperty('labor35aKind')
+  })
+
+  it('#698 eine Position aus vielen Zeilen: die gemeinsame Art, bei verschiedenen offen, ohne Lohnanteil keine', () => {
+    const labor = (idx: number, cents: number | null, kind?: 'handwerk' | 'dienstleistung') =>
+      line(idx, { labor35aCents: cents, suggestion: suggestion({ fields: { ...suggestion().fields, labor35aCents: cents, ...(kind ? { labor35aKind: kind } : {}) } }) })
+    const draft: CombineDraft = { category: 'Hauswart', description: 'X', labor: true }
+    const key = { key: 'area' as const, allocation: null }
+    const fields = (v: AssessmentView, d: CombineDraft) => { const [f] = combineFirst(v, d, key); return f?.action === 'create' ? f.fields : assert.fail() }
+    // Der Lohn steht erst an der zweiten Zeile: Die Art geht trotzdem mit der ersten an die neue Position.
+    expect(fields(view([labor(0, null), labor(1, 5000, 'handwerk')]), draft).labor35aKind).toBe('handwerk')
+    const mixed = view([labor(0, 100, 'dienstleistung'), labor(1, 5000, 'handwerk')])
+    expect(fields(mixed, draft)).not.toHaveProperty('labor35aKind')
+    expect(fields(mixed, { ...draft, labor35aKind: 'handwerk' }).labor35aKind).toBe('handwerk')
+    expect(fields(mixed, { ...draft, labor35aKind: 'handwerk', labor: false })).not.toHaveProperty('labor35aKind')
+  })
+
   it('gesendet wird die Wohnung nur bei „Nicht umlagefähig“ und der Entnahme aus der Rücklage; ohne Wahl wie bisher', () => {
     const row = initialRow(line(0))
-    expect(fieldsOf(row)).not.toHaveProperty('taxUnitId')
-    expect(fieldsOf({ ...row, category: 'Nicht umlagefähig', taxUnitId: 'w1' }).taxUnitId).toBe('w1')
-    expect(fieldsOf({ ...row, category: 'Entnahme Erhaltungsrücklage', taxUnitId: 'w1' }).taxUnitId).toBe('w1')
-    expect(fieldsOf({ ...row, category: 'Nicht umlagefähig', taxUnitId: '' })).not.toHaveProperty('taxUnitId')
-    expect(fieldsOf({ ...row, category: 'Wasser/Abwasser', taxUnitId: 'w1' })).not.toHaveProperty('taxUnitId')
-    expect(fieldsOf({ ...row, category: 'Zuführung Erhaltungsrücklage', taxUnitId: 'w1' })).not.toHaveProperty('taxUnitId')
+    expect(fieldsOf(row, line(0))).not.toHaveProperty('taxUnitId')
+    expect(fieldsOf({ ...row, category: 'Nicht umlagefähig', taxUnitId: 'w1' }, line(0)).taxUnitId).toBe('w1')
+    expect(fieldsOf({ ...row, category: 'Entnahme Erhaltungsrücklage', taxUnitId: 'w1' }, line(0)).taxUnitId).toBe('w1')
+    expect(fieldsOf({ ...row, category: 'Nicht umlagefähig', taxUnitId: '' }, line(0))).not.toHaveProperty('taxUnitId')
+    expect(fieldsOf({ ...row, category: 'Wasser/Abwasser', taxUnitId: 'w1' }, line(0))).not.toHaveProperty('taxUnitId')
+    expect(fieldsOf({ ...row, category: 'Zuführung Erhaltungsrücklage', taxUnitId: 'w1' }, line(0))).not.toHaveProperty('taxUnitId')
   })
 
   it('„Alle Zeilen als eine Position“: die gewählte Wohnung geht mit der ersten Zeile, ohne Wahl nicht', () => {

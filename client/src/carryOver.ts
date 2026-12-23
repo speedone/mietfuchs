@@ -246,6 +246,8 @@ export function carryOverForm(row: CarryRow): ItemForm {
     vendor: row.vendor,
     amount: row.amount,
     labor35a: row.labor35a,
+    // Art der Arbeitskosten (#698): die Wahl des Vorjahrs; ohne gilt der Vorschlag wie an jeder neuen Position.
+    labor35aKind: row.source.labor35aKind ?? null,
     externalTotalAmount: row.externalTotalAmount,
     tenancyAmounts: {},
     tenancyAmountsVat: {},
