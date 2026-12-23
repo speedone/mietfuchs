@@ -915,3 +915,65 @@ test('Übergabe an den Erwerber: vorgeschlagen nur, wenn genau eine Kaution oder
   assert.deepEqual(of([sold('a')], booked.filter((d) => d.tenancyId === 'a'))?.target, { type: 'existingDeposit', depositEntryId: 'a2' })
   assert.equal(of([sold('a'), sold('b')], booked), null)
 })
+
+// ---------- Der Zweck nennt eine Forderung (#1220) ----------
+// Schreiben und QR-Code bitten seit #1220 um „<Art>: <Grund> vom <Tag>, <Wohnung>“ (client/src/claimLetter.ts).
+const CLAIM_RENT = { designation: 'forderung:m', label: 'Sonstiges: Miete November 2026 vom 03.11.2026', openCents: 80000 }
+const CLAIM_KEY = { designation: 'forderung:k', label: 'Schlüssel: Haustürschlüssel verloren vom 03.11.2026', openCents: 4500 }
+const CLAIM_DAMAGE = { designation: 'forderung:d', label: 'Schaden: Brandfleck im Parkett vom 20.11.2026', openCents: 4500 }
+const withClaims = (list: { designation: string; label: string; openCents: number }[], over: Partial<MatchContext> = {}) =>
+  ctx({ openTenantClaims: (id) => (id === 't1' ? list : []), ...over })
+const onClaim = (designatedClaim: string) => ({ type: 'newPayment', kind: 'tenantClaim', designatedClaim })
+
+test('#1220: Grund „Miete November 2026“, Betrag wie die Miete: die Forderung, gelb, nie die Miete des Monats', () => {
+  for (const purpose of ['Sonstiges: Miete November 2026 vom 03.11.2026, EG links', 'SONSTIGES: MIETE NOVEMBER 2026 VOM 03.11.\n2026, EG LINKS']) {
+    const s = suggest(tx('2026-12-05', 80000, { purpose }), withClaims([CLAIM_RENT, CLAIM_KEY]))
+    assert.deepEqual([s?.target, s?.light], [onClaim('forderung:m'), 'yellow'], purpose)
+    assert.equal(s?.reason, 'Der Verwendungszweck nennt die Forderung „Sonstiges: Miete November 2026 vom 03.11.2026“, und der Betrag passt. Bitte prüfen Sie.')
+  }
+  // Schon bezahlt oder gelöscht: keine Miete von selbst, der Vermieter wählt.
+  const gone = suggest(tx('2026-12-05', 80000, { purpose: 'Sonstiges: Miete November 2026 vom 03.11.2026, EG links' }), withClaims([]))
+  assert.deepEqual([gone?.target, gone?.light], [{ type: 'newPayment', kind: 'tenantClaim' }, 'yellow'])
+  // Eine Miete, deren Zweck keine Forderung nennt, bleibt, wie sie war.
+  assert.deepEqual(suggest(tx('2026-12-05', 80000, { purpose: 'Miete November 2026' }), withClaims([CLAIM_RENT]))?.target, { type: 'newPayment', kind: 'rent', designatedMonth: '2026-11' })
+})
+
+test('#1220: zwei Forderungen gleicher Höhe: der Zweck entscheidet, auch gekürzt und ohne Umlaute, auch bei einem Teilbetrag', () => {
+  const both = withClaims([CLAIM_KEY, CLAIM_DAMAGE])
+  assert.deepEqual(suggest(tx('2026-12-05', 4500, { purpose: 'Schaden: Brandfleck im Parkett vom 20.11.2026, EG links' }), both)?.target, onClaim('forderung:d'))
+  assert.deepEqual(suggest(tx('2026-12-05', 4500, { purpose: 'SCHLUESSEL: HAUSTUERSCHL... VOM 03.11.2026, EG LINKS' }), both)?.target, onClaim('forderung:k'))
+  const part = suggest(tx('2026-12-05', 2000, { purpose: 'Schaden: Brandfleck im Parkett vom 20.11.2026, EG links' }), both)
+  assert.deepEqual(part?.target, onClaim('forderung:d'))
+  assert.match(part?.reason ?? '', /offen 45,00 €/)
+  // Ein anderer Grund am selben Tag ist eine andere Forderung.
+  const other = { ...CLAIM_DAMAGE, designation: 'forderung:e', label: 'Schaden: Brandfleck vom 20.11.2026' }
+  assert.deepEqual(suggest(tx('2026-12-05', 4500, { purpose: 'Schaden: Brandfleck vom 20.11.2026, EG links' }), withClaims([CLAIM_DAMAGE, other]))?.target, onClaim('forderung:e'))
+})
+
+test('#1220: mehrere Forderungen im Zweck: aufgeteilt, wenn die Summe passt; sonst wählt der Vermieter', () => {
+  const purpose = 'Schaden vom 20.11.2026, Schlüssel vom 03.11.2026, EG links'
+  const s = suggest(tx('2026-12-05', 9000, { purpose }), withClaims([CLAIM_KEY, CLAIM_DAMAGE]))
+  assert.deepEqual(s?.parts, [{ amountCents: 4500, target: onClaim('forderung:k') }, { amountCents: 4500, target: onClaim('forderung:d') }])
+  assert.equal(s?.light, 'yellow')
+  for (const [p, cents] of [[purpose, 80000], ['Forderungen laut Schreiben vom 01.12.2026, EG links', 80000]] as const) {
+    const open = suggest(tx('2026-12-05', cents, { purpose: p }), withClaims([CLAIM_KEY, CLAIM_DAMAGE]))
+    assert.deepEqual([open?.target, open?.light, open?.parts], [{ type: 'newPayment', kind: 'tenantClaim' }, 'yellow', undefined], p)
+  }
+})
+
+test('#1220: dieselbe IBAN bei Wohnung und Garage: Der Zweck nennt die Forderung der Garage, der Betrag gleicht der Miete der Wohnung', () => {
+  const c = ctx({ tenancies: [FLAT, GARAGE], monthlySollCents: soll, openTenantClaims: (id) => (id === 'garage' ? [CLAIM_RENT] : []) })
+  const s = suggest(tx('2026-12-05', 80000, { purpose: 'Sonstiges: Miete November 2026 vom 03.11.2026, Garage' }), c)
+  assert.deepEqual([s?.tenancyId, s?.target, s?.light], ['garage', onClaim('forderung:m'), 'yellow'])
+})
+
+test('#1220: eine erfasste Miete gleichen Betrags in der Nähe wird nicht verknüpft, sondern genannt; eine Zahlung auf die Forderung schon', () => {
+  const purpose = 'Sonstiges: Miete November 2026 vom 03.11.2026, EG links'
+  for (const date of ['2026-12-03', '2026-11-25']) {
+    const s = suggest(tx('2026-12-05', 80000, { purpose }), withClaims([CLAIM_RENT], { payments: [payment('p', date, 80000)] }))
+    assert.deepEqual([s?.target, s?.light], [onClaim('forderung:m'), 'yellow'], date)
+    assert.match(s?.reason ?? '', /ist schon eine andere Zahlung über denselben Betrag erfasst\.$/)
+  }
+  const paid: Payment = { ...payment('f', '2026-12-03', 80000), kind: 'tenantClaim', designatedClaim: 'forderung:m' }
+  assert.deepEqual(suggest(tx('2026-12-05', 80000, { purpose }), withClaims([], { payments: [paid] }))?.target, { type: 'existingPayment', paymentId: 'f' })
+})

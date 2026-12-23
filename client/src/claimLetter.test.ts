@@ -23,25 +23,25 @@ test('Schreiben zur Forderung: Aufstellung mit Betrag, Gezahltem und Offenem, Bi
   expect(flat(l.rows[0]?.amount ?? '')).toBe('250,00 €')
   expect(flat(l.rows[0]?.paid ?? '')).toBe('50,00 € am 01.04.2026')
   expect(flat(l.total)).toBe('200,00 €')
-  expect(flat(l.payment)).toBe('Bitte überweisen Sie den offenen Betrag von 200,00 € bis zum 15.08.2026 auf das Konto mit der IBAN DE02 1203 0000 0000 2020 51 (Petra Vermieterin). Geben Sie als Verwendungszweck bitte „Forderung, EG links“ an.')
+  expect(flat(l.payment)).toBe('Bitte überweisen Sie den offenen Betrag von 200,00 € bis zum 15.08.2026 auf das Konto mit der IBAN DE02 1203 0000 0000 2020 51 (Petra Vermieterin). Geben Sie als Verwendungszweck bitte „Schaden: Brandfleck vom 01.03.2026, EG links“ an.')
   expect(l.qr).toBeNull()
 })
 
 test('Zahlungserinnerung: eigener Betreff, mehrere Forderungen, Summe, QR-Code mit derselben Summe und demselben Zweck', () => {
-  const two = [claim(), claim({ designation: 'forderung:c2', claimId: 'c2', kind: 'key', label: 'Schlüssel: Haustür vom 02.03.2026', amountCents: 9000, paidCents: 0, openCents: 9000, payments: [] })]
+  const two = [claim(), claim({ designation: 'forderung:c2', claimId: 'c2', kind: 'key', label: 'Schlüssel: Haustür vom 02.03.2026', date: '2026-03-02', amountCents: 9000, paidCents: 0, openCents: 9000, payments: [] })]
   const l = claimLetter({ ...base, mode: 'reminder', claims: two, qr: true })
   expect(l.subject).toBe('Zahlungserinnerung: Forderungen aus dem Mietverhältnis\nEG links, Lindenweg 12, 12345 Musterstadt')
   expect(l.intro).toMatch(/sind mit Stand vom 01\.08\.2026 die folgenden Forderungen noch offen:$/)
   expect(flat(l.total)).toBe('290,00 €')
   expect(l.rows[1]?.paid).toBeNull()
   expect(l.qr?.amountCents).toBe(29000)
-  expect(l.qr?.purpose).toBe('Forderung, EG links')
+  expect(l.qr?.purpose).toBe('Schaden vom 01.03.2026, Schlüssel vom 02.03.2026, EG links')
   expect(l.closing).toMatch(/schon gezahlt, ist dieses Schreiben damit erledigt/)
 })
 
 test('ohne IBAN nur die Bitte um Zahlung; zusätzlicher Absatz in Absätzen', () => {
   const l = claimLetter({ ...base, mode: 'statement', claims: [claim()], landlord: { ...LANDLORD, iban: '' }, extra: 'Erster.\n\nZweiter.' })
-  expect(flat(l.payment)).toBe('Bitte zahlen Sie den offenen Betrag von 200,00 € bis zum 15.08.2026. Geben Sie dabei bitte „Forderung, EG links“ an.')
+  expect(flat(l.payment)).toBe('Bitte zahlen Sie den offenen Betrag von 200,00 € bis zum 15.08.2026. Geben Sie dabei bitte „Schaden: Brandfleck vom 01.03.2026, EG links“ an.')
   expect(l.extra).toEqual(['Erster.', 'Zweiter.'])
 })
 
@@ -100,4 +100,48 @@ test('#1036: Forderung in Raten: gefordert wird nur die überfällige Rate; ohne
   expect(claimLimitationNotice([claim({ ...inRates, ...limited })])).toMatch(/früheste Tag.*§§ 205, 212 BGB/)
   const notDue = claim({ designation: 'forderung:c2', installmentPlanId: 'ip2', installmentOverdueCents: 0 })
   expect(claimLetterChoices([notDue, inRates], 't1', 'forderung:c2').map((c) => c.designation)).toEqual(['forderung:c1'])
+})
+
+// #1220: Der Zweck nennt die Forderung, damit Mieter und Vermieter sehen, wofür gezahlt wird.
+const purposeIn = (l: { payment: string }): string => /„(.*)“/.exec(l.payment)?.[1] ?? ''
+const withQr = { ...base, mode: 'statement' as const, qr: true }
+
+test('#1220: zwei Schreiben zu verschiedenen Forderungen tragen verschiedene Zwecke, Text und QR-Code denselben', () => {
+  const key = claim({ designation: 'forderung:c2', kind: 'key', label: 'Schlüssel: Haustürschlüssel verloren vom 03.11.2026', date: '2026-11-03' })
+  for (const mode of ['statement', 'reminder'] as const) {
+    const [a, b] = [claimLetter({ ...withQr, mode, claims: [claim()] }), claimLetter({ ...withQr, mode, claims: [key] })]
+    expect(purposeIn(a)).toBe('Schaden: Brandfleck vom 01.03.2026, EG links')
+    expect(purposeIn(b)).toBe('Schlüssel: Haustürschlüssel verloren vom 03.11.2026, EG links')
+    expect([a.qr?.purpose, b.qr?.purpose]).toEqual([purposeIn(a), purposeIn(b)])
+  }
+})
+
+test('#1220: ein Grund mit 200 Zeichen wird gekürzt, Art, Tag und Wohnung bleiben, Text und QR-Code sind gleich', () => {
+  for (const [name, reason] of [['Petra Vermieterin', 'Brandfleck im Parkett '.repeat(10).slice(0, 200)], ['Ä'.repeat(70), 'ü'.repeat(200)], ['Petra Vermieterin', 'é'.repeat(200)]] as const) {
+    const l = claimLetter({ ...withQr, landlord: { ...LANDLORD, landlordName: name }, claims: [claim({ label: `Schaden: ${reason} vom 01.03.2026` })] })
+    const purpose = purposeIn(l)
+    expect(purpose).toMatch(/^Schaden: \S.*\S\.\.\. vom 01\.03\.2026, EG links$/)
+    expect(purpose.length).toBeLessThanOrEqual(140)
+    expect(l.qr?.purpose).toBe(purpose)
+  }
+})
+
+test('#1220: Zeichen, die der QR-Code nicht kennt, stehen auch im Text nicht', () => {
+  const l = claimLetter({ ...withQr, claims: [claim({ label: 'Schaden: Tür „Bad“ – Kratzer; 2 × vom 01.03.2026' })] })
+  expect(purposeIn(l)).toBe("Schaden: Tür 'Bad' - Kratzer 2 vom 01.03.2026, EG links")
+  expect(l.qr?.purpose).toBe(purposeIn(l))
+})
+
+test('#1220: mehrere Forderungen mit Art und Tag; passt das nicht, der Tag des Schreibens', () => {
+  const many = Array.from({ length: 8 }, (_, n) => claim({ designation: `forderung:m${n}`, date: `2026-03-0${n + 1}`, label: `Schaden: Fleck vom 0${n + 1}.03.2026` }))
+  const l = claimLetter({ ...withQr, claims: many })
+  expect(purposeIn(l)).toBe('Forderungen laut Schreiben vom 01.08.2026, EG links')
+  expect(l.qr?.purpose).toBe(purposeIn(l))
+})
+
+test('#1220: ohne Namen der Wohnung ohne Wohnung; ein sehr langer Name bleibt innerhalb der Grenze', () => {
+  expect(purposeIn(claimLetter({ ...withQr, claims: [claim({ unitName: '-' })] }))).toBe('Schaden: Brandfleck vom 01.03.2026')
+  const l = claimLetter({ ...withQr, claims: [claim({ unitName: 'W'.repeat(150) })] })
+  expect(purposeIn(l).length).toBeLessThanOrEqual(140)
+  expect(l.qr?.purpose).toBe(purposeIn(l))
 })

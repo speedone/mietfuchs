@@ -119,6 +119,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   nicht; als „Nicht umlagefähig“ erfasst zählen sie zu den Werbungskosten, in der Gruppe „Verwaltung & Instandhaltung“. Bei
   verbilligter Vermietung kürzen Sie nur die Zinsen selbst, die nicht unter den Kosten stehen
   ([#1209](https://github.com/speedone/mietfuchs/issues/1209)).
+- Schreiben zur Forderung und Zahlungserinnerung dazu: Der Verwendungszweck nennt jetzt die Forderung, etwa „Schlüssel:
+  Haustürschlüssel verloren vom 03.11.2026, EG links“ statt „Forderung, EG links“, im Text und im QR-Code gleich. Bei mehreren
+  stehen die Arten mit Tag darin. Im Kontoauszug schlägt Mietfuchs eine Zahlung mit diesem Zweck für genau diese Forderung
+  vor, auch bei einem Teilbetrag, und nicht als Miete, wenn der Grund „Miete November 2026“ heißt
+  ([#1220](https://github.com/speedone/mietfuchs/issues/1220)).
 
 ## [0.28.0] – 2026-12-23
 
