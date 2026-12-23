@@ -1,7 +1,7 @@
 // Die Art der Arbeitskosten nach § 35a EStG (#698). Der Mieter trägt sie in seiner Steuererklärung getrennt ein, weil je Art
 // ein eigener Höchstbetrag gilt; die Bescheinigung weist sie deshalb wie das Muster des BMF gesondert aus. Fundstellen und
 // Zuordnung: shared/law/labor35a.ts. Die Art ändert keinen Betrag.
-import { LABOR_35A_BY_CATEGORY, LABOR_35A_WORDS } from './law/labor35a.ts'
+import { LABOR_35A_BY_CATEGORY, LABOR_35A_FILLER, LABOR_35A_PLANT_CATEGORIES, LABOR_35A_WORDS } from './law/labor35a.ts'
 import type { Labor35aGroup, Labor35aKind, SettlementRow } from './types.ts'
 
 export type { Labor35aGroup } from './types.ts'
@@ -32,16 +32,20 @@ export const readLabor35aKind = (v: unknown): Labor35aKind | undefined => LABOR_
 // denn an einer neuen Position ist er vorausgewählt. Eine Anstellung schlägt Mietfuchs nie vor: Ob der Hauswart angestellt
 // ist, sieht man weder der Kostenart noch der Rechnung an.
 export function suggestLabor35aKind(category: string, description: string): Labor35aKind | null {
-  const text = description.toLowerCase()
-  const byCategory = LABOR_35A_BY_CATEGORY[category]?.kind ?? null
-  if (LABOR_35A_WORDS.none.test(text)) return null
-  const clear = LABOR_35A_WORDS.craft.test(text)
-  const craft = clear || LABOR_35A_WORDS.craftGeneral.test(text)
-  const service = LABOR_35A_WORDS.service.test(text)
-  if (craft && service) return null
-  if (craft) return clear || byCategory !== 'dienstleistung' ? 'handwerk' : null
-  if (service) return byCategory !== 'handwerk' ? 'dienstleistung' : null
-  return LABOR_35A_WORDS.open.test(text) ? null : byCategory
+  const text = description.normalize('NFC').toLowerCase()
+  const W = LABOR_35A_WORDS
+  if (W.unclear.test(text)) return null
+  const own = LABOR_35A_BY_CATEGORY[category]
+  // Leer oder dasselbe in anderen Worten: die Kostenart. Jedes fremde Wort nimmt ihr die Antwort.
+  const words = text.split(/[^\p{L}]+/u).filter((w) => w !== '' && !LABOR_35A_FILLER.test(w))
+  if (own && words.every((w) => own.same.test(w))) return own.kind
+  if (W.none.test(text)) return null
+  const work = W.craftWork.test(text)
+  const service = W.service.test(text)
+  if (W.craft.test(text)) return service ? null : 'handwerk'
+  if (service) return work || own?.kind === 'handwerk' || W.noService.test(text) ? null : 'dienstleistung'
+  const plant = W.craftObject.test(text) || (LABOR_35A_PLANT_CATEGORIES.includes(category) && W.upkeep.test(text))
+  return work && plant && own?.kind !== 'dienstleistung' ? 'handwerk' : null
 }
 
 // Die Summen je Art aus den Zeilen eines Mieters, zusammen genau seine Summe (jede Zeile zählt in genau einer Gruppe).

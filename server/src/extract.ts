@@ -235,6 +235,7 @@ Wichtige Regeln:
   bleiben dann netto, wie gedruckt; das Hochrechnen übernimmt Mietfuchs.
 - Weist die Rechnung Arbeits-/Lohnkosten gesondert aus (häufig bei Handwerkern, Gartenpflege,
   Schornsteinfeger als "Anteil nach §35a EStG"), gib sie als labor35aEur an, sonst null.
+  In Rechnung gestellte Fahrt- und Maschinenkosten zählen zu den Arbeitskosten, Material nicht.
 - Nennt die Rechnung die Arbeitskosten nur als einen Betrag für das Ganze ("Im Rechnungsbetrag
   sind Arbeitskosten in Höhe von 90,56 EUR enthalten"), gib diesen als labor35aTotalEur an und
   lass labor35aEur je Position null. Erfinde keine Aufteilung.

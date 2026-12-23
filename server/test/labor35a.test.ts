@@ -89,6 +89,56 @@ test('#698 Vorschlag: die Bezeichnung entscheidet, wo sie eindeutig in der Anlag
   for (const [category, description, kind] of cases) assert.equal(suggestLabor35aKind(category, description), kind, `${category}: ${description}`)
 })
 
+// Durchsicht #698: Beschreibungen, wie sie auf Rechnungen stehen, je `Kostenart|Beschreibung`. Vorgeschlagen wird nur, was die
+// Anlage 1 eindeutig beantwortet; die dritte Liste ist die wichtigere.
+const DESCRIPTIONS: [Labor35aKind | null, string[]][] = [
+  ['dienstleistung', [
+    'Hauswart|Hausmeister Januar bis Dezember', 'Gartenpflege|Garten', 'Gartenpflege|Rasenmähen Saison', 'Gartenpflege|Heckenschnitt',
+    'Gebäudereinigung|Treppenhaus wöchentlich', 'Straßenreinigung|Winterdienst Gehweg', 'Versicherung|Wachdienst Kosten', 'Hauswart|Hausmeister Müller',
+    'Straßenreinigung|Winterdienst auf dem Gehweg', 'Gartenpflege|Rasen mähen', 'Gebäudereinigung|Treppenhausreinigung',
+  ]],
+  ['handwerk', [
+    'Gartenpflege|Wege pflastern', 'Gartenpflege|Hofpflasterung', 'Schornsteinfeger|Kehrgebühr und Messung', 'Schornsteinfeger|Kehren',
+    'Aufzug|Vollwartung', 'Aufzug|TÜV Hauptprüfung', 'Heizung und Warmwasser|Wartung Heizung', 'Heizung und Warmwasser|Wartungsvertrag Therme',
+    'Heizung und Warmwasser|Tankprüfung', 'Heizung und Warmwasser|Legionellenprüfung', 'Wasser/Abwasser|Einbau Wasserzähler', 'Wasser/Abwasser|Hebeanlage Wartung',
+    'Antenne/Kabel|Wartung Satellitenanlage', 'Sonstige Betriebskosten|Dachrinnenreinigung', 'Sonstige Betriebskosten|Rauchmelder Wartung', 'Sonstige Betriebskosten|Rauchmelderprüfung',
+    'Sonstige Betriebskosten|Umzäunung Mülltonnen', 'Sonstige Betriebskosten|Blitzschutzprüfung', 'Gartenpflege|Terrassenüberdachung', 'Heizung und Warmwasser|Wartung',
+    'Heizung und Warmwasser|Erdgas und Wartung Heizung', 'Schornsteinfeger|Schornsteinfeger 2025', 'Schornsteinfeger|Feuerstättenschau und Abgasmessung', 'Aufzug|Wartung Aufzug, 4 Termine',
+  ]],
+  [null, [
+    'Hauswart|Hausmeisterdienst ohne Wartung', 'Hauswart|Hausmeister, keine Reparaturen', 'Hauswart|Hausmeisterservice Maler GmbH', 'Hauswart|Hausverwaltung',
+    'Hauswart|Verwaltung und Hauswart', 'Hauswart|Notdienst Wochenende', 'Hauswart|Material Hausmeister', 'Hauswart|Austausch Türschloss',
+    'Hauswart|Schlüsseldienst', 'Hauswart|Glühbirnen', 'Hauswart|Hausmeister Streusalz', 'Hauswart|Concierge',
+    'Hauswart|Heizungswartung durch Hausmeister', 'Gartenpflege|Gartenbau Zaunkönig GmbH, Pflege', 'Gartenpflege|Gartenpflege Firma Zaun', 'Gartenpflege|Baumpflege',
+    'Gartenpflege|Spielplatzprüfung', 'Gartenpflege|Spielsand austauschen', 'Gartenpflege|Rollrasen verlegen', 'Gartenpflege|Terrasse neu',
+    'Gartenpflege|Teich angelegt', 'Gartenpflege|Gartenhaus Aufbau', 'Gartenpflege|Bewässerungsanlage', 'Gartenpflege|Grünschnitt Entsorgung',
+    'Gartenpflege|Pflanzen und Dünger', 'Gartenpflege|Rasenmäher Reparatur', 'Gartenpflege|Brunnenbohrung', 'Gebäudereinigung|Reinigungsmittel',
+    'Gebäudereinigung|Glasreinigung', 'Gebäudereinigung|Dachreinigung', 'Gebäudereinigung|Teppichreinigung', 'Gebäudereinigung|Mülltonnenreinigung',
+    'Gebäudereinigung|Grundreinigung nach Umbau', 'Gebäudereinigung|Firma Blitzsauber Meier', 'Gebäudereinigung|Taubenabwehr', 'Gebäudereinigung|Rattenbekämpfung',
+    'Gebäudereinigung|Wespennest', 'Gebäudereinigung|Ungezieferbekämpfung', 'Gebäudereinigung|Schimmelbeseitigung', 'Gebäudereinigung|Kanalreinigung',
+    'Gebäudereinigung|Lüftungsreinigung', 'Gebäudereinigung|Entrümpelung Keller', 'Gebäudereinigung|Mattenservice', 'Schornsteinfeger|Feuerstättenbescheid',
+    'Schornsteinfeger|Energieberatung', 'Aufzug|Strom Aufzug', 'Aufzug|Aufzugstrom', 'Aufzug|Aufzugwärter',
+    'Aufzug|Aufzug Reinigung', 'Aufzug|Notrufsystem', 'Aufzug|Fernüberwachung', 'Heizung und Warmwasser|Gaslieferung',
+    'Heizung und Warmwasser|Heizöl', 'Heizung und Warmwasser|Gerätemiete und Wartung', 'Heizung und Warmwasser|Ohne Wartung: Gas', 'Heizung und Warmwasser|Austausch Heizkostenverteiler',
+    'Heizung und Warmwasser|Eichservice', 'Wasser/Abwasser|Frischwasser', 'Wasser/Abwasser|Zählertausch', 'Wasser/Abwasser|Abwassergebühr',
+    'Straßenreinigung|Reinigung Gehweg und Fahrbahn', 'Straßenreinigung|Gehweg', 'Straßenreinigung|Winterdienst Parkplatz', 'Straßenreinigung|Gehwegreinigung Stadt Gebühr',
+    'Müllabfuhr|Tonnenservice Hausmeister', 'Müllabfuhr|Mülltonnen rausstellen', 'Versicherung|Wohngebäude', 'Versicherung|Montagefehlerversicherung',
+    'Allgemeinstrom|Austausch Leuchtmittel', 'Allgemeinstrom|Beleuchtung Treppenhaus', 'Antenne/Kabel|Kabelgebühr', 'Sonstige Betriebskosten|Miete und Wartung Rauchmelder',
+    'Sonstige Betriebskosten|Wartungsfreie Feuerlöscher Kauf', 'Sonstige Betriebskosten|Prüfung der Abrechnung', 'Sonstige Betriebskosten|Steuerberater Prüfung', 'Sonstige Betriebskosten|Bankgebühren',
+    'Sonstige Betriebskosten|Fensterputzer', 'Sonstige Betriebskosten|Pförtner', 'Sonstige Betriebskosten|Hausmeisterwohnung Renovierung', 'Sonstige Betriebskosten|E-Check',
+    'Heizung und Warmwasser|Prüfung der Unterlagen', 'Aufzug|Prüfung der Unterlagen', 'Aufzug|Austausch Leuchtmittel', 'Gartenpflege|Gartenpflege und Terrasse neu',
+    'Straßenreinigung|Gehweg erneuern',
+  ]],
+]
+test('#698 Vorschlag: übliche Beschreibungen, im Zweifel keiner', () => {
+  const wrong = DESCRIPTIONS.flatMap(([kind, rows]) => rows.flatMap((row) => {
+    const [category = '', description = ''] = row.split('|')
+    const got = suggestLabor35aKind(category, description)
+    return got === kind ? [] : [`${row}: ${got}`]
+  }))
+  assert.deepEqual(wrong, [])
+})
+
 test('#698 Vorschlag: eine Anstellung wird nie vorgeschlagen, Minijob ist Dienstleistung (Rdnr. 7, 11)', () => {
   for (const c of CATEGORIES) for (const d of ['', 'Hausmeister angestellt', 'Minijob Hausmeister']) assert.notEqual(suggestLabor35aKind(c, d), 'beschaeftigung')
   assert.equal(suggestLabor35aKind('Sonstige Betriebskosten', 'Minijob Treppenhaus'), 'dienstleistung')

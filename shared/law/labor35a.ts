@@ -27,29 +27,50 @@ export const LABOR_35A_SOURCE: Source = {
 }
 
 // **Im Zweifel kein Vorschlag**: An einer neuen Position ist er vorausgewählt und steht am Ende in der Steuererklärung des
-// Mieters. Die Kostenart allein genügt nur, wo sie selbst ein Eintrag der Anlage 1 mit einer Antwort ist. Unter Heizung, Wasser,
-// Strom und Antenne stehen auch nicht begünstigte Leistungen (Miete und Ablesung der Zähler, Abrechnung), und die
-// Straßenreinigung ist nur auf dem Gehweg begünstigt; dort entscheidet erst die Beschreibung.
-export const LABOR_35A_BY_CATEGORY: Readonly<Record<string, { kind: Labor35aKind; entry: string }>> = {
-  Gebäudereinigung: { kind: 'dienstleistung', entry: 'Hausreinigung' },
-  Gartenpflege: { kind: 'dienstleistung', entry: 'Gartenpflegearbeiten; Pflege der Außenanlagen' },
-  Hauswart: { kind: 'dienstleistung', entry: 'Hausmeister, Hauswart' },
-  Schornsteinfeger: { kind: 'handwerk', entry: 'Schornsteinfeger; Feuerstättenschau' },
-  Aufzug: { kind: 'handwerk', entry: 'Fahrstuhlkosten (Wartung und Reparatur); Wartung: Aufzug; Technische Prüfdienste' },
+// Mieters. Die Kostenart allein genügt nur, wo sie selbst ein Eintrag der Anlage 1 mit einer Antwort ist, und nur, wenn die
+// Beschreibung leer ist oder aus `same` und Füllwörtern besteht: Unter „Gartenpflege“ steht auch die neue Terrasse. Unter Heizung,
+// Wasser, Strom und Antenne stehen auch nicht begünstigte Leistungen (Miete und Ablesung der Zähler, Abrechnung), und die
+// Straßenreinigung ist nur auf dem Gehweg begünstigt; dort entscheidet immer die Beschreibung.
+// `same` gilt je Wort: Es sagt dasselbe wie die Kostenart. Die Kehrgebühr gehört dazu („Gebühr für den Schornsteinfeger“,
+// Eintrag „Überprüfung von Anlagen“).
+export const LABOR_35A_BY_CATEGORY: Readonly<Record<string, { kind: Labor35aKind; entry: string; same: RegExp }>> = {
+  Gebäudereinigung: {
+    kind: 'dienstleistung', entry: 'Hausreinigung',
+    same: /^(gebäude|haus|treppen|treppenhaus|flur|hausflur|unterhalts)?reinigung$|^(reinigungs|putz)dienst$|^putzen$|^treppenhaus$|^treppe$|^(haus)?flur$/u,
+  },
+  Gartenpflege: {
+    kind: 'dienstleistung', entry: 'Gartenpflegearbeiten; Pflege der Außenanlagen',
+    same: /^garten(pflege|pflegearbeiten)?$|^pflege$|^(grün|außenanlagen)pflege$|^außenanlagen?$|^grün(anlagen?|flächen?)$/u,
+  },
+  Hauswart: { kind: 'dienstleistung', entry: 'Hausmeister, Hauswart', same: /^(hausmeister|hauswart)(s|in|dienste?|service|tätigkeit(en)?|arbeiten|leistung(en)?|kosten|lohn|vertrag)?$/u },
+  Schornsteinfeger: {
+    kind: 'handwerk', entry: 'Schornsteinfeger; Feuerstättenschau; Überprüfung von Anlagen (Gebühr für den Schornsteinfeger)',
+    same: /^(schornsteinfeger|kaminkehrer|kehr)(arbeiten|gebühr(en)?)?$|^kehren$|^feuerstättenschau$|^(abgas|emissions)?messung$|^abgaswegeüberprüfung$/u,
+  },
+  Aufzug: { kind: 'handwerk', entry: 'Fahrstuhlkosten (Wartung und Reparatur); Wartung: Aufzug; Technische Prüfdienste', same: /^(aufzugs?|fahrstuhl)(wartung|prüfung|reparatur)?$|^(voll|teil)?wartung$|^wartungsvertrag$|^reparatur$|^(haupt|zwischen)?prüfung$|^tüv$/u },
 }
 
-// Wörter der Beschreibung (klein geschrieben), nach denselben Einträgen. `(?<!\p{L})` und `(?!\p{L})` sind Wortgrenzen, denn
-// `\b` kennt keine Umlaute: „normaler“ ist kein Maler, „Urlaub“ kein Laub, „Scheck“ keine Hecke, „Erwartung“ keine Wartung.
+// Wörter ohne eigene Aussage: Zeitraum, Häufigkeit und Verbindungswörter.
+export const LABOR_35A_FILLER = /^(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember|jan|feb|mrz|apr|jun|jul|aug|sep|sept|okt|nov|dez|jahr|jahres|jahresrechnung|rechnung|saison|quartal|halbjahr|monate?|wochen?|(viertel|halb)?jährlich|monatlich|wöchentlich|laufend|regelmäßig|bis|und|von|vom|für|im|in|am|der|die|das|des|den|dem|zum|zur|inkl|inklusive|kosten|arbeitskosten|lohnkosten|lohnanteil|haus|objekt)$/u
+
+// Wörter der Beschreibung (klein geschrieben), nach den Einträgen der Anlage 1. `(?<!\p{L})` und `(?!\p{L})` sind Wortgrenzen,
+// denn `\b` kennt keine Umlaute: „normaler“ ist kein Maler, „Urlaub“ kein Laub, „Zaunkönig“ kein Zaun, „natürlich“ keine Tür.
 export const LABOR_35A_WORDS = {
-  // Nicht begünstigt oder „Abgrenzung im Einzelfall“: nie ein Vorschlag, gleich was sonst dasteht.
-  none: /schädling|ungeziefer|tauben|gutacht|notruf|bereitschaft|ablese|ablesung|(heizkosten|verbrauchs)abrechnung|abrechnungsdienst|messdienst|miete(?!\p{L})|mietkosten|anmietung|leasing|verwalt(er|ung)|energie(ausweis|pass)|fahrbahn|abfuhr|(?<!\p{L})(ent)?leerung|fäkalien|erschließung|ausbaubeitrag|neubau|abriss|architekt|statik|wertermittlung|finanzierung|rücklage/u,
-  // Eindeutige Handwerkerleistungen, auch gegen die Kostenart (die Dachrinne unter „Gebäudereinigung“).
-  craft: /dachrinne|regenrinne|abfluss|rohrreinigung|dichtheitsprüfung|legionell|beprobung|feuerlösch|blitzschutz|graffiti|trockeneis|pflaster(?!\p{L})|pflasterarbeit|pflasterung|rückstau|schornstein|kaminkehrer|feuerstätte|hausschwamm|pilzbekämpfung|asbest|schadstoffsanierung|wärmedämm|tankreinigung|gartengestaltung|gartenumgestaltung|zaun|zäune|umzäunung|stützmauer|carport|(?<!\p{L})tüv(?!\p{L})/u,
-  // Allgemeine Wörter einer Handwerkerleistung: In einer Dienstleistung nach der Kostenart ergeben sie keinen Vorschlag.
-  craftGeneral: /(?<!er)wartung(?!shalle)|reparatur|instandsetz|instandhalt|überprüfung|(?<!rechnungs|beleg|kassen)prüfung|sanierung|montage|austausch|installation|renovier|modernisier|erneuer|anstrich|streichen|einbau|umbau|(?<!\p{L})maler(?!\p{L})|(?<!\p{L})maler(arbeit|betrieb|meister|firma)|dachdeck|elektriker|elektroanlage/u,
-  service: /hausmeister|hauswart(?!ung)|gartenpflege|rasen ?(mäh|schnitt|pflege)|hecken? ?schn(itt|eiden)|(?<!\p{L})laub ?(entfernung|beseitigung|entfernen)|hausreinigung|gebäudereinigung|treppenreinigung|fenster ?(reinigung|putzen)|reinigung (des )?treppenhaus|gehweg|gehsteig|bürgersteig|pflege der außenanlage|außenanlagenpflege|wachdienst|minijob/u,
-  // Die Kostenart sagt hier nichts mehr, ein eindeutiges Wort daneben schon: „Gärtner“ ist nach Anlage 1 im Einzelfall
-  // abzugrenzen, die Fassade steht bei den Handwerkerleistungen und ihre Reinigung nirgends, Winterdienst ist nur auf dem
-  // Gehweg begünstigt, eine Gebühr der Stadt meist gar nicht, Entsorgung nur als Nebenleistung; Baumfällung nennt sie nicht.
-  open: /gärtner|fassade|gebühr|winterdienst|schnee|räumdienst|streudienst|straßenreinigung|entsorg|müll|abfall|baum|gehölz|bepflanz|neuanlage|anlegen/u,
+  // Nie ein Vorschlag, gleich was sonst dasteht: Verneinung („ohne Wartung“) und Firmenname („Zaunkönig GmbH“) …
+  unclear: /(?<!\p{L})(ohne|keine?[rsnm]?|nicht|außer|exkl|exklusive|statt|gmbh|mbh|ug|ag|kg|ohg|gbr|e\. ?k|firma|fa|inh|inhaber|\p{L}*(betrieb|meisterbetrieb))(?!\p{L})/u,
+  // … nicht begünstigt, „Abgrenzung im Einzelfall“, Leistung der öffentlichen Hand, Kauf …
+  none: /schädling|ungeziefer|tauben|(?<!\p{L})ratten|wespen|gutacht|notruf|notdienst|bereitschaft|ablese|ablesung|(?<!jahres)abrechnung|messdienst|miete(?!\p{L})|mietkosten|anmietung|leasing|verwalt(er|ung)|energie(ausweis|pass)|beratung|steuerberat|buchhalt|(beleg|rechnungs|kassen|buch)prüfung|versicher|fahrbahn|abfuhr|(?<!\p{L})(ent)?leerung|fäkalien|gebühr|satzung|bescheid|(?<!\p{L})(stadt|gemeinde|kommune|kauf|ankauf|anschaffung)(?!\p{L})|erschließung|ausbaubeitrag|neubau|abriss|architekt|statik|wertermittlung|finanzierung|rücklage|wartungsfrei/u,
+  // … und was ein Wort der Dienstleistung daneben unsicher macht (nicht das einer Handwerkerleistung).
+  noService: /material|(reinigungs|putz|spül)mittel|streu(salz|gut|sand)|dünger|pflanz|müll(?!er)|tonne|(?<!\p{L})baum(?!ann)|bäume|gehölz|fassade|(?<!\p{L})neu|anlegen|(?<!\p{L})angelegt|verleg|aufbau|(?<!\p{L})bau(?!\p{L})/u,
+  // Handwerkerleistung schon nach dem Wort allein, auch gegen die Kostenart (die Dachrinne unter „Gebäudereinigung“).
+  craft: /(dach|regen)rinnenreinigung|reinigung (der )?(dach|regen)rinnen?|abfluss(rohr)?reinigung|rohrreinigung|dichtheitsprüfung|legionellen(über)?prüfung|beprobung|(prüfung|untersuchung) (auf )?legionellen|graffiti|trockeneisreinigung|pflaster(arbeit|ung)|(?<!\p{L})pflastern(?!\p{L})|schornsteinfeger|kaminkehrer|feuerstättenschau|hausschwamm|pilzbekämpfung|asbestsanierung|schadstoffsanierung|wärmedämm|tankreinigung|gartengestaltung|gartenumgestaltung|(?<!\p{L})(garten)?(zaun|zäune)(?!\p{L})|zaunbau|umzäunung|stützmauer|carport|terrassenüberdachung|(?<!\p{L})tüv(?!\p{L})|(?<!\p{L})maler(arbeiten)?(?!\p{L})|dachdecker/u,
+  // Eine Tätigkeit des Handwerks zählt nur zusammen mit dem, woran gearbeitet wird; neben einer Dienstleistung macht sie die
+  // Antwort in jedem Fall offen. Beim Aufzug und bei der Heizung nennt schon die Kostenart die Anlage, das genügt aber nur für
+  // `upkeep`, nicht für „Prüfung“ (der Unterlagen) oder „Austausch“ (der Leuchtmittel).
+  craftWork: /(?<!er)wartung(?!shalle)|reparatur|instandsetz|instandhalt|prüfung|sanierung|montage|austausch|installation|renovier|modernisier|erneuer|anstrich|streichen|einbau|umbau/u,
+  upkeep: /(?<!er)wartung(?!shalle)|reparatur|instandsetz|instandhalt/u,
+  craftObject: /heizung|therme(?!\p{L})|heizkessel|(?<!\p{L})(kessel|brenner|öltank|tank|gastank)|aufzug|fahrstuhl|feuerlösch|rauch(warn)?melder|blitzschutz|hebeanlage|rückstau|pumpe|satellitenanlage|antennenanlage|elektro(anlage|installation)|(wasser|gas|strom|wärme|warmwasser|kaltwasser)(zähler|leitung)|(?<!\p{L})dach(?!\p{L})|(dach|regen)rinne|(?<!\p{L})(fenster|türen|(haus|keller|wohnungs|eingangs)?tür)(?!\p{L})/u,
+  service: /(?<!\p{L})(hausmeister|hauswart)(s|in|dienste?|service|tätigkeit(en)?|arbeiten|leistung(en)?|kosten|lohn|vertrag)?(?!\p{L})|gartenpflege|rasen ?(mähen|mahd|schnitt|pflege)|hecken? ?schn(itt|eiden)|(?<!\p{L})laub ?(entfernung|beseitigung|entfernen)|hausreinigung|gebäudereinigung|treppenreinigung|fenster ?(reinigung|putzen)|reinigung (des )?treppenhaus|(gehweg|gehsteig|bürgersteig)(reinigung|(e|es)? (reinigen|räumen|fegen|kehren))|reinigung (des )?(gehweg|gehsteig|bürgersteig)|(winterdienst|schnee(räumen|räumung)|räumdienst)[^.;]*(gehweg|gehsteig|bürgersteig)|(gehweg|gehsteig|bürgersteig)[^.;]*(winterdienst|schneeräum|räumdienst)|pflege der außenanlage|außenanlagenpflege|(?<!\p{L})(wachdienst|minijob)(?!\p{L})/u,
 } as const
+// Kostenarten, die die Anlage schon nennen (`upkeep`).
+export const LABOR_35A_PLANT_CATEGORIES: readonly string[] = ['Aufzug', 'Heizung und Warmwasser']

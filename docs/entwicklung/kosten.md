@@ -110,10 +110,12 @@ Einkommensteuer-Handbuch).
   haushaltsnahen Dienstleistungen (Rdnr. 7 und 11). Das Muster trennt stattdessen die sozialversicherungspflichtige
   Beschäftigung ab; sie wird nie vorgeschlagen, weil man sie weder der Kostenart noch der Rechnung ansieht.
 - **Im Zweifel kein Vorschlag** (`suggestLabor35aKind`): An einer neuen Position ist er vorausgewählt und landet in der
-  Steuererklärung des Mieters. Eindeutige Einträge der Anlage 1 in der Beschreibung gehen vor; die Kostenart allein genügt nur,
-  wo sie selbst ein Eintrag mit einer Antwort ist (Hauswart, Gartenpflege, Gebäudereinigung, Schornsteinfeger, Aufzug), nicht bei
-  Heizung, Wasser und Strom (dort stehen auch Miete und Ablesung) und nicht bei der Straßenreinigung (seit 2021 nur der Gehweg).
-  Ein Wort, das die Anlage im Einzelfall abgrenzt oder nicht nennt („Gärtner“, Fassade, Baum), nimmt der Kostenart die Antwort.
+  Steuererklärung des Mieters. Die Kostenart allein genügt nur, wo sie selbst ein Eintrag der Anlage 1 mit einer Antwort ist
+  (Hauswart, Gartenpflege, Gebäudereinigung, Schornsteinfeger, Aufzug), und nur, wenn die Beschreibung leer ist oder dasselbe
+  sagt (`same` und Füllwörter). Jedes andere Wort nimmt ihr die Antwort, dann braucht es einen eindeutigen Eintrag im Text.
+  Kein Vorschlag bei Verneinung, Firmenname, Gebühr oder Stadt, Material neben einer Dienstleistung und bei Treffern beider Arten.
+  „Prüfung“ oder „Austausch“ zählt nur mit der Anlage dazu. **Ein falscher Vorschlag wird durch eine engere Regel behoben, nicht
+  durch ein weiteres Ausnahmewort**; die Tabelle in labor35a.test.ts hält rund 100 Beschreibungen fest.
 - **Wann er gilt**: an einer neuen Position, bis der Nutzer wählt (`laborKindOf`, `null` = nicht angefasst). An einer
   gespeicherten mit Lohnanteil ohne Art steht er nur daneben. In der Belegprüfung bleibt die Art offen, solange die Kostenart
   geraten ist (`rowLaborKind`); das Modell wird nie danach gefragt. Beim Verknüpfen behält die Position ihre Art; nennt sie

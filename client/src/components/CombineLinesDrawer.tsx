@@ -86,7 +86,7 @@ export default function CombineLinesDrawer({ assessment: a, units, keyContext, o
         </Field>
       )}
       {labor && (
-        <div>
+        <div className="stack">
           <label className="checkline">
             <input type="checkbox" checked={draft.labor} onChange={(e) => setDraft({ ...draft, labor: e.target.checked })} /> §35a-Lohnanteil von {fmtEuro(labor.cents)} übernehmen
           </label>
