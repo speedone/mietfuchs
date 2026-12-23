@@ -68,6 +68,8 @@ export default function RentIncreaseRoundsDrawer({ roundId, onRound, onOpen, onC
   useEffect(() => { if (done !== null) result.current?.focus() }, [done])
   const panel = useRef<HTMLDivElement>(null)
   const mode = edit?.mode
+  // Ist ein Formular offen, und an welcher Runde (`null`: neue Runde)? Ein Neuladen im Hintergrund liest es (#1196).
+  const editOpen = useRef<{ roundId: string | null } | null>(null)
   useEffect(() => {
     if (mode === undefined) return
     const field = panel.current?.querySelector('input')
@@ -89,10 +91,22 @@ export default function RentIncreaseRoundsDrawer({ roundId, onRound, onOpen, onC
   const dismiss = () => { setDone(null); body.current?.focus() }
   // Was beim Schließen verloren ginge: ein leeres Formular ist keine Änderung, und nach dem Speichern ist nichts mehr offen
   const unsaved = edit === null || (edit.mode === 'rename' ? edit.name === round?.name : edit.ids.length === 0 && (edit.mode === 'assign' || edit.name === '')) ? null : edit
-  const start = (next: Edit | null) => { errors.clear(); setQuery(''); setDone(null); setEdit(next) }
+  const start = (next: Edit | null) => {
+    errors.clear(); setQuery(''); setDone(null); setEdit(next)
+    // Die gezeigte Runde ausdrücklich wählen: Ohne Wahl gilt die jüngste, und ein Neuladen könnte eine jüngere bringen,
+    // an der das Formular dann speicherte (#1196).
+    if (next !== null && id !== null) choose(id)
+    editOpen.current = next === null ? null : { roundId: next.mode === 'new' ? null : id }
+  }
 
   async function reload() {
-    setData(await api<RentIncreaseRounds>(URL))
+    const next = await api<RentIncreaseRounds>(URL)
+    setData(next)
+    const at = editOpen.current?.roundId ?? null
+    if (at !== null && !next.rounds.some((r) => r.id === at)) {
+      start(null)
+      errors.show('Diese Runde gibt es nicht mehr. Gespeichert wurde nichts.')
+    }
   }
   async function change(run: () => Promise<RentIncreaseRoundChange>, text: (r: RentIncreaseRoundChange) => string, field?: 'name') {
     try {
@@ -202,7 +216,12 @@ export default function RentIncreaseRoundsDrawer({ roundId, onRound, onOpen, onC
         <div className="stack">
           {done !== null && (
             <div ref={result} tabIndex={-1} className="outline-none">
-              <UndoRun key={done.run.groupId} run={done.run} onClose={dismiss} onUndone={async () => { dismiss(); await reload(); choose(done.back) }} />
+              <UndoRun key={done.run.groupId} run={done.run} onClose={dismiss} onUndone={async (shown) => {
+                if (shown) dismiss()
+                await reload()
+                // Ein inzwischen offenes Formular gehört zur gewählten Runde: umgestellt, speicherte es an der falschen (#1196)
+                if (shown && editOpen.current === null) choose(done.back)
+              }} />
             </div>
           )}
           {data !== null && round === null && edit !== null && (

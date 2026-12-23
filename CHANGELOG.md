@@ -38,6 +38,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   schickt das Programm jetzt komprimiert. Bei 2 Mbit/s erscheint die Oberfläche beim ersten Öffnen nach rund 5 statt
   16 Sekunden ([#1163](https://github.com/speedone/mietfuchs/issues/1163)).
 
+### Behoben
+
+- Seitenfenster: Beim Aufklappen oder Hinzufügen einer Zeile rollt nur noch der Inhalt, Titel und „Speichern“ bleiben stehen
+  ([#1202](https://github.com/speedone/mietfuchs/issues/1202)).
+- Wird ein „Rückgängig“ erst fertig, nachdem Sie schon weitergearbeitet haben, bleibt die neuere Meldung stehen und ein offenes
+  Feld behält den Fokus; bei den Runden der Mieterhöhung bleibt auch die gewählte Runde
+  ([#1196](https://github.com/speedone/mietfuchs/issues/1196)).
+
 ## [0.28.0] – 2026-12-23
 
 ### Hinzugefügt
