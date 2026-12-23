@@ -2,10 +2,11 @@
 // Zeile hier, gerechnet und gebucht auf dem Server: Die Vorschau kommt von dort, und gebucht wird
 // genau das, was sie zeigt. Ohne DOM prüfbar (assessment.test.ts); die Komponente
 // components/AssessmentReview.tsx rendert nur.
-import type { AssessmentLine, AssessmentView, BookingPreview, CostKey, LineCandidate, LineDecision, LineFields, TrafficLight, Unit } from './types'
+import type { AssessmentLine, AssessmentView, BookingPreview, CostKey, Labor35aKind, LineCandidate, LineDecision, LineFields, TrafficLight, Unit } from './types'
 import { CATEGORIES } from './types'
 import { GEWERBE_ONLY_CATEGORY, looksLikeRepayment, unclearCostText } from '../../shared/categories.ts'
 import type { Allocation } from '../../shared/allocation.ts'
+import { suggestLabor35aKind } from '../../shared/labor35a.ts'
 import { CATEGORY_UNCLEAR, informsOnly } from '../../shared/assessment.ts'
 import { CATEGORY_MISSING, showsTaxUnitField } from '../../shared/costItem.ts'
 import { taxUnitOptions } from './costForm'
@@ -21,6 +22,8 @@ export type RowDraft = {
   category: string
   amount: string
   labor35a: string
+  // Art der Arbeitskosten (#698): fehlend heißt nicht angefasst, leer „nicht angegeben“ (`rowLaborKind`).
+  labor35aKind?: Labor35aKind | ''
   key: CostKey
   allocation: Allocation | null
   externalTotalAmount: string
@@ -67,12 +70,33 @@ export function lineVatNote(v: Pick<AssessmentView, 'inputVatApplies'>, line: As
   return `darin ${fmtEuro(line.inputVatCents)} Umsatzsteuer (E-Rechnung)`
 }
 
-export function fieldsOf(row: RowDraft): LineFields {
+// Die Art der Arbeitskosten einer Zeile (#698): die eigene Wahl, sonst der Vorschlag nach Kostenart und Beschreibung. Ist die
+// Kostenart selbst nur geraten und noch so, bleibt die Art offen; `suggested` nennt den Vorschlag dann daneben.
+export function rowLaborKind(row: RowDraft, line: Pick<AssessmentLine, 'category' | 'categoryGuessed'>): { kind: Labor35aKind | ''; suggested: Labor35aKind | null } | null {
+  if ((cents(row.labor35a) ?? 0) <= 0) return null
+  const suggested = suggestLabor35aKind(row.category, row.description)
+  const open = line.categoryGuessed && row.category === line.category
+  const kind = row.labor35aKind ?? (open ? '' : suggested ?? '')
+  return { kind, suggested: kind === '' ? suggested : null }
+}
+
+// Was die Zeile zur Art zeigt und sendet: beim Anlegen immer, beim Verknüpfen nur, wenn die Position noch keine nennt und noch
+// keine Zeile trägt (`laborKindOpen`, etwa eine Schätzung ohne Lohnanteil). Sonst behält die Position ihre Art.
+export function shownLaborKind(row: RowDraft, line: AssessmentLine): ReturnType<typeof rowLaborKind> {
+  if (row.action === '' || row.action === 'create') return rowLaborKind(row, line)
+  if (!row.action.startsWith('link:')) return null
+  const id = row.action.slice('link:'.length)
+  return linkChoices(line, row).some((c) => c.id === id && c.laborKindOpen === true) ? rowLaborKind(row, line) : null
+}
+
+export function fieldsOf(row: RowDraft, line: Pick<AssessmentLine, 'category' | 'categoryGuessed'>): LineFields {
+  const labor = rowLaborKind(row, line)
   return {
     description: row.description,
     category: row.category,
     amountCents: cents(row.amount),
     labor35aCents: cents(row.labor35a),
+    ...(labor?.kind ? { labor35aKind: labor.kind } : {}),
     key: row.key,
     // Wer den Schlüssel wechselt, verlässt den gemerkten (AiKeyCell setzt ihn dann auf null, bei „nach Verbrauch“ auf
     // einen neuen mit Zählertyp).
@@ -115,10 +139,14 @@ export function decisionsOf(view: AssessmentView, rows: Record<number, RowDraft>
       continue
     }
     if (line.state !== 'open' && line.state !== 'dismissed') continue
-    if (row.action === 'create') out.push({ idx: line.idx, action: 'create', fields: fieldsOf(row) })
+    if (row.action === 'create') out.push({ idx: line.idx, action: 'create', fields: fieldsOf(row, line) })
     // Schon verworfen und dabei geblieben ist keine Entscheidung.
     else if (row.action === 'dismiss') { if (line.state === 'open') out.push({ idx: line.idx, action: 'dismiss' }) }
-    else out.push({ idx: line.idx, action: 'link', costItemId: row.action.slice('link:'.length), amountCents: cents(row.amount), labor35aCents: cents(row.labor35a) })
+    else {
+      const costItemId = row.action.slice('link:'.length)
+      const kind = shownLaborKind(row, line)?.kind
+      out.push({ idx: line.idx, action: 'link', costItemId, amountCents: cents(row.amount), labor35aCents: cents(row.labor35a), ...(kind ? { labor35aKind: kind } : {}) })
+    }
   }
   return out
 }
@@ -244,7 +272,7 @@ export function editedGreenLines(view: AssessmentView, rows: Record<number, RowD
     const row = rows[l.idx]
     if (!row || !isGreen(l) || !l.suggestion) return []
     const fresh = initialRow(l)
-    const same = row.action === fresh.action && JSON.stringify(fieldsOf(row)) === JSON.stringify(fieldsOf(fresh))
+    const same = row.action === fresh.action && JSON.stringify(fieldsOf(row, l)) === JSON.stringify(fieldsOf(fresh, l))
     return same ? [] : [l.idx]
   })
 }
@@ -381,7 +409,7 @@ export function openBadgeClass(v: Pick<AssessmentView, 'lines'>): 'badge red' | 
 
 // `labor`: ob der §35a-Lohnanteil der Zeilen mitkommt (nur von Belang, wenn eine Zeile einen nennt, `combineLabor`).
 // `taxUnitId` (#932): die Einheit, die eine nicht umlagefähige Position betrifft; fehlt sie, das ganze Gebäude.
-export type CombineDraft = { category: string; description: string; labor: boolean; taxUnitId?: string }
+export type CombineDraft = { category: string; description: string; labor: boolean; labor35aKind?: Labor35aKind | ''; taxUnitId?: string }
 
 // Die Zeilen, die zusammen eine Position werden können: offen, mit gelesenem Betrag über 0. Gutschriften werden nie
 // verrechnet und bleiben offen. Angeboten wird die Aktion erst ab zwei solchen Zeilen und nur mit Objekt.
@@ -404,6 +432,20 @@ export function combineLabor(v: Pick<AssessmentView, 'lines' | 'propertyId'>): {
 
 // Kommt der Lohnanteil mit? Ohne Lohn in den Zeilen gehen ihre Angaben unverändert an den Planer.
 const keepsLabor = (v: Pick<AssessmentView, 'lines' | 'propertyId'>, draft: CombineDraft): boolean => draft.labor || combineLabor(v) === null
+
+// Die Art der Arbeitskosten der einen Position (#698): die eigene Wahl, sonst die, die alle Zeilen mit Lohnanteil gemeinsam
+// haben. Nennen sie verschiedene oder fehlt eine, bleibt sie offen, denn eine Position trägt nur eine Art.
+export function combineLaborKind(v: Pick<AssessmentView, 'lines' | 'propertyId'>, draft: Pick<CombineDraft, 'labor35aKind'>): Labor35aKind | '' {
+  if (draft.labor35aKind !== undefined) return draft.labor35aKind
+  const kinds = new Set(combinableLines(v).filter((l) => (laborOf(l) ?? 0) > 0).map((l) => l.suggestion?.fields.labor35aKind))
+  const [only] = kinds
+  return kinds.size === 1 && only !== undefined ? only : ''
+}
+
+// Nennen die Zeilen mit Lohnanteil Dienstleistung und Handwerk nebeneinander? Dann schlägt das Fenster keine Art vor und rät,
+// die Zeilen getrennt anzulegen: Eine Position trägt nur eine Art, und die Bescheinigung ordnete den ganzen Lohn einer zu.
+export const combineMixedLabor = (v: Pick<AssessmentView, 'lines' | 'propertyId'>): boolean =>
+  new Set(combinableLines(v).flatMap((l) => ((laborOf(l) ?? 0) > 0 ? suggestLabor35aKind(l.suggestion?.fields.category ?? l.category, l.suggestion?.fields.description ?? l.description) ?? [] : []))).size > 1
 
 // Der Satz im Fenster, wenn eine der Zeilen Tilgung oder eine Rate ist (#1207), sonst null: Als eine Position zählte die
 // Tilgung mit zu den Werbungskosten. Angelegt wird sie nur nach einer Rückfrage.
@@ -460,10 +502,11 @@ export function combineSummary(v: Pick<AssessmentView, 'lines' | 'propertyId' | 
 export function combineFirst(v: Pick<AssessmentView, 'lines' | 'propertyId'>, draft: CombineDraft, key: Pick<LineFields, 'key' | 'allocation'>): LineDecision[] {
   const first = combinableLines(v)[0]
   if (!first?.suggestion) return []
-  const f = first.suggestion.fields
+  const { labor35aKind: _own, ...f } = first.suggestion.fields
+  const kind = draft.labor && combineLabor(v) !== null ? combineLaborKind(v, draft) : ''
   return [{ idx: first.idx, action: 'create', fields: {
     ...f, category: draft.category, description: draft.description.trim(), key: key.key, allocation: key.allocation, externalTotalCents: null,
-    labor35aCents: keepsLabor(v, draft) ? f.labor35aCents : null, ...taxUnitOf(draft.category, draft.taxUnitId),
+    labor35aCents: keepsLabor(v, draft) ? f.labor35aCents : null, ...(kind ? { labor35aKind: kind } : {}), ...taxUnitOf(draft.category, draft.taxUnitId),
   } }]
 }
 

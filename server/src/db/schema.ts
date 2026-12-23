@@ -13,6 +13,7 @@ import { sql } from 'drizzle-orm'
 import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 import type {
   ArchiveReason,
+  Labor35aKind,
   PaymentMethod,
   CaretakerTask,
   RentLetterBlock,
@@ -1515,6 +1516,10 @@ export const costItems = sqliteTable(
     // Notiz des Vermieters (Discussion #703, Schritt 0137): NULL heißt keine. Die Länge prüft das Repository
     // (`COST_NOTE_MAX`); eine Bedingung hier hätte die ganze Tabelle neu bauen lassen, für eine Angabe, die nichts verteilt.
     note: text('note'),
+    // Art der Arbeitskosten nach § 35a EStG (#698): `beschaeftigung`, `dienstleistung` oder `handwerk`, NULL heißt nicht
+    // angegeben. Ohne CHECK, weil sie die ganze Tabelle neu bauen ließe, für eine Angabe, die nichts verteilt: Schreiben
+    // prüft das Repository (`readLabor35aKind`), und read.ts liest einen unbekannten Wert als „nicht angegeben“.
+    labor35aKind: text('labor_35a_kind').$type<Labor35aKind>(),
   },
   (t) => [
     // Der einzige Filter, den der Schnappschuss wirklich setzt: die Kostenpositionen eines

@@ -174,6 +174,7 @@ export type SnapshotCostItem = Pick<
   // Vorwegabzug für Gewerbe (#1015): ein Betrag oder Anteil vorweg auf die Gewerbeeinheiten; fehlend heißt wie bisher.
   | 'commercialShare'
   | 'labor35aCents'
+  | 'labor35aKind'
   // Umsatzsteuer (#316, S1-6a): die Steuer im Betrag, verteilt wie der Betrag (`inputVatCents` der Zeilen).
   | 'inputVatCents'
   // Nur für den Hinweis auf eine mögliche Doppelung (shared/duplicates.ts); verteilt wird nach

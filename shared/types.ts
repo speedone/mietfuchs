@@ -1698,6 +1698,8 @@ export type CostItem = {
   // `COMMERCIAL_SHARE_KEYS`; fehlend heißt kein Vorwegabzug, und alles rechnet wie vorher.
   commercialShare?: CommercialShare
   labor35aCents?: number // Lohnanteil nach §35a EStG
+  // Art dieser Arbeitskosten (#698), siehe `Labor35aKind`. Fehlend heißt nicht angegeben; ohne Lohnanteil ohne Wirkung.
+  labor35aKind?: Labor35aKind
   invoiceFile?: string
   // Die Heizanlage, zu der die Position gehört (Heizung PR 4), nur bei der Kostenart „Heizung und
   // Warmwasser“. Fehlt sie bei einer neuen Position, setzt der Server die einzige Anlage des Objekts.
@@ -2165,6 +2167,12 @@ export type UpdateStatus = {
   otherDevice?: true
 }
 
+// Die Art von Arbeitskosten nach § 35a EStG (#698), wie das Muster des BMF sie trennt: sozialversicherungspflichtige
+// Beschäftigung, haushaltsnahe Dienstleistung (auch der Minijob beim Vermieter), Handwerkerleistung. Fundstellen in
+// shared/law/labor35a.ts, Beschriftungen und Vorschlag in shared/labor35a.ts.
+export type Labor35aKind = 'beschaeftigung' | 'dienstleistung' | 'handwerk'
+export type Labor35aGroup = Labor35aKind | 'ohneAngabe'
+
 export type SettlementRow = {
   costItemId: string
   category: string
@@ -2179,6 +2187,8 @@ export type SettlementRow = {
   shareCents: number
   // §35a-Lohnanteil dieser Zeile. Auch ihn gibt es nur in den Zeilen der Mieter.
   labor35aCents?: number
+  // Art dieses Lohnanteils (#698), nur bei einem Lohnanteil über 0 und einer Angabe an der Position.
+  labor35aKind?: Labor35aKind
   // Umsatzsteuer (#316, S1-6a): die enthaltene Steuer der Position in diesem Anteil (`distributeWithinShares`). Fehlt
   // ohne Angabe an der Position.
   inputVatCents?: number
@@ -2293,6 +2303,9 @@ export type Statement = {
   combinedRows?: SettlementRow[]
   totalShareCents: number
   total35aCents: number
+  // `total35aCents` nach Art getrennt (#698), zusammen genau diese Summe; Zeilen ohne Angabe stehen unter `ohneAngabe`.
+  // Fehlt, wenn keine Zeile eine Art trägt, also auch in jedem früheren Abschluss: Dann druckt die Bescheinigung wie damals.
+  total35aByKind?: Partial<Record<Labor35aGroup, number>>
   prepaymentCents: number
   prepaymentOverridden: boolean
   suggestedMonthlyCents: number
@@ -3967,6 +3980,8 @@ export type LineFields = {
   category: string
   amountCents: number | null
   labor35aCents: number | null
+  // Art der Arbeitskosten (#698); fehlt ohne Lohnanteil und ohne Angabe.
+  labor35aKind?: Labor35aKind
   key: CostKey
   // Der gemerkte Schlüssel (shared/allocation.ts), wenn die Zeile ihn übernimmt
   allocation: Allocation | null
@@ -3984,15 +3999,18 @@ export type LineFields = {
 // Position (Integrationsdurchsicht, H1).
 export type LineDecision =
   | { idx: number; action: 'create'; fields: LineFields; despiteCandidates?: boolean }
-  | { idx: number; action: 'link'; costItemId: string; amountCents?: number | null; labor35aCents?: number | null; despiteCandidates?: boolean }
+  // `labor35aKind` (#698): nur für eine Position, die noch keine Art und keine verknüpfte Zeile hat (`laborKindOpen`).
+  | { idx: number; action: 'link'; costItemId: string; amountCents?: number | null; labor35aCents?: number | null; labor35aKind?: Labor35aKind; despiteCandidates?: boolean }
   | { idx: number; action: 'dismiss' }
   | { idx: number; action: 'release' }
 
 // Eine Position, die dieselbe Rechnung sein könnte (shared/duplicates.ts). `formOnly`: Ihr Betrag
 // hängt an weiteren Angaben (Einzelbeträge, Gemeinschaft, Teil einer aufgeteilten Rechnung), sie wird im Formular gepflegt.
 // `part`: Sie ist ein Teil einer aufgeteilten Rechnung (#455), ihr Betrag nur der Anteil ihres Zeitraums.
+// `laborKindOpen`: Die Position nennt keine Art der Arbeitskosten und trägt noch keine Zeile, etwa eine Schätzung (#698); die Wahl der
+// Zeile gilt dann für sie.
 // `splitLine`: Die Zeile selbst wird nach Tagen geteilt (#1027) und nur neu angelegt; die Position wird dann nur geöffnet.
-export type LineCandidate = { id: string; description: string; amountCents: number; invoiceFile: string | null; key: CostKey; formOnly: boolean; part?: boolean; splitLine?: boolean }
+export type LineCandidate = { id: string; description: string; amountCents: number; invoiceFile: string | null; key: CostKey; formOnly: boolean; part?: boolean; splitLine?: boolean; laborKindOpen?: boolean }
 
 export type LineSuggestion = {
   fields: LineFields

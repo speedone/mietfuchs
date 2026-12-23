@@ -497,7 +497,7 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   Anschrift und Fläche aus dem Anschreiben (`premises`, eingefroren, vorher abgeschlossen ohne). Der Zeitraum steht nur
   dort. **Ergebniskasten** (`resultRows`) darunter, die Nachzahlung neutral fett. Die Sätze zu Zahlung, Erstattung,
   § 560 und Belegeinsicht stehen nur im Anschreiben; unter der Tabelle die Tabelle nach § 35a EStG (`labor35aTable`:
-  Leistung, Gesamtbetrag, Lohnanteil, Ihr Anteil; Rechnungsbetrag und Lohnanteil aus `labor35a` des Anschreibens, fehlt
+  Leistung, Gesamtbetrag, Lohnanteil, Ihr Anteil; mit Angabe zur Art je Art eine Gruppe mit Zwischensumme, #698, siehe kosten.md; Rechnungsbetrag und Lohnanteil aus `labor35a` des Anschreibens, fehlt
   es, nur Leistung und Ihr Anteil). **Informationsblock** (`infoRows`): Ansprechpartner, Kontakt (`contactRows` trennt das
   freie Feld an Umbruch und Semikolon, an einem Komma nur vor einer erkannten Telefonnummer oder E-Mail), „Ort, Datum“.
   Eine E-Mail darf nach dem @ und vor jedem Punkt umbrechen (`breakAfterAt` in Letter.tsx, #691); `overflow-wrap:
