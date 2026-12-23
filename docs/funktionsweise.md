@@ -261,7 +261,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Objekt (Haus allgemein, Wohnungen, Mietverhältnisse, Ausstattung, Schäden, Meldungen, Arbeiten und eigene Ordner), rechts den
    Inhalt; ein Schaden oder eine Meldung, die ein Mietverhältnis betrifft, steht zusätzlich im Ordner des Mieters, ebenso
    unter „Forderungen“ jede Forderung gegen ihn mit Betrag, Grund und Stand. Mietverträge, Protokolle, Schreiben, Fotos und Notizen legst du dort oder in der Akte eines Mietverhältnisses
-   ab (Stammdaten, „Mehr“ → „Akte (Dokumente)“). Jedes Dokument und jeder Beleg bekommt eine feste Belegnummer;
+   ab (ein Klick auf den Namen des Mieters öffnet sie). Jedes Dokument und jeder Beleg bekommt eine feste Belegnummer;
    Verträge, Versicherung oder Kaufvertrag „Gilt dauerhaft“ stehen in jedem Jahr, in dem sie gelten. Die Ansichten „Nach
    Jahr“ und „Nach Art“ gelten über alle Objekte; ihre Listen sortierst du über die Spaltenköpfe, ab zehn Einträgen
    filterst du nach Art, und die Suche oben links gilt allen Ordnern. Jeder Ordner und jede Ansicht geht „Als ZIP“ mit
@@ -716,7 +716,7 @@ findet 800,00 €, nicht 1.800,00 €.
 
 Die Treffer stehen in festen Gruppen, je Gruppe die fünf besten, darunter „Alle … anzeigen“. Jede Zeile nennt ab zwei
 Objekten ihr Objekt, eine Position oder Zahlung ihren Betrag; der Fuß sagt, wohin Enter führt („Öffnet: Kosten ›
-Positionen 2026 · Lindenweg 12“). Enter öffnet den Treffer an seiner Stelle, wie „Hier beheben →“: Liegt er in einem
+Positionen 2026 · Lindenweg 12“). Ein Mieter öffnet seine Akte, ohne die Seite zu wechseln. Alles andere öffnet Enter an seiner Stelle, wie „Hier beheben →“: Liegt es in einem
 anderen Objekt oder Zeitraum, wechselt Mietfuchs dorthin (mit Rückfrage bei offenem Formular) und sagt es. Mit „Nur …“
 unter „Suche in:“ suchst du nur im gewählten Objekt. Der Server hält dafür einen Suchindex im Speicher, den er nach einem
 Speichern bei der nächsten Suche neu baut; bei 500 Wohnungen in 50 Objekten dauert eine Anfrage wenige Millisekunden

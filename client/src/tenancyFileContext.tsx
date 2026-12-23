@@ -31,7 +31,7 @@ export function TenantName({ tenancyId, name, propertyId }: { tenancyId: string;
   const property = useOptionalProperty()?.property
   if (!open) return <>{name}</>
   return (
-    <button type="button" className="cursor-pointer border-0 bg-transparent p-0 text-left text-inherit underline decoration-dotted underline-offset-3 hover:decoration-solid print:no-underline"
+    <button type="button" className="cursor-pointer border-0 bg-transparent p-0 text-left text-inherit underline decoration-dotted underline-offset-3 hover:decoration-solid print:no-underline" style={{ font: 'inherit' }}
       onClick={() => open({ tenancyId, propertyId: propertyId === undefined ? property?.id ?? null : propertyId, name })}>
       <span className="sr-only">Akte öffnen: </span>{name}
     </button>
