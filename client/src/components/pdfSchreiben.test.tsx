@@ -126,15 +126,25 @@ test.each(CASES)('$what im Browser: kein Knopf zum Speichern', async ({ node }) 
   expect(screen.queryByRole('button', { name: /Als PDF/ })).toBeNull()
 })
 
-test('Solange gespeichert wird, schließt das Fenster nicht, und kein zweiter Druck kommt dazu', async () => {
+// Die Fenster der Schreiben, mit dem Knopf zum Drucken
+const DRAWERS: { what: string; node: (onClose: () => void) => ReactNode; sheet: string; print: RegExp }[] = [
+  { what: 'Miete', node: (onClose) => rentLetter('reminder', onClose), sheet: '.rent-letter-print', print: /^Drucken$/ },
+  { what: 'Nachzahlung', node: (onClose) => <SettlementReminderDrawer claim={SETTLEMENT} tenancy={TENANCY} property={PROPERTY} landlord={LANDLORD} onClose={onClose} />, sheet: '.reminder-print', print: /^Drucken$/ },
+  { what: 'Forderung', node: (onClose) => <ClaimLetterDrawer tenancy={TENANCY} first="claim:c1" claims={[CLAIM]} property={PROPERTY} landlord={LANDLORD} qrDefault={false} onClose={onClose} />, sheet: '.rent-letter-print', print: /^Drucken$/ },
+  { what: 'Raten', node: (onClose) => <InstallmentDrawer tenancy={TENANCY} onClose={onClose} />, sheet: '.installment-print', print: /^Vereinbarung drucken/ },
+]
+
+test.each(DRAWERS)('$what: Solange gespeichert wird, schließt das Fenster nicht, und kein zweiter Druck kommt dazu', async ({ node, sheet, print: name }) => {
   hold = new Promise((resolve) => { release = resolve })
-  const { pdf } = stubPdf('.rent-letter-print')
+  const { pdf } = stubPdf(sheet)
   const onClose = vi.fn()
-  render(<UIProvider>{rentLetter('reminder', onClose)}</UIProvider>)
+  render(<UIProvider>{node(onClose)}</UIProvider>)
   fireEvent.click(await saveButton())
   await waitFor(() => expect(pdf.write).toHaveBeenCalledTimes(1))
   const drawer = screen.getByRole('dialog')
-  expect((screen.getByRole('button', { name: 'Drucken' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true)
+  for (const b of screen.queryAllByRole('button', { name: /Bearbeiten|anlegen/ })) expect((b as HTMLButtonElement).disabled).toBe(true)
+  for (const b of screen.getAllByRole('button', { name: 'Schließen' })) expect((b as HTMLButtonElement).disabled).toBe(true)
   fireEvent.keyDown(drawer, { key: 'Escape' })
   fireEvent.keyDown(drawer, { key: 's', ctrlKey: true })
   expect(onClose).not.toHaveBeenCalled()
@@ -144,13 +154,49 @@ test('Solange gespeichert wird, schließt das Fenster nicht, und kein zweiter Dr
   expect(print).not.toHaveBeenCalled()
 })
 
-test('Erst drucken, dann speichern: Das Blatt vom Druck steht noch, die Datei entsteht trotzdem', async () => {
-  const { pdf } = stubPdf('.rent-letter-print')
-  render(<UIProvider>{rentLetter('reminder')}</UIProvider>)
+test.each(DRAWERS)('$what: Erst drucken, dann speichern (das Blatt vom Druck steht noch); nach dem Abbruch im Dialog geht es noch einmal', async ({ node, sheet, print: name }) => {
+  const { pdf } = stubPdf(sheet)
+  pdf.begin.mockResolvedValueOnce({ cancelled: true } as never)
+  const title = document.title
+  render(<UIProvider>{node(() => {})}</UIProvider>)
   const save = await saveButton()
-  fireEvent.click(screen.getByRole('button', { name: 'Drucken' }))
+  fireEvent.click(screen.getByRole('button', { name }))
   await waitFor(() => expect(print).toHaveBeenCalledTimes(1))
   fireEvent.click(save)
+  await waitFor(() => expect(pdf.begin).toHaveBeenCalledTimes(1))
+  await waitFor(() => expect(document.querySelector(`body > ${sheet}`)).toBeNull())
+  expect(document.title).toBe(title)
+  fireEvent.click(await saveButton())
   await screen.findAllByText('Schreiben als PDF gespeichert.')
   expect(pdf.write).toHaveBeenCalledTimes(1)
+})
+
+test('Zahlungserinnerung zu einer Forderung heißt auch als Datei so', async () => {
+  const { pdf } = stubPdf('.rent-letter-print')
+  render(<UIProvider>{DRAWERS[2]?.node(() => {})}</UIProvider>)
+  fireEvent.change(screen.getByRole('combobox', { name: 'Was drucken?' }), { target: { value: 'reminder' } })
+  fireEvent.click(await saveButton())
+  await screen.findAllByText('Schreiben als PDF gespeichert.')
+  expect(pdf.begin.mock.calls[0]?.[0].names).toEqual([`${TODAY}_Zahlungserinnerung_EG links_Erika Mustermann.pdf`])
+})
+
+// Durchsicht #1150, S1: Die zweite Liste druckte sonst das Blatt der ersten, und der Titel der Seite blieb falsch.
+test('Zwei Listen auf einer Seite: Solange die eine gespeichert wird, ist die andere gesperrt; auch wenn die erste dabei verschwindet', async () => {
+  hold = new Promise((resolve) => { release = resolve })
+  const { pdf } = stubPdf('.list-print')
+  const title = document.title
+  const page = (first: boolean) => <UIProvider>{first && <ListPrint key="a" list={LIST} quiet tag="2025" />}<ListPrint key="b" list={{ ...LIST, title: 'Zweite' }} quiet name="Zweite drucken" /></UIProvider>
+  const { rerender } = render(page(true))
+  const second = () => screen.getByRole('button', { name: 'Zweite drucken' }) as HTMLButtonElement
+  fireEvent.click(screen.getAllByRole('button', { name: /^Als PDF speichern/ })[0] ?? expect.fail('Knopf'))
+  await waitFor(() => expect(pdf.write).toHaveBeenCalledTimes(1))
+  expect(pdf.begin.mock.calls[0]?.[0].names).toEqual([`${TODAY}_Kosten je Wohnung 2025_Haus Birke.pdf`])
+  expect(second().disabled).toBe(true)
+  rerender(page(false))
+  expect(second().disabled).toBe(true)
+  release()
+  await waitFor(() => expect(second().disabled).toBe(false))
+  expect(document.title).toBe(title)
+  fireEvent.click(second())
+  await waitFor(() => expect(print).toHaveBeenCalledTimes(1))
 })

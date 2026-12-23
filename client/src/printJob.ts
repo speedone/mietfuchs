@@ -13,6 +13,17 @@ import { fitForPrint } from './printFit'
 
 export type PrintJob = { cancel: () => void }
 
+// Schreibt gerade ein Blatt eine Datei? Solange druckt jeder andere Auftrag das falsche Blatt (die Schutzregel in pdfExport.ts
+// zeigt nur das eine) und merkt sich dessen Titel als den der Seite. Listen stehen zu mehreren auf einer Seite, ohne ein
+// Fenster, das sie sperrt; deshalb gilt die Sperre für alle Druckknöpfe (`PrintButtons`; Durchsicht #1150, S1).
+let writing = 0
+const listeners = new Set<() => void>()
+const setWriting = (step: 1 | -1) => { writing += step; for (const l of [...listeners]) l() }
+export const pdfWriting = {
+  subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } },
+  now: () => writing > 0,
+}
+
 // Wohin ein Blatt geht: in den Druckdialog oder, nur im Programmfenster, in eine Datei (#1017)
 export type PrintOutput = 'print' | 'pdf'
 
@@ -119,12 +130,16 @@ export function startPrint(options: {
     finish()
   }
   if (!pdf) win.addEventListener('afterprint', afterPrint)
-  const timer = win.setTimeout(() => { if (pdf) void savePdf(pdf); else win.print() }, options.delayMs ?? 80)
+  if (pdf) setWriting(1)
+  let started = false
+  // Erst mit dem letzten Byte wieder frei, auch wenn das Blatt inzwischen abgebaut ist
+  const timer = win.setTimeout(() => { started = true; if (pdf) void savePdf(pdf).finally(() => setWriting(-1)); else win.print() }, options.delayMs ?? 80)
 
   return {
     // Beim Verlassen der Seite oder einem neuen Druck: sofort aufräumen, ohne onDone
     cancel: () => {
       win.clearTimeout(timer)
+      if (pdf && !started) { started = true; setWriting(-1) }
       if (finished) return
       finished = true
       win.removeEventListener('afterprint', afterPrint)

@@ -110,7 +110,7 @@ function ListActions<R>({ view, list, noun, narrowed, reasonId }: { view: TableV
   }
   return (
     <span className="table-list-actions">
-      <ListPrint list={print} quiet disabled={waiting} describedBy={waiting ? reasonId : undefined} />
+      <ListPrint list={print} quiet tag={list.tag} disabled={waiting} describedBy={waiting ? reasonId : undefined} />
       <button type="button" className="btn ghost" aria-label="Als CSV exportieren" disabled={waiting} aria-describedby={waiting ? reasonId : undefined} onClick={csv}>Als CSV</button>
     </span>
   )

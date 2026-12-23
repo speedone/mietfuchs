@@ -209,6 +209,7 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, printBusy =
   onNew: () => void
   onEdit: (p: InstallmentPlanView) => void
   onPrint: (p: InstallmentPlanView, output: PrintOutput) => void
+  // Eine Datei wird geschrieben: Nichts darf das Fenster schließen oder das Blatt wegnehmen
   printBusy?: boolean
   // Ohne `onPay` (Musterseite) keine Knöpfe „Zahlung erfassen“
   today?: string
@@ -235,7 +236,7 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, printBusy =
   return (
     <>
       <CardHeader level={3} title="Vereinbarungen"
-        aside={canCreate ? <button className="btn small secondary" onClick={onNew}>+ Ratenvereinbarung anlegen</button> : undefined} />
+        aside={canCreate ? <button className="btn small secondary" disabled={printBusy} onClick={onNew}>+ Ratenvereinbarung anlegen</button> : undefined} />
       {payError && <NoticeBox level="error" title="Zahlung nicht vorbereitet" action={payError} />}
       {plans.length === 0 && <p>Für dieses Mietverhältnis ist noch keine Ratenvereinbarung angelegt.</p>}
       {plans.map((p) => {
@@ -263,7 +264,7 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, printBusy =
                       <td className="num" data-label="Betrag">{fmtEuro(r.cents)}</td>
                       <td className="num" data-label="Gezahlt">{fmtEuro(r.paidCents)}</td>
                       <td data-label="Stand"><span className={`badge ${rateStateTone(r.state) === 'neutral' ? 'gray' : rateStateTone(r.state)}`}>{RATE_STATE_LABELS[r.state]}</span></td>
-                      {onPay && <td className="actions">{payable && <button type="button" className="btn small secondary" disabled={preparing !== null} onClick={() => void pay(p, k)}>{busy ? 'Wird vorbereitet …' : 'Zahlung erfassen'}<span className="sr-only">{`: Rate vom ${fmtDate(r.dueOn)}`}</span></button>}</td>}
+                      {onPay && <td className="actions">{payable && <button type="button" className="btn small secondary" disabled={printBusy || preparing !== null} onClick={() => void pay(p, k)}>{busy ? 'Wird vorbereitet …' : 'Zahlung erfassen'}<span className="sr-only">{`: Rate vom ${fmtDate(r.dueOn)}`}</span></button>}</td>}
                     </tr>
                   )
                 })}
@@ -271,7 +272,7 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint, printBusy =
             </Table>
             {p.note && <p className="muted m-0">{p.note}</p>}
             <div className="flex gap-2 flex-wrap">
-              <button className="btn small secondary" onClick={() => onEdit(p)}>✎ Bearbeiten<span className="sr-only">{`: ${p.label}`}</span></button>
+              <button className="btn small secondary" disabled={printBusy} onClick={() => onEdit(p)}>✎ Bearbeiten<span className="sr-only">{`: ${p.label}`}</span></button>
               <PrintButtons className="btn small secondary" pdfClassName="btn small secondary" label={<>Vereinbarung drucken<span className="sr-only">{`: ${p.label}`}</span></>} about={p.label}
                 disabled={printBusy} onPrint={(output) => onPrint(p, output)} />
             </div>

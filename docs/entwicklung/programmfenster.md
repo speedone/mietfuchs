@@ -207,7 +207,8 @@ Hintergrund und Entscheidungen zu `scripts/`. Verbindliche Regeln stehen in `scr
   nicht, denn `printToPDF` meldet es je Datei. Wird das Blatt abgebaut, während der Dialog offen ist, wird nichts mehr
   geschrieben (`cancelled` nach `show`). **Solange das Fenster schreibt, muss das Blatt stehen**: `printToPDF` druckt die
   Seite, wie sie gerade ist, und nach dem Schließen stand in der Datei eines Mieters die Übersicht mit allen anderen.
-  Deshalb ist jedes Fenster währenddessen `busy`, und `runPdfExport` druckt nur das markierte Blatt (`writeGuarded`,
+  Deshalb ist jedes Fenster währenddessen `busy` und jeder `PrintButtons` der Seite gesperrt (`pdfWriting`, für Listen und
+  Berichte ohne Fenster), und `runPdfExport` druckt nur das markierte Blatt (`writeGuarded`,
   auch für die Abrechnung); ist es am Ende weg, ist die Seite leer und die Datei zählt als Fehler. **Ein weiteres
   Schreiben** braucht `PrintButtons` statt seines Druckknopfs und `useSheetPdf` im Blatt
   ([PrintButtons.tsx](../../client/src/components/PrintButtons.tsx)), dazu den Namen aus `letterPdfName`; Sperre und

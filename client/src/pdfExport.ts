@@ -88,9 +88,12 @@ export function letterPdfName({ when, what, unit, tenant }: { when: string; what
 }
 
 // Listen und Berichte (#1150): `2026-12-23_Kosten je Wohnung 2025_Lindenweg 12.pdf`, der Tag ist der des Drucks.
+// Stehen auf dem Blatt nur Zahlen („alle 6“, „6 von 8“, `propertiesFact` in reportFilter.ts), sagt der Name „Objekte“ dazu.
 export function listPdfName({ when, title, place }: { when: string; title: string; place: string }): string {
   const head = `${when}_${safeFilePart(title, 60)}`
-  return `${head}${place.trim() ? `_${safeFilePart(place, NAME_MAX - head.length - '_.pdf'.length)}` : ''}.pdf`
+  const where = place.trim().replace(/^alle \d+$/, 'Alle Objekte').replace(/^(\d+) von \d+$/, '$1 Objekte')
+  if (!where) return `${head}.pdf`
+  return `${head}_${safeFilePart(where, NAME_MAX - head.length - '_.pdf'.length, PDF_NAME_MAX_BYTES - utf8(head) - '_.pdf'.length - NUMBER_ROOM)}.pdf`
 }
 
 // ---------- Schutz des Blatts ----------
@@ -210,7 +213,7 @@ export async function runPdfExport(options: {
         const name = begun.files[index]?.name ?? item.name
         const run = begun.run
         const page = sheet()
-        if (!page) throw new PdfRunError(`Die Datei „${name}“ wurde nicht gespeichert: Das Schreiben ist nicht mehr geöffnet.`, { ...result })
+        if (!page) throw new PdfRunError(`Die Datei „${name}“ wurde nicht gespeichert: Das Blatt ist nicht mehr geöffnet.`, { ...result })
         try {
           await writeGuarded(page, () => bridge.write(run, index))
         } catch (e) {

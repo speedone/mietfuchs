@@ -133,7 +133,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Abrechnung und Mieterhöhung haben sie keinen Einfluss ([#1156](https://github.com/speedone/mietfuchs/issues/1156)).
    **Jede dieser Listen bedienst du gleich** (Wohnungen, Mietverhältnisse, Kosten, Zahlungen,
    Mietkonto je Mieter, Forderungen, Kautionen, Zähler, Mieterhöhungen, Eingang, Unterlagen, Meldungen, Ausstattung und
-   Prüfungen), am Rechner wie am Handy: eine Zeile mit „Suchen“, „Filter“, „Gruppieren nach“, „Drucken“ und „Als CSV“. „Filter“ klappt auf,
+   Prüfungen), am Rechner wie am Handy: eine Zeile mit „Suchen“, „Filter“, „Gruppieren nach“, „Drucken“ und „Als CSV“ (im Programmfenster dazu „Als PDF …“). „Filter“ klappt auf,
    was zu dieser Liste passt, bei Wohnungen und Mieterhöhungen auch Wohnfläche und Kaltmiete je m² von … bis (was keinen
    Wert hat, fällt dabei heraus). Was du gesetzt hast, steht darunter als Marke, die du mit einem Klick wieder abwählst. Alle
    freien 2-Zimmer-Wohnungen findest du mit „Alle Objekte“, „Filter“, „Frei“ und „2 Zimmer“. „Gruppieren nach“ fasst die
@@ -377,8 +377,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Unterlagen des Mietverhältnisses legt das die Dateien nicht; dafür gibt es dort „PDF dazulegen …“. Im Browser bleibt
    es beim Druckdialog. Genauso speicherst du im Programmfenster die getrennte Heizkostenabrechnung, das Schreiben zur
    Mieterhöhung (nach „Gruppe bilden“ alle auf einmal, je Mieter eine Datei), die Aufstellung zum Auszug und das
-   Schreiben zur Freigabe der Kaution; der Knopf steht dort neben „Drucken“
-   ([#1017](https://github.com/speedone/mietfuchs/issues/1017)).
+   Schreiben zur Freigabe der Kaution, Mietkonto-Auszug und Stand des Mietverhältnisses, Zahlungserinnerungen, das
+   Schreiben zur Forderung und die Ratenvereinbarung; der Knopf steht dort neben „Drucken“. Listen und Berichte speicherst
+   du mit „Als PDF …“ neben „Drucken“ ([#1017](https://github.com/speedone/mietfuchs/issues/1017),
+   [#1150](https://github.com/speedone/mietfuchs/issues/1150)).
    Der Bericht **„Ergebnis je Mieter“** (Seite „Berichte“; an der Karte „Abrechnungen je Mieter“ führt „Ergebnis je Mieter
    ansehen“ hin, bei mehreren Objekten öffnet „Ergebnis aller Objekte ansehen“ unter „Mehr“ denselben Bericht gleich für alle) ist
    eine Liste, je Mietverhältnis mit Guthaben oder Nachzahlung, bisheriger und neuer Vorauszahlung je Monat laut

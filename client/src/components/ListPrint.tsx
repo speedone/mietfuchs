@@ -18,11 +18,11 @@ const numClass = (c: PrintColumn | undefined): string | undefined => (c?.num ? (
 // Soll eine Gruppe zusammenbleiben, braucht sie ihren eigenen Rumpf
 const bodies = (part: PrintSection): (readonly PrintSection['groups'][number][])[] => (part.keepGroups ? part.groups.map((g) => [g]) : [[...part.groups]])
 
-function Printer({ list, output, noun, onDone }: { list: PrintList; output: PrintOutput; noun: PdfNoun; onDone: () => void }) {
+function Printer({ list, tag, output, noun, onDone }: { list: PrintList; tag: string; output: PrintOutput; noun: PdfNoun; onDone: () => void }) {
   const doneRef = useRef(onDone)
   doneRef.current = onDone
   const place = list.facts.find((f) => f.label === 'Objekt' || f.label === 'Objekte')?.value ?? ''
-  const pdf = useSheetPdf(output, listPdfName({ when: localToday(), title: list.title, place }), 'body > .list-print', noun)
+  const pdf = useSheetPdf(output, listPdfName({ when: localToday(), title: tag.trim() ? `${list.title} ${tag}` : list.title, place }), 'body > .list-print', noun)
   useEffect(() => {
     const clear = () => document.body.classList.remove(BODY_CLASS)
     document.body.classList.add(BODY_CLASS)
@@ -76,7 +76,8 @@ function Printer({ list, output, noun, onDone }: { list: PrintList; output: Prin
 // `list` als Funktion: erst beim Klick gebaut, wo das Blatt aus Hunderten Zeilen entsteht; ob es etwas zu drucken gibt, weiß dann
 // der Aufrufer. `quiet`: blasser Knopf in der Werkzeugzeile einer Liste (TableTools.tsx), kürzer beschriftet, statt im Kopf einer Karte; `disabled` nur mit
 // `describedBy`, dem Satz, warum. `name`: Name für Vorleser, wo es keine Liste ist (Berichte: „Drucken“).
-export default function ListPrint({ list, className = '', quiet = false, disabled = false, describedBy, name = 'Liste drucken', noun = LIST_PDF }: { list: PrintList | (() => PrintList); className?: string; quiet?: boolean; disabled?: boolean; describedBy?: string; name?: string; noun?: PdfNoun }) {
+// `tag`: Zusatz im Namen der PDF wie im Namen der CSV, etwa das Jahr, das der Titel nicht nennt.
+export default function ListPrint({ list, className = '', quiet = false, disabled = false, describedBy, name = 'Liste drucken', noun = LIST_PDF, tag = '' }: { list: PrintList | (() => PrintList); className?: string; quiet?: boolean; disabled?: boolean; describedBy?: string; name?: string; noun?: PdfNoun; tag?: string }) {
   // Der Stand beim Klick: Ändert sich die Liste danach, druckt nichts von selbst noch einmal.
   const [printing, setPrinting] = useState<{ list: PrintList; output: PrintOutput } | null>(null)
   const empty = typeof list !== 'function' && isPrintListEmpty(list)
@@ -85,7 +86,7 @@ export default function ListPrint({ list, className = '', quiet = false, disable
       <PrintButtons className={`btn ${quiet ? 'ghost' : 'small secondary'} no-print ${className}`.trim()} pdfClassName={`btn ${quiet ? 'ghost' : 'small secondary'} no-print`}
         label={quiet ? '🖨 Drucken' : '🖨 Liste drucken'} pdfLabel={quiet ? 'Als PDF …' : undefined} name={quiet ? name : undefined} pdfName={quiet ? 'Als PDF speichern …' : undefined}
         describedBy={describedBy} disabled={disabled || empty || printing !== null} onPrint={(output) => setPrinting({ list: typeof list === 'function' ? list() : list, output })} />
-      {printing && <Printer list={printing.list} output={printing.output} noun={noun} onDone={() => setPrinting(null)} />}
+      {printing && <Printer list={printing.list} tag={tag} output={printing.output} noun={noun} onDone={() => setPrinting(null)} />}
     </>
   )
 }

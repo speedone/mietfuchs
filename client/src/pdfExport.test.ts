@@ -1,7 +1,7 @@
 // Abrechnungen als PDF speichern im Programmfenster (#967): ob die Knöpfe erscheinen, wie die Dateien heißen, wie der
 // Lauf je Mieter geht und was danach gesagt wird.
 import { describe, expect, test, vi } from 'vitest'
-import { LETTER_PDF, letterPdfName, PDF_NAME_MAX_BYTES, PdfRunError, pdfBridge, pdfDoneText, pdfFailedText, waitForPrintRender, pdfFileName, pdfPeriodPart, pdfProgressText, runPdfExport, safeFilePart, type PdfBridge } from './pdfExport'
+import { listPdfName, LETTER_PDF, letterPdfName, PDF_NAME_MAX_BYTES, PdfRunError, pdfBridge, pdfDoneText, pdfFailedText, waitForPrintRender, pdfFileName, pdfPeriodPart, pdfProgressText, runPdfExport, safeFilePart, type PdfBridge } from './pdfExport'
 
 const calendar = { from: '2025-01-01', to: '2025-12-31', label: '2025' }
 
@@ -251,7 +251,7 @@ describe('Blatt weg, während geschrieben wird (M1)', () => {
   test('steht das Blatt schon vor dem Schreiben nicht mehr, wird nichts geschrieben', async () => {
     const f = fakeBridge(answer)
     const failed = await runPdfExport({ bridge: f.bridge, mode: 'folder', items, sheet: () => null, show: f.show, onProgress: () => {}, cancelled: () => false }).catch((e: unknown) => e)
-    expect(pdfFailedText(failed)).toBe('Die Datei „a.pdf“ wurde nicht gespeichert: Das Schreiben ist nicht mehr geöffnet. Bis dahin keine Abrechnung gespeichert.')
+    expect(pdfFailedText(failed)).toBe('Die Datei „a.pdf“ wurde nicht gespeichert: Das Blatt ist nicht mehr geöffnet. Bis dahin keine Abrechnung gespeichert.')
     expect(f.calls.some((c) => c.startsWith('write'))).toBe(false)
   })
 
@@ -261,4 +261,15 @@ describe('Blatt weg, während geschrieben wird (M1)', () => {
     await runPdfExport({ bridge: f.bridge, mode: 'folder', items, sheet: v.sheet, show: f.show, onProgress: () => {}, cancelled: () => false }).catch(() => {})
     expect(v.marks).toEqual(['+data-pdf-sheet', '-data-pdf-sheet', '+data-pdf-sheet', '-data-pdf-sheet'])
   })
+})
+
+test('Dateinamen der Listen (#1150): Tag, Titel, Objekt; mehrere Objekte in Worten; nie über die Grenze des Fensters', () => {
+  const name = (title: string, place: string) => listPdfName({ when: '2026-12-23', title, place })
+  expect(name('Zahlungseingänge 2025', 'Lindenweg 12')).toBe('2026-12-23_Zahlungseingänge 2025_Lindenweg 12.pdf')
+  expect(name('Unterlagen: alle/neu', '')).toBe('2026-12-23_Unterlagen- alle-neu.pdf')
+  expect(name('Belegung', 'alle 6')).toBe('2026-12-23_Belegung_Alle Objekte.pdf')
+  expect(name('Belegung', '6 von 8')).toBe('2026-12-23_Belegung_6 Objekte.pdf')
+  const long = name('漢'.repeat(80), '漢'.repeat(200))
+  expect(long.length).toBeLessThanOrEqual(120)
+  expect(new TextEncoder().encode(long).length + ' (12)'.length).toBeLessThanOrEqual(PDF_NAME_MAX_BYTES)
 })

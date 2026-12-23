@@ -4,12 +4,12 @@
 //
 // Ein weiteres Schreiben braucht drei Dinge: `PrintButtons` statt des Druckknopfs, `useSheetPdf` im Blatt und den
 // Dateinamen aus `letterPdfName`. Sperre und Rückfrage vor dem Druck stehen beim Aufrufer und gelten für beide Knöpfe.
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { LETTER_PDF, pdfBridge, pdfProgressText, type PdfNoun, type PdfProgressState } from '../pdfExport'
-import type { PdfJob, PrintOutput } from '../printJob'
+import { pdfWriting, type PdfJob, type PrintOutput } from '../printJob'
 import { useToast } from './feedback'
 
-export default function PrintButtons({ label = 'Drucken', pdfLabel = 'Als PDF speichern …', about, className = 'btn secondary', pdfClassName = 'btn secondary', name, pdfName, disabled = false, describedBy, onPrint }: {
+export default function PrintButtons({ label = 'Drucken', pdfLabel = 'Als PDF speichern …', about, className = 'btn secondary', pdfClassName = 'btn secondary', name, pdfName, disabled: blocked = false, describedBy, onPrint }: {
   label?: ReactNode
   pdfLabel?: string
   // Welches Schreiben, wenn ein Fenster mehrere zum Speichern hat (nur für Vorleseprogramme)
@@ -23,6 +23,8 @@ export default function PrintButtons({ label = 'Drucken', pdfLabel = 'Als PDF sp
   describedBy?: string
   onPrint: (output: PrintOutput) => void
 }) {
+  // Auch gesperrt, solange irgendein Blatt der Seite geschrieben wird
+  const disabled = useSyncExternalStore(pdfWriting.subscribe, pdfWriting.now) || blocked
   // Gesperrt verliert der Knopf den Fokus an die Seite. Nach dem Speichern bekommt er ihn zurück, außer jemand hat
   // inzwischen etwas anderes gewählt (Durchsicht #1017, K1).
   const pdfButton = useRef<HTMLButtonElement>(null)
