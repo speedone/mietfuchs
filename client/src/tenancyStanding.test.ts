@@ -97,12 +97,14 @@ test('Mietkonto: Rückstand und offene Monate vom Server, gestundet und nicht me
 })
 
 test('Mietkonto: Vorauszahlung, die schon im Saldo der Abrechnung steckt, steht nur dort; eine als gezahlt angerechnete bleibt', () => {
-  const account = (notDemandable: { reason: 'inStatement' | 'creditedAsPaid'; label: string; cents: number }[]) => ({ notDemandableCents: notDemandable.reduce((a, n) => a + n.cents, 0), notDemandable, deferredCents: 0, closingBalanceCents: -1 })
+  const account = (notDemandable: { reason: 'inStatement' | 'creditedAsPaid'; label: string; cents: number; differenceCents?: number }[]) => ({ notDemandableCents: notDemandable.reduce((a, n) => a + n.cents, 0), notDemandable, deferredCents: 0, closingBalanceCents: -1 })
   const inside = { reason: 'inStatement' as const, label: '2024', cents: 10000 }
   // Auch für vor dem Jahr Ausgezogene, die keine Zeile im Mietkonto haben
   for (const row of [ROW, null]) {
     expect(section(input({ view: view({ row, account: account([inside]) }) }), 'Mietkonto')).not.toContain('einforderbar')
     expect(section(input({ view: view({ row, account: account([inside, { reason: 'creditedAsPaid', label: '2025', cents: 2500 }]) }) }), 'Mietkonto')).toMatch(/nicht mehr einzeln einforderbar[^\]]*","25,00 €/)
+    // Vereinbart 1.200 €, angepasst auf 1.100 €, gezahlt 1.000 €: Die anderen 100 € stecken im Saldo
+    expect(section(input({ view: view({ row, account: account([{ reason: 'creditedAsPaid', label: '2025', cents: 20000, differenceCents: 10000 }]) }) }), 'Mietkonto')).toMatch(/nicht mehr einzeln einforderbar[^\]]*","100,00 €/)
   }
 })
 

@@ -15,6 +15,7 @@ import { prepaymentNow, scheduleDay, scheduleText } from './tenancyModel'
 import { notInStatementCents, rentSection, undelivered, type StandingData } from './tenancyStanding'
 import { DAMAGE_STATUS_LABELS, damageNoun, isDamageClosed } from '../../shared/damages.ts'
 import { depositState } from '../../shared/deposit.ts'
+import { periodsBetween, rulesOf } from '../../shared/period.ts'
 import type { Damage, DepositEntry, RentIncrease, WorkEntry } from '../../shared/types.ts'
 import { WORK_KIND_LABELS } from '../../shared/works.ts'
 import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS, type Property, type Tenancy } from './types'
@@ -25,7 +26,7 @@ export type FileOpenItem = { key: string; title: string; text: string; tone: 're
 export type FileEvent = { key: string; date: string; text: string; jump: FileJump | null }
 export type TenancyFileInput = StandingData & {
   tenancy: Tenancy
-  property: Pick<Property, 'name' | 'address' | 'rentElsewhereFrom'> | null
+  property: Pick<Property, 'name' | 'address' | 'rentElsewhereFrom' | 'periodRules'> | null
   increases: readonly RentIncrease[]
   damages: readonly Damage[]
   works: readonly WorkEntry[]
@@ -96,14 +97,19 @@ export function fileOpenItems(i: TenancyFileInput): FileOpenItem[] {
     }
     // Noch nicht versandt: dem Mieter noch nicht mitgeteilt, also kein Rückstand
     const waiting = undelivered(c, asOf)
-    out.push({ key: `settlement:${c.key}`, title: c.label, tone: waiting ? 'neutral' : v.badge.tone === 'red' ? 'red' : 'neutral', text: waiting ? `${v.result}, noch nicht als versendet markiert` : v.badge.text, jump: settlementJump(now) })
+    const rest = c.openCents === c.dueCents ? '' : c.openCents > 0 && c.openCents < c.dueCents ? `, davon noch ${v.badge.text}` : `, nach Zahlungen ${v.badge.text}`
+    out.push({ key: `settlement:${c.key}`, title: c.label, tone: waiting ? 'neutral' : v.badge.tone === 'red' ? 'red' : 'neutral', text: waiting ? `${v.result}${rest}, noch nicht als versendet markiert` : v.badge.text, jump: settlementJump(now) })
   }
-  // Nur, wenn es eine Abrechnung gibt, der man die Zahlung zuordnen kann, oder ihre wieder geöffnet ist: Lag die Abrechnung vor
-  // Mietfuchs, bliebe die Zeile für immer stehen. Der Verlauf nennt jede.
+  // Nur, wenn es eine Abrechnung gibt, der man die Zahlung zuordnen kann, oder ihre wieder geöffnet sein kann: genannt, oder seit
+  // dem ersten erfassten Monat endete vor der Zahlung ein Zeitraum. Lag die Abrechnung vor Mietfuchs, bliebe die Zeile für
+  // immer stehen. Der Verlauf nennt jede.
   const reopened = new Set(i.settlements.staleDesignations.map((x) => x.paymentId))
+  const { from } = statement.recording
   for (const u of own(i.settlements.unassigned, id)) {
-    if (!reopened.has(u.paymentId) && !own(i.settlements.claims, id).some((c) => c.periodTo < u.date)) continue
-    out.push({ key: `loose:${u.paymentId}`, title: 'Zahlung ohne Abrechnung', tone: 'neutral', text: `${fmtEuro(u.cents)} am ${fmtDate(u.date)}, keiner Abrechnung zugeordnet`, jump: settlementJump(yearOf(u.date)) })
+    const assignable = own(i.settlements.claims, id).some((c) => c.periodTo < u.date)
+    const settled = periodsBetween(rulesOf(i.property), from === null ? i.tenancy.start : `${from}-01`, u.date).some((p) => p.to < u.date)
+    if (!assignable && !settled && !reopened.has(u.paymentId)) continue
+    out.push({ key: `loose:${u.paymentId}`, title: 'Zahlung ohne Abrechnung', tone: 'neutral', text: `${fmtEuro(u.cents)} am ${fmtDate(u.date)}, ${assignable ? 'keiner Abrechnung zugeordnet' : 'steht derzeit keiner Abrechnung gegenüber'}`, jump: settlementJump(yearOf(u.date)) })
   }
   for (const c of own(i.claims.claims, id)) {
     if (c.openCents === 0 || c.superseded) continue

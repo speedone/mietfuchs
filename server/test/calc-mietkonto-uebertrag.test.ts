@@ -194,6 +194,15 @@ test('E5: abgeschlossen ohne Versanddatum, vor Fristablauf: einforderbar; versan
   assert.equal(past.arrearsCents, 60000)
 })
 
+test('E5 (#1215): Fehlt das Mietverhältnis in der erteilten Abrechnung, bleibt die Vorauszahlung bis zum Fristende Rückstand', () => {
+  const issued = statements2024({ closed: true, sentAt: '2025-03-01', credited: new Map([['anderer', 220000]]) })
+  const before = rowOf(ledger({ payments: stopped }, 2025, { asOf: '2025-06-01', statements: issued }))
+  assert.deepEqual(before.notDemandable, [])
+  const open = rowOf(ledger({ payments: stopped }, 2025, { asOf: '2025-06-01', statements: [objectStatement(2024), objectStatement(2025)] }))
+  assert.equal(before.arrearsCents, open.arrearsCents)
+  assert.deepEqual(rowOf(ledger({ payments: stopped }, 2026, { asOf: '2026-03-01', statements: issued })).notDemandable, [{ reason: 'deadlinePassed', label: '2024', cents: 20000 }])
+})
+
 test('E5: Heizvorauszahlung nach eigener Heizperiode (Weg d) folgt deren Frist, die kalte Vorauszahlung der des Objekts', () => {
   const t = tenancy({ heatingPrepayments: [{ from: '2024-01', monthlyCents: 10000 }] })
   const statements: LedgerStatement[] = [

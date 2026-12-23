@@ -16,6 +16,7 @@
 // keine Bitte um Zahlung und keine Unterschrift, nennt keine Rechtsfolge und spricht von Mieter und Vermieter, nicht von „Ihnen“.
 import { depositState } from '../../shared/deposit.ts'
 import { monthSpanText } from '../../shared/heatingPeriod.ts'
+import { statedInSettlement } from '../../shared/notDemandable.ts'
 import { fmtDate, fmtEuro } from './api'
 import { depositStatusLabel, formWithoutMoney } from './depositForm'
 import { arrearsPlanLine, RATE_STATE_LABELS } from './installmentForm'
@@ -68,11 +69,10 @@ function runs(list: readonly { month: string; cents: number }[]): { months: stri
 }
 
 // Offene Vorauszahlungen, die nur noch über eine Abrechnung laufen und dort noch nicht stehen (#1213): Was die erteilte
-// Abrechnung schon im Saldo führt (`inStatement`), steht als Nachzahlung da und bliebe hier auch nach deren Bezahlung stehen.
+// Abrechnung schon im Saldo führt, steht als Nachzahlung da und bliebe hier auch nach deren Bezahlung stehen.
 export function notInStatementCents(s: Pick<RentStatementView['statement'], 'row' | 'account'>): number {
   if (s.account === null) return 0
-  const reasons = s.account.notDemandable ?? s.row?.notDemandable ?? []
-  return Math.max(0, s.account.notDemandableCents - reasons.reduce((a, n) => a + (n.reason === 'inStatement' ? n.cents : 0), 0))
+  return Math.max(0, s.account.notDemandableCents - statedInSettlement(s.account.notDemandable ?? s.row?.notDemandable ?? []))
 }
 
 // Auch für die Akte (#1168, tenancyFile.ts): Sie zeigt dieselben Sätze, wo ein Stand fehlt oder nur zum Teil gilt.

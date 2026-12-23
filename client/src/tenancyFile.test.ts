@@ -2,7 +2,7 @@
 // Forderungen stehen im Verlauf (der Anlass des Issues), nichts Ungewisses als Rückstand, jede Zeile führt an ihren Ort.
 import { expect, test } from 'vitest'
 import { periodKey } from '../../shared/period.ts'
-import type { Damage, RentIncrease, WorkEntry } from '../../shared/types.ts'
+import type { Damage, PeriodRules, RentIncrease, WorkEntry } from '../../shared/types.ts'
 import { fileDepositText, fileFacts, fileHistory, fileLedgerYear, fileOpenItems, fileRentNote, type TenancyFileInput } from './tenancyFile'
 import type { InstallmentPlanView, RentStatementView, SettlementClaim, TenantClaimView, Tenancy } from './types'
 
@@ -199,7 +199,7 @@ test('S6 Zahlungen ohne Forderung oder Abrechnung stehen als offen da und im Ver
     claims: { claims: [], stale: [{ paymentId: 'z', tenancyId: 't1', date: '2026-02-01', cents: 5000, designatedClaim: 'weg' }, { paymentId: 'y', tenancyId: 't2', date: '2026-02-01', cents: 1, designatedClaim: 'weg' }] },
     settlements: { claims: [], unassigned: [{ paymentId: 'u', tenancyId: 't1', tenantName: 'E', unitName: 'EG', date: '2026-01-01', cents: 700 }], staleDesignations: [{ paymentId: 'u', designatedSettlement: 'x' }] },
   })
-  expect(open(i)).toEqual(['Zahlung ohne Abrechnung: 7,00 € am 01.01.2026, keiner Abrechnung zugeordnet', 'Zahlung ohne Forderung: 50,00 € am 01.02.2026, zu einer Forderung, die es nicht mehr gibt'])
+  expect(open(i)).toEqual(['Zahlung ohne Abrechnung: 7,00 € am 01.01.2026, steht derzeit keiner Abrechnung gegenüber', 'Zahlung ohne Forderung: 50,00 € am 01.02.2026, zu einer Forderung, die es nicht mehr gibt'])
   expect(fileHistory(i).map((e) => e.key)).toEqual(expect.arrayContaining(['stale:z', 'loose:u']))
 })
 
@@ -247,11 +247,39 @@ test('N2 Bürgschaft und verpfändetes Konto: nie „kein Eingang“; offen nur,
 })
 
 test('N3 Zahlung ohne Abrechnung ist nur offen, wenn es eine Abrechnung gibt, der man sie zuordnen kann; sonst nur im Verlauf', () => {
-  const loose = (date: string, claims: SettlementClaim[]) => input({ settlements: { claims, unassigned: [{ paymentId: 'u', tenancyId: 't1', tenantName: 'E', unitName: 'EG', date, cents: 700 }], staleDesignations: [] } })
+  // Erfasst erst ab 2026: Die Abrechnung 2025 lag vor Mietfuchs
+  const started = view()
+  started.statement.recording.from = '2026-01'
+  const loose = (date: string, claims: SettlementClaim[]) => input({ view: started, settlements: { claims, unassigned: [{ paymentId: 'u', tenancyId: 't1', tenantName: 'E', unitName: 'EG', date, cents: 700 }], staleDesignations: [] } })
   const paid = settlement({ openCents: 0 })
   for (const i of [loose('2026-01-01', []), loose('2025-06-01', [paid]), loose('2026-01-01', [{ ...paid, tenancyId: 't2' }])]) {
     expect(open(i)).toEqual([])
     expect(fileHistory(i).map((e) => e.key)).toContain('loose:u')
   }
   expect(open(loose('2026-01-01', [paid]))).toEqual(['Zahlung ohne Abrechnung: 7,00 € am 01.01.2026, keiner Abrechnung zugeordnet'])
+})
+
+test('Zahlung ohne Zuordnung, deren Abrechnung wieder geöffnet ist: steht derzeit keiner Abrechnung gegenüber', () => {
+  const loose = (date: string, periodRules?: PeriodRules) => input({
+    property: { name: 'H', address: '', ...(periodRules ? { periodRules } : {}) },
+    settlements: { claims: [], unassigned: [{ paymentId: 'u', tenancyId: 't1', tenantName: 'E', unitName: 'EG', date, cents: 40000 }], staleDesignations: [] },
+  })
+  expect(open(loose('2026-04-10'))).toEqual(['Zahlung ohne Abrechnung: 400,00 € am 10.04.2026, steht derzeit keiner Abrechnung gegenüber'])
+  // Im ersten Jahr endet noch kein Zeitraum, mit Abrechnung ab Mai schon im April 2024
+  expect(open(loose('2024-07-01'))).toEqual([])
+  expect(open(loose('2024-07-01', { startMonth: 5, changes: [] }))).toHaveLength(1)
+})
+
+test('Noch nicht versandte Abrechnung, auf die schon gezahlt ist: der Rest steht dabei', () => {
+  const waiting = (o: Partial<SettlementClaim>) => open(input({ settlements: { claims: [settlement({ sentAt: null, ...o })], unassigned: [], staleDesignations: [] } }))
+  expect(waiting({})).toEqual(['Abrechnung 2025: Nachzahlung 300,00 €, davon noch 200,00 € offen, noch nicht als versendet markiert'])
+  expect(waiting({ openCents: 30000, payments: [] })).toEqual(['Abrechnung 2025: Nachzahlung 300,00 €, noch nicht als versendet markiert'])
+  expect(waiting({ openCents: -5000, laterPrepaymentCents: 25000 })).toEqual(['Abrechnung 2025: Nachzahlung 300,00 €, nach Zahlungen 50,00 € zu erstatten, noch nicht als versendet markiert'])
+})
+
+test('Als gezahlt angerechnete Vorauszahlung: offen ist nur der Teil, der in der Abrechnung fehlt', () => {
+  // Vereinbart 1.200 €, angepasst auf 1.100 €, gezahlt 1.000 €
+  const v = view()
+  v.statement.account = { notDemandableCents: 20000, notDemandable: [{ reason: 'creditedAsPaid', label: '2025', cents: 20000, differenceCents: 10000 }], deferredCents: 0, closingBalanceCents: -20000 }
+  expect(open(input({ view: v }))).toEqual(['Miete: 100,00 € Vorauszahlungen offen, nicht mehr einzeln einforderbar (über die Abrechnung)'])
 })

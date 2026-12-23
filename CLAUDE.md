@@ -46,7 +46,8 @@ npm --prefix client test -- costForm                                  # einzelne
 
 **`npm run typecheck` ist die einzige Prüfung.** Es gibt keinen Linter, und weil der Server ohne
 Build-Schritt läuft, merkt sonst niemand einen Typfehler; vor jedem Commit laufen lassen. Geprüft
-werden Server, Client, `client/vite.config.ts` ([client/tsconfig.node.json](client/tsconfig.node.json))
+werden Server, Client, `client/vite.config.ts` ([client/tsconfig.node.json](client/tsconfig.node.json)),
+Clienttests mit Servercode (`*.server.test.ts`, [client/tsconfig.server.json](client/tsconfig.server.json))
 und die Skripte in `scripts/` und `server/scripts/` ([scripts/tsconfig.json](scripts/tsconfig.json)).
 **Die Skripte bleiben JavaScript** und werden mit `checkJs` und den Einstellungen des Servers
 geprüft, nur `noImplicitAny` ist aus. Folge: Eine Variable in `server/src`, die mit `null`

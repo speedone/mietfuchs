@@ -526,6 +526,32 @@ for (const [choice, openRent] of [['paid', 140000], ['agreed', 170000]] as const
   }))
 }
 
+// #1213: Rechnet die Abrechnung mehr als das Gezahlte an, aber weniger als vereinbart (vereinbart 1.800 €, angerechnet
+// 1.600 €, gezahlt 1.500 €), stecken 200 € in der Nachzahlung und nur 100 € bleiben offene Miete, neben der Kaltmiete.
+test('#1213: offene Miete für die Warnung beim Verrechnen, teils in der Abrechnung', () => withEnv({ NKA_TEST_TODAY: '2026-05-15' }, async (s) => {
+  const unit = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 80, participates: true })
+  const t = await post<Tenancy>(s, '/api/tenancies', { unitId: unit.id, tenantName: 'Mieter EG', persons: 1, start: '2025-01-01', end: '2025-12-31', depositCents: 210000,
+    prepayments: [{ from: '2025-01', monthlyCents: 15000 }], prepaymentOverrides: { '2025-01': 160000 }, baseRents: [{ from: '2025-01', monthlyCents: 70000 }] })
+  for (let m = 1; m <= 10; m++) await post(s, '/api/payments', { tenancyId: t.id, date: `2025-${String(m).padStart(2, '0')}-03`, amountCents: 85000, designatedMonth: `2025-${String(m).padStart(2, '0')}` })
+  await post(s, '/api/costItems', { period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer 2025', amountCents: 200000, key: 'area' })
+  await post(s, '/api/deposit-entries', { tenancyId: t.id, kind: 'received', date: '2025-01-02', amountCents: 210000 })
+  assert.equal((await send(s, 'POST', '/api/settlement/2025-01/close', {})).status, 201)
+  assert.equal((await send(s, 'PUT', '/api/settlement/2025-01/close', { sentAt: '2026-02-20' })).status, 200)
+  const [info] = await s.api<DepositStatementInfo[]>('/api/deposit-entries/statements')
+  assert.equal(info?.openRentCents, 150000)
+  // Auch für vor dem Jahr Ausgezogene kommt der Teil im Auszug mit, den die Akte braucht
+  const { statement } = await s.api<RentStatementView>(`/api/rentledger/2026/statement/${t.id}`)
+  assert.equal(statement.row, null)
+  assert.deepEqual(statement.account?.notDemandable, [{ reason: 'creditedAsPaid', label: '2025', cents: 30000, differenceCents: 10000 }])
+  // #1215: Ein nach dem Abschluss angelegtes Mietverhältnis steht in keiner Abrechnung; seine Vorauszahlung bleibt Rückstand
+  const og = await post<Unit>(s, '/api/units', { name: 'OG', areaM2: 80, participates: true })
+  const late = await post<Tenancy>(s, '/api/tenancies', { unitId: og.id, tenantName: 'Mieter OG', persons: 1, start: '2025-01-01', end: '2025-12-31',
+    prepayments: [{ from: '2025-01', monthlyCents: 15000 }], prepaymentOverrides: {}, baseRents: [{ from: '2025-01', monthlyCents: 70000 }] })
+  const other = await s.api<RentStatementView>(`/api/rentledger/2026/statement/${late.id}`)
+  assert.deepEqual(other.statement.account?.notDemandable, [])
+  assert.equal(other.statement.openTotalCents, 12 * 85000)
+}))
+
 // Durchsicht W1: Ein langes Mietverhältnis, erst seit Kurzem mit Mietfuchs abgerechnet. „Steht noch aus“ nennt nur
 // Zeiträume, deren Abrechnungsfrist (§ 556 Abs. 3 Satz 2 BGB) noch läuft; für ältere ist eine Nachforderung ausgeschlossen.
 test('Auskunft zur Aufstellung: ausstehend nur, solange die Abrechnungsfrist läuft', async () => {

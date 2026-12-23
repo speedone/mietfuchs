@@ -1543,7 +1543,10 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
   const verdictOf = (s: LedgerStatement): NotDemandableVerdict | null => {
     const known = verdicts.get(s)
     if (known !== undefined) return known
-    const issued = s.closed && s.sentAt !== null && compareText(s.sentAt, cutoff) <= 0
+    // Erteilt ist sie nur für die Mietverhältnisse, die sie enthält (#1215): Ein später angelegtes hat keine Abrechnung, seine
+    // offene Vorauszahlung stünde sonst weder im Rückstand noch in einem Saldo.
+    const statedCents = s.credited?.get(t.id)
+    const issued = s.closed && statedCents !== undefined && s.sentAt !== null && compareText(s.sentAt, cutoff) <= 0
     let verdict: NotDemandableVerdict | null = null
     if (issued) {
       // Rechnet die erteilte Abrechnung höchstens das tatsächlich Gezahlte an, steckt die offene Vorauszahlung in ihrem
@@ -1563,8 +1566,7 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
         if (!c) continue
         for (const comp of A_COMPONENTS) if (s.covers(t.id, m, comp)) paid += c.paid[comp]
       }
-      const credited = s.credited?.get(t.id) ?? 0
-      verdict = credited <= paid ? { reason: 'inStatement' } : { reason: 'creditedAsPaid', differenceCents: credited - paid }
+      verdict = statedCents <= paid ? { reason: 'inStatement' } : { reason: 'creditedAsPaid', differenceCents: statedCents - paid }
     } else if (compareText(cutoff, s.deadline) > 0) {
       verdict = { reason: 'deadlinePassed' }
     }

@@ -59,6 +59,7 @@ import { rentIncreaseBasisProblem, rentIncreaseLetterOf, rentSenderWarning } fro
 import { rentEquipmentFeatureProblem, rentEquipmentIdsOf, rentLetterEquipmentOf } from '../../shared/rentEquipment.ts'
 import { effectiveLandlord } from '../../shared/landlord.ts'
 import { frozenStepLetters, frozenWithoutHeating, planPrepaymentSteps, stepMonthProblem, stepToken, stepWrites, type AnnouncedBefore, type StepInput } from './prepaymentSteps.ts'
+import { statedInSettlement } from '../../shared/notDemandable.ts'
 import { blockingErrors } from '../../shared/notices.ts'
 import { sentAtProblem, sentAtProblemText } from '../../shared/sentAt.ts'
 import { hasOwnRhythm, heatingChoices, plantRules, separateHeatingPlant, separateOwner, servesUnit, settledSeparately, monthSpanText } from '../../shared/heatingPeriod.ts'
@@ -2256,12 +2257,11 @@ app.get('/api/deposit-entries/statements', async (req, res) => {
     // aus Vorjahren stehen unter `carriedOnly`.
     const { snapshot, options, stock, property } = await ledgerInputOf(db, req, Number(today().slice(0, 4)))
     const ledger = rentLedger(snapshot, options)
-    // Ohne die offenen Vorauszahlungen, die eine erteilte Abrechnung schon im Saldo führt (`inStatement`, etwa nach
+    // Ohne die offenen Vorauszahlungen, die eine erteilte Abrechnung schon im Saldo führt (`statedInSettlement`, etwa nach
     // „gezahlte ansetzen“, #790): Sie stecken in der Nachzahlung, nicht in der Miete (Integrationsdurchsicht 0.21 K2).
-    const inStatement = (list: readonly NotDemandable[]): number => list.reduce((a, n) => a + (n.reason === 'inStatement' ? n.cents : 0), 0)
     const openRent = new Map<string, number>([
-      ...ledger.rows.map((r): [string, number] => [r.tenancyId, Math.max(0, -r.closingBalanceCents - inStatement(r.notDemandable))]),
-      ...ledger.carriedOnly.map((c): [string, number] => [c.tenancyId, Math.max(0, c.openCents + c.notDemandableCents - inStatement(c.notDemandable))]),
+      ...ledger.rows.map((r): [string, number] => [r.tenancyId, Math.max(0, -r.closingBalanceCents - statedInSettlement(r.notDemandable))]),
+      ...ledger.carriedOnly.map((c): [string, number] => [c.tenancyId, Math.max(0, c.openCents + c.notDemandableCents - statedInSettlement(c.notDemandable))]),
     ])
     // #791: der offene Rest der letzten Abrechnung aus den offenen Posten (#763), im Vorzeichen des Saldos (Guthaben positiv),
     // mit den nach dem Abschluss gezahlten Vorauszahlungen wie Mietkonto, Cockpit und Kontoauszug (#790, Integrationsdurchsicht
