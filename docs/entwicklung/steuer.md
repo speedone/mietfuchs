@@ -103,7 +103,8 @@ Grundmenge ist das ganze Gebäude), Überschuss. Beschreibende Gruppen statt fes
   (`closedItemsChanged`). `abziehbar = Betrag − privat`; **der Überschuss rechnet mit
   `deductibleCents`**. Ohne Eigennutzung ändert sich keine Zahl (Invariante). „Nicht umlagefähig“
   lässt sich für die Steuer Einheiten zuordnen (`key: 'direct'`, `participantUnitIds`); die
-  Abrechnung liest das nicht. AfA und Schuldzinsen werden nur genannt (§ 82b EStDV unten); einen Nutzungswechsel (#259)
+  Abrechnung liest das nicht. AfA wird nur genannt; Schuldzinsen zählen, wenn sie als „Nicht umlagefähig“ erfasst sind
+  (Sätze in shared/surplusYears.ts, #1209); § 82b EStDV unten; einen Nutzungswechsel (#259)
   rechnet die Übersicht nach Tagen (`taxUsage`, siehe Verteilen).
 - **Verbilligte Vermietung** (#257, [cheapRent.ts](../../server/src/cheapRent.ts), Grenzen in `estg.cheap-rent`,
   [shared/law/estg.ts](../../shared/law/estg.ts)): Die ortsübliche Warmmiete steht **an der Wohnung**

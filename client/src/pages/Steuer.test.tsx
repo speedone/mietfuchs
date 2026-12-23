@@ -318,7 +318,7 @@ const LAGEN: Record<TaxHint, Lage> = {
   mixedUseChangedInYear: { report: MIXED([POS()], { selfUseChangedInYear: true }), text: /Ohne eingetragenen Nutzungswechsel/ },
   mixedUseClosedChanged: { report: MIXED([POS()], { closedSelfUseDiffers: true }), text: /gilt der eingefrorene Stand/ },
   mixedUseLabor35a: { report: MIXED([POS({ labor35aCents: 50000 })]), text: /in Ihrer eigenen Steuererklärung/ },
-  mixedUseNotCalculated: { report: MIXED(), text: /Nicht gerechnet werden/ },
+  mixedUseNotCalculated: { report: MIXED(), text: /Für Schuldzinsen gibt es keine eigene Kostenart/ },
   mixedUseExcludedArea: {
     report: MIXED([POS({ allocation: 'area', category: 'Grundsteuer', privateCents: 100000, deductibleCents: 200000, amountCents: 300000, settlementPrivateCents: 150000 })], { excludedExists: true }),
     text: /über das ganze Gebäude/,
