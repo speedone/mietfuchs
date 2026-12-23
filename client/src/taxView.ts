@@ -50,7 +50,7 @@ export const DEFAULT_BASIS: Basis = 'ist'
 export const TAX_HINTS = [
   'sollIsNotTaxBasis', 'rentElsewhere', 'paymentsMissing', 'turnOfYear', 'turnOfYearOldLease', 'lateDecember', 'unallocatedPayment', 'possibleDeposit',
   'formerYears', 'inclusiveLine24', 'inclusiveLine24Mixed', 'flatRateLine20',
-  'reserveContribution', 'reserveSuspected', 'etwHousingMoney', 'maintenanceLines', 'reserveWithdrawalSuspected', 'specialLevy',
+  'reserveContribution', 'reserveSuspected', 'repaymentSuspected', 'etwHousingMoney', 'maintenanceLines', 'reserveWithdrawalSuspected', 'specialLevy',
   'acquisitionRelated',
   'spreadConditions', 'spreadCarried', 'spreadNothingDeductible', 'spreadIgnored', 'spreadRest', 'spreadRestBeforeStart',
   'mixedUseSplit', 'mixedUseKeyNotArea', 'mixedUseAreaMissing', 'mixedUseDirectOutside', 'mixedUseChangedInYear',
@@ -115,6 +115,9 @@ export type TaxHint = (typeof TAX_HINTS)[number]
 //                        weiter in den Werbungskosten; der Hinweis rät zur eigenen Kostenart.
 //                        Hier und nicht unter den Hinweisen der Abrechnung: Dort wirkt die
 //                        Kostenart nicht, beide sind nicht umlagefähig.
+//
+//   `repaymentSuspected` Eine Position heißt nach Tilgung oder Kreditrate (#1207). Sie zählt mit dem ganzen
+//                        Betrag, Werbungskosten sind nur die Zinsen.
 //
 //   `etwHousingMoney`    Das Objekt ist eine Eigentumswohnung (#143). Abgeflossen sind die
 //                        Hausgeld-Vorschüsse des Jahres und eine Nachzahlung aus dem Vorjahr, nicht
@@ -206,6 +209,7 @@ export function taxHints(report: TaxReport, basis: Basis, propertyKind?: Propert
   const hints: TaxHint[] = []
   if (report.reserveContributionCents !== 0) hints.push('reserveContribution')
   if (report.reserveSuspects.length > 0) hints.push('reserveSuspected')
+  if ((report.repaymentSuspects ?? []).length > 0) hints.push('repaymentSuspected')
   if ((report.operatingPowerBalanceCents ?? 0) !== 0) hints.push('operatingPowerBalance')
   if ((report.operatingPowerAmbiguous ?? []).length > 0) hints.push('operatingPowerAmbiguous')
   if ((report.unmarkedPowerCredits ?? []).length > 0) hints.push('unmarkedPowerCredits')

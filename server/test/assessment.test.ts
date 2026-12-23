@@ -6,6 +6,7 @@ import { describeAssessment, detectedYear, serviceOfExtraction, replacedByLinkin
 import { categoryDeviationPct, informsOnly } from '../../shared/assessment.ts'
 import type { CostItem, StoredAssessment, StoredAssessmentLine, Unit } from '../../shared/types.ts'
 import type { Allocation } from '../../shared/allocation.ts'
+import { scorePosition } from '../../shared/assessment.ts'
 import { costItemBody } from '../../shared/costItem.ts'
 import { CALENDAR_RULES, calendarContext, calendarPeriod, periodContext, periodKey, periodOfKey } from '../../shared/period.ts'
 
@@ -25,12 +26,22 @@ test('Zeilen aus der KI: Kostenart zugeordnet, Cent, nicht gelesener Lohnanteil 
   ])
 })
 
-test('Zeilen aus der KI: Finanzierung und Instandsetzung werden über die Beschreibung nicht umlagefähig, nie Heizung', () => {
-  const lines = linesFromExtraction({
-    vendor: 'Bank',
-    positions: ['Darlehenszinsen Heizung', 'Instandsetzung Heizung', 'Kontoführungsgebühren'].map((description) => ({ description, category: 'Sonstige Betriebskosten', amountEur: 100 })),
-  })
-  assert.deepEqual(lines.map((l) => [l.category, l.categoryGuessed]), Array(3).fill(['Nicht umlagefähig', true]))
+test('Zeilen aus der KI: Zinsen nicht umlagefähig, Tilgung und Rate offen, gleich was die KI nennt (#1207)', () => {
+  const of = (description: string, category: string) => linesFromExtraction({ vendor: 'Bank', positions: [{ description, category, amountEur: 100 }] }).map((l) => [l.category, l.categoryGuessed])[0]
+  assert.deepEqual(of('Darlehenszinsen Heizung', 'Sonstige Betriebskosten'), ['Nicht umlagefähig', true])
+  assert.deepEqual(of('Instandsetzung Heizung', 'Sonstige Betriebskosten'), ['Nicht umlagefähig', true])
+  for (const category of ['Sonstige Betriebskosten', 'Nicht umlagefähig', 'Heizung und Warmwasser', 'Tilgung']) assert.deepEqual(of('Kreditrate Heizung', category), ['', false], category)
+  // Die Kostenarten der Rücklage nennt die KI aus der Hausgeldabrechnung, die Beschreibung allein sagt es nicht
+  assert.deepEqual(of('Dachsanierung', 'Entnahme Erhaltungsrücklage'), ['Entnahme Erhaltungsrücklage', false])
+})
+
+test('Eine Zeile ohne Kostenart ist rot, sagt warum und lässt sich so nicht buchen (#1207)', () => {
+  const of = (description: string) => scorePosition({ category: '', description, amountCents: 50000, labor35aCents: 0, matchedByDesc: false, vendor: 'Bank', detectedYear: 2025, targetYear: 2025, existingItems: [] })
+  assert.equal(of('Kreditrate').level, 'rot')
+  assert.ok(of('Kreditrate').reasons.some((r) => /Nur die Zinsen sind Werbungskosten, die Tilgung nicht/.test(r)))
+  assert.deepEqual(of('Unlesbar').reasons, ['Kategorie unklar - bitte zuordnen'])
+  const built = costItemBody(lineDraft({ description: 'Kreditrate', category: '', amountCents: 50000, labor35aCents: null, key: 'area', allocation: null, externalTotalCents: null }, { vendor: 'Bank', invoiceFile: 'r.pdf' }, []), [], calendarPeriod(2025))
+  assert.deepEqual(built, { error: 'Bitte wählen Sie die Kostenart.' })
 })
 
 test('Jahr aus dem Beleg: erst der Leistungszeitraum, dann das Rechnungsdatum, sonst keines', () => {

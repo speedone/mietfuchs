@@ -278,7 +278,7 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
                 <tbody key={line.idx}><tr>
                   <td><span className="ampel gruen" /></td>
                   <td colSpan={3}>
-                    {line.description} · {line.category}
+                    {line.description}{line.category && ` · ${line.category}`}
                     <div className="muted">{line.itemParts && line.partsDeleted
                       // Teile gelöscht (#1027): nur, was übrig ist; der Betrag der Zeile steht so nicht mehr in den Kosten.
                       ? `✓ ${line.state === 'created' ? 'angelegt' : 'verknüpft'}; übrig ist ${line.itemParts.map((p) => `${p.periodLabel} ${fmtEuro(p.amountCents)}`).join(', ')}, übrige Teile gelöscht`
@@ -359,6 +359,7 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
                   <td data-label="Kostenart">
                     <select aria-label="Kostenart" value={row.category}
                       onChange={(e) => patch(line.idx, { category: e.target.value, externalTotalAmount: '', taxUnitId: undefined, ...aiPositionDefaults(e.target.value, units, [], keyContext, row.description) })}>
+                      {row.category === '' && <option value="">Bitte wählen</option>}
                       {categoryOptions(row.category).map((c) => <option key={c}>{c}</option>)}
                     </select>
                   </td>

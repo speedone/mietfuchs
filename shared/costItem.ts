@@ -176,6 +176,8 @@ function amountsOf(m: Record<string, number | null>): Record<string, number> | n
 
 export function costItemBody(d: CostItemDraft, units: readonly Unit[], period: PeriodKey): BuildResult {
   if (!d.description.trim()) return { error: 'Bitte eine Beschreibung angeben.' }
+  // Eine Belegzeile, zu der Mietfuchs bewusst keine Kostenart vorschlägt (#1207)
+  if (d.category === '') return { error: 'Bitte wählen Sie die Kostenart.' }
   const amount = d.amountCents
   const labor = d.labor35aCents
   const problem = amountProblem(amount, labor, d.category)

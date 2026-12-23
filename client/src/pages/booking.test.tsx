@@ -422,6 +422,19 @@ test('eine Kostenart, die es in der Liste nicht gibt, steht im Auswahlfeld als g
   expect(kostenart.value).toBe('Hausmeister (alt)')
 })
 
+test('eine Kreditrate steht ohne Kostenart da, die Auswahl fragt und der Grund steht dabei (#1207)', async () => {
+  fake = fakeBooking({ items: [], units: UNITS })
+  extraction = { vendor: 'Bank', invoiceDate: `${YEAR}-03-01`, positions: [{ description: 'Kreditrate Heizung', category: 'Heizung und Warmwasser', amountEur: 900 }] }
+  const { container } = intake()
+  await upload(container)
+  expect((await actionOf('Kreditrate Heizung')).value).toBe('')
+  const kostenart = screen.getByRole('combobox', { name: 'Kostenart' })
+  if (!(kostenart instanceof HTMLSelectElement)) return assert.fail('die Kostenart ist kein Auswahlfeld')
+  expect(kostenart.value).toBe('')
+  expect(kostenart.selectedOptions[0]?.textContent).toBe('Bitte wählen')
+  expect(container.textContent).toMatch(/Nur die Zinsen sind Werbungskosten, die Tilgung nicht/)
+})
+
 // Eine Eingabe, die nach dem Einfügen der Karte, aber vor Reacts nachgelagerten Effekten ankommt,
 // darf nicht verloren gehen. So geschah es: Der Effekt, der die Eingaben bei neuer Gestalt der
 // Zeilen zurücksetzt, lief auch beim ersten Einfügen und überschrieb, was schon eingegeben war.
@@ -951,10 +964,10 @@ const betrifft = (scope: HTMLElement = document.body): HTMLSelectElement => {
 
 test('#932: nicht umlagefähige Zeile: „Betrifft“ zeigt die gewählte Wohnung, gebucht wird sie als Direktzuordnung', async () => {
   fake = fakeBooking({ items: [], units: UNITS })
-  extraction = invoice([{ description: 'Badsanierung', category: 'Nicht umlagefähig', amountEur: 4500 }], 'Sanitär Beispiel')
+  extraction = invoice([{ description: 'Badreparatur', category: 'Nicht umlagefähig', amountEur: 4500 }], 'Sanitär Beispiel')
   const { container } = intake()
   await upload(container)
-  fireEvent.change(await actionOf('Badsanierung'), { target: { value: 'create' } })
+  fireEvent.change(await actionOf('Badreparatur'), { target: { value: 'create' } })
   const field = betrifft()
   // Vorgabe wie bisher: das ganze Gebäude, und angezeigt ist, was gesendet wird.
   expect(field.value).toBe('')
@@ -971,7 +984,7 @@ test('#932: nicht umlagefähige Zeile: „Betrifft“ zeigt die gewählte Wohnun
   expect(betrifft().value).toBe('')
   fireEvent.change(betrifft(), { target: { value: 'u1' } })
   await previewAndBook()
-  await waitFor(() => expect(fake.items.map((i) => [i.description, i.key, i.directUnitId ?? null])).toEqual([['Badsanierung', 'direct', 'u1']]), SLOW)
+  await waitFor(() => expect(fake.items.map((i) => [i.description, i.key, i.directUnitId ?? null])).toEqual([['Badreparatur', 'direct', 'u1']]), SLOW)
 })
 
 test('#932: ohne Wohnungen im Objekt gibt es kein Feld „Betrifft“; gebucht wird wie bisher für das ganze Gebäude', async () => {

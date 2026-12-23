@@ -244,7 +244,8 @@ export function editedGreenLines(view: AssessmentView, rows: Record<number, RowD
 // steht hier nur, wenn sie gespeichert ist.
 export function categoryOptions(stored: string): string[] {
   const list = CATEGORIES.filter((c) => c !== GEWERBE_ONLY_CATEGORY || c === stored)
-  return list.includes(stored) ? list : [...list, stored]
+  // Leer ist keine Kostenart: Die Auswahl zeigt dafür „Bitte wählen“ (#1207).
+  return stored === '' || list.includes(stored) ? list : [...list, stored]
 }
 
 const laborText = (c: number | null): string => (c === null ? 'keiner' : fmtEuro(c))

@@ -50,38 +50,83 @@ export const isReserveCategory = (category: string): boolean => category === RES
 export const NOT_ALLOCABLE: readonly string[] = ['Nicht umlagefähig', RESERVE_CONTRIBUTION_CATEGORY, RESERVE_WITHDRAWAL_CATEGORY]
 export const isNotAllocable = (category: string): boolean => NOT_ALLOCABLE.includes(category)
 
-// Was auch neben dem Namen einer umlagefähigen Kostenart nicht umlagefähig ist (#1207): Finanzierung und Konto (keine
-// Betriebskosten nach § 1 Abs. 1, § 2 BetrKV), dazu Verwaltervergütung, Steuerberater und Instandsetzung (§ 1 Abs. 2 BetrKV).
+// ---------- Was keine Betriebskosten sind (#1207) ----------
+//
 // Bewusst eng, denn der Text kann auch ein Dateiname sein oder die Bank nennen: „Verzugszinsen“, „Ratenzahlung“,
 // „Kreditkarte“, „Kreditor“, „Kredit- und Hausbank“, „Darlehnskasse“, eine Darlehensnummer und „Schädlingsvertilgung“
 // zählen nicht. Bindestrich und Leerzeichen gelten gleich, denn die Aufrufer mit Dateinamen ersetzen den Bindestrich.
-const NEVER_OPERATING = new RegExp([
-  '^zinsen\\b', '(schuld|kredit|kontokorrent|hypotheken|soll|finanzierungs|bereitstellungs)zins', 'zinsaufw',
-  'darlehe?n(?!s?[-\\s]*(kasse|bank|nr|nummer|konto))', 'kredite?\\b(?![-\\s]*(karte|institut|(und[-\\s]+\\w*)?bank))',
-  'kredit(rate|tilgung|kosten|vertrag|(ausfall)?versicherung)', 'restschuldversicherung', 'hypothekenrate', 'kfw[-\\s]*rate',
-  'finanzierung\\b', 'finanzierungs(kosten|rate)', '\\b(sonder)?tilgung', 'annuit(ä|ae)t', 'vorf(ä|ae)lligkeitsentsch',
-  'kontof(ü|ue)hrung', 'instandsetz', 'steuerberat', 'verwalter(verg(ü|ue)t|geb(ü|ue)hr|kosten|honorar)',
-].join('|'))
+// Ohne Lookbehind, den ältere Safari-Fassungen nicht lesen.
+
+// Zinsen für Geliehenes: keine Betriebskosten (§ 1 Abs. 1, § 2 BetrKV), aber Werbungskosten (§ 9 Abs. 1 Satz 3 Nr. 1 EStG).
+// Erbbauzinsen gelten als Fremdkapitalkosten (§ 21 Abs. 1 II. BV).
+const LOAN_INTEREST = /(schuld|kredit|kontokorrent|hypotheken|soll|finanzierungs|bereitstellungs|darlehe?ns|erbbau)[-\s]*zins|zinsaufw|zinsanteil/
+const INTEREST = new RegExp(`^zinsen\\b|${LOAN_INTEREST.source}`)
+// Eine Rate enthält Zinsen und Tilgung.
+const REPAYMENT = /\b(sonder|darlehe?ns?|kredit|hypotheken)?tilgung|(kredit|darlehe?ns?|hypotheken|finanzierungs|kfw)[-\s]*rate|\brate\b.*(kredit\b|darlehe?n)|annuit(ä|ae)t/
+const LOAN = /darlehe?n(?!s?[-\s]*(kasse|bank|nr|nummer|konto))|kredite?\b(?![-\s]*(karte|institut|(und[-\s]+\w*)?bank))|kreditvertrag|finanzierung\b/
+const DEPENDS_ON_OCCASION = /disagio|damnum|vorf(ä|ae)lligkeitsentsch|restschuldversicherung|kredit(kosten|(ausfall)?versicherung)|finanzierungskosten|rechtsanw(a|ä)lt|anwalts?(kosten|geb(ü|ue)hr|honorar)|notar(kosten|geb(ü|ue)hr)|makler(provision|courtage|geb(ü|ue)hr|kosten|honorar)|sanierung(?!sgebiet)/
+const ACCOUNT_COSTS = /kontof(ü|ue|u)hrung|bankgeb(ü|ue)hr|bankspesen/
+
+export const LOAN_REPAYMENT_TEXT = 'Nur die Zinsen sind Werbungskosten, die Tilgung nicht. Erfassen Sie nur den Zinsanteil laut Bank, als „Nicht umlagefähig“.'
+export const OCCASION_TEXT = 'Auf Wohnraummieter lässt sich das nicht umlegen. Für die Steuer kommt es auf den Anlass an: Es können Werbungskosten sein, aber auch Anschaffungs- oder Herstellungskosten, die nur über die Abschreibung zählen. Klären Sie das, bevor Sie es als „Nicht umlagefähig“ erfassen.'
+export const RESERVE_INTEREST_TEXT = 'Zinsen auf die Rücklage sind Einnahmen und keine Zuführung. Erfassen Sie sie nicht als Kosten.'
+
+const RESERVE = /r(ü|ue|u)cklage/
+const RESERVE_CONTRIBUTION = /zuf(ü|ue|u)hrung/
+// Eine Entnahme oder eine Zahlung „aus der Rücklage“ ist keine Zuführung: Sie ist in dem Jahr Werbungskosten, in dem die
+// Gemeinschaft das Geld ausgibt.
+const RESERVE_WITHDRAWAL = /entnahme|\baus\s+(der|dem)\b/
+// Zinsen und Kontokosten der Rücklage bewegen sie nicht (#1207), außer der Text nennt eine Zuführung oder Entnahme.
+const besideReserve = (s: string): boolean => (/zins/.test(s) || ACCOUNT_COSTS.test(s)) && !RESERVE_CONTRIBUTION.test(s) && !/entnahme/.test(s)
+// Woran eine Beschreibung nach Zuführung oder Entnahme aussieht (#143, #96), für den Vorschlag und die Steuerübersicht.
+// Wer „Zuführung“ schreibt, meint sie, auch „aus dem Hausgeld“.
+export function looksLikeReserveContribution(text: string): boolean {
+  const s = text.toLowerCase()
+  return RESERVE.test(s) && !besideReserve(s) && (RESERVE_CONTRIBUTION.test(s) || !RESERVE_WITHDRAWAL.test(s))
+}
+export function looksLikeReserveWithdrawal(text: string): boolean {
+  const s = text.toLowerCase()
+  return RESERVE.test(s) && !besideReserve(s) && !looksLikeReserveContribution(s)
+}
+
+// Der Satz, warum Mietfuchs zu dieser Beschreibung keine Kostenart vorschlägt, sonst null: Umlagefähig ist es nicht, aber
+// „Nicht umlagefähig“ zählte es ganz zu den Werbungskosten, und das stimmt für Tilgung nie und für den Rest nicht immer.
+export function unclearCostText(text: string): string | null {
+  const s = text.trim().toLowerCase().replace(/(ohne|außer)\s+tilgung/g, '')
+  if (RESERVE.test(s)) return besideReserve(s) && !ACCOUNT_COSTS.test(s) && !LOAN_INTEREST.test(s) ? RESERVE_INTEREST_TEXT : null
+  if (/zinsanteil/.test(s)) return null
+  if (REPAYMENT.test(s)) return LOAN_REPAYMENT_TEXT
+  if (INTEREST.test(s)) return null
+  if (DEPENDS_ON_OCCASION.test(s)) return OCCASION_TEXT
+  return LOAN.test(s) && !/\bzinsen\b/.test(s) && !ACCOUNT_COSTS.test(s) ? LOAN_REPAYMENT_TEXT : null
+}
+// Nur Tilgung und Raten, für den Hinweis der Steuerübersicht zu schon erfassten Positionen.
+export const looksLikeRepayment = (text: string): boolean => unclearCostText(text) === LOAN_REPAYMENT_TEXT
+
+// Auch neben dem Namen einer umlagefähigen Kostenart nicht umlagefähig: „Darlehenszinsen Heizung“, „Instandsetzung Müllplatz“
+// (§ 1 Abs. 2 BetrKV für Verwaltung und Instandsetzung).
+const NEVER_OPERATING = new RegExp(`${INTEREST.source}|kontof(ü|ue)hrung|instandsetz|steuerberat|verwalter(verg(ü|ue)t|geb(ü|ue)hr|kosten|honorar)`)
 // Zählt nur, wenn keine andere Kostenart im Text steht: Es kann ein Nebenbetrag sein („Abwasser inkl. Zinsen“) oder der
 // Empfänger der Rechnung („Heizkostenabrechnung Hausverwalter Meier“).
-const NOT_OPERATING_ALONE = /\bzinsen\b|bankgeb(ü|ue)hr|verwalter|darlehe?ns?[-\s]*(nr|nummer|konto)/
+const NOT_OPERATING_ALONE = /\bzinsen\b|bankgeb(ü|ue)hr|bankspesen|verwalter/
+// Behörden als Absender sind keine Verwaltungskosten: „Stadtverwaltung Grundsteuer“.
+const AUTHORITY = /(stadt|gemeinde|kreis|bezirks|kommunal|landes|amts|finanz)verwaltung|verwaltungs(gemeinschaft|verband)/g
 
 // Ordnet eine frei formulierte Kategorie (z. B. aus der KI-Auswertung) der
-// nächstliegenden Betriebskostenart zu, statt hart auf „Sonstige“ zu fallen.
+// nächstliegenden Betriebskostenart zu, statt hart auf „Sonstige“ zu fallen. Leer heißt: Mietfuchs schlägt bewusst keine
+// Kostenart vor (`unclearCostText` sagt, warum); wer das Ergebnis anzeigt, lässt wählen.
 export function matchCategory(raw: string): string {
   if (CATEGORIES.includes(raw)) return raw
-  const s = raw.trim().toLowerCase()
+  if (unclearCostText(raw) !== null) return ''
+  const s = raw.trim().toLowerCase().replace(AUTHORITY, '')
   // Vor allen umlagefähigen Kostenarten: „Darlehenszinsen Heizung“, „Instandsetzung Müllplatz“ (#1207).
   const neverOperating = NEVER_OPERATING.test(s)
   // „Müller“ ist ein Name, „Müllerfassung“ nicht.
   if (!neverOperating && /müll(?!er\b)|abfall|restabfall|biotonne|wertstoff/.test(s)) return 'Müllabfuhr'
-  // Vor „Instandhaltung“: Die Instandhaltungsrücklage ist die Zuführung zur Erhaltungsrücklage (#143).
-  // Eine Entnahme oder eine Zahlung „aus der Rücklage“ ist keine Zuführung; dieselbe Regel wie
-  // `looksLikeReserveContribution` in server/src/calc.ts.
-  if (/r(ü|ue|u)cklage/.test(s) && (/zuf(ü|ue|u)hrung/.test(s) || !/entnahme|\baus\s+(der|dem)\b/.test(s))) return 'Zuführung Erhaltungsrücklage'
-  // Eine Entnahme oder Zahlung aus der Rücklage ist eine bezahlte Erhaltungsmaßnahme: nicht
-  // umlagefähig, aber Werbungskosten (zweite Browserabnahme), seit #96 mit eigener Kostenart.
-  if (/r(ü|ue|u)cklage/.test(s)) return RESERVE_WITHDRAWAL_CATEGORY
+  // Vor „Instandhaltung“: Die Instandhaltungsrücklage ist die Zuführung zur Erhaltungsrücklage (#143). Eine Entnahme oder
+  // Zahlung daraus ist eine bezahlte Erhaltungsmaßnahme mit eigener Kostenart (#96).
+  if (looksLikeReserveContribution(s)) return RESERVE_CONTRIBUTION_CATEGORY
+  if (looksLikeReserveWithdrawal(s)) return RESERVE_WITHDRAWAL_CATEGORY
   // Reparaturen, Instandhaltung und Dämmung zuerst: „Heizungsreparatur“ ist nicht umlagefähig und
   // darf nicht über „heiz“ zur Heizkostenart werden.
   if (/instandhalt|reparatur|dämmung|verwaltung|nicht umlage/.test(s)) return 'Nicht umlagefähig'
@@ -102,6 +147,7 @@ export function matchCategory(raw: string): string {
   if (/aufzug|lift/.test(s)) return 'Aufzug'
   if (/kabel|antenne|breitband/.test(s)) return 'Kabel/Antenne'
   if (NOT_OPERATING_ALONE.test(s)) return 'Nicht umlagefähig'
+  if (/darlehe?ns?[-\s]*(nr|nummer|konto)/.test(s)) return ''
   return 'Sonstige Betriebskosten'
 }
 

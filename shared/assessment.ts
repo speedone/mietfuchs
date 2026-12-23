@@ -7,7 +7,7 @@ import { calendarContext, calendarPeriod, calendarYearPeriod, formatDayRange, is
 import { HEATING_CATEGORY } from './heating.ts'
 import { linesMismatch, lineRoot, settlementKeyOf, type ComparedPlant } from './heatingPeriod.ts'
 import { allocationOf, previousAllocation, type Allocation } from './allocation.ts'
-import { defaultKeyFor, isNotAllocable } from './categories.ts'
+import { defaultKeyFor, isNotAllocable, isReserveCategory, unclearCostText } from './categories.ts'
 import { sameCostCandidates } from './duplicates.ts'
 import { euro } from './costItem.ts'
 
@@ -56,7 +56,10 @@ export function scorePosition(ctx: PositionCtx): { level: TrafficLight; reasons:
   // Eine Gutschrift (#139) wird übernommen, aber nie ungesehen: Sie senkt die Kosten des Jahres.
   if (ctx.amountCents < 0) s.bump('gelb', 'Gutschrift - senkt die Kosten des Jahres')
   if (isNotAllocable(ctx.category)) s.bump('rot', 'nicht umlagefähig - trägt der Vermieter')
-  if (ctx.category === 'Sonstige Betriebskosten') s.bump('rot', 'Kategorie unklar - bitte zuordnen')
+  // Tilgung, Kreditrate und Ähnliches (#1207): der Grund, warum keine Kostenart vorgeschlagen ist
+  const unclear = isReserveCategory(ctx.category) ? null : unclearCostText(ctx.description ?? '')
+  if (unclear !== null) s.bump('rot', unclear)
+  else if (ctx.category === 'Sonstige Betriebskosten' || ctx.category === '') s.bump('rot', 'Kategorie unklar - bitte zuordnen')
   if (ctx.detectedYear == null) s.bump('rot', 'Rechnungsjahr nicht erkannt')
 
   const vendor = ctx.vendor.trim().toLowerCase()
@@ -409,8 +412,8 @@ export function heatingSwitchText(lineCategory: string, targetCategory: string):
   const fromHeating = lineCategory === HEATING_CATEGORY
   if (fromHeating === (targetCategory === HEATING_CATEGORY)) return null
   return fromHeating
-    ? `Die Kostenart der Zeile (${lineCategory}) wird zu ${targetCategory}; sie wird dann nicht nach Verbrauch verteilt.`
-    : `Die Kostenart der Zeile (${lineCategory}) wird zu ${targetCategory}; sie wird dann mit den Heizkosten nach der Heizkostenverordnung verteilt.`
+    ? `Die Kostenart der Zeile (${lineCategory || 'noch offen'}) wird zu ${targetCategory}; sie wird dann nicht nach Verbrauch verteilt.`
+    : `Die Kostenart der Zeile (${lineCategory || 'noch offen'}) wird zu ${targetCategory}; sie wird dann mit den Heizkosten nach der Heizkostenverordnung verteilt.`
 }
 
 // ---------- Notizen einer E-Rechnung (#189) ----------

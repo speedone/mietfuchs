@@ -30,7 +30,7 @@ import {
   chimneySweepQuestion,
   notAgreedDroppedText,
   toCentralHeating,
-  amountsSumText, AMOUNTS_FEE_HELP, AMOUNTS_HELP, showsAmountsFeeHelp, showsIncludesWater, INCLUDES_WATER_LABEL, INCLUDES_WATER_WHEN, INCLUDES_WATER_HELP, INCLUDES_WATER_CO2_HELP, waterTwiceHints, smokeDetectorHint,
+  amountsSumText, AMOUNTS_FEE_HELP, AMOUNTS_HELP, showsAmountsFeeHelp, showsIncludesWater, INCLUDES_WATER_LABEL, INCLUDES_WATER_WHEN, INCLUDES_WATER_HELP, INCLUDES_WATER_CO2_HELP, waterTwiceHints, descriptionHint,
   externalHint,
   externalMismatch,
   tenanciesForAmounts,
@@ -1591,7 +1591,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
             {form.category === HEATING_CATEGORY && ownPlant && ownPlant.options.length > 0 && (
               <HeatingPeriodSelect options={ownPlant.options} value={heatingPeriod || (ownPlant.options[0]?.value ?? '')} onChange={setHeatingPeriod} />
             )}
-            <Field label="Beschreibung" required hint={smokeDetectorHint(form) ?? undefined} {...formErrors.field('description')}>
+            <Field label="Beschreibung" required hint={descriptionHint(form) ?? undefined} {...formErrors.field('description')}>
               <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="z. B. Grundsteuer 2025" />
             </Field>
             <Field label="Rechnungssteller">

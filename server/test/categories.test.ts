@@ -3,13 +3,13 @@
 // auseinander, schlüge die KI eine Kostenart vor, die die Oberfläche nicht kennt, oder eine
 // Kostenart landete in der Steuerübersicht unter „Sonstige Werbungskosten“, ohne dass es jemand
 // bemerkt. Dieser Test hält sie zusammen; aufgefallen ist die Lücke beim Hinzufügen von
-import { GEWERBE_ONLY_CATEGORY, GEWERBE_ONLY_HINT } from '../../shared/categories.ts'
+import { GEWERBE_ONLY_CATEGORY, GEWERBE_ONLY_HINT, unclearCostText } from '../../shared/categories.ts'
 // „Heizung und Warmwasser“ (#93).
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CATEGORIES, NOT_ALLOCABLE as CLIENT_NOT_ALLOCABLE, matchCategory } from '../../client/src/types.ts'
-import { ANLAGE_V_GROUP, ANLAGE_V_GROUP_ORDER, HEATING_CATEGORY, NOT_ALLOCABLE_CATEGORIES, RESERVE_CATEGORY, RESERVE_WITHDRAWAL_CATEGORY, isNotAllocable, looksLikeReserveContribution } from '../src/calc.ts'
+import { ANLAGE_V_GROUP, ANLAGE_V_GROUP_ORDER, HEATING_CATEGORY, NOT_ALLOCABLE_CATEGORIES, RESERVE_CATEGORY, RESERVE_WITHDRAWAL_CATEGORY, isNotAllocable, looksLikeReserveContribution, looksLikeReserveWithdrawal } from '../src/calc.ts'
 import { EXTRACT_CATEGORIES } from '../src/extract.ts'
 import { GENERAL_POWER_CATEGORY } from '../../shared/operatingPower.ts'
 
@@ -88,75 +88,87 @@ test('#316 Kostenart „Sonstige, nur Gewerbe laut Vertrag“: in der Liste, uml
   assert.match(GEWERBE_ONLY_HINT, /BGH XII ZR 22\/07 Rn\. 16/)
 })
 
-// Finanzierungskosten sind keine Betriebskosten (§ 1 Abs. 1, § 2 BetrKV), Verwaltung und Instandsetzung nimmt § 1 Abs. 2 aus.
-test('Finanzierungskosten sind nicht umlagefähig, auch neben dem Namen einer umlagefähigen Kostenart', () => {
-  for (const text of [
-    'Schuldzinsen', 'Darlehenszinsen', 'Darlehnszinsen 2025', 'Zinsen Darlehen', 'Zinsen', 'Zinsen 2025', 'Zinsen Sparkasse', 'Bereitstellungszinsen', 'Sollzinsen',
-    'Hypothekenzinsen', 'Kreditrate', 'Kredit-Rate', 'Rate Immobilienkredit', 'Kreditzinsen', 'Darlehen', 'Darlehensrate', 'Baufinanzierung', 'Finanzierungskosten',
-    'Tilgung', 'Sondertilgung', 'Zins und Tilgung', 'Annuität', 'Annuitaet', 'Annuitätendarlehen', 'Vorfälligkeitsentschädigung',
-    'Kontoführung', 'Kontoführungsgebühren', 'Kontofuehrung', 'Bankgebühren', 'Bankgebuehren',
-    'Darlehenszinsen Heizung', 'Zinsen für die neue Heizung', 'Kredit Aufzug', 'Restschuldversicherung', 'Darlehen Müller', 'Kontokorrentzinsen',
-  ]) assert.equal(matchCategory(text), 'Nicht umlagefähig', text)
+// #1207: Zinsen sind keine Betriebskosten (§ 1 Abs. 1, § 2 BetrKV), Verwaltung und Instandsetzung nimmt § 1 Abs. 2 aus.
+// Erbbauzinsen gelten als Fremdkapitalkosten (§ 21 Abs. 1 II. BV).
+const NOT = 'Nicht umlagefähig'
+const OPEN = ''
+const all = (expected: string, texts: readonly string[]) => { for (const t of texts) assert.equal(matchCategory(t), expected, t) }
+
+test('Zinsen, Kontokosten, Verwalter, Instandsetzung und Steuerberater sind nicht umlagefähig (#1207)', () => {
+  all(NOT, [
+    'Schuldzinsen', 'Darlehenszinsen', 'Darlehnszinsen 2025', 'Zinsen Darlehen', 'Darlehen Zinsen 2025', 'Zinsen', 'Zinsen 2025', 'Zinsen Sparkasse', 'Bereitstellungszinsen',
+    'Sollzinsen', 'Hypothekenzinsen', 'Kreditzinsen', 'Kontokorrentzinsen', 'Darlehenszinsen Heizung', 'Zinsen für die neue Heizung', 'Zinsaufwendungen Heizung',
+    'Zinsanteil Kreditrate 2025', 'Darlehenszinsen ohne Tilgung', 'Darlehenszinsen Müller', 'Erbbauzins', 'Erbbauzinsen 2025',
+    'Kontoführung', 'Kontoführungsgebühren', 'Kontofuehrung', 'Bankgebühren', 'Bankgebuehren', 'Bankspesen',
+    'Verwaltervergütung', 'WEG-Verwaltergebühr', 'Hausverwalter', 'Hausverwalter Müller', 'Verwaltervergütung Müller GmbH', 'Hausverwaltung', 'Verwaltungskosten',
+    'Instandsetzung Heizung', 'Instandsetzung Müllplatz', 'Steuerberater', 'Steuerberater Müller', 'Steuerberatungskosten',
+  ])
 })
 
-test('keine falschen Treffer der Finanzierung: die Kostenart des Belegs bleibt', () => {
+test('Tilgung und Kreditrate bleiben offen, nie umlagefähig und nie still Werbungskosten (#1207)', () => {
+  all(OPEN, [
+    'Tilgung', 'Sondertilgung', 'Zins und Tilgung', 'Zinsen und Tilgung', 'Darlehenstilgung Heizung', 'Kreditrate', 'Kredit-Rate', 'Kreditrate Heizung', 'Rate Immobilienkredit',
+    'Darlehensrate', 'Hypothekenrate Heizung', 'KfW-Rate Heizung', 'Annuität', 'Annuitaet', 'Annuitätendarlehen', 'Darlehen', 'Darlehen Müller', 'Darlehen Nr. 123',
+    'Kredit Aufzug', 'Kredit Volksbank', 'Baufinanzierung', 'Finanzierung Heizung',
+  ])
+  for (const t of ['Tilgung', 'Kreditrate Heizung', 'Zinsen und Tilgung']) assert.match(unclearCostText(t) ?? '', /Nur die Zinsen sind Werbungskosten, die Tilgung nicht\. .*Zinsanteil laut Bank/, t)
+  for (const t of ['Darlehenszinsen', 'Zinsanteil Kreditrate 2025', 'Darlehenszinsen ohne Tilgung', 'Grundsteuer', 'Reparatur Dach', 'Schädlingsvertilgung', '']) assert.equal(unclearCostText(t), null, t)
+})
+
+test('Was je nach Anlass Anschaffungskosten oder zu verteilen ist, bleibt offen (#1207)', () => {
+  const texts = ['Disagio', 'Damnum', 'Vorfälligkeitsentschädigung', 'Vorfaelligkeitsentschaedigung Heizung', 'Restschuldversicherung', 'Kreditausfallversicherung', 'Finanzierungskosten',
+    'Rechtsanwalt', 'Rechtsanwaltskosten', 'Anwaltskosten', 'Notarkosten', 'Maklerprovision', 'Sanierung', 'Dachsanierung', 'Sanierung Heizung', 'Kanalsanierung']
+  all(OPEN, texts)
+  for (const t of texts) assert.match(unclearCostText(t) ?? '', /Anschaffungs- oder Herstellungskosten/, t)
+})
+
+test('keine falschen Treffer: Banknamen, Nebenbeträge, Empfänger und Behörden ändern die Kostenart nicht (#1207)', () => {
   for (const [text, expected] of [
     ['Abwassergebühren inkl. Verzugszinsen', 'Wasser/Abwasser'],
     ['Verzugszinsen Wasserversorger', 'Wasser/Abwasser'],
     ['Abfallgebühren und Zinsen', 'Müllabfuhr'],
     ['Heizöl, Zinsen für Zahlungsziel', 'Heizung und Warmwasser'],
     ['Gebäudeversicherung Ratenzahlung', 'Sach- und Haftpflichtversicherung'],
-    ['Ratenzahlungszuschlag Haftpflicht', 'Sach- und Haftpflichtversicherung'],
+    ['Gebäudeversicherung über Versicherungsmakler', 'Sach- und Haftpflichtversicherung'],
+    ['Gebäudeversicherung, Darlehen Nr. 123 Sicherungsschein', 'Sach- und Haftpflichtversicherung'],
     ['Grundsteuer 1. Rate', 'Grundsteuer'],
     ['Heizöl, bezahlt mit Kreditkarte', 'Heizung und Warmwasser'],
+    ['Heizöl Kredit Karte', 'Heizung und Warmwasser'],
     ['Wasser Kreditor 4711', 'Wasser/Abwasser'],
+    ['Wasser Restschuld 2024', 'Wasser/Abwasser'],
+    ['Wasser inkl. Bankgebühren Rücklastschrift', 'Wasser/Abwasser'],
+    ['Wasser Spar und Darlehens Kasse', 'Wasser/Abwasser'],
     ['Gartenpflege Kreditinstitut Musterstadt', 'Gartenpflege'],
     ['Hausmeister, Konto Spar- und Darlehnskasse', 'Hauswart'],
     ['Hausmeister, Konto Kredit- und Hausbank', 'Hauswart'],
-    ['Schädlingsvertilgung', 'Sonstige Betriebskosten'],
-    ['Ungeziefervertilgung Garten', 'Gartenpflege'],
-    ['Verzugszinsen', 'Sonstige Betriebskosten'],
-    ['Kautionszinsen', 'Sonstige Betriebskosten'],
-  ] as const) assert.equal(matchCategory(text), expected, text)
-})
-
-test('Verwalter, Instandsetzung und Steuerberater sind nicht umlagefähig wie Verwaltung und Instandhaltung', () => {
-  for (const text of ['Verwaltervergütung', 'WEG-Verwaltergebühr', 'Hausverwalter', 'Instandsetzung Heizung', 'Steuerberater', 'Steuerberatungskosten']) {
-    assert.equal(matchCategory(text), 'Nicht umlagefähig', text)
-  }
-  assert.equal(matchCategory('Grundsteuerbescheid'), 'Grundsteuer')
-  // Die Rücklage behält ihre eigenen Kostenarten
-  assert.equal(matchCategory('Instandsetzungsrücklage'), RESERVE_CATEGORY)
-  assert.equal(matchCategory('Darlehenstilgung aus der Rücklage'), RESERVE_WITHDRAWAL_CATEGORY)
-  assert.equal(matchCategory('Instandsetzung Dach aus der Rücklage'), RESERVE_WITHDRAWAL_CATEGORY)
-})
-
-// Durchsicht: Beide Wege über den Dateinamen ersetzen Bindestriche vorher durch Leerzeichen.
-test('Finanzierung und Verwalter: Befunde der Durchsicht (#1207)', () => {
-  for (const [text, expected] of [
+    // Beide Wege über den Dateinamen ersetzen Bindestriche vorher durch Leerzeichen
     ['Hausmeister Kredit und Hausbank', 'Hauswart'],
     ['Hausmeister Kredit Bank', 'Hauswart'],
-    ['Heizöl Kredit Karte', 'Heizung und Warmwasser'],
-    ['Wasser Spar und Darlehens Kasse', 'Wasser/Abwasser'],
-    ['Wasser Restschuld 2024', 'Wasser/Abwasser'],
-    ['Gebäudeversicherung, Darlehen Nr. 123 Sicherungsschein', 'Sach- und Haftpflichtversicherung'],
-    ['Wasser inkl. Bankgebühren Rücklastschrift', 'Wasser/Abwasser'],
+    ['Schädlingsvertilgung', 'Sonstige Betriebskosten'],
     ['Unkrauttilgung Garten', 'Gartenpflege'],
+    ['Verzugszinsen', 'Sonstige Betriebskosten'],
+    ['Kautionszinsen', 'Sonstige Betriebskosten'],
     ['Grundsteuer Bescheid an Hausverwalter', 'Grundsteuer'],
     ['Heizkostenabrechnung Hausverwalter Meier', 'Heizung und Warmwasser'],
-    ['Müllabfuhr Stadtverwaltung', 'Müllabfuhr'],
+    ['Stadtverwaltung Grundsteuer', 'Grundsteuer'],
+    ['Stadtverwaltung Musterstadt Abwasser', 'Wasser/Abwasser'],
+    ['Gemeindeverwaltung Straßenreinigung', 'Straßenreinigung'],
+    ['Verwaltungsgemeinschaft Musterland Wasser', 'Wasser/Abwasser'],
+    ['Müllabfuhr Kreisverwaltung', 'Müllabfuhr'],
+    ['Stadtverwaltung', 'Sonstige Betriebskosten'],
     ['Müllerfassung', 'Müllabfuhr'],
-    ['Kredit Volksbank', 'Nicht umlagefähig'],
-    ['Darlehen Nr. 123', 'Nicht umlagefähig'],
-    ['Hypothekenrate Heizung', 'Nicht umlagefähig'],
-    ['Finanzierung Heizung', 'Nicht umlagefähig'],
-    ['Zinsaufwendungen Heizung', 'Nicht umlagefähig'],
-    ['KfW-Rate Heizung', 'Nicht umlagefähig'],
-    ['Vorfaelligkeitsentschaedigung Heizung', 'Nicht umlagefähig'],
-    ['Kreditausfallversicherung', 'Nicht umlagefähig'],
-    ['Hausverwalter Müller', 'Nicht umlagefähig'],
-    ['Verwaltervergütung Müller GmbH', 'Nicht umlagefähig'],
-    ['Steuerberater Müller', 'Nicht umlagefähig'],
-    ['Instandsetzung Müllplatz', 'Nicht umlagefähig'],
   ] as const) assert.equal(matchCategory(text), expected, text)
+})
+
+test('Rücklage: Zinsen und Kontoführung sind keine Zuführung, in Zuordnung und Steuerhinweis gleich (#1207)', () => {
+  all(OPEN, ['Zinsen Rücklage', 'Rücklagenzinsen 2025', 'Zinsen aus der Rücklage'])
+  assert.match(unclearCostText('Zinsen Rücklage') ?? '', /Einnahmen/)
+  all(NOT, ['Kontoführung Rücklagenkonto', 'Bankgebühren Rücklagenkonto', 'Darlehenszinsen Rücklage'])
+  all(RESERVE_CATEGORY, ['Instandsetzungsrücklage', 'Zuführung Rücklage inkl. Zinsen', 'Rücklage'])
+  all(RESERVE_WITHDRAWAL_CATEGORY, ['Instandsetzung Dach aus der Rücklage', 'Dachsanierung aus der Rücklage', 'Darlehenstilgung aus der Rücklage'])
+  for (const t of ['Zinsen Rücklage', 'Zinsen aus der Rücklage', 'Kontoführung Rücklagenkonto']) {
+    assert.equal(looksLikeReserveContribution(t), false, t)
+    assert.equal(looksLikeReserveWithdrawal(t), false, t)
+  }
+  assert.equal(looksLikeReserveWithdrawal('Dachsanierung aus der Rücklage'), true)
 })

@@ -5,7 +5,7 @@ import { EMPTY_SMALL_REPAIR_ASSIGN, smallRepairAssignBody, smallRepairAssignForm
 import { smokeDetectorKind, smokeDetectorText } from '../../shared/smokeDetector.ts'
 import type { BillingPeriod, CommercialShare, CostItem, CostKey, EquipmentKind, SelfSpanRange, SpreadYears, ExternalMeasure, HeatingEnergy, HeatingPart, HeatingTarget, HotWater, Meter, MeterRest, MeterRestKey, MeterRestTarget, MeterType, PeriodKey, PeriodRules, PropertyKind, SmallRepairAssignment, SplitPreviewPart, Tenancy, Unit } from './types'
 import { CATEGORIES, KEY_LABELS, METER_TYPE_LABELS, defaultKeyFor, isNotAllocable } from './types'
-import { GEWERBE_ONLY_CATEGORY, GEWERBE_ONLY_KEYS, isReserveCategory } from '../../shared/categories.ts'
+import { GEWERBE_ONLY_CATEGORY, GEWERBE_ONLY_KEYS, isReserveCategory, unclearCostText } from '../../shared/categories.ts'
 import { STANDARD_ONLY, standardMisplaced } from '../../shared/meterRest.ts'
 import { BROAD_CATEGORIES, PARTICIPANT_KEYS as SHARED_PARTICIPANT_KEYS, allocationOf, comparablePrevious, previousAllocation, sameAllocation, type Allocation } from '../../shared/allocation.ts'
 import { fmtDate, fmtEuro, parseEuro } from './api'
@@ -450,6 +450,11 @@ export function smokeDetectorHint(form: Pick<ItemForm, 'category' | 'description
   const kind = smokeDetectorKind(form.description)
   return kind === null ? null : smokeDetectorText(kind, null)
 }
+
+// Der Satz am Feld „Beschreibung“: Rauchwarnmelder (#714) oder Tilgung, Kreditrate und Ähnliches (#1207), auch an einer
+// schon erfassten Position. Ein Hinweis, keine Sperre.
+export const descriptionHint = (form: Pick<ItemForm, 'category' | 'description'>): string | null =>
+  smokeDetectorHint(form) ?? (isReserveCategory(form.category) ? null : unclearCostText(form.description))
 
 // ---------- Sammelbetrag des Messdienstes (#704) ----------
 

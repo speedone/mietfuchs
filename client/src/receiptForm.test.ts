@@ -41,6 +41,7 @@ describe('Kostenart aus dem Dateinamen', () => {
   test('Finanzierung ist nicht umlagefähig, neben einer anderen Kostenart fragt das Formular', () => {
     expect(categoryFromName('Darlehenszinsen_2025.pdf')).toBe('Nicht umlagefähig')
     expect(categoryFromName('Instandsetzung.pdf')).toBe('Nicht umlagefähig')
+    expect(categoryFromName('Kreditrate_2025.pdf')).toBe('')
     expect(categoryFromName('Heizung_Kreditrate.pdf')).toBe('')
     expect(categoryFromName('Hausmeister_Kredit-Bank.pdf')).toBe('Hauswart')
     expect(categoryFromName('Verzugszinsen_Wasser.pdf')).toBe('Wasser/Abwasser')

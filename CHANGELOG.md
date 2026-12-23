@@ -41,11 +41,16 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Wird ein „Rückgängig“ erst fertig, nachdem Sie schon weitergearbeitet haben, bleibt die neuere Meldung stehen und ein offenes
   Feld behält den Fokus; bei den Runden der Mieterhöhung bleibt auch die gewählte Runde
   ([#1196](https://github.com/speedone/mietfuchs/issues/1196)).
-- Erkennt Mietfuchs die Kostenart an der Beschreibung oder am Dateinamen eines Belegs, ordnet es Zinsen, Tilgung,
-  Kreditraten und Kontoführung jetzt „Nicht umlagefähig“ zu. Bisher kam „Sonstige Betriebskosten“ oder sogar eine andere
-  umlagefähige Kostenart heraus, etwa „Heizung und Warmwasser“ bei „Darlehenszinsen Heizung“. Dasselbe gilt für
-  Verwaltervergütung, Instandsetzung und Steuerberater. Auch die KI ist jetzt angewiesen, Kreditkosten so einzuordnen.
-  Bestehende Positionen ändern sich nicht: Haben Sie solche Kosten schon erfasst, prüfen Sie bitte deren Kostenart
+- Zinsen für einen Kredit, Erbbauzins, Kontoführung, Verwaltervergütung, Instandsetzung und Steuerberater erkennt Mietfuchs an
+  der Beschreibung oder am Dateinamen eines Belegs jetzt als „Nicht umlagefähig“. Bisher schlug es dafür teils umlagefähige
+  Kostenarten vor, etwa „Heizung und Warmwasser“ bei „Darlehenszinsen Heizung“
+  ([#1207](https://github.com/speedone/mietfuchs/issues/1207)).
+- Bei Tilgung, Kreditrate, Disagio, Anwalts-, Notar- und Maklerkosten oder einer Sanierung schlägt Mietfuchs keine Kostenart
+  mehr vor, sondern fragt und sagt, worauf es ankommt: Von einer Kreditrate sind nur die Zinsen Werbungskosten. Schon erfasste
+  Positionen ändern sich nicht; das Kostenformular und bei Tilgung und Raten auch die Seite Steuer weisen darauf hin
+  ([#1207](https://github.com/speedone/mietfuchs/issues/1207)).
+- Eine Stadtverwaltung als Absender macht aus Grundsteuer oder Abwasser keine Verwaltungskosten mehr, und Zinsen oder Kontoführung
+  des Rücklagenkontos gelten nicht mehr als Zuführung zur Erhaltungsrücklage
   ([#1207](https://github.com/speedone/mietfuchs/issues/1207)).
 
 ## [0.28.0] – 2026-12-23
