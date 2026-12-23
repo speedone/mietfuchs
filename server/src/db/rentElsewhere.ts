@@ -98,11 +98,12 @@ export async function keepingArrears<T>(db: Executor, write: () => Promise<T>): 
   return result
 }
 
-// Eine Wohnung hat in dieser Transaktion das Objekt gewechselt (`before` und `after`): Steht am neuen eine andere Angabe,
-// fragt der Server einmal nach. Nach allen Prüfungen des Wechsels, der Wurf rollt ihn zurück.
+// Eine Wohnung hat in dieser Transaktion das Objekt gewechselt (`before` und `after`): Steht am neuen eine andere Angabe
+// oder führt es Monate einer Ratenvereinbarung nicht (#1188), fragt der Server einmal nach. Nach allen Prüfungen des Wechsels, der Wurf rollt ihn zurück.
 export async function askMovedUnit(db: Executor, before: Pick<Unit, 'id' | 'propertyId'>, body: unknown): Promise<void> {
   const stock = await readStock(db)
-  if (!stock.properties.some((p) => p.rentElsewhereFrom !== undefined)) return
+  // Ohne die Angabe fragt nur, wer eine Ratenvereinbarung hat (#1188)
+  if (!stock.properties.some((p) => p.rentElsewhereFrom !== undefined) && !(stock.installmentPlans ?? []).some((p) => p.subject === 'arrears')) return
   const units: Unit[] = stock.units
   if (typeof body === 'object' && body !== null && Reflect.get(body, 'confirmRentElsewhere') === true) return
   const was = { ...stock, units: units.map((u) => (u.id === before.id ? { ...u, propertyId: before.propertyId } : u)) }

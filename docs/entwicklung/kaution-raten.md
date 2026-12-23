@@ -132,7 +132,9 @@ bestimmter Monate (`'arrears'`, `months` mit dem beim Anlegen offenen Betrag). S
   anderen Programm (#1119, auch nach dem Verschieben der Wohnung), ist dort nie etwas offen, und „vereinbart minus offen“
   nannte sie gezahlt. Sie stehen als `untracked` neben gezahlt und offen, auf den spätesten Raten; der Rückstand in calc.ts
   zieht denselben Betrag von den gestundeten Raten ab. Das Verschieben fragt mit dem Betrag, statt den Monat zu verlegen wie
-  `earliestElsewhere`: Am neuen Objekt steht er fest, und ein späterer ließe dessen übrige Mieten offen stehen.
+  `earliestElsewhere`: Am neuen Objekt steht er fest, und ein späterer ließe dessen übrige Mieten offen stehen. Ebenso die
+  Monate zwischen Vertragsbeginn (`contractStart`) und Beginn der Erfassung (#1188), etwa nach dem Verschieben in ein Objekt,
+  dessen Mieten erst später erfasst sind, oder nach dem Löschen der ersten Zahlung.
 - **Stundung in der Tilgung** (`deferredRent` am Mietverhältnis, gesetzt in `snapshotFor` über `withDeferred`, nur mit
   Vereinbarung über einen Rückstand): Eine Zahlung ohne Bestimmung ab dem Tag der Vereinbarung tilgt von einem Monat der
   Vereinbarung nur die bis zu ihrem Monat fälligen Raten (§ 366 Abs. 2 BGB: die fällige zuerst); die übrigen kommen nach
