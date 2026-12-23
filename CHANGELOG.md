@@ -46,6 +46,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- „Stand des Mietverhältnisses“: Eine nicht gezahlte Vorauszahlung, die schon im Ergebnis einer Abrechnung steckt,
+  steht nicht mehr zusätzlich unter „Mietkonto“ ([#1213](https://github.com/speedone/mietfuchs/issues/1213)).
 - Seitenfenster: Beim Aufklappen oder Hinzufügen einer Zeile rollt nur noch der Inhalt, Titel und „Speichern“ bleiben stehen
   ([#1202](https://github.com/speedone/mietfuchs/issues/1202)).
 - Wird ein „Rückgängig“ erst fertig, nachdem Sie schon weitergearbeitet haben, bleibt die neuere Meldung stehen und ein offenes

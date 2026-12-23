@@ -197,7 +197,7 @@ test('M2, S2 Mietkonto: letztes Jahr des Ausgezogenen, bei Beginn im nächsten J
 test('S6 Zahlungen ohne Forderung oder Abrechnung stehen als offen da und im Verlauf', () => {
   const i = input({
     claims: { claims: [], stale: [{ paymentId: 'z', tenancyId: 't1', date: '2026-02-01', cents: 5000, designatedClaim: 'weg' }, { paymentId: 'y', tenancyId: 't2', date: '2026-02-01', cents: 1, designatedClaim: 'weg' }] },
-    settlements: { claims: [], unassigned: [{ paymentId: 'u', tenancyId: 't1', tenantName: 'E', unitName: 'EG', date: '2026-01-01', cents: 700 }], staleDesignations: [] },
+    settlements: { claims: [], unassigned: [{ paymentId: 'u', tenancyId: 't1', tenantName: 'E', unitName: 'EG', date: '2026-01-01', cents: 700 }], staleDesignations: [{ paymentId: 'u', designatedSettlement: 'x' }] },
   })
   expect(open(i)).toEqual(['Zahlung ohne Abrechnung: 7,00 € am 01.01.2026, keiner Abrechnung zugeordnet', 'Zahlung ohne Forderung: 50,00 € am 01.02.2026, zu einer Forderung, die es nicht mehr gibt'])
   expect(fileHistory(i).map((e) => e.key)).toEqual(expect.arrayContaining(['stale:z', 'loose:u']))
@@ -223,4 +223,35 @@ test('K1, K2, K6: keine null Personen, kein doppeltes Wort, abgelöste Forderung
   })
   const texts = fileHistory(i).map((e) => flat(e.text))
   expect(texts).toEqual(expect.arrayContaining(['Reparatur Fenster', 'Meldung vom Mieter', 'Forderung: Verlorener Schlüssel, 90,00 € (abgelöst)']))
+})
+
+test('N1 Vorauszahlung im Saldo der Abrechnung steht nicht noch einmal da, auch ohne Zeile im Jahr; als gezahlt Angerechnetes und Verfristetes bleibt', () => {
+  const via = (...notDemandable: { reason: 'inStatement' | 'creditedAsPaid' | 'deadlinePassed'; label: string; cents: number }[]) => {
+    const v = view()
+    v.statement.account = { notDemandableCents: notDemandable.reduce((a, n) => a + n.cents, 0), notDemandable, deferredCents: 0, closingBalanceCents: -1 }
+    return open(input({ view: v }))
+  }
+  expect(via({ reason: 'inStatement', label: '2024', cents: 10000 })).toEqual([])
+  for (const reason of ['creditedAsPaid', 'deadlinePassed'] as const) {
+    expect(via({ reason: 'inStatement', label: '2024', cents: 10000 }, { reason, label: '2025', cents: 2500 })).toEqual(['Miete: 25,00 € Vorauszahlungen offen, nicht mehr einzeln einforderbar (über die Abrechnung)'])
+  }
+})
+
+test('N2 Bürgschaft und verpfändetes Konto: nie „kein Eingang“; offen nur, wenn der Stand es sagt', () => {
+  for (const [depositForm, name] of [['guarantee', 'Bürgschaft oder Kautionsversicherung'], ['pledged', 'verpfändetes Sparbuch des Mieters']] as const) {
+    const t = { ...TENANCY, depositCents: 150000, depositForm }
+    expect(open(input({ tenancy: t }))).toEqual([])
+    expect(open(input({ tenancy: { ...t, depositStatus: 'offen' } }))).toEqual([`Kaution: ${name} über 1.500,00 € vereinbart, noch nicht als erhalten vermerkt`])
+    expect(open(input({ tenancy: { ...t, depositStatus: 'erhalten' } }))).toEqual([])
+  }
+})
+
+test('N3 Zahlung ohne Abrechnung ist nur offen, wenn es eine Abrechnung gibt, der man sie zuordnen kann; sonst nur im Verlauf', () => {
+  const loose = (date: string, claims: SettlementClaim[]) => input({ settlements: { claims, unassigned: [{ paymentId: 'u', tenancyId: 't1', tenantName: 'E', unitName: 'EG', date, cents: 700 }], staleDesignations: [] } })
+  const paid = settlement({ openCents: 0 })
+  for (const i of [loose('2026-01-01', []), loose('2025-06-01', [paid]), loose('2026-01-01', [{ ...paid, tenancyId: 't2' }])]) {
+    expect(open(i)).toEqual([])
+    expect(fileHistory(i).map((e) => e.key)).toContain('loose:u')
+  }
+  expect(open(loose('2026-01-01', [paid]))).toEqual(['Zahlung ohne Abrechnung: 7,00 € am 01.01.2026, keiner Abrechnung zugeordnet'])
 })

@@ -274,3 +274,28 @@ test('Dokumente eines Mietverhältnisses: auch die an seinem Schaden und an dess
     assert.deepEqual(got.map((d) => d.id).sort(), own.map((d) => d.id).sort())
   })
 })
+
+test('Dokumente eines Mietverhältnisses bei zwei Objekten: nichts aus dem anderen, auch nicht über Schaden und Arbeit (#1168)', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const [first] = await s.api<Property[]>('/api/properties')
+    if (!first) return assert.fail('kein Objekt')
+    const second = await post<Property>(s, '/api/properties', { name: 'Zweites Haus' })
+    const fill = async (p: string, name: string) => {
+      const at = `?property=${p}`
+      const unit = await post<Unit>(s, `/api/units${at}`, { name, areaM2: 80, participates: true })
+      const tenancy = await post<Tenancy>(s, `/api/tenancies${at}`, tenancyBody(unit.id, name))
+      const damage = await post<Damage>(s, `/api/damages${at}`, { tenancyId: tenancy.id, title: 'Fenster', noticedOn: '2026-11-02' })
+      const work = await post<WorkEntry>(s, `/api/works${at}`, { damageId: damage.id, unitId: unit.id, kind: 'repair', doneOn: '2026-11-10', description: 'gerichtet' })
+      const docs: string[] = []
+      for (const ref of [{ tenancyId: tenancy.id }, { damageId: damage.id }, { workId: work.id }]) {
+        docs.push((await post<StoredDocument>(s, `/api/documents${at}`, { kind: 'notiz', date: '2026-11-03', text: 'Foto', ...ref })).id)
+      }
+      return { tenancy: tenancy.id, docs: docs.sort() }
+    }
+    const a = await fill(first.id, 'Hier'), b = await fill(second.id, 'Dort')
+    const ids = async (tenancy: string, p: string) => (await s.api<StoredDocument[]>(`/api/documents?tenancy=${tenancy}&property=${p}`)).map((d) => d.id).sort()
+    assert.deepEqual(await ids(a.tenancy, first.id), a.docs)
+    assert.deepEqual(await ids(b.tenancy, second.id), b.docs)
+    assert.deepEqual(await ids(b.tenancy, first.id), [], 'ein fremdes Mietverhältnis im falschen Objekt')
+  })
+})

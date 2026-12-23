@@ -12,12 +12,12 @@ import { RENT_INCREASE_STATUS_LABELS } from './rentIncreaseLetterForm'
 import { claimView } from './settlementClaimsView'
 import { claimRowView } from './tenantClaimsView'
 import { prepaymentNow, scheduleDay, scheduleText } from './tenancyModel'
-import { rentSection, undelivered, type StandingData } from './tenancyStanding'
+import { notInStatementCents, rentSection, undelivered, type StandingData } from './tenancyStanding'
 import { DAMAGE_STATUS_LABELS, damageNoun, isDamageClosed } from '../../shared/damages.ts'
 import { depositState } from '../../shared/deposit.ts'
 import type { Damage, DepositEntry, RentIncrease, WorkEntry } from '../../shared/types.ts'
 import { WORK_KIND_LABELS } from '../../shared/works.ts'
-import { DEPOSIT_STATUS_LABELS, type Property, type Tenancy } from './types'
+import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS, type Property, type Tenancy } from './types'
 
 // `year`: das Kalenderjahr, in dem das Mietkonto den Eintrag zeigt; ohne Angabe bleibt das gewählte.
 export type FileJump = { label: string; target: NavTarget; focus: JumpTarget | null; year?: number }
@@ -81,7 +81,8 @@ export function fileOpenItems(i: TenancyFileInput): FileOpenItem[] {
     if (account.deferredCents > 0) {
       rent('rent:deferred', statement.openTotalCents > 0 ? `weitere ${fmtEuro(account.deferredCents)} in Raten vereinbart, noch nicht fällig` : ratesText(account.deferredCents, 0), arrearsPlans.length > 0 ? plansJump : ledgerJump)
     }
-    if (account.notDemandableCents > 0) rent('rent:notDemandable', `${fmtEuro(account.notDemandableCents)} Vorauszahlungen offen, nicht mehr einzeln einforderbar (über die Abrechnung)`)
+    const notInStatement = notInStatementCents(statement)
+    if (notInStatement > 0) rent('rent:notDemandable', `${fmtEuro(notInStatement)} Vorauszahlungen offen, nicht mehr einzeln einforderbar (über die Abrechnung)`)
     // Im laufenden Vertrag ist es vorausbezahlte Miete, kein Guthaben, das jemand zurückverlangt
     if (ended && account.closingBalanceCents > 0) rent('rent:credit', `${fmtEuro(account.closingBalanceCents)} mehr gezahlt als bis zum Mietende vereinbart`)
   }
@@ -97,7 +98,11 @@ export function fileOpenItems(i: TenancyFileInput): FileOpenItem[] {
     const waiting = undelivered(c, asOf)
     out.push({ key: `settlement:${c.key}`, title: c.label, tone: waiting ? 'neutral' : v.badge.tone === 'red' ? 'red' : 'neutral', text: waiting ? `${v.result}, noch nicht als versendet markiert` : v.badge.text, jump: settlementJump(now) })
   }
+  // Nur, wenn es eine Abrechnung gibt, der man die Zahlung zuordnen kann, oder ihre wieder geöffnet ist: Lag die Abrechnung vor
+  // Mietfuchs, bliebe die Zeile für immer stehen. Der Verlauf nennt jede.
+  const reopened = new Set(i.settlements.staleDesignations.map((x) => x.paymentId))
   for (const u of own(i.settlements.unassigned, id)) {
+    if (!reopened.has(u.paymentId) && !own(i.settlements.claims, id).some((c) => c.periodTo < u.date)) continue
     out.push({ key: `loose:${u.paymentId}`, title: 'Zahlung ohne Abrechnung', tone: 'neutral', text: `${fmtEuro(u.cents)} am ${fmtDate(u.date)}, keiner Abrechnung zugeordnet`, jump: settlementJump(yearOf(u.date)) })
   }
   for (const c of own(i.claims.claims, id)) {
@@ -126,7 +131,12 @@ export function fileOpenItems(i: TenancyFileInput): FileOpenItem[] {
   } else {
     // Ohne Buchung gilt der Status der Stammdaten. „offen“ ist auch seine Voreinstellung: Dann ist nur gesagt, dass kein
     // Eingang erfasst ist, nicht, dass der Mieter schuldet.
-    const text = deposit.status === 'offen' ? (agreed !== null && agreed > 0 ? `${fmtEuro(agreed)} vereinbart, kein Eingang erfasst` : null)
+    // Bei Bürgschaft oder verpfändetem Konto geht kein Geld ein; ohne Angabe zum Stand ist dort nichts gesagt.
+    const noMoney = formWithoutMoney(i.tenancy)
+    const form = i.tenancy.depositForm
+    const missing = noMoney ? (i.tenancy.depositStatus != null && form ? `${DEPOSIT_FORM_LABELS[form]} über ${fmtEuro(agreed ?? 0)} vereinbart, noch nicht als erhalten vermerkt` : null)
+      : `${fmtEuro(agreed ?? 0)} vereinbart, kein Eingang erfasst`
+    const text = deposit.status === 'offen' ? (agreed !== null && agreed > 0 ? missing : null)
       : deposit.status !== 'zurückgezahlt' && (ended || deposit.status === 'teilweise')
         ? `laut Stammdaten ${DEPOSIT_STATUS_LABELS[deposit.status]}${agreed !== null ? ` (vereinbart ${fmtEuro(agreed)})` : ''}${ended ? ', Rückgabe oder Abrechnung nicht erfasst' : ''}` : null
     if (text !== null) out.push({ key: 'deposit', title: 'Kaution', tone: 'neutral', text, jump: depositJump(id) })

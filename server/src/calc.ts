@@ -2122,6 +2122,7 @@ export function rentStatement(snapshot: Snapshot, tenancyId: string, options: Le
     openTotalCents: account?.arrearsCents ?? 0,
     account: account === null ? null : {
       notDemandableCents: account.notDemandableCents,
+      notDemandable: account.notDemandable,
       deferredCents: [...account.deferredByMonth.values()].reduce((a, c) => a + c, 0),
       closingBalanceCents: account.closingBalanceCents,
     },
