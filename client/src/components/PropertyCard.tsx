@@ -15,6 +15,7 @@ import { passesToAcquirer } from '../../../shared/archive.ts'
 import { useFormError } from './ErrorSummary'
 import { useSaving } from '../useSaving'
 import { useLandlordSettings } from '../useLandlordSettings'
+import { useOpenTenancyFile } from '../tenancyFileContext'
 import { focusOpener, type FocusProps, type PropertyPart } from '../focus'
 import { statusTouchQuestion } from '../vatSettingsForm'
 import { ifUnchanged, isStale, refreshSeen, staleText, type StaleFields } from '../staleRecord'
@@ -33,6 +34,7 @@ export default function PropertyCard({ focus, onFocusDone, onEditTenancy }: Focu
   const { properties, property, reload } = useProperty()
   const toast = useToast()
   const confirm = useConfirm()
+  const openFile = useOpenTenancyFile()
   // Das Seitenfenster „Objekt bearbeiten“: `null` heißt zu.
   const [form, setForm] = useState<PropertyForm | null>(null)
   const errors = useFormError<PropertyField>()
@@ -214,6 +216,7 @@ export default function PropertyCard({ focus, onFocusDone, onEditTenancy }: Focu
   return (
     <Card title="Objekt" aside={(
       <span className="flex flex-wrap items-center justify-end gap-2">
+        {openFile && <button type="button" className="btn small secondary" onClick={() => openFile({ propertyId: property.id, name: property.name })}>Akte öffnen</button>}
         <button ref={editButton} className="btn small secondary" onClick={() => open()}>✎ Bearbeiten{' '}<span className="sr-only">(Objekt)</span></button>
         {menu.length > 0 && <ActionMenu context={property.name} items={menu} onSelect={() => setArchiveFor(property.id)} />}
       </span>

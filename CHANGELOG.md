@@ -19,6 +19,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mieters und zurück. Auch im Bericht „Offene Posten“, bei den Meldungen und unter „Kann weg“ sind die Namen der Mieter jetzt
   anklickbar, und am Ordner eines Mieters in den Unterlagen steht „Akte öffnen“
   ([#1168](https://github.com/speedone/mietfuchs/issues/1168)).
+- Akte des Objekts: „Akte öffnen“ auf der Karte „Objekt“, ein Klick auf den Namen in „Alle Objekte“ oder ein Treffer der Suche
+  zeigt am selben Ort, was im ganzen Haus offen ist, alle Wohnungen mit ihren Mietern, Schlüssel, Zähler und Ausstattung des
+  Hauses, Arbeiten und Schäden mit ihrem Ort und die Dokumente des Hauses. Von Mieter und Wohnung führt der Name des Objekts
+  dorthin zurück ([#1168](https://github.com/speedone/mietfuchs/issues/1168)).
 - Schlüssel je Objekt und Wohnung: Unter „Objekt bearbeiten“ und „Wohnung bearbeiten“ halten Sie freiwillig fest, welche
   Schlüssel es gibt und wie viele, etwa 3 × Wohnungstür und 1 × Briefkasten. Übliche Arten schlägt Mietfuchs vor, jede andere
   tragen Sie frei ein. Sie stehen danach in der Liste der Wohnungen und auf der Karte „Objekt“, auch in Suche, Druck und CSV-Datei

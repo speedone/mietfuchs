@@ -73,7 +73,7 @@ describe('Zeile und Ziel', () => {
   })
   it('Sprungziele: dieselben wie „Hier beheben →“, neue nur für Zahlung, Gerät und Dokument', () => {
     expect(jumpOf(t)).toEqual({ via: 'tenancyFile', tenancyId: 't1', propertyId: 'p1', name: 'Jürgen Müller' })
-    expect(jumpOf(hit({ kind: 'property', id: 'p1' }))).toEqual({ via: 'page', propertyId: 'p1', target: 'stammdaten:objekt', focus: null })
+    expect(jumpOf(hit({ kind: 'property', id: 'p1' }))).toEqual({ via: 'propertyFile', propertyId: 'p1', name: 'Titel' })
     expect(jumpOf(hit({ kind: 'costItem', id: 'c1', period: '2026-01' }))).toEqual({ via: 'page', propertyId: 'p1', period: '2026-01', target: 'kosten', focus: { kind: 'costItem', id: 'c1' } })
     expect(jumpOf(hit({ kind: 'payment', id: 'z1', period: '2025-01', calendarYear: 2025 }))).toEqual({ via: 'page', propertyId: 'p1', period: '2025-01', calendarYear: 2025, target: 'mietkonto:zahlungen', focus: { kind: 'payment', id: 'z1' } })
     // Abrechnungszeitraum nur mitwechseln, wenn er das Kalenderjahr ist (Durchsicht des Entwurfs, M4)

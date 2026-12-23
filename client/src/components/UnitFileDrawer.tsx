@@ -9,7 +9,7 @@ import { nothingOpenText, openNotes, placeDevices, placeMeters, placeUnits, tena
 import { loadPlace, loadPlaceMoney } from '../placeFileLoad'
 import { useOptionalProperty } from '../property'
 import type { FileJump, TenancyFileInput } from '../tenancyFile'
-import { TenantName, UnitName, type UnitFileTarget } from '../tenancyFileContext'
+import { PropertyName, TenantName, UnitName, type UnitFileTarget } from '../tenancyFileContext'
 import { unitWordAt } from '../unitWord'
 import type { Unit } from '../../../shared/types.ts'
 import { useLoad } from '../useLoad'
@@ -47,7 +47,7 @@ export default function UnitFileDrawer({ unitId, propertyId, name, onJump, onClo
 
   return (
     <Drawer open title={`Akte: ${unit?.name ?? name}`} width={680} cancelLabel="Schließen" onClose={onClose} value={adding}
-      subtitle={<>{property?.name ?? ''}{property ? ' › ' : ''}{parent && <><UnitName unitId={parent.id} name={parent.name} propertyId={propertyId} />{' › '}</>}{parent ? 'Zimmer' : noun}</>}>
+      subtitle={<>{property && <><PropertyName propertyId={property.id} name={property.name} />{' › '}</>}{parent && <><UnitName unitId={parent.id} name={parent.name} propertyId={propertyId} />{' › '}</>}{parent ? 'Zimmer' : noun}</>}>
       <LoadGate state={baseLoad.state} retry={baseLoad.retry} what="die Wohnung">
         <div className="stack">
           {data && unit && row && (

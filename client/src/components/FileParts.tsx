@@ -63,10 +63,10 @@ export function FileRows({ rows, onJump, many }: { rows: readonly FileRow[]; onJ
 }
 
 const Tone = ({ item }: { item: Pick<FileOpenItem, 'tone' | 'text'> }) => <span className={item.tone === 'red' ? 'text-red' : undefined}>{item.text}</span>
-// Je Eintrag eine Zeile mit dem Mieter davor
-export const tenancyOpenRows = (list: readonly TenancyOpen[], propertyId: string): FileRow[] => list.flatMap((t) => t.items.map((o) => ({
+// Je Eintrag eine Zeile mit dem Mieter davor, im Objekt auch mit der Einheit
+export const tenancyOpenRows = (list: readonly TenancyOpen[], propertyId: string, unitName?: (unitId: string) => string): FileRow[] => list.flatMap((t) => t.items.map((o) => ({
   key: `${t.tenancyId}:${o.key}`, spoken: `${t.name}, ${o.title}`, jump: o.jump,
-  content: <><TenantName tenancyId={t.tenancyId} name={t.name} propertyId={propertyId} />, {o.title}: <Tone item={o} /></>,
+  content: <><TenantName tenancyId={t.tenancyId} name={t.name} propertyId={propertyId} />{unitName ? ` (${unitName(t.unitId)})` : ''}, {o.title}: <Tone item={o} /></>,
 })))
 export const lineRow = (l: PlaceLine): FileRow => ({ key: l.key, spoken: l.text, jump: l.jump, content: <>{l.text}{l.note !== null && <span className="muted">{` · ${l.note}`}</span>}</> })
 export const eventRow = (e: PlaceEvent, propertyId: string): FileRow => ({

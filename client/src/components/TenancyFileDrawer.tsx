@@ -8,7 +8,7 @@ import { localToday } from '../periodForm'
 import { useOptionalProperty, withProperty } from '../property'
 import { INCOMPLETE_ANSWER, loadStanding } from '../standingLoad'
 import { fileDepositText, fileFacts, fileHistory, fileLedgerYear, fileOpenItems, fileRentNote, type FileJump, type TenancyFileInput } from '../tenancyFile'
-import { UnitName, type TenancyFileTarget } from '../tenancyFileContext'
+import { PropertyName, UnitName, type TenancyFileTarget } from '../tenancyFileContext'
 import { tenancyUnitWord } from '../tenancyModel'
 import type { Damage, RentIncrease, StoredDocument, WorkEntry } from '../../../shared/types.ts'
 import type { Tenancy, Unit } from '../types'
@@ -73,7 +73,7 @@ export default function TenancyFileDrawer({ tenancyId, propertyId, name, onJump,
   const ledgerYear = tenancy ? fileLedgerYear(tenancy, today) : null
 
   return (
-    <Drawer open title={`Akte: ${tenant}`} subtitle={property || unit ? <>{property?.name ?? ''}{property && unit ? ' › ' : ''}{unit && <>{noun} <UnitName unitId={unit.id} name={unit.name} propertyId={unit.propertyId} /></>}</> : undefined} width={680} cancelLabel="Schließen" onClose={onClose} value={adding}>
+    <Drawer open title={`Akte: ${tenant}`} subtitle={property || unit ? <>{property && <PropertyName propertyId={property.id} name={property.name} />}{property && unit ? ' › ' : ''}{unit && <>{noun} <UnitName unitId={unit.id} name={unit.name} propertyId={unit.propertyId} /></>}</> : undefined} width={680} cancelLabel="Schließen" onClose={onClose} value={adding}>
       <LoadGate state={baseLoad.state} retry={baseLoad.retry} what="das Mietverhältnis">
         {tenancy && (
           <div className="stack">

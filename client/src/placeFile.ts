@@ -1,15 +1,17 @@
-// Die Akte einer Wohnung (#1168) als reine Regel, das Gegenstück zu tenancyFile.ts: was offen ist, wer dort wohnt und wohnte,
+// Die Akten von Wohnung und Objekt (#1168) als reine Regel, das Gegenstück zu tenancyFile.ts: was offen ist, wer dort wohnt und wohnte,
 // Zähler, Ausstattung und Verlauf. Wie dort wird nichts neu gerechnet: Belegung aus occupancy.ts, Offenes je Mietverhältnis nach
 // der Regel seiner Akte, und jede Zeile nennt den Ort, an dem man sie bearbeitet.
 import { fmtDate } from './api'
+import { archivedBanner } from './archiveForm'
 import { partialDateLabel } from './equipmentForm'
 import { occupancyRows, type OccupancyRow } from './occupancy'
 import { damageEvents, fileOpenItems, fileRentNote, newestFirst, openDamages, workEvent, type FileEvent, type FileJump, type FileOpenItem, type TenancyFileInput } from './tenancyFile'
 import type { StandingData } from './tenancyStanding'
+import { PROPERTY_KIND_LABELS } from './types'
 import { connectionSummary } from './unitForm'
 import { isRemoved } from '../../shared/equipment.ts'
 import { lockKeysText } from '../../shared/lockKeys.ts'
-import type { Damage, Equipment, Meter, Reading, RentIncrease, RentStatementView, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
+import type { Damage, Equipment, Meter, Property, Reading, RentIncrease, RentStatementView, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
 import { meterTypeLabel } from '../../shared/wording.ts'
 
 export type PlaceData = {
@@ -123,4 +125,42 @@ export function unitHistory(d: PlaceData, unitId: string): PlaceEvent[] {
     return w.unitId === null && w.dutyEquipmentIds.length === 0 ? [{ ...event, text: `${WHOLE_HOUSE}, ${event.text}` }] : []
   })
   return newestFirst([...moves, ...works, ...ofUnit(d.damages, unitId).flatMap(damageEvents)])
+}
+
+// Das Objekt: Jede Zeile nennt ihren Ort. Mieterwechsel stehen bei der Wohnung, hier wären sie das meiste.
+const placeName = (d: Pick<PlaceData, 'units'>, unitId: string | null): string => (unitId === null ? WHOLE_HOUSE : d.units.find((u) => u.id === unitId)?.name ?? 'Gelöschte Einheit')
+function workPlace(d: PlaceData, w: WorkEntry): string {
+  if (w.unitId !== null || w.dutyEquipmentIds.length === 0) return placeName(d, w.unitId)
+  const at = [...new Set(w.dutyEquipmentIds.flatMap((id) => { const e = d.equipment.find((x) => x.id === id); return e ? [e.unitId] : [] }))]
+  if (at.length === 0) return WHOLE_HOUSE
+  if (at.length > 3) return `${at.length} Einheiten`
+  const names = at.map((id) => placeName(d, id))
+  return names.length === 1 ? names.join('') : `${names.slice(0, -1).join(', ')} und ${names.at(-1)}`
+}
+export function propertyHistory(d: PlaceData): PlaceEvent[] {
+  const damages = new Map(d.damages.map((x) => [x.id, x]))
+  const at = (place: string) => (e: FileEvent): PlaceEvent => ({ ...e, text: `${place}, ${e.text}` })
+  return newestFirst([
+    ...d.works.map((w) => at(workPlace(d, w))(workEvent(w, w.damageId === null ? undefined : damages.get(w.damageId)))),
+    ...d.damages.flatMap((x) => damageEvents(x).map(at(placeName(d, x.unitId)))),
+  ])
+}
+export const propertyOpenDamages = (d: PlaceData): FileOpenItem[] =>
+  d.damages.flatMap((x) => openDamages([x]).map((o) => ({ ...o, title: `${placeName(d, x.unitId)}, ${o.title}` })))
+// Wie viele offene Punkte die Akte der Einheit zeigt; `null`, solange der Stand der Mieten fehlt
+export function unitOpenCount(d: PlaceData, open: readonly TenancyOpen[] | null, unitId: string): number | null {
+  if (open === null) return null
+  const ids = withRooms(d.units, unitId)
+  return open.filter((t) => ids.has(t.unitId)).reduce((n, t) => n + t.items.length, 0) + unitOpenDamages(d, unitId).length
+}
+export function propertyFacts(p: Property, units: readonly Unit[]): { label: string; value: string }[] {
+  const rooms = units.filter((u) => u.parentUnitId).length
+  const archived = archivedBanner(p)
+  return [
+    ...(archived !== null ? [{ label: 'Stand', value: archived }] : []),
+    ...(p.address.trim() !== '' ? [{ label: 'Adresse', value: p.address.trim() }] : []),
+    { label: 'Art', value: PROPERTY_KIND_LABELS[p.kind] },
+    { label: 'Einheiten', value: `${units.length - rooms}${rooms > 0 ? `, dazu ${rooms} Zimmer` : ''}` },
+    ...((p.lockKeys ?? []).length > 0 ? [{ label: 'Schlüssel', value: lockKeysText(p.lockKeys) }] : []),
+  ]
 }

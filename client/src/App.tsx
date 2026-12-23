@@ -525,7 +525,7 @@ function Shell() {
   const openSearchHit = async (item: SearchItem) => {
     // Die Akte ist ein Fenster über der Seite: kein Wechsel, und der Fokus kehrt beim Schließen zum Auslöser zurück
     const file = jumpOf(item)
-    if ((file.via === 'tenancyFile' || file.via === 'unitFile') && hasProperty(file.propertyId)) { setTenancyFile(file); return }
+    if ((file.via === 'tenancyFile' || file.via === 'unitFile' || file.via === 'propertyFile') && hasProperty(file.propertyId)) { setTenancyFile(file); return }
     // Der Knopf hat den Fokus vom Fenster zurückbekommen; ohne ihn findet `focusPageTitleIfLost` den Titel. Bricht der
     // Wechsel ab (Rückfrage bei offenem Formular), geht er an den Knopf zurück (Durchsicht des Zweigs).
     const trigger = document.activeElement instanceof HTMLElement && !focusLost(document.activeElement) ? document.activeElement : null
@@ -544,7 +544,7 @@ function Shell() {
   }
   const jumpToSearchHit = async (item: SearchItem): Promise<boolean> => {
     const j = jumpOf(item)
-    if (j.via === 'tenancyFile' || j.via === 'unitFile') {
+    if (j.via === 'tenancyFile' || j.via === 'unitFile' || j.via === 'propertyFile') {
       if (propertyGone(j.propertyId)) return false
       setTenancyFile(j)
       return true

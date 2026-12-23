@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
-import { nothingOpenText, openNotes, placeDevices, placeMeters, placeUnits, tenanciesOpen, unitFacts, unitHistory, unitOccupancy, unitOpenDamages, unitTenancies, type PlaceData, type PlaceMoney } from './placeFile'
-import type { Damage, Equipment, Meter, Reading, RentStatementView, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
+import { nothingOpenText, openNotes, placeDevices, placeMeters, placeUnits, propertyFacts, propertyHistory, propertyOpenDamages, tenanciesOpen, unitOpenCount, unitFacts, unitHistory, unitOccupancy, unitOpenDamages, unitTenancies, type PlaceData, type PlaceMoney } from './placeFile'
+import type { Damage, Equipment, Meter, Reading, Property, RentStatementView, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
 
 const TODAY = '2026-12-23'
 const unit = (id: string, over: Partial<Unit> = {}): Unit => ({ id, propertyId: 'p', name: id.toUpperCase(), areaM2: 50, ...over } as Unit)
@@ -103,4 +103,32 @@ test('Vorbehalt mehrerer Mietverhältnisse: der Satz spricht nicht von „diesem
   expect(openNotes([...of(5), ...of(1, null)])).toEqual(['5 Mietverhältnisse: Es sind keine Mieten erfasst.'])
   expect(openNotes([...of(1), ...of(1, null)])).toEqual(['M0: Es sind keine Mieten erfasst.'])
   expect(openNotes(of(1))).toEqual([note])
+})
+
+test('Objekt: Arbeiten und Schäden aller Orte, je mit Ort; Sammelprüfung nennt ihre Wohnungen, ab vier nur die Zahl; Mieterwechsel stehen bei der Wohnung', () => {
+  const units = ['eg', 'og', 'dg', 'ug'].map((id) => unit(id))
+  const d = data({
+    units, equipment: [...units.map((u) => device(`rwm-${u.id}`, { unitId: u.id })), device('hof', { unitId: null })],
+    works: [work('haus', { doneOn: '2026-05-04' }), work('eigen', { unitId: 'eg', doneOn: '2026-05-03' }), work('zwei', { dutyEquipmentIds: ['rwm-eg', 'rwm-og', 'rwm-eg'], doneOn: '2026-05-02' }),
+      work('alle', { dutyEquipmentIds: units.map((u) => `rwm-${u.id}`), doneOn: '2026-05-01' }), work('mitHaus', { dutyEquipmentIds: ['rwm-eg', 'hof'], doneOn: '2026-04-30' })],
+    damages: [damage('Fenster', { noticedOn: '2026-04-02' }), damage('Dach', { unitId: null, noticedOn: '2026-04-01' })],
+  })
+  expect(propertyHistory(d).map((e) => e.text)).toEqual([
+    'Ganzes Haus, Reparatur: haus', 'EG, Reparatur: eigen', 'EG und OG, Reparatur: zwei', '4 Einheiten, Reparatur: alle', 'EG und Ganzes Haus, Reparatur: mitHaus', 'EG, Schaden: Fenster', 'Ganzes Haus, Schaden: Dach',
+  ])
+})
+
+test('Objekt: offene Schäden mit Ort; Zahl je Einheit aus Mietern, Zimmern und Schäden, ohne Stand der Mieten keine', () => {
+  const d = data({ damages: [damage('Fenster', {}), damage('Dach', { unitId: null }), damage('alt', { status: 'done', doneOn: '2026-06-02' })] })
+  expect(propertyOpenDamages(d).map((o) => o.title)).toEqual(['EG, Schaden: Fenster', 'Ganzes Haus, Schaden: Dach'])
+  const open = tenanciesOpen(d.tenancies, money([view('alt', { credit: 500 }), view('neu', { arrears: 100 }), view('oben')]), PROPERTY)
+  expect(unitOpenCount(d, open, 'eg')).toBe(3)
+  expect(unitOpenCount(d, open, 'og')).toBe(0)
+  expect(unitOpenCount(d, null, 'eg')).toBeNull()
+})
+
+test('Objekt: Eckdaten nur, was eingetragen ist; Zimmer zählen nicht als Einheiten', () => {
+  const p = { id: 'p', name: 'Haus Birke', address: '', kind: 'mfh' } as unknown as Property
+  expect(propertyFacts(p, [unit('eg'), unit('z1', { parentUnitId: 'eg' }), unit('og')])).toEqual([{ label: 'Art', value: 'Mehrfamilienhaus' }, { label: 'Einheiten', value: '2, dazu 1 Zimmer' }])
+  expect(propertyFacts({ ...p, address: 'Birkenweg 1', lockKeys: [{ kind: 'Haustür', count: 5 }] }, []).map((f) => f.value)).toEqual(['Birkenweg 1', 'Mehrfamilienhaus', '0', '5 × Haustür'])
 })

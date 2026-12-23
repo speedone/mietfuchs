@@ -1,6 +1,7 @@
-// Die Akten von Mieter und Wohnung von überall öffnen (#1168): Die App hält das eine Fenster (`TenancyFileHost`), jede Seite
-// ruft es über den Namen auf (`TenantName`, `UnitName`); aus einer Akte heraus wechselt es seinen Inhalt. Ohne Host (Tests einzelner Teile, Musterseite) bleibt der Name Text.
+// Die Akten von Mieter, Wohnung und Objekt von überall öffnen (#1168): Die App hält das eine Fenster (`TenancyFileHost`), jede Seite
+// ruft es über den Namen auf (`TenantName`, `UnitName`, `PropertyName`); aus einer Akte heraus wechselt es seinen Inhalt. Ohne Host (Tests einzelner Teile, Musterseite) bleibt der Name Text.
 import { createContext, useContext, type ReactNode } from 'react'
+import PropertyFileDrawer from './components/PropertyFileDrawer'
 import TenancyFileDrawer from './components/TenancyFileDrawer'
 import UnitFileDrawer from './components/UnitFileDrawer'
 import { useOptionalProperty } from './property'
@@ -8,7 +9,8 @@ import type { FileJump } from './tenancyFile'
 
 export type TenancyFileTarget = { tenancyId: string; propertyId: string | null; name: string }
 export type UnitFileTarget = { unitId: string; propertyId: string; name: string }
-export type FileTarget = TenancyFileTarget | UnitFileTarget
+export type PropertyFileTarget = { propertyId: string; name: string }
+export type FileTarget = TenancyFileTarget | UnitFileTarget | PropertyFileTarget
 const OpenTenancyFile = createContext<((target: FileTarget) => void) | null>(null)
 export const useOpenTenancyFile = (): ((target: FileTarget) => void) | null => useContext(OpenTenancyFile)
 
@@ -25,7 +27,8 @@ export function TenancyFileHost({ target, onTarget, onJump, children }: {
     <OpenTenancyFile value={onTarget}>
       {children}
       {target && ('unitId' in target ? <UnitFileDrawer key={target.unitId} {...target} onClose={close} onJump={jump} />
-        : <TenancyFileDrawer key={target.tenancyId} {...target} onClose={close} onJump={jump} />)}
+        : 'tenancyId' in target ? <TenancyFileDrawer key={target.tenancyId} {...target} onClose={close} onJump={jump} />
+          : <PropertyFileDrawer key={target.propertyId} {...target} onClose={close} onJump={jump} />)}
     </OpenTenancyFile>
   )
 }
@@ -42,6 +45,12 @@ export function UnitName({ unitId, name, propertyId }: { unitId: string; name: s
   const open = useOpenTenancyFile()
   if (!open) return <>{name}</>
   return <FileLink name={name} onOpen={() => open({ unitId, propertyId, name })} />
+}
+
+export function PropertyName({ propertyId, name }: PropertyFileTarget) {
+  const open = useOpenTenancyFile()
+  if (!open) return <>{name}</>
+  return <FileLink name={name} onOpen={() => open({ propertyId, name })} />
 }
 
 function FileLink({ name, onOpen }: { name: string; onOpen: () => void }) {
