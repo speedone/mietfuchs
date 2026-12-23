@@ -106,9 +106,10 @@ export default function PropertyFields({ form, setForm, errors, storedIban, spre
           <Field label={<><Term id="purchaseCosts">Kaufnebenkosten</Term> (€)</>} width="s" {...errors.field('purchaseCosts')} hint="Etwa Grunderwerbsteuer, Notar, Grundbuch und Makler.">
             <input inputMode="decimal" value={form.purchaseCosts} onChange={(e) => setForm({ ...form, purchaseCosts: e.target.value })} />
           </Field>
-          {showsRentedPart(selfUse, form) && (
+          {/* Beim Sprung hierher gleich da: Die Wohnungen laden nach dem Fenster, und der Fokus fände das Feld sonst nicht */}
+          {(part === 'purchaseRented' || showsRentedPart(selfUse, form)) && (
             <Field label={PURCHASE_LABELS.rentedPurchasePrice} width="s" {...errors.field('rentedPurchasePrice')}
-              hint={selfUse ? 'Sie nutzen einen Teil selbst: der Anteil am Kaufpreis für die vermieteten Räume, etwa nach Wohnfläche. Auf ihn bezieht sich dann die Rendite.' : 'Zählt nur, wenn Sie einen Teil selbst nutzen. Das ist zurzeit bei keiner Wohnung eingetragen.'}>
+              hint={selfUse || part === 'purchaseRented' ? 'Sie nutzen einen Teil selbst: der Anteil am Kaufpreis für die vermieteten Räume, etwa nach Wohnfläche. Auf ihn bezieht sich dann die Rendite.' : 'Zählt nur, wenn Sie einen Teil selbst nutzen. Das ist zurzeit bei keiner Wohnung eingetragen.'}>
               <input inputMode="decimal" data-autofocus={part === 'purchaseRented' || undefined} value={form.rentedPurchasePrice} onChange={(e) => setForm({ ...form, rentedPurchasePrice: e.target.value })} />
             </Field>
           )}

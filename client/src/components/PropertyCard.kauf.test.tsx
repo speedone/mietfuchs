@@ -44,8 +44,8 @@ test('Sprung aus dem Bericht: aufgeklappt, bei Eigennutzung mit dem vermieteten 
   expect(within(drawer).getByLabelText(/^Kaufpreis des vermieteten Teils/)).toBeTruthy()
 })
 
-test('Sprung zum vermieteten Teil: der Fokus steht in diesem Feld', async () => {
-  show({ selfUse: true, focus: { kind: 'property', part: 'purchaseRented' } })
+test('Sprung zum vermieteten Teil: der Fokus steht in diesem Feld, auch wenn die Wohnungen erst danach laden', async () => {
+  show({ selfUse: false, focus: { kind: 'property', part: 'purchaseRented' } })
   const drawer = await screen.findByRole('dialog')
   expect(section(drawer).open).toBe(true)
   await waitFor(() => expect(document.activeElement).toBe(within(drawer).getByLabelText(/^Kaufpreis des vermieteten Teils/)))
