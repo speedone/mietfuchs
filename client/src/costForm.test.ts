@@ -36,7 +36,7 @@ import {
   costMeterTypeHint,
   suggestedKey,
   waterMeterHint,
-  amountsSumText, AMOUNTS_FEE_HELP, AMOUNTS_HELP, showsAmountsFeeHelp, smokeDetectorHint,
+  amountsSumText, AMOUNTS_FEE_HELP, AMOUNTS_HELP, showsAmountsFeeHelp, smokeDetectorHint, descriptionHint, interestOnlyDescription,
   externalHint,
   externalMismatch,
   othersOfSourceCents,
@@ -470,6 +470,26 @@ describe('Teilnehmer, Gemeinschaftsabrechnung und Einzelbeträge (#94)', () => {
     expect(f.tenancyAmounts).toEqual({ t1: '300,00' })
     expect([f.externalMeasure, f.externalTotal, f.externalTotalAmount]).toEqual(['area', '1.240', '1.000,00'])
     expect(itemToForm({ id: 'c', propertyId: 'objekt-1', period: calendarPeriod(2025), category: 'X', description: 'X', amountCents: 1, key: 'area' }).participants).toBeNull()
+  })
+})
+
+describe('Hinweis an der Beschreibung (#1207)', () => {
+  test('„nur der Zinsanteil“ benennt um und erledigt den Hinweis; bei reiner Tilgung gibt es das nicht', () => {
+    const form = { category: 'Nicht umlagefähig', description: 'Kreditrate Januar' }
+    const renamed = interestOnlyDescription(form)
+    expect(renamed).toBe('Zinsanteil Kreditrate Januar')
+    expect(descriptionHint({ ...form, description: renamed ?? '' })).toBeNull()
+    expect(interestOnlyDescription({ ...form, description: 'Tilgung Januar' })).toBeNull()
+    expect(interestOnlyDescription({ ...form, description: 'Disagio' })).toBeNull()
+  })
+  const at = (category: string, description: string) => descriptionHint({ category, description })
+  test('Kreditrate und Disagio, gleich unter welcher Kostenart; Zinsen und die Rücklage nicht', () => {
+    expect(at('Nicht umlagefähig', 'Kreditrate Januar')).toMatch(/nur den Zinsanteil laut Bank/)
+    expect(at('Sonstige Betriebskosten', 'Tilgung')).toMatch(/die Tilgung nicht/)
+    expect(at('Nicht umlagefähig', 'Disagio')).toMatch(/marktüblich/)
+    expect(at('Nicht umlagefähig', 'Darlehenszinsen')).toBeNull()
+    expect(at('Entnahme Erhaltungsrücklage', 'Dachsanierung')).toBeNull()
+    expect(at('Sonstige Betriebskosten', 'Rauchwarnmelder')).toBe(smokeDetectorHint({ category: 'Sonstige Betriebskosten', description: 'Rauchwarnmelder' }))
   })
 })
 

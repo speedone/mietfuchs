@@ -24,6 +24,10 @@ const view = (lines: AssessmentLine[]): AssessmentView => ({
 const KANDIDAT: LineCandidate = { id: 'wa', description: 'Wasser 2025', amountCents: 150000, invoiceFile: null, key: 'area', formOnly: false }
 const PREVIEW: BookingPreview = { items: [], notices: [], errors: [], confirm: [], token: 't' }
 
+it('Kostenart zur Wahl: leer ist kein Eintrag, die Auswahl fragt (#1207)', () => {
+  expect(categoryOptions('')).toEqual(categoryOptions('Grundsteuer'))
+})
+
 describe('Begründungen, Notizen und Jahre der Karte (Systemprüfung)', () => {
   const PREPAID = 'Abschläge über 1.030,00\u00a0€ sind bereits bezahlt; als Kosten zählt der Gesamtbetrag von 804,86\u00a0€.'
   const placed = (p: Partial<AssessmentView>): AssessmentView => ({ ...view([]), ...p })

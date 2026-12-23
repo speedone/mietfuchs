@@ -271,6 +271,10 @@ const LAGEN: Record<TaxHint, Lage> = {
     report: REPORT({ reserveSuspects: [{ costItemId: 'v', description: 'Instandhaltungsrücklage 2025', amountCents: 90000 }] }),
     text: /Vielleicht eine Zuführung zur Erhaltungsrücklage/,
   },
+  repaymentSuspected: {
+    report: REPORT({ repaymentSuspects: [{ costItemId: 'k', description: 'Kreditrate Januar', amountCents: 90000 }] }),
+    text: /Nur die Zinsen sind Werbungskosten, die Tilgung nicht/,
+  },
   // #259: Nutzungswechsel im Jahr; das Leerstandsurteil steht unter „Mehr dazu“.
   usageChangedInYear: {
     report: REPORT({ usageChangedUnits: ['EG'] }),
