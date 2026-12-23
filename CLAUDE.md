@@ -72,6 +72,10 @@ Einzelheiten (Changelog, Labels, Abschluss beim Release): [docs/entwicklung/abla
   `Fixes`/`Closes`**: Geschlossen wird erst beim Release.
 - **Durchsicht mit frischem Kontext vor jedem PR** (reine Doku ausgenommen), Befunde mit vorher rotem Test beheben. Bei
   gestapelten PRs zusätzlich den Endstand durchsehen.
+- **Testkopien einer Durchsicht** (Code, `node_modules`, Testbestand im Scratchpad) erst löschen, wenn feststeht, dass sie niemand
+  mehr braucht: PR gemergt oder verworfen, keine Nachprüfung und kein gestapelter PR offen, kein Server läuft daraus. Im Zweifel
+  behalten, neu anlegen kostet mehr Zeit. Steht es fest, gleich löschen (sonst läuft die Platte voll); Skripte, Protokolle und
+  Messwerte bleiben.
 - Nennenswerte Änderungen ins [CHANGELOG.md](CHANGELOG.md), Abschnitt „Unveröffentlicht“, mit Link aufs Issue.
 
 ## Architektur
