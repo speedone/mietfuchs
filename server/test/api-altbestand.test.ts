@@ -102,6 +102,8 @@ const KNOWN: Record<string, Known[]> = {
   '0.25.0+heizung': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
   '0.26.0': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
   '0.26.0+heizung': [BETRIEBSKOSTEN, TAX_STEP_BETRIEBSKOSTEN],
+  '0.27.0': [],
+  '0.27.0+heizung': [],
 }
 // Was mit jeder Version wandern darf, ohne dass sich am Bestand etwas ändert. **Nur an einer offenen Abrechnung**: Eine
 // abgeschlossene ist eingefroren, an ihr wandert nichts.
