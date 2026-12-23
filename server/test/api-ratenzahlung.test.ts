@@ -588,3 +588,17 @@ test('Verkauft archiviert, Vereinbarung über Monate vor und nach dem Übergang:
   assert.deepEqual([paid.paidCents, paid.openCents, paid.overdueCents, paid.untracked], [70000, 80000, 0, [{ reason: 'acquirer', from: '2026-12', cents: 50000 }]])
   assert.equal((await s.api<RentLedger>(`/api/rentledger/2026${a.q}`)).rows.find((r) => r.tenancyId === a.t.id)?.arrearsCents, 0)
 }))
+
+test('Fällige Rate, zum Teil über Monate nach dem Übergang: vorgeschlagen wird nur der eigene Teil (#1185, Durchsicht K2)', () => withEnv({ NKA_TEST_TODAY: '2026-12-20' }, async (s) => {
+  const { a } = await twoHouses(s)
+  for (let m = 1; m <= 8; m++) await rentFor(s, a, `2026-${String(m).padStart(2, '0')}`)
+  await post(s, `/api/installment-plans${a.q}`, {
+    tenancyId: a.t.id, subject: 'arrears', agreedOn: '2026-12-01', months: ['2026-09', '2026-10', '2026-11'].map((month) => ({ month, cents: 50000 })),
+    rates: [{ dueOn: '2026-12-10', cents: 60000 }, { dueOn: '2026-12-15', cents: 90000 }],
+  })
+  await send(s, 'PUT', `/api/properties/${a.p.id}/archive`, { archivedOn: '2026-10-31', reason: 'verkauft' })
+  const v = await viewIn(s, a.q)
+  assert.deepEqual(v.rates.map((r) => r.untrackedCents ?? 0), [0, 50000])
+  const { payments } = await jsonOf<RatePaymentProposal>(await send(s, 'GET', `/api/installment-plans/${v.id}/rates/1/proposal${a.q}&today=2026-12-20`))
+  assert.equal(payments.reduce((x, pay) => x + pay.cents, 0), 40000, JSON.stringify(payments))
+}))

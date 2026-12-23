@@ -119,7 +119,8 @@ export function untrackedArrears(plan: Pick<InstallmentPlan, 'agreedOn' | 'creat
   const out: InstallmentUntracked[] = []
   for (const m of [...(plan.months ?? [])].sort((a, b) => compareText(a.month, b.month))) {
     // Nach dem Auszug schuldet niemand Miete; das bleibt ein Fall für `capped`.
-    if (isTrackedMonth(tracked, m.month) || (elsewhere.end !== null && compareText(m.month, elsewhere.end.slice(0, 7)) > 0)) continue
+    // Vor dem Beginn der Erfassung führt ihn auch kein anderes Programm; ebenso (Durchsicht #1185, K1).
+    if (isTrackedMonth(tracked, m.month) || compareText(m.month, elsewhere.from) < 0 || (elsewhere.end !== null && compareText(m.month, elsewhere.end.slice(0, 7)) > 0)) continue
     const cents = m.cents - explainedArrears({ ...plan, months: [m] }, slices, today)
     if (cents <= 0) continue
     const reason = rentTransferFrom !== undefined && compareText(m.month, rentTransferFrom) >= 0 ? 'acquirer' : 'elsewhere'

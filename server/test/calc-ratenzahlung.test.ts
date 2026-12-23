@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { baseRentArrears, rentLedger, rentOpenByMonth, rentStatement, taxReport } from '../src/calc.ts'
-import { deferredRentOf, planViews } from '../src/installments.ts'
+import { deferredRentOf, planViews, untrackedArrears } from '../src/installments.ts'
 import { allocateRentPayments } from '../src/rentAllocation.ts'
 import { snapshotOf, type Snapshot, type SnapshotPayment, type SnapshotTenancy } from '../src/snapshot.ts'
 import type { InstallmentPlan, RentLedgerRow, RentMonth } from '../../shared/types.ts'
@@ -152,4 +152,11 @@ test('Aufrechnung: gestundete Grundmiete ist nicht aufrechenbar, nur der Teil ei
   assert.deepEqual(open([deferral], '2026-01-16'), [{ month: '2025-11', cents: 40000 }])
   // Nach der zweiten Rate (15.02., ein Sonntag, zahlbar bis Montag) ist nichts mehr gestundet: der November ganz, dazu der unbezahlte Februar.
   assert.deepEqual(open([deferral], '2026-02-17'), [{ month: '2025-11', cents: 60000 }, { month: '2026-02', cents: 60000 }])
+})
+
+// #1185, Durchsicht K1: Ein Monat vor dem Beginn der Erfassung gebührt weder dem Erwerber noch läuft er anderswo.
+test('Nicht mehr geführte Monate: nur ab dem Übergang bzw. dem anderen Programm, nicht vor der Erfassung', () => {
+  const plan = { agreedOn: '2026-06-01', createdOn: '2026-06-01', months: ['2026-01', '2026-04', '2026-05'].map((month) => ({ month, cents: 50000 })) }
+  const tracked = { start: '2026-03-01', end: '2026-04-30', elsewhere: { from: '2026-05', end: null }, rentTransferFrom: '2026-05' }
+  assert.deepEqual(untrackedArrears(plan, tracked, [], '2026-06-10'), [{ reason: 'acquirer', from: '2026-05', cents: 50000 }])
 })

@@ -1435,7 +1435,8 @@ export type LedgerStatement = {
 // Rückstand am Übergang, ob eine Vorauszahlung schon in einer Abrechnung steckt aber heute, wie die offenen Posten daneben.
 // `paymentsUntil`: Zahlungen nach diesem Tag decken den Rückstand nicht (Rückstand am Übergang, Durchsicht K4); ohne ihn
 // zählt jede Zahlung bis zum Ende der Spanne.
-export type LedgerOptions = { asOf?: string, maturityAsOf?: string, paymentsUntil?: string, statements?: readonly LedgerStatement[], holidaysChecked?: (date: string) => boolean }
+// `deferredAsArrears` (#1184): Gestundetes zählt als Rückstand; getilgt wird trotzdem mit den Vereinbarungen.
+export type LedgerOptions = { asOf?: string, maturityAsOf?: string, paymentsUntil?: string, deferredAsArrears?: boolean, statements?: readonly LedgerStatement[], holidaysChecked?: (date: string) => boolean }
 
 // **Ab wann ein Monat Rückstand ist (#334, Entwurf E3, E6, E7), eine Stelle für `tenancyAccount`, `ledgerRows` und den
 // Hinweis `prepayment.arrears`.** Ohne Stichtag ist alles fällig (Steuer, Regression des Umstiegs, Tests). Mit Stichtag ab
@@ -1592,7 +1593,7 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
   // das Überfällige im Fenster (vereinbart minus offen, der Reihe nach auf die Raten), gleich welchen Monat eine Zahlung
   // getilgt hat.
   const deferredByMonth = new Map<string, number>()
-  const deferrals = due.asOf === undefined ? [] : (t.deferredRent ?? []).filter((d) => compareText(d.from, due.asOf ?? '') <= 0)
+  const deferrals = due.asOf === undefined || options.deferredAsArrears ? [] : (t.deferredRent ?? []).filter((d) => compareText(d.from, due.asOf ?? '') <= 0)
   const deferredMonths = new Set(deferrals.flatMap((d) => d.parts.map((x) => x.month)))
   const pendingByMonth = new Map<string, number>()
   for (const m of months) {
