@@ -152,8 +152,8 @@ export function movedUnitQuestion(before: QuestionSource, after: QuestionSource,
   const dropped = lost.map((u) => u.text)
   const noPlan = 'Verschieben Sie die Wohnung erst nach der letzten Rate, oder achten Sie selbst auf diese Zahlungen.'
   const droppedText = dropped.length === 0 ? '' : `In Raten vereinbart, noch nicht gezahlt und danach nicht mehr im Mietkonto:${inLines(dropped)}Mietfuchs erinnert dann nicht mehr an diese Raten. `
-  // Ohne die Angabe an einem der Objekte fehlen im Mietkonto nur Monate vor der Erfassung des neuen (#1188)
-  if (from.rentElsewhereFrom === undefined && to.rentElsewhereFrom === undefined) return dropped.length === 0 ? null : `Im neuen Objekt führt Mietfuchs die Mieten erst ab einem späteren Monat. ${droppedText}${noPlan}`
+  // Ohne die Angabe an einem der Objekte fehlen im Mietkonto nur Monate vor der Erfassung des neuen oder nach seinem Übergang (#1188)
+  if (from.rentElsewhereFrom === undefined && to.rentElsewhereFrom === undefined) return dropped.length === 0 ? null : `${lost.some((u) => u.unrecorded) ? 'Im neuen Objekt führt Mietfuchs die Mieten erst ab einem späteren Monat. ' : ''}${droppedText}${noPlan}`
   const others = [from.id, to.id].flatMap((id) => {
     const [was, is] = [before, after].map((s) => new Map(openRent(s, id, today).rows.map((r) => [r.tenancyId, r])))
     return [...new Set([...(was?.keys() ?? []), ...(is?.keys() ?? [])])].filter((t) => !tenancyIds.has(t)).flatMap((t) => {
