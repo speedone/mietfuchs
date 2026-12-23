@@ -422,6 +422,51 @@ test('eine Kostenart, die es in der Liste nicht gibt, steht im Auswahlfeld als g
   expect(kostenart.value).toBe('Hausmeister (alt)')
 })
 
+test('eine Kreditrate steht ohne Kostenart da, die Auswahl fragt und der Grund steht dabei (#1207)', async () => {
+  fake = fakeBooking({ items: [], units: UNITS })
+  extraction = { vendor: 'Bank', invoiceDate: `${YEAR}-03-01`, positions: [{ description: 'Kreditrate Heizung', category: 'Heizung und Warmwasser', amountEur: 900 }] }
+  const { container } = intake()
+  await upload(container)
+  expect((await actionOf('Kreditrate Heizung')).value).toBe('')
+  const kostenart = screen.getByRole('combobox', { name: 'Kostenart' })
+  if (!(kostenart instanceof HTMLSelectElement)) return assert.fail('die Kostenart ist kein Auswahlfeld')
+  expect(kostenart.value).toBe('')
+  expect(kostenart.selectedOptions[0]?.textContent).toBe('Bitte wählen')
+  expect(container.textContent).toMatch(/Nur die Zinsen sind Werbungskosten, die Tilgung nicht/)
+  expect(container.textContent).toMatch(/Nicht übernehmbar/)
+  // Nach der Wahl bleibt die Meldung nicht stehen, nach der Bestätigung auch der Hinweis zur Tilgung nicht
+  fireEvent.change(kostenart, { target: { value: 'Nicht umlagefähig' } })
+  expect(container.textContent).not.toMatch(/Nicht übernehmbar/)
+  fireEvent.click(screen.getByRole('button', { name: 'Der Betrag ist nur der Zinsanteil' }))
+  expect(document.activeElement).toBe(screen.getByDisplayValue('Zinsanteil Kreditrate Heizung'))
+  expect(container.textContent).not.toMatch(/die Tilgung nicht/)
+})
+
+test('ist die Kreditrate schon erfasst, bietet die Zeile ohne Kostenart das Verknüpfen an (#1207)', async () => {
+  fake = fakeBooking({ items: [estimate('alt', 'Nicht umlagefähig', 90000, { description: 'Kreditrate Januar' })], units: UNITS })
+  extraction = { vendor: 'Bank', invoiceDate: `${YEAR}-03-01`, positions: [{ description: 'Kreditrate Januar', category: 'Nicht umlagefähig', amountEur: 900 }] }
+  const { container } = intake()
+  await upload(container)
+  const action = await actionOf('Kreditrate Januar')
+  expect([...action.options].map((o) => o.value)).toContain('link:alt')
+})
+
+test('Zinsen und Tilgung als eine Position nur nach Rückfrage, und die Beschreibung nennt die Rate (#1207)', async () => {
+  fake = fakeBooking({ items: [], units: UNITS })
+  extraction = { vendor: 'Bank', invoiceDate: `${YEAR}-03-01`, positions: [{ description: 'Darlehenszinsen Januar', category: 'Nicht umlagefähig', amountEur: 300 }, { description: 'Tilgung Januar', category: 'Nicht umlagefähig', amountEur: 600 }] }
+  const { container } = intake()
+  await upload(container)
+  await actionOf('Tilgung Januar')
+  fireEvent.click(screen.getByRole('button', { name: 'Alle Zeilen als eine Position anlegen' }))
+  const dialog = await screen.findByRole('dialog', { name: /Alle Zeilen als eine Position/ }, SLOW)
+  expect(dialog.textContent).toMatch(/Diese Zeilen enthalten Tilgung/)
+  expect(within(dialog).getByDisplayValue('Kreditrate Bank')).toBeTruthy()
+  fireEvent.change(within(dialog).getByRole('combobox', { name: /Kostenart/ }), { target: { value: 'Nicht umlagefähig' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Anlegen' }))
+  expect(await screen.findByRole('button', { name: 'Trotzdem anlegen' }, SLOW)).toBeTruthy()
+  expect(fake.items).toEqual([])
+})
+
 // Eine Eingabe, die nach dem Einfügen der Karte, aber vor Reacts nachgelagerten Effekten ankommt,
 // darf nicht verloren gehen. So geschah es: Der Effekt, der die Eingaben bei neuer Gestalt der
 // Zeilen zurücksetzt, lief auch beim ersten Einfügen und überschrieb, was schon eingegeben war.

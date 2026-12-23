@@ -5,7 +5,7 @@
 import { useState } from 'react'
 import type { AssessmentView, Unit } from '../types'
 import { errorText, fmtEuro } from '../api'
-import { bookAsOne, categoryOptions, combineLabor, combineStart, combineSummary, noteGroups, PREPAID_ADVICE, taxUnitChoices, taxUnitPatch, type CombineDraft, type CombineResult } from '../assessment'
+import { bookAsOne, categoryOptions, combineLabor, combineLoanText, combineStart, combineSummary, noteGroups, PREPAID_ADVICE, taxUnitChoices, taxUnitPatch, type CombineDraft, type CombineResult } from '../assessment'
 import { showsTaxUnitField } from '../../../shared/costItem.ts'
 import { aiPositionDefaults, type KeyContext } from '../costForm'
 import Drawer from './Drawer'
@@ -31,6 +31,7 @@ export default function CombineLinesDrawer({ assessment: a, units, keyContext, o
   const saving = useSaving()
   const confirm = useConfirm()
   const labor = combineLabor(a)
+  const loan = combineLoanText(a)
   const prepaid = noteGroups(a).info
   const [summary, ...more] = combineSummary(a, draft)
   const total = more.filter((t) => t.startsWith('Rechnungsbetrag'))
@@ -45,6 +46,7 @@ export default function CombineLinesDrawer({ assessment: a, units, keyContext, o
     ]
     if (problems.length > 0) return errors.report(problems)
     errors.set('')
+    if (loan !== null && !(await confirm({ title: 'Tilgung mit anlegen?', message: loan, confirmLabel: 'Trotzdem anlegen', cancelLabel: 'Abbrechen' }))) return
     try {
       const { key, allocation } = aiPositionDefaults(draft.category, units, [], keyContext, draft.description)
       const result = await bookAsOne(a, draft, { key, allocation }, (messages) => confirm({
@@ -66,6 +68,7 @@ export default function CombineLinesDrawer({ assessment: a, units, keyContext, o
       {prepaid.length > 0 && (
         <NoticeBox level="hint" action={<>{prepaid.map((n) => <span key={n} className="block">{n}</span>)}<span className="block">{PREPAID_ADVICE}</span></>} />
       )}
+      {loan !== null && <NoticeBox level="warning" action={loan} />}
       <Field label="Kostenart" required {...errors.field('category')}>
         <select value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })}>
           {draft.category === '' && <option value="">Bitte wählen</option>}
