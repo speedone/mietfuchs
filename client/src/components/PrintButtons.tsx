@@ -4,17 +4,21 @@
 //
 // Ein weiteres Schreiben braucht drei Dinge: `PrintButtons` statt des Druckknopfs, `useSheetPdf` im Blatt und den
 // Dateinamen aus `letterPdfName`. Sperre und Rückfrage vor dem Druck stehen beim Aufrufer und gelten für beide Knöpfe.
-import { useEffect, useRef } from 'react'
-import { LETTER_PDF, pdfBridge, pdfProgressText, type PdfProgressState } from '../pdfExport'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { LETTER_PDF, pdfBridge, pdfProgressText, type PdfNoun, type PdfProgressState } from '../pdfExport'
 import type { PdfJob, PrintOutput } from '../printJob'
 import { useToast } from './feedback'
 
-export default function PrintButtons({ label = 'Drucken', pdfLabel = 'Als PDF speichern …', about, className = 'btn secondary', disabled = false, describedBy, onPrint }: {
-  label?: string
+export default function PrintButtons({ label = 'Drucken', pdfLabel = 'Als PDF speichern …', about, className = 'btn secondary', pdfClassName = 'btn secondary', name, pdfName, disabled = false, describedBy, onPrint }: {
+  label?: ReactNode
   pdfLabel?: string
   // Welches Schreiben, wenn ein Fenster mehrere zum Speichern hat (nur für Vorleseprogramme)
   about?: string
   className?: string
+  pdfClassName?: string
+  // Namen für Vorleseprogramme, wo die Knöpfe kürzer beschriftet sind (Werkzeugzeile einer Liste)
+  name?: string
+  pdfName?: string
   disabled?: boolean
   describedBy?: string
   onPrint: (output: PrintOutput) => void
@@ -31,9 +35,9 @@ export default function PrintButtons({ label = 'Drucken', pdfLabel = 'Als PDF sp
   }, [disabled])
   return (
     <>
-      <button type="button" className={className} disabled={disabled} aria-describedby={describedBy} onClick={() => onPrint('print')}>{label}</button>
+      <button type="button" className={className} aria-label={name} disabled={disabled} aria-describedby={describedBy} onClick={() => onPrint('print')}>{label}</button>
       {pdfBridge() && (
-        <button type="button" ref={pdfButton} className="btn secondary" disabled={disabled} aria-describedby={describedBy} onClick={() => { saving.current = 'asked'; onPrint('pdf') }}>
+        <button type="button" ref={pdfButton} className={pdfClassName} aria-label={pdfName} disabled={disabled} aria-describedby={describedBy} onClick={() => { saving.current = 'asked'; onPrint('pdf') }}>
           {pdfLabel}{about && <span className="sr-only">{`: ${about}`}</span>}
         </button>
       )}
@@ -54,12 +58,12 @@ export function PdfProgress({ progress, onCancel }: { progress: PdfProgressState
 
 // Der Auftrag für ein Blatt, das eine Datei ergibt; `null` heißt drucken. `sheet`: der Selektor des Blatts.
 // Das Fenster dazu bleibt `busy`, solange gespeichert wird, sonst schlösse jemand das Blatt mitten im Schreiben.
-export function useSheetPdf(output: PrintOutput, name: string, sheet: string): PdfJob | null {
+export function useSheetPdf(output: PrintOutput, name: string, sheet: string, noun: PdfNoun = LETTER_PDF): PdfJob | null {
   const toast = useToast()
   const bridge = pdfBridge()
   if (output !== 'pdf' || !bridge) return null
   return {
-    bridge, mode: 'file', items: [{ id: name, name }], noun: LETTER_PDF,
+    bridge, mode: 'file', items: [{ id: name, name }], noun,
     sheet: () => document.querySelector(sheet),
     onEnd: (text, ok) => toast(text, ok ? 'ok' : 'error'),
   }

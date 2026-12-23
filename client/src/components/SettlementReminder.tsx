@@ -6,8 +6,9 @@ import { createPortal } from 'react-dom'
 import { api, fmtEuro } from '../api'
 import { DEPOSIT_SENDER_MISSING_TEXT, depositSenderMissing } from '../depositLetter'
 import { asLetterDesigns, browserLinesNote, canPagePaper, PAPER_PAGE_CSS, pageEdges, paperVars, printDesign, type PrintedDesign } from '../letterDesignView'
+import { letterPdfName } from '../pdfExport'
 import { localToday } from '../periodForm'
-import { startPrint } from '../printJob'
+import { startPrint, type PrintOutput } from '../printJob'
 import { withProperty } from '../property'
 import { defaultPayBy, formerAddressText, payByProblem, REMINDER_IBAN_MISSING, reminderView, type ReminderView } from '../settlementReminder'
 import { NoticeBox } from './Notice'
@@ -18,6 +19,7 @@ import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import Field from './Field'
 import { LetterClose, LetterHead, PrintPages } from './Letter'
+import PrintButtons, { useSheetPdf } from './PrintButtons'
 import { useLetterDesign } from './RentIncreaseLetter'
 import Table from './Table'
 
@@ -52,13 +54,15 @@ export function ReminderSheet({ view: v, design = null }: { view: ReminderView; 
   return paged ? <PrintPages footnote={null} paper follow={design?.follow ?? null}>{letter}</PrintPages> : letter
 }
 
-function ReminderPrint({ title, view, propertyId, onDone }: { title: string; view: ReminderView; propertyId: string | null | undefined; onDone: () => void }) {
+function ReminderPrint({ title, output, pdfName, view, propertyId, onDone }: { title: string; output: PrintOutput; pdfName: string; view: ReminderView; propertyId: string | null | undefined; onDone: () => void }) {
   const design = useLetterDesign(propertyId)
+  const pdf = useSheetPdf(output, pdfName, 'body > .reminder-print')
   useEffect(() => {
     if (!design.ready) return
     document.body.classList.add('print-reminder')
     const job = startPrint({
       title,
+      pdf,
       onDone: () => {
         document.body.classList.remove('print-reminder')
         onDone()
@@ -68,7 +72,8 @@ function ReminderPrint({ title, view, propertyId, onDone }: { title: string; vie
       job.cancel()
       document.body.classList.remove('print-reminder')
     }
-  }, [design.ready])
+    // `output`: Wer nach dem Drucken speichert, bekommt einen neuen Auftrag, auch wenn das Blatt noch steht (#1150).
+  }, [design.ready, output])
   return createPortal(
     <div className={design.paper ? 'reminder-print paper-print' : 'reminder-print'} style={design.margins ? paperVars(design.margins) : undefined}>
       {design.paper && <style>{PAPER_PAGE_CSS}</style>}
@@ -92,7 +97,8 @@ export default function SettlementReminderDrawer({ claim, tenancy, property, uni
   const today = localToday()
   const [payBy, setPayBy] = useState(() => defaultPayBy(today))
   const errors = useFormError<'payBy'>()
-  const [printing, setPrinting] = useState(false)
+  const [printing, setPrinting] = useState<{ view: ReminderView; output: PrintOutput } | null>(null)
+  const savingPdf = printing?.output === 'pdf'
   const [paper, setPaper] = useState<boolean | null>(null)
   const propertyId = property?.id
   useEffect(() => {
@@ -105,18 +111,18 @@ export default function SettlementReminderDrawer({ claim, tenancy, property, uni
   const problem = payByProblem(payBy, today)
   const view = reminderView({ claim, tenancy, property, unit, units, landlord, today, payBy: problem === null ? payBy : defaultPayBy(today) })
   const linesNote = browserLinesNote(pageEdges())
-  function print() {
+  function print(output: PrintOutput) {
     if (problem !== null) {
       errors.report([{ field: 'payBy', short: 'Tag prüfen', text: `Bitte zahlen bis: ${problem}` }])
       return
     }
     errors.clear()
-    setPrinting(true)
+    setPrinting({ view, output })
   }
   return (
     <Drawer open title={`Zahlungserinnerung an ${claim.tenantName}`} width={620} cancelLabel="Schließen" onClose={onClose}
-      value={{ payBy }} errors={errors} onSubmit={print} hint="Strg+S druckt · Esc schließt"
-      actions={<button className="btn" onClick={print}>Drucken</button>}>
+      value={{ payBy }} errors={errors} busy={savingPdf} onSubmit={() => print('print')} hint="Strg+S druckt · Esc schließt"
+      actions={<PrintButtons className="btn" disabled={savingPdf} onPrint={print} />}>
       <p className="m-0">{view.summary}</p>
       <Field label="Bitte zahlen bis" required hint="Ein Tag Ihrer Wahl; vorgeschlagen sind zwei Wochen ab heute." {...errors.field('payBy')}>
         <input type="date" value={payBy} onChange={(e) => setPayBy(e.target.value)} />
@@ -127,7 +133,7 @@ export default function SettlementReminderDrawer({ claim, tenancy, property, uni
       {linesNote && <p className="muted m-0">{linesNote}</p>}
       {depositSenderMissing(view, paper ?? true) && <p className="muted">{DEPOSIT_SENDER_MISSING_TEXT}</p>}
       <section aria-label="Vorschau" className="field-group"><h3>Vorschau</h3><div className="letter-body"><ReminderBody view={view} /></div></section>
-      {printing && <ReminderPrint title={`Zahlungserinnerung ${claim.tenantName}`} view={view} propertyId={propertyId} onDone={() => setPrinting(false)} />}
+      {printing && <ReminderPrint title={`Zahlungserinnerung ${claim.tenantName}`} output={printing.output} pdfName={letterPdfName({ when: today, what: 'Zahlungserinnerung', unit: claim.unitName, tenant: claim.tenantName })} view={printing.view} propertyId={propertyId} onDone={() => setPrinting(null)} />}
     </Drawer>
   )
 }

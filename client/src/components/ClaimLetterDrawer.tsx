@@ -9,7 +9,9 @@ import { claimLetter, claimLetterChoices, claimLimitationNotice, type ClaimLette
 import { DEPOSIT_SENDER_MISSING_TEXT, depositSenderMissing } from '../depositLetter'
 import { asLetterDesigns, browserLinesNote, canPagePaper, pageEdges, printDesign } from '../letterDesignView'
 import { IBAN_MISSING_TITLE } from '../letterView'
+import { letterPdfName } from '../pdfExport'
 import { localToday } from '../periodForm'
+import type { PrintOutput } from '../printJob'
 import { withProperty } from '../property'
 import { PAPER_BROWSER_NOTE } from '../rentIncreaseLetterForm'
 import { reminderQrReason } from '../rentLetter'
@@ -20,12 +22,15 @@ import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import Field from './Field'
 import { NoticeBox } from './Notice'
+import PrintButtons from './PrintButtons'
 import { RentLetterBody, RentLetterPrint, type RentLetterView } from './RentLetter'
 
 const MODE_OPTIONS: { value: ClaimLetterMode; label: string }[] = [
   { value: 'statement', label: 'Schreiben zur Forderung' },
   { value: 'reminder', label: 'Zahlungserinnerung' },
 ]
+
+const letterName = (mode: ClaimLetterMode): string => (mode === 'reminder' ? 'Zahlungserinnerung' : 'Forderung')
 
 export default function ClaimLetterDrawer({ tenancy, first, claims, property, unit = null, units = [], landlord, qrDefault, onClose }: {
   tenancy: Pick<Tenancy, 'id' | 'tenantName' | 'correspondenceAddress' | 'letterSalutation' | 'end'>
@@ -46,7 +51,8 @@ export default function ClaimLetterDrawer({ tenancy, first, claims, property, un
   const errors = useFormError<'payBy'>()
   const [paper, setPaper] = useState<boolean | null>(null)
   const [paperSkipped, setPaperSkipped] = useState(false)
-  const [printing, setPrinting] = useState<RentLetterView | null>(null)
+  const [printing, setPrinting] = useState<{ view: RentLetterView; mode: ClaimLetterMode; output: PrintOutput } | null>(null)
+  const savingPdf = printing?.output === 'pdf'
   const propertyId = property?.id
   useEffect(() => {
     let alive = true
@@ -73,22 +79,22 @@ export default function ClaimLetterDrawer({ tenancy, first, claims, property, un
   const limitation = claimLimitationNotice(picked)
   const former = formerAddressText(tenancy, picked[0]?.unitName ?? '', today)
   const linesNote = browserLinesNote(pageEdges())
-  function print() {
+  function print(output: PrintOutput) {
     if (blocked !== null || letter === null) return
     if (problem !== null) {
       errors.report([{ field: 'payBy', short: 'Tag prüfen', text: `Bitte zahlen bis: ${problem}` }])
       return
     }
     errors.clear()
-    setPrinting(letter)
+    setPrinting({ view: letter, mode: choice.mode, output })
   }
   const toggle = (designation: string, on: boolean) =>
     setChoice({ ...choice, picked: on ? [...choice.picked, designation] : choice.picked.filter((d) => d !== designation) })
   return (
     <Drawer open title={`Schreiben zur Forderung: ${tenancy.tenantName}`} width={620} cancelLabel="Schließen" hint="Strg+S druckt · Esc schließt"
-      onClose={onClose} onSubmit={print} value={choice} errors={errors}
+      onClose={onClose} onSubmit={() => print('print')} busy={savingPdf} value={choice} errors={errors}
       actions={<>
-        <button className="btn" disabled={blocked !== null} aria-describedby={blocked !== null ? 'claim-letter-blocked' : undefined} onClick={print}>Drucken</button>
+        <PrintButtons className="btn" disabled={blocked !== null || savingPdf} describedBy={blocked !== null ? 'claim-letter-blocked' : undefined} onPrint={print} />
         {blocked !== null && <span id="claim-letter-blocked" className="muted">{blocked}</span>}
       </>}>
       <Field label="Was drucken?">
@@ -132,7 +138,8 @@ export default function ClaimLetterDrawer({ tenancy, first, claims, property, un
       {letter && blocked === null && (
         <section aria-label="Vorschau" className="field-group"><h3>Vorschau</h3><div className="letter-body"><RentLetterBody view={letter} /></div></section>
       )}
-      {printing && <RentLetterPrint title={`${choice.mode === 'reminder' ? 'Zahlungserinnerung' : 'Forderung'} ${tenancy.tenantName}`} view={printing} propertyId={propertyId} onDone={() => setPrinting(null)} />}
+      {printing && <RentLetterPrint title={`${letterName(printing.mode)} ${tenancy.tenantName}`} output={printing.output} view={printing.view}
+        pdfName={letterPdfName({ when: today, what: letterName(printing.mode), unit: picked[0]?.unitName, tenant: tenancy.tenantName })} propertyId={propertyId} onDone={() => setPrinting(null)} />}
     </Drawer>
   )
 }

@@ -7,6 +7,7 @@ import { useEffect, useId, useRef } from 'react'
 import { fmtDate } from '../api'
 import type { FilterRange } from '../filterView'
 import { localToday } from '../periodForm'
+import { REPORT_PDF } from '../pdfExport'
 import type { PrintList } from '../printList'
 import { propertyName } from '../propertyView'
 import { canChooseProperties, currentIfNone, effectiveCount, isReportFilterSet, fromFilterValue, GROUPING_LABELS, groupingsFor, lastYearsText, movedRange, offersEarly, propertyFilterId, reportMarks, resetReportFilter, toFilterValue, type GroupingId, type ReportFilter, type ReportTime } from '../reportFilter'
@@ -118,7 +119,7 @@ export default function ReportBar({ sel, choices = {}, groups, ranges, rows, dat
         )}
         {(print || csv || savable) && (
           <span className="table-list-actions">
-            {print && <ListPrint list={print} quiet name="Drucken" disabled={wait !== null} describedBy={wait !== null ? reasonId : undefined} />}
+            {print && <ListPrint list={print} quiet name="Drucken" noun={REPORT_PDF} disabled={wait !== null} describedBy={wait !== null ? reasonId : undefined} />}
             {csv && <button type="button" className="btn ghost" aria-label="Als CSV exportieren" disabled={wait !== null} aria-describedby={wait !== null ? reasonId : undefined} onClick={csv}>Als CSV</button>}
             <SaveViewButton sel={sel} choices={choices} />
           </span>

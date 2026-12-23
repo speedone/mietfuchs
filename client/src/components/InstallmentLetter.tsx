@@ -7,8 +7,9 @@ import { createPortal } from 'react-dom'
 import { fmtDate, fmtEuro } from '../api'
 import type { InstallmentLetterView } from '../installmentLetter'
 import { PAPER_PAGE_CSS, paperVars, type PrintedDesign } from '../letterDesignView'
-import { startPrint } from '../printJob'
+import { startPrint, type PrintOutput } from '../printJob'
 import { LetterClose, LetterHead, PrintPages } from './Letter'
+import { useSheetPdf } from './PrintButtons'
 import { useLetterDesign } from './RentIncreaseLetter'
 import Table from './Table'
 
@@ -44,13 +45,15 @@ export function InstallmentLetterSheet({ view: v, design = null }: { view: Insta
 }
 
 // Druckt den Brief, sobald Logo und Briefpapier geladen sind, wie die Briefe der Kaution: über `startPrint`, danach `onDone`.
-export function InstallmentLetterPrint({ title, view, propertyId, onDone }: { title: string; view: InstallmentLetterView; propertyId: string | null | undefined; onDone: () => void }) {
+export function InstallmentLetterPrint({ title, output, pdfName, view, propertyId, onDone }: { title: string; output: PrintOutput; pdfName: string; view: InstallmentLetterView; propertyId: string | null | undefined; onDone: () => void }) {
   const design = useLetterDesign(propertyId)
+  const pdf = useSheetPdf(output, pdfName, 'body > .installment-print')
   useEffect(() => {
     if (!design.ready) return
     document.body.classList.add('print-installment')
     const job = startPrint({
       title,
+      pdf,
       onDone: () => {
         document.body.classList.remove('print-installment')
         onDone()
@@ -60,7 +63,8 @@ export function InstallmentLetterPrint({ title, view, propertyId, onDone }: { ti
       job.cancel()
       document.body.classList.remove('print-installment')
     }
-  }, [design.ready])
+    // `output`: Wer nach dem Drucken speichert, bekommt einen neuen Auftrag, auch wenn das Blatt noch steht (#1150).
+  }, [design.ready, output])
   return createPortal(
     <div className={design.paper ? 'installment-print paper-print' : 'installment-print'} style={design.margins ? paperVars(design.margins) : undefined}>
       {design.paper && <style>{PAPER_PAGE_CSS}</style>}

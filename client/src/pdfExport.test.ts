@@ -244,7 +244,7 @@ describe('Blatt weg, während geschrieben wird (M1)', () => {
     f.bridge.write = async (run, index) => { if (index === 1) v.el.isConnected = false; return write(run, index) }
     const failed = await runPdfExport({ bridge: f.bridge, mode: 'folder', items, sheet: v.sheet, show: f.show, onProgress: () => {}, cancelled: () => false }).catch((e: unknown) => e)
     expect(failed).toBeInstanceOf(PdfRunError)
-    expect(pdfFailedText(failed, LETTER_PDF)).toBe('Die Datei „b.pdf“ ist unvollständig: Das Schreiben wurde beim Speichern geschlossen. Löschen Sie die Datei und speichern Sie noch einmal. Bis dahin gespeichert: 1 von 2 Schreiben.')
+    expect(pdfFailedText(failed, LETTER_PDF)).toBe('Die Datei „b.pdf“ ist unvollständig: Das Blatt wurde beim Speichern geschlossen. Löschen Sie die Datei und speichern Sie noch einmal. Bis dahin gespeichert: 1 von 2 Schreiben.')
     expect(f.calls.slice(-2)).toEqual(['show -', 'end r'])
   })
 

@@ -87,6 +87,12 @@ export function letterPdfName({ when, what, unit, tenant }: { when: string; what
   return `${head}${safeFilePart(tenant, room, roomBytes)}.pdf`
 }
 
+// Listen und Berichte (#1150): `2026-12-23_Kosten je Wohnung 2025_Lindenweg 12.pdf`, der Tag ist der des Drucks.
+export function listPdfName({ when, title, place }: { when: string; title: string; place: string }): string {
+  const head = `${when}_${safeFilePart(title, 60)}`
+  return `${head}${place.trim() ? `_${safeFilePart(place, NAME_MAX - head.length - '_.pdf'.length)}` : ''}.pdf`
+}
+
 // ---------- Schutz des Blatts ----------
 
 // Das Fenster druckt mit `printToPDF` immer die Seite, wie sie gerade ist. Verschwindet das Blatt, während geschrieben wird
@@ -125,6 +131,8 @@ export type PdfResult = { saved: number; skipped: number; total: number; cancell
 export type PdfNoun = { one: string; many: string; none: string }
 export const SETTLEMENT_PDF: PdfNoun = { one: 'Abrechnung', many: 'Abrechnungen', none: 'keine Abrechnung' }
 export const LETTER_PDF: PdfNoun = { one: 'Schreiben', many: 'Schreiben', none: 'kein Schreiben' }
+export const LIST_PDF: PdfNoun = { one: 'Liste', many: 'Listen', none: 'keine Liste' }
+export const REPORT_PDF: PdfNoun = { one: 'Bericht', many: 'Berichte', none: 'kein Bericht' }
 
 export type PdfProgressState = { done: number; total: number }
 export const pdfProgressText = (done: number, total: number): string => `${done} von ${total}`
@@ -208,7 +216,7 @@ export async function runPdfExport(options: {
         } catch (e) {
           throw new PdfRunError(remoteErrorText(e), { ...result })
         }
-        if (!page.isConnected) throw new PdfRunError(`Die Datei „${name}“ ist unvollständig: Das Schreiben wurde beim Speichern geschlossen. Löschen Sie die Datei und speichern Sie noch einmal.`, { ...result })
+        if (!page.isConnected) throw new PdfRunError(`Die Datei „${name}“ ist unvollständig: Das Blatt wurde beim Speichern geschlossen. Löschen Sie die Datei und speichern Sie noch einmal.`, { ...result })
         result.saved++
       }
       onProgress(index + 1, total)

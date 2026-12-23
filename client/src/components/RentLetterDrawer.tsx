@@ -9,7 +9,9 @@ import { api, errorText, fmtDate, fmtEuro } from '../api'
 import { DEPOSIT_SENDER_MISSING_TEXT, depositSenderMissing } from '../depositLetter'
 import { asLetterDesigns, browserLinesNote, canPagePaper, pageEdges, printDesign } from '../letterDesignView'
 import { IBAN_MISSING_TITLE } from '../letterView'
+import { letterPdfName } from '../pdfExport'
 import { localToday } from '../periodForm'
+import type { PrintOutput } from '../printJob'
 import { withProperty } from '../property'
 import { PAPER_BROWSER_NOTE } from '../rentIncreaseLetterForm'
 import { reminderQrReason, rentReminderLetter, rentStatementLetter } from '../rentLetter'
@@ -22,6 +24,7 @@ import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import Field from './Field'
 import { NoticeBox } from './Notice'
+import PrintButtons from './PrintButtons'
 import { RentLetterBody, RentLetterPrint, type RentLetterView } from './RentLetter'
 
 type Kind = 'statement' | 'standing' | 'reminder'
@@ -58,7 +61,8 @@ export default function RentLetterDrawer({ tenancy, year, property, unit = null,
   // Bis zur Antwort gilt das Briefpapier als vorhanden, damit die Warnungen nicht kurz aufblinken (wie im Fenster „Kaution“).
   const [paper, setPaper] = useState<boolean | null>(null)
   const [paperSkipped, setPaperSkipped] = useState(false)
-  const [printing, setPrinting] = useState<RentLetterView | null>(null)
+  const [printing, setPrinting] = useState<{ view: RentLetterView; output: PrintOutput } | null>(null)
+  const savingPdf = printing?.output === 'pdf'
   const propertyId = property?.id
   useEffect(() => {
     let alive = true
@@ -127,20 +131,20 @@ export default function RentLetterDrawer({ tenancy, year, property, unit = null,
           // Integrationsdurchsicht 0.21 S1: ganz ausgeglichen mit nachgezahlten Vorauszahlungen (#790)
           : choice.kind === 'reminder' && offset && offset.remainingCents <= 0 ? `Der Rückstand gleicht sich ganz mit nachgezahlten Vorauszahlungen aus ${offsetSources} aus; es gibt nichts zu erinnern.`
             : null
-  function print() {
+  function print(output: PrintOutput) {
     if (blocked !== null || letter === null) return
     if (choice.kind === 'reminder' && problem !== null) {
       errors.report([{ field: 'payBy', short: 'Tag prüfen', text: `Bitte zahlen bis: ${problem}` }])
       return
     }
     errors.clear()
-    setPrinting(letter)
+    setPrinting({ view: letter, output })
   }
   return (
     <Drawer open title={start === 'reminder' ? `Zahlungserinnerung an ${tenancy.tenantName}` : start === 'standing' ? `Stand des Mietverhältnisses: ${tenancy.tenantName}` : `Auszug, Stand oder Erinnerung: ${tenancy.tenantName}`} width={620} cancelLabel="Schließen" hint="Strg+S druckt · Esc schließt"
-      onClose={onClose} onSubmit={print} value={entered} errors={errors}
+      onClose={onClose} onSubmit={() => print('print')} busy={savingPdf} value={entered} errors={errors}
       actions={<>
-        <button className="btn" disabled={blocked !== null} aria-describedby={blocked !== null ? 'rent-letter-blocked' : undefined} onClick={print}>Drucken</button>
+        <PrintButtons className="btn" disabled={blocked !== null || savingPdf} describedBy={blocked !== null ? 'rent-letter-blocked' : undefined} onPrint={print} />
         {blocked !== null && <span id="rent-letter-blocked" className="muted">{blocked}</span>}
       </>}>
       {(choice.kind === 'standing' ? standingError : error) && <NoticeBox level="error" action={choice.kind === 'standing' ? standingError : error} />}
@@ -196,7 +200,8 @@ export default function RentLetterDrawer({ tenancy, year, property, unit = null,
       {letter && blocked === null && (
         <section aria-label="Vorschau" className="field-group"><h3>Vorschau</h3><div className="letter-body"><RentLetterBody view={letter} /></div></section>
       )}
-      {printing && <RentLetterPrint title={printing.kind === 'standing' && standing ? tenancyStandingTitle({ tenancy, view: standing.view }) : `${printing.kind === 'statement' ? `Mietkonto ${year}` : 'Zahlungserinnerung'} ${tenancy.tenantName}`} view={printing} propertyId={propertyId} onDone={() => setPrinting(null)} />}
+      {printing && <RentLetterPrint title={printing.view.kind === 'standing' && standing ? tenancyStandingTitle({ tenancy, view: standing.view }) : `${printing.view.kind === 'statement' ? `Mietkonto ${year}` : 'Zahlungserinnerung'} ${tenancy.tenantName}`} output={printing.output} view={printing.view}
+        pdfName={letterPdfName({ when: today, what: printing.view.kind === 'standing' ? 'Stand des Mietverhältnisses' : printing.view.kind === 'statement' ? `Mietkonto ${year}` : 'Zahlungserinnerung', unit: unitName, tenant: tenancy.tenantName })} propertyId={propertyId} onDone={() => setPrinting(null)} />}
     </Drawer>
   )
 }
