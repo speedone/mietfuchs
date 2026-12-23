@@ -191,3 +191,88 @@ test('der Mieter steht in jeder Zeile zuerst: schmal ist er die Überschrift der
   const cells = screen.getAllByRole('row').slice(1).map((r) => r.querySelector('td')?.textContent)
   expect(cells).toEqual(['Mieter 1', 'Mieter 2'])
 })
+
+// #1196: Der späte Abschluss stellte sonst die Runde unter dem offenen Formular um, und „Umbenennen“ träfe die falsche.
+test('Formular geöffnet, während „Rückgängig“ läuft: Es behält Fokus und Runde und speichert an der richtigen', async () => {
+  await open('q')
+  let release = () => {}
+  const held = new Promise<void>((resolve) => { release = resolve })
+  const inner = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const r = await inner(url, init)
+    if (url.endsWith('/revert')) await held
+    return r
+  })
+  undone = data
+  answer = { status: 200, body: { id: null, name: 'Alt', count: 1, groupId: 7 } }
+  data = { ...data, rounds: data.rounds.slice(0, 1), letters: data.letters.map((l) => (l.roundId === 'q' ? { ...l, roundId: null } : l)) }
+  click('Runde auflösen …')
+  fireEvent.click(ask().getByRole('button', { name: 'Auflösen' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Rückgängig …' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Rückgängig machen' }))
+  await waitFor(() => expect(sent.at(-1)?.url).toMatch(/\/revert$/))
+  click('Runde umbenennen …')
+  const field = await screen.findByRole('textbox', { name: /Name/ })
+  await waitFor(() => expect(document.activeElement).toBe(field))
+  release()
+  await waitFor(() => expect(screen.getAllByRole('option', { name: /Alt/ }).length).toBeGreaterThan(0))
+  expect(document.activeElement).toBe(field)
+  fireEvent.change(field, { target: { value: 'Winter' } })
+  answer = { status: 200, body: { id: 'r', name: 'Winter', count: 2, groupId: 8 } }
+  fireEvent.keyDown(field, { key: 's', ctrlKey: true })
+  await waitFor(() => expect(sent.at(-1)?.method).toBe('PUT'))
+  expect(sent.at(-1)?.url).toMatch(/\/r$/)
+})
+
+// Hält die Antwort des Rückgängigmachens zurück, bis der Test sie freigibt
+const hold = () => {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => { release = resolve })
+  const inner = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => { const r = await inner(url, init); if (url.endsWith('/revert')) await held; return r })
+  return () => release()
+}
+test('#1196: jüngste Runde aufgelöst, Rückgängig läuft, Formular an der anderen: gespeichert wird an ihr', async () => {
+  await open('r')
+  const release = hold()
+  undone = data
+  answer = { status: 200, body: { id: null, name: 'Dezember', count: 2, groupId: 7 } }
+  data = { ...data, rounds: data.rounds.slice(1), letters: data.letters.map((l) => (l.roundId === 'r' ? { ...l, roundId: null } : l)) }
+  click('Runde auflösen …')
+  fireEvent.click(ask().getByRole('button', { name: 'Auflösen' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Rückgängig …' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Rückgängig machen' }))
+  await waitFor(() => expect(sent.at(-1)?.url).toMatch(/\/revert$/))
+  click('Runde umbenennen …')
+  const field = await screen.findByRole('textbox', { name: 'Neuer Name für „Alt“' })
+  fireEvent.change(field, { target: { value: 'Alt 2023' } })
+  release()
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(2))
+  expect(screen.getByRole('textbox', { name: 'Neuer Name für „Alt“' })).toBe(field)
+  answer = { status: 200, body: { id: 'q', name: 'Alt 2023', count: 1, groupId: 8 } }
+  fireEvent.keyDown(field, { key: 's', ctrlKey: true })
+  await waitFor(() => expect(sent.at(-1)?.method).toBe('PUT'))
+  expect(sent.at(-1)?.url).toMatch(/\/q$/)
+})
+test('#1196: Rückgängig nimmt die Runde weg, an der gerade ein Formular offen ist: es schließt mit Meldung, nichts wird gespeichert', async () => {
+  await open('q')
+  const release = hold()
+  undone = data
+  answer = { status: 200, body: { id: 'n', name: 'Neu', count: 1, groupId: 7 } }
+  click('Neue Runde …')
+  fireEvent.change(screen.getByRole('textbox', { name: 'Name der neuen Runde' }), { target: { value: 'Neu' } })
+  fireEvent.click(screen.getAllByRole('checkbox')[0]!)
+  data = { ...data, rounds: [{ id: 'n', name: 'Neu', createdOn: '2026-12-22' }, ...data.rounds], letters: data.letters.map((l) => (l.id === '4' ? { ...l, roundId: 'n' } : l)) }
+  click(/^Runde aus 1 Schreiben/)
+  fireEvent.click(await screen.findByRole('button', { name: 'Rückgängig …' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Rückgängig machen' }))
+  await waitFor(() => expect(sent.at(-1)?.url).toMatch(/\/revert$/))
+  click('Runde umbenennen …')
+  const field = await screen.findByRole('textbox', { name: 'Neuer Name für „Neu“' })
+  fireEvent.change(field, { target: { value: 'Neu 2' } })
+  release()
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(2))
+  await waitFor(() => expect(screen.queryByRole('textbox', { name: /Neuer Name/ })).toBeNull())
+  expect(screen.getAllByText(/Diese Runde gibt es nicht mehr/).length).toBeGreaterThan(0)
+  expect(sent.some((r) => r.method === 'PUT')).toBe(false)
+})

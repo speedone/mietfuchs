@@ -41,7 +41,8 @@ export default function UnitFeaturesDrawer({ features, onClose, onChanged }: {
   const dismissed = useRef(false)
   useEffect(() => {
     if (done !== null) result.current?.focus()
-    else if (dismissed.current) { dismissed.current = false; list.current?.focus() }
+    // Ein inzwischen geöffnetes Feld behält den Fokus (#1196)
+    else if (dismissed.current) { dismissed.current = false; if (edit === null) list.current?.focus() }
   }, [done])
   const nameId = errors.idFor('name')
   const editing = edit?.from
@@ -121,7 +122,13 @@ export default function UnitFeaturesDrawer({ features, onClose, onChanged }: {
         <p className="muted m-0">Umbenennen und Löschen gilt für die <Term id="unitFeatures">Merkmale</Term> aller Objekte, auch archivierter. Einen Begriff, den es schon gibt, führen Sie so mit ihm zusammen.</p>
         {done !== null && (
           <div ref={result} tabIndex={-1} className="outline-none">
-            <UndoRun key={done.run.groupId} run={done.run} onClose={dismiss} onUndone={async () => { dismiss(); await onChanged(done.back) }} />
+            <UndoRun key={done.run.groupId} run={done.run} onClose={dismiss} onUndone={async (shown) => {
+              if (shown) dismiss()
+              const back = done.back
+              // Ein offenes Feld an diesem Begriff zieht mit um, samt Eingabe (#1196)
+              if (back) setEdit((e) => (e?.from === back.from ? { ...e, from: back.to } : e))
+              await onChanged(back)
+            }} />
           </div>
         )}
         <div ref={list} role="group" aria-label="Benutzte Merkmale" tabIndex={-1} className="outline-none">

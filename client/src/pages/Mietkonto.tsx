@@ -632,7 +632,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         </NoticeBox>
       )}
       {/* #762: welcher Stand? Das Mietkonto führt das Ergebnis der abgeschlossenen Abrechnung, wie es abgeschlossen wurde */}
-      {undoRun && <div className="mb-6"><UndoRun run={undoRun} onClose={() => setUndoRun(null)} onUndone={async () => { setUndoRun(null); await load() }} /></div>}
+      {undoRun && <div className="mb-6"><UndoRun key={undoRun.groupId} run={undoRun} onClose={() => setUndoRun(null)} onUndone={async (shown) => { if (shown) setUndoRun(null); await load() }} /></div>}
       <div className="no-print mb-6"><ClosedStandNotesOfYear page="mietkonto" year={year} onNavigate={onNavigate ? () => onNavigate('abrechnung') : undefined} /></div>
 
       {/* Das Abrechnungsjahr wählt die Seitenleiste (#346 Schritt 8). Weicht der Zeitraum vom Kalenderjahr ab, ist
