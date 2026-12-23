@@ -173,7 +173,7 @@ test('laufendes Mietverhältnis eines verkauften oder übertragenen Objekts mit 
     expect(o.rows.map((r) => [r.tenancyId, r.attention])).toEqual([['r', 'handOver'], ['k', 'handOver'], ['z', null]])
     expect(o.rows.flatMap((r) => r.notes)).toEqual([])
     expect(depositFootnotes(o.rows)).toHaveLength(1)
-    expect(depositFootnotes(o.rows)[0]).toMatch(/^„dem Erwerber übergeben“: .*Übergeben Sie die Kaution dem Erwerber und belegen Sie die Übergabe.*§ 566a BGB/)
+    expect(depositFootnotes(o.rows)[0]).toMatch(/^„noch dem Erwerber zu übergeben“: .*Übergeben Sie die Kaution dem Erwerber und belegen Sie die Übergabe.*§ 566a BGB/)
     // Abzurechnen ist nichts
     expect(o.totals).toMatchObject({ unsettledCount: 0, unsettledCents: 0, uncertainCount: 0, balanceCents: 150000 })
   }

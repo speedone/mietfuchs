@@ -28,7 +28,7 @@ export type DepositAttention = 'settle' | 'settleOrHandOver' | 'handOver' | 'che
 export const DEPOSIT_ATTENTION_LABELS: Record<DepositAttention, string> = {
   settle: 'abrechnen',
   settleOrHandOver: DEPOSIT_ACQUIRER_ACTION,
-  handOver: 'dem Erwerber übergeben',
+  handOver: 'noch dem Erwerber zu übergeben',
   checkHandOver: 'Übergabe prüfen',
   check: 'prüfen',
 }

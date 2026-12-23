@@ -130,8 +130,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   halben Jahr nach dem Einzug da, bei Sparbuch, Bürgschaft und Gewerbe nie
   ([#1036](https://github.com/speedone/mietfuchs/issues/1036)).
 - Übergabe der Kaution an den Erwerber: Haben Sie das Objekt als verkauft oder übertragen archiviert, buchen Sie im Fenster
-  „Kaution führen“ mit „Übergabe erfassen“, dass Sie die Kaution weitergegeben haben. Danach steht sie nicht mehr unter
-  „etwas zu tun“, und Übersicht, Bericht, Ausdruck und CSV-Datei nennen die Übergabe in einer eigenen Spalte statt einer
+  „Kaution führen“ mit „Übergabe erfassen“, dass Sie die Kaution weitergegeben haben. Bis dahin trägt sie die Marke „noch
+  dem Erwerber zu übergeben“ (bisher „dem Erwerber übergeben“). Danach steht sie nicht mehr unter „etwas zu tun“, und Übersicht, Bericht, Ausdruck und CSV-Datei nennen die Übergabe in einer eigenen Spalte statt einer
   Rückzahlung. Den Ausgang im Kontoauszug ordnen Sie mit „Kaution an den Erwerber übergeben“ zu. Haben Sie die Übergabe
   früher als Rückzahlung gebucht, stellen Sie sie mit „Bearbeiten“ um. Ihre Haftung bleibt, falls der Mieter die Kaution
   vom Erwerber nicht bekommt (§ 566a BGB); das sagt Mietfuchs dazu. Endete das Mietverhältnis vor dem Übergang, fragt

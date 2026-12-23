@@ -93,7 +93,7 @@ test('archiviert und nicht gezeigt: „keine Kaution mehr“ nur, wo eine erfass
 test('verkauft mit laufendem Mietverhältnis: „etwas zu tun“ zählt die Kaution, die dem Erwerber zu übergeben ist', () => {
   const t = tenancy('v', '2020-01-01', null, { depositCents: 150000 })
   const sold = part('S', [t], [], { archivedOn: '2026-06-30', overview: depositOverview([t], [{ id: 'u-v', name: 'W v' }], [entry('v', '2020-01-05', 'received', 150000)], TODAY, { archivedOn: '2026-06-30', archiveReason: 'verkauft' }) })
-  expect(view([sold], ['deposit:todo']).blocks[0]?.table.rows[0]?.cells.at(-1)?.slice(0, 2)).toEqual(['erhalten', 'dem Erwerber übergeben'])
+  expect(view([sold], ['deposit:todo']).blocks[0]?.table.rows[0]?.cells.at(-1)?.slice(0, 2)).toEqual(['erhalten', 'noch dem Erwerber zu übergeben'])
 })
 
 // #1169: Bericht, Blatt und CSV nennen die Übergabe in einer eigenen Spalte; ohne Übergabe bleibt alles, wie es ist

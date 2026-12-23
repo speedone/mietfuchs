@@ -777,3 +777,14 @@ test('Übergabe nach einem Mietende vor dem Übergang: erst nach einer Rückfrag
   fireEvent.click(within(dialog).getByRole('button', { name: 'Übergabe buchen' }))
   await waitFor(() => expect(sent.at(-1)).toMatchObject({ method: 'POST', body: { kind: 'handedOver', amountCents: 150000 } }))
 })
+
+// Nach voller Übergabe ist nichts mehr abzurechnen, der Satz zur Frist entfällt; bei einem Rest bleibt er
+test('Aufstellung zum Auszug: nach voller Übergabe an den Erwerber kein Satz zur Frist', () => {
+  const at = (amountCents: number) => openSold(soldProperty(), [...ENTRIES, { id: 'h', tenancyId: 't', date: '2025-07-01', kind: 'handedOver', amountCents }], { ...TENANCY, end: '2025-06-30' })
+  at(150000)
+  expect(screen.getByRole('region', { name: 'Aufstellung zum Auszug' })).toBeTruthy()
+  expect(screen.queryByText(/in angemessener Frist/)).toBeNull()
+  cleanup()
+  at(100000)
+  expect(screen.getByText(/in angemessener Frist/)).toBeTruthy()
+})

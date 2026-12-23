@@ -690,3 +690,23 @@ test('Kaution an den Erwerber nach einem Mietende vor dem Übergang: Rückfrage 
   await confirmDialog('Übergabe buchen')
   await waitFor(() => expect(posts('/api/bank/links')).toHaveLength(1))
 })
+
+test('Kaution an den Erwerber: bei mehreren Rückfragen steht der Mieter davor, bei einer nicht', async () => {
+  accounts = [account()]
+  moreTenancies = [SOLD_TENANCY, { ...SOLD_TENANCY, id: 't4', label: 'Rita Rest, EG (Haus B)' }]
+  open = [tx('x1', -85000, { suggestion: { tenancyId: 't3', target: { type: 'deposit', kind: 'handedOver' }, light: 'yellow', reason: '' } })]
+  renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: /^Buchen/ }))
+  expect((await screen.findByRole('alertdialog')).textContent).not.toContain('Paul Probe')
+  await confirmDialog('Abbrechen')
+  fireEvent.click(screen.getByRole('button', { name: '+ weiterer Teil' }))
+  const last = (label: string) => screen.getAllByLabelText(label).at(-1) ?? assert.fail(label)
+  fireEvent.change(last('Mietverhältnis'), { target: { value: 't4' } })
+  fireEvent.change(last('Art'), { target: { value: 'depositHandedOver' } })
+  fireEvent.change(screen.getByLabelText('Betrag Teil 1'), { target: { value: '500,00' } })
+  fireEvent.change(screen.getByLabelText('Betrag Teil 2'), { target: { value: '350,00' } })
+  fireEvent.click(screen.getByRole('button', { name: /^Buchen/ }))
+  const asked = (await screen.findByRole('alertdialog')).textContent
+  expect(asked).toContain('Paul Probe, DG (Haus B): Das Mietverhältnis endete')
+  expect(asked).toContain('Rita Rest, EG (Haus B): Das Mietverhältnis endete')
+})
