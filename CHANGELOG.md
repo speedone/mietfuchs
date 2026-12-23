@@ -6,6 +6,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- Schnellerer erster Start über eine langsame Verbindung, etwa am Handy im WLAN oder unterwegs über VPN: Mietfuchs
+  schickt das Programm jetzt komprimiert. Bei 2 Mbit/s erscheint die Oberfläche beim ersten Öffnen nach rund 5 statt
+  16 Sekunden ([#1163](https://github.com/speedone/mietfuchs/issues/1163)).
+
 ## [0.28.0] – 2026-12-23
 
 ### Hinzugefügt
@@ -166,9 +172,6 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   werden, und nur den Teil, der gebraucht wird. Bei 50 Objekten öffnen offene Posten, Steuer aller Objekte, Abrechnung
   und Ergebnisse aller Objekte jeweils in unter 2 Sekunden statt bis zu 9 Sekunden
   ([#1084](https://github.com/speedone/mietfuchs/issues/1084)).
-- Schnellerer erster Start über eine langsame Verbindung, etwa am Handy im WLAN oder unterwegs über VPN: Mietfuchs
-  schickt das Programm jetzt komprimiert. Bei 2 Mbit/s erscheint die Oberfläche beim ersten Öffnen nach rund 5 statt
-  16 Sekunden ([#1163](https://github.com/speedone/mietfuchs/issues/1163)).
 - Listen: Eine bloße Zahl in der Suche findet Beträge, Nummern und Namen, aber nicht mehr jedes Datum, in dem sie vorkommt.
   Nach einem Tag suchen Sie mit Punkt („12.04“), nach einem Jahr wie bisher („2025“)
   ([#1139](https://github.com/speedone/mietfuchs/issues/1139)).
