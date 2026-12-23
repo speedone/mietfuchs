@@ -209,7 +209,11 @@ export function openItemsView(parts: readonly OpenItemsPart[], filter: ReportFil
     const kept = (tenancyId: string): boolean => { const facts = p.units.get(tenancyId); return !test || (facts !== undefined && test(facts)) }
     const ends = new Map(p.tenancies.map((t) => [t.id, t.end]))
     const planOf = (id: string | undefined): InstallmentPlanView | null => (id === undefined ? null : p.plans.find((x) => x.id === id) ?? null)
-    const account = ledgerTableRows(p.ledger, { claims: p.settlements, currentYear: year, plans: [] })
+    // #1184: Ein vor dem Jahr Ausgezogener, dessen Rückstand ganz in Raten steht und nirgends überfällig ist, fehlt im
+    // Mietkonto (`carriedOnly` führt nur Fälliges). Seine Vereinbarung ist trotzdem offen, also bekommt er hier eine Zeile.
+    const inLedger = new Set([...p.ledger.rows, ...p.ledger.carriedOnly, ...p.ledger.settlementOnly].map((r) => r.tenancyId))
+    const byPlan = new Map(p.plans.filter((x) => x.subject === 'arrears' && x.openCents > 0 && !inLedger.has(x.tenancyId)).map((x) => [x.tenancyId, { tenancyId: x.tenancyId, tenantName: x.tenantName, unitName: x.unitName, settlementYearCents: 0 }]))
+    const account = ledgerTableRows({ ...p.ledger, settlementOnly: [...p.ledger.settlementOnly, ...byPlan.values()] }, { claims: p.settlements, currentYear: year, plans: [] })
     const person = (x: { tenancyId: string; tenantName: string; unitName: string }): Person => {
       const end = ends.get(x.tenancyId) ?? p.ledger.carriedOnly.find((c) => c.tenancyId === x.tenancyId)?.end ?? null
       return { propertyId: p.id, propertyName: p.name, tenancyId: x.tenancyId, tenantName: x.tenantName, unitName: x.unitName, movedOut: end !== null && end <= today ? end : null }

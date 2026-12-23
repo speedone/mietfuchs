@@ -367,3 +367,24 @@ test('Rückfrage: Rückstand mit Stichtag vor dem Übergang und offenen Monaten 
     s.stop()
   }
 })
+
+// #1184: Ein Rückstand in Raten ist gestundet, nicht erlassen; die Rückfrage nennt ihn wie ohne Vereinbarung.
+test('Rückfrage: nennt den Rückstand auch, wenn er ganz in Raten vereinbart ist, vor und nach dem Archivieren', async () => {
+  const { s, p, t } = await setup('2026-01-20')
+  try {
+    for (let m = 1; m <= 12; m++) if (m !== 8 && m !== 9) await post(s, '/api/payments', { tenancyId: t.id, date: `2025-${String(m).padStart(2, '0')}-03`, amountCents: 65000, kind: 'rent', designatedMonth: `2025-${String(m).padStart(2, '0')}` })
+    await post(s, '/api/payments', { tenancyId: t.id, date: '2026-01-03', amountCents: 65000, kind: 'rent', designatedMonth: '2026-01' })
+    const rentOf = async (query = '') => (await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check${query}`)).items.filter((i) => i.kind === 'rent').map((i) => i.text)
+    const without = await rentOf('?archivedOn=2026-01-20&reason=verkauft')
+    assert.equal(without.length, 1, JSON.stringify(without))
+    const { months } = await s.api<{ months: { month: string, cents: number }[] }>(`/api/installment-plans/options?property=${p.id}&tenancyId=${t.id}`)
+    const total = months.reduce((a, m) => a + m.cents, 0)
+    assert.ok(total > 0)
+    await post(s, `/api/installment-plans?property=${p.id}`, { tenancyId: t.id, subject: 'arrears', agreedOn: '2026-01-10', months, rates: [{ dueOn: '2026-03-15', cents: total }] })
+    assert.deepEqual(await rentOf('?archivedOn=2026-01-20&reason=verkauft'), without)
+    await send(s, 'PUT', `/api/properties/${p.id}/archive`, { archivedOn: '2026-01-20', reason: 'verkauft' })
+    assert.deepEqual(await rentOf(), without)
+  } finally {
+    s.stop()
+  }
+})

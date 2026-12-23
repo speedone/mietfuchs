@@ -1412,11 +1412,12 @@ app.get('/api/properties/:id/archive-check', async (req, res) => {
 // daneben (Praxistest vor 0.22): Sonst stünde sie nach „Gezahlte ansetzen“ als Rückstand und in der Nachzahlung.
 // Gedeckt ist der Rückstand nur durch Zahlungen bis zum Übergang (`paymentsUntil`, Durchsicht K4): Eine Zahlung danach
 // ändert nichts daran, was am Übergang offen war.
+// Gerechnet wird ohne Ratenvereinbarungen (#1184): Ein gestundeter Rückstand ist nicht überfällig, aber offen.
 function rentArrearsUntil(stock: Stock, propertyId: string, cut: string, day: string): { tenancyId: string; tenantName: string; cents: number; months: string[] }[] {
   const year = Number(cut.slice(0, 4))
   try {
     const span = calendarYearPeriod(year)
-    const snapshot = snapshotFor(stock, propertyId, span)
+    const snapshot = snapshotFor({ ...stock, installmentPlans: [] }, propertyId, span)
     if (!recordingStart(snapshot.payments, year).fromPayment) return []
     const options = { asOf: cut, maturityAsOf: day, paymentsUntil: cut, statements: ledgerStatementsOfYear(stock, snapshot, propertyId, span) }
     const ledger = rentLedger(snapshot, options)
