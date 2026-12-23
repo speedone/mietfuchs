@@ -23,13 +23,14 @@ import { rentEquipmentText } from '../../shared/rentEquipment.ts'
 import { compareName } from '../../shared/compareName.ts'
 import { compareText } from './apportion.ts'
 import { entranceOf, unitAddress } from '../../shared/landlord.ts'
+import { everInhabited } from '../../shared/personStages.ts'
 
 export type RentComparablesInput = {
   today: string // 'JJJJ-MM-TT'
   tenancyId: string
   properties: readonly Pick<Property, 'id' | 'name' | 'kind' | 'address'>[]
   units: readonly Pick<Unit, 'id' | 'propertyId' | 'name' | 'areaM2' | 'floor' | 'parentUnitId' | 'address'>[]
-  tenancies: readonly Pick<Tenancy, 'id' | 'unitId' | 'start' | 'end' | 'persons' | 'baseRents' | 'costModel' | 'heatingModel' | 'parking'>[]
+  tenancies: readonly (Pick<Tenancy, 'id' | 'unitId' | 'start' | 'end' | 'persons' | 'baseRents' | 'costModel' | 'heatingModel' | 'parking'> & Partial<Pick<Tenancy, 'personHistory'>>)[]
   // #1041: die Ausstattung aller Objekte (Vorschlag für das freie Feld) und die Mietverhältnisse mit offenem Verlangen
   equipment?: readonly (Pick<Equipment, 'unitId' | 'kind' | 'label' | 'quantity' | 'installedOn' | 'removedOn' | 'ownership' | 'tenantReimbursed'> & Partial<Pick<Equipment, 'propertyId' | 'answers'>>)[]
   openIncreaseTenancyIds?: ReadonlySet<string>
@@ -101,7 +102,7 @@ export function rentComparablesOf(input: RentComparablesInput): RentComparableOf
     const t = input.tenancies.filter((x) => x.unitId === u.id && running(x)).sort((a, b) => compareText(a.start, b.start)).at(-1)
     if (!t) continue
     const property = input.properties.find((p) => p.id === u.propertyId)
-    if (property?.kind === 'sonstiges' || (hundredths(u.areaM2) <= 0 && t.persons === 0)) continue
+    if (property?.kind === 'sonstiges' || (hundredths(u.areaM2) <= 0 && !everInhabited(t))) continue
     const propertyName = property?.name ?? ''
     const label = propertyName === '' ? u.name : `${propertyName}, ${u.name}`
     const skip = (reason: string) => skipped.push({ unitId: u.id, label, reason })

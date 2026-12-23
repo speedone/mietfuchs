@@ -1,4 +1,4 @@
-// Integrationstests: `persons` am Mietverhältnis folgt der Personen-Staffel (letzte Stufe, `currentPersons` in schedule.ts),
+// Integrationstests: `persons` am Mietverhältnis folgt der Personen-Staffel (letzte Stufe, `personsOf` in schedule.ts),
 // gleich was der Aufrufer schickt: anlegen, ändern, Mieterwechsel, Einlesen. Ohne Staffel gilt die geschickte Zahl. Dazu die
 // Vergleichswohnungen, die eine Garage an 0 m² und 0 Personen erkennen.
 import { test } from 'node:test'
@@ -77,6 +77,12 @@ test('Vergleichswohnungen: eine nur mit Staffel angelegte Garage steht weder zur
     await post<Tenancy>(s, '/api/tenancies', { ...rent, unitId: garage.id, tenantName: 'B', personHistory: [{ from: '2024-01-01', persons: 0 }] })
     const offer = await s.api<RentComparableOffer>(`/api/tenancies/${t.id}/rent-increase/comparables?property=objekt-1`)
     assert.deepEqual([offer.candidates, offer.skipped], [[], []])
+
+    // Durchsicht: Wer bis zu einer künftigen Stufe 0 dort wohnt, wohnt in einer Wohnung mit vergessener Fläche
+    const og = await post<Unit>(s, '/api/units', { name: 'OG', areaM2: 0, participates: true })
+    await post<Tenancy>(s, '/api/tenancies', { ...rent, unitId: og.id, tenantName: 'C', personHistory: [{ from: '2024-01-01', persons: 2 }, { from: '2099-01-01', persons: 0 }] })
+    const later = await s.api<RentComparableOffer>(`/api/tenancies/${t.id}/rent-increase/comparables?property=objekt-1`)
+    assert.deepEqual(later.skipped.map((x) => x.unitId), [og.id])
   } finally {
     s.stop()
   }

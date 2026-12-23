@@ -14,6 +14,7 @@ import type {
   RentFeature, Tenancy, Unit,
 } from '../../shared/types.ts'
 import type { Checked, Problem } from './formProblems'
+import { everInhabited } from '../../shared/personStages.ts'
 
 export type Option<T extends string> = { value: T; label: string }
 
@@ -325,7 +326,7 @@ export type SmokeAlarmsField = 'counts' | 'installedOn'
 // (Mieter mit Personen, eigene Personen); wie `isGarageLike` der Berechnung. Gewerbe kennt das Modell nicht.
 export function smokeAlarmUnits(units: readonly Unit[], tenancies: readonly Tenancy[]): Unit[] {
   const inhabited = (u: Unit): boolean => (u.selfUsed === true && (u.selfPersons ?? 1) > 0)
-    || tenancies.some((t) => t.unitId === u.id && (t.personHistory?.length ? t.personHistory.some((p) => p.persons > 0) : (t.persons ?? 0) > 0))
+    || tenancies.some((t) => t.unitId === u.id && everInhabited(t))
   return units.filter((u) => !u.parentUnitId && (u.areaM2 > 0 || inhabited(u)))
 }
 

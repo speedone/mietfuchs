@@ -49,7 +49,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   über die Schnittstelle nur mit diesen Einträgen anlegte, bekam daneben immer 1 Person gespeichert. Eine Garage mit
   0 Personen stand dadurch bei „Rauchwarnmelder für alle Wohnungen“ zur Auswahl und bei der Mieterhöhung unter den
   Vergleichswohnungen, die mangels Fläche wegfallen.
-  Vorhandene Daten stimmen ohne Ihr Zutun; Abrechnungen ändern sich nicht
+  Schickt ein Aufruf nur die Personenzahl, obwohl es solche Einträge gibt, gelten weiter die Einträge. Ohne sie zeigt die
+  Liste jetzt die Personenzahl statt „-“, und das Mietverhältnis lässt sich im Formular wieder speichern. Vorhandene
+  Daten stimmen ohne Ihr Zutun; Abrechnungen ändern sich nicht
   ([#1206](https://github.com/speedone/mietfuchs/issues/1206)).
 
 ## [0.28.0] – 2026-12-23

@@ -22,6 +22,9 @@ meters, readings, payments`, durch [db/repository.ts](../../server/src/db/reposi
 Fremdschlüssel. Alle Datenrouten nehmen `?property=`. Die übrigen Routen stehen in index.ts, die
 Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt:
 
+- `persons` am Mietverhältnis folgt der letzten Stufe von `personHistory` (#1206, `personsOf` in schedule.ts, beim Speichern und
+  Lesen): `PUT` nur mit `persons` ändert bei vorhandener Staffel nichts, ohne Staffel gilt die Zahl ab Einzug
+  (`personStages` in shared/personStages.ts).
 - `POST /api/tenancies/:id/change`: Mieterwechsel (Ende, Zwischenablesungen, Nachmieter) in einer
   Transaktion, ganz oder gar nicht (`changeTenant`). `contact` (#229) setzt neue Anschrift, E-Mail und Telefon des
   ausziehenden Mieters in den vorhandenen Feldern, nur die mitgeschickten Schlüssel, leer entfernt; falsche Art oder über
