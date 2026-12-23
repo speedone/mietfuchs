@@ -211,7 +211,7 @@ function installmentSection(i: TenancyStandingInput): StandingSection[] {
       before: `${arrearsPlanLine(p)}, vereinbart am ${fmtDate(p.agreedOn)}. Noch nicht ganz gezahlte Raten:`,
       table: {
         label: `Raten: ${p.label}`, head: [{ text: 'Fällig am' }, { text: 'Rate', num: true as const }, { text: 'Gezahlt', num: true as const }, { text: 'Stand' }],
-        rows: p.rates.filter((r) => r.state !== 'paid').map((r) => [fmtDate(r.dueOn), fmtEuro(r.cents), fmtEuro(r.paidCents), RATE_STATE_LABELS[r.state]]),
+        rows: p.rates.filter((r) => r.state !== 'paid' && r.state !== 'untracked').map((r) => [fmtDate(r.dueOn), fmtEuro(r.cents), fmtEuro(r.paidCents), RATE_STATE_LABELS[r.state]]),
       },
     })),
     notes: [

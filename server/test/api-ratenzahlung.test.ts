@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { eq } from 'drizzle-orm'
-import type { InstallmentOptions, InstallmentPlan, InstallmentPlanView, RatePaymentProposal, RentLedger, RentStatement, SettlementClaims, Tenancy, TenantClaims, Unit, UpcomingDeadlines } from '../../shared/types.ts'
+import type { InstallmentOptions, InstallmentPlan, InstallmentPlanView, Property, RatePaymentProposal, RentLedger, RentStatement, SettlementClaims, Tenancy, TenantClaims, Unit, UpcomingDeadlines } from '../../shared/types.ts'
 import { errorFrom, inDatabase, jsonOf, withEnv, type Server } from '../testing/api.ts'
 import { installmentPlans } from '../src/db/schema.ts'
 import { journalOf } from '../testing/revert.ts'
@@ -523,4 +523,120 @@ test('Mietrückstand aus einem anderen Programm: nicht in Raten vereinbar', () =
   assert.deepEqual((await s.api<InstallmentOptions>(`/api/installment-plans/options?tenancyId=${t.id}`)).claims, [])
   const res = await send(s, 'POST', '/api/installment-plans', { tenancyId: t.id, subject: 'claim', designation: `forderung:${claim.id}`, agreedOn: '2026-06-01', rates: [{ dueOn: '2026-07-15', cents: 30000 }] })
   assert.equal(res.status, 400)
+}))
+
+// #1185: Monate, die das Mietkonto nicht mehr führt, sind nicht gezahlt. Zwei Mieter mit 500 € ab Januar 2026.
+async function twoHouses(s: Server) {
+  const house = async (name: string, tenantName: string, start: string) => {
+    const p = await post<Property>(s, '/api/properties', { name, kind: 'mfh' })
+    const u = await post<Unit>(s, `/api/units?property=${p.id}`, { name: `W ${name}`, areaM2: 50, participates: true })
+    const t = await post<Tenancy>(s, `/api/tenancies?property=${p.id}`, {
+      unitId: u.id, tenantName, persons: 1, start, end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: start.slice(0, 7), monthlyCents: 50000 }],
+    })
+    return { p, u, t, q: `?property=${p.id}` }
+  }
+  return { a: await house('Alt', 'Anna', '2026-01-01'), b: await house('Neu', 'Cem', '2026-06-01') }
+}
+const rentFor = (s: Server, h: { t: Tenancy; q: string }, month: string, date = `${month}-02`, amountCents = 50000) =>
+  post(s, `/api/payments${h.q}`, { tenancyId: h.t.id, date, amountCents, kind: 'rent', designatedMonth: month })
+const viewIn = async (s: Server, q: string): Promise<InstallmentPlanView> => (await s.api<InstallmentPlanView[]>(`/api/installment-plans${q}`))[0] ?? assert.fail('keine Vereinbarung')
+const upcomingIn = async (s: Server, q: string) => (await s.api<UpcomingDeadlines>(`/api/upcoming${q}`)).items.flatMap((i) => (i.kind === 'installment' ? [[i.date, i.openCents]] : []))
+
+test('Wohnung mit Rückstand in Raten in ein Objekt mit anderem Programm: die Rückfrage nennt ihn, danach gilt nichts als bezahlt (#1185)', () => withEnv({ NKA_TEST_TODAY: '2026-12-20' }, async (s) => {
+  const { a, b } = await twoHouses(s)
+  for (let m = 1; m <= 10; m++) await rentFor(s, a, `2026-${String(m).padStart(2, '0')}`)
+  await send(s, 'PUT', `/api/properties/${b.p.id}`, { rentElsewhere: true, confirmRentElsewhere: true })
+  await post(s, `/api/installment-plans${a.q}`, {
+    tenancyId: a.t.id, subject: 'arrears', agreedOn: '2026-12-10', months: [{ month: '2026-11', cents: 50000 }, { month: '2026-12', cents: 50000 }],
+    rates: [{ dueOn: '2027-01-15', cents: 50000 }, { dueOn: '2027-02-15', cents: 50000 }],
+  })
+  assert.deepEqual(await upcomingIn(s, a.q), [['2027-01-15', 50000], ['2027-02-15', 50000]])
+  const move = (extra: object = {}) => send(s, 'PUT', `/api/units/${a.u.id}${a.q}`, { propertyId: b.p.id, ...extra })
+  const asked = await move()
+  assert.equal(asked.status, 409)
+  assert.match(await errorFrom(asked), /Raten.*Anna: 1\.000,00 € \(Mieten ab November 2026\)/s)
+  assert.equal((await move({ confirmRentElsewhere: true })).status, 200)
+  const v = await viewIn(s, b.q)
+  assert.deepEqual([v.paidCents, v.openCents, v.overdueCents, v.capped], [0, 0, 0, undefined])
+  assert.deepEqual(v.untracked, [{ reason: 'elsewhere', from: '2026-11', cents: 100000 }])
+  assert.deepEqual(v.rates.map((r) => [r.paidCents, r.state]), [[0, 'untracked'], [0, 'untracked']])
+  assert.deepEqual(await upcomingIn(s, b.q), [])
+}))
+
+test('Verkauft archiviert, Vereinbarung über Monate vor und nach dem Übergang: offen bleibt der eigene Teil, gezahlt nur Gezahltes (#1185)', () => withEnv({ NKA_TEST_TODAY: '2026-12-20' }, async (s) => {
+  const { a } = await twoHouses(s)
+  for (let m = 1; m <= 8; m++) await rentFor(s, a, `2026-${String(m).padStart(2, '0')}`)
+  await post(s, `/api/installment-plans${a.q}`, {
+    tenancyId: a.t.id, subject: 'arrears', agreedOn: '2026-12-01', months: ['2026-09', '2026-10', '2026-11', '2026-12'].map((month) => ({ month, cents: 50000 })),
+    rates: [{ dueOn: '2026-12-10', cents: 60000 }, { dueOn: '2027-01-15', cents: 70000 }, { dueOn: '2027-02-15', cents: 70000 }],
+  })
+  await rentFor(s, a, '2026-09', '2026-12-05', 20000)
+  await send(s, 'PUT', `/api/properties/${a.p.id}/archive`, { archivedOn: '2026-10-31', reason: 'verkauft' })
+  const v = await viewIn(s, a.q)
+  assert.deepEqual(v.untracked, [{ reason: 'acquirer', from: '2026-11', cents: 100000 }])
+  assert.deepEqual([v.paidCents, v.openCents, v.overdueCents, v.capped], [20000, 80000, 40000, undefined])
+  assert.deepEqual(v.rates.map((r) => [r.paidCents, r.untrackedCents ?? 0, r.state]), [[20000, 0, 'overdue'], [0, 30000, 'open'], [0, 70000, 'untracked']])
+  assert.equal(v.openMonths?.reduce((x, m) => x + m.cents, 0), 80000)
+  assert.deepEqual(await upcomingIn(s, a.q), [['2026-12-10', 40000], ['2027-01-15', 40000]])
+  // Fenster und Mietkonto nennen dasselbe überfällig
+  assert.equal((await s.api<RentLedger>(`/api/rentledger/2026${a.q}`)).rows.find((r) => r.tenancyId === a.t.id)?.arrearsCents, 40000)
+  const [first] = (await jsonOf<RatePaymentProposal>(await send(s, 'GET', `/api/installment-plans/${v.id}/rates/0/proposal${a.q}&today=2026-12-20`))).payments
+  assert.deepEqual(first, { designatedMonth: '2026-09', cents: 30000 })
+  // Eine Zahlung für einen Monat nach dem Übergang, die doch hier einging, ist gezahlt
+  await rentFor(s, a, '2026-11', '2026-12-15', 50000)
+  const paid = await viewIn(s, a.q)
+  assert.deepEqual([paid.paidCents, paid.openCents, paid.overdueCents, paid.untracked], [70000, 80000, 0, [{ reason: 'acquirer', from: '2026-12', cents: 50000 }]])
+  assert.equal((await s.api<RentLedger>(`/api/rentledger/2026${a.q}`)).rows.find((r) => r.tenancyId === a.t.id)?.arrearsCents, 0)
+}))
+
+test('Fällige Rate, zum Teil über Monate nach dem Übergang: vorgeschlagen wird nur der eigene Teil (#1185, Durchsicht K2)', () => withEnv({ NKA_TEST_TODAY: '2026-12-20' }, async (s) => {
+  const { a } = await twoHouses(s)
+  for (let m = 1; m <= 8; m++) await rentFor(s, a, `2026-${String(m).padStart(2, '0')}`)
+  await post(s, `/api/installment-plans${a.q}`, {
+    tenancyId: a.t.id, subject: 'arrears', agreedOn: '2026-12-01', months: ['2026-09', '2026-10', '2026-11'].map((month) => ({ month, cents: 50000 })),
+    rates: [{ dueOn: '2026-12-10', cents: 60000 }, { dueOn: '2026-12-15', cents: 90000 }],
+  })
+  await send(s, 'PUT', `/api/properties/${a.p.id}/archive`, { archivedOn: '2026-10-31', reason: 'verkauft' })
+  const v = await viewIn(s, a.q)
+  assert.deepEqual(v.rates.map((r) => r.untrackedCents ?? 0), [0, 50000])
+  const { payments } = await jsonOf<RatePaymentProposal>(await send(s, 'GET', `/api/installment-plans/${v.id}/rates/1/proposal${a.q}&today=2026-12-20`))
+  assert.equal(payments.reduce((x, pay) => x + pay.cents, 0), 40000, JSON.stringify(payments))
+}))
+
+// #1188: Das Zielobjekt ist erst ab Juni erfasst; März und April führt das Konto dort nicht, bezahlt sind sie nicht.
+test('Wohnung mit Raten über Monate vor der Erfassung des neuen Objekts: die Rückfrage nennt sie, danach gilt nichts als bezahlt (#1188)', () => withEnv({ NKA_TEST_TODAY: '2026-12-20' }, async (s) => {
+  const { a, b } = await twoHouses(s)
+  // Cem zahlt ab Juni; Anna zahlt nie, ihr Haus ist über einen anderen Mieter ab Januar erfasst
+  for (let m = 6; m <= 12; m++) await rentFor(s, b, `2026-${String(m).padStart(2, '0')}`)
+  const u2 = await post<Unit>(s, `/api/units${a.q}`, { name: 'W 2', areaM2: 50, participates: true })
+  const dora = await post<Tenancy>(s, `/api/tenancies${a.q}`, { unitId: u2.id, tenantName: 'Dora', persons: 1, start: '2026-01-01', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2026-01', monthlyCents: 50000 }] })
+  await rentFor(s, { t: dora, q: a.q }, '2026-01')
+  await post(s, `/api/installment-plans${a.q}`, {
+    tenancyId: a.t.id, subject: 'arrears', agreedOn: '2026-12-10', months: [{ month: '2026-03', cents: 50000 }, { month: '2026-04', cents: 50000 }],
+    rates: [{ dueOn: '2027-01-15', cents: 50000 }, { dueOn: '2027-02-15', cents: 50000 }],
+  })
+  assert.equal((await viewIn(s, a.q)).openCents, 100000)
+  const move = (extra: object = {}) => send(s, 'PUT', `/api/units/${a.u.id}${a.q}`, { propertyId: b.p.id, ...extra })
+  const asked = await move()
+  assert.equal(asked.status, 409)
+  const text = await errorFrom(asked)
+  assert.match(text, /Raten.*Anna: 1\.000,00 € \(Mieten ab März 2026\)/s)
+  assert.doesNotMatch(text, /anderen Programm/)
+  assert.equal((await move({ confirmRentElsewhere: true })).status, 200)
+  const v = await viewIn(s, b.q)
+  assert.deepEqual([v.paidCents, v.openCents, v.overdueCents, v.capped], [0, 0, 0, undefined])
+  assert.deepEqual(v.untracked, [{ reason: 'unrecorded', from: '2026-03', cents: 100000 }])
+}))
+
+test('Wohnung mit Raten in ein verkauftes Objekt: die Rückfrage behauptet keinen späteren Beginn (#1188, Durchsicht K1)', () => withEnv({ NKA_TEST_TODAY: '2026-12-20' }, async (s) => {
+  const { a, b } = await twoHouses(s)
+  await rentFor(s, a, '2026-01')
+  await send(s, 'PUT', `/api/properties/${b.p.id}/archive`, { archivedOn: '2026-03-31', reason: 'verkauft' })
+  await post(s, `/api/installment-plans${a.q}`, {
+    tenancyId: a.t.id, subject: 'arrears', agreedOn: '2026-12-10', months: [{ month: '2026-03', cents: 50000 }, { month: '2026-04', cents: 50000 }],
+    rates: [{ dueOn: '2027-01-15', cents: 50000 }, { dueOn: '2027-02-15', cents: 50000 }],
+  })
+  const text = await errorFrom(await send(s, 'PUT', `/api/units/${a.u.id}${a.q}`, { propertyId: b.p.id }))
+  assert.match(text, /Anna: 500,00 € \(Mieten ab April 2026\)/)
+  assert.doesNotMatch(text, /späteren Monat/)
 }))

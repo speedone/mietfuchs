@@ -246,7 +246,7 @@ export function archiveOpenItems(f: ArchiveFacts): ArchiveOpenItem[] {
     ...(f.installments ?? []).map((p): ArchiveOpenItem => ({
       kind: 'installment',
       tenancyId: p.tenancyId,
-      text: `Ratenvereinbarung ${p.tenantName}: Sie nennt Mieten ab ${monthText(p.from)}, die ${usually(f.reason)}dem Erwerber gebühren. Ändern oder löschen Sie sie.`,
+      text: `Ratenvereinbarung ${p.tenantName}: Sie nennt Mieten ab ${monthText(p.from)}, die ${usually(f.reason)}dem Erwerber gebühren. Löschen Sie sie, und legen Sie über einen älteren Rückstand eine neue an.`,
       norm: null,
     })),
   ]

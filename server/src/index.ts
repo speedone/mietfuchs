@@ -28,7 +28,7 @@ import { readIssuedInvoices, type IssuedInvoiceRow } from './db/issuedInvoices.t
 import type { RentLedger, InstallmentOptions, InstallmentPlan, InstallmentPlanView, Statement, StatementCharge } from '../../shared/types.ts'
 import { DEFAULT_SETTINGS } from './defaults.ts'
 import { compareWithFrozen } from './settlementDiff.ts'
-import { isRentPayment, computeSettlement, consumptionOverview, rentLedger, rentOpenByMonth, rentSlicesOf, rentStatement, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions, type LedgerStatement, type SettlementOptions } from './calc.ts'
+import { isRentPayment, computeSettlement, consumptionOverview, rentLedger, rentOpenByMonth, rentSlicesOf, rentStatement, trackedTenancyOf, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions, type LedgerStatement, type SettlementOptions } from './calc.ts'
 import { markPaidRequestOf, markPaidTitle, markPaidToken, markPaidWrites, planMarkPaid, type LedgerView, type MarkPaidRequest } from './markPaid.ts'
 import { taxOverview } from './taxOverview.ts'
 import { surplusYears, surplusYearsCsv } from './surplusYears.ts'
@@ -1412,13 +1412,15 @@ app.get('/api/properties/:id/archive-check', async (req, res) => {
 // daneben (Praxistest vor 0.22): Sonst stünde sie nach „Gezahlte ansetzen“ als Rückstand und in der Nachzahlung.
 // Gedeckt ist der Rückstand nur durch Zahlungen bis zum Übergang (`paymentsUntil`, Durchsicht K4): Eine Zahlung danach
 // ändert nichts daran, was am Übergang offen war.
+// Gestundetes zählt mit (#1184, `deferredAsArrears`): Es ist nicht überfällig, aber offen. Die Vereinbarungen bleiben im
+// Schnappschuss, sonst tilgte die laufende Miete den gestundeten Monat (Durchsicht M1).
 function rentArrearsUntil(stock: Stock, propertyId: string, cut: string, day: string): { tenancyId: string; tenantName: string; cents: number; months: string[] }[] {
   const year = Number(cut.slice(0, 4))
   try {
     const span = calendarYearPeriod(year)
     const snapshot = snapshotFor(stock, propertyId, span)
     if (!recordingStart(snapshot.payments, year).fromPayment) return []
-    const options = { asOf: cut, maturityAsOf: day, paymentsUntil: cut, statements: ledgerStatementsOfYear(stock, snapshot, propertyId, span) }
+    const options = { asOf: cut, maturityAsOf: day, paymentsUntil: cut, deferredAsArrears: true, statements: ledgerStatementsOfYear(stock, snapshot, propertyId, span) }
     const ledger = rentLedger(snapshot, options)
     const monthsOf = (tenancyId: string): string[] => (rentStatement(snapshot, tenancyId, options)?.open ?? []).map((o) => o.month)
     const out: { tenancyId: string; tenantName: string; cents: number; months: string[] }[] = []
@@ -5159,6 +5161,7 @@ function installmentViewsFor(ctx: InstallmentContext): InstallmentPlanView[] {
     claims: ctx.claims.claims,
     tenantClaims: ctx.tenantClaims,
     slicesOf: (id) => rentSlicesOf(ctx.snapshot, id),
+    trackedOf: (id) => trackedTenancyOf(ctx.snapshot, id),
     openOf: (id) => {
       let m = openCache.get(id)
       if (!m) { m = rentOpenByMonth(ledger.snapshot, id, ledger.options); openCache.set(id, m) }
@@ -5222,6 +5225,7 @@ app.get('/api/installment-plans/:id/rates/:index/proposal', async (req, res) => 
       today: day,
       claims: ctx.claims.claims,
       slicesOf: (id) => rentSlicesOf(ctx.snapshot, id),
+      trackedOf: (id) => trackedTenancyOf(ctx.snapshot, id),
       openOf: (id) => rentOpenByMonth(own, id, ledger.options),
     }, rate, (extra) => rentOpenByMonth({
       ...own,

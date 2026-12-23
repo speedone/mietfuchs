@@ -613,7 +613,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
         } catch (e) {
           // #1119: Am neuen Objekt steht ein anderer Mieteinzug; der Server nennt, was danach offen steht.
           if (!(e instanceof ApiError && e.status === 409 && e.data.question === 'rentElsewhere')) throw e
-          if (!(await confirm({ title: 'Mieteinzug am neuen Objekt', message: e.message, confirmLabel: 'Trotzdem verschieben', cancelLabel: 'Abbrechen' }))) return
+          if (!(await confirm({ title: 'Mieten am neuen Objekt', message: e.message, confirmLabel: 'Trotzdem verschieben', cancelLabel: 'Abbrechen' }))) return
           await put(JSON.stringify({ ...built.body, ...ifUnchanged(seenUnit.current), confirmRentElsewhere: true }))
         }
       }

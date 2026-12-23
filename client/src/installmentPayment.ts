@@ -15,20 +15,21 @@
 import type { InstallmentPlanView, RatePaymentProposal } from './types'
 import { centsText, type PaymentForm } from './paymentForm'
 import { compareText } from '../../shared/apportion.ts'
+import { rateOpenCents } from '../../shared/installments.ts'
 import { api, fmtDate, fmtEuro } from './api'
 import { withProperty } from './property'
 import { monthLabel } from './monthText'
 
-const rateOpenCents = (plan: InstallmentPlanView, k: number): number => {
+const payableCents = (plan: InstallmentPlanView, k: number): number => {
   const r = plan.rates[k]
   if (!r) return 0
-  return Math.max(0, Math.min(r.cents - r.paidCents, plan.openCents))
+  return Math.max(0, Math.min(rateOpenCents(r), plan.openCents))
 }
 
 // Fällig (am Tag der Fälligkeit oder danach) und noch nicht gedeckt.
 export function payableRate(plan: InstallmentPlanView, k: number, today: string): boolean {
   const r = plan.rates[k]
-  return r !== undefined && r.state !== 'paid' && compareText(r.dueOn, today) <= 0 && rateOpenCents(plan, k) > 0
+  return r !== undefined && r.state !== 'paid' && compareText(r.dueOn, today) <= 0 && payableCents(plan, k) > 0
 }
 
 export const MANUAL_RATE_TEXT = 'Für diese Rate kann Mietfuchs keine Zahlung vorschlagen, die sicher ganz auf die Vereinbarung geht '
@@ -47,11 +48,11 @@ export function ratePayment(plan: InstallmentPlanView, k: number, today: string,
   if (!r || !payableRate(plan, k, today)) return null
   const base = { tenancyId: plan.tenancyId, date: today, note: `Rate vom ${fmtDate(r.dueOn)}: ${plan.label}` }
   if (plan.subject === 'settlement') {
-    return { form: { ...base, amount: centsText(rateOpenCents(plan, k)), kind: 'settlement', designatedMonth: '', designatedSettlement: plan.designation ?? '' } }
+    return { form: { ...base, amount: centsText(payableCents(plan, k)), kind: 'settlement', designatedMonth: '', designatedSettlement: plan.designation ?? '' } }
   }
   // #1036: Forderung: Art „Forderung“ mit ihrer Bestimmung, wie „Zahlung anlegen“ an der Forderung im Mietkonto.
   if (plan.subject === 'claim') {
-    return { form: { ...base, amount: centsText(rateOpenCents(plan, k)), kind: 'tenantClaim', designatedMonth: '', designatedClaim: plan.designation ?? '' } }
+    return { form: { ...base, amount: centsText(payableCents(plan, k)), kind: 'tenantClaim', designatedMonth: '', designatedClaim: plan.designation ?? '' } }
   }
   const rate = { planId: plan.id, index: k }
   const [first, ...more] = payments

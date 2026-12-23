@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { equalRates, monthAfter } from '../../shared/installments.ts'
 import type { InstallmentPlan } from '../../shared/types.ts'
 import { deferralParts, deferredRentOf, planStatus, planViews } from '../src/installments.ts'
-import { rentOpenByMonth, rentStatement } from '../src/calc.ts'
+import { rentOpenByMonth, rentSlicesOf, rentStatement, trackedTenancyOf } from '../src/calc.ts'
 import { snapshotOf, type SnapshotTenancy } from '../src/snapshot.ts'
 import { allocateRentPayments, monthCoverage, type AllocationPayment, type AllocationSlice, type AllocationTenancy } from '../src/rentAllocation.ts'
 import { compareText } from '../src/apportion.ts'
@@ -189,4 +189,43 @@ test('Ratenvereinbarung: Fenster gleich Mietkonto für Zahlungen am, vor und nac
     }
   }
   assert.ok(compared > 100 && withOverdue > 10, `zu wenige Fälle: ${compared} verglichen, ${withOverdue} mit Rückstand`)
+})
+
+// #1185: dieselbe Gleichheit, wenn das Konto mit einem Übergang (#1161) endet: gezahlt + offen + nicht mehr geführt =
+// vereinbart, und überfällig im Fenster gleich Rückstand im Mietkonto. Gezahlt ist nie mehr als ohne den Übergang.
+test('Ratenvereinbarung nach einem Übergang: nicht mehr geführte Monate sind weder gezahlt noch überfällig', () => {
+  let cut = 0
+  let withOverdue = 0
+  for (const seed of seeds()) {
+    const rnd = makeRng(seed)
+    const { tenancy, payments } = randomRentStock(rnd)
+    const createdOn = payments[Math.floor(rnd() * payments.length)]?.date
+    if (!createdOn) continue
+    const snap = (t: SnapshotTenancy, asOf: string) =>
+      snapshotOf({ units: [unitOf(t)], tenancies: [t], costItems: [], meters: [], readings: [], payments: payments.map((p) => ({ ...p, tenancyId: t.id })), closedSettlements: [] }, Number(asOf.slice(0, 4)))
+    const months = [...rentOpenByMonth(snap(tenancy, createdOn), tenancy.id, { asOf: createdOn })].filter(([m, c]) => c > 0 && compareText(m, createdOn.slice(0, 7)) < 0).sort(([a], [b]) => compareText(a, b)).slice(-4).map(([month, cents]) => ({ month, cents }))
+    const from = months[Math.floor(rnd() * months.length)]?.month
+    const totalCents = months.reduce((a, m) => a + m.cents, 0)
+    if (from === undefined || compareText(from, tenancy.start.slice(0, 7)) <= 0) continue
+    const plan: InstallmentPlan = { id: 'p', tenancyId: tenancy.id, subject: 'arrears', agreedOn: createdOn, createdOn, totalCents, rates: equalRates(totalCents, Math.min(1 + Math.floor(rnd() * 6), totalCents), monthAfter(createdOn, 1)), months, acceleration: true }
+    const kept: SnapshotTenancy = { ...tenancy, deferredRent: deferredRentOf([plan], tenancy.id) }
+    const t: SnapshotTenancy = { ...kept, rentTransferFrom: from }
+    for (const today of [createdOn, monthAfter(createdOn, 2), monthAfter(createdOn, 8)]) {
+      const at = `Startwert ${seed}, angelegt ${createdOn}, Übergang ${from}, heute ${today}`
+      const s = snap(t, today)
+      const [view] = planViews([plan], {
+        today, claims: [], slicesOf: () => rentSlicesOf(s, t.id), openOf: () => rentOpenByMonth(s, t.id, { asOf: today }), trackedOf: () => trackedTenancyOf(s, t.id), names: () => ({ tenantName: 'M', unitName: 'EG' }),
+      })
+      if (!view) return assert.fail(at)
+      const gone = (view.untracked ?? []).reduce((a, u) => a + u.cents, 0)
+      assert.equal(view.paidCents + view.openCents + gone, totalCents, at)
+      assert.equal(view.rates.reduce((a, r) => a + (r.untrackedCents ?? 0), 0), gone, at)
+      const statement = rentStatement(s, t.id, { asOf: today })
+      const arrears = (statement?.open ?? []).filter((m) => months.some((x) => x.month === m.month)).reduce((a, m) => a + m.openCents, 0)
+      assert.equal(view.overdueCents, arrears, `${at}: Fenster ${view.overdueCents} überfällig, Mietkonto ${arrears} Rückstand`)
+      if (gone > 0) cut++
+      if (gone > 0 && arrears > 0) withOverdue++
+    }
+  }
+  assert.ok(cut > 100 && withOverdue > 10, `zu wenige Fälle: ${cut} gekürzt, ${withOverdue} davon mit Rückstand`)
 })

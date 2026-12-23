@@ -185,7 +185,7 @@ export default function TableTools<R>({ view, noun, searchIn, search = true, sor
           <div className="table-bar">
             {scope}
             {search && (
-              <Field label="Suchen" width="m" className="table-search">
+              <Field label="Suchen" width="full" className="table-search">
                 <input type="search" value={state.query} placeholder={shortHint(searchIn)} aria-describedby={searchId} title={`Sucht in: ${searchIn ?? ''}`} onChange={(e) => view.setQuery(e.target.value)} />
               </Field>
             )}

@@ -400,3 +400,33 @@ test('Datei: je Posten eine Zeile, Guthaben in eigener Spalte; das Blatt hat die
   expect(sheet.sections?.find((s) => s.title === 'Offene Posten')?.groups[0]?.rows).toEqual(v.blocks[0]?.items?.rows.map((r) => r.cells.map((c) => c.join('\n'))))
   expect(sheet.total).toContain('Fällig und offen: 2.800,00 € bei 2 Mietern.')
 })
+
+// #1184: vor dem Jahr ausgezogen, der ganze Rückstand in Raten, noch keine überfällig: Das Mietkonto nennt ihn nicht mehr
+// (`carriedOnly` führt nur Fälliges), die Vereinbarung schon.
+test('Raten eines Ausgezogenen ohne Zeile im Mietkonto stehen als „noch nicht fällig“ da, auch bei archiviertem Objekt', () => {
+  const later = plan('weg', {
+    tenantName: 'Weg', unitName: 'OG', agreedOn: '2026-12-10', openCents: 40000, overdueCents: 0, totalCents: 40000,
+    rates: [{ dueOn: '2027-01-15', cents: 20000, paidCents: 0, state: 'open' }, { dueOn: '2027-02-15', cents: 20000, paidCents: 0, state: 'open' }],
+  })
+  const house = (patch: Partial<OpenItemsPart> = {}) => part('A', ledger([]), { plans: [later], tenancies: [{ id: 'weg', start: '2020-01-01', end: '2025-11-30' }], ...patch })
+  const v = view([house()])
+  expect(v.empty).toBe(false)
+  expect(v.items.map((i) => [i.tenantName, i.unitName, i.movedOut, i.dueOn, i.openCents, i.age])).toEqual([
+    ['Weg', 'OG', '2025-11-30', '2027-01-15', 20000, 'notDue'], ['Weg', 'OG', '2025-11-30', '2027-02-15', 20000, 'notDue'],
+  ])
+  const several = view([house({ archivedOn: '2026-06-30' }), part('B', ledger([row('b')]))])
+  expect(several.items).toHaveLength(2)
+  expect(several.notes.join(' ')).not.toContain('nichts mehr offen')
+  // Beglichen: nichts mehr da
+  expect(view([house({ plans: [{ ...later, openCents: 0, paidCents: 40000 }] })]).items).toEqual([])
+})
+
+// #1185: Der Teil einer Rate auf Monaten, die das Mietkonto nicht mehr führt, ist kein offener Posten.
+test('Raten über nicht mehr geführte Monate: nur der offene Teil steht da, an seiner Rate', () => {
+  const sold = plan('weg', {
+    tenantName: 'Weg', unitName: 'OG', agreedOn: '2026-12-10', openCents: 50000, overdueCents: 0, totalCents: 100000, untracked: [{ reason: 'acquirer', from: '2026-11', cents: 50000 }],
+    rates: [{ dueOn: '2027-01-15', cents: 30000, paidCents: 0, state: 'open' }, { dueOn: '2027-02-15', cents: 35000, paidCents: 0, untrackedCents: 15000, state: 'open' }, { dueOn: '2027-03-15', cents: 35000, paidCents: 0, untrackedCents: 35000, state: 'untracked' }],
+  })
+  const v = view([part('A', ledger([]), { plans: [sold], tenancies: [{ id: 'weg', start: '2020-01-01', end: '2025-11-30' }] })])
+  expect(v.items.map((i) => [i.dueOn, i.openCents])).toEqual([['2027-01-15', 30000], ['2027-02-15', 20000]])
+})
