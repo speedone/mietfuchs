@@ -826,3 +826,29 @@ test('Ampel über zwei Belege (Integrationsdurchsicht): Zwillinge unter den ande
     assert.ok(a.includes('+50 % gegenüber Vorjahr'), a.join(' | '))
   })
 })
+
+test('#1207: „schon erfasst“ steht nur da, wenn die Auswahl das Verknüpfen auch anbietet', async () => {
+  await withWorld(async (w) => {
+    await estimate(w, 'rate', { category: 'Nicht umlagefähig', description: 'Kreditrate Januar', amountCents: 90000 })
+    await estimate(w, 'fremd', { category: 'Hauswart', description: 'Hausmeister', amountCents: 80000 })
+    await estimate(w, 'abwasser', { description: 'Abwasser', amountCents: 70000 })
+    const r = await receipt(w, 'gemischt.pdf', [
+      line('Kreditrate Januar', '', 90000), line('Kreditrate Februar', '', 80000), line('Frischwasser', 'Wasser/Abwasser', 70000),
+    ], { vendor: 'Bank' })
+    const v = await view(w, r)
+    const seen = v?.lines.map((l) => [(l.suggestion?.reasons ?? []).some((x) => x.startsWith('schon erfasst')), l.suggestion?.candidates.map((c) => c.id)])
+    assert.deepEqual(seen, [[true, ['rate']], [false, []], [true, ['abwasser']]])
+  })
+})
+
+test('#1207: Tilgung mit einer Zinsposition verknüpfen: Die Vorschau warnt', async () => {
+  await withWorld(async (w) => {
+    await estimate(w, 'zinsen', { category: 'Nicht umlagefähig', description: 'Darlehenszinsen', amountCents: 30000 })
+    await estimate(w, 'rate', { category: 'Nicht umlagefähig', description: 'Kreditrate', amountCents: 30000 })
+    const r = await receipt(w, 'bank.pdf', [line('Tilgung Januar', '', 60000), line('Darlehenszinsen Januar', 'Nicht umlagefähig', 30000)], { vendor: 'Bank' })
+    const warned = async (d: LineDecision[]) => (await plan(w, r, d)).notices.some((n) => /nur die Zinsen sind Werbungskosten/i.test(n))
+    assert.equal(await warned([link(0, 'zinsen')]), true)
+    assert.equal(await warned([link(1, 'zinsen')]), false)
+    assert.equal(await warned([link(0, 'rate')]), true)
+  })
+})

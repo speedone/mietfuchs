@@ -4,11 +4,11 @@
 // components/AssessmentReview.tsx rendert nur.
 import type { AssessmentLine, AssessmentView, BookingPreview, CostKey, Labor35aKind, LineCandidate, LineDecision, LineFields, TrafficLight, Unit } from './types'
 import { CATEGORIES } from './types'
-import { GEWERBE_ONLY_CATEGORY } from '../../shared/categories.ts'
+import { GEWERBE_ONLY_CATEGORY, looksLikeRepayment, unclearCostText } from '../../shared/categories.ts'
 import type { Allocation } from '../../shared/allocation.ts'
 import { suggestLabor35aKind } from '../../shared/labor35a.ts'
-import { informsOnly } from '../../shared/assessment.ts'
-import { showsTaxUnitField } from '../../shared/costItem.ts'
+import { CATEGORY_UNCLEAR, informsOnly } from '../../shared/assessment.ts'
+import { CATEGORY_MISSING, showsTaxUnitField } from '../../shared/costItem.ts'
 import { taxUnitOptions } from './costForm'
 import { api, ApiError, fmtEuro, parseEuro } from './api'
 import { withProperty } from './property'
@@ -151,6 +151,17 @@ export function decisionsOf(view: AssessmentView, rows: Record<number, RowDraft>
   return out
 }
 
+// Die Gründe der Ampel, die nach den Eingaben in der Zeile noch gelten (#1207): Ist die Kostenart gewählt, fehlt sie nicht
+// mehr; nennt die Beschreibung keine Tilgung mehr, warnt auch die Begründung nicht. Alles andere sagt der Server.
+export function openReasons(line: AssessmentLine, row: RowDraft | undefined): string[] {
+  const reasons = line.suggestion?.reasons ?? []
+  if (!row) return reasons
+  const chosen = line.category === '' && row.category !== ''
+  const unclear = unclearCostText(line.description)
+  const resolved = unclear !== null && unclearCostText(row.description) !== unclear
+  return reasons.filter((r) => !(chosen && (r === `Nicht übernehmbar: ${CATEGORY_MISSING}` || r === CATEGORY_UNCLEAR)) && !(resolved && r === unclear))
+}
+
 // Womit eine Zeile verknüpft werden kann: Kandidaten, deren Betrag nicht an weiteren Angaben hängt
 // (die öffnet man im Formular), dazu die Positionen, die aus diesem Beleg schon gebucht sind (`sameReceipt`: eine
 // Rechnung mit vielen Zeilen als eine Position), und nie, wenn die Zeile eine Gutschrift ist.
@@ -174,12 +185,13 @@ export function noteGroups(v: Pick<AssessmentView, 'eInvoiceNotes'>): { doubts: 
 // Die Begründungen unter der Tabelle: jede einmal, in der schlechtesten Farbe der Zeilen, die sie nennen. Eine Rechnung
 // mit 14 Zeilen zeigte sonst dieselben Sätze 14-mal. Was schon als Notiz der E-Rechnung im Kasten darüber steht, kommt
 // hier nicht noch einmal.
-export function reasonChips(v: Pick<AssessmentView, 'lines' | 'eInvoiceNotes'>): { text: string; level: TrafficLight }[] {
+// Mit `rows` ohne die Gründe, die eine Eingabe in der Zeile schon erledigt hat (`openReasons`).
+export function reasonChips(v: Pick<AssessmentView, 'lines' | 'eInvoiceNotes'>, rows: Record<number, RowDraft> = {}): { text: string; level: TrafficLight }[] {
   const chips = new Map<string, TrafficLight>()
   for (const l of v.lines) {
     const s = l.suggestion
     if (l.state !== 'open' || !s || s.level === 'gruen') continue
-    for (const r of s.reasons) {
+    for (const r of openReasons(l, rows[l.idx])) {
       if (v.eInvoiceNotes.includes(r)) continue
       chips.set(r, chips.get(r) === 'rot' ? 'rot' : s.level)
     }
@@ -272,7 +284,8 @@ export function editedGreenLines(view: AssessmentView, rows: Record<number, RowD
 // steht hier nur, wenn sie gespeichert ist.
 export function categoryOptions(stored: string): string[] {
   const list = CATEGORIES.filter((c) => c !== GEWERBE_ONLY_CATEGORY || c === stored)
-  return list.includes(stored) ? list : [...list, stored]
+  // Leer ist keine Kostenart: Die Auswahl zeigt dafür „Bitte wählen“ (#1207).
+  return stored === '' || list.includes(stored) ? list : [...list, stored]
 }
 
 const laborText = (c: number | null): string => (c === null ? 'keiner' : fmtEuro(c))
@@ -434,6 +447,13 @@ export function combineLaborKind(v: Pick<AssessmentView, 'lines' | 'propertyId'>
 export const combineMixedLabor = (v: Pick<AssessmentView, 'lines' | 'propertyId'>): boolean =>
   new Set(combinableLines(v).flatMap((l) => ((laborOf(l) ?? 0) > 0 ? suggestLabor35aKind(l.suggestion?.fields.category ?? l.category, l.suggestion?.fields.description ?? l.description) ?? [] : []))).size > 1
 
+// Der Satz im Fenster, wenn eine der Zeilen Tilgung oder eine Rate ist (#1207), sonst null: Als eine Position zählte die
+// Tilgung mit zu den Werbungskosten. Angelegt wird sie nur nach einer Rückfrage.
+export const combineLoanText = (v: Pick<AssessmentView, 'lines' | 'propertyId'>): string | null =>
+  (combinableLines(v).some((l) => looksLikeRepayment(l.description))
+    ? 'Diese Zeilen enthalten Tilgung. Nur die Zinsen sind Werbungskosten: Schließen Sie das Fenster, legen Sie nur die Zeile mit den Zinsen an und verwerfen Sie die Tilgung.'
+    : null)
+
 // Womit das Fenster beginnt: die Kostenart nur, wenn alle Zeilen dieselbe tragen (sonst wählt der Nutzer), die
 // Beschreibung aus Rechnungssteller und Rechnungsnummer, ohne Steller der Name des Belegs; der Lohnanteil angehakt nur,
 // wenn er gelesen und nicht bloß vorgeschlagen ist.
@@ -443,6 +463,8 @@ export function combineStart(v: Pick<AssessmentView, 'lines' | 'propertyId' | 'v
   const vendor = (v.vendor ?? '').trim()
   const description = vendor === '' ? v.originalName : v.invoiceNumber ? `${vendor}, Rechnung ${v.invoiceNumber}` : vendor
   const labor = combineLabor(v)
+  // Mit Tilgung steht es in der Beschreibung (#1207), sonst verschwände sie hinter dem Namen der Bank, auch auf der Seite Steuer.
+  if (combineLoanText(v) !== null) return { category: '', description: `Kreditrate ${description}`, labor: labor !== null && !labor.guessed }
   return { category: categories.size === 1 && only !== undefined ? only : '', description, labor: labor !== null && !labor.guessed }
 }
 

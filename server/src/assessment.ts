@@ -7,7 +7,7 @@ import type {
   StoredAssessment, StoredAssessmentLine, Unit, VatByRate,
 } from '../../shared/types.ts'
 import { suggestLabor35aKind } from '../../shared/labor35a.ts'
-import { isNotAllocable, matchCategory } from '../../shared/categories.ts'
+import { isNotAllocable, isReserveCategory, matchCategory, isFinancingText, unclearCostText } from '../../shared/categories.ts'
 import { calendarPeriod, formatDayRange, periodContext, periodLabel, periodOfKey } from '../../shared/period.ts'
 import { normalizedText, sameCostCandidates } from '../../shared/duplicates.ts'
 import { costItemBody, euro, showsTaxUnitField, type CostItemDraft } from '../../shared/costItem.ts'
@@ -91,7 +91,8 @@ export function lineCandidates<T extends CostItem>(
   const pool = candidatePool(others, line.amountCents, booked)
   const ownPool = candidatePool(own, line.amountCents, booked)
   const target = receipt.target ?? calendarPeriod(a.year)
-  const same = sameCostCandidates(pool, { propertyId: a.propertyId, period: target, category: line.category, description: line.description, vendor: a.vendor ?? '' })
+  // Mit dem Betrag wie in `scorePosition`, sonst rät die Ampel zum Verknüpfen und die Auswahl bietet es nicht an (#1207).
+  const same = sameCostCandidates(pool, { propertyId: a.propertyId, period: target, category: line.category, description: line.description, vendor: a.vendor ?? '', amountCents: line.amountCents })
   const extra = [...own.filter((i) => ownPool.includes(i)), ...[...attached, ...twin].filter((i) => pool.includes(i))]
     .filter((i) => i.period === target && !same.includes(i))
   return { candidates: [...extra, ...same], attached, twin, own }
@@ -149,13 +150,18 @@ const toCents = (eur: number | null | undefined): number | null =>
 // nicht lesen konnte, bleibt `null` und ist etwas anderes als 0.
 export function linesFromExtraction(ex: Extraction): NewLine[] {
   return (ex.positions ?? []).map((p) => {
-    let category = matchCategory(p.category || '')
+    const named = matchCategory(p.category || '')
+    let category = named
     let categoryGuessed = false
-    if (category === 'Sonstige Betriebskosten') {
+    if (!isReserveCategory(named) && isFinancingText(unclearCostText(p.description))) {
+      // Tilgung, Kreditrate und Ähnliches (#1207): bewusst ohne Kostenart, gleich was die KI nennt; der Vermieter wählt.
+      // Bei Sanierung, Anwalt oder Makler bleibt die Kostenart der KI stehen, die Ampel nennt den Grund.
+      category = ''
+    } else if (named === 'Sonstige Betriebskosten') {
       const byDesc = matchCategory(p.description || '')
       if (byDesc !== 'Sonstige Betriebskosten') {
         category = byDesc
-        categoryGuessed = true
+        categoryGuessed = byDesc !== ''
       }
     }
     return { description: p.description, category, categoryGuessed, amountCents: toCents(p.amountEur), labor35aCents: toCents(p.labor35aEur) }

@@ -550,6 +550,15 @@ export default function Steuer({ settings, units, tenancies, onNavigate, focus, 
                 </>}
               />
             )}
+            {hints.includes('repaymentSuspected') && (
+              <NoticeBox
+                level="warning"
+                title="Vielleicht Tilgung in den Werbungskosten"
+                context={(data.repaymentSuspects ?? []).map((r) => `„${r.description}“ (${fmtEuro(r.amountCents)})`).join(', ')}
+                action={<>Nur die Zinsen sind Werbungskosten, die Tilgung nicht. Ändern Sie unter <em>Kosten</em> den Betrag auf den Zinsanteil laut Bank und nennen Sie die Position „Zinsanteil“.</>}
+                more="Mietfuchs rechnet mit dem erfassten Betrag und ändert nichts von selbst (§ 9 Abs. 1 Satz 3 Nr. 1 EStG)."
+              />
+            )}
             {/* #96 PR 1 (A4.2): umgekehrt eine Entnahme unter „Nicht umlagefähig“. Die Zahl bleibt, nur die Zeile hängt daran. */}
             {hints.includes('reserveWithdrawalSuspected') && (
               <NoticeBox
