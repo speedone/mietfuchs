@@ -8,6 +8,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Leerstandsmiete je Wohnung: Unter „Wohnung bearbeiten“ tragen Sie freiwillig ein, was die Wohnung leer im Monat bringen
+  könnte, auch mehrere Beträge mit „gültig ab“. Der Bericht „Leerstand und Mietausfall“ schätzt damit statt mit der letzten
+  Miete, auch wenn es vorher keinen Mieter gab, und nennt je Zeile, womit er gerechnet hat. Ohne Eintrag bleibt alles wie
+  bisher; Mietkonto, Abrechnung und Steuer ändern sich nie. Die CSV-Datei hat dafür am Ende die Spalte „Leerstandsmiete
+  (EUR)“ ([#1199](https://github.com/speedone/mietfuchs/issues/1199)).
 - Programmfenster: „Als PDF speichern …“ ohne Druckdialog gibt es jetzt auch für Mietkonto-Auszug, Stand des
   Mietverhältnisses, Zahlungserinnerungen, Schreiben zur Forderung und Ratenvereinbarung. Neben jeder Liste und jedem
   Bericht steht dafür „Als PDF …“. Im Browser geht das weiter über den Druckdialog

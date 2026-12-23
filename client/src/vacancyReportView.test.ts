@@ -117,7 +117,7 @@ test('ein Leerstand ohne vereinbarte Miete: Summen sagen „nicht geschätzt“,
   expect(v.perProperty.map((p) => p.cells[2]?.replace(/\u00a0/g, ' '))).toEqual(['nicht geschätzt', '500,00 €'])
   expect(v.blocks[0]?.lostText).toBe('nicht geschätzt')
   expect(v.foot[2]?.replace(/\u00a0/g, ' ')).toBe('500,00 €')
-  expect(v.gaps).toContain('Ohne vereinbarte Miete nicht oder nur zum Teil geschätzt: 1 Einheit.')
+  expect(v.gaps).toContain('Ohne frühere Miete und ohne Leerstandsmiete nicht oder nur zum Teil geschätzt: 1 Einheit.')
 })
 
 // ---------- Befunde der Durchsicht zu Teil 2 ----------
@@ -128,13 +128,13 @@ const lastOf = (csv: string, name: string) => csv.split('\r\n').find((l) => l.st
 test('S3: gefilterte Datei ohne Objekte, von denen nichts übrig ist; die übrigen Summen sagen, dass gefiltert ist', () => {
   const csv = vacancyReportCsv(vacancyView([A, B], filter({ filters: ['usage:stellplatz'] }), 'property'))
   expect(csv).not.toContain('Haus B')
-  expect(lastOf(csv, 'Haus A')).toMatch(/nur die gefilterten Einheiten"?$/)
+  expect(lastOf(csv, 'Haus A')).toMatch(/nur die gefilterten Einheiten"?;$/)
   expect(vacancyReportCsv(vacancyView([A, B], EMPTY_REPORT_FILTER, 'property'))).not.toContain('gefilterten')
 })
 test('S4: die Summenzeile der Datei nennt, warum dort 0,00 steht', () => {
   const csv = vacancyReportCsv(vacancyView([NO_BASIS, LATER], EMPTY_REPORT_FILTER, 'property'))
-  expect(lastOf(csv, 'Neubau')).toMatch(/;0,00;0,00;.*Ohne vereinbarte Miete nicht oder nur zum Teil geschätzt: 1 Einheit"?$/)
-  expect(lastOf(csv, 'Haus D')).toMatch(/Im Jahr 2025 zählt kein Tag \(vor dem Eigentumsübergang oder nach dem Archivieren\)"?$/)
+  expect(lastOf(csv, 'Neubau')).toMatch(/;0,00;0,00;.*Ohne frühere Miete und ohne Leerstandsmiete nicht oder nur zum Teil geschätzt: 1 Einheit"?;$/)
+  expect(lastOf(csv, 'Haus D')).toMatch(/Im Jahr 2025 zählt kein Tag \(vor dem Eigentumsübergang oder nach dem Archivieren\)"?;$/)
 })
 test('K1: mit Filter steht der Satz zum Rückstand einmal da, nicht je Objekt noch einmal', () => {
   const v = vacancyView([B, NO_BASIS, A], filter({ filters: ['usage:gewerbe'] }), 'property')

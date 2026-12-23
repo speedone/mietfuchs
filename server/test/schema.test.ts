@@ -74,7 +74,7 @@ type Matches<Row, Domain> = Equals<keyof Row, keyof Domain> extends true
 // --- Wohnungen ---
 // Die Zählertypen ohne Anschluss (#117), die ortsübliche Miete (#257) und die Nutzungswechsel (#259) stehen in eigenen Tabellen.
 // Die Art (#316) steht an der Einheit, ihre Wechsel in eigener Tabelle.
-type _Units = Assert<Matches<typeof schema.units.$inferSelect, Omit<Unit, 'noConnection' | 'localRents' | 'usageChanges' | 'kindChanges' | 'features'>>>
+type _Units = Assert<Matches<typeof schema.units.$inferSelect, Omit<Unit, 'noConnection' | 'localRents' | 'vacancyRents' | 'usageChanges' | 'kindChanges' | 'features'>>>
 // Die Liste der Nutzungen steht zweimal (schema.ts für die Prüfbedingung, shared/unitUsage.ts für die Oberfläche).
 type _UsageLists = Assert<Equals<(typeof schema.UNIT_USAGES)[number], (typeof SHARED_UNIT_USAGES)[number]>>
 type _UnitUsageChanges = Assert<Matches<Omit<typeof schema.unitUsageChanges.$inferSelect, 'unitId'>, UsageChange>>
@@ -439,6 +439,7 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'unit_local_rents',
       'unit_no_connection',
       'unit_usage_changes',
+      'unit_vacancy_rents',
       'units',
       'uploads',
       'vat_status',
