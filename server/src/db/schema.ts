@@ -1964,6 +1964,43 @@ export const unitVacancyRents = sqliteTable(
   ],
 )
 
+// Schlüssel je Einheit und je Objekt (#1198, shared/lockKeys.ts): Art und Anzahl, eine Merkhilfe ohne Einfluss auf Zahlen.
+export const unitLockKeys = sqliteTable(
+  'unit_lock_keys',
+  {
+    unitId: text('unit_id')
+      .notNull()
+      .references(() => units.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    count: integer('count').notNull(),
+    // Reihenfolge der Eingabe
+    position: integer('position').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.unitId, t.kind] }),
+    check('unit_lock_keys_kind_valid', sql.raw(`trim("kind") <> ''`)),
+    check('unit_lock_keys_count_positive', sql.raw('"count" > 0')),
+  ],
+)
+
+export const propertyLockKeys = sqliteTable(
+  'property_lock_keys',
+  {
+    propertyId: text('property_id')
+      .notNull()
+      .references(() => properties.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    count: integer('count').notNull(),
+    // Reihenfolge der Eingabe
+    position: integer('position').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.propertyId, t.kind] }),
+    check('property_lock_keys_kind_valid', sql.raw(`trim("kind") <> ''`)),
+    check('property_lock_keys_count_positive', sql.raw('"count" > 0')),
+  ],
+)
+
 // Nutzungswechsel einer Einheit (#259): ab `from` ('JJJJ-MM-TT') gilt `usage`. Die erste Stufe der Staffel
 // ist die Angabe an der Wohnung (`participates`/`self_used`), wie `period_start_month` mit `period_changes`;
 // ohne Zeile ist der Bestand also unverändert, und es braucht keine Datenanweisung. Gelesen wird nur über

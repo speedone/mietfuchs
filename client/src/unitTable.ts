@@ -6,6 +6,7 @@ import { fmtEuro } from './api'
 import { compareLabel } from './tableView'
 import { occupancyRows, type OccupancyRow, type OccupancyStatus } from './occupancy'
 import { UNIT_KIND_LABELS } from '../../shared/unitKind.ts'
+import { lockKeysText } from '../../shared/lockKeys.ts'
 import type { Tenancy, Unit, UnitKind } from '../../shared/types.ts'
 import { featureKey, uniqueFeatures } from '../../shared/unitFeatures.ts'
 import { centsSearchText, type TableFilter, type TableSpec } from './tableView'
@@ -146,12 +147,13 @@ const STATUS_GROUPS: Record<OccupancyStatus, { label: string; order: number }> =
 
 // Was die Tabelle aus ihren Zeilen anbietet: Zimmerzahlen, Merkmale (#1156) und, über mehrere Objekte, diese. Als Text, damit die Seite die
 // Beschreibung nur neu baut, wenn sich daran etwas ändert (sonst rechnete jede Eingabe alles neu).
-export type UnitChoices = { rooms: readonly number[]; features: readonly string[]; properties: readonly { id: string; name: string }[] }
+export type UnitChoices = { rooms: readonly number[]; features: readonly string[]; properties: readonly { id: string; name: string }[]; lockKeys?: true }
 export function unitChoices(rows: readonly UnitTableRow[]): UnitChoices {
   const names = new Map(rows.map((r) => [r.propertyId, r.propertyName]))
   return {
     rooms: [...new Set(rows.flatMap((r) => (r.unit.rooms != null && r.unit.rooms > 0 ? [r.unit.rooms] : [])))].sort((a, b) => a - b),
     features: uniqueFeatures(rows.flatMap((r) => r.unit.features ?? [])).sort(compareLabel),
+    ...(rows.some((r) => (r.unit.lockKeys ?? []).length > 0) ? { lockKeys: true as const } : {}),
     properties: names.size < 2 ? [] : [...names].map(([id, name]) => ({ id, name })).sort((a, b) => compareLabel(a.name, b.name)),
   }
 }
@@ -192,7 +194,7 @@ export function unitTableSpec({ all, floor, mea = false, choices = { rooms: [], 
     text: (r) => [
       r.propertyName, r.unit.name, r.unit.floor ?? '', r.unit.notes ?? '', r.kind ? UNIT_KIND_LABELS[r.kind] : '',
       ...r.tenants, r.upcoming ?? '', r.statusText, r.rentCents !== null ? centsSearchText(r.rentCents) : '',
-      r.rentInclusive ? INCLUSIVE_NOTE : '', featuresText(r) ?? '',
+      r.rentInclusive ? INCLUSIVE_NOTE : '', featuresText(r) ?? '', lockKeysText(r.unit.lockKeys),
     ].join(' '),
     columns: [
       ...(all ? [{ id: 'property', label: 'Objekt', value: (r: UnitTableRow) => r.propertyName }] : []),
@@ -213,6 +215,7 @@ export function unitTableSpec({ all, floor, mea = false, choices = { rooms: [], 
       { id: 'notes', label: 'Notiz', value: (r) => r.unit.notes ?? null, in: ['print', 'csv'] },
       // Am Schirm steht es unter dem Namen; hinten, damit die übrigen Spalten der Datei an ihrem Platz bleiben
       ...(choices.features.length > 0 ? [{ id: 'features', label: 'Merkmale', value: featuresText, in: ['print', 'csv'] } as const] : []),
+      ...(choices.lockKeys ? [{ id: 'lockKeys', label: 'Schlüssel', value: (r: UnitTableRow) => lockKeysText(r.unit.lockKeys) || null, in: ['print', 'csv'] } as const] : []),
     ],
     filters: [
       ...choices.properties.map((p): TableFilter<UnitTableRow> => ({ id: `property-${p.id}`, label: p.name, group: 'Objekt', test: (r) => r.propertyId === p.id })),
