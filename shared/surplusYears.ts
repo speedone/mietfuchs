@@ -103,10 +103,10 @@ export function percentText(tenths: number | null): string {
 // Eine eigene Kostenart gibt es nicht; „Nicht umlagefähig“ steht in der Gruppe „Verwaltung & Instandhaltung“ (ANLAGE_V_GROUP
 // in server/src/calc.ts). Der Vordruck 2025 hat dafür die Zeile „Schuldzinsen (ohne Tilgungsbeträge)“.
 export const LOAN_INTEREST_NOTE = 'Für Schuldzinsen gibt es keine eigene Kostenart: Sie zählen nur mit, wenn Sie sie als „Nicht umlagefähig“ erfassen, ohne die Tilgung. ' +
-  'Sie stehen dann in der Gruppe „Verwaltung & Instandhaltung“; in der Anlage V gehören sie in die eigene Zeile für Schuldzinsen.'
+  'Sie stehen dann in der Gruppe „Verwaltung & Instandhaltung“; in der Anlage V gehören sie in die eigene Zeile für Schuldzinsen. Tragen Sie sie dort ein, ziehen Sie sie von der Summe dieser Gruppe ab, sonst zählen sie doppelt.'
 export const LOAN_INTEREST_SPLIT_NOTE = 'Bewohnen Sie einen Teil selbst, teilt die Steuerübersicht erfasste Zinsen wie andere Kosten: nach Fläche oder nach der Wohnung, die Sie an der Position wählen. ' +
   'Maßgeblich ist aber, wofür Sie das Darlehen verwendet haben.'
 
 // Der Satz der Ansicht und des Blatts: was die Zahlen sind und was nicht.
 export const SURPLUS_NOTE = 'Der Überschuss nach Anlage V, wie ihn die Seite Steuer je Kalenderjahr zeigt: Einnahmen nach Zeile 32 abzüglich der abziehbaren Werbungskosten. ' +
-  `Das ist keine Rendite: Kaufpreis, Abschreibung und Tilgung fließen nicht ein. ${LOAN_INTEREST_NOTE}`
+  `Das ist keine Rendite: Kaufpreis und Abschreibung fließen nicht ein, und Tilgung gehört nicht hinein. ${LOAN_INTEREST_NOTE}`
