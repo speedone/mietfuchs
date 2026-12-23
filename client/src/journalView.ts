@@ -104,6 +104,8 @@ const TABLE_LABELS: Record<string, string> = {
   unit_kind_changes: 'Art der Einheit ab Tag',
   unit_local_rents: 'Ortsübliche Miete',
   unit_vacancy_rents: 'Leerstandsmiete',
+  unit_lock_keys: 'Schlüssel',
+  property_lock_keys: 'Schlüssel',
   unit_features: 'Merkmal',
   tenancy_direct_charges: 'Direkt an Dritte gezahlt',
   tenancy_parking: 'Stellplatz',
@@ -266,6 +268,7 @@ const FIELD_LABELS: Record<string, string> = {
   installed_on: 'Eingebaut am',
   // Menge einer Brennstofflieferung; an der Ausstattung „Anzahl“.
   quantity: 'Menge',
+  count: 'Anzahl',
   removed_on: 'Ausgebaut am',
   replaces_id: 'Ersetzt',
   ownership: 'Eigentum',

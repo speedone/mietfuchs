@@ -2,6 +2,7 @@
 // Kennzeichen `participates` und `selfUsed` werden immer gemeinsam geschrieben, damit keine
 // widersprüchliche Kombination entstehen kann (siehe UnitUsage in types.ts).
 import { parseEuro } from './api'
+import { lockKeyRows, lockKeysBody, type LockKeyField, type LockKeyRow } from './lockKeysForm'
 import { monthProblem, parseMonthText } from './monthText'
 import { parseNumberDe } from './numbers'
 import type { BillingPeriod, CostItem, HeatingPlant, Meter, MeterType, Property, Tenancy, Unit, UnitDependents, UnitKind, UnitUsage, VacancyRentEntry } from './types'
@@ -40,6 +41,8 @@ export type UnitForm = {
   // #964: Anschrift des Eingangs, leer heißt die des Objekts
   address: string
   notes: string
+  // Schlüssel (#1198)
+  lockKeys: LockKeyRow[]
   // Merkmale (#1156); `featureText`: getippt, aber noch nicht übernommen. Beim Speichern zählt er mit.
   features: string[]
   featureText: string
@@ -48,7 +51,7 @@ export type UnitForm = {
 }
 
 export const EMPTY_UNIT_FORM: UnitForm = {
-  name: '', areaM2: '', usage: 'vermietet', selfPersons: '', mea: '', noConnection: [], usageChanges: [], vacancyRents: [], kind: '', kindChanges: [], rooms: '', parentUnitId: '', floor: '', address: '', notes: '', features: [], featureText: '', propertyId: '',
+  name: '', areaM2: '', usage: 'vermietet', selfPersons: '', mea: '', noConnection: [], usageChanges: [], vacancyRents: [], kind: '', kindChanges: [], rooms: '', parentUnitId: '', floor: '', address: '', notes: '', lockKeys: [], features: [], featureText: '', propertyId: '',
 }
 
 const centsText = (cents: number): string => (cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -72,6 +75,7 @@ export function unitToForm(u: Unit): UnitForm {
     floor: u.floor ?? '',
     address: u.address ?? '',
     notes: u.notes ?? '',
+    lockKeys: lockKeyRows(u.lockKeys),
     features: u.features ?? [],
     featureText: '',
     propertyId: u.propertyId,
@@ -79,7 +83,7 @@ export function unitToForm(u: Unit): UnitForm {
 }
 
 // Die Felder des Wohnungsformulars mit Meldung (#346, Schritt 3).
-export type UnitField = 'name' | 'areaM2' | 'features' | 'rooms' | 'selfPersons' | 'mea' | UsageChangeField | KindChangeField | VacancyRentField
+export type UnitField = 'name' | 'areaM2' | 'features' | 'rooms' | 'selfPersons' | 'mea' | UsageChangeField | KindChangeField | VacancyRentField | LockKeyField
 // Monat und Betrag einer Zeile der Leerstandsmiete (#1199)
 export type VacancyRentField = `vacancyRent.${number}.${'from' | 'amount'}`
 export const vacancyRentField = (row: number, part: 'from' | 'amount'): VacancyRentField => `vacancyRent.${row}.${part}`
@@ -189,6 +193,7 @@ export function buildUnitBody(form: UnitForm, savedPropertyId?: string): UnitBui
     else if (cents === null || cents <= 0) problems.push({ field: vacancyRentField(i, 'amount'), short: 'Kein Betrag', text: `${where}: Geben Sie einen Betrag über 0 € ein, etwa 650,00.` })
     if (month.kind === 'month') vacancyRents.push({ from: month.key, monthlyCents: cents ?? 0 })
   })
+  const lockKeys = lockKeysBody(form.lockKeys, problems)
   // Die geltende Schreibweise setzt der Server.
   const taken = takeFeatures(form.features, form.featureText, [])
   if (taken.problem !== null) problems.push({ field: 'features', short: 'Merkmal passt nicht', text: `Merkmale: ${taken.problem}` })
@@ -211,6 +216,7 @@ export function buildUnitBody(form: UnitForm, savedPropertyId?: string): UnitBui
       floor: form.floor.trim() || null,
       address: form.address.trim() || null,
       notes: form.notes.trim() || null,
+      lockKeys,
       features: taken.features,
       // Nur beim Bearbeiten und nur ein anderes Objekt (#180): Es verschiebt die Wohnung, der Server prüft, ob das geht.
       ...(form.id && form.propertyId && savedPropertyId !== undefined && form.propertyId !== savedPropertyId ? { propertyId: form.propertyId } : {}),

@@ -131,6 +131,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    die alle gewählten zutreffen, auch zusammen mit „Frei“ und Zimmerzahl; die Suche findet sie ebenso, Ausdruck und CSV nehmen
    sie mit. „Merkmale verwalten …“ benennt einen Begriff an allen Wohnungen um, führt zwei zusammen oder löscht ihn. Auf
    Abrechnung und Mieterhöhung haben sie keinen Einfluss ([#1156](https://github.com/speedone/mietfuchs/issues/1156)).
+   **Schlüssel:** Unter „Wohnung bearbeiten“ und „Objekt bearbeiten“ hältst du unter „Schlüssel - Arten und Anzahl“ fest,
+   welche es gibt und wie viele, etwa 3 × Wohnungstür. Sie stehen danach unter dem Namen der Wohnung in der Liste und auf der
+   Karte „Objekt“; an Abrechnung und Mietkonto ändern sie nichts ([#1198](https://github.com/speedone/mietfuchs/issues/1198)).
    **Jede dieser Listen bedienst du gleich** (Wohnungen, Mietverhältnisse, Kosten, Zahlungen,
    Mietkonto je Mieter, Forderungen, Kautionen, Zähler, Mieterhöhungen, Eingang, Unterlagen, Meldungen, Ausstattung und
    Prüfungen), am Rechner wie am Handy: eine Zeile mit „Suchen“, „Filter“, „Gruppieren nach“, „Drucken“ und „Als CSV“ (im Programmfenster dazu „Als PDF …“). „Filter“ klappt auf,

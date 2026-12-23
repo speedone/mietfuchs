@@ -26,6 +26,7 @@ import { useLoad } from '../useLoad'
 import Table from './Table'
 import TableTools, { groupedRows, SortHeader } from './TableTools'
 import Term from './Term'
+import { lockKeysText } from '../../../shared/lockKeys.ts'
 import UnitFeaturesDrawer from './UnitFeaturesDrawer'
 import { useToast } from './feedback'
 
@@ -191,6 +192,7 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onF
           {sub !== '' && <div className="muted cell-sub">{sub}</div>}
           {/* Unter dem Namen statt als Spalte: Die Tabelle ist schon breit, und die meisten Bestände haben keine (#1156) */}
           {featuresText(r) !== null && <div className="muted cell-sub"><span className="sr-only">Merkmale: </span>{featuresText(r)}</div>}
+          {u.lockKeys !== undefined && <div className="muted cell-sub">Schlüssel: {lockKeysText(u.lockKeys)}</div>}
         </td>
         {floor && <td data-label="Lage">{u.floor ?? ''}</td>}
         <td className="num" data-label="Wohnfläche">{u.areaM2.toLocaleString('de-DE')} m²</td>

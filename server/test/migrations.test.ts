@@ -374,6 +374,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0166_kaution_erwerber': '53fd2e63a394be50e77fa8c83ba0f08d22d7b0230451af63332d533bce96f6dd',
   // Leerstandsmiete je Einheit (#1199): eigene Tabelle.
   '0167_leerstandsmiete': 'a0fcf1f75f1194c3251103a1fbff887270f97600057bf25d6b6d720efe4caddc',
+  // Schlüssel je Einheit und Objekt (#1198): zwei eigene Tabellen.
+  '0168_schluessel': 'a3c8b38af5fac39a8a92c86b1248d958753ddd02a28a896cf919f4da69efccfc',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

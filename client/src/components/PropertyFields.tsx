@@ -7,6 +7,8 @@ import TightMarketField from './TightMarketField'
 import RentCapField from './RentCapField'
 import FederalStateField from './FederalStateField'
 import IbanInput from './IbanInput'
+import LockKeyFields from './LockKeyFields'
+import { PROPERTY_LOCK_KEY_KINDS } from '../../../shared/lockKeys.ts'
 import Field from './Field'
 import PropertyVatFields from './PropertyVatFields'
 import { pasteAsLine } from '../pasteLine'
@@ -120,6 +122,8 @@ export default function PropertyFields({ form, setForm, errors, storedIban, spre
         {/* #262 PR 4 (E-7): nur mit einer verteilten Position oder einem gespeicherten Jahr. */}
         {showsRest && <SpreadRestField value={form.spreadRestYear} saved={form.spreadRestSaved} items={spreadItems} onChange={(spreadRestYear) => setForm({ ...form, spreadRestYear })} />}
       </details>
+      <LockKeyFields rows={form.lockKeys} kinds={PROPERTY_LOCK_KEY_KINDS} errorOf={errors.field} onRemoved={errors.clear} onChange={(lockKeys) => setForm({ ...form, lockKeys })}
+        hint="Was es für das ganze Haus gibt, etwa Generalschlüssel oder Heizungsraum. Die Schlüssel einer Wohnung tragen Sie an der Wohnung ein." />
       {/* #316 S1-4.2: eigene Angaben zur Umsatzsteuer, nur mit Angaben in Einstellungen oder Objekt. */}
       <PropertyVatFields form={form.vat} onChange={(vat) => setForm({ ...form, vat })} saved={form.vatSaved} landlord={settings} field={(f) => errors.field(f)} jumped={part === 'vat'} />
       <details className="extra-details" open={part === 'landlord' || form.own} data-autofocus={part === 'landlord' || undefined}>
