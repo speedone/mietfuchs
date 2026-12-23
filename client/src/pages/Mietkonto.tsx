@@ -14,7 +14,7 @@ import { usePeriod } from '../period'
 import { periodSpanText } from '../periodForm'
 import { CalendarYearSelect } from '../components/PeriodSelect'
 import { useOptionalProperty, useProperty, withProperty } from '../property'
-import { fullyElsewhere, isAfterTransfer, rentTransferText, withoutRentAfterTransfer, ownSollCents, rentElsewhereOffer, rentElsewhereText, rentUnclaimedText, parkingNotParkingNote, bookingDate, carriedText, carryText, ledgerStartText, closingLines, dueDetails, dueLine, monthDueText, deferredText, newPaymentDate, notDemandableNotes, openPartsText, paidLaterText, rowStanding, shareText, tileAmounts, tilePaidPart } from '../ledgerView'
+import { fullyElsewhere, isAfterTransfer, rentTransferText, withoutRentAfterTransfer, ownSollCents, rentElsewhereOffer, rentElsewhereText, rentUnclaimedText, parkingNotParkingNote, bookingDate, carriedRest, carryText, ledgerStartText, closingLines, dueDetails, dueLine, monthDueText, deferredText, newPaymentDate, notDemandableNotes, openPartsText, paidLaterText, rowStanding, shareText, tileAmounts, tilePaidPart } from '../ledgerView'
 import { holidaysCheckedOn } from '../../../shared/holidaysChecked.ts'
 import { claimDesignationOptions, paymentKindOptions, withPaymentTenancy, rowKindOptions, DESIGNATED_MONTH_HINT, OFFSET_PAYMENT_NOTE, offsetMissedText, designationDirectionQuestion, SETTLEMENT_DESIGNATION_HINT, settlementDesignationOptions, STALE_DESIGNATION_TEXT, emptyPaymentForm, hasSettlementPayments, kindChangeQuestion, newPaymentForm, noRentYearText, PAYMENT_KIND_LABELS, PAYMENT_KIND_OPTIONS, paymentBody, paymentChangeBody, paymentEditNotes, paymentFormHints, PAYMENT_STALE_FIELDS, paymentTenancyOptions, paymentToForm, paymentUpdateBody, rentOutsideYear, editSavedText, rentWithoutRow, rentWithoutRowQuestion, savedText, type PaymentDraft, type PaymentField, type PaymentForm } from '../paymentForm'
 import { keepDraft, useDraft } from '../useDraft'
@@ -173,6 +173,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     setFold((st) => ({ ...st, [r.tenancyId]: 'open' }))
     setFocusedId(r.tenancyId)
     scrollToFocus()
+    setFocusToggle((f) => ({ tenancyId: r.tenancyId, seq: (f?.seq ?? 0) + 1 }))
   }, onFocusDone)
   // #1099: Ein Sprung zur Karte der Posten (Berichte, Cockpit) zeigt sie auch ohne Posten im Jahr, mit einem Satz, und
   // behält sie, solange die Seite offen ist. Bereit ist der Sprung mit dem Mietkonto: Scheitert nur das Laden der Posten
@@ -514,6 +515,10 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     paymentView.show(p.id)
     setShownPayments((s) => ({ ids: [p.id], seq: s.seq + 1 }))
   }, onFocusDone)
+  // Gibt es das Mietverhältnis in diesem Jahr nicht, ist das Ziel verbraucht: Sonst rollte die Seite erst nach einem späteren
+  // Wechsel des Jahrs dorthin (Durchsicht #1168, M2).
+  const ledgerMissed = focus?.kind === 'rentLedger' && fits && !ledger.rows.some((r) => r.tenancyId === focus.id)
+  useEffect(() => { if (ledgerMissed) onFocusDone?.() }, [ledgerMissed, onFocusDone])
   // #1094: aus „Zahlung erfassen“ an einer Rate der Ratenvereinbarung das Formular vorbelegt öffnen, sobald das Jahr geladen ist.
   // Je Ziel genau einmal (Durchsicht C4), auch wenn der Aufrufer es nicht zurücknimmt oder mit neuem Rückruf neu zeichnet.
   // Liegt die Rate auf mehreren Monaten, steht der Rest als Satz im Formular (`notice`, Durchsicht M1).
@@ -1253,7 +1258,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
           <p className="muted">Mietverhältnisse, die vor {year} endeten und zum 31.12.{year} noch offen sind.</p>
           {(ledger.carriedOnly ?? []).filter((r) => accounts.isShown(r.tenancyId)).map((r) => (
             <div key={r.tenancyId}>
-              <p>{carriedText(r)} <span className="muted">· {r.unitName}</span></p>
+              <p><TenantName tenancyId={r.tenancyId} name={r.tenantName} />, {carriedRest(r)} <span className="muted">· {r.unitName}</span></p>
               {/* Eine Karte haben sie in diesem Jahr nicht; der Stand (#1140) öffnet sich deshalb von hier. */}
               <div className="no-print flex gap-2 flex-wrap">
                 {r.openCents > 0 && (

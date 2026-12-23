@@ -67,8 +67,9 @@ function runs(list: readonly { month: string; cents: number }[]): { months: stri
   return out
 }
 
-// Auch für die Akte (#1168, tenancyFile.ts): Sie zeigt dieselben Sätze, wenn es keinen Stand gibt.
-export function rentSection(i: Pick<TenancyStandingInput, 'view' | 'tenancy' | 'property'>): StandingSection {
+// Auch für die Akte (#1168, tenancyFile.ts): Sie zeigt dieselben Sätze, wo ein Stand fehlt oder nur zum Teil gilt.
+// `here`: wo der Leser den Stand sucht; das Druckblatt spricht von sich, die Akte nicht.
+export function rentSection(i: Pick<TenancyStandingInput, 'view' | 'tenancy' | 'property'>, here = 'auf diesem Blatt'): StandingSection {
   const s = i.view.statement
   const asOf = asOfOf(i)
   const { row, account, recording } = s
@@ -77,7 +78,7 @@ export function rentSection(i: Pick<TenancyStandingInput, 'view' | 'tenancy' | '
   // Vor dem Jahr ausgezogen gibt es keine Zeile; dann sagt nur die Angabe am Objekt, ob ein anderes Programm die Mieten führt.
   const from = i.property?.rentElsewhereFrom
   const goneElsewhere = row === null && from !== undefined && i.tenancy.end !== null && i.tenancy.end.slice(0, 7) >= from
-  if ((row && fullyElsewhere(row)) || (account === null && goneElsewhere)) return only('Die Mieten dieses Mietverhältnisses werden in einem anderen Programm geführt. Ihr Stand steht nicht auf diesem Blatt.')
+  if ((row && fullyElsewhere(row)) || (account === null && goneElsewhere)) return only(`Die Mieten dieses Mietverhältnisses werden in einem anderen Programm geführt. Ihr Stand steht nicht ${here}.`)
   if (account === null && i.tenancy.start > asOf) {
     const starts = `Das Mietverhältnis beginnt am ${fmtDate(i.tenancy.start)}.`
     if (recording.rentReceivedCents <= 0) return only(from !== undefined && i.tenancy.start.slice(0, 7) >= from ? `${starts} Die Mieten werden in einem anderen Programm geführt.` : `${starts} Fällige Mieten gibt es noch nicht.`)
@@ -89,7 +90,7 @@ export function rentSection(i: Pick<TenancyStandingInput, 'view' | 'tenancy' | '
   if (row && withoutRentAfterTransfer(row) && row.paidYearCents === 0 && s.openTotalCents === 0 && (account === null || account.closingBalanceCents === 0)) return only(transferred.join(' '))
   if (row && account && row.sollYearCents === 0 && row.paidYearCents === 0 && s.openTotalCents === 0 && account.closingBalanceCents === 0) return only('Für dieses Mietverhältnis ist keine Miete hinterlegt.')
   // Ohne jede Mietzahlung im Objekt ist „offen“ keine Auskunft: Erfasst hat sie niemand, und frühere Jahre zählt das Konto nicht.
-  if (!recording.rentRecorded) return only('Für dieses Objekt sind keine Mietzahlungen erfasst. Ob Mieten offen sind, steht deshalb nicht auf diesem Blatt.')
+  if (!recording.rentRecorded) return only(`Für dieses Objekt sind keine Mietzahlungen erfasst. Ob Mieten offen sind, steht deshalb nicht ${here}.`)
   if (account === null) return only('Für dieses Mietverhältnis sind keine Mieten erfasst.')
 
   const elsewhere = row?.rentElsewhere !== undefined || goneElsewhere

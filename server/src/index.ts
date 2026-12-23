@@ -2332,7 +2332,13 @@ app.get('/api/documents', async (req, res) => {
     const unit: unknown = req.query.unit
     const equipmentQuery: unknown = req.query.equipment
     const work: unknown = req.query.work
-    if (typeof tenancy === 'string' && tenancy !== '') return all.filter((d) => d.tenancyId === tenancy)
+    // Auch die Dokumente an einem Schaden dieses Mieters und an dessen Arbeiten (#1168)
+    if (typeof tenancy === 'string' && tenancy !== '') {
+      const property = await propertyOf(db, req)
+      const damages = new Set((await listDamages(db, property)).filter((d) => d.tenancyId === tenancy).map((d) => d.id))
+      const works = new Set((await listWorks(db, property)).filter((w) => w.damageId !== null && damages.has(w.damageId)).map((w) => w.id))
+      return all.filter((d) => d.tenancyId === tenancy || (d.damageId != null && damages.has(d.damageId)) || (d.workId != null && works.has(d.workId)))
+    }
     // Am Gerät auch die Dokumente seiner Arbeiten (#801, PR 5)
     if (typeof equipmentQuery === 'string' && equipmentQuery !== '') return all.filter((d) => d.equipmentId === equipmentQuery)
     if (typeof work === 'string' && work !== '') return all.filter((d) => d.workId === work)

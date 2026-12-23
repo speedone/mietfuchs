@@ -2,7 +2,7 @@
 // neu, sondern sammelt, was der Server für „Stand des Mietverhältnisses“ (#1140) schon liefert, dazu Mieterhöhungen,
 // Meldungen, Schäden und Arbeiten. Jede Zeile nennt den Ort, an dem man sie bearbeitet; die Akte selbst ändert nichts.
 import { fmtDate, fmtEuro } from './api'
-import { depositKindText, formWithoutMoney } from './depositForm'
+import { depositKindText, depositStateText, formWithoutMoney } from './depositForm'
 import type { JumpTarget } from './focus'
 import { arrearsPlanLine } from './installmentForm'
 import { SETTLEMENT_CLAIMS_TARGET, TENANT_CLAIMS_TARGET } from './jumpTargets'
@@ -15,9 +15,9 @@ import { prepaymentNow, scheduleDay, scheduleText } from './tenancyModel'
 import { rentSection, undelivered, type StandingData } from './tenancyStanding'
 import { DAMAGE_STATUS_LABELS, damageNoun, isDamageClosed } from '../../shared/damages.ts'
 import { depositState } from '../../shared/deposit.ts'
-import type { Damage, RentIncrease, WorkEntry } from '../../shared/types.ts'
+import type { Damage, DepositEntry, RentIncrease, WorkEntry } from '../../shared/types.ts'
 import { WORK_KIND_LABELS } from '../../shared/works.ts'
-import type { Property, Tenancy } from './types'
+import { DEPOSIT_STATUS_LABELS, type Property, type Tenancy } from './types'
 
 // `year`: das Kalenderjahr, in dem das Mietkonto den Eintrag zeigt; ohne Angabe bleibt das gewählte.
 export type FileJump = { label: string; target: NavTarget; focus: JumpTarget | null; year?: number }
@@ -41,46 +41,95 @@ const damageJump = (d: Damage): FileJump => ({ label: `${damageNoun(d)} öffnen`
 const workJump = (id: string): FileJump => ({ label: 'Arbeit öffnen', target: 'wartung', focus: { kind: 'work', id } })
 const increaseJump = (x: RentIncrease): FileJump => ({ label: 'Mieterhöhung öffnen', target: 'stammdaten', focus: { kind: 'rentIncrease', tenancyId: x.tenancyId, increaseId: x.id } })
 
+// Das Jahr, in dem das Mietkonto dieses Mietverhältnis zeigt: heute, nach dem Auszug das letzte. `null`: Es beginnt erst in
+// einem späteren Jahr, dann gibt es noch kein Konto.
+export function fileLedgerYear(t: Pick<Tenancy, 'start' | 'end'>, asOf: string): number | null {
+  const year = yearOf(t.end !== null && t.end < asOf ? t.end : asOf)
+  return yearOf(t.start) > year ? null : year
+}
+
+const ratesText = (openCents: number, overdueCents: number): string =>
+  `${fmtEuro(openCents)} in Raten vereinbart, ${overdueCents > 0 ? `davon ${fmtEuro(overdueCents)} überfällig` : 'nichts überfällig'}`
+
+// „Nichts offen“ steht da, wenn diese Liste leer ist: Alles, was offen sein kann, gehört deshalb hinein, auch was noch kein
+// Rückstand ist (gestundet, fällig ohne Rückstand, Guthaben, Kaution ohne Buchung). Rot ist nur, was der Mieter jetzt schuldet.
 export function fileOpenItems(i: TenancyFileInput): FileOpenItem[] {
   const id = i.tenancy.id
   const asOf = i.view.reminder.asOf
   const now = yearOf(asOf)
+  const ended = i.tenancy.end !== null && i.tenancy.end < asOf
   const out: FileOpenItem[] = []
   const { statement, reminder } = i.view
+  const ledgerJump: FileJump = { label: 'Im Mietkonto öffnen', target: 'mietkonto:zahlungen', focus: { kind: 'rentLedger', id }, year: fileLedgerYear(i.tenancy, asOf) ?? now }
+  const plansJump: FileJump = { label: 'Ratenvereinbarung öffnen', target: 'stammdaten', focus: { kind: 'installments', tenancyId: id } }
+  const rent = (key: string, text: string, jump: FileJump = ledgerJump) => out.push({ key, title: 'Miete', tone: 'neutral', text, jump })
   if (statement.recording.rentRecorded && statement.openTotalCents > 0) {
     const n = statement.open.length
     const offset = reminder.arrearsOffset
     out.push({
       key: 'rent', title: 'Miete', tone: 'red',
       text: `${fmtEuro(statement.openTotalCents)} Rückstand${n > 0 ? ` aus ${n === 1 ? 'einem Monat' : `${n} Monaten`}` : ''}${offset ? `; davon gleichen sich ${fmtEuro(offset.cents)} mit einem Guthaben aus` : ''}`,
-      jump: { label: 'Im Mietkonto öffnen', target: 'mietkonto:zahlungen', focus: { kind: 'rentLedger', id }, year: now },
+      jump: ledgerJump,
     })
+  }
+  const account = statement.recording.rentRecorded ? statement.account : null
+  const arrearsPlans = own(i.plans, id).filter((p) => p.subject === 'arrears' && p.openCents > 0)
+  if (account) {
+    // Wie im Stand des Mietverhältnisses: fällig, aber noch vor dem spätesten erwarteten Eingang
+    const awaited = statement.months.reduce((a, m) => a + (m.status === 'notDue' && m.dueOn !== undefined && m.dueOn <= asOf ? Math.max(0, m.openCents - (m.deferredCents ?? 0)) : 0), 0)
+    if (awaited > 0) rent('rent:awaited', `${fmtEuro(awaited)} fällig, zählt noch nicht als Rückstand`)
+    if (account.deferredCents > 0) {
+      rent('rent:deferred', statement.openTotalCents > 0 ? `weitere ${fmtEuro(account.deferredCents)} in Raten vereinbart, noch nicht fällig` : ratesText(account.deferredCents, 0), arrearsPlans.length > 0 ? plansJump : ledgerJump)
+    }
+    if (account.notDemandableCents > 0) rent('rent:notDemandable', `${fmtEuro(account.notDemandableCents)} Vorauszahlungen offen, nicht mehr einzeln einforderbar (über die Abrechnung)`)
+    // Im laufenden Vertrag ist es vorausbezahlte Miete, kein Guthaben, das jemand zurückverlangt
+    if (ended && account.closingBalanceCents > 0) rent('rent:credit', `${fmtEuro(account.closingBalanceCents)} mehr gezahlt als bis zum Mietende vereinbart`)
   }
   for (const c of own(i.settlements.claims, id)) {
     if (c.openCents === 0) continue
     const v = claimView(c)
+    if (c.installmentPlanId !== undefined && c.openCents > 0) {
+      const overdue = c.installmentOverdueCents ?? 0
+      out.push({ key: `settlement:${c.key}`, title: c.label, tone: overdue > 0 ? 'red' : 'neutral', text: ratesText(c.openCents, overdue), jump: settlementJump(now) })
+      continue
+    }
     // Noch nicht versandt: dem Mieter noch nicht mitgeteilt, also kein Rückstand
     const waiting = undelivered(c, asOf)
     out.push({ key: `settlement:${c.key}`, title: c.label, tone: waiting ? 'neutral' : v.badge.tone === 'red' ? 'red' : 'neutral', text: waiting ? `${v.result}, noch nicht als versendet markiert` : v.badge.text, jump: settlementJump(now) })
   }
+  for (const u of own(i.settlements.unassigned, id)) {
+    out.push({ key: `loose:${u.paymentId}`, title: 'Zahlung ohne Abrechnung', tone: 'neutral', text: `${fmtEuro(u.cents)} am ${fmtDate(u.date)}, keiner Abrechnung zugeordnet`, jump: settlementJump(yearOf(u.date)) })
+  }
   for (const c of own(i.claims.claims, id)) {
     if (c.openCents === 0 || c.superseded) continue
     const v = claimRowView(c)
-    out.push({ key: `claim:${c.designation}`, title: c.label, tone: v.badge.tone === 'red' ? 'red' : 'neutral', text: v.badge.text, jump: claimJump(now) })
+    const overdue = c.installmentOverdueCents ?? 0
+    const inRates = c.installmentPlanId !== undefined && c.openCents > 0
+    out.push({ key: `claim:${c.designation}`, title: c.label, tone: (inRates ? overdue > 0 : v.badge.tone === 'red') ? 'red' : 'neutral', text: inRates ? ratesText(c.openCents, overdue) : v.badge.text, jump: claimJump(now) })
   }
-  // Die Raten teilen Beträge auf, die oben schon stehen; eigens genannt wird nur, was an ihnen überfällig ist.
-  for (const p of own(i.plans, id)) {
-    if (p.openCents <= 0 || p.overdueCents <= 0) continue
-    out.push({ key: `plan:${p.id}`, title: 'Ratenvereinbarung', tone: 'red', text: arrearsPlanLine(p), jump: { label: 'Ratenvereinbarung öffnen', target: 'stammdaten', focus: { kind: 'installments', tenancyId: id } } })
+  for (const p of own(i.claims.stale, id)) {
+    out.push({ key: `stale:${p.paymentId}`, title: 'Zahlung ohne Forderung', tone: 'neutral', text: `${fmtEuro(p.cents)} am ${fmtDate(p.date)}, zu einer Forderung, die es nicht mehr gibt`, jump: claimJump(yearOf(p.date)) })
+  }
+  // Raten einer Nachzahlung oder Forderung stehen oben bei ihr. Die eines Mietrückstands teilen Beträge auf, die oben schon
+  // stehen; eigens genannt wird, was an ihnen überfällig ist, und ohne geführtes Konto auch der Rest.
+  for (const p of arrearsPlans) {
+    if (p.overdueCents > 0) out.push({ key: `plan:${p.id}`, title: 'Ratenvereinbarung', tone: 'red', text: arrearsPlanLine(p).replace(/^Ratenvereinbarung: /, ''), jump: plansJump })
+    else if (!account || account.deferredCents <= 0) rent(`plan:${p.id}`, ratesText(p.openCents, 0), plansJump)
   }
   const deposit = depositState(i.tenancy, own(i.deposits, id))
-  const ended = i.tenancy.end !== null && i.tenancy.end < asOf
+  const agreed = i.tenancy.depositCents ?? null
   if (deposit.derived && ended && deposit.balanceCents > 0) {
     out.push({ key: 'deposit', title: 'Kaution', tone: 'neutral', text: `${fmtEuro(deposit.balanceCents)} liegen noch bei Ihnen, das Mietverhältnis ist beendet`, jump: depositJump(id) })
-  } else if (!ended && !formWithoutMoney(i.tenancy) && i.tenancy.depositCents != null) {
-    // Ohne Buchung sagt nur der Status etwas, und „offen“ ist auch seine Voreinstellung: dann „nicht erfasst“.
-    const missing = i.tenancy.depositCents - deposit.receivedCents
-    if (deposit.derived && missing > 0) out.push({ key: 'deposit', title: 'Kaution', tone: 'neutral', text: `${fmtEuro(missing)} von ${fmtEuro(i.tenancy.depositCents)} noch nicht eingegangen`, jump: depositJump(id) })
+  } else if (deposit.derived) {
+    const missing = (agreed ?? 0) - deposit.receivedCents
+    if (!ended && !formWithoutMoney(i.tenancy) && missing > 0) out.push({ key: 'deposit', title: 'Kaution', tone: 'neutral', text: `${fmtEuro(missing)} von ${fmtEuro(agreed ?? 0)} noch nicht eingegangen`, jump: depositJump(id) })
+  } else {
+    // Ohne Buchung gilt der Status der Stammdaten. „offen“ ist auch seine Voreinstellung: Dann ist nur gesagt, dass kein
+    // Eingang erfasst ist, nicht, dass der Mieter schuldet.
+    const text = deposit.status === 'offen' ? (agreed !== null && agreed > 0 ? `${fmtEuro(agreed)} vereinbart, kein Eingang erfasst` : null)
+      : deposit.status !== 'zurückgezahlt' && (ended || deposit.status === 'teilweise')
+        ? `laut Stammdaten ${DEPOSIT_STATUS_LABELS[deposit.status]}${agreed !== null ? ` (vereinbart ${fmtEuro(agreed)})` : ''}${ended ? ', Rückgabe oder Abrechnung nicht erfasst' : ''}` : null
+    if (text !== null) out.push({ key: 'deposit', title: 'Kaution', tone: 'neutral', text, jump: depositJump(id) })
   }
   for (const x of i.increases) {
     if (x.tenancyId !== id || (x.status !== 'draft' && x.status !== 'sent')) continue
@@ -94,23 +143,31 @@ export function fileOpenItems(i: TenancyFileInput): FileOpenItem[] {
   return out
 }
 
-// Warum zur Miete nichts dasteht, obwohl vielleicht etwas offen ist (keine Mieten erfasst, anderes Programm). `null`, wenn
-// der Stand des Mietkontos gilt.
+// Was Mietfuchs zur Miete nicht weiß (keine Mieten erfasst, Monate vor dem Beginn der Erfassung, anderes Programm, Verkauf),
+// auch neben einem geführten Konto. `null`, wenn der Stand ohne Vorbehalt gilt.
 export function fileRentNote(i: Pick<TenancyFileInput, 'view' | 'tenancy' | 'property'>): string | null {
-  const s = rentSection(i)
-  return s.tables.length === 0 ? s.notes.join(' ') : null
+  return rentSection(i, 'hier').notes.join(' ') || null
+}
+
+// Der Stand der Kaution; die vereinbarte Höhe auch dort, wo der Satz sie nicht nennt.
+export function fileDepositText(t: Tenancy, deposits: readonly DepositEntry[]): string {
+  const state = depositState(t, own(deposits, t.id))
+  const named = state.derived && state.status !== 'zurückgezahlt'
+  return `${!named && t.depositCents != null ? `Vereinbart: ${fmtEuro(t.depositCents)}. ` : ''}${depositStateText(state, t)}`
 }
 
 export function fileFacts(t: Tenancy, asOf: string): { label: string; value: string }[] {
   const day = scheduleDay(t, asOf)
   const rent = scheduleText(t.baseRents, day, (r) => fmtEuro(r.monthlyCents), 'month', t.end)
+  // Aus der Staffel wie die Liste der Mietverhältnisse, nicht aus `persons`: Das Feld folgt der Staffel nicht überall.
+  // Null Personen (Garage, Gewerbe) sind keine Auskunft.
+  const persons = scheduleText(t.personHistory ?? [], day, (p) => String(p.persons), 'day', t.end) ?? String(t.persons)
   const contact = [t.phone, t.email].filter((x): x is string => !!x && x.trim() !== '')
   return [
     { label: 'Mietzeit', value: t.end === null ? `seit ${fmtDate(t.start)}` : `${fmtDate(t.start)} bis ${fmtDate(t.end)}` },
     ...(rent !== null ? [{ label: 'Kaltmiete im Monat', value: rent }] : []),
     ...prepaymentNow(t, day, t.end).map((p) => ({ label: p.label === null ? 'Vorauszahlung im Monat' : p.label === 'Pauschale:' ? 'Pauschale im Monat' : 'Vorauszahlung Heizung im Monat', value: p.amount })),
-    // Aus der Staffel wie die Liste der Mietverhältnisse, nicht aus `persons`: Das Feld folgt der Staffel nicht überall.
-    { label: 'Personen', value: scheduleText(t.personHistory ?? [], day, (p) => String(p.persons), 'day', t.end) ?? String(t.persons) },
+    ...(persons !== '0' ? [{ label: 'Personen', value: persons }] : []),
     ...(contact.length > 0 ? [{ label: 'Kontakt', value: contact.join(', ') }] : []),
   ]
 }
@@ -126,6 +183,9 @@ function ownWorks(i: Pick<TenancyFileInput, 'tenancy' | 'damages' | 'works'>): {
     return mine ? [{ work, damage }] : []
   })
 }
+
+// „Reparatur: Fenster“, aber nicht „Reparatur: Reparatur Fenster“
+const withKind = (kind: string, text: string): string => (text.toLowerCase().startsWith(kind.toLowerCase()) ? text : `${kind}: ${text}`)
 
 // Neueste zuerst; am selben Tag bleibt die Reihenfolge der Quellen. Einzelne Mietzahlungen stehen nicht darin: Bei einem
 // langen Mietverhältnis verdeckten sie alles andere, und das Mietkonto zeigt sie.
@@ -149,23 +209,24 @@ export function fileHistory(i: TenancyFileInput): FileEvent[] {
     for (const p of c.payments) out.push({ key: `settlement:${c.key}:${p.paymentId}`, date: p.date, text: `${c.label}: ${fmtEuro(Math.abs(p.cents))} ${p.cents < 0 ? 'erstattet oder verrechnet' : 'gezahlt'}`, jump: settlementJump(yearOf(p.date)) })
   }
   for (const c of own(i.claims.claims, t.id)) {
-    out.push({ key: `claim:${c.designation}`, date: c.date, text: `Forderung: ${c.label}, ${fmtEuro(c.amountCents)}`, jump: claimJump(yearOf(c.date)) })
+    out.push({ key: `claim:${c.designation}`, date: c.date, text: `${withKind('Forderung', c.label)}, ${fmtEuro(c.amountCents)}${c.superseded ? ' (abgelöst)' : ''}`, jump: claimJump(yearOf(c.date)) })
     // Eine Verrechnung mit der Kaution steht schon bei der Kaution
     for (const p of c.payments) {
       if (!p.fromDeposit) out.push({ key: `claim:${c.designation}:${p.paymentId}`, date: p.date, text: `${c.label}: ${fmtEuro(Math.abs(p.cents))} ${p.cents < 0 ? 'erstattet' : 'gezahlt'}`, jump: claimJump(yearOf(p.date)) })
     }
   }
+  for (const p of own(i.claims.stale, t.id)) out.push({ key: `stale:${p.paymentId}`, date: p.date, text: `Zahlung zu einer Forderung, die es nicht mehr gibt: ${fmtEuro(p.cents)}`, jump: claimJump(yearOf(p.date)) })
   for (const p of i.settlements.unassigned) if (p.tenancyId === t.id) out.push({ key: `loose:${p.paymentId}`, date: p.date, text: `Zahlung zu einer Abrechnung, keiner zugeordnet: ${fmtEuro(p.cents)}`, jump: settlementJump(yearOf(p.date)) })
-  for (const p of own(i.plans, t.id)) out.push({ key: `plan:${p.id}`, date: p.agreedOn, text: `Ratenvereinbarung: ${p.label}, ${fmtEuro(p.totalCents)}`, jump: { label: 'Ratenvereinbarung öffnen', target: 'stammdaten', focus: { kind: 'installments', tenancyId: t.id } } })
+  for (const p of own(i.plans, t.id)) out.push({ key: `plan:${p.id}`, date: p.agreedOn, text: `${withKind('Ratenvereinbarung', p.label)}, ${fmtEuro(p.totalCents)}`, jump: { label: 'Ratenvereinbarung öffnen', target: 'stammdaten', focus: { kind: 'installments', tenancyId: t.id } } })
   for (const e of own(i.deposits, t.id)) out.push({ key: `deposit:${e.id}`, date: e.date, text: `Kaution, ${depositKindText(e)}: ${fmtEuro(e.amountCents)}`, jump: depositJump(t.id) })
   for (const d of own(i.damages, t.id)) {
-    out.push({ key: `damage:${d.id}`, date: d.noticedOn, text: `${damageNoun(d)}: ${d.title}`, jump: damageJump(d) })
+    out.push({ key: `damage:${d.id}`, date: d.noticedOn, text: withKind(damageNoun(d), d.title), jump: damageJump(d) })
     if (d.doneOn !== null && isDamageClosed(d.status)) out.push({ key: `damage:${d.id}:done`, date: d.doneOn, text: `${damageNoun(d)} ${DAMAGE_STATUS_LABELS[d.status]}: ${d.title}`, jump: damageJump(d) })
   }
   for (const { work: w, damage } of ownWorks(i)) {
     const what = w.description?.trim() || damage?.title
     const who = w.contractor?.trim()
-    out.push({ key: `work:${w.id}`, date: w.doneOn, text: `${WORK_KIND_LABELS[w.kind]}${what ? `: ${what}` : ''}${who ? ` (${who})` : ''}`, jump: workJump(w.id) })
+    out.push({ key: `work:${w.id}`, date: w.doneOn, text: `${what ? withKind(WORK_KIND_LABELS[w.kind], what) : WORK_KIND_LABELS[w.kind]}${who ? ` (${who})` : ''}`, jump: workJump(w.id) })
   }
   return out.map((e, k) => ({ e, k })).sort((a, b) => (a.e.date > b.e.date ? -1 : a.e.date < b.e.date ? 1 : a.k - b.k)).map((x) => x.e)
 }

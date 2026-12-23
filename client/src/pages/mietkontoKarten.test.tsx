@@ -41,7 +41,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const shell = (focus?: { kind: 'rentLedger'; id: string }) => render(<PeriodProvider><PropertyProvider><UIProvider><Mietkonto focus={focus ?? null} onFocusDone={() => {}} /></UIProvider></PropertyProvider></PeriodProvider>)
+const shell = (focus?: { kind: 'rentLedger'; id: string }, onFocusDone = () => {}) => render(<PeriodProvider><PropertyProvider><UIProvider><Mietkonto focus={focus ?? null} onFocusDone={onFocusDone} /></UIProvider></PropertyProvider></PeriodProvider>)
 const card = async (name: string) => (await screen.findByText(name, undefined, { timeout: 5000 })).closest('section') ?? expect.fail(`keine Karte ${name}`)
 const toggle = (c: HTMLElement) => within(c).getByRole('button', { name: /^Monate und Beträge/ })
 const body = (c: HTMLElement) => document.getElementById(toggle(c).getAttribute('aria-controls') ?? '') ?? expect.fail('kein Inhalt')
@@ -84,6 +84,16 @@ test('ein Sprung auf ein Mietverhältnis öffnet seine Karte, auch wenn sie zuge
   const yilmaz = await card('Yilmaz')
   await waitFor(() => expect(toggle(yilmaz).getAttribute('aria-expanded')).toBe('true'))
   expect(yilmaz.classList.contains('focus-target')).toBe(true)
+  // Durchsicht #1168, K4: Der Fokus steht an der Karte, nicht am Seitentitel
+  await waitFor(() => expect(document.activeElement).toBe(toggle(yilmaz)))
+})
+
+// Durchsicht #1168, M2: Ein Ziel, das es im Jahr nicht gibt, blieb stehen und rollte die Seite nach einem späteren Wechsel
+test('ein Sprung auf ein Mietverhältnis ohne Konto im Jahr ist danach verbraucht', async () => {
+  const done = vi.fn()
+  shell({ kind: 'rentLedger', id: 'weg' }, done)
+  await card('Yilmaz')
+  await waitFor(() => expect(done).toHaveBeenCalled())
 })
 
 // Nacharbeit #765: Die Reihenfolge der Karten bleibt die des Servers (und des Drucks); wer im Rückstand ist, nennt eine

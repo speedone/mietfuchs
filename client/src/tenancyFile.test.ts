@@ -3,8 +3,8 @@
 import { expect, test } from 'vitest'
 import { periodKey } from '../../shared/period.ts'
 import type { Damage, RentIncrease, WorkEntry } from '../../shared/types.ts'
-import { fileFacts, fileHistory, fileOpenItems, fileRentNote, type TenancyFileInput } from './tenancyFile'
-import type { RentStatementView, SettlementClaim, TenantClaimView, Tenancy } from './types'
+import { fileDepositText, fileFacts, fileHistory, fileLedgerYear, fileOpenItems, fileRentNote, type TenancyFileInput } from './tenancyFile'
+import type { InstallmentPlanView, RentStatementView, SettlementClaim, TenantClaimView, Tenancy } from './types'
 
 const TODAY = '2026-12-23'
 const flat = (s: string) => s.replace(/\u00a0|\u202f/g, ' ')
@@ -84,9 +84,9 @@ test('ohne erfasste Mieten steht kein Rückstand da, sondern warum', () => {
   expect(fileRentNote(input())).toBeNull()
 })
 
-test('Kaution: fehlender Rest nur mit Buchungen, nach dem Ende das noch Vorhandene', () => {
+test('Kaution: fehlender Rest mit und ohne Buchung, nach dem Ende das noch Vorhandene', () => {
   const deposits = [{ id: 'd', tenancyId: 't1', date: '2024-01-05', kind: 'received' as const, amountCents: 100000 }]
-  expect(open(input({ tenancy: { ...TENANCY, depositCents: 150000 } }))).toEqual([])
+  expect(open(input({ tenancy: { ...TENANCY, depositCents: 150000 } }))).toEqual(['Kaution: 1.500,00 € vereinbart, kein Eingang erfasst'])
   expect(open(input({ tenancy: { ...TENANCY, depositCents: 150000 }, deposits }))).toEqual(['Kaution: 500,00 € von 1.500,00 € noch nicht eingegangen'])
   expect(open(input({ tenancy: { ...TENANCY, depositCents: 100000, end: '2026-10-31' }, deposits }))).toEqual(['Kaution: 1.000,00 € liegen noch bei Ihnen, das Mietverhältnis ist beendet'])
 })
@@ -132,4 +132,95 @@ test('Arbeiten: in der Wohnung während der Mietzeit oder am Schaden dieses Miet
     ['work:eigen', '2026-11-02', 'Reparatur: Fenster klemmt'], ['work:w1', '2025-04-02', 'Reparatur: Fenster eingestellt (Firma Muster)'], ['work:offen', '2025-04-02', 'Reparatur: Fenster eingestellt (Firma Muster)'],
   ])
   expect(events[0]?.jump).toEqual({ label: 'Arbeit öffnen', target: 'wartung', focus: { kind: 'work', id: 'eigen' } })
+})
+
+// ---------- Durchsicht von #1168: „Nichts offen“ nur, wenn wirklich nichts offen ist ----------
+const account = (o: Partial<NonNullable<RentStatementView['statement']['account']>>, v = view()): RentStatementView =>
+  ({ ...v, statement: { ...v.statement, account: { notDemandableCents: 0, deferredCents: 0, closingBalanceCents: 0, ...o } } })
+const plan = (o: Partial<InstallmentPlanView> = {}): InstallmentPlanView => ({
+  id: 'r1', tenancyId: 't1', subject: 'arrears', agreedOn: '2026-10-01', rates: [], tenantName: 'Erika Mustermann', unitName: 'EG', label: 'Mietrückstand',
+  totalCents: 50000, paidCents: 0, openCents: 50000, overdueCents: 0, ...o,
+} as unknown as InstallmentPlanView)
+
+test('M1a Gestundeter Rückstand: einmal genannt, nicht rot; Überfälliges rot; ohne geführtes Konto aus der Vereinbarung', () => {
+  const i = input({ view: account({ deferredCents: 50000, closingBalanceCents: -50000 }), plans: [plan()] })
+  expect(open(i)).toEqual(['Miete: 500,00 € in Raten vereinbart, nichts überfällig'])
+  expect(fileOpenItems(i)[0]?.tone).toBe('neutral')
+  expect(fileOpenItems(i)[0]?.jump.focus).toEqual({ kind: 'installments', tenancyId: 't1' })
+  const late = input({ view: account({ deferredCents: 40000, closingBalanceCents: -50000 }, view(10000)), plans: [plan({ overdueCents: 10000 })] })
+  expect(open(late)).toEqual(['Miete: 100,00 € Rückstand aus einem Monat', 'Miete: weitere 400,00 € in Raten vereinbart, noch nicht fällig', 'Ratenvereinbarung: Mietrückstand, gesamt 500,00 €, gezahlt 0,00 €, Rest 500,00 €, davon überfällig 100,00 €'])
+  expect(open(input({ view: view(0, false), plans: [plan()] }))).toEqual(['Miete: 500,00 € in Raten vereinbart, nichts überfällig'])
+})
+
+test('M1a Fällige Miete vor dem Rückstand und nicht einzeln Einforderbares stehen neutral da', () => {
+  const v = view()
+  v.statement.months = [
+    { month: '2026-12', status: 'notDue', dueOn: '2026-12-04', openCents: 65000 }, { month: '2027-01', status: 'notDue', dueOn: '2027-01-04', openCents: 65000 },
+  ] as unknown as RentStatementView['statement']['months']
+  const items = fileOpenItems(input({ view: account({ notDemandableCents: 20000 }, v) }))
+  expect(items.map((x) => flat(x.text))).toEqual(['650,00 € fällig, zählt noch nicht als Rückstand', '200,00 € Vorauszahlungen offen, nicht mehr einzeln einforderbar (über die Abrechnung)'])
+  expect(items.every((x) => x.tone === 'neutral')).toBe(true)
+})
+
+test('M1b Guthaben nur nach dem Auszug; im laufenden Vertrag ist es vorausbezahlte Miete', () => {
+  expect(open(input({ tenancy: { ...TENANCY, end: '2026-06-30' }, view: account({ closingBalanceCents: 50000 }) }))).toEqual(['Miete: 500,00 € mehr gezahlt als bis zum Mietende vereinbart'])
+  expect(open(input({ view: account({ closingBalanceCents: 50000 }) }))).toEqual([])
+})
+
+test('M1c Vorbehalte stehen auch neben einem geführten Konto, ohne Worte vom Druckblatt', () => {
+  const v = view()
+  expect(fileRentNote(input({ view: { ...v, statement: { ...v.statement, recording: { ...v.statement.recording, from: '2025-01' } } } }))).toContain('sind nicht erfasst')
+  expect(fileRentNote(input({ property: { name: 'H', address: '', rentElsewhereFrom: '2026-07' }, tenancy: { ...TENANCY, end: '2026-08-31' } }))).toContain('anderen Programm')
+  const elsewhere = input({ property: { name: 'H', address: '', rentElsewhereFrom: '2020-01' }, tenancy: { ...TENANCY, end: '2025-03-31' }, view: { ...v, statement: { ...v.statement, account: null } } })
+  for (const i of [input({ view: view(0, false) }), elsewhere]) {
+    expect(fileRentNote(i)).toBeTruthy()
+    expect(fileRentNote(i)).not.toContain('Blatt')
+  }
+})
+
+test('M1d, S1 Kaution ohne Buchung: nach dem Auszug laut Stammdaten noch da; die vereinbarte Höhe steht im Stand', () => {
+  const ended = { ...TENANCY, end: '2026-06-30', depositCents: 150000 }
+  expect(open(input({ tenancy: { ...ended, depositStatus: 'erhalten' } }))).toEqual(['Kaution: laut Stammdaten erhalten (vereinbart 1.500,00 €), Rückgabe oder Abrechnung nicht erfasst'])
+  expect(open(input({ tenancy: { ...ended, depositStatus: 'zurückgezahlt' } }))).toEqual([])
+  expect(open(input({ tenancy: { ...TENANCY, depositCents: 150000, depositStatus: 'erhalten' } }))).toEqual([])
+  expect(flat(fileDepositText(ended, []))).toContain('Vereinbart: 1.500,00 €.')
+  expect(flat(fileDepositText(ended, [{ id: 'd', tenancyId: 't1', date: '2024-01-05', kind: 'received', amountCents: 100000 }])).match(/ereinbart/g)).toHaveLength(1)
+})
+
+test('M2, S2 Mietkonto: letztes Jahr des Ausgezogenen, bei Beginn im nächsten Jahr keines', () => {
+  expect(fileLedgerYear({ start: '2024-01-01', end: '2025-06-30' }, TODAY)).toBe(2025)
+  expect(fileLedgerYear({ start: '2024-01-01', end: null }, TODAY)).toBe(2026)
+  expect(fileLedgerYear({ start: '2027-01-01', end: null }, TODAY)).toBeNull()
+  expect(fileOpenItems(input({ tenancy: { ...TENANCY, end: '2025-06-30' }, view: view(5000) }))[0]?.jump.year).toBe(2025)
+})
+
+test('S6 Zahlungen ohne Forderung oder Abrechnung stehen als offen da und im Verlauf', () => {
+  const i = input({
+    claims: { claims: [], stale: [{ paymentId: 'z', tenancyId: 't1', date: '2026-02-01', cents: 5000, designatedClaim: 'weg' }, { paymentId: 'y', tenancyId: 't2', date: '2026-02-01', cents: 1, designatedClaim: 'weg' }] },
+    settlements: { claims: [], unassigned: [{ paymentId: 'u', tenancyId: 't1', tenantName: 'E', unitName: 'EG', date: '2026-01-01', cents: 700 }], staleDesignations: [] },
+  })
+  expect(open(i)).toEqual(['Zahlung ohne Abrechnung: 7,00 € am 01.01.2026, keiner Abrechnung zugeordnet', 'Zahlung ohne Forderung: 50,00 € am 01.02.2026, zu einer Forderung, die es nicht mehr gibt'])
+  expect(fileHistory(i).map((e) => e.key)).toEqual(expect.arrayContaining(['stale:z', 'loose:u']))
+})
+
+test('S7 Nachzahlung und Forderung in Raten: rot nur, was überfällig ist, und nicht doppelt über die Vereinbarung', () => {
+  const inRates = (overdue: number) => input({
+    settlements: { claims: [settlement({ installmentPlanId: 'r1', installmentOverdueCents: overdue })], unassigned: [], staleDesignations: [] },
+    claims: { claims: [claim({ openCents: 7000, installmentPlanId: 'r2', installmentOverdueCents: overdue })], stale: [] },
+    plans: [plan({ subject: 'settlement', overdueCents: overdue } as Partial<InstallmentPlanView>)],
+  })
+  expect(open(inRates(0))).toEqual(['Abrechnung 2025: 200,00 € in Raten vereinbart, nichts überfällig', 'Verlorener Schlüssel: 70,00 € in Raten vereinbart, nichts überfällig'])
+  expect(fileOpenItems(inRates(0)).map((x) => x.tone)).toEqual(['neutral', 'neutral'])
+  expect(open(inRates(1000))[0]).toBe('Abrechnung 2025: 200,00 € in Raten vereinbart, davon 10,00 € überfällig')
+  expect(fileOpenItems(inRates(1000)).map((x) => x.tone)).toEqual(['red', 'red'])
+})
+
+test('K1, K2, K6: keine null Personen, kein doppeltes Wort, abgelöste Forderung gekennzeichnet', () => {
+  expect(fileFacts({ ...TENANCY, persons: 0 }, TODAY).map((f) => f.label)).not.toContain('Personen')
+  const i = input({
+    works: [work({ description: 'Reparatur Fenster', contractor: null })], damages: [damage({ title: 'Meldung vom Mieter' })],
+    claims: { claims: [claim({ superseded: true, openCents: 9000, payments: [] })], stale: [] },
+  })
+  const texts = fileHistory(i).map((e) => flat(e.text))
+  expect(texts).toEqual(expect.arrayContaining(['Reparatur Fenster', 'Meldung vom Mieter', 'Forderung: Verlorener Schlüssel, 90,00 € (abgelöst)']))
 })

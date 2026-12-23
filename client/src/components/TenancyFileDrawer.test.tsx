@@ -14,15 +14,18 @@ const claim = (i: number) => ({
   amountCents: 1000, paidCents: i === 1 ? 0 : 1000, openCents: i === 1 ? 1000 : 0, payments: i === 1 ? [] : [{ paymentId: `z${i}`, date: `2025-0${i}-15`, cents: 1000 }],
 })
 let failClaims = false
+let failDocs = false
 const jumps: [string | null, FileJump][] = []
 
 beforeEach(() => {
   failClaims = false
+  failDocs = false
   jumps.length = 0
   vi.stubGlobal('fetch', async (url: string) => {
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
     const path = url.split('?')[0] ?? url
     if (path === '/api/tenancies') return json([TENANCY])
+    if (path === '/api/documents' && failDocs) return json({ error: 'Ordner fehlt' }, 500)
     if (path === '/api/units') return json([{ id: 'u1', propertyId: 'p2', name: 'EG', areaM2: 50 }])
     if (path === '/api/tenant-claims') return failClaims ? json({ error: 'Datenbank belegt' }, 500) : json({ claims: [1, 2, 3, 4, 5].map(claim), stale: [] })
     if (path === '/api/settlement-claims') return json({ claims: [], unassigned: [], staleDesignations: [] })
@@ -70,4 +73,12 @@ test('Scheitert der Stand, steht der Fehler da; Eckdaten und Dokumente bleiben, 
   expect(d.queryByText(/ichts offen/)).toBeNull()
   expect(d.queryByRole('region', { name: 'Verlauf' })).toBeNull()
   expect(d.getByRole('button', { name: '+ Dokument anlegen' })).toBeTruthy()
+})
+
+test('Durchsicht S4: Scheitern die Dokumente, steht keine Anzahl da', async () => {
+  failDocs = true
+  const d = await openFile()
+  await d.findByText(/Ordner fehlt/)
+  expect(d.getByRole('heading', { name: 'Dokumente' })).toBeTruthy()
+  expect(d.queryByText(/Dokumente \(0\)/)).toBeNull()
 })

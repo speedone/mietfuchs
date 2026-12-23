@@ -3,15 +3,13 @@
 // führt. Das Fenster lädt alles selbst, damit es von jeder Seite und für jedes Objekt gleich aussieht (tenancyFileContext.tsx).
 import { useCallback, useId, useState } from 'react'
 import { api, fmtDate } from '../api'
-import { depositStateText } from '../depositForm'
 import { documentKindFor, subjectOptions } from '../documentForm'
 import { localToday } from '../periodForm'
 import { useOptionalProperty, withProperty } from '../property'
 import { INCOMPLETE_ANSWER, loadStanding } from '../standingLoad'
-import { fileFacts, fileHistory, fileOpenItems, fileRentNote, type FileJump, type TenancyFileInput } from '../tenancyFile'
+import { fileDepositText, fileFacts, fileHistory, fileLedgerYear, fileOpenItems, fileRentNote, type FileJump, type TenancyFileInput } from '../tenancyFile'
 import type { TenancyFileTarget } from '../tenancyFileContext'
 import { tenancyUnitWord } from '../tenancyModel'
-import { depositState } from '../../../shared/deposit.ts'
 import type { Damage, RentIncrease, StoredDocument, WorkEntry } from '../../../shared/types.ts'
 import type { Tenancy, Unit } from '../types'
 import { isFresh, useLoad } from '../useLoad'
@@ -73,8 +71,7 @@ export default function TenancyFileDrawer({ tenancyId, propertyId, name, onJump,
   const history = input ? fileHistory(input) : []
   const shown = whole ? history : history.slice(0, HISTORY_SHOWN)
   const tenant = tenancy?.tenantName ?? name
-  // Nach dem Auszug das letzte Jahr mit einem Mietkonto dieses Mieters
-  const ledgerYear = Number((tenancy?.end != null && tenancy.end < today ? tenancy.end : today).slice(0, 4))
+  const ledgerYear = tenancy ? fileLedgerYear(tenancy, today) : null
 
   return (
     <Drawer open title={`Akte: ${tenant}`} subtitle={place.length > 0 ? place.join(' › ') : undefined} width={680} cancelLabel="Schließen" onClose={onClose} value={adding}>
@@ -86,6 +83,7 @@ export default function TenancyFileDrawer({ tenancyId, propertyId, name, onJump,
                 <div className="stack">
                   <section aria-label="Was ist offen?" className="field-group">
                     <CardHeader level={3} title="Was ist offen?" aside={<span className="muted">{`Stand heute, ${fmtDate(input.view.reminder.asOf)}`}</span>} />
+                    {rentNote !== null && <p className="muted">{rentNote}</p>}
                     {open.length === 0
                       ? <p>{rentNote === null ? 'Nichts offen.' : 'Sonst ist nichts offen.'}</p>
                       : (
@@ -98,7 +96,6 @@ export default function TenancyFileDrawer({ tenancyId, propertyId, name, onJump,
                           ))}
                         </ul>
                       )}
-                    {rentNote !== null && <p className="muted">{rentNote}</p>}
                   </section>
                 </div>
               )}
@@ -117,7 +114,7 @@ export default function TenancyFileDrawer({ tenancyId, propertyId, name, onJump,
             {data && (
               <section aria-label="Kaution" className="field-group">
                 <CardHeader level={3} title="Kaution" aside={<button type="button" className="btn small secondary" onClick={() => onJump({ label: '', target: 'stammdaten', focus: { kind: 'deposit', tenancyId } })}>Kaution führen</button>} />
-                <p>{depositStateText(depositState(tenancy, data.deposits.filter((e) => e.tenancyId === tenancyId)), tenancy)}</p>
+                <p>{fileDepositText(tenancy, data.deposits)}</p>
               </section>
             )}
             {(tenancy.notes ?? '').trim() !== '' && (
@@ -128,7 +125,7 @@ export default function TenancyFileDrawer({ tenancyId, propertyId, name, onJump,
             )}
             {input && (
               <section aria-label="Verlauf" className="field-group">
-                <CardHeader level={3} title="Verlauf" aside={<button type="button" className="btn small secondary" onClick={() => onJump({ label: '', target: 'mietkonto:zahlungen', focus: { kind: 'rentLedger', id: tenancyId }, year: ledgerYear })}>Mietkonto öffnen</button>} />
+                <CardHeader level={3} title="Verlauf" aside={ledgerYear !== null && <button type="button" className="btn small secondary" onClick={() => onJump({ label: '', target: 'mietkonto:zahlungen', focus: { kind: 'rentLedger', id: tenancyId }, year: ledgerYear })}>Mietkonto öffnen</button>} />
                 <p className="muted">Die einzelnen Mietzahlungen stehen im Mietkonto.</p>
                 <ul id={historyId} className="flex list-none flex-col gap-2 p-0">
                   {shown.map((e) => (
@@ -145,7 +142,7 @@ export default function TenancyFileDrawer({ tenancyId, propertyId, name, onJump,
               </section>
             )}
             <section aria-label="Dokumente" className="field-group">
-              <CardHeader level={3} title={`Dokumente (${docs.length})`} aside={<button type="button" className="btn small secondary" onClick={() => setAdding(true)}>+ Dokument anlegen</button>} />
+              <CardHeader level={3} title={isFresh(docLoad.state) ? `Dokumente (${docs.length})` : 'Dokumente'} aside={<button type="button" className="btn small secondary" onClick={() => setAdding(true)}>+ Dokument anlegen</button>} />
               <LoadGate state={docLoad.state} retry={docLoad.retry} what="die Dokumente">
                 {docs.length === 0
                   ? <p className="muted">Noch keine Dokumente zu diesem Mietverhältnis, etwa Mietvertrag, Übergabeprotokoll oder Schriftwechsel.</p>

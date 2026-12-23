@@ -259,3 +259,18 @@ test('Steuer: Übergang vor 2004 mit Anschaffungskosten bricht den Bericht nicht
     assert.equal(early.status, 200, await early.clone().text())
   })
 })
+
+test('Dokumente eines Mietverhältnisses: auch die an seinem Schaden und an dessen Arbeit, keine fremden (#1168)', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const unit = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 80, participates: true })
+    const mine = await post<Tenancy>(s, '/api/tenancies', tenancyBody(unit.id, 'Muster'))
+    const damage = await post<Damage>(s, '/api/damages', { tenancyId: mine.id, title: 'Balkontür', noticedOn: '2026-11-02' })
+    const foreign = await post<Damage>(s, '/api/damages', { unitId: unit.id, title: 'Dach', noticedOn: '2026-11-02' })
+    const work = await post<WorkEntry>(s, '/api/works', { damageId: damage.id, unitId: unit.id, kind: 'repair', doneOn: '2026-11-10', description: 'Balkontür gerichtet' })
+    const note = (body: Record<string, unknown>) => post<StoredDocument>(s, '/api/documents', { kind: 'notiz', date: '2026-11-03', text: 'Foto', ...body })
+    const own = [await note({ tenancyId: mine.id }), await note({ damageId: damage.id }), await note({ workId: work.id })]
+    await note({ damageId: foreign.id })
+    const got = await s.api<StoredDocument[]>(`/api/documents?tenancy=${mine.id}`)
+    assert.deepEqual(got.map((d) => d.id).sort(), own.map((d) => d.id).sort())
+  })
+})

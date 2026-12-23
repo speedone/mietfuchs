@@ -245,8 +245,12 @@ export function notDemandableNotes(list: readonly NotDemandable[]): NotDemandabl
 
 // Ein Ausgezogener ohne Tag im Jahr, der zum 31.12. noch schuldet (`carriedOnly`): Sein Rückstand verschwindet nicht.
 export function carriedText(r: RentLedgerCarried): string {
+  return `${r.tenantName}, ${carriedRest(r)}`
+}
+// Ohne den Namen, der auf der Seite die Akte öffnet (#1168)
+export function carriedRest(r: RentLedgerCarried): string {
   const rest = r.notDemandableCents > 0 ? `, dazu ${fmtEuro(r.notDemandableCents)} nicht mehr einzeln einforderbar` : ''
-  return `${r.tenantName}, ausgezogen am ${fmtDate(r.end)}: offen ${fmtEuro(r.openCents)}${rest}`
+  return `ausgezogen am ${fmtDate(r.end)}: offen ${fmtEuro(r.openCents)}${rest}`
 }
 
 // Das Datum, mit dem ein Klick auf einen Monat die Zahlung vorbelegt (#608): der Fälligkeitstag, den der Server nennt
