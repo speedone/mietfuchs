@@ -34,6 +34,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   schickt das Programm jetzt komprimiert. Bei 2 Mbit/s erscheint die Oberfläche beim ersten Öffnen nach rund 5 statt
   16 Sekunden ([#1163](https://github.com/speedone/mietfuchs/issues/1163)).
 
+### Behoben
+
+- Müllmeldung: Eine Garage oder ein Stellplatz mit 0 m² und ohne Bewohner steht nicht mehr als Wohnung im Bericht, auch
+  wenn an der Einheit keine Art gewählt ist. Bisher hieß es dort „Personenzahl fehlt“ oder „frei“. Eine Einheit mit
+  0 m², in der jemand wohnt oder gewohnt hat, bleibt in der Liste
+  ([#1204](https://github.com/speedone/mietfuchs/issues/1204)).
+
 ## [0.28.0] – 2026-12-23
 
 ### Hinzugefügt

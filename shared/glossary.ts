@@ -2410,7 +2410,7 @@ export const GLOSSARY = {
     example: 'Familie Becker, zwei Personen, bekommt am 10.03. ein Kind. Gezählt am Monatsersten stehen Januar bis März 2, ab April 3. Gezählt am 15. steht schon im März 3.',
     more: [
       'Vor dem Melden prüfen: Überschneiden sich zwei Mietverhältnisse einer Wohnung (Auszug am 30.09., Nachmieter ab 01.09.), zählen beide, und die Zelle trägt „überschneidend“. Fehlt an einem Mietverhältnis die Personenzahl, steht „Personenzahl fehlt“ statt einer 0. Ein Mietverhältnis ohne Einzugsdatum zählt in jedem Monat. Alle drei nennt der Bericht über der Tabelle und die CSV-Datei im Vermerk.',
-      'Je Eingang vermerkt die Liste die Monate ohne Bewohner. Eine Einheit, die das ganze Jahr als Gewerbe vermietet ist, hat keine Bewohner und steht nicht in der Liste; der Eingang kann dann „keine Bewohner“ tragen, obwohl dort vermietet ist. Ein Zimmer einer Wohnung steht mit seinem Namen und dem der Wohnung unter deren Eingang.',
+      'Je Eingang vermerkt die Liste die Monate ohne Bewohner. Eine Einheit, die das ganze Jahr als Gewerbe vermietet ist, hat keine Bewohner und steht nicht in der Liste; der Eingang kann dann „keine Bewohner“ tragen, obwohl dort vermietet ist. Ebenso fehlt eine Einheit mit 0 m² ohne Bewohner, etwa eine Garage, auch wenn Sie keine Art gewählt haben. Ein Zimmer einer Wohnung steht mit seinem Namen und dem der Wohnung unter deren Eingang.',
       'Monate vor dem Eigentumsübergang und nach dem Archivieren zählen nicht und stehen mit einem Strich da.',
     ],
     norm: 'Abfallgebührensatzung Ihrer Gemeinde (nach dem Kommunalabgabengesetz und dem Abfallgesetz Ihres Landes)',

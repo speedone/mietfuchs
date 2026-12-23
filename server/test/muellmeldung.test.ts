@@ -219,3 +219,43 @@ test('Eigentumsübergang: Monate davor und nach dem Archivieren sind nicht „fr
   assert.equal('counted' in at({}, 2099), false, 'ganzes Jahr: keine Angabe, auch in der Zukunft')
   assert.equal('counted' in at({ archivedOn: '2025-12-15' }, 2025), false, 'alle zwölf Zähltage liegen davor')
 })
+
+test('Garage ohne gewählte Art: 0 m² und nie Bewohner ist keine Wohnung und fehlt, vermietet wie leer', () => {
+  const units = [unit('A'), unit('Garage', { areaM2: 0 }), unit('Leere Garage', { areaM2: 0 }), unit('Ausgenommen', { areaM2: 0, participates: false })]
+  const tenancies = [
+    tenancy('t1', 'A', '2025-01-01', null, [{ from: '2025-01-01', persons: 2 }]),
+    // `persons` steht ohne eigene Angabe auf 1; maßgeblich ist die Staffel
+    tenancy('t2', 'Garage', '2025-04-01', '2025-09-30', [{ from: '2025-04-01', persons: 0 }], { persons: 1 }),
+  ]
+  const r = wasteReport({ property, units, tenancies, year: 2025, countDay: 1, includeSelf: true })
+  assert.deepEqual(r.groups.flatMap((g) => g.rows.map((x) => x.unitName)), ['A'])
+  assert.deepEqual(r.sums, Array(12).fill(2))
+  assert.doesNotMatch(wasteReportCsv(r), /Garage|Personenzahl fehlt|frei/)
+  const yard = wasteReport({ property, units: units.slice(1), tenancies, year: 2025, countDay: 1, includeSelf: true })
+  assert.deepEqual(yard.groups, [], 'ein Garagenhof hat keine Wohnung')
+})
+
+test('Garage ohne gewählte Art: eine Wohnung mit vergessener Fläche, ein Zimmer und Selbstgenutztes verschwinden nicht', () => {
+  const rowsOf = (units: Unit[], tenancies: Tenancy[]) => wasteReport({ property, units, tenancies, year: 2025, countDay: 1, includeSelf: true })
+    .groups.flatMap((g) => g.rows.map((x) => [x.unitName, ...x.cells.map((c) => `${c.status}:${c.persons}`)]))
+  const none = (id: string, u: string) => tenancy(id, u, '2025-01-01', null, [{ from: '2025-01-01', persons: 0 }])
+  const all = (cell: string) => Array<string>(12).fill(cell)
+
+  assert.deepEqual(rowsOf([unit('A')], [none('t', 'A')]), [['A', ...all('personsMissing:0')]], 'mit Fläche warnt die 0')
+  assert.deepEqual(rowsOf([unit('A', { areaM2: 0, kind: 'wohnung' })], [none('t', 'A')]), [['A', ...all('personsMissing:0')]], 'die gewählte Art geht vor')
+  assert.deepEqual(rowsOf([unit('A', { areaM2: 0 })], [tenancy('t', 'A', '2025-01-01', null, [{ from: '2025-01-01', persons: 3 }])]), [['A', ...all('occupied:3')]])
+  assert.deepEqual(rowsOf([unit('A', { areaM2: 0 })], [tenancy('t', 'A', '2020-01-01', '2024-12-31', [{ from: '2020-01-01', persons: 3 }])]), [['A', ...all('vacant:0')]], 'früher bewohnt, jetzt leer')
+  assert.deepEqual(
+    rowsOf([unit('A', { areaM2: 0 })], [tenancy('t', 'A', '2020-01-01', '2024-12-31', [{ from: '2020-01-01', persons: 3 }]), none('n', 'A')]),
+    [['A', ...all('personsMissing:0')]], 'nach einem Mieter mit Bewohnern fehlt die Zahl',
+  )
+  assert.deepEqual(
+    rowsOf([unit('WG', { areaM2: 0 }), unit('Z1', { areaM2: 0, parentUnitId: 'WG' }), unit('Z2', { areaM2: 0, parentUnitId: 'WG' })], [none('t', 'Z1')]),
+    [['Z1 in der Wohnung WG', ...all('personsMissing:0')], ['Z2 in der Wohnung WG', ...all('vacant:0')]],
+  )
+  const self = { areaM2: 0, participates: false, selfUsed: true }
+  const change = { usageChanges: [{ from: '2025-07-01', usage: 'vermietet' as const }] }
+  assert.deepEqual(rowsOf([unit('A', { ...self, selfPersons: 0 })], []), [['A', ...all('self:0')]])
+  assert.deepEqual(rowsOf([unit('A', { ...self, ...change, selfPersons: 2 })], []), [['A', ...all('self:2').slice(6), ...all('vacant:0').slice(6)]], 'der Vermieter hat dort gewohnt')
+  assert.deepEqual(rowsOf([unit('A', { ...self, ...change })], []), [['A', ...all('self:0').slice(6), ...all('vacant:0').slice(6)]], 'ohne Angabe der eigenen Personen ist die 0 keine Angabe')
+})
