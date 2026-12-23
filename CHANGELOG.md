@@ -59,6 +59,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   des Rücklagenkontos gelten nicht mehr als Zuführung zur Erhaltungsrücklage; Zinsen auf Kaution oder Tagesgeld schlägt es nicht
   als Kosten vor
   ([#1207](https://github.com/speedone/mietfuchs/issues/1207)).
+- Anleitung, Seite Steuer und der Bericht zum Überschuss sagen jetzt dasselbe zu Schuldzinsen: Eine eigene Kostenart gibt es
+  nicht; als „Nicht umlagefähig“ erfasst zählen sie zu den Werbungskosten, in der Gruppe „Verwaltung & Instandhaltung“. Bei
+  verbilligter Vermietung kürzen Sie nur die Zinsen selbst, die nicht unter den Kosten stehen
+  ([#1209](https://github.com/speedone/mietfuchs/issues/1209)).
 
 ## [0.28.0] – 2026-12-23
 

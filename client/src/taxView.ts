@@ -185,8 +185,9 @@ export type TaxHint = (typeof TAX_HINTS)[number]
 //                        räumt es bewusst nicht ab, denn eine bewusste Zuordnung ist am Datensatz
 //                        nicht von einer stehengebliebenen zu unterscheiden; der Hinweis legt sie
 //                        offen. Ohne selbstgenutzte Einheit wirkt die Zuordnung nicht.
-//   `mixedUseNotCalculated` Was Mietfuchs nicht rechnet: AfA, Schuldzinsen (§ 82b EStDV seit #262 an der Position); bei
-//                        verbilligter Vermietung (#257) nur deren Kürzung, die der erfassten Kosten schon.
+//   `mixedUseNotCalculated` Was Mietfuchs nicht rechnet: die AfA und die Zuordnung der Schuldzinsen zum Darlehen. Als „Nicht
+//                        umlagefähig“ erfasste Zinsen zählen mit (#1209), § 82b EStDV seit #262 an der Position. Bei
+//                        verbilligter Vermietung (#257) fehlt nur die Kürzung dessen, was nicht unter den Kosten steht.
 //   `operatingPowerBalance` Abzüge beim Allgemeinstrom und Heizpositionen, die auch in der
 //                        Stromrechnung stecken, gleichen sich im Jahr nicht aus (#268); die Übersicht
 //                        rechnet die Zeile „Betriebsstrom der Heizung“ hinzu oder ab und sagt warum.
