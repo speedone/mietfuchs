@@ -23,6 +23,9 @@ on:
       - '**/package.json'
       - '**/package-lock.json'
       - scripts/smoke-test.mjs
+      # Vorkomprimierte Programmteile (#1163), letzter Schritt von `npm run build` im Image
+      - scripts/compress-client.mjs
+      - server/src/clientGzip.ts
       - 'deploy/**'
       - .github/workflows/docker.yml
   workflow_dispatch:
