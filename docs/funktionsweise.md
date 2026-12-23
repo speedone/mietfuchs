@@ -517,7 +517,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    des ganzen Gebäudes werden nach Wohn- und Nutzfläche aufgeteilt, bei umlagefähigen Kosten
    gilt der Eigenanteil aus der Betriebskostenabrechnung. Der Rechenweg je Position lässt sich
    aufklappen, und der Ausdruck taugt als gesonderte Aufstellung für das Finanzamt. Hinweise
-   nennen, was nicht gerechnet wird (etwa AfA und Schuldzinsen). Bei Inklusivmiete und Pauschale
+   nennen, was nicht gerechnet wird (etwa die AfA). Schuldzinsen zählen nur, wenn du sie als „Nicht
+   umlagefähig“ erfasst; eine eigene Zeile haben sie noch nicht. Bei Inklusivmiete und Pauschale
    gibt es Hinweise zu den Zeilen 24 und 20. Druckbar als PDF. Ein Jahr ganz ohne Einnahmen und Kosten zeigt statt
    der Übersicht den ersten Schritt. Erweiterte Stammdaten (Kontakt,
    Kaution, Vertragsdatum, Zimmer/Etage) lassen sich optional je Mieter und Wohnung hinterlegen.
