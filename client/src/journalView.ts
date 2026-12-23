@@ -120,6 +120,7 @@ const TABLE_LABELS: Record<string, string> = {
   closed_settlement_history: 'Früherer Abschluss',
   closed_heating_settlements: 'Abgeschlossene Heizkostenabrechnung',
   closed_heating_settlement_history: 'Früherer Abschluss der Heizkostenabrechnung',
+  settlement_dispatches: 'Versand an einen Mieter',
   heating_plants: 'Heizanlage',
   heating_plant_units: 'Angeschlossene Wohnung',
   heating_periods: 'Heizperiode',
@@ -417,6 +418,12 @@ const FIELD_LABELS: Record<string, string> = {
   payment_deadline_days: 'Zahlungsfrist (Tage)',
   closed_at: 'Abgeschlossen am',
   sent_at: 'Versandt am',
+  own_date: 'Eigenes Versanddatum',
+  closed_id: 'Abrechnung',
+  history_id: 'Frühere Abrechnung',
+  heating_closed_id: 'Heizkostenabrechnung',
+  heating_history_id: 'Frühere Heizkostenabrechnung',
+  delivery: 'Wie zugestellt',
   reopened_at: 'Wieder geöffnet am',
   original_name: 'Dateiname',
   year: 'Jahr',
@@ -577,7 +584,7 @@ const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> 
   },
 }
 
-const BOOLEAN_COLUMNS = new Set(['includes_water', 'labor_guessed', 'participates', 'self_used', 'replacement', 'vision', 'participants_limited', 'units_limited', 'estimated', 'unit_ids_all', 'behind_all', 'relative', 'first_rent_at_start', 'reversal', 'created', 'rent_increase_excluded', 'rent_cap_reduced', 'second_prepayment_covers_water', 'raise', 'lower', 'tenant_reimbursed', 'optimization_needed', 'by_community', 'acceleration'])
+const BOOLEAN_COLUMNS = new Set(['includes_water', 'labor_guessed', 'participates', 'self_used', 'replacement', 'vision', 'participants_limited', 'units_limited', 'estimated', 'unit_ids_all', 'behind_all', 'relative', 'first_rent_at_start', 'reversal', 'created', 'rent_increase_excluded', 'rent_cap_reduced', 'second_prepayment_covers_water', 'raise', 'lower', 'tenant_reimbursed', 'optimization_needed', 'by_community', 'acceleration', 'own_date'])
 
 export const tableLabel = (table: string): string => TABLE_LABELS[table] ?? table
 // Spalten, die je Tabelle etwas anderes bedeuten: `source` ist an der Auswertung die Herkunft (KI oder E-Rechnung, #189),
@@ -609,6 +616,8 @@ export const opLabel = (op: JournalChange['op']): string => OP_LABELS[op]
 
 // Spalten, die nur Verweise oder Buchführung sind und in den Einzelheiten nicht stehen müssen.
 const HIDDEN = new Set(['id', 'property_id'])
+// Zu welchem Abschluss eine Zeile gehört (`closingRef` in schema.ts, #699): nur Kennungen, die sich nicht benennen lassen.
+const CLOSING_REFS = new Set(['closed_id', 'history_id', 'heating_closed_id', 'heating_history_id'])
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
 // Spalten mit einem Monat als 'JJJJ-MM' (#764); `period` ist der Beginn eines Abrechnungszeitraums.
@@ -669,7 +678,7 @@ export type FieldLine = { column: string, label: string, before: string | null, 
 // Die Felder einer Änderung: bei einer Änderung nur die geänderten mit alt und neu, beim Anlegen und Löschen die
 // ausgefüllten.
 export function fieldLines(change: JournalChange): FieldLine[] {
-  const columns = change.changed.filter((c) => !HIDDEN.has(c))
+  const columns = change.changed.filter((c) => !HIDDEN.has(c) && !CLOSING_REFS.has(c))
   const lines: FieldLine[] = []
   for (const column of columns) {
     const before = change.before?.[column] ?? null

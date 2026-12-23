@@ -50,6 +50,8 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
 - `/api/restore` setzt **keinen vorhandenen Stand voraus** (auf einem frischen Rechner wird am
   häufigsten wiederhergestellt): Sicherheitskopien nur, wo es etwas zu sichern gab, den Belegordner
   legt die Route selbst an. Geprüft wird vor jedem Überschreiben (siehe db/CLAUDE.md).
+- `PUT /api/settlement/:period/dispatch/:tenancyId` und `…/heating-settlement/:plant/:period/dispatch/:tenancyId` (#699):
+  Versand eines Mieters (`ownDate`, `sentAt`, `delivery`, `confirmOffset`), Regeln in zeitraum-fristen.md, „Versand je Mieter“.
 - `/api/settlement/:period/close` (POST/PUT/DELETE) friert die Abrechnung samt `sentAt` ein; `GET`
   liefert dann den eingefrorenen Stand und daneben in `deviation` je Mieter, was die heutige
   Berechnung anders ergäbe ([settlementDiff.ts](../../server/src/settlementDiff.ts); unlesbar heißt „nicht

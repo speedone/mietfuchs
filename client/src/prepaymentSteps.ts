@@ -1,5 +1,6 @@
 // „In die Staffel übernehmen“ (#317), ohne DOM prüfbar: was die Karte je Mieter zeigt und was vor dem Übernehmen zu
 // fragen ist. Den Plan rechnet der Server (server/src/prepaymentSteps.ts); hier werden nur Sätze daraus.
+import { tenantSentAt, type SentSource } from '../../shared/sentAt.ts'
 import { adjustRuleText, DEFAULT_ADJUST_FROM_MONTHS } from '../../shared/letterDates.ts'
 import type { PrepaymentStepItem, PrepaymentStepPlan, Statement, StatementLetter, TakenConflict } from './types'
 import { fmtEuro } from './api'
@@ -87,12 +88,14 @@ const addMonths = (month: string, n: number): string => {
 // früher als der übernächste Monat nach dem Versand. Gefragt wird beim Versanddatum und vor dem Druck.
 // #762, Durchsicht M3: Wiederholt das Schreiben genau die Anpassung (Monat, Betrag, Teil für Heizung), die ein früher
 // versendeter Abschluss dieses Zeitraums angekündigt hat (`announcedBefore`), ist sie zugestellt und nicht rückwirkend: keine Frage.
-export function sentMonthLines(letters: Readonly<Record<string, StatementLetter>>, statements: readonly Pick<Statement, 'tenancyId' | 'tenantName'>[], sentAt: string, earlier: Readonly<Record<string, readonly Announced[]>> = {}): string[] {
-  const sent = sentAt.slice(0, 7)
+export function sentMonthLines(letters: Readonly<Record<string, StatementLetter>>, statements: readonly Pick<Statement, 'tenancyId' | 'tenantName'>[], sentAt: string | ((tenancyId: string) => string | null), earlier: Readonly<Record<string, readonly Announced[]>> = {}): string[] {
   const way = 'Soll der Brief einen späteren Monat nennen: „Wieder öffnen …“, im Anschreiben des Mieters „Ab Monat“ ändern und neu abschließen.'
   return statements.flatMap((st) => {
+    // #699: der Tag je Mieter; `null` fragt für diesen Mieter nicht.
+    const sent = (typeof sentAt === 'string' ? sentAt : sentAt(st.tenancyId))?.slice(0, 7)
     const a = letters[st.tenancyId]?.adjustment
     const from = a?.from
+    if (sent === undefined) return []
     if (!a || a.newCents === null || !from) return []
     // Nur eine rechtzeitige frühere Ankündigung zählt (Nachprüfung K2: Monat nach dem Versandmonat), wie im Plan des Servers.
     if ((earlier[st.tenancyId] ?? []).some((e) => e.from === from && e.cents === a.newCents && e.heatingCents === (a.heatingCents ?? null) && e.sentAt.slice(0, 7) < from)) return []
@@ -124,10 +127,10 @@ export function takenConflictNotice(c: TakenConflict, m: TextMarks = NO_MARKS): 
 // #762, M3: was frühere, VERSENDETE Abschlüsse dieses Zeitraums je Mieter angekündigt haben, aus „Frühere Abschlüsse“
 // (`HistoryEntry`, der Stand dort ist schon über `openFrozen` gelesen). Ein nicht versendeter hat nichts angekündigt.
 export type Announced = { from: string; cents: number; heatingCents: number | null; sentAt: string }
-export function announcedBefore(history: readonly { sentAt: string | null; settlement: unknown }[]): Record<string, Announced[]> {
+export function announcedBefore(history: readonly (SentSource & { settlement: unknown })[]): Record<string, Announced[]> {
   const out: Record<string, Announced[]> = {}
   for (const h of history) {
-    if (!h.sentAt || h.settlement === null || typeof h.settlement !== 'object') continue
+    if (h.settlement === null || typeof h.settlement !== 'object') continue
     const letters: unknown = Reflect.get(h.settlement, 'letters')
     if (letters === null || typeof letters !== 'object') continue
     for (const [id, l] of Object.entries(letters)) {
@@ -136,8 +139,9 @@ export function announcedBefore(history: readonly { sentAt: string | null; settl
       const from: unknown = Reflect.get(a, 'from')
       const cents: unknown = Reflect.get(a, 'newCents')
       const heating: unknown = Reflect.get(a, 'heatingCents')
-      if (typeof from !== 'string' || typeof cents !== 'number') continue
-      ;(out[id] ??= []).push({ from, cents, heatingCents: typeof heating === 'number' ? heating : null, sentAt: h.sentAt })
+      const sentAt = tenantSentAt(h, id)
+      if (sentAt === null || typeof from !== 'string' || typeof cents !== 'number') continue
+      ;(out[id] ??= []).push({ from, cents, heatingCents: typeof heating === 'number' ? heating : null, sentAt })
     }
   }
   return out

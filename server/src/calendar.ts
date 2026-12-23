@@ -82,7 +82,7 @@ function wordingOf(item: UpcomingDeadline): Wording | null {
       return {
         title: `Abrechnung ${item.label} versenden (Frist)`,
         details: ['Bis zu diesem Tag muss die Abrechnung den Mietern zugehen (§ 556 Abs. 3 Satz 2 BGB); es zählt der Zugang, nicht das Absenden.'],
-        personal: [],
+        personal: item.missing ? [`Noch nicht versendet an: ${item.missing.join(', ')}`] : [],
       }
     case 'objection':
       // #316 (Durchsicht S2): nur Gewerbe, Stellplatz oder Lager.
@@ -94,7 +94,7 @@ function wordingOf(item: UpcomingDeadline): Wording | null {
       return {
         title: `Einwendungsfrist der Mieter endet etwa, Abrechnung ${item.label}`,
         details: ['Gerechnet ab dem Versanddatum bis zum Monatsende (§ 556 Abs. 3 Satz 5 BGB). Geht die Abrechnung später zu, endet die Frist später.'],
-        personal: [],
+        personal: item.tenants ? [`Mieter: ${item.tenants.join(', ')}`] : [],
       }
     case 'invoiceDue':
       return {

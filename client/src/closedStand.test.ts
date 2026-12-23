@@ -101,3 +101,13 @@ test('Vergleich: geänderte Steuer mit ausgestellter Rechnung nennt Berichtigung
   const both: SettlementDeviation = { ...dev('Laden Lotte', 11900, 11000), invoiceNumber: 'R-1' }
   expect(deviationSentence(cmp([both]))).toBe(`Heute ergäbe die Rechnung andere Beträge: Laden Lotte ${euro(900)} zugunsten des Vermieters. Schließen Sie neu ab, ist die Rechnung Nr. R-1 zu berichtigen.`)
 })
+
+test('#699: Versand je Mieter im Titel und in der Rückfrage vor dem Wiederöffnen', () => {
+  const statements = [{ tenancyId: 'a', tenantName: 'Adler' }, { tenancyId: 'b', tenantName: 'Berger' }]
+  const closed = (sentAt: string | null) => ({ ...SENT, dispatches: [{ tenancyId: 'b', ownDate: true, sentAt, delivery: null }] })
+  expect(closedStandView('kosten', '2025', { closed: closed(null), statements })?.title).toBe('Abrechnung 2025 abgeschlossen am 10.03.2026, noch nicht versendet an Berger')
+  expect(closedStandView('kosten', '2025', { closed: closed('2026-03-20'), statements })?.title).toBe('Abrechnung 2025 abgeschlossen am 10.03.2026, zuletzt versendet am 20.03.2026')
+  const q = reopenQuestion('Abrechnung 2025', closed(null), '2026-12-31', '2026-11-30', undefined, statements)
+  expect(q.sent).toBe(true)
+  expect(q.message).toContain('Versendet ist diese Abrechnung an Adler am 12.03.2026, noch nicht an Berger.')
+})

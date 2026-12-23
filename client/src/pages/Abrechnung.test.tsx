@@ -1713,3 +1713,33 @@ test('PDF: Seite verlassen, während geschrieben wird: Schutzregel bis zum Ende,
   expect(pdf.write).toHaveBeenCalledTimes(1)
   expect(document.head.querySelector('style[data-pdf-guard]')).toBeNull()
 })
+
+// #699: Versand je Mieter. Ohne Abweichung steht nichts beim Mieter; im Fenster gewählt, geht nur dieser Mieter hinaus.
+test('Versand je Mieter (#699): „Noch nicht versendet“ speichern, danach steht es beim Mieter und in der Frist', async () => {
+  settlement = { ...settlement, statements: [STATEMENT, { ...STATEMENT, tenancyId: 't2', tenantName: 'Berger', unitName: 'OG' }], closed: { closedAt: `${YEAR + 1}-01-08T09:00:00.000Z`, sentAt: `${YEAR + 1}-01-10` } }
+  const before = globalThis.fetch
+  const puts: unknown[] = []
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const path = url.split('?')[0] ?? url
+    if (init?.method === 'PUT' && path === `/api/settlement/${YEAR}/dispatch/t2`) {
+      const body = JSON.parse(String(init.body)) as { ownDate: boolean, sentAt: string | null, delivery: string | null }
+      puts.push(body)
+      settlement = { ...settlement, closed: { closedAt: `${YEAR + 1}-01-08T09:00:00.000Z`, sentAt: `${YEAR + 1}-01-10`, dispatches: [{ tenancyId: 't2', ...body }] } }
+      return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+    return before(url, init)
+  })
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: 'Versand … (Berger, OG)' }, SLOW))
+  expect(screen.queryByText(/Noch nicht versendet an/)).toBeNull()
+  const drawer = await screen.findByRole('dialog', {}, SLOW)
+  expect((within(drawer).getByRole('radio', { name: `Wie die übrigen: am 10.01.${YEAR + 1}` }) as HTMLInputElement).checked).toBe(true)
+  fireEvent.click(within(drawer).getByRole('radio', { name: 'Noch nicht versendet' }))
+  fireEvent.change(within(drawer).getByLabelText(/Wie zugestellt/), { target: { value: 'Anschrift unbekannt' } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  expect(await screen.findByText('Gespeichert: Abrechnung an Berger noch nicht versendet.', {}, SLOW)).toBeTruthy()
+  expect(puts).toEqual([{ ownDate: true, sentAt: null, delivery: 'Anschrift unbekannt' }])
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.getByText('noch nicht versendet; Zustellung: Anschrift unbekannt')).toBeTruthy()
+  expect(screen.getByText(/Noch nicht versendet an Berger\./)).toBeTruthy()
+})

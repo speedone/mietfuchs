@@ -482,3 +482,16 @@ test('Raten der Kaution: je Mieter eine Zeile für alles Überfällige mit Summe
   expect(rows[0]?.detail).toMatch(/1\.600,00/)
   expect(rows[0]?.levelText).toBe('überfällig')
 })
+
+test('#699: Fehlt die Abrechnung nur einzelnen Mietern, nennt die Zeile sie und springt zum Versand je Mieter', () => {
+  const [row] = upcomingRows(list({ kind: 'settlement', id: 'settlement:2025-01', date: '2026-12-31', period: calendarPeriod(2025), label: '2025', closed: true, missing: ['Berger', 'Cramer'] }))
+  expect(row?.title).toBe('Abrechnung 2025 an Berger und Cramer versenden')
+  expect(row?.detail).toContain('Noch nicht versendet an Berger und Cramer.')
+  expect(row?.action).toEqual({ label: 'Versand eintragen', tab: 'abrechnung', focus: { kind: 'section', section: 'dispatch' }, period: calendarPeriod(2025) })
+})
+
+test('#699: Einwendungsfristen je Versanddatum nennen ihre Mieter', () => {
+  const [row] = upcomingRows(list({ kind: 'objection', id: 'objection:2025-01:2026-02-10', date: '2027-02-28', period: calendarPeriod(2025), label: '2025', sentAt: '2026-02-10', tenants: ['Berger'] }))
+  expect(row?.title).toBe('Einwendungsfrist von Berger, Abrechnung 2025')
+  expect(row?.detail).toMatch(/^Versendet am 10\.02\.2026 an Berger\. /)
+})

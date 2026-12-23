@@ -170,3 +170,11 @@ test('Durchsicht M1: die Prüfung der Anschrift nimmt für ein Zimmer die Anschr
   const letters = { t: { recipient: ['Erika', 'Lindenweg 12a', '12345 Musterstadt'] } }
   expect(addressFindings({ statements, letters, closed: { sentAt: null } }, tenancies, haus, '2026-03-01', units)).toEqual([])
 })
+
+test('#699: Wer seine Abrechnung noch nicht hat, dessen Anschrift bleibt zu prüfen', () => {
+  const statements = [{ tenancyId: 'b', tenantName: 'Berger', unitName: 'OG' }]
+  const closed = { sentAt: '2026-02-01', dispatches: [{ tenancyId: 'b', ownDate: true, sentAt: null, delivery: null }] }
+  const moved = [{ id: 'b', end: '2025-12-31' }]
+  expect(addressFindings({ statements, closed: { sentAt: '2026-02-01' } }, moved, { address: 'Weg 1' }, '2026-03-01')).toEqual([])
+  expect(addressFindings({ statements, closed }, moved, { address: 'Weg 1' }, '2026-03-01').map((f) => f.check)).toEqual(['former'])
+})

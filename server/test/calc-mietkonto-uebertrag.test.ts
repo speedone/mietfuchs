@@ -179,6 +179,14 @@ test('E5: erteilt ohne Jahreskorrektur: rechnet die nicht gezahlte Vorauszahlung
   assert.deepEqual(r.notDemandable, [{ reason: 'creditedAsPaid', label: '2024', cents: 20000, differenceCents: 20000 }])
 })
 
+test('E5, #699: Es zählt der Versand an diesen Mieter; „noch nicht versendet“ ist nicht erteilt', () => {
+  const credited = new Map([['t', 220000]])
+  const at = (own: string | null) => rowOf(ledger({ payments: stopped }, 2025, { asOf: '2025-06-01', statements: statements2024({ closed: true, sentAt: '2025-03-01', sentAtOf: () => own, credited }) }))
+  assert.equal(at(null).notDemandableCents, 0)
+  assert.equal(at('2025-06-02').notDemandableCents, 0)
+  assert.deepEqual(at('2025-05-20').notDemandable, [{ reason: 'inStatement', label: '2024', cents: 20000 }])
+})
+
 test('E5: abgeschlossen ohne Versanddatum, vor Fristablauf: einforderbar; versandt nach dem Stichtag ebenso', () => {
   const credited = new Map([['t', 240000]])
   const a = rowOf(ledger({ payments: stopped }, 2025, { asOf: '2025-06-01', statements: statements2024({ closed: true, sentAt: null, credited }) }))

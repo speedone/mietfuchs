@@ -999,6 +999,15 @@ export const CLOSING_STEPS: readonly Step[] = [
       }
     },
   },
+  // #699: ein eigenes Versanddatum an der Abrechnung 2021 mit Aufrechnung; die Buchungen des Mieters wandern auf den neuen Tag.
+  // Der Abschluss selbst bleibt, deshalb führt über den Eintrag ein Rücksprung. Ohne Zug aus `ctx.rng`, nur im festen Teil.
+  {
+    name: 'Versand eines Mieters eintragen', routes: ['PUT /api/settlement/:period/dispatch/:tenancyId'], fixedOnly: true,
+    run: async ({ s }) => {
+      const [t] = (await get<{ statements?: { tenancyId: string, tenantName: string }[] }>(s, `/api/settlement/2021-01${Q}`, {})).statements?.filter((x) => x.tenantName === 'Mieter Altbau') ?? []
+      if (t) await send(s, 'PUT', `/api/settlement/2021-01/dispatch/${t.tenancyId}${Q}`, { ownDate: true, sentAt: '2022-03-01', delivery: 'Post' })
+    },
+  },
   // Einträge „von Mietfuchs“ (#802, PR 3): Der Abschluss legt je Mieter einen Eintrag ohne Datei an; „PDF dazulegen“
   // hängt die gedruckte Abrechnung an den ersten. Ohne Zug aus `rng`.
   {
@@ -1062,6 +1071,7 @@ export const UNCOVERED_ROUTES: Readonly<Record<string, string>> = {
   'PUT /api/heating-settlement/:plant/:period/close': 'Wie POST …/close der Heizkostenabrechnung.',
   'DELETE /api/heating-settlement/:plant/:period/close': 'Wie POST …/close der Heizkostenabrechnung.',
   'PUT /api/heating-settlement/:plant/:period/letters/:tenancyId': 'Braucht die getrennte Heizkostenabrechnung; Zeilen wie das Anschreiben der Abrechnung.',
+  'PUT /api/heating-settlement/:plant/:period/dispatch/:tenancyId': 'Braucht die getrennte Heizkostenabrechnung; Zeilen wie der Versand an der Abrechnung, den der Generator nimmt.',
   'PUT /api/letter-design': 'Formular mit Dateien; die Dateien und den Papierkorb prüft api-ruecksprung.',
   'PUT /api/properties/:id/letter-design': 'Wie PUT /api/letter-design.',
   'POST /api/heating-settlement/:plant/:period/prepayment-steps': 'Braucht eine abgeschlossene getrennte Heizkostenabrechnung (siehe /separate); Zeilen wie die Übernahme der Abrechnung, die der Generator nimmt.',
@@ -1078,4 +1088,5 @@ export const UNCOVERED_ROUTES: Readonly<Record<string, string>> = {
   'POST /api/heating-settlement/:plant/:period/invoices': 'Wie POST /api/settlement/:period/invoices (im Generator), Rechnung H; braucht die getrennte Heizkostenabrechnung (api-rechnung-heizung.test.ts).',
 }
 // 26 vor #316; S1-7.1 brachte drei Routen der Rechnung (29), „Rechnung ausstellen“ nimmt seit D4 der Generator (28).
-export const UNCOVERED_MAX = 28
+// Der Versand je Mieter der getrennten Heizkostenabrechnung (#699): 29.
+export const UNCOVERED_MAX = 29

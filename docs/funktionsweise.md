@@ -405,6 +405,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    etwas, zeigt Mietfuchs die Abweichung je Mieter, und frühere Abschlüsse bleiben im Verlauf. Ist sie
    an die Mieter gegangen, hältst du das mit „Als versendet markieren“ und dem Datum des Versands fest;
    ein Datum nach heute oder vor dem Ende des Abrechnungszeitraums nimmt Mietfuchs nicht an.
+   Ging die Abrechnung an einen Mieter an einem anderen Tag oder noch gar nicht, trägst du das mit „Versand …“ in seiner
+   Zeile ein, auf Wunsch mit dem Weg der Zustellung. Die Fristen laufen je Mieter: Solange einer ohne Versanddatum ist,
+   bleibt die Abrechnungsfrist offen, und das Cockpit nennt ihn. Für die Frist zählt der Zugang beim Mieter; den kennt
+   Mietfuchs nicht, das Versanddatum ist nur eine Näherung.
    Die Rückfrage beim Abschließen nennt Zahl und Titel der Warnungen, die noch unter „Zu prüfen“ stehen; Fehler, die
    eine Zahl falsch machen, fragen wie bisher eigens nach. Nach dem Abschluss gibt es zwei Stände: den eingefrorenen
    (was die Mieter bekommen haben) und die heutige Rechnung. Kosten (Positionen, Überblick & Vorjahr), Steuer, Zähler, Mietkonto, Cockpit

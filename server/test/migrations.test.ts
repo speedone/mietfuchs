@@ -372,6 +372,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0165_mieterhoehung_runde': '3c65ebdd937aab8887e744b5b7a346de397ebf73e5565f5b9ba01d93fcace222',
   // Übergabe der Kaution an den Erwerber (#1169): `deposit_entries` neu gebaut mit einer weiteren Art, keine Datenanweisung.
   '0166_kaution_erwerber': '53fd2e63a394be50e77fa8c83ba0f08d22d7b0230451af63332d533bce96f6dd',
+  // Versand je Mieter (#699): eigene Tabelle, keine Datenanweisung.
+  '0167_versand_je_mieter': '3b00af27c283a216ca3382b441ffe7228c1b0dd12ce22f0ce0a40816ddee42f7',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

@@ -204,3 +204,9 @@ test('Stand je Objekt: archiviert mit offenen Dingen bleibt sichtbar', () => {
   expect(busy.map((r) => r.name)).toEqual(['Verkauft, offen'])
   expect(quiet.map((r) => r.name)).toEqual(['Verkauft, erledigt'])
 })
+
+test('#699: Fehlt der Versand noch einem Mieter, ist der Zeitraum nicht versendet, und die Frist nennt ihn', () => {
+  const row = overviewRow(load(haus, { closed: { closedAt: '2026-03-01T10:00:00Z', sentAt: '2026-03-02', dispatches: [{ tenancyId: 'haus-t1', ownDate: true, sentAt: null, delivery: null }] } }), shared)
+  expect([row.state, row.stateText, row.stateBadge]).toEqual(['closed', 'teilweise versendet', 'badge'])
+  expect(row.next?.title).toMatch(/^Abrechnung 2025 an .+ versenden$/)
+})

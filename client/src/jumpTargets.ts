@@ -17,6 +17,8 @@ export const CHECKS_TARGET: JumpTarget = { kind: 'section', section: 'checks' }
 export const HINTS_TARGET: JumpTarget = { kind: 'section', section: 'hints' }
 // Der Versand einer abgeschlossenen Abrechnung: „Als versendet markieren“, mit gespeichertem Datum das Feld „versendet am“ (#337)
 export const SENT_AT_TARGET: JumpTarget = { kind: 'section', section: 'sentAt' }
+// Fehlt der Versand nur bei einzelnen Mietern (#699): die Tabelle „Abrechnungen je Mieter“, dort „Versand“
+export const DISPATCH_TARGET: JumpTarget = { kind: 'section', section: 'dispatch' }
 // Die Karte der offenen Posten im Mietkonto (Bedienwege #991)
 export const SETTLEMENT_CLAIMS_TARGET: JumpTarget = { kind: 'section', section: 'settlementClaims' }
 // Die Karte „Sonstige Forderungen“ im Mietkonto (#1125, aus Meldung, Schaden und Arbeit)

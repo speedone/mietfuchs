@@ -214,6 +214,26 @@ reine Funktionen in UTC, ohne Uhr und Datenzugriff. Maßgeblich ist das Land des
 - Bewusst nicht: Land aus der Postleitzahl, Sonntage in Hessen, ob § 193 BGB auf eine Frist
   anzuwenden ist (entscheidet der Aufrufer).
 
+## Versand je Mieter (#699)
+
+Die Abrechnung ist „dem Mieter“ mitzuteilen (§ 556 Abs. 3 Satz 2 BGB), Abrechnungs- und Einwendungsfrist laufen deshalb je
+Mieter. Gewahrt ist die Frist nur mit dem Zugang, nicht mit dem Absenden (BGH, Urteil vom 21.01.2009, VIII ZR 107/08); das
+Versanddatum bleibt eine Näherung, und die Oberfläche sagt das.
+
+- **`closed.sentAt` bleibt das Datum für alle.** Abweichungen stehen als Zeilen in `settlement_dispatches` (je Abschluss,
+  auch früheren und Heizkostenabrechnungen, und je Mietverhältnis eine): `own_date` heißt, `sent_at` dieser Zeile gilt statt
+  des gemeinsamen, `null` ist dann „noch nicht versendet“; `delivery` ist freier Text. Ohne Zeile ändert sich nichts, und das
+  Feld `dispatches` fehlt in jeder Antwort.
+- **Wer für einen Mieter rechnet, fragt `tenantSentAt`** (shared/sentAt.ts), wer über die ganze Abrechnung urteilt,
+  `dispatchOverview` (`complete`, `partly`, `missing`, `last`, `groups`), nie `sentAt` allein. Der Server öffnet dafür den
+  eingefrorenen Stand nur, wenn es Zeilen gibt (`dispatchOf` in settlementDispatch.ts).
+- **Der eingefrorene Stand bleibt unberührt.** Beim Wiederöffnen wandern die Zeilen mit in den früheren Abschluss
+  (`moveClosingRows`); der neue beginnt ohne. `tenancy_id` hat bewusst keinen Fremdschlüssel: Mit dem Mietverhältnis
+  gelöscht, gälte der Mieter still als versendet.
+- Eine Aufrechnung bucht am Datum ihres Mieters; `syncLetterOffsets` fasst nur Mieter an, deren Datum sich ändert.
+- Oberfläche: Fenster „Versand …“ je Zeile der Abrechnung (`DispatchDrawer`, Logik dispatchView.ts), Sprungziel
+  `DISPATCH_TARGET`. Tests: sent-at.test.ts, api-versand.test.ts, dispatchView.test.ts.
+
 ## Demnächst fällig (#190)
 
 [upcomingDeadlines.ts](../../server/src/upcomingDeadlines.ts), Route `GET /api/upcoming?property=` (`UpcomingDeadlines` in shared/types.ts),
@@ -228,7 +248,7 @@ von der Route (NKA_TEST_TODAY wirkt).
   wie in `depositStatements`: `getsSettlement` nach den Modellen, im Restfall Pauschale/Inklusivmiete plus „Mieter heizt
   selbst“ nur mit Heizposition oder Vorauszahlung im Zeitraum, #756), solange nicht abgeschlossen **und** mit
   Versanddatum; `closed` kennzeichnet „abgeschlossen ohne Versanddatum“. Abgelaufen nur mit Kosten oder Abschluss im
-  Zeitraum und Ende höchstens 36 Monate zurück. Getrennte Heizkostenabrechnungen (Weg d) nicht; die nennt die Checkliste.
+  Zeitraum und Ende höchstens 36 Monate zurück. Fehlt der Versand nur einzelnen Mietern (#699), nennt `missing` sie. Getrennte Heizkostenabrechnungen (Weg d) nicht; die nennt die Checkliste.
 - **Kaution und Fristen fragen dieselbe Regel wie die Berechnung** (#756): `getsSettlement` (shared/heatingModel.ts) ist die
   Frage „kann das Mietverhältnis eine Abrechnung bekommen“, `allocationModel` macht aus „Mieter heizt selbst“ eine
   Abrechnung. Die Berechnung lässt eine leere Abrechnung entfallen (`notSettled`); deshalb verlangt `mayGetSettlementIn` im
@@ -237,7 +257,8 @@ von der Route (NKA_TEST_TODAY wirkt).
 - **Einwendungsfrist** (`objectionDeadline` in shared/period.ts): `bgb.objection-months` (§ 556 Abs. 3 Satz 5,
   `checked`) ab dem Versanddatum, Ende am Monatsletzten (`practice.objection-end-of-month`, Auslegung, das spätere der
   beiden Lesarten), ohne § 193; nur solange sie läuft und im Fenster endet. Die Oberfläche sagt „bis etwa“ und dass sich
-  das Ende durch späteren Zugang oder ein Wochenende nach hinten schiebt.
+  das Ende durch späteren Zugang oder ein Wochenende nach hinten schiebt. Bei verschiedenen Versanddaten ein Eintrag je
+  Datum mit `tenants` (#699); der des gemeinsamen Datums behält die Kennung `objection:<Zeitraum>`.
 - **Kaution**: `depositsAfterMoveOut`, ohne Fenster und ohne Frist (§ 551 BGB nennt keine; BGH VIII ZR 71/05, Rn. 9 f.:
   angemessene, nicht allgemein bestimmbare Frist, gelesen über die Zitate in VIII ZR 141/17 und VIII ZR 184/23, der
   Volltext war nicht abrufbar). Keine Zahl von Monaten.

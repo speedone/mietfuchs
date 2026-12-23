@@ -6,10 +6,11 @@ export { effectiveLandlord } from '../../shared/landlord.ts'
 // Kopfzeile (Rücksendeangabe) und Anschrift des Mieters stehen in shared/landlord.ts, weil der Server sie ins
 // Anschreiben einsetzt und mit ihm einfriert (#415).
 export { footerLine, formerRecipientLines, letterhead, recipientLines, returnLine } from '../../shared/landlord.ts'
+import { tenantSentAt } from '../../shared/sentAt.ts'
 import { entranceOf, formerRecipientLines, premisesOf, recipientLines, type EntranceUnit } from '../../shared/landlord.ts'
 import { andList } from '../../shared/wording.ts'
 import { NO_MARKS, type TextMarks } from '../../shared/noticeText.ts'
-import type { Property } from './types'
+import type { Property, SettlementDispatch } from './types'
 
 // Die Anschrift im Fensterfeld vor dem Versand (#229). `former`: Der Mieter ist ausgezogen, und gedruckt würde die
 // Anschrift der Wohnung, weil keine für den Schriftverkehr eingetragen ist (Durchsicht S3). `outdated`: Abgeschlossen ist
@@ -88,7 +89,7 @@ export function addressNotice(check: Exclude<AddressCheck, null>, tenantName: st
 // Alle Mieter einer Abrechnung, deren Anschrift vor dem Versand zu prüfen ist (Cockpit). Eine vor #415 abgeschlossene
 // Abrechnung ohne Anschreiben druckt die Anschrift von heute.
 export function addressFindings(
-  s: { statements: readonly { tenancyId: string, tenantName: string, unitName: string }[], letters?: Record<string, { recipient?: string[] }>, closed?: { sentAt?: string | null } | null },
+  s: { statements: readonly { tenancyId: string, tenantName: string, unitName: string }[], letters?: Record<string, { recipient?: string[] }>, closed?: { sentAt?: string | null; dispatches?: SettlementDispatch[] } | null },
   tenancies: readonly ({ id: string, unitId?: string } & RecipientTenancy)[],
   property: Pick<Property, 'address'> | null | undefined,
   today: string,
@@ -99,7 +100,7 @@ export function addressFindings(
     const tenancy = tenancies.find((t) => t.id === st.tenancyId)
     // Durchsicht M1: ein Zimmer mit der Anschrift seiner Wohnung
     const unit = entranceOf(units.find((u) => u.id === tenancy?.unitId), units)
-    const check = addressCheck(st, tenancy, s.letters?.[st.tenancyId]?.recipient, property, today, s.closed?.sentAt, unit)
+    const check = addressCheck(st, tenancy, s.letters?.[st.tenancyId]?.recipient, property, today, s.closed ? tenantSentAt({ sentAt: s.closed.sentAt ?? null, dispatches: s.closed.dispatches }, st.tenancyId) : null, unit)
     if (check) out.push({ tenancyId: st.tenancyId, tenantName: st.tenantName, check })
   }
   return out

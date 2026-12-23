@@ -1,6 +1,6 @@
 // Die gebundenen Buchungen einer Aufrechnung im Anschreiben (#1013), mechanisch: welche Zahlungen dazugehören, und der
 // Satz, mit dem eine Änderung an ihnen abgelehnt wird. Was gebucht wird, entscheidet server/src/letterOffset.ts.
-import { eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import type { Executor } from './client.ts'
 import { letterOffsetPayments, payments } from './schema.ts'
 
@@ -21,13 +21,15 @@ export async function offsetPaymentDocs(db: Executor): Promise<Map<string, strin
   return new Map((await db.select({ id: letterOffsetPayments.paymentId, doc: letterOffsetPayments.doc }).from(letterOffsetPayments)).map((r) => [r.id, r.doc]))
 }
 
-export async function offsetPaymentsOf(db: Executor, doc: string): Promise<string[]> {
-  return (await db.select({ id: letterOffsetPayments.paymentId }).from(letterOffsetPayments).where(eq(letterOffsetPayments.doc, doc))).map((r) => r.id)
+// `tenancyIds` (#699): nur die Buchungen dieser Mietverhältnisse; ohne Angabe alle.
+export async function offsetPaymentsOf(db: Executor, doc: string, tenancyIds?: readonly string[]): Promise<string[]> {
+  const wanted = tenancyIds === undefined ? eq(letterOffsetPayments.doc, doc) : and(eq(letterOffsetPayments.doc, doc), inArray(letterOffsetPayments.tenancyId, [...tenancyIds]))
+  return (await db.select({ id: letterOffsetPayments.paymentId }).from(letterOffsetPayments).where(wanted)).map((r) => r.id)
 }
 
-// Alle Buchungen einer Abrechnung entfallen gemeinsam; die Zeilen hier gehen mit den Zahlungen (CASCADE).
-export async function dropOffsetPayments(db: Executor, doc: string): Promise<number> {
-  const ids = await offsetPaymentsOf(db, doc)
+// Die Buchungen einer Abrechnung, je Mietverhältnis, entfallen gemeinsam; die Zeilen hier gehen mit den Zahlungen (CASCADE).
+export async function dropOffsetPayments(db: Executor, doc: string, tenancyIds?: readonly string[]): Promise<number> {
+  const ids = await offsetPaymentsOf(db, doc, tenancyIds)
   if (ids.length > 0) await db.delete(payments).where(inArray(payments.id, ids))
   return ids.length
 }

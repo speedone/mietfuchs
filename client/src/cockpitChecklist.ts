@@ -11,6 +11,8 @@ import { heatingMismatchText, type HeatingMismatch } from '../../shared/heatingP
 import { cockpitHeatingRows } from './heatingSettlementView'
 import { heatingMismatches, heatingRowTarget, itemsOfSettlement } from './costPeriods'
 import { sentAtRefusal } from './sentAtStep'
+import { groupsText, namesOf, settlementDispatch } from './dispatchView'
+import { tenantSentAt } from '../../shared/sentAt.ts'
 import { isNotAllocable, usageOf } from './types'
 import { afterCloseChecks, openClaimsOf, participatingUnits, itemsDetail, landlordCheck, LANDLORD_CHECK, noCostsDetail, meterTypesInUse, tenanciesDetail, usesUnitBasis, countsByUnits, missingSincePrevious, condoWithoutHousingMoney, selfWithoutPersonsId, selfUnitsWithoutPersons, selfPersonsCheck, nextStep, nothingToSettle, SENT_CHECK, vatOptionUnconfirmed, VAT_UNCONFIRMED_CHECK } from './cockpitChecks'
 import { staffelConvertCheck, STAFFEL_CONVERT_CHECK } from './vatConvert'
@@ -25,7 +27,7 @@ import { calibrationDetail, heatingWithoutConsumption, incompleteDetail, overdue
 import { attentionDetail, attentionLevel, attentionLines, noticesOf } from './notices'
 import { missingAreaCheck, zeroAreaUnits } from './unitForm'
 import { addressCheckDetail, addressFindings, effectiveLandlord } from './landlord'
-import { CHECKS_TARGET, HINTS_TARGET, SENT_AT_TARGET, TENANCIES_TARGET, senderFix, soleSubject, unitsTarget } from './jumpTargets'
+import { CHECKS_TARGET, DISPATCH_TARGET, HINTS_TARGET, SENT_AT_TARGET, TENANCIES_TARGET, senderFix, soleSubject, unitsTarget } from './jumpTargets'
 
 // Verbrauchsangaben des Servers (gleiche Form wie auf der Zähler-Seite)
 export type Consumption = MeterConsumption & { consumption: number }
@@ -354,6 +356,9 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
 
   // 7. Abschluss & Versand
   const closed = settlement.closed
+  // #699: Der Versand über alle Mieter; ohne Abweichung das gemeinsame Datum.
+  const dispatch = settlementDispatch(settlement)
+  const sentAt = dispatch?.complete ? dispatch.last : null
   // #337: Ein gespeichertes Datum nach heute oder vor dem Ende des Zeitraums ist kein tatsächlicher Versand.
   const implausibleSent = closed?.sentAt ? sentAtRefusal(closed.sentAt, settlement.period.to, today) : null
   if (nothingToSettle(settlement)) {
@@ -363,10 +368,18 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
   } else if (closed?.sentAt && implausibleSent) {
     list.push({ title: SENT_CHECK, level: 'gelb', tab: 'abrechnung', focus: SENT_AT_TARGET, cta: 'Versanddatum prüfen',
       detail: `Als Versanddatum ist der ${fmtDate(closed.sentAt)} eingetragen. ${implausibleSent}` })
-  } else if (closed?.sentAt) {
-    const ok = closed.sentAt <= settlement.deadline
+  } else if (dispatch?.partly) {
+    // Einem Mieter fehlt sie noch: Seine Frist läuft weiter (§ 556 Abs. 3 Satz 2 BGB, „dem Mieter“).
+    list.push({ title: SENT_CHECK, level: daysLeft < 0 ? 'rot' : 'gelb', tab: 'abrechnung', focus: DISPATCH_TARGET, cta: 'Versand eintragen', followUp: true,
+      detail: `Noch nicht versendet an ${namesOf(dispatch.missing)}; die Frist nach § 556 BGB läuft je Mieter. ${daysLeft >= 0 ? `Frist am ${fmtDate(settlement.deadline)} (noch ${daysLeft} Tage).` : `Frist am ${fmtDate(settlement.deadline)} abgelaufen.`}` })
+  } else if (sentAt && dispatch && dispatch.groups.length > 1) {
+    const late = dispatch.groups.filter((g) => g.sentAt > settlement.deadline)
+    list.push({ title: SENT_CHECK, level: late.length === 0 ? 'gruen' : 'rot',
+      detail: `Versendet an ${groupsText(dispatch)} - Frist nach § 556 BGB ${late.length === 0 ? 'gewahrt' : `überschritten bei ${namesOf(late.flatMap((g) => g.tenants))}`}.` })
+  } else if (sentAt) {
+    const ok = sentAt <= settlement.deadline
     list.push({ title: SENT_CHECK, level: ok ? 'gruen' : 'rot',
-      detail: `Versendet am ${fmtDate(closed.sentAt)} - Frist nach § 556 BGB ${ok ? 'gewahrt' : 'überschritten'}.` })
+      detail: `Versendet am ${fmtDate(sentAt)} - Frist nach § 556 BGB ${ok ? 'gewahrt' : 'überschritten'}.` })
   } else if (closed) {
     // Die Frist läuft weiter, bis die Abrechnung zugegangen ist (Durchsicht S2).
     const deadlineText = daysLeft >= 0
@@ -383,7 +396,7 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
   }
   // #762: was der Versand nach sich zieht (Übernahme der Vorauszahlung, Zahlungen), aus cockpitChecks.ts
   // Die offenen Posten kommen aus demselben Abruf wie die Seite (`claims`, `GET /api/settlement-claims`), kein zweiter.
-  list.push(...afterCloseChecks({ sentAt: closed?.sentAt ?? null, steps, claims: openClaimsOf(claims, propertyId, period) }))
+  list.push(...afterCloseChecks({ sentAt: dispatch?.last ?? null, steps: steps?.filter((x) => closed && tenantSentAt(closed, x.tenancyId) !== null) ?? null, claims: openClaimsOf(claims, propertyId, period) }))
   // Jede beendete Heizperiode nach Weg d mit ihrer eigenen Frist (Heizung PR 5, Entwurf 3.1, B3).
   // „Zur Abrechnung“ wechselt dabei in den Zeitraum, in dem die Heizperiode endet, und wählt dort
   // die Heizkostenabrechnung (E45); im gewählten Zeitraum ist sie oft gar nicht wählbar.

@@ -14,13 +14,18 @@
 //   des Objekts (`separateOwner`, shared/heatingPeriod.ts, die eine Stelle für diese Regel).
 import { periodLabel, periodMonths, periodsBetween, rulesOf, settlementDeadline } from '../../shared/period.ts'
 import { plantRules, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
-import type { BillingPeriod, PeriodKey } from '../../shared/types.ts'
+import type { BillingPeriod, PeriodKey, SettlementDispatch } from '../../shared/types.ts'
+import { tenantSentAt } from '../../shared/sentAt.ts'
 import { creditedByTenancy, creditedOf } from './absorbedPrepayments.ts'
 import { compareText } from './apportion.ts'
 import type { LedgerStatement } from './calc.ts'
 import { wayOf, type Snapshot } from './snapshot.ts'
 
-export type ClosedForLedger = { period: PeriodKey; sentAt: string | null; settlement: unknown; closedAt?: string }
+export type ClosedForLedger = { period: PeriodKey; sentAt: string | null; dispatches?: SettlementDispatch[]; settlement: unknown; closedAt?: string }
+
+// Versand je Mieter (#699): nur mit Angaben je Mieter, sonst gilt `sentAt` für alle.
+const sentAtOfIn = (c: ClosedForLedger | undefined): Pick<LedgerStatement, 'sentAtOf'> =>
+  (c?.dispatches === undefined ? {} : { sentAtOf: (tenancyId) => tenantSentAt(c, tenancyId) })
 
 // Die Abschlüsse, wie der Bestand sie führt (db/read.ts): kalt je Objekt, Heizkosten je Anlage.
 export type LedgerClosedSource = {
@@ -76,6 +81,7 @@ export function ledgerStatementsFor(
       closed: c !== undefined,
       ...(c?.closedAt !== undefined ? { closedAt: c.closedAt } : {}),
       sentAt: c?.sentAt ?? null,
+      ...sentAtOfIn(c),
       credited: c ? creditedOf(c, false) : null,
       covers: (tenancyId, month, component) => component === 'prepayment' || (separateOf(tenancyId, month)?.period ?? null) === null,
       ...(c !== undefined && propertyId !== undefined ? { owner: `objekt:${propertyId}|${p.key}` } : {}),
@@ -93,6 +99,7 @@ export function ledgerStatementsFor(
         closed: c !== undefined,
         ...(c?.closedAt !== undefined ? { closedAt: c.closedAt } : {}),
         sentAt: c?.sentAt ?? null,
+        ...sentAtOfIn(c),
         credited: c ? creditedOf(c, true) : null,
         ...(c !== undefined && propertyId !== undefined ? { owner: `anlage:${plant.id}|${h.key}` } : {}),
         covers: (tenancyId, month, component) => {

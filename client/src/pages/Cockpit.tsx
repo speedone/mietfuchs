@@ -4,6 +4,7 @@ import type { NavTarget } from '../nav'
 import { cockpitClaimText } from '../settlementClaimsView'
 import { localToday } from '../periodForm'
 import { sentAtRefusal } from '../sentAtStep'
+import { settlementDispatch } from '../dispatchView'
 import { rentedWithin, usageAt } from '../../../shared/unitUsage.ts'
 import { bankOpenText, cockpitSubtitle, nothingToSettle } from '../cockpitChecks'
 import { checklistSummary, cockpitChecklist, daysUntil, isFreshPeriod, yearItemsOf, type Check, type Consumption } from '../cockpitChecklist'
@@ -127,7 +128,9 @@ function PropertyCockpit({ units, tenancies, settings, updateStatus, updateDownl
   const load = useCallback(() => refetch().catch((e: unknown) => setError(loadErrorText(e))), [refetch])
 
   // #762: Nach dem Versand der Plan von „In die Staffel übernehmen“ (nur mit Anschreiben), nur lesend; ein Fehler lässt die Zeile weg.
-  const sentAtOfClosed = settlement?.closed?.sentAt ?? null
+  // #699: mit dem Versand je Mieter; der Plan zählt, sobald einer die Abrechnung hat.
+  const dispatch = settlementDispatch(settlement)
+  const sentAtOfClosed = dispatch?.last ?? null
   const hasLetters = !!settlement?.letters
   const [steps, setSteps] = useState<PrepaymentStepPlan['items'] | null>(null)
   useEffect(() => {
@@ -153,7 +156,7 @@ function PropertyCockpit({ units, tenancies, settings, updateStatus, updateDownl
       .then((u) => { if (current) setUpcoming(u && Array.isArray(u.items) ? u : null) })
       .catch(() => { if (current) setUpcoming(null) })
     return () => { current = false }
-  }, [propertyId, tenancies, settlement?.closed?.sentAt])
+  }, [propertyId, tenancies, settlement?.closed])
   // Ein Eintrag mit Zeitraum wechselt erst dorthin (die Abrechnung gehört zu ihrem Zeitraum), wie bei der Heizung.
   const followUpcoming = useCallback((a: UpcomingAction) => {
     // Schon im Zeitraum: kein Wechsel, sonst fragte ein offenes Formular ohne Grund (Durchsicht B3).
@@ -204,13 +207,13 @@ function PropertyCockpit({ units, tenancies, settings, updateStatus, updateDownl
     const p = periodContaining(rules, addDays(period.to, 1))
     return { value: calendar ? String(startYearOf(p.key)) : p.key, label: periodLabel(p) }
   }, [rules, period.to, calendar])
-  const sentAt = settlement?.closed?.sentAt ?? null
+  const sentAt = dispatch?.complete ? dispatch.last : null
 
   // #337: Ein Versanddatum, das zu prüfen ist, steht neutral statt grün.
-  const statusBadge = settlement?.closed?.sentAt
-    ? <span className={sentAtRefusal(settlement.closed.sentAt, settlement.period.to, localToday()) ? 'badge' : 'badge green'}>versendet</span>
+  const statusBadge = settlement && sentAt
+    ? <span className={sentAtRefusal(sentAt, settlement.period.to, localToday()) ? 'badge' : 'badge green'}>versendet</span>
     : settlement?.closed
-      ? <span className="badge">abgeschlossen</span>
+      ? <span className="badge">{dispatch?.partly ? 'teilweise versendet' : 'abgeschlossen'}</span>
       : <span className="badge gray">Entwurf</span>
 
   // Vermutlich falsch eingetragene IBANs (#279): ein ruhiger Hinweis, keine Ampel (ibanCheck.ts).
@@ -229,7 +232,7 @@ function PropertyCockpit({ units, tenancies, settings, updateStatus, updateDownl
       {/* Sichtprüfung S11/E56: Titel wie in der Navigation, mit dem Objekt darüber wie auf jeder Seite */}
       <PageHeader
         title={`Cockpit · Abrechnung ${label}`}
-        subtitle={loadState.phase === 'failed' ? undefined : cockpitSubtitle({ loaded: !!settlement && isFresh(loadState), fresh: !!fresh, open: openTitles, sentAt, closed: !!settlement?.closed, deadline: settlement?.deadline ?? null, start: start.text })}
+        subtitle={loadState.phase === 'failed' ? undefined : cockpitSubtitle({ loaded: !!settlement && isFresh(loadState), fresh: !!fresh, open: openTitles, sentAt, missing: dispatch?.partly ? dispatch.missing.map((t) => t.tenantName) : [], closed: !!settlement?.closed, deadline: settlement?.deadline ?? null, start: start.text })}
         actions={
           // Ohne Daten gibt es weder einen Entwurf noch eine Frist, die zu nennen wäre (N12).
           isFresh(loadState) && !fresh && (
@@ -240,7 +243,7 @@ function PropertyCockpit({ units, tenancies, settings, updateStatus, updateDownl
                 : (
                   <>
                     {statusBadge}
-                    {settlement && !settlement.closed?.sentAt && (
+                    {settlement && !sentAt && (
                       <span className={`badge ${daysLeft < 0 ? 'red' : 'gray'}`}>
                         {daysLeft >= 0 ? `Frist in ${daysLeft} Tagen` : 'Frist abgelaufen'}
                       </span>
@@ -319,7 +322,7 @@ function PropertyCockpit({ units, tenancies, settings, updateStatus, updateDownl
             <div className="row">
               {next ? (
                 <button className="btn" onClick={() => followCheck(next)}>→ Nächster Schritt: {next.cta}</button>
-              ) : settlement.closed?.sentAt && following ? (
+              ) : sentAt && following ? (
                 // #762: versendet und nichts mehr zu tun: weiter mit dem nächsten Zeitraum
                 <button className="btn" onClick={() => void switchPeriod(following.value)}>→ Weiter mit {following.label}</button>
               ) : settlement.closed ? (

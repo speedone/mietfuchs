@@ -210,6 +210,9 @@ const notNegative = (name: string, column: string) => check(name, sql.raw(`"${co
 const oneOf = (name: string, column: string, values: readonly string[]) =>
   check(name, sql.raw(`"${column}" IN (${values.map((v) => `'${v.replace(/'/g, "''")}'`).join(', ')})`))
 
+// Prüfbedingung „ein Tag JJJJ-MM-TT“ nach der Form; NULL lässt sie durch.
+const dayCheck = (name: string, column: string) => check(name, sql.raw(`"${column}" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'`))
+
 // Prüfbedingung „ein Zeitraumschlüssel 'JJJJ-MM' mit Monat 01 bis 12“ (#208, G-C3). Ob es diesen
 // Zeitraum für das Objekt gibt, weiß die Datenbank nicht; das prüft repository.ts beim Schreiben,
 // und `orphanPeriodKeys` fragt es beim Wiederherstellen über den ganzen Bestand ab. NULL lässt sie
@@ -2494,6 +2497,42 @@ export const closedSettlementHistory = sqliteTable(
   ],
 )
 
+// Worauf sich eine Angabe zu einer hinausgegangenen Abrechnung bezieht (#699, #1016): genau ein Abschluss, der geltende oder
+// ein früherer, des Objekts oder einer Heizanlage. Beim Wiederöffnen rückt die Zeile auf den Verlauf (`moveClosingRows` in
+// settlementDispatches.ts) und bleibt bei der Fassung, die der Mieter bekommen hat. `tenancy_id` ohne Fremdschlüssel wie in den
+// eingefrorenen Ständen: Wer ein Mietverhältnis löscht, darf nicht still „noch nicht versendet“ zu „versendet“ machen.
+const closingRef = () => ({
+  closedId: text('closed_id').references(() => closedSettlements.id, { onDelete: 'cascade' }),
+  historyId: text('history_id').references(() => closedSettlementHistory.id, { onDelete: 'cascade' }),
+  heatingClosedId: text('heating_closed_id').references(() => closedHeatingSettlements.id, { onDelete: 'cascade' }),
+  heatingHistoryId: text('heating_history_id').references(() => closedHeatingSettlementHistory.id, { onDelete: 'cascade' }),
+  tenancyId: text('tenancy_id').notNull(),
+})
+const closingCheck = (name: string) =>
+  check(name, sql.raw('("closed_id" IS NOT NULL) + ("history_id" IS NOT NULL) + ("heating_closed_id" IS NOT NULL) + ("heating_history_id" IS NOT NULL) = 1'))
+
+// Versand je Mieter (#699), nur wo er vom gemeinsamen Datum abweicht (`own_date`: eigenes Datum, NULL heißt „noch nicht
+// versendet“) oder die Zustellung notiert ist. Ohne Zeile gilt `sent_at` des Abschlusses.
+export const settlementDispatches = sqliteTable(
+  'settlement_dispatches',
+  {
+    id: text('id').primaryKey().notNull(),
+    ...closingRef(),
+    ownDate: integer('own_date', { mode: 'boolean' }).notNull(),
+    sentAt: text('sent_at'),
+    delivery: text('delivery'),
+  },
+  (t) => [
+    uniqueIndex('settlement_dispatches_closed_idx').on(t.closedId, t.tenancyId),
+    uniqueIndex('settlement_dispatches_history_idx').on(t.historyId, t.tenancyId),
+    uniqueIndex('settlement_dispatches_heating_closed_idx').on(t.heatingClosedId, t.tenancyId),
+    uniqueIndex('settlement_dispatches_heating_history_idx').on(t.heatingHistoryId, t.tenancyId),
+    closingCheck('settlement_dispatches_closing_valid'),
+    dayCheck('settlement_dispatches_sent_at_valid', 'sent_at'),
+    check('settlement_dispatches_own_date_valid', sql.raw('"own_date" = 1 OR ("sent_at" IS NULL AND "delivery" IS NOT NULL)')),
+  ],
+)
+
 // ---------- Einstellungen ----------
 
 // Echte Spalten statt eines JSON-Klumpens, und zwar genau deshalb, weil #60 sonst unverändert
@@ -3651,7 +3690,6 @@ export const INVOICE_KINDS = exactly<InvoiceKind>()(['B', 'H', 'D', 'K'] as cons
 
 const monthCheck = (name: string, column: string) =>
   check(name, sql.raw(`"${column}" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]' AND CAST(substr("${column}", 6, 2) AS INTEGER) BETWEEN 1 AND 12`))
-const dayCheck = (name: string, column: string) => check(name, sql.raw(`"${column}" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'`))
 
 // Status des Vermieters ab Tag (Einstellungen). Eigene Tabelle mit `from` als Schlüssel (E23): Zwei Stufen am selben Tag
 // gibt es nicht. Ohne Zeile gilt `none`, das bisherige Verhalten.

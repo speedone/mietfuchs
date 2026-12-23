@@ -30,6 +30,9 @@ import { localToday } from '../periodForm'
 import { landlordReasonText } from '../landlordReasons'
 import { deviationView } from '../deviation'
 import { reopenQuestion } from '../closedStand'
+import { settlementDispatch, tenantDispatchLine } from '../dispatchView'
+import DispatchDrawer from '../components/DispatchDrawer'
+import { tenantSentAt } from '../../../shared/sentAt.ts'
 import { deadlineView, historyView, type HistoryEntry } from '../settlementHistory'
 import { sentAtChangeQuestion, sentAtRefusal } from '../sentAtStep'
 import { costBasisText, personsText } from '../statementView'
@@ -118,7 +121,7 @@ export const LETTER_CHOICE_NOTE = 'Anschreiben: gilt nur für diesen Druck. Die 
 const NO_BOOKED_FILES: BookedFiles = new Map()
 
 // Die Karten der Seite, zu denen ein Sprung führen kann (#554)
-const ABRECHNUNG_SECTIONS = ['checks', 'hints', 'sentAt', 'prepaymentSteps'] as const
+const ABRECHNUNG_SECTIONS = ['checks', 'hints', 'sentAt', 'dispatch', 'prepaymentSteps'] as const
 
 // #967: die Abrechnung, die gerade als PDF geschrieben wird
 const pdfSheet = () => document.querySelector('.card.statement.print-target')
@@ -227,6 +230,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   // gedruckt wird, liefert der Server mit der Abrechnung (`letters`).
   const [templates, setTemplates] = useState<LetterTemplates | null>(null)
   const [tenancyLetters, setTenancyLetters] = useState<Record<string, TenancyLetter>>({})
+  // #699: „Versand …“ eines Mieters
+  const [dispatchFor, setDispatchFor] = useState<{ tenancyId: string; tenantName: string } | null>(null)
   const [letterEdit, setLetterEdit] = useState<{ kind: 'property' } | { kind: 'tenancy', tenancyId: string } | null>(null)
   // Teil 2b: Logo und Briefpapier (Vorgabe der Einstellungen, je Objekt eine eigene). Nur Druck, friert nicht ein.
   const [designs, setDesigns] = useState<LetterDesigns | null>(null)
@@ -420,12 +425,16 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     // #763: Guthaben im Brief trotz offener Vorauszahlungen der gewählten Mieter
     // Auch abgeschlossen, solange kein Versanddatum gesetzt ist (Durchsicht M2).
     // #790: Nach einem Abschluss mit der Wahl zu den Vorauszahlungen ist für diese Mieter entschieden (`decided`).
-    const credit = data ? creditArrearsQuestion(noticesOf(data), data.statements, !!data.closed?.sentAt, scope, data.closed ? decidedArrears(data) : []) : null
+    const credit = data ? creditArrearsQuestion(noticesOf(data), data.statements.filter((st) => !sentAtOf(st.tenancyId)), false, scope, data.closed ? decidedArrears(data) : []) : null
     if (credit && !(await askDespiteErrors(credit))) return false
     // #317, Durchsicht S1: Der Monat der Anpassung im eingefrorenen Anschreiben gegen den Tag des Versands.
-    return data?.closed && data.letters ? askSentMonth(data.closed.sentAt ?? localToday(), 'Trotzdem drucken') : true
+    return data?.closed && data.letters ? askSentMonth((id) => (scope === 'all' || scope === id ? sentAtOf(id) ?? localToday() : null), 'Trotzdem drucken') : true
   }
-  async function askSentMonth(sentOn: string, confirmLabel: string): Promise<boolean> {
+  // #699: der Tag, an dem dieser Mieter die Abrechnung bekam; ohne Abweichung das gemeinsame Versanddatum
+  function sentAtOf(tenancyId: string): string | null {
+    return data?.closed ? tenantSentAt(data.closed, tenancyId) : null
+  }
+  async function askSentMonth(sentOn: string | ((tenancyId: string) => string | null), confirmLabel: string): Promise<boolean> {
     const lines = data?.letters ? sentMonthLines(data.letters, data.statements, sentOn, announcedBefore(history)) : []
     if (lines.length === 0) return true
     return confirm({
@@ -512,7 +521,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   async function reopenSettlement() {
     // #762: vorher sagen, was es bedeutet (versendet heißt Berichtigung gegenüber den Mietern, Frist nach § 556 Abs. 3 BGB,
     // Unterschied je Mieter); Vorgabe bei einer versendeten ist, nicht zu öffnen.
-    const q = data?.closed ? reopenQuestion(docLabel, data.closed, data.deadline, localToday(), data.deviation) : null
+    const q = data?.closed ? reopenQuestion(docLabel, data.closed, data.deadline, localToday(), data.deviation, data.statements) : null
     const ok = await confirm({
       title: q?.title ?? `${docLabel} wieder öffnen?`,
       message: q?.message ?? 'Es gilt wieder die laufende Berechnung. Der bisherige Stand bleibt unter „Frühere Abschlüsse“ erhalten.',
@@ -552,7 +561,9 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     if (refusal) throw new Error(refusal)
     const change = sentAtChangeQuestion(data?.closed?.sentAt ?? '', value)
     if (change && !(await confirm({ ...change, defaultChoice: 'cancel' }))) return keepDraft
-    if (value && !(await askSentMonth(value, 'Versanddatum speichern'))) return keepDraft
+    // Ein Mieter mit eigenem Datum (#699) folgt dem gemeinsamen nicht.
+    const ownDate = new Set((data?.closed?.dispatches ?? []).filter((d) => d.ownDate).map((d) => d.tenancyId))
+    if (value && !(await askSentMonth((id) => (ownDate.has(id) ? null : value), 'Versanddatum speichern'))) return keepDraft
     const put = (extra: object) => api(withProperty(paths.close, propertyId), { method: 'PUT', body: JSON.stringify({ sentAt: value || null, ...extra }) })
     try {
       await put({})
@@ -568,7 +579,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     // Das Datum setzt die Frist (§ 556 Abs. 3 BGB): wie Abschließen und Wieder öffnen mit Rückmeldung (Bedienwege #991)
     toast(value ? `Versanddatum ${fmtDate(value)} gespeichert.` : 'Versanddatum entfernt.')
     // Durchsicht S4b: Brief zwischen dem 20. und 31. Dezember mit Aufrechnung
-    const yearEnd = offsetYearEndHint(value, Object.values(data?.letters ?? {}).some((l) => !!l.offset))
+    const yearEnd = offsetYearEndHint(value, Object.entries(data?.letters ?? {}).some(([id, l]) => !!l.offset && !ownDate.has(id)))
     if (yearEnd) toast(yearEnd)
   }
   const isClosed = !!data?.closed
@@ -839,7 +850,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     return () => { alive = false }
   }, [plannedKey])
   const missingDesign = [...new Set([...(designs?.missing ?? []), ...design.failed])]
-  const deadlineInfo = data ? deadlineView(data.period.label, data.deadline, data.closed?.sentAt ?? null, history, new Date(), data.period.to, data.nonResidential === true) : null
+  const deadlineInfo = data ? deadlineView(data.period.label, data.deadline, data.closed?.sentAt ?? null, history, new Date(), data.period.to, data.nonResidential === true, settlementDispatch(data)) : null
 
   // Alles, was eine Mieterabrechnung zum Drucken braucht, einmal je Mieter: für die Abrechnung selbst, für das Fenster
   // „Drucken“ (was vor dem Druck zu prüfen ist) und für „Zu prüfen“.
@@ -868,7 +879,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
               }
               const letter = legacy ? null : letterOf(data, st, { settings, property, tenancies })
               // Durchsicht F3: mit Absatz zur Berichtigung nie vor dem Tag der K.
-              const letterDate = letterDateOf(data.closed?.sentAt, letter, localToday())
+              const letterDate = letterDateOf(sentAtOf(st.tenancyId), letter, localToday())
               const attachmentCount = printAttachments ? stFiles.length : 0
               const paragraphs = letter ? letterParagraphs(letter, st.balanceCents, { date: letterDate, attachments: attachmentCount }, undistributed) : []
               // Abgeschlossen gilt die eingefrorene Frist, nicht die heutige Einstellung (Durchsicht S2).
@@ -908,7 +919,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
               const footnote = letter ? footnoteText(letter) : null
               // #229: fehlt nach dem Auszug die neue Anschrift, oder hat sie sich nach dem Abschluss geändert? Verglichen wird
               // mit dem, was gedruckt würde (abgeschlossen also eingefroren).
-              const addressState = addressCheck(st, tenancy, head?.recipient, property, localToday(), data.closed?.sentAt, entranceOf(units.find((u) => u.id === tenancy?.unitId), units))
+              const addressState = addressCheck(st, tenancy, head?.recipient, property, localToday(), sentAtOf(st.tenancyId), entranceOf(units.find((u) => u.id === tenancy?.unitId), units))
     return { st, letterDate, draftMark, undistributed, legacy, tenancy, stFiles, attachmentsReady, groups, letter, attachmentCount, paragraphs, paymentDays, lockedId, showLetter, print, footerText, head, subject, underTable, footnote, addressState, paymentQr, qrReason }
   }
   const views = data ? data.statements.map((st) => viewOf(data, st)) : []
@@ -937,14 +948,14 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     // Briefpapier noch lädt, gilt es als da (Durchsicht: sonst blinkte der Hinweis kurz auf).
     const signature = v.showLetter ? v.paragraphs.find((p) => p.block === 'signature')?.text ?? '' : ''
     const paper = !!v.head?.paper || (!design.ready && !!planned.paper)
-    if (!data?.closed?.sentAt && v.head && senderMissing({ sender: v.head.sender, signature, paper })) {
+    if (!sentAtOf(v.st.tenancyId) && v.head && senderMissing({ sender: v.head.sender, signature, paper })) {
       out.push(senderNotice(!!data?.closed))
     }
     // Systemprüfung: Der Satz zur Nachzahlung bittet um Überweisung, aber das Anschreiben trägt keine IBAN (abgeschlossen die
     // eingefrorene). Nur bei den Mietern mit Nachzahlung, bis zum Versand, nicht mit Briefpapier; ein Hinweis, keine Sperre
     // (letterView.ts).
     const backPayment = (v.showLetter ? v.paragraphs : v.underTable).find((p) => p.block === 'backPayment')?.text
-    if (!data?.closed?.sentAt && v.letter && ibanMissing({ balanceCents: v.st.balanceCents, iban: v.letter.values?.IBAN, sentence: backPayment, paper })) {
+    if (!sentAtOf(v.st.tenancyId) && v.letter && ibanMissing({ balanceCents: v.st.balanceCents, iban: v.letter.values?.IBAN, sentence: backPayment, paper })) {
       out.push(ibanNotice(!!data?.closed))
     }
     // #762, Durchsicht M1: Der Brief kündigt etwas anderes an als die schon übernommene Stufe; er nennt dann einen neuen Monat.
@@ -1325,7 +1336,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
           {/* Mietverhältnisse mit Pauschale oder Inklusivmiete bekommen keine Abrechnung (#93); sie stehen als Zeile
               „Ohne Abrechnung“ mit ihrem Grund in derselben Tabelle, statt still zu fehlen. */}
           {!preview && rows.length > 0 && (
-            <Card title="Abrechnungen je Mieter" className="no-print" aside={onNavigate && <button type="button" className="btn small secondary" onClick={() => onNavigate('berichte:tenantResults')}>Ergebnis je Mieter ansehen</button>}>
+            <Card title="Abrechnungen je Mieter" tabIndex={-1} {...jumpAt('dispatch', 'no-print')} aside={onNavigate && <button type="button" className="btn small secondary" onClick={() => onNavigate('berichte:tenantResults')}>Ergebnis je Mieter ansehen</button>}>
               <Table className="stacked" aria-label="Abrechnungen je Mieter">
                 <thead>
                   <tr>
@@ -1343,6 +1354,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                     <tr key={r.tenancyId}>
                       <td data-label="Mieter">
                         {r.tenantName}
+                        {tenantDispatchLine(data.closed, r.tenancyId) && <div className="muted">{tenantDispatchLine(data.closed, r.tenancyId)}</div>}
                         {(checksByTenancy.get(r.tenancyId) ?? []).map((t) => <div key={t} className="muted">{`⚠︎ ${t}`}</div>)}
                       </td>
                       <td data-label="Wohnung">{r.unitName}</td>
@@ -1359,7 +1371,13 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                           <td className="actions">
                             <button id={`${previewIds}-${r.tenancyId}`} className="btn small secondary" onClick={() => openPreview(r.tenancyId)}>
                               Ansehen{' '}<span className="sr-only">{`(${r.tenantName}, ${r.unitName})`}</span>
-                            </button>
+                            </button>{' '}
+                            {/* #699: nur nach dem Abschluss und nur für Abweichungen; das gemeinsame Datum steht oben. */}
+                            {data.closed && (
+                              <button className="btn small secondary" onClick={() => setDispatchFor({ tenancyId: r.tenancyId, tenantName: r.tenantName })}>
+                                Versand …{' '}<span className="sr-only">{`(${r.tenantName}, ${r.unitName})`}</span>
+                              </button>
+                            )}
                           </td>
                         </>
                       ) : (
@@ -1394,7 +1412,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
           {!preview && data.closed && data.letters && (
             // #762 (K4): Sprungziel „Vorauszahlung übernehmen“ aus dem Cockpit
             <div {...jumpAt('prepaymentSteps', 'no-print')}>
-              <PrepaymentStepsCard key={`${paths.load}|${data.closed.closedAt}|${data.closed.sentAt ?? ''}`} path={paths.load} propertyId={propertyId ?? null} onSaved={reload} />
+              <PrepaymentStepsCard key={`${paths.load}|${data.closed.closedAt}|${data.closed.sentAt ?? ''}|${JSON.stringify(data.closed.dispatches ?? [])}`} path={paths.load} propertyId={propertyId ?? null} onSaved={reload} />
             </div>
           )}
 
@@ -1945,6 +1963,11 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
           }}
         />
       )}
+      {dispatchFor && data?.closed && (
+        <DispatchDrawer key={dispatchFor.tenancyId} path={paths.load} propertyId={propertyId ?? null} tenant={dispatchFor} closed={data.closed} periodTo={data.period.to}
+          confirmMonth={(sentOn) => askSentMonth((id) => (id === dispatchFor.tenancyId ? sentOn : null), 'Versand speichern')}
+          onSaved={async () => { await load(); setDispatchFor(null) }} onClose={() => setDispatchFor(null)} />
+      )}
       {(() => {
         if (!letterEdit || !templates || !data) return null
         // Druck (#415): Ist beim Mietverhältnis eine Anrede eingetragen? Sonst sagt das Fenster, wo sie hingehört.
@@ -1996,7 +2019,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
             ended={!!letter.ended}
             offset={offsetOffer({ balanceCents: st.balanceCents, heating: target !== null, closed: !!data.closed, inArrears: (data.prepaymentArrears ?? []).some((a) => a.tenancyId === st.tenancyId), chosen: own?.offset === true, active: !!letter.offset, openCents: data.offsetOpen?.[st.tenancyId] ?? 0 })}
             vatFields={letterVatFieldsFor(tenancies)}
-            values={{ ...letter.values, ...printFieldValues(letterDateOf(data.closed?.sentAt, letter, localToday()), letterPrintDays(letter)) }}
+            values={{ ...letter.values, ...printFieldValues(letterDateOf(sentAtOf(st.tenancyId), letter, localToday()), letterPrintDays(letter)) }}
             adjust={{ mode: own?.adjustment?.mode ?? letter.adjustment.mode, cents: own?.adjustment?.cents ?? null, suggestedCents: stepped, own: !!own?.adjustment, defaultMode: withheldDefault ? 'none' : templates.adjustDefault, withheld: served ? withheldText(served) : null, from: own?.adjustment?.from ?? null, defaultFrom, currentAt: (month) => currentPrepaymentAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month), beforeAt: (month, target) => prepaymentBeforeAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month, target), end: tenancies.find((t) => t.id === st.tenancyId)?.end ?? null, periodTo: data.period.to, ...(data.nextPeriodTo ? { nextPeriodTo: data.nextPeriodTo } : {}), fromRule: adjustFromSource(templates.letterDates), split: { suggestedHeatingCents: st.suggestedHeatingMonthlyCents ?? null, heatingCents: own?.adjustment?.heatingCents ?? null, coversWater: st.secondPrepaymentCoversWater === true, at: (month) => currentSplitAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month) } }}
             shown={letterParagraphs(letter, st.balanceCents, { date: localToday(), attachments: 0 }).flatMap((p) => (p.block === 'provisional' || p.block === 'correction' ? [] : [p.block]))}
             salutations={{

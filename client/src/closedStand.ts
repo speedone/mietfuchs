@@ -6,6 +6,8 @@
 //
 // Auch die Rückfrage vor „Wieder öffnen“ steht hier (`reopenQuestion`): Sie sagt vorher, was es bedeutet, mit denselben
 // Rechtsaussagen wie die Seite Abrechnung (`deviationView`, `deadlineView`); eine neue Aussage zum Recht kommt nicht dazu.
+import { dispatchText, groupsText, namesOf, type DispatchTenant } from './dispatchView'
+import { dispatchOverview } from '../../shared/sentAt.ts'
 import { fmtDate, fmtEuro } from './api'
 import type { Settlement, SettlementComparison } from './types'
 import { andList } from '../../shared/wording.ts'
@@ -89,9 +91,10 @@ export function deviationSentence(cmp: SettlementComparison | undefined): string
 
 // Der Stand in Worten: abgeschlossen am …, versendet am ….
 // `doc`: „Abrechnung“ oder bei einer getrennten Heizkostenabrechnung „Heizkostenabrechnung“.
-export function standTitle(label: string, closed: NonNullable<Settlement['closed']>, doc = 'Abrechnung'): string {
+// `statements`: für den Versand je Mieter (#699); ohne sie zählt das gemeinsame Datum.
+export function standTitle(label: string, closed: NonNullable<Settlement['closed']>, doc = 'Abrechnung', statements: readonly DispatchTenant[] = []): string {
   const at = `abgeschlossen am ${fmtDate(closed.closedAt.slice(0, 10))}`
-  return `${doc} ${label} ${closed.sentAt ? `${at}, versendet am ${fmtDate(closed.sentAt)}` : `${at}, noch nicht versendet`}`
+  return `${doc} ${label} ${at}, ${dispatchText(dispatchOverview(closed, statements))}`
 }
 
 // Was auf der Seite gilt: welchen Stand sie zeigt, und was eine Änderung dort bewirkt.
@@ -109,16 +112,16 @@ const PAGE_TEXT: Record<ClosedStandPage, string> = {
 export type ClosedStandView = { title: string; text: string; deviation: string; differs: boolean; jump: string }
 
 // `null` bei einer offenen Abrechnung: Dann gibt es nur einen Stand.
-export function closedStandView(page: ClosedStandPage, label: string, s: Pick<Settlement, 'closed' | 'deviation'> | null | undefined): ClosedStandView | null {
+export function closedStandView(page: ClosedStandPage, label: string, s: (Pick<Settlement, 'closed' | 'deviation'> & { statements?: readonly DispatchTenant[] }) | null | undefined): ClosedStandView | null {
   if (!s?.closed) return null
   const sum = deviationSum(s.deviation)
   const differs = (s.deviation !== undefined && !s.deviation.comparable) || (sum !== null && (sum.lines.length > 0 || sum.oneSided.length > 0 || sum.vat.length > 0))
   return {
-    title: standTitle(label, s.closed, page === 'heizkosten' ? 'Heizkostenabrechnung' : 'Abrechnung'),
+    title: standTitle(label, s.closed, page === 'heizkosten' ? 'Heizkostenabrechnung' : 'Abrechnung', s.statements),
     text: PAGE_TEXT[page],
     deviation: deviationSentence(s.deviation),
     differs,
-    jump: s.closed.sentAt ? 'Zur Abrechnung: was die Mieter bekommen haben' : 'Zur abgeschlossenen Abrechnung',
+    jump: dispatchOverview(s.closed, s.statements ?? []).last !== null ? 'Zur Abrechnung: was die Mieter bekommen haben' : 'Zur abgeschlossenen Abrechnung',
   }
 }
 
@@ -126,23 +129,28 @@ export function closedStandView(page: ClosedStandPage, label: string, s: Pick<Se
 // abgeschlossene Fassung ist eine berichtigte Abrechnung gegenüber den Mietern. Zur Frist dieselben Sätze wie `deadlineView`
 // (settlementHistory.ts) und `deviationView` (deviation.ts): § 556 Abs. 3 Satz 3 BGB schließt nach Fristablauf nur die
 // Nachforderung aus. `doc` wie „Abrechnung 2025“ oder „Heizkostenabrechnung 2024/2025“, `today` als JJJJ-MM-TT.
-export function reopenQuestion(doc: string, closed: NonNullable<Settlement['closed']>, deadline: string, today: string, cmp: SettlementComparison | undefined): { title: string; message: string; sent: boolean } {
+export function reopenQuestion(doc: string, closed: NonNullable<Settlement['closed']>, deadline: string, today: string, cmp: SettlementComparison | undefined, statements: readonly DispatchTenant[] = []): { title: string; message: string; sent: boolean } {
   const kept = 'Der bisherige Stand bleibt unter „Frühere Abschlüsse“ erhalten und lässt sich dort nachlesen.'
   const diff = deviationSentence(cmp)
-  if (!closed.sentAt) {
+  const sent = dispatchOverview(closed, statements)
+  if (sent.last === null) {
     return {
       title: `${doc} wieder öffnen?`,
       message: `Danach gilt wieder die laufende Berechnung. ${kept}${diff ? ` ${diff}` : ''} Haben Sie die Abrechnung schon verschickt, ohne das Datum einzutragen, ist eine neue Fassung eine berichtigte Abrechnung gegenüber den Mietern.`,
       sent: false,
     }
   }
+  // #699: an verschiedenen Tagen oder noch nicht an alle: wer sie wann bekommen hat
+  const received = sent.complete && sent.groups.length === 1
+    ? `Die Mieter haben diese Abrechnung am ${fmtDate(sent.last)} bekommen.`
+    : `Versendet ist diese Abrechnung an ${groupsText(sent)}${sent.missing.length > 0 ? `, noch nicht an ${namesOf(sent.missing)}` : ''}.`
   const end = fmtDate(deadline)
   const frist = today <= deadline
     ? `Soll eine berichtigte Fassung mehr nachfordern, muss sie dem Mieter bis zum ${end} zugehen (Frist nach § 556 Abs. 3 BGB); eine Berichtigung zugunsten der Mieter ist auch danach möglich.`
     : `Die Frist nach § 556 Abs. 3 BGB ist am ${end} abgelaufen; eine berichtigte Fassung kann in der Regel keine höhere Nachzahlung mehr fordern (Ausnahme nach § 556 Abs. 3 Satz 3 BGB: Sie haben die Verspätung nicht zu vertreten). Eine Berichtigung zugunsten der Mieter bleibt möglich.`
   return {
     title: `Versendete ${doc} wieder öffnen?`,
-    message: `Die Mieter haben diese Abrechnung am ${fmtDate(closed.sentAt)} bekommen. ${kept} Nach dem Wiederöffnen gilt die heutige Berechnung; schließen Sie neu ab und versenden Sie, ist das eine berichtigte Abrechnung, die Sie den Mietern schicken und erklären.${diff ? ` ${diff}` : ''} ${frist}`,
+    message: `${received} ${kept} Nach dem Wiederöffnen gilt die heutige Berechnung; schließen Sie neu ab und versenden Sie, ist das eine berichtigte Abrechnung, die Sie den Mietern schicken und erklären.${diff ? ` ${diff}` : ''} ${frist}`,
     sent: true,
   }
 }

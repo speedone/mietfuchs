@@ -33,6 +33,8 @@ export type StepInput = {
   nextPeriodTo?: string
   closedAt: string
   sentAt: string | null
+  // Versand je Mieter (#699): das Datum eines Mietverhältnisses, wo es abweichen kann; ohne gilt `sentAt`.
+  sentAtOf?: (tenancyId: string) => string | null
   today: string
   errors: string[]
   letters: readonly StepLetter[]
@@ -106,7 +108,8 @@ export function planPrepaymentSteps(i: StepInput): Omit<PrepaymentStepPlan, 'tok
   const separateAt: NonNullable<StepInput['heatingSeparateAt']> = i.heatingSeparateAt ?? (() => i.separate)
   const items = i.letters.map((l): PrepaymentStepItem => {
     // Vor #317 nannte das Schreiben keinen Monat; vorgeschlagen ist dann der übernächste nach Versand bzw. Abschluss.
-    const proposed = l.from ?? adjustFromFor(i.sentAt ?? i.closedAt, i.periodTo, l.adjustFromMonths)
+    const sentAt = i.sentAtOf ? i.sentAtOf(l.tenancyId) : i.sentAt
+    const proposed = l.from ?? adjustFromFor(sentAt ?? i.closedAt, i.periodTo, l.adjustFromMonths)
     const from = i.months[l.tenancyId] ?? proposed
     const t = i.tenancies.find((x) => x.id === l.tenancyId)
     const list: readonly PrepaymentEntry[] = (t ? (schedule === 'heatingPrepayments' ? t.heatingPrepayments : t.prepayments) : undefined) ?? []
@@ -116,7 +119,7 @@ export function planPrepaymentSteps(i: StepInput): Omit<PrepaymentStepPlan, 'tok
       currentCents, existing: list.filter((e) => e.from >= from).map((e) => ({ ...e })),
       earlier: list.filter((e) => e.from > i.periodTo.slice(0, 7) && e.from < from).map((e) => ({ ...e })),
       notes: [
-        ...monthNotes(from, l.from, i.sentAt, i.today, (i.announced?.[l.tenancyId] ?? []).find((a) => a.from === from && a.cents === l.cents && a.heatingCents === (l.heatingCents ?? null) && a.sentAt.slice(0, 7) < from), l.adjustFromMonths),
+        ...monthNotes(from, l.from, sentAt, i.today, (i.announced?.[l.tenancyId] ?? []).find((a) => a.from === from && a.cents === l.cents && a.heatingCents === (l.heatingCents ?? null) && a.sentAt.slice(0, 7) < from), l.adjustFromMonths),
         ...[afterNextPeriodHint(from, i.nextPeriodTo)].filter((n): n is string => n !== null),
         // K1: Die Heizung wird getrennt abgerechnet, ab dem Monat steht aber keine Heizstaffel; der Betrag gilt dann nur den übrigen.
         ...(schedule === 'prepayments' && i.separate && separateAt(from) && t && rateAtMonth(t.heatingPrepayments ?? [], from) === 0

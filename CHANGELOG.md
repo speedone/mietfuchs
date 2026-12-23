@@ -8,6 +8,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Versand der Abrechnung je Mieter: Bekommt ein Mieter seine Abrechnung an einem anderen Tag als die übrigen oder noch
+  gar nicht, etwa weil nach dem Auszug die Anschrift fehlt, tragen Sie das nach dem Abschluss mit „Versand …“ in seiner
+  Zeile ein, auf Wunsch auch, wie sie zugestellt wurde. „Demnächst fällig“, Cockpit und Kalender lassen die
+  Abrechnungsfrist (§ 556 Abs. 3 BGB) offen, bis jeder Mieter ein Versanddatum hat, und nennen, wer noch fehlt; die
+  Einwendungsfrist, offene Posten und der Tag einer Aufrechnung rechnen mit dem Datum des Mieters. Das gilt auch für die
+  getrennte Heizkostenabrechnung. Geht alles am selben Tag hinaus, bleibt es bei dem einen Datum
+  ([#699](https://github.com/speedone/mietfuchs/issues/699)).
 - Programmfenster: „Als PDF speichern …“ ohne Druckdialog gibt es jetzt auch für Mietkonto-Auszug, Stand des
   Mietverhältnisses, Zahlungserinnerungen, Schreiben zur Forderung und Ratenvereinbarung. Neben jeder Liste und jedem
   Bericht steht dafür „Als PDF …“. Im Browser geht das weiter über den Druckdialog

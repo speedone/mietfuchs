@@ -7,7 +7,9 @@ import { fmtDate, fmtEuro } from './api'
 import { sentAtRefusal } from './sentAtStep'
 import { COMMERCIAL_SETTLEMENT_RULE } from './upcomingView'
 import { settlementTotals } from '../../shared/settlementTotals.ts'
-import type { SettlementRow } from './types'
+import { dispatchOverview } from '../../shared/sentAt.ts'
+import { groupsText, namesOf, type DispatchTenant, type TenantDispatch } from './dispatchView'
+import type { SettlementDispatch, SettlementRow } from './types'
 
 // Eine Zeile des Vermieters aus einem älteren Stand, so weit die Kachel sie liest.
 const isLandlordRow = (r: unknown): r is SettlementRow =>
@@ -17,7 +19,7 @@ const isLandlordRow = (r: unknown): r is SettlementRow =>
 const dayOf = (d: Date): string =>
   `${String(d.getFullYear()).padStart(4, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
-export type HistoryEntry = { id: string, closedAt: string, sentAt: string | null, reopenedAt: string, settlement: unknown }
+export type HistoryEntry = { id: string, closedAt: string, sentAt: string | null, reopenedAt: string, settlement: unknown, dispatches?: SettlementDispatch[] }
 
 const saldo = (cents: number): string =>
   cents > 0 ? `Guthaben ${fmtEuro(cents)}` : cents < 0 ? `Nachzahlung ${fmtEuro(-cents)}` : 'ausgeglichen'
@@ -61,7 +63,41 @@ export type DeadlineView = { level: 'ok' | 'notice' | 'error', text: string }
 // Prüfung) ist kein tatsächlicher Versand; dann sagt die Zeile das, statt die Frist „gewahrt“ zu nennen.
 // `nonResidential` (#316, Durchsicht S2): Die Abrechnung betrifft nur Gewerbe, Stellplatz oder Lager; § 556 Abs. 3 BGB gilt
 // nicht, das Datum ist ein Anhalt (BGH XII ZR 22/07). Dann nie „abgelaufen“ als Fehler und nie „ausgeschlossen“.
-export function deadlineView(label: string, deadline: string, sentAt: string | null, history: HistoryEntry[], today: Date, periodTo?: string, nonResidential = false): DeadlineView {
+// `dispatch` (#699): der Versand über alle Mieter der gezeigten Abrechnung. Fehlt sie einem Mieter noch, läuft die Frist für
+// ihn weiter, und die Zeile nennt ihn; eine frühere Fassung zählt für ihn nur, wenn sie auch an ihn ging. An verschiedenen
+// Tagen versendet, zählt je Mieter sein Tag.
+export function deadlineView(label: string, deadline: string, sentAt: string | null, history: HistoryEntry[], today: Date, periodTo?: string, nonResidential = false, dispatch: TenantDispatch | null = null): DeadlineView {
+  if (dispatch?.partly) {
+    const before = history.map((h) => ({ ...h, sentAt: allSentAt(h, dispatch.missing) }))
+    const open = commonDeadlineView(label, deadline, null, before, today, periodTo, nonResidential)
+    return { level: open.level === 'ok' ? 'notice' : open.level, text: `Noch nicht versendet an ${namesOf(dispatch.missing)}. ${open.text}` }
+  }
+  if (dispatch?.complete && dispatch.groups.length > 1) {
+    const sent = `Abrechnung ${label} versendet an ${groupsText(dispatch)}`
+    if (nonResidential) return { level: 'ok', text: `${sent}.` }
+    const late = dispatch.groups.filter((g) => g.sentAt > deadline).flatMap((g) => g.tenants)
+    return { level: 'ok', text: `${sent} - die Frist nach § 556 BGB (${fmtDate(deadline)}) ist ${late.length === 0 ? 'gewahrt' : `bei ${namesOf(late)} überschritten`}.` }
+  }
+  const past = history.map((h) => (h.dispatches ? { ...h, sentAt: allSentAt(h, tenantsIn(h.settlement)) } : h))
+  return commonDeadlineView(label, deadline, dispatch?.complete ? dispatch.last : sentAt, past, today, periodTo, nonResidential)
+}
+
+// Wann eine frühere Fassung an alle genannten Mieter gegangen war: der späteste Tag, sonst `null`.
+function allSentAt(h: HistoryEntry, tenants: readonly DispatchTenant[]): string | null {
+  const o = dispatchOverview(h, tenants)
+  return o.complete ? o.last : null
+}
+function tenantsIn(settlement: unknown): DispatchTenant[] {
+  const list: unknown = settlement !== null && typeof settlement === 'object' ? Reflect.get(settlement, 'statements') : null
+  return (Array.isArray(list) ? list : []).flatMap((st: unknown) => {
+    if (st === null || typeof st !== 'object') return []
+    const tenancyId: unknown = Reflect.get(st, 'tenancyId')
+    const tenantName: unknown = Reflect.get(st, 'tenantName')
+    return typeof tenancyId === 'string' ? [{ tenancyId, tenantName: typeof tenantName === 'string' ? tenantName : '-' }] : []
+  })
+}
+
+function commonDeadlineView(label: string, deadline: string, sentAt: string | null, history: HistoryEntry[], today: Date, periodTo?: string, nonResidential = false): DeadlineView {
   const end = deadline
   const endText = fmtDate(deadline)
   const daysLeft = Math.ceil((Date.parse(`${deadline}T00:00:00Z`) - today.getTime()) / 86400000)
@@ -83,7 +119,7 @@ export function deadlineView(label: string, deadline: string, sentAt: string | n
   const earlier = sentBefore.find(plausible)
   const doubtful = earlier ? undefined : sentBefore[0]
   if (doubtful && periodTo) {
-    const unsent = deadlineView(label, deadline, null, [], today)
+    const unsent = commonDeadlineView(label, deadline, null, [], today)
     return {
       level: unsent.level === 'error' ? 'error' : 'notice',
       text: `Als Versanddatum einer früheren Fassung der Abrechnung ${label} ist der ${fmtDate(doubtful)} eingetragen. ${sentAtRefusal(doubtful, periodTo, dayOf(today)) ?? ''} ${unsent.text}`,
@@ -107,10 +143,17 @@ export function deadlineView(label: string, deadline: string, sentAt: string | n
   return { level: 'error', text: `Die Abrechnungsfrist für ${label} ist am ${endText} abgelaufen - Nachforderungen sind in der Regel ausgeschlossen (Guthaben des Mieters bleiben fällig).` }
 }
 
+// Der Versand eines früheren Abschlusses: ein Datum für alle oder wer sie wann bekam (#699)
+function sentText(e: HistoryEntry): string {
+  const o = dispatchOverview(e, e.dispatches ? tenantsIn(e.settlement) : [])
+  if (o.last === null) return 'nicht versandt'
+  if (o.complete && o.groups.length === 1) return `versandt am ${fmtDate(o.last)}`
+  return `versandt an ${groupsText(o)}${o.missing.length > 0 ? `, nicht versandt an ${namesOf(o.missing)}` : ''}`
+}
 export function historyView(entries: HistoryEntry[]): { id: string, head: string, lines: string[] }[] {
   return entries.map((e) => ({
     id: e.id,
-    head: `Abgeschlossen am ${fmtDate(e.closedAt.slice(0, 10))}, ${e.sentAt ? `versandt am ${fmtDate(e.sentAt)}` : 'nicht versandt'}, wiedergeöffnet am ${fmtDate(e.reopenedAt.slice(0, 10))}`,
+    head: `Abgeschlossen am ${fmtDate(e.closedAt.slice(0, 10))}, ${sentText(e)}, wiedergeöffnet am ${fmtDate(e.reopenedAt.slice(0, 10))}`,
     lines: linesOf(e.settlement),
   }))
 }

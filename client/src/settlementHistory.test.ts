@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { deadlineView, historyView } from './settlementHistory'
 import { fmtEuro } from './api'
+import { dispatchOverview } from '../../shared/sentAt.ts'
 
 describe('Frühere Abschlüsse (#56, Teil 2)', () => {
   test('je früherem Stand: wann abgeschlossen, versandt und wiedergeöffnet, und die Salden', () => {
@@ -101,5 +102,32 @@ describe('#316 Durchsicht S2: Frist bei einer Abrechnung nur für Gewerbe', () =
   })
   test('ohne Angabe wie heute', () => {
     expect(deadlineView('2025', '2026-12-31', null, [], heute, '2025-12-31').text).toMatch(/ausgeschlossen/)
+  })
+})
+
+describe('Versand je Mieter (#699)', () => {
+  const heute = new Date('2026-12-01T12:00:00Z')
+  const tenants = [{ tenancyId: 'a', tenantName: 'Adler', unitName: 'EG', balanceCents: 0 }, { tenancyId: 'b', tenantName: 'Berger', unitName: 'OG', balanceCents: 0 }]
+  const sent = (sentAt: string | null, own?: string | null) => ({ sentAt, ...(own === undefined ? {} : { dispatches: [{ tenancyId: 'b', ownDate: true, sentAt: own, delivery: null }] }) })
+  const view = (now: ReturnType<typeof sent>, before: ReturnType<typeof sent>[] = [], today = heute) =>
+    deadlineView('2025', '2026-12-31', now.sentAt, before.map((b, i) => ({ id: `h${i}`, closedAt: '2026-01-10T09:00:00.000Z', reopenedAt: '2026-03-01T10:00:00.000Z', settlement: { statements: tenants }, ...b })), today, '2025-12-31', false, dispatchOverview(now, tenants))
+
+  test('die Frist bleibt für den fehlenden Mieter offen und wird nach Ablauf zum Fehler', () => {
+    const v = view(sent('2026-01-20', null))
+    expect(v.level).toBe('notice')
+    expect(v.text).toMatch(/^Noch nicht versendet an Berger\. Abrechnungsfrist .*31\.12\.2026/)
+    expect(view(sent('2026-01-20', null), [], new Date('2027-01-05T12:00:00Z')).level).toBe('error')
+  })
+  test('eine frühere Fassung zählt für ihn nur, wenn sie auch an ihn ging', () => {
+    expect(view(sent('2026-04-20', null), [sent('2026-01-20', null)]).text).not.toContain('frühere Fassung')
+    expect(view(sent('2026-04-20', null), [sent('2026-01-20')]).text).toContain('Eine frühere Fassung der Abrechnung 2025 wurde am 20.01.2026 versendet')
+  })
+  test('an verschiedenen Tagen: je Mieter gewahrt oder überschritten', () => {
+    expect(view(sent('2026-01-20', '2026-02-10')).text).toBe('Abrechnung 2025 versendet an Adler am 20.01.2026, Berger am 10.02.2026 - die Frist nach § 556 BGB (31.12.2026) ist gewahrt.')
+    expect(view(sent('2026-01-20', '2027-01-04')).text).toContain('ist bei Berger überschritten.')
+  })
+  test('der Verlauf nennt, wer die frühere Fassung bekam', () => {
+    const [h] = historyView([{ id: 'h', closedAt: '2026-01-10T09:00:00.000Z', reopenedAt: '2026-03-01T10:00:00.000Z', settlement: { statements: tenants }, ...sent('2026-01-20', null) }])
+    expect(h?.head).toBe('Abgeschlossen am 10.01.2026, versandt an Adler am 20.01.2026, nicht versandt an Berger, wiedergeöffnet am 01.03.2026')
   })
 })

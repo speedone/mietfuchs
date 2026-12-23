@@ -2,6 +2,7 @@
 // prüfbar (propertyOverview.test.ts). **Keine eigene Regel**: Die offenen Punkte sind die der Checkliste des Objekts
 // (cockpitChecklist.ts), die Fristen die Einträge des Servers mit den Texten aus upcomingView.ts. Hier steht nur, wie
 // beides je Objekt zu einer Zeile wird.
+import { settlementDispatch } from './dispatchView'
 import { archiveCockpitLine } from './archiveForm'
 import type { Property, Settings, Settlement, UpcomingDeadline, UpcomingDeadlines } from './types'
 import type { PeriodView } from './periodForm'
@@ -70,7 +71,9 @@ export function overviewRow(load: PropertyLoad, shared: OverviewShared): Overvie
   const fresh = isFreshPeriod(settlement, yearItemsOf({ costItems: data.costItems, view, plants: data.plants }).length)
   const checks = cockpitChecklist({ ...data, ...shared, property, view })
   const { openTitles } = checklistSummary(checks)
-  const sentAt = settlement.closed?.sentAt ?? null
+  // #699: „versendet“ erst, wenn jeder Mieter seine Abrechnung hat; dann zählt das späteste Datum.
+  const dispatch = settlementDispatch(settlement)
+  const sentAt = dispatch?.complete ? dispatch.last : null
   const state: OverviewState = fresh ? 'fresh' : sentAt ? 'sent' : settlement.closed ? 'closed' : 'draft'
   const stateBadge = state === 'sent'
     ? (sentAt && sentAtRefusal(sentAt, settlement.period.to, shared.today) ? 'badge' : 'badge green')
@@ -82,7 +85,7 @@ export function overviewRow(load: PropertyLoad, shared: OverviewShared): Overvie
   const items: UpcomingDeadline[] = [...(upcoming?.items ?? [])]
   const sendOpen = checks.some((c) => c.title === SENT_CHECK && c.level !== 'gruen')
   if (!fresh && !sentAt && sendOpen && settlement.deadline && !items.some((i) => i.kind === 'settlement' && i.period === view.key)) {
-    items.push({ kind: 'settlement', id: `settlement:${view.key}`, date: settlement.deadline, period: view.key, label: view.label, closed: !!settlement.closed })
+    items.push({ kind: 'settlement', id: `settlement:${view.key}`, date: settlement.deadline, period: view.key, label: view.label, closed: !!settlement.closed, ...(dispatch?.partly ? { missing: dispatch.missing.map((t) => t.tenantName) } : {}) })
   }
   const first = upcomingEntries({ today, until: upcoming?.until ?? today, items })
     .filter((x) => isDeadline(x.row, x.item))
@@ -90,7 +93,7 @@ export function overviewRow(load: PropertyLoad, shared: OverviewShared): Overvie
   const next = first?.row ?? null
 
   return {
-    ...base, state, stateText: STATE_TEXT[state], stateBadge,
+    ...base, state, stateText: dispatch?.partly && state === 'closed' ? 'teilweise versendet' : STATE_TEXT[state], stateBadge,
     open: fresh ? null : openTitles.length, openTitles: fresh ? [] : openTitles,
     next: next && { level: next.level, levelText: next.levelText, title: next.title, when: next.when },
     nextDate: first?.item.date ?? null,

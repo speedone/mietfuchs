@@ -109,6 +109,9 @@ Hintergrund und Entscheidungen zu `server/src/db/`. Verbindliche Regeln stehen i
   eindeutig `closed_settlements(property_id, period)` (je Objekt und Zeitraum höchstens ein Abschluss), dazu die
   Verläufe und Heizperioden; `deposit_entries(tenancy_id)` und `(payment_id)`, weil `guardPayment` bei jeder Zahlung
   und der Fremdschlüssel beim Löschen dort sucht.
+- **Zeilen zu einem Abschluss** (#699, `settlement_dispatches`): `closingRef()` gibt der Tabelle vier Verweise (gültiger und
+  früherer Abschluss, je Objekt und Heizperiode), `closingCheck()` verlangt genau einen. Beim Wiederöffnen hängt
+  `moveClosingRows` sie um; `tenancy_id` steht ohne Fremdschlüssel. Siehe zeitraum-fristen.md, „Versand je Mieter“.
 - **Der eingefrorene Berechnungsstand bleibt JSON**: ein Archivstück, das wortgleich bleiben soll,
   auch wenn spätere Versionen anders rechnen. Seit #415 trägt er auch das Anschreiben (`letters`).
 - **Formatkennung im Stand** (#759, [../frozenStand.ts](../../server/src/frozenStand.ts)): Beim Abschließen (auch Wiederabschließen,

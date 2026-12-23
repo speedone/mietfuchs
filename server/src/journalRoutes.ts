@@ -150,6 +150,7 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'PUT /api/heating-plants/:id/separate': s('Getrennte Heizkostenabrechnung umgestellt', 'heating_plants'),
   'POST /api/heating-settlement/:plant/:period/close': s('Heizkostenabrechnung abgeschlossen'),
   'PUT /api/heating-settlement/:plant/:period/close': s('Versanddatum der Heizkostenabrechnung gespeichert'),
+  'PUT /api/heating-settlement/:plant/:period/dispatch/:tenancyId': s('Versand der Heizkostenabrechnung an einen Mieter gespeichert'),
   'DELETE /api/heating-settlement/:plant/:period/close': s('Heizkostenabrechnung wieder geöffnet'),
   'PUT /api/properties/:id/period': s('Abrechnungszeitraum geändert', 'properties'),
   'PUT /api/letter-texts': s('Texte des Anschreibens geändert'),
@@ -169,6 +170,7 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'POST /api/rentledger/:year/mark-paid': s('Mietzahlungen als bezahlt erfasst', 'payments'),
   'POST /api/settlement/:period/close': s('Abrechnung abgeschlossen', 'closed_settlements'),
   'PUT /api/settlement/:period/close': s('Versanddatum der Abrechnung gespeichert', 'closed_settlements'),
+  'PUT /api/settlement/:period/dispatch/:tenancyId': s('Versand der Abrechnung an einen Mieter gespeichert', 'closed_settlements'),
   'DELETE /api/settlement/:period/close': s('Abrechnung wieder geöffnet', 'closed_settlements'),
   // #316 (S1-7.1): Rechnungen nach dem Abschluss ausstellen und ihre lesbare Fassung ablegen.
   'POST /api/settlement/:period/invoices': s('Rechnung ausgestellt', 'issued_invoices'),

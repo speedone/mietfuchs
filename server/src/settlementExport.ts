@@ -7,7 +7,7 @@
 // Wohnung, keine Anschrift, keine Kontodaten, keine Texte des Anschreibens. **Beträge in JSON sind Cent
 // als ganze Zahlen**, nie Euro als Kommazahl; die CSV führt sie wie die Übersicht.csv der Steuer
 // deutsch (Komma, ohne Tausenderpunkt), weil Tabellenkalkulationen sie so lesen.
-import type { HeatingStatement, LetterAdjustmentMode, Notice, Settlement, SettlementPeriod, SettlementRow, StatementCharge, StatementInvoice } from '../../shared/types.ts'
+import type { ClosedInfo, HeatingStatement, LetterAdjustmentMode, Notice, Settlement, SettlementPeriod, SettlementRow, StatementCharge, StatementInvoice } from '../../shared/types.ts'
 import { chargeOf } from '../../shared/vat.ts'
 import { isVatInvoice } from '../../shared/letter.ts'
 import { blockingErrors } from '../../shared/notices.ts'
@@ -100,7 +100,7 @@ export type SettlementExport = {
   property: { id: string; name: string }
   period: SettlementPeriod
   deadline: string
-  closed: { closedAt: string; sentAt: string | null } | null
+  closed: ClosedInfo | null
   // Eine offene Abrechnung mit Fehlern ist ein Entwurf (wie der Vermerk im Druck, #341): nicht versenden.
   draft: boolean
   errors: { code: string; title: string }[]

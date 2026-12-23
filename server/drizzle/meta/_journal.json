@@ -1170,6 +1170,13 @@
       "when": 1797984755874,
       "tag": "0166_kaution_erwerber",
       "breakpoints": true
+    },
+    {
+      "idx": 167,
+      "version": "6",
+      "when": 1798041256838,
+      "tag": "0167_versand_je_mieter",
+      "breakpoints": true
     }
   ]
 }
