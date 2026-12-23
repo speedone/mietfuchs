@@ -172,3 +172,59 @@ test('„Schließen“ im selben Augenblick, in dem die Meldung erscheint: der F
   watch.disconnect()
   await waitFor(() => expect(document.activeElement).toBe(list))
 })
+
+// #1196: Der Abschluss eines noch laufenden „Rückgängig“ schloss sonst die Meldung des neueren Schritts und nahm den Fokus.
+test('eine neuere Umbenennung während „Rückgängig“: ihre Meldung bleibt stehen, ein offenes Feld behält den Fokus', async () => {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => { release = resolve })
+  const answer = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const r = await answer(url, init)
+    if (url === '/api/journal/42/revert') await held
+    return r
+  })
+  const preview = { kind: 'journal', mode: 'including', startId: 42, token: 't', entry: { id: 42, firstId: 42, at: '2026-01-01T00:00:00.000Z', title: 'Merkmal' }, entries: [{ id: 42, firstId: 42, at: '2026-01-01T00:00:00.000Z', title: 'Merkmal', changes: 1 }], changes: 1, refusals: [], files: { restore: 0, trash: 0 }, notes: [], frozen: [] }
+  answers = [
+    { status: 200, body: { name: 'Loggia', units: 3, merged: false, groupId: 42 } }, { status: 200, body: preview }, { status: 200, body: {} },
+    { status: 200, body: { name: 'Kamin', units: 1, merged: false, groupId: 43 } },
+  ]
+  await open()
+  rename('Balkon', 'Loggia')
+  fireEvent.click(await screen.findByRole('button', { name: 'Rückgängig …' }))
+  const dialog = await screen.findByRole('alertdialog')
+  fireEvent.click(within(dialog).getAllByRole('button').find((b) => /ückgängig|zurück/i.test(b.textContent ?? '')) ?? expect.fail('Knopf'))
+  await waitFor(() => expect(sent.at(-1)?.url).toBe('/api/journal/42/revert'))
+  rename('Wanne', 'Kamin')
+  await screen.findByText(/heißt jetzt „Kamin“/)
+  fireEvent.click(row('Balkon').getByRole('button', { name: /^Umbenennen/ }))
+  const field = screen.getByRole('textbox')
+  await waitFor(() => expect(document.activeElement).toBe(field))
+  release()
+  await waitFor(() => expect(changed).toHaveBeenCalledTimes(3))
+  expect(screen.getByText(/heißt jetzt „Kamin“/)).toBeTruthy()
+  expect(document.activeElement).toBe(field)
+})
+
+test('ein offenes Feld behält den Fokus, wenn das „Rückgängig“ davor fertig wird', async () => {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => { release = resolve })
+  const answer = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const r = await answer(url, init)
+    if (url === '/api/journal/42/revert') await held
+    return r
+  })
+  const preview = { kind: 'journal', mode: 'including', startId: 42, token: 't', entry: { id: 42, firstId: 42, at: '2026-01-01T00:00:00.000Z', title: 'Merkmal' }, entries: [{ id: 42, firstId: 42, at: '2026-01-01T00:00:00.000Z', title: 'Merkmal', changes: 1 }], changes: 1, refusals: [], files: { restore: 0, trash: 0 }, notes: [], frozen: [] }
+  answers = [{ status: 200, body: { name: 'Loggia', units: 3, merged: false, groupId: 42 } }, { status: 200, body: preview }, { status: 200, body: {} }]
+  await open()
+  rename('Balkon', 'Loggia')
+  fireEvent.click(await screen.findByRole('button', { name: 'Rückgängig …' }))
+  const dialog = await screen.findByRole('alertdialog')
+  fireEvent.click(within(dialog).getAllByRole('button').find((b) => /ückgängig|zurück/i.test(b.textContent ?? '')) ?? expect.fail('Knopf'))
+  await waitFor(() => expect(sent.at(-1)?.url).toBe('/api/journal/42/revert'))
+  fireEvent.click(row('Wanne').getByRole('button', { name: /^Umbenennen/ }))
+  const field = screen.getByRole('textbox')
+  release()
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Rückgängig …' })).toBeNull())
+  expect(document.activeElement).toBe(field)
+})

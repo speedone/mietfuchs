@@ -41,7 +41,8 @@ export default function UnitFeaturesDrawer({ features, onClose, onChanged }: {
   const dismissed = useRef(false)
   useEffect(() => {
     if (done !== null) result.current?.focus()
-    else if (dismissed.current) { dismissed.current = false; list.current?.focus() }
+    // Ein inzwischen geöffnetes Feld behält den Fokus (#1196)
+    else if (dismissed.current) { dismissed.current = false; if (edit === null) list.current?.focus() }
   }, [done])
   const nameId = errors.idFor('name')
   const editing = edit?.from
@@ -70,7 +71,11 @@ export default function UnitFeaturesDrawer({ features, onClose, onChanged }: {
     else { errors.clear(); setEdit(null); setDone({ run: { groupId, text }, ...(back ? { back } : {}) }) }
     await onChanged(renamed)
   }
-  const dismiss = () => { dismissed.current = true; setDone(null) }
+  // Schließt nur die eigene Meldung: Ein „Rückgängig“, das erst nach dem nächsten Schritt fertig wird, träfe sonst dessen (#1196)
+  const dismiss = (which: Done) => {
+    dismissed.current = true
+    setDone((now) => (now === which ? null : now))
+  }
   // Ein anderes Fenster war schneller: Der veraltete Begriff bleibt nicht in der Liste stehen.
   const failed = async (e: unknown, name: string) => {
     if (!(e instanceof ApiError && e.status === 404)) { errors.show(errorText(e)); return }
@@ -121,7 +126,7 @@ export default function UnitFeaturesDrawer({ features, onClose, onChanged }: {
         <p className="muted m-0">Umbenennen und Löschen gilt für die <Term id="unitFeatures">Merkmale</Term> aller Objekte, auch archivierter. Einen Begriff, den es schon gibt, führen Sie so mit ihm zusammen.</p>
         {done !== null && (
           <div ref={result} tabIndex={-1} className="outline-none">
-            <UndoRun key={done.run.groupId} run={done.run} onClose={dismiss} onUndone={async () => { dismiss(); await onChanged(done.back) }} />
+            <UndoRun key={done.run.groupId} run={done.run} onClose={() => dismiss(done)} onUndone={async () => { dismiss(done); await onChanged(done.back) }} />
           </div>
         )}
         <div ref={list} role="group" aria-label="Benutzte Merkmale" tabIndex={-1} className="outline-none">
