@@ -846,8 +846,13 @@ export type InstallmentPlan = {
   note?: string
 }
 // `overdue`: ab dem Tag nach dem Fälligkeitstag nicht ganz gezahlt; `partial`: zum Teil gezahlt und noch nicht fällig.
-export type InstallmentRateState = 'paid' | 'partial' | 'open' | 'overdue'
-export type InstallmentRateView = InstallmentRate & { paidCents: number; state: InstallmentRateState }
+// `untracked` (#1185): Der ganze Rest der Rate liegt auf Monaten, die das Mietkonto nicht mehr führt.
+export type InstallmentRateState = 'paid' | 'partial' | 'open' | 'overdue' | 'untracked'
+// `untrackedCents` (#1185): dieser Teil der Rate, weder gezahlt noch offen; offen ist `rateOpenCents` (shared/installments.ts).
+export type InstallmentRateView = InstallmentRate & { paidCents: number; untrackedCents?: number; state: InstallmentRateState }
+// #1185: Monate einer Vereinbarung ab `from` ('JJJJ-MM'), die das Mietkonto nicht mehr führt, und was davon nicht gezahlt ist:
+// die Miete gebührt dem Erwerber (#1161), läuft in einem anderen Programm (#1119) oder liegt vor der Erfassung (#1188).
+export type InstallmentUntracked = { reason: 'acquirer' | 'elsewhere' | 'unrecorded'; from: string; cents: number }
 // Wie GET /api/installment-plans eine Vereinbarung liefert: der Stand heute (server/src/installments.ts, `planStatus`).
 // `lapsedOn`: mit Verfallklausel der Fälligkeitstag der ersten überfälligen Rate; nach der Klausel kann der Vermieter dann den
 // ganzen offenen Rest verlangen. Fehlt sonst.
@@ -863,6 +868,8 @@ export type InstallmentPlanView = Omit<InstallmentPlan, 'rates'> & {
   // Der Gegenstand ist weniger offen, als die Raten noch verlangen (Durchsicht S1): offen und überfällig sind darauf
   // gedeckelt, die Oberfläche bittet, die Vereinbarung zu prüfen. Fehlt sonst.
   capped?: true
+  // #1185, nur bei `arrears`: vereinbart = `paidCents` + `openCents` + Summe hier. Fehlt sonst.
+  untracked?: InstallmentUntracked[]
   // Nur bei `arrears` (#1094, Durchsicht M1): je Monat der Vereinbarung, älteste zuerst, was heute noch offen ist (höchstens
   // der vereinbarte Betrag); Summe = `openCents`. „Zahlung erfassen“ bestimmt die Zahlung auf den ältesten offenen Monat.
   openMonths?: InstallmentMonth[]

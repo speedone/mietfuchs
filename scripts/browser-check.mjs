@@ -636,8 +636,8 @@ async function checkCombination(browser, base, combo, AxeBuilder, navLabels, pas
       // Die Berichte der Seite „Berichte“ (#1128) sind keine Reiter, sondern stehen nach „Ansehen“ an ihrer Kachel
       // (`data-report-view`) statt der Kacheln; jeder wird wie ein Reiter als „berichte:<Kennung>“ gemessen und danach mit
       // „← Alle Berichte“ geschlossen (der aus der Kachel geöffnete Bericht ist je Sitzung gemerkt). Kosten je Wohnung war
-      // bis #1128 der Reiter `kosten:wohnungen`.
-      const reportKeys = base === 'berichte' ? Object.keys(PAGE_VIEWS.berichte) : []
+      // bis #1128 der Reiter `kosten:wohnungen`. `tenantResultsAll` ist seit #1144 nur noch ein Sprungziel ohne eigene Kachel.
+      const reportKeys = base === 'berichte' ? Object.keys(PAGE_VIEWS.berichte).filter((k) => k !== 'tenantResultsAll') : []
       for (const key of reportKeys) {
         const reportId = `${base}:${key}`
         const reportPageId = pass ? `${reportId}@${pass.id}` : reportId

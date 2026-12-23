@@ -114,6 +114,8 @@ export type AllocationTenancy = {
   rentTransferFrom?: string
   // #1161, nur am geführten Mietverhältnis: Ende und `elsewhere` ohne den Übergang (`asIfKept`).
   kept?: { end: string | null; elsewhere?: { from: string; end: string | null } }
+  // #1188, nur am geführten Mietverhältnis und nur, wenn die Erfassung später beginnt: sein Beginn laut Vertrag.
+  contractStart?: string
 }
 
 // #988, Ratenvereinbarung über einen Mietrückstand: eine Stundung. Ab dem Tag, an dem die Vereinbarung in Mietfuchs
@@ -125,7 +127,8 @@ export type AllocationTenancy = {
 // älter), im Monat der Zahlung vor der Miete des Folgemonats; nach dem Ende des Mietverhältnisses bzw. der Grenze der
 // Schleife vor „ohne Forderung“. Eine Zahlung mit Monat bleibt, wie sie ist (§ 366 Abs. 1 BGB), eine Zahlung vor `from`
 // tilgt wie bisher.
-export type DeferredRent = { from: string; parts: readonly { month: string; cents: number; dueOn: string }[] }
+// `agreedOn`: der gedruckte Tag, nur um Gezahltes zu erkennen (`untrackedArrears` in installments.ts); fehlend wie `from`.
+export type DeferredRent = { from: string; agreedOn?: string; parts: readonly { month: string; cents: number; dueOn: string }[] }
 
 // #790, abschließende Durchsicht S1: Rechnet eine abgeschlossene Abrechnung weniger Vorauszahlungen an als vereinbart
 // („Gezahlte ansetzen“, die Jahreskorrektur), steckt der offene Rest in ihrem Saldo und wird mit ihr gefordert; einen
@@ -430,8 +433,9 @@ export function ledgerStart(t: StartTenancy, objectPayments: readonly StartPayme
 // noch als offen.
 export function ledgerTenancy<T extends AllocationTenancy & { id?: string }>(t: T, objectPayments: readonly StartPayment[], year: number, objectTenancies: readonly StartTenancy[]): T {
   const start = ledgerStart(t, objectPayments, year, objectTenancies)
-  const own = t.rentElsewhereFrom === undefined ? (start === t.start ? t : { ...t, start })
-    : { ...t, start, end: ledgerEnd(t, t.rentElsewhereFrom, objectPayments, year, objectTenancies), elsewhere: { from: t.rentElsewhereFrom, end: t.end } }
+  const late = start === t.start ? {} : { start, contractStart: t.start }
+  const own = t.rentElsewhereFrom === undefined ? (start === t.start ? t : { ...t, ...late })
+    : { ...t, ...late, end: ledgerEnd(t, t.rentElsewhereFrom, objectPayments, year, objectTenancies), elsewhere: { from: t.rentElsewhereFrom, end: t.end } }
   return t.rentTransferFrom === undefined ? own : untilTransfer(own, t.rentTransferFrom, t.end)
 }
 

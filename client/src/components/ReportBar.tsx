@@ -90,7 +90,7 @@ export default function ReportBar({ sel, choices = {}, groups, ranges, rows, dat
       <OpenViewRow sel={sel} choices={choices} groups={groups} loaded={wait === null && rows > 0} />
       <div className="table-bar">
         {canChoose && (
-          <Field label="Objekte">
+          <Field label="Objekte" className="table-scope">
             <select value={scope.compares && chosen.kind === 'current' ? 'all' : chosen.kind} onChange={(e) => pickProperties(e.target.value)}>
               {!scope.compares && <option value="current">{current ? propertyName(current) : 'Dieses Objekt'}</option>}
               {canChooseProperties(properties) && <option value="all">Alle Objekte</option>}

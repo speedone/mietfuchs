@@ -26,3 +26,6 @@ export function equalRates(totalCents: number, count: number, firstDue: string):
     cents: k === count - 1 ? totalCents - each * (count - 1) : each,
   }))
 }
+
+// Was von einer Rate noch zu zahlen ist: ohne den Teil auf Monaten, die das Mietkonto nicht mehr führt (#1185).
+export const rateOpenCents = (r: { cents: number; paidCents: number; untrackedCents?: number }): number => r.cents - r.paidCents - (r.untrackedCents ?? 0)

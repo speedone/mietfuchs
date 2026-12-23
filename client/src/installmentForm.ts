@@ -9,7 +9,7 @@ import { equalRates, monthAfter } from '../../shared/installments.ts'
 import { fmtDate, fmtEuro, parseEuro } from './api'
 import type { Checked, Problem } from './formProblems'
 import { monthLabel } from './monthText'
-import type { InstallmentMonth, InstallmentOptions, InstallmentPlan, InstallmentPlanView, InstallmentRateState, InstallmentSubject } from './types'
+import type { InstallmentMonth, InstallmentOptions, InstallmentPlan, InstallmentPlanView, InstallmentRateState, InstallmentSubject, InstallmentUntracked } from './types'
 
 export type InstallmentRateRow = { dueOn: string; amount: string }
 export type InstallmentFormState = {
@@ -247,29 +247,45 @@ export const RATE_STATE_LABELS: Record<InstallmentRateState, string> = {
   partial: 'teilweise bezahlt',
   open: 'offen',
   overdue: 'überfällig',
+  untracked: 'nicht mehr im Mietkonto',
 }
 export const rateStateTone = (s: InstallmentRateState): 'green' | 'red' | 'neutral' => (s === 'paid' ? 'green' : s === 'overdue' ? 'red' : 'neutral')
 
 // Stand einer Vereinbarung in einem Satz.
 // Ist der vereinbarte Betrag höher als der noch offene (`capped`, Durchsicht S1), heißt offen 0,00 € nicht „Alles bezahlt“.
-export function planSummary(v: Pick<InstallmentPlanView, 'agreedOn' | 'totalCents' | 'rates' | 'paidCents' | 'openCents' | 'overdueCents' | 'capped'>): string {
+export function planSummary(v: Pick<InstallmentPlanView, 'agreedOn' | 'totalCents' | 'rates' | 'paidCents' | 'openCents' | 'overdueCents' | 'capped' | 'untracked'>): string {
   const n = v.rates.length
   const head = `Vereinbart am ${fmtDate(v.agreedOn)}: ${fmtEuro(v.totalCents)} in ${n === 1 ? 'einer Rate' : `${n} Raten`}.`
-  if (v.openCents === 0 && !v.capped) return `${head} Alles bezahlt.`
+  if (v.openCents === 0 && !v.capped && !v.untracked) return `${head} Alles bezahlt.`
   const overdue = v.overdueCents > 0 ? `, davon überfällig ${fmtEuro(v.overdueCents)}` : ''
-  return `${head} Gezahlt ${fmtEuro(v.paidCents)}, offen ${fmtEuro(v.openCents)}${overdue}.`
+  return `${head} Gezahlt ${fmtEuro(v.paidCents)}, offen ${fmtEuro(v.openCents)}${overdue}${untrackedPart(v)}.`
+}
+// #1185: der Teil auf Monaten, die das Mietkonto nicht mehr führt; weder gezahlt noch offen.
+const untrackedCents = (v: Pick<InstallmentPlanView, 'untracked'>): number => (v.untracked ?? []).reduce((a, u) => a + u.cents, 0)
+const untrackedPart = (v: Pick<InstallmentPlanView, 'untracked'>): string => (v.untracked ? `, nicht mehr im Mietkonto ${fmtEuro(untrackedCents(v))}` : '')
+const UNTRACKED_REASONS: Record<InstallmentUntracked['reason'], string> = {
+  acquirer: 'die nach dem Übergang des Objekts in der Regel dem Erwerber gebühren',
+  elsewhere: 'die in einem anderen Programm geführt werden',
+  unrecorded: 'die vor dem Beginn der erfassten Mieten liegen',
+}
+// Was damit ist und was zu tun bleibt. Monate und Betrag einer Vereinbarung lassen sich nicht ändern, deshalb löschen.
+export function untrackedText(v: Pick<InstallmentPlanView, 'untracked' | 'openCents'>): string | null {
+  if (!v.untracked) return null
+  const parts = v.untracked.map((u) => `${fmtEuro(u.cents)} betreffen Mieten ab ${monthLabel(u.from)}, ${UNTRACKED_REASONS[u.reason]}.`)
+  const rest = v.openCents > 0 ? ` und legen Sie über den offenen Rest von ${fmtEuro(v.openCents)} eine neue an` : ''
+  return `${parts.join(' ')} Dieser Betrag zählt hier weder als gezahlt noch als offen. Löschen Sie die Vereinbarung${rest}.`
 }
 
 // #1093 (Durchsicht S1): Die Karte eines Mieters im Mietkonto nennt eine Vereinbarung über den Rückstand mit Gesamtbetrag,
 // gezahlt und Rest (eine über eine Nachzahlung steht an ihrer Abrechnung). Nur Anzeige aus dem Stand des Servers.
 // In einem vergangenen Jahr zeigen die Kacheln das Jahresende, die Vereinbarung aber den Stand heute; `today` sagt es
 // dazu (Integrationsdurchsicht C1).
-export function arrearsPlanLine(v: Pick<InstallmentPlanView, 'label' | 'totalCents' | 'paidCents' | 'openCents' | 'overdueCents'>, opts: { today?: boolean } = {}): string {
+export function arrearsPlanLine(v: Pick<InstallmentPlanView, 'label' | 'totalCents' | 'paidCents' | 'openCents' | 'overdueCents' | 'untracked'>, opts: { today?: boolean } = {}): string {
   const head = `Ratenvereinbarung: ${v.label}, gesamt ${fmtEuro(v.totalCents)}`
   const when = opts.today ? ' (Stand heute)' : ''
-  if (v.openCents <= 0) return `${head}, alles bezahlt${when}`
+  if (v.openCents <= 0 && !v.untracked) return `${head}, alles bezahlt${when}`
   const overdue = v.overdueCents > 0 ? `, davon überfällig ${fmtEuro(v.overdueCents)}` : ''
-  return `${head}, gezahlt ${fmtEuro(v.paidCents)}, Rest ${fmtEuro(v.openCents)}${overdue}${when}`
+  return `${head}, gezahlt ${fmtEuro(v.paidCents)}, Rest ${fmtEuro(v.openCents)}${overdue}${untrackedPart(v)}${when}`
 }
 
 // Der Server begrenzt den Stand auf das wirklich Offene (Wiederöffnen, später eingetragene ältere Zahlung, kleinerer
