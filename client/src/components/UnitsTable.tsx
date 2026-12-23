@@ -257,7 +257,7 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onF
   const body = useMemo(() => groupedRows({ groups, rows: view.rows }, span, row), [view.rows, groups, span, rowProps, all, floor, mea, sorted, unitsOf, flatsOf, ownPropertyId, today])
 
   const scopeField = several ? (
-    <Field label="Objekte">
+    <Field label="Objekte" className="table-scope">
       <select value={view.state.scope ?? 'property'} onChange={(e) => view.setScope(e.target.value === 'all' ? 'all' : 'property')}>
         <option value="property">{property?.name ?? 'Dieses Objekt'}</option>
         <option value="all">Alle Objekte</option>

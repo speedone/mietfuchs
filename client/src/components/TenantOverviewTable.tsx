@@ -85,13 +85,14 @@ function Summary({ s }: { s: ResultsSummary }) {
 function Sums({ view }: { view: ResultsView }) {
   const { operating, heating, total } = view.total
   const block = (title: string, s: OverviewSums, strong = false) => (
-    <div className="overview-sums-block" key={title}>
+    // Je Block eine eigene Liste: Zwischen `dl` und `dt` darf nur ein `div` stehen, sonst liest ein Vorleser keine Paare
+    <dl className="overview-sums-block" key={title}>
       <div className="overview-sum-row"><dt>{title}Summe der Guthaben</dt><dd>{fmtEuro(s.creditCents)}</dd></div>
       <div className="overview-sum-row"><dt>{title}Summe der Nachzahlungen</dt><dd>{fmtEuro(s.backPaymentCents)}</dd></div>
       <div className="overview-sum-row"><dt>{title}Saldo (Guthaben abzüglich Nachzahlungen)</dt><dd>{strong ? <strong>{resultText(s.balanceCents)}</strong> : resultText(s.balanceCents)}</dd></div>
-    </div>
+    </dl>
   )
-  return <dl className="overview-sums">{heating.count > 0 ? <>{block('Betriebskosten: ', operating)}{block('Heizkosten: ', heating)}{block('Zusammen: ', total, true)}</> : block('', total, true)}</dl>
+  return <div className="overview-sums">{heating.count > 0 ? <>{block('Betriebskosten: ', operating)}{block('Heizkosten: ', heating)}{block('Zusammen: ', total, true)}</> : block('', total, true)}</div>
 }
 
 export default function TenantOverviewTable({ view }: { view: ResultsView }) {

@@ -92,7 +92,7 @@ export default function RentIncreaseOverviewDrawer({ comparisonText, onCompariso
   const groupProblem = chosen.size > 0 ? groupSelectionProblem(chosenRows) : null
 
   const scopeField = several ? (
-    <Field label="Objekte">
+    <Field label="Objekte" className="table-scope">
       <select value={view.state.scope ?? 'property'} onChange={(e) => view.setScope(e.target.value === 'all' ? 'all' : 'property')}>
         <option value="property">{property?.name ?? 'Dieses Objekt'}</option>
         <option value="all">Alle Objekte</option>
