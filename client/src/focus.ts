@@ -36,6 +36,8 @@ export type JumpTarget =
   | { kind: 'property'; part: PropertyPart }
   // Das Seitenfenster der Kaution eines Mietverhältnisses (#228), aus „Kaution abrechnen“ in „Demnächst fällig“ (#190).
   | { kind: 'deposit'; tenancyId: string }
+  // Das Formular des Mietverhältnisses mit dem Fokus auf der Notiz, aus der Akte (#1168).
+  | { kind: 'tenancyNote'; tenancyId: string }
   // Das Seitenfenster „Mieterhöhung“ eines Mietverhältnisses (#191, PR 4), aus den Einträgen der Mieterhöhung in
   // „Demnächst fällig“.
   // `back` (#1067): aus der Übersicht der Mieterhöhungen eines anderen Objekts; beim Schließen des Fensters kommt sie

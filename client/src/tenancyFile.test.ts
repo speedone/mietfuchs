@@ -1,0 +1,108 @@
+// Die Akte eines Mietverhältnisses (#1168): was offen ist, Eckdaten und Verlauf. Geprüft: nur dieses Mietverhältnis, bezahlte
+// Forderungen stehen im Verlauf (der Anlass des Issues), nichts Ungewisses als Rückstand, jede Zeile führt an ihren Ort.
+import { expect, test } from 'vitest'
+import { periodKey } from '../../shared/period.ts'
+import type { Damage, RentIncrease } from '../../shared/types.ts'
+import { fileFacts, fileHistory, fileOpenItems, fileRentNote, type TenancyFileInput } from './tenancyFile'
+import type { RentStatementView, SettlementClaim, TenantClaimView, Tenancy } from './types'
+
+const TODAY = '2026-12-23'
+const flat = (s: string) => s.replace(/\u00a0|\u202f/g, ' ')
+const TENANCY: Tenancy = {
+  id: 't1', unitId: 'u1', tenantName: 'Erika Mustermann', persons: 2, personHistory: [], start: '2024-01-01', end: null, prepayments: [{ from: '2024-01', monthlyCents: 15000 }], prepaymentOverrides: {},
+  baseRents: [{ from: '2024-01', monthlyCents: 60000 }, { from: '2026-03', monthlyCents: 65000 }], phone: '0123 456',
+}
+const view = (total = 0, rentRecorded = true): RentStatementView => {
+  const open = total > 0 ? [{ month: '2026-11', dueOn: '2026-11-04', openCents: total }] : []
+  return {
+    statement: {
+      year: 2026, asOf: TODAY, tenancyId: 't1', tenantName: 'Erika Mustermann', unitName: 'EG', row: null, months: [], open, openTotalCents: total,
+      account: { notDemandableCents: 0, deferredCents: 0, closingBalanceCents: -total },
+      recording: { rentRecorded, from: null, rentReceivedCents: 0, afterAsOf: false, prepaid: [] },
+    },
+    depositRentCents: 0, reminder: { asOf: TODAY, open, totalCents: total },
+  }
+}
+const settlement = (o: Partial<SettlementClaim> = {}): SettlementClaim => ({
+  key: 'k', designation: 'objekt:h|2025-01', tenancyId: 't1', tenantName: 'Erika Mustermann', unitName: 'EG', tenancyEnd: null,
+  label: 'Abrechnung 2025', source: { kind: 'property', propertyId: 'h', period: periodKey('2025-01') }, periodTo: '2025-12-31',
+  sentAt: '2026-02-20', closedOn: '2026-02-18', dueCents: 30000, openCents: 20000, payments: [{ paymentId: 'p', date: '2026-03-10', cents: 10000 }], ...o,
+})
+const claim = (o: Partial<TenantClaimView> = {}): TenantClaimView => ({
+  designation: 'forderung:f1', tenancyId: 't1', tenantName: 'Erika Mustermann', unitName: 'EG', kind: 'key', label: 'Verlorener Schlüssel',
+  date: '2025-05-01', amountCents: 9000, paidCents: 9000, openCents: 0, payments: [{ paymentId: 'q', date: '2025-06-01', cents: 9000 }], ...o,
+})
+const damage = (o: Partial<Damage> = {}): Damage => ({
+  id: 's1', propertyId: 'h', unitId: 'u1', equipmentId: null, tenancyId: 't1', noticedOn: '2026-12-01', reportedBy: null, title: 'Fenster klemmt', description: null,
+  cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: 'request', ...o,
+})
+const increase = (o: Partial<RentIncrease> = {}): RentIncrease => ({
+  id: 'm1', tenancyId: 't1', kind: 'comparison', createdOn: '2026-12-10', receivedOn: null, effectiveFrom: '2027-03', fromCents: 65000, toCents: 70000,
+  basis: {}, status: 'draft', agreedCents: null, decidedOn: null, ...o,
+} as unknown as RentIncrease)
+const input = (o: Partial<TenancyFileInput> = {}): TenancyFileInput => ({
+  tenancy: TENANCY, property: { name: 'Haus Birke', address: '' }, view: view(), settlements: { claims: [], unassigned: [], staleDesignations: [] },
+  claims: { claims: [], stale: [] }, plans: [], deposits: [], increases: [], damages: [], ...o,
+})
+const open = (i: TenancyFileInput) => fileOpenItems(i).map((x) => flat(`${x.title}: ${x.text}`))
+
+test('nichts offen: leere Liste; eine bezahlte Forderung ist nicht offen, steht aber mit beiden Tagen im Verlauf', () => {
+  const i = input({ claims: { claims: [claim()], stale: [] } })
+  expect(open(i)).toEqual([])
+  const events = fileHistory(i).filter((e) => e.key.startsWith('claim:'))
+  expect(events.map((e) => [e.date, flat(e.text)])).toEqual([['2025-06-01', 'Verlorener Schlüssel: 90,00 € gezahlt'], ['2025-05-01', 'Forderung: Verlorener Schlüssel, 90,00 €']])
+  // Das Mietkonto zeigt Beglichenes nur im Jahr seiner Zahlung oder Entstehung
+  expect(events.map((e) => e.jump?.year)).toEqual([2025, 2025])
+})
+
+test('was offen ist, je mit dem Ort zum Bearbeiten', () => {
+  const i = input({
+    view: view(60000), settlements: { claims: [settlement()], unassigned: [], staleDesignations: [] },
+    claims: { claims: [claim({ paidCents: 2000, openCents: 7000 })], stale: [] }, increases: [increase()], damages: [damage(), damage({ id: 's2', status: 'done', doneOn: '2026-12-05' })],
+  })
+  expect(open(i)).toEqual([
+    'Miete: 600,00 € Rückstand aus einem Monat', 'Abrechnung 2025: 200,00 € offen', 'Verlorener Schlüssel: offen 70,00 €',
+    'Mieterhöhung: Entwurf: 700,00 € ab März 2027', 'Meldung: Fenster klemmt: offen, seit 01.12.2026',
+  ])
+  expect(fileOpenItems(i).map((x) => x.jump.target)).toEqual(['mietkonto:zahlungen', 'mietkonto:zahlungen', 'mietkonto:zahlungen', 'stammdaten', 'wartung'])
+})
+
+test('nicht versandte Abrechnung ist kein Rückstand des Mieters', () => {
+  const [item] = fileOpenItems(input({ settlements: { claims: [settlement({ sentAt: null, openCents: 30000, payments: [] })], unassigned: [], staleDesignations: [] } }))
+  expect(item?.tone).toBe('neutral')
+  expect(flat(item?.text ?? '')).toBe('Nachzahlung 300,00 €, noch nicht als versendet markiert')
+})
+
+test('ohne erfasste Mieten steht kein Rückstand da, sondern warum', () => {
+  const i = input({ view: view(60000, false) })
+  expect(open(i)).toEqual([])
+  expect(fileRentNote(i)).toContain('keine Mietzahlungen erfasst')
+  expect(fileRentNote(input())).toBeNull()
+})
+
+test('Kaution: fehlender Rest nur mit Buchungen, nach dem Ende das noch Vorhandene', () => {
+  const deposits = [{ id: 'd', tenancyId: 't1', date: '2024-01-05', kind: 'received' as const, amountCents: 100000 }]
+  expect(open(input({ tenancy: { ...TENANCY, depositCents: 150000 } }))).toEqual([])
+  expect(open(input({ tenancy: { ...TENANCY, depositCents: 150000 }, deposits }))).toEqual(['Kaution: 500,00 € von 1.500,00 € noch nicht eingegangen'])
+  expect(open(input({ tenancy: { ...TENANCY, depositCents: 100000, end: '2026-10-31' }, deposits }))).toEqual(['Kaution: 1.000,00 € liegen noch bei Ihnen, das Mietverhältnis ist beendet'])
+})
+
+test('nur dieses Mietverhältnis', () => {
+  const i = input({
+    settlements: { claims: [settlement({ tenancyId: 't2' })], unassigned: [{ paymentId: 'u', tenancyId: 't2', tenantName: 'Fremd', unitName: 'OG', date: '2026-01-01', cents: 1 }], staleDesignations: [] },
+    claims: { claims: [claim({ tenancyId: 't2', openCents: 5 })], stale: [] }, increases: [increase({ tenancyId: 't2' })], damages: [damage({ tenancyId: 't2' }), damage({ tenancyId: null })],
+    deposits: [{ id: 'd', tenancyId: 't2', date: '2024-01-05', kind: 'received', amountCents: 1 }],
+  })
+  expect(open(i)).toEqual([])
+  expect(fileHistory(i).map((e) => e.key)).toEqual(['rent:2026-03', 'start'])
+})
+
+test('Verlauf neueste zuerst, Mieterhöhung mit alter und neuer Miete; Eckdaten von heute', () => {
+  const i = input({ settlements: { claims: [settlement()], unassigned: [], staleDesignations: [] } })
+  expect(fileHistory(i).map((e) => [e.date, flat(e.text)])).toEqual([
+    ['2026-03-10', 'Abrechnung 2025: 100,00 € gezahlt'], ['2026-03-01', 'Kaltmiete 650,00 € statt 600,00 €'],
+    ['2026-02-20', 'Abrechnung 2025 versandt: Nachzahlung 300,00 €'], ['2024-01-01', 'Mietbeginn'],
+  ])
+  expect(fileFacts(TENANCY, TODAY).map((f) => flat(`${f.label}: ${f.value}`))).toEqual(
+    ['Mietzeit: seit 01.01.2024', 'Kaltmiete im Monat: 650,00 €', 'Vorauszahlung im Monat: 150,00 €', 'Personen: 2', 'Kontakt: 0123 456'])
+})

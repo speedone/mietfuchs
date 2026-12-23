@@ -19,8 +19,8 @@ export function tenancyActions(t: Pick<Tenancy, 'end'>, today: string): MenuItem
       label: 'Mieterwechsel',
       reason: t.end ? `Das Mietverhältnis hat schon ein Ende (${fmtDate(t.end)}). Den nächsten Mieter legen Sie mit „+ Mietverhältnis anlegen“ an.` : null,
     },
-    // Die Akte des Mietverhältnisses (#802, Entwurf 10.5): seine Dokumente, auch nach dem Auszug.
-    { id: 'documents', label: 'Akte (Dokumente)', reason: null },
+    // Die Akte des Mietverhältnisses (#802, #1168): alles zum Mieter, auch nach dem Auszug.
+    { id: 'documents', label: 'Akte öffnen', reason: null },
     // Immer, auch ohne vereinbarte Höhe (Durchsicht G4): sonst ließe sich die erste Buchung nicht anlegen.
     { id: 'deposit', label: 'Kaution führen', reason: null },
     // #988: immer, auch nach dem Auszug (eine Nachzahlung aus der letzten Abrechnung); was es zu vereinbaren gibt, sagt das Fenster.

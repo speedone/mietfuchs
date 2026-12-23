@@ -220,7 +220,7 @@ export default function Muster() {
           <ActionMenu context="Muster" onSelect={(id) => toast(`Gewählt: ${id}`)} items={[
             { id: 'eins', label: 'Mieterwechsel', reason: null },
             { id: 'zwei', label: 'Mieterhöhung', reason: 'Nach dem Auszug ist keine Mieterhöhung mehr möglich.' },
-            { id: 'drei', label: 'Akte (Dokumente)', reason: null },
+            { id: 'drei', label: 'Akte öffnen', reason: null },
           ]} />
         </div>
       </Card>

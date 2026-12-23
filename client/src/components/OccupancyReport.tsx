@@ -5,6 +5,7 @@
 // (occupancyView.ts).
 import { Fragment, useMemo, useState } from 'react'
 import { api, fmtDate, fmtEuro } from '../api'
+import { TenantName } from '../tenancyFileContext'
 import { saveBlob } from '../download'
 import { occupancyRows } from '../occupancy'
 import { FRAME_NOTE, occupancyCsv, occupancyPrint, occupancyView, type OccupancyBlock, type OccupancyPart } from '../occupancyView'
@@ -62,7 +63,7 @@ function OccupancyTable({ block, name }: { block: OccupancyBlock; name: string }
                       <tbody>
                         {r.tenancies.map((t) => (
                           <tr key={t.id}>
-                            <td data-label="Mieter">{t.tenantName}{t.parking && <div className="muted cell-sub">{t.parking}</div>}</td>
+                            <td data-label="Mieter"><TenantName tenancyId={t.id} name={t.tenantName} propertyId={partId} />{t.parking && <div className="muted cell-sub">{t.parking}</div>}</td>
                             <td data-label="Zeitraum">{t.period}</td>
                             <td data-label="Kaltmiete je Monat" className="num">
                               {t.rentCents !== null ? <><span className="muted">{t.rentLabel}:</span> <span className="nowrap">{fmtEuro(t.rentCents)}</span></> : <span className="muted">nicht erfasst</span>}

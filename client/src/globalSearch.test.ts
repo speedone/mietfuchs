@@ -64,7 +64,7 @@ describe('Zeile und Ziel', () => {
   it('„Öffnet: …“ nennt Seite, Reiter, Zeitraum und Objekt', () => {
     const label = (_p: string | null, key: string) => (key === '2026-01' ? '2026' : key)
     expect(targetText(hit({ kind: 'costItem', id: 'c1', period: '2026-01' }), label)).toBe('Kosten › Positionen 2026 · Lindenweg 12')
-    expect(targetText(t, label)).toBe('Stammdaten › Mietverhältnisse · Lindenweg 12')
+    expect(targetText(t, label)).toBe('Akte des Mieters · Lindenweg 12')
     expect(targetText(hit({ kind: 'payment', id: 'z', calendarYear: 2025 }), label)).toBe('Mietkonto › Zahlungen 2025 · Lindenweg 12')
     expect(targetText(hit({ kind: 'receipt', id: 'a.pdf', inInbox: true }), label)).toBe('Eingang · Lindenweg 12')
     expect(targetText(hit({ kind: 'receipt', id: 'a.pdf' }), label)).toBe('Unterlagen › Nach Kostenart · Lindenweg 12')
@@ -72,7 +72,7 @@ describe('Zeile und Ziel', () => {
     expect(targetText(page, label)).toBe('Zähler')
   })
   it('Sprungziele: dieselben wie „Hier beheben →“, neue nur für Zahlung, Gerät und Dokument', () => {
-    expect(jumpOf(t)).toEqual({ via: 'page', propertyId: 'p1', target: 'stammdaten', focus: { kind: 'tenancy', id: 't1' } })
+    expect(jumpOf(t)).toEqual({ via: 'tenancyFile', tenancyId: 't1', propertyId: 'p1', name: 'Jürgen Müller' })
     expect(jumpOf(hit({ kind: 'property', id: 'p1' }))).toEqual({ via: 'page', propertyId: 'p1', target: 'stammdaten:objekt', focus: null })
     expect(jumpOf(hit({ kind: 'costItem', id: 'c1', period: '2026-01' }))).toEqual({ via: 'page', propertyId: 'p1', period: '2026-01', target: 'kosten', focus: { kind: 'costItem', id: 'c1' } })
     expect(jumpOf(hit({ kind: 'payment', id: 'z1', period: '2025-01', calendarYear: 2025 }))).toEqual({ via: 'page', propertyId: 'p1', period: '2025-01', calendarYear: 2025, target: 'mietkonto:zahlungen', focus: { kind: 'payment', id: 'z1' } })

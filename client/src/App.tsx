@@ -71,6 +71,8 @@ import { findByFocusKey, focusKeyOf, pressedControl, type FocusKey } from './bac
 import type { TermId } from '../../shared/glossary.ts'
 import { GUIDES, type GuideId } from '../../shared/guides.ts'
 import Muster from './pages/Muster'
+import { TenancyFileHost, type TenancyFileTarget } from './tenancyFileContext'
+import type { FileJump } from './tenancyFile'
 import { EvaluationQueueProvider, useEvaluationQueueStore } from './evaluationQueue'
 import { InboxCountsContext, useSharedInboxCounts } from './useInboxCounts'
 import NavIcon from './components/NavIcon'
@@ -508,10 +510,22 @@ function Shell() {
     }
     if (await navigate('kosten')) setWorkStart(start)
   }
+  // Die Akte eines Mietverhältnisses (#1168), von jeder Seite und aus der Suche; ihre Zeilen führen in das Objekt und Jahr
+  // des Eintrags. Das Fenster ist beim Sprung schon zu, der Fokus geht wie bei der Suche an das Ziel.
+  const [tenancyFile, setTenancyFile] = useState<TenancyFileTarget | null>(null)
+  const jumpFromFile = async (propertyId: string | null, j: FileJump) => {
+    const dest = properties.find((p) => p.id === propertyId)
+    const calendar = dest !== undefined && isCalendarRules(rulesOf(dest))
+    const done = await jumpToPage({ via: 'page', propertyId, ...(j.year !== undefined ? { ...(calendar ? { period: calendarPeriod(j.year) } : {}), calendarYear: j.year } : {}), target: j.target, focus: j.focus })
+    if (done) focusPageTitleIfLost()
+  }
   // Ein Treffer der globalen Suche (#1060): dieselben Wege wie „Hier beheben →“ und „Position öffnen“. Liegt er in einem
   // anderen Objekt (oder Zeitraum), wird erst gewechselt (mit Rückfrage bei offenem Formular) und der Wechsel gesagt.
   // Der Fokus geht nicht an den Knopf „Suchen …“ zurück, sondern an das Ziel bzw. den Titel der Seite.
   const openSearchHit = async (item: SearchItem) => {
+    // Die Akte ist ein Fenster über der Seite: kein Wechsel, und der Fokus kehrt beim Schließen zum Auslöser zurück
+    const file = jumpOf(item)
+    if (file.via === 'tenancyFile') { setTenancyFile(file); return }
     // Der Knopf hat den Fokus vom Fenster zurückbekommen; ohne ihn findet `focusPageTitleIfLost` den Titel. Bricht der
     // Wechsel ab (Rückfrage bei offenem Formular), geht er an den Knopf zurück (Durchsicht des Zweigs).
     const trigger = document.activeElement instanceof HTMLElement && !focusLost(document.activeElement) ? document.activeElement : null
@@ -524,6 +538,7 @@ function Shell() {
   }
   const jumpToSearchHit = async (item: SearchItem): Promise<boolean> => {
     const j = jumpOf(item)
+    if (j.via === 'tenancyFile') { setTenancyFile(j); return true }
     if (j.via === 'receipt') { openReceipt(j.file); return true }
     if (j.via === 'document') {
       if (!(await navigate('unterlagen'))) return false
@@ -819,6 +834,7 @@ function Shell() {
   return (
     <InboxCountsContext.Provider value={inbox}>
     <TermHelp.Provider value={openHelp}>
+    <TenancyFileHost target={tenancyFile} onTarget={setTenancyFile} onJump={(propertyId, j) => void jumpFromFile(propertyId, j)}>
       {setup ? (mobile ? (
         <header className="mobile-head no-print pl-4 sticky top-0 z-30 flex items-center gap-2 border-b border-line bg-sidebar">
           <FoxLogo size={26} />
@@ -943,6 +959,7 @@ function Shell() {
             und behält den Fokus auf „Nächster Schritt“. */}
         {thread && <GuideThread guide={thread.guide} step={thread.step} onNext={(step) => followStep(thread.guide, step)} onBack={backToGuide} onClose={closeThread} />}
       </main>
+    </TenancyFileHost>
     </TermHelp.Provider>
     </InboxCountsContext.Provider>
   )

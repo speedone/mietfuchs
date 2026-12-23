@@ -67,7 +67,8 @@ function runs(list: readonly { month: string; cents: number }[]): { months: stri
   return out
 }
 
-function rentSection(i: TenancyStandingInput): StandingSection {
+// Auch für die Akte (#1168, tenancyFile.ts): Sie zeigt dieselben Sätze, wenn es keinen Stand gibt.
+export function rentSection(i: Pick<TenancyStandingInput, 'view' | 'tenancy' | 'property'>): StandingSection {
   const s = i.view.statement
   const asOf = asOfOf(i)
   const { row, account, recording } = s

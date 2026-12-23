@@ -40,7 +40,7 @@ let searchGate: Promise<void> | null = null
 // Ein Treffer in einem Objekt, das es nicht mehr gibt: Der Sprung bricht ab
 const GONE: SearchResponse = {
   query: 'weg',
-  groups: [{ kind: 'tenancy', total: 1, hits: [{ kind: 'tenancy', id: 't-x', propertyId: 'objekt-9', propertyName: 'Weggezogen 1', title: 'Wegner', detail: 'Wohnung 9', tier: 1 }] }],
+  groups: [{ kind: 'unit', total: 1, hits: [{ kind: 'unit', id: 't-x', propertyId: 'objekt-9', propertyName: 'Weggezogen 1', title: 'Wegner', detail: 'Wohnung 9', tier: 1 }] }],
 }
 
 beforeEach(() => {
@@ -117,15 +117,19 @@ test('„/“ auf der Hilfe springt in deren Suchfeld, nicht in die globale Such
   expect(dialog()).toBeNull()
 })
 
-test('Treffer in einem anderen Objekt: wechselt, sagt es und öffnet das Mietverhältnis', async () => {
+test('Mieter in einem anderen Objekt: öffnet seine Akte ohne Wechsel; „Bearbeiten“ darin wechselt, sagt es und öffnet das Mietverhältnis', async () => {
   render(<App />)
   fireEvent.click(within(await sidebar()).getByRole('button', { name: /^Suchen …/ }))
   const box = await screen.findByRole('combobox', { name: 'Suchen' })
   fireEvent.change(box, { target: { value: 'mueller' } })
   await screen.findByRole('option', { name: /Jürgen Müller/ }, SLOW)
   fireEvent.submit(box.closest('form') ?? expect.fail('kein Formular'))
+  const file = await screen.findByRole('dialog', { name: 'Akte: Jürgen Müller' }, SLOW)
+  expect(screen.queryByText('Objekt gewechselt: „Am Bach 3“')).toBeNull()
+  fireEvent.click(await within(file).findByRole('button', { name: '✎ Bearbeiten: Mietverhältnis' }, SLOW))
   expect(await screen.findByText('Objekt gewechselt: „Am Bach 3“', undefined, SLOW)).toBeTruthy()
   await screen.findByRole('heading', { level: 1, name: /Stammdaten/ }, SLOW)
+  expect(screen.queryByRole('dialog', { name: 'Akte: Jürgen Müller' })).toBeNull()
   expect(await screen.findByRole('tab', { name: /^Mietverhältnisse/, selected: true }, SLOW)).toBeTruthy()
   await waitFor(() => expect(document.querySelector('.focus-target')?.textContent ?? '').toMatch(/Jürgen Müller/), SLOW)
   expect(dialog()).toBeNull()

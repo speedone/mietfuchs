@@ -16,10 +16,10 @@ import { withProperty } from '../property'
 import { PAPER_BROWSER_NOTE } from '../rentIncreaseLetterForm'
 import { reminderQrReason, rentReminderLetter, rentStatementLetter } from '../rentLetter'
 import { unsentLabels, tenancyStanding, tenancyStandingTitle, type StandingData } from '../tenancyStanding'
-import { tenantClaimsOf } from '../tenantClaimsView'
+import { loadStanding } from '../standingLoad'
 import { defaultPayBy, formerAddressText, payByProblem, remindable, REMINDER_IBAN_MISSING } from '../settlementReminder'
 import type { EffectiveLandlord, EntranceUnit } from '../../../shared/landlord.ts'
-import type { DepositEntry, InstallmentPlanView, Property, RentStatementView, SettlementClaim, SettlementClaims, Tenancy, TenantClaims } from '../types'
+import type { Property, RentStatementView, SettlementClaim, Tenancy } from '../types'
 import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import Field from './Field'
@@ -88,15 +88,8 @@ export default function RentLetterDrawer({ tenancy, year, property, unit = null,
     if (!wanted) return
     let alive = true
     setStandingError('')
-    const get = <T,>(path: string): Promise<T> => api<T>(withProperty(path, propertyId))
-    Promise.all([
-      get<RentStatementView>(`/api/rentledger/${today.slice(0, 4)}/statement/${tenancy.id}`), get<SettlementClaims>('/api/settlement-claims'), get<TenantClaims>('/api/tenant-claims'),
-      get<InstallmentPlanView[]>('/api/installment-plans'), get<DepositEntry[]>('/api/deposit-entries'),
-    ]).then(([v, settlements, answer, plans, deposits]) => {
-      const claims = tenantClaimsOf(answer)
-      const whole = v.statement.account !== undefined && v.statement.recording !== undefined && [settlements.claims, settlements.unassigned, plans, deposits].every((x) => Array.isArray(x))
-      if (claims === null || !whole) throw new Error('Die Antwort des Servers ist unvollständig. Bitte laden Sie die Seite neu.')
-      if (alive) setStanding({ view: v, settlements, claims, plans, deposits })
+    loadStanding(tenancy.id, propertyId, today).then((loaded) => {
+      if (alive) setStanding(loaded)
     }).catch((e: unknown) => { if (alive) setStandingError(errorText(e)) })
     return () => { alive = false }
   }, [wanted, today, tenancy.id, propertyId])

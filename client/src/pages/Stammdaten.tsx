@@ -42,7 +42,7 @@ import Card from '../components/Card'
 import DepositDrawer from '../components/DepositDrawer'
 import InstallmentDrawer from '../components/InstallmentDrawer'
 import NoteReader from '../components/NoteReader'
-import TenancyFileDrawer from '../components/TenancyFileDrawer'
+import { TenantName, useOpenTenancyFile } from '../tenancyFileContext'
 import RentIncreaseDrawer, { type RentIncreaseKept } from '../components/RentIncreaseDrawer'
 import RentIncreaseOverviewDrawer from '../components/RentIncreaseOverviewDrawer'
 import RentIncreaseGroupDrawer from '../components/RentIncreaseGroupDrawer'
@@ -343,8 +343,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
   const plantsStockRef = useRef(plantsStock)
   plantsStockRef.current = plantsStock
   const [depositFor, setDepositFor] = useState<string | null>(null)
-  // Die Akte eines Mietverhältnisses (#192, #802): Kaution in einem Satz und seine Dokumente.
-  const [fileFor, setFileFor] = useState<string | null>(null)
+  // Die Akte (#192, #802, #1168) hält die App, sie öffnet sich von jeder Seite.
+  const openFile = useOpenTenancyFile()
   // Die Notiz eines Mietverhältnisses zum Lesen (#886)
   const [noteFor, setNoteFor] = useState<string | null>(null)
   // Mieterhöhung (#191): das Seitenfenster mit der Rechnung je Mietverhältnis.
@@ -558,6 +558,16 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
     setDepositFor(focus.tenancyId)
     onFocusDone?.()
   }, [focus, tenancies, onFocusDone])
+  // „Notiz bearbeiten“ in der Akte (#1168): das Formular, aufgeklappt mit dem Fokus auf der Notiz.
+  useEffect(() => {
+    if (focus?.kind !== 'tenancyNote') return
+    const t = tenancies.find((x) => x.id === focus.tenancyId)
+    if (!t) return
+    tenancyView.reveal()
+    setNoteJump(true)
+    openTenancy(t)
+    onFocusDone?.()
+  })
   // Ebenso das Fenster „Ratenvereinbarung“ (#1036).
   useEffect(() => {
     if (focus?.kind !== 'installments' || !tenancies.some((t) => t.id === focus.tenancyId)) return
@@ -1000,7 +1010,6 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
   const installmentTenancy = installmentsFor === null ? undefined : tenancies.find((t) => t.id === installmentsFor)
   const depositTenancy = depositFor === null ? undefined : tenancies.find((t) => t.id === depositFor)
   const noteTenancy = noteFor === null ? undefined : tenancies.find((t) => t.id === noteFor)
-  const fileTenancy = fileFor === null ? undefined : tenancies.find((t) => t.id === fileFor)
   const rentIncreaseTenancy = rentIncreaseFor === null ? undefined : tenancies.find((t) => t.id === rentIncreaseFor)
   const vatConvertTenancy = vatConvertFor === null ? undefined : tenancies.find((t) => t.id === vatConvertFor)
   // Wo die Option gilt, wie in der Route: Art der Einheit, Status des Objekts mit eigenen Angaben, sonst der Einstellungen.
@@ -1015,7 +1024,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
   const tenancyRow = (t: Tenancy) => (
     <tr key={t.id} data-tenancy-id={t.id} {...tenancyView.rowProps(t.id, jump?.id === t.id ? 'focus-target' : undefined)}>
       <td data-label="Mieter">
-        {t.tenantName}
+        <TenantName tenancyId={t.id} name={t.tenantName} propertyId={propertyId ?? null} />
         {tenantNumberLine(t) !== null && <div className="muted cell-sub">{tenantNumberLine(t)}</div>}
         {/* Pauschale oder Inklusivmiete auf einen Blick (#142); die Abrechnung ist der Normalfall. */}
         {costModelBadge(t.costModel, t.heatingModel) && (
@@ -1101,7 +1110,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
           // Der Mieterwechsel wartet auf die Heizanlagen (#758, `plantsReady`), wie vorher sein Knopf
           if (id === 'change') void plantsReady().then((ok) => { if (ok) { setWizardName(''); setWizardFor(t) } })
           else if (id === 'deposit') setDepositFor(t.id)
-          else if (id === 'documents') setFileFor(t.id)
+          else if (id === 'documents') openFile?.({ tenancyId: t.id, propertyId: propertyId ?? null, name: t.tenantName })
           else if (id === 'installments') setInstallmentsFor(t.id)
           else setRentIncreaseFor(t.id)
         }} />
@@ -1920,13 +1929,6 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
         <NoteReader key={noteTenancy.id} title="Notiz zum Mietverhältnis" subtitle={noteTenancy.tenantName} text={noteTenancy.notes ?? ''}
           onEdit={() => { setNoteFor(null); setNoteJump(true); openTenancy(noteTenancy) }} onClose={() => setNoteFor(null)} />
       )}
-      {fileTenancy && (
-        <TenancyFileDrawer tenancy={fileTenancy} unit={units.find((u) => u.id === fileTenancy.unitId)} unitNoun={tenancyUnitWord(units, fileTenancy.unitId, fileTenancy.start, localToday()).noun} propertyId={propertyId ?? null} propertyName={property?.name ?? ''}
-          depositLine={depositStateText(depositState(fileTenancy, entriesOf(fileTenancy.id)), fileTenancy)}
-          onOpenDeposit={() => { setFileFor(null); setDepositFor(fileTenancy.id) }}
-          onEditNote={() => { setFileFor(null); setNoteJump(true); openTenancy(fileTenancy) }} onClose={() => setFileFor(null)} />
-      )}
-
       {/* Erst mit den Buchungen: Sonst zeigte das Fenster nach einem Sprung kurz alle Raten als offen und verlor den Fokus (#1036). */}
       {depositTenancy && depositStock === 'ok' && (
         <DepositDrawer tenancy={depositTenancy} entries={entriesOf(depositTenancy.id)} info={depositInfo.find((i) => i.tenancyId === depositTenancy.id)}

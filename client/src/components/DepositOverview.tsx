@@ -6,6 +6,7 @@
 import { Fragment, useCallback, useMemo, useRef, useState } from 'react'
 import { useTabRevisit } from './Tabs'
 import { api, fmtDate, fmtEuro, loadErrorText } from '../api'
+import { TenantName } from '../tenancyFileContext'
 import { DEPOSIT_DEADLINE_TEXT } from '../depositForm'
 import { DEPOSIT_ATTENTION_LABELS, depositFootnotes, depositOverview, depositScopeShown, depositTotalsText, hasOpenDeposit, type DepositMissingRow, type DepositOverviewRow, type DepositOverviewScope, type DepositOverviewTotals } from '../depositOverview'
 import { localToday } from '../periodForm'
@@ -51,7 +52,7 @@ function MissingDeposits({ part, onOpen }: { part: Part; onOpen?: (propertyId: s
       <ul className="m-0" aria-labelledby={`ohne-kaution-${part.id}`}>
         {part.withoutDeposit.map((t) => (
           <li key={t.tenancyId} className="flex flex-wrap items-center gap-2">
-            <span>{t.tenantName}{t.unitName && ` · ${t.unitName}`}</span>
+            <span><TenantName tenancyId={t.tenancyId} name={t.tenantName} propertyId={part.id} />{t.unitName && ` · ${t.unitName}`}</span>
             {onOpen && (
               <button type="button" className="btn small secondary" onClick={() => onOpen(part.id, t.tenancyId)}>
                 Kaution führen{' '}<span className="sr-only">{t.tenantName}</span>
@@ -116,7 +117,7 @@ function DepositTable({ part, view, onOpen, onTenancies }: { part: Part; view: T
               <Fragment key={r.tenancyId}>
                 <tr {...view.rowProps(depositKey(r))}>
                   <td data-label="Mieter">
-                    <span id={nameId}>{r.tenantName}</span>
+                    <span id={nameId}><TenantName tenancyId={r.tenancyId} name={r.tenantName} propertyId={part.id} /></span>
                     <div className="muted cell-sub">{r.unitName}{r.unitName && ', '}{r.period}</div>
                   </td>
                   <td data-label="Vereinbart">

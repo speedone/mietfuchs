@@ -137,7 +137,7 @@ export function contextText(item: SearchItem, multiProperty: boolean): string {
 export function targetText(item: SearchItem, periodLabelOf: (propertyId: string | null, key: string) => string): string {
   const where = (text: string): string => (isData(item) && item.propertyName ? `${text} · ${item.propertyName}` : text)
   switch (item.kind) {
-    case 'tenancy': return where('Stammdaten › Mietverhältnisse')
+    case 'tenancy': return where('Akte des Mieters')
     case 'unit': return where('Stammdaten › Wohnungen')
     case 'property': return where('Stammdaten › Objekt')
     case 'costItem': return where(`Kosten › Positionen${item.period ? ` ${periodLabelOf(item.propertyId, item.period)}` : ''}`)
@@ -157,6 +157,8 @@ export function targetText(item: SearchItem, periodLabelOf: (propertyId: string 
 // Ziele wie „Hier beheben →“ (focus.ts). Belege und Dokumente haben ihren eigenen Weg (`openReceipt`, Unterlagen).
 export type SearchJump =
   | { via: 'page'; propertyId: string | null; period?: string; calendarYear?: number; target: NavTarget; focus: JumpTarget | null }
+  // Die Akte (#1168): alles zum Mieter; „Bearbeiten“ steht darin
+  | { via: 'tenancyFile'; tenancyId: string; propertyId: string | null; name: string }
   | { via: 'receipt'; file: string }
   | { via: 'document'; id: string }
   | { via: 'guide'; id: GuideId }
@@ -165,7 +167,7 @@ export function jumpOf(item: SearchItem): SearchJump {
   const page = (target: NavTarget, focus: JumpTarget | null, more: { period?: string; calendarYear?: number } = {}): SearchJump =>
     ({ via: 'page', propertyId: isData(item) ? item.propertyId : null, ...more, target, focus })
   switch (item.kind) {
-    case 'tenancy': return page('stammdaten', { kind: 'tenancy', id: item.id })
+    case 'tenancy': return { via: 'tenancyFile', tenancyId: item.id, propertyId: item.propertyId, name: item.title }
     case 'unit': return page('stammdaten', { kind: 'unit', id: item.id })
     case 'property': return page('stammdaten:objekt', null)
     case 'costItem': return page('kosten', { kind: 'costItem', id: item.id }, item.period ? { period: item.period } : {})

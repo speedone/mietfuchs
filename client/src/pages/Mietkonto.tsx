@@ -35,6 +35,7 @@ import TableTools, { groupedCards, groupedRows, SortHeader } from '../components
 import { useTableView } from '../useTableView'
 import { paymentTableSpec } from '../paymentTable'
 import { claimKey, claimTableSpec, ledgerTableRows, ledgerTableSpec, loosePaymentsText, openWithoutRow, settlementClaimTableSpec } from '../ledgerTable'
+import { TenantName } from '../tenancyFileContext'
 import { useFocusTarget, useScrollToFocus, useSectionJump, type FocusProps, type JumpTarget } from '../focus'
 import EmptyState from '../components/EmptyState'
 import { ledgerStep } from '../emptyStock'
@@ -923,7 +924,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                 <tbody>
                   {markPaidPlan.payments.map((p) => (
                     <tr key={`${p.tenancyId}/${p.month}`}>
-                      <td data-label="Mietverhältnis">{`${p.tenantName} · ${p.unitName}`}</td>
+                      <td data-label="Mietverhältnis"><TenantName tenancyId={p.tenancyId} name={p.tenantName} />{` · ${p.unitName}`}</td>
                       <td data-label="Monat">{monthLabel(p.month)}</td>
                       <td data-label="Datum">{fmtDate(p.date)}</td>
                       <td className="num" data-label="Betrag">{fmtEuro(p.amountCents)}</td>
@@ -1004,7 +1005,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         const bodyId = `mietkonto-${r.tenancyId}`
         return (
           <Card key={r.tenancyId} {...accounts.rowProps(r.tenancyId, focusedId === r.tenancyId ? 'focus-target' : undefined)}
-            title={<>{r.tenantName} <span className="muted normal">· {r.unitName}</span></>}
+            title={<><TenantName tenancyId={r.tenancyId} name={r.tenantName} /> <span className="muted normal">· {r.unitName}</span></>}
             aside={standing.kind === 'arrears' ? (
               <span className="badge red">{fmtEuro(standing.cents)} offen</span>
             ) : standing.kind === 'viaSettlement' ? (
@@ -1237,7 +1238,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
             <tbody>
               {ledger.settlementOnly.filter((r) => accounts.isShown(r.tenancyId)).map((r) => (
                 <tr key={r.tenancyId}>
-                  <td>{r.tenantName} <span className="muted">· {r.unitName}</span></td>
+                  <td><TenantName tenancyId={r.tenancyId} name={r.tenantName} /> <span className="muted">· {r.unitName}</span></td>
                   <td className="num">{fmtEuro(r.settlementYearCents)}</td>
                 </tr>
               ))}
@@ -1313,7 +1314,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                     const noCard = !ledger.rows.some((r) => r.tenancyId === c.tenancyId) && tenancies.some((t) => t.id === c.tenancyId)
                     return (
                       <tr key={c.key} {...settlementView.rowProps(c.key)}>
-                        <td data-label="Mieter">{c.tenantName} <span className="muted">· {c.unitName}</span></td>
+                        <td data-label="Mieter"><TenantName tenancyId={c.tenancyId} name={c.tenantName} /> <span className="muted">· {c.unitName}</span></td>
                         <td data-label="Abrechnung">{v.meta}{v.later && <><br /><span className="muted">{v.later}</span></>}{v.paid && <><br /><span className="muted">{v.paid}</span></>}{v.offset && <><br /><span className="muted">{v.offset}</span></>}{v.installment && <><br /><span className="muted">{v.installment}</span></>}
                           {/* K2 der Durchsicht: Jede Zahlung zum Posten öffnet ihr Fenster, auch wenn sie in einem anderen Jahr steht. */}
                           {c.payments.map((cp) => {
@@ -1413,7 +1414,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                         ]
                         return (
                           <tr key={claimKey(c)} {...otherClaimsView.rowProps(claimKey(c))}>
-                            <td data-label="Mieter">{c.tenantName} <span className="muted">· {c.unitName}</span></td>
+                            <td data-label="Mieter"><TenantName tenancyId={c.tenancyId} name={c.tenantName} /> <span className="muted">· {c.unitName}</span></td>
                             <td data-label="Forderung">{c.label}{v.paid && <><br /><span className="muted">{v.paid}</span></>}{c.superseded && <><br /><span className="muted">{SUPERSEDED_TEXT}</span></>}{v.installment && <><br /><span className="muted">{v.installment}</span></>}<ClaimLimitationNote limitation={c.limitation} inRates={c.installmentPlanId !== undefined} today={localToday()} /></td>
                             <td className="num" data-label="Betrag">{v.amount}</td>
                             <td data-label="Stand"><span className={`badge${v.badge.tone === 'red' ? ' red' : v.badge.tone === 'green' ? ' green' : ''}`}>{v.badge.text}</span></td>

@@ -1332,7 +1332,7 @@ test('Legenden in Mieterhöhung, Kleinreparatur und Ratenvereinbarung sind wie F
 // gehört; im Fenster der Ratenvereinbarung klebten Absätze und Feldgruppen deshalb aneinander. Stehen in einem
 // Seitenfenster mehrere Blöcke im `LoadGate`, stapelt sie ein `div.stack`. Ausnahmen mit Grund.
 const LOADGATE_IN_DRAWER_UNSTACKED: Record<string, string> = {
-  './components/TenancyFileDrawer.tsx': 'genau ein Block: der Leerzustand oder die Liste',
+  './components/TenancyFileDrawer.tsx': 'je LoadGate genau ein Block; der äußere stapelt mit `div.stack`',
 }
 // Der Anfang eines `<LoadGate …>` bis zum schließenden `>` außerhalb von `{…}` (ein Prop mit Pfeilfunktion enthält
 // selbst ein `>`), und was danach als Erstes kommt: ein Tag oder `{`. Geklammerte Zeichenketten zählen nicht mit.

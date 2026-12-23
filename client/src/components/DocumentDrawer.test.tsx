@@ -92,11 +92,13 @@ test('Ablegen: „Aufbewahren bis“ lässt sich gleich setzen und kommt mit', a
   expect(sent.find((r) => r.method === 'POST')?.body).toMatchObject({ kind: 'notiz', text: 'Fenster zieht', retainUntil: '2031-01-01' })
 })
 
+const FILE_TENANCY: Tenancy = {
+  id: 't1', unitId: 'u1', tenantName: 'Müller', start: '2021-03-01', end: null, persons: 1, personHistory: [], prepayments: [], prepaymentOverrides: {}, baseRents: [],
+}
 test('Akte: das Fenster „Dokument anlegen“ zeigt das Mietverhältnis als Bezug und fragt vor dem Verwerfen', async () => {
-  const tenancy = { id: 't1', unitId: 'u1', tenantName: 'Müller', start: '2021-03-01', end: null } as Tenancy
+  answer = (url) => json(url.startsWith('/api/tenancies?') ? [FILE_TENANCY] : url.startsWith('/api/units') ? [{ id: 'u1', propertyId: 'p1', name: 'EG', areaM2: 80 }] : [])
   render(<UIProvider>
-    <TenancyFileDrawer tenancy={tenancy} unit={{ id: 'u1', name: 'EG' }} propertyId="p1" propertyName="Haus" depositLine="Keine Kaution vereinbart."
-      onOpenDeposit={() => {}} onEditNote={() => {}} onClose={() => {}} />
+    <TenancyFileDrawer tenancyId="t1" name="Müller" propertyId="p1" onJump={() => {}} onClose={() => {}} />
   </UIProvider>)
   fireEvent.click(await screen.findByRole('button', { name: '+ Dokument anlegen' }))
   const inner = await screen.findByRole('dialog', { name: 'Dokument anlegen' })
@@ -222,15 +224,12 @@ test('Durchsicht S6 nachgeschärft: Art und Datum von Hand nach dem Teilfehler g
 
 // #881: Der Untertitel der Akte nennt die Einheit nach ihrer Art, ohne Angabe „Wohnung“ wie bisher.
 test('Akte: Untertitel nach der Art der Einheit', async () => {
-  const tenancy = { id: 't1', unitId: 'u1', tenantName: 'Müller', start: '2021-03-01', end: null } as Tenancy
-  const { rerender } = render(<UIProvider>
-    <TenancyFileDrawer tenancy={tenancy} unit={{ id: 'u1', name: 'P3' }} unitNoun="Stellplatz" propertyId="p1" propertyName="Haus" depositLine="Keine Kaution vereinbart."
-      onOpenDeposit={() => {}} onEditNote={() => {}} onClose={() => {}} />
-  </UIProvider>)
+  let kind: string | undefined = 'stellplatz'
+  answer = (url) => json(url.startsWith('/api/tenancies?') ? [FILE_TENANCY] : url.startsWith('/api/units') ? [{ id: 'u1', propertyId: 'p1', name: 'P3', areaM2: 12, ...(kind ? { kind } : {}) }] : [])
+  const { unmount } = render(<UIProvider><TenancyFileDrawer tenancyId="t1" name="Müller" propertyId="p1" onJump={() => {}} onClose={() => {}} /></UIProvider>)
   expect(await screen.findByText('Stellplatz P3')).toBeTruthy()
-  rerender(<UIProvider>
-    <TenancyFileDrawer tenancy={tenancy} unit={{ id: 'u1', name: 'P3' }} propertyId="p1" propertyName="Haus" depositLine="Keine Kaution vereinbart."
-      onOpenDeposit={() => {}} onEditNote={() => {}} onClose={() => {}} />
-  </UIProvider>)
+  unmount()
+  kind = undefined
+  render(<UIProvider><TenancyFileDrawer tenancyId="t1" name="Müller" propertyId="p1" onJump={() => {}} onClose={() => {}} /></UIProvider>)
   expect(await screen.findByText('Wohnung P3')).toBeTruthy()
 })
