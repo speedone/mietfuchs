@@ -162,7 +162,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
 2. **Kosten** (Reiter Positionen und Überblick & Vorjahr; „Kosten je Wohnung“ steht auf der Seite „Berichte“): Rechnungen pro Abrechnungsjahr erfassen, manuell oder per
    KI-Belegauswertung. Eine Rechnung kann in mehrere Positionen mit unterschiedlichen
    Umlageschlüsseln zerlegt werden (z. B. Wasserrechnung: Grundgebühr + Verbrauch).
-   Optional pro Position: **Lohnanteil nach §35a EStG** (wird dem Mieter bescheinigt). Eine
+   Optional pro Position: **Lohnanteil nach §35a EStG** (wird dem Mieter bescheinigt) und dazu die **Art der
+   Arbeitskosten**: haushaltsnahe Dienstleistung, Handwerkerleistung oder sozialversicherungspflichtige Beschäftigung.
+   Mietfuchs schlägt sie nach Kostenart und Beschreibung vor, du kannst sie ändern. Ein Minijob beim Vermieter zählt als
+   Dienstleistung. Fallen in einer Rechnung beide Arten an, erfasse sie als zwei Positionen. Eine
    Gutschrift wird mit Minus eingetragen. Die Zuführung zur Erhaltungsrücklage einer
    Eigentümergemeinschaft hat eine eigene Kostenart, weil sie steuerlich erst bei Verwendung zählt.
    „Aus 2024 übernehmen …“ (oben rechts, das Vorjahr im Namen) legt die Positionen des Vorjahres mit Kostenart, Beschreibung,
@@ -307,7 +310,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
 6. **Abrechnung**: Pro Mieter die fertige Abrechnung mit Kostenaufstellung, Umlageschlüssel,
    Vorauszahlungen, Saldo, Zahlungsaufforderung (Vermieter, IBAN und Frist aus den Einstellungen
    oder abweichend am Objekt),
-   §35a-Bescheinigung und Vorschlag zur Vorauszahlungsanpassung (§560 BGB). In der Vorlage des Anschreibens (für alle
+   §35a-Bescheinigung (je Art der Arbeitskosten mit Zwischensumme) und Vorschlag zur Vorauszahlungsanpassung (§560 BGB). In der Vorlage des Anschreibens (für alle
    Objekte und abweichend je Objekt) legst du fest, ob der Brief Erhöhungen und Senkungen überhaupt vorschlägt, ab
    welchem Betrag im Monat jeweils und auf welchen Schritt der Vorschlag gerundet wird (1, 5, 10, 20 oder 50 €); darunter
    kündigt er keine Anpassung an. Maßgeblich ist der gerundete Vorschlag; brächte das Runden ihn auf 0 € oder über die
@@ -409,6 +412,15 @@ Kurzfassung steht im [README](../README.md#funktionen).
    etwas, zeigt Mietfuchs die Abweichung je Mieter, und frühere Abschlüsse bleiben im Verlauf. Ist sie
    an die Mieter gegangen, hältst du das mit „Als versendet markieren“ und dem Datum des Versands fest;
    ein Datum nach heute oder vor dem Ende des Abrechnungszeitraums nimmt Mietfuchs nicht an.
+   Ging die Abrechnung an einen Mieter an einem anderen Tag oder noch gar nicht, trägst du das mit „Versand …“ in seiner
+   Zeile ein, auf Wunsch mit dem Weg der Zustellung. Die Fristen laufen je Mieter: Solange einer ohne Versanddatum ist,
+   bleibt die Abrechnungsfrist offen, und das Cockpit nennt ihn. Für die Frist zählt der Zugang beim Mieter; den kennt
+   Mietfuchs nicht, das Versanddatum ist nur eine Näherung.
+   Widerspricht ein Mieter der Abrechnung, trägst du es unter „Mehr“ mit „Einwendung eintragen“ ein: Tag des Eingangs,
+   offen oder erledigt, Notiz. Danach steht die Karte „Einwendungen“ auf der Seite, und das Cockpit nennt jede offene.
+   Bekam der Mieter eine berichtigte Fassung, zählt die, die am Tag des Eingangs schon versendet war. Eine Einwendung nach
+   dem Ende der Einwendungsfrist nimmt Mietfuchs genauso auf, nennt sie „vermutlich verspätet“ und weist auf § 556 Abs. 3
+   Satz 6 BGB hin; fällt das Ende auf ein Wochenende oder einen Feiertag, erst nach dem nächsten Werktag. Ob sie berechtigt ist, entscheidest du; an den Beträgen ändert der Eintrag nichts.
    Die Rückfrage beim Abschließen nennt Zahl und Titel der Warnungen, die noch unter „Zu prüfen“ stehen; Fehler, die
    eine Zahl falsch machen, fragen wie bisher eigens nach. Nach dem Abschluss gibt es zwei Stände: den eingefrorenen
    (was die Mieter bekommen haben) und die heutige Rechnung. Kosten (Positionen, Überblick & Vorjahr), Steuer, Zähler, Mietkonto, Cockpit

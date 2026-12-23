@@ -18,7 +18,7 @@
 // bewusst aufnimmt.
 
 import { storedClaimDesignation } from '../../shared/claims.ts'
-import type { StoredTenantClaim, BillingPeriod, Co2Refund, Co2Statement, CostItem, DegreeDayValue, Equipment, FrozenFuelCarry, FuelDelivery, HeatingEnergy, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InterimGap, LawOverride, Meter, MonthlyInfoRow, OperatingPowerCredit, OperatingPowerDeduction, Payment, PeriodKey, PeriodRules, Property, Reading, StockValue, Tenancy, Unit, LandlordVatStep, MonthVat, InstallmentPlan } from '../../shared/types.ts'
+import type { StoredTenantClaim, SettlementDispatch, BillingPeriod, Co2Refund, Co2Statement, CostItem, DegreeDayValue, Equipment, FrozenFuelCarry, FuelDelivery, HeatingEnergy, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InterimGap, LawOverride, Meter, MonthlyInfoRow, OperatingPowerCredit, OperatingPowerDeduction, Payment, PeriodKey, PeriodRules, Property, Reading, StockValue, Tenancy, Unit, LandlordVatStep, MonthVat, InstallmentPlan } from '../../shared/types.ts'
 import { landlordStatusAt, vatTreatmentAt } from '../../shared/vat.ts'
 import { kindAt } from '../../shared/unitKind.ts'
 import { monthsBetween } from '../../shared/monthlyInfo.ts'
@@ -174,6 +174,7 @@ export type SnapshotCostItem = Pick<
   // Vorwegabzug für Gewerbe (#1015): ein Betrag oder Anteil vorweg auf die Gewerbeeinheiten; fehlend heißt wie bisher.
   | 'commercialShare'
   | 'labor35aCents'
+  | 'labor35aKind'
   // Umsatzsteuer (#316, S1-6a): die Steuer im Betrag, verteilt wie der Betrag (`inputVatCents` der Zeilen).
   | 'inputVatCents'
   // Nur für den Hinweis auf eine mögliche Doppelung (shared/duplicates.ts); verteilt wird nach
@@ -339,7 +340,8 @@ export type FrozenItemSelfUse = { selfCents: number, noBasis: boolean }
 // (`closedAt`, ISO-Zeitpunkt, Spalte NOT NULL). Den Tag liest `absorbedPrepaymentsOf` als Stichtag (#790, Durchsicht
 // von 0e56d579, S1); der Auszug `SnapshotClosedSettlement` selbst trägt ihn nicht, denn ein Schnappschuss eines
 // Zeitraums braucht ihn nicht.
-export type SnapshotClosedArchive = SnapshotClosedSettlement & { period: PeriodKey; closedAt: string }
+// `dispatches`: Versand je Mieter (#699), nur mit Angaben.
+export type SnapshotClosedArchive = SnapshotClosedSettlement & { period: PeriodKey; closedAt: string; dispatches?: readonly SettlementDispatch[] }
 export type SnapshotClosedHeatingArchive = SnapshotClosedArchive & { plantId: string }
 
 // Die Eigenanteile je Position aus den Zeilen des Vermieteranteils. Fehlt einer Zeile die
@@ -661,7 +663,7 @@ export type Snapshot = {
   // Satz 4 CO2KostAufG). Nur gesetzt, wenn es Erstattungen gibt; wer nichts einträgt, hat einen unveränderten
   // Schnappschuss.
   co2Refunds?: Co2Refund[]
-  settlementsSent?: { period: PeriodKey; sentAt: string | null }[]
+  settlementsSent?: { period: PeriodKey; sentAt: string | null; dispatches?: readonly SettlementDispatch[] }[]
   // Die Ausstattung des Objekts (#801, Entwurf 7), nur für den Schlüssel „nach Anzahl der Geräte“. Nur gesetzt, wenn es
   // welche gibt; wer keine einträgt, hat einen unveränderten Schnappschuss.
   equipment?: SnapshotEquipment[]
@@ -1465,7 +1467,7 @@ export function snapshotFor(
   const refundPart = refunds.length > 0
     ? {
         co2Refunds: refunds,
-        settlementsSent: narrowed.closedSettlements.map((c) => ({ period: c.period, sentAt: 'sentAt' in c && typeof c.sentAt === 'string' ? c.sentAt : null })),
+        settlementsSent: narrowed.closedSettlements.map((c) => ({ period: c.period, sentAt: 'sentAt' in c && typeof c.sentAt === 'string' ? c.sentAt : null, ...(c.dispatches ? { dispatches: c.dispatches } : {}) })),
       }
     : {}
   return {

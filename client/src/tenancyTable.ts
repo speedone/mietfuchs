@@ -7,6 +7,7 @@ import { centsSearchText, type TableSpec } from './tableView'
 import { costModelBadge, scheduleNow, scheduleDay } from './tenancyModel'
 import { tenancyPhase } from './tenancyList'
 import { rentIn } from './occupancy'
+import { personStages } from '../../shared/personStages.ts'
 import { INCLUSIVE_NOTE } from './unitTable'
 
 const atDay = <T extends { from: string }>(rows: readonly T[] | undefined, day: string): T | null => scheduleNow(rows ?? [], day).current
@@ -23,7 +24,7 @@ export function tenancyPrepaymentAt(t: Tenancy, today: string): number | null {
   const parts = [t.prepayments, t.heatingPrepayments, t.flatRates].map((list) => rentIn(list, month, t.start.slice(0, 7))).filter((x) => x !== null)
   return parts.length === 0 ? null : parts.reduce((a, b) => a + b, 0)
 }
-const personsAt = (t: Tenancy, today: string): number | null => atDay(t.personHistory, scheduleDay(t, today))?.persons ?? null
+const personsAt = (t: Tenancy, today: string): number | null => atDay(personStages(t), scheduleDay(t, today))?.persons ?? null
 
 // Ob die Miete Nebenkosten enthält: dann zählt sie nicht zur Summe der Kaltmieten (wie in der Tabelle der Wohnungen).
 const inclusive = (t: Tenancy): boolean => t.costModel === 'inclusive' || t.heatingModel === 'inclusive'

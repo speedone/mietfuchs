@@ -47,7 +47,7 @@ import { selfActive, selfFromOf } from '../heating.ts'
 import { captureOf, coversPeriod, hotWaterOf } from '../hca.ts'
 import { and, count, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
-import type { BillingPeriod, CaretakerTaskSpan, CommercialShare, CostItem, EquipmentKind, ExternalBasis, FederalState, HeatingPlant, HeatingPrepaymentOverride, InterimGapStatus, LocalRentEntry, VacancyRentEntry, LockKey, Meter, MeterType, Payment, PeriodKey, PeriodRules, PersonEntry, PrepaymentEntry, Property, Reading, RentEntry, SplitPreviewPart, SpreadYears, Tenancy, Unit, UnitDependents, UnitKind, UnitKindChange, UsageChange, RentChangeReason, RentIndexValue, RentKind } from '../../../shared/types.ts'
+import type { BillingPeriod, CaretakerTaskSpan, CommercialShare, CostItem, EquipmentKind, ExternalBasis, FederalState, HeatingPlant, HeatingPrepaymentOverride, InterimGapStatus, LocalRentEntry, VacancyRentEntry, LockKey, Meter, MeterType, Payment, PeriodKey, PeriodRules, PersonEntry, PrepaymentEntry, Property, Reading, RentEntry, SplitPreviewPart, SpreadYears, Tenancy, Unit, UnitDependents, UnitKind, UnitKindChange, UsageChange, RentChangeReason, RentIndexValue, RentKind, SettlementDispatch } from '../../../shared/types.ts'
 import { cleanLockKeyKind, LOCK_KEY_COUNT_MAX, LOCK_KEY_KIND_MAX, LOCK_KEYS_MAX, lockKeyId } from '../../../shared/lockKeys.ts'
 import { usageChangesOf } from '../../../shared/unitUsage.ts'
 import { isUnitKind, kindChangesOf } from '../../../shared/unitKind.ts'
@@ -73,11 +73,12 @@ import { dropOpenTenancyLetters } from './letters.ts'
 import type { MigratedSettings } from '../ai/settings.ts'
 import { acceptIban } from '../iban.ts'
 import { IBAN_LABELS } from '../../../shared/iban.ts'
-import { lastPerFrom, straightenPersonHistory } from '../schedule.ts'
+import { lastPerFrom, personsOf, straightenPersonHistory } from '../schedule.ts'
 import { compareText } from '../apportion.ts'
 import { openingTakenOverIn } from '../fuelStock.ts'
 import { isSplitPart, SPLIT_TIE, splitByService, splitInputVatParts, type InputVatPart } from '../serviceSplit.ts'
 import { splitBlocker } from '../../../shared/splitPart.ts'
+import { readLabor35aKind } from '../../../shared/labor35a.ts'
 import { COST_NOTE_MAX } from '../../../shared/costItem.ts'
 import { tenancyStamp } from '../../../shared/tenancyStamp.ts'
 import { recordMark } from '../../../shared/recordMark.ts'
@@ -93,6 +94,7 @@ import {
   readClosedSettlements, readCostItems, readHeatingPlants, readMeters, readPayments, readProperties, readReadings, readTenancies,
   readUnits, type StoredClosedSettlement,
 } from './read.ts'
+import { dispatchesByClosing, dispatchesIn, moveClosingRows } from './settlementDispatches.ts'
 import {
   aiSlots, assessmentLines, assessments, baseRents, co2Refunds, co2Statements, depositEntries, co2TenantReliefs, heatingPeriods, closedHeatingSettlementHistory, closedHeatingSettlements, closedSettlementHistory, closedSettlements, COST_KEYS, COST_MODELS, HEATING_MODELS, RENT_CHANGE_REASONS, RENT_DUE_RULES, RENT_KINDS, SELF_SUPPLY_KINDS, costItemAmounts, costItemContract, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, costSources, DEPOSIT_FORMS, DEPOSIT_STATUS, PAYMENT_KINDS, EXTERNAL_MEASURES,
   HCA_SCALES, HEATING_PARTS, OPERATING_POWER, HEATING_ROLES, HEATING_TARGETS, INTERIM_GAP_STATUS, interimReadingGaps, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingSelfSpans, heatingPrepaymentOverrides, heatingPrepayments, heatingSeparateSpans, heatingServiceValues, heatingEstimates,
@@ -783,6 +785,7 @@ function mergeTenancy(current: Tenancy, body: unknown): Tenancy {
   // Rumpf kann beides stehen.
   const start = merged(body, 'start', current.start, (v) => dayInput(DAY_LABELS.start)(v) ?? '')
   const { rentDue, rentDueDay } = mergedRentDue(current, body)
+  const persons = merged(body, 'personHistory', current.personHistory, (v) => readPersonHistory(v, start))
   return {
     id: current.id,
     unitId: merged(body, 'unitId', current.unitId, (v) => asText(v, '')),
@@ -791,8 +794,8 @@ function mergeTenancy(current: Tenancy, body: unknown): Tenancy {
     ...withValue('tenantNumber', merged(body, 'tenantNumber', current.tenantNumber, (v) => nullableLine(v, 'Die Mieternummer') || undefined)),
     // Zahlungsweg (#945): nur Lastschrift wird gespeichert; 'ueberweisung', null und Unbekanntes heißen Überweisung.
     ...withValue('paymentMethod', merged(body, 'paymentMethod', current.paymentMethod, (v) => (v === 'lastschrift' ? 'lastschrift' as const : undefined))),
-    persons: merged(body, 'persons', current.persons, (v) => asNumber(v, 1)),
-    personHistory: merged(body, 'personHistory', current.personHistory, (v) => readPersonHistory(v, start)),
+    persons: personsOf(persons, merged(body, 'persons', current.persons, (v) => asNumber(v, 1))),
+    personHistory: persons,
     start,
     // Ein leerer Auszug heißt wie `null`: Das Mietverhältnis läuft.
     end: merged(body, 'end', current.end, (v) => asNullableFilled(dayInput(DAY_LABELS.end)(v))),
@@ -958,6 +961,8 @@ function mergeCostItem(current: CostItem, body: unknown): CostItem {
     ...(meterRest === undefined ? {} : { meterRest }),
     ...roomSplitField(roomSplitOf(key, has(body, 'roomSplit') ? raw(body, 'roomSplit') : current.roomSplit)),
     labor35aCents: merged(body, 'labor35aCents', current.labor35aCents, asOptionalNumber),
+    // Die Art der Arbeitskosten (#698): nur mit Wert; `null` leert, ein unbekannter Wert gilt als nicht angegeben.
+    ...withValue('labor35aKind', merged(body, 'labor35aKind', current.labor35aKind, readLabor35aKind)),
     invoiceFile: merged(body, 'invoiceFile', current.invoiceFile, asOptionalText),
     // `null` leert, wie bei den übrigen optionalen Feldern (#208).
     serviceFrom: merged(body, 'serviceFrom', current.serviceFrom, asOptionalText),
@@ -3818,7 +3823,7 @@ const tenancyRow = (t: Tenancy) => ({
 const costItemRow = (c: CostItem) => ({
   id: c.id, propertyId: c.propertyId, period: c.period, category: c.category, description: c.description, vendor: orNull(c.vendor),
   amountCents: c.amountCents, key: c.key, directUnitId: c.directUnitId ?? null,
-  meterType: c.meterType ?? null, labor35aCents: orNull(c.labor35aCents), invoiceFile: orNull(c.invoiceFile),
+  meterType: c.meterType ?? null, labor35aCents: orNull(c.labor35aCents), labor35aKind: orNull(c.labor35aKind), invoiceFile: orNull(c.invoiceFile),
   externalMeasure: c.externalBasis?.measure ?? null, externalTotal: c.externalBasis?.total ?? null,
   externalTotalCents: c.externalBasis?.totalCents ?? null,
   participantsLimited: Array.isArray(c.participantUnitIds),
@@ -4620,6 +4625,11 @@ export async function rewriteCostItemFamily(tx: Executor, members: readonly Cost
     }
     await costItemCollection.remove(tx, m.id)
   }
+  // Die Art der Arbeitskosten (#698) gilt für die ganze Rechnung: Fehlt sie am bleibenden Teil, kommt die der
+  // wegfallenden; widersprechen sie sich, gilt sie als nicht angegeben, statt still einer der beiden zu folgen.
+  const kinds = [...new Set([keep, ...unused].flatMap((m) => m?.labor35aKind ?? []))]
+  const kind = kinds.length === 1 ? kinds[0] : undefined
+  if (keep !== undefined && unused.length > 0 && kind !== keep.labor35aKind) await tx.update(costItems).set({ labor35aKind: kind ?? null }).where(eq(costItems.id, keep.id))
   return written
 }
 
@@ -4961,6 +4971,7 @@ export async function reopenSettlement(
       id: historyId, propertyId, period, closedAt: eintrag.closedAt, sentAt: eintrag.sentAt,
       reopenedAt: new Date().toISOString(), settlement: eintrag.settlement,
     })
+    await moveClosingRows(tx, false, eintrag.id, historyId)
     await tx.delete(closedSettlements).where(closedOf(propertyId, period))
     await dropPaidChoices(tx, propertyId, period)
     await alsoInTransaction(tx, eintrag.settlement)
@@ -4968,7 +4979,7 @@ export async function reopenSettlement(
   return true
 }
 
-export type SettlementHistoryEntry = { id: string, closedAt: string, sentAt: string | null, reopenedAt: string, settlement: unknown }
+export type SettlementHistoryEntry = { id: string, closedAt: string, sentAt: string | null, dispatches?: SettlementDispatch[], reopenedAt: string, settlement: unknown }
 
 // Frühere Abschlüsse eines Zeitraums, der zuletzt wiedergeöffnete zuerst.
 export async function settlementHistory(db: Database, propertyId: string, period: PeriodKey): Promise<SettlementHistoryEntry[]> {
@@ -4977,7 +4988,8 @@ export async function settlementHistory(db: Database, propertyId: string, period
     .from(closedSettlementHistory)
     .where(and(eq(closedSettlementHistory.propertyId, propertyId), eq(closedSettlementHistory.period, period)))
     .orderBy(desc(closedSettlementHistory.reopenedAt), desc(sql`rowid`))
-  return rows.map((r) => ({ id: r.id, closedAt: r.closedAt, sentAt: r.sentAt, reopenedAt: r.reopenedAt, settlement: r.settlement }))
+  const dispatches = await dispatchesByClosing(db, 'history')
+  return rows.map((r) => ({ id: r.id, closedAt: r.closedAt, sentAt: r.sentAt, ...dispatchesIn(dispatches, r.id), reopenedAt: r.reopenedAt, settlement: r.settlement }))
 }
 
 // ---------- Was die Sonderrouten brauchen ----------

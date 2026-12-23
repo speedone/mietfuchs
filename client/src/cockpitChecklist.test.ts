@@ -1,7 +1,7 @@
 // Die Bereitschafts-Checkliste des Cockpits (cockpitChecklist.ts), ohne DOM.
 import { assert, expect, test } from 'vitest'
-import type { CostItem, HeatingPlant, Notice, PeriodKey, Property, Settings, Settlement, Statement, Tenancy, TenancyVatStep, Unit } from './types'
-import { cockpitChecklist } from './cockpitChecklist'
+import type { CostItem, HeatingPlant, Notice, PeriodKey, PrepaymentStepItem, Property, Settings, Settlement, Statement, Tenancy, TenancyVatStep, Unit, UpcomingDeadline } from './types'
+import { cockpitChecklist, type ChecklistInput } from './cockpitChecklist'
 import { periodView } from './periodForm'
 import { STAFFEL_CONVERT_CHECK } from './vatConvert'
 import { periodKey, rulesOf, settlementDeadline, settlementPeriod, type PeriodContext } from '../../shared/period.ts'
@@ -15,7 +15,7 @@ const shop: Tenancy = {
   prepayments: [{ from: '2020-01', monthlyCents: 20000 }], prepaymentOverrides: {}, baseRents: [], vat: [step],
 }
 
-function checklist(notices: Notice[], tenancies: Tenancy[] = [shop], closed = false, costs?: { changes: PeriodKey[]; year: number; items: (at: PeriodContext) => CostItem[]; plants?: HeatingPlant[] }) {
+function checklist(notices: Notice[], tenancies: Tenancy[] = [shop], closed = false, costs?: { changes: PeriodKey[]; year: number; items: (at: PeriodContext) => CostItem[]; plants?: HeatingPlant[] }, sent?: { closed: Settlement['closed']; names: string[]; steps?: ChecklistInput['steps']; commercial?: string; claims?: ChecklistInput['claims']; today?: string }, upcoming: ChecklistInput['upcoming'] = null) {
   const view = periodView(costs ? { startMonth: 1, changes: costs.changes } : rulesOf(property), { anchor: null, calendarYear: costs?.year ?? null }, TODAY)
   const statement: Statement = {
     tenancyId: 't1', unitId: 'u1', tenantName: shop.tenantName, unitName: 'Laden', persons: 1, days: 365, personDays: 365,
@@ -25,11 +25,12 @@ function checklist(notices: Notice[], tenancies: Tenancy[] = [shop], closed = fa
   const settlement: Settlement = {
     year: view.year, daysInYear: 365, period: settlementPeriod(view.period), deadline: settlementDeadline(view.period), landlord: { rows: [], totalCents: 0 },
     selfUsedShareCents: 0, totalCostsCents: 10000, warnings: notices.map((n) => n.text), notices, closed: closed ? { closedAt: '2026-11-01T10:00:00.000Z', sentAt: null } : null, statements: [statement],
+    ...(sent ? { closed: sent.closed, statements: sent.names.map((tenantName) => ({ ...statement, tenancyId: tenantName, tenantName, ...(tenantName === sent.commercial ? { unitKind: 'gewerbe' as const } : {}) })) } : {}),
   }
   return cockpitChecklist({
     settings: { landlordName: 'Erika Beispiel', landlordAddress: '', iban: '', paymentDeadlineDays: 30 } as Settings, property, view, settlement,
     units: [unit], tenancies, costItems: costs?.items(view.at) ?? [], meters: [], consumption: [], heatingList: [], plants: costs?.plants ?? [], uploadFiles: null, bookedFiles: new Map(),
-    steps: null, claims: null, today: TODAY, nowMs: Date.parse(`${TODAY}T10:00:00Z`),
+    steps: sent?.steps ?? null, claims: sent?.claims ?? null, upcoming, today: sent?.today ?? TODAY, nowMs: Date.parse(`${sent?.today ?? TODAY}T10:00:00Z`),
   })
 }
 
@@ -115,4 +116,55 @@ test('Plausibilität zum Vorjahr: eine umgestellte Heizperiode vergleicht das Co
   expect(jump.detail).not.toContain('-67')
   // Nur Heizkosten erfasst: Es gibt nichts zu vergleichen, also kein Grün
   expect(row(changed, null)).toMatchObject({ level: 'leer', detail: expect.stringContaining('verschieden lang') })
+})
+
+test('#699: „Abgeschlossen & versendet“ ist erst grün, wenn jeder Mieter seine Abrechnung hat', () => {
+  const row = (own?: string | null) => {
+    const closed = { closedAt: '2026-02-01T10:00:00.000Z', sentAt: '2026-02-10', ...(own === undefined ? {} : { dispatches: [{ tenancyId: 'Berger', ownDate: true, sentAt: own, delivery: null }] }) }
+    const stepOf = (tenantName: string) => ({ tenancyId: tenantName, tenantName, state: 'pending' }) as unknown as PrepaymentStepItem
+    const list = checklist([], [shop], true, undefined, { closed, names: ['Adler', 'Berger'], steps: [stepOf('Adler'), stepOf('Berger')] })
+    return { sent: list.find((c) => c.title === 'Abgeschlossen & versendet') ?? assert.fail('Zeile fehlt'), step: list.find((c) => c.title === 'Vorauszahlung in die Staffel übernehmen')?.detail ?? '' }
+  }
+  expect(row().sent).toMatchObject({ level: 'gruen', detail: 'Rechtzeitig versendet am 10.02.2026; für die Frist nach § 556 BGB zählt der Zugang.' })
+  const open = row(null)
+  expect(open.sent).toMatchObject({ level: 'gelb', cta: 'Versand eintragen', focus: { kind: 'section', section: 'dispatch' } })
+  expect(open.sent.detail).toContain('Noch nicht versendet an Berger; die Frist nach § 556 BGB läuft je Mieter.')
+  // Was der Brief ankündigt, zählt nur bei dem, der ihn hat.
+  expect(open.step).toContain('für Adler eine neue')
+  expect(row('2026-02-20').sent).toMatchObject({ level: 'gruen', detail: 'Rechtzeitig versendet an Adler am 10.02.2026, Berger am 20.02.2026; für die Frist nach § 556 BGB zählt der Zugang.' })
+  expect(row('2027-01-04').sent.level).not.toBe('gruen')
+})
+
+test('#1016: Eine offene Einwendung dieses Zeitraums ist zu tun, eine andere steht nur in „Demnächst fällig“', () => {
+  const o = { kind: 'openObjection' as const, id: 'openObjection:1', date: '2026-03-01', period: periodKey('2025-01'), label: '2025', tenancyId: 'Adler', tenantName: 'Adler', late: false }
+  const row = (items: UpcomingDeadline[]) => checklist([], [shop], true, undefined, { closed: { closedAt: '2026-02-01T10:00:00.000Z', sentAt: '2026-02-10' }, names: ['Adler'] }, { today: TODAY, until: TODAY, items })
+    .find((c) => c.title === 'Einwendungen der Mieter')
+  expect(row([])).toBeUndefined()
+  expect(row([{ ...o, period: periodKey('2024-01') }])).toBeUndefined()
+  expect(row([o, { ...o, id: 'x', tenantName: 'Berger', late: true, heating: 'h1|2024-05' }])).toMatchObject({
+    level: 'gelb', followUp: true, focus: { kind: 'section', section: 'objections' },
+    detail: 'Noch offen: Adler, eingegangen am 01.03.2026 und Berger, eingegangen am 01.03.2026 (Heizkosten), vermutlich verspätet.',
+  })
+  expect(row([{ ...o, heating: 'h1|2024-05' }])?.focus).toEqual({ kind: 'heatingObjections', id: 'h1|2024-05' })
+})
+
+test('#699: Fehlt der Versand nur dem Gewerbemieter, droht keine Frist des § 556, auch nach zwölf Monaten nicht', () => {
+  const closed = { closedAt: '2026-02-01T10:00:00.000Z', sentAt: '2026-02-10', dispatches: [{ tenancyId: 'Laden', ownDate: true, sentAt: null, delivery: null }] }
+  const row = (commercial?: string) => checklist([], [shop], true, { changes: [], year: 2025, items: () => [] }, { closed, names: ['Adler', 'Laden'], today: '2027-02-10', ...(commercial ? { commercial } : {}) })
+    .find((c) => c.title === 'Abgeschlossen & versendet') ?? assert.fail('Zeile fehlt')
+  expect(row()).toMatchObject({ level: 'rot', detail: expect.stringContaining('abgelaufen') })
+  expect(row('Laden')).toMatchObject({ level: 'gelb', detail: expect.stringMatching(/^Noch nicht versendet an Laden\. Anhalt: 31\.12\.2026.*XII ZR 22\/07/) })
+  expect(row('Laden').detail).not.toMatch(/§ 556|abgelaufen/)
+})
+
+test('#699: „Zahlungen aus der Abrechnung“ nennt nur Mieter, denen sie versendet ist', () => {
+  const claim = (tenancyId: string, sentAt: string | null) => ({
+    key: tenancyId, designation: 'x', tenancyId, tenantName: tenancyId, unitName: 'EG', tenancyEnd: null, label: 'Abrechnung 2025', source: { kind: 'property', propertyId: 'haus', period: periodKey('2025-01') },
+    periodTo: '2025-12-31', sentAt, closedOn: '2026-02-01', dueCents: 5000, openCents: 5000, payments: [],
+  })
+  const closed = { closedAt: '2026-02-01T10:00:00.000Z', sentAt: '2026-02-10', dispatches: [{ tenancyId: 'Berger', ownDate: true, sentAt: null, delivery: null }] }
+  const claims = { claims: [claim('Adler', '2026-02-10'), claim('Berger', null)], unassigned: [], staleDesignations: [] } as unknown as ChecklistInput['claims']
+  const row = checklist([], [shop], true, undefined, { closed, names: ['Adler', 'Berger'], claims }).find((c) => c.title === 'Zahlungen aus der Abrechnung') ?? assert.fail('Zeile fehlt')
+  expect(row.detail).toContain('Adler')
+  expect(row.detail).not.toContain('Berger')
 })

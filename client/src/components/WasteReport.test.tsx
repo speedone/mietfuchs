@@ -24,10 +24,12 @@ const report = (countDay: number, includeSelf: boolean, year: number): WasteRepo
 
 let asked: string[]
 let properties: Property[]
+let change: (r: WasteReport) => WasteReport
 let saved: { name: string; text: string }[]
 beforeEach(() => {
   asked = []
   properties = [PROPERTY]
+  change = (r) => r
   saved = []
   sessionStorage.clear()
   let blob: Blob | null = null
@@ -44,7 +46,7 @@ beforeEach(() => {
     if (u.pathname === '/api/properties') return json(properties)
     if (u.pathname === '/api/waste-report') {
       asked.push(String(url))
-      return json(report(Number(u.searchParams.get('day') ?? 1), u.searchParams.get('self') !== '0', Number(u.searchParams.get('year'))))
+      return json(change(report(Number(u.searchParams.get('day') ?? 1), u.searchParams.get('self') !== '0', Number(u.searchParams.get('year')))))
     }
     return json([])
   })
@@ -118,4 +120,32 @@ test('„← Alle Berichte“ schließt ohne Rückfrage', async () => {
   fireEvent.click(screen.getByRole('button', { name: '← Alle Berichte' }))
   expect(close).toHaveBeenCalled()
   expect(screen.queryByText('Änderungen verwerfen?')).toBeNull()
+})
+
+test('weggelassene Garage: graue Zeile unter der Tabelle, keine Warnung; auch, wenn das Objekt sonst leer ist', async () => {
+  change = (r) => ({ ...r, omitted: ['Garage 1'] })
+  const first = await openReport()
+  await within(first).findByRole('table')
+  expect(within(first).getByText(/^Nicht aufgeführt, .*: Garage 1\./).className).toContain('muted')
+  expect(within(first).queryByText('Vor dem Melden prüfen')).toBeNull()
+  cleanup()
+  change = (r) => ({ ...r, groups: [], omitted: ['Garage 1'] })
+  const second = await openReport()
+  await within(second).findByText('In diesem Objekt gibt es keine Wohnung.')
+  expect(within(second).getByText(/^Nicht aufgeführt, .*: Garage 1\./).className).toContain('muted')
+})
+
+test('CSV: die Meldung nennt weggelassene Einheiten, die Datei nicht', async () => {
+  properties = [PROPERTY, { ...PROPERTY, id: 'p2', name: 'Hafenstraße' }]
+  change = (r) => ({ ...r, omitted: ['Garage 1'] })
+  const report = await openReport()
+  await within(report).findByRole('table')
+  fireEvent.click(within(report).getByRole('button', { name: 'Als CSV exportieren' }))
+  expect(await screen.findByText(/Nicht aufgeführt, weil ohne Fläche und ohne Bewohner: Garage 1\.$/)).toBeTruthy()
+  await waitFor(() => expect(saved[0]?.text).toContain('Summe gesamt'))
+  expect(saved[0]?.text).not.toContain('Garage')
+  fireEvent.change(within(report).getByRole('combobox', { name: 'Objekte' }), { target: { value: 'all' } })
+  await within(report).findByRole('table', { name: /, Hafenstraße$/ })
+  fireEvent.click(within(report).getByRole('button', { name: 'Als CSV exportieren' }))
+  expect(await screen.findByText(/ohne Bewohner: Lindenweg · Garage 1(, | und )Hafenstraße · Garage 1\.$/)).toBeTruthy()
 })

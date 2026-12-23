@@ -22,6 +22,9 @@ meters, readings, payments`, durch [db/repository.ts](../../server/src/db/reposi
 Fremdschlüssel. Alle Datenrouten nehmen `?property=`. Die übrigen Routen stehen in index.ts, die
 Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt:
 
+- `persons` am Mietverhältnis folgt der letzten Stufe von `personHistory` (#1206, `personsOf` in schedule.ts, beim Speichern und
+  Lesen): `PUT` nur mit `persons` ändert bei vorhandener Staffel nichts, ohne Staffel gilt die Zahl ab Einzug
+  (`personStages` in shared/personStages.ts).
 - `POST /api/tenancies/:id/change`: Mieterwechsel (Ende, Zwischenablesungen, Nachmieter) in einer
   Transaktion, ganz oder gar nicht (`changeTenant`). `contact` (#229) setzt neue Anschrift, E-Mail und Telefon des
   ausziehenden Mieters in den vorhandenen Feldern, nur die mitgeschickten Schlüssel, leer entfernt; falsche Art oder über
@@ -50,6 +53,11 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
 - `/api/restore` setzt **keinen vorhandenen Stand voraus** (auf einem frischen Rechner wird am
   häufigsten wiederhergestellt): Sicherheitskopien nur, wo es etwas zu sichern gab, den Belegordner
   legt die Route selbst an. Geprüft wird vor jedem Überschreiben (siehe db/CLAUDE.md).
+- `PUT /api/settlement/:period/dispatch/:tenancyId` und `…/heating-settlement/:plant/:period/dispatch/:tenancyId` (#699):
+  Versand eines Mieters (`ownDate`, `sentAt`, `delivery`, `confirmOffset`, `ifUnchanged`); was der Rumpf nicht nennt, behält seinen Wert (`ownDate` ohne `sentAt` nur, wenn schon ein eigenes Datum gespeichert ist, sonst 400). Regeln in zeitraum-fristen.md, „Versand je Mieter“.
+- `GET/POST …/objections` und `PUT/DELETE …/objections/:id` unter denselben beiden Pfaden (#1016): Einwendungen; jede Antwort ist
+  die ganze Liste (`SettlementObjections`) samt den Mietern, für die sich eine eintragen lässt, mit
+  ihren Fassungen. PUT ändert nur die genannten Angaben, `note: null` leert die Notiz; ein geänderter Tag des Eingangs kann die Fassung wechseln.
 - `/api/settlement/:period/close` (POST/PUT/DELETE) friert die Abrechnung samt `sentAt` ein; `GET`
   liefert dann den eingefrorenen Stand und daneben in `deviation` je Mieter, was die heutige
   Berechnung anders ergäbe ([settlementDiff.ts](../../server/src/settlementDiff.ts); unlesbar heißt „nicht
@@ -127,7 +135,7 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   letzte Tag), `self=0` zählt selbst genutzte Wohnungen nicht, `format=csv` die Datei (BOM, `;`, CRLF, je Eingang eine
   Zeile „Summe Eingang“, am Ende „Summe gesamt“). Regeln im Kopf von wasteReport.ts: Personen aus `personHistory` am
   Zähltag, frei 0 mit Status `vacant`, selbst genutzt `selfPersons` (`self`/`selfExcluded`), Nicht-Wohnungen
-  `notDwelling` (ganzjährig: weggelassen), Zähltage vor `ownershipTransferOn` oder ab `archivedOn` `outside` (shared/countWindow.ts,
+  `notDwelling` (ganzjährig: weggelassen; ohne gewählte Art auch 0 m² und nie Bewohner, #1204; deren Namen in `omitted`, die CSV nennt sie nicht), Zähltage vor `ownershipTransferOn` oder ab `archivedOn` `outside` (shared/countWindow.ts,
   wie der Leerstand, aber nicht nur bis heute; `counted` in der Antwort nur dann, `null` ohne gezählten Monat), Zimmer unter der Anschrift ihrer Wohnung (`roomName`), die Wohnung mit Zimmern
   selbst nicht. Gruppiert nach `unitAddress(entranceOf(…))` (shared/landlord.ts), verglichen über alle Teile (Postleitzahl und Ort nach `splitAddress`, „10 a“ wie „10a“), nie nach
   der Anschrift für den Schriftverkehr. Durchsicht: `overlap` an der Zelle (`tenancyOverlaps`, beide zählen),

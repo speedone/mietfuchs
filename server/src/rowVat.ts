@@ -129,7 +129,7 @@ export function makeSyntheticItem(
   vat: RowVat,
   ledger: VatLedger,
 ): BuiltItem {
-  const { labor35aCents: _labor, serviceFrom: _from, serviceTo: _to, inputVatCents: _vat, tenancyAmountsVat: _amountsVat, ...rest } = template
+  const { labor35aCents: _labor, labor35aKind: _laborKind, serviceFrom: _from, serviceTo: _to, inputVatCents: _vat, tenancyAmountsVat: _amountsVat, ...rest } = template
   const cents = centsOf(vat)
   const { description, ...head } = fields
   const item = { ...rest, ...head, ...(cents !== null && cents !== 0 ? { inputVatCents: cents } : {}), description } as BuiltItem

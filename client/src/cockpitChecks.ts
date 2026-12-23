@@ -144,11 +144,13 @@ export const nothingToSettle = (s: { statements: readonly unknown[]; notSettled?
 // abgeschlossen, aber nicht versendet, mit der Frist des § 556 Abs. 3 BGB, die weiterläuft; versendet nach
 // Ablauf der Frist ausdrücklich so.
 export const SENT_CHECK = 'Abgeschlossen & versendet'
-export function cockpitSubtitle({ loaded, fresh, open, sentAt = null, closed = false, deadline = null, start = null }: {
+export function cockpitSubtitle({ loaded, fresh, open, sentAt = null, missing = [], closed = false, deadline = null, start = null }: {
   loaded: boolean
   fresh: boolean
   open: readonly string[]
+  // Der Tag, an dem der letzte Mieter seine Abrechnung bekam; null, solange sie einem fehlt (#699, `missing`: die Namen)
   sentAt?: string | null
+  missing?: readonly string[]
   closed?: boolean
   // Frist nach § 556 Abs. 3 BGB (ISO)
   deadline?: string | null
@@ -168,6 +170,7 @@ export function cockpitSubtitle({ loaded, fresh, open, sentAt = null, closed = f
     if (deadline !== null && sentAt > deadline) return `Versendet am ${fmtDate(sentAt)}, nach Ablauf der Frist (${fmtDate(deadline)})${tail}`
     return `Versendet am ${fmtDate(sentAt)}; ${rest}`
   }
+  if (closed && missing.length > 0) return `Noch nicht versendet an ${andList(missing)}${deadline ? ` (Frist am ${fmtDate(deadline)})` : ''}${tail}`
   if (closed) return `Abgeschlossen, Versanddatum fehlt${deadline ? ` (Frist am ${fmtDate(deadline)})` : ''}${tail}`
   if (open.length === 0) return 'Nichts mehr offen.'
   return `Noch ${countOf(open.length, 'Punkt', 'Punkte')} offen.`

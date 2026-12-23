@@ -1,6 +1,7 @@
 // Sortierung, Suche und Filter der Kostenpositionen (#1051, Entwurf Abschnitt 3). Ohne Sortierung und Eingrenzung bleibt
 // die Liste je Beleg gruppiert; sortiert oder eingegrenzt steht sie flach (Kosten.tsx).
 import type { CostItem, Unit } from '../../shared/types.ts'
+import { LABOR_35A_LABELS } from '../../shared/labor35a.ts'
 import { isNotAllocable } from './types'
 import { keyListText } from './costForm'
 import { RUNNING_PERIOD_NOTE } from './heatingSettlementView'
@@ -24,6 +25,8 @@ export function costTableSpec(units: readonly Pick<Unit, 'id' | 'name'>[], runni
       { id: 'receipt', label: 'Beleg', value: (i) => (i.invoiceFile ? 'ja' : 'nein'), in: ['print', 'csv'] },
       { id: 'hint', label: 'Hinweis', value: (i) => (running(i) ? RUNNING_PERIOD_NOTE : null), in: ['print', 'csv'] },
       { id: 'note', label: 'Notiz', value: (i) => i.note ?? null, in: ['print', 'csv'] },
+      // Neue Spalten nur am Ende, damit keine bestehende ihre Stelle wechselt.
+      { id: 'laborKind', label: 'Art der Arbeitskosten', value: (i) => (i.labor35aCents ? LABOR_35A_LABELS[i.labor35aKind ?? 'ohneAngabe'] : null), in: ['csv'] },
     ],
     groupings: [
       { id: 'category', label: 'Kostenart', of: (i) => ({ key: i.category, label: i.category }) },

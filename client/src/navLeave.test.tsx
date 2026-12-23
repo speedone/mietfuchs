@@ -200,6 +200,7 @@ test('„Hier beheben →“ mit ungespeicherter Änderung fragt; Abbrechen blei
     const path = url.split('?')[0] ?? ''
     if (path === `/api/settlement/${year}`) return new Response(JSON.stringify(settlement), { status: 200, headers: { 'content-type': 'application/json' } })
     if (path === `/api/settlement/${year}/history`) return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } })
+    if (path === `/api/settlement/${year}/objections`) return new Response('{"objections":[],"tenants":[]}', { status: 200, headers: { 'content-type': 'application/json' } })
     return inner(url, init)
   })
   render(<App />)

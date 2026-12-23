@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AssessmentView, BookingPreview, EquipmentKind, MeterType, Unit } from '../types'
 import { errorText, fmtEuro } from '../api'
 import {
-  ampelNote, bookDecisions, lineVatNote, editedGreenLines, bookedLines, categoryOptions, combinableLines, linkAllRows, openCredits, sameReceiptTargets, changeAssessmentYear, decisionsOf, fromSameReceipt, initialRows, linesShape, linkChoices, noteGroups, openReasons, planDecisions, previewLines, bookingTarget, reasonChips, shownRow, withConfirmed, yearOptions, confirmLabel, PREPAID_ADVICE, taxUnitChoices, taxUnitPatch, type RowAction, type RowDraft,
+  ampelNote, bookDecisions, lineVatNote, editedGreenLines, bookedLines, categoryOptions, combinableLines, linkAllRows, openCredits, sameReceiptTargets, changeAssessmentYear, decisionsOf, fromSameReceipt, initialRows, linesShape, linkChoices, noteGroups, openReasons, planDecisions, previewLines, shownLaborKind, bookingTarget, reasonChips, shownRow, withConfirmed, yearOptions, confirmLabel, PREPAID_ADVICE, taxUnitChoices, taxUnitPatch, type RowAction, type RowDraft,
 } from '../assessment'
 import { aiPositionDefaults, type KeyContext } from '../costForm'
 import AiKeyCell from './AiKeyCell'
@@ -21,6 +21,7 @@ import { ErrorSummary, useFormError } from './ErrorSummary'
 import { NoticeBox } from './Notice'
 import { receiptHref } from '../eInvoiceView'
 import Term from './Term'
+import Labor35aKindField from './Labor35aKindField'
 import CombineLinesDrawer from './CombineLinesDrawer'
 import { showsTaxUnitField } from '../../../shared/costItem.ts'
 
@@ -257,7 +258,7 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
       )}
       {a.laborFromTotal && (
         <NoticeBox level="warning" action={<>
-          Der Arbeitskostenanteil nach § 35a EStG stand nur als ein Betrag auf der Rechnung. Mietfuchs hat ihn nach Beträgen auf die Positionen verteilt; Fahrtkosten und Material gehören streng genommen nicht dazu.
+          Der Arbeitskostenanteil nach § 35a EStG stand nur als ein Betrag auf der Rechnung. Mietfuchs hat ihn nach Beträgen auf die Positionen verteilt; Material gehört nicht dazu, Maschinen- und Fahrtkosten schon.
         </>} />
       )}
       <Table className="assessment-table row-groups">
@@ -314,6 +315,7 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
               )
             }
             const s = line.suggestion
+            const laborKind = shownLaborKind(row, line)
             return (
               <tbody key={line.idx}>
                 {/* Zwei Zeilen je Position (M10 aus #341): „Was geschieht?“ mit den langen Einträgen zum Verknüpfen über drei
@@ -368,6 +370,11 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
                       {row.category === '' && <option value="">Bitte wählen</option>}
                       {categoryOptions(row.category).map((c) => <option key={c}>{c}</option>)}
                     </select>
+                    {/* #698: unter der Kostenart, aus der sie vorgeschlagen ist (die Betragsspalte ist zu schmal); beim Verknüpfen
+                        nur, wenn die Position noch keine nennt (`shownLaborKind`) */}
+                    {laborKind !== null && (
+                      <Labor35aKindField compact value={laborKind.kind} suggested={laborKind.suggested} onChange={(labor35aKind) => patch(line.idx, { labor35aKind })} />
+                    )}
                   </td>
                   <td data-label="Umlageschlüssel">
                     <AiKeyCell position={row} units={units} meterTypes={meterTypes} deviceKinds={deviceKinds} onChange={(p) => patch(line.idx, p)} />

@@ -78,6 +78,7 @@ import type { NavTarget } from '../nav'
 import HeatingCard from '../components/HeatingCard'
 import { focusOpener, useDrawerTarget, useFocusTarget, useNewTarget, useScrollToFocus, useSectionJump, type FocusProps, type JumpTarget } from '../focus'
 import { splitTenancies } from '../tenancyList'
+import { personStages } from '../../../shared/personStages.ts'
 import { tenancyStamp } from '../../../shared/tenancyStamp.ts'
 import { ifUnchanged, isStale, staleText, useSeenRecord, type StaleFields } from '../staleRecord'
 import { salutationOf } from '../../../shared/letter.ts'
@@ -202,7 +203,7 @@ function tenancyToForm(t: Tenancy): TenancyForm {
     id: t.id,
     unitId: t.unitId,
     tenantName: t.tenantName,
-    personHistory: (t.personHistory ?? [{ from: t.start, persons: t.persons }]).map((p) => ({
+    personHistory: personStages(t).map((p) => ({
       from: p.from,
       persons: String(p.persons),
     })),
@@ -1059,7 +1060,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
       <td data-label="Wohnung">{unitById.get(t.unitId)?.name ?? '-'}</td>
       {/* #991 Schritt 3: heutiger Wert (beendet: am Auszug) und die nächste Änderung; die Staffel steht im Fenster */}
       <td className="num" data-label="Personen">
-        <span className="nowrap">{scheduleText(t.personHistory ?? [], scheduleDay(t, localToday()), (p) => String(p.persons), 'day', t.end) ?? '-'}</span>
+        <span className="nowrap">{scheduleText(personStages(t), scheduleDay(t, localToday()), (p) => String(p.persons), 'day', t.end) ?? '-'}</span>
       </td>
       <td data-label="Zeitraum">
         {fmtDate(t.start)} – {t.end ? fmtDate(t.end) : 'laufend'}

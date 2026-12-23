@@ -77,6 +77,13 @@ test('co2.refund-late: Anzeige mehr als zwölf Monate nach der Abrechnung des Li
   assert.equal(r.notices.find((n) => n.code === 'co2.refund-late')?.level, 'hint')
 })
 
+test('#699: Ob eine frühere Abrechnung noch offen war, richtet sich nach dem Versand an diesen Mieter', () => {
+  const own = (sentAt: string | null) => ({ ...snap([refund()], VERSANDT_2024), settlementsSent: [{ period: periodKey('2024-01'), sentAt: '2025-02-15', dispatches: [{ tenancyId: 't', ownDate: true, sentAt, delivery: null }] }] })
+  assert.ok(!codes(computeSettlement(snap([refund()], VERSANDT_2024))).includes('co2.refund-not-next'))
+  assert.match(textOf(computeSettlement(own(null)), 'co2.refund-not-next'), /die für 2024/)
+  assert.ok(!codes(computeSettlement(own('2025-02-20'))).includes('co2.refund-not-next'))
+})
+
 test('co2.refund-not-next: Die Abrechnung 2024 war bei der Anzeige noch offen; ohne vereinbarte Vorauszahlung kein Verrechnen', () => {
   assert.match(textOf(computeSettlement(snap([refund()])), 'co2.refund-not-next'), /die für 2024/)
   const ohneVZ = computeSettlement(snap([refund()], VERSANDT_2024, { tenancies: [mieter({ prepayments: [] })] }))

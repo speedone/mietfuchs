@@ -13,6 +13,7 @@ import { sql } from 'drizzle-orm'
 import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 import type {
   ArchiveReason,
+  Labor35aKind,
   PaymentMethod,
   CaretakerTask,
   RentLetterBlock,
@@ -209,6 +210,9 @@ const notNegative = (name: string, column: string) => check(name, sql.raw(`"${co
 // Vergleich mit NULL ist unbekannt, nicht falsch.
 const oneOf = (name: string, column: string, values: readonly string[]) =>
   check(name, sql.raw(`"${column}" IN (${values.map((v) => `'${v.replace(/'/g, "''")}'`).join(', ')})`))
+
+// Prüfbedingung „ein Tag JJJJ-MM-TT“ nach der Form; NULL lässt sie durch.
+const dayCheck = (name: string, column: string) => check(name, sql.raw(`"${column}" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'`))
 
 // Prüfbedingung „ein Zeitraumschlüssel 'JJJJ-MM' mit Monat 01 bis 12“ (#208, G-C3). Ob es diesen
 // Zeitraum für das Objekt gibt, weiß die Datenbank nicht; das prüft repository.ts beim Schreiben,
@@ -1515,6 +1519,10 @@ export const costItems = sqliteTable(
     // Notiz des Vermieters (Discussion #703, Schritt 0137): NULL heißt keine. Die Länge prüft das Repository
     // (`COST_NOTE_MAX`); eine Bedingung hier hätte die ganze Tabelle neu bauen lassen, für eine Angabe, die nichts verteilt.
     note: text('note'),
+    // Art der Arbeitskosten nach § 35a EStG (#698): `beschaeftigung`, `dienstleistung` oder `handwerk`, NULL heißt nicht
+    // angegeben. Ohne CHECK, weil sie die ganze Tabelle neu bauen ließe, für eine Angabe, die nichts verteilt: Schreiben
+    // prüft das Repository (`readLabor35aKind`), und read.ts liest einen unbekannten Wert als „nicht angegeben“.
+    labor35aKind: text('labor_35a_kind').$type<Labor35aKind>(),
   },
   (t) => [
     // Der einzige Filter, den der Schnappschuss wirklich setzt: die Kostenpositionen eines
@@ -2546,6 +2554,66 @@ export const closedSettlementHistory = sqliteTable(
     periodKeyCheck('closed_settlement_history_period_valid', 'period'),
     // Unqualifiziert, aus demselben Grund wie oben.
     check('closed_settlement_history_settlement_is_json', sql.raw('json_valid("settlement")')),
+  ],
+)
+
+// Worauf sich eine Angabe zu einer hinausgegangenen Abrechnung bezieht (#699, #1016): genau ein Abschluss, der geltende oder
+// ein früherer, des Objekts oder einer Heizanlage. Beim Wiederöffnen rückt die Zeile auf den Verlauf (`moveClosingRows` in
+// settlementDispatches.ts) und bleibt bei der Fassung, die der Mieter bekommen hat. `tenancy_id` ohne Fremdschlüssel wie in den
+// eingefrorenen Ständen: Wer ein Mietverhältnis löscht, darf nicht still „noch nicht versendet“ zu „versendet“ machen.
+const closingRef = () => ({
+  closedId: text('closed_id').references(() => closedSettlements.id, { onDelete: 'cascade' }),
+  historyId: text('history_id').references(() => closedSettlementHistory.id, { onDelete: 'cascade' }),
+  heatingClosedId: text('heating_closed_id').references(() => closedHeatingSettlements.id, { onDelete: 'cascade' }),
+  heatingHistoryId: text('heating_history_id').references(() => closedHeatingSettlementHistory.id, { onDelete: 'cascade' }),
+  tenancyId: text('tenancy_id').notNull(),
+})
+const closingCheck = (name: string) =>
+  check(name, sql.raw('("closed_id" IS NOT NULL) + ("history_id" IS NOT NULL) + ("heating_closed_id" IS NOT NULL) + ("heating_history_id" IS NOT NULL) = 1'))
+
+// Versand je Mieter (#699), nur wo er vom gemeinsamen Datum abweicht (`own_date`: eigenes Datum, NULL heißt „noch nicht
+// versendet“) oder die Zustellung notiert ist. Ohne Zeile gilt `sent_at` des Abschlusses.
+export const settlementDispatches = sqliteTable(
+  'settlement_dispatches',
+  {
+    id: text('id').primaryKey().notNull(),
+    ...closingRef(),
+    ownDate: integer('own_date', { mode: 'boolean' }).notNull(),
+    sentAt: text('sent_at'),
+    delivery: text('delivery'),
+  },
+  (t) => [
+    uniqueIndex('settlement_dispatches_closed_idx').on(t.closedId, t.tenancyId),
+    uniqueIndex('settlement_dispatches_history_idx').on(t.historyId, t.tenancyId),
+    uniqueIndex('settlement_dispatches_heating_closed_idx').on(t.heatingClosedId, t.tenancyId),
+    uniqueIndex('settlement_dispatches_heating_history_idx').on(t.heatingHistoryId, t.tenancyId),
+    closingCheck('settlement_dispatches_closing_valid'),
+    dayCheck('settlement_dispatches_sent_at_valid', 'sent_at'),
+    check('settlement_dispatches_own_date_valid', sql.raw('"own_date" = 1 OR ("sent_at" IS NULL AND "delivery" IS NOT NULL)')),
+  ],
+)
+
+// Einwendungen des Mieters gegen eine versendete Abrechnung (#1016, § 556 Abs. 3 Satz 5 BGB): eingegangen am, Stand, Notiz;
+// mehrere je Mieter möglich. `tenant_name`: der Name aus dem eingefrorenen Stand, damit sie auch ohne Mietverhältnis lesbar
+// bleibt. Ob sie verspätet ist, steht hier nicht; das rechnet objections.ts aus dem Versanddatum.
+export const settlementObjections = sqliteTable(
+  'settlement_objections',
+  {
+    id: text('id').primaryKey().notNull(),
+    ...closingRef(),
+    tenantName: text('tenant_name').notNull(),
+    receivedOn: text('received_on').notNull(),
+    status: text('status', { enum: ['open', 'done'] }).notNull(),
+    note: text('note'),
+  },
+  (t) => [
+    index('settlement_objections_closed_idx').on(t.closedId),
+    index('settlement_objections_history_idx').on(t.historyId),
+    index('settlement_objections_heating_closed_idx').on(t.heatingClosedId),
+    index('settlement_objections_heating_history_idx').on(t.heatingHistoryId),
+    closingCheck('settlement_objections_closing_valid'),
+    dayCheck('settlement_objections_received_on_valid', 'received_on'),
+    check('settlement_objections_status_valid', sql.raw(`"status" IN ('open', 'done')`)),
   ],
 )
 
@@ -3706,7 +3774,6 @@ export const INVOICE_KINDS = exactly<InvoiceKind>()(['B', 'H', 'D', 'K'] as cons
 
 const monthCheck = (name: string, column: string) =>
   check(name, sql.raw(`"${column}" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]' AND CAST(substr("${column}", 6, 2) AS INTEGER) BETWEEN 1 AND 12`))
-const dayCheck = (name: string, column: string) => check(name, sql.raw(`"${column}" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'`))
 
 // Status des Vermieters ab Tag (Einstellungen). Eigene Tabelle mit `from` als Schlüssel (E23): Zwei Stufen am selben Tag
 // gibt es nicht. Ohne Zeile gilt `none`, das bisherige Verhalten.

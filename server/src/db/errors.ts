@@ -168,6 +168,14 @@ const OWN_CHECK_MESSAGES: Readonly<Record<string, string>> = {
   payments_designated_claim_valid: 'Eine Zahlung lässt sich nur als „Forderung“ einer Forderung zuordnen. Bitte wählen Sie bei „Für Forderung“, auf welche Forderung der Mieter gezahlt hat.',
   payments_claim_fields_valid: 'Eine Zahlung auf eine Forderung gilt keinem Monat der Miete. Bitte lassen Sie „Für Monat“ leer.',
   payments_designated_settlement_valid: 'Eine Zahlung lässt sich nur als „Nachzahlung oder Guthaben aus der Abrechnung“ einer Abrechnung zuordnen. Bitte wählen Sie bei „Für Abrechnung“ eine abgeschlossene Abrechnung oder keine.',
+  // #699: Versand je Mieter; die Routen prüfen vorher, die Bedingungen sind das Netz.
+  settlement_dispatches_closing_valid: 'Der Versand gehört zu genau einer abgeschlossenen Abrechnung. Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.',
+  settlement_dispatches_sent_at_valid: 'Das Versanddatum ist kein Datum in der Form JJJJ-MM-TT. Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.',
+  settlement_dispatches_own_date_valid: 'Ohne eigenes Versanddatum gilt das gemeinsame Datum der Abrechnung. Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.',
+  // #1016: Einwendungen des Mieters; die Routen prüfen vorher, die Bedingungen sind das Netz.
+  settlement_objections_closing_valid: 'Die Einwendung gehört zu genau einer abgeschlossenen Abrechnung. Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.',
+  settlement_objections_received_on_valid: 'Der Tag des Eingangs ist kein Datum in der Form JJJJ-MM-TT. Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.',
+  settlement_objections_status_valid: 'Eine Einwendung ist offen oder erledigt. Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.',
   cost_items_heating_part_category_valid: '„Brennstoff/Energie“ gibt es nur bei der Kostenart „Heizung und Warmwasser“.',
   // Logo und Briefpapier (#415, Teil 2b): die Route prüft vorher, die Bedingungen sind das Netz.
   letter_design_id_valid: 'Die Gestaltung der Installation hat genau eine Zeile. Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.',

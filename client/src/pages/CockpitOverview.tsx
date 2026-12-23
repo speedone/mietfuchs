@@ -2,6 +2,7 @@
 // darunter „Demnächst fällig“ über alle Objekte und einmal die Erinnerung ans Backup. Nur ab dem zweiten Objekt
 // erreichbar (Cockpit.tsx). Geladen werden je Objekt dieselben Antworten wie für sein Cockpit, nur für den Zeitraum, in
 // dem es nach dem Wechsel stünde; gerechnet wird in propertyOverview.ts mit der Checkliste des Cockpits.
+import { settlementDispatch } from '../dispatchView'
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import type { CostItem, HeatingPlant, HeatingSettlementInfo, Meter, PrepaymentStepPlan, Property, Settings, Settlement, SettlementClaims, Tenancy, Unit, UpcomingDeadlines, UploadCoverage } from '../types'
 import type { NavTarget } from '../nav'
@@ -63,7 +64,7 @@ async function loadProperty(property: Property, view: PeriodView, signal: AbortS
       api<SettlementClaims>(at('/api/settlement-claims'), { signal }).then((c) => (c && Array.isArray(c.claims) ? c : null), () => null),
     ])
     // #762: der Plan von „In die Staffel übernehmen“ nur nach dem Versand mit Anschreiben, wie im Cockpit; nur lesend
-    const steps = settlement.closed?.sentAt && settlement.letters
+    const steps = settlementDispatch(settlement)?.last && settlement.letters
       ? await api<PrepaymentStepPlan>(at(`/api/settlement/${view.param}/prepayment-steps/plan`), { method: 'POST', body: JSON.stringify({}), signal })
         .then((p) => (Array.isArray(p?.items) ? p.items : null), () => null)
       : null

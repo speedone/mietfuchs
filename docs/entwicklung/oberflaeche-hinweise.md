@@ -158,7 +158,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   keine Filter), rechnet nichts. Es gibt keinen Filter auf Einheiten (weggelassene Wohnungen wären eine falsche Meldung) und keine Summe über
   mehrere Objekte (jedes ist eine eigene Meldung). Blatt über `wastePrint`; Monatsspalten tragen `wraps`, weil Zellen auch Worte
   enthalten. Über mehrere Objekte beginnt jedes auf einer neuen Seite mit seinem Namen im Tabellenkopf (`ownPage`). Was vor dem Melden zu prüfen ist (Überschneidung,
-  Personenzahl fehlt, Einzugsdatum fehlt), nennt `wasteIssues` über der Tabelle und im Blatt. Druckbreite: Fall
+  Personenzahl fehlt, Einzugsdatum fehlt), nennt `wasteIssues` über der Tabelle und im Blatt; was ohne gewählte Art als Garage fehlt, nennt `wasteOmitted` grau darunter (#1204). Druckbreite: Fall
   `muellmeldung` in scripts/print-width-views.mjs. Das Feld „Anschrift des
   Eingangs“ im Formular der Wohnung (`UNIT_ADDRESS_HINT`, unitForm.ts) speist Gruppen und Briefanschrift; die Prüfung der
   Anschrift vor dem Versand (`addressCheck`/`addressFindings` in landlord.ts) vergleicht mit `premisesOf`. Ein Zimmer
@@ -497,7 +497,7 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   Anschrift und Fläche aus dem Anschreiben (`premises`, eingefroren, vorher abgeschlossen ohne). Der Zeitraum steht nur
   dort. **Ergebniskasten** (`resultRows`) darunter, die Nachzahlung neutral fett. Die Sätze zu Zahlung, Erstattung,
   § 560 und Belegeinsicht stehen nur im Anschreiben; unter der Tabelle die Tabelle nach § 35a EStG (`labor35aTable`:
-  Leistung, Gesamtbetrag, Lohnanteil, Ihr Anteil; Rechnungsbetrag und Lohnanteil aus `labor35a` des Anschreibens, fehlt
+  Leistung, Gesamtbetrag, Lohnanteil, Ihr Anteil; mit Angabe zur Art je Art eine Gruppe mit Zwischensumme, #698, siehe kosten.md; Rechnungsbetrag und Lohnanteil aus `labor35a` des Anschreibens, fehlt
   es, nur Leistung und Ihr Anteil). **Informationsblock** (`infoRows`): Ansprechpartner, Kontakt (`contactRows` trennt das
   freie Feld an Umbruch und Semikolon, an einem Komma nur vor einer erkannten Telefonnummer oder E-Mail), „Ort, Datum“.
   Eine E-Mail darf nach dem @ und vor jedem Punkt umbrechen (`breakAfterAt` in Letter.tsx, #691); `overflow-wrap:

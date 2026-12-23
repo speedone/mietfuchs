@@ -34,7 +34,8 @@
 
 import { plantRules, settledSeparately } from '../../shared/heatingPeriod.ts'
 import { periodLabel, periodOfKey, rulesOf } from '../../shared/period.ts'
-import type { BillingPeriod, HeatingPlant, Payment, PeriodKey, Property, SettlementClaim, SettlementClaims, SettlementClaimSource, Tenancy, Unit, UnassignedSettlementPayment } from '../../shared/types.ts'
+import { tenantSentAt } from '../../shared/sentAt.ts'
+import type { BillingPeriod, HeatingPlant, Payment, PeriodKey, Property, SettlementClaim, SettlementClaims, SettlementClaimSource, SettlementDispatch, Tenancy, Unit, UnassignedSettlementPayment } from '../../shared/types.ts'
 import { compareText } from './apportion.ts'
 import { standExtract } from './db/standText.ts'
 import { openFrozen } from './frozenStand.ts'
@@ -105,7 +106,7 @@ export function withArrearsOffsets<O extends { key: string; tenancyId: string; p
   })
 }
 
-type ClosedArchive = { period: PeriodKey; closedAt: string; sentAt: string | null; settlement: unknown }
+type ClosedArchive = { period: PeriodKey; closedAt: string; sentAt: string | null; dispatches?: SettlementDispatch[]; settlement: unknown }
 
 // Je Mietverhältnis die Summe der `balanceCents` seiner Mieterabrechnungen im Archivstück. Vorsichtig gelesen: Eine
 // frühere Version kann es geschrieben haben (wie `balanceOf` in db/deposits.ts). `heating`: nur die Mieterabrechnungen der
@@ -238,7 +239,7 @@ export function closedBalancesOf(input: {
       if (cents === 0 && later <= 0 && !input.designated?.has(key)) continue
       const label = heating ? `Abrechnung Heizkosten ${periodLabel(p)}` : `Abrechnung ${periodLabel(p)}`
       out.push({
-        key, tenancyId, label, periodTo: p.to, sentAt: c.sentAt, closedOn: c.closedAt.slice(0, 10), dueCents: cents === 0 ? 0 : -cents, source,
+        key, tenancyId, label, periodTo: p.to, sentAt: tenantSentAt(c, tenancyId), closedOn: c.closedAt.slice(0, 10), dueCents: cents === 0 ? 0 : -cents, source,
         ...(later > 0 ? { laterPrepaymentCents: later } : {}),
         ...(input.designated?.has(key) ? { designatedPayment: true as const } : {}),
         ...(vat.has(tenancyId) ? { dueVatCents: -(vat.get(tenancyId) ?? 0) } : {}),

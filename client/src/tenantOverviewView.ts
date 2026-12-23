@@ -3,6 +3,7 @@
 // nichts, Beträge und Zeilen stammen vom Server (server/src/tenantOverview.ts). Das Ergebnis steht in Worten über
 // `resultText` der Seite Abrechnung, nie als Vorzeichen.
 import { fmtDate, fmtEuro } from './api'
+import { andList } from '../../shared/wording.ts'
 import { monthName } from '../../shared/monthlyInfo.ts'
 import { withheldNote } from '../../shared/adjustRules.ts'
 import type { OverviewRow, OverviewSettledRow, OverviewState } from '../../shared/tenantOverview.ts'
@@ -25,12 +26,14 @@ export type RowView =
 export function standText(state: OverviewState): string {
   if (state.kind === 'draft') return 'Entwurf, noch nicht abgeschlossen'
   const closed = `abgeschlossen am ${fmtDate(state.closedAt.slice(0, 10))}`
-  return state.kind === 'sent' ? `${closed}, versendet am ${fmtDate(state.sentAt)}` : `${closed}, noch nicht versendet`
+  // #699: verschiedene Tage bzw. noch nicht an alle
+  if (state.kind === 'sent') return `${closed}, ${state.various ? 'zuletzt ' : ''}versendet am ${fmtDate(state.sentAt)}`
+  return `${closed}, noch nicht versendet${state.notSentTo ? ` an ${andList(state.notSentTo)}` : ''}`
 }
 
 // Der Stand in wenigen Worten, für die Zeile einer Heizkostenabrechnung.
 export const standShort = (state: OverviewState): string =>
-  state.kind === 'draft' ? 'Entwurf' : state.kind === 'sent' ? `versendet am ${fmtDate(state.sentAt)}` : `abgeschlossen am ${fmtDate(state.closedAt.slice(0, 10))}`
+  state.kind === 'draft' ? 'Entwurf' : state.kind === 'sent' ? `${state.various ? 'zuletzt ' : ''}versendet am ${fmtDate(state.sentAt)}` : `abgeschlossen am ${fmtDate(state.closedAt.slice(0, 10))}`
 
 // Die Änderung der Vorauszahlung je Monat in Worten, nie nur mit Vorzeichen.
 export function changeText(cents: number | null): string {

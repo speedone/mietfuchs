@@ -189,6 +189,10 @@ describe('Rauchwarnmelder für alle Wohnungen', () => {
       { id: 't2', unitId: 'f', tenantName: 'B', persons: 2, start: '2020-01-01', end: null },
     ] as Tenancy[]
     expect(smokeAlarmUnits(all, tenancies).map((u) => u.id)).toEqual(['w', 'f'])
+    // Mit Staffel zählt nur sie, auch wenn die Personenzahl daneben etwas anderes sagt
+    const history = (persons: number) => [{ from: '2020-01-01', persons }]
+    const contradicting = tenancies.map((t) => (t.id === 't1' ? { ...t, persons: 1, personHistory: history(0) } : { ...t, persons: 0, personHistory: history(2) }))
+    expect(smokeAlarmUnits(all, contradicting).map((u) => u.id)).toEqual(['w', 'f'])
   })
 
   it('legt nur Wohnungen mit Anzahl an und verlangt mindestens eine', () => {

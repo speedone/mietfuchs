@@ -4,7 +4,7 @@
 //
 // Was in der Liste steht, und warum (Zeitfenster):
 // - **Abrechnungsfrist** (§ 556 Abs. 3 Satz 2 BGB, `settlementDeadline` wie in der Abrechnung) je Zeitraum, der zu Ende
-//   ist, in dem jemand abgerechnet wird und dessen Abrechnung nicht (abgeschlossen **und** als versendet markiert) ist.
+//   ist, in dem jemand abgerechnet wird und dessen Abrechnung nicht (abgeschlossen **und** an jeden Mieter versendet) ist.
 //   Kommend: Fristende in den nächsten `UPCOMING_HORIZON_DAYS` Tagen. Abgelaufen: nur, wenn für den Zeitraum etwas
 //   erfasst ist (Kosten oder ein Abschluss) und er vor höchstens drei Jahren endete; ältere Zeiträume ohne Daten
 //   stammen meist aus der Zeit vor Mietfuchs und wären Lärm. Ohne Verschiebung nach § 193 BGB (früher ist sicher).
@@ -60,10 +60,11 @@ import { objectionDeadline, periodLabel, periodOfKey, periodsBetween, settlement
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import { isDamageClosed, isRequest } from '../../shared/damages.ts'
 import { limitationReminderDay } from '../../shared/claimLimitation.ts'
-import type { ArchiveReason, InstallmentPlanView, RentEvents, BillingPeriod, CostItem, CustomReminder, Damage, DepositEntry, FederalState, HeatingPlant, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, Tenancy, TenantClaimView, Unit, UnitKind, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
+import type { ArchiveReason, InstallmentPlanView, RentEvents, BillingPeriod, CostItem, CustomReminder, Damage, DepositEntry, FederalState, HeatingPlant, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, SettlementDispatch, Tenancy, TenantClaimView, Unit, UnitKind, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
 import { compareText } from './apportion.ts'
 import { nextRentEvents } from './rentIncrease.ts'
 import { isNonResidential, kindAt, type KindUnit } from '../../shared/unitKind.ts'
+import { dispatchOf } from './settlementDispatch.ts'
 import { isOpen } from './rentIncreaseSave.ts'
 
 export const UPCOMING_HORIZON_DAYS = 90
@@ -87,7 +88,8 @@ export type UpcomingInput = {
   costPeriods: ReadonlySet<PeriodKey>
   // Die Kostenpositionen des Objekts; gebraucht wird nur, ob im Zeitraum eine Heizposition erfasst ist (`mayGetSettlementIn`, #756)
   costItems: readonly Pick<CostItem, 'period' | 'category' | 'serviceFrom' | 'serviceTo'>[]
-  closed: readonly { period: PeriodKey; sentAt: string | null }[]
+  // Mit dem eingefrorenen Stand (`settlement`), wenn es Angaben je Mieter gibt (#699): Aus ihm kommen die Mieter.
+  closed: readonly { period: PeriodKey; sentAt: string | null; dispatches?: SettlementDispatch[]; settlement?: unknown }[]
   meters: readonly UpcomingMeter[]
   readings: readonly Pick<Reading, 'meterId' | 'date'>[]
   deposits: readonly DepositEntry[]
@@ -114,6 +116,8 @@ export type UpcomingInput = {
   heatingPlants?: readonly UpcomingPlant[]
   // Forderungen gegen die Mieter des Objekts (#1071, `tenantClaimsView`) mit ihrer Verjährung; ohne Angabe keine.
   claims?: readonly TenantClaimView[]
+  // Offene Einwendungen gegen Abrechnungen des Objekts (#1016), fertig gerechnet; ohne Angabe keine.
+  openObjections?: readonly Omit<Extract<UpcomingDeadline, { kind: 'openObjection' }>, 'kind'>[]
   // Ratenvereinbarungen der Mietverhältnisse des Objekts mit ihrem Stand heute (#1036, `planViews`); ohne Angabe keine.
   installments?: readonly InstallmentPlanView[]
 }
@@ -171,15 +175,19 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
       if (due.length === 0) continue
       // E19 (#316): Rechnet der Zeitraum nur Einheiten ab, die als Gewerbe, Stellplatz oder Lager gewählt sind, gilt § 556
       // Abs. 3 BGB nicht; der Eintrag nennt dann die angemessene Frist der Rechtsprechung (upcomingView.ts).
-      const nonResidential = allNonResidential(input.units, due, p.to)
       const closed = input.closed.find((c) => c.period === p.key)
-      if (closed?.sentAt) continue
+      // #699: Die Frist läuft je Mieter („dem Mieter“, § 556 Abs. 3 Satz 2 BGB); erledigt ist sie erst, wenn jeder ein Datum hat.
+      const sent = closed === undefined ? null : dispatchOf(closed)
+      if (sent?.complete) continue
+      // Fehlt sie nur einzelnen, zählen allein sie; ein gelöschtes Mietverhältnis gilt als Wohnraum.
+      const missing = sent?.partly ? sent.missing.map((m) => due.find((t) => t.id === m.tenancyId)) : due
+      const nonResidential = missing.every((t) => t !== undefined && allNonResidential(input.units, [t], p.to))
       const deadline = settlementDeadline(p)
       if (compareText(deadline, until) > 0) continue
       const upcoming = compareText(deadline, today) >= 0
       const recorded = closed !== undefined || input.costPeriods.has(p.key)
       if (!upcoming && !(recorded && compareText(p.to, lookback) >= 0)) continue
-      items.push({ kind: 'settlement', id: `settlement:${p.key}`, date: deadline, period: p.key, label: periodLabel(p), closed: closed !== undefined, ...(nonResidential ? { nonResidential: true } : {}) })
+      items.push({ kind: 'settlement', id: `settlement:${p.key}`, date: deadline, period: p.key, label: periodLabel(p), closed: closed !== undefined, ...(nonResidential ? { nonResidential: true } : {}), ...(sent?.partly ? { missing: sent.missing.map((t) => t.tenantName) } : {}) })
     }
   }
 
@@ -215,16 +223,25 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
     }
   }
 
-  // Einwendungsfrist
+  // Einwendungsfrist, je Versanddatum (#699): Sie läuft für jeden Mieter ab seinem Zugang.
   for (const c of input.closed) {
-    if (!c.sentAt || compareText(c.sentAt, today) > 0) continue
     const p = periodOfKey(input.rules, c.period)
     if (!p) continue
-    const end = objectionDeadline(c.sentAt)
-    if (compareText(end, today) < 0 || compareText(end, until) > 0) continue
-    const inPeriod = input.tenancies.filter((t) => compareText(t.start, p.to) <= 0 && (t.end === null || compareText(t.end, p.from) >= 0))
-    const nonResidential = inPeriod.length > 0 && allNonResidential(input.units, inPeriod, p.to)
-    items.push({ kind: 'objection', id: `objection:${c.period}`, date: end, period: c.period, label: periodLabel(p), sentAt: c.sentAt, ...(nonResidential ? { nonResidential: true } : {}) })
+    const { groups, partly } = dispatchOf(c)
+    for (const g of groups) {
+      if (compareText(g.sentAt, today) > 0) continue
+      const end = objectionDeadline(g.sentAt)
+      if (compareText(end, today) < 0 || compareText(end, until) > 0) continue
+      // Ging sie an alle am selben Tag hinaus, bleibt der Eintrag, wie er war; sonst nennt jeder seine Mieter.
+      const apart = groups.length > 1 || partly
+      const ids = new Set(g.tenants.map((t) => t.tenancyId))
+      const inPeriod = input.tenancies.filter((t) => (!apart || ids.has(t.id)) && compareText(t.start, p.to) <= 0 && (t.end === null || compareText(t.end, p.from) >= 0))
+      const nonResidential = inPeriod.length > 0 && allNonResidential(input.units, inPeriod, p.to)
+      items.push({
+        kind: 'objection', id: g.sentAt === c.sentAt || !apart ? `objection:${c.period}` : `objection:${c.period}:${g.sentAt}`, date: end, period: c.period, label: periodLabel(p), sentAt: g.sentAt,
+        ...(nonResidential ? { nonResidential: true } : {}), ...(apart ? { tenants: g.tenants.map((t) => t.tenantName) } : {}),
+      })
+    }
   }
 
   // Kaution nach Auszug
@@ -256,6 +273,9 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
   depositRateItems(input, today, until, items)
   if (!calendar) requestItems(input, today, items)
 
+  // Offene Einwendungen (#1016) sind kein Termin: nur im Cockpit, solange sie offen sind.
+  if (!calendar) for (const o of input.openObjections ?? []) items.push({ kind: 'openObjection', ...o })
+
   items.sort((a, b) => compareText(a.date, b.date) || compareText(a.kind, b.kind) || compareText(a.id, b.id))
   const kept = input.archivedOn ? items.filter((i) => !(ENDS_WITH_TRANSFER.has(i.kind) && endsWithTransfer(i.date, input.archivedOn))) : items
   return { today, until, items: kept }
@@ -263,7 +283,7 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
 
 const monthOf = (day: string): string => day.slice(0, 7)
 // Je Mietverhältnis die Art an seinem letzten Tag im Zeitraum (Durchsicht M2): Ein Mieter der Wohnung behält die Frist.
-function allNonResidential(units: readonly UpcomingUnit[], tenancies: readonly Pick<Tenancy, 'unitId' | 'end'>[], to: string): boolean {
+export function allNonResidential(units: readonly UpcomingUnit[], tenancies: readonly Pick<Tenancy, 'unitId' | 'end'>[], to: string): boolean {
   return tenancies.every((t) => isNonResidential(kindOfUnit(units, t.unitId, t.end !== null && compareText(t.end, to) < 0 ? t.end : to)))
 }
 // Die Art einer Einheit am Tag, ein Zimmer nach seiner Wohnung (shared/unitKind.ts); ohne Einheit nicht gewählt.

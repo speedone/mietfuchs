@@ -50,6 +50,9 @@ export type WasteReport = {
   days: string[]
   // Nur, wenn nicht alle zwölf Zähltage zählen: der gezählte Zeitraum, `null` ohne einen (dann auch keine Gruppen)
   counted?: DaySpan | null
+  // Einheiten, die nur vermutet keine Wohnung sind (keine Art gewählt, 0 m², nie Bewohner, #1204) und deshalb fehlen: die
+  // Namen, damit eine vergessene Wohnung auffällt. Nur, wenn es welche gibt.
+  omitted?: string[]
   groups: WasteGroup[]
   sums: number[]
   personMonths: number

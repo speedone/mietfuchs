@@ -2,6 +2,7 @@
 // 3.11, 11.4): Überschrift und Druckkopf, die Abrechnung nur mit Heizkosten, die Auswahl der
 // Heizkostenabrechnungen, ihre Fristen im Cockpit, die Heizkorrektur, die Heizperioden im
 // Kostenformular und die Heizstaffel im Mietverhältnis. Ohne DOM prüfbar.
+import { andList } from '../../shared/wording.ts'
 import { fmtDate, fmtEuro } from './api'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
 import { hasOwnRhythm, heatingPeriodsEndingIn, plantRules, runningHeatingPeriod, separateHeatingPlant, servesUnit } from '../../shared/heatingPeriod.ts'
@@ -94,7 +95,11 @@ export function cockpitHeatingRows(list: readonly HeatingSettlementInfo[], today
   return list.filter((h) => h.period.to < today).map((h) => {
     const label = `Heizkostenabrechnung ${h.period.label}${h.plantName ? ` (${h.plantName})` : ''}`
     const key = `${h.plantId}|${h.period.key}`
-    const sent = h.closed?.sentAt ?? null
+    // #699: versendet ist sie erst an alle; dann zählt das späteste Datum.
+    const missing = h.closed?.notSentTo ?? []
+    const sent = missing.length > 0 ? null : h.closed?.lastSentAt ?? h.closed?.sentAt ?? null
+    const open = missing.length > 0 ? `noch nicht versendet an ${andList(missing)}` : 'noch nicht versendet'
+    const last = h.closed?.lastSentAt ? 'Zuletzt versendet' : 'Versendet'
     // #337: Ein vor der Prüfung gespeichertes Datum nach heute oder vor dem Ende der Heizperiode ist kein Versand.
     const implausible = sent !== null ? sentAtRefusal(sent, h.period.to, today) : null
     if (sent !== null && implausible) {
@@ -102,11 +107,11 @@ export function cockpitHeatingRows(list: readonly HeatingSettlementInfo[], today
     }
     if (sent !== null) {
       return sent <= h.deadline
-        ? { key, label, level: 'gruen', text: `Versendet am ${fmtDate(sent)}, vor Ablauf der Frist.` }
-        : { key, label, level: 'rot', text: `Versendet am ${fmtDate(sent)}, nach Ablauf der Frist ${fmtDate(h.deadline)}.` }
+        ? { key, label, level: 'gruen', text: `${last} am ${fmtDate(sent)}, vor Ablauf der Frist.` }
+        : { key, label, level: 'rot', text: `${last} am ${fmtDate(sent)}, nach Ablauf der Frist ${fmtDate(h.deadline)}.` }
     }
-    if (today > h.deadline) return { key, label, level: 'rot', text: `Frist ${fmtDate(h.deadline)} abgelaufen; eine Nachforderung ist in der Regel ausgeschlossen, außer Sie haben die Verspätung nicht zu vertreten (§ 556 Abs. 3 Satz 3 BGB).` }
-    return { key, label, level: 'gelb', text: `Frist ${fmtDate(h.deadline)}, noch nicht versendet.` }
+    if (today > h.deadline) return { key, label, level: 'rot', text: `Frist ${fmtDate(h.deadline)} abgelaufen${missing.length > 0 ? `, ${open}` : ''}; eine Nachforderung ist in der Regel ausgeschlossen, außer Sie haben die Verspätung nicht zu vertreten (§ 556 Abs. 3 Satz 3 BGB).` }
+    return { key, label, level: 'gelb', text: `Frist ${fmtDate(h.deadline)}, ${open}.` }
   })
 }
 

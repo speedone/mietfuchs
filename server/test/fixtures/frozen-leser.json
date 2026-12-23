@@ -609,6 +609,24 @@
    "totalCents": 1336560,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "000000000000000e",
+    "tenantName": "Anna Becker"
+   },
+   {
+    "tenancyId": "0000000000000010",
+    "tenantName": "Jonas Hartmann"
+   },
+   {
+    "tenancyId": "0000000000000012",
+    "tenantName": "Lea Schneider"
+   },
+   {
+    "tenancyId": "0000000000000014",
+    "tenantName": "Familie Yilmaz"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -1246,6 +1264,24 @@
    "totalCents": 2536560,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "000000000000000e",
+    "tenantName": "Anna Becker"
+   },
+   {
+    "tenancyId": "0000000000000010",
+    "tenantName": "Jonas Hartmann"
+   },
+   {
+    "tenancyId": "0000000000000012",
+    "tenantName": "Lea Schneider"
+   },
+   {
+    "tenancyId": "0000000000000014",
+    "tenantName": "Familie Yilmaz"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -1806,6 +1842,16 @@
    "totalCents": 676450,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "000000000000000a",
+    "tenantName": "Paul Richter"
+   },
+   {
+    "tenancyId": "000000000000000c",
+    "tenantName": "Merve Aksoy"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -2110,6 +2156,16 @@
    "totalCents": 58400,
    "separateHeating": true
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "0000000000000145",
+    "tenantName": "Sabine Lorenz"
+   },
+   {
+    "tenancyId": "0000000000000147",
+    "tenantName": "Tobias Brandt"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -2501,6 +2557,16 @@
    "totalCents": 276102,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "00000000000001c1",
+    "tenantName": "Jana Wolf"
+   },
+   {
+    "tenancyId": "00000000000001c3",
+    "tenantName": "Deniz Kaya"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -3053,6 +3119,16 @@
    "totalCents": 675150,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "000000000000000a",
+    "tenantName": "Paul Richter"
+   },
+   {
+    "tenancyId": "000000000000000c",
+    "tenantName": "Merve Aksoy"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -3371,6 +3447,16 @@
    "totalCents": 254351,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "0000000000000145",
+    "tenantName": "Sabine Lorenz"
+   },
+   {
+    "tenancyId": "0000000000000147",
+    "tenantName": "Tobias Brandt"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -4004,6 +4090,24 @@
    "totalCents": 2536560,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "000000000000000e",
+    "tenantName": "Anna Becker"
+   },
+   {
+    "tenancyId": "0000000000000010",
+    "tenantName": "Jonas Hartmann"
+   },
+   {
+    "tenancyId": "0000000000000012",
+    "tenantName": "Lea Schneider"
+   },
+   {
+    "tenancyId": "0000000000000014",
+    "tenantName": "Familie Yilmaz"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -4568,6 +4672,16 @@
    "totalCents": 676450,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "000000000000000a",
+    "tenantName": "Paul Richter"
+   },
+   {
+    "tenancyId": "000000000000000c",
+    "tenantName": "Merve Aksoy"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -4874,6 +4988,16 @@
    "totalCents": 58400,
    "separateHeating": true
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "0000000000000145",
+    "tenantName": "Sabine Lorenz"
+   },
+   {
+    "tenancyId": "0000000000000147",
+    "tenantName": "Tobias Brandt"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -5267,6 +5391,16 @@
    "totalCents": 276102,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "00000000000001c1",
+    "tenantName": "Jana Wolf"
+   },
+   {
+    "tenancyId": "00000000000001c3",
+    "tenantName": "Deniz Kaya"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -5823,6 +5957,16 @@
    "totalCents": 675150,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "000000000000000a",
+    "tenantName": "Paul Richter"
+   },
+   {
+    "tenancyId": "000000000000000c",
+    "tenantName": "Merve Aksoy"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -6143,6 +6287,16 @@
    "totalCents": 254351,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "0000000000000145",
+    "tenantName": "Sabine Lorenz"
+   },
+   {
+    "tenancyId": "0000000000000147",
+    "tenantName": "Tobias Brandt"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -6776,6 +6930,24 @@
    "totalCents": 2536560,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "000000000000000e",
+    "tenantName": "Anna Becker"
+   },
+   {
+    "tenancyId": "0000000000000010",
+    "tenantName": "Jonas Hartmann"
+   },
+   {
+    "tenancyId": "0000000000000012",
+    "tenantName": "Lea Schneider"
+   },
+   {
+    "tenancyId": "0000000000000014",
+    "tenantName": "Familie Yilmaz"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -7340,6 +7512,16 @@
    "totalCents": 676450,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "000000000000000a",
+    "tenantName": "Paul Richter"
+   },
+   {
+    "tenancyId": "000000000000000c",
+    "tenantName": "Merve Aksoy"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -7646,6 +7828,16 @@
    "totalCents": 58400,
    "separateHeating": true
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "0000000000000149",
+    "tenantName": "Sabine Lorenz"
+   },
+   {
+    "tenancyId": "000000000000014b",
+    "tenantName": "Tobias Brandt"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -8039,6 +8231,16 @@
    "totalCents": 276102,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "00000000000001c9",
+    "tenantName": "Jana Wolf"
+   },
+   {
+    "tenancyId": "00000000000001cb",
+    "tenantName": "Deniz Kaya"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -8595,6 +8797,16 @@
    "totalCents": 675150,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "000000000000000a",
+    "tenantName": "Paul Richter"
+   },
+   {
+    "tenancyId": "000000000000000c",
+    "tenantName": "Merve Aksoy"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -8915,6 +9127,16 @@
    "totalCents": 254351,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "0000000000000149",
+    "tenantName": "Sabine Lorenz"
+   },
+   {
+    "tenancyId": "000000000000014b",
+    "tenantName": "Tobias Brandt"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -9548,6 +9770,24 @@
    "totalCents": 2536560,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "000000000000000e",
+    "tenantName": "Anna Becker"
+   },
+   {
+    "tenancyId": "0000000000000010",
+    "tenantName": "Jonas Hartmann"
+   },
+   {
+    "tenancyId": "0000000000000012",
+    "tenantName": "Lea Schneider"
+   },
+   {
+    "tenancyId": "0000000000000014",
+    "tenantName": "Familie Yilmaz"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -10112,6 +10352,16 @@
    "totalCents": 676450,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "000000000000000a",
+    "tenantName": "Paul Richter"
+   },
+   {
+    "tenancyId": "000000000000000c",
+    "tenantName": "Merve Aksoy"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -10418,6 +10668,16 @@
    "totalCents": 58400,
    "separateHeating": true
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "0000000000000149",
+    "tenantName": "Sabine Lorenz"
+   },
+   {
+    "tenancyId": "000000000000014b",
+    "tenantName": "Tobias Brandt"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -10811,6 +11071,16 @@
    "totalCents": 276102,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "00000000000001c9",
+    "tenantName": "Jana Wolf"
+   },
+   {
+    "tenancyId": "00000000000001cb",
+    "tenantName": "Deniz Kaya"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -11367,6 +11637,16 @@
    "totalCents": 675150,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "000000000000000a",
+    "tenantName": "Paul Richter"
+   },
+   {
+    "tenancyId": "000000000000000c",
+    "tenantName": "Merve Aksoy"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -11687,6 +11967,16 @@
    "totalCents": 254351,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "0000000000000149",
+    "tenantName": "Sabine Lorenz"
+   },
+   {
+    "tenancyId": "000000000000014b",
+    "tenantName": "Tobias Brandt"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -12320,6 +12610,24 @@
    "totalCents": 2536560,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "000000000000000e",
+    "tenantName": "Anna Becker"
+   },
+   {
+    "tenancyId": "0000000000000010",
+    "tenantName": "Jonas Hartmann"
+   },
+   {
+    "tenancyId": "0000000000000012",
+    "tenantName": "Lea Schneider"
+   },
+   {
+    "tenancyId": "0000000000000014",
+    "tenantName": "Familie Yilmaz"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -12884,6 +13192,16 @@
    "totalCents": 676450,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "000000000000000a",
+    "tenantName": "Paul Richter"
+   },
+   {
+    "tenancyId": "000000000000000c",
+    "tenantName": "Merve Aksoy"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -13190,6 +13508,16 @@
    "totalCents": 58400,
    "separateHeating": true
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "0000000000000149",
+    "tenantName": "Sabine Lorenz"
+   },
+   {
+    "tenancyId": "000000000000014b",
+    "tenantName": "Tobias Brandt"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -13583,6 +13911,16 @@
    "totalCents": 276102,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "00000000000001c9",
+    "tenantName": "Jana Wolf"
+   },
+   {
+    "tenancyId": "00000000000001cb",
+    "tenantName": "Deniz Kaya"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -14139,6 +14477,16 @@
    "totalCents": 675150,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "000000000000000a",
+    "tenantName": "Paul Richter"
+   },
+   {
+    "tenancyId": "000000000000000c",
+    "tenantName": "Merve Aksoy"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -14459,6 +14807,16 @@
    "totalCents": 254351,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "0000000000000149",
+    "tenantName": "Sabine Lorenz"
+   },
+   {
+    "tenancyId": "000000000000014b",
+    "tenantName": "Tobias Brandt"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -15092,6 +15450,24 @@
    "totalCents": 2536560,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "000000000000000e",
+    "tenantName": "Anna Becker"
+   },
+   {
+    "tenancyId": "0000000000000010",
+    "tenantName": "Jonas Hartmann"
+   },
+   {
+    "tenancyId": "0000000000000012",
+    "tenantName": "Lea Schneider"
+   },
+   {
+    "tenancyId": "0000000000000014",
+    "tenantName": "Familie Yilmaz"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -15656,6 +16032,16 @@
    "totalCents": 676450,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "000000000000000a",
+    "tenantName": "Paul Richter"
+   },
+   {
+    "tenancyId": "000000000000000c",
+    "tenantName": "Merve Aksoy"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -15962,6 +16348,16 @@
    "totalCents": 58400,
    "separateHeating": true
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "0000000000000149",
+    "tenantName": "Sabine Lorenz"
+   },
+   {
+    "tenancyId": "000000000000014b",
+    "tenantName": "Tobias Brandt"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -16355,6 +16751,16 @@
    "totalCents": 276102,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "00000000000001c9",
+    "tenantName": "Jana Wolf"
+   },
+   {
+    "tenancyId": "00000000000001cb",
+    "tenantName": "Deniz Kaya"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -16911,6 +17317,16 @@
    "totalCents": 675150,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "000000000000000a",
+    "tenantName": "Paul Richter"
+   },
+   {
+    "tenancyId": "000000000000000c",
+    "tenantName": "Merve Aksoy"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -17231,6 +17647,16 @@
    "totalCents": 254351,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "0000000000000149",
+    "tenantName": "Sabine Lorenz"
+   },
+   {
+    "tenancyId": "000000000000014b",
+    "tenantName": "Tobias Brandt"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -17864,6 +18290,24 @@
    "totalCents": 2536560,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "000000000000000e",
+    "tenantName": "Anna Becker"
+   },
+   {
+    "tenancyId": "0000000000000010",
+    "tenantName": "Jonas Hartmann"
+   },
+   {
+    "tenancyId": "0000000000000012",
+    "tenantName": "Lea Schneider"
+   },
+   {
+    "tenancyId": "0000000000000014",
+    "tenantName": "Familie Yilmaz"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -18428,6 +18872,16 @@
    "totalCents": 676450,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "000000000000000a",
+    "tenantName": "Paul Richter"
+   },
+   {
+    "tenancyId": "000000000000000c",
+    "tenantName": "Merve Aksoy"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -18734,6 +19188,16 @@
    "totalCents": 58400,
    "separateHeating": true
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "0000000000000149",
+    "tenantName": "Sabine Lorenz"
+   },
+   {
+    "tenancyId": "000000000000014b",
+    "tenantName": "Tobias Brandt"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -19127,6 +19591,16 @@
    "totalCents": 276102,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "00000000000001c9",
+    "tenantName": "Jana Wolf"
+   },
+   {
+    "tenancyId": "00000000000001cb",
+    "tenantName": "Deniz Kaya"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -19683,6 +20157,16 @@
    "totalCents": 675150,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "000000000000000a",
+    "tenantName": "Paul Richter"
+   },
+   {
+    "tenancyId": "000000000000000c",
+    "tenantName": "Merve Aksoy"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -20003,6 +20487,16 @@
    "totalCents": 254351,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "0000000000000149",
+    "tenantName": "Sabine Lorenz"
+   },
+   {
+    "tenancyId": "000000000000014b",
+    "tenantName": "Tobias Brandt"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -20636,6 +21130,24 @@
    "totalCents": 2536560,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "000000000000000e",
+    "tenantName": "Anna Becker"
+   },
+   {
+    "tenancyId": "0000000000000010",
+    "tenantName": "Jonas Hartmann"
+   },
+   {
+    "tenancyId": "0000000000000012",
+    "tenantName": "Lea Schneider"
+   },
+   {
+    "tenancyId": "0000000000000014",
+    "tenantName": "Familie Yilmaz"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -21200,6 +21712,16 @@
    "totalCents": 676450,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "000000000000000a",
+    "tenantName": "Paul Richter"
+   },
+   {
+    "tenancyId": "000000000000000c",
+    "tenantName": "Merve Aksoy"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -21506,6 +22028,16 @@
    "totalCents": 58400,
    "separateHeating": true
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "0000000000000149",
+    "tenantName": "Sabine Lorenz"
+   },
+   {
+    "tenancyId": "000000000000014b",
+    "tenantName": "Tobias Brandt"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -21899,6 +22431,16 @@
    "totalCents": 276102,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "00000000000001c9",
+    "tenantName": "Jana Wolf"
+   },
+   {
+    "tenancyId": "00000000000001cb",
+    "tenantName": "Deniz Kaya"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -22455,6 +22997,16 @@
    "totalCents": 675150,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "000000000000000a",
+    "tenantName": "Paul Richter"
+   },
+   {
+    "tenancyId": "000000000000000c",
+    "tenantName": "Merve Aksoy"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [
@@ -22775,6 +23327,16 @@
    "totalCents": 254351,
    "separateHeating": false
   },
+  "settledTenantsIn": [
+   {
+    "tenancyId": "0000000000000149",
+    "tenantName": "Sabine Lorenz"
+   },
+   {
+    "tenancyId": "000000000000014b",
+    "tenantName": "Tobias Brandt"
+   }
+  ],
   "compareWithFrozen": {
    "comparable": true,
    "deviations": [

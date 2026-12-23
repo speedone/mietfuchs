@@ -18,7 +18,7 @@ type Props = {
   page: ClosedStandPage
   onNavigate?: (() => void) | undefined
   // Schon geladen (Kostenvergleich, Cockpit); sonst lädt der Baustein
-  settlement?: Pick<Settlement, 'closed' | 'deviation'> | null
+  settlement?: (Pick<Settlement, 'closed' | 'deviation'> & { statements?: Settlement['statements'] }) | null
   // Ein anderer Zeitraum als der gewählte (Buchung aus dem Beleg): Wert für die Route und Bezeichnung
   period?: { param: string; label: string } | null
   propertyId?: string | null
@@ -32,14 +32,14 @@ export function ClosedStandNote({ page, onNavigate, settlement, period, property
   const pid = propertyId === undefined ? owner?.property?.id ?? null : propertyId
   const param = period?.param ?? chosen?.param ?? null
   const label = period?.label ?? chosen?.label ?? ''
-  const [loaded, setLoaded] = useState<Pick<Settlement, 'closed' | 'deviation'> | null>(null)
+  const [loaded, setLoaded] = useState<(Pick<Settlement, 'closed' | 'deviation'> & { statements?: Settlement['statements'] }) | null>(null)
   const given = settlement !== undefined
   useEffect(() => {
     if (given || (param === null && !path)) return
     // Mit Signal wie jeder Abruf (#758): Ein Wechsel von Objekt oder Zeitraum bricht den alten ab.
     const ctrl = new AbortController()
     setLoaded(null)
-    api<Pick<Settlement, 'closed' | 'deviation'>>(withProperty(path ?? `/api/settlement/${param ?? ''}`, pid), { signal: ctrl.signal })
+    api<Pick<Settlement, 'closed' | 'deviation'> & { statements?: Settlement['statements'] }>(withProperty(path ?? `/api/settlement/${param ?? ''}`, pid), { signal: ctrl.signal })
       .then((s) => { if (!ctrl.signal.aborted) setLoaded(s) })
       .catch(() => {})
     return () => ctrl.abort()

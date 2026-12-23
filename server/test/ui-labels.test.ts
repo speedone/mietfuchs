@@ -29,6 +29,8 @@ const NOT_UI: Record<string, string> = {
   // #893: Wert der Auswahl „Stand“, steht als DAMAGE_STATUS_LABELS in shared/damages.ts, nicht im Quelltext von client/src
   'shared/glossary.ts: „abgelehnt oder zurückgezogen“': 'Stand aus shared/damages.ts',
   'shared/guides.ts: „abgelehnt oder zurückgezogen“': 'Stand aus shared/damages.ts',
+  // #698: Wert der Auswahl „Art der Arbeitskosten“ (LABOR_35A_LABELS)
+  'shared/glossary.ts: „Sozialversicherungspflichtige Beschäftigung“': 'Art aus shared/labor35a.ts',
 }
 
 const LEAD = /(Knopf|Schaltfläche|mit|unter|über|auf|Sie|Heizung|Karte|Seite|wählen|Feld) „([^“]+)“/g

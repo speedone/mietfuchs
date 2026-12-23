@@ -5,8 +5,9 @@
 
 import type { AdjustWithheld } from './types.ts'
 
-// Entwurf, abgeschlossen oder versendet: der Stand einer Abrechnung.
-export type OverviewState = { kind: 'draft' } | { kind: 'closed'; closedAt: string } | { kind: 'sent'; closedAt: string; sentAt: string }
+// Entwurf, abgeschlossen oder versendet: der Stand einer Abrechnung. Versand je Mieter (#699): `notSentTo` nennt die Mieter,
+// an die sie noch nicht ging, während andere sie haben; `various`: an verschiedenen Tagen, `sentAt` ist der letzte.
+export type OverviewState = { kind: 'draft' } | { kind: 'closed'; closedAt: string; notSentTo?: string[] } | { kind: 'sent'; closedAt: string; sentAt: string; various?: true }
 
 // `announced`: der Brief kündigt eine neue Vorauszahlung an; `none`: es gibt ein Anschreiben, es kündigt nichts an (keine
 // Anpassung gewählt oder der Betrag gilt schon); `noLetter`: kein Anschreiben (vor dem Anschreiben abgeschlossen).

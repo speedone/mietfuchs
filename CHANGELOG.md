@@ -15,6 +15,19 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Akte zur anderen. Anklickbar sind die Namen im Mietkonto, in den Stammdaten, bei Kautionen, Meldungen und in Berichten und die
   Spalte „Wo“ in „Ausstattung & Wartung“; in den Unterlagen steht „Akte öffnen“ am Ordner, und auch die Suche öffnet jetzt die
   Akte statt des Formulars ([#1168](https://github.com/speedone/mietfuchs/issues/1168)).
+- Versand der Abrechnung je Mieter: Bekommt ein Mieter seine Abrechnung an einem anderen Tag als die übrigen oder noch
+  gar nicht, etwa weil nach dem Auszug die Anschrift fehlt, tragen Sie das nach dem Abschluss mit „Versand …“ in seiner
+  Zeile ein, auf Wunsch auch, wie sie zugestellt wurde. „Demnächst fällig“, Cockpit und Kalender lassen die
+  Abrechnungsfrist (§ 556 Abs. 3 BGB) offen, bis jeder Mieter ein Versanddatum hat, und nennen, wer noch fehlt; die
+  Einwendungsfrist, offene Posten und der Tag einer Aufrechnung rechnen mit dem Datum des Mieters. Das gilt auch für die
+  getrennte Heizkostenabrechnung. Geht alles am selben Tag hinaus, bleibt es bei dem einen Datum
+  ([#699](https://github.com/speedone/mietfuchs/issues/699)).
+- Einwendungen gegen die Abrechnung: Widerspricht ein Mieter, tragen Sie auf der Seite Abrechnung ein, wann seine
+  Einwendung einging, ob sie offen oder erledigt ist, und auf Wunsch eine Notiz. Offene stehen im Cockpit und unter
+  „Demnächst fällig“, auch nachdem Sie die Abrechnung wieder geöffnet haben. Kam eine Einwendung nach dem Ende der
+  Einwendungsfrist, nennt Mietfuchs sie vermutlich verspätet, mit der Ausnahme aus § 556 Abs. 3 Satz 6 BGB; fällt das Ende
+  auf ein Wochenende oder einen Feiertag, erst nach dem nächsten Werktag. An den Beträgen ändert ein
+  Eintrag nichts ([#1016](https://github.com/speedone/mietfuchs/issues/1016)).
 - Schlüssel je Objekt und Wohnung: Unter „Objekt bearbeiten“ und „Wohnung bearbeiten“ halten Sie freiwillig fest, welche
   Schlüssel es gibt und wie viele, etwa 3 × Wohnungstür und 1 × Briefkasten. Übliche Arten schlägt Mietfuchs vor, jede andere
   tragen Sie frei ein. Sie stehen danach in der Liste der Wohnungen und auf der Karte „Objekt“, auch in Suche, Druck und CSV-Datei
@@ -38,12 +51,24 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Mietfuchs vorher nach, und „Was offen bleibt“ beim Archivieren nennt dafür jetzt beide Fälle: Selbst abrechnen Sie,
   wenn der Mieter vor der Eintragung des Erwerbers im Grundbuch ausgezogen ist (BGH, Urteil vom 04.04.2007, VIII ZR
   219/06) ([#1169](https://github.com/speedone/mietfuchs/issues/1169)).
+- Bescheinigung nach § 35a EStG, nach Art getrennt: Neben dem Lohnanteil einer Kostenposition wählen Sie die „Art der
+  Arbeitskosten“ (haushaltsnahe Dienstleistung, Handwerkerleistung oder sozialversicherungspflichtige Beschäftigung).
+  Mietfuchs schlägt sie nach Kostenart und Beschreibung vor, wo das Schreiben des Bundesfinanzministeriums vom 09.11.2016 (geändert
+  am 01.09.2021) eindeutig ist, auch beim Auswerten von Belegen. Die Bescheinigung nennt je Art eine
+  Zwischensumme, wie im Muster des Bundesfinanzministeriums; die Gesamtsumme und alle Beträge bleiben gleich. Ein Minijob
+  beim Vermieter zählt als haushaltsnahe Dienstleistung. Positionen von früher stehen als „Art nicht angegeben“ da, bis Sie
+  den Vorschlag übernehmen; abgeschlossene Abrechnungen bleiben, wie sie sind. Neu in den Dateien: im JSON-Export
+  `labor35aKind` je Zeile und `total35aByKind` je Mieter, im CSV-Export als letzte die Spalte „Art nach § 35a“, jeweils nur, wenn eine
+  Art angegeben ist, und in der CSV-Datei der Kostenliste als letzte die Spalte „Art der Arbeitskosten“
+  ([#698](https://github.com/speedone/mietfuchs/issues/698)).
 
 ### Geändert
 
 - Schnellerer erster Start über eine langsame Verbindung, etwa am Handy im WLAN oder unterwegs über VPN: Mietfuchs
   schickt das Programm jetzt komprimiert. Bei 2 Mbit/s erscheint die Oberfläche beim ersten Öffnen nach rund 5 statt
   16 Sekunden ([#1163](https://github.com/speedone/mietfuchs/issues/1163)).
+- Zur Abrechnungsfrist steht nach dem Versand statt „Frist gewahrt“ jetzt „rechtzeitig versendet“ mit dem Hinweis, dass der
+  Zugang beim Mieter zählt; den kennt Mietfuchs nicht ([#699](https://github.com/speedone/mietfuchs/issues/699)).
 
 ### Behoben
 
@@ -54,11 +79,28 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   die Abrechnungsfrist abläuft. Bisher galten sie als in der Abrechnung enthalten und standen nirgends. Das betrifft ein erst
   danach angelegtes Mietverhältnis, eine Pauschale mit noch eingetragener Vorauszahlung, eine Zeit ohne Vermietung und eine
   Heizkostenabrechnung ohne Kosten ([#1215](https://github.com/speedone/mietfuchs/issues/1215)).
+- Müllmeldung: Eine Garage oder ein Stellplatz mit 0 m² und ohne Bewohner steht nicht mehr als Wohnung im Bericht, auch
+  wenn an der Einheit keine Art gewählt ist. Bisher hieß es dort „Personenzahl fehlt“ oder „frei“. Eine Einheit mit
+  0 m², in der jemand wohnt oder gewohnt hat, bleibt in der Liste. Was ohne gewählte Art fehlt, nennt der Bericht unter
+  der Tabelle, damit keine Wohnung unbemerkt wegfällt
+  ([#1204](https://github.com/speedone/mietfuchs/issues/1204)).
+- Belege auswerten: Der Hinweis zum verteilten Arbeitskostenanteil sagte, Fahrtkosten gehörten nicht dazu. Richtig ist:
+  In Rechnung gestellte Maschinen- und Fahrtkosten zählen zu den Arbeitskosten nach § 35a EStG, Material nicht. Das Lexikon
+  sagt jetzt auch, dass die 4.000 € für Dienstleistungen und sozialversicherungspflichtige Beschäftigungen zusammen gelten
+  ([#698](https://github.com/speedone/mietfuchs/issues/698)).
 - Seitenfenster: Beim Aufklappen oder Hinzufügen einer Zeile rollt nur noch der Inhalt, Titel und „Speichern“ bleiben stehen
   ([#1202](https://github.com/speedone/mietfuchs/issues/1202)).
 - Wird ein „Rückgängig“ erst fertig, nachdem Sie schon weitergearbeitet haben, bleibt die neuere Meldung stehen und ein offenes
   Feld behält den Fokus; bei den Runden der Mieterhöhung bleibt auch die gewählte Runde
   ([#1196](https://github.com/speedone/mietfuchs/issues/1196)).
+- Die Personenzahl eines Mietverhältnisses widerspricht nicht mehr den Personen mit „gültig ab“. Wer Mietverhältnisse
+  über die Schnittstelle nur mit diesen Einträgen anlegte, bekam daneben immer 1 Person gespeichert. Eine Garage mit
+  0 Personen stand dadurch bei „Rauchwarnmelder für alle Wohnungen“ zur Auswahl und bei der Mieterhöhung unter den
+  Vergleichswohnungen, die mangels Fläche wegfallen.
+  Schickt ein Aufruf nur die Personenzahl, obwohl es solche Einträge gibt, gelten weiter die Einträge. Ohne sie zeigt die
+  Liste jetzt die Personenzahl statt „-“, und das Mietverhältnis lässt sich im Formular wieder speichern. Vorhandene
+  Daten stimmen ohne Ihr Zutun; Abrechnungen ändern sich nicht
+  ([#1206](https://github.com/speedone/mietfuchs/issues/1206)).
 - Zinsen für einen Kredit, Erbbauzins, Kontoführung, Verwaltervergütung, Instandsetzung und Steuerberater erkennt Mietfuchs an
   der Beschreibung oder am Dateinamen eines Belegs jetzt als „Nicht umlagefähig“. Bisher schlug es dafür teils umlagefähige
   Kostenarten vor, etwa „Heizung und Warmwasser“ bei „Darlehenszinsen Heizung“

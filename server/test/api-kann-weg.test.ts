@@ -54,6 +54,30 @@ test('Kann weg: eine Abrechnung ohne Versanddatum sperrt', async () => {
   }
 })
 
+test('Kann weg, #699: „noch nicht versendet“ beim Mieter sperrt, auch wenn die übrigen ihre Abrechnung haben', async () => {
+  const { s, gone } = await setup('2030-01-02', '2022-05-10')
+  try {
+    const res = await fetch(`${s.base}/api/settlement/2021/dispatch/${gone.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ownDate: true, sentAt: null }) })
+    assert.equal(res.status, 200)
+    assert.deepEqual(await s.api<Discardable[]>('/api/archive/discardable'), [])
+  } finally {
+    s.stop()
+  }
+})
+
+test('Kann weg, #1016: eine offene Einwendung sperrt, eine erledigte nicht', async () => {
+  const { s, gone } = await setup('2030-01-02', '2022-05-10')
+  try {
+    const url = '/api/settlement/2021/objections'
+    const list = await post<{ objections: { id: string }[] }>(s, url, { tenancyId: gone.id, receivedOn: '2022-06-01', status: 'open' })
+    assert.deepEqual(await s.api<Discardable[]>('/api/archive/discardable'), [])
+    await s.api(`${url}/${list.objections[0]?.id}`, { method: 'PUT', body: JSON.stringify({ receivedOn: '2022-06-01', status: 'done' }) })
+    assert.equal((await s.api<Discardable[]>('/api/archive/discardable')).length, 1)
+  } finally {
+    s.stop()
+  }
+})
+
 test('Kann weg: eine Notiz mit „Aufbewahren bis“ 2040 hält den Ordner zurück (Durchsicht)', async () => {
   const { s, gone } = await setup('2030-01-02', '2022-05-10')
   try {

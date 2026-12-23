@@ -75,6 +75,11 @@ describe('Heizkostenabrechnungen auswählen, abschließen, korrigieren', () => {
     expect(heatingOverridesWith(t, 'hp1', k('2026-05'), 140000)).toEqual([{ plantId: 'hp1', period: '2026-05', cents: 140000, provisional: false, fromMonth: null, toMonth: null }])
     expect(heatingOverridesWith(t, 'hp1', k('2026-05'), null)).toEqual([])
   })
+  test('#699: Versand je Mieter: offen, solange einer fehlt, sonst zählt der letzte Tag', () => {
+    const text = (closed: HeatingSettlementInfo['closed']) => cockpitHeatingRows([info('2025-05', '2026-04-30', closed)], '2026-10-05')[0]
+    expect(text({ closedAt: '2026-06-01', sentAt: '2026-06-02', notSentTo: ['Berger'] })).toMatchObject({ level: 'gelb', text: 'Frist 30.04.2027, noch nicht versendet an Berger.' })
+    expect(text({ closedAt: '2026-06-01', sentAt: '2026-06-02', lastSentAt: '2026-06-20' })).toMatchObject({ level: 'gruen', text: 'Zuletzt versendet am 20.06.2026, vor Ablauf der Frist.' })
+  })
   test('Cockpit: jede beendete Heizperiode mit ihrer Frist', () => {
     const rows = cockpitHeatingRows([
       info('2024-05', '2025-04-30', { closedAt: '2025-08-01', sentAt: '2025-08-02' }),

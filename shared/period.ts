@@ -202,7 +202,8 @@ export function settlementDeadline(p: Pick<BillingPeriod, 'from' | 'to'>, months
 // Den Zugang kennt Mietfuchs nicht; gerechnet wird ab dem Versanddatum, das nie nach dem Zugang liegt. Das Ende ist der
 // Tag gleicher Zahl (§ 188 Abs. 2 und 3 BGB) oder, nach `practice.objection-end-of-month`, der Monatsletzte, das
 // spätere der beiden, weil der Vermieter sich auf den Ablauf verlässt. Ohne Verschiebung nach § 193 BGB; die Oberfläche
-// sagt, dass sich das Ende dadurch und durch einen späteren Zugang nach hinten verschieben kann.
+// sagt, dass sich das Ende dadurch und durch einen späteren Zugang nach hinten verschieben kann. Ob eine Einwendung verspätet
+// ist, rechnet mit der Verschiebung (`objectionLastDay` in shared/objection.ts).
 export function objectionDeadline(sentAt: string): string {
   const end = eventPeriodEnd(sentAt, valueAt(bgbObjectionMonths, sentAt))
   return valueAt(practiceObjectionEndOfMonth, sentAt) ? lastDay(indexOfDate(end)) : end

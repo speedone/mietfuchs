@@ -47,7 +47,7 @@ import { GROUP_QUALIFIED_SURVEY } from '../../shared/rentIncreaseGroup.ts'
 import { frozenGroupRequest, GROUP_MAX_MEMBERS, groupMemberLetter, groupMemberRequest, groupShapeProblem, ownComparableProblem, planGroupMember, rentIncreaseGroupBodyOf, type RentIncreaseGroupBody, type RentIncreaseGroupLetter } from './rentIncreaseGroup.ts'
 import { AMOUNT_MAX_CENTS } from '../../shared/epcQr.ts'
 import { calendarYearPeriod, isCalendarRules, nextPeriod, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
-import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentComparable, RentIncreaseGroupPlan, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreasePlan, RentIncreasePlanView, RentIncreaseRequest, RentLetterEquipment, RentIncreaseOverview, RentIncreaseRounds, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
+import type { TakenConflict, SettlementDispatch, SettlementObjections, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentComparable, RentIncreaseGroupPlan, RentIncreaseGroupPropertyLetter, RentIncreaseGroupShared, RentIncreasePlan, RentIncreasePlanView, RentIncreaseRequest, RentLetterEquipment, RentIncreaseOverview, RentIncreaseRounds, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer, type PrepaymentAnswer } from './closeQuestion.ts'
 import { euro } from '../../shared/operatingPower.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
@@ -61,7 +61,12 @@ import { effectiveLandlord } from '../../shared/landlord.ts'
 import { frozenStepLetters, frozenWithoutHeating, planPrepaymentSteps, stepMonthProblem, stepToken, stepWrites, type AnnouncedBefore, type StepInput } from './prepaymentSteps.ts'
 import { statedInSettlement } from '../../shared/notDemandable.ts'
 import { blockingErrors } from '../../shared/notices.ts'
-import { sentAtProblem, sentAtProblemText } from '../../shared/sentAt.ts'
+import { sentAtProblem, sentAtProblemText, tenantSentAt } from '../../shared/sentAt.ts'
+import { closedInfoOf, dispatchOf, settledTenantsIn } from './settlementDispatch.ts'
+import { objectionsView, objectionValues, objectionView, recipientsOf, type ObjectionLaw, type Version } from './objections.ts'
+import { insertObjection, openObjections, readObjections, removeObjection, updateObjection, type ObjectionValues, type StoredObjection } from './db/settlementObjections.ts'
+import { objectionLate, versionFor } from '../../shared/objection.ts'
+import { setDispatch } from './db/settlementDispatches.ts'
 import { hasOwnRhythm, heatingChoices, plantRules, separateHeatingPlant, separateOwner, servesUnit, settledSeparately, monthSpanText } from '../../shared/heatingPeriod.ts'
 import { extractFromFile, classifyDocType, extractMeterReading, toExtraction, type AskProgressEvent, type AskStats } from './extract.ts'
 import { isEInvoiceDocument, readEInvoice, viewEInvoice, type EInvoiceResult } from './eInvoice/index.ts'
@@ -89,7 +94,7 @@ import { databaseProblem } from './db/errors.ts'
 import { archiveChangeOf, ArchiveError, archiveProperty } from './db/archive.ts'
 import { archiveOpenItems, handOverProblem, handOverQuestion, isArchived, passesToAcquirer, rentTransferMonth } from '../../shared/archive.ts'
 import { ARCHIVE_REASONS } from './db/schema.ts'
-import type { ArchiveReason, StoredTenantClaim, TenantClaimView, TenantNumberEntry } from '../../shared/types.ts'
+import type { ArchiveReason, FederalState, StoredTenantClaim, TenantClaimView, TenantNumberEntry } from '../../shared/types.ts'
 import { mayBeDiscardedFrom } from '../../shared/discard.ts'
 import { depositReleaseForm, depositReleaseTitle, depositState } from '../../shared/deposit.ts'
 import { costPerAreaCsv, costPerAreaReport } from './costPerArea.ts'
@@ -114,6 +119,7 @@ import {
   changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, smallRepairDroppedText, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, ServicePeriodQuestion, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, closedCommercialParts, saveCostItemSplit, setCostItemsInputVat, bulkCostItems, deleteCostItems, CostBulkError, COST_BULK_MAX, insertReadings, readingRefusal, insertTenancies, tenancyRefusal,
   findEntity, listProperties, patchTenancyIn, propertyContents, propertyInUseText, propertyReceiptsText, PROPERTY_LAST_TEXT, removeEntity, removeProperty, reopenSettlement, setSentAt, settlementDesignationProblem, claimDesignationProblem, settlementHistory, updateEntity, updateProperty, setPaidPrepayments,
   TenantChangeError, unitDependents, writeSettings, writeSettingsIn, nullableBoolean, nullableLine, seenPartChanged, isCalendarDay, type CollectionName, tenancySmallRepairCounts,
+  requireUnchanged,
 } from './db/repository.ts'
 import { recordMark } from '../../shared/recordMark.ts'
 import { MeterRestError } from './db/meterRest.ts'
@@ -137,7 +143,7 @@ import { csvTemplate, MAX_TABLE_BYTES, readCsv } from './tableImport/csv.ts'
 import { planReadingImport, READING_TEMPLATE, readingDecisionsOf, readingImportTitle, readingImportToken, readingTableProblem, type ReadingImportPlan } from './tableImport/readingImport.ts'
 import { closedHeatingPeriods, heatingClosedForReading, heatingClosedForTenancy } from './tableImport/heatingClosed.ts'
 import { planTenancyImport, TENANCY_TEMPLATE, tenancyDecisionsOf, tenancyImportTitle, tenancyImportToken, tenancyTableProblem, type TenancyImportPlan } from './tableImport/tenancyImport.ts'
-import { UPCOMING_HORIZON_DAYS, upcomingDeadlines } from './upcomingDeadlines.ts'
+import { allNonResidential, UPCOMING_HORIZON_DAYS, upcomingDeadlines, type UpcomingInput } from './upcomingDeadlines.ts'
 import { CALENDAR_HORIZON_DAYS, calendarText, type CalendarEntry } from './calendar.ts'
 import { backupStatus, createBackupMark } from './backupMark.ts'
 import { writable } from './paths.ts'
@@ -2592,6 +2598,7 @@ app.get('/api/archive/discardable', async (_req, res) => {
     const stock = await readStock(db)
     const properties = await listProperties(db)
     const documents = await allDocuments(db)
+    const disputed = (await openObjections(db)).map((o) => o.objection.tenancyId)
     const units = stock.units as readonly Unit[]
     const out: { tenancyId: string, propertyId: string, propertyName: string, unitName: string, tenantName: string, end: string, from: string, documents: number }[] = []
     for (const property of properties) {
@@ -2611,7 +2618,10 @@ app.get('/api/archive/discardable', async (_req, res) => {
         const end = t.end as string
         const sent = periodsBetween(rules, t.start, end)
           .filter((p) => costPeriods.has(p.key) || closed.some((c) => c.period === p.key))
-          .map((p) => (p.to >= day ? null : closed.find((c) => c.period === p.key)?.sentAt ?? null))
+          .map((p) => {
+            const c = p.to >= day ? undefined : closed.find((x) => x.period === p.key)
+            return c ? tenantSentAt(c, t.id) : null
+          })
         const own = entries.filter((e) => e.tenancyId === t.id)
         const balance = depositState(t, own).balanceCents
         const outs = own.filter((e) => e.kind === 'applied' || e.kind === 'refunded' || e.kind === 'handedOver').map((e) => e.date).sort()
@@ -2624,7 +2634,8 @@ app.get('/api/archive/discardable', async (_req, res) => {
           end,
           settlementsSentAt: sent,
           deposit,
-          openClaims: claims.filter((c) => c.tenancyId === t.id && c.openCents !== 0).length + ((arrears.get(t.id) ?? 0) > 0 ? 1 : 0)
+          // #1016: Ein offener Streit über eine Abrechnung hält die Unterlagen wie ein offener Posten.
+          openClaims: disputed.filter((id) => id === t.id).length + claims.filter((c) => c.tenancyId === t.id && c.openCents !== 0).length + ((arrears.get(t.id) ?? 0) > 0 ? 1 : 0)
             + otherClaims.filter((c) => c.tenancyId === t.id && c.openCents !== 0).length,
           lastIncomeOn: paid.at(-1) ?? null,
           lockedUntil: docs.flatMap((d) => (d.lockedUntil ? [d.lockedUntil] : [])),
@@ -2996,7 +3007,7 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
     rentIncreases: await readRentIncreasesOf(db, tenancies.map((t) => t.id)),
     costPeriods: new Set(costItems.map((c) => c.period)),
     costItems,
-    closed: closedOfProperty.map((c) => ({ period: c.period, sentAt: c.sentAt })),
+    closed: closedOfProperty,
     meters,
     readings: scoped.readings,
     deposits: await listDepositEntries(db, propertyId),
@@ -3005,6 +3016,7 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
     reminders: await listReminders(db, propertyId),
     // Meldungen (#893, E9): frisch, sie stehen nicht im Bestand.
     damages: await listDamages(db, propertyId),
+    openObjections: await openObjectionsOf(db, propertyId, units, tenancies, property?.state ?? null),
     // Archiviert (#802, Entwurf 15): Erinnerungen nach dem Übergang entfallen
     archivedOn: property?.archivedOn ?? null,
     // Grund nur für die Kaution nach einem Mietende am Übergang (#802, `depositMayPassToAcquirer`)
@@ -3129,7 +3141,7 @@ app.get('/api/heating-settlement/:plant/:period', async (req, res) => {
     const deviation = compareWithFrozen(closed.settlement, () => computeHeating(stock, target.plant, target.period), frame.deadline, today(), archivedInvoiceMaps(frozenStatements, archive).numbers)
     const letters = withArchivedLetters(frozenLettersOf(stand), statements, archive)
     const invoicePending = Array.isArray(statements) ? pendingInvoices(stock, target.plant.propertyId, target.period, statements, archive, today(), { closed: true, heating: true, letters: frozenLettersOf(stand) }) : []
-    return res.json({ selfUsedShareCents: 0, ...stand, ...(Array.isArray(statements) ? { statements } : {}), ...frame, closed: { closedAt: closed.closedAt, sentAt: closed.sentAt }, deviation, letters, invoicePending })
+    return res.json({ selfUsedShareCents: 0, ...stand, ...(Array.isArray(statements) ? { statements } : {}), ...frame, closed: closedInfoOf(closed), deviation, letters, invoicePending })
   }
   const computed = computeHeating(stock, target.plant, target.period)
   const takenConflicts: TakenConflict[] = []
@@ -3305,7 +3317,7 @@ app.get('/api/settlement/:period', async (req, res) => {
     const deviation = compareWithFrozen(closed.settlement, () => settlementOf(stock, property, period), frame.deadline, today(), archivedInvoiceMaps(frozenStatements, archive).numbers)
     const letters = withArchivedLetters(frozenLettersOf(stand), statements, archive)
     const invoicePending = Array.isArray(statements) ? pendingInvoices(stock, property, period, statements, archive, today(), { closed: true, letters: frozenLettersOf(stand) }) : []
-    return res.json({ selfUsedShareCents: 0, ...stand, ...(statements === undefined ? {} : { statements }), ...frame, closed: { closedAt: closed.closedAt, sentAt: closed.sentAt }, deviation, letters, invoicePending })
+    return res.json({ selfUsedShareCents: 0, ...stand, ...(statements === undefined ? {} : { statements }), ...frame, closed: closedInfoOf(closed), deviation, letters, invoicePending })
   }
   const day = today()
   const computed = settlementOf(stock, property, period, day)
@@ -3341,7 +3353,7 @@ app.get('/api/settlement/:period/export', async (req, res) => {
     // D3: die geltende Rechnung aus dem Archiv, wie GET /api/settlement/:period
     const archive = await readData((db) => archivedInvoices(db, property, period.key))
     const statements = withArchivedInvoices(stand.statements, archive) as typeof stand.statements
-    data = { ...stand, statements, ...frame, closed: { closedAt: closed.closedAt, sentAt: closed.sentAt } }
+    data = { ...stand, statements, ...frame, closed: closedInfoOf(closed) }
   } else {
     const computed = settlementOf(stock, property, period)
     data = { ...computed, closed: null, letters: await readData((db) => openLetters(db, computed, { propertyId: property, period: period.key })) }
@@ -3390,6 +3402,22 @@ async function tenancyEndsOf(db: Executor, tenancies: readonly Pick<Tenancy, 'id
 // archivierte Rechnungen, Ende des Mietverhältnisses, offene Posten und die Abweichung von der heutigen Rechnung. Ohne `io`
 // (#1109, Ergebnisse über die Jahre) entstehen dieselben Zeilen mit denselben Beträgen, ohne Datenbank, also außerhalb der
 // Schlange; Kosten, Vorauszahlungen, Ergebnis und Vorbehalt (`caveat`) hängen an keinem dieser Teile.
+// Der Stand einer Abrechnung und der je Mieter (#699): versendet ist sie, wenn jeder Mieter sie hat.
+function overviewStatesOf(closed: { closedAt: string; sentAt: string | null; dispatches?: SettlementDispatch[] } | undefined): { state: OverviewState; stateOf: (tenancyId: string) => OverviewState } {
+  if (!closed) return { state: { kind: 'draft' }, stateOf: () => ({ kind: 'draft' }) }
+  const { closedAt } = closed
+  const o = dispatchOf(closed)
+  const state: OverviewState = o.complete && o.last !== null
+    ? { kind: 'sent', closedAt, sentAt: o.last, ...(o.groups.length > 1 ? { various: true as const } : {}) }
+    : { kind: 'closed', closedAt, ...(o.partly ? { notSentTo: o.missing.map((t) => t.tenantName) } : {}) }
+  return {
+    state,
+    stateOf: (tenancyId) => {
+      const sentAt = tenantSentAt(closed, tenancyId)
+      return sentAt ? { kind: 'sent', closedAt, sentAt } : { kind: 'closed', closedAt }
+    },
+  }
+}
 type OverviewIo = { db: Executor; openOf: ReadonlyMap<string, { openCents: number; rentArrearsOffsetCents?: number }> }
 async function overviewPartFor(stock: Stock, property: Property, period: BillingPeriod, day: string, io: OverviewIo | null): Promise<OverviewPart> {
   const closedAll: readonly StoredClosedSettlement[] = stock.closedSettlements
@@ -3420,8 +3448,8 @@ async function overviewPartFor(stock: Stock, property: Property, period: Billing
     }
   }
   const closed = closedAll.find((c) => c.propertyId === property.id && c.period === period.key)
-  const state: OverviewState = !closed ? { kind: 'draft' } : closed.sentAt ? { kind: 'sent', closedAt: closed.closedAt, sentAt: closed.sentAt } : { kind: 'closed', closedAt: closed.closedAt }
-  const ctx: RowContext = { kind: 'operating', plantName: null, periodLabel: label.label, state, scope: 'all', today: day, periodEnd: period.to }
+  const { state, stateOf } = overviewStatesOf(closed)
+  const ctx: RowContext = { kind: 'operating', plantName: null, periodLabel: label.label, state, stateOf, scope: 'all', today: day, periodEnd: period.to }
   let operating: OverviewRow[] = []
   if (closed) {
     const frozen = frozenOverviewOf(closed.settlement)
@@ -3452,8 +3480,8 @@ async function overviewPartFor(stock: Stock, property: Property, period: Billing
     const plant = stock.heatingPlants.find((p) => p.id === h.plantId)
     if (!plant) continue
     const hClosed = closedHeating.find((c) => c.plantId === h.plantId && c.period === h.period.key)
-    const hState: OverviewState = !hClosed ? { kind: 'draft' } : hClosed.sentAt ? { kind: 'sent', closedAt: hClosed.closedAt, sentAt: hClosed.sentAt } : { kind: 'closed', closedAt: hClosed.closedAt }
-    const hCtx: RowContext = { kind: 'heating', plantName: h.plantName, periodLabel: h.period.label, state: hState, scope: 'heating', today: day, periodEnd: h.period.to }
+    const hStates = overviewStatesOf(hClosed)
+    const hCtx: RowContext = { kind: 'heating', plantName: h.plantName, periodLabel: h.period.label, state: hStates.state, stateOf: hStates.stateOf, scope: 'heating', today: day, periodEnd: h.period.to }
     if (hClosed) {
       const frozen = frozenOverviewOf(hClosed.settlement)
       if ('problem' in frozen) problems.push(`${what}: ${frozen.problem}`)
@@ -3937,13 +3965,13 @@ async function heatingSeparateAtOf(db: Executor, property: string): Promise<NonN
 // `doc`: der Schlüssel der Anpassungen je Mieter dieser Abrechnung (#762, Punkt 3).
 async function stepInputOf(db: Database, req: Request): Promise<StepInput & { doc: string }> {
   const plantId: unknown = req.params.plant
-  let closed: { closedAt: string, sentAt: string | null, settlement: unknown } | null
+  let closed: { closedAt: string, sentAt: string | null, dispatches?: SettlementDispatch[], settlement: unknown } | null
   let periodTo: string
   let nextPeriodTo: string
   let scope: StepInput['scope']
   let heatingSeparateAt: StepInput['heatingSeparateAt']
   let doc: string
-  let history: { sentAt: string | null, settlement: unknown }[]
+  let history: { sentAt: string | null, dispatches?: SettlementDispatch[], settlement: unknown }[]
   if (typeof plantId === 'string') {
     const target = await heatingTargetOf(db, req)
     closed = (await findClosedHeatingSettlement(db, target.plant.id, target.period.key)) ?? null
@@ -3969,12 +3997,13 @@ async function stepInputOf(db: Database, req: Request): Promise<StepInput & { do
   // `frozenStepLetters`)
   const announced: Record<string, AnnouncedBefore[]> = {}
   for (const h of history) {
-    if (!h.sentAt) continue
     for (const l of frozenStepLetters(h.settlement)) {
-      if (l.from === null) continue
-      ;(announced[l.tenancyId] ??= []).push({ from: l.from, cents: l.cents, heatingCents: l.heatingCents ?? null, sentAt: h.sentAt })
+      const sentAt = tenantSentAt(h, l.tenancyId)
+      if (l.from === null || sentAt === null) continue
+      ;(announced[l.tenancyId] ??= []).push({ from: l.from, cents: l.cents, heatingCents: l.heatingCents ?? null, sentAt })
     }
   }
+  const stepClosed = closed
   const stand = openFrozen(closed.settlement) ?? {}
   const allTenancies = await readTenancies(db)
   const separateHeating: unknown = Reflect.get(stand, 'separateHeating')
@@ -3989,6 +4018,7 @@ async function stepInputOf(db: Database, req: Request): Promise<StepInput & { do
     nextPeriodTo,
     closedAt: closed.closedAt,
     sentAt: closed.sentAt,
+    ...(closed.dispatches ? { sentAtOf: (tenancyId: string) => tenantSentAt(stepClosed, tenancyId) } : {}),
     today: today(),
     errors: frozenErrors(stand),
     letters: frozenStepLetters(stand),
@@ -4298,13 +4328,13 @@ async function rentIncreaseDraftOf(db: Executor, src: RentDraftSources, ctx: Non
   const rules = rulesOf(property ?? undefined)
   const operating = src.closed.filter((c) => c.propertyId === property?.id).flatMap((c) => {
     const span = periodOfKey(rules, c.period)
-    return span ? [{ scope: 'all' as const, sentAt: c.sentAt, closedAt: c.closedAt, periodTo: span.to, letters: frozenStepLetters(c.settlement), withoutHeating: frozenWithoutHeating(c.settlement) }] : []
+    return span ? [{ scope: 'all' as const, sentAt: tenantSentAt(c, ctx.tenancy.id), closedAt: c.closedAt, periodTo: span.to, letters: frozenStepLetters(c.settlement), withoutHeating: frozenWithoutHeating(c.settlement) }] : []
   })
   const plants = src.plants.filter((p) => p.propertyId === ctx.unit.propertyId && servesUnit(p, ctx.unit))
   const heating = src.closedHeating.flatMap((c) => {
     const plantOf = plants.find((p) => p.id === c.plantId)
     const span = plantOf ? periodOfKey(plantRules(plantOf, rules), c.period) : null
-    return span ? [{ scope: 'heating' as const, sentAt: c.sentAt, closedAt: c.closedAt, periodTo: span.to, letters: frozenStepLetters(c.settlement) }] : []
+    return span ? [{ scope: 'heating' as const, sentAt: tenantSentAt(c, ctx.tenancy.id), closedAt: c.closedAt, periodTo: span.to, letters: frozenStepLetters(c.settlement) }] : []
   })
   const { announced, announcedHeating } = prepaymentAnnouncements({
     operating, heating, tenancy: ctx.tenancy, month: plan.effectiveFrom ?? day.slice(0, 7), today: day,
@@ -4613,15 +4643,15 @@ const sentAtOf = (req: Request): string | null | false => {
   if (value === undefined || value === null || value === '') return null
   return isDateOnly(value) ? value : false
 }
+// Der Tag nach heute in UTC; nicht über shared/holidays.ts: ein Tag, keine Frist.
+const tomorrow = (): string => new Date(Date.parse(`${today()}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
 // Plausibel (#337, shared/sentAt.ts): nicht nach heute und nicht vor dem Ende des Zeitraums `periodTo`. Geprüft wird nur
 // ein neues Datum: Ein gespeichertes (`stored`) von vor dieser Prüfung bleibt lesbar, lässt sich unverändert wieder
 // schicken und leeren. „Heute“ mit einem Tag Spielraum: Die Oberfläche rechnet in der Zeitzone des Browsers, der Server
 // in UTC, und kurz nach Mitternacht in Deutschland ist es dort noch gestern. Wirft 400 mit dem Satz für den Nutzer.
 const checkSentAt = (sentAt: string | null, stored: string | null, periodTo: string): void => {
   if (sentAt === null || sentAt === stored) return
-  // Der Tag nach heute in UTC; nicht über shared/holidays.ts: ein Tag, keine Frist.
-  const tomorrow = new Date(Date.parse(`${today()}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
-  const problem = sentAtProblem(sentAt, periodTo, tomorrow)
+  const problem = sentAtProblem(sentAt, periodTo, tomorrow())
   if (problem) throw new RouteProblem(400, sentAtProblemText(problem, periodTo))
 }
 
@@ -4802,7 +4832,7 @@ app.post('/api/settlement/:period/close', async (req, res) => {
         // (Gegenprüfung N1); bleibt dennoch ein Unterschied (Guthaben an diesem Tag schon kleiner), fragt der Abschluss wie
         // das spätere Versanddatum und schreibt nichts, nie still.
         if (sentAt !== null) {
-          const changes = await syncLetterOffsets(tx, property, period.key, frozenOffsets(frozenStand), sentAt, confirmOffset)
+          const changes = await syncLetterOffsets(tx, property, period.key, frozenOffsets(frozenStand), () => null, () => sentAt, confirmOffset)
           if (changes) throw new OffsetQuestion(changes)
         }
       },
@@ -4834,28 +4864,30 @@ class OffsetQuestion extends Error {
 
 // #1013: Die gebundenen Buchungen der Aufrechnung im Anschreiben zum Versanddatum: ohne Datum keine, mit Datum je Mieter
 // neu aus dem eingefrorenen Anschreiben, höchstens was heute noch offen ist. Ist ein Monat inzwischen weniger offen und
-// fehlt `confirm`, wird nichts geschrieben und die Rückfrage zurückgegeben.
-async function syncLetterOffsets(db: Executor, propertyId: string, periodKey: PeriodKey, frozen: ReturnType<typeof frozenOffsets>, sentAt: string | null, confirm: boolean): Promise<OffsetChange[] | null> {
+// fehlt `confirm`, wird nichts geschrieben und die Rückfrage zurückgegeben. `before` und `after` (#699): das Versanddatum
+// je Mieter; wessen Datum gleich bleibt, dessen Buchungen bleiben, wie sie sind.
+async function syncLetterOffsets(db: Executor, propertyId: string, periodKey: PeriodKey, frozen: ReturnType<typeof frozenOffsets>, before: (tenancyId: string) => string | null, after: (tenancyId: string) => string | null, confirm: boolean): Promise<OffsetChange[] | null> {
   const doc = letterDoc(periodKey, { propertyId })
-  const previous = new Set(await offsetPaymentsOf(db, doc))
-  const letters = sentAt === null ? {} : frozen
-  if (Object.keys(letters).length === 0) {
-    if (previous.size > 0) await dropOffsetPayments(db, doc)
-    return null
-  }
+  const affected = Object.keys(frozen).filter((id) => before(id) !== after(id))
+  if (affected.length === 0) return null
+  const previous = new Set(await offsetPaymentsOf(db, doc, affected))
+  const days = [...new Set(affected.flatMap((id) => after(id) ?? []))].sort(compareText)
   // Durchsicht M1, S1, S3: gemessen am Versanddatum, mit den Zahlungen bis dahin und ohne die eigenen Buchungen; ebenso das
   // Guthaben, das an diesem Tag noch offen war (ein schon ausgezahltes lässt sich nicht mehr aufrechnen).
-  const stock = await readStock(db)
-  const day = sentAt ?? today()
   const owner = `objekt:${propertyId}`
-  const asOf = stockAsOf(stock, day, previous)
-  const credits = new Map(claimsOfStock(withLaterPrepayments(asOf, day)).open
-    .filter((o) => o.key === `${owner}|${periodKey}|${o.tenancyId}`).map((o) => [o.tenancyId, -o.openCents]))
-  const plans = planOffsets(letters, new Map(stock.tenancies.map((t) => [t.id, t.tenantName])), openBaseRentReader(stock, propertyId, day, previous), (id) => credits.get(id) ?? 0)
-  const changes = offsetChangesOf(plans)
+  const stock = days.length > 0 ? await readStock(db) : null
+  const planned = days.flatMap((day) => {
+    if (stock === null) return []
+    const letters = Object.fromEntries(affected.filter((id) => after(id) === day).flatMap((id) => { const l = frozen[id]; return l ? [[id, l] as const] : [] }))
+    const asOf = stockAsOf(stock, day, previous)
+    const credits = new Map(claimsOfStock(withLaterPrepayments(asOf, day)).open
+      .filter((o) => o.key === `${owner}|${periodKey}|${o.tenancyId}`).map((o) => [o.tenancyId, -o.openCents]))
+    return [{ day, plans: planOffsets(letters, new Map(stock.tenancies.map((t) => [t.id, t.tenantName])), openBaseRentReader(stock, propertyId, day, previous), (id) => credits.get(id) ?? 0) }]
+  })
+  const changes = planned.flatMap((p) => offsetChangesOf(p.plans))
   if (changes.length > 0 && !confirm) return changes
-  if (previous.size > 0) await dropOffsetPayments(db, doc)
-  await bookOffsets(db, plans, { doc, designation: `${owner}|${periodKey}`, sentAt: day }, newId)
+  if (previous.size > 0) await dropOffsetPayments(db, doc, affected)
+  for (const p of planned) await bookOffsets(db, p.plans, { doc, designation: `${owner}|${periodKey}`, sentAt: p.day }, newId)
   return null
 }
 
@@ -4870,17 +4902,187 @@ app.put('/api/settlement/:period/close', async (req, res) => {
     const closed = await findClosedSettlement(db, property, period.key)
     if (!closed) return false
     checkSentAt(sentAt, closed.sentAt, period.to)
-    // Unverändertes Datum: auch die Buchungen bleiben, wie sie sind.
-    if (sentAt !== closed.sentAt) {
-      const changes = await syncLetterOffsets(db, property, period.key, frozenOffsets(closed.settlement), sentAt, confirmOffset)
-      if (changes) return changes
-    }
+    // Unverändertes Datum: auch die Buchungen bleiben, wie sie sind; ebenso die eines Mieters mit eigenem Datum (#699).
+    const changes = await syncLetterOffsets(db, property, period.key, frozenOffsets(closed.settlement), (id) => tenantSentAt(closed, id), (id) => tenantSentAt({ ...closed, sentAt }, id), confirmOffset)
+    if (changes) return changes
     return setSentAt(db, property, period.key, sentAt)
   })
   if (result === false) return res.status(404).json({ error: 'Abrechnung ist nicht abgeschlossen.' })
   if (Array.isArray(result)) return res.status(409).json({ error: offsetChangedText(result), offsetChanged: result })
   res.json({ ok: true })
 })
+
+// Versand je Mieter (#699): `ownDate` mit `sentAt` (leer: noch nicht versendet) weicht vom gemeinsamen Datum ab, ohne
+// `ownDate` gilt es wieder. `delivery`: „Wie zugestellt“. Der eingefrorene Stand bleibt unberührt.
+const DELIVERY_MAX = 200
+function dispatchOfBody(req: Request, closed: { sentAt: string | null; dispatches?: SettlementDispatch[]; settlement: unknown }, periodTo: string): SettlementDispatch {
+  const tenancyId = String(req.params.tenancyId)
+  if (!settledTenantsIn(closed.settlement).some((t) => t.tenancyId === tenancyId)) throw new RouteProblem(404, 'Dieser Mieter steht nicht in dieser Abrechnung. Bitte laden Sie die Seite neu.')
+  const body = bodyObject(req)
+  if (typeof body.ownDate !== 'boolean') throw new RouteProblem(400, 'Es fehlt die Angabe, ob für den Mieter ein eigenes Versanddatum gilt. Bitte laden Sie die Seite neu.')
+  // Was der Rumpf nicht nennt, behält seinen Wert.
+  const stored = closed.dispatches?.find((d) => d.tenancyId === tenancyId)
+  const current = { ownDate: stored?.ownDate ?? false, sentAt: stored?.sentAt ?? null, delivery: stored?.delivery ?? null }
+  // Ohne gespeichertes eigenes Datum hieße die fehlende Angabe still „noch nicht versendet“.
+  if (body.ownDate && body.sentAt === undefined && !current.ownDate) throw new RouteProblem(400, 'Es fehlt das eigene Versanddatum für diesen Mieter. Geben Sie es an oder wählen Sie „Noch nicht versendet“.')
+  const sentAt = !body.ownDate ? null : body.sentAt === undefined ? current.sentAt : sentAtOf(req)
+  if (sentAt === false) throw new RouteProblem(400, SENT_AT_INVALID)
+  checkSentAt(sentAt, tenantSentAt(closed, tenancyId), periodTo)
+  const delivery: unknown = body.delivery === undefined ? current.delivery : body.delivery
+  if (delivery !== null && typeof delivery !== 'string') throw new RouteProblem(400, '„Wie zugestellt“ ist ein Text.')
+  const text = (delivery ?? '').trim()
+  if (text.length > DELIVERY_MAX) throw new RouteProblem(400, `„Wie zugestellt“ ist zu lang (höchstens ${DELIVERY_MAX} Zeichen).`)
+  // Noch nicht versendet heißt auch: nicht zugestellt.
+  const next = { ownDate: body.ownDate, sentAt, delivery: text === '' || (body.ownDate && sentAt === null) ? null : text }
+  requireUnchanged('Der Versand', current, next, body)
+  return { tenancyId, ...next }
+}
+
+app.put('/api/settlement/:period/dispatch/:tenancyId', async (req, res) => {
+  const confirmOffset = bodyObject(req).confirmOffset === true
+  const changes = await writeData(async (db) => {
+    const property = await propertyOf(db, req)
+    const period = await periodOf(db, req, property)
+    const closed = await findClosedSettlement(db, property, period.key)
+    if (!closed) throw new RouteProblem(404, 'Abrechnung ist nicht abgeschlossen.')
+    const dispatch = dispatchOfBody(req, closed, period.to)
+    const next = { ...closed, dispatches: [...(closed.dispatches ?? []).filter((d) => d.tenancyId !== dispatch.tenancyId), dispatch] }
+    return db.transaction(async (tx) => {
+      const asked = await syncLetterOffsets(tx, property, period.key, frozenOffsets(closed.settlement), (id) => tenantSentAt(closed, id), (id) => tenantSentAt(next, id), confirmOffset)
+      if (asked) return asked
+      await setDispatch(tx, { kind: 'closed', id: closed.id }, dispatch, newId)
+      return null
+    })
+  })
+  if (changes) return res.status(409).json({ error: offsetChangedText(changes), offsetChanged: changes })
+  res.json({ ok: true })
+})
+
+app.put('/api/heating-settlement/:plant/:period/dispatch/:tenancyId', async (req, res) => {
+  await writeData(async (db) => {
+    const target = await heatingTargetOf(db, req)
+    const closed = await findClosedHeatingSettlement(db, target.plant.id, target.period.key)
+    if (!closed) throw new RouteProblem(404, 'Die Heizkostenabrechnung ist nicht abgeschlossen.')
+    const dispatch = dispatchOfBody(req, closed, target.period.to)
+    await db.transaction((tx) => setDispatch(tx, { kind: 'heatingClosed', id: closed.id }, dispatch, newId))
+  })
+  res.json({ ok: true })
+})
+
+// ---------- Einwendungen des Mieters (#1016) ----------
+// Regeln in objections.ts und db/settlementObjections.ts. Je Abrechnung über alle ihre Fassungen: Wer sie wieder öffnet,
+// behält die Einwendungen gegen die frühere im Blick.
+type ObjectionScope = { versions: Version[]; law: ObjectionLaw }
+// Gewerbe, Stellplatz oder Lager: ohne die Frist des § 556 Abs. 3 BGB (§ 578 BGB); ein gelöschtes Mietverhältnis zählt als Wohnraum.
+const objectionLaw = (units: readonly Unit[], tenancies: readonly Tenancy[], to: string, state: FederalState | null): ObjectionLaw => ({
+  nonResidential: (id) => {
+    const t = tenancies.find((x) => x.id === id)
+    return t !== undefined && allNonResidential(units, [t], to)
+  },
+  state,
+})
+async function objectionLawIn(db: Database, propertyId: string, to: string): Promise<ObjectionLaw> {
+  const stock = await readStock(db)
+  return objectionLaw(stock.units as readonly Unit[], stock.tenancies as readonly Tenancy[], to, (await readProperties(db)).find((p) => p.id === propertyId)?.state ?? null)
+}
+async function objectionScope(db: Database, req: Request): Promise<ObjectionScope> {
+  const property = await propertyOf(db, req)
+  const period = await periodOf(db, req, property)
+  const closed = await findClosedSettlement(db, property, period.key)
+  const history = await settlementHistory(db, property, period.key)
+  return {
+    versions: [...(closed ? [{ ...closed, closing: { kind: 'closed' as const, id: closed.id } }] : []), ...history.map((h) => ({ ...h, closing: { kind: 'history' as const, id: h.id } }))],
+    law: await objectionLawIn(db, property, period.to),
+  }
+}
+async function heatingObjectionScope(db: Database, req: Request): Promise<ObjectionScope> {
+  const { plant, period } = await heatingTargetOf(db, req)
+  const closed = await findClosedHeatingSettlement(db, plant.id, period.key)
+  const history = await heatingSettlementHistory(db, plant.id, period.key)
+  return {
+    versions: [...(closed ? [{ ...closed, closing: { kind: 'heatingClosed' as const, id: closed.id } }] : []), ...history.map((h) => ({ ...h, closing: { kind: 'heatingHistory' as const, id: h.id } }))],
+    law: await objectionLawIn(db, plant.propertyId, period.to),
+  }
+}
+// Offene Einwendungen eines Objekts für „Demnächst fällig“, samt denen gegen getrennte Heizkostenabrechnungen
+async function openObjectionsOf(db: Database, propertyId: string, units: readonly Unit[], tenancies: readonly Tenancy[], state: FederalState | null): Promise<UpcomingInput['openObjections']> {
+  const open = await openObjections(db)
+  if (open.length === 0) return []
+  const rules = await rulesForProperty(db, propertyId)
+  const plants = (await readHeatingPlants(db)).filter((p) => p.propertyId === propertyId)
+  return open.flatMap((o) => {
+    const heating = o.objection.closing.kind === 'heatingClosed' || o.objection.closing.kind === 'heatingHistory'
+    const plant = heating ? plants.find((p) => p.id === o.owner) : undefined
+    if (heating ? plant === undefined : o.owner !== propertyId) return []
+    // Ein anderer Rhythmus nimmt den Zeitraum nicht weg: Der Wechsel ist gesperrt, solange es frühere Abschlüsse gibt.
+    const own = periodOfKey(plant ? plantRules(plant, rules) : rules, o.period)
+    if (own === null) return []
+    const v = objectionView(o.objection, { ...o, closing: o.objection.closing, settlement: null }, objectionLaw(units, tenancies, own.to, state))
+    return [{
+      id: `openObjection:${v.id}`, date: v.receivedOn, period: plant ? periodContaining(rules, own.to).key : own.key, label: periodLabel(own), tenancyId: v.tenancyId, tenantName: v.tenantName,
+      late: objectionLate(v.receivedOn, v.lastDay), ...(plant ? { heating: `${plant.id}|${own.key}` } : {}),
+    }]
+  })
+}
+const NO_OBJECTION = 'Diese Einwendung gibt es nicht (mehr). Bitte laden Sie die Seite neu.'
+function objectionBody(req: Request, stored: ObjectionValues | null, sentAt: string | null): ObjectionValues {
+  const values = objectionValues(bodyObject(req), stored, sentAt, tomorrow(), isCalendarDay)
+  if (typeof values === 'string') throw new RouteProblem(400, values)
+  return values
+}
+type ObjectionScopeOf = (db: Database, req: Request) => Promise<ObjectionScope>
+async function objectionList(db: Database, req: Request, scopeOf: ObjectionScopeOf): Promise<SettlementObjections> {
+  const { versions, law } = await scopeOf(db, req)
+  return objectionsView(await readObjections(db), versions, law)
+}
+// Nur eine Einwendung dieser Abrechnung; eine fremde Kennung ist hier unbekannt.
+async function findObjection(db: Database, req: Request, scopeOf: ObjectionScopeOf): Promise<ObjectionScope & { stored: StoredObjection; sentAt: string | null }> {
+  const { versions, law } = await scopeOf(db, req)
+  const stored = (await readObjections(db)).find((o) => o.id === req.params.id)
+  const version = stored && versions.find((v) => v.closing.kind === stored.closing.kind && v.closing.id === stored.closing.id)
+  if (!stored || !version) throw new RouteProblem(404, NO_OBJECTION)
+  return { stored, sentAt: tenantSentAt(version, stored.tenancyId), versions, law }
+}
+// Jede Route antwortet mit der ganzen Liste.
+const listObjections = (scopeOf: ObjectionScopeOf) => async (req: Request, res: Response): Promise<void> => {
+  res.json(await readData((db) => objectionList(db, req, scopeOf)))
+}
+const addObjection = (scopeOf: ObjectionScopeOf) => async (req: Request, res: Response): Promise<void> => {
+  res.status(201).json(await writeData(async (db) => {
+    const { versions, law } = await scopeOf(db, req)
+    const { tenancyId, receivedOn } = bodyObject(req)
+    const to = recipientsOf(versions, law).find((r) => r.tenancyId === tenancyId)
+    const version = to && versionFor(to.versions, typeof receivedOn === 'string' ? receivedOn : '')
+    if (!version) throw new RouteProblem(409, 'Für diesen Mieter ist kein Versand dieser Abrechnung eingetragen. Tragen Sie erst ein, wann er sie bekommen hat.')
+    await insertObjection(db, { id: newId(), tenancyId: to.tenancyId, tenantName: to.tenantName, ...objectionBody(req, null, version.sentAt), closing: version.closing })
+    return objectionList(db, req, scopeOf)
+  }))
+}
+const changeObjection = (scopeOf: ObjectionScopeOf) => async (req: Request, res: Response): Promise<void> => {
+  res.json(await writeData(async (db) => {
+    const { stored, sentAt, versions, law } = await findObjection(db, req, scopeOf)
+    const { receivedOn } = bodyObject(req)
+    // Ein geänderter Tag kann zu einer anderen Fassung führen. Ist kein Versand mehr eingetragen, bleibt sie an ihrer.
+    const moved = typeof receivedOn === 'string' && receivedOn !== stored.receivedOn
+      ? versionFor(recipientsOf(versions, law).find((r) => r.tenancyId === stored.tenancyId)?.versions ?? [], receivedOn) : null
+    await updateObjection(db, stored, objectionBody(req, stored, moved ? moved.sentAt : sentAt), bodyObject(req), moved?.closing ?? stored.closing)
+    return objectionList(db, req, scopeOf)
+  }))
+}
+const deleteObjection = (scopeOf: ObjectionScopeOf) => async (req: Request, res: Response): Promise<void> => {
+  res.json(await writeData(async (db) => {
+    await removeObjection(db, (await findObjection(db, req, scopeOf)).stored.id)
+    return objectionList(db, req, scopeOf)
+  }))
+}
+app.get('/api/settlement/:period/objections', listObjections(objectionScope))
+app.post('/api/settlement/:period/objections', addObjection(objectionScope))
+app.put('/api/settlement/:period/objections/:id', changeObjection(objectionScope))
+app.delete('/api/settlement/:period/objections/:id', deleteObjection(objectionScope))
+app.get('/api/heating-settlement/:plant/:period/objections', listObjections(heatingObjectionScope))
+app.post('/api/heating-settlement/:plant/:period/objections', addObjection(heatingObjectionScope))
+app.put('/api/heating-settlement/:plant/:period/objections/:id', changeObjection(heatingObjectionScope))
+app.delete('/api/heating-settlement/:plant/:period/objections/:id', deleteObjection(heatingObjectionScope))
 
 // ---------- Rechnungen (#316, S1-7.1) ----------
 // „Rechnung ausstellen“ nach dem Abschluss (Spezifikation 6.3 Nr. 3): für jeden Mieter mit Rechnung, der im Archiv für
