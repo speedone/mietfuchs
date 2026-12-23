@@ -30,7 +30,7 @@ import {
   chimneySweepQuestion,
   notAgreedDroppedText,
   toCentralHeating,
-  amountsSumText, AMOUNTS_FEE_HELP, AMOUNTS_HELP, showsAmountsFeeHelp, showsIncludesWater, INCLUDES_WATER_LABEL, INCLUDES_WATER_WHEN, INCLUDES_WATER_HELP, INCLUDES_WATER_CO2_HELP, waterTwiceHints, descriptionHint,
+  amountsSumText, AMOUNTS_FEE_HELP, AMOUNTS_HELP, showsAmountsFeeHelp, showsIncludesWater, INCLUDES_WATER_LABEL, INCLUDES_WATER_WHEN, INCLUDES_WATER_HELP, INCLUDES_WATER_CO2_HELP, waterTwiceHints, descriptionHint, interestOnlyDescription, INTEREST_ONLY_LABEL,
   externalHint,
   externalMismatch,
   tenanciesForAmounts,
@@ -1594,6 +1594,9 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
             <Field label="Beschreibung" required hint={descriptionHint(form) ?? undefined} {...formErrors.field('description')}>
               <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="z. B. Grundsteuer 2025" />
             </Field>
+            {interestOnlyDescription(form) !== null && (
+              <div><button type="button" className="btn small secondary" onClick={() => setForm({ ...form, description: interestOnlyDescription(form) ?? form.description })}>{INTEREST_ONLY_LABEL}</button></div>
+            )}
             <Field label="Rechnungssteller">
               <input value={form.vendor} list={previousVendors.length > 0 ? 'kosten-vorjahr-lieferanten' : undefined} onChange={(e) => setForm({ ...form, vendor: e.target.value })} />
             </Field>

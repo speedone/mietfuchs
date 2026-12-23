@@ -420,6 +420,8 @@ export function attachChoices(u: UploadInfo, candidates: readonly CostItem[]): {
   // NFC: macOS liefert Dateinamen zerlegt („u“ und Trema), matchCategory sucht das „ü“.
   const name = (u.originalName || u.file).normalize('NFC').replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ')
   const category = matchCategory(name)
+  // Ohne Kostenart (#1207) gibt es keine Gruppe „Passend zu …“; die Liste bleibt, wie sie ist.
+  if (category === '') return { category: null, likely: [], rest: [...candidates] }
   const likely = candidates.filter((c) => sameCostCandidates([c], { propertyId: c.propertyId, period: c.period, category, description: name }).length > 0)
   return { category: likely.length > 0 ? category : null, likely, rest: candidates.filter((c) => !likely.includes(c)) }
 }

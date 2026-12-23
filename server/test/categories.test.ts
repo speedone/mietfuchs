@@ -3,12 +3,13 @@
 // auseinander, schlüge die KI eine Kostenart vor, die die Oberfläche nicht kennt, oder eine
 // Kostenart landete in der Steuerübersicht unter „Sonstige Werbungskosten“, ohne dass es jemand
 // bemerkt. Dieser Test hält sie zusammen; aufgefallen ist die Lücke beim Hinzufügen von
-import { GEWERBE_ONLY_CATEGORY, GEWERBE_ONLY_HINT, unclearCostText } from '../../shared/categories.ts'
+import { GEWERBE_ONLY_CATEGORY, GEWERBE_ONLY_HINT, looksLikeRepayment, unclearCostText } from '../../shared/categories.ts'
 // „Heizung und Warmwasser“ (#93).
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CATEGORIES, NOT_ALLOCABLE as CLIENT_NOT_ALLOCABLE, matchCategory } from '../../client/src/types.ts'
+import { COMPARED } from './categories-compared.ts'
 import { ANLAGE_V_GROUP, ANLAGE_V_GROUP_ORDER, HEATING_CATEGORY, NOT_ALLOCABLE_CATEGORIES, RESERVE_CATEGORY, RESERVE_WITHDRAWAL_CATEGORY, isNotAllocable, looksLikeReserveContribution, looksLikeReserveWithdrawal } from '../src/calc.ts'
 import { EXTRACT_CATEGORIES } from '../src/extract.ts'
 import { GENERAL_POWER_CATEGORY } from '../../shared/operatingPower.ts'
@@ -116,10 +117,51 @@ test('Tilgung und Kreditrate bleiben offen, nie umlagefähig und nie still Werbu
 })
 
 test('Was je nach Anlass Anschaffungskosten oder zu verteilen ist, bleibt offen (#1207)', () => {
-  const texts = ['Disagio', 'Damnum', 'Vorfälligkeitsentschädigung', 'Vorfaelligkeitsentschaedigung Heizung', 'Restschuldversicherung', 'Kreditausfallversicherung', 'Finanzierungskosten',
-    'Rechtsanwalt', 'Rechtsanwaltskosten', 'Anwaltskosten', 'Notarkosten', 'Maklerprovision', 'Sanierung', 'Dachsanierung', 'Sanierung Heizung', 'Kanalsanierung']
+  const texts = ['Rechtsanwalt', 'Rechtsanwaltskosten', 'Anwaltskosten', 'Notarkosten', 'Maklerprovision', 'Sanierung', 'Dachsanierung', 'Sanierung Heizung', 'Kanalsanierung']
   all(OPEN, texts)
   for (const t of texts) assert.match(unclearCostText(t) ?? '', /Anschaffungs- oder Herstellungskosten/, t)
+})
+
+test('Kosten der Finanzierung bleiben offen, je mit eigenem Satz (#1207)', () => {
+  for (const [text, reason] of [
+    ['Disagio', /§ 11 Abs\. 2 EStG/], ['Damnum', /marktüblich/],
+    ['Vorfälligkeitsentschädigung', /BFH IX R 42\/13/], ['Vorfaelligkeitsentschaedigung Heizung', /verkaufen/],
+    ['Restschuldversicherung', /BFH IX R 35\/14/], ['Kreditausfallversicherung', /Risikolebensversicherung/],
+    ['Finanzierungskosten', /Kosten der Finanzierung/], ['Kreditkosten', /keine Tilgung enthält/],
+    ['KfW Tilgungszuschuss', /Zuschuss ist keine Ausgabe/], ['KfW Zuschuss Heizung', /Zuschuss ist keine Ausgabe/],
+  ] as const) {
+    assert.equal(matchCategory(text), OPEN, text)
+    assert.match(unclearCostText(text) ?? '', reason, text)
+    assert.equal(looksLikeRepayment(text), false, text)
+  }
+  all(NOT, ['Bearbeitungsgebühr Kredit', 'Kreditbearbeitungsgebühr'])
+})
+
+test('Zinsen und Rate: nur Zinsen warnen nicht, eine Rate mit Zinsanteil schon (#1207)', () => {
+  for (const t of ['Zinsbescheinigung Darlehen 2025', 'Zinsen Annuitätendarlehen', 'Annuitätendarlehen Zinsen 2025', 'Darlehenszinsen Annuitätendarlehen', 'Zinsen aus Kreditrate Januar', 'Darlehen Zins 2025', 'Zinskosten Darlehen', 'Zinsanteil Kreditrate Januar', 'Tilgungsfreies Darlehen Zinsen']) {
+    assert.equal(looksLikeRepayment(t), false, t)
+    assert.equal(matchCategory(t), NOT, t)
+  }
+  for (const t of ['Zinsanteil und Tilgungsanteil Januar', 'Kreditrate (Zinsanteil 300, Tilgung 600)', 'Rate Darlehen inkl. Zinsanteil', 'Kreditrate inkl. Zinsen', 'Zinsloses Darlehen']) {
+    assert.equal(looksLikeRepayment(t), true, t)
+    assert.equal(matchCategory(t), OPEN, t)
+  }
+})
+
+test('Zinsen auf Guthaben und Kaution sind keine Kosten, in jeder Schreibweise (#1207)', () => {
+  for (const t of ['Kautionszinsen', 'Zinsen Kaution', 'Zinsen Mietkaution', 'Zinsen Tagesgeld', 'Guthabenzinsen', 'Habenzinsen Mietkonto']) {
+    assert.equal(matchCategory(t), OPEN, t)
+    assert.match(unclearCostText(t) ?? '', /§ 551 Abs\. 3 BGB/, t)
+  }
+})
+
+test('eine Position ohne Beschreibung hat keinen Hinweis und keinen Absturz (#1207)', () => {
+  assert.equal(unclearCostText(undefined), null)
+  assert.equal(looksLikeRepayment(undefined), false)
+})
+
+test('Vergleichstexte: was gegenüber dem bloßen Stichwort gewinnt (#1207)', () => {
+  for (const [text, expected] of COMPARED) assert.equal(matchCategory(text), expected, text)
 })
 
 test('keine falschen Treffer: Banknamen, Nebenbeträge, Empfänger und Behörden ändern die Kostenart nicht (#1207)', () => {
@@ -147,7 +189,6 @@ test('keine falschen Treffer: Banknamen, Nebenbeträge, Empfänger und Behörden
     ['Schädlingsvertilgung', 'Sonstige Betriebskosten'],
     ['Unkrauttilgung Garten', 'Gartenpflege'],
     ['Verzugszinsen', 'Sonstige Betriebskosten'],
-    ['Kautionszinsen', 'Sonstige Betriebskosten'],
     ['Grundsteuer Bescheid an Hausverwalter', 'Grundsteuer'],
     ['Heizkostenabrechnung Hausverwalter Meier', 'Heizung und Warmwasser'],
     ['Stadtverwaltung Grundsteuer', 'Grundsteuer'],

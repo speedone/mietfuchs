@@ -45,6 +45,13 @@ describe('Kostenart aus dem Dateinamen', () => {
     expect(categoryFromName('Heizung_Kreditrate.pdf')).toBe('')
     expect(categoryFromName('Hausmeister_Kredit-Bank.pdf')).toBe('Hauswart')
     expect(categoryFromName('Verzugszinsen_Wasser.pdf')).toBe('Wasser/Abwasser')
+    // Empfänger, Firma und Anlass sind beiläufig
+    expect(categoryFromName('Hausverwalter_Schmidt_Wasser.pdf')).toBe('Wasser/Abwasser')
+    expect(categoryFromName('Hausverwalter_Schmidt.pdf')).toBe('Nicht umlagefähig')
+    expect(categoryFromName('Schmidt_Sanierung_GmbH_Gartenpflege.pdf')).toBe('Gartenpflege')
+    expect(categoryFromName('Gebäudeversicherung_Darlehen_Sicherungsschein.pdf')).toBe('Sach- und Haftpflichtversicherung')
+    expect(categoryFromName('Sanierung_Heizung.pdf')).toBe('')
+    expect(categoryFromName('Zinsen_Darlehen_2025.pdf')).toBe('Nicht umlagefähig')
   })
   test('ohne Treffer leer, nicht still „Sonstige Betriebskosten“', () => {
     expect(categoryFromName('Rechnung_4711.pdf')).toBe('')

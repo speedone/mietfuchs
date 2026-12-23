@@ -50,11 +50,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Kostenarten vor, etwa „Heizung und Warmwasser“ bei „Darlehenszinsen Heizung“
   ([#1207](https://github.com/speedone/mietfuchs/issues/1207)).
 - Bei Tilgung, Kreditrate, Disagio, Anwalts-, Notar- und Maklerkosten oder einer Sanierung schlägt Mietfuchs keine Kostenart
-  mehr vor, sondern fragt und sagt, worauf es ankommt: Von einer Kreditrate sind nur die Zinsen Werbungskosten. Schon erfasste
-  Positionen ändern sich nicht; das Kostenformular und bei Tilgung und Raten auch die Seite Steuer weisen darauf hin
+  mehr vor, sondern fragt und sagt, worauf es ankommt: Von einer Kreditrate sind nur die Zinsen Werbungskosten. Ist der Betrag
+  schon nur der Zinsanteil, bestätigen Sie das mit einem Klick. Nennt der Beleg daneben eine Leistung wie „Gartenpflege“ oder
+  „Gebäudeversicherung“, bleibt es bei deren Kostenart. Schon erfasste Positionen ändern sich nicht; das Kostenformular und bei
+  Tilgung und Raten auch die Seite Steuer weisen darauf hin
   ([#1207](https://github.com/speedone/mietfuchs/issues/1207)).
 - Eine Stadtverwaltung als Absender macht aus Grundsteuer oder Abwasser keine Verwaltungskosten mehr, und Zinsen oder Kontoführung
-  des Rücklagenkontos gelten nicht mehr als Zuführung zur Erhaltungsrücklage
+  des Rücklagenkontos gelten nicht mehr als Zuführung zur Erhaltungsrücklage; Zinsen auf Kaution oder Tagesgeld schlägt es nicht
+  als Kosten vor
   ([#1207](https://github.com/speedone/mietfuchs/issues/1207)).
 
 ## [0.28.0] – 2026-12-23

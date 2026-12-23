@@ -12,6 +12,9 @@ import { PARTICIPANT_KEYS } from './allocation.ts'
 import { isNotAllocable, RESERVE_WITHDRAWAL_CATEGORY } from './categories.ts'
 import { allowsPaidOn, isPaidOnDate } from './paidOn.ts'
 
+// Eine Belegzeile ohne Kostenart (#1207); die Auswertung erkennt den Satz wieder, sobald eine gewählt ist.
+export const CATEGORY_MISSING = 'Bitte wählen Sie die Kostenart.'
+
 // Ein Betrag wie in der Oberfläche (client/src/api.ts, fmtEuro): „612,40 €“.
 export const euro = (cents: number): string => (cents / 100).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })
 // Ändert etwas den Betrag einer Position in einem Zeitraum mit abgeschlossener Abrechnung (Verknüpfen
@@ -177,7 +180,7 @@ function amountsOf(m: Record<string, number | null>): Record<string, number> | n
 export function costItemBody(d: CostItemDraft, units: readonly Unit[], period: PeriodKey): BuildResult {
   if (!d.description.trim()) return { error: 'Bitte eine Beschreibung angeben.' }
   // Eine Belegzeile, zu der Mietfuchs bewusst keine Kostenart vorschlägt (#1207)
-  if (d.category === '') return { error: 'Bitte wählen Sie die Kostenart.' }
+  if (d.category === '') return { error: CATEGORY_MISSING }
   const amount = d.amountCents
   const labor = d.labor35aCents
   const problem = amountProblem(amount, labor, d.category)

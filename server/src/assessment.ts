@@ -6,7 +6,7 @@ import type {
   AssessmentLine, AssessmentLineState, AssessmentView, CostItem, Extraction, LineFields, LineSuggestion, Meter, PeriodKey, PeriodRules, PropertyKind,
   StoredAssessment, StoredAssessmentLine, Unit, VatByRate,
 } from '../../shared/types.ts'
-import { isNotAllocable, isReserveCategory, matchCategory, unclearCostText } from '../../shared/categories.ts'
+import { isNotAllocable, isReserveCategory, matchCategory, isFinancingText, unclearCostText } from '../../shared/categories.ts'
 import { calendarPeriod, formatDayRange, periodContext, periodLabel, periodOfKey } from '../../shared/period.ts'
 import { normalizedText, sameCostCandidates } from '../../shared/duplicates.ts'
 import { costItemBody, euro, showsTaxUnitField, type CostItemDraft } from '../../shared/costItem.ts'
@@ -151,8 +151,9 @@ export function linesFromExtraction(ex: Extraction): NewLine[] {
     const named = matchCategory(p.category || '')
     let category = named
     let categoryGuessed = false
-    if (!isReserveCategory(named) && unclearCostText(p.description || '') !== null) {
+    if (!isReserveCategory(named) && isFinancingText(unclearCostText(p.description))) {
       // Tilgung, Kreditrate und Ähnliches (#1207): bewusst ohne Kostenart, gleich was die KI nennt; der Vermieter wählt.
+      // Bei Sanierung, Anwalt oder Makler bleibt die Kostenart der KI stehen, die Ampel nennt den Grund.
       category = ''
     } else if (named === 'Sonstige Betriebskosten') {
       const byDesc = matchCategory(p.description || '')

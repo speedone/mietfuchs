@@ -47,6 +47,8 @@ export type PositionCtx = {
   splitPeriods?: readonly PeriodKey[]
 }
 
+export const CATEGORY_UNCLEAR = 'Kategorie unklar - bitte zuordnen'
+
 export const candidateText = (i: CostItem): string => `„${i.description}“ (${euro(i.amountCents)}${i.invoiceFile ? '' : ', ohne Beleg'})`
 
 export function scorePosition(ctx: PositionCtx): { level: TrafficLight; reasons: string[] } {
@@ -59,7 +61,7 @@ export function scorePosition(ctx: PositionCtx): { level: TrafficLight; reasons:
   // Tilgung, Kreditrate und Ähnliches (#1207): der Grund, warum keine Kostenart vorgeschlagen ist
   const unclear = isReserveCategory(ctx.category) ? null : unclearCostText(ctx.description ?? '')
   if (unclear !== null) s.bump('rot', unclear)
-  else if (ctx.category === 'Sonstige Betriebskosten' || ctx.category === '') s.bump('rot', 'Kategorie unklar - bitte zuordnen')
+  else if (ctx.category === 'Sonstige Betriebskosten' || ctx.category === '') s.bump('rot', CATEGORY_UNCLEAR)
   if (ctx.detectedYear == null) s.bump('rot', 'Rechnungsjahr nicht erkannt')
 
   const vendor = ctx.vendor.trim().toLowerCase()

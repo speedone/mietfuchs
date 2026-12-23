@@ -433,6 +433,38 @@ test('eine Kreditrate steht ohne Kostenart da, die Auswahl fragt und der Grund s
   expect(kostenart.value).toBe('')
   expect(kostenart.selectedOptions[0]?.textContent).toBe('Bitte wählen')
   expect(container.textContent).toMatch(/Nur die Zinsen sind Werbungskosten, die Tilgung nicht/)
+  expect(container.textContent).toMatch(/Nicht übernehmbar/)
+  // Nach der Wahl bleibt die Meldung nicht stehen, nach der Bestätigung auch der Hinweis zur Tilgung nicht
+  fireEvent.change(kostenart, { target: { value: 'Nicht umlagefähig' } })
+  expect(container.textContent).not.toMatch(/Nicht übernehmbar/)
+  fireEvent.click(screen.getByRole('button', { name: 'Der Betrag ist nur der Zinsanteil' }))
+  expect(screen.getByDisplayValue('Zinsanteil Kreditrate Heizung')).toBeTruthy()
+  expect(container.textContent).not.toMatch(/die Tilgung nicht/)
+})
+
+test('ist die Kreditrate schon erfasst, bietet die Zeile ohne Kostenart das Verknüpfen an (#1207)', async () => {
+  fake = fakeBooking({ items: [estimate('alt', 'Nicht umlagefähig', 90000, { description: 'Kreditrate Januar' })], units: UNITS })
+  extraction = { vendor: 'Bank', invoiceDate: `${YEAR}-03-01`, positions: [{ description: 'Kreditrate Januar', category: 'Nicht umlagefähig', amountEur: 900 }] }
+  const { container } = intake()
+  await upload(container)
+  const action = await actionOf('Kreditrate Januar')
+  expect([...action.options].map((o) => o.value)).toContain('link:alt')
+})
+
+test('Zinsen und Tilgung als eine Position nur nach Rückfrage, und die Beschreibung nennt die Rate (#1207)', async () => {
+  fake = fakeBooking({ items: [], units: UNITS })
+  extraction = { vendor: 'Bank', invoiceDate: `${YEAR}-03-01`, positions: [{ description: 'Darlehenszinsen Januar', category: 'Nicht umlagefähig', amountEur: 300 }, { description: 'Tilgung Januar', category: 'Nicht umlagefähig', amountEur: 600 }] }
+  const { container } = intake()
+  await upload(container)
+  await actionOf('Tilgung Januar')
+  fireEvent.click(screen.getByRole('button', { name: 'Alle Zeilen als eine Position anlegen' }))
+  const dialog = await screen.findByRole('dialog', { name: /Alle Zeilen als eine Position/ }, SLOW)
+  expect(dialog.textContent).toMatch(/Diese Zeilen enthalten Tilgung/)
+  expect(within(dialog).getByDisplayValue('Kreditrate Bank')).toBeTruthy()
+  fireEvent.change(within(dialog).getByRole('combobox', { name: /Kostenart/ }), { target: { value: 'Nicht umlagefähig' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Anlegen' }))
+  expect(await screen.findByRole('button', { name: 'Trotzdem anlegen' }, SLOW)).toBeTruthy()
+  expect(fake.items).toEqual([])
 })
 
 // Eine Eingabe, die nach dem Einfügen der Karte, aber vor Reacts nachgelagerten Effekten ankommt,
@@ -964,10 +996,10 @@ const betrifft = (scope: HTMLElement = document.body): HTMLSelectElement => {
 
 test('#932: nicht umlagefähige Zeile: „Betrifft“ zeigt die gewählte Wohnung, gebucht wird sie als Direktzuordnung', async () => {
   fake = fakeBooking({ items: [], units: UNITS })
-  extraction = invoice([{ description: 'Badreparatur', category: 'Nicht umlagefähig', amountEur: 4500 }], 'Sanitär Beispiel')
+  extraction = invoice([{ description: 'Badsanierung', category: 'Nicht umlagefähig', amountEur: 4500 }], 'Sanitär Beispiel')
   const { container } = intake()
   await upload(container)
-  fireEvent.change(await actionOf('Badreparatur'), { target: { value: 'create' } })
+  fireEvent.change(await actionOf('Badsanierung'), { target: { value: 'create' } })
   const field = betrifft()
   // Vorgabe wie bisher: das ganze Gebäude, und angezeigt ist, was gesendet wird.
   expect(field.value).toBe('')
@@ -984,7 +1016,7 @@ test('#932: nicht umlagefähige Zeile: „Betrifft“ zeigt die gewählte Wohnun
   expect(betrifft().value).toBe('')
   fireEvent.change(betrifft(), { target: { value: 'u1' } })
   await previewAndBook()
-  await waitFor(() => expect(fake.items.map((i) => [i.description, i.key, i.directUnitId ?? null])).toEqual([['Badreparatur', 'direct', 'u1']]), SLOW)
+  await waitFor(() => expect(fake.items.map((i) => [i.description, i.key, i.directUnitId ?? null])).toEqual([['Badsanierung', 'direct', 'u1']]), SLOW)
 })
 
 test('#932: ohne Wohnungen im Objekt gibt es kein Feld „Betrifft“; gebucht wird wie bisher für das ganze Gebäude', async () => {

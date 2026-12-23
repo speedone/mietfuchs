@@ -2,12 +2,12 @@
 // Vorschlag und Kandidaten, die Vorschau des Servers und das Buchen genau dieser Vorschau.
 // Der Eingang und die KI auf der Kostenseite benutzen sie; „Weiter prüfen“ an einem Beleg ohne
 // Position springt zu ihr (#490). Die Entscheidungslogik steht in client/src/assessment.ts.
-import { smokeDetectorHint } from '../costForm'
+import { descriptionHint, INTEREST_ONLY_LABEL, interestOnlyDescription } from '../costForm'
 import { useEffect, useRef, useState } from 'react'
 import type { AssessmentView, BookingPreview, EquipmentKind, MeterType, Unit } from '../types'
 import { errorText, fmtEuro } from '../api'
 import {
-  ampelNote, bookDecisions, lineVatNote, editedGreenLines, bookedLines, categoryOptions, combinableLines, linkAllRows, openCredits, sameReceiptTargets, changeAssessmentYear, decisionsOf, fromSameReceipt, initialRows, linesShape, linkChoices, noteGroups, planDecisions, previewLines, bookingTarget, reasonChips, shownRow, withConfirmed, yearOptions, confirmLabel, PREPAID_ADVICE, taxUnitChoices, taxUnitPatch, type RowAction, type RowDraft,
+  ampelNote, bookDecisions, lineVatNote, editedGreenLines, bookedLines, categoryOptions, combinableLines, linkAllRows, openCredits, sameReceiptTargets, changeAssessmentYear, decisionsOf, fromSameReceipt, initialRows, linesShape, linkChoices, noteGroups, openReasons, planDecisions, previewLines, bookingTarget, reasonChips, shownRow, withConfirmed, yearOptions, confirmLabel, PREPAID_ADVICE, taxUnitChoices, taxUnitPatch, type RowAction, type RowDraft,
 } from '../assessment'
 import { aiPositionDefaults, type KeyContext } from '../costForm'
 import AiKeyCell from './AiKeyCell'
@@ -322,7 +322,7 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
                     Je Position ein <tbody>, damit die zwei Zeilen als Gruppe erkennbar sind (row-groups, Durchsicht von M10). */}
                 <tr>
                   <td rowSpan={2}>
-                    <span className={`ampel ${s?.level ?? 'gruen'}`} title={s?.reasons.join('\n')} />
+                    <span className={`ampel ${s?.level ?? 'gruen'}`} title={openReasons(line, row).join('\n')} />
                     {ampelNote(a, line) && <span className="sr-only" data-ampel-note>{ampelNote(a, line)}</span>}
                   </td>
                   <td colSpan={3}>
@@ -354,7 +354,10 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
                     <input aria-label="Beschreibung" value={row.description} onChange={(e) => patch(line.idx, { description: e.target.value })} className="input-wide" />
                     {/* #714: derselbe Satz wie im Kostenformular, wenn eine umlagefähige Zeile Rauchwarnmelder nennt; solange
                         die Zeile offen ist oder angelegt wird (bei „Verwerfen“ oder „Verknüpfen“ gibt es hier nichts zu entscheiden) */}
-                    {(row.action === 'create' || row.action === '') && smokeDetectorHint(row) !== null && <small className="muted">{smokeDetectorHint(row)}</small>}
+                    {(row.action === 'create' || row.action === '') && descriptionHint(row) !== null && !openReasons(line, row).includes(descriptionHint(row) ?? '') && <small className="muted">{descriptionHint(row)}</small>}
+                    {(row.action === 'create' || row.action === '') && interestOnlyDescription(row) !== null && (
+                      <button type="button" className="btn small secondary" onClick={() => patch(line.idx, { description: interestOnlyDescription(row) ?? row.description })}>{INTEREST_ONLY_LABEL}</button>
+                    )}
                   </td>
                   <td data-label="Kostenart">
                     <select aria-label="Kostenart" value={row.category}
@@ -420,7 +423,7 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
           in einer Zeile scrollten sie auf dem Handy mit (Durchsicht zu #170). */}
       <div>
         {/* Jede Begründung einmal (`reasonChips`): Eine Rechnung mit vielen Zeilen nannte sonst dieselbe je Zeile. */}
-        {reasonChips(a).map((c) => <span key={c.text} className={`chip ${c.level}`}>{c.text}</span>)}
+        {reasonChips(a, shown).map((c) => <span key={c.text} className={`chip ${c.level}`}>{c.text}</span>)}
       </div>
       {a.lines.flatMap((l) => (l.state === 'open' ? (l.suggestion?.candidates ?? []).filter((c) => c.formOnly).map((c) => (
         <div key={`${l.idx}-${c.id}`} className="warn">
