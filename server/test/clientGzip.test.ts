@@ -203,6 +203,52 @@ test('Komprimierte Programmteile (Platte): ändert sich eine Datei im Betrieb, g
   assert.equal((await get('/assets/index-abc.js', gzip)).headers['content-encoding'], 'gzip')
 })
 
+// Nur die .gz ausgetauscht, das Original unberührt: Auch dann gilt der alte Vergleich nicht mehr
+test('Komprimierte Programmteile (Platte): wird im Betrieb nur die .gz ausgetauscht, vergleicht der Server neu', async (t) => {
+  const dist = fakeDist(t)
+  compressAssets(dist)
+  const get = await serve(t, WAYS.Platte(dist))
+  const gzip = { 'accept-encoding': 'gzip' }
+  const file = path.join(dist, 'assets', 'index-abc.js.gz')
+  const right = fs.readFileSync(file)
+  assert.equal((await get('/assets/index-abc.js', gzip)).headers['content-encoding'], 'gzip')
+  fs.writeFileSync(file, gzipSync('console.log("von gestern")'))
+  const stale = await get('/assets/index-abc.js', gzip)
+  assert.equal(stale.headers['content-encoding'], undefined)
+  assert.equal(stale.body.toString('utf8'), SCRIPT)
+  fs.writeFileSync(file, right)
+  assert.equal((await get('/assets/index-abc.js', gzip)).headers['content-encoding'], 'gzip')
+})
+
+test('Komprimierte Programmteile: ein Lesefehler geht unkomprimiert hinaus und gilt nur für diese Anfrage', async (t) => {
+  const dist = fakeDist(t)
+  compressAssets(dist)
+  const source = diskAssets(dist)
+  let failures = 1
+  const app = express()
+  app.use(gzipAssets({ ...source, read: (urlPath) => {
+    if (failures-- > 0) throw Object.assign(new Error('zu viele offene Dateien'), { code: 'EMFILE' })
+    return source.read(urlPath)
+  } }))
+  app.use(express.static(dist))
+  const get = await serve(t, app)
+  const first = await get('/assets/index-abc.js', { 'accept-encoding': 'gzip' })
+  assert.equal(first.status, 200)
+  assert.equal(first.headers['content-encoding'], undefined)
+  assert.equal(first.body.toString('utf8'), SCRIPT)
+  assert.equal((await get('/assets/index-abc.js', { 'accept-encoding': 'gzip' })).headers['content-encoding'], 'gzip')
+})
+
+test('Vorkomprimieren: ein Unterordner in assets/ bleibt unberührt, auch einer mit der Endung .gz', (t) => {
+  const dist = fakeDist(t)
+  for (const name of ['teile', 'teile.gz']) {
+    fs.mkdirSync(path.join(dist, 'assets', name))
+    fs.writeFileSync(path.join(dist, 'assets', name, 'a.js'), SCRIPT)
+  }
+  assert.equal(compressAssets(dist).files, 3)
+  for (const name of ['teile', 'teile.gz']) assert.deepEqual(fs.readdirSync(path.join(dist, 'assets', name)), ['a.js'])
+})
+
 test('Vorkomprimieren: räumt alte .gz weg, lässt aus, was nicht kleiner wird, und ergibt zweimal dasselbe', (t) => {
   const dist = fakeDist(t)
   const assets = path.join(dist, 'assets')

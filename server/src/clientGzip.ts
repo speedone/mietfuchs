@@ -19,8 +19,10 @@ const ASSET = /^\/assets\/[\w-][\w.-]*$/
 export function compressAssets(dist: string): { files: number, before: number, after: number } {
   const dir = path.join(dist, 'assets')
   const sum = { files: 0, before: 0, after: 0 }
-  for (const name of fs.readdirSync(dir)) if (name.endsWith(ENDING)) fs.rmSync(path.join(dir, name))
-  for (const name of fs.readdirSync(dir).sort()) {
+  // Ohne Unterordner: Ausgeliefert wird nur, was unmittelbar in assets/ liegt (ASSET)
+  const files = () => fs.readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => entry.name).sort()
+  for (const name of files()) if (name.endsWith(ENDING)) fs.rmSync(path.join(dir, name))
+  for (const name of files()) {
     const data = fs.readFileSync(path.join(dir, name))
     const packed = gzipSync(data, { level: 9 })
     if (packed.length > data.length * 0.9) continue
@@ -93,14 +95,21 @@ export function gzipAssets(source: AssetSource): RequestHandler {
     const stamps = `${own} ${packed}`
     const known = checked.get(urlPath)
     if (known?.stamps === stamps) return known.matches
+    let data: Buffer | null
+    let gz: Buffer | null
+    try {
+      data = source.read(urlPath)
+      gz = source.read(urlPath + ENDING)
+    } catch {
+      // Gerade ersetzt oder zu viele offene Dateien: diesmal unkomprimiert, die nächste Anfrage versucht es wieder
+      return false
+    }
+    // Nicht gemerkt, sonst wüchse die Liste mit jeder erfundenen Adresse
+    if (!data || !gz) return false
     let matches = false
     try {
-      const data = source.read(urlPath)
-      const gz = source.read(urlPath + ENDING)
-      // Nicht gemerkt, sonst wüchse die Liste mit jeder erfundenen Adresse
-      if (!data || !gz) return false
       matches = gunzipSync(gz, { maxOutputLength: data.length + 1 }).equals(data)
-    } catch { /* kaputt oder gerade ersetzt: unkomprimiert */ }
+    } catch { /* kaputt: unkomprimiert, bis sich die Datei ändert */ }
     checked.set(urlPath, { stamps, matches })
     return matches
   }
