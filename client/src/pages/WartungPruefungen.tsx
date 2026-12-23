@@ -44,7 +44,7 @@ const NO_PINS: readonly string[] = []
 const BADGE: Record<DutyLevel, string> = { overdue: 'badge red', open: 'badge', info: 'badge gray', neutral: '' }
 
 type Editing = { kind: 'duty'; item: DutyListItem } | { kind: 'reminder'; reminder: CustomReminder | null }
-export type WartungFocus = { kind: 'duty' | 'reminder'; id: string } | { kind: 'done'; ids: string[] } | { kind: 'group'; key: DutyGroupKey }
+export type WartungFocus = { kind: 'duty' | 'reminder' | 'row'; id: string } | { kind: 'done'; ids: string[] } | { kind: 'group'; key: DutyGroupKey }
 
 export default function WartungPruefungen({ propertyId, units, equipment, multipleProperties, stamp, focus, onFocusDone, onWork, onDocument, onDone, onEquipment, works = [], onOpenWork, newReminder = 0, pins }: {
   propertyId: string | null
@@ -75,6 +75,7 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   const [listForJump, setListForJump] = useState(false)
   const shownView: YearPlanView = listForJump ? 'list' : planView
   const [groupJump, setGroupJump] = useState<DutyGroupKey | null>(null)
+  const [rowJump, setRowJump] = useState<string | null>(null)
   const setPlanView = (v: YearPlanView) => {
     setListForJump(false)
     setPlanViewState(v)
@@ -118,6 +119,11 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
       found.reveal()
       found.setGroup(null)
       setGroupJump(focus.key)
+    } else if (focus.kind === 'row') {
+      // Zusammengefasste Zeile einer Akte (#1168): zu ihr, in der Liste; gibt es die Prüfung nicht mehr, sagt es die Meldung.
+      const known = duties.items.some((i) => i.id === focus.id)
+      if (known) { setListForJump(true); found.show(focus.id); found.setGroup(null); setRowJump(focus.id) }
+      setNotice(known ? '' : 'Diese Prüfung gibt es nicht mehr, etwa weil das Gerät ausgebaut ist oder die Prüfung nicht mehr zutrifft.')
     } else if (focus.kind === 'done') {
       // „Erledigt eintragen“ aus dem Cockpit: die Arbeit für die Prüfungen, die es noch gibt.
       const items = duties.items.filter((i) => i.equipmentId !== null && focus.ids.includes(i.id))
@@ -181,7 +187,7 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
         {r.reminder.note && <p className="muted m-0">{r.reminder.note}</p>}
       </td>
       <td data-label="Wann">{r.when}</td>
-      <td data-label="Wiederholung und Ort">{r.detail}</td>
+      <td data-label="Wiederholung und Ort">{r.repeat}{r.place !== '' && <>, <PlaceName unitId={r.reminder.unitId ?? equipment.find((e) => e.id === r.reminder.equipmentId)?.unitId ?? null} propertyId={r.reminder.propertyId} text={r.place} /></>}</td>
       <td>
         <button type="button" className="btn small secondary" onClick={() => { reminderView.pin(r.id); setEditing({ kind: 'reminder', reminder: r.reminder }) }}>
           ✎ Bearbeiten<span className="sr-only">{`: ${r.title}`}</span>
@@ -192,6 +198,20 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   const done = (id?: string) => { setEditing(null); if (id !== undefined) setSaved([id]); void reload() }
   // Das Blatt zeigt, was dasteht: Zugeklapptes nennt es unter „Nicht auf dieser Liste“. Steht oben nichts, ist alles darauf.
   const closed = plain && top.length > 0 ? folded.filter((f) => !unfolded.has(f.group.key)) : []
+  useEffect(() => {
+    if (rowJump === null || shownView !== 'list') return
+    const id = CSS.escape(rowJump)
+    const row = document.querySelector<HTMLElement>(`[data-duty-bundle="${CSS.escape(`bundle:${rowJump}`)}"], [data-duty="${id}"]`)
+    if (row) {
+      const fold = row.closest('details')
+      if (fold) fold.open = true
+      row.tabIndex = -1
+      row.scrollIntoView?.({ block: 'center' })
+      row.focus({ preventScroll: true })
+    }
+    setRowJump(null)
+  }, [rowJump, shownView])
+
   const closedKeys = new Set<string>(closed.map((f) => f.group.key))
 
   return (

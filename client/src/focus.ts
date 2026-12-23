@@ -56,7 +56,8 @@ export type JumpTarget =
   // Praxisrunde A: der Reiter „Anstehend“ ohne einen Eintrag (zusammengefasste Zeile), und „Erledigt eintragen“ für eine
   // oder mehrere Prüfungen (Kennungen `Gerät:Pflicht`), das die Arbeit vorbelegt öffnet.
   // `group`: zur Gruppe „Datum der letzten Prüfung fehlt“ (Sammelzeile des Cockpits, Durchsicht S1).
-  | { kind: 'duties'; group?: 'missingDate' }
+  // `id`: zur zusammengefassten Zeile, in der diese Prüfung steht (Akte, #1168).
+  | { kind: 'duties'; group?: 'missingDate'; id?: string }
   | { kind: 'dutyDone'; ids: string[] }
   // Die offenen Meldungen im Reiter „Anstehend“ (#893, Sammelzeile des Cockpits)
   | { kind: 'requests' }

@@ -3,7 +3,7 @@
 // Meldungen, Schäden und Arbeiten. Jede Zeile nennt den Ort, an dem man sie bearbeitet; die Akte selbst ändert nichts.
 import { fmtDate, fmtEuro } from './api'
 import { depositKindText, depositStateText, formWithoutMoney } from './depositForm'
-import { DEPOSIT_ATTENTION_LABELS, depositAttention } from './depositOverview'
+import { DEPOSIT_ATTENTION_LABELS, depositAttention, depositEnded, depositMissing } from './depositOverview'
 import type { JumpTarget } from './focus'
 import { arrearsPlanLine } from './installmentForm'
 import { SETTLEMENT_CLAIMS_TARGET, TENANT_CLAIMS_TARGET } from './jumpTargets'
@@ -133,17 +133,18 @@ export function fileOpenItems(i: TenancyFileInput): FileOpenItem[] {
     else if (!account || account.deferredCents <= 0) rent(`plan:${p.id}`, ratesText(p.openCents, 0), plansJump)
   }
   const deposit = depositState(i.tenancy, own(i.deposits, id))
+  const depositOver = depositEnded(i.tenancy, asOf)
   const agreed = i.tenancy.depositCents ?? null
   const attention = depositAttention(i.tenancy, own(i.deposits, id), i.property ?? {}, asOf)
   const acquirer = attention === 'handOver' || attention === 'settleOrHandOver' ? DEPOSIT_ATTENTION_LABELS[attention] : null
   if (attention === 'checkHandOver') {
     out.push({ key: 'deposit', title: 'Kaution', tone: 'neutral', text: 'Übergabe an den Erwerber gebucht, das Objekt ist aber nicht als verkauft oder übertragen archiviert', jump: depositJump(id) })
-  } else if (deposit.derived && deposit.balanceCents > 0 && (ended || acquirer !== null)) {
+  } else if (deposit.derived && deposit.balanceCents > 0 && (depositOver || acquirer !== null)) {
     const why = attention === 'handOver' ? acquirer : `das Mietverhältnis ist beendet${acquirer !== null ? `: ${acquirer}` : ''}`
     out.push({ key: 'deposit', title: 'Kaution', tone: 'neutral', text: `${fmtEuro(deposit.balanceCents)} liegen noch bei Ihnen, ${why}`, jump: depositJump(id) })
   } else if (deposit.derived) {
-    const missing = (agreed ?? 0) - deposit.receivedCents
-    if (!ended && !formWithoutMoney(i.tenancy) && missing > 0) out.push({ key: 'deposit', title: 'Kaution', tone: 'neutral', text: `${fmtEuro(missing)} von ${fmtEuro(agreed ?? 0)} noch nicht eingegangen`, jump: depositJump(id) })
+    const missing = depositMissing(i.tenancy, deposit)
+    if (!depositOver && missing !== null) out.push({ key: 'deposit', title: 'Kaution', tone: 'neutral', text: `${fmtEuro(missing)} von ${fmtEuro(agreed ?? 0)} noch nicht eingegangen`, jump: depositJump(id) })
   } else {
     // Ohne Buchung gilt der Status der Stammdaten. „offen“ ist auch seine Voreinstellung: Dann ist nur gesagt, dass kein
     // Eingang erfasst ist, nicht, dass der Mieter schuldet.
@@ -153,8 +154,8 @@ export function fileOpenItems(i: TenancyFileInput): FileOpenItem[] {
     const missing = noMoney ? (i.tenancy.depositStatus != null && form ? `${DEPOSIT_FORM_LABELS[form]} über ${fmtEuro(agreed ?? 0)} vereinbart, noch nicht als erhalten vermerkt` : null)
       : `${fmtEuro(agreed ?? 0)} vereinbart, kein Eingang erfasst`
     const text = deposit.status === 'offen' ? (agreed !== null && agreed > 0 ? missing : null)
-      : deposit.status !== 'zurückgezahlt' && (ended || acquirer !== null || deposit.status === 'teilweise')
-        ? `laut Stammdaten ${DEPOSIT_STATUS_LABELS[deposit.status]}${agreed !== null ? ` (vereinbart ${fmtEuro(agreed)})` : ''}${ended ? ', Rückgabe oder Abrechnung nicht erfasst' : acquirer !== null ? `, ${acquirer}` : ''}` : null
+      : deposit.status !== 'zurückgezahlt' && (depositOver || acquirer !== null || deposit.status === 'teilweise')
+        ? `laut Stammdaten ${DEPOSIT_STATUS_LABELS[deposit.status]}${agreed !== null ? ` (vereinbart ${fmtEuro(agreed)})` : ''}${depositOver ? ', Rückgabe oder Abrechnung nicht erfasst' : acquirer !== null ? `, ${acquirer}` : ''}` : null
     if (text !== null) out.push({ key: 'deposit', title: 'Kaution', tone: 'neutral', text, jump: depositJump(id) })
   }
   for (const x of i.increases) {

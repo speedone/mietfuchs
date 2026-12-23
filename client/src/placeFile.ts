@@ -83,7 +83,7 @@ export function placeDue(d: PlaceData, today: string, property: Pick<Property, '
   const rows = d.duties.filter((i) => here(i.unitId) && !gone(i.nextDue)).map((i) => dutyRow(i, today)).filter((r) => r.group === 'overdue')
   const duties = dutyBundles(rows, 'overdue').map((b): FileOpenItem => {
     const only = b.rows.length === 1 ? b.rows[0]?.item : undefined
-    const jump: FileJump = !only ? { label: 'Prüfungen öffnen', target: 'wartung', focus: { kind: 'duties' } }
+    const jump: FileJump = !only ? { label: 'Prüfungen öffnen', target: 'wartung', focus: { kind: 'duties', ...(b.rows[0] ? { id: b.rows[0].id } : {}) } }
       : only.meterId !== null ? { label: 'Zähler öffnen', target: 'zaehler', focus: { kind: 'meter', id: only.meterId } }
         : { label: 'Prüfung öffnen', target: 'wartung', focus: { kind: 'duty', id: only.id } }
     return { key: `duty:${b.id}`, title: b.title, text: `${b.where}, ${b.when}`, tone: b.level === 'overdue' ? 'red' : 'neutral', jump }

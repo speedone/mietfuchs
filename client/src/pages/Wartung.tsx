@@ -112,7 +112,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
     // Offene Meldungen (#893): Die Karte steht oben im Reiter „Anstehend“.
     if (focus.kind === 'requests') { setRequestsJump(true); onFocusDone?.(); return }
     if (focus.kind === 'dutyDone') setJump({ kind: 'done', ids: focus.ids })
-    else if (focus.kind === 'duties') { if (focus.group) setJump({ kind: 'group', key: focus.group }) }
+    else if (focus.kind === 'duties') { if (focus.group) setJump({ kind: 'group', key: focus.group }); else if (focus.id) setJump({ kind: 'row', id: focus.id }) }
     else setJump({ kind: focus.kind, id: focus.id })
     onFocusDone?.()
   }, [focus, onFocusDone, setView])

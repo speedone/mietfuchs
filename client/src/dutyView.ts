@@ -193,7 +193,7 @@ export function dutyBundles(rows: readonly DutyRow[], group: DutyGroupKey): Duty
 
 // ---------- Eigene Termine ----------
 
-export type ReminderRow = { id: string; title: string; when: string; detail: string; level: DutyLevel; done: boolean; reminder: CustomReminder }
+export type ReminderRow = { id: string; title: string; when: string; detail: string; repeat: string; place: string; level: DutyLevel; done: boolean; reminder: CustomReminder }
 
 export function reminderRow(r: CustomReminder, today: string, places: { units: ReadonlyMap<string, string>; equipment: ReadonlyMap<string, string> }): ReminderRow {
   const done = r.doneOn !== null
@@ -209,6 +209,8 @@ export function reminderRow(r: CustomReminder, today: string, places: { units: R
     title: r.title,
     when: done ? `erledigt am ${fmtDate(r.doneOn ?? r.dueOn)}` : r.dueOn < today ? `seit ${due} fällig` : `am ${due}`,
     detail: [repeat, ...where].join(', '),
+    repeat,
+    place: where.join(', '),
     level: done ? 'neutral' : r.dueOn < today ? 'overdue' : r.dueOn <= addDays(today, DUTY_SOON_DAYS) ? 'open' : 'neutral',
     done,
     reminder: r,

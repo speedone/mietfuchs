@@ -172,7 +172,7 @@ test('O1: Überfällige Prüfungen des Vermieters sind offen; Ausgeschaltetes, F
   })
   const house = placeDue(d, TODAY, PROPERTY, null)
   expect(house.map((o) => `${o.title}: ${o.text}`)).toEqual(['Prüfung der Rauchwarnmelder: Rauchwarnmelder: 2 Wohnungen, seit 01.10.2026 fällig, jährlich, zuletzt 01.10.2025', 'Eichfrist: eich, seit 31.12.2025 fällig, jährlich, zuletzt 01.10.2025'])
-  expect(house.map((o) => o.jump)).toEqual([{ label: 'Prüfungen öffnen', target: 'wartung', focus: { kind: 'duties' } }, { label: 'Zähler öffnen', target: 'zaehler', focus: { kind: 'meter', id: 'z' } }])
+  expect(house.map((o) => o.jump)).toEqual([{ label: 'Prüfungen öffnen', target: 'wartung', focus: { kind: 'duties', id: 'm-eg' } }, { label: 'Zähler öffnen', target: 'zaehler', focus: { kind: 'meter', id: 'z' } }])
   const flat = placeDue(d, TODAY, PROPERTY, 'eg')
   expect(flat.map((o) => o.jump)).toEqual([{ label: 'Prüfung öffnen', target: 'wartung', focus: { kind: 'duty', id: 'm-eg' } }])
   expect(unitOpenCount(d, tenanciesOpen(d.tenancies, money([view('alt'), view('neu'), view('oben')]), PROPERTY), 'eg', placeDue(d, TODAY, PROPERTY, 'eg', false))).toBe(1)

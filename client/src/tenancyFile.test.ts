@@ -298,3 +298,14 @@ test('Verkauftes Objekt: die Kaution eines bleibenden Mieters ist noch dem Erwer
   // Übergabe gebucht, das Objekt aber nicht als verkauft archiviert
   expect(open(input({ tenancy: t, deposits: given }))).toEqual(['Kaution: Übergabe an den Erwerber gebucht, das Objekt ist aber nicht als verkauft oder übertragen archiviert'])
 })
+
+test('S1, K1 Kaution wie im Reiter „Kautionen“: nach der Übergabe fehlt nichts mehr, am letzten Miettag ist sie abzurechnen', () => {
+  const sold = { name: 'H', address: '', archivedOn: '2026-03-31', archiveReason: 'verkauft' as const }
+  const t = { ...TENANCY, depositCents: 100000 }
+  const received = { id: 'k', tenancyId: 't1', kind: 'received' as const, date: '2024-01-01', amountCents: 40000 }
+  const given = { ...received, id: 'g', kind: 'handedOver' as const, date: '2026-04-02' }
+  expect(open(input({ property: sold, tenancy: t, deposits: [received, given] }))).toEqual([])
+  expect(open(input({ tenancy: t, deposits: [received] }))).toEqual(['Kaution: 600,00 € von 1.000,00 € noch nicht eingegangen'])
+  const today = input({}).view.statement.asOf ?? ''
+  expect(open(input({ tenancy: { ...t, end: today }, deposits: [received] }))).toEqual(['Kaution: 400,00 € liegen noch bei Ihnen, das Mietverhältnis ist beendet'])
+})
