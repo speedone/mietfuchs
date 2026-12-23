@@ -1,7 +1,7 @@
 // Die Entscheidungen der Komponente „Auswertung prüfen“ (Belegbuchung, #170), ohne DOM.
 import { afterEach, assert, describe, expect, it, vi } from 'vitest'
 import type { AssessmentLine, AssessmentView, BookingPreview, LineCandidate, LineSuggestion, Unit } from './types'
-import { editedGreenLines, bookDecisions, openBadgeClass, categoryOptions, decisionsOf, greenDecisions, initialRow, initialRows, isAssessment, isGreen, isPreview, linkChoices, fromSameReceipt, ampelNote, combinableLines, combineStart, combineSummary, combineFirst, combineRest, combineLabor, openCredits, sameReceiptTargets, linkAllRows, type CombineDraft, noteGroups, reasonChips, yearOptions, previewLines, bookingTarget, shownRow, withConfirmed, lineVatNote, taxUnitChoices, taxUnitPatch, fieldsOf, rowLaborKind, type RowDraft } from './assessment'
+import { editedGreenLines, bookDecisions, openBadgeClass, categoryOptions, decisionsOf, greenDecisions, initialRow, initialRows, isAssessment, isGreen, isPreview, linkChoices, fromSameReceipt, ampelNote, combinableLines, combineStart, combineSummary, combineFirst, combineRest, combineLabor, openCredits, sameReceiptTargets, linkAllRows, type CombineDraft, noteGroups, reasonChips, yearOptions, previewLines, bookingTarget, shownRow, withConfirmed, lineVatNote, taxUnitChoices, taxUnitPatch, fieldsOf, rowLaborKind, shownLaborKind, combineMixedLabor, type RowDraft } from './assessment'
 import { sameDraft } from './draft'
 import { taxUnitOptions } from './costForm'
 import { CATEGORIES } from './types'
@@ -456,6 +456,24 @@ describe('Wohnung beim Buchen (#932)', () => {
     // die eigene Wahl gilt, auch „nicht angegeben“
     expect(rowLaborKind({ ...withLabor, labor35aKind: 'beschaeftigung' }, guessed)?.kind).toBe('beschaeftigung')
     expect(fieldsOf({ ...withLabor, labor35aKind: '' }, l)).not.toHaveProperty('labor35aKind')
+  })
+
+  it('#698 Verknüpfen: die Art zeigt und sendet die Zeile nur für eine Position, die noch keine nennt', () => {
+    const c = { id: 'k', description: 'Hauswart', amountCents: 100, invoiceFile: null, key: 'area' as const, formOnly: false }
+    const at = (laborKindOpen?: true) => line(0, { category: 'Hauswart', suggestion: suggestion({ candidates: [{ ...c, ...(laborKindOpen ? { laborKindOpen } : {}) }] }) })
+    const row = (l: AssessmentLine): RowDraft => ({ ...initialRow(l), action: 'link:k', category: 'Hauswart', description: 'Hausmeister', labor35a: '100,00' })
+    expect(shownLaborKind(row(at(true)), at(true))).toEqual({ kind: 'dienstleistung', suggested: null })
+    expect(decisionsOf(view([at(true)]), { 0: row(at(true)) })[0]).toMatchObject({ action: 'link', labor35aKind: 'dienstleistung' })
+    expect(shownLaborKind(row(at()), at())).toBeNull()
+    expect(decisionsOf(view([at()]), { 0: row(at()) })[0]).not.toHaveProperty('labor35aKind')
+    expect(shownLaborKind({ ...row(at(true)), action: 'dismiss' }, at(true))).toBeNull()
+  })
+
+  it('#698 Dienstleistung und Handwerk in einer Rechnung: gemischt nur, wenn beide einen Lohnanteil haben', () => {
+    const l = (idx: number, description: string, cents: number | null) => line(idx, { suggestion: suggestion({ fields: { ...suggestion().fields, category: 'Sonstige Betriebskosten', description, labor35aCents: cents } }) })
+    expect(combineMixedLabor(view([l(0, 'Hausmeister', 100), l(1, 'Dachrinnenreinigung', 100)]))).toBe(true)
+    expect(combineMixedLabor(view([l(0, 'Hausmeister', 100), l(1, 'Dachrinnenreinigung', null)]))).toBe(false)
+    expect(combineMixedLabor(view([l(0, 'Hausmeister', 100), l(1, 'Diverses', 100)]))).toBe(false)
   })
 
   it('#698 eine Position aus vielen Zeilen: die gemeinsame Art, bei verschiedenen offen, ohne Lohnanteil keine', () => {

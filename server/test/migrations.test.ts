@@ -372,8 +372,12 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0165_mieterhoehung_runde': '3c65ebdd937aab8887e744b5b7a346de397ebf73e5565f5b9ba01d93fcace222',
   // Übergabe der Kaution an den Erwerber (#1169): `deposit_entries` neu gebaut mit einer weiteren Art, keine Datenanweisung.
   '0166_kaution_erwerber': '53fd2e63a394be50e77fa8c83ba0f08d22d7b0230451af63332d533bce96f6dd',
+  // Leerstandsmiete je Einheit (#1199): eigene Tabelle.
+  '0167_leerstandsmiete': 'a0fcf1f75f1194c3251103a1fbff887270f97600057bf25d6b6d720efe4caddc',
+  // Schlüssel je Einheit und Objekt (#1198): zwei eigene Tabellen.
+  '0168_schluessel': '81ec3c87999e246dac1feea85c795bde49f8a85e6d856b8afafd732e1b23c8e1',
   // Art der Arbeitskosten nach § 35a EStG (#698): eine Spalte an `cost_items`, ohne Bedingung.
-  '0167_lohnanteil_art': '2ea9baab707c609fd63a63dc300bed74246ff0c5ee1392df630295762b881538',
+  '0169_lohnanteil_art': '2ea9baab707c609fd63a63dc300bed74246ff0c5ee1392df630295762b881538',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

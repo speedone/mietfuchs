@@ -5,7 +5,7 @@
 import { useState } from 'react'
 import type { AssessmentView, Unit } from '../types'
 import { errorText, fmtEuro } from '../api'
-import { bookAsOne, categoryOptions, combineLabor, combineLaborKind, combineStart, combineSummary, noteGroups, PREPAID_ADVICE, taxUnitChoices, taxUnitPatch, type CombineDraft, type CombineResult } from '../assessment'
+import { bookAsOne, categoryOptions, combineLabor, combineLaborKind, combineMixedLabor, combineStart, combineSummary, noteGroups, PREPAID_ADVICE, taxUnitChoices, taxUnitPatch, type CombineDraft, type CombineResult } from '../assessment'
 import { showsTaxUnitField } from '../../../shared/costItem.ts'
 import { aiPositionDefaults, type KeyContext } from '../costForm'
 import Drawer from './Drawer'
@@ -33,6 +33,7 @@ export default function CombineLinesDrawer({ assessment: a, units, keyContext, o
   const saving = useSaving()
   const confirm = useConfirm()
   const labor = combineLabor(a)
+  const mixed = combineMixedLabor(a)
   const prepaid = noteGroups(a).info
   const [summary, ...more] = combineSummary(a, draft)
   const total = more.filter((t) => t.startsWith('Rechnungsbetrag'))
@@ -89,7 +90,8 @@ export default function CombineLinesDrawer({ assessment: a, units, keyContext, o
           <label className="checkline">
             <input type="checkbox" checked={draft.labor} onChange={(e) => setDraft({ ...draft, labor: e.target.checked })} /> §35a-Lohnanteil von {fmtEuro(labor.cents)} übernehmen
           </label>
-          {draft.labor && <Labor35aKindField value={combineLaborKind(a, draft)} suggested={suggestLabor35aKind(draft.category, draft.description)} onChange={(labor35aKind) => setDraft({ ...draft, labor35aKind })} />}
+          {draft.labor && <Labor35aKindField value={combineLaborKind(a, draft)} suggested={mixed ? null : suggestLabor35aKind(draft.category, draft.description)} onChange={(labor35aKind) => setDraft({ ...draft, labor35aKind })} />}
+          {draft.labor && mixed && <NoticeBox level="warning" action={<>Die Zeilen enthalten haushaltsnahe Dienstleistungen und Handwerkerleistungen. Eine Position trägt nur eine Art der Arbeitskosten. Legen Sie diese Zeilen besser getrennt an, damit die Bescheinigung für Ihre Mieter stimmt.</>} />}
           {labor.guessed && <p className="muted">Der Lohnanteil ist nur aus der Art der Position vorgeschlagen und steht nicht als Betrag auf der Rechnung. Prüfen Sie, ob der Stundensatz Material enthält, bevor Sie ihn übernehmen.</p>}
         </div>
       )}

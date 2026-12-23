@@ -20,12 +20,13 @@ export function costTableSpec(units: readonly Pick<Unit, 'id' | 'name'>[], runni
       { id: 'key', label: 'Umlageschlüssel', value: (i) => keyListText(i, list) || null },
       { id: 'amount', label: 'Betrag', value: (i) => i.amountCents, format: 'cents' },
       { id: 'labor', label: 'davon Lohnanteil § 35a', value: (i) => i.labor35aCents || null, format: 'cents', in: ['csv'] },
-      { id: 'laborKind', label: 'Art der Arbeitskosten', value: (i) => (i.labor35aCents ? LABOR_35A_LABELS[i.labor35aKind ?? 'ohneAngabe'] : null), in: ['csv'] },
       { id: 'paidOn', label: 'bezahlt am', value: (i) => i.paidOn ?? null, format: 'date', in: ['print', 'csv'] },
       { id: 'allocable', label: 'umlagefähig', value: (i) => (isNotAllocable(i.category) ? 'nein' : 'ja'), in: ['csv'] },
       { id: 'receipt', label: 'Beleg', value: (i) => (i.invoiceFile ? 'ja' : 'nein'), in: ['print', 'csv'] },
       { id: 'hint', label: 'Hinweis', value: (i) => (running(i) ? RUNNING_PERIOD_NOTE : null), in: ['print', 'csv'] },
       { id: 'note', label: 'Notiz', value: (i) => i.note ?? null, in: ['print', 'csv'] },
+      // Neue Spalten nur am Ende, damit keine bestehende ihre Stelle wechselt.
+      { id: 'laborKind', label: 'Art der Arbeitskosten', value: (i) => (i.labor35aCents ? LABOR_35A_LABELS[i.labor35aKind ?? 'ohneAngabe'] : null), in: ['csv'] },
     ],
     groupings: [
       { id: 'category', label: 'Kostenart', of: (i) => ({ key: i.category, label: i.category }) },

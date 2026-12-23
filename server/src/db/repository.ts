@@ -47,7 +47,8 @@ import { selfActive, selfFromOf } from '../heating.ts'
 import { captureOf, coversPeriod, hotWaterOf } from '../hca.ts'
 import { and, count, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
-import type { BillingPeriod, CaretakerTaskSpan, CommercialShare, CostItem, EquipmentKind, ExternalBasis, FederalState, HeatingPlant, HeatingPrepaymentOverride, InterimGapStatus, LocalRentEntry, Meter, MeterType, Payment, PeriodKey, PeriodRules, PersonEntry, PrepaymentEntry, Property, Reading, RentEntry, SplitPreviewPart, SpreadYears, Tenancy, Unit, UnitDependents, UnitKind, UnitKindChange, UsageChange, RentChangeReason, RentIndexValue, RentKind } from '../../../shared/types.ts'
+import type { BillingPeriod, CaretakerTaskSpan, CommercialShare, CostItem, EquipmentKind, ExternalBasis, FederalState, HeatingPlant, HeatingPrepaymentOverride, InterimGapStatus, LocalRentEntry, VacancyRentEntry, LockKey, Meter, MeterType, Payment, PeriodKey, PeriodRules, PersonEntry, PrepaymentEntry, Property, Reading, RentEntry, SplitPreviewPart, SpreadYears, Tenancy, Unit, UnitDependents, UnitKind, UnitKindChange, UsageChange, RentChangeReason, RentIndexValue, RentKind } from '../../../shared/types.ts'
+import { cleanLockKeyKind, LOCK_KEY_COUNT_MAX, LOCK_KEY_KIND_MAX, LOCK_KEYS_MAX, lockKeyId } from '../../../shared/lockKeys.ts'
 import { usageChangesOf } from '../../../shared/unitUsage.ts'
 import { isUnitKind, kindChangesOf } from '../../../shared/unitKind.ts'
 import { hasKnownUnits, unitKey, unitLabel, unitProblem } from '../../../shared/meterUnits.ts'
@@ -97,7 +98,7 @@ import {
   aiSlots, assessmentLines, assessments, baseRents, co2Refunds, co2Statements, depositEntries, co2TenantReliefs, heatingPeriods, closedHeatingSettlementHistory, closedHeatingSettlements, closedSettlementHistory, closedSettlements, COST_KEYS, COST_MODELS, HEATING_MODELS, RENT_CHANGE_REASONS, RENT_DUE_RULES, RENT_KINDS, SELF_SUPPLY_KINDS, costItemAmounts, costItemContract, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, costSources, DEPOSIT_FORMS, DEPOSIT_STATUS, PAYMENT_KINDS, EXTERNAL_MEASURES,
   HCA_SCALES, HEATING_PARTS, OPERATING_POWER, HEATING_ROLES, HEATING_TARGETS, INTERIM_GAP_STATUS, interimReadingGaps, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingSelfSpans, heatingPrepaymentOverrides, heatingPrepayments, heatingSeparateSpans, heatingServiceValues, heatingEstimates,
   flatRates, tenancyDirectCharges, tenancyParking, parkingRents, PARKING_MODES, tenancyCaretakerTasks, tenancyCaretakerFees, costItemCaretaker, costItemSmallRepair, tenancySmallRepair, tenantClaims, costItemCommercialShare, costItemDevice, costItemKeyAgreed, METER_TYPES, UNIT_USAGES, meters, payments, periodChanges, personHistory, prepaymentOverrides, prepaymentPaidChoices, prepayments, properties, PROPERTY_KINDS,
-  readings, rentIncreases, settings, tenancies, issuedInvoices, unitLocalRents, unitNoConnection, unitKindChanges, unitUsageChanges, units, fuelCarryFrozen, fuelDeliveries, uploads, damages, documentFolders, operatingPowerEstimates,
+  readings, rentIncreases, settings, tenancies, issuedInvoices, unitLocalRents, unitNoConnection, unitKindChanges, unitUsageChanges, unitVacancyRents, unitLockKeys, propertyLockKeys, units, fuelCarryFrozen, fuelDeliveries, uploads, damages, documentFolders, operatingPowerEstimates,
 } from './schema.ts'
 import { linkedPaymentRefusal } from './bankGuard.ts'
 import { applyOptionStatus, requirePropertyStatusConfirmed } from './vatStatusGuard.ts'
@@ -542,6 +543,46 @@ function readLocalRents(value: unknown): LocalRentEntry[] | undefined {
   return kept.length > 0 ? kept : undefined
 }
 
+// Die Leerstandsmiete (#1199): wie die ortsübliche Miete abgelehnt statt geradegerückt, ohne Quelle.
+function readVacancyRents(value: unknown): VacancyRentEntry[] | undefined {
+  if (value === null) return undefined
+  if (!Array.isArray(value)) throw new LocalRentError('Die Leerstandsmiete wird als Liste von Einträgen erwartet.')
+  const entries = value.map((row): VacancyRentEntry => {
+    const from = raw(row, 'from')
+    const monthlyCents = raw(row, 'monthlyCents')
+    if (typeof from !== 'string' || !MONTH_KEY.test(from)) throw new LocalRentError('Leerstandsmiete: Geben Sie den Monat an, ab dem der Wert gilt, etwa 01.2025.')
+    if (typeof monthlyCents !== 'number' || !Number.isSafeInteger(monthlyCents) || monthlyCents <= 0) throw new LocalRentError('Leerstandsmiete: Geben Sie die Kaltmiete im Monat als Betrag über 0 € ein.')
+    return { from, monthlyCents }
+  })
+  const kept = lastPerFrom(entries).sort((a, b) => compareText(a.from, b.from))
+  return kept.length > 0 ? kept : undefined
+}
+
+// Schlüssel (#1198) an Einheit und Objekt: ganz ersetzt, leer oder `null` entfernt alle. Abgelehnt statt geradegerückt.
+function readLockKeys(value: unknown): LockKey[] | undefined {
+  if (value === null) return undefined
+  if (!Array.isArray(value)) throw new LocalRentError('Die Schlüssel werden als Liste erwartet.')
+  if (value.length > LOCK_KEYS_MAX) throw new LocalRentError(`Mehr als ${LOCK_KEYS_MAX} Arten von Schlüsseln lassen sich nicht speichern.`)
+  const seen = new Set<string>()
+  const keys = value.map((row): LockKey => {
+    const text = raw(row, 'kind')
+    const count = raw(row, 'count')
+    const kind = typeof text === 'string' ? cleanLockKeyKind(text) : ''
+    if (kind === '') throw new LocalRentError('Schlüssel: Geben Sie an, wofür der Schlüssel ist, etwa Haustür.')
+    if (kind.length > LOCK_KEY_KIND_MAX) throw new LocalRentError(`Schlüssel: Die Bezeichnung hat höchstens ${LOCK_KEY_KIND_MAX} Zeichen.`)
+    if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > LOCK_KEY_COUNT_MAX) throw new LocalRentError(`Schlüssel „${kind}“: Geben Sie die Anzahl als ganze Zahl von 1 bis ${LOCK_KEY_COUNT_MAX} ein.`)
+    if (seen.has(lockKeyId(kind))) throw new LocalRentError(`Schlüssel „${kind}“ steht doppelt in der Liste. Bitte fassen Sie beide Zeilen zusammen.`)
+    seen.add(lockKeyId(kind))
+    return { kind, count }
+  })
+  return keys.length > 0 ? keys : undefined
+}
+const lockKeyRows = (keys: readonly LockKey[]) => keys.map((k, position) => ({ kind: k.kind, count: k.count, position }))
+async function writePropertyLockKeys(db: Executor, propertyId: string, keys: readonly LockKey[]): Promise<void> {
+  await db.delete(propertyLockKeys).where(eq(propertyLockKeys.propertyId, propertyId))
+  if (keys.length > 0) await db.insert(propertyLockKeys).values(lockKeyRows(keys).map((k) => ({ propertyId, ...k })))
+}
+
 // Hauswarttätigkeiten (#830): je Eintrag Art, ab Monat und wahlweise bis Monat (Durchsicht M3, ohne Zeitraum wirkte eine
 // Tätigkeit rückwirkend). Ganz ersetzt; leer oder `null` entfernt alle. Unbekanntes, ein Ende vor dem Beginn und zwei
 // sich überschneidende Einträge derselben Art sind eine 400 mit Satz.
@@ -709,6 +750,8 @@ function mergeUnit(current: Unit, body: unknown): Unit {
     ...withValue('address', merged(body, 'address', current.address, (v) => nullableLine(v, 'Die Anschrift der Wohnung') || undefined)),
     notes: merged(body, 'notes', current.notes, asOptionalText),
     localRents: merged(body, 'localRents', current.localRents, readLocalRents),
+    ...withValue('vacancyRents', merged(body, 'vacancyRents', current.vacancyRents, readVacancyRents)),
+    ...withValue('lockKeys', merged(body, 'lockKeys', current.lockKeys, readLockKeys)),
     // Merkmale (#1156): die Schreibweise der ersten Verwendung setzt `writeUnitFeatures`.
     ...withValue('features', merged(body, 'features', current.features, readFeatures)),
   }
@@ -3533,6 +3576,7 @@ function mergeProperty(current: Property, body: unknown): Property {
     vatId: merged(body, 'vatId', current.vatId ?? null, (v) => readTaxIdentifier(v, 'Die USt-IdNr.')),
     ...(merged(body, 'ownVatEntity', current.ownVatEntity === true, (v) => v === true) ? { ownVatEntity: true } : {}),
     ...withValue('vatStatus', merged(body, 'vatStatus', current.vatStatus, readLandlordVatSteps)),
+    ...withValue('lockKeys', merged(body, 'lockKeys', current.lockKeys, readLockKeys)),
     ...withValue('code', current.code),
   }
   // Die Geltung gehört nur zu „ja“; „nein“ und „unbekannt“ nehmen sie mit (Bedingung
@@ -3597,13 +3641,14 @@ async function findProperty(db: Database, id: string): Promise<Property | undefi
   return (await readProperties(db)).find((p) => p.id === id)
 }
 
-// Die Spalten eines Objekts; der eigene Status steht in seiner Tabelle.
-const propertyRow = ({ vatStatus: _status, ...rest }: Property) => ({ ...rest, combineSameCategory: rest.combineSameCategory === true ? true : null, ownVatEntity: rest.ownVatEntity === true ? true : null, taxNumber: rest.taxNumber ?? null, vatId: rest.vatId ?? null, code: rest.code ?? null })
+// Die Spalten eines Objekts; der eigene Status und die Schlüssel stehen in ihren Tabellen.
+const propertyRow = ({ vatStatus: _status, lockKeys: _keys, ...rest }: Property) => ({ ...rest, combineSameCategory: rest.combineSameCategory === true ? true : null, ownVatEntity: rest.ownVatEntity === true ? true : null, taxNumber: rest.taxNumber ?? null, vatId: rest.vatId ?? null, code: rest.code ?? null })
 
 export async function createProperty(db: Database, id: string, body: unknown): Promise<Property> {
   const next = mergeProperty(emptyProperty(id), body)
   await db.insert(properties).values(propertyRow(next))
   await writePropertyVatStatus(db, id, next.vatStatus ?? [])
+  await writePropertyLockKeys(db, id, next.lockKeys ?? [])
   const gespeichert = await findProperty(db, id)
   if (!gespeichert) throw new Error('Das Objekt ist nach dem Anlegen nicht auffindbar.')
   return gespeichert
@@ -3620,6 +3665,7 @@ export async function updateProperty(db: Database, id: string, body: unknown, in
   if (has(body, 'vatStatus') || has(body, 'ownVatEntity')) await requirePropertyStatusConfirmed(db, current, merged, raw(body, 'confirmVatStatus') === true)
   await db.update(properties).set({ ...rest, ...internal }).where(eq(properties.id, id))
   if (has(body, 'vatStatus')) await writePropertyVatStatus(db, id, merged.vatStatus ?? [])
+  if (has(body, 'lockKeys')) await writePropertyLockKeys(db, id, merged.lockKeys ?? [])
   return (await findProperty(db, id)) ?? null
 }
 
@@ -3968,6 +4014,11 @@ async function writeUnitChildren(db: Executor, u: Unit): Promise<void> {
   await db.delete(unitLocalRents).where(eq(unitLocalRents.unitId, u.id))
   const rents = u.localRents ?? []
   if (rents.length > 0) await db.insert(unitLocalRents).values(rents.map((e) => ({ unitId: u.id, from: e.from, monthlyCents: e.monthlyCents, source: e.source, sourceDate: e.sourceDate })))
+  await db.delete(unitVacancyRents).where(eq(unitVacancyRents.unitId, u.id))
+  const vacancyRents = u.vacancyRents ?? []
+  if (vacancyRents.length > 0) await db.insert(unitVacancyRents).values(vacancyRents.map((e) => ({ unitId: u.id, from: e.from, monthlyCents: e.monthlyCents })))
+  await db.delete(unitLockKeys).where(eq(unitLockKeys.unitId, u.id))
+  if ((u.lockKeys ?? []).length > 0) await db.insert(unitLockKeys).values(lockKeyRows(u.lockKeys ?? []).map((k) => ({ unitId: u.id, ...k })))
   await db.delete(unitUsageChanges).where(eq(unitUsageChanges.unitId, u.id))
   const changes = u.usageChanges ?? []
   if (changes.length > 0) await db.insert(unitUsageChanges).values(changes.map((c) => ({ unitId: u.id, from: c.from, usage: c.usage })))

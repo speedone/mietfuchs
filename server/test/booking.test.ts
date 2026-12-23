@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { CostItem, LineDecision, LineFields } from '../../shared/types.ts'
+import type { CostItem, Labor35aKind, LineDecision, LineFields } from '../../shared/types.ts'
 import type { OpenedDatabase } from '../src/db/open.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { closeSettlement, createEntity, createProperty, removeEntity, updateEntity } from '../src/db/repository.ts'
@@ -65,7 +65,7 @@ function done(o: BookingOutcome): { changed: boolean } {
   if (o.kind !== 'done') return assert.fail(`nicht gebucht: ${JSON.stringify(o)}`)
   return o
 }
-const link = (idx: number, costItemId: string): LineDecision => ({ idx, action: 'link', costItemId })
+const link = (idx: number, costItemId: string, labor35aKind?: Labor35aKind): LineDecision => ({ idx, action: 'link', costItemId, ...(labor35aKind ? { labor35aKind } : {}) })
 
 test('#698 Art der Arbeitskosten: vorgeschlagen nur bei Lohn und sicherer Kostenart, beim Anlegen gespeichert, beim Verknüpfen bleibt die der Position', async () => {
   await withWorld(async (w) => {
@@ -83,6 +83,28 @@ test('#698 Art der Arbeitskosten: vorgeschlagen nur bei Lohn und sicherer Kosten
     const raw = (labor35aKind: unknown) => parseDecisions([{ idx: 0, action: 'create', fields: { ...fields('x', 'Aufzug', 100), labor35aKind } }])
     assert.ok('error' in raw('minijob'), 'eine unbekannte Art wird abgelehnt')
     assert.ok('decisions' in raw(null))
+  })
+})
+
+test('#698 Verknüpfen mit einer Schätzung ohne Art: die Wahl der Zeile gilt, verschiedene bleiben offen, ein Widerspruch wird gesagt', async () => {
+  await withWorld(async (w) => {
+    await estimate(w, 'hw', { category: 'Hauswart', description: 'Hauswart' })
+    await estimate(w, 'au', { category: 'Aufzug', description: 'Aufzug' })
+    await estimate(w, 'alt', { category: 'Gartenpflege', description: 'Garten', labor35aCents: 500, labor35aKind: 'handwerk' })
+    const r = await receipt(w, 'haus.pdf', [line('Hausmeister', 'Hauswart', 50000, 40000), line('Wartung', 'Aufzug', 10000, 5000), line('Hausmeister Aufzug', 'Aufzug', 10000, 5000), line('Garten', 'Gartenpflege', 30000, 20000)])
+    const v = await view(w, r)
+    const open = (idx: number, id: string) => v.lines[idx]?.suggestion?.candidates.find((c) => c.id === id)?.laborKindOpen
+    assert.deepEqual([open(0, 'hw'), open(3, 'alt')], [true, undefined])
+    const decisions: LineDecision[] = [
+      link(0, 'hw', 'dienstleistung'), link(1, 'au', 'handwerk'), link(2, 'au', 'dienstleistung'), link(3, 'alt', 'dienstleistung'),
+    ]
+    const { notices } = await plan(w, r, decisions)
+    done(await book(w, r, decisions))
+    const kind = async (id: string) => (await items(w)).find((i) => i.id === id)?.labor35aKind
+    assert.deepEqual([await kind('hw'), await kind('au'), await kind('alt')], ['dienstleistung', undefined, 'handwerk'])
+    assert.ok(notices.some((n) => n.includes('Art der Arbeitskosten: Haushaltsnahe Dienstleistung')))
+    assert.ok(notices.some((n) => n.includes('verschiedene Arten')))
+    assert.ok('error' in parseDecisions([{ idx: 0, action: 'link', costItemId: 'hw', labor35aKind: 'minijob' }]))
   })
 })
 

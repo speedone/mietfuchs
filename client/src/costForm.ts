@@ -968,7 +968,8 @@ function draftOf(form: ItemForm, units: Unit[], tenancies: Tenancy[] | undefined
     invoiceFile: form.invoiceFile ?? null, // null löscht eine bestehende Zuordnung
     amountCents: parseEuro(form.amount),
     labor35aCents: form.labor35a.trim() ? parseEuro(form.labor35a) : 0,
-    labor35aKind: laborKindOf(form) || null,
+    // Ohne Lohnanteil fällt eine gespeicherte Art mit weg, sonst bliebe sie unsichtbar stehen; unberührt bleibt sie ungenannt.
+    labor35aKind: showsLaborKind(form) ? laborKindOf(form) || null : form.labor35aKind === null ? undefined : null,
     key: form.key,
     directUnitId: form.directUnitId || null,
     meterType: form.meterType || null,

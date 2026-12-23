@@ -36,6 +36,8 @@ export type Property = {
   name: string
   kind: PropertyKind
   address: string
+  // Schlüssel des Hauses (#1198), etwa Generalschlüssel oder Heizungsraum; fehlt ohne Eintrag.
+  lockKeys?: LockKey[]
   // Abweichend von den Einstellungen, etwa beim Haus der Eltern. `null` heißt „die Vorgabe aus
   // den Einstellungen gilt“, eine leere Zeichenkette „bewusst keine“.
   landlordName: string | null
@@ -157,6 +159,23 @@ export type Unit = {
   // und gilt über einen Mieterwechsel hinweg weiter. Die vereinbarte Miete steht dagegen am Mietverhältnis. Ohne
   // Eintrag prüft Mietfuchs nichts, und keine Zahl ändert sich.
   localRents?: LocalRentEntry[]
+  // Leerstandsmiete (#1199): die Kaltmiete, mit der der Bericht „Leerstand und Mietausfall“ freie Tage schätzt, als Staffel
+  // „ab Monat gilt Wert“. Sie geht der zuletzt vereinbarten Miete vor; davor und ohne Eintrag gilt diese. Nur dieser
+  // Bericht (und der Objektvergleich daraus) liest sie, nie Mietkonto, Abrechnung oder Steuer.
+  vacancyRents?: VacancyRentEntry[]
+  // Schlüssel der Einheit (#1198): Art und Anzahl, in der eingegebenen Reihenfolge; nur eine Merkhilfe.
+  lockKeys?: LockKey[]
+}
+
+// Schlüssel einer Art (#1198), an der Einheit und am Objekt; Regeln in shared/lockKeys.ts
+export type LockKey = {
+  kind: string // „Haustür“, frei benannt
+  count: number // ganze Zahl über 0
+}
+
+export type VacancyRentEntry = {
+  from: string // 'YYYY-MM': ab diesem Monat gilt der Wert
+  monthlyCents: number // Kaltmiete im Monat, über 0
 }
 
 // Ein Wert der ortsüblichen Warmmiete (#257): Kaltmiete laut Mietspiegel zuzüglich der nach der BetrKV umlagefähigen
@@ -3977,15 +3996,18 @@ export type LineFields = {
 // Position (Integrationsdurchsicht, H1).
 export type LineDecision =
   | { idx: number; action: 'create'; fields: LineFields; despiteCandidates?: boolean }
-  | { idx: number; action: 'link'; costItemId: string; amountCents?: number | null; labor35aCents?: number | null; despiteCandidates?: boolean }
+  // `labor35aKind` (#698): nur für eine Position, die noch keine Art und keine verknüpfte Zeile hat (`laborKindOpen`).
+  | { idx: number; action: 'link'; costItemId: string; amountCents?: number | null; labor35aCents?: number | null; labor35aKind?: Labor35aKind; despiteCandidates?: boolean }
   | { idx: number; action: 'dismiss' }
   | { idx: number; action: 'release' }
 
 // Eine Position, die dieselbe Rechnung sein könnte (shared/duplicates.ts). `formOnly`: Ihr Betrag
 // hängt an weiteren Angaben (Einzelbeträge, Gemeinschaft, Teil einer aufgeteilten Rechnung), sie wird im Formular gepflegt.
 // `part`: Sie ist ein Teil einer aufgeteilten Rechnung (#455), ihr Betrag nur der Anteil ihres Zeitraums.
+// `laborKindOpen`: Die Position nennt keine Art der Arbeitskosten und trägt noch keine Zeile, etwa eine Schätzung (#698); die Wahl der
+// Zeile gilt dann für sie.
 // `splitLine`: Die Zeile selbst wird nach Tagen geteilt (#1027) und nur neu angelegt; die Position wird dann nur geöffnet.
-export type LineCandidate = { id: string; description: string; amountCents: number; invoiceFile: string | null; key: CostKey; formOnly: boolean; part?: boolean; splitLine?: boolean }
+export type LineCandidate = { id: string; description: string; amountCents: number; invoiceFile: string | null; key: CostKey; formOnly: boolean; part?: boolean; splitLine?: boolean; laborKindOpen?: boolean }
 
 export type LineSuggestion = {
   fields: LineFields

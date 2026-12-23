@@ -335,7 +335,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
         </>}
       />
       <LoadGate state={loadState} retry={retry} what="Zähler und Ablesungen">
-      {undoRun && <div className="mb-6"><UndoRun run={undoRun} onClose={() => setUndoRun(null)} onUndone={async () => { setUndoRun(null); await load() }} /></div>}
+      {undoRun && <div className="mb-6"><UndoRun key={undoRun.groupId} run={undoRun} onClose={() => setUndoRun(null)} onUndone={async (shown) => { if (shown) setUndoRun(null); await load() }} /></div>}
       {/* #762: Stände eines abgeschlossenen Zeitraums ändern dessen Abrechnung nicht */}
       <div className="no-print"><ClosedStandNote page="zaehler" onNavigate={onOpenSettlement} /></div>
 

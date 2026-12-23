@@ -25,12 +25,11 @@ const settle = (items: SnapshotCostItem[], areas?: number[]) => computeSettlemen
 
 test('#698 Vorschlag: je Kostenart nach Anlage 1 des BMF-Schreibens', () => {
   const expected: Record<string, Labor35aKind> = {
-    Gartenpflege: 'dienstleistung', Gebäudereinigung: 'dienstleistung', Hauswart: 'dienstleistung', Straßenreinigung: 'dienstleistung',
-    Schornsteinfeger: 'handwerk', Aufzug: 'handwerk', 'Heizung und Warmwasser': 'handwerk', 'Beleuchtung/Allgemeinstrom': 'handwerk',
-    'Wasser/Abwasser': 'handwerk', Niederschlagswasser: 'handwerk', 'Kabel/Antenne': 'handwerk',
+    // Straßenreinigung nicht (nur Gehweg), Heizung, Wasser und Strom nicht (dort auch Miete, Ablesung, Abrechnung)
+    Gartenpflege: 'dienstleistung', Gebäudereinigung: 'dienstleistung', Hauswart: 'dienstleistung', Schornsteinfeger: 'handwerk', Aufzug: 'handwerk',
   }
   for (const c of CATEGORIES) assert.equal(suggestLabor35aKind(c, ''), expected[c] ?? null, c)
-  assert.match(LABOR_35A_SOURCE.cite, /BMF-Schreiben vom 09\.11\.2016.*Anlage 1/)
+  assert.match(LABOR_35A_SOURCE.cite, /BMF-Schreiben vom 09\.11\.2016.*geändert durch BMF-Schreiben vom 01\.09\.2021.*Anlage 1/)
 })
 
 test('#698 Vorschlag: die Bezeichnung entscheidet, wo sie eindeutig in der Anlage steht, sonst bleibt es offen', () => {
@@ -39,7 +38,41 @@ test('#698 Vorschlag: die Bezeichnung entscheidet, wo sie eindeutig in der Anlag
     ['Sonstige Betriebskosten', 'Dachrinnenreinigung', 'handwerk'],
     ['Sonstige Betriebskosten', 'Wartung Feuerlöscher', 'handwerk'],
     ['Sonstige Betriebskosten', 'Wartung Rauchwarnmelder', 'handwerk'],
-    ['Sonstige Betriebskosten', 'Winterdienst', 'dienstleistung'],
+    // Fassung vom 01.09.2021: Straßenreinigung und Winterdienst nur auf dem Gehweg
+    ['Sonstige Betriebskosten', 'Winterdienst', null],
+    ['Sonstige Betriebskosten', 'Winterdienst Gehweg', 'dienstleistung'],
+    ['Straßenreinigung', 'Gehwegreinigung', 'dienstleistung'],
+    ['Straßenreinigung', 'Fahrbahnreinigung', null],
+    ['Straßenreinigung', 'Straßenreinigungsgebühr der Stadt', null],
+    ['Straßenreinigung', 'Winterdienst Fahrbahn und Gehweg', null],
+    ['Hauswart', 'Hausmeister mit Winterdienst', 'dienstleistung'],
+    // Garten und Gebäude: Gestaltung, Zaun und Pflaster sind Handwerk, Pflege nicht; „Gärtner“ im Einzelfall
+    ['Gartenpflege', 'Gartengestaltung', 'handwerk'],
+    ['Gartenpflege', 'Neuer Zaun', 'handwerk'],
+    ['Gartenpflege', 'Gärtner', null],
+    ['Gartenpflege', 'Gärtner, Rasen mähen', 'dienstleistung'],
+    ['Gartenpflege', 'Hecken schneiden', 'dienstleistung'],
+    ['Gartenpflege', 'Baumfällung', null],
+    ['Gartenpflege', 'Grünschnittabfuhr', null],
+    ['Gebäudereinigung', 'Fassadenreinigung', null],
+    ['Gebäudereinigung', 'Graffitibeseitigung', 'handwerk'],
+    // Wasser und Heizung: Wartung und Prüfung ja, Miete, Ablesung, Abrechnung und Abfuhr nie
+    ['Wasser/Abwasser', 'Legionellenprüfung', 'handwerk'],
+    ['Wasser/Abwasser', 'Miete Wasserzähler', null],
+    ['Wasser/Abwasser', 'Austausch Wasserzähler', 'handwerk'],
+    ['Wasser/Abwasser', 'Fäkalienabfuhr', null],
+    ['Heizung und Warmwasser', 'Heizungswartung', 'handwerk'],
+    ['Heizung und Warmwasser', 'Heizkostenabrechnung Messdienst', null],
+    ['Heizung und Warmwasser', 'Miete und Wartung Rauchwarnmelder', null],
+    ['Aufzug', 'Aufzug, TÜV', 'handwerk'],
+    // Wortgrenzen
+    ['Sonstige Betriebskosten', 'normaler Aufwand', null],
+    ['Sonstige Betriebskosten', 'Urlaubsvertretung', null],
+    ['Sonstige Betriebskosten', 'Scheckeinreichung', null],
+    ['Sonstige Betriebskosten', 'nach Erwartung', null],
+    ['Sonstige Betriebskosten', 'Belegprüfung', null],
+    ['Sonstige Betriebskosten', 'Mieterwechsel', null],
+    ['Sonstige Betriebskosten', 'Maler', 'handwerk'],
     ['Sonstige Betriebskosten', 'Treppenhausreinigung', 'dienstleistung'],
     ['Sonstige Betriebskosten', 'Diverses', null],
     ['Gartenpflege', 'Pflasterarbeiten Hof', 'handwerk'],

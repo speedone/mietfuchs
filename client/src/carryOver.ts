@@ -10,7 +10,7 @@
 import type { BillingPeriod, CostItem, PeriodKey, PeriodRules, Tenancy, Unit } from './types'
 import { statedOutflowYear } from '../../shared/paidOn.ts'
 import { EMPTY_INPUT_VAT_FORM } from './inputVatForm'
-import { buildCostItemBody, fmtPct, itemToForm, type FormBody, type ItemForm } from './costForm'
+import { buildCostItemBody, fmtPct, itemToForm, showsLaborKind, type FormBody, type ItemForm } from './costForm'
 import { replaceYear } from '../../shared/allocation.ts'
 import { normalizedText, sameCostCandidates } from '../../shared/duplicates.ts'
 import { calendarContext, formatDayRange, periodLabel, spansTwoYears, type PeriodContext } from '../../shared/period.ts'
@@ -285,7 +285,11 @@ export type CarryBody = { body: FormBody & { heatingPlantId?: string; spreadYear
 
 export function carryOverBody(row: CarryRow, units: Unit[], period: number | BillingPeriod, tenancies?: Tenancy[]): CarryBody {
   const built = carryOverBuilt(row, units, period, tenancies)
-  return 'error' in built ? built : { body: { ...built.body, spreadYears: null } }
+  if ('error' in built) return built
+  // Die Art der Arbeitskosten des Vorjahrs (#698) kommt auch mit, wenn der Lohnanteil noch fehlt: Wird er später eingetragen,
+  // steht die Wahl da und nicht wieder der Vorschlag.
+  const kind = row.source.labor35aKind
+  return { body: { ...built.body, ...(kind && !showsLaborKind(row) ? { labor35aKind: kind } : {}), spreadYears: null } }
 }
 
 function carryOverBuilt(row: CarryRow, units: Unit[], period: number | BillingPeriod, tenancies?: Tenancy[]): { body: FormBody & { heatingPlantId?: string } } | { error: string } {

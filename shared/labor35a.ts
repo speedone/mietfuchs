@@ -28,19 +28,20 @@ export const LABOR_35A_HEADINGS: Record<Labor35aGroup, string> = {
 
 export const readLabor35aKind = (v: unknown): Labor35aKind | undefined => LABOR_35A_KINDS.find((k) => k === v)
 
-// Der Vorschlag nach Bezeichnung und Kostenart, oder `null`, wo die Anlage 1 keine eindeutige Antwort gibt. Eine Anstellung
-// schlägt Mietfuchs nie vor: Ob der Hauswart angestellt ist, sieht man weder der Kostenart noch der Rechnung an.
+// Der Vorschlag nach Beschreibung und Kostenart, oder `null`, wo die Anlage 1 keine eindeutige Antwort gibt: Im Zweifel keiner,
+// denn an einer neuen Position ist er vorausgewählt. Eine Anstellung schlägt Mietfuchs nie vor: Ob der Hauswart angestellt
+// ist, sieht man weder der Kostenart noch der Rechnung an.
 export function suggestLabor35aKind(category: string, description: string): Labor35aKind | null {
   const text = description.toLowerCase()
   const byCategory = LABOR_35A_BY_CATEGORY[category]?.kind ?? null
   if (LABOR_35A_WORDS.none.test(text)) return null
+  const clear = LABOR_35A_WORDS.craft.test(text)
+  const craft = clear || LABOR_35A_WORDS.craftGeneral.test(text)
   const service = LABOR_35A_WORDS.service.test(text)
-  if (LABOR_35A_WORDS.craft.test(text)) return service ? null : 'handwerk'
-  const craft = LABOR_35A_WORDS.craftGeneral.test(text)
-  if (byCategory === 'dienstleistung') return craft ? null : byCategory
-  if (byCategory === 'handwerk') return service ? null : byCategory
-  if (craft === service) return null
-  return craft ? 'handwerk' : 'dienstleistung'
+  if (craft && service) return null
+  if (craft) return clear || byCategory !== 'dienstleistung' ? 'handwerk' : null
+  if (service) return byCategory !== 'handwerk' ? 'dienstleistung' : null
+  return LABOR_35A_WORDS.open.test(text) ? null : byCategory
 }
 
 // Die Summen je Art aus den Zeilen eines Mieters, zusammen genau seine Summe (jede Zeile zählt in genau einer Gruppe).

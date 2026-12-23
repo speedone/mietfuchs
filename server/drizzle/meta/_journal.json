@@ -1174,8 +1174,22 @@
     {
       "idx": 167,
       "version": "6",
-      "when": 1798041338096,
-      "tag": "0167_lohnanteil_art",
+      "when": 1798040700305,
+      "tag": "0167_leerstandsmiete",
+      "breakpoints": true
+    },
+    {
+      "idx": 168,
+      "version": "6",
+      "when": 1798042239065,
+      "tag": "0168_schluessel",
+      "breakpoints": true
+    },
+    {
+      "idx": 169,
+      "version": "6",
+      "when": 1798048837518,
+      "tag": "0169_lohnanteil_art",
       "breakpoints": true
     }
   ]

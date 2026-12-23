@@ -172,19 +172,19 @@ const KIND_LABELS: Record<NonNullable<SettlementRow['kind']>, string> = {
 // Wie die Seite (totalColumnLabel in client/src/calcSteps.ts): Bei Kosten der Gemeinschaft zwei Bedeutungen.
 const totalLabel = (rows: readonly SettlementRow[]): string => (rows.some((r) => r.key === 'external') ? 'Gesamtkosten bzw. Anteil an der Gemeinschaft' : 'Gesamtkosten')
 
-// Mieternummer (#1011): als letzte Spalte, nur wenn ein Mieter der Abrechnung eine hat; sonst bleibt die Kopfzeile
+// Mieternummer (#1011): nach allen übrigen Spalten, nur wenn ein Mieter der Abrechnung eine hat; sonst bleibt die Kopfzeile
 // wortgleich (Kompatibilitätszusage, docs/daten-backup.md). Ebenso „Art nach § 35a“ (#698), nur wenn eine Zeile eine Art
-// trägt, vor der Mieternummer, die die letzte Spalte bleibt.
+// trägt, ganz am Ende: Eine neue Spalte verschiebt keine bestehende.
 export function settlementExportCsv(s: ExportableSettlement, tenantNumbers?: TenantNumbers): string {
   const rows: string[] = []
   const numbers = new Map(s.statements.map((st) => [st.tenancyId, tenantNumberOf(s, st.tenancyId, tenantNumbers)]))
   const withNumbers = [...numbers.values()].some((n) => n !== '')
   const withKinds = s.statements.some((st) => st.rows.some((r) => r.labor35aKind !== undefined))
-  rows.push([...header(totalLabel(s.statements.flatMap((st) => st.rows))), ...(withKinds ? ['Art nach § 35a'] : []), ...(withNumbers ? ['Mieternummer'] : [])].join(';'))
+  rows.push([...header(totalLabel(s.statements.flatMap((st) => st.rows))), ...(withNumbers ? ['Mieternummer'] : []), ...(withKinds ? ['Art nach § 35a'] : [])].join(';'))
   for (const st of s.statements) {
     const head = [textField(st.tenantName), textField(st.unitName), st.periodStart, st.periodEnd]
     const tail = withNumbers ? [textField(numbers.get(st.tenancyId) ?? '')] : []
-    const line = (label: string, rest: string[], labor = '') => rows.push([...head, label, ...rest, ...(withKinds ? [labor] : []), ...tail].join(';'))
+    const line = (label: string, rest: string[], labor = '') => rows.push([...head, label, ...rest, ...tail, ...(withKinds ? [labor] : [])].join(';'))
     for (const r of st.rows) {
       line(r.kind ? KIND_LABELS[r.kind] : 'Position', [
         textField(categoryLabelOf(r)), textField(r.description), csvField(euro(r.totalCents)), textField(r.keyLabel), textField(r.basisText ?? ''),

@@ -456,7 +456,9 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   `statesOn` (shared/occupancy.ts, dieselbe Regel wie die Belegung): vermietet, über die Zimmer belegt, als Zimmer mit
   der vermieteten Wohnung belegt (`withFlat`), selbst genutzt (auch ein Zimmer der selbst genutzten Wohnung) oder frei;
   nur frei ist Leerstand. Ein Mietverhältnis mit Ende vor Beginn ist keine Grundlage; eine Inklusivmiete schätzt mit
-  ihrem Betrag und trägt `inclusive` (wie #1107). **Entgangene Kaltmiete ist eine Schätzung**: je freiem Tag die Kaltmiete des
+  ihrem Betrag und trägt `inclusive` (wie #1107). **Entgangene Kaltmiete ist eine Schätzung**: je freiem Tag die
+  Leerstandsmiete der Einheit, die ab dem Monat gilt (`Unit.vacancyRents`, Tabelle `unit_vacancy_rents`, #1199; sie geht immer
+  vor, auch vor einer später vereinbarten Miete, die Grundlage trägt `ownFrom`), sonst die Kaltmiete des
   Mietverhältnisses, das zuletzt vor dem Tag begann, in seinem letzten Monat (`rentIn`); je Monat Miete mal Tage durch
   Tage des Monats, gerundet. Ohne Mietverhältnis davor keine Schätzung (`withoutBasisDays`, ein künftiges zählt nicht);
   ist eine Wohnung mit Zimmern als Ganze frei und hat eigene Miete, schätzt nur sie (`coveredByFlatDays` bei den Zimmern).

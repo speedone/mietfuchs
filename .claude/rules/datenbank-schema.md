@@ -27,7 +27,7 @@ Hintergrund: `docs/entwicklung/datenbank-schema.md` (vor größeren Änderungen 
 - Keine Datenanweisung, wenn „keine Angabe“ das bisherige Verhalten ergibt: ältere Bestände und Backups müssen wie vorher rechnen.
 
 ## Schema-Regeln
-- **CHECK je Feld entschieden**: keine an `cost_items.amount_cents` (Gutschrift), `labor_35a_cents`, `payments.amount_cents` (Rücklastschrift). Aufzählungen brauchen eine CHECK (`text({ enum })` bindet nur den Übersetzer); an NULL-fähigen Spalten mit `IS` vergleichen.
+- **CHECK je Feld entschieden**: keine an `cost_items.amount_cents` (Gutschrift), `labor_35a_cents`, `payments.amount_cents` (Rücklastschrift), `labor_35a_kind` (sonst Neubau von `cost_items`; `readLabor35aKind` prüft beim Schreiben und Lesen). Aufzählungen brauchen eine CHECK (`text({ enum })` bindet nur den Übersetzer); an NULL-fähigen Spalten mit `IS` vergleichen.
 - **Kein Feld für API-Schlüssel** in der Datenbank; sie bleiben in `data/secrets.json`.
 - **`issued_invoices` ist nur anfügbar** (kein UPDATE, kein DELETE; Berichtigung als neue Zeile), ohne Fremdschlüssel, mit `retentionLock`, in `LOCKED_TABLES`.
 - **`serial_counter` steht nie im Journal** (`NOT_JOURNALED`): Eine vergebene Belegnummer kommt nicht wieder, auch nicht nach Rücksprung oder Einspielen (`raiseSerialCounter`, `shiftSerials`).

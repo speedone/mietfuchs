@@ -3,6 +3,7 @@
 // hier nur Texte für Tabelle, Blatt und Kopf.
 import { elsewhereArrearsNote } from '../../shared/rentArrears.ts'
 import { fmtEuro } from './api'
+import { monthLabel } from './monthText'
 import { dayText, spansText, tenthsText, type VacancyReport } from '../../shared/vacancy.ts'
 
 export type VacancyUnitRow = {
@@ -14,6 +15,8 @@ export type VacancyUnitRow = {
   spans: string
   basis: string
   lost: string
+  // Freie Tage ohne Grundlage: hierhin führt der Knopf, der die Leerstandsmiete eintragen lässt
+  fill: { propertyId: string; unitId: string } | null
   note: string
 }
 
@@ -27,7 +30,7 @@ export function vacancyUnitRows(r: VacancyReport, flats = r.units): VacancyUnitR
     const notes = [
       u.room ? `Zimmer von ${nameOf(u.parentId)}` : '',
       u.selfDays > 0 ? `${days(u.selfDays)} selbst genutzt` : '',
-      u.withoutBasisDays > 0 ? `${days(u.withoutBasisDays)} ohne vereinbarte Miete, nicht geschätzt` : '',
+      u.withoutBasisDays > 0 ? `${days(u.withoutBasisDays)} ohne frühere Miete und ohne Leerstandsmiete, nicht geschätzt` : '',
       u.coveredByFlatDays > 0 ? `${days(u.coveredByFlatDays)} mit der Miete der Wohnung geschätzt` : '',
     ].filter((x) => x !== '')
     return {
@@ -37,9 +40,10 @@ export function vacancyUnitRows(r: VacancyReport, flats = r.units): VacancyUnitR
       vacant: u.vacantDays === 0 ? 'kein Leerstand' : days(u.vacantDays),
       months: u.vacantDays === 0 ? '' : `${tenthsText(u.vacantMonthsTenths)} Monate`,
       spans: spansText(u.spans),
-      basis: u.bases.map((b) => `${fmtEuro(b.cents)}${b.inclusive ? ' Inklusivmiete' : ''} (${b.tenantName})`).join(', '),
+      basis: u.bases.map((b) => `${fmtEuro(b.cents)}${b.inclusive ? ' Inklusivmiete' : ''} (${b.ownFrom !== undefined ? `Leerstandsmiete ab ${monthLabel(b.ownFrom)}` : b.tenantName})`).join(', '),
       // Kein Tag davon ließ sich schätzen: kein „0,00 €“, sonst liest es sich als kein Ausfall
       lost: u.vacantDays === 0 ? '' : u.withoutBasisDays >= u.vacantDays ? NOT_ESTIMATED : fmtEuro(u.lostRentCents),
+      fill: u.withoutBasisDays > 0 ? { propertyId: r.propertyId, unitId: u.unitId } : null,
       note: notes.join('. '),
     }
   })

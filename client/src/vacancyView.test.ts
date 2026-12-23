@@ -24,7 +24,7 @@ test('Zeilen je Einheit: Tage, Monate, Zeiträume, Miete der Schätzung und Hinw
   const rows = vacancyUnitRows(REPORT).map((r) => ({ ...r, basis: plain(r.basis), lost: plain(r.lost) }))
   expect(rows[0]).toMatchObject({ name: 'EG', vacant: 'kein Leerstand', months: '', lost: '', note: '' })
   expect(rows[1]).toMatchObject({ vacant: '184 Tage', months: '6,0 Monate', spans: '01.07.2025 bis 31.12.2025', basis: '400,00 € (Kaya), 450,00 € Inklusivmiete (Ott)', lost: '2.400,00 €' })
-  expect(rows[2]?.note).toBe('Zimmer von OG. 1 Tag ohne vereinbarte Miete, nicht geschätzt. 184 Tage mit der Miete der Wohnung geschätzt')
+  expect(rows[2]?.note).toBe('Zimmer von OG. 1 Tag ohne frühere Miete und ohne Leerstandsmiete, nicht geschätzt. 184 Tage mit der Miete der Wohnung geschätzt')
 })
 
 test('Rückstände je Mietverhältnis und Satz darüber; ohne Mietkonto der Grund', () => {
@@ -38,4 +38,10 @@ test('ließ sich kein freier Tag schätzen, steht das Wort da und kein „0,00 �
   const free = { rentedDays: 0, vacantDays: 10, vacantMonthsTenths: 3 }
   const rows = vacancyUnitRows({ ...REPORT, units: [unit({ unitId: 'a', name: 'A', ...free, withoutBasisDays: 10 }), unit({ unitId: 'b', name: 'B', ...free, withoutBasisDays: 4, lostRentCents: 5000 })] })
   expect(rows.map((r) => plain(r.lost))).toEqual(['nicht geschätzt', '50,00 €'])
+})
+
+test('#1199: die Grundlage nennt die Leerstandsmiete mit ihrem Monat, sonst den Mieter', () => {
+  const bases = [{ cents: 40000, tenantName: 'Kaya', inclusive: false }, { cents: 65000, tenantName: '', inclusive: false, ownFrom: '2025-10' }]
+  const [row] = vacancyUnitRows({ ...REPORT, units: [unit({ unitId: 'a', name: 'A', vacantDays: 184, bases })] })
+  expect(plain(row?.basis ?? '')).toBe('400,00 € (Kaya), 650,00 € (Leerstandsmiete ab Oktober 2025)')
 })

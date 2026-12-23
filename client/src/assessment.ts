@@ -80,6 +80,15 @@ export function rowLaborKind(row: RowDraft, line: Pick<AssessmentLine, 'category
   return { kind, suggested: kind === '' ? suggested : null }
 }
 
+// Was die Zeile zur Art zeigt und sendet: beim Anlegen immer, beim Verknüpfen nur, wenn die Position noch keine nennt und noch
+// keine Zeile trägt (`laborKindOpen`, etwa eine Schätzung ohne Lohnanteil). Sonst behält die Position ihre Art.
+export function shownLaborKind(row: RowDraft, line: AssessmentLine): ReturnType<typeof rowLaborKind> {
+  if (row.action === '' || row.action === 'create') return rowLaborKind(row, line)
+  if (!row.action.startsWith('link:')) return null
+  const id = row.action.slice('link:'.length)
+  return linkChoices(line, row).some((c) => c.id === id && c.laborKindOpen === true) ? rowLaborKind(row, line) : null
+}
+
 export function fieldsOf(row: RowDraft, line: Pick<AssessmentLine, 'category' | 'categoryGuessed'>): LineFields {
   const labor = rowLaborKind(row, line)
   return {
@@ -133,7 +142,11 @@ export function decisionsOf(view: AssessmentView, rows: Record<number, RowDraft>
     if (row.action === 'create') out.push({ idx: line.idx, action: 'create', fields: fieldsOf(row, line) })
     // Schon verworfen und dabei geblieben ist keine Entscheidung.
     else if (row.action === 'dismiss') { if (line.state === 'open') out.push({ idx: line.idx, action: 'dismiss' }) }
-    else out.push({ idx: line.idx, action: 'link', costItemId: row.action.slice('link:'.length), amountCents: cents(row.amount), labor35aCents: cents(row.labor35a) })
+    else {
+      const costItemId = row.action.slice('link:'.length)
+      const kind = shownLaborKind(row, line)?.kind
+      out.push({ idx: line.idx, action: 'link', costItemId, amountCents: cents(row.amount), labor35aCents: cents(row.labor35a), ...(kind ? { labor35aKind: kind } : {}) })
+    }
   }
   return out
 }
@@ -415,6 +428,11 @@ export function combineLaborKind(v: Pick<AssessmentView, 'lines' | 'propertyId'>
   const [only] = kinds
   return kinds.size === 1 && only !== undefined ? only : ''
 }
+
+// Nennen die Zeilen mit Lohnanteil Dienstleistung und Handwerk nebeneinander? Dann schlägt das Fenster keine Art vor und rät,
+// die Zeilen getrennt anzulegen: Eine Position trägt nur eine Art, und die Bescheinigung ordnete den ganzen Lohn einer zu.
+export const combineMixedLabor = (v: Pick<AssessmentView, 'lines' | 'propertyId'>): boolean =>
+  new Set(combinableLines(v).flatMap((l) => ((laborOf(l) ?? 0) > 0 ? suggestLabor35aKind(l.suggestion?.fields.category ?? l.category, l.suggestion?.fields.description ?? l.description) ?? [] : []))).size > 1
 
 // Womit das Fenster beginnt: die Kostenart nur, wenn alle Zeilen dieselbe tragen (sonst wählt der Nutzer), die
 // Beschreibung aus Rechnungssteller und Rechnungsnummer, ohne Steller der Name des Belegs; der Lohnanteil angehakt nur,

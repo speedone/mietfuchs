@@ -1747,7 +1747,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                             {st.total35aByKind?.beschaeftigung ? 'Beschäftigungen, Dienstleistungen' : 'Dienstleistungen'} und
                             Handwerkerleistungen enthalten, die Sie gegebenenfalls steuerlich geltend machen können.
                           </p>
-                          <Table aria-labelledby={`labor35a-${st.tenancyId}`}>
+                          {/* `stacked`: am Handy stehen Zwischensumme und Anteil im Bild statt rechts außerhalb. */}
+                          <Table className="stacked" aria-labelledby={`labor35a-${st.tenancyId}`}>
                             <thead>
                               <tr>
                                 <th>Leistung</th>
@@ -1763,9 +1764,9 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                                 {g.rows.map((r, i) => (
                                   <tr key={i}>
                                     <td>{softBreak(r.service)}</td>
-                                    {labor.full && <td className="num">{r.total}</td>}
-                                    {labor.full && <td className="num">{r.labor}</td>}
-                                    <td className="num">{r.share}</td>
+                                    {labor.full && <td className="num" data-label="Gesamtbetrag">{r.total}</td>}
+                                    {labor.full && <td className="num" data-label="Lohnanteil">{r.labor}</td>}
+                                    <td className="num" data-label="Ihr Anteil">{r.share}</td>
                                   </tr>
                                 ))}
                                 {g.heading !== null && (

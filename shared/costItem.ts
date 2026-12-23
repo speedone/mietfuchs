@@ -109,7 +109,7 @@ export type CostItemBody = {
   vendor: string | null
   amountCents: number
   labor35aCents: number | null
-  // #698: nur mit Lohnanteil oder gewählter Art (mehrere Belegzeilen als eine Position: Der Lohn kommt erst mit der nächsten) und wenn der Aufrufer sie kennt; fehlt sie, lässt der Server die Angabe stehen.
+  // #698: nur wenn der Aufrufer sie kennt, auch ohne Lohnanteil (mehrere Belegzeilen als eine Position: Der Lohn kommt erst mit der nächsten); fehlt sie, lässt der Server die Angabe stehen, `null` leert.
   labor35aKind?: Labor35aKind | null
   key: CostKey
   directUnitId: string | null
@@ -205,7 +205,7 @@ export function costItemBody(d: CostItemDraft, units: readonly Unit[], period: P
     vendor: d.vendor.trim() || null,
     amountCents: amount,
     labor35aCents: labor || null,
-    ...((labor || d.labor35aKind) && d.labor35aKind !== undefined ? { labor35aKind: d.labor35aKind } : {}),
+    ...(d.labor35aKind !== undefined ? { labor35aKind: d.labor35aKind } : {}),
     invoiceFile: d.invoiceFile,
     serviceFrom: d.serviceFrom,
     serviceTo: d.serviceTo,

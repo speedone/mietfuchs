@@ -462,6 +462,7 @@ function suggestLine(line: StoredAssessmentLine, a: BoundAssessment, others: rea
       formOnly: c.key === 'amounts' || c.key === 'external' || isInvoicePart(rules, c) || split !== null,
       part: isInvoicePart(rules, c),
       ...(split !== null ? { splitLine: true } : {}),
+      ...(c.labor35aKind === undefined && !ctx.booked.some((l) => l.costItemId === c.id) ? { laborKindOpen: true } : {}),
     })),
     sameReceipt: sameReceipt.map((c) => ({ id: c.id, description: c.description, amountCents: c.amountCents, invoiceFile: c.invoiceFile ?? null, key: c.key, formOnly: false })),
     level,

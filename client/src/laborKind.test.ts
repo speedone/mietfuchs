@@ -1,6 +1,7 @@
 // Art der Arbeitskosten im Kostenformular (#698): Vorschlag, eigene Wahl, gespeicherte Position ohne Angabe, Übernahme.
 import { expect, test } from 'vitest'
 import { buildCostItemBody, EMPTY_ITEM_FORM, itemToForm, laborKindOf, showsLaborKind, type ItemForm } from './costForm'
+import { carryOverBody, carryOverForm, carryOverRows, withCarryAmount } from './carryOver'
 import type { CostItem, Unit } from './types'
 import { calendarPeriod } from '../../shared/period.ts'
 
@@ -34,4 +35,23 @@ test('gespeichert mit Lohnanteil ohne Art: bleibt ohne, auch beim Speichern von 
   expect(laborKindOf(itemToForm(item({ labor35aCents: 8000, labor35aKind: 'handwerk' })))).toBe('handwerk')
   // gespeichert ohne Lohnanteil: wird einer eingetragen, gilt der Vorschlag wie an einer neuen Position
   expect(laborKindOf({ ...itemToForm(item()), labor35a: '80,00' })).toBe('dienstleistung')
+})
+
+test('Lohnanteil geleert: die gespeicherte Art fällt mit weg', () => {
+  const f = itemToForm(item({ labor35aCents: 8000, labor35aKind: 'beschaeftigung' }))
+  expect(body({ ...f, labor35a: '' }).labor35aKind).toBeNull()
+  // ohne Lohnanteil und ohne Art gespeichert: ungenannt
+  expect(body(itemToForm(item()))).not.toHaveProperty('labor35aKind')
+})
+
+test('Übernahme aus dem Vorjahr: die Wahl kommt mit, auch wenn der Lohnanteil noch fehlt', () => {
+  const source = item({ labor35aCents: 8000, labor35aKind: 'beschaeftigung' })
+  const row = carryOverRows([source], 2026)[0]
+  if (!row) throw new Error('keine Zeile')
+  const carried = (r: typeof row) => { const b = carryOverBody(r, UNITS, 2026); if ('error' in b) throw new Error(b.error); return b.body.labor35aKind }
+  expect(carried(withCarryAmount(row, '500,00'))).toBe('beschaeftigung')
+  expect(carried({ ...withCarryAmount(row, '500,00'), labor35a: '80,00' })).toBe('beschaeftigung')
+  expect(laborKindOf({ ...carryOverForm(row), labor35a: '80,00' })).toBe('beschaeftigung')
+  // später am Bestand eingetragen: die Wahl steht da
+  expect(laborKindOf({ ...itemToForm(item({ labor35aKind: 'beschaeftigung' })), labor35a: '80,00' })).toBe('beschaeftigung')
 })

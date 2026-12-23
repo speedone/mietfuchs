@@ -103,16 +103,24 @@ einem alten Teil ohne Quelle die Zeiträume und die Beschreibung, unter denen di
 
 `CostItem.labor35aKind` (Spalte `labor_35a_kind`): `beschaeftigung`, `dienstleistung`, `handwerk`; fehlend heißt nicht angegeben.
 Logik in [shared/labor35a.ts](../../shared/labor35a.ts), Zuordnung und Fundstellen in
-[shared/law/labor35a.ts](../../shared/law/labor35a.ts) (BMF-Schreiben vom 09.11.2016, Rdnr. 26 und 27, Anlagen 1 und 2).
+[shared/law/labor35a.ts](../../shared/law/labor35a.ts) (BMF-Schreiben vom 09.11.2016 in der Fassung vom 01.09.2021, Rdnr. 26 und 27, Anlagen 1 und 2, gelesen im Amtlichen
+Einkommensteuer-Handbuch).
 
 - **Kein „Minijob“ als eigene Art**: Vermieter nehmen nicht am Haushaltsscheckverfahren teil, ihre Minijobs gehören zu den
   haushaltsnahen Dienstleistungen (Rdnr. 7 und 11). Das Muster trennt stattdessen die sozialversicherungspflichtige
   Beschäftigung ab; sie wird nie vorgeschlagen, weil man sie weder der Kostenart noch der Rechnung ansieht.
-- **Vorschlag** (`suggestLabor35aKind`): eindeutige Einträge der Anlage 1 in der Bezeichnung vor der Kostenart; Widerspruch,
-  „Abgrenzung im Einzelfall“ und nicht Begünstigtes ergeben keinen. An einer neuen Position gilt er, bis der Nutzer wählt
-  (`laborKindOf`, `null` = nicht angefasst). An einer gespeicherten mit Lohnanteil ohne Art steht er nur daneben. In der
-  Belegprüfung bleibt die Art offen, solange die Kostenart geraten ist (`rowLaborKind`); das Modell wird nie danach gefragt.
-  Beim Verknüpfen behält die Position ihre Art.
+- **Im Zweifel kein Vorschlag** (`suggestLabor35aKind`): An einer neuen Position ist er vorausgewählt und landet in der
+  Steuererklärung des Mieters. Eindeutige Einträge der Anlage 1 in der Beschreibung gehen vor; die Kostenart allein genügt nur,
+  wo sie selbst ein Eintrag mit einer Antwort ist (Hauswart, Gartenpflege, Gebäudereinigung, Schornsteinfeger, Aufzug), nicht bei
+  Heizung, Wasser und Strom (dort stehen auch Miete und Ablesung) und nicht bei der Straßenreinigung (seit 2021 nur der Gehweg).
+  Ein Wort, das die Anlage im Einzelfall abgrenzt oder nicht nennt („Gärtner“, Fassade, Baum), nimmt der Kostenart die Antwort.
+- **Wann er gilt**: an einer neuen Position, bis der Nutzer wählt (`laborKindOf`, `null` = nicht angefasst). An einer
+  gespeicherten mit Lohnanteil ohne Art steht er nur daneben. In der Belegprüfung bleibt die Art offen, solange die Kostenart
+  geraten ist (`rowLaborKind`); das Modell wird nie danach gefragt. Beim Verknüpfen behält die Position ihre Art; nennt sie
+  keine und trägt noch keine Zeile (`laborKindOpen`, etwa eine Schätzung), zeigt und sendet die Zeile ihre. Beim Zusammenfassen
+  von Dienstleistung und Handwerk schlägt das Fenster nichts vor und rät zu getrennten Positionen (`combineMixedLabor`).
+- **Übernahme aus dem Vorjahr**: Die Art kommt auch ohne Lohnanteil mit und zeigt sich, sobald er eingetragen ist. Wer im
+  Formular den Lohnanteil leert, leert die Art mit.
 - **Summen** (`Statement.total35aByKind`) rechnet der Server aus `st.rows`, sie frieren mit ein. Das Feld fehlt, wenn keine
   Zeile eine Art trägt: Dann druckt die Bescheinigung wie vorher, auch jeder ältere Abschluss (additiv, `FROZEN_FORMAT`
   bleibt). Zeilen ohne Angabe stehen unter `ohneAngabe`. Dass etwas fehlt, sagt nur der Bildschirm der offenen Abrechnung

@@ -111,8 +111,8 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   [VacancyReport.tsx](../../client/src/components/VacancyReport.tsx), Texte in [vacancyView.ts](../../client/src/vacancyView.ts), Typen in
   shared/vacancy.ts; Filter, Gruppen, Summen und Blatt in [vacancyReportView.ts](../../client/src/vacancyReportView.ts)): lädt
   `GET /api/vacancy/{Jahr}?property=` je gewähltem Objekt (Vorgabe das gewählte Kalenderjahr, liegt es in der Zukunft das Vorjahr).
-  Tabelle je Einheit (Zimmer eingerückt unter ihrer Wohnung) mit freien Tagen und Monaten, Zeiträumen, zuletzt vereinbarter
-  Kaltmiete und der Schätzung, dazu der Rückstand laut Mietkonto des Jahres (Stand heute) je Mietverhältnis; eine Inklusivmiete
+  Tabelle je Einheit (Zimmer eingerückt unter ihrer Wohnung) mit freien Tagen und Monaten, Zeiträumen, angesetzter
+  Kaltmiete (Leerstandsmiete aus „Wohnung bearbeiten“, #1199, oder zuletzt vereinbarte) und der Schätzung, dazu der Rückstand laut Mietkonto des Jahres (Stand heute) je Mietverhältnis; eine Inklusivmiete
   als Grundlage heißt so. Über mehrere Objekte „Summe je Objekt“ ohne Summe der Tage (Zimmer und Wohnung zählten doppelt). Ein
   Rückstand, den das Mietkonto nicht rechnen kann oder den ein anderes Programm führt (#1119), steht als Wort da, nie als 0.
   Rechnet nichts neu. Fall `leerstand` in scripts/print-width-views.mjs.

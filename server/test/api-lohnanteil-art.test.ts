@@ -2,7 +2,7 @@
 // stehen, Abrechnung und beide Exporte nennen sie, ein Abschluss ohne Art bleibt, wie er war.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { jsonOf, startServer, type Server } from '../testing/api.ts'
+import { jsonOf, restore, startServer, type Server } from '../testing/api.ts'
 import type { CostItem, Settlement, Unit } from '../../shared/types.ts'
 import type { SettlementExport } from '../src/settlementExport.ts'
 
@@ -76,6 +76,35 @@ test('#698 Art: Abrechnung und Exporte trennen, ein Abschluss ohne Art bleibt be
     assert.match(lines[1] ?? '', /;1000,00;Sozialversicherungspflichtige Beschäftigung$/)
     assert.match(lines[2] ?? '', /;400,00;Art nicht angegeben$/)
     assert.ok(lines.filter((l) => l !== '').every((l) => l.split(';').length === 13), 'jede Zeile hat dieselbe Zahl Spalten')
+  } finally {
+    s.stop()
+  }
+})
+
+test('#698 Art: Backup und Rücksprung bringen sie zurück, die CSV-Spalte steht hinter der Mieternummer', async () => {
+  const s = await startServer()
+  try {
+    const unit = await s.api<Unit>('/api/units', { method: 'POST', body: JSON.stringify({ name: 'EG', areaM2: 60, participates: true }) })
+    await s.api('/api/tenancies', { method: 'POST', body: JSON.stringify({ unitId: unit.id, tenantName: 'A', tenantNumber: 'M-1', persons: 1, start: '2024-01-01', end: null, prepayments: [] }) })
+    const item = await jsonOf<CostItem>(await send(s, '/api/costItems', 'POST', { ...hauswart, labor35aKind: 'handwerk' }))
+    const kind = async () => (await only(s)).labor35aKind
+    const head = (await (await send(s, '/api/settlement/2025/export?format=csv', 'GET')).text()).split('\r\n')[0] ?? ''
+    assert.match(head, /;davon Lohnanteil § 35a;Mieternummer;Art nach § 35a$/)
+    const backup = Buffer.from(await (await fetch(`${s.base}/api/backup`)).arrayBuffer())
+
+    await send(s, `/api/costItems/${item.id}`, 'PUT', { labor35aKind: 'dienstleistung' })
+    assert.equal(await kind(), 'dienstleistung')
+    const entries = await s.api<{ id: number }[]>('/api/journal')
+    const last = Math.max(...entries.map((e) => e.id))
+    const preview = await jsonOf<{ token: string }>(await send(s, `/api/journal/${last}/revert/preview`, 'POST', { mode: 'including' }))
+    const back = await send(s, `/api/journal/${last}/revert`, 'POST', { mode: 'including', token: preview.token })
+    assert.equal(back.status, 200, await back.clone().text())
+    assert.equal(await kind(), 'handwerk')
+
+    await send(s, `/api/costItems/${item.id}`, 'PUT', { labor35aKind: null })
+    assert.equal(await kind(), undefined)
+    assert.equal((await restore(s, backup)).status, 200)
+    assert.equal(await kind(), 'handwerk')
   } finally {
     s.stop()
   }
