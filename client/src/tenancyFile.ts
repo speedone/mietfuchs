@@ -1,6 +1,6 @@
 // Die Akte eines Mietverhältnisses (#1168) als reine Regel: was offen ist, die Eckdaten und der Verlauf. Sie rechnet nichts
 // neu, sondern sammelt, was der Server für „Stand des Mietverhältnisses“ (#1140) schon liefert, dazu Mieterhöhungen,
-// Meldungen und Schäden. Jede Zeile nennt den Ort, an dem man sie bearbeitet; die Akte selbst ändert nichts.
+// Meldungen, Schäden und Arbeiten. Jede Zeile nennt den Ort, an dem man sie bearbeitet; die Akte selbst ändert nichts.
 import { fmtDate, fmtEuro } from './api'
 import { depositKindText, formWithoutMoney } from './depositForm'
 import type { JumpTarget } from './focus'
@@ -15,7 +15,8 @@ import { prepaymentNow, scheduleDay, scheduleText } from './tenancyModel'
 import { rentSection, undelivered, type StandingData } from './tenancyStanding'
 import { DAMAGE_STATUS_LABELS, damageNoun, isDamageClosed } from '../../shared/damages.ts'
 import { depositState } from '../../shared/deposit.ts'
-import type { Damage, RentIncrease } from '../../shared/types.ts'
+import type { Damage, RentIncrease, WorkEntry } from '../../shared/types.ts'
+import { WORK_KIND_LABELS } from '../../shared/works.ts'
 import type { Property, Tenancy } from './types'
 
 // `year`: das Kalenderjahr, in dem das Mietkonto den Eintrag zeigt; ohne Angabe bleibt das gewählte.
@@ -27,6 +28,7 @@ export type TenancyFileInput = StandingData & {
   property: Pick<Property, 'name' | 'address' | 'rentElsewhereFrom'> | null
   increases: readonly RentIncrease[]
   damages: readonly Damage[]
+  works: readonly WorkEntry[]
 }
 
 const yearOf = (date: string): number => Number(date.slice(0, 4))
@@ -36,6 +38,7 @@ const settlementJump = (year: number): FileJump => ({ label: 'Im Mietkonto öffn
 const claimJump = (year: number): FileJump => ({ label: 'Im Mietkonto öffnen', target: 'mietkonto:zahlungen', focus: TENANT_CLAIMS_TARGET, year })
 const depositJump = (id: string): FileJump => ({ label: 'Kaution führen', target: 'stammdaten', focus: { kind: 'deposit', tenancyId: id } })
 const damageJump = (d: Damage): FileJump => ({ label: `${damageNoun(d)} öffnen`, target: 'wartung', focus: { kind: 'damage', id: d.id } })
+const workJump = (id: string): FileJump => ({ label: 'Arbeit öffnen', target: 'wartung', focus: { kind: 'work', id } })
 const increaseJump = (x: RentIncrease): FileJump => ({ label: 'Mieterhöhung öffnen', target: 'stammdaten', focus: { kind: 'rentIncrease', tenancyId: x.tenancyId, increaseId: x.id } })
 
 export function fileOpenItems(i: TenancyFileInput): FileOpenItem[] {
@@ -106,9 +109,22 @@ export function fileFacts(t: Tenancy, asOf: string): { label: string; value: str
     { label: 'Mietzeit', value: t.end === null ? `seit ${fmtDate(t.start)}` : `${fmtDate(t.start)} bis ${fmtDate(t.end)}` },
     ...(rent !== null ? [{ label: 'Kaltmiete im Monat', value: rent }] : []),
     ...prepaymentNow(t, day, t.end).map((p) => ({ label: p.label === null ? 'Vorauszahlung im Monat' : p.label === 'Pauschale:' ? 'Pauschale im Monat' : 'Vorauszahlung Heizung im Monat', value: p.amount })),
-    { label: 'Personen', value: String(t.persons) },
+    // Aus der Staffel wie die Liste der Mietverhältnisse, nicht aus `persons`: Das Feld folgt der Staffel nicht überall.
+    { label: 'Personen', value: scheduleText(t.personHistory ?? [], day, (p) => String(p.persons), 'day', t.end) ?? String(t.persons) },
     ...(contact.length > 0 ? [{ label: 'Kontakt', value: contact.join(', ') }] : []),
   ]
+}
+
+// Arbeiten tragen kein Mietverhältnis. Eindeutig sind zwei Fälle: Der Schaden der Arbeit nennt einen Mieter, dann gehört sie
+// zu ihm (auch nach dem Auszug) und zu keinem anderen; sonst zählt die Wohnung in der Mietzeit. Arbeiten am Haus und
+// Sammelprüfungen über mehrere Wohnungen (`unitId` null) stehen nicht hier.
+function ownWorks(i: Pick<TenancyFileInput, 'tenancy' | 'damages' | 'works'>): { work: WorkEntry; damage: Damage | undefined }[] {
+  const t = i.tenancy
+  return i.works.flatMap((work) => {
+    const damage = work.damageId === null ? undefined : i.damages.find((d) => d.id === work.damageId)
+    const mine = damage?.tenancyId != null ? damage.tenancyId === t.id : work.unitId === t.unitId && work.doneOn >= t.start && (t.end === null || work.doneOn <= t.end)
+    return mine ? [{ work, damage }] : []
+  })
 }
 
 // Neueste zuerst; am selben Tag bleibt die Reihenfolge der Quellen. Einzelne Mietzahlungen stehen nicht darin: Bei einem
@@ -145,6 +161,11 @@ export function fileHistory(i: TenancyFileInput): FileEvent[] {
   for (const d of own(i.damages, t.id)) {
     out.push({ key: `damage:${d.id}`, date: d.noticedOn, text: `${damageNoun(d)}: ${d.title}`, jump: damageJump(d) })
     if (d.doneOn !== null && isDamageClosed(d.status)) out.push({ key: `damage:${d.id}:done`, date: d.doneOn, text: `${damageNoun(d)} ${DAMAGE_STATUS_LABELS[d.status]}: ${d.title}`, jump: damageJump(d) })
+  }
+  for (const { work: w, damage } of ownWorks(i)) {
+    const what = w.description?.trim() || damage?.title
+    const who = w.contractor?.trim()
+    out.push({ key: `work:${w.id}`, date: w.doneOn, text: `${WORK_KIND_LABELS[w.kind]}${what ? `: ${what}` : ''}${who ? ` (${who})` : ''}`, jump: workJump(w.id) })
   }
   return out.map((e, k) => ({ e, k })).sort((a, b) => (a.e.date > b.e.date ? -1 : a.e.date < b.e.date ? 1 : a.k - b.k)).map((x) => x.e)
 }

@@ -2,7 +2,7 @@
 // Forderungen stehen im Verlauf (der Anlass des Issues), nichts Ungewisses als Rückstand, jede Zeile führt an ihren Ort.
 import { expect, test } from 'vitest'
 import { periodKey } from '../../shared/period.ts'
-import type { Damage, RentIncrease } from '../../shared/types.ts'
+import type { Damage, RentIncrease, WorkEntry } from '../../shared/types.ts'
 import { fileFacts, fileHistory, fileOpenItems, fileRentNote, type TenancyFileInput } from './tenancyFile'
 import type { RentStatementView, SettlementClaim, TenantClaimView, Tenancy } from './types'
 
@@ -40,9 +40,13 @@ const increase = (o: Partial<RentIncrease> = {}): RentIncrease => ({
   id: 'm1', tenancyId: 't1', kind: 'comparison', createdOn: '2026-12-10', receivedOn: null, effectiveFrom: '2027-03', fromCents: 65000, toCents: 70000,
   basis: {}, status: 'draft', agreedCents: null, decidedOn: null, ...o,
 } as unknown as RentIncrease)
+const work = (o: Partial<WorkEntry> = {}): WorkEntry => ({
+  id: 'w1', propertyId: 'h', unitId: 'u1', equipmentId: null, dutyKey: null, kind: 'repair', doneOn: '2025-04-02', contractor: 'Firma Muster', byCommunity: false,
+  description: 'Fenster eingestellt', note: null, damageId: null, costItemIds: [], dutyEquipmentIds: [], ...o,
+})
 const input = (o: Partial<TenancyFileInput> = {}): TenancyFileInput => ({
   tenancy: TENANCY, property: { name: 'Haus Birke', address: '' }, view: view(), settlements: { claims: [], unassigned: [], staleDesignations: [] },
-  claims: { claims: [], stale: [] }, plans: [], deposits: [], increases: [], damages: [], ...o,
+  claims: { claims: [], stale: [] }, plans: [], deposits: [], increases: [], damages: [], works: [], ...o,
 })
 const open = (i: TenancyFileInput) => fileOpenItems(i).map((x) => flat(`${x.title}: ${x.text}`))
 
@@ -105,4 +109,27 @@ test('Verlauf neueste zuerst, Mieterhöhung mit alter und neuer Miete; Eckdaten 
   ])
   expect(fileFacts(TENANCY, TODAY).map((f) => flat(`${f.label}: ${f.value}`))).toEqual(
     ['Mietzeit: seit 01.01.2024', 'Kaltmiete im Monat: 650,00 €', 'Vorauszahlung im Monat: 150,00 €', 'Personen: 2', 'Kontakt: 0123 456'])
+})
+
+test('Personen: die Staffel am heutigen Tag, nach dem Auszug die letzte, nicht das abgeleitete Feld', () => {
+  const persons = (o: Partial<Tenancy>) => fileFacts({ ...TENANCY, persons: 1, ...o }, TODAY).find((f) => f.label === 'Personen')?.value
+  const personHistory = [{ from: '2024-01-01', persons: 2 }, { from: '2025-06-01', persons: 3 }]
+  expect(persons({ personHistory })).toBe('3')
+  expect(persons({ personHistory, end: '2025-03-31' })).toBe('2')
+  expect(persons({ personHistory: [...personHistory, { from: '2027-02-01', persons: 4 }] })).toBe('3 → 4 ab 01.02.2027')
+  expect(persons({ personHistory: [] })).toBe('1')
+})
+
+test('Arbeiten: in der Wohnung während der Mietzeit oder am Schaden dieses Mieters, mit Sprung zur Arbeit', () => {
+  const works = [
+    work(), work({ id: 'davor', doneOn: '2023-12-31' }), work({ id: 'andere', unitId: 'u2' }), work({ id: 'haus', unitId: null }),
+    // Der Schaden sagt, zu wem die Arbeit gehört, auch nach dem Auszug und gegen die Mietzeit
+    work({ id: 'eigen', doneOn: '2026-11-02', damageId: 's1', description: null, contractor: null }), work({ id: 'vormieter', damageId: 'alt' }), work({ id: 'offen', damageId: 'ohne' }),
+  ]
+  const damages = [damage({ status: 'done', doneOn: null }), damage({ id: 'alt', tenancyId: 't0' }), damage({ id: 'ohne', tenancyId: null })]
+  const events = fileHistory(input({ tenancy: { ...TENANCY, end: '2026-09-30' }, works, damages })).filter((e) => e.key.startsWith('work:'))
+  expect(events.map((e) => [e.key, e.date, e.text])).toEqual([
+    ['work:eigen', '2026-11-02', 'Reparatur: Fenster klemmt'], ['work:w1', '2025-04-02', 'Reparatur: Fenster eingestellt (Firma Muster)'], ['work:offen', '2025-04-02', 'Reparatur: Fenster eingestellt (Firma Muster)'],
+  ])
+  expect(events[0]?.jump).toEqual({ label: 'Arbeit öffnen', target: 'wartung', focus: { kind: 'work', id: 'eigen' } })
 })

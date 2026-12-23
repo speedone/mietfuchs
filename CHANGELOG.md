@@ -9,9 +9,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 ### Hinzugefügt
 
 - Akte des Mieters: Ein Klick auf den Namen öffnet rechts ein Fenster mit allem zu diesem Mieter: was offen ist, Eckdaten,
-  Kaution, Notiz, Verlauf und Dokumente. Im Verlauf stehen auch bezahlte Forderungen, Abrechnungen, Mieterhöhungen und
-  Meldungen, und jede Zeile führt dorthin, wo Sie den Eintrag bearbeiten. Die Namen im Mietkonto, in den Stammdaten, bei den
-  Kautionen und im Bericht „Belegung“ sind dafür anklickbar; auch die Suche öffnet jetzt die Akte statt des Formulars
+  Kaution, Notiz, Verlauf und Dokumente. Im Verlauf stehen auch bezahlte Forderungen, Abrechnungen, Mieterhöhungen,
+  Meldungen und Arbeiten in der Wohnung, und jede Zeile führt dorthin, wo Sie den Eintrag bearbeiten. Die Namen im
+  Mietkonto, in den Stammdaten, bei den Kautionen und im Bericht „Belegung“ sind dafür anklickbar; auch die Suche öffnet
+  jetzt die Akte statt des Formulars
   ([#1168](https://github.com/speedone/mietfuchs/issues/1168)).
 - Schlüssel je Objekt und Wohnung: Unter „Objekt bearbeiten“ und „Wohnung bearbeiten“ halten Sie freiwillig fest, welche
   Schlüssel es gibt und wie viele, etwa 3 × Wohnungstür und 1 × Briefkasten. Übliche Arten schlägt Mietfuchs vor, jede andere

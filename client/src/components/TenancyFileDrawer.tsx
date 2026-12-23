@@ -12,7 +12,7 @@ import { fileFacts, fileHistory, fileOpenItems, fileRentNote, type FileJump, typ
 import type { TenancyFileTarget } from '../tenancyFileContext'
 import { tenancyUnitWord } from '../tenancyModel'
 import { depositState } from '../../../shared/deposit.ts'
-import type { Damage, RentIncrease, StoredDocument } from '../../../shared/types.ts'
+import type { Damage, RentIncrease, StoredDocument, WorkEntry } from '../../../shared/types.ts'
 import type { Tenancy, Unit } from '../types'
 import { isFresh, useLoad } from '../useLoad'
 import DocumentDrawer from './DocumentDrawer'
@@ -46,12 +46,13 @@ export default function TenancyFileDrawer({ tenancyId, propertyId, name, onJump,
     if (!signal.aborted) setBase({ tenancy, units })
   }, [tenancyId, propertyId])
   const loadData = useCallback(async (signal: AbortSignal) => {
-    const [standing, increases, damages] = await Promise.all([
+    const [standing, increases, damages, works] = await Promise.all([
       loadStanding(tenancyId, propertyId, today, signal),
       api<RentIncrease[]>(withProperty(`/api/tenancies/${encodeURIComponent(tenancyId)}/rent-increases`, propertyId), { signal }), api<Damage[]>(withProperty('/api/damages', propertyId), { signal }),
+      api<WorkEntry[]>(withProperty('/api/works', propertyId), { signal }),
     ])
-    if (!Array.isArray(increases) || !Array.isArray(damages)) throw new Error(INCOMPLETE_ANSWER)
-    if (!signal.aborted) setData({ ...standing, increases, damages })
+    if (![increases, damages, works].every((x) => Array.isArray(x))) throw new Error(INCOMPLETE_ANSWER)
+    if (!signal.aborted) setData({ ...standing, increases, damages, works })
   }, [tenancyId, propertyId, today])
   const loadDocs = useCallback(async (signal: AbortSignal) => {
     const all = await api<StoredDocument[]>(withProperty(`/api/documents?tenancy=${encodeURIComponent(tenancyId)}`, propertyId), { signal })
@@ -84,11 +85,11 @@ export default function TenancyFileDrawer({ tenancyId, propertyId, name, onJump,
               {input && (
                 <div className="stack">
                   <section aria-label="Was ist offen?" className="field-group">
-                    <CardHeader level={3} title="Was ist offen?" />
+                    <CardHeader level={3} title="Was ist offen?" aside={<span className="muted">{`Stand heute, ${fmtDate(input.view.reminder.asOf)}`}</span>} />
                     {open.length === 0
-                      ? <p className="m-0">{rentNote === null ? 'Nichts offen.' : 'Sonst ist nichts offen.'}</p>
+                      ? <p>{rentNote === null ? 'Nichts offen.' : 'Sonst ist nichts offen.'}</p>
                       : (
-                        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                        <ul className="flex list-none flex-col gap-2 p-0">
                           {open.map((o) => (
                             <li key={o.key} className="flex flex-wrap items-center gap-x-3 gap-y-1">
                               <span className="min-w-0 flex-1 basis-64"><strong>{o.title}</strong>: <span className={o.tone === 'red' ? 'text-red' : undefined}>{o.text}</span></span>
@@ -97,14 +98,14 @@ export default function TenancyFileDrawer({ tenancyId, propertyId, name, onJump,
                           ))}
                         </ul>
                       )}
-                    {rentNote !== null && <p className="muted m-0">{rentNote}</p>}
+                    {rentNote !== null && <p className="muted">{rentNote}</p>}
                   </section>
                 </div>
               )}
             </LoadGate>
             <section aria-label="Eckdaten" className="field-group">
               <CardHeader level={3} title="Eckdaten" aside={<button type="button" className="btn small secondary" onClick={() => onJump({ label: '', target: 'stammdaten', focus: { kind: 'tenancy', id: tenancyId } })}>✎ Bearbeiten<span className="sr-only">: Mietverhältnis</span></button>} />
-              <dl className="m-0 grid gap-x-8 gap-y-3 sm:grid-cols-2">
+              <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
                 {fileFacts(tenancy, today).map((f) => (
                   <div key={f.label}>
                     <dt className="text-xs text-muted">{f.label}</dt>
@@ -116,20 +117,20 @@ export default function TenancyFileDrawer({ tenancyId, propertyId, name, onJump,
             {data && (
               <section aria-label="Kaution" className="field-group">
                 <CardHeader level={3} title="Kaution" aside={<button type="button" className="btn small secondary" onClick={() => onJump({ label: '', target: 'stammdaten', focus: { kind: 'deposit', tenancyId } })}>Kaution führen</button>} />
-                <p className="m-0">{depositStateText(depositState(tenancy, data.deposits.filter((e) => e.tenancyId === tenancyId)), tenancy)}</p>
+                <p>{depositStateText(depositState(tenancy, data.deposits.filter((e) => e.tenancyId === tenancyId)), tenancy)}</p>
               </section>
             )}
             {(tenancy.notes ?? '').trim() !== '' && (
               <section aria-label="Notiz" className="field-group">
                 <CardHeader level={3} title="Notiz" aside={<button type="button" className="btn small secondary" onClick={() => onJump({ label: '', target: 'stammdaten', focus: { kind: 'tenancyNote', tenancyId } })}>✎ Bearbeiten<span className="sr-only">: Notiz</span></button>} />
-                <p className="m-0 whitespace-pre-wrap">{tenancy.notes}</p>
+                <p className="whitespace-pre-wrap">{tenancy.notes}</p>
               </section>
             )}
             {input && (
               <section aria-label="Verlauf" className="field-group">
                 <CardHeader level={3} title="Verlauf" aside={<button type="button" className="btn small secondary" onClick={() => onJump({ label: '', target: 'mietkonto:zahlungen', focus: { kind: 'rentLedger', id: tenancyId }, year: ledgerYear })}>Mietkonto öffnen</button>} />
-                <p className="muted m-0">Die einzelnen Mietzahlungen stehen im Mietkonto.</p>
-                <ul id={historyId} className="m-0 flex list-none flex-col gap-2 p-0">
+                <p className="muted">Die einzelnen Mietzahlungen stehen im Mietkonto.</p>
+                <ul id={historyId} className="flex list-none flex-col gap-2 p-0">
                   {shown.map((e) => (
                     <li key={e.key} className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                       <span className="muted nowrap w-24">{fmtDate(e.date)}</span>
@@ -147,7 +148,7 @@ export default function TenancyFileDrawer({ tenancyId, propertyId, name, onJump,
               <CardHeader level={3} title={`Dokumente (${docs.length})`} aside={<button type="button" className="btn small secondary" onClick={() => setAdding(true)}>+ Dokument anlegen</button>} />
               <LoadGate state={docLoad.state} retry={docLoad.retry} what="die Dokumente">
                 {docs.length === 0
-                  ? <p className="muted m-0">Noch keine Dokumente zu diesem Mietverhältnis, etwa Mietvertrag, Übergabeprotokoll oder Schriftwechsel.</p>
+                  ? <p className="muted">Noch keine Dokumente zu diesem Mietverhältnis, etwa Mietvertrag, Übergabeprotokoll oder Schriftwechsel.</p>
                   : <DocumentList docs={docs} today={today} propertyId={propertyId} subjects={subjects} onChanged={() => void docLoad.reload()} label={`Dokumente von ${tenant}`} />}
               </LoadGate>
             </section>
