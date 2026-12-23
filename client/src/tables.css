@@ -24,7 +24,8 @@ th.num .th-sort { flex-direction: row-reverse; }
 .table-tools { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0; }
 .table-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); margin: 0 0 var(--space-2); }
 .table-tools > .table-bar { margin: 0; }
-.table-bar > .table-search { flex: 1 1 var(--field-hint); max-width: var(--field-l); --field-w: 100%; }
+/* Mit `.field`, sonst gewinnt die Breitenregel in fields.css und die Suche nimmt die ganze Zeile */
+.table-bar > .field.table-search { flex: 1 1 var(--field-hint); max-width: var(--field-l); --field-w: 100%; }
 .table-list-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-left: auto; }
 /* Was es nur gibt, wo die Köpfe versteckt sind („Sortieren nach“): dieselbe Grenze wie `table.stacked` in index.css. */
 .table-sort-narrow { display: none; }
