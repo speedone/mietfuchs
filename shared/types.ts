@@ -281,7 +281,7 @@ export type Tenancy = {
   // Zahlungsweg (#945): `lastschrift`, wenn der Mieter dem Vermieter ein SEPA-Lastschriftmandat erteilt hat; fehlend heißt
   // Überweisung (wie bisher). Das Anschreiben der Abrechnung kündigt dann den Einzug einer Nachzahlung an.
   paymentMethod?: PaymentMethod
-  persons: number // aktuelle Personenzahl (abgeleitet aus personHistory)
+  persons: number // Personenzahl der letzten Stufe von personHistory (`personsOf` im Server), ohne Staffel die angegebene
   personHistory: PersonEntry[]
   start: string
   end: string | null

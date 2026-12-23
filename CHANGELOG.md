@@ -50,6 +50,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Müllmeldung: Eine Garage oder ein Stellplatz mit 0 m² und ohne Bewohner steht nicht mehr als Wohnung im Bericht, auch
+  wenn an der Einheit keine Art gewählt ist. Bisher hieß es dort „Personenzahl fehlt“ oder „frei“. Eine Einheit mit
+  0 m², in der jemand wohnt oder gewohnt hat, bleibt in der Liste. Was ohne gewählte Art fehlt, nennt der Bericht unter
+  der Tabelle, damit keine Wohnung unbemerkt wegfällt
+  ([#1204](https://github.com/speedone/mietfuchs/issues/1204)).
 - Belege auswerten: Der Hinweis zum verteilten Arbeitskostenanteil sagte, Fahrtkosten gehörten nicht dazu. Richtig ist:
   In Rechnung gestellte Maschinen- und Fahrtkosten zählen zu den Arbeitskosten nach § 35a EStG, Material nicht. Das Lexikon
   sagt jetzt auch, dass die 4.000 € für Dienstleistungen und sozialversicherungspflichtige Beschäftigungen zusammen gelten
@@ -59,6 +64,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Wird ein „Rückgängig“ erst fertig, nachdem Sie schon weitergearbeitet haben, bleibt die neuere Meldung stehen und ein offenes
   Feld behält den Fokus; bei den Runden der Mieterhöhung bleibt auch die gewählte Runde
   ([#1196](https://github.com/speedone/mietfuchs/issues/1196)).
+- Die Personenzahl eines Mietverhältnisses widerspricht nicht mehr den Personen mit „gültig ab“. Wer Mietverhältnisse
+  über die Schnittstelle nur mit diesen Einträgen anlegte, bekam daneben immer 1 Person gespeichert. Eine Garage mit
+  0 Personen stand dadurch bei „Rauchwarnmelder für alle Wohnungen“ zur Auswahl und bei der Mieterhöhung unter den
+  Vergleichswohnungen, die mangels Fläche wegfallen.
+  Schickt ein Aufruf nur die Personenzahl, obwohl es solche Einträge gibt, gelten weiter die Einträge. Ohne sie zeigt die
+  Liste jetzt die Personenzahl statt „-“, und das Mietverhältnis lässt sich im Formular wieder speichern. Vorhandene
+  Daten stimmen ohne Ihr Zutun; Abrechnungen ändern sich nicht
+  ([#1206](https://github.com/speedone/mietfuchs/issues/1206)).
 - Zinsen für einen Kredit, Erbbauzins, Kontoführung, Verwaltervergütung, Instandsetzung und Steuerberater erkennt Mietfuchs an
   der Beschreibung oder am Dateinamen eines Belegs jetzt als „Nicht umlagefähig“. Bisher schlug es dafür teils umlagefähige
   Kostenarten vor, etwa „Heizung und Warmwasser“ bei „Darlehenszinsen Heizung“

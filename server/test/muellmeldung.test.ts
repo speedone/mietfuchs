@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Property, Tenancy, Unit } from '../../shared/types.ts'
 import { recipientLines, unitAddress } from '../../shared/landlord.ts'
+import { makeRng } from '../testing/taxStock.ts'
 import { countDays, wasteReport, wasteReportCsv } from '../src/wasteReport.ts'
 import { wasteReportFilename } from '../../shared/wasteReport.ts'
 
@@ -218,4 +219,88 @@ test('Eigentumsübergang: Monate davor und nach dem Archivieren sind nicht „fr
   assert.deepEqual(at({ ownershipTransferOn: '2025-07-10' }, 2025, 15).groups[0]?.sums, [0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2])
   assert.equal('counted' in at({}, 2099), false, 'ganzes Jahr: keine Angabe, auch in der Zukunft')
   assert.equal('counted' in at({ archivedOn: '2025-12-15' }, 2025), false, 'alle zwölf Zähltage liegen davor')
+})
+
+test('Garage ohne gewählte Art: 0 m² und nie Bewohner ist keine Wohnung und fehlt, vermietet wie leer', () => {
+  const units = [unit('A'), unit('Garage', { areaM2: 0 }), unit('Leere Garage', { areaM2: 0 }), unit('Ausgenommen', { areaM2: 0, participates: false })]
+  const tenancies = [
+    tenancy('t1', 'A', '2025-01-01', null, [{ from: '2025-01-01', persons: 2 }]),
+    // `persons` steht ohne eigene Angabe auf 1; maßgeblich ist die Staffel
+    tenancy('t2', 'Garage', '2025-04-01', '2025-09-30', [{ from: '2025-04-01', persons: 0 }], { persons: 1 }),
+  ]
+  const r = wasteReport({ property, units, tenancies, year: 2025, countDay: 1, includeSelf: true })
+  assert.deepEqual(r.groups.flatMap((g) => g.rows.map((x) => x.unitName)), ['A'])
+  assert.deepEqual(r.sums, Array(12).fill(2))
+  assert.doesNotMatch(wasteReportCsv(r), /Garage|Personenzahl fehlt|frei/)
+  const yard = wasteReport({ property, units: units.slice(1), tenancies, year: 2025, countDay: 1, includeSelf: true })
+  assert.deepEqual(yard.groups, [], 'ein Garagenhof hat keine Wohnung')
+  assert.deepEqual(r.omitted, ['Garage', 'Leere Garage', 'Ausgenommen'], 'was nur vermutet wegfällt, nennt der Bericht')
+  assert.deepEqual(yard.omitted, r.omitted, 'auch ohne jede Wohnung')
+  const chosen = wasteReport({ property, units: units.map((u) => (u.areaM2 > 0 ? u : { ...u, kind: 'stellplatz' as const })), tenancies, year: 2025, countDay: 1, includeSelf: true })
+  assert.equal('omitted' in chosen, false, 'mit gewählter Art ist nichts vermutet')
+  const sold = wasteReport({ property: { ...property, ownershipTransferOn: '2027-01-01' }, units, tenancies, year: 2025, countDay: 1, includeSelf: true })
+  assert.equal('omitted' in sold, false, 'ohne gezählten Monat keine Liste und nichts weggelassen')
+})
+
+test('Garage ohne gewählte Art: eine Wohnung mit vergessener Fläche, ein Zimmer und Selbstgenutztes verschwinden nicht', () => {
+  const rowsOf = (units: Unit[], tenancies: Tenancy[]) => wasteReport({ property, units, tenancies, year: 2025, countDay: 1, includeSelf: true })
+    .groups.flatMap((g) => g.rows.map((x) => [x.unitName, ...x.cells.map((c) => `${c.status}:${c.persons}`)]))
+  const none = (id: string, u: string) => tenancy(id, u, '2025-01-01', null, [{ from: '2025-01-01', persons: 0 }])
+  const all = (cell: string) => Array<string>(12).fill(cell)
+
+  assert.deepEqual(rowsOf([unit('A')], [none('t', 'A')]), [['A', ...all('personsMissing:0')]], 'mit Fläche warnt die 0')
+  assert.deepEqual(rowsOf([unit('A', { areaM2: 0, kind: 'wohnung' })], [none('t', 'A')]), [['A', ...all('personsMissing:0')]], 'die gewählte Art geht vor')
+  assert.deepEqual(rowsOf([unit('A', { areaM2: 0 })], [tenancy('t', 'A', '2025-01-01', null, [{ from: '2025-01-01', persons: 3 }])]), [['A', ...all('occupied:3')]])
+  assert.deepEqual(rowsOf([unit('A', { areaM2: 0 })], [tenancy('t', 'A', '2020-01-01', '2024-12-31', [{ from: '2020-01-01', persons: 3 }])]), [['A', ...all('vacant:0')]], 'früher bewohnt, jetzt leer')
+  assert.deepEqual(
+    rowsOf([unit('A', { areaM2: 0 })], [tenancy('t', 'A', '2020-01-01', '2024-12-31', [{ from: '2020-01-01', persons: 3 }]), none('n', 'A')]),
+    [['A', ...all('personsMissing:0')]], 'nach einem Mieter mit Bewohnern fehlt die Zahl',
+  )
+  assert.deepEqual(
+    rowsOf([unit('WG', { areaM2: 0 }), unit('Z1', { areaM2: 0, parentUnitId: 'WG' }), unit('Z2', { areaM2: 0, parentUnitId: 'WG' })], [none('t', 'Z1')]),
+    [['Z1 in der Wohnung WG', ...all('personsMissing:0')], ['Z2 in der Wohnung WG', ...all('vacant:0')]],
+  )
+  const self = { areaM2: 0, participates: false, selfUsed: true }
+  const change = { usageChanges: [{ from: '2025-07-01', usage: 'vermietet' as const }] }
+  assert.deepEqual(rowsOf([unit('A', { ...self, selfPersons: 0 })], []), [['A', ...all('self:0')]])
+  assert.deepEqual(rowsOf([unit('A', { ...self, ...change, selfPersons: 2 })], []), [['A', ...all('self:2').slice(6), ...all('vacant:0').slice(6)]], 'der Vermieter hat dort gewohnt')
+  assert.deepEqual(rowsOf([unit('A', { ...self, ...change })], []), [['A', ...all('self:0').slice(6), ...all('vacant:0').slice(6)]], 'ohne Angabe der eigenen Personen ist die 0 keine Angabe')
+})
+
+test('Invariante: Weglassen ändert keine Summe, und jede Einheit steht in der Liste, unter den weggelassenen oder ist ausdrücklich keine Wohnung', () => {
+  let omitted = 0
+  for (let seed = 1; seed <= 400; seed++) {
+    const rnd = makeRng(seed * 7919)
+    const pick = <T>(list: readonly T[]): T => list[Math.floor(rnd() * list.length)] as T
+    const day = (year: number) => `${year}-${pick(['01', '04', '07', '10'])}-${pick(['01', '15'])}`
+    const units: Unit[] = []
+    const tenancies: Tenancy[] = []
+    for (let i = 0; i < 6; i++) {
+      const id = `u${i}`
+      const usage = pick(['vermietet', 'vermietet', 'eigen', 'ausgenommen'] as const)
+      const flat = pick([undefined, undefined, undefined, units.find((u) => !u.parentUnitId)?.id])
+      units.push(unit(id, {
+        areaM2: pick([0, 0, 0, 50]), participates: usage === 'vermietet', selfUsed: usage === 'eigen',
+        ...(flat === undefined ? {} : { parentUnitId: flat }),
+        ...pick([{}, { selfPersons: 0 }, { selfPersons: 2 }]),
+        ...pick([{}, {}, {}, { kind: 'wohnung' as const }, { kind: 'stellplatz' as const }, { kindChanges: [{ from: day(2025), kind: 'stellplatz' as const }] }]),
+        ...pick([{}, {}, { usageChanges: [{ from: day(2025), usage: pick(['vermietet', 'eigen'] as const) }] }]),
+      }))
+      const persons = () => pick([0, 0, 0, 1, 3])
+      if (rnd() < 0.7) tenancies.push(tenancy(`a${i}`, id, '2023-01-01', pick([null, '2024-12-31', '2025-05-20']), [{ from: '2023-01-01', persons: persons() }, ...pick([[], [{ from: day(2025), persons: persons() }]])], { persons: 1 }))
+      if (rnd() < 0.4) tenancies.push(tenancy(`b${i}`, id, '2025-06-10', null, [{ from: '2025-06-10', persons: persons() }], { persons: 1 }))
+    }
+    const input = { property, tenancies, year: 2025, countDay: pick([1, 15]), includeSelf: rnd() < 0.5 }
+    const r = wasteReport({ ...input, units })
+    // Ausdrücklich eine Wohnung: Dann fällt nichts durch die Vermutung weg
+    const all = wasteReport({ ...input, units: units.map((u) => (u.kind ? u : { ...u, kind: 'wohnung' as const })) })
+    assert.deepEqual([r.sums, r.personMonths], [all.sums, all.personMonths], `Startwert ${seed}`)
+    const names = (x: typeof r) => x.groups.flatMap((g) => g.rows.map((row) => row.unitName))
+    assert.deepEqual([...names(r), ...(r.omitted ?? [])].sort(), names(all).sort(), `Startwert ${seed}: keine Einheit verschwindet unerwähnt`)
+    for (const name of r.omitted ?? []) {
+      assert.ok(tenancies.filter((t) => t.unitId === name).every((t) => t.personHistory.every((e) => e.persons === 0)), `Startwert ${seed}: ${name} war bewohnt und fehlt`)
+    }
+    omitted += r.omitted?.length ?? 0
+  }
+  assert.ok(omitted > 100, `nur ${omitted} weggelassen, der Test prüft zu wenig`)
 })

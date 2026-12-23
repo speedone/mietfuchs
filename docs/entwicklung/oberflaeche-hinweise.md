@@ -158,7 +158,7 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   keine Filter), rechnet nichts. Es gibt keinen Filter auf Einheiten (weggelassene Wohnungen wären eine falsche Meldung) und keine Summe über
   mehrere Objekte (jedes ist eine eigene Meldung). Blatt über `wastePrint`; Monatsspalten tragen `wraps`, weil Zellen auch Worte
   enthalten. Über mehrere Objekte beginnt jedes auf einer neuen Seite mit seinem Namen im Tabellenkopf (`ownPage`). Was vor dem Melden zu prüfen ist (Überschneidung,
-  Personenzahl fehlt, Einzugsdatum fehlt), nennt `wasteIssues` über der Tabelle und im Blatt. Druckbreite: Fall
+  Personenzahl fehlt, Einzugsdatum fehlt), nennt `wasteIssues` über der Tabelle und im Blatt; was ohne gewählte Art als Garage fehlt, nennt `wasteOmitted` grau darunter (#1204). Druckbreite: Fall
   `muellmeldung` in scripts/print-width-views.mjs. Das Feld „Anschrift des
   Eingangs“ im Formular der Wohnung (`UNIT_ADDRESS_HINT`, unitForm.ts) speist Gruppen und Briefanschrift; die Prüfung der
   Anschrift vor dem Versand (`addressCheck`/`addressFindings` in landlord.ts) vergleicht mit `premisesOf`. Ein Zimmer

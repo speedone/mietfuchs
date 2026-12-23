@@ -103,3 +103,19 @@ test('Briefanschrift im Anschreiben der Abrechnung: abweichende Anschrift, sonst
     s.stop()
   }
 })
+
+test('GET /api/waste-report: eine vermietete Garage ohne gewählte Art fehlt als JSON und CSV (#1204)', async () => {
+  const s = await startServer()
+  try {
+    const flat = await post<Unit>(s, '/api/units', { name: 'EG', areaM2: 50, participates: true })
+    const garage = await post<Unit>(s, '/api/units', { name: 'Garage 1', areaM2: 0, participates: true })
+    await post<Tenancy>(s, '/api/tenancies', { ...EMPTY, unitId: flat.id, tenantName: 'Becker', start: '2025-01-01', personHistory: [{ from: '2025-01-01', persons: 2 }] })
+    await post<Tenancy>(s, '/api/tenancies', { ...EMPTY, unitId: garage.id, tenantName: 'Klein', start: '2022-01-01', personHistory: [{ from: '2022-01-01', persons: 0 }] })
+    const r = await s.api<WasteReport>('/api/waste-report?property=objekt-1&year=2025')
+    assert.deepEqual(r.groups.flatMap((g) => g.rows.map((x) => x.unitName)), ['EG'])
+    const csv = await (await fetch(`${s.base}/api/waste-report?property=objekt-1&year=2025&format=csv`)).text()
+    assert.doesNotMatch(csv, /Garage|Personenzahl fehlt/)
+  } finally {
+    s.stop()
+  }
+})
