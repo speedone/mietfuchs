@@ -177,6 +177,18 @@ test('vereinbart mehr als noch offen: das Fenster sagt es und meldet nicht „Al
   expect(within(drawer).queryByText(/Alles bezahlt/)).toBeNull()
 })
 
+test('nicht mehr geführte Monate: das Fenster sagt, was damit ist, ohne „bezahlt“ und ohne „Zahlung erfassen“ (#1185)', async () => {
+  plans = [{
+    ...PLAN, subject: 'arrears', designation: undefined, months: [{ month: '2019-10', cents: PLAN.totalCents }], paidCents: 0, openCents: 0, overdueCents: 0, untracked: [{ reason: 'elsewhere', from: '2019-10', cents: PLAN.totalCents }],
+    rates: PLAN.rates.map((r) => ({ ...r, dueOn: '2020-01-02', paidCents: 0, untrackedCents: r.cents, state: 'untracked' as const })),
+  }]
+  const { drawer } = await open()
+  expect(await within(drawer).findByText(/in einem anderen Programm geführt werden.*Löschen Sie die Vereinbarung\.$/)).toBeTruthy()
+  expect(within(drawer).queryByText(/bezahlt/)).toBeNull()
+  expect(within(drawer).queryByRole('button', { name: /Zahlung erfassen/ })).toBeNull()
+  expect(within(drawer).getAllByText('nicht mehr im Mietkonto')).toHaveLength(PLAN.rates.length)
+})
+
 // #1094: An jeder fälligen, nicht gedeckten Rate „Zahlung erfassen“; der Knopf reicht die vorbelegte Zahlung hinaus
 // (Stammdaten öffnen damit das Formular des Mietkontos), gebucht wird hier nichts. Durchsicht M1: Monat ist der älteste
 // Vorschlag des Servers; die erste Zahlung im Formular, jede weitere als Satz.
