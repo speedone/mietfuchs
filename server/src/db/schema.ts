@@ -1978,7 +1978,7 @@ export const unitLockKeys = sqliteTable(
   },
   (t) => [
     primaryKey({ columns: [t.unitId, t.kind] }),
-    check('unit_lock_keys_kind_present', sql.raw(`trim("kind") <> ''`)),
+    check('unit_lock_keys_kind_valid', sql.raw(`trim("kind") <> ''`)),
     check('unit_lock_keys_count_positive', sql.raw('"count" > 0')),
   ],
 )
@@ -1996,7 +1996,7 @@ export const propertyLockKeys = sqliteTable(
   },
   (t) => [
     primaryKey({ columns: [t.propertyId, t.kind] }),
-    check('property_lock_keys_kind_present', sql.raw(`trim("kind") <> ''`)),
+    check('property_lock_keys_kind_valid', sql.raw(`trim("kind") <> ''`)),
     check('property_lock_keys_count_positive', sql.raw('"count" > 0')),
   ],
 )

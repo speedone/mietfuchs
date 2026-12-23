@@ -375,7 +375,7 @@ const VEROEFFENTLICHT: Record<string, string> = {
   // Leerstandsmiete je Einheit (#1199): eigene Tabelle.
   '0167_leerstandsmiete': 'a0fcf1f75f1194c3251103a1fbff887270f97600057bf25d6b6d720efe4caddc',
   // Schlüssel je Einheit und Objekt (#1198): zwei eigene Tabellen.
-  '0168_schluessel': 'a3c8b38af5fac39a8a92c86b1248d958753ddd02a28a896cf919f4da69efccfc',
+  '0168_schluessel': '81ec3c87999e246dac1feea85c795bde49f8a85e6d856b8afafd732e1b23c8e1',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

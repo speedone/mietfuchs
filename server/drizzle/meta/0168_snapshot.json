@@ -9953,8 +9953,8 @@
       },
       "uniqueConstraints": {},
       "checkConstraints": {
-        "property_lock_keys_kind_present": {
-          "name": "property_lock_keys_kind_present",
+        "property_lock_keys_kind_valid": {
+          "name": "property_lock_keys_kind_valid",
           "value": "trim(\"kind\") <> ''"
         },
         "property_lock_keys_count_positive": {
@@ -12537,8 +12537,8 @@
       },
       "uniqueConstraints": {},
       "checkConstraints": {
-        "unit_lock_keys_kind_present": {
-          "name": "unit_lock_keys_kind_present",
+        "unit_lock_keys_kind_valid": {
+          "name": "unit_lock_keys_kind_valid",
           "value": "trim(\"kind\") <> ''"
         },
         "unit_lock_keys_count_positive": {
