@@ -30,7 +30,7 @@ import {
   chimneySweepQuestion,
   notAgreedDroppedText,
   toCentralHeating,
-  amountsSumText, AMOUNTS_FEE_HELP, AMOUNTS_HELP, showsAmountsFeeHelp, showsIncludesWater, INCLUDES_WATER_LABEL, INCLUDES_WATER_WHEN, INCLUDES_WATER_HELP, INCLUDES_WATER_CO2_HELP, waterTwiceHints, smokeDetectorHint,
+  amountsSumText, AMOUNTS_FEE_HELP, AMOUNTS_HELP, showsAmountsFeeHelp, showsIncludesWater, INCLUDES_WATER_LABEL, INCLUDES_WATER_WHEN, INCLUDES_WATER_HELP, INCLUDES_WATER_CO2_HELP, waterTwiceHints, descriptionHint, interestOnlyDescription, INTEREST_ONLY_LABEL,
   externalHint,
   externalMismatch,
   tenanciesForAmounts,
@@ -484,6 +484,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
     setForm(itemToForm(i))
   }, onFocusDone)
   const newItemButton = useRef<HTMLButtonElement>(null)
+  const descriptionInput = useRef<HTMLInputElement>(null)
   // „Kostenposition anlegen“ aus dem Cockpit (#554): das Formular „Kostenposition anlegen“ wie „+ Kostenposition anlegen“, sobald
   // Positionen und Zähler da sind (sonst fehlte der gemerkte Schlüssel, wie beim Formular aus dem Beleg).
   useNewTarget(focus, 'costItem', itemsLoaded && meterData !== 'loading', () => { focusOpener(newItemButton.current); setError(''); setForm(newItemForm(units, meters, keyCtx)) }, onFocusDone)
@@ -1591,9 +1592,16 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
             {form.category === HEATING_CATEGORY && ownPlant && ownPlant.options.length > 0 && (
               <HeatingPeriodSelect options={ownPlant.options} value={heatingPeriod || (ownPlant.options[0]?.value ?? '')} onChange={setHeatingPeriod} />
             )}
-            <Field label="Beschreibung" required hint={smokeDetectorHint(form) ?? undefined} {...formErrors.field('description')}>
-              <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="z. B. Grundsteuer 2025" />
+            <Field label="Beschreibung" required hint={descriptionHint(form) ?? undefined} {...formErrors.field('description')}>
+              <input ref={descriptionInput} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="z. B. Grundsteuer 2025" />
             </Field>
+            {interestOnlyDescription(form) !== null && (
+              <div><button type="button" className="btn small secondary" onClick={() => {
+                setForm({ ...form, description: interestOnlyDescription(form) ?? form.description })
+                // Der Knopf verschwindet mit dem Hinweis; der Fokus bleibt bei dem, was er geändert hat.
+                descriptionInput.current?.focus()
+              }}>{INTEREST_ONLY_LABEL}</button></div>
+            )}
             <Field label="Rechnungssteller">
               <input value={form.vendor} list={previousVendors.length > 0 ? 'kosten-vorjahr-lieferanten' : undefined} onChange={(e) => setForm({ ...form, vendor: e.target.value })} />
             </Field>

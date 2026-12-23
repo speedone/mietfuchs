@@ -6,6 +6,7 @@ import { describeAssessment, detectedYear, serviceOfExtraction, replacedByLinkin
 import { categoryDeviationPct, informsOnly } from '../../shared/assessment.ts'
 import type { CostItem, StoredAssessment, StoredAssessmentLine, Unit } from '../../shared/types.ts'
 import type { Allocation } from '../../shared/allocation.ts'
+import { scorePosition } from '../../shared/assessment.ts'
 import { costItemBody } from '../../shared/costItem.ts'
 import { CALENDAR_RULES, calendarContext, calendarPeriod, periodContext, periodKey, periodOfKey } from '../../shared/period.ts'
 
@@ -23,6 +24,39 @@ test('Zeilen aus der KI: Kostenart zugeordnet, Cent, nicht gelesener Lohnanteil 
     { description: 'Kanalgebühr', category: 'Wasser/Abwasser', categoryGuessed: true, amountCents: 8000, labor35aCents: 0 },
     { description: 'Unlesbar', category: 'Wasser/Abwasser', categoryGuessed: false, amountCents: null, labor35aCents: null },
   ])
+})
+
+test('Zeilen aus der KI: Zinsen nicht umlagefähig, Tilgung und Rate offen, gleich was die KI nennt (#1207)', () => {
+  const of = (description: string, category: string) => linesFromExtraction({ vendor: 'Bank', positions: [{ description, category, amountEur: 100 }] }).map((l) => [l.category, l.categoryGuessed])[0]
+  assert.deepEqual(of('Darlehenszinsen Heizung', 'Sonstige Betriebskosten'), ['Nicht umlagefähig', true])
+  assert.deepEqual(of('Instandsetzung Heizung', 'Sonstige Betriebskosten'), ['Nicht umlagefähig', true])
+  for (const category of ['Sonstige Betriebskosten', 'Nicht umlagefähig', 'Heizung und Warmwasser', 'Tilgung']) assert.deepEqual(of('Kreditrate Heizung', category), ['', false], category)
+  // Sanierung und beiläufige Wörter verdrängen die Kostenart der KI nicht
+  assert.deepEqual(of('Badsanierung', 'Nicht umlagefähig'), ['Nicht umlagefähig', false])
+  assert.deepEqual(of('Wartungsvertrag Heizung nach Sanierung', 'Heizung und Warmwasser'), ['Heizung und Warmwasser', false])
+  assert.deepEqual(of('Gebäudeversicherung Darlehen Sicherungsschein', 'Sach- und Haftpflichtversicherung'), ['Sach- und Haftpflichtversicherung', false])
+  assert.deepEqual(of('Badsanierung', 'Sonstige Betriebskosten'), ['', false])
+  // Die Kostenarten der Rücklage nennt die KI aus der Hausgeldabrechnung, die Beschreibung allein sagt es nicht
+  assert.deepEqual(of('Dachsanierung', 'Entnahme Erhaltungsrücklage'), ['Entnahme Erhaltungsrücklage', false])
+})
+
+test('Ohne Kostenart sucht die Ampel unter allen Kostenarten, sonst entstünde nach der Wahl eine Doppelung (#1207)', () => {
+  const known = (o: Partial<CostItem>): CostItem => ({ id: 'x', propertyId: 'p', period: calendarPeriod(2025), category: 'Nicht umlagefähig', description: 'Kreditrate Januar', amountCents: 90000, key: 'area', ...o } as CostItem)
+  const found = (items: CostItem[]) => scorePosition({ category: '', description: 'Kreditrate Januar', amountCents: 90000, labor35aCents: 0, matchedByDesc: false, vendor: 'Bank', detectedYear: 2025, targetYear: 2025, existingItems: items }).reasons.some((r) => /schon erfasst/.test(r))
+  assert.equal(found([known({})]), true)
+  assert.equal(found([known({ category: 'Sonstige Betriebskosten', description: 'Bankabbuchung' })]), false, 'der gleiche Betrag allein ist Zufall')
+  assert.equal(found([known({ description: 'Hausgeld', vendor: 'Bank', amountCents: 5 })]), true, 'gleicher Steller')
+  assert.equal(found([known({ description: 'Hausgeld', amountCents: 5 })]), false)
+  assert.equal(found([known({ amountCents: -90000 })]), false, 'eine Gutschrift ist nie dieselbe Rechnung')
+})
+
+test('Eine Zeile ohne Kostenart ist rot, sagt warum und lässt sich so nicht buchen (#1207)', () => {
+  const of = (description: string) => scorePosition({ category: '', description, amountCents: 50000, labor35aCents: 0, matchedByDesc: false, vendor: 'Bank', detectedYear: 2025, targetYear: 2025, existingItems: [] })
+  assert.equal(of('Kreditrate').level, 'rot')
+  assert.ok(of('Kreditrate').reasons.some((r) => /Nur die Zinsen sind Werbungskosten, die Tilgung nicht/.test(r)))
+  assert.deepEqual(of('Unlesbar').reasons, ['Kategorie unklar - bitte zuordnen'])
+  const built = costItemBody(lineDraft({ description: 'Kreditrate', category: '', amountCents: 50000, labor35aCents: null, key: 'area', allocation: null, externalTotalCents: null }, { vendor: 'Bank', invoiceFile: 'r.pdf' }, []), [], calendarPeriod(2025))
+  assert.deepEqual(built, { error: 'Bitte wählen Sie die Kostenart.' })
 })
 
 test('Jahr aus dem Beleg: erst der Leistungszeitraum, dann das Rechnungsdatum, sonst keines', () => {

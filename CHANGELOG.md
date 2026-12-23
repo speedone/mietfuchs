@@ -58,6 +58,20 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Liste jetzt die Personenzahl statt „-“, und das Mietverhältnis lässt sich im Formular wieder speichern. Vorhandene
   Daten stimmen ohne Ihr Zutun; Abrechnungen ändern sich nicht
   ([#1206](https://github.com/speedone/mietfuchs/issues/1206)).
+- Zinsen für einen Kredit, Erbbauzins, Kontoführung, Verwaltervergütung, Instandsetzung und Steuerberater erkennt Mietfuchs an
+  der Beschreibung oder am Dateinamen eines Belegs jetzt als „Nicht umlagefähig“. Bisher schlug es dafür teils umlagefähige
+  Kostenarten vor, etwa „Heizung und Warmwasser“ bei „Darlehenszinsen Heizung“
+  ([#1207](https://github.com/speedone/mietfuchs/issues/1207)).
+- Bei Tilgung, Kreditrate, Disagio, Anwalts-, Notar- und Maklerkosten oder einer Sanierung schlägt Mietfuchs keine Kostenart
+  mehr vor, sondern fragt und sagt, worauf es ankommt: Von einer Kreditrate sind nur die Zinsen Werbungskosten. Ist der Betrag
+  schon nur der Zinsanteil, bestätigen Sie das mit einem Klick. Nennt der Beleg daneben eine Leistung wie „Gartenpflege“ oder
+  „Gebäudeversicherung“, bleibt es bei deren Kostenart. Schon erfasste Positionen ändern sich nicht; das Kostenformular und bei
+  Tilgung und Raten auch die Seite Steuer weisen darauf hin
+  ([#1207](https://github.com/speedone/mietfuchs/issues/1207)).
+- Eine Stadtverwaltung als Absender macht aus Grundsteuer oder Abwasser keine Verwaltungskosten mehr, und Zinsen oder Kontoführung
+  des Rücklagenkontos gelten nicht mehr als Zuführung zur Erhaltungsrücklage; Zinsen auf Kaution oder Tagesgeld schlägt es nicht
+  als Kosten vor
+  ([#1207](https://github.com/speedone/mietfuchs/issues/1207)).
 - Anleitung, Seite Steuer und der Bericht zum Überschuss sagen jetzt dasselbe zu Schuldzinsen: Eine eigene Kostenart gibt es
   nicht; als „Nicht umlagefähig“ erfasst zählen sie zu den Werbungskosten, in der Gruppe „Verwaltung & Instandhaltung“. Bei
   verbilligter Vermietung kürzen Sie nur die Zinsen selbst, die nicht unter den Kosten stehen

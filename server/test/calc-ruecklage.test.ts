@@ -65,3 +65,13 @@ test('Rücklage: eine Entnahme aus der Rücklage ist keine Zuführung (#143, Dur
   const r = taxReport(snapshotOf(source([entnahme, bezahlt, zufuehrung]), 2025))
   assert.deepEqual(r.reserveSuspects.map((x) => x.costItemId), ['z'])
 })
+
+test('Tilgung und Kreditrate: die Zahl bleibt, der Bericht nennt die Positionen (#1207)', () => {
+  const rate = item({ id: 't', category: 'Nicht umlagefähig', description: 'Kreditrate Januar', amountCents: 90000 })
+  const alt = item({ id: 's', category: 'Sonstige Betriebskosten', description: 'Tilgung Darlehen', amountCents: 40000 })
+  const zinsen = item({ id: 'i', category: 'Nicht umlagefähig', description: 'Darlehenszinsen', amountCents: 20000 })
+  const r = taxReport(snapshotOf(source([rate, alt, zinsen]), 2025))
+  assert.deepEqual(r.repaymentSuspects?.map((x) => x.costItemId), ['t', 's'])
+  assert.equal(r.expenses.totalCents, 150000)
+  assert.equal(taxReport(snapshotOf(source([zinsen]), 2025)).repaymentSuspects, undefined)
+})
