@@ -417,3 +417,18 @@ test('Leerstandsmiete (#1199): zugeklappt ohne Eintrag, Zeile dazu, Fehler am Fe
   await waitFor(() => expect(puts).toHaveLength(1))
   expect(puts[0]?.vacancyRents).toEqual([{ from: '2024-03', monthlyCents: 70000 }])
 })
+
+test('Schlüssel (#1198): in der Zeile unter dem Namen, im Fenster ergänzt, entfernt und gespeichert', async () => {
+  page([unit('EG', { lockKeys: [{ kind: 'Wohnungstür', count: 3 }, { kind: 'Keller', count: 1 }] })], [])
+  expect(await screen.findByText(/3 × Wohnungstür, 1 × Keller/, undefined, SLOW)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Wohnung bearbeiten: EG' }))
+  const d = within(await screen.findByRole('dialog', { name: 'Wohnung bearbeiten' }))
+  expect(d.getAllByLabelText<HTMLInputElement>(/^Art des Schlüssels/).map((x) => x.value)).toEqual(['Wohnungstür', 'Keller'])
+  fireEvent.click(d.getByRole('button', { name: 'Schlüssel 2 entfernen' }))
+  fireEvent.click(d.getByRole('button', { name: '+ Schlüssel …' }))
+  fireEvent.change(d.getAllByLabelText(/^Art des Schlüssels/)[1] as HTMLElement, { target: { value: 'Briefkasten' } })
+  fireEvent.change(d.getAllByLabelText(/^Anzahl/)[1] as HTMLElement, { target: { value: '2' } })
+  fireEvent.click(d.getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(puts).toHaveLength(1))
+  expect(puts[0]?.lockKeys).toEqual([{ kind: 'Wohnungstür', count: 3 }, { kind: 'Briefkasten', count: 2 }])
+})

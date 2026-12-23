@@ -1177,6 +1177,13 @@
       "when": 1798040700305,
       "tag": "0167_leerstandsmiete",
       "breakpoints": true
+    },
+    {
+      "idx": 168,
+      "version": "6",
+      "when": 1798042239065,
+      "tag": "0168_schluessel",
+      "breakpoints": true
     }
   ]
 }

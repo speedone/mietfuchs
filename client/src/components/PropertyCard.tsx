@@ -19,7 +19,7 @@ import { focusOpener, type FocusProps, type PropertyPart } from '../focus'
 import { statusTouchQuestion } from '../vatSettingsForm'
 import { ifUnchanged, isStale, refreshSeen, staleText, type StaleFields } from '../staleRecord'
 
-const PROPERTY_STALE_FIELDS: StaleFields = { name: 'Bezeichnung', address: 'Adresse', kind: 'Art', landlordName: 'Vermieter', iban: 'IBAN', paymentDeadlineDays: 'Zahlungsfrist' }
+const PROPERTY_STALE_FIELDS: StaleFields = { name: 'Bezeichnung', address: 'Adresse', kind: 'Art', landlordName: 'Vermieter', iban: 'IBAN', paymentDeadlineDays: 'Zahlungsfrist', lockKeys: 'Schlüssel' }
 
 // Die Karte „Objekt“ in den Stammdaten (#92). Sie zeigt die Angaben des gewählten Objekts nur an; „Bearbeiten“
 // oben rechts öffnet ein Seitenfenster mit allen Feldern, wie bei Wohnungen und Mietverhältnissen. Vorher stand
