@@ -2,7 +2,7 @@
 // hängt an ihren Zimmern, eine Sammelprüfung an Geräten mehrerer Wohnungen. Fehlt ein Teil, scheitert das Ganze.
 import { api } from './api'
 import { withProperty } from './property'
-import { INCOMPLETE_ANSWER } from './standingLoad'
+import { INCOMPLETE_ANSWER, loadOpenObjections } from './standingLoad'
 import { tenantClaimsOf } from './tenantClaimsView'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import type { CustomReminder, Damage, DepositEntry, Equipment, InstallmentPlanView, Meter, Reading, RentIncrease, RentStatementView, SettlementClaims, Tenancy, TenantClaims, Unit, WorkEntry } from '../../shared/types.ts'
@@ -24,12 +24,13 @@ export async function loadPlace(propertyId: string, signal: AbortSignal): Promis
 // `unitId`: nur die Auszüge dieser Einheit und ihrer Zimmer
 export async function loadPlaceMoney(propertyId: string, unitId: string | null, today: string, signal: AbortSignal): Promise<PlaceMoney> {
   const get = <T,>(path: string): Promise<T> => api<T>(withProperty(path, propertyId), { signal })
-  const [views, settlements, answer, plans, deposits, increases] = await Promise.all([
+  const [views, settlements, answer, plans, deposits, increases, objections] = await Promise.all([
     get<RentStatementView[]>(`/api/rentledger/${today.slice(0, 4)}/statements${unitId === null ? '' : `?unit=${encodeURIComponent(unitId)}`}`),
     get<SettlementClaims>('/api/settlement-claims'), get<TenantClaims>('/api/tenant-claims'), get<InstallmentPlanView[]>('/api/installment-plans'),
     get<DepositEntry[]>('/api/deposit-entries'), get<RentIncrease[]>('/api/rent-increases'),
+    loadOpenObjections(propertyId, signal),
   ])
   const claims = tenantClaimsOf(answer)
   if (claims === null || !whole([views, settlements.claims, settlements.unassigned, plans, deposits, increases])) throw new Error(INCOMPLETE_ANSWER)
-  return { views, settlements, claims, plans, deposits, increases }
+  return { views, settlements, claims, plans, deposits, increases, objections }
 }

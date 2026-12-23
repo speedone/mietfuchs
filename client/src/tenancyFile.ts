@@ -6,7 +6,7 @@ import { depositKindText, depositStateText, formWithoutMoney } from './depositFo
 import { DEPOSIT_ATTENTION_LABELS, depositAttention, depositEnded, depositMissing } from './depositOverview'
 import type { JumpTarget } from './focus'
 import { arrearsPlanLine } from './installmentForm'
-import { SETTLEMENT_CLAIMS_TARGET, TENANT_CLAIMS_TARGET } from './jumpTargets'
+import { OBJECTIONS_TARGET, SETTLEMENT_CLAIMS_TARGET, TENANT_CLAIMS_TARGET } from './jumpTargets'
 import { monthLabel } from './monthText'
 import type { NavTarget } from './nav'
 import { RENT_INCREASE_STATUS_LABELS } from './rentIncreaseLetterForm'
@@ -17,15 +17,19 @@ import { notInStatementCents, rentSection, undelivered, type StandingData } from
 import { DAMAGE_STATUS_LABELS, damageNoun, isDamageClosed } from '../../shared/damages.ts'
 import { depositState } from '../../shared/deposit.ts'
 import { periodsBetween, rulesOf } from '../../shared/period.ts'
-import type { Damage, DepositEntry, RentIncrease, WorkEntry } from '../../shared/types.ts'
+import type { Damage, DepositEntry, PeriodKey, RentIncrease, UpcomingDeadline, WorkEntry } from '../../shared/types.ts'
 import { WORK_KIND_LABELS } from '../../shared/works.ts'
 import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS, type Property, type Tenancy } from './types'
 
-// `year`: das Kalenderjahr, in dem das Mietkonto den Eintrag zeigt; ohne Angabe bleibt das gewählte.
-export type FileJump = { label: string; target: NavTarget; focus: JumpTarget | null; year?: number }
+// `year`: das Kalenderjahr, in dem das Mietkonto den Eintrag zeigt; ohne Angabe bleibt das gewählte. `period`: der
+// Abrechnungszeitraum des Objekts, in dem der Eintrag steht.
+export type FileJump = { label: string; target: NavTarget; focus: JumpTarget | null; year?: number; period?: PeriodKey }
+// Offene Einwendungen (#1016) aus der Liste des Cockpits: ohne Fenster, solange sie offen sind, auch nach dem Wiederöffnen
+export type OpenObjection = Extract<UpcomingDeadline, { kind: 'openObjection' }>
 export type FileOpenItem = { key: string; title: string; text: string; tone: 'red' | 'neutral'; jump: FileJump }
 export type FileEvent = { key: string; date: string; text: string; jump: FileJump | null }
 export type TenancyFileInput = StandingData & {
+  objections: readonly OpenObjection[]
   tenancy: Tenancy
   property: Pick<Property, 'name' | 'address' | 'rentElsewhereFrom' | 'periodRules' | 'archivedOn' | 'archiveReason'> | null
   increases: readonly RentIncrease[]
@@ -104,6 +108,13 @@ export function fileOpenItems(i: TenancyFileInput): FileOpenItem[] {
     const waiting = undelivered(c, asOf)
     const rest = c.openCents === c.dueCents ? '' : c.openCents > 0 && c.openCents < c.dueCents ? `, davon noch ${v.badge.text}` : `, nach Zahlungen ${v.badge.text}`
     out.push({ key: `settlement:${c.key}`, title: c.label, tone: waiting ? 'neutral' : v.badge.tone === 'red' ? 'red' : 'neutral', text: waiting ? `${v.result}${rest}, noch nicht als versendet markiert` : v.badge.text, jump: settlementJump(now) })
+  }
+  for (const o of own(i.objections, id)) {
+    out.push({
+      key: o.id, title: 'Einwendung', tone: 'neutral',
+      text: `gegen die ${o.heating ? 'Heizkostenabrechnung' : 'Abrechnung'} ${o.label}, eingegangen am ${fmtDate(o.date)}, noch offen${o.late ? ', vermutlich verspätet' : ''}`,
+      jump: { label: 'Einwendung öffnen', target: 'abrechnung', focus: o.heating ? { kind: 'heatingObjections', id: o.heating } : OBJECTIONS_TARGET, period: o.period },
+    })
   }
   // Nur, wenn es eine Abrechnung gibt, der man die Zahlung zuordnen kann, oder ihre wieder geöffnet sein kann: genannt, oder seit
   // dem ersten erfassten Monat endete vor der Zahlung ein Zeitraum. Lag die Abrechnung vor Mietfuchs, bliebe die Zeile für

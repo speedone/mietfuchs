@@ -10,6 +10,7 @@ import { UIProvider } from './feedback'
 
 const TENANCY = { id: 't1', unitId: 'u1', tenantName: 'Erika Muster', persons: 2, personHistory: [], start: '2024-01-01', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [] }
 let failLedger = false
+let upcoming: unknown[] = []
 let duties: unknown[] = []
 let failDocs = false
 let rentRecorded = true
@@ -19,6 +20,7 @@ const asked: string[] = []
 
 beforeEach(() => {
   failLedger = false
+  upcoming = []
   duties = []
   failDocs = false
   rentRecorded = true
@@ -34,6 +36,7 @@ beforeEach(() => {
     if (path === '/api/documents' && failDocs) return json({ error: 'Ordner fehlt' }, 500)
     if (path === '/api/deposit-entries' || path === '/api/rent-increases' || path === '/api/installment-plans') return json([])
     if (path === '/api/duties') return json({ today: '2026-12-23', items: duties })
+    if (path === '/api/upcoming') return json({ today: '2026-12-23', until: '2027-03-23', items: upcoming })
     if (path === '/api/tenant-claims') return json({ claims: [], stale: [] })
     if (path === '/api/settlement-claims') return json({ claims: [], unassigned: [], staleDesignations: [] })
     if (path === '/api/meters') return json([{ id: 'm1', name: 'Küche', unitId: 'u1', type: 'kaltwasser', meterNumber: '77', unit: 'm³' }])

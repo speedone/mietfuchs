@@ -113,7 +113,7 @@ const amounts = (text: string): number[] => [...text.matchAll(/([\d.]+),(\d\d)\s
 const first = (text: string): number => amounts(text)[0] ?? 0
 const standOf = (text: string): number => (/zu erstatten/.test(text) ? -first(text) : first(text))
 
-const fileSum = (i: TenancyStandingInput): number => fileOpenItems({ ...i, increases: [], damages: [], works: [] })
+const fileSum = (i: TenancyStandingInput): number => fileOpenItems({ ...i, increases: [], objections: [], damages: [], works: [] })
   .filter((o) => !o.text.includes('noch nicht als versendet markiert'))
   .reduce((a, o) => a + (o.key.startsWith('settlement:') ? standOf(o.text) : o.key.startsWith('loose:') || o.key === 'rent:credit' ? -first(o.text) : first(o.text)), 0)
 

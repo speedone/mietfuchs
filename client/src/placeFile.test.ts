@@ -19,7 +19,7 @@ const view = (tenancyId: string, o: { arrears?: number; credit?: number; from?: 
   depositRentCents: 0, reminder: { asOf: TODAY, open: [], totalCents: 0 },
 })
 const money = (views: RentStatementView[], o: Partial<PlaceMoney> = {}): PlaceMoney =>
-  ({ views, settlements: { claims: [], unassigned: [], staleDesignations: [] }, claims: { claims: [], stale: [] }, plans: [], deposits: [], increases: [], ...o })
+  ({ views, settlements: { claims: [], unassigned: [], staleDesignations: [] }, claims: { claims: [], stale: [] }, plans: [], deposits: [], increases: [], objections: [], ...o })
 const PROPERTY = { name: 'Haus Birke', address: '', archivedOn: null }
 const data = (over: Partial<PlaceData> = {}): PlaceData => ({
   units: [unit('eg'), unit('og')], tenancies: [tenancy('alt', 'eg', '2020-01-01', '2023-12-31'), tenancy('neu', 'eg', '2024-01-01'), tenancy('oben', 'og', '2022-01-01')],

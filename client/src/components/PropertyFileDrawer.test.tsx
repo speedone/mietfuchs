@@ -14,12 +14,14 @@ vi.mock('../property', async (original) => ({
 }))
 const doc = (id: string, over: Record<string, unknown>) => ({ id, propertyId: 'p2', unitId: null, tenancyId: null, subjectLabel: 'Haus', kind: 'notiz', date: '2026-01-01', title: id, file: null, text: 'x', ...over })
 let failLedger = false
+let upcoming: unknown[] = []
 let duties: unknown[] = []
 const jumps: [string | null, FileJump][] = []
 const asked: string[] = []
 
 beforeEach(() => {
   failLedger = false
+  upcoming = []
   duties = []
   jumps.length = 0
   asked.length = 0
@@ -31,6 +33,7 @@ beforeEach(() => {
     if (path === '/api/units') return json([{ id: 'u1', propertyId: 'p2', name: 'EG', areaM2: 50 }, { id: 'u2', propertyId: 'p2', name: 'OG', areaM2: 50 }])
     if (path === '/api/documents') return json([doc('Hausordnung', {}), doc('Grundriss', { unitId: 'u1' }), doc('Mietvertrag', { unitId: 'u1', tenancyId: 't1' })])
     if (path === '/api/duties') return json({ today: '2026-12-23', items: duties })
+    if (path === '/api/upcoming') return json({ today: '2026-12-23', until: '2027-03-23', items: upcoming })
     if (path === '/api/tenant-claims') return json({ claims: [], stale: [] })
     if (path === '/api/settlement-claims') return json({ claims: [], unassigned: [], staleDesignations: [] })
     const view = {
@@ -101,4 +104,11 @@ test('O1: Eine überfällige gesetzliche Prüfung steht vor den Mieten und führ
   expect(rows[0]?.textContent).toContain('Prüfung der Therme')
   fireEvent.click(open.getByRole('button', { name: 'Öffnen: Prüfung der Therme' }))
   expect(jumps[0]).toEqual(['p2', { label: 'Prüfung öffnen', target: 'wartung', focus: { kind: 'duty', id: 'd1' } }])
+})
+
+test('Offene Einwendung (#1016): steht im Objekt und führt in den Zeitraum der Abrechnung', async () => {
+  upcoming = [{ kind: 'openObjection', id: 'openObjection:1', date: '2026-03-01', period: '2025-01', label: '2025', tenancyId: 't1', tenantName: 'Erika Muster', late: false }]
+  const d = await openFile()
+  fireEvent.click(await d.findByRole('button', { name: 'Öffnen: Erika Muster, Einwendung' }))
+  expect(jumps[0]).toEqual(['p2', { label: 'Einwendung öffnen', target: 'abrechnung', focus: { kind: 'section', section: 'objections' }, period: '2025-01' }])
 })

@@ -6,7 +6,7 @@ import { api, fmtDate } from '../api'
 import { documentKindFor, subjectOptions } from '../documentForm'
 import { localToday } from '../periodForm'
 import { useOptionalProperty, withProperty } from '../property'
-import { INCOMPLETE_ANSWER, loadStanding } from '../standingLoad'
+import { INCOMPLETE_ANSWER, loadOpenObjections, loadStanding } from '../standingLoad'
 import { FILE_ELSEWHERE, fileDepositText, fileFacts, fileHistory, fileLedgerYear, fileOpenItems, fileRentNote, type FileJump, type TenancyFileInput } from '../tenancyFile'
 import { PropertyName, UnitName, type TenancyFileTarget } from '../tenancyFileContext'
 import { tenancyUnitWord } from '../tenancyModel'
@@ -44,13 +44,13 @@ export default function TenancyFileDrawer({ tenancyId, propertyId, name, onJump,
     if (!signal.aborted) setBase({ tenancy, units })
   }, [tenancyId, propertyId])
   const loadData = useCallback(async (signal: AbortSignal) => {
-    const [standing, increases, damages, works] = await Promise.all([
-      loadStanding(tenancyId, propertyId, today, signal),
+    const [standing, objections, increases, damages, works] = await Promise.all([
+      loadStanding(tenancyId, propertyId, today, signal), loadOpenObjections(propertyId, signal),
       api<RentIncrease[]>(withProperty(`/api/tenancies/${encodeURIComponent(tenancyId)}/rent-increases`, propertyId), { signal }), api<Damage[]>(withProperty('/api/damages', propertyId), { signal }),
       api<WorkEntry[]>(withProperty('/api/works', propertyId), { signal }),
     ])
     if (![increases, damages, works].every((x) => Array.isArray(x))) throw new Error(INCOMPLETE_ANSWER)
-    if (!signal.aborted) setData({ ...standing, increases, damages, works })
+    if (!signal.aborted) setData({ ...standing, objections, increases, damages, works })
   }, [tenancyId, propertyId, today])
   const loadDocs = useCallback(async (signal: AbortSignal) => {
     const all = await api<StoredDocument[]>(withProperty(`/api/documents?tenancy=${encodeURIComponent(tenancyId)}`, propertyId), { signal })

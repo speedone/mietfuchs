@@ -6,7 +6,7 @@ import { archivedBanner } from './archiveForm'
 import { dutyBundles, dutyRow, reminderRow } from './dutyView'
 import { partialDateLabel } from './equipmentForm'
 import { occupancyRows, type OccupancyRow } from './occupancy'
-import { damageEvents, fileOpenItems, fileRentNote, newestFirst, openDamages, workEvent, type FileEvent, type FileJump, type FileOpenItem, type TenancyFileInput } from './tenancyFile'
+import { damageEvents, fileOpenItems, fileRentNote, newestFirst, openDamages, workEvent, type FileEvent, type FileJump, type FileOpenItem, type OpenObjection, type TenancyFileInput } from './tenancyFile'
 import type { StandingData } from './tenancyStanding'
 import { PROPERTY_KIND_LABELS } from './types'
 import { connectionSummary } from './unitForm'
@@ -30,7 +30,7 @@ export type PlaceData = {
 }
 export type PersonRef = { tenancyId: string; name: string }
 // Was der Server zu den Mietverhältnissen weiß: je eines sein Auszug, dazu die Posten des Objekts
-export type PlaceMoney = Omit<StandingData, 'view'> & { views: readonly RentStatementView[]; increases: readonly RentIncrease[] }
+export type PlaceMoney = Omit<StandingData, 'view'> & { views: readonly RentStatementView[]; increases: readonly RentIncrease[]; objections: readonly OpenObjection[] }
 // Eine Zeile mit `person` nennt den Mieter, sein Name führt zu seiner Akte
 export type PlaceEvent = FileEvent & { person?: PersonRef }
 export type PlaceLine = { key: string; text: string; note: string | null; jump: FileJump }

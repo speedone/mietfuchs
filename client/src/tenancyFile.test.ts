@@ -46,7 +46,7 @@ const work = (o: Partial<WorkEntry> = {}): WorkEntry => ({
 })
 const input = (o: Partial<TenancyFileInput> = {}): TenancyFileInput => ({
   tenancy: TENANCY, property: { name: 'Haus Birke', address: '' }, view: view(), settlements: { claims: [], unassigned: [], staleDesignations: [] },
-  claims: { claims: [], stale: [] }, plans: [], deposits: [], increases: [], damages: [], works: [], ...o,
+  claims: { claims: [], stale: [] }, plans: [], deposits: [], increases: [], objections: [], damages: [], works: [], ...o,
 })
 const open = (i: TenancyFileInput) => fileOpenItems(i).map((x) => flat(`${x.title}: ${x.text}`))
 
@@ -308,4 +308,28 @@ test('S1, K1 Kaution wie im Reiter „Kautionen“: nach der Übergabe fehlt nic
   expect(open(input({ tenancy: t, deposits: [received] }))).toEqual(['Kaution: 600,00 € von 1.000,00 € noch nicht eingegangen'])
   const today = input({}).view.statement.asOf ?? ''
   expect(open(input({ tenancy: { ...t, end: today }, deposits: [received] }))).toEqual(['Kaution: 400,00 € liegen noch bei Ihnen, das Mietverhältnis ist beendet'])
+})
+
+// ---------- Versand je Mieter und Einwendungen (#699, #1016) ----------
+
+test('Offene Einwendungen des Mieters sind offen und führen zur Karte im Zeitraum der Abrechnung; fremde nicht', () => {
+  const o = { kind: 'openObjection' as const, id: 'openObjection:1', date: '2026-03-01', period: periodKey('2025-01'), label: '2025', tenancyId: 't1', tenantName: 'A', late: false }
+  const list = fileOpenItems(input({ objections: [o, { ...o, id: 'openObjection:2', label: '2024/2025', late: true, heating: 'h|2024-07' }, { ...o, id: 'openObjection:3', tenancyId: 'fremd' }] }))
+  expect(list.map((x) => `${x.title}: ${x.text}`)).toEqual([
+    'Einwendung: gegen die Abrechnung 2025, eingegangen am 01.03.2026, noch offen',
+    'Einwendung: gegen die Heizkostenabrechnung 2024/2025, eingegangen am 01.03.2026, noch offen, vermutlich verspätet',
+  ])
+  expect(list.map((x) => x.jump)).toEqual([
+    { label: 'Einwendung öffnen', target: 'abrechnung', focus: { kind: 'section', section: 'objections' }, period: '2025-01' },
+    { label: 'Einwendung öffnen', target: 'abrechnung', focus: { kind: 'heatingObjections', id: 'h|2024-07' }, period: '2025-01' },
+  ])
+})
+
+test('Versand je Mieter (#699): Die Akte nimmt das Datum dieses Mieters; „noch nicht versendet“ ist offen, auch wenn andere sie haben', () => {
+  const of = (sentAt: string | null, tenancyId = 't1') => settlement({ key: `k${tenancyId}`, tenancyId, label: 'Abrechnung 2025', sentAt, closedOn: '2026-01-15', dueCents: 5000, openCents: 5000 })
+  const i = (sentAt: string | null) => input({ settlements: { claims: [of('2026-01-20', 'fremd'), of(sentAt)], unassigned: [], staleDesignations: [] } })
+  const line = (sentAt: string | null) => fileHistory(i(sentAt)).filter((e) => e.key === 'settlement:kt1').map((e) => `${e.date} ${e.text}`)[0]
+  expect(line('2026-02-10')).toMatch(/^2026-02-10 Abrechnung 2025 versandt/)
+  expect(line(null)).toMatch(/^2026-01-15 Abrechnung 2025 abgeschlossen/)
+  expect(open(i(null))[0]).toContain('noch nicht als versendet markiert')
 })

@@ -516,7 +516,7 @@ function Shell() {
   const jumpFromFile = async (propertyId: string | null, j: FileJump) => {
     const dest = properties.find((p) => p.id === propertyId)
     const calendar = dest !== undefined && isCalendarRules(rulesOf(dest))
-    const done = await jumpToPage({ via: 'page', propertyId, ...(j.year !== undefined ? { ...(calendar ? { period: calendarPeriod(j.year) } : {}), calendarYear: j.year } : {}), target: j.target, focus: j.focus })
+    const done = await jumpToPage({ via: 'page', propertyId, ...(j.year !== undefined ? { ...(calendar ? { period: calendarPeriod(j.year) } : {}), calendarYear: j.year } : {}), ...(j.period !== undefined ? { period: j.period } : {}), target: j.target, focus: j.focus })
     if (done) focusPageTitleIfLost()
   }
   // Ein Treffer der globalen Suche (#1060): dieselben Wege wie „Hier beheben →“ und „Position öffnen“. Liegt er in einem

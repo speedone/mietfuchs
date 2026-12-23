@@ -27,6 +27,7 @@ beforeEach(() => {
     if (path === '/api/tenancies') return json([TENANCY])
     if (path === '/api/documents' && failDocs) return json({ error: 'Ordner fehlt' }, 500)
     if (path === '/api/units') return json([{ id: 'u1', propertyId: 'p2', name: 'EG', areaM2: 50 }])
+    if (path === '/api/upcoming') return json({ today: '2026-12-23', until: '2027-03-23', items: [] })
     if (path === '/api/tenant-claims') return failClaims ? json({ error: 'Datenbank belegt' }, 500) : json({ claims: [1, 2, 3, 4, 5].map(claim), stale: [] })
     if (path === '/api/settlement-claims') return json({ claims: [], unassigned: [], staleDesignations: [] })
     if (path.startsWith('/api/rentledger/')) {
