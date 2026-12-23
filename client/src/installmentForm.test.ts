@@ -197,3 +197,9 @@ test('nicht mehr geführte Monate: nie „alles bezahlt“, mit Grund und was zu
     .toBe('500,00 € betreffen Mieten ab November 2026, die in einem anderen Programm geführt werden. Dieser Betrag zählt hier weder als gezahlt noch als offen. Löschen Sie die Vereinbarung und legen Sie über den offenen Rest von 300,00 € eine neue an.')
   expect(untrackedText({ openCents: 0 })).toBeNull()
 })
+
+// #1188
+test('nicht erfasste Monate haben ihren eigenen Grund', async () => {
+  const { untrackedText } = await import('./installmentForm')
+  expect(nb(untrackedText({ openCents: 0, untracked: [{ reason: 'unrecorded', from: '2026-03', cents: 100000 }] }))).toContain('1.000,00 € betreffen Mieten ab März 2026, die vor dem Beginn der erfassten Mieten liegen.')
+})
