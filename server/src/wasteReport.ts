@@ -14,7 +14,8 @@
 // - **Selbst genutzt** (Nutzung am Zähltag `eigen`, kein Mietverhältnis) zählt mit `selfPersons`, abschaltbar.
 // - **Zimmer** (#573) stehen je für sich unter der Anschrift ihrer Wohnung; die Wohnung mit Zimmern selbst nicht (ihre
 //   Bewohner sind die der Zimmer). **Gewerbe, Stellplatz und Lager** (`isNonResidential` am Zähltag) sind keine Wohnung;
-//   eine Einheit, die das an jedem Zähltag ist, fehlt. Zimmer heißen wie überall `roomName` („Zimmer 1 in der Wohnung WG“).
+//   eine Einheit, die das an jedem Zähltag ist, fehlt. **Ohne gewählte Art** (#1204) gilt `garageLike` mit der Vermutung
+//   `neverInhabited`: 0 m² und nie Bewohner, vermietet wie leer; die Antwort nennt sie (`omitted`). Zimmer heißen wie überall `roomName` („Zimmer 1 in der Wohnung WG“).
 // - **Durchsicht**: Überschneiden sich zwei Mietverhältnisse am Zähltag (`tenancyOverlaps`), zählen beide und die Zelle
 //   trägt `overlap`; ein Mietverhältnis einer Wohnung ohne Personenzahl heißt `personsMissing` (nicht „bewohnt mit 0“); ein
 //   Mietverhältnis ohne Einzugsdatum zählt ab jedem Zähltag und steht im Vermerk. Den Eingang vergleicht `addressKey`
@@ -28,8 +29,8 @@ import { entranceOf, unitAddress } from '../../shared/landlord.ts'
 import { splitAddress } from '../../shared/invoiceAddress.ts'
 import { roomName } from '../../shared/rooms.ts'
 import { tenancyOverlaps } from '../../shared/tenancyOverlap.ts'
-import { isNonResidential, kindAt } from '../../shared/unitKind.ts'
-import { usageAt } from '../../shared/unitUsage.ts'
+import { garageLike, isNonResidential, kindAt } from '../../shared/unitKind.ts'
+import { baseUsage, usageAt, usageChangesOf } from '../../shared/unitUsage.ts'
 
 export const WASTE_COUNT_DAY_DEFAULT = 1
 
@@ -47,6 +48,17 @@ const personsOn = (t: Pick<Tenancy, 'persons' | 'personHistory'>, day: string): 
   let persons = history[0]?.persons ?? 0
   for (const e of history) if (e.from <= day) persons = e.persons
   return persons
+}
+
+// Die Vermutung für `garageLike` (#1204): keine Fläche und nie Bewohner, wie `isDwelling` in calc.ts, aber über alle Jahre
+// statt über den Zeitraum. Sonst verschwände eine Wohnung mit vergessener Fläche im ersten leeren Jahr nach dem Auszug.
+// Eigennutzung heißt bewohnt, solange die eigenen Personen nicht ausdrücklich 0 sind. Ein Zimmer ist nie eine Garage.
+function neverInhabited(u: Unit, tenancies: readonly Tenancy[]): boolean {
+  if (u.areaM2 > 0 || u.parentUnitId) return false
+  const everSelf = baseUsage(u) === 'eigen' || usageChangesOf(u).some((c) => c.usage === 'eigen')
+  if (everSelf && u.selfPersons !== 0) return false
+  // Mit Staffel zählt nur sie (wie `personsOn`): `persons` steht ohne eigene Angabe auf 1
+  return tenancies.every((t) => ((t.personHistory ?? []).length > 0 ? t.personHistory.every((e) => e.persons === 0) : t.persons === 0))
 }
 
 // Derselbe Eingang ohne Rücksicht auf Groß, Klein, Leerraum und die Trennung der Zeilen (Durchsicht S4): alle Teile der
@@ -83,25 +95,33 @@ export function wasteReport(input: WasteInput): WasteReport {
   const byId = new Map(units.map((u) => [u.id, u]))
   const parents = new Set(units.map((u) => u.parentUnitId).filter((id): id is string => typeof id === 'string' && byId.has(id)))
   const groups: WasteGroup[] = []
+  const omitted: string[] = []
   const groupOf = new Map<string, WasteGroup>()
   for (const u of inside.some(Boolean) ? units : []) {
     if (parents.has(u.id)) continue
     const parent = u.parentUnitId ? byId.get(u.parentUnitId) : undefined
     const tenancies = input.tenancies.filter((t) => t.unitId === u.id)
     const overlaps = tenancyOverlaps(tenancies)
+    const presumed = neverInhabited(u, tenancies)
     const cells: WasteCell[] = days.map((day, i) => {
       if (!inside[i]) return { persons: 0, status: 'outside' }
-      if (isNonResidential(kindAt(u, day, parent))) return { persons: 0, status: 'notDwelling' }
+      const kind = kindAt(u, day, parent)
+      if (isNonResidential(kind)) return { persons: 0, status: 'notDwelling' }
       const living = tenancies.filter((t) => t.start <= day && (t.end === null || t.end >= day))
+      const self = living.length === 0 && usageAt(u, day) === 'eigen'
+      if (!self && garageLike(kind, presumed, u.areaM2)) return { persons: 0, status: 'notDwelling' }
       if (living.length > 0) {
         const persons = living.reduce((n, t) => n + personsOn(t, day), 0)
         const overlap = overlaps.some((o) => o.from <= day && (o.to === null || o.to >= day))
         return { persons, status: persons > 0 ? 'occupied' : 'personsMissing', ...(overlap ? { overlap: true as const } : {}) }
       }
-      if (usageAt(u, day) === 'eigen') return includeSelf ? { persons: u.selfPersons ?? 0, status: 'self' } : { persons: 0, status: 'selfExcluded' }
+      if (self) return includeSelf ? { persons: u.selfPersons ?? 0, status: 'self' } : { persons: 0, status: 'selfExcluded' }
       return { persons: 0, status: 'vacant' }
     })
-    if (cells.every((c) => c.status === 'notDwelling' || c.status === 'outside')) continue
+    if (cells.every((c) => c.status === 'notDwelling' || c.status === 'outside')) {
+      if (presumed && days.some((day, i) => inside[i] && kindAt(u, day, parent) === null)) omitted.push(u.name)
+      continue
+    }
     const row: WasteRow = {
       unitId: u.id, unitName: parent ? roomName(u, parent) : u.name, cells, personMonths: cells.reduce((n, c) => n + c.persons, 0),
       ...(tenancies.some((t) => t.start.trim() === '') ? { missingStart: true as const } : {}),
@@ -123,7 +143,7 @@ export function wasteReport(input: WasteInput): WasteReport {
   }
   const sums = Array.from({ length: 12 }, (_, i) => groups.reduce((n, g) => n + (g.sums[i] ?? 0), 0))
   return {
-    propertyId: property.id, propertyName: property.name, year, countDay, includeSelf, days, ...counted, groups, sums,
+    propertyId: property.id, propertyName: property.name, year, countDay, includeSelf, days, ...counted, ...(omitted.length > 0 ? { omitted } : {}), groups, sums,
     personMonths: groups.reduce((n, g) => n + g.personMonths, 0),
   }
 }

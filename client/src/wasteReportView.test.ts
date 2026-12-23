@@ -1,6 +1,6 @@
 // Müllmeldung (#964): Adresse, Zähltag und Texte der Zellen.
 import { expect, test } from 'vitest'
-import { cellText, emptyMonthsText, wasteDayOptions, wasteFacts, wasteIssues, wasteMissing, wastePrint, wasteReportPath } from './wasteReportView'
+import { cellText, emptyMonthsText, wasteDayOptions, wasteFacts, wasteIssues, wasteMissing, wasteOmitted, wasteOmittedElsewhere, wastePrint, wasteReportPath } from './wasteReportView'
 import type { WasteReport } from '../../shared/wasteReport.ts'
 
 test('Zähltag: 1 bis 31, der Erste als Vorgabe benannt', () => {
@@ -90,4 +90,21 @@ test('Blatt über mehrere Objekte: je Objekt eine neue Seite mit seinem Namen im
   expect(sheet.sections?.[0]?.groups[0]?.rows[0]?.slice(6, 9)).toEqual(['2', '-', '-'])
   expect(sheet.sections?.[0]?.groups[0]?.foot?.slice(6, 9)).toEqual(['2', '-', '-'])
   expect(sheet.sections?.[0]?.notes?.[0]).toBe('Gezählt ist nur vom 01.01.2025 bis 30.06.2025 (Eigentumsübergang oder Archivierung).')
+})
+
+// #1204: Was nur vermutet keine Wohnung ist (Art nicht gewählt), fehlt nicht still
+test('Weggelassene Einheiten: ein Satz unter der Tabelle, auf dem Blatt am Objekt oder, ohne Wohnung, unter allem', () => {
+  const one = 'Nicht aufgeführt, weil ohne Fläche und ohne Bewohner: Garage 1. Ist das eine Wohnung, tragen Sie Fläche und Personenzahl ein.'
+  expect(wasteOmitted({ omitted: ['Garage 1'] })).toBe(one)
+  expect(wasteOmitted({ omitted: ['Garage 1', 'Garage 2'] })).toBe('Nicht aufgeführt, weil ohne Fläche und ohne Bewohner: Garage 1, Garage 2. Ist eine davon eine Wohnung, tragen Sie dort Fläche und Personenzahl ein.')
+  expect(wasteOmitted({})).toBeNull()
+  const months = Array<number>(12).fill(2)
+  const base = { propertyId: 'p', propertyName: 'x', year: 2025, countDay: 1, includeSelf: true, days: [], sums: months, personMonths: 24, omitted: ['Garage 1'] }
+  const flat: WasteReport = { ...base, groups: [{ address: 'Weg 1', rows: [{ unitId: 'u', unitName: 'EG', cells: months.map((persons) => ({ persons, status: 'occupied' as const })), personMonths: 24 }], sums: months, empty: Array<boolean>(12).fill(false), personMonths: 24 }] }
+  const parts = [{ id: 'a', name: 'Haus A', report: flat }, { id: 'b', name: 'Hof', report: { ...base, groups: [] } }]
+  expect(wasteIssues(flat)).toEqual([])
+  const sheet = wastePrint(parts, true, 2025, [])
+  expect(sheet.sections?.[0]?.notes).toEqual([one])
+  expect(sheet.notes?.slice(0, 2)).toEqual(['Ohne Wohnung und deshalb nicht dabei: Hof.', `Hof: ${one}`])
+  expect(wasteOmittedElsewhere(parts.slice(1), false)).toEqual([one])
 })
