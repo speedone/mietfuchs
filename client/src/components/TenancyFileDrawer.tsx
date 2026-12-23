@@ -7,7 +7,7 @@ import { documentKindFor, subjectOptions } from '../documentForm'
 import { localToday } from '../periodForm'
 import { useOptionalProperty, withProperty } from '../property'
 import { INCOMPLETE_ANSWER, loadStanding } from '../standingLoad'
-import { fileDepositText, fileFacts, fileHistory, fileLedgerYear, fileOpenItems, fileRentNote, type FileJump, type TenancyFileInput } from '../tenancyFile'
+import { FILE_ELSEWHERE, fileDepositText, fileFacts, fileHistory, fileLedgerYear, fileOpenItems, fileRentNote, type FileJump, type TenancyFileInput } from '../tenancyFile'
 import { PropertyName, UnitName, type TenancyFileTarget } from '../tenancyFileContext'
 import { tenancyUnitWord } from '../tenancyModel'
 import type { Damage, RentIncrease, StoredDocument, WorkEntry } from '../../../shared/types.ts'
@@ -84,7 +84,7 @@ export default function TenancyFileDrawer({ tenancyId, propertyId, name, onJump,
                     <CardHeader level={3} title="Was ist offen?" aside={<span className="muted">{`Stand heute, ${fmtDate(input.view.reminder.asOf)}`}</span>} />
                     {rentNote !== null && <p className="muted">{rentNote}</p>}
                     {open.length === 0
-                      ? <p>{rentNote === null ? 'Nichts offen.' : 'Sonst ist nichts offen.'}</p>
+                      ? <p>{rentNote === null ? 'Nichts offen.' : 'Sonst ist nichts offen.'} <span className="muted">{FILE_ELSEWHERE}</span></p>
                       : (
                         <ul className="flex list-none flex-col gap-2 p-0">
                           {open.map((o) => (
