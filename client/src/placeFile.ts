@@ -47,7 +47,7 @@ export function tenanciesOpen(tenancies: readonly Tenancy[], money: PlaceMoney, 
 export function openNotes(list: readonly TenancyOpen[]): string[] {
   const by = new Map<string, string[]>()
   for (const t of list) if (t.note !== null) by.set(t.note, [...(by.get(t.note) ?? []), t.name])
-  return [...by].map(([note, names]) => list.length === 1 ? note : `${names.length === list.length ? 'Alle Mietverhältnisse' : names.length > 3 ? `${names.length} Mietverhältnisse` : names.join(', ')}: ${note}`)
+  return [...by].map(([note, names]) => list.length === 1 ? note : `${names.length === list.length ? 'Alle Mietverhältnisse' : names.length > 3 ? `${names.length} Mietverhältnisse` : names.join(', ')}: ${note.replace(/^Für dieses Mietverhältnis sind /, 'Es sind ')}`)
 }
 // „Nichts offen“ nur, wenn alles leer ist und kein Vorbehalt gilt
 export const nothingOpenText = (list: readonly TenancyOpen[]): string => (list.some((t) => t.note !== null) ? 'Sonst ist nichts offen.' : 'Nichts offen.')

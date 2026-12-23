@@ -96,3 +96,11 @@ test('Offen: nur nicht abgeschlossene Schäden dieser Wohnung', () => {
   const d = data({ damages: [damage('Rohr', { status: 'done', doneOn: '2026-06-10' } as Partial<Damage>), damage('Fenster', {}), damage('Fremd', { unitId: 'og' })] })
   expect(unitOpenDamages(d, 'eg').map((o) => o.key)).toEqual(['damage:Fenster'])
 })
+
+test('Vorbehalt mehrerer Mietverhältnisse: der Satz spricht nicht von „diesem“ Mietverhältnis', () => {
+  const note = 'Für dieses Mietverhältnis sind keine Mieten erfasst.'
+  const of = (n: number, text: string | null = note) => Array.from({ length: n }, (_, k) => ({ tenancyId: `t${k}`, name: `M${k}`, unitId: 'u1', items: [], note: text }))
+  expect(openNotes([...of(5), ...of(1, null)])).toEqual(['5 Mietverhältnisse: Es sind keine Mieten erfasst.'])
+  expect(openNotes([...of(1), ...of(1, null)])).toEqual(['M0: Es sind keine Mieten erfasst.'])
+  expect(openNotes(of(1))).toEqual([note])
+})
