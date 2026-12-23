@@ -1,6 +1,8 @@
 // Bericht „Rendite und Geldfluss“ (#1148, Schritte 1 und 2), geöffnet auf der Seite „Berichte“: je Kalenderjahr vereinbarte Kaltmiete,
-// Kaufpreis und Mietrendite vor und nach Kosten, dazu der Geldfluss vor Finanzierung mit den Jahren nebeneinander (cashFlowView.ts). Lädt `GET /api/property-return` je gewähltem Objekt und rechnet nichts selbst (propertyReturnView.ts,
-// shared/propertyReturn.ts). „Kaufpreis eintragen“ wechselt in das Objekt und öffnet „Objekt bearbeiten“ beim Abschnitt „Kauf“.
+// Kaufpreis und Mietrendite vor und nach Kosten, dazu der Geldfluss vor Finanzierung mit den Jahren nebeneinander (cashFlowView.ts).
+// Lädt `GET /api/property-return` je gewähltem Objekt und rechnet nichts selbst (propertyReturnView.ts, shared/propertyReturn.ts,
+// shared/cashFlow.ts). „Kaufpreis eintragen“ wechselt in das Objekt und öffnet „Objekt bearbeiten“ beim fehlenden Feld, „Position
+// öffnen“ die Kostenposition in ihrem Objekt und Zeitraum.
 import { useMemo, useState } from 'react'
 import { api } from '../api'
 import { FINANCING_TITLE, positionTable, UNDATED_TITLE, type CashPosition, type CashView } from '../cashFlowView'
