@@ -156,7 +156,7 @@ test('ein Zimmer kann das Objekt nicht wechseln: das Feld ist gesperrt und sagt 
   expect(within(dialog).getByText(/Ein Zimmer bleibt im Objekt seiner Wohnung/)).toBeTruthy()
 })
 
-test('anderer Mieten am neuen Objekt (#1119): die Beträge des Servers als zweite Rückfrage, erst bestätigt verschoben', async () => {
+test('anderer Mieteinzug am neuen Objekt (#1119): die Beträge des Servers als zweite Rückfrage, erst bestätigt verschoben', async () => {
   elsewhereAsk = true
   page([unit('eg', 'EG')], [TENANCY])
   const dialog = await edit('eg')
