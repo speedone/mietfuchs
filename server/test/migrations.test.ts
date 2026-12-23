@@ -376,6 +376,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0167_leerstandsmiete': 'a0fcf1f75f1194c3251103a1fbff887270f97600057bf25d6b6d720efe4caddc',
   // Schlüssel je Einheit und Objekt (#1198): zwei eigene Tabellen.
   '0168_schluessel': '81ec3c87999e246dac1feea85c795bde49f8a85e6d856b8afafd732e1b23c8e1',
+  // Art der Arbeitskosten nach § 35a EStG (#698): eine Spalte an `cost_items`, ohne Bedingung.
+  '0169_lohnanteil_art': '2ea9baab707c609fd63a63dc300bed74246ff0c5ee1392df630295762b881538',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

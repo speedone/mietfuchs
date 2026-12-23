@@ -11,8 +11,10 @@
 // **Eine Zeile, die nicht offen ist, wird nie noch einmal gebucht.** Ist sie genau so gebucht,
 // ist das ohne Änderung (Doppelklick, Wiederholung); anders gebucht ist ein Widerspruch.
 import type {
+  Labor35aKind,
   AssessmentLineState, AssessmentView, BillingPeriod, BookingPreview, CostItem, CostKey, ExternalMeasure, LineDecision, LineFields, MeterType, PeriodKey, PeriodRules, PreviewItem, PreviewProblem, StoredAssessment, StoredAssessmentLine, Unit, VatByRate,
 } from '../../shared/types.ts'
+import { LABOR_35A_LABELS, readLabor35aKind } from '../../shared/labor35a.ts'
 import type { Allocation } from '../../shared/allocation.ts'
 import { formatDayRange, isCalendarRules, periodLabel, periodOfKey, startYearOf } from '../../shared/period.ts'
 import { amountProblem, closedPeriodNotice, costItemBody, euro, showsTaxUnitField, type CostItemBody } from '../../shared/costItem.ts'
@@ -81,7 +83,7 @@ export type BookingWrite =
   // ein Teil trägt sie in `sourceId`.
   | { kind: 'createSource'; id: string; propertyId: string }
   | { kind: 'createItem'; id: string; body: CostItemBody & { propertyId: string } & Partial<InputVatFields>; sourceId?: string }
-  | { kind: 'updateItem'; id: string; patch: { amountCents: number; labor35aCents: number | null; invoiceFile?: string } & Partial<InputVatFields> }
+  | { kind: 'updateItem'; id: string; patch: { amountCents: number; labor35aCents: number | null; labor35aKind?: Labor35aKind; invoiceFile?: string } & Partial<InputVatFields> }
   | { kind: 'line'; idx: number; change: LineChange }
 
 export type Planned = {
@@ -148,6 +150,8 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
   const created: PreviewItem[] = []
   const createWrites: BookingWrite[] = []
   const touched: string[] = []
+  // Je verknüpfter Zeile ihre Position (#698)
+  const linkTarget = new Map<number, string>()
   const itemById = new Map(input.items.map((i) => [i.id, i]))
   const own = new Set(ownItemIds(input.lines, input.items))
   const others = input.items.filter((i) => i.propertyId === a.propertyId && !own.has(i.id))
@@ -449,6 +453,7 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
         ...changeOf(line), booking: 'linked', costItemId: target.id, dismissed: false, amountCents: amount, labor35aCents: labor,
         inputVatCents: kept?.inputVatCents ?? null, inputVatByRate: kept?.inputVatByRate ?? null,
       })
+      linkTarget.set(d.idx, target.id)
       if (!touched.includes(target.id)) touched.push(target.id)
       continue
     }
@@ -658,7 +663,14 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
       vatPatch = { inputVatCents: null, inputVatByRate: null }
       notices.push(`${quote(t.description)}: Die enthaltene Umsatzsteuer von ${euro(t.inputVatCents)} wird entfernt, denn sie gehört zum bisherigen Betrag. Tragen Sie sie zum neuen Betrag im Formular ein.`)
     }
-    updateWrites.push({ kind: 'updateItem', id, patch: { amountCents: sum, labor35aCents: labor, ...(invoiceFile !== undefined ? { invoiceFile } : {}), ...vatPatch } })
+    // Die Art der Arbeitskosten (#698): Nennt die Position noch keine und stammt ihr Lohnanteil jetzt ganz aus diesen Zeilen,
+    // gilt die Wahl der Zeilen. Nennen sie verschiedene, bleibt sie offen, denn eine Position trägt nur eine.
+    const kinds = new Set(decisions.flatMap((d) => (d.action === 'link' && linkTarget.get(d.idx) === id && (after.get(d.idx)?.labor35aCents ?? 0) > 0 ? [d.labor35aKind] : [])))
+    const [kind] = kinds
+    const kindPatch = t.labor35aKind === undefined && before.length === 0 && kinds.size === 1 && kind !== undefined ? { labor35aKind: kind } : {}
+    if (kindPatch.labor35aKind) notices.push(`${quote(t.description)}: Art der Arbeitskosten: ${LABOR_35A_LABELS[kindPatch.labor35aKind]}.`)
+    else if (t.labor35aKind === undefined && kinds.size > 1) notices.push(`${quote(t.description)}: Die Zeilen nennen verschiedene Arten der Arbeitskosten; die Art der Position bleibt offen. Legen Sie die Zeilen besser getrennt an.`)
+    updateWrites.push({ kind: 'updateItem', id, patch: { amountCents: sum, labor35aCents: labor, ...kindPatch, ...(invoiceFile !== undefined ? { invoiceFile } : {}), ...vatPatch } })
     touchedItems.push({
       costItemId: id, lines: ownLines, description: t.description, category: t.category, year: startYearOf(t.period), ...periodLabelOf(t.period), beforeCents: t.amountCents,
       afterCents: sum, beforeLabor35aCents: t.labor35aCents ?? null, afterLabor35aCents: labor,
@@ -691,6 +703,7 @@ function sameCreate(fields: LineFields, line: StoredAssessmentLine, input: PlanI
   if (b.description !== line.description || b.category !== line.category || b.amountCents !== line.amountCents || fields.labor35aCents !== line.labor35aCents) return false
   const item = input.items.find((i) => i.id === line.costItemId)
   if (!item) return true
+  if (b.labor35aKind !== undefined && b.labor35aKind !== item.labor35aKind) return false
   const filled = <T>(v: T | null | undefined): T | null => (v === undefined || v === null || (typeof v === 'object' && Object.keys(v).length === 0) ? null : v)
   // Schlüssel der Objekte sortiert: Was aus der Datenbank kommt, muss nicht in derselben Reihenfolge stehen.
   const sorted = (v: unknown): unknown => (Array.isArray(v) ? v.map(sorted)
@@ -856,10 +869,12 @@ export function parseDecisions(raw: unknown): { decisions: LineDecision[] } | { 
       const amount = amountRaw === undefined ? undefined : centsOrNull(amountRaw)
       const labor = laborRaw === undefined ? undefined : centsOrNull(laborRaw)
       const despite = get(d, 'despiteCandidates')
-      if (amount === false || labor === false || (despite !== undefined && typeof despite !== 'boolean')) return { error: UNREADABLE }
+      const linkKindRaw = get(d, 'labor35aKind') ?? undefined
+      const linkKind = readLabor35aKind(linkKindRaw)
+      if (amount === false || labor === false || (linkKindRaw !== undefined && linkKind === undefined) || (despite !== undefined && typeof despite !== 'boolean')) return { error: UNREADABLE }
       out.push({
         idx, action: 'link', costItemId, ...(amount !== undefined ? { amountCents: amount } : {}), ...(labor !== undefined ? { labor35aCents: labor } : {}),
-        ...(despite === true ? { despiteCandidates: true } : {}),
+        ...(linkKind === undefined ? {} : { labor35aKind: linkKind }), ...(despite === true ? { despiteCandidates: true } : {}),
       })
       continue
     }
@@ -870,18 +885,21 @@ export function parseDecisions(raw: unknown): { decisions: LineDecision[] } | { 
       const key = known(KEYS, get(f, 'key'))
       const amountCents = centsOrNull(get(f, 'amountCents'))
       const labor35aCents = centsOrNull(get(f, 'labor35aCents'))
+      // Art der Arbeitskosten (#698): fehlend oder `null` heißt nicht angegeben.
+      const kindRaw = get(f, 'labor35aKind') ?? undefined
+      const labor35aKind = readLabor35aKind(kindRaw)
       const externalTotalCents = centsOrNull(get(f, 'externalTotalCents'))
       const allocation = readAllocation(get(f, 'allocation'))
       const despite = get(d, 'despiteCandidates')
       // Die beim Buchen gewählte Einheit (#932): fehlt sie oder ist sie `null`, gilt das ganze Gebäude.
       const taxUnitId = get(f, 'taxUnitId')
       if (typeof description !== 'string' || typeof category !== 'string' || !key || amountCents === false || labor35aCents === false ||
-        externalTotalCents === false || allocation === false || (despite !== undefined && typeof despite !== 'boolean') ||
+        (kindRaw !== undefined && labor35aKind === undefined) || externalTotalCents === false || allocation === false || (despite !== undefined && typeof despite !== 'boolean') ||
         (taxUnitId !== undefined && taxUnitId !== null && (typeof taxUnitId !== 'string' || taxUnitId === ''))) {
         return { error: UNREADABLE }
       }
       out.push({
-        idx, action: 'create', fields: { description, category, amountCents, labor35aCents, key, allocation, externalTotalCents, ...(typeof taxUnitId === 'string' ? { taxUnitId } : {}) },
+        idx, action: 'create', fields: { description, category, amountCents, labor35aCents, ...(labor35aKind === undefined ? {} : { labor35aKind }), key, allocation, externalTotalCents, ...(typeof taxUnitId === 'string' ? { taxUnitId } : {}) },
         ...(despite === true ? { despiteCandidates: true } : {}),
       })
       continue

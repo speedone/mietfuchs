@@ -15,6 +15,7 @@ import { BROWSER_LABELS } from '../../shared/browsers.ts'
 import { UNIT_KIND_LABELS } from '../../shared/unitKind.ts'
 import { CONDITION_LABELS, OWNERSHIP_LABELS, RESPONSIBLE_LABELS } from '../../shared/equipment.ts'
 import { DUTY_SPECS, EQUIPMENT_KINDS } from '../../shared/maintenance/catalog.ts'
+import { LABOR_35A_LABELS } from '../../shared/labor35a.ts'
 import { WORK_KIND_LABELS } from '../../shared/works.ts'
 import { DAMAGE_CAUSE_LABELS, DAMAGE_INSURANCE_LABELS, DAMAGE_STATUS_LABELS } from '../../shared/damages.ts'
 import { repeatOptions } from './dutyForm'
@@ -364,6 +365,7 @@ const FIELD_LABELS: Record<string, string> = {
   amount_cents: 'Betrag',
   key: 'Umlageschlüssel',
   labor_35a_cents: 'Lohnanteil (§ 35a EStG)',
+  labor_35a_kind: 'Art der Arbeitskosten (§ 35a EStG)',
   invoice_file: 'Beleg',
   period: 'Abrechnungszeitraum',
   service_from: 'Leistung von',
@@ -520,6 +522,7 @@ const asLabels = (labels: Record<string, string>): Record<string, string> => lab
 const STATE_LABELS = Object.fromEntries(STATES.map((s) => [s.code, s.name]))
 const ENUM_LABELS: Record<string, Record<string, string>> = {
   key: asLabels(KEY_LABELS),
+  labor_35a_kind: LABOR_35A_LABELS,
   type: asLabels(METER_TYPE_LABELS),
   meter_type: asLabels(METER_TYPE_LABELS),
   device_kind: Object.fromEntries(EQUIPMENT_KINDS.map((k) => [k.kind, k.label])),

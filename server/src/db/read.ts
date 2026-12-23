@@ -17,6 +17,7 @@
 // zwar in aller Regel die rowid-Reihenfolge, zugesichert ist das aber nicht; sobald ein Index
 // die Abfrage bedient, kann es anders kommen.
 
+import { readLabor35aKind } from '../../../shared/labor35a.ts'
 import { isSpreadYears } from '../../../shared/spread.ts'
 import { and, asc, Column, eq, getTableColumns, inArray, is, ne, sql, type SQL, type SQLWrapper } from 'drizzle-orm'
 import { compareName } from '../../../shared/compareName.ts'
@@ -519,6 +520,7 @@ export async function readCostItems(db: Executor): Promise<CostItem[]> {
         ? { externalBasis: { measure: c.externalMeasure, total: c.externalTotal, totalCents: c.externalTotalCents } }
         : {}),
       labor35aCents: orUndefined(c.labor35aCents),
+      ...((kind) => (kind === undefined ? {} : { labor35aKind: kind }))(readLabor35aKind(c.labor35aKind)),
       invoiceFile: orUndefined(c.invoiceFile),
       // Leistungszeitraum, Jahr der Zahlung, Brennstoffmerkmal (#208): der Schlüssel nur, wenn es
       // den Wert gibt, wie bei den Angaben aus #94. Ein Bestand ohne sie liest sich Schlüssel für

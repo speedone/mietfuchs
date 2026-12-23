@@ -734,6 +734,7 @@ td.reading-panel { background: var(--bg); }
 .section-title { font-size: var(--text-l); margin: var(--space-8) 0 var(--space-3); }
 /* Die Auswertung einer Rechnung passt in ihre Karte (E29) */
 .assessment-table select { max-width: var(--field-l); }
+.assessment-table .labor-kind { margin-top: var(--space-2); }
 .assessment-table input.input-wide { min-width: var(--field-m); }
 .big-number { font-size: var(--text-2xl); font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; }
 /* Beschriftung mit Kennzeichen in einer Zeile (label.field ist eine Spalte) */

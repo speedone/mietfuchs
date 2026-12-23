@@ -25,7 +25,9 @@ dem die Rechnung liegt oder in den sie bucht. Beim Abrechnen im Kalenderjahr mer
 liest Mietfuchs Betrag, Datum, Rechnungssteller und Positionen direkt daraus, ohne Modell und ohne Netz, auch wenn
 keine KI eingerichtet ist. Die Auswertung steht dann wie jede andere unter „Zu prüfen“, mit dem Satz „Aus der
 E-Rechnung übernommen“. Einen Lohnanteil nach § 35a EStG schlägt Mietfuchs nur für Positionen vor, die erkennbar
-Arbeit sind (Stunden, Arbeitszeit, Anfahrt), und lässt ihn dich bestätigen. Abschlags- und Teilrechnungen übernimmt
+Arbeit sind (Stunden, Arbeitszeit, Anfahrt), und lässt ihn dich bestätigen. Die Art der
+Arbeitskosten (Dienstleistung oder Handwerker) leitet Mietfuchs bei jeder Auswertung selbst aus Kostenart und
+Beschreibung ab, nicht das Modell; ist die Kostenart nur geraten, bleibt sie offen. Abschlags- und Teilrechnungen übernimmt
 Mietfuchs nicht als Kosten, sonst zählte die Schlussrechnung doppelt; kommt dieselbe Rechnung zweimal, ist die zweite
 rot. Eine XRechnung als reine XML-Datei kannst du genauso ablegen: Mietfuchs liest sie ohne KI und zeigt sie geöffnet
 lesbar an, mit „Drucken / PDF“; die XML-Datei selbst bleibt unverändert der Beleg. Andere XML-Dateien nimmt Mietfuchs

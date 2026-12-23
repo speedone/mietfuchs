@@ -1951,9 +1951,12 @@ export const GLOSSARY = {
     short: `Der Teil einer Rechnung, der auf Arbeit entfällt, einschließlich Maschinen- und Fahrtkosten und Umsatzsteuer, ohne Material. Weist die Abrechnung den Anteil des Mieters daran aus oder bescheinigen Sie ihn, kann er 20 Prozent davon unmittelbar von seiner Einkommensteuer abziehen, je Haushalt und Jahr höchstens 4.000 € für haushaltsnahe Dienstleistungen und 1.200 € für Handwerkerleistungen, über alle Rechnungen zusammen.`,
     more: [
       `Voraussetzung ist, dass die Rechnung unbar an den Handwerker oder Dienstleister bezahlt wurde.`,
+      `Weil je Art ein eigener Höchstbetrag gilt, nennt die Bescheinigung je Art eine Zwischensumme. Haushaltsnahe Dienstleistungen sind etwa Hausmeister, Treppenhausreinigung, Gartenpflege und Winterdienst auf dem Gehweg, Handwerkerleistungen etwa Schornsteinfeger, Wartung und Reparatur. Die Wartung des Aufzugs oder der Heizung zählt also als Handwerkerleistung. Nicht begünstigt sind etwa Müllabfuhr, Reinigung und Winterdienst der Fahrbahn, Miete und Ablesung von Zählern, die Heizkostenabrechnung und die Verwaltung; dort tragen Sie keinen Lohnanteil ein.`,
+      `Beschäftigen Sie den Hausmeister als Minijob, zählt sein Lohn als haushaltsnahe Dienstleistung, denn Vermieter können nicht am Haushaltsscheckverfahren teilnehmen. Ist er sozialversicherungspflichtig angestellt, wählen Sie „Sozialversicherungspflichtige Beschäftigung“; die 4.000 € gelten für diese und Dienstleistungen zusammen.`,
+      `Wählen Sie die Art an der Kostenposition neben dem Lohnanteil; Mietfuchs schlägt sie nach Kostenart und Beschreibung vor. Fallen in einer Rechnung beide Arten an, erfassen Sie sie als zwei Positionen. Ohne Angabe steht der Betrag als „Art nicht angegeben“ in der Bescheinigung. Über die Anerkennung entscheidet das Finanzamt.`,
     ],
     example: 'Gartenpflege 1.000 €, davon Lohn 800 €: Trägt der Mieter 250 € der Rechnung, entfallen davon 200 € auf Lohn, und er kann 20 % davon abziehen, also 40 €.',
-    norm: '§ 35a Abs. 2, 3 und 5 EStG; BMF-Schreiben vom 09.11.2016',
+    norm: '§ 35a Abs. 2, 3 und 5 EStG; BMF-Schreiben vom 09.11.2016 (BStBl I S. 1213), geändert am 01.09.2021 (BStBl I S. 1494), Rdnr. 7, 11, 26, 27 und 39, Anlagen 1 und 2',
     needed: 'Nicht Pflicht, aber für Ihre Mieter bares Geld. Den Lohnanteil finden Sie auf der Rechnung des Handwerkers oder Dienstleisters.',
   },
   settlementDeadline: {

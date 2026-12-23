@@ -78,6 +78,7 @@ import { compareText } from '../apportion.ts'
 import { openingTakenOverIn } from '../fuelStock.ts'
 import { isSplitPart, SPLIT_TIE, splitByService, splitInputVatParts, type InputVatPart } from '../serviceSplit.ts'
 import { splitBlocker } from '../../../shared/splitPart.ts'
+import { readLabor35aKind } from '../../../shared/labor35a.ts'
 import { COST_NOTE_MAX } from '../../../shared/costItem.ts'
 import { tenancyStamp } from '../../../shared/tenancyStamp.ts'
 import { recordMark } from '../../../shared/recordMark.ts'
@@ -958,6 +959,8 @@ function mergeCostItem(current: CostItem, body: unknown): CostItem {
     ...(meterRest === undefined ? {} : { meterRest }),
     ...roomSplitField(roomSplitOf(key, has(body, 'roomSplit') ? raw(body, 'roomSplit') : current.roomSplit)),
     labor35aCents: merged(body, 'labor35aCents', current.labor35aCents, asOptionalNumber),
+    // Die Art der Arbeitskosten (#698): nur mit Wert; `null` leert, ein unbekannter Wert gilt als nicht angegeben.
+    ...withValue('labor35aKind', merged(body, 'labor35aKind', current.labor35aKind, readLabor35aKind)),
     invoiceFile: merged(body, 'invoiceFile', current.invoiceFile, asOptionalText),
     // `null` leert, wie bei den übrigen optionalen Feldern (#208).
     serviceFrom: merged(body, 'serviceFrom', current.serviceFrom, asOptionalText),
@@ -3818,7 +3821,7 @@ const tenancyRow = (t: Tenancy) => ({
 const costItemRow = (c: CostItem) => ({
   id: c.id, propertyId: c.propertyId, period: c.period, category: c.category, description: c.description, vendor: orNull(c.vendor),
   amountCents: c.amountCents, key: c.key, directUnitId: c.directUnitId ?? null,
-  meterType: c.meterType ?? null, labor35aCents: orNull(c.labor35aCents), invoiceFile: orNull(c.invoiceFile),
+  meterType: c.meterType ?? null, labor35aCents: orNull(c.labor35aCents), labor35aKind: orNull(c.labor35aKind), invoiceFile: orNull(c.invoiceFile),
   externalMeasure: c.externalBasis?.measure ?? null, externalTotal: c.externalBasis?.total ?? null,
   externalTotalCents: c.externalBasis?.totalCents ?? null,
   participantsLimited: Array.isArray(c.participantUnitIds),
@@ -4620,6 +4623,11 @@ export async function rewriteCostItemFamily(tx: Executor, members: readonly Cost
     }
     await costItemCollection.remove(tx, m.id)
   }
+  // Die Art der Arbeitskosten (#698) gilt für die ganze Rechnung: Fehlt sie am bleibenden Teil, kommt die der
+  // wegfallenden; widersprechen sie sich, gilt sie als nicht angegeben, statt still einer der beiden zu folgen.
+  const kinds = [...new Set([keep, ...unused].flatMap((m) => m?.labor35aKind ?? []))]
+  const kind = kinds.length === 1 ? kinds[0] : undefined
+  if (keep !== undefined && unused.length > 0 && kind !== keep.labor35aKind) await tx.update(costItems).set({ labor35aKind: kind ?? null }).where(eq(costItems.id, keep.id))
   return written
 }
 
