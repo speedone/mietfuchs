@@ -15,7 +15,7 @@ import { periodContaining, periodLabel, periodOfKey, rulesOf } from '../../share
 
 export type SearchSource = {
   properties: Pick<Property, 'id' | 'name' | 'address' | 'archivedOn' | 'periodRules'>[]
-  units: Pick<Unit, 'id' | 'propertyId' | 'name' | 'areaM2' | 'address' | 'features'>[]
+  units: Pick<Unit, 'id' | 'propertyId' | 'name' | 'areaM2' | 'address' | 'features' | 'lockKeys'>[]
   tenancies: Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end' | 'tenantNumber'>[]
   costItems: Pick<CostItem, 'id' | 'propertyId' | 'period' | 'category' | 'description' | 'vendor' | 'amountCents' | 'paidOn' | 'invoiceFile'>[]
   payments: Pick<Payment, 'id' | 'tenancyId' | 'date' | 'amountCents' | 'kind' | 'note'>[]
@@ -56,7 +56,7 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
   const unitName = (id: string | null | undefined): string => (id ? units.get(id)?.name ?? '' : '')
 
   for (const p of src.lookupOnly ? [] : src.properties) add('property', p.id, p.id, p.name, p.address ?? '', p.archivedOn ? 'archiviert' : '')
-  for (const u of src.lookupOnly ? [] : src.units) add('unit', u.id, u.propertyId, u.name, `${String(u.areaM2).replace('.', ',')} m²`, [u.address, ...(u.features ?? [])].filter(Boolean).join(' '))
+  for (const u of src.lookupOnly ? [] : src.units) add('unit', u.id, u.propertyId, u.name, `${String(u.areaM2).replace('.', ',')} m²`, [u.address, ...(u.features ?? []), ...(u.lockKeys ?? []).map((k) => k.kind)].filter(Boolean).join(' '))
   for (const t of src.tenancies) {
     const u = units.get(t.unitId)
     const span = t.end ? `${monthText(t.start)} bis ${monthText(t.end)}` : `seit ${monthText(t.start)}`

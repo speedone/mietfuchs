@@ -504,7 +504,9 @@ dialog.drawer {
 .drawer-sub { color: var(--muted); font-size: var(--text-m); margin-top: 2px; }
 .drawer-x { all: unset; cursor: pointer; color: var(--muted); font-size: 18px; line-height: 1; padding: var(--space-1) var(--space-2); border-radius: var(--radius-m); }
 .drawer-x:hover { background: var(--hover); color: var(--text); }
-.drawer-body { flex: 1; overflow-y: auto; padding: var(--space-6); }
+/* position: relative, damit ein absolut gesetzter Text (`.sr-only`) mit dem Inhalt rollt; sonst rollte das ganze Fenster und
+   schöbe Kopf- und Fußleiste weg (#1202). */
+.drawer-body { flex: 1; overflow-y: auto; padding: var(--space-6); position: relative; }
 /* Im schmalen Drawer stapeln sich Formularfelder zu einer Spalte. */
 .drawer-foot { flex-shrink: 0; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-4) var(--space-6); border-top: 1px solid var(--line); background: var(--card); }
 .drawer-foot .spacer { flex: 1; }

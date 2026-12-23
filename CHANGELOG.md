@@ -20,6 +20,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   „Demnächst fällig“, auch nachdem Sie die Abrechnung wieder geöffnet haben. Kam eine Einwendung nach dem Ende der
   Einwendungsfrist, sagt Mietfuchs das dazu, mit der Ausnahme aus § 556 Abs. 3 Satz 6 BGB. An den Beträgen ändert ein
   Eintrag nichts ([#1016](https://github.com/speedone/mietfuchs/issues/1016)).
+- Schlüssel je Objekt und Wohnung: Unter „Objekt bearbeiten“ und „Wohnung bearbeiten“ halten Sie freiwillig fest, welche
+  Schlüssel es gibt und wie viele, etwa 3 × Wohnungstür und 1 × Briefkasten. Übliche Arten schlägt Mietfuchs vor, jede andere
+  tragen Sie frei ein. Sie stehen danach in der Liste der Wohnungen und auf der Karte „Objekt“, auch in Suche, Druck und CSV-Datei
+  ([#1198](https://github.com/speedone/mietfuchs/issues/1198)).
+- Leerstandsmiete je Wohnung: Unter „Wohnung bearbeiten“ tragen Sie freiwillig ein, was die Wohnung leer im Monat bringen
+  könnte, auch mehrere Beträge mit „gültig ab“. Der Bericht „Leerstand und Mietausfall“ schätzt damit statt mit der letzten
+  Miete, auch wenn es vorher keinen Mieter gab, und nennt je Zeile, womit er gerechnet hat. Ohne Eintrag bleibt alles wie
+  bisher; Mietkonto, Abrechnung und Steuer ändern sich nie. Die CSV-Datei hat dafür am Ende die Spalte „Leerstandsmiete
+  (EUR)“ ([#1199](https://github.com/speedone/mietfuchs/issues/1199)).
 - Programmfenster: „Als PDF speichern …“ ohne Druckdialog gibt es jetzt auch für Mietkonto-Auszug, Stand des
   Mietverhältnisses, Zahlungserinnerungen, Schreiben zur Forderung und Ratenvereinbarung. Neben jeder Liste und jedem
   Bericht steht dafür „Als PDF …“. Im Browser geht das weiter über den Druckdialog
@@ -40,6 +49,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Schnellerer erster Start über eine langsame Verbindung, etwa am Handy im WLAN oder unterwegs über VPN: Mietfuchs
   schickt das Programm jetzt komprimiert. Bei 2 Mbit/s erscheint die Oberfläche beim ersten Öffnen nach rund 5 statt
   16 Sekunden ([#1163](https://github.com/speedone/mietfuchs/issues/1163)).
+
+### Behoben
+
+- Seitenfenster: Beim Aufklappen oder Hinzufügen einer Zeile rollt nur noch der Inhalt, Titel und „Speichern“ bleiben stehen
+  ([#1202](https://github.com/speedone/mietfuchs/issues/1202)).
+- Wird ein „Rückgängig“ erst fertig, nachdem Sie schon weitergearbeitet haben, bleibt die neuere Meldung stehen und ein offenes
+  Feld behält den Fokus; bei den Runden der Mieterhöhung bleibt auch die gewählte Runde
+  ([#1196](https://github.com/speedone/mietfuchs/issues/1196)).
 
 ## [0.28.0] – 2026-12-23
 

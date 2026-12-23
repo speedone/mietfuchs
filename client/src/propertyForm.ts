@@ -1,3 +1,6 @@
+import type { LockKey } from '../../shared/types.ts'
+import { lockKeysText } from '../../shared/lockKeys.ts'
+import { lockKeyRows, lockKeysBody, type LockKeyField, type LockKeyRow } from './lockKeysForm'
 import { monthSpanText } from '../../shared/heatingPeriod.ts'
 import type { CostItem, FederalState, Property, PropertyKind, Settings } from './types'
 import { inheritedForOther, inheritedFromSettings, inheritedText, type InheritedField } from '../../shared/landlord.ts'
@@ -44,6 +47,9 @@ export type PropertyForm = {
   // #1119: Mieteinzug in einem anderen Programm; gesendet nur bei einer Änderung, der Server fragt dann nach.
   rentElsewhere: boolean
   rentElsewhereSaved: boolean
+  // Schlüssel des Hauses (#1198); gesendet nur eine Änderung
+  lockKeys: LockKeyRow[]
+  lockKeysSaved: LockKeyRow[]
 } & TaxHeaderForm & {
   // Der gespeicherte Stand des Abschnitts „Für die Steuer (Anlage V)“ (#96 PR 2): Gesendet wird nur, was davon abweicht,
   // damit ein Speichern ohne Eingabe nichts Neues schickt (client/CLAUDE.md, „nur gesendet, was sich geändert hat“).
@@ -177,7 +183,7 @@ export function stateNote(state: FederalState | '', year: number): string | null
 }
 
 export type PropertyBody = Pick<Property, 'name' | 'address' | 'kind' | 'landlordName' | 'iban' | 'paymentDeadlineDays' | 'landlordAddress' | 'landlordContact' | 'cableBuiltBeforeDec2021' | 'tightMarket' | 'tightMarketFrom' | 'tightMarketTo' | 'state' | 'rentCapReduced' | 'combineSameCategory'>
-  & Partial<Pick<Property, TaxHeaderField | 'spreadRestYear' | 'buildingAcquisitionCostCents' | 'acquisitionWarnPercent'>> & { rentElsewhere?: boolean } & PropertyVatBody
+  & { lockKeys?: LockKey[] | null } & Partial<Pick<Property, TaxHeaderField | 'spreadRestYear' | 'buildingAcquisitionCostCents' | 'acquisitionWarnPercent'>> & { rentElsewhere?: boolean } & PropertyVatBody
 
 // ---------- Anschaffungskosten des Gebäudes (#801, PR 7, Entwurf 8.3) ----------
 // Ohne Angabe gibt es keine Summe zur 15-%-Grenze, die Steuerübersicht bleibt, wie sie war. Ohne Umsatzsteuer und ohne
@@ -269,6 +275,8 @@ export const propertyToForm = (p: Property): PropertyForm => ({
   combine: p.combineSameCategory === true,
   rentElsewhere: p.rentElsewhereFrom !== undefined,
   rentElsewhereSaved: p.rentElsewhereFrom !== undefined,
+  lockKeys: lockKeyRows(p.lockKeys),
+  lockKeysSaved: lockKeyRows(p.lockKeys),
   ...taxHeaderOf(p),
   taxSaved: taxHeaderOf(p),
   spreadRestYear: p.spreadRestYear == null ? '' : String(p.spreadRestYear),
@@ -285,7 +293,7 @@ export const propertyToForm = (p: Property): PropertyForm => ({
 // Voreinstellung (unbekannt, keine Abweichung), damit das neue Objekt rechnet wie eines, das man nie bearbeitet hat.
 export const EMPTY_PROPERTY_FORM: PropertyForm = {
   name: '', address: '', kind: 'mfh', own: false, landlordName: '', iban: '', paymentDeadlineDays: '', landlordAddress: '', landlordContact: '',
-  cable: 'unbekannt', tightMarket: 'unbekannt', tightMarketFrom: '', tightMarketTo: '', state: '', rentCap: 'unbekannt', combine: false, rentElsewhere: false, rentElsewhereSaved: false,
+  cable: 'unbekannt', tightMarket: 'unbekannt', tightMarketFrom: '', tightMarketTo: '', state: '', rentCap: 'unbekannt', combine: false, rentElsewhere: false, rentElsewhereSaved: false, lockKeys: [], lockKeysSaved: [],
   ...EMPTY_TAX_HEADER, taxSaved: EMPTY_TAX_HEADER, spreadRestYear: '', spreadRestSaved: '',
   acquisitionCost: '', acquisitionCostSaved: '', acquisitionWarn: '', acquisitionWarnSaved: '',
   vat: propertyVatFormOf({}), vatSaved: {},
@@ -300,7 +308,7 @@ export const EMPTY_PROPERTY_FORM: PropertyForm = {
 // Die IBAN wird geprüft (#279), aber nur eine neue oder geänderte: Eine gespeicherte ungültige
 // (`storedIban`) geht unverändert mit, damit die übrigen Angaben trotzdem gespeichert werden.
 // Die Felder der Karte mit Meldung (#346, Schritt 3).
-export type PropertyField = 'name' | 'iban' | 'paymentDeadlineDays' | TaxHeaderField | AcquisitionField | VatSettingsField
+export type PropertyField = 'name' | 'iban' | 'paymentDeadlineDays' | TaxHeaderField | AcquisitionField | VatSettingsField | LockKeyField
 // `problems` nennt alle Angaben auf einmal (#346, Schritt 3); `error`, `field` und `short` sind die erste davon.
 export type PropertyBodyError = { error: string; field?: PropertyField; short?: string; problems: Problem<PropertyField>[] }
 export function propertyBody(form: PropertyForm, storedIban: string | null = null): PropertyBody | PropertyBodyError {
@@ -339,6 +347,7 @@ export function propertyBody(form: PropertyForm, storedIban: string | null = nul
     if (parsed.date !== ('date' in saved ? saved.date : null)) header[field] = parsed.date
   }
   const acquisition = acquisitionBody(form, problems)
+  const lockKeys = lockKeysBody(form.lockKeys, problems)
   const vat = propertyVatBody(form.vat, form.vatSaved)
   if ('problems' in vat) problems.push(...vat.problems)
   const first = problems[0]
@@ -366,6 +375,7 @@ export function propertyBody(form: PropertyForm, storedIban: string | null = nul
     ...header,
     ...(form.spreadRestYear !== form.spreadRestSaved ? { spreadRestYear: form.spreadRestYear === '' ? null : Number(form.spreadRestYear) } : {}),
     ...acquisition,
+    ...(JSON.stringify(form.lockKeys) !== JSON.stringify(form.lockKeysSaved) ? { lockKeys } : {}),
     ...('body' in vat ? vat.body : {}),
   }
 }
@@ -411,6 +421,7 @@ export function propertySummary(p: Property, settings?: LandlordSettings | null)
     ].filter((x): x is string => x !== null)
     rows.push({ label: 'Für die Steuer (Anlage V)', value: parts.join(', ') })
   }
+  if (p.lockKeys !== undefined) rows.push({ label: 'Schlüssel', value: lockKeysText(p.lockKeys) })
   if (p.combineSameCategory === true) rows.push({ label: 'Abrechnung', value: 'Positionen gleicher Kostenart zusammengefasst' })
   if (p.rentElsewhereFrom !== undefined) rows.push({ label: 'Mieteinzug', value: `in einem anderen Programm, ab ${monthSpanText([p.rentElsewhereFrom])}` })
   if (p.spreadRestYear != null) rows.push({ label: SPREAD_REST_LABEL, value: String(p.spreadRestYear) })

@@ -113,3 +113,29 @@ test('Durchsicht C3/C4: Mietverhältnis mit Ende vor Beginn zählt nicht als Gru
   const warm = vacancyOfUnits([unit('A')], [tenancy('a', 'A', '2024-01-01', '2024-12-31', [{ from: '2024-01', monthlyCents: 70000 }], { costModel: 'inclusive' })], YEAR_2025, 365)
   assert.deepEqual(only(warm, 'A').bases, [{ cents: 70000, tenantName: 'Mieter a', inclusive: true }])
 })
+
+test('Leerstandsmiete (#1199): geht ab ihrem Monat der letzten Miete vor, auch mehrere Werte und ohne Mietverhältnis davor', () => {
+  const rents = [{ from: '2025-06', monthlyCents: 70000 }, { from: '2025-03', monthlyCents: 65000 }]
+  const old = tenancy('t1', 'A', '2020-01-01', '2024-12-31', [{ from: '2020-01', monthlyCents: 50000 }])
+  const a = only(vacancyOfUnits([unit('A', { vacancyRents: rents })], [old], YEAR_2025, 365), 'A')
+  // Januar und Februar 500 €, März bis Mai 650 €, ab Juni 700 €
+  assert.equal(a.lostRentCents, 2 * 50000 + 3 * 65000 + 7 * 70000)
+  assert.deepEqual(a.bases, [
+    { cents: 50000, tenantName: 'Mieter t1', inclusive: false },
+    { cents: 65000, tenantName: '', inclusive: false, ownFrom: '2025-03' },
+    { cents: 70000, tenantName: '', inclusive: false, ownFrom: '2025-06' },
+  ])
+  const never = only(vacancyOfUnits([unit('N', { vacancyRents: rents })], [], YEAR_2025, 365), 'N')
+  assert.deepEqual([never.lostRentCents, never.withoutBasisDays], [3 * 65000 + 7 * 70000, 59])
+  // Ein vermieteter Tag bleibt vermietet
+  const rented = only(vacancyOfUnits([unit('A', { vacancyRents: rents })], [{ ...old, end: null }], YEAR_2025, 365), 'A')
+  assert.deepEqual([rented.lostRentCents, rented.bases], [0, []])
+})
+
+test('Leerstandsmiete (#1199) bei Zimmern: die der Wohnung schätzt die ganz freie Wohnung einmal, sonst schätzen die Zimmer', () => {
+  const own = (monthlyCents: number): Partial<Unit> => ({ vacancyRents: [{ from: '2020-01', monthlyCents }] })
+  const flat = vacancyOfUnits([unit('W', own(90000)), unit('Z', { parentUnitId: 'W', ...own(40000) })], [], YEAR_2025, 365)
+  assert.deepEqual([only(flat, 'W').lostRentCents, only(flat, 'Z').lostRentCents, only(flat, 'Z').coveredByFlatDays], [12 * 90000, 0, 365])
+  const room = vacancyOfUnits([unit('W'), unit('Z', { parentUnitId: 'W', ...own(40000) })], [], YEAR_2025, 365)
+  assert.deepEqual([only(room, 'W').lostRentCents, only(room, 'Z').lostRentCents], [0, 12 * 40000])
+})

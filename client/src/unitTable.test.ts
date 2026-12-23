@@ -208,3 +208,14 @@ describe('Merkmale (#1156)', () => {
     expect(spec.filters?.some((f) => f.group === 'Merkmale')).toBe(false)
   })
 })
+
+test('Schlüssel (#1198): in der Suche und als letzte Spalte von Druck und CSV, nur wenn eine Einheit welche hat', () => {
+  const rows = (lockKeys?: { kind: string; count: number }[]) => unitTableRows([{ propertyId: 'p1', propertyName: 'Haus A', units: [unit('w1', lockKeys ? { lockKeys } : {})], tenancies: [] }], TODAY)
+  const with2 = rows([{ kind: 'Garage', count: 2 }, { kind: 'Keller', count: 1 }])
+  const spec = unitTableSpec({ all: false, floor: false, choices: unitChoices(with2) })
+  const last = spec.columns.at(-1) ?? expect.fail('keine Spalte')
+  const row = with2[0] ?? expect.fail('keine Zeile')
+  expect([last.label, last.in, last.value(row)]).toEqual(['Schlüssel', ['print', 'csv'], '2 × Garage, 1 × Keller'])
+  expect(spec.text(row)).toContain('Garage')
+  expect(unitTableSpec({ all: false, floor: false, choices: unitChoices(rows()) }).columns.some((c) => c.id === 'lockKeys')).toBe(false)
+})

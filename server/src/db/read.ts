@@ -20,7 +20,7 @@
 import { isSpreadYears } from '../../../shared/spread.ts'
 import { and, asc, Column, eq, getTableColumns, inArray, is, ne, sql, type SQL, type SQLWrapper } from 'drizzle-orm'
 import { compareName } from '../../../shared/compareName.ts'
-import type { LandlordVatStep, PrepaymentInvoicedStep, TenancyVatStep, VatByRate, VatConfirmation, AiConsent, AiSettings, AiSlot, Co2Refund, Co2Statement, CostItem, DegreeDayValue, DepositEntry, FrozenFuelCarry, FuelDelivery, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InstallmentPlan, InterimGap, StoredTenantClaim, LawOverride, Meter, MeterRest, MeterRestTarget, MonthlyInfoRow, ParkingMode, Payment, PeriodKey, Property, Reading, RentEntry, SettlementDispatch, Settings, Tenancy, Unit } from '../../../shared/types.ts'
+import type { LockKey, LandlordVatStep, PrepaymentInvoicedStep, TenancyVatStep, VatByRate, VatConfirmation, AiConsent, AiSettings, AiSlot, Co2Refund, Co2Statement, CostItem, DegreeDayValue, DepositEntry, FrozenFuelCarry, FuelDelivery, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InstallmentPlan, InterimGap, StoredTenantClaim, LawOverride, Meter, MeterRest, MeterRestTarget, MonthlyInfoRow, ParkingMode, Payment, PeriodKey, Property, Reading, RentEntry, SettlementDispatch, Settings, Tenancy, Unit } from '../../../shared/types.ts'
 import { readLawOverrides } from './lawOverrides.ts'
 import { readInstallmentPlans } from './installments.ts'
 import { readStoredTenantClaims } from './tenantClaims.ts'
@@ -39,7 +39,7 @@ import { listeningToSql, type Executor } from './client.ts'
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { FROZEN_FORMAT, FROZEN_FORMAT_FIELD, FROZEN_VERSION_FIELD } from '../frozenStand.ts'
 import {
-  aiSlots, baseRents, closedHeatingSettlements, co2Refunds, co2Statements, co2TenantReliefs, degreeDayValues, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, heatingPeriods, closedSettlements, costItemAmounts, costItemCaretaker, costItemSmallRepair, tenancySmallRepair, costItemContract, costItemCommercialShare, costItemDevice, costItemKeyAgreed, equipment, costItemMeterRest, costItemMeterRestBehind, costItemMeterRestSubs, costItemMeterRestUnits, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, depositEntries, unitLocalRents, unitFeatures, unitNoConnection, unitKindChanges, unitUsageChanges, meters, payments,
+  aiSlots, baseRents, closedHeatingSettlements, co2Refunds, co2Statements, co2TenantReliefs, degreeDayValues, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, heatingPeriods, closedSettlements, costItemAmounts, costItemCaretaker, costItemSmallRepair, tenancySmallRepair, costItemContract, costItemCommercialShare, costItemDevice, costItemKeyAgreed, equipment, costItemMeterRest, costItemMeterRestBehind, costItemMeterRestSubs, costItemMeterRestUnits, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, depositEntries, unitLocalRents, unitFeatures, unitNoConnection, unitKindChanges, unitUsageChanges, unitVacancyRents, unitLockKeys, propertyLockKeys, meters, payments,
   flatRates, tenancyDirectCharges, tenancyParking, parkingRents, tenancyCaretakerTasks, tenancyCaretakerFees, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingPrepaymentOverrides, heatingPrepayments, heatingSelfSpans, heatingSeparateSpans, heatingServiceValues, periodChanges, personHistory, prepaymentOverrides, prepayments, properties, readings, settings, tenancies, units,
   interimReadingGaps, heatingEstimates, heatingMonthlyInfo,
   propertyVatStatus, tenancyPrepaymentInvoiced, tenancyVat, tenancyVatConfirmations, vatStatus,
@@ -184,11 +184,14 @@ export async function readProperties(db: Executor): Promise<Property[]> {
   const changes = groupBy(changeRows, (r) => r.propertyId, (r) => r.fromMonth)
   // Umsatzsteuer (#316): der eigene Status eines Objekts ab Tag, nur mit Zeilen.
   const ownStatus = groupBy(await db.select().from(propertyVatStatus).orderBy(asc(propertyVatStatus.propertyId), asc(propertyVatStatus.from)), (r) => r.propertyId, (r): LandlordVatStep => ({ from: r.from, status: r.status }))
+  // Schlüssel (#1198), in der Reihenfolge der Eingabe; nur, wenn es Einträge gibt.
+  const lockKeys = groupBy(await db.select().from(propertyLockKeys).orderBy(asc(propertyLockKeys.propertyId), asc(propertyLockKeys.position)), (r) => r.propertyId, (r): LockKey => ({ kind: r.kind, count: r.count }))
   return rows.map((p) => ({
     id: p.id,
     name: p.name,
     kind: p.kind,
     address: p.address,
+    ...(lockKeys.has(p.id) ? { lockKeys: lockKeys.get(p.id) } : {}),
     // Hier bleibt `null` stehen und wird nicht zu `undefined`: Es heißt „die Vorgabe gilt“ und
     // ist damit eine Auskunft, kein fehlendes Feld.
     landlordName: p.landlordName,
@@ -245,6 +248,11 @@ export async function readUnits(db: Executor): Promise<Unit[]> {
   // Die ortsübliche Miete (#257), nach Monat; nur, wenn es Einträge gibt.
   const localRentRows = await db.select().from(unitLocalRents).orderBy(asc(unitLocalRents.unitId), asc(unitLocalRents.from))
   const localRents = groupBy(localRentRows, (r) => r.unitId, (r) => ({ from: r.from, monthlyCents: r.monthlyCents, source: r.source, sourceDate: r.sourceDate }))
+  // Die Leerstandsmiete (#1199), nach Monat; nur, wenn es Einträge gibt.
+  const vacancyRentRows = await db.select().from(unitVacancyRents).orderBy(asc(unitVacancyRents.unitId), asc(unitVacancyRents.from))
+  const vacancyRents = groupBy(vacancyRentRows, (r) => r.unitId, (r) => ({ from: r.from, monthlyCents: r.monthlyCents }))
+  // Schlüssel (#1198), in der Reihenfolge der Eingabe; nur, wenn es Einträge gibt.
+  const lockKeys = groupBy(await db.select().from(unitLockKeys).orderBy(asc(unitLockKeys.unitId), asc(unitLockKeys.position)), (r) => r.unitId, (r): LockKey => ({ kind: r.kind, count: r.count }))
   // Die Nutzungswechsel (#259), nach Datum; nur, wenn es welche gibt, wie bei den Anschlüssen.
   const usageRows = await db.select().from(unitUsageChanges).orderBy(unitUsageChanges.from)
   const usageChanges = groupBy(usageRows, (r) => r.unitId, (r) => ({ from: r.from, usage: r.usage }))
@@ -268,6 +276,8 @@ export async function readUnits(db: Executor): Promise<Unit[]> {
     // Ebenso nur, wenn es Einträge gibt (#117).
     ...(noConnection.has(u.id) ? { noConnection: noConnection.get(u.id) } : {}),
     ...(localRents.has(u.id) ? { localRents: localRents.get(u.id) } : {}),
+    ...(vacancyRents.has(u.id) ? { vacancyRents: vacancyRents.get(u.id) } : {}),
+    ...(lockKeys.has(u.id) ? { lockKeys: lockKeys.get(u.id) } : {}),
     ...(usageChanges.has(u.id) ? { usageChanges: usageChanges.get(u.id) } : {}),
     // Art der Einheit (#316): nur mit Wert, wie `mea`; ohne Wahl fehlt das Feld, und der Bestand liest sich wie vorher.
     ...(u.kind === null ? {} : { kind: u.kind }),

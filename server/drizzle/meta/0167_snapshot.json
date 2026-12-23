@@ -1,7 +1,11 @@
 {
   "version": "6",
   "dialect": "sqlite",
+<<<<<<< HEAD
   "id": "288f6624-32c7-4d19-930b-3c45845a74e9",
+=======
+  "id": "f9b47966-7910-4794-bccf-c15e64b8ba24",
+>>>>>>> origin/main
   "prevId": "38b0152c-b69c-4983-94ae-983033b39d6f",
   "tables": {
     "ai_slots": {
@@ -10762,6 +10766,7 @@
         }
       }
     },
+<<<<<<< HEAD
     "settlement_dispatches": {
       "name": "settlement_dispatches",
       "columns": {
@@ -10934,6 +10939,8 @@
         }
       }
     },
+=======
+>>>>>>> origin/main
     "tenancies": {
       "name": "tenancies",
       "columns": {
@@ -12694,6 +12701,71 @@
         }
       }
     },
+<<<<<<< HEAD
+=======
+    "unit_vacancy_rents": {
+      "name": "unit_vacancy_rents",
+      "columns": {
+        "unit_id": {
+          "name": "unit_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "from": {
+          "name": "from",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "monthly_cents": {
+          "name": "monthly_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "unit_vacancy_rents_unit_id_units_id_fk": {
+          "name": "unit_vacancy_rents_unit_id_units_id_fk",
+          "tableFrom": "unit_vacancy_rents",
+          "tableTo": "units",
+          "columnsFrom": [
+            "unit_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "unit_vacancy_rents_unit_id_from_pk": {
+          "columns": [
+            "unit_id",
+            "from"
+          ],
+          "name": "unit_vacancy_rents_unit_id_from_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "unit_vacancy_rents_from_valid": {
+          "name": "unit_vacancy_rents_from_valid",
+          "value": "\"from\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]' AND CAST(substr(\"from\", 6, 2) AS INTEGER) BETWEEN 1 AND 12"
+        },
+        "unit_vacancy_rents_monthly_positive": {
+          "name": "unit_vacancy_rents_monthly_positive",
+          "value": "\"monthly_cents\" > 0"
+        }
+      }
+    },
+>>>>>>> origin/main
     "units": {
       "name": "units",
       "columns": {

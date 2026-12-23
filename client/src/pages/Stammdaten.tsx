@@ -66,6 +66,9 @@ import SmallRepairYearView from '../components/SmallRepairYearView'
 import { useToast, useConfirm } from '../components/feedback'
 import MonthField from '../components/MonthField'
 import Table from '../components/Table'
+import LockKeyFields from '../components/LockKeyFields'
+import { UNIT_LOCK_KEY_KINDS } from '../../../shared/lockKeys.ts'
+import VacancyRentFields from '../components/VacancyRentFields'
 import UnitsTable from '../components/UnitsTable'
 import FeatureField from '../components/FeatureField'
 import TableTools, { groupedRows, SortHeader } from '../components/TableTools'
@@ -158,7 +161,7 @@ const formUnitWord = (units: readonly Unit[], f: Pick<UnitForm, 'kind' | 'kindCh
 const newUnitTitle = (w: UnitWord): string => `${w.noun} anlegen`
 
 // Was die Meldung „inzwischen an anderer Stelle geändert“ an der Wohnung beim Namen nennt (staleRecord.ts).
-const UNIT_STALE_FIELDS: StaleFields = { name: 'Name', areaM2: 'Wohnfläche', rooms: 'Zimmer', floor: 'Etage', address: 'Anschrift des Eingangs', propertyId: 'Objekt', kind: 'Art der Einheit', features: 'Merkmale' }
+const UNIT_STALE_FIELDS: StaleFields = { name: 'Name', areaM2: 'Wohnfläche', rooms: 'Zimmer', floor: 'Etage', address: 'Anschrift des Eingangs', propertyId: 'Objekt', kind: 'Art der Einheit', features: 'Merkmale', vacancyRents: 'Leerstandsmiete', lockKeys: 'Schlüssel' }
 
 // Form der Sicherheit (#228) als Auswahl: jeder Wert, den das Formular halten kann, steht in der Liste.
 const DEPOSIT_FORM_OPTIONS: readonly { value: DepositForm | ''; label: string }[] = [
@@ -1871,8 +1874,15 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
                 <button className="btn small secondary field-add" onClick={() => setUnitForm({ ...unitForm, kindChanges: [...unitForm.kindChanges, { from: '', kind: unitForm.kind === 'wohnung' ? 'gewerbe' : 'wohnung' }] })}>+ Umbau ab Datum …</button>
               </div>
             )}
+            {/* Leerstandsmiete (#1199): nicht an einer durchgehend selbst genutzten Einheit, dort gibt es keinen Leerstand */}
+            {(unitForm.usage !== 'eigen' || unitForm.usageChanges.length > 0 || unitForm.vacancyRents.length > 0) && (
+              <VacancyRentFields rows={unitForm.vacancyRents} hasRooms={unitHasRooms} errorOf={unitErrors.field} onRemoved={unitErrors.clear}
+                onChange={(vacancyRents) => setUnitForm({ ...unitForm, vacancyRents })} />
+            )}
             <FeatureField value={{ features: unitForm.features, text: unitForm.featureText }} used={usedFeatures} {...unitErrors.field('features')}
               onChange={(v) => setUnitForm({ ...unitForm, features: v.features, featureText: v.text })} />
+            <LockKeyFields rows={unitForm.lockKeys} kinds={UNIT_LOCK_KEY_KINDS} errorOf={unitErrors.field} onRemoved={unitErrors.clear} onChange={(lockKeys) => setUnitForm({ ...unitForm, lockKeys })}
+              hint="Wie viele es zu dieser Einheit insgesamt gibt, auch die beim Mieter. Schlüssel des ganzen Hauses tragen Sie am Objekt ein." />
             <Field label="Notiz">
               <input value={unitForm.notes} onChange={(e) => setUnitForm({ ...unitForm, notes: e.target.value })} placeholder="z. B. Bodenkammer Nr. 4" />
             </Field>

@@ -1,8 +1,13 @@
 {
   "version": "6",
   "dialect": "sqlite",
+<<<<<<< HEAD
   "id": "04c80c90-6d6e-4bea-acc1-b7a36dd3f233",
   "prevId": "288f6624-32c7-4d19-930b-3c45845a74e9",
+=======
+  "id": "c75d0e0d-bf18-43b2-8edb-6f48652cf213",
+  "prevId": "f9b47966-7910-4794-bccf-c15e64b8ba24",
+>>>>>>> origin/main
   "tables": {
     "ai_slots": {
       "name": "ai_slots",
@@ -9894,6 +9899,78 @@
         }
       }
     },
+<<<<<<< HEAD
+=======
+    "property_lock_keys": {
+      "name": "property_lock_keys",
+      "columns": {
+        "property_id": {
+          "name": "property_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "count": {
+          "name": "count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "property_lock_keys_property_id_properties_id_fk": {
+          "name": "property_lock_keys_property_id_properties_id_fk",
+          "tableFrom": "property_lock_keys",
+          "tableTo": "properties",
+          "columnsFrom": [
+            "property_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "property_lock_keys_property_id_kind_pk": {
+          "columns": [
+            "property_id",
+            "kind"
+          ],
+          "name": "property_lock_keys_property_id_kind_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "property_lock_keys_kind_valid": {
+          "name": "property_lock_keys_kind_valid",
+          "value": "trim(\"kind\") <> ''"
+        },
+        "property_lock_keys_count_positive": {
+          "name": "property_lock_keys_count_positive",
+          "value": "\"count\" > 0"
+        }
+      }
+    },
+>>>>>>> origin/main
     "property_rent_letter_texts": {
       "name": "property_rent_letter_texts",
       "columns": {
@@ -10762,6 +10839,7 @@
         }
       }
     },
+<<<<<<< HEAD
     "settlement_dispatches": {
       "name": "settlement_dispatches",
       "columns": {
@@ -11109,6 +11187,8 @@
         }
       }
     },
+=======
+>>>>>>> origin/main
     "tenancies": {
       "name": "tenancies",
       "columns": {
@@ -12756,6 +12836,78 @@
         }
       }
     },
+<<<<<<< HEAD
+=======
+    "unit_lock_keys": {
+      "name": "unit_lock_keys",
+      "columns": {
+        "unit_id": {
+          "name": "unit_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "count": {
+          "name": "count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "unit_lock_keys_unit_id_units_id_fk": {
+          "name": "unit_lock_keys_unit_id_units_id_fk",
+          "tableFrom": "unit_lock_keys",
+          "tableTo": "units",
+          "columnsFrom": [
+            "unit_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "unit_lock_keys_unit_id_kind_pk": {
+          "columns": [
+            "unit_id",
+            "kind"
+          ],
+          "name": "unit_lock_keys_unit_id_kind_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "unit_lock_keys_kind_valid": {
+          "name": "unit_lock_keys_kind_valid",
+          "value": "trim(\"kind\") <> ''"
+        },
+        "unit_lock_keys_count_positive": {
+          "name": "unit_lock_keys_count_positive",
+          "value": "\"count\" > 0"
+        }
+      }
+    },
+>>>>>>> origin/main
     "unit_no_connection": {
       "name": "unit_no_connection",
       "columns": {
@@ -12869,6 +13021,71 @@
         }
       }
     },
+<<<<<<< HEAD
+=======
+    "unit_vacancy_rents": {
+      "name": "unit_vacancy_rents",
+      "columns": {
+        "unit_id": {
+          "name": "unit_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "from": {
+          "name": "from",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "monthly_cents": {
+          "name": "monthly_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "unit_vacancy_rents_unit_id_units_id_fk": {
+          "name": "unit_vacancy_rents_unit_id_units_id_fk",
+          "tableFrom": "unit_vacancy_rents",
+          "tableTo": "units",
+          "columnsFrom": [
+            "unit_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "unit_vacancy_rents_unit_id_from_pk": {
+          "columns": [
+            "unit_id",
+            "from"
+          ],
+          "name": "unit_vacancy_rents_unit_id_from_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "unit_vacancy_rents_from_valid": {
+          "name": "unit_vacancy_rents_from_valid",
+          "value": "\"from\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]' AND CAST(substr(\"from\", 6, 2) AS INTEGER) BETWEEN 1 AND 12"
+        },
+        "unit_vacancy_rents_monthly_positive": {
+          "name": "unit_vacancy_rents_monthly_positive",
+          "value": "\"monthly_cents\" > 0"
+        }
+      }
+    },
+>>>>>>> origin/main
     "units": {
       "name": "units",
       "columns": {

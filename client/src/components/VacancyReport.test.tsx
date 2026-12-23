@@ -63,8 +63,8 @@ afterEach(() => {
   document.body.classList.remove('print-list')
 })
 
-async function open() {
-  render(<PeriodProvider><PropertyProvider><UIProvider><Berichte units={units} tenancies={[]} onNavigate={vi.fn()} /></UIProvider></PropertyProvider></PeriodProvider>)
+async function open(navigate: Parameters<typeof Berichte>[0]['onNavigate'] = vi.fn()) {
+  render(<PeriodProvider><PropertyProvider><UIProvider><Berichte units={units} tenancies={[]} onNavigate={navigate} /></UIProvider></PropertyProvider></PeriodProvider>)
   const tile = (await screen.findByRole('heading', { name: 'Leerstand und Mietausfall', level: 3 })).closest('li') ?? expect.fail('Kachel fehlt')
   fireEvent.click(within(tile as HTMLElement).getByRole('button', { name: 'Ansehen (Leerstand und Mietausfall)' }))
   return screen.findByRole('region', { name: 'Leerstand und Mietausfall' })
@@ -130,4 +130,14 @@ test('alle Objekte: Summe je Objekt; Rückstand eines anderen Programms oder ohn
   expect(within(report).getByText('Ohne die Mieten von Haus Zwei, die Sie in einem anderen Programm einziehen.')).toBeTruthy()
   expect(within(report).getByText(/Der Mietrückstand fehlt für Haus Drei/)).toBeTruthy()
   expect(within(report).getByText('Noch keine Einheiten angelegt: Haus Zwei, Haus Drei.')).toBeTruthy()
+})
+
+test('#1199: Tage ohne Grundlage führen mit einem Knopf zur Leerstandsmiete der Einheit, geschätzte nicht', async () => {
+  const og = reportOf(2025).units[0] ?? expect.fail('OG')
+  answers = { p1: { units: [og, { ...og, unitId: 'eg', name: 'EG', bases: [], lostRentCents: 0, withoutBasisDays: 184 }] } }
+  const navigate = vi.fn()
+  const drawer = await open(navigate)
+  fireEvent.click(await within(drawer).findByRole('button', { name: 'Leerstandsmiete eintragen: EG' }))
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith('stammdaten', { kind: 'unit', id: 'eg' }))
+  expect(within(drawer).queryByRole('button', { name: 'Leerstandsmiete eintragen: OG' })).toBeNull()
 })
