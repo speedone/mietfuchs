@@ -125,7 +125,8 @@ export type AllocationTenancy = {
 // älter), im Monat der Zahlung vor der Miete des Folgemonats; nach dem Ende des Mietverhältnisses bzw. der Grenze der
 // Schleife vor „ohne Forderung“. Eine Zahlung mit Monat bleibt, wie sie ist (§ 366 Abs. 1 BGB), eine Zahlung vor `from`
 // tilgt wie bisher.
-export type DeferredRent = { from: string; parts: readonly { month: string; cents: number; dueOn: string }[] }
+// `agreedOn`: der gedruckte Tag, nur um Gezahltes zu erkennen (`untrackedArrears` in installments.ts); fehlend wie `from`.
+export type DeferredRent = { from: string; agreedOn?: string; parts: readonly { month: string; cents: number; dueOn: string }[] }
 
 // #790, abschließende Durchsicht S1: Rechnet eine abgeschlossene Abrechnung weniger Vorauszahlungen an als vereinbart
 // („Gezahlte ansetzen“, die Jahreskorrektur), steckt der offene Rest in ihrem Saldo und wird mit ihr gefordert; einen

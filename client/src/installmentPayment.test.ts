@@ -35,6 +35,10 @@ test('nur fällige oder überfällige, nicht gedeckte Raten sind zu erfassen', (
   expect(payableRate(ARREARS, 2, '2026-08-01')).toBe(true)
   expect(payableRate(SETTLEMENT, 1, '2026-12-31')).toBe(false)
   expect(payableRate(SETTLEMENT, 1, '2027-01-01')).toBe(true)
+  // Nur der geführte Teil einer Rate ist zu erfassen (#1185); sonst nichts
+  const partly = (untrackedCents: number): InstallmentPlanView => ({ ...ARREARS, rates: ARREARS.rates.map((r, k) => (k === 1 ? { ...r, untrackedCents } : r)) })
+  expect(payableRate(partly(20000), 1, '2026-07-15')).toBe(true)
+  expect(payableRate(partly(30000), 1, '2026-07-15')).toBe(false)
   // Ist auf die Vereinbarung nichts mehr offen (gedeckelt), gibt es nichts zu erfassen
   expect(payableRate({ ...ARREARS, openCents: 0, capped: true }, 1, '2026-07-15')).toBe(false)
 })

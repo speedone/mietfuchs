@@ -190,13 +190,17 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Müllmeldung: Monate vor dem Eigentumsübergang und nach dem Archivieren zählen nicht mehr; seit Version 0.24.0 standen
   sie als „frei“ oder mit den Bewohnern da. Haben Sie ein Objekt im Lauf eines gemeldeten Jahres gekauft oder verkauft,
   tragen Sie den Tag wie bei der Steuer ein, falls er fehlt, und prüfen Sie dann die Meldung ([#1144](https://github.com/speedone/mietfuchs/issues/1144)).
+- Archivieren: Die Rückfrage nennt einen Mietrückstand jetzt auch, wenn er ganz in Raten vereinbart ist
+  ([#1184](https://github.com/speedone/mietfuchs/issues/1184)).
 - Archivieren: War ein Objekt als verkauft oder übertragen archiviert, standen die Mieten nach dem Übergang im Mietkonto,
   im Cockpit und in der Zahlungserinnerung weiter als offen, solange das Mietverhältnis lief. Jetzt endet das Mietkonto mit
   dem Übergang; das Fenster „Archivieren …“ nennt den letzten Monat, und einen Auszug tragen Sie dafür nicht mehr ein.
   Rückstände von davor bleiben offen, und Miete, die danach noch bei Ihnen eingeht, erfassen Sie wie bisher. Auch schon
   archivierte Objekte stehen damit richtig da. Die Abrechnung des laufenden Zeitraums sagt, dass Vorauszahlungen nach dem
-  Übergang in der Regel an den Erwerber gehen und mitzählen. Bei „selbst genutzt“ und „sonstiges“ ändert sich nichts
-  ([#1161](https://github.com/speedone/mietfuchs/issues/1161)).
+  Übergang in der Regel an den Erwerber gehen und mitzählen. Nennt eine Ratenvereinbarung Mieten nach dem Übergang, zählt
+  dieser Teil weder als gezahlt noch als offen, und das Fenster „Ratenvereinbarung“ sagt, was zu tun ist. Bei „selbst
+  genutzt“ und „sonstiges“ ändert sich nichts ([#1161](https://github.com/speedone/mietfuchs/issues/1161),
+  [#1185](https://github.com/speedone/mietfuchs/issues/1185)).
 - Vergleich mit dem Vorjahr nach einer Umstellung des Abrechnungszeitraums: Ein halbes Jahr neben einem ganzen ergab in „Überblick &
   Vorjahr“ der Kosten, im Cockpit und an Belegen im Eingang eine auffällige Abweichung wie „-50 %“, obwohl sich nichts geändert hatte.
   Mietfuchs vergleicht jetzt nur Zeiträume, die gleich lang sind und im selben Monat beginnen, und nennt in den Kosten und im Cockpit

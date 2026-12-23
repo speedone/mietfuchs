@@ -126,7 +126,7 @@ test('archiveOpenItems: kein Punkt nennt den Übergang als Wechsel; Sätze je Gr
   const [gap] = archiveOpenItems({ openSettlements: [], deposits: [], inboxCount: 0, openClaims: [], reason: 'verkauft', rentArrears: [{ tenancyId: 't1', tenantName: 'Schulz', cents: 1, months: ['2025-10', '2025-12', '2026-01', '2026-02'] }] })
   assert.match(gap?.text ?? '', /\(Oktober 2025, Dezember 2025 bis Februar 2026\)$/)
   const plan = sold.find((i) => i.kind === 'installment')
-  assert.match(plan?.text ?? '', /Ratenvereinbarung Schulz.*Juli 2026.*Ändern oder löschen/)
+  assert.match(plan?.text ?? '', /Ratenvereinbarung Schulz.*Juli 2026.*Löschen Sie sie/)
   const following = sold.find((i) => i.kind === 'tenancy' && i.tenancyId === 't2')
   assert.match(following?.text ?? '', /sofern der Kaufvertrag nichts anderes regelt/)
   assert.match(following?.norm ?? '', /§ 101 Nr\. 2/)

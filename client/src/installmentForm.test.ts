@@ -184,3 +184,16 @@ test('#1119, S6: Mit einem Mietrückstand aus einem anderen Programm sagen die P
   expect(subjectLabel('claim', withArrears)).toBe('Sonstige Forderung (auch Mietrückstand aus einem anderen Programm)')
   expect(subjectLabel('settlement', withArrears)).toBe('Nachzahlung aus einer Abrechnung')
 })
+
+// #1185: Monate, die das Mietkonto nicht mehr führt, sind weder bezahlt noch offen; die Vereinbarung sagt, was damit ist.
+test('nicht mehr geführte Monate: nie „alles bezahlt“, mit Grund und was zu tun ist', async () => {
+  const { arrearsPlanLine, untrackedText } = await import('./installmentForm')
+  const gone = { totalCents: 100000, paidCents: 0, openCents: 0, overdueCents: 0, untracked: [{ reason: 'acquirer' as const, from: '2026-11', cents: 100000 }] }
+  expect(nb(planSummary({ ...gone, agreedOn: '2026-12-01', rates: [{ dueOn: '2027-01-15', cents: 100000, paidCents: 0, untrackedCents: 100000, state: 'untracked' }] })))
+    .toBe('Vereinbart am 01.12.2026: 1.000,00 € in einer Rate. Gezahlt 0,00 €, offen 0,00 €, nicht mehr im Mietkonto 1.000,00 €.')
+  expect(nb(arrearsPlanLine({ ...gone, label: 'Mietrückstand 11/2026' }))).toBe('Ratenvereinbarung: Mietrückstand 11/2026, gesamt 1.000,00 €, gezahlt 0,00 €, Rest 0,00 €, nicht mehr im Mietkonto 1.000,00 €')
+  expect(nb(untrackedText(gone))).toBe('1.000,00 € betreffen Mieten ab November 2026, die nach dem Übergang des Objekts in der Regel dem Erwerber gebühren. Dieser Betrag zählt hier weder als gezahlt noch als offen. Löschen Sie die Vereinbarung.')
+  expect(nb(untrackedText({ openCents: 30000, untracked: [{ reason: 'elsewhere', from: '2026-11', cents: 50000 }] })))
+    .toBe('500,00 € betreffen Mieten ab November 2026, die in einem anderen Programm geführt werden. Dieser Betrag zählt hier weder als gezahlt noch als offen. Löschen Sie die Vereinbarung und legen Sie über den offenen Rest von 300,00 € eine neue an.')
+  expect(untrackedText({ openCents: 0 })).toBeNull()
+})
