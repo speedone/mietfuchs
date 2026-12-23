@@ -4,7 +4,7 @@
    Die Breite hält print-width-check.mjs. */
 .overview-part h3 { margin: var(--space-4) 0 var(--space-1); }
 .overview-sums { display: grid; gap: var(--space-1); margin: var(--space-4) 0 0; }
-.overview-sums-block { display: grid; gap: var(--space-1); margin-bottom: var(--space-3); }
+.overview-sums-block { display: grid; gap: var(--space-1); margin: 0 0 var(--space-3); }
 .overview-sum-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); border-top: 1px solid var(--line); padding-top: var(--space-1); }
 .overview-sums dt, .overview-sums dd { margin: 0; }
 
