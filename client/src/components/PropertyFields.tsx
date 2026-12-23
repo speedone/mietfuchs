@@ -1,6 +1,6 @@
 import type { PropertyKind, Settings } from '../types'
 import { PROPERTY_KIND_LABELS } from '../types'
-import { ACQUISITION_COST_LABEL, ACQUISITION_WARN_LABEL, inheritedFieldHint, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, rentExtraOpen, CABLE_LABELS, COMBINE_HINT, COMBINE_LABEL, RENT_ELSEWHERE_HINT, RENT_ELSEWHERE_LABEL, rentElsewhereSinceText, GROUND_TAX_FILE_NUMBER_MAX, PURCHASE_LABELS, showsRentedPart, showsSpreadRest, TAX_HEADER_FIELDS, TAX_HEADER_LABELS, type CableAnswer, type PropertyField, type PropertyForm, type SpreadRestItem } from '../propertyForm'
+import { ACQUISITION_COST_LABEL, ACQUISITION_WARN_LABEL, inheritedFieldHint, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, rentExtraOpen, CABLE_LABELS, COMBINE_HINT, COMBINE_LABEL, RENT_ELSEWHERE_HINT, RENT_ELSEWHERE_LABEL, rentElsewhereSinceText, GROUND_TAX_FILE_NUMBER_MAX, PURCHASE_LABELS, showsRentedPart, purchaseHints, showsSpreadRest, TAX_HEADER_FIELDS, TAX_HEADER_LABELS, type CableAnswer, type PropertyField, type PropertyForm, type SpreadRestItem } from '../propertyForm'
 import SpreadRestField from './SpreadRestField'
 import Term from './Term'
 import TightMarketField from './TightMarketField'
@@ -93,22 +93,27 @@ export default function PropertyFields({ form, setForm, errors, storedIban, spre
         </div>
       </details>
       {/* #1148: nur für den Bericht „Rendite und Geldfluss“, zugeklappt, solange nichts eingetragen ist. */}
-      <details className="extra-details" open={part === 'purchase' || Object.values(form.purchaseSaved).some((v) => v !== '')} data-autofocus={part === 'purchase' || undefined}>
+      <details className="extra-details" open={part === 'purchase' || part === 'purchaseRented' || Object.values(form.purchaseSaved).some((v) => v !== '')}>
         <summary>Kauf</summary>
-        <p className="muted">Alles freiwillig und nur für den Bericht „Rendite und Geldfluss“. Abrechnung, Mietkonto und Steuer ändern sich dadurch nicht.</p>
+        <p className="muted">
+          Alles freiwillig und nur für den Bericht „Rendite und Geldfluss“. Abrechnung, Mietkonto und Steuer ändern sich dadurch nicht.
+          Der Wert nur des Gebäudes gehört unter „Für die Steuer (Anlage V)“.
+        </p>
         <div className="field-grid">
-          <Field label={PURCHASE_LABELS.purchasePrice} width="s" {...errors.field('purchasePrice')} hint="Haus oder Wohnung mit Grund und Boden, ohne Kaufnebenkosten. Der Wert nur des Gebäudes gehört unter „Für die Steuer (Anlage V)“.">
-            <input inputMode="decimal" value={form.purchasePrice} onChange={(e) => setForm({ ...form, purchasePrice: e.target.value })} />
+          <Field label={PURCHASE_LABELS.purchasePrice} width="s" {...errors.field('purchasePrice')} hint="Mit Grund und Boden, ohne Kaufnebenkosten.">
+            <input inputMode="decimal" data-autofocus={part === 'purchase' || undefined} value={form.purchasePrice} onChange={(e) => setForm({ ...form, purchasePrice: e.target.value })} />
           </Field>
-          <Field label={<><Term id="purchaseCosts">Kaufnebenkosten</Term> (€)</>} width="s" {...errors.field('purchaseCosts')} hint="Etwa Grunderwerbsteuer, Notar, Grundbuch und Makler. In der Mietrendite vor Kosten zählen sie nicht mit.">
+          <Field label={<><Term id="purchaseCosts">Kaufnebenkosten</Term> (€)</>} width="s" {...errors.field('purchaseCosts')} hint="Etwa Grunderwerbsteuer, Notar, Grundbuch und Makler.">
             <input inputMode="decimal" value={form.purchaseCosts} onChange={(e) => setForm({ ...form, purchaseCosts: e.target.value })} />
           </Field>
           {showsRentedPart(selfUse, form) && (
-            <Field label={PURCHASE_LABELS.rentedPurchasePrice} width="s" {...errors.field('rentedPurchasePrice')} hint="Sie nutzen einen Teil selbst: der Anteil am Kaufpreis für die vermieteten Räume, etwa nach Wohnfläche. Auf ihn bezieht sich dann die Rendite.">
-              <input inputMode="decimal" value={form.rentedPurchasePrice} onChange={(e) => setForm({ ...form, rentedPurchasePrice: e.target.value })} />
+            <Field label={PURCHASE_LABELS.rentedPurchasePrice} width="s" {...errors.field('rentedPurchasePrice')}
+              hint={selfUse ? 'Sie nutzen einen Teil selbst: der Anteil am Kaufpreis für die vermieteten Räume, etwa nach Wohnfläche. Auf ihn bezieht sich dann die Rendite.' : 'Zählt nur, wenn Sie einen Teil selbst nutzen. Das ist zurzeit bei keiner Wohnung eingetragen.'}>
+              <input inputMode="decimal" data-autofocus={part === 'purchaseRented' || undefined} value={form.rentedPurchasePrice} onChange={(e) => setForm({ ...form, rentedPurchasePrice: e.target.value })} />
             </Field>
           )}
         </div>
+        <div role="status">{purchaseHints(form).map((t) => <div key={t} className="warn">{t}</div>)}</div>
       </details>
       {/* #96 PR 2 (Entwurf B3): Kopf der Anlage V, zugeklappt, solange nichts eingetragen ist. */}
       <details className="extra-details" open={part === 'tax' || TAX_HEADER_FIELDS.some((f) => form.taxSaved[f] !== '') || form.spreadRestSaved !== '' || form.acquisitionCostSaved !== ''} data-autofocus={part === 'tax' || undefined}>

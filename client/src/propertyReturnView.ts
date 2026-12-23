@@ -8,7 +8,10 @@ import { amount, printTable, reportTable, type ReportColumn, type ReportTable } 
 
 export const RETURN_TITLE = 'Rendite und Geldfluss'
 export const RETURN_EMPTY = 'Noch keine Kaltmiete erfasst. Der Bericht füllt sich, sobald an einem Mietverhältnis eine Kaltmiete steht.'
-export const purchaseButton = (missing: boolean): string => (missing ? 'Kaufpreis eintragen' : 'Kaufpreis bearbeiten')
+// Was sich unter „Kauf“ eintragen lässt, damit eine Rendite dasteht, zugleich das Sprungziel (focus.ts)
+export type MissingPurchase = 'purchase' | 'purchaseRented'
+const PURCHASE_BUTTONS: Record<MissingPurchase, string> = { purchase: 'Kaufpreis eintragen', purchaseRented: 'Kaufpreis des vermieteten Teils eintragen' }
+export const purchaseButton = (missing: MissingPurchase | null): string => (missing === null ? 'Kaufpreis bearbeiten' : PURCHASE_BUTTONS[missing])
 
 export type ReturnPart = { id: string; name: string; data: PropertyReturn }
 export type ReturnBlock = {
@@ -19,10 +22,9 @@ export type ReturnBlock = {
   // Die Rendite des letzten vollen Jahres, für die zugeklappte Zeile
   sum: string
   gap: string
-  // Es fehlt eine Angabe, die sich unter „Kauf“ eintragen lässt
-  missing: boolean
+  missing: MissingPurchase | null
 }
-export type ReturnView = { rows: ReturnRow[]; table: ReportTable; blocks: ReturnBlock[]; years: string; gap: string; missing: boolean; silent: string[] }
+export type ReturnView = { rows: ReturnRow[]; table: ReportTable; blocks: ReturnBlock[]; years: string; gap: string; missing: MissingPurchase | null; open: { id: string; name: string; missing: MissingPurchase }[]; silent: string[] }
 
 const COLUMNS: readonly ReportColumn<ReturnRow>[] = [
   { label: 'Jahr', lines: (r) => [String(r.year)] },
@@ -43,13 +45,17 @@ export function returnView(parts: readonly ReturnPart[], range: YearRange | null
   const each = parts.map((p, i): ReturnBlock => {
     const data = named[i]
     const rows = data ? rowsOf([data]) : []
-    const running = new Set(p.data.years.flatMap((y) => (y.running ? [y.year] : [])))
-    const last = rows.filter((r) => r.yieldHundredths !== null && !running.has(r.year)).at(-1) ?? rows.filter((r) => r.yieldHundredths !== null).at(-1)
+    // Voll ist ein Jahr nur mit ganzer Besitzzeit und erfasster Miete; gibt es keines, sagt die Zeile, was dem gezeigten fehlt
+    const partial = new Map(p.data.years.filter((y) => y.running || y.from || y.to || y.rentFrom).map((y) => [y.year, y.running ? ' (laufendes Jahr)' : ' (Teiljahr)']))
+    const rated = rows.filter((r) => r.yieldHundredths !== null)
+    const last = rated.filter((r) => !partial.has(r.year)).at(-1) ?? rated.at(-1)
+    // Das jüngste Jahr entscheidet, denn nach ihm richtet sich, was heute einzutragen ist
+    const gap = p.data.years.filter((y) => inRange(y.year, range) && (y.gap === 'price' || y.gap === 'rentedPrice')).at(-1)?.gap
     return {
       id: p.id, name: p.name, rows, table: tableOf(`${RETURN_TITLE}: ${p.name}`, rows),
-      sum: last ? `Mietrendite vor Kosten ${last.year}: ${yieldText(last.yieldHundredths)}` : 'ohne Rendite',
+      sum: last ? `Mietrendite vor Kosten ${last.year}${partial.get(last.year) ?? ''}: ${yieldText(last.yieldHundredths)}` : 'ohne Rendite',
       gap: archiveGapText(p.data.archivedOn, rows.map((r) => r.year), range, 'Kaltmiete'),
-      missing: p.data.years.some((y) => inRange(y.year, range) && (y.gap === 'price' || y.gap === 'rentedPrice')),
+      missing: gap === 'price' ? 'purchase' : gap === 'rentedPrice' ? 'purchaseRented' : null,
     }
   })
   const rows = rowsOf(named)
@@ -57,7 +63,9 @@ export function returnView(parts: readonly ReturnPart[], range: YearRange | null
   const only = several ? undefined : each[0]
   return {
     rows, table: tableOf(`${RETURN_TITLE}: ${place}`, rows), blocks: several && grouped ? each.filter((b) => b.rows.length > 0) : [],
-    years: first && last ? spanText({ from: first.year, to: last.year }) : '', gap: only?.gap ?? '', missing: only?.missing ?? false,
+    years: first && last ? spanText({ from: first.year, to: last.year }) : '', gap: only?.gap ?? '', missing: only?.missing ?? null,
+    // Ohne Abschnitte je Objekt der einzige Weg zum Eintragen
+    open: several && !grouped ? each.flatMap((b) => (b.missing ? [{ id: b.id, name: b.name, missing: b.missing }] : [])) : [],
     silent: several ? each.filter((b) => b.rows.length === 0).map((b) => b.name) : [],
   }
 }

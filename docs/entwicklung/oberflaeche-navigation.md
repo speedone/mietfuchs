@@ -163,7 +163,8 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   Umsatzsteuer, und nur aus der Besitzzeit (`ownedWindow`, `rentTransferFrom`). Geteilt und addiert wird einmal in
   shared/propertyReturn.ts, für Ansicht, Blatt und Datei: Beträge, nie Prozente, und ohne Kaufpreis zählt ein Objekt auch mit seiner Miete
   nicht. Der Kaufpreis des vermieteten Teils gilt für die letzte Aufteilung mit Eigennutzung; war sie anders oder wechselt sie im Jahr, steht
-  der Grund statt einer Rendite. Gelesen werden die Angaben nur hier. Weitere Kennzahlen bekommen Spalten am Ende.
+  der Grund statt einer Rendite. Jahre ohne Mietverhältnis seit dem Kauf zählen mit 0 €, Jahre mit einem Mietverhältnis ohne
+  Kaltmiete fehlen; was der Summe fehlt, nennt sie (`invariant-rendite.test.ts`). Gelesen werden die Angaben nur hier. Weitere Kennzahlen bekommen Spalten am Ende.
 - **Verbrauch je Wohnung** (#1147, `consumption`, [ConsumptionReport.tsx](../../client/src/components/ConsumptionReport.tsx), Logik in
   [consumptionView.ts](../../client/src/consumptionView.ts)): lädt `GET /api/unit-consumption/:period` je Objekt und Zeitraum wie
   `costsOverview`. Je Zählerart eine Tabelle, Hauszähler in einer eigenen und in keiner Summe. Eine Summe gibt es nur je Objekt, bei

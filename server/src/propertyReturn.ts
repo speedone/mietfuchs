@@ -9,6 +9,10 @@
 //
 // **Welcher Kaufpreis**: ohne Eigennutzung der ganze, sonst der des vermieteten Teils. Der gilt für eine Aufteilung; wechselt sie im Jahr
 // oder war sie früher anders als zuletzt, gibt es keinen passenden, und statt einer falschen Rendite steht der Grund da.
+//
+// **Leerstand ist eine Null, eine fehlende Angabe nicht**: Ab dem Kauf zählt jedes Jahr ohne Mietverhältnis mit 0 € und ist benannt, sonst
+// fehlte das Haus in der Summe mehrerer mit seinem Kaufpreis. Läuft ein Mietverhältnis ohne erfasste Kaltmiete, beginnt der Bericht erst
+// mit ihr.
 import type { Property } from '../../shared/types.ts'
 import type { PropertyReturn, PropertyReturnYear } from '../../shared/propertyReturn.ts'
 import { monthShare, monthSollWithVat, overlapDays, vatMonthOf } from '../../shared/monthRate.ts'
@@ -35,6 +39,11 @@ function rentOfMonth(t: SnapshotTenancy, month: string): number {
 
 // Die selbst genutzten Einheiten an einem Tag, als Text zum Vergleichen; '' ohne Eigennutzung
 const selfUsedOn = (units: readonly SnapshotUnit[], day: string): string => units.filter((u) => usageAt(u, day) === 'eigen').map((u) => u.id).sort(compareText).join('\n')
+// Nutzt der Vermieter an diesem Tag alles selbst? Dann gibt es keinen vermieteten Teil
+const allSelfUsedOn = (units: readonly SnapshotUnit[], day: string): boolean => {
+  const usages = units.map((u) => usageAt(u, day)).filter((u) => u !== 'ausgenommen')
+  return usages.length > 0 && usages.every((u) => u === 'eigen')
+}
 
 export function propertyReturnOf({ property, snapshot: { units, tenancies, ownership }, today }: PropertyReturnInput): PropertyReturn {
   const thisYear = Number(today.slice(0, 4))
@@ -42,20 +51,26 @@ export function propertyReturnOf({ property, snapshot: { units, tenancies, owner
   // Der Mietbeginn auf den Tag des Übergangs gekürzt; wer davor auszog, zählt nicht
   const owned = tenancies.filter((t) => bought === undefined || t.end === null || t.end >= bought).map((t) => (bought !== undefined && t.start < bought ? { ...t, start: bought } : t))
 
-  // Der Stand, für den der Kaufpreis des vermieteten Teils eingetragen ist: der letzte mit Eigennutzung bis heute
-  const changes = [...new Set(units.flatMap((u) => usageChangesOf(u).map((c) => c.from)))].filter((d) => d <= today).sort(compareText)
-  const entered = ['0000-01-01', ...changes].map((d) => selfUsedOn(units, d)).filter((s) => s !== '').at(-1) ?? ''
+  // Ein geplanter Wechsel im laufenden Jahr zählt wie die Miete bis 31.12., sonst spränge die Rendite an seinem Tag
+  const changes = [...new Set(units.flatMap((u) => usageChangesOf(u).map((c) => c.from)))].filter((d) => d <= `${thisYear}-12-31`).sort(compareText)
+  // Der Stand, für den der Kaufpreis des vermieteten Teils eingetragen ist: der letzte mit einem selbst genutzten Teil bis heute
+  const entered = ['0000-01-01', ...changes].filter((d) => d <= today && !allSelfUsedOn(units, d)).map((d) => selfUsedOn(units, d)).filter((s) => s !== '').at(-1) ?? ''
   const priceOf = (from: string, to: string): Pick<PropertyReturnYear, 'priceCents' | 'gap' | 'rentedPart'> => {
     const states = new Set([from, ...changes.filter((d) => d > from && d <= to)].map((d) => selfUsedOn(units, d)))
     const [state = ''] = states
+    if (states.size === 1 && allSelfUsedOn(units, from)) return { priceCents: null, gap: 'allSelfUsed' }
     if (states.size > 1 || (state !== '' && state !== entered)) return { priceCents: null, gap: 'selfUseChanged' }
     if (state !== '') return property.rentedPurchasePriceCents != null ? { priceCents: property.rentedPurchasePriceCents, rentedPart: true } : { priceCents: null, gap: 'rentedPrice' }
     return property.purchasePriceCents != null ? { priceCents: property.purchasePriceCents } : { priceCents: null, gap: 'price' }
   }
 
   const starts = owned.flatMap((t) => [...(t.baseRents ?? []), ...(t.parkingRents ?? [])].map((s) => Number((s.from > t.start ? s.from : t.start).slice(0, 4)))).filter((y) => y >= PLAUSIBLE_FROM)
+  // Ohne ein einziges Mietverhältnis nur, wenn etwas zu vermieten ist; mit Mietverhältnissen ohne Kaltmiete gibt es nichts zu zeigen
+  const rentable = starts.length > 0 || (owned.length === 0 && [bought ?? '', ...changes].some((d) => units.some((u) => usageAt(u, d) === 'vermietet')))
+  const boughtYear = bought === undefined ? null : Number(bought.slice(0, 4))
+  const first = !rentable ? thisYear + 1 : boughtYear !== null && boughtYear >= PLAUSIBLE_FROM ? boughtYear : starts.length > 0 ? Math.min(...starts) : thisYear + 1
   const years: PropertyReturnYear[] = []
-  for (let year = starts.length > 0 ? Math.min(...starts) : thisYear + 1; year <= thisYear; year++) {
+  for (let year = first; year <= thisYear; year++) {
     const window = ownedWindow(ownership, year)
     if (window && isEmptyWindow(window)) break
     const { from, to } = window ?? { from: `${year}-01-01`, to: `${year}-12-31` }
@@ -63,22 +78,23 @@ export function propertyReturnOf({ property, snapshot: { units, tenancies, owner
     const rents = owned.filter((t) => overlapDays(t.start, t.end, from, to) > 0).map((t) => ({ t, byMonth: months.map((m) => rentOfMonth(t, m)) }))
     const sumOf = (list: readonly number[]): number => list.reduce((a, c) => a + c, 0)
     const rentCents = rents.reduce((a, r) => a + sumOf(r.byMonth), 0)
-    if (years.length === 0 && rentCents === 0) continue
+    if (years.length === 0 && rentCents === 0 && (bought === undefined || rents.length > 0)) continue
     // Nach dem Archivieren steht ein Jahr ohne Miete nicht mehr da
     if (rentCents === 0 && property.archivedOn && compareText(property.archivedOn, `${year}-01-01`) < 0) continue
     const firstDay = years.length === 0 && bought === undefined ? firstRentDay(rents, months) : null
     const paying = rents.filter((r) => sumOf(r.byMonth) !== 0)
     const inclusive = paying.filter(({ t }) => t.costModel === 'inclusive' || t.heatingModel === 'inclusive').map(({ t }) => t.tenantName)
     const withoutRent = rents.filter((r) => sumOf(r.byMonth) === 0).map(({ t }) => t.tenantName)
+    const price = priceOf(from, to)
     years.push({
-      year, rentCents, ...priceOf(from, to),
+      year, rentCents, ...price, ...(rents.length === 0 && price.gap !== 'allSelfUsed' && !owned.some((t) => t.start < from) ? { noTenancy: true as const } : {}),
       ...(from > `${year}-01-01` ? { from } : {}), ...(to < `${year}-12-31` ? { to } : {}),
       ...(firstDay !== null && firstDay > `${year}-01-01` ? { rentFrom: firstDay } : {}),
       ...(year === thisYear ? { running: true as const } : {}),
       ...(inclusive.length > 0 ? { inclusive } : {}), ...(withoutRent.length > 0 ? { withoutRent } : {}),
     })
   }
-  return { propertyId: property.id, propertyName: property.name, ...(property.archivedOn ? { archivedOn: property.archivedOn } : {}), years }
+  return { propertyId: property.id, propertyName: property.name, ...(property.archivedOn ? { archivedOn: property.archivedOn } : {}), ...(bought !== undefined ? { ownedFrom: bought } : {}), years }
 }
 
 // Der erste Tag mit Miete im ersten Jahr: im ersten Monat mit Miete der Einzug, sonst der Monatserste

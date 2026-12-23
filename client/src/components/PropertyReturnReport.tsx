@@ -6,7 +6,7 @@ import { api } from '../api'
 import { saveBlob } from '../download'
 import { useSwitchTo } from '../period'
 import { withProperty } from '../property'
-import { purchaseButton, RETURN_EMPTY, RETURN_TITLE, returnFileBlocks, returnPrint, returnView, returnYears, silentReturnText } from '../propertyReturnView'
+import { purchaseButton, type MissingPurchase, RETURN_EMPTY, RETURN_TITLE, returnFileBlocks, returnPrint, returnView, returnYears, silentReturnText } from '../propertyReturnView'
 import { placeText, spanText } from '../reportFilter'
 import { useReportSelection } from '../reportFilterState'
 import { exportedText, reportFacts, reportFilename } from '../reportOutput'
@@ -24,10 +24,11 @@ import Term from './Term'
 
 const fetchReturn = (propertyId: string, signal: AbortSignal): Promise<PropertyReturn> => api<PropertyReturn>(withProperty('/api/property-return', propertyId), { signal })
 
-function PurchaseButton({ missing, name, onClick }: { missing: boolean; name: string | null; onClick: () => void }) {
+// `shown`: Der Name des Objekts steht sichtbar im Knopf, wo keine Überschrift ihn nennt
+function PurchaseButton({ missing, name, shown = false, onClick }: { shown?: boolean; missing: MissingPurchase | null; name: string | null; onClick: () => void }) {
   return (
     <div className="no-print">
-      <button type="button" className={`btn small ${missing ? 'secondary' : 'ghost'}`} onClick={onClick}>{purchaseButton(missing)}{name !== null && <span className="sr-only">{`: ${name}`}</span>}</button>
+      <button type="button" className={`btn small ${missing ? 'secondary' : 'ghost'}`} onClick={onClick}>{purchaseButton(missing)}{name !== null && <span className={shown ? undefined : 'sr-only'}>{`: ${name}`}</span>}</button>
     </div>
   )
 }
@@ -49,7 +50,7 @@ export default function PropertyReturnReport({ onClose, onNavigate }: ReportView
     toast(exportedText(RETURN_TITLE, sel, failed))
   }
   const print = () => returnPrint(view, place, reportFacts(sel, failed, [{ label: 'Kalenderjahre', value: view.years }]))
-  const edit = async (id: string) => { if (await switchTo(id, undefined)) onNavigate('stammdaten:objekt', { kind: 'property', part: 'purchase' }) }
+  const edit = async (id: string, missing: MissingPurchase | null) => { if (await switchTo(id, undefined)) onNavigate('stammdaten:objekt', { kind: 'property', part: missing ?? 'purchase' }) }
   return (
     <ReportFrame title={RETURN_TITLE} subtitle="Je Kalenderjahr die vereinbarte Kaltmiete im Verhältnis zu Ihrem Kaufpreis." onClose={onClose}>
       <ReportBar sel={sel} groups={[]} ranges={[]} rows={0} dataYears={returnYears(parts)} print={hasData ? print : null} csv={hasData ? csv : null} wait={fresh ? null : WAIT_TEXT} />
@@ -60,17 +61,18 @@ export default function PropertyReturnReport({ onClose, onNavigate }: ReportView
           {shown.none && <p className="empty m-0">{NO_PROPERTY_TEXT}</p>}
           <ReportFailures failed={shown.failed} retry={retryFrom(retry)} />
           {shown.loaded && v.rows.length === 0 && <p className="empty m-0">{shown.range ? `Für ${spanText(shown.range)} gibt es zu dieser Auswahl keine Zahlen.` : RETURN_EMPTY}</p>}
-          {shown.loaded && !shown.several && <PurchaseButton missing={v.missing} name={null} onClick={() => void edit(shown.id)} />}
+          {shown.loaded && !shown.several && <PurchaseButton missing={v.missing} name={null} onClick={() => void edit(shown.id, v.missing)} />}
           {v.rows.length > 0 && (
             <>
               {shown.failed.length > 0 && <p className="m-0">{`Die Summe ist ${missingText(shown.failed)}.`}</p>}
               {v.blocks.length > 0 && <h3 className="m-0">Summe der Objekte</h3>}
               <ReportTable table={v.table} />
+              {v.open.length > 0 && <div className="row">{v.open.map((o) => <PurchaseButton key={o.id} missing={o.missing} name={o.name} shown onClick={() => void edit(o.id, o.missing)} />)}</div>}
               {silent && <p className="muted m-0">{silent}</p>}
               {v.gap && <p className="m-0">{v.gap}</p>}
               <ReportSections count={v.blocks.length}>{v.blocks.map((b) => (
                 <ReportSection key={b.id} name={b.name} sum={b.sum} count={v.blocks.length} className="stack">
-                  <PurchaseButton missing={b.missing} name={b.name} onClick={() => void edit(b.id)} />
+                  <PurchaseButton missing={b.missing} name={b.name} onClick={() => void edit(b.id, b.missing)} />
                   <ReportTable table={b.table} />
                   {b.gap && <p className="m-0">{b.gap}</p>}
                 </ReportSection>

@@ -2503,6 +2503,7 @@ export const GLOSSARY = {
     needed: 'Im Bericht „Rendite und Geldfluss“, sobald beim Objekt unter „Kauf“ ein Kaufpreis steht.',
     more: [
       { heading: 'Bezug', text: 'Gerechnet wird mit dem Preis, den Sie gezahlt haben, nicht mit dem heutigen Wert. Bei einem lange zurückliegenden Kauf ist die Zahl deshalb hoch, ohne dass sich das Haus heute zu diesem Preis kaufen ließe.' },
+      { heading: 'Leerstand', text: 'Leere Zeiten senken die Zahl. Steht beim Objekt unter „Für die Steuer (Anlage V)“, wann es auf Sie überging, zählen auch die Jahre vor der ersten Vermietung, mit 0 €.' },
       { heading: 'Eigennutzung', text: 'Bewohnen Sie einen Teil selbst, bezieht Mietfuchs die Miete auf den Kaufpreis des vermieteten Teils. Fehlt er, steht ein Strich.' },
       { heading: 'Kauf oder Verkauf im Jahr', text: 'Es zählen nur die Monate, in denen Ihnen die Miete zusteht. Mietfuchs rechnet sie nicht auf ein Jahr hoch, die Zahl ist dann entsprechend kleiner und so gekennzeichnet.' },
       { heading: 'Mehrere Objekte', text: 'Mieten und Kaufpreise werden erst zusammengezählt und dann geteilt. Ein Objekt ohne Kaufpreis zählt mit keinem von beiden und wird genannt.' },

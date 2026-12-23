@@ -248,6 +248,20 @@ export function purchaseBody(form: PurchaseForm & { purchaseSaved: PurchaseForm 
 }
 // Bei Eigennutzung, auch früherer oder geplanter, oder wenn schon etwas eingetragen ist (sonst ließe es sich nicht mehr leeren)
 export const showsRentedPart = (selfUse: boolean, form: { purchaseSaved: PurchaseForm }): boolean => selfUse || form.purchaseSaved.rentedPurchasePrice !== ''
+// Beträge, die nach einem Tippfehler aussehen („400“ statt 400.000): genannt, nie gesperrt, denn eine Garage kann wenig kosten
+const PRICE_LOW_CENTS = 100_000
+const PRICE_HIGH_CENTS = 10_000_000_000
+export function purchaseHints(form: PurchaseForm): string[] {
+  const [price, costs] = [parseEuro(form.purchasePrice), parseEuro(form.purchaseCosts)]
+  const hints = (['purchasePrice', 'rentedPurchasePrice'] as const).flatMap((f) => {
+    const cents = parseEuro(form[f])
+    if (cents === null || cents <= 0) return []
+    const name = PURCHASE_LABELS[f].replace(' (€)', '')
+    if (cents < PRICE_LOW_CENTS) return [`${name}: Das sind nur ${fmtEuro(cents)}. Fehlen Nullen?`]
+    return cents > PRICE_HIGH_CENTS ? [`${name}: Das sind ${fmtEuro(cents)}. Sind es zu viele Nullen?`] : []
+  })
+  return price !== null && price > 0 && costs !== null && costs > price ? [...hints, 'Die Kaufnebenkosten sind höher als der Kaufpreis. Stimmt das?'] : hints
+}
 export const hasSelfUse = (units: readonly Pick<Unit, 'participates' | 'selfUsed' | 'usageChanges'>[]): boolean => units.some((u) => baseUsage(u) === 'eigen' || usageChangesOf(u).some((c) => c.usage === 'eigen'))
 
 // ---------- Vorzeitiges Ende der Verteilung (§ 82b Abs. 2 EStDV, #262 PR 4, Entwurf E-7) ----------

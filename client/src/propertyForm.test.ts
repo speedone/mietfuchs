@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest'
 import type { Property } from './types'
 import { periodKey } from '../../shared/period.ts'
-import { EMPTY_PROPERTY_FORM, inheritedFieldHint, inheritQuestion, fileNumberDigits, SPREAD_REST_LABEL, showsSpreadRest, spreadRestChange, spreadRestOptions, hasTaxHeader, headerDateText, propertyBody, propertySummary, propertyRentRows, propertyToForm, hasSelfUse, showsRentedPart, rentExtraOpen, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, STATE_OPTIONS, STATE_UNKNOWN_LABEL, stateFromSelect, stateNote, type PropertyForm } from './propertyForm'
+import { EMPTY_PROPERTY_FORM, inheritedFieldHint, inheritQuestion, fileNumberDigits, SPREAD_REST_LABEL, showsSpreadRest, spreadRestChange, spreadRestOptions, hasTaxHeader, headerDateText, propertyBody, propertySummary, propertyRentRows, propertyToForm, hasSelfUse, showsRentedPart, purchaseHints, rentExtraOpen, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, STATE_OPTIONS, STATE_UNKNOWN_LABEL, stateFromSelect, stateNote, type PropertyForm } from './propertyForm'
 
 const form = (over: Partial<PropertyForm>): PropertyForm => ({
   name: 'Haus', address: 'Weg 1', kind: 'mfh', own: false, landlordName: '', iban: '', paymentDeadlineDays: '', landlordAddress: '', landlordContact: '', cable: 'unbekannt', tightMarket: 'unbekannt', tightMarketFrom: '', tightMarketTo: '', state: '', rentCap: 'unbekannt', combine: false, rentElsewhere: false, rentElsewhereSaved: false, lockKeys: [], lockKeysSaved: [],
@@ -340,6 +340,15 @@ describe('Kauf (#1148)', () => {
     expect(fieldsOf(propertyBody(form({ purchasePrice: '0', purchaseCosts: 'viel' })))).toEqual(['purchasePrice', 'purchaseCosts'])
     expect(fieldsOf(propertyBody(form({ purchasePrice: '100', rentedPurchasePrice: '101' })))).toEqual(['rentedPurchasePrice'])
     expect(fieldsOf(propertyBody(form({ purchasePrice: '100', rentedPurchasePrice: '100' })))).toEqual([])
+  })
+  test('auffällige Beträge: ein Hinweis, keine Sperre', () => {
+    const hints = (o: Partial<PropertyForm>) => purchaseHints(form(o)).map((t) => t.replace(/\u00a0/g, ' '))
+    expect(hints({ purchasePrice: '400' })).toEqual(['Kaufpreis gesamt: Das sind nur 400,00 €. Fehlen Nullen?'])
+    expect(hints({ rentedPurchasePrice: '200' })).toEqual(['Kaufpreis des vermieteten Teils: Das sind nur 200,00 €. Fehlen Nullen?'])
+    expect(hints({ purchasePrice: '4.000.000.000' })).toEqual(['Kaufpreis gesamt: Das sind 4.000.000.000,00 €. Sind es zu viele Nullen?'])
+    expect(hints({ purchasePrice: '40.000', purchaseCosts: '42.000' })).toEqual(['Die Kaufnebenkosten sind höher als der Kaufpreis. Stimmt das?'])
+    expect(hints({ purchasePrice: '400.000', purchaseCosts: '0', rentedPurchasePrice: '200.000' })).toEqual([])
+    expect(hints({ purchasePrice: 'x' })).toEqual([])
   })
   test('die Karte nennt den Kauf nur mit einer Angabe', () => {
     const p: Property = { id: 'o', name: 'Haus', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }

@@ -43,3 +43,19 @@ test('Sprung aus dem Bericht: aufgeklappt, bei Eigennutzung mit dem vermieteten 
   expect(section(drawer).open).toBe(true)
   expect(within(drawer).getByLabelText(/^Kaufpreis des vermieteten Teils/)).toBeTruthy()
 })
+
+test('Sprung zum vermieteten Teil: der Fokus steht in diesem Feld', async () => {
+  show({ selfUse: true, focus: { kind: 'property', part: 'purchaseRented' } })
+  const drawer = await screen.findByRole('dialog')
+  expect(section(drawer).open).toBe(true)
+  await waitFor(() => expect(document.activeElement).toBe(within(drawer).getByLabelText(/^Kaufpreis des vermieteten Teils/)))
+})
+
+test('ein auffällig kleiner Betrag wird genannt und lässt sich trotzdem speichern', async () => {
+  show({ focus: { kind: 'property', part: 'purchase' } })
+  const drawer = await screen.findByRole('dialog')
+  fireEvent.change(within(drawer).getByLabelText(/^Kaufpreis gesamt/), { target: { value: '400' } })
+  expect(within(drawer).getByText(/nur 400,00/)).toBeTruthy()
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(sent[0]).toMatchObject({ purchasePriceCents: 40_000 }))
+})

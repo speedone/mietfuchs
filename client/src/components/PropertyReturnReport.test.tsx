@@ -72,3 +72,14 @@ test('ohne Kaufpreis ein Strich; „Kaufpreis eintragen“ öffnet „Objekt bea
   fireEvent.click(within(report).getByRole('button', { name: 'Kaufpreis eintragen: Haus Zwei' }))
   await waitFor(() => expect(navigate).toHaveBeenCalledWith('stammdaten:objekt', { kind: 'property', part: 'purchase' }))
 })
+
+test('ohne Gruppierung: jedes Objekt ohne Kaufpreis hat seinen Weg zum Eintragen, beim fehlenden Feld', async () => {
+  properties = [property, { ...property, id: 'p2', name: 'Haus Zwei' }]
+  answers.p2 = [{ year: 2025, rentCents: 1_000_000, priceCents: null, gap: 'rentedPrice' }]
+  const navigate = vi.fn()
+  const report = await open(navigate)
+  fireEvent.change(await within(report).findByRole('combobox', { name: 'Objekte' }), { target: { value: 'all' } })
+  fireEvent.change(within(report).getByRole('combobox', { name: 'Gruppieren nach' }), { target: { value: 'none' } })
+  fireEvent.click(await within(report).findByRole('button', { name: 'Kaufpreis des vermieteten Teils eintragen: Haus Zwei' }))
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith('stammdaten:objekt', { kind: 'property', part: 'purchaseRented' }))
+})

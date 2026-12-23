@@ -10,6 +10,7 @@ import { andList } from './wording.ts'
 export type ReturnGap =
   | 'price' // Kaufpreis fehlt
   | 'rentedPrice' // Eigennutzung, Kaufpreis des vermieteten Teils fehlt
+  | 'allSelfUsed' // nichts vermietet, also auch kein vermieteter Teil
   | 'selfUseChanged' // selbst Genutztes wechselt im Jahr oder war anders als beim eingetragenen vermieteten Teil
 export type PropertyReturnYear = {
   year: number
@@ -24,13 +25,15 @@ export type PropertyReturnYear = {
   to?: string
   // Erstes Jahr ohne Tag des Übergangs: ab hier ist Miete erfasst
   rentFrom?: string
+  // Seit dem Kauf noch kein Mietverhältnis erfasst: zählt als Leerstand
+  noTenancy?: true
   // Laufendes Jahr: Miete laut Vertrag bis zum Jahresende
   running?: true
   // Mieter, deren Miete Betriebskosten enthält, und Mieter ohne Kaltmiete in diesem Jahr
   inclusive?: string[]
   withoutRent?: string[]
 }
-export type PropertyReturn = { propertyId: string; propertyName: string; archivedOn?: string; years: PropertyReturnYear[] }
+export type PropertyReturn = { propertyId: string; propertyName: string; archivedOn?: string; ownedFrom?: string; years: PropertyReturnYear[] }
 
 // `priceCents` in einer Summe: nur der Objekte, die im Jahr Miete und Kaufpreis haben
 export type ReturnRow = { year: number; rentCents: number; priceCents: number | null; yieldHundredths: number | null; notes: string[] }
@@ -48,6 +51,7 @@ export const yieldText = (hundredths: number | null): string => (hundredths === 
 const GAP_TEXT: Record<ReturnGap, string> = {
   price: 'Kaufpreis fehlt',
   rentedPrice: 'Kaufpreis des vermieteten Teils fehlt',
+  allSelfUsed: 'ganz selbst genutzt',
   selfUseChanged: 'was Sie selbst nutzen, hat sich geändert, dafür gibt es keinen passenden Kaufpreis',
 }
 const capital = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
@@ -57,6 +61,7 @@ function notesOf(y: PropertyReturnYear): string[] {
   const span = y.from && y.to ? `Nur ${germanDate(y.from)} bis ${germanDate(y.to)}, nicht hochgerechnet.` : y.from ? `Nur ab ${germanDate(y.from)}, nicht hochgerechnet.` : y.to ? `Nur bis ${germanDate(y.to)}, nicht hochgerechnet.` : null
   return [
     ...(span ? [span] : []),
+    ...(y.noTenancy ? ['Noch kein Mietverhältnis erfasst, als Leerstand gezählt.'] : []),
     ...(y.rentFrom ? [`Miete erst ab ${germanDate(y.rentFrom)} erfasst, nicht hochgerechnet.`] : []),
     ...(y.rentedPart ? ['Kaufpreis des vermieteten Teils.'] : []),
     ...(y.inclusive ? [`Miete enthält Betriebskosten: ${y.inclusive.join(', ')}.`] : []),
@@ -79,12 +84,18 @@ export function returnRows(parts: readonly PropertyReturn[]): ReturnRow[] {
     const missing = gaps.map((gap) => (several
       ? `${priced.length > 0 ? 'Ohne ' : ''}${andList(cells.filter(({ y }) => y.gap === gap).map((c) => c.name))}: ${GAP_TEXT[gap]}.`
       : `${capital(GAP_TEXT[gap])}.`))
+    // Ein Objekt, das in diesem Jahr keine Zeile hat, fehlt der Summe: benannt, außer es gehörte dem Vermieter da noch nicht oder nicht mehr
+    const silent = several ? parts.filter((p) => {
+      const first = p.years[0]?.year
+      return (first === undefined || year < first) && !(p.ownedFrom !== undefined && Number(p.ownedFrom.slice(0, 4)) > year)
+    }).map((p) => p.propertyName) : []
+    if (silent.length > 0) missing.push(`Ohne ${andList(silent)}: keine Kaltmiete erfasst.`)
     const own = counted.flatMap(({ name, y }) => notesOf(y).map((n) => (several ? `${name}: ${n}` : n)))
-    return { year, rentCents, priceCents, yieldHundredths: yieldOf(rentCents, priceCents), notes: [...missing, ...own, ...(cells.some(({ y }) => y.running) ? [RUNNING_NOTE] : [])] }
+    return { year, rentCents, priceCents, yieldHundredths: yieldOf(rentCents, priceCents), notes: [...missing, ...own, ...(cells.some(({ y }) => y.running && !y.to) ? [RUNNING_NOTE] : [])] }
   })
 }
 
 // Was die Zahlen sind und was nicht: an der Ansicht und auf dem Blatt
 export const RETURN_FORMULA = 'Mietrendite vor Kosten = vereinbarte Kaltmiete des Kalenderjahres ÷ Kaufpreis × 100'
-export const RETURN_NOTE = 'Kaltmiete laut Vertrag, mit Stellplätzen und ohne Vorauszahlungen, Pauschalen und Umsatzsteuer, gleich ob sie gezahlt ist. Leerstand senkt sie. ' +
+export const RETURN_NOTE = 'Kaltmiete laut Vertrag, mit Stellplätzen und ohne Vorauszahlungen, Pauschalen und Umsatzsteuer, gleich ob sie gezahlt ist; eine Minderung ist nicht abgezogen. Leerstand senkt sie. ' +
   'Der Kaufpreis ist der eingetragene ohne Kaufnebenkosten, nicht der heutige Wert. Kosten, Zinsen und Steuern sind nicht abgezogen.'

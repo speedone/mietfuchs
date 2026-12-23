@@ -336,7 +336,7 @@ am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige und nicht Teil der Zusage.
 
 ### Rendite und Geldfluss als CSV (Seite „Berichte“, „Rendite und Geldfluss“, „Als CSV“)
 
-Je Kalenderjahr ab der ersten erfassten Kaltmiete eine Zeile, ältestes Jahr zuerst. Die Spalten:
+Je Kalenderjahr ab der ersten erfassten Kaltmiete eine Zeile, mit eingetragenem Übergang beim Kauf ab diesem Jahr, ältestes Jahr zuerst. Die Spalten:
 
 `Jahr;Objekt;Kaltmiete (EUR);Kaufpreis (EUR);Mietrendite vor Kosten (%);Hinweis`
 
