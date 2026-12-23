@@ -200,6 +200,25 @@ Hintergrund und Entscheidungen zu `scripts/`. Verbindliche Regeln stehen in `scr
   Dockerfile, Abhängigkeiten oder Workflow ändern, nur Probebau. Die Laufzeitstufe übernimmt `server`,
   `client/dist` **und `shared`** (der Server lädt Laufzeithelfer von dort; ohne den Ordner startet
   das Image nicht, und nur die Prüfung des Images bemerkt es).
+- **Vorkomprimierte Programmteile** (#1163, [clientGzip.ts](../../server/src/clientGzip.ts)): `npm run build` legt als letzten
+  Schritt neben jede Datei in `client/dist/assets` eine `.gz` ([compress-client.mjs](../../scripts/compress-client.mjs)). Weil
+  Docker, Programmdatei und Programmfenster den ganzen Ordner übernehmen, ist sie überall dabei; smoke-test.mjs prüft es an
+  jeder Fassung. `gzipAssets` liefert sie aus, wenn der Browser gzip annimmt, sonst bleibt die Antwort wie zuvor (nur `Vary`
+  kommt dazu). Vor dem ersten Ausliefern entpackt der Server die `.gz` und vergleicht sie mit der Datei daneben; passt sie
+  nicht, geht das Original hinaus. Gemessen in Chromium, gedrosselt auf 2 Mbit/s und 40 ms: erster Start 16,1 s vorher,
+  5,1 s nachher (3,9 MB → 1,2 MB übertragen); Neuladen unverändert 0,3 s (304). Kosten: 1,9 MB je Fassung, das
+  Linux-Archiv wächst von 85,4 auf 87,3 MB.
+  - **Kein Brotli**: noch einmal 22 % kleiner (1,5 statt 1,9 MB), aber Browser bieten es nur über HTTPS an, es bräuchte
+    also beide Fassungen, und jeder Bau dauerte rund 12 Sekunden länger.
+  - **`/api` bleibt unkomprimiert.** Am großen Messbestand (Stufe m) lädt das Cockpit beim ersten Mal 760 kB, davon 560 kB
+    die Abrechnung; gzip machte daraus rund ein Zehntel (rund 3 ms Rechenzeit) und sparte bei 2 Mbit/s knapp 3 Sekunden.
+    Unverändertes kommt danach als 304. Dagegen steht: Die Antworten enthalten Eingegebenes neben Vertraulichem (Namen,
+    Bankverbindungen, Kopplungscodes), und wer verschlüsselten Verkehr mitliest, kann aus der Länge komprimierter Antworten
+    auf den Inhalt schließen (BREACH); `SameSite=Strict` erschwert das nur. Backup, ZIP, Belege und die fortlaufenden
+    Zeilen der KI müssten ausgenommen bleiben. Wer es doch angeht, beginnt mit der Abrechnung allein.
+  - **Nachladen**: pdf.js samt Worker und pdf-lib sind schon eigene Teile und werden beim ersten Start nicht geladen. Die Seiten
+    stecken alle im Hauptskript; auf die Seiten außer dem Cockpit entfallen rund 17 % des Codes vor dem Minifizieren, auf
+    Lexikon und Anleitungen weitere 8 %.
 - **Node-Versionen**: Docker und Release-Build Node 24, die CI zusätzlich die Untergrenze **24.15**
   aus `engines` (ab 24.12 TypeScript ohne Build stabil, ab 24.15 keine `ExperimentalWarning` von
   `node:sqlite` mehr, die sich nicht sauber unterdrücken lässt). Beim Anheben mitziehen: `engines`
