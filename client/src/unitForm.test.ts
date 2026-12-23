@@ -614,9 +614,9 @@ test('#1199: Leerstandsmiete aus dem Bestand ins Formular, sortiert in den Rumpf
 })
 
 test('#1199: Leerstandsmiete nennt fehlende, ungültige und doppelte Angaben je Zeile am Feld', () => {
-  const form = { ...EMPTY_UNIT_FORM, name: 'OG', areaM2: '60', vacancyRents: [{ from: '', amount: '' }, { from: '2025-01', amount: '0' }, { from: 'Januar 2025', amount: '700' }] }
+  const form = { ...EMPTY_UNIT_FORM, name: 'OG', areaM2: '60', vacancyRents: [{ from: '', amount: '700' }, { from: '2025-01', amount: '0' }, { from: 'Januar 2025', amount: '700' }, { from: '13.2025', amount: '' }, { from: '', amount: '' }] }
   const built = buildUnitBody(form)
   expect('problems' in built && built.problems.map((p) => [p.field, p.short])).toEqual([
-    ['vacancyRent.0.from', 'Monat fehlt'], ['vacancyRent.0.amount', 'Betrag fehlt'], ['vacancyRent.1.amount', 'Kein Betrag'], ['vacancyRent.2.from', 'Monat doppelt'],
+    ['vacancyRent.0.from', 'Monat fehlt'], ['vacancyRent.1.amount', 'Kein Betrag'], ['vacancyRent.2.from', 'Monat doppelt'], ['vacancyRent.3.from', 'Monat 13 gibt es nicht'], ['vacancyRent.3.amount', 'Betrag fehlt'],
   ])
 })

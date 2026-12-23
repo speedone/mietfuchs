@@ -24,7 +24,7 @@ test('Zeilen je Einheit: Tage, Monate, Zeiträume, Miete der Schätzung und Hinw
   const rows = vacancyUnitRows(REPORT).map((r) => ({ ...r, basis: plain(r.basis), lost: plain(r.lost) }))
   expect(rows[0]).toMatchObject({ name: 'EG', vacant: 'kein Leerstand', months: '', lost: '', note: '' })
   expect(rows[1]).toMatchObject({ vacant: '184 Tage', months: '6,0 Monate', spans: '01.07.2025 bis 31.12.2025', basis: '400,00 € (Kaya), 450,00 € Inklusivmiete (Ott)', lost: '2.400,00 €' })
-  expect(rows[2]?.note).toBe('Zimmer von OG. 1 Tag ohne vereinbarte Miete, nicht geschätzt. 184 Tage mit der Miete der Wohnung geschätzt')
+  expect(rows[2]?.note).toBe('Zimmer von OG. 1 Tag ohne frühere Miete und ohne Leerstandsmiete, nicht geschätzt. 184 Tage mit der Miete der Wohnung geschätzt')
 })
 
 test('Rückstände je Mietverhältnis und Satz darüber; ohne Mietkonto der Grund', () => {

@@ -10,7 +10,7 @@ import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS, METER_TYPE_LABELS, UNIT_USA
 import { everRented } from '../../../shared/unitUsage.ts'
 import { CARETAKER_TASKS } from '../../../shared/caretaker.ts'
 import { capital, nominative, unitWordAt, type UnitWord } from '../unitWord'
-import { EMPTY_UNIT_FORM, buildUnitBody, vacancyRentField, usageChangeField, kindChangeField, unitKindOptions, areaLabelOf, personsAsked, usesSelf, connectionSummary, connectionTypes, setConnected, DELETE_UNDO, unitDeleteBlocked, unitDeleteMessage, unitToForm, flatIdsWithRooms, parentUnitOptions, roomCountOf, unitMoveLock, unitMoveQuestion, unitPropertyOptions, waterConnectionAsked, UNIT_ADDRESS_HINT, unitAddressPlaceholder, type UnitField, type UnitForm } from '../unitForm'
+import { EMPTY_UNIT_FORM, buildUnitBody, usageChangeField, kindChangeField, unitKindOptions, areaLabelOf, personsAsked, usesSelf, connectionSummary, connectionTypes, setConnected, DELETE_UNDO, unitDeleteBlocked, unitDeleteMessage, unitToForm, flatIdsWithRooms, parentUnitOptions, roomCountOf, unitMoveLock, unitMoveQuestion, unitPropertyOptions, waterConnectionAsked, UNIT_ADDRESS_HINT, unitAddressPlaceholder, type UnitField, type UnitForm } from '../unitForm'
 import { api, ApiError, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { coversWaterNote } from '../heatingPeriodForm'
 import { parkingBody, parkingFormOf, parkingHints, parkingNoneHint, parkingOptions, type ParkingForm } from '../parkingForm'
@@ -66,6 +66,7 @@ import SmallRepairYearView from '../components/SmallRepairYearView'
 import { useToast, useConfirm } from '../components/feedback'
 import MonthField from '../components/MonthField'
 import Table from '../components/Table'
+import VacancyRentFields from '../components/VacancyRentFields'
 import UnitsTable from '../components/UnitsTable'
 import FeatureField from '../components/FeatureField'
 import TableTools, { groupedRows, SortHeader } from '../components/TableTools'
@@ -1873,25 +1874,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
             )}
             {/* Leerstandsmiete (#1199): nicht an einer durchgehend selbst genutzten Einheit, dort gibt es keinen Leerstand */}
             {(unitForm.usage !== 'eigen' || unitForm.usageChanges.length > 0 || unitForm.vacancyRents.length > 0) && (
-              <details className="extra-details" open={unitForm.vacancyRents.length > 0 || undefined}>
-                <summary>Leerstandsmiete - für die Schätzung bei Leerstand (optional)</summary>
-                <div className="field-group">
-                  {unitForm.vacancyRents.map((e, i) => {
-                    const setRow = (patch: Partial<UnitForm['vacancyRents'][number]>) => setUnitForm({ ...unitForm, vacancyRents: unitForm.vacancyRents.map((x, k) => (k === i ? { ...x, ...patch } : x)) })
-                    return (
-                      <div className="staffel-row" key={i}>
-                        <MonthField label="Gültig ab Monat" required value={e.from} today={localToday()} {...unitErrors.field(vacancyRentField(i, 'from'))} onChange={(from) => setRow({ from })} />
-                        <Field label="Kaltmiete €/Monat" required {...unitErrors.field(vacancyRentField(i, 'amount'))}>
-                          <input inputMode="decimal" value={e.amount} placeholder="z. B. 650,00" onChange={(ev) => setRow({ amount: ev.target.value })} />
-                        </Field>
-                        <button className="icon-btn danger" title="Zeile entfernen" aria-label="Zeile entfernen" onClick={() => { unitErrors.clear(); setUnitForm({ ...unitForm, vacancyRents: unitForm.vacancyRents.filter((_, k) => k !== i) }) }}>🗑</button>
-                      </div>
-                    )
-                  })}
-                  <small className="muted">Was die Einheit leer im Monat bringen könnte. Der Bericht „Leerstand und Mietausfall“ rechnet damit ab dem Monat statt mit der letzten Miete; davor und ohne Eintrag bleibt es bei der letzten Miete. Mietkonto, Abrechnung und Steuer ändern sich nicht.</small>
-                  <button className="btn small secondary field-add" onClick={() => setUnitForm({ ...unitForm, vacancyRents: [...unitForm.vacancyRents, { from: '', amount: '' }] })}>+ Leerstandsmiete ab Monat …</button>
-                </div>
-              </details>
+              <VacancyRentFields rows={unitForm.vacancyRents} hasRooms={unitHasRooms} errorOf={unitErrors.field} onRemoved={unitErrors.clear}
+                onChange={(vacancyRents) => setUnitForm({ ...unitForm, vacancyRents })} />
             )}
             <FeatureField value={{ features: unitForm.features, text: unitForm.featureText }} used={usedFeatures} {...unitErrors.field('features')}
               onChange={(v) => setUnitForm({ ...unitForm, features: v.features, featureText: v.text })} />

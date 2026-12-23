@@ -2,7 +2,7 @@
 // Kennzeichen `participates` und `selfUsed` werden immer gemeinsam geschrieben, damit keine
 // widersprüchliche Kombination entstehen kann (siehe UnitUsage in types.ts).
 import { parseEuro } from './api'
-import { parseMonthText } from './monthText'
+import { monthProblem, parseMonthText } from './monthText'
 import { parseNumberDe } from './numbers'
 import type { BillingPeriod, CostItem, HeatingPlant, Meter, MeterType, Property, Tenancy, Unit, UnitDependents, UnitKind, UnitUsage, VacancyRentEntry } from './types'
 import { isNotAllocable, usageOf } from './types'
@@ -177,12 +177,14 @@ export function buildUnitBody(form: UnitForm, savedPropertyId?: string): UnitBui
   }
   const vacancyRents: VacancyRentEntry[] = []
   form.vacancyRents.forEach((e, i) => {
+    // Eine leere Zeile zählt nicht, wie bei den Staffeln am Mietverhältnis
+    if (!e.from.trim() && !e.amount.trim()) return
     const where = `Leerstandsmiete, Zeile ${i + 1}`
     const month = parseMonthText(e.from)
     const cents = parseEuro(e.amount)
-    if (!e.from.trim()) problems.push({ field: vacancyRentField(i, 'from'), short: 'Monat fehlt', text: `${where}: Geben Sie den Monat ein, ab dem der Betrag gilt, etwa 01.2025.` })
-    else if (month.kind !== 'month') problems.push({ field: vacancyRentField(i, 'from'), short: 'Kein Monat', text: `${where}: Geben Sie Monat und Jahr ein, etwa 01.2025.` })
-    else if (vacancyRents.some((x) => x.from === month.key)) problems.push({ field: vacancyRentField(i, 'from'), short: 'Monat doppelt', text: `${where}: Für diesen Monat steht schon ein Betrag.` })
+    const wrong = monthProblem(e.from, where)
+    if (wrong !== null) problems.push({ field: vacancyRentField(i, 'from'), ...wrong })
+    else if (month.kind === 'month' && vacancyRents.some((x) => x.from === month.key)) problems.push({ field: vacancyRentField(i, 'from'), short: 'Monat doppelt', text: `${where}: Für diesen Monat steht schon ein Betrag.` })
     if (!e.amount.trim()) problems.push({ field: vacancyRentField(i, 'amount'), short: 'Betrag fehlt', text: `${where}: Geben Sie die Kaltmiete im Monat ein.` })
     else if (cents === null || cents <= 0) problems.push({ field: vacancyRentField(i, 'amount'), short: 'Kein Betrag', text: `${where}: Geben Sie einen Betrag über 0 € ein, etwa 650,00.` })
     if (month.kind === 'month') vacancyRents.push({ from: month.key, monthlyCents: cents ?? 0 })

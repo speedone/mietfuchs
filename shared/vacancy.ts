@@ -31,7 +31,7 @@ export type VacancyUnit = {
   // Schätzung in Cent; je Monat Miete mal freie Tage durch Tage des Monats, gerundet
   lostRentCents: number
   bases: VacancyBasis[]
-  // Freie Tage ohne vereinbarte Miete davor (keine Schätzung) und Tage eines Zimmers, an denen die ganze Wohnung frei war
+  // Freie Tage ohne Leerstandsmiete und ohne vereinbarte Miete davor (keine Schätzung) und Tage eines Zimmers, an denen die ganze Wohnung frei war
   // und mit ihrer Miete geschätzt ist (zählen beim Zimmer nicht, sonst doppelt)
   withoutBasisDays: number
   coveredByFlatDays: number
@@ -58,7 +58,7 @@ export type VacancyReport = {
   totals: { lostRentCents: number; arrearsCents: number }
 }
 
-export const VACANCY_NOTE = 'Die entgangene Kaltmiete ist eine Schätzung: mit der Leerstandsmiete, die Sie an der Einheit eintragen (Stammdaten, „Bearbeiten“), sonst mit der zuletzt vereinbarten Kaltmiete. ' +
+export const VACANCY_NOTE = 'Die entgangene Kaltmiete ist eine Schätzung: mit der Leerstandsmiete, die Sie an der Einheit eintragen (Stammdaten, Reiter „Wohnungen“, „Bearbeiten“, „Leerstandsmiete“), sonst mit der zuletzt vereinbarten Kaltmiete. ' +
   'Sie geht in keine Zahl der Steuer oder Abrechnung ein. Selbst genutzte Tage zählen nicht als Leerstand.'
 
 // „3,0“ aus 30 Zehnteln

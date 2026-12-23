@@ -5,6 +5,7 @@
 import { useMemo } from 'react'
 import { api, fmtEuro } from '../api'
 import { saveBlob } from '../download'
+import { useSwitchTo } from '../period'
 import { localToday } from '../periodForm'
 import { withProperty } from '../property'
 import { areaRanges, effectiveText, filterGroups } from '../reportFilter'
@@ -26,7 +27,9 @@ import Table from './Table'
 export const VACANCY_TITLE = 'Leerstand und Mietausfall'
 
 /** Leerstand je Einheit, Zimmer unter ihrer Wohnung; die Summe der Schätzung im Fuß. */
-function UnitsTable({ block, name, year }: { block: VacancyBlock; name: string; year: number }) {
+type Fill = (at: { propertyId: string; unitId: string }) => void
+
+function UnitsTable({ block, name, year, onFill }: { block: VacancyBlock; name: string; year: number; onFill: Fill }) {
   return (
     <Table className="stacked">
       <caption className="text-left text-s text-muted">Leerstand je Einheit {year}: {name}</caption>
@@ -45,6 +48,7 @@ function UnitsTable({ block, name, year }: { block: VacancyBlock; name: string; 
             <td data-label="Einheit" className={r.room ? 'vacancy-room' : undefined}>
               {r.name}
               {r.note && <div className="muted cell-sub whitespace-normal">{r.note}</div>}
+              {r.fill !== null && <button type="button" className="btn small ghost" aria-label={`Leerstandsmiete eintragen: ${r.name}`} onClick={() => { if (r.fill) onFill(r.fill) }}>Leerstandsmiete eintragen …</button>}
             </td>
             <td className="num" data-label="Leerstand">
               {r.vacant}
@@ -116,20 +120,20 @@ function SumTable({ view }: { view: VacancyView }) {
   )
 }
 
-function Block({ view, b, name }: { view: VacancyView; b: VacancyBlock; name: string }) {
+function Block({ view, b, name, onFill }: { view: VacancyView; b: VacancyBlock; name: string; onFill: Fill }) {
   const Heading = b.title !== null ? 'h4' : 'h3'
   return (
     <section aria-label={name} className="stack">
       {b.title !== null && <h3 className="m-0">{b.title}</h3>}
       {b.counted !== null && <p className="muted m-0">{b.counted}</p>}
-      {b.units.length > 0 && <UnitsTable block={b} name={name} year={view.year ?? 0} />}
+      {b.units.length > 0 && <UnitsTable block={b} name={name} year={view.year ?? 0} onFill={onFill} />}
       {b.arrearsText !== null && <><Heading>Mietrückstand laut Mietkonto</Heading><p className="m-0">{b.arrearsText}</p></>}
       <ArrearsTable block={b} name={view.several ? name : null} />
     </section>
   )
 }
 
-export default function VacancyReport({ onClose }: ReportViewProps) {
+export default function VacancyReport({ onClose, onNavigate }: ReportViewProps) {
   const sel = useReportSelection('vacancy')
   const { filter, scope, year, grouping, several, chosen } = sel
   const { parts: loaded, failed, state, retry, fresh, progress } = useReportParts(chosen, String(year), async (id, signal): Promise<Omit<VacancyPart, 'id' | 'name'>> => {
@@ -139,6 +143,8 @@ export default function VacancyReport({ onClose }: ReportViewProps) {
     return { report, units: unitFactsOf(units, localToday()), unitOf: new Map(tenancies.map((t) => [t.id, t.unitId])) }
   })
   const toast = useToast()
+  const switchTo = useSwitchTo()
+  const fill: Fill = ({ propertyId, unitId }) => void switchTo(propertyId, undefined).then((ok) => { if (ok) onNavigate('stammdaten', { kind: 'unit', id: unitId }) })
   const parts = useMemo((): VacancyPart[] => loaded.map((p) => ({ id: p.id, name: p.name, ...p.data })), [loaded])
   const view = useMemo(() => vacancyView(parts, filter, grouping, several), [parts, filter, grouping, several])
   const facts = useMemo(() => parts.flatMap((p) => p.report.units.flatMap((u) => p.units.get(u.unitId) ?? [])), [parts])
@@ -174,7 +180,7 @@ export default function VacancyReport({ onClose }: ReportViewProps) {
               <>
                 {shown.several && <SumTable view={shown.view} />}
                 {shown.several && shown.view.grouping === 'property' && <p className="m-0">{arrearsTotalText(shown.view)}</p>}
-                {shown.view.blocks.map((b) => <Block key={b.key} view={shown.view} b={b} name={b.title ?? (shown.several ? 'alle gewählten Objekte' : shown.name)} />)}
+                {shown.view.blocks.map((b) => <Block key={b.key} view={shown.view} b={b} onFill={fill} name={b.title ?? (shown.several ? 'alle gewählten Objekte' : shown.name)} />)}
               </>
             ))}
           {shown.noUnits.length > 0 && <p className="muted m-0">{shown.several ? `Noch keine Einheiten angelegt: ${shown.noUnits.join(', ')}.` : 'In diesem Objekt gibt es keine Wohnung.'}</p>}

@@ -272,7 +272,7 @@ durch die Tage des Jahres; `Zeiträume` die freien Tage als `TT.MM.JJJJ bis TT.M
 entgangene Kaltmiete ist eine Schätzung und keine Zahl der Steuer: Gerechnet wird mit der `Leerstandsmiete`, die du an der
 Wohnung einträgst, sonst mit der zuletzt vereinbarten Kaltmiete. Jede der beiden Spalten nennt nur, was in die Schätzung
 der Zeile einging, mehrere Beträge durch ` / ` getrennt. In der Zeile `Summe` nennt `Hinweis`, was die Beträge nicht zeigen: den Stand des Rückstands, wie
-viele Einheiten ohne vereinbarte Miete nicht oder nur zum Teil geschätzt sind (dort steht `0,00`), dass im Jahr kein Tag
+viele Einheiten ohne frühere Miete und ohne Leerstandsmiete nicht oder nur zum Teil geschätzt sind (dort steht `0,00`), dass im Jahr kein Tag
 zählt, und bei einem Filter „nur die gefilterten Einheiten“. Ein Objekt, von dem ein Filter nichts übrig lässt, fehlt. Die Datei heißt
 `leerstand-und-mietausfall-<Objekt, Alle-Objekte oder 3-Objekte>-<Jahr>.csv`, mit denselben Zusätzen `-gefiltert` und
 `-unvollständig` wie oben. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` ist
