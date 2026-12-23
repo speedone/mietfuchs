@@ -47,7 +47,7 @@ import { selfActive, selfFromOf } from '../heating.ts'
 import { captureOf, coversPeriod, hotWaterOf } from '../hca.ts'
 import { and, count, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
-import type { BillingPeriod, CaretakerTaskSpan, CommercialShare, CostItem, EquipmentKind, ExternalBasis, FederalState, HeatingPlant, HeatingPrepaymentOverride, InterimGapStatus, LocalRentEntry, VacancyRentEntry, LockKey, Meter, MeterType, Payment, PeriodKey, PeriodRules, PersonEntry, PrepaymentEntry, Property, Reading, RentEntry, SplitPreviewPart, SpreadYears, Tenancy, Unit, UnitDependents, UnitKind, UnitKindChange, UsageChange, RentChangeReason, RentIndexValue, RentKind } from '../../../shared/types.ts'
+import type { BillingPeriod, CaretakerTaskSpan, CommercialShare, CostItem, EquipmentKind, ExternalBasis, FederalState, HeatingPlant, HeatingPrepaymentOverride, InterimGapStatus, LocalRentEntry, VacancyRentEntry, LockKey, Meter, MeterType, Payment, PeriodKey, PeriodRules, PersonEntry, PrepaymentEntry, Property, Reading, RentEntry, SplitPreviewPart, SpreadYears, Tenancy, Unit, UnitDependents, UnitKind, UnitKindChange, UsageChange, RentChangeReason, RentIndexValue, RentKind, SettlementDispatch } from '../../../shared/types.ts'
 import { cleanLockKeyKind, LOCK_KEY_COUNT_MAX, LOCK_KEY_KIND_MAX, LOCK_KEYS_MAX, lockKeyId } from '../../../shared/lockKeys.ts'
 import { usageChangesOf } from '../../../shared/unitUsage.ts'
 import { isUnitKind, kindChangesOf } from '../../../shared/unitKind.ts'
@@ -94,6 +94,7 @@ import {
   readClosedSettlements, readCostItems, readHeatingPlants, readMeters, readPayments, readProperties, readReadings, readTenancies,
   readUnits, type StoredClosedSettlement,
 } from './read.ts'
+import { dispatchesByClosing, dispatchesIn, moveClosingRows } from './settlementDispatches.ts'
 import {
   aiSlots, assessmentLines, assessments, baseRents, co2Refunds, co2Statements, depositEntries, co2TenantReliefs, heatingPeriods, closedHeatingSettlementHistory, closedHeatingSettlements, closedSettlementHistory, closedSettlements, COST_KEYS, COST_MODELS, HEATING_MODELS, RENT_CHANGE_REASONS, RENT_DUE_RULES, RENT_KINDS, SELF_SUPPLY_KINDS, costItemAmounts, costItemContract, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, costSources, DEPOSIT_FORMS, DEPOSIT_STATUS, PAYMENT_KINDS, EXTERNAL_MEASURES,
   HCA_SCALES, HEATING_PARTS, OPERATING_POWER, HEATING_ROLES, HEATING_TARGETS, INTERIM_GAP_STATUS, interimReadingGaps, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingSelfSpans, heatingPrepaymentOverrides, heatingPrepayments, heatingSeparateSpans, heatingServiceValues, heatingEstimates,
@@ -4970,6 +4971,7 @@ export async function reopenSettlement(
       id: historyId, propertyId, period, closedAt: eintrag.closedAt, sentAt: eintrag.sentAt,
       reopenedAt: new Date().toISOString(), settlement: eintrag.settlement,
     })
+    await moveClosingRows(tx, false, eintrag.id, historyId)
     await tx.delete(closedSettlements).where(closedOf(propertyId, period))
     await dropPaidChoices(tx, propertyId, period)
     await alsoInTransaction(tx, eintrag.settlement)
@@ -4977,7 +4979,7 @@ export async function reopenSettlement(
   return true
 }
 
-export type SettlementHistoryEntry = { id: string, closedAt: string, sentAt: string | null, reopenedAt: string, settlement: unknown }
+export type SettlementHistoryEntry = { id: string, closedAt: string, sentAt: string | null, dispatches?: SettlementDispatch[], reopenedAt: string, settlement: unknown }
 
 // Frühere Abschlüsse eines Zeitraums, der zuletzt wiedergeöffnete zuerst.
 export async function settlementHistory(db: Database, propertyId: string, period: PeriodKey): Promise<SettlementHistoryEntry[]> {
@@ -4986,7 +4988,8 @@ export async function settlementHistory(db: Database, propertyId: string, period
     .from(closedSettlementHistory)
     .where(and(eq(closedSettlementHistory.propertyId, propertyId), eq(closedSettlementHistory.period, period)))
     .orderBy(desc(closedSettlementHistory.reopenedAt), desc(sql`rowid`))
-  return rows.map((r) => ({ id: r.id, closedAt: r.closedAt, sentAt: r.sentAt, reopenedAt: r.reopenedAt, settlement: r.settlement }))
+  const dispatches = await dispatchesByClosing(db, 'history')
+  return rows.map((r) => ({ id: r.id, closedAt: r.closedAt, sentAt: r.sentAt, ...dispatchesIn(dispatches, r.id), reopenedAt: r.reopenedAt, settlement: r.settlement }))
 }
 
 // ---------- Was die Sonderrouten brauchen ----------

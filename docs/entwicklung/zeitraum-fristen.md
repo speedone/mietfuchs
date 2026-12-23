@@ -214,12 +214,64 @@ reine Funktionen in UTC, ohne Uhr und Datenzugriff. Maßgeblich ist das Land des
 - Bewusst nicht: Land aus der Postleitzahl, Sonntage in Hessen, ob § 193 BGB auf eine Frist
   anzuwenden ist (entscheidet der Aufrufer).
 
+## Versand je Mieter (#699)
+
+Die Abrechnung ist „dem Mieter“ mitzuteilen (§ 556 Abs. 3 Satz 2 BGB), Abrechnungs- und Einwendungsfrist laufen deshalb je
+Mieter. Gewahrt ist die Frist nur mit dem Zugang, nicht mit dem Absenden (BGH, Urteil vom 21.01.2009, VIII ZR 107/08); das
+Versanddatum bleibt eine Näherung, und die Oberfläche sagt das.
+
+- **`closed.sentAt` bleibt das Datum für alle.** Abweichungen stehen als Zeilen in `settlement_dispatches` (je Abschluss,
+  auch früheren und Heizkostenabrechnungen, und je Mietverhältnis eine): `own_date` heißt, `sent_at` dieser Zeile gilt statt
+  des gemeinsamen, `null` ist dann „noch nicht versendet“; `delivery` ist freier Text. Ohne Zeile ändert sich nichts, und das
+  Feld `dispatches` fehlt in jeder Antwort.
+- **Wer für einen Mieter rechnet, fragt `tenantSentAt`** (shared/sentAt.ts), wer über die ganze Abrechnung urteilt,
+  `dispatchOverview` (`complete`, `partly`, `missing`, `last`, `groups`), nie `sentAt` allein. Der Server öffnet dafür den
+  eingefrorenen Stand nur, wenn es Zeilen gibt (`dispatchOf` in settlementDispatch.ts).
+- **Der eingefrorene Stand bleibt unberührt.** Beim Wiederöffnen wandern die Zeilen mit in den früheren Abschluss
+  (`moveClosingRows`); der neue beginnt ohne. `tenancy_id` hat bewusst keinen Fremdschlüssel: Mit dem Mietverhältnis
+  gelöscht, gälte der Mieter still als versendet.
+- **Zurücknehmen im Verlauf** (#61): Das Datum eines Mieters lässt sich zurücknehmen, das gemeinsame nicht. Das eine ist eine
+  eigene Zeile neben dem Abschluss, das andere steht in der Zeile des Abschlusses selbst, und die ändert kein Rücksprung
+  (`FROZEN_TABLES` in db/revert.ts), damit kein zugestellter Stand still verschwindet. Die Ablehnung sagt das und nennt den Weg:
+  auf der Seite Abrechnung wieder den alten Tag eintragen.
+- „Noch nicht versendet“ leert „Wie zugestellt“. Fehlt der Versand nur Gewerbe, Stellplatz oder Lager, gilt keine Frist des
+  § 556 BGB, auch wenn im Haus Wohnungen abgerechnet werden (`allCommercial`, `nonResidential` in upcomingDeadlines.ts).
+- Keine Stelle sagt „Frist gewahrt“: Rechtzeitig versendet ist nicht rechtzeitig zugegangen.
+- Eine Aufrechnung bucht am Datum ihres Mieters; `syncLetterOffsets` fasst nur Mieter an, deren Datum sich ändert.
+- Oberfläche: Fenster „Versand …“ je Zeile der Abrechnung (`DispatchDrawer`, Logik dispatchView.ts), Sprungziel
+  `DISPATCH_TARGET`. Tests: sent-at.test.ts, api-versand.test.ts, dispatchView.test.ts.
+
+## Einwendungen (#1016)
+
+Eine Zeile je Einwendung in `settlement_objections` (Mieter, eingegangen am, `open`/`done`, Notiz), Rechnung in
+[objections.ts](../../server/src/objections.ts), Lesen und Schreiben in db/settlementObjections.ts, Karte und Fenster in
+client/src/components/ObjectionsCard.tsx.
+
+- **Sie hängt an der Fassung, die der Mieter bekommen hat**, nicht am Zeitraum: `recipientsOf` nennt je Mieter alle, die er
+  bekommen hat, `versionFor` nimmt die jüngste, die am Tag des Eingangs schon versendet war (auch neu, wenn der Tag geändert wird), `moveClosingRows` nimmt sie beim Wiederöffnen mit. Die Beanstandung
+  einer früheren Abrechnung ersetzt die Einwendung gegen eine spätere nicht (BGH VIII ZR 185/09, Rn. 14 f.). Ohne
+  eingetragenen Versand lässt sich keine anlegen.
+- Ein anderer Abrechnungsrhythmus nimmt ihr den Zeitraum nicht weg: periodChange.ts und heatingPeriodChange.ts lehnen ihn ab,
+  solange es zu einem wegfallenden Zeitraum frühere Abschlüsse gibt.
+- **Vermutlich verspätet** heißt: eingegangen nach `objectionLastDay`, dem Ende der Frist (`objectionDeadline` ab dem Versand
+  an diesen Mieter) oder, fällt es auf Sonnabend, Sonntag oder Feiertag, dem nächsten Werktag. § 193 BGB nennt nur
+  Willenserklärungen und Leistungen; eine Entscheidung zur Einwendung ist nicht gefunden, die Verschiebung geht im Zweifel
+  zugunsten des Mieters (Land des Objekts samt Feiertagen einzelner Gemeinden, ohne Land der späteste Tag). Das wird
+  gerechnet und nie gespeichert, ein berichtigtes Versanddatum rechnet also neu. Abgelehnt wird nichts: Satz 6 lässt die nicht
+  zu vertretende Verspätung zu, und der Zugang kann später liegen als der Versand. Ein unveränderter Tag des Eingangs wird beim
+  Ändern nicht neu geprüft, sonst ließe sich nach einem berichtigten Versanddatum nichts mehr erledigen. Bei Gewerbe, Stellplatz und Lager
+  (`allNonResidential`) keine Frist, § 556 gilt dort nicht (§ 578 BGB).
+- **Offene Einwendungen** stehen als `openObjection` in „Demnächst fällig“ und als Zeile der Checkliste, solange sie offen
+  sind, auch die einer wieder geöffneten Abrechnung und die einer getrennten Heizkostenabrechnung. Kein Termin, deshalb nicht
+  im Kalender und nicht als „nächste Frist“ der Übersicht. „Kann weg“ hält die Unterlagen des Mieters, solange eine offen ist.
+- **Keine Wirkung auf Beträge**, offene Posten, Ausdruck oder Export.
+
 ## Demnächst fällig (#190)
 
 [upcomingDeadlines.ts](../../server/src/upcomingDeadlines.ts), Route `GET /api/upcoming?property=` (`UpcomingDeadlines` in shared/types.ts),
 Texte und Sprünge in client/src/upcomingView.ts, Karte `UpcomingCard` im Cockpit. Entwurf:
-`docs/superpowers/specs/2026-11-12-fristen-design.md`; umgesetzt ist der erste Schritt, nur aus vorhandenen Daten (keine
-Einwendungen erfassen); die Verjährung von Forderungen nach § 548 kam mit #1071 (Abschnitt „Sonstige Forderungen“). Rein, `today()` kommt
+`docs/superpowers/specs/2026-11-12-fristen-design.md`; umgesetzt ist der erste Schritt, nur aus vorhandenen Daten;
+Einwendungen kamen mit #1016 (Abschnitt „Einwendungen“), die Verjährung von Forderungen nach § 548 kam mit #1071 (Abschnitt „Sonstige Forderungen“). Rein, `today()` kommt
 von der Route (NKA_TEST_TODAY wirkt).
 
 - **Je Objekt** (Objektauswahl der Seitenleiste), nicht über alle; Fenster `UPCOMING_HORIZON_DAYS` (90) ab heute.
@@ -228,16 +280,17 @@ von der Route (NKA_TEST_TODAY wirkt).
   wie in `depositStatements`: `getsSettlement` nach den Modellen, im Restfall Pauschale/Inklusivmiete plus „Mieter heizt
   selbst“ nur mit Heizposition oder Vorauszahlung im Zeitraum, #756), solange nicht abgeschlossen **und** mit
   Versanddatum; `closed` kennzeichnet „abgeschlossen ohne Versanddatum“. Abgelaufen nur mit Kosten oder Abschluss im
-  Zeitraum und Ende höchstens 36 Monate zurück. Getrennte Heizkostenabrechnungen (Weg d) nicht; die nennt die Checkliste.
+  Zeitraum und Ende höchstens 36 Monate zurück. Fehlt der Versand nur einzelnen Mietern (#699), nennt `missing` sie. Getrennte Heizkostenabrechnungen (Weg d) nicht; die nennt die Checkliste.
 - **Kaution und Fristen fragen dieselbe Regel wie die Berechnung** (#756): `getsSettlement` (shared/heatingModel.ts) ist die
   Frage „kann das Mietverhältnis eine Abrechnung bekommen“, `allocationModel` macht aus „Mieter heizt selbst“ eine
   Abrechnung. Die Berechnung lässt eine leere Abrechnung entfallen (`notSettled`); deshalb verlangt `mayGetSettlementIn` im
   Restfall einen Anlass je Zeitraum (`hasHeatingCost`, Vorauszahlung über 0), nie enger als die Berechnung. Die Aufstellung
   zur Kaution (`depositStatements`) und `upcomingDeadlines` benutzen sie; die Matrix steht in calc-mietmodell.test.ts.
 - **Einwendungsfrist** (`objectionDeadline` in shared/period.ts): `bgb.objection-months` (§ 556 Abs. 3 Satz 5,
-  `checked`) ab dem Versanddatum, Ende am Monatsletzten (`practice.objection-end-of-month`, Auslegung, das spätere der
-  beiden Lesarten), ohne § 193; nur solange sie läuft und im Fenster endet. Die Oberfläche sagt „bis etwa“ und dass sich
-  das Ende durch späteren Zugang oder ein Wochenende nach hinten schiebt.
+  `checked`) ab dem Versanddatum, Ende am Monatsletzten (`practice.objection-end-of-month`, so LG Frankfurt (Oder) 16 S 47/12, strittig,
+  das spätere der beiden Lesarten), ohne § 193; nur solange sie läuft und im Fenster endet. Die Oberfläche sagt „bis etwa“ und dass sich
+  das Ende durch späteren Zugang oder ein Wochenende nach hinten schiebt. Bei verschiedenen Versanddaten ein Eintrag je
+  Datum mit `tenants` (#699); der des gemeinsamen Datums behält die Kennung `objection:<Zeitraum>`.
 - **Kaution**: `depositsAfterMoveOut`, ohne Fenster und ohne Frist (§ 551 BGB nennt keine; BGH VIII ZR 71/05, Rn. 9 f.:
   angemessene, nicht allgemein bestimmbare Frist, gelesen über die Zitate in VIII ZR 141/17 und VIII ZR 184/23, der
   Volltext war nicht abrufbar). Keine Zahl von Monaten.

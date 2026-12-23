@@ -15,7 +15,8 @@ import { fmtDate, fmtEuro } from './api'
 import type { JumpTarget } from './focus'
 import type { NavTarget } from './nav'
 import type { PeriodKey, UpcomingDeadline, UpcomingDeadlines } from './types'
-import { SENT_AT_TARGET } from './jumpTargets'
+import { DISPATCH_TARGET, OBJECTIONS_TARGET, SENT_AT_TARGET } from './jumpTargets'
+import { andList } from '../../shared/wording.ts'
 import { DEPOSIT_TERMINATION_TEXT } from './depositForm'
 import { CAPPED_TEXT } from './installmentForm'
 import { INVOICE_DUE_SENTENCE } from '../../shared/invoiceNumber.ts'
@@ -69,29 +70,37 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
     ({ id: item.id, level, levelText: LEVEL_TEXT[level], ...rest })
   switch (item.kind) {
     case 'settlement': {
-      const state = item.closed
+      // #699: Einige haben sie schon; die Frist läuft für die übrigen weiter, und die Zeile nennt sie.
+      const missing = item.missing && item.missing.length > 0 ? andList(item.missing) : null
+      const state = missing
+        ? `Noch nicht versendet an ${missing}. Ist sie dort zugestellt, tragen Sie den Tag bei diesem Mieter ein.`
+        : item.closed
         ? 'Abgeschlossen, aber nicht als versendet markiert. Ist sie verschickt, tragen Sie das Versanddatum ein.'
         : 'Noch nicht abgeschlossen.'
       // E19 (#316): Nur Gewerbe, Stellplatz oder Lager: § 556 Abs. 3 BGB gilt nicht. Das Datum ist ein Anhalt, keine
       // Ausschlussfrist; deshalb nie „abgelaufen“ (BGH, Urteil vom 27.01.2010, XII ZR 22/07).
       if (item.nonResidential) {
         return row(overdue ? 'info' : 'open', {
-          title: `Abrechnung ${item.label} versenden`,
+          title: missing ? `Abrechnung ${item.label} an ${missing} versenden` : `Abrechnung ${item.label} versenden`,
           when: `Anhalt: ${date} (${dueText(item.date, today)})`,
           detail: `${state} ${COMMERCIAL_SETTLEMENT_RULE}`,
-          action: item.closed
+          action: missing
+            ? { label: 'Versand eintragen', tab: 'abrechnung', focus: DISPATCH_TARGET, period: item.period }
+            : item.closed
             ? { label: 'Als versendet markieren', tab: 'abrechnung', focus: SENT_AT_TARGET, period: item.period }
             : { label: 'Zur Abrechnung', tab: 'abrechnung', period: item.period },
         })
       }
       const rule = overdue
         ? 'Nach Ablauf der Frist können Sie eine Nachzahlung nur verlangen, wenn Sie die Verspätung nicht zu vertreten haben (§ 556 Abs. 3 Satz 3 BGB); ein Guthaben der Mieter bleibt fällig.'
-        : `Die Abrechnung muss den Mietern bis zum ${date} zugehen (§ 556 Abs. 3 Satz 2 BGB); es zählt der Zugang, nicht das Absenden.`
+        : `Die Abrechnung muss ${missing ? 'auch dort' : 'den Mietern'} bis zum ${date} zugehen (§ 556 Abs. 3 Satz 2 BGB); es zählt der Zugang, nicht das Absenden.`
       return row(overdue ? 'overdue' : 'open', {
-        title: `Abrechnung ${item.label} versenden`,
+        title: missing ? `Abrechnung ${item.label} an ${missing} versenden` : `Abrechnung ${item.label} versenden`,
         when: overdue ? `Frist am ${date} abgelaufen` : `Frist bis ${date} (${dueText(item.date, today)})`,
         detail: `${state} ${rule}`,
-        action: item.closed
+        action: missing
+          ? { label: 'Versand eintragen', tab: 'abrechnung', focus: DISPATCH_TARGET, period: item.period }
+          : item.closed
           ? { label: 'Als versendet markieren', tab: 'abrechnung', focus: SENT_AT_TARGET, period: item.period }
           : { label: 'Zur Abrechnung', tab: 'abrechnung', period: item.period },
       })
@@ -101,13 +110,13 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
       if (item.nonResidential) return row('info', {
         title: `Einwendungen der Mieter, Abrechnung ${item.label}`,
         when: `Anhalt: ${date} (${dueText(item.date, today)})`,
-        detail: `Versendet am ${fmtDate(item.sentAt)}. Die Einwendungsfrist für Wohnraum gilt hier nicht; § 578 BGB verweist für Gewerbe nicht auf sie. Was Ihr Vertrag zu Einwendungen sagt, geht vor; halten Sie die Belege bereit.`,
+        detail: `Versendet am ${fmtDate(item.sentAt)}${item.tenants ? ` an ${andList(item.tenants)}` : ''}. Die Einwendungsfrist für Wohnraum gilt hier nicht; § 578 BGB verweist für Gewerbe nicht auf sie. Was Ihr Vertrag zu Einwendungen sagt, geht vor; halten Sie die Belege bereit.`,
         action: { label: 'Zur Abrechnung', tab: 'abrechnung', period: item.period },
       })
       return row('info', {
-        title: `Einwendungsfrist der Mieter, Abrechnung ${item.label}`,
+        title: `Einwendungsfrist ${item.tenants ? `von ${andList(item.tenants)}` : 'der Mieter'}, Abrechnung ${item.label}`,
         when: `bis etwa ${date} (${dueText(item.date, today)})`,
-        detail: `Versendet am ${fmtDate(item.sentAt)}. Einwendungen gegen die Abrechnung müssen die Mieter bis zum Ablauf des zwölften Monats nach Zugang mitteilen; danach sind sie ausgeschlossen, wenn die Mieter die Verspätung zu vertreten haben (§ 556 Abs. 3 Satz 5 und 6 BGB). ` +
+        detail: `Versendet am ${fmtDate(item.sentAt)}${item.tenants ? ` an ${andList(item.tenants)}` : ''}. Einwendungen gegen die Abrechnung müssen die Mieter bis zum Ablauf des zwölften Monats nach Zugang mitteilen; danach sind sie ausgeschlossen, wenn die Mieter die Verspätung zu vertreten haben (§ 556 Abs. 3 Satz 5 und 6 BGB). ` +
           'Den Zugang kennt Mietfuchs nicht: Gerechnet ist ab dem Versanddatum bis zum Monatsende. Geht die Abrechnung später zu oder fällt das Ende auf einen Sonnabend, Sonntag oder Feiertag, endet die Frist später.',
         action: { label: 'Zur Abrechnung', tab: 'abrechnung', period: item.period },
       })
@@ -283,6 +292,14 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
         action: { label: 'Meldungen öffnen', tab: 'wartung', focus: { kind: 'requests' } },
       })
     }
+    case 'openObjection':
+      // #1016: kein Termin, das Gesetz nennt für die Antwort keinen; die verspätete mit Satz 6, ohne Rat, was zu tun ist.
+      return row('open', {
+        title: `Einwendung von ${item.tenantName}`,
+        when: `eingegangen am ${date}`,
+        detail: `Gegen die ${item.heating ? 'Heizkostenabrechnung' : 'Abrechnung'} ${item.label}, noch offen.${item.late ? ' Vermutlich ist sie verspätet: Sie kam nach dem Ende der Einwendungsfrist, gerechnet ab dem Versand und, wenn es auf ein Wochenende oder einen Feiertag fiel, bis zum nächsten Werktag (§ 193 BGB). Eine verspätete ist ausgeschlossen, außer der Mieter hat die Verspätung nicht zu vertreten (§ 556 Abs. 3 Satz 6 BGB).' : ''} Ist sie geklärt, setzen Sie sie auf „Erledigt“.`,
+        action: { label: 'Einwendung öffnen', tab: 'abrechnung', period: item.period, focus: item.heating ? { kind: 'heatingObjections', id: item.heating } : OBJECTIONS_TARGET },
+      })
     case 'claimLimitation': {
       // #1071: Ende der Verjährung nach § 548 Abs. 1 BGB; der Mieter nur im Text, kein Rat, wie zu handeln ist.
       const rule = item.rule === 'return'

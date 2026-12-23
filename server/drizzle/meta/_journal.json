@@ -1191,6 +1191,20 @@
       "when": 1798048837518,
       "tag": "0169_lohnanteil_art",
       "breakpoints": true
+    },
+    {
+      "idx": 170,
+      "version": "6",
+      "when": 1798060919979,
+      "tag": "0170_versand_je_mieter",
+      "breakpoints": true
+    },
+    {
+      "idx": 171,
+      "version": "6",
+      "when": 1798060922384,
+      "tag": "0171_einwendungen",
+      "breakpoints": true
     }
   ]
 }

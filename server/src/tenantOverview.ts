@@ -26,8 +26,9 @@ export type StatementFields = Pick<Statement, 'tenancyId' | 'tenantName' | 'unit
 export type LetterFields = Pick<StatementLetter, 'adjustment' | 'texts'> & Partial<Pick<StatementLetter, 'ended'>> & { values?: { Mieternummer?: string } | undefined }
 export type NotSettledFields = Pick<NotSettled, 'tenancyId' | 'tenantName' | 'unitName' | 'costModel' | 'heatingModel' | 'usageConflict'>
 
-// Was jede Zeile einer Abrechnung gemeinsam hat.
-export type RowContext = { kind: OverviewKind; plantName: string | null; periodLabel: string; state: OverviewState; scope: OverviewPrepaymentScope; caveat?: OverviewSettledRow['caveat']
+// Was jede Zeile einer Abrechnung gemeinsam hat; `stateOf` (#699): der Stand je Mieter, wenn er sie an einem anderen Tag oder
+// noch nicht bekommen hat.
+export type RowContext = { kind: OverviewKind; plantName: string | null; periodLabel: string; state: OverviewState; stateOf?: (tenancyId: string) => OverviewState; scope: OverviewPrepaymentScope; caveat?: OverviewSettledRow['caveat']
   // Für `openCaveat`: heute und das Ende des Zeitraums bzw. der Heizperiode dieser Abrechnung
   today?: string; periodEnd?: string
   // #760: die Mietverhältnisse, deren Kosten ein Fehler aus der Verteilung nimmt (`Settlement.undistributed` der offenen
@@ -76,7 +77,7 @@ function vatOfRow(c: OverviewCharge, prepaymentCents: number, invoice: Statement
 export function settledRow(st: StatementFields, letter: LetterFields | undefined, ctx: RowContext, end?: TenancyEnd): OverviewSettledRow {
   const base = {
     settled: true as const, kind: ctx.kind, tenancyId: st.tenancyId, tenantName: st.tenantName, unitName: st.unitName, plantName: ctx.plantName,
-    periodLabel: ctx.periodLabel, periodFrom: st.periodStart, periodTo: st.periodEnd, state: ctx.state, caveat: openCaveat(ctx, st),
+    periodLabel: ctx.periodLabel, periodFrom: st.periodStart, periodTo: st.periodEnd, state: ctx.stateOf?.(st.tenancyId) ?? ctx.state, caveat: openCaveat(ctx, st),
     costsCents: st.charge?.costsCents ?? st.totalShareCents, prepaymentCents: st.prepaymentCents, balanceCents: st.balanceCents, prepaymentScope: ctx.scope,
     ...(st.charge ? { vat: vatOfRow(st.charge, st.prepaymentCents, st.invoice) } : {}),
     // #1011, Durchsicht: abgeschlossen die Nummer des eingefrorenen Anschreibens (`overviewCsv`), offen keine

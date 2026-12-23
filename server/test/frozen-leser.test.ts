@@ -33,6 +33,7 @@ import { periodKey } from '../../shared/period.ts'
 import type { OverviewRow } from '../../shared/tenantOverview.ts'
 import { frozenOverviewOf, heatingRows, operatingRows, type RowContext } from '../src/tenantOverview.ts'
 import { frozenOffsets } from '../src/letterOffset.ts'
+import { settledTenantsIn } from '../src/settlementDispatch.ts'
 import { frozenCostPerAreaOf } from '../src/costPerArea.ts'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -95,6 +96,8 @@ const READERS: Record<string, (stand: unknown) => unknown> = {
   frozenOffsets: (stand) => frozenOffsets(stand),
   // Auswertung „Betriebskosten je m²“ (#1101): Kosten je Kostenart und Teil, Gesamtkosten und Fläche aus dem Stand
   frozenCostPerAreaOf: (stand) => frozenCostPerAreaOf(stand),
+  // Versand je Mieter (#699): die Mieter des Stands mit ihrem Namen
+  settledTenantsIn: (stand) => settledTenantsIn(stand),
   compareWithFrozen: (stand) => {
     const c = compareWithFrozen(stand, { statements: [] }, '2099-12-31', '2000-01-01')
     return { comparable: c.comparable, deviations: c.deviations.map((d) => [d.tenancyId, d.frozenBalanceCents]) }
@@ -216,7 +219,7 @@ test('Jede Datei, die den gespeicherten Stand liest, steht mit ihren Lesern im W
   // Gelesen wird nur über `openFrozen` (frozenStand.ts); wer dazukommt, nimmt seine Leser in READERS auf.
   // index.ts reicht den Stand an die Seite (GET der Abrechnung, Heizkostenabrechnung, Übernahme in die Staffel): als
   // Ganzes, wie zugestellt; was daraus gerechnet wird, liest ein Leser aus READERS.
-  const KNOWN = ['absorbedPrepayments.ts', 'costPerArea.ts', 'db/deposits.ts', 'db/fuel.ts', 'fuelStock.ts', 'index.ts', 'letterOffset.ts', 'prepaymentSteps.ts', 'settlementClaims.ts', 'settlementDiff.ts', 'settlementExport.ts', 'snapshot.ts', 'tenantOverview.ts']
+  const KNOWN = ['absorbedPrepayments.ts', 'costPerArea.ts', 'db/deposits.ts', 'db/fuel.ts', 'fuelStock.ts', 'index.ts', 'letterOffset.ts', 'prepaymentSteps.ts', 'settlementClaims.ts', 'settlementDiff.ts', 'settlementDispatch.ts', 'settlementExport.ts', 'snapshot.ts', 'tenantOverview.ts']
   const files = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name)) : e.name.endsWith('.ts') ? [path.join(dir, e.name)] : []))
   const callers = files(SRC).filter((f) => !f.endsWith('frozenStand.ts') && /\bopenFrozen\(/.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(SRC, f).split(path.sep).join('/')).sort()
   assert.deepEqual(callers, KNOWN)
@@ -227,7 +230,7 @@ test('Jede Datei, die den gespeicherten Stand liest, steht mit ihren Lesern im W
 // der über `openFrozen` liest, oder steht hier mit Grund. Gesucht wird nach dem Muster der übrigen Quelltext-Wächter
 // zeilenweise; ein Zugriff über einen anderen Namen als `settlement` sähe der Wächter nicht (Grenze).
 test('Kein Zugriff auf einen gespeicherten Stand geht an openFrozen vorbei (#759)', () => {
-  const READER_CALL = /\b(openFrozen|frozenSettlementOf|selfClosedEndsOf|creditedByTenancy|balanceOf|balancesIn|invoiceFactsIn|frozenStockStatementIn|openingTakenOverIn|frozenExportable|compareWithFrozen|frozenStepLetters|heatingKeysOf|frozenOverviewOf|frozenOffsets|frozenCostSourceOf)\(/
+  const READER_CALL = /\b(openFrozen|frozenSettlementOf|selfClosedEndsOf|creditedByTenancy|balanceOf|balancesIn|invoiceFactsIn|frozenStockStatementIn|openingTakenOverIn|frozenExportable|compareWithFrozen|frozenStepLetters|heatingKeysOf|frozenOverviewOf|frozenOffsets|frozenCostSourceOf|settledTenantsIn)\(/
   // Datei, ein Stück der Zeile, Grund
   const ALLOWED: [string, string, string][] = [
     ['db/fuelStock.ts', '.map((c) => c.settlement)', 'die Stände gehen in der nächsten Zeile an frozenStockStatementIn'],
@@ -246,7 +249,7 @@ test('Kein Zugriff auf einen gespeicherten Stand geht an openFrozen vorbei (#759
     ['db/repository.ts', 'names(closedHeatingSettlements.settlement)', 'guardMoveSettlements sucht nur eine Kennung als Text (LIKE)'],
     ['db/read.ts', 'SETTLEMENT_TEXT(closedSettlements.settlement)', 'der Bestand liest den Stand als Text, damit er ihn erst bei Bedarf öffnet (#1084)'],
     ['db/read.ts', 'SETTLEMENT_TEXT(closedHeatingSettlements.settlement)', 'wie oben, für die Heizkostenabrechnungen'],
-    ['db/read.ts', 'c.closedAt, sentAt: c.sentAt }, c.settlement))', 'withFrozenStand reicht den Stand roh an die Leser weiter; den Auszug nimmt frozenSettlementOf'],
+    ['db/read.ts', '...dispatchesIn(dispatches, c.id) }, c.settlement))', 'withFrozenStand reicht den Stand roh an die Leser weiter; den Auszug nimmt frozenSettlementOf'],
     ['legacy/read.ts', 'settlement: c.settlement', 'wie db/read.ts, für den Umstieg aus der db.json'],
     ['legacy/write.ts', 'settlement: c.settlement', 'der eingefrorene Eingang schreibt Stände aus der db.json (Format 0)'],
     ['legacy/schema.ts', 'json_valid(${t.settlement})', 'Bedingung des eingefrorenen Schemas'],

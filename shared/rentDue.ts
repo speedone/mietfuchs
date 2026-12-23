@@ -135,6 +135,13 @@ function onWorkday(date: string, state: FederalState, log: LawLog): string {
   return day
 }
 
+// Ein Fristende nach § 193 BGB zugunsten dessen, der die Frist einhalten muss: im Land des Objekts samt Feiertagen einzelner
+// Gemeinden, ohne Land der späteste Tag aller Länder. Vor 1995 kennt Mietfuchs keine Feiertage, dann der Tag selbst.
+export function latestWorkday(date: string, state: FederalState | null): string {
+  if (state === null) return lastPaymentDay(date)
+  return Number(date.slice(0, 4)) < FIRST_YEAR ? date : onWorkday(date, state, createLawLog())
+}
+
 // Der letzte Tag, an dem eine an einem festen Tag fällige Zahlung noch pünktlich ist (§ 193 BGB), ohne Kenntnis des Orts:
 // der späteste aller Länder, also nie zu früh überfällig. Für die Raten einer Ratenvereinbarung (#1036); vor 1995 kennt
 // Mietfuchs keine Feiertage, dann der Tag selbst.

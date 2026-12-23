@@ -15,8 +15,8 @@ import type { PaymentForm } from './paymentForm'
 // Welcher Knopf welches Ziel hat, steht in jumpTargets.ts.
 export type NewForm = 'unit' | 'tenancy' | 'costItem'
 // Die Karten, zu denen gesprungen wird, je Seite: Stammdaten (`units`, `tenancies`), Abrechnung (`checks` = „Zu
-// prüfen“, `sentAt` = Kopfzeile mit „Als versendet markieren“ bzw. „versendet am“), Einstellungen (`landlord`, `ai`, `about`).
-export type SectionId = 'units' | 'tenancies' | 'checks' | 'hints' | 'sentAt' | 'prepaymentSteps' | 'landlord' | 'vat' | 'ai' | 'about' | 'access' | 'backup'
+// prüfen“, `sentAt` = Kopfzeile mit „Als versendet markieren“ bzw. „versendet am“, `dispatch` = „Abrechnungen je Mieter“ mit dem Versand je Mieter, #699), Einstellungen (`landlord`, `ai`, `about`).
+export type SectionId = 'units' | 'tenancies' | 'checks' | 'hints' | 'sentAt' | 'dispatch' | 'objections' | 'prepaymentSteps' | 'landlord' | 'vat' | 'ai' | 'about' | 'access' | 'backup'
   // „Nachzahlungen und Guthaben aus Abrechnungen“ im Mietkonto, aus Cockpit und Abrechnung (Bedienwege #991)
   | 'settlementClaims'
   // Die Karte „Alle Objekte {Jahr}“ der Seite Steuer, aus „Überschuss je Objekt über die Jahre“ (#1100)
@@ -31,6 +31,9 @@ export type DrawerId = 'rentIncreaseOverview'
 export type PropertyPart = 'name' | 'tax' | 'landlord' | 'vat' | 'rentElsewhere'
 export type JumpTarget =
   | NoticeSubject
+  // Die Karte „Einwendungen“ einer getrennten Heizkostenabrechnung (#1016): `Anlage|Heizperiode` wie `heatingSettlement`,
+  // danach zur Karte
+  | { kind: 'heatingObjections'; id: string }
   | { kind: 'new'; what: NewForm }
   | { kind: 'section'; section: SectionId }
   | { kind: 'property'; part: PropertyPart }
@@ -76,7 +79,7 @@ export type JumpTarget =
   | { kind: 'newClaim'; start: ClaimStart }
 
 // Ein Eintrag des Servers, kein Ziel der Oberfläche
-export const isSubject = (t: JumpTarget): t is NoticeSubject => 'id' in t && t.kind !== 'payment' && t.kind !== 'equipment'
+export const isSubject = (t: JumpTarget): t is NoticeSubject => 'id' in t && t.kind !== 'payment' && t.kind !== 'equipment' && t.kind !== 'heatingObjections'
 
 export type FocusProps = { focus?: JumpTarget | null; onFocusDone?: () => void }
 

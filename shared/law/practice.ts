@@ -161,9 +161,10 @@ export const practiceBankClosedDays: LawParam<readonly string[], 'eventDate'> = 
 
 // **Ende der Einwendungsfrist am Monatsende** (#190, Entwurf docs/superpowers/specs/2026-11-12-fristen-design.md,
 // Abschnitt Recht). § 556 Abs. 3 Satz 5 BGB lässt die Frist „bis zum Ablauf des zwölften Monats nach Zugang“ laufen.
-// Ob damit der Tag gleicher Zahl (§ 188 Abs. 2 BGB) oder das Ende des zwölften Kalendermonats gemeint ist, ist hier an
-// keiner Entscheidung gelesen. Der Vermieter verlässt sich auf den Ablauf; Mietfuchs nimmt deshalb das spätere der
-// beiden Enden, den Monatsletzten. Eine Auslegung, keine Rechtsfolge.
+// Ob damit der Tag gleicher Zahl (§ 188 Abs. 2 BGB) oder das Ende des zwölften Kalendermonats gemeint ist, ist strittig. Das
+// LG Frankfurt (Oder) rechnet bis zum Monatsende (Urteil vom 20.11.2012, 16 S 47/12, gelesen am 23.12.2026: Zugang am
+// 08.10.2010, Ende am 31.10.2011) und nennt selbst Gegenstimmen; die Vorinstanz hatte tagegenau gerechnet. Der Vermieter
+// verlässt sich auf den Ablauf; Mietfuchs nimmt deshalb das spätere der beiden Enden, den Monatsletzten.
 export const practiceObjectionEndOfMonth: LawParam<boolean, 'eventDate'> = {
   id: 'practice.objection-end-of-month',
   title: 'Einwendungsfrist endet am Monatsletzten',
@@ -173,9 +174,9 @@ export const practiceObjectionEndOfMonth: LawParam<boolean, 'eventDate'> = {
     value: true,
     source: {
       rank: 'interpretation',
-      cite: '§ 556 Abs. 3 Satz 5 BGB; Rechenweise nicht an einer Entscheidung gelesen, gewählt ist das späteste vertretbare Ende',
-      url: 'https://www.gesetze-im-internet.de/bgb/__556.html',
-      retrieved: '2026-11-20',
+      cite: '§ 556 Abs. 3 Satz 5 BGB; LG Frankfurt (Oder), Urteil vom 20.11.2012, 16 S 47/12 (Ende des Kalendermonats), strittig; gewählt ist das spätere Ende',
+      url: 'https://gerichtsentscheidungen.brandenburg.de/gerichtsentscheidung/7317',
+      retrieved: '2026-12-23',
       checked: 'adopted',
     },
     enacted: 'Festlegung von Mietfuchs (#190)',

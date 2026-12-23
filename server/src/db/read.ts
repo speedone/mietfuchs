@@ -21,7 +21,7 @@ import { readLabor35aKind } from '../../../shared/labor35a.ts'
 import { isSpreadYears } from '../../../shared/spread.ts'
 import { and, asc, Column, eq, getTableColumns, inArray, is, ne, sql, type SQL, type SQLWrapper } from 'drizzle-orm'
 import { compareName } from '../../../shared/compareName.ts'
-import type { LockKey, LandlordVatStep, PrepaymentInvoicedStep, TenancyVatStep, VatByRate, VatConfirmation, AiConsent, AiSettings, AiSlot, Co2Refund, Co2Statement, CostItem, DegreeDayValue, DepositEntry, FrozenFuelCarry, FuelDelivery, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InstallmentPlan, InterimGap, StoredTenantClaim, LawOverride, Meter, MeterRest, MeterRestTarget, MonthlyInfoRow, ParkingMode, Payment, PeriodKey, Property, Reading, RentEntry, Settings, Tenancy, Unit } from '../../../shared/types.ts'
+import type { LockKey, LandlordVatStep, PrepaymentInvoicedStep, TenancyVatStep, VatByRate, VatConfirmation, AiConsent, AiSettings, AiSlot, Co2Refund, Co2Statement, CostItem, DegreeDayValue, DepositEntry, FrozenFuelCarry, FuelDelivery, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InstallmentPlan, InterimGap, StoredTenantClaim, LawOverride, Meter, MeterRest, MeterRestTarget, MonthlyInfoRow, ParkingMode, Payment, PeriodKey, Property, Reading, RentEntry, SettlementDispatch, Settings, Tenancy, Unit } from '../../../shared/types.ts'
 import { readLawOverrides } from './lawOverrides.ts'
 import { readInstallmentPlans } from './installments.ts'
 import { readStoredTenantClaims } from './tenantClaims.ts'
@@ -34,6 +34,7 @@ import { personsOf } from '../schedule.ts'
 import { frozenSettlementOf, type FrozenCarry, type FrozenItemSelfUse, type SnapshotEquipment, type SnapshotSource } from '../snapshot.ts'
 import { isDeviceKeyKind } from '../../../shared/deviceKey.ts'
 import { isEquipmentKind } from '../../../shared/equipment.ts'
+import { dispatchesByClosing, dispatchesIn } from './settlementDispatches.ts'
 import { standExtract, UNOPENED } from './standText.ts'
 import { deepFreeze, freezeTree, markFrozenThrough, stockChangedRowsOf, stockCountsOf, stockRowLogSeqOf, stockStateOf } from './stockCache.ts'
 import { listeningToSql, type Executor } from './client.ts'
@@ -58,6 +59,9 @@ export type StoredClosedSettlement = {
   period: PeriodKey
   closedAt: string
   sentAt: string | null
+  // Versand je Mieter (#699), nur wo er abweicht oder die Zustellung notiert ist; fehlt sonst. Wer für einen Mieter fragt,
+  // nimmt `tenantSentAt` (shared/sentAt.ts), nie `sentAt` allein.
+  dispatches?: SettlementDispatch[]
   selfUsedShareCents: number
   prepaymentCents: number
   prepaymentOverridden: boolean
@@ -845,7 +849,8 @@ export async function readClosedSettlements(db: Executor): Promise<StoredClosedS
   // Derselbe Auszug wie auf dem Weg über die Datei (snapshot.ts). Zwei Leser desselben
   // Archivstücks, die sich bei krummem Inhalt uneinig sind, wären genau die Sorte Unterschied,
   // die beim Umstieg als „Abrechnung weicht ab“ auffällt und die dann niemand erklären kann.
-  return rows.map((c) => withFrozenStand({ id: c.id, propertyId: c.propertyId, period: c.period, closedAt: c.closedAt, sentAt: c.sentAt }, c.settlement))
+  const dispatches = await dispatchesByClosing(db, 'closed')
+  return rows.map((c) => withFrozenStand({ id: c.id, propertyId: c.propertyId, period: c.period, closedAt: c.closedAt, sentAt: c.sentAt, ...dispatchesIn(dispatches, c.id) }, c.settlement))
 }
 
 // Die abgeschlossenen Heizkostenabrechnungen nach Weg d (Heizung PR 5), mit demselben Auszug aus dem
@@ -854,7 +859,8 @@ export type StoredClosedHeatingSettlement = Omit<StoredClosedSettlement, 'proper
 
 export async function readClosedHeatingSettlements(db: Executor): Promise<StoredClosedHeatingSettlement[]> {
   const rows = await db.select({ ...getTableColumns(closedHeatingSettlements), settlement: SETTLEMENT_TEXT(closedHeatingSettlements.settlement) }).from(closedHeatingSettlements).orderBy(INSERTION_ORDER)
-  return rows.map((c) => withFrozenStand({ id: c.id, plantId: c.plantId, period: c.period, closedAt: c.closedAt, sentAt: c.sentAt }, c.settlement))
+  const dispatches = await dispatchesByClosing(db, 'heatingClosed')
+  return rows.map((c) => withFrozenStand({ id: c.id, plantId: c.plantId, period: c.period, closedAt: c.closedAt, sentAt: c.sentAt, ...dispatchesIn(dispatches, c.id) }, c.settlement))
 }
 
 // Der eingefrorene Stand als Text, wie er in der Spalte steht (#1084): Drizzle entpackte ihn sonst beim Lesen.

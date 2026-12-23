@@ -342,3 +342,7 @@ describe('vatOptionUnconfirmed (#316, vat.option-unconfirmed)', () => {
     expect(vatOptionUnconfirmed([t], '2028-01-10')?.tenancyIds).toEqual(['t'])
   })
 })
+
+test('#699: Fehlt der Versand noch an einzelne, nennt die Unterzeile sie mit der Frist', () => {
+  expect(cockpitSubtitle({ loaded: true, fresh: false, open: ['Abgeschlossen & versendet'], closed: true, missing: ['Berger'], deadline: '2026-12-31' })).toBe('Noch nicht versendet an Berger (Frist am 31.12.2026).')
+})

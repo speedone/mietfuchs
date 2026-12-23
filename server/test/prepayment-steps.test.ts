@@ -376,3 +376,10 @@ test('#1050 Durchsicht: Hinweis erst ab dem dritten Monat nach dem folgenden Zei
   assert.match(note, /Vor März 2027 kann die Abrechnung des folgenden Zeitraums/)
   assert.match(note, /in der Staffel/)
 })
+
+test('#699: Der Satz zum Versand folgt dem Datum des Mieters, nicht dem gemeinsamen', () => {
+  assert.match(one({ sentAtOf: () => null }).notes.join(' '), /Versanddatum ist nicht eingetragen/)
+  assert.match(one({ sentAtOf: () => '2026-05-04' }).notes.join(' '), /ging am 04\.05\.2026 hinaus.*schon begonnen/)
+  const old = one({ letters: [{ tenancyId: 't1', tenantName: 'Erika', unitName: 'EG', cents: 5000, from: null }], sentAtOf: () => '2026-06-04' })
+  assert.equal(old.from, '2026-08')
+})

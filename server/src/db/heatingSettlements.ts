@@ -8,7 +8,9 @@ import { and, desc, eq, sql } from 'drizzle-orm'
 import { plantRules, settledSeparately } from '../../../shared/heatingPeriod.ts'
 import { periodsBetween, rulesOf, settlementDeadline, settlementPeriod } from '../../../shared/period.ts'
 import type { HeatingPlant, HeatingSettlementInfo, PeriodKey, PeriodRules, Property } from '../../../shared/types.ts'
+import { closedListInfoOf } from '../settlementDispatch.ts'
 import type { Database, Executor } from './client.ts'
+import { dispatchesByClosing, dispatchesIn, moveClosingRows } from './settlementDispatches.ts'
 import { readClosedHeatingSettlements, readHeatingPlants, readProperties, type StoredClosedHeatingSettlement } from './read.ts'
 import type { SettlementHistoryEntry } from './repository.ts'
 import { closedHeatingSettlementHistory, closedHeatingSettlements } from './schema.ts'
@@ -48,6 +50,7 @@ export async function reopenHeatingSettlement(
       id: historyId, plantId, period, closedAt: eintrag.closedAt, sentAt: eintrag.sentAt,
       reopenedAt: new Date().toISOString(), settlement: eintrag.settlement,
     })
+    await moveClosingRows(tx, true, eintrag.id, historyId)
     await tx.delete(closedHeatingSettlements).where(closedOf(plantId, period))
     await alsoInTransaction(tx, eintrag.settlement)
   })
@@ -60,7 +63,8 @@ export async function heatingSettlementHistory(db: Database, plantId: string, pe
     .from(closedHeatingSettlementHistory)
     .where(and(eq(closedHeatingSettlementHistory.plantId, plantId), eq(closedHeatingSettlementHistory.period, period)))
     .orderBy(desc(closedHeatingSettlementHistory.reopenedAt), desc(sql`rowid`))
-  return rows.map((r) => ({ id: r.id, closedAt: r.closedAt, sentAt: r.sentAt, reopenedAt: r.reopenedAt, settlement: r.settlement }))
+  const dispatches = await dispatchesByClosing(db, 'heatingHistory')
+  return rows.map((r) => ({ id: r.id, closedAt: r.closedAt, sentAt: r.sentAt, ...dispatchesIn(dispatches, r.id), reopenedAt: r.reopenedAt, settlement: r.settlement }))
 }
 
 // Die Heizkostenabrechnungen eines Objekts nach Weg d, von der ersten Spanne bis zur Heizperiode, die
@@ -71,7 +75,7 @@ export async function separateHeatingSettlements(db: Database, propertyId: strin
 
 // Dieselbe Liste aus einem schon gelesenen Bestand (die Übersicht „Ergebnis je Mieter“ fragt sie für jedes Objekt, #773).
 export function separateHeatingSettlementsOf(
-  source: { properties: readonly (Pick<Property, 'id'> & { periodRules?: PeriodRules })[]; plants: readonly HeatingPlant[]; closed: readonly Pick<StoredClosedHeatingSettlement, 'plantId' | 'period' | 'closedAt' | 'sentAt'>[] },
+  source: { properties: readonly (Pick<Property, 'id'> & { periodRules?: PeriodRules })[]; plants: readonly HeatingPlant[]; closed: readonly Pick<StoredClosedHeatingSettlement, 'plantId' | 'period' | 'closedAt' | 'sentAt' | 'dispatches'>[] },
   propertyId: string,
   today: string,
 ): HeatingSettlementInfo[] {
@@ -85,7 +89,7 @@ export function separateHeatingSettlementsOf(
       const c = source.closed.find((x) => x.plantId === plant.id && x.period === h.key)
       result.push({
         plantId: plant.id, plantName: plant.name, period: settlementPeriod(h), deadline: settlementDeadline(h),
-        closed: c ? { closedAt: c.closedAt, sentAt: c.sentAt } : null,
+        closed: c ? closedListInfoOf(c) : null,
       })
     }
   }

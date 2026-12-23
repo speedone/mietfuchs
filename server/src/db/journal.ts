@@ -116,6 +116,9 @@ const UNCONSTRAINED_PARENTS: Record<string, { table: string, column: string, to:
     { table: 'equipment', column: 'equipment_id', to: 'id' }, { table: 'damages', column: 'damage_id', to: 'id' }, { table: 'works', column: 'work_id', to: 'id' }],
   // #801, PR 7 (Schritt 0122): der Schaden einer Arbeit.
   works: [{ table: 'damages', column: 'damage_id', to: 'id' }],
+  // #699, #1016: der Mieter eines Versands und einer Einwendung (schema.ts, `closingRef`).
+  settlement_dispatches: [{ table: 'tenancies', column: 'tenancy_id', to: 'id' }],
+  settlement_objections: [{ table: 'tenancies', column: 'tenancy_id', to: 'id' }],
 }
 
 // Ein Wert für `json_object`. Ein BLOB lässt sich dort nicht ablegen („JSON cannot hold BLOB values“),
@@ -611,6 +614,23 @@ const joined = (parts: (string | null)[]): string | null => {
   const shown = parts.filter((p): p is string => p !== null)
   return shown.length > 0 ? shown.join(', ') : null
 }
+// Der Schlüssel ist der Beginn des Zeitraums; wie er heißt, hängt am Rhythmus des Objekts.
+async function closedPeriodLabel(r: Image, resolver: Resolver): Promise<string | null> {
+  if (typeof r.period !== 'string') return null
+  const rules = await resolver.periodRules(r.property_id)
+  const period = rules ? periodOfKey(rules, r.period as never) : null
+  return period ? periodLabel(period) : `ab ${monthName(r.period)}`
+}
+// Der Abschluss, zu dem eine Zeile gehört (`closingRef` in schema.ts), auch ein früherer; die Heizperiode mit ihrem Beginn
+const CLOSING_TABLES = { closed_id: 'closed_settlements', history_id: 'closed_settlement_history', heating_closed_id: 'closed_heating_settlements', heating_history_id: 'closed_heating_settlement_history' } as const
+async function closingLabel(r: Image, resolver: Resolver, own: Map<string, Image>): Promise<string | null> {
+  for (const [column, table] of Object.entries(CLOSING_TABLES)) {
+    if (typeof r[column] !== 'string') continue
+    const closing = await resolver.row(table, 'id', r[column], own)
+    return closing ? closedPeriodLabel(closing, resolver) : null
+  }
+  return null
+}
 const TITLE_LABEL: Record<string, (image: Image, resolver: Resolver, own: Map<string, Image>) => Promise<string | null>> = {
   payments: async (r, resolver, own) => joined([text((await resolver.row('tenancies', 'id', r.tenancy_id, own))?.tenant_name), euroText(r.amount_cents), dayText(r.date)]),
   deposit_entries: async (r, resolver, own) => joined([text((await resolver.row('tenancies', 'id', r.tenancy_id, own))?.tenant_name), euroText(r.amount_cents), dayText(r.date)]),
@@ -620,13 +640,10 @@ const TITLE_LABEL: Record<string, (image: Image, resolver: Resolver, own: Map<st
   rent_increases: async (r, resolver, own) => joined([text((await resolver.row('tenancies', 'id', r.tenancy_id, own))?.tenant_name), typeof r.effective_from === 'string' ? `ab ${monthName(r.effective_from)}` : null]),
   bank_accounts: async (r) => text(r.label),
   bank_imports: async (r) => text(r.file_name),
-  // Der Schlüssel ist der Beginn des Zeitraums; wie er heißt, hängt am Rhythmus des Objekts.
-  closed_settlements: async (r, resolver) => {
-    if (typeof r.period !== 'string') return null
-    const rules = await resolver.periodRules(r.property_id)
-    const period = rules ? periodOfKey(rules, r.period as never) : null
-    return period ? periodLabel(period) : `ab ${monthName(r.period)}`
-  },
+  closed_settlements: closedPeriodLabel,
+  // #699, #1016: wer und welche Abrechnung
+  settlement_dispatches: async (r, resolver, own) => joined([text((await resolver.row('tenancies', 'id', r.tenancy_id, own))?.tenant_name), await closingLabel(r, resolver, own)]),
+  settlement_objections: async (r, resolver, own) => joined([text(r.tenant_name), await closingLabel(r, resolver, own)]),
 }
 
 // Die Überschrift: Satz der Route und Bezeichnung der Zeile, um die es geht. Steht sie selbst nicht in
@@ -694,7 +711,7 @@ export const TABLE_KINDS: Readonly<Record<string, JournalKind>> = {
   equipment: 'equipment', equipment_duty_settings: 'equipment', works: 'equipment', work_cost_items: 'equipment', work_equipment: 'equipment', damages: 'equipment',
   custom_reminders: 'reminders',
   closed_settlements: 'settlements', closed_settlement_history: 'settlements', closed_heating_settlements: 'settlements',
-  closed_heating_settlement_history: 'settlements', letter_texts: 'settlements', property_letter_texts: 'settlements',
+  closed_heating_settlement_history: 'settlements', settlement_dispatches: 'settlements', settlement_objections: 'settlements', letter_texts: 'settlements', property_letter_texts: 'settlements',
   tenancy_letter_texts: 'settlements', tenancy_letter_adjustments: 'settlements', tenancy_letter_taken_steps: 'settlements', letter_design: 'settlements',
   tenancy_letter_offsets: 'settlements', letter_offset_payments: 'settlements',
   property_letter_designs: 'settlements', letter_adjust_rules: 'settlements', property_letter_adjust_rules: 'settlements',

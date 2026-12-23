@@ -212,6 +212,10 @@ const INVOICE_TAIL =
 const FROZEN_TAIL =
   'Ein Abschluss und ein Wiederöffnen lassen sich im Verlauf nicht zurücknehmen, damit kein zugestellter, eingefrorener Stand still verschwindet oder ohne Abschluss entsteht. ' +
   'Öffnen Sie die Abrechnung bei Bedarf bewusst mit „Wieder öffnen“ auf der Seite Abrechnung (der eingefrorene Stand bleibt dort im Verlauf der Abschlüsse). Danach können Sie bis zu diesem Wiederöffnen zurückkehren, aber nicht darüber hinweg.'
+// #699: Das gemeinsame Versanddatum steht am Abschluss selbst, das eines Mieters in einer eigenen Zeile.
+const SENT_AT_TAIL =
+  'Das gemeinsame Versanddatum gehört zum Abschluss und lässt sich nur auf der Seite Abrechnung ändern, auch wieder auf den alten Tag. ' +
+  'Zurücknehmen lässt sich im Verlauf ein Versand, der nur für einen Mieter eingetragen ist.'
 
 // Ein Zeitraum für einen Satz: das Kalenderjahr, sonst der Monat des Beginns.
 const periodText = (period: unknown): string => {
@@ -272,6 +276,7 @@ async function staticRefusals(db: Executor, schema: JournalSchema, range: Range,
     out.push(`„${await groupTitle(g.description, g.subjectTable, rows, resolver)}“ vom ${berlinTime(g.at)} ${what}.${these.length > 0 ? ` Betroffen: ${these.join(', ')}.` : ''}`)
   }
   if (frozen.length > 0) out.push(FROZEN_TAIL)
+  if (frozen.some((g) => (range.rows.get(g.id) ?? []).some((r) => r.op === 'update' && (r.tableName === 'closed_settlements' || r.tableName === 'closed_heating_settlements')))) out.push(SENT_AT_TAIL)
   // #316 (D4): „Rechnung ausstellen“ legt Zeilen im Archiv der Rechnungen an (gesperrt, § 14b UStG). Ein Rücksprung holte
   // sie danach zurück (`keepLockedRows`), der Stand vor dem Eintrag entstünde also nicht; die Rechnung ist ausgestellt.
   // Abschlüsse mit Rechnung lehnt schon `FROZEN_TABLES` ab.

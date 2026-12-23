@@ -122,6 +122,7 @@ import type { EquipmentKind, FederalState, MeterRest, MeterRestKey, MeterRestTar
 import { countsForDeviceKey, deviceDative, devicePlural, deviceSpan } from '../../shared/deviceKey.ts'
 import { effectiveRentDue, FIRST_YEAR, holidaysCheckedOn, lastPaymentDay, monthDue, rentDueOn, type MonthDue } from '../../shared/rentDue.ts'
 import { knownUnit, metersByUnitText, unitLabel, unitScale, type UnitScale } from '../../shared/meterUnits.ts'
+import { tenantSentAt } from '../../shared/sentAt.ts'
 import { CALENDAR_RULES, calendarYearPeriod, contextOf, formatDayRange, periodContaining, periodDays, periodLabel, periodMismatch, periodMonths, periodOfKey, periodsBetween, previousPeriod, rulesOf, settlementDeadline, settlementPeriod, spansTwoYears, startYearOf, type PeriodContext, type PeriodMismatch } from '../../shared/period.ts'
 import { allowsPaidOn, paidOnSpan, paidOnYear, statedOutflowYear } from '../../shared/paidOn.ts'
 import { GEWERBE_ONLY_CATEGORY, RESERVE_CONTRIBUTION_CATEGORY, RESERVE_WITHDRAWAL_CATEGORY, looksLikeRepayment, looksLikeReserveContribution, looksLikeReserveWithdrawal } from '../../shared/categories.ts'
@@ -1422,6 +1423,8 @@ export type LedgerStatement = {
   deadline: string
   closed: boolean
   sentAt: string | null
+  // Versand je Mieter (#699): das Datum eines Mietverhältnisses, wo es vom gemeinsamen abweichen kann; ohne gilt `sentAt`.
+  sentAtOf?: (tenancyId: string) => string | null
   // Der Abschluss ('JJJJ-MM-TT' oder ISO-Zeitpunkt), nur bei abgeschlossenen (laterPrepayments.ts, #1119).
   closedAt?: string
   credited: ReadonlyMap<string, number> | null
@@ -1544,7 +1547,8 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
   const verdictOf = (s: LedgerStatement): NotDemandableVerdict | null => {
     const known = verdicts.get(s)
     if (known !== undefined) return known
-    const issued = s.closed && s.sentAt !== null && compareText(s.sentAt, cutoff) <= 0
+    const sentAt = s.sentAtOf ? s.sentAtOf(t.id) : s.sentAt
+    const issued = s.closed && sentAt !== null && compareText(sentAt, cutoff) <= 0
     let verdict: NotDemandableVerdict | null = null
     if (issued) {
       // Rechnet die erteilte Abrechnung höchstens das tatsächlich Gezahlte an, steckt die offene Vorauszahlung in ihrem
@@ -13011,7 +13015,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         }
         const months = law(bgbDeadlineMonths, { period: lawPeriod }, lawLog)
         const lived = periodsBetween(objectRules, t.start, period.to).filter((p) => t.start <= p.to && (t.end === null || t.end >= p.from))
-        const candidates = lived.map((p) => ({ key: p.key, from: p.from, deadline: settlementDeadline(p, months), sentAt: snapshot.settlementsSent?.find((s) => s.period === p.key)?.sentAt ?? null }))
+        const sentOf = (key: PeriodKey): string | null => {
+          const s = snapshot.settlementsSent?.find((x) => x.period === key)
+          return s ? tenantSentAt(s, t.id) : null
+        }
+        const candidates = lived.map((p) => ({ key: p.key, from: p.from, deadline: settlementDeadline(p, months), sentAt: sentOf(p.key) }))
         const next = nextSettlement(r.claimedAt, candidates)
         const nextPeriod = lived.find((p) => p.key === next)
         // Satz 4 verlangt eine vereinbarte Vorauszahlung: die Staffel und das Nebenkostenmodell, nicht das Gezahlte

@@ -17,7 +17,7 @@ export type DiscardFacts = {
   settlementsSentAt: readonly (string | null)[]
   // Kaution: `null` ohne Kaution; `settledOn: null`, solange ein Stand über 0 bleibt
   deposit: { settledOn: string | null } | null
-  // offene Posten aus Abrechnungen und Mietkonto (Zahl)
+  // offene Posten aus Abrechnungen und Mietkonto, dazu offene Einwendungen (#1016) (Zahl)
   openClaims: number
   // Tag der letzten Zahlung des Mieters (Einnahme), sonst `null`
   lastIncomeOn: string | null

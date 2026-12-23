@@ -142,3 +142,15 @@ test('#1038: Versanddatum gegen die Vorgabe der Vorlage', () => {
   expect(late).toMatch(/später als die Vorgabe der Vorlage vorsieht \(der 3\. Monat nach dem Versand wäre Juli 2026\)/)
   expect(late).not.toMatch(/Mietfuchs/)
 })
+
+test('#699: Der Monat der Anpassung wird gegen den Tag je Mieter geprüft; ohne Tag keine Frage', () => {
+  const letters = { t1: { adjustment: { mode: 'suggestion', newCents: 6000, from: '2026-05' } } } as unknown as Record<string, StatementLetter>
+  const statements = [{ tenancyId: 't1', tenantName: 'Erika' }]
+  expect(sentMonthLines(letters, statements, () => '2026-03-10')).toEqual([])
+  expect(sentMonthLines(letters, statements, () => '2026-08-10')).toHaveLength(1)
+  expect(sentMonthLines(letters, statements, () => null)).toEqual([])
+  // Eine frühere Fassung, die nicht an sie ging, hat ihr nichts angekündigt.
+  const own = (sentAt: string | null) => ({ sentAt: '2026-03-10', dispatches: [{ tenancyId: 't1', ownDate: true, sentAt, delivery: null }], settlement: { letters } })
+  expect(announcedBefore([own(null)])).toEqual({})
+  expect(announcedBefore([own('2026-03-20')]).t1?.[0]?.sentAt).toBe('2026-03-20')
+})

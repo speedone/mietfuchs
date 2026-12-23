@@ -269,10 +269,10 @@ test('Abgeschlossen mit Posten: die Karte des Mieters führt zur Karte „Nachza
 })
 
 // #337: Ein gespeichertes Versanddatum vor dem Ende des Zeitraums (aus der Zeit vor der Prüfung) ist kein Versand.
-test('Versanddatum vor dem Ende des Zeitraums: gelb, ohne „gewahrt“, „Versanddatum prüfen“ führt zum Feld', async () => {
+test('Versanddatum vor dem Ende des Zeitraums: gelb, ohne „rechtzeitig“, „Versanddatum prüfen“ führt zum Feld', async () => {
   const navigate = page({ units: [unit('u1')], tenancies: [tenancy('t1', 'u1')], settlement: { closed: { closedAt: `${YEAR + 1}-01-10T10:00:00Z`, sentAt: `${YEAR}-12-01` } } })
   expect(await screen.findByText(/Als Versanddatum ist der 01\.12\.\d{4} eingetragen\. Das Versanddatum liegt vor dem Ende des Abrechnungszeitraums/, {}, SLOW)).toBeTruthy()
-  expect(screen.queryByText(/gewahrt/)).toBeNull()
+  expect(screen.queryByText(/rechtzeitig/i)).toBeNull()
   // Das Abzeichen im Kopf meldet keinen Erfolg, solange das Datum zu prüfen ist.
   expect(screen.getByText('versendet').className).toBe('badge')
   // #762: Nach dem Abschluss sind die Belege nur eine Hilfe; der nächste Schritt ist dann ebenfalls das Versanddatum.

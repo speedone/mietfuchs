@@ -915,13 +915,18 @@ export type InstallmentOptions = {
 // (client/src/upcomingView.ts).
 export type UpcomingDeadline =
   // Abrechnungsfrist (§ 556 Abs. 3 Satz 2 BGB) eines Zeitraums ohne Versanddatum; `closed`: abgeschlossen, aber nicht
-  // als versendet markiert.
+  // als versendet markiert. `missing` (#699): Einige Mieter haben die Abrechnung, diese (Namen) noch nicht; die Frist läuft je Mieter.
   // `nonResidential` (#316, E19): alle abzurechnenden Einheiten sind als Gewerbe, Stellplatz oder Lager gewählt; dann gilt
   // § 556 Abs. 3 BGB nicht, und das Datum ist nur ein Anhalt (angemessene Frist, BGH XII ZR 22/07). Sonst fehlt das Feld.
-  | { kind: 'settlement'; id: string; date: string; period: PeriodKey; label: string; closed: boolean; nonResidential?: true }
+  | { kind: 'settlement'; id: string; date: string; period: PeriodKey; label: string; closed: boolean; nonResidential?: true; missing?: string[] }
   // Einwendungsfrist des Mieters (§ 556 Abs. 3 Satz 5 BGB), gerechnet ab dem Versanddatum statt ab dem Zugang.
+  // `tenants` (#699): die Mieter dieses Versanddatums, nur wenn die Abrechnung an verschiedenen Tagen hinausging.
   // `nonResidential` (#316, Durchsicht S2): wie bei der Abrechnungsfrist; § 556 Abs. 3 Satz 5 BGB gilt dann nicht.
-  | { kind: 'objection'; id: string; date: string; period: PeriodKey; label: string; sentAt: string; nonResidential?: true }
+  | { kind: 'objection'; id: string; date: string; period: PeriodKey; label: string; sentAt: string; nonResidential?: true; tenants?: string[] }
+  // Offene Einwendung eines Mieters gegen eine Abrechnung (#1016), kein Termin: `date` ist der Tag des Eingangs. `period` ist
+  // der Zeitraum des Objekts, in dem sie steht, `late`: vermutlich nach dem Ende der Einwendungsfrist eingegangen (§ 556 Abs. 3 Satz 6
+  // BGB). `heating`: gegen eine getrennte Heizkostenabrechnung (`Anlage|Heizperiode`, Ziel wie im Cockpit).
+  | { kind: 'openObjection'; id: string; date: string; period: PeriodKey; label: string; tenancyId: string; tenantName: string; late: boolean; heating?: string }
   // Kaution nach Auszug, solange laut den Buchungen noch Geld beim Vermieter liegt; `date` ist das Mietende. `acquirer`:
   // Mietende am oder nach dem Übergang eines verkauften oder übertragenen Objekts (#802, `depositMayPassToAcquirer`);
   // abrechnen oder dem Erwerber übergeben, je nachdem, ob der Mieter vor der Eintragung auszog.
@@ -2754,7 +2759,7 @@ export type Settlement = {
   // Abrechnung ohne Heizanlage es nicht hat.
   heating?: HeatingStatement[]
   // gesetzt, wenn die Abrechnung abgeschlossen (eingefroren) ist
-  closed: { closedAt: string; sentAt: string | null } | null
+  closed: ClosedInfo | null
   // Nur abgeschlossen: die Version, die eingefroren hat (frozenStand.ts, `FROZEN_VERSION_FIELD`, seit #759); die Route
   // breitet den Stand aus. Der Druck entscheidet daran über den Wortlaut von damals (#1081, `printedSettlementTitle`).
   mietfuchsVersion?: string
@@ -4433,11 +4438,39 @@ export type HeatingPrepaymentOverride = {
   toMonth: string | null
 }
 
+// Der Abschluss einer Abrechnung: wann, und wann sie an die Mieter ging (`sentAt`, gemeinsam für alle).
+export type ClosedInfo = {
+  closedAt: string
+  sentAt: string | null
+  // Versand je Mieter (#699), nur wo er abweicht oder die Zustellung notiert ist; fehlt sonst. Gelesen über
+  // `tenantSentAt` und `dispatchOverview` (shared/sentAt.ts).
+  dispatches?: SettlementDispatch[]
+}
+// `ownDate`: Für diesen Mieter gilt statt des gemeinsamen Datums `sentAt`, `null` heißt „noch nicht versendet“. Ohne
+// `ownDate` gilt das gemeinsame, und `sentAt` ist `null`. `delivery`: „Wie zugestellt“, freier Text.
+export type SettlementDispatch = { tenancyId: string; ownDate: boolean; sentAt: string | null; delivery: string | null }
+
+// Einwendung des Mieters gegen eine versendete Abrechnung (#1016). `sentAt`: wann er diese Fassung bekam; `deadline`: Ende der
+// Einwendungsfrist, gerechnet ab dem Versand (`objectionDeadline`), `null` ohne Versanddatum oder wo § 556 Abs. 3 BGB nicht
+// gilt (Gewerbe, Stellplatz, Lager). `earlier`: gegen eine frühere, wieder geöffnete Fassung.
+export type ObjectionStatus = 'open' | 'done'
+export type SettlementObjection = {
+  id: string; tenancyId: string; tenantName: string; receivedOn: string; status: ObjectionStatus; note: string | null
+  sentAt: string | null; deadline: string | null; lastDay: string | null; earlier: boolean
+}
+// `tenants`: für wen sich eine Einwendung eintragen lässt, je Mieter die Fassungen, die er bekommen hat, die jüngste zuerst;
+// welche gilt, sagt der Tag des Eingangs (`versionFor` in shared/objection.ts)
+export type ObjectionVersion = Pick<SettlementObjection, 'deadline' | 'lastDay' | 'earlier'> & { sentAt: string }
+export type ObjectionTenant = Pick<SettlementObjection, 'tenancyId' | 'tenantName'> & { versions: ObjectionVersion[] }
+export type SettlementObjections = { objections: SettlementObjection[]; tenants: ObjectionTenant[] }
+
 export type HeatingPeriodRef = { plantId: string; period: SettlementPeriod }
 export type SeparateHeatingRef = { plantId: string; plantName: string; period: SettlementPeriod; deadline: string }
 export type HeatingScopeRef = { kind: 'heating'; plantId: string; plantName: string }
 // Eine Heizkostenabrechnung nach Weg d in der Liste für Cockpit und Abrechnungsseite (Heizung PR 5).
-export type HeatingSettlementInfo = SeparateHeatingRef & { closed: { closedAt: string; sentAt: string | null } | null }
+// `notSentTo` (#699): die Namen der Mieter, an die sie noch nicht versendet ist, während andere sie schon haben; `sentAt` ist
+// dann das gemeinsame Datum. `lastSentAt`: das späteste Datum, nur wenn die Mieter sie an verschiedenen Tagen bekamen.
+export type HeatingSettlementInfo = SeparateHeatingRef & { closed: (ClosedInfo & { notSentTo?: string[]; lastSentAt?: string }) | null }
 
 // ---------- CO₂ (Heizung PR 6, Entwurf 5.5, 7, 9.5) ----------
 
