@@ -9,7 +9,8 @@ export const LOCK_KEYS_MAX = 50
 export const UNIT_LOCK_KEY_KINDS: readonly string[] = ['Wohnungstür', 'Haustür', 'Briefkasten', 'Keller', 'Zimmertür', 'Garage', 'Hoftor', 'Fahrradkeller']
 export const PROPERTY_LOCK_KEY_KINDS: readonly string[] = ['Haustür', 'Generalschlüssel', 'Heizungsraum', 'Kellertür', 'Dachboden', 'Hoftor', 'Zählerschrank', 'Müllraum']
 
-export const cleanLockKeyKind = (text: string): string => text.normalize('NFC').replace(/\s+/g, ' ').trim()
+// Unsichtbare Zeichen zählen nicht, wie bei den Merkmalen (unitFeatures.ts)
+export const cleanLockKeyKind = (text: string): string => text.replace(/\p{Cf}/gu, '').replace(/\s+/gu, ' ').replace(/\p{Cc}/gu, '').normalize('NFC').trim()
 // Groß und klein zählt gleich: „Haustür“ und „haustür“ sind eine Art
 export const lockKeyId = (kind: string): string => cleanLockKeyKind(kind).toLocaleLowerCase('de')
 

@@ -4,19 +4,20 @@ import type { LockKey } from '../../shared/types.ts'
 import { cleanLockKeyKind, LOCK_KEY_COUNT_MAX, LOCK_KEY_KIND_MAX, lockKeyId } from '../../shared/lockKeys.ts'
 import type { Problem } from './formProblems'
 
-export type LockKeyRow = { kind: string; count: string }
+// `saved`: aus dem Bestand; leert jemand ihre Art, ist das eine fehlende Angabe und kein stilles Löschen
+export type LockKeyRow = { kind: string; count: string; saved?: true }
 export type LockKeyField = `lockKey.${number}.${'kind' | 'count'}`
 export const lockKeyField = (i: number, part: 'kind' | 'count'): LockKeyField => `lockKey.${i}.${part}`
 
-export const lockKeyRows = (keys: readonly LockKey[] | undefined): LockKeyRow[] => (keys ?? []).map((k) => ({ kind: k.kind, count: String(k.count) }))
+export const lockKeyRows = (keys: readonly LockKey[] | undefined): LockKeyRow[] => (keys ?? []).map((k) => ({ kind: k.kind, count: String(k.count), saved: true }))
 
-/** Leere Zeilen zählen nicht; `null` heißt keine Schlüssel. */
+/** Leere neue Zeilen zählen nicht; `null` heißt keine Schlüssel. */
 export function lockKeysBody<F extends string>(rows: readonly LockKeyRow[], problems: Problem<F | LockKeyField>[]): LockKey[] | null {
   const keys: LockKey[] = []
   rows.forEach((r, i) => {
     const kind = cleanLockKeyKind(r.kind)
     const text = r.count.trim()
-    if (kind === '' && (text === '' || text === '1')) return
+    if (kind === '' && !r.saved && (text === '' || text === '1')) return
     const where = `Schlüssel, Zeile ${i + 1}`
     const count = /^\d{1,3}$/.test(text) ? Number(text) : 0
     if (kind === '') problems.push({ field: lockKeyField(i, 'kind'), short: 'Bezeichnung fehlt', text: `${where}: Geben Sie an, wofür der Schlüssel ist, etwa Haustür.` })

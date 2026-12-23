@@ -613,6 +613,7 @@ export const opLabel = (op: JournalChange['op']): string => OP_LABELS[op]
 
 // Spalten, die nur Verweise oder Buchführung sind und in den Einzelheiten nicht stehen müssen.
 const HIDDEN = new Set(['id', 'property_id'])
+const LOCK_KEY_TABLES = new Set(['unit_lock_keys', 'property_lock_keys'])
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
 // Spalten mit einem Monat als 'JJJJ-MM' (#764); `period` ist der Beginn eines Abrechnungszeitraums.
@@ -673,7 +674,8 @@ export type FieldLine = { column: string, label: string, before: string | null, 
 // Die Felder einer Änderung: bei einer Änderung nur die geänderten mit alt und neu, beim Anlegen und Löschen die
 // ausgefüllten.
 export function fieldLines(change: JournalChange): FieldLine[] {
-  const columns = change.changed.filter((c) => !HIDDEN.has(c))
+  // Die Reihenfolge der Schlüssel ist nur die der Eingabe (#1198); welcher es ist, sagt die Überschrift
+  const columns = change.changed.filter((c) => !HIDDEN.has(c) && !(c === 'position' && LOCK_KEY_TABLES.has(change.table)))
   const lines: FieldLine[] = []
   for (const column of columns) {
     const before = change.before?.[column] ?? null
@@ -693,7 +695,7 @@ export function fieldLines(change: JournalChange): FieldLine[] {
 const NAME_COLUMNS = ['name', 'tenant_name', 'description', 'label', 'original_name']
 export function changeTitle(change: JournalChange): string {
   const image = change.after ?? change.before ?? {}
-  const column = NAME_COLUMNS.find((c) => typeof image[c] === 'string' && String(image[c]).trim() !== '')
+  const column = [...NAME_COLUMNS, ...(LOCK_KEY_TABLES.has(change.table) ? ['kind'] : [])].find((c) => typeof image[c] === 'string' && String(image[c]).trim() !== '')
   const table = change.table === 'damages' && image.kind === 'request' ? 'Meldung' : tableLabel(change.table)
   const base = `${table} ${opLabel(change.op)}`
   return column ? `${base}: ${String(image[column])}` : base

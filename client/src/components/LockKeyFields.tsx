@@ -24,7 +24,7 @@ export default function LockKeyFields({ rows, kinds, hint, errorOf, onChange, on
       <div className="field-group">
         {rows.map((r, i) => (
           <div className="staffel-row" key={i}>
-            <Field label="Schlüssel für" required width="m" {...errorOf(lockKeyField(i, 'kind'))}>
+            <Field label="Art des Schlüssels" required width="m" {...errorOf(lockKeyField(i, 'kind'))}>
               <input value={r.kind} list={listId} maxLength={LOCK_KEY_KIND_MAX} placeholder={`z. B. ${free[0] ?? 'Haustür'}`} onChange={(e) => setRow(i, { kind: e.target.value })} />
             </Field>
             <Field label="Anzahl" required width="s" {...errorOf(lockKeyField(i, 'count'))}>

@@ -1,12 +1,12 @@
 import { expect, test } from 'vitest'
 import { lockKeysText } from '../../shared/lockKeys.ts'
 import type { Problem } from './formProblems'
-import { lockKeyRows, lockKeysBody } from './lockKeysForm'
+import { lockKeyRows, lockKeysBody, type LockKeyRow } from './lockKeysForm'
 import { EMPTY_PROPERTY_FORM, propertyBody, propertySummary, propertyToForm } from './propertyForm'
 import { buildUnitBody, EMPTY_UNIT_FORM, unitToForm } from './unitForm'
 import type { Property, Unit } from './types'
 
-const read = (rows: { kind: string; count: string }[]) => {
+const read = (rows: LockKeyRow[]) => {
   const problems: Problem[] = []
   const keys = lockKeysBody(rows, problems)
   return { keys, problems: problems.map((p) => [p.field, p.short]) }
@@ -36,4 +36,10 @@ test('Wohnung und Objekt: aus dem Bestand ins Formular und in den Rumpf; das Obj
   expect(propertyBody({ ...form, lockKeys: [] })).toMatchObject({ lockKeys: null })
   expect(propertyBody({ ...EMPTY_PROPERTY_FORM, name: 'Neu', lockKeys: [{ kind: 'Tor', count: '2' }] })).toMatchObject({ lockKeys: [{ kind: 'Tor', count: 2 }] })
   expect(propertySummary(haus)).toContainEqual({ label: 'Schlüssel', value: '6 × Haustür' })
+})
+
+test('Die geleerte Art eines gespeicherten Schlüssels ist eine fehlende Angabe, kein stilles Löschen; unsichtbare Zeichen sind keine Art', () => {
+  const [row] = lockKeyRows([{ kind: 'Briefkasten', count: 1 }])
+  expect(read([{ ...row, kind: '', count: '1' }]).problems).toEqual([['lockKey.0.kind', 'Bezeichnung fehlt']])
+  expect(read([{ kind: '\u200b', count: '2' }]).problems).toEqual([['lockKey.0.kind', 'Bezeichnung fehlt']])
 })
