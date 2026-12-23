@@ -1315,6 +1315,31 @@ export const PRINT_VIEWS = [
       await attached(page.locator('.list-print'), 'Blatt „Verbrauch je Wohnung“ im Dokument')
     },
   },
+  {
+    name: 'rendite-und-geldfluss',
+    label: 'Rendite und Geldfluss, alle Objekte nach Objekt gruppiert, A4 quer (Seite Berichte, #1148)',
+    landscape: true,
+    // Beträge im Millionenbereich, das lange Wort in Objekt und Mieter (stehen im Hinweis), Kauf im Jahr und ein Haus ohne Kaufpreis
+    async setup(api, ids, stock) {
+      const start = `${stock.YEAR - 3}-01-01`
+      const flat = { name: 'EG', areaM2: 90, floor: 'EG', start, prepay: 20000 }
+      const priced = await createHouse(api, { name: `Kaufweg ${LONG_WORD}`, address: 'Kaufweg 1, 12345 Musterstadt', flats: [{ ...flat, tenant: `Familie ${LONG_WORD}`, rent: 1061000 }] })
+      await api.put(`/api/properties/${priced.id}`, { purchasePriceCents: 1234567890, purchaseCostsCents: 123456789, ownershipTransferOn: `${stock.YEAR - 2}-05-16` })
+      const plain = await createHouse(api, { name: `Erbweg ${LONG_WORD}`, address: 'Erbweg 1, 12345 Musterstadt', flats: [{ ...flat, tenant: 'Jonas Petersen', rent: 64000 }] })
+      Object.assign(ids, { kaufhaus: priced.id, erbhaus: plain.id })
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.kaufhaus, 'Kaufweg')
+      await navigate(page, 'Berichte')
+      await clickButton(page, 'Ansehen (Rendite und Geldfluss)', 'Knopf „Ansehen“ der Kachel „Rendite und Geldfluss“')
+      const sheet = await report(page, 'Rendite und Geldfluss')
+      await sheet.getByRole('combobox', { name: 'Objekte' }).selectOption('all')
+      await shown(sheet.getByRole('table', { name: /Alle Objekte/ }), 'Tabelle im Bericht „Rendite und Geldfluss“')
+      await clickButton(sheet, /Drucken$/, 'Knopf „Drucken“ im Bericht')
+      await untilPrinted(page, 'Rendite und Geldfluss')
+      await attached(page.locator('.list-print'), 'Blatt „Rendite und Geldfluss“ im Dokument')
+    },
+  },
   // Dasselbe zu Miete und Kaution: ein eigenes Haus mit Rückstand aus zwei Jahren, gestundeten Raten, einem Schaden und Kautionen im
   // Zehntausenderbereich, eine davon nach dem Auszug noch nicht abgerechnet.
   ...[

@@ -665,6 +665,14 @@ Kurzfassung steht im [README](../README.md#funktionen).
    abzurechnen sind; ohne Kautionsbuchung steht der Status aus den Stammdaten und kein Betrag. Ein archiviertes Objekt bleibt in
    „Offene Posten“ und „Kautionen“ stehen, solange dort etwas offen ist oder
    Mietfuchs es nicht weiß, weil dort keine Miete erfasst ist.
+   **Rendite und Geldfluss** ([#1148](https://github.com/speedone/mietfuchs/issues/1148)) teilt die vereinbarte Kaltmiete eines
+   Kalenderjahres durch den Kaufpreis (Mietrendite vor Kosten): 26.400 € Miete und 400.000 € ergeben 6,60 %. Den Kaufpreis trägst du
+   freiwillig in der Karte „Objekt“ über „Bearbeiten“ unter „Kauf“ ein, dazu auf Wunsch die Kaufnebenkosten, die hier noch nicht
+   mitzählen. Ohne Kaufpreis steht ein Strich. Bewohnst du einen Teil selbst, fragt Mietfuchs nach dem Kaufpreis des vermieteten Teils
+   und bezieht die Miete darauf; ändert sich im Jahr, was du selbst nutzt, gibt es für dieses Jahr keine Rendite. Bei Kauf oder Verkauf
+   im Jahr zählt nur die Miete, die dir zusteht, ohne Hochrechnung auf ein Jahr. Über mehrere Objekte werden Mieten und
+   Kaufpreise addiert und dann geteilt; ein Objekt ohne Kaufpreis zählt nicht mit und wird genannt. Abrechnung, Mietkonto und Steuer
+   ändern sich durch diese Angaben nicht.
    **Verbrauch je Wohnung** ([#1147](https://github.com/speedone/mietfuchs/issues/1147)) zeigt Wasser, Wärme und Strom aus deinen
    Ablesungen im Abrechnungszeitraum, daneben den Zeitraum davor. Gerechnet wird wie auf der Seite „Zähler“ und beim Umlageschlüssel
    „nach Verbrauch“, zwischen zwei Ablesungen also gleichmäßig je Tag. Fehlen Ablesungen, steht nur da, was gemessen ist, mit

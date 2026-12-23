@@ -25,6 +25,7 @@ import Drawer from '../components/Drawer'
 import { SheetPrinter } from '../components/ReadingSheet'
 import { buildReadingSheet, DEFAULT_SHEET_OPTIONS, todayIso, type ReadingSheet } from '../readingSheet'
 import { useSaving } from '../useSaving'
+import { hasSelfUse } from '../propertyForm'
 import PropertyCard from '../components/PropertyCard'
 import OtherPropertiesCard from '../components/OtherPropertiesCard'
 import IbanInput from '../components/IbanInput'
@@ -1174,7 +1175,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
       <Tabs label="Bereich der Stammdaten" idPrefix="stammdaten" tabs={tabDefs} value={tab} onChange={setTab} />
 
       <TabPanel idPrefix="stammdaten" id="objekt" value={tab}>
-        <PropertyCard focus={focus} onFocusDone={onFocusDone} onEditTenancy={(id) => { const t = tenancies.find((x) => x.id === id); if (t) { tenancyView.reveal(); openTenancy(t) } }} />
+        <PropertyCard selfUse={hasSelfUse(units)} focus={focus} onFocusDone={onFocusDone} onEditTenancy={(id) => { const t = tenancies.find((x) => x.id === id); if (t) { tenancyView.reveal(); openTenancy(t) } }} />
         <OtherPropertiesCard />
         <PeriodCard onChanged={afterHeatingOrPeriodChange} />
       </TabPanel>

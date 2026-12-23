@@ -28,6 +28,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Einwendungsfrist, nennt Mietfuchs sie vermutlich verspätet, mit der Ausnahme aus § 556 Abs. 3 Satz 6 BGB; fällt das Ende
   auf ein Wochenende oder einen Feiertag, erst nach dem nächsten Werktag. An den Beträgen ändert ein
   Eintrag nichts ([#1016](https://github.com/speedone/mietfuchs/issues/1016)).
+- Bericht „Rendite und Geldfluss“: Er zeigt je Kalenderjahr die vereinbarte Kaltmiete im Verhältnis zum Kaufpreis, die
+  Mietrendite vor Kosten, für ein oder mehrere Objekte, zum Drucken und als CSV-Datei. Den Kaufpreis tragen Sie freiwillig
+  unter „Objekt bearbeiten“ im Abschnitt „Kauf“ ein, dazu auf Wunsch die Kaufnebenkosten und, wenn Sie einen Teil selbst
+  nutzen, den Kaufpreis des vermieteten Teils. Ohne Kaufpreis steht ein Strich. Abrechnung, Mietkonto und Steuer ändern
+  sich nicht ([#1148](https://github.com/speedone/mietfuchs/issues/1148)).
 - Schlüssel je Objekt und Wohnung: Unter „Objekt bearbeiten“ und „Wohnung bearbeiten“ halten Sie freiwillig fest, welche
   Schlüssel es gibt und wie viele, etwa 3 × Wohnungstür und 1 × Briefkasten. Übliche Arten schlägt Mietfuchs vor, jede andere
   tragen Sie frei ein. Sie stehen danach in der Liste der Wohnungen und auf der Karte „Objekt“, auch in Suche, Druck und CSV-Datei

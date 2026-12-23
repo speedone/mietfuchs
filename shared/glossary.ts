@@ -2493,6 +2493,36 @@ export const GLOSSARY = {
     example: 'Sie tippen „412“: Unter „Kostenpositionen“ steht die Grundsteuer über 412,00 € aus Lindenweg 12. Enter wechselt in dieses Objekt und in den Zeitraum 2026 und zeigt die Position auf der Seite Kosten.',
     needed: 'Wenn Sie etwas suchen, ohne zu wissen, auf welcher Seite oder in welchem Objekt es steht. Mit „Nur …“ suchen Sie nur im gewählten Objekt.',
   },
+  // #1148: Begriffe des Berichts „Rendite und Geldfluss“. Eine gesetzliche Definition der Mietrendite gibt es nicht; die Formeln sind
+  // die üblichen (vor Kosten ohne, nach Kosten mit Kaufnebenkosten).
+  grossRentalYield: {
+    topic: 'operation',
+    title: 'Mietrendite vor Kosten',
+    short: 'Die vereinbarte Kaltmiete eines Kalenderjahres geteilt durch den Kaufpreis, in Prozent; auch Bruttomietrendite genannt. Kosten, Zinsen und Steuern sind nicht abgezogen, Kaufnebenkosten zählen nicht mit.',
+    example: 'Ihr Haus hat 400.000 € gekostet, die Kaltmieten betragen zusammen 2.200 € im Monat, also 26.400 € im Jahr: 26.400 ÷ 400.000 ergibt 6,60 %.',
+    needed: 'Im Bericht „Rendite und Geldfluss“, sobald beim Objekt unter „Kauf“ ein Kaufpreis steht.',
+    more: [
+      { heading: 'Bezug', text: 'Gerechnet wird mit dem Preis, den Sie gezahlt haben, nicht mit dem heutigen Wert. Bei einem lange zurückliegenden Kauf ist die Zahl deshalb hoch, ohne dass sich das Haus heute zu diesem Preis kaufen ließe.' },
+      { heading: 'Eigennutzung', text: 'Bewohnen Sie einen Teil selbst, bezieht Mietfuchs die Miete auf den Kaufpreis des vermieteten Teils. Fehlt er, steht ein Strich.' },
+      { heading: 'Kauf oder Verkauf im Jahr', text: 'Es zählen nur die Monate, in denen Ihnen die Miete zusteht. Mietfuchs rechnet sie nicht auf ein Jahr hoch, die Zahl ist dann entsprechend kleiner und so gekennzeichnet.' },
+      { heading: 'Mehrere Objekte', text: 'Mieten und Kaufpreise werden erst zusammengezählt und dann geteilt. Ein Objekt ohne Kaufpreis zählt mit keinem von beiden und wird genannt.' },
+    ],
+  },
+  netRentalYield: {
+    topic: 'operation',
+    title: 'Mietrendite nach Kosten',
+    short: 'Die Kaltmiete eines Jahres abzüglich der Kosten, die Sie nicht auf die Mieter umlegen, geteilt durch Kaufpreis und Kaufnebenkosten zusammen, in Prozent; auch Nettomietrendite genannt. Mietfuchs rechnet sie noch nicht.',
+    example: 'Kaltmiete 26.400 €, nicht umlegbare Kosten 3.600 €, Kaufpreis 400.000 € und Kaufnebenkosten 40.000 €: 22.800 ÷ 440.000 ergibt 5,18 %.',
+    needed: 'Wenn Sie Angebote oder Rechner vergleichen: Fragen Sie, welche Kosten abgezogen und ob die Kaufnebenkosten mitgezählt sind, denn das ist nicht einheitlich. Zinsen und Tilgung gehören nicht hinein.',
+  },
+  purchaseCosts: {
+    topic: 'operation',
+    title: 'Kaufnebenkosten',
+    short: 'Was beim Kauf zum Kaufpreis dazukommt, vor allem Grunderwerbsteuer, Notar, Grundbuch und Makler.',
+    example: 'Kaufpreis 400.000 €, Grunderwerbsteuer, Notar, Grundbuch und Makler zusammen 40.000 €: Tragen Sie beim Objekt unter „Kauf“ 400.000 € als Kaufpreis und 40.000 € als Kaufnebenkosten ein.',
+    norm: '§ 255 Abs. 1 HGB',
+    needed: 'Freiwillig in den Stammdaten beim Objekt unter „Kauf“. In der Mietrendite vor Kosten zählen sie nicht mit. Kosten für das Darlehen, etwa die Eintragung einer Grundschuld, gehören nicht dazu.',
+  },
   // #1099 (Entwurf 2026-12-21-auswertungen-design.md): die Seite „Berichte“ (bis #1128 „Auswertungen“). Bewusst ohne
   // Namen einzelner Berichte, damit eine neue Kachel den Begriff nicht ändern muss.
   reports: {
@@ -2506,6 +2536,7 @@ export const GLOSSARY = {
       { heading: 'Ansicht speichern', text: 'Eine Auswahl, die Sie öfter brauchen, merken Sie sich im Bericht mit „Ansicht speichern“ unter einem eigenen Namen. Sie steht dann oben auf der Seite „Berichte“ und im Backup. Gemerkt wird nur die Auswahl: Beim Öffnen rechnet der Bericht mit den Daten, die dann erfasst sind, wahlweise für das Jahr der Seitenleiste oder immer für dasselbe. Ihre eigene Auswahl in den Berichten bleibt davon unberührt: Verlassen Sie die Ansicht mit „← Alle Berichte“, gilt sie wieder wie vorher.' },
       { heading: 'Verbrauch je Wohnung', text: 'Zeigt Wasser, Wärme und Strom aus Ihren Ablesungen neben dem Zeitraum davor, mit denselben Zahlen wie die Seite „Zähler“ und die Abrechnung. Fehlen Ablesungen, steht dort, welche; hochgerechnet wird nichts, und ohne zwei ganz gemessene Zeiträume gibt es keine Veränderung.' },
       { heading: 'Offene Posten, Mieteinnahmen und Überschuss', text: '„Offene Posten“ zeigt, was Mieter heute schulden, gleich woraus. „Mieteinnahmen“ zeigt je Monat oder Jahr, was laut Mietkonto vereinbart und gezahlt ist. Für die Steuer gilt „Überschuss je Objekt über die Jahre“, denn dort zählen auch andere Einnahmen und in der Regel der Tag, an dem das Geld einging.' },
+      { heading: 'Rendite und Geldfluss', text: 'Zeigt je Kalenderjahr die vereinbarte Kaltmiete und, wenn beim Objekt unter „Kauf“ ein Kaufpreis steht, die Mietrendite vor Kosten. Ohne Kaufpreis steht dort ein Strich.' },
     ],
   },
 } satisfies Record<string, Term>

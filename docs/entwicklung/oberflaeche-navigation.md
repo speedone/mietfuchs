@@ -157,6 +157,13 @@ Hintergrund und Entscheidungen zu `client/`. Verbindliche Regeln stehen in `clie
   verschieden (Tag, Abrechnungsjahr, Kalenderjahr) und sagen es im Kopf (`counts: 'each'`). Erst ab zwei nicht archivierten Objekten
   (`ReportFit` `'hide'`), ohne Wahl gelten alle (`compares`). Jede Spalte lädt für sich; `cost-per-area` zuletzt, weil es am längsten
   rechnet. `onOpenReport` öffnet den Bericht hinter einer Spalte mit denselben Objekten und demselben Jahr und leert den übrigen Filter.
+- **Rendite und Geldfluss** (#1148, `propertyReturn`, [PropertyReturnReport.tsx](../../client/src/components/PropertyReturnReport.tsx), Logik in
+  [propertyReturnView.ts](../../client/src/propertyReturnView.ts)): lädt `GET /api/property-return` je Objekt
+  ([propertyReturn.ts](../../server/src/propertyReturn.ts)). Die Miete kommt aus `monthSollWithVat` wie im Mietkonto, ohne die
+  Umsatzsteuer, und nur aus der Besitzzeit (`ownedWindow`, `rentTransferFrom`). Geteilt und addiert wird einmal in
+  shared/propertyReturn.ts, für Ansicht, Blatt und Datei: Beträge, nie Prozente, und ohne Kaufpreis zählt ein Objekt auch mit seiner Miete
+  nicht. Der Kaufpreis des vermieteten Teils gilt für die letzte Aufteilung mit Eigennutzung; war sie anders oder wechselt sie im Jahr, steht
+  der Grund statt einer Rendite. Gelesen werden die Angaben nur hier. Weitere Kennzahlen bekommen Spalten am Ende.
 - **Verbrauch je Wohnung** (#1147, `consumption`, [ConsumptionReport.tsx](../../client/src/components/ConsumptionReport.tsx), Logik in
   [consumptionView.ts](../../client/src/consumptionView.ts)): lädt `GET /api/unit-consumption/:period` je Objekt und Zeitraum wie
   `costsOverview`. Je Zählerart eine Tabelle, Hauszähler in einer eigenen und in keiner Summe. Eine Summe gibt es nur je Objekt, bei

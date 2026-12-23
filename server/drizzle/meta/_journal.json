@@ -1205,6 +1205,13 @@
       "when": 1798060922384,
       "tag": "0171_einwendungen",
       "breakpoints": true
+    },
+    {
+      "idx": 172,
+      "version": "6",
+      "when": 1798063266983,
+      "tag": "0172_kaufpreis",
+      "breakpoints": true
     }
   ]
 }

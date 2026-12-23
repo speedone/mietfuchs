@@ -481,6 +481,10 @@ Hintergrund und Entscheidungen zu `server/src/db/`. Verbindliche Regeln stehen i
   eine Wohnung trägt, die Startliste liegt nur im Client. Dieselben sind sie ohne Groß- und Kleinschreibung und überzählige
   Leerzeichen; das Repository setzt beim Schreiben die Schreibweise der ersten Verwendung über alle Objekte. Umbenennen und
   Löschen ist je eine Gruppe im Journal. Der eingefrorene Eingang (`SnapshotUnit`) kennt sie nicht.
+- **Kauf am Objekt** (#1148, Schritt 0172): `purchase_price_cents`, `purchase_costs_cents`, `rented_purchase_price_cents` an `properties`,
+  alle leer heißt nicht eingetragen, ohne Bedingung wie Schritt 0122 (die Grenzen und „vermieteter Teil höchstens der ganze Kaufpreis“
+  prüft `mergeProperty`). Nicht zu verwechseln mit `building_acquisition_cost_cents`: Das ist nur das Gebäude, für die 15-%-Grenze.
+  Der eingefrorene Eingang kennt sie nicht; gelesen werden sie nur vom Bericht „Rendite und Geldfluss“.
 - **Runde einer Mieterhöhung** (#1154, Schritt 0165, [rentIncreaseRounds.ts](../../server/src/db/rentIncreaseRounds.ts)): zwei neue
   Tabellen, die Zugehörigkeit mit dem Schreiben als Schlüssel (beide Seiten CASCADE). Keine Spalte an `rent_increases`: Angehängt
   verlöre sie das `ON DELETE`. Siehe [mieterhoehung.md](mieterhoehung.md).

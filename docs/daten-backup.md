@@ -334,6 +334,19 @@ Zeilen, ohne Summe über alle. Die Datei heißt `ueberschuss-je-jahr-<Objekt, Al
 Jahren dahinter (`-2021-2025`). Neue Spalten kommen nur
 am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige und nicht Teil der Zusage.
 
+### Rendite und Geldfluss als CSV (Seite „Berichte“, „Rendite und Geldfluss“, „Als CSV“)
+
+Je Kalenderjahr ab der ersten erfassten Kaltmiete eine Zeile, ältestes Jahr zuerst. Die Spalten:
+
+`Jahr;Objekt;Kaltmiete (EUR);Kaufpreis (EUR);Mietrendite vor Kosten (%);Hinweis`
+
+`Kaltmiete` ist die vereinbarte des Kalenderjahres mit Stellplätzen, ohne Vorauszahlungen, Pauschalen und Umsatzsteuer. `Kaufpreis` ist
+der eingetragene ohne Kaufnebenkosten, bei Eigennutzung der des vermieteten Teils. Die Rendite hat zwei Nachkommastellen; ohne Kaufpreis
+sind beide leer, nie 0. In der Summe mehrerer Objekte zählen nur die mit Kaufpreis, die übrigen nennt `Hinweis`. Hat keines einen,
+steht nur die Summe der Mieten da. Nach Objekt gruppiert hat jedes Objekt seine Zeilen, ohne Summe über alle. Die Datei heißt
+`rendite-und-geldfluss-<Objekt, Alle-Objekte oder 3-Objekte>.csv`, mit gewählten Jahren dahinter (`-2021-2025`) und dem Zusatz
+`-unvollständig` wie oben. Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Hinweis` ist Anzeige und nicht Teil der Zusage.
+
 ### Betriebskosten je m² als CSV (Seite „Berichte“, „Betriebskosten je m² im Verlauf“, „Als CSV“)
 
 Je Abrechnungszeitraum die Kosten der Abrechnung, wie der Bericht sie zeigt, ältester Zeitraum

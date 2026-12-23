@@ -227,6 +227,10 @@ export async function readProperties(db: Executor): Promise<Property[]> {
     // Hinweis zur 15-%-Grenze (#801, PR 7): nur mit Angabe, damit ein Objekt ohne sich liest wie vorher.
     ...(p.buildingAcquisitionCostCents !== null ? { buildingAcquisitionCostCents: p.buildingAcquisitionCostCents } : {}),
     ...(p.acquisitionWarnPercent !== null ? { acquisitionWarnPercent: p.acquisitionWarnPercent } : {}),
+    // Kauf (#1148): nur mit Angabe, damit ein Objekt ohne sich liest wie vorher.
+    ...(p.purchasePriceCents !== null ? { purchasePriceCents: p.purchasePriceCents } : {}),
+    ...(p.purchaseCostsCents !== null ? { purchaseCostsCents: p.purchaseCostsCents } : {}),
+    ...(p.rentedPurchasePriceCents !== null ? { rentedPurchasePriceCents: p.rentedPurchasePriceCents } : {}),
     // Archivieren (#802): nur mit Angabe, damit ein Objekt ohne sich liest wie vorher. Gesetzt nur über die eigene Route
     // (PR 3), nie über `PUT /api/properties/:id`.
     ...(p.archivedOn !== null ? { archivedOn: p.archivedOn } : {}),

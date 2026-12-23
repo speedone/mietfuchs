@@ -382,6 +382,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0170_versand_je_mieter': '3b00af27c283a216ca3382b441ffe7228c1b0dd12ce22f0ce0a40816ddee42f7',
   // Einwendungen (#1016): eigene Tabelle, keine Datenanweisung.
   '0171_einwendungen': '178b7c69df02fb1fc59979705943567df2882601c823de3c088db9f968c66cf7',
+  // #1148: Kaufpreis, Kaufnebenkosten und Kaufpreis des vermieteten Teils am Objekt
+  '0172_kaufpreis': '03e063de59fa6ff77e0eabe22b635b1ce2c69cb0cca79432578ab5d8a2a66568',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

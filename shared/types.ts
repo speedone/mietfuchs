@@ -97,6 +97,13 @@ export type Property = {
   // die Zahlen der Steuer lesen beides nie.
   buildingAcquisitionCostCents?: number | null
   acquisitionWarnPercent?: number | null
+  // Kauf (#1148), alle freiwillig, in Cent; `null` oder fehlend heißt nicht eingetragen. `purchasePriceCents`: das ganze Objekt
+  // mit Grund und Boden, ohne Nebenkosten (also nicht `buildingAcquisitionCostCents`); `rentedPurchasePriceCents`: der Teil
+  // davon, der auf die vermieteten Räume entfällt, nur bei Eigennutzung. Gelesen nur vom Bericht „Rendite und Geldfluss“
+  // (server/src/propertyReturn.ts), nie von Abrechnung, Mietkonto oder Steuer.
+  purchasePriceCents?: number | null
+  purchaseCostsCents?: number | null
+  rentedPurchasePriceCents?: number | null
   // Archiviert (#802, Entwurf 2026-12-05 Abschnitt 15): Übergang von Nutzen und Lasten am (`archivedOn`, nicht der
   // Wechsel des Vermieters, der kommt erst mit dem Grundbuch), Grund und beim Verkauf freiwillig der Tag des
   // Kaufvertrags. `null` oder fehlend heißt nicht archiviert. Wirkt auf Auswahllisten und Erinnerungen nach dem

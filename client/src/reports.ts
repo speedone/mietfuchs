@@ -11,7 +11,7 @@ import { splitTarget, tabLabel, viewLabel, type NavTarget, type PAGE_VIEWS } fro
 // Was die Seite vom Bestand weiß: Wohnungen, Mietverhältnisse und Zähler des gewählten Objekts, und wie viele Objekte es ohne archivierte gibt.
 export type ReportStock = { units: number; tenancies: number; properties: number; meters: number }
 
-export type ReportGroupId = 'vergleich' | 'kosten' | 'abrechnung' | 'zahlungen' | 'miete' | 'belegung' | 'steuer' | 'neu'
+export type ReportGroupId = 'vergleich' | 'kosten' | 'abrechnung' | 'zahlungen' | 'miete' | 'rendite' | 'belegung' | 'steuer' | 'neu'
 export const REPORT_GROUPS: readonly { id: ReportGroupId; title: string }[] = [
   // Erst ab zwei Objekten zu sehen
   { id: 'vergleich', title: 'Wie stehen meine Objekte da?' },
@@ -19,6 +19,7 @@ export const REPORT_GROUPS: readonly { id: ReportGroupId; title: string }[] = [
   { id: 'abrechnung', title: 'Was ergibt die Abrechnung?' },
   { id: 'zahlungen', title: 'Zahlen die Mieter?' },
   { id: 'miete', title: 'Wo ist Luft bei der Miete?' },
+  { id: 'rendite', title: 'Was bringt mein Haus ein?' },
   { id: 'belegung', title: 'Wie ist belegt?' },
   { id: 'steuer', title: 'Steuer' },
   // Platz für neue Berichte (#1100 Überschuss je Objekt, #1101 Betriebskosten je m²); ohne Eintrag unsichtbar
@@ -120,6 +121,12 @@ export const REPORTS: readonly ReportEntry[] = [
     kind: 'report', id: 'rentHistory', group: 'miete', title: 'Miete im Verlauf',
     text: 'Kaltmiete und Kaltmiete je m² je Wohnung am 1. Januar jedes Jahres und heute, mit letzter Änderung und Abstand je m².',
     view: 'rentHistory', fits: needsTenancy,
+  },
+  // #1148
+  {
+    kind: 'report', id: 'propertyReturn', group: 'rendite', title: 'Rendite und Geldfluss',
+    text: 'Vereinbarte Kaltmiete je Kalenderjahr im Verhältnis zum Kaufpreis (Mietrendite vor Kosten), je Objekt oder für mehrere.',
+    view: 'propertyReturn', fits: needsTenancy,
   },
   {
     kind: 'report', id: 'occupancy', group: 'belegung', title: 'Belegung',

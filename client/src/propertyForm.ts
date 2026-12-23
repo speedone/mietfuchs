@@ -2,7 +2,8 @@ import type { LockKey } from '../../shared/types.ts'
 import { lockKeysText } from '../../shared/lockKeys.ts'
 import { lockKeyRows, lockKeysBody, type LockKeyField, type LockKeyRow } from './lockKeysForm'
 import { monthSpanText } from '../../shared/heatingPeriod.ts'
-import type { CostItem, FederalState, Property, PropertyKind, Settings } from './types'
+import type { CostItem, FederalState, Property, PropertyKind, Settings, Unit } from './types'
+import { baseUsage, usageChangesOf } from '../../shared/unitUsage.ts'
 import { inheritedForOther, inheritedFromSettings, inheritedText, type InheritedField } from '../../shared/landlord.ts'
 import { andList } from '../../shared/wording.ts'
 import { PROPERTY_KIND_LABELS } from './types'
@@ -64,11 +65,18 @@ export type PropertyForm = {
   acquisitionCostSaved: string
   acquisitionWarn: string
   acquisitionWarnSaved: string
+  // Kauf (#1148) als Text, dazu der gespeicherte Stand; gesendet wird nur eine Änderung.
+  purchasePrice: string
+  purchaseCosts: string
+  rentedPurchasePrice: string
+  purchaseSaved: PurchaseForm
   // Umsatzsteuer am Objekt (#316, S1-4.2): eigene Angaben oder wie in den Einstellungen; gesendet wird nur eine Änderung
   // gegenüber `vatSaved` (vatSettingsForm.ts).
   vat: PropertyVatForm
   vatSaved: Pick<Property, 'ownVatEntity' | 'vatStatus' | 'taxNumber' | 'vatId'>
 }
+
+export type PurchaseForm = { purchasePrice: string; purchaseCosts: string; rentedPurchasePrice: string }
 
 // Kopf der Anlage V (#96 PR 2, Entwurf B2): Z. 6 Aktenzeichen, Z. 7 vier Daten. Texte, wie eingegeben.
 export type TaxHeaderForm = {
@@ -183,7 +191,7 @@ export function stateNote(state: FederalState | '', year: number): string | null
 }
 
 export type PropertyBody = Pick<Property, 'name' | 'address' | 'kind' | 'landlordName' | 'iban' | 'paymentDeadlineDays' | 'landlordAddress' | 'landlordContact' | 'cableBuiltBeforeDec2021' | 'tightMarket' | 'tightMarketFrom' | 'tightMarketTo' | 'state' | 'rentCapReduced' | 'combineSameCategory'>
-  & { lockKeys?: LockKey[] | null } & Partial<Pick<Property, TaxHeaderField | 'spreadRestYear' | 'buildingAcquisitionCostCents' | 'acquisitionWarnPercent'>> & { rentElsewhere?: boolean } & PropertyVatBody
+  & { lockKeys?: LockKey[] | null } & Partial<Pick<Property, TaxHeaderField | 'spreadRestYear' | 'buildingAcquisitionCostCents' | 'acquisitionWarnPercent' | PurchaseKey>> & { rentElsewhere?: boolean } & PropertyVatBody
 
 // ---------- Anschaffungskosten des Gebäudes (#801, PR 7, Entwurf 8.3) ----------
 // Ohne Angabe gibt es keine Summe zur 15-%-Grenze, die Steuerübersicht bleibt, wie sie war. Ohne Umsatzsteuer und ohne
@@ -209,6 +217,38 @@ export function acquisitionBody(form: Pick<PropertyForm, AcquisitionField | 'acq
   }
   return body
 }
+
+// ---------- Kauf (#1148) ----------
+// Nur für den Bericht „Rendite und Geldfluss“. Den vermieteten Teil fragt das Formular nur bei Eigennutzung.
+export type PurchaseField = keyof PurchaseForm
+type PurchaseKey = 'purchasePriceCents' | 'purchaseCostsCents' | 'rentedPurchasePriceCents'
+export const PURCHASE_LABELS: Record<PurchaseField, string> = {
+  purchasePrice: 'Kaufpreis gesamt (€)', purchaseCosts: 'Kaufnebenkosten (€)', rentedPurchasePrice: 'Kaufpreis des vermieteten Teils (€)',
+}
+const PURCHASE_KEYS: Record<PurchaseField, PurchaseKey> = { purchasePrice: 'purchasePriceCents', purchaseCosts: 'purchaseCostsCents', rentedPurchasePrice: 'rentedPurchasePriceCents' }
+const PURCHASE_FIELDS: readonly PurchaseField[] = ['purchasePrice', 'purchaseCosts', 'rentedPurchasePrice']
+const purchaseOf = (p: Partial<Pick<Property, PurchaseKey>>): PurchaseForm => ({
+  purchasePrice: costText(p.purchasePriceCents), purchaseCosts: costText(p.purchaseCostsCents), rentedPurchasePrice: costText(p.rentedPurchasePriceCents),
+})
+export function purchaseBody(form: PurchaseForm & { purchaseSaved: PurchaseForm }, problems: Problem<PropertyField>[]): Partial<Pick<Property, PurchaseKey>> {
+  const body: Partial<Pick<Property, PurchaseKey>> = {}
+  for (const field of PURCHASE_FIELDS) {
+    const t = form[field].trim()
+    if (t === form.purchaseSaved[field].trim()) continue
+    const cents = t === '' ? null : parseEuro(t)
+    const zero = field === 'purchaseCosts'
+    if (t !== '' && (cents === null || cents < 0 || (cents === 0 && !zero))) problems.push({ text: `${PURCHASE_LABELS[field]}: ein Betrag ${zero ? 'ab' : 'über'} 0, etwa „${zero ? '42.000' : '400.000'}“.`, field, short: 'Kein Betrag' })
+    else body[PURCHASE_KEYS[field]] = cents
+  }
+  const [total, rented] = [parseEuro(form.purchasePrice), parseEuro(form.rentedPurchasePrice)]
+  if (total !== null && rented !== null && total > 0 && rented > total) {
+    problems.push({ text: 'Der Kaufpreis des vermieteten Teils ist höher als der ganze Kaufpreis.', field: 'rentedPurchasePrice', short: 'Höher als der ganze Kaufpreis' })
+  }
+  return body
+}
+// Bei Eigennutzung, auch früherer oder geplanter, oder wenn schon etwas eingetragen ist (sonst ließe es sich nicht mehr leeren)
+export const showsRentedPart = (selfUse: boolean, form: { purchaseSaved: PurchaseForm }): boolean => selfUse || form.purchaseSaved.rentedPurchasePrice !== ''
+export const hasSelfUse = (units: readonly Pick<Unit, 'participates' | 'selfUsed' | 'usageChanges'>[]): boolean => units.some((u) => baseUsage(u) === 'eigen' || usageChangesOf(u).some((c) => c.usage === 'eigen'))
 
 // ---------- Vorzeitiges Ende der Verteilung (§ 82b Abs. 2 EStDV, #262 PR 4, Entwurf E-7) ----------
 //
@@ -285,6 +325,8 @@ export const propertyToForm = (p: Property): PropertyForm => ({
   acquisitionCostSaved: costText(p.buildingAcquisitionCostCents),
   acquisitionWarn: warnText(p.acquisitionWarnPercent),
   acquisitionWarnSaved: warnText(p.acquisitionWarnPercent),
+  ...purchaseOf(p),
+  purchaseSaved: purchaseOf(p),
   vat: propertyVatFormOf(p),
   vatSaved: { ownVatEntity: p.ownVatEntity, vatStatus: p.vatStatus, taxNumber: p.taxNumber, vatId: p.vatId },
 })
@@ -296,6 +338,7 @@ export const EMPTY_PROPERTY_FORM: PropertyForm = {
   cable: 'unbekannt', tightMarket: 'unbekannt', tightMarketFrom: '', tightMarketTo: '', state: '', rentCap: 'unbekannt', combine: false, rentElsewhere: false, rentElsewhereSaved: false, lockKeys: [], lockKeysSaved: [],
   ...EMPTY_TAX_HEADER, taxSaved: EMPTY_TAX_HEADER, spreadRestYear: '', spreadRestSaved: '',
   acquisitionCost: '', acquisitionCostSaved: '', acquisitionWarn: '', acquisitionWarnSaved: '',
+  ...purchaseOf({}), purchaseSaved: purchaseOf({}),
   vat: propertyVatFormOf({}), vatSaved: {},
 }
 
@@ -308,7 +351,7 @@ export const EMPTY_PROPERTY_FORM: PropertyForm = {
 // Die IBAN wird geprüft (#279), aber nur eine neue oder geänderte: Eine gespeicherte ungültige
 // (`storedIban`) geht unverändert mit, damit die übrigen Angaben trotzdem gespeichert werden.
 // Die Felder der Karte mit Meldung (#346, Schritt 3).
-export type PropertyField = 'name' | 'iban' | 'paymentDeadlineDays' | TaxHeaderField | AcquisitionField | VatSettingsField | LockKeyField
+export type PropertyField = 'name' | 'iban' | 'paymentDeadlineDays' | TaxHeaderField | AcquisitionField | PurchaseField | VatSettingsField | LockKeyField
 // `problems` nennt alle Angaben auf einmal (#346, Schritt 3); `error`, `field` und `short` sind die erste davon.
 export type PropertyBodyError = { error: string; field?: PropertyField; short?: string; problems: Problem<PropertyField>[] }
 export function propertyBody(form: PropertyForm, storedIban: string | null = null): PropertyBody | PropertyBodyError {
@@ -347,6 +390,7 @@ export function propertyBody(form: PropertyForm, storedIban: string | null = nul
     if (parsed.date !== ('date' in saved ? saved.date : null)) header[field] = parsed.date
   }
   const acquisition = acquisitionBody(form, problems)
+  const purchase = purchaseBody(form, problems)
   const lockKeys = lockKeysBody(form.lockKeys, problems)
   const vat = propertyVatBody(form.vat, form.vatSaved)
   if ('problems' in vat) problems.push(...vat.problems)
@@ -375,6 +419,7 @@ export function propertyBody(form: PropertyForm, storedIban: string | null = nul
     ...header,
     ...(form.spreadRestYear !== form.spreadRestSaved ? { spreadRestYear: form.spreadRestYear === '' ? null : Number(form.spreadRestYear) } : {}),
     ...acquisition,
+    ...purchase,
     ...(JSON.stringify(form.lockKeys) !== JSON.stringify(form.lockKeysSaved) ? { lockKeys } : {}),
     ...('body' in vat ? vat.body : {}),
   }
@@ -413,6 +458,9 @@ export function propertySummary(p: Property, settings?: LandlordSettings | null)
     { label: 'Bundesland', value: p.state ? stateName(p.state) : STATE_UNKNOWN_LABEL },
     { label: 'Kabel- oder Antennenanlage', value: CABLE_LABELS[p.cableBuiltBeforeDec2021 === true ? 'vor' : p.cableBuiltBeforeDec2021 === false ? 'nach' : 'unbekannt'] },
   ]
+  // Kauf (#1148), nur wenn etwas eingetragen ist
+  const purchase = PURCHASE_FIELDS.flatMap((f) => { const cents = p[PURCHASE_KEYS[f]]; return cents == null ? [] : [`${PURCHASE_LABELS[f].replace(' (€)', '')} ${fmtEuro(cents)}`] })
+  if (purchase.length > 0) rows.push({ label: 'Kauf', value: purchase.join(', ') })
   // Kopf der Anlage V (#96 PR 2), nur wenn etwas eingetragen ist.
   if (hasTaxHeader(p)) {
     const parts = [

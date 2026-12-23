@@ -1,6 +1,6 @@
 import type { PropertyKind, Settings } from '../types'
 import { PROPERTY_KIND_LABELS } from '../types'
-import { ACQUISITION_COST_LABEL, ACQUISITION_WARN_LABEL, inheritedFieldHint, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, rentExtraOpen, CABLE_LABELS, COMBINE_HINT, COMBINE_LABEL, RENT_ELSEWHERE_HINT, RENT_ELSEWHERE_LABEL, rentElsewhereSinceText, GROUND_TAX_FILE_NUMBER_MAX, showsSpreadRest, TAX_HEADER_FIELDS, TAX_HEADER_LABELS, type CableAnswer, type PropertyField, type PropertyForm, type SpreadRestItem } from '../propertyForm'
+import { ACQUISITION_COST_LABEL, ACQUISITION_WARN_LABEL, inheritedFieldHint, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, rentExtraOpen, CABLE_LABELS, COMBINE_HINT, COMBINE_LABEL, RENT_ELSEWHERE_HINT, RENT_ELSEWHERE_LABEL, rentElsewhereSinceText, GROUND_TAX_FILE_NUMBER_MAX, PURCHASE_LABELS, showsRentedPart, showsSpreadRest, TAX_HEADER_FIELDS, TAX_HEADER_LABELS, type CableAnswer, type PropertyField, type PropertyForm, type SpreadRestItem } from '../propertyForm'
 import SpreadRestField from './SpreadRestField'
 import Term from './Term'
 import TightMarketField from './TightMarketField'
@@ -23,7 +23,7 @@ import type { PropertyPart } from '../focus'
 // Die Felder eines Objekts, dieselben im Seitenfenster „Objekt anlegen“ (NewPropertyDrawer) und „Objekt bearbeiten“
 // (PropertyCard), wie bei Wohnungen und Mietverhältnissen ein Formular für beides. Vorher legte ein schmales
 // Fenster nur Name, Art und Adresse an, in anderer Reihenfolge und mit „Name“ statt „Bezeichnung“.
-export default function PropertyFields({ form, setForm, errors, storedIban, spreadItems = [], part = null, settings = null, rentElsewhereFrom }: {
+export default function PropertyFields({ form, setForm, errors, storedIban, spreadItems = [], part = null, settings = null, rentElsewhereFrom, selfUse = false }: {
   form: PropertyForm
   setForm: (form: PropertyForm) => void
   errors: FormErrors<PropertyField>
@@ -31,6 +31,8 @@ export default function PropertyFields({ form, setForm, errors, storedIban, spre
   storedIban: string | null
   // Der gespeicherte Monat zu „Mieten in einem anderen Programm“ (#1119), nur zur Anzeige.
   rentElsewhereFrom?: string
+  // Wird ein Teil selbst genutzt (#1148)? Nur dann fragt „Kauf“ nach dem vermieteten Teil. Ein neues Objekt hat noch keine Wohnungen.
+  selfUse?: boolean
   // Die Kosten des Objekts, für das Ende der Verteilung (#262 PR 4); ein neues Objekt hat keine.
   spreadItems?: readonly SpreadRestItem[]
   // Der Teil, zu dem ein Sprung führt (#554): aufgeklappt, und das Fenster setzt den Fokus in sein erstes Feld
@@ -88,6 +90,24 @@ export default function PropertyFields({ form, setForm, errors, storedIban, spre
           <TightMarketField value={form.tightMarket} from={form.tightMarketFrom} to={form.tightMarketTo} onChange={(c) => setForm({ ...form, ...c })} />
           {/* #191: Kappungsgrenze nach § 558 Abs. 3 BGB für die Mieterhöhung. */}
           <RentCapField value={form.rentCap} onChange={(rentCap) => setForm({ ...form, rentCap })} />
+        </div>
+      </details>
+      {/* #1148: nur für den Bericht „Rendite und Geldfluss“, zugeklappt, solange nichts eingetragen ist. */}
+      <details className="extra-details" open={part === 'purchase' || Object.values(form.purchaseSaved).some((v) => v !== '')} data-autofocus={part === 'purchase' || undefined}>
+        <summary>Kauf</summary>
+        <p className="muted">Alles freiwillig und nur für den Bericht „Rendite und Geldfluss“. Abrechnung, Mietkonto und Steuer ändern sich dadurch nicht.</p>
+        <div className="field-grid">
+          <Field label={PURCHASE_LABELS.purchasePrice} width="s" {...errors.field('purchasePrice')} hint="Haus oder Wohnung mit Grund und Boden, ohne Kaufnebenkosten. Der Wert nur des Gebäudes gehört unter „Für die Steuer (Anlage V)“.">
+            <input inputMode="decimal" value={form.purchasePrice} onChange={(e) => setForm({ ...form, purchasePrice: e.target.value })} />
+          </Field>
+          <Field label={<><Term id="purchaseCosts">Kaufnebenkosten</Term> (€)</>} width="s" {...errors.field('purchaseCosts')} hint="Etwa Grunderwerbsteuer, Notar, Grundbuch und Makler. In der Mietrendite vor Kosten zählen sie nicht mit.">
+            <input inputMode="decimal" value={form.purchaseCosts} onChange={(e) => setForm({ ...form, purchaseCosts: e.target.value })} />
+          </Field>
+          {showsRentedPart(selfUse, form) && (
+            <Field label={PURCHASE_LABELS.rentedPurchasePrice} width="s" {...errors.field('rentedPurchasePrice')} hint="Sie nutzen einen Teil selbst: der Anteil am Kaufpreis für die vermieteten Räume, etwa nach Wohnfläche. Auf ihn bezieht sich dann die Rendite.">
+              <input inputMode="decimal" value={form.rentedPurchasePrice} onChange={(e) => setForm({ ...form, rentedPurchasePrice: e.target.value })} />
+            </Field>
+          )}
         </div>
       </details>
       {/* #96 PR 2 (Entwurf B3): Kopf der Anlage V, zugeklappt, solange nichts eingetragen ist. */}

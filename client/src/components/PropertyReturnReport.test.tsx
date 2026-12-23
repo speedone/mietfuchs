@@ -1,0 +1,74 @@
+// @vitest-environment jsdom
+// „Rendite und Geldfluss“ (#1148): aus der Kachel geöffnet, je Jahr eine Zeile, „Kaufpreis eintragen“ führt zum Abschnitt „Kauf“,
+// Blatt und Datei aus der Seite.
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { PeriodProvider } from '../period'
+import { PropertyProvider } from '../property'
+import { UIProvider } from './feedback'
+import Berichte from '../pages/Berichte'
+import type { Property, Tenancy, Unit } from '../types'
+import type { PropertyReturn } from '../../../shared/propertyReturn.ts'
+
+const TITLE = 'Rendite und Geldfluss'
+const property: Property = { id: 'p1', name: 'Haus Eins', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }
+const units: Unit[] = [{ id: 'eg', propertyId: 'p1', name: 'EG', areaM2: 90, participates: true }]
+const tenancies = [{ id: 't1', unitId: 'eg' }] as Tenancy[]
+const plain = (t: string | null | undefined) => (t ?? '').replace(/\u00a0/g, ' ')
+let properties: Property[]
+let answers: Record<string, PropertyReturn['years']>
+let saved: string[]
+beforeEach(() => {
+  properties = [property]
+  answers = { p1: [{ year: 2025, rentCents: 2_640_000, priceCents: 40_000_000 }] }
+  saved = []
+  sessionStorage.clear()
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }))
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { saved.push(this.download) })
+  vi.stubGlobal('print', vi.fn())
+  vi.stubGlobal('fetch', async (url: string) => {
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+    const [path = '', query] = String(url).split('?')
+    const id = new URLSearchParams(query).get('property') ?? ''
+    if (path === '/api/properties') return json(properties)
+    if (path === '/api/property-return') return json({ propertyId: id, propertyName: '', years: answers[id] ?? [] })
+    if (path === '/api/units') return json(id === 'p1' ? units : [])
+    if (path === '/api/tenancies') return json(id === 'p1' ? tenancies : [])
+    return json([])
+  })
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  document.body.classList.remove('print-list')
+})
+async function open(navigate: Parameters<typeof Berichte>[0]['onNavigate'] = vi.fn()) {
+  render(<PeriodProvider><PropertyProvider><UIProvider><Berichte units={units} tenancies={tenancies} onNavigate={navigate} /></UIProvider></PropertyProvider></PeriodProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: `Ansehen (${TITLE})` }))
+  return screen.findByRole('region', { name: TITLE })
+}
+
+test('26.400 € und 400.000 € ergeben 6,60 %, mit Formel; Blatt und Datei aus der Seite', async () => {
+  const report = await open()
+  const table = await within(report).findByRole('table', { name: `${TITLE}: Haus Eins` })
+  expect(plain(within(table).getAllByRole('row')[1]?.textContent)).toBe('202526.400,00 €400.000,00 €6,60 %-')
+  expect(plain(report.textContent)).toContain('= vereinbarte Kaltmiete des Kalenderjahres ÷ Kaufpreis × 100')
+  expect(within(report).getByRole('button', { name: 'Kaufpreis bearbeiten' })).toBeTruthy()
+  fireEvent.click(within(report).getByRole('button', { name: 'Drucken' }))
+  await waitFor(() => expect(plain(document.querySelector('.list-print')?.textContent)).toContain('6,60 %'))
+  fireEvent.click(within(report).getByRole('button', { name: 'Als CSV exportieren' }))
+  expect(saved).toEqual(['rendite-und-geldfluss-Haus-Eins.csv'])
+})
+
+test('ohne Kaufpreis ein Strich; „Kaufpreis eintragen“ öffnet „Objekt bearbeiten“ beim Kauf, auch im anderen Objekt', async () => {
+  properties = [property, { ...property, id: 'p2', name: 'Haus Zwei' }]
+  answers.p2 = [{ year: 2025, rentCents: 1_000_000, priceCents: null, gap: 'price' }]
+  const navigate = vi.fn()
+  const report = await open(navigate)
+  fireEvent.change(await within(report).findByRole('combobox', { name: 'Objekte' }), { target: { value: 'all' } })
+  const table = await within(report).findByRole('table', { name: `${TITLE}: Haus Zwei` })
+  expect(plain(within(table).getAllByRole('row')[1]?.textContent)).toBe('202510.000,00 €--Kaufpreis fehlt.')
+  fireEvent.click(within(report).getByRole('button', { name: 'Kaufpreis eintragen: Haus Zwei' }))
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith('stammdaten:objekt', { kind: 'property', part: 'purchase' }))
+})
