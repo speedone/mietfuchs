@@ -239,6 +239,7 @@ import { DRY_RUN_ROUTES, routeSentence } from './journalRoutes.ts'
 import { IN_BUNDLE } from './bundle.ts'
 import { openClientPack } from './clientPack.ts'
 import { spaFallback, SPA_PATHS } from './spaFallback.ts'
+import { diskAssets, gzipAssets, packedAssets } from './clientGzip.ts'
 import { forgetUpload, placeUpload, recordIfMissing, recordUpload, rowOf, uploadRows, type Placement, type UploadRow } from './db/uploads.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -8800,6 +8801,7 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
 // Gepackte Binary (Bun --compile): das Frontend ist ins Binary eingebettet und wird
 // aus dem generierten Modul embedded-client.js ausgeliefert (siehe scripts/embed-client.mjs).
 // Im npm-/Dev-Betrieb kommt es wie gehabt von der Platte aus client/dist.
+// Auf jedem der drei Wege zuerst `gzipAssets` (#1163): Programmteile vorkomprimiert, wenn der Browser es annimmt.
 const PACKAGED = !!globalThis.Bun
 if (PACKAGED) {
   const { embeddedFiles, mimeFor } = await import('./embedded-client.js')
@@ -8809,6 +8811,10 @@ if (PACKAGED) {
     res.type(mimeFor(urlPath)).send(fs.readFileSync(embedded))
     return true
   }
+  app.use(gzipAssets(packedAssets((urlPath) => {
+    const embedded = embeddedFiles[urlPath]
+    return embedded ? fs.readFileSync(embedded) : null
+  })))
   const fallback = spaFallback((res) => { sendEmbedded(res, '/index.html') || res.status(404).send('Nicht gefunden') })
   app.get(SPA_PATHS, (req, res) => {
     // exakter Treffer, sonst SPA-Fallback auf index.html
@@ -8819,6 +8825,7 @@ if (PACKAGED) {
   // Bündel des Programmfensters (#517): das Frontend als eine Datei neben dem Bündel (server/src/clientPack.ts).
   // Dieselben Regeln wie oben, der Inhaltstyp wie bei express.static nach der Endung.
   const pack = openClientPack(path.join(__dirname, '..', '..', 'client', 'dist.pack'))
+  app.use(gzipAssets(packedAssets((urlPath) => pack.read(urlPath))))
   const fallback = spaFallback((res) => {
     const index = pack.read('/index.html')
     if (index) return void res.type('html').send(index)
@@ -8838,6 +8845,7 @@ if (PACKAGED) {
 } else {
   const clientDist = path.join(__dirname, '..', '..', 'client', 'dist')
   if (fs.existsSync(clientDist)) {
+    app.use(gzipAssets(diskAssets(clientDist)))
     app.use(express.static(clientDist))
     // Mit `root` statt absolutem Pfad: Express 5 lehnt sonst Pfade ab, in denen irgendein Ordner
     // mit einem Punkt beginnt (etwa eine Installation unter ~/.apps/mietfuchs).

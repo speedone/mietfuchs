@@ -8,6 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { DatabaseSync } from 'node:sqlite'
+import { compressAssets } from '../src/clientGzip.ts'
 import { migrationsFromDisk } from '../src/db/client.ts'
 import { ARCHIVE_FOLDER, REQUIRED_SERVER_FILES, asarFiles, extractAsarFolder, bundleServer, checkServerArchive, checkServerFolder, loaderLikeImports, packClient, rewriteImportMeta, userFileName } from '../../scripts/package-desktop.mjs'
 import { writeAsar } from '../testing/asar.ts'
@@ -149,7 +150,11 @@ test('Programmfenster: das Bündel startet ohne Quellen und Migrationen daneben,
   fs.writeFileSync(path.join(dist, 'index.html'), '<!doctype html><title>Bündelprobe</title>')
   fs.writeFileSync(path.join(dist, 'assets', 'index-abc.js'), 'console.log(1)')
   fs.writeFileSync(path.join(dist, 'pdfjs', 'cmaps', 'Adobe-Japan1-0.bcmap'), Buffer.from([0, 1, 2, 255]))
-  assert.equal(packClient(dist, stage), 3)
+  // Und eines vorkomprimiert, wie es `npm run build` hinterlässt (#1163)
+  const large = 'console.log("Größe")\n'.repeat(200)
+  fs.writeFileSync(path.join(dist, 'assets', 'gross-abc.js'), large)
+  assert.equal(compressAssets(dist).files, 1)
+  assert.equal(packClient(dist, stage), 5)
   // Drei Dateien, mehr nicht: weder Quellcode noch Migrationen noch node_modules
   assert.doesNotThrow(() => checkServerFolder(stage))
 
@@ -190,6 +195,13 @@ test('Programmfenster: das Bündel startet ohne Quellen und Migrationen daneben,
   const script = await fetch(`${url}/assets/index-abc.js`)
   assert.match(script.headers.get('content-type') ?? '', /^text\/javascript/)
   assert.equal(await script.text(), 'console.log(1)')
+  const packed = await fetch(`${url}/assets/gross-abc.js`, { headers: { 'accept-encoding': 'gzip' } })
+  assert.equal(packed.headers.get('content-encoding'), 'gzip')
+  assert.match(packed.headers.get('content-security-policy') ?? '', /script-src 'self'/)
+  assert.equal(await packed.text(), large)
+  const plain = await fetch(`${url}/assets/gross-abc.js`, { headers: { 'accept-encoding': 'identity' } })
+  assert.equal(plain.headers.get('content-encoding'), null)
+  assert.equal(await plain.text(), large)
   // Ein Programmteil von vor einem Update (#1134): 404 statt der Oberfläche
   const old = await fetch(`${url}/assets/index-alt.js`)
   assert.equal(old.status, 404)

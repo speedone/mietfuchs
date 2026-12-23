@@ -303,6 +303,14 @@ async function userInterface() {
   }
   const worker = [...seen].some((d) => /pdf\.worker/.test(d))
   assert(worker && pdfjsFound, `${seen.size} Skriptdateien geladen, pdf.js und sein Worker sind dabei`, [...seen])
+  // Vorkomprimiert in jeder Fassung (#1163), und ohne gzip im Accept-Encoding derselbe Inhalt. fetch entpackt selbst.
+  const main = html.match(/src="(\/assets\/[^"]+\.js)"/)?.[1]
+  const [packed, plain] = await Promise.all(['gzip', 'identity'].map(async (encoding) => {
+    const res = await call(`${BASE}${main}`, { headers: { 'accept-encoding': encoding } })
+    return { encoding: res.headers.get('content-encoding'), length: Number(res.headers.get('content-length')), body: Buffer.from(await res.arrayBuffer()) }
+  }))
+  assert(packed?.encoding === 'gzip' && plain?.encoding === null && packed.body.equals(plain.body) && packed.length < plain.length / 2,
+    'Das Hauptskript kommt komprimiert, ohne gzip unverändert', { packed: [packed?.encoding, packed?.length], plain: [plain?.encoding, plain?.length] })
   const wasm = await request('/pdfjs/wasm/openjpeg.wasm')
   assert(wasm.status === 200 && wasm.body.subarray(0, 4).toString('hex') === '0061736d', 'pdf.js-Dekoder für Scans (WASM) wird ausgeliefert')
   const font = await request('/pdfjs/standard_fonts/FoxitDingbats.pfb')
