@@ -36,6 +36,8 @@ export type Property = {
   name: string
   kind: PropertyKind
   address: string
+  // Schlüssel des Hauses (#1198), etwa Generalschlüssel oder Heizungsraum; fehlt ohne Eintrag.
+  lockKeys?: LockKey[]
   // Abweichend von den Einstellungen, etwa beim Haus der Eltern. `null` heißt „die Vorgabe aus
   // den Einstellungen gilt“, eine leere Zeichenkette „bewusst keine“.
   landlordName: string | null
@@ -161,6 +163,14 @@ export type Unit = {
   // „ab Monat gilt Wert“. Sie geht der zuletzt vereinbarten Miete vor; davor und ohne Eintrag gilt diese. Nur dieser
   // Bericht (und der Objektvergleich daraus) liest sie, nie Mietkonto, Abrechnung oder Steuer.
   vacancyRents?: VacancyRentEntry[]
+  // Schlüssel der Einheit (#1198): Art und Anzahl, in der eingegebenen Reihenfolge; nur eine Merkhilfe.
+  lockKeys?: LockKey[]
+}
+
+// Schlüssel einer Art (#1198), an der Einheit und am Objekt; Regeln in shared/lockKeys.ts
+export type LockKey = {
+  kind: string // „Haustür“, frei benannt
+  count: number // ganze Zahl über 0
 }
 
 export type VacancyRentEntry = {

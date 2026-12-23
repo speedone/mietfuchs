@@ -279,3 +279,12 @@ test('Meldung im Verlauf: Art „Meldung“ bzw. „Schaden“, Stand „abgeleh
   expect(changeTitle(change)).toBe('Meldung angelegt')
   expect(fieldLines(change).map((l) => [l.label, l.after])).toEqual([['Titel', 'Abfluss'], ['Art', 'Meldung']])
 })
+
+test('Schlüssel (#1198): die Überschrift nennt die Art, die Reihenfolge steht nicht da', () => {
+  const change = {
+    table: 'unit_lock_keys', op: 'update', changed: ['count', 'position'], refs: {},
+    before: { id: 'k', unit_id: 'u', kind: 'Wohnungstür', count: 3, position: 0 }, after: { id: 'k', unit_id: 'u', kind: 'Wohnungstür', count: 4, position: 1 },
+  } as unknown as Parameters<typeof changeTitle>[0]
+  expect(changeTitle(change)).toBe('Schlüssel geändert: Wohnungstür')
+  expect(fieldLines(change).map((l) => [l.label, l.before, l.after])).toEqual([['Anzahl', '3', '4']])
+})
