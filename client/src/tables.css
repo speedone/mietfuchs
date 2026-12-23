@@ -24,7 +24,7 @@ th.num .th-sort { flex-direction: row-reverse; }
 .table-tools { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0; }
 .table-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); margin: 0 0 var(--space-2); }
 .table-tools > .table-bar { margin: 0; }
-.table-bar > .table-search { flex: 1 1 10rem; max-width: var(--field-l); --field-w: 100%; }
+.table-bar > .table-search { flex: 1 1 var(--field-hint); max-width: var(--field-l); --field-w: 100%; }
 .table-list-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-left: auto; }
 /* Was es nur gibt, wo die Köpfe versteckt sind („Sortieren nach“): dieselbe Grenze wie `table.stacked` in index.css. */
 .table-sort-narrow { display: none; }
@@ -66,8 +66,10 @@ tr:has(> td.num.wraps) > th[scope="row"], .report-rows th[scope="row"] { vertica
   table.stacked > tbody > tr.no-values > td:nth-child(2)::before { content: none; }
   .table-sort-narrow { display: flex; }
   .filter-panel, .filter-group, .filter-options { width: 100%; }
-  /* Je zwei nebeneinander, statt jedes Feld in voller Breite (fields.css): Umfang und Suche, Filter und Gruppen */
+  /* Je zwei nebeneinander, statt jedes Feld in voller Breite (fields.css): Zeitraum, Filter und Gruppen */
   .table-bar > .field:not(.checkline) { width: auto; flex: 1 1 8rem; }
+  /* Name des Objekts und Suche brauchen die Zeile, sonst sind Name und Platzhalter abgeschnitten (Browserlauf vor 0.28) */
+  .table-bar > .field:is(.table-scope, .table-search) { flex-basis: 100%; max-width: none; }
   table.stacked > tbody > tr.group-head > th { grid-column: 1 / -1; padding: 0; border: none; background: none; }
 }
 @media print {
