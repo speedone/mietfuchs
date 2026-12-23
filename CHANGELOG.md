@@ -8,15 +8,17 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
-- Übergabe der Kaution an den Erwerber: Haben Sie das Objekt als verkauft oder übertragen archiviert, buchen Sie im Fenster
-  „Kaution führen“ mit „Übergabe erfassen“, dass Sie die Kaution weitergegeben haben. Bis dahin trägt sie die Marke „noch
-  dem Erwerber zu übergeben“ (bisher „dem Erwerber übergeben“). Danach steht sie nicht mehr unter „etwas zu tun“, und Übersicht, Bericht, Ausdruck und CSV-Datei nennen die Übergabe in einer eigenen Spalte statt einer
+- Übergabe der Kaution an den Erwerber: Haben Sie das Objekt als verkauft oder übertragen archiviert, buchen Sie im
+  Fenster „Kaution führen“ mit „Übergabe erfassen“, dass Sie die Kaution weitergegeben haben. Bis dahin trägt sie die
+  Marke „noch dem Erwerber zu übergeben“ (bisher „dem Erwerber übergeben“). Danach steht sie nicht mehr unter „etwas zu
+  tun“, und Übersicht, Bericht, Ausdruck und CSV-Datei nennen die Übergabe in einer eigenen Spalte statt einer
   Rückzahlung. Den Ausgang im Kontoauszug ordnen Sie mit „Kaution an den Erwerber übergeben“ zu. Haben Sie die Übergabe
   früher als Rückzahlung gebucht, stellen Sie sie mit „Bearbeiten“ um. Ihre Haftung bleibt, falls der Mieter die Kaution
   vom Erwerber nicht bekommt (§ 566a BGB); das sagt Mietfuchs dazu. Endete das Mietverhältnis vor dem Übergang, fragt
-  Mietfuchs vorher nach, und „Was offen bleibt“ beim Archivieren nennt dafür jetzt beide Fälle: Selbst abrechnen Sie, wenn
-  der Mieter vor der Eintragung des Erwerbers im Grundbuch ausgezogen ist (BGH, Urteil vom 04.04.2007, VIII ZR 219/06)
-  ([#1169](https://github.com/speedone/mietfuchs/issues/1169)).
+  Mietfuchs vorher nach, und „Was offen bleibt“ beim Archivieren nennt dafür jetzt beide Fälle: Selbst abrechnen Sie,
+  wenn der Mieter vor der Eintragung des Erwerbers im Grundbuch ausgezogen ist (BGH, Urteil vom 04.04.2007, VIII ZR
+  219/06) ([#1169](https://github.com/speedone/mietfuchs/issues/1169)).
+
 ### Geändert
 
 - Schnellerer erster Start über eine langsame Verbindung, etwa am Handy im WLAN oder unterwegs über VPN: Mietfuchs
