@@ -124,6 +124,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   stehen die Arten mit Tag darin. Im Kontoauszug schlägt Mietfuchs eine Zahlung mit diesem Zweck für genau diese Forderung
   vor, auch bei einem Teilbetrag, und nicht als Miete, wenn der Grund „Miete November 2026“ heißt
   ([#1220](https://github.com/speedone/mietfuchs/issues/1220)).
+- Ausstattung & Wartung, Reiter „Anstehend“: Erledigte eigene Termine stehen jetzt eingeklappt unter den offenen, etwa
+  „Erledigt (3)“. „Drucken“ und „Als CSV“ geben nur die offenen aus und nennen, was fehlt; klappen Sie die erledigten auf,
+  kommen sie mit. Suche und Filter finden sie weiterhin
+  ([#1221](https://github.com/speedone/mietfuchs/issues/1221)).
 
 ## [0.28.0] – 2026-12-23
 
