@@ -57,6 +57,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Wird ein „Rückgängig“ erst fertig, nachdem Sie schon weitergearbeitet haben, bleibt die neuere Meldung stehen und ein offenes
   Feld behält den Fokus; bei den Runden der Mieterhöhung bleibt auch die gewählte Runde
   ([#1196](https://github.com/speedone/mietfuchs/issues/1196)).
+- Anleitung, Seite Steuer und der Bericht zum Überschuss sagen jetzt dasselbe zu Schuldzinsen: Eine eigene Kostenart gibt es
+  nicht; als „Nicht umlagefähig“ erfasst zählen sie zu den Werbungskosten, in der Gruppe „Verwaltung & Instandhaltung“. Bei
+  verbilligter Vermietung kürzen Sie nur die Zinsen selbst, die nicht unter den Kosten stehen
+  ([#1209](https://github.com/speedone/mietfuchs/issues/1209)).
 
 ## [0.28.0] – 2026-12-23
 

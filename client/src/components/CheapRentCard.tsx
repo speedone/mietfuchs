@@ -182,7 +182,7 @@ export default function CheapRentCard({ propertyId, year, report, onSaved }: {
             {result && result.gratuitousCents !== 0 && (
               <p>
                 Nicht abziehbar als unentgeltlicher Teil: <strong>{fmtEuro(result.gratuitousCents)}</strong> der erfassten Werbungskosten dieser
-                Wohnung; Abschreibung und Schuldzinsen, die Mietfuchs nicht führt, kürzen Sie nach derselben Quote.
+                Wohnung; die Abschreibung und Schuldzinsen, die nicht unter den Kosten stehen, kürzen Sie nach derselben Quote.
               </p>
             )}
             {result && result.unallocated.length > 0 && (
