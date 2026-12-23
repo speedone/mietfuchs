@@ -40,6 +40,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   wenn an der Einheit keine Art gewählt ist. Bisher hieß es dort „Personenzahl fehlt“ oder „frei“. Eine Einheit mit
   0 m², in der jemand wohnt oder gewohnt hat, bleibt in der Liste
   ([#1204](https://github.com/speedone/mietfuchs/issues/1204)).
+- Seitenfenster: Beim Aufklappen oder Hinzufügen einer Zeile rollt nur noch der Inhalt, Titel und „Speichern“ bleiben stehen
+  ([#1202](https://github.com/speedone/mietfuchs/issues/1202)).
+- Wird ein „Rückgängig“ erst fertig, nachdem Sie schon weitergearbeitet haben, bleibt die neuere Meldung stehen und ein offenes
+  Feld behält den Fokus; bei den Runden der Mieterhöhung bleibt auch die gewählte Runde
+  ([#1196](https://github.com/speedone/mietfuchs/issues/1196)).
 
 ## [0.28.0] – 2026-12-23
 
