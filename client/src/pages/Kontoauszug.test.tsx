@@ -10,6 +10,8 @@ import Kontoauszug from './Kontoauszug'
 
 const OWN = 'DE89370400440532013000'
 const tenancies = [{ id: 't1', label: 'Erika Beispiel, EG (Haus A)' }, { id: 't2', label: 'Max Muster, OG (Haus A)' }]
+const SOLD_TENANCY = { id: 't3', label: 'Paul Probe, DG (Haus B)', mayHandOver: true, handOverQuestion: 'Das Mietverhältnis endete vor dem Übergang.' }
+let moreTenancies: typeof SOLD_TENANCY[]
 
 const tx = (id: string, amountCents: number, over: Partial<BankTransactionView> = {}): BankTransactionView => ({
   id, bookingDate: '2025-06-02', valueDate: null, amountCents, counterpartyName: 'Erika Beispiel', counterpartyIban: 'DE02120300000000202051',
@@ -43,6 +45,7 @@ beforeEach(() => {
   done = []
   accounts = []
   payers = []
+  moreTenancies = []
   planReply = (d) => preview(Array.isArray(d) && d.length > 0 ? { questions: [], ready: true, token: 'marke-2' } : {})
   importReply = () => json({ ok: true, sentence: '2 Umsätze übernommen.' })
   linkPlanReply = () => ({ problems: [], sentence: '1 Zahlung gebucht.', token: 'link-1' })
@@ -56,7 +59,7 @@ beforeEach(() => {
     } else if (typeof init?.body === 'string') body = JSON.parse(init.body)
     sent.push({ url, method, body })
     if (path === '/api/bank/accounts' && method === 'GET') return json(accounts)
-    if (path === '/api/bank/tenancies') return json(tenancies)
+    if (path === '/api/bank/tenancies') return json([...tenancies, ...moreTenancies])
     if (path === '/api/bank/payers' && method === 'GET') return json(payers)
     if (path === '/api/bank/transactions' && method === 'GET') return json(query === 'state=done' ? done : open)
     if (path === '/api/bank/import/plan') return json(planReply(JSON.parse(String((body as Record<string, string>).decisions ?? '[]'))))
@@ -670,4 +673,20 @@ test('Erledigte Umsätze gelten für alle Objekte: das Blatt nennt nicht das gew
   const sheet = await waitFor(() => document.querySelector<HTMLElement>('.list-print') ?? expect.fail('Blatt fehlt'))
   expect(sheet.textContent).toContain('ObjektAlle Objekte')
   expect(sheet.textContent).not.toContain('Haus Nord')
+})
+
+// #1169, S4: Endete das Mietverhältnis vor dem Übergang, fragt die Seite vor dem Buchen einer Übergabe nach
+test('Kaution an den Erwerber nach einem Mietende vor dem Übergang: Rückfrage vor dem Buchen', async () => {
+  accounts = [account()]
+  moreTenancies = [SOLD_TENANCY]
+  open = [tx('x1', -85000, { suggestion: { tenancyId: 't3', target: { type: 'deposit', kind: 'handedOver' }, light: 'yellow', reason: '' } })]
+  renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: /^Buchen/ }))
+  expect((await screen.findByRole('alertdialog')).textContent).toContain('Das Mietverhältnis endete vor dem Übergang.')
+  await confirmDialog('Abbrechen')
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(posts('/api/bank/links/plan')).toEqual([])
+  fireEvent.click(screen.getByRole('button', { name: /^Buchen/ }))
+  await confirmDialog('Übergabe buchen')
+  await waitFor(() => expect(posts('/api/bank/links')).toHaveLength(1))
 })

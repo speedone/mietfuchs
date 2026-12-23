@@ -7,7 +7,7 @@ import { Fragment, useCallback, useMemo, useRef, useState } from 'react'
 import { useTabRevisit } from './Tabs'
 import { api, fmtDate, fmtEuro, loadErrorText } from '../api'
 import { DEPOSIT_DEADLINE_TEXT } from '../depositForm'
-import { DEPOSIT_ATTENTION_LABELS, depositOverview, depositScopeShown, depositTotalsText, hasOpenDeposit, type DepositMissingRow, type DepositOverviewRow, type DepositOverviewScope, type DepositOverviewTotals } from '../depositOverview'
+import { DEPOSIT_ATTENTION_LABELS, depositFootnotes, depositOverview, depositScopeShown, depositTotalsText, hasOpenDeposit, type DepositMissingRow, type DepositOverviewRow, type DepositOverviewScope, type DepositOverviewTotals } from '../depositOverview'
 import { localToday } from '../periodForm'
 import { useProperty, withProperty } from '../property'
 import { isArchived } from '../../../shared/archive.ts'
@@ -183,6 +183,7 @@ function DepositTable({ part, view, onOpen, onTenancies }: { part: Part; view: T
       </Table>
       <p className="m-0">{depositTotalsText(totals)}</p>
       {totals.unsettledCount > 0 && <p className="muted m-0">{DEPOSIT_DEADLINE_TEXT}</p>}
+      {depositFootnotes(visible).map((n) => <p key={n} className="muted m-0">{n}</p>)}
       <MissingDeposits part={part} onOpen={onOpen} />
     </>
   )

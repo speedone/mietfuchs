@@ -7,12 +7,12 @@ import { depositRates } from '../../../shared/depositRates.ts'
 import { kindAt } from '../../../shared/unitKind.ts'
 import { api, errorText, fmtDate, fmtEuro } from '../api'
 import {
-  arrearsBeyondRest, claimBeyondDue, depositKindOptions, DEPOSIT_HAND_OVER_FIRST_TEXT, DEPOSIT_HANDED_OVER_TEXT, handOverDepositForm, DEPOSIT_PURPOSE_OPTIONS, NO_MONEY_FORM_TEXT, depositEntryBody, depositFormOf, depositKindText, depositPurposeHint, depositStateText, emptyDepositForm, formWithoutMoney,
+  arrearsBeyondRest, claimBeyondDue, HAND_OVER_QUESTION_TITLE, depositKindOptions, DEPOSIT_HAND_OVER_CHECK_TEXT, DEPOSIT_HAND_OVER_FIRST_TEXT, DEPOSIT_HANDED_OVER_TEXT, handOverDepositForm, DEPOSIT_PURPOSE_OPTIONS, NO_MONEY_FORM_TEXT, depositEntryBody, depositFormOf, depositKindText, depositPurposeHint, depositStateText, emptyDepositForm, formWithoutMoney,
   holdBody, holdFormOf, rentBeyondOpen, signedCents, withKind, withPurpose, type DepositField, type DepositHoldField, appliedDuringTenancy, APPLIED_DURING_TENANCY_TEXT, DEPOSIT_DEADLINE_TEXT, DEPOSIT_RATES_TEXT, DEPOSIT_TERMINATION_TEXT, rateDepositForm } from '../depositForm'
 import { DEPOSIT_SENDER_MISSING_TEXT, depositLetterView, depositSenderMissing } from '../depositLetter'
 import { depositSettlement } from '../depositSettlement'
-import { ACQUIRER_TEXTS, acquirerAttention } from '../depositOverview'
-import { handOverProblem } from '../../../shared/archive.ts'
+import { ACQUIRER_TEXTS, acquirerAttention, handOverToCheck } from '../depositOverview'
+import { handOverProblem, handOverQuestion } from '../../../shared/archive.ts'
 import { RATE_STATE_LABELS, rateStateTone } from '../installmentForm'
 import { DEPOSIT_RELEASE_DONE_TEXT, DEPOSIT_RELEASE_HEADINGS, DEPOSIT_RELEASE_HOLD_HINT, DEPOSIT_RELEASE_HOLD_UNSAVED, DEPOSIT_RELEASE_TEXTS, depositReleaseView, holdUnsavedOf } from '../depositRelease'
 import { effectiveLandlord } from '../landlord'
@@ -76,7 +76,8 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
   // #1036: die drei Raten, solange die Kaution nicht ganz eingegangen ist
   const rates = depositRates(tenancy, entries, unit ? kindAt(unit, tenancy.start, units.find((u) => u.id === unit.parentUnitId)) : null, property?.state ?? null, localToday(), property?.archivedOn)
   // #1169: Übergabe an den Erwerber, nur bei verkauftem oder übertragenem Objekt (dieselbe Regel wie der Server)
-  const mayHandOver = property !== null && handOverProblem(tenancy, property) === null
+  const mayHandOver = property !== null && handOverProblem(property) === null
+  const recheck = property !== null && handOverToCheck(entries, property)
   const acquirer = property === null ? null : acquirerAttention(tenancy, state, property, localToday())
   const handOverFirst = mayHandOver && !state.derived && (state.status === 'erhalten' || state.status === 'teilweise') && !formWithoutMoney(tenancy)
   const kindOptions = depositKindOptions(mayHandOver, editing?.kind === 'handedOver' ? 'handedOver' : form.kind)
@@ -202,6 +203,9 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
       const ok = await confirm({ title: 'Verrechnen, solange das Mietverhältnis läuft?', message: APPLIED_DURING_TENANCY_TEXT, confirmLabel: 'Trotzdem verrechnen' })
       if (!ok) return
     }
+    // #1169: Endete das Mietverhältnis vor dem Übergang, bleibt die Kaution nach dem Auszug beim bisherigen Vermieter
+    const question = result.body.kind === 'handedOver' && editing?.kind !== 'handedOver' && property !== null ? handOverQuestion(tenancy, property) : null
+    if (question !== null && !await confirm({ title: HAND_OVER_QUESTION_TITLE, message: question, confirmLabel: 'Übergabe buchen' })) return
     const undue = claimBeyondDue(result.body, claims.filter((c) => c.tenancyId === tenancy.id), editing)
     if (undue) {
       const ok = await confirm({
@@ -319,7 +323,8 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
           <div><button type="button" className="btn small secondary" disabled={busy} onClick={() => void takePrefill(handOverDepositForm(state.balanceCents, localToday()), 'die Übergabe erfassen')}>Übergabe erfassen</button></div>
         </section>
       )}
-      {acquirer === null && state.handedOverCents > 0 && form.kind !== 'handedOver' && <p className="muted m-0">{DEPOSIT_HANDED_OVER_TEXT}</p>}
+      {recheck && <p className="m-0">{DEPOSIT_HAND_OVER_CHECK_TEXT}</p>}
+      {mayHandOver && acquirer === null && state.handedOverCents > 0 && form.kind !== 'handedOver' && <p className="muted m-0">{DEPOSIT_HANDED_OVER_TEXT}</p>}
       {handOverFirst && <p className="m-0">{DEPOSIT_HAND_OVER_FIRST_TEXT}</p>}
       {settlement && (
         <section aria-label="Aufstellung zum Auszug" className="field-group" ref={holdSection}>
@@ -436,7 +441,7 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
         <Field label="Datum" required {...errors.field('date')}>
           <input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
         </Field>
-        <Field label="Art" hint={form.kind === 'handedOver' ? DEPOSIT_HANDED_OVER_TEXT : undefined}>
+        <Field label="Art" hint={form.kind === 'handedOver' && mayHandOver ? DEPOSIT_HANDED_OVER_TEXT : undefined}>
           <select value={form.kind} onChange={(e) => {
             const kind = kindOptions.find((o) => o.value === e.target.value)?.value
             if (kind) setForm(withKind(form, kind))

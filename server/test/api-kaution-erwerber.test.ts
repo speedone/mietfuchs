@@ -1,5 +1,5 @@
 // Übergabe der Kaution an den Erwerber (#1169): eigene Art der Kautionsbuchung, keine Rückzahlung. Nur bei einem verkauften
-// oder übertragenen Objekt und nur, wenn das Mietverhältnis am Übergang noch bestand (§ 566a BGB; BGH VIII ZR 219/06,
+// oder übertragenen Objekt (§ 566a BGB; BGH VIII ZR 219/06,
 // Leitsatz a). Dazu Rückfrage beim Archivieren, „Demnächst fällig“, Verlauf, Backup, Bankabgleich und die
 // Migration mit Bestand. Jeder Server auf einem Wegwerf-Ordner (startServerIn setzt CI, NKA_UPDATE_URL und NKA_HOST).
 import { test } from 'node:test'
@@ -59,14 +59,15 @@ test('Übergabe: nur bei verkauftem oder übertragenem Objekt; eine gebuchte ble
   }
 })
 
-test('Übergabe: nicht für einen Mieter, der vor dem Übergang ausgezogen ist (BGH VIII ZR 219/06)', async () => {
-  const { s, p, t, handOver } = await setup('2026-07-15', '2026-06-29')
+// Ob der Mieter bei der Eintragung noch in der Wohnung war, weiß Mietfuchs nicht (BGH VIII ZR 219/06, Rn. 8 und 9): Die Oberfläche
+// fragt nach (`handOverQuestion`), der Server sperrt nicht.
+test('Übergabe: nach einem Mietende vor dem Übergang keine Sperre', async () => {
+  const { s, p, handOver } = await setup('2026-07-15', '2026-06-29')
   try {
     await archive(s, p, SOLD)
-    const res = await send(s, 'POST', '/api/deposit-entries', handOver)
-    assert.equal(res.status, 400)
-    assert.match(await errorFrom(res), /29\.06\.2026.*vor dem Übergang.*selbst mit dem Mieter ab/)
-    await s.api(`/api/tenancies/${t.id}`, { method: 'PUT', body: JSON.stringify({ end: '2026-06-30' }) })
+    const option = (await s.api<{ mayHandOver?: true; handOverQuestion?: string }[]>('/api/bank/tenancies'))[0]
+    assert.equal(option?.mayHandOver, true)
+    assert.match(option?.handOverQuestion ?? '', /29\.06\.2026.*vor dem Übergang.*Grundbuch/)
     assert.equal((await send(s, 'POST', '/api/deposit-entries', handOver)).status, 201)
   } finally {
     s.stop()

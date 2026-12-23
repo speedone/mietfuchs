@@ -217,7 +217,9 @@ test('alle Objekte: ein archiviertes mit Kautionsgeld steht mit „(archiviert)�
   expect(within(drawer).queryByRole('heading', { name: /Haus Leer/ })).toBeNull()
   const row = within(table).getAllByRole('row').find((r) => r.closest('tbody'))!
   expect(within(row as HTMLElement).getByText('abrechnen oder dem Erwerber übergeben').className).toBe('badge amber')
-  expect(text(row)).toContain('§ 566a BGB')
+  // Der lange Satz steht einmal unter der Tabelle, nicht in jeder Zeile
+  expect(text(row)).not.toContain('§ 566a BGB')
+  expect(text(within(drawer).getByRole('region', { name: 'Haus Verkauft (archiviert)' }))).toContain('„abrechnen oder dem Erwerber übergeben“: Ist der Mieter')
 })
 
 test('die Wahl „Alle Objekte“ steht erst ab zwei nicht archivierten Objekten', async () => {

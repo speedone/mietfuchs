@@ -6,9 +6,9 @@
 import { compareName } from '../../shared/compareName.ts'
 import { depositState, depositsAfterMoveOut, type DepositState } from '../../shared/deposit.ts'
 import { fmtDate, fmtEuro } from './api'
-import { DEPOSIT_HANDED_OVER_TEXT, DEPOSIT_OVER_TEXT, depositKindText, depositStatusLabel, formWithoutMoney, receivedOverAgreed, signedCents } from './depositForm'
+import { DEPOSIT_HAND_OVER_CHECK_TEXT, DEPOSIT_HANDED_OVER_TEXT, DEPOSIT_OVER_TEXT, depositKindText, depositStatusLabel, HANDED_OVER_STATUS, formWithoutMoney, receivedOverAgreed, signedCents } from './depositForm'
 import { DEPOSIT_ACQUIRER_ACTION, DEPOSIT_ACQUIRER_TEXT } from './upcomingView'
-import { depositMayPassToAcquirer, isArchived, passesToAcquirer } from '../../shared/archive.ts'
+import { depositMayPassToAcquirer, handOverProblem, isArchived, passesToAcquirer } from '../../shared/archive.ts'
 import { depositSettlement } from './depositSettlement'
 import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS } from './types'
 import type { DepositEntry, Property, Tenancy, Unit } from './types'
@@ -16,18 +16,20 @@ import type { DepositEntry, Property, Tenancy, Unit } from './types'
 // Was an einer Kaution zu tun ist: `settle` abrechnen (ausgezogen, laut den Buchungen liegt noch Geld), `settleOrHandOver`
 // dasselbe bei einem Mietende am oder nach dem Übergang eines verkauften oder übertragenen Objekts (Satz und Regel wie im
 // Cockpit, `depositMayPassToAcquirer`), `handOver` dem Erwerber übergeben (verkauft oder übertragen, der Mieter bleibt, laut den
-// Buchungen liegt noch Geld, #1145), `check` prüfen (ausgezogen ohne Buchung, laut Stammdaten noch erhalten).
+// Buchungen oder laut Stammdaten liegt noch Geld, #1145, #1169), `checkHandOver` eine gebuchte Übergabe prüfen (das Objekt ist nicht
+// als verkauft archiviert), `check` prüfen (ausgezogen ohne Buchung, laut Stammdaten noch erhalten).
 // Umfang des Reiters „Kautionen“ (#991, Schritt 4): „Alle Objekte“ nur ab zwei nicht archivierten Objekten, sonst das
 // gewählte. Eine Regel für den Reiter und die Kontextzeile der Seite (Durchsicht Schritt 4, C4).
 export type DepositOverviewScope = 'property' | 'all'
 export const depositScopeShown = (scope: DepositOverviewScope, properties: readonly Pick<Property, 'archivedOn'>[]): DepositOverviewScope =>
   properties.filter((p) => !isArchived(p)).length >= 2 ? scope : 'property'
 
-export type DepositAttention = 'settle' | 'settleOrHandOver' | 'handOver' | 'check'
+export type DepositAttention = 'settle' | 'settleOrHandOver' | 'handOver' | 'checkHandOver' | 'check'
 export const DEPOSIT_ATTENTION_LABELS: Record<DepositAttention, string> = {
   settle: 'abrechnen',
   settleOrHandOver: DEPOSIT_ACQUIRER_ACTION,
   handOver: 'dem Erwerber übergeben',
+  checkHandOver: 'Übergabe prüfen',
   check: 'prüfen',
 }
 // Wie `archiveOpenItems` (shared/archive.ts): Mit dem Erwerber geht bei bleibendem Mieter auch die Kaution über
@@ -37,7 +39,20 @@ const HAND_OVER_TEXT = 'Das Objekt ist verkauft oder übertragen, und der Mieter
 export function acquirerAttention(t: Pick<Tenancy, 'end'>, state: Pick<DepositState, 'derived' | 'balanceCents'>, archive: Pick<Property, 'archivedOn' | 'archiveReason'>, today: string): 'settleOrHandOver' | 'handOver' | null {
   if (!state.derived || state.balanceCents <= 0) return null
   if (t.end !== null && t.end <= today) return depositMayPassToAcquirer(t.end, archive) ? 'settleOrHandOver' : null
-  return isArchived(archive) && (archive.archivedOn ?? '') <= today && passesToAcquirer(archive.archiveReason) ? 'handOver' : null
+  return transferred(archive, today) ? 'handOver' : null
+}
+const transferred = (archive: Pick<Property, 'archivedOn' | 'archiveReason'>, today: string): boolean =>
+  isArchived(archive) && (archive.archivedOn ?? '') <= today && passesToAcquirer(archive.archiveReason)
+// Eine Übergabe ist gebucht, das Objekt aber nicht (mehr) als verkauft oder übertragen archiviert. Geklärt ist das, wenn die
+// Buchung weg ist oder danach ebenso viel wieder einging.
+export function handOverToCheck(entries: readonly DepositEntry[], archive: Pick<Property, 'archivedOn' | 'archiveReason'>): boolean {
+  if (handOverProblem(archive) === null) return false
+  let openCents = 0
+  for (const e of [...entries].sort(byDate)) {
+    if (e.kind === 'handedOver') openCents += e.amountCents
+    else if (e.kind === 'received') openCents = Math.max(0, openCents - e.amountCents)
+  }
+  return openCents > 0
 }
 export const ACQUIRER_TEXTS = { settleOrHandOver: DEPOSIT_ACQUIRER_TEXT, handOver: HAND_OVER_TEXT } as const
 
@@ -76,6 +91,9 @@ export type DepositOverviewRow = {
   attention: DepositAttention | null
   // Ohne Buchung, laut Stammdaten „erhalten“ oder „teilweise erhalten“ (zählt nicht im Stand laut Buchungen)
   storedHeld: boolean
+  // Dem Erwerber übergeben, und das Objekt ist verkauft oder übertragen: Die Haftung bleibt (`depositFootnotes`)
+  liable: boolean
+  // Kurz; was für mehrere gilt, steht einmal unter der Tabelle (`depositFootnotes`)
   notes: string[]
   entries: DepositOverviewEntry[]
 }
@@ -129,13 +147,14 @@ export function depositOverview(
     const storedHeld = !state.derived && (state.status === 'erhalten' || state.status === 'teilweise')
     const check = storedHeld && ended
     const acquirer = acquirerAttention(t, state, archive, today)
-    const attention: DepositAttention | null = acquirer ?? (unsettled ? 'settle' : check ? 'check' : null)
+    const recheck = handOverToCheck(own, archive)
+    const bookFirst = storedHeld && !ended && !formWithoutMoney(t) && transferred(archive, today)
+    const attention: DepositAttention | null = acquirer ?? (recheck ? 'checkHandOver' : unsettled ? 'settle' : check ? 'check' : bookFirst ? 'handOver' : null)
     const notes: string[] = []
     if (missing !== null) notes.push(`noch nicht eingegangen: ${fmtEuro(missing)}`)
     if (state.derived && receivedOverAgreed(state, t)) notes.push(DEPOSIT_OVER_TEXT)
     if (unsettled && t.end !== null) notes.push(`ausgezogen am ${fmtDate(t.end)}, Kaution noch nicht abgerechnet`)
-    if (acquirer !== null) notes.push(ACQUIRER_TEXTS[acquirer])
-    else if (state.handedOverCents > 0) notes.push(DEPOSIT_HANDED_OVER_TEXT)
+    if (bookFirst) notes.push('zuerst den Eingang buchen')
     if (check && t.end !== null) {
       notes.push(`ausgezogen am ${fmtDate(t.end)}; laut Stammdaten ${DEPOSIT_STATUS_LABELS[state.status]}, ohne Kautionsbuchung. Buchen Sie Rückzahlung oder Verrechnung im Fenster „Kaution“ über den Knopf in dieser Zeile, oder setzen Sie beim Mietverhältnis den „Kautionsstatus“ auf „zurückgezahlt“.`)
     }
@@ -161,6 +180,7 @@ export function depositOverview(
       ended,
       attention,
       storedHeld,
+      liable: state.handedOverCents > 0 && handOverProblem(archive) === null,
       notes,
       entries: [...own].sort(byDate).map((e) => ({ id: e.id, date: e.date, label: depositKindText(e), cents: signedCents(e), note: e.note ?? '' })),
     }]
@@ -178,6 +198,17 @@ export function depositOverview(
     .map((t) => ({ tenancyId: t.id, tenantName: t.tenantName, unitName: unitName.get(t.unitId) ?? '' }))
     .sort((a, b) => compareName(a.unitName, b.unitName) || compareName(a.tenantName, b.tenantName))
   return { rows, withoutDeposit, totals: depositTotals(rows) }
+}
+
+// Die langen Sätze zu den Marken, je einmal unter der Tabelle, dem Blatt und dem Bericht statt in jeder Zeile (Durchsicht #1169)
+export function depositFootnotes(rows: readonly Pick<DepositOverviewRow, 'attention' | 'liable'>[]): string[] {
+  const has = (a: DepositAttention): boolean => rows.some((r) => r.attention === a)
+  return [
+    has('settleOrHandOver') && `„${DEPOSIT_ATTENTION_LABELS.settleOrHandOver}“: ${ACQUIRER_TEXTS.settleOrHandOver}`,
+    has('handOver') && `„${DEPOSIT_ATTENTION_LABELS.handOver}“: ${ACQUIRER_TEXTS.handOver}`,
+    has('checkHandOver') && `„${DEPOSIT_ATTENTION_LABELS.checkHandOver}“: ${DEPOSIT_HAND_OVER_CHECK_TEXT}`,
+    rows.some((r) => r.liable) && `„${HANDED_OVER_STATUS}“: ${DEPOSIT_HANDED_OVER_TEXT}`,
+  ].filter((x) => x !== false)
 }
 
 // Die Summen über Zeilen, für ein Objekt oder die Auswahl eines Berichts (#1145)

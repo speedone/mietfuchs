@@ -272,10 +272,14 @@ test('Rückfrage: Kaution eines vor dem Übergang ausgezogenen Mieters bleibt of
       const check = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check?archivedOn=2026-06-30&reason=${reason}`)
       const deposit = check.items.find((i) => i.kind === 'deposit') ?? assert.fail(`${reason}: ${JSON.stringify(check.items)}`)
       assert.match(deposit.text, /^Kaution Schulz: 1\.692,40\s€\. Das Mietverhältnis endete am 31\.03\.2026/)
-      assert.match(deposit.text, /rechnen Sie selbst mit dem Mieter ab/)
-      assert.doesNotMatch(deposit.text, /Übergeben Sie sie dem Erwerber/)
+      assert.match(deposit.text, reason === 'verkauft' ? /rechnen Sie sie selbst mit dem Mieter ab/ : /rechnen Sie selbst mit dem Mieter ab/)
       assert.equal(deposit.tenancyId, t.id)
-      if (reason === 'verkauft') assert.match(deposit.norm ?? '', /VIII ZR 219\/06, Leitsatz a/)
+      if (reason === 'verkauft') {
+        assert.match(deposit.norm ?? '', /VIII ZR 219\/06, Leitsatz a/)
+        // Nur der Auszug vor der Eintragung schließt den Erwerber aus, nicht schon das Mietende (Rn. 8 und 9)
+        assert.match(deposit.text, /bevor der Erwerber im Grundbuch eingetragen wurde/)
+        assert.match(deposit.text, /noch in der Wohnung/)
+      }
       else assert.doesNotMatch(deposit.text, /Erwerber/)
     }
   } finally {

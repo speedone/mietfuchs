@@ -240,8 +240,8 @@ components/TenancyFileDrawer.tsx (Akte).
     drei; `PUT /api/properties/:id` ändert sie nie. `GET /api/properties/:id/archive-check` (nur lesend): Zeiträume
     ohne versandte Abrechnung, die bis zum Übergang endeten (BGH VIII ZR 168/03; `archivedOn` ist der letzte Tag des
     Veräußerers; vor dem Archivieren `?archivedOn=` aus dem Fenster, sonst heute; aus `upcomingOf`), Kaution je Mietverhältnis mit Bestand (am Übergang laufend: übergeben
-    an den Erwerber; vorher beendet, `endedOn`: rechnet der Veräußerer selbst ab, BGH VIII ZR 219/06, Leitsatz a; Praxistest
-    vor 0.22, vorher fehlte sie; **Grenze**: Auszug heißt hier Mietende, einen getrennten Auszugstag kennt Mietfuchs
+    an den Erwerber; vorher beendet, `endedOn`: beide Wege, denn der Veräußerer rechnet nur ab, wenn der Mieter vor der Eintragung auch ausgezogen
+    war, BGH VIII ZR 219/06, Leitsatz a, Rn. 8 und 9; Praxistest vor 0.22, vorher fehlte sie; **Grenze**: Auszug heißt hier Mietende, einen getrennten Auszugstag kennt Mietfuchs
     nicht, Durchsicht K1), Belege ohne Position, offene Posten, dazu (Integrationsdurchsicht 0.22, Geld) der Rückstand im Mietkonto zum Stichtag `cut`
     (Übergang, höchstens heute; der Satz nennt ihn und den Übergang; die Abrechnungsreife heute, `maturityAsOf`; gedeckt nur
     durch Zahlungen bis zum Stichtag, `paymentsUntil`, Durchsicht K4) je Mietverhältnis mit seinen offenen Monaten über alle

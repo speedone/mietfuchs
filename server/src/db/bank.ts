@@ -20,7 +20,7 @@ import { offsetPaymentIds } from './letterOffsets.ts'
 import { insertEntityIn } from './repository.ts'
 import { keepingArrears } from './rentElsewhere.ts'
 import { insertDepositEntriesIn, removeDepositEntry } from './deposits.ts'
-import { handOverProblem } from '../../../shared/archive.ts'
+import { handOverProblem, handOverQuestion } from '../../../shared/archive.ts'
 import { DEPOSIT_WAY } from '../../../shared/tenancyMenu.ts'
 
 export class BankError extends Error {
@@ -187,7 +187,7 @@ export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'mo
   // Ebenso die Buchungen der Aufrechnung im Anschreiben (#1013, Durchsicht M2): Dort fließt kein Geld.
   const bound = new Set([...deposits.flatMap((d) => (d.paymentId ? [d.paymentId] : [])), ...offsets])
   const ctx: MatchContext = {
-    tenancies: tenancyRows.map((t) => ({ id: t.id, iban: t.iban, start: t.start, end: t.end, ...(t.depositCents !== null ? { depositCents: t.depositCents } : {}), ...(t.depositStatus !== null ? { depositStatus: t.depositStatus } : {}), ...(t.depositForm !== null ? { depositForm: t.depositForm } : {}), handOverProblem: handOverProblem(t, t) })),
+    tenancies: tenancyRows.map((t) => ({ id: t.id, iban: t.iban, start: t.start, end: t.end, ...(t.depositCents !== null ? { depositCents: t.depositCents } : {}), ...(t.depositStatus !== null ? { depositStatus: t.depositStatus } : {}), ...(t.depositForm !== null ? { depositForm: t.depositForm } : {}), handOverProblem: handOverProblem(t), handOverDoubt: handOverQuestion(t, t) !== null })),
     payers: stock.payers,
     payments: paymentList.filter((p) => !bound.has(p.id)),
     linkedPaymentIds: new Set(stock.links.flatMap((l) => (l.paymentId ? [l.paymentId] : []))),

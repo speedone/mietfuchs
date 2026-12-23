@@ -1019,6 +1019,17 @@ test('Kaution: ohne Kautionsbuchung bleibt alles wie bisher', async () => {
   expect(tenancyBody()).toMatchObject({ depositCents: 240000, depositStatus: 'teilweise', depositForm: null })
 })
 
+// Durchsicht #1169, S1: Das gesperrte Feld sagt dasselbe wie die Marke in der Liste
+test.each([['handedOver', 'an den Erwerber übergeben'], ['applied', 'abgerechnet'], ['refunded', 'zurückgezahlt']] as const)('Kaution: nach %s zeigt das gesperrte Feld „%s“', async (kind, label) => {
+  depositEntries = [{ id: 'd1', tenancyId: 't1', date: '2025-01-05', kind: 'received', amountCents: 80000 }, { id: 'd2', tenancyId: 't1', date: '2025-06-05', kind, amountCents: 80000, ...(kind === 'applied' ? { purpose: 'damage' as const } : {}) }]
+  page([tenancy('t1', 'Erika', { depositCents: 80000, baseRents: [{ from: '2025-01', monthlyCents: 80000 }] })])
+  await screen.findByText('Erika', undefined, SLOW)
+  expect(await rowOf('Erika').findByText(label, undefined, SLOW)).toBeTruthy()
+  fireEvent.click(rowOf('Erika').getByLabelText(/^Mietverhältnis bearbeiten/))
+  await screen.findByText('Mietverhältnis bearbeiten', undefined, SLOW)
+  expect(selectOf('Kautionsstatus').selectedOptions[0]?.textContent).toBe(label)
+})
+
 test('Kaution: mit Buchungen ergibt sich der Stand, das Auswahlfeld ist gesperrt und wird nicht gesendet', async () => {
   depositEntries = [{ id: 'd1', tenancyId: 't1', date: '2025-01-05', kind: 'received', amountCents: 80000 }]
   page([tenancy('t1', 'Erika', { depositCents: 240000, depositStatus: 'offen', baseRents: [{ from: '2025-01', monthlyCents: 80000 }] })])

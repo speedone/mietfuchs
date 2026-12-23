@@ -86,7 +86,7 @@ import { acknowledgeNotice, clearNotice, NOTICE_NAME, noticeKey, readNotice, rec
 import { connect, loadMigrations, type Database, type Executor } from './db/client.ts'
 import { databaseProblem } from './db/errors.ts'
 import { archiveChangeOf, ArchiveError, archiveProperty } from './db/archive.ts'
-import { archiveOpenItems, handOverProblem, isArchived, passesToAcquirer, rentTransferMonth } from '../../shared/archive.ts'
+import { archiveOpenItems, handOverProblem, handOverQuestion, isArchived, passesToAcquirer, rentTransferMonth } from '../../shared/archive.ts'
 import { ARCHIVE_REASONS } from './db/schema.ts'
 import type { ArchiveReason, StoredTenantClaim, TenantClaimView, TenantNumberEntry } from '../../shared/types.ts'
 import { mayBeDiscardedFrom } from '../../shared/discard.ts'
@@ -1367,7 +1367,7 @@ app.get('/api/properties/:id/archive-check', async (req, res) => {
     const openSettlements = upcoming.items.flatMap((i) => (i.kind === 'settlement' && ended(i.period) < day && ended(i.period) <= asOf ? [{ label: i.label, deadline: i.date }] : []))
     const unitIds = new Set((stock.units as readonly Unit[]).filter((u) => u.propertyId === propertyId).map((u) => u.id))
     // Kaution je Mietverhältnis mit Bestand, auch eines vor dem Übergang beendeten (Praxistest vor 0.22): Dessen Kaution
-    // rechnet der Veräußerer selbst ab (BGH VIII ZR 219/06, Leitsatz a), sie bleibt also offen; `endedOn` wählt den Satz.
+    // rechnet der Veräußerer nach dem Auszug selbst ab (BGH VIII ZR 219/06, Leitsatz a), sie bleibt also offen; `endedOn` wählt den Satz.
     const entries = await listDepositEntries(db, propertyId)
     const deposits = (stock.tenancies as readonly Tenancy[]).filter((t) => unitIds.has(t.unitId)).flatMap((t) => {
       const balanceCents = depositState(t, entries.filter((e) => e.tenancyId === t.id)).balanceCents
@@ -2169,8 +2169,9 @@ app.get('/api/bank/tenancies', async (_req, res) => {
       const owner = unit ? propertyById.get(unit.propertyId) : undefined
       const property = (owner?.name ?? '').trim()
       const place = unit ? `, ${unit.name}${property ? ` (${property})` : ''}` : ''
-      // `mayHandOver` (#1169): Die Auswahl „Kaution an den Erwerber übergeben“ gibt es nur hier
-      return { id: t.id, label: `${t.tenantName}${place}${t.end ? `, bis ${day(t.end)}` : ''}`, ...(owner && handOverProblem(t, owner) === null ? { mayHandOver: true as const } : {}) }
+      // `mayHandOver` (#1169): Die Auswahl „Kaution an den Erwerber übergeben“ gibt es nur hier; `handOverQuestion` fragt die Seite vorher
+      const question = owner ? handOverQuestion(t, owner) : null
+      return { id: t.id, label: `${t.tenantName}${place}${t.end ? `, bis ${day(t.end)}` : ''}`, ...(owner && handOverProblem(owner) === null ? { mayHandOver: true as const } : {}), ...(question !== null ? { handOverQuestion: question } : {}) }
     }).sort((a, b) => compareName(a.label, b.label))
   }))
 })

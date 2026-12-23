@@ -11,6 +11,7 @@ import type { BankAccountInfo, BankLinkPreview, BankPayerView, BankTransactionVi
 import BankAccountsCard from '../components/BankAccountsCard'
 import BankImportDrawer, { type TenancyOption } from '../components/BankImportDrawer'
 import BankPayersCard from '../components/BankPayersCard'
+import { HAND_OVER_QUESTION_TITLE } from '../depositForm'
 import BankOpenTable, { type BankClaimOption } from '../components/BankOpenTable'
 import Card from '../components/Card'
 import DisclosureButton from '../components/DisclosureButton'
@@ -96,6 +97,9 @@ export default function Kontoauszug() {
   const book = async (chosen: BankRow[]) => {
     const decisions = decisionsOf(chosen.map((r) => ({ ...r, selected: true })))
     if (decisions.length === 0 || busy) return
+    // #1169: Übergabe an den Erwerber nach einem Mietende vor dem Übergang
+    const asked = chosen.flatMap((r) => (r.setAside ? [] : r.parts.flatMap((p) => (p.target === 'depositHandedOver' ? [tenancies.find((t) => t.id === p.tenancyId)?.handOverQuestion ?? ''] : [])))).filter((q) => q !== '')
+    if (asked.length > 0 && !await confirm({ title: HAND_OVER_QUESTION_TITLE, message: [...new Set(asked)].join(' '), confirmLabel: 'Übergabe buchen' })) return
     setBusy(true)
     setBookError(null)
     try {

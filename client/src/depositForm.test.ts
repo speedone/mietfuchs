@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest'
 import { depositState } from '../../shared/deposit.ts'
 import type { DepositEntry } from './types'
-import { arrearsBeyondRest, claimBeyondDue, DEPOSIT_PURPOSE_OPTIONS, depositKindOptions, handOverDepositForm, depositEntryBody, depositPurposeHint, depositStateText, depositStatusLabel, emptyDepositForm, holdBody, rentBeyondOpen, signedCents, withPurpose } from './depositForm'
+import { receivedOverAgreed, arrearsBeyondRest, claimBeyondDue, DEPOSIT_PURPOSE_OPTIONS, depositKindOptions, handOverDepositForm, depositEntryBody, depositPurposeHint, depositStateText, depositStatusLabel, emptyDepositForm, holdBody, rentBeyondOpen, signedCents, withPurpose } from './depositForm'
 
 // fmtEuro setzt ein geschütztes Leerzeichen vor das Eurozeichen; die Erwartungen stehen mit gewöhnlichem da.
 const text = (...args: Parameters<typeof depositStateText>): string => depositStateText(...args).replace(/\u00a0/g, ' ')
@@ -82,6 +82,10 @@ describe('Satz zum Stand', () => {
     expect(depositStatusLabel(part)).toBe('erhalten')
     expect(text(part, t)).toBe('Vereinbart 1.000,00 €, eingegangen 1.000,00 €, dem Erwerber übergeben 700,00 €, bei Ihnen liegen 300,00 €.')
     expect(signedCents(entry('handedOver', 70000))).toBe(-70000)
+    // Übergeben und zurückbekommen ist kein doppelter Eingang (Durchsicht S3)
+    const back = depositState(t, [entry('received', 100000), entry('handedOver', 100000), entry('received', 100000)])
+    expect(receivedOverAgreed(back, t)).toBe(false)
+    expect(receivedOverAgreed(depositState(t, [entry('received', 100000), entry('received', 100000)]), t)).toBe(true)
     expect(handOverDepositForm(70000, '2026-07-01')).toMatchObject({ kind: 'handedOver', amount: '700,00', date: '2026-07-01', purpose: '' })
   })
 

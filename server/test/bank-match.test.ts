@@ -899,3 +899,19 @@ test('Rücklastschrift ab dem Monat nur, wenn die zurückgegebene Miete hier erf
   assert.equal(suggest(back, elsewhere([])), null)
   assert.equal(suggest(back, elsewhere([payment('p', '2025-06-03', 80000)]))?.reason, 'Rücklastschrift einer Miete')
 })
+
+// ---------- Kaution an den Erwerber (#1169) ----------
+test('Übergabe an den Erwerber: vorgeschlagen nur, wenn genau eine Kaution oder Buchung passt', () => {
+  const out = tx('2026-07-04', -150000, { counterpartyIban: 'DE75512108001245126199', purpose: 'Kaution Uebergabe' })
+  const sold = (id: string, over: Partial<MatchTenancy> = {}) => tenancy({ id, iban: null, depositCents: 150000, handOverProblem: null, ...over })
+  const entry = (id: string, tenancyId: string, kind: DepositEntry['kind'], date = '2024-01-02'): DepositEntry => ({ id, tenancyId, date, kind, amountCents: 150000 })
+  const held = [entry('a1', 'a', 'received'), entry('b1', 'b', 'received')]
+  const of = (tenancies: MatchTenancy[], depositEntries: DepositEntry[]) => suggest(out, ctx({ tenancies, depositEntries }))
+  assert.deepEqual(of([sold('a')], held)?.target, { type: 'deposit', kind: 'handedOver' })
+  assert.equal(of([sold('a'), sold('b')], held), null)
+  // Endete ein Mietverhältnis vor dem Übergang, ist offen, ob der Erwerber eintritt: nie von selbst vorschlagen
+  assert.equal(of([sold('a', { end: '2026-01-31', handOverDoubt: true })], held), null)
+  const booked = [...held, entry('a2', 'a', 'handedOver', '2026-07-01'), entry('b2', 'b', 'handedOver', '2026-07-02')]
+  assert.deepEqual(of([sold('a')], booked.filter((d) => d.tenancyId === 'a'))?.target, { type: 'existingDeposit', depositEntryId: 'a2' })
+  assert.equal(of([sold('a'), sold('b')], booked), null)
+})

@@ -2,7 +2,7 @@
 // Objekt. Der Stand kommt aus `depositState` (shared/deposit.ts), Einbehalt und Auszahlung aus `depositSettlement`, die
 // Hervorhebung nach dem Auszug aus `depositsAfterMoveOut`: nichts wird hier neu gerechnet.
 import { expect, test } from 'vitest'
-import { DEPOSIT_ATTENTION_LABELS, depositOverview, depositScopeShown } from './depositOverview'
+import { DEPOSIT_ATTENTION_LABELS, depositOverview, depositScopeShown, depositFootnotes } from './depositOverview'
 import { depositState } from '../../shared/deposit.ts'
 import { depositSettlement } from './depositSettlement'
 import { DEPOSIT_OVER_TEXT, depositStateText } from './depositForm'
@@ -154,7 +154,9 @@ test('Mietende am oder nach dem Übergang eines verkauften Objekts: abrechnen od
   const o = depositOverview([late, early], UNITS, entries, TODAY, { archivedOn: '2026-09-30', archiveReason: 'verkauft' })
   const by = (id: string) => o.rows.find((r) => r.tenancyId === id)!
   expect(by('l').attention).toBe('settleOrHandOver')
-  expect(by('l').notes).toContain(DEPOSIT_ACQUIRER_TEXT)
+  // Der Satz steht einmal unter der Tabelle, in der Zeile nur die Marke (Durchsicht #1169, S2)
+  expect(by('l').notes.join(' ')).not.toContain('Grundbuch')
+  expect(depositFootnotes(o.rows)).toEqual([`„${DEPOSIT_ACQUIRER_ACTION}“: ${DEPOSIT_ACQUIRER_TEXT}`])
   expect(by('e').attention).toBe('settle')
   expect(DEPOSIT_ATTENTION_LABELS.settleOrHandOver).toBe(DEPOSIT_ACQUIRER_ACTION)
 })
@@ -169,8 +171,9 @@ test('laufendes Mietverhältnis eines verkauften oder übertragenen Objekts mit 
   for (const reason of ['verkauft', 'uebertragen'] as const) {
     const o = at('2026-06-30', reason)
     expect(o.rows.map((r) => [r.tenancyId, r.attention])).toEqual([['r', 'handOver'], ['k', 'handOver'], ['z', null]])
-    expect(o.rows[0]?.notes.join(' ')).toContain('Übergeben Sie die Kaution dem Erwerber und belegen Sie die Übergabe')
-    expect(o.rows[0]?.notes.join(' ')).toContain('§ 566a BGB')
+    expect(o.rows.flatMap((r) => r.notes)).toEqual([])
+    expect(depositFootnotes(o.rows)).toHaveLength(1)
+    expect(depositFootnotes(o.rows)[0]).toMatch(/^„dem Erwerber übergeben“: .*Übergeben Sie die Kaution dem Erwerber und belegen Sie die Übergabe.*§ 566a BGB/)
     // Abzurechnen ist nichts
     expect(o.totals).toMatchObject({ unsettledCount: 0, unsettledCents: 0, uncertainCount: 0, balanceCents: 150000 })
   }
@@ -192,7 +195,9 @@ test('dem Erwerber übergeben: keine Marke, eigener Betrag, bei einem Rest bleib
   expect(done.rows.map((r) => [r.attention, r.statusLabel, r.outCents, r.handedOverCents, r.balanceCents])).toEqual([
     [null, 'an den Erwerber übergeben', 0, 100000, 0], [null, 'an den Erwerber übergeben', 0, 50000, 0],
   ])
-  for (const r of done.rows) expect(r.notes.join(' ')).toMatch(/Sie haften weiter.*§ 566a BGB.*VIII ZR 143\/12/)
+  expect(done.rows.flatMap((r) => r.notes)).toEqual([])
+  expect(depositFootnotes(done.rows)).toHaveLength(1)
+  expect(depositFootnotes(done.rows)[0]).toMatch(/^„an den Erwerber übergeben“: Sie haften weiter.*soweit sie ihm zusteht.*§ 566a BGB.*VIII ZR 143\/12/)
   expect(done.rows[0]?.entries.at(-1)).toMatchObject({ label: 'Übergabe an den Erwerber', cents: -100000 })
   expect(done.totals).toMatchObject({ outCents: 0, handedOverCents: 150000, balanceCents: 0, unsettledCount: 0 })
   const part = at(60000).rows.find((r) => r.tenancyId === 'r')
@@ -206,4 +211,29 @@ test('Umfang der Kautionen: „Alle Objekte“ nur ab zwei nicht archivierten Ob
   expect(depositScopeShown('all', [active, active])).toBe('all')
   expect(depositScopeShown('all', [active, archived])).toBe('property')
   expect(depositScopeShown('property', [active, active])).toBe('property')
+})
+
+// Durchsicht #1169, S3: Übergabe gebucht, das Objekt danach wiederhergestellt
+test('Übergabe gebucht, aber nicht mehr als verkauft archiviert: „Übergabe prüfen“, bis die Kaution zurück ist', () => {
+  const t = tenancy('r', 'A', '2018-01-01', null, { depositCents: 100000 })
+  const booked = [entry('1', 'r', '2018-01-02', 'received', 100000), entry('2', 'r', '2026-07-01', 'handedOver', 100000)]
+  const at = (entries: DepositEntry[], archive = {}) => depositOverview([t], UNITS, entries, TODAY, archive).rows
+  expect(at(booked)[0]?.attention).toBe('checkHandOver')
+  expect(DEPOSIT_ATTENTION_LABELS.checkHandOver).toBe('Übergabe prüfen')
+  expect(depositFootnotes(at(booked))).toEqual([expect.stringMatching(/^„Übergabe prüfen“: .*nicht als verkauft oder übertragen archiviert.*löschen Sie die Buchung.*Eingang/)])
+  expect(at(booked, { archivedOn: '2026-06-30', archiveReason: 'selbstgenutzt' })[0]?.attention).toBe('checkHandOver')
+  const back = at([...booked, entry('3', 'r', '2026-08-01', 'received', 100000)])
+  expect([back[0]?.attention, back[0]?.balanceCents, back[0]?.notes]).toEqual([null, 100000, []])
+  expect(depositFootnotes(back)).toEqual([])
+})
+
+// Durchsicht #1169, K6
+test('verkauft, Kaution nur laut Stammdaten erhalten: dieselbe Marke, die Zeile nennt den ersten Schritt', () => {
+  const sold = { archivedOn: '2026-06-30', archiveReason: 'verkauft' as const }
+  const t = tenancy('r', 'A', '2018-01-01', null, { depositCents: 100000, depositStatus: 'erhalten' })
+  const row = (over = {}, archive = {}) => depositOverview([{ ...t, ...over }], UNITS, [], TODAY, archive).rows[0]
+  expect([row({}, sold)?.attention, row({}, sold)?.notes]).toEqual(['handOver', ['zuerst den Eingang buchen']])
+  expect(row()?.attention).toBeNull()
+  expect(row({ depositStatus: 'offen' }, sold)?.attention).toBeNull()
+  expect(row({ depositForm: 'guarantee' }, sold)?.attention).toBeNull()
 })

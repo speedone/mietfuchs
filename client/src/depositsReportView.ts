@@ -3,7 +3,7 @@
 import { fmtEuro } from './api'
 import { overallLabel } from './costsByUnitView'
 import { DEPOSIT_DEADLINE_TEXT } from './depositForm'
-import { DEPOSIT_ATTENTION_LABELS, depositTotals, depositTotalsText, hasOpenDeposit, type depositOverview } from './depositOverview'
+import { DEPOSIT_ATTENTION_LABELS, depositFootnotes, depositTotals, depositTotalsText, hasOpenDeposit, type depositOverview } from './depositOverview'
 import { depositKey, depositTableRows, depositTableSpec, HANDED_OVER_LABEL, hasHandedOver, type DepositTableRow } from './depositTable'
 import { listCsv } from './listExport'
 import type { PrintList } from './printList'
@@ -57,7 +57,7 @@ export function depositsView(parts: readonly DepositsPart[], filter: ReportFilte
   // Wie im Reiter: Ein archiviertes Objekt steht da, solange dort Geld liegt oder etwas zu tun ist
   const quiet = (p: DepositsPart): boolean => several && p.archivedOn !== null && !hasOpenDeposit(p.overview.rows)
   // Lag dort je eine? Sonst wäre „keine mehr“ geraten
-  const passed = (p: DepositsPart): boolean => hasHandedOver(p.overview.rows)
+  const passed = (p: DepositsPart): boolean => p.overview.rows.some((r) => r.liable)
   const had = (p: DepositsPart): boolean => p.overview.rows.some((r) => r.derived || r.statusLabel === 'zurückgezahlt')
   const list = parts.filter((p) => !quiet(p)).map((p) => {
     const kept = (tenancyId: string): boolean => { const facts = p.units.get(tenancyId); return !byUnit || (facts !== undefined && byUnit(facts)) }
@@ -92,6 +92,7 @@ export function depositsView(parts: readonly DepositsPart[], filter: ReportFilte
     ...(without.length > 0 ? [`Ohne eingetragene Kaution, laufend oder künftig: ${several ? `${without.length} ${without.length === 1 ? 'Mietverhältnis' : 'Mietverhältnisse'} (${namesText(without.map((t) => t.property))})` : namesText(without.map((t) => `${t.tenantName}${t.unitName ? ` (${t.unitName})` : ''}`))}.`] : []),
     ...(taken.length > 0 ? [`Bei Mietern aus der Zeit vor dem Eigentumsübergang${several ? ` (${namesText(taken)})` : ''} ist nicht überall eine erhaltene Kaution erfasst. Nach einem Kauf zahlen Sie eine an den Verkäufer geleistete Kaution auch dann zurück, wenn er sie Ihnen nicht übergeben hat (§ 566a BGB).`] : []),
     ...(totals.unsettledCount > 0 ? [DEPOSIT_DEADLINE_TEXT] : []),
+    ...depositFootnotes(rows),
     ...archivedNotes(list.map((x) => x.p), [], several),
     ...archivedLeftNote(', die Kaution ist dem Erwerber übergeben', parts.filter((p) => quiet(p) && passed(p))),
     ...archivedLeftNote(', laut Mietfuchs liegt dort keine Kaution mehr', parts.filter((p) => quiet(p) && had(p) && !passed(p))),

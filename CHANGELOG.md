@@ -134,7 +134,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   „etwas zu tun“, und Übersicht, Bericht, Ausdruck und CSV-Datei nennen die Übergabe in einer eigenen Spalte statt einer
   Rückzahlung. Den Ausgang im Kontoauszug ordnen Sie mit „Kaution an den Erwerber übergeben“ zu. Haben Sie die Übergabe
   früher als Rückzahlung gebucht, stellen Sie sie mit „Bearbeiten“ um. Ihre Haftung bleibt, falls der Mieter die Kaution
-  vom Erwerber nicht bekommt (§ 566a BGB); das sagt Mietfuchs dazu
+  vom Erwerber nicht bekommt (§ 566a BGB); das sagt Mietfuchs dazu. Endete das Mietverhältnis vor dem Übergang, fragt
+  Mietfuchs vorher nach, und „Was offen bleibt“ beim Archivieren nennt dafür jetzt beide Fälle: Selbst abrechnen Sie, wenn
+  der Mieter vor der Eintragung des Erwerbers im Grundbuch ausgezogen ist (BGH, Urteil vom 04.04.2007, VIII ZR 219/06)
   ([#1169](https://github.com/speedone/mietfuchs/issues/1169)).
 - Mieten in einem anderen Programm: Ziehen Sie die Mieten nicht in Mietfuchs ein, setzen Sie am Objekt unter
   „Mieteinzug“ ein Häkchen. Ab dem Monat nach der letzten erfassten Miete stehen sie dann nirgends mehr als offen da,

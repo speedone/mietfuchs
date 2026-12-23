@@ -48,6 +48,8 @@ export type MatchTenancy = Pick<Tenancy, 'id' | 'start' | 'end' | 'depositCents'
   // #1169: warum für dieses Mietverhältnis keine Übergabe an den Erwerber gebucht werden kann (`handOverProblem`), `null`,
   // wenn sie es kann. Fehlt die Angabe, gibt es keine.
   handOverProblem?: string | null
+  // Mietende vor dem Übergang (`handOverQuestion`): buchbar nach Rückfrage, aber nie von selbst vorgeschlagen
+  handOverDoubt?: boolean
 }
 
 export type MatchContext = {
@@ -345,7 +347,7 @@ function handOverSuggestion(tx: BankTransaction, ctx: MatchContext): Suggestion 
   const held = ctx.tenancies.filter((t) => t.handOverProblem === null
     && depositState({ depositCents: t.depositCents }, ctx.depositEntries.filter((d) => d.tenancyId === t.id)).balanceCents === -tx.amountCents)
   const [t] = held
-  return t && held.length === 1
+  return t && held.length === 1 && !t.handOverDoubt
     ? { tenancyId: t.id, target: { type: 'deposit', kind: 'handedOver' }, light: 'yellow', reason: '„Kaution“ im Verwendungszweck, Betrag wie die Kaution, die nach dem Verkauf oder der Übertragung noch bei Ihnen liegt. Bitte prüfen Sie.' }
     : null
 }

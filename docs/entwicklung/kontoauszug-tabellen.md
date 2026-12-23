@@ -74,7 +74,7 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   (sonst griffe der allgemeine Rest „Auszahlung an den Mieter, etwa ein Guthaben“). Eine **Überweisung der Kaution an den
   Erwerber** (#1169, `handOverSuggestion`) geht an eine unbekannte IBAN: gelb, wenn genau eine gebuchte Übergabe gleichen Betrags
   in 7 Tagen passt oder der Zweck „Kaution“ nennt und der Betrag genau dem Stand eines einzigen Mietverhältnisses gleicht, das
-  übergeben werden darf. Auf einem Mischkonto wird ein solcher Ausgang gar nicht gespeichert; dort bucht man von Hand. Gebucht wird nur, was als Entscheidung kommt; Datum Buchungstag, Notiz der
+  übergeben werden darf und nicht vor dem Übergang endete. Auf einem Mischkonto wird ein solcher Ausgang gar nicht gespeichert; dort bucht man von Hand. Gebucht wird nur, was als Entscheidung kommt; Datum Buchungstag, Notiz der
   Zweck, **nie ein Monat von selbst**. **Monat laut Verwendungszweck** (#693, `bank/purposeMonth.ts`, rein; die
   Regel steht im Kopf der Datei, die Tabelle der Zwecke samt Fehlalarmen in bank-purpose-month.test.ts): `monthInPurpose`
   erkennt einen Monat nur bei **genau einer** Nennung, die trägt: Monatsname mit vierstelligem Jahr direkt dahinter, ein

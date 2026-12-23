@@ -753,3 +753,27 @@ test('verkauft, laut Stammdaten erhalten, ohne Buchung: zuerst den Eingang buche
   expect(screen.getByText(/Buchen Sie zuerst den Eingang/)).toBeTruthy()
   expect(screen.queryByRole('button', { name: /Übergabe erfassen/ })).toBeNull()
 })
+
+// Durchsicht #1169, S3
+test('Übergabe gebucht, Objekt wiederhergestellt: eigener Satz statt der Haftung', () => {
+  const done: DepositEntry[] = [...ENTRIES, { id: 'h', tenancyId: 't', date: '2025-07-01', kind: 'handedOver', amountCents: 150000 }]
+  openSold(soldProperty({ archivedOn: undefined, archiveReason: undefined }), done)
+  expect(screen.getByText(/nicht als verkauft oder übertragen archiviert.*löschen Sie die Buchung/)).toBeTruthy()
+  expect(screen.queryByText(/Sie haften weiter/)).toBeNull()
+  cleanup()
+  openSold(soldProperty(), done)
+  expect(screen.getByText(/Sie haften weiter/)).toBeTruthy()
+})
+
+// Durchsicht #1169, S4: Rückfrage statt Sperre
+test('Übergabe nach einem Mietende vor dem Übergang: erst nach einer Rückfrage', async () => {
+  openSold(soldProperty(), ENTRIES, { ...TENANCY, end: '2025-05-31' })
+  fireEvent.change(select('Art'), { target: { value: 'handedOver' } })
+  fireEvent.change(screen.getByLabelText(/^Betrag €/), { target: { value: '1500' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+  const dialog = await screen.findByRole('alertdialog')
+  expect(dialog.textContent).toMatch(/31\.05\.2025.*vor dem Übergang am 30\.06\.2025.*Grundbuch/)
+  expect(sent).toEqual([])
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Übergabe buchen' }))
+  await waitFor(() => expect(sent.at(-1)).toMatchObject({ method: 'POST', body: { kind: 'handedOver', amountCents: 150000 } }))
+})

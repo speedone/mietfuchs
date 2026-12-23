@@ -1,6 +1,6 @@
 // Suche, Filter, Gruppen, Druck und CSV der Kautionen (#1139, #1140) über alle gezeigten Objekte. Zahlen und Vermerke kommen
 // aus depositOverview.ts; ohne Kautionsbuchung steht kein Betrag da, sondern der Vermerk.
-import { DEPOSIT_ATTENTION_LABELS, type DepositOverviewRow } from './depositOverview'
+import { DEPOSIT_ATTENTION_LABELS, depositFootnotes, type DepositOverviewRow } from './depositOverview'
 import { centsSearchText, type TableSpec } from './tableView'
 
 export type DepositPart = { id: string; name: string; rows: readonly DepositOverviewRow[] }
@@ -37,6 +37,7 @@ export function depositTableSpec(parts: readonly DepositPart[], handedOver = par
       { id: 'status', label: 'Status', value: (r) => r.statusLabel, then: (r) => r.tenantName },
       { id: 'hint', label: 'Hinweis', value: (r) => remarks(r).join('. ') || null, in: ['print', 'csv'] },
     ],
+    footnotes: depositFootnotes,
     groupings: [
       { id: 'status', label: 'Status', of: (r) => ({ key: r.statusLabel, label: r.statusLabel }) },
       { id: 'form', label: 'Form', none: 'Ohne Angabe', of: (r) => (r.formLabel ? { key: r.formLabel, label: r.formLabel } : null) },

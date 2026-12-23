@@ -21,8 +21,12 @@ Cockpit und Hinweis der Steuer.
   Tag nach Einfügung.
 - **Übergabe an den Erwerber** (`handedOver`, #1169): nach Verkauf oder Übertragung, nie als Rückzahlung gezählt oder
   beschriftet. `handOverProblem` (shared/archive.ts) ist die eine Regel für Route, Auswahl und Kontoauszug: archiviert als
-  verkauft oder übertragen, und das Mietverhältnis endete nicht vor dem Übergang (BGH VIII ZR 219/06). Geprüft wird nur eine
-  neue Übergabe; eine gebuchte bleibt änderbar, auch nach dem Wiederherstellen. Der Tag ist frei, denn übergeben wird vor
+  verkauft oder übertragen. **Endete das Mietverhältnis vor dem Übergang, wird gefragt und nicht gesperrt** (`handOverQuestion`,
+  im Fenster und im Kontoauszug, dort nie von selbst vorgeschlagen): Der Erwerber tritt nur dann nicht ein, wenn der Mieter vor dem
+  Eigentumswechsel auch ausgezogen ist (BGH VIII ZR 219/06, Leitsatz a, Rn. 8); wohnt er trotz Vertragsende noch dort, soll er nach
+  wohl herrschender Meinung eintreten (Rn. 9, gelesen am 23.12.2026 bei bundesgerichtshof.de). Ist eine Übergabe gebucht und das
+  Objekt nicht als verkauft archiviert, fragt `handOverToCheck` nach, bis sie gelöscht oder danach ebenso viel eingegangen ist.
+  Geprüft wird nur eine neue Übergabe; eine gebuchte bleibt änderbar, auch nach dem Wiederherstellen. Der Tag ist frei, denn übergeben wird vor
   wie nach dem Übergang. **Kein neuer `DepositStatus`**: Liegt nichts mehr da, bleibt es intern bei `zurückgezahlt`, und nur
   `depositStatusLabel` nennt die Übergabe (wie „abgerechnet“). `outCents` der Übersicht enthält sie nicht; die Spalte „Dem
   Erwerber übergeben“ gibt es in Reiter, Bericht, Blatt und CSV nur, wo eine gebucht ist. Die Haftung bleibt: „Kann der Mieter

@@ -189,12 +189,12 @@ async function insertBoundPayment(tx: Executor, e: DepositEntry, kind: BoundKind
 }
 
 // Übergabe an den Erwerber (#1169): nur eine neue wird geprüft. Eine gebuchte bleibt änderbar, auch wenn das Objekt inzwischen
-// wiederhergestellt oder das Mietende geändert ist.
+// wiederhergestellt ist.
 async function guardHandOver(db: Executor, before: DepositEntry | null, after: DepositEntry): Promise<void> {
   if (after.kind !== 'handedOver' || before?.kind === 'handedOver') return
-  const [row] = await db.select({ end: tenancies.end, archivedOn: properties.archivedOn, archiveReason: properties.archiveReason }).from(tenancies)
+  const [row] = await db.select({ archivedOn: properties.archivedOn, archiveReason: properties.archiveReason }).from(tenancies)
     .innerJoin(units, eq(tenancies.unitId, units.id)).innerJoin(properties, eq(units.propertyId, properties.id)).where(eq(tenancies.id, after.tenancyId))
-  const problem = row ? handOverProblem(row, row) : null
+  const problem = row ? handOverProblem(row) : null
   if (problem !== null) throw new DepositError(400, problem)
 }
 

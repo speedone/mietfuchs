@@ -107,7 +107,12 @@ test('dem Erwerber übergeben: eigene Spalte in Tabelle, Fuß, Blatt und Datei, 
   expect(at).toBe(5)
   expect([table?.rows[0]?.cells[4]?.[0], table?.rows[0]?.cells[5]?.[0], table?.rows[0]?.cells[6]?.[0]]).toEqual(['0,00 €', '1.500,00 €', '0,00 €'])
   expect(table?.foot?.map((c) => c[0])).toEqual(['Summe laut Buchungen', '', '1.500,00 €', '0,00 €', '0,00 €', '1.500,00 €', '0,00 €', ''])
-  expect(table?.rows[0]?.cells.at(-1)?.[0]).toBe('an den Erwerber übergeben')
+  // Der Satz zur Haftung steht einmal darunter, auch auf dem Blatt; in der Datei nur der Status
+  expect(table?.rows[0]?.cells.at(-1)?.filter((x) => x !== '')).toEqual(['an den Erwerber übergeben'])
+  expect(v.notes.filter((n) => n.includes('Sie haften weiter'))).toHaveLength(1)
+  expect(depositsPrint(v, []).notes?.filter((n) => n.includes('Sie haften weiter'))).toHaveLength(1)
+  expect(depositsCsv(v)).toContain('an den Erwerber übergeben')
+  expect(depositsCsv(v)).not.toContain('haften')
   const [head, line] = plain(depositsCsv(v)).split('\r\n')
   const column = (head ?? '').split(';').findIndex((h) => h.includes('Dem Erwerber übergeben'))
   expect(column).toBeGreaterThan(0)
