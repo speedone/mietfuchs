@@ -340,8 +340,10 @@ test('Rückfrage: Ratenvereinbarung mit Monaten nach dem Übergang', async () =>
     assert.deepEqual(await plans('archivedOn=2026-01-31&reason=selbstgenutzt'), [])
     assert.deepEqual(await plans('archivedOn=2026-04-30&reason=verkauft'), [], 'alle Monate vor dem Übergang')
     await send(s, 'PUT', `/api/properties/${p.id}/archive`, { archivedOn: '2026-01-31', reason: 'verkauft' })
-    const [view] = await s.api<{ capped?: boolean }[]>(`/api/installment-plans?property=${p.id}`)
-    assert.equal(view?.capped, true, JSON.stringify(view))
+    // #1185: Was dem Erwerber gebührt, gilt nicht als gezahlt
+    const [view] = await s.api<{ paidCents: number; untracked?: { reason: string; from: string }[] }[]>(`/api/installment-plans?property=${p.id}`)
+    assert.equal(view?.paidCents, 0, JSON.stringify(view))
+    assert.deepEqual(view.untracked?.map((u) => [u.reason, u.from]), [['acquirer', '2026-02']])
   } finally {
     s.stop()
   }

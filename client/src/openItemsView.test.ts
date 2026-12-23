@@ -420,3 +420,13 @@ test('Raten eines Ausgezogenen ohne Zeile im Mietkonto stehen als „noch nicht 
   // Beglichen: nichts mehr da
   expect(view([house({ plans: [{ ...later, openCents: 0, paidCents: 40000 }] })]).items).toEqual([])
 })
+
+// #1185: Der Teil einer Rate auf Monaten, die das Mietkonto nicht mehr führt, ist kein offener Posten.
+test('Raten über nicht mehr geführte Monate: nur der offene Teil steht da, an seiner Rate', () => {
+  const sold = plan('weg', {
+    tenantName: 'Weg', unitName: 'OG', agreedOn: '2026-12-10', openCents: 50000, overdueCents: 0, totalCents: 100000, untracked: [{ reason: 'acquirer', from: '2026-11', cents: 50000 }],
+    rates: [{ dueOn: '2027-01-15', cents: 30000, paidCents: 0, state: 'open' }, { dueOn: '2027-02-15', cents: 35000, paidCents: 0, untrackedCents: 15000, state: 'open' }, { dueOn: '2027-03-15', cents: 35000, paidCents: 0, untrackedCents: 35000, state: 'untracked' }],
+  })
+  const v = view([part('A', ledger([]), { plans: [sold], tenancies: [{ id: 'weg', start: '2020-01-01', end: '2025-11-30' }] })])
+  expect(v.items.map((i) => [i.dueOn, i.openCents])).toEqual([['2027-01-15', 30000], ['2027-02-15', 20000]])
+})

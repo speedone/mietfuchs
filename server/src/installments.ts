@@ -9,8 +9,9 @@
 //   der Mieter unterschrieben hat.
 // - Verfallklausel: Mietfuchs nennt nur den Tag der ersten überfälligen Rate (`lapsedOn`); ob der Vermieter den Rest
 //   verlangt, entscheidet er (Entwurf, Punkt 4).
-import type { InstallmentPlan, InstallmentPlanView, InstallmentRateView, RatePaymentProposal, SettlementClaim, TenantClaimView } from '../../shared/types.ts'
-import type { AllocationSlice, DeferredRent } from './rentAllocation.ts'
+import type { InstallmentPlan, InstallmentPlanView, InstallmentRateView, InstallmentUntracked, RatePaymentProposal, SettlementClaim, TenantClaimView } from '../../shared/types.ts'
+import { isTrackedMonth, type AllocationSlice, type AllocationTenancy, type DeferredRent } from './rentAllocation.ts'
+import { rateOpenCents } from '../../shared/installments.ts'
 import { lastPaymentDay } from '../../shared/rentDue.ts'
 import { compareText } from './apportion.ts'
 
@@ -28,24 +29,33 @@ export type PlanStatus = {
 // Fenster, Mietkonto und Zahlungserinnerung rechnen mit derselben Zahl. Ohne offenen Betrag gibt es keinen Verfall.
 // `explainedCents` (Durchsicht S1): was Zahlungen seit der Vereinbarung erklären. Ist mehr erledigt (Abrechnung wieder
 // geöffnet oder kleiner neu abgeschlossen, ältere Zahlung nachgetragen), ist die Vereinbarung zu prüfen (`capped`).
-export function planStatus(plan: Pick<InstallmentPlan, 'rates' | 'totalCents' | 'acceleration'>, paidTowardCents: number, today: string, explainedCents?: number): PlanStatus {
-  const paidCents = Math.max(0, Math.min(plan.totalCents, paidTowardCents))
+export function planStatus(plan: Pick<InstallmentPlan, 'rates' | 'totalCents' | 'acceleration'>, paidTowardCents: number, today: string, explainedCents?: number, untrackedCents = 0): PlanStatus {
+  const paidCents = Math.max(0, Math.min(plan.totalCents - untrackedCents, paidTowardCents))
   let left = paidCents
+  // #1185: Was das Mietkonto nicht mehr führt, liegt auf den spätesten Raten, wie seine Monate die spätesten sind.
+  let gone = untrackedCents
+  const goneOf = plan.rates.map(() => 0)
+  for (let k = plan.rates.length - 1; k >= 0 && gone > 0; k--) {
+    goneOf[k] = Math.min(gone, plan.rates[k]?.cents ?? 0)
+    gone -= goneOf[k] ?? 0
+  }
   let overdueCents = 0
   let lapsedOn: string | undefined
-  const rates = plan.rates.map((r): InstallmentRateView => {
-    const paid = Math.min(r.cents, left)
+  const rates = plan.rates.map((r, k): InstallmentRateView => {
+    const away = goneOf[k] ?? 0
+    const paid = Math.min(r.cents - away, left)
+    const open = r.cents - away - paid
     left -= paid
-    const overdue = paid < r.cents && compareText(today, lastPaymentDay(r.dueOn)) > 0
+    const overdue = open > 0 && compareText(today, lastPaymentDay(r.dueOn)) > 0
     if (overdue) {
-      overdueCents += r.cents - paid
+      overdueCents += open
       lapsedOn ??= r.dueOn
     }
-    const state = paid >= r.cents ? 'paid' : overdue ? 'overdue' : paid > 0 ? 'partial' : 'open'
-    return { dueOn: r.dueOn, cents: r.cents, paidCents: paid, state }
+    const state = paid >= r.cents ? 'paid' : open <= 0 ? 'untracked' : overdue ? 'overdue' : paid > 0 ? 'partial' : 'open'
+    return { dueOn: r.dueOn, cents: r.cents, paidCents: paid, ...(away > 0 ? { untrackedCents: away } : {}), state }
   })
   return {
-    rates, paidCents, openCents: plan.totalCents - paidCents, overdueCents,
+    rates, paidCents, openCents: plan.totalCents - untrackedCents - paidCents, overdueCents,
     ...(plan.acceleration && lapsedOn !== undefined ? { lapsedOn } : {}),
     ...(explainedCents !== undefined && paidCents > explainedCents ? { capped: true as const } : {}),
   }
@@ -81,7 +91,7 @@ export function deferralParts(plan: Pick<InstallmentPlan, 'rates' | 'months'>): 
 export function deferredRentOf(plans: readonly InstallmentPlan[], tenancyId: string): DeferredRent[] {
   return plans
     .filter((p) => p.tenancyId === tenancyId && p.subject === 'arrears' && (p.months?.length ?? 0) > 0)
-    .map((p) => ({ from: p.createdOn, parts: deferralParts(p) }))
+    .map((p) => ({ from: p.createdOn, agreedOn: p.agreedOn, parts: deferralParts(p) }))
 }
 
 // Nur für `capped`: was Zahlungen seit der Vereinbarung erklären, also mit Tag ab dem gedruckten (`agreedOn`) oder nach
@@ -98,6 +108,28 @@ export function explainedArrears(plan: Pick<InstallmentPlan, 'agreedOn' | 'creat
     return sum + Math.max(0, Math.min(m.cents, got))
   }, 0)
 }
+
+// #1185: Monate der Vereinbarung, die das Konto (`tracked` aus `ledgerTenancy`) nicht mehr führt, weil die Miete dem Erwerber
+// gebührt (#1161) oder in einem anderen Programm läuft (#1119). Dort ist nie etwas offen; ohne diese Angabe gälten sie nach
+// `paidOf` als gezahlt. Gezahlt ist auch von ihnen, was seit der Vereinbarung doch hier eingegangen ist. Fenster (`statusOf`)
+// und Rückstand (`tenancyAccount` in calc.ts) fragen dieselbe Stelle, sonst nennen sie Verschiedenes überfällig.
+export function untrackedArrears(plan: Pick<InstallmentPlan, 'agreedOn' | 'createdOn' | 'months'>, tracked: Pick<AllocationTenancy, 'start' | 'end' | 'elsewhere' | 'rentTransferFrom'>, slices: readonly AllocationSlice[], today: string): InstallmentUntracked[] {
+  const { elsewhere, rentTransferFrom } = tracked
+  if (elsewhere === undefined) return []
+  const out: InstallmentUntracked[] = []
+  for (const m of [...(plan.months ?? [])].sort((a, b) => compareText(a.month, b.month))) {
+    // Nach dem Auszug schuldet niemand Miete; das bleibt ein Fall für `capped`.
+    if (isTrackedMonth(tracked, m.month) || (elsewhere.end !== null && compareText(m.month, elsewhere.end.slice(0, 7)) > 0)) continue
+    const cents = m.cents - explainedArrears({ ...plan, months: [m] }, slices, today)
+    if (cents <= 0) continue
+    const reason = rentTransferFrom !== undefined && compareText(m.month, rentTransferFrom) >= 0 ? 'acquirer' : 'elsewhere'
+    const same = out.find((x) => x.reason === reason)
+    if (same) same.cents += cents
+    else out.push({ reason, from: m.month, cents })
+  }
+  return out
+}
+export const untrackedSum = (list: readonly InstallmentUntracked[]): number => list.reduce((a, u) => a + u.cents, 0)
 
 // Nachzahlung: was die offenen Posten seit der Vereinbarung diesem Posten anrechnen. Forderung (#1036): ebenso die Zahlungen
 // der Art „Forderung“ auf sie (`TenantClaimView.payments`, auch eine Verrechnung mit der Kaution).
@@ -136,27 +168,33 @@ export type PlanViewContext = {
   slicesOf: (tenancyId: string) => readonly AllocationSlice[]
   // Offen und gestundet je Monat am Tag `today` (Durchsicht S1).
   openOf: (tenancyId: string) => ReadonlyMap<string, number>
+  // #1185: das geführte Mietverhältnis (`trackedTenancyOf` in calc.ts); ohne Angabe gilt jeder Monat als geführt.
+  trackedOf?: (tenancyId: string) => AllocationTenancy | undefined
   names: (tenancyId: string) => { tenantName: string; unitName: string }
 }
 type Subject = Pick<SettlementClaim, 'label' | 'openCents'> & PaidPart
-function statusOf(plan: InstallmentPlan, ctx: Omit<PlanViewContext, 'names'>): { status: PlanStatus; claim: Subject | undefined; openOfMonth: (m: string) => number } {
+function statusOf(plan: InstallmentPlan, ctx: Omit<PlanViewContext, 'names'>): { status: PlanStatus; claim: Subject | undefined; openOfMonth: (m: string) => number; untracked: InstallmentUntracked[] } {
   const same = (c: { tenancyId: string; designation: string }): boolean => c.tenancyId === plan.tenancyId && c.designation === plan.designation
   const claim: Subject | undefined = plan.subject === 'settlement' ? ctx.claims.find(same)
     : plan.subject === 'claim' ? (ctx.tenantClaims ?? []).find((c) => same(c) && !c.superseded) : undefined
   const openOfMonth = (m: string): number => (plan.subject === 'arrears' ? ctx.openOf(plan.tenancyId).get(m) ?? 0 : 0)
   const open = openLimitOf(plan, claim, openOfMonth)
-  const explained = plan.subject === 'arrears' ? explainedArrears(plan, ctx.slicesOf(plan.tenancyId), ctx.today) : explainedSettlement(plan, claim, ctx.today)
+  const slices = plan.subject === 'arrears' ? ctx.slicesOf(plan.tenancyId) : []
+  const explained = plan.subject === 'arrears' ? explainedArrears(plan, slices, ctx.today) : explainedSettlement(plan, claim, ctx.today)
+  const tracked = plan.subject === 'arrears' ? ctx.trackedOf?.(plan.tenancyId) : undefined
+  const untracked = tracked === undefined ? [] : untrackedArrears(plan, tracked, slices, ctx.today)
+  const gone = untrackedSum(untracked)
   const outside = claim ? outsideCents(plan, claim, ctx.today) : 0
-  return { status: planStatus(plan, paidOf(plan, Math.max(0, open - outside)), ctx.today, explained), claim, openOfMonth }
+  return { status: planStatus(plan, paidOf(plan, Math.max(0, open - outside) + gone), ctx.today, explained, gone), claim, openOfMonth, untracked }
 }
 export function planViews(plans: readonly InstallmentPlan[], ctx: PlanViewContext): InstallmentPlanView[] {
   return plans.map((plan) => {
-    const { status, claim, openOfMonth } = statusOf(plan, ctx)
+    const { status, claim, openOfMonth, untracked } = statusOf(plan, ctx)
     // #1094 (Durchsicht M1): offen je Monat, wie `openLimitOf` es summiert; ändert keine Summe.
     const openMonths = plan.subject === 'arrears'
       ? [...(plan.months ?? [])].sort((a, b) => compareText(a.month, b.month)).map((m) => ({ month: m.month, cents: Math.max(0, Math.min(m.cents, openOfMonth(m.month))) }))
       : undefined
-    return { ...plan, ...ctx.names(plan.tenancyId), label: planLabel(plan, claim), ...status, ...(openMonths ? { openMonths } : {}) }
+    return { ...plan, ...ctx.names(plan.tenancyId), label: planLabel(plan, claim), ...status, ...(untracked.length > 0 ? { untracked } : {}), ...(openMonths ? { openMonths } : {}) }
   })
 }
 
@@ -187,7 +225,7 @@ export function rateProposals(plan: Pick<InstallmentPlan, 'months' | 'totalCents
   const out: RatePaymentProposal[] = []
   status.rates.forEach((r, k) => {
     if ((only !== undefined && k !== only) || r.state === 'paid' || compareText(r.dueOn, today) > 0) return
-    const due = Math.min(r.cents - r.paidCents, status.openCents)
+    const due = Math.min(rateOpenCents(r), status.openCents)
     if (due <= 0) return
     baseline ??= simulate([])
     const base = baseline
@@ -222,14 +260,13 @@ export function rateProposals(plan: Pick<InstallmentPlan, 'months' | 'totalCents
 }
 
 // Was als Nächstes zu zahlen ist: alles bis heute Fällige, sonst der Rest der nächsten Rate; 0, wenn alles bezahlt ist.
-const rateOpen = (r: InstallmentRateView): number => r.cents - r.paidCents
 const dueCents = (status: PlanStatus, today: string): number =>
-  status.rates.filter((r) => compareText(r.dueOn, today) <= 0).reduce((a, r) => a + rateOpen(r), 0)
+  status.rates.filter((r) => compareText(r.dueOn, today) <= 0).reduce((a, r) => a + rateOpenCents(r), 0)
 export function suggestedCents(status: PlanStatus, today: string): number {
   const due = dueCents(status, today)
   if (due > 0) return due
-  const next = status.rates.find((r) => rateOpen(r) > 0)
-  return next ? rateOpen(next) : 0
+  const next = status.rates.find((r) => rateOpenCents(r) > 0)
+  return next ? rateOpenCents(next) : 0
 }
 
 // #1036: die sonstigen Forderungen mit ihrer Vereinbarung, wie `withInstallments` für die Nachzahlung: einzufordern ist nur

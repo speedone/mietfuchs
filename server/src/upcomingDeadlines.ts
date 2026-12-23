@@ -48,6 +48,7 @@ import { depositMayPassToAcquirer, endsWithTransfer, passesToAcquirer } from '..
 import { createHash } from 'node:crypto'
 import { depositsAfterMoveOut } from '../../shared/deposit.ts'
 import { depositRates } from '../../shared/depositRates.ts'
+import { rateOpenCents } from '../../shared/installments.ts'
 import { consentMissing, consentStage } from '../../shared/rentConsent.ts'
 import { lastPaymentDay } from '../../shared/rentDue.ts'
 import { dutyBundleKey } from '../../shared/dutyBundle.ts'
@@ -414,7 +415,7 @@ function claimLimitationItems(claims: readonly TenantClaimView[], today: string,
 function installmentItems(plans: readonly InstallmentPlanView[], until: string, items: UpcomingDeadline[]): void {
   for (const p of plans) {
     p.rates.forEach((r, k) => {
-      const openCents = r.cents - r.paidCents
+      const openCents = rateOpenCents(r)
       if (openCents <= 0 || compareText(r.dueOn, until) > 0) return
       items.push({
         kind: 'installment', id: `installment:${p.id}:${k}`, date: r.dueOn, tenancyId: p.tenancyId, unitName: p.unitName, tenantName: p.tenantName,

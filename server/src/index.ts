@@ -28,7 +28,7 @@ import { readIssuedInvoices, type IssuedInvoiceRow } from './db/issuedInvoices.t
 import type { RentLedger, InstallmentOptions, InstallmentPlan, InstallmentPlanView, Statement, StatementCharge } from '../../shared/types.ts'
 import { DEFAULT_SETTINGS } from './defaults.ts'
 import { compareWithFrozen } from './settlementDiff.ts'
-import { isRentPayment, computeSettlement, consumptionOverview, rentLedger, rentOpenByMonth, rentSlicesOf, rentStatement, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions, type LedgerStatement, type SettlementOptions } from './calc.ts'
+import { isRentPayment, computeSettlement, consumptionOverview, rentLedger, rentOpenByMonth, rentSlicesOf, rentStatement, trackedTenancyOf, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions, type LedgerStatement, type SettlementOptions } from './calc.ts'
 import { markPaidRequestOf, markPaidTitle, markPaidToken, markPaidWrites, planMarkPaid, type LedgerView, type MarkPaidRequest } from './markPaid.ts'
 import { taxOverview } from './taxOverview.ts'
 import { surplusYears, surplusYearsCsv } from './surplusYears.ts'
@@ -5156,6 +5156,7 @@ function installmentViewsFor(ctx: InstallmentContext): InstallmentPlanView[] {
     claims: ctx.claims.claims,
     tenantClaims: ctx.tenantClaims,
     slicesOf: (id) => rentSlicesOf(ctx.snapshot, id),
+    trackedOf: (id) => trackedTenancyOf(ctx.snapshot, id),
     openOf: (id) => {
       let m = openCache.get(id)
       if (!m) { m = rentOpenByMonth(ledger.snapshot, id, ledger.options); openCache.set(id, m) }
@@ -5219,6 +5220,7 @@ app.get('/api/installment-plans/:id/rates/:index/proposal', async (req, res) => 
       today: day,
       claims: ctx.claims.claims,
       slicesOf: (id) => rentSlicesOf(ctx.snapshot, id),
+      trackedOf: (id) => trackedTenancyOf(ctx.snapshot, id),
       openOf: (id) => rentOpenByMonth(own, id, ledger.options),
     }, rate, (extra) => rentOpenByMonth({
       ...own,

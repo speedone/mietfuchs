@@ -127,6 +127,7 @@ import { GEWERBE_ONLY_CATEGORY, RESERVE_CONTRIBUTION_CATEGORY, RESERVE_WITHDRAWA
 import { BASIS_POINTS_FULL, allowsCommercialShare, basisPointsText, commercialDeduction, commercialDeductionCents } from '../../shared/commercialShare.ts'
 import { generatorEnergy, noCo2Supplier } from '../../shared/heatDelivery.ts'
 import { lineRoot, unitBasisValue, monthSpanText, plantRules, plantSpan, recommendedDeadline, requestMonth, sameBuilding, sameFuelLine, sameLine, sameSpan, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
+import { untrackedArrears, untrackedSum } from './installments.ts'
 import { heatingSnapshotFor, selfAt, snapshotFor, wayOf } from './snapshot.ts'
 import { deductionPlan, outflowShares, paidWhollyIn, planRates, storedOutflowYear } from './outflow.ts'
 import { deliveryShare, notInvoiceDeliveries, plantFuel, rangeOf, type FuelCarry, type FuelResult, type ShareContext } from './fuel.ts'
@@ -1632,7 +1633,9 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
       const agreed = new Map<string, number>()
       for (const x of d.parts) agreed.set(x.month, (agreed.get(x.month) ?? 0) + x.cents)
       const openOfPlan = (m: string): number => Math.min(agreed.get(m) ?? 0, left.get(m) ?? 0)
-      const notDue = d.parts.filter((x) => compareText(asOf, lastPaymentDay(x.dueOn)) <= 0).reduce((a, x) => a + x.cents, 0)
+      // #1185: Was das Konto nicht mehr führt, liegt auf den spätesten Raten und stundet nichts von dem, was es führt.
+      const gone = untrackedSum(untrackedArrears({ agreedOn: d.agreedOn ?? d.from, createdOn: d.from, months: [...agreed].map(([month, cents]) => ({ month, cents })) }, t, slices, asOf))
+      const notDue = Math.max(0, d.parts.filter((x) => compareText(asOf, lastPaymentDay(x.dueOn)) <= 0).reduce((a, x) => a + x.cents, 0) - gone)
       let hold = Math.min(notDue, [...agreed.keys()].reduce((a, m) => a + openOfPlan(m), 0))
       for (const m of [...agreed.keys()].sort((a, b) => compareText(b, a))) {
         const h = Math.min(hold, openOfPlan(m))
@@ -2134,10 +2137,13 @@ export function rentStatement(snapshot: Snapshot, tenancyId: string, options: Le
 // #988: Die Teile der Tilgung eines Mietverhältnisses über alle Zahlungen, wie das Mietkonto sie rechnet (`ledgerTenancy`,
 // `allocateRentPayments`, mit der Stundung am Schnappschuss). Für den Stand einer Ratenvereinbarung über einen Mietrückstand.
 export function rentSlicesOf(snapshot: Snapshot, tenancyId: string): AllocationSlice[] {
+  const tracked = trackedTenancyOf(snapshot, tenancyId)
+  return tracked === undefined ? [] : allocateRentPayments(tracked, paymentsOfTenancy(snapshot.payments, tenancyId))
+}
+// Das Mietverhältnis, wie das Mietkonto es führt (#1185: welche Monate einer Vereinbarung es noch führt).
+export function trackedTenancyOf(snapshot: Snapshot, tenancyId: string): SnapshotTenancy | undefined {
   const t = snapshot.tenancies.find((x) => x.id === tenancyId)
-  if (!t) return []
-  const tracked = ledgerTenancy(t, snapshot.payments, snapshot.year, snapshot.tenancies)
-  return allocateRentPayments(tracked, paymentsOfTenancy(snapshot.payments, t.id))
+  return t && ledgerTenancy(t, snapshot.payments, snapshot.year, snapshot.tenancies)
 }
 
 // #1013: Die offene Grundmiete (Kaltmiete) fälliger Monate eines Mietverhältnisses zum Stand von `options.asOf`, älteste

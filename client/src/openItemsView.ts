@@ -13,6 +13,7 @@ import { lastPaymentDay } from '../../shared/rentDue.ts'
 import { fmtDate, fmtEuro } from './api'
 import { overallLabel } from './costsByUnitView'
 import { claimKey, claimTableSpec, ledgerTableRows, ledgerTableSpec, loosePaymentsText, type LedgerTableRow } from './ledgerTable'
+import { rateOpenCents } from '../../shared/installments.ts'
 import { deferredText, rentTransferNote, rentTransferText } from './ledgerView'
 import { listCsv } from './listExport'
 import { ownershipNotes, ownershipSummary } from './ownershipNote'
@@ -102,7 +103,7 @@ function rateSlices(plan: InstallmentPlanView, openCents: number, lateCents: num
   const left = { late: Math.min(openCents, lateCents), ahead: Math.max(0, openCents - lateCents) }
   const rates = plan.rates.flatMap((r, i): Slice[] => {
     const part = r.state === 'overdue' ? 'late' : 'ahead'
-    const cents = Math.min(left[part], r.cents - r.paidCents)
+    const cents = Math.min(left[part], rateOpenCents(r))
     if (cents <= 0) return []
     left[part] -= cents
     const state = r.paidCents > 0 ? ', zum Teil gezahlt' : part === 'late' ? ', nicht gezahlt' : ''

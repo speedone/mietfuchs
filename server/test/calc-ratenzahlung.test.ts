@@ -112,7 +112,7 @@ test('Aufrechnung: eine gebundene Grundmiete im gestundeten November tilgt ihn u
     months: [{ month: '2025-11', cents: 80000 }], acceleration: false,
   }
   const deferred = deferredRentOf([plan], 't')
-  assert.deepEqual(deferred, [deferral])
+  assert.deepEqual(deferred, [{ ...deferral, agreedOn: plan.agreedOn }])
   const offset: SnapshotPayment = { ...pay('2026-01-05', 30000), designatedMonth: '2025-11', designatedComponent: 'baseRent' }
   const list = [pay('2025-10-02', 80000), pay('2025-12-22', 80000), pay('2026-01-05', 80000), offset]
   const s = snapshot(deferred, 2026, list)
