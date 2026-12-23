@@ -357,6 +357,19 @@ test('Laienprobe B1: Speichern schickt die Marke des geladenen Stands mit', asyn
   expect(sent[0]?.body).toMatchObject({ ifUnchanged: tenancyStamp(t) })
 })
 
+test('#1206: ohne Personen-Staffel zeigt die Liste die Personenzahl, und das Formular beginnt mit einer Stufe ab Einzug', async () => {
+  const t = tenancy('t1', 'Beispiel', { persons: 3, personHistory: [] })
+  page([t])
+  await screen.findByText('Beispiel', undefined, SLOW)
+  expect(document.querySelector('table.tenancy-table td[data-label="Personen"]')?.textContent).toBe('3')
+  fireEvent.click(screen.getByRole('button', { name: /^Mietverhältnis bearbeiten/ }))
+  const dialog = await screen.findByRole('dialog', undefined, SLOW)
+  expect(within(dialog).getByRole<HTMLInputElement>('textbox', { name: /^Personen/ }).value).toBe('3')
+  fireEvent.click(within(dialog).getByRole('button', { name: /^Speichern$/ }))
+  await vi.waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0]?.body).toMatchObject({ persons: 3, personHistory: [{ from: '2025-01-01', persons: 3 }], ifUnchanged: tenancyStamp(t) })
+})
+
 test('Laienprobe B1: nach einer Änderung am Zeitraum der Heizung lädt die Seite die Mietverhältnisse neu', async () => {
   showTab('heizung')
   plants = [PLANT_MAI]

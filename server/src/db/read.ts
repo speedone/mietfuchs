@@ -30,6 +30,7 @@ import { asBrowserId } from '../browser.ts'
 import { periodKey } from '../../../shared/period.ts'
 import { migrateAi, type MigratedSettings } from '../ai/settings.ts'
 import { DEFAULT_SETTINGS } from '../defaults.ts'
+import { personsOf } from '../schedule.ts'
 import { frozenSettlementOf, type FrozenCarry, type FrozenItemSelfUse, type SnapshotEquipment, type SnapshotSource } from '../snapshot.ts'
 import { isDeviceKeyKind } from '../../../shared/deviceKey.ts'
 import { isEquipmentKind } from '../../../shared/equipment.ts'
@@ -373,7 +374,7 @@ export async function readTenancies(db: Executor): Promise<Tenancy[]> {
     ...(t.tenantNumber === null ? {} : { tenantNumber: t.tenantNumber }),
     // Zahlungsweg (#945); nur bei Lastschrift, ohne Angabe gilt Überweisung.
     ...(t.paymentMethod === 'lastschrift' ? { paymentMethod: 'lastschrift' as const } : {}),
-    persons: t.persons,
+    persons: personsOf(persons.get(t.id) ?? [], t.persons),
     personHistory: persons.get(t.id) ?? [],
     start: t.start,
     end: t.end,

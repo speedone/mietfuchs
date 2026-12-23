@@ -73,7 +73,7 @@ import { dropOpenTenancyLetters } from './letters.ts'
 import type { MigratedSettings } from '../ai/settings.ts'
 import { acceptIban } from '../iban.ts'
 import { IBAN_LABELS } from '../../../shared/iban.ts'
-import { lastPerFrom, straightenPersonHistory } from '../schedule.ts'
+import { lastPerFrom, personsOf, straightenPersonHistory } from '../schedule.ts'
 import { compareText } from '../apportion.ts'
 import { openingTakenOverIn } from '../fuelStock.ts'
 import { isSplitPart, SPLIT_TIE, splitByService, splitInputVatParts, type InputVatPart } from '../serviceSplit.ts'
@@ -785,6 +785,7 @@ function mergeTenancy(current: Tenancy, body: unknown): Tenancy {
   // Rumpf kann beides stehen.
   const start = merged(body, 'start', current.start, (v) => dayInput(DAY_LABELS.start)(v) ?? '')
   const { rentDue, rentDueDay } = mergedRentDue(current, body)
+  const persons = merged(body, 'personHistory', current.personHistory, (v) => readPersonHistory(v, start))
   return {
     id: current.id,
     unitId: merged(body, 'unitId', current.unitId, (v) => asText(v, '')),
@@ -793,8 +794,8 @@ function mergeTenancy(current: Tenancy, body: unknown): Tenancy {
     ...withValue('tenantNumber', merged(body, 'tenantNumber', current.tenantNumber, (v) => nullableLine(v, 'Die Mieternummer') || undefined)),
     // Zahlungsweg (#945): nur Lastschrift wird gespeichert; 'ueberweisung', null und Unbekanntes heißen Überweisung.
     ...withValue('paymentMethod', merged(body, 'paymentMethod', current.paymentMethod, (v) => (v === 'lastschrift' ? 'lastschrift' as const : undefined))),
-    persons: merged(body, 'persons', current.persons, (v) => asNumber(v, 1)),
-    personHistory: merged(body, 'personHistory', current.personHistory, (v) => readPersonHistory(v, start)),
+    persons: personsOf(persons, merged(body, 'persons', current.persons, (v) => asNumber(v, 1))),
+    personHistory: persons,
     start,
     // Ein leerer Auszug heißt wie `null`: Das Mietverhältnis läuft.
     end: merged(body, 'end', current.end, (v) => asNullableFilled(dayInput(DAY_LABELS.end)(v))),

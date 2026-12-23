@@ -2,6 +2,7 @@
 // Die Zahlen stammen aus der Abrechnung, die Staffel des Mietverhältnisses liefert nur die Worte.
 
 import type { Statement, Tenancy } from './types'
+import { personStages } from '../../shared/personStages.ts'
 
 const DAY = 86400000
 const utc = (iso: string) => Date.parse(`${iso}T00:00:00Z`)
@@ -14,7 +15,7 @@ const overlapDays = (from: string, to: string | null, pFrom: string, pTo: string
 // Die Stufen der Personen-Staffel im Zeitraum der Abrechnung, wie calc.ts sie liest: Die erste
 // gilt ab Einzug, jede weitere ab ihrem Stichtag bis zum Tag vor der nächsten.
 function levelsInPeriod(t: Tenancy, from: string, to: string): { persons: number, days: number }[] {
-  const h = (t.personHistory?.length ? t.personHistory : [{ from: t.start, persons: t.persons }])
+  const h = personStages(t)
     .slice().sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))
   const levels: { persons: number, days: number }[] = []
   for (let i = 0; i < h.length; i++) {
