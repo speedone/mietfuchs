@@ -44,7 +44,7 @@ test('Ohne Kostenart sucht die Ampel unter allen Kostenarten, sonst entstünde n
   const known = (o: Partial<CostItem>): CostItem => ({ id: 'x', propertyId: 'p', period: calendarPeriod(2025), category: 'Nicht umlagefähig', description: 'Kreditrate Januar', amountCents: 90000, key: 'area', ...o } as CostItem)
   const found = (items: CostItem[]) => scorePosition({ category: '', description: 'Kreditrate Januar', amountCents: 90000, labor35aCents: 0, matchedByDesc: false, vendor: 'Bank', detectedYear: 2025, targetYear: 2025, existingItems: items }).reasons.some((r) => /schon erfasst/.test(r))
   assert.equal(found([known({})]), true)
-  assert.equal(found([known({ category: 'Sonstige Betriebskosten', description: 'Bankabbuchung' })]), true, 'gleicher Betrag')
+  assert.equal(found([known({ category: 'Sonstige Betriebskosten', description: 'Bankabbuchung' })]), false, 'der gleiche Betrag allein ist Zufall')
   assert.equal(found([known({ description: 'Hausgeld', vendor: 'Bank', amountCents: 5 })]), true, 'gleicher Steller')
   assert.equal(found([known({ description: 'Hausgeld', amountCents: 5 })]), false)
   assert.equal(found([known({ amountCents: -90000 })]), false, 'eine Gutschrift ist nie dieselbe Rechnung')

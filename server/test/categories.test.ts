@@ -134,15 +134,17 @@ test('Kosten der Finanzierung bleiben offen, je mit eigenem Satz (#1207)', () =>
     assert.match(unclearCostText(text) ?? '', reason, text)
     assert.equal(looksLikeRepayment(text), false, text)
   }
+  assert.match(unclearCostText('KfW Tilgungszuschuss') ?? '', /im Jahr der Zahlung zu den Einnahmen \(R 21\.5 Abs\. 1 EStR\)/)
   all(NOT, ['Bearbeitungsgebühr Kredit', 'Kreditbearbeitungsgebühr'])
 })
 
 test('Zinsen und Rate: nur Zinsen warnen nicht, eine Rate mit Zinsanteil schon (#1207)', () => {
-  for (const t of ['Zinsbescheinigung Darlehen 2025', 'Zinsen Annuitätendarlehen', 'Annuitätendarlehen Zinsen 2025', 'Darlehenszinsen Annuitätendarlehen', 'Zinsen aus Kreditrate Januar', 'Darlehen Zins 2025', 'Zinskosten Darlehen', 'Zinsanteil Kreditrate Januar', 'Tilgungsfreies Darlehen Zinsen']) {
+  for (const t of ['Zinsbescheinigung Darlehen 2025', 'Zinsen Annuitätendarlehen', 'Annuitätendarlehen Zinsen 2025', 'Darlehenszinsen Annuitätendarlehen', 'Zinsen aus Kreditrate Januar', 'Darlehen Zins 2025', 'Zinskosten Darlehen', 'Zinsanteil Kreditrate Januar', 'Tilgungsfreies Darlehen Zinsen', 'Darlehen Bauvorhaben Zinsen', 'Zinsen und Gebühren Annuitätendarlehen', 'Zinsen aus Kreditrate 01/2025']) {
     assert.equal(looksLikeRepayment(t), false, t)
     assert.equal(matchCategory(t), NOT, t)
   }
-  for (const t of ['Zinsanteil und Tilgungsanteil Januar', 'Kreditrate (Zinsanteil 300, Tilgung 600)', 'Rate Darlehen inkl. Zinsanteil', 'Kreditrate inkl. Zinsen', 'Zinsloses Darlehen']) {
+  for (const t of ['Zinsanteil und Tilgungsanteil Januar', 'Kreditrate (Zinsanteil 300, Tilgung 600)', 'Rate Darlehen inkl. Zinsanteil', 'Kreditrate inkl. Zinsen', 'Zinsloses Darlehen',
+    'Zinsen und Kreditrate Januar', 'Zins und Annuität 2025', 'Zinsen Darlehen und Rückzahlung Kapital', 'Zinsen + Darlehensrate', 'Zins/Rate Darlehen', 'Zinsen und Rückzahlung Kapital']) {
     assert.equal(looksLikeRepayment(t), true, t)
     assert.equal(matchCategory(t), OPEN, t)
   }

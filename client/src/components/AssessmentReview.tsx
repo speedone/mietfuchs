@@ -356,7 +356,10 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
                         die Zeile offen ist oder angelegt wird (bei „Verwerfen“ oder „Verknüpfen“ gibt es hier nichts zu entscheiden) */}
                     {(row.action === 'create' || row.action === '') && descriptionHint(row) !== null && !openReasons(line, row).includes(descriptionHint(row) ?? '') && <small className="muted">{descriptionHint(row)}</small>}
                     {(row.action === 'create' || row.action === '') && interestOnlyDescription(row) !== null && (
-                      <button type="button" className="btn small secondary" onClick={() => patch(line.idx, { description: interestOnlyDescription(row) ?? row.description })}>{INTEREST_ONLY_LABEL}</button>
+                      <div className="below-field"><button type="button" className="btn small secondary" onClick={(e) => {
+                        patch(line.idx, { description: interestOnlyDescription(row) ?? row.description })
+                        e.currentTarget.closest('td')?.querySelector('input')?.focus()
+                      }}>{INTEREST_ONLY_LABEL}</button></div>
                     )}
                   </td>
                   <td data-label="Kostenart">

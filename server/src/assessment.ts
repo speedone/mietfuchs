@@ -90,7 +90,8 @@ export function lineCandidates<T extends CostItem>(
   const pool = candidatePool(others, line.amountCents, booked)
   const ownPool = candidatePool(own, line.amountCents, booked)
   const target = receipt.target ?? calendarPeriod(a.year)
-  const same = sameCostCandidates(pool, { propertyId: a.propertyId, period: target, category: line.category, description: line.description, vendor: a.vendor ?? '' })
+  // Mit dem Betrag wie in `scorePosition`, sonst rät die Ampel zum Verknüpfen und die Auswahl bietet es nicht an (#1207).
+  const same = sameCostCandidates(pool, { propertyId: a.propertyId, period: target, category: line.category, description: line.description, vendor: a.vendor ?? '', amountCents: line.amountCents })
   const extra = [...own.filter((i) => ownPool.includes(i)), ...[...attached, ...twin].filter((i) => pool.includes(i))]
     .filter((i) => i.period === target && !same.includes(i))
   return { candidates: [...extra, ...same], attached, twin, own }

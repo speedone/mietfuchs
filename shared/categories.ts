@@ -66,7 +66,7 @@ export const LOAN_COSTS_TEXT = 'Auf Wohnraummieter lassen sich Kosten der Finanz
 export const OCCASION_TEXT = 'Auf Wohnraummieter lässt sich das nicht umlegen. Für die Steuer kommt es auf den Anlass an: Es können Werbungskosten sein, aber auch Anschaffungs- oder Herstellungskosten, die nur über die Abschreibung zählen. Klären Sie das, bevor Sie es als „Nicht umlagefähig“ erfassen.'
 export const RESERVE_INTEREST_TEXT = 'Zinsen auf die Rücklage sind Einnahmen und keine Zuführung. Erfassen Sie sie nicht als Kosten.'
 export const CREDIT_INTEREST_TEXT = 'Zinsen auf ein Guthaben sind keine Kosten, und die Zinsen einer Mietkaution stehen in der Regel dem Mieter zu (§ 551 Abs. 3 BGB). Erfassen Sie sie nicht als Kosten.'
-export const GRANT_TEXT = 'Ein Zuschuss ist keine Ausgabe. Er mindert in der Regel die Kosten der geförderten Maßnahme; erfassen Sie ihn nicht als eigene Kosten.'
+export const GRANT_TEXT = 'Ein Zuschuss ist keine Ausgabe. Erfassen Sie ihn nicht als Kosten: Er mindert in der Regel die Kosten der geförderten Maßnahme. Kommt er in einem anderen Jahr als deren Abzug, zählt er im Jahr der Zahlung zu den Einnahmen (R 21.5 Abs. 1 EStR).'
 
 const REPAYMENT = /\b(sonder|darlehe?ns?|kredit|hypotheken)?tilgung/
 // Eine Rate enthält Zinsen und Tilgung.
@@ -75,9 +75,11 @@ const INSTALMENT = /(kredit|darlehe?ns?|hypotheken|finanzierungs|kfw)[-\s]*rate|
 // Erbbauzinsen gelten als Fremdkapitalkosten (§ 21 Abs. 1 II. BV).
 const LOAN_INTEREST = /(schuld|kredit|kontokorrent|hypotheken|soll|finanzierungs|bereitstellungs|darlehe?ns|erbbau|erbpacht|bau|immobilien)[-\s]*zins|zinsaufw|zinsanteil|zinsbescheinigung/
 const INTEREST = /^zinsen\b/
+// „Zinsen und Kreditrate“, „Zinsen und Rückzahlung“: Der Betrag enthält mehr als die Zinsen. „Zinsen aus Kreditrate“ nicht.
+const INTEREST_AND_MORE = /zins.*(\b(und|plus|sowie|nebst|mit|inkl)\b|[+&]|\/(?!\d)).*(rate\b|annuit(ä|ae)t(?!en)|r(ü|ue)ckzahlung)/
 // „Zins Darlehen“, „Darlehen Zinsen“; „zinslos“ und „zinsgünstig“ nennen keine Zinsen.
 const ANY_INTEREST = /zins(?!los|frei|g(ü|ue)nstig|bindung)/
-const CREDIT_INTEREST = /(kautions|guthaben|haben|sparbuch|tagesgeld|festgeld)[-\s]*zins|zins.*(kaution|tagesgeld|festgeld|guthaben|sparbuch)|kaution.*\bzins/
+const CREDIT_INTEREST = /(kautions|guthaben|\bhaben|sparbuch|tagesgeld|festgeld)[-\s]*zins|zins.*(kaution|tagesgeld|festgeld|guthaben|sparbuch)|kaution.*\bzins/
 const LOAN = /darlehe?n(?!s?[-\s]*(kasse|bank|nr|nummer|konto|ausz))|kredite?\b(?![-\s]*(karte|institut|(und[-\s]+\w*)?bank))|kreditvertrag|kredit(r(ü|ue)ck)|finanzierung\b/
 const LOAN_FEE = /(bearbeitungs|bereitstellungs|abschluss)(geb(ü|ue)hr|provision).*(kredit|darlehe)|(kredit|darlehe?ns?)[-\s]*bearbeitung/
 const GRANT = /(tilgungs|kfw|bafa|f(ö|oe)rder)[-\s]*zusch(u|ü|ue)ss/
@@ -117,6 +119,7 @@ export function looksLikeReserveWithdrawal(text: string): boolean {
 function onlyInterest(s: string): boolean {
   const interest = s.search(ANY_INTEREST)
   if (interest < 0 || !(LOAN_INTEREST.test(s) || INTEREST.test(s) || LOAN.test(s) || /annuit|\bkfw\b/.test(s))) return false
+  if (INTEREST_AND_MORE.test(s)) return false
   const instalment = s.search(INSTALMENT)
   return instalment < 0 || interest <= instalment
 }
@@ -138,7 +141,7 @@ export function unclearCostText(text: string | null | undefined): string | null 
   if (REPAYMENT.test(s)) return LOAN_REPAYMENT_TEXT
   if (CREDIT_INTEREST.test(s)) return CREDIT_INTEREST_TEXT
   if (onlyInterest(s)) return null
-  if (INSTALMENT.test(s)) return LOAN_REPAYMENT_TEXT
+  if (INSTALMENT.test(s) || (INTEREST.test(s) && INTEREST_AND_MORE.test(s))) return LOAN_REPAYMENT_TEXT
   if (DISCOUNT.test(s)) return DISCOUNT_TEXT
   if (PREPAYMENT_PENALTY.test(s)) return PREPAYMENT_PENALTY_TEXT
   if (LOAN_INSURANCE.test(s)) return LOAN_INSURANCE_TEXT

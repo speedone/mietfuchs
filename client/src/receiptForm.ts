@@ -32,8 +32,9 @@ export function categoryFromName(name: string): string {
     if (STREET.test(lower)) continue
     kept.push(word)
     const category = matchCategory(word.replace(/-+/g, ' '))
-    // Ein offenes Wort („Darlehen“) oder ein beiläufiges („Hausverwalter“, „Sanierung“, #1207) entscheidet erst der ganze Name.
-    if (category === '' || isIncidentalWord(word)) { askWhole = true; continue }
+    // Ein offenes Wort („Darlehen“) oder ein beiläufiges („Hausverwalter“, „Sanierung“, #1207) entscheidet erst
+    // der ganze Name, ebenso „Zinsen“: neben „Kaution“ sind es keine Kosten.
+    if (category === '' || isIncidentalWord(word) || /zins/i.test(word)) { askWhole = true; continue }
     if (category !== FALLBACK || /sonstig/i.test(word)) found.add(category)
   }
   if (found.size === 1 && !askWhole) return [...found][0] ?? ''

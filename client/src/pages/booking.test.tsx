@@ -438,7 +438,7 @@ test('eine Kreditrate steht ohne Kostenart da, die Auswahl fragt und der Grund s
   fireEvent.change(kostenart, { target: { value: 'Nicht umlagefähig' } })
   expect(container.textContent).not.toMatch(/Nicht übernehmbar/)
   fireEvent.click(screen.getByRole('button', { name: 'Der Betrag ist nur der Zinsanteil' }))
-  expect(screen.getByDisplayValue('Zinsanteil Kreditrate Heizung')).toBeTruthy()
+  expect(document.activeElement).toBe(screen.getByDisplayValue('Zinsanteil Kreditrate Heizung'))
   expect(container.textContent).not.toMatch(/die Tilgung nicht/)
 })
 
